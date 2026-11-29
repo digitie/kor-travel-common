@@ -29,6 +29,16 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-11-29
+
+| 소비자 | Python Common | UI·tokens | 근거 |
+|---|---|---|---|
+| Map | 0.1.0.dev3 | ui 0.2.8·tokens 0.1.9 | [kor-travel-map#1572](https://github.com/digitie/kor-travel-map/pull/1572), 머지 `6ddb0eba2e4452a67c26467a9619ea1f314cccf3` |
+| PinVi | 0.1.0.dev3 | ui 0.2.8·tokens 0.1.9 | [pinvi#817](https://github.com/digitie/pinvi/pull/817), 머지 `ca0002ba87f5c1840291d5532c1a7a186f42ea90` |
+| 공용 Dagster 호스트 이미지(Manager vendored wheel) | 0.1.0.dev2 | — | Manager가 vendored wheel을 갱신하기 전까지 dev2. dev3 추가분(`dagster_ops`)은 앱 서버가 import하므로 daemon·webserver 동작에는 차이가 없다 |
+
+발행 자산과 digest는 [py 0.1.0.dev3 릴리스 기록](../evidence/releases/py-0.1.0.dev3.md)에 있다.
+
 ## 1. 소비자 목록과 현재 상태(조사 기준 커밋, 사실)
 
 | 약칭 | 저장소 | 기준 커밋 | 라이선스 | Admin 표면 | 프론트(설치 기준) | 백엔드 | 근거 |

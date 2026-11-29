@@ -3,6 +3,28 @@
 - Map의 수집 파이프라인 메뉴 계약과 앱별 경로 매핑을 추가했다.
 - Dagster 실행 및 서비스 제어 확인창, 데몬 상태, 로그 필터와 페이지 이동을 공용화했다.
 
+## py 0.1.0.dev3 — Dagster 운영 실행 상태·취소·재실행 계약(`kortravelcommon.dagster_ops`) — 2026-11-28
+
+태그 `py-v0.1.0.dev3`(소스 `aefdc8695aecc09fd73c97c083b00e6379681c07`, PR95). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev3.md)에 있다.
+
+### 변경
+
+- 새 모듈 `kortravelcommon.dagster_ops`: 앱 운영 API가 공용 Dagster instance의 GraphQL을 호출해 자기 저장소의 실행을 다루는 계약이다. 호출자가 GraphQL 함수를 주입한다.
+- `execute_run_action(graphql, run_id=, action=, location_name=, repository_name=, app_state_tags=())`: 요청 직전에 실행을 다시 읽고 코드 위치·저장소가 호출자와 다르면 `run_not_found`로 거절한다. `RunAction.FORCE_CANCEL`은 QUEUED·STARTED이고 종료 가능한 실행만 강제 취소한다. `RunAction.REEXECUTE`는 FAILURE 실행만, 진행 중인 재실행(`dagster/parent_run_id`가 이 실행인 run)이 없고 앱 상태 tag(`app_state_tags`)가 없을 때 같은 job·원본 run config로 전체를 다시 실행한다. 제출 키는 원본 run id에서 만든 UUIDv5라서 여러 프로세스가 동시에 눌러도 같은 대체 실행을 돌려준다.
+- `supports_full_reexecution`: op 선택·asset 선택·asset check 선택이 있거나 파티션·backfill·재실행 계보 tag(`dagster/partition`·`partition_set`·`backfill`·`root_run_id`·`parent_run_id`)가 붙은 실행은 전체 재실행 대상에서 뺀다. 저장된 step 목록이 있으면 현재 전체 실행 계획의 step과 같을 때만 허용한다.
+- `run_actions(status, can_terminate=, has_app_state=)`: 현재 상태에서 가능한 작업 목록. 화면의 버튼 노출과 서버 판정을 같은 규칙으로 맞춘다.
+- `parse_daemon_statuses(instance)`·`DAEMON_HEALTH_FIELDS`·`DaemonStatus`: 데몬 하트비트 응답을 데몬 종류·필수 여부·정상 여부·마지막 하트비트·오류 클래스 이름만으로 줄인다(오류 본문은 넘기지 않는다).
+- `RunControlError.code`는 `run_not_found`·`action_unavailable`·`dagster_error` 중 하나다. GraphQL 오류 본문은 담지 않는다.
+
+#### Breaking
+
+없음. 기존 공개 함수·시그니처는 그대로이고 모듈 추가뿐이다.
+
+### 이관
+
+- 앱 소비자는 새 40자리 common SHA(`aefdc86` 이상)로 재핀한다. 기존 코드 변경은 필요 없다. 운영 UI의 실행 취소·재실행을 공용화하려면 앱 서버가 사용자 권한을 확인한 뒤 자기 코드 위치·저장소 이름으로 `execute_run_action`을 부른다.
+- 공용 Dagster 호스트 이미지(Manager vendored wheel)는 갱신하지 않아도 된다. dev2→dev3 차이는 앱이 import하는 모듈뿐이라 daemon·webserver 동작이 같다.
+
 ## py 0.1.0.dev2 — daemon 연결 풀 잠금 밖 대기·크기·대기 env 설정·webserver storage pre-ping — 2026-11-24
 
 2026-11-23 수집 실패 감사(Map 저장소 `docs/reports/2026-11-23-collection-failure-audit.md` §1.4: n150 daemon 기동 4.8시간 동안 pool 부족 경고 574건·sensor/scheduler 반복 실패, webserver pre-ping 없음)의 common 몫이다.
