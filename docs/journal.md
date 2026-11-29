@@ -1,3 +1,10 @@
+## 2026-11-29 — py 0.1.0.dev3 릴리스 후속 기록
+
+- 2026-11-28 발행한 `py-v0.1.0.dev3`(tag object 95ed2f5 → aefdc8695aecc09fd73c97c083b00e6379681c07, packageTree 10aec37, pre-release)의 main 문서 기록이다. CHANGELOG py 0.1.0.dev3 절과 [릴리스 기록](evidence/releases/py-0.1.0.dev3.md)을 추가했다.
+- 발행자 기록: python-package CI(3.11·3.13) success(run 46099700423), uv 0.11.21·python:3.13로 두 번 빌드해 digest 일치. wheel `4b282edf…87eb80`, sdist `fc39353e…655618`. 이 PR에서 Release 자산을 다시 내려받아 `sha256sum -c SHA256SUMS` OK와 wheel 안의 `dagster_ops.py`·LICENSE·NOTICE를 확인했다. 두 번째 빌드 재현은 NOT_RUN이다.
+- 소비자: Map #1572(6ddb0eba)·PinVi #817(ca0002ba)이 py 0.1.0.dev3·ui 0.2.8·tokens 0.1.9를 채택했다. 공용 Dagster 호스트 이미지는 Manager vendored wheel 갱신 전까지 dev2다. dev2→dev3 `packages/py` 차이는 `dagster_ops`와 시험·README·버전뿐이라 daemon 동작에는 영향이 없다.
+- `pyproject.toml` 버전은 `0.1.0.dev3`로 둔다. 버전 규칙(T-026, [commonization plan](plan/commonization-plan-2026-11-17.md))상 dev 번호는 다음에 `packages/py`를 바꾸는 PR이 올리고, 릴리스 §2.2-4에 따라 이 문서 PR은 package·lock을 바꾸지 않는다.
+
 ## 2026-11-28 — 수집 파이프라인 Common 산출물 정본 고정
 
 운영 UI·tokens·toast 패키지의 main CI 산출물과 Python Common 0.1.0.dev3를 고정했다. [산출물 검증 기록](evidence/releases/collection-pipeline-ui-0.2.8-catalog.md)

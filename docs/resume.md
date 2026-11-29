@@ -1,3 +1,7 @@
+## 2026-11-29 — py 0.1.0.dev3 발행·기록 완료
+
+`py-v0.1.0.dev3`(aefdc8695aecc09fd73c97c083b00e6379681c07)를 pre-release로 발행했고 [릴리스 기록](evidence/releases/py-0.1.0.dev3.md)과 CHANGELOG 절을 남겼다. Map #1572·PinVi #817이 채택했다. 남은 일은 Manager가 공용 Dagster 호스트 이미지의 vendored wheel을 dev2에서 올리는 것이다(외부 선행, dev3는 daemon 동작 차이가 없어 급하지 않다). 다음 `packages/py` 변경 PR은 버전을 `0.1.0.dev4`로 올린다.
+
 ## 2026-11-28 — Dagster 운영 실행 제어 계약
 
 관리자가 공용 인스턴스의 자기 저장소 실행을 즉시 취소하거나 실패한 전체 실행을 재실행할 때 쓰는 Python 계약을 추가했다. 실행 위치와 저장소를 확인하고, 원본에 고정한 제출 키로 중복을 막는다.
