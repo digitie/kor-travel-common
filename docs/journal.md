@@ -1,3 +1,8 @@
+## 2026-12-02 — vworld 고정 ref 되돌림(3b174abe)
+
+- 직전 갱신(#100)에서 python-vworld-api ref를 `88e93f54`로 올렸으나, `packages/py/kor-travel-common/pyproject.toml`이 vworld를 `3b174abe`로 직접 의존한다. 소비자(transport)가 레지스트리를 따라 vworld를 올리면 같은 lock 안에서 URL이 충돌해 해석이 실패한다(`conflicting URLs for package python-vworld-api`).
+- 그래서 레지스트리 vworld ref를 패키지 의존과 같은 `3b174abe`로 되돌린다. vworld `88e93f54`(형식 변경 감지·GetFeature 경로 수정) 채택은 다음 py 릴리스에서 패키지 의존과 레지스트리를 함께 올린다. kasi·krex ref는 그대로다.
+
 ## 2026-12-02 — provider 라이브러리 고정 ref 갱신(kasi·krex·vworld)
 
 - 레지스트리 `providers.packages`의 고정 ref 세 개를 각 저장소 main 머지 커밋으로 올렸다: python-kasi-api `4259e574`→`132ff7c2`(#8 공휴일 `holiday_month`·#9 형식 변경 감지), python-krex-api `989dfebf`→`c5b31609`(#22 휴게소 표준데이터 새 필드 이름·#23 형식 변경 감지), python-vworld-api `3b174abe`→`88e93f54`(#5 형식 변경 감지·GetFeature 응답 경로 수정).
