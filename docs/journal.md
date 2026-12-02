@@ -1,3 +1,9 @@
+## 2026-12-02 — provider 라이브러리 고정 ref 갱신(kasi·krex·vworld)
+
+- 레지스트리 `providers.packages`의 고정 ref 세 개를 각 저장소 main 머지 커밋으로 올렸다: python-kasi-api `4259e574`→`132ff7c2`(#8 공휴일 `holiday_month`·#9 형식 변경 감지), python-krex-api `989dfebf`→`c5b31609`(#22 휴게소 표준데이터 새 필드 이름·#23 형식 변경 감지), python-vworld-api `3b174abe`→`88e93f54`(#5 형식 변경 감지·GetFeature 응답 경로 수정).
+- 배경: 2026-12-02 data.go.kr 휴게소 표준데이터가 필드 이름을 바꿔 krex가 노선·방향·주유소 여부를 약 6주간 None으로 읽은 사고. 모든 python-*-api에 형식 변경(schema drift) 감지를 넣었다. transport CI의 `check_versions.py --strict-python-application`이 이 ref와 다른 핀을 NOT_RECOMMENDED로 막으므로, 소비자(transport #324·#325 등)가 새 ref로 핀을 올리려면 이 갱신이 먼저다.
+- ref가 없는 provider(krairport·kma·airkorea 등)는 정책상 보고만 한다 — 바꾸지 않았다.
+
 ## 2026-11-29 — py 0.1.0.dev3 릴리스 후속 기록
 
 - 2026-11-28 발행한 `py-v0.1.0.dev3`(tag object 95ed2f5 → aefdc8695aecc09fd73c97c083b00e6379681c07, packageTree 10aec37, pre-release)의 main 문서 기록이다. CHANGELOG py 0.1.0.dev3 절과 [릴리스 기록](evidence/releases/py-0.1.0.dev3.md)을 추가했다.

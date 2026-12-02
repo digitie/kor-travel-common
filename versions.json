@@ -1,7 +1,7 @@
 {
   "schema": "kor-travel-common.version-registry.v1",
   "baseline": "2026-09",
-  "updated": "2026-11-20",
+  "updated": "2026-12-02",
   "next_review": "2026-12",
   "policy": "docs/standards/versions.md",
   "source": "docs/adr/017-shadcn-radix-shared-components.md; 기존 런타임·백엔드 축은 원 source 절을 따른다. Node/npm 빌드 선택은 docs/adr/018-exact-node-npm-build-toolchain.md.",
@@ -2338,7 +2338,7 @@
     "packages": {
       "python-kasi-api": {
         "repo": "https://github.com/digitie/python-kasi-api",
-        "ref": "4259e574468435355be79d3fe85b394249ab1989"
+        "ref": "132ff7c26a924d04bf762f2141c0e236b3c55b87"
       },
       "python-krairport-api": {
         "repo": "https://github.com/digitie/python-krairport-api"
@@ -2351,7 +2351,7 @@
       },
       "python-vworld-api": {
         "repo": "https://github.com/digitie/python-vworld-api",
-        "ref": "3b174abea1a1e734c60a9c2522b2844474a1ec71"
+        "ref": "88e93f5407bf0a68c49977e4e383b420587fe78c"
       },
       "kor-travel-common": {
         "repo": "https://github.com/digitie/kor-travel-common",
@@ -2360,7 +2360,7 @@
       },
       "python-krex-api": {
         "repo": "https://github.com/digitie/python-krex-api",
-        "ref": "989dfebfea38c6da35c491b8d728c94a5258c3b1"
+        "ref": "c5b31609006bdd96fba7e84fdd5abf39dca41957"
       }
     },
     "source": "vm §2.7; be §5.1"
