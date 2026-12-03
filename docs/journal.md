@@ -1,3 +1,10 @@
+## 2026-12-03 — 지도 필터 칩 해제 버튼 coarse 터치 영역(ui 0.2.9)
+
+- Transport admin UI 수정 중 발견: `map-controls.css` 칩 해제 버튼이 24px이고 coarse 블록이 combobox만 44px로 키워, 터치 화면 해제 영역이 24px였다. 공용 패키지가 소유하도록 고쳤다 — Transport는 로컬 덮어쓰기를 넣는 중이고 이관 때 지운다.
+- 보이는 버튼·아이콘·칩 높이는 그대로 두고 `::after` 44×44px로 넓혔다. 칩 줄이 가로 스크롤 상자라 영역을 잘라내므로, coarse에서 칩 줄을 combobox border까지 늘리고(음수 margin-block) 칩 간격·끝 여백을 10px로 둬 이웃 칩과 겹치지 않게 했다. `.kt-map-workspace` 밖·fine 포인터는 그대로다.
+- 시험: 새 smoke `map-chip-browser.spec.ts`(320/390 coarse·1440 fine). 로컬에서는 정적 HTML + Chromium(hasTouch)으로 hit 44×44·넘침 없음·fine 24px을 먼저 확인했고, 설치형 Next smoke는 CI(docs workflow)가 실행한다.
+- ui 0.2.9·tokens 0.1.10·toast 0.1.9(내장 정책 bytes 변화로 patch). npm 발행 없음 — 병합 뒤 main pack catalog를 동결하고 소비자가 vendored tgz를 올린다.
+
 ## 2026-12-02 — vworld 고정 ref 되돌림(3b174abe)
 
 - 직전 갱신(#100)에서 python-vworld-api ref를 `88e93f54`로 올렸으나, `packages/py/kor-travel-common/pyproject.toml`이 vworld를 `3b174abe`로 직접 의존한다. 소비자(transport)가 레지스트리를 따라 vworld를 올리면 같은 lock 안에서 URL이 충돌해 해석이 실패한다(`conflicting URLs for package python-vworld-api`).

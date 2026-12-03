@@ -1,3 +1,21 @@
+## ui 0.2.9 · tokens 0.1.10 · toast 0.1.9 — 지도 필터 칩 해제 버튼 coarse 터치 영역 44px — 2026-12-03
+
+### 변경
+
+`map-controls.css`의 compact 다중 선택 combobox(`.kt-map-combobox`) 칩 해제 버튼(`[data-slot="combobox-chip-remove"]`)은 1.5rem(24px)이고, coarse 포인터 블록은 combobox만 44px로 키우고 이 버튼은 그대로 두었다. 그래서 터치 화면에서 칩 해제 영역이 24×24px였다(작업면 coarse 44px 계약 위반). 이제 `.kt-map-workspace` 안 coarse 포인터에서:
+
+- 해제 버튼은 보이는 24px·아이콘 크기를 그대로 두고 `::after`(가운데 정렬 44×44px)로 터치 영역을 넓힌다. 칩 높이 24px도 그대로다.
+- 칩 줄(`.kt-map-selected-chips`, 가로 스크롤 상자)이 combobox의 padding·1px border까지 덮어 44px 높이가 되고(`align-self: stretch`·음수 `margin-block`·`overflow-y: hidden`) 칩은 가운데 정렬된다. 스크롤 상자가 터치 영역을 24px로 잘라내지 않는다. 부수 효과로 해제 버튼 포커스 outline도 더 이상 위아래가 잘리지 않는다.
+- 칩 간격 4px → 10px, 칩 줄 끝 10px 여백: 한쪽 10px씩 넓어진 영역이 다음 칩과 겹치지 않고 마지막 칩에서 잘리지 않는다.
+
+데스크톱(fine 포인터)과 `.kt-map-workspace` 밖의 기존 combobox(30px 높이)는 바뀌지 않는다. 소비자 DOM 계약은 그대로다: `data-slot="combobox-chips"` 상자에 `kt-map-combobox`, 그 안 `.kt-map-selected-chips` > `[data-slot="combobox-chip"]` > `[data-slot="combobox-chip-remove"]`. combobox border가 1px이 아니면 영역 높이가 그만큼 줄어든다.
+
+시험: `smoke/map-chip-browser.spec.ts`(320/390 coarse·1440 fine, 새 `map-chip-contracts` 페이지). 해제 버튼 상자 24×24·칩 24px 유지, coarse에서 `elementFromPoint` 가로·세로 44px 이상, 다음 칩·입력과 겹치지 않음, 칩 줄 가로·세로 넘침 없음, 보이는 버튼 밖 18px 탭이 그 칩만 지움, fine과 작업면 밖은 24px 그대로. 내장 정책 bytes가 바뀌므로 tokens 0.1.10·toast 0.1.9도 patch를 올렸고 두 패키지의 실행 코드·CSS는 바뀌지 않는다.
+
+### 이관
+
+- 소비자는 이 PR 병합 뒤 main pack catalog 커밋을 `common-ref`로 올리며 vendored `kor-travel-ui-0.2.9.tgz`·`kor-travel-tokens-0.1.10.tgz`(toast 사용 시 `kor-travel-toast-0.1.9.tgz`)로 바꾼다. 코드 변경은 필요 없다. 같은 문제를 앱에서 덮어쓴 로컬 보정(Transport admin 등)은 이관 때 지운다.
+
 ## UI 0.2.8 · tokens 0.1.9 · toast 0.1.8 — 수집 파이프라인 공용 운영 UI
 
 - Map의 수집 파이프라인 메뉴 계약과 앱별 경로 매핑을 추가했다.

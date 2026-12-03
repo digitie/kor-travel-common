@@ -1,3 +1,7 @@
+## 2026-12-03 — 지도 필터 칩 해제 버튼 coarse 터치 영역(ui 0.2.9) PR 대기
+
+`map-controls.css` coarse 작업면에서 칩 해제 버튼 터치 영역을 44×44px로 넓혔다(보이는 24px 유지). 다음 한 작업은 PR 병합 뒤 ui 0.2.9·tokens 0.1.10·toast 0.1.9 main pack catalog를 `frontend-artifacts.json`에 동결하고, 소비자(Transport·Map admin·PinVi·concierge·weather)가 그 커밋을 `common-ref`로 올리며 vendored tgz를 바꾸는 이관 PR이다. Transport의 로컬 칩 해제 덮어쓰기는 그때 지운다.
+
 ## 2026-11-29 — py 0.1.0.dev3 발행·기록 완료
 
 `py-v0.1.0.dev3`(aefdc8695aecc09fd73c97c083b00e6379681c07)를 pre-release로 발행했고 [릴리스 기록](evidence/releases/py-0.1.0.dev3.md)과 CHANGELOG 절을 남겼다. Map #1572·PinVi #817이 채택했다. 남은 일은 Manager가 공용 Dagster 호스트 이미지의 vendored wheel을 dev2에서 올리는 것이다(외부 선행, dev3는 daemon 동작 차이가 없어 급하지 않다). 다음 `packages/py` 변경 PR은 버전을 `0.1.0.dev4`로 올린다.
