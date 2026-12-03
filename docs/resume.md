@@ -1,6 +1,6 @@
-## 2026-12-03 — 지도 필터 칩 해제 버튼 coarse 터치 영역(ui 0.2.9) PR 대기
+## 2026-12-04 — ui 0.2.9(칩 해제 터치 영역·토글 눌림 표시) catalog 대기
 
-`map-controls.css` coarse 작업면에서 칩 해제 버튼 터치 영역을 44×44px로 넓혔다(보이는 24px 유지). 다음 한 작업은 PR 병합 뒤 ui 0.2.9·tokens 0.1.10·toast 0.1.9 main pack catalog를 `frontend-artifacts.json`에 동결하고, 소비자(Transport·Map admin·PinVi·concierge·weather)가 그 커밋을 `common-ref`로 올리며 vendored tgz를 바꾸는 이관 PR이다. Transport의 로컬 칩 해제 덮어쓰기는 그때 지운다.
+`map-controls.css` coarse 작업면에서 칩 해제 버튼 터치 영역을 44×44px로 넓혔고(#102), `Button` outline·ghost에 `aria-pressed` 눌림 스타일을 더했다(issue #103, 같은 0.2.9). 다음 한 작업은 토글 PR 병합 뒤 ui 0.2.9·tokens 0.1.10·toast 0.1.9 main pack catalog를 `frontend-artifacts.json`에 동결하고, 소비자(Transport·Map admin·PinVi·concierge·weather)가 그 커밋을 `common-ref`로 올리며 vendored tgz를 바꾸는 이관 PR이다. Transport의 로컬 칩 해제 덮어쓰기와 앱의 토글 눌림 덧대기는 그때 지우고, Map admin은 "다음 이벤트 페이지"를 "다음 로그 페이지"로 맞춘다.
 
 ## 2026-11-29 — py 0.1.0.dev3 발행·기록 완료
 
