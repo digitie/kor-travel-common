@@ -19,13 +19,13 @@
 - 테두리 `border-primary`(`--kt-brand`), 배경 `bg-accent`(`--kt-brand-tint`), 글자 `text-accent-foreground`(`--kt-brand`)이고, 색만으로 구분하지 않도록 `inset 0 0 0 1px var(--primary)` 그림자를 더해 테두리가 2px로 보인다(layout 변화 없음, WCAG 1.4.1 — dark에서 켜짐/꺼짐 색 차이는 테두리 2.06:1·배경 1.02:1뿐이다). 지도 종류 필터(`.kt-map-kinds` 눌림)와 같은 시각 언어이며 토큰만 쓴다.
 - hover하면 테두리·글자·굵기 단서가 `--kt-brand-hover`로 바뀌고 켜짐 배경은 유지된다(지도 종류 필터와 같다). 키보드 포커스 outline(UX-G9.1)과 함께 보인다.
 - dark에서도 같다(`dark:border-input`·`dark:bg-input/30`이 눌림을 덮지 않게 `dark:aria-pressed:*`를 함께 둔다). OS 설정 dark(`dark-media.css`)도 같은 토큰을 따른다.
-- forced-colors(Windows 고대비): 켜짐은 `forced-color-adjust: none`으로 시스템 `Highlight` 배경·테두리, `HighlightText` 글자로 칠한다(그대로 두면 배경이 시스템 색으로 지워져 켜짐/꺼짐이 같아진다). 지도 종류 필터 켜짐도 같은 규칙과 굵기 단서를 받는다(`map-controls.css`).
+- forced-colors(Windows 고대비): 켜짐은 `forced-color-adjust: none`으로 시스템 `Highlight` 배경·테두리, `HighlightText` 글자로 칠한다(그대로 두면 배경이 시스템 색으로 지워져 켜짐/꺼짐이 같아진다). `forced-color-adjust: none`은 포커스 outline 색도 고정하므로(`--kt-focus`는 검은 Canvas에서 2.96:1) 켜진 버튼의 키보드 포커스 outline은 `CanvasText`로 되돌린다. 지도 종류 필터 켜짐도 같은 규칙과 굵기 단서를 받는다(`map-controls.css`).
 - 대비(tokens 기준): 눌림 테두리/페이지 light 5.08·dark 8.92, 눌림 글자/눌림 배경 light 4.73·dark 6.26. 꺼짐 테두리(`--kt-border`)는 페이지 대비 1.17이다.
 - `default`·`secondary`·`destructive`·`destructive-solid`·`link`는 바뀌지 않는다. `aria-pressed`를 쓰지 않는 버튼도 바뀌지 않는다. `aria-pressed="mixed"`는 꾸미지 않는다(꺼짐과 같아 보인다 — 쓰려면 앱이 별도 표시를 둔다).
 
 같은 패턴 점검: `MapKindFilter`는 이미 눌림 색이 있었고 이번에 굵기 단서·forced-colors를 더했다. `DagsterOperations` 실행 선택 버튼(`.dagster-run-select`)은 선택 행(`tr[data-selected]` 배경·왼쪽 brand 선)으로 표시하므로 그대로 둔다.
 
-시험: `test/button-pressed.test.tsx`(variant class 계약·`DagsterLogControls` 토글), `smoke/pressed-browser.spec.ts`(새 `pressed-contracts`·`pressed-media-contracts` 페이지). light·`.dark`·OS 설정 dark(`colorScheme: "dark"`)에서 계산 색을 sRGB로 읽어(해석 실패는 표식 색으로 잡는다) 켜짐/꺼짐 배경·테두리·글자 차이와 굵기 단서, 켜짐 테두리 3:1·글자 4.5:1 이상, hover 테두리·글자 변화와 배경·굵기 유지, 키보드 포커스 outline과 공존, `DagsterLogControls`를 눌렀을 때 outline 켜짐과 같은 모양, 지도 종류 필터, forced-colors에서 켜짐이 `Highlight`/`HighlightText`이고 꺼짐과 다름을 잰다.
+시험: `test/button-pressed.test.tsx`(variant class 계약·`DagsterLogControls` 토글), `smoke/pressed-browser.spec.ts`(새 `pressed-contracts`·`pressed-media-contracts` 페이지). light·`.dark`·OS 설정 dark(`colorScheme: "dark"`)에서 계산 색을 sRGB로 읽어(해석 실패는 표식 색으로 잡는다) 켜짐/꺼짐 배경·테두리·글자 차이와 굵기 단서, 켜짐 테두리 3:1·글자 4.5:1 이상, hover 테두리·글자 변화와 배경·굵기 유지, 키보드 포커스 outline과 공존, `DagsterLogControls`를 눌렀을 때 outline 켜짐과 같은 모양, 지도 종류 필터, forced-colors에서 켜짐이 `Highlight`/`HighlightText`이고 꺼짐과 다르며 켜진 버튼의 포커스 outline이 `CanvasText`임을 잰다. 굵기 단서는 `<테두리와 같은 색> 0px 0px 0px 1px inset`인지 색까지 대조한다.
 
 ### 이관
 

@@ -20,6 +20,8 @@ const PRESSED = [
   // forced-colors에서 켜짐 배경이 사라지지 않게 시스템 색으로
   "forced-colors:aria-pressed:forced-color-adjust-none", "forced-colors:aria-pressed:bg-[color:Highlight]!",
   "forced-colors:aria-pressed:text-[color:HighlightText]!", "forced-colors:aria-pressed:border-[color:Highlight]!",
+  // forced-color-adjust: none이 고정한 포커스 outline을 시스템 색으로
+  "forced-colors:aria-pressed:focus-visible:outline-[color:CanvasText]!",
 ];
 
 it("outline·ghost는 aria-pressed 켜짐에 테두리 굵기·accent 색·hover·forced-colors 표시를 준다", () => {

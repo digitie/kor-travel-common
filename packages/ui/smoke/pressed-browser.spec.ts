@@ -11,7 +11,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // 계산된 색(oklch·color-mix·시스템 색)은 canvas에 칠해 sRGB로 읽고 WCAG 상대 휘도로 비교한다.
 
 type Rgba = [number, number, number, number];
-type Look = { background: Rgba; border: Rgba; text: Rgba; surface: Rgba; shadow: string };
+/** inset: `<색> 0px 0px 0px 1px inset` 굵기 단서의 색(없으면 null). outline: 계산된 outline 색. */
+type Look = { background: Rgba; border: Rgba; text: Rgba; surface: Rgba; shadow: string; inset: Rgba | null; outline: Rgba };
 
 function look(target: Locator): Promise<Look> {
   return target.evaluate((element) => {
@@ -33,9 +34,15 @@ function look(target: Locator): Promise<Look> {
     };
     const style = getComputedStyle(element);
     const surface = getComputedStyle(element.closest("section")!).backgroundColor;
+    // Tailwind v4 그림자는 여러 층(투명 0px 층 + 실제 층)이라 괄호 밖 쉼표로 나눠 inset 1px 층 하나를 찾는다.
+    const layers = style.boxShadow === "none" ? [] : style.boxShadow.split(/,(?![^(]*\))/).map((layer) => layer.trim());
+    const insets = layers.map((layer) => /^(.+?)\s+0px 0px 0px 1px inset$/.exec(layer)).filter((match) => match !== null);
+    if (insets.length > 1) throw new Error("inset 1px 층이 여럿이다: " + style.boxShadow);
+    const inset = insets[0] ?? null;
     return {
       background: rgba(style.backgroundColor, surface), border: rgba(style.borderTopColor, surface),
       text: rgba(style.color, surface), surface: rgba(surface), shadow: style.boxShadow,
+      inset: inset ? rgba(inset[1], surface) : null, outline: rgba(style.outlineColor, surface),
     };
   });
 }
@@ -45,7 +52,7 @@ async function systemLook(surface: Locator): Promise<Look> {
   await surface.evaluate((section) => {
     const probe = document.createElement("div");
     probe.dataset.testid = "highlight-probe";
-    Object.assign(probe.style, { forcedColorAdjust: "none", background: "Highlight", color: "HighlightText", border: "1px solid Highlight" });
+    Object.assign(probe.style, { forcedColorAdjust: "none", background: "Highlight", color: "HighlightText", border: "1px solid Highlight", outline: "2px solid CanvasText" });
     probe.textContent = "probe";
     section.append(probe);
   });
@@ -70,15 +77,15 @@ function contrast(a: Rgba, b: Rgba) {
   const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 }
-const INSET = /inset/;
 
 /** 켜짐/꺼짐 구분: 색 차이 + 색이 아닌 굵기 단서 + 대비 기준. */
 function expectDistinct(on: Look, off: Look) {
   expect(on.background).not.toEqual(off.background);
   expect(on.border).not.toEqual(off.border);
   expect(on.text).not.toEqual(off.text);
-  expect(on.shadow).toMatch(INSET);
-  expect(off.shadow).not.toMatch(INSET);
+  // 굵기 단서: 테두리와 같은 색의 inset 1px(테두리가 2px로 보인다).
+  expect(on.inset).toEqual(on.border);
+  expect(off.inset).toBeNull();
   expect(contrast(on.border, on.surface)).toBeGreaterThanOrEqual(3);
   expect(contrast(on.text, on.background)).toBeGreaterThanOrEqual(4.5);
 }
@@ -115,7 +122,7 @@ for (const { scheme, path, colorScheme } of SURFACES) {
         await settle(page);
         const hovered = await look(onButton);
         expect(hovered.background).toEqual(on.background);
-        expect(hovered.shadow).toMatch(INSET);
+        expect(hovered.inset).toEqual(hovered.border);
         expect(hovered.border).not.toEqual(on.border);
         expect(hovered.text).not.toEqual(on.text);
         expect(contrast(hovered.text, hovered.background)).toBeGreaterThanOrEqual(4.5);
@@ -133,7 +140,7 @@ for (const { scheme, path, colorScheme } of SURFACES) {
         const focused = await look(onButton);
         expect(focused.background).toEqual(on.background);
         expect(focused.border).toEqual(on.border);
-        expect(focused.shadow).toMatch(INSET);
+        expect(focused.inset).toEqual(on.border);
       });
     }
 
@@ -191,6 +198,25 @@ test.describe("forced-colors 토글 눌림", () => {
       expect(on.border).toEqual(system.border);
       expect(on.text).toEqual(system.text);
       expect(on.background).not.toEqual(off.background);
+    }
+    // forced-color-adjust: none이 포커스 outline 색까지 고정하지 않는다 — 켜진 버튼의 키보드 포커스는 CanvasText다.
+    const focusCases: [Locator, Locator, string][] = [
+      [surface.getByTestId("outline-off"), surface.getByTestId("outline-on"), "Tab"],
+      [surface.getByTestId("ghost-off"), surface.getByTestId("ghost-on"), "Tab"],
+      [surface.getByTestId("kinds").getByRole("button", { name: "꺼진 종류" }), surface.getByTestId("kinds").getByRole("button", { name: "켜진 종류" }), "Shift+Tab"],
+    ];
+    for (const [from, pressedButton, key] of focusCases) {
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 포커스를 순서대로 옮긴다.
+      await from.focus();
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 포커스를 순서대로 옮긴다.
+      await page.keyboard.press(key);
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 포커스를 순서대로 옮긴다.
+      await expect(pressedButton).toBeFocused();
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 포커스를 순서대로 옮긴다.
+      const focused = await pressedButton.evaluate((element) => ({ visible: element.matches(":focus-visible"), style: getComputedStyle(element).outlineStyle }));
+      expect(focused).toEqual({ visible: true, style: "solid" });
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 포커스를 순서대로 옮긴다.
+      expect((await look(pressedButton)).outline).toEqual(system.outline);
     }
   });
 });

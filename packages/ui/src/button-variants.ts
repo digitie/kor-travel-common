@@ -9,7 +9,7 @@ import { cva } from "class-variance-authority";
 /**
  * outline·ghost 토글(aria-pressed="true")의 켜짐 표시. 색만으로 구분하지 않도록 inset 1px를 더해
  * 테두리가 2px로 보인다(layout 변화 없음). hover는 지도 종류 필터처럼 brand-hover로 바뀐다.
- * forced-colors에서는 시스템 Highlight로 칠한다(그대로 두면 켜짐 배경이 사라진다).
+ * forced-colors에서는 시스템 Highlight로 칠하고(그대로 두면 켜짐 배경이 사라진다) 포커스 outline은 CanvasText다.
  * aria-pressed="mixed"는 꾸미지 않는다.
  */
 const pressed = [
@@ -17,6 +17,8 @@ const pressed = [
   "aria-pressed:hover:border-kt-brand-hover aria-pressed:hover:text-kt-brand-hover aria-pressed:hover:shadow-[inset_0_0_0_1px_var(--kt-brand-hover)]",
   "dark:aria-pressed:border-primary dark:aria-pressed:bg-accent dark:aria-pressed:hover:border-kt-brand-hover",
   "forced-colors:aria-pressed:forced-color-adjust-none forced-colors:aria-pressed:border-[color:Highlight]! forced-colors:aria-pressed:bg-[color:Highlight]! forced-colors:aria-pressed:text-[color:HighlightText]! forced-colors:aria-pressed:shadow-none!",
+  // forced-color-adjust: none은 포커스 outline 색도 고정하므로(--kt-focus는 검은 Canvas에서 3:1 미만) 시스템 색으로 되돌린다.
+  "forced-colors:aria-pressed:focus-visible:outline-[color:CanvasText]!",
 ].join(" ");
 
 export const buttonVariants = cva(
