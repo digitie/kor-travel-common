@@ -2,24 +2,31 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// ui 0.2.9: outline·ghost 버튼의 aria-pressed 켜짐은 테두리·배경·글자가 꺼짐과 달라야 하고(issue #103 —
-// DagsterLogControls "오류 로그만 보기"가 켜져도 모양이 같았다), light·dark 모두 켜짐 테두리가 주변 배경과
-// 3:1 이상, 켜짐 글자가 켜짐 배경과 4.5:1 이상이다. hover해도 켜짐 표시가 유지된다.
-// 계산된 색(oklch·color-mix)은 canvas에 칠해 sRGB로 읽고 WCAG 상대 휘도로 비교한다.
+// ui 0.2.9: outline·ghost 버튼과 지도 종류 필터의 aria-pressed 켜짐(issue #103 — DagsterLogControls
+// "오류 로그만 보기"가 켜져도 모양이 같았다).
+// - 켜짐은 배경·테두리·글자가 꺼짐과 다르고, 색만이 아닌 굵기 단서(inset 1px → 테두리 2px)가 있다.
+// - light·.dark·OS 설정 dark(dark-media.css)에서 켜짐 테두리/주변 3:1, 켜짐 글자/배경 4.5:1 이상.
+// - hover하면 테두리·글자가 brand-hover로 바뀌고 켜짐 배경·굵기는 유지된다. 키보드 포커스 outline과 함께 보인다.
+// - forced-colors에서 켜짐은 시스템 Highlight로 칠해져 꺼짐과 구분된다.
+// 계산된 색(oklch·color-mix·시스템 색)은 canvas에 칠해 sRGB로 읽고 WCAG 상대 휘도로 비교한다.
 
 type Rgba = [number, number, number, number];
-type Look = { background: Rgba; border: Rgba; text: Rgba; surface: Rgba };
+type Look = { background: Rgba; border: Rgba; text: Rgba; surface: Rgba; shadow: string };
 
-function look(button: Locator): Promise<Look> {
-  return button.evaluate((element) => {
+function look(target: Locator): Promise<Look> {
+  return target.evaluate((element) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1;
     canvas.height = 1;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const SENTINEL = "#010203";
     const rgba = (color: string, under?: string): [number, number, number, number] => {
       context.clearRect(0, 0, 1, 1);
       if (under) { context.fillStyle = under; context.fillRect(0, 0, 1, 1); }
+      // canvas는 해석하지 못한 색 문자열을 조용히 무시한다 — 표식 색이 남으면 측정 실패로 본다.
+      context.fillStyle = SENTINEL;
       context.fillStyle = color;
+      if (context.fillStyle === SENTINEL) throw new Error("canvas가 해석하지 못한 색: " + color);
       context.fillRect(0, 0, 1, 1);
       const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
       return [r, g, b, a];
@@ -28,9 +35,21 @@ function look(button: Locator): Promise<Look> {
     const surface = getComputedStyle(element.closest("section")!).backgroundColor;
     return {
       background: rgba(style.backgroundColor, surface), border: rgba(style.borderTopColor, surface),
-      text: rgba(style.color, surface), surface: rgba(surface),
+      text: rgba(style.color, surface), surface: rgba(surface), shadow: style.boxShadow,
     };
   });
+}
+
+/** 시스템 Highlight·HighlightText를 같은 표면 위에서 잰다(Chromium의 Highlight는 반투명일 수 있어 합성해 비교한다). */
+async function systemLook(surface: Locator): Promise<Look> {
+  await surface.evaluate((section) => {
+    const probe = document.createElement("div");
+    probe.dataset.testid = "highlight-probe";
+    Object.assign(probe.style, { forcedColorAdjust: "none", background: "Highlight", color: "HighlightText", border: "1px solid Highlight" });
+    probe.textContent = "probe";
+    section.append(probe);
+  });
+  return look(surface.getByTestId("highlight-probe"));
 }
 
 /** 색 transition이 끝난 뒤에 잰다(버튼은 color·background-color·border-color를 transition한다). */
@@ -51,35 +70,75 @@ function contrast(a: Rgba, b: Rgba) {
   const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 }
+const INSET = /inset/;
 
-for (const scheme of ["light", "dark"] as const) {
+/** 켜짐/꺼짐 구분: 색 차이 + 색이 아닌 굵기 단서 + 대비 기준. */
+function expectDistinct(on: Look, off: Look) {
+  expect(on.background).not.toEqual(off.background);
+  expect(on.border).not.toEqual(off.border);
+  expect(on.text).not.toEqual(off.text);
+  expect(on.shadow).toMatch(INSET);
+  expect(off.shadow).not.toMatch(INSET);
+  expect(contrast(on.border, on.surface)).toBeGreaterThanOrEqual(3);
+  expect(contrast(on.text, on.background)).toBeGreaterThanOrEqual(4.5);
+}
+
+const SURFACES = [
+  { scheme: "light", path: "/pressed-contracts", colorScheme: "light" },
+  { scheme: "dark", path: "/pressed-contracts", colorScheme: "light" },
+  { scheme: "media", path: "/pressed-media-contracts", colorScheme: "dark" },
+] as const;
+
+for (const { scheme, path, colorScheme } of SURFACES) {
   test.describe(`${scheme} 토글 눌림`, () => {
-    test.use({ viewport: { width: 1024, height: 768 } });
+    test.use({ viewport: { width: 1024, height: 768 }, colorScheme });
+
+    test("표면 색 구성이 의도대로다", async ({ page }) => {
+      await page.goto(path);
+      const { surface } = await look(page.getByTestId(scheme).getByTestId("outline-off"));
+      // light는 밝은 페이지, .dark와 OS 설정 dark는 어두운 페이지여야 이 시험이 그 구성을 잰 것이다.
+      expect(luminance(surface) > 0.5).toBe(scheme === "light");
+    });
 
     for (const variant of ["outline", "ghost"] as const) {
-      test(`${variant} 켜짐/꺼짐이 구분된다`, async ({ page }) => {
-        await page.goto("/pressed-contracts");
+      test(`${variant} 켜짐/꺼짐이 구분되고 hover·포커스에도 유지된다`, async ({ page }) => {
+        await page.goto(path);
         await settle(page);
         const surface = page.getByTestId(scheme);
-        const off = await look(surface.getByTestId(`${variant}-off`));
+        const offButton = surface.getByTestId(`${variant}-off`);
         const onButton = surface.getByTestId(`${variant}-on`);
+        const off = await look(offButton);
         const on = await look(onButton);
-        console.log(JSON.stringify({ scheme, variant, off, on }));
-        expect(on.background).not.toEqual(off.background);
-        expect(on.border).not.toEqual(off.border);
-        expect(on.text).not.toEqual(off.text);
-        expect(contrast(on.border, on.surface)).toBeGreaterThanOrEqual(3);
-        expect(contrast(on.text, on.background)).toBeGreaterThanOrEqual(4.5);
+        expectDistinct(on, off);
+
         await onButton.hover();
         await settle(page);
         const hovered = await look(onButton);
         expect(hovered.background).toEqual(on.background);
-        expect(hovered.border).toEqual(on.border);
+        expect(hovered.shadow).toMatch(INSET);
+        expect(hovered.border).not.toEqual(on.border);
+        expect(hovered.text).not.toEqual(on.text);
+        expect(contrast(hovered.text, hovered.background)).toBeGreaterThanOrEqual(4.5);
+
+        await page.mouse.move(0, 0);
+        await offButton.focus();
+        await page.keyboard.press("Tab");
+        await expect(onButton).toBeFocused();
+        await settle(page);
+        const focus = await onButton.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { visible: element.matches(":focus-visible"), style: style.outlineStyle, width: style.outlineWidth };
+        });
+        expect(focus).toEqual({ visible: true, style: "solid", width: "2px" });
+        const focused = await look(onButton);
+        expect(focused.background).toEqual(on.background);
+        expect(focused.border).toEqual(on.border);
+        expect(focused.shadow).toMatch(INSET);
       });
     }
 
     test("DagsterLogControls 오류 로그 토글이 눌림을 보인다", async ({ page }) => {
-      await page.goto("/pressed-contracts");
+      await page.goto(path);
       const surface = page.getByTestId(scheme);
       const toggle = surface.getByRole("button", { name: "오류 로그만 보기" });
       await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -90,10 +149,48 @@ for (const scheme of ["light", "dark"] as const) {
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-pressed", "true");
       await page.mouse.move(0, 0);
+      await toggle.blur();
       await settle(page);
       const on = await look(toggle);
-      expect(on.background).not.toEqual(off.background);
+      expectDistinct(on, off);
       expect(on).toEqual(await look(surface.getByTestId("outline-on")));
+    });
+
+    test("지도 종류 필터 켜짐도 굵기 단서가 있다", async ({ page }) => {
+      await page.goto(path);
+      await settle(page);
+      const kinds = page.getByTestId(scheme).getByTestId("kinds");
+      const on = await look(kinds.getByRole("button", { name: "켜진 종류" }));
+      const off = await look(kinds.getByRole("button", { name: "꺼진 종류" }));
+      expectDistinct(on, off);
     });
   });
 }
+
+test.describe("forced-colors 토글 눌림", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test("켜짐은 시스템 Highlight로 칠해 꺼짐과 구분된다", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.goto("/pressed-contracts");
+    await settle(page);
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    const surface = page.getByTestId("light");
+    const system = await systemLook(surface);
+    const pairs: [Locator, Locator][] = [
+      [surface.getByTestId("outline-on"), surface.getByTestId("outline-off")],
+      [surface.getByTestId("ghost-on"), surface.getByTestId("ghost-off")],
+      [surface.getByTestId("kinds").getByRole("button", { name: "켜진 종류" }), surface.getByTestId("kinds").getByRole("button", { name: "꺼진 종류" })],
+    ];
+    for (const [onButton, offButton] of pairs) {
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 같은 페이지의 버튼 쌍을 순서대로 잰다.
+      const on = await look(onButton);
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- 같은 페이지의 버튼 쌍을 순서대로 잰다.
+      const off = await look(offButton);
+      expect(on.background).toEqual(system.background);
+      expect(on.border).toEqual(system.border);
+      expect(on.text).toEqual(system.text);
+      expect(on.background).not.toEqual(off.background);
+    }
+  });
+});

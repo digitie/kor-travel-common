@@ -10,9 +10,10 @@
 .kt-map-kind-field { flex: 1 1 28rem; width: auto; }
 .kt-map-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 0; }
 .kt-map-kinds > button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: .375rem; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); color: var(--kt-text-primary); background: var(--kt-surface-card); font: 500 var(--text-kt-xs)/1.5 var(--kt-font-sans); white-space: nowrap; cursor: pointer; }
-.kt-map-kinds > button[aria-pressed="true"] { border-color: var(--kt-brand); background: var(--kt-brand-tint); color: var(--kt-brand); }
+.kt-map-kinds > button[aria-pressed="true"] { border-color: var(--kt-brand); background: var(--kt-brand-tint); color: var(--kt-brand); box-shadow: inset 0 0 0 1px var(--kt-brand); }
 .kt-map-kinds > button:hover { background: var(--kt-surface-subtle); }
-.kt-map-kinds > button[aria-pressed="true"]:hover { color: var(--kt-brand-hover); border-color: var(--kt-brand-hover); }
+.kt-map-kinds > button[aria-pressed="true"]:hover { color: var(--kt-brand-hover); border-color: var(--kt-brand-hover); box-shadow: inset 0 0 0 1px var(--kt-brand-hover); }
+@media (forced-colors: active) { .kt-map-kinds > button[aria-pressed="true"], .kt-map-kinds > button[aria-pressed="true"]:hover { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; box-shadow: none; } }
 .kt-map-kinds > button.kt-map-kind-reset { border-color: transparent; background: transparent; color: var(--kt-text-secondary); }
 .kt-map-kinds > button:disabled { cursor: not-allowed; }
 .kt-map-kinds > button:disabled > * { opacity: .55; }

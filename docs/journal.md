@@ -4,7 +4,8 @@
 - 컴포넌트 한 곳(`variant={on ? "secondary" : "outline"}`)이 아니라 디자인 시스템에서 고쳤다: `outline`·`ghost`에 `aria-pressed:border-primary bg-accent text-accent-foreground`(+ `dark:aria-pressed:*`). 지도 종류 필터 눌림과 같은 brand 테두리·tint 배경이다. Toggle 원시 컴포넌트를 새로 두지 않은 까닭: 현재 토글은 모두 `Button`+`aria-pressed`이고, variant에 두면 앱의 같은 패턴도 함께 고쳐진다.
 - ui 0.2.9는 #102로 main에 올랐지만 catalog 동결·소비자 채택 전이라 같은 버전에 넣었다(버전 재발행 아님). tokens·toast의 내장 정책 bytes는 바뀌지 않는다.
 - 문구: Common의 "다음 로그 페이지"를 정본으로 두고, Map events-panel의 "다음 이벤트 페이지"는 Map 이관 때 맞춘다.
-- 시험: vitest `button-pressed.test.tsx`, 설치형 Next smoke `pressed-browser.spec.ts`(light·dark 계산 색 대비). 로컬은 Playwright 1.65·Node 26.13.1 컨테이너에서 CI packages job 순서로 실행했다.
+- 접근성 리뷰 반영: dark에서 켜짐/꺼짐이 색상(hue)으로만 갈려(테두리 2.06:1·배경 1.02:1) inset 1px 굵기 단서를 더했고, forced-colors에서 켜짐 배경이 지워져 `Highlight`/`HighlightText`(`forced-color-adjust: none`)로 칠한다. 켜짐 hover는 지도 종류 필터처럼 brand-hover. 지도 종류 필터도 굵기 단서·forced-colors를 받는다. PinVi admin의 accent 재정의(#ff385c on #ffeef1 3.14:1)는 PinVi 채택 항목으로 남겼다.
+- 시험: vitest `button-pressed.test.tsx`, 설치형 Next smoke `pressed-browser.spec.ts` 16건(light·`.dark`·OS 설정 dark·forced-colors, hover·키보드 포커스, 색 해석 실패 표식). Chromium의 `Highlight`는 반투명이라 같은 표면 위 probe와 합성색으로 비교한다. 로컬은 Playwright 1.65·Node 26.13.1 컨테이너에서 CI packages job 순서로 실행했다.
 
 ## 2026-12-03 — 지도 필터 칩 해제 버튼 coarse 터치 영역(ui 0.2.9)
 
