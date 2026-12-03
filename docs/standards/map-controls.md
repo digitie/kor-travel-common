@@ -135,6 +135,8 @@ DOM 재부착·전역 inert·높이 측정은 사용하지 않는다. 필터/지
 보이는 선택 탭 또는 tabIndex=-1인 Workspace로 초점을 돌린다. 상세 Escape는 먼저 상세만
 닫으므로 확장을 동시에 해제하지 않는다.
 
+compact 다중 선택 combobox(`kt-map-combobox`)의 칩 해제 버튼(`data-slot="combobox-chip-remove"`)은 coarse 작업면에서 보이는 24px을 유지하고 `::after`로 44×44px 터치 영역을 둔다(ui 0.2.9). 칩 줄은 combobox border까지 늘어나고 칩 간격·끝 여백은 10px이다.
+
 새 작업면의 아이콘 닫기/접기는 coarse에서44px 높이를 확정한다. 필터 토글은 글자를
 유지하도록 height:auto/min44이고, 탭은 글자 크기를 줄이지 않고 padding·flex로 폭에 맞춘다.
 확장 작업면의 지도 안전 영역은 기본 우측56px·하단48px이며 글자200%에도 배율로 커지지 않는다.

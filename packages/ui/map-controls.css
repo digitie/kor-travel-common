@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
  * Origin: kor-travel-map@974e2d025 packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx (GPL-3.0-or-later)
  * Derived-From: FeatureMapToolbar·tabs·button·native-select의 공용 토큰과 치수
- * Modified: 2026-10-25 — 기존 범위를 보존하고 opt-in 높이·접기·안전 영역 추가
+ * Modified: 2026-10-25 — 기존 범위를 보존하고 opt-in 높이·접기·안전 영역 추가; 2026-12-03 — coarse 작업면 칩 해제 버튼 터치 영역 44px
  */
 .kt-map-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; min-width: 0; }
 .kt-map-filter-field { display: flex; flex: 0 1 11rem; flex-direction: column; gap: .25rem; min-width: 0; max-width: 100%; width: 11rem; }
@@ -86,4 +86,10 @@
   .kt-map-workspace .kt-map-view-tabs > button, .kt-map-filter-toggle, .kt-map-detail-header > button { min-height: 44px; min-width: 44px; }
   .kt-map-workspace .kt-map-filter-toggle { height: auto; min-height: 44px; }
   .kt-map-workspace .kt-map-workspace-expand, .kt-map-workspace .kt-map-detail-header > button { box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; max-height: 44px; min-width: 44px; max-width: 44px; }
+  /* 칩 해제 버튼은 보이는 24px 그대로 두고 ::after로 44×44 터치 영역을 만든다. 칩 줄(가로 스크롤 상자)이
+     combobox의 padding·1px border까지 덮어 44px 높이가 되어야 영역이 잘리지 않는다. 칩 사이 10px·끝 10px은
+     한쪽 10px씩 넓어진 영역이 다음 칩과 겹치지 않고 마지막 칩에서 잘리지 않게 하는 몫이다. */
+  .kt-map-workspace .kt-map-combobox .kt-map-selected-chips { align-self: stretch; align-items: center; gap: 10px; margin-block: calc(-.125rem - 1px); padding-inline-end: 10px; overflow-y: hidden; }
+  .kt-map-workspace .kt-map-combobox [data-slot="combobox-chip-remove"] { position: relative; }
+  .kt-map-workspace .kt-map-combobox [data-slot="combobox-chip-remove"]::after { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; translate: -50% -50%; }
 }
