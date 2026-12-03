@@ -1,3 +1,11 @@
+## 2026-12-04 — 토글 버튼 눌림 표시(issue #103, ui 0.2.9에 포함)
+
+- Map 관리 UI Dagster 실행 상세 리뷰(Map PR #1570)에서 나왔다: `DagsterLogControls` "오류 로그만 보기"가 `Button variant="outline" aria-pressed`인데 outline에 `aria-pressed:` 스타일이 없어 켜짐/꺼짐이 같았다.
+- 컴포넌트 한 곳(`variant={on ? "secondary" : "outline"}`)이 아니라 디자인 시스템에서 고쳤다: `outline`·`ghost`에 `aria-pressed:border-primary bg-accent text-accent-foreground`(+ `dark:aria-pressed:*`). 지도 종류 필터 눌림과 같은 brand 테두리·tint 배경이다. Toggle 원시 컴포넌트를 새로 두지 않은 까닭: 현재 토글은 모두 `Button`+`aria-pressed`이고, variant에 두면 앱의 같은 패턴도 함께 고쳐진다.
+- ui 0.2.9는 #102로 main에 올랐지만 catalog 동결·소비자 채택 전이라 같은 버전에 넣었다(버전 재발행 아님). tokens·toast의 내장 정책 bytes는 바뀌지 않는다.
+- 문구: Common의 "다음 로그 페이지"를 정본으로 두고, Map events-panel의 "다음 이벤트 페이지"는 Map 이관 때 맞춘다.
+- 시험: vitest `button-pressed.test.tsx`, 설치형 Next smoke `pressed-browser.spec.ts`(light·dark 계산 색 대비). 로컬은 Playwright 1.65·Node 26.13.1 컨테이너에서 CI packages job 순서로 실행했다.
+
 ## 2026-12-03 — 지도 필터 칩 해제 버튼 coarse 터치 영역(ui 0.2.9)
 
 - Transport admin UI 수정 중 발견: `map-controls.css` 칩 해제 버튼이 24px이고 coarse 블록이 combobox만 44px로 키워, 터치 화면 해제 영역이 24px였다. 공용 패키지가 소유하도록 고쳤다 — Transport는 로컬 덮어쓰기를 넣는 중이고 이관 때 지운다.

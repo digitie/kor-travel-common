@@ -1,4 +1,4 @@
-## ui 0.2.9 · tokens 0.1.10 · toast 0.1.9 — 지도 필터 칩 해제 버튼 coarse 터치 영역 44px — 2026-12-03
+## ui 0.2.9 · tokens 0.1.10 · toast 0.1.9 — 지도 필터 칩 해제 버튼 coarse 터치 영역 44px, 토글 버튼 눌림 표시 — 2026-12-04
 
 ### 변경
 
@@ -12,9 +12,24 @@
 
 시험: `smoke/map-chip-browser.spec.ts`(320/390 coarse·1440 fine, 새 `map-chip-contracts` 페이지). 해제 버튼 상자 24×24·칩 24px 유지, coarse에서 `elementFromPoint` 가로·세로 44px 이상, 다음 칩·입력과 겹치지 않음, 칩 줄 가로·세로 넘침 없음, 보이는 버튼 밖 18px 탭이 그 칩만 지움, fine과 작업면 밖은 24px 그대로. 내장 정책 bytes가 바뀌므로 tokens 0.1.10·toast 0.1.9도 patch를 올렸고 두 패키지의 실행 코드·CSS는 바뀌지 않는다.
 
+### 변경 — 토글 버튼 눌림 표시(issue #103)
+
+`Button`의 `outline`·`ghost` variant에 `aria-pressed` 스타일이 없어서, `aria-pressed`로 켜고 끄는 토글 버튼이 켜졌을 때와 꺼졌을 때 모양이 같았다. 스크린리더는 눌림을 읽지만 눈으로는 필터가 켜졌는지 알 수 없었다(예: `DagsterLogControls`의 "오류 로그만 보기" — 목록이 비면 "오류가 없음"과 "필터가 켜짐"을 구분할 수 없음). 이제 두 variant는 `aria-pressed="true"`일 때:
+
+- 테두리 `border-primary`(`--kt-brand`), 배경 `bg-accent`(`--kt-brand-tint`), 글자 `text-accent-foreground`(`--kt-brand`)다. 지도 종류 필터(`.kt-map-kinds` 눌림)와 같은 시각 언어이며 토큰만 쓴다.
+- dark에서도 같다(`dark:border-input`·`dark:bg-input/30`이 눌림을 덮지 않게 `dark:aria-pressed:*`를 함께 둔다). hover해도 눌림 표시가 유지된다.
+- 대비(tokens 기준): 눌림 테두리/페이지 light 5.08·dark 8.92, 눌림 글자/눌림 배경 light 4.73·dark 6.26. 꺼짐 테두리(`--kt-border`)는 페이지 대비 1.17이라 켜짐 테두리 변화가 뚜렷하다.
+- `default`·`secondary`·`destructive`·`destructive-solid`·`link`는 바뀌지 않는다. `aria-pressed`를 쓰지 않는 버튼도 바뀌지 않는다.
+
+같은 패턴 점검: `MapKindFilter`(`map-controls.css` `.kt-map-kinds > button[aria-pressed="true"]`)는 이미 눌림 스타일이 있고, `DagsterOperations` 실행 선택 버튼(`.dagster-run-select`)은 선택 행(`tr[data-selected]` 배경·왼쪽 brand 선)으로 표시하므로 그대로 둔다.
+
+시험: `test/button-pressed.test.tsx`(variant class 계약·`DagsterLogControls` 토글), `smoke/pressed-browser.spec.ts`(새 `pressed-contracts` 페이지, light·`.dark`에서 계산된 색을 sRGB로 읽어 켜짐/꺼짐 배경·테두리·글자 차이, 켜짐 테두리/배경 3:1·글자 4.5:1 이상, hover 유지, `DagsterLogControls`를 눌렀을 때 outline 켜짐과 같은 모양).
+
 ### 이관
 
 - 소비자는 이 PR 병합 뒤 main pack catalog 커밋을 `common-ref`로 올리며 vendored `kor-travel-ui-0.2.9.tgz`·`kor-travel-tokens-0.1.10.tgz`(toast 사용 시 `kor-travel-toast-0.1.9.tgz`)로 바꾼다. 코드 변경은 필요 없다. 같은 문제를 앱에서 덮어쓴 로컬 보정(Transport admin 등)은 이관 때 지운다.
+- `aria-pressed` 토글에 앱이 직접 눌림 class(예: `aria-pressed:bg-*`, `variant={on ? "secondary" : "outline"}`)를 덧댄 곳은 이관 때 지운다. 그대로 두면 공용 눌림 스타일과 겹친다.
+- Dagster 로그 페이지 이동 문구는 Common의 "첫 로그 페이지"·"다음 로그 페이지"로 통일한다. Map admin `ops/pipeline/events-panel.tsx`의 "다음 이벤트 페이지"는 Map 이관 PR에서 "다음 로그 페이지"로 바꾸거나 `DagsterLogControls`를 쓴다(Common 문구는 바뀌지 않는다).
 
 ## UI 0.2.8 · tokens 0.1.9 · toast 0.1.8 — 수집 파이프라인 공용 운영 UI
 
