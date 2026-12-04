@@ -1,3 +1,7 @@
+## 2026-12-04 — ui 0.2.9 main pack catalog 동결
+
+ui 0.2.9·tokens 0.1.10·toast 0.1.9를 #104 병합 커밋 6aacddb4의 main CI 산출물로 `frontend-artifacts.json`에 동결했다. [산출물 검증 기록](evidence/releases/pressed-toggle-ui-0.2.9-catalog.md)
+
 ## 2026-12-04 — 토글 버튼 눌림 표시(issue #103, ui 0.2.9에 포함)
 
 - Map 관리 UI Dagster 실행 상세 리뷰(Map PR #1570)에서 나왔다: `DagsterLogControls` "오류 로그만 보기"가 `Button variant="outline" aria-pressed`인데 outline에 `aria-pressed:` 스타일이 없어 켜짐/꺼짐이 같았다.
