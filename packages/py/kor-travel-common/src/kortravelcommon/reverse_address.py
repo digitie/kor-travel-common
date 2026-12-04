@@ -482,6 +482,18 @@ class DatabaseAddressSource:
             ),
         )
 
+    def _any(self, conn: Connection, where: Any) -> bool:
+        """원천 전체와 entries를 맞대는 "하나라도 있는가"를 LIMIT 1 없이 count로 묻는다.
+
+        sensor의 평소 답은 "없음"이고, 없음을 증명하려면 원천을 전부 비교해야 한다.
+        LIMIT 1·EXISTS는 planner가 OR 술어 때문에 due 행이 많다고 잘못 추정해 원천
+        행마다 entries PK를 찌르는 nested loop를 고른다(원천 N행 → index probe N회).
+        count는 같은 비교를 hash join 한 번(원천·entries 각 1회 scan)으로 끝낸다.
+        일이 있을 때 조기 종료를 잃지만 그 경우도 hash join 한 번이다.
+        """
+        statement = select(func.count()).select_from(self._joined()).where(where)
+        return conn.execute(statement).scalar_one() > 0
+
     def has_work(self, now: datetime | None = None, *, automatic: bool = True) -> bool:
         now = now or datetime.now(UTC)
         with self.store.engine.connect() as conn:
@@ -491,15 +503,9 @@ class DatabaseAddressSource:
                 .first()
             )
             if control is not None and control["force_refresh"]:
-                if conn.execute(
-                    select(self.source.c.target_key)
-                    .select_from(self._joined())
-                    .where(self._work(now, control["refresh_id"] or "", True))
-                    .limit(1)
-                ).first() is not None:
+                if self._any(conn, self._work(now, control["refresh_id"] or "", True)):
                     return True
-                failures = self._failed_targets()
-                if conn.execute(failures.limit(1)).first() is None:
+                if not self._any(conn, self._failed()):
                     # 대기 중 원천이 비활성/삭제됐으면 한 번만 cycle을 정리한다.
                     return True
                 return False
@@ -507,27 +513,15 @@ class DatabaseAddressSource:
                 return True
             if not automatic:
                 return False
-            return (
-                conn.execute(
-                    select(self.source.c.target_key)
-                    .select_from(self._joined())
-                    .where(self._due(now))
-                    .limit(1)
-                ).first()
-                is not None
-            )
+            return self._any(conn, self._due(now))
 
-    def _failed_targets(self) -> Any:
-        return (
-            select(self.source.c.target_key)
-            .select_from(self._joined())
-            .where(self.store.entries.c.status == "error")
-        )
+    def _failed(self) -> Any:
+        return self.store.entries.c.status == "error"
 
     def pending_failures(self) -> bool:
         """현재 활성 원천의 실패만 세며 삭제·비활성 원천은 cycle을 붙잡지 않는다."""
         with self.store.engine.connect() as conn:
-            return conn.execute(self._failed_targets().limit(1)).first() is not None
+            return self._any(conn, self._failed())
 
     def retries(self, now: datetime, limit: int) -> list[AddressTarget]:
         """원천 join 후 한도를 적용해 사라진 위치의 오류가 슬롯을 독점하지 않게 한다."""
@@ -554,7 +548,7 @@ class DatabaseAddressSource:
                 .first()
             )
             failed = conn.execute(
-                select(func.count()).select_from(self._joined()).where(entries.c.status == "error")
+                select(func.count()).select_from(self._joined()).where(self._failed())
             ).scalar_one()
             last = conn.execute(
                 select(func.max(entries.c.resolved_at)).select_from(self._joined()).where(
