@@ -1,3 +1,10 @@
+## 2026-12-04 — py 0.1.0.dev4 발행·기록
+
+- `py-v0.1.0.dev4`(tag object d2ec2f9 → ebae0766505b81985de3c072ebbad117d4c04d1d, packageTree 89a3b0e, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev4.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 CI의 `check_versions.py --strict-python-application`이 이 registry로 핀을 판정하므로, 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 써야 green이 된다.
+- python-package CI(3.11·3.13) success(run 47279557103). uv 0.11.21·python:3.13로 두 번 빌드해 digest 일치(wheel `540a39bc…aeaf4`, sdist `c12e6cd4…f35f8`). 재다운로드 `sha256sum -c` OK.
+- 소비자: Transport·Weather 핀 PR(초안). Map·PinVi·호스트 이미지는 갱신 불필요.
+- 후속(기록만): `refresh_reverse_addresses` 끝의 잔여 확인 `page(cursor, 1, …)`·`page("", 1, …)`도 `_work` 술어 + `LIMIT`(+ ORDER BY target_key)라 같은 nested loop 형태다. 운영 transport의 `page` 계열 질의(같은 술어 + ORDER BY·LIMIT)는 평균 약 0.75~1초·회당 약 8.5~9.2천 블록이지만 refresh run에서만 돌아(17일 수십 회) sensor보다 훨씬 드물다. 고치려면 잔여 확인을 `_any`로 바꾸되 cursor 의미(`target_key > cursor`)를 보존해야 한다.
+
 ## 2026-12-04 — 주소 갱신 sensor `has_work` count 전환(py 0.1.0.dev4)
 
 - 출처: Transport PR #345 "후속 제안 4" — `fuel_stations` seq scan 최대 호출자가 common reverse-address `has_work`(PR #345 작성 시점까지 2,067회·평균 4.1초·회당 4.8만 블록), 할 일이 없을 때 LIMIT 1 nested loop가 목표 1.4만 개를 전부 probe.

@@ -1,3 +1,7 @@
+## 2026-12-04 — py 0.1.0.dev4 발행
+
+`py-v0.1.0.dev4`(ebae0766, PR107 — 주소 갱신 sensor `has_work` count 전환)를 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev4.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 Transport·Weather 핀 PR의 policy ref를 병합 커밋으로 바꿔 병합·배포하고, 운영 `pg_stat_statements`로 효과(transport 회당 약 8.5천 블록)를 확인하는 것이다. 후속 후보: 잔여 확인 `page(cursor, 1, …)`의 같은 nested loop 형태(refresh run 전용, 평균 약 1초).
+
 ## 2026-12-04 — 주소 갱신 sensor `has_work` count 전환(py 0.1.0.dev4, 진행 중)
 
 Transport PR #345 후속 제안 4의 common 몫. `DatabaseAddressSource.has_work`·`pending_failures`가 LIMIT 1 nested loop 대신 count(hash join)로 원천을 비교한다(transport 회당 48,302 → 8,520 블록, 0.9~2.1초 → 0.17~0.35초). 다음 한 작업은 병합 뒤 Transport·Weather가 병합 커밋으로 common 핀을 올리는 것이다(코드·migration 변경 없음). py 0.1.0.dev4 tag·발행 기록은 그 뒤 문서 PR에서 남긴다.
