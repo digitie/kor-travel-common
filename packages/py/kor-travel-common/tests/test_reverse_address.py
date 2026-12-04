@@ -570,6 +570,8 @@ def test_has_work_compares_the_whole_source_without_limit(setup_store, force):
         if force or automatic:
             assert statements
         for statement in statements:
+            # LIMIT/EXISTS로 되돌리면 PG가 원천 행마다 PK probe하는 nested loop로 돌아간다.
             assert "COUNT(" in statement and " LIMIT " not in statement, statement
     _, statements = _source_comparisons(setup_store.engine, source.pending_failures)
-    assert statements and all(" LIMIT " not in s for s in statements)
+    assert statements
+    assert all("COUNT(" in s and " LIMIT " not in s for s in statements), statements

@@ -5,7 +5,8 @@ Transport PR #345 후속 제안 4(odroid CPU 포화 조사)의 common 몫이다.
 ### 변경
 
 - `DatabaseAddressSource.has_work`·`pending_failures`: "원천에 할 일이 하나라도 있는가"를 `LIMIT 1`이 아닌 `count(*) > 0`으로 묻는다. 술어(`_due`·수동 `_work`·실패)와 결과(bool)는 같다.
-  - 까닭: sensor(10분)의 평소 답은 "없음"이고, 없음을 증명하려면 원천 전체를 비교해야 한다. `LIMIT 1`(또는 `EXISTS`)이면 PG planner가 OR 술어 때문에 due 행이 거의 전부라고 추정해 원천 행마다 entries PK를 찌르는 nested loop를 고른다. count는 원천·entries를 한 번씩 읽는 hash join이다.
+  - 까닭: sensor(10분)의 평소 답은 "없음"이고, 없음을 증명하려면 원천 전체를 비교해야 한다. `LIMIT 1`(또는 `EXISTS`)이면 PG planner가 OR 술어 때문에 due 행이 거의 전부라고 추정해 원천 행마다 entries PK를 찌르는 nested loop를 고른다. count는 조기 종료가 없어 전체 비용으로 계획되고, 운영·합성(PG17, 1M행·통계 낡음 포함) 실측에서 hash join이었다.
+  - `pending_failures`는 술어 `status='error'`가 join을 inner로 좁혀 두 형태의 계획이 같다(합성 1M행 53~55 ms). 일관성 목적이며 성능 근거는 없다.
   - 운영 실측(odroid 공용 PG, `pg_stat_statements` 2026-11-17~12-04): transport `has_work` 2,154회·평균 4,136 ms·회당 48,302 블록(누적 8,908초), weather 2,289회·평균 361 ms·회당 4,460 블록. 같은 질의 EXPLAIN ANALYZE 교대 4회(부하 평균 11/4코어): transport 0.89~2.14초·49,455 블록 → 0.17~0.35초·8,520 블록, weather 55~96 ms·4,463 블록 → 14~16 ms·253 블록.
 - 내부 `_failed_targets()`(select)를 `_failed()`(술어)로 바꿨다. 공개 API가 아니다.
 

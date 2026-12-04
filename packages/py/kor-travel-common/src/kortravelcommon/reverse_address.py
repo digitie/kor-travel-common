@@ -488,8 +488,9 @@ class DatabaseAddressSource:
         sensor의 평소 답은 "없음"이고, 없음을 증명하려면 원천을 전부 비교해야 한다.
         LIMIT 1·EXISTS는 planner가 OR 술어 때문에 due 행이 많다고 잘못 추정해 원천
         행마다 entries PK를 찌르는 nested loop를 고른다(원천 N행 → index probe N회).
-        count는 같은 비교를 hash join 한 번(원천·entries 각 1회 scan)으로 끝낸다.
-        일이 있을 때 조기 종료를 잃지만 그 경우도 hash join 한 번이다.
+        count에는 조기 종료가 없어 planner가 전체 비용으로 계획하고, 운영 실측에서는
+        hash join 한 번(원천·entries 각 1회 scan)이었다. 일이 있을 때 조기 종료를 잃지만
+        비용은 "없음"일 때와 같다. 성능 회귀가 되므로 `.limit()`·`exists()`로 되돌리지 않는다.
         """
         statement = select(func.count()).select_from(self._joined()).where(where)
         return conn.execute(statement).scalar_one() > 0

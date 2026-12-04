@@ -1,10 +1,11 @@
 ## 2026-12-04 — 주소 갱신 sensor `has_work` count 전환(py 0.1.0.dev4)
 
-- 출처: Transport PR #345 "후속 제안 4" — `fuel_stations` seq scan 최대 호출자가 common reverse-address `has_work`(2,067회·평균 4.1초·회당 4.8만 블록), 할 일이 없을 때 LIMIT 1 nested loop가 목표 1.4만 개를 전부 probe.
+- 출처: Transport PR #345 "후속 제안 4" — `fuel_stations` seq scan 최대 호출자가 common reverse-address `has_work`(PR #345 작성 시점까지 2,067회·평균 4.1초·회당 4.8만 블록), 할 일이 없을 때 LIMIT 1 nested loop가 목표 1.4만 개를 전부 probe.
 - 재측정(읽기 전용, odroid `kor-travel-shared-postgres`, `kor_travel_geo.x_extension.pg_stat_statements` dbid별, stats_reset 2026-11-17): transport queryid -3158613868308732705 2,154회·평균 4,136 ms·최대 9,742 ms·회당 48,302 블록, 누적 8,908초(17일, 하루 약 520초). weather -6850323125540156720 2,289회·평균 361 ms·회당 4,460 블록. 같은 원천 비교의 count 형태(`summary()`의 due count)는 이미 회당 약 8,480 블록이었다 — hash join.
 - EXPLAIN: `LIMIT 1`·`NOT EXISTS … LIMIT 1`·`SELECT EXISTS(…)` 모두 Nested Loop (Anti) Join, 추정 due 13,734행(실제 0). count(LEFT JOIN 술어 그대로)·count(NOT EXISTS)는 Hash (Anti/Left) Join. 교대 4회: transport 0.89~2.14초 → 0.17~0.35초(49,455 → 8,520 블록), weather 55~96 → 14~16 ms(4,463 → 253 블록). 측정 중 odroid load average 11(4코어)이라 시간은 흔들리고 블록 수가 안정 지표다.
 - 수정: `has_work`·`pending_failures`가 `select(count()).select_from(_joined()).where(술어)`를 쓴다(`_any`). 술어는 그대로다. 회귀 시험은 SQLite에서 원천·entries 비교 SQL에 `COUNT(`가 있고 `LIMIT`이 없음을 본다(CI에 PG가 없어 plan은 위 운영 EXPLAIN이 근거).
 - 기각: entries만 보는 시간 기준 사전 검사(10 ms)는 신규·좌표 변경 위치를 못 보므로 원천 비교를 대신할 수 없다. 원천 watermark(`updated_at` 등)·trigger는 소비자마다 원천 SELECT가 달라(Transport 5개 표 UNION ALL) 누락 시 할 일을 놓치는 정확성 위험이 있고, 남은 비용(하루 약 144회 × 0.2~0.35초)에 비해 크다.
+- 적대 리뷰 2인(planner·성능 / 의미·시험): P1·P2 없음. 합성 PG17에서 1M행 할 일 없음 count 0.46초(Parallel Hash, temp spill) vs LIMIT 1 4.1초·400만 블록, 모든 행이 할 일(force)이어도 0.53초, entries 통계를 낡게 해도 hash 유지. 새 시험은 옛 코드에서 2건 실패 확인. P3 반영: 시험에 회귀 의도·`pending_failures` COUNT 확인, docstring의 hash join 단정 완화, CHANGELOG에 `pending_failures`는 일관성 목적임을 명시.
 - 별도 관찰(이 PR 밖): transport `reverse_address_entries`는 `last_autoanalyze`가 비어 있고 `n_live_tup` 244(실제 14,142). 오추정의 주원인은 OR 술어라 이 수정과 무관하다. `page(cursor, 1, …)` 잔여 확인(LIMIT·ORDER BY)은 refresh run에서만 돌아(17일 수십 회) 그대로 둔다.
 
 ## 2026-12-04 — ui 0.2.9 main pack catalog 동결
