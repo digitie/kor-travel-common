@@ -1,3 +1,7 @@
+## 2026-12-04 — 주소 갱신 sensor `has_work` count 전환(py 0.1.0.dev4, 진행 중)
+
+Transport PR #345 후속 제안 4의 common 몫. `DatabaseAddressSource.has_work`·`pending_failures`가 LIMIT 1 nested loop 대신 count(hash join)로 원천을 비교한다(transport 회당 48,302 → 8,520 블록, 0.9~2.1초 → 0.17~0.35초). 다음 한 작업은 병합 뒤 Transport·Weather가 병합 커밋으로 common 핀을 올리는 것이다(코드·migration 변경 없음). py 0.1.0.dev4 tag·발행 기록은 그 뒤 문서 PR에서 남긴다.
+
 ## 2026-12-04 — ui 0.2.9(칩 해제 터치 영역·토글 눌림 표시) catalog 동결
 
 #102(칩 해제 버튼 coarse 터치 영역 44px)와 #104(issue #103, `Button` outline·ghost `aria-pressed` 눌림 표시)가 병합됐다(R=6aacddb4c5622a87a7c6be0761166491e2358084). ui 0.2.9·tokens 0.1.10·toast 0.1.9 main pack을 [catalog](evidence/releases/pressed-toggle-ui-0.2.9-catalog.md)로 `frontend-artifacts.json`에 동결한다. 다음 한 작업은 이 catalog main commit을 `common-ref`로 올리며 vendored tgz를 바꾸는 소비자 이관 PR이다(Transport·Map admin·PinVi·concierge·weather). Transport의 로컬 칩 해제 덮어쓰기와 앱의 토글 눌림 덧대기는 그때 지우고, Map admin은 "다음 이벤트 페이지"를 "다음 로그 페이지"로 맞추며, PinVi admin은 accent 재정의의 눌림 글자 대비(3.14:1)를 4.5:1 이상으로 고친다.

@@ -1,3 +1,23 @@
+## py 0.1.0.dev4 — 주소 갱신 sensor `has_work`의 원천 비교를 count(hash join)로 — 2026-12-04
+
+Transport PR #345 후속 제안 4(odroid CPU 포화 조사)의 common 몫이다. 소스 tag·자산은 병합 뒤 발행 PR에서 남긴다.
+
+### 변경
+
+- `DatabaseAddressSource.has_work`·`pending_failures`: "원천에 할 일이 하나라도 있는가"를 `LIMIT 1`이 아닌 `count(*) > 0`으로 묻는다. 술어(`_due`·수동 `_work`·실패)와 결과(bool)는 같다.
+  - 까닭: sensor(10분)의 평소 답은 "없음"이고, 없음을 증명하려면 원천 전체를 비교해야 한다. `LIMIT 1`(또는 `EXISTS`)이면 PG planner가 OR 술어 때문에 due 행이 거의 전부라고 추정해 원천 행마다 entries PK를 찌르는 nested loop를 고른다. count는 원천·entries를 한 번씩 읽는 hash join이다.
+  - 운영 실측(odroid 공용 PG, `pg_stat_statements` 2026-11-17~12-04): transport `has_work` 2,154회·평균 4,136 ms·회당 48,302 블록(누적 8,908초), weather 2,289회·평균 361 ms·회당 4,460 블록. 같은 질의 EXPLAIN ANALYZE 교대 4회(부하 평균 11/4코어): transport 0.89~2.14초·49,455 블록 → 0.17~0.35초·8,520 블록, weather 55~96 ms·4,463 블록 → 14~16 ms·253 블록.
+- 내부 `_failed_targets()`(select)를 `_failed()`(술어)로 바꿨다. 공개 API가 아니다.
+
+#### Breaking
+
+없음. 공개 시그니처·반환·SQL 술어는 그대로이고 질의 형태만 바뀐다. 할 일이 있을 때 조기 종료하지 않으므로 그 경우도 hash join 한 번(위 수치)이 든다.
+
+### 이관
+
+- Transport·Weather는 이 PR 병합 커밋(40자리)으로 `kor-travel-common` 핀을 올린다. 코드·migration·인덱스 변경은 필요 없다(hash join은 새 인덱스를 쓰지 않는다).
+- 선택: Transport `fuel_stations`는 행이 넓어(1.2만 행·57 MB) hash join의 원천 쪽이 seq scan 6,142 블록이다. 기존 부분 인덱스 `ix_fuel_stations_map_coordinates (longitude, latitude)`에 `INCLUDE (id)`를 더하면 index-only scan(약 190 블록)이 된다. 효과가 작아 이 변경의 조건이 아니다.
+
 ## ui 0.2.9 · tokens 0.1.10 · toast 0.1.9 — 지도 필터 칩 해제 버튼 coarse 터치 영역 44px, 토글 버튼 눌림 표시 — 2026-12-04
 
 ### 변경
