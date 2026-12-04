@@ -30,7 +30,10 @@ Geo API나 Geo 데이터 토큰은 이 갱신의 선행 조건이 아니다. 좌
    원천 SELECT는 읽기만 한다. HTTP 호출 중 DB transaction을 유지하지 않는다.
 5. address_refresh_definitions로 제한된 address_refresh_job과 10분 간격 sensor를 등록한다.
    sensor는 DB에서 미확인·기한 경과·재시도·중단 배치가 있는지만 읽는다.
-   대상이 없으면 새 run이나 provider 호출을 만들지 않는다.
+   대상이 없으면 새 run이나 provider 호출을 만들지 않는다. 원천 비교는 LIMIT 1이 아닌
+   count로 묻는다: 평소 답 "없음"은 원천 전체 비교라 hash join 한 번이 가장 싸고,
+   LIMIT 1은 planner가 원천 행마다 entries PK를 찌르는 nested loop를 고른다.
+   새 인덱스는 필요 없다. 소비자 원천 SELECT의 비용(넓은 행의 seq scan 등)은 그대로 든다.
 
 위치별 성공/정상 무결과 확인일에서 달력 6개월 후가 다음 자동 확인일이다.
 8월 31일은 다음 해 2월 말일로 맞추며 180일로 환산하지 않는다.

@@ -527,3 +527,51 @@ def test_automatic_batch_selects_due_target_without_scanning_healthy_prefix(setu
     result = refresh_source(source, resolver, batch_size=1, now=START + timedelta(minutes=1))
     assert result["requests"] == 1 and result["skipped"] == 0
     assert setup_store.row("z")["status"] == "ok"
+
+
+def _source_comparisons(engine, call):
+    """call 동안 원천(retry_targets)과 entries를 맞댄 SQL만 모은다."""
+    from sqlalchemy import event
+
+    seen = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if "retry_targets" in statement and "reverse_address_entries" in statement:
+            seen.append(" ".join(statement.upper().split()))
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        result = call()
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    return result, seen
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_has_work_compares_the_whole_source_without_limit(setup_store, force):
+    """LIMIT 1은 PG planner를 원천 행마다 PK probe하는 nested loop로 끈다(transport 4.1초/회).
+
+    없음을 증명하는 sensor 질의는 count로 원천 전체를 hash join 한 번에 비교해야 한다.
+    """
+    source, _ = retry_source(setup_store)
+    resolver = Resolver()
+    refresh_source(source, resolver)
+    if force:
+        # backoff 중인 실패로 수동 cycle을 연 채로 둔다: 대상 비교와 실패 비교를 모두 지난다.
+        resolver.fail = True
+        assert refresh_source(source, resolver, force=True)["remaining"] == 1
+    later = START + timedelta(minutes=1)
+    for automatic in (True, False):
+        result, statements = _source_comparisons(
+            setup_store.engine,
+            lambda automatic=automatic: source.has_work(later, automatic=automatic),
+        )
+        assert result is False
+        if force or automatic:
+            assert statements
+        for statement in statements:
+            # LIMIT/EXISTS로 되돌리면 PG가 원천 행마다 PK probe하는 nested loop로 돌아간다.
+            assert "COUNT(" in statement and " LIMIT " not in statement, statement
+    _, statements = _source_comparisons(setup_store.engine, source.pending_failures)
+    assert statements
+    assert all("COUNT(" in s and " LIMIT " not in s for s in statements), statements
