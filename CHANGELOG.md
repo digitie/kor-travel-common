@@ -1,6 +1,6 @@
 ## py 0.1.0.dev4 — 주소 갱신 sensor `has_work`의 원천 비교를 count(hash join)로 — 2026-12-04
 
-Transport PR #345 후속 제안 4(odroid CPU 포화 조사)의 common 몫이다. 소스 tag·자산은 병합 뒤 발행 PR에서 남긴다.
+Transport PR #345 후속 제안 4(odroid CPU 포화 조사)의 common 몫이다. 태그 `py-v0.1.0.dev4`(소스 `ebae0766505b81985de3c072ebbad117d4c04d1d`, PR107). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev4.md)에 있다.
 
 ### 변경
 
