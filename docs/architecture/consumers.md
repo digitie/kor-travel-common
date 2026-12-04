@@ -33,8 +33,8 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 
 | 소비자 | Python Common | 근거 |
 |---|---|---|
-| Transport | 0.1.0.dev4 채택 중 | TRANSPORT_LINK |
-| Weather | 0.1.0.dev4 채택 중 | WEATHER_LINK |
+| Transport | 0.1.0.dev4 채택 중 | [kor-travel-transport#352](https://github.com/digitie/kor-travel-transport/pull/352) |
+| Weather | 0.1.0.dev4 채택 중 | [kor-travel-weather#340](https://github.com/digitie/kor-travel-weather/pull/340) |
 
 dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행 자산과 digest는 [py 0.1.0.dev4 릴리스 기록](../evidence/releases/py-0.1.0.dev4.md)에 있다.
 

@@ -23,8 +23,8 @@ dev3(`aefdc86`) 다음에 `DatabaseAddressSource.has_work`·`pending_failures`�
 
 | 소비자 | PR | 상태 |
 |---|---|---|
-| kor-travel-transport | TRANSPORT_PR | 초안. 핀·lock만. 배포 뒤 `reference_payload_fingerprint`가 kor-travel-common 배포 정체성을 포함하므로 T3 reference 산출물이 한 번 재생성된다 |
-| kor-travel-weather | WEATHER_PR | 초안. 핀·lock·`tests/test_common_health_adoption.py` `COMMON_COMMIT` |
+| kor-travel-transport | [kor-travel-transport#352](https://github.com/digitie/kor-travel-transport/pull/352) | 초안. 핀·lock만. 배포 뒤 `reference_payload_fingerprint`가 kor-travel-common 배포 정체성을 포함하므로 T3 reference 산출물이 한 번 재생성된다 |
+| kor-travel-weather | [kor-travel-weather#340](https://github.com/digitie/kor-travel-weather/pull/340) | 초안. 핀·lock·`tests/test_common_health_adoption.py` `COMMON_COMMIT` |
 | Map·PinVi·공용 Dagster 호스트 이미지 | — | 갱신 불필요. `DatabaseAddressSource`를 쓰지 않고, dev3→dev4 차이는 daemon·webserver 동작과 무관하다 |
 
 ## 미실행
