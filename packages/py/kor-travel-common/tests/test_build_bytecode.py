@@ -301,12 +301,13 @@ def test_old_timestamp_source_cache_is_replaced(app):
     assert struct.unpack("<I", cache(source).read_bytes()[4:8])[0] == 3
 
 
-def test_source_syntax_error_fails_with_its_directory(app, capsys):
+def test_source_syntax_error_fails_with_its_directory(app, capfd):
     (app / "pkg" / "bad.py").write_text("invalid =")
     assert build_bytecode.main(["--source", str(app)]) == 1
-    assert capsys.readouterr().err.endswith(
-        f"앱 소스 bytecode 준비에 실패했습니다: {app}\n"
-    )
+    captured = capfd.readouterr()
+    assert captured.err.startswith(f"앱 소스 bytecode 준비에 실패했습니다: {app} ")
+    # compileall(worker 프로세스, fd 출력)이 어느 파일이 깨졌는지 알려 준다.
+    assert "bad.py" in captured.out
 
 
 @pytest.mark.parametrize("kind", ["relative", "missing", "file", "empty"])

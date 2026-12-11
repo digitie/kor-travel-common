@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from dagster import DagsterInstance, RetryRequested, asset, materialize
+from dagster import DagsterInstance, Failure, RetryRequested, asset, materialize
 
 import kortravelcommon
 from kortravelcommon.dagster_retry import release_traceback_frames, retry_in_op
@@ -156,6 +156,76 @@ def test_release_traceback_frames_handles_cycles() -> None:
         assert caught.__traceback__ is not None
         assert release_traceback_frames(caught) is caught
         assert caught.__traceback__ is None
+
+
+@pytest.mark.parametrize(
+    "delay", [-1.0, float("nan"), float("inf"), float("-inf"), "10", None, True],
+)
+def test_an_invalid_delay_waits_zero_and_keeps_the_cause(delay) -> None:
+    waits: list[float] = []
+    messages: list[tuple[str, str]] = []
+
+    @retry_in_op(should_retry=_is_transient, max_retries=MAX, delay_seconds=lambda _: delay,
+                 sleep=waits.append)
+    def compute(context):
+        raise Transient("dns")
+
+    with pytest.raises(RetryRequested) as raised:
+        compute(_context(0, messages))
+    assert waits == [0.0]
+    assert isinstance(raised.value.__cause__, Transient)
+    assert raised.value.seconds_to_wait == 0
+    assert messages[0][0] == "warning" and "0초로 둡니다" in messages[0][1]
+
+
+def test_a_failing_delay_function_waits_zero_and_keeps_the_cause() -> None:
+    waits: list[float] = []
+
+    def broken(_attempt):
+        raise ZeroDivisionError
+
+    @retry_in_op(should_retry=_is_transient, max_retries=MAX, delay_seconds=broken,
+                 sleep=waits.append)
+    def compute(context):
+        raise Transient("dns")
+
+    with pytest.raises(RetryRequested) as raised:
+        compute(_context(0))
+    assert waits == [0.0]
+    assert isinstance(raised.value.__cause__, Transient)
+
+
+@pytest.mark.parametrize(
+    "error", [Failure(description="blocked"), RetryRequested(max_retries=1, seconds_to_wait=5)],
+)
+def test_dagster_control_exceptions_are_never_retried(error) -> None:
+    """느슨한 분류(`should_retry=lambda e: True`)도 의도적 Failure·이미 요청된 재시도를 감싸지 않는다."""
+    waits: list[float] = []
+
+    @retry_in_op(should_retry=lambda _e: True, max_retries=MAX, delay_seconds=lambda _: 1.0,
+                 sleep=waits.append)
+    def compute(context):
+        raise error
+
+    with pytest.raises(type(error)) as raised:
+        compute(_context(0))
+    assert raised.value is error
+    assert waits == []
+
+
+def test_default_sleep_is_looked_up_at_wait_time(monkeypatch) -> None:
+    import time as time_module
+
+    waits: list[float] = []
+
+    @retry_in_op(should_retry=_is_transient, max_retries=MAX, delay_seconds=lambda _: 0.2)
+    def compute(context):
+        raise Transient("dns")
+
+    monkeypatch.setattr(time_module, "sleep", waits.append)
+    with pytest.raises(RetryRequested):
+        compute(_context(0))
+    assert waits == [0.2]
 
 
 def test_invalid_max_retries_is_rejected() -> None:

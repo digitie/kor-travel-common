@@ -24,11 +24,12 @@ from __future__ import annotations
 
 import contextvars
 import functools
+import math
 import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from dagster import RetryRequested
+from dagster import Failure, RetryRequested
 
 __all__ = ["release_traceback_frames", "retry_in_op"]
 
@@ -55,18 +56,37 @@ def _retry_number(context: Any) -> int:
     return int(getattr(context, "retry_number", 0) or 0)
 
 
+def _valid_delay(delay_seconds: Callable[[int], float], attempt: int) -> tuple[float, str | None]:
+    """대기 초와 문제(없으면 None). 음수·NaN·무한·숫자 아님·간격 함수 예외는 0초로 둔다.
+
+    잘못된 간격 때문에 원래 오류(원인 사슬)를 잃거나 무한히 기다리지 않는다.
+    """
+    try:
+        value = delay_seconds(attempt)
+    except Exception as error:  # noqa: BLE001 — 간격 계산 고장이 원래 오류를 가리지 않게 한다.
+        return 0.0, f"간격 계산 실패({type(error).__name__})"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0, f"간격이 숫자가 아님({type(value).__name__})"
+    wait = float(value)
+    if not math.isfinite(wait) or wait < 0:
+        return 0.0, f"간격이 유한한 0 이상이 아님({wait!r})"
+    return wait, None
+
+
 def retry_in_op(
     *,
     should_retry: Callable[[BaseException], bool],
     max_retries: int,
     delay_seconds: Callable[[int], float],
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] | None = None,
     final_attempt: contextvars.ContextVar[bool] | None = None,
     label: str = "일시 오류",
     marker: str | None = None,
 ) -> Callable[[_F], _F]:
     """op·asset 함수(첫 인자 `context`)의 재시도 대상 오류를 op 안 대기 + 즉시 재시도로 바꾼다.
 
+    - Dagster `Failure`(의도적 실패, `allow_retries` 포함)와 `RetryRequested`(이미 재시도 요청)는
+      `should_retry`와 관계없이 재시도하지 않고 그대로 올린다.
     - `should_retry(exc)`가 True이고 `context.retry_number < max_retries`면
       `delay_seconds(retry_number)`초를 op 안에서 기다린 뒤
       `RetryRequested(max_retries=max_retries, seconds_to_wait=0)`을 원인 사슬과 함께 올린다.
@@ -74,7 +94,12 @@ def retry_in_op(
     - `final_attempt`를 주면 본문이 도는 동안 "이번이 마지막 시도인가"를 그 ContextVar에 둔다
       (실패 기록을 재시도가 끝난 뒤에만 남기려는 호출자용).
     - `marker`를 주면 감싼 함수에 그 이름의 속성을 True로 붙인다(배선 시험용).
-    - `sleep`·`delay_seconds`는 호출 때마다 부르므로 호출자가 늦게 바꿔도 반영된다.
+    - `delay_seconds`가 음수·NaN·무한·숫자 아닌 값을 주거나 예외를 내면 0초로 두고 경고를 남긴다
+      (원래 오류의 원인 사슬은 그대로 `RetryRequested.__cause__`다).
+    - `sleep`을 주지 않으면 대기할 때마다 `time.sleep`을 그때 찾는다(시험이 `time.sleep`을 바꿔도
+      반영된다). `sleep`을 주면 decorate 때 받은 그 callable을 쓴다 — 호출자 모듈의 전역
+      (`_sleep` 등)을 나중에 바꾸려면 `sleep=lambda s: _sleep(s)`처럼 호출 때 찾는 함수를 넘긴다.
+      `delay_seconds`도 받은 callable을 호출 때마다 부른다.
 
     `@op`/`@asset` 바로 아래에 둔다. 재시도마다 본문이 처음부터 다시 돈다.
     """
@@ -90,14 +115,16 @@ def retry_in_op(
             try:
                 return compute(context, *args, **kwargs)
             except Exception as exc:
-                if not should_retry(exc):
+                if isinstance(exc, (Failure, RetryRequested)) or not should_retry(exc):
                     raise
                 if attempt >= max_retries:
                     context.log.error(
                         f"{label}가 재시도 {max_retries}회 뒤에도 남았습니다: {type(exc).__name__}"
                     )
                     raise
-                wait = delay_seconds(attempt)
+                wait, problem = _valid_delay(delay_seconds, attempt)
+                if problem is not None:
+                    context.log.warning(f"{label} 재시도 간격을 0초로 둡니다: {problem}")
                 context.log.warning(
                     f"{label}({type(exc).__name__})로 {wait:.0f}초 뒤 다시 시도합니다 "
                     f"({attempt + 1}/{max_retries})"
@@ -110,7 +137,7 @@ def retry_in_op(
             # 밖에서 기다려야 실패한 시도의 frame이 대기 동안 붙잡히지 않는다.
             wait, cause = retry
             del retry
-            sleep(wait)
+            (sleep if sleep is not None else time.sleep)(wait)
             raise RetryRequested(max_retries=max_retries, seconds_to_wait=0) from cause
 
         if marker is not None:
