@@ -29,6 +29,16 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-12-12(py 0.1.0.dev5)
+
+| 소비자 | Python Common | 근거 |
+|---|---|---|
+| Weather | 0.1.0.dev5 채택 중 | [kor-travel-weather#347](https://github.com/digitie/kor-travel-weather/pull/347) |
+| Transport | 0.1.0.dev5 채택 중 | [kor-travel-transport#371](https://github.com/digitie/kor-travel-transport/pull/371) |
+| Geo | 0.1.0.dev5 채택 중 | [kor-travel-geo#663](https://github.com/digitie/kor-travel-geo/pull/663) |
+
+dev5는 Dagster run 런타임(`dagster_runtime`·`dagster_retry`·`process_role`·`prometheus_multiprocess`·`build_bytecode --source`) 소비자만 해당한다. 발행 자산과 digest는 [py 0.1.0.dev5 릴리스 기록](../evidence/releases/py-0.1.0.dev5.md)에 있다.
+
 ### 반영 현황 — 2026-12-04(py 0.1.0.dev4)
 
 | 소비자 | Python Common | 근거 |
