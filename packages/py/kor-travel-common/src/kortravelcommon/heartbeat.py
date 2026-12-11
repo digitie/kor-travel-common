@@ -32,15 +32,16 @@ loop가 만든다. 그 경로가 막히면(deadlock, worker pool 고갈, event l
 CLI(래퍼)::
 
     python -m kortravelcommon.heartbeat run --file /tmp/kt-heartbeat \\
-        (--grpc-port PORT | --http-port PORT [--http-path /health] | --probe module:callable) \\
+        (--grpc-port PORT | --http-port PORT [--http-path /health] | --probe module:factory) \\
         [--interval 30] [--startup-interval 5] [--timeout-seconds 4] \\
         -- dagster code-server start -h 127.0.0.1 -p PORT ...
 
 ``--`` 뒤는 같은 프로세스에서 실행한다(새 프로세스가 아니다): console script 이름이면 그 entry
-point를, ``-m module``이면 ``runpy``로 실행한다. ``sys.argv``는 대상 명령행으로 바뀐다.
-``--probe``의 callable은 인자 없이 불리고 ``bool``을 돌려준다(참이면 갱신). 대상 명령행이 필요한
-probe는 ``sys.argv``를 읽는다 — import는 ``sys.argv``를 바꾼 뒤에 한다. ``check --file F --max-age
-S``는 시험·수동 확인용이다(Docker healthcheck에는 find를 쓴다).
+point를, ``-m module``이면 ``runpy``로 실행한다. ``sys.argv``는 대상 명령행으로 바뀐다. ``--probe
+module:factory``는 ``sys.argv``를 대상 명령행으로 바꾼 뒤 factory를 한 번 불러 probe callable(인자
+없음, ``True``면 갱신)을 받는다 — 대상 명령행(port·location)이 필요한 probe는 factory에서
+``sys.argv``를 읽는다(예: ``kortravelcommon.dagster_heartbeat:code_server_probe``). ``check --file
+F --max-age S``는 시험·수동 확인용이다(Docker healthcheck에는 find를 쓴다).
 
 표준 라이브러리만 쓴다(``--grpc-port``는 ``grpc``·``grpcio-health-checking``이 설치돼 있어야
 한다).
@@ -215,15 +216,19 @@ class Heartbeat:
 
 
 def _load_probe(spec: str) -> Probe:
+    """``module:factory``를 import해 factory를 한 번 부르고, 돌려받은 probe callable을 쓴다."""
     module_name, separator, attribute = spec.partition(":")
     if not separator or not module_name or not attribute:
-        raise ValueError("--probe는 module:callable 형식이어야 합니다.")
+        raise ValueError("--probe는 module:factory 형식이어야 합니다.")
     target: object = importlib.import_module(module_name)
     for part in attribute.split("."):
         target = getattr(target, part)
     if not callable(target):
         raise ValueError(f"--probe {spec}는 callable이 아닙니다.")
-    return target  # type: ignore[return-value]
+    probe = target()
+    if not callable(probe):
+        raise ValueError(f"--probe {spec}의 factory가 callable probe를 돌려주지 않았습니다.")
+    return probe
 
 
 def _configure_own_logger() -> None:

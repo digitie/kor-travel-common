@@ -209,9 +209,10 @@ def test_wrapper_does_not_refresh_when_only_the_serving_path_hangs(tmp_path):
 
 
 def test_probe_spec_reads_target_argv(tmp_path, monkeypatch):
-    """--probe callable은 sys.argv가 대상 명령행으로 바뀐 뒤 import된다."""
+    """--probe factory는 sys.argv가 대상 명령행으로 바뀐 뒤 한 번 불린다."""
     (tmp_path / "hb_probe_mod.py").write_text(
-        "import sys\nSEEN = list(sys.argv)\ndef probe():\n    return True\n"
+        "import sys\nSEEN = []\ndef probe():\n    return True\n"
+        "def factory():\n    SEEN.extend(sys.argv)\n    return probe\n"
     )
     (tmp_path / "hb_target_mod.py").write_text("import sys\nRESULT = list(sys.argv)\n")
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -219,7 +220,7 @@ def test_probe_spec_reads_target_argv(tmp_path, monkeypatch):
     path = tmp_path / "hb"
     started = []
     monkeypatch.setattr(hb.Heartbeat, "start", lambda self: started.append(self) or self)
-    assert hb.main(["run", "--file", str(path), "--probe", "hb_probe_mod:probe",
+    assert hb.main(["run", "--file", str(path), "--probe", "hb_probe_mod:factory",
                     "--", "-m", "hb_target_mod", "a", "b"]) == 0
     import hb_probe_mod
 
