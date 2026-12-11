@@ -74,7 +74,8 @@ __all__ = [
     "write_heartbeat",
 ]
 
-_LOG = logging.getLogger(__name__)
+# `python -m` 실행 때 __name__은 "__main__"이다 — dagster_heartbeat와 같은 이름으로 고정한다.
+_LOG = logging.getLogger("kortravelcommon.heartbeat")
 
 Probe = Callable[[], bool]
 
