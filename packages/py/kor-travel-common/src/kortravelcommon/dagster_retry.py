@@ -85,7 +85,7 @@ def retry_in_op(
         @functools.wraps(compute)
         def wrapper(context: Any, *args: Any, **kwargs: Any) -> Any:
             attempt = _retry_number(context)
-            token = final_attempt.set(attempt >= max_retries) if final_attempt else None
+            reset_to = final_attempt.set(attempt >= max_retries) if final_attempt else None
             retry: tuple[float, BaseException] | None = None
             try:
                 return compute(context, *args, **kwargs)
@@ -104,8 +104,8 @@ def retry_in_op(
                 )
                 retry = (wait, release_traceback_frames(exc))
             finally:
-                if token is not None and final_attempt is not None:
-                    final_attempt.reset(token)
+                if reset_to is not None and final_attempt is not None:
+                    final_attempt.reset(reset_to)
             # executor의 재시도 대기(종료 요청을 보지 않는 sleep) 대신 op 안에서 기다린다. except
             # 밖에서 기다려야 실패한 시도의 frame이 대기 동안 붙잡히지 않는다.
             wait, cause = retry
