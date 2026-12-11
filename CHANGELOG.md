@@ -1,3 +1,27 @@
+## py 0.1.0.dev5 — Dagster run 런타임(executor·op 안 재시도)·Prometheus multiprocess·앱 소스 bytecode — 2026-12-12
+
+Weather·Transport가 2026-12-11 Dagster run 비용 조사(odroid, run마다 run worker가 code location 전체를 다시 import — 프로세스당 import CPU 15~26초, multiprocess executor는 step마다 한 번 더)에서 각자 만든 프로젝트 무관 부품을 공용으로 옮긴다. 두 저장소의 적대 리뷰에서 고친 경계(아래)를 그대로 가져왔다.
+
+### 추가
+
+- `kortravelcommon.dagster_runtime`(`[dagster]`): `SINGLE_PROCESS_EXECUTOR`, `RETRY_WAIT_EXECUTOR`(`retry_wait_multiprocess`, `max_concurrent=1`), `STEP_PRIORITY_TAG`, `policy_waits`, `executor_for(*ops, op_retry_policy=None)`, `single_process_job(**job_kwargs)`, `consolidated_job(*, name, chains, tags=None, description=None, **job_kwargs)`, `escalate_run_tag`.
+  - job 수준 `op_retry_policy`에 대기가 있으면 `executor_for`·`consolidated_job`은 `RETRY_WAIT_EXECUTOR`를 고르고 `single_process_job`은 거절한다(Weather 리뷰). 재시도 0회·delay 없는 정책은 in-process를 유지한다.
+  - `consolidated_job` 별칭은 다른 op 이름·앞 별칭과 겹치지 않는 가장 작은 n(`<op>_<n>`)이다(Transport 리뷰).
+- `kortravelcommon.dagster_retry`(`[dagster]`): `retry_in_op(*, should_retry, max_retries, delay_seconds, sleep=None, final_attempt=None, label="일시 오류", marker=None)`, `release_traceback_frames`. Dagster `Failure`·`RetryRequested`는 `should_retry`와 관계없이 재시도하지 않는다. 잘못된 간격(음수·NaN·무한·숫자 아님·예외)은 0초로 두고 경고한다. `sleep`을 주지 않으면 대기 때 `time.sleep`을 찾고, 주면 그 callable을 쓴다(호출자 전역을 나중에 바꾸려면 호출 때 찾는 lambda를 넘긴다). 대기를 op 안에서 끝내고 `RetryRequested(seconds_to_wait=0)`을 원인 사슬과 함께 올린다 — in-process에서 종료 요청이 대기를 바로 끊는다(재현 시험: op 안 대기 <3초, executor 대기 >5초). 대기는 `except` 밖이고 원인 사슬의 traceback을 끊어 실패한 시도의 frame을 대기 동안 붙잡지 않는다.
+- `kortravelcommon.process_role`(core): `is_code_server_process(orig_argv=None)` — `sys.orig_argv`의 `api grpc` 진입점. spawn·forkserver(module preload) 자식은 `-c` 명령이라 아니다.
+- `kortravelcommon.prometheus_multiprocess`(새 extra `[prometheus]` = `prometheus-client>=0.20,<1`): `SingleFlightRegistry`·`SingleFlightTimeout`, `compact_dead_multiprocess_files(directory, *, is_dead, on_skip)`, `multiprocess_read_lock`, `valid_metric_key`, `ARCHIVE_PID`·`LOCK_FILE`·`SKIP_*`. float 합 압축의 단조성 여유, 읽는 쪽 공유 잠금, 깨진 archive·원본·살아 있는 파일 건너뜀을 포함한다.
+- `kortravelcommon.build_bytecode --source DIR`(여러 번, 절대 경로): 앱 import 소스 루트(`src`·패키지 디렉터리 — 아래 모든 `.py`를 test 트리 포함 컴파일하므로 저장소 루트·test·깨진 fixture 트리는 넘기지 않는다)를 checked-hash·optimize 0·force·모든 CPU로 컴파일한다. `--stdlib`과 함께 쓸 수 있고 둘 다 없으면 사용 오류(2)다. 범위 밖 cache 목적지는 거절하고 범위 밖 symlink 소스는 건너뛴다.
+
+#### Breaking
+
+없음. `build_bytecode --stdlib` 동작·메시지는 같다(내부 오류 문구 "stdlib 범위" → "컴파일 범위"는 stderr에 나오지 않는다).
+
+### 이관
+
+- Weather: `kortravelweather.prometheus_multiprocess`·`kortravelweather_dagster.{runtime,process_role}`를 지우고 import를 바꾼다. `transient_retry`는 분류·횟수·간격만 두고 `retry_in_op`을 쓴다. Dockerfile 앱 소스 컴파일을 `build_bytecode --source`로 바꾼다. 핀에 `prometheus` extra를 더한다.
+- Transport: `app.dagster.runtime`을 지우고 import를 바꾼다. backend Dockerfile 앱 소스 컴파일을 `build_bytecode --source /app/app`으로 바꾼다.
+- Geo: 해당하는 것만 채택한다(executor·bytecode).
+
 ## py 0.1.0.dev4 — 주소 갱신 sensor `has_work`의 원천 비교를 count(hash join)로 — 2026-12-04
 
 Transport PR #345 후속 제안 4(odroid CPU 포화 조사)의 common 몫이다. 태그 `py-v0.1.0.dev4`(소스 `ebae0766505b81985de3c072ebbad117d4c04d1d`, PR107). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev4.md)에 있다.
