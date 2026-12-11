@@ -243,6 +243,8 @@ def test_console_script_target_runs_in_process(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", list(sys.argv))
     assert hb._run_target(["fake-tool", "x"]) == 3
     assert calls[0][1:] == ["x"]
+    assert hb._run_target(["/usr/local/bin/fake-tool", "y"]) == 3  # 경로로 적어도 이름으로 찾는다.
+    assert calls[1] == ["/usr/local/bin/fake-tool", "y"]
     with pytest.raises(ValueError):
         hb._run_target(["missing-tool"])
 

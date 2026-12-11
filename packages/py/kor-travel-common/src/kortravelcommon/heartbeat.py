@@ -253,7 +253,9 @@ def _run_target(target: Sequence[str]) -> int:
         return 0
     from importlib.metadata import entry_points
 
-    matches = [point for point in entry_points(group="console_scripts") if point.name == target[0]]
+    # `/usr/local/bin/dagster`처럼 경로로 적어도 console script 이름(basename)으로 찾는다.
+    name = os.path.basename(target[0])
+    matches = [point for point in entry_points(group="console_scripts") if point.name == name]
     if not matches:
         raise ValueError(f"console script를 찾지 못했습니다: {target[0]}")
     sys.argv = [shutil.which(target[0]) or target[0], *target[1:]]
