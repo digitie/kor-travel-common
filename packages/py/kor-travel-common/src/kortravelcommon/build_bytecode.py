@@ -8,10 +8,10 @@
   worker·step·API 프로세스가 뜰 때마다 소스를 다시 컴파일한다(2026-12-11 odroid Weather code
   server 실측: 프로세스당 CPU 2.9초). 이미지 안에서 바뀌지 않는 소스라 한 번 만든다.
 
-`--source`는 그 디렉터리 아래 모든 `.py`(test·fixture 트리 포함, 제외 없음)를 컴파일하고 하나라도
-구문 오류면 실패한다. 그래서 import 경로의 소스 루트(`src`, 패키지 디렉터리)를 가리키고 저장소 루트·
-test 디렉터리·의도적으로 깨진 fixture가 있는 트리는 넘기지 않는다. 실패하면 compileall이 stdout에 파일과
-오류를 출력하고 stderr에 실패한 `--source` 디렉터리를 적는다.
+`--source`는 그 디렉터리 아래 모든 `.py`(test·fixture 트리 포함, 제외 없음)를 컴파일하고
+하나라도 구문 오류면 실패한다. 그래서 import 경로의 소스 루트(`src`, 패키지 디렉터리)를
+가리키고 저장소 루트·test 디렉터리·의도적으로 깨진 fixture가 있는 트리는 넘기지 않는다.
+실패하면 compileall이 stdout에 파일과 오류를, stderr에 실패한 `--source` 디렉터리를 적는다.
 
 둘 다 checked-hash(소스 해시를 확인해 소스가 바뀐·마운트된 경우 낡은 bytecode를 쓰지 않는다)·
 optimize 0·force이고 컴파일 실패는 0이 아닌 종료 코드다. 디렉터리 밖을 가리키는 symlink 소스와

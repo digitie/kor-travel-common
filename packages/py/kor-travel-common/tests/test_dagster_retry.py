@@ -199,7 +199,7 @@ def test_a_failing_delay_function_waits_zero_and_keeps_the_cause() -> None:
     "error", [Failure(description="blocked"), RetryRequested(max_retries=1, seconds_to_wait=5)],
 )
 def test_dagster_control_exceptions_are_never_retried(error) -> None:
-    """느슨한 분류(`should_retry=lambda e: True`)도 의도적 Failure·이미 요청된 재시도를 감싸지 않는다."""
+    """느슨한 분류(`should_retry=lambda e: True`)도 의도적 Failure·요청된 재시도를 감싸지 않는다."""
     waits: list[float] = []
 
     @retry_in_op(should_retry=lambda _e: True, max_retries=MAX, delay_seconds=lambda _: 1.0,
