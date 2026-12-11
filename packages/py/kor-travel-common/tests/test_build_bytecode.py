@@ -301,13 +301,23 @@ def test_old_timestamp_source_cache_is_replaced(app):
     assert struct.unpack("<I", cache(source).read_bytes()[4:8])[0] == 3
 
 
-def test_source_syntax_error_fails_with_its_directory(app, capfd):
+def test_source_syntax_error_fails_with_its_directory(app, tmp_path):
     (app / "pkg" / "bad.py").write_text("invalid =")
-    assert build_bytecode.main(["--source", str(app)]) == 1
-    captured = capfd.readouterr()
-    assert captured.err.startswith(f"앱 소스 bytecode 준비에 실패했습니다: {app} ")
-    # compileall(worker 프로세스, fd 출력)이 어느 파일이 깨졌는지 알려 준다.
-    assert "bad.py" in captured.out
+    # compileall worker 프로세스의 출력까지 받으려고 별도 프로세스로 실행한다.
+    child = subprocess.run(
+        [
+            sys.executable, "-I", "-B", "-c",
+            "import sys;sys.path.insert(0,sys.argv[1]);"
+            "from kortravelcommon.build_bytecode import main;"
+            "raise SystemExit(main(['--source', sys.argv[2]]))",
+            str(Path(build_bytecode.__file__).parents[1]), str(app),
+        ],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert child.returncode == 1
+    assert child.stderr.startswith(f"앱 소스 bytecode 준비에 실패했습니다: {app} ")
+    # compileall이 어느 파일이 깨졌는지 알려 준다.
+    assert "bad.py" in child.stdout
 
 
 @pytest.mark.parametrize("kind", ["relative", "missing", "file", "empty"])
