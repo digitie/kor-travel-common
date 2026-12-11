@@ -1,3 +1,10 @@
+## 2026-12-12 — Dagster run 런타임 공용화(py 0.1.0.dev5)
+
+- Weather(`prometheus_multiprocess`·`process_role`·`runtime`·`transient_retry`)와 Transport(`app.dagster.runtime`)의 프로젝트 무관 부품을 `dagster_runtime`·`dagster_retry`·`process_role`·`prometheus_multiprocess`로 옮겼다. 두 저장소 적대 리뷰의 수정(float 압축 단조성, 읽는 쪽 공유 잠금, `orig_argv`의 `api grpc` 판정, op 안 대기의 종료 요청, 별칭 충돌, job 수준 `op_retry_policy` 대기)과 시험을 함께 옮겼다.
+- `build_bytecode`에 `--source DIR`(앱 소스 checked-hash)을 더했다. Weather·Transport Dockerfile의 `compileall -q -j 0 --invalidation-mode checked-hash`와 같은 결과다(force·optimize 0, 범위 밖 cache 목적지 거절).
+- 새 extra `prometheus`(`prometheus-client>=0.20,<1`). CI python-package는 이 extra도 설치한다.
+- `prometheus_multiprocess`·`process_role`·op 안 재시도는 현재 Weather 한 곳이 쓴다(AGENTS §6.7 "소비자 1곳" 예외). 사용자가 공용화를 지시했고, 같은 문제(run마다 새 run worker가 multiprocess 파일을 남김)가 Dagster code location마다 같은 형태로 생긴다는 근거로 옮긴다.
+
 ## 2026-12-04 — py 0.1.0.dev4 발행·기록
 
 - `py-v0.1.0.dev4`(tag object d2ec2f9 → ebae0766505b81985de3c072ebbad117d4c04d1d, packageTree 89a3b0e, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev4.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 CI의 `check_versions.py --strict-python-application`이 이 registry로 핀을 판정하므로, 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 써야 green이 된다.

@@ -1,3 +1,7 @@
+## 2026-12-12 — Dagster run 런타임 공용화(py 0.1.0.dev5, 진행 중)
+
+Weather·Transport가 각자 둔 executor 도구(`dagster_runtime`), op 안 재시도 대기(`dagster_retry`), code server 판정(`process_role`), Prometheus multiprocess 압축·단일 비행(`prometheus_multiprocess`, 새 extra `prometheus`), 앱 소스 bytecode(`build_bytecode --source`)를 공용으로 옮긴다. 다음 한 작업은 병합 뒤 `py-v0.1.0.dev5` 발행 기록 PR과, Weather·Transport·Geo 채택 PR의 핀을 병합 커밋으로 바꾸는 것이다.
+
 ## 2026-12-04 — py 0.1.0.dev4 발행
 
 `py-v0.1.0.dev4`(ebae0766, PR107 — 주소 갱신 sensor `has_work` count 전환)를 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev4.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 Transport·Weather 핀 PR의 policy ref를 병합 커밋으로 바꿔 병합·배포하고, 운영 `pg_stat_statements`로 효과(transport 회당 약 8.5천 블록)를 확인하는 것이다. 후속 후보: 잔여 확인 `page(cursor, 1, …)`의 같은 nested loop 형태(refresh run 전용, 평균 약 1초).

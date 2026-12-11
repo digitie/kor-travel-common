@@ -25,10 +25,10 @@ jobs:
       - run: python -m pip install uv==0.11.21
       - working-directory: packages/py/kor-travel-common
         run: |
-          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --python ${{ matrix.python }}
+          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --python ${{ matrix.python }}
           uv run --no-sync ruff check .
           uv run --no-sync pytest -q
           uv build
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
-          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; assert "dagster" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role; assert "dagster" not in sys.modules'

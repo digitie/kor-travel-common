@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""in-process executor에서 종료 요청을 막지 않는 op 재시도(대기를 op 안에서 한다).
+
+`kortravelcommon.dagster_runtime.SINGLE_PROCESS_EXECUTOR`(in-process)는
+`RetryRequested(seconds_to_wait=...)`·`RetryPolicy(delay=...)`의 대기를 op 밖 실행 loop의
+`time.sleep`으로 한다. 그동안 run 종료 요청·`dagster/max_runtime` 취소·배포 drain이 그 대기가 끝날
+때까지 처리되지 않는다(2026-12-11 Transport 적대 리뷰 재현: 종료까지 40초 vs 8초).
+op 본문은 Dagster가 interrupt를 바로 올리는 구간에서 돌므로 `retry_in_op`은 대기를 op 안에서
+마치고 `seconds_to_wait=0`으로 재시도를 요청한다. 종료 요청은 대기 중에도 곧바로
+`DagsterExecutionInterruptedError`로 op를 끝낸다.
+
+대기는 `except` 밖에서 하고 원인 사슬의 traceback을 끊는다(`release_traceback_frames`). 실패한
+시도의 frame과 그 지역 변수(DB 연결 pool·provider client)를 대기 동안 붙잡지 않는다.
+
+재시도할 오류의 분류(`should_retry`)와 대기 간격(`delay_seconds`)은 호출자가 소유한다. 간격은
+`kortravelcommon.backoff.backoff_seconds`로 만들 수 있다.
+
+RetryPolicy 대기를 그대로 쓰려면 이 helper 대신 `dagster_runtime.executor_for`가 고르는
+`RETRY_WAIT_EXECUTOR`를 쓴다.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import functools
+import time
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+from dagster import RetryRequested
+
+__all__ = ["release_traceback_frames", "retry_in_op"]
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+#: 원인 사슬을 따라가는 최대 깊이(순환·과도한 사슬 방지).
+_MAX_CHAIN = 16
+
+
+def release_traceback_frames(exc: BaseException) -> BaseException:
+    """원인 사슬의 traceback을 끊는다. traceback은 실패한 시도의 frame과 지역 변수를 붙잡는다.
+
+    예외 형식·메시지·사슬(`__cause__`·`__context__`)은 그대로 남는다.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen and len(seen) < _MAX_CHAIN:
+        seen.add(id(current))
+        current.__traceback__ = None
+        current = current.__cause__ or current.__context__
+    return exc
+
+
+def _retry_number(context: Any) -> int:
+    return int(getattr(context, "retry_number", 0) or 0)
+
+
+def retry_in_op(
+    *,
+    should_retry: Callable[[BaseException], bool],
+    max_retries: int,
+    delay_seconds: Callable[[int], float],
+    sleep: Callable[[float], None] = time.sleep,
+    final_attempt: contextvars.ContextVar[bool] | None = None,
+    label: str = "일시 오류",
+    marker: str | None = None,
+) -> Callable[[_F], _F]:
+    """op·asset 함수(첫 인자 `context`)의 재시도 대상 오류를 op 안 대기 + 즉시 재시도로 바꾼다.
+
+    - `should_retry(exc)`가 True이고 `context.retry_number < max_retries`면
+      `delay_seconds(retry_number)`초를 op 안에서 기다린 뒤
+      `RetryRequested(max_retries=max_retries, seconds_to_wait=0)`을 원인 사슬과 함께 올린다.
+    - 마지막 시도의 오류와 대상이 아닌 오류는 그대로 올라간다.
+    - `final_attempt`를 주면 본문이 도는 동안 "이번이 마지막 시도인가"를 그 ContextVar에 둔다
+      (실패 기록을 재시도가 끝난 뒤에만 남기려는 호출자용).
+    - `marker`를 주면 감싼 함수에 그 이름의 속성을 True로 붙인다(배선 시험용).
+    - `sleep`·`delay_seconds`는 호출 때마다 부르므로 호출자가 늦게 바꿔도 반영된다.
+
+    `@op`/`@asset` 바로 아래에 둔다. 재시도마다 본문이 처음부터 다시 돈다.
+    """
+    if type(max_retries) is not int or max_retries < 0:
+        raise ValueError("max_retries는 0 이상의 정수여야 합니다.")
+
+    def decorate(compute: _F) -> _F:
+        @functools.wraps(compute)
+        def wrapper(context: Any, *args: Any, **kwargs: Any) -> Any:
+            attempt = _retry_number(context)
+            token = final_attempt.set(attempt >= max_retries) if final_attempt else None
+            retry: tuple[float, BaseException] | None = None
+            try:
+                return compute(context, *args, **kwargs)
+            except Exception as exc:
+                if not should_retry(exc):
+                    raise
+                if attempt >= max_retries:
+                    context.log.error(
+                        f"{label}가 재시도 {max_retries}회 뒤에도 남았습니다: {type(exc).__name__}"
+                    )
+                    raise
+                wait = delay_seconds(attempt)
+                context.log.warning(
+                    f"{label}({type(exc).__name__})로 {wait:.0f}초 뒤 다시 시도합니다 "
+                    f"({attempt + 1}/{max_retries})"
+                )
+                retry = (wait, release_traceback_frames(exc))
+            finally:
+                if token is not None and final_attempt is not None:
+                    final_attempt.reset(token)
+            # executor의 재시도 대기(종료 요청을 보지 않는 sleep) 대신 op 안에서 기다린다. except
+            # 밖에서 기다려야 실패한 시도의 frame이 대기 동안 붙잡히지 않는다.
+            wait, cause = retry
+            del retry
+            sleep(wait)
+            raise RetryRequested(max_retries=max_retries, seconds_to_wait=0) from cause
+
+        if marker is not None:
+            setattr(wrapper, marker, True)
+        return wrapper  # type: ignore[return-value]
+
+    return decorate

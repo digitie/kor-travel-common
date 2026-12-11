@@ -119,3 +119,31 @@ grpc-health extra만으로 liveness를 쓸 수 있고 readiness에는 지원 Dag
 원본 실행에 고정한 요청 ID로 `launchIdempotentRun`을 호출해 중복 실행을 막는다.
 Dagster 네이티브 재실행의 부모·자식 연결 대신 원본 실행 태그를 남긴다. 앱이 별도 상태를 소유한 실행의 재시도는 앱에서 처리한다.
 앱 상태를 식별하는 태그는 Dagster GraphQL에서 보이는 태그여야 한다.
+
+## run 하나 = 프로세스 하나(executor·op 안 재시도)
+
+`kortravelcommon.dagster_runtime`(`[dagster]`)은 Weather·Transport가 따로 두던 executor 도구를
+합친 것이다. `SINGLE_PROCESS_EXECUTOR`(in-process, run 하나 = 프로세스 하나)와 재시도 대기가 있는
+job용 `RETRY_WAIT_EXECUTOR`(multiprocess, `max_concurrent=1`)를 `executor_for(*ops,
+op_retry_policy=None)`가 고른다. in-process executor의 재시도 대기(`RetryPolicy.delay`·
+`RetryRequested(seconds_to_wait>0)`)는 op 밖 `time.sleep`이라 그동안 종료 요청을 보지 않기
+때문이다. `single_process_job`은 executor를 고정하고 대기가 있는 job 수준 `op_retry_policy`를
+거절한다. `consolidated_job`은 같은 주기의 독립 사슬을 run 하나에 담고(사슬별 실패 격리·선언 순서·
+별칭 충돌 회피), `escalate_run_tag`는 run 요약 태그를 더 나쁜 값으로만 올린다.
+
+in-process를 유지하면서 재시도 대기가 필요하면 `kortravelcommon.dagster_retry.retry_in_op`으로
+대기를 op 안에서 끝내고 `seconds_to_wait=0`으로 재시도를 요청한다. 재시도 대상 분류와 간격
+(`kortravelcommon.backoff.backoff_seconds`)은 앱이 정한다.
+
+`kortravelcommon.process_role.is_code_server_process()`(core)는 `dagster api grpc` 진입점인지
+`sys.orig_argv`로 판정한다(run worker·multiprocess forkserver 자식은 아니다). code server에서만
+켜야 하는 부작용(metrics listener 등)을 고를 때 쓴다.
+
+`kortravelcommon.prometheus_multiprocess`(`[prometheus]`)는 `PROMETHEUS_MULTIPROC_DIR`의 죽은
+worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, float 합의 단조성 여유 포함),
+읽는 쪽은 `multiprocess_read_lock` 안에서 병합하며, 겹친 scrape는 `SingleFlightRegistry`가
+수집 한 번을 나눠 쓴다.
+
+이미지 빌드에서 `python -I -m kortravelcommon.build_bytecode --stdlib --source /app/src ...`는
+stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
+컴파일하지 않는다).

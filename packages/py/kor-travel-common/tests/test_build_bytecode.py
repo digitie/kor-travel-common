@@ -115,10 +115,16 @@ def test_compileall_false_is_nonzero(stdlib, monkeypatch):
     assert build_bytecode.main(["--stdlib"]) == 1
 
 
-@pytest.mark.parametrize("args", [[], ["--stdlib", "/tmp"], ["--stdlib", "--path", "/tmp"]])
+@pytest.mark.parametrize(
+    "args",
+    [[], ["--stdlib", "/tmp"], ["--stdlib", "--path", "/tmp"], ["--source"], ["/tmp"]],
+)
 def test_no_arbitrary_source_path_or_default_action(args, monkeypatch):
     monkeypatch.setattr(
         build_bytecode, "_compile_stdlib", lambda: pytest.fail("명시하지 않은 컴파일")
+    )
+    monkeypatch.setattr(
+        build_bytecode, "_compile_source", lambda _d: pytest.fail("명시하지 않은 컴파일")
     )
     with pytest.raises(SystemExit) as error:
         build_bytecode.main(args)
@@ -232,3 +238,111 @@ def test_stdlib_parent_named_tests_does_not_skip_entire_build(stdlib, tmp_path, 
     monkeypatch.setattr(build_bytecode.sysconfig, "get_path", lambda name: str(root))
     assert build_bytecode.main(["--stdlib"]) == 0
     assert cache(source).is_file()
+
+
+# --- 앱 소스(--source) -------------------------------------------------------------
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    root = tmp_path / "app"
+    (root / "pkg" / "tests").mkdir(parents=True)
+    (root / "pkg" / "__init__.py").write_text("")
+    (root / "pkg" / "module.py").write_text('"""앱 docstring."""\nVALUE = 1\nassert VALUE\n')
+    (root / "pkg" / "tests" / "test_x.py").write_text("VALUE = 2\n")
+    monkeypatch.setattr(sys, "pycache_prefix", None)
+    return root
+
+
+def test_source_directories_are_compiled_checked_hash_including_tests(app, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "lone.py").write_text("VALUE = 3\n")
+    assert build_bytecode.main(["--source", str(app), "--source", str(other)]) == 0
+    for source in (app / "pkg" / "module.py", app / "pkg" / "tests" / "test_x.py",
+                   other / "lone.py"):
+        raw = cache(source).read_bytes()
+        assert raw[:4] == importlib.util.MAGIC_NUMBER
+        assert struct.unpack("<I", raw[4:8])[0] == 3
+        assert raw[8:16] == importlib.util.source_hash(source.read_bytes())
+    code = marshal.loads(cache(app / "pkg" / "module.py").read_bytes()[16:])
+    # optimize 0: docstring·assert가 남는다.
+    assert code.co_consts[0] == "앱 docstring."
+    assert any(i.opname == "LOAD_ASSERTION_ERROR" for i in dis.get_instructions(code))
+
+
+def test_source_compileall_parameters_all_workers(app, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        build_bytecode.compileall,
+        "compile_dir",
+        lambda *args, **kwargs: calls.append((args, kwargs)) or True,
+    )
+    assert build_bytecode.main(["--source", str(app)]) == 0
+    args, kwargs = calls[0]
+    assert args == (str(app.resolve()),)
+    assert kwargs["workers"] == 0
+    assert kwargs["force"] is True
+    assert kwargs["optimize"] == 0
+    assert kwargs["invalidation_mode"] is py_compile.PycInvalidationMode.CHECKED_HASH
+    assert kwargs["limit_sl_dest"] == str(app.resolve())
+
+
+def test_stdlib_and_sources_together(stdlib, app):
+    assert build_bytecode.main(["--stdlib", "--source", str(app)]) == 0
+    assert cache(stdlib / "sample.py").is_file()
+    assert cache(app / "pkg" / "module.py").is_file()
+
+
+def test_old_timestamp_source_cache_is_replaced(app):
+    source = app / "pkg" / "module.py"
+    py_compile.compile(str(source), invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    assert build_bytecode.main(["--source", str(app)]) == 0
+    assert struct.unpack("<I", cache(source).read_bytes()[4:8])[0] == 3
+
+
+def test_source_syntax_error_fails_with_its_directory(app, capsys):
+    (app / "pkg" / "bad.py").write_text("invalid =")
+    assert build_bytecode.main(["--source", str(app)]) == 1
+    assert capsys.readouterr().err.endswith(
+        f"앱 소스 bytecode 준비에 실패했습니다: {app}\n"
+    )
+
+
+@pytest.mark.parametrize("kind", ["relative", "missing", "file", "empty"])
+def test_invalid_source_directory_is_nonzero(app, tmp_path, kind, monkeypatch):
+    if kind == "relative":
+        monkeypatch.chdir(app.parent)
+        target = app.name
+    elif kind == "missing":
+        target = str(tmp_path / "missing")
+    elif kind == "file":
+        target = str(app / "pkg" / "module.py")
+    else:
+        (tmp_path / "empty").mkdir()
+        target = str(tmp_path / "empty")
+    assert build_bytecode.main(["--source", target]) == 1
+
+
+def test_stdlib_failure_stops_before_sources(stdlib, app):
+    (stdlib / "bad.py").write_text("invalid =")
+    assert build_bytecode.main(["--stdlib", "--source", str(app)]) == 1
+    assert not cache(app / "pkg" / "module.py").exists()
+
+
+def test_source_external_cache_link_is_rejected(app, tmp_path):
+    outside = tmp_path / "outside-cache"
+    outside.mkdir()
+    (app / "pkg" / "__pycache__").symlink_to(outside, target_is_directory=True)
+    assert build_bytecode.main(["--source", str(app)]) == 1
+    assert list(outside.iterdir()) == []
+
+
+def test_source_symlink_outside_is_not_compiled(app, tmp_path):
+    outside = tmp_path / "lookalike"
+    outside.mkdir()
+    (outside / "external.py").write_text("VALUE = 7")
+    (app / "pkg" / "link.py").symlink_to(outside / "external.py")
+    assert build_bytecode.main(["--source", str(app)]) == 0
+    assert not cache(app / "pkg" / "link.py").exists()
+    assert not (outside / "__pycache__").exists()
