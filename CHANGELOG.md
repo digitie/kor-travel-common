@@ -1,3 +1,23 @@
+## py 0.1.0.dev6 — heartbeat 파일 healthcheck(점검마다 인터프리터를 띄우지 않는다) — 미발행
+
+odroid(4코어 ARM, 포화) 실측: Docker healthcheck이 점검마다 Python 분당 약 7.5회·Node 약 6.7회를 새로 띄웠고, 부하가 클 때 probe 자체가 timeout으로 끝나 건강한 서비스를 unhealthy로 표시했다. 로컬 x86에서 `python -I -c "import grpc; ..."` 81.5 ms CPU, `python -I -m kortravelcommon.http_health` 25.8 ms, `find -mmin` 1.3 ms(30회 평균, `getrusage`). HTTP 전용 점검은 소비자가 curl exec로 바꾸고, 판정이 복잡한 Dagster code server는 이 모듈로 옮긴다.
+
+### 추가
+
+- `kortravelcommon.heartbeat`(core): `write_heartbeat`(같은 디렉터리 임시 파일 → `os.replace`), `clear_heartbeat`, `heartbeat_age_seconds`, `is_fresh`, `Heartbeat(path, probe, *, interval_seconds=30, startup_interval_seconds=5)`(daemon 스레드, probe가 정확히 `True`일 때만 갱신, 예외는 실패, `start()`가 옛 파일을 먼저 지운다, 첫 성공 전에는 짧은 주기), probe 공장 `grpc_live_probe(port)`(`grpc_health`와 같은 판정)·`http_probe(port, path)`(`http_health`와 같은 판정).
+- CLI `python -m kortravelcommon.heartbeat run --file F (--grpc-port P | --http-port P [--http-path] | --probe module:callable) [--interval] [--startup-interval] [--timeout-seconds] -- <명령>`: heartbeat 스레드를 켠 뒤 대상(console script entry point 또는 `-m module`)을 **같은 프로세스**에서 실행한다. `--probe` callable은 `sys.argv`가 대상 명령행으로 바뀐 뒤 import된다. 이 모듈 logger에만 handler를 달고 대상의 root logging은 건드리지 않는다. `check --file F --max-age S`(0/1)는 시험·수동 확인용이다.
+- 정지 판정: probe가 자기 listen 소켓으로 serving 경로를 한 바퀴 돌아야 갱신한다 — 프로세스·스레드가 살아 있어도 serving 경로가 막히면 파일이 낡는다(실제 프로세스 시험: SIGSTOP, 첫 요청부터 막히는 서버, SIGKILL).
+
+#### Breaking
+
+없음.
+
+### 이관
+
+- Docker healthcheck: `["CMD", "find", F, "-mmin", "+2", "-exec", "false", "{}", "+"]`(GNU find — Debian 이미지에 기본). 파일은 컨테이너 안 쓰기 가능한 경로(`/tmp`)에 둔다.
+- Transport: code server probe(고아 run 정리·자식 장기 실패 시 PID 1 종료 포함)를 `--probe` callable의 프로세스 안 루프로 옮긴다.
+- Geo·Weather: Manager compose의 code server `command`를 `python -m kortravelcommon.heartbeat run --file /tmp/kt-heartbeat --grpc-port P -- dagster code-server start ...`로, healthcheck을 위 find로 바꾼다(이미지 핀이 dev6 이상이어야 한다).
+
 ## py 0.1.0.dev5 — Dagster run 런타임(executor·op 안 재시도)·Prometheus multiprocess·앱 소스 bytecode — 2026-12-12
 
 태그 `py-v0.1.0.dev5`(소스 `8216eeb4007eef8d34cf882d1e8af6a63d979650`, PR109). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev5.md)에 있다.

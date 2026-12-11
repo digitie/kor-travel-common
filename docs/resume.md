@@ -1,3 +1,7 @@
+## 2026-12-12 — heartbeat 파일 healthcheck(py 0.1.0.dev6, 진행 중)
+
+`kortravelcommon.heartbeat`(프로세스 안 serving 경로 점검 → 파일 갱신, Docker는 `find -mmin`으로 신선도만)를 더하고 버전을 0.1.0.dev6으로 올렸다. 다음 한 작업은 병합 뒤 `py-v0.1.0.dev6` 발행 기록 PR과, Transport code server·Manager(Geo·Weather code server) 채택 PR의 핀을 병합 커밋으로 바꾸는 것이다.
+
 ## 2026-12-12 — py 0.1.0.dev5 발행
 
 `py-v0.1.0.dev5`(8216eeb4, PR109 — Dagster run 런타임 공용화)를 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev5.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 Weather #347·Transport #371·Geo #663의 핀을 8216eeb로, policy ref를 이 PR 병합 커밋으로 바꿔 병합·배포하는 것이다.
