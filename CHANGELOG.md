@@ -1,5 +1,7 @@
 ## py 0.1.0.dev5 — Dagster run 런타임(executor·op 안 재시도)·Prometheus multiprocess·앱 소스 bytecode — 2026-12-12
 
+태그 `py-v0.1.0.dev5`(소스 `8216eeb4007eef8d34cf882d1e8af6a63d979650`, PR109). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev5.md)에 있다.
+
 Weather·Transport가 2026-12-11 Dagster run 비용 조사(odroid, run마다 run worker가 code location 전체를 다시 import — 프로세스당 import CPU 15~26초, multiprocess executor는 step마다 한 번 더)에서 각자 만든 프로젝트 무관 부품을 공용으로 옮긴다. 두 저장소의 적대 리뷰에서 고친 경계(아래)를 그대로 가져왔다.
 
 ### 추가

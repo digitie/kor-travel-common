@@ -1,3 +1,9 @@
+## 2026-12-12 — py 0.1.0.dev5 발행·기록
+
+- `py-v0.1.0.dev5`(tag object 6633e11 → 8216eeb4007eef8d34cf882d1e8af6a63d979650, packageTree 70b0e48, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev5.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.
+- python-package CI(3.11·3.13) success(run 48882964967). uv 0.11.21·python:3.13로 두 번 빌드해 바이트 일치(wheel `f93417fb…3fcd`, sdist `62f128f7…6acf`). 재다운로드 `sha256sum -c` OK.
+- 소비자: Weather #347·Transport #371·Geo #663(초안). Map·PinVi·호스트 이미지는 갱신 불필요.
+
 ## 2026-12-12 — Dagster run 런타임 공용화(py 0.1.0.dev5)
 
 - Weather(`prometheus_multiprocess`·`process_role`·`runtime`·`transient_retry`)와 Transport(`app.dagster.runtime`)의 프로젝트 무관 부품을 `dagster_runtime`·`dagster_retry`·`process_role`·`prometheus_multiprocess`로 옮겼다. 두 저장소 적대 리뷰의 수정(float 압축 단조성, 읽는 쪽 공유 잠금, `orig_argv`의 `api grpc` 판정, op 안 대기의 종료 요청, 별칭 충돌, job 수준 `op_retry_policy` 대기)과 시험을 함께 옮겼다.
