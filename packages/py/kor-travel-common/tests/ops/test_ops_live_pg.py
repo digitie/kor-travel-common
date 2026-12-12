@@ -505,3 +505,33 @@ def test_no_topic_scope_closes_4403_and_openapi_documents_routes(led) -> None:
         assert "LiveTicket" in json.dumps(spec)
         r = client.get("/v1/ops/live/events")  # subs 없음도 problem+json
         assert r.status_code == 422 and r.json()["code"] == "BAD_SUBS"
+
+
+def test_ledger_id_change_closes_all_connections_with_1012(led) -> None:
+    """원장 복원·재생성으로 ledger_id가 바뀌면 허브가 모든 연결을 1012(jitter 힌트)로 닫는다."""
+    app, _ = make_app(led)
+    with TestClient(app) as client, connect(client) as ws:
+        hello = ws.receive_json()
+        ws.send_json({"type": "subscribe", "id": "s", "subs": [
+            {"sub_id": "l#1", "topic": "dagster.run", "since": cursor(led)}]})
+        recv_until(ws, lambda f: f["type"] == "subscribed")
+
+        async def rotate():
+            admin = create_async_engine(DSN)
+            try:
+                async with admin.begin() as conn:
+                    await conn.execute(text(
+                        f"UPDATE {led.schema}.ops_event_watermark "
+                        "SET ledger_id = gen_random_uuid()"))
+            finally:
+                await admin.dispose()
+
+        _run(rotate())
+        bye = recv_until(ws, lambda f: f["type"] == "bye")[-1]
+        assert bye["code"] == 1012 and bye["reason"] == "ledger_reset"
+        assert 0 <= bye["reconnect_after_ms"] <= 5000
+        with pytest.raises(WebSocketDisconnect) as info:
+            ws.receive_json()
+        assert info.value.code == 1012
+        with connect(client) as ws2:  # 새 hello는 새 ledger_id를 알린다
+            assert ws2.receive_json()["ledger_id"] != hello["ledger_id"]

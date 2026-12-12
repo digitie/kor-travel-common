@@ -512,7 +512,7 @@ class LiveHub:
         self.limits = limits or LiveLimits()
         self.tailer = LedgerTailer(
             engine, schema, self._dispatch, interval_seconds=tailer_interval_seconds,
-            on_gap=self._on_gap,
+            on_gap=self._on_gap, on_ledger_change=self._on_ledger_change,
         )
         self.index: dict[str, set[_Sub]] = {}
         self.connections: set[_Connection] = set()
@@ -547,6 +547,19 @@ class LiveHub:
             conn.push_mark(
                 last,
                 [s.sub_id for s in conn.subs.values() if s.state == "live" and s.spec.durable],
+            )
+
+    def _on_ledger_change(self, ledger_id: str) -> None:
+        """서빙 중인 원장의 `ledger_id`가 바뀌었다(DB 복원·원장 재생성): 모든 연결을 1012로 닫는다.
+
+        클라이언트는 jitter 뒤 재연결하고 새 hello의 `ledger_id`가 기억과 달라 모든 구독을
+        스냅샷부터 다시 읽는다(§5.3). 앱이 따로 감시 task를 두지 않아도 된다.
+        """
+        logger.warning("원장 ledger_id 변경 감지(%s) — 모든 운영 WS 연결을 닫는다", ledger_id)
+        for conn in list(self.connections):
+            conn.close(
+                1012, "ledger_reset",
+                reconnect_after_ms=random.randint(0, self.limits.shutdown_jitter_ms),
             )
 
     def _on_gap(self) -> None:
