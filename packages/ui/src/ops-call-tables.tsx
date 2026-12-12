@@ -11,8 +11,8 @@
 import * as React from "react";
 import { Button } from "./button.js";
 import { OpsFlagBadges, OpsHttpStatusBadge } from "./ops-badges.js";
-import type { CallRecord, DependencyStatus, InboundRequestRecord, OutboundCallsData, OutboundTargetStats, QuotaUsage,
-  SourceStatus } from "./ops-contract.gen.js";
+import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOutboundCallsData, OpsOutboundTargetStats, OpsQuotaUsage,
+  OpsSourceStatus } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
 import { DependencyHealthList } from "./ops-dependency-health.js";
 import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
@@ -38,7 +38,7 @@ const numberFormat = new Intl.NumberFormat("ko-KR");
 
 /** 한도 대비 사용량 막대(`role="meter"`). quota가 없으면 `—`. */
 export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", className }: {
-  quota: QuotaUsage | null | undefined;
+  quota: OpsQuotaUsage | null | undefined;
   /** 서버 판정 `quota_exhausted`. */
   exhausted?: boolean;
   /** meter 접근 이름. 표에서는 대상 이름을 넣는다(`<target> quota 사용량`). */
@@ -73,7 +73,7 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
   );
 }
 
-const TARGET_COLUMNS: ColumnDef<OutboundTargetStats>[] = [
+const TARGET_COLUMNS: ColumnDef<OpsOutboundTargetStats>[] = [
   { id: "target", header: "대상" },
   { id: "calls", header: "호출", meta: { align: "right" } },
   { id: "error_rate", header: "오류율", meta: { align: "right" } },
@@ -83,7 +83,7 @@ const TARGET_COLUMNS: ColumnDef<OutboundTargetStats>[] = [
 ];
 
 export type OutboundTargetTableProps = {
-  targets: readonly OutboundTargetStats[];
+  targets: readonly OpsOutboundTargetStats[];
   /** 대상 행을 고르면(예: 그 대상의 호출 목록으로) 부른다. */
   onSelectTarget?: (target: string) => void;
   selectedTarget?: string | null;
@@ -92,7 +92,7 @@ export type OutboundTargetTableProps = {
 };
 
 export function OutboundTargetTable({ targets, onSelectTarget, selectedTarget, isLoading, className }: OutboundTargetTableProps) {
-  const renderCell = (row: OutboundTargetStats, id: string): React.ReactNode => {
+  const renderCell = (row: OpsOutboundTargetStats, id: string): React.ReactNode => {
     switch (id) {
       case "target":
         return onSelectTarget
@@ -117,7 +117,7 @@ export function OutboundTargetTable({ targets, onSelectTarget, selectedTarget, i
 }
 
 /** 호출 결과 칸: HTTP 상태 배지, 응답이 없으면 예외 형식. */
-function CallStatus({ call }: { call: CallRecord }) {
+function CallStatus({ call }: { call: OpsCallRecord }) {
   if (call.status === null || call.status === undefined) {
     return (
       <span data-slot="ops-call-no-response" className="inline-flex flex-wrap items-center gap-1 text-xs">
@@ -134,7 +134,7 @@ function CallStatus({ call }: { call: CallRecord }) {
   );
 }
 
-const CALL_COLUMNS: ColumnDef<CallRecord>[] = [
+const CALL_COLUMNS: ColumnDef<OpsCallRecord>[] = [
   { id: "started", header: "시작" },
   { id: "target", header: "대상·operation" },
   { id: "status", header: "결과" },
@@ -146,15 +146,15 @@ const CALL_COLUMNS: ColumnDef<CallRecord>[] = [
 ];
 
 export type OutboundCallTableProps = OpsExplorerLinks & {
-  calls: readonly CallRecord[];
+  calls: readonly OpsCallRecord[];
   /** 호출 행 상세(`GET {ops}/calls/{call_id}`)를 앱이 따로 보일 때. 없으면 `callHref`·JSON 보기만. */
-  onOpenCall?: (call: CallRecord) => void;
+  onOpenCall?: (call: OpsCallRecord) => void;
   isLoading?: boolean;
   className?: string;
 };
 
 export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, runHref, callHref, className }: OutboundCallTableProps) {
-  const renderCell = (row: CallRecord, id: string): React.ReactNode => {
+  const renderCell = (row: OpsCallRecord, id: string): React.ReactNode => {
     switch (id) {
       case "started": return <KstTime value={row.started_at} relative />;
       case "target":
@@ -189,7 +189,7 @@ export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, r
   );
 }
 
-const INBOUND_COLUMNS: ColumnDef<InboundRequestRecord>[] = [
+const INBOUND_COLUMNS: ColumnDef<OpsInboundRequestRecord>[] = [
   { id: "at", header: "시각" },
   { id: "route", header: "경로" },
   { id: "status", header: "상태" },
@@ -201,13 +201,13 @@ const INBOUND_COLUMNS: ColumnDef<InboundRequestRecord>[] = [
 ];
 
 export type InboundRequestTableProps = Pick<OpsExplorerLinks, "requestHref"> & {
-  requests: readonly InboundRequestRecord[];
+  requests: readonly OpsInboundRequestRecord[];
   isLoading?: boolean;
   className?: string;
 };
 
 export function InboundRequestTable({ requests, isLoading, requestHref, className }: InboundRequestTableProps) {
-  const renderCell = (row: InboundRequestRecord, id: string): React.ReactNode => {
+  const renderCell = (row: OpsInboundRequestRecord, id: string): React.ReactNode => {
     switch (id) {
       case "at": return <KstTime value={row.at} relative />;
       case "route": return <span className="font-mono text-xs">{row.method} {row.route}</span>;
@@ -234,14 +234,14 @@ export type CallExplorerTab = "outbound" | "calls" | "inbound" | "dependencies";
 
 export type CallExplorerProps = OpsExplorerLinks & {
   /** `GET {ops}/calls/outbound`. */
-  fetchOutbound: (signal: AbortSignal) => Promise<{ data: OutboundCallsData; sources?: readonly SourceStatus[] | null }>;
+  fetchOutbound: (signal: AbortSignal) => Promise<{ data: OpsOutboundCallsData; sources?: readonly OpsSourceStatus[] | null }>;
   /** 아웃바운드 호출 한 건씩(keyset). 없으면 탭을 그리지 않는다. */
-  fetchCalls?: (request: OpsPageRequest & { filters: OpsCallsQuery }, signal: AbortSignal) => Promise<OpsPage<CallRecord>>;
+  fetchCalls?: (request: OpsPageRequest & { filters: OpsCallsQuery }, signal: AbortSignal) => Promise<OpsPage<OpsCallRecord>>;
   /** `GET {ops}/calls/inbound`(keyset). 없으면 탭을 그리지 않는다. */
-  fetchInbound?: (request: OpsPageRequest & { filters: Record<string, never> }, signal: AbortSignal) => Promise<OpsPage<InboundRequestRecord>>;
+  fetchInbound?: (request: OpsPageRequest & { filters: Record<string, never> }, signal: AbortSignal) => Promise<OpsPage<OpsInboundRequestRecord>>;
   /** 의존성 상태(`GET {ops}/dependencies` + `dependency.health`로 앱이 유지). 없으면 탭을 그리지 않는다. */
-  dependencies?: readonly DependencyStatus[];
-  onOpenCall?: (call: CallRecord) => void;
+  dependencies?: readonly OpsDependencyStatus[];
+  onOpenCall?: (call: OpsCallRecord) => void;
   /**
    * 바뀌면 열린 목록을 다시 읽는다(reset·무효화). `call.outbound`는 대상·분마다 오므로 이벤트마다 바꾸지 말고
    * 앱이 묶어서(예: 1분에 한 번) 바꾼다 — 바뀔 때마다 보던 쪽을 다시 읽는다.
@@ -259,7 +259,7 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
   selectedTarget: string | null;
 }) {
   const [attempt, setAttempt] = React.useState(0);
-  const [state, setState] = React.useState<{ status: "loading" | "ready" | "error"; data: OutboundCallsData | null; sources: readonly SourceStatus[] | null }>(
+  const [state, setState] = React.useState<{ status: "loading" | "ready" | "error"; data: OpsOutboundCallsData | null; sources: readonly OpsSourceStatus[] | null }>(
     { status: "loading", data: null, sources: null });
   const load = React.useEffectEvent((signal: AbortSignal) => fetchOutbound(signal));
   React.useEffect(() => {
@@ -292,7 +292,7 @@ function CallsSection({ fetchCalls, target, onClearTarget, pageSize, refreshKey,
   onClearTarget: () => void;
   pageSize?: number;
   refreshKey?: unknown;
-  onOpenCall?: (call: CallRecord) => void;
+  onOpenCall?: (call: OpsCallRecord) => void;
 }) {
   const filters = React.useMemo(() => ({ target }), [target]);
   const list = useOpsCursorList(fetchCalls, filters, { filterKey: JSON.stringify(filters), pageSize, refreshKey });

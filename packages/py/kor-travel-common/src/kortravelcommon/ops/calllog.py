@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import threading
 import time
 import uuid
 from collections import deque
@@ -47,6 +48,8 @@ __all__ = [
     "bind_call_context",
     "build_call_record",
     "instrument",
+    "record_call",
+    "record_error_count",
     "request_id_var",
     "run_id_var",
     "step_key_var",
@@ -90,7 +93,7 @@ def build_call_record(
         "target": target,
         "operation": operation,
         "method": method.upper(),
-        "url": redact_text(url),  # query·fragment + userinfo·bot token 경로까지
+        "url": redact_text(str(url)),  # 구조 유지 가림(userinfo·공인 IP host·query·경로)
         "status": status,
         "result_code": result_code,
         "duration_ms": max(0, int((ended - started) * 1000)),
@@ -106,11 +109,57 @@ def _error_class(error: BaseException) -> str:
     return f"{type(error).__module__}.{type(error).__qualname__}"
 
 
+_record_errors = 0
+_record_errors_lock = threading.Lock()
+
+
+def record_error_count() -> int:
+    """기록을 만들거나(가림 포함) 넘기다 실패해 버린 호출 기록 수(프로세스 누계, 지표용).
+
+    싱크의 `dropped`(큐 넘침)와 섞지 않는다."""
+    return _record_errors
+
+
+def _count_error(sink: Any) -> None:
+    global _record_errors
+    with _record_errors_lock:
+        _record_errors += 1
+
+
+def _quiet_debug(message: str) -> None:
+    with contextlib.suppress(Exception):  # 로깅 필터가 던져도 호출 경로로 올리지 않는다
+        logger.debug(message, exc_info=True)
+
+
 def _safe_submit(sink: CallSink, record: dict[str, Any]) -> None:
     try:
         sink.submit(record)
     except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다
-        logger.debug("호출 기록 제출 실패", exc_info=True)
+        _count_error(sink)
+        _quiet_debug("호출 기록 제출 실패")
+
+
+def record_call(
+    sink: CallSink,
+    *,
+    operation_of: Callable[[Any], str | None] | None = None,
+    request: Any = None,
+    **fields: Any,
+) -> None:
+    """기록을 만들고(가림 포함) 넘긴다. 어떤 예외도 호출 경로로 올리지 않는다 — 세고 버린다.
+
+    hook·transport·`bounded_request(sink=)`가 모두 이 한 함수를 거친다(PinVi #873: 가림 뒤 URL
+    파싱 실패가 httpx hook 안에서 실제 아웃바운드 호출을 실패시킨 사고).
+    """
+    try:
+        if operation_of is not None and request is not None:
+            fields["operation"] = operation_of(request)
+        record = build_call_record(**fields)
+    except Exception:
+        _count_error(sink)
+        _quiet_debug("호출 기록 생성 실패")
+        return
+    _safe_submit(sink, record)
 
 
 def _content_length(headers: Any) -> int | None:
@@ -135,24 +184,28 @@ def instrument(
     is_async = isinstance(client, httpx.AsyncClient)
 
     def on_request(request: httpx.Request) -> None:
-        request.extensions["kt_call_started"] = time.time()
+        try:
+            request.extensions["kt_call_started"] = time.time()
+        except Exception:
+            _count_error(sink)
 
     def on_response(response: httpx.Response) -> None:
-        request = response.request
-        started = request.extensions.get("kt_call_started", time.time())
-        _safe_submit(
-            sink,
-            build_call_record(
-                target=target,
-                method=request.method,
-                url=str(request.url),
-                started=started,
-                ended=time.time(),
-                status=response.status_code,
-                bytes_in=_content_length(response.headers),
-                operation=operation_of(request) if operation_of else None,
-            ),
-        )
+        try:
+            request = response.request
+            started = request.extensions.get("kt_call_started", time.time())
+            fields = {
+                "target": target,
+                "method": request.method,
+                "url": str(request.url),
+                "started": started,
+                "ended": time.time(),
+                "status": response.status_code,
+                "bytes_in": _content_length(response.headers),
+            }
+        except Exception:
+            _count_error(sink)
+            return
+        record_call(sink, operation_of=operation_of, request=request, **fields)
 
     if is_async:
 
@@ -187,20 +240,21 @@ class _TransportMixin:
     def _record(
         self, request: Any, started: float, response: Any = None, error: Any = None
     ) -> None:
-        _safe_submit(
-            self._sink,
-            build_call_record(
-                target=self._target,
-                method=request.method,
-                url=str(request.url),
-                started=started,
-                ended=time.time(),
-                status=None if response is None else response.status_code,
-                bytes_in=None if response is None else _content_length(response.headers),
-                error=error,
-                operation=self._operation_of(request) if self._operation_of else None,
-            ),
-        )
+        try:
+            fields = {
+                "target": self._target,
+                "method": request.method,
+                "url": str(request.url),
+                "started": started,
+                "ended": time.time(),
+                "status": None if response is None else response.status_code,
+                "bytes_in": None if response is None else _content_length(response.headers),
+                "error": error,
+            }
+        except Exception:
+            _count_error(self._sink)
+            return
+        record_call(self._sink, operation_of=self._operation_of, request=request, **fields)
 
 
 class CallLogTransport(_TransportMixin, httpx.BaseTransport):

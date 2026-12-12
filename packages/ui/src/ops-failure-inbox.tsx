@@ -6,7 +6,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsFailureSignature } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { CursorPager } from "./ops-cursor-pager.js";
@@ -70,14 +70,14 @@ const OWN_ACTIONS = ["failure.ack", "failure.mute", "failure.unmute"];
 export const OPS_ACK_MEMO_MAX_LENGTH = 500;
 
 /** 의도가 확정되지 않았거나 요청 중이면 참 — 그동안 입력을 바꾸면 고정된 params와 화면이 어긋난다. */
-function useUnresolved(target: ActionTarget, action: string): boolean {
+function useUnresolved(target: OpsActionTarget, action: string): boolean {
   const [entry] = useOpsActionEntry(opsActionStateKey(target, action));
   return entry.pending || entry.intent !== null;
 }
 
 function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handlers?: OpsActionHandlers }) {
   const id = React.useId();
-  const target: ActionTarget = { kind: "failure_signature", id: item.signature };
+  const target: OpsActionTarget = { kind: "failure_signature", id: item.signature };
   const [memo, setMemo] = useOpsActionDraft(`failure-memo:${item.signature}`, "");
   const [hours, setHours] = useOpsActionDraft(`failure-hours:${item.signature}`, OPS_MUTE_DEFAULT_HOURS);
   const ackBusy = useUnresolved(target, "failure.ack");

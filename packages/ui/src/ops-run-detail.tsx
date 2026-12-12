@@ -7,7 +7,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type {
   OpsFailureChainLink, OpsRun, OpsRunDetail, OpsRunEvent, OpsStallEstimate, OpsStallEvidence, OpsStallLastEventEvidence, OpsStallPgActivityEvidence, OpsStep, OpsStepAttempt,
 } from "./ops-contract-pipeline.js";
@@ -511,7 +511,7 @@ export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, eve
     return <div data-slot="run-detail" className={className}><OpsScreenFallback slot="run-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
   const { run } = data;
-  const target: ActionTarget = { kind: "run", id: run.run_id };
+  const target: OpsActionTarget = { kind: "run", id: run.run_id };
   const running = ACTIVE_RUN.has(run.status) && run.ended_at === null;
   const metrics = renderLiveMetrics?.(run);
   return (

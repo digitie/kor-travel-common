@@ -3,7 +3,7 @@
 // @vitest-environment node
 // 실시간 채널 클라이언트 프로토콜(설계 §5.3~§5.10)을 가짜 WebSocket·가짜 timer로 시험한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LivePollData } from "../src/ops-contract";
+import type { OpsLivePollData } from "../src/ops-contract";
 import { OpsLiveClient, type OpsLiveClientOptions, type OpsLiveDocument, type OpsLiveSocket } from "../src/ops-live-client";
 
 type Frame = Record<string, unknown> & { type: string };
@@ -173,8 +173,8 @@ describe("연결·구독", () => {
   it("ledger_id가 바뀌면 원장 구독을 모두 reset으로 다루고 dedupe 기억을 버린다", async () => {
     const { events, resets } = await connected();
     last().receive(event("runs#1", "k1", "500"));
-    last().serverClose(1006);
-    await advance(500);
+    last().serverClose(1006); // 프레임을 받은 연결의 1006 = 서버 재시작 → jitter(random .5 → 2.5초) 뒤
+    await advance(5_000);
     last().open();
     last().receive(hello("L2"));
     expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "ledger_changed"]]);
@@ -189,8 +189,8 @@ describe("연결·구독", () => {
     await connected();
     last().receive(event("runs#1", "k1", "105"));
     last().receive({ type: "hb", server_time: "", delivered_through: { "runs#1": "120", "ghost#7": "999" } });
-    last().serverClose(1006);
-    await advance(500);
+    last().serverClose(1006);  // 연결 뒤 비정상 끊김 = 서버 재시작 취급(jitter 0.5 × 5초)
+    await advance(2500);
     last().open();
     last().receive(hello());
     expect(lastSubscribe(last())).toEqual([{ sub_id: "runs#3", topic: "dagster.run", since: "120" }, { sub_id: "host#4", topic: "metrics.host" }]);
@@ -254,7 +254,7 @@ describe("구독 거절·원장 구독 대기·원장 식별", () => {
   });
 
   it("poll 응답의 ledger_id가 바뀌면 그 응답의 이벤트를 버리고 reset으로 다룬다", async () => {
-    const replies: LivePollData[] = [];
+    const replies: OpsLivePollData[] = [];
     const poll = vi.fn(async () => replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L2" });
     const { client, events, resets } = setup({ poll });
     client.start();
@@ -327,6 +327,34 @@ describe("close code", () => {
     expect(FakeSocket.all).toHaveLength(3);
   });
 
+  it("1012·연결 뒤 1006은 서버 재시작처럼 jitter 뒤 재연결하고 since로 이어 받는다", async () => {
+    const { client } = await connected();
+    last().receive(event("runs#1", "k1", "140"));
+    last().serverClose(1012);  // uvicorn이 lifespan 종료 전에 닫아 bye가 오지 않는다
+    expect(client.state).toBe("reconnecting");
+    await advance(5000);
+    expect(FakeSocket.all).toHaveLength(2);
+    last().open();
+    last().receive(hello());
+    expect(lastSubscribe(last())[0]).toEqual({ sub_id: "runs#3", topic: "dagster.run", since: "140" });
+    last().serverClose(1006);
+    expect(client.state).toBe("reconnecting");
+    await advance(5000);
+    expect(FakeSocket.all).toHaveLength(3);
+  });
+
+  it("프레임 없이 닫힌 1012는 재시작 루프일 수 있어 실패로 센다(polling 전환)", async () => {
+    const { client } = setup({ poll: async () => ({ ledger_id: "L1", events: [], resets: [], delivered_through: {} }) });
+    client.start();
+    for (let i = 0; i < 3; i += 1) {
+      await flush();
+      last().open();
+      last().serverClose(1012);
+      await advance(30_000);
+    }
+    expect(client.state).toBe("polling");
+  });
+
   it("1001에 힌트가 없으면 0~5초 jitter", async () => {
     await connected({ random: () => 0.2 });
     last().serverClose(1001);
@@ -361,7 +389,7 @@ describe("polling 대체", () => {
 
   it("연속 3회 실패하면 poll()로 같은 규칙을 적용하고 30초마다 WS를 다시 시도한다", async () => {
     const params: string[] = [];
-    const replies: LivePollData[] = [];
+    const replies: OpsLivePollData[] = [];
     const poll = vi.fn(async (param: string) => {
       params.push(param);
       return replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L1" };

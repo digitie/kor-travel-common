@@ -9,7 +9,7 @@ import * as React from "react";
 import { Button } from "./button.js";
 import { JsonModal } from "./ops-json.js";
 import { OpsStatusBadge } from "./ops-badges.js";
-import type { SourceStatus } from "./ops-contract.gen.js";
+import type { OpsSourceStatus } from "./ops-contract.gen.js";
 import { OPS_DEFAULT_PAGE_SIZE, OPS_MAX_PAGE_SIZE } from "./ops-cursor-pager.js";
 import { isPartialSources, isSafeOpsHref } from "./ops-explorer-model.js";
 import { KstTime } from "./ops-time.js";
@@ -55,7 +55,7 @@ export function OpsRefLink({ id, href, label, ariaLabel, className }: {
  * 원천이 없으면 아무것도 그리지 않는다. `reason`은 분류 코드(UPPER_SNAKE)라 "사유" 뒤에 그대로 보인다.
  */
 export function OpsSourcesStrip({ sources, label = "원천 상태", partialMessage, now, className }: {
-  sources: readonly SourceStatus[] | null | undefined;
+  sources: readonly OpsSourceStatus[] | null | undefined;
   label?: string;
   partialMessage?: string;
   now?: number | Date;
@@ -109,7 +109,7 @@ export function OpsJsonButton({ value, title = "JSON 보기", label = "JSON", cl
 export type OpsPage<T> = {
   items: readonly T[];
   nextCursor: string | null | undefined;
-  sources?: readonly SourceStatus[] | null;
+  sources?: readonly OpsSourceStatus[] | null;
   /** 응답 `meta.live_cursor` — 이 스냅샷을 읽은 원장 high-water(§5.6). 실시간 구독 `since`로 쓴다. */
   liveCursor?: string | null;
   /** 응답 `meta.ledger_id` — `live_cursor`와 짝. */
@@ -127,7 +127,7 @@ export type OpsCursorListState<T, F = unknown> = {
   status: OpsListStatus;
   /** 지금 필터·쪽의 행. 필터나 쪽이 바뀌어 새로 읽는 중이면 빈 목록(이전 필터의 행을 보이지 않는다). */
   items: readonly T[];
-  sources: readonly SourceStatus[] | null;
+  sources: readonly OpsSourceStatus[] | null;
   cursor: string | null;
   /** `ready`일 때만 값이 있다(읽는 중·오류에 옛 cursor로 넘어가지 않게). */
   nextCursor: string | null;

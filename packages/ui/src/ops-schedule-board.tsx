@@ -5,7 +5,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsScheduleHold, OpsScheduleItem, OpsTickSummary } from "./ops-contract-pipeline.js";
 import { OpsFlagBadges, OpsStatusBadge, OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import type { OpsStatusEntry, OpsStatusRegistry } from "./ops-status.js";
@@ -140,7 +140,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
       id: "actions", header: "동작",
       cell: ({ row }) => {
         const item = row.original;
-        const target: ActionTarget = { kind: item.kind, id: item.name };
+        const target: OpsActionTarget = { kind: item.kind, id: item.name };
         return <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} stateScope={scheduleScope(item)}
           describe={(action) => action.endsWith(".reset") ? "운영 override를 지우고 코드 기본값으로 되돌립니다." : undefined} />;
       },

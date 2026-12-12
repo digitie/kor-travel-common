@@ -9,7 +9,7 @@ import * as React from "react";
 import { ActivityIcon, ArrowDownLeftIcon, ArrowUpRightIcon, FileTextIcon, PlayIcon, type LucideIcon } from "lucide-react";
 import { Badge } from "./badge.js";
 import { OpsLevelBadge } from "./ops-badges.js";
-import type { SourceStatus, TimelineData, TimelineItem } from "./ops-contract.gen.js";
+import type { OpsSourceStatus, OpsTimelineData, OpsTimelineItem } from "./ops-contract.gen.js";
 import { OPS_TIMELINE_KIND_LABELS, isPartialSources, sortTimelineItems, type OpsTimelineKind } from "./ops-explorer-model.js";
 import { OpsListError, OpsRefLink, OpsSourcesStrip } from "./ops-explorer-parts.js";
 import { formatDurationMs, toKstDate } from "./ops-time-format.js";
@@ -26,7 +26,7 @@ const KIND_ICON: Readonly<Record<OpsTimelineKind, LucideIcon>> = {
 };
 
 /** 같은 (앱·종류·ref·시각) 항목이 겹쳐도 겹친 횟수로 구분하는 key. 배열 위치를 key로 쓰지 않는다. */
-function withStableKeys(items: readonly TimelineItem[]): Array<{ item: TimelineItem; key: string }> {
+function withStableKeys(items: readonly OpsTimelineItem[]): Array<{ item: OpsTimelineItem; key: string }> {
   const seen = new Map<string, number>();
   return items.map((item) => {
     const base = `${item.app}|${item.kind}|${item.ref}|${item.at}`;
@@ -37,9 +37,9 @@ function withStableKeys(items: readonly TimelineItem[]): Array<{ item: TimelineI
 }
 
 function TimelineRow({ item, firstAt, refHref }: {
-  item: TimelineItem;
+  item: OpsTimelineItem;
   firstAt: number | undefined;
-  refHref?: (item: TimelineItem) => string | null | undefined;
+  refHref?: (item: OpsTimelineItem) => string | null | undefined;
 }) {
   const Icon = KIND_ICON[item.kind] ?? ActivityIcon;
   const at = toKstDate(item.at)?.getTime();
@@ -67,7 +67,7 @@ function TimelineRow({ item, firstAt, refHref }: {
 }
 
 function TimelineBody({ data, isLoading, partial, children }: {
-  data: TimelineData | null | undefined;
+  data: OpsTimelineData | null | undefined;
   isLoading?: boolean;
   partial: boolean;
   children: React.ReactNode;
@@ -92,14 +92,14 @@ function TimelineBody({ data, isLoading, partial, children }: {
 
 export type RequestTimelineProps = {
   /** `GET {ops}/timeline/{request_id}`의 `data`. 불러오는 중이면 null. */
-  data: TimelineData | null | undefined;
+  data: OpsTimelineData | null | undefined;
   /** 응답 `meta.sources`(앱별 조회 결과, `name` = 앱). */
-  sources?: readonly SourceStatus[] | null;
+  sources?: readonly OpsSourceStatus[] | null;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
   /** 항목의 `ref`로 갈 앱 경로(kind에 따라 run·call·log·action 화면). 없거나 안전하지 않으면 텍스트로 보인다. */
-  refHref?: (item: TimelineItem) => string | null | undefined;
+  refHref?: (item: OpsTimelineItem) => string | null | undefined;
   className?: string;
 };
 

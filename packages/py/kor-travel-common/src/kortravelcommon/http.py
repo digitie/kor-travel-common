@@ -57,7 +57,7 @@ async def bounded_request(
             client, method, url, max_response_bytes=max_response_bytes,
             total_timeout_seconds=total_timeout_seconds, **kwargs,
         )
-    from .ops.calllog import _safe_submit, build_call_record
+    from .ops.calllog import record_call
 
     started = time.time()
     try:
@@ -67,16 +67,22 @@ async def bounded_request(
         )
     except BaseException as exc:
         if isinstance(exc, Exception):
-            _safe_submit(sink, build_call_record(
-                target=call_target, method=method, url=url, started=started, ended=time.time(),
-                error=exc, operation=call_operation,
-            ))
+            record_call(
+                sink, target=call_target, method=method, url=url, started=started,
+                ended=time.time(), error=exc, operation=call_operation,
+            )
         raise
-    _safe_submit(sink, build_call_record(
-        target=call_target, method=method, url=str(response.request.url), started=started,
-        ended=time.time(), status=response.status_code, bytes_in=len(response.content),
-        operation=call_operation,
-    ))
+    try:
+        fields = {
+            "url": response.request.url, "status": response.status_code,
+            "bytes_in": len(response.content),
+        }
+    except Exception:
+        fields = {"url": url}
+    record_call(
+        sink, target=call_target, method=method, started=started, ended=time.time(),
+        operation=call_operation, **fields,
+    )
     return response
 
 

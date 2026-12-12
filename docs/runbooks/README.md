@@ -14,3 +14,4 @@
 | [failure patterns](agent-failure-patterns.md) | 실제 실패를 분류하거나 반복을 막을 때 | 환경·패키징·스타일·소비자 통합 실패의 진단과 복구 |
 
 새 반복 절차를 추가할 때 설계 결정이나 일회성 작업 로그를 이 디렉터리에 넣지 않는다. 설계 결정은 ADR, 현재 구조는 architecture, 일회성 결과는 task·review·journal에 둔다.
+- [ops-console-codex-handoff.md](ops-console-codex-handoff.md) — 통합 운영 콘솔 Codex 인계(2026-12-12): 저장소별 상태·열린 PR·남은 일·배포·후속 과제

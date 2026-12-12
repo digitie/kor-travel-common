@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
 
-from .events import _ident
+from .events import _ident, read_live_cursor
 
 __all__ = ["LedgerRow", "LedgerTailer"]
 
@@ -71,7 +71,8 @@ class LedgerTailer:
         interval_seconds: float = 1.0,
         batch: int = 500,
         on_gap: Callable[[], None] | None = None,
-        gap_check_every: int = 30,
+        gap_check_every: int = 10,
+        on_ledger_change: Callable[[str], None] | None = None,
     ) -> None:
         self._engine = engine
         self._schema = _ident(schema, "스키마")
@@ -86,6 +87,8 @@ class LedgerTailer:
         self.errors = 0
         self._stopped = False
         self._on_gap = on_gap
+        self._on_ledger_change = on_ledger_change
+        self.ledger_id: str | None = None
         self._gap_every = gap_check_every
         self._since_gap_check = 0
 
@@ -127,10 +130,17 @@ class LedgerTailer:
                 pass
 
     async def _current_cursor(self) -> int:
-        from .events import read_live_cursor
+        """시작 때 cursor. 쉬던 사이 원장이 바뀌었으면(이전 ledger_id와 다름) 변경을 알린다."""
+        from .events import read_watermark
 
         async with self._engine.connect() as conn:
-            return int(await read_live_cursor(conn, self._schema))
+            _, ledger_id = await read_watermark(conn, self._schema)
+            cursor = int(await read_live_cursor(conn, self._schema))
+        changed = self.ledger_id is not None and ledger_id != self.ledger_id
+        self.ledger_id = ledger_id
+        if changed and self._on_ledger_change is not None:
+            self._on_ledger_change(ledger_id)
+        return cursor
 
     async def poll_once(self) -> int:
         """짧은 batch가 나올 때까지 읽어 dispatch한다. 읽은 행 수를 돌려준다."""
@@ -139,18 +149,31 @@ class LedgerTailer:
         total = 0
         sql = text(select_after_sql(self._schema))
         self._since_gap_check += 1
-        if self._on_gap is not None and self._since_gap_check >= self._gap_every:
+        if self._since_gap_check >= self._gap_every:
             self._since_gap_check = 0
             async with self._engine.connect() as conn:
-                purged = (
+                purged, ledger_id = (
                     await conn.execute(
                         text(
-                            f"SELECT purged_through FROM {self._schema}.ops_event_watermark "
-                            "WHERE id = 1"
+                            f"SELECT purged_through, ledger_id::text FROM "
+                            f"{self._schema}.ops_event_watermark WHERE id = 1"
                         )
                     )
-                ).scalar_one()
-            if int(purged) > self.high_water:
+                ).one()
+            async with self._engine.connect() as conn:
+                head = int(await read_live_cursor(conn, self._schema))
+            # 원장 재생성(ledger_id 변경) 또는 같은 ledger_id로 복원돼 seq가 되감김(head < hw):
+            # high_water를 새 원장 기준으로 다시 잡고 모든 연결을 닫게 알린다. 새 값을 먼저 읽은
+            # 뒤에 상태를 바꿔, 중간 실패가 변경을 삼키지 않게 한다.
+            rewound = head < self.high_water
+            if (self.ledger_id is not None and ledger_id != self.ledger_id) or rewound:
+                self.ledger_id = ledger_id
+                self.high_water = head
+                if self._on_ledger_change is not None:
+                    self._on_ledger_change(ledger_id)
+                return 0
+            self.ledger_id = ledger_id
+            if self._on_gap is not None and int(purged) > self.high_water:
                 # 삭제 경계가 high_water를 넘었다: 그 사이 행은 지워져 보낼 수 없다.
                 self.high_water = int(purged)
                 self._on_gap()

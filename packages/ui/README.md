@@ -86,7 +86,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
 - 상태 레지스트리(`opsStatus`·`createOpsStatusRegistry`)와 배지(`OpsStatusBadge`·`OpsLiveBadge` 등). 앱 덮어쓰기는 `OpsStatusProvider`로 준다.
 - `KstTime`·`formatDurationMs`, `FilterBar`, `CursorPager`(keyset만), `JsonViewer`·`JsonModal`(클라이언트 이중 가림).
-- `ConfirmAction`(tier 0~3)·`ActionButton`(`AllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
+- `ConfirmAction`(tier 0~3)·`ActionButton`(`OpsAllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.

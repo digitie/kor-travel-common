@@ -7,7 +7,7 @@
 
 import * as React from "react";
 import { OpsStatusBadge } from "./ops-badges.js";
-import type { DependencyStatus } from "./ops-contract.gen.js";
+import type { OpsDependencyStatus } from "./ops-contract.gen.js";
 import { effectiveDependencyStatus, type OpsDependencyState } from "./ops-explorer-model.js";
 import { KstTime, useOpsClock } from "./ops-time.js";
 import { cn } from "./utils.js";
@@ -15,7 +15,7 @@ import { cn } from "./utils.js";
 const SEVERITY: Readonly<Record<OpsDependencyState, number>> = { unavailable: 0, stale: 1, ok: 2 };
 
 export type DependencyHealthListProps = {
-  items: readonly DependencyStatus[];
+  items: readonly OpsDependencyStatus[];
   /** 이 시간보다 오래된 `ok`는 `stale`로 보인다(앱 health 주기의 2~3배 권장). 주지 않으면 서버 판정만 쓴다. */
   staleAfterMs?: number;
   /** 기준 시각(시험·고정 화면). 주지 않으면 공유 30초 시계(서버 렌더 중에는 오래됨 판정을 미룬다). */

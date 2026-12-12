@@ -236,13 +236,15 @@ ack·mute는 별도 경로가 아니라 `POST {ops}/actions`의 `failure.ack`·`
 
 ### 4.3 공통 타입
 
+계약 모델(Pydantic 정본·JSON Schema·TS 생성 타입)의 이름은 모두 `Ops`로 시작한다(2026-12-12). 앱이 자기 `PageMeta`·`Problem`과 함께 ops 모델을 OpenAPI에 넣어도 schema 이름이 부딪히지 않게 하는 규칙이다.
+
 ```text
 Instant      = string  # ISO 8601, +09:00 offset (M7)
 DurationMs   = integer
 Seq          = string  # 10진 bigint (JS 2^53 안전)
 JobKey       = "<code_location>:<job_name>"           # 앱 안에서 유일
-SourceStatus = { name, status: ok|stale|unavailable, checked_at: Instant, reason?: CODE }
-AllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
+OpsSourceStatus = { name, status: ok|stale|unavailable, checked_at: Instant, reason?: CODE }
+OpsAllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
                   confirm_phrase?: string, label_key?: string, dry_run?: bool }
 ```
 
@@ -688,7 +690,7 @@ CREATE TABLE ops.ops_event_txmark (           -- transaction당 1행, deferred t
 | 구독 수 | 연결당 32 | `TOO_MANY_SUBSCRIPTIONS` |
 | ticket 발급 | 주체당 분당 10 | 429 |
 
-close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실패·ticket 재사용 · `4403` origin·scope 거부 · `4408` ticket 만료 · `4429` 속도 제한 · `1001` 서버 종료(배포) · `1009` 프레임 과대 · `1013` 과부하·일시 오류.
+close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실패·ticket 재사용 · `4403` origin·scope 거부 · `4408` ticket 만료 · `4429` 속도 제한 · `1001` 서버 종료(배포) · `1012` 서버 재시작(uvicorn이 lifespan 전에 닫는 경우)·원장 `ledger_id` 변경 · `1009` 프레임 과대 · `1013` 과부하·일시 오류. 클라이언트는 1001·1012와 연결 뒤 1006을 서버 재시작으로 보고 jitter 뒤 `since`로 재개한다.
 
 ### 5.9 클라이언트(`useOpsLive`)
 
@@ -858,8 +860,9 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
   - **URL query 매개변수 이름**: 위 규칙 + `key`(VWorld)·`serviceKey`(data.go.kr)·`apiKey`.
   - **자유 텍스트**(예외 message·로그 message·`reason`·`memo`): 텍스트 안의 URL을 찾아 query를 위 규칙으로 가리고, 아래 값 패턴을 적용한다. httpx 오류 message는 URL 전체를 담는다.
   - **값 패턴**: `Bearer \S+`·`KakaoAK \S+`·JWT(`eyJ[\w-]+\.[\w-]+\.[\w-]+`)·URL userinfo(`://user:pass@`)·PostgreSQL DSN 비밀번호·Telegram bot token 경로(`/bot<digits>:<token>/`)·40자 이상 hex/base64 덩어리(query 값 한정).
-  - **개인정보**: 이메일·전화번호·IP 주소 패턴은 `[REDACTED:pii]`. 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.
+  - **개인정보**: 이메일·전화번호·공인 IP 주소 패턴은 `[REDACTED:pii]`(사설·loopback·link-local·CGNAT IP는 제외). 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.
   - 치환 문자열 `[REDACTED]`. 길이·접두사를 남기지 않는다.
+  - **URL은 파싱 가능하게 유지한다**(2026-12-12, PinVi #873): userinfo는 `redacted@`, 공인 IPv4 host는 `redacted.invalid`로 바꾼다(괄호 텍스트를 host에 넣지 않는다). 사설·loopback·link-local·CGNAT(Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 개인정보로 가리지 않는다. 공인 IPv6·IPv4-mapped 공인 주소·비정규 숫자 host(0으로 시작하는 octet, 10진/16진 정수)·개인정보/앱 추가 패턴에 걸리는 host 이름도 `redacted.invalid`다. host 이름 자체(`nip.io`류 포함)는 가리지 않는다. 알려진 한계: 인코딩 안 된 `/`가 든 비밀번호(`u:pa/ss@`)는 `/` 앞까지만 userinfo로 보지 못한다, `:` 없는 토큰 userinfo에 `?`·`#`가 섞이면(`tok#en@`) userinfo로 판정하지 못한다, `:` 뒤 숫자 5자리 이하 + `?` + 뒤에 `=`가 오는 비밀번호(`u:1234?a=b@`)는 `host:port?k=v`와 구분되지 않아 query로 본다, 경로 조각에 든 키(VWorld WMTS `/1.0.0/<KEY>/`)는 앱 `extra_value_patterns`로 가린다. 비밀번호의 인코딩 안 된 `?`·`#`도 userinfo로 보고, 값이 URL인 할당(`token=https://…`)은 URL을 나누기 전에 가린다. 호출 기록 생성·가림의 예외는 호출 경로로 올리지 않는다(세고 버린다).
   - **계약 허용 키**: 부분 문자열 규칙에 걸리지만 비밀이 아닌 계약 필드(`signature`·`open_signatures`·`same_signature_count_30d` — 실패 서명 식별자·건수)는 정확 일치 허용 목록(`contract_allow_keys`)으로 키 단위 치환에서 뺀다. 값의 자유 텍스트 가림은 그대로 적용한다.
 - **적용 지점**: 원장 `emit_event` 직전, `ops_log`·`ops_call_log`·`ops_action`(reason·memo) 저장 직전, Telegram 등 외부로 나가는 경보 본문, REST 응답 직렬화 직전(이미 가린 값 재검사), UI JSON 창(이중 방어). 저장 전에 가리므로 DB에도 원문이 없다.
 - **이벤트에 비밀 없음·자유 텍스트 없음**: `ops:read` topic의 원장 `data`에는 식별자·상태·분류 코드만 둔다. `sample_message`·`ack.memo`·예외 message 같은 자유 텍스트는 원장에 넣지 않고 `data_ref`로 REST에서 scope를 다시 판정해 읽게 한다. 로그 원문은 가린 뒤 2 KiB로 잘라 `ops:logs` topic(`log.tail`)에서만 보낸다.

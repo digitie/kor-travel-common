@@ -16,7 +16,7 @@ import random
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -28,7 +28,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from .events import LedgerConfig
 
-__all__ = ["RequestLogMiddleware", "request_log_writer", "should_record"]
+__all__ = ["RequestLogMiddleware", "request_log_writer", "route_template", "should_record"]
 
 _KST = timezone(timedelta(hours=9), "KST")
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -69,6 +69,29 @@ def request_log_writer(engine: AsyncEngine, cfg: LedgerConfig) -> Any:
             await conn.execute(sql, records if len(records) > 1 else records[0])
 
     return write
+
+
+def route_template(scope: Mapping[str, Any]) -> str | None:
+    """매칭된 route의 외부 계약 템플릿(`/v1/ops/runs/{run_id}`) — 식별자가 섞이지 않는다.
+
+    - FastAPI 0.139+는 `include_router`를 지연 해석해 `scope["route"].path`가 prefix 없는 상대
+      템플릿이고, prefix를 반영한 템플릿은 `scope["fastapi"]["effective_route_context"].path`에
+      둔다. 그것을 먼저 쓴다(옛 FastAPI는 `route.path`에 prefix가 이미 들어 있다).
+    - `Mount`·서버 `root_path`(proxy 접두사 포함) 아래면 그 접두사를 앞에 붙인다 — 바깥에서
+      본 전체 경로의 템플릿이다.
+    매칭이 없으면 None.
+    """
+    path: object = None
+    fastapi_scope = scope.get("fastapi")
+    if isinstance(fastapi_scope, dict):
+        path = getattr(fastapi_scope.get("effective_route_context"), "path", None)
+    if not (isinstance(path, str) and path):
+        path = getattr(scope.get("route"), "path", None)
+    if not (isinstance(path, str) and path):
+        return None
+    # route 템플릿은 언제나 자기 앱 기준 상대 경로다 — Mount 접두사·서버 `--root-path`(proxy)를
+    # 담은 root_path를 그대로 앞에 붙인다(Mount `/v1` 안의 `/v1/x`는 `/v1/v1/x`).
+    return str(scope.get("root_path") or "").rstrip("/") + path
 
 
 class RequestLogMiddleware:
@@ -133,8 +156,7 @@ class RequestLogMiddleware:
         if not should_record(method, status, duration_ms, sample_rate=self.sample_rate,
                              slow_ms=self.slow_ms, roll=self.roll()):
             return
-        route = scope.get("route")
-        template = getattr(route, "path", None) or "<unmatched>"
+        template = route_template(scope) or "<unmatched>"
         state = scope.get("state") or {}
         self.sink.submit(
             {
