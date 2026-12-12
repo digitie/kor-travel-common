@@ -151,7 +151,7 @@ class ActionStore:
         tier: int,
         request_id: str | None = None,
     ) -> ActionBegin:
-        """`body`는 `ActionRequest` 본문(dict). 지문으로 같은 키·다른 본문을 가린다."""
+        """`body`는 `OpsActionRequest` 본문(dict). 지문으로 같은 키·다른 본문을 가린다."""
         from sqlalchemy import text
 
         target = body.get("target") or {}

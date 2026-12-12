@@ -2,22 +2,22 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { LiveEvent, LogRecord } from "../src/ops-contract.gen";
+import type { OpsLiveEvent, OpsLogRecord } from "../src/ops-contract.gen";
 import { createOpsLogTailFeed, logRecordFromLiveEvent, logTailFilter, matchesLogFilters } from "../src/ops-explorer-model";
 import type { OpsPage } from "../src/ops-explorer-parts";
 import { LogExplorer, type OpsLogPageRequest } from "../src/ops-log-viewer";
 
-const log = (id: string, extra: Partial<LogRecord> = {}): LogRecord => ({
+const log = (id: string, extra: Partial<OpsLogRecord> = {}): OpsLogRecord => ({
   log_id: id, source: "system", level: "ERROR", at: "2026-12-12T10:00:00.000+09:00", message: `msg ${id}`,
   logger: "app.mod", event: "x.failed", request_id: null, run_id: null, ...extra,
 });
 
-const tail = (record: LogRecord, seq: string | null = null): LiveEvent => ({
+const tail = (record: OpsLogRecord, seq: string | null = null): OpsLiveEvent => ({
   type: "event", sub_ids: ["logs"], topic: "log.tail", key: record.log_id, seq, ts: record.at, kind: "log.line",
   data: record as unknown as Record<string, unknown>,
 });
 
-function setup(pages: Record<string, OpsPage<LogRecord>> = { first: { items: [log("a"), log("b")], nextCursor: "c2" } }) {
+function setup(pages: Record<string, OpsPage<OpsLogRecord>> = { first: { items: [log("a"), log("b")], nextCursor: "c2" } }) {
   const fetchPage = vi.fn(async (request: OpsLogPageRequest) => pages[request.cursor ?? "first"] ?? { items: [], nextCursor: null });
   const feed = createOpsLogTailFeed();
   const view = render(<LogExplorer fetchPage={fetchPage} live={feed} searchDebounceMs={0}
@@ -121,10 +121,10 @@ describe("LogExplorer", () => {
   });
 
   it("스냅샷을 읽는 중에 온 줄은 모았다가 합친다 — seq ≤ liveCursor는 스냅샷에 든 줄이라 버린다", async () => {
-    let release: (page: OpsPage<LogRecord>) => void = () => {};
+    let release: (page: OpsPage<OpsLogRecord>) => void = () => {};
     const fetchPage = vi.fn()
       .mockResolvedValueOnce({ items: [log("a")], nextCursor: null, liveCursor: "10", ledgerId: "L" })
-      .mockImplementationOnce(() => new Promise<OpsPage<LogRecord>>((resolve) => { release = resolve; }));
+      .mockImplementationOnce(() => new Promise<OpsPage<OpsLogRecord>>((resolve) => { release = resolve; }));
     const feed = createOpsLogTailFeed();
     const onSnapshot = vi.fn();
     const { container, rerender } = render(<LogExplorer fetchPage={fetchPage} live={feed} onSnapshot={onSnapshot} refreshKey={1} searchDebounceMs={0} />);
@@ -141,10 +141,10 @@ describe("LogExplorer", () => {
   });
 
   it("스냅샷 응답 뒤 커밋 전에 온 줄도 잃지 않는다(경계는 tail 상태에서 판정)", async () => {
-    let release: (page: OpsPage<LogRecord>) => void = () => {};
+    let release: (page: OpsPage<OpsLogRecord>) => void = () => {};
     const fetchPage = vi.fn()
       .mockResolvedValueOnce({ items: [log("a")], nextCursor: null, liveCursor: "10" })
-      .mockImplementationOnce(() => new Promise<OpsPage<LogRecord>>((resolve) => { release = resolve; }));
+      .mockImplementationOnce(() => new Promise<OpsPage<OpsLogRecord>>((resolve) => { release = resolve; }));
     const feed = createOpsLogTailFeed();
     const { container, rerender } = render(<LogExplorer fetchPage={fetchPage} live={feed} refreshKey={1} searchDebounceMs={0} />);
     await waitFor(() => expect(messages(container)).toEqual(["msg a"]));
@@ -162,10 +162,10 @@ describe("LogExplorer", () => {
   });
 
   it("읽는 중 상한을 넘어 버린 줄이 스냅샷에 들어 있으면 생략으로 세지 않는다", async () => {
-    let release: (page: OpsPage<LogRecord>) => void = () => {};
+    let release: (page: OpsPage<OpsLogRecord>) => void = () => {};
     const fetchPage = vi.fn()
       .mockResolvedValueOnce({ items: [], nextCursor: null, liveCursor: "1" })
-      .mockImplementationOnce(() => new Promise<OpsPage<LogRecord>>((resolve) => { release = resolve; }));
+      .mockImplementationOnce(() => new Promise<OpsPage<OpsLogRecord>>((resolve) => { release = resolve; }));
     const feed = createOpsLogTailFeed();
     const { container, rerender } = render(<LogExplorer fetchPage={fetchPage} live={feed} maxLiveRows={2} refreshKey={1} searchDebounceMs={0} />);
     await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(1));
@@ -192,9 +192,9 @@ describe("LogExplorer", () => {
   });
 
   it("필터가 바뀌면 옛 행·옛 cursor를 보이지 않고, A→B→A에서도 옛 2쪽 cursor가 되살아나지 않는다", async () => {
-    let releaseB: (page: OpsPage<LogRecord>) => void = () => {};
+    let releaseB: (page: OpsPage<OpsLogRecord>) => void = () => {};
     const fetchPage = vi.fn(async (request: OpsLogPageRequest) => {
-      if (request.filters.min_level === "ERROR") return new Promise<OpsPage<LogRecord>>((resolve) => { releaseB = resolve; });
+      if (request.filters.min_level === "ERROR") return new Promise<OpsPage<OpsLogRecord>>((resolve) => { releaseB = resolve; });
       return request.cursor === "c2" ? { items: [log("z")], nextCursor: null } : { items: [log("a")], nextCursor: "c2" };
     });
     const { container } = render(<LogExplorer fetchPage={fetchPage} searchDebounceMs={0} />);
@@ -212,8 +212,8 @@ describe("LogExplorer", () => {
   });
 
   it("늦게 온 옛 응답은 버린다", async () => {
-    const resolvers: Array<(page: OpsPage<LogRecord>) => void> = [];
-    const fetchPage = vi.fn(() => new Promise<OpsPage<LogRecord>>((resolve) => { resolvers.push(resolve); }));
+    const resolvers: Array<(page: OpsPage<OpsLogRecord>) => void> = [];
+    const fetchPage = vi.fn(() => new Promise<OpsPage<OpsLogRecord>>((resolve) => { resolvers.push(resolve); }));
     const { container } = render(<LogExplorer fetchPage={fetchPage} searchDebounceMs={0} />);
     await waitFor(() => expect(resolvers).toHaveLength(1));
     fireEvent.change(screen.getByLabelText("최소 수준"), { target: { value: "ERROR" } });
@@ -309,7 +309,7 @@ describe("LogExplorer", () => {
 });
 
 describe("log.tail 도우미", () => {
-  it("이벤트 → LogRecord, 모양이 틀리면 null, 다른 topic은 무시", () => {
+  it("이벤트 → OpsLogRecord, 모양이 틀리면 null, 다른 topic은 무시", () => {
     expect(logRecordFromLiveEvent(tail(log("a")))?.log_id).toBe("a");
     expect(logRecordFromLiveEvent({ data: { log_id: "a", source: "system", level: "WARN", at: "x", message: "m" } })).toBeNull();
     expect(logRecordFromLiveEvent({ data: { log_id: "a", source: "x", level: "INFO", at: "x", message: "m" } })).toBeNull();

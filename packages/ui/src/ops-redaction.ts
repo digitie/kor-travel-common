@@ -82,7 +82,7 @@ function partition(text: string, sep: string): [string, string, string] {
   return index < 0 ? [text, "", ""] : [text.slice(0, index), sep, text.slice(index + sep.length)];
 }
 
-type CompiledPattern = { regex: RegExp; replace: string; groups: number; requires: readonly string[]; fold: boolean };
+type CompiledPattern = { regex: RegExp; replace: string; groups: number; requires: readonly string[]; fold: boolean; skipInfra?: boolean; preUrl?: boolean };
 
 const substrings = rules.key_substrings;
 const exactKeys = new Set(rules.key_exact);
@@ -93,12 +93,40 @@ const opaqueValue = /^[A-Za-z0-9+/=_%.-]+$/u;
 const urlRegex = compile(rules.url_pattern, "");
 const valuePatterns: CompiledPattern[] = rules.value_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
-  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i") };
+  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i"), preUrl: p.pre_url === true };
 });
 const piiPatterns: CompiledPattern[] = rules.pii_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
-  return { regex, replace: rules.pii_replacement, groups: 0, requires: p.requires ?? [], fold: p.flags.includes("i") };
+  return { regex, replace: rules.pii_replacement, groups: 0, requires: p.requires ?? [], fold: p.flags.includes("i"), skipInfra: p.skip_infra_ipv4 === true };
 });
+
+/** 점 4개 10진 IPv4 → 32비트 정수(Python `_ipv4_int`와 같다). */
+function ipv4Int(text: string): number | null {
+  const parts = text.split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    // 앞자리 0은 8진 해석이 갈려 받지 않는다(Python과 같다).
+    if (!/^[0-9]{1,3}$/u.test(part) || Number(part) > 255 || (part.length > 1 && part.startsWith("0"))) return null;
+    value = value * 256 + Number(part);
+  }
+  return value;
+}
+
+const infraCidrs: ReadonlyArray<readonly [number, number]> = rules.infra_ipv4_cidrs.map((cidr) => {
+  const [base, , bits] = partition(cidr, "/");
+  const net = ipv4Int(base);
+  const width = Number(bits);
+  if (net === null || !/^[0-9]+$/u.test(bits) || width < 0 || width > 32) throw new Error(`잘못된 CIDR: ${cidr}`);
+  const size = 2 ** (32 - width);
+  return [Math.floor(net / size) * size, size] as const;
+});
+
+/** 사설·loopback·link-local·CGNAT IPv4인가(기반 시설 주소 — 개인정보 아님). */
+export function isInfraIpv4(text: string): boolean {
+  const value = ipv4Int(text);
+  return value !== null && infraCidrs.some(([net, size]) => value >= net && value < net + size);
+}
 
 /** 싼 사전 검사(Python `_Pattern.applies`와 같다): `requires` 문자열이 없으면 정규식을 돌리지 않는다. */
 function applies(p: CompiledPattern, text: string): boolean {
@@ -129,8 +157,68 @@ function redactPairs(part: string): string {
   }).join("&");
 }
 
-/** URL query·fragment의 비밀 매개변수 값을 가린다(userinfo는 `redactText`가 처리). */
+const hostRun = /^(?:\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*)/u;
+const infraIpv6 = /^(?:::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/u;
+const portOnly = /^[0-9]{0,5}$/u;
+const b64Token = /^[A-Za-z0-9+/_-]+=+$/u;
+const portRun = /^:[0-9]{1,5}/u;
+const schemeRe = /^[A-Za-z][A-Za-z0-9+.-]{0,31}$/u;
+const numericHost = /^(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}$/u;
+
+/** host 하나 — 기반 시설 IP·일반 host 이름은 그대로, 나머지는 파싱 가능한 자리표시자로(Python과 같다). */
+function redactHost(host: string): string {
+  // 끝의 `.`(문장 마침표·FQDN 점)은 떼고 판정한 뒤 다시 붙인다.
+  const core = host.replace(/\.+$/u, "");
+  if (core !== host) return core ? redactHost(core) + host.slice(core.length) : host;
+  if (host.startsWith("[") && host.endsWith("]")) {
+    const inner = partition(host.slice(1, -1).toLowerCase(), "%")[0]; // zone id는 판정에서 뺀다
+    if (inner.startsWith("::ffff:") && ipv4Int(inner.slice(7)) !== null) {
+      return isInfraIpv4(inner.slice(7)) ? host : rules.url_host_placeholder;
+    }
+    if (infraIpv6.test(inner)) return host; // loopback·link-local·ULA(infraIpv6)
+    return inner ? rules.url_host_placeholder : host;
+  }
+  if (ipv4Int(host) !== null) return isInfraIpv4(host) ? host : rules.url_host_placeholder;
+  if (host && numericHost.test(host)) return rules.url_host_placeholder;
+  if (host && redactPlain(host) !== host) return rules.url_host_placeholder;
+  return host;
+}
+
+/** `@` 앞이 userinfo인가(Python `_is_userinfo`와 같다). */
+function isUserinfo(text: string): boolean {
+  const cuts = [text.indexOf("?"), text.indexOf("#"), text.indexOf("=")].filter((i) => i >= 0);
+  if (cuts.length === 0 || b64Token.test(text)) return true; // base64 패딩 토큰(`dGVzdA==@`)
+  const cut = Math.min(...cuts);
+  const colon = text.slice(0, cut).indexOf(":");
+  if (colon < 0) return false;
+  // 포트 숫자뿐인 `:` 뒤 + `=`가 있으면 query, 아니면 숫자로 시작하는 비밀번호로 본다.
+  return !(portOnly.test(text.slice(colon + 1, cut)) && text[cut] === "?" && text.slice(cut).includes("="));
+}
+
+/** URL 하나를 파싱 가능한 모양으로 가린다(Python `redact_url`과 같다). */
 export function redactUrl(url: string): string {
+  const [scheme, sep, rest0] = partition(url, "://");
+  if (!sep) return redactPlain(redactQuery(url));
+  if (!schemeRe.test(scheme)) return redactText(url); // URL 하나가 아니라 자유 텍스트를 받았다
+  let rest = rest0;
+  const slash = rest.indexOf("/");
+  const segment = slash < 0 ? rest : rest.slice(0, slash);
+  const at = segment.lastIndexOf("@");
+  let prefix = "";
+  if (at >= 0) {
+    if (isUserinfo(segment.slice(0, at))) {
+      prefix = `${rules.url_userinfo_placeholder}@`;
+      rest = rest.slice(at + 1);
+    }
+  }
+  const host = hostRun.exec(rest)?.[0] ?? "";
+  rest = rest.slice(host.length);
+  const port = portRun.exec(rest)?.[0] ?? "";
+  rest = rest.slice(port.length);
+  return `${scheme}://${prefix}${redactHost(host)}${port}${redactPlain(redactQuery(rest))}`;
+}
+
+function redactQuery(url: string): string {
   const [base, qsep, rest] = partition(url, "?");
   if (qsep) {
     const [query, fsep, fragment] = partition(rest, "#");
@@ -143,20 +231,57 @@ export function redactUrl(url: string): string {
   return url;
 }
 
-/** 자유 텍스트: URL query → 값 패턴 → 개인정보 순서로 가린다. */
-export function redactText(text: string): string {
-  let out = text.includes("://") ? text.replace(urlRegex, (match) => redactUrl(match)) : text;
+/** 자유 텍스트: URL은 `redactUrl`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로. */
+export function redactText(input: string): string {
+  if (!input.includes("://")) return redactPlain(input);
+  let text = input;
   for (const pattern of valuePatterns) {
-    if (!applies(pattern, out)) continue;
-    const { regex, replace, groups } = pattern;
-    out = out.replace(regex, (...args: unknown[]) => replace.replace(templateGroup, (_, digit: string) => {
+    // 값이 URL인 할당(`token=https://…`)은 URL을 나누기 전에 가린다(Python과 같다).
+    if (pattern.preUrl && applies(pattern, text)) text = substituteOutsideUrls(pattern, text);
+  }
+  let out = "";
+  let last = 0;
+  for (const match of text.matchAll(urlRegex)) {
+    const start = match.index ?? 0;
+    out += redactPlain(text.slice(last, start)) + redactUrl(match[0]);
+    last = start + match[0].length;
+  }
+  return out + redactPlain(text.slice(last));
+}
+
+function substitute(pattern: CompiledPattern, text: string): string {
+  const { regex, replace, groups } = pattern;
+  return text.replace(regex, (...args: unknown[]) => replace.replace(templateGroup, (_, digit: string) => {
+    const index = Number(digit);
+    const group = index <= groups ? args[index] : undefined;
+    return typeof group === "string" ? group : "";
+  }));
+}
+
+/** URL 밖에서 시작하는 일치만 바꾼다(Python `_sub_outside_urls`와 같다). */
+function substituteOutsideUrls(pattern: CompiledPattern, text: string): string {
+  const spans = [...text.matchAll(urlRegex)].map((m) => [m.index, m.index + m[0].length] as const);
+  const { regex, replace, groups } = pattern;
+  return text.replace(regex, (...args: unknown[]) => {
+    const matched = args[0] as string;
+    const offset = args[groups + 1] as number; // replace 콜백: (일치, 그룹 1..n, offset, 원문)
+    if (spans.some(([start, end]) => start <= offset && offset < end)) return matched;
+    return replace.replace(templateGroup, (_, digit: string) => {
       const index = Number(digit);
       const group = index <= groups ? args[index] : undefined;
       return typeof group === "string" ? group : "";
-    }));
+    });
+  });
+}
+
+function redactPlain(text: string): string {
+  let out = text;
+  for (const pattern of valuePatterns) {
+    if (applies(pattern, out)) out = substitute(pattern, out);
   }
   for (const pattern of piiPatterns) {
-    if (applies(pattern, out)) out = out.replace(pattern.regex, () => rules.pii_replacement);
+    if (!applies(pattern, out)) continue;
+    out = out.replace(pattern.regex, (m: string) => (pattern.skipInfra && isInfraIpv4(m) ? m : rules.pii_replacement));
   }
   return out;
 }

@@ -15,7 +15,7 @@
 // - 원장 식별(`ledger_id`)은 hello·poll 응답이 정본이다. 구독의 스냅샷 `ledger_id`와 다르면 그 구독은 reset이다.
 // - 빈틈 판정은 서버 몫이다. 클라이언트는 seq 연속성을 검사하지 않는다(§5.6).
 import type {
-  ByeMessage, HeartbeatMessage, HelloMessage, LiveErrorMessage, LiveEvent, LivePollData, ResetMessage,
+  OpsByeMessage, OpsHeartbeatMessage, OpsHelloMessage, OpsLiveErrorMessage, OpsLiveEvent, OpsLivePollData, OpsResetMessage,
 } from "./ops-contract.gen.js";
 import type { OpsLiveState } from "./ops-status.js";
 
@@ -79,14 +79,14 @@ export type OpsLiveClientOptions = {
   url: string;
   getTicket: () => Promise<string>;
   subs?: readonly OpsLiveSubscription[];
-  onEvent: (name: string, event: LiveEvent) => void;
+  onEvent: (name: string, event: OpsLiveEvent) => void;
   /** 구독이 끝났다. 스냅샷을 다시 읽고 `resume(새 live_cursor)`를 부른다. */
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
   onStateChange?: (state: OpsLiveState) => void;
   /** 이벤트·hb·poll 성공 때(마지막 갱신 시각). */
   onActivity?: (at: number) => void;
   /** `GET {ops}/live/events?subs=<인자>` 호출. 없으면 polling 대체 없이 `offline`으로 재시도만 한다. */
-  poll?: (subsParam: string) => Promise<LivePollData>;
+  poll?: (subsParam: string) => Promise<OpsLivePollData>;
   WebSocket?: OpsLiveSocketConstructor;
   timers?: OpsLiveTimers;
   random?: () => number;
@@ -339,7 +339,10 @@ export class OpsLiveClient {
       void this.connect();
       return;
     }
-    if (code === 1001) {
+    // 서버 재시작: 1001(bye 뒤), 1012(uvicorn이 lifespan 종료 전에 닫음 — bye가 오지 않는다),
+    // 이미 프레임을 받은 연결의 1006(비정상 끊김). jitter 뒤 다시 연결하고 since로 이어 받는다.
+    // 프레임 하나 없이 닫힌 1001·1012는 재시작 루프일 수 있어 실패로 센다(backoff·polling 전환).
+    if ((code === 1001 || code === 1012 || code === 1006) && this.socketHadFrame) {
       const delay = this.byeDelayMs ?? this.random() * OPS_LIVE_TIMING.byeJitterMaxMs;
       this.byeDelayMs = null;
       if (!this.polling) this.setState("reconnecting");
@@ -440,18 +443,18 @@ export class OpsLiveClient {
     this.socketHadFrame = true;
     this.arm("liveness", OPS_LIVE_TIMING.idleMs, () => this.handleStale());
     switch (message.type) {
-      case "hello": this.handleHello(message as unknown as HelloMessage); break;
-      case "event": this.dispatchEvent(message as unknown as LiveEvent); break;
-      case "reset": this.handleReset(message as unknown as ResetMessage); break;
-      case "hb": this.applyDelivered((message as unknown as HeartbeatMessage).delivered_through); this.touch(); break;
-      case "bye": this.byeDelayMs = (message as unknown as ByeMessage).reconnect_after_ms ?? null; break;
+      case "hello": this.handleHello(message as unknown as OpsHelloMessage); break;
+      case "event": this.dispatchEvent(message as unknown as OpsLiveEvent); break;
+      case "reset": this.handleReset(message as unknown as OpsResetMessage); break;
+      case "hb": this.applyDelivered((message as unknown as OpsHeartbeatMessage).delivered_through); this.touch(); break;
+      case "bye": this.byeDelayMs = (message as unknown as OpsByeMessage).reconnect_after_ms ?? null; break;
       case "subscribed": if (typeof message.id === "string") this.requests.delete(message.id); break;
-      case "error": this.handleError(message as unknown as LiveErrorMessage); break;
+      case "error": this.handleError(message as unknown as OpsLiveErrorMessage); break;
       default: break; // pong·모르는 type은 무시(additive 확장)
     }
   }
 
-  private handleHello(hello: HelloMessage): void {
+  private handleHello(hello: OpsHelloMessage): void {
     this.failures = 0;
     this.authRetried = false;
     this.byeDelayMs = null;
@@ -464,7 +467,7 @@ export class OpsLiveClient {
     for (const record of ended) this.notifyReset(record, "ledger_changed");
   }
 
-  private dispatchEvent(event: LiveEvent): void {
+  private dispatchEvent(event: OpsLiveEvent): void {
     if (!event || !Array.isArray(event.sub_ids)) return;
     let delivered = false;
     for (const subId of event.sub_ids) {
@@ -510,7 +513,7 @@ export class OpsLiveClient {
   }
 
   /** 구독 요청이 거절됐다(`SCOPE_DENIED`·`UNAVAILABLE` 등). 그 요청의 구독을 끝내고 알린다. */
-  private handleError(message: LiveErrorMessage): void {
+  private handleError(message: OpsLiveErrorMessage): void {
     const id = typeof message.id === "string" ? message.id : null;
     const subIds = id ? this.requests.get(id) : undefined;
     if (!id || !subIds) return;
@@ -666,7 +669,7 @@ export class OpsLiveClient {
       since: record.since,
     }));
     const generation = ++this.pollGeneration;
-    let data: LivePollData;
+    let data: OpsLivePollData;
     try {
       data = await poll(b64urlJson(specs));
     } catch {

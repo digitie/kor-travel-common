@@ -5,7 +5,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsDatasetItem } from "./ops-contract-pipeline.js";
 import { OpsFlagBadges, OpsStatusBadge } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
@@ -59,7 +59,7 @@ function RefreshActions({ item, handlers, renderPlan }: {
   if (!handlers) return null;
   const fingerprint = datasetFingerprint(item);
   const preview = draft?.fingerprint === fingerprint ? draft : undefined;
-  const target: ActionTarget = { kind: "dataset", id: item.dataset_key };
+  const target: OpsActionTarget = { kind: "dataset", id: item.dataset_key };
   const refresh = item.allowed_actions.find((a) => a.action === "dataset.refresh" && !a.dry_run);
   const dry = item.allowed_actions.find((a) => a.action === "dataset.refresh" && a.dry_run) ?? null;
   // 두 버튼이 같은 이유로 막혔으면 이유 문구는 한 번만 보인다(접근성 설명은 둘 다 유지).

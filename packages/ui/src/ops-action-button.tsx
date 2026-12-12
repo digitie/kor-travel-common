@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 서버가 판정한 동작(`AllowedAction`) 하나의 버튼(설계 §4.3·§4.9).
+// 서버가 판정한 동작(`OpsAllowedAction`) 하나의 버튼(설계 §4.3·§4.9).
 // - `disabled_reason`이 있으면 보이되 비활성이고 이유 문구를 `aria-describedby`로 잇는다.
 // - 멱등 키(`actionId`, 헤더 `Idempotency-Key`)는 사용자 의도 하나당 한 번 만든다. 네트워크 오류·`unknown`
 //   뒤의 재시도는 같은 키·같은 본문을 다시 보내고, 확정 결과(accepted·unchanged·blocked·rejected) 뒤에만
@@ -13,24 +13,24 @@
 "use client";
 
 import * as React from "react";
-import type { ActionOutcome, AllowedAction } from "./ops-contract.gen.js";
+import type { OpsActionOutcome, OpsAllowedAction } from "./ops-contract.gen.js";
 import { useOpsStatusRegistry, OpsToneBadge } from "./ops-badges.js";
 import { ConfirmAction, type ConfirmPayload } from "./ops-confirm.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import {
-  useOpsActionEntry, useOpsSnapshotVersion, type OpsActionEntry, type OpsSnapshotVersion, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionOutcome,
+  useOpsActionEntry, useOpsSnapshotVersion, type OpsActionEntry, type OpsSnapshotVersion, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionAttemptOutcome,
 } from "./ops-action-state.js";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
 
-export type ActionResult = ActionOutcome["result"];
+export type ActionResult = OpsActionOutcome["result"];
 
 export type OpsActionRunRequest = OpsActionIntentRequest;
 
 export type OpsActionRunResponse = OpsActionIntentResponse;
 
 export type ActionButtonProps = {
-  allowed: AllowedAction;
+  allowed: OpsAllowedAction;
   label: string;
   /** 동작 요청. 네트워크 오류는 throw로 알린다(같은 키로 다시 보낼 수 있게). */
   run: (request: OpsActionRunRequest) => Promise<OpsActionRunResponse>;
@@ -52,12 +52,12 @@ const TERMINAL: ReadonlySet<ActionResult> = new Set(["accepted", "unchanged", "b
 
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
 /** 동작 항목 내용 비교 키(참조가 아니라 내용). */
-function allowedKey(allowed: AllowedAction): string {
+function allowedKey(allowed: OpsAllowedAction): string {
   return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null]);
 }
 
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
-function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: string | undefined, version: OpsSnapshotVersion | undefined,
+function useActionIntent(allowed: OpsAllowedAction, dryRun: boolean, stateKey: string | undefined, version: OpsSnapshotVersion | undefined,
   run: ActionButtonProps["run"], checkStatus: ActionButtonProps["checkStatus"], onResult: ActionButtonProps["onResult"]) {
   const [entry, update] = useOpsActionEntry(stateKey);
   const versionRef = React.useRef(version);
@@ -100,7 +100,7 @@ function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: stri
   };
 }
 
-function ActionStatus({ id, outcome, dryRun, awaitingRefresh }: { id: string; outcome: OpsActionOutcome; dryRun: boolean; awaitingRefresh: boolean }) {
+function ActionStatus({ id, outcome, dryRun, awaitingRefresh }: { id: string; outcome: OpsActionAttemptOutcome; dryRun: boolean; awaitingRefresh: boolean }) {
   const registry = useOpsStatusRegistry();
   if (outcome.kind === "network") {
     return (

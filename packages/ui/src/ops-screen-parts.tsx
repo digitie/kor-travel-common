@@ -7,7 +7,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, AllowedAction, OpsMeta, SourceStatus } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsAllowedAction, OpsMeta, OpsSourceStatus } from "./ops-contract.gen.js";
 import { ActionButton, type OpsActionRunRequest, type OpsActionRunResponse } from "./ops-action-button.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { useOpsActionStateStore } from "./ops-action-state.js";
@@ -19,7 +19,7 @@ import { cn } from "./utils.js";
 // ── 동작 ────────────────────────────────────────────────────────────────
 
 /** 앱이 받는 동작 요청: `ActionButton` 요청 + 대상 + 매개변수(`params`). 헤더 `Idempotency-Key` = `actionId`. */
-export type OpsScreenActionRequest = OpsActionRunRequest & { target: ActionTarget; params?: Record<string, unknown> };
+export type OpsScreenActionRequest = OpsActionRunRequest & { target: OpsActionTarget; params?: Record<string, unknown> };
 
 /** 화면에 주입하는 동작 처리기. 네트워크 오류는 throw로 알린다(같은 키로 다시 보낼 수 있게). */
 export type OpsActionHandlers = {
@@ -27,9 +27,9 @@ export type OpsActionHandlers = {
   /** `GET {ops}/actions/{action_id}`. */
   checkStatus: (actionId: string) => Promise<OpsActionRunResponse>;
   /** 결과를 받은 뒤(예: accepted면 스냅샷 다시 읽기). */
-  onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: ActionTarget; dryRun: boolean }) => void;
+  onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: OpsActionTarget; dryRun: boolean }) => void;
   /** 동작 이름. 기본은 `opsActionLabel`(서버 `label_key`가 있으면 그 키를 먼저 넘긴다). */
-  label?: (allowed: AllowedAction) => string | undefined;
+  label?: (allowed: OpsAllowedAction) => string | undefined;
 };
 
 /** 공용 동작 목록(§4.9)의 기본 이름. */
@@ -62,13 +62,13 @@ export function opsActionLabel(action: string): string {
  * 같은 키로 다시 보낼 때 본문이 바뀌면 서버가 `IDEMPOTENCY_KEY_MISMATCH`로 거절하기 때문이다(§4.9).
  */
 /** 화면 저장소의 동작 상태 key(대상·동작·dry-run 여부마다 하나). */
-export function opsActionStateKey(target: ActionTarget, action: string, dryRun?: boolean, scope?: string): string {
+export function opsActionStateKey(target: OpsActionTarget, action: string, dryRun?: boolean, scope?: string): string {
   return JSON.stringify([scope ?? "", target.kind, target.id, action, Boolean(dryRun)]);
 }
 
 export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, className }: {
-  allowed: AllowedAction;
-  target: ActionTarget;
+  allowed: OpsAllowedAction;
+  target: OpsActionTarget;
   handlers: OpsActionHandlers;
   params?: Record<string, unknown>;
   label?: string;
@@ -121,8 +121,8 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
 
 /** 동작 목록. `only`를 주면 그 동작만, 순서는 서버 목록 순서. 목록에 없는 동작은 그리지 않는다. */
 export function OpsActionBar({ actions, target, handlers, only, exclude, params, describe, stateScope, className }: {
-  actions: readonly AllowedAction[] | null | undefined;
-  target: ActionTarget;
+  actions: readonly OpsAllowedAction[] | null | undefined;
+  target: OpsActionTarget;
   handlers: OpsActionHandlers | undefined;
   only?: readonly string[];
   exclude?: readonly string[];
@@ -149,7 +149,7 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
 
 // ── 원천 상태(meta.sources) ─────────────────────────────────────────────
 
-export type OpsSourceRollup = { status: "ok" | "stale" | "unavailable"; source: SourceStatus | null };
+export type OpsSourceRollup = { status: "ok" | "stale" | "unavailable"; source: OpsSourceStatus | null };
 
 const SOURCE_RANK = { ok: 0, stale: 1, unavailable: 2 } as const;
 
@@ -157,7 +157,7 @@ const SOURCE_RANK = { ok: 0, stale: 1, unavailable: 2 } as const;
  * 이름 목록에 해당하는 원천 중 가장 나쁜 상태. `sources`에 없는 원천은 그 응답에 섞이지 않은 것이라 정상으로 본다
  * (없음 ≠ 확인 불가, §4.7). 처음 보는 status 값은 확인 불가로 다룬다.
  */
-export function rollupSources(sources: readonly SourceStatus[] | null | undefined, names: readonly string[]): OpsSourceRollup {
+export function rollupSources(sources: readonly OpsSourceStatus[] | null | undefined, names: readonly string[]): OpsSourceRollup {
   let worst: OpsSourceRollup = { status: "ok", source: null };
   const wanted = new Set(names);
   for (const source of sources ?? []) {

@@ -36,14 +36,14 @@ from pydantic import TypeAdapter, ValidationError
 
 from .events import _ident, read_live_cursor
 from .models import (
-    Envelope,
-    LivePollData,
-    LiveTicket,
+    OpsEnvelope,
+    OpsLivePollData,
+    OpsLiveTicket,
+    OpsPingMessage,
     OpsProblem,
-    PingMessage,
-    SubscribeMessage,
-    SubscriptionSpec,
-    UnsubscribeMessage,
+    OpsSubscribeMessage,
+    OpsSubscriptionSpec,
+    OpsUnsubscribeMessage,
     to_kst_iso,
 )
 from .request_id import is_valid_request_id
@@ -467,9 +467,9 @@ class _Connection:
                 pass
             self.push_control({"type": "error", "id": msg_id, "code": "BAD_MESSAGE"})
             return
-        if isinstance(msg, PingMessage):
+        if isinstance(msg, OpsPingMessage):
             self.push_control({"type": "pong", "id": msg.id})
-        elif isinstance(msg, UnsubscribeMessage):
+        elif isinstance(msg, OpsUnsubscribeMessage):
             for sub_id in msg.sub_ids:
                 sub = self.subs.get(sub_id)
                 if sub is not None and sub.state != "ended":
@@ -478,9 +478,8 @@ class _Connection:
             await self.hub._subscribe(self, msg)
 
 
-_CLIENT_MESSAGE: TypeAdapter[SubscribeMessage | UnsubscribeMessage | PingMessage] = TypeAdapter(
-    SubscribeMessage | UnsubscribeMessage | PingMessage
-)
+_ClientMessage = OpsSubscribeMessage | OpsUnsubscribeMessage | OpsPingMessage
+_CLIENT_MESSAGE: TypeAdapter[_ClientMessage] = TypeAdapter(_ClientMessage)
 
 
 # 허브 ---------------------------------------------------------------------------
@@ -512,7 +511,7 @@ class LiveHub:
         self.limits = limits or LiveLimits()
         self.tailer = LedgerTailer(
             engine, schema, self._dispatch, interval_seconds=tailer_interval_seconds,
-            on_gap=self._on_gap,
+            on_gap=self._on_gap, on_ledger_change=self._on_ledger_change,
         )
         self.index: dict[str, set[_Sub]] = {}
         self.connections: set[_Connection] = set()
@@ -547,6 +546,19 @@ class LiveHub:
             conn.push_mark(
                 last,
                 [s.sub_id for s in conn.subs.values() if s.state == "live" and s.spec.durable],
+            )
+
+    def _on_ledger_change(self, ledger_id: str) -> None:
+        """서빙 중인 원장의 `ledger_id`가 바뀌었다(DB 복원·원장 재생성): 모든 연결을 1012로 닫는다.
+
+        클라이언트는 jitter 뒤 재연결하고 새 hello의 `ledger_id`가 기억과 달라 모든 구독을
+        스냅샷부터 다시 읽는다(§5.3). 앱이 따로 감시 task를 두지 않아도 된다.
+        """
+        logger.warning("원장 ledger_id 변경 감지(%s) — 모든 운영 WS 연결을 닫는다", ledger_id)
+        for conn in list(self.connections):
+            conn.close(
+                1012, "ledger_reset",
+                reconnect_after_ms=random.randint(0, self.limits.shutdown_jitter_ms),
             )
 
     def _on_gap(self) -> None:
@@ -603,7 +615,7 @@ class LiveHub:
             sub.holds_tailer = False
             self.tailer.release()
 
-    def _validate(self, conn: _Connection, specs: Sequence[SubscriptionSpec]) -> str | None:
+    def _validate(self, conn: _Connection, specs: Sequence[OpsSubscriptionSpec]) -> str | None:
         active = sum(1 for s in conn.subs.values() if s.state != "ended")
         seen: set[str] = set()
         for spec in specs:
@@ -623,7 +635,7 @@ class LiveHub:
             return "TOO_MANY_SUBSCRIPTIONS"
         return None
 
-    async def _subscribe(self, conn: _Connection, msg: SubscribeMessage) -> None:
+    async def _subscribe(self, conn: _Connection, msg: OpsSubscribeMessage) -> None:
         error = self._validate(conn, msg.subs)
         if error is not None:
             conn.push_control({"type": "error", "id": msg.id, "code": error})
@@ -926,7 +938,7 @@ class LiveHub:
 
     # polling 대체(§5.10) ---------------------------------------------------------
     async def poll(
-        self, principal: Principal, specs: Sequence[SubscriptionSpec], max_events: int
+        self, principal: Principal, specs: Sequence[OpsSubscriptionSpec], max_events: int
     ) -> dict[str, Any]:
         from sqlalchemy import text
 
@@ -972,7 +984,7 @@ class LiveHub:
                         )
                     ).scalar_one()
                 )
-                live: list[tuple[SubscriptionSpec, TopicSpec, int]] = []
+                live: list[tuple[OpsSubscriptionSpec, TopicSpec, int]] = []
                 for spec in specs:
                     since = int(spec.since or 0)
                     if since < purged or since > head:
@@ -1092,7 +1104,7 @@ def build_live_router(
 
         @router.post(
             "/live/ticket",
-            response_model=Envelope[LiveTicket],
+            response_model=OpsEnvelope[OpsLiveTicket],
             responses={
                 403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
                 429: {"model": OpsProblem, "content": {"application/problem+json": {}}},
@@ -1140,11 +1152,11 @@ def build_live_router(
                 headers={"X-Request-ID": rid, "Cache-Control": "no-store"},
             )
 
-    _SPECS: TypeAdapter[list[SubscriptionSpec]] = TypeAdapter(list[SubscriptionSpec])
+    _SPECS: TypeAdapter[list[OpsSubscriptionSpec]] = TypeAdapter(list[OpsSubscriptionSpec])
 
     @router.get(
         "/live/events",
-        response_model=Envelope[LivePollData],
+        response_model=OpsEnvelope[OpsLivePollData],
         responses={
             403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
             422: {"model": OpsProblem, "content": {"application/problem+json": {}}},

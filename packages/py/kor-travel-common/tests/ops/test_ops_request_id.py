@@ -115,3 +115,35 @@ def test_request_log_sampling_route_template_and_client_hmac() -> None:
     assert not should_record("GET", 200, 5, sample_rate=0.1, slow_ms=1000, roll=0.5)
     with pytest.raises(ValueError):
         RequestLogMiddleware(app, sink=ListSink(), client_key=b"short")
+
+
+def test_request_log_route_includes_router_prefix_and_mount() -> None:
+    """prefix 붙은 APIRouter(FastAPI 지연 include)·Mount 아래 앱 모두 외부 경로 템플릿."""
+    from fastapi import APIRouter
+
+    def _router() -> APIRouter:
+        router = APIRouter()
+
+        @router.post("/ops/runs/{run_id}/cancel")
+        async def cancel(run_id: str) -> dict:
+            return {"run": run_id}
+
+        return router
+
+    app = FastAPI()
+    app.include_router(_router(), prefix="/v1")
+    sub = FastAPI()
+    sub.include_router(_router(), prefix="/api")
+    app.mount("/v2", sub)
+    same = FastAPI()
+    same.include_router(_router(), prefix="/v3")
+    app.mount("/v3", same)  # 접두사가 겹쳐도 붙인다(/v3/v3/…)
+    sink = ListSink()
+    app.add_middleware(RequestLogMiddleware, sink=sink, client_key=b"k" * 32, roll=lambda: 0.99)
+    with TestClient(app) as client:
+        assert client.post("/v1/ops/runs/r1/cancel").status_code == 200
+        assert client.post("/v2/api/ops/runs/r2/cancel").status_code == 200
+        assert client.post("/v3/v3/ops/runs/r3/cancel").status_code == 200
+    assert [r["route"] for r in sink.records] == [
+        "/v1/ops/runs/{run_id}/cancel", "/v2/api/ops/runs/{run_id}/cancel",
+        "/v3/v3/ops/runs/{run_id}/cancel"]

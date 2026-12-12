@@ -14,7 +14,7 @@
 import * as React from "react";
 import { Button } from "./button.js";
 import { OpsLevelBadge, OpsLiveBadge } from "./ops-badges.js";
-import type { LogRecord } from "./ops-contract.gen.js";
+import type { OpsLogRecord } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
 import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsCursorListState, type OpsExplorerLinks,
   type OpsPage, type OpsPageLoaded, type OpsPageRequest } from "./ops-explorer-parts.js";
@@ -34,7 +34,7 @@ export type OpsLogSnapshot = { filters: OpsLogFilters; liveCursor: string | null
 
 export type LogExplorerProps = OpsExplorerLinks & {
   /** `GET {ops}/logs?source=&min_level=&q=&cursor=&page_size=`. 목록은 최신순이어야 한다. */
-  fetchPage: (request: OpsLogPageRequest, signal: AbortSignal) => Promise<OpsPage<LogRecord>>;
+  fetchPage: (request: OpsLogPageRequest, signal: AbortSignal) => Promise<OpsPage<OpsLogRecord>>;
   /** 보일 탭(앱이 제공하는 원천). 기본은 네 개 전부. */
   sources?: readonly OpsLogSource[];
   /** 제어형 필터(URL 동기화 등). 주지 않으면 내부 상태를 쓴다. */
@@ -72,7 +72,7 @@ function useDebounced(value: string, delayMs: number): string {
 
 const LEVEL_OPTIONS = OPS_LOG_LEVELS.map((level) => ({ value: level, label: `${OPS_STATUS_TABLE.log_level[level]?.label ?? level} 이상` }));
 
-const COLUMNS: ColumnDef<LogRecord>[] = [
+const COLUMNS: ColumnDef<OpsLogRecord>[] = [
   { id: "at", header: "시각" },
   { id: "level", header: "수준" },
   { id: "origin", header: "위치" },
@@ -91,8 +91,8 @@ type LiveState = {
   phase: "loading" | "ready";
   liveCursor: string | null;
   ids: ReadonlySet<string>;
-  rows: LogRecord[];
-  pending: LogRecord[];
+  rows: OpsLogRecord[];
+  pending: OpsLogRecord[];
   loading: OpsLiveLogLine[];
   /** 읽는 중 보존 상한을 넘어 버린 줄의 seq·id(스냅샷이 오면 스냅샷에 든 줄은 생략으로 세지 않는다). */
   droppedLoading: Array<{ seq: string | null; id: string }>;
@@ -125,7 +125,7 @@ function capLive(state: LiveState, max: number, paused: boolean): LiveState {
   let over = state.rows.length + state.pending.length - max;
   if (over <= 0) return state;
   const omitted = state.omitted + over;
-  const trim = (rows: LogRecord[]) => {
+  const trim = (rows: OpsLogRecord[]) => {
     const drop = Math.min(over, rows.length);
     over -= drop;
     return drop ? rows.slice(0, rows.length - drop) : rows;
@@ -145,11 +145,11 @@ type LogTail = {
   pause: () => void;
   resume: () => void;
   live: LiveState;
-  onLoaded: (loaded: OpsPageLoaded<LogRecord>) => void;
+  onLoaded: (loaded: OpsPageLoaded<OpsLogRecord>) => void;
 };
 
 /** 실시간 tail 상태. 스냅샷 응답 콜백(`onLoaded`)에서 스냅샷 경계를 세우고 읽는 중에 모은 줄을 합친다. */
-function useLogTail(list: OpsCursorListState<LogRecord, OpsLogFilters>, { live, max, onSnapshot }: LogTailOptions): LogTail {
+function useLogTail(list: OpsCursorListState<OpsLogRecord, OpsLogFilters>, { live, max, onSnapshot }: LogTailOptions): LogTail {
   const [paused, setPaused] = React.useState(false);
   const [store, setLive] = React.useState<LiveState>(() => emptyLive(0));
   // 커밋된 스냅샷(generation)과 다른 상태는 보이지 않는다(새 스냅샷은 빈 실시간 줄에서 시작한다).
@@ -181,7 +181,7 @@ function useLogTail(list: OpsCursorListState<LogRecord, OpsLogFilters>, { live, 
 
   // 스냅샷 응답 직후(커밋 전): 경계를 세우고, 읽는 중에 모은 줄 가운데 스냅샷에 없는 줄만 남긴다.
   // 모은 줄은 그 뒤에 온 줄보다 오래됐다.
-  const onLoaded = ({ page, cursor, generation }: OpsPageLoaded<LogRecord>) => {
+  const onLoaded = ({ page, cursor, generation }: OpsPageLoaded<OpsLogRecord>) => {
     if (cursor !== null) return;
     const ids: ReadonlySet<string> = new Set(page.items.map((row) => row.log_id));
     const liveCursor = page.liveCursor ?? null;
@@ -210,7 +210,7 @@ function useLogTail(list: OpsCursorListState<LogRecord, OpsLogFilters>, { live, 
   return { paused, pause: () => setPaused(true), resume, live: liveNow, onLoaded };
 }
 
-function renderLogCell(row: LogRecord, id: string, links: OpsExplorerLinks): React.ReactNode {
+function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): React.ReactNode {
   switch (id) {
     case "at": return <KstTime value={row.at} relative />;
     case "level": return <OpsLevelBadge level={row.level} />;

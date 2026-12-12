@@ -1,12 +1,39 @@
-## Unreleased — 운영 콘솔 화면: 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋(T-323)
+## py 0.1.0.dev9 · ui 0.2.11 · tokens 0.1.12 · toast 0.1.11 — 호출 로그 예외 격리·URL host 가림(PinVi #873)·원장 재생성 감지·1012 재연결 — 미발행
+
+PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`로 바꿔 URL이 깨졌고, 호출 기록을 만들다 난 예외가 httpx hook 안에서 **실제 아웃바운드 호출을 실패시켰다**. 내부 서비스를 IP로 부르는 모든 앱(Map·Geo·Concierge·PinVi)이 영향 대상이다.
+
+### 변경
+
+- `kortravelcommon.ops.calllog.record_call()`: 기록 생성(가림 포함)·`operation_of`·제출의 모든 예외를 잡아 세고(`calllog.record_error_count()` — 싱크의 `dropped`(큐 넘침)와 따로 센다) 버린다. `instrument()` hook·`CallLogTransport`/`AsyncCallLogTransport`·`bounded_request(sink=)`가 모두 이 한 함수를 거친다 — 호출 로그 때문에 업무 호출이 실패하거나 다른 예외로 바뀌지 않는다.
+- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`, Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 그 밖의 host도 `redacted.invalid`가 된다: IPv4-mapped IPv6의 공인 IPv4, 공인 IPv6(loopback·link-local·ULA 밖), 0으로 시작하는 octet·10진/16진 정수 같은 비정규 숫자 host, 개인정보·앱 추가 패턴에 걸리는 host 이름. 비밀번호에 인코딩 안 된 `?`·`#`·`@`가 있어도 userinfo로 가리고, host 바로 뒤에 붙은 한글·괄호·쉼표는 host가 아닌 텍스트로 본다. 값이 URL인 할당(`token=https://…`, 따옴표로 감싼 URL 값 포함)은 URL을 나누기 전에 가린다(`pre_url`). 경로·query의 값·개인정보 가림은 그대로다. host 끝의 `.`(문장 마침표)은 떼고 판정하고, IPv6 zone id(`%25eth0`)는 판정에서 뺀다. host 이름 자체(`nip.io`처럼 IP를 담은 이름 포함)는 가리지 않는다.
+- `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌거나 같은 `ledger_id`로 복원돼 seq가 되감기면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다. 한계: 감지가 주기 확인이라, 같은 `ledger_id` 복원 뒤 한 주기(약 10초) 안에 옛 high-water를 넘을 만큼 새로 쓰이면 되감김을 보지 못하고 그 사이 seq의 행은 실시간으로 나가지 않는다(다음 snapshot·재연결 때 따라잡는다). tailer가 쉬다 다시 시작할 때 원장이 바뀌었으면 새 원장을 이미 본 연결까지 한 번 1012로 닫는다.
+- `useOpsLive`·`OpsLiveClient`: 1012(uvicorn이 lifespan 종료 전에 닫아 `bye{1001}`가 오지 않는다)와 1006을 — 이미 프레임을 받은 연결이면 — 서버 재시작으로 보고 1001처럼 jitter(힌트 또는 0~5초) 뒤 재연결해 `since`로 이어 받는다. 프레임 하나 없이 닫힌 1001·1012·1006은 재시작 루프일 수 있어 실패 backoff로 센다(반복되면 polling 전환).
+- 운영 계약 schema 이름을 모두 `Ops*`로 바꿨다(`PageMeta` → `OpsPageMeta`, `Envelope` → `OpsEnvelope`, `SourceStatus`·`LiveEvent`·`LogRecord`·`ActionOutcome`·WS 메시지 등 35개 → `OpsSourceStatus`·`OpsLiveEvent`·…). 앱이 자기 `PageMeta`·`Problem` 같은 모델과 함께 ops 모델을 OpenAPI에 넣어도 schema 이름이 부딪히지 않는다(Map이 내보낼 때 이름을 바꿔야 했다). Python 클래스·`ops-contract.schema.json`·TS `ops-contract.gen.ts` 타입 이름이 같이 바뀐다. 이미 `Ops`로 시작하던 `OpsMeta`·`OpsProblem`은 그대로다.
+- `RequestLogMiddleware`의 `route`가 prefix를 포함한 외부 경로 템플릿이다: FastAPI 0.139+의 지연 `include_router`에서는 `scope["route"].path`에 prefix(`/v1`)가 빠져 있어 `scope["fastapi"]["effective_route_context"].path`를 먼저 쓰고, `Mount`·서버 `root_path`(proxy `--root-path` 포함) 아래면 `root_path`를 언제나 앞에 붙인다 — 바깥에서 본 전체 경로의 템플릿이다. 판정 함수 `ops.request_log.route_template(scope)`를 공개한다(Map의 하위 클래스 우회가 필요 없다).
+- ui 0.2.11: TS 가림이 위와 같게 바뀌었다(`isInfraIpv4` 추가 export)와 위 재연결 규칙. tokens·toast는 내장 정책 bytes 변화로 patch.
+
+#### Breaking
+
+운영 계약 schema·Python 클래스·TS 타입 이름이 `Ops*`로 바뀐다(위). 가림 **출력 모양**이 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설·기반 시설 IP는 URL·자유 텍스트 모두 더 이상 가리지 않는다. `redact_url()`은 query·fragment만이 아니라 authority·경로까지 가린다.
+
+### 이관
+
+- 호출 로그를 쓰는 앱(PinVi #873, Map·Geo·Concierge)은 dev9(·ui 0.2.11)로 다시 핀한다. 앱 쪽 우회(hook을 try로 감싼 코드)가 있으면 지운다.
+- ops 모델·TS 계약 타입 import를 `Ops*` 이름으로 바꾼다(기계적 치환 — 옛 이름 별칭은 두지 않는다). OpenAPI 내보내기에서 이름을 바꾸던 우회(Map)는 지운다. 앱 OpenAPI 스냅샷·생성 타입의 schema 이름이 바뀐다.
+- `RequestLogMiddleware` 하위 클래스로 route 템플릿을 고치던 우회(Map `MapRequestLogMiddleware`)는 지운다.
+- 가림 출력을 고정한 앱 쪽 테스트·벡터(`[REDACTED]@`, `[REDACTED:pii]` IP 기대값)는 새 모양으로 갱신한다. 사설 IP가 가려진다고 가정한 검사는 지운다.
+- `redact_url()`을 직접 부르던 코드는 경로·host까지 가려진다는 점을 확인한다(입력은 URL 하나여야 한다 — 자유 텍스트면 `redact_text`로 넘긴다).
+- `OpsAllowedAction.dry_run`(T-323, 아래): 서버는 **자기 UI가 이 릴리스(ui 0.2.11)를 채택한 뒤에만** `dry_run` 항목을 내려 준다. dev8 계약 모델(`extra="forbid"`)을 쓰는 소비자는 `dry_run` 필드를 거절한다.
+
+### 함께 실리는 것: 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋(T-323)
 
 [공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 화면 1~7·§4.4~§4.9의 공용 부품이다.
 
-### 추가(py, extra `ops`)
+#### 추가(py, extra `ops`)
 
-- `ops.models.AllowedAction.dry_run: bool = False` — 같은 동작의 실제 실행·미리보기를 각자 항목(각자 tier·`disabled_reason`)으로 내려 준다(설계 §4.3·§4.8a·§4.9). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
+- `ops.models.OpsAllowedAction.dry_run: bool = False` — 같은 동작의 실제 실행·미리보기를 각자 항목(각자 tier·`disabled_reason`)으로 내려 준다(설계 §4.3·§4.8a·§4.9). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
 
-### 추가(ui, `@kor-travel/ui/ops`)
+#### 추가(ui, `@kor-travel/ui/ops`)
 
 - 계약 타입 `ops-contract-pipeline.ts`: `OpsDagsterCatalog`·`OpsRunDetail`(step·시도·원인 사슬·정체 요약·`src_ver`)·`OpsStallEstimate`·`OpsFailureSignature`·`OpsScheduleItem`·`OpsDatasetItem`(설계 JSON 그대로), 설계에 JSON이 없는 `OpsOverviewData`(`provided` 카드 목록)·`OpsJobDetail`(`resource_usage_provided`·`failure_total`)·`OpsRunListItem`·`OpsRunEvent`(임시 정본 — Python `ops.models` 정본화는 후속).
 - `OpsOverview`(`provided`에 있는 카드만, 카드별 의존 원천 `cardSources` — 확인 불가 카드만 값 숨김, 오래됨은 확인 시각), `DagsterCatalog`·`RunStrip`(최근 20회 띠 roving tabindex·7일 성공률·평균/p95·다음 실행·열린 서명·코드 위치 로드 상태), `JobDetail`(정책·소요 추이·실패 원인·트리거 분포·자원 사용·asset·실행 이력 cursor·JSON 창), `RunDetail`·`StepGantt`·`FailureChain`(서버 기준 실시간 경과·시도 칸 간트·바깥 → 안 원인 사슬·정체 추정·실시간 지표 자리 `renderLiveMetrics`·이벤트 로그 오류만/step 묶음·JSON 창), `FailureInbox`(ack `params.memo` 500자·mute `params.hours` 기본 24·최대 168·unmute·전달 상태·사람이 한 취소 포함 토글), `ScheduleBoard`(`override`·`overdue`·hold 플래그·코드 기본값·tick, 코드 위치별 상태 분리), `DatasetFreshness`(플래그·quota·완결성·`dataset.refresh`와 `dry_run` 항목 미리보기·계획 slot `renderDryRunPlan`).
@@ -15,33 +42,33 @@
 - 레지스트리(`ops-status`) 추가: `tick` domain(`STARTED`·`SUCCESS`·`FAILURE`·`SKIPPED`), `location` domain(`LOADING`·`LOADED`, 파생 `LOAD_ERROR`), `delivery` `pending`(전송 대기). 설계 §2.3 표에 같은 행을 더했다.
 - `OpsActionRunResponse.effect`(동작 응답 `data.effect`, 선택), `ActionButton` prop `stateKey`·`snapshotVersion`·`disabledReasonDisplay`, `newActionId`(비보안 컨텍스트에서 `getRandomValues` UUID v4 대체).
 
-### 변경(ui)
+#### 변경(ui)
 
 - `ActionButton`: 스냅샷 토큰(`snapshotVersion` prop 또는 `OpsActionStateProvider`)이 있으면 `accepted` 뒤 같은 토큰·같은 `allowed` 내용인 동안 "반영 대기"로 막고, 토큰이 바뀌거나 동작 항목 내용이 바뀌면 푼다(객체 참조로 비교하지 않으므로 react-query 구조 공유와 무관). 토큰이 바뀐 뒤에는 앞 스냅샷의 성공 결과(accepted·unchanged) 문구를 지우고, 막힘·거부(이유)·결과 확인 필요는 그 항목의 다음 시도까지 남긴다. 토큰이 없으면 예전과 같다. dry-run의 `accepted`·`unchanged`는 "미리보기 완료 — 효과 없음"으로 보인다.
 
-#### Breaking
+##### Breaking
 
 - 레지스트리 앱 덮어쓰기(`createOpsStatusRegistry(overrides)`): 새 domain이 기존 라벨을 함께 쓴다 — `건너뜀`(step·tick), `진행 중`·`성공`·`실패`(run·step·tick), `정상`(source·location). 같은 라벨 ⇒ 같은 tone 불변 때문에 이제 한 domain만 tone을 바꾸면 개발 모드에서 throw한다(예: step `SKIPPED`만 info로). 같은 라벨을 쓰는 domain을 함께 덮어쓴다. 현재 이 함수를 부르는 소비자는 없다.
 
-### 소비자 조치
+#### 소비자 조치
 
 - 채택하는 앱은 스냅샷·`OpsActionHandlers`(`run`·`checkStatus`·`onResult` — `accepted`면 스냅샷 다시 읽기)·href 빌더를 주입하고 목록 화면에 `listSources`를 넘긴다(설계 §13.1-14). 반영 대기는 `meta.generated_at`이 바뀌어야 풀린다. 데이터셋 미리보기는 서버가 `dry_run: true` 항목을 내려 줄 때만 보인다. 개요는 `provided`를 채운다.
 
-## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
+### 함께 실리는 것: 운영 콘솔 화면 — 로그·API 호출·요청 타임라인(T-324)
 
-[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. dev8 대비 추가만 한다. 아래 모델 이름은 개명 전 이름이다 — 이 릴리스에서 위 `Ops*` 규칙으로 바뀌어 나간다(`LogRecord` → `OpsLogRecord`, `DependencyStatus` → `OpsDependencyStatus` 등).
 
-### 추가(py, extra `ops`)
+#### 추가(py, extra `ops`)
 
 - `kortravelcommon.ops.models`(`DependencyStatus`는 `SourceStatus`를 상속해 모양이 같게 유지된다): `LogRecord`(`GET {ops}/logs` 항목·`log.tail` `data`)·`LogListData`, `TimelineItem`(`{at, app, kind, ref, summary, level}`)·`TimelineData`, `QuotaUsage`(`used`·`limit≥1`·`resets_at`)·`OutboundTargetStats`(`calls`·`errors`·`p95_ms`·`last_call_at`·`quota`·`quota_exhausted`)·`OutboundCallsData`(구간 `[window_from, window_to)`), `InboundRequestRecord`(§9.2 `ops_request_log`), `DependencyStatus`(`source` domain 상태). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
 
-### 수정(py)
+#### 수정(py)
 
 - `ops.request_log`의 오류 코드 검사와 `ops.request_id.is_valid_request_id`가 `re.match` + `$`라 끝 줄바꿈(`"TIMEOUT
 "`, `"<uuid>
 "`)을 받던 것을 `fullmatch`로 고쳤다(계약 모델 `ErrorCode`·TS `isValidRequestId`와 같은 판정).
 
-### 추가(ui, `@kor-travel/ui/ops`)
+#### 추가(ui, `@kor-travel/ui/ops`)
 
 - 순수 함수·상수는 `"use client"`가 없는 `ops-explorer-model`에 둔다(서버 컴포넌트에서 `isValidRequestId` 등을 쓸 수 있다).
 - `LogExplorer`: `source` 탭·`min_level`·`q`(debounce, 지우면 바로)·keyset cursor(`fetchPage` 주입, 제어형 필터 선택), `log.tail` 실시간 tail — 첫 쪽에서만 맨 위에 더한다. 스냅샷을 읽는 중에 온 줄은 모았다가 합치며 `seq ≤ liveCursor`(스냅샷에 든 줄)는 버린다(§5.6). 일시정지 중에는 대기 건수만 보이고 재개하면 한 번에 넣는다. 보존 상한(`maxLiveRows` 기본 500)을 넘어 버린 줄이 있으면 그 사실과 "처음부터 다시 읽기"를 보인다. `onSnapshot({filters, liveCursor, ledgerId})`로 앱이 `log.tail`을 (다시) 구독한다. `createOpsLogTailFeed`(useOpsLive `onEvent` 연결, envelope `seq` 전달)·`logRecordFromLiveEvent`·`logTailFilter`·`matchesLogFilters`.
@@ -51,9 +78,10 @@
 - `RequestTimeline`(시각순 병합·앱 배지·종류 라벨·수준 tone·첫 항목 대비 경과, 앱별 `meta.sources` 띠와 불완전 표시, 여러 앱이면 시계 차이 안내 — 보정하지 않는다), `sortTimelineItems`.
 - 공용 부품: `OpsRefLink`(교차 링크 — 상대 경로·http(s)만 링크, `isSafeOpsHref`), `OpsSourcesStrip`·`isPartialSources`, `OpsJsonButton`, `useOpsCursorList`(필터가 바뀌면 첫 쪽·옛 cursor 폐기(A→B→A 포함)·옛 필터의 행과 `nextCursor`를 보이지 않음·이전 요청 abort·`refreshKey`·`onLoaded`), `OpsPage.liveCursor`·`ledgerId`, `compareSeq`, `OpsListError`.
 
-### 소비자 조치
+#### 소비자 조치
 
 - 없음(추가만). 채택하는 앱은 조회 함수·교차 링크 주소·`log.tail` 구독을 주입한다. 목록 API는 최신순이어야 실시간 tail이 맞게 끼워진다.
+
 
 ## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
 

@@ -5,7 +5,7 @@
 // 정본은 Python `kortravelcommon.ops.models`(§12)이며, 그 모델이 생기면 ops-contract.gen.ts처럼 JSON Schema에서
 // 생성하는 파일로 옮긴다(후속). 설계 JSON에 없는 모양(개요·job 상세·실행 이벤트)은 이 파일이 임시 정본이고
 // 각 타입 주석에 "설계 미정"으로 표시한다.
-import type { ActionTarget, AllowedAction } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsAllowedAction } from "./ops-contract.gen.js";
 
 /** ISO 8601, `+09:00` offset(M7). */
 export type OpsInstant = string;
@@ -159,7 +159,7 @@ export type OpsRunDetail = {
   signature: string | null;
   same_signature_count_30d: number | null;
   event_cursor: string | null;
-  allowed_actions: AllowedAction[];
+  allowed_actions: OpsAllowedAction[];
 };
 
 export type OpsStallEstimateCode =
@@ -236,7 +236,7 @@ export type OpsFailureSignature = {
   ack: OpsFailureAck | null;
   mute_until: OpsInstant | null;
   delivery: OpsAlertDelivery | null;
-  allowed_actions: AllowedAction[];
+  allowed_actions: OpsAllowedAction[];
 };
 
 /** `GET {ops}/failures`의 `data`(cursor는 `meta.page`). */
@@ -276,7 +276,7 @@ export type OpsScheduleItem = {
   last_tick: OpsTickSummary | null;
   next_tick_at: OpsInstant | null;
   src_ver: string;
-  allowed_actions: AllowedAction[];
+  allowed_actions: OpsAllowedAction[];
 };
 
 /** `GET {ops}/dagster/schedules`의 `data`. */
@@ -299,7 +299,7 @@ export type OpsDatasetItem = {
    * 실제 갱신(`dataset.refresh`)과 미리보기(같은 동작 + `dry_run: true`)는 각자 항목으로 오고 각자 tier·비활성 이유를 갖는다
    * (§4.9). 미리보기 항목이 없으면 미리보기 버튼을 그리지 않는다.
    */
-  allowed_actions: AllowedAction[];
+  allowed_actions: OpsAllowedAction[];
 };
 
 /** `GET {ops}/datasets`의 `data`. */
@@ -363,7 +363,7 @@ export type OpsJobDetail = {
   resource_usage_provided?: boolean;
   resource_usage?: OpsJobResourcePoint[] | null;
   assets: Array<{ asset_key: string; stale?: boolean | null }>;
-  allowed_actions: AllowedAction[];
+  allowed_actions: OpsAllowedAction[];
 };
 
 /** `GET {ops}/dagster/runs` 항목. */
@@ -400,7 +400,7 @@ export type OpsOverviewHost = {
 export type OpsOverviewAction = {
   action_id: string;
   action: string;
-  target: ActionTarget;
+  target: OpsActionTarget;
   result: "accepted" | "unchanged" | "blocked" | "unknown" | "rejected";
   actor: string;
   at: OpsInstant;

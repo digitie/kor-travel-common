@@ -15,6 +15,7 @@ from kortravelcommon.ops.calllog import (
     CallLogTransport,
     QueueCallSink,
     bind_call_context,
+    build_call_record,
     instrument,
 )
 
@@ -160,3 +161,74 @@ async def test_queue_sink_stop_drains_and_counts_after_close() -> None:
     assert [r["i"] for r in written] == [0, 1, 2, 3, 4]
     sink.submit({"i": 9})
     assert sink.dropped == 1
+
+
+class RaisingSink:
+    def __init__(self) -> None:
+        self.dropped = 0
+
+    def submit(self, record: dict) -> None:
+        raise ValueError("sink 고장")
+
+
+async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
+    """PinVi #873: 가림·기록 생성·제출 중 어떤 예외도 실제 HTTP 호출을 실패시키지 않는다."""
+    import kortravelcommon.ops.calllog as calllog
+
+    def boom(_url: str) -> str:
+        raise ValueError("가림 실패")
+
+    before = calllog.record_error_count()
+    monkeypatch.setattr(calllog, "redact_text", boom)
+    sink = ListSink()
+    sync = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
+                      sink=sink, operation_of=lambda r: 1 / 0)
+    assert sync.get(f"https://{PRIVATE_A}/ok").status_code == 200
+    aclient = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                         target="t", sink=sink)
+    assert (await aclient.get("https://203.0.113.8/ok")).status_code == 200
+    wrapped = httpx.Client(transport=CallLogTransport(httpx.MockTransport(_handler), target="t",
+                                                      sink=sink))
+    assert wrapped.get("https://h.test/ok").status_code == 200
+    with pytest.raises(httpx.ConnectTimeout):  # 원래 예외만 올라온다(기록 예외가 아니라)
+        wrapped.get("https://h.test/boom")
+    r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
+                              "https://h.test/ok", sink=sink, call_target="t")
+    assert r.status_code == 200
+    assert sink.records == [] and calllog.record_error_count() - before == 5
+    monkeypatch.undo()
+    raising = RaisingSink()
+    client = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
+                        sink=raising)
+    assert client.get("https://h.test/ok").status_code == 200
+    r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
+                              "https://h.test/ok", sink=raising, call_target="t")
+    assert r.status_code == 200 and calllog.record_error_count() - before == 7
+
+
+# 사설 대역 예시 주소는 코드로 만든다(파일 단위 prod-redaction 예외를 두지 않는다).
+PRIVATE_A = ".".join(["10", "20", "30", "40"])
+PRIVATE_B = ".".join(["192", "168", "1", "10"])
+
+
+def test_redacted_urls_stay_parseable() -> None:
+    """가린 URL은 httpx로 다시 파싱된다(사설 IP host는 그대로, 공인 IP는 redacted.invalid)."""
+    from kortravelcommon.ops.redaction import redact_text, redact_url
+
+    cases = {
+        f"http://{PRIVATE_B}:8000/v2/reverse?key=K": f"http://{PRIVATE_B}:8000/v2/reverse?key=[REDACTED]",
+        "https://203.0.113.8:8443/x": "https://redacted.invalid:8443/x",
+        f"postgresql://u:pw@{PRIVATE_A}:5432/db": f"postgresql://redacted@{PRIVATE_A}:5432/db",
+        # 비밀스러운 이름의 서비스 host:port를 할당으로 오인하지 않는다(리뷰 A2 B-1)
+        "http://token-service:8080/v1/x": "http://token-service:8080/v1/x",
+        "http://secrets-api:8080/a?b=1": "http://secrets-api:8080/a?b=1",
+        # host:port 뒤 query의 @는 userinfo가 아니다
+        f"http://{PRIVATE_A}:8080?email=a@b.com": f"http://{PRIVATE_A}:8080?email=[REDACTED:pii]",
+    }
+    for raw, expected in cases.items():
+        out = redact_url(raw)
+        assert out == expected and redact_text(raw) == expected
+        httpx.URL(out)  # 파싱 실패 없음
+    rec = build_call_record(target="geo", method="get", url=f"http://{PRIVATE_B}:8000/v2/x",
+                            started=0, ended=1)
+    assert httpx.URL(rec["url"]).host == PRIVATE_B

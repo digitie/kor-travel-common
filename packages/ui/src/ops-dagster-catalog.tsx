@@ -5,7 +5,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, AllowedAction, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsAllowedAction, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsCatalogJob, OpsCodeLocation, OpsDagsterCatalog, OpsRunStripItem } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
@@ -30,7 +30,7 @@ export type DagsterCatalogProps = OpsScreenStateProps & {
   meta?: OpsMeta | null;
   links?: DagsterCatalogLinks;
   /** 코드 위치 동작(`location.reload`)이 서버 목록에 있을 때만 쓴다. 카탈로그 payload에는 동작 목록이 없어 앱이 준다. */
-  locationActions?: (location: OpsCodeLocation) => readonly AllowedAction[] | undefined;
+  locationActions?: (location: OpsCodeLocation) => readonly OpsAllowedAction[] | undefined;
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
@@ -91,10 +91,10 @@ function LocationState({ location }: { location: OpsCodeLocation }) {
 
 function LocationHeader({ location, actions, handlers }: {
   location: OpsCodeLocation;
-  actions?: readonly AllowedAction[];
+  actions?: readonly OpsAllowedAction[];
   handlers?: OpsActionHandlers;
 }) {
-  const target: ActionTarget = { kind: "location", id: location.name };
+  const target: OpsActionTarget = { kind: "location", id: location.name };
   return (
     <li data-slot="dagster-catalog-location" data-location={location.name} className="grid gap-2 rounded-lg border border-kt-border p-3">
       <div className="flex flex-wrap items-center gap-3">

@@ -5,7 +5,7 @@
 "use client";
 
 import * as React from "react";
-import type { ActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsJobDetail, OpsJobDurationPoint, OpsRunListItem } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { CursorPager } from "./ops-cursor-pager.js";
@@ -263,7 +263,7 @@ export function JobDetail({ actionStore, snapshotVersion, data, meta, runs, link
   if (!data) {
     return <div data-slot="job-detail" className={className}><OpsScreenFallback slot="job-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
-  const target: ActionTarget = { kind: "job", id: data.job_key };
+  const target: OpsActionTarget = { kind: "job", id: data.job_key };
   return (
     <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="job-detail" className={cn("grid gap-4", className)}>

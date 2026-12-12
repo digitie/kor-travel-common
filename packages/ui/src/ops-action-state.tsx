@@ -24,14 +24,14 @@ export type OpsActionIntentResponse = {
   effect?: Record<string, unknown> | null;
 };
 
-export type OpsActionOutcome = { kind: "result"; response: OpsActionIntentResponse } | { kind: "network" };
+export type OpsActionAttemptOutcome = { kind: "result"; response: OpsActionIntentResponse } | { kind: "network" };
 
 /** 버튼 하나(의도 하나)의 상태. */
 export type OpsActionEntry = {
   /** 확정되지 않은 요청(같은 키·같은 본문으로만 다시 보낸다). */
   intent: OpsActionIntentRequest | null;
   pending: boolean;
-  outcome: OpsActionOutcome | null;
+  outcome: OpsActionAttemptOutcome | null;
   /**
    * `accepted`를 받은 시점의 스냅샷 토큰과 서버 동작 항목 내용. 같은 토큰·같은 내용이면 새 스냅샷 전까지 다시 실행하지
    * 않는다(객체 참조가 아니라 내용으로 비교 — react-query 구조 공유가 같은 객체를 돌려줘도 토큰이 바뀌면 풀린다).
