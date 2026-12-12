@@ -74,6 +74,19 @@ export type Capabilities = {
   topics: Array<string>;
 };
 
+/**
+ * 의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
+ *
+ * 모양은 `SourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
+ * domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.
+ */
+export type DependencyStatus = {
+  checked_at: string;
+  name: string;
+  reason?: string | null;
+  status: "ok" | "stale" | "unavailable";
+};
+
 export type HeartbeatMessage = {
   delivered_through: Record<string, string>;
   server_time: string;
@@ -90,6 +103,25 @@ export type HelloMessage = {
   server_time: string;
   topics_allowed: Array<string>;
   type?: "hello";
+};
+
+/**
+ * 인바운드 요청 한 건(§9.2 `ops_request_log`).
+ *
+ * `client`는 앱 비밀 키 HMAC, `actor`는 불투명 사용자 id다(§10).
+ */
+export type InboundRequestRecord = {
+  actor?: string | null;
+  at: string;
+  bytes_out?: number | null;
+  client?: string | null;
+  duration_ms: number;
+  error_code?: string | null;
+  method: string;
+  request_id: string;
+  request_log_id: string;
+  route: string;
+  status: number;
 };
 
 export type LiveErrorMessage = {
@@ -132,6 +164,31 @@ export type LiveTicket = {
   ticket: string;
 };
 
+/** `GET {ops}/logs` 응답 `data`. 다음 쪽은 `meta.page.next_cursor`. */
+export type LogListData = {
+  items: Array<LogRecord>;
+};
+
+/**
+ * 로그 한 줄(§4.8). `GET {ops}/logs` 항목과 `log.tail` 이벤트 `data`가 같은 모양이다.
+ *
+ * `message`·`detail`은 저장 전에 가린 값이다(§10). UI는 React text로만 그린다.
+ */
+export type LogRecord = {
+  actor?: string | null;
+  app?: string | null;
+  at: string;
+  detail?: Record<string, unknown> | null;
+  event?: string | null;
+  level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+  log_id: string;
+  logger?: string | null;
+  message: string;
+  request_id?: string | null;
+  run_id?: string | null;
+  source: "system" | "run" | "audit" | "request";
+};
+
 /**
  * S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).
  *
@@ -160,6 +217,29 @@ export type OpsProblem = {
   type?: string;
 };
 
+/** `GET {ops}/calls/outbound` 응답 `data`. 집계 구간은 `[window_from, window_to)`. */
+export type OutboundCallsData = {
+  targets: Array<OutboundTargetStats>;
+  window_from: string;
+  window_to: string;
+};
+
+/**
+ * 상위 API(target) 하나의 아웃바운드 집계(§3.2 API 호출).
+ *
+ * `quota_exhausted`는 서버 판정 플래그다(§2.3 `flag` domain). 집계할 호출이 없으면
+ * `p95_ms`·`last_call_at`은 null이다.
+ */
+export type OutboundTargetStats = {
+  calls: number;
+  errors: number;
+  last_call_at?: string | null;
+  p95_ms?: number | null;
+  quota?: QuotaUsage | null;
+  quota_exhausted?: boolean;
+  target: string;
+};
+
 export type PageMeta = {
   next_cursor?: string | null;
   page_size: number;
@@ -179,6 +259,13 @@ export type PongMessage = {
 export type ProblemFieldError = {
   field: string;
   message: string;
+};
+
+/** 상위 API 한 곳의 quota(앱이 주입한 원천, §9.4). */
+export type QuotaUsage = {
+  limit: number;
+  resets_at?: string | null;
+  used: number;
 };
 
 export type ReplayInfo = {
@@ -225,6 +312,31 @@ export type SubscriptionSpec = {
   since?: string | null;
   sub_id: string;
   topic: string;
+};
+
+/**
+ * `GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).
+ *
+ * 부른 앱마다 결과는 `meta.sources`(`name` = 앱 이름)에 둔다. 시계 차이는 보정하지 않는다.
+ */
+export type TimelineData = {
+  items: Array<TimelineItem>;
+  request_id: string;
+};
+
+/**
+ * 요청 타임라인 항목 하나(§4.8·§9.3).
+ *
+ * `ref`는 `kind`의 안정 키다 — request: `request_id`, call: `call_id`, log: `log_id`,
+ * action: `action_id`, run_event: `run_id`. `summary`는 가린 짧은 문장이다.
+ */
+export type TimelineItem = {
+  app: string;
+  at: string;
+  kind: "request" | "call" | "log" | "action" | "run_event";
+  level?: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL" | null;
+  ref: string;
+  summary: string;
 };
 
 export type UnsubscribeMessage = {

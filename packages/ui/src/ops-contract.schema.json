@@ -429,6 +429,49 @@
       "title": "Capabilities",
       "type": "object"
     },
+    "DependencyStatus": {
+      "additionalProperties": false,
+      "description": "의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).\n\n모양은 `SourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`\ndomain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.",
+      "properties": {
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "checked_at"
+      ],
+      "title": "DependencyStatus",
+      "type": "object"
+    },
     "HeartbeatMessage": {
       "additionalProperties": false,
       "properties": {
@@ -513,6 +556,102 @@
         "topics_allowed"
       ],
       "title": "HelloMessage",
+      "type": "object"
+    },
+    "InboundRequestRecord": {
+      "additionalProperties": false,
+      "description": "인바운드 요청 한 건(§9.2 `ops_request_log`).\n\n`client`는 앱 비밀 키 HMAC, `actor`는 불투명 사용자 id다(§10).",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "bytes_out": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes Out"
+        },
+        "client": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client"
+        },
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "request_log_id": {
+          "title": "Request Log Id",
+          "type": "string"
+        },
+        "route": {
+          "title": "Route",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_log_id",
+        "request_id",
+        "at",
+        "method",
+        "route",
+        "status",
+        "duration_ms"
+      ],
+      "title": "InboundRequestRecord",
       "type": "object"
     },
     "LiveErrorMessage": {
@@ -727,6 +866,157 @@
       "title": "LiveTicket",
       "type": "object"
     },
+    "LogListData": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/logs` 응답 `data`. 다음 쪽은 `meta.page.next_cursor`.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/LogRecord"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "LogListData",
+      "type": "object"
+    },
+    "LogRecord": {
+      "additionalProperties": false,
+      "description": "로그 한 줄(§4.8). `GET {ops}/logs` 항목과 `log.tail` 이벤트 `data`가 같은 모양이다.\n\n`message`·`detail`은 저장 전에 가린 값이다(§10). UI는 React text로만 그린다.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        },
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
+        "level": {
+          "enum": [
+            "DEBUG",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "log_id": {
+          "title": "Log Id",
+          "type": "string"
+        },
+        "logger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logger"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "source": {
+          "enum": [
+            "system",
+            "run",
+            "audit",
+            "request"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "log_id",
+        "source",
+        "level",
+        "at",
+        "message"
+      ],
+      "title": "LogRecord",
+      "type": "object"
+    },
     "OpsMeta": {
       "additionalProperties": false,
       "description": "S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).\n\n`live_cursor`는 같은 원장의 `ledger_id`와 짝으로 보관한다(§5.3 — 원장 복원·재생성 감지).",
@@ -897,6 +1187,102 @@
       "title": "OpsProblem",
       "type": "object"
     },
+    "OutboundCallsData": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/calls/outbound` 응답 `data`. 집계 구간은 `[window_from, window_to)`.",
+      "properties": {
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/OutboundTargetStats"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "window_from": {
+          "title": "Window From",
+          "type": "string"
+        },
+        "window_to": {
+          "title": "Window To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "window_from",
+        "window_to",
+        "targets"
+      ],
+      "title": "OutboundCallsData",
+      "type": "object"
+    },
+    "OutboundTargetStats": {
+      "additionalProperties": false,
+      "description": "상위 API(target) 하나의 아웃바운드 집계(§3.2 API 호출).\n\n`quota_exhausted`는 서버 판정 플래그다(§2.3 `flag` domain). 집계할 호출이 없으면\n`p95_ms`·`last_call_at`은 null이다.",
+      "properties": {
+        "calls": {
+          "minimum": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "errors": {
+          "minimum": 0,
+          "title": "Errors",
+          "type": "integer"
+        },
+        "last_call_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Call At"
+        },
+        "p95_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95 Ms"
+        },
+        "quota": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quota_exhausted": {
+          "default": false,
+          "title": "Quota Exhausted",
+          "type": "boolean"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "calls",
+        "errors"
+      ],
+      "title": "OutboundTargetStats",
+      "type": "object"
+    },
     "PageMeta": {
       "additionalProperties": false,
       "properties": {
@@ -994,6 +1380,40 @@
         "message"
       ],
       "title": "ProblemFieldError",
+      "type": "object"
+    },
+    "QuotaUsage": {
+      "additionalProperties": false,
+      "description": "상위 API 한 곳의 quota(앱이 주입한 원천, §9.4).",
+      "properties": {
+        "limit": {
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resets At"
+        },
+        "used": {
+          "minimum": 0,
+          "title": "Used",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "used",
+        "limit"
+      ],
+      "title": "QuotaUsage",
       "type": "object"
     },
     "ReplayInfo": {
@@ -1243,6 +1663,90 @@
         "topic"
       ],
       "title": "SubscriptionSpec",
+      "type": "object"
+    },
+    "TimelineData": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).\n\n부른 앱마다 결과는 `meta.sources`(`name` = 앱 이름)에 둔다. 시계 차이는 보정하지 않는다.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/TimelineItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "items"
+      ],
+      "title": "TimelineData",
+      "type": "object"
+    },
+    "TimelineItem": {
+      "additionalProperties": false,
+      "description": "요청 타임라인 항목 하나(§4.8·§9.3).\n\n`ref`는 `kind`의 안정 키다 — request: `request_id`, call: `call_id`, log: `log_id`,\naction: `action_id`, run_event: `run_id`. `summary`는 가린 짧은 문장이다.",
+      "properties": {
+        "app": {
+          "title": "App",
+          "type": "string"
+        },
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "request",
+            "call",
+            "log",
+            "action",
+            "run_event"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Level"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "app",
+        "kind",
+        "ref",
+        "summary"
+      ],
+      "title": "TimelineItem",
       "type": "object"
     },
     "UnsubscribeMessage": {

@@ -45,7 +45,7 @@ ASGIApp = Callable[[Scope, Callable[[], Awaitable[Message]], Callable[[Message],
 
 def is_valid_request_id(value: object) -> bool:
     """M4.1: UUID v4/v7(하이픈 36자) 또는 ULID(26자)."""
-    return isinstance(value, str) and _VALID.match(value) is not None
+    return isinstance(value, str) and _VALID.fullmatch(value) is not None
 
 
 def current_request_id() -> str | None:

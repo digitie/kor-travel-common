@@ -1,3 +1,31 @@
+## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
+
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.
+
+### 추가(py, extra `ops`)
+
+- `kortravelcommon.ops.models`(`DependencyStatus`는 `SourceStatus`를 상속해 모양이 같게 유지된다): `LogRecord`(`GET {ops}/logs` 항목·`log.tail` `data`)·`LogListData`, `TimelineItem`(`{at, app, kind, ref, summary, level}`)·`TimelineData`, `QuotaUsage`(`used`·`limit≥1`·`resets_at`)·`OutboundTargetStats`(`calls`·`errors`·`p95_ms`·`last_call_at`·`quota`·`quota_exhausted`)·`OutboundCallsData`(구간 `[window_from, window_to)`), `InboundRequestRecord`(§9.2 `ops_request_log`), `DependencyStatus`(`source` domain 상태). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
+
+### 수정(py)
+
+- `ops.request_log`의 오류 코드 검사와 `ops.request_id.is_valid_request_id`가 `re.match` + `$`라 끝 줄바꿈(`"TIMEOUT
+"`, `"<uuid>
+"`)을 받던 것을 `fullmatch`로 고쳤다(계약 모델 `ErrorCode`·TS `isValidRequestId`와 같은 판정).
+
+### 추가(ui, `@kor-travel/ui/ops`)
+
+- 순수 함수·상수는 `"use client"`가 없는 `ops-explorer-model`에 둔다(서버 컴포넌트에서 `isValidRequestId` 등을 쓸 수 있다).
+- `LogExplorer`: `source` 탭·`min_level`·`q`(debounce, 지우면 바로)·keyset cursor(`fetchPage` 주입, 제어형 필터 선택), `log.tail` 실시간 tail — 첫 쪽에서만 맨 위에 더한다. 스냅샷을 읽는 중에 온 줄은 모았다가 합치며 `seq ≤ liveCursor`(스냅샷에 든 줄)는 버린다(§5.6). 일시정지 중에는 대기 건수만 보이고 재개하면 한 번에 넣는다. 보존 상한(`maxLiveRows` 기본 500)을 넘어 버린 줄이 있으면 그 사실과 "처음부터 다시 읽기"를 보인다. `onSnapshot({filters, liveCursor, ledgerId})`로 앱이 `log.tail`을 (다시) 구독한다. `createOpsLogTailFeed`(useOpsLive `onEvent` 연결, envelope `seq` 전달)·`logRecordFromLiveEvent`·`logTailFilter`·`matchesLogFilters`.
+- `CallExplorer`(탭: 상위 API별·아웃바운드 호출·인바운드 요청·의존성 상태 — 주입한 조회가 있는 탭만), `OutboundTargetTable`, `QuotaBar`(`role="meter"`, 80% 이상 경고 tone·한도 소진 플래그, `quotaLevel`·`OPS_QUOTA_WARNING_RATIO`), `OutboundCallTable`(HTTP 상태 tone UX-G5.4, URL은 JSON 보기에서만), `InboundRequestTable`, `formatErrorRate`. 한 번 연 탭은 붙여 두고(cursor 유지) 열지 않은 탭은 읽지 않는다.
+- `DependencyHealthList`(확인 불가 → 오래됨 → 정상 순, 레지스트리 밖 값·해석 불가 시각은 확인 불가, `staleAfterMs`보다 오래된 `ok`는 오래됨), `effectiveDependencyStatus`·`mergeDependencyStatus`·`dependencyStatusFromLiveEvent`.
+- `RequestExplorer`·`isValidRequestId`(openapi M4.1 — Python `is_valid_request_id`와 같은 식).
+- `RequestTimeline`(시각순 병합·앱 배지·종류 라벨·수준 tone·첫 항목 대비 경과, 앱별 `meta.sources` 띠와 불완전 표시, 여러 앱이면 시계 차이 안내 — 보정하지 않는다), `sortTimelineItems`.
+- 공용 부품: `OpsRefLink`(교차 링크 — 상대 경로·http(s)만 링크, `isSafeOpsHref`), `OpsSourcesStrip`·`isPartialSources`, `OpsJsonButton`, `useOpsCursorList`(필터가 바뀌면 첫 쪽·옛 cursor 폐기(A→B→A 포함)·옛 필터의 행과 `nextCursor`를 보이지 않음·이전 요청 abort·`refreshKey`·`onLoaded`), `OpsPage.liveCursor`·`ledgerId`, `compareSeq`, `OpsListError`.
+
+### 소비자 조치
+
+- 없음(추가만). 채택하는 앱은 조회 함수·교차 링크 주소·`log.tail` 구독을 주입한다. 목록 API는 최신순이어야 실시간 tail이 맞게 끼워진다.
+
 ## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
 
 태그 `py-v0.1.0.dev8`(소스 `060ee844b6e57db68b17a32344201e41b9316315`, PR116 병합). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev8.md)에 있다. 같은 소스로 ui 0.2.10·tokens 0.1.11·toast 0.1.10 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.10-catalog.md)).

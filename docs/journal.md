@@ -1,3 +1,10 @@
+## 2026-12-12 — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324, `claude/ops-console-logs-calls-timeline`, PR #120)
+
+- py `ops.models`에 로그·타임라인·아웃바운드 집계·인바운드 요청·의존성 모델을 더하고(추가만) 스냅샷·생성 타입을 재생성했다. ui에 `LogExplorer`·`CallExplorer`(+표 셋·`QuotaBar`)·`DependencyHealthList`·`RequestExplorer`·`RequestTimeline`과 공용 부품을 더했다.
+- 파이프라인 화면 작업과 병행이라 task 번호는 T-323을 비우고 T-324를 썼다.
+- 2인 적대 리뷰(0137358): A CONDITIONAL·B BLOCK(P1 — 스냅샷을 다시 읽는 중에 온 `log.tail` 줄 영구 유실). 수정: 읽는 중 줄을 모았다가 응답 콜백에서 `seq ≤ liveCursor` 기준으로 합치기, `onSnapshot`·`OpsPage.liveCursor`, 필터 키로 묶은 목록 상태(옛 cursor·행 폐기), 상한 초과 알림, 순수 함수 `ops-explorer-model` 분리, 생산자 `fullmatch`. 첫 CI의 react-doctor 경고 4건과 secret-scan 1건(시험 문자열)도 고쳤다. [리뷰](reviews/adversarial/2026-12-12-ops-console-logs-calls-timeline.md).
+- 검증(WSL, Node 22 — 정본 26.13.1이 없어 `npm ci --engine-strict=false`): `npm run check` 통과, vitest `ops-log-viewer`·`ops-explorer`·`ops-contract` 37건 통과(수정 뒤, 부하로 `--maxWorkers=1`), react-doctor 통과, eslint 대상 파일 clean. pytest `test_ops_primitives.py`·`test_ops_request_id.py` 44건(`--noconftest` — 루트 conftest가 dagster extra를 요구), ruff·mypy --strict(models.py) 통과. 전체 vitest·pytest는 CI가 판정한다.
+
 ## 2026-12-12 — 운영 콘솔 채택 앱에 concierge 추가(P1, 문서)
 
 - 소유자가 concierge를 P1에 더했다. `ops-console.md` §1.3에 concierge 조사 행 3개(공용 Dagster plane의 code location·job 5·sensor 3, BFF 세션·admin proxy, 로그·호출 표면 — LLM은 동기 `requests`·ETL 호출은 run worker), §13 표에 "P1 Concierge", §13.2 채택 메모(DB 역할 하나라 §5.7 권한 강제가 DB 경계로 안 됨·`ops_console` 스키마·run worker sink·`datasets` 미제공·`crawl_runs` 앱 확장 칸·BFF ticket·Manager `ops_console` 블록은 #691 뒤 별도 PR·배포는 Claude).
