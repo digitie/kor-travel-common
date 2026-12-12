@@ -23,6 +23,10 @@
 - 테스트에서 결정론적 clock·키 resolver·store double을 주입하고 replay·만료·alg 혼동·권한 거부를 검증한다.
 - FastAPI route, DB model, 사용자 가입/복구, IdP 연동과 운영 비밀 로딩은 구현하지 않는다. 로그인 위젯은 T-214가 담당한다.
 
+## 운영 WS ticket(T-320)과의 관계
+
+운영 콘솔 WS ticket은 이 task를 기다리지 않고 T-320에 포함해 구현했다. 처분과 근거는 [설계 §5.2-7](../architecture/ops-console.md#52-인증)이 정본이다. 이 task는 착수 때 그 형식을 입력으로 삼는다.
+
 ## 범위 밖
 
 인증 서버·사용자/세션 DB·운영 비밀·외부 IdP·앱별 역할 매핑·rate limit 배포·로그인 화면(UI는 T-214)·소비자 저장소 변경.

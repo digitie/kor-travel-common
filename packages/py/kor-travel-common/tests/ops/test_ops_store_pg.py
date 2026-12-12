@@ -1,0 +1,310 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""P0b 통합 시험(PostgreSQL 18): 동작 멱등 저장소·로그 handler·요청/호출 로그 writer."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+
+import pytest
+from opspg import drop_ledger, make_ledger
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, ProgrammingError
+
+from kortravelcommon.ops.action_store import ActionStore
+from kortravelcommon.ops.calllog import QueueCallSink, bind_call_context, build_call_record
+from kortravelcommon.ops.log_handler import OpsLogHandler, ops_log_writer
+from kortravelcommon.ops.request_id import actor_var
+from kortravelcommon.ops.request_log import request_log_writer
+from kortravelcommon.ops.store import call_log_writer, store_downgrade_sql
+
+pytestmark = [pytest.mark.pg, pytest.mark.anyio]
+
+AID = "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a77"
+FKEY = b"f" * 32
+AID2 = "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a78"
+BODY = {"action": "run.reexecute", "target": {"kind": "run", "id": "r1"},
+        "reason": "상위 API 복구 token=abc123", "confirm_text": None, "params": {},
+        "dry_run": False}
+
+
+@pytest.fixture
+async def led(admin_engine):
+    ledger = await make_ledger(admin_engine, store=True, maintenance=False)
+    try:
+        yield ledger
+    finally:
+        await drop_ledger(ledger)
+
+
+async def _rows(led, sql: str) -> list:
+    async with led.admin.connect() as conn:
+        return list((await conn.execute(text(sql.format(s=led.schema)))).all())
+
+
+async def _action_events(led) -> list[dict]:
+    rows = await _rows(led, "SELECT data FROM {s}.ops_event WHERE topic = 'action' ORDER BY seq")
+    return [json.loads(r[0]) if isinstance(r[0], str) else r[0] for r in rows]
+
+
+async def test_action_store_new_complete_replay_and_event(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    begin = await store.begin(actor="admin", action_id=AID, body=BODY, tier=1, request_id="req-1")
+    assert begin.kind == "new"
+    record = await store.complete(actor="admin", action_id=AID, token=begin.token,
+                                  result="accepted", http_status=202, effect={"run_id": "r2"})
+    assert record is not None and record.result == "accepted" and record.effect == {"run_id": "r2"}
+    again = await store.begin(actor="admin", action_id=AID, body=BODY, tier=1)
+    assert again.kind == "replay" and again.record.http_status == 202  # 같은 HTTP 상태로 재생
+    assert again.record.reason is not None and "abc123" not in again.record.reason  # 저장 전 가림
+    events = await _action_events(led)
+    assert [(e["action_id"], e["result"], e["target"]["id"]) for e in events] == [
+        (AID, "accepted", "r1")]
+    # 다른 actor의 키는 보이지 않는다(404), 같은 키라도 actor별로 따로다
+    assert await store.get("other", AID) is None
+    assert (await store.begin(actor="other", action_id=AID, body=BODY, tier=1)).kind == "new"
+    # 같은 키·다른 본문 → 409 KEY_MISMATCH
+    changed = {**BODY, "target": {"kind": "run", "id": "r9"}}
+    assert (await store.begin(actor="admin", action_id=AID, body=changed, tier=1)).kind == (
+        "mismatch")
+
+
+async def test_action_store_concurrent_same_key_one_wins(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    results = await asyncio.gather(*(
+        store.begin(actor="admin", action_id=AID, body=BODY, tier=1) for _ in range(6)))
+    kinds = sorted(r.kind for r in results)
+    assert kinds == ["in_progress"] * 5 + ["new"]
+
+
+async def test_action_store_lease_expiry_unknown_and_recover(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    first = await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    assert first.kind == "new"
+    await asyncio.sleep(1.3)  # 처리 프로세스가 멈췄다
+    begin = await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    assert begin.kind == "replay" and begin.record.result == "unknown"
+    assert begin.record.http_status == 202
+    recover = await store.reopen_for_recover("a", AID)
+    assert recover is not None and await store.reopen_for_recover("a", AID) is None
+    # 리뷰 A-1(fencing): recover 뒤 늦게 끝난 옛 시도는 덮어쓰지 못한다
+    with pytest.raises(LookupError):
+        await store.complete(actor="a", action_id=AID, token=first.token, result="accepted",
+                             http_status=200, effect={"run_id": "from-A"})
+    done = await store.complete(actor="a", action_id=AID, token=recover, result="accepted",
+                                http_status=202, effect={"run_id": "from-R"})
+    assert done is not None and done.effect == {"run_id": "from-R"} and done.attempt == 2
+    assert [e["result"] for e in await _action_events(led)] == ["unknown", "accepted"]
+    # get도 lease 만료 in_progress를 unknown으로 확정한다
+    assert (await store.begin(actor="a", action_id=AID2, body=BODY, tier=1)).kind == "new"
+    await asyncio.sleep(1.3)
+    got = await store.get("a", AID2)
+    assert got is not None and got.result == "unknown"
+
+
+async def test_action_store_late_result_of_same_attempt_and_renew(led) -> None:
+    """리뷰 A-3: renew로 lease 연장, 만료로 unknown이 된 같은 시도는 실제 결과로 확정."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    b = await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await asyncio.sleep(0.6)
+    assert await store.renew(actor="a", action_id=AID, token=b.token)
+    await asyncio.sleep(0.6)
+    assert (await store.begin(actor="a", action_id=AID, body=BODY, tier=1)).kind == "in_progress"
+    await asyncio.sleep(1.2)
+    assert (await store.get("a", AID)).result == "unknown"
+    assert not await store.renew(actor="a", action_id=AID, token=b.token)
+    late = await store.complete(actor="a", action_id=AID, token=b.token, result="accepted",
+                                http_status=200, effect={"run_id": "r7"})
+    assert late is not None and late.result == "accepted"
+    with pytest.raises(ValueError):  # 결과와 HTTP 상태가 맞아야 한다
+        await store.complete(actor="a", action_id=AID, token=b.token, result="unknown",
+                             http_status=200)
+
+
+async def test_action_store_rejected_after_recover_keeps_audit(led) -> None:
+    """리뷰 A-2: recover 시도의 rejected는 행을 지우지 않고 unknown으로 되돌린다."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await asyncio.sleep(1.3)
+    await store.get("a", AID)
+    token = await store.reopen_for_recover("a", AID)
+    assert await store.complete(actor="a", action_id=AID, token=token, result="rejected",
+                                http_status=403) is None
+    kept = await store.get("a", AID)
+    assert kept is not None and kept.result == "unknown" and kept.attempt == 2
+    changed = {**BODY, "target": {"kind": "run", "id": "other"}}
+    assert (await store.begin(actor="a", action_id=AID, body=changed, tier=1)).kind == "mismatch"
+
+
+async def test_action_store_rejected_is_not_stored(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    b = await store.begin(actor="a", action_id=AID, body=BODY, tier=2)
+    assert b.kind == "new"
+    assert await store.complete(actor="a", action_id=AID, token=b.token, result="rejected",
+                                http_status=422) is None
+    fixed = {**BODY, "reason": "고친 사유입니다"}
+    b2 = await store.begin(actor="a", action_id=AID, body=fixed, tier=2)
+    assert b2.kind == "new"
+    assert await _action_events(led) == []
+    with pytest.raises(ValueError):
+        await store.complete(actor="a", action_id=AID, token=b2.token, result="weird",
+                             http_status=200)
+
+
+async def test_action_store_privileges_protect_audit_columns(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    async with led.app.connect() as conn:
+        with pytest.raises((ProgrammingError, DBAPIError)) as info:
+            await conn.execute(text(f"UPDATE {led.schema}.ops_action SET actor = 'x'"))
+        assert "permission denied" in str(info.value)
+
+
+async def test_ops_log_handler_writes_rows_and_log_tail_in_one_tx(led) -> None:
+    handler = OpsLogHandler()
+    handler.start(ops_log_writer(led.app, led.cfg), flush_seconds=0.05)
+    logger = logging.getLogger("kortravelmap.providers.kma")
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    try:
+        token = actor_var.set("u-1")
+        with bind_call_context(request_id="req-9", run_id="run-9"):
+            logger.info("버려진다(WARNING 미만)")
+            logger.warning("호출 실패 https://h.test/?serviceKey=SECRET",
+                           extra={"event": "provider.fetch_failed", "ops_detail": {"token": "t"}})
+            try:
+                raise RuntimeError("boom password=hunter2")
+            except RuntimeError:
+                logger.exception("예외")
+        actor_var.reset(token)
+        own = logging.getLogger("kortravelcommon.ops.live")
+        own.addHandler(handler)
+        own.error("자기 로그는 받지 않는다")
+        own.removeHandler(handler)
+        await asyncio.sleep(0.3)
+    finally:
+        logger.removeHandler(handler)
+        await handler.stop()
+    rows = await _rows(led, "SELECT l.level, l.event, l.message, l.request_id, l.run_id, "
+                            "l.actor, l.detail::text FROM {s}.ops_log l JOIN {s}.ops_event e "
+                            "ON e.key = l.log_id ORDER BY e.seq")
+    assert [(r[0], r[1]) for r in rows] == [("WARNING", "provider.fetch_failed"), ("ERROR", None)]
+    assert "SECRET" not in rows[0][2] and "hunter2" not in rows[1][2]
+    assert "RuntimeError" in rows[1][2]
+    assert rows[0][3:6] == ("req-9", "run-9", "u-1") and "[REDACTED]" in rows[0][6]
+    tail = await _rows(led, "SELECT key, data->>'level' FROM {s}.ops_event "
+                            "WHERE topic = 'log.tail' ORDER BY seq")
+    ids = await _rows(led, "SELECT log_id FROM {s}.ops_log")
+    assert sorted(t[0] for t in tail) == sorted(i[0] for i in ids)
+    assert [t[1] for t in tail] == ["WARNING", "ERROR"]
+    assert handler.dropped == 0
+
+
+async def test_request_and_call_log_writers_and_privileges(led) -> None:
+    sink = QueueCallSink(call_log_writer(led.app, led.cfg), flush_seconds=0.05)
+    rsink = QueueCallSink(request_log_writer(led.app, led.cfg), flush_seconds=0.05)
+    sink.start()
+    rsink.start()
+    sink.submit(build_call_record(target="data-go-kr", method="get", status=429,
+                                  url="https://u:pw@h.test/x?serviceKey=K", started=0, ended=0.5))
+    rsink.submit({"request_log_id": "r_1", "request_id": "req-1",
+                  "at": "2026-12-12T10:00:00.000+09:00", "method": "GET",
+                  "route": "/v1/ops/runs/{run_id}", "status": 200, "duration_ms": 12,
+                  "actor": None, "client": "abc", "bytes_out": 10, "error_code": None})
+    await asyncio.sleep(0.3)
+    await sink.stop()
+    await rsink.stop()
+    assert sink.written == 1 and rsink.written == 1
+    call = await _rows(led, "SELECT target, status, url FROM {s}.ops_call_log")
+    assert call[0][:2] == ("data-go-kr", 429) and "pw" not in call[0][2]
+    assert "serviceKey=[REDACTED]" in call[0][2]  # 리뷰 B-17
+    assert (await _rows(led, "SELECT route FROM {s}.ops_request_log"))[0][0] == (
+        "/v1/ops/runs/{run_id}")
+    # runtime 역할은 로그를 지우지 못한다(보존 삭제는 maintenance 역할)
+    for table in ("ops_log", "ops_request_log", "ops_call_log"):
+        async with led.app.connect() as conn:
+            with pytest.raises((ProgrammingError, DBAPIError)) as info:
+                await conn.execute(text(f"DELETE FROM {led.schema}.{table}"))
+            assert "permission denied" in str(info.value)
+    assert store_downgrade_sql(led.cfg)[0].startswith("DROP TABLE IF EXISTS")
+
+
+async def test_action_store_redacts_effect_params_and_guards_audit(led) -> None:
+    """리뷰 B-2·B-3·B-4·B-12·B-15: effect·params 가림, 감사 행 보호, 이벤트 키, recover 기록."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    body = {**BODY, "params": {"hours": 24, "api_key": "zzz"}}
+    b = await store.begin(actor="a", action_id=AID, body=body, tier=2)
+    rec = await store.complete(actor="a", action_id=AID, token=b.token, result="blocked",
+                               http_status=409, reason_code="COOLDOWN",
+                               effect={"detail": "https://h.test/?token=SECRET"})
+    assert "SECRET" not in json.dumps(rec.effect) and rec.params == {"hours": 24,
+                                                                      "api_key": "[REDACTED]"}
+    with pytest.raises(ValueError):
+        await store.complete(actor="a", action_id=AID, token=b.token, result="blocked",
+                             http_status=409, reason_code="raw message")
+    keys = await _rows(led, "SELECT key FROM {s}.ops_event WHERE topic = 'action'")
+    assert keys == [(f"a:{AID}",)]
+    async with led.app.connect() as conn:  # 완료된 감사 행은 runtime이 지우지 못한다
+        with pytest.raises(DBAPIError) as info:
+            await conn.execute(text(f"DELETE FROM {led.schema}.ops_action"))
+        assert "지울 수 없다" in str(info.value)
+    b2 = await store.begin(actor="a", action_id=AID2, body=BODY, tier=1)
+    await asyncio.sleep(1.3)
+    await store.get("a", AID2)
+    assert await store.reopen_for_recover("a", AID2, request_id="req-recover")
+    got = await store.get("a", AID2)
+    assert got.recovered_request_id == "req-recover" and got.effect is None and b2.token
+
+
+async def test_audit_guard_blocks_attempt_reset_and_expired_delete(led) -> None:
+    """리뷰 B R-1: unknown·recover 시도를 attempt=1로 되돌려 지우거나 만료 시도를 지울 수 없다."""
+    from kortravelcommon.ops.action_store import params_need_operator
+
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await asyncio.sleep(1.3)
+    async with led.app.connect() as conn:  # lease 만료 첫 시도는 직접 지우지 못한다
+        with pytest.raises(DBAPIError):
+            await conn.execute(text(f"DELETE FROM {led.schema}.ops_action"))
+    async with led.app.connect() as conn:  # 만료된 lease를 되살려 지우는 길도 막힌다
+        with pytest.raises(DBAPIError):
+            await conn.execute(text(
+                f"UPDATE {led.schema}.ops_action SET lease_until = now() + interval '1 hour'"))
+    rec = await store.get("a", AID)
+    assert rec.result == "unknown" and not params_need_operator(rec)
+    reset = (f"UPDATE {led.schema}.ops_action SET state = 'in_progress', result = NULL, "
+             "http_status = NULL, attempt = 1, attempt_token = gen_random_uuid(), "
+             "lease_until = now() + interval '1 minute'")
+    async with led.app.connect() as conn:
+        with pytest.raises(DBAPIError) as info:
+            await conn.execute(text(reset))
+        assert "허용되지 않는 상태 전이" in str(info.value)
+    assert await store.reopen_for_recover("a", AID)
+    async with led.app.connect() as conn:  # recover 시도(attempt 2)도 1로 되돌릴 수 없다
+        with pytest.raises(DBAPIError):
+            await conn.execute(text(f"UPDATE {led.schema}.ops_action SET attempt = 1"))
+    from kortravelcommon.ops.store import store_upgrade_sql
+
+    with pytest.raises(ValueError):  # runtime·정비 역할 겹침 거절(N-3)
+        store_upgrade_sql(type(led.cfg)(namespace_key=1, schema="x", runtime_roles=("r",),
+                                        maintenance_roles=("r",)))
+    secret = {**BODY, "params": {"api_key": "a"}}
+    b = await store.begin(actor="a", action_id=AID2, body=secret, tier=1)
+    await store.complete(actor="a", action_id=AID2, token=b.token, result="accepted",
+                         http_status=200)
+    # N-1: 가린 값만 다른 본문도 HMAC 원문 지문으로 mismatch, N-2: 가린 params는 재전송 불가
+    other = {**BODY, "params": {"api_key": "b"}}
+    assert (await store.begin(actor="a", action_id=AID2, body=other, tier=1)).kind == "mismatch"
+    assert params_need_operator(await store.get("a", AID2))
+
+
+async def test_rejected_after_lease_expiry_falls_back_to_unknown(led) -> None:
+    """리뷰 A N-5: lease 만료 뒤 첫 시도의 rejected는 삭제 대신 unknown으로(500 아님)."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    b = await store.begin(actor="a", action_id=AID, body=BODY, tier=2)
+    await asyncio.sleep(1.3)
+    assert await store.complete(actor="a", action_id=AID, token=b.token, result="rejected",
+                                http_status=422) is None
+    assert (await store.get("a", AID)).result == "unknown"

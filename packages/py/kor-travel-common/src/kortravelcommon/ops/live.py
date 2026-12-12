@@ -22,7 +22,6 @@ import binascii
 import json
 import logging
 import random
-import re
 import time
 import uuid
 from collections import deque
@@ -47,6 +46,7 @@ from .models import (
     UnsubscribeMessage,
     to_kst_iso,
 )
+from .request_id import is_valid_request_id
 from .tailer import LedgerRow, LedgerTailer, rows_from_result, select_after_sql
 from .ticket import TicketClaims, TicketError, nonce_digest, verify_ticket
 
@@ -1048,16 +1048,11 @@ async def _deny(ws: WebSocket) -> None:
 
 
 # 라우터 -------------------------------------------------------------------------
-_REQUEST_ID = re.compile(
-    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
-    r"|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
-)
-
-
 def _request_id(request: Request) -> str:
     """M4.1: UUID v4/v7 또는 ULID만 재사용하고 아니면 발급한다."""
-    rid = getattr(request.state, "request_id", None) or request.headers.get("x-request-id")
-    if isinstance(rid, str) and _REQUEST_ID.match(rid):
+    # RequestIdMiddleware가 정한 값만 쓴다(없으면 발급 — 수신 헤더를 정책 없이 믿지 않는다).
+    rid = getattr(request.state, "request_id", None)
+    if is_valid_request_id(rid):
         return rid
     return str(uuid.uuid4())
 

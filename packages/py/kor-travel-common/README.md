@@ -172,6 +172,7 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 | `ops.ticket` | `kt1.` 1회용 ticket 발급·검증(TS 발급기 `@kor-travel/ui/ops-ticket`와 같은 바이트) |
 | `ops.dagster_bridge` | leader(advisory lock + epoch fencing) 브리지, 명명 operation(`KtOps*`) 클라이언트 |
 | `ops.models` | 운영 계약 Pydantic 모델(정본). UI 스냅샷 갱신: `python -m kortravelcommon.ops.models > packages/ui/src/ops-contract.schema.json` |
+| `ops.request_id` · `ops.store` · `ops.action_store` · `ops.log_handler` · `ops.request_log` | `RequestIdMiddleware`(M4.1), 저장 레코드 DDL, 동작 멱등 저장소(`ActionStore`), `OpsLogHandler`, 요청 로그 미들웨어(T-322) |
 | `ops.redaction` · `ops.signature` · `ops.cursor` · `ops.actions` · `ops.calllog` · `ops.purge` | 가림(`redaction.json` 정본), 실패 서명, S3 cursor, 동작 계약, 호출 로그 훅·싱크, 보존 삭제 — 표준 라이브러리만(`calllog`은 httpx) |
 
 앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험(PostgreSQL 18만 지원)은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.
