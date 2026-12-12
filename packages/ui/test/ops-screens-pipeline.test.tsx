@@ -6,6 +6,7 @@ import type { OpsMeta } from "../src/ops-contract.gen";
 import type {
   OpsDagsterCatalog, OpsDatasetItem, OpsFailureSignature, OpsJobDetail, OpsOverviewData, OpsRunDetail, OpsRunEvent, OpsScheduleItem,
 } from "../src/ops-contract-pipeline";
+import { OPS_ACTION_EMPTY_ENTRY, OPS_ACTION_STORE_MAX_SETTLED, createOpsActionStateStore } from "../src/ops-action-state";
 import { OpsLink, OpsScreenAction, opsSafeHref, rollupSources, type OpsActionHandlers, type OpsScreenActionRequest } from "../src/ops-screen-parts";
 import { OpsOverview } from "../src/ops-overview";
 import { DagsterCatalog } from "../src/ops-dagster-catalog";
@@ -52,6 +53,19 @@ describe("공용 부품", () => {
     expect(rollupSources(null, ["dagster"]).status).toBe("ok");
   });
 
+  it("동작 저장소는 확정 항목만 상한을 넘으면 오래된 것부터 지우고, 진행 중 의도는 지우지 않는다", () => {
+    const store = createOpsActionStateStore();
+    const intent = { action: "failure.ack", actionId: "k0" };
+    store.updateEntry("busy", (e) => ({ ...e, intent }));
+    for (let i = 0; i < OPS_ACTION_STORE_MAX_SETTLED + 5; i += 1) store.updateEntry(`done-${i}`, (e) => ({ ...e }));
+    expect(store.getEntry("busy").intent).toEqual(intent);
+    expect(store.getEntry("done-0")).toBe(OPS_ACTION_EMPTY_ENTRY);
+    expect(store.getEntry(`done-${OPS_ACTION_STORE_MAX_SETTLED + 4}`).updatedAt).toBeGreaterThan(0);
+    store.setDraft("params:x", { value: 1 });
+    store.deleteDraft("params:x");
+    expect(store.getDraft("params:x")).toBeUndefined();
+  });
+
   it("href 빌더가 준 주소 중 안전한 것만 링크로 쓴다", () => {
     expect(opsSafeHref("/ops/runs/1")).toBe("/ops/runs/1");
     expect(opsSafeHref("https://dagster.example/runs/1")).toBe("https://dagster.example/runs/1");
@@ -81,6 +95,7 @@ describe("공용 부품", () => {
 });
 
 const overview: OpsOverviewData = {
+  provided: ["open_signatures", "running_runs", "stalled_runs", "sla_exceeded_datasets", "dependencies", "host_pressure", "recent_actions"],
   open_signatures: { count: 3, items: [{ signature: "v1:9c2e51d0a4b7", job_keys: ["loc:sync"], count_24h: 4, last_seen_at: T("10:00"), state: "open" }] },
   running_runs: { count: 1, items: [{ run_id: "run-1", job_key: "loc:sync", status: "STARTED", started_at: T("09:00"), elapsed_ms: 60_000 }] },
   stalled_runs: { count: 0, items: [] },
@@ -109,9 +124,8 @@ describe("운영 개요", () => {
     expect(container.querySelector('[data-slot="ops-source-notice"]')?.textContent).toContain("prometheus");
   });
 
-  it("키가 없는 카드(원천 미제공)는 그리지 않고, null 카드만 확인 불가다", () => {
-    const { host_pressure: _host, ...withoutHost } = overview;
-    const { container } = render(<OpsOverview data={withoutHost} />);
+  it("provided에 없는 카드(원천 미제공)는 그리지 않고, 제공하는데 null인 카드만 확인 불가다", () => {
+    const { container } = render(<OpsOverview data={{ ...overview, provided: overview.provided.filter((key) => key !== "host_pressure") }} />);
     expect(container.querySelector('[data-card="host_pressure"]')).toBeNull();
     expect(container.querySelector('[data-card="sla_exceeded_datasets"]')).toHaveAttribute("data-state", "unavailable");
   });
@@ -189,6 +203,7 @@ const job: OpsJobDetail = {
   failure_causes: [{ signature: "v1:aaa", count: 3, state: "open", error_class: "httpx.ReadTimeout" }, { signature: "v1:bbb", count: 1 }],
   failure_total: 4,
   trigger_distribution: [{ kind: "schedule", count: 8 }, { kind: "manual", count: 2 }],
+  resource_usage_provided: true,
   resource_usage: null,
   assets: [{ asset_key: "kma/vilage", stale: true }],
   allowed_actions: [{ action: "job.launch", tier: 2, disabled_reason: null }],
@@ -393,6 +408,21 @@ describe("실패 알림", () => {
     expect(screen.getByLabelText("확인 메모(선택)")).toHaveValue("");
     expect(screen.getByRole("button", { name: "확인 처리" })).toBeDisabled();
     expect(screen.getByText(/반영 대기/)).toBeTruthy();
+    // 새 스냅샷(generated_at 변화)이면 같은 내용의 항목이 다시 와도 풀린다.
+    rerender(inbox([signature], { actions: h, meta: { ...meta(), generated_at: T("10:16") } }));
+    expect(screen.getByRole("button", { name: "확인 처리" })).toBeEnabled();
+  });
+
+  it("같은 이름의 스케줄이 두 코드 위치에 있으면 동작 상태를 나눈다", async () => {
+    const { handlers: h } = handlers([{ result: "accepted" }]);
+    const a = { ...schedule, job_key: "loc_a:sync", allowed_actions: [{ action: "schedule.stop", tier: 0 as const, disabled_reason: null }] };
+    const b = { ...a, job_key: "loc_b:sync" };
+    const { container } = render(<ScheduleBoard items={[a, b]} actions={h} meta={meta()} />);
+    const rows = container.querySelectorAll('[data-slot="schedule-board-table"] tbody tr');
+    expect(rows).toHaveLength(2);
+    await act(async () => { fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "스케줄 끄기" })); });
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: "스케줄 끄기" })).toBeDisabled();
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "스케줄 끄기" })).toBeEnabled();
   });
 
   it("CANCELED 포함 토글은 필터로 알린다", () => {
@@ -437,8 +467,10 @@ const dataset: OpsDatasetItem = {
   actual: { last_success_at: T("06:00"), last_attempt_at: T("09:00"), observed_interval_p50_ms: 10_900_000 },
   consecutive_failures: 2, cooldown_until: T("10:30"), quota: { used: 9800, limit: 10000, resets_at: T("23:59") },
   completeness: { ratio: 0.97, quarantined_rows: 12 },
-  allowed_actions: [{ action: "dataset.refresh", tier: 1, disabled_reason: null }],
-  dry_run_action: { action: "dataset.refresh", tier: 0, disabled_reason: null },
+  allowed_actions: [
+    { action: "dataset.refresh", tier: 1, disabled_reason: null },
+    { action: "dataset.refresh", dry_run: true, tier: 0, disabled_reason: null },
+  ],
 };
 
 describe("데이터셋 신선도", () => {
@@ -461,8 +493,9 @@ describe("데이터셋 신선도", () => {
     const run = vi.fn(async () => results.shift()!);
     const onResult = vi.fn();
     const h: OpsActionHandlers = { run, checkStatus: vi.fn(), onResult };
-    const { container } = render(<DatasetFreshness items={[{ ...dataset, allowed_actions: [{ action: "dataset.refresh", tier: 1, disabled_reason: "COOLDOWN" }] }]} actions={h}
-      renderDryRunPlan={(item, effect) => <p>계획 {item.dataset_key} {String(effect.would_fetch)}</p>} />);
+    const cooling = { ...dataset, allowed_actions: [{ action: "dataset.refresh", tier: 1 as const, disabled_reason: "COOLDOWN" }, dataset.allowed_actions[1]!] };
+    const plan = (item: OpsDatasetItem, effect: Record<string, unknown>) => <p>계획 {item.dataset_key} {String(effect.would_fetch)}</p>;
+    const { container, rerender } = render(<DatasetFreshness items={[cooling]} actions={h} renderDryRunPlan={plan} />);
     expect(screen.getByRole("button", { name: "지금 갱신" })).toBeDisabled();
     const preview = screen.getByRole("button", { name: "미리보기(dry-run)" });
     expect(preview).toBeEnabled();
@@ -471,14 +504,19 @@ describe("데이터셋 신선도", () => {
     expect(screen.getByText("계획 kma.vilage_fcst 12")).toBeTruthy();
     expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ result: "accepted" }), expect.objectContaining({ dryRun: true, action: "dataset.refresh" }));
     expect(screen.getByRole("button", { name: "미리보기(dry-run)" })).toBeEnabled();
+    // 같은 내용으로 다시 읽으면 계획이 남고, 데이터셋 상태가 바뀌면 낡은 계획을 지운다.
+    rerender(<DatasetFreshness items={[{ ...cooling }]} actions={h} renderDryRunPlan={plan} />);
+    expect(screen.getByText("계획 kma.vilage_fcst 12")).toBeTruthy();
+    rerender(<DatasetFreshness items={[{ ...cooling, actual: { ...cooling.actual, last_attempt_at: T("10:20") } }]} actions={h} renderDryRunPlan={plan} />);
+    expect(screen.queryByText("계획 kma.vilage_fcst 12")).toBeNull();
   });
 
   it("서버가 미리보기를 내려 주지 않으면 버튼이 없고, 같은 이유면 이유 문구는 한 번만 보인다", () => {
     const { handlers: h } = handlers();
-    const { rerender } = render(<DatasetFreshness items={[{ ...dataset, dry_run_action: undefined }]} actions={h} />);
+    const { rerender } = render(<DatasetFreshness items={[{ ...dataset, allowed_actions: [dataset.allowed_actions[0]!] }]} actions={h} />);
     expect(screen.queryByRole("button", { name: "미리보기(dry-run)" })).toBeNull();
     const blocked = { action: "dataset.refresh", tier: 1 as const, disabled_reason: "COOLDOWN" };
-    rerender(<DatasetFreshness items={[{ ...dataset, allowed_actions: [blocked], dry_run_action: { ...blocked, tier: 0 } }]} actions={h} />);
+    rerender(<DatasetFreshness items={[{ ...dataset, allowed_actions: [blocked, { ...blocked, tier: 0, dry_run: true }] }]} actions={h} />);
     expect(screen.getAllByText("대기 시간이 끝나지 않았습니다.").filter((n) => !n.classList.contains("sr-only"))).toHaveLength(1);
   });
 
@@ -491,6 +529,7 @@ describe("데이터셋 신선도", () => {
   it("서버가 막은 갱신은 이유와 함께 비활성", () => {
     const { handlers: h } = handlers();
     render(<DatasetFreshness items={[{ ...dataset, allowed_actions: [{ action: "dataset.refresh", tier: 1, disabled_reason: "COOLDOWN" }] }]} actions={h} />);
+    expect(screen.queryByRole("button", { name: "미리보기(dry-run)" })).toBeNull();
     expect(screen.getByRole("button", { name: "지금 갱신" })).toBeDisabled();
     expect(screen.getAllByText("대기 시간이 끝나지 않았습니다.").length).toBeGreaterThan(0);
   });

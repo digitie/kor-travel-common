@@ -24,7 +24,7 @@ import type { OpsTone } from "./ops-status.js";
 import { Button } from "./button.js";
 import { Label } from "./label.js";
 import { Switch } from "./switch.js";
-import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -70,6 +70,8 @@ export type RunDetailProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   /** job_key → 사람이 읽는 이름. */
   jobLabel?: (jobKey: string) => string;
   className?: string;
@@ -225,7 +227,9 @@ export function StepGantt({ steps, running, generatedAt, className }: {
   let max = model.maxKnown;
   if (model.hasOpen && openEnd !== null && openEnd > max) max = openEnd;
   const min = Number.isFinite(model.min) ? model.min : 0;
-  const span = Math.max(1, (Number.isFinite(max) ? max : min) - min);
+  const rawSpan = Math.max(1, (Number.isFinite(max) ? max : min) - min);
+  // 진행 중에는 폭을 다음 분 단위로 올려 둔다 — 1초마다 모든 칸의 비율이 바뀌어 다시 그려지지 않게(열린 칸만 자란다).
+  const span = running && model.hasOpen ? Math.ceil(rawSpan / 60_000) * 60_000 : rawSpan;
   return (
     <ol aria-label="step 진행" data-slot="run-detail-gantt" className={cn("grid gap-1.5", className)}>
       {model.rows.map(({ step, segments }) => (
@@ -501,7 +505,7 @@ function EventLog({ events }: { events: RunEventLog }) {
   );
 }
 
-export function RunDetail({ actionStore, data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, loading, error, onRetry, className }: RunDetailProps) {
+export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, loading, error, onRetry, className }: RunDetailProps) {
   const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="run-detail" className={className}><OpsScreenFallback slot="run-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
@@ -511,7 +515,7 @@ export function RunDetail({ actionStore, data, meta, stall, events, renderLiveMe
   const running = ACTIVE_RUN.has(run.status) && run.ended_at === null;
   const metrics = renderLiveMetrics?.(run);
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="run-detail" data-status={run.status} className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">

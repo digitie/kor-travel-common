@@ -16,7 +16,7 @@ import {
   OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsLink, OpsMeter, OpsScreenFallback, OpsSection,
   OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, formatBytes, formatCount, formatRatio, type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
-import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { Button } from "./button.js";
 import { JsonModal } from "./ops-json.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
@@ -51,6 +51,8 @@ export type JobDetailProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   className?: string;
 };
 
@@ -205,11 +207,11 @@ function TriggersSection({ items }: { items: OpsJobDetail["trigger_distribution"
   );
 }
 
-function ResourcesSection({ usage, links }: { usage: OpsJobDetail["resource_usage"]; links?: JobDetailLinks }) {
+function ResourcesSection({ provided, usage, links }: { provided: boolean; usage: OpsJobDetail["resource_usage"]; links?: JobDetailLinks }) {
   const registry = useOpsStatusRegistry();
-  if (usage === undefined) return null;
+  if (!provided) return null;
   let body: React.ReactNode;
-  if (usage === null) {
+  if (usage === null || usage === undefined) {
     body = (
       <p data-slot="job-detail-resources-unavailable" className="flex items-center gap-2 text-sm text-muted-foreground">
         <OpsToneBadge entry={registry.get("source", "unavailable")} data-value="unavailable" />
@@ -256,14 +258,14 @@ function AssetsSection({ assets, links }: { assets: OpsJobDetail["assets"]; link
   );
 }
 
-export function JobDetail({ actionStore, data, meta, runs, links, actions, loading, error, onRetry, className }: JobDetailProps) {
+export function JobDetail({ actionStore, snapshotVersion, data, meta, runs, links, actions, loading, error, onRetry, className }: JobDetailProps) {
   const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="job-detail" className={className}><OpsScreenFallback slot="job-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
   const target: ActionTarget = { kind: "job", id: data.job_key };
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="job-detail" className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -285,7 +287,7 @@ export function JobDetail({ actionStore, data, meta, runs, links, actions, loadi
         </OpsSection>
         <FailureCausesSection causes={data.failure_causes} total={data.failure_total} links={links} />
         <TriggersSection items={data.trigger_distribution} />
-        <ResourcesSection usage={data.resource_usage} links={links} />
+        <ResourcesSection provided={data.resource_usage_provided === true} usage={data.resource_usage} links={links} />
         <AssetsSection assets={data.assets} links={links} />
       </div>
       {runs && (

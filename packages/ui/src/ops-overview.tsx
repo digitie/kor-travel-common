@@ -7,7 +7,7 @@
 
 import * as React from "react";
 import type { OpsMeta } from "./ops-contract.gen.js";
-import type { OpsOverviewData, OpsOverviewRun } from "./ops-contract-pipeline.js";
+import type { OpsOverviewCardKey, OpsOverviewData, OpsOverviewRun } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs } from "./ops-time-format.js";
@@ -17,8 +17,7 @@ import {
 } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
 
-export type OpsOverviewCardKey =
-  | "open_signatures" | "running_runs" | "stalled_runs" | "sla_exceeded_datasets" | "dependencies" | "host_pressure" | "recent_actions";
+export type { OpsOverviewCardKey } from "./ops-contract-pipeline.js";
 
 /** 카드 → 의존 원천 이름 기본값. 원장(앱 DB)에서 읽는 카드는 기본 원천이 없다. 앱이 `cardSources`로 바꾼다. */
 export const OPS_OVERVIEW_DEFAULT_SOURCES: Readonly<Record<OpsOverviewCardKey, readonly string[]>> = {
@@ -110,10 +109,10 @@ function RunList({ runs, links, jobLabel, empty }: { runs: readonly OpsOverviewR
 
 function cardState(data: OpsOverviewData, meta: OpsMeta | null | undefined, key: OpsOverviewCardKey,
   cardSources: OpsOverviewProps["cardSources"]): CardState | null {
-  if (!Object.hasOwn(data, key) || data[key] === undefined) return null;
+  if (!data.provided.includes(key)) return null;
   const rolled = rollupSources(meta?.sources, cardSources?.[key] ?? OPS_OVERVIEW_DEFAULT_SOURCES[key]);
   const checkedAt = rolled.source?.checked_at ?? null;
-  return data[key] === null ? { status: "unavailable", checkedAt } : { status: rolled.status, checkedAt };
+  return data[key] === null || data[key] === undefined ? { status: "unavailable", checkedAt } : { status: rolled.status, checkedAt };
 }
 
 function SignatureItems({ items, links }: { items: NonNullable<OpsOverviewData["open_signatures"]>["items"]; links?: OpsOverviewLinks }) {

@@ -5,8 +5,10 @@
 // - 멱등 키(`actionId`, 헤더 `Idempotency-Key`)는 사용자 의도 하나당 한 번 만든다. 네트워크 오류·`unknown`
 //   뒤의 재시도는 같은 키·같은 본문을 다시 보내고, 확정 결과(accepted·unchanged·blocked·rejected) 뒤에만
 //   다음 의도에 새 키를 쓴다(openapi S6).
-// - `accepted` 뒤에는 같은 `allowed` 항목(같은 참조)이 그대로인 동안 "반영 대기"로 막는다. 화면이 새 스냅샷을 읽어
-//   서버가 새 동작 목록을 내려 주면 다시 쓸 수 있다(낡은 목록으로 같은 동작을 새 키로 두 번 보내지 않게). dry-run은 제외.
+// - 스냅샷 토큰(`snapshotVersion`, 화면이 `meta.generated_at` 등으로 내려 줌)이 있으면 `accepted` 뒤 같은 토큰·같은
+//   `allowed` 내용인 동안 "반영 대기"로 막는다. 새 스냅샷(토큰 변화)이나 동작 항목 내용 변화로 풀린다(낡은 목록으로 같은
+//   동작을 새 키로 두 번 보내지 않게). 객체 참조로 비교하지 않는다. 토큰이 없으면 잠그지 않는다(예전 동작). dry-run은 제외.
+//   토큰이 바뀐 뒤에는 앞 스냅샷의 확정 결과 문구도 지운다.
 // - `stateKey`와 `OpsActionStateProvider`가 있으면 의도·결과를 화면 저장소에 둔다(가상 스크롤로 행이 다시 그려져도 남는다).
 "use client";
 
@@ -16,7 +18,7 @@ import { useOpsStatusRegistry, OpsToneBadge } from "./ops-badges.js";
 import { ConfirmAction, type ConfirmPayload } from "./ops-confirm.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import {
-  useOpsActionEntry, type OpsActionEntry, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionOutcome,
+  useOpsActionEntry, useOpsSnapshotVersion, type OpsActionEntry, type OpsSnapshotVersion, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionOutcome,
 } from "./ops-action-state.js";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
@@ -39,6 +41,8 @@ export type ActionButtonProps = {
   onResult?: (response: OpsActionRunResponse, actionId: string) => void;
   /** 화면 저장소 key(`OpsActionStateProvider` 안에서만 쓴다). 대상·동작마다 유일해야 한다. */
   stateKey?: string;
+  /** 스냅샷 토큰. 주지 않으면 `OpsActionStateProvider`의 값, 둘 다 없으면 반영 대기 잠금을 쓰지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   /** 비활성 이유를 보일지. `sr-only`는 같은 이유가 옆 버튼에 이미 보일 때 쓴다(접근성 설명은 유지). */
   disabledReasonDisplay?: "visible" | "sr-only";
   className?: string;
@@ -47,19 +51,33 @@ export type ActionButtonProps = {
 const TERMINAL: ReadonlySet<ActionResult> = new Set(["accepted", "unchanged", "blocked", "rejected"]);
 
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
-function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: string | undefined,
+/** 동작 항목 내용 비교 키(참조가 아니라 내용). */
+function allowedKey(allowed: AllowedAction): string {
+  return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null]);
+}
+
+/** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
+function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: string | undefined, version: OpsSnapshotVersion | undefined,
   run: ActionButtonProps["run"], checkStatus: ActionButtonProps["checkStatus"], onResult: ActionButtonProps["onResult"]) {
   const [entry, update] = useOpsActionEntry(stateKey);
+  const versionRef = React.useRef(version);
+  React.useEffect(() => {
+    versionRef.current = version;
+  });
 
   const attempt = async (request: OpsActionRunRequest, call: () => Promise<OpsActionRunResponse>) => {
     update((prev) => ({ ...prev, intent: request, pending: true }));
     try {
       const response = await call();
+      const at = versionRef.current;
       update((prev): OpsActionEntry => ({
+        ...prev,
         intent: TERMINAL.has(response.result) ? null : request,
         pending: false,
         outcome: { kind: "result", response },
-        acceptedFor: response.result === "accepted" && !dryRun ? allowed : prev.acceptedFor,
+        outcomeVersion: at,
+        acceptedLock: response.result === "accepted" && !dryRun && at !== undefined
+          ? { version: at, allowedKey: allowedKey(allowed) } : prev.acceptedLock,
       }));
       onResult?.(response, request.actionId);
     } catch {
@@ -67,9 +85,15 @@ function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: stri
     }
   };
 
+  const lock = entry.acceptedLock;
+  const awaitingRefresh = !dryRun && version !== undefined && lock !== null && lock.version === version && lock.allowedKey === allowedKey(allowed);
+  // 토큰이 바뀐 뒤의 확정 결과는 앞 스냅샷의 것이라 보이지 않는다(확정 전 의도·네트워크 오류는 그대로 보인다).
+  const staleOutcome = version !== undefined && entry.intent === null && !entry.pending && entry.outcome?.kind === "result"
+    && entry.outcomeVersion !== version;
   return {
     ...entry,
-    awaitingRefresh: !dryRun && entry.acceptedFor === allowed,
+    outcome: staleOutcome ? null : entry.outcome,
+    awaitingRefresh,
     send: (request: OpsActionRunRequest) => attempt(request, () => run(request)),
     check: (request: OpsActionRunRequest) => attempt(request, () => checkStatus(request.actionId)),
   };
@@ -146,9 +170,11 @@ function buildRequest(action: string, { reason, confirm_text }: ConfirmPayload, 
   return request;
 }
 
-export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, disabledReasonDisplay = "visible", className }: ActionButtonProps) {
+export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", className }: ActionButtonProps) {
   const ids = React.useId();
-  const { intent, pending, outcome, awaitingRefresh, send, check } = useActionIntent(allowed, Boolean(dryRun), stateKey, run, checkStatus, onResult);
+  const contextVersion = useOpsSnapshotVersion();
+  const version = snapshotVersion !== undefined ? snapshotVersion : contextVersion;
+  const { intent, pending, outcome, awaitingRefresh, send, check } = useActionIntent(allowed, Boolean(dryRun), stateKey, version, run, checkStatus, onResult);
   const disabledReason = allowed.disabled_reason ?? null;
   const reasonId = `${ids}-reason`;
   const statusId = `${ids}-status`;

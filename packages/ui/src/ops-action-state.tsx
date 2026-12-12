@@ -32,17 +32,33 @@ export type OpsActionEntry = {
   intent: OpsActionIntentRequest | null;
   pending: boolean;
   outcome: OpsActionOutcome | null;
-  /** `accepted`를 받은 시점의 서버 동작 항목. 같은 항목이 그대로면 새 스냅샷 전까지 다시 실행하지 않는다. */
-  acceptedFor: unknown;
+  /**
+   * `accepted`를 받은 시점의 스냅샷 토큰과 서버 동작 항목 내용. 같은 토큰·같은 내용이면 새 스냅샷 전까지 다시 실행하지
+   * 않는다(객체 참조가 아니라 내용으로 비교 — react-query 구조 공유가 같은 객체를 돌려줘도 토큰이 바뀌면 풀린다).
+   */
+  acceptedLock: { version: OpsSnapshotVersion; allowedKey: string } | null;
+  /** 마지막 결과를 받은 시점의 스냅샷 토큰. 토큰이 바뀐 뒤의 확정 결과는 보이지 않는다(낡은 "거부됨" 등). */
+  outcomeVersion: OpsSnapshotVersion | undefined;
+  /** 마지막 갱신 시각(ms, 저장소 정리용). */
+  updatedAt: number;
 };
 
-export const OPS_ACTION_EMPTY_ENTRY: OpsActionEntry = Object.freeze({ intent: null, pending: false, outcome: null, acceptedFor: null });
+/** 스냅샷 토큰(`meta.generated_at` 등). 화면이 내려 준다. 없으면(undefined) 반영 대기 잠금을 쓰지 않는다. */
+export type OpsSnapshotVersion = string | number | null;
+
+export const OPS_ACTION_EMPTY_ENTRY: OpsActionEntry = Object.freeze({
+  intent: null, pending: false, outcome: null, acceptedLock: null, outcomeVersion: undefined, updatedAt: 0,
+});
+
+/** 저장소가 보관하는 확정(의도 없음) 항목 수 상한. 넘으면 오래된 것부터 지운다. */
+export const OPS_ACTION_STORE_MAX_SETTLED = 200;
 
 export interface OpsActionStateStore {
   getEntry(key: string): OpsActionEntry;
   updateEntry(key: string, update: (entry: OpsActionEntry) => OpsActionEntry): void;
   getDraft(key: string): unknown;
   setDraft(key: string, value: unknown): void;
+  deleteDraft(key: string): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -56,13 +72,22 @@ export function createOpsActionStateStore(): OpsActionStateStore {
   return {
     getEntry: (key) => entries.get(key) ?? OPS_ACTION_EMPTY_ENTRY,
     updateEntry(key, update) {
-      entries.set(key, update(entries.get(key) ?? OPS_ACTION_EMPTY_ENTRY));
+      entries.set(key, { ...update(entries.get(key) ?? OPS_ACTION_EMPTY_ENTRY), updatedAt: Date.now() });
+      // 확정된 항목만 오래된 순으로 지운다(진행 중·재시도 대기 의도는 지우지 않는다).
+      const settled = [...entries].filter(([, entry]) => entry.intent === null && !entry.pending);
+      if (settled.length > OPS_ACTION_STORE_MAX_SETTLED) {
+        settled.sort(([, a], [, b]) => a.updatedAt - b.updatedAt);
+        for (const [old] of settled.slice(0, settled.length - OPS_ACTION_STORE_MAX_SETTLED)) entries.delete(old);
+      }
       emit();
     },
     getDraft: (key) => drafts.get(key),
     setDraft(key, value) {
       drafts.set(key, value);
       emit();
+    },
+    deleteDraft(key) {
+      if (drafts.delete(key)) emit();
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -74,11 +99,27 @@ export function createOpsActionStateStore(): OpsActionStateStore {
 }
 
 const OpsActionStateContext = React.createContext<OpsActionStateStore | null>(null);
+const OpsSnapshotVersionContext = React.createContext<OpsSnapshotVersion | undefined>(undefined);
 
-/** 화면 하나의 동작 상태 저장소. `store`를 주지 않으면 이 Provider 수명 동안 하나를 만든다. */
-export function OpsActionStateProvider({ store, children }: { store?: OpsActionStateStore; children: React.ReactNode }) {
+/**
+ * 화면 하나의 동작 상태 저장소와 스냅샷 토큰. `store`를 주지 않으면 이 Provider 수명 동안 하나를 만든다.
+ * `snapshotVersion`은 화면이 읽은 스냅샷의 토큰(`meta.generated_at` 등)이며 바뀌면 반영 대기 잠금이 풀린다.
+ */
+export function OpsActionStateProvider({ store, snapshotVersion, children }: {
+  store?: OpsActionStateStore;
+  snapshotVersion?: OpsSnapshotVersion;
+  children: React.ReactNode;
+}) {
   const [own] = React.useState(createOpsActionStateStore);
-  return <OpsActionStateContext.Provider value={store ?? own}>{children}</OpsActionStateContext.Provider>;
+  return (
+    <OpsActionStateContext.Provider value={store ?? own}>
+      <OpsSnapshotVersionContext.Provider value={snapshotVersion}>{children}</OpsSnapshotVersionContext.Provider>
+    </OpsActionStateContext.Provider>
+  );
+}
+
+export function useOpsSnapshotVersion(): OpsSnapshotVersion | undefined {
+  return React.useContext(OpsSnapshotVersionContext);
 }
 
 export function useOpsActionStateStore(): OpsActionStateStore | null {

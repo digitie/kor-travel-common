@@ -20,7 +20,7 @@ import { OPS_FAILURE_REASON_LABELS } from "./ops-run-detail.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
-import { OpsActionStateProvider, useOpsActionDraft, useOpsActionEntry, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, useOpsActionDraft, useOpsActionEntry, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -53,6 +53,8 @@ export type FailureInboxProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   jobLabel?: (jobKey: string) => string;
   /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. 기본은 없음(앱 원장). */
   listSources?: readonly string[];
@@ -136,7 +138,7 @@ function Delivery({ item }: { item: OpsFailureSignature }) {
   );
 }
 
-export function FailureInbox({ actionStore, listSources = NO_SOURCES,
+export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SOURCES,
   items, meta, filters, onFiltersChange, hasPrev, onFirst, onNext, pageSize, onPageSize, links, actions,
   jobLabel = identityLabel, height, loading, error, onRetry, className,
 }: FailureInboxProps) {
@@ -218,7 +220,7 @@ export function FailureInbox({ actionStore, listSources = NO_SOURCES,
   );
 
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="failure-inbox" className={cn("grid gap-4", className)}>
       {filterBar}
       <div className="flex flex-wrap items-center justify-between gap-2">

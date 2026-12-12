@@ -15,7 +15,7 @@ import {
   type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
 import { JsonViewer } from "./ops-json.js";
-import { OpsActionStateProvider, useOpsActionDraft, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, useOpsActionDraft, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -30,6 +30,8 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   /** 미리보기 결과(`data.effect`) 표시. 기본은 가린 JSON. */
   renderDryRunPlan?: (item: OpsDatasetItem, effect: Record<string, unknown>) => React.ReactNode;
   /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. 기본은 없음(앱 레지스트리). */
@@ -40,18 +42,26 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
 
 const NO_SOURCES: readonly string[] = [];
 
-type PreviewDraft = { effect: Record<string, unknown> | null } | undefined;
+type PreviewDraft = { effect: Record<string, unknown> | null; fingerprint: string } | undefined;
+
+/** 데이터셋 상태가 바뀌었는지 보는 지문. 바뀌면 앞 미리보기 계획은 낡은 것이라 보이지 않는다. */
+function datasetFingerprint(item: OpsDatasetItem): string {
+  return JSON.stringify([item.state, item.policy.revision, item.actual.last_attempt_at, item.actual.last_success_at, item.consecutive_failures,
+    item.cooldown_until, item.flags]);
+}
 
 function RefreshActions({ item, handlers, renderPlan }: {
   item: OpsDatasetItem;
   handlers?: OpsActionHandlers;
   renderPlan?: DatasetFreshnessProps["renderDryRunPlan"];
 }) {
-  const [preview, setPreview] = useOpsActionDraft<PreviewDraft>(`dataset-preview:${item.dataset_key}`, undefined);
+  const [draft, setPreview] = useOpsActionDraft<PreviewDraft>(`dataset-preview:${item.dataset_key}`, undefined);
   if (!handlers) return null;
+  const fingerprint = datasetFingerprint(item);
+  const preview = draft?.fingerprint === fingerprint ? draft : undefined;
   const target: ActionTarget = { kind: "dataset", id: item.dataset_key };
-  const refresh = item.allowed_actions.find((a) => a.action === "dataset.refresh");
-  const dry = item.dry_run_action ?? null;
+  const refresh = item.allowed_actions.find((a) => a.action === "dataset.refresh" && !a.dry_run);
+  const dry = item.allowed_actions.find((a) => a.action === "dataset.refresh" && a.dry_run) ?? null;
   // 두 버튼이 같은 이유로 막혔으면 이유 문구는 한 번만 보인다(접근성 설명은 둘 다 유지).
   const sameReason = Boolean(refresh?.disabled_reason) && refresh?.disabled_reason === dry?.disabled_reason;
   return (
@@ -64,7 +74,7 @@ function RefreshActions({ item, handlers, renderPlan }: {
         <OpsScreenAction allowed={dry} target={target} handlers={handlers} dryRun label="미리보기(dry-run)"
           description="효과 없이 갱신 계획만 확인합니다." disabledReasonDisplay={sameReason ? "sr-only" : "visible"}
           onResult={(response) => {
-            if (response.result === "accepted" || response.result === "unchanged") setPreview({ effect: response.effect ?? null });
+            if (response.result === "accepted" || response.result === "unchanged") setPreview({ effect: response.effect ?? null, fingerprint });
           }} />
       )}
       {preview && (
@@ -80,7 +90,7 @@ function RefreshActions({ item, handlers, renderPlan }: {
   );
 }
 
-export function DatasetFreshness({ actionStore, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className }: DatasetFreshnessProps) {
+export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className }: DatasetFreshnessProps) {
   const columns = React.useMemo<ColumnDef<OpsDatasetItem>[]>(() => [
     {
       id: "dataset", header: "데이터셋", meta: { rowHeader: true, wrap: true },
@@ -169,7 +179,7 @@ export function DatasetFreshness({ actionStore, items, meta, links, actions, ren
   ], [links, actions, renderDryRunPlan]);
 
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="dataset-freshness" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />

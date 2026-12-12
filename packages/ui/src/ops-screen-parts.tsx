@@ -62,11 +62,11 @@ export function opsActionLabel(action: string): string {
  * 같은 키로 다시 보낼 때 본문이 바뀌면 서버가 `IDEMPOTENCY_KEY_MISMATCH`로 거절하기 때문이다(§4.9).
  */
 /** 화면 저장소의 동작 상태 key(대상·동작·dry-run 여부마다 하나). */
-export function opsActionStateKey(target: ActionTarget, action: string, dryRun?: boolean): string {
-  return JSON.stringify([target.kind, target.id, action, Boolean(dryRun)]);
+export function opsActionStateKey(target: ActionTarget, action: string, dryRun?: boolean, scope?: string): string {
+  return JSON.stringify([scope ?? "", target.kind, target.id, action, Boolean(dryRun)]);
 }
 
-export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, className }: {
+export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, className }: {
   allowed: AllowedAction;
   target: ActionTarget;
   handlers: OpsActionHandlers;
@@ -77,6 +77,8 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
   disabledReasonDisplay?: "visible" | "sr-only";
   /** 화면 내부용 결과 콜백(앱 `handlers.onResult`보다 먼저 부른다). */
   onResult?: (response: OpsActionRunResponse) => void;
+  /** 상태 key를 더 좁히는 범위(예: 코드 위치 — 같은 이름의 대상이 여러 위치에 있을 때). */
+  stateScope?: string;
   className?: string;
 }) {
   const store = useOpsActionStateStore();
@@ -86,7 +88,7 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
     paramsRef.current = params;
   });
   const name = label ?? handlers.label?.(allowed) ?? opsActionLabel(allowed.action);
-  const stateKey = opsActionStateKey(target, allowed.action, dryRun);
+  const stateKey = opsActionStateKey(target, allowed.action, dryRun, stateScope);
   // 멱등 키 하나의 params는 처음 보낸 값으로 고정한다. 저장소가 있으면 행이 다시 그려져도 남는다.
   const pin = (actionId: string): Record<string, unknown> | undefined => {
     const draftKey = `params:${actionId}`;
@@ -109,6 +111,8 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
     <ActionButton allowed={allowed} label={name} run={run} checkStatus={handlers.checkStatus} description={description}
       dryRun={dryRun} stateKey={stateKey} disabledReasonDisplay={disabledReasonDisplay} className={className}
       onResult={(response, actionId) => {
+        // 확정된 의도의 고정 params는 더 쓰지 않는다(저장소가 끝없이 자라지 않게).
+        if (response.result !== "unknown") store?.deleteDraft(`params:${actionId}`);
         onResult?.(response);
         handlers.onResult?.(response, { actionId, action: allowed.action, target, dryRun: Boolean(dryRun) });
       }} />
@@ -116,7 +120,7 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
 }
 
 /** 동작 목록. `only`를 주면 그 동작만, 순서는 서버 목록 순서. 목록에 없는 동작은 그리지 않는다. */
-export function OpsActionBar({ actions, target, handlers, only, exclude, params, describe, className }: {
+export function OpsActionBar({ actions, target, handlers, only, exclude, params, describe, stateScope, className }: {
   actions: readonly AllowedAction[] | null | undefined;
   target: ActionTarget;
   handlers: OpsActionHandlers | undefined;
@@ -124,6 +128,7 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
   exclude?: readonly string[];
   params?: (action: string) => Record<string, unknown> | undefined;
   describe?: (action: string) => React.ReactNode;
+  stateScope?: string;
   className?: string;
 }) {
   if (!handlers || !actions?.length) return null;
@@ -134,8 +139,9 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
   return (
     <div role="group" aria-label="동작" data-slot="ops-action-bar" className={cn("flex flex-wrap items-start gap-2", className)}>
       {visible.map((allowed) => (
-        <OpsScreenAction key={allowed.action} allowed={allowed} target={target} handlers={handlers}
-          params={params?.(allowed.action)} description={describe?.(allowed.action)} />
+        <OpsScreenAction key={`${allowed.action}|${allowed.dry_run ? "dry" : "run"}`} allowed={allowed} target={target} handlers={handlers}
+          dryRun={allowed.dry_run || undefined} label={allowed.dry_run ? `${opsActionLabel(allowed.action)} 미리보기(dry-run)` : undefined}
+          stateScope={stateScope} params={params?.(allowed.action)} description={describe?.(allowed.action)} />
       ))}
     </div>
   );

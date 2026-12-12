@@ -293,13 +293,11 @@ export type OpsDatasetItem = {
   cooldown_until: OpsInstant | null;
   quota: { used: number; limit: number; resets_at: OpsInstant | null } | null;
   completeness: { ratio: number; quarantined_rows: number } | null;
-  allowed_actions: AllowedAction[];
   /**
-   * 미리보기(`dataset.refresh` + `dry_run=true`)의 서버 판정. 설계 §4.9는 dry-run tier를 따로 정하지만(기본 0) 동작 목록
-   * 항목 하나로는 두 tier·두 비활성 이유를 실을 수 없어 별도 칸으로 둔다(설계 미정 — Python 모델 정본화 때 확정).
-   * 없거나 null이면 미리보기 버튼을 그리지 않는다. 클라이언트가 실제 갱신 항목의 tier를 낮춰 쓰지 않는다.
+   * 실제 갱신(`dataset.refresh`)과 미리보기(같은 동작 + `dry_run: true`)는 각자 항목으로 오고 각자 tier·비활성 이유를 갖는다
+   * (§4.9). 미리보기 항목이 없으면 미리보기 버튼을 그리지 않는다.
    */
-  dry_run_action?: AllowedAction | null;
+  allowed_actions: AllowedAction[];
 };
 
 /** `GET {ops}/datasets`의 `data`. */
@@ -334,7 +332,10 @@ export type OpsJobFailureCause = {
   last_seen_at?: OpsInstant | null;
 };
 
-/** 실행별 최대 자원 사용(§6.1 `ops_run_summary`). job 상세 `resource_usage`: 키 없음 = 원천 미제공(구역 숨김), null = 확인 불가. */
+/**
+ * 실행별 최대 자원 사용(§6.1 `ops_run_summary`). job 상세의 `resource_usage_provided`가 거짓(기본)이면 원천 미제공이라
+ * 구역을 그리지 않고, 참인데 `resource_usage`가 null이면 확인 불가다.
+ */
 export type OpsJobResourcePoint = {
   run_id: string;
   started_at: OpsInstant | null;
@@ -357,6 +358,7 @@ export type OpsJobDetail = {
   failure_causes: OpsJobFailureCause[];
   failure_total?: number | null;
   trigger_distribution: Array<{ kind: OpsRunTrigger["kind"]; count: number }>;
+  resource_usage_provided?: boolean;
   resource_usage?: OpsJobResourcePoint[] | null;
   assets: Array<{ asset_key: string; stale?: boolean | null }>;
   allowed_actions: AllowedAction[];
@@ -410,13 +412,19 @@ export type OpsDependencyHealth = {
   reason?: string | null;
 };
 
+/** 개요 카드 key. */
+export type OpsOverviewCardKey =
+  | "open_signatures" | "running_runs" | "stalled_runs" | "sla_exceeded_datasets" | "dependencies" | "host_pressure" | "recent_actions";
+
 /**
- * `GET {ops}/overview`의 `data`. 카드마다 세 상태를 구별한다(§4.7 없음 ≠ 확인 불가):
- * - 키가 없음(`undefined`) — 앱이 그 원천을 제공하지 않는다. 카드를 그리지 않는다(예: 지표 원천이 없는 앱의 `host_pressure`).
- * - `null` — 제공하지만 이번 조회에서 확인하지 못했다. 그 카드만 "확인 불가"(가짜 0 금지, §2.1-3).
+ * `GET {ops}/overview`의 `data`. 앱이 제공하는 카드는 `provided`가 명시한다(키 없음·null로 "미제공"을 표현하지 않는다 —
+ * Pydantic 기본 직렬화는 미설정 값을 null로, `exclude_none`은 키를 지우므로 둘을 구별할 수 없다).
+ * - `provided`에 없는 카드 — 그리지 않는다(예: 지표 원천이 없는 앱의 `host_pressure`, §4.7 없음 ≠ 확인 불가).
+ * - `provided`에 있는데 값이 null(또는 없음) — 이번 조회에서 확인하지 못했다. 그 카드만 "확인 불가"(가짜 0 금지, §2.1-3).
  * - 값 — 정상. `items`는 미리보기용 상위 몇 건이며 `count`가 전체 수다.
  */
 export type OpsOverviewData = {
+  provided: OpsOverviewCardKey[];
   open_signatures?: { count: number; items: Array<Pick<OpsFailureSignature, "signature" | "job_keys" | "count_24h" | "last_seen_at" | "state">> } | null;
   running_runs?: { count: number; items: OpsOverviewRun[] } | null;
   stalled_runs?: { count: number; items: OpsOverviewRun[] } | null;

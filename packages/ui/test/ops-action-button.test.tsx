@@ -39,7 +39,7 @@ describe("동작 버튼", () => {
       return next;
     });
     const checkStatus = vi.fn(async () => ({ result: "unknown" as const }));
-    const { rerender } = render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(screen.getByRole("status").textContent).toContain("요청을 보내지 못했습니다");
@@ -56,10 +56,7 @@ describe("동작 버튼", () => {
     expect(calls.map((c) => c.actionId)).toEqual([calls[0]!.actionId, calls[0]!.actionId, calls[0]!.actionId]);
     expect(calls[1]).toEqual(calls[0]);
 
-    // accepted 뒤에는 같은 allowed 항목이 그대로인 동안 "반영 대기"로 막는다(낡은 목록으로 두 번 보내지 않게).
-    expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
-    expect(screen.getByRole("status").textContent).toContain("반영 대기");
-    rerender(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    // 스냅샷 토큰이 없으면 반영 대기 잠금을 쓰지 않는다(예전 동작).
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeEnabled();
     responses.push({ result: "unchanged", httpStatus: 200 });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
@@ -68,7 +65,7 @@ describe("동작 버튼", () => {
     expect(screen.getByRole("status").textContent).toContain("변경 없음");
   });
 
-  it("결과 확인이 accepted를 돌려주면 새 동작 목록을 받은 뒤에 주 버튼이 다시 켜지고 다음 의도는 새 id다", async () => {
+  it("결과 확인이 확정 결과를 돌려주면 주 버튼이 다시 켜지고 다음 의도는 새 id다", async () => {
     mockUuids();
     const ids: string[] = [];
     const run = vi.fn(async (request: OpsActionRunRequest) => {
@@ -76,13 +73,11 @@ describe("동작 버튼", () => {
       return { result: ids.length === 1 ? ("unknown" as const) : ("accepted" as const) };
     });
     const checkStatus = vi.fn(async () => ({ result: "accepted" as const }));
-    const { rerender } = render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "결과 확인" })); });
     expect(checkStatus).toHaveBeenCalledWith(ids[0]);
-    expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
-    rerender(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
     expect(screen.queryByRole("button", { name: "결과 확인" })).toBeNull();
@@ -90,6 +85,36 @@ describe("동작 버튼", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(ids).toHaveLength(2);
     expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("accepted 뒤 반영 대기는 스냅샷 토큰이 바뀌면 풀린다 — 같은 객체가 그대로 와도(react-query 구조 공유)", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const }));
+    // 서버가 같은 동작을 다시 내려 주고 react-query가 deep-equal 항목을 같은 참조로 유지하는 경우.
+    const allowed = { action: "run.reexecute", tier: 0 as const };
+    const { rerender } = render(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "재실행" })); });
+    expect(screen.getByRole("button", { name: "재실행" })).toBeDisabled();
+    expect(screen.getByRole("status").textContent).toContain("반영 대기");
+    rerender(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "재실행" })).toBeDisabled();
+    rerender(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v2" />);
+    expect(screen.getByRole("button", { name: "재실행" })).toBeEnabled();
+    // 앞 스냅샷의 확정 결과 문구는 지운다.
+    expect(screen.queryByRole("status")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "재실행" })); });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("같은 토큰이어도 서버 동작 항목 내용이 바뀌면 잠금이 풀린다", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const }));
+    const { rerender } = render(<ActionButton allowed={{ action: "failure.mute", tier: 0 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "음소거" })); });
+    rerender(<ActionButton allowed={{ action: "failure.mute", tier: 0 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "음소거" })).toBeDisabled();
+    rerender(<ActionButton allowed={{ action: "failure.mute", tier: 1 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "음소거" })).toBeEnabled();
   });
 
   it("dry-run 결과는 효과 없음 문구이고 반영 대기로 막지 않는다", async () => {

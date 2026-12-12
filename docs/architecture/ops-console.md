@@ -127,7 +127,8 @@
 | `alert` | `open` 열림(destructive) · `acked` 확인함(warning) · `muted` 음소거(neutral) · `resolved` 해소(success) |
 | `delivery` | `sent` 보냄(success) · `failed` 실패(destructive) · `suppressed` 억제(neutral) · `disabled` 꺼짐(neutral) · `pending` 전송 대기(info) |
 | `tick` | `STARTED` 진행 중(info) · `SUCCESS` 성공(success) · `FAILURE` 실패(destructive) · `SKIPPED` 건너뜀(neutral) |
-| `location` | `LOADING` 불러오는 중(info) · `LOADED` 정상(success) · `LOAD_ERROR` 로드 오류(destructive) — `error_code`가 있으면 `LOAD_ERROR` |
+| `location` | `LOADING` 불러오는 중(info) · `LOADED` 정상(success) |
+| `location` 파생 | `LOAD_ERROR` 로드 오류(destructive) — 서버 값이 아니라 `error_code`가 있을 때의 UI 판정(`STALLED`와 같은 파생) |
 | `log_level` | `DEBUG`(neutral) · `INFO`(info) · `WARNING`(warning) · `ERROR`(destructive) · `CRITICAL`(destructive) |
 | `http` | UX-G5.4: 2xx neutral · 3xx info · 4xx warning · 5xx destructive |
 
@@ -242,7 +243,7 @@ Seq          = string  # 10진 bigint (JS 2^53 안전)
 JobKey       = "<code_location>:<job_name>"           # 앱 안에서 유일
 SourceStatus = { name, status: ok|stale|unavailable, checked_at: Instant, reason?: CODE }
 AllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
-                  confirm_phrase?: string, label_key?: string }
+                  confirm_phrase?: string, label_key?: string, dry_run?: bool }
 ```
 
 `disabled_reason`이 null이 아니면 버튼은 보이되 비활성이고 이유를 레지스트리 문구로 보인다. 목록에 없는 동작은 표시하지 않는다.
@@ -435,10 +436,14 @@ AllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
   "consecutive_failures": 2, "cooldown_until": "…",
   "quota": { "used": 9800, "limit": 10000, "resets_at": "…" },
   "completeness": { "ratio": 0.97, "quarantined_rows": 12 },
-  "allowed_actions": [ { "action": "dataset.refresh", "tier": 1, "disabled_reason": "COOLDOWN" } ] }
+  "allowed_actions": [ { "action": "dataset.refresh", "tier": 1, "disabled_reason": "COOLDOWN" },
+                       { "action": "dataset.refresh", "dry_run": true, "tier": 0, "disabled_reason": null } ] }
 ```
 
 데이터셋 레지스트리·신선도 판정·quota 원천은 앱 소유다. common은 이 모양과 상태 어휘만 정한다.
+
+- 미리보기(dry-run)는 실제 실행과 **별도 `allowed_actions` 항목**(`dry_run: true`)으로 오고 각자 tier·`disabled_reason`을 갖는다(대기 시간 중에도 미리보기는 열려 있을 수 있다). 미리보기 항목이 없으면 UI는 미리보기를 그리지 않는다. UI는 실제 실행 항목의 tier를 낮춰 미리보기에 쓰지 않는다.
+- 개요(`GET {ops}/overview`)·job 상세의 "앱이 제공하지 않는 카드·구역"은 null이나 키 없음으로 표현하지 않는다. Pydantic 기본 직렬화는 미설정 값을 null로, `exclude_none`은 키를 지우므로 "미제공"과 "확인 불가"를 가를 수 없다. 개요는 `provided`(카드 key 목록), job 상세 자원 구역은 `resource_usage_provided`(기본 false)로 명시한다. 제공하는데 값이 null이면 그 카드만 확인 불가다. 모양은 UI 임시 정본 `ops-contract-pipeline.ts`이고 `ops.models` 정본화 때 옮긴다.
 
 ### 4.9 동작(actions)
 
@@ -490,10 +495,10 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `schedule.reset` | 2 | override를 코드 기본값으로 |
 | `sensor.start`·`sensor.stop` | 1 | |
 | `location.reload` | 2 | |
-| `failure.ack` | 0 | `params.memo` |
+| `failure.ack` | 0 | `params.memo`(선택, 500자 이하 — 서버도 검사, 가린 뒤 저장) |
 | `failure.mute` | 2 | `params.hours` 기본 24, 최대 168 |
 | `failure.unmute` | 0 | |
-| `dataset.refresh` | 1(dry-run 0) | `dry_run=true`면 효과 없이 계획만 |
+| `dataset.refresh` | 1(dry-run 0) | `dry_run=true`면 효과 없이 계획만(`data.effect`). 미리보기는 `dry_run: true` 항목이 따로 오며 서버는 `dry_run=true` 요청을 **그 항목의 tier·`disabled_reason`으로** 판정한다(§4.8a) |
 
 ### 4.10 Dagster 명명 operation 프록시
 
@@ -931,7 +936,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 11. (외부 선행: DB 관리자) Manager가 앱 DB마다 `ops_monitor` 스키마·모니터 역할 소유 `SECURITY DEFINER` 함수(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 runtime 역할에 EXECUTE만 준다. 앱 역할은 모니터 역할 구성원이 아니며 앱 migration은 존재만 확인한다(§7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
 12. 공용 운영 Telegram bot token·chat id(Q4)를 비밀로 주입하고 실패 서명 경보 켜기.
 13. 보존 job에 `purge_older_than` 등록.
-14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험.
+14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험. 목록 화면의 `listSources`(그 목록을 채우는 `meta.sources` 이름)를 넘긴다 — `DatasetFreshness`·`FailureInbox`는 기본이 빈 목록(앱 원장·레지스트리)이라 넘기지 않으면 원천 확인 불가 때도 빈 목록이 "없음"으로 보인다. 동작 `onResult`에서 `accepted`면 스냅샷을 다시 읽는다(반영 대기 해제 — `meta.generated_at`이 바뀌어야 풀린다).
 15. 라이브 e2e: 연결·재연결·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구.
 
 ### 13.2 Concierge 채택 메모(2026-12-12 조사, concierge `origin/main` `612c1cb`)

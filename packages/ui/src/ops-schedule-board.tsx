@@ -15,7 +15,7 @@ import {
   OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsEmptyMessage,
   type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
-import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -32,6 +32,8 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   jobLabel?: (jobKey: string) => string;
   /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. */
   listSources?: readonly string[];
@@ -40,6 +42,11 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
   height?: React.CSSProperties["height"];
   className?: string;
 };
+
+/** 같은 이름의 스케줄이 여러 코드 위치에 있을 수 있어 행·동작 상태를 코드 위치(`job_key` 접두)로 나눈다. */
+function scheduleScope(item: OpsScheduleItem): string {
+  return item.job_key?.split(":")[0] ?? "";
+}
 
 const DAGSTER_SOURCES: readonly string[] = ["dagster"];
 const NO_LABELS: Readonly<Record<string, string>> = {};
@@ -80,7 +87,7 @@ function Holds({ holds, reasonLabels }: { holds: readonly OpsScheduleHold[]; rea
   );
 }
 
-export function ScheduleBoard({ actionStore, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
+export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
   const columns = React.useMemo<ColumnDef<OpsScheduleItem>[]>(() => [
     {
       id: "name", header: "이름", meta: { rowHeader: true, wrap: true },
@@ -131,14 +138,14 @@ export function ScheduleBoard({ actionStore, listSources = DAGSTER_SOURCES, item
       cell: ({ row }) => {
         const item = row.original;
         const target: ActionTarget = { kind: item.kind, id: item.name };
-        return <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions}
+        return <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} stateScope={scheduleScope(item)}
           describe={(action) => action.endsWith(".reset") ? "운영 override를 지우고 코드 기본값으로 되돌립니다." : undefined} />;
       },
     },
   ], [links, actions, jobLabel, holdReasonLabels]);
 
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="schedule-board" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
@@ -147,7 +154,7 @@ export function ScheduleBoard({ actionStore, listSources = DAGSTER_SOURCES, item
       {items === null ? (
         <OpsScreenFallback slot="schedule-board" loading={loading} error={error} onRetry={onRetry} />
       ) : (
-        <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${item.name}`} ariaLabel="스케줄·센서 표"
+        <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${scheduleScope(item)}:${item.name}`} ariaLabel="스케줄·센서 표"
           containerRole="region" containerAriaLabel="스케줄·센서 표" tableSlot="schedule-board-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
           rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined } as React.ComponentProps<"tr">)}

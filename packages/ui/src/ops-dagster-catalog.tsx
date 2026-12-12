@@ -14,7 +14,7 @@ import {
   OPS_TONE_FILL, OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, opsEmptyMessage, formatCount, formatRatio,
   type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
-import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
+import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -34,6 +34,8 @@ export type DagsterCatalogProps = OpsScreenStateProps & {
   actions?: OpsActionHandlers;
   /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
   actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
   /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. */
   listSources?: readonly string[];
   /** 표 높이(가상 스크롤). 기본은 내용 높이. */
@@ -112,7 +114,7 @@ function LocationHeader({ location, actions, handlers }: {
   );
 }
 
-export function DagsterCatalog({ actionStore, listSources = DAGSTER_SOURCES, data, meta, links, locationActions, actions, height, loading, error, onRetry, className }: DagsterCatalogProps) {
+export function DagsterCatalog({ actionStore, snapshotVersion, listSources = DAGSTER_SOURCES, data, meta, links, locationActions, actions, height, loading, error, onRetry, className }: DagsterCatalogProps) {
   const rows = React.useMemo<Row[]>(
     () => (data?.locations ?? []).flatMap((location) => location.jobs.map((job) => ({ location: location.name, job }))),
     [data],
@@ -162,7 +164,7 @@ export function DagsterCatalog({ actionStore, listSources = DAGSTER_SOURCES, dat
     return <div data-slot="dagster-catalog" className={className}><OpsScreenFallback slot="dagster-catalog" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
   return (
-    <OpsActionStateProvider store={actionStore}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="dagster-catalog" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
