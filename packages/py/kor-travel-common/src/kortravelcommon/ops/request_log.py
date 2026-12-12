@@ -13,13 +13,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 import random
+import re
 import time
+import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from .calllog import CallSink, request_id_var
-from .request_id import actor_var
+from .calllog import CallSink
+from .context import actor_var, request_id_var
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
@@ -30,6 +32,17 @@ __all__ = ["RequestLogMiddleware", "request_log_writer", "should_record"]
 
 _KST = timezone(timedelta(hours=9), "KST")
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+
+
+def _text(value: Any) -> str | None:
+    return None if value is None else str(value)[:200]
+
+
+def _code(value: Any) -> str | None:
+    return value if isinstance(value, str) and _CODE.match(value) else None
 
 
 def should_record(
@@ -44,11 +57,11 @@ def request_log_writer(engine: AsyncEngine, cfg: LedgerConfig) -> Any:
     from sqlalchemy import text
 
     sql = text(
-        f"INSERT INTO {cfg.q('ops_request_log')} (request_id, at, method, route, status, "
-        "duration_ms, actor, client, bytes_out, error_code) VALUES (:request_id, "
+        f"INSERT INTO {cfg.q('ops_request_log')} (request_log_id, request_id, at, method, route, "
+        "status, "
+        "duration_ms, actor, client, bytes_out, error_code) VALUES (:request_log_id, :request_id, "
         "CAST(CAST(:at AS text) AS timestamptz), :method, :route, :status, :duration_ms, "
-        ":actor, :client, "
-        ":bytes_out, :error_code)"
+        ":actor, :client, :bytes_out, :error_code) ON CONFLICT (request_log_id) DO NOTHING"
     )
 
     async def write(records: list[dict[str, Any]]) -> None:
@@ -125,15 +138,16 @@ class RequestLogMiddleware:
         state = scope.get("state") or {}
         self.sink.submit(
             {
+                "request_log_id": "r_" + uuid.uuid4().hex,  # 재시도가 중복 행을 만들지 않게
                 "request_id": state.get("request_id") or request_id_var.get() or "-",
                 "at": datetime.fromtimestamp(wall, _KST).isoformat(timespec="milliseconds"),
                 "method": method,
                 "route": template,
                 "status": status,
                 "duration_ms": duration_ms,
-                "actor": state.get("actor") or actor_var.get(),
+                "actor": _text(state.get("actor") or actor_var.get()),
                 "client": self._client(scope),
                 "bytes_out": bytes_out,
-                "error_code": state.get("ops_error_code"),
+                "error_code": _code(state.get("ops_error_code")),
             }
         )

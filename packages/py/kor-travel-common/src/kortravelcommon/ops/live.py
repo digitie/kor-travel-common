@@ -1050,7 +1050,8 @@ async def _deny(ws: WebSocket) -> None:
 # 라우터 -------------------------------------------------------------------------
 def _request_id(request: Request) -> str:
     """M4.1: UUID v4/v7 또는 ULID만 재사용하고 아니면 발급한다."""
-    rid = getattr(request.state, "request_id", None) or request.headers.get("x-request-id")
+    # RequestIdMiddleware가 정한 값만 쓴다(없으면 발급 — 수신 헤더를 정책 없이 믿지 않는다).
+    rid = getattr(request.state, "request_id", None)
     if is_valid_request_id(rid):
         return rid
     return str(uuid.uuid4())

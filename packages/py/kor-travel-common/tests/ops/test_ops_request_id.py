@@ -67,7 +67,7 @@ def test_m41_format(value, ok) -> None:
 
 
 def test_reuses_trusted_valid_id_and_replaces_response_header() -> None:
-    app, sink = _app()
+    app, sink = _app(trust_incoming=True)
     with TestClient(app) as client:
         r = client.get("/v1/ops/runs/r1", headers={"X-Request-ID": UUID7})
         assert r.headers["x-request-id"] == UUID7 and r.json()["rid"] == UUID7
@@ -82,14 +82,14 @@ def test_untrusted_peer_gets_fresh_id() -> None:
     with TestClient(app) as client:  # TestClient peer = testclient
         r = client.get("/v1/ops/runs/r1", headers={"X-Request-ID": UUID7})
         assert r.headers["x-request-id"] != UUID7
-    app, _ = _app(trust_incoming=False)
+    app, _ = _app()  # 기본은 믿지 않는다(리뷰 A-12)
     with TestClient(app) as client:
         assert client.get("/v1/ops/runs/r1",
                           headers={"X-Request-ID": UUID7}).headers["x-request-id"] != UUID7
 
 
 def test_websocket_and_log_filter() -> None:
-    app, _ = _app()
+    app, _ = _app(trust_incoming=True)
     with TestClient(app) as client, client.websocket_connect(
         "/ws", headers={"X-Request-ID": ULID}
     ) as ws:

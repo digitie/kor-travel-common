@@ -58,3 +58,4 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 - [공용 운영 콘솔 설계](../architecture/ops-console.md) §5·§6·§13(P0 수용 기준).
 - 구현 task는 이 ADR 승인 뒤 연다(common P0, Map·PinVi P1, 나머지 P2).
 - 승인 전에는 어느 저장소도 이 프로토콜을 구현하지 않는다.
+- 2026-12-12: common P0는 [T-320](../tasks/T-320-ops-console-p0-primitives.md)(PR #114)로 구현됐다. 결정 2의 "ticket은 별도 task"는 조정자 범위 결정으로 T-320에 포함했다(처분: 설계 §5.2-7).

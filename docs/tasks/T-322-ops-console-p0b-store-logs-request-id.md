@@ -25,13 +25,13 @@
 
 1. `ops.request_id`: 순수 ASGI `RequestIdMiddleware`(`trust_incoming` — bool 또는 peer 판정 callable), `current_request_id()`, logging `RequestIdLogFilter`.
 2. `ops.store`: `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL 생성기와 권한.
-3. `ops.actions.ActionStore`: `ops_action(actor, action_id)` UNIQUE, `in_progress` lease 60초, 같은 키 동시 요청 409 `IDEMPOTENCY_IN_PROGRESS`, 본문 불일치 409 `IDEMPOTENCY_KEY_MISMATCH`, 같은 상태 재생(`Idempotency-Replayed: true`), lease 만료 → `unknown`, `rejected` 미저장, 다른 actor 키는 보이지 않음, 완료와 원장 `action` 이벤트를 한 transaction으로.
+3. `ops.action_store.ActionStore`: `ops_action(actor, action_id)` UNIQUE, `in_progress` lease 60초, 같은 키 동시 요청 409 `IDEMPOTENCY_IN_PROGRESS`, 본문 불일치 409 `IDEMPOTENCY_KEY_MISMATCH`, 같은 상태 재생(`Idempotency-Replayed: true`), lease 만료 → `unknown`, `rejected` 미저장, 다른 actor 키는 보이지 않음, 완료와 원장 `action` 이벤트를 한 transaction으로.
 4. `ops.log_handler.OpsLogHandler`(기본 `WARNING`, 비동기 배치 INSERT + 같은 transaction의 `log.tail` 이벤트), `ops.request_log.RequestLogMiddleware`(오류·느린 요청·쓰기 전부, 나머지 GET 표본).
 5. ticket(ADR-015 인증 프리미티브) 처분을 [T-312](T-312-auth-core-primitives.md)에 기록한다.
 
 ## 범위 밖
 
-앱 채택(P1), 화면, `ops_failure_*`·`ops_run_summary`·`ops_alert_delivery` 표(브리지 콜백 소비자 몫, P1), Telegram 전달기.
+scheme 없는 상대 경로 query(`/v1/x?key=…`)의 가림 — redaction.json·TS 동등성 변경이라 후속(리뷰 B-8, P3). 앱 채택(P1), 화면, `ops_failure_*`·`ops_run_summary`·`ops_alert_delivery` 표(브리지 콜백 소비자 몫, P1), Telegram 전달기.
 
 ## 수용 기준
 

@@ -517,7 +517,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 4. **검증 순서**(accept 전): `Origin` ∈ 앱 허용 목록이 아니면 **accept하지 않고 HTTP 403으로 거절**한다(인증 전 자원 소모 방지) → ticket 서명·`aud`·`exp`·`origin` 일치 → nonce 1회 사용(`ops_live_ticket_claim(nonce_sha256 PK, expires_at)` INSERT `ON CONFLICT DO NOTHING`, 프로세스 간 공유) → scope 확인. ticket 실패는 accept 뒤 즉시 close(브라우저가 1006 대신 실제 코드를 보게, Map 현행 0.25초 settle 유지). 인증 전 연결은 별도 상한(프로세스당 20, handshake 5초 timeout)을 두고, REPEATABLE READ 재전송 동시 실행은 프로세스 semaphore(기본 4)로 제한한다.
 5. **연결 수명**: ticket은 연결 시점에만 쓴다. 연결은 최대 15분(`lease`)이며 끝나면 서버가 `bye{reason:"reauth"}` 뒤 4000으로 닫는다. 클라이언트는 새 ticket으로 즉시 재연결하고 `since`로 이어 받는다(§5.6). 세션 철회는 늦어도 lease 안에 반영된다 — **철회된 세션이 최대 15분 동안 이미 연 연결로 `ops:logs` 이벤트를 더 받을 수 있다는 위험을 받아들인다**(가린 데이터뿐이고, 앱이 철회 즉시 그 주체의 연결을 끊는 훅을 두면 줄어든다). Map 현행(60초마다 재연결·재개 없음)을 대체한다.
 6. **scope**: §10.1 표 하나가 REST·polling·WS에 함께 적용된다. 동작 권한은 WS와 무관하다(REST가 판정). 서비스 토큰(PinVi → Map `ops:read`)은 WS를 쓰지 않는다.
-7. ticket 발급기·검증기는 [ADR-015](../adr/015-common-shared-systems-scope.md) 3·6항의 인증 프리미티브다. 별도 구현 task·공개 API 계약 시험·CHANGELOG breaking 판정·2인 리뷰를 거치고 [T-312](../tasks/T-312-auth-core-primitives.md)와 맞춘다.
+7. ticket 발급기·검증기는 [ADR-015](../adr/015-common-shared-systems-scope.md) 3·6항의 인증 프리미티브다. 별도 구현 task·공개 API 계약 시험·CHANGELOG breaking 판정·2인 리뷰를 거치고 [T-312](../tasks/T-312-auth-core-primitives.md)와 맞춘다. **2026-12-12 예외(조정자 범위 결정)**: 별도 task 대신 [T-320](../tasks/T-320-ops-console-p0-primitives.md)에 포함해 구현했다 — 공개 계약 시험은 Python·TS 공용 벡터, Breaking 판정은 CHANGELOG py 0.1.0.dev7 절(없음 — 새 extra), 2인 리뷰는 [T-320 기록](../reviews/adversarial/2026-12-12-ops-console-p0.md)이 맡는다. T-312는 착수 때 이 형식을 입력으로 삼는다.
 
 ### 5.3 메시지
 

@@ -25,12 +25,7 @@
 
 ## 운영 WS ticket(T-320)과의 관계
 
-운영 콘솔 WS ticket(`kortravelcommon.ops.ticket`·`@kor-travel/ui/ops-ticket`, 형식 `kt1.<b64url(payload)>.<b64url(HMAC-SHA256)>`)은 ADR-015 3·6항의 인증 프리미티브다. 조정자 범위 결정(2026-12-12)으로 이 task를 기다리지 않고 [T-320](T-320-ops-console-p0-primitives.md)에 포함해 출시했고, 처분은 다음과 같다([T-322](T-322-ops-console-p0b-store-logs-request-id.md)에서 기록).
-
-- 공개 API 계약 시험: Python 발급·검증과 TS 발급기가 공용 벡터(`packages/py/kor-travel-common/tests/ops/ticket_vectors.json`)에서 같은 바이트를 낸다(양쪽 CI).
-- CHANGELOG 분류: 새 extra·새 subpath라 Breaking 없음(py 0.1.0.dev7·ui 0.2.10).
-- 2인 리뷰: [T-320 리뷰 기록](../reviews/adversarial/2026-12-12-ops-console-p0.md)(위조·재전송·교차 origin·비 ASCII·nonce 길이).
-- 이 task가 착수되면 ticket 형식·키 길이(32바이트 이상)·시계 오차(5초)·TTL(최대 60초)을 공용 인증 코어의 입력으로 삼고, 형식을 바꾸려면 새 접두(`kt2.`)와 CHANGELOG Breaking·이관 절을 둔다.
+운영 콘솔 WS ticket은 이 task를 기다리지 않고 T-320에 포함해 구현했다. 처분과 근거는 [설계 §5.2-7](../architecture/ops-console.md#52-인증)이 정본이다. 이 task는 착수 때 그 형식을 입력으로 삼는다.
 
 ## 범위 밖
 

@@ -5,8 +5,9 @@
 - 순수 ASGI `RequestIdMiddleware`: 수신 `X-Request-ID`가 M4.1 형식(UUID v4/v7·ULID)이고
   그 요청을 믿을 때(`trust_incoming`)만 재사용하고, 아니면 UUID v4를 발급한다. 응답 헤더
   `X-Request-ID`·`scope["state"]["request_id"]`·contextvar에 같은 값을 둔다.
-- `trust_incoming`은 bool 또는 `scope → bool` callable이다. 브라우저가 고른 값으로 남의 타임라인을
-  섞지 못하게, 믿을 peer(BFF·서비스 호출자)만 참으로 둔다(§9.1 "타임라인 오염 방지").
+- `trust_incoming`은 bool 또는 `scope → bool` callable이고 **기본은 False**(서버 발급)다.
+  브라우저가 고른 값으로 남의 타임라인을 섞지 못하게 믿을 peer(서비스 호출자)만 참으로 둔다
+  (§9.1). 브라우저 값을 그대로 넘기는 BFF는 운영 타임라인용으로 자기 ID를 발급해 보내야 한다.
 - `RequestIdLogFilter`: 로그 레코드에 `request_id`를 붙인다(로깅 설정은 앱 소유, ADR-023 결정 3).
 
 호출 로그(`ops.calllog`)·로그 handler가 같은 contextvar를 읽는다.
@@ -14,14 +15,13 @@
 
 from __future__ import annotations
 
-import contextvars
 import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
-from .calllog import request_id_var
+from .context import actor_var, request_id_var
 
 __all__ = [
     "REQUEST_ID_HEADER",
@@ -37,11 +37,6 @@ _VALID = re.compile(
     r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
     r"|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
 )
-
-actor_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
-    "kt_ops_actor", default=None
-)
-"""앱이 인증 뒤 설정하는 불투명 사용자 id(이메일 아님). 로그·요청 로그가 읽는다."""
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -64,7 +59,7 @@ class RequestIdMiddleware:
         self,
         app: ASGIApp,
         *,
-        trust_incoming: bool | Callable[[Scope], bool] = True,
+        trust_incoming: bool | Callable[[Scope], bool] = False,
         generator: Callable[[], str] = lambda: str(uuid.uuid4()),
     ) -> None:
         self.app = app

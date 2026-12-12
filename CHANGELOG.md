@@ -15,9 +15,9 @@
 
 ### 추가(py, P0b — T-322)
 
-- `kortravelcommon.ops.request_id`: 순수 ASGI `RequestIdMiddleware`(openapi M4·M4.1 — UUID v4/v7·ULID만 재사용, `trust_incoming` bool 또는 peer 판정 callable, 응답 헤더·`scope["state"]`·contextvar), `current_request_id`, `RequestIdLogFilter`, `actor_var`. T-307의 request-id 절반(ADR-023 결정 1)이며 지표 절반은 공유하지 않는다.
-- `ops.store`: `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL 생성기(`store_upgrade_sql(LedgerConfig)`)·권한(runtime INSERT·SELECT, 로그 삭제는 `maintenance_roles`)·`call_log_writer`.
-- `ops.action_store.ActionStore`: `ops_action(actor, action_id)` 멱등 — `begin`(new·replay·in_progress·mismatch, lease 만료 → `unknown` 202 확정), `complete`(결과 + 원장 `action` 이벤트 한 transaction, `rejected`는 미저장), `get`(actor 격리), `reopen_for_recover`. `REPLAY_HEADERS`.
+- `kortravelcommon.ops.request_id`: 순수 ASGI `RequestIdMiddleware`(openapi M4·M4.1 — UUID v4/v7·ULID만 재사용, `trust_incoming` 기본 False·bool 또는 peer 판정 callable, 응답 헤더·`scope["state"]`·contextvar; 상관 키 변수는 표준 라이브러리 `ops.context` 하나), `current_request_id`, `RequestIdLogFilter`, `actor_var`. T-307의 request-id 절반(ADR-023 결정 1)이며 지표 절반은 공유하지 않는다.
+- `ops.store`: `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL 생성기(`store_upgrade_sql(LedgerConfig)`)와 권한 — runtime은 로그 세 표 INSERT·SELECT, `ops_action`은 SELECT·INSERT·DELETE + 상태 열만 UPDATE이고 감사 보호 trigger가 첫 시도 `in_progress` 밖의 삭제와 정해진 밖의 상태 전이를 막는다. 보존 삭제는 `maintenance_roles`. `call_log_writer`.
+- `ops.action_store.ActionStore`: `ops_action(actor, action_id)` 멱등 — `begin`(new·replay·in_progress·mismatch, 시도 토큰, lease 만료 → `unknown` 202 확정), `renew`, `complete`(토큰 fencing, 결과·HTTP 상태 짝 검사, effect 가림, 결과 + 원장 `action` 이벤트 한 transaction, 첫 시도 `rejected`는 미저장·recover 시도 `rejected`는 `unknown` 보존), `get`(actor 격리), `reopen_for_recover`(새 시도, 가린 `params`로 재전송). READ COMMITTED 고정. `REPLAY_HEADERS`.
 - `ops.log_handler.OpsLogHandler`(기본 `WARNING`, 가림, 손실 허용 큐, `ops_log` INSERT와 `log.tail` 이벤트를 한 transaction — `ops_log_writer`), `ops.request_log.RequestLogMiddleware`(오류·느린 요청·쓰기 전부, GET 표본 10%, route 템플릿, client는 HMAC) + `request_log_writer`.
 - `QueueCallSink.submit`은 다른 스레드에서 불러도 된다(깨우기는 이벤트 루프 스레드만).
 
@@ -28,7 +28,7 @@
 
 #### Breaking
 
-없음. 새 extra·새 subpath만 더한다. `bounded_request`의 새 인자는 기본 `None`이다. tokens·toast는 내장 정책 bytes 변화로 patch만 올린다.
+없음. 새 extra·새 subpath만 더한다. 운영 WS ticket(`kt1.`, ADR-015 인증 프리미티브)도 새 공개 API라 Breaking이 아니다(형식을 바꿀 때는 새 접두와 Breaking·이관 절). `bounded_request`의 새 인자는 기본 `None`이다. tokens·toast는 내장 정책 bytes 변화로 patch만 올린다.
 
 ### 이관
 

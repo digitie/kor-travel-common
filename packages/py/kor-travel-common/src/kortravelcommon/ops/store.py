@@ -23,6 +23,10 @@ STORE_TABLES = ("ops_action", "ops_log", "ops_request_log", "ops_call_log")
 
 def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     s = cfg.schema
+    maint_check = " OR ".join(
+        f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
+        for role in cfg.maintenance_roles
+    ) or "false"
     stmts = [
         f"""CREATE TABLE {s}.ops_action (
   id                  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -33,6 +37,8 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   target_id           text        NOT NULL,
   tier                smallint    NOT NULL CHECK (tier BETWEEN 0 AND 3),
   reason              text        NULL,
+  params              jsonb       NOT NULL DEFAULT '{{}}'::jsonb,
+  dry_run             boolean     NOT NULL DEFAULT false,
   request_fingerprint text        NOT NULL,
   request_id          text        NULL,
   state               text        NOT NULL CHECK (state IN ('in_progress', 'done')),
@@ -42,12 +48,43 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   effect              jsonb       NULL,
   reason_code         text        NULL,
   lease_until         timestamptz NULL,
+  attempt             smallint    NOT NULL DEFAULT 1 CHECK (attempt >= 1),
+  attempt_token       uuid        NULL,
+  recovered_request_id text       NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ops_action_actor_key UNIQUE (actor, action_id),
-  CONSTRAINT ops_action_done_has_result CHECK (state <> 'done' OR result IS NOT NULL)
+  CONSTRAINT ops_action_done_has_result CHECK (state <> 'done' OR result IS NOT NULL),
+  CONSTRAINT ops_action_in_progress_shape CHECK (
+    state <> 'in_progress'
+    OR (result IS NULL AND lease_until IS NOT NULL AND attempt_token IS NOT NULL)),
+  CONSTRAINT ops_action_http_status CHECK (http_status IS NULL OR http_status BETWEEN 200 AND 599)
 )""",
         f"CREATE INDEX ops_action_created_idx ON {s}.ops_action (created_at)",
+        # 감사 보호: runtime 역할의 DELETE는 첫 시도 in_progress만, UPDATE는 정해진 상태 전이만.
+        f"""CREATE FUNCTION {s}.ops_action_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.state = 'in_progress' AND OLD.attempt = 1 THEN
+      RETURN OLD;
+    END IF;
+    IF OLD.state = 'done' AND ({maint_check}) THEN
+      RETURN OLD;  -- 보존 삭제(purge_older_than)는 정비 역할만
+    END IF;
+    RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF (OLD.state = 'in_progress' AND NEW.state IN ('in_progress', 'done'))
+     OR (OLD.state = 'done' AND OLD.result = 'unknown') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'ops_action: 허용되지 않는 상태 전이 % → %', OLD.state, NEW.state
+    USING ERRCODE = 'insufficient_privilege';
+END
+$fn$""",
+        f"""CREATE TRIGGER ops_action_guard BEFORE UPDATE OR DELETE ON {s}.ops_action
+  FOR EACH ROW EXECUTE FUNCTION {s}.ops_action_guard()""",
         f"CREATE INDEX ops_action_request_idx ON {s}.ops_action (request_id) "
         "WHERE request_id IS NOT NULL",
         f"""CREATE TABLE {s}.ops_log (
@@ -67,7 +104,7 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
         f"CREATE INDEX ops_log_request_idx ON {s}.ops_log (request_id) "
         "WHERE request_id IS NOT NULL",
         f"""CREATE TABLE {s}.ops_request_log (
-  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  request_log_id text     PRIMARY KEY,
   request_id  text        NOT NULL,
   at          timestamptz NOT NULL,
   method      text        NOT NULL,
@@ -111,7 +148,11 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
         r = f'"{role}"'
         stmts += [
             f"GRANT USAGE ON SCHEMA {s} TO {r}",
-            f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {s}.ops_action TO {r}",
+            f"GRANT SELECT, INSERT, DELETE ON TABLE {s}.ops_action TO {r}",
+            # 감사 열(actor·action·target·reason·fingerprint·request_id)은 바꾸지 못한다.
+            f"GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, "
+            f"attempt, attempt_token, recovered_request_id, updated_at) "
+            f"ON TABLE {s}.ops_action TO {r}",
             f"GRANT SELECT, INSERT ON TABLE {s}.ops_log, {s}.ops_request_log, {s}.ops_call_log "
             f"TO {r}",
         ]
@@ -126,7 +167,9 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
 
 
 def store_downgrade_sql(cfg: LedgerConfig) -> list[str]:
-    return [f"DROP TABLE IF EXISTS {cfg.schema}.{t}" for t in reversed(STORE_TABLES)]
+    return [f"DROP TABLE IF EXISTS {cfg.schema}.{t}" for t in reversed(STORE_TABLES)] + [
+        f"DROP FUNCTION IF EXISTS {cfg.schema}.ops_action_guard()"
+    ]
 
 
 def call_log_writer(engine: Any, cfg: LedgerConfig) -> Any:

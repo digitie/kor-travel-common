@@ -15,13 +15,14 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from .calllog import QueueCallSink, request_id_var, run_id_var
+from .calllog import QueueCallSink
+from .context import actor_var, request_id_var, run_id_var, writing_var
 from .redaction import redact_text, redact_value
-from .request_id import actor_var
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
@@ -31,8 +32,21 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = ["OpsLogHandler", "normalize_level", "ops_log_writer"]
 
 _KST = timezone(timedelta(hours=9), "KST")
-MAX_MESSAGE = 2048
+MAX_MESSAGE_BYTES = 2048
+_EVENT = re.compile(r"^[a-z0-9_.]{1,64}$")
+
+
+def _cut_utf8(text: str, limit: int = MAX_MESSAGE_BYTES) -> str:
+    """UTF-8 바이트 기준 2 KiB(문자 경계 유지, §10)."""
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    return raw[:limit].decode("utf-8", errors="ignore")
 _SKIP_PREFIX = "kortravelcommon.ops"
+
+
+def _str_or_none(value: Any) -> str | None:
+    return None if value is None else str(value)[:200]
 
 
 def normalize_level(levelno: int) -> str:
@@ -60,11 +74,15 @@ def ops_log_writer(engine: AsyncEngine, cfg: LedgerConfig, *, source: str = "sys
         f"INSERT INTO {cfg.q('ops_log')} (log_id, at, level, logger, event, message, request_id, "
         "run_id, actor, detail) VALUES (:log_id, CAST(CAST(:at AS text) AS timestamptz), "
         ":level, :logger, "
-        ":event, :message, :request_id, :run_id, :actor, CAST(:detail AS jsonb))"
+        ":event, :message, :request_id, :run_id, :actor, CAST(:detail AS jsonb)) "
+        "ON CONFLICT (log_id) DO NOTHING"
     )
 
     async def write(records: list[dict[str, Any]]) -> None:
-        rows = [{**r, "detail": json.dumps(r["detail"], ensure_ascii=False)} for r in records]
+        rows = [
+            {**r, "detail": json.dumps(r["detail"], ensure_ascii=False, default=str)}
+            for r in records
+        ]
         events = [
             {
                 "topic": "log.tail",
@@ -95,6 +113,8 @@ class OpsLogHandler(logging.Handler):
         self.dropped_before_start = 0
 
     def start(self, writer: Any, *, batch: int = 100, flush_seconds: float = 0.25) -> None:
+        if self.sink is not None:
+            raise RuntimeError("이미 시작했다.")
         self.sink = QueueCallSink(writer, max_queue=self._max_queue, batch=batch,
                                   flush_seconds=flush_seconds)
         self.sink.start()
@@ -121,18 +141,18 @@ class OpsLogHandler(logging.Handler):
             "log_id": "l_" + uuid.uuid4().hex,
             "at": datetime.fromtimestamp(record.created, _KST).isoformat(timespec="milliseconds"),
             "level": normalize_level(record.levelno),
-            "logger": record.name,
-            "event": event if isinstance(event, str) else None,
-            "message": redact_text(message)[:MAX_MESSAGE],
+            "logger": record.name[:200],
+            "event": event if isinstance(event, str) and _EVENT.match(event) else None,
+            "message": _cut_utf8(redact_text(message)),
             "request_id": request_id_var.get(),
             "run_id": run_id_var.get(),
-            "actor": actor_var.get(),
+            "actor": _str_or_none(actor_var.get()),
             "detail": redact_value(detail) if isinstance(detail, dict) else {},
         }
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.name.startswith(_SKIP_PREFIX):
-            return
+        if record.name.startswith(_SKIP_PREFIX) or writing_var.get():
+            return  # 자기 로그·기록 쓰는 중의 드라이버 로그가 다시 큐로 도는 고리 방지
         try:
             built = self.build_record(record)
         except Exception:

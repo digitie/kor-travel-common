@@ -20,17 +20,23 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import contextvars
 import logging
 import time
 import uuid
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
 import httpx
 
+from .context import (  # noqa: F401 — 하위 호환 재수출(정의는 context 하나)
+    bind_call_context,
+    request_id_var,
+    run_id_var,
+    step_key_var,
+    writing_var,
+)
 from .redaction import redact_text
 
 __all__ = [
@@ -47,38 +53,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger("kortravelcommon.ops.calllog")
-
-request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
-    "kt_ops_request_id", default=None
-)
-run_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
-    "kt_ops_run_id", default=None
-)
-step_key_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
-    "kt_ops_step_key", default=None
-)
-
-
-@contextlib.contextmanager
-def bind_call_context(
-    *, request_id: str | None = None, run_id: str | None = None, step_key: str | None = None
-) -> Iterator[None]:
-    """이 블록 안의 호출 기록에 상관 키를 단다(Dagster 자원·요청 미들웨어가 부른다)."""
-    tokens = [
-        (var, var.set(value))
-        for var, value in (
-            (request_id_var, request_id),
-            (run_id_var, run_id),
-            (step_key_var, step_key),
-        )
-        if value is not None
-    ]
-    try:
-        yield
-    finally:
-        for var, token in reversed(tokens):
-            var.reset(token)
-
 
 class CallSink(Protocol):
     def submit(self, record: dict[str, Any]) -> None:
@@ -282,13 +256,14 @@ class QueueCallSink:
         self._wake: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task[None] | None = None
+        self._closed = False
         self.dropped = 0
         self.written = 0
 
     def submit(self, record: dict[str, Any]) -> None:
         """어느 스레드에서 불러도 된다(deque append). 깨우기는 이벤트 루프 스레드에서만 —
         다른 스레드의 기록은 주기 flush가 가져간다."""
-        if len(self._queue) >= self._max:
+        if self._closed or len(self._queue) >= self._max:
             self.dropped += 1
             return
         self._queue.append(record)
@@ -301,35 +276,65 @@ class QueueCallSink:
                 self._wake.set()
 
     def start(self) -> None:
-        if self._task is None:
+        """두 번 불러도 task는 하나다."""
+        if self._task is None or self._task.done():
+            self._closed = False
             self._loop = asyncio.get_running_loop()
             self._wake = asyncio.Event()
             self._task = asyncio.create_task(self._run(), name="kt-ops-calllog")
 
-    async def stop(self) -> None:
+    async def stop(self, *, timeout: float = 5.0) -> None:
+        """남은 기록을 비우고 멈춘다. 멈춘 뒤 제출은 `dropped`로 센다."""
+        self._closed = True
         task, self._task = self._task, None
         if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            if self._wake is not None:
+                self._wake.set()
+            try:
+                await asyncio.wait_for(task, timeout=timeout)
+            except (TimeoutError, asyncio.CancelledError):
+                pass
         await self.flush()
 
     async def flush(self) -> None:
-        while self._queue:
-            records = [self._queue.popleft() for _ in range(min(self._batch, len(self._queue)))]
-            for attempt in range(2):
-                try:
-                    await self._writer(records)
-                    self.written += len(records)
-                    break
-                except Exception:
-                    if attempt == 1:
-                        self.dropped += len(records)
-                        logger.warning("호출 기록 %d건을 버림", len(records), exc_info=True)
+        token = writing_var.set(True)
+        try:
+            while self._queue:
+                n = min(self._batch, len(self._queue))
+                records = [self._queue.popleft() for _ in range(n)]
+                for attempt in range(2):
+                    try:
+                        await self._writer(records)
+                        self.written += len(records)
+                        break
+                    except asyncio.CancelledError:
+                        self._queue.extendleft(reversed(records))  # 취소돼도 잃지 않는다
+                        raise
+                    except Exception:
+                        if attempt == 1:
+                            await self._write_one_by_one(records)
+        finally:
+            writing_var.reset(token)
+
+    async def _write_one_by_one(self, records: list[dict[str, Any]]) -> None:
+        """묶음이 두 번 실패하면 한 건씩 — 직렬화 불가 기록 하나가 묶음 전체를 버리지 않게."""
+        if len(records) == 1:
+            self.dropped += 1
+            logger.warning("기록 1건을 버림", exc_info=True)
+            return
+        for record in records:
+            try:
+                await self._writer([record])
+                self.written += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.dropped += 1
+                logger.warning("기록 1건을 버림", exc_info=True)
 
     async def _run(self) -> None:
         assert self._wake is not None
-        while True:
+        while not self._closed:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), timeout=self._flush)
             self._wake.clear()

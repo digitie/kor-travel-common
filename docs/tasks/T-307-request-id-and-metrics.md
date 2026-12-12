@@ -7,6 +7,8 @@
 
 ## 목표
 
+> 2026-12-12: request-id 절반은 ADR-023 결정 1에 따라 [T-322](T-322-ops-console-p0b-store-logs-request-id.md)가 `kortravelcommon.ops.request_id`(extra `ops`)로 구현했다. 이 task에 남는 것은 지표 절반(C3)뿐이며 ADR-020 #8대로 공유하지 않는 결정이 유지된다.
+
 요청 ID 정책이 서버 발급 강제(ktdm)·클라이언트 수용(ktw·pinvi)·없음(kta·ktc)으로 갈리고([be §2.3](../survey/cross/backend.md)), HTTP 메트릭은 5개 구현이 같은 세 지표를 만들면서 접두 6종·경로 라벨 2종·상태 라벨 3종·미매칭 센티널 4종을 쓴다([be §2.4](../survey/cross/backend.md)). 이 task는 `[api]` extra에 (1) 순수 ASGI `RequestIdMiddleware`(형식 검증·`trust_incoming` 옵션·contextvar·logging Filter·structlog 선택 훅)와 (2) `HttpMetrics`(접두 인자, 표준 라벨 `method,route,status_code`, 미매칭 센티널, multiprocess, `/metrics` 엔드포인트 헬퍼)를 넣는다. 접두·헤더 이름은 인자이며 앱 소유다.
 
 ## 고정 결정
