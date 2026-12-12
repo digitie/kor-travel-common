@@ -72,8 +72,8 @@ STEP_EVENT_STATUS = {
 
 OPERATIONS: Mapping[str, str] = {
     "KtOpsRunsUpdatedSince": """
-query KtOpsRunsUpdatedSince($filter: RunsFilter!, $limit: Int!) {
-  runsOrError(filter: $filter, limit: $limit) {
+query KtOpsRunsUpdatedSince($filter: RunsFilter!, $cursor: String, $limit: Int!) {
+  runsOrError(filter: $filter, cursor: $cursor, limit: $limit) {
     __typename
     ... on Runs {
       results {
@@ -380,28 +380,32 @@ class DagsterBridge:
 
     # 한 주기 -----------------------------------------------------------------
     async def _fetch_runs(self, since: float) -> list[BridgeRun]:
-        """`updatedAfter`로 갱신 run을 읽는다. 응답은 최신순이라 상한에 잘리면 `updatedBefore`로
-        더 옛 쪽을 이어 읽는다(주기당 `max_run_pages`쪽). 그래도 남으면 cursor를 읽은 가장 옛
-        값까지만 올린다(`_truncated_floor`)."""
+        """`updatedAfter`로 갱신 run을 읽는다. Dagster 응답은 run id(생성) 역순이므로 상한에
+        잘리면 마지막 runId를 `cursor`로 넘겨 다음 쪽을 읽는다(주기당 `max_run_pages`쪽).
+        그래도 남으면 cursor 전진을 읽은 가장 옛 updateTime까지로 막는다(`_truncated_floor`)."""
         runs: dict[str, BridgeRun] = {}
         self._truncated_floor = None
         for location in self.code_locations:
-            before: float | None = None
+            cursor: str | None = None
+            seen_times: list[float] = []
             for page in range(self.max_run_pages):
-                flt: dict[str, Any] = {
-                    "updatedAfter": since,
-                    "tags": [{"key": CODE_LOCATION_TAG, "value": location}],
+                variables: dict[str, Any] = {
+                    "filter": {
+                        "updatedAfter": since,
+                        "tags": [{"key": CODE_LOCATION_TAG, "value": location}],
+                    },
+                    "limit": self.runs_limit,
                 }
-                if before is not None:
-                    flt["updatedBefore"] = before
-                data = await self.graphql.execute(
-                    "KtOpsRunsUpdatedSince", {"filter": flt, "limit": self.runs_limit}
-                )
+                if cursor is not None:
+                    variables["cursor"] = cursor
+                data = await self.graphql.execute("KtOpsRunsUpdatedSince", variables)
                 result = data.get("runsOrError") or {}
                 if result.get("__typename") != "Runs":
                     raise DagsterUnavailable(str(result.get("__typename") or "NO_RESULT"))
                 items = result.get("results") or []
                 for item in items:
+                    if item.get("updateTime") is not None:
+                        seen_times.append(item["updateTime"])
                     origin = item.get("repositoryOrigin") or {}
                     if origin.get("repositoryLocationName") != location:
                         continue  # 공용 instance: 다른 앱 run은 보지 않는다(scope)
@@ -417,16 +421,11 @@ class DagsterBridge:
                             end_time=item.get("endTime"),
                         ),
                     )
-                times = [i["updateTime"] for i in items if i.get("updateTime") is not None]
-                if len(items) < self.runs_limit or not times:
+                if len(items) < self.runs_limit:
                     break
-                oldest = min(times)
-                # 같은 시각 run이 경계에 걸려도 빠지지 않게 조금 겹친다(run_id로 중복 제거).
-                next_before = oldest + 0.001
-                if before is not None and next_before >= before:
-                    next_before = oldest  # 같은 ms에 상한보다 많은 run: 진행만 보장
-                before = next_before
-                if page == self.max_run_pages - 1:
+                cursor = str(items[-1]["runId"])
+                if page == self.max_run_pages - 1 and seen_times:
+                    oldest = min(seen_times)
                     prior = self._truncated_floor
                     self._truncated_floor = oldest if prior is None else min(prior, oldest)
                     logger.warning("갱신 run이 %d쪽 상한에 닿음 — 다음 주기가 이어 읽는다",
@@ -578,7 +577,7 @@ class DagsterBridge:
                     )
                     stats.step_events += 1
                 line_key = (run_id, event.get("timestamp"), step_key, event_type,
-                            event.get("message"))
+                            hash(str(event.get("message") or "")[:2048]))
                 if want_log_tail and line_key not in self._recent_lines:
                     self._recent_lines[line_key] = None
                     if len(self._recent_lines) > 20000:  # 겹쳐 읽기 재전송 억제(유계)

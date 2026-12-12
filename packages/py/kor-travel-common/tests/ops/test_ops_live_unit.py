@@ -177,3 +177,16 @@ def test_topic_registry_and_filters() -> None:
     with pytest.raises(ValueError):
         LiveHub(None, "ops", audience="a", ticket_keys="k" * 32, allowed_origins=(),  # type: ignore[arg-type]
                 topics=[TopicSpec("t", True, "ops:read"), TopicSpec("t", True, "ops:read")])
+
+
+async def test_volatile_entries_are_capped_for_slow_clients() -> None:
+    """리뷰 A-10: 줄마다 키가 다른 run 로그도 연결당 상한을 넘지 않는다(옛 것부터 버림)."""
+    hub = _hub(volatile_max_entries=3)
+    conn = _conn(hub, FakeWS())
+    _sub(hub, conn, "l", topic="dagster.run_log")
+    conn.subs["l"].flt = {"run_id": "r"}
+    for i in range(10):
+        hub.publish_volatile("dagster.run_log", f"r:{i}", "log.line", {"run_id": "r", "i": i})
+    assert len(conn.volatile) == 3
+    assert [k[1] for k in conn.volatile] == ["r:7", "r:8", "r:9"]
+

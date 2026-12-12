@@ -176,6 +176,7 @@ class LiveLimits:
     ticket_issue_per_minute: int = 10
     shutdown_jitter_ms: int = 5000
     poll_max_events: int = 500
+    volatile_max_entries: int = 1000
     poll_scan_rows: int = 5000
 
 
@@ -291,6 +292,8 @@ class _Connection:
     def push_volatile(self, topic: str, key: str, payload: str, sub_ids: Sequence[str]) -> None:
         self.volatile.pop((topic, key), None)  # 키별 최신 1개(밀리면 옛 표본을 버림)
         self.volatile[(topic, key)] = (payload, frozenset(sub_ids))
+        while len(self.volatile) > self.limits.volatile_max_entries:  # 느린 클라이언트 상한
+            self.volatile.pop(next(iter(self.volatile)))
         self.wake.set()
 
     def reset(self, sub_id: str, reason: str) -> None:
@@ -895,9 +898,11 @@ class LiveHub:
                 "shutdown",
                 reconnect_after_ms=random.randint(0, self.limits.shutdown_jitter_ms),
             )
-        waits = [conn.done.wait() for conn in list(self.connections)]
+        waits = [asyncio.ensure_future(conn.done.wait()) for conn in list(self.connections)]
         if waits:
-            await asyncio.wait([asyncio.ensure_future(w) for w in waits], timeout=2.0)
+            await asyncio.wait(waits, timeout=2.0)
+            for w in waits:
+                w.cancel()
         await self.tailer.stop()
 
     def allow_ticket_issue(self, sub: str) -> bool:

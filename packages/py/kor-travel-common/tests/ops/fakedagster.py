@@ -33,6 +33,7 @@ class FakeDagster:
             "startTime": t, "endTime": t if status in ("SUCCESS", "FAILURE", "CANCELED") else None,
             "repositoryOrigin": {"repositoryLocationName": location, "repositoryName": "__repo__"},
             "_tag": location,
+            "_created": len(self.runs),
         }
         self.events.setdefault(run_id, [])
 
@@ -56,11 +57,15 @@ class FakeDagster:
         if operation == "KtOpsRunsUpdatedSince":
             flt = variables["filter"]
             tag = flt["tags"][0]["value"]
+            # 실제 Dagster처럼 run id(생성) 역순, cursor = 앞 쪽 마지막 runId
+            ordered = sorted(self.runs.values(), key=lambda r: -r["_created"])
+            cursor = variables.get("cursor")
+            if cursor is not None:
+                ordered = [r for r in ordered if r["_created"] < self.runs[cursor]["_created"]]
             results = [
                 {k: v for k, v in r.items() if not k.startswith("_")}
-                for r in sorted(self.runs.values(), key=lambda r: -r["updateTime"])
+                for r in ordered
                 if r["updateTime"] > flt["updatedAfter"] and r["_tag"] == tag
-                and ("updatedBefore" not in flt or r["updateTime"] < flt["updatedBefore"])
             ][: variables["limit"]]
             return {"runsOrError": {"__typename": "Runs", "results": results}}
         if operation == "KtOpsRunEvents":

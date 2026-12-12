@@ -250,9 +250,9 @@ async def test_runs_limit_truncation_does_not_skip_older_runs(ledger) -> None:
     for i in range(3):
         fake.add_run(f"r{i}", location="kor_travel_map", job="sync", status="SUCCESS",
                      t=base + i)
+    fake.set_status("r0", "SUCCESS", base + 10)  # 가장 먼저 생성됐지만 가장 늦게 갱신(리뷰 A-4)
     bridge = _bridge(ledger, fake, runs_limit=2)
     try:
-        await bridge.poll_once()
         await bridge.poll_once()
         keys = sorted(e[2] for e in await _events(ledger, "dagster.run"))
         assert keys == ["r0", "r1", "r2"]
