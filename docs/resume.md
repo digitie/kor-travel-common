@@ -1,6 +1,6 @@
-## 2026-12-12 — 공용 운영 콘솔·WS 실시간 채널 설계(초안, 진행 중)
+## 2026-12-12 — 공용 운영 콘솔·WS 실시간 채널 설계 확정
 
-다섯 앱(geo·map·transport·weather·pinvi)이 함께 쓸 운영 콘솔의 [설계 초안](architecture/ops-console.md)과 [ADR-022](adr/022-ops-live-websocket-protocol-and-fanout.md)(WS 프로토콜·앱 DB 이벤트 원장·프로세스별 tail fan-out·Dagster leader 브리지)·[ADR-023](adr/023-ops-telemetry-commonization-reopens-adr-020.md)(요청 ID·로그 레코드·호출 로그 공통화, ADR-020 #7 재개방)을 proposed로 올린다. 구현은 하지 않는다. 소유자가 §15 질문을 판정했다(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram bot·그룹, 나머지 설계대로). 다음 한 작업은 최종 리뷰 뒤 두 ADR을 accepted로 바꾸고 P0 구현 task를 여는 것이다. Manager 외부 선행: n150 node-exporter, odroid → n150 Prometheus 경로, 공용 운영 Telegram bot, 모니터 DB 역할.
+다섯 앱(geo·map·transport·weather·pinvi)이 함께 쓸 운영 콘솔의 [설계](architecture/ops-console.md)와 [ADR-022](adr/022-ops-live-websocket-protocol-and-fanout.md)(WS 프로토콜·앱 DB 이벤트 원장·프로세스별 tail fan-out·Dagster leader 브리지)·[ADR-023](adr/023-ops-telemetry-commonization-reopens-adr-020.md)(요청 ID·로그 레코드·호출 로그 공통화, ADR-020 #7 재개방)을 accepted로 확정했다(소유자 2026-12-12, 적대 리뷰 승인). 구현은 하지 않았다. 소유자가 §15 질문을 판정했다(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram bot·그룹, 나머지 설계대로). Q7(A안)·Q9(Valkey 미사용)도 판정됐다. 다음 한 작업은 P0 공용 프리미티브 구현 task(§13)를 여는 것이다. Manager 외부 선행: n150 node-exporter, odroid → n150 Prometheus 경로, 공용 운영 Telegram bot, 모니터 DB 역할.
 
 ## 2026-12-12 — py 0.1.0.dev5 발행
 
