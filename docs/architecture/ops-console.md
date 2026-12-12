@@ -301,7 +301,7 @@ OpsAllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
     "event_cursor": "…",
     "allowed_actions": [
       { "action": "run.cancel", "tier": 2, "disabled_reason": null },
-      { "action": "run.force_terminate", "tier": 3, "disabled_reason": "NOT_CANCELING", "confirm_phrase": "5f0c1a2b" },
+      { "action": "run.force_terminate", "tier": 3, "disabled_reason": null, "confirm_phrase": "5f0c1a2b" },
       { "action": "run.reexecute", "tier": 1, "disabled_reason": "RUN_NOT_FINISHED" }
     ]
   },
@@ -858,7 +858,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 - **가림 규칙 정본**은 common Python 패키지의 데이터 파일 `kortravelcommon/ops/redaction.json` 하나다. UI 패키지는 빌드 때 생성한 `ops-redaction.gen.ts`를 쓰고 동등성 시험으로 drift를 막는다. 앱은 규칙을 더할 수 있으나 뺄 수 없다.
 - 규칙(초안):
   - **키 이름**: 소문자로 바꾸고 `-`·`_`를 지운 뒤 **부분 문자열**로 맞춘다 — `password`·`passwd`·`secret`·`token`·`apikey`·`servicekey`·`authorization`·`cookie`·`privatekey`·`dsn`·`session`·`ticket`·`credential`·`signature`, 그리고 openapi M8.1 Purpose 어휘(`servicetoken`·`adminproxysecret`·`opstoken`)는 이 규칙으로 잡힌다. 정확 일치 키: `crtfc_key`·`confmkey`·`code`(OAuth 문맥).
-  - **URL query 매개변수 이름**: 위 규칙 + `key`(VWorld)·`serviceKey`(data.go.kr)·`apiKey`. scheme 없는 경로+query(`GET /v1/x?key=…`, `relative_url_pattern`)도 같은 매개변수 규칙으로 가린다(2026-12-13). 키 부분 문자열에 `authkey`·`certkey`·`accesskey`·`appkey`를 더했다. 한계: scheme 없는 host가 붙은 경로(`api.example.com/v1?key=…`·`localhost:8080/v1?key=…`), `/`로 시작하지 않는 조각(`v1/x?key=…`), 맨 query(`?key=…`)는 이 규칙이 잡지 않는다 — `serviceKey=`·`*key=`·`token=` 꼴은 값 패턴이 잡지만 `key=`·`code=`는 아니다. 앱이 이런 문자열을 남기면 `extra_value_patterns`로 더한다.
+  - **URL query 매개변수 이름**: 위 규칙 + `key`(VWorld)·`serviceKey`(data.go.kr)·`apiKey`. scheme 없는 경로+query(`GET /v1/x?key=…`, `relative_url_pattern`)도 같은 매개변수 규칙으로 가린다(2026-12-13). 키 부분 문자열에 `authkey`·`certkey`·`accesskey`·`appkey`를 더했다. 한계: scheme 없는 host가 붙은 경로(`api.example.com/v1?key=…`·`localhost:8080/v1?key=…`·`endpoint:/v1?key=…`), `/`로 시작하지 않는 조각(`v1/x?key=…`), 맨 query(`?key=…`), 경로에 `(`·`)`·`'`가 든 경우는 이 규칙이 잡지 않는다. 값은 공백·따옴표·`<>`·`)]}`·backtick에서 끝난다(`key=SEC)RET`은 `)RET`가 남는다 — 토큰 문자 집합 밖이라 드물다) — `serviceKey=`·`*key=`·`token=` 꼴은 값 패턴이 잡지만 `key=`·`code=`는 아니다. 앱이 이런 문자열을 남기면 `extra_value_patterns`로 더한다.
   - **자유 텍스트**(예외 message·로그 message·`reason`·`memo`): 텍스트 안의 URL을 찾아 query를 위 규칙으로 가리고, 아래 값 패턴을 적용한다. httpx 오류 message는 URL 전체를 담는다.
   - **값 패턴**: `Bearer \S+`·`KakaoAK \S+`·JWT(`eyJ[\w-]+\.[\w-]+\.[\w-]+`)·URL userinfo(`://user:pass@`)·PostgreSQL DSN 비밀번호·Telegram bot token 경로(`/bot<digits>:<token>/`)·40자 이상 hex/base64 덩어리(query 값 한정).
   - **개인정보**: 이메일·전화번호·공인 IP 주소 패턴은 `[REDACTED:pii]`(사설·loopback·link-local·CGNAT IP는 제외). 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.

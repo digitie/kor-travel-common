@@ -21,7 +21,7 @@ dev9 뒤 운영 콘솔 채택(Map·PinVi P1, 인계 가이드 §3.2)에서 모�
   - `OpsScheduleItem.repository`를 더했다.
   - 개요의 `dependencies`는 `OpsDependencyStatus`다.
 - 가림:
-  - scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 가린다(`relative_url_pattern`). 반복 상한이 있어 64 KiB 입력도 선형 시간에 끝난다.
+  - scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 가린다(`relative_url_pattern`). 시작점이 경로 머리뿐이라 64 KiB 입력도 선형 시간에 끝난다(상한을 두지 않아 긴 경로·긴 토큰의 꼬리가 새지 않는다).
   - 키 부분 문자열에 `authkey`·`certkey`·`accesskey`·`appkey`를 더했다.
   - 위 둘은 `secret_assignment`에도 들어간다. json·Python·TS·공용 벡터에 함께 반영했다.
 
