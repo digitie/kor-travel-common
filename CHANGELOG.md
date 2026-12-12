@@ -1,4 +1,6 @@
-## py 0.1.0.dev6 — heartbeat 파일 healthcheck(점검마다 인터프리터를 띄우지 않는다) — 미발행
+## py 0.1.0.dev6 — heartbeat 파일 healthcheck(점검마다 인터프리터를 띄우지 않는다) — 2026-12-12
+
+태그 `py-v0.1.0.dev6`(소스 `cda3c1a7fcdc64acde9a2ab6b2cfeebf35bc73c1`, PR111). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev6.md)에 있다.
 
 odroid(4코어 ARM, 포화) 실측: Docker healthcheck이 점검마다 Python 분당 약 7.5회·Node 약 6.7회를 새로 띄웠고, 부하가 클 때 probe 자체가 timeout으로 끝나 건강한 서비스를 unhealthy로 표시했다. 로컬 x86에서 `python -I -c "import grpc; ..."` 81.5 ms CPU, `python -I -m kortravelcommon.http_health` 25.8 ms, `find -mmin` 1.3 ms(30회 평균, `getrusage`). HTTP 전용 점검은 소비자가 curl exec로 바꾸고, 판정이 복잡한 Dagster code server는 이 모듈로 옮긴다.
 
