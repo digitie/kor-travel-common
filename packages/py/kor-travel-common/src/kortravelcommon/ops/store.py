@@ -7,7 +7,8 @@ ADR-023 결정 2: 열과 의미는 다섯 앱이 같고, 스키마 위치·보�
 앱 migration 역할로 실행한다. 대상은 PostgreSQL 18만이다.
 
 권한: runtime 역할은 `ops_action` 읽기·쓰기, 로그 세 표 INSERT·SELECT. 보존 삭제
-(`purge.purge_older_than`)는 `maintenance_roles`의 DELETE다.
+(`purge.purge_older_than`)는 `maintenance_roles`의 DELETE다(`ops_action`은 만료 시도 확정용 UPDATE
+도). dev8로 만든 스키마는 `store_patch_sql`로 맞춘다.
 """
 
 from __future__ import annotations
@@ -16,7 +17,13 @@ from typing import Any
 
 from .events import LedgerConfig
 
-__all__ = ["STORE_TABLES", "call_log_writer", "store_downgrade_sql", "store_upgrade_sql"]
+__all__ = [
+    "STORE_TABLES",
+    "call_log_writer",
+    "store_downgrade_sql",
+    "store_patch_sql",
+    "store_upgrade_sql",
+]
 
 STORE_TABLES = ("ops_action", "ops_log", "ops_request_log", "ops_call_log")
 
@@ -55,6 +62,8 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   attempt             smallint    NOT NULL DEFAULT 1 CHECK (attempt >= 1),
   attempt_token       uuid        NULL,
   recovered_request_id text       NULL,
+  resolved_by         text        NULL CHECK (resolved_by IN ('requery')),
+  resolved_request_id text        NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ops_action_actor_key UNIQUE (actor, action_id),
@@ -161,6 +170,26 @@ $fn$""",
         "WHERE run_id IS NOT NULL",
     ]
     stmts += [f"REVOKE ALL ON TABLE {s}.{t} FROM PUBLIC" for t in STORE_TABLES]
+    return stmts + _grants(cfg)
+
+
+def store_patch_sql(cfg: LedgerConfig) -> list[str]:
+    """dev8 DDL로 이미 만든 스키마를 dev9 모양으로 맞춘다(여러 번 실행해도 같다).
+
+    `ops_action`에 재조회 확정 열(`resolved_by`·`resolved_request_id`)을 더하고, 정비 역할에
+    purge 전 만료 시도 확정용 UPDATE 권한을 준다. 새로 만드는 앱은 `store_upgrade_sql`만 쓴다.
+    """
+    s = cfg.schema
+    return [
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_by text NULL "
+        "CHECK (resolved_by IN ('requery'))",
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_request_id text NULL",
+    ] + _grants(cfg)
+
+
+def _grants(cfg: LedgerConfig) -> list[str]:
+    s = cfg.schema
+    stmts: list[str] = []
     for role in cfg.runtime_roles:
         r = f'"{role}"'
         stmts += [
@@ -168,8 +197,8 @@ $fn$""",
             f"GRANT SELECT, INSERT, DELETE ON TABLE {s}.ops_action TO {r}",
             # 감사 열(actor·action·target·reason·fingerprint·request_id)은 바꾸지 못한다.
             f"GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, "
-            f"attempt, attempt_token, recovered_request_id, updated_at) "
-            f"ON TABLE {s}.ops_action TO {r}",
+            f"attempt, attempt_token, recovered_request_id, resolved_by, resolved_request_id, "
+            f"updated_at) ON TABLE {s}.ops_action TO {r}",
             f"GRANT SELECT, INSERT ON TABLE {s}.ops_log, {s}.ops_request_log, {s}.ops_call_log "
             f"TO {r}",
         ]
@@ -179,6 +208,9 @@ $fn$""",
             f"GRANT USAGE ON SCHEMA {s} TO {r}",
             f"GRANT SELECT, DELETE ON TABLE {s}.ops_action, {s}.ops_log, {s}.ops_request_log, "
             f"{s}.ops_call_log TO {r}",
+            # purge 전 lease가 끝난 채 남은 시도를 unknown으로 확정한다(purge_older_than).
+            f"GRANT UPDATE (state, result, http_status, lease_until, reason_code, updated_at) "
+            f"ON TABLE {s}.ops_action TO {r}",
         ]
     return stmts
 

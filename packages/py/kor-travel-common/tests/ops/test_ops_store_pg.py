@@ -308,3 +308,75 @@ async def test_rejected_after_lease_expiry_falls_back_to_unknown(led) -> None:
     assert await store.complete(actor="a", action_id=AID, token=b.token, result="rejected",
                                 http_status=422) is None
     assert (await store.get("a", AID)).result == "unknown"
+
+
+async def test_resolve_unknown_by_requery_is_distinct_from_recover(led) -> None:
+    """unknown을 재실행 없이 재조회로 확정 — 시도 그대로, resolved_by=requery, 늦은 옛 시도 차단."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    first = await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    # 아직 lease 안 — 재조회 확정 대상이 아니다
+    assert await store.resolve_unknown("a", AID, result="accepted", http_status=200) is None
+    await asyncio.sleep(1.3)
+    with pytest.raises(ValueError):
+        await store.resolve_unknown("a", AID, result="unknown", http_status=202)
+    assert await store.resolve_unknown("other", AID, result="accepted", http_status=200) is None
+    rec = await store.resolve_unknown("a", AID, result="accepted", http_status=200,
+                                      effect={"run_status": "CANCELED"}, request_id="req-q")
+    assert rec is not None and rec.result == "accepted" and rec.attempt == 1
+    assert rec.resolved_by == "requery" and rec.resolved_request_id == "req-q"
+    assert rec.recovered_request_id is None
+    # 이미 확정 — 다시 확정·recover·옛 시도의 늦은 결과 모두 거절
+    assert await store.resolve_unknown("a", AID, result="blocked", http_status=409) is None
+    assert await store.reopen_for_recover("a", AID) is None
+    with pytest.raises(LookupError):
+        await store.complete(actor="a", action_id=AID, token=first.token, result="accepted",
+                             http_status=200)
+    events = await _action_events(led)
+    assert [(e["result"], e.get("resolution")) for e in events] == [
+        ("unknown", None), ("accepted", "requery")]
+
+
+async def test_purge_finalizes_stuck_attempts_and_keeps_live_ones(led) -> None:
+    """보존 기간을 넘긴 채 lease가 끝난 in_progress가 ops_action purge 전체를 실패시키지 않는다."""
+    from datetime import timedelta
+
+    from opspg import _app_engine
+
+    from kortravelcommon.ops.purge import purge_older_than
+
+    short = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    live = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=3600)
+    await short.begin(actor="a", action_id=AID, body=BODY, tier=1)  # 죽은 프로세스의 시도
+    b = await short.begin(actor="a", action_id=AID2, body=BODY, tier=1)
+    await short.complete(actor="a", action_id=AID2, token=b.token, result="accepted",
+                         http_status=200)
+    aid3 = "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a79"
+    await live.begin(actor="a", action_id=aid3, body=BODY, tier=1)  # 아직 진행 중
+    await asyncio.sleep(1.3)
+    owner = _app_engine(led.owner)  # 보존 삭제 권한(표 소유자 = 정비 경로)
+    try:
+        deleted = await purge_older_than(owner, f"{led.schema}.ops_action", "created_at",
+                                         timedelta(seconds=0))
+    finally:
+        await owner.dispose()
+    assert deleted == 2
+    left = await _rows(led, "SELECT action_id::text, state FROM {s}.ops_action")
+    assert left == [(aid3, "in_progress")]
+
+
+async def test_store_patch_sql_upgrades_dev8_schema_idempotently(led) -> None:
+    from opspg import _exec_all
+
+    from kortravelcommon.ops.store import store_patch_sql
+
+    await _exec_all(led.admin, [
+        f"ALTER TABLE {led.schema}.ops_action DROP COLUMN resolved_by",
+        f"ALTER TABLE {led.schema}.ops_action DROP COLUMN resolved_request_id",
+    ], role=led.owner)
+    await _exec_all(led.admin, store_patch_sql(led.cfg) + store_patch_sql(led.cfg),
+                    role=led.owner)
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await asyncio.sleep(1.3)
+    rec = await store.resolve_unknown("a", AID, result="unchanged", http_status=200)
+    assert rec is not None and rec.resolved_by == "requery"

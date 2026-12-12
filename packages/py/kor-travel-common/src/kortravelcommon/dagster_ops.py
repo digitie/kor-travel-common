@@ -49,14 +49,16 @@ query DagsterOperatorActiveRetry($parentId: String!) {
 }
 """
 
-_FORCE_CANCEL = """
-mutation DagsterOperatorForceCancel($runId: String!) {
-  terminateRun(runId: $runId, terminatePolicy: MARK_AS_CANCELED_IMMEDIATELY) {
+_TERMINATE = """
+mutation DagsterOperatorTerminate($runId: String!) {
+  terminateRun(runId: $runId, terminatePolicy: %s) {
     __typename
     ... on TerminateRunSuccess { run { runId } }
   }
 }
 """
+_CANCEL = _TERMINATE % "SAFE_TERMINATE"
+_FORCE_CANCEL = _TERMINATE % "MARK_AS_CANCELED_IMMEDIATELY"
 
 _REEXECUTE_INPUT = """
 query DagsterOperatorReplayConfig($runId: ID!) {
@@ -100,8 +102,19 @@ _LINEAGE_TAGS = frozenset(
 
 
 class RunAction(StrEnum):
+    CANCEL = "cancel"
     FORCE_CANCEL = "force-cancel"
     REEXECUTE = "reexecute"
+
+
+OPS_RUN_ACTION_NAMES: dict[RunAction, str] = {
+    RunAction.CANCEL: "run.cancel",
+    RunAction.FORCE_CANCEL: "run.force_terminate",
+    RunAction.REEXECUTE: "run.reexecute",
+}
+"""운영 콘솔 동작 이름(설계 §4.9) — tier는 `ops.actions.DEFAULT_ACTION_TIERS`."""
+
+_CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})
 
 
 class RunControlError(RuntimeError):
@@ -192,12 +205,51 @@ def supports_full_reexecution(run: dict[str, Any], tag_keys: Iterable[str]) -> b
 
 
 def run_actions(status: str, *, can_terminate: bool, has_app_state: bool) -> tuple[RunAction, ...]:
-    """현재 확인한 상태에서 가능한 작업을 돌려준다."""
-    if can_terminate and status in {"QUEUED", "STARTED"}:
+    """현재 확인한 상태에서 가능한 작업을 돌려준다.
+
+    - 정상 취소(`CANCEL`, Dagster `SAFE_TERMINATE`): 대기·실행 중이고 Dagster가 종료를 허락할 때.
+      run worker에 종료 신호를 보내고 정리를 기다린다 — run은 `CANCELING`을 거쳐 `CANCELED`가 된다.
+    - 강제 종료(`FORCE_CANCEL`, `MARK_AS_CANCELED_IMMEDIATELY`): `CANCELING`에 머문 run만. worker
+      정리를 기다리지 않고 기록만 `CANCELED`로 바꾸므로 worker가 살아 있을 수 있다(tier 3).
+    - 재실행(`REEXECUTE`): 앱 상태를 갖지 않는 실패 run 전체.
+    """
+    if status in _CANCELABLE and can_terminate:
+        return (RunAction.CANCEL,)
+    if status == "CANCELING":
         return (RunAction.FORCE_CANCEL,)
     if status == "FAILURE" and not has_app_state:
         return (RunAction.REEXECUTE,)
     return ()
+
+
+def run_allowed_actions(
+    status: str, *, run_id: str, can_terminate: bool, has_app_state: bool
+) -> list[dict[str, object]]:
+    """run 상세의 `allowed_actions`(설계 §4.3 `OpsAllowedAction` 모양) — 세 동작을 늘 싣고,
+    지금 못 하는 것은 `disabled_reason`으로 보인다(목록에 없는 동작은 UI가 숨긴다).
+
+    사유 코드: `NOT_RUNNING`(취소 대상 아님), `NOT_CANCELING`(강제 종료는 `CANCELING`에서만),
+    `NOT_FAILED`·`APP_STATE`(재실행 불가). 역할 판정은 앱이 이 목록을 걸러서 한다.
+    """
+    from .ops.actions import DEFAULT_ACTION_TIERS, force_terminate_phrase
+
+    available = run_actions(status, can_terminate=can_terminate, has_app_state=has_app_state)
+    reasons = {
+        RunAction.CANCEL: "NOT_RUNNING",
+        RunAction.FORCE_CANCEL: "NOT_CANCELING",
+        RunAction.REEXECUTE: "APP_STATE" if status == "FAILURE" else "NOT_FAILED",
+    }
+    result: list[dict[str, object]] = []
+    for action, name in OPS_RUN_ACTION_NAMES.items():
+        entry: dict[str, object] = {
+            "action": name,
+            "tier": DEFAULT_ACTION_TIERS[name],
+            "disabled_reason": None if action in available else reasons[action],
+        }
+        if action is RunAction.FORCE_CANCEL:
+            entry["confirm_phrase"] = force_terminate_phrase(run_id)
+        result.append(entry)
+    return result
 
 
 async def execute_run_action(
@@ -259,8 +311,9 @@ async def execute_run_action(
     ):
         raise RunControlError("action_unavailable")
 
-    if action is RunAction.FORCE_CANCEL:
-        response = await graphql(_FORCE_CANCEL, {"runId": identifier})
+    if action in (RunAction.CANCEL, RunAction.FORCE_CANCEL):
+        mutation = _CANCEL if action is RunAction.CANCEL else _FORCE_CANCEL
+        response = await graphql(mutation, {"runId": identifier})
         result = _result(response, "terminateRun")
         if result.get("__typename") == "TerminateRunFailure":
             raise RunControlError("action_unavailable")
@@ -340,6 +393,6 @@ async def execute_run_action(
         result_id = UUID(observed)
     except (TypeError, ValueError, AttributeError) as exc:
         raise RunControlError("dagster_error") from exc
-    if (action is RunAction.FORCE_CANCEL) != (result_id == run_id):
+    if (action is not RunAction.REEXECUTE) != (result_id == run_id):
         raise RunControlError("dagster_error")
     return result_id

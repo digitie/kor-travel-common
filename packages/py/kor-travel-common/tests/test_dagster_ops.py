@@ -84,10 +84,63 @@ def test_daemon_statuses_use_typed_health_and_only_error_classes():
     ]
 
 
-def test_force_cancel_uses_native_policy():
+def test_cancel_uses_safe_terminate_policy():
+    seen = []
+
     async def graphql(query, variables):
         if "OperatorRun" in query:
             return _run(status="STARTED", canTerminate=True)
+        seen.append(query)
+        assert "SAFE_TERMINATE" in query and "MARK_AS_CANCELED_IMMEDIATELY" not in query
+        return {
+            "data": {
+                "terminateRun": {"__typename": "TerminateRunSuccess", "run": {"runId": str(PARENT)}}
+            }
+        }
+
+    assert asyncio.run(execute_run_action(
+        graphql, run_id=PARENT, action=RunAction.CANCEL, location_name="geo",
+        repository_name="main")) == PARENT
+    assert len(seen) == 1
+
+
+def test_force_cancel_only_for_canceling_runs():
+    async def graphql(query, _variables):
+        if "OperatorRun" in query:
+            return _run(status="STARTED", canTerminate=True)
+        pytest.fail("running run must use graceful cancel, not force")
+
+    with pytest.raises(RunControlError, match="action_unavailable"):
+        asyncio.run(execute_run_action(
+            graphql, run_id=PARENT, action=RunAction.FORCE_CANCEL, location_name="geo",
+            repository_name="main"))
+
+
+def test_run_allowed_actions_carry_tier_reason_and_phrase():
+    from kortravelcommon.dagster_ops import run_allowed_actions
+
+    running = run_allowed_actions("STARTED", run_id=str(PARENT), can_terminate=True,
+                                  has_app_state=False)
+    assert [(a["action"], a["tier"], a["disabled_reason"]) for a in running] == [
+        ("run.cancel", 2, None), ("run.force_terminate", 3, "NOT_CANCELING"),
+        ("run.reexecute", 1, "NOT_FAILED")]
+    assert running[1]["confirm_phrase"] == str(PARENT)[:8]
+    canceling = run_allowed_actions("CANCELING", run_id=str(PARENT), can_terminate=False,
+                                    has_app_state=False)
+    assert [a["disabled_reason"] for a in canceling] == ["NOT_RUNNING", None, "NOT_FAILED"]
+    failed = run_allowed_actions("FAILURE", run_id=str(PARENT), can_terminate=False,
+                                 has_app_state=True)
+    assert failed[2]["disabled_reason"] == "APP_STATE"
+    from kortravelcommon.ops.models import OpsAllowedAction
+
+    for entry in running + canceling + failed:
+        OpsAllowedAction.model_validate(entry)
+
+
+def test_force_cancel_uses_native_policy():
+    async def graphql(query, variables):
+        if "OperatorRun" in query:
+            return _run(status="CANCELING", canTerminate=False)
         assert "MARK_AS_CANCELED_IMMEDIATELY" in query
         assert variables == {"runId": str(PARENT)}
         return {
@@ -220,7 +273,7 @@ def test_unsupported_reexecution_never_queries_config_or_mutates(overrides, code
 @pytest.mark.parametrize(
     "action,location,tags,code",
     [
-        ("force-cancel", "geo", (), "action_unavailable"),
+        ("cancel", "geo", (), "action_unavailable"),
         (RunAction.REEXECUTE, "", (), "dagster_error"),
         (RunAction.REEXECUTE, "geo", {".dagster/state"}, "dagster_error"),
     ],

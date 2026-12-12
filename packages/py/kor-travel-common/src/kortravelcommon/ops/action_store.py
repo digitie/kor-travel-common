@@ -18,6 +18,8 @@
 4. `get()` — 다른 actor의 키는 보이지 않는다(None → 404).
 5. `reopen_for_recover()` — `unknown`만 새 시도(새 토큰)로 연다. 역할·tier 재확인은 앱 몫이고
    반드시 reopen **전에** 한다.
+6. `resolve_unknown()` — `unknown`을 다시 실행하지 않고, 대상(예: Dagster run)을 다시 조회해 알아낸
+   실제 결과로 확정한다. 시도 수는 그대로이고 `resolved_by = 'requery'`가 남는다(recover와 구분).
 
 `reason`은 저장 전에 가린다(§10).
 """
@@ -56,10 +58,10 @@ _STATUS = {"accepted": {200, 202}, "unchanged": {200}, "blocked": {409}, "unknow
 _COLUMNS = (
     "actor, action_id::text, action, target_kind, target_id, tier, reason, request_fingerprint, "
     "request_id, state, result, http_status, effect, reason_code, lease_until, created_at, "
-    "updated_at, attempt, params, dry_run, recovered_request_id, "
-    "(lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
+    "updated_at, attempt, params, dry_run, recovered_request_id, resolved_by, "
+    "resolved_request_id, (lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
 )
-_EXPIRED = 21
+_EXPIRED = 23
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
@@ -86,6 +88,10 @@ class ActionRecord:
     params: dict[str, Any]
     dry_run: bool
     recovered_request_id: str | None
+    resolved_by: str | None = None
+    """`requery`: 결과를 모르던(`unknown`) 동작을 다시 실행하지 않고 대상 상태를 다시 조회해
+    확정했다(`resolve_unknown`). recover(새 시도 재전송)와 감사 모양이 다르다."""
+    resolved_request_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +114,7 @@ def _json(value: Any) -> Any:
 def _record(row: Any) -> ActionRecord:
     """감사 필드 `at`은 `created_at`(접수 시각), 마지막 상태 변경은 `updated_at`이다."""
     return ActionRecord(*row[:12], _json(row[12]), *row[13:18], _json(row[18]) or {},
-                        bool(row[19]), row[20])
+                        bool(row[19]), row[20], row[21], row[22])
 
 
 class ActionStore:
@@ -241,6 +247,7 @@ class ActionStore:
                 "result": record.result,
                 "actor": record.actor,
                 "attempt": record.attempt,
+                **({"resolution": record.resolved_by} if record.resolved_by else {}),
             },
         )
 
@@ -358,6 +365,78 @@ class ActionStore:
             if row[9] == "in_progress" and row[_EXPIRED]:
                 return await self._mark_unknown(conn, actor, action_id)
             return _record(row)
+
+    async def resolve_unknown(
+        self,
+        actor: str,
+        action_id: str,
+        *,
+        result: str,
+        http_status: int,
+        effect: Mapping[str, Any] | None = None,
+        reason_code: str | None = None,
+        request_id: str | None = None,
+    ) -> ActionRecord | None:
+        """`unknown`을 재조회 결과로 확정한다(시도·토큰 그대로, `resolved_by = 'requery'`).
+
+        lease가 끝난 `in_progress`는 먼저 `unknown`으로 확정한 뒤 이어서 확정한다. 아직 진행 중
+        (lease 안)이거나 이미 확정된 동작, 다른 actor의 키는 None. `result`는 `accepted`·
+        `unchanged`·`blocked`만(재조회로도 모르면 그대로 두면 된다). 원장 `action` 이벤트를 같은
+        transaction에서 낸다(`data.resolution = "requery"`).
+        """
+        from sqlalchemy import text
+
+        if result not in ("accepted", "unchanged", "blocked"):
+            raise ValueError("재조회 확정 결과는 accepted·unchanged·blocked다.")
+        if http_status not in _STATUS[result]:
+            raise ValueError(f"{result}의 HTTP 상태는 {sorted(_STATUS[result])} 중 하나다.")
+        if reason_code is not None and not _CODE.match(reason_code):
+            raise ValueError("reason_code는 UPPER_SNAKE 분류 코드다.")
+        keys = {"actor": actor, "aid": action_id}
+        async with self._tx() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"SELECT {_COLUMNS} FROM {self.table} "
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) FOR UPDATE"
+                    ),
+                    keys,
+                )
+            ).first()
+            if row is None:
+                return None
+            if row[9] == "in_progress":
+                if not row[_EXPIRED]:
+                    return None
+                await self._mark_unknown(conn, actor, action_id)
+            elif row[10] != "unknown":
+                return None
+            updated = (
+                await conn.execute(
+                    text(
+                        f"UPDATE {self.table} SET result = :result, http_status = :status, "
+                        "effect = CAST(:effect AS jsonb), reason_code = :code, "
+                        "resolved_by = 'requery', resolved_request_id = :rid, updated_at = now() "
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
+                        f"AND state = 'done' AND result = 'unknown' RETURNING {_COLUMNS}"
+                    ),
+                    {
+                        **keys,
+                        "result": result,
+                        "status": http_status,
+                        "effect": None if effect is None else json.dumps(
+                            redact_value(dict(effect)), ensure_ascii=False, default=str
+                        ),
+                        "code": reason_code,
+                        "rid": request_id,
+                    },
+                )
+            ).first()
+            if updated is None:
+                return None
+            record = _record(updated)
+            await self._emit(conn, record)
+            return record
 
     async def reopen_for_recover(
         self, actor: str, action_id: str, *, request_id: str | None = None

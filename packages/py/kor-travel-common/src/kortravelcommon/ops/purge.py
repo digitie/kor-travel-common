@@ -48,11 +48,32 @@ async def purge_older_than(
         f"SELECT ctid FROM {qualified} WHERE {column} < now() - make_interval(secs => :k) "
         "LIMIT :b))"
     )
+    keep_secs = keep.total_seconds()
+    if name == "ops_action":
+        # 감사 보호 trigger는 끝나지 않은 시도를 지우지 못하게 한다. 보존 기간을 넘기고 lease도
+        # 끝난 채 남은 시도(처리 프로세스가 죽은 뒤 아무도 조회하지 않음)는 먼저 unknown으로
+        # 확정하고, 지우기는 완료(done) 행만 고른다 — 한 행 때문에 purge 전체가 실패하지 않는다.
+        # 아직 lease 안인 오래된 시도는 그대로 둔다(다음 purge가 본다). 원장 이벤트는 내지 않는다.
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    f"UPDATE {qualified} SET state = 'done', result = 'unknown', "
+                    "http_status = 202, lease_until = NULL, updated_at = now() "
+                    f"WHERE state = 'in_progress' AND lease_until < now() "
+                    f"AND {column} < now() - make_interval(secs => :k)"
+                ),
+                {"k": keep_secs},
+            )
+        sql = text(
+            f"DELETE FROM {qualified} WHERE ctid = ANY(ARRAY("
+            f"SELECT ctid FROM {qualified} WHERE state = 'done' "
+            f"AND {column} < now() - make_interval(secs => :k) LIMIT :b))"
+        )
     deadline = None if budget_seconds is None else time.monotonic() + budget_seconds
     total = 0
     while deadline is None or time.monotonic() < deadline:
         async with engine.begin() as conn:
-            n = (await conn.execute(sql, {"k": keep.total_seconds(), "b": batch})).rowcount
+            n = (await conn.execute(sql, {"k": keep_secs, "b": batch})).rowcount
         total += n
         if n < batch:
             break
