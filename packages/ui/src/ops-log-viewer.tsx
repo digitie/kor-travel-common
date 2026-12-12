@@ -1,121 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 로그 화면(`LogExplorer`, 설계 §3.2 로그·§4.8·§5.4 `log.tail`·§10).
-// - 탭: `source=system|run|audit|request`. 필터: `min_level`·`q`. 목록은 keyset cursor(앱이 `fetchPage` 주입).
-// - 실시간 tail: 앱이 `useOpsLive`의 `log.tail` 이벤트를 `createOpsLogTailFeed()`로 넘긴다. 첫 쪽에서만 맨 위에
-//   끼우고(목록은 최신순), 일시정지 중에는 끼우지 않고 대기 건수만 센다. 재개하면 대기분을 한 번에 넣는다.
+// 로그 화면(`LogExplorer`, 설계 §3.2 로그·§4.8·§5.4 `log.tail`·§5.6·§10).
+// - 탭: `source=system|run|audit|request`. 필터: `min_level`·`q`. 목록은 keyset cursor(앱이 `fetchPage` 주입, 최신순).
+// - 실시간 tail: 앱이 `useOpsLive`의 `log.tail` 이벤트를 `createOpsLogTailFeed()`로 넘긴다. 첫 쪽에서만 맨 위에 끼운다.
+//   스냅샷을 읽는 중에 온 줄은 모아 두었다가 스냅샷이 오면 합친다 — `seq`와 스냅샷 `liveCursor`가 있으면
+//   `seq <= liveCursor`(스냅샷에 이미 든 줄)를 버리고, 없으면 `log_id`로 중복을 거른다(§5.6 빈틈 없음).
+//   일시정지 중에는 끼우지 않고 대기 건수만 보이며 재개하면 한 번에 넣는다. 보존 상한을 넘어 버린 줄이 있으면
+//   그 사실과 "처음부터 다시 읽기"를 보인다(실시간 줄과 스냅샷 사이가 비었기 때문이다).
 // - 메시지는 React text로만 그린다(HTML 해석 없음, §10 로그 주입). 행 JSON은 `JsonModal`이 한 번 더 가린다.
+// - 실시간 줄은 도착(원장 commit) 순서로 맨 위에 쌓는다. `at`으로 다시 정렬하지 않는다.
 "use client";
 
 import * as React from "react";
 import { Button } from "./button.js";
 import { OpsLevelBadge, OpsLiveBadge } from "./ops-badges.js";
-import type { LiveEvent, LogRecord } from "./ops-contract.gen.js";
+import type { LogRecord } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
-import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
-  type OpsPageRequest } from "./ops-explorer-parts.js";
+import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsCursorListState, type OpsExplorerLinks,
+  type OpsPage, type OpsPageLoaded, type OpsPageRequest } from "./ops-explorer-parts.js";
+import { OPS_LOG_LEVELS, OPS_LOG_LIVE_MAX_ROWS, OPS_LOG_SOURCE_LABELS, OPS_LOG_SOURCES, compareSeq, isOpsLogLevel, isOpsLogSource,
+  matchesLogFilters, type OpsLiveLogLine, type OpsLogFilters, type OpsLogLiveFeed, type OpsLogSource } from "./ops-explorer-model.js";
 import { FilterBar, type FilterValues } from "./ops-filter-bar.js";
 import { OPS_STATUS_TABLE, type OpsLiveState } from "./ops-status.js";
 import { KstTime } from "./ops-time.js";
-import { Tabs, TabsList, TabsTrigger } from "./tabs.js";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 
-export type OpsLogSource = LogRecord["source"];
-export type OpsLogLevel = LogRecord["level"];
-
-export const OPS_LOG_SOURCES: readonly OpsLogSource[] = ["system", "run", "audit", "request"];
-export const OPS_LOG_LEVELS: readonly OpsLogLevel[] = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
-
-/** 로그 탭 라벨. */
-export const OPS_LOG_SOURCE_LABELS: Readonly<Record<OpsLogSource, string>> = {
-  system: "시스템",
-  run: "실행",
-  audit: "감사",
-  request: "요청",
-};
-
-/** 실시간으로 받아 보존하는 줄 수 기본값(넘치면 오래된 줄부터 버린다). */
-export const OPS_LOG_LIVE_MAX_ROWS = 500;
-
-export type OpsLogFilters = { source: OpsLogSource; min_level?: OpsLogLevel; q?: string };
-
 export type OpsLogPageRequest = OpsPageRequest & { filters: OpsLogFilters };
 
-/** 실시간 줄 공급원. `subscribe`는 해제 함수를 돌려준다. */
-export type OpsLogLiveFeed = {
-  subscribe: (listener: (record: LogRecord) => void) => () => void;
-};
-
-const LEVEL_RANK: Readonly<Record<OpsLogLevel, number>> = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };
-
-function isLevel(value: unknown): value is OpsLogLevel {
-  return typeof value === "string" && Object.hasOwn(LEVEL_RANK, value);
-}
-
-function isSource(value: unknown): value is OpsLogSource {
-  return typeof value === "string" && (OPS_LOG_SOURCES as readonly string[]).includes(value);
-}
-
-const optionalText = (value: unknown): string | null => (typeof value === "string" ? value : null);
-
-/** `log.tail` 이벤트 `data` → `LogRecord`. 모양이 맞지 않으면 null(그리지 않는다). */
-export function logRecordFromLiveEvent(event: Pick<LiveEvent, "data">): LogRecord | null {
-  const data = event.data;
-  if (!data || typeof data !== "object") return null;
-  const { log_id, source, level, at, message } = data as Record<string, unknown>;
-  if (typeof log_id !== "string" || !log_id || !isSource(source) || !isLevel(level) || typeof at !== "string" || typeof message !== "string") return null;
-  const detail = (data as Record<string, unknown>).detail;
-  return {
-    log_id, source, level, at, message,
-    app: optionalText(data.app),
-    logger: optionalText(data.logger),
-    event: optionalText(data.event),
-    request_id: optionalText(data.request_id),
-    run_id: optionalText(data.run_id),
-    actor: optionalText(data.actor),
-    detail: detail && typeof detail === "object" && !Array.isArray(detail) ? (detail as Record<string, unknown>) : null,
-  };
-}
-
-/**
- * `useOpsLive`의 `onEvent`와 `LogExplorer`를 잇는 공급원. `push(event)`는 `log.tail`이 아닌 이벤트·모양이 틀린
- * 이벤트를 무시한다. 공급원 하나를 화면 수명 동안 유지한다(`React.useState(() => createOpsLogTailFeed())`).
- */
-export function createOpsLogTailFeed(): OpsLogLiveFeed & { push: (event: LiveEvent) => void } {
-  const listeners = new Set<(record: LogRecord) => void>();
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-    push(event) {
-      if (event.topic !== "log.tail") return;
-      const record = logRecordFromLiveEvent(event);
-      if (!record) return;
-      for (const listener of listeners) listener(record);
-    },
-  };
-}
-
-/** `log.tail` 구독 filter(§5.4 허용 키 `source`·`min_level`). */
-export function logTailFilter(filters: Pick<OpsLogFilters, "source" | "min_level">): Record<string, string> {
-  const filter: Record<string, string> = { source: filters.source };
-  if (filters.min_level) filter.min_level = filters.min_level;
-  return filter;
-}
-
-/**
- * 실시간 줄이 지금 필터에 맞는가. `q`는 message·event·logger 부분 문자열(대소문자 무시)로 근사한다 —
- * 서버 검색과 다를 수 있어, 정확한 결과는 첫 쪽을 다시 읽어 얻는다.
- */
-export function matchesLogFilters(record: LogRecord, filters: OpsLogFilters): boolean {
-  if (record.source !== filters.source) return false;
-  if (filters.min_level && LEVEL_RANK[record.level] < LEVEL_RANK[filters.min_level]) return false;
-  const q = filters.q?.trim().toLocaleLowerCase("ko-KR");
-  if (!q) return true;
-  return [record.message, record.event, record.logger].some((text) => text?.toLocaleLowerCase("ko-KR").includes(q));
-}
+/** 첫 쪽 스냅샷을 받을 때마다 부른다. 앱은 `liveCursor`·`ledgerId`로 `log.tail`을 (다시) 구독한다(§5.6·§5.9). */
+export type OpsLogSnapshot = { filters: OpsLogFilters; liveCursor: string | null; ledgerId: string | null };
 
 export type LogExplorerProps = OpsExplorerLinks & {
   /** `GET {ops}/logs?source=&min_level=&q=&cursor=&page_size=`. 목록은 최신순이어야 한다. */
@@ -128,6 +43,8 @@ export type LogExplorerProps = OpsExplorerLinks & {
   defaultFilters?: Partial<OpsLogFilters>;
   /** 실시간 tail 공급원(`createOpsLogTailFeed`). 없으면 tail 칸을 그리지 않는다. */
   live?: OpsLogLiveFeed;
+  /** 첫 쪽 스냅샷의 원장 위치. 구독 filter는 `logTailFilter(snapshot.filters)`. */
+  onSnapshot?: (snapshot: OpsLogSnapshot) => void;
   /** 연결 상태 배지(`useOpsLive().state`)와 마지막 갱신 시각. */
   liveState?: OpsLiveState;
   lastEventAt?: number | null;
@@ -136,19 +53,20 @@ export type LogExplorerProps = OpsExplorerLinks & {
   pageSize?: number;
   /** 보존할 실시간 줄 수(일시정지 대기분 포함). 기본 500. */
   maxLiveRows?: number;
-  /** 검색어 입력 뒤 조회까지 기다리는 시간. 기본 300ms. */
+  /** 검색어 입력 뒤 조회까지 기다리는 시간. 기본 300ms(검색어를 지우면 바로 읽는다). */
   searchDebounceMs?: number;
   className?: string;
 };
 
-function useDebounced<T>(value: T, delayMs: number): T {
+function useDebounced(value: string, delayMs: number): string {
   const [debounced, setDebounced] = React.useState(value);
   React.useEffect(() => {
-    if (delayMs <= 0) { setDebounced(value); return; }
+    if (delayMs <= 0 || value === "") return;
     const timer = setTimeout(() => setDebounced(value), delayMs);
     return () => clearTimeout(timer);
   }, [value, delayMs]);
-  return delayMs <= 0 ? value : debounced;
+  // 빈 값(초기화·지움)과 debounce 없음은 바로 쓴다.
+  return delayMs <= 0 || value === "" ? value : debounced;
 }
 
 const LEVEL_OPTIONS = OPS_LOG_LEVELS.map((level) => ({ value: level, label: `${OPS_STATUS_TABLE.log_level[level]?.label ?? level} 이상` }));
@@ -163,134 +81,232 @@ const COLUMNS: ColumnDef<LogRecord>[] = [
   { id: "json", header: "JSON" },
 ];
 
-type LiveState = { rows: LogRecord[]; pending: LogRecord[]; dropped: number };
+/** 한 스냅샷(generation) 기준의 실시간 상태. 줄 배열은 모두 최신순. */
+type LiveState = { gen: number; rows: LogRecord[]; pending: LogRecord[]; loading: OpsLiveLogLine[]; omitted: number };
 
-const EMPTY_LIVE: LiveState = { rows: [], pending: [], dropped: 0 };
+const emptyLive = (gen: number): LiveState => ({ gen, rows: [], pending: [], loading: [], omitted: 0 });
 
-function keepNewest(rows: LogRecord[], max: number): { kept: LogRecord[]; dropped: number } {
-  return rows.length <= max ? { kept: rows, dropped: 0 } : { kept: rows.slice(0, max), dropped: rows.length - max };
+/** 실시간 줄 + 대기 줄이 상한을 넘으면 오래된 쪽(대기 줄 뒤 → 실시간 줄 뒤)부터 버리고 버린 수를 센다. */
+function capLive(state: LiveState, max: number): LiveState {
+  const over = state.rows.length + state.pending.length - max;
+  if (over <= 0) return state;
+  const rowsDrop = Math.min(over, state.rows.length);
+  const pendingDrop = over - rowsDrop;
+  return {
+    ...state,
+    rows: state.rows.slice(0, state.rows.length - rowsDrop),
+    pending: pendingDrop ? state.pending.slice(0, state.pending.length - pendingDrop) : state.pending,
+    omitted: state.omitted + over,
+  };
+}
+
+type LogTailOptions = {
+  live: OpsLogLiveFeed | undefined;
+  effective: OpsLogFilters;
+  max: number;
+  onSnapshot: LogExplorerProps["onSnapshot"];
+};
+
+type LogTail = {
+  paused: boolean;
+  pause: () => void;
+  resume: () => void;
+  live: LiveState;
+  onLoaded: (loaded: OpsPageLoaded<LogRecord>) => void;
+};
+
+/** 실시간 tail 상태. 스냅샷 응답 콜백(`onLoaded`)에서 읽는 중에 모은 줄을 합치고 원장 위치를 앱에 넘긴다. */
+function useLogTail(list: OpsCursorListState<LogRecord>, { live, effective, max, onSnapshot }: LogTailOptions): LogTail {
+  const [paused, setPaused] = React.useState(false);
+  const [store, setLive] = React.useState<LiveState>(() => emptyLive(0));
+  // 새 스냅샷(generation)을 읽기 시작하면 실시간 줄은 그 스냅샷 기준으로 다시 모은다.
+  const liveNow = store.gen === list.generation ? store : emptyLive(list.generation);
+  const snapshotIds = React.useMemo(() => new Set(list.items.map((row) => row.log_id)), [list.items]);
+  const onFirstPage = list.cursor === null;
+
+  const accept = React.useEffectEvent((line: OpsLiveLogLine) => {
+    if (!onFirstPage || list.status === "error" || !matchesLogFilters(line.record, effective)) return;
+    const { generation: gen, status, liveCursor } = list;
+    setLive((prevStore) => {
+      const prev = prevStore.gen === gen ? prevStore : emptyLive(gen);
+      const id = line.record.log_id;
+      if (prev.rows.some((row) => row.log_id === id) || prev.pending.some((row) => row.log_id === id)
+        || prev.loading.some((item) => item.record.log_id === id)) return prevStore;
+      if (status === "loading") {
+        const next = [line, ...prev.loading];
+        return next.length > max ? { ...prev, loading: next.slice(0, max), omitted: prev.omitted + 1 } : { ...prev, loading: next };
+      }
+      const order = compareSeq(line.seq, liveCursor);
+      if ((order !== null && order <= 0) || snapshotIds.has(id)) return prevStore;
+      return capLive(paused ? { ...prev, pending: [line.record, ...prev.pending] } : { ...prev, rows: [line.record, ...prev.rows] }, max);
+    });
+  });
+  React.useEffect(() => live?.subscribe((line) => accept(line)), [live]);
+
+  // 스냅샷 응답 직후: 읽는 중에 모은 줄 가운데 스냅샷에 없는 줄만 남긴다. 모은 줄은 그 뒤에 온 줄보다 오래됐다.
+  const onLoaded = ({ page, cursor, generation }: OpsPageLoaded<LogRecord>) => {
+    if (cursor !== null) return;
+    const ids = new Set(page.items.map((row) => row.log_id));
+    const liveCursor = page.liveCursor ?? null;
+    setLive((prevStore) => {
+      if (prevStore.gen !== generation || !prevStore.loading.length) return prevStore;
+      const fresh = prevStore.loading
+        .filter(({ record, seq }) => {
+          const order = compareSeq(seq, liveCursor);
+          return order !== null ? order > 0 : !ids.has(record.log_id);
+        })
+        .map(({ record }) => record);
+      const merged = paused
+        ? { ...prevStore, loading: [], pending: [...prevStore.pending, ...fresh] }
+        : { ...prevStore, loading: [], rows: [...prevStore.rows, ...fresh] };
+      return capLive(merged, max);
+    });
+    onSnapshot?.({ filters: effective, liveCursor, ledgerId: page.ledgerId ?? null });
+  };
+
+  const resume = () => {
+    setPaused(false);
+    setLive((prevStore) => {
+      const prev = prevStore.gen === list.generation ? prevStore : emptyLive(list.generation);
+      return capLive({ ...prev, rows: [...prev.pending, ...prev.rows], pending: [] }, max);
+    });
+  };
+
+  return { paused, pause: () => setPaused(true), resume, live: liveNow, onLoaded };
+}
+
+function renderLogCell(row: LogRecord, id: string, links: OpsExplorerLinks): React.ReactNode {
+  switch (id) {
+    case "at": return <KstTime value={row.at} relative />;
+    case "level": return <OpsLevelBadge level={row.level} />;
+    case "origin":
+      return (
+        <span className="grid text-xs">
+          {row.app && <span className="font-medium">{row.app}</span>}
+          <span className="font-mono text-muted-foreground">{row.logger ?? "—"}</span>
+          {row.event && <span className="font-mono">{row.event}</span>}
+        </span>
+      );
+    case "message":
+      return <span data-slot="ops-log-message" className="font-mono text-xs whitespace-pre-wrap break-all">{row.message}</span>;
+    case "request": return <OpsRefLink id={row.request_id} href={links.requestHref} />;
+    case "run": return <OpsRefLink id={row.run_id} href={links.runHref} />;
+    case "json": return <OpsJsonButton value={row} title={`로그 ${row.log_id} JSON 보기`} />;
+    default: return null;
+  }
+}
+
+function LogTailBar({ tail, onFirstPage }: { tail: LogTail; onFirstPage: boolean }) {
+  const mode = !onFirstPage ? "첫 쪽에서만 실시간 줄을 더합니다." : tail.paused ? "일시정지됨" : "실시간 tail 중";
+  return (
+    <div data-slot="ops-log-tail" data-paused={tail.paused || undefined} className="flex flex-wrap items-center gap-2 text-sm">
+      {tail.paused
+        ? <Button type="button" size="sm" variant="outline" onClick={tail.resume}>실시간 재개</Button>
+        : <Button type="button" size="sm" variant="outline" onClick={tail.pause}>일시정지</Button>}
+      {/* 상태 전환만 알린다. 대기 건수는 줄마다 바뀌어 live region 밖에 둔다. */}
+      <span role="status" aria-live="polite" data-slot="ops-log-tail-status" className="text-muted-foreground">{mode}</span>
+      {tail.paused && onFirstPage && (
+        <span data-slot="ops-log-tail-pending" className="text-muted-foreground">새 로그 {tail.live.pending.length}건 대기</span>
+      )}
+    </div>
+  );
+}
+
+function LogOmittedNote({ omitted, max, onReload }: { omitted: number; max: number; onReload: () => void }) {
+  if (omitted <= 0) return null;
+  return (
+    <div role="note" data-slot="ops-log-tail-omitted" className="flex flex-wrap items-center gap-2 text-sm text-kt-warning">
+      실시간 줄이 보존 상한({max}건)을 넘어 {omitted}건을 생략했습니다. 실시간 줄과 아래 목록 사이에 빠진 줄이 있습니다.
+      <Button type="button" size="xs" variant="outline" onClick={onReload}>처음부터 다시 읽기</Button>
+    </div>
+  );
+}
+
+function filtersFromBar(source: OpsLogSource, values: FilterValues): OpsLogFilters {
+  const next: OpsLogFilters = { source };
+  if (isOpsLogLevel(values.min_level)) next.min_level = values.min_level;
+  if (typeof values.q === "string" && values.q) next.q = values.q;
+  return next;
+}
+
+function useEffectiveLogFilters(filters: OpsLogFilters, searchDebounceMs: number): OpsLogFilters {
+  const debouncedQ = useDebounced(filters.q?.trim() ?? "", searchDebounceMs);
+  return React.useMemo<OpsLogFilters>(() => {
+    const value: OpsLogFilters = { source: filters.source };
+    if (filters.min_level) value.min_level = filters.min_level;
+    if (debouncedQ) value.q = debouncedQ;
+    return value;
+  }, [filters.source, filters.min_level, debouncedQ]);
+}
+
+function LogSourceTabs({ sources, value, onChange, badge, children }: {
+  sources: readonly OpsLogSource[];
+  value: OpsLogSource;
+  onChange: (source: OpsLogSource) => void;
+  badge: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  if (sources.length <= 1) {
+    return <>{badge && <div className="flex flex-wrap items-center gap-3">{badge}</div>}{children}</>;
+  }
+  return (
+    <Tabs value={value} onValueChange={(next) => { if (isOpsLogSource(next)) onChange(next); }} className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <TabsList aria-label="로그 원천">
+          {sources.map((source) => (
+            <TabsTrigger key={source} value={source} data-slot="ops-log-source-tab">{OPS_LOG_SOURCE_LABELS[source]}</TabsTrigger>
+          ))}
+        </TabsList>
+        {badge}
+      </div>
+      <TabsContent value={value} data-slot="ops-log-panel">{children}</TabsContent>
+    </Tabs>
+  );
 }
 
 export function LogExplorer({ fetchPage, sources = OPS_LOG_SOURCES, filters: controlled, onFiltersChange, defaultFilters, live,
-  liveState, lastEventAt, refreshKey, pageSize, maxLiveRows = OPS_LOG_LIVE_MAX_ROWS, searchDebounceMs = 300, requestHref, runHref,
-  className }: LogExplorerProps) {
-  const firstSource = sources[0] ?? "system";
-  const [internal, setInternal] = React.useState<OpsLogFilters>(() => ({ source: firstSource, ...defaultFilters }));
+  onSnapshot, liveState, lastEventAt, refreshKey, pageSize, maxLiveRows = OPS_LOG_LIVE_MAX_ROWS, searchDebounceMs = 300, requestHref,
+  runHref, className }: LogExplorerProps) {
+  const [internal, setInternal] = React.useState<OpsLogFilters>(() => ({ source: sources[0] ?? "system", ...defaultFilters }));
   const filters = controlled ?? internal;
   const setFilters = (next: OpsLogFilters) => {
     if (!controlled) setInternal(next);
     onFiltersChange?.(next);
   };
-  const debouncedQ = useDebounced(filters.q ?? "", searchDebounceMs);
-  const effective = React.useMemo<OpsLogFilters>(() => {
-    const value: OpsLogFilters = { source: filters.source };
-    if (filters.min_level) value.min_level = filters.min_level;
-    if (debouncedQ.trim()) value.q = debouncedQ.trim();
-    return value;
-  }, [filters.source, filters.min_level, debouncedQ]);
-  const filterKey = JSON.stringify(effective);
-  const list = useOpsCursorList(fetchPage, effective, { filterKey, pageSize, refreshKey });
-
-  // 실시간 줄은 필터·쪽·다시 읽기마다 비운다(스냅샷이 다시 기준이 된다).
-  const [paused, setPaused] = React.useState(false);
-  const [liveRows, setLiveRows] = React.useState<LiveState>(EMPTY_LIVE);
-  const onFirstPage = list.cursor === null;
-  const resetKey = `${filterKey}|${String(list.cursor)}|${list.status}`;
-  React.useEffect(() => { setLiveRows(EMPTY_LIVE); }, [resetKey, refreshKey]);
-
-  const accept = React.useEffectEvent((record: LogRecord) => {
-    if (!onFirstPage || list.status !== "ready" || !matchesLogFilters(record, effective)) return;
-    setLiveRows((prev) => {
-      const seen = (row: LogRecord) => row.log_id === record.log_id;
-      if (prev.rows.some(seen) || prev.pending.some(seen) || list.items.some(seen)) return prev;
-      if (paused) {
-        const { kept, dropped } = keepNewest([record, ...prev.pending], maxLiveRows);
-        return { ...prev, pending: kept, dropped: prev.dropped + dropped };
-      }
-      const { kept } = keepNewest([record, ...prev.rows], maxLiveRows);
-      return { ...prev, rows: kept };
-    });
+  const effective = useEffectiveLogFilters(filters, searchDebounceMs);
+  const max = Math.max(1, maxLiveRows);
+  // onLoaded는 응답 뒤(렌더가 끝난 뒤)에만 불려 아래 `tail`을 읽는다. hook이 마지막 렌더의 콜백을 부른다.
+  const list = useOpsCursorList(fetchPage, effective, {
+    filterKey: JSON.stringify(effective), pageSize, refreshKey, onLoaded: (loaded) => tail.onLoaded(loaded),
   });
-  React.useEffect(() => live?.subscribe((record) => accept(record)), [live]);
-
-  const resume = () => {
-    setPaused(false);
-    setLiveRows((prev) => ({ rows: keepNewest([...prev.pending, ...prev.rows], maxLiveRows).kept, pending: [], dropped: 0 }));
-  };
-
-  const rows = React.useMemo(() => (liveRows.rows.length ? [...liveRows.rows, ...list.items] : [...list.items]), [liveRows.rows, list.items]);
-  const waiting = liveRows.pending.length + liveRows.dropped;
-
-  const filterValues: FilterValues = { min_level: filters.min_level ?? "", q: filters.q ?? "" };
-  const onFilterBar = (values: FilterValues) => {
-    const next: OpsLogFilters = { source: filters.source };
-    if (isLevel(values.min_level)) next.min_level = values.min_level;
-    if (typeof values.q === "string" && values.q) next.q = values.q;
-    setFilters(next);
-  };
-
-  const renderCell = (row: LogRecord, id: string): React.ReactNode => {
-    switch (id) {
-      case "at": return <KstTime value={row.at} relative />;
-      case "level": return <OpsLevelBadge level={row.level} />;
-      case "origin":
-        return (
-          <span className="grid text-xs">
-            {row.app && <span className="font-medium">{row.app}</span>}
-            <span className="font-mono text-muted-foreground">{row.logger ?? "—"}</span>
-            {row.event && <span className="font-mono">{row.event}</span>}
-          </span>
-        );
-      case "message":
-        return <span data-slot="ops-log-message" className="font-mono text-xs whitespace-pre-wrap break-all">{row.message}</span>;
-      case "request": return <OpsRefLink id={row.request_id} href={requestHref} />;
-      case "run": return <OpsRefLink id={row.run_id} href={runHref} />;
-      case "json": return <OpsJsonButton value={row} title={`로그 ${row.log_id} JSON 보기`} />;
-      default: return null;
-    }
-  };
+  const tail = useLogTail(list, { live, effective, max, onSnapshot });
+  const onFirstPage = list.cursor === null;
+  const rows = React.useMemo(() => (tail.live.rows.length ? [...tail.live.rows, ...list.items] : [...list.items]), [tail.live.rows, list.items]);
+  const links = { requestHref, runHref };
 
   return (
     <section data-slot="ops-log-explorer" aria-label="로그" className={cn("grid gap-3", className)}>
-      <div className="flex flex-wrap items-center gap-3">
-        {sources.length > 1 && (
-          <Tabs value={filters.source} onValueChange={(value) => { if (isSource(value)) setFilters({ ...filters, source: value }); }}>
-            <TabsList aria-label="로그 원천">
-              {sources.map((source) => (
-                <TabsTrigger key={source} value={source} data-slot="ops-log-source-tab">{OPS_LOG_SOURCE_LABELS[source]}</TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        {liveState && <OpsLiveBadge state={liveState} lastUpdatedAt={lastEventAt ?? null} className="ml-auto" />}
-      </div>
-      <FilterBar label="로그 필터" values={filterValues} onChange={onFilterBar} onReset={() => setFilters({ source: filters.source })}
-        fields={[
-          { kind: "select", name: "min_level", label: "최소 수준", options: LEVEL_OPTIONS, allLabel: "모든 수준" },
-          { kind: "text", name: "q", label: "검색", placeholder: "메시지·이벤트·logger" },
-        ]} />
-      {live && (
-        <div data-slot="ops-log-tail" data-paused={paused || undefined} className="flex flex-wrap items-center gap-2 text-sm">
-          {paused
-            ? <Button type="button" size="sm" variant="outline" onClick={resume}>실시간 재개</Button>
-            : <Button type="button" size="sm" variant="outline" onClick={() => setPaused(true)}>일시정지</Button>}
-          <span role="status" aria-live="polite" data-slot="ops-log-tail-status" className="text-muted-foreground">
-            {!onFirstPage
-              ? "첫 쪽에서만 실시간 줄을 더합니다."
-              : paused
-                ? `일시정지됨 · 새 로그 ${waiting}건 대기${liveRows.dropped ? `(최근 ${liveRows.pending.length}건만 보존)` : ""}`
-                : "실시간 tail 중"}
-          </span>
+      <LogSourceTabs sources={sources} value={filters.source} onChange={(source) => setFilters({ ...filters, source })}
+        badge={liveState && <OpsLiveBadge state={liveState} lastUpdatedAt={lastEventAt ?? null} className="ml-auto" />}>
+        <div className="grid gap-3">
+          <FilterBar label="로그 필터" values={{ min_level: filters.min_level ?? "", q: filters.q ?? "" }}
+            onChange={(values) => setFilters(filtersFromBar(filters.source, values))} onReset={() => setFilters({ source: filters.source })}
+            fields={[
+              { kind: "select", name: "min_level", label: "최소 수준", options: LEVEL_OPTIONS, allLabel: "모든 수준" },
+              { kind: "text", name: "q", label: "검색", placeholder: "메시지·이벤트·logger" },
+            ]} />
+          {live && <LogTailBar tail={tail} onFirstPage={onFirstPage} />}
+          <LogOmittedNote omitted={tail.live.omitted} max={max} onReload={list.reload} />
+          <OpsSourcesStrip sources={list.sources} />
+          {list.status === "error" && <OpsListError message="로그를 불러오지 못했습니다." onRetry={list.reload} />}
+          <VirtualTable columns={COLUMNS} data={rows} getRowId={(row) => row.log_id} renderCell={(row, id) => renderLogCell(row, id, links)}
+            isLoading={list.status === "loading" && rows.length === 0} ariaLabel="로그 표" tableSlot="ops-log-table"
+            rowProps={(row) => ({ "data-level": row.level } as React.ComponentProps<"tr">)}
+            emptyMessage={list.status === "error" ? "표시할 로그가 없습니다." : "조건에 맞는 로그가 없습니다."} />
+          <CursorPager hasPrev={!onFirstPage} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
+            pageSize={list.pageSize} onPageSize={list.setPageSize} />
         </div>
-      )}
-      <OpsSourcesStrip sources={list.sources} />
-      {list.status === "error" && <OpsListError message="로그를 불러오지 못했습니다." onRetry={list.retry} />}
-      <VirtualTable columns={COLUMNS} data={rows} getRowId={(row) => row.log_id} renderCell={renderCell}
-        isLoading={list.status === "loading" && rows.length === 0} ariaLabel="로그 표" tableSlot="ops-log-table"
-        rowProps={(row) => ({ "data-level": row.level } as React.ComponentProps<"tr">)}
-        emptyMessage={list.status === "error" ? "표시할 로그가 없습니다." : "조건에 맞는 로그가 없습니다."} />
-      <CursorPager hasPrev={!onFirstPage} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
-        pageSize={list.pageSize} onPageSize={list.setPageSize} />
+      </LogSourceTabs>
     </section>
   );
 }

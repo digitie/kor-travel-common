@@ -17,27 +17,13 @@ import { CursorPager } from "./ops-cursor-pager.js";
 import { DependencyHealthList } from "./ops-dependency-health.js";
 import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
   type OpsPageRequest } from "./ops-explorer-parts.js";
+import { formatErrorRate, quotaLevel, type OpsQuotaLevel } from "./ops-explorer-model.js";
 import type { OpsTone } from "./ops-status.js";
 import { formatDurationMs } from "./ops-time-format.js";
 import { KstTime } from "./ops-time.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
-
-/** 사용량이 한도의 이 비율 이상이면 막대를 경고 tone으로 그린다. */
-export const OPS_QUOTA_WARNING_RATIO = 0.8;
-
-export type OpsQuotaLevel = "normal" | "near" | "exhausted" | "unknown";
-
-/** quota 상태. 서버 플래그(`quota_exhausted`)가 우선이고, 없으면 사용량 비율로 `near`·`exhausted`를 고른다. */
-export function quotaLevel(quota: QuotaUsage | null | undefined, exhausted = false): OpsQuotaLevel {
-  if (exhausted) return "exhausted";
-  if (!quota || !Number.isFinite(quota.used) || !Number.isFinite(quota.limit) || quota.limit <= 0 || quota.used < 0) return "unknown";
-  const ratio = quota.used / quota.limit;
-  if (ratio >= 1) return "exhausted";
-  if (ratio >= OPS_QUOTA_WARNING_RATIO) return "near";
-  return "normal";
-}
 
 const QUOTA_TONE: Readonly<Record<OpsQuotaLevel, OpsTone>> = { normal: "info", near: "warning", exhausted: "warning", unknown: "neutral" };
 const QUOTA_BAR_CLASS: Readonly<Record<OpsTone, string>> = {
@@ -51,10 +37,12 @@ const QUOTA_BAR_CLASS: Readonly<Record<OpsTone, string>> = {
 const numberFormat = new Intl.NumberFormat("ko-KR");
 
 /** 한도 대비 사용량 막대(`role="meter"`). quota가 없으면 `—`. */
-export function QuotaBar({ quota, exhausted = false, className }: {
+export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", className }: {
   quota: QuotaUsage | null | undefined;
   /** 서버 판정 `quota_exhausted`. */
   exhausted?: boolean;
+  /** meter 접근 이름. 표에서는 대상 이름을 넣는다(`<target> quota 사용량`). */
+  label?: string;
   className?: string;
 }) {
   const level = quotaLevel(quota, exhausted);
@@ -70,9 +58,9 @@ export function QuotaBar({ quota, exhausted = false, className }: {
   const text = `${numberFormat.format(quota.used)} / ${numberFormat.format(quota.limit)} (${Math.floor((quota.used / quota.limit) * 100)}%)`;
   return (
     <span data-slot="ops-quota" data-level={level} data-tone={tone} className={cn("grid min-w-40 gap-1 text-xs", className)}>
-      <span role="meter" aria-label="quota 사용량" aria-valuemin={0} aria-valuemax={quota.limit}
-        aria-valuenow={Math.min(quota.used, quota.limit)} aria-valuetext={text}
-        className="relative block h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <meter className="sr-only" aria-label={label} min={0} max={quota.limit} value={Math.min(quota.used, quota.limit)}
+        aria-valuetext={text}>{text}</meter>
+      <span aria-hidden="true" className="relative block h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <span data-slot="ops-quota-fill" className={cn("absolute inset-y-0 left-0 rounded-full", QUOTA_BAR_CLASS[tone])} style={{ width: `${percent}%` }} />
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
@@ -83,13 +71,6 @@ export function QuotaBar({ quota, exhausted = false, className }: {
       </span>
     </span>
   );
-}
-
-/** 오류율 표기. 호출이 없으면 `—`. */
-export function formatErrorRate(errors: number, calls: number): string {
-  if (!Number.isFinite(calls) || calls <= 0 || !Number.isFinite(errors) || errors < 0) return "—";
-  const rate = (errors / calls) * 100;
-  return `${rate < 10 && rate > 0 ? rate.toFixed(1) : Math.round(rate)}%`;
 }
 
 const TARGET_COLUMNS: ColumnDef<OutboundTargetStats>[] = [
@@ -122,7 +103,7 @@ export function OutboundTargetTable({ targets, onSelectTarget, selectedTarget, i
       case "error_rate":
         return <span className="tabular-nums" data-errors={row.errors} title={`오류 ${numberFormat.format(row.errors)}건`}>{formatErrorRate(row.errors, row.calls)}</span>;
       case "p95": return <span className="tabular-nums">{formatDurationMs(row.p95_ms)}</span>;
-      case "quota": return <QuotaBar quota={row.quota} exhausted={row.quota_exhausted ?? false} />;
+      case "quota": return <QuotaBar quota={row.quota} exhausted={row.quota_exhausted ?? false} label={`${row.target} quota 사용량`} />;
       case "last": return <KstTime value={row.last_call_at} relative />;
       default: return null;
     }
@@ -193,7 +174,7 @@ export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, r
           <span className="inline-flex items-center gap-1">
             {onOpenCall
               ? <Button type="button" variant="ghost" size="xs" aria-label={`호출 ${row.call_id} 상세`} onClick={() => onOpenCall(row)}>상세</Button>
-              : callHref && <OpsRefLink id={row.call_id} href={callHref} label="상세" />}
+              : callHref && <OpsRefLink id={row.call_id} href={callHref} label="상세" ariaLabel={`호출 ${row.call_id} 상세`} />}
             <OpsJsonButton value={row} title={`호출 ${row.call_id} JSON 보기`} />
           </span>
         );
@@ -261,7 +242,10 @@ export type CallExplorerProps = OpsExplorerLinks & {
   /** 의존성 상태(`GET {ops}/dependencies` + `dependency.health`로 앱이 유지). 없으면 탭을 그리지 않는다. */
   dependencies?: readonly DependencyStatus[];
   onOpenCall?: (call: CallRecord) => void;
-  /** 바뀌면 열린 목록을 다시 읽는다(`call.outbound` 이벤트·reset). */
+  /**
+   * 바뀌면 열린 목록을 다시 읽는다(reset·무효화). `call.outbound`는 대상·분마다 오므로 이벤트마다 바꾸지 말고
+   * 앱이 묶어서(예: 1분에 한 번) 바꾼다 — 바뀔 때마다 보던 쪽을 다시 읽는다.
+   */
   refreshKey?: unknown;
   pageSize?: number;
   defaultTab?: CallExplorerTab;
@@ -321,7 +305,7 @@ function CallsSection({ fetchCalls, target, onClearTarget, pageSize, refreshKey,
         </p>
       )}
       <OpsSourcesStrip sources={list.sources} />
-      {list.status === "error" && <OpsListError message="호출 목록을 불러오지 못했습니다." onRetry={list.retry} />}
+      {list.status === "error" && <OpsListError message="호출 목록을 불러오지 못했습니다." onRetry={list.reload} />}
       <OutboundCallTable calls={list.items} isLoading={list.status === "loading"} {...rest} />
       <CursorPager hasPrev={list.cursor !== null} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
         pageSize={list.pageSize} onPageSize={list.setPageSize} />
@@ -339,7 +323,7 @@ function InboundSection({ fetchInbound, pageSize, refreshKey, requestHref }: {
   return (
     <div className="grid gap-2">
       <OpsSourcesStrip sources={list.sources} />
-      {list.status === "error" && <OpsListError message="인바운드 요청을 불러오지 못했습니다." onRetry={list.retry} />}
+      {list.status === "error" && <OpsListError message="인바운드 요청을 불러오지 못했습니다." onRetry={list.reload} />}
       <InboundRequestTable requests={list.items} isLoading={list.status === "loading"} requestHref={requestHref} />
       <CursorPager hasPrev={list.cursor !== null} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
         pageSize={list.pageSize} onPageSize={list.setPageSize} />
@@ -361,30 +345,37 @@ export function CallExplorer({ fetchOutbound, fetchCalls, fetchInbound, dependen
     tab === "outbound" || (tab === "calls" && fetchCalls) || (tab === "inbound" && fetchInbound) || (tab === "dependencies" && dependencies));
   const [tab, setTab] = React.useState<CallExplorerTab>(tabs.includes(defaultTab) ? defaultTab : "outbound");
   const [target, setTarget] = React.useState<string | null>(null);
+  // 한 번 연 탭은 계속 붙여 둔다(탭을 오가도 cursor·행이 남는다). 열지 않은 탭은 읽지 않는다.
+  const [visited, setVisited] = React.useState<ReadonlySet<CallExplorerTab>>(() => new Set([tab]));
+  const open = (next: CallExplorerTab) => {
+    setTab(next);
+    setVisited((prev) => (prev.has(next) ? prev : new Set([...prev, next])));
+  };
   const links = { requestHref, runHref, callHref };
+  const panel = "data-[state=inactive]:hidden";
   return (
     <section data-slot="ops-call-explorer" aria-label="API 호출" className={cn("grid gap-3", className)}>
-      <Tabs value={tab} onValueChange={(value) => setTab(value as CallExplorerTab)}>
+      <Tabs value={tab} onValueChange={(value) => open(value as CallExplorerTab)}>
         <TabsList aria-label="API 호출 보기">
           {tabs.map((name) => <TabsTrigger key={name} value={name} data-slot="ops-call-tab">{TAB_LABELS[name]}</TabsTrigger>)}
         </TabsList>
-        <TabsContent value="outbound">
-          <OutboundSection fetchOutbound={fetchOutbound} refreshKey={refreshKey} selectedTarget={target}
-            onSelectTarget={fetchCalls ? (next) => { setTarget(next); setTab("calls"); } : undefined} />
+        <TabsContent value="outbound" forceMount className={panel}>
+          {visited.has("outbound") && <OutboundSection fetchOutbound={fetchOutbound} refreshKey={refreshKey} selectedTarget={target}
+            onSelectTarget={fetchCalls ? (next) => { setTarget(next); open("calls"); } : undefined} />}
         </TabsContent>
-        {fetchCalls && (
-          <TabsContent value="calls">
+        {fetchCalls && visited.has("calls") && (
+          <TabsContent value="calls" forceMount className={panel}>
             <CallsSection fetchCalls={fetchCalls} target={target} onClearTarget={() => setTarget(null)} pageSize={pageSize}
               refreshKey={refreshKey} onOpenCall={onOpenCall} {...links} />
           </TabsContent>
         )}
-        {fetchInbound && (
-          <TabsContent value="inbound">
+        {fetchInbound && visited.has("inbound") && (
+          <TabsContent value="inbound" forceMount className={panel}>
             <InboundSection fetchInbound={fetchInbound} pageSize={pageSize} refreshKey={refreshKey} requestHref={requestHref} />
           </TabsContent>
         )}
-        {dependencies && (
-          <TabsContent value="dependencies">
+        {dependencies && visited.has("dependencies") && (
+          <TabsContent value="dependencies" forceMount className={panel}>
             <DependencyHealthList items={dependencies} />
           </TabsContent>
         )}

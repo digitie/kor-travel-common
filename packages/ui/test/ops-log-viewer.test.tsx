@@ -3,17 +3,17 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { LiveEvent, LogRecord } from "../src/ops-contract.gen";
+import { createOpsLogTailFeed, logRecordFromLiveEvent, logTailFilter, matchesLogFilters } from "../src/ops-explorer-model";
 import type { OpsPage } from "../src/ops-explorer-parts";
-import { LogExplorer, createOpsLogTailFeed, logRecordFromLiveEvent, logTailFilter, matchesLogFilters,
-  type OpsLogPageRequest } from "../src/ops-log-viewer";
+import { LogExplorer, type OpsLogPageRequest } from "../src/ops-log-viewer";
 
 const log = (id: string, extra: Partial<LogRecord> = {}): LogRecord => ({
   log_id: id, source: "system", level: "ERROR", at: "2026-12-12T10:00:00.000+09:00", message: `msg ${id}`,
   logger: "app.mod", event: "x.failed", request_id: null, run_id: null, ...extra,
 });
 
-const tail = (record: LogRecord): LiveEvent => ({
-  type: "event", sub_ids: ["logs"], topic: "log.tail", key: record.log_id, seq: "1", ts: record.at, kind: "log.line",
+const tail = (record: LogRecord, seq: string | null = null): LiveEvent => ({
+  type: "event", sub_ids: ["logs"], topic: "log.tail", key: record.log_id, seq, ts: record.at, kind: "log.line",
   data: record as unknown as Record<string, unknown>,
 });
 
@@ -87,24 +87,106 @@ describe("LogExplorer", () => {
     fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
     act(() => { feed.push(tail(log("p1"))); feed.push(tail(log("p2"))); });
     expect(messages(container)).toEqual(["msg n1", "msg a", "msg b"]);
-    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("일시정지됨 · 새 로그 2건 대기");
+    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("일시정지됨");
+    expect(container.querySelector('[data-slot="ops-log-tail-pending"]')?.textContent).toBe("새 로그 2건 대기");
 
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
     expect(messages(container)).toEqual(["msg p2", "msg p1", "msg n1", "msg a", "msg b"]);
     expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 tail 중");
   });
 
-  it("일시정지 대기분은 보존 상한을 넘으면 오래된 것부터 버리고 그 사실을 알린다", async () => {
-    const fetchPage = vi.fn(async () => ({ items: [], nextCursor: null }));
+  it("보존 상한을 넘으면 오래된 실시간 줄부터 버리고, 스냅샷과의 빈틈을 알리며 다시 읽기를 준다", async () => {
+    const fetchPage = vi.fn(async () => ({ items: [log("s1")], nextCursor: null }));
     const feed = createOpsLogTailFeed();
     const { container } = render(<LogExplorer fetchPage={fetchPage} live={feed} maxLiveRows={2} searchDebounceMs={0} />);
-    await waitFor(() => expect(fetchPage).toHaveBeenCalled());
-    await waitFor(() => expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 tail 중"));
-    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    await waitFor(() => expect(messages(container)).toEqual(["msg s1"]));
     act(() => { for (const id of ["1", "2", "3"]) feed.push(tail(log(id))); });
-    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("일시정지됨 · 새 로그 3건 대기(최근 2건만 보존)");
+    expect(messages(container)).toEqual(["msg 3", "msg 2", "msg s1"]);
+    const note = container.querySelector('[data-slot="ops-log-tail-omitted"]') as HTMLElement;
+    expect(note.textContent).toContain("1건을 생략");
+    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    act(() => { feed.push(tail(log("4"))); feed.push(tail(log("5"))); });
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
-    expect(messages(container)).toEqual(["msg 3", "msg 2"]);
+    expect(messages(container)).toEqual(["msg 5", "msg 4", "msg s1"]);
+    expect(container.querySelector('[data-slot="ops-log-tail-omitted"]')?.textContent).toContain("3건을 생략");
+    fireEvent.click(within(container.querySelector('[data-slot="ops-log-tail-omitted"]') as HTMLElement)
+      .getByRole("button", { name: "처음부터 다시 읽기" }));
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(messages(container)).toEqual(["msg s1"]));
+    expect(container.querySelector('[data-slot="ops-log-tail-omitted"]')).toBeNull();
+  });
+
+  it("스냅샷을 읽는 중에 온 줄은 모았다가 합친다 — seq ≤ liveCursor는 스냅샷에 든 줄이라 버린다", async () => {
+    let release: (page: OpsPage<LogRecord>) => void = () => {};
+    const fetchPage = vi.fn()
+      .mockResolvedValueOnce({ items: [log("a")], nextCursor: null, liveCursor: "10", ledgerId: "L" })
+      .mockImplementationOnce(() => new Promise<OpsPage<LogRecord>>((resolve) => { release = resolve; }));
+    const feed = createOpsLogTailFeed();
+    const onSnapshot = vi.fn();
+    const { container, rerender } = render(<LogExplorer fetchPage={fetchPage} live={feed} onSnapshot={onSnapshot} refreshKey={1} searchDebounceMs={0} />);
+    await waitFor(() => expect(messages(container)).toEqual(["msg a"]));
+    expect(onSnapshot).toHaveBeenLastCalledWith({ filters: { source: "system" }, liveCursor: "10", ledgerId: "L" });
+    rerender(<LogExplorer fetchPage={fetchPage} live={feed} onSnapshot={onSnapshot} refreshKey={2} searchDebounceMs={0} />);
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(2));
+    act(() => { feed.push(tail(log("in-snap"), "11")); feed.push(tail(log("late"), "13")); });
+    await act(async () => { release({ items: [log("in-snap"), log("a")], nextCursor: null, liveCursor: "12", ledgerId: "L" }); });
+    await waitFor(() => expect(messages(container)).toEqual(["msg late", "msg in-snap", "msg a"]));
+    expect(onSnapshot).toHaveBeenLastCalledWith({ filters: { source: "system" }, liveCursor: "12", ledgerId: "L" });
+    act(() => feed.push(tail(log("old-replay"), "12"))); // 스냅샷 경계 이하 재생은 버린다
+    expect(messages(container)).toEqual(["msg late", "msg in-snap", "msg a"]);
+  });
+
+  it("필터가 바뀌면 옛 행·옛 cursor를 보이지 않고, A→B→A에서도 옛 2쪽 cursor가 되살아나지 않는다", async () => {
+    let releaseB: (page: OpsPage<LogRecord>) => void = () => {};
+    const fetchPage = vi.fn(async (request: OpsLogPageRequest) => {
+      if (request.filters.min_level === "ERROR") return new Promise<OpsPage<LogRecord>>((resolve) => { releaseB = resolve; });
+      return request.cursor === "c2" ? { items: [log("z")], nextCursor: null } : { items: [log("a")], nextCursor: "c2" };
+    });
+    const { container } = render(<LogExplorer fetchPage={fetchPage} searchDebounceMs={0} />);
+    await waitFor(() => expect(messages(container)).toEqual(["msg a"]));
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    await waitFor(() => expect(messages(container)).toEqual(["msg z"]));
+    fireEvent.change(screen.getByLabelText("최소 수준"), { target: { value: "ERROR" } });
+    await waitFor(() => expect(messages(container)).toEqual([]));
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    await act(async () => { releaseB({ items: [log("e")], nextCursor: "e2" }); });
+    await waitFor(() => expect(messages(container)).toEqual(["msg e"]));
+    fireEvent.change(screen.getByLabelText("최소 수준"), { target: { value: "" } });
+    await waitFor(() => expect(messages(container)).toEqual(["msg a"]));
+    expect(fetchPage).toHaveBeenLastCalledWith({ cursor: null, pageSize: 50, filters: { source: "system" } }, expect.any(AbortSignal));
+  });
+
+  it("늦게 온 옛 응답은 버린다", async () => {
+    const resolvers: Array<(page: OpsPage<LogRecord>) => void> = [];
+    const fetchPage = vi.fn(() => new Promise<OpsPage<LogRecord>>((resolve) => { resolvers.push(resolve); }));
+    const { container } = render(<LogExplorer fetchPage={fetchPage} searchDebounceMs={0} />);
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("최소 수준"), { target: { value: "ERROR" } });
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    await act(async () => { resolvers[1]?.({ items: [log("new")], nextCursor: null }); });
+    await act(async () => { resolvers[0]?.({ items: [log("stale")], nextCursor: null }); });
+    expect(messages(container)).toEqual(["msg new"]);
+  });
+
+  it("제어형 필터는 onFiltersChange로만 바뀌고, 검색어 debounce 뒤 한 번 읽는다", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchPage = vi.fn(async () => ({ items: [], nextCursor: null }));
+      const change = vi.fn();
+      const { rerender } = render(<LogExplorer fetchPage={fetchPage} filters={{ source: "run" }} onFiltersChange={change} />);
+      await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+      expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({ filters: { source: "run" } }), expect.any(AbortSignal));
+      fireEvent.change(screen.getByLabelText("검색"), { target: { value: "boom" } });
+      expect(change).toHaveBeenLastCalledWith({ source: "run", q: "boom" });
+      rerender(<LogExplorer fetchPage={fetchPage} filters={{ source: "run", q: "boom" }} onFiltersChange={change} />);
+      const calls = fetchPage.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(299); });
+      expect(fetchPage.mock.calls.length).toBe(calls);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({ filters: { source: "run", q: "boom" } }), expect.any(AbortSignal));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("필터에 맞지 않는 실시간 줄·첫 쪽이 아닐 때의 줄은 넣지 않는다", async () => {
@@ -132,17 +214,18 @@ describe("LogExplorer", () => {
   });
 
   it("조회 실패는 원문 없이 알리고 다시 시도한다", async () => {
-    const fetchPage = vi.fn().mockRejectedValueOnce(new Error("https://h.test/?token=secret")).mockResolvedValue({ items: [log("a")], nextCursor: null });
+    const fetchPage = vi.fn().mockRejectedValueOnce(new Error("https://h.test/?q=leak-marker-91")).mockResolvedValue({ items: [log("a")], nextCursor: null });
+    // 오류 화면에서는 다음 쪽으로 가지 않는다(옛 cursor 재사용 금지).
     const { container } = render(<LogExplorer fetchPage={fetchPage} searchDebounceMs={0} />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("로그를 불러오지 못했습니다.");
-    expect(container.textContent).not.toContain("secret");
+    expect(container.textContent).not.toContain("leak-marker-91");
     fireEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
     await waitFor(() => expect(messages(container)).toEqual(["msg a"]));
   });
 
   it("행 JSON 보기는 가린 값을 보인다", async () => {
-    const { container } = setup({ first: { items: [log("a", { detail: { api_key: "k-1", url: "https://h.test/?serviceKey=abc" } })], nextCursor: null } });
+    const { container } = setup({ first: { items: [log("a", { detail: { credential: "k-1", url: "https://h.test/?serviceKey=abc" } })], nextCursor: null } });
     await waitFor(() => expect(messages(container)).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "로그 a JSON 보기" }));
     const dialog = await screen.findByRole("dialog");
@@ -161,8 +244,9 @@ describe("log.tail 도우미", () => {
     const off = feed.subscribe(listener);
     feed.push({ ...tail(log("a")), topic: "dagster.run" });
     expect(listener).not.toHaveBeenCalled();
-    feed.push(tail(log("a")));
+    feed.push(tail(log("a"), "7"));
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]?.[0]).toMatchObject({ seq: "7", record: { log_id: "a" } });
     off();
     feed.push(tail(log("b")));
     expect(listener).toHaveBeenCalledTimes(1);

@@ -16,7 +16,8 @@
 - 상태 라벨·tone은 `ops-status.ts`만 쓴다(로그 수준 `log_level`, HTTP `http`, 원천·의존성 `source`, quota 소진 `flag`). enum 원문을 렌더하지 않는다.
 - 로그 message·타임라인 summary는 React text로만 그린다(§10). 행 JSON은 `JsonModal`이 한 번 더 가린다. URL은 표에 싣지 않는다.
 - 계약 정본은 `kortravelcommon.ops.models`(추가만)이고 UI 타입은 스냅샷에서 생성한다.
-- 실시간 tail은 첫 쪽에서만 맨 위에 더한다(목록은 최신순). 일시정지 중에는 끼우지 않고 대기 건수만 세며 보존 상한(기본 500)을 넘으면 오래된 줄부터 버리고 그 사실을 보인다.
+- 실시간 tail은 첫 쪽에서만 맨 위에 더한다(목록은 최신순). 스냅샷을 읽는 중에 온 줄은 모았다가 합치고 `seq ≤ liveCursor`는 버린다(§5.6 빈틈 없음). 앱은 `onSnapshot`의 `liveCursor`·`ledgerId`로 구독한다. 일시정지 중에는 끼우지 않고 대기 건수만 세며 보존 상한(기본 500)을 넘으면 오래된 줄부터 버리고 그 사실과 다시 읽기를 보인다.
+- 순수 함수는 `"use client"` 없는 `ops-explorer-model.ts`에 둔다(서버 컴포넌트 사용).
 - `call.outbound` 분 집계를 구간 집계에 더하는 규칙은 앱마다 달라 부품이 하지 않는다. 앱이 `refreshKey`로 다시 읽는다.
 
 ## 구현 범위
@@ -27,7 +28,7 @@
 4. ui `ops-dependency-health`: `DependencyHealthList`(모르는 값·해석 불가 시각 → 확인 불가, 오래된 `ok` → 오래됨), `mergeDependencyStatus`.
 5. ui `ops-request-explorer`: `RequestExplorer`·`isValidRequestId`(M4.1, Python `is_valid_request_id`와 같은 식).
 6. ui `ops-request-timeline`: `RequestTimeline`(시각순·앱 배지·종류 라벨·수준·앱별 `meta.sources` 띠·불완전 표시·시계 차이 안내).
-7. ui `ops-explorer-parts`: `OpsRefLink`(상대 경로·http(s)만 링크)·`OpsSourcesStrip`·`OpsJsonButton`·`useOpsCursorList`·`OpsListError`.
+7. ui `ops-explorer-model`(순수 함수), `ops-explorer-parts`: `OpsRefLink`(상대 경로·http(s)만 링크)·`OpsSourcesStrip`·`OpsJsonButton`·`useOpsCursorList`·`OpsListError`.
 
 ## 범위 밖
 
@@ -37,7 +38,7 @@
 
 - [x] 모델 단위 시험(KST 직렬화·수준 5단계·quota 범위·분류 코드)과 스냅샷 drift 시험 통과.
 - [x] 부품 vitest: 렌더·레지스트리 tone·일시정지/재개 대기·quota 경계·원천 띠·텍스트 렌더(HTML 주입 없음)·cursor 콜백.
-- [ ] 2인 적대 리뷰와 disposition.
+- [ ] 2인 적대 리뷰와 disposition([리뷰](../reviews/adversarial/2026-12-12-ops-console-logs-calls-timeline.md)).
 
 ## 검증 명령
 

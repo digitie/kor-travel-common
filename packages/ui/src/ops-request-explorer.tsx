@@ -8,14 +8,8 @@ import * as React from "react";
 import { Button } from "./button.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
+import { isValidRequestId } from "./ops-explorer-model.js";
 import { cn } from "./utils.js";
-
-const REQUEST_ID = /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$/;
-
-/** M4.1 요청 ID 형식인가(UUID v4/v7 또는 ULID). 앞뒤 공백은 허용하지 않는다 — 입력은 먼저 `trim()`한다. */
-export function isValidRequestId(value: unknown): value is string {
-  return typeof value === "string" && REQUEST_ID.test(value);
-}
 
 export type RequestExplorerProps = {
   /** 올바른 요청 ID로 타임라인을 연다(앱 라우터 이동). 값은 앞뒤 공백을 지운 것이다. */

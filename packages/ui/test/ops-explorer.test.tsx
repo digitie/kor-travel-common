@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CallExplorer, InboundRequestTable, OutboundCallTable, OutboundTargetTable, QuotaBar, formatErrorRate,
-  quotaLevel } from "../src/ops-call-tables";
+import { CallExplorer, InboundRequestTable, OutboundCallTable, OutboundTargetTable, QuotaBar } from "../src/ops-call-tables";
 import type { CallRecord, DependencyStatus, InboundRequestRecord, OutboundTargetStats, TimelineItem } from "../src/ops-contract.gen";
-import { DependencyHealthList, dependencyStatusFromLiveEvent, effectiveDependencyStatus, mergeDependencyStatus } from "../src/ops-dependency-health";
-import { OpsRefLink, isSafeOpsHref } from "../src/ops-explorer-parts";
-import { RequestExplorer, isValidRequestId } from "../src/ops-request-explorer";
-import { RequestTimeline, sortTimelineItems } from "../src/ops-request-timeline";
+import { DependencyHealthList } from "../src/ops-dependency-health";
+import { compareSeq, dependencyStatusFromLiveEvent, effectiveDependencyStatus, formatErrorRate, isSafeOpsHref, isValidRequestId,
+  mergeDependencyStatus, quotaLevel, sortTimelineItems } from "../src/ops-explorer-model";
+import { OpsRefLink } from "../src/ops-explorer-parts";
+import { RequestExplorer } from "../src/ops-request-explorer";
+import { RequestTimeline } from "../src/ops-request-timeline";
 
 const AT = "2026-12-12T10:00:00.000+09:00";
 
@@ -32,7 +33,8 @@ describe("quota 막대", () => {
   it("meter 역할·tone·한도 소진 플래그(레지스트리 라벨)", () => {
     const { container, rerender } = render(<QuotaBar quota={{ used: 50, limit: 100 }} />);
     const meter = screen.getByRole("meter", { name: "quota 사용량" });
-    expect(meter).toHaveAttribute("aria-valuenow", "50");
+    expect(meter).toBeInTheDocument();
+    expect(meter).toHaveAttribute("value", "50");
     expect(meter).toHaveAttribute("aria-valuetext", "50 / 100 (50%)");
     expect(container.querySelector('[data-slot="ops-quota"]')).toHaveAttribute("data-tone", "info");
 
@@ -41,7 +43,7 @@ describe("quota 막대", () => {
     expect(container.textContent).toContain("한도 임박");
 
     rerender(<QuotaBar quota={{ used: 1200, limit: 1000 }} />);
-    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "1000");
+    expect(screen.getByRole("meter")).toHaveAttribute("value", "1000");
     expect((container.querySelector('[data-slot="ops-quota-fill"]') as HTMLElement).style.width).toBe("100%");
     const flag = container.querySelector('[data-slot="ops-flag-badge"][data-value="quota_exhausted"]');
     expect(flag?.textContent).toBe("한도 소진");
@@ -70,7 +72,7 @@ describe("호출 표", () => {
     const row = container.querySelector('tr[data-target="data-go-kr"]') as HTMLElement;
     expect(row.textContent).toContain("5.0%");
     expect(row.textContent).toContain("1.5초");
-    expect(within(row).getByRole("meter")).toBeInTheDocument();
+    expect(within(row).getByRole("meter", { name: "data-go-kr quota 사용량" })).toBeInTheDocument();
     expect(container.querySelector('tr[data-target="vworld"]')?.textContent).toContain("—");
     fireEvent.click(screen.getByRole("button", { name: "data-go-kr" }));
     expect(onSelect).toHaveBeenCalledWith("data-go-kr");
@@ -122,6 +124,27 @@ describe("호출 표", () => {
   });
 });
 
+describe("CallExplorer 탭", () => {
+  it("열지 않은 탭은 읽지 않고, 한 번 연 탭은 오가도 다시 읽지 않는다", async () => {
+    const fetchOutbound = vi.fn(async () => ({ data: { window_from: AT, window_to: AT, targets: [] } }));
+    const fetchInbound = vi.fn(async () => ({ items: [], nextCursor: null }));
+    render(<CallExplorer fetchOutbound={fetchOutbound} fetchInbound={fetchInbound} />);
+    await waitFor(() => expect(fetchOutbound).toHaveBeenCalledTimes(1));
+    expect(fetchInbound).not.toHaveBeenCalled();
+    const inbound = screen.getByRole("tab", { name: "인바운드 요청" });
+    fireEvent.mouseDown(inbound, { button: 0 });
+    fireEvent.click(inbound);
+    await waitFor(() => expect(fetchInbound).toHaveBeenCalledTimes(1));
+    const outbound = screen.getByRole("tab", { name: "상위 API별" });
+    fireEvent.mouseDown(outbound, { button: 0 });
+    fireEvent.click(outbound);
+    fireEvent.mouseDown(inbound, { button: 0 });
+    fireEvent.click(inbound);
+    expect(fetchOutbound).toHaveBeenCalledTimes(1);
+    expect(fetchInbound).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("의존성 상태", () => {
   const now = Date.parse("2026-12-12T10:10:00+09:00");
   it("모르는 값·해석할 수 없는 시각·오래된 ok는 정상으로 보이지 않는다", () => {
@@ -149,7 +172,7 @@ describe("의존성 상태", () => {
   it("이벤트 병합은 더 늦은 확인만 반영한다", () => {
     const items: DependencyStatus[] = [{ name: "geo", status: "ok", checked_at: "2026-12-12T10:05:00.000+09:00" }];
     const older = dependencyStatusFromLiveEvent({ data: { name: "geo", status: "unavailable", checked_at: AT } })!;
-    expect(mergeDependencyStatus(items, older)[0]?.status).toBe("ok");
+    expect(mergeDependencyStatus(items, older)).toBe(items); // 바뀌지 않으면 같은 배열
     const newer = { ...older, checked_at: "2026-12-12T10:06:00.000+09:00" };
     expect(mergeDependencyStatus(items, newer)[0]?.status).toBe("unavailable");
     expect(mergeDependencyStatus(items, { ...newer, name: "weather" })).toHaveLength(2);
@@ -166,6 +189,7 @@ describe("요청 탐색기", () => {
     expect(isValidRequestId("01ARZ3NDEKTSV4RRFFQ69G5FAU!")).toBe(false);
     expect(isValidRequestId("01ARZ3NDEKTSV4RRFFQ69G5FIL")).toBe(false); // I·L 제외 문자
     expect(isValidRequestId(" 01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe(false);
+    expect(isValidRequestId("01ARZ3NDEKTSV4RRFFQ69G5FAV\n")).toBe(false);
   });
 
   it("잘못된 값은 오류를 알리고, 올바른 값은 공백을 지워 연다", () => {
@@ -224,6 +248,9 @@ describe("요청 타임라인", () => {
     expect(container.querySelector('[data-slot="ops-timeline-loading"]')).not.toBeNull();
     rerender(<RequestTimeline data={{ request_id: "r", items: [] }} />);
     expect(container.querySelector('[data-slot="ops-timeline-empty"]')?.textContent).toBe("이 요청 ID로 기록된 항목이 없습니다.");
+    rerender(<RequestTimeline data={null} isError />);
+    expect(screen.getByRole("alert").textContent).toContain("요청 타임라인을 불러오지 못했습니다.");
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
     rerender(<RequestTimeline data={null} isError onRetry={retry} />);
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(retry).toHaveBeenCalled();
@@ -244,10 +271,18 @@ describe("교차 링크", () => {
     expect(isSafeOpsHref("/ops/runs/1")).toBe(true);
     expect(isSafeOpsHref("https://ops.test/x")).toBe(true);
     expect(isSafeOpsHref("//evil.test/x")).toBe(false);
+    expect(isSafeOpsHref("/\\evil.test/x")).toBe(false);
     expect(isSafeOpsHref("javascript:alert(1)")).toBe(false);
     expect(isSafeOpsHref(" JavaScript:alert(1)")).toBe(false);
     expect(isSafeOpsHref("data:text/html,x")).toBe(false);
-    const { container } = render(<OpsRefLink id={null} />);
+    const { container, rerender } = render(<OpsRefLink id={null} />);
     expect(container.textContent).toBe("—");
+    rerender(<OpsRefLink id="c_1" href={(id) => `/calls/${id}`} label="상세" ariaLabel="호출 c_1 상세" />);
+    expect(screen.getByRole("link", { name: "호출 c_1 상세" })).toHaveTextContent("상세");
+    rerender(<OpsRefLink id="c_1" href={() => "javascript:alert(1)"} label="상세" />);
+    expect(container.textContent).toBe(""); // 링크가 아니면 눌리지 않는 "상세" 글자를 남기지 않는다
+    expect(compareSeq("9", "10")).toBe(-1);
+    expect(compareSeq("9007199254740993", "9007199254740992")).toBe(1);
+    expect(compareSeq(null, "1")).toBeNull();
   });
 });

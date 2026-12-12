@@ -339,6 +339,10 @@ def test_models_logs_calls_timeline() -> None:
         InboundRequestRecord(request_log_id="q", request_id="r", at=at, method="GET", route="/",
                              status=500, duration_ms=1, error_code="boom happened")
 
+    from kortravelcommon.ops.request_log import _code
+
+    assert _code("TIMEOUT") == "TIMEOUT" and _code("TIMEOUT\n") is None  # 모델과 같은 판정
+
     dep = DependencyStatus(name="kor-travel-geo", status="unavailable", checked_at=at,
                            reason="TIMEOUT")
     assert dep.model_dump(mode="json")["status"] == "unavailable"

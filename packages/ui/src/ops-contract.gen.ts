@@ -77,7 +77,8 @@ export type Capabilities = {
 /**
  * 의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
  *
- * `status`는 §2.3 `source` domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.
+ * 모양은 `SourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
+ * domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.
  */
 export type DependencyStatus = {
   checked_at: string;

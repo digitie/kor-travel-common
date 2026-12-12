@@ -19,6 +19,7 @@ export * from "./ops-confirm.js";
 export * from "./ops-action-button.js";
 export * from "./ops-live-client.js";
 export * from "./ops-live.js";
+export * from "./ops-explorer-model.js";
 export * from "./ops-explorer-parts.js";
 export * from "./ops-log-viewer.js";
 export * from "./ops-call-tables.js";

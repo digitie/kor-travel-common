@@ -7,44 +7,12 @@
 
 import * as React from "react";
 import { OpsStatusBadge } from "./ops-badges.js";
-import type { DependencyStatus, LiveEvent } from "./ops-contract.gen.js";
-import { toKstDate } from "./ops-time-format.js";
+import type { DependencyStatus } from "./ops-contract.gen.js";
+import { effectiveDependencyStatus, type OpsDependencyState } from "./ops-explorer-model.js";
 import { KstTime, useOpsClock } from "./ops-time.js";
 import { cn } from "./utils.js";
 
-export type OpsDependencyState = DependencyStatus["status"];
-
-const KNOWN: readonly OpsDependencyState[] = ["ok", "stale", "unavailable"];
 const SEVERITY: Readonly<Record<OpsDependencyState, number>> = { unavailable: 0, stale: 1, ok: 2 };
-
-/**
- * 화면에 보일 상태. 서버 값이 레지스트리 밖이거나 `checked_at`을 해석할 수 없으면 `unavailable`,
- * `staleAfterMs`를 주었고 `ok`의 확인 시각이 그보다 오래됐으면 `stale`이다.
- */
-export function effectiveDependencyStatus(item: Pick<DependencyStatus, "status" | "checked_at">, now: number | null,
-  staleAfterMs?: number): OpsDependencyState {
-  const checked = toKstDate(item.checked_at);
-  if (!(KNOWN as readonly string[]).includes(item.status) || !checked) return "unavailable";
-  if (item.status === "ok" && staleAfterMs !== undefined && now !== null && now - checked.getTime() > staleAfterMs) return "stale";
-  return item.status;
-}
-
-/** `dependency.health` 이벤트 `data` → `DependencyStatus`. 모양이 맞지 않으면 null. */
-export function dependencyStatusFromLiveEvent(event: Pick<LiveEvent, "data">): DependencyStatus | null {
-  const { name, status, checked_at, reason } = (event.data ?? {}) as Record<string, unknown>;
-  if (typeof name !== "string" || !name || typeof status !== "string" || typeof checked_at !== "string") return null;
-  return { name, status: status as OpsDependencyState, checked_at, reason: typeof reason === "string" ? reason : null };
-}
-
-/** 목록에 이벤트 하나를 반영한다. 같은 이름이면 확인 시각이 더 늦을 때만 바꾸고, 없던 이름은 끝에 더한다. */
-export function mergeDependencyStatus(items: readonly DependencyStatus[], next: DependencyStatus): DependencyStatus[] {
-  const index = items.findIndex((item) => item.name === next.name);
-  if (index < 0) return [...items, next];
-  const prevAt = toKstDate(items[index]?.checked_at)?.getTime() ?? Number.NEGATIVE_INFINITY;
-  const nextAt = toKstDate(next.checked_at)?.getTime();
-  if (nextAt === undefined || nextAt < prevAt) return [...items];
-  return items.map((item, i) => (i === index ? next : item));
-}
 
 export type DependencyHealthListProps = {
   items: readonly DependencyStatus[];
