@@ -79,6 +79,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - drawer 움직임은 `@kor-travel/tokens/radix.css`(tw-animate·`data-open` variant)를 불러온 앱에서만 보인다. 없어도 동작은 같다.
 - 저장된 접힘 상태는 hydration 뒤 적용되므로 첫 화면에서 rail 폭이 한 번 바뀔 수 있다.
 
+## 운영 콘솔(`ops`)
+
+`@kor-travel/ui/ops`는 운영 콘솔 공용 프리미티브다. 계약·동작 규칙의 정본은
+[운영 콘솔 설계](../../docs/architecture/ops-console.md)이고 여기서는 진입점만 적는다.
+
+- 상태 레지스트리(`opsStatus`·`createOpsStatusRegistry`)와 배지(`OpsStatusBadge`·`OpsLiveBadge` 등). 앱 덮어쓰기는 `OpsStatusProvider`로 준다.
+- `KstTime`·`formatDurationMs`, `FilterBar`, `CursorPager`(keyset만), `JsonViewer`·`JsonModal`(클라이언트 이중 가림).
+- `ConfirmAction`(tier 0~3)·`ActionButton`(`AllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
+- 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
+  정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
+- WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
+
 ## 예시·검증
 
 `DagsterOperations`는 weather에서 추출한 운영 표시 컴포넌트다. `snapshot`, `onRefresh`,

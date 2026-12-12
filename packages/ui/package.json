@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -203,6 +203,14 @@
     "./dagster-workbench": {
       "types": "./dist/dagster-workbench.d.ts",
       "import": "./dist/dagster-workbench.js"
+    },
+    "./ops": {
+      "types": "./dist/ops.d.ts",
+      "import": "./dist/ops.js"
+    },
+    "./ops-ticket": {
+      "types": "./dist/ops-ticket.d.ts",
+      "import": "./dist/ops-ticket.js"
     }
   },
   "dependencies": {
@@ -219,7 +227,7 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "0.1.10",
+    "@kor-travel/tokens": "0.1.11",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
