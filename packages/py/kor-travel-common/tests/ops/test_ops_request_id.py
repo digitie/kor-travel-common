@@ -78,7 +78,7 @@ def test_reuses_trusted_valid_id_and_replaces_response_header() -> None:
 
 
 def test_untrusted_peer_gets_fresh_id() -> None:
-    app, _ = _app(trust_incoming=lambda scope: scope["client"][0] == "10.9.9.9")
+    app, _ = _app(trust_incoming=lambda scope: scope["client"][0] == "203.0.113.9")
     with TestClient(app) as client:  # TestClient peer = testclient
         r = client.get("/v1/ops/runs/r1", headers={"X-Request-ID": UUID7})
         assert r.headers["x-request-id"] != UUID7

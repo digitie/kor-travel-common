@@ -109,11 +109,11 @@ class RequestIdMiddleware:
                 message["headers"] = headers
             await send(message)
 
-        token = request_id_var.set(rid)
+        reset_to = request_id_var.set(rid)
         try:
             await self.app(scope, receive, send_with_id)
         finally:
-            request_id_var.reset(token)
+            request_id_var.reset(reset_to)
 
 
 class RequestIdLogFilter(logging.Filter):
