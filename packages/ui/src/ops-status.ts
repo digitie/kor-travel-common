@@ -11,7 +11,7 @@ export type OpsStatusEntry = { readonly label: string; readonly tone: OpsTone };
 
 export type OpsStatusDomain =
   | "run" | "step" | "schedule" | "sensor" | "freshness" | "flag" | "source"
-  | "action_result" | "alert" | "delivery" | "log_level" | "live";
+  | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location";
 
 /** 실시간 연결 상태(§5.9). */
 export type OpsLiveState = "idle" | "connecting" | "live" | "reconnecting" | "polling" | "unauthorized" | "offline";
@@ -83,6 +83,20 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     failed: e("실패", "destructive"),
     suppressed: e("억제", "neutral"),
     disabled: e("꺼짐", "neutral"),
+    pending: e("전송 대기", "info"),
+  },
+  // Dagster schedule·sensor tick 상태(§2.3 `tick`).
+  tick: {
+    STARTED: e("진행 중", "info"),
+    SUCCESS: e("성공", "success"),
+    FAILURE: e("실패", "destructive"),
+    SKIPPED: e("건너뜀", "neutral"),
+  },
+  // Dagster 코드 위치 로드 상태(§2.3 `location`). 로드 오류는 서버 `error_code`가 있을 때 `LOAD_ERROR`로 다룬다.
+  location: {
+    LOADING: e("불러오는 중", "info"),
+    LOADED: e("정상", "success"),
+    LOAD_ERROR: e("로드 오류", "destructive"),
   },
   // 설계 표는 tone만 정한다. 원문 렌더 금지(UX-G5.2)에 맞춰 한글 라벨을 둔다.
   log_level: {

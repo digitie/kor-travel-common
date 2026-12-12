@@ -143,6 +143,9 @@ class OpsAllowedAction(_Model):
     disabled_reason: ErrorCode | None = None
     confirm_phrase: str | None = None
     label_key: str | None = None
+    # 미리보기(dry-run) 항목. 같은 동작이 실제 실행·미리보기 두 항목으로 올 수 있고
+    # 각자 tier·비활성 이유를 갖는다(§4.9). 서버는 `dry_run=true` 요청을 이 항목의 tier로 판정한다.
+    dry_run: bool = False
 
 
 class OpsActionTarget(_Model):

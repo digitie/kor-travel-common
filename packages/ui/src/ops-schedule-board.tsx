@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 스케줄·센서(설계 §3.2 화면 6, §4.8a): 상태, 코드 기본값(`default_status`) 대비 현재와 `override` 플래그, `overdue`(tick 지연),
+// 동결·순환 hold, 마지막·다음 tick, cron 설명, 켜기·끄기·되돌리기 동작(서버 `allowed_actions`만).
+"use client";
+
+import * as React from "react";
+import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsScheduleHold, OpsScheduleItem, OpsTickSummary } from "./ops-contract-pipeline.js";
+import { OpsFlagBadges, OpsStatusBadge, OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
+import type { OpsStatusEntry, OpsStatusRegistry } from "./ops-status.js";
+import { KstTime } from "./ops-time.js";
+import { describeCron } from "./dagster-model.js";
+import {
+  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsEmptyMessage,
+  type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
+} from "./ops-screen-parts.js";
+import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
+import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { cn } from "./utils.js";
+
+export type ScheduleBoardLinks = {
+  job?: (jobKey: string) => string;
+  run?: (runId: string) => string;
+  schedule?: (item: OpsScheduleItem) => string;
+};
+
+export type ScheduleBoardProps = OpsScreenStateProps & {
+  items: OpsScheduleItem[] | null;
+  meta?: OpsMeta | null;
+  links?: ScheduleBoardLinks;
+  actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
+  /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
+  snapshotVersion?: OpsSnapshotVersion;
+  jobLabel?: (jobKey: string) => string;
+  /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. */
+  listSources?: readonly string[];
+  /** hold 이유 코드 → 문구(앱 정의 hold, 예: `PROD_FREEZE`). */
+  holdReasonLabels?: Readonly<Record<string, string>>;
+  height?: React.CSSProperties["height"];
+  className?: string;
+};
+
+/**
+ * 같은 이름의 스케줄이 여러 코드 위치에 있을 수 있어 행·동작 상태를 코드 위치(`code_location`, 없으면 `job_key` 접두)로
+ * 나눈다. 둘 다 없는 센서는 빈 범위라 같은 이름끼리 겹칠 수 있다 — 서버가 `code_location`을 채워야 한다.
+ */
+function scheduleScope(item: OpsScheduleItem): string {
+  return item.code_location ?? item.job_key?.split(":")[0] ?? "";
+}
+
+const DAGSTER_SOURCES: readonly string[] = ["dagster"];
+const NO_LABELS: Readonly<Record<string, string>> = {};
+const HOLD_KIND_LABELS: Readonly<Record<string, string>> = { freeze: "동결", rotation: "순환" };
+
+/** Dagster tick 상태 → 레지스트리 `tick` domain 항목. */
+export function tickStatusEntry(registry: OpsStatusRegistry, status: string | null | undefined): OpsStatusEntry {
+  return registry.get("tick", status);
+}
+
+function Tick({ tick, runHref }: { tick: OpsTickSummary | null; runHref?: (runId: string) => string }) {
+  const registry = useOpsStatusRegistry();
+  if (!tick) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="grid gap-0.5 text-xs" data-slot="schedule-board-last-tick">
+      <span className="flex flex-wrap items-center gap-1">
+        <OpsToneBadge entry={tickStatusEntry(registry, tick.status)} data-value={tick.status} />
+        <KstTime value={tick.at} relative />
+      </span>
+      {tick.run_id && <OpsLink href={runHref?.(tick.run_id)} className="font-mono text-muted-foreground" label="tick이 만든 실행">실행 보기</OpsLink>}
+      {tick.error_code && <span className="text-muted-foreground">{codeLabel({}, tick.error_code, "오류")}</span>}
+    </span>
+  );
+}
+
+function Holds({ holds, reasonLabels }: { holds: readonly OpsScheduleHold[]; reasonLabels: Readonly<Record<string, string>> }) {
+  if (!holds.length) return null;
+  return (
+    <ul className="grid gap-0.5 text-xs" data-slot="schedule-board-holds">
+      {holds.map((hold) => (
+        <li key={`${hold.kind}|${hold.source}|${hold.reason_code}|${hold.since ?? ""}`} className="flex flex-wrap items-center gap-1" data-kind={hold.kind}>
+          <span className="font-medium">{codeLabel(HOLD_KIND_LABELS, hold.kind, "보류")}</span>
+          <span>{codeLabel(reasonLabels, hold.reason_code, "사유")}</span>
+          <span className="text-muted-foreground"><KstTime value={hold.since} /> ~ {hold.until ? <KstTime value={hold.until} /> : "해제 시까지"}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
+  const columns = React.useMemo<ColumnDef<OpsScheduleItem>[]>(() => [
+    {
+      id: "name", header: "이름", meta: { rowHeader: true, wrap: true },
+      cell: ({ row }) => {
+        const item = row.original;
+        return (
+          <span className="grid gap-0.5">
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{item.kind === "schedule" ? "스케줄" : "센서"}</span>
+              <OpsLink href={links?.schedule?.(item)} className="font-mono text-sm">{item.name}</OpsLink>
+            </span>
+            {item.job_key && <OpsLink href={links?.job?.(item.job_key)} className="text-xs text-muted-foreground">{jobLabel(item.job_key)}</OpsLink>}
+          </span>
+        );
+      },
+    },
+    {
+      id: "status", header: "상태", meta: { wrap: true },
+      cell: ({ row }) => {
+        const item = row.original;
+        const domain = item.kind === "sensor" ? "sensor" : "schedule";
+        return (
+          <span className="grid gap-1" data-slot="schedule-board-status">
+            <span className="flex flex-wrap items-center gap-1">
+              <OpsStatusBadge domain={domain} value={item.status} />
+              <OpsFlagBadges flags={{ override: item.flags.override, overdue: item.flags.overdue, held: item.holds.length > 0 }} />
+            </span>
+            {item.default_status && (
+              <DefaultStatus domain={domain} value={item.default_status} />
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      id: "cron", header: "주기",
+      cell: ({ row }) => {
+        const { cron, timezone } = row.original;
+        if (!cron) return "—";
+        return <span className="text-xs" title={cron}>{describeCron(cron)}{timezone ? <span className="text-muted-foreground"> ({timezone})</span> : null}</span>;
+      },
+    },
+    { id: "holds", header: "보류", meta: { wrap: true }, cell: ({ row }) => row.original.holds.length ? <Holds holds={row.original.holds} reasonLabels={holdReasonLabels} /> : "—" },
+    { id: "last", header: "마지막 tick", cell: ({ row }) => <Tick tick={row.original.last_tick} runHref={links?.run} /> },
+    { id: "next", header: "다음 tick", cell: ({ row }) => <KstTime value={row.original.next_tick_at} relative className="text-xs" /> },
+    {
+      id: "actions", header: "동작",
+      cell: ({ row }) => {
+        const item = row.original;
+        const target: OpsActionTarget = { kind: item.kind, id: item.name };
+        return <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} stateScope={scheduleScope(item)}
+          describe={(action) => action.endsWith(".reset") ? "운영 override를 지우고 코드 기본값으로 되돌립니다." : undefined} />;
+      },
+    },
+  ], [links, actions, jobLabel, holdReasonLabels]);
+
+  return (
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
+    <div data-slot="schedule-board" className={cn("grid gap-4", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <OpsSourceNotice meta={meta} />
+        <OpsGeneratedAt meta={meta} />
+      </div>
+      {items === null ? (
+        <OpsScreenFallback slot="schedule-board" loading={loading} error={error} onRetry={onRetry} />
+      ) : (
+        <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${scheduleScope(item)}:${item.name}`} ariaLabel="스케줄·센서 표"
+          containerRole="region" containerAriaLabel="스케줄·센서 표" tableSlot="schedule-board-table" wrapCells
+          virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
+          rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined } as React.ComponentProps<"tr">)}
+          emptyMessage={opsEmptyMessage(meta, listSources, "스케줄·센서가 없습니다.")} />
+      )}
+    </div>
+    </OpsActionStateProvider>
+  );
+}
+
+function DefaultStatus({ domain, value }: { domain: "schedule" | "sensor"; value: string }) {
+  const registry = useOpsStatusRegistry();
+  return (
+    <span className="text-xs text-muted-foreground" data-slot="schedule-board-default-status" data-value={value}>
+      코드 기본값: {registry.get(domain, value).label}
+    </span>
+  );
+}

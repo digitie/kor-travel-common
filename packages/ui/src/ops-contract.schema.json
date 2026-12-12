@@ -167,6 +167,11 @@
           "default": null,
           "title": "Disabled Reason"
         },
+        "dry_run": {
+          "default": false,
+          "title": "Dry Run",
+          "type": "boolean"
+        },
         "label_key": {
           "anyOf": [
             {
