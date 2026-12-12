@@ -45,7 +45,7 @@
 
 - [x] 모델 단위 시험(KST 직렬화·수준 5단계·quota 범위·분류 코드)과 스냅샷 drift 시험 통과.
 - [x] 부품 vitest: 렌더·레지스트리 tone·일시정지/재개 대기·quota 경계·원천 띠·텍스트 렌더(HTML 주입 없음)·cursor 콜백.
-- [ ] 2인 적대 리뷰와 disposition([리뷰](../reviews/adversarial/2026-12-12-ops-console-logs-calls-timeline.md)).
+- [x] 2인 적대 리뷰와 disposition(최종 두 PASS, [리뷰](../reviews/adversarial/2026-12-12-ops-console-logs-calls-timeline.md)).
 
 ## 검증 명령
 

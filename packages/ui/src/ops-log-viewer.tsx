@@ -51,7 +51,7 @@ export type LogExplorerProps = OpsExplorerLinks & {
   /** 바뀌면 지금 쪽을 다시 읽는다(실시간 reset·무효화). */
   refreshKey?: unknown;
   pageSize?: number;
-  /** 보존할 실시간 줄 수(일시정지 대기분 포함). 기본 500. */
+  /** 보존할 실시간 줄 수. 기본 500. 일시정지 중에는 보던 줄과 별도로 대기 줄도 이만큼 둔다(재개 때 합을 이 수로 맞춘다). */
   maxLiveRows?: number;
   /** 검색어 입력 뒤 조회까지 기다리는 시간. 기본 300ms(검색어를 지우면 바로 읽는다). */
   searchDebounceMs?: number;
@@ -96,13 +96,15 @@ type LiveState = {
   loading: OpsLiveLogLine[];
   /** 읽는 중 보존 상한을 넘어 버린 줄의 seq·id(스냅샷이 오면 스냅샷에 든 줄은 생략으로 세지 않는다). */
   droppedLoading: Array<{ seq: string | null; id: string }>;
+  /** `droppedLoading` 상한(= 보존 상한)을 넘어 판정 없이 생략으로 세는 수(조회 오류가 길어질 때 메모리 유계). */
+  droppedExtra: number;
   omitted: number;
 };
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
 const emptyLive = (gen: number): LiveState => ({
-  gen, phase: "loading", liveCursor: null, ids: NO_IDS, rows: [], pending: [], loading: [], droppedLoading: [], omitted: 0,
+  gen, phase: "loading", liveCursor: null, ids: NO_IDS, rows: [], pending: [], loading: [], droppedLoading: [], droppedExtra: 0, omitted: 0,
 });
 
 /** 스냅샷에 이미 든 줄인가: seq를 비교할 수 있으면 `seq ≤ liveCursor`, 아니면 스냅샷 `log_id`. */
@@ -165,8 +167,10 @@ function useLogTail(list: OpsCursorListState<LogRecord, OpsLogFilters>, { live, 
       if (prev.phase === "loading") {
         const next = [line, ...prev.loading];
         if (next.length <= max) return { ...prev, loading: next };
-        const dropped = next.slice(max).map((item) => ({ seq: item.seq, id: item.record.log_id }));
-        return { ...prev, loading: next.slice(0, max), droppedLoading: [...prev.droppedLoading, ...dropped] };
+        const dropped = [...prev.droppedLoading, ...next.slice(max).map((item) => ({ seq: item.seq, id: item.record.log_id }))];
+        const extra = Math.max(0, dropped.length - max);
+        return { ...prev, loading: next.slice(0, max), droppedLoading: extra ? dropped.slice(extra) : dropped,
+          droppedExtra: prev.droppedExtra + extra };
       }
       if (coveredBySnapshot(line.seq, id, prev.liveCursor, prev.ids)) return prevStore;
       return capLive(paused ? { ...prev, pending: [line.record, ...prev.pending] } : { ...prev, rows: [line.record, ...prev.rows] },
@@ -186,7 +190,8 @@ function useLogTail(list: OpsCursorListState<LogRecord, OpsLogFilters>, { live, 
       const fresh = prev.loading.filter(({ record, seq }) => !coveredBySnapshot(seq, record.log_id, liveCursor, ids)).map(({ record }) => record);
       const lost = prev.droppedLoading.filter(({ seq, id }) => !coveredBySnapshot(seq, id, liveCursor, ids)).length;
       const ready: LiveState = {
-        ...prev, phase: "ready", liveCursor, ids, loading: [], droppedLoading: [], omitted: prev.omitted + lost,
+        ...prev, phase: "ready", liveCursor, ids, loading: [], droppedLoading: [], droppedExtra: 0,
+        omitted: prev.omitted + lost + prev.droppedExtra,
         ...(paused ? { pending: [...prev.pending, ...fresh] } : { rows: [...prev.rows, ...fresh] }),
       };
       return capLive(ready, max, paused);
@@ -246,7 +251,7 @@ function LogOmittedNote({ omitted, max, onReload }: { omitted: number; max: numb
   if (omitted <= 0) return null;
   return (
     <div role="note" data-slot="ops-log-tail-omitted" className="flex flex-wrap items-center gap-2 text-sm text-kt-warning">
-      실시간 줄이 보존 상한({max}건)을 넘어 {omitted}건을 생략했습니다. 실시간 줄과 아래 목록 사이에 빠진 줄이 있습니다.
+      실시간 줄이 보존 상한({max}건)을 넘어 {omitted}건을 생략했습니다. 보이는 줄 사이에 빠진 줄이 있습니다.
       <Button type="button" size="xs" variant="outline" onClick={onReload}>처음부터 다시 읽기</Button>
     </div>
   );

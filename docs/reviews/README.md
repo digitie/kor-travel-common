@@ -20,7 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
-| 2026-12-12 | 코드 FULL·post-fix(T-324) | [운영 콘솔 로그·호출·타임라인 화면](adversarial/2026-12-12-ops-console-logs-calls-timeline.md), 0137358 | A 계약·접근성·보안 / B React 상태·실시간·소비자 API | 최초 CONDITIONAL·BLOCK(P1 1) → [post-fix](adversarial/2026-12-12-ops-console-logs-calls-timeline-post-fix.md) 1차 CONDITIONAL·BLOCK(P1 1) → 2차 수정 |
+| 2026-12-12 | 코드 FULL·post-fix(T-324) | [운영 콘솔 로그·호출·타임라인 화면](adversarial/2026-12-12-ops-console-logs-calls-timeline.md), 0137358 | A 계약·접근성·보안 / B React 상태·실시간·소비자 API | 최초 CONDITIONAL·BLOCK(P1 1) → [post-fix](adversarial/2026-12-12-ops-console-logs-calls-timeline-post-fix.md) 1차 CONDITIONAL·BLOCK(P1 1) → 2차 두 PASS, 남은 P3 반영 |
 | 2026-12-12 | 코드 FULL·post-fix(T-322) | [운영 콘솔 P0b](adversarial/2026-12-12-ops-console-p0b.md), 50c8d45/d3dadfd | A PostgreSQL·동시성 / B 보안·계약·규칙 | 최초 FAIL·PASS-with-fixes → 재검토 두 PASS-with-fixes, 차단 지적 반영 |
 | 2026-12-12 | 코드 FULL·post-fix(T-320) | [운영 콘솔 P0 공용 프리미티브](adversarial/2026-12-12-ops-console-p0.md), 5bc58d6·360f4ae/0f0c1f8 | A 분산·PostgreSQL·WS / B 보안·계약·UI | 최초 PASS-with-fixes·FAIL → A 재검토 PASS-with-fixes·B 재검토 FAIL(N-1 ReDoS) → 모두 수정 반영 |
 | 2026-12-12 | 문서 FULL·post-fix(설계 초안) | [운영 콘솔 설계·ADR-022·023](adversarial/2026-12-12-ops-console-design.md), c74bab1/88718b5 | A 분산·PostgreSQL / B 보안·계약·경계 | 최초 FAIL·PASS-with-fixes → 재검토 두 PASS-with-fixes, 승인 전 수정 2차 반영 |

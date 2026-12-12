@@ -177,6 +177,20 @@ describe("LogExplorer", () => {
     expect(container.querySelector('[data-slot="ops-log-tail-omitted"]')).toBeNull();
   });
 
+  it("조회 오류가 이어지는 동안 받은 줄은 유계로만 두고, 다음 성공 때 생략으로 센다", async () => {
+    const fetchPage = vi.fn()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce({ items: [], nextCursor: null, liveCursor: "0" });
+    const feed = createOpsLogTailFeed();
+    const { container } = render(<LogExplorer fetchPage={fetchPage} live={feed} maxLiveRows={2} searchDebounceMs={0} />);
+    await screen.findByRole("alert");
+    act(() => { for (let i = 1; i <= 50; i += 1) feed.push(tail(log(`e${i}`), String(i))); });
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "다시 시도" }));
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(messages(container)).toEqual([]));
+    expect(container.querySelector('[data-slot="ops-log-tail-omitted"]')).toBeNull(); // 새 스냅샷 기준으로 다시 모은다
+  });
+
   it("필터가 바뀌면 옛 행·옛 cursor를 보이지 않고, A→B→A에서도 옛 2쪽 cursor가 되살아나지 않는다", async () => {
     let releaseB: (page: OpsPage<LogRecord>) => void = () => {};
     const fetchPage = vi.fn(async (request: OpsLogPageRequest) => {
