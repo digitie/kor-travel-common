@@ -2,6 +2,10 @@
 
 다섯 앱(geo·map·transport·weather·pinvi)이 함께 쓸 운영 콘솔의 [설계](architecture/ops-console.md)와 [ADR-022](adr/022-ops-live-websocket-protocol-and-fanout.md)(WS 프로토콜·앱 DB 이벤트 원장·프로세스별 tail fan-out·Dagster leader 브리지)·[ADR-023](adr/023-ops-telemetry-commonization-reopens-adr-020.md)(요청 ID·로그 레코드·호출 로그 공통화, ADR-020 #7 재개방)을 accepted로 확정했다(소유자 2026-12-12, 적대 리뷰 승인). 구현은 하지 않았다. 소유자가 §15 질문을 판정했다(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram bot·그룹, 나머지 설계대로). Q7(A안)·Q9(Valkey 미사용)도 판정됐다. 다음 한 작업은 P0 공용 프리미티브 구현 task(§13)를 여는 것이다. Manager 외부 선행: n150 node-exporter, odroid → n150 Prometheus 경로, 공용 운영 Telegram bot, 모니터 DB 역할.
 
+## 2026-12-12 — heartbeat 파일 healthcheck(py 0.1.0.dev6, 진행 중)
+
+`kortravelcommon.heartbeat`(프로세스 안 serving 경로 점검 → 파일 갱신, Docker는 `find -mmin`으로 신선도만)를 더하고 버전을 0.1.0.dev6으로 올렸다. 다음 한 작업은 병합 뒤 `py-v0.1.0.dev6` 발행 기록 PR과, Transport code server·Manager(Geo·Weather code server) 채택 PR의 핀을 병합 커밋으로 바꾸는 것이다.
+
 ## 2026-12-12 — py 0.1.0.dev5 발행
 
 `py-v0.1.0.dev5`(8216eeb4, PR109 — Dagster run 런타임 공용화)를 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev5.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 Weather #347·Transport #371·Geo #663의 핀을 8216eeb로, policy ref를 이 PR 병합 커밋으로 바꿔 병합·배포하는 것이다.
