@@ -114,7 +114,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
 | [T-320](tasks/T-320-ops-console-p0-primitives.md) | IN_PROGRESS | P1 | 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로) | 없음 |
 | [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md) | BLOCKED | P1 | ui 0.2.10·tokens 0.1.11·toast 0.1.10 발행 산출물 | T-320 |
-
 | [T-322](tasks/T-322-ops-console-p0b-store-logs-request-id.md) | IN_PROGRESS | P1 | 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 | T-320 |
 
 ## 소비자 이관
