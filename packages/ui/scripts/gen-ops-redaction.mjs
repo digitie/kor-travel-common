@@ -32,6 +32,7 @@ export function renderOpsRedaction(rules) {
     "  url_userinfo_placeholder: string;",
     "  infra_ipv4_cidrs: readonly string[];",
     "  url_pattern: string;",
+    "  relative_url_pattern: string;",
     "  value_patterns: readonly OpsRedactionPattern[];",
     "  pii_patterns: readonly OpsRedactionPattern[];",
     "};",

@@ -170,6 +170,110 @@ def _content_length(headers: Any) -> int | None:
         return None
 
 
+_CANCELLED = (asyncio.CancelledError,)
+
+
+class _Tracker:
+    """응답 하나의 기록을 본문이 끝난 시점에 한 번만 확정한다(다운로드 시간·실제 바이트 포함).
+
+    - 본문을 끝까지 읽음 → status 그대로, `bytes_in` = 실제 받은 바이트.
+    - 읽는 중 예외(끊김·timeout·취소) → 그 예외를 `error_class`로, `result_code`
+      `BODY_INCOMPLETE`(취소면 `CANCELLED`) — 200이 성공으로 남지 않는다.
+    - 끝까지 읽지 않고 닫음(호출자가 스트림을 버림) → `BODY_INCOMPLETE`.
+    """
+
+    def __init__(self, emit: Callable[..., None], response: Any) -> None:
+        self._emit = emit
+        self._status = getattr(response, "status_code", None)
+        self.bytes = 0
+        self.done = False
+
+    def chunk(self, data: bytes) -> None:
+        self.bytes += len(data)
+
+    def finish(self, error: BaseException | None = None, *, complete: bool) -> None:
+        if self.done:
+            return
+        self.done = True
+        code = None
+        if error is not None:
+            code = "CANCELLED" if isinstance(error, _CANCELLED) else "BODY_INCOMPLETE"
+        elif not complete:
+            code = "BODY_INCOMPLETE"
+        self._emit(status=self._status, bytes_in=self.bytes, error=error, result_code=code)
+
+
+class _SyncStream(httpx.SyncByteStream):
+    def __init__(self, inner: Any, tracker: _Tracker) -> None:
+        self._inner, self._tracker = inner, tracker
+
+    def __iter__(self) -> Any:
+        try:
+            for data in self._inner:
+                self._tracker.chunk(data)
+                yield data
+        except BaseException as exc:
+            self._tracker.finish(exc, complete=False)
+            raise
+        self._tracker.finish(complete=True)
+
+    def close(self) -> None:
+        try:
+            close = getattr(self._inner, "close", None)
+            if close is not None:
+                close()
+        finally:
+            self._tracker.finish(complete=False)
+
+
+class _AsyncStream(httpx.AsyncByteStream):
+    def __init__(self, inner: Any, tracker: _Tracker) -> None:
+        self._inner, self._tracker = inner, tracker
+
+    async def __aiter__(self) -> Any:
+        try:
+            async for data in self._inner:
+                self._tracker.chunk(data)
+                yield data
+        except BaseException as exc:
+            self._tracker.finish(exc, complete=False)
+            raise
+        self._tracker.finish(complete=True)
+
+    async def aclose(self) -> None:
+        try:
+            aclose = getattr(self._inner, "aclose", None)
+            if aclose is not None:
+                await aclose()
+        finally:
+            self._tracker.finish(complete=False)
+
+
+def _wrap_stream(response: Any, emit: Callable[..., None], *, is_async: bool) -> bool:
+    """응답 본문 스트림을 기록 래퍼로 감싼다. 못 감싸면 False(헤더 시점 기록으로 대신).
+
+    `httpx.ByteStream`(이미 메모리에 있는 본문)은 동기·비동기 둘 다라 client 종류로 고른다."""
+    try:
+        try:
+            content = response.content  # 이미 메모리에 읽힌 본문(transport가 다 읽어 줌)
+        except httpx.ResponseNotRead:
+            content = None
+        if content is not None:
+            emit(status=response.status_code, bytes_in=len(content))
+            return True
+        tracker = _Tracker(emit, response)
+        stream = response.stream
+        if is_async and isinstance(stream, httpx.AsyncByteStream):
+            response.stream = _AsyncStream(stream, tracker)
+        elif not is_async and isinstance(stream, httpx.SyncByteStream):
+            response.stream = _SyncStream(stream, tracker)
+        else:
+            return False
+        return True
+    except Exception:
+        return False
+
+
 def instrument(
     client: Any,
     *,
@@ -179,7 +283,8 @@ def instrument(
 ) -> Any:
     """`httpx.Client`·`AsyncClient`에 request·response hook을 단다(같은 client를 돌려준다).
 
-    응답 본문을 읽지 않는다(`bytes_in`은 `Content-Length`). 응답 없는 실패는 transport 래퍼를 쓴다.
+    기록은 응답 본문이 끝난 시점에 확정한다(다운로드 시간·실제 바이트, 읽다 끊기면
+    `BODY_INCOMPLETE`). 응답 없는 실패(연결 실패·timeout·취소)는 transport 래퍼를 쓴다.
     """
     is_async = isinstance(client, httpx.AsyncClient)
 
@@ -193,19 +298,19 @@ def instrument(
         try:
             request = response.request
             started = request.extensions.get("kt_call_started", time.time())
-            fields = {
-                "target": target,
-                "method": request.method,
-                "url": str(request.url),
-                "started": started,
-                "ended": time.time(),
-                "status": response.status_code,
-                "bytes_in": _content_length(response.headers),
-            }
+            base = {"target": target, "method": request.method, "url": request.url,
+                    "started": started}
         except Exception:
             _count_error(sink)
             return
-        record_call(sink, operation_of=operation_of, request=request, **fields)
+
+        def emit(**result: Any) -> None:
+            record_call(sink, operation_of=operation_of, request=request, ended=time.time(),
+                        **base, **result)
+
+        if not _wrap_stream(response, emit, is_async=is_async):
+            emit(status=getattr(response, "status_code", None),
+                 bytes_in=_content_length(response.headers))
 
     if is_async:
 
@@ -224,6 +329,8 @@ def instrument(
 
 
 class _TransportMixin:
+    _is_async: bool
+
     def __init__(
         self,
         inner: Any,
@@ -240,31 +347,34 @@ class _TransportMixin:
     def _record(
         self, request: Any, started: float, response: Any = None, error: Any = None
     ) -> None:
+        """응답이 있으면 본문이 끝날 때, 없으면(예외·취소) 지금 기록한다."""
         try:
-            fields = {
-                "target": self._target,
-                "method": request.method,
-                "url": str(request.url),
-                "started": started,
-                "ended": time.time(),
-                "status": None if response is None else response.status_code,
-                "bytes_in": None if response is None else _content_length(response.headers),
-                "error": error,
-            }
+            base = {"target": self._target, "method": request.method, "url": request.url,
+                    "started": started}
         except Exception:
             _count_error(self._sink)
             return
-        record_call(self._sink, operation_of=self._operation_of, request=request, **fields)
+
+        def emit(**result: Any) -> None:
+            record_call(self._sink, operation_of=self._operation_of, request=request,
+                        ended=time.time(), **base, **result)
+
+        if response is None:
+            emit(error=error, result_code="CANCELLED" if isinstance(error, _CANCELLED) else None)
+        elif not _wrap_stream(response, emit, is_async=self._is_async):
+            emit(status=response.status_code, bytes_in=_content_length(response.headers))
 
 
 class CallLogTransport(_TransportMixin, httpx.BaseTransport):
     """응답 없는 실패(timeout 등)까지 기록하는 동기 transport 래퍼."""
 
+    _is_async = False
+
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         started = time.time()
         try:
             response = self._inner.handle_request(request)
-        except Exception as exc:
+        except BaseException as exc:  # KeyboardInterrupt 등도 기록하고 그대로 올린다
             self._record(request, started, error=exc)
             raise
         self._record(request, started, response=response)
@@ -277,11 +387,13 @@ class CallLogTransport(_TransportMixin, httpx.BaseTransport):
 class AsyncCallLogTransport(_TransportMixin, httpx.AsyncBaseTransport):
     """응답 없는 실패(timeout 등)까지 기록하는 비동기 transport 래퍼."""
 
+    _is_async = True
+
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         started = time.time()
         try:
             response = await self._inner.handle_async_request(request)
-        except Exception as exc:
+        except BaseException as exc:  # wait_for 타임아웃·run 종료의 CancelledError도 기록
             self._record(request, started, error=exc)
             raise
         self._record(request, started, response=response)

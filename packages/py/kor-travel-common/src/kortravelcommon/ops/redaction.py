@@ -131,6 +131,7 @@ class Redactor:
         self._opaque_min = int(rules["query_value_min_opaque_length"])
         self._opaque = re.compile(r"[A-Za-z0-9+/=_%.-]+")
         self._url = re.compile(rules["url_pattern"])
+        self._relative_url = re.compile(rules["relative_url_pattern"])
         self._values = tuple(
             _Pattern(_compile(p["pattern"], p["flags"]), p["replace"],
                      tuple(p.get("requires", ())), "i" in p["flags"],
@@ -276,18 +277,24 @@ class Redactor:
     def redact_text(self, text: str) -> str:
         """자유 텍스트: URL은 `redact_url`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로."""
         if "://" not in text:
-            return self._redact_plain(text)
+            return self._redact_segment(text)
         for pattern in self._values:  # 값이 URL인 할당(`token=https://…`)은 나누기 전에
             if pattern.pre_url and pattern.applies(text, text.lower()):
                 text = self._sub_outside_urls(pattern, text)
         out: list[str] = []
         last = 0
         for match in self._url.finditer(text):
-            out.append(self._redact_plain(text[last:match.start()]))
+            out.append(self._redact_segment(text[last:match.start()]))
             out.append(self.redact_url(match.group(0)))
             last = match.end()
-        out.append(self._redact_plain(text[last:]))
+        out.append(self._redact_segment(text[last:]))
         return "".join(out)
+
+    def _redact_segment(self, text: str) -> str:
+        """URL 밖 텍스트: scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 먼저 가린다."""
+        if "?" in text and "/" in text:
+            text = self._relative_url.sub(lambda m: self._redact_query(m.group(0)), text)
+        return self._redact_plain(text)
 
     def _redact_plain(self, text: str) -> str:
         for pattern in self._values:
