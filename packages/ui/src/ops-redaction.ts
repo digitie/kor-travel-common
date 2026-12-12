@@ -175,7 +175,7 @@ function redactHost(host: string): string {
     if (inner.startsWith("::ffff:") && ipv4Int(inner.slice(7)) !== null) {
       return isInfraIpv4(inner.slice(7)) ? host : rules.url_host_placeholder;
     }
-    if (infraIpv6.test(inner)) return host; // loopback·link-local(fe80::/10)·ULA(fc00::/7)
+    if (infraIpv6.test(inner)) return host; // loopback·link-local·ULA(infraIpv6)
     return inner ? rules.url_host_placeholder : host;
   }
   if (ipv4Int(host) !== null) return isInfraIpv4(host) ? host : rules.url_host_placeholder;

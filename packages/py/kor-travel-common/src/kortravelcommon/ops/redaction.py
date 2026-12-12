@@ -192,7 +192,7 @@ class Redactor:
             if inner.startswith("::ffff:") and _ipv4_int(inner[7:]) is not None:
                 return host if self.is_infra_ipv4(inner[7:]) else self._host_placeholder
             if _INFRA_IPV6.match(inner):
-                return host  # loopback·link-local(fe80::/10)·ULA(fc00::/7) — 기반 시설
+                return host  # loopback·link-local·ULA(_INFRA_IPV6) — 기반 시설
             return self._host_placeholder if inner else host  # 공인 IPv6
         if _ipv4_int(host) is not None:
             return host if self.is_infra_ipv4(host) else self._host_placeholder
