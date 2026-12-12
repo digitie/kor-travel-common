@@ -31,4 +31,4 @@ jobs:
           uv build
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
-          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role; assert "dagster" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; assert "dagster" not in sys.modules and "grpc" not in sys.modules'

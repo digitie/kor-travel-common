@@ -1,3 +1,10 @@
+## 2026-12-12 — heartbeat 파일 healthcheck(py 0.1.0.dev6 준비, `claude/py-heartbeat`)
+
+- odroid healthcheck 실측(읽기 전용 `docker inspect` 23개): Python 분당 약 7.5회·Node 약 6.7회 새 프로세스. 부하 때 probe timeout이 건강한 서비스를 unhealthy로 만든다.
+- `kortravelcommon.heartbeat`를 더했다 — 프로세스 안 스레드가 serving 경로(loopback gRPC `Check`·HTTP GET)를 점검하고 성공할 때만 파일을 원자적으로 갱신, Docker는 `find -mmin +2 -exec false {} +`로 신선도만 본다. 래퍼 CLI는 대상 명령을 같은 프로세스에서 실행한다.
+- 시험 18개(실제 프로세스: 정상·SIGSTOP 정지·serving 경로만 막힘·SIGKILL, gRPC SERVING·NOT_SERVING·지연, GNU find 종료 코드 경계). 전체 874 통과(WSL, Python 3.13).
+- 병합·태그 `py-v0.1.0.dev6`·발행 기록은 별도(release.md). 소비자: Transport code server, Manager의 Geo·Weather code server.
+
 ## 2026-12-12 — py 0.1.0.dev5 발행·기록
 
 - `py-v0.1.0.dev5`(tag object 6633e11 → 8216eeb4007eef8d34cf882d1e8af6a63d979650, packageTree 70b0e48, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev5.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.

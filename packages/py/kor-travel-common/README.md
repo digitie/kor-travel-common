@@ -103,6 +103,19 @@ Dagster 전체 import와 프로세스 재시작은 하지 않는다. [가이드 
 loopback GET의2xx 헤더를 확인한다. 전체4초·헤더16KiB 상한이며 redirect·재시도·본문 완료 대기는 없다.
 경로·Docker timeout·소비자 실제 검증은 [전용 가이드](../../../docs/runbooks/http-health-probe.md)를 따른다.
 
+## heartbeat 파일 healthcheck
+
+`kortravelcommon.heartbeat`(core, 표준 라이브러리만)는 긴 수명 프로세스 **안에서** 자기 serving 경로(loopback
+gRPC `Check`·HTTP GET)를 주기적으로 점검하고 성공할 때만 heartbeat 파일을 원자적으로 갱신한다. Docker
+healthcheck은 인터프리터 없이 파일 신선도만 본다:
+`["CMD", "find", "/tmp/kt-heartbeat", "-mmin", "+2", "-exec", "false", "{}", "+"]`(신선 0, 낡음·없음 1).
+래퍼 `python -m kortravelcommon.heartbeat run --file F (--grpc-port P | --http-port P | --probe mod:factory) -- <명령>`은
+대상 명령(console script 또는 `-m module`)을 같은 프로세스에서 실행한다. serving 경로가 멈추거나(probe 실패)
+프로세스가 죽으면 파일이 낡는다. 시작할 때 옛 파일을 지운다.
+Dagster code server는 `--probe kortravelcommon.dagster_heartbeat:code_server_probe`(옛 inline probe의 자식 판정·PID 1
+종료·고아 run 정리를 프로세스 안에서).
+정지한 프로세스는 healthcheck이 파일이 낡았을 때만 띄우는 `heartbeat check --escalate-*`(별도 프로세스)가 writer를 SIGKILL한다.
+
 ## 조회 전용 gRPC health
 
 새 kortravelcommon.grpc_health는 liveness와 기대 repository의 readiness를 분리한다.
