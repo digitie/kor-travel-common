@@ -80,5 +80,5 @@ reason="redaction.json에서 생성한 대역 정의 사본; 운영 주소 아�
 
 [[allowlist]]
 path="packages/py/kor-travel-common/tests/ops/redaction_vectors.json"
-rules=["PRIVATE-IPV4"]
-reason="사설 IP를 가리지 않는지 확인하는 공용 벡터 예시 주소; 운영 주소 아님"
+rules=["PRIVATE-IPV4", "PRIVATE-IPV6"]
+reason="사설·ULA IP를 가리지 않는지 확인하는 공용 벡터 예시 주소; 운영 주소 아님"
