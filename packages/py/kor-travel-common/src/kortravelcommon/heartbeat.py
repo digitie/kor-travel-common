@@ -434,7 +434,8 @@ def check_heartbeat(
     남고 ``init: true`` 아래 writer PID는 매번 같은 값(예: 7)이라, 새 실행이 표지를 쓰기
     전(entrypoint preflight 등)에 앞 실행의 낡은 파일을 보고 새 프로세스를 죽이는 재시작
     고리가 생긴다. 그래서 파일의 BOOTTIME이 PID 1 시작보다 앞서면(앞 실행이 남긴 것)
-    unhealthy(1)만 돌려준다. 죽이기 직전에는 그 PID가 지금도 heartbeat 래퍼인지
+    unhealthy(1)만 돌려준다. 기록된 BOOTTIME이 지금보다 앞서면(호스트 재부팅 전 파일) 역시 1만
+    돌려준다. 죽이기 직전에는 그 PID가 지금도 heartbeat 래퍼인지
     ``/proc/<pid>/cmdline``으로 한 번 더 확인한다.
     """
     limit = _positive("max_age_seconds", max_age_seconds)
@@ -444,7 +445,12 @@ def check_heartbeat(
     started = (pid1_started or _pid1_started_boottime)()
     if started is not None and state.boottime + _PID1_START_SLACK_SECONDS < started:
         return 1  # 앞 컨테이너 실행이 남긴 파일 — 이 실행의 writer가 아직 표지를 쓰지 않았다.
-    age = max(0.0, boottime() - state.boottime)
+    now = boottime()
+    if state.boottime > now + _PID1_START_SLACK_SECONDS:
+        # 기록된 BOOTTIME이 지금보다 앞선다 — 호스트 재부팅 전(앞 부팅)의 파일이다.
+        # 같은 PID라도 다른 프로세스이므로 unhealthy(1)만 돌려주고 escalation하지 않는다.
+        return 1
+    age = max(0.0, now - state.boottime)
     if state.state == _STATE_BEAT and age <= limit:
         return 0  # wall clock이 앞으로 뛰어 mtime만 낡아 보인다.
     threshold = escalate_after if state.state == _STATE_BEAT else escalate_never_healthy_after

@@ -441,3 +441,22 @@ def test_real_pid1_start_and_writer_cmdline_are_readable(monkeypatch):
     assert started is not None and 0 <= started <= hb._boottime()
     assert hb._is_heartbeat_writer(os.getpid()) is False  # pytest는 heartbeat 래퍼가 아니다.
     assert hb._is_heartbeat_writer(2**22 + 1) is True  # 없는 PID: 막지 않고 kill이 ESRCH로 끝난다.
+
+
+@pytest.mark.parametrize("state", ["beat", "starting"])
+def test_a_file_from_before_a_host_reboot_never_escalates(tmp_path, state):
+    """리뷰 P2: 재부팅 뒤 BOOTTIME이 0부터 다시 세면 앞 부팅의 파일은 '미래'에 쓰인 것으로 보인다.
+
+    PID 1 시작 시각을 읽지 못해도(``None``) 나이가 음수라 0으로 잘려 신선해 보이거나, 엉뚱한 PID를
+    죽이지 않도록 unhealthy(1)만 돌려준다. 여유(2초) 안의 미세한 앞섬은 이번 부팅으로 본다.
+    """
+    path = tmp_path / "hb"
+    _state_file(path, state, 900_000.0, pid=7)  # 앞 부팅에서 오래 돈 writer
+    killed = []
+    kwargs = dict(escalate_after=600, escalate_never_healthy_after=1800,
+                  pid1_started=lambda: None, kill=lambda pid, sig: killed.append(pid))
+    for now in (30.0, 5_000.0):
+        assert hb.check_heartbeat(path, 120, boottime=FakeBoot(now), **kwargs) == 1
+    assert killed == []
+    _state_file(path, "beat", 101.0)
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(100.0), **kwargs) == 0

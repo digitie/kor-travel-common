@@ -6,6 +6,8 @@ H1 적대 리뷰 P1(재현됨). `/tmp`는 컨테이너 재시작을 넘어 남�
 
 - `check_heartbeat`: 파일의 BOOTTIME이 PID 1 시작 시각(`/proc/1/stat` starttime ÷ `SC_CLK_TCK`, 같은 `CLOCK_BOOTTIME` 기준, 여유 2초)보다 앞서면 앞 실행이 남긴 파일로 보고 unhealthy(1)만 돌려준다 — escalation하지 않는다. 이번 실행의 writer가 표지를 쓴 뒤부터는 평소대로 판정한다. `/proc/1/stat`을 읽지 못하면 예전처럼 판정한다.
 - 죽이기 직전 기록된 PID의 `/proc/<pid>/cmdline`에 `kortravelcommon.heartbeat`가 없으면(PID 재사용) 죽이지 않는다. cmdline을 읽지 못하면 막지 않는다(없는 PID면 kill이 ESRCH로 끝난다).
+- **호스트 재부팅**: 파일에 기록된 BOOTTIME이 지금 BOOTTIME보다 앞서면(여유 2초 넘게) 재부팅 전(앞 부팅)의 파일로 보고 unhealthy(1)만 돌려준다 — 재부팅 뒤 BOOTTIME이 0부터 다시 세어 나이가 음수(→ 0, 신선)로 보이거나 같은 번호의 다른 PID를 죽이지 않는다.
+- **의도한 맞바꿈**: 앞 실행(또는 앞 부팅)의 낡은 파일이 남은 채 새 프로세스가 **첫 표지를 쓰기 전에** 멈추면, 이제 죽이지 않고 unhealthy로만 남는다(Docker는 unhealthy를 재시작하지 않으므로 손으로 살려야 한다). 표지를 쓰는 지점은 래퍼 시작 직후라 이 창은 짧다 — 재시작 고리를 없애는 대가로 받아들인다. 표지를 쓴 뒤의 정지는 예전처럼 600초(첫 healthy 전 1800초) 뒤 SIGKILL된다(리뷰 실측: GIL을 쥐고 멈춘 서버 약 603초에 종료).
 - 새 키워드 인자 `pid1_started`·`is_writer`(시험 주입용, 기본 `None` → 위 `/proc` 판정).
 - 로컬 재현(같은 시나리오, `--init --restart=always`, preflight 대역 10초): dev7 이미지는 재시작 0회·SIGKILL 0회·healthy.
 
