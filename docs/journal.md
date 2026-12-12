@@ -1,3 +1,9 @@
+## 2026-12-12 — py 0.1.0.dev6 발행·기록
+
+- `py-v0.1.0.dev6`(tag object 88dd505 → cda3c1a7fcdc64acde9a2ab6b2cfeebf35bc73c1, packageTree 76eee32, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev6.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.
+- python-package CI(3.11·3.13) success(run 48921675741). uv 0.11.21·python:3.13로 두 번 빌드해 바이트 일치(wheel `b85e56d6…7f22`, sdist `5b234cb5…2960`). 재다운로드 `sha256sum -c` OK.
+- 소비자(H1 heartbeat): Transport #373·Weather #350·Geo #666·Map #1643·PinVi #865·Concierge #295·Manager #687(초안).
+
 ## 2026-12-12 — heartbeat 파일 healthcheck(py 0.1.0.dev6 준비, `claude/py-heartbeat`)
 
 - odroid healthcheck 실측(읽기 전용 `docker inspect` 23개): Python 분당 약 7.5회·Node 약 6.7회 새 프로세스. 부하 때 probe timeout이 건강한 서비스를 unhealthy로 만든다.
