@@ -1,3 +1,7 @@
+## 2026-12-12 — T-320a 등록(ui 0.2.10 권장값·발행 산출물 불일치)
+
+- PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).
+
 ## 2026-12-12 — py 0.1.0.dev7 발행·기록
 
 - `py-v0.1.0.dev7`(tag object 567b9e2 → 088fa9450471b5317580f0c23139633115a1728e, packageTree e43de92, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev7.md)을 남겼다. dev7 하나에 PR114(운영 콘솔 P0)와 PR115(heartbeat 재시작 고리 수정)가 함께 들어 있다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.
