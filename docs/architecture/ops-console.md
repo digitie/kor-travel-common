@@ -156,7 +156,7 @@ geo의 `CANCELLED → warn` 보류(UX-G5 C9)는 이 레지스트리 채택 때 g
 | Dagster 카탈로그 | 코드 위치(로드 상태), job·asset·schedule·sensor 수, job별 최근 20회 띠, 성공률, 평균·p95 소요, 다음 실행, asset 신선도 | `GET {ops}/dagster/catalog` | `dagster.run`·`dagster.schedule`·`dagster.location` | Dagster GraphQL(브리지 캐시)·원장 집계 |
 | job 상세 | 정책(동시성 키·tag·max runtime·재시도 정책·스케줄), op 그래프, 소요 추이, 실패 원인 분포(서명별), 트리거 분포(schedule·sensor·수동·재실행), 자원 사용(실행별 최대 CPU·RSS), 연결 asset, 실행 이력 | `GET {ops}/dagster/jobs/{job_key}`·`GET {ops}/dagster/runs?job_key=` | `dagster.run`(`job_key` 필터) | GraphQL `pipelineOrError`·원장 run 요약 |
 | 실행 상세 | 실시간 경과, step 간트, 실시간 CPU·메모리·DB lock 대기·네트워크, 정체 원인 추정, 실패 원인 사슬(run → step → 예외 → 상위 응답), 재시도 시각, 같은 서명 횟수, 동작(단계별 확인), 이벤트 로그(오류만 보기·step 묶음·cursor), JSON 창 | `GET {ops}/dagster/runs/{run_id}`·`.../events`·`.../stall` | `dagster.run`·`dagster.step`·`dagster.run_log`(`run_id`)·`metrics.run`(`run_id`, 휘발) | GraphQL `runOrError`·`logsForRun`·`pg_stat_activity`·프로세스 표본(§7) |
-| 실패 알림 | 서명별 묶음(첫·마지막 발생, 횟수, 영향 job), ack 메모, 24시간 음소거, CANCELED 포함 토글, Telegram 전달 상태 | `GET {ops}/failures?include_canceled=`·`POST .../ack`·`POST .../mute` | `failure.signature` | 원장 `ops_failure_signature`(§8) |
+| 실패 알림 | 서명별 묶음(첫·마지막 발생, 횟수, 영향 job), ack 메모, 24시간 음소거, CANCELED 포함 토글, Telegram 전달 상태 | `GET {ops}/failures?include_canceled=`·`POST {ops}/actions`(`failure.ack`·`failure.mute`) | `failure.signature` | 원장 `ops_failure_signature`(§8) |
 | 스케줄·센서 | 행별 켜기·끄기, 코드 기본값 vs 운영 override 불일치, tick 지연 경보, 동결·순환(freeze·rotation) 상태 | `GET {ops}/dagster/schedules` | `dagster.schedule`·`dagster.sensor` | GraphQL `schedulesOrError`·`sensorsOrError`(`defaultStatus`·`scheduleState`)·앱 hold 원천 |
 | 데이터셋 신선도 | 설정 주기 vs 실제, SLA, 연속 실패, cooldown·quota, 격리·완결성, 정책 revision, dry-run 갱신 | `GET {ops}/datasets`·`POST {ops}/actions`(`dataset.refresh`, `dry_run`) | `dataset.freshness` | 앱 데이터셋 레지스트리(앱 소유) |
 | 자원·실시간 지표 | 호스트(n150·odroid) CPU·메모리·디스크·IO PSI, Dagster 컨테이너, 동시성 slot·pool, DB 긴 transaction·lock·vacuum, Valkey(있는 앱만), 디스크 | `GET {ops}/resources` | `metrics.host`·`metrics.container`(휘발)·`db.pressure` | Manager/Prometheus(§7)·Dagster `instance.concurrencyLimits`·`pg_stat_*` |
@@ -559,6 +559,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 
 - **순서 보장**: 한 연결 안에서 같은 topic의 이벤트는 `seq` 오름차순으로 온다. topic 사이 상대 순서는 보장하지 않는다(재생 중인 topic과 실시간 topic이 섞일 수 있다).
 - **스냅샷과 이어 붙이기**: 화면은 REST 스냅샷을 읽고 그 `meta.live_cursor`를 `since`로 구독한다. 서버는 원장에서 `seq > since`를 재전송한 뒤 실시간으로 넘어간다. 스냅샷 읽기와 `live_cursor` 읽기는 같은 DB snapshot(REPEATABLE READ 또는 한 문장)에서 한다. 그래서 스냅샷에 반영되지 않은 변경은 반드시 `since` 뒤의 이벤트로 온다.
+- **외부 원천 스냅샷**(Dagster GraphQL·Prometheus처럼 앱 DB 밖에서 읽는 값)은 같은 DB snapshot에 넣을 수 없다. 이때는 **`live_cursor`를 먼저 읽고 그다음 외부 원천을 읽는다.** cursor 이전 변화는 외부 원천 응답에 이미 반영돼 있고, 브리지 지연으로 cursor 뒤에 늦게 도착하는 같은 변화는 `(topic, key)` 상태가 같아 중복으로만 보인다. 순서를 거꾸로 하면 그 사이 변화를 잃는다.
 - **재개**: 재연결 때 클라이언트는 topic별 마지막 `seq`를 `since`로 다시 구독한다. 재전송 창은 원장 보존(§11, 기본 24시간)과 재전송 상한(구독당 1,000개) 중 작은 쪽이다. `since < oldest_seq`이거나 상한을 넘으면 서버는 재전송 대신 `reset{reason:"window_exceeded", live_cursor}`를 보낸다.
 - **빈틈 판정은 서버 책임**이다. 서버가 그 연결에 보내지 못한 이벤트가 생기면(§5.8 밀림) 반드시 `reset`을 보낸다. 클라이언트는 `seq` 연속성을 검사하지 않는다(rollback 빈칸 때문에 할 수 없다). 대신 `hb.high_water`가 자신이 받은 마지막 `seq`보다 30초 넘게 앞서면서 그 사이 구독 topic의 이벤트가 없으면 이상으로 보고 재연결한다(방어용).
 - **필터 변경**은 unsubscribe → 새 스냅샷 → subscribe(`since`)다.
@@ -590,6 +591,7 @@ CREATE SEQUENCE ops.ops_event_seq;
 - **왜 잠금인가(정확성)**: sequence 번호는 할당 순서이지 commit 순서가 아니다. 잠금 없이 두면 번호 101을 받은 transaction이 102보다 늦게 commit하는 순간, `seq > 100`을 읽던 reader가 102를 먼저 보고 cursor를 102로 올려 101을 영영 놓친다. 번호 할당부터 commit까지를 원장 잠금 하나로 직렬화하면 "`seq = n`이 보이면 `n` 미만의 모든 commit된 행도 보인다"가 성립한다(PostgreSQL은 commit을 visible로 만든 뒤 잠금을 푼다). 이것이 재개·polling·fan-out 정확성의 바닥이다.
 - **비용**: 이벤트를 내는 transaction의 commit 꼬리만 직렬화된다. 운영 이벤트는 초당 수 건 규모로 추정한다(측정 전 — P0 수용 기준에 실측을 둔다). 이벤트를 내지 않는 transaction은 영향이 없다. 원장 쓰기를 commit 꼬리에서만 하므로 잠금 보유는 행 이동 시간(밀리초)이다.
 - **rollback**: 표식과 deferred 발화가 함께 사라진다. 이벤트는 commit된 변경에만 존재한다.
+- **금지**: 앱 코드는 `SET CONSTRAINTS ALL IMMEDIATE`를 쓰지 않는다(원장 잠금을 transaction 중간에 잡아 긴 transaction 동안 쥐게 된다). 특정 제약만 즉시 검사해야 하면 이름으로 지정한다(Map ADR-065 receipt 방식).
 - **Dagster 브리지 쓰기**: §6.1의 브리지도 같은 함수를 쓴다. `dedupe_key`(`dagster:<event storage_id>`·`dagster-run:<run_id>:<status>`)로 leader 교체·재시도 때 중복을 막는다(`ON CONFLICT (dedupe_key) DO NOTHING`).
 
 **프로세스 fan-out(tail polling)**:
