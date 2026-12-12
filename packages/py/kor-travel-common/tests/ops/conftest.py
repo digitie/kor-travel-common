@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """운영 콘솔 시험 공용 fixture.
 
-`pg` 표시 시험은 `KT_OPS_PG_DSN`(superuser, 예 `postgresql+asyncpg://postgres:pg@127.0.0.1:5432/ktops`)
+`pg` 표시 시험은 `KT_OPS_PG_DSN`(superuser, 예 `postgresql+asyncpg://postgres@127.0.0.1:5432/ktops`)
 이 있어야 돈다. 시험마다 새 스키마와 원장 소유 역할·runtime 역할을 만들고 지운다.
 `KT_OPS_REQUIRE_PG=1`이면 DSN이 없을 때 건너뛰지 않고 실패한다(CI가 skip을 통과로 세지 않게).
 """

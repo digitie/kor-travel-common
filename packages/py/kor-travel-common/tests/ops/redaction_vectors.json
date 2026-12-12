@@ -1,12 +1,12 @@
 {
   "texts": [
     {
-      "input": "GET https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=abcDEF123%2B%2F&nx=60&ny=127 failed",
-      "expected": "GET https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=[REDACTED]&nx=60&ny=127 failed"
+      "input": "GET https://apis.example.test/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=abcDEF123%2B%2F&nx=60&ny=127 failed",
+      "expected": "GET https://apis.example.test/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=[REDACTED]&nx=60&ny=127 failed"
     },
     {
-      "input": "https://api.vworld.kr/req/address?key=ABCD-1234&point=127,37&format=json",
-      "expected": "https://api.vworld.kr/req/address?key=[REDACTED]&point=127,37&format=json"
+      "input": "https://api.example.test/req/address?key=ABCD-1234&point=127,37&format=json",
+      "expected": "https://api.example.test/req/address?key=[REDACTED]&point=127,37&format=json"
     },
     {
       "input": "https://example.test/cb?code=oauthcode123&state=xyz#access_token=tok123&x=1",
@@ -25,8 +25,8 @@
       "expected": "jwt [REDACTED] end"
     },
     {
-      "input": "postgresql+asyncpg://kt_app:s3cr3t@db.internal:5432/map",
-      "expected": "postgresql+asyncpg://[REDACTED]@db.internal:5432/map"
+      "input": "postgresql+asyncpg://kt_app:s3cr3t@db.example.test:5432/map",
+      "expected": "postgresql+asyncpg://[REDACTED]@db.example.test:5432/map"
     },
     {
       "input": "https://api.telegram.org/bot123456:AAH-xyz_abc/sendMessage",
@@ -41,8 +41,8 @@
       "expected": "문의 [REDACTED:pii] 또는 [REDACTED:pii], [REDACTED:pii], [REDACTED:pii]"
     },
     {
-      "input": "전화01012345678입니다 IP 192.168.0.12 버전 1.13.24 와 10.0.0.256",
-      "expected": "전화[REDACTED:pii]입니다 IP [REDACTED:pii] 버전 1.13.24 와 10.0.0.256"
+      "input": "전화01012345678입니다 IP 192.0.2.12 버전 1.13.24 와 999.0.0.1",
+      "expected": "전화[REDACTED:pii]입니다 IP [REDACTED:pii] 버전 1.13.24 와 999.0.0.1"
     },
     {
       "input": "?q=0123456789abcdef0123456789abcdef01234567&page=2",
