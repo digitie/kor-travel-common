@@ -85,7 +85,11 @@ describe("운영 상태 레지스트리", () => {
     expect(disabledReasonLabel("REASON_REQUIRED")).toContain("5자");
     expect(disabledReasonLabel("ACTION_BLOCKED")).not.toContain("ACTION_BLOCKED");
     expect(disabledReasonLabel("DRY_RUN_UNSUPPORTED")).not.toContain("DRY_RUN_UNSUPPORTED");
+    for (const code of ["RUN_NOT_ACTIVE", "RUN_NOT_FAILED", "PARTIAL_SELECTION", "APP_STATE_RUN",
+      "ALREADY_ACKED", "ALREADY_REEXECUTED", "ALREADY_RUNNING", "ALREADY_STOPPED", "NOT_MUTED"]) {
+      expect(disabledReasonLabel(code)).not.toContain(code);
+    }
     // 설계·Python이 정하지 않은 코드는 표에 두지 않고 대체 문구로 보인다.
-    for (const code of ["RUN_NOT_FAILED", "HELD", "CONFIRM_MISMATCH"]) expect(disabledReasonLabel(code)).toContain(code);
+    for (const code of ["HELD", "CONFIRM_MISMATCH"]) expect(disabledReasonLabel(code)).toContain(code);
   });
 });
