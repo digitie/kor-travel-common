@@ -77,7 +77,8 @@ def route_template(scope: Mapping[str, Any]) -> str | None:
     - FastAPI 0.139+는 `include_router`를 지연 해석해 `scope["route"].path`가 prefix 없는 상대
       템플릿이고, prefix를 반영한 템플릿은 `scope["fastapi"]["effective_route_context"].path`에
       둔다. 그것을 먼저 쓴다(옛 FastAPI는 `route.path`에 prefix가 이미 들어 있다).
-    - `Mount`(또는 서버 `root_path`) 아래면 그 접두사가 `root_path`에 있으므로 앞에 붙인다.
+    - `Mount`·서버 `root_path`(proxy 접두사 포함) 아래면 그 접두사를 앞에 붙인다 — 바깥에서
+      본 전체 경로의 템플릿이다.
     매칭이 없으면 None.
     """
     path: object = None
@@ -88,10 +89,9 @@ def route_template(scope: Mapping[str, Any]) -> str | None:
         path = getattr(scope.get("route"), "path", None)
     if not (isinstance(path, str) and path):
         return None
-    root_path = str(scope.get("root_path") or "").rstrip("/")
-    if root_path and path != root_path and not path.startswith(root_path + "/"):
-        path = root_path + path
-    return path
+    # route 템플릿은 언제나 자기 앱 기준 상대 경로다 — Mount 접두사·서버 `--root-path`(proxy)를
+    # 담은 root_path를 그대로 앞에 붙인다(Mount `/v1` 안의 `/v1/x`는 `/v1/v1/x`).
+    return str(scope.get("root_path") or "").rstrip("/") + path
 
 
 class RequestLogMiddleware:

@@ -135,10 +135,15 @@ def test_request_log_route_includes_router_prefix_and_mount() -> None:
     sub = FastAPI()
     sub.include_router(_router(), prefix="/api")
     app.mount("/v2", sub)
+    same = FastAPI()
+    same.include_router(_router(), prefix="/v3")
+    app.mount("/v3", same)  # 접두사가 겹쳐도 붙인다(/v3/v3/…)
     sink = ListSink()
     app.add_middleware(RequestLogMiddleware, sink=sink, client_key=b"k" * 32, roll=lambda: 0.99)
     with TestClient(app) as client:
         assert client.post("/v1/ops/runs/r1/cancel").status_code == 200
         assert client.post("/v2/api/ops/runs/r2/cancel").status_code == 200
+        assert client.post("/v3/v3/ops/runs/r3/cancel").status_code == 200
     assert [r["route"] for r in sink.records] == [
-        "/v1/ops/runs/{run_id}/cancel", "/v2/api/ops/runs/{run_id}/cancel"]
+        "/v1/ops/runs/{run_id}/cancel", "/v2/api/ops/runs/{run_id}/cancel",
+        "/v3/v3/ops/runs/{run_id}/cancel"]

@@ -5,11 +5,11 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 ### 변경
 
 - `kortravelcommon.ops.calllog.record_call()`: 기록 생성(가림 포함)·`operation_of`·제출의 모든 예외를 잡아 세고(`calllog.record_error_count()` — 싱크의 `dropped`(큐 넘침)와 따로 센다) 버린다. `instrument()` hook·`CallLogTransport`/`AsyncCallLogTransport`·`bounded_request(sink=)`가 모두 이 한 함수를 거친다 — 호출 로그 때문에 업무 호출이 실패하거나 다른 예외로 바뀌지 않는다.
-- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`, Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 그 밖의 host도 `redacted.invalid`가 된다: IPv4-mapped IPv6의 공인 IPv4, 공인 IPv6(loopback·link-local·ULA 밖), 0으로 시작하는 octet·10진/16진 정수 같은 비정규 숫자 host, 개인정보·앱 추가 패턴에 걸리는 host 이름. 비밀번호에 인코딩 안 된 `?`·`#`·`@`가 있어도 userinfo로 가리고, host 바로 뒤에 붙은 한글·괄호·쉼표는 host가 아닌 텍스트로 본다. 값이 URL인 할당(`token=https://…`, 따옴표로 감싼 URL 값 포함)은 URL을 나누기 전에 가린다(`pre_url`). 경로·query의 값·개인정보 가림은 그대로다. host 이름 자체(`nip.io`처럼 IP를 담은 이름 포함)는 가리지 않는다.
-- `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌거나 같은 `ledger_id`로 복원돼 seq가 되감기면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다.
+- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`, Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 그 밖의 host도 `redacted.invalid`가 된다: IPv4-mapped IPv6의 공인 IPv4, 공인 IPv6(loopback·link-local·ULA 밖), 0으로 시작하는 octet·10진/16진 정수 같은 비정규 숫자 host, 개인정보·앱 추가 패턴에 걸리는 host 이름. 비밀번호에 인코딩 안 된 `?`·`#`·`@`가 있어도 userinfo로 가리고, host 바로 뒤에 붙은 한글·괄호·쉼표는 host가 아닌 텍스트로 본다. 값이 URL인 할당(`token=https://…`, 따옴표로 감싼 URL 값 포함)은 URL을 나누기 전에 가린다(`pre_url`). 경로·query의 값·개인정보 가림은 그대로다. host 끝의 `.`(문장 마침표)은 떼고 판정하고, IPv6 zone id(`%25eth0`)는 판정에서 뺀다. host 이름 자체(`nip.io`처럼 IP를 담은 이름 포함)는 가리지 않는다.
+- `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌거나 같은 `ledger_id`로 복원돼 seq가 되감기면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다. 한계: 감지가 주기 확인이라, 같은 `ledger_id` 복원 뒤 한 주기(약 10초) 안에 옛 high-water를 넘을 만큼 새로 쓰이면 되감김을 보지 못하고 그 사이 seq의 행은 실시간으로 나가지 않는다(다음 snapshot·재연결 때 따라잡는다). tailer가 쉬다 다시 시작할 때 원장이 바뀌었으면 새 원장을 이미 본 연결까지 한 번 1012로 닫는다.
 - `useOpsLive`·`OpsLiveClient`: 1012(uvicorn이 lifespan 종료 전에 닫아 `bye{1001}`가 오지 않는다)와 1006을 — 이미 프레임을 받은 연결이면 — 서버 재시작으로 보고 1001처럼 jitter(힌트 또는 0~5초) 뒤 재연결해 `since`로 이어 받는다. 프레임 하나 없이 닫힌 1001·1012·1006은 재시작 루프일 수 있어 실패 backoff로 센다(반복되면 polling 전환).
 - 운영 계약 schema 이름을 모두 `Ops*`로 바꿨다(`PageMeta` → `OpsPageMeta`, `Envelope` → `OpsEnvelope`, `SourceStatus`·`LiveEvent`·`LogRecord`·`ActionOutcome`·WS 메시지 등 35개 → `OpsSourceStatus`·`OpsLiveEvent`·…). 앱이 자기 `PageMeta`·`Problem` 같은 모델과 함께 ops 모델을 OpenAPI에 넣어도 schema 이름이 부딪히지 않는다(Map이 내보낼 때 이름을 바꿔야 했다). Python 클래스·`ops-contract.schema.json`·TS `ops-contract.gen.ts` 타입 이름이 같이 바뀐다. 이미 `Ops`로 시작하던 `OpsMeta`·`OpsProblem`은 그대로다.
-- `RequestLogMiddleware`의 `route`가 prefix를 포함한 외부 경로 템플릿이다: FastAPI 0.139+의 지연 `include_router`에서는 `scope["route"].path`에 prefix(`/v1`)가 빠져 있어 `scope["fastapi"]["effective_route_context"].path`를 먼저 쓰고, `Mount`(·서버 `root_path`) 아래면 `root_path`를 앞에 붙인다. 판정 함수 `ops.request_log.route_template(scope)`를 공개한다(Map의 하위 클래스 우회가 필요 없다).
+- `RequestLogMiddleware`의 `route`가 prefix를 포함한 외부 경로 템플릿이다: FastAPI 0.139+의 지연 `include_router`에서는 `scope["route"].path`에 prefix(`/v1`)가 빠져 있어 `scope["fastapi"]["effective_route_context"].path`를 먼저 쓰고, `Mount`·서버 `root_path`(proxy `--root-path` 포함) 아래면 `root_path`를 언제나 앞에 붙인다 — 바깥에서 본 전체 경로의 템플릿이다. 판정 함수 `ops.request_log.route_template(scope)`를 공개한다(Map의 하위 클래스 우회가 필요 없다).
 - ui 0.2.11: TS 가림이 위와 같게 바뀌었다(`isInfraIpv4` 추가 export)와 위 재연결 규칙. tokens·toast는 내장 정책 bytes 변화로 patch.
 
 #### Breaking
@@ -56,7 +56,7 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 
 ### 함께 실리는 것: 운영 콘솔 화면 — 로그·API 호출·요청 타임라인(T-324)
 
-[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. dev8 대비 추가만 한다. 아래 모델 이름은 개명 전 이름이다 — 이 릴리스에서 위 `Ops*` 규칙으로 바뀌어 나간다(`LogRecord` → `OpsLogRecord`, `DependencyStatus` → `OpsDependencyStatus` 등).
 
 #### 추가(py, extra `ops`)
 

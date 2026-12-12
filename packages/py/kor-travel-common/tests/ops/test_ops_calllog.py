@@ -213,16 +213,21 @@ PRIVATE_B = ".".join(["192", "168", "1", "10"])
 
 def test_redacted_urls_stay_parseable() -> None:
     """가린 URL은 httpx로 다시 파싱된다(사설 IP host는 그대로, 공인 IP는 redacted.invalid)."""
-    from kortravelcommon.ops.redaction import redact_url
+    from kortravelcommon.ops.redaction import redact_text, redact_url
 
     cases = {
         f"http://{PRIVATE_B}:8000/v2/reverse?key=K": f"http://{PRIVATE_B}:8000/v2/reverse?key=[REDACTED]",
         "https://203.0.113.8:8443/x": "https://redacted.invalid:8443/x",
         f"postgresql://u:pw@{PRIVATE_A}:5432/db": f"postgresql://redacted@{PRIVATE_A}:5432/db",
+        # 비밀스러운 이름의 서비스 host:port를 할당으로 오인하지 않는다(리뷰 A2 B-1)
+        "http://token-service:8080/v1/x": "http://token-service:8080/v1/x",
+        "http://secrets-api:8080/a?b=1": "http://secrets-api:8080/a?b=1",
+        # host:port 뒤 query의 @는 userinfo가 아니다
+        f"http://{PRIVATE_A}:8080?email=a@b.com": f"http://{PRIVATE_A}:8080?email=[REDACTED:pii]",
     }
     for raw, expected in cases.items():
         out = redact_url(raw)
-        assert out == expected
+        assert out == expected and redact_text(raw) == expected
         httpx.URL(out)  # 파싱 실패 없음
     rec = build_call_record(target="geo", method="get", url=f"http://{PRIVATE_B}:8000/v2/x",
                             started=0, ended=1)

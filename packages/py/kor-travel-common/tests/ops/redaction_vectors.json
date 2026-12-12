@@ -231,6 +231,42 @@
     {
       "input": "password=\"https://h.test/p\" next",
       "expected": "password=[REDACTED] next"
+    },
+    {
+      "input": "see http://203.0.113.5. next",
+      "expected": "see http://redacted.invalid. next"
+    },
+    {
+      "input": "http://u:p@203.0.113.5.",
+      "expected": "http://redacted@redacted.invalid."
+    },
+    {
+      "input": "http://[2001:db8::1%25eth0]/x and http://[fe80::1%25eth0]/y",
+      "expected": "http://redacted.invalid/x and http://[fe80::1%25eth0]/y"
+    },
+    {
+      "input": "http://api.test:443?email=a@b.com",
+      "expected": "http://api.test:443?email=[REDACTED:pii]"
+    },
+    {
+      "input": "http://[fca::1]/ and http://h.test./x",
+      "expected": "http://redacted.invalid/ and http://h.test./x"
+    },
+    {
+      "input": "http://token-service:8080/v1/x",
+      "expected": "http://token-service:8080/v1/x"
+    },
+    {
+      "input": "call http://secrets-api:8080/a?b=1 failed token=abc123",
+      "expected": "call http://secrets-api:8080/a?b=1 failed token=[REDACTED]"
+    },
+    {
+      "input": "http://token:abc@h.test/",
+      "expected": "http://redacted@h.test/"
+    },
+    {
+      "input": "https://example.com?x=1&u=foo:bar@baz.com/z",
+      "expected": "https://example.com?x=1&u=foo:[REDACTED:pii]/z"
     }
   ],
   "values": [

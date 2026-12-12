@@ -157,26 +157,39 @@ function redactPairs(part: string): string {
   }).join("&");
 }
 
-const hostRun = /^(?:\[[0-9A-Fa-f:.]*\]|[A-Za-z0-9._~%-]*)/u;
+const hostRun = /^(?:\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*)/u;
+const infraIpv6 = /^(?:::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/u;
+const portOnly = /^[0-9]{0,5}$/u;
 const portRun = /^:[0-9]{1,5}/u;
-const queryChars = /[?#=]/u; // ':' 없이 이것이 섞인 '@' 앞은 userinfo가 아니라 query다
 const schemeRe = /^[A-Za-z][A-Za-z0-9+.-]{0,31}$/u;
 const numericHost = /^(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}$/u;
 
 /** host 하나 — 기반 시설 IP·일반 host 이름은 그대로, 나머지는 파싱 가능한 자리표시자로(Python과 같다). */
 function redactHost(host: string): string {
+  // 끝의 `.`(문장 마침표·FQDN 점)은 떼고 판정한 뒤 다시 붙인다.
+  const core = host.replace(/\.+$/u, "");
+  if (core !== host) return core ? redactHost(core) + host.slice(core.length) : host;
   if (host.startsWith("[") && host.endsWith("]")) {
-    const inner = host.slice(1, -1).toLowerCase();
+    const inner = partition(host.slice(1, -1).toLowerCase(), "%")[0]; // zone id는 판정에서 뺀다
     if (inner.startsWith("::ffff:") && ipv4Int(inner.slice(7)) !== null) {
       return isInfraIpv4(inner.slice(7)) ? host : rules.url_host_placeholder;
     }
-    if (inner === "::1" || ["fe8", "fe9", "fea", "feb", "fc", "fd"].some((p) => inner.startsWith(p))) return host;
+    if (infraIpv6.test(inner)) return host; // loopback·link-local(fe80::/10)·ULA(fc00::/7)
     return inner ? rules.url_host_placeholder : host;
   }
   if (ipv4Int(host) !== null) return isInfraIpv4(host) ? host : rules.url_host_placeholder;
   if (host && numericHost.test(host)) return rules.url_host_placeholder;
   if (host && redactPlain(host) !== host) return rules.url_host_placeholder;
   return host;
+}
+
+/** `@` 앞이 userinfo인가(Python `_is_userinfo`와 같다). */
+function isUserinfo(text: string): boolean {
+  const cuts = [text.indexOf("?"), text.indexOf("#"), text.indexOf("=")].filter((i) => i >= 0);
+  if (cuts.length === 0) return true;
+  const cut = Math.min(...cuts);
+  const colon = text.slice(0, cut).indexOf(":");
+  return colon >= 0 && !portOnly.test(text.slice(colon + 1, cut));
 }
 
 /** URL 하나를 파싱 가능한 모양으로 가린다(Python `redact_url`과 같다). */
@@ -190,8 +203,7 @@ export function redactUrl(url: string): string {
   const at = segment.lastIndexOf("@");
   let prefix = "";
   if (at >= 0) {
-    const userinfo = segment.slice(0, at);
-    if (userinfo.includes(":") || !queryChars.test(userinfo)) {
+    if (isUserinfo(segment.slice(0, at))) {
       prefix = `${rules.url_userinfo_placeholder}@`;
       rest = rest.slice(at + 1);
     }
@@ -222,7 +234,7 @@ export function redactText(input: string): string {
   let text = input;
   for (const pattern of valuePatterns) {
     // 값이 URL인 할당(`token=https://…`)은 URL을 나누기 전에 가린다(Python과 같다).
-    if (pattern.preUrl && applies(pattern, text)) text = substitute(pattern, text);
+    if (pattern.preUrl && applies(pattern, text)) text = substituteOutsideUrls(pattern, text);
   }
   let out = "";
   let last = 0;
@@ -241,6 +253,22 @@ function substitute(pattern: CompiledPattern, text: string): string {
     const group = index <= groups ? args[index] : undefined;
     return typeof group === "string" ? group : "";
   }));
+}
+
+/** URL 밖에서 시작하는 일치만 바꾼다(Python `_sub_outside_urls`와 같다). */
+function substituteOutsideUrls(pattern: CompiledPattern, text: string): string {
+  const spans = [...text.matchAll(urlRegex)].map((m) => [m.index, m.index + m[0].length] as const);
+  const { regex, replace, groups } = pattern;
+  return text.replace(regex, (...args: unknown[]) => {
+    const matched = args[0] as string;
+    const offset = args[groups + 1] as number; // replace 콜백: (일치, 그룹 1..n, offset, 원문)
+    if (spans.some(([start, end]) => start <= offset && offset < end)) return matched;
+    return replace.replace(templateGroup, (_, digit: string) => {
+      const index = Number(digit);
+      const group = index <= groups ? args[index] : undefined;
+      return typeof group === "string" ? group : "";
+    });
+  });
 }
 
 function redactPlain(text: string): string {

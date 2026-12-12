@@ -53,7 +53,9 @@ def _compile(pattern: str, flags: str) -> re.Pattern[str]:
     return re.compile(pattern, value)
 
 
-_HOST = re.compile(r"\[[0-9A-Fa-f:.]*\]|[A-Za-z0-9._~%-]*")
+_HOST = re.compile(r"\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*")
+_INFRA_IPV6 = re.compile(r"::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:")
+_PORT_ONLY = re.compile(r"[0-9]{0,5}")
 _PORT = re.compile(r":[0-9]{1,5}")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}")
 _NUMERIC_HOST = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}")
@@ -178,13 +180,18 @@ class Redactor:
         return value is not None and any((value & mask) == net for net, mask in self._infra)
 
     def _redact_host(self, host: str) -> str:
-        """host 하나 — 기반 시설 IP·일반 host 이름은 그대로, 나머지는 파싱 가능한 자리표시자로."""
+        """host 하나 — 기반 시설 IP·일반 host 이름은 그대로, 나머지는 파싱 가능한 자리표시자로.
+
+        끝의 `.`(문장 마침표·FQDN 점)은 떼고 판정한 뒤 다시 붙인다."""
+        core = host.rstrip(".")
+        if core != host:
+            return self._redact_host(core) + host[len(core):] if core else host
         if host.startswith("[") and host.endswith("]"):
-            inner = host[1:-1].lower()
+            inner = host[1:-1].lower().partition("%")[0]  # zone id(`%25eth0`)는 판정에서 뺀다
             if inner.startswith("::ffff:") and _ipv4_int(inner[7:]) is not None:
                 return host if self.is_infra_ipv4(inner[7:]) else self._host_placeholder
-            if inner == "::1" or inner.startswith(("fe8", "fe9", "fea", "feb", "fc", "fd")):
-                return host  # loopback·link-local·ULA — 기반 시설
+            if _INFRA_IPV6.match(inner):
+                return host  # loopback·link-local(fe80::/10)·ULA(fc00::/7) — 기반 시설
             return self._host_placeholder if inner else host  # 공인 IPv6
         if _ipv4_int(host) is not None:
             return host if self.is_infra_ipv4(host) else self._host_placeholder
@@ -193,6 +200,18 @@ class Redactor:
         if host and self._redact_plain(host) != host:
             return self._host_placeholder  # host 이름에 개인정보·앱 추가 패턴
         return host
+
+    @staticmethod
+    def _is_userinfo(text: str) -> bool:
+        """`@` 앞이 userinfo인가. `?`·`#`·`=`가 없으면 그렇다. 있으면 그보다 앞에 `:`가 있고
+        `:` 뒤가 포트(숫자)만이 아닐 때만 — `user:pa?ss@`는 userinfo, `host:443?e=a@b`는 query다.
+        `:` 없는 토큰에 `?`·`#`가 섞인 userinfo(`tok#en@`)는 구분하지 못한다(§10 한계)."""
+        cut = min((i for i in (text.find("?"), text.find("#"), text.find("=")) if i >= 0),
+                  default=-1)
+        if cut < 0:
+            return True
+        colon = text.find(":", 0, cut)
+        return colon >= 0 and not _PORT_ONLY.fullmatch(text[colon + 1:cut])
 
     def redact_url(self, url: str) -> str:
         """URL 하나를 파싱 가능한 모양으로 가린다: userinfo → `redacted@`, host는 `_redact_host`,
@@ -207,9 +226,7 @@ class Redactor:
         at = segment.rfind("@")
         prefix = ""
         if at >= 0:
-            userinfo = segment[:at]
-            # 비밀번호의 ? # 도 userinfo(user:pass)로 본다. ':' 없이 ? = 가 섞이면 query의 @다.
-            if ":" in userinfo or not any(c in userinfo for c in "?#="):
+            if self._is_userinfo(segment[:at]):
                 prefix = f"{self._userinfo_placeholder}@"
                 rest = rest[at + 1:]
         host_match = _HOST.match(rest)
@@ -235,13 +252,25 @@ class Redactor:
             return base + "#" + self._redact_pairs(fragment)
         return url
 
+    def _sub_outside_urls(self, pattern: _Pattern, text: str) -> str:
+        """URL 밖에서 시작하는 일치만 바꾼다 — `http://token-service:8080/…`의 host:port를
+        할당으로 오인해 URL을 깨지 않게 한다(URL 안은 `redact_url`이 맡는다)."""
+        spans = [m.span() for m in self._url.finditer(text)]
+
+        def repl(m: re.Match[str]) -> str:
+            if any(start <= m.start() < end for start, end in spans):
+                return m.group(0)
+            return _expand(pattern.replace, m)
+
+        return pattern.regex.sub(repl, text)
+
     def redact_text(self, text: str) -> str:
         """자유 텍스트: URL은 `redact_url`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로."""
         if "://" not in text:
             return self._redact_plain(text)
         for pattern in self._values:  # 값이 URL인 할당(`token=https://…`)은 나누기 전에
             if pattern.pre_url and pattern.applies(text, text.lower()):
-                text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
+                text = self._sub_outside_urls(pattern, text)
         out: list[str] = []
         last = 0
         for match in self._url.finditer(text):
