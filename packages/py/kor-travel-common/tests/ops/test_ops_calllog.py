@@ -141,3 +141,22 @@ def test_call_record_redacts_userinfo_and_bot_token_path() -> None:
                             url="https://u:pw@api.example.test/bot123:AAbb/sendMessage?x=1",
                             started=0, ended=1)
     assert "pw" not in rec["url"] and "AAbb" not in rec["url"]
+
+
+async def test_queue_sink_stop_drains_and_counts_after_close() -> None:
+    """리뷰 A-5: stop은 남은 기록을 비우고 멈춘 뒤 제출은 dropped. start는 두 번 불러도 하나."""
+    written: list[dict] = []
+
+    async def slow(records: list[dict]) -> None:
+        await asyncio.sleep(0.05)
+        written.extend(records)
+
+    sink = QueueCallSink(slow, batch=2, flush_seconds=10)
+    sink.start()
+    sink.start()
+    for i in range(5):
+        sink.submit({"i": i})
+    await sink.stop()
+    assert [r["i"] for r in written] == [0, 1, 2, 3, 4]
+    sink.submit({"i": 9})
+    assert sink.dropped == 1

@@ -1,3 +1,8 @@
+## 2026-12-12 — 운영 콘솔 P0b(T-322, `claude/ops-console-p0b`, PR #116)
+
+- `RequestIdMiddleware`(M4.1·peer 판정 trust), `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL, `ActionStore`(멱등·lease 만료 unknown·rejected 미저장·actor 격리·원장 `action` 원자), `OpsLogHandler`(가림·`log.tail` 같은 transaction), `RequestLogMiddleware`(표본·route 템플릿·HMAC client). ticket ADR-015 처분을 T-312에 기록.
+- 시험(PostgreSQL 18, WSL Docker): `tests/ops` + `test_http.py` 134 통과 — 동시 같은 키 6건 중 1건만 new, lease 만료 → unknown → recover → accepted, 늦은 complete 거절, 로그 행과 `log.tail` 1:1, runtime 역할 로그 삭제 거부.
+
 ## 2026-12-12 — py 0.1.0.dev7 발행·기록
 
 - `py-v0.1.0.dev7`(tag object 567b9e2 → 088fa9450471b5317580f0c23139633115a1728e, packageTree e43de92, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev7.md)을 남겼다. dev7 하나에 PR114(운영 콘솔 P0)와 PR115(heartbeat 재시작 고리 수정)가 함께 들어 있다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.

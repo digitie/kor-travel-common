@@ -1,0 +1,390 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""동작 멱등 저장소 `ops_action`(설계 §4.9, openapi S6) — SQLAlchemy async, READ COMMITTED 고정.
+
+흐름(앱 동작 처리기):
+
+1. `begin()` — 처리 전에 `in_progress` 행을 먼저 넣는다(lease 60초). 결과:
+   - `new`: 처리하라. `ActionBegin.token`(시도 토큰)을 `complete`·`renew`에 넘긴다.
+   - `replay`: 같은 actor·키·본문의 저장 결과를 **같은 HTTP 상태**로 돌려주고
+     `Idempotency-Replayed: true`를 단다(`REPLAY_HEADERS`).
+   - `in_progress`: 409 `IDEMPOTENCY_IN_PROGRESS`. `mismatch`: 409 `IDEMPOTENCY_KEY_MISMATCH`.
+   lease를 넘긴 `in_progress`(프로세스가 죽음)는 조회·재시도 때 `unknown`(202)으로 확정된다.
+2. `renew()` — 긴 처리의 lease 연장(heartbeat).
+3. `complete()` — 결과 저장 + 원장 `action` 이벤트를 **같은 transaction**에서. 시도 토큰이 맞아야
+   한다(fencing): `recover`가 새 시도를 연 뒤 늦게 끝난 옛 시도는 덮어쓰지 못한다. lease 만료로
+   `unknown`이 된 같은 시도는 실제 결과로 확정할 수 있다. `rejected`는 첫 시도면 행을 지우고
+   (입력을 고친 재시도가 같은 키를 쓸 수 있게), recover 시도면 `unknown`으로 되돌린다(감사 보존).
+4. `get()` — 다른 actor의 키는 보이지 않는다(None → 404).
+5. `reopen_for_recover()` — `unknown`만 새 시도(새 토큰)로 연다. 역할·tier 재확인은 앱 몫이고
+   반드시 reopen **전에** 한다.
+
+`reason`은 저장 전에 가린다(§10).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import re
+import uuid
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Literal
+
+from .actions import RESULTS_STORED, request_fingerprint
+from .events import LedgerConfig, emit_event
+from .redaction import redact_text, redact_value
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+__all__ = [
+    "REPLAY_HEADERS",
+    "ActionBegin",
+    "ActionRecord",
+    "ActionStore",
+    "params_need_operator",
+]
+
+REPLAY_HEADERS = {"Idempotency-Replayed": "true"}
+_STATUS = {"accepted": {200, 202}, "unchanged": {200}, "blocked": {409}, "unknown": {202}}
+
+_COLUMNS = (
+    "actor, action_id::text, action, target_kind, target_id, tier, reason, request_fingerprint, "
+    "request_id, state, result, http_status, effect, reason_code, lease_until, created_at, "
+    "updated_at, attempt, params, dry_run, recovered_request_id, "
+    "(lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
+)
+_EXPIRED = 21
+_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+
+
+@dataclass(frozen=True)
+class ActionRecord:
+    actor: str
+    action_id: str
+    action: str
+    target_kind: str
+    target_id: str
+    tier: int
+    reason: str | None
+    request_fingerprint: str
+    request_id: str | None
+    state: str
+    result: str | None
+    http_status: int | None
+    effect: dict[str, Any] | None
+    reason_code: str | None
+    lease_until: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    attempt: int
+    params: dict[str, Any]
+    dry_run: bool
+    recovered_request_id: str | None
+
+
+@dataclass(frozen=True)
+class ActionBegin:
+    kind: Literal["new", "replay", "in_progress", "mismatch"]
+    record: ActionRecord | None
+    token: str | None = None
+
+
+def params_need_operator(record: ActionRecord) -> bool:
+    """저장된 `params`에 가림 표식이 있으면 재전송할 수 없다 — 앱은 recover에서
+    `blocked`(`RECOVERY_NEEDS_OPERATOR`)로 답한다(가린 값을 그대로 다시 보내지 않는다)."""
+    return "[REDACTED" in json.dumps(record.params, ensure_ascii=False)
+
+
+def _json(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def _record(row: Any) -> ActionRecord:
+    """감사 필드 `at`은 `created_at`(접수 시각), 마지막 상태 변경은 `updated_at`이다."""
+    return ActionRecord(*row[:12], _json(row[12]), *row[13:18], _json(row[18]) or {},
+                        bool(row[19]), row[20])
+
+
+class ActionStore:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        cfg: LedgerConfig,
+        *,
+        fingerprint_key: bytes,
+        lease_seconds: int = 60,
+    ) -> None:
+        """`fingerprint_key`: 본문 지문 HMAC 키(앱 비밀, 32바이트 이상) — 같은 키·다른 본문을
+        정확히 가리면서 비밀이 섞인 원문의 추측 가능한 해시를 남기지 않는다. 키를 바꾸면 저장된
+        키의 재시도가 모두 409 mismatch가 되므로 교체는 재생 창(보통 lease·클라이언트 재시도
+        시간)이 지난 뒤에 한다."""
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds는 양수다.")
+        if len(fingerprint_key) < 32:
+            raise ValueError("fingerprint_key는 32바이트 이상이어야 한다.")
+        self.fingerprint_key = bytes(fingerprint_key)
+        self.engine = engine
+        self.cfg = cfg
+        self.table = cfg.q("ops_action")
+        self.lease_seconds = lease_seconds
+
+    @asynccontextmanager
+    async def _tx(self) -> AsyncIterator[AsyncConnection]:
+        """앱 엔진 격리 수준과 무관하게 READ COMMITTED(동시 같은 키가 40001이 아니라 409가 되게)."""
+        async with self.engine.connect() as conn:
+            conn = await conn.execution_options(isolation_level="READ COMMITTED")
+            async with conn.begin():
+                yield conn
+
+    async def begin(
+        self,
+        *,
+        actor: str,
+        action_id: str,
+        body: Mapping[str, Any],
+        tier: int,
+        request_id: str | None = None,
+    ) -> ActionBegin:
+        """`body`는 `ActionRequest` 본문(dict). 지문으로 같은 키·다른 본문을 가린다."""
+        from sqlalchemy import text
+
+        target = body.get("target") or {}
+        fingerprint = hmac.new(
+            self.fingerprint_key, request_fingerprint(body).encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        reason = body.get("reason")
+        params_in = body.get("params") if isinstance(body.get("params"), Mapping) else {}
+        token = str(uuid.uuid4())
+        params = {
+            "actor": actor,
+            "aid": action_id,
+            "action": str(body.get("action")),
+            "tk": str(target.get("kind")),
+            "tid": str(target.get("id")),
+            "tier": tier,
+            "reason": redact_text(reason) if isinstance(reason, str) else None,
+            "fp": fingerprint,
+            "rid": request_id,
+            "lease": self.lease_seconds,
+            "token": token,
+            "params": json.dumps(redact_value(dict(params_in)), ensure_ascii=False, default=str),
+            "dry": bool(body.get("dry_run")),
+        }
+        insert = text(
+            f"INSERT INTO {self.table} (actor, action_id, action, target_kind, target_id, tier, "
+            "reason, params, dry_run, request_fingerprint, request_id, state, lease_until, "
+            "attempt_token) VALUES (:actor, CAST(:aid AS uuid), :action, :tk, :tid, :tier, "
+            ":reason, CAST(:params AS jsonb), :dry, :fp, :rid, 'in_progress', "
+            "now() + make_interval(secs => :lease), CAST(:token AS uuid)) "
+            "ON CONFLICT (actor, action_id) DO NOTHING RETURNING 1"
+        )
+        select = text(
+            f"SELECT {_COLUMNS} FROM {self.table} "
+            "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) FOR UPDATE"
+        )
+        async with self._tx() as conn:
+            for _ in range(3):  # 충돌 행이 그 사이 rejected로 지워지면 같은 연결에서 다시 넣는다
+                if (await conn.execute(insert, params)).first() is not None:
+                    return ActionBegin("new", None, token)
+                row = (await conn.execute(select, params)).first()
+                if row is None:
+                    continue
+                record = _record(row)
+                if record.request_fingerprint != fingerprint:
+                    return ActionBegin("mismatch", record)
+                if record.state == "in_progress":
+                    if not row[_EXPIRED]:
+                        return ActionBegin("in_progress", record)
+                    record = await self._mark_unknown(conn, actor, action_id)
+                return ActionBegin("replay", record)
+        raise RuntimeError("동작 행이 계속 사라진다(동시 rejected 반복).")
+
+    async def _mark_unknown(
+        self, conn: AsyncConnection, actor: str, action_id: str
+    ) -> ActionRecord:
+        """lease 만료 시도를 unknown(202)으로 확정한다(토큰을 남겨 같은 시도가 확정할 수 있게)."""
+        from sqlalchemy import text
+
+        row = (
+            await conn.execute(
+                text(
+                    f"UPDATE {self.table} SET state = 'done', result = 'unknown', "
+                    "http_status = 202, lease_until = NULL, updated_at = now() "
+                    "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
+                    f"RETURNING {_COLUMNS}"
+                ),
+                {"actor": actor, "aid": action_id},
+            )
+        ).one()
+        record = _record(row)
+        await self._emit(conn, record)
+        return record
+
+    async def _emit(self, conn: AsyncConnection, record: ActionRecord) -> None:
+        await emit_event(
+            conn,
+            self.cfg.schema,
+            topic="action",
+            key=f"{record.actor}:{record.action_id}",  # 고유성은 (actor, action_id)
+            kind=f"action.{record.result}",
+            data={
+                "action_id": record.action_id,
+                "action": record.action,
+                "target": {"kind": record.target_kind, "id": record.target_id},
+                "target_kind": record.target_kind,
+                "result": record.result,
+                "actor": record.actor,
+                "attempt": record.attempt,
+            },
+        )
+
+    async def renew(self, *, actor: str, action_id: str, token: str) -> bool:
+        """진행 중 시도의 lease를 연장한다(긴 동작의 heartbeat). 토큰이 다르거나 끝났으면 False."""
+        from sqlalchemy import text
+
+        async with self._tx() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"UPDATE {self.table} SET lease_until = now() + "
+                        "make_interval(secs => :lease), updated_at = now() WHERE actor = :actor "
+                        "AND action_id = CAST(:aid AS uuid) AND state = 'in_progress' "
+                        "AND lease_until >= now() "
+                        "AND attempt_token = CAST(:token AS uuid) RETURNING 1"
+                    ),
+                    {"actor": actor, "aid": action_id, "token": token,
+                     "lease": self.lease_seconds},
+                )
+            ).first()
+        return row is not None
+
+    async def complete(
+        self,
+        *,
+        actor: str,
+        action_id: str,
+        token: str,
+        result: str,
+        http_status: int,
+        effect: Mapping[str, Any] | None = None,
+        reason_code: str | None = None,
+    ) -> ActionRecord | None:
+        """결과 저장 + 원장 `action` 이벤트(한 transaction). 토큰이 맞는 시도만 확정한다."""
+        from sqlalchemy import text
+
+        if result != "rejected":
+            if result not in RESULTS_STORED:
+                raise ValueError(f"알 수 없는 결과: {result!r}")
+            if http_status not in _STATUS[result]:
+                raise ValueError(f"{result}의 HTTP 상태는 {sorted(_STATUS[result])} 중 하나다.")
+            if reason_code is not None and not _CODE.match(reason_code):
+                raise ValueError("reason_code는 UPPER_SNAKE 분류 코드다.")
+        match = (
+            "actor = :actor AND action_id = CAST(:aid AS uuid) "
+            "AND attempt_token = CAST(:token AS uuid) "
+            "AND (state = 'in_progress' OR result = 'unknown')"
+        )
+        keys = {"actor": actor, "aid": action_id, "token": token}
+        async with self._tx() as conn:
+            if result == "rejected":
+                deleted = (
+                    await conn.execute(
+                        text(f"DELETE FROM {self.table} WHERE {match} AND attempt = 1 "
+                             "AND state = 'in_progress' AND lease_until >= now() RETURNING 1"),
+                        keys,
+                    )
+                ).first()
+                if deleted is None:  # recover 시도의 거절: 앞 시도의 unknown과 감사 기록을 보존
+                    row = (
+                        await conn.execute(
+                            text(
+                                f"UPDATE {self.table} SET state = 'done', result = 'unknown', "
+                                "http_status = 202, lease_until = NULL, updated_at = now() "
+                                f"WHERE {match} RETURNING 1"
+                            ),
+                            keys,
+                        )
+                    ).first()
+                    if row is None:
+                        raise LookupError("이 시도 토큰의 진행 중 동작이 없다.")
+                return None
+            row = (
+                await conn.execute(
+                    text(
+                        f"UPDATE {self.table} SET state = 'done', result = :result, "
+                        "http_status = :status, effect = CAST(:effect AS jsonb), "
+                        "reason_code = :code, lease_until = NULL, updated_at = now() "
+                        f"WHERE {match} RETURNING {_COLUMNS}"
+                    ),
+                    {
+                        **keys,
+                        "result": result,
+                        "status": http_status,
+                        "effect": None if effect is None else json.dumps(
+                            redact_value(dict(effect)), ensure_ascii=False, default=str
+                        ),
+                        "code": reason_code,
+                    },
+                )
+            ).first()
+            if row is None:
+                raise LookupError("이 시도 토큰의 진행 중 동작이 없다(다른 시도가 열렸거나 끝남).")
+            record = _record(row)
+            await self._emit(conn, record)
+            return record
+
+    async def get(self, actor: str, action_id: str) -> ActionRecord | None:
+        """같은 actor의 동작만. lease를 넘긴 `in_progress`는 `unknown`으로 확정해 돌려준다."""
+        from sqlalchemy import text
+
+        async with self._tx() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"SELECT {_COLUMNS} FROM {self.table} "
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) FOR UPDATE"
+                    ),
+                    {"actor": actor, "aid": action_id},
+                )
+            ).first()
+            if row is None:
+                return None
+            if row[9] == "in_progress" and row[_EXPIRED]:
+                return await self._mark_unknown(conn, actor, action_id)
+            return _record(row)
+
+    async def reopen_for_recover(
+        self, actor: str, action_id: str, *, request_id: str | None = None
+    ) -> str | None:
+        """`unknown`을 새 시도(새 토큰·lease)로 연다. 토큰을 돌려주고, 아니면 None.
+
+        재전송에 필요한 원래 요청은 `get()`의 `params`·`dry_run`(가린 값)에 있다. 가림 표식이
+        있으면(`params_need_operator`) 재전송하지 말고 `blocked`(`RECOVERY_NEEDS_OPERATOR`)로
+        답한다. 첫 시도가 lease 만료 뒤 `rejected`로 끝나면 행은 `unknown`으로 남는다(실행 여부를
+        모르므로 보수적으로 — recover 전 역할 재확인이 막는다).
+        """
+        from sqlalchemy import text
+
+        token = str(uuid.uuid4())
+        async with self._tx() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"UPDATE {self.table} SET state = 'in_progress', result = NULL, "
+                        "http_status = NULL, lease_until = now() + make_interval(secs => :lease), "
+                        "attempt = attempt + 1, attempt_token = CAST(:token AS uuid), "
+                        "effect = NULL, reason_code = NULL, recovered_request_id = :rid, "
+                        "updated_at = now() WHERE actor = :actor "
+                        "AND action_id = CAST(:aid AS uuid) AND result = 'unknown' RETURNING 1"
+                    ),
+                    {"actor": actor, "aid": action_id, "lease": self.lease_seconds,
+                     "token": token, "rid": request_id},
+                )
+            ).first()
+        return token if row is not None else None

@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""운영 저장 레코드 DDL — `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log`(설계 §9.2·§4.9).
+
+ADR-023 결정 2: 열과 의미는 다섯 앱이 같고, 스키마 위치·보존 값·표본 비율은 앱 설정이다.
+원장 DDL(`events.ledger_upgrade_sql`)과 같은 `LedgerConfig`를 받아 같은 스키마에 만든다.
+앱 migration 역할로 실행한다. 대상은 PostgreSQL 18만이다.
+
+권한: runtime 역할은 `ops_action` 읽기·쓰기, 로그 세 표 INSERT·SELECT. 보존 삭제
+(`purge.purge_older_than`)는 `maintenance_roles`의 DELETE다.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .events import LedgerConfig
+
+__all__ = ["STORE_TABLES", "call_log_writer", "store_downgrade_sql", "store_upgrade_sql"]
+
+STORE_TABLES = ("ops_action", "ops_log", "ops_request_log", "ops_call_log")
+
+
+def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
+    """runtime 역할과 정비 역할은 겹치면 안 된다(감사 행 보호가 정비 역할 예외로 풀린다)."""
+    overlap = set(cfg.runtime_roles) & set(cfg.maintenance_roles)
+    if overlap:
+        raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
+    s = cfg.schema
+    maint_check = " OR ".join(
+        f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
+        for role in cfg.maintenance_roles
+    ) or "false"
+    stmts = [
+        f"""CREATE TABLE {s}.ops_action (
+  id                  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor               text        NOT NULL,
+  action_id           uuid        NOT NULL,
+  action              text        NOT NULL,
+  target_kind         text        NOT NULL,
+  target_id           text        NOT NULL,
+  tier                smallint    NOT NULL CHECK (tier BETWEEN 0 AND 3),
+  reason              text        NULL,
+  params              jsonb       NOT NULL DEFAULT '{{}}'::jsonb,
+  dry_run             boolean     NOT NULL DEFAULT false,
+  request_fingerprint text        NOT NULL,
+  request_id          text        NULL,
+  state               text        NOT NULL CHECK (state IN ('in_progress', 'done')),
+  result              text        NULL
+                      CHECK (result IN ('accepted', 'unchanged', 'blocked', 'unknown')),
+  http_status         smallint    NULL,
+  effect              jsonb       NULL,
+  reason_code         text        NULL,
+  lease_until         timestamptz NULL,
+  attempt             smallint    NOT NULL DEFAULT 1 CHECK (attempt >= 1),
+  attempt_token       uuid        NULL,
+  recovered_request_id text       NULL,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT ops_action_actor_key UNIQUE (actor, action_id),
+  CONSTRAINT ops_action_done_has_result CHECK (state <> 'done' OR result IS NOT NULL),
+  CONSTRAINT ops_action_in_progress_shape CHECK (
+    state <> 'in_progress'
+    OR (result IS NULL AND lease_until IS NOT NULL AND attempt_token IS NOT NULL)),
+  CONSTRAINT ops_action_http_status CHECK (http_status IS NULL OR http_status BETWEEN 200 AND 599)
+)""",
+        f"CREATE INDEX ops_action_created_idx ON {s}.ops_action (created_at)",
+        # 감사 보호: runtime 역할의 DELETE는 첫 시도 in_progress만, UPDATE는 정해진 상태 전이만.
+        f"""CREATE FUNCTION {s}.ops_action_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    -- 첫 시도의 진행 중 거절만(lease 안 — 만료된 시도는 효과가 있었을 수 있다)
+    IF OLD.state = 'in_progress' AND OLD.attempt = 1 AND OLD.lease_until >= pg_catalog.now() THEN
+      RETURN OLD;
+    END IF;
+    IF OLD.state = 'done' AND (({maint_check}) OR pg_catalog.pg_has_role(
+         current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID),
+         'MEMBER')) THEN
+      RETURN OLD;  -- 보존 삭제(purge_older_than)는 정비 역할만
+    END IF;
+    RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- 같은 시도 안의 전이(renew·완료·lease 만료 확정·같은 시도의 늦은 확정): 시도·토큰 고정
+  IF NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
+     AND ((OLD.state = 'in_progress' AND NEW.state = 'done')
+          OR (OLD.state = 'in_progress' AND NEW.state = 'in_progress'
+              AND OLD.lease_until >= pg_catalog.now())  -- 만료된 lease는 되살리지 않는다
+          OR (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done')) THEN
+    RETURN NEW;
+  END IF;
+  -- recover: unknown → 새 시도(시도 +1, 새 토큰)
+  IF OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'in_progress'
+     AND NEW.attempt = OLD.attempt + 1
+     AND NEW.attempt_token IS DISTINCT FROM OLD.attempt_token THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'ops_action: 허용되지 않는 상태 전이 % → %', OLD.state, NEW.state
+    USING ERRCODE = 'insufficient_privilege';
+END
+$fn$""",
+        f"""CREATE TRIGGER ops_action_guard BEFORE UPDATE OR DELETE ON {s}.ops_action
+  FOR EACH ROW EXECUTE FUNCTION {s}.ops_action_guard()""",
+        f"CREATE INDEX ops_action_request_idx ON {s}.ops_action (request_id) "
+        "WHERE request_id IS NOT NULL",
+        f"""CREATE TABLE {s}.ops_log (
+  log_id     text        PRIMARY KEY,
+  at         timestamptz NOT NULL,
+  level      text        NOT NULL
+             CHECK (level IN ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')),
+  logger     text        NOT NULL,
+  event      text        NULL,
+  message    text        NOT NULL,
+  request_id text        NULL,
+  run_id     text        NULL,
+  actor      text        NULL,
+  detail     jsonb       NOT NULL DEFAULT '{{}}'::jsonb
+)""",
+        f"CREATE INDEX ops_log_at_idx ON {s}.ops_log (at)",
+        f"CREATE INDEX ops_log_request_idx ON {s}.ops_log (request_id) "
+        "WHERE request_id IS NOT NULL",
+        f"""CREATE TABLE {s}.ops_request_log (
+  request_log_id text     PRIMARY KEY,
+  request_id  text        NOT NULL,
+  at          timestamptz NOT NULL,
+  method      text        NOT NULL,
+  route       text        NOT NULL,
+  status      smallint    NOT NULL,
+  duration_ms integer     NOT NULL CHECK (duration_ms >= 0),
+  actor       text        NULL,
+  client      text        NULL,
+  bytes_out   bigint      NULL,
+  error_code  text        NULL
+)""",
+        f"CREATE INDEX ops_request_log_at_idx ON {s}.ops_request_log (at)",
+        f"CREATE INDEX ops_request_log_request_idx ON {s}.ops_request_log (request_id)",
+        f"""CREATE TABLE {s}.ops_call_log (
+  call_id     text        PRIMARY KEY,
+  direction   text        NOT NULL CHECK (direction IN ('outbound', 'inbound')),
+  request_id  text        NULL,
+  run_id      text        NULL,
+  step_key    text        NULL,
+  target      text        NOT NULL,
+  operation   text        NULL,
+  method      text        NOT NULL,
+  url         text        NOT NULL,
+  status      smallint    NULL,
+  result_code text        NULL,
+  duration_ms integer     NOT NULL CHECK (duration_ms >= 0),
+  bytes_in    bigint      NULL,
+  attempt     smallint    NOT NULL DEFAULT 1,
+  error_class text        NULL,
+  started_at  timestamptz NOT NULL,
+  ended_at    timestamptz NOT NULL
+)""",
+        f"CREATE INDEX ops_call_log_started_idx ON {s}.ops_call_log (started_at)",
+        f"CREATE INDEX ops_call_log_request_idx ON {s}.ops_call_log (request_id) "
+        "WHERE request_id IS NOT NULL",
+        f"CREATE INDEX ops_call_log_run_idx ON {s}.ops_call_log (run_id, step_key) "
+        "WHERE run_id IS NOT NULL",
+    ]
+    stmts += [f"REVOKE ALL ON TABLE {s}.{t} FROM PUBLIC" for t in STORE_TABLES]
+    for role in cfg.runtime_roles:
+        r = f'"{role}"'
+        stmts += [
+            f"GRANT USAGE ON SCHEMA {s} TO {r}",
+            f"GRANT SELECT, INSERT, DELETE ON TABLE {s}.ops_action TO {r}",
+            # 감사 열(actor·action·target·reason·fingerprint·request_id)은 바꾸지 못한다.
+            f"GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, "
+            f"attempt, attempt_token, recovered_request_id, updated_at) "
+            f"ON TABLE {s}.ops_action TO {r}",
+            f"GRANT SELECT, INSERT ON TABLE {s}.ops_log, {s}.ops_request_log, {s}.ops_call_log "
+            f"TO {r}",
+        ]
+    for role in cfg.maintenance_roles:
+        r = f'"{role}"'
+        stmts += [
+            f"GRANT USAGE ON SCHEMA {s} TO {r}",
+            f"GRANT SELECT, DELETE ON TABLE {s}.ops_action, {s}.ops_log, {s}.ops_request_log, "
+            f"{s}.ops_call_log TO {r}",
+        ]
+    return stmts
+
+
+def store_downgrade_sql(cfg: LedgerConfig) -> list[str]:
+    return [f"DROP TABLE IF EXISTS {cfg.schema}.{t}" for t in reversed(STORE_TABLES)] + [
+        f"DROP FUNCTION IF EXISTS {cfg.schema}.ops_action_guard()"
+    ]
+
+
+def call_log_writer(engine: Any, cfg: LedgerConfig) -> Any:
+    """`QueueCallSink`에 주는 `ops_call_log` 배치 writer(`calllog.build_call_record` 모양)."""
+    from sqlalchemy import text
+
+    sql = text(
+        f"INSERT INTO {cfg.q('ops_call_log')} (call_id, direction, request_id, run_id, step_key, "
+        "target, operation, method, url, status, result_code, duration_ms, bytes_in, attempt, "
+        "error_class, started_at, ended_at) VALUES (:call_id, :direction, :request_id, :run_id, "
+        ":step_key, :target, :operation, :method, :url, :status, :result_code, :duration_ms, "
+        ":bytes_in, :attempt, :error_class, CAST(CAST(:started_at AS text) AS timestamptz), "
+        "CAST(CAST(:ended_at AS text) AS timestamptz)) ON CONFLICT (call_id) DO NOTHING"
+    )
+
+    async def write(records: list[dict[str, Any]]) -> None:
+        async with engine.begin() as conn:
+            await conn.execute(sql, records if len(records) > 1 else records[0])
+
+    return write
