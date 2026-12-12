@@ -325,6 +325,118 @@ class CallRecord(_Model):
     ended_at: Instant
 
 
+# 로그·요청·호출 화면(§4.8·§5.4·§9.2·§9.3) -------------------------------------
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+"""5단계 로그 수준(§2.2, Python logging 이름). Dagster 수준도 이 다섯으로 정규화한다."""
+
+LogSource = Literal["system", "run", "audit", "request"]
+TimelineKind = Literal["request", "call", "log", "action", "run_event"]
+
+
+class LogRecord(_Model):
+    """로그 한 줄(§4.8). `GET {ops}/logs` 항목과 `log.tail` 이벤트 `data`가 같은 모양이다.
+
+    `message`·`detail`은 저장 전에 가린 값이다(§10). UI는 React text로만 그린다."""
+
+    log_id: str
+    source: LogSource
+    level: LogLevel
+    at: Instant
+    app: str | None = None
+    logger: str | None = None
+    event: str | None = None
+    message: str
+    request_id: str | None = None
+    run_id: str | None = None
+    actor: str | None = None
+    detail: dict[str, Any] | None = None
+
+
+class LogListData(_Model):
+    """`GET {ops}/logs` 응답 `data`. 다음 쪽은 `meta.page.next_cursor`."""
+
+    items: list[LogRecord]
+
+
+class TimelineItem(_Model):
+    """요청 타임라인 항목 하나(§4.8·§9.3).
+
+    `ref`는 `kind`의 안정 키다 — request: `request_id`, call: `call_id`, log: `log_id`,
+    action: `action_id`, run_event: `run_id`. `summary`는 가린 짧은 문장이다."""
+
+    at: Instant
+    app: str
+    kind: TimelineKind
+    ref: str
+    summary: str
+    level: LogLevel | None = None
+
+
+class TimelineData(_Model):
+    """`GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).
+
+    부른 앱마다 결과는 `meta.sources`(`name` = 앱 이름)에 둔다. 시계 차이는 보정하지 않는다."""
+
+    request_id: str
+    items: list[TimelineItem]
+
+
+class QuotaUsage(_Model):
+    """상위 API 한 곳의 quota(앱이 주입한 원천, §9.4)."""
+
+    used: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    resets_at: Instant | None = None
+
+
+class OutboundTargetStats(_Model):
+    """상위 API(target) 하나의 아웃바운드 집계(§3.2 API 호출).
+
+    `quota_exhausted`는 서버 판정 플래그다(§2.3 `flag` domain). 집계할 호출이 없으면
+    `p95_ms`·`last_call_at`은 null이다."""
+
+    target: str
+    calls: int = Field(ge=0)
+    errors: int = Field(ge=0)
+    p95_ms: int | None = Field(default=None, ge=0)
+    last_call_at: Instant | None = None
+    quota: QuotaUsage | None = None
+    quota_exhausted: bool = False
+
+
+class OutboundCallsData(_Model):
+    """`GET {ops}/calls/outbound` 응답 `data`. 집계 구간은 `[window_from, window_to)`."""
+
+    window_from: Instant
+    window_to: Instant
+    targets: list[OutboundTargetStats]
+
+
+class InboundRequestRecord(_Model):
+    """인바운드 요청 한 건(§9.2 `ops_request_log`).
+
+    `client`는 앱 비밀 키 HMAC, `actor`는 불투명 사용자 id다(§10)."""
+
+    request_log_id: str
+    request_id: str
+    at: Instant
+    method: str
+    route: str
+    status: int
+    duration_ms: int = Field(ge=0)
+    actor: str | None = None
+    client: str | None = None
+    bytes_out: int | None = Field(default=None, ge=0)
+    error_code: ErrorCode | None = None
+
+
+class DependencyStatus(SourceStatus):
+    """의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
+
+    모양은 `SourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
+    domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다."""
+
+
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     SourceStatus,
     PageMeta,
@@ -354,6 +466,15 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     LivePollData,
     LiveTicket,
     CallRecord,
+    LogRecord,
+    LogListData,
+    TimelineItem,
+    TimelineData,
+    QuotaUsage,
+    OutboundTargetStats,
+    OutboundCallsData,
+    InboundRequestRecord,
+    DependencyStatus,
 )
 
 

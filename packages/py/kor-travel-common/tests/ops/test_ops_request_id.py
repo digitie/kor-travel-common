@@ -60,7 +60,8 @@ def _app(**kw) -> tuple[FastAPI, ListSink]:
     "value,ok",
     [(UUID7, True), ("6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", True), (ULID, True),
      ("018f6b2e-7c1a-1d3e-9a4b-2f1c0e5d8a77", False), ("U" * 26, False), ("", False),
-     (None, False), ("018f6b2e 7c1a", False)],
+     (None, False), ("018f6b2e 7c1a", False),
+     (UUID7 + "\n", False), (ULID + "\n", False)],  # `$`는 끝 줄바꿈을 받는다 — fullmatch
 )
 def test_m41_format(value, ok) -> None:
     assert is_valid_request_id(value) is ok

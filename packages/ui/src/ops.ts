@@ -19,6 +19,13 @@ export * from "./ops-confirm.js";
 export * from "./ops-action-button.js";
 export * from "./ops-live-client.js";
 export * from "./ops-live.js";
+export * from "./ops-explorer-model.js";
+export * from "./ops-explorer-parts.js";
+export * from "./ops-log-viewer.js";
+export * from "./ops-call-tables.js";
+export * from "./ops-dependency-health.js";
+export * from "./ops-request-explorer.js";
+export * from "./ops-request-timeline.js";
 // 파이프라인 쪽 화면 부품(설계 §3.2 화면 1~7, §12).
 export * from "./ops-contract-pipeline.js";
 export * from "./ops-screen-parts.js";

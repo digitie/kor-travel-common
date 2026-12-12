@@ -287,3 +287,64 @@ def test_models_kst_and_validation() -> None:
     event = LiveEvent(sub_ids=["a"], topic="t", key="k", seq=None, ts=datetime.now(UTC),
                       kind="k", data={})
     assert event.model_dump(mode="json")["seq"] is None
+
+
+def test_models_logs_calls_timeline() -> None:
+    """로그·요청·호출 화면 모델(§4.8·§9.2·§9.3) — 추가만, KST 직렬화·수준 5단계·quota 범위."""
+    from pydantic import ValidationError
+
+    from kortravelcommon.ops.models import (
+        DependencyStatus,
+        InboundRequestRecord,
+        LogRecord,
+        OutboundCallsData,
+        OutboundTargetStats,
+        QuotaUsage,
+        TimelineData,
+        TimelineItem,
+    )
+
+    at = datetime(2026, 12, 12, 1, 15, 2, 114000, tzinfo=UTC)
+    log = LogRecord(log_id="l_1", source="system", level="ERROR", at=at, message="x")
+    dumped = log.model_dump(mode="json")
+    assert dumped["at"] == "2026-12-12T10:15:02.114+09:00"
+    assert dumped["detail"] is None and dumped["request_id"] is None
+    with pytest.raises(ValidationError):  # Python logging 이름 5단계만(WARN 등 별칭 없음)
+        LogRecord(log_id="l", source="system", level="WARN", at=at, message="x")
+    with pytest.raises(ValidationError):
+        LogRecord(log_id="l", source="dagster", level="INFO", at=at, message="x")
+
+    item = TimelineItem(at=at, app="map", kind="call", ref="c_1", summary="GET data-go-kr")
+    assert item.level is None
+    with pytest.raises(ValidationError):
+        TimelineItem(at=at, app="map", kind="metric", ref="r", summary="s")
+    timeline = TimelineData(request_id="r", items=[item]).model_dump(mode="json")
+    assert timeline["items"][0]["kind"] == "call"
+
+    with pytest.raises(ValidationError):  # 한도 0은 비율을 정의할 수 없다
+        QuotaUsage(used=0, limit=0)
+    with pytest.raises(ValidationError):
+        QuotaUsage(used=-1, limit=10)
+    stats = OutboundTargetStats(target="data-go-kr", calls=10, errors=1,
+                                quota=QuotaUsage(used=1000, limit=1000), quota_exhausted=True)
+    assert stats.p95_ms is None and stats.last_call_at is None
+    data = OutboundCallsData(window_from=at, window_to=at, targets=[stats])
+    quota = data.model_dump(mode="json")["targets"][0]["quota"]
+    assert quota == {"used": 1000, "limit": 1000, "resets_at": None}
+
+    inbound = InboundRequestRecord(request_log_id="q_1", request_id="r", at=at, method="GET",
+                                   route="/v1/ops/logs", status=200, duration_ms=3)
+    assert inbound.error_code is None
+    with pytest.raises(ValidationError):  # error_code는 분류 코드뿐
+        InboundRequestRecord(request_log_id="q", request_id="r", at=at, method="GET", route="/",
+                             status=500, duration_ms=1, error_code="boom happened")
+
+    from kortravelcommon.ops.request_log import _code
+
+    assert _code("TIMEOUT") == "TIMEOUT" and _code("TIMEOUT\n") is None  # 모델과 같은 판정
+
+    dep = DependencyStatus(name="kor-travel-geo", status="unavailable", checked_at=at,
+                           reason="TIMEOUT")
+    assert dep.model_dump(mode="json")["status"] == "unavailable"
+    with pytest.raises(ValidationError):  # source domain 밖 값(예: unknown)은 받지 않는다
+        DependencyStatus(name="x", status="unknown", checked_at=at)

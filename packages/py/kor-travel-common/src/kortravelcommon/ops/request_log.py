@@ -42,7 +42,7 @@ def _text(value: Any) -> str | None:
 
 
 def _code(value: Any) -> str | None:
-    return value if isinstance(value, str) and _CODE.match(value) else None
+    return value if isinstance(value, str) and _CODE.fullmatch(value) else None
 
 
 def should_record(
