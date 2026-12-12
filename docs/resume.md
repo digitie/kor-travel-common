@@ -1,3 +1,7 @@
+## 2026-12-13 — py 0.1.0.dev10 발행·ui 0.2.12 catalog 동결
+
+`py-v0.1.0.dev10`(f874eaf, PR129 — 운영 콘솔 후속)을 pre-release로 발행했다. 같은 소스로 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog를 동결했다([py 기록](evidence/releases/py-0.1.0.dev10.md), [UI 기록](evidence/releases/ops-console-ui-0.2.12-catalog.md)). 다음 한 작업은 Map·PinVi·Concierge의 운영 콘솔 P1 채택 PR이다(dev10 핀, 배포 전 `store_patch_sql`). common의 남은 후보는 matrix 세션 ID 가림과 `what?/…` 꼴 상대 URL이며, [인계 가이드 §3.2](runbooks/ops-console-codex-handoff.md)에 있다.
+
 ## 2026-12-12 — py 0.1.0.dev9 발행·ui 0.2.11 catalog 동결
 
 `py-v0.1.0.dev9`(16f3c42, PR123 — PR120·PR122 포함)를 pre-release로 발행하고, 같은 소스로 ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog를 동결했다([py 기록](evidence/releases/py-0.1.0.dev9.md), [UI 기록](evidence/releases/ops-console-ui-0.2.11-catalog.md)). 다음 한 작업은 후속 PR이다: 정상 취소 `run.cancel`, #122 잔여, 상대 URL 가림, purge 가드, ActionStore 재조회 확정, 실패 서명 상세, RunEventLog step 필터, heading level, polling 전용 모드, TS 임시 타입의 py 모델화. 목록과 진행 상태는 [인계 가이드 §3.2](runbooks/ops-console-codex-handoff.md)에 있다.

@@ -1,4 +1,6 @@
-## py 0.1.0.dev10 · ui 0.2.12 · tokens 0.1.13 · toast 0.1.12 — 운영 콘솔 후속: 정상 취소·재조회 확정·purge 가드·파이프라인 계약 정본화·화면 잔여 — 미발행
+## py 0.1.0.dev10 · ui 0.2.12 · tokens 0.1.13 · toast 0.1.12 — 운영 콘솔 후속: 정상 취소·재조회 확정·purge 가드·파이프라인 계약 정본화·화면 잔여 — py 2026-12-13 발행, ui 0.2.12 catalog 2026-12-13 동결(f874eaf)
+
+태그 `py-v0.1.0.dev10`(소스 `f874eaff1dcfaf83de19c7a1f7668450ad0258bf`, PR129 병합). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev10.md)에 있다. 같은 소스로 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.12-catalog.md)). 소비자 핀은 둘이다. py는 `git+https://github.com/digitie/kor-travel-common@f874eaff1dcfaf83de19c7a1f7668450ad0258bf#subdirectory=packages/py/kor-travel-common`(또는 Release wheel)이고, frontend guard `common-ref`는 이 기록 PR의 병합 커밋이다. **배포 전에 `store_patch_sql(cfg)`를 적용한다.**
 
 dev9 뒤 운영 콘솔 채택(Map·PinVi P1, 인계 가이드 §3.2)에서 모은 잔여를 담았다.
 
