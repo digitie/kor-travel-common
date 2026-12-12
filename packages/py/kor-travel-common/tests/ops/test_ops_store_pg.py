@@ -255,4 +255,3 @@ async def test_action_store_redacts_effect_params_and_guards_audit(led) -> None:
     assert await store.reopen_for_recover("a", AID2, request_id="req-recover")
     got = await store.get("a", AID2)
     assert got.recovered_request_id == "req-recover" and got.effect is None and b2.token
-

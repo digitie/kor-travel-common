@@ -297,7 +297,7 @@ class QueueCallSink:
         await self.flush()
 
     async def flush(self) -> None:
-        token = writing_var.set(True)
+        reset_to = writing_var.set(True)
         try:
             while self._queue:
                 n = min(self._batch, len(self._queue))
@@ -314,7 +314,7 @@ class QueueCallSink:
                         if attempt == 1:
                             await self._write_one_by_one(records)
         finally:
-            writing_var.reset(token)
+            writing_var.reset(reset_to)
 
     async def _write_one_by_one(self, records: list[dict[str, Any]]) -> None:
         """묶음이 두 번 실패하면 한 건씩 — 직렬화 불가 기록 하나가 묶음 전체를 버리지 않게."""
