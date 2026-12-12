@@ -1,6 +1,6 @@
 # ADR-023: 운영 콘솔을 위해 요청 ID·로그 레코드·호출 로그를 공통화한다(ADR-020 #7 재개방)
 
-- 상태: proposed — 소유자 승인 대기. 승인되면 [ADR-020](020-python-ui-scope-after-resurvey.md)을 `partially superseded by ADR-023`(#7의 request-id 보류 부분과, 운영 표면 `{ops}` 한정의 #2·#9)으로 바꾼다
+- 상태: proposed — 소유자가 2026-12-12 관련 질문(Q4 공용 Telegram, Q8 표본·보존, Q10 멱등 키 이름)을 설계대로 판정. 최종 리뷰 뒤 accepted로 바꾼다. 승인되면 [ADR-020](020-python-ui-scope-after-resurvey.md)을 `partially superseded by ADR-023`(#7의 request-id 보류 부분과, 운영 표면 `{ops}` 한정의 #2·#9)으로 바꾼다
 - 날짜: 2026-12-12
 - 근거 문서: [공용 운영 콘솔 설계](../architecture/ops-console.md) §1·§9·§10·§11, [공통화 재조사·계획](../plan/commonization-plan-2026-11-17.md) K-23·K-24, [T-307](../tasks/T-307-request-id-and-metrics.md), [openapi](../standards/openapi.md) M4·M4.1
 - Supersedes: ADR-020 결정 표 #7의 "보류(request-id 미들웨어)" 부분, 그리고 **운영 표면 `{ops}`에 한해** #2(응답 본문은 서비스별 계약)·#9(오류 형식은 앱별). #7의 "수락(로깅 설정은 저장소별)"·#8(지표)·#11(재시도·circuit)·#1(OpenAPI export CLI 보류)과, `{ops}` 밖 표면의 #2·#9는 그대로 둔다

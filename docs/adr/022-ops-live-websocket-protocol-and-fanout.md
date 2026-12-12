@@ -1,6 +1,6 @@
 # ADR-022: 운영 실시간 채널은 앱 DB 이벤트 원장 위의 WebSocket이다
 
-- 상태: proposed — 소유자 승인 대기(설계 문서 §15 열린 질문 포함)
+- 상태: proposed — 소유자가 2026-12-12 설계 §15 질문을 판정(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram, 나머지 설계대로). 최종 리뷰 뒤 accepted로 바꾼다
 - 날짜: 2026-12-12
 - 결정자: 소유자 방향 "WS 만들자"(2026-12-12), 세부는 이 ADR 승인으로 확정
 - 근거 문서: [공용 운영 콘솔 설계](../architecture/ops-console.md) §1·§5·§6·§14, Map `alembic/versions/458_live_topic_commit_bump.py`(#1548), Map `packages/kor-travel-map-api/src/kortravelmap/api/routers/ops_live.py`, PinVi `docs/architecture/websocket-broker.md`(ADR-035)
@@ -17,7 +17,7 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 
 계약의 상세(메시지·envelope·close code·상한·DDL)는 [설계 문서](../architecture/ops-console.md) §5·§6이 정본이고, 이 ADR은 되돌리기 어려운 선택만 고정한다.
 
-1. **프로토콜**: 앱 API(FastAPI)가 `WS {ops}/live`(하위 프로토콜 `kt-ops-live.v1`, JSON text frame)를 제공하고, 원장 topic과 휘발 topic을 구별하는 구독형 프로토콜을 쓴다. 같은 envelope의 REST polling 대체를 함께 둔다. 브라우저는 자기 앱에만 붙는다.
+1. **프로토콜**: 앱 API(FastAPI)가 `WS {ops}/live`(하위 프로토콜 `kt-ops-live.v1`, JSON text frame)를 제공하고, 원장 topic과 휘발 topic을 구별하는 구독형 프로토콜을 쓴다. 같은 envelope의 REST polling 대체를 함께 둔다. 브라우저는 자기 앱 API origin의 `{ops}/live`에 직접 붙고(BFF 중계 없음, 소유자 결정 Q1) 다른 앱 WS에는 붙지 않는다.
 2. **인증**: 관리자 세션을 가진 쪽(BFF 또는 API)이 짧은 1회용 HMAC ticket을 발급하고 브라우저는 `Sec-WebSocket-Protocol`로 보낸다. 서버는 accept 전에 `Origin`·서명·nonce 1회 사용(DB claim)을 확인하고 ticket을 응답에 되싣지 않는다. 연결 수명은 lease(15분)로 제한하고 재연결은 재개로 잇는다. Map의 ticket 모델을 이어받는다. ticket 발급기·검증기는 ADR-015의 인증 프리미티브로 별도 task에서 계약 시험과 함께 만든다.
 3. **이벤트 원천 = 앱 DB의 이벤트 원장(transactional outbox)**. 원장 topic의 이벤트는 앱 DB `ops_event`에 commit된 행만이다. 앱은 도메인 변경과 같은 transaction에서 공유 잠금 없는 pending 행과 transaction당 1행의 표식만 남기고, 표식의 `DEFERRABLE INITIALLY DEFERRED` constraint trigger가 commit 직전에 **원장 advisory 잠금을 잡고 `CACHE 1` sequence로** 번호를 매겨 옮긴다. 번호 할당부터 commit까지가 그 잠금으로 직렬화되므로 **`seq` 순서 = commit 순서**이고, rollback된 변경은 이벤트가 없다. 공유 행 UPDATE(counter) 방식은 REPEATABLE READ 생산자를 40001로 실패시키므로 쓰지 않는다. WS·재개·polling 대체가 모두 이 원장 하나를 읽는다.
 4. **fan-out = 프로세스별 tail polling**. API 프로세스마다 tailer 하나가 원장 topic 구독자가 있을 때만 1초마다 `seq > high_water`를 읽어 프로세스 안 구독 색인으로 나눈다. 조회 수는 프로세스 수에 비례하고 연결·topic 수와 무관하다. LISTEN/NOTIFY와 Valkey pub/sub는 쓰지 않는다.

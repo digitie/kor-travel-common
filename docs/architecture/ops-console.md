@@ -505,7 +505,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 ### 5.1 전송
 
 - `WS {ops}/live`를 **앱 API(FastAPI)**가 제공한다. Next route handler는 WebSocket upgrade를 처리하지 못하므로 BFF는 WS를 중계하지 않는다.
-- 브라우저는 `wss://<관리자 origin>{ops}/live`(앞단 reverse proxy가 같은 origin 경로를 API로 보내는 경우, 권장) 또는 API origin(Map 현행)에 붙는다. 어느 쪽이든 ticket의 `aud`와 서버 `Origin` 허용 목록이 연결을 그 관리자 화면에 묶는다(§5.2).
+- **브라우저는 앱 API origin의 `wss://<API origin>{ops}/live`에 직접 붙는다**(소유자 결정 Q1, 2026-12-12 — Map 현행 방식). BFF·앞단 proxy 중계는 표준으로 두지 않는다. 교차 origin WS라 CORS가 적용되지 않으므로, 서버 `Origin` 허용 목록(그 앱 관리자 화면 origin만)과 30초 1회용 ticket의 `aud`·`origin` 결박이 연결을 그 관리자 화면에 묶는다(§5.2). API 앞의 proxy가 있다면 upgrade 허용·idle timeout ≥ 60초만 확인한다.
 - 하위 프로토콜 `kt-ops-live.v1`. JSON text frame만 쓴다(binary 금지). UTF-8.
 
 ### 5.2 인증
@@ -728,15 +728,15 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 
 | 지표 | 원천 | 이유 |
 |---|---|---|
-| 호스트 CPU·메모리·디스크·PSI | **Prometheus**(n150: Manager가 띄운 Prometheus, 두 호스트 scrape) | 이미 수집 중이고 표준 질의(PromQL)로 얻는다. n150은 node-exporter가 없으므로 **Manager에 n150 node-exporter(또는 PSI·meminfo만 읽는 경량 수집) 추가를 요청**한다(외부 선행). 그 전에는 cAdvisor root cgroup 값으로 CPU·메모리만 보이고 PSI·디스크는 `unavailable` |
+| 호스트 CPU·메모리·디스크·PSI | **Prometheus**(소유자 결정 Q3)(n150: Manager가 띄운 Prometheus, 두 호스트 scrape) | 이미 수집 중이고 표준 질의(PromQL)로 얻는다. n150은 node-exporter가 없으므로 **Manager에 n150 node-exporter 추가를 요청**한다(외부 선행, Q3). 그 전에는 cAdvisor root cgroup 값으로 CPU·메모리만 보이고 PSI·디스크는 `unavailable` |
 | 컨테이너 CPU·메모리·네트워크·상태 | Prometheus의 cAdvisor 지표 | Manager API는 세션 쿠키 전용이라 서비스가 부를 수 없다 |
 | Dagster 동시성·run queue | Dagster GraphQL `instance.concurrencyLimits`·run queue 설정 | |
 | DB 긴 transaction·lock·vacuum | 앱 DB의 `SECURITY DEFINER` 함수 `ops.db_activity()`·`ops.db_locks()`(아래)·`pg_stat_user_tables` | 공유 instance에서 `pg_read_all_stats`를 앱 역할에 주면 **다른 앱 DB의 쿼리 원문까지 보인다**(`datname` 거름은 앱 코드일 뿐 경계가 아니다). 그래서 모니터 역할이 소유한 `SECURITY DEFINER` 함수가 `datname = current_database()`로 고정해 돌려주고, 앱 역할에는 그 함수 실행 권한만 준다. 함수는 `SET search_path = pg_catalog, pg_temp`를 선언하고 모든 객체를 스키마로 한정한다(호출자가 소유자 권한을 가로채지 못하게). 모니터 역할 소유 함수는 앱 migration 역할이 그 역할의 구성원이어야 만들 수 있으므로 **DB 관리자(Manager) 외부 선행**이다. 쿼리 원문은 돌려주지 않고 `query_id`와 리터럴을 `$n`으로 바꾼 정규화 문(가능하면 `pg_stat_statements`의 정규화 문, 아니면 300자 자름 + §10 가림)만 준다 |
 | Valkey | 앱이 가진 연결의 `INFO`(Map·Weather) | |
 | run 실시간 CPU·RSS·네트워크 | code-server 컨테이너 안 worker 프로세스의 `/proc/<pid>/{stat,status,io}` | §7.2 |
 
-- 호출 경로: 앱 API(leader) → Prometheus HTTP API(`/api/v1/query`, 고정 PromQL 목록만, `bounded_request`). Prometheus는 n150 내부 포트에만 있으므로 odroid로 옮긴 앱(geo·weather·transport)은 n150 Prometheus에 닿는 경로가 필요하다(§15 Q3).
-- Manager API를 서비스가 부를 수 있게 서비스 토큰을 더하는 안은 **기각하지 않고 보류**한다. Manager에 이미 있는 10초 컨테이너 지표·30일 이력이 Prometheus와 같은 사실을 중복 보유하므로, 하나를 고르는 결정은 Manager 소유자 몫이다(§15 Q3).
+- 호출 경로: 앱 API(leader) → Prometheus HTTP API(`/api/v1/query`, 고정 PromQL 목록만, `bounded_request`). Prometheus는 n150 내부 포트에만 있으므로 odroid로 옮긴 앱(geo·weather·transport)은 Manager가 마련할 n150 Prometheus 질의 경로를 쓴다(Q3).
+- Manager API에 서비스 토큰을 더하는 안은 **소유자 결정(Q3)으로 채택하지 않는다.** 외부 선행은 Manager에 두 가지다: ① n150 node-exporter 추가 ② odroid로 옮긴 앱(geo·weather·transport)이 n150 Prometheus에 질의할 경로. Manager의 10초 컨테이너 지표·30일 이력은 Manager 화면용으로 남고 콘솔은 읽지 않는다.
 
 ### 7.2 run ↔ 프로세스 대응
 
@@ -785,7 +785,7 @@ signature = "v1:" + hex(sha256("\x1f".join(components)))[:12]
 - **CANCELED**: 상한 초과 자동 취소는 실패로 세며(common 기존 판정) **기본으로 보인다**(`CANCELED:max_runtime:<job>`). 사람이 한 취소(`CANCELED:manual:<job>`)만 기본 제외이고 `include_canceled=true`일 때 보인다.
 - **버전**: 구성 요소를 바꾸면 `v2:`로 올린다. 옛 서명 행은 보존하고 새 실패부터 새 서명으로 묶는다(조용한 재묶음 금지).
 - **표**: `ops_failure_signature(signature PK, components jsonb, first_seen_at, last_seen_at, count_total, last_run_id, sample_message, state, ack_by, ack_at, ack_memo, mute_until)`, `ops_failure_occurrence(signature, run_id PK, at)`. `count_24h`는 occurrence에서 계산한다.
-- **경보**: 새 서명이거나, `resolved`(같은 job이 이후 성공) 뒤 재발이거나, 음소거가 끝난 뒤 재발하면 Telegram으로 한 번 보낸다. `acked`는 경보를 보내지 않되 횟수는 센다. 같은 서명 재발은 1시간에 1회로 묶는다(묶인 재발은 행을 만들지 않고 횟수만 센다). 전달 기록은 `ops_alert_delivery(signature, run_id, channel, status: pending|sent|failed|suppressed, attempts, error_code, created_at, sent_at)`, UNIQUE(signature, run_id, channel)이고 §4.6 `delivery`로 보인다. 쓰기 순서는 §6.1(pending 선기록 → commit → 전송 → 상태 갱신, sweeper 재전송). 전달기(Telegram bot 호출)는 앱이 주입한다(비밀은 앱 소유).
+- **경보**: 새 서명이거나, `resolved`(같은 job이 이후 성공) 뒤 재발이거나, 음소거가 끝난 뒤 재발하면 Telegram으로 한 번 보낸다. `acked`는 경보를 보내지 않되 횟수는 센다. 같은 서명 재발은 1시간에 1회로 묶는다(묶인 재발은 행을 만들지 않고 횟수만 센다). 전달 기록은 `ops_alert_delivery(signature, run_id, channel, status: pending|sent|failed|suppressed, attempts, error_code, created_at, sent_at)`, UNIQUE(signature, run_id, channel)이고 §4.6 `delivery`로 보인다. 쓰기 순서는 §6.1(pending 선기록 → commit → 전송 → 상태 갱신, sweeper 재전송). **경보 채널은 다섯 앱 공용 Telegram bot 하나·운영 그룹 하나다**(소유자 결정 Q4). 메시지 첫 줄에 앱 이름(`[map]` 등)·job·서명을 둔다. common은 메시지 형식과 전달기 인터페이스를 제공하고, bot token·chat id는 비밀로 각 앱 배포 설정에 주입한다(값은 같고 보관은 앱 소유).
 - common `failure_fingerprint`·`FailureStreak`(차단기)는 그대로 둔다. 차단기는 "같은 실패 연속"을 위한 짧은 지문을, 콘솔은 사람이 묶어 보는 긴 서명을 쓴다. 두 값을 같은 함수의 두 출력으로 두어 구성 요소 추출 코드를 하나로 한다(`failure_components(instance, run_id)`).
 
 ## 9. 로그·요청 타임라인·호출 로그
@@ -885,7 +885,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | `@kor-travel/ui`(TS) | 계약 타입(`ops-contract.ts`, 아래 Python 모델의 JSON Schema에서 생성), `ops-status.ts` 레지스트리, `useOpsLive`·`useOpsLiveQuery`, `OpsLiveBadge`, 화면 부품(`OpsOverview`·`DagsterCatalog`·`JobDetail`·`RunDetail`(간트·원인 사슬·이벤트 로그)·`FailureInbox`·`ScheduleBoard`·`DatasetFreshness`·`ResourceBoard`·`CallExplorer`·`LogExplorer`·`RequestTimeline`), `ActionButton`(tier 0~3 확인 흐름·`action_id`(`Idempotency-Key`) 생성·5결과 표시·`unknown` 상태 확인), `JsonModal`(가림 이중 적용), `ops-redaction.gen.ts`. 데이터 조회 함수는 앱이 주입한다(기존 `DagsterOperations` 방식) |
 | `kortravelcommon`(Python, extra `ops`) | `ops.models`: 운영 계약의 Pydantic 모델(정본 — 앱 OpenAPI export에 그대로 포함되고 앱 `gen:types`가 생성, common UI 타입은 같은 모델의 JSON Schema 스냅샷에서 생성해 drift 시험) / `ops.cursor`: S3 cursor 코덱(kid 교체) / `ops.live`: FastAPI WS 라우터 생성기(`build_live_router(auth, topics, tailer)`), 구독 색인·송신 큐·backpressure·heartbeat, polling 대체 라우트 / `ops.ticket`: 검증기(+ TS 발급기와 같은 형식의 Python 발급기) / `ops.events`: 원장 DDL 생성기(alembic에서 부르는 SQL 문자열), `emit_event` 호출 도우미, tailer, leader 선출 / `ops.dagster_bridge`: 명명 operation 레지스트리·scope 주입·브리지 루프(앱이 매핑 콜백 주입) / `ops.actions`: 멱등 동작 처리기 골격(`ops_action` 저장·5결과·recover) / `ops.signature`: `failure_components`·`signature_v1` / `ops.redaction`: 규칙 데이터와 적용 함수 / `ops.calllog`: httpx 훅 / `ops.request_log`·`ops.log_handler` / `ops.procstat`: run worker 표본 수집기(Unix socket, 허용 필드만) / `ops.purge` / 기존 `RequestIdMiddleware`(T-307) |
 | 각 앱 | 운영 접두·인증·역할 정책·세션, 원장·로그 표 migration(common DDL 생성기 사용), 어떤 도메인 변화가 이벤트인가, 앱 확장 topic(`x.<app>.*`)·화면, 데이터셋 레지스트리와 신선도 규칙, quota 원천, Telegram 전달기와 비밀, 동작별 허용 판정(`allowed_actions` 계산의 앱 몫), 보존 값, 배포 |
-| Manager(외부 선행) | n150 호스트 지표 수집(node-exporter 또는 경량 수집), 앱이 Prometheus에 닿는 경로, 서비스 origin 레지스트리 파생 설정 |
+| Manager(외부 선행) | n150 node-exporter 추가, odroid 앱 → n150 Prometheus 질의 경로, 공용 운영 Telegram bot·그룹, 모니터 DB 역할, 서비스 origin 레지스트리 파생 설정 |
 
 의존 방향은 그대로다: 앱 → ui → tokens, 앱 → py. common은 앱 DB·비밀·도메인을 갖지 않는다.
 
@@ -905,14 +905,14 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 2. migration: `ops_event`·`ops_event_pending`·`ops_event_txmark`·`ops_event_seq`(CACHE 1)·`ops_event_watermark`·deferred trigger·`ops_live_ticket_claim`·`ops_bridge_state`·`ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`·`ops_action`·`ops_log`·`ops_request_log`·`ops_call_log`(common DDL 생성기). 앱 runtime 역할에 권한 부여를 같은 migration에서(Map 458의 42501 교훈).
 3. `{ops}` 접두와 인증 의존성 결정, `GET {ops}/capabilities` 구현.
 4. ticket 발급 위치 결정(BFF 또는 API), 비밀 1개(32바이트 이상) 추가, `Origin` 허용 목록 설정.
-5. WS가 같은 origin 경로로 API에 닿는지(앞단 proxy upgrade 허용·idle timeout ≥ 60초) 확인. 아니면 API origin 직접 연결과 `Origin` 허용 목록.
+5. 브라우저가 API origin `{ops}/live`에 직접 붙도록 공개 API URL 설정, 서버 `Origin` 허용 목록(관리자 화면 origin), API 앞 proxy가 있으면 upgrade 허용·idle timeout ≥ 60초 확인(Q1).
 6. Dagster 명명 operation 레지스트리에 앱 코드 위치·저장소 등록, Next `/api/dagster/*` 프록시 삭제.
 7. 도메인 이벤트 생산 지점에 `emit_event`(한 사실 한 지점), 앱 확장 topic 선언.
 8. Dagster 자원에서 `application_name = dagster-run:<id8>`, run tag `kortravel/action_id`·`kortravel/request_id`, contextvar `run_id`·`step_key` 설정.
 9. httpx client에 `calllog.instrument`, quota 원천 주입.
 10. `RequestIdMiddleware`·`OpsLogHandler`·요청 로그 미들웨어 등록, 기존 앱 로컬 구현 삭제.
 11. (외부 선행: DB 관리자가 모니터 역할과 권한을 준비) 모니터 역할 소유 `SECURITY DEFINER` 함수 `ops.db_activity()`·`ops.db_locks()`(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 역할에는 실행 권한만 준다(`pg_read_all_stats`를 앱 역할에 주지 않는다, §7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
-12. Telegram 전달기 주입(있는 앱), 실패 서명 경보 켜기.
+12. 공용 운영 Telegram bot token·chat id(Q4)를 비밀로 주입하고 실패 서명 경보 켜기.
 13. 보존 job에 `purge_older_than` 등록.
 14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험.
 15. 라이브 e2e: 연결·재연결·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구.
@@ -934,21 +934,23 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | ticket 비밀 불일치(BFF ↔ API) | 4401 반복 → 클라이언트 `unauthorized`, 서버 로그 `LIVE_AUTH_MISCONFIGURED` |
 | 동작 중 Dagster 무응답 | `unknown` → 상태 확인·`recover` |
 
-## 15. 열린 질문(소유자 결정 필요)
+## 15. 열린 질문과 소유자 결정
 
-| # | 질문 | 기본값(답이 없으면) |
+2026-12-12 소유자 결정(조정 에이전트 경유). Q7·Q9는 판정 대상에 없어 기본값으로 진행하고 열어 둔다.
+
+| # | 질문 | 결정 |
 |---|---|---|
-| Q1 | WS를 관리자 origin 같은 경로로 보낼 앞단 reverse proxy가 각 앱에 있는가? 없으면 API origin 직접 연결(Map 현행) + `Origin` 허용 목록을 표준으로 해도 되는가? | 둘 다 허용, ticket `aud`·`origin` 결박 필수 |
-| Q2 | 원장 기본 보존(재개 창) 24시간이 적절한가? 길면 재연결이 싸지고 DB가 커진다 | 24시간 |
-| Q3 | 호스트·컨테이너 지표 원천을 Prometheus로 할지 Manager API(서비스 토큰 신설)로 할지. n150 node-exporter 추가와 odroid 앱의 n150 Prometheus 접근 경로 | Prometheus, n150 수집 추가는 Manager에 요청 |
-| Q4 | Telegram 경보를 앱마다 보낼지(앱별 bot·chat) 한 곳(공용 bot)으로 모을지 | 앱별 전달기 주입, chat은 공용 그룹 |
-| Q5 | 다섯 앱을 한 화면에서 보는 포트폴리오 개요가 필요한가? 필요하면 Manager에 둘지 | 범위 밖 |
-| Q6 | tier 기본값(§4.9 표) — 특히 `run.cancel` 2·`job.launch` 2·`schedule.stop` 1 | 표 그대로 |
-| Q7 | `bounded_request`의 hook 금지를 유지하고 호출 로그를 `sink` 인자로 받을지 | `sink` 인자 |
-| Q8 | `ops_request_log` 표본 비율(GET 10%)과 보존 7일 | 표 그대로 |
-| Q9 | Map·Weather의 Valkey를 콘솔 fan-out에 쓸지(현재: 쓰지 않음, 화면에 상태만) | 쓰지 않음 |
-| Q10 | 동작 멱등 키를 openapi S6대로 `Idempotency-Key` 헤더로 보내고 응답에서 `action_id`라 부르는 것(소유자 요구의 "request_id"를 이름만 바꿈 — M3·S1의 `request_id`와 충돌 회피)에 동의하는가 | 동의로 진행 |
-| Q13 | 원장 잠금 대기 timeout(기본 30초)을 넘으면 도메인 commit이 실패한다. 이 원자성 우선 정책을 받아들이는가(대안: 이벤트를 잃을 수 있는 비동기 발행) | 원자성 우선 |
-| Q14 | 철회된 세션이 최대 15분(lease) 동안 열린 WS로 가린 로그 이벤트를 더 받을 수 있는 위험을 받아들이는가 | 받아들임 + 철회 시 연결 끊기 훅 권장 |
-| Q11 | PinVi trip WS(사용자 기능, 프로세스 내 broker·워커 1 고정)를 나중에 같은 원장·tailer 프리미티브로 옮길지 | 이 설계 범위 밖, PinVi가 v2 때 판단 |
-| Q12 | Geo SSE(작업·업로드 진행)를 WS 앱 확장 topic으로 옮길지 | 옮기지 않음(필수 아님) |
+| Q1 | WS 경로: 관리자 origin 같은 경로(앞단 proxy) vs API origin 직접 | **API origin 직접**(Map 방식: 브라우저 → 앱 API `{ops}/live`, `Origin` 허용 목록 + 30초 1회용 ticket, BFF 중계 없음). §5.1 반영 |
+| Q2 | 원장 보존(재개 창) | **24시간**(설계대로) |
+| Q3 | 호스트·컨테이너 지표 원천 | **Prometheus**. n150 node-exporter 추가와 odroid 앱 → n150 Prometheus 질의 경로는 Manager 외부 선행. Manager 서비스 토큰 안은 채택하지 않음. §7.1 반영 |
+| Q4 | Telegram 경보 채널 | **다섯 앱 공용 bot 하나·운영 그룹 하나**, 메시지에 앱 이름. §8 반영 |
+| Q5 | 포트폴리오 개요 | **범위 밖**(설계대로) |
+| Q6 | tier 기본값 | **§4.9 표대로** |
+| Q7 | `bounded_request` hook 금지 유지 + 호출 로그 `sink` 인자 | 미판정 — 기본값(`sink` 인자)으로 진행, 구현 task에서 확정 |
+| Q8 | 요청 로그 표본 GET 10%·보존 7일 | **설계대로** |
+| Q9 | Valkey를 fan-out에 쓸지 | 미판정 — 기본값(쓰지 않음) |
+| Q10 | 멱등 키 `Idempotency-Key` 헤더 + 응답 `action_id` | **설계대로** |
+| Q11 | PinVi trip WS 이전 | **범위 밖**(설계대로) |
+| Q12 | Geo SSE 이전 | **옮기지 않음**(설계대로) |
+| Q13 | 원장 잠금 대기 초과 시 commit 실패(원자성 우선) | **설계대로**, 원장 잠금 비용 실측을 P0 수용 기준에 둔다(Map 긴 적재 transaction 포함) |
+| Q14 | 철회 세션의 lease(15분) 동안 수신 위험 | **설계대로**(받아들임 + 철회 시 연결 끊기 훅 권장) |
