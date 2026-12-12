@@ -160,3 +160,18 @@ worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, flo
 이미지 빌드에서 `python -I -m kortravelcommon.build_bytecode --stdlib --source /app/src ...`는
 stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
 컴파일하지 않는다).
+
+## 운영 콘솔 프리미티브(extra `ops`)
+
+[공용 운영 콘솔 설계](../../../docs/architecture/ops-console.md)·ADR-022·ADR-023의 P0 몫이다(T-320). `pip install "kor-travel-common[ops]"`(FastAPI·pydantic·httpx·SQLAlchemy asyncio).
+
+| 모듈 | 내용 |
+|---|---|
+| `ops.events` | 원장 DDL(`ledger_upgrade_sql(LedgerConfig(...))` — alembic `op.execute`로 실행), `emit_event`·`emit_events`(도메인 변경과 같은 transaction), `read_live_cursor`, `purge_ledger`(seq 기준) |
+| `ops.tailer` · `ops.live` | 프로세스별 tailer, `LiveHub` + `build_live_router(hub, authenticate=...)` → `WS /live`·`POST /live/ticket`·`GET /live/events` |
+| `ops.ticket` | `kt1.` 1회용 ticket 발급·검증(TS 발급기 `@kor-travel/ui/ops-ticket`와 같은 바이트) |
+| `ops.dagster_bridge` | leader(advisory lock + epoch fencing) 브리지, 명명 operation(`KtOps*`) 클라이언트 |
+| `ops.models` | 운영 계약 Pydantic 모델(정본). UI 스냅샷 갱신: `python -m kortravelcommon.ops.models > packages/ui/src/ops-contract.schema.json` |
+| `ops.redaction` · `ops.signature` · `ops.cursor` · `ops.actions` · `ops.calllog` · `ops.purge` | 가림(`redaction.json` 정본), 실패 서명, S3 cursor, 동작 계약, 호출 로그 훅·싱크, 보존 삭제 — 표준 라이브러리만(`calllog`은 httpx) |
+
+앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험(PostgreSQL 18만 지원)은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.

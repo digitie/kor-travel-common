@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "key": "0123456789abcdef0123456789abcdef",
+      "input": {
+        "aud": "map-ops-live",
+        "sub": "admin-01",
+        "scopes": [
+          "ops:read",
+          "ops:logs"
+        ],
+        "origin": "https://admin.example.test",
+        "now": 1765502100,
+        "nonce": "AAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "ticket": "kt1.eyJ2IjoxLCJhdWQiOiJtYXAtb3BzLWxpdmUiLCJzdWIiOiJhZG1pbi0wMSIsInNjb3BlcyI6WyJvcHM6cmVhZCIsIm9wczpsb2dzIl0sImlhdCI6MTc2NTUwMjEwMCwiZXhwIjoxNzY1NTAyMTMwLCJub25jZSI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUEiLCJvcmlnaW4iOiJodHRwczovL2FkbWluLmV4YW1wbGUudGVzdCJ9.1MBEYZsGQq25B9RX-8roXcoJ7hldxOYJJpmb9iyj3ww"
+    },
+    {
+      "key": "0123456789abcdef0123456789abcdef",
+      "input": {
+        "aud": "pinvi-ops-live",
+        "sub": "운영자",
+        "scopes": [],
+        "origin": "http://localhost:12705",
+        "now": 1765502160,
+        "nonce": "bm9uY2Utbm9uY2Utbm9uY2U"
+      },
+      "ticket": "kt1.eyJ2IjoxLCJhdWQiOiJwaW52aS1vcHMtbGl2ZSIsInN1YiI6IuyatOyYgeyekCIsInNjb3BlcyI6W10sImlhdCI6MTc2NTUwMjE2MCwiZXhwIjoxNzY1NTAyMTkwLCJub25jZSI6ImJtOXVZMlV0Ym05dVkyVXRibTl1WTJVIiwib3JpZ2luIjoiaHR0cDovL2xvY2FsaG9zdDoxMjcwNSJ9.N9rICCpQ8A_MFP0aG82OoY0PNUFLYZ6lZBepU619b6A"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// @vitest-environment node
+// 가림 규칙: Python 참조 구현과 같은 공용 벡터로 동등성을, 생성 상수와 정본 JSON으로 drift를 시험한다.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { OPS_REDACTION_RULES, isSensitiveKey, redactText, redactUrl, redactValue, toJsonValue } from "../src/ops-redaction";
+import { readOpsRedactionRules, renderOpsRedaction } from "../scripts/gen-ops-redaction.mjs";
+
+type Vectors = { texts: { input: string; expected: string }[]; values: { input: unknown; expected: unknown }[] };
+const vectors = JSON.parse(readFileSync(
+  new URL("../../py/kor-travel-common/tests/ops/redaction_vectors.json", import.meta.url), "utf8")) as Vectors;
+
+describe("가림 동등성(공용 벡터)", () => {
+  it("벡터가 비어 있지 않다", () => {
+    expect(vectors.texts.length).toBeGreaterThan(0);
+    expect(vectors.values.length).toBeGreaterThan(0);
+  });
+  it.each(vectors.texts.map((v, i) => [i, v] as const))("텍스트 %i", (_, vector) => {
+    expect(redactText(vector.input)).toBe(vector.expected);
+  });
+  it.each(vectors.values.map((v, i) => [i, v] as const))("값 %i", (_, vector) => {
+    expect(redactValue(vector.input)).toEqual(vector.expected);
+  });
+});
+
+describe("가림 세부 동작", () => {
+  it("키 정규화·계약 허용 키·정확 일치", () => {
+    expect(isSensitiveKey("X-Api-Key")).toBe(true);
+    expect(isSensitiveKey("open_signatures")).toBe(false);
+    expect(isSensitiveKey("signature_hmac")).toBe(true);
+    expect(isSensitiveKey("crtfc_key")).toBe(true);
+    expect(isSensitiveKey("job_key")).toBe(false);
+  });
+  it("비밀 키 아래 null은 null로 두고 undefined도 값으로 치환하지 않는다", () => {
+    expect(redactValue({ token: null, secret: undefined })).toEqual({ token: null, secret: undefined });
+  });
+  it("fragment만 있는 URL과 잘못된 % 표기를 Python처럼 다룬다", () => {
+    expect(redactUrl("https://x.test/#access_token=abc&y=1")).toBe("https://x.test/#access_token=[REDACTED]&y=1");
+    expect(redactUrl("https://x.test/#section")).toBe("https://x.test/#section");
+    expect(redactUrl("https://x.test/?%zz=1&api%5Fkey=2")).toBe("https://x.test/?%zz=1&api%5Fkey=[REDACTED]");
+  });
+  // 기대값은 Python 참조 구현 출력으로 확인했다(\s 문자 집합 차이: \x1c는 공백, \ufeff는 공백 아님).
+  it("Python \\s와 같은 공백 집합으로 URL 끝을 정한다", () => {
+    expect(redactText("https://x.test/?token=abc\u001cdef more")).toBe("https://x.test/?token=[REDACTED]\u001cdef more");
+    expect(redactText("x\ufeffhttps://h.test/?token=1\ufeffz")).toBe("x\ufeffhttps://h.test/?token=[REDACTED]");
+  });
+  it("일반 객체가 아닌 값은 JSON 출력 모양으로 바꿔 가리고, 바꿀 수 없으면 통째로 가린다", () => {
+    class Secretive { token = "t"; constructor(public name: string) {} }
+    expect(redactValue(new Secretive("a"))).toEqual({ token: "[REDACTED]", name: "a" });
+    expect(redactValue([new Secretive("b")])).toEqual([{ token: "[REDACTED]", name: "b" }]);
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(redactValue({ nested: Object.assign(Object.create({ inherited: 1 }) as object, { loop: circular }) }))
+      .toEqual({ nested: "[REDACTED]" });
+    expect(toJsonValue(1n)).toEqual({ ok: false });
+  });
+  it("query 매개변수에는 계약 허용 키를 적용하지 않는다", () => {
+    expect(redactUrl("https://h.test/o?signature=abc&x=1")).toBe("https://h.test/o?signature=[REDACTED]&x=1");
+    expect(redactValue({ signature: "v1:abc" })).toEqual({ signature: "v1:abc" });
+  });
+  it("원문을 바꾸지 않는다", () => {
+    const input = { password: "p", list: ["Bearer abc"] };
+    redactValue(input);
+    expect(input).toEqual({ password: "p", list: ["Bearer abc"] });
+  });
+});
+
+describe("생성 상수 drift", () => {
+  it("생성 상수는 정본 JSON과 같다", () => {
+    expect(OPS_REDACTION_RULES).toEqual(readOpsRedactionRules());
+  });
+  it("생성기를 다시 돌리면 커밋된 파일과 바이트 단위로 같다", () => {
+    const committed = readFileSync(new URL("../src/ops-redaction.gen.ts", import.meta.url), "utf8");
+    expect(renderOpsRedaction(readOpsRedactionRules())).toBe(committed);
+  });
+});
+
+describe("ReDoS 방지(리뷰 N-1)", () => {
+  const inputs = [
+    "a".repeat(65536), "1".repeat(65536), "a.".repeat(32768), "https://h.test/" + "a".repeat(65536),
+    "secret".repeat(10922), "token_".repeat(10922), "a".repeat(65535) + "@", "a@".repeat(32768),
+    "key=".repeat(16384), "bearer ".repeat(9362), "x://" + "a:".repeat(30000), "eyJ".repeat(21845),
+  ];
+  it.each(inputs.map((text, i) => [i, text] as const))("64 KiB 입력 %i도 빠르게 끝난다", (_i, text) => {
+    const started = performance.now();
+    redactText(text);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});

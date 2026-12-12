@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 운영 콘솔 상태 레지스트리 — `(domain, status) → {label, tone}`의 단일 정본(설계 §2.3, UX-G5).
+// 같은 한글 라벨은 같은 tone이다(시험으로 잠근다). 앱 덮어쓰기는 `createOpsStatusRegistry(overrides)`
+// 명시적 확장 표로만 허용한다(예: geo의 run `CANCELED` → warning).
+
+/** UX-G5.1 다섯 tone. */
+export type OpsTone = "neutral" | "info" | "success" | "warning" | "destructive";
+
+export type OpsStatusEntry = { readonly label: string; readonly tone: OpsTone };
+
+export type OpsStatusDomain =
+  | "run" | "step" | "schedule" | "sensor" | "freshness" | "flag" | "source"
+  | "action_result" | "alert" | "delivery" | "log_level" | "live";
+
+/** 실시간 연결 상태(§5.9). */
+export type OpsLiveState = "idle" | "connecting" | "live" | "reconnecting" | "polling" | "unauthorized" | "offline";
+
+type Table = Readonly<Record<string, OpsStatusEntry>>;
+
+const e = (label: string, tone: OpsTone): OpsStatusEntry => Object.freeze({ label, tone });
+
+const scheduleTable: Table = { RUNNING: e("사용", "success"), STOPPED: e("중지", "neutral") };
+
+/** 기본 표. `run`의 `STALLED`는 서버 판정 파생 상태(§4.5 `stall`)다. */
+export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
+  run: {
+    QUEUED: e("대기 중", "info"),
+    NOT_STARTED: e("시작 전", "info"),
+    STARTING: e("시작 중", "info"),
+    STARTED: e("진행 중", "info"),
+    CANCELING: e("취소 중", "warning"),
+    SUCCESS: e("성공", "success"),
+    FAILURE: e("실패", "destructive"),
+    CANCELED: e("취소됨", "neutral"),
+    STALLED: e("정체 의심", "warning"),
+  },
+  step: {
+    PENDING: e("차례 대기", "neutral"),
+    RUNNING: e("진행 중", "info"),
+    RETRYING: e("재시도 대기", "warning"),
+    SUCCEEDED: e("성공", "success"),
+    FAILED: e("실패", "destructive"),
+    SKIPPED: e("건너뜀", "neutral"),
+  },
+  schedule: scheduleTable,
+  sensor: scheduleTable,
+  freshness: {
+    fresh: e("신선", "success"),
+    due: e("갱신 임박", "info"),
+    stale: e("SLA 초과", "warning"),
+    failing: e("연속 실패", "destructive"),
+    unknown: e("확인 불가", "warning"),
+  },
+  flag: {
+    override: e("코드 기본값과 다름", "warning"),
+    overdue: e("tick 지연", "warning"),
+    held: e("동결·순환 중", "info"),
+    quarantined: e("격리", "warning"),
+    cooldown: e("대기 시간", "info"),
+    quota_exhausted: e("한도 소진", "warning"),
+  },
+  source: {
+    ok: e("정상", "success"),
+    stale: e("오래됨", "warning"),
+    unavailable: e("확인 불가", "warning"),
+  },
+  action_result: {
+    accepted: e("접수됨", "success"),
+    unchanged: e("변경 없음", "neutral"),
+    blocked: e("막힘", "warning"),
+    unknown: e("결과 확인 필요", "warning"),
+    rejected: e("거부됨", "destructive"),
+  },
+  alert: {
+    open: e("열림", "destructive"),
+    acked: e("확인함", "warning"),
+    muted: e("음소거", "neutral"),
+    resolved: e("해소", "success"),
+  },
+  delivery: {
+    sent: e("보냄", "success"),
+    failed: e("실패", "destructive"),
+    suppressed: e("억제", "neutral"),
+    disabled: e("꺼짐", "neutral"),
+  },
+  // 설계 표는 tone만 정한다. 원문 렌더 금지(UX-G5.2)에 맞춰 한글 라벨을 둔다.
+  log_level: {
+    DEBUG: e("디버그", "neutral"),
+    INFO: e("정보", "info"),
+    WARNING: e("경고", "warning"),
+    ERROR: e("오류", "destructive"),
+    CRITICAL: e("치명", "destructive"),
+  },
+  // 실시간 연결 배지(§2.2·§5.9 상태). 설계 표 밖이지만 같은 레지스트리 불변을 따른다.
+  live: {
+    idle: e("멈춤", "neutral"),
+    connecting: e("연결 중", "info"),
+    live: e("실시간", "success"),
+    reconnecting: e("재연결 중", "warning"),
+    polling: e("주기 조회", "warning"),
+    unauthorized: e("인증 필요", "destructive"),
+    offline: e("연결 끊김", "warning"),
+  },
+};
+
+/** HTTP 상태 tone(UX-G5.4): 2xx neutral · 3xx info · 4xx warning · 5xx destructive. 그 밖은 neutral. */
+export function httpStatusTone(status: number): OpsTone {
+  if (!Number.isInteger(status)) return "neutral";
+  if (status >= 300 && status < 400) return "info";
+  if (status >= 400 && status < 500) return "warning";
+  if (status >= 500 && status < 600) return "destructive";
+  return "neutral";
+}
+
+export type OpsStatusOverrides = Partial<Record<OpsStatusDomain, Readonly<Record<string, OpsStatusEntry>>>>;
+
+export type OpsStatusRegistry = {
+  /** 처음 보는 값은 `{label: 원문, tone: "neutral"}`(개발 모드에서 한 번 경고). */
+  get(domain: OpsStatusDomain, value: string | null | undefined): OpsStatusEntry;
+  http(status: number | null | undefined): OpsStatusEntry;
+  /** 덮어쓰기를 반영한 전체 표(시험·문서용). */
+  readonly table: Readonly<Record<OpsStatusDomain, Table>>;
+};
+
+declare const process: { env: { NODE_ENV?: string } } | undefined;
+
+function isDevelopment(): boolean {
+  // 번들러가 `process.env.NODE_ENV`를 상수로 바꾼다. 치환이 없는 브라우저에서는 process가 없어 경고하지 않는다.
+  return typeof process !== "undefined" && process.env.NODE_ENV !== "production";
+}
+
+const warned = new Set<string>();
+
+const EMPTY: OpsStatusEntry = e("—", "neutral");
+
+/** 같은 한글 라벨이 다른 tone을 가지면 그 설명을, 없으면 null(UX-G5.2 불변). */
+export function findToneConflict(table: Readonly<Record<string, Table>>): string | null {
+  const seen = new Map<string, { tone: OpsTone; where: string }>();
+  for (const [domain, entries] of Object.entries(table)) {
+    for (const [value, entry] of Object.entries(entries)) {
+      const where = `${domain}:${value}`;
+      const prior = seen.get(entry.label);
+      if (prior && prior.tone !== entry.tone) return `"${entry.label}" ${prior.where}=${prior.tone} · ${where}=${entry.tone}`;
+      if (!prior) seen.set(entry.label, { tone: entry.tone, where });
+    }
+  }
+  return null;
+}
+
+/** 앱 확장 표를 더한 레지스트리를 만든다. 덮어쓴 표도 같은 라벨⇒같은 tone이어야 한다(개발 모드에서 throw). 기본 표의 다른 값은 그대로다. */
+export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): OpsStatusRegistry {
+  const table = Object.fromEntries(
+    (Object.keys(OPS_STATUS_TABLE) as OpsStatusDomain[]).map((domain) => [
+      domain,
+      Object.freeze({ ...OPS_STATUS_TABLE[domain], ...overrides[domain] }),
+    ]),
+  ) as Record<OpsStatusDomain, Table>;
+  const conflict = findToneConflict(table);
+  if (conflict && isDevelopment()) throw new Error(`[ops-status] 같은 라벨에 다른 tone: ${conflict}`);
+  return {
+    table,
+    get(domain, value) {
+      if (value === null || value === undefined || value === "") return EMPTY;
+      const hit = Object.hasOwn(table[domain], value) ? table[domain][value] : undefined;
+      if (hit) return hit;
+      const tag = `${domain}:${value}`;
+      if (isDevelopment() && !warned.has(tag)) {
+        warned.add(tag);
+        console.warn(`[ops-status] 레지스트리에 없는 값: ${tag}`);
+      }
+      return { label: value, tone: "neutral" };
+    },
+    http(status) {
+      if (status === null || status === undefined || !Number.isFinite(status)) return EMPTY;
+      return { label: String(status), tone: httpStatusTone(status) };
+    },
+  };
+}
+
+/** 덮어쓰기 없는 기본 레지스트리. */
+export const opsStatusRegistry: OpsStatusRegistry = createOpsStatusRegistry();
+
+/** 기본 레지스트리 조회 단축. */
+export function opsStatus(domain: OpsStatusDomain, value: string | null | undefined): OpsStatusEntry {
+  return opsStatusRegistry.get(domain, value);
+}
+
+/** 동작 비활성·막힘 이유 코드(`disabled_reason`·`reason_code`) → 문구. */
+export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
+  FORBIDDEN: "권한이 없습니다.",
+  RUN_NOT_FINISHED: "실행이 아직 끝나지 않았습니다.",
+  NOT_CANCELING: "취소 중인 실행이 아닙니다.",
+  COOLDOWN: "대기 시간이 끝나지 않았습니다.",
+  RECOVERY_NEEDS_OPERATOR: "자동 복구가 안전하지 않아 운영자 확인이 필요합니다.",
+  IDEMPOTENCY_IN_PROGRESS: "같은 요청을 처리하고 있습니다.",
+  IDEMPOTENCY_KEY_MISMATCH: "같은 요청 ID로 다른 내용을 보냈습니다.",
+  DRY_RUN_UNSUPPORTED: "이 동작은 미리보기(dry-run)를 지원하지 않습니다.",
+  REASON_REQUIRED: "사유를 5자 이상 입력해야 합니다.",
+  CONFIRM_TEXT_MISMATCH: "확인 문구가 일치하지 않습니다.",
+  ACTION_BLOCKED: "지금 상태에서는 실행할 수 없습니다.",
+};
+
+/** 이유 코드 문구. 표에 없으면 일반 문구 + 코드(원문만 단독 렌더하지 않는다). */
+export function disabledReasonLabel(code: string | null | undefined): string {
+  if (!code) return "";
+  return Object.hasOwn(OPS_DISABLED_REASON_LABELS, code)
+    ? (OPS_DISABLED_REASON_LABELS[code] as string)
+    : `지금은 실행할 수 없습니다(${code}).`;
+}
