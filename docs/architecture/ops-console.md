@@ -224,6 +224,7 @@ ack·mute는 별도 경로가 아니라 `POST {ops}/actions`의 `failure.ack`·`
 ```
 
 - `live_cursor`: 이 스냅샷을 읽은 시점의 원장 high-water(`ops_event.seq`, 10진 문자열). 이 값으로 구독하면 빈틈이 없다(§5.6). 원장과 무관한 응답에는 없다.
+- `generated_at`·`live_cursor`·`sources`는 S1 `meta`에 대한 additive 확장이다. common [openapi](../standards/openapi.md) S1 예시·설명에 운영 표면 확장으로 등록하는 일을 P0 task에 둔다(이 PR은 표준 문서를 고치지 않는다).
 - `sources[]`: 응답에 섞인 원천별 상태(§2.1-3). `status`는 §2.3 `source` domain. `reason`은 오류 분류 코드(UPPER_SNAKE)이고 원문 예외 message는 싣지 않는다.
 - cursor는 S3: `{v, kind, fingerprint(정렬·필터), key(keyset 값), kid}`를 HMAC-SHA256으로 서명한 opaque 문자열. 위조·다른 질의 재사용은 422 `CURSOR_TAMPERED`. 서명 키는 앱 비밀이며 `kid`로 교체를 지원한다(새 키로 서명, 옛 키는 검증만 한 주기 유지). 코덱은 common `ops.cursor` 하나다(ADR-020이 C6 pagination을 T-508로 미뤘지만 운영 표면 한정으로 이 설계가 먼저 쓴다). Map 로그 cursor(서명 없음)는 채택 때 바꾼다.
 
@@ -511,9 +512,9 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 ### 5.2 인증
 
 1. **ticket 발급**: 관리자 세션을 가진 쪽이 발급한다. 세션이 Next BFF에 있으면 BFF(`POST /api/ops/live-ticket`), API에 있으면 `POST {ops}/live/ticket`. 발급은 `Origin` 존재·`Sec-Fetch-Site: same-origin`·CSRF 규칙을 지킨다(Map 현행 검사 유지). 분당 10회/주체로 제한한다.
-2. **형식**: `kt1.<b64url(payload)>.<b64url(HMAC-SHA256)>`, payload `{v:1, aud:"<app>-ops-live", sub, scopes:[…], iat, exp, nonce, origin}`. TTL 30초, 시계 오차 5초. 키는 BFF와 API가 공유하는 앱 비밀(32바이트 이상). common이 TS 발급기와 Python 검증기를 함께 제공해 형식이 하나다.
+2. **형식**: `kt1.<b64url(payload)>.<b64url(HMAC-SHA256)>`(b64url은 padding 없음 — `Sec-WebSocket-Protocol` token 문자 규칙), payload `{v:1, aud:"<app>-ops-live", sub, scopes:[…], iat, exp, nonce, origin}`. TTL 30초, 시계 오차 5초. 키는 BFF와 API가 공유하는 앱 비밀(32바이트 이상). common이 TS 발급기와 Python 검증기를 함께 제공해 형식이 하나다.
 3. **전달**: 브라우저 `new WebSocket(url, ["kt-ops-live.v1", "kt1.<ticket>"])`. 서버는 **`kt-ops-live.v1`만 선택해 되돌린다**(ticket을 응답 헤더에 되싣지 않는다 — Map 현행은 ticket을 되돌린다). URL query에 ticket을 두지 않는다(접근 로그 유출).
-4. **검증 순서**(accept 전): `Origin` ∈ 앱 허용 목록 → ticket 서명·`aud`·`exp`·`origin` 일치 → nonce 1회 사용(`ops_live_ticket_claim(nonce_sha256 PK, expires_at)` INSERT `ON CONFLICT DO NOTHING`, 프로세스 간 공유) → scope 확인. 실패는 accept 뒤 즉시 close(브라우저가 1006 대신 실제 코드를 보게, Map 현행 0.25초 settle 유지).
+4. **검증 순서**(accept 전): `Origin` ∈ 앱 허용 목록이 아니면 **accept하지 않고 HTTP 403으로 거절**한다(인증 전 자원 소모 방지) → ticket 서명·`aud`·`exp`·`origin` 일치 → nonce 1회 사용(`ops_live_ticket_claim(nonce_sha256 PK, expires_at)` INSERT `ON CONFLICT DO NOTHING`, 프로세스 간 공유) → scope 확인. ticket 실패는 accept 뒤 즉시 close(브라우저가 1006 대신 실제 코드를 보게, Map 현행 0.25초 settle 유지). 인증 전 연결은 별도 상한(프로세스당 20, handshake 5초 timeout)을 두고, REPEATABLE READ 재전송 동시 실행은 프로세스 semaphore(기본 4)로 제한한다.
 5. **연결 수명**: ticket은 연결 시점에만 쓴다. 연결은 최대 15분(`lease`)이며 끝나면 서버가 `bye{reason:"reauth"}` 뒤 4000으로 닫는다. 클라이언트는 새 ticket으로 즉시 재연결하고 `since`로 이어 받는다(§5.6). 세션 철회는 늦어도 lease 안에 반영된다 — **철회된 세션이 최대 15분 동안 이미 연 연결로 `ops:logs` 이벤트를 더 받을 수 있다는 위험을 받아들인다**(가린 데이터뿐이고, 앱이 철회 즉시 그 주체의 연결을 끊는 훅을 두면 줄어든다). Map 현행(60초마다 재연결·재개 없음)을 대체한다.
 6. **scope**: §10.1 표 하나가 REST·polling·WS에 함께 적용된다. 동작 권한은 WS와 무관하다(REST가 판정). 서비스 토큰(PinVi → Map `ops:read`)은 WS를 쓰지 않는다.
 7. ticket 발급기·검증기는 [ADR-015](../adr/015-common-shared-systems-scope.md) 3·6항의 인증 프리미티브다. 별도 구현 task·공개 API 계약 시험·CHANGELOG breaking 판정·2인 리뷰를 거치고 [T-312](../tasks/T-312-auth-core-primitives.md)와 맞춘다.
@@ -524,7 +525,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 
 | type | 필드 | 설명 |
 |---|---|---|
-| `subscribe` | `id`, `subs:[{sub_id, topic, filter?, since?}]` | 구독 추가. `sub_id`는 클라이언트가 정하는 연결 안 유일 문자열. 원장 topic의 `since`는 그 구독의 `delivered_through` 또는 REST 스냅샷 `live_cursor`(필수). 휘발 topic은 `since`가 없다 |
+| `subscribe` | `id`, `subs:[{sub_id, topic, filter?, since?}]` | 구독 추가. `sub_id`는 클라이언트가 정하는 연결 안 유일 문자열이며 **한 연결에서 재사용하지 않는다**(reset·unsubscribe된 `sub_id`를 다시 쓰면 `error{SUB_ID_REUSED}`). 클라이언트는 `<이름>#<세대>` 형식으로 새로 만든다. 원장 topic의 `since`는 그 구독의 `delivered_through` 또는 REST 스냅샷 `live_cursor`(필수). 휘발 topic은 `since`가 없다 |
 | `unsubscribe` | `id`, `sub_ids:[…]` | 구독 해제 |
 | `ping` | `id` | 응용 계층 ping(선택) |
 
@@ -532,7 +533,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 
 | type | 필드 | 설명 |
 |---|---|---|
-| `hello` | `conn_id`, `server_time`, `lease_expires_at`, `hb_interval_ms`, `max_frame_bytes`, `replay`{`purged_through`, `max_events`}, `topics_allowed` | 연결 직후 한 번 |
+| `hello` | `conn_id`, `ledger_id`, `server_time`, `lease_expires_at`, `hb_interval_ms`, `max_frame_bytes`, `replay`{`purged_through`, `max_events`}, `topics_allowed` | 연결 직후 한 번. `ledger_id`는 원장 생성 때 정한 UUID(watermark 행에 저장)다. 클라이언트가 기억한 값과 다르면(DB 복원·원장 재생성) 모든 구독을 reset으로 취급하고 스냅샷부터 다시 읽는다. `live_cursor`·`delivered_through`도 `ledger_id`와 짝으로 보관한다 |
 | `subscribed` | `id`, `subs:[{sub_id, topic, filter, from_seq, replayed}]` | 구독 확인. `replayed`는 재전송한 이벤트 수 |
 | `event` | §5.5 envelope + `sub_ids` | 이벤트. 여러 구독에 걸리면 한 번만 보내고 `sub_ids`에 모두 적는다 |
 | `reset` | `sub_id`, `reason`(`window_exceeded`·`backpressure`) | **그 구독은 끝난다.** reset이 큐의 이벤트를 앞지를 수 있으므로 클라이언트는 reset을 받은 `sub_id`로 오는 이후 이벤트를 버린다. 클라이언트는 REST 스냅샷을 다시 읽고 그 응답의 `meta.live_cursor`로 새로 구독한다. `reset`은 송신 큐 상한과 무관한 제어 칸으로 보낸다(큐가 차도 반드시 간다) |
@@ -596,7 +597,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 - **순서 보장**: 한 연결 안에서 한 구독의 이벤트는 `seq` 오름차순으로 온다. 구독 사이 상대 순서는 보장하지 않는다.
 - **스냅샷과 이어 붙이기**: 화면은 REST 스냅샷을 읽고 그 `meta.live_cursor`를 `since`로 구독한다. 스냅샷과 `live_cursor`는 같은 DB snapshot(REPEATABLE READ 또는 한 문장)에서 읽는다. `live_cursor = COALESCE(max(ops_event.seq), ops_event_watermark.purged_through)`이며 **sequence·counter 값을 직접 읽지 않는다**(할당됐지만 commit 안 된 번호를 가리킬 수 있다). 원장이 비어도 cursor는 `purged_through`라서 reset 무한 반복이 없다.
 - **외부 원천 스냅샷**(Dagster GraphQL·Prometheus)은 같은 DB snapshot에 넣을 수 없다. **`live_cursor`를 먼저 읽고 그다음 외부 원천을 읽는다.** cursor 이전 변화는 외부 원천 응답에 이미 들어 있고, 브리지 지연으로 cursor 뒤에 늦게 오는 같은 변화나 더 옛 상태는 `src_ver` 비교로 버린다. 순서를 거꾸로 하면 그 사이 변화를 잃는다.
-- **재전송 → 실시간 handoff**: 서버는 구독을 받으면 ① 먼저 구독 색인에 등록하고 그 구독으로 들어오는 실시간 이벤트를 버퍼에 모은다 ② 등록 시점의 tailer high-water `H`를 기록한다 ③ 한 REPEATABLE READ transaction에서 `purged_through`를 읽고, `since < purged_through`이면 `reset{window_exceeded}`, 아니면 `since < seq ≤ H`를 재전송한다(구독당 상한 1,000 — 넘으면 `reset{window_exceeded}`) ④ 버퍼에서 `seq ≤ 마지막 보낸 seq`를 버리고 나머지를 보낸 뒤 실시간으로 넘어간다. 등록이 재전송보다 먼저라 `(재전송 끝, H]` 구간이 빠지지 않는다.
+- **재전송 → 실시간 handoff**: 서버는 구독을 받으면 ① 먼저 구독 색인에 등록하고 그 구독으로 들어오는 실시간 이벤트를 버퍼에 모은다 ② 등록 시점의 tailer high-water `H`를 기록한다 ③ 한 REPEATABLE READ transaction에서 `purged_through`를 읽고, `since < purged_through`이면 `reset{window_exceeded}`, 아니면 `since < seq ≤ H`를 재전송한다(구독당 상한 1,000 — 넘으면 `reset{window_exceeded}`) ④ 버퍼에서 `seq ≤ 마지막 보낸 seq`(재전송이 0건이면 `since`)를 버리고 나머지를 보낸 뒤 실시간으로 넘어간다. 등록이 재전송보다 먼저라 `(재전송 끝, H]` 구간이 빠지지 않는다.
 - **재개**: 재연결 때 클라이언트는 구독별로 `max(마지막 받은 seq, hb.delivered_through)`를 `since`로 다시 구독한다. 창은 `purged_through`가 정한다(§5.7 삭제 규칙). 같은 snapshot에서 watermark와 행을 함께 읽으므로 삭제가 재전송 도중에 끼어들어도 조용한 누락이 없다.
 - **빈틈 판정은 서버 책임**이다. 서버가 그 구독에 보내지 못한 이벤트가 생기면(§5.8 밀림) 반드시 `reset`을 보낸다. 클라이언트는 `seq` 연속성을 검사하지 않는다(rollback 빈칸 때문에 할 수 없다). liveness는 `hb` 수신 여부로만 본다.
 - **필터 변경**은 unsubscribe → 새 스냅샷 → subscribe(`since`)다.
@@ -617,23 +618,27 @@ CREATE TABLE ops.ops_event (                 -- 원장(commit 순서)
 );
 CREATE INDEX ON ops.ops_event (topic, seq);
 CREATE SEQUENCE ops.ops_event_seq CACHE 1;     -- 반드시 CACHE 1(생성기가 고정, ALTER 금지)
-CREATE TABLE ops.ops_event_watermark (        -- 삭제 경계(행 1개, 단조 증가)
-  id smallint PRIMARY KEY CHECK (id = 1), purged_through bigint NOT NULL);
+CREATE TABLE ops.ops_event_watermark (        -- 삭제 경계(행 1개, 단조 증가)·원장 식별
+  id smallint PRIMARY KEY CHECK (id = 1), purged_through bigint NOT NULL,
+  ledger_id uuid NOT NULL);
 CREATE TABLE ops.ops_event_pending (          -- transaction 중 이벤트(trigger 없음, 잠금 없음)
   txid bigint NOT NULL, ord bigint GENERATED ALWAYS AS IDENTITY,
   topic text NOT NULL, key text NOT NULL, kind text NOT NULL,
   data jsonb NOT NULL, dedupe_key text NULL, PRIMARY KEY (txid, ord));
 CREATE TABLE ops.ops_event_txmark (           -- transaction당 1행, deferred trigger 운반자
-  txid bigint PRIMARY KEY, requeued boolean NOT NULL DEFAULT false);
+  txid bigint PRIMARY KEY, requeue_count smallint NOT NULL DEFAULT 0);
 -- ops_event_txmark에 DEFERRABLE INITIALLY DEFERRED constraint trigger(AFTER INSERT/UPDATE)
 ```
 
 - **쓰기**: 앱은 도메인 변경과 **같은 transaction**에서 `ops.emit_event(topic, key, kind, data, dedupe_key)`를 부른다. 함수는 `ops_event_pending`에 행을 넣고 `ops_event_txmark`에 `(pg_current_xact_id())`를 `ON CONFLICT DO NOTHING`으로 넣는다. 공유 행 잠금을 잡지 않으므로 긴 적재 transaction 중간에 불러도 다른 쓰기를 막지 않는다(Map 458의 교훈). deferred 발화는 이벤트 수와 무관하게 transaction당 하나다.
-- **commit 시점 반영**: txmark의 deferred trigger 첫 발화는 `requeued = true`로 바꿔 자신을 deferred 줄 맨 뒤로 한 번 미룬다(Map 458과 같은 이유 — 다른 deferred 검사가 먼저 돌아 잠금 보유가 짧아진다). 두 번째 발화가 `set_config('lock_timeout', '<원장 잠금 timeout>', true)`·`set_config('synchronous_commit', 'on', true)` 뒤 `pg_advisory_xact_lock(<앱 네임스페이스 int>, <원장 int>)`(두 정수 형식)를 잡고, 이 transaction의 pending 행을 `ord` 순서로 `nextval('ops.ops_event_seq')`와 `clock_timestamp()`를 매겨 `ops_event`로 옮기고(`ON CONFLICT (dedupe_key) DO NOTHING`) pending·txmark 행을 지운다. 잠금은 commit까지 유지된다.
-- **왜 advisory 잠금 + `CACHE 1`인가(정확성)**: sequence 번호는 할당 순서이지 commit 순서가 아니다(`CACHE`가 1보다 크면 세션이 번호 묶음을 잠금 밖에서 미리 가져가 더 어긋난다). 번호 할당부터 commit까지를 원장 advisory 잠금 하나로 직렬화하면 "`seq = n`이 보이면 `n` 미만의 commit된 행도 모두 보인다"가 성립한다(PostgreSQL은 commit을 visible로 만든 뒤 잠금을 푼다). 공유 행을 UPDATE하는 counter 방식은 쓰지 않는다 — REPEATABLE READ·SERIALIZABLE로 도는 이벤트 생산 transaction(긴 적재 등)이 다른 생산자의 commit 뒤 COMMIT에서 40001(serialization failure)로 실패하기 때문이다. advisory 잠금과 `nextval`은 snapshot 충돌을 만들지 않는다. 이것이 재개·polling·fan-out 정확성의 바닥이다.
-- **비용과 실패 정책**: 이벤트를 내는 transaction의 commit 꼬리(번호 매기기·행 이동·WAL flush)만 직렬화된다. 운영 이벤트는 초당 수 건으로 추정하지만 **측정 전**이다. P0 수용 기준: 잠금 보유 시간 p99·대기 p99·이벤트를 내는 commit의 지연 증가를 n150급 장비에서 실측해 기록한다. 원장 잠금 대기는 앱의 짧은 `lock_timeout`(Map API 5초)이 아니라 반영 단계가 따로 설정한 값(기본 30초)을 따른다. 그래도 넘으면 그 commit은 실패한다 — 도메인 쓰기와 이벤트의 원자성을 지키는 대가이며, 실측이 기준을 넘으면 ADR-022를 다시 연다. 앱의 `statement_timeout`은 COMMIT의 deferred 처리 시간도 포함하므로 반영 시간을 넘게 둔다.
+- **commit 시점 반영**: txmark의 deferred trigger는 **두 번** 자신을 deferred 줄 맨 뒤로 미룬다(`requeue_count` 0→1→2). 그래서 한 번만 미루는 다른 deferred trigger(Map 458 `trg_ops_live_topic_pending_apply` 등)와 일반 deferred 검사가 모두 먼저 끝난 뒤 세 번째 발화가 반영을 한다. 세 번째 발화가 `set_config('lock_timeout', '<원장 잠금 timeout>', true)`·`set_config('synchronous_commit', 'on', true)` 뒤 `pg_advisory_xact_lock(<앱 네임스페이스 int>, <원장 int>)`(두 정수 형식)를 잡고, 이 transaction의 pending 행을 `ord` 순서로 `nextval('ops.ops_event_seq')`와 `clock_timestamp()`를 매겨 `ops_event`로 옮긴 뒤 pending·txmark 행을 지운다. `dedupe_key`가 없는 행은 한 문장 INSERT, 있는 행은 행마다 `BEGIN INSERT … EXCEPTION WHEN unique_violation THEN 건너뜀 END` 블록으로 넣는다(아래 "중복 제거와 격리 수준"). 잠금은 commit까지 유지된다.
+- **불변 조건 — 원장 잠금은 transaction이 마지막으로 잡는 잠금이다(교착 방지)**. 원장 잠금을 잡은 뒤 다른 행·advisory 잠금을 잡는 코드가 있으면 `A: topic 행 → 원장`과 `B: 원장 → topic 행`이 엇갈려 40P01 교착이 나고, 긴 적재 commit이 희생자가 될 수 있다. 지키는 방법: ① 원장 trigger의 2회 미루기 ② 다른 deferred trigger는 최대 1회만 미룬다(앱 규칙, 2회 이상이 필요하면 원장 반영 함수 안으로 합친다) ③ 반영 함수는 원장 잠금 뒤 원장 표 외의 행을 잠그지 않는다 ④ Map ADR-065 receipt처럼 transaction 중간에 `SET CONSTRAINTS <458 trigger> IMMEDIATE`로 topic 행을 먼저 잡는 경로는 순서가 `topic → 원장`이라 안전하다. Map은 원장 채택 때 458 topic revision을 원장 이벤트로 대체하고 458을 퇴역한다(§13 P1). P0 통합 시험에 교착 재현(458형 once-deferred 잠금 + 원장, IMMEDIATE 경로 포함)을 둔다.
+- **왜 advisory 잠금 + `CACHE 1`인가(정확성)**: sequence 번호는 할당 순서이지 commit 순서가 아니다(`CACHE`가 1보다 크면 세션이 번호 묶음을 잠금 밖에서 미리 가져가 더 어긋난다). 번호 할당부터 commit까지를 원장 advisory 잠금 하나로 직렬화하면 "`seq = n`이 보이면 `n` 미만의 commit된 행도 모두 보인다"가 성립한다(PostgreSQL은 commit을 visible로 만든 뒤 잠금을 푼다). 공유 행을 UPDATE하는 counter 방식은 쓰지 않는다 — REPEATABLE READ·SERIALIZABLE 생산 transaction이 다른 생산자의 commit 뒤 COMMIT에서 40001로 실패하기 때문이다. advisory 잠금과 `nextval`은 snapshot 충돌을 만들지 않는다.
+- **중복 제거와 격리 수준(`dedupe_key`)**: `INSERT … ON CONFLICT DO NOTHING`은 REPEATABLE READ·SERIALIZABLE에서 충돌 행이 내 snapshot 뒤에 commit됐으면 40001을 낸다(원장 직렬화 아래에서는 거의 항상 그렇다) — 40분 적재가 COMMIT에서 실패한다. 그래서 반영 함수는 `ON CONFLICT`를 쓰지 않고 행 단위 예외 블록에서 `unique_violation`(23505, RR에서도 이 오류로 온다)만 잡아 건너뛴다. `dedupe_key`는 사실상 브리지(READ COMMITTED)만 쓰지만 이 규칙은 격리 수준과 무관하게 적용한다. P0 통합 시험에 "RR 생산자 + 같은 `dedupe_key`"를 둔다.
+- **비용과 실패 정책**: 이벤트를 내는 transaction의 commit 꼬리(번호 매기기·행 이동·WAL flush, `synchronous_commit=on`이라 flush와 동기 standby 대기가 직렬 구간 안에 든다)만 직렬화된다. 운영 이벤트는 초당 수 건으로 추정하지만 **측정 전**이다. P0 수용 기준: 잠금 보유 시간 p99·대기 p99·WAL fsync p99·이벤트를 내는 commit의 지연 증가를 n150급 장비에서 실측해 기록한다(Map 긴 적재 transaction 포함). 원장 잠금 대기는 앱의 짧은 `lock_timeout`(Map API 5초)이 아니라 반영 단계가 설정한 값(기본 30초)을 따른다. 다만 `statement_timeout` 타이머는 COMMIT 문 시작부터 돌므로 **실제 상한은 min(앱 `statement_timeout`, 30초)**이다. 넘으면 그 commit은 실패한다 — 도메인 쓰기와 이벤트의 원자성을 지키는 대가이며(Q13), 실측이 기준을 넘으면 ADR-022를 다시 연다.
 - **rollback**: pending·txmark와 deferred 발화가 함께 사라진다. savepoint rollback은 그 안에서 넣은 pending 행만 지운다(subtransaction 안의 `emit`도 최상위 `pg_current_xact_id()`로 묶인다).
-- **금지**: ① `SET CONSTRAINTS ALL IMMEDIATE`(원장 잠금을 transaction 중간에 잡는다) — 특정 제약만 즉시 검사할 때도 원장 trigger 이름은 넣지 않는다 ② 원장을 쓰는 transaction의 2PC(`PREPARE TRANSACTION`은 잠금을 prepare 동안 쥔다) ③ watermark 행을 삭제 함수 밖에서 쓰기, `ops_event_seq`를 반영 함수 밖에서 `nextval`·`ALTER`.
+- **금지와 권한 강제**: ① `SET CONSTRAINTS ALL IMMEDIATE`(원장 잠금을 transaction 중간에 잡는다) — 특정 제약만 즉시 검사할 때도 원장 trigger 이름은 넣지 않는다. CI에서 앱 코드의 `SET CONSTRAINTS ALL`을 grep으로 막는다 ② 원장을 쓰는 transaction의 2PC ③ 원장 우회. 우회는 문서가 아니라 **권한으로** 막는다: 앱 runtime 역할은 `emit_event` EXECUTE와 `ops_event_pending`·`ops_event_txmark` INSERT만 갖고, `ops_event` INSERT·`ops_event_seq` USAGE·watermark 쓰기 권한이 없다. 반영·삭제 함수는 원장 소유 역할의 `SECURITY DEFINER`(`SET search_path = pg_catalog, pg_temp`, 객체 스키마 한정)다.
+- **표식 표 bloat**: `ops_event_pending`·`ops_event_txmark`는 행이 commit마다 생기고 지워지는 고회전 표다. 표별 autovacuum 설정(`autovacuum_vacuum_scale_factor` 낮춤·`autovacuum_vacuum_cost_limit` 상향)을 DDL 생성기가 함께 내고, dead tuple 수를 지표(`ops_event_pending_dead_tuples`)로 감시한다.
 - **삭제는 seq 기준**: 정비 job이 `W = max(seq) WHERE created_at < now() - 보존`을 구하고, **먼저** `purged_through = greatest(purged_through, W)`를 갱신해 commit한 **뒤에** `DELETE … WHERE seq <= W`를 5,000행 단위 transaction으로 나눠 지운다. 그 사이에 오는 재전송은 `since < purged_through`라 불필요한 `reset`을 받을 뿐(안전) 빈 구간을 조용히 받지 않는다. 경계는 시각이 아니라 seq다(중간 구멍 없음).
 
 **프로세스 fan-out(tail polling)**:
@@ -673,7 +678,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 
 ### 5.9 클라이언트(`useOpsLive`)
 
-- 재연결 지수 backoff 1초 → 30초, full jitter(Map 현행 계단 1·2·5·10·30초를 jitter로 바꾼다). `4401`·`4408`은 **새 ticket으로 한 번만** 즉시 재시도하고(StrictMode 이중 연결·handshake 재시도로 인한 재사용 오판 방지), 또 실패하면 `unauthorized`로 멈춘다. `4403`은 재시도하지 않는다. `4000`·`1001`은 즉시 재연결.
+- 재연결 지수 backoff 1초 → 30초, full jitter(Map 현행 계단 1·2·5·10·30초를 jitter로 바꾼다). `4401`·`4408`은 **새 ticket으로 한 번만** 즉시 재시도하고(StrictMode 이중 연결·handshake 재시도로 인한 재사용 오판 방지), 또 실패하면 `unauthorized`로 멈춘다. `4403`은 재시도하지 않는다. `4000`은 즉시, `1001`(배포)은 0~5초 jitter 뒤 재연결(동시 재연결 폭주 방지).
 - 연속 3회 실패하면 `polling` 상태로 §5.10을 쓰고, 30초마다 WS를 다시 시도한다.
 - 상태: `idle`·`connecting`·`live`·`reconnecting`·`polling`·`unauthorized`·`offline`.
 - 탭이 숨겨지면(`visibilitychange`) 5분 뒤 연결을 닫고, 다시 보이면 `since`로 재개한다.
@@ -681,7 +686,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 
 ### 5.10 polling 대체
 
-`GET {ops}/live/events?subs=<b64url JSON [{sub_id,topic,filter,since}]>&limit=500` 응답:
+`GET {ops}/live/events?subs=<b64url JSON [{sub_id,topic,filter,since}]>&max_events=500` 응답(`limit`은 S2 예약 이름이라 쓰지 않는다):
 
 ```json
 { "data": { "events": [ { "type": "event", "sub_ids": ["…"], "topic": "…", "seq": "…", "…": "…" } ],
@@ -690,7 +695,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
   "meta": { "request_id": "…", "duration_ms": 3 } }
 ```
 
-- envelope·재전송 규칙(§5.6 ③)은 WS와 같다. 인증은 일반 관리자 REST 인증이고 scope는 §10.1 표를 그대로 적용한다(`log.tail`은 `ops:logs`). 권장 주기 5초. 휘발 topic은 대상이 아니며 화면은 REST 조회로 대신한다.
+- envelope·재전송 규칙(§5.6 ③)은 WS와 같다. `max_events`에서 잘리면 `delivered_through`는 실제로 응답에 담은(또는 평가해 걸러낸) 마지막 seq이며, 클라이언트는 그 값으로 바로 다시 부른다. 인증은 일반 관리자 REST 인증이고 scope는 §10.1 표를 그대로 적용한다(`log.tail`은 `ops:logs`). 권장 주기 5초. 휘발 topic은 대상이 아니며 화면은 REST 조회로 대신한다.
 
 ### 5.11 여러 앱의 묶음
 
@@ -708,8 +713,8 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 - **leader 선출**: API 프로세스들이 5초마다 **pooler를 거치지 않는 전용 DB 세션**(TCP keepalive 짧게, 예 10초·3회)에서 `pg_try_advisory_lock(<앱 네임스페이스 int>, <브리지 int>)`(두 정수 형식 — 다른 advisory 키와 충돌 방지)를 시도한다. 잡은 프로세스는 `ops_bridge_state.epoch`를 1 올리고 자기 epoch를 기억한다. 매 주기 시작에 자기 backend pid가 그 잠금을 아직 쥐었는지(`pg_locks`) 확인하고, 아니면 즉시 leader를 내려놓는다.
 - **fencing**: 브리지의 모든 쓰기(이벤트 `emit`·`ops_run_summary`·서명·cursor 전진)는 **한 transaction**이며 그 안에서 `UPDATE ops_bridge_state SET … WHERE epoch = $mine`가 1행을 갱신하지 못하면 rollback한다. 그래서 잠금을 잃은 옛 leader는 상태를 되돌리거나 이벤트를 쓰지 못한다. cursor 전진과 이벤트가 같은 transaction이라 중간에 죽어도 이벤트를 잃지 않는다.
 - **겹쳐 읽기(정확성)**: Dagster event log의 `storage_id`와 run `updateTime`도 할당 순서이지 commit 순서가 아니다(§5.7과 같은 문제). 그래서 `afterCursor = 마지막 cursor − 겹침`(최근 200개 id) · `updatedAfter = 마지막 값 − 30초`로 겹쳐 읽고 `dedupe_key`(`dagster-step:<storage_id>`·`dagster-run:<run_id>:<status>`)로 중복을 흡수한다. run 이벤트는 `ops_bridge_state`의 마지막 상태와 status가 다를 때만 낸다(tag만 바뀐 갱신은 내지 않는다).
-- **조회(적응형 주기)**: 진행 중 run이 있으면 2초, 없으면 5초마다 `KtOpsRunsUpdatedSince`(`runsOrError(filter:{updatedAfter, tags:[dagster/code_location]})`). 진행 중 run마다 `KtOpsRunEvents`(`logsForRun(afterCursor)`)로 step 전이를 읽는다. 로그 줄은 `dagster.run_log` 구독이 있을 때만 휘발로 보낸다(leader 프로세스에서만 나오므로 API를 여러 프로세스로 늘릴 때 휘발 표본 공유와 함께 설계한다). schedule·sensor·location은 60초. 진행 중 run의 자원 표본(procstat, §7.2)은 30초마다 읽어 최대 CPU·RSS를 `ops_run_summary`에 둔다(job 상세 "자원 사용"의 원천).
-- **산출**: run 상태 전이 → `dagster.run`, step 전이·재시도 → `dagster.step`, run 종료 → `ops_run_summary` upsert(카탈로그 통계 원천), 실패 종료 → §8 서명·`failure.signature`. 경보는 §8의 `ops_alert_delivery`에 `pending` 행을 서명 갱신과 **같은 fenced transaction**에서 넣고, commit 뒤 전송해 `sent`·`failed`로 바꾼다. 정비 sweeper(leader)가 TTL(5분)을 넘긴 `pending`을 다시 보낸다. 전송과 상태 갱신 사이에 죽으면 한 번 더 갈 수 있다(at-least-once, 받아들임). 잃지는 않는다.
+- **조회(적응형 주기)**: 진행 중 run이 있으면 2초, 없으면 5초마다 `KtOpsRunsUpdatedSince`(`runsOrError(filter:{updatedAfter, tags:[dagster/code_location]})`). **이번 주기에 상태가 바뀐 run(이미 끝난 run 포함)과 진행 중 run 모두**에 대해 `KtOpsRunEvents`(`logsForRun(afterCursor)`)를 `hasMore`가 거짓이 될 때까지 읽어 step 전이를 낸다. 그래서 두 주기 사이에 시작·종료한 짧은 run과 마지막 step도 빠지지 않는다. run별 `afterCursor`는 `ops_bridge_state`에 같은 fenced transaction으로 저장한다. 로그 줄은 `dagster.run_log` 구독이 있을 때만 휘발로 보낸다(leader 프로세스에서만 나오므로 API를 여러 프로세스로 늘릴 때 휘발 표본 공유와 함께 설계한다). schedule·sensor·location은 60초. 진행 중 run의 자원 표본(procstat, §7.2)은 30초마다 읽어 최대 CPU·RSS를 `ops_run_summary`에 둔다(job 상세 "자원 사용"의 원천).
+- **산출**: run 상태 전이 → `dagster.run`, step 전이·재시도 → `dagster.step`, run 종료 → `ops_run_summary` upsert(카탈로그 통계 원천), 실패 종료 → §8 서명·`failure.signature`. 경보는 §8의 `ops_alert_delivery`에 `pending` 행을 서명 갱신과 **같은 fenced transaction**에서 넣고, commit 뒤 전송해 `sent`·`failed`로 바꾼다. 정비 sweeper(leader)가 TTL(5분)을 넘긴 `pending`과 `failed`를 지수 backoff(5분 → 최대 1시간)로 다시 보내고, 5회 실패하면 `failed`로 멈춰 화면에 보인다. 전송과 상태 갱신 사이에 죽으면 한 번 더 갈 수 있다(at-least-once, 받아들임). 잃지는 않는다.
 - **의존성 상태**: leader가 앱 설정의 의존 서비스 목록(Dagster·Prometheus·형제 API health)을 60초마다 확인하고 상태가 바뀔 때만 `dependency.health`를 낸다.
 - **비용 상한**: 앱당 진행 중일 때 2초에 GraphQL 1 + 진행 중 run 수만큼. Map·Transport·Weather·Geo는 공용 Dagster webserver(Manager ADR-54)를, PinVi는 자체 instance를 읽는다. 네 앱이 같은 webserver를 쓰므로 P0에서 webserver CPU·응답 시간을 실측하고(n150 4코어), 상한을 넘으면 주기를 늘린다. 이 수치는 수용 기준이다.
 - **대안 기각**: run status sensor(daemon tick·code server gRPC 부하를 늘리고 step을 못 본다, n150 daemon은 이미 압박 — common `daemon_pool`의 존재 이유), Dagster storage DB의 내부 NOTIFY(`run_events`) 직접 구독(공개 API가 아니라 버전마다 깨질 수 있다), 연결별 조회(Map 현행, O(연결)).
@@ -731,7 +736,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 | 호스트 CPU·메모리·디스크·PSI | **Prometheus**(소유자 결정 Q3)(n150: Manager가 띄운 Prometheus, 두 호스트 scrape) | 이미 수집 중이고 표준 질의(PromQL)로 얻는다. n150은 node-exporter가 없으므로 **Manager에 n150 node-exporter 추가를 요청**한다(외부 선행, Q3). 그 전에는 cAdvisor root cgroup 값으로 CPU·메모리만 보이고 PSI·디스크는 `unavailable` |
 | 컨테이너 CPU·메모리·네트워크·상태 | Prometheus의 cAdvisor 지표 | Manager API는 세션 쿠키 전용이라 서비스가 부를 수 없다 |
 | Dagster 동시성·run queue | Dagster GraphQL `instance.concurrencyLimits`·run queue 설정 | |
-| DB 긴 transaction·lock·vacuum | 앱 DB의 `SECURITY DEFINER` 함수 `ops.db_activity()`·`ops.db_locks()`(아래)·`pg_stat_user_tables` | 공유 instance에서 `pg_read_all_stats`를 앱 역할에 주면 **다른 앱 DB의 쿼리 원문까지 보인다**(`datname` 거름은 앱 코드일 뿐 경계가 아니다). 그래서 모니터 역할이 소유한 `SECURITY DEFINER` 함수가 `datname = current_database()`로 고정해 돌려주고, 앱 역할에는 그 함수 실행 권한만 준다. 함수는 `SET search_path = pg_catalog, pg_temp`를 선언하고 모든 객체를 스키마로 한정한다(호출자가 소유자 권한을 가로채지 못하게). 모니터 역할 소유 함수는 앱 migration 역할이 그 역할의 구성원이어야 만들 수 있으므로 **DB 관리자(Manager) 외부 선행**이다. 쿼리 원문은 돌려주지 않고 `query_id`와 리터럴을 `$n`으로 바꾼 정규화 문(가능하면 `pg_stat_statements`의 정규화 문, 아니면 300자 자름 + §10 가림)만 준다 |
+| DB 긴 transaction·lock·vacuum | 앱 DB의 `SECURITY DEFINER` 함수 `ops_monitor.db_activity()`·`ops_monitor.db_locks()`·`pg_stat_user_tables` | 공유 instance에서 `pg_read_all_stats`를 앱 역할에 주면 **다른 앱 DB의 쿼리 원문까지 보인다**(`datname` 거름은 앱 코드일 뿐 경계가 아니다). 그래서 **DB 관리자(Manager)가 DB마다** 모니터 역할 소유의 함수를 앱이 소유하지 않는 스키마(`ops_monitor`)에 만들고(`datname = current_database()` 고정, `SET search_path = pg_catalog, pg_temp`, 객체 스키마 한정), 앱 runtime 역할에는 EXECUTE만 준다. **앱 역할(migration 역할 포함)은 모니터 역할의 구성원이 되지 않는다** — 구성원이면 `INHERIT FALSE`여도 `SET ROLE`로 `pg_read_all_stats`를 얻고, Map처럼 API 컨테이너가 alembic을 돌리면 그 자격이 runtime에 있다. 앱 migration은 함수 존재만 확인하고 없으면 자원 화면 DB 항목을 `unavailable`로 둔다. `pg_stat_statements`도 앱이 소유하지 않는 스키마에 둔다. 쿼리 원문은 돌려주지 않고 `query_id`와 정규화 문(가능하면 `pg_stat_statements`, 아니면 300자 자름 + §10 가림)만 준다 |
 | Valkey | 앱이 가진 연결의 `INFO`(Map·Weather) | |
 | run 실시간 CPU·RSS·네트워크 | code-server 컨테이너 안 worker 프로세스의 `/proc/<pid>/{stat,status,io}` | §7.2 |
 
@@ -745,13 +750,14 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 - **대응 키**: run worker 시작 시(앱 Dagster 자원 초기화 훅) 프로세스 제목·환경에 `run_id`를 두고, DB 연결 `application_name`을 `dagster-run:<run_id 앞 8자>`로 둔다(앱 채택 체크리스트). 이것으로 `pg_stat_activity`의 세션을 run에 대응한다.
 - **프로세스 표본**: code-server 컨테이너 안의 작은 수집기(`kortravelcommon.ops.procstat`)가 `/proc`에서 run worker(`DAGSTER_RUN_JOB_NAME`·argv의 run_id)를 찾아 CPU 시간·RSS·read/write bytes를 돌려준다. 앱 API leader가 `metrics.run` 구독자가 있을 때만 5초마다 부른다. 네트워크는 프로세스 단위 계수가 없으므로 `/proc/<pid>/net/dev`(컨테이너 네임스페이스 전체)를 쓰고 "컨테이너 전체" 라벨을 붙인다(정확하지 않은 값을 run 값처럼 보이지 않는다).
   - 노출: TCP 포트가 아니라 **컨테이너와 API가 함께 마운트한 Unix socket**(파일 권한으로 API 사용자만) 또는 그것이 불가능하면 앱 비밀 헤더가 필요한 내부 포트. 출력은 허용 목록 필드(`pid`·`run_id`·CPU 시간·RSS·read/write bytes·in-flight 호출 수와 가장 오래된 호출의 target·경과)뿐이며 `/proc/<pid>/environ`·argv 원문은 읽어서 내보내지 않는다(비밀 유출).
-  - in-flight 호출은 같은 프로세스의 calllog 훅(§9.4)이 메모리에 쥔 표에서 읽는다(호출 로그 표는 끝난 호출만 담는다).
+  - **in-flight 호출**: run worker는 spawn된 별도 프로세스라 수집기가 그 메모리를 읽을 수 없다. 그래서 각 worker의 calllog 훅이 진행 중 호출 요약(target·시작 시각, 최대 20건)을 worker별 파일(`<공유 tmpfs>/kt-ops/<pid>.json`, 1초마다 원자적 교체, 종료 시 삭제)로 내보내고 수집기가 그것을 읽는다. 호출 로그 표는 끝난 호출만 담는다.
+  - **권한 가정**: `/proc/<pid>/io`·`status`는 같은 uid이거나 `CAP_SYS_PTRACE`가 있어야 읽힌다. 수집기는 code-server와 같은 uid로 같은 컨테이너에서 돈다(추가 capability 없음). 이 가정이 깨지는 앱은 해당 필드를 `unavailable`로 둔다.
 - **DB lock 대기**: 대응된 세션의 `wait_event_type = 'Lock'` 지속 시간 합.
 - 수집기를 두지 않는 앱은 `metrics.run`을 `unavailable`로 둔다(필수 아님).
 
 ### 7.3 정체 추정 규칙(§4.5 `stall`)
 
-입력: run 상태·마지막 이벤트 시각, 대응 DB 세션들(`ops.db_activity()`), procstat의 in-flight 호출, 프로세스 표본, 동시성 slot. CPU는 코어당 비율(`cpu_pct_per_core`, 100 = 한 코어 포화)로 본다.
+입력: run 상태·마지막 이벤트 시각, 대응 DB 세션들(`ops_monitor.db_activity()`), procstat의 in-flight 호출, 프로세스 표본, 동시성 slot. CPU는 코어당 비율(`cpu_pct_per_core`, 100 = 한 코어 포화)로 본다.
 
 1. worker 프로세스가 없고 run이 `STARTED` → `NO_PROCESS`(high).
 2. 세션 중 `wait_event_type='Lock'`이 30초 이상 → `LOCK_WAIT`(high), `blocked_by` = `pg_blocking_pids`.
@@ -841,7 +847,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
   - **개인정보**: 이메일·전화번호·IP 주소 패턴은 `[REDACTED:pii]`. 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.
   - 치환 문자열 `[REDACTED]`. 길이·접두사를 남기지 않는다.
 - **적용 지점**: 원장 `emit_event` 직전, `ops_log`·`ops_call_log`·`ops_action`(reason·memo) 저장 직전, Telegram 등 외부로 나가는 경보 본문, REST 응답 직렬화 직전(이미 가린 값 재검사), UI JSON 창(이중 방어). 저장 전에 가리므로 DB에도 원문이 없다.
-- **이벤트에 비밀 없음**: 이벤트 `data`에는 식별자·상태·분류 코드만 둔다. 예외 message·로그 원문은 가린 뒤 2 KiB로 자르고 `ops:logs` scope topic에서만 보낸다.
+- **이벤트에 비밀 없음·자유 텍스트 없음**: `ops:read` topic의 원장 `data`에는 식별자·상태·분류 코드만 둔다. `sample_message`·`ack.memo`·예외 message 같은 자유 텍스트는 원장에 넣지 않고 `data_ref`로 REST에서 scope를 다시 판정해 읽게 한다. 로그 원문은 가린 뒤 2 KiB로 잘라 `ops:logs` topic(`log.tail`)에서만 보낸다.
 - **CSWSH**: WS `Origin` 허용 목록 + 1회용 ticket. 쿠키만으로 WS를 인증하지 않는다.
 - **SSRF**: 타임라인 병합·Prometheus·Dagster·procstat 대상은 설정 고정 목록만.
 - **로그 주입**: 로그 message는 React text로만 렌더한다(HTML 해석 금지).
@@ -852,7 +858,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 | scope | 허용 | 비고 |
 |---|---|---|
-| `ops:read` | 개요·카탈로그·job·실행·실패 서명·스케줄·데이터셋·호출 집계·의존성 REST, 원장 topic(`log.tail` 제외) | 서비스 토큰(PinVi → Map)은 이것만. 가린 자유 텍스트(`failure.chain[].message`·`sample_message`)는 `ops:logs`가 없으면 응답에서 뺀다 |
+| `ops:read` | 개요·카탈로그·job·실행·실패 서명·스케줄·데이터셋·호출 집계·의존성 REST, 원장 topic(`log.tail` 제외) | 서비스 토큰(PinVi → Map)은 이것만. 가린 자유 텍스트(`failure.chain[].message`·`sample_message`·`ack.memo`)는 `ops:logs`가 없으면 응답에서 뺀다 |
 | `ops:logs` | `GET {ops}/logs`·`.../events`·`GET {ops}/timeline/*`·`GET {ops}/calls/{call_id}`, `log.tail`·`dagster.run_log` | 타임라인 서버 간 조회(§9.3)는 서비스 토큰에 `ops:logs`를 따로 준다 |
 | `ops:metrics` | `GET {ops}/resources`·`.../metrics`·`.../stall`, 휘발 지표 topic | |
 | 동작 | `POST {ops}/actions` — scope가 아니라 동작별 역할 | §4.9 |
@@ -893,8 +899,8 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 | 단계 | 범위 | 담당 | 수용 기준(요지) |
 |---|---|---|---|
-| P0 공용 프리미티브 | common py `ops` extra(모델·cursor 코덱·원장 DDL·tailer·WS 라우터·ticket(ADR-015 별도 task)·signature·redaction·actions 골격·calllog·purge), ui 계약 타입·레지스트리·`useOpsLive`·`ActionButton`·`JsonModal` | 이 저장소 | 단위 시험(순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터), 동시 commit 역전·긴 transaction·savepoint rollback·REPEATABLE READ 생산자·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험, **원장 잠금 보유·대기 p99·tail 조회 비용·브리지 GraphQL 비용 실측 기록**, 2인 리뷰 |
-| P1 Map | 기존 `/v1/ops/live` 교체(연결별 폴링 → 원장 tail, 재개·lease), Dagster 브리지(`record_dagster_run_failure` sensor 대체), 실행 상세·실패 알림·로그 화면, 로그 cursor S3 | Map | 기존 topic 기능 회귀 없음, Dagster 실패가 WS로 온다, 라이브 e2e |
+| P0 공용 프리미티브 | common py `ops` extra(모델·cursor 코덱·원장 DDL·tailer·WS 라우터·ticket(ADR-015 별도 task)·signature·redaction·actions 골격·calllog·purge), ui 계약 타입·레지스트리·`useOpsLive`·`ActionButton`·`JsonModal` | 이 저장소 | 단위 시험(순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터), 동시 commit 역전·긴 transaction·savepoint rollback·REPEATABLE READ 생산자·RR 생산자 + 같은 `dedupe_key`·458형 deferred 잠금과의 교착·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험, **원장 잠금 보유·대기 p99·WAL fsync p99·tail 조회 비용·브리지 GraphQL 비용 실측 기록**, 2인 리뷰 |
+| P1 Map | 기존 `/v1/ops/live` 교체(연결별 폴링 → 원장 tail, 재개·lease), 458 topic revision을 원장 이벤트로 대체하고 458 퇴역(ADR-065 receipt 재설계 포함), Dagster 브리지(`record_dagster_run_failure` sensor 대체), 실행 상세·실패 알림·로그 화면, 로그 cursor S3 | Map | 기존 topic 기능 회귀 없음, Dagster 실패가 WS로 온다, 라이브 e2e |
 | P1 PinVi | request timeline·debug logs·api_call_logging을 §9 레코드로, 공용 화면 채택 | PinVi | 타임라인이 PinVi → Map 호출을 잇는다 |
 | P2 Geo·Transport·Weather | 각 저장소의 Dagster 운영 화면·프록시를 공용 계약으로 | 다른 에이전트 | 아래 체크리스트 |
 | P3 지표 | n150 호스트 지표(외부 선행), procstat, 자원 화면 | Manager·앱 | PSI·디스크가 `unavailable` 아님 |
@@ -902,7 +908,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 ### 13.1 앱 채택 체크리스트
 
 1. common py 핀을 `ops` extra 포함 버전으로 올리고 ui·tokens tarball을 그 catalog로 바꾼다.
-2. migration: `ops_event`·`ops_event_pending`·`ops_event_txmark`·`ops_event_seq`(CACHE 1)·`ops_event_watermark`·deferred trigger·`ops_live_ticket_claim`·`ops_bridge_state`·`ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`·`ops_action`·`ops_log`·`ops_request_log`·`ops_call_log`(common DDL 생성기). 앱 runtime 역할에 권한 부여를 같은 migration에서(Map 458의 42501 교훈).
+2. migration(runtime 역할 권한은 §5.7 "권한 강제"대로 `emit_event` EXECUTE·표식 INSERT만, CI에 `SET CONSTRAINTS ALL` grep): `ops_event`·`ops_event_pending`·`ops_event_txmark`·`ops_event_seq`(CACHE 1)·`ops_event_watermark`·deferred trigger·`ops_live_ticket_claim`·`ops_bridge_state`·`ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`·`ops_action`·`ops_log`·`ops_request_log`·`ops_call_log`(common DDL 생성기). 앱 runtime 역할에 권한 부여를 같은 migration에서(Map 458의 42501 교훈).
 3. `{ops}` 접두와 인증 의존성 결정, `GET {ops}/capabilities` 구현.
 4. ticket 발급 위치 결정(BFF 또는 API), 비밀 1개(32바이트 이상) 추가, `Origin` 허용 목록 설정.
 5. 브라우저가 API origin `{ops}/live`에 직접 붙도록 공개 API URL 설정, 서버 `Origin` 허용 목록(관리자 화면 origin), API 앞 proxy가 있으면 upgrade 허용·idle timeout ≥ 60초 확인(Q1).
@@ -911,7 +917,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 8. Dagster 자원에서 `application_name = dagster-run:<id8>`, run tag `kortravel/action_id`·`kortravel/request_id`, contextvar `run_id`·`step_key` 설정.
 9. httpx client에 `calllog.instrument`, quota 원천 주입.
 10. `RequestIdMiddleware`·`OpsLogHandler`·요청 로그 미들웨어 등록, 기존 앱 로컬 구현 삭제.
-11. (외부 선행: DB 관리자가 모니터 역할과 권한을 준비) 모니터 역할 소유 `SECURITY DEFINER` 함수 `ops.db_activity()`·`ops.db_locks()`(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 역할에는 실행 권한만 준다(`pg_read_all_stats`를 앱 역할에 주지 않는다, §7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
+11. (외부 선행: DB 관리자) Manager가 앱 DB마다 `ops_monitor` 스키마·모니터 역할 소유 `SECURITY DEFINER` 함수(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 runtime 역할에 EXECUTE만 준다. 앱 역할은 모니터 역할 구성원이 아니며 앱 migration은 존재만 확인한다(§7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
 12. 공용 운영 Telegram bot token·chat id(Q4)를 비밀로 주입하고 실패 서명 경보 켜기.
 13. 보존 job에 `purge_older_than` 등록.
 14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험.
@@ -936,7 +942,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 ## 15. 열린 질문과 소유자 결정
 
-2026-12-12 소유자 결정(조정 에이전트 경유). Q7·Q9는 판정 대상에 없어 기본값으로 진행하고 열어 둔다.
+2026-12-12 소유자 결정(조정 에이전트 경유). Q7·Q9는 아직 소유자가 답하지 않았다(추천안만 적는다).
 
 | # | 질문 | 결정 |
 |---|---|---|
@@ -946,9 +952,9 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | Q4 | Telegram 경보 채널 | **다섯 앱 공용 bot 하나·운영 그룹 하나**, 메시지에 앱 이름. §8 반영 |
 | Q5 | 포트폴리오 개요 | **범위 밖**(설계대로) |
 | Q6 | tier 기본값 | **§4.9 표대로** |
-| Q7 | `bounded_request` hook 금지 유지 + 호출 로그 `sink` 인자 | 미판정 — 기본값(`sink` 인자)으로 진행, 구현 task에서 확정 |
+| Q7 | `bounded_request` hook 금지 유지 + 호출 로그 `sink` 인자 | 추천안(A안: `bounded_request`의 hook 금지 유지, `sink` 인자 추가, 일반 httpx client는 `instrument()` hook, 기록 모양은 같음) — 소유자 확인 대기 |
 | Q8 | 요청 로그 표본 GET 10%·보존 7일 | **설계대로** |
-| Q9 | Valkey를 fan-out에 쓸지 | 미판정 — 기본값(쓰지 않음) |
+| Q9 | Valkey를 fan-out에 쓸지 | 추천안(Valkey 미사용. API 다중 프로세스 부하나 1초 미만 지연이 필요해질 때만 다시 보고, 그때도 깨우기 신호로만 쓰며 원장이 정본) — 소유자 확인 대기 |
 | Q10 | 멱등 키 `Idempotency-Key` 헤더 + 응답 `action_id` | **설계대로** |
 | Q11 | PinVi trip WS 이전 | **범위 밖**(설계대로) |
 | Q12 | Geo SSE 이전 | **옮기지 않음**(설계대로) |

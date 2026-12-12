@@ -51,3 +51,16 @@
 
 - `validate_document_links.py` errors=0, `validate_plan.py` 오류 0, `git diff --check` OK, `check_prod_redaction.py --base origin/main`·`scan_secrets.py --base origin/main` 발견 0.
 - 코드·소비자 검증: `NOT_RUN(설계 문서, 구현 없음)`.
+
+## 4. 조정자 최종 리뷰(6f02151 + 전체 설계)
+
+결과 REQUEST_CHANGES. 차단 3건과 비차단 11건을 설계 문서에 반영했다(이 기록과 같은 commit).
+
+| ID | 심각도 | 요지 | disposition |
+|---|---|---|---|
+| F-B1 | 차단 | 원장 잠금과 Map 458 commit 시점 topic 잠금 사이 순서 규칙 부재 → 40P01 | FIXED: "원장 잠금은 마지막 잠금" 불변, 원장 trigger 2회 미루기, 다른 trigger 최대 1회, Map 458 퇴역(P1), 교착 재현 시험 |
+| F-B2 | 차단 | `ON CONFLICT DO NOTHING`이 RR 생산자에서 40001 | FIXED: 행 단위 `unique_violation` 예외 블록, RR + 같은 `dedupe_key` 시험 |
+| F-B3 | 차단 | 앱 migration 역할을 모니터 역할 구성원으로 두면 `pg_read_all_stats` 획득 | FIXED: Manager가 DB마다 `ops_monitor` 스키마 함수 생성, 앱 역할 비구성원, 앱 migration은 존재 확인만 |
+| F-N1~N11 | 비차단 | 짧은 run 로그 누락, in-flight 호출 전달, `sub_id` 재사용, `ledger_id`, 권한 강제, 원장 자유 텍스트, 인증 전 DoS, timeout 실효 상한·fsync, 경보 재시도, 표식 표 bloat, polling `limit` 이름·meta 등록·ticket padding | FIXED(설계 문서에 구현 세부로 기록) |
+
+Q7·Q9는 소유자 미응답이라 추천안으로만 기록했다. 델타 리뷰는 조정자가 수행한다.
