@@ -59,24 +59,14 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 | #120 | 화면 부품: LogExplorer·CallExplorer·DependencyHealthList·RequestExplorer·RequestTimeline 등(T-324) |
 | #121 | concierge를 P1 채택 앱으로 추가(문서) |
 | #122 | 화면 부품: 파이프라인 7종(개요·카탈로그·job·run 상세·실패 알림·스케줄 보드·데이터셋 신선도), `AllowedAction.dry_run`, ActionButton 스냅샷 잠금(T-323) |
+| #123 | dev9 묶음(병합 `16f3c426…`): 호출 로그 예외 격리(`record_call`·`record_error_count()`), URL 가림 구조 유지(공인 IP → `redacted.invalid`, 사설·기반 시설 IP 유지), LiveHub 원장 변경·seq 되감김 → 1012, `useOpsLive` 1012/1006 재연결(프레임 없으면 실패), 계약 이름 전부 `Ops*`(Breaking), `RequestLogMiddleware` route = `route_template(scope)`(FastAPI effective route + root_path). 적대 리뷰 2인 최종 PASS |
+| #128 | 릴리스 기록: **py 0.1.0.dev9**(태그 `py-v0.1.0.dev9`, 커밋 `16f3c426e2dacef901b9181ea3673dc2085b801b`, wheel sha256 `a798cbb5…b6e8`) + ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog(common-ref = #128 병합 커밋, CI artifact 16621478017 — 2027-01-11 만료, 소비자는 vendor). 소비자 이관은 CHANGELOG dev9 절 |
 
 ### 3.2 열린 PR — 이어서 할 일 (순서대로)
 
-1. **#123 dev9 묶음** (`claude/ops-redaction-url-host`): 호출 로그 hook·`bounded_request(sink=)` 예외 격리(기록 실패가
-   실제 HTTP 호출을 깨뜨리지 않음 — PinVi #873에서 IP 호스트 URL이 `[REDACTED:pii]`로 바뀌어 파싱 실패 → 실제
-   호출 실패한 버그가 계기), URL 호스트 가림이 URL 구조를 유지(사설·loopback·link-local IP는 가리지 않음, 공인
-   IP는 `redacted.invalid` 같은 파싱 가능한 호스트로), LiveHub가 `ledger_id` 교체 감지 시 연결 종료(1012+jitter),
-   `useOpsLive`가 1012/1006을 서버 재시작처럼 jitter 재연결 + `since` 재개, `PageMeta`→`OpsPageMeta` 등 `Ops*`
-   schema 이름, RequestLogMiddleware가 mount prefix(`/v1`) 포함 경로 기록.
-   → CI green → 적대 리뷰 2인 → 머지.
-2. **통합 릴리스**: main에서 py **0.1.0.dev9**(태그·wheel/sdist·SHA256SUMS, 두 번 빌드 바이트 동일 확인) + ui
-   **0.2.11**(tokens·toast는 바이트가 바뀐 경우만) catalog 동결(main CI artifact), `versions.json`·
-   `docs/evidence/releases/*`·CHANGELOG·consumers. 절차는 `docs/runbooks/release.md`와 #119를 그대로 따른다.
-   소비자 메모: 서버는 자기 UI가 이 릴리스를 채택한 뒤에만 `dry_run` 항목을 내보낸다(dev8 + `extra=forbid`는
-   거부). 공용 상태 라벨이 도메인 간 공유(Breaking). ActionButton은 `meta.generated_at`을 넘기고 accepted 뒤
-   스냅샷을 다시 읽어야 잠금이 풀린다.
-3. **#124** (T-320a 종료 문서): 릴리스 뒤 정리·머지(문서).
-4. **후속 PR (아직 없음 — 새로 연다)**, 끝나면 다음 릴리스(dev10/ui patch):
+1. #123 병합·dev9 통합 릴리스: **완료**(#128, 위 §3.1).
+2. **#124** (T-320a 종료 문서): dev9 기록(#128) 병합 뒤 main과 맞춰 정리·머지(문서).
+3. **후속 PR (아직 없음 — 새로 연다)**, 끝나면 다음 릴리스(dev10/ui patch):
    - 정상 취소 `run.cancel`(Dagster SAFE_TERMINATE, tier 2) — 강제 종료 `run.force_terminate`(tier 3) 옆.
    - `ActionStore`에 `unknown` 재조회 확정 전용 메서드(감사 모양이 recover와 구분).
    - #122 잔여: run-strip 링크 히트 영역 ≥24px(패딩), job 키·code location 없는 센서의 조작 상태 공유 방지
