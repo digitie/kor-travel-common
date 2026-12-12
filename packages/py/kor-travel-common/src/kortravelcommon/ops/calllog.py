@@ -179,22 +179,33 @@ class _Tracker:
     - 본문을 끝까지 읽음 → status 그대로, `bytes_in` = 실제 받은 바이트.
     - 읽는 중 예외(끊김·timeout·취소) → 그 예외를 `error_class`로, `result_code`
       `BODY_INCOMPLETE`(취소면 `CANCELLED`) — 200이 성공으로 남지 않는다.
-    - 끝까지 읽지 않고 닫음(호출자가 스트림을 버림) → `BODY_INCOMPLETE`.
+    - 일부를 읽고 닫음(호출자가 스트림을 버림) → `BODY_INCOMPLETE`. 한 조각도 읽지 않고 닫음(HEAD·
+      204·뒤 hook의 `raise_for_status`)은 헤더 시점 기록(`bytes_in` = Content-Length).
+    - `send(stream=True)`로 받고 닫지 않은 응답은 기록되지 않는다(httpx 규약대로 닫아야 한다).
     """
 
     def __init__(self, emit: Callable[..., None], response: Any) -> None:
         self._emit = emit
         self._status = getattr(response, "status_code", None)
+        self._declared = _content_length(getattr(response, "headers", {}))
         self.bytes = 0
+        self.chunks = 0
         self.done = False
 
     def chunk(self, data: bytes) -> None:
+        self.chunks += 1
         self.bytes += len(data)
 
     def finish(self, error: BaseException | None = None, *, complete: bool) -> None:
         if self.done:
             return
         self.done = True
+        if isinstance(error, GeneratorExit):  # 소비자가 반복을 멈췄다 — 오류가 아니다
+            error = None
+        if error is None and not complete and self.chunks == 0:
+            # 한 조각도 안 읽고 닫음(HEAD·204·뒤 hook의 raise_for_status) — 헤더 시점 기록
+            self._emit(status=self._status, bytes_in=self._declared)
+            return
         code = None
         if error is not None:
             code = "CANCELLED" if isinstance(error, _CANCELLED) else "BODY_INCOMPLETE"
@@ -259,7 +270,10 @@ def _wrap_stream(response: Any, emit: Callable[..., None], *, is_async: bool) ->
         except httpx.ResponseNotRead:
             content = None
         if content is not None:
-            emit(status=response.status_code, bytes_in=len(content))
+            # 이미 읽힌 본문: 전송 바이트(압축 그대로)는 Content-Length, 없으면 본문 길이
+            declared = _content_length(response.headers)
+            emit(status=response.status_code,
+                 bytes_in=declared if declared is not None else len(content))
             return True
         tracker = _Tracker(emit, response)
         stream = response.stream

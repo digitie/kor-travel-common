@@ -303,6 +303,14 @@
     {
       "input": "see /v2/reverse?crtfckey=AAA ok, but https://h.test/x?key=B and 1/2?x",
       "expected": "see /v2/reverse?crtfckey=[REDACTED] ok, but https://h.test/x?key=[REDACTED] and 1/2?x"
+    },
+    {
+      "input": "endpoint:/v2/reverse?crtfckey=SECRET1 and C:/a?key=SECRET2",
+      "expected": "endpoint:/v2/reverse?crtfckey=[REDACTED] and C:/a?key=[REDACTED]"
+    },
+    {
+      "input": "(/a?token=abc) [see /b?key=K] `/c?code=Z`",
+      "expected": "(/a?token=[REDACTED]) [see /b?key=[REDACTED]] `/c?code=[REDACTED]`"
     }
   ],
   "values": [

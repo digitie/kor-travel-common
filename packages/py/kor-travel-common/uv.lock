@@ -934,7 +934,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'reverse-address'", specifier = ">=0.27,<1" },
     { name = "prometheus-client", marker = "extra == 'prometheus'", specifier = ">=0.20,<1" },
     { name = "protobuf", marker = "extra == 'grpc-health'", specifier = ">=5.29,<7" },
-    { name = "pydantic", marker = "extra == 'ops'", specifier = ">=2.7,<3" },
+    { name = "pydantic", marker = "extra == 'ops'", specifier = ">=2.11,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },

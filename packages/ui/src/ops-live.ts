@@ -10,18 +10,17 @@
 
 import * as React from "react";
 import type { OpsLiveEvent, OpsLivePollData } from "./ops-contract.gen.js";
-import { OpsLiveClient, type OpsLiveResume, type OpsLiveSubscription } from "./ops-live-client.js";
+import { OpsLiveClient, type OpsLiveClientCommonOptions, type OpsLiveResume, type OpsLiveSubscription } from "./ops-live-client.js";
 import type { OpsLiveState } from "./ops-status.js";
 
-export type UseOpsLiveOptions = {
-  /**
-   * `websocket`(기본) 또는 `polling`(WS 없이 `poll`만 — 원장 구독만 받는다). 자세히는 `OpsLiveClientOptions.transport`.
-   */
-  transport?: "websocket" | "polling";
-  /** `wss://<API origin>{ops}/live` — 앱 API origin에 직접 붙는다(§5.1). WS일 때 필수. */
-  url?: string;
-  /** BFF·API에서 1회용 ticket을 받는다(`issueOpsTicket` 서버 쪽). 연결마다 부른다. WS일 때 필수. */
-  getTicket?: () => Promise<string>;
+/**
+ * `websocket`(기본 — `url`·`getTicket` 필수) 또는 `polling`(WS 없이 `poll`만 — 원장 구독만 받는다).
+ * `url`은 `wss://<API origin>{ops}/live`(앱 API origin에 직접, §5.1), `getTicket`은 연결마다 1회용 ticket을 받는다.
+ */
+export type UseOpsLiveOptions = (
+  | { transport?: "websocket"; url: string; getTicket: () => Promise<string> }
+  | { transport: "polling"; url?: undefined; getTicket?: undefined; poll: (subsParam: string) => Promise<OpsLivePollData> }
+) & {
   subs: readonly OpsLiveSubscription[];
   onEvent: (name: string, event: OpsLiveEvent) => void;
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
@@ -62,11 +61,8 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
   React.useEffect(() => {
     if (!enabled) return;
     let emittedAt = Number.NEGATIVE_INFINITY;
-    const client = new OpsLiveClient({
-      transport,
-      url,
+    const common: OpsLiveClientCommonOptions = {
       subs: readSubs(),
-      getTicket: hasTicket ? () => getTicket() : undefined,
       onEvent: (name, event) => onEvent(name, event),
       onReset: (name, reason, resume) => onReset(name, reason, resume),
       onStateChange: setState,
@@ -75,8 +71,11 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
         emittedAt = at;
         setLastEventAt(at);
       },
-      poll: hasPoll ? (param) => poll(param) : undefined,
-    });
+      poll: hasPoll ? (param: string) => poll(param) : undefined,
+    };
+    const client = transport === "polling"
+      ? new OpsLiveClient({ ...common, transport: "polling", poll: (param) => poll(param) })
+      : new OpsLiveClient({ ...common, transport: "websocket", url: url ?? "", getTicket: () => getTicket() });
     clientRef.current = client;
     client.start();
     return () => {

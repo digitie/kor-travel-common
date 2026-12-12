@@ -380,3 +380,41 @@ async def test_store_patch_sql_upgrades_dev8_schema_idempotently(led) -> None:
     await asyncio.sleep(1.3)
     rec = await store.resolve_unknown("a", AID, result="unchanged", http_status=200)
     assert rec is not None and rec.resolved_by == "requery"
+
+
+async def test_maintenance_role_can_only_finalize_expired_attempts(led) -> None:
+    """리뷰 F7·B2: 정비 역할 UPDATE는 만료 시도의 unknown 확정만 — 결과 위조·살아 있는 시도 금지."""
+    import dataclasses
+    from datetime import timedelta
+
+    from opspg import _app_engine, _exec_all
+
+    from kortravelcommon.ops.purge import purge_older_than
+    from kortravelcommon.ops.store import store_patch_sql
+
+    mt = led.runtime.replace("kt_rt_", "kt_mt_")
+    await _exec_all(led.admin, [f'CREATE ROLE "{mt}" NOLOGIN'])
+    cfg = dataclasses.replace(led.cfg, maintenance_roles=(mt,))
+    await _exec_all(led.admin, store_patch_sql(cfg), role=led.owner)
+    short = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    live = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=3600)
+    await short.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await live.begin(actor="a", action_id=AID2, body=BODY, tier=1)
+    await asyncio.sleep(1.3)
+    maint = _app_engine(mt)
+    try:
+        async with maint.connect() as conn:  # 살아 있는 시도를 accepted로 위조할 수 없다
+            with pytest.raises(DBAPIError):
+                await conn.execute(text(
+                    f"UPDATE {led.schema}.ops_action SET state = 'done', result = 'accepted', "
+                    f"http_status = 200 WHERE action_id = '{AID2}'"))
+        deleted = await purge_older_than(maint, f"{led.schema}.ops_action", "created_at",
+                                         timedelta(seconds=0))
+        assert deleted == 1
+        async with maint.connect() as conn:  # 끝난 기록을 다시 쓰지도 못한다
+            await conn.execute(text(f"SELECT 1 FROM {led.schema}.ops_action"))
+    finally:
+        await maint.dispose()
+        await _exec_all(led.admin, [f'DROP OWNED BY "{mt}"', f'DROP ROLE "{mt}"'])
+    assert await _rows(led, "SELECT action_id::text, state FROM {s}.ops_action") == [
+        (AID2, "in_progress")]

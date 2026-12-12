@@ -577,11 +577,11 @@ class OpsFailureChainException(_Model):
 
     JSON 키는 `class`다(Python 필드는 `class_`). 직렬화는 `by_alias=True`(FastAPI 기본)."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
 
     level: Literal["exception"]
     class_: str = Field(alias="class")
-    message: str | None = None
+    message: str | None = Field(default=None, max_length=300)
     app_frame: str | None = None
     sqlstate: str | None = None
 
@@ -661,7 +661,7 @@ class OpsRunEvent(_Model):
     level: LogLevel
     step_key: str | None
     event: str
-    message: str | None = None
+    message: str | None = Field(default=None, max_length=2048)
 
 
 class OpsFailureAck(_Model):

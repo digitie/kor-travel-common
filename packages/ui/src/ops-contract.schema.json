@@ -999,6 +999,7 @@
         "message": {
           "anyOf": [
             {
+              "maxLength": 300,
               "type": "string"
             },
             {
@@ -3639,6 +3640,7 @@
         "message": {
           "anyOf": [
             {
+              "maxLength": 2048,
               "type": "string"
             },
             {

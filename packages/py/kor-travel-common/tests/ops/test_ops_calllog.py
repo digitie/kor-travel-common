@@ -290,11 +290,16 @@ async def test_record_is_fixed_when_body_completes_with_real_bytes() -> None:
         assert await response.aread() == b"abcd"
     (rec,) = sink.records
     assert rec["status"] == 200 and rec["bytes_in"] == 4 and rec["result_code"] is None
-    # 끝까지 읽지 않고 닫으면 BODY_INCOMPLETE
+    # 한 조각도 읽지 않고 닫으면 헤더 시점 기록(본문이 없던 HEAD·204와 같다)
     async with client.stream("GET", "https://h.test/ok"):
         pass
+    assert sink.records[-1]["result_code"] is None and sink.records[-1]["status"] == 200
+    # 일부만 읽고 닫으면 BODY_INCOMPLETE(실제 바이트)
+    async with client.stream("GET", "https://h.test/ok") as response:
+        async for _ in response.aiter_raw():
+            break
     assert sink.records[-1]["result_code"] == "BODY_INCOMPLETE"
-    assert sink.records[-1]["bytes_in"] == 0
+    assert sink.records[-1]["bytes_in"] == 2
 
 
 async def test_cancelled_calls_are_recorded() -> None:
@@ -322,3 +327,31 @@ async def test_cancelled_calls_are_recorded() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert sink.records[-1]["result_code"] == "CANCELLED"
+
+
+def test_unread_body_close_keeps_header_record_and_break_is_not_an_error() -> None:
+    """리뷰 F2·F4: 뒤 hook의 raise_for_status로 닫힌 500은 헤더 시점 기록, 반복 멈춤은 오류 아님."""
+    sink = ListSink()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, headers={"content-length": "4"}, stream=_ChunkBody())
+
+    client = instrument(httpx.Client(transport=httpx.MockTransport(handler)), target="t", sink=sink)
+    client.event_hooks["response"].append(lambda r: r.raise_for_status())
+    with pytest.raises(httpx.HTTPStatusError):
+        client.get("https://h.test/x")
+    rec = sink.records[-1]
+    assert (rec["status"], rec["result_code"], rec["bytes_in"]) == (500, None, 4)
+    ok = instrument(httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, stream=_ChunkBody()))), target="t", sink=sink)
+    with ok.stream("GET", "https://h.test/y") as response:
+        for _ in response.iter_raw():
+            break
+    rec = sink.records[-1]
+    assert rec["result_code"] == "BODY_INCOMPLETE" and rec["error_class"] is None
+
+
+class _ChunkBody(httpx.SyncByteStream):
+    def __iter__(self):
+        yield b"ab"
+        yield b"cd"

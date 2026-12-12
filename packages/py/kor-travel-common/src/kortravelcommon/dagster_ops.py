@@ -115,6 +115,7 @@ OPS_RUN_ACTION_NAMES: dict[RunAction, str] = {
 """운영 콘솔 동작 이름(설계 §4.9) — tier는 `ops.actions.DEFAULT_ACTION_TIERS`."""
 
 _CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})
+_IN_PROGRESS = frozenset({"QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING"})
 
 
 class RunControlError(RuntimeError):
@@ -209,13 +210,15 @@ def run_actions(status: str, *, can_terminate: bool, has_app_state: bool) -> tup
 
     - 정상 취소(`CANCEL`, Dagster `SAFE_TERMINATE`): 대기·실행 중이고 Dagster가 종료를 허락할 때.
       run worker에 종료 신호를 보내고 정리를 기다린다 — run은 `CANCELING`을 거쳐 `CANCELED`가 된다.
-    - 강제 종료(`FORCE_CANCEL`, `MARK_AS_CANCELED_IMMEDIATELY`): `CANCELING`에 머문 run만. worker
-      정리를 기다리지 않고 기록만 `CANCELED`로 바꾸므로 worker가 살아 있을 수 있다(tier 3).
+    - 강제 종료(`FORCE_CANCEL`, `MARK_AS_CANCELED_IMMEDIATELY`): 끝나지 않은 모든 run. 먼저 정상
+      취소를 쓰고, 그것이 멈추거나(`CANCELING`에 머묾) 실패했을 때(컨테이너가 이미 없는 좀비
+      `STARTED` — launcher가 종료를 거절한다) 쓴다. worker 정리를 기다리지 않고 기록만
+      `CANCELED`로 바꾸므로 worker가 살아 있을 수 있다(tier 3, 확인 문구).
     - 재실행(`REEXECUTE`): 앱 상태를 갖지 않는 실패 run 전체.
     """
-    if status in _CANCELABLE and can_terminate:
-        return (RunAction.CANCEL,)
-    if status == "CANCELING":
+    if status in _IN_PROGRESS:
+        if status in _CANCELABLE and can_terminate:
+            return (RunAction.CANCEL, RunAction.FORCE_CANCEL)
         return (RunAction.FORCE_CANCEL,)
     if status == "FAILURE" and not has_app_state:
         return (RunAction.REEXECUTE,)
@@ -228,15 +231,16 @@ def run_allowed_actions(
     """run 상세의 `allowed_actions`(설계 §4.3 `OpsAllowedAction` 모양) — 세 동작을 늘 싣고,
     지금 못 하는 것은 `disabled_reason`으로 보인다(목록에 없는 동작은 UI가 숨긴다).
 
-    사유 코드: `NOT_RUNNING`(취소 대상 아님), `NOT_CANCELING`(강제 종료는 `CANCELING`에서만),
-    `NOT_FAILED`·`APP_STATE`(재실행 불가). 역할 판정은 앱이 이 목록을 걸러서 한다.
+    사유 코드: `NOT_RUNNING`(끝난 run), `NOT_TERMINABLE`(진행 중이지만 Dagster가 정상 종료를
+    허락하지 않음 — 강제 종료를 쓴다), `NOT_FAILED`·`APP_STATE`(재실행 불가). 역할 판정은 앱이
+    이 목록을 걸러서 한다.
     """
     from .ops.actions import DEFAULT_ACTION_TIERS, force_terminate_phrase
 
     available = run_actions(status, can_terminate=can_terminate, has_app_state=has_app_state)
     reasons = {
-        RunAction.CANCEL: "NOT_RUNNING",
-        RunAction.FORCE_CANCEL: "NOT_CANCELING",
+        RunAction.CANCEL: "NOT_TERMINABLE" if status in _IN_PROGRESS else "NOT_RUNNING",
+        RunAction.FORCE_CANCEL: "NOT_RUNNING",
         RunAction.REEXECUTE: "APP_STATE" if status == "FAILURE" else "NOT_FAILED",
     }
     result: list[dict[str, object]] = []

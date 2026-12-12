@@ -54,16 +54,21 @@ async def purge_older_than(
         # 끝난 채 남은 시도(처리 프로세스가 죽은 뒤 아무도 조회하지 않음)는 먼저 unknown으로
         # 확정하고, 지우기는 완료(done) 행만 고른다 — 한 행 때문에 purge 전체가 실패하지 않는다.
         # 아직 lease 안인 오래된 시도는 그대로 둔다(다음 purge가 본다). 원장 이벤트는 내지 않는다.
-        async with engine.begin() as conn:
-            await conn.execute(
-                text(
-                    f"UPDATE {qualified} SET state = 'done', result = 'unknown', "
-                    "http_status = 202, lease_until = NULL, updated_at = now() "
-                    f"WHERE state = 'in_progress' AND lease_until < now() "
-                    f"AND {column} < now() - make_interval(secs => :k)"
-                ),
-                {"k": keep_secs},
-            )
+        finalize = text(
+            f"UPDATE {qualified} SET state = 'done', result = 'unknown', "
+            "http_status = 202, lease_until = NULL, updated_at = now() "
+            f"WHERE ctid = ANY(ARRAY(SELECT ctid FROM {qualified} "
+            "WHERE state = 'in_progress' AND lease_until < now() "
+            f"AND {column} < now() - make_interval(secs => :k) LIMIT :b))"
+        )
+        finalize_deadline = (
+            None if budget_seconds is None else time.monotonic() + budget_seconds / 2
+        )
+        while finalize_deadline is None or time.monotonic() < finalize_deadline:
+            async with engine.begin() as conn:  # 짧은 transaction으로 나눠 확정한다
+                n = (await conn.execute(finalize, {"k": keep_secs, "b": batch})).rowcount
+            if n < batch:
+                break
         sql = text(
             f"DELETE FROM {qualified} WHERE ctid = ANY(ARRAY("
             f"SELECT ctid FROM {qualified} WHERE state = 'done' "
