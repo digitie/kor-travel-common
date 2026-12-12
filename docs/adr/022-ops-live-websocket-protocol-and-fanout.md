@@ -19,9 +19,9 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 
 1. **프로토콜**: 앱 API(FastAPI)가 `WS {ops}/live`(하위 프로토콜 `kt-ops-live.v1`, JSON text frame)를 제공하고, 원장 topic과 휘발 topic을 구별하는 구독형 프로토콜을 쓴다. 같은 envelope의 REST polling 대체를 함께 둔다. 브라우저는 자기 앱에만 붙는다.
 2. **인증**: 관리자 세션을 가진 쪽(BFF 또는 API)이 짧은 1회용 HMAC ticket을 발급하고 브라우저는 `Sec-WebSocket-Protocol`로 보낸다. 서버는 accept 전에 `Origin`·서명·nonce 1회 사용(DB claim)을 확인하고 ticket을 응답에 되싣지 않는다. 연결 수명은 lease(15분)로 제한하고 재연결은 재개로 잇는다. Map의 ticket 모델을 이어받는다. ticket 발급기·검증기는 ADR-015의 인증 프리미티브로 별도 task에서 계약 시험과 함께 만든다.
-3. **이벤트 원천 = 앱 DB의 이벤트 원장(transactional outbox)**. 원장 topic의 이벤트는 앱 DB `ops_event`에 commit된 행만이다. 앱은 도메인 변경과 같은 transaction에서 공유 잠금 없는 pending 행과 transaction당 1행의 표식만 남기고, 표식의 `DEFERRABLE INITIALLY DEFERRED` constraint trigger가 commit 직전에 **counter 행 하나를 잠그고** 번호를 매겨 옮긴다. 번호 할당부터 commit까지가 그 행 잠금으로 직렬화되므로 **`seq` 순서 = commit 순서**이고, rollback된 변경은 이벤트가 없다. sequence 객체는 쓰지 않는다. WS·재개·polling 대체가 모두 이 원장 하나를 읽는다.
+3. **이벤트 원천 = 앱 DB의 이벤트 원장(transactional outbox)**. 원장 topic의 이벤트는 앱 DB `ops_event`에 commit된 행만이다. 앱은 도메인 변경과 같은 transaction에서 공유 잠금 없는 pending 행과 transaction당 1행의 표식만 남기고, 표식의 `DEFERRABLE INITIALLY DEFERRED` constraint trigger가 commit 직전에 **원장 advisory 잠금을 잡고 `CACHE 1` sequence로** 번호를 매겨 옮긴다. 번호 할당부터 commit까지가 그 잠금으로 직렬화되므로 **`seq` 순서 = commit 순서**이고, rollback된 변경은 이벤트가 없다. 공유 행 UPDATE(counter) 방식은 REPEATABLE READ 생산자를 40001로 실패시키므로 쓰지 않는다. WS·재개·polling 대체가 모두 이 원장 하나를 읽는다.
 4. **fan-out = 프로세스별 tail polling**. API 프로세스마다 tailer 하나가 원장 topic 구독자가 있을 때만 1초마다 `seq > high_water`를 읽어 프로세스 안 구독 색인으로 나눈다. 조회 수는 프로세스 수에 비례하고 연결·topic 수와 무관하다. LISTEN/NOTIFY와 Valkey pub/sub는 쓰지 않는다.
-5. **재개와 빈틈**: 클라이언트는 REST 스냅샷의 `live_cursor`(같은 DB snapshot에서 읽은 원장 high-water, 외부 원천 스냅샷이면 외부 원천보다 **먼저** 읽은 값) 또는 구독별 `delivered_through`를 `since`로 구독한다. 서버는 구독을 먼저 등록한 뒤 재전송하고(handoff 빈틈 없음), 삭제 경계 `purged_through`(seq 기준, 단조)보다 오래된 `since`나 재전송 상한 초과에는 `reset`을 보낸다. 서버가 보내지 못한 이벤트는 반드시 `reset`으로 알린다. 클라이언트는 `seq` 연속성을 검사하지 않는다.
+5. **재개와 빈틈**: 클라이언트는 REST 스냅샷의 `live_cursor`(같은 DB snapshot에서 읽은 원장 high-water, 외부 원천 스냅샷이면 외부 원천보다 **먼저** 읽은 값) 또는 구독별 `delivered_through`를 `since`로 구독한다. 서버는 구독을 먼저 등록한 뒤 재전송하고(handoff 빈틈 없음), 삭제 경계 `purged_through`(seq 기준, 단조, 삭제보다 먼저 올림)보다 오래된 `since`나 재전송 상한 초과에는 `reset`을 보낸다. 서버가 보내지 못한 이벤트는 반드시 `reset`으로 알린다. 클라이언트는 `seq` 연속성을 검사하지 않는다.
 6. **휘발 topic**: 호스트·컨테이너·run 실시간 지표와 Dagster run 로그 tail은 원장을 거치지 않는다(재개 없음, 최신 값만). 구독자가 있을 때만 만든다.
 7. **Dagster 이벤트 = 앱별 leader 브리지의 GraphQL polling**. 앱 API 프로세스 중 하나가 pooler를 거치지 않는 세션의 advisory lock으로 leader가 되고, 앱 코드 위치로 범위를 좁힌 명명 GraphQL operation으로 변화를 읽는다. Dagster의 cursor도 commit 순서가 아니므로 겹쳐 읽고 `dedupe_key`로 흡수한다. leader의 모든 쓰기는 epoch 검사와 한 transaction으로 묶어(fencing) 잠금을 잃은 옛 leader가 쓰지 못하게 한다.
 8. **common 몫**: 프로토콜 구현, ticket 발급기·검증기, 원장 DDL 생성기·tailer·leader 선출, 브리지 골격, `useOpsLive` 클라이언트를 common이 제공한다. 원장 표의 migration·무엇을 이벤트로 낼지·인증·비밀은 앱이 소유한다.
@@ -33,9 +33,10 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 | 대안 | 판정 | 이유 |
 |---|---|---|
 | Map 현행 유지(연결별 스냅샷 비교) | 기각 | 비용이 연결 × topic에 비례하고, 재개가 없어 1분마다 전체 재조회, Dagster 변화를 못 본다. "지금 상태"만 알아 단계 전이·로그 tail을 표현하지 못한다 |
-| Postgres LISTEN/NOTIFY로 이벤트 본문 전달 | 기각 | 내구성이 없어 끊긴 동안의 이벤트를 잃으므로 재개용 원장이 어차피 필요하다. 그 위에서 NOTIFY가 더하는 것은 지연 1초 단축뿐인데 프로세스마다 전용 연결·재연결 처리, payload 8000바이트 상한, NOTIFY commit의 instance 전역 직렬화가 따라온다(이 설계의 counter 잠금은 앱 DB 하나·이벤트를 내는 transaction에만 걸린다). 지연 목표가 엄격해지면 원장 위의 "깨우기 신호"로만 더한다 |
+| Postgres LISTEN/NOTIFY로 이벤트 본문 전달 | 기각 | 내구성이 없어 끊긴 동안의 이벤트를 잃으므로 재개용 원장이 어차피 필요하다. 그 위에서 NOTIFY가 더하는 것은 지연 1초 단축뿐인데 프로세스마다 전용 연결·재연결 처리, payload 8000바이트 상한, NOTIFY commit의 instance 전역 직렬화가 따라온다(이 설계의 원장 잠금은 앱 DB 하나·이벤트를 내는 transaction에만 걸린다). 지연 목표가 엄격해지면 원장 위의 "깨우기 신호"로만 더한다 |
 | Valkey pub/sub·Streams | 기각 | 공유 Valkey가 없어 새 상주 서비스가 n150에 생긴다. DB 변경과 발행이 한 transaction이 아니어서(이중 쓰기) commit되지 않은 변경의 이벤트·이벤트 없는 변경이 생긴다. pub/sub는 재개가 없고 Streams는 원장을 하나 더 두는 셈이다 |
 | 잠금 없는 sequence 원장 | 기각 | sequence는 할당 순서다(`CACHE`가 크면 더 어긋남). 늦게 commit한 작은 번호를 `seq > hw` reader가 건너뛰어 영구 누락한다 |
+| counter 행 UPDATE로 번호·잠금 | 기각 | 순서는 맞지만 공유 행 갱신이라 REPEATABLE READ·SERIALIZABLE 생산 transaction이 다른 생산자 commit 뒤 COMMIT에서 serialization failure(40001)로 실패한다 |
 | xid8 snapshot horizon(`pg_snapshot_xmin`) reader | 기각 | 올바르게 구현하면 누락은 없지만, 열린 transaction 하나가 그 뒤 모든 이벤트의 전달을 막는다 — 수십 분짜리 적재 transaction이 있는 이 제품군에서는 실시간 채널이 그동안 멈춘다. reader 구현도 더 어렵다 |
 | 표식 없이 `emit` 시점에 원장 잠금 | 기각 | 긴 적재 transaction이 원장 잠금을 수십 분 쥔다 — Map #1548과 같은 사고다 |
 | Dagster run status sensor로 이벤트 생산 | 기각 | n150 daemon·code server gRPC 부하를 늘리고(common `daemon_pool`의 존재 이유), tick 간격이 거칠며 step을 못 본다 |
@@ -46,7 +47,7 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 ## 결과
 
 - 실시간 정확성이 DB commit 의미에 묶인다. 화면이 보는 이벤트는 commit된 사실이고, 순서는 commit 순서다. 스냅샷 + `since` 구독으로 빈틈 없이 이어진다.
-- 이벤트를 내는 transaction은 commit 꼬리에서 counter 행 잠금으로 직렬화된다. 운영 이벤트 규모(초당 수 건 추정)에서는 무시할 수준으로 보지만 **측정 전이다**. P0 수용 기준에 잠금 보유·대기 p99·tail 조회·브리지 GraphQL 비용 실측과, 동시 commit 역전·긴 transaction·savepoint를 실제 PostgreSQL로 재현하는 통합 시험을 둔다. 측정이 기준을 넘으면 이 ADR을 다시 연다.
+- 이벤트를 내는 transaction은 commit 꼬리에서 원장 advisory 잠금으로 직렬화된다. 운영 이벤트 규모(초당 수 건 추정)에서는 무시할 수준으로 보지만 **측정 전이다**. P0 수용 기준에 잠금 보유·대기 p99·tail 조회·브리지 GraphQL 비용 실측과, 동시 commit 역전·긴 transaction·savepoint·REPEATABLE READ 생산자·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험(Map 긴 적재 transaction 포함)을 둔다. 측정이 기준을 넘으면 이 ADR을 다시 연다.
 - 원장 trigger를 `IMMEDIATE`로 바꾸는 `SET CONSTRAINTS ALL IMMEDIATE`와 원장을 쓰는 transaction의 2PC는 금지된다.
 - 각 앱 DB에 원장·표식·ticket claim·브리지 상태 표가 생긴다(앱 migration). 원장은 24시간 보존이다.
 - Map은 `/v1/ops/live`의 서버(연결별 폴링 → 원장 tail)와 클라이언트(재개·lease)를 바꾸고, `record_dagster_run_failure` sensor를 브리지로 대체한다. 공개 전이라 호환 계층을 두지 않는다.
