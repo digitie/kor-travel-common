@@ -1,3 +1,7 @@
+## 2026-12-12 — T-320a 종료
+
+ui 0.2.10·tokens 0.1.11·toast 0.1.10 발행 산출물(PR119)과 첫 소비자 guard 통과(Concierge #301)를 확인해 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md)를 닫았다. 다음 한 작업은 소비자 저장소의 guard ref 상향 PR 병합 확인이다(Common 변경 없음).
+
 ## 2026-12-12 — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324, 진행 중)
 
 [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md): `LogExplorer`·`CallExplorer`·`DependencyHealthList`·`RequestExplorer`·`RequestTimeline`과 계약 모델(추가만)을 PR #120으로 구현했다(2인 적대 리뷰 최종 두 PASS). 다음 한 작업은 병합 뒤 후속 F-1(레지스트리 `call`·임박·사유 코드 표, 앱 채택 P1 첫 PR 전)이다. 발행은 T-320a 이후 다음 ui 버전에 묶는다.

@@ -1,3 +1,8 @@
+## 2026-12-12 — T-320a 종료(ui 0.2.10·tokens 0.1.11·toast 0.1.10 발행 확인, 문서)
+
+- PR119가 main pack(source `060ee844`, artifact 16603492602)으로 catalog를 동결했고, Concierge #301(병합 `66b9fd0b`)이 새 tarball을 vendor한 채 frontend guard를 `02d08af8`(PR119 병합)로 호출해 PR check와 main push run 48957039850이 success였다. 수용 기준 셋을 모두 채워 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md)를 DONE으로 옮겼다.
+- 소비자 guard ref 상향(`e6f3d50f` → `02d08af8`)과 ui 0.2.10·tokens 0.1.11·toast 0.1.10·py dev8 정렬은 각 소비자 저장소 PR이 맡는다. 이 PR은 문서만 바꾼다.
+
 ## 2026-12-12 — 운영 콘솔 파이프라인 화면(T-323, `claude/ops-screens-pipeline`)
 
 - `@kor-travel/ui/ops`에 개요·Dagster 카탈로그·job 상세·실행 상세(간트·원인 사슬·정체 추정·이벤트 로그)·실패 알림·스케줄·데이터셋 신선도 화면 부품과 payload 타입(`ops-contract-pipeline.ts`)을 더했다. 조회·동작·링크는 앱 주입, 상태는 레지스트리만.
