@@ -1,9 +1,9 @@
 # ADR-023: 운영 콘솔을 위해 요청 ID·로그 레코드·호출 로그를 공통화한다(ADR-020 #7 재개방)
 
-- 상태: proposed — 소유자 승인 대기. 승인되면 [ADR-020](020-python-ui-scope-after-resurvey.md)을 `partially superseded by ADR-023`(#7의 request-id 보류 부분만)으로 바꾼다
+- 상태: proposed — 소유자 승인 대기. 승인되면 [ADR-020](020-python-ui-scope-after-resurvey.md)을 `partially superseded by ADR-023`(#7의 request-id 보류 부분과, 운영 표면 `{ops}` 한정의 #2·#9)으로 바꾼다
 - 날짜: 2026-12-12
 - 근거 문서: [공용 운영 콘솔 설계](../architecture/ops-console.md) §1·§9·§10·§11, [공통화 재조사·계획](../plan/commonization-plan-2026-11-17.md) K-23·K-24, [T-307](../tasks/T-307-request-id-and-metrics.md), [openapi](../standards/openapi.md) M4·M4.1
-- Supersedes: ADR-020 결정 표 #7의 "보류(request-id 미들웨어)" 부분만. #7의 "수락(로깅 설정은 저장소별)"과 #8(지표)·#9(오류 형식)·#11(재시도·circuit)은 그대로 둔다
+- Supersedes: ADR-020 결정 표 #7의 "보류(request-id 미들웨어)" 부분, 그리고 **운영 표면 `{ops}`에 한해** #2(응답 본문은 서비스별 계약)·#9(오류 형식은 앱별). #7의 "수락(로깅 설정은 저장소별)"·#8(지표)·#11(재시도·circuit)·#1(OpenAPI export CLI 보류)과, `{ops}` 밖 표면의 #2·#9는 그대로 둔다
 
 ## 컨텍스트
 
@@ -24,6 +24,7 @@ ADR-020 #7은 request-id 미들웨어를 "신뢰 정책(`trust_incoming`)과 길
 4. **아웃바운드 호출 로그 훅**은 관측만 한다. 재시도·circuit·timeout 정책은 넣지 않는다(ADR-020 #11 유지). 기록은 손실 허용(메모리 큐, 넘치면 버리고 셈)이어서 업무 호출을 느리게 하거나 실패시키지 않는다. PinVi `api_call_logging`을 이식 원천으로 한다.
 5. **가림 규칙은 common의 데이터 파일 하나가 정본**이다. Python이 적용하고 UI는 생성 사본을 쓰며 동등성 시험으로 drift를 막는다. 저장 전에 가린다(DB에 원문을 남기지 않는다). 앱은 키를 더할 수 있으나 뺄 수 없다.
 6. **보존**은 표마다 기본값을 두고(설계 문서 §11) 삭제는 common `purge_older_than`을 앱의 정비 job이 부른다.
+7. **운영 표면 `{ops}`는 다섯 앱이 공유하는 새 계약이다.** 경로 접미사·envelope(S1 + `live_cursor`·`sources`)·problem+json(M3 + `result`·`action_id`)·스키마가 앱마다 같다. 정본은 common `kortravelcommon.ops.models`의 Pydantic 모델이며, 각 앱 OpenAPI export가 그 모델을 그대로 포함하고 앱의 `gen:types`(S10)가 생성한다. common UI 타입은 같은 모델의 JSON Schema 스냅샷에서 생성하고 drift 시험을 둔다. 공유 OpenAPI export CLI(#1, C12)는 여전히 보류다 — 앱별 export·비교 규칙은 그대로이고 공유하는 것은 모델뿐이다. 그 결과 PinVi(`{error:{}}`)·geo v2처럼 `{ops}` 밖에서 다른 오류 형식을 쓰는 앱은 두 형식을 함께 갖는다. 이는 `{ops}`가 관리자 전용 신규 표면이라 받아들인다.
 
 ## 대안 검토
 
@@ -38,6 +39,7 @@ ADR-020 #7은 request-id 미들웨어를 "신뢰 정책(`trust_incoming`)과 길
 - 각 앱은 채택 때 자기 로그·호출 기록 표를 공통 레코드로 옮긴다(Map `system_log`·`api_call_log`, PinVi `api_call_log`, Geo `run_failure_alerts`는 실패 서명 표로). 같은 사실을 두 표에 두지 않는다.
 - Python 공통 패키지에 extra `ops`가 생긴다(FastAPI·httpx 의존은 그 extra 안). 기존 extra와 무관한 앱은 영향이 없다.
 - [openapi](../standards/openapi.md) M4의 "로그에 바인딩"이 공통 구현으로 강제 가능해진다.
+- 동작 멱등 키는 openapi S6(`Idempotency-Key`·`Idempotency-Replayed`·불일치 409)을 따른다. 소유자 요구의 "request_id"는 M3·S1의 `request_id`(HTTP 상관 키)와 이름이 겹쳐 응답에서 `action_id`라 부른다.
 
 ## 후속·적용 위치
 
