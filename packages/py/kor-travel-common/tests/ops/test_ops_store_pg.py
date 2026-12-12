@@ -308,4 +308,3 @@ async def test_rejected_after_lease_expiry_falls_back_to_unknown(led) -> None:
     assert await store.complete(actor="a", action_id=AID, token=b.token, result="rejected",
                                 http_status=422) is None
     assert (await store.get("a", AID)).result == "unknown"
-
