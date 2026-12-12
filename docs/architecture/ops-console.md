@@ -5,7 +5,7 @@
 - 결정 근거: [ADR-022](../adr/022-ops-live-websocket-protocol-and-fanout.md)(WS 실시간 채널·이벤트 원장·fan-out), [ADR-023](../adr/023-ops-telemetry-commonization-reopens-adr-020.md)(요청 ID·로그 레코드·호출 로그 공통화, ADR-020 #7 재개방)
 - 관련 정본: [openapi](../standards/openapi.md)(S1~S3·M3·M4·M7), [ux-guide](../standards/ux-guide.md)(UX-G5 tone·UX-G6 위험 작업·UX-G8.3 JSON), [ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md)(관리자 셸), [ADR-015](../adr/015-common-shared-systems-scope.md)(공용 시스템 범위)
 
-이 문서는 geo·map·transport·weather·pinvi 다섯 앱이 함께 쓰는 운영 콘솔의 화면 구조, 백엔드 계약, WebSocket 실시간 채널, common과 앱의 책임 경계, 단계별 채택 순서를 정한다. 소유자가 검토한 목업(운영 개요·Dagster 카탈로그·job 상세·실행 상세·실패 알림·스케줄·센서·데이터셋 신선도·자원·실시간 지표·API 호출·로그)이 화면 범위의 입력이고, 소유자 결정은 "WS 만들자"다. 서비스가 공개 전이라 호환보다 설계를 우선한다(정확성 → 단일 정본 → 단순성 → 보안 → 확장성 → 실측 성능 → 호환성). 이 문서는 "무엇을 만드는가"의 정본이고, "왜 그 방식인가"는 ADR-022·ADR-023이 답한다.
+이 문서는 geo·map·transport·weather·pinvi 다섯 앱이 함께 쓰는 운영 콘솔의 화면 구조, 백엔드 계약, WebSocket 실시간 채널, common과 앱의 책임 경계, 단계별 채택 순서를 정한다. 2026-12-12 소유자 결정으로 **kor-travel-concierge가 여섯 번째 채택 앱(P1)**으로 더해졌다 — 다섯 앱을 전제로 쓴 문장(공용 Telegram bot 등)은 concierge를 포함해 읽는다(§13 "P1 Concierge", §13.2). 소유자가 검토한 목업(운영 개요·Dagster 카탈로그·job 상세·실행 상세·실패 알림·스케줄·센서·데이터셋 신선도·자원·실시간 지표·API 호출·로그)이 화면 범위의 입력이고, 소유자 결정은 "WS 만들자"다. 서비스가 공개 전이라 호환보다 설계를 우선한다(정확성 → 단일 정본 → 단순성 → 보안 → 확장성 → 실측 성능 → 호환성). 이 문서는 "무엇을 만드는가"의 정본이고, "왜 그 방식인가"는 ADR-022·ADR-023이 답한다.
 
 ## 목차
 
@@ -56,7 +56,7 @@
 
 ### 1.3 다른 앱
 
-기준 커밋: pinvi `68806db0`, transport `bd46e0fd`, weather `2db11dad`, geo `e49590b`.
+기준 커밋: pinvi `68806db0`, transport `bd46e0fd`, weather `2db11dad`, geo `e49590b`, concierge `612c1cb`(2026-12-12 추가).
 
 | 앱 | 운영 자산 | 이 설계와의 관계 |
 |---|---|---|
@@ -72,6 +72,9 @@
 | Transport·Weather | 실행 상세는 진행 중·탭 보임일 때 5초 polling, 나머지 30~60초. WS·SSE 없음. Weather는 Valkey를 상세 상태 캐시로 씀 | |
 | Geo | `/v1/ops/dagster/{summary, runs/{id}, run-failures, runs/{id}/ack, runs/{id}/action}`. `allowed_actions: ["force-cancel","reexecute"]`(문자열 목록, `destructive_admin` 역할일 때만, common `run_actions` 판정), 확인 1단계, 클라이언트 request id 없음(서버 `uuid5` 고정 키). 실패 원장 `ops.run_failure_alerts`(run별, ack는 시각만·actor 없음) | `allowed_actions`를 객체 목록(tier·disabled_reason)으로 바꾸고 ack를 서명 단위로 옮긴다 |
 | Geo | 유일한 **SSE**: 작업·업로드 진행(`text/event-stream`, DB 2초 polling, 바뀔 때만) | 앱 확장 topic(`x.geo.*`)으로 옮길 수 있다(필수 아님) |
+| Concierge | **공용 Dagster plane**(Manager ADR-54)에 code location 하나(`ktc.dagster.definitions`, 저장소 `__repository__`). job 5개(`concierge_interactive`·`concierge_batch` — 도메인 큐 `crawl_runs` 행 하나를 claim해 run 하나, `concierge_source_scan`·`concierge_feature_exports`·`concierge_admin_region_refresh` — 유지보수), sensor 3개(`concierge_dispatch`·`concierge_recovery`·`concierge_maintenance`), schedule 없음. API는 Dagster SDK를 import하지 않고 `GET /admin/dagster/summary`가 GraphQL 한 문서를 `bounded_request`로 읽는다(화면 `/dagster`, common `DagsterOperations`) | 브리지는 공용 webserver에서 concierge code location만 읽는다. 업무 진행은 Dagster run이 아니라 `crawl_runs`(상태·단계 로그 JSON)가 정본이라 그 화면은 앱 확장 칸 |
+| Concierge | 관리자 화면: Next.js BFF가 세션(비밀번호 해시 로그인)을 쥐고 `/api/v1/[...path]`를 API로 중계(`KTC_ADMIN_PROXY_SECRET` + actor 헤더). API의 `/admin/*`는 BFF 전용, 공급 GET은 `X-API-Key` `read|admin` scope | ticket은 BFF가 발급(Map과 같은 모양) |
+| Concierge | 로그·호출: system 로그 표·요청 ID 미들웨어 없음(작업별 `crawl_runs` 단계 로그, `audit_logs`, 로그인 이벤트만). Prometheus `/metrics`(`ktc_*`). 아웃바운드: Gemini·DeepSeek는 **동기 `requests`**, YouTube Data API·geo REST·Dagster는 `httpx`, 장소·지오코딩은 `python-places-api`·`python-vworld-api` 클라이언트, RustFS는 `boto3`. ETL 호출 대부분은 API가 아니라 **Dagster run worker 프로세스**에서 난다 | `ops_call_log`는 run worker에도 sink가 있어야 한다. `requests` 호출은 hook이 없어 `build_call_record` + sink로 직접 기록 |
 | 모두 | API는 uvicorn **단일 프로세스**(gunicorn 없음). **LISTEN/NOTIFY 사용처 없음**. 요청 ID는 PinVi·Geo·Map이 `X-Request-ID`, Transport·Weather 콘솔은 자체 `requestId` | 지금은 프로세스당 tailer = 앱당 tailer 하나 |
 
 ### 1.4 플랫폼(Manager·공유 인프라)
@@ -907,6 +910,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | P0 공용 프리미티브 | common py `ops` extra(모델·cursor 코덱·원장 DDL·tailer·WS 라우터·ticket(ADR-015 프리미티브 — T-320에 포함, §5.2-7 예외)·signature·redaction·actions 골격·calllog·purge), ui 계약 타입·레지스트리·`useOpsLive`·`ActionButton`·`JsonModal` | 이 저장소 | 단위 시험(순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터), 동시 commit 역전·긴 transaction·savepoint rollback·REPEATABLE READ 생산자·RR 생산자 + 같은 `dedupe_key`·458형 deferred 잠금과의 교착·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험, **원장 잠금 보유·대기 p99·WAL fsync p99·브리지 catch-up 500 이벤트의 subtransaction 수·tail 조회 비용·브리지 GraphQL 비용 실측 기록**, 2인 리뷰 |
 | P1 Map | 기존 `/v1/ops/live` 교체(연결별 폴링 → 원장 tail, 재개·lease), 458 topic revision을 원장 이벤트로 대체하고 458 퇴역(ADR-065 receipt 재설계 포함), Dagster 브리지(`record_dagster_run_failure` sensor 대체), 실행 상세·실패 알림·로그 화면, 로그 cursor S3 | Map | 기존 topic 기능 회귀 없음, Dagster 실패가 WS로 온다, 라이브 e2e |
 | P1 PinVi | request timeline·debug logs·api_call_logging을 §9 레코드로, 공용 화면 채택 | PinVi | 타임라인이 PinVi → Map 호출을 잇는다 |
+| P1 Concierge | 데이터 평면(원장·로그·호출·요청 ID), `{ops}` REST·WS·브리지(공용 plane의 concierge code location), 공용 화면 채택 + `crawl_runs` 앱 확장 칸 (§13.2) | Concierge | Dagster 실패가 WS로 온다, LLM·YouTube 호출이 `ops_call_log`에 가려진 채 남는다, 라이브 e2e |
 | P2 Geo·Transport·Weather | 각 저장소의 Dagster 운영 화면·프록시를 공용 계약으로 | 다른 에이전트 | 아래 체크리스트 |
 | P3 지표 | n150 호스트 지표(외부 선행), procstat, 자원 화면 | Manager·앱 | PSI·디스크가 `unavailable` 아님 |
 
@@ -927,6 +931,19 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 13. 보존 job에 `purge_older_than` 등록.
 14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험.
 15. 라이브 e2e: 연결·재연결·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구.
+
+### 13.2 Concierge 채택 메모(2026-12-12 조사, concierge `origin/main` `612c1cb`)
+
+체크리스트(§13.1)를 concierge에 적용할 때 다른 앱과 다른 점만 적는다. 작업은 concierge `docs/tasks.md` T-221.
+
+- **DB 역할이 하나다.** 공용 instance의 `kor_travel_concierge` DATABASE를 앱 역할 `kor_travel_concierge_app` 하나가 소유·실행한다(migration 역할 = runtime 역할). §5.7 "권한 강제"(runtime은 `emit_event` EXECUTE만)는 역할이 갈리지 않아 DB 경계로는 강제되지 않는다 — 원장 표 직접 쓰기 금지는 코드 규칙 + CI grep으로만 지킨다. 역할 분리는 Manager db-init 변경이 필요한 별도 결정이며 채택을 막지 않는다. `ops_monitor`(§7.1)는 이 역할에 EXECUTE만 준다(모니터 역할 구성원 아님).
+- **원장 스키마는 `ops_console`**로 둔다(PinVi와 같은 이름 — 앱 업무 표와 섞지 않고 백업·보존을 따로 다룬다).
+- **호출 로그는 두 프로세스 종류에서 난다.** API 프로세스와 Dagster run worker(code-server 자식, op 하나 = 프로세스 하나) 각각에 `QueueCallSink`를 둔다. run worker의 sink는 run의 DB 연결 수명 안에서 시작·종료(flush)한다. Gemini·DeepSeek는 동기 `requests`라 `instrument()`가 걸리지 않으므로 호출 지점에서 `build_call_record`로 같은 모양을 낸다. 키는 URL query(`key=`)·헤더(`x-goog-api-key`·`Authorization`)에 있으므로 §10 가림이 그대로 잡는다 — 본문(프롬프트·자막)은 저장하지 않는다.
+- **`datasets` capability는 처음에 두지 않는다.** concierge에는 주기·SLA를 가진 데이터셋 레지스트리가 없다(`source_targets`의 스캔 주기는 사용자 입력 대상이지 데이터셋 신선도가 아니다). 필요해지면 앱 확장 칸으로 먼저 보인다.
+- **앱 확장 칸**: `crawl_runs` 작업 큐(상태·단계 로그·재시도·취소)는 기존 `/jobs` 화면을 `/ops/x/jobs`로 두고, 도메인 상태 변화는 앱 확장 topic `x.concierge.crawl_run`(같은 transaction `emit_event`)으로 낸다.
+- **ticket은 BFF가 발급**한다(세션이 Next BFF에 있다). API는 `KTC_ADMIN_PROXY_SECRET`과 별개의 ops live 비밀(32바이트 이상)을 BFF와 공유한다.
+- **Manager 몫**: registry `conc` target에 `ops_console` 블록(`app: concierge`, `api_service: kor-travel-concierge-api`, `admin_origin_env: KTDM_PROD_URL_CONCIERGE`, `database: kor_travel_concierge`, `runtime_roles: [kor_travel_concierge_app]`)과 그 DB의 `ops-monitor provision`. Manager 외부 선행 PR(#691) 병합 뒤 별도 작은 PR로 연다.
+- **배포**는 Manager `conc` target(n150)이며 Claude가 맡는다(소유자 결정 2026-12-12). PR마다 배포 메모를 남긴다.
 
 ## 14. 실패 모드
 
