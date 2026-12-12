@@ -1,3 +1,9 @@
+## 2026-12-12 — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324, `claude/ops-console-logs-calls-timeline`, PR #120)
+
+- py `ops.models`에 로그·타임라인·아웃바운드 집계·인바운드 요청·의존성 모델을 더하고(추가만) 스냅샷·생성 타입을 재생성했다. ui에 `LogExplorer`·`CallExplorer`(+표 셋·`QuotaBar`)·`DependencyHealthList`·`RequestExplorer`·`RequestTimeline`과 공용 부품을 더했다.
+- 파이프라인 화면 작업과 병행이라 task 번호는 T-323을 비우고 T-324를 썼다.
+- 검증(WSL, Node 22 — 정본 26.13.1이 없어 `npm ci --engine-strict=false`): `npm run check` 통과, vitest `ops-log-viewer`·`ops-explorer`·`ops-contract`·`ops-status` 41건 통과, eslint 대상 파일 clean. pytest `test_ops_primitives.py -k 'models or snapshot'` 3건(`--noconftest` — 루트 conftest가 dagster extra를 요구), ruff·mypy --strict(models.py) 통과. 전체 vitest·pytest는 CI가 판정한다.
+
 ## 2026-12-12 — T-320a 등록(ui 0.2.10 권장값·발행 산출물 불일치)
 
 - PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).

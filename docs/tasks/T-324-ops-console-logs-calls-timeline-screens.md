@@ -1,0 +1,56 @@
+# T-324 운영 콘솔 화면 — 로그·API 호출·요청 타임라인
+
+- 상태: IN_PROGRESS
+- 우선순위: P1
+- Gate: ui 타입·vitest, py 모델 단위·스냅샷 drift, 2인 리뷰
+- 선행: T-320
+- 외부 선행: 없음
+- 소유 저장소: kor-travel-common
+- 병렬: 파이프라인 화면(카탈로그·실행 상세·실패·스케줄) 작업과 병행 가능(파일 분리, barrel·계약 모델만 공유)
+
+[공용 운영 콘솔 설계](../architecture/ops-console.md) §3.1 9·10번 화면("API 호출"·"로그")의 공용 부품이다. §12의 `CallExplorer`·`LogExplorer`·`RequestTimeline`을 [T-320](T-320-ops-console-p0-primitives.md) 프리미티브(레지스트리·배지·`KstTime`·`FilterBar`·`CursorPager`·`JsonModal`·`useOpsLive`) 위에 만든다.
+
+## 고정 결정
+
+- 데이터 조회는 앱이 주입한다(`DagsterOperations` 방식). 부품은 그리기와 지역 상태(필터·cursor·일시정지)만 갖는다.
+- 상태 라벨·tone은 `ops-status.ts`만 쓴다(로그 수준 `log_level`, HTTP `http`, 원천·의존성 `source`, quota 소진 `flag`). enum 원문을 렌더하지 않는다.
+- 로그 message·타임라인 summary는 React text로만 그린다(§10). 행 JSON은 `JsonModal`이 한 번 더 가린다. URL은 표에 싣지 않는다.
+- 계약 정본은 `kortravelcommon.ops.models`(추가만)이고 UI 타입은 스냅샷에서 생성한다.
+- 실시간 tail은 첫 쪽에서만 맨 위에 더한다(목록은 최신순). 일시정지 중에는 끼우지 않고 대기 건수만 세며 보존 상한(기본 500)을 넘으면 오래된 줄부터 버리고 그 사실을 보인다.
+- `call.outbound` 분 집계를 구간 집계에 더하는 규칙은 앱마다 달라 부품이 하지 않는다. 앱이 `refreshKey`로 다시 읽는다.
+
+## 구현 범위
+
+1. py `ops.models`: `LogRecord`·`LogListData`·`TimelineItem`·`TimelineData`·`QuotaUsage`·`OutboundTargetStats`·`OutboundCallsData`·`InboundRequestRecord`·`DependencyStatus`.
+2. ui `ops-log-viewer`: `LogExplorer`, `createOpsLogTailFeed`·`logRecordFromLiveEvent`·`logTailFilter`·`matchesLogFilters`.
+3. ui `ops-call-tables`: `OutboundTargetTable`·`QuotaBar`(`quotaLevel`, 0.8 경고)·`OutboundCallTable`·`InboundRequestTable`·`CallExplorer`.
+4. ui `ops-dependency-health`: `DependencyHealthList`(모르는 값·해석 불가 시각 → 확인 불가, 오래된 `ok` → 오래됨), `mergeDependencyStatus`.
+5. ui `ops-request-explorer`: `RequestExplorer`·`isValidRequestId`(M4.1, Python `is_valid_request_id`와 같은 식).
+6. ui `ops-request-timeline`: `RequestTimeline`(시각순·앱 배지·종류 라벨·수준·앱별 `meta.sources` 띠·불완전 표시·시계 차이 안내).
+7. ui `ops-explorer-parts`: `OpsRefLink`(상대 경로·http(s)만 링크)·`OpsSourcesStrip`·`OpsJsonButton`·`useOpsCursorList`·`OpsListError`.
+
+## 범위 밖
+
+앱 채택(라우트·조회 함수·`useOpsLive` 연결, P1), 백엔드 `GET {ops}/logs`·`/calls/*`·`/timeline/*`·`/dependencies` 라우터, 분 집계 병합, 발행(ui 다음 버전은 T-320a 이후 별도).
+
+## 수용 기준
+
+- [x] 모델 단위 시험(KST 직렬화·수준 5단계·quota 범위·분류 코드)과 스냅샷 drift 시험 통과.
+- [x] 부품 vitest: 렌더·레지스트리 tone·일시정지/재개 대기·quota 경계·원천 띠·텍스트 렌더(HTML 주입 없음)·cursor 콜백.
+- [ ] 2인 적대 리뷰와 disposition.
+
+## 검증 명령
+
+```bash
+npm run check
+cd packages/ui && npx vitest run test/ops-log-viewer.test.tsx test/ops-explorer.test.tsx test/ops-contract.test.ts
+cd packages/py/kor-travel-common && uv run pytest -q tests/ops/test_ops_primitives.py
+```
+
+## evidence
+
+PR #120 본문과 [journal](../journal.md).
+
+## rollback·release 차단 조건
+
+- 추가만 하는 변경. `git revert` 1회.
