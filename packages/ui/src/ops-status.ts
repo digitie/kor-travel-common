@@ -204,9 +204,9 @@ export function opsStatus(domain: OpsStatusDomain, value: string | null | undefi
 export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   FORBIDDEN: "권한이 없습니다.",
   RUN_NOT_FINISHED: "실행이 아직 끝나지 않았습니다.",
-  RUN_NOT_ACTIVE: "실행 중인 작업에만 적용할 수 있습니다.",
+  RUN_NOT_ACTIVE: "현재 실행 상태에서는 정상 취소할 수 없습니다.",
   RUN_NOT_FAILED: "실패한 실행만 재실행할 수 있습니다.",
-  PARTIAL_SELECTION: "일부 단계만 선택한 실행은 이 화면에서 재실행할 수 없습니다.",
+  PARTIAL_SELECTION: "이 화면에서는 원래 실행 범위를 유지해 재실행할 수 없습니다.",
   APP_STATE_RUN: "해당 작업의 관리 화면에서 다시 실행해 주세요.",
   ALREADY_ACKED: "이미 확인한 실패입니다.",
   ALREADY_REEXECUTED: "이미 재실행을 요청했습니다.",
