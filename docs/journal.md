@@ -2,6 +2,12 @@
 
 - PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).
 
+## 2026-12-12 — py 0.1.0.dev8 발행·ui 0.2.10 catalog 동결
+
+- `py-v0.1.0.dev8`(tag object d1df9b8 → 060ee844b6e57db68b17a32344201e41b9316315, packageTree a2344e4, pre-release)를 발행했다. dev7(088fa94)이 P0b 병합 전에 발행돼 같은 버전 재발행 금지로 dev8이다. python-package(3.11·3.13·ops-postgres) success(run 48943277245). uv 0.11.21·python:3.13로 두 번 빌드해 바이트 일치(wheel `50b77b84…e376`, sdist `a5dab41c…cda9`), 재다운로드 `sha256sum -c` OK.
+- 같은 소스의 main pack artifact 16603492602로 ui 0.2.10·tokens 0.1.11·toast 0.1.10 catalog(`frontend-artifacts.json`)를 동결했다. SRI·SHA256·package metadata·고지 동봉 확인.
+- NOT_RUN: consumer-smoke(채택 PR의 각 저장소 CI가 맡는다).
+
 ## 2026-12-12 — 운영 콘솔 P0b(T-322, `claude/ops-console-p0b`, PR #116)
 
 - `RequestIdMiddleware`(M4.1·peer 판정 trust), `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL, `ActionStore`(멱등·lease 만료 unknown·rejected 미저장·actor 격리·원장 `action` 원자), `OpsLogHandler`(가림·`log.tail` 같은 transaction), `RequestLogMiddleware`(표본·route 템플릿·HMAC client). ticket ADR-015 처분을 T-312에 기록.

@@ -1,4 +1,6 @@
-## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 미발행
+## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
+
+태그 `py-v0.1.0.dev8`(소스 `060ee844b6e57db68b17a32344201e41b9316315`, PR116 병합). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev8.md)에 있다. 같은 소스로 ui 0.2.10·tokens 0.1.11·toast 0.1.10 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.10-catalog.md)).
 
 py 0.1.0.dev7(088fa94)은 P0b 병합 전에 발행됐다. 같은 버전을 다시 발행하지 않으므로 P0b는 dev8이다. ui·tokens·toast 변경은 없다.
 
@@ -18,7 +20,7 @@ py 0.1.0.dev7(088fa94)은 P0b 병합 전에 발행됐다. 같은 버전을 다�
 
 - Map·PinVi(P1): migration에 `store_upgrade_sql(LedgerConfig(..., maintenance_roles=(정비 역할,)))`(runtime 역할과 겹치면 안 된다), `RequestIdMiddleware`(믿을 peer만 `trust_incoming`)·`RequestLogMiddleware`·`OpsLogHandler` 등록, 동작 처리기에 `ActionStore(fingerprint_key=앱 비밀)`.
 
-## py 0.1.0.dev7 · ui 0.2.10 — 운영 콘솔 P0 공용 프리미티브(T-320) + heartbeat check 재시작 고리 수정 — py 2026-12-12 발행(ui 0.2.10 미발행)
+## py 0.1.0.dev7 · ui 0.2.10 — 운영 콘솔 P0 공용 프리미티브(T-320) + heartbeat check 재시작 고리 수정 — py 2026-12-12 발행, ui 0.2.10 catalog 2026-12-12 동결(060ee84)
 
 태그 `py-v0.1.0.dev7`(소스 `088fa9450471b5317580f0c23139633115a1728e`, PR115 병합 — PR114 포함). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev7.md)에 있다. ui 0.2.10 발행은 별도다.
 
