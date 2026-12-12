@@ -65,8 +65,8 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 ### 3.2 열린 PR — 이어서 할 일 (순서대로)
 
 1. #123 병합·dev9 통합 릴리스: **완료**(#128, 위 §3.1).
-2. **#124** (T-320a 종료 문서): dev9 기록(#128) 병합 뒤 main과 맞춰 정리·머지(문서).
-3. **후속 PR (아직 없음 — 새로 연다)**, 끝나면 다음 릴리스(dev10/ui patch):
+2. #124(T-320a 종료 문서): **완료**(병합 `235f84f9`).
+3. **후속 PR #129** (`claude/ops-console-followup`, draft — 진행 상태는 PR 본문 "현재 상태 / 남은 일"), 끝나면 다음 릴리스(py 0.1.0.dev10 · ui 0.2.12):
    - 정상 취소 `run.cancel`(Dagster SAFE_TERMINATE, tier 2) — 강제 종료 `run.force_terminate`(tier 3) 옆.
    - `ActionStore`에 `unknown` 재조회 확정 전용 메서드(감사 모양이 recover와 구분).
    - #122 잔여: run-strip 링크 히트 영역 ≥24px(패딩), job 키·code location 없는 센서의 조작 상태 공유 방지
