@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CallExplorer, InboundRequestTable, OutboundCallTable, OutboundTargetTable, QuotaBar } from "../src/ops-call-tables";
-import type { CallRecord, DependencyStatus, InboundRequestRecord, OutboundTargetStats, TimelineItem } from "../src/ops-contract.gen";
+import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOutboundTargetStats, OpsTimelineItem } from "../src/ops-contract.gen";
 import { DependencyHealthList } from "../src/ops-dependency-health";
 import { compareSeq, dependencyStatusFromLiveEvent, effectiveDependencyStatus, formatErrorRate, isSafeOpsHref, isValidRequestId,
   mergeDependencyStatus, quotaLevel, sortTimelineItems } from "../src/ops-explorer-model";
@@ -13,7 +13,7 @@ import { RequestTimeline } from "../src/ops-request-timeline";
 
 const AT = "2026-12-12T10:00:00.000+09:00";
 
-const call = (id: string, extra: Partial<CallRecord> = {}): CallRecord => ({
+const call = (id: string, extra: Partial<OpsCallRecord> = {}): OpsCallRecord => ({
   call_id: id, direction: "outbound", target: "data-go-kr", operation: "getVilageFcst", method: "GET",
   url: "https://api.test/VilageFcst?serviceKey=SECRET123&nx=60", status: 200, result_code: "00", duration_ms: 812,
   attempt: 1, started_at: AT, ended_at: AT, request_id: "req-1", run_id: null, ...extra,
@@ -64,7 +64,7 @@ describe("quota 막대", () => {
 describe("호출 표", () => {
   it("집계 표: 오류율·p95·quota, 대상 선택", () => {
     const onSelect = vi.fn();
-    const targets: OutboundTargetStats[] = [
+    const targets: OpsOutboundTargetStats[] = [
       { target: "data-go-kr", calls: 100, errors: 5, p95_ms: 1500, quota: { used: 9500, limit: 10000 }, quota_exhausted: false },
       { target: "vworld", calls: 0, errors: 0, p95_ms: null, quota: null },
     ];
@@ -96,7 +96,7 @@ describe("호출 표", () => {
   });
 
   it("인바운드 표: route·상태·오류 코드·요청 링크", () => {
-    const rows: InboundRequestRecord[] = [{ request_log_id: "q1", request_id: "r-9", at: AT, method: "POST", route: "/v1/ops/actions",
+    const rows: OpsInboundRequestRecord[] = [{ request_log_id: "q1", request_id: "r-9", at: AT, method: "POST", route: "/v1/ops/actions",
       status: 409, duration_ms: 12, actor: "u_1", error_code: "IDEMPOTENCY_IN_PROGRESS" }];
     const { container } = render(<InboundRequestTable requests={rows} requestHref={(id) => `/t/${id}`} />);
     expect(container.textContent).toContain("POST /v1/ops/actions");
@@ -151,11 +151,11 @@ describe("의존성 상태", () => {
     expect(effectiveDependencyStatus({ status: "ok", checked_at: AT }, now)).toBe("ok");
     expect(effectiveDependencyStatus({ status: "ok", checked_at: AT }, now, 60_000)).toBe("stale");
     expect(effectiveDependencyStatus({ status: "ok", checked_at: "2026-12-12 10:00" }, now)).toBe("unavailable");
-    expect(effectiveDependencyStatus({ status: "unknown" as DependencyStatus["status"], checked_at: AT }, now)).toBe("unavailable");
+    expect(effectiveDependencyStatus({ status: "unknown" as OpsDependencyStatus["status"], checked_at: AT }, now)).toBe("unavailable");
   });
 
   it("목록은 확인 불가 → 오래됨 → 정상 순, source domain 라벨·tone", () => {
-    const items: DependencyStatus[] = [
+    const items: OpsDependencyStatus[] = [
       { name: "a-ok", status: "ok", checked_at: "2026-12-12T10:09:50.000+09:00" },
       { name: "b-old", status: "ok", checked_at: AT },
       { name: "c-down", status: "unavailable", checked_at: AT, reason: "TIMEOUT" },
@@ -170,7 +170,7 @@ describe("의존성 상태", () => {
   });
 
   it("이벤트 병합은 더 늦은 확인만 반영한다", () => {
-    const items: DependencyStatus[] = [{ name: "geo", status: "ok", checked_at: "2026-12-12T10:05:00.000+09:00" }];
+    const items: OpsDependencyStatus[] = [{ name: "geo", status: "ok", checked_at: "2026-12-12T10:05:00.000+09:00" }];
     const older = dependencyStatusFromLiveEvent({ data: { name: "geo", status: "unavailable", checked_at: AT } })!;
     expect(mergeDependencyStatus(items, older)).toBe(items); // 바뀌지 않으면 같은 배열
     const newer = { ...older, checked_at: "2026-12-12T10:06:00.000+09:00" };
@@ -209,7 +209,7 @@ describe("요청 탐색기", () => {
 });
 
 describe("요청 타임라인", () => {
-  const items: TimelineItem[] = [
+  const items: OpsTimelineItem[] = [
     { at: "2026-12-12T10:00:01.500+09:00", app: "geo", kind: "log", ref: "l_1", summary: "<script>alert(1)</script>", level: "ERROR" },
     { at: "2026-12-12T10:00:00.000+09:00", app: "pinvi", kind: "request", ref: "req-1", summary: "POST /trips" },
     { at: "2026-12-12T10:00:00.300+09:00", app: "pinvi", kind: "call", ref: "c_1", summary: "GET geo /v2/reverse" },

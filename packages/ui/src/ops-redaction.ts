@@ -128,8 +128,38 @@ export function isInfraIpv4(text: string): boolean {
   return value !== null && infraCidrs.some(([net, size]) => value >= net && value < net + size);
 }
 
+/** 싼 사전 검사(Python `_Pattern.applies`와 같다): `requires` 문자열이 없으면 정규식을 돌리지 않는다. */
+function applies(p: CompiledPattern, text: string): boolean {
+  if (p.requires.length === 0) return true;
+  const hay = p.fold ? text.toLowerCase() : text;
+  return p.requires.some((r) => hay.includes(r));
+}
+const templateGroup = /\{([0-9])\}/g;
+
+/** 키 이름이 비밀을 담는 이름인가(소문자·`-`·`_` 제거 뒤 부분 문자열/정확 일치, 계약 허용 키 제외). */
+export function isSensitiveKey(key: string): boolean {
+  const norm = normalizeKey(key);
+  if (allowKeys.has(norm)) return false;
+  return exactKeys.has(norm) || substrings.some((s) => norm.includes(s));
+}
+
+function isSensitiveParam(name: string, value: string): boolean {
+  const norm = normalizeKey(unquotePlus(name));
+  // 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
+  if (queryExact.has(norm) || exactKeys.has(norm) || substrings.some((s) => norm.includes(s))) return true;
+  return value.length >= opaqueMin && opaqueValue.test(value);
+}
+
+function redactPairs(part: string): string {
+  return part.split("&").map((pair) => {
+    const [name, sep, value] = partition(pair, "=");
+    return sep && isSensitiveParam(name, value) ? `${name}=${rules.replacement}` : pair;
+  }).join("&");
+}
+
 const hostRun = /^(?:\[[0-9A-Fa-f:.]*\]|[A-Za-z0-9._~%-]*)/u;
 const portRun = /^:[0-9]{1,5}/u;
+const queryChars = /[?#=]/u; // ':' 없이 이것이 섞인 '@' 앞은 userinfo가 아니라 query다
 const schemeRe = /^[A-Za-z][A-Za-z0-9+.-]{0,31}$/u;
 const numericHost = /^(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}$/u;
 
@@ -161,7 +191,7 @@ export function redactUrl(url: string): string {
   let prefix = "";
   if (at >= 0) {
     const userinfo = segment.slice(0, at);
-    if (userinfo.includes(":") || ![..."?#="].some((c) => userinfo.includes(c))) {
+    if (userinfo.includes(":") || !queryChars.test(userinfo)) {
       prefix = `${rules.url_userinfo_placeholder}@`;
       rest = rest.slice(at + 1);
     }

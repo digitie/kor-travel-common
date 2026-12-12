@@ -9,7 +9,7 @@
 "use client";
 
 import * as React from "react";
-import type { LiveEvent, LivePollData } from "./ops-contract.gen.js";
+import type { OpsLiveEvent, OpsLivePollData } from "./ops-contract.gen.js";
 import { OpsLiveClient, type OpsLiveResume, type OpsLiveSubscription } from "./ops-live-client.js";
 import type { OpsLiveState } from "./ops-status.js";
 
@@ -19,10 +19,10 @@ export type UseOpsLiveOptions = {
   /** BFF·API에서 1회용 ticket을 받는다(`issueOpsTicket` 서버 쪽). 연결마다 부른다. */
   getTicket: () => Promise<string>;
   subs: readonly OpsLiveSubscription[];
-  onEvent: (name: string, event: LiveEvent) => void;
+  onEvent: (name: string, event: OpsLiveEvent) => void;
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
   /** polling 대체(`GET {ops}/live/events?subs=<인자>`). */
-  poll?: (subsParam: string) => Promise<LivePollData>;
+  poll?: (subsParam: string) => Promise<OpsLivePollData>;
   enabled?: boolean;
 };
 
@@ -43,7 +43,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
   const clientRef = React.useRef<OpsLiveClient | null>(null);
 
   const getTicket = React.useEffectEvent(() => options.getTicket());
-  const onEvent = React.useEffectEvent((name: string, event: LiveEvent) => options.onEvent(name, event));
+  const onEvent = React.useEffectEvent((name: string, event: OpsLiveEvent) => options.onEvent(name, event));
   const onReset = React.useEffectEvent((name: string, reason: string, resume: OpsLiveResume) => options.onReset(name, reason, resume));
   const poll = React.useEffectEvent((param: string) => {
     if (!options.poll) return Promise.reject(new Error("poll 없음"));

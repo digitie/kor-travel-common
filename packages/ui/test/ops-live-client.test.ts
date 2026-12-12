@@ -3,7 +3,7 @@
 // @vitest-environment node
 // 실시간 채널 클라이언트 프로토콜(설계 §5.3~§5.10)을 가짜 WebSocket·가짜 timer로 시험한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LivePollData } from "../src/ops-contract";
+import type { OpsLivePollData } from "../src/ops-contract";
 import { OpsLiveClient, type OpsLiveClientOptions, type OpsLiveDocument, type OpsLiveSocket } from "../src/ops-live-client";
 
 type Frame = Record<string, unknown> & { type: string };
@@ -173,8 +173,8 @@ describe("연결·구독", () => {
   it("ledger_id가 바뀌면 원장 구독을 모두 reset으로 다루고 dedupe 기억을 버린다", async () => {
     const { events, resets } = await connected();
     last().receive(event("runs#1", "k1", "500"));
-    last().serverClose(1006);
-    await advance(500);
+    last().serverClose(1006); // 프레임을 받은 연결의 1006 = 서버 재시작 → jitter(random .5 → 2.5초) 뒤
+    await advance(5_000);
     last().open();
     last().receive(hello("L2"));
     expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "ledger_changed"]]);
@@ -254,7 +254,7 @@ describe("구독 거절·원장 구독 대기·원장 식별", () => {
   });
 
   it("poll 응답의 ledger_id가 바뀌면 그 응답의 이벤트를 버리고 reset으로 다룬다", async () => {
-    const replies: LivePollData[] = [];
+    const replies: OpsLivePollData[] = [];
     const poll = vi.fn(async () => replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L2" });
     const { client, events, resets } = setup({ poll });
     client.start();
@@ -389,7 +389,7 @@ describe("polling 대체", () => {
 
   it("연속 3회 실패하면 poll()로 같은 규칙을 적용하고 30초마다 WS를 다시 시도한다", async () => {
     const params: string[] = [];
-    const replies: LivePollData[] = [];
+    const replies: OpsLivePollData[] = [];
     const poll = vi.fn(async (param: string) => {
       params.push(param);
       return replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L1" };

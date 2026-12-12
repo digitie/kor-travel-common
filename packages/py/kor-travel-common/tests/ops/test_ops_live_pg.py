@@ -502,7 +502,7 @@ def test_no_topic_scope_closes_4403_and_openapi_documents_routes(led) -> None:
         spec = client.get("/openapi.json").json()
         poll = spec["paths"]["/v1/ops/live/events"]["get"]["responses"]
         assert {"200", "403", "422"} <= set(poll)
-        assert "LiveTicket" in json.dumps(spec)
+        assert "OpsLiveTicket" in json.dumps(spec)
         r = client.get("/v1/ops/live/events")  # subs 없음도 problem+json
         assert r.status_code == 422 and r.json()["code"] == "BAD_SUBS"
 

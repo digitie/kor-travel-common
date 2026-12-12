@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 로그·호출·타임라인 화면의 순수 함수와 상수(설계 §4.8·§5.4·§9.1·§9.3). "use client"가 없어 서버 컴포넌트에서도
 // 쓴다(예: 경로 매개변수 `isValidRequestId` 검사). 그리는 부품은 ops-log-viewer·ops-call-tables 등에 있다.
-import type { DependencyStatus, LiveEvent, LogRecord, QuotaUsage, SourceStatus, TimelineItem } from "./ops-contract.gen.js";
+import type { OpsDependencyStatus, OpsLiveEvent, OpsLogRecord, OpsQuotaUsage, OpsSourceStatus, OpsTimelineItem } from "./ops-contract.gen.js";
 import { toKstDate } from "./ops-time-format.js";
 
 // 교차 링크 ------------------------------------------------------------------------
@@ -16,7 +16,7 @@ export function isSafeOpsHref(href: string | null | undefined): href is string {
 }
 
 /** 원천 하나라도 `ok`가 아니면 결과가 불완전하다(§2.1-3). */
-export function isPartialSources(sources: readonly SourceStatus[] | null | undefined): boolean {
+export function isPartialSources(sources: readonly OpsSourceStatus[] | null | undefined): boolean {
   return Boolean(sources?.some((source) => source.status !== "ok"));
 }
 
@@ -42,8 +42,8 @@ export function isValidRequestId(value: unknown): value is string {
 
 // 로그(§4.8·§5.4 `log.tail`) -------------------------------------------------------
 
-export type OpsLogSource = LogRecord["source"];
-export type OpsLogLevel = LogRecord["level"];
+export type OpsLogSource = OpsLogRecord["source"];
+export type OpsLogLevel = OpsLogRecord["level"];
 
 export const OPS_LOG_SOURCES: readonly OpsLogSource[] = ["system", "run", "audit", "request"];
 export const OPS_LOG_LEVELS: readonly OpsLogLevel[] = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
@@ -62,7 +62,7 @@ export const OPS_LOG_LIVE_MAX_ROWS = 500;
 export type OpsLogFilters = { source: OpsLogSource; min_level?: OpsLogLevel; q?: string };
 
 /** 실시간 줄 하나와 그 원장 seq(재생·스냅샷 경계 판정용, 없으면 null). */
-export type OpsLiveLogLine = { record: LogRecord; seq: string | null };
+export type OpsLiveLogLine = { record: OpsLogRecord; seq: string | null };
 
 /** 실시간 줄 공급원. `subscribe`는 해제 함수를 돌려준다. */
 export type OpsLogLiveFeed = {
@@ -81,8 +81,8 @@ export function isOpsLogSource(value: unknown): value is OpsLogSource {
 
 const optionalText = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
-/** `log.tail` 이벤트 `data` → `LogRecord`. 모양이 맞지 않으면 null(그리지 않는다). */
-export function logRecordFromLiveEvent(event: Pick<LiveEvent, "data">): LogRecord | null {
+/** `log.tail` 이벤트 `data` → `OpsLogRecord`. 모양이 맞지 않으면 null(그리지 않는다). */
+export function logRecordFromLiveEvent(event: Pick<OpsLiveEvent, "data">): OpsLogRecord | null {
   const data = event.data;
   if (!data || typeof data !== "object") return null;
   const { log_id, source, level, at, message, detail } = data as Record<string, unknown>;
@@ -105,7 +105,7 @@ export function logRecordFromLiveEvent(event: Pick<LiveEvent, "data">): LogRecor
  * 이벤트를 무시하고 envelope `seq`를 함께 넘긴다. 화면 수명 동안 하나를 유지한다
  * (`React.useState(() => createOpsLogTailFeed())`).
  */
-export function createOpsLogTailFeed(): OpsLogLiveFeed & { push: (event: LiveEvent) => void } {
+export function createOpsLogTailFeed(): OpsLogLiveFeed & { push: (event: OpsLiveEvent) => void } {
   const listeners = new Set<(line: OpsLiveLogLine) => void>();
   return {
     subscribe(listener) {
@@ -133,7 +133,7 @@ export function logTailFilter(filters: Pick<OpsLogFilters, "source" | "min_level
  * 실시간 줄이 지금 필터에 맞는가. `q`는 message·event·logger 부분 문자열(대소문자 무시)로 근사한다 —
  * 서버 검색과 다를 수 있어, 정확한 결과는 첫 쪽을 다시 읽어 얻는다.
  */
-export function matchesLogFilters(record: LogRecord, filters: OpsLogFilters): boolean {
+export function matchesLogFilters(record: OpsLogRecord, filters: OpsLogFilters): boolean {
   if (record.source !== filters.source) return false;
   if (filters.min_level && LEVEL_RANK[record.level] < LEVEL_RANK[filters.min_level]) return false;
   const q = filters.q?.trim().toLocaleLowerCase("ko-KR");
@@ -149,7 +149,7 @@ export const OPS_QUOTA_WARNING_RATIO = 0.8;
 export type OpsQuotaLevel = "normal" | "near" | "exhausted" | "unknown";
 
 /** quota 상태. 서버 플래그(`quota_exhausted`)가 우선이고, 없으면 사용량 비율로 `near`·`exhausted`를 고른다. */
-export function quotaLevel(quota: QuotaUsage | null | undefined, exhausted = false): OpsQuotaLevel {
+export function quotaLevel(quota: OpsQuotaUsage | null | undefined, exhausted = false): OpsQuotaLevel {
   if (exhausted) return "exhausted";
   if (!quota || !Number.isFinite(quota.used) || !Number.isFinite(quota.limit) || quota.limit <= 0 || quota.used < 0) return "unknown";
   const ratio = quota.used / quota.limit;
@@ -167,7 +167,7 @@ export function formatErrorRate(errors: number, calls: number): string {
 
 // 의존성(§5.4 `dependency.health`) -------------------------------------------------
 
-export type OpsDependencyState = DependencyStatus["status"];
+export type OpsDependencyState = OpsDependencyStatus["status"];
 
 const KNOWN_DEPENDENCY: readonly OpsDependencyState[] = ["ok", "stale", "unavailable"];
 
@@ -179,7 +179,7 @@ export function isKnownDependencyState(value: unknown): value is OpsDependencySt
  * 화면에 보일 상태. 서버 값이 레지스트리 밖이거나 `checked_at`을 해석할 수 없으면 `unavailable`,
  * `staleAfterMs`와 기준 시각이 있고 `ok`의 확인 시각이 그보다 오래됐으면 `stale`이다.
  */
-export function effectiveDependencyStatus(item: Pick<DependencyStatus, "status" | "checked_at">, now: number | null,
+export function effectiveDependencyStatus(item: Pick<OpsDependencyStatus, "status" | "checked_at">, now: number | null,
   staleAfterMs?: number): OpsDependencyState {
   const checked = toKstDate(item.checked_at);
   if (!isKnownDependencyState(item.status) || !checked) return "unavailable";
@@ -187,8 +187,8 @@ export function effectiveDependencyStatus(item: Pick<DependencyStatus, "status" 
   return item.status;
 }
 
-/** `dependency.health` 이벤트 `data` → `DependencyStatus`. 모양이 맞지 않으면 null. */
-export function dependencyStatusFromLiveEvent(event: Pick<LiveEvent, "data">): DependencyStatus | null {
+/** `dependency.health` 이벤트 `data` → `OpsDependencyStatus`. 모양이 맞지 않으면 null. */
+export function dependencyStatusFromLiveEvent(event: Pick<OpsLiveEvent, "data">): OpsDependencyStatus | null {
   const { name, status, checked_at, reason } = (event.data ?? {}) as Record<string, unknown>;
   if (typeof name !== "string" || !name || typeof status !== "string" || typeof checked_at !== "string") return null;
   return { name, status: status as OpsDependencyState, checked_at, reason: typeof reason === "string" ? reason : null };
@@ -198,7 +198,7 @@ export function dependencyStatusFromLiveEvent(event: Pick<LiveEvent, "data">): D
  * 목록에 이벤트 하나를 반영한다. 같은 이름이면 확인 시각이 더 늦을 때만 바꾸고, 없던 이름은 끝에 더한다.
  * 바뀌지 않으면 받은 배열을 그대로 돌려준다(memo 유지).
  */
-export function mergeDependencyStatus(items: readonly DependencyStatus[], next: DependencyStatus): readonly DependencyStatus[] {
+export function mergeDependencyStatus(items: readonly OpsDependencyStatus[], next: OpsDependencyStatus): readonly OpsDependencyStatus[] {
   const index = items.findIndex((item) => item.name === next.name);
   if (index < 0) return [...items, next];
   const prevAt = toKstDate(items[index]?.checked_at)?.getTime() ?? Number.NEGATIVE_INFINITY;
@@ -209,7 +209,7 @@ export function mergeDependencyStatus(items: readonly DependencyStatus[], next: 
 
 // 타임라인(§4.8·§9.3) --------------------------------------------------------------
 
-export type OpsTimelineKind = TimelineItem["kind"];
+export type OpsTimelineKind = OpsTimelineItem["kind"];
 
 /** 항목 종류 라벨. */
 export const OPS_TIMELINE_KIND_LABELS: Readonly<Record<OpsTimelineKind, string>> = {
@@ -221,7 +221,7 @@ export const OPS_TIMELINE_KIND_LABELS: Readonly<Record<OpsTimelineKind, string>>
 };
 
 /** 시각 오름차순(같은 시각은 받은 순서). 시각을 해석할 수 없는 항목은 끝에 둔다. */
-export function sortTimelineItems(items: readonly TimelineItem[]): TimelineItem[] {
+export function sortTimelineItems(items: readonly OpsTimelineItem[]): OpsTimelineItem[] {
   return items
     .map((item, order) => ({ item, order, at: toKstDate(item.at)?.getTime() ?? Number.POSITIVE_INFINITY }))
     .sort((a, b) => (a.at === b.at ? a.order - b.order : a.at < b.at ? -1 : 1))

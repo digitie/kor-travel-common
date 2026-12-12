@@ -79,7 +79,7 @@ class _Model(BaseModel):
 
 
 # envelope(S1 + 운영 확장) ------------------------------------------------------
-class SourceStatus(_Model):
+class OpsSourceStatus(_Model):
     """응답에 섞인 원천 하나의 상태(§2.1-3). `reason`은 분류 코드뿐, 예외 원문 없음."""
 
     name: str
@@ -88,7 +88,7 @@ class SourceStatus(_Model):
     reason: ErrorCode | None = None
 
 
-class PageMeta(_Model):
+class OpsPageMeta(_Model):
     page_size: int = Field(ge=1, le=200)
     next_cursor: str | None = None
     total: int | None = None
@@ -102,18 +102,18 @@ class OpsMeta(_Model):
     request_id: str
     duration_ms: int = Field(ge=0)
     generated_at: Instant | None = None
-    page: PageMeta | None = None
+    page: OpsPageMeta | None = None
     live_cursor: Seq | None = None
     ledger_id: str | None = None
-    sources: list[SourceStatus] | None = None
+    sources: list[OpsSourceStatus] | None = None
 
 
-class Envelope(_Model, Generic[T]):
+class OpsEnvelope(_Model, Generic[T]):
     data: T
     meta: OpsMeta
 
 
-class ProblemFieldError(_Model):
+class OpsProblemFieldError(_Model):
     field: str
     message: str
 
@@ -129,13 +129,13 @@ class OpsProblem(BaseModel):
     detail: str | None = None
     code: ErrorCode
     request_id: str
-    errors: list[ProblemFieldError] = Field(default_factory=list)
+    errors: list[OpsProblemFieldError] = Field(default_factory=list)
     result: ActionResult | None = None
     action_id: str | None = None
 
 
 # 동작(§4.3·§4.9) ---------------------------------------------------------------
-class AllowedAction(_Model):
+class OpsAllowedAction(_Model):
     """서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성."""
 
     action: str
@@ -145,34 +145,34 @@ class AllowedAction(_Model):
     label_key: str | None = None
 
 
-class ActionTarget(_Model):
+class OpsActionTarget(_Model):
     kind: str
     id: str
 
 
-class ActionRequest(_Model):
+class OpsActionRequest(_Model):
     """`POST {ops}/actions` 본문. 멱등 키는 헤더 `Idempotency-Key`(= 응답 `action_id`)."""
 
     action: str
-    target: ActionTarget
+    target: OpsActionTarget
     reason: str | None = None
     confirm_text: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     dry_run: bool = False
 
 
-class ActionOutcome(_Model):
+class OpsActionOutcome(_Model):
     """동작 응답 `data`. problem+json(409·422·403)은 `OpsProblem`의 `result`·`action_id`."""
 
     action_id: str
     action: str
-    target: ActionTarget
+    target: OpsActionTarget
     result: ActionResult
     effect: dict[str, Any] | None = None
     reason_code: ErrorCode | None = None
 
 
-class Capabilities(_Model):
+class OpsCapabilities(_Model):
     ops_contract: Literal[1] = 1
     capabilities: list[str]
     topics: list[str]
@@ -180,7 +180,7 @@ class Capabilities(_Model):
 
 
 # 실시간(§5.3·§5.5·§5.10) -------------------------------------------------------
-class LiveEvent(_Model):
+class OpsLiveEvent(_Model):
     """이벤트 envelope. 휘발 topic은 `seq`가 null."""
 
     type: Literal["event"] = "event"
@@ -195,36 +195,36 @@ class LiveEvent(_Model):
     data_ref: str | None = None
 
 
-class SubscriptionSpec(_Model):
+class OpsSubscriptionSpec(_Model):
     sub_id: str = Field(min_length=1, max_length=64)
     topic: str
     filter: dict[str, str] | None = None
     since: Seq | None = None
 
 
-class SubscribeMessage(_Model):
+class OpsSubscribeMessage(_Model):
     type: Literal["subscribe"]
     id: str
-    subs: list[SubscriptionSpec]
+    subs: list[OpsSubscriptionSpec]
 
 
-class UnsubscribeMessage(_Model):
+class OpsUnsubscribeMessage(_Model):
     type: Literal["unsubscribe"]
     id: str
     sub_ids: list[str]
 
 
-class PingMessage(_Model):
+class OpsPingMessage(_Model):
     type: Literal["ping"]
     id: str
 
 
-class ReplayInfo(_Model):
+class OpsReplayInfo(_Model):
     purged_through: Seq
     max_events: int
 
 
-class HelloMessage(_Model):
+class OpsHelloMessage(_Model):
     type: Literal["hello"] = "hello"
     conn_id: str
     ledger_id: str
@@ -232,11 +232,11 @@ class HelloMessage(_Model):
     lease_expires_at: Instant
     hb_interval_ms: int
     max_frame_bytes: int
-    replay: ReplayInfo
+    replay: OpsReplayInfo
     topics_allowed: list[str]
 
 
-class SubscribedItem(_Model):
+class OpsSubscribedItem(_Model):
     sub_id: str
     topic: str
     filter: dict[str, str] | None = None
@@ -244,36 +244,36 @@ class SubscribedItem(_Model):
     replayed: int
 
 
-class SubscribedMessage(_Model):
+class OpsSubscribedMessage(_Model):
     type: Literal["subscribed"] = "subscribed"
     id: str
-    subs: list[SubscribedItem]
+    subs: list[OpsSubscribedItem]
 
 
-class ResetMessage(_Model):
+class OpsResetMessage(_Model):
     type: Literal["reset"] = "reset"
     sub_id: str
     reason: ResetReason
 
 
-class HeartbeatMessage(_Model):
+class OpsHeartbeatMessage(_Model):
     type: Literal["hb"] = "hb"
     server_time: Instant
     delivered_through: dict[str, Seq]
 
 
-class PongMessage(_Model):
+class OpsPongMessage(_Model):
     type: Literal["pong"] = "pong"
     id: str
 
 
-class LiveErrorMessage(_Model):
+class OpsLiveErrorMessage(_Model):
     type: Literal["error"] = "error"
     id: str | None = None
     code: LiveErrorCode
 
 
-class ByeMessage(_Model):
+class OpsByeMessage(_Model):
     """서버가 닫기 직전. `reconnect_after_ms`는 동시 재연결 폭주를 막는 jitter 힌트."""
 
     type: Literal["bye"] = "bye"
@@ -282,21 +282,21 @@ class ByeMessage(_Model):
     reconnect_after_ms: int | None = None
 
 
-class LiveResetItem(_Model):
+class OpsLiveResetItem(_Model):
     sub_id: str
     reason: ResetReason
 
 
-class LivePollData(_Model):
+class OpsLivePollData(_Model):
     """`GET {ops}/live/events` 응답 `data`(§5.10)."""
 
     ledger_id: str
-    events: list[LiveEvent]
-    resets: list[LiveResetItem]
+    events: list[OpsLiveEvent]
+    resets: list[OpsLiveResetItem]
     delivered_through: dict[str, Seq]
 
 
-class LiveTicket(_Model):
+class OpsLiveTicket(_Model):
     """`POST {ops}/live/ticket` 응답 `data`."""
 
     ticket: str
@@ -305,7 +305,7 @@ class LiveTicket(_Model):
 
 
 # 호출 로그 레코드(§9.2 `ops_call_log`) -----------------------------------------
-class CallRecord(_Model):
+class OpsCallRecord(_Model):
     call_id: str
     direction: Literal["outbound", "inbound"] = "outbound"
     request_id: str | None = None
@@ -333,7 +333,7 @@ LogSource = Literal["system", "run", "audit", "request"]
 TimelineKind = Literal["request", "call", "log", "action", "run_event"]
 
 
-class LogRecord(_Model):
+class OpsLogRecord(_Model):
     """로그 한 줄(§4.8). `GET {ops}/logs` 항목과 `log.tail` 이벤트 `data`가 같은 모양이다.
 
     `message`·`detail`은 저장 전에 가린 값이다(§10). UI는 React text로만 그린다."""
@@ -352,13 +352,13 @@ class LogRecord(_Model):
     detail: dict[str, Any] | None = None
 
 
-class LogListData(_Model):
+class OpsLogListData(_Model):
     """`GET {ops}/logs` 응답 `data`. 다음 쪽은 `meta.page.next_cursor`."""
 
-    items: list[LogRecord]
+    items: list[OpsLogRecord]
 
 
-class TimelineItem(_Model):
+class OpsTimelineItem(_Model):
     """요청 타임라인 항목 하나(§4.8·§9.3).
 
     `ref`는 `kind`의 안정 키다 — request: `request_id`, call: `call_id`, log: `log_id`,
@@ -372,16 +372,16 @@ class TimelineItem(_Model):
     level: LogLevel | None = None
 
 
-class TimelineData(_Model):
+class OpsTimelineData(_Model):
     """`GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).
 
     부른 앱마다 결과는 `meta.sources`(`name` = 앱 이름)에 둔다. 시계 차이는 보정하지 않는다."""
 
     request_id: str
-    items: list[TimelineItem]
+    items: list[OpsTimelineItem]
 
 
-class QuotaUsage(_Model):
+class OpsQuotaUsage(_Model):
     """상위 API 한 곳의 quota(앱이 주입한 원천, §9.4)."""
 
     used: int = Field(ge=0)
@@ -389,7 +389,7 @@ class QuotaUsage(_Model):
     resets_at: Instant | None = None
 
 
-class OutboundTargetStats(_Model):
+class OpsOutboundTargetStats(_Model):
     """상위 API(target) 하나의 아웃바운드 집계(§3.2 API 호출).
 
     `quota_exhausted`는 서버 판정 플래그다(§2.3 `flag` domain). 집계할 호출이 없으면
@@ -400,19 +400,19 @@ class OutboundTargetStats(_Model):
     errors: int = Field(ge=0)
     p95_ms: int | None = Field(default=None, ge=0)
     last_call_at: Instant | None = None
-    quota: QuotaUsage | None = None
+    quota: OpsQuotaUsage | None = None
     quota_exhausted: bool = False
 
 
-class OutboundCallsData(_Model):
+class OpsOutboundCallsData(_Model):
     """`GET {ops}/calls/outbound` 응답 `data`. 집계 구간은 `[window_from, window_to)`."""
 
     window_from: Instant
     window_to: Instant
-    targets: list[OutboundTargetStats]
+    targets: list[OpsOutboundTargetStats]
 
 
-class InboundRequestRecord(_Model):
+class OpsInboundRequestRecord(_Model):
     """인바운드 요청 한 건(§9.2 `ops_request_log`).
 
     `client`는 앱 비밀 키 HMAC, `actor`는 불투명 사용자 id다(§10)."""
@@ -430,51 +430,51 @@ class InboundRequestRecord(_Model):
     error_code: ErrorCode | None = None
 
 
-class DependencyStatus(SourceStatus):
+class OpsDependencyStatus(OpsSourceStatus):
     """의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
 
-    모양은 `SourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
+    모양은 `OpsSourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
     domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다."""
 
 
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
-    SourceStatus,
-    PageMeta,
+    OpsSourceStatus,
+    OpsPageMeta,
     OpsMeta,
-    ProblemFieldError,
+    OpsProblemFieldError,
     OpsProblem,
-    AllowedAction,
-    ActionTarget,
-    ActionRequest,
-    ActionOutcome,
-    Capabilities,
-    LiveEvent,
-    SubscriptionSpec,
-    SubscribeMessage,
-    UnsubscribeMessage,
-    PingMessage,
-    ReplayInfo,
-    HelloMessage,
-    SubscribedItem,
-    SubscribedMessage,
-    ResetMessage,
-    HeartbeatMessage,
-    PongMessage,
-    LiveErrorMessage,
-    ByeMessage,
-    LiveResetItem,
-    LivePollData,
-    LiveTicket,
-    CallRecord,
-    LogRecord,
-    LogListData,
-    TimelineItem,
-    TimelineData,
-    QuotaUsage,
-    OutboundTargetStats,
-    OutboundCallsData,
-    InboundRequestRecord,
-    DependencyStatus,
+    OpsAllowedAction,
+    OpsActionTarget,
+    OpsActionRequest,
+    OpsActionOutcome,
+    OpsCapabilities,
+    OpsLiveEvent,
+    OpsSubscriptionSpec,
+    OpsSubscribeMessage,
+    OpsUnsubscribeMessage,
+    OpsPingMessage,
+    OpsReplayInfo,
+    OpsHelloMessage,
+    OpsSubscribedItem,
+    OpsSubscribedMessage,
+    OpsResetMessage,
+    OpsHeartbeatMessage,
+    OpsPongMessage,
+    OpsLiveErrorMessage,
+    OpsByeMessage,
+    OpsLiveResetItem,
+    OpsLivePollData,
+    OpsLiveTicket,
+    OpsCallRecord,
+    OpsLogRecord,
+    OpsLogListData,
+    OpsTimelineItem,
+    OpsTimelineData,
+    OpsQuotaUsage,
+    OpsOutboundTargetStats,
+    OpsOutboundCallsData,
+    OpsInboundRequestRecord,
+    OpsDependencyStatus,
 )
 
 

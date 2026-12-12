@@ -22,7 +22,7 @@
 
 ## 구현 범위
 
-1. py `ops.models`: `LogRecord`·`LogListData`·`TimelineItem`·`TimelineData`·`QuotaUsage`·`OutboundTargetStats`·`OutboundCallsData`·`InboundRequestRecord`·`DependencyStatus`.
+1. py `ops.models`: `OpsLogRecord`·`OpsLogListData`·`OpsTimelineItem`·`OpsTimelineData`·`OpsQuotaUsage`·`OpsOutboundTargetStats`·`OpsOutboundCallsData`·`OpsInboundRequestRecord`·`OpsDependencyStatus`.
 2. ui `ops-log-viewer`: `LogExplorer`, `createOpsLogTailFeed`·`logRecordFromLiveEvent`·`logTailFilter`·`matchesLogFilters`.
 3. ui `ops-call-tables`: `OutboundTargetTable`·`QuotaBar`(`quotaLevel`, 0.8 경고)·`OutboundCallTable`·`InboundRequestTable`·`CallExplorer`.
 4. ui `ops-dependency-health`: `DependencyHealthList`(모르는 값·해석 불가 시각 → 확인 불가, 오래된 `ok` → 오래됨), `mergeDependencyStatus`.

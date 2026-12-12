@@ -36,14 +36,14 @@ from pydantic import TypeAdapter, ValidationError
 
 from .events import _ident, read_live_cursor
 from .models import (
-    Envelope,
-    LivePollData,
-    LiveTicket,
+    OpsEnvelope,
+    OpsLivePollData,
+    OpsLiveTicket,
+    OpsPingMessage,
     OpsProblem,
-    PingMessage,
-    SubscribeMessage,
-    SubscriptionSpec,
-    UnsubscribeMessage,
+    OpsSubscribeMessage,
+    OpsSubscriptionSpec,
+    OpsUnsubscribeMessage,
     to_kst_iso,
 )
 from .request_id import is_valid_request_id
@@ -467,9 +467,9 @@ class _Connection:
                 pass
             self.push_control({"type": "error", "id": msg_id, "code": "BAD_MESSAGE"})
             return
-        if isinstance(msg, PingMessage):
+        if isinstance(msg, OpsPingMessage):
             self.push_control({"type": "pong", "id": msg.id})
-        elif isinstance(msg, UnsubscribeMessage):
+        elif isinstance(msg, OpsUnsubscribeMessage):
             for sub_id in msg.sub_ids:
                 sub = self.subs.get(sub_id)
                 if sub is not None and sub.state != "ended":
@@ -478,9 +478,8 @@ class _Connection:
             await self.hub._subscribe(self, msg)
 
 
-_CLIENT_MESSAGE: TypeAdapter[SubscribeMessage | UnsubscribeMessage | PingMessage] = TypeAdapter(
-    SubscribeMessage | UnsubscribeMessage | PingMessage
-)
+_ClientMessage = OpsSubscribeMessage | OpsUnsubscribeMessage | OpsPingMessage
+_CLIENT_MESSAGE: TypeAdapter[_ClientMessage] = TypeAdapter(_ClientMessage)
 
 
 # 허브 ---------------------------------------------------------------------------
@@ -616,7 +615,7 @@ class LiveHub:
             sub.holds_tailer = False
             self.tailer.release()
 
-    def _validate(self, conn: _Connection, specs: Sequence[SubscriptionSpec]) -> str | None:
+    def _validate(self, conn: _Connection, specs: Sequence[OpsSubscriptionSpec]) -> str | None:
         active = sum(1 for s in conn.subs.values() if s.state != "ended")
         seen: set[str] = set()
         for spec in specs:
@@ -636,7 +635,7 @@ class LiveHub:
             return "TOO_MANY_SUBSCRIPTIONS"
         return None
 
-    async def _subscribe(self, conn: _Connection, msg: SubscribeMessage) -> None:
+    async def _subscribe(self, conn: _Connection, msg: OpsSubscribeMessage) -> None:
         error = self._validate(conn, msg.subs)
         if error is not None:
             conn.push_control({"type": "error", "id": msg.id, "code": error})
@@ -939,7 +938,7 @@ class LiveHub:
 
     # polling 대체(§5.10) ---------------------------------------------------------
     async def poll(
-        self, principal: Principal, specs: Sequence[SubscriptionSpec], max_events: int
+        self, principal: Principal, specs: Sequence[OpsSubscriptionSpec], max_events: int
     ) -> dict[str, Any]:
         from sqlalchemy import text
 
@@ -985,7 +984,7 @@ class LiveHub:
                         )
                     ).scalar_one()
                 )
-                live: list[tuple[SubscriptionSpec, TopicSpec, int]] = []
+                live: list[tuple[OpsSubscriptionSpec, TopicSpec, int]] = []
                 for spec in specs:
                     since = int(spec.since or 0)
                     if since < purged or since > head:
@@ -1105,7 +1104,7 @@ def build_live_router(
 
         @router.post(
             "/live/ticket",
-            response_model=Envelope[LiveTicket],
+            response_model=OpsEnvelope[OpsLiveTicket],
             responses={
                 403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
                 429: {"model": OpsProblem, "content": {"application/problem+json": {}}},
@@ -1153,11 +1152,11 @@ def build_live_router(
                 headers={"X-Request-ID": rid, "Cache-Control": "no-store"},
             )
 
-    _SPECS: TypeAdapter[list[SubscriptionSpec]] = TypeAdapter(list[SubscriptionSpec])
+    _SPECS: TypeAdapter[list[OpsSubscriptionSpec]] = TypeAdapter(list[OpsSubscriptionSpec])
 
     @router.get(
         "/live/events",
-        response_model=Envelope[LivePollData],
+        response_model=OpsEnvelope[OpsLivePollData],
         responses={
             403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
             422: {"model": OpsProblem, "content": {"application/problem+json": {}}},

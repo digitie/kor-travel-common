@@ -8,15 +8,19 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 - 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`, Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 그 밖의 host도 `redacted.invalid`가 된다: IPv4-mapped IPv6의 공인 IPv4, 공인 IPv6(loopback·link-local·ULA 밖), 0으로 시작하는 octet·10진/16진 정수 같은 비정규 숫자 host, 개인정보·앱 추가 패턴에 걸리는 host 이름. 비밀번호에 인코딩 안 된 `?`·`#`·`@`가 있어도 userinfo로 가리고, host 바로 뒤에 붙은 한글·괄호·쉼표는 host가 아닌 텍스트로 본다. 값이 URL인 할당(`token=https://…`, 따옴표로 감싼 URL 값 포함)은 URL을 나누기 전에 가린다(`pre_url`). 경로·query의 값·개인정보 가림은 그대로다. host 이름 자체(`nip.io`처럼 IP를 담은 이름 포함)는 가리지 않는다.
 - `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌거나 같은 `ledger_id`로 복원돼 seq가 되감기면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다.
 - `useOpsLive`·`OpsLiveClient`: 1012(uvicorn이 lifespan 종료 전에 닫아 `bye{1001}`가 오지 않는다)와 1006을 — 이미 프레임을 받은 연결이면 — 서버 재시작으로 보고 1001처럼 jitter(힌트 또는 0~5초) 뒤 재연결해 `since`로 이어 받는다. 프레임 하나 없이 닫힌 1001·1012·1006은 재시작 루프일 수 있어 실패 backoff로 센다(반복되면 polling 전환).
+- 운영 계약 schema 이름을 모두 `Ops*`로 바꿨다(`PageMeta` → `OpsPageMeta`, `Envelope` → `OpsEnvelope`, `SourceStatus`·`LiveEvent`·`LogRecord`·`ActionOutcome`·WS 메시지 등 35개 → `OpsSourceStatus`·`OpsLiveEvent`·…). 앱이 자기 `PageMeta`·`Problem` 같은 모델과 함께 ops 모델을 OpenAPI에 넣어도 schema 이름이 부딪히지 않는다(Map이 내보낼 때 이름을 바꿔야 했다). Python 클래스·`ops-contract.schema.json`·TS `ops-contract.gen.ts` 타입 이름이 같이 바뀐다. 이미 `Ops`로 시작하던 `OpsMeta`·`OpsProblem`은 그대로다.
+- `RequestLogMiddleware`의 `route`가 prefix를 포함한 외부 경로 템플릿이다: FastAPI 0.139+의 지연 `include_router`에서는 `scope["route"].path`에 prefix(`/v1`)가 빠져 있어 `scope["fastapi"]["effective_route_context"].path`를 먼저 쓰고, `Mount`(·서버 `root_path`) 아래면 `root_path`를 앞에 붙인다. 판정 함수 `ops.request_log.route_template(scope)`를 공개한다(Map의 하위 클래스 우회가 필요 없다).
 - ui 0.2.11: TS 가림이 위와 같게 바뀌었다(`isInfraIpv4` 추가 export)와 위 재연결 규칙. tokens·toast는 내장 정책 bytes 변화로 patch.
 
 #### Breaking
 
-API 제거는 없다. 가림 **출력 모양**이 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설·기반 시설 IP는 URL·자유 텍스트 모두 더 이상 가리지 않는다. `redact_url()`은 query·fragment만이 아니라 authority·경로까지 가린다.
+운영 계약 schema·Python 클래스·TS 타입 이름이 `Ops*`로 바뀐다(위). 가림 **출력 모양**이 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설·기반 시설 IP는 URL·자유 텍스트 모두 더 이상 가리지 않는다. `redact_url()`은 query·fragment만이 아니라 authority·경로까지 가린다.
 
 ### 이관
 
 - 호출 로그를 쓰는 앱(PinVi #873, Map·Geo·Concierge)은 dev9(·ui 0.2.11)로 다시 핀한다. 앱 쪽 우회(hook을 try로 감싼 코드)가 있으면 지운다.
+- ops 모델·TS 계약 타입 import를 `Ops*` 이름으로 바꾼다(기계적 치환 — 옛 이름 별칭은 두지 않는다). OpenAPI 내보내기에서 이름을 바꾸던 우회(Map)는 지운다. 앱 OpenAPI 스냅샷·생성 타입의 schema 이름이 바뀐다.
+- `RequestLogMiddleware` 하위 클래스로 route 템플릿을 고치던 우회(Map `MapRequestLogMiddleware`)는 지운다.
 - 가림 출력을 고정한 앱 쪽 테스트·벡터(`[REDACTED]@`, `[REDACTED:pii]` IP 기대값)는 새 모양으로 갱신한다. 사설 IP가 가려진다고 가정한 검사는 지운다.
 - `redact_url()`을 직접 부르던 코드는 경로·host까지 가려진다는 점을 확인한다(입력은 URL 하나여야 한다 — 자유 텍스트면 `redact_text`로 넘긴다).
 

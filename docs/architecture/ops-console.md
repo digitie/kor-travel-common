@@ -233,13 +233,15 @@ ack·mute는 별도 경로가 아니라 `POST {ops}/actions`의 `failure.ack`·`
 
 ### 4.3 공통 타입
 
+계약 모델(Pydantic 정본·JSON Schema·TS 생성 타입)의 이름은 모두 `Ops`로 시작한다(2026-12-12). 앱이 자기 `PageMeta`·`Problem`과 함께 ops 모델을 OpenAPI에 넣어도 schema 이름이 부딪히지 않게 하는 규칙이다.
+
 ```text
 Instant      = string  # ISO 8601, +09:00 offset (M7)
 DurationMs   = integer
 Seq          = string  # 10진 bigint (JS 2^53 안전)
 JobKey       = "<code_location>:<job_name>"           # 앱 안에서 유일
-SourceStatus = { name, status: ok|stale|unavailable, checked_at: Instant, reason?: CODE }
-AllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
+OpsSourceStatus = { name, status: ok|stale|unavailable, checked_at: Instant, reason?: CODE }
+OpsAllowedAction = { action: string, tier: 0|1|2|3, disabled_reason: CODE|null,
                   confirm_phrase?: string, label_key?: string }
 ```
 
