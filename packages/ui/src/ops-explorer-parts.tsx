@@ -121,7 +121,9 @@ export type OpsPageRequest = { cursor: string | null; pageSize: number };
 
 export type OpsListStatus = "loading" | "ready" | "error";
 
-export type OpsCursorListState<T> = {
+export type OpsPageRequestInfo<F> = { generation: number; cursor: string | null; filters: F | null };
+
+export type OpsCursorListState<T, F = unknown> = {
   status: OpsListStatus;
   /** 지금 필터·쪽의 행. 필터나 쪽이 바뀌어 새로 읽는 중이면 빈 목록(이전 필터의 행을 보이지 않는다). */
   items: readonly T[];
@@ -132,8 +134,13 @@ export type OpsCursorListState<T> = {
   liveCursor: string | null;
   ledgerId: string | null;
   pageSize: number;
-  /** 요청을 새로 시작할 때마다 1씩 는다(실시간 줄을 새 스냅샷 기준으로 다시 모을 때 쓴다). */
+  /** 요청을 새로 시작할 때마다 1씩 는다(커밋된 렌더 기준). */
   generation: number;
+  /**
+   * 지금 진행 중인(또는 마지막) 요청을 렌더와 무관하게 바로 읽는다. 실시간 이벤트처럼 렌더 사이에 오는 입력이
+   * "어느 스냅샷 기준인가"를 판정할 때 쓴다(커밋된 `generation`·`status`는 한 렌더 늦을 수 있다).
+   */
+  currentRequest: () => OpsPageRequestInfo<F>;
   goFirst: () => void;
   goNext: (cursor: string) => void;
   setPageSize: (size: number) => void;
@@ -164,7 +171,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
     enabled?: boolean;
     /** 응답을 받아 상태에 넣기 직전에 부른다(같은 generation의 실시간 줄 정리·원장 위치 전달). */
     onLoaded?: (loaded: OpsPageLoaded<T>) => void;
-  }): OpsCursorListState<T> {
+  }): OpsCursorListState<T, F> {
   const { filterKey, refreshKey, enabled = true } = options;
   const [cursorState, setCursorState] = React.useState<{ key: string; cursor: string | null }>({ key: filterKey, cursor: null });
   const [pageSize, setPageSizeState] = React.useState(() => clampPageSize(options.pageSize));
@@ -182,15 +189,17 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
   const viewKey = JSON.stringify([filterKey, cursor, pageSize]);
   const load = React.useEffectEvent((signal: AbortSignal) => fetchPage({ cursor, pageSize, filters }, signal));
   const loaded = React.useEffectEvent((value: OpsPageLoaded<T>) => options.onLoaded?.(value));
-  const currentCursor = React.useEffectEvent(() => cursor);
+  const currentRequest = React.useEffectEvent(() => ({ cursor, filters }));
   const generationRef = React.useRef(0);
+  const requestRef = React.useRef<OpsPageRequestInfo<F>>({ generation: 0, cursor: null, filters: null });
 
   React.useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     generationRef.current += 1;
     const generation = generationRef.current;
-    const requested = currentCursor();
+    const { cursor: requested, filters: requestedFilters } = currentRequest();
+    requestRef.current = { generation, cursor: requested, filters: requestedFilters };
     setResult((prev) => ({
       status: "loading",
       viewKey,
@@ -222,6 +231,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
     ledgerId: status === "ready" ? (page?.ledgerId ?? null) : null,
     pageSize,
     generation: result.generation,
+    currentRequest: () => requestRef.current,
     goFirst: () => setCursorState({ key: filterKey, cursor: null }),
     goNext: (next) => setCursorState({ key: filterKey, cursor: next }),
     setPageSize: (size) => { setPageSizeState(clampPageSize(size)); setCursorState({ key: filterKey, cursor: null }); },

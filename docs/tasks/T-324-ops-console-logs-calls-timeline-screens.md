@@ -13,7 +13,7 @@
 ## 고정 결정
 
 - 데이터 조회는 앱이 주입한다(`DagsterOperations` 방식). 부품은 그리기와 지역 상태(필터·cursor·일시정지)만 갖는다.
-- 상태 라벨·tone은 `ops-status.ts`만 쓴다(로그 수준 `log_level`, HTTP `http`, 원천·의존성 `source`, quota 소진 `flag`). enum 원문을 렌더하지 않는다.
+- 상태 라벨·tone은 `ops-status.ts`만 쓴다(로그 수준 `log_level`, HTTP `http`, 원천·의존성 `source`, quota 소진 `flag`). enum 원문을 렌더하지 않는다. 단, 아래 "후속(열린 위험)" F-1이 닫힐 때까지 호출 결과 "응답 없음"·quota "한도 임박" 문구와 원천·의존성 `reason` 분류 코드("사유 TIMEOUT")는 레지스트리 밖에 있다.
 - 로그 message·타임라인 summary는 React text로만 그린다(§10). 행 JSON은 `JsonModal`이 한 번 더 가린다. URL은 표에 싣지 않는다.
 - 계약 정본은 `kortravelcommon.ops.models`(추가만)이고 UI 타입은 스냅샷에서 생성한다.
 - 실시간 tail은 첫 쪽에서만 맨 위에 더한다(목록은 최신순). 스냅샷을 읽는 중에 온 줄은 모았다가 합치고 `seq ≤ liveCursor`는 버린다(§5.6 빈틈 없음). 앱은 `onSnapshot`의 `liveCursor`·`ledgerId`로 구독한다. 일시정지 중에는 끼우지 않고 대기 건수만 세며 보존 상한(기본 500)을 넘으면 오래된 줄부터 버리고 그 사실과 다시 읽기를 보인다.
@@ -29,6 +29,13 @@
 5. ui `ops-request-explorer`: `RequestExplorer`·`isValidRequestId`(M4.1, Python `is_valid_request_id`와 같은 식).
 6. ui `ops-request-timeline`: `RequestTimeline`(시각순·앱 배지·종류 라벨·수준·앱별 `meta.sources` 띠·불완전 표시·시계 차이 안내).
 7. ui `ops-explorer-model`(순수 함수), `ops-explorer-parts`: `OpsRefLink`(상대 경로·http(s)만 링크)·`OpsSourcesStrip`·`OpsJsonButton`·`useOpsCursorList`·`OpsListError`.
+
+## 후속(열린 위험)
+
+| ID | 내용 | owner | gate·목표 | 근거 |
+|---|---|---|---|---|
+| F-1 | `ops-status.ts`에 호출 결과(`call` domain: 응답 없음)·quota 임박(`flag` 또는 별도 항목)·`reason` 분류 코드 문구 표(일반 문구 + 코드 대체)를 더하고 부품이 그것을 쓰게 바꾼다 | common 유지자 | 앱 채택 P1 첫 PR 전. 병행 중인 파이프라인 화면 PR(같은 레지스트리 파일) 병합 뒤 | 리뷰 A-P3-08·A-PF-P3-01 |
+| F-2 | 실시간 이벤트를 프레임(약 100ms) 단위로 묶어 한 번에 반영(초당 수십 줄에서 전체 재렌더 줄이기) | common 유지자 | 앱 채택 P1에서 초당 수십 줄 관측 시 | 리뷰 B-P3-02(상한 500으로 비용은 유계) |
 
 ## 범위 밖
 

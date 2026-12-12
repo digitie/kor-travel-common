@@ -64,7 +64,7 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
         <span data-slot="ops-quota-fill" className={cn("absolute inset-y-0 left-0 rounded-full", QUOTA_BAR_CLASS[tone])} style={{ width: `${percent}%` }} />
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
-        <span className="tabular-nums">{text}</span>
+        <span className="tabular-nums" aria-hidden="true">{text}</span>
         {level === "exhausted" && <OpsFlagBadges flags={["quota_exhausted"]} />}
         {level === "near" && <span data-slot="ops-quota-near" className="text-kt-warning">한도 임박</span>}
         {quota.resets_at && <span className="text-muted-foreground">초기화 <KstTime value={quota.resets_at} relative /></span>}
