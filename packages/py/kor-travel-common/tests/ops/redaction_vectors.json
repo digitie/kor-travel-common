@@ -143,6 +143,10 @@
     {
       "input": "Bearer abcıdef",
       "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "{\"token_count\": 5, \"x\": [1]} tokenizer: bpe",
+      "expected": "{\"token_count\": [REDACTED], \"x\": [1]} tokenizer: [REDACTED]"
     }
   ],
   "values": [

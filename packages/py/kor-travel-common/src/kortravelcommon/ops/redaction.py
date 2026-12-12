@@ -61,6 +61,15 @@ def _expand(template: str, match: re.Match[str]) -> str:
 class _Pattern:
     regex: re.Pattern[str]
     replace: str
+    requires: tuple[str, ...] = ()
+    fold: bool = False
+
+    def applies(self, text: str, lowered: str) -> bool:
+        """싼 사전 검사: `requires` 문자열이 하나도 없으면 정규식을 돌리지 않는다."""
+        if not self.requires:
+            return True
+        hay = lowered if self.fold else text
+        return any(r in hay for r in self.requires)
 
 
 class Redactor:
@@ -89,11 +98,13 @@ class Redactor:
         self._opaque = re.compile(r"[A-Za-z0-9+/=_%.-]+")
         self._url = re.compile(rules["url_pattern"])
         self._values = tuple(
-            _Pattern(_compile(p["pattern"], p["flags"]), p["replace"])
+            _Pattern(_compile(p["pattern"], p["flags"]), p["replace"],
+                     tuple(p.get("requires", ())), "i" in p["flags"])
             for p in rules["value_patterns"]
         ) + tuple(_Pattern(re.compile(p), r) for p, r in extra_value_patterns)
         self._pii = tuple(
-            _Pattern(_compile(p["pattern"], p["flags"]), self.pii_replacement)
+            _Pattern(_compile(p["pattern"], p["flags"]), self.pii_replacement,
+                     tuple(p.get("requires", ())), "i" in p["flags"])
             for p in rules["pii_patterns"]
         )
 
@@ -141,11 +152,14 @@ class Redactor:
 
     def redact_text(self, text: str) -> str:
         """자유 텍스트: URL query → 값 패턴 → 개인정보 순서로 가린다."""
-        text = self._url.sub(lambda m: self.redact_url(m.group(0)), text)
+        if "://" in text:
+            text = self._url.sub(lambda m: self.redact_url(m.group(0)), text)
         for pattern in self._values:
-            text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
+            if pattern.applies(text, text.lower()):
+                text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         for pattern in self._pii:
-            text = pattern.regex.sub(pattern.replace, text)
+            if pattern.applies(text, text.lower()):
+                text = pattern.regex.sub(pattern.replace, text)
         return text
 
     def redact_value(self, value: Any) -> Any:

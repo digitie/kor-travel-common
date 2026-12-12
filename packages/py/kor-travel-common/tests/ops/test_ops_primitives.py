@@ -46,6 +46,19 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
     assert set(rules["contract_allow_keys"]).isdisjoint(rules["key_exact"])
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["a" * 65536, "1" * 65536, "a." * 32768, "https://h.test/" + "a" * 65536,
+     "secret" * 10922, "token_" * 10922, "a" * 65535 + "@", "a@" * 32768, "key=" * 16384,
+     "bearer " * 9362, "x://" + "a:" * 30000],
+)
+def test_redaction_is_linear_on_64kib_inputs(text) -> None:
+    """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""
+    started = time.perf_counter()
+    redact_text(text)
+    assert time.perf_counter() - started < 0.5  # 실측 5~70 ms, CI 편차 여유
+
+
 def test_redactor_is_add_only() -> None:
     extended = Redactor(extra_key_substrings=["Internal-Note"], extra_query_params=["sid"])
     assert extended.is_sensitive_key("internal_note_v2")

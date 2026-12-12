@@ -1158,7 +1158,7 @@ def build_live_router(
     async def ops_live_events(
         request: Request,
         subs: str | None = None,
-        max_events: int = 500,
+        max_events: str = "500",
         principal: Principal = Depends(authenticate),  # noqa: B008
     ) -> Any:
         from fastapi.responses import JSONResponse
@@ -1171,8 +1171,10 @@ def build_live_router(
             specs = _SPECS.validate_json(_b64url_decode(subs))
         except (ValidationError, ValueError, binascii.Error):
             return _problem(422, "BAD_SUBS", "Unprocessable Entity", rid)
+        if not max_events.isdigit() or len(max_events) > 6:
+            return _problem(422, "BAD_MAX_EVENTS", "Unprocessable Entity", rid)
         try:
-            data = await hub.poll(principal, specs, max_events)
+            data = await hub.poll(principal, specs, int(max_events))
         except _PollError as exc:
             status = 403 if exc.code == "SCOPE_DENIED" else 422
             return _problem(status, exc.code, "Forbidden" if status == 403 else "Unprocessable Entity", rid)  # noqa: E501

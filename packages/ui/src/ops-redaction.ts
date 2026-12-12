@@ -82,7 +82,7 @@ function partition(text: string, sep: string): [string, string, string] {
   return index < 0 ? [text, "", ""] : [text.slice(0, index), sep, text.slice(index + sep.length)];
 }
 
-type CompiledPattern = { regex: RegExp; replace: string; groups: number };
+type CompiledPattern = { regex: RegExp; replace: string; groups: number; requires: readonly string[]; fold: boolean };
 
 const substrings = rules.key_substrings;
 const exactKeys = new Set(rules.key_exact);
@@ -93,9 +93,19 @@ const opaqueValue = /^[A-Za-z0-9+/=_%.-]+$/u;
 const urlRegex = compile(rules.url_pattern, "");
 const valuePatterns: CompiledPattern[] = rules.value_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
-  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex) };
+  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i") };
 });
-const piiPatterns: RegExp[] = rules.pii_patterns.map((p) => compile(p.pattern, p.flags));
+const piiPatterns: CompiledPattern[] = rules.pii_patterns.map((p) => {
+  const regex = compile(p.pattern, p.flags);
+  return { regex, replace: rules.pii_replacement, groups: 0, requires: p.requires ?? [], fold: p.flags.includes("i") };
+});
+
+/** 싼 사전 검사(Python `_Pattern.applies`와 같다): `requires` 문자열이 없으면 정규식을 돌리지 않는다. */
+function applies(p: CompiledPattern, text: string): boolean {
+  if (p.requires.length === 0) return true;
+  const hay = p.fold ? text.toLowerCase() : text;
+  return p.requires.some((r) => hay.includes(r));
+}
 const templateGroup = /\{([0-9])\}/g;
 
 /** 키 이름이 비밀을 담는 이름인가(소문자·`-`·`_` 제거 뒤 부분 문자열/정확 일치, 계약 허용 키 제외). */
@@ -135,15 +145,19 @@ export function redactUrl(url: string): string {
 
 /** 자유 텍스트: URL query → 값 패턴 → 개인정보 순서로 가린다. */
 export function redactText(text: string): string {
-  let out = text.replace(urlRegex, (match) => redactUrl(match));
-  for (const { regex, replace, groups } of valuePatterns) {
+  let out = text.includes("://") ? text.replace(urlRegex, (match) => redactUrl(match)) : text;
+  for (const pattern of valuePatterns) {
+    if (!applies(pattern, out)) continue;
+    const { regex, replace, groups } = pattern;
     out = out.replace(regex, (...args: unknown[]) => replace.replace(templateGroup, (_, digit: string) => {
       const index = Number(digit);
       const group = index <= groups ? args[index] : undefined;
       return typeof group === "string" ? group : "";
     }));
   }
-  for (const regex of piiPatterns) out = out.replace(regex, () => rules.pii_replacement);
+  for (const pattern of piiPatterns) {
+    if (applies(pattern, out)) out = out.replace(pattern.regex, () => rules.pii_replacement);
+  }
   return out;
 }
 

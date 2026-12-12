@@ -1,6 +1,6 @@
 {
   "schema": "kor-travel-common.ops-redaction.v1",
-  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지).",
+  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지). `requires`가 있는 패턴은 그 문자열 중 하나가 텍스트에 있을 때만 적용한다(대소문자 무시 패턴은 소문자 비교). 반복은 모두 상한을 둔다(ReDoS 방지 — 64 KiB 입력 시험).",
   "replacement": "[REDACTED]",
   "pii_replacement": "[REDACTED:pii]",
   "key_substrings": [
@@ -35,44 +35,70 @@
     "confmkey"
   ],
   "query_value_min_opaque_length": 40,
-  "url_pattern": "[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>]+",
+  "url_pattern": "[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\\s\"'<>]+",
   "value_patterns": [
     {
       "name": "url_userinfo",
-      "pattern": "([A-Za-z][A-Za-z0-9+.-]*://)[^/\\s:@\"'<>]*:[^/\\s\"'<>]*@",
+      "pattern": "([A-Za-z][A-Za-z0-9+.-]{0,31}://)[^/\\s:@\"'<>]*:[^/\\s\"'<>]*@",
       "flags": "",
-      "replace": "{1}[REDACTED]@"
+      "replace": "{1}[REDACTED]@",
+      "requires": [
+        "://"
+      ]
     },
     {
       "name": "auth_scheme",
       "pattern": "(Bearer|Basic|KakaoAK|Token)[ \\t\\u00a0]+[A-Za-z0-9._~+/=-]+",
       "flags": "i",
-      "replace": "{1} [REDACTED]"
+      "replace": "{1} [REDACTED]",
+      "requires": [
+        "bearer",
+        "basic",
+        "kakaoak",
+        "token"
+      ]
     },
     {
       "name": "jwt",
       "pattern": "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+",
       "flags": "",
-      "replace": "[REDACTED]"
+      "replace": "[REDACTED]",
+      "requires": [
+        "eyJ"
+      ]
     },
     {
       "name": "telegram_bot_path",
       "pattern": "(/bot)[0-9]+:[A-Za-z0-9_-]+",
       "flags": "",
-      "replace": "{1}[REDACTED]"
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "/bot"
+      ]
     },
     {
       "name": "secret_assignment",
-      "pattern": "((?:[A-Za-z0-9_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[A-Za-z0-9_-]*)[\"']?[ \\t]*[=:][ \\t]*)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;]+)",
+      "pattern": "((?:(?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[A-Za-z0-9_-]{0,40})[\"']?[ \\t]*[=:][ \\t]*)(?!\\[REDACTED)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;}\\])]+)",
       "flags": "i",
-      "replace": "{1}[REDACTED]"
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "token",
+        "key"
+      ]
     }
   ],
   "pii_patterns": [
     {
       "name": "email",
-      "pattern": "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}",
-      "flags": ""
+      "pattern": "[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\\.[A-Za-z0-9-]{1,63}){0,8}\\.[A-Za-z]{2,24}",
+      "flags": "",
+      "requires": [
+        "@"
+      ]
     },
     {
       "name": "phone_kr_mobile",
