@@ -8,7 +8,7 @@ Claude 세션 한도 때문에 통합 운영 콘솔(ops console) 작업 전체�
 
 1. **Prometheus가 인터넷에 열려 있다.** `prometheus.digitie.mywire.org`로 인증 없이 API에 닿고 lifecycle API가
    켜져 있어 바깥에서 `POST /-/quit` 한 번으로 내려간다. 소유자에게 OPNsense HAProxy의 prometheus backend 제거를
-   먼저 요청하고, Manager #697(loopback 전용·lifecycle 끔)을 CI 확인 뒤 머지·배포한다. Grafana compose 관리자
+   먼저 요청하고, 이미 머지된 Manager #697(loopback 전용·lifecycle 끔, `bed3286e`)을 n150에 배포한다(§4 표의 절차). Grafana compose 관리자
    비밀번호 기본값 `admin`, cAdvisor 공개 host 무인증도 함께 본다.
 2. **odroid geo UI가 재시작 반복 중**(12-12 07:20 UTC부터). `kor-travel-geo-ui-latest`가 exit 243,
    `EACCES open '/app/package.json'` — 이미지 안 `package.json`·`package-lock.json`·`next.config.mjs`가 root 0600인데
@@ -108,7 +108,7 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 | #692 | 머지 | pinvi runtime 역할 이름 수정(`pinvi_application_runtime`), installer `--wheelhouse` 필수 |
 | #693 | 머지 | concierge `ops_console` 블록 |
 | #694 | **draft** | 앱별 ticket 비밀: root `.env` `KT_OPS_LIVE_TICKET_SECRET_{MAP,PINVI,CONCIERGE,GEO,WEATHER,TRANSPORT}` → 컨테이너 `KT_OPS_LIVE_TICKET_SECRET`(발급자·검증자만), concierge 이행 별칭 `KTC_OPS_LIVE_TICKET_SECRET`, validate 규칙, 교체 3단계(`old,new`→`new,old`→`new`). CI green(0172c4b3) — 운영·compose 리뷰어의 최신 head 재확인 받고 squash |
-| #697 | **draft** | Prometheus `12102` loopback 전용·lifecycle 제거. 최신 head CI 확인 후 머지 → §0-1 |
+| #697 | 머지 `bed3286e`, **n150 미배포** | Prometheus `12102` loopback 전용·lifecycle 제거. 배포: §3 블록 설치·rebind·verify → `sudo docker compose --project-directory /opt/kor-travel-docker-manager up -d --no-deps --force-recreate prometheus` → `ss -ltn` 에 `127.0.0.1:12102`만, `/api/v1/status/flags` lifecycle false, `POST /-/reload` 403(`/-/quit` 절대 금지), gateway·targets·Grafana 정상 → root `.env`의 `KTDM_PROD_URL_PROMETHEUS` 삭제. odroid 할 일 없음 |
 | #698 | 머지 | 옛 `KTDM_ALERT_TELEGRAM_CHAT_ID` 퇴역 경고, 설치 경로를 `docs/prod-deployment.md` §3 하나로 |
 | #699 | 머지 | PG 연결 예산(두 호스트 `max_connections` 100, pool 상한 합이 이미 초과, 권장: 운영 콘솔 프로세스당 5, API 5+5, geo code-server 2+2), instance 전체 연결 수 경보는 후속 |
 | #700 | **draft** | runtime DB 역할 분리(ADR-74, `docs/runtime-db-roles.md`): Manager가 `kor_travel_<app>_runtime` 로그인 역할 생성(소유 없음·구성원 없음, 비밀번호 stdin, 그동안 pg_stat_statements·로그 끔). 최신 head CI + 리뷰어 2인 재승인 → 머지 → 각 앱이 migration으로 권한 부여 → runtime DSN smoke → DSN 전환 |
