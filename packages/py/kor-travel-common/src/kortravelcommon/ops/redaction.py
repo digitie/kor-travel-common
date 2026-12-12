@@ -291,10 +291,10 @@ class Redactor:
         return "".join(out)
 
     def _relative_query(self, match: re.Match[str]) -> str:
-        token = match.group(0)
-        if "/" not in token.partition("?")[0]:  # 경로가 아니다(`a?b`)
-            return token
-        return self._redact_query(token)
+        found = match.group(0)
+        if "/" not in found.partition("?")[0]:  # 경로가 아니다(`a?b`)
+            return found
+        return self._redact_query(found)
 
     def _redact_segment(self, text: str) -> str:
         """URL 밖 텍스트: scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 먼저 가린다."""
