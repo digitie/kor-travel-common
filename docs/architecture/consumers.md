@@ -29,6 +29,15 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-12-12(py 0.1.0.dev8 · ui 0.2.10)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| Map | 운영 콘솔 P1 채택 예정(py 0.1.0.dev8 `ops` extra, ui 0.2.10 `ops`) | [설계 §13](ops-console.md#13-단계별-채택과-앱-채택-체크리스트) |
+| PinVi | 운영 콘솔 P1 채택 예정(같은 핀) | [설계 §13](ops-console.md#13-단계별-채택과-앱-채택-체크리스트) |
+
+dev8은 운영 콘솔 P0b(동작 멱등 저장소·로그/요청 로그·`RequestIdMiddleware`)다. heartbeat는 dev7과 같아 H1 소비자는 dev7 재핀을 유지해도 된다. 자산·digest는 [py 0.1.0.dev8 릴리스 기록](../evidence/releases/py-0.1.0.dev8.md), UI는 [catalog 동결 기록](../evidence/releases/ops-console-ui-0.2.10-catalog.md)에 있다.
+
 ### 반영 현황 — 2026-12-12(py 0.1.0.dev7)
 
 | 소비자 | Python Common | 근거 |
