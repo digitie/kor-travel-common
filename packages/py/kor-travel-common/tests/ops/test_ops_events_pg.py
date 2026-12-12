@@ -171,6 +171,8 @@ async def test_concurrent_commits_never_skip_a_seq(ledger) -> None:
         hw = 0
         async with ledger.app.connect() as conn:
             while True:
+                # 멈춤 신호는 조회 **전에** 읽는다: 조회 snapshot이 마지막 commit 앞이면 한 번 더 돈다.
+                done = stop.is_set()
                 rows = (
                     await conn.execute(
                         text(
@@ -184,7 +186,7 @@ async def test_concurrent_commits_never_skip_a_seq(ledger) -> None:
                 for (seq,) in rows:
                     seen.append(int(seq))
                     hw = int(seq)
-                if stop.is_set() and not rows:
+                if done and not rows:
                     return
                 await asyncio.sleep(0.002)
 
@@ -194,7 +196,8 @@ async def test_concurrent_commits_never_skip_a_seq(ledger) -> None:
     await reader_task
     committed = [s for s, _, _ in await _all(ledger)]
     assert len(committed) > producers * per * 0.7
-    assert seen == committed, "tail reader가 commit된 seq를 건너뛰었다"
+    missing = sorted(set(committed) - set(seen))
+    assert seen == committed, f"tail reader가 commit된 seq를 건너뛰었다: {missing[:10]}"
     async with ledger.admin.connect() as conn:
         ts = [
             r[0]

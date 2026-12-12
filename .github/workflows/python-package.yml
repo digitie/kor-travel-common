@@ -25,10 +25,42 @@ jobs:
       - run: python -m pip install uv==0.11.21
       - working-directory: packages/py/kor-travel-common
         run: |
-          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --python ${{ matrix.python }}
+          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --python ${{ matrix.python }}
           uv run --no-sync ruff check .
           uv run --no-sync pytest -q
           uv build
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
           /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys; from kortravelcommon.ops import redaction, signature, ticket, cursor, actions; assert redaction.redact_text("https://h.test/?token=a") == "https://h.test/?token=[REDACTED]" and "fastapi" not in sys.modules and "pydantic" not in sys.modules'
+  ops-postgres:
+    # 운영 콘솔 원장·WS·브리지 통합 시험(T-320). skip을 통과로 세지 않도록 DSN 필수.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        postgres: ['16', '18']
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: pg
+          POSTGRES_DB: ktops
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - run: python -m pip install uv==0.11.21
+      - working-directory: packages/py/kor-travel-common
+        env:
+          KT_OPS_PG_DSN: postgresql+asyncpg://postgres:pg@127.0.0.1:5432/ktops
+          KT_OPS_REQUIRE_PG: '1'
+          KT_OPS_MEASURE_OUT: ${{ runner.temp }}/ops-measure.json
+        run: |
+          uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --python 3.13
+          uv run --no-sync pytest -q -s -m pg tests/ops
+          cat "$KT_OPS_MEASURE_OUT" >> "$GITHUB_STEP_SUMMARY"

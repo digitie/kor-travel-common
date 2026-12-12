@@ -539,8 +539,8 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `reset` | `sub_id`, `reason`(`window_exceeded`·`backpressure`) | **그 구독은 끝난다.** reset이 큐의 이벤트를 앞지를 수 있으므로 클라이언트는 reset을 받은 `sub_id`로 오는 이후 이벤트를 버린다. 클라이언트는 REST 스냅샷을 다시 읽고 그 응답의 `meta.live_cursor`로 새로 구독한다. `reset`은 송신 큐 상한과 무관한 제어 칸으로 보낸다(큐가 차도 반드시 간다) |
 | `hb` | `server_time`, `delivered_through:{<sub_id>: seq}` | 15초마다. **송신 큐를 거쳐 순서대로** 보낸다(제어 칸이 아니다). `delivered_through`는 "이 hb 프레임보다 앞서 이 구독에 대해 소켓에 쓴 마지막 seq, 또는 평가했으나 필터로 걸러진 마지막 seq"다. 큐에 남은 이벤트를 앞질러 말하지 않으며, 재전송 중인 구독은 H가 아니라 재전송 진행 위치를 보고한다. 조용한 topic도 `since`가 앞으로 간다 |
 | `pong` | `id` | |
-| `error` | `id?`, `code` | 요청 단위 오류(`UNKNOWN_TOPIC`·`SCOPE_DENIED`·`BAD_FILTER`·`TOO_MANY_SUBSCRIPTIONS`·`RATE_LIMITED`·`SINCE_REQUIRED`). 연결은 유지 |
-| `bye` | `code`, `reason` | 서버가 닫기 직전 |
+| `error` | `id?`, `code` | 요청 단위 오류(`UNKNOWN_TOPIC`·`SCOPE_DENIED`·`BAD_FILTER`·`TOO_MANY_SUBSCRIPTIONS`·`RATE_LIMITED`·`SINCE_REQUIRED`·`SUB_ID_REUSED`·`BAD_MESSAGE`). 한 `subscribe`의 구독 중 하나라도 실패하면 그 메시지 전체를 거절한다. 연결은 유지 |
+| `bye` | `code`, `reason`, `reconnect_after_ms?` | 서버가 닫기 직전. `1001`(배포)에는 0~5초 jitter 힌트 `reconnect_after_ms`를 싣는다 |
 
 ### 5.4 topic
 
@@ -716,7 +716,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 
 - **leader 선출**: API 프로세스들이 5초마다 **pooler를 거치지 않는 전용 DB 세션**(TCP keepalive 짧게, 예 10초·3회)에서 `pg_try_advisory_lock(<앱 네임스페이스 int>, <브리지 int>)`(두 정수 형식 — 다른 advisory 키와 충돌 방지)를 시도한다. 잡은 프로세스는 `ops_bridge_state.epoch`를 1 올리고 자기 epoch를 기억한다. 매 주기 시작에 자기 backend pid가 그 잠금을 아직 쥐었는지(`pg_locks`) 확인하고, 아니면 즉시 leader를 내려놓는다.
 - **fencing**: 브리지의 모든 쓰기(이벤트 `emit`·`ops_run_summary`·서명·cursor 전진)는 **한 transaction**이며 그 안에서 `UPDATE ops_bridge_state SET … WHERE epoch = $mine`가 1행을 갱신하지 못하면 rollback한다. 그래서 잠금을 잃은 옛 leader는 상태를 되돌리거나 이벤트를 쓰지 못한다. cursor 전진과 이벤트가 같은 transaction이라 중간에 죽어도 이벤트를 잃지 않는다.
-- **겹쳐 읽기(정확성)**: Dagster event log의 `storage_id`와 run `updateTime`도 할당 순서이지 commit 순서가 아니다(§5.7과 같은 문제). 그래서 `afterCursor = 마지막 cursor − 겹침`(최근 200개 id) · `updatedAfter = 마지막 값 − 30초`로 겹쳐 읽고 `dedupe_key`(`dagster-step:<storage_id>`·`dagster-run:<run_id>:<status>`)로 중복을 흡수한다. run 이벤트는 `ops_bridge_state`의 마지막 상태와 status가 다를 때만 낸다(tag만 바뀐 갱신은 내지 않는다).
+- **겹쳐 읽기(정확성)**: Dagster event log의 `storage_id`와 run `updateTime`도 할당 순서이지 commit 순서가 아니다(§5.7과 같은 문제). 그래서 `afterCursor = 마지막 cursor − 겹침`(최근 200개 id) · `updatedAfter = 마지막 값 − 30초`로 겹쳐 읽고 `dedupe_key`(`dagster-step:<run_id>:<step_key>:<event_type>:<timestamp>`·`dagster-run:<run_id>:<status>`)로 중복을 흡수한다. GraphQL 이벤트에는 storage id가 없어 step 키는 이벤트 성질의 조합이고, `afterCursor`의 storage id는 Dagster cursor(base64 JSON `STORAGE_ID`)에서 읽는다(T-320 구현). run 이벤트는 `ops_bridge_state`의 마지막 상태와 status가 다를 때만 낸다(tag만 바뀐 갱신은 내지 않는다).
 - **조회(적응형 주기)**: 진행 중 run이 있으면 2초, 없으면 5초마다 `KtOpsRunsUpdatedSince`(`runsOrError(filter:{updatedAfter, tags:[dagster/code_location]})`). **이번 주기에 상태가 바뀐 run(이미 끝난 run 포함)과 진행 중 run 모두**에 대해 `KtOpsRunEvents`(`logsForRun(afterCursor)`)를 `hasMore`가 거짓이 될 때까지 읽어 step 전이를 낸다. 그래서 두 주기 사이에 시작·종료한 짧은 run과 마지막 step도 빠지지 않는다. run별 `afterCursor`는 `ops_bridge_state`에 같은 fenced transaction으로 저장한다. 로그 줄은 `dagster.run_log` 구독이 있을 때만 휘발로 보낸다(leader 프로세스에서만 나오므로 API를 여러 프로세스로 늘릴 때 휘발 표본 공유와 함께 설계한다). schedule·sensor·location은 60초. 진행 중 run의 자원 표본(procstat, §7.2)은 30초마다 읽어 최대 CPU·RSS를 `ops_run_summary`에 둔다(job 상세 "자원 사용"의 원천).
 - **산출**: run 상태 전이 → `dagster.run`, step 전이·재시도 → `dagster.step`, run 종료 → `ops_run_summary` upsert(카탈로그 통계 원천), 실패 종료 → §8 서명·`failure.signature`. 경보는 §8의 `ops_alert_delivery`에 `pending` 행을 서명 갱신과 **같은 fenced transaction**에서 넣고, commit 뒤 전송해 `sent`·`failed`로 바꾼다. 정비 sweeper(leader)가 TTL(5분)을 넘긴 `pending`과 `failed`를 지수 backoff(5분 → 최대 1시간)로 다시 보내고, 5회 실패하면 `failed`로 멈춰 화면에 보인다. 전송과 상태 갱신 사이에 죽으면 한 번 더 갈 수 있다(at-least-once, 받아들임). 재시도가 다 실패한 경보는 보내지지 않은 채 `failed`로 화면에 남는다.
 - **의존성 상태**: leader가 앱 설정의 의존 서비스 목록(Dagster·Prometheus·형제 API health)을 60초마다 확인하고 상태가 바뀔 때만 `dependency.health`를 낸다.
@@ -850,6 +850,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
   - **값 패턴**: `Bearer \S+`·`KakaoAK \S+`·JWT(`eyJ[\w-]+\.[\w-]+\.[\w-]+`)·URL userinfo(`://user:pass@`)·PostgreSQL DSN 비밀번호·Telegram bot token 경로(`/bot<digits>:<token>/`)·40자 이상 hex/base64 덩어리(query 값 한정).
   - **개인정보**: 이메일·전화번호·IP 주소 패턴은 `[REDACTED:pii]`. 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.
   - 치환 문자열 `[REDACTED]`. 길이·접두사를 남기지 않는다.
+  - **계약 허용 키**: 부분 문자열 규칙에 걸리지만 비밀이 아닌 계약 필드(`signature`·`open_signatures`·`same_signature_count_30d` — 실패 서명 식별자·건수)는 정확 일치 허용 목록(`contract_allow_keys`)으로 키 단위 치환에서 뺀다. 값의 자유 텍스트 가림은 그대로 적용한다.
 - **적용 지점**: 원장 `emit_event` 직전, `ops_log`·`ops_call_log`·`ops_action`(reason·memo) 저장 직전, Telegram 등 외부로 나가는 경보 본문, REST 응답 직렬화 직전(이미 가린 값 재검사), UI JSON 창(이중 방어). 저장 전에 가리므로 DB에도 원문이 없다.
 - **이벤트에 비밀 없음·자유 텍스트 없음**: `ops:read` topic의 원장 `data`에는 식별자·상태·분류 코드만 둔다. `sample_message`·`ack.memo`·예외 message 같은 자유 텍스트는 원장에 넣지 않고 `data_ref`로 REST에서 scope를 다시 판정해 읽게 한다. 로그 원문은 가린 뒤 2 KiB로 잘라 `ops:logs` topic(`log.tail`)에서만 보낸다.
 - **CSWSH**: WS `Origin` 허용 목록 + 1회용 ticket. 쿠키만으로 WS를 인증하지 않는다.
