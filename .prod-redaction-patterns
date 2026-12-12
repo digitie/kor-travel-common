@@ -65,3 +65,25 @@ path="tests/fixtures/guard-consumer/vendor/lightningcss-1.33.0+nativecss.fix.4.t
 rules=["INTERNAL-HOST"]
 sha256="4c2a5251dac4f47ebdadce39579febee5e12e00a3c892e5719e2a46ffa535a27"
 reason="T-024 guard fixture의 동일 bytes 사본. 공개 bundler 오류 문장 끝과 CSS local() 키워드가 WASM 상수 영역에서 인접 배치된 문자열; 운영 hostname 아님"
+
+# 운영 콘솔 가림 규칙의 기반 시설 IPv4 대역 정의(RFC1918·loopback·link-local·CGNAT)와 그 시험 입력.
+# 실제 운영 주소가 아니라 대역 경계 예시다(PinVi #873 수정, 사설 IP를 개인정보로 보지 않는 규칙).
+[[allowlist]]
+path="packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json"
+rules=["PRIVATE-IPV4"]
+reason="가림 규칙의 infra_ipv4_cidrs 대역 정의(10/8·172.16/12·192.168/16); 운영 주소 아님"
+
+[[allowlist]]
+path="packages/ui/src/ops-redaction.gen.ts"
+rules=["PRIVATE-IPV4"]
+reason="redaction.json에서 생성한 대역 정의 사본; 운영 주소 아님"
+
+[[allowlist]]
+path="packages/py/kor-travel-common/tests/ops/redaction_vectors.json"
+rules=["PRIVATE-IPV4"]
+reason="사설 IP를 가리지 않는지 확인하는 공용 벡터 예시 주소; 운영 주소 아님"
+
+[[allowlist]]
+path="packages/py/kor-travel-common/tests/ops/test_ops_calllog.py"
+rules=["PRIVATE-IPV4"]
+reason="가린 URL의 사설 IP host가 유지·파싱되는지 확인하는 예시 주소; 운영 주소 아님"

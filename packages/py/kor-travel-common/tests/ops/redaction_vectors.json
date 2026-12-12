@@ -149,16 +149,16 @@
       "expected": "{\"token_count\": [REDACTED], \"x\": [1]} tokenizer: [REDACTED]"
     },
     {
-      "input": "GET http://192.168.0.12:12501/v2/reverse?key=K failed",
-      "expected": "GET http://192.168.0.12:12501/v2/reverse?key=[REDACTED] failed"
+      "input": "GET http://192.168.1.10:8000/v2/reverse?key=K failed",
+      "expected": "GET http://192.168.1.10:8000/v2/reverse?key=[REDACTED] failed"
     },
     {
       "input": "https://8.8.8.8/x?token=a",
       "expected": "https://redacted.invalid/x?token=[REDACTED]"
     },
     {
-      "input": "postgresql+asyncpg://kt:pw@10.0.0.5:5432/map",
-      "expected": "postgresql+asyncpg://redacted@10.0.0.5:5432/map"
+      "input": "postgresql+asyncpg://kt:pw@10.20.30.40:5432/map",
+      "expected": "postgresql+asyncpg://redacted@10.20.30.40:5432/map"
     },
     {
       "input": "ip 203.0.113.9 and 10.1.2.3 and 172.20.1.1 and 100.100.1.1 and 127.0.0.1 and 169.254.1.1",

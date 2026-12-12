@@ -183,7 +183,7 @@ async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
     sink = ListSink()
     sync = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
                       sink=sink, operation_of=lambda r: 1 / 0)
-    assert sync.get("https://10.0.0.5/ok").status_code == 200
+    assert sync.get("https://10.20.30.40/ok").status_code == 200
     aclient = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
                          target="t", sink=sink)
     assert (await aclient.get("https://8.8.8.8/ok")).status_code == 200
@@ -211,14 +211,14 @@ def test_redacted_urls_stay_parseable() -> None:
     from kortravelcommon.ops.redaction import redact_url
 
     cases = {
-        "http://192.168.0.12:12501/v2/reverse?key=K": "http://192.168.0.12:12501/v2/reverse?key=[REDACTED]",
+        "http://192.168.1.10:8000/v2/reverse?key=K": "http://192.168.1.10:8000/v2/reverse?key=[REDACTED]",
         "https://8.8.8.8:8443/x": "https://redacted.invalid:8443/x",
-        "postgresql://u:pw@10.0.0.5:5432/db": "postgresql://redacted@10.0.0.5:5432/db",
+        "postgresql://u:pw@10.20.30.40:5432/db": "postgresql://redacted@10.20.30.40:5432/db",
     }
     for raw, expected in cases.items():
         out = redact_url(raw)
         assert out == expected
         httpx.URL(out)  # 파싱 실패 없음
-    rec = build_call_record(target="geo", method="get", url="http://192.168.0.12:12501/v2/x",
+    rec = build_call_record(target="geo", method="get", url="http://192.168.1.10:8000/v2/x",
                             started=0, ended=1)
-    assert httpx.URL(rec["url"]).host == "192.168.0.12"
+    assert httpx.URL(rec["url"]).host == "192.168.1.10"
