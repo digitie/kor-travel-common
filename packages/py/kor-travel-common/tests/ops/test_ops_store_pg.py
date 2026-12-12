@@ -268,6 +268,10 @@ async def test_audit_guard_blocks_attempt_reset_and_expired_delete(led) -> None:
     async with led.app.connect() as conn:  # lease 만료 첫 시도는 직접 지우지 못한다
         with pytest.raises(DBAPIError):
             await conn.execute(text(f"DELETE FROM {led.schema}.ops_action"))
+    async with led.app.connect() as conn:  # 만료된 lease를 되살려 지우는 길도 막힌다
+        with pytest.raises(DBAPIError):
+            await conn.execute(text(
+                f"UPDATE {led.schema}.ops_action SET lease_until = now() + interval '1 hour'"))
     rec = await store.get("a", AID)
     assert rec.result == "unknown" and not params_need_operator(rec)
     reset = (f"UPDATE {led.schema}.ops_action SET state = 'in_progress', result = NULL, "
@@ -294,3 +298,14 @@ async def test_audit_guard_blocks_attempt_reset_and_expired_delete(led) -> None:
     other = {**BODY, "params": {"api_key": "b"}}
     assert (await store.begin(actor="a", action_id=AID2, body=other, tier=1)).kind == "mismatch"
     assert params_need_operator(await store.get("a", AID2))
+
+
+async def test_rejected_after_lease_expiry_falls_back_to_unknown(led) -> None:
+    """리뷰 A N-5: lease 만료 뒤 첫 시도의 rejected는 삭제 대신 unknown으로(500 아님)."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    b = await store.begin(actor="a", action_id=AID, body=BODY, tier=2)
+    await asyncio.sleep(1.3)
+    assert await store.complete(actor="a", action_id=AID, token=b.token, result="rejected",
+                                http_status=422) is None
+    assert (await store.get("a", AID)).result == "unknown"
+

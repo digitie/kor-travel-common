@@ -84,7 +84,9 @@ BEGIN
   END IF;
   -- 같은 시도 안의 전이(renew·완료·lease 만료 확정·같은 시도의 늦은 확정): 시도·토큰 고정
   IF NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
-     AND ((OLD.state = 'in_progress' AND NEW.state IN ('in_progress', 'done'))
+     AND ((OLD.state = 'in_progress' AND NEW.state = 'done')
+          OR (OLD.state = 'in_progress' AND NEW.state = 'in_progress'
+              AND OLD.lease_until >= pg_catalog.now())  -- 만료된 lease는 되살리지 않는다
           OR (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done')) THEN
     RETURN NEW;
   END IF;

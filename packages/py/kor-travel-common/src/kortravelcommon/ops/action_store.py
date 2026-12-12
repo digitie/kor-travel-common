@@ -121,7 +121,9 @@ class ActionStore:
         lease_seconds: int = 60,
     ) -> None:
         """`fingerprint_key`: 본문 지문 HMAC 키(앱 비밀, 32바이트 이상) — 같은 키·다른 본문을
-        정확히 가리면서 비밀이 섞인 원문의 추측 가능한 해시를 남기지 않는다."""
+        정확히 가리면서 비밀이 섞인 원문의 추측 가능한 해시를 남기지 않는다. 키를 바꾸면 저장된
+        키의 재시도가 모두 409 mismatch가 되므로 교체는 재생 창(보통 lease·클라이언트 재시도
+        시간)이 지난 뒤에 한다."""
         if lease_seconds <= 0:
             raise ValueError("lease_seconds는 양수다.")
         if len(fingerprint_key) < 32:
@@ -253,6 +255,7 @@ class ActionStore:
                         f"UPDATE {self.table} SET lease_until = now() + "
                         "make_interval(secs => :lease), updated_at = now() WHERE actor = :actor "
                         "AND action_id = CAST(:aid AS uuid) AND state = 'in_progress' "
+                        "AND lease_until >= now() "
                         "AND attempt_token = CAST(:token AS uuid) RETURNING 1"
                     ),
                     {"actor": actor, "aid": action_id, "token": token,
@@ -293,7 +296,7 @@ class ActionStore:
                 deleted = (
                     await conn.execute(
                         text(f"DELETE FROM {self.table} WHERE {match} AND attempt = 1 "
-                             "AND state = 'in_progress' RETURNING 1"),
+                             "AND state = 'in_progress' AND lease_until >= now() RETURNING 1"),
                         keys,
                     )
                 ).first()
