@@ -1,8 +1,32 @@
-## py 0.1.0.dev7 — heartbeat check가 앞 컨테이너 실행의 파일로 새 프로세스를 죽이지 않는다 — 2026-12-12
+## py 0.1.0.dev7 · ui 0.2.10 — 운영 콘솔 P0 공용 프리미티브(T-320) + heartbeat check 재시작 고리 수정 — 미발행
+
+이 dev7 하나에 두 변경이 함께 들어간다: (1) 운영 콘솔 P0 공용 프리미티브(PR114), (2) heartbeat check가 앞 컨테이너 실행·앞 부팅의 파일로 새 writer를 죽이지 않는다(PR115).
+
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md)(ADR-022·ADR-023 accepted)의 §13 P0 몫이다. map·pinvi가 P1에서 채택한다. 원장·통합 시험 대상은 PostgreSQL 18만이다(운영 공용 instance).
+
+### 추가(py, 새 extra `ops`)
+
+- `kortravelcommon.ops.events`: 원장 DDL 생성기 `ledger_upgrade_sql`/`ledger_downgrade_sql(LedgerConfig)` — `ops_event`·`ops_event_seq`(CACHE 1)·`ops_event_watermark`(`ledger_id`)·`ops_event_pending`·`ops_event_txmark`(두 번 미루는 deferred apply trigger — 원장 잠금은 transaction의 마지막 잠금)·`ops_live_ticket_claim`·`ops_bridge_state`·`ops_bridge_run`, `SECURITY DEFINER`(`search_path` 고정) `emit_event`·삭제 함수와 권한(runtime 역할: `emit_event` EXECUTE·원장·watermark SELECT·ticket claim·브리지 상태 표 쓰기. 보존 삭제 함수는 `maintenance_roles`만, 보존 하한 1시간). 중복 제거는 RC 한 문장 `ON CONFLICT`, RR 이상은 `NOT EXISTS` 한 문장 → 23505(`dedupe_key` 제약)일 때만 행 단위 fallback. `emit_event`·`emit_events`(가림 뒤 저장, 64 KiB 초과는 요약), `read_live_cursor`, `purge_ledger`(watermark 먼저 commit 후 seq 기준 삭제).
+- `ops.tailer`·`ops.live`: 구독자가 있을 때만 1초 tail(프로세스별 high-water), `LiveHub`·`build_live_router` — `WS /live`(`Origin` accept 전 403·인증 전 상한·subprotocol `kt-ops-live.v1`·nonce 1회 claim·hello `ledger_id`·subscribe/since/handoff/reset·순서 보장 hb `delivered_through`·backpressure·lease 15분·속도·크기 제한·`bye` jitter 힌트), `POST /live/ticket`, polling 대체 `GET /live/events?subs&max_events`.
+- `ops.ticket`(`kt1.` HMAC 1회용 ticket), `ops.cursor`(S3 HMAC cursor·kid 교체), `ops.models`(계약 Pydantic 모델·JSON Schema 스냅샷), `ops.redaction`(+`redaction.json` 정본), `ops.signature`(`failure_components`·`signature_v1`), `ops.actions`(tier 확인·결과 5종 → HTTP·`Idempotency-Key`·Dagster 제출 키), `ops.calllog`(`instrument()` hook·transport 래퍼·손실 허용 `QueueCallSink`), `ops.purge`(`purge_older_than`), `ops.dagster_bridge`(advisory leader + epoch fencing, 2초/5초, 끝난 run 로그 catch-up·cursor 저장, 명명 operation `KtOps*`).
+- `kortravelcommon.http.bounded_request(..., sink=, call_target=, call_operation=)`: 호출 로그 기록(hook 금지 유지 — 소유자 결정 Q7 A안).
+
+### 추가(ui)
+
+- `@kor-travel/ui/ops`: 상태 레지스트리(`ops-status`)·배지(status·level·http·flag·live), `KstTime`, `FilterBar`, `CursorPager`, `JsonViewer`·`JsonModal`(가림 이중 적용·복사), `ConfirmAction`(tier 0~3), `ActionButton`(비활성 이유·같은 `action_id` 재시도), `useOpsLive`·`OpsLiveClient`(WS + polling 대체·reset → 다시 읽기·탭 숨김 정지), 계약 타입(스냅샷 생성), 가림 생성 사본.
+- `@kor-travel/ui/ops-ticket`: 서버(BFF) 전용 ticket 발급기(WebCrypto, Python과 같은 바이트).
+
+#### Breaking
+
+없음. 새 extra·새 subpath만 더한다. `bounded_request`의 새 인자는 기본 `None`이다. tokens·toast는 내장 정책 bytes 변화로 patch만 올린다.
+
+### 이관
+
+- Map·PinVi(P1): `kor-travel-common[ops]` 핀, 원장 migration(`ledger_upgrade_sql`, 앱 runtime 역할 권한 같은 migration), `LiveHub`·라우터 등록, 클라이언트 `useOpsLive` 전환. 상세 체크리스트는 설계 §13.1.
 
 H1 적대 리뷰 P1(재현됨). `/tmp`는 컨테이너 재시작을 넘어 남고 `init: true` 아래 writer PID는 매번 같은 값(예: 7)이라, 600초 넘게 낡은 앞 실행의 파일이 남은 채 새 실행의 entrypoint가 preflight(Map: import + DB 3.5~4초)를 도는 동안 첫 healthcheck(`start_interval` 5초)이 오면 `check --escalate-*`가 **새** 프로세스를 SIGKILL했다 → 재시작 고리(로컬 재현: dev6 이미지 45초에 재시작 6회·SIGKILL 7회).
 
-### 수정
+### 수정(py, heartbeat — H1 적대 리뷰 P1)
 
 - `check_heartbeat`: 파일의 BOOTTIME이 PID 1 시작 시각(`/proc/1/stat` starttime ÷ `SC_CLK_TCK`, 같은 `CLOCK_BOOTTIME` 기준, 여유 2초)보다 앞서면 앞 실행이 남긴 파일로 보고 unhealthy(1)만 돌려준다 — escalation하지 않는다. 이번 실행의 writer가 표지를 쓴 뒤부터는 평소대로 판정한다. `/proc/1/stat`을 읽지 못하면 예전처럼 판정한다.
 - 죽이기 직전 기록된 PID의 `/proc/<pid>/cmdline`에 `kortravelcommon.heartbeat`가 없으면(PID 재사용) 죽이지 않는다. cmdline을 읽지 못하면 막지 않는다(없는 PID면 kill이 ESRCH로 끝난다).
@@ -11,9 +35,7 @@ H1 적대 리뷰 P1(재현됨). `/tmp`는 컨테이너 재시작을 넘어 남�
 - 새 키워드 인자 `pid1_started`·`is_writer`(시험 주입용, 기본 `None` → 위 `/proc` 판정).
 - 로컬 재현(같은 시나리오, `--init --restart=always`, preflight 대역 10초): dev7 이미지는 재시작 0회·SIGKILL 0회·healthy.
 
-#### Breaking
-
-없음. 소비자 healthcheck argv는 그대로다(핀만 dev7로).
+heartbeat 쪽 Breaking 없음 — 소비자 healthcheck argv는 그대로다(핀만 dev7로).
 
 ## py 0.1.0.dev6 — heartbeat 파일 healthcheck(점검마다 인터프리터를 띄우지 않는다) — 2026-12-12
 

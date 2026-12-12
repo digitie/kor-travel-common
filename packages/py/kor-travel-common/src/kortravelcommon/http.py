@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import math
-from typing import Any
+import time
+from typing import TYPE_CHECKING, Any
 
 import httpx
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .ops.calllog import CallSink
 
 DEFAULT_RESPONSE_LIMIT = 4 * 1024 * 1024
 DEFAULT_TOTAL_TIMEOUT_SECONDS = 10.0
@@ -28,6 +32,9 @@ async def bounded_request(
     *,
     max_response_bytes: int = DEFAULT_RESPONSE_LIMIT,
     total_timeout_seconds: float = DEFAULT_TOTAL_TIMEOUT_SECONDS,
+    sink: CallSink | None = None,
+    call_target: str | None = None,
+    call_operation: str | None = None,
     **kwargs: Any,
 ) -> httpx.Response:
     """작은 plain HTTP 응답만 읽는다. redirect·자동 재시도는 허용하지 않는다.
@@ -38,7 +45,50 @@ async def bounded_request(
     정리에 최대 50ms를 추가로 허용한다. 표준 HTTPX 또는 취소에 협조하는 transport만
     지원하며 취소를 억제하는 임의 transport의 종료는 보장할 수 없다. HTTPX auth flow와
     response hook는 허용하지 않으며 인증 header·client 수명은 소비자가 관리한다.
+
+    `sink`(운영 호출 로그, `kortravelcommon.ops.calllog.CallSink`)를 주면 끝난 호출 하나를
+    `instrument()` hook과 같은 모양으로 기록한다(hook 금지는 그대로 — 소유자 결정 Q7 A안).
+    `call_target`은 그때 필수다. 기록 실패는 호출 결과에 영향을 주지 않는다.
     """
+    if sink is not None and not call_target:
+        raise ValueError("sink를 주면 call_target이 필요합니다.")
+    if sink is None:
+        return await _bounded_request(
+            client, method, url, max_response_bytes=max_response_bytes,
+            total_timeout_seconds=total_timeout_seconds, **kwargs,
+        )
+    from .ops.calllog import _safe_submit, build_call_record
+
+    started = time.time()
+    try:
+        response = await _bounded_request(
+            client, method, url, max_response_bytes=max_response_bytes,
+            total_timeout_seconds=total_timeout_seconds, **kwargs,
+        )
+    except BaseException as exc:
+        if isinstance(exc, Exception):
+            _safe_submit(sink, build_call_record(
+                target=call_target, method=method, url=url, started=started, ended=time.time(),
+                error=exc, operation=call_operation,
+            ))
+        raise
+    _safe_submit(sink, build_call_record(
+        target=call_target, method=method, url=str(response.request.url), started=started,
+        ended=time.time(), status=response.status_code, bytes_in=len(response.content),
+        operation=call_operation,
+    ))
+    return response
+
+
+async def _bounded_request(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    *,
+    max_response_bytes: int,
+    total_timeout_seconds: float,
+    **kwargs: Any,
+) -> httpx.Response:
     if type(max_response_bytes) is not int or max_response_bytes <= 0:
         raise ValueError("응답 상한은 양의 정수여야 합니다.")
     if (

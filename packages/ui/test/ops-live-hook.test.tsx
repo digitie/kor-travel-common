@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// useOpsLive는 OpsLiveClient를 React 수명에 묶는 껍질이다: 상태 반영·최신 콜백·구독 변경·정리만 본다.
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useOpsLive, type UseOpsLiveOptions } from "../src/ops-live";
+
+class HookSocket {
+  static all: HookSocket[] = [];
+  onopen: ((event: unknown) => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+  sent: Array<Record<string, unknown>> = [];
+  closed = false;
+  constructor(public url: string, public protocols: string[]) { HookSocket.all.push(this); }
+  send(data: string) { this.sent.push(JSON.parse(data) as Record<string, unknown>); }
+  close() { this.closed = true; }
+  receive(message: unknown) { this.onmessage?.({ data: JSON.stringify(message) }); }
+}
+
+const hello = { type: "hello", conn_id: "c", ledger_id: "L1", server_time: "", lease_expires_at: "", hb_interval_ms: 15000,
+  max_frame_bytes: 65536, replay: { purged_through: "0", max_events: 1000 }, topics_allowed: [] };
+
+beforeEach(() => {
+  HookSocket.all = [];
+  vi.stubGlobal("WebSocket", HookSocket);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("useOpsLive", () => {
+  it("상태를 반영하고 최신 콜백으로 이벤트를 넘기며 언마운트 때 닫는다", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const base: UseOpsLiveOptions = {
+      url: "wss://api.test/v1/ops/live",
+      getTicket: async () => "kt1.a.b",
+      subs: [{ name: "runs", topic: "dagster.run", since: "10" }],
+      onEvent: first,
+      onReset: vi.fn(),
+    };
+    const { result, rerender, unmount } = renderHook((props: UseOpsLiveOptions) => useOpsLive(props), { initialProps: base });
+    await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+    expect(result.current.state).toBe("connecting");
+    const ws = HookSocket.all[0]!;
+    act(() => ws.receive(hello));
+    expect(result.current.state).toBe("live");
+    expect(ws.sent[0]).toMatchObject({ type: "subscribe", subs: [{ sub_id: "runs#1", topic: "dagster.run", since: "10" }] });
+
+    rerender({ ...base, onEvent: second, subs: [{ name: "runs", topic: "dagster.run", since: "99" }] });
+    expect(ws.sent).toHaveLength(1);
+    act(() => ws.receive({ type: "event", sub_ids: ["runs#1"], topic: "dagster.run", key: "k", seq: "11", ts: "", kind: "x", data: {} }));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith("runs", expect.objectContaining({ seq: "11" }));
+    expect(result.current.lastEventAt).not.toBeNull();
+
+    rerender({ ...base, onEvent: second, subs: [{ name: "runs", topic: "dagster.run", filter: { status: "FAILURE" }, since: "20" }] });
+    expect(ws.sent.slice(1).map((frame) => frame.type)).toEqual(["unsubscribe", "subscribe"]);
+
+    unmount();
+    expect(ws.closed).toBe(true);
+  });
+
+  it("enabled=false면 연결하지 않는다", async () => {
+    const { result } = renderHook(() => useOpsLive({
+      url: "wss://api.test/v1/ops/live", getTicket: async () => "kt1.a.b", subs: [], onEvent: vi.fn(), onReset: vi.fn(), enabled: false,
+    }));
+    await act(async () => {});
+    expect(HookSocket.all).toHaveLength(0);
+    expect(result.current.state).toBe("idle");
+  });
+});

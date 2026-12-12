@@ -63,7 +63,7 @@
 
 | ID | 규칙 | 현행 근거 | 비고 |
 |---|---|---|---|
-| S1 | 성공 응답은 `{data, meta}` envelope. `meta = {request_id, duration_ms, page?}`, `data`는 payload만(목록은 `{items:[...]}`) | map·weather `Meta`, pinvi `EnvelopeWithMeta`(`oa` §3.2) | geo v2 `{status, query_id, ...}`는 예외(`query_id`↔`request_id` 대응만 문서화). airport는 ADR-005로 유보 |
+| S1 | 성공 응답은 `{data, meta}` envelope. `meta = {request_id, duration_ms, page?}`, `data`는 payload만(목록은 `{items:[...]}`). 운영 표면 `{ops}`는 additive 확장 `generated_at`·`live_cursor`(원장 seq 10진 문자열)·`sources[]`(`{name, status: ok·stale·unavailable, checked_at, reason?}`)를 더한다 — 정본 모델은 `kortravelcommon.ops.models.OpsMeta`([운영 콘솔 설계](../architecture/ops-console.md) §4.2) | map·weather `Meta`, pinvi `EnvelopeWithMeta`(`oa` §3.2) | geo v2 `{status, query_id, ...}`는 예외(`query_id`↔`request_id` 대응만 문서화). airport는 ADR-005로 유보 |
 | S2 | 목록은 cursor 페이지네이션: 요청 `page_size`+opaque `cursor`, 응답 `meta.page{page_size, next_cursor(null=끝), total?}`, `total`은 `include_total=true` opt-in. 관리자 표의 페이지 점프에는 `limit`+`offset` 변형(`meta.page{limit,offset,returned,total}`)을 허용한다. `has_more`는 additive 옵션으로만 | map 표준, weather offset, pinvi·concierge cursor(`oa` §2.6) | 이름 충돌(`limit`/`page_size`, `has_more`/`next_cursor`)은 pinvi·concierge 예외 |
 | S3 | cursor는 opaque + 버전 + query fingerprint + HMAC 서명. 위조·재사용은 요청 처리 전 4xx이며 common 기본은 422(`CURSOR_TAMPERED`) | map §1.6.1, concierge fingerprint(`oa` §2.6) | concierge 400 `invalid_cursor` 예외 |
 | S4 | 정렬은 `sort`(enum) + `order`(`asc\|desc`), 다중값은 단수 반복 파라미터, 자유 검색 `q`, lifecycle `status`, 범위 `min_*/max_*`, 시각 `*_from/*_to` | map §1.9 | geo `order_by`, concierge `sort` 값 체계 상이 |
