@@ -23,6 +23,7 @@
   고정·객체 스키마 한정)이고 runtime 역할은 `emit_event` EXECUTE와 원장·watermark SELECT만 갖는다.
 
 DDL은 앱 alembic migration이 실행할 SQL 문 목록으로 돌려준다(원장 소유 역할 = migration 역할).
+대상은 PostgreSQL 18만이다(운영 공용 instance).
 """
 
 from __future__ import annotations

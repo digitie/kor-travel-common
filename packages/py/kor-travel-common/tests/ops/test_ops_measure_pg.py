@@ -56,21 +56,14 @@ async def _xid_next(admin) -> int:
 
 
 async def _wal_io(admin) -> dict[str, float] | None:
+    """PostgreSQL 18 `pg_stat_io`의 WAL 행(object='wal')."""
     async with admin.connect() as conn:
-        try:  # PG 16+: pg_stat_io의 WAL 행(18은 object='wal')
-            row = (await conn.execute(text(
-                "SELECT sum(fsyncs)::float8, sum(fsync_time)::float8 FROM pg_stat_io "
-                "WHERE object = 'wal'"))).one()
-            if row[0] is not None:
-                return {"fsyncs": row[0], "fsync_time_ms": row[1] or 0.0}
-        except Exception:
-            await conn.rollback()
-        try:  # PG 14~17: pg_stat_wal
-            row = (await conn.execute(text(
-                "SELECT wal_sync::float8, wal_sync_time::float8 FROM pg_stat_wal"))).one()
-            return {"fsyncs": row[0], "fsync_time_ms": row[1] or 0.0}
-        except Exception:
-            return None
+        row = (await conn.execute(text(
+            "SELECT sum(fsyncs)::float8, sum(fsync_time)::float8 FROM pg_stat_io "
+            "WHERE object = 'wal'"))).one()
+    if row[0] is None:
+        return None
+    return {"fsyncs": row[0], "fsync_time_ms": row[1] or 0.0}
 
 
 async def _producer_round(led, producers: int, per: int, *, emit: bool) -> tuple[list, list]:
@@ -139,7 +132,7 @@ async def test_measure_ledger_lock_and_wal(ledger) -> None:
                 (wal1["fsync_time_ms"] - wal0["fsync_time_ms"]) / n, 4),
                 "p99": "NOT_RUN(누적 카운터만 있음 — 분포 없음)"}
         else:
-            result["wal_fsync"] = "NOT_RUN(pg_stat_io/pg_stat_wal에 fsync 증가 없음)"
+            result["wal_fsync"] = "NOT_RUN(pg_stat_io에 WAL fsync 증가 없음)"
         _record(f"ledger_commit_{producers}x{per}", result)
 
 

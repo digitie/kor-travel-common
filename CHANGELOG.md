@@ -1,6 +1,6 @@
 ## py 0.1.0.dev7 · ui 0.2.10 — 운영 콘솔 P0 공용 프리미티브(T-320) — 미발행
 
-[공용 운영 콘솔 설계](docs/architecture/ops-console.md)(ADR-022·ADR-023 accepted)의 §13 P0 몫이다. map·pinvi가 P1에서 채택한다.
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md)(ADR-022·ADR-023 accepted)의 §13 P0 몫이다. map·pinvi가 P1에서 채택한다. 원장·통합 시험 대상은 PostgreSQL 18만이다(운영 공용 instance).
 
 ### 추가(py, 새 extra `ops`)
 

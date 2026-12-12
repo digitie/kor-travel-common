@@ -58,13 +58,14 @@
 | B-10 | P2 | 상대 시각이 늙지 않음 | FIXED: 30초 공용 시계 |
 | B-11 | P2 | secret-scan 예외가 파일 단위·미고정 | DISPOSED: 검사기가 일반 파일 sha256 미지원, task에 기록 |
 | N-1(재검토) | P1 | `secret_assignment` 접두 무한 반복 → 64 KiB 입력에서 수 분(ReDoS), URL scheme·email도 이차 | FIXED: 접두 제거·반복 상한(`{0,40}`·`{0,31}`·email `{1,64}`), `requires` 사전 검사(Python·TS 같은 규칙), 64 KiB 11종 시험(실측 5~70 ms) |
+| N-3(재검토 2) | P1 | `jwt` 패턴이 "eyJ" 반복에서 이차(64 KiB 1.5초, 256 KiB 23초) | FIXED: `(?<![A-Za-z0-9_-])` 시작 제한·구간 `{1,8192}`, 64 KiB 시험에 "eyJ"×21845 추가 |
 | N-2(재검토) | P3 | 값 분기가 `}`·`]`를 삼킴, 이미 가린 값 재가림(`[REDACTED]]`) | FIXED: 값 분기에서 `}])` 제외, `(?!\[REDACTED)` |
 | B-8 잔여 | P3 | `max_events` 형식 오류가 problem+json 아님 | FIXED: `BAD_MAX_EVENTS` |
 | B-12~B-23 | P3 | cursor·ticket 비 ASCII, 4403, same-site, request id 형식, ı/İ·code point, unknown 고착, JsonViewer, offset 없는 시각, 덮어쓰기 tone, TS nonce | FIXED(B-15는 문서화로 유지) |
 
 ## 4. 재검증
 
-- Python: `pytest tests/ops tests/test_http.py` 104 passed(PG 18, WSL Docker), PG 16·18 CI job `ops-postgres`.
+- Python: `pytest tests/ops tests/test_http.py` 104 passed(PG 18, WSL Docker), PG 18 CI job `ops-postgres`(PostgreSQL 18만 지원).
 - UI: frontend CI 순서 전부 0, vitest 28 files / 283 tests.
 - `scan_secrets`·`check_prod_redaction --base origin/main` 발견 0(명시적 예외만), `git diff --check` OK.
-- Reviewer B 재검토(360f4ae..0f0c1f8): 원 finding 전부 FIXED·처분 수용, 새 N-1(P1)·N-2(P3) 지적 → 위 표대로 수정. N-1 수정분 재검토는 조정자가 64 KiB 시험으로 확인했다(3차 reviewer 재검토는 `NOT_RUN`).
+- Reviewer B 재검토(360f4ae..0f0c1f8): 원 finding 전부 FIXED·처분 수용, 새 N-1(P1)·N-2(P3) 지적 → 위 표대로 수정. N-1 수정분 재검토(0f0c1f8..8753e78): N-1·N-2·B-8 잔여 FIXED, 남은 이차 패턴 `jwt`(N-3) 지적 → 수정 조건부 PASS. N-3 수정 뒤 Python·TS 64 KiB 시험 통과(조정자 확인).

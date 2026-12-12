@@ -604,7 +604,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 
 ### 5.7 이벤트 원장(transactional outbox)과 fan-out
 
-**원장 표**(앱 DB마다 하나, 스키마는 앱이 정함 — 예 `ops`). DDL은 common 생성기가 만든다.
+**원장 표**(앱 DB마다 하나, 스키마는 앱이 정함 — 예 `ops`). DDL은 common 생성기가 만든다. 대상은 **PostgreSQL 18만**이다(운영 공용 instance가 PG18, 소유자 결정 2026-12-12 — 다른 major 호환 분기를 두지 않는다).
 
 ```sql
 CREATE TABLE ops.ops_event (                 -- 원장(commit 순서)

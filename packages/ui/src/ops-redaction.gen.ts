@@ -82,7 +82,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "jwt",
-      "pattern": "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+",
+      "pattern": "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{1,8192}\\.[A-Za-z0-9_-]{1,8192}\\.[A-Za-z0-9_-]{1,8192}",
       "flags": "",
       "replace": "[REDACTED]",
       "requires": [

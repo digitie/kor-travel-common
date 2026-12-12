@@ -1,6 +1,6 @@
 ## 2026-12-12 — 운영 콘솔 P0 공용 프리미티브(T-320, py 0.1.0.dev7·ui 0.2.10, 진행 중)
 
-[T-320](tasks/T-320-ops-console-p0-primitives.md): py extra `ops`(원장 DDL·emit·tailer·WS `{ops}/live`·ticket·polling 대체·Dagster 브리지·가림·서명·동작 계약·calllog·cursor·purge)와 ui `@kor-travel/ui/ops`(상태 레지스트리·배지·`KstTime`·`FilterBar`·`CursorPager`·`JsonModal`·`ConfirmAction`·`ActionButton`·`useOpsLive`)를 PR #114로 구현 중이다. 실제 PostgreSQL 16·18 통합 시험과 실측을 CI job `ops-postgres`가 돌린다. 다음 한 작업은 2인 적대 리뷰 반영·병합 뒤 Map·PinVi P1 채택 task를 여는 것이다. n150 실측·공용 Dagster webserver GraphQL 비용은 `NOT_RUN`(외부 장비)이다.
+[T-320](tasks/T-320-ops-console-p0-primitives.md): py extra `ops`(원장 DDL·emit·tailer·WS `{ops}/live`·ticket·polling 대체·Dagster 브리지·가림·서명·동작 계약·calllog·cursor·purge)와 ui `@kor-travel/ui/ops`(상태 레지스트리·배지·`KstTime`·`FilterBar`·`CursorPager`·`JsonModal`·`ConfirmAction`·`ActionButton`·`useOpsLive`)를 PR #114로 구현 중이다. 실제 PostgreSQL 18(지원 대상은 PG18만 — 운영 공용 instance) 통합 시험과 실측을 CI job `ops-postgres`가 돌린다. 다음 한 작업은 2인 적대 리뷰 반영·병합 뒤 Map·PinVi P1 채택 task를 여는 것이다. n150 실측·공용 Dagster webserver GraphQL 비용은 `NOT_RUN`(외부 장비)이다.
 
 ## 2026-12-12 — py 0.1.0.dev6 발행
 

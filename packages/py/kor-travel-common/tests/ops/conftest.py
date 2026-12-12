@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""운영 콘솔 시험 공용 fixture.
+"""운영 콘솔 시험 공용 fixture. 대상 PostgreSQL은 18만이다(운영 공용 instance).
 
 `pg` 표시 시험은 `KT_OPS_PG_DSN`(superuser, 예 `postgresql+asyncpg://postgres@127.0.0.1:5432/ktops`)
 이 있어야 돈다. 시험마다 새 스키마와 원장 소유 역할·runtime 역할을 만들고 지운다.

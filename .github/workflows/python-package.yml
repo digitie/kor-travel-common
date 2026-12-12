@@ -37,12 +37,10 @@ jobs:
     # 운영 콘솔 원장·WS·브리지 통합 시험(T-320). skip을 통과로 세지 않도록 DSN 필수.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      matrix:
-        postgres: ['16', '18']
+    # PostgreSQL 18만 지원한다(운영 공용 instance가 PG18 — 소유자 결정 2026-12-12).
     services:
       postgres:
-        image: postgres:${{ matrix.postgres }}
+        image: postgres:18
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: ktops
