@@ -10,21 +10,45 @@ export { OPS_REDACTION_RULES } from "./ops-redaction.gen.js";
 // Python `re`의 str `\s`(= str.isspace)와 같은 문자 집합. JavaScript `\s`는 \x1c-\x1f·\x85를
 // 빼고 BOM(U+FEFF)을 더하므로 규칙 정규식의 `\s`를 이 집합으로 바꿔 두 구현의 판정을 맞춘다.
 const PY_WHITESPACE = "\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const pyStripRegex = new RegExp(`^[${PY_WHITESPACE}]+|[${PY_WHITESPACE}]+$`, "gu");
 
-function pythonCompatibleSource(pattern: string): string {
+/** Python `str.strip()`과 같은 공백 집합으로 앞뒤를 자른다(사유 길이 판정을 서버와 맞춘다). */
+export function pyStrip(text: string): string {
+  return text.replace(pyStripRegex, "");
+}
+
+// Python `re.IGNORECASE`는 `i`를 `ı`(U+0131)·`İ`(U+0130)와 같게 본다. JavaScript `iu`의 simple case
+// folding은 둘을 묶지 않으므로 i 문자와 i를 담는 문자 집합에 두 문자를 더한다(ſ·K는 양쪽이 이미 같다).
+const DOTTED_I = "\\u0130\\u0131";
+
+function pythonCompatibleSource(pattern: string, ignoreCase: boolean): string {
   let out = "";
-  let inClass = false;
+  let classBody: string | null = null;
   for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i];
+    const ch = pattern[i] ?? "";
+    let token = ch;
     if (ch === "\\") {
       const next = pattern[i + 1] ?? "";
-      out += next === "s" ? (inClass ? PY_WHITESPACE : `[${PY_WHITESPACE}]`) : ch + next;
+      token = next === "s" ? (classBody !== null ? PY_WHITESPACE : `[${PY_WHITESPACE}]`) : ch + next;
       i += 1;
+    } else if (ch === "[" && classBody === null) {
+      classBody = "";
       continue;
+    } else if (ch === "]" && classBody !== null) {
+      const body = classBody;
+      const negate = body.startsWith("^") ? "^" : "";
+      const items = body.slice(negate.length);
+      const probe = new RegExp(`[${items}]`, "u");
+      const coversI = ignoreCase && (probe.test("i") || probe.test("I"));
+      // 끝의 `-`가 범위로 바뀌지 않게 앞에 넣는다.
+      out += `[${negate}${coversI ? DOTTED_I : ""}${items}]`;
+      classBody = null;
+      continue;
+    } else if (ignoreCase && classBody === null && (ch === "i" || ch === "I")) {
+      token = `[iI${DOTTED_I}]`;
     }
-    if (ch === "[" && !inClass) inClass = true;
-    else if (ch === "]" && inClass) inClass = false;
-    out += ch;
+    if (classBody !== null) classBody += token;
+    else out += token;
   }
   return out;
 }
@@ -33,7 +57,7 @@ function compile(pattern: string, flags: string): RegExp {
   for (const flag of flags) {
     if (flag !== "i") throw new Error(`지원하지 않는 정규식 flag: ${flag}`);
   }
-  return new RegExp(pythonCompatibleSource(pattern), `gu${flags}`);
+  return new RegExp(pythonCompatibleSource(pattern, flags.includes("i")), `gu${flags}`);
 }
 
 function groupCount(regex: RegExp): number {
@@ -83,7 +107,8 @@ export function isSensitiveKey(key: string): boolean {
 
 function isSensitiveParam(name: string, value: string): boolean {
   const norm = normalizeKey(unquotePlus(name));
-  if (queryExact.has(norm) || isSensitiveKey(norm)) return true;
+  // 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
+  if (queryExact.has(norm) || exactKeys.has(norm) || substrings.some((s) => norm.includes(s))) return true;
   return value.length >= opaqueMin && opaqueValue.test(value);
 }
 
@@ -128,9 +153,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-/** JSON 호환 값을 재귀로 가린다. 비밀 키의 값(null 제외)은 통째로 치환한다. */
+/** JSON 왕복(`toJSON` 반영). 순환·BigInt 등으로 직렬화할 수 없으면 `ok: false`. */
+export function toJsonValue(value: unknown): { ok: true; value: unknown } | { ok: false } {
+  try {
+    const text = JSON.stringify(value);
+    return text === undefined ? { ok: true, value: undefined } : { ok: true, value: JSON.parse(text) as unknown };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * JSON 호환 값을 재귀로 가린다. 비밀 키의 값(null 제외)은 통째로 치환한다.
+ * 일반 객체가 아닌 값(클래스 인스턴스·다른 realm 객체 등)은 JSON.stringify가 출력하는 모양으로
+ * 먼저 바꾼 뒤 가린다. 바꿀 수 없으면 통째로 치환한다(fail closed).
+ */
 export function redactValue(value: unknown): unknown {
   if (typeof value === "string") return redactText(value);
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && !isPlainObject(value)) {
+    const json = toJsonValue(value);
+    return json.ok ? redactValue(json.value) : rules.replacement;
+  }
   if (Array.isArray(value)) return value.map((item) => redactValue(item));
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};

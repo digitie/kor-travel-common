@@ -61,7 +61,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
   "value_patterns": [
     {
       "name": "url_userinfo",
-      "pattern": "([A-Za-z][A-Za-z0-9+.-]*://)[^/\\s:@\"'<>]+:[^/\\s@\"'<>]+@",
+      "pattern": "([A-Za-z][A-Za-z0-9+.-]*://)[^/\\s:@\"'<>]*:[^/\\s\"'<>]*@",
       "flags": "",
       "replace": "{1}[REDACTED]@"
     },
@@ -85,7 +85,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "secret_assignment",
-      "pattern": "((?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[ \\t]*[=:][ \\t]*)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;]+)",
+      "pattern": "((?:[A-Za-z0-9_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[A-Za-z0-9_-]*)[\"']?[ \\t]*[=:][ \\t]*)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;]+)",
       "flags": "i",
       "replace": "{1}[REDACTED]"
     }

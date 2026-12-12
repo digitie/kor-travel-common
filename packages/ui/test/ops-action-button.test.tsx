@@ -19,7 +19,7 @@ function mockUuids() {
 describe("동작 버튼", () => {
   it("비활성 이유가 있으면 보이되 비활성이고 이유를 aria-describedby로 잇는다", () => {
     const run = vi.fn();
-    render(<ActionButton allowed={{ action: "run.reexecute", tier: 1, disabled_reason: "RUN_NOT_FINISHED" }} label="재실행" run={run} />);
+    render(<ActionButton allowed={{ action: "run.reexecute", tier: 1, disabled_reason: "RUN_NOT_FINISHED" }} label="재실행" run={run} checkStatus={vi.fn()} />);
     const button = screen.getByRole("button", { name: "재실행" });
     expect(button).toBeDisabled();
     const describedBy = button.getAttribute("aria-describedby")!;
@@ -88,7 +88,7 @@ describe("동작 버튼", () => {
   it("tier 2 사유를 요청에 싣고 막힘 이유 코드를 문구로 보인다", async () => {
     mockUuids();
     const run = vi.fn(async () => ({ result: "blocked" as const, httpStatus: 409, reason_code: "COOLDOWN" }));
-    render(<ActionButton allowed={{ action: "run.cancel", tier: 2 }} label="실행 취소" run={run} dryRun={false} />);
+    render(<ActionButton allowed={{ action: "run.cancel", tier: 2 }} label="실행 취소" run={run} checkStatus={vi.fn()} dryRun={false} />);
     fireEvent.click(screen.getByRole("button", { name: "실행 취소" }));
     fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "상위 장애로 중단" } });
     await act(async () => {
@@ -104,7 +104,7 @@ describe("동작 버튼", () => {
   it("결과 라벨은 앱 확장 레지스트리를 따른다", async () => {
     const registry = createOpsStatusRegistry({ action_result: { accepted: { label: "접수됨", tone: "info" } } });
     render(<OpsStatusProvider registry={registry}>
-      <ActionButton allowed={{ action: "failure.unmute", tier: 0 }} label="음소거 해제" run={async () => ({ result: "accepted" })} />
+      <ActionButton allowed={{ action: "failure.unmute", tier: 0 }} label="음소거 해제" run={async () => ({ result: "accepted" })} checkStatus={vi.fn()} />
     </OpsStatusProvider>);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "음소거 해제" })); });
     expect(screen.getByRole("status").querySelector('[data-slot="ops-action-result"]')).toHaveAttribute("data-tone", "info");

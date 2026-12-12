@@ -204,6 +204,80 @@ describe("연결·구독", () => {
   });
 });
 
+describe("구독 거절·원장 구독 대기·원장 식별", () => {
+  it("구독 요청이 error로 거절되면 그 요청의 구독을 끝내고 error:<code>로 알린다", async () => {
+    const { events, resets } = await connected();
+    const ws = last();
+    ws.receive({ type: "error", id: "r1", code: "SCOPE_DENIED" });
+    expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "error:SCOPE_DENIED"], ["host", "error:SCOPE_DENIED"]]);
+    ws.receive(event("runs#1", "k1", "101"));
+    expect(events).toEqual([]);
+    ws.receive({ type: "error", id: "r1", code: "SCOPE_DENIED" });
+    ws.receive({ type: "error", code: "RATE_LIMITED" });
+    expect(resets).toHaveLength(2);
+  });
+
+  it("subscribed로 확인된 요청의 늦은 error는 구독을 끝내지 않는다", async () => {
+    const { resets } = await connected();
+    last().receive({ type: "subscribed", id: "r1", subs: [] });
+    last().receive({ type: "error", id: "r1", code: "UNAVAILABLE" });
+    expect(resets).toEqual([]);
+  });
+
+  it("since 없는 원장 구독은 기다렸다가 since가 오면 구독하고, 휘발 지정 구독은 since 없이 보낸다", async () => {
+    const { client } = await connected({ subs: [
+      { name: "runs", topic: "dagster.run" },
+      { name: "imports", topic: "x.map.import_progress", durable: false },
+    ] });
+    expect(subscribeFrames(last())).toEqual([{ type: "subscribe", id: "r1", subs: [{ sub_id: "imports#1", topic: "x.map.import_progress" }] }]);
+    client.setSubs([{ name: "runs", topic: "dagster.run", since: null }, { name: "imports", topic: "x.map.import_progress", durable: false }]);
+    expect(subscribeFrames(last())).toHaveLength(1);
+    client.setSubs([{ name: "runs", topic: "dagster.run", since: "50" }, { name: "imports", topic: "x.map.import_progress", durable: false }]);
+    expect(lastSubscribe(last())).toEqual([{ sub_id: "runs#2", topic: "dagster.run", since: "50" }]);
+    client.setSubs([{ name: "runs", topic: "dagster.run", since: "70" }, { name: "imports", topic: "x.map.import_progress", durable: false }]);
+    expect(subscribeFrames(last())).toHaveLength(2);
+  });
+
+  it("스냅샷 ledger_id가 연결 원장과 다르면 reset, resume(since, ledger)로 잇는다", async () => {
+    const { resets } = await connected({ subs: [{ name: "runs", topic: "dagster.run", since: "100", ledgerId: "L0" }] }, "L1");
+    expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "ledger_changed"]]);
+    expect(subscribeFrames(last())).toEqual([]);
+    resets[0]!.resume("5", "L1");
+    expect(lastSubscribe(last())).toEqual([{ sub_id: "runs#1", topic: "dagster.run", since: "5" }]);
+  });
+
+  it("live 중 다른 원장의 스냅샷으로 구독하면 곧바로 reset이다", async () => {
+    const { client, resets } = await connected({ subs: [] }, "L1");
+    client.setSubs([{ name: "runs", topic: "dagster.run", since: "9", ledgerId: "L9" }]);
+    expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "ledger_changed"]]);
+    expect(subscribeFrames(last())).toEqual([]);
+  });
+
+  it("poll 응답의 ledger_id가 바뀌면 그 응답의 이벤트를 버리고 reset으로 다룬다", async () => {
+    const replies: LivePollData[] = [];
+    const poll = vi.fn(async () => replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L2" });
+    const { client, events, resets } = setup({ poll });
+    client.start();
+    await flush();
+    last().serverClose(1006);
+    await advance(500);
+    last().serverClose(1006);
+    await advance(1000);
+    replies.push({ events: [event("runs#1", "k1", "101") as never], resets: [], delivered_through: {}, ledger_id: "L1" });
+    last().serverClose(1006);
+    await flush();
+    expect(events).toEqual([["runs", "101", "k1"]]);
+    replies.push({ events: [event("runs#1", "k1", "3") as never], resets: [], delivered_through: { "runs#1": "3" }, ledger_id: "L2" });
+    await advance(5000);
+    expect(events).toEqual([["runs", "101", "k1"]]);
+    expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "ledger_changed"]]);
+    resets[0]!.resume("3", "L2");
+    replies.push({ events: [event("runs#2", "k1", "4") as never], resets: [], delivered_through: {}, ledger_id: "L2" });
+    await advance(5000);
+    expect(events).toEqual([["runs", "101", "k1"], ["runs", "4", "k1"]]);
+  });
+});
+
 describe("close code", () => {
   it("4401은 새 ticket으로 한 번만 즉시 다시 시도하고 다시 실패하면 unauthorized로 멈춘다", async () => {
     const { client } = setup();
@@ -290,7 +364,7 @@ describe("polling 대체", () => {
     const replies: LivePollData[] = [];
     const poll = vi.fn(async (param: string) => {
       params.push(param);
-      return replies.shift() ?? { events: [], resets: [], delivered_through: {} };
+      return replies.shift() ?? { events: [], resets: [], delivered_through: {}, ledger_id: "L1" };
     });
     const { client, events, resets } = setup({ poll });
     client.start();
@@ -301,7 +375,7 @@ describe("polling 대체", () => {
     await advance(1000);
     replies.push({
       events: [event("runs#1", "k1", "101") as never, event("runs#1", "k1", "101") as never],
-      resets: [], delivered_through: { "runs#1": "140" },
+      resets: [], delivered_through: { "runs#1": "140" }, ledger_id: "L1",
     });
     last().serverClose(1006);
     await flush();
@@ -309,7 +383,7 @@ describe("polling 대체", () => {
     expect(decode(params[0]!)).toEqual([{ sub_id: "runs#1", topic: "dagster.run", filter: null, since: "100" }]);
     expect(events).toEqual([["runs", "101", "k1"]]);
 
-    replies.push({ events: [], resets: [{ sub_id: "runs#1", reason: "window_exceeded" }], delivered_through: { "runs#1": "999" } });
+    replies.push({ events: [], resets: [{ sub_id: "runs#1", reason: "window_exceeded" }], delivered_through: { "runs#1": "999" }, ledger_id: "L1" });
     await advance(5000);
     expect(decode(params[1]!)[0]!.since).toBe("140");
     expect(resets.map(({ name, reason }) => [name, reason])).toEqual([["runs", "window_exceeded"]]);

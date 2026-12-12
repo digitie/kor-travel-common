@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { KstTime, formatDurationMs, formatKst } from "../src/ops-time";
+import { act } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { KstTime } from "../src/ops-time";
+import { formatDurationMs, formatKst } from "../src/ops-time-format";
 
 const originalTz = process.env.TZ;
 beforeAll(() => { process.env.TZ = "America/Los_Angeles"; });
@@ -31,10 +33,24 @@ describe("KST 시각", () => {
     expect(screen.getByText("방금")).toBeInTheDocument();
   });
 
-  it.each([null, undefined, "", "not-a-date"])("값이 없거나 틀리면 `—`(%s)", (value) => {
+  it.each([null, undefined, "", "not-a-date", "2026-12-12T10:00:00", "2026-12-12", "2026-12-12 10:00:00+09:00", "Sat, 12 Dec 2026 01:00:00 GMT"])("값이 없거나 offset 없는 문자열이면 `—`(%s)", (value) => {
     const { container } = render(<KstTime value={value} relative />);
     expect(container.textContent).toBe("—");
     expect(container.querySelector("time")).toBeNull();
+  });
+});
+
+describe("상대 시각 갱신", () => {
+  afterEach(() => vi.useRealTimers());
+  it("now를 주지 않으면 공유 30초 시계로 다시 그려 '방금'이 나이 든다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-12T10:00:00+09:00"));
+    render(<KstTime value="2026-12-12T09:59:50+09:00" relative />);
+    expect(screen.getByText("방금")).toHaveAttribute("title", "2026-12-12 09:59:50 KST");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByText("1분 전")).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.getByText("3분 전")).toBeInTheDocument();
   });
 });
 

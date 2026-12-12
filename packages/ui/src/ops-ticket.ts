@@ -23,7 +23,7 @@ export type IssueOpsTicketInput = {
   origin: string;
   /** 발급 시각(초). 기본은 현재 시각. */
   now?: number;
-  /** 기본은 무작위 16바이트 b64url. */
+  /** b64url 문자 16자 이상. 기본은 무작위 16바이트 b64url(22자). */
   nonce?: string;
   /** 1~60초, 기본 30. */
   ttlSeconds?: number;
@@ -49,6 +49,9 @@ export async function issueOpsTicket(input: IssueOpsTicketInput): Promise<string
   if (!Number.isFinite(now)) throw new RangeError("발급 시각이 올바르지 않습니다.");
   const iat = Math.trunc(now);
   const rawKey = keyBytes(input.key);
+  if (input.nonce !== undefined && !/^[A-Za-z0-9_-]{16,}$/.test(input.nonce)) {
+    throw new RangeError("nonce는 b64url 문자 16자 이상이어야 합니다.");
+  }
   const payload = {
     v: 1,
     aud: input.aud,

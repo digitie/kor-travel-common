@@ -32,8 +32,8 @@ export type ActionButtonProps = {
   label: string;
   /** 동작 요청. 네트워크 오류는 throw로 알린다(같은 키로 다시 보낼 수 있게). */
   run: (request: OpsActionRunRequest) => Promise<OpsActionRunResponse>;
-  /** `unknown` 결과 확인(`GET {ops}/actions/{action_id}`). 없으면 "결과 확인"을 보이지 않는다. */
-  checkStatus?: (actionId: string) => Promise<OpsActionRunResponse>;
+  /** `unknown` 결과 확인(`GET {ops}/actions/{action_id}`). 확정되기 전에는 새 요청을 만들지 않으므로 필수다. */
+  checkStatus:(actionId: string) => Promise<OpsActionRunResponse>;
   description?: React.ReactNode;
   dryRun?: boolean;
   onResult?: (response: OpsActionRunResponse, actionId: string) => void;
@@ -70,7 +70,7 @@ function useActionIntent(run: ActionButtonProps["run"], checkStatus: ActionButto
     pending,
     outcome,
     send: (request: OpsActionRunRequest) => attempt(request, () => run(request)),
-    check: (request: OpsActionRunRequest) => (checkStatus ? attempt(request, () => checkStatus(request.actionId)) : Promise.resolve()),
+    check: (request: OpsActionRunRequest) => attempt(request, () => checkStatus(request.actionId)),
   };
 }
 
@@ -115,7 +115,7 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
   const statusId = `${ids}-status`;
   const unresolved = !pending ? intent : null;
   const describedBy = disabledReason !== null ? reasonId : outcome ? statusId : undefined;
-  const canCheck = outcome?.kind === "result" && outcome.response.result === "unknown" && checkStatus !== undefined;
+  const canCheck = outcome?.kind === "result" && outcome.response.result === "unknown";
 
   return (
     <span data-slot="ops-action" data-action={allowed.action} className={cn("inline-flex flex-wrap items-center gap-2", className)}>

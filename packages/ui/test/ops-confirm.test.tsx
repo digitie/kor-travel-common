@@ -77,6 +77,22 @@ describe("동작 확인 단계", () => {
     expect(screen.getByRole("alertdialog").textContent).toContain("확인 문구가 없어 실행할 수 없습니다.");
   });
 
+  it("사유 길이는 Python처럼 공백을 자른 뒤 code point로 센다", () => {
+    const confirm = vi.fn();
+    render(<ConfirmAction tier={2} label="실행 취소" onConfirm={confirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "실행 취소" }));
+    const reason = screen.getByLabelText(/사유/);
+    fireEvent.change(reason, { target: { value: "😀😀😀😀" } });
+    expect(confirmButton()).toBeDisabled();
+    const ideographicSpace = String.fromCharCode(0x3000);
+    fireEvent.change(reason, { target: { value: `${ideographicSpace}abcd${ideographicSpace}` } });
+    expect(confirmButton()).toBeDisabled();
+    fireEvent.change(reason, { target: { value: `${ideographicSpace}😀😀😀😀😀${ideographicSpace}` } });
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.click(confirmButton());
+    expect(confirm).toHaveBeenCalledWith({ reason: "😀😀😀😀😀", confirm_text: null });
+  });
+
   it("대화를 닫으면 입력이 지워진다", () => {
     render(<ConfirmAction tier={2} label="실행 취소" onConfirm={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "실행 취소" }));

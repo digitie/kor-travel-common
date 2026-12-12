@@ -9,10 +9,13 @@
 // - `sub_id = "<이름>#<세대>"`. 세대는 클라이언트 수명 동안 단조 증가라 한 연결에서 재사용하지 않는다.
 // - 원장 구독의 재개 위치(`since`)는 max(호출자 스냅샷 `live_cursor`, 마지막 받은 seq, hb·poll `delivered_through`).
 // - `(구독, topic, key)`별로 이미 받은 seq 이하 이벤트, 끝난 sub_id로만 온 이벤트는 버린다(seq는 BigInt 비교).
-// - `reset`을 받은 구독은 끝난다. 호출자가 스냅샷을 다시 읽고 `resume(live_cursor)`(또는 `resubscribe`)로 잇는다.
+// - `reset`을 받은 구독은 끝난다. 호출자가 스냅샷을 다시 읽고 `resume(live_cursor, ledger_id)`(또는 `resubscribe`)로 잇는다.
+// - 구독 요청이 `error`로 거절되면 그 구독은 끝나고 `onReset(name, "error:<code>")`로 알린다(조용히 죽은 구독 없음).
+// - 원장(durable) 구독은 `since` 없이 보내지 않는다. `since`가 올 때까지 기다렸다가 그때 구독한다.
+// - 원장 식별(`ledger_id`)은 hello·poll 응답이 정본이다. 구독의 스냅샷 `ledger_id`와 다르면 그 구독은 reset이다.
 // - 빈틈 판정은 서버 몫이다. 클라이언트는 seq 연속성을 검사하지 않는다(§5.6).
 import type {
-  ByeMessage, HeartbeatMessage, HelloMessage, LiveEvent, LivePollData, ResetMessage,
+  ByeMessage, HeartbeatMessage, HelloMessage, LiveErrorMessage, LiveEvent, LivePollData, ResetMessage,
 } from "./ops-contract.gen.js";
 import type { OpsLiveState } from "./ops-status.js";
 
@@ -31,16 +34,25 @@ export const OPS_LIVE_TIMING = {
 /** polling 권장 `max_events`. 응답이 이만큼 차면 기다리지 않고 바로 다시 부른다(§5.10). */
 export const OPS_LIVE_POLL_MAX_EVENTS = 500;
 
-/** 구독 하나. 원장 topic은 `since`(스냅샷 `meta.live_cursor`)가 필수이고, `since`가 없으면 휘발 topic으로 다룬다. */
+/** 휘발 topic(seq 없음·재개 없음·polling 대상 아님, 설계 §5.4). 나머지는 원장 topic으로 본다. */
+export const OPS_VOLATILE_TOPICS: ReadonlySet<string> = new Set([
+  "dagster.run_log", "metrics.host", "metrics.container", "metrics.run", "db.pressure",
+]);
+
+/** 구독 하나. 원장 구독은 `since`(스냅샷 `meta.live_cursor`)가 올 때까지 기다린다. */
 export type OpsLiveSubscription = {
   /** 연결 사이에서 안정적인 이름(48자 이하). */
   name: string;
   topic: string;
   filter?: Readonly<Record<string, string>> | null;
   since?: string | null;
+  /** 스냅샷 `meta.ledger_id`. 주면 연결의 원장과 다를 때 reset으로 다룬다. */
+  ledgerId?: string | null;
+  /** 원장 구독인가. 기본은 topic으로 정한다(`OPS_VOLATILE_TOPICS`가 아니면 원장). 앱 휘발 topic은 false로 준다. */
+  durable?: boolean;
 };
 
-export type OpsLiveResume = (since: string) => void;
+export type OpsLiveResume = (since: string, ledgerId?: string | null) => void;
 
 export interface OpsLiveSocket {
   onopen: ((event: unknown) => void) | null;
@@ -87,7 +99,9 @@ type SubRecord = {
   topic: string;
   filter: Readonly<Record<string, string>> | null;
   since: string | null;
-  volatile: boolean;
+  durable: boolean;
+  /** `since`가 속한 원장. 모르면 null(연결 hello의 원장으로 묶는다). */
+  ledgerId: string | null;
   subId: string | null;
   ended: boolean;
   /** reset마다 증가. 늦게 온 옛 resume이 이미 이어진 구독을 되돌리지 않게 한다. */
@@ -103,6 +117,10 @@ type TimerName = "reconnect" | "liveness" | "poll" | "wsRetry" | "hidden";
 const MAX_NAME_LENGTH = 48;
 /** 구독당 중복 제거 기억 상한. 넘으면 since 이하를 floor로 접는다(오래 열린 탭의 메모리 상한). */
 const MAX_SEEN_PER_SUB = 10_000;
+
+function isDurable(spec: OpsLiveSubscription): boolean {
+  return spec.durable ?? !OPS_VOLATILE_TOPICS.has(spec.topic);
+}
 
 function maxSeq(a: string | null, b: string | null | undefined): string | null {
   if (b === null || b === undefined) return a;
@@ -137,6 +155,8 @@ export class OpsLiveClient {
   private readonly doc: OpsLiveDocument | null;
   private readonly subs = new Map<string, SubRecord>();
   private readonly active = new Map<string, SubRecord>();
+  /** 응답(`subscribed`·`error`)을 기다리는 구독 요청 id → sub_id 목록. */
+  private readonly requests = new Map<string, string[]>();
   private readonly handles = new Map<TimerName, unknown>();
   private socket: OpsLiveSocket | null = null;
   private socketHadFrame = false;
@@ -197,7 +217,10 @@ export class OpsLiveClient {
     this.start();
   }
 
-  /** 구독 목록을 바꾼다. 이름 기준으로 비교하며 topic·filter가 바뀐 구독만 새 `since`로 다시 구독한다. */
+  /**
+   * 구독 목록을 바꾼다. 이름 기준으로 비교하며 topic·filter·원장 여부가 바뀐 구독만 새 `since`로 다시 구독한다.
+   * `since`를 기다리던 원장 구독은 `since`가 처음 오면 그때 구독한다. 그 밖에 `since`만 바뀐 경우는 무시한다.
+   */
   setSubs(specs: readonly OpsLiveSubscription[]): void {
     const names = new Set(specs.map((spec) => spec.name));
     for (const [name, record] of this.subs) {
@@ -210,7 +233,16 @@ export class OpsLiveClient {
     for (const spec of specs) {
       if (!spec.name || spec.name.length > MAX_NAME_LENGTH) throw new RangeError(`구독 이름은 1~${MAX_NAME_LENGTH}자여야 합니다: ${spec.name}`);
       const existing = this.subs.get(spec.name);
-      if (existing && existing.topic === spec.topic && filterKey(existing.filter) === filterKey(spec.filter)) continue;
+      const durable = isDurable(spec);
+      if (existing && existing.topic === spec.topic && existing.durable === durable
+        && filterKey(existing.filter) === filterKey(spec.filter)) {
+        if (existing.durable && !existing.ended && existing.since === null && spec.since) {
+          existing.since = spec.since;
+          existing.ledgerId = spec.ledgerId ?? null;
+          added.push(existing);
+        }
+        continue;
+      }
       if (existing) {
         this.unsubscribe(existing);
         this.forget(spec.name);
@@ -219,8 +251,9 @@ export class OpsLiveClient {
         name: spec.name,
         topic: spec.topic,
         filter: spec.filter ?? null,
-        since: spec.since ?? null,
-        volatile: spec.since === null || spec.since === undefined,
+        since: durable ? spec.since ?? null : null,
+        durable,
+        ledgerId: durable ? spec.ledgerId ?? null : null,
         subId: null,
         ended: false,
         epoch: 0,
@@ -230,19 +263,19 @@ export class OpsLiveClient {
       this.subs.set(spec.name, record);
       added.push(record);
     }
-    if (added.length && this.currentState === "live") this.sendSubscribe(added);
+    this.subscribeReady(added);
   }
 
-  /** 끝난(또는 다시 시작할) 구독을 새 스냅샷의 `live_cursor`로 다시 구독한다. */
-  resubscribe(name: string, since: string): void {
+  /** 끝난(또는 다시 시작할) 구독을 새 스냅샷의 `live_cursor`(·`ledger_id`)로 다시 구독한다. */
+  resubscribe(name: string, since: string, ledgerId?: string | null): void {
     const record = this.subs.get(name);
     if (!record) return;
     this.unsubscribe(record);
     this.forget(name);
-    record.since = since;
-    record.volatile = false;
+    record.since = record.durable ? since : null;
+    record.ledgerId = record.durable ? ledgerId ?? null : null;
     record.ended = false;
-    if (this.currentState === "live") this.sendSubscribe([record]);
+    this.subscribeReady([record]);
   }
 
   // 연결 ---------------------------------------------------------------------
@@ -412,7 +445,9 @@ export class OpsLiveClient {
       case "reset": this.handleReset(message as unknown as ResetMessage); break;
       case "hb": this.applyDelivered((message as unknown as HeartbeatMessage).delivered_through); this.touch(); break;
       case "bye": this.byeDelayMs = (message as unknown as ByeMessage).reconnect_after_ms ?? null; break;
-      default: break; // subscribed·pong·error·모르는 type은 무시(additive 확장)
+      case "subscribed": if (typeof message.id === "string") this.requests.delete(message.id); break;
+      case "error": this.handleError(message as unknown as LiveErrorMessage); break;
+      default: break; // pong·모르는 type은 무시(additive 확장)
     }
   }
 
@@ -421,22 +456,9 @@ export class OpsLiveClient {
     this.authRetried = false;
     this.byeDelayMs = null;
     if (this.polling) this.stopPolling();
-    const changed = this.ledgerId !== null && hello.ledger_id !== this.ledgerId;
-    this.ledgerId = hello.ledger_id;
     this.setState("live");
-    const ended: SubRecord[] = [];
-    if (changed) {
-      // DB 복원·원장 재생성: 원장 구독의 since·dedupe 기억은 모두 무효다.
-      for (const record of this.subs.values()) {
-        record.seen.clear();
-        record.floor = null;
-        if (!record.volatile && !record.ended) {
-          this.endSub(record, "ledger_changed", false);
-          ended.push(record);
-        }
-      }
-    }
-    const pending = [...this.subs.values()].filter((record) => !record.ended);
+    const ended = this.checkLedger(hello.ledger_id);
+    const pending = [...this.subs.values()].filter((record) => this.isReady(record));
     if (pending.length) this.sendSubscribe(pending);
     // 구독 프레임을 보낸 뒤 알린다(호출자가 곧바로 resume해도 같은 구독을 두 번 보내지 않게).
     for (const record of ended) this.notifyReset(record, "ledger_changed");
@@ -469,6 +491,36 @@ export class OpsLiveClient {
     if (delivered) this.touch();
   }
 
+  /** 원장이 바뀌었거나(DB 복원·재생성) 구독의 스냅샷 원장과 다르면 그 구독을 끝낸다. 알림은 호출자가 보낸다. */
+  private checkLedger(ledgerId: string): SubRecord[] {
+    const changed = this.ledgerId !== null && this.ledgerId !== ledgerId;
+    this.ledgerId = ledgerId;
+    const ended: SubRecord[] = [];
+    for (const record of this.subs.values()) {
+      if (!record.durable || record.ended || record.since === null) continue;
+      const stale = record.ledgerId !== null ? record.ledgerId !== ledgerId : changed;
+      if (stale) {
+        this.endSub(record, "ledger_changed", false);
+        ended.push(record);
+      } else {
+        record.ledgerId = ledgerId;
+      }
+    }
+    return ended;
+  }
+
+  /** 구독 요청이 거절됐다(`SCOPE_DENIED`·`UNAVAILABLE` 등). 그 요청의 구독을 끝내고 알린다. */
+  private handleError(message: LiveErrorMessage): void {
+    const id = typeof message.id === "string" ? message.id : null;
+    const subIds = id ? this.requests.get(id) : undefined;
+    if (!id || !subIds) return;
+    this.requests.delete(id);
+    for (const subId of subIds) {
+      const record = this.active.get(subId);
+      if (record) this.endSub(record, `error:${message.code}`);
+    }
+  }
+
   private handleReset(message: { sub_id: string; reason: string }): void {
     const record = this.active.get(message.sub_id);
     if (record) this.endSub(record, message.reason);
@@ -478,7 +530,7 @@ export class OpsLiveClient {
     if (!delivered) return;
     for (const [subId, seq] of Object.entries(delivered)) {
       const record = this.active.get(subId);
-      if (record && !record.volatile) record.since = maxSeq(record.since, seq);
+      if (record && record.durable) record.since = maxSeq(record.since, seq);
     }
   }
 
@@ -493,9 +545,27 @@ export class OpsLiveClient {
 
   private notifyReset(record: SubRecord, reason: string): void {
     const epoch = record.epoch;
-    this.opts.onReset(record.name, reason, (since) => {
-      if (this.subs.get(record.name) === record && record.ended && record.epoch === epoch) this.resubscribe(record.name, since);
+    this.opts.onReset(record.name, reason, (since, ledgerId) => {
+      if (this.subs.get(record.name) === record && record.ended && record.epoch === epoch) this.resubscribe(record.name, since, ledgerId);
     });
+  }
+
+  private isReady(record: SubRecord): boolean {
+    return !record.ended && (!record.durable || record.since !== null);
+  }
+
+  /** 연결이 live면 준비된 구독을 보낸다. 스냅샷 원장이 연결 원장과 다른 구독은 reset으로 알린다. */
+  private subscribeReady(records: readonly SubRecord[]): void {
+    if (this.currentState !== "live" || !this.socket) return;
+    const ready: SubRecord[] = [];
+    const stale: SubRecord[] = [];
+    for (const record of records) {
+      if (!this.isReady(record)) continue;
+      if (record.durable && this.ledgerId !== null && record.ledgerId !== null && record.ledgerId !== this.ledgerId) stale.push(record);
+      else ready.push(record);
+    }
+    if (ready.length) this.sendSubscribe(ready);
+    for (const record of stale) this.endSub(record, "ledger_changed");
   }
 
   // 구독 프레임 ----------------------------------------------------------------
@@ -515,10 +585,12 @@ export class OpsLiveClient {
         topic: record.topic,
       };
       if (record.filter) spec.filter = record.filter;
-      if (!record.volatile && record.since !== null) spec.since = record.since;
+      if (record.durable && record.since !== null) spec.since = record.since;
       return spec;
     });
-    this.send({ type: "subscribe", id: this.nextRequestId(), subs });
+    const id = this.nextRequestId();
+    this.requests.set(id, subs.map((spec) => spec.sub_id));
+    this.send({ type: "subscribe", id, subs });
   }
 
   private unsubscribe(record: SubRecord): void {
@@ -532,6 +604,7 @@ export class OpsLiveClient {
   private deactivateAll(): void {
     for (const record of this.subs.values()) record.subId = null;
     this.active.clear();
+    this.requests.clear();
   }
 
   private forget(name: string): void {
@@ -581,7 +654,7 @@ export class OpsLiveClient {
     this.clear("poll");
     const poll = this.opts.poll;
     if (!this.polling || !poll) return;
-    const records = [...this.subs.values()].filter((record) => !record.volatile && !record.ended);
+    const records = [...this.subs.values()].filter((record) => record.durable && this.isReady(record));
     if (!records.length) {
       this.arm("poll", OPS_LIVE_TIMING.pollIntervalMs, () => void this.pollOnce());
       return;
@@ -604,9 +677,12 @@ export class OpsLiveClient {
     }
     if (generation !== this.pollGeneration || !this.polling) return;
     this.setState("polling");
+    // 원장이 바뀌었으면 이 응답의 이벤트는 옛 since 기준이라 버린다(끝난 구독의 sub_id는 active에서 빠진다).
+    const ended = typeof data.ledger_id === "string" ? this.checkLedger(data.ledger_id) : [];
     for (const event of data.events ?? []) this.dispatchEvent(event);
     for (const reset of data.resets ?? []) this.handleReset(reset);
     this.applyDelivered(data.delivered_through);
+    for (const record of ended) this.notifyReset(record, "ledger_changed");
     this.touch();
     const full = (data.events?.length ?? 0) >= OPS_LIVE_POLL_MAX_EVENTS;
     this.arm("poll", full ? 0 : OPS_LIVE_TIMING.pollIntervalMs, () => void this.pollOnce());

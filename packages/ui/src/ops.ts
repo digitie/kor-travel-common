@@ -7,8 +7,9 @@
 
 export * from "./ops-contract.js";
 export * from "./ops-status.js";
-export { OPS_REDACTION_RULES, isSensitiveKey, redactText, redactUrl, redactValue } from "./ops-redaction.js";
+export { OPS_REDACTION_RULES, isSensitiveKey, pyStrip, redactText, redactUrl, redactValue, toJsonValue } from "./ops-redaction.js";
 export type { OpsRedactionPattern, OpsRedactionRules } from "./ops-redaction.gen.js";
+export * from "./ops-time-format.js";
 export * from "./ops-time.js";
 export * from "./ops-badges.js";
 export * from "./ops-filter-bar.js";

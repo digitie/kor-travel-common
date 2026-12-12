@@ -15,8 +15,14 @@ import { Button } from "./button.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Textarea } from "./textarea.js";
+import { pyStrip } from "./ops-redaction.js";
 
 export const OPS_REASON_MIN_LENGTH = 5;
+
+/** 서버(Python `len(reason.strip())`)와 같은 판정: Python 공백 집합으로 자른 뒤 code point 수. */
+export function isReasonValid(reason: string): boolean {
+  return [...pyStrip(reason)].length >= OPS_REASON_MIN_LENGTH;
+}
 
 export type OpsTier = 0 | 1 | 2 | 3;
 export type ConfirmPayload = { reason: string | null; confirm_text: string | null };
@@ -73,7 +79,7 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
   const id = React.useId();
   const phrase = confirmPhrase ?? "";
   const needsReason = tier >= 2;
-  const reasonOk = !needsReason || reason.trim().length >= OPS_REASON_MIN_LENGTH;
+  const reasonOk = !needsReason || isReasonValid(reason);
   const phraseOk = tier !== 3 || (phrase.length > 0 && typed === phrase);
   const danger = tier === 3;
 
@@ -82,7 +88,7 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
     setReason("");
     setTyped("");
   };
-  const handleConfirm = () => onConfirm({ reason: needsReason ? reason.trim() : null, confirm_text: danger ? typed : null });
+  const handleConfirm = () => onConfirm({ reason: needsReason ? pyStrip(reason) : null, confirm_text: danger ? typed : null });
 
   return (
     <AlertDialog onOpenChange={handleOpenChange}>

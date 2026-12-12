@@ -134,7 +134,21 @@ const warned = new Set<string>();
 
 const EMPTY: OpsStatusEntry = e("—", "neutral");
 
-/** 앱 확장 표를 더한 레지스트리를 만든다. 기본 표의 다른 값은 그대로다. */
+/** 같은 한글 라벨이 다른 tone을 가지면 그 설명을, 없으면 null(UX-G5.2 불변). */
+export function findToneConflict(table: Readonly<Record<string, Table>>): string | null {
+  const seen = new Map<string, { tone: OpsTone; where: string }>();
+  for (const [domain, entries] of Object.entries(table)) {
+    for (const [value, entry] of Object.entries(entries)) {
+      const where = `${domain}:${value}`;
+      const prior = seen.get(entry.label);
+      if (prior && prior.tone !== entry.tone) return `"${entry.label}" ${prior.where}=${prior.tone} · ${where}=${entry.tone}`;
+      if (!prior) seen.set(entry.label, { tone: entry.tone, where });
+    }
+  }
+  return null;
+}
+
+/** 앱 확장 표를 더한 레지스트리를 만든다. 덮어쓴 표도 같은 라벨⇒같은 tone이어야 한다(개발 모드에서 throw). 기본 표의 다른 값은 그대로다. */
 export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): OpsStatusRegistry {
   const table = Object.fromEntries(
     (Object.keys(OPS_STATUS_TABLE) as OpsStatusDomain[]).map((domain) => [
@@ -142,6 +156,8 @@ export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): Ops
       Object.freeze({ ...OPS_STATUS_TABLE[domain], ...overrides[domain] }),
     ]),
   ) as Record<OpsStatusDomain, Table>;
+  const conflict = findToneConflict(table);
+  if (conflict && isDevelopment()) throw new Error(`[ops-status] 같은 라벨에 다른 tone: ${conflict}`);
   return {
     table,
     get(domain, value) {
@@ -179,6 +195,7 @@ export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   RECOVERY_NEEDS_OPERATOR: "자동 복구가 안전하지 않아 운영자 확인이 필요합니다.",
   IDEMPOTENCY_IN_PROGRESS: "같은 요청을 처리하고 있습니다.",
   IDEMPOTENCY_KEY_MISMATCH: "같은 요청 ID로 다른 내용을 보냈습니다.",
+  DRY_RUN_UNSUPPORTED: "이 동작은 미리보기(dry-run)를 지원하지 않습니다.",
   REASON_REQUIRED: "사유를 5자 이상 입력해야 합니다.",
   CONFIRM_TEXT_MISMATCH: "확인 문구가 일치하지 않습니다.",
   ACTION_BLOCKED: "지금 상태에서는 실행할 수 없습니다.",

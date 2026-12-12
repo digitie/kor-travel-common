@@ -116,6 +116,7 @@ export type LiveEvent = {
 export type LivePollData = {
   delivered_through: Record<string, string>;
   events: Array<LiveEvent>;
+  ledger_id: string;
   resets: Array<LiveResetItem>;
 };
 
@@ -124,10 +125,22 @@ export type LiveResetItem = {
   sub_id: string;
 };
 
-/** S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`sources`, 모두 additive). */
+/** `POST {ops}/live/ticket` 응답 `data`. */
+export type LiveTicket = {
+  expires_at: string;
+  protocol?: "kt-ops-live.v1";
+  ticket: string;
+};
+
+/**
+ * S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).
+ *
+ * `live_cursor`는 같은 원장의 `ledger_id`와 짝으로 보관한다(§5.3 — 원장 복원·재생성 감지).
+ */
 export type OpsMeta = {
   duration_ms: number;
   generated_at?: string | null;
+  ledger_id?: string | null;
   live_cursor?: string | null;
   page?: PageMeta | null;
   request_id: string;

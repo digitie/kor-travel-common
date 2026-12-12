@@ -4,7 +4,7 @@
 // 가림 규칙: Python 참조 구현과 같은 공용 벡터로 동등성을, 생성 상수와 정본 JSON으로 drift를 시험한다.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { OPS_REDACTION_RULES, isSensitiveKey, redactText, redactUrl, redactValue } from "../src/ops-redaction";
+import { OPS_REDACTION_RULES, isSensitiveKey, redactText, redactUrl, redactValue, toJsonValue } from "../src/ops-redaction";
 import { readOpsRedactionRules, renderOpsRedaction } from "../scripts/gen-ops-redaction.mjs";
 
 type Vectors = { texts: { input: string; expected: string }[]; values: { input: unknown; expected: unknown }[] };
@@ -44,6 +44,20 @@ describe("가림 세부 동작", () => {
   it("Python \\s와 같은 공백 집합으로 URL 끝을 정한다", () => {
     expect(redactText("https://x.test/?token=abc\u001cdef more")).toBe("https://x.test/?token=[REDACTED]\u001cdef more");
     expect(redactText("x\ufeffhttps://h.test/?token=1\ufeffz")).toBe("x\ufeffhttps://h.test/?token=[REDACTED]");
+  });
+  it("일반 객체가 아닌 값은 JSON 출력 모양으로 바꿔 가리고, 바꿀 수 없으면 통째로 가린다", () => {
+    class Secretive { token = "t"; constructor(public name: string) {} }
+    expect(redactValue(new Secretive("a"))).toEqual({ token: "[REDACTED]", name: "a" });
+    expect(redactValue([new Secretive("b")])).toEqual([{ token: "[REDACTED]", name: "b" }]);
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(redactValue({ nested: Object.assign(Object.create({ inherited: 1 }) as object, { loop: circular }) }))
+      .toEqual({ nested: "[REDACTED]" });
+    expect(toJsonValue(1n)).toEqual({ ok: false });
+  });
+  it("query 매개변수에는 계약 허용 키를 적용하지 않는다", () => {
+    expect(redactUrl("https://h.test/o?signature=abc&x=1")).toBe("https://h.test/o?signature=[REDACTED]&x=1");
+    expect(redactValue({ signature: "v1:abc" })).toEqual({ signature: "v1:abc" });
   });
   it("원문을 바꾸지 않는다", () => {
     const input = { password: "p", list: ["Bearer abc"] };

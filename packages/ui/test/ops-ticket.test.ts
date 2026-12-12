@@ -41,5 +41,8 @@ describe("운영 WS ticket 발급", () => {
     await expect(issueOpsTicket({ ...base, key: "k".repeat(32), ttlSeconds: 0 })).rejects.toThrow(RangeError);
     await expect(issueOpsTicket({ ...base, key: "k".repeat(32), ttlSeconds: 61 })).rejects.toThrow(RangeError);
     await expect(issueOpsTicket({ ...base, key: "k".repeat(32), ttlSeconds: 1.5 })).rejects.toThrow(RangeError);
+    await expect(issueOpsTicket({ ...base, key: "k".repeat(32), nonce: "A".repeat(15) })).rejects.toThrow(RangeError);
+    await expect(issueOpsTicket({ ...base, key: "k".repeat(32), nonce: `${"A".repeat(15)}+` })).rejects.toThrow(RangeError);
+    await expect(issueOpsTicket({ ...base, key: "k".repeat(32), nonce: "A".repeat(16) })).resolves.toMatch(/^kt1\./);
   });
 });

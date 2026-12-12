@@ -3,7 +3,7 @@
 // 상태 레지스트리 불변(설계 §2.3, UX-G5.2): 같은 한글 라벨은 같은 tone, 아는 값은 원문으로 렌더하지 않는다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  OPS_STATUS_TABLE, createOpsStatusRegistry, disabledReasonLabel, httpStatusTone, opsStatus, type OpsStatusDomain,
+  OPS_STATUS_TABLE, createOpsStatusRegistry, findToneConflict, disabledReasonLabel, httpStatusTone, opsStatus, type OpsStatusDomain,
 } from "../src/ops-status";
 
 const TONES = new Set(["neutral", "info", "success", "warning", "destructive"]);
@@ -66,6 +66,12 @@ describe("운영 상태 레지스트리", () => {
     expect(opsStatus("run", "CANCELED").tone).toBe("neutral");
   });
 
+  it("덮어쓴 표가 같은 라벨에 다른 tone을 주면 개발 모드에서 거부한다", () => {
+    expect(findToneConflict(OPS_STATUS_TABLE)).toBeNull();
+    expect(() => createOpsStatusRegistry({ run: { CANCELED: { label: "실패", tone: "neutral" } } })).toThrow(/실패/);
+    expect(() => createOpsStatusRegistry({ step: { SKIPPED: { label: "건너뜀", tone: "info" } } })).not.toThrow();
+  });
+
   it("비활성 이유 코드 문구와 대체 문구", () => {
     expect(disabledReasonLabel("NOT_CANCELING")).toBe("취소 중인 실행이 아닙니다.");
     expect(disabledReasonLabel("SOMETHING_NEW")).toContain("SOMETHING_NEW");
@@ -74,6 +80,7 @@ describe("운영 상태 레지스트리", () => {
     expect(disabledReasonLabel("CONFIRM_TEXT_MISMATCH")).toBe("확인 문구가 일치하지 않습니다.");
     expect(disabledReasonLabel("REASON_REQUIRED")).toContain("5자");
     expect(disabledReasonLabel("ACTION_BLOCKED")).not.toContain("ACTION_BLOCKED");
+    expect(disabledReasonLabel("DRY_RUN_UNSUPPORTED")).not.toContain("DRY_RUN_UNSUPPORTED");
     // 설계·Python이 정하지 않은 코드는 표에 두지 않고 대체 문구로 보인다.
     for (const code of ["RUN_NOT_FAILED", "HELD", "CONFIRM_MISMATCH"]) expect(disabledReasonLabel(code)).toContain(code);
   });
