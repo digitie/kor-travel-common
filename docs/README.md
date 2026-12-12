@@ -46,6 +46,7 @@ AGENTS.md                     모든 작업의 규칙·금지선
 | 소비자 7개·표면·첫 소비자 순서·외부 선행 | [consumers](architecture/consumers.md) |
 | 소비자별 채택 gate 추적표 | [adoption readiness](architecture/adoption-readiness.md) |
 | canview 항목별 채택·변형·제외 대조 | [canview checklist](architecture/canview-checklist.md) |
+| 공용 운영 콘솔·WS 실시간 채널(설계 초안, ADR-022·023 proposed) | [ops console](architecture/ops-console.md) |
 | 소비자별 현재 채택 버전(생성물, 수기 편집 금지) | [integration map](integration-map.md) |
 
 ## 규칙(standards)

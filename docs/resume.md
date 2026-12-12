@@ -1,3 +1,7 @@
+## 2026-12-12 — 공용 운영 콘솔·WS 실시간 채널 설계(초안, 진행 중)
+
+다섯 앱(geo·map·transport·weather·pinvi)이 함께 쓸 운영 콘솔의 [설계 초안](architecture/ops-console.md)과 [ADR-022](adr/022-ops-live-websocket-protocol-and-fanout.md)(WS 프로토콜·앱 DB 이벤트 원장·프로세스별 tail fan-out·Dagster leader 브리지)·[ADR-023](adr/023-ops-telemetry-commonization-reopens-adr-020.md)(요청 ID·로그 레코드·호출 로그 공통화, ADR-020 #7 재개방)을 proposed로 올린다. 구현은 하지 않는다. 다음 한 작업은 소유자가 설계 §15 열린 질문과 두 ADR을 판정하는 것이고, 승인 뒤 2인 리뷰와 P0 구현 task 개설이다.
+
 ## 2026-12-12 — py 0.1.0.dev5 발행
 
 `py-v0.1.0.dev5`(8216eeb4, PR109 — Dagster run 런타임 공용화)를 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev5.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 Weather #347·Transport #371·Geo #663의 핀을 8216eeb로, policy ref를 이 PR 병합 커밋으로 바꿔 병합·배포하는 것이다.
