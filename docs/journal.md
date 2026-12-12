@@ -5,6 +5,10 @@
 - 2인 적대 리뷰(0137358): A CONDITIONAL·B BLOCK(P1 — 스냅샷을 다시 읽는 중에 온 `log.tail` 줄 영구 유실). 수정: 읽는 중 줄을 모았다가 응답 콜백에서 `seq ≤ liveCursor` 기준으로 합치기, `onSnapshot`·`OpsPage.liveCursor`, 필터 키로 묶은 목록 상태(옛 cursor·행 폐기), 상한 초과 알림, 순수 함수 `ops-explorer-model` 분리, 생산자 `fullmatch`. 첫 CI의 react-doctor 경고 4건과 secret-scan 1건(시험 문자열)도 고쳤다. [리뷰](reviews/adversarial/2026-12-12-ops-console-logs-calls-timeline.md).
 - 검증(WSL, Node 22 — 정본 26.13.1이 없어 `npm ci --engine-strict=false`): `npm run check` 통과, vitest `ops-log-viewer`·`ops-explorer`·`ops-contract` 37건 통과(수정 뒤, 부하로 `--maxWorkers=1`), react-doctor 통과, eslint 대상 파일 clean. pytest `test_ops_primitives.py`·`test_ops_request_id.py` 44건(`--noconftest` — 루트 conftest가 dagster extra를 요구), ruff·mypy --strict(models.py) 통과. 전체 vitest·pytest는 CI가 판정한다.
 
+## 2026-12-12 — 운영 콘솔 채택 앱에 concierge 추가(P1, 문서)
+
+- 소유자가 concierge를 P1에 더했다. `ops-console.md` §1.3에 concierge 조사 행 3개(공용 Dagster plane의 code location·job 5·sensor 3, BFF 세션·admin proxy, 로그·호출 표면 — LLM은 동기 `requests`·ETL 호출은 run worker), §13 표에 "P1 Concierge", §13.2 채택 메모(DB 역할 하나라 §5.7 권한 강제가 DB 경계로 안 됨·`ops_console` 스키마·run worker sink·`datasets` 미제공·`crawl_runs` 앱 확장 칸·BFF ticket·Manager `ops_console` 블록은 #691 뒤 별도 PR·배포는 Claude).
+
 ## 2026-12-12 — T-320a 등록(ui 0.2.10 권장값·발행 산출물 불일치)
 
 - PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).
