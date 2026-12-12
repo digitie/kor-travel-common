@@ -175,4 +175,3 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 | `ops.redaction` · `ops.signature` · `ops.cursor` · `ops.actions` · `ops.calllog` · `ops.purge` | 가림(`redaction.json` 정본), 실패 서명, S3 cursor, 동작 계약, 호출 로그 훅·싱크, 보존 삭제 — 표준 라이브러리만(`calllog`은 httpx) |
 
 앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.
-

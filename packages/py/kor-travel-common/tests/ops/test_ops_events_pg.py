@@ -432,4 +432,3 @@ async def test_purge_keep_is_clamped_to_one_hour(ledger) -> None:
         n = (await conn.execute(text(
             f"SELECT {ledger.schema}.ops_event_advance_watermark(interval '-100 years')"))).scalar()
     assert n == 0 and [k for _, k, _ in await _all(ledger)] == ["fresh"]
-

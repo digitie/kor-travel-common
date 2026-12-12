@@ -141,4 +141,3 @@ def test_call_record_redacts_userinfo_and_bot_token_path() -> None:
                             url="https://u:pw@api.example.test/bot123:AAbb/sendMessage?x=1",
                             started=0, ended=1)
     assert "pw" not in rec["url"] and "AAbb" not in rec["url"]
-

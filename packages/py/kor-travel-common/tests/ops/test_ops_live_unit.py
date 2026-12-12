@@ -189,4 +189,3 @@ async def test_volatile_entries_are_capped_for_slow_clients() -> None:
         hub.publish_volatile("dagster.run_log", f"r:{i}", "log.line", {"run_id": "r", "i": i})
     assert len(conn.volatile) == 3
     assert [k[1] for k in conn.volatile] == ["r:7", "r:8", "r:9"]
-

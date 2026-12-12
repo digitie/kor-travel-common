@@ -505,4 +505,3 @@ def test_no_topic_scope_closes_4403_and_openapi_documents_routes(led) -> None:
         assert "LiveTicket" in json.dumps(spec)
         r = client.get("/v1/ops/live/events")  # subs 없음도 problem+json
         assert r.status_code == 422 and r.json()["code"] == "BAD_SUBS"
-
