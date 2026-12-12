@@ -1,0 +1,1235 @@
+{
+  "$defs": {
+    "ActionOutcome": {
+      "additionalProperties": false,
+      "description": "동작 응답 `data`. problem+json(409·422·403)은 `OpsProblem`의 `result`·`action_id`.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        },
+        "result": {
+          "enum": [
+            "accepted",
+            "unchanged",
+            "blocked",
+            "unknown",
+            "rejected"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/ActionTarget"
+        }
+      },
+      "required": [
+        "action_id",
+        "action",
+        "target",
+        "result"
+      ],
+      "title": "ActionOutcome",
+      "type": "object"
+    },
+    "ActionRequest": {
+      "additionalProperties": false,
+      "description": "`POST {ops}/actions` 본문. 멱등 키는 헤더 `Idempotency-Key`(= 응답 `action_id`).",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "confirm_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirm Text"
+        },
+        "dry_run": {
+          "default": false,
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "target": {
+          "$ref": "#/$defs/ActionTarget"
+        }
+      },
+      "required": [
+        "action",
+        "target"
+      ],
+      "title": "ActionRequest",
+      "type": "object"
+    },
+    "ActionTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ActionTarget",
+      "type": "object"
+    },
+    "AllowedAction": {
+      "additionalProperties": false,
+      "description": "서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "confirm_phrase": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirm Phrase"
+        },
+        "disabled_reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disabled Reason"
+        },
+        "label_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Key"
+        },
+        "tier": {
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "title": "Tier",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "tier"
+      ],
+      "title": "AllowedAction",
+      "type": "object"
+    },
+    "ByeMessage": {
+      "additionalProperties": false,
+      "description": "서버가 닫기 직전. `reconnect_after_ms`는 동시 재연결 폭주를 막는 jitter 힌트.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "integer"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "reconnect_after_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reconnect After Ms"
+        },
+        "type": {
+          "const": "bye",
+          "default": "bye",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ],
+      "title": "ByeMessage",
+      "type": "object"
+    },
+    "CallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "bytes_in": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes In"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "direction": {
+          "default": "outbound",
+          "enum": [
+            "outbound",
+            "inbound"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "ended_at": {
+          "title": "Ended At",
+          "type": "string"
+        },
+        "error_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Class"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "result_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Code"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "started_at": {
+          "title": "Started At",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Key"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call_id",
+        "target",
+        "method",
+        "url",
+        "duration_ms",
+        "started_at",
+        "ended_at"
+      ],
+      "title": "CallRecord",
+      "type": "object"
+    },
+    "Capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "ops_contract": {
+          "const": 1,
+          "default": 1,
+          "title": "Ops Contract",
+          "type": "integer"
+        },
+        "topics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Topics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "capabilities",
+        "topics",
+        "actions"
+      ],
+      "title": "Capabilities",
+      "type": "object"
+    },
+    "HeartbeatMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "delivered_through": {
+          "additionalProperties": {
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "type": "string"
+          },
+          "title": "Delivered Through",
+          "type": "object"
+        },
+        "server_time": {
+          "title": "Server Time",
+          "type": "string"
+        },
+        "type": {
+          "const": "hb",
+          "default": "hb",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_time",
+        "delivered_through"
+      ],
+      "title": "HeartbeatMessage",
+      "type": "object"
+    },
+    "HelloMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "conn_id": {
+          "title": "Conn Id",
+          "type": "string"
+        },
+        "hb_interval_ms": {
+          "title": "Hb Interval Ms",
+          "type": "integer"
+        },
+        "lease_expires_at": {
+          "title": "Lease Expires At",
+          "type": "string"
+        },
+        "ledger_id": {
+          "title": "Ledger Id",
+          "type": "string"
+        },
+        "max_frame_bytes": {
+          "title": "Max Frame Bytes",
+          "type": "integer"
+        },
+        "replay": {
+          "$ref": "#/$defs/ReplayInfo"
+        },
+        "server_time": {
+          "title": "Server Time",
+          "type": "string"
+        },
+        "topics_allowed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Topics Allowed",
+          "type": "array"
+        },
+        "type": {
+          "const": "hello",
+          "default": "hello",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conn_id",
+        "ledger_id",
+        "server_time",
+        "lease_expires_at",
+        "hb_interval_ms",
+        "max_frame_bytes",
+        "replay",
+        "topics_allowed"
+      ],
+      "title": "HelloMessage",
+      "type": "object"
+    },
+    "LiveErrorMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "UNKNOWN_TOPIC",
+            "SCOPE_DENIED",
+            "BAD_FILTER",
+            "TOO_MANY_SUBSCRIPTIONS",
+            "RATE_LIMITED",
+            "SINCE_REQUIRED",
+            "SUB_ID_REUSED",
+            "BAD_MESSAGE"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "type": {
+          "const": "error",
+          "default": "error",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "LiveErrorMessage",
+      "type": "object"
+    },
+    "LiveEvent": {
+      "additionalProperties": false,
+      "description": "이벤트 envelope. 휘발 topic은 `seq`가 null.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "data_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Ref"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seq"
+        },
+        "sub_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sub Ids",
+          "type": "array"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "ts": {
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "event",
+          "default": "event",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sub_ids",
+        "topic",
+        "key",
+        "seq",
+        "ts",
+        "kind",
+        "data"
+      ],
+      "title": "LiveEvent",
+      "type": "object"
+    },
+    "LivePollData": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/live/events` 응답 `data`(§5.10).",
+      "properties": {
+        "delivered_through": {
+          "additionalProperties": {
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "type": "string"
+          },
+          "title": "Delivered Through",
+          "type": "object"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/LiveEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "resets": {
+          "items": {
+            "$ref": "#/$defs/LiveResetItem"
+          },
+          "title": "Resets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "events",
+        "resets",
+        "delivered_through"
+      ],
+      "title": "LivePollData",
+      "type": "object"
+    },
+    "LiveResetItem": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "window_exceeded",
+            "backpressure"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "sub_id": {
+          "title": "Sub Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_id",
+        "reason"
+      ],
+      "title": "LiveResetItem",
+      "type": "object"
+    },
+    "OpsMeta": {
+      "additionalProperties": false,
+      "description": "S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`sources`, 모두 additive).",
+      "properties": {
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "generated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generated At"
+        },
+        "live_cursor": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Live Cursor"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PageMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SourceStatus"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sources"
+        }
+      },
+      "required": [
+        "request_id",
+        "duration_ms"
+      ],
+      "title": "OpsMeta",
+      "type": "object"
+    },
+    "OpsProblem": {
+      "additionalProperties": true,
+      "description": "M3 problem+json + 운영 확장 멤버 `result`·`action_id`(§4.9).",
+      "properties": {
+        "action_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Id"
+        },
+        "code": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "errors": {
+          "items": {
+            "$ref": "#/$defs/ProblemFieldError"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "enum": [
+                "accepted",
+                "unchanged",
+                "blocked",
+                "unknown",
+                "rejected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "default": "about:blank",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "status",
+        "code",
+        "request_id"
+      ],
+      "title": "OpsProblem",
+      "type": "object"
+    },
+    "PageMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "page_size": {
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Page Size",
+          "type": "integer"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        }
+      },
+      "required": [
+        "page_size"
+      ],
+      "title": "PageMeta",
+      "type": "object"
+    },
+    "PingMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "PingMessage",
+      "type": "object"
+    },
+    "PongMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "pong",
+          "default": "pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "PongMessage",
+      "type": "object"
+    },
+    "ProblemFieldError": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "message"
+      ],
+      "title": "ProblemFieldError",
+      "type": "object"
+    },
+    "ReplayInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "max_events": {
+          "title": "Max Events",
+          "type": "integer"
+        },
+        "purged_through": {
+          "pattern": "^(0|[1-9][0-9]{0,18})$",
+          "title": "Purged Through",
+          "type": "string"
+        }
+      },
+      "required": [
+        "purged_through",
+        "max_events"
+      ],
+      "title": "ReplayInfo",
+      "type": "object"
+    },
+    "ResetMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "window_exceeded",
+            "backpressure"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "sub_id": {
+          "title": "Sub Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "reset",
+          "default": "reset",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_id",
+        "reason"
+      ],
+      "title": "ResetMessage",
+      "type": "object"
+    },
+    "SourceStatus": {
+      "additionalProperties": false,
+      "description": "응답에 섞인 원천 하나의 상태(§2.1-3). `reason`은 분류 코드뿐, 예외 원문 없음.",
+      "properties": {
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "checked_at"
+      ],
+      "title": "SourceStatus",
+      "type": "object"
+    },
+    "SubscribeMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "subs": {
+          "items": {
+            "$ref": "#/$defs/SubscriptionSpec"
+          },
+          "title": "Subs",
+          "type": "array"
+        },
+        "type": {
+          "const": "subscribe",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "subs"
+      ],
+      "title": "SubscribeMessage",
+      "type": "object"
+    },
+    "SubscribedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filter"
+        },
+        "from_seq": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Seq"
+        },
+        "replayed": {
+          "title": "Replayed",
+          "type": "integer"
+        },
+        "sub_id": {
+          "title": "Sub Id",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_id",
+        "topic",
+        "from_seq",
+        "replayed"
+      ],
+      "title": "SubscribedItem",
+      "type": "object"
+    },
+    "SubscribedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "subs": {
+          "items": {
+            "$ref": "#/$defs/SubscribedItem"
+          },
+          "title": "Subs",
+          "type": "array"
+        },
+        "type": {
+          "const": "subscribed",
+          "default": "subscribed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "subs"
+      ],
+      "title": "SubscribedMessage",
+      "type": "object"
+    },
+    "SubscriptionSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filter"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "sub_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Sub Id",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_id",
+        "topic"
+      ],
+      "title": "SubscriptionSpec",
+      "type": "object"
+    },
+    "UnsubscribeMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "sub_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sub Ids",
+          "type": "array"
+        },
+        "type": {
+          "const": "unsubscribe",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "sub_ids"
+      ],
+      "title": "UnsubscribeMessage",
+      "type": "object"
+    }
+  },
+  "title": "kor-travel ops contract",
+  "x-ops-contract": 1
+}

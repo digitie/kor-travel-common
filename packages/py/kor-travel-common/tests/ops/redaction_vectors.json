@@ -1,0 +1,144 @@
+{
+  "texts": [
+    {
+      "input": "GET https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=abcDEF123%2B%2F&nx=60&ny=127 failed",
+      "expected": "GET https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=[REDACTED]&nx=60&ny=127 failed"
+    },
+    {
+      "input": "https://api.vworld.kr/req/address?key=ABCD-1234&point=127,37&format=json",
+      "expected": "https://api.vworld.kr/req/address?key=[REDACTED]&point=127,37&format=json"
+    },
+    {
+      "input": "https://example.test/cb?code=oauthcode123&state=xyz#access_token=tok123&x=1",
+      "expected": "https://example.test/cb?code=[REDACTED]&state=xyz#access_token=[REDACTED]&x=1"
+    },
+    {
+      "input": "Authorization: Bearer abc.def-ghi_jkl==",
+      "expected": "Authorization: Bearer [REDACTED]"
+    },
+    {
+      "input": "header KakaoAK 0123456789abcdef and Basic dXNlcjpwYXNz",
+      "expected": "header KakaoAK [REDACTED] and Basic [REDACTED]"
+    },
+    {
+      "input": "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl end",
+      "expected": "jwt [REDACTED] end"
+    },
+    {
+      "input": "postgresql+asyncpg://kt_app:s3cr3t@db.internal:5432/map",
+      "expected": "postgresql+asyncpg://[REDACTED]@db.internal:5432/map"
+    },
+    {
+      "input": "https://api.telegram.org/bot123456:AAH-xyz_abc/sendMessage",
+      "expected": "https://api.telegram.org/bot[REDACTED]/sendMessage"
+    },
+    {
+      "input": "connect password=hunter2 host=x token: zzz api_key=QQQ",
+      "expected": "connect password=[REDACTED] host=x token: [REDACTED] api_key=[REDACTED]"
+    },
+    {
+      "input": "문의 a.b+c@example.co.kr 또는 010-1234-5678, 02-123-4567, +82 10 1234 5678",
+      "expected": "문의 [REDACTED:pii] 또는 [REDACTED:pii], [REDACTED:pii], [REDACTED:pii]"
+    },
+    {
+      "input": "전화01012345678입니다 IP 192.168.0.12 버전 1.13.24 와 10.0.0.256",
+      "expected": "전화[REDACTED:pii]입니다 IP [REDACTED:pii] 버전 1.13.24 와 10.0.0.256"
+    },
+    {
+      "input": "?q=0123456789abcdef0123456789abcdef01234567&page=2",
+      "expected": "?q=0123456789abcdef0123456789abcdef01234567&page=2"
+    },
+    {
+      "input": "https://x.test/p?sig=0123456789abcdef0123456789abcdef01234567&id=7",
+      "expected": "https://x.test/p?sig=[REDACTED]&id=7"
+    },
+    {
+      "input": "plain text with nothing secret 2026-12-12T10:15:02+09:00",
+      "expected": "plain text with nothing secret 2026-12-12T10:15:02+09:00"
+    },
+    {
+      "input": "https://x.test/p?Service-Key=abc&page_size=50&x_api_key=1",
+      "expected": "https://x.test/p?Service-Key=[REDACTED]&page_size=50&x_api_key=[REDACTED]"
+    }
+  ],
+  "values": [
+    {
+      "input": {
+        "password": "p",
+        "nested": {
+          "apiKey": 1,
+          "list": [
+            {
+              "Set-Cookie": "c"
+            },
+            "Bearer zzz"
+          ]
+        },
+        "note": null,
+        "session_id": null
+      },
+      "expected": {
+        "password": "[REDACTED]",
+        "nested": {
+          "apiKey": "[REDACTED]",
+          "list": [
+            {
+              "Set-Cookie": "[REDACTED]"
+            },
+            "Bearer [REDACTED]"
+          ]
+        },
+        "note": null,
+        "session_id": null
+      }
+    },
+    {
+      "input": {
+        "signature": "v1:9c2e51d0a4b7",
+        "open_signatures": 3,
+        "same_signature_count_30d": 2,
+        "signature_hmac": "abc",
+        "job_key": "map:feature_sync"
+      },
+      "expected": {
+        "signature": "v1:9c2e51d0a4b7",
+        "open_signatures": 3,
+        "same_signature_count_30d": 2,
+        "signature_hmac": "[REDACTED]",
+        "job_key": "map:feature_sync"
+      }
+    },
+    {
+      "input": {
+        "code": "STEP_FAILURE",
+        "crtfc_key": "k",
+        "CONFMKEY": "k2",
+        "dsn": "postgres://u:p@h/db",
+        "ticket": "kt1.x.y",
+        "reason": "서비스키 serviceKey=AAA 확인"
+      },
+      "expected": {
+        "code": "STEP_FAILURE",
+        "crtfc_key": "[REDACTED]",
+        "CONFMKEY": "[REDACTED]",
+        "dsn": "[REDACTED]",
+        "ticket": "[REDACTED]",
+        "reason": "서비스키 serviceKey=[REDACTED] 확인"
+      }
+    },
+    {
+      "input": [
+        "https://h.test/?token=abc",
+        5,
+        true,
+        null
+      ],
+      "expected": [
+        "https://h.test/?token=[REDACTED]",
+        5,
+        true,
+        null
+      ]
+    }
+  ]
+}
