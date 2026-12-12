@@ -1,6 +1,6 @@
 # ADR-022: 운영 실시간 채널은 앱 DB 이벤트 원장 위의 WebSocket이다
 
-- 상태: proposed — 소유자가 2026-12-12 설계 §15 질문을 판정(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram, 나머지 설계대로). 최종 리뷰 뒤 accepted로 바꾼다
+- 상태: proposed — 소유자가 2026-12-12 설계 §15 질문을 판정(Q1 API origin 직접 연결, Q3 Prometheus, Q4 공용 Telegram, Q9 Valkey 미사용, 나머지 설계대로). 최종 리뷰 뒤 accepted로 바꾼다
 - 날짜: 2026-12-12
 - 결정자: 소유자 방향 "WS 만들자"(2026-12-12), 세부는 이 ADR 승인으로 확정
 - 근거 문서: [공용 운영 콘솔 설계](../architecture/ops-console.md) §1·§5·§6·§14, Map `alembic/versions/458_live_topic_commit_bump.py`(#1548), Map `packages/kor-travel-map-api/src/kortravelmap/api/routers/ops_live.py`, PinVi `docs/architecture/websocket-broker.md`(ADR-035)
@@ -20,7 +20,7 @@ Map은 이미 한 번 "topic 상태 행을 transaction 안에서 갱신"하는 �
 1. **프로토콜**: 앱 API(FastAPI)가 `WS {ops}/live`(하위 프로토콜 `kt-ops-live.v1`, JSON text frame)를 제공하고, 원장 topic과 휘발 topic을 구별하는 구독형 프로토콜을 쓴다. 같은 envelope의 REST polling 대체를 함께 둔다. 브라우저는 자기 앱 API origin의 `{ops}/live`에 직접 붙고(BFF 중계 없음, 소유자 결정 Q1) 다른 앱 WS에는 붙지 않는다.
 2. **인증**: 관리자 세션을 가진 쪽(BFF 또는 API)이 짧은 1회용 HMAC ticket을 발급하고 브라우저는 `Sec-WebSocket-Protocol`로 보낸다. 서버는 accept 전에 `Origin`·서명·nonce 1회 사용(DB claim)을 확인하고 ticket을 응답에 되싣지 않는다. 연결 수명은 lease(15분)로 제한하고 재연결은 재개로 잇는다. Map의 ticket 모델을 이어받는다. ticket 발급기·검증기는 ADR-015의 인증 프리미티브로 별도 task에서 계약 시험과 함께 만든다.
 3. **이벤트 원천 = 앱 DB의 이벤트 원장(transactional outbox)**. 원장 topic의 이벤트는 앱 DB `ops_event`에 commit된 행만이다. 앱은 도메인 변경과 같은 transaction에서 공유 잠금 없는 pending 행과 transaction당 1행의 표식만 남기고, 표식의 `DEFERRABLE INITIALLY DEFERRED` constraint trigger가 commit 직전에 **원장 advisory 잠금을 잡고 `CACHE 1` sequence로** 번호를 매겨 옮긴다. 번호 할당부터 commit까지가 그 잠금으로 직렬화되므로 **`seq` 순서 = commit 순서**이고, rollback된 변경은 이벤트가 없다. 공유 행 UPDATE(counter) 방식은 REPEATABLE READ 생산자를 40001로 실패시키므로 쓰지 않는다. **원장 잠금은 transaction이 마지막으로 잡는 잠금이다**(교착 방지): 원장 trigger는 두 번 미뤄 한 번만 미루는 다른 deferred trigger(Map 458 등) 뒤에 돌고, 반영 함수는 원장 잠금 뒤 다른 행을 잠그지 않는다. 중복 제거는 `ON CONFLICT`(RR에서 40001) 대신 행 단위 `unique_violation` 예외 블록으로 한다. 원장 우회는 권한으로 막는다(runtime 역할은 `emit_event`와 표식 INSERT만). WS·재개·polling 대체가 모두 이 원장 하나를 읽는다.
-4. **fan-out = 프로세스별 tail polling**. API 프로세스마다 tailer 하나가 원장 topic 구독자가 있을 때만 1초마다 `seq > high_water`를 읽어 프로세스 안 구독 색인으로 나눈다. 조회 수는 프로세스 수에 비례하고 연결·topic 수와 무관하다. LISTEN/NOTIFY와 Valkey pub/sub는 쓰지 않는다.
+4. **fan-out = 프로세스별 tail polling**. API 프로세스마다 tailer 하나가 원장 topic 구독자가 있을 때만 1초마다 `seq > high_water`를 읽어 프로세스 안 구독 색인으로 나눈다. 조회 수는 프로세스 수에 비례하고 연결·topic 수와 무관하다. LISTEN/NOTIFY와 Valkey pub/sub는 쓰지 않는다(Valkey는 소유자 결정 Q9: 다중 프로세스 부하나 1초 미만 지연이 필요해질 때만 다시 보고, 그때도 깨우기 신호로만 쓰며 원장이 정본).
 5. **재개와 빈틈**: 클라이언트는 REST 스냅샷의 `live_cursor`(같은 DB snapshot에서 읽은 원장 high-water, 외부 원천 스냅샷이면 외부 원천보다 **먼저** 읽은 값) 또는 구독별 `delivered_through`를 `since`로 구독한다. 서버는 구독을 먼저 등록한 뒤 재전송하고(handoff 빈틈 없음), 삭제 경계 `purged_through`(seq 기준, 단조, 삭제보다 먼저 올림)보다 오래된 `since`나 재전송 상한 초과에는 `reset`을 보낸다. 서버가 보내지 못한 이벤트는 반드시 `reset`으로 알린다. 클라이언트는 `seq` 연속성을 검사하지 않는다.
 6. **휘발 topic**: 호스트·컨테이너·run 실시간 지표와 Dagster run 로그 tail은 원장을 거치지 않는다(재개 없음, 최신 값만). 구독자가 있을 때만 만든다.
 7. **Dagster 이벤트 = 앱별 leader 브리지의 GraphQL polling**. 앱 API 프로세스 중 하나가 pooler를 거치지 않는 세션의 advisory lock으로 leader가 되고, 앱 코드 위치로 범위를 좁힌 명명 GraphQL operation으로 변화를 읽는다. Dagster의 cursor도 commit 순서가 아니므로 겹쳐 읽고 `dedupe_key`로 흡수한다. leader의 모든 쓰기는 epoch 검사와 한 transaction으로 묶어(fencing) 잠금을 잃은 옛 leader가 쓰지 못하게 한다.

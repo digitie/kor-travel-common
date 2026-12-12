@@ -63,4 +63,4 @@
 | F-B3 | 차단 | 앱 migration 역할을 모니터 역할 구성원으로 두면 `pg_read_all_stats` 획득 | FIXED: Manager가 DB마다 `ops_monitor` 스키마 함수 생성, 앱 역할 비구성원, 앱 migration은 존재 확인만 |
 | F-N1~N11 | 비차단 | 짧은 run 로그 누락, in-flight 호출 전달, `sub_id` 재사용, `ledger_id`, 권한 강제, 원장 자유 텍스트, 인증 전 DoS, timeout 실효 상한·fsync, 경보 재시도, 표식 표 bloat, polling `limit` 이름·meta 등록·ticket padding | FIXED(설계 문서에 구현 세부로 기록) |
 
-Q7·Q9는 소유자 미응답이라 추천안으로만 기록했다. 델타 리뷰는 조정자가 수행한다.
+Q7(A안)·Q9(Valkey 미사용)는 이후 소유자가 확정해 §15·ADR에 결정으로 기록했다. 델타 리뷰는 조정자가 수행한다.

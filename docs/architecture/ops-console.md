@@ -834,7 +834,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 - 상관: contextvar의 `request_id`·`run_id`·`step_key`(Dagster op 실행 중이면 앱 Dagster 자원이 설정).
 - quota: 앱이 target별 quota 원천(일 한도·사용량)을 주입하면 `call.outbound` 집계에 싣는다.
 - 재시도·circuit 정책은 넣지 않는다(ADR-020 #11 그대로 — 호출 자리의 결정).
-- common `bounded_request`는 HTTPX hook을 금지한다. 그래서 `bounded_request`는 hook 대신 `sink`를 인자로 받는 경로를 별도로 둔다(구현 task에서 결정, §15 Q7).
+- common `bounded_request`는 HTTPX hook 금지를 유지하고 `sink` 인자로 같은 모양의 기록을 낸다. 일반 httpx client는 `instrument()` hook을 쓴다(소유자 결정 Q7, A안).
 
 ## 10. 보안·가림(redaction)
 
@@ -942,7 +942,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 ## 15. 열린 질문과 소유자 결정
 
-2026-12-12 소유자 결정(조정 에이전트 경유). Q7·Q9는 아직 소유자가 답하지 않았다(추천안만 적는다).
+2026-12-12 소유자 결정(조정 에이전트 경유). 모든 질문이 판정됐다.
 
 | # | 질문 | 결정 |
 |---|---|---|
@@ -952,9 +952,9 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | Q4 | Telegram 경보 채널 | **다섯 앱 공용 bot 하나·운영 그룹 하나**, 메시지에 앱 이름. §8 반영 |
 | Q5 | 포트폴리오 개요 | **범위 밖**(설계대로) |
 | Q6 | tier 기본값 | **§4.9 표대로** |
-| Q7 | `bounded_request` hook 금지 유지 + 호출 로그 `sink` 인자 | 추천안(A안: `bounded_request`의 hook 금지 유지, `sink` 인자 추가, 일반 httpx client는 `instrument()` hook, 기록 모양은 같음) — 소유자 확인 대기 |
+| Q7 | `bounded_request` hook 금지 유지 + 호출 로그 `sink` 인자 | **A안**(소유자 결정 2026-12-12): `bounded_request`는 hook 금지를 유지하고 `sink` 인자를 더한다. 일반 httpx client는 `instrument()` hook을 쓴다. 두 경로의 기록 모양은 같다. §9.4 반영 |
 | Q8 | 요청 로그 표본 GET 10%·보존 7일 | **설계대로** |
-| Q9 | Valkey를 fan-out에 쓸지 | 추천안(Valkey 미사용. API 다중 프로세스 부하나 1초 미만 지연이 필요해질 때만 다시 보고, 그때도 깨우기 신호로만 쓰며 원장이 정본) — 소유자 확인 대기 |
+| Q9 | Valkey를 fan-out에 쓸지 | **Valkey 미사용**(소유자 결정 2026-12-12). API 다중 프로세스 부하나 1초 미만 지연이 필요해질 때만 다시 보고, 그때도 깨우기 신호로만 쓰며 원장이 정본이다 |
 | Q10 | 멱등 키 `Idempotency-Key` 헤더 + 응답 `action_id` | **설계대로** |
 | Q11 | PinVi trip WS 이전 | **범위 밖**(설계대로) |
 | Q12 | Geo SSE 이전 | **옮기지 않음**(설계대로) |
