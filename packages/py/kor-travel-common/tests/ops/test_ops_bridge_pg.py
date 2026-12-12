@@ -173,3 +173,89 @@ async def test_in_progress_run_reads_new_events_from_overlapped_cursor(ledger) -
     finally:
         await bridge.step_down()
         await bridge.leader_engine.dispose()
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_truncated_logs_keep_finished_run_open_until_drained(ledger) -> None:
+    """리뷰 A-1: 주기당 쪽 상한에 걸린 끝난 run은 로그를 다 읽을 때까지 열린 run으로 남는다."""
+    fake = FakeDagster()
+    fake.add_run("big", location="kor_travel_map", job="sync", status="FAILURE", t=time.time())
+    for i in range(15):
+        fake.add_event("big", "STEP_START", f"s{i}", 10 + i)
+        fake.add_event("big", "STEP_FAILURE" if i == 14 else "STEP_SUCCESS", f"s{i}", 100 + i)
+    finished: list[str] = []
+
+    async def on_finished(conn, run) -> None:
+        finished.append(run.run_id)
+
+    bridge = _bridge(ledger, fake, on_run_finished=on_finished, page_limit=10,
+                     max_pages_per_run=1, overlap_ids=0)
+    with pytest.raises(ValueError):  # 겹쳐 읽기 ≥ 주기당 읽는 양이면 진행하지 못한다
+        _bridge(ledger, fake, page_limit=10, max_pages_per_run=1, overlap_ids=10)
+    try:
+        for _ in range(2):
+            stats = await bridge.poll_once()
+            assert stats is not None and stats.finished == 0 and finished == []
+        stats = await bridge.poll_once()
+        assert stats is not None and stats.finished == 1 and finished == ["big"]
+        steps = await _events(ledger, "dagster.step")
+        assert len(steps) == 30 and steps[-1][3]["status"] == "FAILED"
+        await bridge.poll_once()
+        assert finished == ["big"]  # 다시 부르지 않는다
+    finally:
+        await bridge.step_down()
+        await bridge.leader_engine.dispose()
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_epoch_failure_releases_lock_and_pool_guard(ledger) -> None:
+    """리뷰 A-2·A-3: epoch 갱신이 실패하면 잠금을 내려놓는다. pool 쓰는 leader 엔진은 거절."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    pooled = create_async_engine(DSN)
+    with pytest.raises(ValueError):
+        DagsterBridge(engine=ledger.app, leader_engine=pooled, cfg=ledger.cfg,
+                      graphql=FakeDagster(), code_locations=("x",))
+    await pooled.dispose()
+
+    class Broken:
+        def begin(self):
+            raise RuntimeError("pool timeout")
+
+    b1, b2 = _bridge(ledger, FakeDagster()), _bridge(ledger, FakeDagster())
+    real = b1.engine
+    b1.engine = Broken()  # type: ignore[assignment]
+    try:
+        with pytest.raises(RuntimeError):
+            await b1.ensure_leader()
+        assert b1.epoch is None and b1._leader_conn is None
+        assert await b2.ensure_leader()  # 잠금이 남아 있지 않다
+        b1.engine = real
+        assert not await b1.ensure_leader()
+    finally:
+        await b1.step_down()
+        await b2.step_down()
+        await b1.leader_engine.dispose()
+        await b2.leader_engine.dispose()
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_runs_limit_truncation_does_not_skip_older_runs(ledger) -> None:
+    """리뷰 A-4: 최신순 응답이 상한에 잘리면 cursor는 잘린 쪽의 가장 옛 값까지만 오른다."""
+    fake = FakeDagster()
+    base = time.time()
+    for i in range(3):
+        fake.add_run(f"r{i}", location="kor_travel_map", job="sync", status="SUCCESS",
+                     t=base + i)
+    bridge = _bridge(ledger, fake, runs_limit=2)
+    try:
+        await bridge.poll_once()
+        await bridge.poll_once()
+        keys = sorted(e[2] for e in await _events(ledger, "dagster.run"))
+        assert keys == ["r0", "r1", "r2"]
+    finally:
+        await bridge.step_down()
+        await bridge.leader_engine.dispose()

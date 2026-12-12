@@ -59,6 +59,66 @@
     {
       "input": "https://x.test/p?Service-Key=abc&page_size=50&x_api_key=1",
       "expected": "https://x.test/p?Service-Key=[REDACTED]&page_size=50&x_api_key=[REDACTED]"
+    },
+    {
+      "input": "https://x.test/#access_token=abc&y=1",
+      "expected": "https://x.test/#access_token=[REDACTED]&y=1"
+    },
+    {
+      "input": "https://x.test/#section",
+      "expected": "https://x.test/#section"
+    },
+    {
+      "input": "https://x.test/?%zz=1&api%5Fkey=2",
+      "expected": "https://x.test/?%zz=1&api%5Fkey=[REDACTED]"
+    },
+    {
+      "input": "https://x.test/?token=abc\u001cdef more",
+      "expected": "https://x.test/?token=[REDACTED]\u001cdef more"
+    },
+    {
+      "input": "url https://h.test/a?q=1next?token=zz",
+      "expected": "url https://h.test/a?q=1next?token=[REDACTED]"
+    },
+    {
+      "input": "Bearer abc",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "x﻿https://h.test/?token=1﻿z",
+      "expected": "x﻿https://h.test/?token=[REDACTED]"
+    },
+    {
+      "input": "a+b@ex.co 010 1234 5678 +82-10-1234-5678 255.255.255.255 1.2.3.4.5",
+      "expected": "[REDACTED:pii] [REDACTED:pii] [REDACTED:pii] [REDACTED:pii] 1.2.3.4.5"
+    },
+    {
+      "input": "PASSWORD = 'hunter2' Api-Key: q",
+      "expected": "PASSWORD = [REDACTED] Api-Key: [REDACTED]"
+    },
+    {
+      "input": "https://u:p@h.test/x?Key=1#k=v",
+      "expected": "https://[REDACTED]@h.test/x?Key=[REDACTED]#k=v"
+    },
+    {
+      "input": "https://h.test/?a=b=c&=x&&token",
+      "expected": "https://h.test/?a=b=c&=x&&token"
+    },
+    {
+      "input": "ﬀ BEARER abc",
+      "expected": "ﬀ BEARER [REDACTED]"
+    },
+    {
+      "input": "/bot12:abc-_/x",
+      "expected": "/bot[REDACTED]/x"
+    },
+    {
+      "input": "eyJa.b.c",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "secret: \"two words\" next",
+      "expected": "secret: [REDACTED] next"
     }
   ],
   "values": [

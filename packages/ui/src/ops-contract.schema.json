@@ -527,7 +527,8 @@
             "RATE_LIMITED",
             "SINCE_REQUIRED",
             "SUB_ID_REUSED",
-            "BAD_MESSAGE"
+            "BAD_MESSAGE",
+            "UNAVAILABLE"
           ],
           "title": "Code",
           "type": "string"

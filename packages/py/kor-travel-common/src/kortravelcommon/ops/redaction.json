@@ -19,9 +19,21 @@
     "credential",
     "signature"
   ],
-  "key_exact": ["crtfckey", "confmkey"],
-  "contract_allow_keys": ["signature", "opensignatures", "samesignaturecount30d"],
-  "query_param_exact": ["key", "code", "crtfckey", "confmkey"],
+  "key_exact": [
+    "crtfckey",
+    "confmkey"
+  ],
+  "contract_allow_keys": [
+    "signature",
+    "opensignatures",
+    "samesignaturecount30d"
+  ],
+  "query_param_exact": [
+    "key",
+    "code",
+    "crtfckey",
+    "confmkey"
+  ],
   "query_value_min_opaque_length": 40,
   "url_pattern": "[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>]+",
   "value_patterns": [
@@ -33,7 +45,7 @@
     },
     {
       "name": "auth_scheme",
-      "pattern": "(Bearer|Basic|KakaoAK|Token)[ \\t]+[A-Za-z0-9._~+/=-]+",
+      "pattern": "(Bearer|Basic|KakaoAK|Token)[ \\t\\u00a0]+[A-Za-z0-9._~+/=-]+",
       "flags": "i",
       "replace": "{1} [REDACTED]"
     },
@@ -51,7 +63,7 @@
     },
     {
       "name": "secret_assignment",
-      "pattern": "((?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[ \\t]*[=:][ \\t]*)[\"']?[^\\s\"'&,;]+",
+      "pattern": "((?:password|passwd|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key)[ \\t]*[=:][ \\t]*)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;]+)",
       "flags": "i",
       "replace": "{1}[REDACTED]"
     }

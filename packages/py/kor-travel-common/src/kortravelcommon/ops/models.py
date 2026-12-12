@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Generic, Literal, TypeVar
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -40,7 +41,15 @@ def to_kst_iso(value: datetime) -> str:
 Instant = Annotated[AwareDatetime, PlainSerializer(to_kst_iso, return_type=str)]
 """ISO 8601, `+09:00` offset(M7). 입력은 offset 필수."""
 
-Seq = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,18})$")]
+def _seq_in_range(value: str) -> str:
+    if int(value) > 2**63 - 1:
+        raise ValueError("seq는 bigint 범위를 넘을 수 없다.")
+    return value
+
+
+Seq = Annotated[
+    str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,18})$"), AfterValidator(_seq_in_range)
+]
 """원장 seq — 10진 bigint 문자열(JS 2^53 안전)."""
 
 ErrorCode = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")]
@@ -59,6 +68,7 @@ LiveErrorCode = Literal[
     "SINCE_REQUIRED",
     "SUB_ID_REUSED",
     "BAD_MESSAGE",
+    "UNAVAILABLE",
 ]
 
 T = TypeVar("T")

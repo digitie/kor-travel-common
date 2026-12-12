@@ -443,3 +443,48 @@ def test_ticket_issue_route(led) -> None:
         assert client.post("/v1/ops/live/ticket", headers={"origin": ORIGIN}).status_code == 200
         r = client.post("/v1/ops/live/ticket", headers={"origin": ORIGIN})
         assert r.status_code == 429 and r.json()["code"] == "RATE_LIMITED"
+
+
+def test_since_ahead_of_head_resets_and_replay_bigger_than_queue(led) -> None:
+    """리뷰 A-8: since > head(원장 되감김)는 reset. A-5: 큐 상한보다 큰 재전송도 reset 없음."""
+    since = cursor(led)
+    emit(led, "q", n=6)
+    app, _ = make_app(led, queue_events=2)
+    with TestClient(app) as client, connect(client) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "subscribe", "id": "s", "subs": [
+            {"sub_id": "big#1", "topic": "dagster.run", "since": since}]})
+        frames = recv_until(ws, lambda f: f["type"] == "event" and f["key"] == "q5")
+        assert not [f for f in frames if f["type"] == "reset"]
+        assert [e["key"] for e in events_of(frames)] == [f"q{i}" for i in range(6)]
+        ahead = str(int(cursor(led)) + 1000)
+        ws.send_json({"type": "subscribe", "id": "s2", "subs": [
+            {"sub_id": "ahead#1", "topic": "dagster.run", "since": ahead}]})
+        reset = recv_until(ws, lambda f: f["type"] == "reset")[-1]
+        assert reset == {"type": "reset", "sub_id": "ahead#1", "reason": "window_exceeded"}
+        r = client.get("/v1/ops/live/events", params={
+            "subs": _subs_param([{"sub_id": "a", "topic": "dagster.run", "since": ahead}])})
+        assert r.json()["data"]["resets"] == [{"sub_id": "a", "reason": "window_exceeded"}]
+
+
+def test_tailer_gap_past_watermark_resets_durable_subs(led) -> None:
+    """리뷰 A-16: tailer가 삭제 경계보다 뒤처지면 원장 구독을 reset한다."""
+    app, _ = make_app(led)
+    with TestClient(app) as client, connect(client) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "subscribe", "id": "s", "subs": [
+            {"sub_id": "g#1", "topic": "dagster.run", "since": cursor(led)}]})
+        recv_until(ws, lambda f: f["type"] == "subscribed")
+
+        async def jump():
+            admin = create_async_engine(DSN)
+            try:
+                async with admin.begin() as conn:
+                    await conn.execute(text(
+                        f"UPDATE {led.schema}.ops_event_watermark SET purged_through = 999999"))
+            finally:
+                await admin.dispose()
+
+        _run(jump())
+        reset = recv_until(ws, lambda f: f["type"] == "reset")[-1]
+        assert reset == {"type": "reset", "sub_id": "g#1", "reason": "window_exceeded"}

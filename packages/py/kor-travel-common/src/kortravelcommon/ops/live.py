@@ -261,9 +261,16 @@ class _Connection:
         self.queue.append(("raw", json.dumps(frame, ensure_ascii=False, separators=(",", ":"))))
         self.wake.set()
 
-    def push_event(self, payload: str, seq: int, sub_ids: Sequence[str]) -> None:
+    def push_event(
+        self, payload: str, seq: int, sub_ids: Sequence[str], *, replay: bool = False
+    ) -> None:
+        """실시간 이벤트는 큐 상한을 넘으면 그 구독을 reset한다.
+
+        재전송(구독 직후 한 번, 상한 `replay_max_events`)은 상한 검사를 건너뛴다 — 재전송 창이
+        큐 상한보다 커도 reset 고리가 생기지 않는다.
+        """
         size = len(payload) + 64
-        if (
+        if not replay and (
             self.queued_events + 1 > self.limits.queue_events
             or self.queued_bytes + size > self.limits.queue_bytes
         ):
@@ -496,7 +503,8 @@ class LiveHub:
             self.topics[spec.name] = spec
         self.limits = limits or LiveLimits()
         self.tailer = LedgerTailer(
-            engine, schema, self._dispatch, interval_seconds=tailer_interval_seconds
+            engine, schema, self._dispatch, interval_seconds=tailer_interval_seconds,
+            on_gap=self._on_gap,
         )
         self.index: dict[str, set[_Sub]] = {}
         self.connections: set[_Connection] = set()
@@ -532,6 +540,13 @@ class LiveHub:
                 last,
                 [s.sub_id for s in conn.subs.values() if s.state == "live" and s.spec.durable],
             )
+
+    def _on_gap(self) -> None:
+        """tailer가 삭제 경계보다 뒤처졌다: 보내지 못한 이벤트가 있으니 원장 구독을 모두 reset."""
+        for conn in list(self.connections):
+            for sub in list(conn.subs.values()):
+                if sub.spec.durable and sub.state != "ended":
+                    conn.reset(sub.sub_id, "window_exceeded")
 
     def publish_volatile(self, topic: str, key: str, kind: str, data: Mapping[str, Any]) -> None:
         """휘발 topic 표본을 구독 중인 연결에 바로 넣는다(원장을 거치지 않음, §5.7)."""
@@ -606,8 +621,17 @@ class LiveHub:
             conn.push_control({"type": "error", "id": msg.id, "code": error})
             return
         durable_specs = [s for s in msg.subs if self.topics[s.topic].durable]
-        for _ in durable_specs:  # ① tailer 참조(필요하면 high_water 초기화 — await)
-            await self.tailer.acquire()
+        acquired = 0
+        try:
+            for _ in durable_specs:  # ① tailer 참조(필요하면 high_water 초기화 — await)
+                await self.tailer.acquire()
+                acquired += 1
+        except Exception:
+            for _ in range(acquired):
+                self.tailer.release()
+            logger.warning("tailer 시작 실패 — 구독 거절", exc_info=True)
+            conn.push_control({"type": "error", "id": msg.id, "code": "UNAVAILABLE"})
+            return
         # ② 동기 구간: 색인 등록 + H 기록. 이후 dispatch는 버퍼로 모인다.
         h = self.tailer.high_water
         subs: list[_Sub] = []
@@ -670,7 +694,8 @@ class LiveHub:
             last = sub.since
             for row in rows:  # type: ignore[union-attr]
                 conn.push_event(
-                    _event_payload(row, self.limits.max_frame_bytes), row.seq, [sub.sub_id]
+                    _event_payload(row, self.limits.max_frame_bytes), row.seq, [sub.sub_id],
+                    replay=True,
                 )
                 last = row.seq
                 if sub.state == "ended":
@@ -680,7 +705,8 @@ class LiveHub:
             for row in sub.buffer:
                 if row.seq > last and row.seq > sub.since and _matches(sub.spec, sub.flt, row.data):
                     conn.push_event(
-                        _event_payload(row, self.limits.max_frame_bytes), row.seq, [sub.sub_id]
+                        _event_payload(row, self.limits.max_frame_bytes), row.seq, [sub.sub_id],
+                        replay=True,
                     )
                     last = row.seq
                     if sub.state == "ended":
@@ -713,8 +739,10 @@ class LiveHub:
                             )
                         ).scalar_one()
                     )
+                    head = int(await read_live_cursor(db, self.schema))
                     for sub in subs:
-                        if sub.since < purged:
+                        # since > head: 원장이 복원·재생성돼 seq가 되감겼다(ledger_id가 같아도).
+                        if sub.since < purged or sub.since > head:
                             out[sub.sub_id] = "window_exceeded"
                             continue
                         result = (
@@ -740,12 +768,12 @@ class LiveHub:
         from sqlalchemy import text
 
         expires = datetime.fromtimestamp(claims.exp, UTC)
+        # 검증과 같은 앱 시계로 지운다(DB 시계와 어긋나도 만료 전 nonce를 지우지 않게).
+        cutoff = datetime.now(UTC) - timedelta(seconds=60)
         async with self.engine.begin() as db:
             await db.execute(
-                text(
-                    f"DELETE FROM {self.schema}.ops_live_ticket_claim "
-                    "WHERE expires_at < now() - interval '60 seconds'"
-                )
+                text(f"DELETE FROM {self.schema}.ops_live_ticket_claim WHERE expires_at < :c"),
+                {"c": cutoff},
             )
             inserted = (
                 await db.execute(
@@ -867,11 +895,9 @@ class LiveHub:
                 "shutdown",
                 reconnect_after_ms=random.randint(0, self.limits.shutdown_jitter_ms),
             )
-        for conn in list(self.connections):
-            try:
-                await asyncio.wait_for(conn.done.wait(), timeout=2.0)
-            except TimeoutError:
-                pass
+        waits = [conn.done.wait() for conn in list(self.connections)]
+        if waits:
+            await asyncio.wait([asyncio.ensure_future(w) for w in waits], timeout=2.0)
         await self.tailer.stop()
 
     def allow_ticket_issue(self, sub: str) -> bool:
@@ -925,7 +951,7 @@ class LiveHub:
                 live: list[tuple[SubscriptionSpec, TopicSpec, int]] = []
                 for spec in specs:
                     since = int(spec.since or 0)
-                    if since < purged:
+                    if since < purged or since > head:
                         resets.append({"sub_id": spec.sub_id, "reason": "window_exceeded"})
                     else:
                         live.append((spec, self.topics[spec.topic], since))

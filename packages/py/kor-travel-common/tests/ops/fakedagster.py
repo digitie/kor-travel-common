@@ -60,6 +60,7 @@ class FakeDagster:
                 {k: v for k, v in r.items() if not k.startswith("_")}
                 for r in sorted(self.runs.values(), key=lambda r: -r["updateTime"])
                 if r["updateTime"] > flt["updatedAfter"] and r["_tag"] == tag
+                and ("updatedBefore" not in flt or r["updateTime"] < flt["updatedBefore"])
             ][: variables["limit"]]
             return {"runsOrError": {"__typename": "Runs", "results": results}}
         if operation == "KtOpsRunEvents":

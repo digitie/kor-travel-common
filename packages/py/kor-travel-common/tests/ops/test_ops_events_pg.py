@@ -171,7 +171,7 @@ async def test_concurrent_commits_never_skip_a_seq(ledger) -> None:
         hw = 0
         async with ledger.app.connect() as conn:
             while True:
-                # 멈춤 신호는 조회 **전에** 읽는다: 조회 snapshot이 마지막 commit 앞이면 한 번 더 돈다.
+                # 멈춤 신호는 조회 **전에** 읽는다(snapshot이 마지막 commit 앞이면 한 번 더).
                 done = stop.is_set()
                 rows = (
                     await conn.execute(
@@ -418,3 +418,18 @@ async def test_twice_deferred_ledger_lock_is_last_no_deadlock(admin_engine, imme
         assert rev == 2
     finally:
         await drop_ledger(led)
+
+
+async def test_purge_keep_is_clamped_to_one_hour(ledger) -> None:
+    """리뷰 A-9: runtime 역할이 0·음수 보존으로 원장 전체를 지우지 못한다."""
+    import datetime as dt
+
+    async with ledger.app.begin() as conn:
+        await _emit(conn, ledger, "fresh")
+    purged, deleted = await purge_ledger(ledger.app, ledger.schema, keep=dt.timedelta(0))
+    assert (purged, deleted) == (0, 0)
+    async with ledger.app.begin() as conn:
+        n = (await conn.execute(text(
+            f"SELECT {ledger.schema}.ops_event_advance_watermark(interval '-100 years')"))).scalar()
+    assert n == 0 and [k for _, k, _ in await _all(ledger)] == ["fresh"]
+

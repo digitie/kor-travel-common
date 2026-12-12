@@ -252,9 +252,18 @@ class DagsterBridge:
         page_limit: int = 500,
         max_pages_per_run: int = 10,
         runs_limit: int = 1000,
+        max_run_pages: int = 20,
     ) -> None:
         if not code_locations:
             raise ValueError("code_locations가 비어 있다.")
+        from sqlalchemy.pool import NullPool
+
+        if overlap_ids >= page_limit * max_pages_per_run:
+            # 겹쳐 읽기가 주기당 읽는 양보다 크면 cursor가 앞으로 가지 못한다.
+            raise ValueError("overlap_ids는 page_limit × max_pages_per_run보다 작아야 한다.")
+        if not isinstance(leader_engine.pool, NullPool):
+            # pool로 돌아간 연결은 세션 advisory 잠금을 풀지 않는다 — 내려놓아도 잠금이 남는다.
+            raise ValueError("leader_engine은 NullPool(pooler를 거치지 않는 전용 연결)이어야 한다.")
         self.engine = engine
         self.leader_engine = leader_engine
         self.cfg = cfg
@@ -272,9 +281,12 @@ class DagsterBridge:
         self.page_limit = page_limit
         self.max_pages = max_pages_per_run
         self.runs_limit = runs_limit
+        self.max_run_pages = max_run_pages
         self.epoch: int | None = None
         self._leader_conn: AsyncConnection | None = None
         self._has_open_runs = False
+        self._truncated_floor: float | None = None
+        self._recent_lines: dict[tuple[Any, ...], None] = {}
 
     # leader -----------------------------------------------------------------
     def _lock_args(self) -> dict[str, int]:
@@ -308,7 +320,14 @@ class DagsterBridge:
         self.epoch = None
         if conn is not None:
             try:
-                await conn.close()  # 세션 advisory 잠금은 연결과 함께 풀린다
+                from sqlalchemy import text
+
+                await conn.execute(text("SELECT pg_advisory_unlock_all()"))
+                await conn.commit()
+            except Exception:
+                logger.debug("advisory 잠금 해제 실패(연결 유실이면 이미 풀렸다)", exc_info=True)
+            try:
+                await conn.close()  # NullPool이라 실제로 닫히고 세션 잠금도 풀린다
             except Exception:
                 logger.debug("leader 연결 닫기 실패", exc_info=True)
 
@@ -339,66 +358,90 @@ class DagsterBridge:
             await conn.close()
             return False
         self._leader_conn = conn
-        async with self.engine.begin() as db:
-            self.epoch = int(
-                (
-                    await db.execute(
-                        text(
-                            f"UPDATE {self.cfg.q('ops_bridge_state')} SET epoch = epoch + 1, "
-                            "leader = :me, updated_at = now() WHERE id = 1 RETURNING epoch"
-                        ),
-                        {"me": self.leader_id},
-                    )
-                ).scalar_one()
-            )
+        try:
+            async with self.engine.begin() as db:
+                self.epoch = int(
+                    (
+                        await db.execute(
+                            text(
+                                f"UPDATE {self.cfg.q('ops_bridge_state')} SET epoch = epoch + 1, "
+                                "leader = :me, updated_at = now() WHERE id = 1 RETURNING epoch"
+                            ),
+                            {"me": self.leader_id},
+                        )
+                    ).scalar_one()
+                )
+        except BaseException:
+            # 잠금만 쥐고 epoch 없이 남으면 이 프로세스·다른 프로세스 모두 영영 leader가 못 된다.
+            await self.step_down()
+            raise
         logger.info("브리지 leader 획득 epoch=%s", self.epoch)
         return True
 
     # 한 주기 -----------------------------------------------------------------
     async def _fetch_runs(self, since: float) -> list[BridgeRun]:
-        runs: list[BridgeRun] = []
+        """`updatedAfter`로 갱신 run을 읽는다. 응답은 최신순이라 상한에 잘리면 `updatedBefore`로
+        더 옛 쪽을 이어 읽는다(주기당 `max_run_pages`쪽). 그래도 남으면 cursor를 읽은 가장 옛
+        값까지만 올린다(`_truncated_floor`)."""
+        runs: dict[str, BridgeRun] = {}
+        self._truncated_floor = None
         for location in self.code_locations:
-            data = await self.graphql.execute(
-                "KtOpsRunsUpdatedSince",
-                {
-                    "filter": {
-                        "updatedAfter": since,
-                        "tags": [{"key": CODE_LOCATION_TAG, "value": location}],
-                    },
-                    "limit": self.runs_limit,
-                },
-            )
-            result = data.get("runsOrError") or {}
-            if result.get("__typename") != "Runs":
-                raise DagsterUnavailable(str(result.get("__typename") or "NO_RESULT"))
-            items = result.get("results") or []
-            if len(items) >= self.runs_limit:
-                logger.warning("갱신 run이 상한(%d)에 닿음 — 다음 주기가 이어 읽는다",
-                               self.runs_limit)
-            for item in items:
-                origin = item.get("repositoryOrigin") or {}
-                if origin.get("repositoryLocationName") != location:
-                    continue  # 공용 instance: 다른 앱 run은 보지 않는다(scope)
-                runs.append(
-                    BridgeRun(
-                        run_id=str(item["runId"]),
-                        location=location,
-                        job_name=str(item["jobName"]),
-                        status=str(item["status"]),
-                        update_time=item.get("updateTime"),
-                        start_time=item.get("startTime"),
-                        end_time=item.get("endTime"),
-                    )
+            before: float | None = None
+            for page in range(self.max_run_pages):
+                flt: dict[str, Any] = {
+                    "updatedAfter": since,
+                    "tags": [{"key": CODE_LOCATION_TAG, "value": location}],
+                }
+                if before is not None:
+                    flt["updatedBefore"] = before
+                data = await self.graphql.execute(
+                    "KtOpsRunsUpdatedSince", {"filter": flt, "limit": self.runs_limit}
                 )
-        return runs
+                result = data.get("runsOrError") or {}
+                if result.get("__typename") != "Runs":
+                    raise DagsterUnavailable(str(result.get("__typename") or "NO_RESULT"))
+                items = result.get("results") or []
+                for item in items:
+                    origin = item.get("repositoryOrigin") or {}
+                    if origin.get("repositoryLocationName") != location:
+                        continue  # 공용 instance: 다른 앱 run은 보지 않는다(scope)
+                    runs.setdefault(
+                        str(item["runId"]),
+                        BridgeRun(
+                            run_id=str(item["runId"]),
+                            location=location,
+                            job_name=str(item["jobName"]),
+                            status=str(item["status"]),
+                            update_time=item.get("updateTime"),
+                            start_time=item.get("startTime"),
+                            end_time=item.get("endTime"),
+                        ),
+                    )
+                times = [i["updateTime"] for i in items if i.get("updateTime") is not None]
+                if len(items) < self.runs_limit or not times:
+                    break
+                oldest = min(times)
+                # 같은 시각 run이 경계에 걸려도 빠지지 않게 조금 겹친다(run_id로 중복 제거).
+                next_before = oldest + 0.001
+                if before is not None and next_before >= before:
+                    next_before = oldest  # 같은 ms에 상한보다 많은 run: 진행만 보장
+                before = next_before
+                if page == self.max_run_pages - 1:
+                    prior = self._truncated_floor
+                    self._truncated_floor = oldest if prior is None else min(prior, oldest)
+                    logger.warning("갱신 run이 %d쪽 상한에 닿음 — 다음 주기가 이어 읽는다",
+                                   self.max_run_pages)
+        return list(runs.values())
 
     async def _fetch_logs(
         self, run_id: str, cursor: str | None
-    ) -> tuple[list[dict[str, Any]], str | None, int]:
+    ) -> tuple[list[dict[str, Any]], str | None, int, bool]:
+        """(이벤트, 새 cursor, 읽은 쪽 수, 아직 남았는가). 주기당 쪽 상한에서 멈추면 남았다."""
         after = _overlap_cursor(cursor, self.overlap_ids)
         events: list[dict[str, Any]] = []
         newest = cursor
         pages = 0
+        has_more = False
         while pages < self.max_pages:
             data = await self.graphql.execute(
                 "KtOpsRunEvents", {"runId": run_id, "afterCursor": after, "limit": self.page_limit}
@@ -412,9 +455,10 @@ class DagsterBridge:
             events.extend(e for e in conn.get("events") or [] if isinstance(e, dict))
             after = conn.get("cursor") or after
             newest = after
-            if not conn.get("hasMore"):
+            has_more = bool(conn.get("hasMore"))
+            if not has_more:
                 break
-        return events, newest, pages
+        return events, newest, pages, has_more
 
     async def poll_once(self) -> BridgeStats | None:
         """leader일 때 한 주기를 돈다. leader가 아니면 None."""
@@ -499,7 +543,9 @@ class DagsterBridge:
         for run_id in log_targets:
             prev = stored.get(run_id)
             run = by_id.get(run_id)
-            events, cursor, pages = await self._fetch_logs(run_id, prev[4] if prev else None)
+            events, cursor, pages, has_more = await self._fetch_logs(
+                run_id, prev[4] if prev else None
+            )
             stats.log_pages += pages
             for event in events:
                 step_key = event.get("stepKey")
@@ -531,7 +577,13 @@ class DagsterBridge:
                         }
                     )
                     stats.step_events += 1
-                if want_log_tail:
+                line_key = (run_id, event.get("timestamp"), step_key, event_type,
+                            event.get("message"))
+                if want_log_tail and line_key not in self._recent_lines:
+                    self._recent_lines[line_key] = None
+                    if len(self._recent_lines) > 20000:  # 겹쳐 읽기 재전송 억제(유계)
+                        for old in list(self._recent_lines)[:5000]:
+                            del self._recent_lines[old]
                     log_lines.append(
                         {
                             "run_id": run_id,
@@ -544,7 +596,8 @@ class DagsterBridge:
                     )
             job_key = run.job_key if run else (prev[1] if prev else "")
             status = run.status if run else (prev[2] if prev else "UNKNOWN")
-            finished = status in TERMINAL_STATUSES
+            # 끝난 run도 로그를 다 읽기 전에는 열린 run으로 남긴다(다음 주기가 이어 읽는다).
+            finished = status in TERMINAL_STATUSES and not has_more
             was_finished = bool(prev[5]) if prev else False
             upserts.append(
                 {
@@ -556,12 +609,18 @@ class DagsterBridge:
                     "finished": finished,
                 }
             )
-            if finished and not was_finished and run is not None:
+            if finished and not was_finished:
+                if run is None:
+                    location, _, job_name = job_key.partition(":")
+                    run = BridgeRun(run_id, location, job_name, status,
+                                    prev[3] if prev else None, None, None)
                 finished_runs.append(run)
         stats.finished = len(finished_runs)
         stats.open_runs = sum(1 for u in upserts if not u["finished"])
         stats.run_ids = log_targets
         max_update = max((r.update_time or 0.0) for r in runs) if runs else None
+        if self._truncated_floor is not None and max_update is not None:
+            max_update = min(max_update, self._truncated_floor)
 
         started = time.perf_counter()
         try:

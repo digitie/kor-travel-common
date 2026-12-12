@@ -70,6 +70,8 @@ class LedgerTailer:
         *,
         interval_seconds: float = 1.0,
         batch: int = 500,
+        on_gap: Callable[[], None] | None = None,
+        gap_check_every: int = 30,
     ) -> None:
         self._engine = engine
         self._schema = _ident(schema, "스키마")
@@ -82,6 +84,10 @@ class LedgerTailer:
         self.high_water = 0
         self.polls = 0
         self.errors = 0
+        self._stopped = False
+        self._on_gap = on_gap
+        self._gap_every = gap_check_every
+        self._since_gap_check = 0
 
     @property
     def active(self) -> bool:
@@ -89,16 +95,18 @@ class LedgerTailer:
 
     async def acquire(self) -> int:
         """구독 하나를 더한다. 멈춰 있었으면 현재 cursor로 high_water를 다시 잡고 시작한다."""
+        if self._stopped:
+            raise RuntimeError("tailer가 멈췄다(종료 중).")
         self._refs += 1
-        if not self.active:
-            async with self._init_lock:
-                if not self.active:
-                    try:
+        try:
+            if not self.active:
+                async with self._init_lock:
+                    if not self.active and not self._stopped:
                         self.high_water = await self._current_cursor()
-                    except BaseException:
-                        self._refs -= 1
-                        raise
-                    self._task = asyncio.create_task(self._run(), name="kt-ops-tailer")
+                        self._task = asyncio.create_task(self._run(), name="kt-ops-tailer")
+        except BaseException:  # 취소 포함 — 참조 수를 새지 않는다
+            self._refs -= 1
+            raise
         return self.high_water
 
     def release(self) -> None:
@@ -108,6 +116,7 @@ class LedgerTailer:
             self._task = None
 
     async def stop(self) -> None:
+        self._stopped = True
         self._refs = 0
         task, self._task = self._task, None
         if task is not None:
@@ -129,6 +138,22 @@ class LedgerTailer:
 
         total = 0
         sql = text(select_after_sql(self._schema))
+        self._since_gap_check += 1
+        if self._on_gap is not None and self._since_gap_check >= self._gap_every:
+            self._since_gap_check = 0
+            async with self._engine.connect() as conn:
+                purged = (
+                    await conn.execute(
+                        text(
+                            f"SELECT purged_through FROM {self._schema}.ops_event_watermark "
+                            "WHERE id = 1"
+                        )
+                    )
+                ).scalar_one()
+            if int(purged) > self.high_water:
+                # 삭제 경계가 high_water를 넘었다: 그 사이 행은 지워져 보낼 수 없다.
+                self.high_water = int(purged)
+                self._on_gap()
         while True:
             async with self._engine.connect() as conn:
                 result = (

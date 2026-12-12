@@ -107,6 +107,12 @@ async def _producer_round(led, producers: int, per: int, *, emit: bool) -> tuple
 
 
 async def test_measure_ledger_lock_and_wal(ledger) -> None:
+    if os.environ.get("KT_OPS_MEASURE_IO_TIMING") == "1":  # 일회용 DB(CI service)에서만
+        async with ledger.admin.connect() as conn:
+            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+            await conn.execute(text("ALTER SYSTEM SET track_wal_io_timing = on"))
+            await conn.execute(text("SELECT pg_reload_conf()"))
+        await asyncio.sleep(0.5)
     async with ledger.admin.begin() as conn:
         await conn.execute(text(f'SET LOCAL ROLE "{ledger.owner}"'))
         await conn.execute(text(f"CREATE TABLE {ledger.schema}.m_base (k text)"))
@@ -123,7 +129,11 @@ async def test_measure_ledger_lock_and_wal(ledger) -> None:
             result["lock_wait_estimate_p99_ms"] = round(
                 max(0.0, result["emit_commit"]["p99_ms"] - result["lock_hold_estimate"]["p50_ms"]),
                 3)
-        if wal0 and wal1 and wal1["fsyncs"] > wal0["fsyncs"]:
+        timed = wal0 and wal1 and wal1["fsync_time_ms"] > wal0["fsync_time_ms"]
+        if wal0 and wal1 and wal1["fsyncs"] > wal0["fsyncs"] and not timed:
+            result["wal_fsync"] = {"fsyncs": int(wal1["fsyncs"] - wal0["fsyncs"]),
+                                   "mean_ms": "NOT_RUN(track_wal_io_timing 꺼짐)"}
+        elif wal0 and wal1 and wal1["fsyncs"] > wal0["fsyncs"]:
             n = wal1["fsyncs"] - wal0["fsyncs"]
             result["wal_fsync"] = {"fsyncs": int(n), "mean_ms": round(
                 (wal1["fsync_time_ms"] - wal0["fsync_time_ms"]) / n, 4),
@@ -152,28 +162,33 @@ def _bridge(led, fake) -> DagsterBridge:
 
 
 async def test_measure_bridge_catch_up_500_events(ledger) -> None:
+    """xid 수는 클러스터 전역 카운터라 다른 활동이 끼면 커질 뿐 작아지지 않는다 → 3회 최솟값."""
     fake = FakeDagster()
-    fake.add_run("r", location="loc", job="j", status="SUCCESS", t=time.time())
-    for i in range(250):
-        fake.add_event("r", "STEP_START", f"s{i}", 1_000 + i)
-        fake.add_event("r", "STEP_SUCCESS", f"s{i}", 2_000 + i)
     bridge = _bridge(ledger, fake)
+    samples = []
     try:
         assert await bridge.ensure_leader()
-        x0 = await _xid_next(ledger.admin)
-        stats = await bridge.poll_once()
-        x1 = await _xid_next(ledger.admin)
-        assert stats is not None and stats.step_events == 500
+        for n in range(3):
+            fake.add_run(f"r{n}", location="loc", job="j", status="SUCCESS", t=time.time())
+            for i in range(250):
+                fake.add_event(f"r{n}", "STEP_START", f"s{i}", 1_000 + i)
+                fake.add_event(f"r{n}", "STEP_SUCCESS", f"s{i}", 2_000 + i)
+            x0 = await _xid_next(ledger.admin)
+            stats = await bridge.poll_once()
+            x1 = await _xid_next(ledger.admin)
+            assert stats is not None and stats.step_events == 500
+            samples.append((x1 - x0, stats.commit_seconds))
         async with ledger.admin.connect() as conn:
             row = (await conn.execute(text(
                 f"SELECT count(*), extract(epoch FROM max(created_at) - min(created_at)) * 1000 "
-                f"FROM {ledger.schema}.ops_event"))).one()
+                f"FROM {ledger.schema}.ops_event WHERE key LIKE 'r0%' OR data->>'run_id' = 'r0'"
+            ))).one()
         assert row[0] == 501
-        xids = x1 - x0
+        xids = min(x for x, _ in samples)
         _record("bridge_catch_up_500", {
-            "events": int(row[0]), "assigned_xids": xids, "subtransactions": xids - 1,
+            "events": int(row[0]), "assigned_xids_min_of_3": xids, "subtransactions": xids - 1,
             "apply_insert_span_ms": round(float(row[1]), 3),
-            "fenced_tx_seconds": round(stats.commit_seconds, 4)})
+            "fenced_tx_seconds": [round(t, 4) for _, t in samples]})
         assert xids == 1, "RC 경로는 subtransaction을 만들지 않아야 한다"
     finally:
         await bridge.step_down()
@@ -201,12 +216,14 @@ async def test_measure_rr_dedupe_fallback_subtransactions(ledger) -> None:
         x1 = await _xid_next(ledger.admin)
         return x1 - x0 - (1 if conflict else 0), elapsed
 
-    clean_xids, clean_ms = await rr_round(False)
-    conflict_xids, conflict_ms = await rr_round(True)
+    clean = [await rr_round(False) for _ in range(3)]
+    conflict = [await rr_round(True) for _ in range(3)]
+    clean_xids, clean_ms = min(clean)
+    conflict_xids, conflict_ms = min(conflict)
     _record("rr_500_events", {
-        "no_conflict": {"assigned_xids": clean_xids, "subtransactions": clean_xids - 1,
+        "no_conflict": {"assigned_xids_min_of_3": clean_xids, "subtransactions": clean_xids - 1,
                         "commit_ms": round(clean_ms, 3)},
-        "one_conflict_fallback": {"assigned_xids": conflict_xids,
+        "one_conflict_fallback": {"assigned_xids_min_of_3": conflict_xids,
                                   "subtransactions": conflict_xids - 1,
                                   "commit_ms": round(conflict_ms, 3)}})
     assert clean_xids <= 2  # 최상위 + 시도 블록 하나

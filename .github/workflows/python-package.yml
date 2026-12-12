@@ -59,6 +59,7 @@ jobs:
         env:
           KT_OPS_PG_DSN: postgresql+asyncpg://postgres@127.0.0.1:5432/ktops
           KT_OPS_REQUIRE_PG: '1'
+          KT_OPS_MEASURE_IO_TIMING: '1'
           KT_OPS_MEASURE_OUT: ${{ runner.temp }}/ops-measure.json
         run: |
           uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --python 3.13

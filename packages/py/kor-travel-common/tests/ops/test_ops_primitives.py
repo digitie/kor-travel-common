@@ -256,6 +256,9 @@ def test_models_kst_and_validation() -> None:
         SourceStatus(name="x", status="ok", checked_at=datetime.now(UTC), reason="raw message")
     with pytest.raises(ValidationError):
         OpsMeta(request_id="r", duration_ms=1, live_cursor="-1")
+    with pytest.raises(ValidationError):  # bigint 초과(리뷰 A-13)
+        OpsMeta(request_id="r", duration_ms=1, live_cursor="9223372036854775808")
+    assert OpsMeta(request_id="r", duration_ms=1, live_cursor="9223372036854775807")
     with pytest.raises(ValidationError):
         AllowedAction(action="run.cancel", tier=4)
     with pytest.raises(ValidationError):

@@ -274,8 +274,9 @@ DECLARE
   v_w bigint;
   v_now bigint;
 BEGIN
+  -- 보존 하한 1시간: runtime 역할이 음수·0 보존으로 원장 전체를 지우지 못하게 한다.
   SELECT pg_catalog.max(seq) INTO v_w FROM {s}.ops_event
-  WHERE created_at < pg_catalog.now() - p_keep;
+  WHERE created_at < pg_catalog.now() - GREATEST(p_keep, interval '1 hour');
   UPDATE {s}.ops_event_watermark
      SET purged_through = GREATEST(purged_through, COALESCE(v_w, 0))
    WHERE id = 1
