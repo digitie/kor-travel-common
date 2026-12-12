@@ -47,8 +47,12 @@ def _app_engine(role: str):
     return engine
 
 
-async def make_ledger(admin, *, patch=None, namespace_key: int | None = None) -> PgLedger:
+async def make_ledger(
+    admin, *, patch=None, namespace_key: int | None = None, store: bool = False,
+    maintenance: bool = True,
+) -> PgLedger:
     from kortravelcommon.ops.events import LedgerConfig, ledger_upgrade_sql
+    from kortravelcommon.ops.store import store_upgrade_sql
 
     tag = secrets.token_hex(4)
     schema, owner, runtime = f"t_{tag}", f"kt_owner_{tag}", f"kt_rt_{tag}"
@@ -56,7 +60,7 @@ async def make_ledger(admin, *, patch=None, namespace_key: int | None = None) ->
         namespace_key=namespace_key if namespace_key is not None else int(tag, 16) & 0x7FFFFFFF,
         schema=schema,
         runtime_roles=(runtime,),
-        maintenance_roles=(runtime,),
+        maintenance_roles=(runtime,) if maintenance else (),
     )
     await _exec_all(
         admin,
@@ -66,7 +70,7 @@ async def make_ledger(admin, *, patch=None, namespace_key: int | None = None) ->
             f'CREATE SCHEMA {schema} AUTHORIZATION "{owner}"',
         ],
     )
-    stmts = ledger_upgrade_sql(cfg)
+    stmts = ledger_upgrade_sql(cfg) + (store_upgrade_sql(cfg) if store else [])
     if patch is not None:
         stmts = [patch(s) for s in stmts]
     await _exec_all(admin, stmts, role=owner)

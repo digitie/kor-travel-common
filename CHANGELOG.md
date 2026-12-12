@@ -13,6 +13,14 @@
 - `ops.ticket`(`kt1.` HMAC 1회용 ticket), `ops.cursor`(S3 HMAC cursor·kid 교체), `ops.models`(계약 Pydantic 모델·JSON Schema 스냅샷), `ops.redaction`(+`redaction.json` 정본), `ops.signature`(`failure_components`·`signature_v1`), `ops.actions`(tier 확인·결과 5종 → HTTP·`Idempotency-Key`·Dagster 제출 키), `ops.calllog`(`instrument()` hook·transport 래퍼·손실 허용 `QueueCallSink`), `ops.purge`(`purge_older_than`), `ops.dagster_bridge`(advisory leader + epoch fencing, 2초/5초, 끝난 run 로그 catch-up·cursor 저장, 명명 operation `KtOps*`).
 - `kortravelcommon.http.bounded_request(..., sink=, call_target=, call_operation=)`: 호출 로그 기록(hook 금지 유지 — 소유자 결정 Q7 A안).
 
+### 추가(py, P0b — T-322)
+
+- `kortravelcommon.ops.request_id`: 순수 ASGI `RequestIdMiddleware`(openapi M4·M4.1 — UUID v4/v7·ULID만 재사용, `trust_incoming` bool 또는 peer 판정 callable, 응답 헤더·`scope["state"]`·contextvar), `current_request_id`, `RequestIdLogFilter`, `actor_var`. T-307의 request-id 절반(ADR-023 결정 1)이며 지표 절반은 공유하지 않는다.
+- `ops.store`: `ops_action`·`ops_log`·`ops_request_log`·`ops_call_log` DDL 생성기(`store_upgrade_sql(LedgerConfig)`)·권한(runtime INSERT·SELECT, 로그 삭제는 `maintenance_roles`)·`call_log_writer`.
+- `ops.action_store.ActionStore`: `ops_action(actor, action_id)` 멱등 — `begin`(new·replay·in_progress·mismatch, lease 만료 → `unknown` 202 확정), `complete`(결과 + 원장 `action` 이벤트 한 transaction, `rejected`는 미저장), `get`(actor 격리), `reopen_for_recover`. `REPLAY_HEADERS`.
+- `ops.log_handler.OpsLogHandler`(기본 `WARNING`, 가림, 손실 허용 큐, `ops_log` INSERT와 `log.tail` 이벤트를 한 transaction — `ops_log_writer`), `ops.request_log.RequestLogMiddleware`(오류·느린 요청·쓰기 전부, GET 표본 10%, route 템플릿, client는 HMAC) + `request_log_writer`.
+- `QueueCallSink.submit`은 다른 스레드에서 불러도 된다(깨우기는 이벤트 루프 스레드만).
+
 ### 추가(ui)
 
 - `@kor-travel/ui/ops`: 상태 레지스트리(`ops-status`)·배지(status·level·http·flag·live), `KstTime`, `FilterBar`, `CursorPager`, `JsonViewer`·`JsonModal`(가림 이중 적용·복사), `ConfirmAction`(tier 0~3), `ActionButton`(비활성 이유·같은 `action_id` 재시도), `useOpsLive`·`OpsLiveClient`(WS + polling 대체·reset → 다시 읽기·탭 숨김 정지), 계약 타입(스냅샷 생성), 가림 생성 사본.

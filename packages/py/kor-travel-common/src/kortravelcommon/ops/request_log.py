@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""인바운드 요청 로그 `ops_request_log`(설계 §9.2, ADR-023 결정 2) — 순수 ASGI 미들웨어.
+
+표본(소유자 결정 Q8): 오류(status ≥ 400)·느린 요청(≥ 1초)·쓰기(GET·HEAD·OPTIONS 밖)는 전부,
+나머지 GET은 비율(기본 10%). route는 템플릿(`/v1/ops/runs/{run_id}`)이라 식별자가 섞이지 않는다.
+client는 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능, §10)이다. `RequestIdMiddleware`
+안쪽(뒤)에 두면 같은 요청 ID를 기록한다. 기록은 손실 허용 싱크(`QueueCallSink`)로 넘긴다.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import random
+import time
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
+
+from .calllog import CallSink, request_id_var
+from .request_id import actor_var
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+    from .events import LedgerConfig
+
+__all__ = ["RequestLogMiddleware", "request_log_writer", "should_record"]
+
+_KST = timezone(timedelta(hours=9), "KST")
+_READS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def should_record(
+    method: str, status: int, duration_ms: int, *, sample_rate: float, slow_ms: int, roll: float
+) -> bool:
+    if status >= 400 or duration_ms >= slow_ms or method.upper() not in _READS:
+        return True
+    return roll < sample_rate
+
+
+def request_log_writer(engine: AsyncEngine, cfg: LedgerConfig) -> Any:
+    from sqlalchemy import text
+
+    sql = text(
+        f"INSERT INTO {cfg.q('ops_request_log')} (request_id, at, method, route, status, "
+        "duration_ms, actor, client, bytes_out, error_code) VALUES (:request_id, "
+        "CAST(CAST(:at AS text) AS timestamptz), :method, :route, :status, :duration_ms, "
+        ":actor, :client, "
+        ":bytes_out, :error_code)"
+    )
+
+    async def write(records: list[dict[str, Any]]) -> None:
+        async with engine.begin() as conn:
+            await conn.execute(sql, records if len(records) > 1 else records[0])
+
+    return write
+
+
+class RequestLogMiddleware:
+    def __init__(
+        self,
+        app: Any,
+        *,
+        sink: CallSink,
+        client_key: bytes,
+        sample_rate: float = 0.1,
+        slow_ms: int = 1000,
+        roll: Callable[[], float] = random.random,
+    ) -> None:
+        if len(client_key) < 32:
+            raise ValueError("client_key는 32바이트 이상이어야 한다.")
+        if not 0.0 <= sample_rate <= 1.0:
+            raise ValueError("sample_rate는 0~1이다.")
+        self.app = app
+        self.sink = sink
+        self.client_key = client_key
+        self.sample_rate = sample_rate
+        self.slow_ms = slow_ms
+        self.roll = roll
+
+    def _client(self, scope: dict[str, Any]) -> str | None:
+        client = scope.get("client")
+        if not client:
+            return None
+        mac = hmac.new(self.client_key, str(client[0]).encode("utf-8"), hashlib.sha256)
+        return mac.hexdigest()[:32]
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        started = time.monotonic()
+        wall = time.time()
+        status = 500
+        bytes_out = 0
+
+        async def capture(message: dict[str, Any]) -> None:
+            nonlocal status, bytes_out
+            if message.get("type") == "http.response.start":
+                status = int(message.get("status", 500))
+            elif message.get("type") == "http.response.body":
+                bytes_out += len(message.get("body") or b"")
+            await send(message)
+
+        try:
+            await self.app(scope, receive, capture)
+        finally:
+            try:
+                self._record(scope, status, bytes_out, started, wall)
+            except Exception:  # 기록 실패가 응답을 바꾸지 않는다
+                pass
+
+    def _record(
+        self, scope: dict[str, Any], status: int, bytes_out: int, started: float, wall: float
+    ) -> None:
+        duration_ms = int((time.monotonic() - started) * 1000)
+        method = str(scope.get("method", "GET")).upper()
+        if not should_record(method, status, duration_ms, sample_rate=self.sample_rate,
+                             slow_ms=self.slow_ms, roll=self.roll()):
+            return
+        route = scope.get("route")
+        template = getattr(route, "path", None) or "<unmatched>"
+        state = scope.get("state") or {}
+        self.sink.submit(
+            {
+                "request_id": state.get("request_id") or request_id_var.get() or "-",
+                "at": datetime.fromtimestamp(wall, _KST).isoformat(timespec="milliseconds"),
+                "method": method,
+                "route": template,
+                "status": status,
+                "duration_ms": duration_ms,
+                "actor": state.get("actor") or actor_var.get(),
+                "client": self._client(scope),
+                "bytes_out": bytes_out,
+                "error_code": state.get("ops_error_code"),
+            }
+        )

@@ -280,20 +280,29 @@ class QueueCallSink:
         self._batch = batch
         self._flush = flush_seconds
         self._wake: asyncio.Event | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task[None] | None = None
         self.dropped = 0
         self.written = 0
 
     def submit(self, record: dict[str, Any]) -> None:
+        """어느 스레드에서 불러도 된다(deque append). 깨우기는 이벤트 루프 스레드에서만 —
+        다른 스레드의 기록은 주기 flush가 가져간다."""
         if len(self._queue) >= self._max:
             self.dropped += 1
             return
         self._queue.append(record)
         if self._wake is not None and len(self._queue) >= self._batch:
-            self._wake.set()
+            try:
+                running = asyncio.get_running_loop()
+            except RuntimeError:
+                running = None
+            if running is not None and running is self._loop:
+                self._wake.set()
 
     def start(self) -> None:
         if self._task is None:
+            self._loop = asyncio.get_running_loop()
             self._wake = asyncio.Event()
             self._task = asyncio.create_task(self._run(), name="kt-ops-calllog")
 
