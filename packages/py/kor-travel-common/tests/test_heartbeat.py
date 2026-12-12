@@ -39,7 +39,9 @@ def test_write_is_atomic_and_age_tracks_mtime(tmp_path):
     assert hb.heartbeat_age_seconds(path) is None
     assert not hb.is_fresh(path, 60)
     hb.write_heartbeat(path)
-    assert float(path.read_text()) == pytest.approx(time.time(), abs=5)
+    state = hb.read_heartbeat(path)
+    assert state.state == "beat" and state.pid == os.getpid()
+    assert state.wall == pytest.approx(time.time(), abs=5)
     assert hb.is_fresh(path, 60)
     old = time.time() - 300
     os.utime(path, (old, old))
@@ -85,10 +87,11 @@ def test_start_clears_a_previous_life_and_uses_startup_interval_until_first_succ
 
     beat = hb.Heartbeat(path, probe, interval_seconds=30, startup_interval_seconds=0.05).start()
     try:
-        assert not path.exists()  # 재시작 전 파일로 healthy가 되지 않는다.
+        # 재시작 전 파일로 healthy가 되지 않는다 — 낡은 기동 표지로 덮는다.
+        assert hb.read_heartbeat(path).state == "starting" and not hb.is_fresh(path, 60)
         assert wait_for(lambda: len(calls) >= 3)
         gate.set()
-        assert wait_for(path.exists)
+        assert wait_for(lambda: hb.is_fresh(path, 60))
         settled = len(calls)
         time.sleep(0.4)
         assert len(calls) == settled  # 첫 성공 뒤에는 긴 주기(30초)다.
@@ -202,7 +205,8 @@ def test_wrapper_does_not_refresh_when_only_the_serving_path_hangs(tmp_path):
     try:
         assert wait_for(reached.exists)
         time.sleep(1.0)
-        assert process.poll() is None and not path.exists()
+        assert process.poll() is None and not hb.is_fresh(path, 60)
+        assert hb.read_heartbeat(path).state == "starting"
     finally:
         process.kill()
         process.wait(timeout=5)
@@ -260,3 +264,112 @@ def test_grpc_live_probe_uses_the_serving_path(serving, delay, expected, tmp_pat
         assert beat.beat_once() is expected
         assert (tmp_path / "hb").exists() is expected
         assert calls[:1] == ["Check"]
+
+
+class FakeBoot:
+    def __init__(self, now):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def _state_file(path, state, boottime, pid=4242):
+    path.write_text(f"{state} {time.time():.3f} {boottime:.3f} {pid}\n")
+    os.utime(path, (0, 0))  # find가 낡았다고 본 뒤에만 check가 불린다.
+
+
+def test_check_escalates_a_stale_heartbeat_from_a_separate_process(tmp_path):
+    """GIL을 쥔 채 정지한 프로세스 대신 별도 check가 writer를 SIGKILL한다."""
+    path = tmp_path / "hb"
+    _state_file(path, "beat", 1000.0)
+    killed = []
+    kwargs = dict(escalate_after=600, kill=lambda pid, sig: killed.append((pid, sig)))
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(1100), **kwargs) == 0  # 시계 이동
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(1300), **kwargs) == 1
+    assert killed == []
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(1601), **kwargs) == 1
+    assert killed == [(4242, signal.SIGKILL)]
+
+
+def test_check_holds_while_run_workers_until_the_ceiling(tmp_path):
+    path = tmp_path / "hb"
+    _state_file(path, "beat", 0.0)
+    killed = []
+    kwargs = dict(escalate_after=600, escalate_ceiling=7200, hold_while_run_workers=True,
+                  in_flight=lambda: True, kill=lambda pid, sig: killed.append(pid))
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(3600), **kwargs) == 1
+    assert killed == []
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(7200), **kwargs) == 1
+    assert killed == [4242]
+
+
+def test_check_escalates_a_process_that_never_became_healthy(tmp_path):
+    path = tmp_path / "hb"
+    _state_file(path, "starting", 0.0)
+    killed = []
+    kwargs = dict(escalate_after=600, escalate_never_healthy_after=1800,
+                  kill=lambda pid, sig: killed.append(pid))
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(1000), **kwargs) == 1
+    assert killed == []
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(1800), **kwargs) == 1
+    assert killed == [4242]
+
+
+def test_check_never_kills_pid1_or_old_format_files(tmp_path):
+    path = tmp_path / "hb"
+    _state_file(path, "beat", 0.0, pid=1)
+    killed = []
+    assert hb.check_heartbeat(path, 120, escalate_after=600, boottime=FakeBoot(9999),
+                              kill=lambda pid, sig: killed.append(pid)) == 1
+    path.write_text("1797040664.027\n")
+    os.utime(path, (0, 0))
+    assert hb.check_heartbeat(path, 120, escalate_after=600, boottime=FakeBoot(9999),
+                              kill=lambda pid, sig: killed.append(pid)) == 1
+    assert killed == []
+
+
+def test_starting_marker_is_stale_for_find(tmp_path):
+    path = tmp_path / "hb"
+    hb.write_heartbeat(path)
+    hb.write_starting_marker(path)
+    assert not hb.is_fresh(path, 120) and hb.read_heartbeat(path).state == "starting"
+
+
+@pytest.mark.skipif(shutil.which("find") is None or not LINUX, reason="GNU find가 필요하다.")
+def test_documented_escalating_healthcheck_runs_check_only_when_stale(tmp_path):
+    """문서의 healthcheck argv: 신선하면 find만(0), 낡으면 check가 1을 돌려준다."""
+    path = tmp_path / "hb"
+    argv = ["find", str(path), "-mmin", "+2", "-exec", sys.executable, "-I", "-m",
+            "kortravelcommon.heartbeat", "check", "--max-age", "120", "--escalate-after", "600",
+            "--file", "{}", "+"]
+    env = {**os.environ}
+    hb.write_heartbeat(path)
+    assert subprocess.run(argv, capture_output=True, env=env, check=False).returncode == 0
+    hb.write_starting_marker(path)
+    assert subprocess.run(argv, capture_output=True, env=env, check=False).returncode == 1
+
+
+def test_write_failures_log_one_traceback_per_streak(tmp_path, caplog):
+    beat = hb.Heartbeat(tmp_path / "missing-dir" / "hb", lambda: True,
+                        interval_seconds=0.01, startup_interval_seconds=0.01)
+    beat._thread.start()  # start()는 표지를 쓰다 실패하므로(fail-fast) 스레드만 돌린다.
+    try:
+        assert wait_for(lambda: beat.write_failures >= 5)
+    finally:
+        beat.stop(timeout=2)
+    assert sum("heartbeat write failed" in r.getMessage() for r in caplog.records) == 1
+    with pytest.raises(OSError):
+        hb.Heartbeat(tmp_path / "missing-dir" / "hb", lambda: True).start()
+
+
+def test_console_script_return_values_follow_sys_exit_rules():
+    assert hb._exit_code(None) == 0 and hb._exit_code(3) == 3 and hb._exit_code(True) == 1
+    assert hb._exit_code("boom") == 1
+
+
+def test_timeout_seconds_is_rejected_with_probe_and_check_rejects_a_target():
+    with pytest.raises(SystemExit):
+        hb.main(["run", "--file", "x", "--probe", "m:f", "--timeout-seconds", "2", "--", "x"])
+    with pytest.raises(SystemExit):
+        hb.main(["check", "--file", "x", "--max-age", "1", "--", "x"])

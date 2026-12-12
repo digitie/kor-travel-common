@@ -32,6 +32,16 @@ Python을 띄워 grpc를 import하고, 상태를 ``/tmp`` 파일로 넘겼다. �
    import한다.
 
 heartbeat 파일은 1·2가 모두 성공했을 때만 갱신된다 — 옛 probe가 exit 0이던 조건과 같다.
+
+**옛 probe와 다른 점.** 문턱은 시간으로 같지만 "3번 이상"은 heartbeat 주기(30초)로 세므로
+transport처럼 Docker 주기가 90초였던 곳에서는 load error 확정이 약 180초 → 약 90초로 빨라진다.
+unhealthy **표시**는 파일이 2분 낡은 뒤 Docker retries를 거치므로 30초 주기·retries 5면 약 4.5분
+걸린다(옛 probe는 첫 실패 즉시 실패 횟수를 셌다). grpc 밖 예외(import 실패 등)는 세지 않는다 —
+고쳐지지 않는 설정 오류를 재시작 고리로 만들지 않는다. 두 RPC는 한 예산(8초, 옛 4초 + 4초)을 함께
+쓴다. **정지한 프로세스**(GIL을 쥔 채 멈춤 등)는 이 스레드도 멈추므로 여기서 PID 1을 끝내지 못한다
+— healthcheck의 ``heartbeat check --escalate-*``(별도 프로세스, 파일이 낡았을 때만 뜬다)가
+writer를 SIGKILL한다(``heartbeat`` 모듈 문서). 고아 run 정리는 proxy 프로세스에 dagster
+storage(SQLAlchemy·psycopg)를 import해 두므로 그만큼 상주 메모리가 는다(첫 healthy 뒤 한 번).
 """
 
 from __future__ import annotations
@@ -47,7 +57,8 @@ from collections.abc import Callable, Sequence
 __all__ = ["CodeServerProbe", "code_server_probe", "location_from_argv", "port_from_argv"]
 
 _LOG = logging.getLogger("kortravelcommon.heartbeat")
-_RPC_SECONDS = 4.0
+#: proxy `Check`와 자식 `ListRepositories`가 함께 쓰는 예산(옛 probe 4초 + 4초와 같은 최악값).
+_RPC_BUDGET_SECONDS = 8.0
 _REAP_RETRY_SECONDS = 300.0
 _RUN_WORKER = b"from multiprocessing.spawn import spawn_main"
 
@@ -62,13 +73,25 @@ def _flag(argv: Sequence[str], *names: str) -> str | None:
     return None
 
 
+_SUBCOMMANDS = (("code-server", "start"), ("api", "grpc"))
+
+
+def _code_server_args(argv: Sequence[str]) -> Sequence[str]:
+    """dagster 하위 명령(`code-server start`·`api grpc`) 뒤 인자(`-m dagster` 제외)."""
+    for index in range(len(argv) - 1):
+        if (argv[index], argv[index + 1]) in _SUBCOMMANDS:
+            return argv[index + 2:]
+    return argv
+
+
 def location_from_argv(argv: Sequence[str]) -> str | None:
-    """옛 reaper·``runtime_topology.code_server_location_name``과 같은 규칙."""
-    return _flag(argv, "--location-name", "-l") or _flag(argv, "-m", "--module-name")
+    """옛 reaper·``runtime_topology.code_server_location_name``과 같은 규칙(하위 명령 뒤)."""
+    args = _code_server_args(argv)
+    return _flag(args, "--location-name", "-l") or _flag(args, "-m", "--module-name")
 
 
 def port_from_argv(argv: Sequence[str]) -> int:
-    value = _flag(argv, "-p", "--port")
+    value = _flag(_code_server_args(argv), "-p", "--port")
     if value is None or not value.isdigit() or not 1 <= int(value) <= 65535:
         raise ValueError("code server 명령행에 -p/--port가 없다.")
     return int(value)
@@ -105,12 +128,17 @@ def _grpc_check(port: int) -> str | None:
         code = error.code()
         return "timeout" if code == grpc.StatusCode.DEADLINE_EXCEEDED else str(code)
 
+    deadline = time.monotonic() + _RPC_BUDGET_SECONDS
+
+    def remaining() -> float:
+        return max(0.001, deadline - time.monotonic())
+
     with grpc.insecure_channel(
         f"127.0.0.1:{port}", options=(("grpc.enable_http_proxy", 0),)
     ) as channel:
         try:
             reply = health_pb2_grpc.HealthStub(channel).Check(
-                health_pb2.HealthCheckRequest(service="DagsterApi"), timeout=_RPC_SECONDS
+                health_pb2.HealthCheckRequest(service="DagsterApi"), timeout=remaining()
             )
         except grpc.RpcError as error:
             return "proxy:" + kind_of(error)
@@ -118,7 +146,7 @@ def _grpc_check(port: int) -> str | None:
             return "proxy:NOT_SERVING"
         try:
             raw = channel.unary_unary("/api.DagsterApi/ListRepositories")(
-                b"", timeout=_RPC_SECONDS
+                b"", timeout=remaining()
             )
         except grpc.RpcError as error:
             return kind_of(error)
@@ -172,6 +200,7 @@ class CodeServerProbe:
         self.first: float | None = None
         self.down: float | None = None
         self.reaped = False
+        self._last_error: type[BaseException] | None = None
         self._reap_tried: float | None = None
         self._reaper: threading.Thread | None = None
 
@@ -179,8 +208,16 @@ class CodeServerProbe:
         now = self._clock()
         try:
             kind = self._check(self.port)
-        except Exception as error:  # grpc 밖 오류도 닿지 못함으로 센다.
-            kind = type(error).__name__
+        except Exception as error:
+            # grpc 밖 오류(import 실패 등)는 세지 않는다 — PID 1을 죽여도 고쳐지지 않는 설정 오류를
+            # 재시작 고리로 만들지 않는다(옛 probe는 이때 probe 자신이 죽어 세지 않았다).
+            # 파일은 갱신되지 않으므로 unhealthy로 보인다.
+            if error.__class__ is not self._last_error:
+                _LOG.warning("code server probe raised %s; not counted", type(error).__name__,
+                             exc_info=True)
+                self._last_error = error.__class__
+            return False
+        self._last_error = None
         if kind is not None and kind.startswith("proxy:"):
             if not self.seen_healthy:
                 return False

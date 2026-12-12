@@ -116,14 +116,30 @@ def test_load_error_clears_the_unreachable_window():
     assert probe.down == clock.now - 30  # 마지막 닿지 못함부터 새 구간
 
 
-def test_check_exception_is_a_failure_not_a_crash():
-    def boom(port):
-        raise OSError("x")
+@pytest.mark.parametrize("seen_healthy", [False, True])
+def test_non_grpc_exceptions_fail_without_counting_toward_the_kill(seen_healthy):
+    """import 실패 같은 설정 오류는 재시작해도 고쳐지지 않는다 — 세지 않는다(재시작 고리 방지)."""
+    killed = []
 
+    def boom(port):
+        raise ModuleNotFoundError("grpc")
+
+    clock = Clock()
     probe = dh.CodeServerProbe(1, "loc", check=boom, in_flight=lambda: False,
-                               terminate=lambda: None, reap=lambda *a: [], since=lambda: 0.0)
-    probe.seen_healthy = True
-    assert probe() is False and probe.count == 1
+                               terminate=lambda: killed.append(1), reap=lambda *a: [],
+                               since=lambda: 0.0, clock=clock)
+    probe.seen_healthy = seen_healthy
+    for _ in range(200):
+        assert probe() is False
+        clock.now += 30
+    assert probe.count == 0 and killed == []
+
+
+def test_location_and_port_are_read_after_the_dagster_subcommand():
+    argv = ["-m", "dagster", "code-server", "start", "-p", "1234", "-m", "pkg.defs"]
+    assert dh.location_from_argv(argv) == "pkg.defs"
+    assert dh.port_from_argv(argv) == 1234
+    assert dh.location_from_argv(["python", "-m", "dagster", "api", "grpc", "-m", "x.y"]) == "x.y"
 
 
 def wait_for(predicate, timeout=5.0):
