@@ -267,6 +267,26 @@
     {
       "input": "https://example.com?x=1&u=foo:bar@baz.com/z",
       "expected": "https://example.com?x=1&u=foo:[REDACTED:pii]/z"
+    },
+    {
+      "input": "postgresql://u:1234?ab@db.example.test/db",
+      "expected": "postgresql://redacted@db.example.test/db"
+    },
+    {
+      "input": "postgresql://u:12345#x@db.example.test/db and postgresql://u:?secretpw@db/x",
+      "expected": "postgresql://redacted@db.example.test/db and postgresql://redacted@db/x"
+    },
+    {
+      "input": "postgresql://app:2024#Pass@db.example.com/x",
+      "expected": "postgresql://redacted@db.example.com/x"
+    },
+    {
+      "input": "https://admin:1234?x@203.0.113.5/",
+      "expected": "https://redacted@redacted.invalid/"
+    },
+    {
+      "input": "https://dGVzdA==@host.example.com/",
+      "expected": "https://redacted@host.example.com/"
     }
   ],
   "values": [

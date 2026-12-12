@@ -160,6 +160,7 @@ function redactPairs(part: string): string {
 const hostRun = /^(?:\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*)/u;
 const infraIpv6 = /^(?:::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/u;
 const portOnly = /^[0-9]{0,5}$/u;
+const b64Token = /^[A-Za-z0-9+/_-]+=+$/u;
 const portRun = /^:[0-9]{1,5}/u;
 const schemeRe = /^[A-Za-z][A-Za-z0-9+.-]{0,31}$/u;
 const numericHost = /^(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}$/u;
@@ -186,10 +187,12 @@ function redactHost(host: string): string {
 /** `@` 앞이 userinfo인가(Python `_is_userinfo`와 같다). */
 function isUserinfo(text: string): boolean {
   const cuts = [text.indexOf("?"), text.indexOf("#"), text.indexOf("=")].filter((i) => i >= 0);
-  if (cuts.length === 0) return true;
+  if (cuts.length === 0 || b64Token.test(text)) return true; // base64 패딩 토큰(`dGVzdA==@`)
   const cut = Math.min(...cuts);
   const colon = text.slice(0, cut).indexOf(":");
-  return colon >= 0 && !portOnly.test(text.slice(colon + 1, cut));
+  if (colon < 0) return false;
+  // 포트 숫자뿐인 `:` 뒤 + `=`가 있으면 query, 아니면 숫자로 시작하는 비밀번호로 본다.
+  return !(portOnly.test(text.slice(colon + 1, cut)) && text[cut] === "?" && text.slice(cut).includes("="));
 }
 
 /** URL 하나를 파싱 가능한 모양으로 가린다(Python `redact_url`과 같다). */

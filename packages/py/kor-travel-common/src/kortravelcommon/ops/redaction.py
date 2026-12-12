@@ -56,6 +56,7 @@ def _compile(pattern: str, flags: str) -> re.Pattern[str]:
 _HOST = re.compile(r"\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*")
 _INFRA_IPV6 = re.compile(r"::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:")
 _PORT_ONLY = re.compile(r"[0-9]{0,5}")
+_B64_TOKEN = re.compile(r"[A-Za-z0-9+/_-]+=+")
 _PORT = re.compile(r":[0-9]{1,5}")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}")
 _NUMERIC_HOST = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}")
@@ -203,15 +204,23 @@ class Redactor:
 
     @staticmethod
     def _is_userinfo(text: str) -> bool:
-        """`@` 앞이 userinfo인가. `?`·`#`·`=`가 없으면 그렇다. 있으면 그보다 앞에 `:`가 있고
-        `:` 뒤가 포트(숫자)만이 아닐 때만 — `user:pa?ss@`는 userinfo, `host:443?e=a@b`는 query다.
-        `:` 없는 토큰에 `?`·`#`가 섞인 userinfo(`tok#en@`)는 구분하지 못한다(§10 한계)."""
+        """`@` 앞이 userinfo인가(애매하면 userinfo로 보고 가린다).
+
+        `?`·`#`·`=`가 없거나 base64 패딩 토큰이면 userinfo. 있으면 그보다 앞에 `:`가 있어야 하고,
+        `:` 뒤가 포트 숫자뿐이며 바로 `?`, 그 뒤에 `=`가 오는 모양(`host:443?e=a@b`)만 query다.
+        `user:pa?ss@`·`u:1234?ab@`·`app:2024#P@`는 userinfo. `:` 없는 토큰에 `?`·`#`가 섞인
+        userinfo(`tok#en@`)는 구분하지 못한다(§10 한계)."""
         cut = min((i for i in (text.find("?"), text.find("#"), text.find("=")) if i >= 0),
                   default=-1)
-        if cut < 0:
-            return True
+        if cut < 0 or _B64_TOKEN.fullmatch(text):
+            return True  # `?#=` 없음, 또는 base64 패딩으로 끝나는 토큰(`dGVzdA==@`)
         colon = text.find(":", 0, cut)
-        return colon >= 0 and not _PORT_ONLY.fullmatch(text[colon + 1:cut])
+        if colon < 0:
+            return False
+        # `:` 뒤가 포트 숫자뿐이면 host:port일 수도, 숫자로 시작하는 비밀번호일 수도 있다.
+        # query는 거의 언제나 `=`를 담으므로 `=`가 있을 때만 query로 본다(비밀번호 유출보다 낫다).
+        return not (_PORT_ONLY.fullmatch(text[colon + 1:cut]) and text[cut] == "?"
+                    and "=" in text[cut:])
 
     def redact_url(self, url: str) -> str:
         """URL 하나를 파싱 가능한 모양으로 가린다: userinfo → `redacted@`, host는 `_redact_host`,
