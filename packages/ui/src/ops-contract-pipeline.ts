@@ -265,6 +265,8 @@ export type OpsScheduleItem = {
   name: string;
   kind: "schedule" | "sensor";
   job_key: OpsJobKey | null;
+  /** 코드 위치. 설계 §4.8a 예시에는 없지만 job이 없는 센서도 위치로 구별하도록 둔다(없으면 `job_key` 접두). */
+  code_location?: string | null;
   status: OpsScheduleStatus;
   default_status: OpsScheduleStatus | null;
   cron?: string | null;

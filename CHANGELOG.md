@@ -17,7 +17,7 @@
 
 ### 변경(ui)
 
-- `ActionButton`: 스냅샷 토큰(`snapshotVersion` prop 또는 `OpsActionStateProvider`)이 있으면 `accepted` 뒤 같은 토큰·같은 `allowed` 내용인 동안 "반영 대기"로 막고, 토큰이 바뀌거나 동작 항목 내용이 바뀌면 푼다(객체 참조로 비교하지 않으므로 react-query 구조 공유와 무관). 토큰이 바뀐 뒤에는 앞 스냅샷의 확정 결과 문구도 지운다. 토큰이 없으면 예전과 같다. dry-run의 `accepted`·`unchanged`는 "미리보기 완료 — 효과 없음"으로 보인다.
+- `ActionButton`: 스냅샷 토큰(`snapshotVersion` prop 또는 `OpsActionStateProvider`)이 있으면 `accepted` 뒤 같은 토큰·같은 `allowed` 내용인 동안 "반영 대기"로 막고, 토큰이 바뀌거나 동작 항목 내용이 바뀌면 푼다(객체 참조로 비교하지 않으므로 react-query 구조 공유와 무관). 토큰이 바뀐 뒤에는 앞 스냅샷의 성공 결과(accepted·unchanged) 문구를 지우고, 막힘·거부(이유)·결과 확인 필요는 그 항목의 다음 시도까지 남긴다. 토큰이 없으면 예전과 같다. dry-run의 `accepted`·`unchanged`는 "미리보기 완료 — 효과 없음"으로 보인다.
 
 #### Breaking
 

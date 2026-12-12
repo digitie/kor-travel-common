@@ -425,6 +425,16 @@ describe("실패 알림", () => {
     expect(within(rows[1] as HTMLElement).getByRole("button", { name: "스케줄 끄기" })).toBeEnabled();
   });
 
+  it("job이 없는 같은 이름 센서는 code_location으로 상태를 나눈다", async () => {
+    const { handlers: h } = handlers([{ result: "accepted" }]);
+    const base = { ...schedule, kind: "sensor" as const, job_key: null, cron: null, allowed_actions: [{ action: "sensor.stop", tier: 0 as const, disabled_reason: null }] };
+    const { container } = render(<ScheduleBoard items={[{ ...base, code_location: "loc_a" }, { ...base, code_location: "loc_b" }]} actions={h} meta={meta()} />);
+    const rows = container.querySelectorAll('[data-slot="schedule-board-table"] tbody tr');
+    expect(rows).toHaveLength(2);
+    await act(async () => { fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "센서 끄기" })); });
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "센서 끄기" })).toBeEnabled();
+  });
+
   it("CANCELED 포함 토글은 필터로 알린다", () => {
     const change = vi.fn();
     render(inbox([], { onFiltersChange: change }));

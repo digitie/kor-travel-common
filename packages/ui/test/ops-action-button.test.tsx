@@ -100,10 +100,27 @@ describe("동작 버튼", () => {
     expect(screen.getByRole("button", { name: "재실행" })).toBeDisabled();
     rerender(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v2" />);
     expect(screen.getByRole("button", { name: "재실행" })).toBeEnabled();
-    // 앞 스냅샷의 확정 결과 문구는 지운다.
+    // 앞 스냅샷의 성공 결과(accepted) 문구는 지운다.
     expect(screen.queryByRole("status")).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "재실행" })); });
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("토큰이 바뀌어도 막힘·거부 결과와 이유는 다음 시도까지 남는다", async () => {
+    mockUuids();
+    const responses = [{ result: "rejected" as const, httpStatus: 422, reason_code: "REASON_REQUIRED" }, { result: "blocked" as const, httpStatus: 409, reason_code: "COOLDOWN" }];
+    const run = vi.fn(async () => responses.shift()!);
+    const allowed = { action: "dataset.refresh", tier: 0 as const };
+    const { rerender } = render(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "지금 갱신" })); });
+    expect(screen.getByRole("status").textContent).toContain("거부됨");
+    // onResult에서 재조회 → 새 토큰. 거부 이유가 바로 사라지면 안 된다.
+    rerender(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v2" />);
+    expect(screen.getByRole("status").textContent).toContain("사유를 5자 이상 입력해야 합니다.");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "지금 갱신" })); });
+    rerender(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v3" />);
+    expect(screen.getByRole("status").textContent).toContain("막힘");
+    expect(screen.getByRole("status").textContent).toContain("대기 시간이 끝나지 않았습니다.");
   });
 
   it("같은 토큰이어도 서버 동작 항목 내용이 바뀌면 잠금이 풀린다", async () => {

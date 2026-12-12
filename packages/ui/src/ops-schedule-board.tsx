@@ -43,9 +43,12 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
   className?: string;
 };
 
-/** 같은 이름의 스케줄이 여러 코드 위치에 있을 수 있어 행·동작 상태를 코드 위치(`job_key` 접두)로 나눈다. */
+/**
+ * 같은 이름의 스케줄이 여러 코드 위치에 있을 수 있어 행·동작 상태를 코드 위치(`code_location`, 없으면 `job_key` 접두)로
+ * 나눈다. 둘 다 없는 센서는 빈 범위라 같은 이름끼리 겹칠 수 있다 — 서버가 `code_location`을 채워야 한다.
+ */
 function scheduleScope(item: OpsScheduleItem): string {
-  return item.job_key?.split(":")[0] ?? "";
+  return item.code_location ?? item.job_key?.split(":")[0] ?? "";
 }
 
 const DAGSTER_SOURCES: readonly string[] = ["dagster"];

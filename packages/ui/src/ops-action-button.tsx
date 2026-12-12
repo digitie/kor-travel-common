@@ -8,7 +8,7 @@
 // - 스냅샷 토큰(`snapshotVersion`, 화면이 `meta.generated_at` 등으로 내려 줌)이 있으면 `accepted` 뒤 같은 토큰·같은
 //   `allowed` 내용인 동안 "반영 대기"로 막는다. 새 스냅샷(토큰 변화)이나 동작 항목 내용 변화로 풀린다(낡은 목록으로 같은
 //   동작을 새 키로 두 번 보내지 않게). 객체 참조로 비교하지 않는다. 토큰이 없으면 잠그지 않는다(예전 동작). dry-run은 제외.
-//   토큰이 바뀐 뒤에는 앞 스냅샷의 확정 결과 문구도 지운다.
+//   토큰이 바뀐 뒤에는 앞 스냅샷의 성공 결과(accepted·unchanged) 문구를 지운다. 막힘·거부·결과 확인 필요는 다음 시도까지 남긴다.
 // - `stateKey`와 `OpsActionStateProvider`가 있으면 의도·결과를 화면 저장소에 둔다(가상 스크롤로 행이 다시 그려져도 남는다).
 "use client";
 
@@ -87,9 +87,10 @@ function useActionIntent(allowed: AllowedAction, dryRun: boolean, stateKey: stri
 
   const lock = entry.acceptedLock;
   const awaitingRefresh = !dryRun && version !== undefined && lock !== null && lock.version === version && lock.allowedKey === allowedKey(allowed);
-  // 토큰이 바뀐 뒤의 확정 결과는 앞 스냅샷의 것이라 보이지 않는다(확정 전 의도·네트워크 오류는 그대로 보인다).
-  const staleOutcome = version !== undefined && entry.intent === null && !entry.pending && entry.outcome?.kind === "result"
-    && entry.outcomeVersion !== version;
+  // 토큰이 바뀐 뒤의 성공 결과(accepted·unchanged)는 새 스냅샷이 반영했으므로 지운다. 막힘·거부(이유 문구)·결과 확인
+  // 필요·네트워크 오류는 사람이 읽고 고쳐야 하므로 그 항목의 다음 시도까지 남긴다(재조회로 바로 사라지지 않게).
+  const settledOk = entry.outcome?.kind === "result" && (entry.outcome.response.result === "accepted" || entry.outcome.response.result === "unchanged");
+  const staleOutcome = version !== undefined && entry.intent === null && !entry.pending && settledOk && entry.outcomeVersion !== version;
   return {
     ...entry,
     outcome: staleOutcome ? null : entry.outcome,
