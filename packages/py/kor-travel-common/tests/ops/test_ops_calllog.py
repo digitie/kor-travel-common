@@ -15,6 +15,7 @@ from kortravelcommon.ops.calllog import (
     CallLogTransport,
     QueueCallSink,
     bind_call_context,
+    build_call_record,
     instrument,
 )
 
@@ -160,3 +161,64 @@ async def test_queue_sink_stop_drains_and_counts_after_close() -> None:
     assert [r["i"] for r in written] == [0, 1, 2, 3, 4]
     sink.submit({"i": 9})
     assert sink.dropped == 1
+
+
+class RaisingSink:
+    def __init__(self) -> None:
+        self.dropped = 0
+
+    def submit(self, record: dict) -> None:
+        raise ValueError("sink 고장")
+
+
+async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
+    """PinVi #873: 가림·기록 생성·제출 중 어떤 예외도 실제 HTTP 호출을 실패시키지 않는다."""
+    import kortravelcommon.ops.calllog as calllog
+
+    def boom(_url: str) -> str:
+        raise ValueError("가림 실패")
+
+    before = calllog.record_errors
+    monkeypatch.setattr(calllog, "redact_text", boom)
+    sink = ListSink()
+    sync = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
+                      sink=sink, operation_of=lambda r: 1 / 0)
+    assert sync.get("https://10.0.0.5/ok").status_code == 200
+    aclient = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                         target="t", sink=sink)
+    assert (await aclient.get("https://8.8.8.8/ok")).status_code == 200
+    wrapped = httpx.Client(transport=CallLogTransport(httpx.MockTransport(_handler), target="t",
+                                                      sink=sink))
+    assert wrapped.get("https://h.test/ok").status_code == 200
+    with pytest.raises(httpx.ConnectTimeout):  # 원래 예외만 올라온다(기록 예외가 아니라)
+        wrapped.get("https://h.test/boom")
+    r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
+                              "https://h.test/ok", sink=sink, call_target="t")
+    assert r.status_code == 200
+    assert sink.records == [] and calllog.record_errors - before == 5
+    monkeypatch.undo()
+    raising = RaisingSink()
+    client = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
+                        sink=raising)
+    assert client.get("https://h.test/ok").status_code == 200
+    r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
+                              "https://h.test/ok", sink=raising, call_target="t")
+    assert r.status_code == 200 and raising.dropped == 2
+
+
+def test_redacted_urls_stay_parseable() -> None:
+    """가린 URL은 httpx로 다시 파싱된다(사설 IP host는 그대로, 공인 IP는 redacted.invalid)."""
+    from kortravelcommon.ops.redaction import redact_url
+
+    cases = {
+        "http://192.168.0.12:12501/v2/reverse?key=K": "http://192.168.0.12:12501/v2/reverse?key=[REDACTED]",
+        "https://8.8.8.8:8443/x": "https://redacted.invalid:8443/x",
+        "postgresql://u:pw@10.0.0.5:5432/db": "postgresql://redacted@10.0.0.5:5432/db",
+    }
+    for raw, expected in cases.items():
+        out = redact_url(raw)
+        assert out == expected
+        httpx.URL(out)  # 파싱 실패 없음
+    rec = build_call_record(target="geo", method="get", url="http://192.168.0.12:12501/v2/x",
+                            started=0, ended=1)
+    assert httpx.URL(rec["url"]).host == "192.168.0.12"

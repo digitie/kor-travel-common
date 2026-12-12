@@ -53,6 +53,27 @@ def _compile(pattern: str, flags: str) -> re.Pattern[str]:
     return re.compile(pattern, value)
 
 
+def _ipv4_int(text: str) -> int | None:
+    parts = text.split(".")
+    if len(parts) != 4:
+        return None
+    value = 0
+    for part in parts:
+        if not part.isascii() or not part.isdigit() or len(part) > 3 or int(part) > 255:
+            return None
+        value = (value << 8) | int(part)
+    return value
+
+
+def _cidr(text: str) -> tuple[int, int]:
+    base, _, bits = text.partition("/")
+    net = _ipv4_int(base)
+    if net is None or not bits.isdigit() or not 0 <= int(bits) <= 32:
+        raise ValueError(f"잘못된 CIDR: {text!r}")
+    mask = (0xFFFFFFFF << (32 - int(bits))) & 0xFFFFFFFF
+    return net & mask, mask
+
+
 def _expand(template: str, match: re.Match[str]) -> str:
     return _TEMPLATE_GROUP.sub(lambda m: match.group(int(m.group(1))) or "", template)
 
@@ -63,6 +84,7 @@ class _Pattern:
     replace: str
     requires: tuple[str, ...] = ()
     fold: bool = False
+    skip_infra_ipv4: bool = False
 
     def applies(self, text: str, lowered: str) -> bool:
         """싼 사전 검사: `requires` 문자열이 하나도 없으면 정규식을 돌리지 않는다."""
@@ -104,9 +126,13 @@ class Redactor:
         ) + tuple(_Pattern(re.compile(p), r) for p, r in extra_value_patterns)
         self._pii = tuple(
             _Pattern(_compile(p["pattern"], p["flags"]), self.pii_replacement,
-                     tuple(p.get("requires", ())), "i" in p["flags"])
+                     tuple(p.get("requires", ())), "i" in p["flags"],
+                     bool(p.get("skip_infra_ipv4")))
             for p in rules["pii_patterns"]
         )
+        self._host_placeholder: str = rules["url_host_placeholder"]
+        self._userinfo_placeholder: str = rules["url_userinfo_placeholder"]
+        self._infra = tuple(_cidr(c) for c in rules["infra_ipv4_cidrs"])
 
     # 키 판정 -----------------------------------------------------------------
     def is_sensitive_key(self, key: str) -> bool:
@@ -136,8 +162,36 @@ class Redactor:
         return "&".join(out)
 
     # 값 가림 -----------------------------------------------------------------
+    def is_infra_ipv4(self, text: str) -> bool:
+        """사설·loopback·link-local·CGNAT IPv4인가(기반 시설 주소 — 개인정보 아님)."""
+        value = _ipv4_int(text)
+        return value is not None and any((value & mask) == net for net, mask in self._infra)
+
+    def _redact_authority(self, authority: str) -> str:
+        """`userinfo@host:port` — 구조를 지키며 userinfo·공인 IPv4 host만 자리표시자로."""
+        userinfo, at, hostport = authority.rpartition("@")
+        prefix = f"{self._userinfo_placeholder}@" if at else ""
+        if hostport.startswith("["):  # IPv6 literal은 그대로(파싱 가능 유지)
+            return prefix + hostport
+        host, colon, port = hostport.partition(":")
+        if _ipv4_int(host) is not None and not self.is_infra_ipv4(host):
+            host = self._host_placeholder
+        return prefix + host + colon + port
+
     def redact_url(self, url: str) -> str:
-        """URL query·fragment의 비밀 매개변수 값을 가린다(userinfo는 `redact_text`가 처리)."""
+        """URL 하나를 파싱 가능한 모양으로 가린다: authority(userinfo·공인 IP host),
+        query·fragment의 비밀 매개변수, 나머지 경로의 값·개인정보 패턴."""
+        scheme, sep, rest = url.partition("://")
+        if not sep:
+            return self._redact_plain(self._redact_query(url))
+        cut = min((i for i in (rest.find("/"), rest.find("?"), rest.find("#")) if i >= 0),
+                  default=len(rest))
+        authority, tail = rest[:cut], rest[cut:]
+        return (scheme + "://" + self._redact_authority(authority)
+                + self._redact_plain(self._redact_query(tail)))
+
+    def _redact_query(self, url: str) -> str:
+        """query·fragment의 비밀 매개변수 값을 가린다."""
         base, qsep, rest = url.partition("?")
         if qsep:
             query, fsep, fragment = rest.partition("#")
@@ -151,15 +205,32 @@ class Redactor:
         return url
 
     def redact_text(self, text: str) -> str:
-        """자유 텍스트: URL query → 값 패턴 → 개인정보 순서로 가린다."""
-        if "://" in text:
-            text = self._url.sub(lambda m: self.redact_url(m.group(0)), text)
+        """자유 텍스트: URL은 `redact_url`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로."""
+        if "://" not in text:
+            return self._redact_plain(text)
+        out: list[str] = []
+        last = 0
+        for match in self._url.finditer(text):
+            out.append(self._redact_plain(text[last:match.start()]))
+            out.append(self.redact_url(match.group(0)))
+            last = match.end()
+        out.append(self._redact_plain(text[last:]))
+        return "".join(out)
+
+    def _redact_plain(self, text: str) -> str:
         for pattern in self._values:
             if pattern.applies(text, text.lower()):
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         for pattern in self._pii:
             if pattern.applies(text, text.lower()):
-                text = pattern.regex.sub(pattern.replace, text)
+                if pattern.skip_infra_ipv4:
+                    text = pattern.regex.sub(
+                        lambda m, p=pattern: m.group(0) if self.is_infra_ipv4(m.group(0))
+                        else p.replace,
+                        text,
+                    )
+                else:
+                    text = pattern.regex.sub(pattern.replace, text)
         return text
 
     def redact_value(self, value: Any) -> Any:

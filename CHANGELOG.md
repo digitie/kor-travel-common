@@ -1,3 +1,21 @@
+## py 0.1.0.dev9 · ui 0.2.11 · tokens 0.1.12 · toast 0.1.11 — 호출 로그 예외 격리·URL host 가림 수정(PinVi #873) — 미발행
+
+PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`로 바꿔 URL이 깨졌고, 호출 기록을 만들다 난 예외가 httpx hook 안에서 **실제 아웃바운드 호출을 실패시켰다**. 내부 서비스를 IP로 부르는 모든 앱(Map·Geo·Concierge·PinVi)이 영향 대상이다.
+
+### 변경
+
+- `kortravelcommon.ops.calllog.record_call()`: 기록 생성(가림 포함)·`operation_of`·제출의 모든 예외를 잡아 세고(`calllog.record_errors`, 싱크에 `dropped`가 있으면 그것도) 버린다. `instrument()` hook·`CallLogTransport`/`AsyncCallLogTransport`·`bounded_request(sink=)`가 모두 이 한 함수를 거친다 — 호출 로그 때문에 업무 호출이 실패하거나 다른 예외로 바뀌지 않는다.
+- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 경로·query의 값·개인정보 가림은 그대로다.
+- ui 0.2.11: TS 가림이 위와 같게 바뀌었다(`isInfraIpv4` 추가 export). tokens·toast는 내장 정책 bytes 변화로 patch.
+
+#### Breaking
+
+없음(가림 출력 모양만 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설 IP는 그대로).
+
+### 이관
+
+- 호출 로그를 쓰는 앱(PinVi #873, Map·Geo·Concierge)은 dev9로 다시 핀한다. 앱 쪽 우회(hook을 try로 감싼 코드)가 있으면 지운다.
+
 ## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
 
 [공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.

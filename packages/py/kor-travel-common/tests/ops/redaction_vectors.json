@@ -26,7 +26,7 @@
     },
     {
       "input": "postgresql+asyncpg://kt_app:s3cr3t@db.example.test:5432/map",
-      "expected": "postgresql+asyncpg://[REDACTED]@db.example.test:5432/map"
+      "expected": "postgresql+asyncpg://redacted@db.example.test:5432/map"
     },
     {
       "input": "https://api.telegram.org/bot123456:AAH-xyz_abc/sendMessage",
@@ -98,7 +98,7 @@
     },
     {
       "input": "https://u:p@h.test/x?Key=1#k=v",
-      "expected": "https://[REDACTED]@h.test/x?Key=[REDACTED]#k=v"
+      "expected": "https://redacted@h.test/x?Key=[REDACTED]#k=v"
     },
     {
       "input": "https://h.test/?a=b=c&=x&&token",
@@ -130,7 +130,7 @@
     },
     {
       "input": "redis://:secretpw@cache.example.test:6379/0 and user:p@ss@host.example.test",
-      "expected": "redis://[REDACTED]@cache.example.test:6379/0 and user:p@[REDACTED:pii]"
+      "expected": "redis://redacted@cache.example.test:6379/0 and user:p@[REDACTED:pii]"
     },
     {
       "input": "https://h.example.test/o?Signature=abcDEF123&AWSAccessKeyId=AKIDEXAMPLE",
@@ -147,6 +147,38 @@
     {
       "input": "{\"token_count\": 5, \"x\": [1]} tokenizer: bpe",
       "expected": "{\"token_count\": [REDACTED], \"x\": [1]} tokenizer: [REDACTED]"
+    },
+    {
+      "input": "GET http://192.168.0.12:12501/v2/reverse?key=K failed",
+      "expected": "GET http://192.168.0.12:12501/v2/reverse?key=[REDACTED] failed"
+    },
+    {
+      "input": "https://8.8.8.8/x?token=a",
+      "expected": "https://redacted.invalid/x?token=[REDACTED]"
+    },
+    {
+      "input": "postgresql+asyncpg://kt:pw@10.0.0.5:5432/map",
+      "expected": "postgresql+asyncpg://redacted@10.0.0.5:5432/map"
+    },
+    {
+      "input": "ip 203.0.113.9 and 10.1.2.3 and 172.20.1.1 and 100.100.1.1 and 127.0.0.1 and 169.254.1.1",
+      "expected": "ip [REDACTED:pii] and 10.1.2.3 and 172.20.1.1 and 100.100.1.1 and 127.0.0.1 and 169.254.1.1"
+    },
+    {
+      "input": "https://[2001:db8::1]:8443/x?apikey=z",
+      "expected": "https://[2001:db8::1]:8443/x?apikey=[REDACTED]"
+    },
+    {
+      "input": "https://h.test/u/a.b@ex.com/p",
+      "expected": "https://h.test/u/[REDACTED:pii]/p"
+    },
+    {
+      "input": "http://198.51.100.7:8080/a/b",
+      "expected": "http://redacted.invalid:8080/a/b"
+    },
+    {
+      "input": "http://user@172.31.255.255/q",
+      "expected": "http://redacted@172.31.255.255/q"
     }
   ],
   "values": [
