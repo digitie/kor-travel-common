@@ -6,10 +6,9 @@ Claude 세션 한도 때문에 통합 운영 콘솔(ops console) 작업 전체�
 
 ## 0. 가장 급한 것 (먼저 처리)
 
-1. **Prometheus가 인터넷에 열려 있다.** `prometheus.digitie.mywire.org`로 인증 없이 API에 닿고 lifecycle API가
-   켜져 있어 바깥에서 `POST /-/quit` 한 번으로 내려간다. 소유자에게 OPNsense HAProxy의 prometheus backend 제거를
-   먼저 요청하고, 이미 머지된 Manager #697(loopback 전용·lifecycle 끔, `bed3286e`)을 n150에 배포한다(§4 표의 절차). Grafana compose 관리자
-   비밀번호 기본값 `admin`, cAdvisor 공개 host 무인증도 함께 본다.
+1. **Prometheus 외부 노출 — 소유자가 2026-12-12 `prometheus.digitie.mywire.org` 도메인 연결을 삭제했다(외부 경로 차단 완료).**
+   남은 일: 이미 머지된 Manager #697(`bed3286e`, `12102` loopback 전용·lifecycle 끔)을 n150에 배포(§4 표의 절차)해 LAN 노출도 닫는다.
+   Grafana compose 관리자 비밀번호 기본값 `admin`, cAdvisor 공개 host 무인증도 함께 본다.
 2. **odroid geo UI가 재시작 반복 중**(12-12 07:20 UTC부터). `kor-travel-geo-ui-latest`가 exit 243,
    `EACCES open '/app/package.json'` — 이미지 안 `package.json`·`package-lock.json`·`next.config.mjs`가 root 0600인데
    `USER node`로 돈다. geo Dockerfile runner 단계 `COPY`에 `--chmod=0644`를 넣거나 0644 체크아웃에서 재빌드·재배포.
