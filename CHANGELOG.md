@@ -1,3 +1,17 @@
+## Unreleased — 운영 콘솔 화면: 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋(T-323)
+
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 화면 1~7·§4.4~§4.9의 공용 부품이다. 모두 추가만 한다.
+
+### 추가(ui, `@kor-travel/ui/ops`)
+
+- 계약 타입 `ops-contract-pipeline.ts`: `OpsDagsterCatalog`·`OpsRunDetail`(step·시도·원인 사슬·정체 요약)·`OpsStallEstimate`·`OpsFailureSignature`·`OpsScheduleItem`·`OpsDatasetItem`(설계 JSON 그대로), 설계에 JSON이 없는 `OpsOverviewData`·`OpsJobDetail`·`OpsRunListItem`·`OpsRunEvent`(임시 정본 — Python `ops.models` 정본화는 후속).
+- `OpsOverview`(카드별 의존 원천 `cardSources` — 확인 불가 카드만 값 숨김, 오래됨은 확인 시각 표시), `DagsterCatalog`·`RunStrip`(최근 20회 띠·7일 성공률·평균/p95·다음 실행·열린 서명·코드 위치 로드 상태), `JobDetail`(정책·소요 추이·실패 원인·트리거 분포·자원 사용·asset·실행 이력 cursor), `RunDetail`·`StepGantt`·`FailureChain`(실시간 경과·시도 칸 간트·바깥 → 안 원인 사슬·정체 추정·실시간 지표 자리 `renderLiveMetrics`·이벤트 로그 오류만/step 묶음·JSON 창), `FailureInbox`(ack `params.memo`·mute `params.hours` 기본 24·최대 168·unmute·전달 상태·사람이 한 취소 포함 토글), `ScheduleBoard`(`override`·`overdue`·hold 플래그·코드 기본값·tick), `DatasetFreshness`(플래그·quota·완결성·`dataset.refresh`와 dry-run).
+- 공용 부품: `OpsScreenAction`·`OpsActionBar`(서버 `allowed_actions`만, 멱등 키당 `params` 고정)·`OPS_ACTION_LABELS`·`rollupSources`·`OpsSourceNotice`·`OpsMeter`(native `meter`)·`OpsLink`·`opsSafeHref`(상대 경로·http(s)만 링크).
+
+### 소비자 조치
+
+- 없음(추가만). 채택하는 앱은 스냅샷·`OpsActionHandlers`(`run`·`checkStatus`)·href 빌더를 주입한다.
+
 ## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
 
 태그 `py-v0.1.0.dev8`(소스 `060ee844b6e57db68b17a32344201e41b9316315`, PR116 병합). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev8.md)에 있다. 같은 소스로 ui 0.2.10·tokens 0.1.11·toast 0.1.10 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.10-catalog.md)).

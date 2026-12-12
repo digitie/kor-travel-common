@@ -1,3 +1,9 @@
+## 2026-12-12 — 운영 콘솔 파이프라인 화면(T-323, `claude/ops-screens-pipeline`)
+
+- `@kor-travel/ui/ops`에 개요·Dagster 카탈로그·job 상세·실행 상세(간트·원인 사슬·정체 추정·이벤트 로그)·실패 알림·스케줄·데이터셋 신선도 화면 부품과 payload 타입(`ops-contract-pipeline.ts`)을 더했다. 조회·동작·링크는 앱 주입, 상태는 레지스트리만.
+- 설계 공백: 개요·job 상세·실행 이벤트 JSON이 설계에 없어 임시 모양을 정했다. Dagster tick 상태·코드 위치 로드 상태는 레지스트리 domain이 없어 run·step·source domain을 빌렸다. `delivery` `pending`(§8)은 §2.3 표에 없어 처음 보는 값 규칙을 탄다. `dataset.refresh` dry-run의 tier(설계 "dry-run 0")를 서버가 따로 내려 주는 모양이 없어 같은 항목의 tier를 쓴다(더 엄격한 쪽).
+- 검증(WSL Docker node:26.13.1): `tsc --noEmit`·eslint·react-doctor 통과, `test/ops-screens-pipeline.test.tsx` 통과. NOT_RUN: 전체 ui vitest·build·consumer smoke(CI가 맡는다).
+
 ## 2026-12-12 — T-320a 등록(ui 0.2.10 권장값·발행 산출물 불일치)
 
 - PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).
