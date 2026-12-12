@@ -56,7 +56,7 @@
 
 ### 1.3 다른 앱
 
-기준 커밋: pinvi `68806db0`, transport `bd46e0fd`, weather `2db11dad`, geo `e49590b`., concierge `612c1cb`(2026-12-12 추가).
+기준 커밋: pinvi `68806db0`, transport `bd46e0fd`, weather `2db11dad`, geo `e49590b`, concierge `612c1cb`(2026-12-12 추가).
 
 | 앱 | 운영 자산 | 이 설계와의 관계 |
 |---|---|---|
