@@ -29,6 +29,20 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-12-12(py 0.1.0.dev7)
+
+| 소비자 | Python Common | 근거 |
+|---|---|---|
+| Transport | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-transport#373](https://github.com/digitie/kor-travel-transport/pull/373) |
+| Weather | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-weather#350](https://github.com/digitie/kor-travel-weather/pull/350) |
+| Geo | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-geo#666](https://github.com/digitie/kor-travel-geo/pull/666) |
+| Map | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-map#1643](https://github.com/digitie/kor-travel-map/pull/1643) |
+| PinVi | 0.1.0.dev7 채택 중(dev6에서 재핀) | [pinvi#865](https://github.com/digitie/pinvi/pull/865) |
+| Concierge | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-concierge#295](https://github.com/digitie/kor-travel-concierge/pull/295) |
+| 공용 Dagster 호스트 이미지(Manager vendored wheel) | 0.1.0.dev7 채택 중(dev6에서 재핀) | [kor-travel-docker-manager#687](https://github.com/digitie/kor-travel-docker-manager/pull/687) |
+
+dev7은 heartbeat check가 앞 컨테이너 실행·앞 부팅의 파일로 새 writer를 죽이지 않게 고친 것(H1 소비자가 모두 쓴다)과 운영 콘솔 P0 공용 프리미티브(`ops` extra — Map·PinVi P1 채택 예정)다. 발행 자산과 digest는 [py 0.1.0.dev7 릴리스 기록](../evidence/releases/py-0.1.0.dev7.md)에 있다.
+
 ### 반영 현황 — 2026-12-12(py 0.1.0.dev6)
 
 | 소비자 | Python Common | 근거 |

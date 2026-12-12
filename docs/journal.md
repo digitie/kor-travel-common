@@ -1,3 +1,9 @@
+## 2026-12-12 — py 0.1.0.dev7 발행·기록
+
+- `py-v0.1.0.dev7`(tag object 567b9e2 → 088fa9450471b5317580f0c23139633115a1728e, packageTree e43de92, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev7.md)을 남겼다. dev7 하나에 PR114(운영 콘솔 P0)와 PR115(heartbeat 재시작 고리 수정)가 함께 들어 있다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.
+- python-package CI(3.11·3.13·ops-postgres) success(run 48938630780). uv 0.11.21·python:3.13로 두 번 빌드해 바이트 일치(wheel `bc1b156b…0171`, sdist `65f8aa5f…ed33`). 재다운로드 `sha256sum -c` OK.
+- 소비자(H1 heartbeat): Transport #373·Weather #350·Geo #666·Map #1643·PinVi #865·Concierge #295·Manager #687(초안, dev6 → dev7 재핀).
+
 ## 2026-12-12 — py 0.1.0.dev7 준비(heartbeat check의 앞 실행 파일 무시, `claude/py-heartbeat-stale-file`)
 
 - H1 적대 리뷰 P1: 재시작 뒤 `/tmp`에 남은 앞 실행의 낡은 heartbeat 파일 + `init: true` 아래 같은 writer PID로, 첫 healthcheck이 새 프로세스를 SIGKILL하는 재시작 고리. dev6 이미지로 재현(45초에 재시작 6회).

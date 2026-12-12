@@ -1,3 +1,7 @@
+## 2026-12-12 — py 0.1.0.dev7 발행
+
+`py-v0.1.0.dev7`(088fa94, PR115 — PR114 포함)을 pre-release로 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev7.md)과 `versions.json` ref·packageTree를 고정한다. 다음 한 작업은 이 기록 PR 병합 뒤 H1 B PR 7개의 핀을 088fa94로, policy ref를 이 PR 병합 커밋으로 바꾸는 것이다. ui 0.2.10 발행은 별도다.
+
 ## 2026-12-12 — py 0.1.0.dev7 준비(heartbeat 재시작 고리 수정)
 
 `check_heartbeat`가 앞 컨테이너 실행이 남긴 파일로 새 writer를 죽이지 않게 하고 버전을 0.1.0.dev7로 올렸다. 다음 한 작업은 병합 뒤 `py-v0.1.0.dev7` 발행 기록 PR과, H1 소비자 7개 B PR의 핀을 dev7 병합 커밋으로 바꾸는 것이다.
