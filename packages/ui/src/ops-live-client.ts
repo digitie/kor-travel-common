@@ -143,8 +143,8 @@ export class OpsLiveClient {
   private ledgerId: string | null = null;
   private generation = 0;
   private requestSeq = 0;
-  private connectToken = 0;
-  private pollToken = 0;
+  private connectGeneration = 0;
+  private pollGeneration = 0;
   private failures = 0;
   private authRetried = false;
   private byeDelayMs: number | null = null;
@@ -249,16 +249,16 @@ export class OpsLiveClient {
   private async connect(): Promise<void> {
     this.clear("reconnect");
     if (!this.running || this.halted || this.paused) return;
-    const token = ++this.connectToken;
+    const generation = ++this.connectGeneration;
     if (!this.polling) this.setState(this.currentState === "idle" ? "connecting" : "reconnecting");
     let ticket: string;
     try {
       ticket = await this.opts.getTicket();
     } catch {
-      if (token === this.connectToken && this.running && !this.halted && !this.paused) this.handleFailure();
+      if (generation === this.connectGeneration && this.running && !this.halted && !this.paused) this.handleFailure();
       return;
     }
-    if (token !== this.connectToken || !this.running || this.halted || this.paused) return;
+    if (generation !== this.connectGeneration || !this.running || this.halted || this.paused) return;
     const Ctor = this.opts.WebSocket ?? (globalThis.WebSocket as unknown as OpsLiveSocketConstructor);
     let ws: OpsLiveSocket;
     try {
@@ -371,7 +371,7 @@ export class OpsLiveClient {
   };
 
   private teardown(): void {
-    this.connectToken += 1;
+    this.connectGeneration += 1;
     this.abandon(1000, "client");
     for (const name of [...this.handles.keys()]) this.clear(name);
     this.stopPolling();
@@ -572,7 +572,7 @@ export class OpsLiveClient {
 
   private stopPolling(): void {
     this.polling = false;
-    this.pollToken += 1;
+    this.pollGeneration += 1;
     this.clear("poll");
     this.clear("wsRetry");
   }
@@ -592,17 +592,17 @@ export class OpsLiveClient {
       filter: record.filter,
       since: record.since,
     }));
-    const token = ++this.pollToken;
+    const generation = ++this.pollGeneration;
     let data: LivePollData;
     try {
       data = await poll(b64urlJson(specs));
     } catch {
-      if (token !== this.pollToken || !this.polling) return;
+      if (generation !== this.pollGeneration || !this.polling) return;
       this.setState("offline");
       this.arm("poll", OPS_LIVE_TIMING.pollIntervalMs, () => void this.pollOnce());
       return;
     }
-    if (token !== this.pollToken || !this.polling) return;
+    if (generation !== this.pollGeneration || !this.polling) return;
     this.setState("polling");
     for (const event of data.events ?? []) this.dispatchEvent(event);
     for (const reset of data.resets ?? []) this.handleReset(reset);
