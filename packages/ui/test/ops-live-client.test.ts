@@ -189,8 +189,8 @@ describe("연결·구독", () => {
     await connected();
     last().receive(event("runs#1", "k1", "105"));
     last().receive({ type: "hb", server_time: "", delivered_through: { "runs#1": "120", "ghost#7": "999" } });
-    last().serverClose(1006);
-    await advance(500);
+    last().serverClose(1006);  // 연결 뒤 비정상 끊김 = 서버 재시작 취급(jitter 0.5 × 5초)
+    await advance(2500);
     last().open();
     last().receive(hello());
     expect(lastSubscribe(last())).toEqual([{ sub_id: "runs#3", topic: "dagster.run", since: "120" }, { sub_id: "host#4", topic: "metrics.host" }]);
@@ -324,6 +324,22 @@ describe("close code", () => {
     await advance(1999);
     expect(FakeSocket.all).toHaveLength(2);
     await advance(1);
+    expect(FakeSocket.all).toHaveLength(3);
+  });
+
+  it("1012·연결 뒤 1006은 서버 재시작처럼 jitter 뒤 재연결하고 since로 이어 받는다", async () => {
+    const { client } = await connected();
+    last().receive(event("runs#1", "k1", "140"));
+    last().serverClose(1012);  // uvicorn이 lifespan 종료 전에 닫아 bye가 오지 않는다
+    expect(client.state).toBe("reconnecting");
+    await advance(5000);
+    expect(FakeSocket.all).toHaveLength(2);
+    last().open();
+    last().receive(hello());
+    expect(lastSubscribe(last())[0]).toEqual({ sub_id: "runs#3", topic: "dagster.run", since: "140" });
+    last().serverClose(1006);
+    expect(client.state).toBe("reconnecting");
+    await advance(5000);
     expect(FakeSocket.all).toHaveLength(3);
   });
 

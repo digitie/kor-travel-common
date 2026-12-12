@@ -681,7 +681,7 @@ CREATE TABLE ops.ops_event_txmark (           -- transaction당 1행, deferred t
 | 구독 수 | 연결당 32 | `TOO_MANY_SUBSCRIPTIONS` |
 | ticket 발급 | 주체당 분당 10 | 429 |
 
-close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실패·ticket 재사용 · `4403` origin·scope 거부 · `4408` ticket 만료 · `4429` 속도 제한 · `1001` 서버 종료(배포) · `1009` 프레임 과대 · `1013` 과부하·일시 오류.
+close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실패·ticket 재사용 · `4403` origin·scope 거부 · `4408` ticket 만료 · `4429` 속도 제한 · `1001` 서버 종료(배포) · `1012` 서버 재시작(uvicorn이 lifespan 전에 닫는 경우)·원장 `ledger_id` 변경 · `1009` 프레임 과대 · `1013` 과부하·일시 오류. 클라이언트는 1001·1012와 연결 뒤 1006을 서버 재시작으로 보고 jitter 뒤 `since`로 재개한다.
 
 ### 5.9 클라이언트(`useOpsLive`)
 
