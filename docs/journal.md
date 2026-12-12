@@ -1,3 +1,11 @@
+## 2026-12-12 — 운영 콘솔 파이프라인 화면(T-323, `claude/ops-screens-pipeline`)
+
+- `@kor-travel/ui/ops`에 개요·Dagster 카탈로그·job 상세·실행 상세(간트·원인 사슬·정체 추정·이벤트 로그)·실패 알림·스케줄·데이터셋 신선도 화면 부품과 payload 타입(`ops-contract-pipeline.ts`)을 더했다. 조회·동작·링크는 앱 주입, 상태는 레지스트리만.
+- 설계 공백: 개요·job 상세·실행 이벤트 JSON이 설계에 없어 임시 모양을 정했다. Dagster tick 상태·코드 위치 로드 상태는 레지스트리 domain이 없어 run·step·source domain을 빌렸다. `delivery` `pending`(§8)은 §2.3 표에 없어 처음 보는 값 규칙을 탄다. `dataset.refresh` dry-run의 tier(설계 "dry-run 0")를 서버가 따로 내려 주는 모양이 없어 같은 항목의 tier를 쓴다(더 엄격한 쪽).
+- 검증(WSL Docker node:26.13.1): `tsc --noEmit`·eslint·react-doctor 통과, `test/ops-screens-pipeline.test.tsx` 통과. NOT_RUN: 전체 ui vitest·build·consumer smoke(CI가 맡는다).
+- 2인 적대 리뷰(fb34013) 반영: 미리보기를 서버 `dry_run_action`으로 분리(효과 없음 문구·계획 slot·`onResult.dryRun`), 동작 상태 저장소(가상 행 remount에도 의도·params·초안 유지), 목록 원천 확인 불가 시 빈 목록 문구 대체, 개요·자원 "미제공(키 없음) ≠ 확인 불가(null)", `ActionButton` accepted 뒤 반영 대기, 입력 잠금·메모 상한, href `\`·제어 문자 거절, 경과·간트의 서버 기준 시각 고정과 1초 갱신 비용 축소, JSON 창 열 때만 mount, 띠 roving tabindex, job 상세 JSON 보기, `src_ver`, 레지스트리 `tick`·`location`·`delivery pending`, `failure_total`, UUID 대체. 검증(Windows node 25, engine-strict 해제 — 정본 runtime 아님): tsc·eslint·react-doctor 통과, `vitest run test/ops-` 222 통과. NOT_RUN: `preview.test`(dist 빌드 필요 — CI).
+- 재검토(ddf5035) 반영: 반영 대기 잠금을 객체 참조가 아니라 스냅샷 토큰(`meta.generated_at`)·동작 항목 내용으로(react-query 구조 공유 대응), 토큰 변화 시 낡은 확정 결과 숨김·저장소 상한·확정 params 삭제, dry-run을 `AllowedAction.dry_run`(py 모델·스냅샷 재생성)으로, 개요 `provided`·job `resource_usage_provided`, 레지스트리 라벨 공유를 Breaking으로 기록, 스케줄 코드 위치별 상태, 미리보기 계획의 데이터셋 지문, 간트 폭 분 단위 올림, 설계 §2.3·§4.3·§4.8a·§4.9·§13.1 갱신. 검증: Windows node 25 tsc·eslint·react-doctor·`vitest run test/ops-` 226, WSL Docker python:3.13 ruff·`pytest tests/ops` 58 통과(pg 60 skip).
+
 ## 2026-12-12 — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324, `claude/ops-console-logs-calls-timeline`, PR #120)
 
 - py `ops.models`에 로그·타임라인·아웃바운드 집계·인바운드 요청·의존성 모델을 더하고(추가만) 스냅샷·생성 타입을 재생성했다. ui에 `LogExplorer`·`CallExplorer`(+표 셋·`QuotaBar`)·`DependencyHealthList`·`RequestExplorer`·`RequestTimeline`과 공용 부품을 더했다.

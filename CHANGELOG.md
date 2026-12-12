@@ -1,3 +1,32 @@
+## Unreleased — 운영 콘솔 화면: 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋(T-323)
+
+[공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 화면 1~7·§4.4~§4.9의 공용 부품이다.
+
+### 추가(py, extra `ops`)
+
+- `ops.models.AllowedAction.dry_run: bool = False` — 같은 동작의 실제 실행·미리보기를 각자 항목(각자 tier·`disabled_reason`)으로 내려 준다(설계 §4.3·§4.8a·§4.9). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
+
+### 추가(ui, `@kor-travel/ui/ops`)
+
+- 계약 타입 `ops-contract-pipeline.ts`: `OpsDagsterCatalog`·`OpsRunDetail`(step·시도·원인 사슬·정체 요약·`src_ver`)·`OpsStallEstimate`·`OpsFailureSignature`·`OpsScheduleItem`·`OpsDatasetItem`(설계 JSON 그대로), 설계에 JSON이 없는 `OpsOverviewData`(`provided` 카드 목록)·`OpsJobDetail`(`resource_usage_provided`·`failure_total`)·`OpsRunListItem`·`OpsRunEvent`(임시 정본 — Python `ops.models` 정본화는 후속).
+- `OpsOverview`(`provided`에 있는 카드만, 카드별 의존 원천 `cardSources` — 확인 불가 카드만 값 숨김, 오래됨은 확인 시각), `DagsterCatalog`·`RunStrip`(최근 20회 띠 roving tabindex·7일 성공률·평균/p95·다음 실행·열린 서명·코드 위치 로드 상태), `JobDetail`(정책·소요 추이·실패 원인·트리거 분포·자원 사용·asset·실행 이력 cursor·JSON 창), `RunDetail`·`StepGantt`·`FailureChain`(서버 기준 실시간 경과·시도 칸 간트·바깥 → 안 원인 사슬·정체 추정·실시간 지표 자리 `renderLiveMetrics`·이벤트 로그 오류만/step 묶음·JSON 창), `FailureInbox`(ack `params.memo` 500자·mute `params.hours` 기본 24·최대 168·unmute·전달 상태·사람이 한 취소 포함 토글), `ScheduleBoard`(`override`·`overdue`·hold 플래그·코드 기본값·tick, 코드 위치별 상태 분리), `DatasetFreshness`(플래그·quota·완결성·`dataset.refresh`와 `dry_run` 항목 미리보기·계획 slot `renderDryRunPlan`).
+- 공용 부품: `OpsScreenAction`·`OpsActionBar`(서버 `allowed_actions`만, 동작+`dry_run`별 버튼, 멱등 키당 `params` 고정)·`OPS_ACTION_LABELS`·`rollupSources`·`opsEmptyMessage`(목록 원천 확인 불가면 "없음" 대신 확인 불가)·`OpsSourceNotice`·`OpsMeter`(native `meter`)·`OpsLink`·`opsSafeHref`(상대 경로·http(s)만, `\`·제어 문자 거절).
+- 동작 상태 저장소 `ops-action-state`: `OpsActionStateProvider`(`snapshotVersion`)·`createOpsActionStateStore`(확정 항목 200개 상한)·`useOpsActionEntry`·`useOpsActionDraft`·`useOpsSnapshotVersion`. 가상 스크롤로 행이 unmount돼도 확정되지 않은 의도(고정된 `Idempotency-Key`·params)와 입력 초안이 남는다. 화면마다 하나를 만들고 `actionStore` prop으로 앱이 줄 수도 있다.
+- 레지스트리(`ops-status`) 추가: `tick` domain(`STARTED`·`SUCCESS`·`FAILURE`·`SKIPPED`), `location` domain(`LOADING`·`LOADED`, 파생 `LOAD_ERROR`), `delivery` `pending`(전송 대기). 설계 §2.3 표에 같은 행을 더했다.
+- `OpsActionRunResponse.effect`(동작 응답 `data.effect`, 선택), `ActionButton` prop `stateKey`·`snapshotVersion`·`disabledReasonDisplay`, `newActionId`(비보안 컨텍스트에서 `getRandomValues` UUID v4 대체).
+
+### 변경(ui)
+
+- `ActionButton`: 스냅샷 토큰(`snapshotVersion` prop 또는 `OpsActionStateProvider`)이 있으면 `accepted` 뒤 같은 토큰·같은 `allowed` 내용인 동안 "반영 대기"로 막고, 토큰이 바뀌거나 동작 항목 내용이 바뀌면 푼다(객체 참조로 비교하지 않으므로 react-query 구조 공유와 무관). 토큰이 바뀐 뒤에는 앞 스냅샷의 성공 결과(accepted·unchanged) 문구를 지우고, 막힘·거부(이유)·결과 확인 필요는 그 항목의 다음 시도까지 남긴다. 토큰이 없으면 예전과 같다. dry-run의 `accepted`·`unchanged`는 "미리보기 완료 — 효과 없음"으로 보인다.
+
+#### Breaking
+
+- 레지스트리 앱 덮어쓰기(`createOpsStatusRegistry(overrides)`): 새 domain이 기존 라벨을 함께 쓴다 — `건너뜀`(step·tick), `진행 중`·`성공`·`실패`(run·step·tick), `정상`(source·location). 같은 라벨 ⇒ 같은 tone 불변 때문에 이제 한 domain만 tone을 바꾸면 개발 모드에서 throw한다(예: step `SKIPPED`만 info로). 같은 라벨을 쓰는 domain을 함께 덮어쓴다. 현재 이 함수를 부르는 소비자는 없다.
+
+### 소비자 조치
+
+- 채택하는 앱은 스냅샷·`OpsActionHandlers`(`run`·`checkStatus`·`onResult` — `accepted`면 스냅샷 다시 읽기)·href 빌더를 주입하고 목록 화면에 `listSources`를 넘긴다(설계 §13.1-14). 반영 대기는 `meta.generated_at`이 바뀌어야 풀린다. 데이터셋 미리보기는 서버가 `dry_run: true` 항목을 내려 줄 때만 보인다. 개요는 `provided`를 채운다.
+
 ## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
 
 [공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.

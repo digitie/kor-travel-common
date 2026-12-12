@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionButton, type OpsActionRunRequest, type OpsActionRunResponse } from "../src/ops-action-button";
+import { ActionButton, newActionId, type OpsActionRunRequest, type OpsActionRunResponse } from "../src/ops-action-button";
 import { OpsStatusProvider } from "../src/ops-badges";
 import { createOpsStatusRegistry } from "../src/ops-status";
 
@@ -56,6 +56,8 @@ describe("동작 버튼", () => {
     expect(calls.map((c) => c.actionId)).toEqual([calls[0]!.actionId, calls[0]!.actionId, calls[0]!.actionId]);
     expect(calls[1]).toEqual(calls[0]);
 
+    // 스냅샷 토큰이 없으면 반영 대기 잠금을 쓰지 않는다(예전 동작).
+    expect(screen.getByRole("button", { name: "확인 표시" })).toBeEnabled();
     responses.push({ result: "unchanged", httpStatus: 200 });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(calls).toHaveLength(4);
@@ -83,6 +85,72 @@ describe("동작 버튼", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(ids).toHaveLength(2);
     expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("accepted 뒤 반영 대기는 스냅샷 토큰이 바뀌면 풀린다 — 같은 객체가 그대로 와도(react-query 구조 공유)", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const }));
+    // 서버가 같은 동작을 다시 내려 주고 react-query가 deep-equal 항목을 같은 참조로 유지하는 경우.
+    const allowed = { action: "run.reexecute", tier: 0 as const };
+    const { rerender } = render(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "재실행" })); });
+    expect(screen.getByRole("button", { name: "재실행" })).toBeDisabled();
+    expect(screen.getByRole("status").textContent).toContain("반영 대기");
+    rerender(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "재실행" })).toBeDisabled();
+    rerender(<ActionButton allowed={allowed} label="재실행" run={run} checkStatus={vi.fn()} snapshotVersion="v2" />);
+    expect(screen.getByRole("button", { name: "재실행" })).toBeEnabled();
+    // 앞 스냅샷의 성공 결과(accepted) 문구는 지운다.
+    expect(screen.queryByRole("status")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "재실행" })); });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("토큰이 바뀌어도 막힘·거부 결과와 이유는 다음 시도까지 남는다", async () => {
+    mockUuids();
+    const responses = [{ result: "rejected" as const, httpStatus: 422, reason_code: "REASON_REQUIRED" }, { result: "blocked" as const, httpStatus: 409, reason_code: "COOLDOWN" }];
+    const run = vi.fn(async () => responses.shift()!);
+    const allowed = { action: "dataset.refresh", tier: 0 as const };
+    const { rerender } = render(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "지금 갱신" })); });
+    expect(screen.getByRole("status").textContent).toContain("거부됨");
+    // onResult에서 재조회 → 새 토큰. 거부 이유가 바로 사라지면 안 된다.
+    rerender(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v2" />);
+    expect(screen.getByRole("status").textContent).toContain("사유를 5자 이상 입력해야 합니다.");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "지금 갱신" })); });
+    rerender(<ActionButton allowed={allowed} label="지금 갱신" run={run} checkStatus={vi.fn()} snapshotVersion="v3" />);
+    expect(screen.getByRole("status").textContent).toContain("막힘");
+    expect(screen.getByRole("status").textContent).toContain("대기 시간이 끝나지 않았습니다.");
+  });
+
+  it("같은 토큰이어도 서버 동작 항목 내용이 바뀌면 잠금이 풀린다", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const }));
+    const { rerender } = render(<ActionButton allowed={{ action: "failure.mute", tier: 0 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "음소거" })); });
+    rerender(<ActionButton allowed={{ action: "failure.mute", tier: 0 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "음소거" })).toBeDisabled();
+    rerender(<ActionButton allowed={{ action: "failure.mute", tier: 1 }} label="음소거" run={run} checkStatus={vi.fn()} snapshotVersion="v1" />);
+    expect(screen.getByRole("button", { name: "음소거" })).toBeEnabled();
+  });
+
+  it("dry-run 결과는 효과 없음 문구이고 반영 대기로 막지 않는다", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const, effect: { rows: 3 } }));
+    render(<ActionButton allowed={{ action: "dataset.refresh", tier: 0 }} label="미리보기" run={run} checkStatus={vi.fn()} dryRun />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "미리보기" })); });
+    expect(screen.getByRole("status").textContent).toBe("미리보기 완료 — 효과 없음");
+    expect(screen.getByRole("button", { name: "미리보기" })).toBeEnabled();
+  });
+
+  it("randomUUID가 없는 비보안 컨텍스트에서도 UUID v4를 만든다", () => {
+    const original = globalThis.crypto.randomUUID;
+    Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      expect(newActionId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally {
+      Object.defineProperty(globalThis.crypto, "randomUUID", { value: original, configurable: true });
+    }
   });
 
   it("tier 2 사유를 요청에 싣고 막힘 이유 코드를 문구로 보인다", async () => {

@@ -35,6 +35,7 @@ export type AllowedAction = {
   action: string;
   confirm_phrase?: string | null;
   disabled_reason?: string | null;
+  dry_run?: boolean;
   label_key?: string | null;
   tier: 0 | 1 | 2 | 3;
 };
