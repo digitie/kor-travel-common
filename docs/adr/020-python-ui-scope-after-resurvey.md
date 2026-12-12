@@ -1,6 +1,6 @@
 # ADR-020: 2026-11 재조사로 Python·UI 공통 범위를 다시 정한다
 
-- 상태: accepted
+- 상태: partially superseded by ADR-023 — #7의 request-id 보류 부분과 운영 표면 `{ops}` 한정 #2·#9만. 나머지는 accepted 그대로
 - 날짜: 2026-11-17
 - 결정자: 소유자(2026-11-17, "ADR-020 (기존 표준과 어긋나는 판정): T-022가 초안을 만들고, 항목별로 수락·거부·보류를 정합니다 … 이것들은 추천안 대로")
 - 근거 문서: [공통화 재조사·계획](../plan/commonization-plan-2026-11-17.md) §1.5·§3·§5, [T-022](../tasks/T-022-ledger-reality-reconcile.md)
