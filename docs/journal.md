@@ -1,3 +1,20 @@
+## 2026-12-13 — 운영 콘솔 후속(PR129) 병합·py 0.1.0.dev10 발행·ui 0.2.12 catalog 동결
+
+- PR129 병합(`f874eaff1dcfaf83de19c7a1f7668450ad0258bf`).
+  - 내용: 정상 취소·재조회 확정·purge 가드·파이프라인 계약 정본화·가림 확장·호출 기록 본문 완료 시점·UI 잔여.
+  - 적대 리뷰 A는 FAIL 3회, B는 FAIL 2회였고, 고친 뒤 최종 두 PASS.
+  - 리뷰가 잡은 것과 고친 방법:
+    - 좀비 `STARTED` 강제 종료 불가 → 강제 종료를 끝나지 않은 run 전체로 넓혔다.
+    - 정비 역할 UPDATE로 결과를 위조할 수 있었다 → trigger가 만료 확정만 허락한다.
+    - 상대 URL 정규식이 2차 시간이었다 → lookbehind와 같은 RFC 3986 토큰 집합으로 바꿔 선형이 됐다.
+    - 경로·값에 상한을 두자 꼬리가 새어 나갔다 → 상한을 없앴다.
+    - 호출 기록 경계 사례(`raise_for_status`·`GeneratorExit`·HEAD)를 고쳤다.
+- `py-v0.1.0.dev10`을 발행했다(tag object bc8bb56, packageTree 1930d82).
+  - main push CI가 모두 success다(python-package 48995379653·frontend 48995379689·docs 48995379606).
+  - 두 번 빌드해 바이트가 같았다(wheel `4a9dc662…269b`, sdist `98546cff…e2c4`).
+- artifact 16625253641로 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog를 동결했다.
+- NOT_RUN: consumer-smoke.
+
 ## 2026-12-12 — py 0.1.0.dev9 발행·ui 0.2.11 catalog 동결
 
 - `py-v0.1.0.dev9`(tag object d84685e → 16f3c426e2dacef901b9181ea3673dc2085b801b, packageTree 06867d2, pre-release)를 발행했다. PR123(dev9 묶음)·PR122(T-323)·PR120(T-324)이 들어 있다. main push CI(python-package 48983523080·common frontend 48983523064·docs 48983523058)가 모두 success다. uv 0.11.21·python:3.13로 두 번 빌드해 바이트가 같았다(wheel `a798cbb5…b6e8`, sdist `669528b7…5d0e`).

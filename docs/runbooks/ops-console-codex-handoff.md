@@ -61,27 +61,19 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 | #122 | 화면 부품: 파이프라인 7종(개요·카탈로그·job·run 상세·실패 알림·스케줄 보드·데이터셋 신선도), `AllowedAction.dry_run`, ActionButton 스냅샷 잠금(T-323) |
 | #123 | dev9 묶음(병합 `16f3c426…`): 호출 로그 예외 격리(`record_call`·`record_error_count()`), URL 가림 구조 유지(공인 IP → `redacted.invalid`, 사설·기반 시설 IP 유지), LiveHub 원장 변경·seq 되감김 → 1012, `useOpsLive` 1012/1006 재연결(프레임 없으면 실패), 계약 이름 전부 `Ops*`(Breaking), `RequestLogMiddleware` route = `route_template(scope)`(FastAPI effective route + root_path). 적대 리뷰 2인 최종 PASS |
 | #128 | 릴리스 기록: **py 0.1.0.dev9**(태그 `py-v0.1.0.dev9`, 커밋 `16f3c426e2dacef901b9181ea3673dc2085b801b`, wheel sha256 `a798cbb5…b6e8`) + ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog(common-ref = #128 병합 커밋, CI artifact 16621478017 — 2027-01-11 만료, 소비자는 vendor). 소비자 이관은 CHANGELOG dev9 절 |
+| #129 | 운영 콘솔 후속(병합 `f874eaff…`). 들어간 것: 정상 취소 `run.cancel`(SAFE_TERMINATE)과 강제 종료(끝나지 않은 run), `run_allowed_actions`, `ActionStore.resolve_unknown`, `store_patch_sql`(**배포 전 필수**), purge 가드와 감사 trigger, 파이프라인 계약 `Ops*` 정본화, 상대 URL·키 가림, 호출 기록의 본문 완료 시점·취소 기록, UI(`FailureSignatureDetail`·step 필터·headingLevel·polling 전용·센서 범위·RunStrip 24px). 적대 리뷰 2인 최종 PASS |
+| 이 기록 PR | 릴리스: **py 0.1.0.dev10**(태그 `py-v0.1.0.dev10`, 커밋 `f874eaff1dcfaf83de19c7a1f7668450ad0258bf`, wheel sha256 `4a9dc662…269b`)과 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog. common-ref는 이 PR의 병합 커밋이고, CI artifact는 16625253641(2027-01-11 만료)이다 |
 
 ### 3.2 열린 PR — 이어서 할 일 (순서대로)
 
 1. #123 병합·dev9 통합 릴리스: **완료**(#128, 위 §3.1).
 2. #124(T-320a 종료 문서): **완료**(병합 `235f84f9`).
-3. **후속 PR #129** (`claude/ops-console-followup`, draft — 진행 상태는 PR 본문 "현재 상태 / 남은 일"), 끝나면 다음 릴리스(py 0.1.0.dev10 · ui 0.2.12):
-   - 정상 취소 `run.cancel`(Dagster SAFE_TERMINATE, tier 2) — 강제 종료 `run.force_terminate`(tier 3) 옆.
-   - `ActionStore`에 `unknown` 재조회 확정 전용 메서드(감사 모양이 recover와 구분).
-   - #122 잔여: run-strip 링크 히트 영역 ≥24px(패딩), job 키·code location 없는 센서의 조작 상태 공유 방지
-     (repository/location id로 범위, 없으면 사유와 함께 비활성), 개요·job 상세·run 이벤트의 TS 임시 타입을
-     Python 계약 모델로 옮기고 gen.ts 재생성.
-   - 실패 서명 상세 컴포넌트, `RunEventLog` 서버 step 필터, `RunDetail`·`JobDetail` heading level prop(기본 h2,
-     h1 고정 금지), `useOpsLive` 폴링 전용 모드.
-   - 가림: scheme 없는 상대 URL query(`/v1/x?key=…`), 키 이름 `authKey`·`certKey`·`accessKey`·`appKey` 추가
-     (`redaction.json` + TS 생성본 + 동등성 벡터).
-   - calllog: `wait_for` 타임아웃·run 종료로 취소된 호출도 기록, 본문 읽기 중 끊긴 다운로드가 200 성공으로 남지
-     않게(본문 완료 시점에 확정, 다운로드 시간 포함).
-   - purge 가드: 보존 기간을 넘겨 `in_progress`로 남은 `ops_action` 행이 그 표 purge 전체를 실패시키지 않게(먼저
-     `unknown`으로 확정 후 삭제).
-   - 문서: `ops-console.md`·§13.1 채택 체크리스트·CHANGELOG·`docs/architecture/consumers.md`를 앱 팀이 묻지 않고
-     채택할 수 있게 보완(아래 §5의 반복 리뷰 지적을 체크리스트 항목으로).
+3. 후속 PR #129와 dev10 릴리스는 **완료**됐다(위 §3.1).
+4. 남은 common 후보(작다, 필요할 때 연다):
+   - 경로 matrix 세션 ID(`;jsessionid=`·`;sid=`) 값 패턴
+   - `what?/v1/x?key=` 꼴 상대 URL(첫 `?` 앞에 `/`가 없는 토큰 안의 경로)
+   - 호출 기록: `send(stream=True)`로 받고 닫지 않은 응답(`weakref.finalize`)
+5. 다음은 앱 채택이다(§1·§2 각 앱 절): Map·PinVi·Concierge P1이 dev10·ui 0.2.12를 핀한다. 순서는 배포 전 `store_patch_sql` → 설계 §13.1 체크리스트 1~21.
 
 ### 3.3 설계상 남은 단계
 

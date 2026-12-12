@@ -29,6 +29,16 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| Map·PinVi·Concierge | 운영 콘솔 P1 핀을 dev10·ui 0.2.12로 올린다. 먼저 migration으로 `store_patch_sql(cfg)`를 실행한다(배포 전). 이어서 `run_allowed_actions`·`resolve_unknown`을 쓰고, 파이프라인 응답을 `Ops*` 모델로 바꾸고, 화면의 `headingLevel`을 맞춘다 | [CHANGELOG dev10 이관](../../CHANGELOG.md), [설계 §13.1](ops-console.md#131-앱-채택-체크리스트) 16~21 |
+| Geo | `force-cancel`(확인 1단계)를 정상 취소 `RunAction.CANCEL`(tier 2)로 바꾸고, 강제 종료는 tier 3로 둔다(P2 채택 때) | 같음 |
+| 호출 로그 사용 앱 전체 | 기록 시점이 응답 본문 끝으로 옮겨졌다. `send(stream=True)`로 받은 응답은 닫아야 기록된다. 가림 출력이 넓어졌다 | 같음 |
+
+dev10은 dev9 다음의 운영 콘솔 후속이다. 자산과 digest는 [py 0.1.0.dev10 릴리스 기록](../evidence/releases/py-0.1.0.dev10.md), UI는 [catalog 동결 기록](../evidence/releases/ops-console-ui-0.2.12-catalog.md)에 있다.
+
 ### 반영 현황 — 2026-12-12(py 0.1.0.dev9 · ui 0.2.11)
 
 | 소비자 | 대상 | 근거 |
