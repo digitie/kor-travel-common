@@ -17,7 +17,8 @@ import { JsonModal } from "./ops-json.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs, formatKst, toKstDate } from "./ops-time-format.js";
 import {
-  OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSection, OpsSourceNotice,
+  OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsHeadingBaseContext, OpsLink, OpsScreenFallback, OpsSection, OpsSourceNotice,
+  opsHeadingTag, type OpsHeadingLevel,
   codeLabel, formatCount, useSecondTicker, type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
 import type { OpsTone } from "./ops-status.js";
@@ -26,6 +27,7 @@ import { Label } from "./label.js";
 import { Switch } from "./switch.js";
 import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { cn } from "./utils.js";
 
 export type RunDetailLinks = {
@@ -52,6 +54,12 @@ export type RunEventLog = {
   onNext: (cursor: string) => void;
   errorsOnly: boolean;
   onErrorsOnlyChange: (errorsOnly: boolean) => void;
+  /**
+   * 서버 step 필터(`GET .../events?step_key=`). `onStepKeyChange`를 주면 step 선택이 보이고, 바꾸면 앱이 첫 쪽부터
+   * 다시 읽는다(화면 안 묶기와 달리 페이지 밖 이벤트까지 걸러진다). null은 전체.
+   */
+  stepKey?: string | null;
+  onStepKeyChange?: (stepKey: string | null) => void;
   pageSize?: number;
   onPageSize?: (size: number) => void;
   loading?: boolean;
@@ -74,6 +82,8 @@ export type RunDetailProps = OpsScreenStateProps & {
   snapshotVersion?: OpsSnapshotVersion;
   /** job_key → 사람이 읽는 이름. */
   jobLabel?: (jobKey: string) => string;
+  /** 화면 제목의 heading 수준(기본 2 — 앱 페이지가 h1을 가진다). 구역 제목은 한 단계씩 아래다. */
+  headingLevel?: OpsHeadingLevel;
   className?: string;
 };
 
@@ -453,9 +463,12 @@ const EVENT_COLUMNS: ColumnDef<OpsRunEvent>[] = [
 
 const RUN_LEVEL_STEP = "__run__";
 
-function EventLog({ events }: { events: RunEventLog }) {
+function EventLog({ events, stepKeys }: { events: RunEventLog; stepKeys: readonly string[] }) {
   const [grouped, setGrouped] = React.useState(false);
   const id = React.useId();
+  const GroupHeading = opsHeadingTag(React.useContext(OpsHeadingBaseContext) + 2);
+  const selectedStep = events.stepKey ?? null;
+  const stepOptions = selectedStep !== null && !stepKeys.includes(selectedStep) ? [...stepKeys, selectedStep] : stepKeys;
   const groups = React.useMemo(() => {
     const map = new Map<string, OpsRunEvent[]>();
     for (const item of events.items) {
@@ -482,6 +495,16 @@ function EventLog({ events }: { events: RunEventLog }) {
           <Switch id={`${id}-group`} checked={grouped} onCheckedChange={setGrouped} />
           <Label htmlFor={`${id}-group`}>step별로 묶기</Label>
         </span>
+        {events.onStepKeyChange && (
+          <span className="flex items-center gap-2" data-slot="run-detail-event-step-filter">
+            <Label htmlFor={`${id}-step`}>step</Label>
+            <NativeSelect id={`${id}-step`} size="sm" value={selectedStep ?? ""}
+              onChange={(event) => events.onStepKeyChange?.(event.target.value === "" ? null : event.target.value)}>
+              <NativeSelectOption value="">전체</NativeSelectOption>
+              {stepOptions.map((key) => <NativeSelectOption key={key} value={key}>{key}</NativeSelectOption>)}
+            </NativeSelect>
+          </span>
+        )}
       </div>
       {grouped && events.items.length > 0 ? (
         <div className="grid gap-3" data-slot="run-detail-event-groups">
@@ -489,7 +512,7 @@ function EventLog({ events }: { events: RunEventLog }) {
             const title = step === RUN_LEVEL_STEP ? "실행 전체" : `step ${step}`;
             return (
               <section key={step} aria-label={title} data-slot="run-detail-event-group" data-step={step === RUN_LEVEL_STEP ? undefined : step}>
-                <h3 className="mb-1 text-sm font-medium">{title} <span className="text-xs text-muted-foreground">{formatCount(items.length)}건</span></h3>
+                <GroupHeading className="mb-1 text-sm font-medium">{title} <span className="text-xs text-muted-foreground">{formatCount(items.length)}건</span></GroupHeading>
                 <VirtualTable {...tableProps} data={items} ariaLabel={`${title} 이벤트 표`} tableSlot="run-detail-event-table" />
               </section>
             );
@@ -505,7 +528,8 @@ function EventLog({ events }: { events: RunEventLog }) {
   );
 }
 
-export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, loading, error, onRetry, className }: RunDetailProps) {
+export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, headingLevel = 2, loading, error, onRetry, className }: RunDetailProps) {
+  const Title = opsHeadingTag(headingLevel);
   const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="run-detail" className={className}><OpsScreenFallback slot="run-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
@@ -515,11 +539,12 @@ export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, eve
   const running = ACTIVE_RUN.has(run.status) && run.ended_at === null;
   const metrics = renderLiveMetrics?.(run);
   return (
+    <OpsHeadingBaseContext.Provider value={headingLevel}>
     <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="run-detail" data-status={run.status} className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold">{jobLabel(run.job_key)}</h1>
+          <Title className="text-xl font-semibold">{jobLabel(run.job_key)}</Title>
           <OpsStatusBadge domain="run" value={run.status} />
           {data.stall?.suspected && <OpsStatusBadge domain="run" value="STALLED" />}
           <Button variant="outline" size="sm" className="ml-auto" onClick={() => setJsonOpen(true)}>JSON 보기</Button>
@@ -559,12 +584,13 @@ export function RunDetail({ actionStore, snapshotVersion, data, meta, stall, eve
 
       {events && (
         <OpsSection title="이벤트 로그" slot="run-detail-events">
-          <EventLog events={events} />
+          <EventLog events={events} stepKeys={data.steps.map((step) => step.step_key)} />
         </OpsSection>
       )}
 
       {jsonOpen && <JsonModal value={data} title="실행 상세 JSON" open onOpenChange={setJsonOpen} />}
     </div>
     </OpsActionStateProvider>
+    </OpsHeadingBaseContext.Provider>
   );
 }

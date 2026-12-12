@@ -235,16 +235,27 @@ export function OpsScreenFallback({ loading, error, onRetry, slot }: OpsScreenSt
 }
 
 /** 이름 있는 구역(제목 + 내용). 제목 수준은 화면이 정한다. */
-export function OpsSection({ title, slot, actions, children, className, headingLevel = 2 }: {
+export type OpsHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** 화면 제목의 heading 수준. 구역 제목은 이보다 한 단계 아래다(앱 페이지의 h1과 겹치지 않게). */
+export const OpsHeadingBaseContext = React.createContext<OpsHeadingLevel>(1);
+
+export function opsHeadingTag(level: number): "h1" | "h2" | "h3" | "h4" | "h5" | "h6" {
+  return `h${Math.min(6, Math.max(1, Math.trunc(level)))}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+}
+
+export function OpsSection({ title, slot, actions, children, className, headingLevel }: {
   title: string;
   slot: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
-  headingLevel?: 2 | 3;
+  /** 기본은 둘러싼 화면 제목(`OpsHeadingBaseContext`)보다 한 단계 아래. */
+  headingLevel?: OpsHeadingLevel;
 }) {
   const id = React.useId();
-  const Heading = headingLevel === 2 ? "h2" : "h3";
+  const base = React.useContext(OpsHeadingBaseContext);
+  const Heading = opsHeadingTag(headingLevel ?? base + 1);
   return (
     <section aria-labelledby={id} data-slot={slot} className={cn("grid gap-3 rounded-lg border border-kt-border p-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">

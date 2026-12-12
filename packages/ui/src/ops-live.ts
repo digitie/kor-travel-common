@@ -14,10 +14,14 @@ import { OpsLiveClient, type OpsLiveResume, type OpsLiveSubscription } from "./o
 import type { OpsLiveState } from "./ops-status.js";
 
 export type UseOpsLiveOptions = {
-  /** `wss://<API origin>{ops}/live` — 앱 API origin에 직접 붙는다(§5.1). */
-  url: string;
-  /** BFF·API에서 1회용 ticket을 받는다(`issueOpsTicket` 서버 쪽). 연결마다 부른다. */
-  getTicket: () => Promise<string>;
+  /**
+   * `websocket`(기본) 또는 `polling`(WS 없이 `poll`만 — 원장 구독만 받는다). 자세히는 `OpsLiveClientOptions.transport`.
+   */
+  transport?: "websocket" | "polling";
+  /** `wss://<API origin>{ops}/live` — 앱 API origin에 직접 붙는다(§5.1). WS일 때 필수. */
+  url?: string;
+  /** BFF·API에서 1회용 ticket을 받는다(`issueOpsTicket` 서버 쪽). 연결마다 부른다. WS일 때 필수. */
+  getTicket?: () => Promise<string>;
   subs: readonly OpsLiveSubscription[];
   onEvent: (name: string, event: OpsLiveEvent) => void;
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
@@ -36,13 +40,17 @@ export type UseOpsLiveResult = {
 const ACTIVITY_THROTTLE_MS = 1000;
 
 export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
-  const { url, subs, enabled = true } = options;
+  const { url, subs, enabled = true, transport = "websocket" } = options;
   const hasPoll = options.poll !== undefined;
+  const hasTicket = options.getTicket !== undefined;
   const [state, setState] = React.useState<OpsLiveState>("idle");
   const [lastEventAt, setLastEventAt] = React.useState<number | null>(null);
   const clientRef = React.useRef<OpsLiveClient | null>(null);
 
-  const getTicket = React.useEffectEvent(() => options.getTicket());
+  const getTicket = React.useEffectEvent(() => {
+    if (!options.getTicket) return Promise.reject(new Error("getTicket 없음"));
+    return options.getTicket();
+  });
   const onEvent = React.useEffectEvent((name: string, event: OpsLiveEvent) => options.onEvent(name, event));
   const onReset = React.useEffectEvent((name: string, reason: string, resume: OpsLiveResume) => options.onReset(name, reason, resume));
   const poll = React.useEffectEvent((param: string) => {
@@ -55,9 +63,10 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
     if (!enabled) return;
     let emittedAt = Number.NEGATIVE_INFINITY;
     const client = new OpsLiveClient({
+      transport,
       url,
       subs: readSubs(),
-      getTicket: () => getTicket(),
+      getTicket: hasTicket ? () => getTicket() : undefined,
       onEvent: (name, event) => onEvent(name, event),
       onReset: (name, reason, resume) => onReset(name, reason, resume),
       onStateChange: setState,
@@ -74,7 +83,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
       client.stop();
       if (clientRef.current === client) clientRef.current = null;
     };
-  }, [url, enabled, hasPoll]);
+  }, [url, enabled, hasPoll, hasTicket, transport]);
 
   const subsKey = JSON.stringify(subs.map((sub) => [sub.name, sub.topic, sub.filter ?? null, sub.durable ?? null, Boolean(sub.since)]));
   React.useEffect(() => {

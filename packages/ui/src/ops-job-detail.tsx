@@ -13,7 +13,8 @@ import { KstTime } from "./ops-time.js";
 import { formatDurationMs, formatKst } from "./ops-time-format.js";
 import { describeCron } from "./dagster-model.js";
 import {
-  OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsLink, OpsMeter, OpsScreenFallback, OpsSection,
+  OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsHeadingBaseContext, OpsLink, OpsMeter, OpsScreenFallback, OpsSection,
+  opsHeadingTag, type OpsHeadingLevel,
   OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, formatBytes, formatCount, formatRatio, type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
 import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
@@ -53,6 +54,8 @@ export type JobDetailProps = OpsScreenStateProps & {
   actionStore?: OpsActionStateStore;
   /** 스냅샷 토큰. 기본은 `meta.generated_at`. 바뀌면 동작 버튼의 반영 대기가 풀린다. 둘 다 없으면 잠그지 않는다. */
   snapshotVersion?: OpsSnapshotVersion;
+  /** 화면 제목의 heading 수준(기본 2 — 앱 페이지가 h1을 가진다). 구역 제목은 한 단계씩 아래다. */
+  headingLevel?: OpsHeadingLevel;
   className?: string;
 };
 
@@ -258,18 +261,20 @@ function AssetsSection({ assets, links }: { assets: OpsJobDetail["assets"]; link
   );
 }
 
-export function JobDetail({ actionStore, snapshotVersion, data, meta, runs, links, actions, loading, error, onRetry, className }: JobDetailProps) {
+export function JobDetail({ actionStore, snapshotVersion, data, meta, runs, links, actions, headingLevel = 2, loading, error, onRetry, className }: JobDetailProps) {
+  const Title = opsHeadingTag(headingLevel);
   const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="job-detail" className={className}><OpsScreenFallback slot="job-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
   const target: OpsActionTarget = { kind: "job", id: data.job_key };
   return (
+    <OpsHeadingBaseContext.Provider value={headingLevel}>
     <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
     <div data-slot="job-detail" className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold">{data.label || data.name}</h1>
+          <Title className="text-xl font-semibold">{data.label || data.name}</Title>
           <code className="text-xs text-muted-foreground">{data.job_key}</code>
           <Button variant="outline" size="sm" className="ml-auto" onClick={() => setJsonOpen(true)}>JSON 보기</Button>
         </div>
@@ -298,5 +303,6 @@ export function JobDetail({ actionStore, snapshotVersion, data, meta, runs, link
       {jsonOpen && <JsonModal value={data} title="job 상세 JSON" open onOpenChange={setJsonOpen} />}
     </div>
     </OpsActionStateProvider>
+    </OpsHeadingBaseContext.Provider>
   );
 }

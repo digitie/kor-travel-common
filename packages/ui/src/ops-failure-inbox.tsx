@@ -13,8 +13,8 @@ import { CursorPager } from "./ops-cursor-pager.js";
 import { FilterBar, type FilterValues } from "./ops-filter-bar.js";
 import { KstTime } from "./ops-time.js";
 import {
-  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenAction, OpsScreenFallback, OpsSourceNotice, codeLabel, formatCount, opsActionStateKey, opsEmptyMessage,
-  type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
+  OpsActionBar, OpsFacts, OpsGeneratedAt, OpsHeadingBaseContext, OpsLink, OpsScreenAction, OpsScreenFallback, OpsSection, OpsSourceNotice, codeLabel,
+  formatCount, opsActionStateKey, opsEmptyMessage, opsHeadingTag, type OpsActionHandlers, type OpsHeadingLevel, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
 import { OPS_FAILURE_REASON_LABELS } from "./ops-run-detail.js";
 import { Input } from "./input.js";
@@ -242,5 +242,83 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
       )}
     </div>
     </OpsActionStateProvider>
+  );
+}
+
+export type FailureSignatureDetailProps = OpsScreenStateProps & {
+  /** 서명 하나(`GET {ops}/failures/{signature}`의 `data` — 목록 항목과 같은 모양). */
+  data: OpsFailureSignature | null;
+  meta?: OpsMeta | null;
+  links?: FailureInboxLinks;
+  actions?: OpsActionHandlers;
+  actionStore?: OpsActionStateStore;
+  snapshotVersion?: OpsSnapshotVersion;
+  jobLabel?: (jobKey: string) => string;
+  /** 서명 아래에 앱이 붙이는 구역(같은 서명의 최근 실행 목록 등). */
+  children?: React.ReactNode;
+  /** 화면 제목의 heading 수준(기본 2). 구역 제목은 한 단계 아래다. */
+  headingLevel?: OpsHeadingLevel;
+  className?: string;
+};
+
+/**
+ * 실패 서명 하나의 상세(§4.6) — 원인 묘사·발생·영향 job·대표 message·확인/음소거·경보 전달·동작.
+ * 목록(`FailureInbox`)과 같은 동작 부품을 쓰므로 ack 메모·음소거 시간 초안과 진행 중 의도가 같은 저장소에 남는다.
+ */
+export function FailureSignatureDetail({ data, meta, links, actions, actionStore, snapshotVersion, jobLabel = identityLabel,
+  children, headingLevel = 2, loading, error, onRetry, className }: FailureSignatureDetailProps) {
+  if (!data) {
+    return <div data-slot="failure-signature-detail" className={className}><OpsScreenFallback slot="failure-signature-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
+  }
+  const Title = opsHeadingTag(headingLevel);
+  const facts: Array<readonly [string, React.ReactNode]> = [
+    ["실패 사유", codeLabel(OPS_FAILURE_REASON_LABELS, data.reason, "실패 사유")],
+    ["step", data.step_key ? <code>{data.step_key}</code> : null],
+    ["예외", data.error_class ? <code>{data.error_class}</code> : null],
+    ["SQLSTATE", data.sqlstate ? <code>{data.sqlstate}</code> : null],
+    ["상위 API", data.upstream ? <code>{data.upstream}</code> : null],
+    ["처음 발생", <KstTime key="first" value={data.first_seen_at} relative />],
+    ["마지막 발생", <KstTime key="last" value={data.last_seen_at} relative />],
+    ["발생 횟수", `24시간 ${formatCount(data.count_24h)} · 전체 ${formatCount(data.count_total)}`],
+    ["마지막 실행", data.last_run_id ? <OpsLink href={links?.run?.(data.last_run_id)} className="font-mono">{data.last_run_id}</OpsLink> : null],
+  ];
+  return (
+    <OpsHeadingBaseContext.Provider value={headingLevel}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
+    <div data-slot="failure-signature-detail" data-state={data.state} className={cn("grid gap-4", className)}>
+      <header className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Title className="font-mono text-lg font-semibold break-all">{data.signature}</Title>
+          <OpsStatusBadge domain="alert" value={data.state} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <OpsSourceNotice meta={meta} />
+          <OpsGeneratedAt meta={meta} />
+        </div>
+      </header>
+      <OpsSection title="원인" slot="failure-signature-cause">
+        <OpsFacts items={facts} />
+        {data.sample_message
+          ? <pre data-slot="failure-signature-sample" className="max-h-60 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap">{data.sample_message}</pre>
+          : null}
+      </OpsSection>
+      <OpsSection title="영향 job" slot="failure-signature-jobs">
+        {data.job_keys.length
+          ? <ul className="grid gap-1 text-sm">{data.job_keys.map((key) => <li key={key}><OpsLink href={links?.job?.(key)}>{jobLabel(key)}</OpsLink></li>)}</ul>
+          : <p className="text-sm text-muted-foreground">영향 job이 없습니다.</p>}
+      </OpsSection>
+      <OpsSection title="확인·경보" slot="failure-signature-alert">
+        <OpsFacts items={[
+          ["확인", data.ack ? <span key="ack">{data.ack.by} · <KstTime value={data.ack.at} relative /></span> : null],
+          ["확인 메모", data.ack?.memo ? <span key="memo" className="whitespace-pre-wrap">{data.ack.memo}</span> : null],
+          ["음소거", data.mute_until ? <span key="mute">~ <KstTime value={data.mute_until} /></span> : null],
+          ["경보 전달", <Delivery key="delivery" item={data} />],
+        ]} />
+        <SignatureActions item={data} handlers={actions} />
+      </OpsSection>
+      {children}
+    </div>
+    </OpsActionStateProvider>
+    </OpsHeadingBaseContext.Provider>
   );
 }

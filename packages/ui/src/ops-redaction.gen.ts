@@ -159,5 +159,5 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     "172.16.0.0/12",
     "192.168.0.0/16"
   ],
-  "relative_url_pattern": "(?<![A-Za-z0-9_.~%:/-])/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*\\?[^\\s\\\"'<>]+"
+  "relative_url_pattern": "(?<![A-Za-z0-9_.~%:/-])/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*\\?[^\\s\"'<>]+"
 };
