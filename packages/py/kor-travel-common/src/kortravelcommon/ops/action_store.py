@@ -24,6 +24,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 import uuid
@@ -40,7 +42,13 @@ from .redaction import redact_text, redact_value
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-__all__ = ["REPLAY_HEADERS", "ActionBegin", "ActionRecord", "ActionStore"]
+__all__ = [
+    "REPLAY_HEADERS",
+    "ActionBegin",
+    "ActionRecord",
+    "ActionStore",
+    "params_need_operator",
+]
 
 REPLAY_HEADERS = {"Idempotency-Replayed": "true"}
 _STATUS = {"accepted": {200, 202}, "unchanged": {200}, "blocked": {409}, "unknown": {202}}
@@ -87,6 +95,12 @@ class ActionBegin:
     token: str | None = None
 
 
+def params_need_operator(record: ActionRecord) -> bool:
+    """저장된 `params`에 가림 표식이 있으면 재전송할 수 없다 — 앱은 recover에서
+    `blocked`(`RECOVERY_NEEDS_OPERATOR`)로 답한다(가린 값을 그대로 다시 보내지 않는다)."""
+    return "[REDACTED" in json.dumps(record.params, ensure_ascii=False)
+
+
 def _json(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
 
@@ -98,9 +112,21 @@ def _record(row: Any) -> ActionRecord:
 
 
 class ActionStore:
-    def __init__(self, engine: AsyncEngine, cfg: LedgerConfig, *, lease_seconds: int = 60) -> None:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        cfg: LedgerConfig,
+        *,
+        fingerprint_key: bytes,
+        lease_seconds: int = 60,
+    ) -> None:
+        """`fingerprint_key`: 본문 지문 HMAC 키(앱 비밀, 32바이트 이상) — 같은 키·다른 본문을
+        정확히 가리면서 비밀이 섞인 원문의 추측 가능한 해시를 남기지 않는다."""
         if lease_seconds <= 0:
             raise ValueError("lease_seconds는 양수다.")
+        if len(fingerprint_key) < 32:
+            raise ValueError("fingerprint_key는 32바이트 이상이어야 한다.")
+        self.fingerprint_key = bytes(fingerprint_key)
         self.engine = engine
         self.cfg = cfg
         self.table = cfg.q("ops_action")
@@ -127,8 +153,9 @@ class ActionStore:
         from sqlalchemy import text
 
         target = body.get("target") or {}
-        # 지문은 가린 본문으로 — 비밀이 섞인 원문의 해시를 남기지 않는다.
-        fingerprint = request_fingerprint(redact_value(dict(body)))
+        fingerprint = hmac.new(
+            self.fingerprint_key, request_fingerprint(body).encode("ascii"), hashlib.sha256
+        ).hexdigest()
         reason = body.get("reason")
         params_in = body.get("params") if isinstance(body.get("params"), Mapping) else {}
         token = str(uuid.uuid4())
@@ -334,7 +361,10 @@ class ActionStore:
     ) -> str | None:
         """`unknown`을 새 시도(새 토큰·lease)로 연다. 토큰을 돌려주고, 아니면 None.
 
-        재전송에 필요한 원래 요청은 `get()`의 `params`·`dry_run`(가린 값)에 있다.
+        재전송에 필요한 원래 요청은 `get()`의 `params`·`dry_run`(가린 값)에 있다. 가림 표식이
+        있으면(`params_need_operator`) 재전송하지 말고 `blocked`(`RECOVERY_NEEDS_OPERATOR`)로
+        답한다. 첫 시도가 lease 만료 뒤 `rejected`로 끝나면 행은 `unknown`으로 남는다(실행 여부를
+        모르므로 보수적으로 — recover 전 역할 재확인이 막는다).
         """
         from sqlalchemy import text
 

@@ -292,8 +292,12 @@ class QueueCallSink:
                 self._wake.set()
             try:
                 await asyncio.wait_for(task, timeout=timeout)
-            except (TimeoutError, asyncio.CancelledError):
+            except TimeoutError:
                 pass
+            except asyncio.CancelledError:
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
+                    raise  # stop을 부른 쪽이 취소됐다 — 취소를 삼키지 않는다
         await self.flush()
 
     async def flush(self) -> None:
@@ -322,11 +326,12 @@ class QueueCallSink:
             self.dropped += 1
             logger.warning("기록 1건을 버림", exc_info=True)
             return
-        for record in records:
+        for index, record in enumerate(records):
             try:
                 await self._writer([record])
                 self.written += 1
             except asyncio.CancelledError:
+                self._queue.extendleft(reversed(records[index:]))
                 raise
             except Exception:
                 self.dropped += 1

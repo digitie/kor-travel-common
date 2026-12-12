@@ -904,7 +904,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 | 단계 | 범위 | 담당 | 수용 기준(요지) |
 |---|---|---|---|
-| P0 공용 프리미티브 | common py `ops` extra(모델·cursor 코덱·원장 DDL·tailer·WS 라우터·ticket(ADR-015 별도 task)·signature·redaction·actions 골격·calllog·purge), ui 계약 타입·레지스트리·`useOpsLive`·`ActionButton`·`JsonModal` | 이 저장소 | 단위 시험(순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터), 동시 commit 역전·긴 transaction·savepoint rollback·REPEATABLE READ 생산자·RR 생산자 + 같은 `dedupe_key`·458형 deferred 잠금과의 교착·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험, **원장 잠금 보유·대기 p99·WAL fsync p99·브리지 catch-up 500 이벤트의 subtransaction 수·tail 조회 비용·브리지 GraphQL 비용 실측 기록**, 2인 리뷰 |
+| P0 공용 프리미티브 | common py `ops` extra(모델·cursor 코덱·원장 DDL·tailer·WS 라우터·ticket(ADR-015 프리미티브 — T-320에 포함, §5.2-7 예외)·signature·redaction·actions 골격·calllog·purge), ui 계약 타입·레지스트리·`useOpsLive`·`ActionButton`·`JsonModal` | 이 저장소 | 단위 시험(순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터), 동시 commit 역전·긴 transaction·savepoint rollback·REPEATABLE READ 생산자·RR 생산자 + 같은 `dedupe_key`·458형 deferred 잠금과의 교착·삭제 중 재전송을 실제 PostgreSQL로 재현하는 통합 시험, **원장 잠금 보유·대기 p99·WAL fsync p99·브리지 catch-up 500 이벤트의 subtransaction 수·tail 조회 비용·브리지 GraphQL 비용 실측 기록**, 2인 리뷰 |
 | P1 Map | 기존 `/v1/ops/live` 교체(연결별 폴링 → 원장 tail, 재개·lease), 458 topic revision을 원장 이벤트로 대체하고 458 퇴역(ADR-065 receipt 재설계 포함), Dagster 브리지(`record_dagster_run_failure` sensor 대체), 실행 상세·실패 알림·로그 화면, 로그 cursor S3 | Map | 기존 topic 기능 회귀 없음, Dagster 실패가 WS로 온다, 라이브 e2e |
 | P1 PinVi | request timeline·debug logs·api_call_logging을 §9 레코드로, 공용 화면 채택 | PinVi | 타임라인이 PinVi → Map 호출을 잇는다 |
 | P2 Geo·Transport·Weather | 각 저장소의 Dagster 운영 화면·프록시를 공용 계약으로 | 다른 에이전트 | 아래 체크리스트 |

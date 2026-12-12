@@ -22,6 +22,10 @@ STORE_TABLES = ("ops_action", "ops_log", "ops_request_log", "ops_call_log")
 
 
 def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
+    """runtime 역할과 정비 역할은 겹치면 안 된다(감사 행 보호가 정비 역할 예외로 풀린다)."""
+    overlap = set(cfg.runtime_roles) & set(cfg.maintenance_roles)
+    if overlap:
+        raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
     s = cfg.schema
     maint_check = " OR ".join(
         f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
@@ -66,17 +70,28 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
 SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    IF OLD.state = 'in_progress' AND OLD.attempt = 1 THEN
+    -- 첫 시도의 진행 중 거절만(lease 안 — 만료된 시도는 효과가 있었을 수 있다)
+    IF OLD.state = 'in_progress' AND OLD.attempt = 1 AND OLD.lease_until >= pg_catalog.now() THEN
       RETURN OLD;
     END IF;
-    IF OLD.state = 'done' AND ({maint_check}) THEN
+    IF OLD.state = 'done' AND (({maint_check}) OR pg_catalog.pg_has_role(
+         current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID),
+         'MEMBER')) THEN
       RETURN OLD;  -- 보존 삭제(purge_older_than)는 정비 역할만
     END IF;
     RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF (OLD.state = 'in_progress' AND NEW.state IN ('in_progress', 'done'))
-     OR (OLD.state = 'done' AND OLD.result = 'unknown') THEN
+  -- 같은 시도 안의 전이(renew·완료·lease 만료 확정·같은 시도의 늦은 확정): 시도·토큰 고정
+  IF NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
+     AND ((OLD.state = 'in_progress' AND NEW.state IN ('in_progress', 'done'))
+          OR (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done')) THEN
+    RETURN NEW;
+  END IF;
+  -- recover: unknown → 새 시도(시도 +1, 새 토큰)
+  IF OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'in_progress'
+     AND NEW.attempt = OLD.attempt + 1
+     AND NEW.attempt_token IS DISTINCT FROM OLD.attempt_token THEN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'ops_action: 허용되지 않는 상태 전이 % → %', OLD.state, NEW.state
