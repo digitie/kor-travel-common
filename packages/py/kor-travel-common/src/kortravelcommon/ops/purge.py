@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""운영 표 보존 삭제(설계 §11) — 짧은 transaction으로 나눠 긴 잠금을 만들지 않는다.
+
+`ops_event`(원장)는 이 함수가 아니라 `events.purge_ledger`(seq 기준)만 쓴다.
+"""
+
+from __future__ import annotations
+
+import time
+from datetime import timedelta
+from typing import TYPE_CHECKING
+
+from .events import _ident
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+__all__ = ["purge_older_than"]
+
+
+async def purge_older_than(
+    engine: AsyncEngine,
+    table: str,
+    ts_column: str,
+    keep: timedelta,
+    *,
+    batch: int = 5000,
+    budget_seconds: float | None = None,
+) -> int:
+    """`ts_column < now() - keep`인 행을 `batch`행씩 지운다. 지운 행 수를 돌려준다.
+
+    `table`은 `schema.table`(소문자 식별자). 예산을 넘기면 남은 행은 다음 호출이 지운다.
+    """
+    from sqlalchemy import text
+
+    schema, sep, name = table.partition(".")
+    if not sep:
+        raise ValueError("table은 schema.table 형식이어야 합니다.")
+    if name == "ops_event":
+        raise ValueError("ops_event는 purge_ledger(seq 기준)로만 지운다.")
+    qualified = f"{_ident(schema, '스키마')}.{_ident(name, '표')}"
+    column = _ident(ts_column, "열")
+    if type(batch) is not int or batch <= 0:
+        raise ValueError("batch는 양의 정수여야 합니다.")
+    sql = text(
+        f"DELETE FROM {qualified} WHERE ctid = ANY(ARRAY("
+        f"SELECT ctid FROM {qualified} WHERE {column} < now() - make_interval(secs => :k) "
+        "LIMIT :b))"
+    )
+    deadline = None if budget_seconds is None else time.monotonic() + budget_seconds
+    total = 0
+    while deadline is None or time.monotonic() < deadline:
+        async with engine.begin() as conn:
+            n = (await conn.execute(sql, {"k": keep.total_seconds(), "b": batch})).rowcount
+        total += n
+        if n < batch:
+            break
+    return total

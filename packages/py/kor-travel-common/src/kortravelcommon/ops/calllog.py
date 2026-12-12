@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""아웃바운드 호출 로그(설계 §9.4, ADR-023 결정 4) — 관측만, 손실 허용.
+
+- `instrument(client, target=..., sink=...)`: 일반 httpx client에 event hook을 단다(응답을 받은
+  호출을 기록). 응답 없이 끝난 호출(timeout·연결 실패)까지 남기려면 client를 만들 때
+  `CallLogTransport`/`AsyncCallLogTransport`로 감싼다(두 경로의 기록 모양은 같다).
+- `kortravelcommon.http.bounded_request`는 hook 금지를 유지하고 `sink=` 인자로 같은 기록을
+  낸다(소유자 결정 Q7 A안). hook이 달린 client는 `bounded_request`가 거절한다.
+- `QueueCallSink`: 프로세스별 메모리 큐(상한 1024·batch 100·0.25초 flush·일시 오류 1회
+  재시도). 넘치거나 DB가 실패하면 버리고 `dropped`로 센다 — 업무 호출을 느리게 하거나 실패시키지
+  않는다. 재시도·circuit·timeout 정책은 넣지 않는다(ADR-020 #11).
+
+본문은 저장하지 않는다. URL은 `ops.redaction`으로 가린 뒤 기록한다. 상관 키는 contextvar
+(`request_id`·`run_id`·`step_key`)에서 읽는다. PinVi `api_call_logging`은 라이선스 gate(B1) 때문에
+이식하지 않았고 설계 §9.4의 동작 명세로 새로 작성했다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import contextvars
+import logging
+import time
+import uuid
+from collections import deque
+from collections.abc import Awaitable, Callable, Iterator
+from datetime import datetime, timedelta, timezone
+from typing import Any, Protocol
+
+import httpx
+
+from .redaction import redact_url
+
+__all__ = [
+    "AsyncCallLogTransport",
+    "CallLogTransport",
+    "CallSink",
+    "QueueCallSink",
+    "bind_call_context",
+    "build_call_record",
+    "instrument",
+    "request_id_var",
+    "run_id_var",
+    "step_key_var",
+]
+
+logger = logging.getLogger("kortravelcommon.ops.calllog")
+
+request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "kt_ops_request_id", default=None
+)
+run_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "kt_ops_run_id", default=None
+)
+step_key_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "kt_ops_step_key", default=None
+)
+
+
+@contextlib.contextmanager
+def bind_call_context(
+    *, request_id: str | None = None, run_id: str | None = None, step_key: str | None = None
+) -> Iterator[None]:
+    """이 블록 안의 호출 기록에 상관 키를 단다(Dagster 자원·요청 미들웨어가 부른다)."""
+    tokens = [
+        (var, var.set(value))
+        for var, value in (
+            (request_id_var, request_id),
+            (run_id_var, run_id),
+            (step_key_var, step_key),
+        )
+        if value is not None
+    ]
+    try:
+        yield
+    finally:
+        for var, token in reversed(tokens):
+            var.reset(token)
+
+
+class CallSink(Protocol):
+    def submit(self, record: dict[str, Any]) -> None:
+        """기록 하나를 넘긴다. 막지 않고, 실패를 호출자에게 올리지 않는다."""
+
+
+_KST = timezone(timedelta(hours=9), "KST")
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, _KST).isoformat(timespec="milliseconds")
+
+
+def build_call_record(
+    *,
+    target: str,
+    method: str,
+    url: str,
+    started: float,
+    ended: float,
+    status: int | None = None,
+    bytes_in: int | None = None,
+    error: BaseException | None = None,
+    operation: str | None = None,
+    result_code: str | None = None,
+    attempt: int = 1,
+) -> dict[str, Any]:
+    """`ops_call_log` 한 행(설계 §9.2, `models.CallRecord`와 같은 모양)."""
+    return {
+        "call_id": "c_" + uuid.uuid4().hex,
+        "direction": "outbound",
+        "request_id": request_id_var.get(),
+        "run_id": run_id_var.get(),
+        "step_key": step_key_var.get(),
+        "target": target,
+        "operation": operation,
+        "method": method.upper(),
+        "url": redact_url(url),
+        "status": status,
+        "result_code": result_code,
+        "duration_ms": max(0, int((ended - started) * 1000)),
+        "bytes_in": bytes_in,
+        "attempt": attempt,
+        "error_class": None if error is None else _error_class(error),
+        "started_at": _iso(started),
+        "ended_at": _iso(ended),
+    }
+
+
+def _error_class(error: BaseException) -> str:
+    return f"{type(error).__module__}.{type(error).__qualname__}"
+
+
+def _safe_submit(sink: CallSink, record: dict[str, Any]) -> None:
+    try:
+        sink.submit(record)
+    except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다
+        logger.debug("호출 기록 제출 실패", exc_info=True)
+
+
+def _content_length(headers: Any) -> int | None:
+    value = headers.get("content-length")
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def instrument(
+    client: Any,
+    *,
+    target: str,
+    sink: CallSink,
+    operation_of: Callable[[Any], str | None] | None = None,
+) -> Any:
+    """`httpx.Client`·`AsyncClient`에 request·response hook을 단다(같은 client를 돌려준다).
+
+    응답 본문을 읽지 않는다(`bytes_in`은 `Content-Length`). 응답 없는 실패는 transport 래퍼를 쓴다.
+    """
+    is_async = isinstance(client, httpx.AsyncClient)
+
+    def on_request(request: httpx.Request) -> None:
+        request.extensions["kt_call_started"] = time.time()
+
+    def on_response(response: httpx.Response) -> None:
+        request = response.request
+        started = request.extensions.get("kt_call_started", time.time())
+        _safe_submit(
+            sink,
+            build_call_record(
+                target=target,
+                method=request.method,
+                url=str(request.url),
+                started=started,
+                ended=time.time(),
+                status=response.status_code,
+                bytes_in=_content_length(response.headers),
+                operation=operation_of(request) if operation_of else None,
+            ),
+        )
+
+    if is_async:
+
+        async def a_request(request: httpx.Request) -> None:
+            on_request(request)
+
+        async def a_response(response: httpx.Response) -> None:
+            on_response(response)
+
+        client.event_hooks["request"].append(a_request)
+        client.event_hooks["response"].append(a_response)
+    else:
+        client.event_hooks["request"].append(on_request)
+        client.event_hooks["response"].append(on_response)
+    return client
+
+
+class _TransportMixin:
+    def __init__(
+        self,
+        inner: Any,
+        *,
+        target: str,
+        sink: CallSink,
+        operation_of: Callable[[Any], str | None] | None = None,
+    ) -> None:
+        self._inner = inner
+        self._target = target
+        self._sink = sink
+        self._operation_of = operation_of
+
+    def _record(
+        self, request: Any, started: float, response: Any = None, error: Any = None
+    ) -> None:
+        _safe_submit(
+            self._sink,
+            build_call_record(
+                target=self._target,
+                method=request.method,
+                url=str(request.url),
+                started=started,
+                ended=time.time(),
+                status=None if response is None else response.status_code,
+                bytes_in=None if response is None else _content_length(response.headers),
+                error=error,
+                operation=self._operation_of(request) if self._operation_of else None,
+            ),
+        )
+
+
+class CallLogTransport(_TransportMixin, httpx.BaseTransport):
+    """응답 없는 실패(timeout 등)까지 기록하는 동기 transport 래퍼."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        started = time.time()
+        try:
+            response = self._inner.handle_request(request)
+        except Exception as exc:
+            self._record(request, started, error=exc)
+            raise
+        self._record(request, started, response=response)
+        return response
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+class AsyncCallLogTransport(_TransportMixin, httpx.AsyncBaseTransport):
+    """응답 없는 실패(timeout 등)까지 기록하는 비동기 transport 래퍼."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        started = time.time()
+        try:
+            response = await self._inner.handle_async_request(request)
+        except Exception as exc:
+            self._record(request, started, error=exc)
+            raise
+        self._record(request, started, response=response)
+        return response
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+class QueueCallSink:
+    """손실 허용 비동기 배치 싱크. `writer(records)`가 앱 DB에 INSERT한다(앱 소유)."""
+
+    def __init__(
+        self,
+        writer: Callable[[list[dict[str, Any]]], Awaitable[None]],
+        *,
+        max_queue: int = 1024,
+        batch: int = 100,
+        flush_seconds: float = 0.25,
+    ) -> None:
+        self._writer = writer
+        self._queue: deque[dict[str, Any]] = deque()
+        self._max = max_queue
+        self._batch = batch
+        self._flush = flush_seconds
+        self._wake: asyncio.Event | None = None
+        self._task: asyncio.Task[None] | None = None
+        self.dropped = 0
+        self.written = 0
+
+    def submit(self, record: dict[str, Any]) -> None:
+        if len(self._queue) >= self._max:
+            self.dropped += 1
+            return
+        self._queue.append(record)
+        if self._wake is not None and len(self._queue) >= self._batch:
+            self._wake.set()
+
+    def start(self) -> None:
+        if self._task is None:
+            self._wake = asyncio.Event()
+            self._task = asyncio.create_task(self._run(), name="kt-ops-calllog")
+
+    async def stop(self) -> None:
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        await self.flush()
+
+    async def flush(self) -> None:
+        while self._queue:
+            records = [self._queue.popleft() for _ in range(min(self._batch, len(self._queue)))]
+            for attempt in range(2):
+                try:
+                    await self._writer(records)
+                    self.written += len(records)
+                    break
+                except Exception:
+                    if attempt == 1:
+                        self.dropped += len(records)
+                        logger.warning("호출 기록 %d건을 버림", len(records), exc_info=True)
+
+    async def _run(self) -> None:
+        assert self._wake is not None
+        while True:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), timeout=self._flush)
+            self._wake.clear()
+            await self.flush()

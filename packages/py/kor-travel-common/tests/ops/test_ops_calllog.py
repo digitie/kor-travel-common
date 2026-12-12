@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""호출 로그 훅·transport 래퍼·`bounded_request(sink=)`·손실 허용 큐 시험."""
+
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+import pytest
+
+from kortravelcommon.http import BoundedResponseError, bounded_request
+from kortravelcommon.ops.calllog import (
+    AsyncCallLogTransport,
+    CallLogTransport,
+    QueueCallSink,
+    bind_call_context,
+    instrument,
+)
+
+pytestmark = pytest.mark.anyio
+
+
+class ListSink:
+    def __init__(self) -> None:
+        self.records: list[dict] = []
+
+    def submit(self, record: dict) -> None:
+        self.records.append(record)
+
+
+class BrokenSink:
+    def submit(self, record: dict) -> None:
+        raise RuntimeError("sink down")
+
+
+def _handler(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/boom":
+        raise httpx.ConnectTimeout("timeout", request=request)
+    return httpx.Response(429 if request.url.path == "/quota" else 200, content=b"abcd")
+
+
+def test_instrument_sync_records_response_with_redacted_url() -> None:
+    sink = ListSink()
+    client = instrument(
+        httpx.Client(transport=httpx.MockTransport(_handler)),
+        target="data-go-kr", sink=sink, operation_of=lambda r: r.url.path.strip("/"),
+    )
+    with bind_call_context(request_id="req-1", run_id="run-1", step_key="fetch"):
+        client.get("https://apis.test/quota?serviceKey=SECRET&nx=60")
+    client.get("https://apis.test/ok")
+    first, second = sink.records
+    assert first["status"] == 429 and first["target"] == "data-go-kr"
+    assert first["operation"] == "quota" and first["bytes_in"] == 4
+    assert "SECRET" not in first["url"] and "serviceKey=[REDACTED]" in first["url"]
+    assert (first["request_id"], first["run_id"], first["step_key"]) == ("req-1", "run-1", "fetch")
+    assert second["request_id"] is None  # contextvar가 블록 밖에서 되돌아간다
+    assert first["started_at"].endswith("+09:00") and first["call_id"].startswith("c_")
+
+
+async def test_instrument_async_and_broken_sink_never_fails_call() -> None:
+    sink = ListSink()
+    client = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                        target="t", sink=sink)
+    r = await client.get("https://h.test/ok")
+    assert r.status_code == 200 and sink.records[0]["status"] == 200
+    broken = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                        target="t", sink=BrokenSink())
+    assert (await broken.get("https://h.test/ok")).status_code == 200
+
+
+async def test_transport_wrappers_record_failures_without_response() -> None:
+    sink = ListSink()
+    sync = httpx.Client(transport=CallLogTransport(httpx.MockTransport(_handler), target="t",
+                                                   sink=sink))
+    with pytest.raises(httpx.ConnectTimeout):
+        sync.get("https://h.test/boom?token=abc")
+    rec = sink.records[-1]
+    assert rec["status"] is None and rec["error_class"] == "httpx.ConnectTimeout"
+    assert "abc" not in rec["url"]
+    client = httpx.AsyncClient(
+        transport=AsyncCallLogTransport(httpx.MockTransport(_handler), target="t", sink=sink)
+    )
+    assert (await client.get("https://h.test/ok")).status_code == 200
+    assert sink.records[-1]["status"] == 200
+
+
+async def test_bounded_request_sink_keeps_hook_ban() -> None:
+    sink = ListSink()
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    r = await bounded_request(client, "GET", "https://h.test/ok?key=VW", sink=sink,
+                              call_target="vworld", call_operation="search")
+    assert r.content == b"abcd"
+    assert sink.records[-1]["bytes_in"] == 4 and sink.records[-1]["operation"] == "search"
+    assert "VW" not in sink.records[-1]["url"]
+    with pytest.raises(httpx.ConnectTimeout):
+        await bounded_request(client, "GET", "https://h.test/boom", sink=sink, call_target="v")
+    assert sink.records[-1]["error_class"] == "httpx.ConnectTimeout"
+    with pytest.raises(ValueError):
+        await bounded_request(client, "GET", "https://h.test/ok", sink=sink)
+    hooked = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                        target="t", sink=sink)
+    with pytest.raises(BoundedResponseError):  # Q7 A안: hook 금지 유지
+        await bounded_request(hooked, "GET", "https://h.test/ok")
+
+
+async def test_queue_sink_drops_on_overflow_and_retries_once() -> None:
+    written: list[list[dict]] = []
+    calls = {"n": 0}
+
+    async def flaky(records: list[dict]) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("일시 오류")
+        written.append(records)
+
+    sink = QueueCallSink(flaky, max_queue=5, batch=2, flush_seconds=0.01)
+    for i in range(7):
+        sink.submit({"i": i})
+    assert sink.dropped == 2
+    sink.start()
+    await asyncio.sleep(0.1)
+    await sink.stop()
+    assert [r["i"] for batch in written for r in batch] == [0, 1, 2, 3, 4]
+    assert sink.written == 5
+
+    async def down(records: list[dict]) -> None:
+        raise RuntimeError("DB down")
+
+    dead = QueueCallSink(down, batch=10)
+    dead.submit({"i": 1})
+    await dead.flush()
+    assert dead.dropped == 1 and dead.written == 0

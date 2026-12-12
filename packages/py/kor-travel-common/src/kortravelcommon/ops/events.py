@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -44,6 +44,7 @@ __all__ = [
     "LedgerConfig",
     "MAX_EVENT_DATA_BYTES",
     "emit_event",
+    "emit_events",
     "ledger_downgrade_sql",
     "ledger_upgrade_sql",
     "purge_ledger",
@@ -348,6 +349,28 @@ def ledger_downgrade_sql(cfg: LedgerConfig) -> list[str]:
 
 
 # 런타임 도우미(SQLAlchemy async) ----------------------------------------------
+def _emit_sql(schema: str) -> str:
+    return (
+        f"SELECT {_ident(schema, '스키마')}.emit_event("
+        ":topic, :key, :kind, CAST(:data AS jsonb), :dedupe_key, :data_ref)"
+    )
+
+
+def _emit_params(event: Mapping[str, Any], redactor: Redactor) -> dict[str, Any]:
+    import json
+
+    return {
+        "topic": event["topic"],
+        "key": event["key"],
+        "kind": event["kind"],
+        "data": json.dumps(
+            redactor.redact_value(event["data"]), ensure_ascii=False, separators=(",", ":")
+        ),
+        "dedupe_key": event.get("dedupe_key"),
+        "data_ref": event.get("data_ref"),
+    }
+
+
 async def emit_event(
     conn: AsyncConnection,
     schema: str,
@@ -361,27 +384,35 @@ async def emit_event(
     redactor: Redactor | None = None,
 ) -> None:
     """도메인 변경과 **같은 transaction**에서 부른다. `data`는 저장 전에 가린다(§10)."""
-    import json
+    await emit_events(
+        conn,
+        schema,
+        [{"topic": topic, "key": key, "kind": kind, "data": data, "dedupe_key": dedupe_key,
+          "data_ref": data_ref}],
+        redactor=redactor,
+    )
 
+
+async def emit_events(
+    conn: AsyncConnection,
+    schema: str,
+    events: Sequence[Mapping[str, Any]],
+    *,
+    redactor: Redactor | None = None,
+) -> None:
+    """여러 이벤트를 한 번의 executemany로 낸다(같은 transaction, emit 순서 = seq 순서).
+
+    각 항목은 `topic`·`key`·`kind`·`data`와 선택 `dedupe_key`·`data_ref`를 가진다.
+    """
     from sqlalchemy import text
 
     from .redaction import default_redactor
 
-    redacted = (redactor or default_redactor()).redact_value(data)
-    await conn.execute(
-        text(
-            f"SELECT {_ident(schema, '스키마')}.emit_event("
-            ":topic, :key, :kind, CAST(:data AS jsonb), :dedupe_key, :data_ref)"
-        ),
-        {
-            "topic": topic,
-            "key": key,
-            "kind": kind,
-            "data": json.dumps(redacted, ensure_ascii=False, separators=(",", ":")),
-            "dedupe_key": dedupe_key,
-            "data_ref": data_ref,
-        },
-    )
+    if not events:
+        return
+    r = redactor or default_redactor()
+    params = [_emit_params(e, r) for e in events]
+    await conn.execute(text(_emit_sql(schema)), params if len(params) > 1 else params[0])
 
 
 async def read_watermark(conn: AsyncConnection, schema: str) -> tuple[int, str]:

@@ -1,0 +1,632 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""Dagster 브리지(설계 §6.1, ADR-022 결정 7) — 앱 코드 위치의 run·step 변화를 원장 이벤트로.
+
+- **leader**: API 프로세스들이 pooler를 거치지 않는 전용 연결에서 두 정수 형식
+  `pg_try_advisory_lock(namespace_key, bridge_key)`를 시도한다. 잡은 프로세스는
+  `ops_bridge_state.epoch`를 1 올리고 기억한다. 매 주기 시작에 자기 backend가 그 잠금을 아직
+  쥐었는지(`pg_locks`) 확인하고 아니면 내려놓는다.
+- **fencing**: 한 주기의 모든 쓰기(이벤트 emit·`ops_bridge_run`·cursor 전진·앱 콜백)는 한
+  transaction이고, 그 안의 첫 문장 `UPDATE ops_bridge_state … WHERE epoch = $mine`이 1행을
+  갱신하지 못하면 rollback한다. 잠금을 잃은 옛 leader는 상태를 되돌리거나 이벤트를 쓰지 못한다.
+- **겹쳐 읽기**: Dagster `updateTime`·event log storage id도 할당 순서이지 commit 순서가 아니다.
+  `updatedAfter = 마지막 값 − 30초`, `afterCursor = 마지막 storage id − 200`으로 겹쳐 읽고
+  `dedupe_key`로 흡수한다. GraphQL 이벤트에는 storage id가 없으므로 step 이벤트의 dedupe 키는
+  `dagster-step:<run_id>:<step_key>:<event_type>:<timestamp>`다.
+- **적응 주기**: 진행 중 run이 있으면 2초, 없으면 5초. 이번 주기에 상태가 바뀐 run(이미 끝난
+  run 포함)과 진행 중 run의 로그를 `hasMore`가 거짓이 될 때까지(주기당 상한) 읽는다 — 두 주기
+  사이에 시작·종료한 짧은 run의 마지막 step도 빠지지 않는다. run별 cursor는 같은 fenced
+  transaction에 저장한다.
+- 브라우저는 GraphQL을 보내지 않는다. 명명 operation(`KtOps*`) 레지스트리만 보낸다(§4.10).
+
+schedule·sensor·location·의존성 상태 polling과 `ops_run_summary`·실패 서명 기록은 앱이
+`on_run_finished` 콜백과 P1 채택에서 붙인다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import json
+import logging
+import time
+import uuid
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Protocol
+
+from .events import LedgerConfig, emit_events
+from .models import to_kst_iso
+
+if TYPE_CHECKING:  # pragma: no cover
+    import httpx
+    from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+    from .calllog import CallSink
+    from .live import LiveHub
+
+__all__ = [
+    "OPERATIONS",
+    "BridgeRun",
+    "BridgeStats",
+    "DagsterBridge",
+    "DagsterGraphQL",
+    "DagsterUnavailable",
+    "Fenced",
+]
+
+logger = logging.getLogger("kortravelcommon.ops.dagster_bridge")
+
+CODE_LOCATION_TAG = "dagster/code_location"
+TERMINAL_STATUSES = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
+STEP_EVENT_STATUS = {
+    "STEP_START": "RUNNING",
+    "STEP_RESTARTED": "RUNNING",
+    "STEP_UP_FOR_RETRY": "RETRYING",
+    "STEP_SUCCESS": "SUCCEEDED",
+    "STEP_FAILURE": "FAILED",
+    "STEP_SKIPPED": "SKIPPED",
+}
+
+OPERATIONS: Mapping[str, str] = {
+    "KtOpsRunsUpdatedSince": """
+query KtOpsRunsUpdatedSince($filter: RunsFilter!, $limit: Int!) {
+  runsOrError(filter: $filter, limit: $limit) {
+    __typename
+    ... on Runs {
+      results {
+        runId
+        jobName
+        status
+        updateTime
+        startTime
+        endTime
+        repositoryOrigin { repositoryLocationName repositoryName }
+      }
+    }
+    ... on PythonError { message }
+    ... on InvalidPipelineRunsFilterError { message }
+  }
+}
+""",
+    "KtOpsRunEvents": """
+query KtOpsRunEvents($runId: ID!, $afterCursor: String, $limit: Int) {
+  logsForRun(runId: $runId, afterCursor: $afterCursor, limit: $limit) {
+    __typename
+    ... on EventConnection {
+      cursor
+      hasMore
+      events {
+        __typename
+        ... on MessageEvent { runId message timestamp level stepKey eventType }
+        ... on ExecutionStepFailureEvent { error { className } }
+      }
+    }
+    ... on PythonError { message }
+    ... on RunNotFoundError { message }
+  }
+}
+""",
+}
+
+
+class DagsterUnavailable(Exception):
+    """Dagster webserver 불통·GraphQL 오류(브리지는 backoff, `sources.dagster = unavailable`)."""
+
+
+class Fenced(Exception):
+    """epoch 검사 실패 — 다른 leader가 있다. 이 주기의 쓰기는 rollback됐다."""
+
+
+class GraphQLExecutor(Protocol):
+    async def execute(self, operation: str, variables: Mapping[str, Any]) -> dict[str, Any]:
+        """명명 operation을 보내 `data`를 돌려준다."""
+
+
+class DagsterGraphQL:
+    """명명 operation 레지스트리만 보내는 GraphQL 클라이언트(프로세스 수명 `httpx.AsyncClient`)."""
+
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        sink: CallSink | None = None,
+        max_response_bytes: int = 4 * 1024 * 1024,
+        total_timeout_seconds: float = 10.0,
+    ) -> None:
+        self._client = client
+        self._url = url
+        self._headers = dict(headers or {})
+        self._sink = sink
+        self._max = max_response_bytes
+        self._timeout = total_timeout_seconds
+
+    async def execute(self, operation: str, variables: Mapping[str, Any]) -> dict[str, Any]:
+        import httpx
+
+        from ..http import bounded_request
+
+        document = OPERATIONS.get(operation)
+        if document is None:
+            raise ValueError(f"등록되지 않은 operation: {operation}")
+        try:
+            response = await bounded_request(
+                self._client,
+                "POST",
+                self._url,
+                json={"query": document, "variables": dict(variables), "operationName": operation},
+                headers=self._headers,
+                max_response_bytes=self._max,
+                total_timeout_seconds=self._timeout,
+                sink=self._sink,
+                call_target="dagster" if self._sink else None,
+                call_operation=operation if self._sink else None,
+            )
+        except httpx.HTTPError as exc:
+            raise DagsterUnavailable(type(exc).__name__) from exc
+        if response.status_code != 200:
+            raise DagsterUnavailable(f"HTTP_{response.status_code}")
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise DagsterUnavailable("BAD_JSON") from exc
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or body.get("errors"):
+            raise DagsterUnavailable("GRAPHQL_ERROR")
+        return data
+
+
+@dataclass(frozen=True)
+class BridgeRun:
+    run_id: str
+    location: str
+    job_name: str
+    status: str
+    update_time: float | None
+    start_time: float | None
+    end_time: float | None
+
+    @property
+    def job_key(self) -> str:
+        return f"{self.location}:{self.job_name}"
+
+
+@dataclass
+class BridgeStats:
+    epoch: int
+    runs_seen: int = 0
+    run_events: int = 0
+    step_events: int = 0
+    log_pages: int = 0
+    finished: int = 0
+    open_runs: int = 0
+    commit_seconds: float = 0.0
+    run_ids: list[str] = field(default_factory=list)
+
+
+def _ts_iso(seconds: float | None) -> str | None:
+    return None if seconds is None else to_kst_iso(datetime.fromtimestamp(seconds, UTC))
+
+
+def _overlap_cursor(cursor: str | None, overlap: int) -> str | None:
+    """Dagster event log cursor(base64 JSON `{"type":"STORAGE_ID","value":N}`)를 N−overlap으로."""
+    if not cursor:
+        return None
+    try:
+        raw = json.loads(base64.b64decode(cursor).decode("utf-8"))
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return cursor
+    if not isinstance(raw, dict) or raw.get("type") != "STORAGE_ID" or type(raw.get("value")) is not int:  # noqa: E501
+        return cursor
+    value = max(-1, raw["value"] - overlap)
+    if value < 0:
+        return None
+    text = json.dumps({"type": "STORAGE_ID", "value": value})
+    return base64.b64encode(text.encode("utf-8")).decode("utf-8")
+
+
+class DagsterBridge:
+    """앱 하나의 브리지. 프로세스마다 하나를 띄우고 leader만 쓴다."""
+
+    def __init__(
+        self,
+        *,
+        engine: AsyncEngine,
+        leader_engine: AsyncEngine,
+        cfg: LedgerConfig,
+        graphql: GraphQLExecutor,
+        code_locations: Sequence[str],
+        on_run_finished: Callable[[AsyncConnection, BridgeRun], Awaitable[None]] | None = None,
+        hub: LiveHub | None = None,
+        leader_id: str | None = None,
+        active_interval_seconds: float = 2.0,
+        idle_interval_seconds: float = 5.0,
+        election_interval_seconds: float = 5.0,
+        overlap_ids: int = 200,
+        overlap_seconds: float = 30.0,
+        initial_lookback_seconds: float = 3600.0,
+        page_limit: int = 500,
+        max_pages_per_run: int = 10,
+        runs_limit: int = 1000,
+    ) -> None:
+        if not code_locations:
+            raise ValueError("code_locations가 비어 있다.")
+        self.engine = engine
+        self.leader_engine = leader_engine
+        self.cfg = cfg
+        self.graphql = graphql
+        self.code_locations = tuple(code_locations)
+        self.on_run_finished = on_run_finished
+        self.hub = hub
+        self.leader_id = leader_id or f"bridge-{uuid.uuid4().hex[:12]}"
+        self.active_interval = active_interval_seconds
+        self.idle_interval = idle_interval_seconds
+        self.election_interval = election_interval_seconds
+        self.overlap_ids = overlap_ids
+        self.overlap_seconds = overlap_seconds
+        self.initial_lookback = initial_lookback_seconds
+        self.page_limit = page_limit
+        self.max_pages = max_pages_per_run
+        self.runs_limit = runs_limit
+        self.epoch: int | None = None
+        self._leader_conn: AsyncConnection | None = None
+        self._has_open_runs = False
+
+    # leader -----------------------------------------------------------------
+    def _lock_args(self) -> dict[str, int]:
+        return {"ns": self.cfg.namespace_key, "key": self.cfg.bridge_key}
+
+    async def _holds_lock(self) -> bool:
+        from sqlalchemy import text
+
+        if self._leader_conn is None:
+            return False
+        try:
+            held = (
+                await self._leader_conn.execute(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' "
+                        "AND pid = pg_backend_pid() AND granted AND objsubid = 2 "
+                        "AND classid::bigint = (CAST(:ns AS bigint) & 4294967295) "
+                        "AND objid::bigint = (CAST(:key AS bigint) & 4294967295))"
+                    ),
+                    self._lock_args(),
+                )
+            ).scalar_one()
+            await self._leader_conn.commit()
+            return bool(held)
+        except Exception:
+            logger.warning("브리지 leader 연결 확인 실패", exc_info=True)
+            return False
+
+    async def step_down(self) -> None:
+        conn, self._leader_conn = self._leader_conn, None
+        self.epoch = None
+        if conn is not None:
+            try:
+                await conn.close()  # 세션 advisory 잠금은 연결과 함께 풀린다
+            except Exception:
+                logger.debug("leader 연결 닫기 실패", exc_info=True)
+
+    async def ensure_leader(self) -> bool:
+        """leader면 True. 잠금을 잃었으면 내려놓고, 아니면 한 번 잡아 본다."""
+        from sqlalchemy import text
+
+        if self.epoch is not None:
+            if await self._holds_lock():
+                return True
+            await self.step_down()
+        try:
+            conn = await self.leader_engine.connect()
+        except Exception:
+            logger.warning("브리지 leader 연결 실패", exc_info=True)
+            return False
+        try:
+            got = (
+                await conn.execute(
+                    text("SELECT pg_try_advisory_lock(:ns, :key)"), self._lock_args()
+                )
+            ).scalar_one()
+            await conn.commit()
+        except Exception:
+            await conn.close()
+            raise
+        if not got:
+            await conn.close()
+            return False
+        self._leader_conn = conn
+        async with self.engine.begin() as db:
+            self.epoch = int(
+                (
+                    await db.execute(
+                        text(
+                            f"UPDATE {self.cfg.q('ops_bridge_state')} SET epoch = epoch + 1, "
+                            "leader = :me, updated_at = now() WHERE id = 1 RETURNING epoch"
+                        ),
+                        {"me": self.leader_id},
+                    )
+                ).scalar_one()
+            )
+        logger.info("브리지 leader 획득 epoch=%s", self.epoch)
+        return True
+
+    # 한 주기 -----------------------------------------------------------------
+    async def _fetch_runs(self, since: float) -> list[BridgeRun]:
+        runs: list[BridgeRun] = []
+        for location in self.code_locations:
+            data = await self.graphql.execute(
+                "KtOpsRunsUpdatedSince",
+                {
+                    "filter": {
+                        "updatedAfter": since,
+                        "tags": [{"key": CODE_LOCATION_TAG, "value": location}],
+                    },
+                    "limit": self.runs_limit,
+                },
+            )
+            result = data.get("runsOrError") or {}
+            if result.get("__typename") != "Runs":
+                raise DagsterUnavailable(str(result.get("__typename") or "NO_RESULT"))
+            items = result.get("results") or []
+            if len(items) >= self.runs_limit:
+                logger.warning("갱신 run이 상한(%d)에 닿음 — 다음 주기가 이어 읽는다",
+                               self.runs_limit)
+            for item in items:
+                origin = item.get("repositoryOrigin") or {}
+                if origin.get("repositoryLocationName") != location:
+                    continue  # 공용 instance: 다른 앱 run은 보지 않는다(scope)
+                runs.append(
+                    BridgeRun(
+                        run_id=str(item["runId"]),
+                        location=location,
+                        job_name=str(item["jobName"]),
+                        status=str(item["status"]),
+                        update_time=item.get("updateTime"),
+                        start_time=item.get("startTime"),
+                        end_time=item.get("endTime"),
+                    )
+                )
+        return runs
+
+    async def _fetch_logs(
+        self, run_id: str, cursor: str | None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        after = _overlap_cursor(cursor, self.overlap_ids)
+        events: list[dict[str, Any]] = []
+        newest = cursor
+        pages = 0
+        while pages < self.max_pages:
+            data = await self.graphql.execute(
+                "KtOpsRunEvents", {"runId": run_id, "afterCursor": after, "limit": self.page_limit}
+            )
+            pages += 1
+            conn = data.get("logsForRun") or {}
+            if conn.get("__typename") != "EventConnection":
+                if conn.get("__typename") == "RunNotFoundError":
+                    break
+                raise DagsterUnavailable(str(conn.get("__typename") or "NO_RESULT"))
+            events.extend(e for e in conn.get("events") or [] if isinstance(e, dict))
+            after = conn.get("cursor") or after
+            newest = after
+            if not conn.get("hasMore"):
+                break
+        return events, newest, pages
+
+    async def poll_once(self) -> BridgeStats | None:
+        """leader일 때 한 주기를 돈다. leader가 아니면 None."""
+        from sqlalchemy import text
+
+        if not await self.ensure_leader():
+            return None
+        assert self.epoch is not None
+        stats = BridgeStats(epoch=self.epoch)
+        table = self.cfg.q("ops_bridge_run")
+        async with self.engine.connect() as db:
+            after = (
+                await db.execute(
+                    text(
+                        f"SELECT runs_updated_after FROM {self.cfg.q('ops_bridge_state')} "
+                        "WHERE id = 1"
+                    )
+                )
+            ).scalar_one()
+            open_rows = (
+                await db.execute(
+                    text(
+                        f"SELECT run_id, job_key, status, update_time, log_cursor, finished "
+                        f"FROM {table} WHERE NOT finished"
+                    )
+                )
+            ).all()
+        since = (after if after is not None else time.time() - self.initial_lookback)
+        runs = await self._fetch_runs(since - self.overlap_seconds)
+        stats.runs_seen = len(runs)
+        ids = [r.run_id for r in runs]
+        async with self.engine.connect() as db:
+            known_rows = (
+                await db.execute(
+                    text(
+                        f"SELECT run_id, job_key, status, update_time, log_cursor, finished "
+                        f"FROM {table} WHERE run_id = ANY(:ids)"
+                    ),
+                    {"ids": ids},
+                )
+            ).all() if ids else []
+        stored = {r[0]: r for r in [*open_rows, *known_rows]}
+        by_id = {r.run_id: r for r in runs}
+
+        emits: list[dict[str, Any]] = []
+        upserts: list[dict[str, Any]] = []
+        finished_runs: list[BridgeRun] = []
+        log_lines: list[dict[str, Any]] = []
+        log_targets: list[str] = []
+        for run in runs:
+            prev = stored.get(run.run_id)
+            prev_status = prev[2] if prev is not None else None
+            if prev_status != run.status:
+                emits.append(
+                    {
+                        "topic": "dagster.run",
+                        "key": run.run_id,
+                        "kind": "run.created" if prev is None else "run.status_changed",
+                        "data": {
+                            "run_id": run.run_id,
+                            "job_key": run.job_key,
+                            "status": run.status,
+                            "prev_status": prev_status,
+                            "started_at": _ts_iso(run.start_time),
+                            "ended_at": _ts_iso(run.end_time),
+                            "src_ver": (
+                                None if run.update_time is None else f"{run.update_time:.3f}"
+                            ),
+                        },
+                        "dedupe_key": f"dagster-run:{run.run_id}:{run.status}",
+                    }
+                )
+                stats.run_events += 1
+                log_targets.append(run.run_id)
+            elif run.status not in TERMINAL_STATUSES:
+                log_targets.append(run.run_id)
+        for run_id, row in stored.items():
+            if not row[5] and run_id not in log_targets:
+                log_targets.append(run_id)  # 진행 중 run(이번 주기에 갱신 안 됨)
+
+        want_log_tail = self.hub is not None and self.hub.has_subscribers("dagster.run_log")
+        for run_id in log_targets:
+            prev = stored.get(run_id)
+            run = by_id.get(run_id)
+            events, cursor, pages = await self._fetch_logs(run_id, prev[4] if prev else None)
+            stats.log_pages += pages
+            for event in events:
+                step_key = event.get("stepKey")
+                event_type = event.get("eventType")
+                status = STEP_EVENT_STATUS.get(str(event_type))
+                at = _ts_iso(int(event["timestamp"]) / 1000) if event.get("timestamp") else None
+                if status is not None and step_key:
+                    data: dict[str, Any] = {
+                        "run_id": run_id,
+                        "step_key": step_key,
+                        "status": status,
+                        "attempt": None,
+                        "at": at,
+                        "src_ver": str(event.get("timestamp")),
+                    }
+                    error = event.get("error")
+                    if isinstance(error, dict) and error.get("className"):
+                        data["error_class"] = error["className"]
+                    emits.append(
+                        {
+                            "topic": "dagster.step",
+                            "key": f"{run_id}:{step_key}",
+                            "kind": f"step.{str(event_type).lower()}",
+                            "data": data,
+                            "dedupe_key": (
+                                f"dagster-step:{run_id}:{step_key}:{event_type}:"
+                                f"{event.get('timestamp')}"
+                            ),
+                        }
+                    )
+                    stats.step_events += 1
+                if want_log_tail:
+                    log_lines.append(
+                        {
+                            "run_id": run_id,
+                            "step_key": step_key,
+                            "level": event.get("level"),
+                            "message": str(event.get("message") or "")[:2048],
+                            "at": at,
+                            "event_type": event_type,
+                        }
+                    )
+            job_key = run.job_key if run else (prev[1] if prev else "")
+            status = run.status if run else (prev[2] if prev else "UNKNOWN")
+            finished = status in TERMINAL_STATUSES
+            was_finished = bool(prev[5]) if prev else False
+            upserts.append(
+                {
+                    "run_id": run_id,
+                    "job_key": job_key,
+                    "status": status,
+                    "update_time": run.update_time if run else (prev[3] if prev else None),
+                    "log_cursor": cursor,
+                    "finished": finished,
+                }
+            )
+            if finished and not was_finished and run is not None:
+                finished_runs.append(run)
+        stats.finished = len(finished_runs)
+        stats.open_runs = sum(1 for u in upserts if not u["finished"])
+        stats.run_ids = log_targets
+        max_update = max((r.update_time or 0.0) for r in runs) if runs else None
+
+        started = time.perf_counter()
+        try:
+            async with self.engine.begin() as db:
+                fenced = await db.execute(
+                    text(
+                        f"UPDATE {self.cfg.q('ops_bridge_state')} SET "
+                        "runs_updated_after = GREATEST(COALESCE(runs_updated_after, 0), "
+                        "COALESCE(CAST(:mu AS double precision), runs_updated_after, :since)), "
+                        "updated_at = now() WHERE id = 1 AND epoch = :epoch"
+                    ),
+                    {"mu": max_update, "since": since, "epoch": self.epoch},
+                )
+                if fenced.rowcount != 1:
+                    raise Fenced(f"epoch {self.epoch}")
+                await emit_events(db, self.cfg.schema, emits)
+                if upserts:
+                    await db.execute(
+                        text(
+                            f"INSERT INTO {table} (run_id, job_key, status, update_time, "
+                            "log_cursor, finished, updated_at) VALUES (:run_id, :job_key, "
+                            ":status, :update_time, :log_cursor, :finished, now()) "
+                            "ON CONFLICT (run_id) DO UPDATE SET job_key = EXCLUDED.job_key, "
+                            "status = EXCLUDED.status, update_time = EXCLUDED.update_time, "
+                            "log_cursor = EXCLUDED.log_cursor, finished = EXCLUDED.finished, "
+                            "updated_at = now()"
+                        ),
+                        upserts,
+                    )
+                if self.on_run_finished is not None:
+                    for run in finished_runs:
+                        await self.on_run_finished(db, run)
+        except Fenced:
+            logger.warning("브리지 fencing: 다른 leader가 있음 — 내려놓는다")
+            await self.step_down()
+            raise
+        stats.commit_seconds = time.perf_counter() - started
+        self._has_open_runs = stats.open_runs > 0
+        if want_log_tail and self.hub is not None:
+            for i, line in enumerate(log_lines):
+                self.hub.publish_volatile(
+                    "dagster.run_log", f"{line['run_id']}:{line['at']}:{i}", "log.line", line
+                )
+        return stats
+
+    async def run(self, stop: asyncio.Event) -> None:
+        """leader 선출·주기 polling을 계속한다(앱 lifespan task)."""
+        backoff = 1.0
+        while not stop.is_set():
+            interval = self.election_interval
+            try:
+                stats = await self.poll_once()
+                if stats is not None:
+                    interval = self.active_interval if self._has_open_runs else self.idle_interval
+                backoff = 1.0
+            except Fenced:
+                interval = self.election_interval
+            except DagsterUnavailable as exc:
+                logger.warning("Dagster 조회 실패(%s) — backoff %.0f초", exc, backoff)
+                interval, backoff = backoff, min(backoff * 2, 60.0)
+            except Exception:
+                logger.warning("브리지 주기 실패", exc_info=True)
+                interval, backoff = backoff, min(backoff * 2, 60.0)
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=interval)
+            except TimeoutError:
+                pass
+        await self.step_down()

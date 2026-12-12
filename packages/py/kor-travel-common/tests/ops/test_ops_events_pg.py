@@ -9,6 +9,7 @@ import random
 import time
 
 import pytest
+from opspg import drop_ledger, make_ledger
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
@@ -21,8 +22,6 @@ from kortravelcommon.ops.events import (
     read_live_cursor,
     read_watermark,
 )
-
-from opspg import drop_ledger, make_ledger
 
 pytestmark = [pytest.mark.pg, pytest.mark.anyio]
 
@@ -44,7 +43,8 @@ async def _all(led) -> list[tuple[int, str, str | None]]:
 
 async def _count(led, table: str) -> int:
     async with led.admin.connect() as conn:
-        return int((await conn.execute(text(f"SELECT count(*) FROM {led.schema}.{table}"))).scalar())
+        sql = text(f"SELECT count(*) FROM {led.schema}.{table}")
+        return int((await conn.execute(sql)).scalar())
 
 
 def test_config_validation() -> None:
@@ -123,7 +123,8 @@ async def test_emit_redacts_before_storage(ledger) -> None:
             data={"token": "abc", "url": "https://h.test/?serviceKey=SECRET&x=1"},
         )
     async with ledger.admin.connect() as conn:
-        raw = (await conn.execute(text(f"SELECT data::text FROM {ledger.schema}.ops_event"))).scalar()
+        sql = text(f"SELECT data::text FROM {ledger.schema}.ops_event")
+        raw = (await conn.execute(sql)).scalar()
     assert "abc" not in raw and "SECRET" not in raw and "[REDACTED]" in raw
 
 
@@ -324,7 +325,7 @@ async def test_empty_ledger_cursor_after_full_purge(ledger) -> None:
 
 # 458형 once-deferred trigger와의 교착(설계 §5.7 "원장 잠금은 마지막 잠금") -----------------
 async def _install_458(led) -> None:
-    """Map 458형: statement trigger가 표식만, once-deferred constraint trigger가 topic 행을 잠근다."""
+    """Map 458형: statement trigger는 표식만, once-deferred trigger가 topic 행을 잠근다."""
     s = led.schema
     stmts = [
         f"CREATE TABLE {s}.topic_rev (topic text PRIMARY KEY, rev bigint NOT NULL)",

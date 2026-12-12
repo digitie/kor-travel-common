@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""DB가 필요 없는 운영 프리미티브 단위 시험: 가림·ticket·cursor·서명·동작·계약 모델."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from kortravelcommon.ops import actions, signature
+from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
+from kortravelcommon.ops.redaction import Redactor, load_rules, redact_text, redact_value
+from kortravelcommon.ops.ticket import (
+    TicketExpired,
+    TicketInvalid,
+    issue_ticket,
+    nonce_digest,
+    verify_ticket,
+)
+
+HERE = Path(__file__).parent
+UI_SCHEMA = HERE.parents[4] / "packages" / "ui" / "src" / "ops-contract.schema.json"
+
+
+# 가림 ---------------------------------------------------------------------------
+def test_redaction_shared_vectors() -> None:
+    vectors = json.loads((HERE / "redaction_vectors.json").read_text("utf-8"))
+    for case in vectors["texts"]:
+        assert redact_text(case["input"]) == case["expected"], case["input"]
+    for case in vectors["values"]:
+        assert redact_value(case["input"]) == case["expected"]
+
+
+def test_redaction_rules_are_js_compatible_subset() -> None:
+    rules = load_rules()
+    patterns = [rules["url_pattern"]] + [
+        p["pattern"] for p in rules["value_patterns"] + rules["pii_patterns"]
+    ]
+    for pattern in patterns:  # Python·JS가 다르게 읽는 구문을 금지한다
+        for banned in ("\\b", "\\d", "\\w", "\\S", "(?i", "(?P<"):
+            assert banned not in pattern, (banned, pattern)
+    assert set(rules["contract_allow_keys"]).isdisjoint(rules["key_exact"])
+
+
+def test_redactor_is_add_only() -> None:
+    extended = Redactor(extra_key_substrings=["Internal-Note"], extra_query_params=["sid"])
+    assert extended.is_sensitive_key("internal_note_v2")
+    assert extended.redact_url("https://h.test/?sid=1&q=2") == "https://h.test/?sid=[REDACTED]&q=2"
+    # 기본 규칙은 그대로 남는다(뺄 수 없다)
+    assert extended.redact_value({"password": "x"}) == {"password": "[REDACTED]"}
+    assert extended.redact_value({"signature": "v1:abc"}) == {"signature": "v1:abc"}
+
+
+# ticket -------------------------------------------------------------------------
+def test_ticket_shared_vectors_and_roundtrip() -> None:
+    vectors = json.loads((HERE / "ticket_vectors.json").read_text("utf-8"))
+    for case in vectors["cases"]:
+        assert issue_ticket(case["key"], **case["input"]) == case["ticket"]
+        claims = verify_ticket(
+            case["ticket"], case["key"], aud=case["input"]["aud"],
+            origin=case["input"]["origin"], now=case["input"]["now"] + 1,
+        )
+        assert claims.sub == case["input"]["sub"]
+        assert claims.scopes == tuple(case["input"]["scopes"])
+    tkt = vectors["cases"][0]["ticket"]
+    assert "=" not in tkt and all(c.isalnum() or c in "-_." for c in tkt)
+
+
+def test_ticket_rejections() -> None:
+    key, now = "k" * 32, int(time.time())
+    good = issue_ticket(key, aud="a", sub="s", scopes=["ops:read"], origin="https://o", now=now)
+    with pytest.raises(TicketInvalid):
+        verify_ticket(good, "z" * 32, aud="a", origin="https://o")
+    with pytest.raises(TicketInvalid):
+        verify_ticket(good, key, aud="b", origin="https://o")
+    with pytest.raises(TicketInvalid):
+        verify_ticket(good, key, aud="a", origin="https://x")
+    with pytest.raises(TicketExpired) as info:
+        verify_ticket(good, key, aud="a", origin="https://o", now=now + 36)
+    assert info.value.close_code == 4408
+    assert verify_ticket(good, key, aud="a", origin="https://o", now=now + 34).sub == "s"
+    with pytest.raises(TicketInvalid):  # 미래 발급(시계 오차 5초 초과)
+        verify_ticket(good, key, aud="a", origin="https://o", now=now - 10)
+    with pytest.raises(TicketInvalid):
+        verify_ticket("kt1." + "A" * 3000, key, aud="a", origin="https://o")
+    payload, sig = good.split(".")[1:]
+    with pytest.raises(TicketInvalid):
+        verify_ticket(f"kt1.{payload}x.{sig}", key, aud="a", origin="https://o", now=now)
+    # 키 교체: 옛 키로 서명된 ticket도 검증 목록에 있으면 통과
+    assert verify_ticket(good, ["n" * 32, key], aud="a", origin="https://o", now=now).sub == "s"
+    with pytest.raises(ValueError):
+        issue_ticket("short", aud="a", sub="s", scopes=[], origin="o")
+    with pytest.raises(ValueError):
+        issue_ticket(key, aud="a", sub="s", scopes=[], origin="o", ttl_seconds=120)
+    assert len(nonce_digest("abc")) == 32
+
+
+# cursor -------------------------------------------------------------------------
+def test_cursor_roundtrip_tamper_and_rotation() -> None:
+    fp = query_fingerprint(["at:desc", "id:desc"], {"level": "ERROR", "q": None})
+    assert fp == query_fingerprint(["at:desc", "id:desc"], {"level": "ERROR"})
+    old = CursorCodec({"k1": "a" * 32}, "k1")
+    cur = old.encode(kind="logs", fingerprint=fp, key=["2026-12-12T10:00:00+09:00", 42])
+    assert old.decode(cur, kind="logs", fingerprint=fp) == ["2026-12-12T10:00:00+09:00", 42]
+    rotated = CursorCodec({"k1": "a" * 32, "k2": "b" * 32}, "k2")
+    assert rotated.decode(cur, kind="logs", fingerprint=fp)[1] == 42  # 옛 키는 검증만
+    assert json.loads(
+        __import__("base64").urlsafe_b64decode(rotated.encode(kind="logs", fingerprint=fp, key=1)
+                                               .split(".")[0] + "==")
+    )["kid"] == "k2"
+    for bad, kw in [
+        (cur[:-2] + "AA", {"kind": "logs", "fingerprint": fp}),
+        (cur, {"kind": "runs", "fingerprint": fp}),
+        (cur, {"kind": "logs", "fingerprint": "0" * 16}),
+        ("nodot", {"kind": "logs", "fingerprint": fp}),
+        ("@@@.@@@", {"kind": "logs", "fingerprint": fp}),
+    ]:
+        with pytest.raises(CursorTampered) as info:
+            old.decode(bad, **kw)
+        assert info.value.code == "CURSOR_TAMPERED" and info.value.status == 422
+    with pytest.raises(CursorTampered):
+        CursorCodec({"k3": "c" * 32}, "k3").decode(cur, kind="logs", fingerprint=fp)
+
+
+# 실패 서명 ----------------------------------------------------------------------
+def test_signature_fixed_vectors() -> None:
+    components = signature.failure_components(
+        code_location="kor_travel_map",
+        job_name="feature_sync",
+        failure_reason="STEP_FAILURE",
+        step_key="fetch[region_07].3",
+        error={
+            "className": "DagsterExecutionStepExecutionError",
+            "cause": {"className": "httpx.HTTPStatusError"},
+            "stack": [
+                '  File "/app/src/kortravelmap/providers/kma.py", line 12, in fetch_forecast\n',
+                '  File "/usr/lib/python3/site-packages/httpx/_models.py", line 9, in raise_\n',
+            ],
+        },
+        upstream=signature.upstream_component("data-go-kr", status=429),
+        app_prefixes=("kortravelmap",),
+    )
+    assert components.step_key_normalized == "fetch"
+    assert components.root_error_class == "httpx.HTTPStatusError"
+    assert components.upstream == "data-go-kr:4xx"
+    assert components.app_frame == "kortravelmap.providers.kma:fetch_forecast"
+    assert signature.signature_v1(components) == "v1:340e5b0a2271"
+    assert signature.signature_v1(signature.FailureComponents("a", "b", "RUN_FAILURE")) == (
+        "v1:a5bdd9856a1c"
+    )
+    # message·시각은 구성 요소가 아니다: 같은 원인은 같은 서명
+    again = signature.failure_components(
+        code_location="kor_travel_map", job_name="feature_sync", failure_reason="STEP_FAILURE",
+        step_key="fetch[region_99].7",
+        error={"className": "DagsterExecutionStepExecutionError",
+               "message": "다른 message 12:34", "cause": {"className": "httpx.HTTPStatusError"},
+               "stack": ['File "/srv/kortravelmap/providers/kma.py", line 99, in fetch_forecast']},
+        upstream="data-go-kr:4xx", app_prefixes=("kortravelmap",),
+    )
+    assert signature.signature_v1(again) == "v1:340e5b0a2271"
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [("fetch[region_07].3", "fetch"), ("load_12", "load"), ("chunk.0.part", "chunk.part"),
+     ("step_v2", "step_v2"), (None, ""), ("3", "")],
+)
+def test_normalize_step_key(raw, expected) -> None:
+    assert signature.normalize_step_key(raw) == expected
+
+
+def test_signature_classes() -> None:
+    base = signature.FailureComponents("loc", "job", "UNEXPECTED_TERMINATION")
+    assert signature.classify_signature(base) == "infra:UNEXPECTED_TERMINATION"
+    run_failure = signature.FailureComponents("loc", "job", "RUN_FAILURE")
+    assert signature.classify_signature(run_failure, canceled=True, by_max_runtime=True) == (
+        "CANCELED:max_runtime:loc:job"
+    )
+    assert signature.classify_signature(run_failure, canceled=True) == "CANCELED:manual:loc:job"
+    assert signature.upstream_component("t", result_code="22") == "t:rc=22"
+    assert signature.upstream_component(None) == ""
+    deep = {"className": "DagsterExecutionStepExecutionError"}
+    node = deep
+    for _ in range(20):
+        node["cause"] = {"className": "DagsterExecutionStepExecutionError"}
+        node = node["cause"]
+    assert signature.root_error_class(deep) == "DagsterExecutionStepExecutionError"  # 8단계 상한
+
+
+# 동작 ---------------------------------------------------------------------------
+def test_action_contract_helpers() -> None:
+    assert actions.DEFAULT_ACTION_TIERS["run.force_terminate"] == 3
+    assert actions.check_confirmation(0, reason=None, confirm_text=None) is None
+    assert actions.check_confirmation(2, reason=" 짧음 ", confirm_text=None) == "REASON_REQUIRED"
+    assert actions.check_confirmation(2, reason="상위 API 복구", confirm_text=None) is None
+    phrase = actions.force_terminate_phrase("5f0c1a2b-9999")
+    assert phrase == "5f0c1a2b"
+    assert actions.check_confirmation(
+        3, reason="오래 걸린 run 정리", confirm_text="5f0c1a2", confirm_phrase=phrase
+    ) == "CONFIRM_TEXT_MISMATCH"
+    assert actions.check_confirmation(
+        3, reason="오래 걸린 run 정리", confirm_text=phrase, confirm_phrase=phrase
+    ) is None
+    assert actions.check_confirmation(2, reason=None, confirm_text=None, dry_run=True) is None
+    assert [actions.result_http_status(r, asynchronous=True) for r in actions.ACTION_RESULTS] == [
+        202, 200, 409, 202, 422]
+    assert actions.result_http_status("accepted") == 200
+    assert actions.result_http_status("rejected", rejected_status=404) == 404
+    with pytest.raises(ValueError):
+        actions.result_http_status("rejected", rejected_status=500)
+    assert "rejected" not in actions.RESULTS_STORED
+    key = actions.parse_idempotency_key(" 018F6B2E-7C1A-7D3E-9A4B-2F1C0E5D8A77 ")
+    assert key == "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a77"
+    for bad in [None, "", "not-a-uuid", "018f6b2e-7c1a-1d3e-9a4b-2f1c0e5d8a77"]:
+        with pytest.raises(ValueError):
+            actions.parse_idempotency_key(bad)
+    assert actions.dagster_submission_key("kor_travel_map", "admin-01", key) == (
+        "79606b69-cc0c-5679-8180-c8b7b483ae43"
+    )
+    assert actions.dagster_submission_key("kor_travel_map", "other", key) != (
+        "79606b69-cc0c-5679-8180-c8b7b483ae43"
+    )
+    assert actions.request_fingerprint({"b": 1, "a": [1]}) == actions.request_fingerprint(
+        {"a": [1], "b": 1})
+    problem = actions.action_problem(result="blocked", code="RUN_NOT_FINISHED", status=409,
+                                     title="Conflict", request_id="r", action_id=key)
+    assert problem["result"] == "blocked" and problem["action_id"] == key
+    assert actions.run_tags(action_id=key, actor="a", request_id=None) == {
+        "kortravel/action_id": key, "kortravel/actor": "a"}
+
+
+# 계약 모델 ----------------------------------------------------------------------
+def test_contract_schema_snapshot_matches_ui() -> None:
+    from kortravelcommon.ops.models import ops_contract_schema_text
+
+    assert UI_SCHEMA.read_text("utf-8") == ops_contract_schema_text(), (
+        "UI 스냅샷이 낡았다: python -m kortravelcommon.ops.models > packages/ui/src/ops-contract.schema.json"  # noqa: E501
+    )
+
+
+def test_models_kst_and_validation() -> None:
+    from pydantic import ValidationError
+
+    from kortravelcommon.ops.models import AllowedAction, LiveEvent, OpsMeta, SourceStatus
+
+    status = SourceStatus(name="dagster", status="ok",
+                          checked_at=datetime(2026, 12, 12, 1, 15, 2, 114000, tzinfo=UTC))
+    assert status.model_dump(mode="json")["checked_at"] == "2026-12-12T10:15:02.114+09:00"
+    with pytest.raises(ValidationError):
+        SourceStatus(name="x", status="ok", checked_at=datetime(2026, 1, 1))  # offset 없음
+    with pytest.raises(ValidationError):
+        SourceStatus(name="x", status="ok", checked_at=datetime.now(UTC), reason="raw message")
+    with pytest.raises(ValidationError):
+        OpsMeta(request_id="r", duration_ms=1, live_cursor="-1")
+    with pytest.raises(ValidationError):
+        AllowedAction(action="run.cancel", tier=4)
+    with pytest.raises(ValidationError):
+        AllowedAction(action="run.cancel", tier=1, extra=1)
+    event = LiveEvent(sub_ids=["a"], topic="t", key="k", seq=None, ts=datetime.now(UTC),
+                      kind="k", data={})
+    assert event.model_dump(mode="json")["seq"] is None

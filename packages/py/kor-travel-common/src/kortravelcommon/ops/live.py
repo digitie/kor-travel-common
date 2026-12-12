@@ -28,8 +28,10 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Any
 
+# FastAPI가 라우트 annotation을 모듈 전역에서 해석하므로 실제로 import한다(extra `ops`).
+from fastapi import APIRouter, Depends, Request, WebSocket
 from pydantic import TypeAdapter, ValidationError
 
 from .events import _ident, read_live_cursor
@@ -44,7 +46,6 @@ from .tailer import LedgerRow, LedgerTailer, rows_from_result, select_after_sql
 from .ticket import TicketClaims, TicketError, nonce_digest, verify_ticket
 
 if TYPE_CHECKING:  # pragma: no cover
-    from fastapi import APIRouter, Request, WebSocket
     from sqlalchemy.ext.asyncio import AsyncEngine
 
 __all__ = [
@@ -1022,8 +1023,6 @@ def build_live_router(
     `authenticate`는 FastAPI 의존성(관리자 REST 인증, 앱 소유)이다. 세션이 BFF에 있는 앱은
     `issue_tickets=False`로 두고 BFF가 TS 발급기로 ticket을 발급한다.
     """
-    from fastapi import APIRouter, Depends
-
     from .ticket import TICKET_TTL_SECONDS, issue_ticket
 
     router = APIRouter()
@@ -1036,7 +1035,8 @@ def build_live_router(
 
         @router.post("/live/ticket")
         async def ops_live_ticket(
-            request: Request, principal: Annotated[Principal, Depends(authenticate)]
+            request: Request,
+            principal: Principal = Depends(authenticate),  # noqa: B008 (지역 의존성)
         ) -> Any:
             started = time.monotonic()
             rid = _request_id(request)
@@ -1080,8 +1080,8 @@ def build_live_router(
     async def ops_live_events(
         request: Request,
         subs: str,
-        principal: Annotated[Principal, Depends(authenticate)],
         max_events: int = 500,
+        principal: Principal = Depends(authenticate),  # noqa: B008
     ) -> Any:
         from fastapi.responses import JSONResponse
 
