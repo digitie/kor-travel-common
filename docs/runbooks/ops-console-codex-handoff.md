@@ -62,7 +62,7 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 | #123 | dev9 묶음(병합 `16f3c426…`): 호출 로그 예외 격리(`record_call`·`record_error_count()`), URL 가림 구조 유지(공인 IP → `redacted.invalid`, 사설·기반 시설 IP 유지), LiveHub 원장 변경·seq 되감김 → 1012, `useOpsLive` 1012/1006 재연결(프레임 없으면 실패), 계약 이름 전부 `Ops*`(Breaking), `RequestLogMiddleware` route = `route_template(scope)`(FastAPI effective route + root_path). 적대 리뷰 2인 최종 PASS |
 | #128 | 릴리스 기록: **py 0.1.0.dev9**(태그 `py-v0.1.0.dev9`, 커밋 `16f3c426e2dacef901b9181ea3673dc2085b801b`, wheel sha256 `a798cbb5…b6e8`) + ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog(common-ref = #128 병합 커밋, CI artifact 16621478017 — 2027-01-11 만료, 소비자는 vendor). 소비자 이관은 CHANGELOG dev9 절 |
 | #129 | 운영 콘솔 후속(병합 `f874eaff…`). 들어간 것: 정상 취소 `run.cancel`(SAFE_TERMINATE)과 강제 종료(끝나지 않은 run), `run_allowed_actions`, `ActionStore.resolve_unknown`, `store_patch_sql`(**배포 전 필수**), purge 가드와 감사 trigger, 파이프라인 계약 `Ops*` 정본화, 상대 URL·키 가림, 호출 기록의 본문 완료 시점·취소 기록, UI(`FailureSignatureDetail`·step 필터·headingLevel·polling 전용·센서 범위·RunStrip 24px). 적대 리뷰 2인 최종 PASS |
-| 이 기록 PR | 릴리스: **py 0.1.0.dev10**(태그 `py-v0.1.0.dev10`, 커밋 `f874eaff1dcfaf83de19c7a1f7668450ad0258bf`, wheel sha256 `4a9dc662…269b`)과 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog. common-ref는 이 PR의 병합 커밋이고, CI artifact는 16625253641(2027-01-11 만료)이다 |
+| #131 | 릴리스: **py 0.1.0.dev10**(태그 `py-v0.1.0.dev10`, 커밋 `f874eaff1dcfaf83de19c7a1f7668450ad0258bf`, wheel sha256 `4a9dc662…269b`)과 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog. common-ref는 이 PR의 병합 커밋이고, CI artifact는 16625253641(2027-01-11 만료)이다 |
 
 ### 3.2 열린 PR — 이어서 할 일 (순서대로)
 
