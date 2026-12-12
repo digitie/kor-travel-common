@@ -4,6 +4,10 @@
 - 설계 공백: 개요·job 상세·실행 이벤트 JSON이 설계에 없어 임시 모양을 정했다. Dagster tick 상태·코드 위치 로드 상태는 레지스트리 domain이 없어 run·step·source domain을 빌렸다. `delivery` `pending`(§8)은 §2.3 표에 없어 처음 보는 값 규칙을 탄다. `dataset.refresh` dry-run의 tier(설계 "dry-run 0")를 서버가 따로 내려 주는 모양이 없어 같은 항목의 tier를 쓴다(더 엄격한 쪽).
 - 검증(WSL Docker node:26.13.1): `tsc --noEmit`·eslint·react-doctor 통과, `test/ops-screens-pipeline.test.tsx` 통과. NOT_RUN: 전체 ui vitest·build·consumer smoke(CI가 맡는다).
 
+## 2026-12-12 — 운영 콘솔 채택 앱에 concierge 추가(P1, 문서)
+
+- 소유자가 concierge를 P1에 더했다. `ops-console.md` §1.3에 concierge 조사 행 3개(공용 Dagster plane의 code location·job 5·sensor 3, BFF 세션·admin proxy, 로그·호출 표면 — LLM은 동기 `requests`·ETL 호출은 run worker), §13 표에 "P1 Concierge", §13.2 채택 메모(DB 역할 하나라 §5.7 권한 강제가 DB 경계로 안 됨·`ops_console` 스키마·run worker sink·`datasets` 미제공·`crawl_runs` 앱 확장 칸·BFF ticket·Manager `ops_console` 블록은 #691 뒤 별도 PR·배포는 Claude).
+
 ## 2026-12-12 — T-320a 등록(ui 0.2.10 권장값·발행 산출물 불일치)
 
 - PR114가 `versions.json` 권장값을 ui 0.2.10·tokens 0.1.11·toast 0.1.10으로 올렸지만 발행 산출물이 없어, frontend consumer guard를 `d564519c`(py dev7 릴리스 기록)로 올린 H1 B PR 7개가 모두 실패했다. 소비자는 Python policy checkout만 `d564519c`, frontend guard는 dev6 릴리스 기록 `e6f3d50f`로 나눠 두었다. 발행(또는 권장값 되돌림)은 [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md).
