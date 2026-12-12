@@ -75,9 +75,19 @@ export type OpsLiveDocument = {
   removeEventListener: (type: "visibilitychange", listener: () => void) => void;
 };
 
-export type OpsLiveClientOptions = {
-  url: string;
-  getTicket: () => Promise<string>;
+/**
+ * 전송 방식:
+ * - `websocket`(기본): WS로 받고 실패가 쌓이면 polling으로 대체했다가 WS를 다시 시도한다. `url`·`getTicket` 필수.
+ * - `polling`: WS를 쓰지 않는다(WS를 열 수 없는 앱·환경). `poll` 필수이고 원장(durable) 구독만 받는다 —
+ *   휘발 topic(`metrics.*` 등)은 오지 않는다.
+ */
+export type OpsLiveTransportOptions =
+  | { transport?: "websocket"; url: string; getTicket: () => Promise<string> }
+  | { transport: "polling"; url?: undefined; getTicket?: undefined; poll: (subsParam: string) => Promise<OpsLivePollData> };
+
+export type OpsLiveClientOptions = OpsLiveTransportOptions & OpsLiveClientCommonOptions;
+
+export type OpsLiveClientCommonOptions = {
   subs?: readonly OpsLiveSubscription[];
   onEvent: (name: string, event: OpsLiveEvent) => void;
   /** 구독이 끝났다. 스냅샷을 다시 읽고 `resume(새 live_cursor)`를 부른다. */
@@ -176,6 +186,11 @@ export class OpsLiveClient {
   private lastActivity: number | null = null;
 
   constructor(options: OpsLiveClientOptions) {
+    if (options.transport === "polling") {
+      if (!options.poll) throw new TypeError("transport: \"polling\"에는 poll이 필요합니다.");
+    } else if (!options.url || !options.getTicket) {
+      throw new TypeError("WS 연결에는 url과 getTicket이 필요합니다(WS 없이 쓰려면 transport: \"polling\").");
+    }
     this.opts = options;
     this.timers = options.timers ?? defaultTimers;
     this.random = options.random ?? Math.random;
@@ -279,14 +294,22 @@ export class OpsLiveClient {
   }
 
   // 연결 ---------------------------------------------------------------------
+  private get pollingOnly(): boolean {
+    return this.opts.transport === "polling";
+  }
+
   private async connect(): Promise<void> {
     this.clear("reconnect");
     if (!this.running || this.halted || this.paused) return;
+    if (this.pollingOnly) {
+      if (!this.polling) this.enterPolling();
+      return;
+    }
     const generation = ++this.connectGeneration;
     if (!this.polling) this.setState(this.currentState === "idle" ? "connecting" : "reconnecting");
     let ticket: string;
     try {
-      ticket = await this.opts.getTicket();
+      ticket = await this.opts.getTicket!();
     } catch {
       if (generation === this.connectGeneration && this.running && !this.halted && !this.paused) this.handleFailure();
       return;
@@ -295,7 +318,7 @@ export class OpsLiveClient {
     const Ctor = this.opts.WebSocket ?? (globalThis.WebSocket as unknown as OpsLiveSocketConstructor);
     let ws: OpsLiveSocket;
     try {
-      ws = new Ctor(this.opts.url, [OPS_LIVE_SUBPROTOCOL, ticket]);
+      ws = new Ctor(this.opts.url!, [OPS_LIVE_SUBPROTOCOL, ticket]);
     } catch {
       this.handleFailure();
       return;
@@ -559,6 +582,11 @@ export class OpsLiveClient {
 
   /** 연결이 live면 준비된 구독을 보낸다. 스냅샷 원장이 연결 원장과 다른 구독은 reset으로 알린다. */
   private subscribeReady(records: readonly SubRecord[]): void {
+    if (this.polling && this.running && !this.paused && records.some((record) => record.durable && this.isReady(record))) {
+      // polling 중 새로 준비된 원장 구독은 다음 주기를 기다리지 않고 바로 읽는다
+      void this.pollOnce();
+      return;
+    }
     if (this.currentState !== "live" || !this.socket) return;
     const ready: SubRecord[] = [];
     const stale: SubRecord[] = [];
@@ -643,7 +671,7 @@ export class OpsLiveClient {
     this.setState("polling");
     this.deactivateAll();
     void this.pollOnce();
-    this.arm("wsRetry", OPS_LIVE_TIMING.wsRetryWhilePollingMs, () => void this.connect());
+    if (!this.pollingOnly) this.arm("wsRetry", OPS_LIVE_TIMING.wsRetryWhilePollingMs, () => void this.connect());
   }
 
   private stopPolling(): void {

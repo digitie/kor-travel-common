@@ -440,6 +440,543 @@ class OpsDependencyStatus(OpsSourceStatus):
     domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다."""
 
 
+
+# 파이프라인 화면(설계 §4.4~§4.8a·§3.2) -----------------------------------------------
+# ui `ops-contract-pipeline.ts`가 임시로 갖던 모양을 정본으로 옮겼다(이름 그대로). 설계 JSON에
+# 없던 개요·job 상세·실행 이벤트도 여기가 정본이다.
+RunStatus = Literal[
+    "QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING", "SUCCESS", "FAILURE", "CANCELED"
+]
+StepStatus = Literal["PENDING", "RUNNING", "RETRYING", "SUCCEEDED", "FAILED", "SKIPPED"]
+ScheduleStatus = Literal["RUNNING", "STOPPED"]
+FreshnessState = Literal["fresh", "due", "stale", "failing", "unknown"]
+AlertState = Literal["open", "acked", "muted", "resolved"]
+DeliveryStatus = Literal["sent", "failed", "suppressed", "disabled", "pending"]
+DurationMs = Annotated[int, Field(ge=0)]
+JobKey = str
+"""`<code_location>:<job_name>`(앱 안에서 유일)."""
+
+
+class OpsRunStripItem(_Model):
+    """최근 실행 띠 한 칸."""
+
+    run_id: str
+    status: RunStatus
+    started_at: Instant | None
+    duration_ms: DurationMs | None
+    src_ver: str | None = None
+
+
+class OpsJobStats7d(_Model):
+    runs: int = Field(ge=0)
+    success_rate: float | None = Field(ge=0, le=1)
+    avg_ms: DurationMs | None
+    p95_ms: DurationMs | None
+
+
+class OpsCatalogJob(_Model):
+    job_key: JobKey
+    name: str
+    label: str | None = None
+    last_runs: list[OpsRunStripItem]
+    stats_7d: OpsJobStats7d
+    next_run_at: Instant | None
+    schedule_names: list[str]
+    open_signatures: int = Field(ge=0)
+
+
+class OpsCodeLocation(_Model):
+    name: str
+    load_status: str
+    error_code: ErrorCode | None
+    updated_at: Instant | None
+    jobs: list[OpsCatalogJob]
+    asset_count: int = Field(ge=0)
+    schedule_count: int = Field(ge=0)
+    sensor_count: int = Field(ge=0)
+    assets_stale: int | None
+
+
+class OpsDagsterCatalog(_Model):
+    """`GET {ops}/dagster/catalog`의 `data`."""
+
+    locations: list[OpsCodeLocation]
+
+
+class OpsRunTrigger(_Model):
+    """`kind`: `schedule`·`sensor`·`manual`·`reexecution`(열린 값)."""
+
+    kind: str
+    name: str | None = None
+
+
+class OpsRunProcess(_Model):
+    container: str | None
+    pid: int | None
+    host: str | None
+
+
+class OpsRun(_Model):
+    run_id: str
+    job_key: JobKey
+    status: RunStatus
+    created_at: Instant | None
+    started_at: Instant | None
+    ended_at: Instant | None
+    elapsed_ms: DurationMs | None
+    max_runtime_ms: DurationMs | None
+    trigger: OpsRunTrigger | None
+    parent_run_id: str | None
+    root_run_id: str | None
+    attempt: int | None
+    tags: dict[str, str]
+    process: OpsRunProcess | None
+    src_ver: str | None = None
+
+
+class OpsStepAttempt(_Model):
+    n: int = Field(ge=1)
+    started_at: Instant | None
+    ended_at: Instant | None
+    status: StepStatus
+    error_class: str | None = None
+
+
+class OpsStep(_Model):
+    step_key: str
+    status: StepStatus
+    started_at: Instant | None
+    ended_at: Instant | None
+    attempts: list[OpsStepAttempt]
+    src_ver: str | None = None
+
+
+class OpsRunStallSummary(_Model):
+    """실행 상세의 정체 요약. 원인 추정은 `GET .../stall`(`OpsStallEstimate`)."""
+
+    suspected: bool
+    basis: str
+    threshold_ms: DurationMs | None
+
+
+class OpsFailureChainRun(_Model):
+    level: Literal["run"]
+    code: str
+    at: Instant | None
+
+
+class OpsFailureChainStep(_Model):
+    level: Literal["step"]
+    step_key: str
+    attempt: int | None
+    at: Instant | None
+
+
+class OpsFailureChainException(_Model):
+    """`message`는 가린 원문 1줄(300자 상한) — `ops:logs`가 없으면 응답에서 뺀다(§10.1).
+
+    JSON 키는 `class`다(Python 필드는 `class_`). 직렬화는 `by_alias=True`(FastAPI 기본)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+    level: Literal["exception"]
+    class_: str = Field(alias="class")
+    message: str | None = Field(default=None, max_length=300)
+    app_frame: str | None = None
+    sqlstate: str | None = None
+
+
+class OpsFailureChainUpstream(_Model):
+    level: Literal["upstream"]
+    call_id: str
+    target: str
+    operation: str | None = None
+    status: int | None
+    result_code: str | None = None
+    quota_state: str | None = None
+
+
+OpsFailureChainLink = (
+    OpsFailureChainRun | OpsFailureChainStep | OpsFailureChainException | OpsFailureChainUpstream
+)
+
+
+class OpsRunFailure(_Model):
+    """원인 사슬 — 바깥(run) → 안(upstream) 순서."""
+
+    reason: str
+    chain: list[OpsFailureChainLink]
+
+
+class OpsRunDetail(_Model):
+    """`GET {ops}/dagster/runs/{run_id}`의 `data`."""
+
+    run: OpsRun
+    steps: list[OpsStep]
+    stall: OpsRunStallSummary | None
+    failure: OpsRunFailure | None
+    signature: str | None
+    same_signature_count_30d: int | None
+    event_cursor: str | None
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsStallPgActivityEvidence(_Model):
+    kind: Literal["pg_activity"]
+    pid: int
+    state: str | None
+    wait_event_type: str | None
+    wait_event: str | None
+    blocked_by: list[int]
+    xact_age_ms: DurationMs | None
+    query_fingerprint: str | None
+
+
+class OpsStallLastEventEvidence(_Model):
+    kind: Literal["last_event"]
+    at: Instant | None
+    age_ms: DurationMs | None
+    step_key: str | None
+
+
+class OpsStallEstimate(_Model):
+    """`GET {ops}/dagster/runs/{run_id}/stall`의 `data`(요청 시점 계산, §7.3)."""
+
+    suspected: bool
+    estimate: Literal[
+        "LOCK_WAIT", "IDLE_IN_TX", "DB_ACTIVE", "UPSTREAM_WAIT", "CPU_BOUND", "NO_PROCESS",
+        "SLOT_WAIT", "UNKNOWN",
+    ] | None
+    confidence: Literal["high", "medium", "low"] | None
+    evidence: list[OpsStallPgActivityEvidence | OpsStallLastEventEvidence]
+
+
+class OpsRunEvent(_Model):
+    """`GET {ops}/dagster/runs/{run_id}/events` 항목 — 로그 레코드(§4.8)의 부분집합 + `step_key`.
+
+    서버 step 필터는 `?step_key=`(여러 번 줄 수 있다)다. `message`는 가린 원문(2 KiB 상한)."""
+
+    log_id: str
+    at: Instant
+    level: LogLevel
+    step_key: str | None
+    event: str
+    message: str | None = Field(default=None, max_length=2048)
+
+
+class OpsFailureAck(_Model):
+    by: str
+    at: Instant
+    memo: str | None = Field(default=None, max_length=500)
+
+
+class OpsAlertDelivery(_Model):
+    channel: str
+    status: DeliveryStatus
+    at: Instant | None
+    error_code: ErrorCode | None
+
+
+class OpsFailureSignature(_Model):
+    """실패 서명 하나(§4.6). `sample_message`는 `ops:logs`가 없으면 뺀다(§10.1)."""
+
+    signature: str
+    state: AlertState
+    job_keys: list[JobKey]
+    reason: str
+    step_key: str | None
+    error_class: str | None
+    sqlstate: str | None
+    upstream: str | None
+    first_seen_at: Instant
+    last_seen_at: Instant
+    count_24h: int = Field(ge=0)
+    count_total: int = Field(ge=0)
+    last_run_id: str | None
+    sample_message: str | None = None
+    ack: OpsFailureAck | None
+    mute_until: Instant | None
+    delivery: OpsAlertDelivery | None
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsFailureList(_Model):
+    """`GET {ops}/failures`의 `data`(cursor는 `meta.page`)."""
+
+    items: list[OpsFailureSignature]
+
+
+class OpsScheduleHold(_Model):
+    """`kind`: `freeze`·`rotation`(열린 값). `source`: 앱 hold 원천(`x.map.freeze` 등)."""
+
+    kind: str
+    reason_code: ErrorCode
+    since: Instant | None
+    until: Instant | None
+    source: str
+
+
+class OpsTickSummary(_Model):
+    """마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`)."""
+
+    status: str
+    at: Instant | None
+    run_id: str | None
+    error_code: ErrorCode | None
+
+
+class OpsScheduleFlags(_Model):
+    override: bool
+    overdue: bool
+
+
+class OpsScheduleItem(_Model):
+    """스케줄·센서 하나(§4.8a). 조작 상태는 (`repository`, `code_location`, `kind`, `name`)로
+    구별한다 — job이 없는 센서도 위치·저장소로 따로 잠긴다. 둘 다 없으면 UI가 조작을 막는다."""
+
+    name: str
+    kind: Literal["schedule", "sensor"]
+    job_key: JobKey | None
+    code_location: str | None = None
+    repository: str | None = None
+    status: ScheduleStatus
+    default_status: ScheduleStatus | None
+    cron: str | None = None
+    timezone: str | None = None
+    flags: OpsScheduleFlags
+    holds: list[OpsScheduleHold]
+    last_tick: OpsTickSummary | None
+    next_tick_at: Instant | None
+    src_ver: str
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsScheduleList(_Model):
+    """`GET {ops}/dagster/schedules`의 `data`."""
+
+    items: list[OpsScheduleItem]
+
+
+class OpsDatasetFlags(_Model):
+    quarantined: bool
+    cooldown: bool
+    quota_exhausted: bool
+
+
+class OpsDatasetPolicy(_Model):
+    revision: int
+    expected_interval_ms: DurationMs | None
+    sla_ms: DurationMs | None
+
+
+class OpsDatasetActual(_Model):
+    last_success_at: Instant | None
+    last_attempt_at: Instant | None
+    observed_interval_p50_ms: DurationMs | None
+
+
+class OpsDatasetCompleteness(_Model):
+    ratio: float = Field(ge=0, le=1)
+    quarantined_rows: int = Field(ge=0)
+
+
+class OpsDatasetItem(_Model):
+    """데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목."""
+
+    dataset_key: str
+    label: str
+    state: FreshnessState
+    flags: OpsDatasetFlags
+    policy: OpsDatasetPolicy
+    actual: OpsDatasetActual
+    consecutive_failures: int = Field(ge=0)
+    cooldown_until: Instant | None
+    quota: OpsQuotaUsage | None
+    completeness: OpsDatasetCompleteness | None
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsDatasetList(_Model):
+    """`GET {ops}/datasets`의 `data`."""
+
+    items: list[OpsDatasetItem]
+
+
+class OpsJobRetryPolicy(_Model):
+    max_retries: int = Field(ge=0)
+    delay_ms: DurationMs | None
+    backoff: str | None = None
+
+
+class OpsJobScheduleRef(_Model):
+    name: str
+    cron: str | None
+    timezone: str | None
+    status: ScheduleStatus
+
+
+class OpsJobPolicy(_Model):
+    concurrency_key: str | None
+    tags: dict[str, str]
+    max_runtime_ms: DurationMs | None
+    retry: OpsJobRetryPolicy | None
+    schedules: list[OpsJobScheduleRef]
+
+
+class OpsJobDurationPoint(_Model):
+    run_id: str
+    started_at: Instant | None
+    duration_ms: DurationMs | None
+    status: RunStatus
+
+
+class OpsJobFailureCause(_Model):
+    """실패 원인 분포(서명별)."""
+
+    signature: str
+    count: int = Field(ge=0)
+    state: AlertState | None = None
+    error_class: str | None = None
+    step_key: str | None = None
+    last_seen_at: Instant | None = None
+
+
+class OpsJobResourcePoint(_Model):
+    """실행별 최대 자원 사용(§6.1). `max_cpu_pct_per_core`는 코어당 비율(100 = 한 코어 포화)."""
+
+    run_id: str
+    started_at: Instant | None
+    max_cpu_pct_per_core: float | None
+    max_rss_bytes: int | None
+
+
+class OpsTriggerCount(_Model):
+    kind: str
+    count: int = Field(ge=0)
+
+
+class OpsJobAsset(_Model):
+    asset_key: str
+    stale: bool | None = None
+
+
+class OpsJobDetail(_Model):
+    """`GET {ops}/dagster/jobs/{job_key}`의 `data`. 실행 이력은 `GET {ops}/dagster/runs?job_key=`.
+
+    `failure_causes`는 상위 몇 개만 실릴 수 있고 비율의 분모는 `failure_total`이다(없으면 비율을
+    보이지 않는다). `resource_usage_provided`가 거짓이면 원천 미제공(구역 없음), 참인데
+    `resource_usage`가 null이면 확인 불가다."""
+
+    job_key: JobKey
+    name: str
+    label: str | None = None
+    description: str | None = None
+    location: str
+    policy: OpsJobPolicy
+    stats_7d: OpsJobStats7d | None
+    duration_trend: list[OpsJobDurationPoint]
+    failure_causes: list[OpsJobFailureCause]
+    failure_total: int | None = None
+    trigger_distribution: list[OpsTriggerCount]
+    resource_usage_provided: bool = False
+    resource_usage: list[OpsJobResourcePoint] | None = None
+    assets: list[OpsJobAsset]
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsRunListItem(_Model):
+    """`GET {ops}/dagster/runs` 항목."""
+
+    run_id: str
+    job_key: JobKey
+    status: RunStatus
+    started_at: Instant | None
+    ended_at: Instant | None
+    duration_ms: DurationMs | None
+    trigger: OpsRunTrigger | None
+    signature: str | None
+
+
+class OpsOverviewRun(_Model):
+    run_id: str
+    job_key: JobKey
+    status: RunStatus
+    started_at: Instant | None
+    elapsed_ms: DurationMs | None
+
+
+class OpsOverviewHost(_Model):
+    host: str
+    cpu_pct: float | None
+    mem_used_bytes: int | None
+    mem_total_bytes: int | None
+    io_some_avg10: float | None
+    sampled_at: Instant | None
+
+
+class OpsOverviewAction(_Model):
+    action_id: str
+    action: str
+    target: OpsActionTarget
+    result: ActionResult
+    actor: str
+    at: Instant
+
+
+class OpsOverviewSignature(_Model):
+    """개요 미리보기용 실패 서명(`OpsFailureSignature`의 부분)."""
+
+    signature: str
+    job_keys: list[JobKey]
+    count_24h: int = Field(ge=0)
+    last_seen_at: Instant
+    state: AlertState
+
+
+class OpsOverviewDataset(_Model):
+    dataset_key: str
+    label: str
+    state: FreshnessState
+
+
+class OpsOverviewSignatures(_Model):
+    count: int = Field(ge=0)
+    items: list[OpsOverviewSignature]
+
+
+class OpsOverviewRuns(_Model):
+    count: int = Field(ge=0)
+    items: list[OpsOverviewRun]
+
+
+class OpsOverviewDatasets(_Model):
+    count: int = Field(ge=0)
+    items: list[OpsOverviewDataset]
+
+
+OverviewCardKey = Literal[
+    "open_signatures", "running_runs", "stalled_runs", "sla_exceeded_datasets", "dependencies",
+    "host_pressure", "recent_actions",
+]
+
+
+class OpsOverviewData(_Model):
+    """`GET {ops}/overview`의 `data`. 앱이 주는 카드는 `provided`가 밝힌다.
+
+    - `provided`에 없는 카드: 그리지 않는다(원천 없음 — §4.7 없음 ≠ 확인 불가).
+    - `provided`에 있는데 값이 null: 이번 조회에서 확인하지 못했다(그 카드만 "확인 불가").
+    - 값: 정상. `items`는 미리보기 상위 몇 건, `count`가 전체 수다."""
+
+    provided: list[OverviewCardKey]
+    open_signatures: OpsOverviewSignatures | None = None
+    running_runs: OpsOverviewRuns | None = None
+    stalled_runs: OpsOverviewRuns | None = None
+    sla_exceeded_datasets: OpsOverviewDatasets | None = None
+    dependencies: list[OpsDependencyStatus] | None = None
+    host_pressure: list[OpsOverviewHost] | None = None
+    recent_actions: list[OpsOverviewAction] | None = None
+
+
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsSourceStatus,
     OpsPageMeta,
@@ -478,6 +1015,16 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsOutboundCallsData,
     OpsInboundRequestRecord,
     OpsDependencyStatus,
+    OpsDagsterCatalog,
+    OpsRunDetail,
+    OpsStallEstimate,
+    OpsRunEvent,
+    OpsFailureList,
+    OpsScheduleList,
+    OpsDatasetList,
+    OpsJobDetail,
+    OpsRunListItem,
+    OpsOverviewData,
 )
 
 

@@ -66,10 +66,12 @@ async def bounded_request(
             total_timeout_seconds=total_timeout_seconds, **kwargs,
         )
     except BaseException as exc:
-        if isinstance(exc, Exception):
+        # wait_for 타임아웃·run 종료로 취소된 호출(CancelledError)도 남긴다.
+        if isinstance(exc, Exception | asyncio.CancelledError):
             record_call(
                 sink, target=call_target, method=method, url=url, started=started,
                 ended=time.time(), error=exc, operation=call_operation,
+                result_code="CANCELLED" if isinstance(exc, asyncio.CancelledError) else None,
             )
         raise
     try:

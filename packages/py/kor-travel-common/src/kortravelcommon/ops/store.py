@@ -7,7 +7,8 @@ ADR-023 결정 2: 열과 의미는 다섯 앱이 같고, 스키마 위치·보�
 앱 migration 역할로 실행한다. 대상은 PostgreSQL 18만이다.
 
 권한: runtime 역할은 `ops_action` 읽기·쓰기, 로그 세 표 INSERT·SELECT. 보존 삭제
-(`purge.purge_older_than`)는 `maintenance_roles`의 DELETE다.
+(`purge.purge_older_than`)는 `maintenance_roles`의 DELETE다(`ops_action`은 만료 시도 확정용 UPDATE
+도). dev8로 만든 스키마는 `store_patch_sql`로 맞춘다.
 """
 
 from __future__ import annotations
@@ -16,7 +17,13 @@ from typing import Any
 
 from .events import LedgerConfig
 
-__all__ = ["STORE_TABLES", "call_log_writer", "store_downgrade_sql", "store_upgrade_sql"]
+__all__ = [
+    "STORE_TABLES",
+    "call_log_writer",
+    "store_downgrade_sql",
+    "store_patch_sql",
+    "store_upgrade_sql",
+]
 
 STORE_TABLES = ("ops_action", "ops_log", "ops_request_log", "ops_call_log")
 
@@ -27,10 +34,6 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     if overlap:
         raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
     s = cfg.schema
-    maint_check = " OR ".join(
-        f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
-        for role in cfg.maintenance_roles
-    ) or "false"
     stmts = [
         f"""CREATE TABLE {s}.ops_action (
   id                  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -55,6 +58,8 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   attempt             smallint    NOT NULL DEFAULT 1 CHECK (attempt >= 1),
   attempt_token       uuid        NULL,
   recovered_request_id text       NULL,
+  resolved_by         text        NULL CHECK (resolved_by IN ('requery')),
+  resolved_request_id text        NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ops_action_actor_key UNIQUE (actor, action_id),
@@ -66,40 +71,7 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
 )""",
         f"CREATE INDEX ops_action_created_idx ON {s}.ops_action (created_at)",
         # 감사 보호: runtime 역할의 DELETE는 첫 시도 in_progress만, UPDATE는 정해진 상태 전이만.
-        f"""CREATE FUNCTION {s}.ops_action_guard() RETURNS trigger LANGUAGE plpgsql
-SET search_path = pg_catalog, pg_temp AS $fn$
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    -- 첫 시도의 진행 중 거절만(lease 안 — 만료된 시도는 효과가 있었을 수 있다)
-    IF OLD.state = 'in_progress' AND OLD.attempt = 1 AND OLD.lease_until >= pg_catalog.now() THEN
-      RETURN OLD;
-    END IF;
-    IF OLD.state = 'done' AND (({maint_check}) OR pg_catalog.pg_has_role(
-         current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID),
-         'MEMBER')) THEN
-      RETURN OLD;  -- 보존 삭제(purge_older_than)는 정비 역할만
-    END IF;
-    RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
-      USING ERRCODE = 'insufficient_privilege';
-  END IF;
-  -- 같은 시도 안의 전이(renew·완료·lease 만료 확정·같은 시도의 늦은 확정): 시도·토큰 고정
-  IF NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
-     AND ((OLD.state = 'in_progress' AND NEW.state = 'done')
-          OR (OLD.state = 'in_progress' AND NEW.state = 'in_progress'
-              AND OLD.lease_until >= pg_catalog.now())  -- 만료된 lease는 되살리지 않는다
-          OR (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done')) THEN
-    RETURN NEW;
-  END IF;
-  -- recover: unknown → 새 시도(시도 +1, 새 토큰)
-  IF OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'in_progress'
-     AND NEW.attempt = OLD.attempt + 1
-     AND NEW.attempt_token IS DISTINCT FROM OLD.attempt_token THEN
-    RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'ops_action: 허용되지 않는 상태 전이 % → %', OLD.state, NEW.state
-    USING ERRCODE = 'insufficient_privilege';
-END
-$fn$""",
+        _guard_function_sql(cfg),
         f"""CREATE TRIGGER ops_action_guard BEFORE UPDATE OR DELETE ON {s}.ops_action
   FOR EACH ROW EXECUTE FUNCTION {s}.ops_action_guard()""",
         f"CREATE INDEX ops_action_request_idx ON {s}.ops_action (request_id) "
@@ -161,6 +133,97 @@ $fn$""",
         "WHERE run_id IS NOT NULL",
     ]
     stmts += [f"REVOKE ALL ON TABLE {s}.{t} FROM PUBLIC" for t in STORE_TABLES]
+    return stmts + _grants(cfg)
+
+
+def _guard_function_sql(cfg: LedgerConfig) -> str:
+    """감사 보호 trigger 함수(`CREATE OR REPLACE` — `store_patch_sql`도 같은 정의로 맞춘다)."""
+    s = cfg.schema
+    maint_check = " OR ".join(
+        f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
+        for role in cfg.maintenance_roles
+    ) or "false"
+    return f"""CREATE OR REPLACE FUNCTION {s}.ops_action_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    -- 첫 시도의 진행 중 거절만(lease 안 — 만료된 시도는 효과가 있었을 수 있다)
+    IF OLD.state = 'in_progress' AND OLD.attempt = 1 AND OLD.lease_until >= pg_catalog.now() THEN
+      RETURN OLD;
+    END IF;
+    IF OLD.state = 'done' AND (({maint_check}) OR pg_catalog.pg_has_role(
+         current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID),
+         'MEMBER')) THEN
+      RETURN OLD;  -- 보존 삭제(purge_older_than)는 정비 역할만
+    END IF;
+    RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- 재조회 확정 표시는 unknown → 확정 전이에서만 붙는다(위조·떼기 금지).
+  IF (NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
+      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id)
+     AND NOT (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done'
+              AND NEW.result IS DISTINCT FROM 'unknown' AND NEW.resolved_by = 'requery') THEN
+    RAISE EXCEPTION 'ops_action: 재조회 확정 표시는 unknown 확정에서만 바꿀 수 있다'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- 정비 역할(표 소유자 아님)은 purge 전 lease 만료 시도를 unknown(202)으로 확정하는 것만 한다.
+  IF ({maint_check}) AND NOT pg_catalog.pg_has_role(current_user,
+       (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID), 'MEMBER') THEN
+    IF OLD.state = 'in_progress' AND OLD.lease_until < pg_catalog.now()
+       AND NEW.state = 'done' AND NEW.result = 'unknown' AND NEW.http_status = 202
+       AND NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
+       AND NEW.effect IS NOT DISTINCT FROM OLD.effect
+       AND NEW.reason_code IS NOT DISTINCT FROM OLD.reason_code THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'ops_action: 정비 역할은 만료 시도의 unknown 확정만 할 수 있다'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- 같은 시도 안의 전이(renew·완료·lease 만료 확정·같은 시도의 늦은 확정): 시도·토큰 고정
+  IF NEW.attempt = OLD.attempt AND NEW.attempt_token IS NOT DISTINCT FROM OLD.attempt_token
+     AND ((OLD.state = 'in_progress' AND NEW.state = 'done')
+          OR (OLD.state = 'in_progress' AND NEW.state = 'in_progress'
+              AND OLD.lease_until >= pg_catalog.now())  -- 만료된 lease는 되살리지 않는다
+          OR (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done')) THEN
+    RETURN NEW;
+  END IF;
+  -- recover: unknown → 새 시도(시도 +1, 새 토큰)
+  IF OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'in_progress'
+     AND NEW.attempt = OLD.attempt + 1
+     AND NEW.attempt_token IS DISTINCT FROM OLD.attempt_token THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'ops_action: 허용되지 않는 상태 전이 % → %', OLD.state, NEW.state
+    USING ERRCODE = 'insufficient_privilege';
+END
+$fn$"""
+
+
+def store_patch_sql(cfg: LedgerConfig) -> list[str]:
+    """dev8·dev9 DDL로 이미 만든 스키마를 dev10 모양으로 맞춘다(여러 번 실행해도 같다).
+
+    dev10 `ActionStore`·`purge_older_than`은 새 열을 읽으므로 **앱을 올리기 전에** 실행한다.
+
+    `ops_action`에 재조회 확정 열(`resolved_by`·`resolved_request_id`)을 더하고, 정비 역할에
+    purge 전 만료 시도 확정용 UPDATE 권한(trigger가 그 전이만 허락한다)을 주고 감사 보호 함수를
+    새 정의로 바꾼다. 새로 만드는 앱은 `store_upgrade_sql`만 쓴다.
+    """
+    s = cfg.schema
+    return [
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_by text NULL "
+        "CHECK (resolved_by IN ('requery'))",
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_request_id text NULL",
+        _guard_function_sql(cfg),
+    ] + _grants(cfg)
+
+
+def _grants(cfg: LedgerConfig) -> list[str]:
+    overlap = set(cfg.runtime_roles) & set(cfg.maintenance_roles)
+    if overlap:
+        raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
+    s = cfg.schema
+    stmts: list[str] = []
     for role in cfg.runtime_roles:
         r = f'"{role}"'
         stmts += [
@@ -168,8 +231,8 @@ $fn$""",
             f"GRANT SELECT, INSERT, DELETE ON TABLE {s}.ops_action TO {r}",
             # 감사 열(actor·action·target·reason·fingerprint·request_id)은 바꾸지 못한다.
             f"GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, "
-            f"attempt, attempt_token, recovered_request_id, updated_at) "
-            f"ON TABLE {s}.ops_action TO {r}",
+            f"attempt, attempt_token, recovered_request_id, resolved_by, resolved_request_id, "
+            f"updated_at) ON TABLE {s}.ops_action TO {r}",
             f"GRANT SELECT, INSERT ON TABLE {s}.ops_log, {s}.ops_request_log, {s}.ops_call_log "
             f"TO {r}",
         ]
@@ -179,6 +242,9 @@ $fn$""",
             f"GRANT USAGE ON SCHEMA {s} TO {r}",
             f"GRANT SELECT, DELETE ON TABLE {s}.ops_action, {s}.ops_log, {s}.ops_request_log, "
             f"{s}.ops_call_log TO {r}",
+            # purge 전 lease가 끝난 채 남은 시도를 unknown으로 확정한다(purge_older_than).
+            f"GRANT UPDATE (state, result, http_status, lease_until, updated_at) "
+            f"ON TABLE {s}.ops_action TO {r}",
         ]
     return stmts
 

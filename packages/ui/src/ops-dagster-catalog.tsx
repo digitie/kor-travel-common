@@ -47,7 +47,10 @@ const DAGSTER_SOURCES: readonly string[] = ["dagster"];
 
 type Row = { location: string; job: OpsCatalogJob };
 
-/** 최근 실행 띠(오래된 → 최신). 칸 색은 레지스트리 tone, 의미는 접근성 이름·title 텍스트가 갖는다. 탭 정지는 최신 칸 하나(←→로 이동). */
+/**
+ * 최근 실행 띠(오래된 → 최신). 칸 색은 레지스트리 tone, 의미는 접근성 이름·title 텍스트가 갖는다. 탭 정지는 최신 칸 하나(←→로 이동).
+ * 링크의 누르는 영역은 24×24px 이상이다(WCAG 2.5.8) — 보이는 칸은 그대로 작고 padding이 영역을 넓힌다.
+ */
 export function RunStrip({ runs, runHref, className }: {
   runs: readonly OpsRunStripItem[];
   runHref?: (runId: string) => string;
@@ -67,7 +70,8 @@ export function RunStrip({ runs, runHref, className }: {
         return (
           <li key={run.run_id} data-slot="ops-run-strip-item" data-value={run.status} data-tone={entry.tone} title={text}>
             {href
-              ? <a href={href} data-roving="" tabIndex={index === last ? 0 : -1} aria-label={`실행 상세: ${text}`} className="block rounded-sm px-px py-1">{cell}</a>
+              ? <a href={href} data-roving="" tabIndex={index === last ? 0 : -1} aria-label={`실행 상세: ${text}`}
+                className="flex min-h-6 min-w-6 items-center justify-center rounded-sm">{cell}</a>
               : <span className="block px-px py-1">{cell}<span className="sr-only">{text}</span></span>}
           </li>
         );

@@ -37,7 +37,7 @@ def test_redaction_shared_vectors() -> None:
 
 def test_redaction_rules_are_js_compatible_subset() -> None:
     rules = load_rules()
-    patterns = [rules["url_pattern"]] + [
+    patterns = [rules["url_pattern"], rules["relative_url_pattern"]] + [
         p["pattern"] for p in rules["value_patterns"] + rules["pii_patterns"]
     ]
     for pattern in patterns:  # Python·JS가 다르게 읽는 구문을 금지한다
@@ -50,7 +50,9 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
     "text",
     ["a" * 65536, "1" * 65536, "a." * 32768, "https://h.test/" + "a" * 65536,
      "secret" * 10922, "token_" * 10922, "a" * 65535 + "@", "a@" * 32768, "key=" * 16384,
-     "bearer " * 9362, "x://" + "a:" * 30000, "eyJ" * 21845],
+     "bearer " * 9362, "x://" + "a:" * 30000, "eyJ" * 21845,
+     "!/" * 32768 + " ?", "+/" * 32768 + " ?", "(/" * 32768 + "?", "/a?" * 21845,
+     ":/" * 32768 + "?", "a" * 65535 + "?", "a?" * 32768, "=/" * 32768 + "?k=1"],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""

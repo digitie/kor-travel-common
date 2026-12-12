@@ -44,11 +44,24 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
 };
 
 /**
- * 같은 이름의 스케줄이 여러 코드 위치에 있을 수 있어 행·동작 상태를 코드 위치(`code_location`, 없으면 `job_key` 접두)로
- * 나눈다. 둘 다 없는 센서는 빈 범위라 같은 이름끼리 겹칠 수 있다 — 서버가 `code_location`을 채워야 한다.
+ * 같은 이름의 스케줄·센서가 여러 저장소·코드 위치에 있을 수 있어 행·동작 상태를 (`repository`, 코드 위치)로 나눈다.
+ * 코드 위치는 `code_location`, 없으면 `job_key` 접두다. 셋 다 없으면(job 없는 센서에 위치·저장소를 주지 않은 서버)
+ * 범위를 알 수 없다 — null을 돌려주고 동작은 `SCOPE_UNKNOWN`으로 막는다(다른 센서와 상태를 섞지 않게).
  */
-function scheduleScope(item: OpsScheduleItem): string {
-  return item.code_location ?? item.job_key?.split(":")[0] ?? "";
+export function opsScheduleScope(item: Pick<OpsScheduleItem, "code_location" | "job_key" | "repository">): string | null {
+  const location = item.code_location || item.job_key?.split(":")[0] || "";
+  const repository = item.repository || "";
+  if (!location && !repository) return null;
+  return JSON.stringify([repository, location]);
+}
+
+function scopedActions(item: OpsScheduleItem): OpsScheduleItem["allowed_actions"] {
+  if (opsScheduleScope(item) !== null) return item.allowed_actions;
+  return item.allowed_actions.map((a) => ({ ...a, disabled_reason: a.disabled_reason ?? "SCOPE_UNKNOWN" }));
+}
+
+function rowScope(item: OpsScheduleItem): string {
+  return opsScheduleScope(item) ?? `unscoped:${item.name}`;
 }
 
 const DAGSTER_SOURCES: readonly string[] = ["dagster"];
@@ -141,7 +154,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
       cell: ({ row }) => {
         const item = row.original;
         const target: OpsActionTarget = { kind: item.kind, id: item.name };
-        return <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} stateScope={scheduleScope(item)}
+        return <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
           describe={(action) => action.endsWith(".reset") ? "운영 override를 지우고 코드 기본값으로 되돌립니다." : undefined} />;
       },
     },
@@ -157,7 +170,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
       {items === null ? (
         <OpsScreenFallback slot="schedule-board" loading={loading} error={error} onRetry={onRetry} />
       ) : (
-        <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${scheduleScope(item)}:${item.name}`} ariaLabel="스케줄·센서 표"
+        <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${rowScope(item)}:${item.name}`} ariaLabel="스케줄·센서 표"
           containerRole="region" containerAriaLabel="스케줄·센서 표" tableSlot="schedule-board-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
           rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined } as React.ComponentProps<"tr">)}

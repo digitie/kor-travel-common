@@ -1,3 +1,89 @@
+## py 0.1.0.dev10 · ui 0.2.12 · tokens 0.1.13 · toast 0.1.12 — 운영 콘솔 후속: 정상 취소·재조회 확정·purge 가드·파이프라인 계약 정본화·화면 잔여 — 미발행
+
+dev9 뒤 운영 콘솔 채택(Map·PinVi P1, 인계 가이드 §3.2)에서 모은 잔여를 담았다.
+
+### 추가(py)
+
+- `dagster_ops.RunAction.CANCEL`: 정상 취소(`terminateRun(SAFE_TERMINATE)`, tier 2). 대기·실행 중이고 `canTerminate`일 때 쓸 수 있다.
+- `dagster_ops.run_allowed_actions(status, run_id=…, can_terminate=…, has_app_state=…)`: `OpsAllowedAction` 모양의 세 항목을 돌려준다.
+  - 항목은 `run.cancel`·`run.force_terminate`·`run.reexecute`다.
+  - 각 항목에 tier·`disabled_reason`·`confirm_phrase`가 붙는다. 사유 코드는 `NOT_RUNNING`(끝난 run)·`NOT_TERMINABLE`(진행 중이지만 정상 종료 불가)·`NOT_FAILED`·`APP_STATE`다.
+  - 이름 대응은 `OPS_RUN_ACTION_NAMES`에 있다.
+- `ActionStore.resolve_unknown(actor, action_id, result=…, http_status=…)`: 다시 실행하지 않고, 대상을 다시 조회해 알아낸 결과로 `unknown`을 확정한다.
+  - 시도 수와 토큰은 그대로이고 `resolved_by = 'requery'`·`resolved_request_id`를 남긴다.
+  - 원장 이벤트에 `data.resolution = "requery"`를 싣는다.
+  - 확정한 뒤에는 늦게 온 옛 시도의 결과와 recover를 받지 않는다.
+- `ops_action` 열 `resolved_by`·`resolved_request_id`를 더했다.
+- `store.store_patch_sql(cfg)`: dev8·dev9로 만든 스키마에 새 열·권한·감사 trigger를 맞춘다. 여러 번 실행해도 결과가 같다.
+- 파이프라인 화면 계약을 Python 정본(`ops.models`)으로 옮겼다. ui `ops-contract-pipeline.ts`의 임시 모양을 이름 그대로 옮긴 것이다.
+  - 옮긴 모델: `OpsDagsterCatalog`·`OpsRunDetail`·`OpsStallEstimate`·`OpsRunEvent`·`OpsFailureList`·`OpsScheduleList`·`OpsDatasetList`·`OpsJobDetail`·`OpsRunListItem`·`OpsOverviewData`와 그 하위 모델.
+  - 실패 사슬의 예외 고리 키는 `class`다. Python 필드는 `class_`(alias)이고 `serialize_by_alias`가 켜져 있다.
+  - `OpsScheduleItem.repository`를 더했다.
+  - 개요의 `dependencies`는 `OpsDependencyStatus`다.
+- 가림:
+  - scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 가린다(`relative_url_pattern`). 시작점이 경로 머리뿐이라 64 KiB 입력도 선형 시간에 끝난다(상한을 두지 않아 긴 경로·긴 토큰의 꼬리가 새지 않는다).
+  - 키 부분 문자열에 `authkey`·`certkey`·`accesskey`·`appkey`를 더했다.
+  - 위 둘은 `secret_assignment`에도 들어간다. json·Python·TS·공용 벡터에 함께 반영했다.
+
+### 변경(py)
+
+- `run.force_terminate`(`RunAction.FORCE_CANCEL`)는 끝나지 않은 모든 run에 쓸 수 있다. 이전에는 `QUEUED`·`STARTED`이고 `canTerminate`일 때만이었다.
+  - 이제 정상 취소가 멈춘 run(`CANCELING`)과 launcher가 종료를 거절하는 좀비 `STARTED`도 정리할 수 있다.
+  - 화면은 정상 취소(tier 2)를 먼저 보이고, 강제 종료는 tier 3(사유와 확인 문구)이다.
+- `purge_older_than(…, "<schema>.ops_action", …)`:
+  - 보존 기간을 넘기고 lease도 끝난 `in_progress`는 먼저 `unknown`으로 확정한 뒤, 완료 행만 지운다. 한 행 때문에 purge 전체가 실패하지 않는다.
+  - 확정은 짧은 transaction 묶음으로 나눈다. purge가 확정한 행은 원장 이벤트를 내지 않는다(보존 기간이 지난 행이다).
+  - 아직 lease 안인 행은 남긴다.
+- 감사 보호 trigger:
+  - 정비 역할에 상태 열 UPDATE 권한을 준다. trigger는 정비 역할에게 "lease가 끝난 `in_progress` → `unknown`(202)" 전이만 허락한다. 결과를 위조하거나 살아 있는 시도를 확정할 수 없다.
+  - 재조회 확정 표시(`resolved_*`)는 `unknown`을 확정하는 전이에서만 붙는다.
+  - 정비 역할과 runtime 역할이 겹치면 `store_patch_sql`도 거절한다.
+- 호출 기록(`instrument()`·`CallLogTransport`·`AsyncCallLogTransport`):
+  - 응답 본문이 끝난 시점에 확정하므로 다운로드 시간과 실제 바이트가 기록에 들어간다.
+  - 일부만 읽고 닫거나 읽다 끊기면 `result_code = "BODY_INCOMPLETE"`로 남긴다. 200이 성공으로 남지 않는다.
+  - 한 조각도 읽지 않고 닫으면(HEAD·204, 뒤 hook의 `raise_for_status`) 헤더 시점 기록과 같다.
+  - 반복을 멈춘 경우(`GeneratorExit`)는 오류로 남기지 않는다.
+  - transport·`bounded_request(sink=)`는 `CancelledError`(`wait_for` 타임아웃·run 종료)도 `result_code = "CANCELLED"`로 남긴다.
+- 가림 출력이 넓어졌다: 상대 경로 query와 새 키(`AWSAccessKeyId=` 등)가 이제 가려진다.
+- `pydantic` 하한을 2.11로 올렸다. `OpsFailureChainException.message`는 300자, `OpsRunEvent.message`는 2048자가 상한이다.
+
+### 추가(ui, `@kor-travel/ui/ops`)
+
+- `FailureSignatureDetail`: 실패 서명 상세 화면이다.
+  - 원인·발생·영향 job·대표 message(텍스트로만)·확인/음소거·경보 전달·동작을 보인다.
+  - 목록과 같은 동작 부품과 초안 저장소를 쓴다.
+- `RunEventLog.stepKey`·`onStepKeyChange`: 서버 step 필터를 고르는 칸이다.
+- `RunDetail`·`JobDetail`·`FailureSignatureDetail`의 `headingLevel`(기본 **2**): 구역 제목은 `OpsHeadingBaseContext`로 한 단계 아래가 된다. `OpsSection`의 `headingLevel`은 2~6을 받는다. `opsHeadingTag`.
+- `useOpsLive`·`OpsLiveClient`의 `transport: "polling"`: WS 없이 `poll`만 쓴다.
+  - 원장 구독만 받고 WS 재시도는 하지 않는다.
+  - 새로 준비된 구독은 다음 주기를 기다리지 않고 바로 읽는다.
+- `opsScheduleScope(item)`: 스케줄·센서의 조작 상태 범위다.
+  - 범위는 (`repository`, 코드 위치)다.
+  - 셋 다 없으면 null이고, 동작은 `SCOPE_UNKNOWN`으로 막는다.
+- 비활성 사유 문구 `NOT_RUNNING`·`NOT_TERMINABLE`·`NOT_FAILED`·`APP_STATE`·`SCOPE_UNKNOWN`.
+- `RunStrip` 링크의 누르는 영역을 24×24px 이상으로 했다(보이는 칸 크기는 그대로, 띠 폭은 넓어진다).
+
+#### Breaking
+
+- **앱을 올리기 전에 `store_patch_sql(cfg)`를 실행한다**(dev8·dev9로 만든 스키마). dev10 `ActionStore`는 새 열을 읽기 때문에, 패치 없이는 모든 동작이 "column does not exist"로 실패하고 `ops_action` purge도 실패한다.
+- `RunDetail`·`JobDetail` 제목이 h1에서 **h2**가 됐다(구역 제목은 h3). 앱 페이지가 h1을 갖지 않으면 `headingLevel={1}`을 준다.
+- 실행 중 run의 기본 동작이 정상 취소(tier 2)다. Geo처럼 `force-cancel`(확인 1단계)로 끄던 앱은 정상 취소를 먼저 보이고, 강제 종료는 tier 3로 둔다.
+- 호출 기록 시점이 응답 헤더에서 본문 끝으로 옮겨졌다. `send(stream=True)`로 받고 닫지 않은 응답은 기록되지 않는다.
+- `useOpsLive`·`OpsLiveClient`의 옵션이 `transport`로 나뉜 판별 합집합이 됐다. WS는 `url`·`getTicket`이, polling은 `poll`이 필수다.
+- 가림 출력을 고정한 앱 시험은 위의 넓어진 가림에 맞춰 갱신한다.
+- (dev9·ui 0.2.11에서 이미 바뀌었는데 그 절에 빠진 기록) ui 내부 상태 타입 `OpsActionOutcome`(T-323)의 이름이 `OpsActionAttemptOutcome`으로 바뀌었다. 계약 `OpsActionOutcome`과 이름이 겹쳐서다.
+- `OpsDependencyHealth`는 `OpsDependencyStatus`의 alias다. `checked_at`은 필수다.
+
+### 이관
+
+- **배포 전에** dev8·dev9로 운영 저장 표를 만든 앱은 migration에 `store_patch_sql(cfg)`를 더한다. 정비 역할은 `maintenance_roles`에 넣고, runtime 역할과 겹치면 거절된다.
+- py·ui 핀을 dev10·ui 0.2.12로 올린다.
+- run 상세 동작 목록은 `run_allowed_actions`로 만든다. "결과 확인" 동작은 `resolve_unknown`으로 처리한다.
+- 서버의 스케줄·센서 항목에 `repository`·`code_location`을 채운다.
+- 응답에 싣는 자유 텍스트(`OpsRunEvent.message`·`OpsFailureChainException.message`·`OpsFailureSignature.sample_message`)는 앱이 가려서 넣고, `ops:logs` scope가 없으면 뺀다(§10.1).
+- 앱이 정의하던 파이프라인 응답 모델은 지우고 `ops.models`의 `Ops*`를 response_model로 쓴다.
+- 앱 페이지 제목과 화면 heading 수준을 맞춘다(채택 체크리스트 §13.1 16~21).
+
 ## py 0.1.0.dev9 · ui 0.2.11 · tokens 0.1.12 · toast 0.1.11 — 호출 로그 예외 격리·URL host 가림(PinVi #873)·원장 재생성 감지·1012 재연결 — py 2026-12-12 발행, ui 0.2.11 catalog 2026-12-12 동결(16f3c42)
 
 태그 `py-v0.1.0.dev9`(소스 `16f3c426e2dacef901b9181ea3673dc2085b801b`, PR123 병합 — PR120·PR122 포함). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev9.md)에 있다. 같은 소스로 ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.11-catalog.md)). 소비자 핀: py `git+https://github.com/digitie/kor-travel-common@16f3c426e2dacef901b9181ea3673dc2085b801b#subdirectory=packages/py/kor-travel-common`(또는 Release wheel), frontend guard `common-ref` = 이 기록 PR의 병합 커밋.

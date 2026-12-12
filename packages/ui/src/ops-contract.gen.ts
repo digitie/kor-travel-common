@@ -30,6 +30,13 @@ export type OpsActionTarget = {
   kind: string;
 };
 
+export type OpsAlertDelivery = {
+  at: string | null;
+  channel: string;
+  error_code: string | null;
+  status: "sent" | "failed" | "suppressed" | "disabled" | "pending";
+};
+
 /** 서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성. */
 export type OpsAllowedAction = {
   action: string;
@@ -75,6 +82,77 @@ export type OpsCapabilities = {
   topics: Array<string>;
 };
 
+export type OpsCatalogJob = {
+  job_key: string;
+  label?: string | null;
+  last_runs: Array<OpsRunStripItem>;
+  name: string;
+  next_run_at: string | null;
+  open_signatures: number;
+  schedule_names: Array<string>;
+  stats_7d: OpsJobStats7d;
+};
+
+export type OpsCodeLocation = {
+  asset_count: number;
+  assets_stale: number | null;
+  error_code: string | null;
+  jobs: Array<OpsCatalogJob>;
+  load_status: string;
+  name: string;
+  schedule_count: number;
+  sensor_count: number;
+  updated_at: string | null;
+};
+
+/** `GET {ops}/dagster/catalog`의 `data`. */
+export type OpsDagsterCatalog = {
+  locations: Array<OpsCodeLocation>;
+};
+
+export type OpsDatasetActual = {
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  observed_interval_p50_ms: number | null;
+};
+
+export type OpsDatasetCompleteness = {
+  quarantined_rows: number;
+  ratio: number;
+};
+
+export type OpsDatasetFlags = {
+  cooldown: boolean;
+  quarantined: boolean;
+  quota_exhausted: boolean;
+};
+
+/** 데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목. */
+export type OpsDatasetItem = {
+  actual: OpsDatasetActual;
+  allowed_actions: Array<OpsAllowedAction>;
+  completeness: OpsDatasetCompleteness | null;
+  consecutive_failures: number;
+  cooldown_until: string | null;
+  dataset_key: string;
+  flags: OpsDatasetFlags;
+  label: string;
+  policy: OpsDatasetPolicy;
+  quota: OpsQuotaUsage | null;
+  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+};
+
+/** `GET {ops}/datasets`의 `data`. */
+export type OpsDatasetList = {
+  items: Array<OpsDatasetItem>;
+};
+
+export type OpsDatasetPolicy = {
+  expected_interval_ms: number | null;
+  revision: number;
+  sla_ms: number | null;
+};
+
 /**
  * 의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
  *
@@ -86,6 +164,75 @@ export type OpsDependencyStatus = {
   name: string;
   reason?: string | null;
   status: "ok" | "stale" | "unavailable";
+};
+
+export type OpsFailureAck = {
+  at: string;
+  by: string;
+  memo?: string | null;
+};
+
+/**
+ * `message`는 가린 원문 1줄(300자 상한) — `ops:logs`가 없으면 응답에서 뺀다(§10.1).
+ *
+ * JSON 키는 `class`다(Python 필드는 `class_`). 직렬화는 `by_alias=True`(FastAPI 기본).
+ */
+export type OpsFailureChainException = {
+  app_frame?: string | null;
+  class: string;
+  level: "exception";
+  message?: string | null;
+  sqlstate?: string | null;
+};
+
+export type OpsFailureChainRun = {
+  at: string | null;
+  code: string;
+  level: "run";
+};
+
+export type OpsFailureChainStep = {
+  at: string | null;
+  attempt: number | null;
+  level: "step";
+  step_key: string;
+};
+
+export type OpsFailureChainUpstream = {
+  call_id: string;
+  level: "upstream";
+  operation?: string | null;
+  quota_state?: string | null;
+  result_code?: string | null;
+  status: number | null;
+  target: string;
+};
+
+/** `GET {ops}/failures`의 `data`(cursor는 `meta.page`). */
+export type OpsFailureList = {
+  items: Array<OpsFailureSignature>;
+};
+
+/** 실패 서명 하나(§4.6). `sample_message`는 `ops:logs`가 없으면 뺀다(§10.1). */
+export type OpsFailureSignature = {
+  ack: OpsFailureAck | null;
+  allowed_actions: Array<OpsAllowedAction>;
+  count_24h: number;
+  count_total: number;
+  delivery: OpsAlertDelivery | null;
+  error_class: string | null;
+  first_seen_at: string;
+  job_keys: Array<string>;
+  last_run_id: string | null;
+  last_seen_at: string;
+  mute_until: string | null;
+  reason: string;
+  sample_message?: string | null;
+  signature: string;
+  sqlstate: string | null;
+  state: "open" | "acked" | "muted" | "resolved";
+  step_key: string | null;
+  upstream: string | null;
 };
 
 export type OpsHeartbeatMessage = {
@@ -123,6 +270,89 @@ export type OpsInboundRequestRecord = {
   request_log_id: string;
   route: string;
   status: number;
+};
+
+export type OpsJobAsset = {
+  asset_key: string;
+  stale?: boolean | null;
+};
+
+/**
+ * `GET {ops}/dagster/jobs/{job_key}`의 `data`. 실행 이력은 `GET {ops}/dagster/runs?job_key=`.
+ *
+ * `failure_causes`는 상위 몇 개만 실릴 수 있고 비율의 분모는 `failure_total`이다(없으면 비율을
+ * 보이지 않는다). `resource_usage_provided`가 거짓이면 원천 미제공(구역 없음), 참인데
+ * `resource_usage`가 null이면 확인 불가다.
+ */
+export type OpsJobDetail = {
+  allowed_actions: Array<OpsAllowedAction>;
+  assets: Array<OpsJobAsset>;
+  description?: string | null;
+  duration_trend: Array<OpsJobDurationPoint>;
+  failure_causes: Array<OpsJobFailureCause>;
+  failure_total?: number | null;
+  job_key: string;
+  label?: string | null;
+  location: string;
+  name: string;
+  policy: OpsJobPolicy;
+  resource_usage?: Array<OpsJobResourcePoint> | null;
+  resource_usage_provided?: boolean;
+  stats_7d: OpsJobStats7d | null;
+  trigger_distribution: Array<OpsTriggerCount>;
+};
+
+export type OpsJobDurationPoint = {
+  duration_ms: number | null;
+  run_id: string;
+  started_at: string | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+};
+
+/** 실패 원인 분포(서명별). */
+export type OpsJobFailureCause = {
+  count: number;
+  error_class?: string | null;
+  last_seen_at?: string | null;
+  signature: string;
+  state?: "open" | "acked" | "muted" | "resolved" | null;
+  step_key?: string | null;
+};
+
+export type OpsJobPolicy = {
+  concurrency_key: string | null;
+  max_runtime_ms: number | null;
+  retry: OpsJobRetryPolicy | null;
+  schedules: Array<OpsJobScheduleRef>;
+  tags: Record<string, string>;
+};
+
+/** 실행별 최대 자원 사용(§6.1). `max_cpu_pct_per_core`는 코어당 비율(100 = 한 코어 포화). */
+export type OpsJobResourcePoint = {
+  max_cpu_pct_per_core: number | null;
+  max_rss_bytes: number | null;
+  run_id: string;
+  started_at: string | null;
+};
+
+export type OpsJobRetryPolicy = {
+  backoff?: string | null;
+  delay_ms: number | null;
+  max_retries: number;
+};
+
+export type OpsJobScheduleRef = {
+  cron: string | null;
+  name: string;
+  status: "RUNNING" | "STOPPED";
+  timezone: string | null;
+};
+
+export type OpsJobStats7d = {
+  avg_ms: number | null;
+  p95_ms: number | null;
+  runs: number;
+  success_rate: number | null;
 };
 
 export type OpsLiveErrorMessage = {
@@ -228,6 +458,80 @@ export type OpsOutboundTargetStats = {
   target: string;
 };
 
+export type OpsOverviewAction = {
+  action: string;
+  action_id: string;
+  actor: string;
+  at: string;
+  result: "accepted" | "unchanged" | "blocked" | "unknown" | "rejected";
+  target: OpsActionTarget;
+};
+
+/**
+ * `GET {ops}/overview`의 `data`. 앱이 주는 카드는 `provided`가 밝힌다.
+ *
+ * - `provided`에 없는 카드: 그리지 않는다(원천 없음 — §4.7 없음 ≠ 확인 불가).
+ * - `provided`에 있는데 값이 null: 이번 조회에서 확인하지 못했다(그 카드만 "확인 불가").
+ * - 값: 정상. `items`는 미리보기 상위 몇 건, `count`가 전체 수다.
+ */
+export type OpsOverviewData = {
+  dependencies?: Array<OpsDependencyStatus> | null;
+  host_pressure?: Array<OpsOverviewHost> | null;
+  open_signatures?: OpsOverviewSignatures | null;
+  provided: Array<"open_signatures" | "running_runs" | "stalled_runs" | "sla_exceeded_datasets" | "dependencies" | "host_pressure" | "recent_actions">;
+  recent_actions?: Array<OpsOverviewAction> | null;
+  running_runs?: OpsOverviewRuns | null;
+  sla_exceeded_datasets?: OpsOverviewDatasets | null;
+  stalled_runs?: OpsOverviewRuns | null;
+};
+
+export type OpsOverviewDataset = {
+  dataset_key: string;
+  label: string;
+  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+};
+
+export type OpsOverviewDatasets = {
+  count: number;
+  items: Array<OpsOverviewDataset>;
+};
+
+export type OpsOverviewHost = {
+  cpu_pct: number | null;
+  host: string;
+  io_some_avg10: number | null;
+  mem_total_bytes: number | null;
+  mem_used_bytes: number | null;
+  sampled_at: string | null;
+};
+
+export type OpsOverviewRun = {
+  elapsed_ms: number | null;
+  job_key: string;
+  run_id: string;
+  started_at: string | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+};
+
+export type OpsOverviewRuns = {
+  count: number;
+  items: Array<OpsOverviewRun>;
+};
+
+/** 개요 미리보기용 실패 서명(`OpsFailureSignature`의 부분). */
+export type OpsOverviewSignature = {
+  count_24h: number;
+  job_keys: Array<string>;
+  last_seen_at: string;
+  signature: string;
+  state: "open" | "acked" | "muted" | "resolved";
+};
+
+export type OpsOverviewSignatures = {
+  count: number;
+  items: Array<OpsOverviewSignature>;
+};
+
 export type OpsPageMeta = {
   next_cursor?: string | null;
   page_size: number;
@@ -280,12 +584,186 @@ export type OpsResetMessage = {
   type?: "reset";
 };
 
+export type OpsRun = {
+  attempt: number | null;
+  created_at: string | null;
+  elapsed_ms: number | null;
+  ended_at: string | null;
+  job_key: string;
+  max_runtime_ms: number | null;
+  parent_run_id: string | null;
+  process: OpsRunProcess | null;
+  root_run_id: string | null;
+  run_id: string;
+  src_ver?: string | null;
+  started_at: string | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  tags: Record<string, string>;
+  trigger: OpsRunTrigger | null;
+};
+
+/** `GET {ops}/dagster/runs/{run_id}`의 `data`. */
+export type OpsRunDetail = {
+  allowed_actions: Array<OpsAllowedAction>;
+  event_cursor: string | null;
+  failure: OpsRunFailure | null;
+  run: OpsRun;
+  same_signature_count_30d: number | null;
+  signature: string | null;
+  stall: OpsRunStallSummary | null;
+  steps: Array<OpsStep>;
+};
+
+/**
+ * `GET {ops}/dagster/runs/{run_id}/events` 항목 — 로그 레코드(§4.8)의 부분집합 + `step_key`.
+ *
+ * 서버 step 필터는 `?step_key=`(여러 번 줄 수 있다)다. `message`는 가린 원문(2 KiB 상한).
+ */
+export type OpsRunEvent = {
+  at: string;
+  event: string;
+  level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+  log_id: string;
+  message?: string | null;
+  step_key: string | null;
+};
+
+/** 원인 사슬 — 바깥(run) → 안(upstream) 순서. */
+export type OpsRunFailure = {
+  chain: Array<OpsFailureChainRun | OpsFailureChainStep | OpsFailureChainException | OpsFailureChainUpstream>;
+  reason: string;
+};
+
+/** `GET {ops}/dagster/runs` 항목. */
+export type OpsRunListItem = {
+  duration_ms: number | null;
+  ended_at: string | null;
+  job_key: string;
+  run_id: string;
+  signature: string | null;
+  started_at: string | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  trigger: OpsRunTrigger | null;
+};
+
+export type OpsRunProcess = {
+  container: string | null;
+  host: string | null;
+  pid: number | null;
+};
+
+/** 실행 상세의 정체 요약. 원인 추정은 `GET .../stall`(`OpsStallEstimate`). */
+export type OpsRunStallSummary = {
+  basis: string;
+  suspected: boolean;
+  threshold_ms: number | null;
+};
+
+/** 최근 실행 띠 한 칸. */
+export type OpsRunStripItem = {
+  duration_ms: number | null;
+  run_id: string;
+  src_ver?: string | null;
+  started_at: string | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+};
+
+/** `kind`: `schedule`·`sensor`·`manual`·`reexecution`(열린 값). */
+export type OpsRunTrigger = {
+  kind: string;
+  name?: string | null;
+};
+
+export type OpsScheduleFlags = {
+  overdue: boolean;
+  override: boolean;
+};
+
+/** `kind`: `freeze`·`rotation`(열린 값). `source`: 앱 hold 원천(`x.map.freeze` 등). */
+export type OpsScheduleHold = {
+  kind: string;
+  reason_code: string;
+  since: string | null;
+  source: string;
+  until: string | null;
+};
+
+/**
+ * 스케줄·센서 하나(§4.8a). 조작 상태는 (`repository`, `code_location`, `kind`, `name`)로
+ * 구별한다 — job이 없는 센서도 위치·저장소로 따로 잠긴다. 둘 다 없으면 UI가 조작을 막는다.
+ */
+export type OpsScheduleItem = {
+  allowed_actions: Array<OpsAllowedAction>;
+  code_location?: string | null;
+  cron?: string | null;
+  default_status: "RUNNING" | "STOPPED" | null;
+  flags: OpsScheduleFlags;
+  holds: Array<OpsScheduleHold>;
+  job_key: string | null;
+  kind: "schedule" | "sensor";
+  last_tick: OpsTickSummary | null;
+  name: string;
+  next_tick_at: string | null;
+  repository?: string | null;
+  src_ver: string;
+  status: "RUNNING" | "STOPPED";
+  timezone?: string | null;
+};
+
+/** `GET {ops}/dagster/schedules`의 `data`. */
+export type OpsScheduleList = {
+  items: Array<OpsScheduleItem>;
+};
+
 /** 응답에 섞인 원천 하나의 상태(§2.1-3). `reason`은 분류 코드뿐, 예외 원문 없음. */
 export type OpsSourceStatus = {
   checked_at: string;
   name: string;
   reason?: string | null;
   status: "ok" | "stale" | "unavailable";
+};
+
+/** `GET {ops}/dagster/runs/{run_id}/stall`의 `data`(요청 시점 계산, §7.3). */
+export type OpsStallEstimate = {
+  confidence: "high" | "medium" | "low" | null;
+  estimate: "LOCK_WAIT" | "IDLE_IN_TX" | "DB_ACTIVE" | "UPSTREAM_WAIT" | "CPU_BOUND" | "NO_PROCESS" | "SLOT_WAIT" | "UNKNOWN" | null;
+  evidence: Array<OpsStallPgActivityEvidence | OpsStallLastEventEvidence>;
+  suspected: boolean;
+};
+
+export type OpsStallLastEventEvidence = {
+  age_ms: number | null;
+  at: string | null;
+  kind: "last_event";
+  step_key: string | null;
+};
+
+export type OpsStallPgActivityEvidence = {
+  blocked_by: Array<number>;
+  kind: "pg_activity";
+  pid: number;
+  query_fingerprint: string | null;
+  state: string | null;
+  wait_event: string | null;
+  wait_event_type: string | null;
+  xact_age_ms: number | null;
+};
+
+export type OpsStep = {
+  attempts: Array<OpsStepAttempt>;
+  ended_at: string | null;
+  src_ver?: string | null;
+  started_at: string | null;
+  status: "PENDING" | "RUNNING" | "RETRYING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
+  step_key: string;
+};
+
+export type OpsStepAttempt = {
+  ended_at: string | null;
+  error_class?: string | null;
+  n: number;
+  started_at: string | null;
+  status: "PENDING" | "RUNNING" | "RETRYING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
 };
 
 export type OpsSubscribeMessage = {
@@ -315,6 +793,14 @@ export type OpsSubscriptionSpec = {
   topic: string;
 };
 
+/** 마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`). */
+export type OpsTickSummary = {
+  at: string | null;
+  error_code: string | null;
+  run_id: string | null;
+  status: string;
+};
+
 /**
  * `GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).
  *
@@ -338,6 +824,11 @@ export type OpsTimelineItem = {
   level?: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL" | null;
   ref: string;
   summary: string;
+};
+
+export type OpsTriggerCount = {
+  count: number;
+  kind: string;
 };
 
 export type OpsUnsubscribeMessage = {

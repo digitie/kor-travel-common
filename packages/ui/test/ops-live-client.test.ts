@@ -531,3 +531,42 @@ describe("liveness·탭 숨김", () => {
     expect(client.state).toBe("idle");
   });
 });
+
+describe("polling 전용(transport: polling)", () => {
+  it("WS를 열지 않고 poll()만 쓰며 WS 재시도도 하지 않는다", async () => {
+    const poll = vi.fn(async () => ({ events: [], resets: [], delivered_through: {}, ledger_id: "L1" }));
+    const client = new OpsLiveClient({
+      transport: "polling", subs: [{ name: "runs", topic: "dagster.run", since: "100" }],
+      onEvent: vi.fn(), onReset: vi.fn(), poll, WebSocket: FakeSocket, random: () => 0.5, document: null,
+    });
+    client.start();
+    await flush();
+    expect(client.state).toBe("polling");
+    expect(poll).toHaveBeenCalledTimes(1);
+    await advance(60_000);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(poll.mock.calls.length).toBeGreaterThan(5);
+    client.stop();
+    expect(client.state).toBe("idle");
+  });
+
+  it("polling 중 새로 준비된 원장 구독은 다음 주기를 기다리지 않고 바로 읽는다", async () => {
+    const poll = vi.fn(async () => ({ events: [], resets: [], delivered_through: {}, ledger_id: "L1" }));
+    const client = new OpsLiveClient({
+      transport: "polling", subs: [], onEvent: vi.fn(), onReset: vi.fn(), poll, random: () => 0.5, document: null,
+    });
+    client.start();
+    await flush();
+    const before = poll.mock.calls.length;
+    client.setSubs([{ name: "runs", topic: "dagster.run", since: "100" }]);
+    await flush();
+    expect(poll.mock.calls.length).toBe(before + 1);
+    client.stop();
+  });
+
+  it("polling 전용에 poll이 없거나, WS에 url·getTicket이 없으면 만들 때 거절한다", () => {
+    // 타입은 판별 합집합이 막는다 — JS 호출자를 위한 실행 시 검사
+    expect(() => new OpsLiveClient({ transport: "polling", onEvent: vi.fn(), onReset: vi.fn() } as never)).toThrow(TypeError);
+    expect(() => new OpsLiveClient({ onEvent: vi.fn(), onReset: vi.fn(), poll: vi.fn() } as never)).toThrow(TypeError);
+  });
+});

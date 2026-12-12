@@ -232,3 +232,126 @@ def test_redacted_urls_stay_parseable() -> None:
     rec = build_call_record(target="geo", method="get", url=f"http://{PRIVATE_B}:8000/v2/x",
                             started=0, ended=1)
     assert httpx.URL(rec["url"]).host == PRIVATE_B
+
+
+class _BrokenBody(httpx.AsyncByteStream, httpx.SyncByteStream):
+    """두 조각을 준 뒤 끊기는 본문."""
+
+    def __iter__(self):
+        yield b"ab"
+        yield b"cd"
+        raise httpx.ReadError("connection reset")
+
+    async def __aiter__(self):
+        yield b"ab"
+        yield b"cd"
+        raise httpx.ReadError("connection reset")
+
+
+def _broken_handler(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, headers={"content-length": "100"}, stream=_BrokenBody())
+
+
+async def test_interrupted_download_is_not_recorded_as_success() -> None:
+    """본문을 읽다 끊긴 200은 성공으로 남지 않는다 — 실제 바이트·BODY_INCOMPLETE·다운로드 시간."""
+    for make in (
+        lambda s: instrument(httpx.AsyncClient(transport=httpx.MockTransport(_broken_handler)),
+                             target="t", sink=s),
+        lambda s: httpx.AsyncClient(transport=AsyncCallLogTransport(
+            httpx.MockTransport(_broken_handler), target="t", sink=s)),
+    ):
+        sink = ListSink()
+        client = make(sink)
+        with pytest.raises(httpx.ReadError):
+            await client.get("https://h.test/dl")
+        (rec,) = sink.records
+        assert rec["status"] == 200 and rec["bytes_in"] == 4
+        assert rec["result_code"] == "BODY_INCOMPLETE" and rec["error_class"] == "httpx.ReadError"
+    sink = ListSink()
+    sync = instrument(httpx.Client(transport=httpx.MockTransport(_broken_handler)),
+                      target="t", sink=sink)
+    with pytest.raises(httpx.ReadError):
+        sync.get("https://h.test/dl")
+    assert sink.records[0]["result_code"] == "BODY_INCOMPLETE"
+
+
+class _SlowBody(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b"ab"
+        yield b"cd"
+
+
+async def test_record_is_fixed_when_body_completes_with_real_bytes() -> None:
+    sink = ListSink()
+    client = instrument(httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, stream=_SlowBody()))), target="t", sink=sink)
+    async with client.stream("GET", "https://h.test/ok") as response:
+        assert sink.records == []  # 헤더만 왔다 — 아직 기록하지 않는다
+        assert await response.aread() == b"abcd"
+    (rec,) = sink.records
+    assert rec["status"] == 200 and rec["bytes_in"] == 4 and rec["result_code"] is None
+    # 한 조각도 읽지 않고 닫으면 헤더 시점 기록(본문이 없던 HEAD·204와 같다)
+    async with client.stream("GET", "https://h.test/ok"):
+        pass
+    assert sink.records[-1]["result_code"] is None and sink.records[-1]["status"] == 200
+    # 일부만 읽고 닫으면 BODY_INCOMPLETE(실제 바이트)
+    async with client.stream("GET", "https://h.test/ok") as response:
+        async for _ in response.aiter_raw():
+            break
+    assert sink.records[-1]["result_code"] == "BODY_INCOMPLETE"
+    assert sink.records[-1]["bytes_in"] == 2
+
+
+async def test_cancelled_calls_are_recorded() -> None:
+    """wait_for 타임아웃·run 종료로 취소된 호출도 남는다(transport·bounded_request)."""
+    started = asyncio.Event()
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await asyncio.sleep(10)
+        return httpx.Response(200)
+
+    sink = ListSink()
+    client = httpx.AsyncClient(transport=AsyncCallLogTransport(
+        httpx.MockTransport(slow), target="t", sink=sink))
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(client.get("https://h.test/slow"), 0.05)
+    (rec,) = sink.records
+    assert rec["result_code"] == "CANCELLED" and rec["status"] is None
+    assert rec["error_class"].endswith("CancelledError")
+    plain = httpx.AsyncClient(transport=httpx.MockTransport(slow))
+    task = asyncio.ensure_future(bounded_request(plain, "GET", "https://h.test/slow", sink=sink,
+                                                 call_target="v"))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sink.records[-1]["result_code"] == "CANCELLED"
+
+
+def test_unread_body_close_keeps_header_record_and_break_is_not_an_error() -> None:
+    """리뷰 F2·F4: 뒤 hook의 raise_for_status로 닫힌 500은 헤더 시점 기록, 반복 멈춤은 오류 아님."""
+    sink = ListSink()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, headers={"content-length": "4"}, stream=_ChunkBody())
+
+    client = instrument(httpx.Client(transport=httpx.MockTransport(handler)), target="t", sink=sink)
+    client.event_hooks["response"].append(lambda r: r.raise_for_status())
+    with pytest.raises(httpx.HTTPStatusError):
+        client.get("https://h.test/x")
+    rec = sink.records[-1]
+    assert (rec["status"], rec["result_code"], rec["bytes_in"]) == (500, None, 4)
+    ok = instrument(httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, stream=_ChunkBody()))), target="t", sink=sink)
+    with ok.stream("GET", "https://h.test/y") as response:
+        for _ in response.iter_raw():
+            break
+    rec = sink.records[-1]
+    assert rec["result_code"] == "BODY_INCOMPLETE" and rec["error_class"] is None
+
+
+class _ChunkBody(httpx.SyncByteStream):
+    def __iter__(self):
+        yield b"ab"
+        yield b"cd"

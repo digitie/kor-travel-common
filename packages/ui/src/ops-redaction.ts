@@ -91,6 +91,7 @@ const queryExact = new Set(rules.query_param_exact);
 const opaqueMin = rules.query_value_min_opaque_length;
 const opaqueValue = /^[A-Za-z0-9+/=_%.-]+$/u;
 const urlRegex = compile(rules.url_pattern, "");
+const relativeUrlRegex = compile(rules.relative_url_pattern, "");
 const valuePatterns: CompiledPattern[] = rules.value_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
   return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i"), preUrl: p.pre_url === true };
@@ -233,7 +234,7 @@ function redactQuery(url: string): string {
 
 /** 자유 텍스트: URL은 `redactUrl`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로. */
 export function redactText(input: string): string {
-  if (!input.includes("://")) return redactPlain(input);
+  if (!input.includes("://")) return redactSegment(input);
   let text = input;
   for (const pattern of valuePatterns) {
     // 값이 URL인 할당(`token=https://…`)은 URL을 나누기 전에 가린다(Python과 같다).
@@ -243,10 +244,10 @@ export function redactText(input: string): string {
   let last = 0;
   for (const match of text.matchAll(urlRegex)) {
     const start = match.index ?? 0;
-    out += redactPlain(text.slice(last, start)) + redactUrl(match[0]);
+    out += redactSegment(text.slice(last, start)) + redactUrl(match[0]);
     last = start + match[0].length;
   }
-  return out + redactPlain(text.slice(last));
+  return out + redactSegment(text.slice(last));
 }
 
 function substitute(pattern: CompiledPattern, text: string): string {
@@ -272,6 +273,14 @@ function substituteOutsideUrls(pattern: CompiledPattern, text: string): string {
       return typeof group === "string" ? group : "";
     });
   });
+}
+
+/** URL 밖 텍스트: scheme 없는 경로+query의 매개변수를 먼저 가린다(Python `_redact_segment`). */
+function redactSegment(input: string): string {
+  const text = input.includes("?") && input.includes("/")
+    ? input.replace(relativeUrlRegex, (m) => (partition(m, "?")[0].includes("/") ? redactQuery(m) : m))
+    : input;
+  return redactPlain(text);
 }
 
 function redactPlain(text: string): string {
