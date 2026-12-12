@@ -16,7 +16,7 @@ export function renderOpsRedaction(rules) {
     "// 생성 파일 — 직접 고치지 않는다. scripts/gen-ops-redaction.mjs가",
     "// packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json에서 만든다.",
     "",
-    "export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean };",
+    "export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean; pre_url?: boolean };",
     "",
     "export type OpsRedactionRules = {",
     "  schema: string;",

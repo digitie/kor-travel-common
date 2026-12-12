@@ -341,7 +341,8 @@ export class OpsLiveClient {
     }
     // 서버 재시작: 1001(bye 뒤), 1012(uvicorn이 lifespan 종료 전에 닫음 — bye가 오지 않는다),
     // 이미 프레임을 받은 연결의 1006(비정상 끊김). jitter 뒤 다시 연결하고 since로 이어 받는다.
-    if (code === 1001 || code === 1012 || (code === 1006 && this.socketHadFrame)) {
+    // 프레임 하나 없이 닫힌 1001·1012는 재시작 루프일 수 있어 실패로 센다(backoff·polling 전환).
+    if ((code === 1001 || code === 1012 || code === 1006) && this.socketHadFrame) {
       const delay = this.byeDelayMs ?? this.random() * OPS_LIVE_TIMING.byeJitterMaxMs;
       this.byeDelayMs = null;
       if (!this.polling) this.setState("reconnecting");

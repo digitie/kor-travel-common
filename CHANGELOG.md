@@ -4,35 +4,37 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 
 ### 변경
 
-- `kortravelcommon.ops.calllog.record_call()`: 기록 생성(가림 포함)·`operation_of`·제출의 모든 예외를 잡아 세고(`calllog.record_errors`, 싱크에 `dropped`가 있으면 그것도) 버린다. `instrument()` hook·`CallLogTransport`/`AsyncCallLogTransport`·`bounded_request(sink=)`가 모두 이 한 함수를 거친다 — 호출 로그 때문에 업무 호출이 실패하거나 다른 예외로 바뀌지 않는다.
-- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 경로·query의 값·개인정보 가림은 그대로다.
-- `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다.
-- `useOpsLive`·`OpsLiveClient`: 1012(uvicorn이 lifespan 종료 전에 닫아 `bye{1001}`가 오지 않는다)와 이미 프레임을 받은 연결의 1006을 서버 재시작으로 보고 1001처럼 jitter(힌트 또는 0~5초) 뒤 재연결해 `since`로 이어 받는다. 연결 전 1006은 기존처럼 실패 backoff다.
+- `kortravelcommon.ops.calllog.record_call()`: 기록 생성(가림 포함)·`operation_of`·제출의 모든 예외를 잡아 세고(`calllog.record_error_count()` — 싱크의 `dropped`(큐 넘침)와 따로 센다) 버린다. `instrument()` hook·`CallLogTransport`/`AsyncCallLogTransport`·`bounded_request(sink=)`가 모두 이 한 함수를 거친다 — 호출 로그 때문에 업무 호출이 실패하거나 다른 예외로 바뀌지 않는다.
+- 가림(`redaction.json` + Python + TS 생성 사본, 공용 벡터): URL은 구조를 유지해 다시 파싱된다. userinfo는 `redacted@`(`url_userinfo_placeholder`), 공인 IPv4 host는 `redacted.invalid`(`url_host_placeholder`)로 바꾸고 괄호 텍스트를 넣지 않는다. 사설·loopback·link-local·CGNAT(`infra_ipv4_cidrs`, Tailscale `100.64/10` 포함) IPv4는 기반 시설 주소라 URL host에서도 자유 텍스트에서도 개인정보로 가리지 않는다. 그 밖의 host도 `redacted.invalid`가 된다: IPv4-mapped IPv6의 공인 IPv4, 공인 IPv6(loopback·link-local·ULA 밖), 0으로 시작하는 octet·10진/16진 정수 같은 비정규 숫자 host, 개인정보·앱 추가 패턴에 걸리는 host 이름. 비밀번호에 인코딩 안 된 `?`·`#`·`@`가 있어도 userinfo로 가리고, host 바로 뒤에 붙은 한글·괄호·쉼표는 host가 아닌 텍스트로 본다. 값이 URL인 할당(`token=https://…`, 따옴표로 감싼 URL 값 포함)은 URL을 나누기 전에 가린다(`pre_url`). 경로·query의 값·개인정보 가림은 그대로다. host 이름 자체(`nip.io`처럼 IP를 담은 이름 포함)는 가리지 않는다.
+- `LiveHub`: 서빙 중인 원장의 `ledger_id`가 바뀌거나 같은 `ledger_id`로 복원돼 seq가 되감기면(DB 복원·원장 재생성) tailer가 약 10초 안에 감지해 high-water를 새 원장 기준으로 다시 잡고 모든 연결을 `bye{1012, "ledger_reset", reconnect_after_ms}` 뒤 1012로 닫는다(Geo가 두던 별도 감시 task가 필요 없다). 감지는 원장 구독이 있을 때 도는 tailer 주기 확인(`gap_check_every`, 기본 10회)에 붙는다.
+- `useOpsLive`·`OpsLiveClient`: 1012(uvicorn이 lifespan 종료 전에 닫아 `bye{1001}`가 오지 않는다)와 1006을 — 이미 프레임을 받은 연결이면 — 서버 재시작으로 보고 1001처럼 jitter(힌트 또는 0~5초) 뒤 재연결해 `since`로 이어 받는다. 프레임 하나 없이 닫힌 1001·1012·1006은 재시작 루프일 수 있어 실패 backoff로 센다(반복되면 polling 전환).
 - ui 0.2.11: TS 가림이 위와 같게 바뀌었다(`isInfraIpv4` 추가 export)와 위 재연결 규칙. tokens·toast는 내장 정책 bytes 변화로 patch.
 
 #### Breaking
 
-없음(가림 출력 모양만 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설 IP는 그대로).
+API 제거는 없다. 가림 **출력 모양**이 바뀐다 — `://u:p@host` → `://redacted@host`, 공인 IP host → `redacted.invalid`, 사설·기반 시설 IP는 URL·자유 텍스트 모두 더 이상 가리지 않는다. `redact_url()`은 query·fragment만이 아니라 authority·경로까지 가린다.
 
 ### 이관
 
-- 호출 로그를 쓰는 앱(PinVi #873, Map·Geo·Concierge)은 dev9로 다시 핀한다. 앱 쪽 우회(hook을 try로 감싼 코드)가 있으면 지운다.
+- 호출 로그를 쓰는 앱(PinVi #873, Map·Geo·Concierge)은 dev9(·ui 0.2.11)로 다시 핀한다. 앱 쪽 우회(hook을 try로 감싼 코드)가 있으면 지운다.
+- 가림 출력을 고정한 앱 쪽 테스트·벡터(`[REDACTED]@`, `[REDACTED:pii]` IP 기대값)는 새 모양으로 갱신한다. 사설 IP가 가려진다고 가정한 검사는 지운다.
+- `redact_url()`을 직접 부르던 코드는 경로·host까지 가려진다는 점을 확인한다(입력은 URL 하나여야 한다 — 자유 텍스트면 `redact_text`로 넘긴다).
 
-## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
+### 함께 실리는 것: 운영 콘솔 화면 — 로그·API 호출·요청 타임라인(T-324)
 
 [공용 운영 콘솔 설계](docs/architecture/ops-console.md) §3.2 "API 호출"·"로그"·§4.8·§9.2·§9.3의 공용 부품이다. 모두 추가만 한다.
 
-### 추가(py, extra `ops`)
+#### 추가(py, extra `ops`)
 
 - `kortravelcommon.ops.models`(`DependencyStatus`는 `SourceStatus`를 상속해 모양이 같게 유지된다): `LogRecord`(`GET {ops}/logs` 항목·`log.tail` `data`)·`LogListData`, `TimelineItem`(`{at, app, kind, ref, summary, level}`)·`TimelineData`, `QuotaUsage`(`used`·`limit≥1`·`resets_at`)·`OutboundTargetStats`(`calls`·`errors`·`p95_ms`·`last_call_at`·`quota`·`quota_exhausted`)·`OutboundCallsData`(구간 `[window_from, window_to)`), `InboundRequestRecord`(§9.2 `ops_request_log`), `DependencyStatus`(`source` domain 상태). 계약 스냅샷 `ops-contract.schema.json`·`ops-contract.gen.ts`를 재생성했다.
 
-### 수정(py)
+#### 수정(py)
 
 - `ops.request_log`의 오류 코드 검사와 `ops.request_id.is_valid_request_id`가 `re.match` + `$`라 끝 줄바꿈(`"TIMEOUT
 "`, `"<uuid>
 "`)을 받던 것을 `fullmatch`로 고쳤다(계약 모델 `ErrorCode`·TS `isValidRequestId`와 같은 판정).
 
-### 추가(ui, `@kor-travel/ui/ops`)
+#### 추가(ui, `@kor-travel/ui/ops`)
 
 - 순수 함수·상수는 `"use client"`가 없는 `ops-explorer-model`에 둔다(서버 컴포넌트에서 `isValidRequestId` 등을 쓸 수 있다).
 - `LogExplorer`: `source` 탭·`min_level`·`q`(debounce, 지우면 바로)·keyset cursor(`fetchPage` 주입, 제어형 필터 선택), `log.tail` 실시간 tail — 첫 쪽에서만 맨 위에 더한다. 스냅샷을 읽는 중에 온 줄은 모았다가 합치며 `seq ≤ liveCursor`(스냅샷에 든 줄)는 버린다(§5.6). 일시정지 중에는 대기 건수만 보이고 재개하면 한 번에 넣는다. 보존 상한(`maxLiveRows` 기본 500)을 넘어 버린 줄이 있으면 그 사실과 "처음부터 다시 읽기"를 보인다. `onSnapshot({filters, liveCursor, ledgerId})`로 앱이 `log.tail`을 (다시) 구독한다. `createOpsLogTailFeed`(useOpsLive `onEvent` 연결, envelope `seq` 전달)·`logRecordFromLiveEvent`·`logTailFilter`·`matchesLogFilters`.
@@ -42,9 +44,10 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 - `RequestTimeline`(시각순 병합·앱 배지·종류 라벨·수준 tone·첫 항목 대비 경과, 앱별 `meta.sources` 띠와 불완전 표시, 여러 앱이면 시계 차이 안내 — 보정하지 않는다), `sortTimelineItems`.
 - 공용 부품: `OpsRefLink`(교차 링크 — 상대 경로·http(s)만 링크, `isSafeOpsHref`), `OpsSourcesStrip`·`isPartialSources`, `OpsJsonButton`, `useOpsCursorList`(필터가 바뀌면 첫 쪽·옛 cursor 폐기(A→B→A 포함)·옛 필터의 행과 `nextCursor`를 보이지 않음·이전 요청 abort·`refreshKey`·`onLoaded`), `OpsPage.liveCursor`·`ledgerId`, `compareSeq`, `OpsListError`.
 
-### 소비자 조치
+#### 소비자 조치
 
 - 없음(추가만). 채택하는 앱은 조회 함수·교차 링크 주소·`log.tail` 구독을 주입한다. 목록 API는 최신순이어야 실시간 tail이 맞게 끼워진다.
+
 
 ## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
 

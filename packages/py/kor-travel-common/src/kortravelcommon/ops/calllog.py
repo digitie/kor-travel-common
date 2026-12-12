@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import threading
 import time
 import uuid
 from collections import deque
@@ -47,6 +48,8 @@ __all__ = [
     "bind_call_context",
     "build_call_record",
     "instrument",
+    "record_call",
+    "record_error_count",
     "request_id_var",
     "run_id_var",
     "step_key_var",
@@ -90,7 +93,7 @@ def build_call_record(
         "target": target,
         "operation": operation,
         "method": method.upper(),
-        "url": redact_text(url),  # query·fragment + userinfo·bot token 경로까지
+        "url": redact_text(str(url)),  # 구조 유지 가림(userinfo·공인 IP host·query·경로)
         "status": status,
         "result_code": result_code,
         "duration_ms": max(0, int((ended - started) * 1000)),
@@ -106,18 +109,26 @@ def _error_class(error: BaseException) -> str:
     return f"{type(error).__module__}.{type(error).__qualname__}"
 
 
-record_errors = 0
-"""기록을 만들거나(가림 포함) 넘기다 실패해 버린 호출 기록 수(프로세스 누계, 지표용)."""
+_record_errors = 0
+_record_errors_lock = threading.Lock()
+
+
+def record_error_count() -> int:
+    """기록을 만들거나(가림 포함) 넘기다 실패해 버린 호출 기록 수(프로세스 누계, 지표용).
+
+    싱크의 `dropped`(큐 넘침)와 섞지 않는다."""
+    return _record_errors
 
 
 def _count_error(sink: Any) -> None:
-    global record_errors
-    record_errors += 1
-    try:
-        if hasattr(sink, "dropped"):
-            sink.dropped += 1
-    except Exception:
-        pass
+    global _record_errors
+    with _record_errors_lock:
+        _record_errors += 1
+
+
+def _quiet_debug(message: str) -> None:
+    with contextlib.suppress(Exception):  # 로깅 필터가 던져도 호출 경로로 올리지 않는다
+        logger.debug(message, exc_info=True)
 
 
 def _safe_submit(sink: CallSink, record: dict[str, Any]) -> None:
@@ -125,7 +136,7 @@ def _safe_submit(sink: CallSink, record: dict[str, Any]) -> None:
         sink.submit(record)
     except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다
         _count_error(sink)
-        logger.debug("호출 기록 제출 실패", exc_info=True)
+        _quiet_debug("호출 기록 제출 실패")
 
 
 def record_call(
@@ -146,7 +157,7 @@ def record_call(
         record = build_call_record(**fields)
     except Exception:
         _count_error(sink)
-        logger.debug("호출 기록 생성 실패", exc_info=True)
+        _quiet_debug("호출 기록 생성 실패")
         return
     _safe_submit(sink, record)
 

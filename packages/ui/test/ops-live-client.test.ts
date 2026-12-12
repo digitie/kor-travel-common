@@ -343,6 +343,18 @@ describe("close code", () => {
     expect(FakeSocket.all).toHaveLength(3);
   });
 
+  it("프레임 없이 닫힌 1012는 재시작 루프일 수 있어 실패로 센다(polling 전환)", async () => {
+    const { client } = setup({ poll: async () => ({ ledger_id: "L1", events: [], resets: [], delivered_through: {} }) });
+    client.start();
+    for (let i = 0; i < 3; i += 1) {
+      await flush();
+      last().open();
+      last().serverClose(1012);
+      await advance(30_000);
+    }
+    expect(client.state).toBe("polling");
+  });
+
   it("1001에 힌트가 없으면 0~5초 jitter", async () => {
     await connected({ random: () => 0.2 });
     last().serverClose(1001);

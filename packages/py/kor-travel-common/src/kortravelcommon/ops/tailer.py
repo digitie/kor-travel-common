@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
 
-from .events import _ident
+from .events import _ident, read_live_cursor
 
 __all__ = ["LedgerRow", "LedgerTailer"]
 
@@ -130,12 +130,17 @@ class LedgerTailer:
                 pass
 
     async def _current_cursor(self) -> int:
-        from .events import read_live_cursor, read_watermark
+        """시작 때 cursor. 쉬던 사이 원장이 바뀌었으면(이전 ledger_id와 다름) 변경을 알린다."""
+        from .events import read_watermark
 
         async with self._engine.connect() as conn:
-            if self.ledger_id is None:
-                _, self.ledger_id = await read_watermark(conn, self._schema)
-            return int(await read_live_cursor(conn, self._schema))
+            _, ledger_id = await read_watermark(conn, self._schema)
+            cursor = int(await read_live_cursor(conn, self._schema))
+        changed = self.ledger_id is not None and ledger_id != self.ledger_id
+        self.ledger_id = ledger_id
+        if changed and self._on_ledger_change is not None:
+            self._on_ledger_change(ledger_id)
+        return cursor
 
     async def poll_once(self) -> int:
         """짧은 batch가 나올 때까지 읽어 dispatch한다. 읽은 행 수를 돌려준다."""
@@ -155,10 +160,15 @@ class LedgerTailer:
                         )
                     )
                 ).one()
-            if self.ledger_id is not None and ledger_id != self.ledger_id:
-                # 원장 복원·재생성: seq가 되감겼을 수 있다 — high_water를 새 원장 기준으로.
+            async with self._engine.connect() as conn:
+                head = int(await read_live_cursor(conn, self._schema))
+            # 원장 재생성(ledger_id 변경) 또는 같은 ledger_id로 복원돼 seq가 되감김(head < hw):
+            # high_water를 새 원장 기준으로 다시 잡고 모든 연결을 닫게 알린다. 새 값을 먼저 읽은
+            # 뒤에 상태를 바꿔, 중간 실패가 변경을 삼키지 않게 한다.
+            rewound = head < self.high_water
+            if (self.ledger_id is not None and ledger_id != self.ledger_id) or rewound:
                 self.ledger_id = ledger_id
-                self.high_water = await self._current_cursor()
+                self.high_water = head
                 if self._on_ledger_change is not None:
                     self._on_ledger_change(ledger_id)
                 return 0

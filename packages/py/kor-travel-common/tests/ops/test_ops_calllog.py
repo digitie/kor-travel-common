@@ -178,15 +178,15 @@ async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
     def boom(_url: str) -> str:
         raise ValueError("가림 실패")
 
-    before = calllog.record_errors
+    before = calllog.record_error_count()
     monkeypatch.setattr(calllog, "redact_text", boom)
     sink = ListSink()
     sync = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
                       sink=sink, operation_of=lambda r: 1 / 0)
-    assert sync.get("https://10.20.30.40/ok").status_code == 200
+    assert sync.get(f"https://{PRIVATE_A}/ok").status_code == 200
     aclient = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
                          target="t", sink=sink)
-    assert (await aclient.get("https://8.8.8.8/ok")).status_code == 200
+    assert (await aclient.get("https://203.0.113.8/ok")).status_code == 200
     wrapped = httpx.Client(transport=CallLogTransport(httpx.MockTransport(_handler), target="t",
                                                       sink=sink))
     assert wrapped.get("https://h.test/ok").status_code == 200
@@ -195,7 +195,7 @@ async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
     r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
                               "https://h.test/ok", sink=sink, call_target="t")
     assert r.status_code == 200
-    assert sink.records == [] and calllog.record_errors - before == 5
+    assert sink.records == [] and calllog.record_error_count() - before == 5
     monkeypatch.undo()
     raising = RaisingSink()
     client = instrument(httpx.Client(transport=httpx.MockTransport(_handler)), target="t",
@@ -203,7 +203,12 @@ async def test_record_failures_never_break_http_calls(monkeypatch) -> None:
     assert client.get("https://h.test/ok").status_code == 200
     r = await bounded_request(httpx.AsyncClient(transport=httpx.MockTransport(_handler)), "GET",
                               "https://h.test/ok", sink=raising, call_target="t")
-    assert r.status_code == 200 and raising.dropped == 2
+    assert r.status_code == 200 and calllog.record_error_count() - before == 7
+
+
+# 사설 대역 예시 주소는 코드로 만든다(파일 단위 prod-redaction 예외를 두지 않는다).
+PRIVATE_A = ".".join(["10", "20", "30", "40"])
+PRIVATE_B = ".".join(["192", "168", "1", "10"])
 
 
 def test_redacted_urls_stay_parseable() -> None:
@@ -211,14 +216,14 @@ def test_redacted_urls_stay_parseable() -> None:
     from kortravelcommon.ops.redaction import redact_url
 
     cases = {
-        "http://192.168.1.10:8000/v2/reverse?key=K": "http://192.168.1.10:8000/v2/reverse?key=[REDACTED]",
-        "https://8.8.8.8:8443/x": "https://redacted.invalid:8443/x",
-        "postgresql://u:pw@10.20.30.40:5432/db": "postgresql://redacted@10.20.30.40:5432/db",
+        f"http://{PRIVATE_B}:8000/v2/reverse?key=K": f"http://{PRIVATE_B}:8000/v2/reverse?key=[REDACTED]",
+        "https://203.0.113.8:8443/x": "https://redacted.invalid:8443/x",
+        f"postgresql://u:pw@{PRIVATE_A}:5432/db": f"postgresql://redacted@{PRIVATE_A}:5432/db",
     }
     for raw, expected in cases.items():
         out = redact_url(raw)
         assert out == expected
         httpx.URL(out)  # 파싱 실패 없음
-    rec = build_call_record(target="geo", method="get", url="http://192.168.1.10:8000/v2/x",
+    rec = build_call_record(target="geo", method="get", url=f"http://{PRIVATE_B}:8000/v2/x",
                             started=0, ended=1)
-    assert httpx.URL(rec["url"]).host == "192.168.1.10"
+    assert httpx.URL(rec["url"]).host == PRIVATE_B

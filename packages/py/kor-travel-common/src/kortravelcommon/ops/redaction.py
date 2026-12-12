@@ -53,13 +53,21 @@ def _compile(pattern: str, flags: str) -> re.Pattern[str]:
     return re.compile(pattern, value)
 
 
+_HOST = re.compile(r"\[[0-9A-Fa-f:.]*\]|[A-Za-z0-9._~%-]*")
+_PORT = re.compile(r":[0-9]{1,5}")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}")
+_NUMERIC_HOST = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)(?:\.(?:0[xX][0-9A-Fa-f]+|[0-9]+)){0,3}")
+
+
 def _ipv4_int(text: str) -> int | None:
+    """정규 점 4개 10진 IPv4만(앞자리 0은 8진 해석이 갈려 받지 않는다)."""
     parts = text.split(".")
     if len(parts) != 4:
         return None
     value = 0
     for part in parts:
-        if not part.isascii() or not part.isdigit() or len(part) > 3 or int(part) > 255:
+        if (not part.isascii() or not part.isdigit() or len(part) > 3 or int(part) > 255
+                or (len(part) > 1 and part[0] == "0")):
             return None
         value = (value << 8) | int(part)
     return value
@@ -85,6 +93,7 @@ class _Pattern:
     requires: tuple[str, ...] = ()
     fold: bool = False
     skip_infra_ipv4: bool = False
+    pre_url: bool = False
 
     def applies(self, text: str, lowered: str) -> bool:
         """싼 사전 검사: `requires` 문자열이 하나도 없으면 정규식을 돌리지 않는다."""
@@ -121,7 +130,8 @@ class Redactor:
         self._url = re.compile(rules["url_pattern"])
         self._values = tuple(
             _Pattern(_compile(p["pattern"], p["flags"]), p["replace"],
-                     tuple(p.get("requires", ())), "i" in p["flags"])
+                     tuple(p.get("requires", ())), "i" in p["flags"],
+                     pre_url=bool(p.get("pre_url")))
             for p in rules["value_patterns"]
         ) + tuple(_Pattern(re.compile(p), r) for p, r in extra_value_patterns)
         self._pii = tuple(
@@ -167,28 +177,49 @@ class Redactor:
         value = _ipv4_int(text)
         return value is not None and any((value & mask) == net for net, mask in self._infra)
 
-    def _redact_authority(self, authority: str) -> str:
-        """`userinfo@host:port` — 구조를 지키며 userinfo·공인 IPv4 host만 자리표시자로."""
-        userinfo, at, hostport = authority.rpartition("@")
-        prefix = f"{self._userinfo_placeholder}@" if at else ""
-        if hostport.startswith("["):  # IPv6 literal은 그대로(파싱 가능 유지)
-            return prefix + hostport
-        host, colon, port = hostport.partition(":")
-        if _ipv4_int(host) is not None and not self.is_infra_ipv4(host):
-            host = self._host_placeholder
-        return prefix + host + colon + port
+    def _redact_host(self, host: str) -> str:
+        """host 하나 — 기반 시설 IP·일반 host 이름은 그대로, 나머지는 파싱 가능한 자리표시자로."""
+        if host.startswith("[") and host.endswith("]"):
+            inner = host[1:-1].lower()
+            if inner.startswith("::ffff:") and _ipv4_int(inner[7:]) is not None:
+                return host if self.is_infra_ipv4(inner[7:]) else self._host_placeholder
+            if inner == "::1" or inner.startswith(("fe8", "fe9", "fea", "feb", "fc", "fd")):
+                return host  # loopback·link-local·ULA — 기반 시설
+            return self._host_placeholder if inner else host  # 공인 IPv6
+        if _ipv4_int(host) is not None:
+            return host if self.is_infra_ipv4(host) else self._host_placeholder
+        if host and _NUMERIC_HOST.fullmatch(host):
+            return self._host_placeholder  # 0 붙은 8진·10진·16진 표기 IP — 해석이 갈린다
+        if host and self._redact_plain(host) != host:
+            return self._host_placeholder  # host 이름에 개인정보·앱 추가 패턴
+        return host
 
     def redact_url(self, url: str) -> str:
-        """URL 하나를 파싱 가능한 모양으로 가린다: authority(userinfo·공인 IP host),
-        query·fragment의 비밀 매개변수, 나머지 경로의 값·개인정보 패턴."""
+        """URL 하나를 파싱 가능한 모양으로 가린다: userinfo → `redacted@`, host는 `_redact_host`,
+        포트는 그대로, 나머지(경로·query·fragment·뒤에 붙은 텍스트)는 값·개인정보 가림."""
         scheme, sep, rest = url.partition("://")
         if not sep:
             return self._redact_plain(self._redact_query(url))
-        cut = min((i for i in (rest.find("/"), rest.find("?"), rest.find("#")) if i >= 0),
-                  default=len(rest))
-        authority, tail = rest[:cut], rest[cut:]
-        return (scheme + "://" + self._redact_authority(authority)
-                + self._redact_plain(self._redact_query(tail)))
+        if not _SCHEME.fullmatch(scheme):  # URL 하나가 아니라 자유 텍스트를 받았다
+            return self.redact_text(url)
+        slash = rest.find("/")
+        segment = rest if slash < 0 else rest[:slash]
+        at = segment.rfind("@")
+        prefix = ""
+        if at >= 0:
+            userinfo = segment[:at]
+            # 비밀번호의 ? # 도 userinfo(user:pass)로 본다. ':' 없이 ? = 가 섞이면 query의 @다.
+            if ":" in userinfo or not any(c in userinfo for c in "?#="):
+                prefix = f"{self._userinfo_placeholder}@"
+                rest = rest[at + 1:]
+        host_match = _HOST.match(rest)
+        host = host_match.group(0) if host_match else ""
+        rest = rest[len(host):]
+        port_match = _PORT.match(rest)
+        port = port_match.group(0) if port_match else ""
+        rest = rest[len(port):]
+        return (scheme + "://" + prefix + self._redact_host(host) + port
+                + self._redact_plain(self._redact_query(rest)))
 
     def _redact_query(self, url: str) -> str:
         """query·fragment의 비밀 매개변수 값을 가린다."""
@@ -208,6 +239,9 @@ class Redactor:
         """자유 텍스트: URL은 `redact_url`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로."""
         if "://" not in text:
             return self._redact_plain(text)
+        for pattern in self._values:  # 값이 URL인 할당(`token=https://…`)은 나누기 전에
+            if pattern.pre_url and pattern.applies(text, text.lower()):
+                text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         out: list[str] = []
         last = 0
         for match in self._url.finditer(text):

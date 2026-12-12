@@ -68,17 +68,17 @@ async def bounded_request(
     except BaseException as exc:
         if isinstance(exc, Exception):
             record_call(
-                sink, target=call_target, method=method, url=str(url), started=started,
+                sink, target=call_target, method=method, url=url, started=started,
                 ended=time.time(), error=exc, operation=call_operation,
             )
         raise
     try:
         fields = {
-            "url": str(response.request.url), "status": response.status_code,
+            "url": response.request.url, "status": response.status_code,
             "bytes_in": len(response.content),
         }
     except Exception:
-        fields = {"url": str(url)}
+        fields = {"url": url}
     record_call(
         sink, target=call_target, method=method, started=started, ended=time.time(),
         operation=call_operation, **fields,

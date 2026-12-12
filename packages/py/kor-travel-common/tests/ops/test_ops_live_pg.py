@@ -535,3 +535,26 @@ def test_ledger_id_change_closes_all_connections_with_1012(led) -> None:
         assert info.value.code == 1012
         with connect(client) as ws2:  # 새 hello는 새 ledger_id를 알린다
             assert ws2.receive_json()["ledger_id"] != hello["ledger_id"]
+
+
+def test_seq_rewind_with_same_ledger_id_closes_with_1012(led) -> None:
+    """같은 ledger_id로 복원돼 seq가 되감기면(head < high_water)도 닫는다(리뷰 A-5)."""
+    emit(led, "before", n=3)
+    app, _ = make_app(led)
+    with TestClient(app) as client, connect(client) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "subscribe", "id": "s", "subs": [
+            {"sub_id": "r#1", "topic": "dagster.run", "since": cursor(led)}]})
+        recv_until(ws, lambda f: f["type"] == "subscribed")
+
+        async def rewind():
+            admin = create_async_engine(DSN)
+            try:
+                async with admin.begin() as conn:
+                    await conn.execute(text(f"DELETE FROM {led.schema}.ops_event"))
+            finally:
+                await admin.dispose()
+
+        _run(rewind())
+        bye = recv_until(ws, lambda f: f["type"] == "bye")[-1]
+        assert bye["code"] == 1012 and bye["reason"] == "ledger_reset"

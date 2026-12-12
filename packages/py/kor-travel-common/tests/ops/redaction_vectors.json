@@ -153,7 +153,7 @@
       "expected": "GET http://192.168.1.10:8000/v2/reverse?key=[REDACTED] failed"
     },
     {
-      "input": "https://8.8.8.8/x?token=a",
+      "input": "https://203.0.113.8/x?token=a",
       "expected": "https://redacted.invalid/x?token=[REDACTED]"
     },
     {
@@ -166,7 +166,7 @@
     },
     {
       "input": "https://[2001:db8::1]:8443/x?apikey=z",
-      "expected": "https://[2001:db8::1]:8443/x?apikey=[REDACTED]"
+      "expected": "https://redacted.invalid:8443/x?apikey=[REDACTED]"
     },
     {
       "input": "https://h.test/u/a.b@ex.com/p",
@@ -179,6 +179,58 @@
     {
       "input": "http://user@172.31.255.255/q",
       "expected": "http://redacted@172.31.255.255/q"
+    },
+    {
+      "input": "postgresql://u:pa?ss@db.example.test/db",
+      "expected": "postgresql://redacted@db.example.test/db"
+    },
+    {
+      "input": "postgresql://u:p#w@db.example.test/db",
+      "expected": "postgresql://redacted@db.example.test/db"
+    },
+    {
+      "input": "connect http://203.0.113.5에 실패",
+      "expected": "connect http://redacted.invalid에 실패"
+    },
+    {
+      "input": "(see http://203.0.113.5), retry",
+      "expected": "(see http://redacted.invalid), retry"
+    },
+    {
+      "input": "http://user:pass@203.0.113.5,next",
+      "expected": "http://redacted@redacted.invalid,next"
+    },
+    {
+      "input": "http://[::ffff:203.0.113.5]/x",
+      "expected": "http://redacted.invalid/x"
+    },
+    {
+      "input": "http://[fd00::1]/x and http://[::1]:9000/y",
+      "expected": "http://[fd00::1]/x and http://[::1]:9000/y"
+    },
+    {
+      "input": "http://010-1234-5678.h.test/",
+      "expected": "http://redacted.invalid/"
+    },
+    {
+      "input": "http://010.0.0.1/ and http://3405803781/",
+      "expected": "http://redacted.invalid/ and http://redacted.invalid/"
+    },
+    {
+      "input": "https://h.test?email=a@b.com",
+      "expected": "https://h.test?email=[REDACTED:pii]"
+    },
+    {
+      "input": "HTTPS://U:P@203.0.113.9:443/A",
+      "expected": "HTTPS://redacted@redacted.invalid:443/A"
+    },
+    {
+      "input": "SLACK_WEBHOOK_TOKEN=https://hooks.slack.example.test/services/T0/B0/xyz and token=https://h.test/abc",
+      "expected": "SLACK_WEBHOOK_TOKEN=[REDACTED] and token=[REDACTED]"
+    },
+    {
+      "input": "password=\"https://h.test/p\" next",
+      "expected": "password=[REDACTED] next"
     }
   ],
   "values": [
