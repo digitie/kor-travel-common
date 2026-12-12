@@ -278,7 +278,7 @@ function substituteOutsideUrls(pattern: CompiledPattern, text: string): string {
 /** URL 밖 텍스트: scheme 없는 경로+query의 매개변수를 먼저 가린다(Python `_redact_segment`). */
 function redactSegment(input: string): string {
   const text = input.includes("?") && input.includes("/")
-    ? input.replace(relativeUrlRegex, (m) => redactQuery(m))
+    ? input.replace(relativeUrlRegex, (m) => (partition(m, "?")[0].includes("/") ? redactQuery(m) : m))
     : input;
   return redactPlain(text);
 }
