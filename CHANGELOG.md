@@ -1,3 +1,18 @@
+## py 0.1.0.dev7 — heartbeat check가 앞 컨테이너 실행의 파일로 새 프로세스를 죽이지 않는다 — 2026-12-12
+
+H1 적대 리뷰 P1(재현됨). `/tmp`는 컨테이너 재시작을 넘어 남고 `init: true` 아래 writer PID는 매번 같은 값(예: 7)이라, 600초 넘게 낡은 앞 실행의 파일이 남은 채 새 실행의 entrypoint가 preflight(Map: import + DB 3.5~4초)를 도는 동안 첫 healthcheck(`start_interval` 5초)이 오면 `check --escalate-*`가 **새** 프로세스를 SIGKILL했다 → 재시작 고리(로컬 재현: dev6 이미지 45초에 재시작 6회·SIGKILL 7회).
+
+### 수정
+
+- `check_heartbeat`: 파일의 BOOTTIME이 PID 1 시작 시각(`/proc/1/stat` starttime ÷ `SC_CLK_TCK`, 같은 `CLOCK_BOOTTIME` 기준, 여유 2초)보다 앞서면 앞 실행이 남긴 파일로 보고 unhealthy(1)만 돌려준다 — escalation하지 않는다. 이번 실행의 writer가 표지를 쓴 뒤부터는 평소대로 판정한다. `/proc/1/stat`을 읽지 못하면 예전처럼 판정한다.
+- 죽이기 직전 기록된 PID의 `/proc/<pid>/cmdline`에 `kortravelcommon.heartbeat`가 없으면(PID 재사용) 죽이지 않는다. cmdline을 읽지 못하면 막지 않는다(없는 PID면 kill이 ESRCH로 끝난다).
+- 새 키워드 인자 `pid1_started`·`is_writer`(시험 주입용, 기본 `None` → 위 `/proc` 판정).
+- 로컬 재현(같은 시나리오, `--init --restart=always`, preflight 대역 10초): dev7 이미지는 재시작 0회·SIGKILL 0회·healthy.
+
+#### Breaking
+
+없음. 소비자 healthcheck argv는 그대로다(핀만 dev7로).
+
 ## py 0.1.0.dev6 — heartbeat 파일 healthcheck(점검마다 인터프리터를 띄우지 않는다) — 2026-12-12
 
 태그 `py-v0.1.0.dev6`(소스 `cda3c1a7fcdc64acde9a2ab6b2cfeebf35bc73c1`, PR111). 자산 digest와 소비자 채택은 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev6.md)에 있다.

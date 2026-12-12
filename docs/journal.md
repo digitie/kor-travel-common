@@ -1,3 +1,9 @@
+## 2026-12-12 — py 0.1.0.dev7 준비(heartbeat check의 앞 실행 파일 무시, `claude/py-heartbeat-stale-file`)
+
+- H1 적대 리뷰 P1: 재시작 뒤 `/tmp`에 남은 앞 실행의 낡은 heartbeat 파일 + `init: true` 아래 같은 writer PID로, 첫 healthcheck이 새 프로세스를 SIGKILL하는 재시작 고리. dev6 이미지로 재현(45초에 재시작 6회).
+- `check_heartbeat`가 PID 1 시작(BOOTTIME)보다 오래된 파일로는 escalation하지 않고, 죽이기 전 PID가 heartbeat 래퍼인지 cmdline으로 확인한다. dev7 이미지 같은 시나리오 재시작 0회·healthy.
+- 시험: 재현 시나리오(beat·starting), PID 1 직후 파일, PID 재사용, `/proc/<pid>/stat` comm 괄호·공백 파싱, 실제 `/proc` 읽기.
+
 ## 2026-12-12 — py 0.1.0.dev6 발행·기록
 
 - `py-v0.1.0.dev6`(tag object 88dd505 → cda3c1a7fcdc64acde9a2ab6b2cfeebf35bc73c1, packageTree 76eee32, pre-release)를 발행하고 [릴리스 기록](evidence/releases/py-0.1.0.dev6.md)을 남겼다. `versions.json` Common ref·packageTree를 이 값으로 올렸다 — 소비자 핀 PR은 이 PR 병합 커밋을 policy ref로 쓴다.

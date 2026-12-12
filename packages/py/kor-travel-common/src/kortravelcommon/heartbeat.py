@@ -380,6 +380,37 @@ def _escalate(state: HeartbeatState, reason: str, *, kill: Callable[[int, int], 
         pass
 
 
+#: PID 1 시작 시각 비교의 여유(초) — clock tick 반올림·`/proc` 읽기 사이 시간.
+_PID1_START_SLACK_SECONDS = 2.0
+
+
+def _pid1_started_boottime(stat_path: str = "/proc/1/stat") -> float | None:
+    """PID 1(이 컨테이너 실행)이 시작한 BOOTTIME 초. 읽지 못하면 ``None``.
+
+    ``/proc/<pid>/stat``의 22번째 필드(starttime)는 부팅 뒤 clock tick이고, 이 파일이
+    기록하는 ``CLOCK_BOOTTIME``과 같은 기준이다. comm(2번째 필드)에 공백·괄호가 있을 수
+    있어 마지막 ``)`` 뒤를 자른다.
+    """
+    try:
+        with open(stat_path) as stream:
+            ticks = int(stream.read().rsplit(")", 1)[1].split()[19])
+        return ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def _is_heartbeat_writer(pid: int) -> bool:
+    """기록된 PID가 다른 프로그램으로 재사용되지 않았나.
+
+    cmdline을 읽지 못하면 막지 않는다(없는 PID면 kill이 ESRCH로 끝난다).
+    """
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as stream:
+            return b"kortravelcommon.heartbeat" in stream.read()
+    except OSError:
+        return True
+
+
 def check_heartbeat(
     path: str | os.PathLike[str],
     max_age_seconds: float,
@@ -389,6 +420,8 @@ def check_heartbeat(
     escalate_ceiling: float | None = None,
     hold_while_run_workers: bool = False,
     boottime: Callable[[], float] = _boottime,
+    pid1_started: Callable[[], float | None] | None = None,
+    is_writer: Callable[[int], bool] | None = None,
     in_flight: Callable[[], bool] = _run_workers_in_flight,
     kill: Callable[[int, int], None] = os.kill,
 ) -> int:
@@ -396,11 +429,21 @@ def check_heartbeat(
 
     나이는 파일 내용의 BOOTTIME으로 잰다(wall clock 이동에 영향받지 않는다). 내용이 옛 형식이거나
     없으면 mtime으로 판정만 하고 escalation하지 않는다.
+
+    **앞 실행의 파일은 escalation하지 않는다**(dev7). ``/tmp``는 컨테이너 재시작을 넘어
+    남고 ``init: true`` 아래 writer PID는 매번 같은 값(예: 7)이라, 새 실행이 표지를 쓰기
+    전(entrypoint preflight 등)에 앞 실행의 낡은 파일을 보고 새 프로세스를 죽이는 재시작
+    고리가 생긴다. 그래서 파일의 BOOTTIME이 PID 1 시작보다 앞서면(앞 실행이 남긴 것)
+    unhealthy(1)만 돌려준다. 죽이기 직전에는 그 PID가 지금도 heartbeat 래퍼인지
+    ``/proc/<pid>/cmdline``으로 한 번 더 확인한다.
     """
     limit = _positive("max_age_seconds", max_age_seconds)
     state = read_heartbeat(path)
     if state is None:
         return 0 if is_fresh(path, limit) else 1
+    started = (pid1_started or _pid1_started_boottime)()
+    if started is not None and state.boottime + _PID1_START_SLACK_SECONDS < started:
+        return 1  # 앞 컨테이너 실행이 남긴 파일 — 이 실행의 writer가 아직 표지를 쓰지 않았다.
     age = max(0.0, boottime() - state.boottime)
     if state.state == _STATE_BEAT and age <= limit:
         return 0  # wall clock이 앞으로 뛰어 mtime만 낡아 보인다.
@@ -410,6 +453,8 @@ def check_heartbeat(
     if hold_while_run_workers and (escalate_ceiling is None or age < escalate_ceiling):
         if in_flight():
             return 1
+    if not (is_writer or _is_heartbeat_writer)(state.pid):
+        return 1  # 기록된 PID가 heartbeat 래퍼가 아니다(이미 죽었거나 재사용됨).
     what = "no heartbeat since" if state.state == _STATE_BEAT else "never healthy for"
     _escalate(state, f"{what} {age:.0f}s", kill=kill)
     return 1

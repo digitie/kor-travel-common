@@ -114,7 +114,7 @@ healthcheck은 인터프리터 없이 파일 신선도만 본다:
 프로세스가 죽으면 파일이 낡는다. 시작할 때 옛 파일을 지운다.
 Dagster code server는 `--probe kortravelcommon.dagster_heartbeat:code_server_probe`(옛 inline probe의 자식 판정·PID 1
 종료·고아 run 정리를 프로세스 안에서).
-정지한 프로세스는 healthcheck이 파일이 낡았을 때만 띄우는 `heartbeat check --escalate-*`(별도 프로세스)가 writer를 SIGKILL한다.
+정지한 프로세스는 healthcheck이 파일이 낡았을 때만 띄우는 `heartbeat check --escalate-*`(별도 프로세스)가 writer를 SIGKILL한다. 앞 컨테이너 실행이 남긴 파일(BOOTTIME이 PID 1 시작보다 앞섬)로는 죽이지 않는다(0.1.0.dev7).
 
 ## 조회 전용 gRPC health
 
