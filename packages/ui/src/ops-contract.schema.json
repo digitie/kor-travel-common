@@ -134,6 +134,57 @@
       "title": "OpsActionTarget",
       "type": "object"
     },
+    "OpsAlertDelivery": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        },
+        "channel": {
+          "title": "Channel",
+          "type": "string"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error Code"
+        },
+        "status": {
+          "enum": [
+            "sent",
+            "failed",
+            "suppressed",
+            "disabled",
+            "pending"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "status",
+        "at",
+        "error_code"
+      ],
+      "title": "OpsAlertDelivery",
+      "type": "object"
+    },
     "OpsAllowedAction": {
       "additionalProperties": false,
       "description": "서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성.",
@@ -434,6 +485,417 @@
       "title": "OpsCapabilities",
       "type": "object"
     },
+    "OpsCatalogJob": {
+      "additionalProperties": false,
+      "properties": {
+        "job_key": {
+          "title": "Job Key",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "last_runs": {
+          "items": {
+            "$ref": "#/$defs/OpsRunStripItem"
+          },
+          "title": "Last Runs",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next_run_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Run At"
+        },
+        "open_signatures": {
+          "minimum": 0,
+          "title": "Open Signatures",
+          "type": "integer"
+        },
+        "schedule_names": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Schedule Names",
+          "type": "array"
+        },
+        "stats_7d": {
+          "$ref": "#/$defs/OpsJobStats7d"
+        }
+      },
+      "required": [
+        "job_key",
+        "name",
+        "last_runs",
+        "stats_7d",
+        "next_run_at",
+        "schedule_names",
+        "open_signatures"
+      ],
+      "title": "OpsCatalogJob",
+      "type": "object"
+    },
+    "OpsCodeLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_count": {
+          "minimum": 0,
+          "title": "Asset Count",
+          "type": "integer"
+        },
+        "assets_stale": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Assets Stale"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error Code"
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/OpsCatalogJob"
+          },
+          "title": "Jobs",
+          "type": "array"
+        },
+        "load_status": {
+          "title": "Load Status",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "schedule_count": {
+          "minimum": 0,
+          "title": "Schedule Count",
+          "type": "integer"
+        },
+        "sensor_count": {
+          "minimum": 0,
+          "title": "Sensor Count",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "name",
+        "load_status",
+        "error_code",
+        "updated_at",
+        "jobs",
+        "asset_count",
+        "schedule_count",
+        "sensor_count",
+        "assets_stale"
+      ],
+      "title": "OpsCodeLocation",
+      "type": "object"
+    },
+    "OpsDagsterCatalog": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/catalog`의 `data`.",
+      "properties": {
+        "locations": {
+          "items": {
+            "$ref": "#/$defs/OpsCodeLocation"
+          },
+          "title": "Locations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "locations"
+      ],
+      "title": "OpsDagsterCatalog",
+      "type": "object"
+    },
+    "OpsDatasetActual": {
+      "additionalProperties": false,
+      "properties": {
+        "last_attempt_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Attempt At"
+        },
+        "last_success_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Success At"
+        },
+        "observed_interval_p50_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Interval P50 Ms"
+        }
+      },
+      "required": [
+        "last_success_at",
+        "last_attempt_at",
+        "observed_interval_p50_ms"
+      ],
+      "title": "OpsDatasetActual",
+      "type": "object"
+    },
+    "OpsDatasetCompleteness": {
+      "additionalProperties": false,
+      "properties": {
+        "quarantined_rows": {
+          "minimum": 0,
+          "title": "Quarantined Rows",
+          "type": "integer"
+        },
+        "ratio": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Ratio",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ratio",
+        "quarantined_rows"
+      ],
+      "title": "OpsDatasetCompleteness",
+      "type": "object"
+    },
+    "OpsDatasetFlags": {
+      "additionalProperties": false,
+      "properties": {
+        "cooldown": {
+          "title": "Cooldown",
+          "type": "boolean"
+        },
+        "quarantined": {
+          "title": "Quarantined",
+          "type": "boolean"
+        },
+        "quota_exhausted": {
+          "title": "Quota Exhausted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "quarantined",
+        "cooldown",
+        "quota_exhausted"
+      ],
+      "title": "OpsDatasetFlags",
+      "type": "object"
+    },
+    "OpsDatasetItem": {
+      "additionalProperties": false,
+      "description": "데이터셋 하나(§4.8a). 실제 갱신과 미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목이다.",
+      "properties": {
+        "actual": {
+          "$ref": "#/$defs/OpsDatasetActual"
+        },
+        "allowed_actions": {
+          "items": {
+            "$ref": "#/$defs/OpsAllowedAction"
+          },
+          "title": "Allowed Actions",
+          "type": "array"
+        },
+        "completeness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsDatasetCompleteness"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consecutive_failures": {
+          "minimum": 0,
+          "title": "Consecutive Failures",
+          "type": "integer"
+        },
+        "cooldown_until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cooldown Until"
+        },
+        "dataset_key": {
+          "title": "Dataset Key",
+          "type": "string"
+        },
+        "flags": {
+          "$ref": "#/$defs/OpsDatasetFlags"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/OpsDatasetPolicy"
+        },
+        "quota": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsQuotaUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "fresh",
+            "due",
+            "stale",
+            "failing",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_key",
+        "label",
+        "state",
+        "flags",
+        "policy",
+        "actual",
+        "consecutive_failures",
+        "cooldown_until",
+        "quota",
+        "completeness",
+        "allowed_actions"
+      ],
+      "title": "OpsDatasetItem",
+      "type": "object"
+    },
+    "OpsDatasetList": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/datasets`의 `data`.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsDatasetItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "OpsDatasetList",
+      "type": "object"
+    },
+    "OpsDatasetPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_interval_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Interval Ms"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "sla_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sla Ms"
+        }
+      },
+      "required": [
+        "revision",
+        "expected_interval_ms",
+        "sla_ms"
+      ],
+      "title": "OpsDatasetPolicy",
+      "type": "object"
+    },
     "OpsDependencyStatus": {
       "additionalProperties": false,
       "description": "의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).\n\n모양은 `OpsSourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`\ndomain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.",
@@ -475,6 +937,437 @@
         "checked_at"
       ],
       "title": "OpsDependencyStatus",
+      "type": "object"
+    },
+    "OpsFailureAck": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "by": {
+          "title": "By",
+          "type": "string"
+        },
+        "memo": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memo"
+        }
+      },
+      "required": [
+        "by",
+        "at"
+      ],
+      "title": "OpsFailureAck",
+      "type": "object"
+    },
+    "OpsFailureChainException": {
+      "additionalProperties": false,
+      "description": "`message`는 가린 원문 1줄(300자 상한) — `ops:logs`가 없으면 응답에서 뺀다(§10.1).\n\nJSON 키는 `class`다(Python 필드는 `class_`). 직렬화는 `by_alias=True`(FastAPI 기본).",
+      "properties": {
+        "app_frame": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Frame"
+        },
+        "class": {
+          "title": "Class",
+          "type": "string"
+        },
+        "level": {
+          "const": "exception",
+          "title": "Level",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        },
+        "sqlstate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sqlstate"
+        }
+      },
+      "required": [
+        "level",
+        "class"
+      ],
+      "title": "OpsFailureChainException",
+      "type": "object"
+    },
+    "OpsFailureChainRun": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "level": {
+          "const": "run",
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "code",
+        "at"
+      ],
+      "title": "OpsFailureChainRun",
+      "type": "object"
+    },
+    "OpsFailureChainStep": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attempt"
+        },
+        "level": {
+          "const": "step",
+          "title": "Level",
+          "type": "string"
+        },
+        "step_key": {
+          "title": "Step Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "step_key",
+        "attempt",
+        "at"
+      ],
+      "title": "OpsFailureChainStep",
+      "type": "object"
+    },
+    "OpsFailureChainUpstream": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "level": {
+          "const": "upstream",
+          "title": "Level",
+          "type": "string"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation"
+        },
+        "quota_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quota State"
+        },
+        "result_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Code"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "call_id",
+        "target",
+        "status"
+      ],
+      "title": "OpsFailureChainUpstream",
+      "type": "object"
+    },
+    "OpsFailureList": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/failures`의 `data`(cursor는 `meta.page`).",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsFailureSignature"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "OpsFailureList",
+      "type": "object"
+    },
+    "OpsFailureSignature": {
+      "additionalProperties": false,
+      "description": "실패 서명 하나(§4.6). `sample_message`는 `ops:logs`가 없으면 뺀다(§10.1).",
+      "properties": {
+        "ack": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsFailureAck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "allowed_actions": {
+          "items": {
+            "$ref": "#/$defs/OpsAllowedAction"
+          },
+          "title": "Allowed Actions",
+          "type": "array"
+        },
+        "count_24h": {
+          "minimum": 0,
+          "title": "Count 24H",
+          "type": "integer"
+        },
+        "count_total": {
+          "minimum": 0,
+          "title": "Count Total",
+          "type": "integer"
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsAlertDelivery"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error Class"
+        },
+        "first_seen_at": {
+          "title": "First Seen At",
+          "type": "string"
+        },
+        "job_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Job Keys",
+          "type": "array"
+        },
+        "last_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Run Id"
+        },
+        "last_seen_at": {
+          "title": "Last Seen At",
+          "type": "string"
+        },
+        "mute_until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mute Until"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "sample_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Message"
+        },
+        "signature": {
+          "title": "Signature",
+          "type": "string"
+        },
+        "sqlstate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sqlstate"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "acked",
+            "muted",
+            "resolved"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Step Key"
+        },
+        "upstream": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Upstream"
+        }
+      },
+      "required": [
+        "signature",
+        "state",
+        "job_keys",
+        "reason",
+        "step_key",
+        "error_class",
+        "sqlstate",
+        "upstream",
+        "first_seen_at",
+        "last_seen_at",
+        "count_24h",
+        "count_total",
+        "last_run_id",
+        "ack",
+        "mute_until",
+        "delivery",
+        "allowed_actions"
+      ],
+      "title": "OpsFailureSignature",
       "type": "object"
     },
     "OpsHeartbeatMessage": {
@@ -657,6 +1550,551 @@
         "duration_ms"
       ],
       "title": "OpsInboundRequestRecord",
+      "type": "object"
+    },
+    "OpsJobAsset": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_key": {
+          "title": "Asset Key",
+          "type": "string"
+        },
+        "stale": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stale"
+        }
+      },
+      "required": [
+        "asset_key"
+      ],
+      "title": "OpsJobAsset",
+      "type": "object"
+    },
+    "OpsJobDetail": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/jobs/{job_key}`의 `data`. 실행 이력은 `GET {ops}/dagster/runs?job_key=`.\n\n`failure_causes`는 상위 몇 개만 실릴 수 있고 비율의 분모는 `failure_total`이다(없으면 비율을\n보이지 않는다). `resource_usage_provided`가 거짓이면 원천 미제공(구역 없음), 참인데\n`resource_usage`가 null이면 확인 불가다.",
+      "properties": {
+        "allowed_actions": {
+          "items": {
+            "$ref": "#/$defs/OpsAllowedAction"
+          },
+          "title": "Allowed Actions",
+          "type": "array"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/OpsJobAsset"
+          },
+          "title": "Assets",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "duration_trend": {
+          "items": {
+            "$ref": "#/$defs/OpsJobDurationPoint"
+          },
+          "title": "Duration Trend",
+          "type": "array"
+        },
+        "failure_causes": {
+          "items": {
+            "$ref": "#/$defs/OpsJobFailureCause"
+          },
+          "title": "Failure Causes",
+          "type": "array"
+        },
+        "failure_total": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Total"
+        },
+        "job_key": {
+          "title": "Job Key",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "location": {
+          "title": "Location",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/OpsJobPolicy"
+        },
+        "resource_usage": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpsJobResourcePoint"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Usage"
+        },
+        "resource_usage_provided": {
+          "default": false,
+          "title": "Resource Usage Provided",
+          "type": "boolean"
+        },
+        "stats_7d": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsJobStats7d"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trigger_distribution": {
+          "items": {
+            "$ref": "#/$defs/OpsTriggerCount"
+          },
+          "title": "Trigger Distribution",
+          "type": "array"
+        }
+      },
+      "required": [
+        "job_key",
+        "name",
+        "location",
+        "policy",
+        "stats_7d",
+        "duration_trend",
+        "failure_causes",
+        "trigger_distribution",
+        "assets",
+        "allowed_actions"
+      ],
+      "title": "OpsJobDetail",
+      "type": "object"
+    },
+    "OpsJobDurationPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Ms"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "NOT_STARTED",
+            "STARTING",
+            "STARTED",
+            "CANCELING",
+            "SUCCESS",
+            "FAILURE",
+            "CANCELED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "started_at",
+        "duration_ms",
+        "status"
+      ],
+      "title": "OpsJobDurationPoint",
+      "type": "object"
+    },
+    "OpsJobFailureCause": {
+      "additionalProperties": false,
+      "description": "실패 원인 분포(서명별).",
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "error_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Class"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Seen At"
+        },
+        "signature": {
+          "title": "Signature",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "open",
+                "acked",
+                "muted",
+                "resolved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Key"
+        }
+      },
+      "required": [
+        "signature",
+        "count"
+      ],
+      "title": "OpsJobFailureCause",
+      "type": "object"
+    },
+    "OpsJobPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "concurrency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Concurrency Key"
+        },
+        "max_runtime_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Runtime Ms"
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsJobRetryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedules": {
+          "items": {
+            "$ref": "#/$defs/OpsJobScheduleRef"
+          },
+          "title": "Schedules",
+          "type": "array"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        }
+      },
+      "required": [
+        "concurrency_key",
+        "tags",
+        "max_runtime_ms",
+        "retry",
+        "schedules"
+      ],
+      "title": "OpsJobPolicy",
+      "type": "object"
+    },
+    "OpsJobResourcePoint": {
+      "additionalProperties": false,
+      "description": "실행별 최대 자원 사용(§6.1). `max_cpu_pct_per_core`는 코어당 비율(100 = 한 코어 포화).",
+      "properties": {
+        "max_cpu_pct_per_core": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Cpu Pct Per Core"
+        },
+        "max_rss_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Rss Bytes"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        }
+      },
+      "required": [
+        "run_id",
+        "started_at",
+        "max_cpu_pct_per_core",
+        "max_rss_bytes"
+      ],
+      "title": "OpsJobResourcePoint",
+      "type": "object"
+    },
+    "OpsJobRetryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "backoff": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backoff"
+        },
+        "delay_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delay Ms"
+        },
+        "max_retries": {
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_retries",
+        "delay_ms"
+      ],
+      "title": "OpsJobRetryPolicy",
+      "type": "object"
+    },
+    "OpsJobScheduleRef": {
+      "additionalProperties": false,
+      "properties": {
+        "cron": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cron"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "RUNNING",
+            "STOPPED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Timezone"
+        }
+      },
+      "required": [
+        "name",
+        "cron",
+        "timezone",
+        "status"
+      ],
+      "title": "OpsJobScheduleRef",
+      "type": "object"
+    },
+    "OpsJobStats7d": {
+      "additionalProperties": false,
+      "properties": {
+        "avg_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avg Ms"
+        },
+        "p95_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P95 Ms"
+        },
+        "runs": {
+          "minimum": 0,
+          "title": "Runs",
+          "type": "integer"
+        },
+        "success_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Success Rate"
+        }
+      },
+      "required": [
+        "runs",
+        "success_rate",
+        "avg_ms",
+        "p95_ms"
+      ],
+      "title": "OpsJobStats7d",
       "type": "object"
     },
     "OpsLiveErrorMessage": {
@@ -1202,6 +2640,445 @@
       "title": "OpsOutboundTargetStats",
       "type": "object"
     },
+    "OpsOverviewAction": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "result": {
+          "enum": [
+            "accepted",
+            "unchanged",
+            "blocked",
+            "unknown",
+            "rejected"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/OpsActionTarget"
+        }
+      },
+      "required": [
+        "action_id",
+        "action",
+        "target",
+        "result",
+        "actor",
+        "at"
+      ],
+      "title": "OpsOverviewAction",
+      "type": "object"
+    },
+    "OpsOverviewData": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/overview`의 `data`. 앱이 주는 카드는 `provided`가 밝힌다.\n\n- `provided`에 없는 카드: 그리지 않는다(원천 없음 — §4.7 없음 ≠ 확인 불가).\n- `provided`에 있는데 값이 null: 이번 조회에서 확인하지 못했다(그 카드만 \"확인 불가\").\n- 값: 정상. `items`는 미리보기 상위 몇 건, `count`가 전체 수다.",
+      "properties": {
+        "dependencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpsDependencyStatus"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dependencies"
+        },
+        "host_pressure": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpsOverviewHost"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host Pressure"
+        },
+        "open_signatures": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsOverviewSignatures"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provided": {
+          "items": {
+            "enum": [
+              "open_signatures",
+              "running_runs",
+              "stalled_runs",
+              "sla_exceeded_datasets",
+              "dependencies",
+              "host_pressure",
+              "recent_actions"
+            ],
+            "type": "string"
+          },
+          "title": "Provided",
+          "type": "array"
+        },
+        "recent_actions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpsOverviewAction"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recent Actions"
+        },
+        "running_runs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsOverviewRuns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sla_exceeded_datasets": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsOverviewDatasets"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stalled_runs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsOverviewRuns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "provided"
+      ],
+      "title": "OpsOverviewData",
+      "type": "object"
+    },
+    "OpsOverviewDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_key": {
+          "title": "Dataset Key",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "fresh",
+            "due",
+            "stale",
+            "failing",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_key",
+        "label",
+        "state"
+      ],
+      "title": "OpsOverviewDataset",
+      "type": "object"
+    },
+    "OpsOverviewDatasets": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsOverviewDataset"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "items"
+      ],
+      "title": "OpsOverviewDatasets",
+      "type": "object"
+    },
+    "OpsOverviewHost": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cpu Pct"
+        },
+        "host": {
+          "title": "Host",
+          "type": "string"
+        },
+        "io_some_avg10": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Io Some Avg10"
+        },
+        "mem_total_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mem Total Bytes"
+        },
+        "mem_used_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mem Used Bytes"
+        },
+        "sampled_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sampled At"
+        }
+      },
+      "required": [
+        "host",
+        "cpu_pct",
+        "mem_used_bytes",
+        "mem_total_bytes",
+        "io_some_avg10",
+        "sampled_at"
+      ],
+      "title": "OpsOverviewHost",
+      "type": "object"
+    },
+    "OpsOverviewRun": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Elapsed Ms"
+        },
+        "job_key": {
+          "title": "Job Key",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "NOT_STARTED",
+            "STARTING",
+            "STARTED",
+            "CANCELING",
+            "SUCCESS",
+            "FAILURE",
+            "CANCELED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "job_key",
+        "status",
+        "started_at",
+        "elapsed_ms"
+      ],
+      "title": "OpsOverviewRun",
+      "type": "object"
+    },
+    "OpsOverviewRuns": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsOverviewRun"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "items"
+      ],
+      "title": "OpsOverviewRuns",
+      "type": "object"
+    },
+    "OpsOverviewSignature": {
+      "additionalProperties": false,
+      "description": "개요 미리보기용 실패 서명(`OpsFailureSignature`의 부분).",
+      "properties": {
+        "count_24h": {
+          "minimum": 0,
+          "title": "Count 24H",
+          "type": "integer"
+        },
+        "job_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Job Keys",
+          "type": "array"
+        },
+        "last_seen_at": {
+          "title": "Last Seen At",
+          "type": "string"
+        },
+        "signature": {
+          "title": "Signature",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "acked",
+            "muted",
+            "resolved"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signature",
+        "job_keys",
+        "count_24h",
+        "last_seen_at",
+        "state"
+      ],
+      "title": "OpsOverviewSignature",
+      "type": "object"
+    },
+    "OpsOverviewSignatures": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsOverviewSignature"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "items"
+      ],
+      "title": "OpsOverviewSignatures",
+      "type": "object"
+    },
     "OpsPageMeta": {
       "additionalProperties": false,
       "properties": {
@@ -1470,6 +3347,876 @@
       "title": "OpsResetMessage",
       "type": "object"
     },
+    "OpsRun": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attempt"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "elapsed_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Elapsed Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "job_key": {
+          "title": "Job Key",
+          "type": "string"
+        },
+        "max_runtime_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Runtime Ms"
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Run Id"
+        },
+        "process": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsRunProcess"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "root_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Root Run Id"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "src_ver": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Src Ver"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "NOT_STARTED",
+            "STARTING",
+            "STARTED",
+            "CANCELING",
+            "SUCCESS",
+            "FAILURE",
+            "CANCELED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsRunTrigger"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "job_key",
+        "status",
+        "created_at",
+        "started_at",
+        "ended_at",
+        "elapsed_ms",
+        "max_runtime_ms",
+        "trigger",
+        "parent_run_id",
+        "root_run_id",
+        "attempt",
+        "tags",
+        "process"
+      ],
+      "title": "OpsRun",
+      "type": "object"
+    },
+    "OpsRunDetail": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/runs/{run_id}`의 `data`.",
+      "properties": {
+        "allowed_actions": {
+          "items": {
+            "$ref": "#/$defs/OpsAllowedAction"
+          },
+          "title": "Allowed Actions",
+          "type": "array"
+        },
+        "event_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event Cursor"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsRunFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run": {
+          "$ref": "#/$defs/OpsRun"
+        },
+        "same_signature_count_30d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Same Signature Count 30D"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Signature"
+        },
+        "stall": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsRunStallSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/OpsStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "run",
+        "steps",
+        "stall",
+        "failure",
+        "signature",
+        "same_signature_count_30d",
+        "event_cursor",
+        "allowed_actions"
+      ],
+      "title": "OpsRunDetail",
+      "type": "object"
+    },
+    "OpsRunEvent": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/runs/{run_id}/events` 항목 — 로그 레코드(§4.8)의 부분집합 + `step_key`.\n\n서버 step 필터는 `?step_key=`(여러 번 줄 수 있다)다. `message`는 가린 원문(2 KiB 상한).",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "event": {
+          "title": "Event",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "DEBUG",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "log_id": {
+          "title": "Log Id",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Step Key"
+        }
+      },
+      "required": [
+        "log_id",
+        "at",
+        "level",
+        "step_key",
+        "event"
+      ],
+      "title": "OpsRunEvent",
+      "type": "object"
+    },
+    "OpsRunFailure": {
+      "additionalProperties": false,
+      "description": "원인 사슬 — 바깥(run) → 안(upstream) 순서.",
+      "properties": {
+        "chain": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OpsFailureChainRun"
+              },
+              {
+                "$ref": "#/$defs/OpsFailureChainStep"
+              },
+              {
+                "$ref": "#/$defs/OpsFailureChainException"
+              },
+              {
+                "$ref": "#/$defs/OpsFailureChainUpstream"
+              }
+            ]
+          },
+          "title": "Chain",
+          "type": "array"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "chain"
+      ],
+      "title": "OpsRunFailure",
+      "type": "object"
+    },
+    "OpsRunListItem": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/runs` 항목.",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "job_key": {
+          "title": "Job Key",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Signature"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "NOT_STARTED",
+            "STARTING",
+            "STARTED",
+            "CANCELING",
+            "SUCCESS",
+            "FAILURE",
+            "CANCELED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsRunTrigger"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "job_key",
+        "status",
+        "started_at",
+        "ended_at",
+        "duration_ms",
+        "trigger",
+        "signature"
+      ],
+      "title": "OpsRunListItem",
+      "type": "object"
+    },
+    "OpsRunProcess": {
+      "additionalProperties": false,
+      "properties": {
+        "container": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Container"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host"
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pid"
+        }
+      },
+      "required": [
+        "container",
+        "pid",
+        "host"
+      ],
+      "title": "OpsRunProcess",
+      "type": "object"
+    },
+    "OpsRunStallSummary": {
+      "additionalProperties": false,
+      "description": "실행 상세의 정체 요약. 원인 추정은 `GET .../stall`(`OpsStallEstimate`).",
+      "properties": {
+        "basis": {
+          "title": "Basis",
+          "type": "string"
+        },
+        "suspected": {
+          "title": "Suspected",
+          "type": "boolean"
+        },
+        "threshold_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Threshold Ms"
+        }
+      },
+      "required": [
+        "suspected",
+        "basis",
+        "threshold_ms"
+      ],
+      "title": "OpsRunStallSummary",
+      "type": "object"
+    },
+    "OpsRunStripItem": {
+      "additionalProperties": false,
+      "description": "최근 실행 띠 한 칸.",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Ms"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "src_ver": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Src Ver"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "NOT_STARTED",
+            "STARTING",
+            "STARTED",
+            "CANCELING",
+            "SUCCESS",
+            "FAILURE",
+            "CANCELED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "status",
+        "started_at",
+        "duration_ms"
+      ],
+      "title": "OpsRunStripItem",
+      "type": "object"
+    },
+    "OpsRunTrigger": {
+      "additionalProperties": false,
+      "description": "`kind`: `schedule`·`sensor`·`manual`·`reexecution`(열린 값).",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "OpsRunTrigger",
+      "type": "object"
+    },
+    "OpsScheduleFlags": {
+      "additionalProperties": false,
+      "properties": {
+        "overdue": {
+          "title": "Overdue",
+          "type": "boolean"
+        },
+        "override": {
+          "title": "Override",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "override",
+        "overdue"
+      ],
+      "title": "OpsScheduleFlags",
+      "type": "object"
+    },
+    "OpsScheduleHold": {
+      "additionalProperties": false,
+      "description": "`kind`: `freeze`·`rotation`(열린 값). `source`: 앱 hold 원천(`x.map.freeze` 등).",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason_code": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Since"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Until"
+        }
+      },
+      "required": [
+        "kind",
+        "reason_code",
+        "since",
+        "until",
+        "source"
+      ],
+      "title": "OpsScheduleHold",
+      "type": "object"
+    },
+    "OpsScheduleItem": {
+      "additionalProperties": false,
+      "description": "스케줄·센서 하나(§4.8a). 조작 상태는 (`repository`, `code_location`, `kind`, `name`)로\n구별한다 — job이 없는 센서도 위치·저장소로 따로 잠긴다. 둘 다 없으면 UI가 조작을 막는다.",
+      "properties": {
+        "allowed_actions": {
+          "items": {
+            "$ref": "#/$defs/OpsAllowedAction"
+          },
+          "title": "Allowed Actions",
+          "type": "array"
+        },
+        "code_location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code Location"
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cron"
+        },
+        "default_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "RUNNING",
+                "STOPPED"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Status"
+        },
+        "flags": {
+          "$ref": "#/$defs/OpsScheduleFlags"
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/OpsScheduleHold"
+          },
+          "title": "Holds",
+          "type": "array"
+        },
+        "job_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Job Key"
+        },
+        "kind": {
+          "enum": [
+            "schedule",
+            "sensor"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_tick": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsTickSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next_tick_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Tick At"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repository"
+        },
+        "src_ver": {
+          "title": "Src Ver",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "RUNNING",
+            "STOPPED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timezone"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "job_key",
+        "status",
+        "default_status",
+        "flags",
+        "holds",
+        "last_tick",
+        "next_tick_at",
+        "src_ver",
+        "allowed_actions"
+      ],
+      "title": "OpsScheduleItem",
+      "type": "object"
+    },
+    "OpsScheduleList": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/schedules`의 `data`.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpsScheduleItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "OpsScheduleList",
+      "type": "object"
+    },
     "OpsSourceStatus": {
       "additionalProperties": false,
       "description": "응답에 섞인 원천 하나의 상태(§2.1-3). `reason`은 분류 코드뿐, 예외 원문 없음.",
@@ -1511,6 +4258,351 @@
         "checked_at"
       ],
       "title": "OpsSourceStatus",
+      "type": "object"
+    },
+    "OpsStallEstimate": {
+      "additionalProperties": false,
+      "description": "`GET {ops}/dagster/runs/{run_id}/stall`의 `data`(요청 시점 계산, §7.3).",
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "enum": [
+                "LOCK_WAIT",
+                "IDLE_IN_TX",
+                "DB_ACTIVE",
+                "UPSTREAM_WAIT",
+                "CPU_BOUND",
+                "NO_PROCESS",
+                "SLOT_WAIT",
+                "UNKNOWN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "evidence": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OpsStallPgActivityEvidence"
+              },
+              {
+                "$ref": "#/$defs/OpsStallLastEventEvidence"
+              }
+            ]
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "suspected": {
+          "title": "Suspected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "suspected",
+        "estimate",
+        "confidence",
+        "evidence"
+      ],
+      "title": "OpsStallEstimate",
+      "type": "object"
+    },
+    "OpsStallLastEventEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "age_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Age Ms"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        },
+        "kind": {
+          "const": "last_event",
+          "title": "Kind",
+          "type": "string"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Step Key"
+        }
+      },
+      "required": [
+        "kind",
+        "at",
+        "age_ms",
+        "step_key"
+      ],
+      "title": "OpsStallLastEventEvidence",
+      "type": "object"
+    },
+    "OpsStallPgActivityEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked_by": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Blocked By",
+          "type": "array"
+        },
+        "kind": {
+          "const": "pg_activity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "query_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Query Fingerprint"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "State"
+        },
+        "wait_event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wait Event"
+        },
+        "wait_event_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wait Event Type"
+        },
+        "xact_age_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Xact Age Ms"
+        }
+      },
+      "required": [
+        "kind",
+        "pid",
+        "state",
+        "wait_event_type",
+        "wait_event",
+        "blocked_by",
+        "xact_age_ms",
+        "query_fingerprint"
+      ],
+      "title": "OpsStallPgActivityEvidence",
+      "type": "object"
+    },
+    "OpsStep": {
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/OpsStepAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "src_ver": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Src Ver"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "PENDING",
+            "RUNNING",
+            "RETRYING",
+            "SUCCEEDED",
+            "FAILED",
+            "SKIPPED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "step_key": {
+          "title": "Step Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_key",
+        "status",
+        "started_at",
+        "ended_at",
+        "attempts"
+      ],
+      "title": "OpsStep",
+      "type": "object"
+    },
+    "OpsStepAttempt": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "error_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Class"
+        },
+        "n": {
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "PENDING",
+            "RUNNING",
+            "RETRYING",
+            "SUCCEEDED",
+            "FAILED",
+            "SKIPPED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "started_at",
+        "ended_at",
+        "status"
+      ],
+      "title": "OpsStepAttempt",
       "type": "object"
     },
     "OpsSubscribeMessage": {
@@ -1670,6 +4762,58 @@
       "title": "OpsSubscriptionSpec",
       "type": "object"
     },
+    "OpsTickSummary": {
+      "additionalProperties": false,
+      "description": "마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`).",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error Code"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Id"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "at",
+        "run_id",
+        "error_code"
+      ],
+      "title": "OpsTickSummary",
+      "type": "object"
+    },
     "OpsTimelineData": {
       "additionalProperties": false,
       "description": "`GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).\n\n부른 앱마다 결과는 `meta.sources`(`name` = 앱 이름)에 둔다. 시계 차이는 보정하지 않는다.",
@@ -1752,6 +4896,26 @@
         "summary"
       ],
       "title": "OpsTimelineItem",
+      "type": "object"
+    },
+    "OpsTriggerCount": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "title": "OpsTriggerCount",
       "type": "object"
     },
     "OpsUnsubscribeMessage": {
