@@ -294,4 +294,3 @@ async def test_audit_guard_blocks_attempt_reset_and_expired_delete(led) -> None:
     other = {**BODY, "params": {"api_key": "b"}}
     assert (await store.begin(actor="a", action_id=AID2, body=other, tier=1)).kind == "mismatch"
     assert params_need_operator(await store.get("a", AID2))
-
