@@ -127,7 +127,7 @@ export type OpsDatasetFlags = {
   quota_exhausted: boolean;
 };
 
-/** 데이터셋 하나(§4.8a). 실제 갱신과 미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목이다. */
+/** 데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목. */
 export type OpsDatasetItem = {
   actual: OpsDatasetActual;
   allowed_actions: Array<OpsAllowedAction>;

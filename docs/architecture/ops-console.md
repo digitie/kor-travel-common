@@ -488,8 +488,8 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 
 | action | 기본 tier | 비고 |
 |---|---|---|
-| `run.cancel` | 2 | Dagster `terminateRun`(정상 취소) |
-| `run.force_terminate` | 3 | `CANCELING`에 머문 run. 문구 = run_id 앞 8자 |
+| `run.cancel` | 2 | Dagster `terminateRun(SAFE_TERMINATE)` — worker에 종료 신호, `CANCELING`을 거쳐 `CANCELED`. 대기·실행 중이고 `canTerminate`일 때만. common `dagster_ops.RunAction.CANCEL` |
+| `run.force_terminate` | 3 | `CANCELING`에 머문 run만(`MARK_AS_CANCELED_IMMEDIATELY` — 기록만 바꾸므로 worker가 살아 있을 수 있다). 문구 = run_id 앞 8자. `RunAction.FORCE_CANCEL` |
 | `run.reexecute` | 1 | 실패 run 전체 재실행(`execute_run_action`의 제약 유지) |
 | `run.reexecute_from_failure` | 1 | 앱이 안전을 보증할 때만 |
 | `job.launch` | 2 | 앱이 허용한 job만, 설정은 앱 기본값 |
@@ -711,6 +711,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
   "meta": { "request_id": "…", "duration_ms": 3 } }
 ```
 
+- WS를 열 수 없는 앱·환경은 처음부터 polling만 쓴다(`useOpsLive({ transport: "polling", poll })` — `url`·ticket 불필요, 원장 구독만, WS 재시도 없음).
 - envelope·재전송 규칙(§5.6 ③)은 WS와 같다. `max_events`에서 잘리면 `delivered_through`는 실제로 응답에 담은(또는 평가해 걸러낸) 마지막 seq이며, 클라이언트는 그 값으로 바로 다시 부른다. 인증은 일반 관리자 REST 인증이고 scope는 §10.1 표를 그대로 적용한다(`log.tail`은 `ops:logs`). 권장 주기 5초. 휘발 topic은 대상이 아니며 화면은 REST 조회로 대신한다.
 
 ### 5.11 여러 앱의 묶음
@@ -857,7 +858,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 - **가림 규칙 정본**은 common Python 패키지의 데이터 파일 `kortravelcommon/ops/redaction.json` 하나다. UI 패키지는 빌드 때 생성한 `ops-redaction.gen.ts`를 쓰고 동등성 시험으로 drift를 막는다. 앱은 규칙을 더할 수 있으나 뺄 수 없다.
 - 규칙(초안):
   - **키 이름**: 소문자로 바꾸고 `-`·`_`를 지운 뒤 **부분 문자열**로 맞춘다 — `password`·`passwd`·`secret`·`token`·`apikey`·`servicekey`·`authorization`·`cookie`·`privatekey`·`dsn`·`session`·`ticket`·`credential`·`signature`, 그리고 openapi M8.1 Purpose 어휘(`servicetoken`·`adminproxysecret`·`opstoken`)는 이 규칙으로 잡힌다. 정확 일치 키: `crtfc_key`·`confmkey`·`code`(OAuth 문맥).
-  - **URL query 매개변수 이름**: 위 규칙 + `key`(VWorld)·`serviceKey`(data.go.kr)·`apiKey`.
+  - **URL query 매개변수 이름**: 위 규칙 + `key`(VWorld)·`serviceKey`(data.go.kr)·`apiKey`. scheme 없는 경로+query(`GET /v1/x?key=…`, `relative_url_pattern`)도 같은 매개변수 규칙으로 가린다(2026-12-13). 키 부분 문자열에 `authkey`·`certkey`·`accesskey`·`appkey`를 더했다.
   - **자유 텍스트**(예외 message·로그 message·`reason`·`memo`): 텍스트 안의 URL을 찾아 query를 위 규칙으로 가리고, 아래 값 패턴을 적용한다. httpx 오류 message는 URL 전체를 담는다.
   - **값 패턴**: `Bearer \S+`·`KakaoAK \S+`·JWT(`eyJ[\w-]+\.[\w-]+\.[\w-]+`)·URL userinfo(`://user:pass@`)·PostgreSQL DSN 비밀번호·Telegram bot token 경로(`/bot<digits>:<token>/`)·40자 이상 hex/base64 덩어리(query 값 한정).
   - **개인정보**: 이메일·전화번호·공인 IP 주소 패턴은 `[REDACTED:pii]`(사설·loopback·link-local·CGNAT IP는 제외). 클라이언트 식별은 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능)이다. `actor`는 이메일이 아니라 앱의 불투명 사용자 id다.
@@ -938,9 +939,15 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 10. `RequestIdMiddleware`·`OpsLogHandler`·요청 로그 미들웨어 등록, 기존 앱 로컬 구현 삭제.
 11. (외부 선행: DB 관리자) Manager가 앱 DB마다 `ops_monitor` 스키마·모니터 역할 소유 `SECURITY DEFINER` 함수(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 runtime 역할에 EXECUTE만 준다. 앱 역할은 모니터 역할 구성원이 아니며 앱 migration은 존재만 확인한다(§7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
 12. 공용 운영 Telegram bot token·chat id(Q4)를 비밀로 주입하고 실패 서명 경보 켜기.
-13. 보존 job에 `purge_older_than` 등록.
+13. 보존 job에 `purge_older_than` 등록(정비 역할 엔진). `ops_action`은 lease가 끝난 오래된 `in_progress`를 먼저 `unknown`으로 확정하고 완료 행만 지운다 — dev8 DDL로 만든 스키마는 `store_patch_sql(cfg)`를 migration에 더해 열·권한을 맞춘다.
 14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험. 목록 화면의 `listSources`(그 목록을 채우는 `meta.sources` 이름)를 넘긴다 — `DatasetFreshness`·`FailureInbox`는 기본이 빈 목록(앱 원장·레지스트리)이라 넘기지 않으면 원천 확인 불가 때도 빈 목록이 "없음"으로 보인다. 동작 `onResult`에서 `accepted`면 스냅샷을 다시 읽는다(반영 대기 해제 — `meta.generated_at`이 바뀌어야 풀린다).
-15. 라이브 e2e: 연결·재연결·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구.
+15. 라이브 e2e: 연결·재연결(서버 재시작 1012 포함)·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구·재조회 확정.
+16. 계약 모델은 `kortravelcommon.ops.models`의 `Ops*`만 쓴다(앱 OpenAPI에 그대로 넣어도 schema 이름이 부딪히지 않는다 — 내보내기 개명 금지). UI 타입은 `@kor-travel/ui/ops`(생성 타입)에서 가져오고 앱이 같은 모양을 다시 정의하지 않는다.
+17. run 상세의 `allowed_actions`는 `dagster_ops.run_allowed_actions(status, run_id=…, can_terminate=…, has_app_state=…)`로 만들고 역할로 거른다(정상 취소 tier 2 / 강제 종료는 `CANCELING`만 tier 3 / 재실행). 동작 처리는 `execute_run_action`(`RunAction.CANCEL`·`FORCE_CANCEL`·`REEXECUTE`).
+18. `unknown` 동작은 두 길이 있다: 대상을 다시 조회해 결과를 알 수 있으면 `ActionStore.resolve_unknown`(재실행 없음, 감사 `resolved_by = requery`), 아니면 운영자 recover(`reopen_for_recover` → 재전송). 화면의 "결과 확인"은 앞의 길이다.
+19. 스케줄·센서 항목에 `repository`·`code_location`을 채운다 — 둘 다 없고 `job_key`도 없는 센서는 UI가 `SCOPE_UNKNOWN`으로 조작을 막는다.
+20. 화면을 앱 페이지에 넣을 때 페이지 h1은 앱이 갖고 `RunDetail`·`JobDetail`·`FailureSignatureDetail`은 `headingLevel`(기본 2)로 맞춘다. 이벤트 로그 서버 step 필터는 `events.onStepKeyChange` + `GET .../events?step_key=`.
+21. 호출 기록 의미: `instrument()`·transport는 응답 **본문이 끝난 시점**에 기록한다(다운로드 시간·실제 바이트). 본문을 끝까지 읽지 않거나 읽다 끊기면 `result_code = BODY_INCOMPLETE`, 취소(`wait_for` 타임아웃·run 종료)는 `CANCELLED`(transport·`bounded_request`). 응답 없는 실패까지 남기려면 transport 래퍼를 쓴다.
 
 ### 13.2 Concierge 채택 메모(2026-12-12 조사, concierge `origin/main` `612c1cb`)
 
