@@ -81,12 +81,17 @@ def check_confirmation(
     confirm_text: str | None,
     confirm_phrase: str | None = None,
     dry_run: bool = False,
+    dry_run_supported: bool = False,
 ) -> str | None:
-    """tier 조건을 채우지 못하면 거절 코드(`rejected`), 채우면 None. 단계는 서버가 정한다."""
+    """tier 조건을 채우지 못하면 거절 코드(`rejected`), 채우면 None. 단계는 서버가 정한다.
+
+    `dry_run`은 그 동작이 dry-run을 지원할 때만(`dataset.refresh` — dry-run은 tier 0) 확인을
+    건너뛴다. 지원하지 않는 동작의 `dry_run`은 `DRY_RUN_UNSUPPORTED`로 거절한다.
+    """
     if tier not in (0, 1, 2, 3):
         raise ValueError("tier는 0~3이다.")
     if dry_run:
-        return None
+        return None if dry_run_supported else "DRY_RUN_UNSUPPORTED"
     if tier >= 2 and len((reason or "").strip()) < MIN_REASON_CHARS:
         return "REASON_REQUIRED"
     if tier == 3:

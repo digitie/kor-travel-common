@@ -31,7 +31,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from .redaction import redact_url
+from .redaction import redact_text
 
 __all__ = [
     "AsyncCallLogTransport",
@@ -116,7 +116,7 @@ def build_call_record(
         "target": target,
         "operation": operation,
         "method": method.upper(),
-        "url": redact_url(url),
+        "url": redact_text(url),  # query·fragment + userinfo·bot token 경로까지
         "status": status,
         "result_code": result_code,
         "duration_ms": max(0, int((ended - started) * 1000)),

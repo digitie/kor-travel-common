@@ -87,6 +87,8 @@ def test_ticket_rejections() -> None:
         verify_ticket(good, key, aud="a", origin="https://o", now=now - 10)
     with pytest.raises(TicketInvalid):
         verify_ticket("kt1." + "A" * 3000, key, aud="a", origin="https://o")
+    with pytest.raises(TicketInvalid):  # 리뷰 B-13: 비 ASCII payload
+        verify_ticket("kt1.페이로드.abc", key, aud="a", origin="https://o")
     payload, sig = good.split(".")[1:]
     with pytest.raises(TicketInvalid):
         verify_ticket(f"kt1.{payload}x.{sig}", key, aud="a", origin="https://o", now=now)
@@ -124,6 +126,8 @@ def test_cursor_roundtrip_tamper_and_rotation() -> None:
         assert info.value.code == "CURSOR_TAMPERED" and info.value.status == 422
     with pytest.raises(CursorTampered):
         CursorCodec({"k3": "c" * 32}, "k3").decode(cur, kind="logs", fingerprint=fp)
+    with pytest.raises(CursorTampered):  # 리뷰 B-12: 비 ASCII 서명은 500이 아니라 422
+        old.decode(cur.split(".")[0] + ".서명", kind="logs", fingerprint=fp)
 
 
 # 실패 서명 ----------------------------------------------------------------------
@@ -205,7 +209,11 @@ def test_action_contract_helpers() -> None:
     assert actions.check_confirmation(
         3, reason="오래 걸린 run 정리", confirm_text=phrase, confirm_phrase=phrase
     ) is None
-    assert actions.check_confirmation(2, reason=None, confirm_text=None, dry_run=True) is None
+    assert actions.check_confirmation(2, reason=None, confirm_text=None, dry_run=True,
+                                      dry_run_supported=True) is None
+    # 리뷰 B-7: dry-run을 지원하지 않는 동작은 확인 우회가 아니라 거절
+    assert actions.check_confirmation(3, reason=None, confirm_text=None, dry_run=True,
+                                      confirm_phrase="x") == "DRY_RUN_UNSUPPORTED"
     assert [actions.result_http_status(r, asynchronous=True) for r in actions.ACTION_RESULTS] == [
         202, 200, 409, 202, 422]
     assert actions.result_http_status("accepted") == 200

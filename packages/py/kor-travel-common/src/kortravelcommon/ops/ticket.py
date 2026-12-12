@@ -145,6 +145,7 @@ def verify_ticket(
     if len(parts) != 3 or parts[0] != TICKET_PREFIX:
         raise TicketInvalid("ticket 형식이 올바르지 않습니다.")
     _, payload_b64, sig_b64 = parts
+    _b64d(payload_b64)  # 알파벳 검사(비 ASCII는 서명 계산 전에 거절)
     _b64d(sig_b64)
     key_list = [keys] if isinstance(keys, (bytes, str)) else list(keys)
     if not key_list:

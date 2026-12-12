@@ -15,12 +15,14 @@ import binascii
 import hashlib
 import hmac
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
 __all__ = ["CursorCodec", "CursorTampered", "query_fingerprint"]
 
 _MIN_KEY_BYTES = 32
+_B64 = re.compile(r"[A-Za-z0-9_-]+")
 _MAX_CURSOR_LENGTH = 2048
 
 
@@ -77,7 +79,7 @@ class CursorCodec:
         if not isinstance(cursor, str) or len(cursor) > _MAX_CURSOR_LENGTH:
             raise CursorTampered("cursor 형식이 올바르지 않습니다.")
         payload_b64, sep, sig = cursor.partition(".")
-        if not sep or not payload_b64 or not sig:
+        if not sep or not payload_b64 or not sig or not _B64.fullmatch(payload_b64 + sig):
             raise CursorTampered("cursor 형식이 올바르지 않습니다.")
         try:
             payload = json.loads(_b64d(payload_b64).decode("utf-8"))

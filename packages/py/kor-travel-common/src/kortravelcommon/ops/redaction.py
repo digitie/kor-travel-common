@@ -107,7 +107,10 @@ class Redactor:
 
     def _is_sensitive_param(self, name: str, value: str) -> bool:
         norm = _normalize_key(unquote_plus(name))
-        if norm in self._query_exact or self.is_sensitive_key(norm):
+        # 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
+        if norm in self._query_exact or norm in self._exact or any(
+            s in norm for s in self._substrings
+        ):
             return True
         return len(value) >= self._opaque_min and self._opaque.fullmatch(value) is not None
 

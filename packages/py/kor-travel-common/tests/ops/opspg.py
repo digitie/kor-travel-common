@@ -56,6 +56,7 @@ async def make_ledger(admin, *, patch=None, namespace_key: int | None = None) ->
         namespace_key=namespace_key if namespace_key is not None else int(tag, 16) & 0x7FFFFFFF,
         schema=schema,
         runtime_roles=(runtime,),
+        maintenance_roles=(runtime,),
     )
     await _exec_all(
         admin,

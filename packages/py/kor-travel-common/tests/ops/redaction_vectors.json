@@ -119,6 +119,30 @@
     {
       "input": "secret: \"two words\" next",
       "expected": "secret: [REDACTED] next"
+    },
+    {
+      "input": "{\"password\": \"hunter2\", 'api_key': 'abc123'}",
+      "expected": "{\"password\": [REDACTED], 'api_key': [REDACTED]}"
+    },
+    {
+      "input": "SECRET_KEY=django-insecure-x aws_secret_access_key = wJalrXUtnFEMI",
+      "expected": "SECRET_KEY=[REDACTED] aws_secret_access_key = [REDACTED]"
+    },
+    {
+      "input": "redis://:secretpw@cache.example.test:6379/0 and user:p@ss@host.example.test",
+      "expected": "redis://[REDACTED]@cache.example.test:6379/0 and user:p@[REDACTED:pii]"
+    },
+    {
+      "input": "https://h.example.test/o?Signature=abcDEF123&AWSAccessKeyId=AKIDEXAMPLE",
+      "expected": "https://h.example.test/o?Signature=[REDACTED]&AWSAccessKeyId=AKIDEXAMPLE"
+    },
+    {
+      "input": "https://api.telegram.org/bot123456:AAbbCC/sendMessage",
+      "expected": "https://api.telegram.org/bot[REDACTED]/sendMessage"
+    },
+    {
+      "input": "Bearer abcıdef",
+      "expected": "Bearer [REDACTED]"
     }
   ],
   "values": [

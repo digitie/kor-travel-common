@@ -20,6 +20,8 @@ map·pinvi가 다음 단계(P1)에서 그대로 채택할 수 있도록 설계 �
 - DB 접근은 SQLAlchemy 2 async(`AsyncEngine`)다. 원장 DDL은 앱 alembic이 실행할 SQL 문 목록으로 돌려준다(스키마·역할·advisory 키는 앱 인자).
 - PinVi `api_call_logging`은 이식하지 않는다. AGENTS §6-8·[licensing](../standards/licensing.md) LIC-27(B1, T-420 BLOCKED) 때문에 PinVi 파일 추출이 금지돼 있어 호출 로그 훅은 설계 §9.4의 동작 명세로 새로 작성한다. Map 코드도 복사하지 않았다(프로토콜이 달라 새로 작성) — PROVENANCE 행 없음.
 - `bounded_request`는 HTTPX hook 금지를 유지하고 `sink` 인자만 더한다(Q7 A안).
+- ticket 발급기·검증기(설계 §5.2-7, ADR-015 인증 프리미티브)는 별도 task 대신 이 task에 포함한다 — 조정자 요청 범위(2026-12-12, "ticket issue/claim")에 따른 것이다. 공개 API 계약 시험(Python·TS 공용 벡터), CHANGELOG(Breaking 없음 — 새 extra)·2인 리뷰를 이 PR에서 거친다. T-312(인증 코어, BLOCKED)와의 정렬은 T-312 착수 때 이 형식(`kt1.`)을 입력으로 삼는다.
+- secret-scan 예외는 가림 시험 파일 단위다. 검사기는 일반 파일에 `sha256` 고정을 지원하지 않는다(archive member만) — 이 파일들에 실제 값을 넣지 않는 것은 리뷰 규칙으로 지킨다.
 
 ## 구현 범위(P0)
 

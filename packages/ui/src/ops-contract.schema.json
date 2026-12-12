@@ -657,6 +657,10 @@
           "title": "Events",
           "type": "array"
         },
+        "ledger_id": {
+          "title": "Ledger Id",
+          "type": "string"
+        },
         "resets": {
           "items": {
             "$ref": "#/$defs/LiveResetItem"
@@ -666,6 +670,7 @@
         }
       },
       "required": [
+        "ledger_id",
         "events",
         "resets",
         "delivered_through"
@@ -696,9 +701,35 @@
       "title": "LiveResetItem",
       "type": "object"
     },
+    "LiveTicket": {
+      "additionalProperties": false,
+      "description": "`POST {ops}/live/ticket` 응답 `data`.",
+      "properties": {
+        "expires_at": {
+          "title": "Expires At",
+          "type": "string"
+        },
+        "protocol": {
+          "const": "kt-ops-live.v1",
+          "default": "kt-ops-live.v1",
+          "title": "Protocol",
+          "type": "string"
+        },
+        "ticket": {
+          "title": "Ticket",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket",
+        "expires_at"
+      ],
+      "title": "LiveTicket",
+      "type": "object"
+    },
     "OpsMeta": {
       "additionalProperties": false,
-      "description": "S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`sources`, 모두 additive).",
+      "description": "S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).\n\n`live_cursor`는 같은 원장의 `ledger_id`와 짝으로 보관한다(§5.3 — 원장 복원·재생성 감지).",
       "properties": {
         "duration_ms": {
           "minimum": 0,
@@ -716,6 +747,18 @@
           ],
           "default": null,
           "title": "Generated At"
+        },
+        "ledger_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ledger Id"
         },
         "live_cursor": {
           "anyOf": [

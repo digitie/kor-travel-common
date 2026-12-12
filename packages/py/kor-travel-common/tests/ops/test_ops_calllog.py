@@ -131,3 +131,14 @@ async def test_queue_sink_drops_on_overflow_and_retries_once() -> None:
     dead.submit({"i": 1})
     await dead.flush()
     assert dead.dropped == 1 and dead.written == 0
+
+
+def test_call_record_redacts_userinfo_and_bot_token_path() -> None:
+    """리뷰 B-1: query만이 아니라 userinfo·Telegram bot token 경로도 저장 전에 가린다."""
+    from kortravelcommon.ops.calllog import build_call_record
+
+    rec = build_call_record(target="telegram", method="post",
+                            url="https://u:pw@api.example.test/bot123:AAbb/sendMessage?x=1",
+                            started=0, ended=1)
+    assert "pw" not in rec["url"] and "AAbb" not in rec["url"]
+

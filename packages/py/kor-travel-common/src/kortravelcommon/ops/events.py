@@ -78,6 +78,7 @@ class LedgerConfig:
     - ``namespace_key``: 앱 네임스페이스 int4(앱마다 다른 값; 앱 저장소가 정한다)
     - ``ledger_key``: 원장 반영 잠금 키, ``bridge_key``: Dagster 브리지 leader 잠금 키
     - ``runtime_roles``: `emit_event` EXECUTE·원장 SELECT·ticket claim·브리지 상태 권한을 받는 역할
+    - ``maintenance_roles``: 보존 삭제 함수(`purge_ledger`) EXECUTE를 받는 정비 역할
     - ``lock_timeout``: 반영 단계 원장 잠금 대기 상한(기본 30초).
       실제 상한은 min(앱 statement_timeout, 이 값)이다.
     """
@@ -87,6 +88,7 @@ class LedgerConfig:
     ledger_key: int = 1
     bridge_key: int = 2
     runtime_roles: Sequence[str] = field(default_factory=tuple)
+    maintenance_roles: Sequence[str] = field(default_factory=tuple)
     lock_timeout: str = "30s"
 
     def __post_init__(self) -> None:
@@ -96,11 +98,12 @@ class LedgerConfig:
         _int4(self.bridge_key, "bridge_key")
         if self.ledger_key == self.bridge_key:
             raise ValueError("ledger_key와 bridge_key는 달라야 합니다.")
-        for role in self.runtime_roles:
+        for role in (*self.runtime_roles, *self.maintenance_roles):
             _ident(role, "역할")
         if not _LOCK_TIMEOUT.match(self.lock_timeout):
             raise ValueError("lock_timeout은 '30s'·'500ms'·'1min' 형식이어야 합니다.")
         object.__setattr__(self, "runtime_roles", tuple(self.runtime_roles))
+        object.__setattr__(self, "maintenance_roles", tuple(self.maintenance_roles))
 
     def q(self, name: str) -> str:
         """스키마 한정 이름."""
@@ -322,10 +325,15 @@ $fn$""",
             f"GRANT USAGE ON SCHEMA {s} TO {r}",
             f"GRANT SELECT ON TABLE {s}.ops_event, {s}.ops_event_watermark TO {r}",
             f"GRANT EXECUTE ON FUNCTION {funcs[0]} TO {r}",
-            f"GRANT EXECUTE ON FUNCTION {funcs[2]}, {funcs[3]} TO {r}",
             f"GRANT SELECT, INSERT, DELETE ON TABLE {s}.ops_live_ticket_claim TO {r}",
             f"GRANT SELECT, UPDATE ON TABLE {s}.ops_bridge_state TO {r}",
             f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {s}.ops_bridge_run TO {r}",
+        ]
+    for role in cfg.maintenance_roles:  # 보존 삭제는 정비 역할만(runtime 역할 아님)
+        r = f'"{role}"'
+        stmts += [
+            f"GRANT USAGE ON SCHEMA {s} TO {r}",
+            f"GRANT EXECUTE ON FUNCTION {funcs[2]}, {funcs[3]} TO {r}",
         ]
     return stmts
 

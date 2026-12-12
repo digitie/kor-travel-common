@@ -398,6 +398,7 @@ def test_polling_fallback(led) -> None:
             "max_events": 2})
         assert r.status_code == 200, r.text
         body = r.json()
+        assert len(body["data"]["ledger_id"]) == 36  # 리뷰 B-5: cursor와 짝
         assert [e["key"] for e in body["data"]["events"]] == ["p0", "p1"]
         through = body["data"]["delivered_through"]["a"]
         assert through == body["data"]["events"][-1]["seq"]
@@ -488,3 +489,20 @@ def test_tailer_gap_past_watermark_resets_durable_subs(led) -> None:
         _run(jump())
         reset = recv_until(ws, lambda f: f["type"] == "reset")[-1]
         assert reset == {"type": "reset", "sub_id": "g#1", "reason": "window_exceeded"}
+
+
+def test_no_topic_scope_closes_4403_and_openapi_documents_routes(led) -> None:
+    """리뷰 B-14: 볼 수 있는 topic이 없는 ticket은 4403. B-8: 라우트 응답이 OpenAPI에 실린다."""
+    app, _ = make_app(led)
+    with TestClient(app) as client:
+        with connect(client, ticket(scopes=("other:scope",))) as ws:
+            with pytest.raises(WebSocketDisconnect) as info:
+                ws.receive_json()
+            assert info.value.code == 4403
+        spec = client.get("/openapi.json").json()
+        poll = spec["paths"]["/v1/ops/live/events"]["get"]["responses"]
+        assert {"200", "403", "422"} <= set(poll)
+        assert "LiveTicket" in json.dumps(spec)
+        r = client.get("/v1/ops/live/events")  # subs 없음도 problem+json
+        assert r.status_code == 422 and r.json()["code"] == "BAD_SUBS"
+

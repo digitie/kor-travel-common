@@ -22,6 +22,7 @@ import binascii
 import json
 import logging
 import random
+import re
 import time
 import uuid
 from collections import deque
@@ -36,6 +37,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from .events import _ident, read_live_cursor
 from .models import (
+    Envelope,
+    LivePollData,
+    LiveTicket,
+    OpsProblem,
     PingMessage,
     SubscribeMessage,
     SubscriptionSpec,
@@ -838,7 +843,8 @@ class LiveHub:
                             claims, code = None, 4401
                 except TicketError as exc:
                     claims, code = None, exc.close_code
-                except TimeoutError:
+                except Exception:  # claim DB 오류·시간 초과 → 일시 오류(1013), 500/1006 아님
+                    logger.warning("ticket claim 실패", exc_info=True)
                     claims, code = None, 1013
         finally:
             self.preauth -= 1
@@ -846,6 +852,9 @@ class LiveHub:
         if claims is None:
             await asyncio.sleep(self.limits.ticket_settle_seconds)
             await ws.close(code=code)
+            return
+        if not any(spec.scope in claims.scopes for spec in self.topics.values()):
+            await ws.close(code=4403)  # 어떤 topic도 볼 수 없는 scope
             return
         if len(self.connections) >= self.limits.per_process_connections:
             await ws.close(code=1013)
@@ -953,6 +962,16 @@ class LiveHub:
                     ).scalar_one()
                 )
                 head = int(await read_live_cursor(db, self.schema))
+                ledger_id = str(
+                    (
+                        await db.execute(
+                            text(
+                                f"SELECT ledger_id::text FROM {self.schema}.ops_event_watermark "
+                                "WHERE id = 1"
+                            )
+                        )
+                    ).scalar_one()
+                )
                 live: list[tuple[SubscriptionSpec, TopicSpec, int]] = []
                 for spec in specs:
                     since = int(spec.since or 0)
@@ -1004,7 +1023,12 @@ class LiveHub:
                     through = head if truncated_at is None else truncated_at
                     for spec, _, since in live:
                         delivered[spec.sub_id] = str(max(since, through))
-        return {"events": events, "resets": resets, "delivered_through": delivered}
+        return {
+            "ledger_id": ledger_id,
+            "events": events,
+            "resets": resets,
+            "delivered_through": delivered,
+        }
 
 
 class _PollError(Exception):
@@ -1024,9 +1048,16 @@ async def _deny(ws: WebSocket) -> None:
 
 
 # 라우터 -------------------------------------------------------------------------
+_REQUEST_ID = re.compile(
+    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+    r"|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
+)
+
+
 def _request_id(request: Request) -> str:
+    """M4.1: UUID v4/v7 또는 ULID만 재사용하고 아니면 발급한다."""
     rid = getattr(request.state, "request_id", None) or request.headers.get("x-request-id")
-    if isinstance(rid, str) and 0 < len(rid) <= 128 and rid.isascii() and rid.isprintable() and " " not in rid:  # noqa: E501
+    if isinstance(rid, str) and _REQUEST_ID.match(rid):
         return rid
     return str(uuid.uuid4())
 
@@ -1064,7 +1095,14 @@ def build_live_router(
 
     if issue_tickets:
 
-        @router.post("/live/ticket")
+        @router.post(
+            "/live/ticket",
+            response_model=Envelope[LiveTicket],
+            responses={
+                403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
+                429: {"model": OpsProblem, "content": {"application/problem+json": {}}},
+            },
+        )
         async def ops_live_ticket(
             request: Request,
             principal: Principal = Depends(authenticate),  # noqa: B008 (지역 의존성)
@@ -1073,6 +1111,8 @@ def build_live_router(
             rid = _request_id(request)
             origin = request.headers.get("origin")
             site = request.headers.get("sec-fetch-site")
+            # Q1: 관리자 화면과 API origin이 다를 수 있어 same-site도 받는다(cross-site 거절).
+            # 1차 경계는 Origin 허용 목록이다. Sec-Fetch-Site가 없으면 Origin으로만 판정한다.
             if origin is None or origin not in hub.allowed_origins or (
                 site is not None and site not in ("same-origin", "same-site")
             ):
@@ -1107,10 +1147,17 @@ def build_live_router(
 
     _SPECS: TypeAdapter[list[SubscriptionSpec]] = TypeAdapter(list[SubscriptionSpec])
 
-    @router.get("/live/events")
+    @router.get(
+        "/live/events",
+        response_model=Envelope[LivePollData],
+        responses={
+            403: {"model": OpsProblem, "content": {"application/problem+json": {}}},
+            422: {"model": OpsProblem, "content": {"application/problem+json": {}}},
+        },
+    )
     async def ops_live_events(
         request: Request,
-        subs: str,
+        subs: str | None = None,
         max_events: int = 500,
         principal: Principal = Depends(authenticate),  # noqa: B008
     ) -> Any:
@@ -1119,6 +1166,8 @@ def build_live_router(
         started = time.monotonic()
         rid = _request_id(request)
         try:
+            if not subs:
+                raise ValueError("subs 없음")
             specs = _SPECS.validate_json(_b64url_decode(subs))
         except (ValidationError, ValueError, binascii.Error):
             return _problem(422, "BAD_SUBS", "Unprocessable Entity", rid)

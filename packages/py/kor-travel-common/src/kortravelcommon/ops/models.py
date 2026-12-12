@@ -95,13 +95,16 @@ class PageMeta(_Model):
 
 
 class OpsMeta(_Model):
-    """S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`sources`, 모두 additive)."""
+    """S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).
+
+    `live_cursor`는 같은 원장의 `ledger_id`와 짝으로 보관한다(§5.3 — 원장 복원·재생성 감지)."""
 
     request_id: str
     duration_ms: int = Field(ge=0)
     generated_at: Instant | None = None
     page: PageMeta | None = None
     live_cursor: Seq | None = None
+    ledger_id: str | None = None
     sources: list[SourceStatus] | None = None
 
 
@@ -287,9 +290,18 @@ class LiveResetItem(_Model):
 class LivePollData(_Model):
     """`GET {ops}/live/events` 응답 `data`(§5.10)."""
 
+    ledger_id: str
     events: list[LiveEvent]
     resets: list[LiveResetItem]
     delivered_through: dict[str, Seq]
+
+
+class LiveTicket(_Model):
+    """`POST {ops}/live/ticket` 응답 `data`."""
+
+    ticket: str
+    protocol: Literal["kt-ops-live.v1"] = "kt-ops-live.v1"
+    expires_at: Instant
 
 
 # 호출 로그 레코드(§9.2 `ops_call_log`) -----------------------------------------
@@ -340,6 +352,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     ByeMessage,
     LiveResetItem,
     LivePollData,
+    LiveTicket,
     CallRecord,
 )
 
