@@ -1,4 +1,6 @@
-## py 0.1.0.dev9 · ui 0.2.11 · tokens 0.1.12 · toast 0.1.11 — 호출 로그 예외 격리·URL host 가림(PinVi #873)·원장 재생성 감지·1012 재연결 — 미발행
+## py 0.1.0.dev9 · ui 0.2.11 · tokens 0.1.12 · toast 0.1.11 — 호출 로그 예외 격리·URL host 가림(PinVi #873)·원장 재생성 감지·1012 재연결 — py 2026-12-12 발행, ui 0.2.11 catalog 2026-12-12 동결(16f3c42)
+
+태그 `py-v0.1.0.dev9`(소스 `16f3c426e2dacef901b9181ea3673dc2085b801b`, PR123 병합 — PR120·PR122 포함). 자산 digest는 [릴리스 기록](docs/evidence/releases/py-0.1.0.dev9.md)에 있다. 같은 소스로 ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog를 동결했다([기록](docs/evidence/releases/ops-console-ui-0.2.11-catalog.md)). 소비자 핀: py `git+https://github.com/digitie/kor-travel-common@16f3c426e2dacef901b9181ea3673dc2085b801b#subdirectory=packages/py/kor-travel-common`(또는 Release wheel), frontend guard `common-ref` = 이 기록 PR의 병합 커밋.
 
 PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`로 바꿔 URL이 깨졌고, 호출 기록을 만들다 난 예외가 httpx hook 안에서 **실제 아웃바운드 호출을 실패시켰다**. 내부 서비스를 IP로 부르는 모든 앱(Map·Geo·Concierge·PinVi)이 영향 대상이다.
 

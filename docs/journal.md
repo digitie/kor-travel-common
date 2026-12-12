@@ -1,3 +1,10 @@
+## 2026-12-12 — py 0.1.0.dev9 발행·ui 0.2.11 catalog 동결
+
+- `py-v0.1.0.dev9`(tag object d84685e → 16f3c426e2dacef901b9181ea3673dc2085b801b, packageTree 06867d2, pre-release)를 발행했다. PR123(dev9 묶음)·PR122(T-323)·PR120(T-324)이 들어 있다. main push CI(python-package 48983523080·common frontend 48983523064·docs 48983523058)가 모두 success다. uv 0.11.21·python:3.13로 두 번 빌드해 바이트가 같았다(wheel `a798cbb5…b6e8`, sdist `669528b7…5d0e`).
+- 같은 소스의 main pack artifact 16621478017로 ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog를 동결했다. SRI·SHA256, package metadata(peer tokens 0.1.12·`./ops` export·`Ops*` 타입 37개), 고지 동봉을 확인했다.
+- PR123: 적대 리뷰 2인(A 정확성·B 보안/계약)이 FAIL을 네 차례 냈고 모두 고친 뒤 최종 PASS. 남은 P3 가림 한계(숫자 비밀번호 + `?k=v`, `:` 없는 토큰에 `?#`, `/` 든 비밀번호, nip.io, 경로 키)는 설계 §10에 적었다. CI 전체 트리 prod-redaction 검사가 주석의 IPv6 대역 리터럴과 인계 가이드의 bridge 주소를 잡아 고쳤다.
+- NOT_RUN: consumer-smoke(채택 PR의 각 저장소 CI가 맡는다).
+
 ## 2026-12-12 — 운영 콘솔 파이프라인 화면(T-323, `claude/ops-screens-pipeline`)
 
 - `@kor-travel/ui/ops`에 개요·Dagster 카탈로그·job 상세·실행 상세(간트·원인 사슬·정체 추정·이벤트 로그)·실패 알림·스케줄·데이터셋 신선도 화면 부품과 payload 타입(`ops-contract-pipeline.ts`)을 더했다. 조회·동작·링크는 앱 주입, 상태는 레지스트리만.

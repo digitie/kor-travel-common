@@ -1,3 +1,7 @@
+## 2026-12-12 — py 0.1.0.dev9 발행·ui 0.2.11 catalog 동결
+
+`py-v0.1.0.dev9`(16f3c42, PR123 — PR120·PR122 포함)를 pre-release로 발행하고, 같은 소스로 ui 0.2.11·tokens 0.1.12·toast 0.1.11 catalog를 동결했다([py 기록](evidence/releases/py-0.1.0.dev9.md), [UI 기록](evidence/releases/ops-console-ui-0.2.11-catalog.md)). 다음 한 작업은 후속 PR이다: 정상 취소 `run.cancel`, #122 잔여, 상대 URL 가림, purge 가드, ActionStore 재조회 확정, 실패 서명 상세, RunEventLog step 필터, heading level, polling 전용 모드, TS 임시 타입의 py 모델화. 목록과 진행 상태는 [인계 가이드 §3.2](runbooks/ops-console-codex-handoff.md)에 있다.
+
 ## 2026-12-12 — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324, 진행 중)
 
 [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md): `LogExplorer`·`CallExplorer`·`DependencyHealthList`·`RequestExplorer`·`RequestTimeline`과 계약 모델(추가만)을 PR #120으로 구현했다(2인 적대 리뷰 최종 두 PASS). 다음 한 작업은 병합 뒤 후속 F-1(레지스트리 `call`·임박·사유 코드 표, 앱 채택 P1 첫 PR 전)이다. 발행은 T-320a 이후 다음 ui 버전에 묶는다.
