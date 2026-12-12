@@ -8,9 +8,17 @@
 - `OpsOverview`(카드별 의존 원천 `cardSources` — 확인 불가 카드만 값 숨김, 오래됨은 확인 시각 표시), `DagsterCatalog`·`RunStrip`(최근 20회 띠·7일 성공률·평균/p95·다음 실행·열린 서명·코드 위치 로드 상태), `JobDetail`(정책·소요 추이·실패 원인·트리거 분포·자원 사용·asset·실행 이력 cursor), `RunDetail`·`StepGantt`·`FailureChain`(실시간 경과·시도 칸 간트·바깥 → 안 원인 사슬·정체 추정·실시간 지표 자리 `renderLiveMetrics`·이벤트 로그 오류만/step 묶음·JSON 창), `FailureInbox`(ack `params.memo`·mute `params.hours` 기본 24·최대 168·unmute·전달 상태·사람이 한 취소 포함 토글), `ScheduleBoard`(`override`·`overdue`·hold 플래그·코드 기본값·tick), `DatasetFreshness`(플래그·quota·완결성·`dataset.refresh`와 dry-run).
 - 공용 부품: `OpsScreenAction`·`OpsActionBar`(서버 `allowed_actions`만, 멱등 키당 `params` 고정)·`OPS_ACTION_LABELS`·`rollupSources`·`OpsSourceNotice`·`OpsMeter`(native `meter`)·`OpsLink`·`opsSafeHref`(상대 경로·http(s)만 링크).
 
+- 동작 상태 저장소 `ops-action-state`: `OpsActionStateProvider`·`createOpsActionStateStore`·`useOpsActionEntry`·`useOpsActionDraft`. 가상 스크롤로 행이 unmount돼도 확정되지 않은 의도(고정된 `Idempotency-Key`·params)와 입력 초안이 남는다. 화면마다 하나를 만들고 `actionStore` prop으로 앱이 줄 수도 있다.
+- 레지스트리(`ops-status`) 추가: `tick` domain(`STARTED`·`SUCCESS`·`FAILURE`·`SKIPPED`), `location` domain(`LOADING`·`LOADED`·`LOAD_ERROR`), `delivery` `pending`(전송 대기). 설계 §2.3 표에 같은 행을 더했다. `건너뜀`을 step·tick이 함께 쓰므로 앱 덮어쓰기는 두 domain을 같이 바꿔야 한다.
+- `OpsActionRunResponse.effect`(동작 응답 `data.effect`, 선택), `ActionButton` prop `stateKey`·`disabledReasonDisplay`, `newActionId`(비보안 컨텍스트에서 `getRandomValues` UUID v4 대체).
+
+### 변경(ui)
+
+- `ActionButton`: `accepted` 뒤에는 같은 `allowed` 항목(같은 참조)이 그대로인 동안 "반영 대기"로 막는다. 앱이 새 스냅샷을 읽어 서버가 새 동작 목록을 내려 주면 다시 켜진다(낡은 목록으로 같은 동작을 새 키로 두 번 보내지 않게). dry-run은 제외하고, dry-run의 `accepted`·`unchanged`는 "미리보기 완료 — 효과 없음"으로 보인다. 시그니처는 호환되지만 **`accepted` 뒤 스냅샷을 다시 읽지 않는 화면은 버튼이 다시 켜지지 않는다** — `onResult`에서 다시 읽어야 한다. `allowed`를 렌더마다 새 객체로 만드는 앱은 이 잠금이 걸리지 않는다(예전 동작).
+
 ### 소비자 조치
 
-- 없음(추가만). 채택하는 앱은 스냅샷·`OpsActionHandlers`(`run`·`checkStatus`)·href 빌더를 주입한다.
+- 채택하는 앱은 스냅샷·`OpsActionHandlers`(`run`·`checkStatus`·`onResult` — `accepted`면 스냅샷 다시 읽기)·href 빌더를 주입한다. 데이터셋 미리보기는 서버가 `dry_run_action`을 따로 내려 줄 때만 보인다.
 
 ## Unreleased — 운영 콘솔 화면: 로그·API 호출·요청 타임라인(T-324)
 

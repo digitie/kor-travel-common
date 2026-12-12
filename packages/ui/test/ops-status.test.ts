@@ -69,7 +69,11 @@ describe("운영 상태 레지스트리", () => {
   it("덮어쓴 표가 같은 라벨에 다른 tone을 주면 개발 모드에서 거부한다", () => {
     expect(findToneConflict(OPS_STATUS_TABLE)).toBeNull();
     expect(() => createOpsStatusRegistry({ run: { CANCELED: { label: "실패", tone: "neutral" } } })).toThrow(/실패/);
-    expect(() => createOpsStatusRegistry({ step: { SKIPPED: { label: "건너뜀", tone: "info" } } })).not.toThrow();
+    // `건너뜀`은 step·tick이 함께 쓰므로 둘을 같이 덮어써야 같은 라벨 ⇒ 같은 tone이 유지된다.
+    expect(() => createOpsStatusRegistry({ step: { SKIPPED: { label: "건너뜀", tone: "info" } } })).toThrow(/건너뜀/);
+    expect(() => createOpsStatusRegistry({
+      step: { SKIPPED: { label: "건너뜀", tone: "info" } }, tick: { SKIPPED: { label: "건너뜀", tone: "info" } },
+    })).not.toThrow();
   });
 
   it("비활성 이유 코드 문구와 대체 문구", () => {

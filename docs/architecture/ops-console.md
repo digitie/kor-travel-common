@@ -125,7 +125,9 @@
 | `source` | `ok` 정상(success) · `stale` 오래됨(warning) · `unavailable` 확인 불가(warning) |
 | `action_result` | `accepted` 접수됨(success) · `unchanged` 변경 없음(neutral) · `blocked` 막힘(warning) · `unknown` 결과 확인 필요(warning) · `rejected` 거부됨(destructive) |
 | `alert` | `open` 열림(destructive) · `acked` 확인함(warning) · `muted` 음소거(neutral) · `resolved` 해소(success) |
-| `delivery` | `sent` 보냄(success) · `failed` 실패(destructive) · `suppressed` 억제(neutral) · `disabled` 꺼짐(neutral) |
+| `delivery` | `sent` 보냄(success) · `failed` 실패(destructive) · `suppressed` 억제(neutral) · `disabled` 꺼짐(neutral) · `pending` 전송 대기(info) |
+| `tick` | `STARTED` 진행 중(info) · `SUCCESS` 성공(success) · `FAILURE` 실패(destructive) · `SKIPPED` 건너뜀(neutral) |
+| `location` | `LOADING` 불러오는 중(info) · `LOADED` 정상(success) · `LOAD_ERROR` 로드 오류(destructive) — `error_code`가 있으면 `LOAD_ERROR` |
 | `log_level` | `DEBUG`(neutral) · `INFO`(info) · `WARNING`(warning) · `ERROR`(destructive) · `CRITICAL`(destructive) |
 | `http` | UX-G5.4: 2xx neutral · 3xx info · 4xx warning · 5xx destructive |
 

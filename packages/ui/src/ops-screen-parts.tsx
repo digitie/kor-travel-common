@@ -10,6 +10,7 @@ import * as React from "react";
 import type { ActionTarget, AllowedAction, OpsMeta, SourceStatus } from "./ops-contract.gen.js";
 import { ActionButton, type OpsActionRunRequest, type OpsActionRunResponse } from "./ops-action-button.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
+import { useOpsActionStateStore } from "./ops-action-state.js";
 import { KstTime } from "./ops-time.js";
 import type { OpsTone } from "./ops-status.js";
 import { Button } from "./button.js";
@@ -26,7 +27,7 @@ export type OpsActionHandlers = {
   /** `GET {ops}/actions/{action_id}`. */
   checkStatus: (actionId: string) => Promise<OpsActionRunResponse>;
   /** 결과를 받은 뒤(예: accepted면 스냅샷 다시 읽기). */
-  onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: ActionTarget }) => void;
+  onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: ActionTarget; dryRun: boolean }) => void;
   /** 동작 이름. 기본은 `opsActionLabel`(서버 `label_key`가 있으면 그 키를 먼저 넘긴다). */
   label?: (allowed: AllowedAction) => string | undefined;
 };
@@ -60,7 +61,12 @@ export function opsActionLabel(action: string): string {
  * 서버가 내려 준 동작 하나의 버튼. 매개변수(`params`)는 사용자 의도(멱등 키) 하나당 처음 보낼 때 고정한다 —
  * 같은 키로 다시 보낼 때 본문이 바뀌면 서버가 `IDEMPOTENCY_KEY_MISMATCH`로 거절하기 때문이다(§4.9).
  */
-export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, className }: {
+/** 화면 저장소의 동작 상태 key(대상·동작·dry-run 여부마다 하나). */
+export function opsActionStateKey(target: ActionTarget, action: string, dryRun?: boolean): string {
+  return JSON.stringify([target.kind, target.id, action, Boolean(dryRun)]);
+}
+
+export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, className }: {
   allowed: AllowedAction;
   target: ActionTarget;
   handlers: OpsActionHandlers;
@@ -68,25 +74,44 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
   label?: string;
   description?: React.ReactNode;
   dryRun?: boolean;
+  disabledReasonDisplay?: "visible" | "sr-only";
+  /** 화면 내부용 결과 콜백(앱 `handlers.onResult`보다 먼저 부른다). */
+  onResult?: (response: OpsActionRunResponse) => void;
   className?: string;
 }) {
-  const sent = React.useRef(new Map<string, Record<string, unknown> | undefined>());
+  const store = useOpsActionStateStore();
+  const local = React.useRef(new Map<string, Record<string, unknown> | undefined>());
   const paramsRef = React.useRef(params);
   React.useEffect(() => {
     paramsRef.current = params;
   });
   const name = label ?? handlers.label?.(allowed) ?? opsActionLabel(allowed.action);
+  const stateKey = opsActionStateKey(target, allowed.action, dryRun);
+  // 멱등 키 하나의 params는 처음 보낸 값으로 고정한다. 저장소가 있으면 행이 다시 그려져도 남는다.
+  const pin = (actionId: string): Record<string, unknown> | undefined => {
+    const draftKey = `params:${actionId}`;
+    if (store) {
+      const pinned = store.getDraft(draftKey) as { value: Record<string, unknown> | undefined } | undefined;
+      if (pinned) return pinned.value;
+      store.setDraft(draftKey, { value: paramsRef.current });
+      return paramsRef.current;
+    }
+    if (!local.current.has(actionId)) local.current.set(actionId, paramsRef.current);
+    return local.current.get(actionId);
+  };
   const run = (request: OpsActionRunRequest) => {
-    if (!sent.current.has(request.actionId)) sent.current.set(request.actionId, paramsRef.current);
-    const fixed = sent.current.get(request.actionId);
+    const fixed = pin(request.actionId);
     const full: OpsScreenActionRequest = { ...request, target };
     if (fixed !== undefined) full.params = fixed;
     return handlers.run(full);
   };
   return (
     <ActionButton allowed={allowed} label={name} run={run} checkStatus={handlers.checkStatus} description={description}
-      dryRun={dryRun} className={className}
-      onResult={(response, actionId) => handlers.onResult?.(response, { actionId, action: allowed.action, target })} />
+      dryRun={dryRun} stateKey={stateKey} disabledReasonDisplay={disabledReasonDisplay} className={className}
+      onResult={(response, actionId) => {
+        onResult?.(response);
+        handlers.onResult?.(response, { actionId, action: allowed.action, target, dryRun: Boolean(dryRun) });
+      }} />
   );
 }
 
@@ -135,6 +160,17 @@ export function rollupSources(sources: readonly SourceStatus[] | null | undefine
     if (SOURCE_RANK[status] > SOURCE_RANK[worst.status]) worst = { status, source };
   }
   return worst;
+}
+
+/**
+ * 목록이 비었을 때의 문구. 목록 원천이 확인 불가면 "없음"을 지어내지 않고 확인 불가 문구를 돌려준다(§2.1-3).
+ * 오래됨이면 빈 목록이 낡았을 수 있어 그 사실을 붙인다.
+ */
+export function opsEmptyMessage(meta: OpsMeta | null | undefined, names: readonly string[], empty: string): string {
+  const rolled = rollupSources(meta?.sources, names);
+  if (rolled.status === "unavailable") return "원천을 확인하지 못해 목록을 표시하지 않습니다.";
+  if (rolled.status === "stale") return `${empty} (원천 정보가 오래됐습니다.)`;
+  return empty;
 }
 
 /** 정상이 아닌 원천 목록(화면 상단 안내). 없으면 그리지 않는다. */
@@ -303,6 +339,24 @@ export const OPS_TRIGGER_LABELS: Readonly<Record<string, string>> = {
   reexecution: "재실행",
 };
 
+/**
+ * 띠·막대 목록의 roving tabindex(탭 정지 하나, 방향키로 이동). 목록의 링크(`a[data-roving]`)는 `tabIndex`를 마지막만 0으로
+ * 그리고, 이 핸들러가 ←→·Home·End로 초점과 tabIndex를 옮긴다.
+ */
+export function opsRovingKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-roving]"));
+  if (!items.length) return;
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  const last = items.length - 1;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? last
+    : event.key === "ArrowLeft" ? Math.max(0, current - 1) : Math.min(last, current < 0 ? last : current + 1);
+  event.preventDefault();
+  items.forEach((item, index) => { item.tabIndex = index === next ? 0 : -1; });
+  items[next]?.focus();
+}
+
 /** job_key 등 식별자를 그대로 보이는 기본 이름 함수(안정 참조). */
 export function identityLabel(key: string): string {
   return key;
@@ -324,11 +378,20 @@ export function useSecondTicker(enabled: boolean): number | null {
 }
 
 // 앱 href 빌더가 준 주소 중 상대 경로·query·fragment·http(s)만 링크로 쓴다(`javascript:` 등 차단).
+// 브라우저는 URL의 tab·줄바꿈을 지우고 `\`를 `/`로 읽으므로(`/\evil`, `/<tab>/evil` → protocol-relative) 제어 문자·`\`가
+// 하나라도 있으면 거절한다.
+function hasUnsafeHrefChar(href: string): boolean {
+  for (const ch of href) {
+    const code = ch.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f || ch === "\\") return true;
+  }
+  return false;
+}
 const SAFE_HREF = /^(?:\/(?!\/)|\.{1,2}\/|\?|#|https?:\/\/)/i;
 
 /** 링크로 써도 되는 주소면 그대로, 아니면 null. */
 export function opsSafeHref(href: string | null | undefined): string | null {
-  return typeof href === "string" && SAFE_HREF.test(href) ? href : null;
+  return typeof href === "string" && !hasUnsafeHrefChar(href) && SAFE_HREF.test(href) ? href : null;
 }
 
 /** 링크 또는 텍스트. href 빌더가 없거나 안전하지 않은 주소면 텍스트만. */

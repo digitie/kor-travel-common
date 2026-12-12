@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionButton, type OpsActionRunRequest, type OpsActionRunResponse } from "../src/ops-action-button";
+import { ActionButton, newActionId, type OpsActionRunRequest, type OpsActionRunResponse } from "../src/ops-action-button";
 import { OpsStatusProvider } from "../src/ops-badges";
 import { createOpsStatusRegistry } from "../src/ops-status";
 
@@ -39,7 +39,7 @@ describe("동작 버튼", () => {
       return next;
     });
     const checkStatus = vi.fn(async () => ({ result: "unknown" as const }));
-    render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    const { rerender } = render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(screen.getByRole("status").textContent).toContain("요청을 보내지 못했습니다");
@@ -56,6 +56,11 @@ describe("동작 버튼", () => {
     expect(calls.map((c) => c.actionId)).toEqual([calls[0]!.actionId, calls[0]!.actionId, calls[0]!.actionId]);
     expect(calls[1]).toEqual(calls[0]);
 
+    // accepted 뒤에는 같은 allowed 항목이 그대로인 동안 "반영 대기"로 막는다(낡은 목록으로 두 번 보내지 않게).
+    expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
+    expect(screen.getByRole("status").textContent).toContain("반영 대기");
+    rerender(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    expect(screen.getByRole("button", { name: "확인 표시" })).toBeEnabled();
     responses.push({ result: "unchanged", httpStatus: 200 });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(calls).toHaveLength(4);
@@ -63,7 +68,7 @@ describe("동작 버튼", () => {
     expect(screen.getByRole("status").textContent).toContain("변경 없음");
   });
 
-  it("결과 확인이 확정 결과를 돌려주면 주 버튼이 다시 켜지고 다음 의도는 새 id다", async () => {
+  it("결과 확인이 accepted를 돌려주면 새 동작 목록을 받은 뒤에 주 버튼이 다시 켜지고 다음 의도는 새 id다", async () => {
     mockUuids();
     const ids: string[] = [];
     const run = vi.fn(async (request: OpsActionRunRequest) => {
@@ -71,11 +76,13 @@ describe("동작 버튼", () => {
       return { result: ids.length === 1 ? ("unknown" as const) : ("accepted" as const) };
     });
     const checkStatus = vi.fn(async () => ({ result: "accepted" as const }));
-    render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
+    const { rerender } = render(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "결과 확인" })); });
     expect(checkStatus).toHaveBeenCalledWith(ids[0]);
+    expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
+    rerender(<ActionButton allowed={{ action: "failure.ack", tier: 0 }} label="확인 표시" run={run} checkStatus={checkStatus} />);
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
     expect(screen.queryByRole("button", { name: "결과 확인" })).toBeNull();
@@ -83,6 +90,25 @@ describe("동작 버튼", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 표시" })); });
     expect(ids).toHaveLength(2);
     expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("dry-run 결과는 효과 없음 문구이고 반영 대기로 막지 않는다", async () => {
+    mockUuids();
+    const run = vi.fn(async () => ({ result: "accepted" as const, effect: { rows: 3 } }));
+    render(<ActionButton allowed={{ action: "dataset.refresh", tier: 0 }} label="미리보기" run={run} checkStatus={vi.fn()} dryRun />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "미리보기" })); });
+    expect(screen.getByRole("status").textContent).toBe("미리보기 완료 — 효과 없음");
+    expect(screen.getByRole("button", { name: "미리보기" })).toBeEnabled();
+  });
+
+  it("randomUUID가 없는 비보안 컨텍스트에서도 UUID v4를 만든다", () => {
+    const original = globalThis.crypto.randomUUID;
+    Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      expect(newActionId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally {
+      Object.defineProperty(globalThis.crypto, "randomUUID", { value: original, configurable: true });
+    }
   });
 
   it("tier 2 사유를 요청에 싣고 막힘 이유 코드를 문구로 보인다", async () => {

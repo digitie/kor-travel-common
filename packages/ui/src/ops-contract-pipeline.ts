@@ -33,6 +33,8 @@ export type OpsRunStripItem = {
   status: OpsRunStatus;
   started_at: OpsInstant | null;
   duration_ms: OpsDurationMs | null;
+  /** 원천 버전(§5.5·§5.6 — 실시간 이벤트와 스냅샷 중 새 것을 고른다). */
+  src_ver?: string | null;
 };
 
 export type OpsJobStats7d = {
@@ -93,6 +95,8 @@ export type OpsRun = {
   attempt: number | null;
   tags: Record<string, string>;
   process: OpsRunProcess | null;
+  /** 원천 버전(§5.5·§5.6). */
+  src_ver?: string | null;
 };
 
 export type OpsStepAttempt = {
@@ -109,6 +113,8 @@ export type OpsStep = {
   started_at: OpsInstant | null;
   ended_at: OpsInstant | null;
   attempts: OpsStepAttempt[];
+  /** 원천 버전(§5.5·§5.6). */
+  src_ver?: string | null;
 };
 
 /** 실행 상세에 실린 정체 요약. 원인 추정은 `GET .../stall`(`OpsStallEstimate`). */
@@ -288,6 +294,12 @@ export type OpsDatasetItem = {
   quota: { used: number; limit: number; resets_at: OpsInstant | null } | null;
   completeness: { ratio: number; quarantined_rows: number } | null;
   allowed_actions: AllowedAction[];
+  /**
+   * 미리보기(`dataset.refresh` + `dry_run=true`)의 서버 판정. 설계 §4.9는 dry-run tier를 따로 정하지만(기본 0) 동작 목록
+   * 항목 하나로는 두 tier·두 비활성 이유를 실을 수 없어 별도 칸으로 둔다(설계 미정 — Python 모델 정본화 때 확정).
+   * 없거나 null이면 미리보기 버튼을 그리지 않는다. 클라이언트가 실제 갱신 항목의 tier를 낮춰 쓰지 않는다.
+   */
+  dry_run_action?: AllowedAction | null;
 };
 
 /** `GET {ops}/datasets`의 `data`. */
@@ -322,7 +334,7 @@ export type OpsJobFailureCause = {
   last_seen_at?: OpsInstant | null;
 };
 
-/** 실행별 최대 자원 사용(§6.1 `ops_run_summary`). 원천이 없으면 job 상세의 `resource_usage`가 null. */
+/** 실행별 최대 자원 사용(§6.1 `ops_run_summary`). job 상세 `resource_usage`: 키 없음 = 원천 미제공(구역 숨김), null = 확인 불가. */
 export type OpsJobResourcePoint = {
   run_id: string;
   started_at: OpsInstant | null;
@@ -341,9 +353,11 @@ export type OpsJobDetail = {
   policy: OpsJobPolicy;
   stats_7d: OpsJobStats7d | null;
   duration_trend: OpsJobDurationPoint[];
+  /** 상위 몇 개만 실릴 수 있다. 비율의 분모는 `failure_total`(같은 기간 전체 실패 수)이며, 없으면 비율을 보이지 않는다. */
   failure_causes: OpsJobFailureCause[];
+  failure_total?: number | null;
   trigger_distribution: Array<{ kind: OpsRunTrigger["kind"]; count: number }>;
-  resource_usage: OpsJobResourcePoint[] | null;
+  resource_usage?: OpsJobResourcePoint[] | null;
   assets: Array<{ asset_key: string; stale?: boolean | null }>;
   allowed_actions: AllowedAction[];
 };
@@ -397,16 +411,17 @@ export type OpsDependencyHealth = {
 };
 
 /**
- * `GET {ops}/overview`의 `data`. 카드마다 값이 null이면 그 카드만 "확인 불가"다(가짜 0 금지, §2.1-3).
- * `items`는 미리보기용 상위 몇 건이며 `count`가 전체 수다.
+ * `GET {ops}/overview`의 `data`. 카드마다 세 상태를 구별한다(§4.7 없음 ≠ 확인 불가):
+ * - 키가 없음(`undefined`) — 앱이 그 원천을 제공하지 않는다. 카드를 그리지 않는다(예: 지표 원천이 없는 앱의 `host_pressure`).
+ * - `null` — 제공하지만 이번 조회에서 확인하지 못했다. 그 카드만 "확인 불가"(가짜 0 금지, §2.1-3).
+ * - 값 — 정상. `items`는 미리보기용 상위 몇 건이며 `count`가 전체 수다.
  */
 export type OpsOverviewData = {
-  open_signatures: { count: number; items: Array<Pick<OpsFailureSignature, "signature" | "job_keys" | "count_24h" | "last_seen_at" | "state">> } | null;
-  running_runs: { count: number; items: OpsOverviewRun[] } | null;
-  stalled_runs: { count: number; items: OpsOverviewRun[] } | null;
-  sla_exceeded_datasets: { count: number; items: Array<Pick<OpsDatasetItem, "dataset_key" | "label" | "state">> } | null;
-  dependencies: OpsDependencyHealth[] | null;
-  /** 호스트 압력 요약. 지표 원천(P3)이 없는 앱은 null. */
-  host_pressure: OpsOverviewHost[] | null;
-  recent_actions: OpsOverviewAction[] | null;
+  open_signatures?: { count: number; items: Array<Pick<OpsFailureSignature, "signature" | "job_keys" | "count_24h" | "last_seen_at" | "state">> } | null;
+  running_runs?: { count: number; items: OpsOverviewRun[] } | null;
+  stalled_runs?: { count: number; items: OpsOverviewRun[] } | null;
+  sla_exceeded_datasets?: { count: number; items: Array<Pick<OpsDatasetItem, "dataset_key" | "label" | "state">> } | null;
+  dependencies?: OpsDependencyHealth[] | null;
+  host_pressure?: OpsOverviewHost[] | null;
+  recent_actions?: OpsOverviewAction[] | null;
 };

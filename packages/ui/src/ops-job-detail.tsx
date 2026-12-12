@@ -14,8 +14,11 @@ import { formatDurationMs, formatKst } from "./ops-time-format.js";
 import { describeCron } from "./dagster-model.js";
 import {
   OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsLink, OpsMeter, OpsScreenFallback, OpsSection,
-  OpsSourceNotice, codeLabel, opsSafeHref, formatBytes, formatCount, formatRatio, type OpsActionHandlers, type OpsScreenStateProps,
+  OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, formatBytes, formatCount, formatRatio, type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
+import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
+import { Button } from "./button.js";
+import { JsonModal } from "./ops-json.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -46,6 +49,8 @@ export type JobDetailProps = OpsScreenStateProps & {
   runs?: JobRunHistory | null;
   links?: JobDetailLinks;
   actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
   className?: string;
 };
 
@@ -54,8 +59,9 @@ function DurationTrend({ points, runHref }: { points: readonly OpsJobDurationPoi
   const max = Math.max(0, ...points.map((point) => point.duration_ms ?? 0));
   if (!points.length) return <p className="text-sm text-muted-foreground">실행 기록이 없습니다.</p>;
   return (
-    <ol aria-label="실행별 소요 시간, 오래된 것부터" data-slot="job-detail-duration-trend" className="flex h-24 items-end gap-0.5">
-      {points.map((point) => {
+    <ol aria-label="실행별 소요 시간, 오래된 것부터" data-slot="job-detail-duration-trend" onKeyDown={opsRovingKeyDown}
+      className="flex h-24 items-end">
+      {points.map((point, index) => {
         const entry = registry.get("run", point.status);
         const ratio = max > 0 && point.duration_ms !== null ? point.duration_ms / max : 0;
         const text = `${formatKst(point.started_at) ?? "시작 시각 없음"} · ${formatDurationMs(point.duration_ms)} · ${entry.label}`;
@@ -66,7 +72,9 @@ function DurationTrend({ points, runHref }: { points: readonly OpsJobDurationPoi
         const href = opsSafeHref(runHref?.(point.run_id));
         return (
           <li key={point.run_id} data-slot="job-detail-duration-bar" data-tone={entry.tone} title={text} className="flex items-end">
-            {href ? <a href={href} aria-label={`실행 상세: ${text}`}>{bar}</a> : <>{bar}<span className="sr-only">{text}</span></>}
+            {href
+              ? <a href={href} data-roving="" tabIndex={index === points.length - 1 ? 0 : -1} aria-label={`실행 상세: ${text}`} className="block px-px">{bar}</a>
+              : <span className="block px-px">{bar}<span className="sr-only">{text}</span></span>}
           </li>
         );
       })}
@@ -149,14 +157,13 @@ function PolicySection({ data, links }: { data: OpsJobDetail; links?: JobDetailL
   );
 }
 
-function FailureCausesSection({ causes, links }: { causes: OpsJobDetail["failure_causes"]; links?: JobDetailLinks }) {
-  const total = causes.reduce((sum, cause) => sum + cause.count, 0);
+function FailureCausesSection({ causes, total, links }: { causes: OpsJobDetail["failure_causes"]; total: number | null | undefined; links?: JobDetailLinks }) {
   return (
     <OpsSection title="실패 원인 분포" slot="job-detail-failure-causes">
       {causes.length ? (
         <ul className="grid gap-2 text-sm">
           {causes.map((cause) => {
-            const ratio = total ? cause.count / total : null;
+            const ratio = typeof total === "number" && total > 0 ? cause.count / total : null;
             return (
               <li key={cause.signature} data-slot="job-detail-failure-cause" className="grid gap-1">
                 <span className="flex flex-wrap items-center gap-2">
@@ -165,7 +172,9 @@ function FailureCausesSection({ causes, links }: { causes: OpsJobDetail["failure
                   {cause.error_class && <code className="text-xs">{cause.error_class}</code>}
                   {cause.step_key && <span className="text-xs text-muted-foreground">step {cause.step_key}</span>}
                 </span>
-                <OpsMeter ratio={ratio} label={`${cause.signature} 비율`} tone="destructive" text={`${formatCount(cause.count)}회 (${formatRatio(ratio, 0)})`} />
+                {ratio === null
+                  ? <span className="text-xs tabular-nums">{formatCount(cause.count)}회</span>
+                  : <OpsMeter ratio={ratio} label={`${cause.signature} 비율`} tone="destructive" text={`${formatCount(cause.count)}회 (${formatRatio(ratio, 0)})`} />}
               </li>
             );
           })}
@@ -198,6 +207,7 @@ function TriggersSection({ items }: { items: OpsJobDetail["trigger_distribution"
 
 function ResourcesSection({ usage, links }: { usage: OpsJobDetail["resource_usage"]; links?: JobDetailLinks }) {
   const registry = useOpsStatusRegistry();
+  if (usage === undefined) return null;
   let body: React.ReactNode;
   if (usage === null) {
     body = (
@@ -246,17 +256,20 @@ function AssetsSection({ assets, links }: { assets: OpsJobDetail["assets"]; link
   );
 }
 
-export function JobDetail({ data, meta, runs, links, actions, loading, error, onRetry, className }: JobDetailProps) {
+export function JobDetail({ actionStore, data, meta, runs, links, actions, loading, error, onRetry, className }: JobDetailProps) {
+  const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="job-detail" className={className}><OpsScreenFallback slot="job-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
   }
   const target: ActionTarget = { kind: "job", id: data.job_key };
   return (
+    <OpsActionStateProvider store={actionStore}>
     <div data-slot="job-detail" className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold">{data.label || data.name}</h1>
           <code className="text-xs text-muted-foreground">{data.job_key}</code>
+          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setJsonOpen(true)}>JSON 보기</Button>
         </div>
         {data.description && <p className="text-sm text-muted-foreground">{data.description}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -270,7 +283,7 @@ export function JobDetail({ data, meta, runs, links, actions, loading, error, on
         <OpsSection title="소요 추이" slot="job-detail-duration">
           <DurationTrend points={data.duration_trend} runHref={links?.run} />
         </OpsSection>
-        <FailureCausesSection causes={data.failure_causes} links={links} />
+        <FailureCausesSection causes={data.failure_causes} total={data.failure_total} links={links} />
         <TriggersSection items={data.trigger_distribution} />
         <ResourcesSection usage={data.resource_usage} links={links} />
         <AssetsSection assets={data.assets} links={links} />
@@ -280,6 +293,8 @@ export function JobDetail({ data, meta, runs, links, actions, loading, error, on
           <RunHistory runs={runs} links={links} />
         </OpsSection>
       )}
+      {jsonOpen && <JsonModal value={data} title="job 상세 JSON" open onOpenChange={setJsonOpen} />}
     </div>
+    </OpsActionStateProvider>
   );
 }

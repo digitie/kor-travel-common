@@ -20,9 +20,11 @@ import {
   OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsFacts, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSection, OpsSourceNotice,
   codeLabel, formatCount, useSecondTicker, type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
+import type { OpsTone } from "./ops-status.js";
 import { Button } from "./button.js";
 import { Label } from "./label.js";
 import { Switch } from "./switch.js";
+import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -66,6 +68,8 @@ export type RunDetailProps = OpsScreenStateProps & {
   renderLiveMetrics?: (run: OpsRun) => React.ReactNode;
   links?: RunDetailLinks;
   actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
   /** job_key → 사람이 읽는 이름. */
   jobLabel?: (jobKey: string) => string;
   className?: string;
@@ -106,12 +110,28 @@ function ms(value: string | null | undefined): number | null {
   return toKstDate(value)?.getTime() ?? null;
 }
 
-/** 진행 중이면 1초마다 다시 계산한 경과, 아니면 서버 `elapsed_ms`. */
-function LiveElapsed({ run }: { run: OpsRun }) {
-  const active = ACTIVE_RUN.has(run.status) && run.ended_at === null && ms(run.started_at) !== null;
+/**
+ * 이 스냅샷을 받은 뒤 지난 시간(ms). 브라우저 시계의 차이만 쓰므로 서버와 시계가 어긋나도 튀지 않는다(서버 시각
+ * `started_at`과 브라우저 `Date.now()`를 직접 빼지 않는다). 꺼져 있거나 서버 렌더·hydration 중이면 null.
+ */
+function useSinceSnapshot(snapshotKey: unknown, active: boolean): number | null {
   const now = useSecondTicker(active);
+  const [anchor, setAnchor] = React.useState<{ key: unknown; at: number } | null>(null);
+  React.useEffect(() => {
+    if (active) setAnchor({ key: snapshotKey, at: Date.now() });
+  }, [snapshotKey, active]);
+  if (!active || now === null || !anchor || anchor.key !== snapshotKey) return null;
+  return Math.max(0, now - anchor.at);
+}
+
+/** 진행 중이면 서버 경과(`elapsed_ms`, 없으면 `generated_at − started_at`) + 스냅샷 뒤 지난 시간, 아니면 서버 값. */
+function LiveElapsed({ run, generatedAt }: { run: OpsRun; generatedAt: string | null | undefined }) {
   const started = ms(run.started_at);
-  const elapsed = active && now !== null && started !== null ? Math.max(0, now - started) : run.elapsed_ms;
+  const generated = ms(generatedAt);
+  const base = run.elapsed_ms ?? (started !== null && generated !== null ? Math.max(0, generated - started) : null);
+  const active = ACTIVE_RUN.has(run.status) && run.ended_at === null && base !== null;
+  const since = useSinceSnapshot(`${generatedAt ?? ""}|${run.elapsed_ms ?? ""}`, active);
+  const elapsed = base !== null && since !== null ? base + since : base;
   return (
     <span data-slot="run-detail-elapsed" data-live={active || undefined} className="tabular-nums">
       {formatDurationMs(elapsed)}
@@ -120,14 +140,14 @@ function LiveElapsed({ run }: { run: OpsRun }) {
   );
 }
 
-function RunHeader({ data, links, jobLabel }: { data: OpsRunDetail; links?: RunDetailLinks; jobLabel: (key: string) => string }) {
+function RunHeader({ data, links, jobLabel, generatedAt }: { data: OpsRunDetail; links?: RunDetailLinks; jobLabel: (key: string) => string; generatedAt?: string | null }) {
   const { run } = data;
   const tags = Object.entries(run.tags);
   return (
     <OpsFacts slot="run-detail-facts" items={[
       ["job", <OpsLink href={links?.job?.(run.job_key)}>{jobLabel(run.job_key)}</OpsLink>],
       ["실행 ID", <code className="text-xs">{run.run_id}</code>],
-      ["경과", <LiveElapsed run={run} />],
+      ["경과", <LiveElapsed run={run} generatedAt={generatedAt} />],
       ["트리거", run.trigger ? <>{codeLabel(OPS_TRIGGER_LABELS, run.trigger.kind)}{run.trigger.name ? <code className="ml-1 text-xs text-muted-foreground">{run.trigger.name}</code> : null}</> : null],
       ["시도", run.attempt === null ? null : `${formatCount(run.attempt)}번째`],
       ["부모 실행", run.parent_run_id ? <OpsLink href={links?.run?.(run.parent_run_id)} className="font-mono text-xs">{run.parent_run_id}</OpsLink> : null],
@@ -149,44 +169,66 @@ function RunHeader({ data, links, jobLabel }: { data: OpsRunDetail; links?: RunD
   );
 }
 
-type Segment = { key: string; status: string; start: number; end: number; n: number | null; open: boolean };
+type Segment = { key: string; status: string; start: number; end: number | null; n: number | null; label: string; tone: OpsTone; prefix: string };
 
-function stepSegments(step: OpsStep, now: number): Segment[] {
+/** 시각이 있는 시도 칸. 닫힌 칸의 문구는 여기서 한 번만 만든다(1초 갱신 때 다시 만들지 않는다). */
+function buildSegments(step: OpsStep, registry: ReturnType<typeof useOpsStatusRegistry>): Segment[] {
   const attempts: readonly (OpsStepAttempt | null)[] = step.attempts.length ? step.attempts : [null];
   const segments: Segment[] = [];
   for (const attempt of attempts) {
     const start = ms(attempt ? attempt.started_at : step.started_at);
     if (start === null) continue;
-    const endValue = ms(attempt ? attempt.ended_at : step.ended_at);
+    const end = ms(attempt ? attempt.ended_at : step.ended_at);
+    const status = attempt ? attempt.status : step.status;
+    const entry = registry.get("step", status);
+    const n = attempt ? attempt.n : null;
+    const prefix = `${step.step_key} · ${n !== null ? `시도 ${n} · ` : ""}${entry.label} · ${formatKst(start) ?? ""} · `;
     segments.push({
-      key: attempt ? `a${attempt.n}` : "step",
-      status: attempt ? attempt.status : step.status,
-      start,
-      end: endValue ?? Math.max(start, now),
-      n: attempt ? attempt.n : null,
-      open: endValue === null,
+      key: attempt ? `a${attempt.n}` : "step", status, start, end, n, tone: entry.tone, prefix,
+      label: end !== null ? `${prefix}${formatDurationMs(end - start)}` : "",
     });
   }
   return segments;
 }
 
-/** step 간트. 칸 하나 = 시도 하나, 색은 레지스트리 tone, 의미는 텍스트(접근성 이름·title)가 갖는다. */
-export function StepGantt({ steps, running, className }: { steps: readonly OpsStep[]; running: boolean; className?: string }) {
+/**
+ * step 간트. 칸 하나 = 시도 하나, 색은 레지스트리 tone, 의미는 텍스트(접근성 이름·title)가 갖는다.
+ * 열린 칸의 끝은 서버 기준 시각(`generatedAt`, 없으면 알려진 마지막 시각) + 스냅샷 뒤 지난 시간이다.
+ */
+export function StepGantt({ steps, running, generatedAt, className }: {
+  steps: readonly OpsStep[];
+  running: boolean;
+  generatedAt?: string | null;
+  className?: string;
+}) {
   const registry = useOpsStatusRegistry();
-  const ticker = useSecondTicker(running);
-  // 서버 렌더와 같은 값을 그리도록, 시계가 없을 때는 열린 칸을 마지막으로 알려진 시각까지만 그린다.
-  const known = steps.flatMap((step) => [step.started_at, step.ended_at, ...step.attempts.flatMap((a) => [a.started_at, a.ended_at])])
-    .map(ms).filter((value): value is number => value !== null);
-  const now = ticker ?? (known.length ? Math.max(...known) : 0);
-  const rows = steps.map((step) => ({ step, segments: stepSegments(step, now) }));
-  const all = rows.flatMap((row) => row.segments);
+  const model = React.useMemo(() => {
+    const rows = steps.map((step) => ({ step, segments: buildSegments(step, registry) }));
+    let min = Number.POSITIVE_INFINITY;
+    let maxKnown = Number.NEGATIVE_INFINITY;
+    let hasOpen = false;
+    for (const row of rows) {
+      for (const segment of row.segments) {
+        if (segment.start < min) min = segment.start;
+        const known = segment.end ?? segment.start;
+        if (known > maxKnown) maxKnown = known;
+        if (segment.end === null) hasOpen = true;
+      }
+    }
+    return { rows, min, maxKnown, hasOpen };
+  }, [steps, registry]);
+  const serverNow = ms(generatedAt) ?? (Number.isFinite(model.maxKnown) ? model.maxKnown : null);
+  const since = useSinceSnapshot(generatedAt ?? model.maxKnown, running && model.hasOpen);
   if (!steps.length) return <p className="text-sm text-muted-foreground">step 정보가 없습니다.</p>;
-  const min = all.length ? Math.min(...all.map((s) => s.start)) : 0;
-  const max = all.length ? Math.max(...all.map((s) => s.end)) : 0;
-  const span = Math.max(1, max - min);
+  const openEnd = serverNow !== null ? serverNow + (since ?? 0) : null;
+  const endOf = (segment: Segment) => segment.end ?? Math.max(segment.start, openEnd ?? segment.start);
+  let max = model.maxKnown;
+  if (model.hasOpen && openEnd !== null && openEnd > max) max = openEnd;
+  const min = Number.isFinite(model.min) ? model.min : 0;
+  const span = Math.max(1, (Number.isFinite(max) ? max : min) - min);
   return (
     <ol aria-label="step 진행" data-slot="run-detail-gantt" className={cn("grid gap-1.5", className)}>
-      {rows.map(({ step, segments }) => (
+      {model.rows.map(({ step, segments }) => (
         <li key={step.step_key} data-slot="run-detail-gantt-row" data-step={step.step_key}
           className="grid grid-cols-[minmax(8rem,14rem)_1fr] items-center gap-3">
           <span className="flex min-w-0 items-center gap-2">
@@ -196,14 +238,13 @@ export function StepGantt({ steps, running, className }: { steps: readonly OpsSt
           </span>
           <span className="relative h-4 rounded-sm bg-muted" data-slot="run-detail-gantt-track">
             {segments.map((segment) => {
-              const entry = registry.get("step", segment.status);
-              const attemptText = segment.n !== null ? `시도 ${segment.n} · ` : "";
-              const text = `${step.step_key} · ${attemptText}${entry.label} · ${formatKst(segment.start) ?? ""} · ${formatDurationMs(segment.end - segment.start)}${segment.open ? " 경과" : ""}`;
+              const end = endOf(segment);
+              const text = segment.end !== null ? segment.label : `${segment.prefix}${formatDurationMs(end - segment.start)} 경과`;
               return (
                 <span key={segment.key} role="img" aria-label={text} title={text} data-slot="run-detail-gantt-segment"
-                  data-value={segment.status} data-tone={entry.tone} data-attempt={segment.n ?? undefined}
-                  className={cn("absolute top-0 h-full min-w-1 rounded-sm border-l border-background", OPS_TONE_FILL[entry.tone])}
-                  style={{ left: `${((segment.start - min) / span) * 100}%`, width: `${((segment.end - segment.start) / span) * 100}%` }} />
+                  data-value={segment.status} data-tone={segment.tone} data-attempt={segment.n ?? undefined}
+                  className={cn("absolute top-0 h-full min-w-1 rounded-sm border-l border-background", OPS_TONE_FILL[segment.tone])}
+                  style={{ left: `${((segment.start - min) / span) * 100}%`, width: `${((end - segment.start) / span) * 100}%` }} />
               );
             })}
           </span>
@@ -460,7 +501,7 @@ function EventLog({ events }: { events: RunEventLog }) {
   );
 }
 
-export function RunDetail({ data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, loading, error, onRetry, className }: RunDetailProps) {
+export function RunDetail({ actionStore, data, meta, stall, events, renderLiveMetrics, links, actions, jobLabel = identityLabel, loading, error, onRetry, className }: RunDetailProps) {
   const [jsonOpen, setJsonOpen] = React.useState(false);
   if (!data) {
     return <div data-slot="run-detail" className={className}><OpsScreenFallback slot="run-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
@@ -470,6 +511,7 @@ export function RunDetail({ data, meta, stall, events, renderLiveMetrics, links,
   const running = ACTIVE_RUN.has(run.status) && run.ended_at === null;
   const metrics = renderLiveMetrics?.(run);
   return (
+    <OpsActionStateProvider store={actionStore}>
     <div data-slot="run-detail" data-status={run.status} className={cn("grid gap-4", className)}>
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -486,11 +528,11 @@ export function RunDetail({ data, meta, stall, events, renderLiveMetrics, links,
       </header>
 
       <OpsSection title="실행 정보" slot="run-detail-header">
-        <RunHeader data={data} links={links} jobLabel={jobLabel} />
+        <RunHeader data={data} links={links} jobLabel={jobLabel} generatedAt={meta?.generated_at} />
       </OpsSection>
 
       <OpsSection title="step 진행" slot="run-detail-steps">
-        <StepGantt steps={data.steps} running={running} />
+        <StepGantt steps={data.steps} running={running} generatedAt={meta?.generated_at} />
       </OpsSection>
 
       {data.failure && (
@@ -517,7 +559,8 @@ export function RunDetail({ data, meta, stall, events, renderLiveMetrics, links,
         </OpsSection>
       )}
 
-      <JsonModal value={data} title="실행 상세 JSON" open={jsonOpen} onOpenChange={setJsonOpen} />
+      {jsonOpen && <JsonModal value={data} title="실행 상세 JSON" open onOpenChange={setJsonOpen} />}
     </div>
+    </OpsActionStateProvider>
   );
 }

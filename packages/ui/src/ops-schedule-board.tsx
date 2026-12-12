@@ -12,9 +12,10 @@ import type { OpsStatusEntry, OpsStatusRegistry } from "./ops-status.js";
 import { KstTime } from "./ops-time.js";
 import { describeCron } from "./dagster-model.js";
 import {
-  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel,
+  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsEmptyMessage,
   type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
+import { OpsActionStateProvider, type OpsActionStateStore } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -29,23 +30,24 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
   meta?: OpsMeta | null;
   links?: ScheduleBoardLinks;
   actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
   jobLabel?: (jobKey: string) => string;
+  /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. */
+  listSources?: readonly string[];
   /** hold 이유 코드 → 문구(앱 정의 hold, 예: `PROD_FREEZE`). */
   holdReasonLabels?: Readonly<Record<string, string>>;
   height?: React.CSSProperties["height"];
   className?: string;
 };
 
+const DAGSTER_SOURCES: readonly string[] = ["dagster"];
 const NO_LABELS: Readonly<Record<string, string>> = {};
 const HOLD_KIND_LABELS: Readonly<Record<string, string>> = { freeze: "동결", rotation: "순환" };
 
-/**
- * Dagster tick 상태 → 레지스트리 항목. tick 전용 domain이 없어 같은 의미의 run·step 값을 빌린다
- * (SUCCESS·FAILURE·STARTED → run, SKIPPED → step). 그 밖은 처음 보는 값 규칙(원문·neutral)을 따른다.
- */
+/** Dagster tick 상태 → 레지스트리 `tick` domain 항목. */
 export function tickStatusEntry(registry: OpsStatusRegistry, status: string | null | undefined): OpsStatusEntry {
-  if (status === "SKIPPED") return registry.get("step", "SKIPPED");
-  return registry.get("run", status);
+  return registry.get("tick", status);
 }
 
 function Tick({ tick, runHref }: { tick: OpsTickSummary | null; runHref?: (runId: string) => string }) {
@@ -78,7 +80,7 @@ function Holds({ holds, reasonLabels }: { holds: readonly OpsScheduleHold[]; rea
   );
 }
 
-export function ScheduleBoard({ items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
+export function ScheduleBoard({ actionStore, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
   const columns = React.useMemo<ColumnDef<OpsScheduleItem>[]>(() => [
     {
       id: "name", header: "이름", meta: { rowHeader: true, wrap: true },
@@ -136,6 +138,7 @@ export function ScheduleBoard({ items, meta, links, actions, jobLabel = identity
   ], [links, actions, jobLabel, holdReasonLabels]);
 
   return (
+    <OpsActionStateProvider store={actionStore}>
     <div data-slot="schedule-board" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
@@ -148,9 +151,10 @@ export function ScheduleBoard({ items, meta, links, actions, jobLabel = identity
           containerRole="region" containerAriaLabel="스케줄·센서 표" tableSlot="schedule-board-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
           rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined } as React.ComponentProps<"tr">)}
-          emptyMessage="스케줄·센서가 없습니다." />
+          emptyMessage={opsEmptyMessage(meta, listSources, "스케줄·센서가 없습니다.")} />
       )}
     </div>
+    </OpsActionStateProvider>
   );
 }
 

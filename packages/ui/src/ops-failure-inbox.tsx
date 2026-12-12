@@ -13,13 +13,14 @@ import { CursorPager } from "./ops-cursor-pager.js";
 import { FilterBar, type FilterValues } from "./ops-filter-bar.js";
 import { KstTime } from "./ops-time.js";
 import {
-  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenAction, OpsScreenFallback, OpsSourceNotice, codeLabel, formatCount,
+  OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenAction, OpsScreenFallback, OpsSourceNotice, codeLabel, formatCount, opsActionStateKey, opsEmptyMessage,
   type OpsActionHandlers, type OpsScreenStateProps, identityLabel,
 } from "./ops-screen-parts.js";
 import { OPS_FAILURE_REASON_LABELS } from "./ops-run-detail.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
+import { OpsActionStateProvider, useOpsActionDraft, useOpsActionEntry, type OpsActionStateStore } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -50,25 +51,42 @@ export type FailureInboxProps = OpsScreenStateProps & {
   onPageSize?: (size: number) => void;
   links?: FailureInboxLinks;
   actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
   jobLabel?: (jobKey: string) => string;
+  /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. 기본은 없음(앱 원장). */
+  listSources?: readonly string[];
   height?: React.CSSProperties["height"];
   className?: string;
 };
 
+const NO_SOURCES: readonly string[] = [];
 const ALERT_STATES = ["open", "acked", "muted", "resolved"] as const;
 const OWN_ACTIONS = ["failure.ack", "failure.mute", "failure.unmute"];
 
+/** ack 메모 최대 길이(code point). 서버도 같은 상한을 둔다고 가정한다(설계 미정). */
+export const OPS_ACK_MEMO_MAX_LENGTH = 500;
+
+/** 의도가 확정되지 않았거나 요청 중이면 참 — 그동안 입력을 바꾸면 고정된 params와 화면이 어긋난다. */
+function useUnresolved(target: ActionTarget, action: string): boolean {
+  const [entry] = useOpsActionEntry(opsActionStateKey(target, action));
+  return entry.pending || entry.intent !== null;
+}
+
 function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handlers?: OpsActionHandlers }) {
   const id = React.useId();
-  const [memo, setMemo] = React.useState("");
-  const [hours, setHours] = React.useState(OPS_MUTE_DEFAULT_HOURS);
-  if (!handlers) return null;
   const target: ActionTarget = { kind: "failure_signature", id: item.signature };
+  const [memo, setMemo] = useOpsActionDraft(`failure-memo:${item.signature}`, "");
+  const [hours, setHours] = useOpsActionDraft(`failure-hours:${item.signature}`, OPS_MUTE_DEFAULT_HOURS);
+  const ackBusy = useUnresolved(target, "failure.ack");
+  const muteBusy = useUnresolved(target, "failure.mute");
+  if (!handlers) return null;
   const find = (action: string) => item.allowed_actions.find((a) => a.action === action);
   const ack = find("failure.ack");
   const mute = find("failure.mute");
   const unmute = find("failure.unmute");
   const trimmedMemo = memo.trim();
+  const memoLocked = ackBusy || Boolean(ack?.disabled_reason);
   return (
     <div className="grid gap-2" data-slot="failure-inbox-actions">
       {ack && (
@@ -76,17 +94,21 @@ function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handl
           <Label htmlFor={`${id}-memo`} className="text-xs">확인 메모(선택)</Label>
           <div className="flex flex-wrap items-start gap-2">
             <Input id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} className="h-8 w-48"
-              aria-describedby={`${id}-memo-hint`} autoComplete="off" />
+              aria-describedby={`${id}-memo-hint`} autoComplete="off" maxLength={OPS_ACK_MEMO_MAX_LENGTH} disabled={memoLocked} />
             <OpsScreenAction allowed={ack} target={target} handlers={handlers}
-              params={trimmedMemo ? { memo: trimmedMemo } : undefined} />
+              params={trimmedMemo ? { memo: trimmedMemo } : undefined}
+              onResult={(response) => { if (response.result === "accepted") setMemo(""); }} />
           </div>
-          <p id={`${id}-memo-hint`} className="text-xs text-muted-foreground">비밀·개인정보는 적지 마세요. 저장 전에 가립니다.</p>
+          <p id={`${id}-memo-hint`} className="text-xs text-muted-foreground">
+            비밀·개인정보는 적지 마세요. 저장 전에 가립니다.{ackBusy ? " 보내는 중인 요청이 확정될 때까지 고칠 수 없습니다." : ""}
+          </p>
         </div>
       )}
       {mute && (
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor={`${id}-hours`} className="text-xs">음소거 시간</Label>
-          <NativeSelect id={`${id}-hours`} size="sm" value={String(hours)} onChange={(event) => setHours(Number(event.target.value))}>
+          <NativeSelect id={`${id}-hours`} size="sm" value={String(hours)} disabled={muteBusy || Boolean(mute.disabled_reason)}
+            onChange={(event) => setHours(Number(event.target.value))}>
             {OPS_MUTE_HOUR_CHOICES.map((choice) => <NativeSelectOption key={choice} value={String(choice)}>{choice}시간</NativeSelectOption>)}
           </NativeSelect>
           <OpsScreenAction allowed={mute} target={target} handlers={handlers} params={{ hours }}
@@ -114,7 +136,7 @@ function Delivery({ item }: { item: OpsFailureSignature }) {
   );
 }
 
-export function FailureInbox({
+export function FailureInbox({ actionStore, listSources = NO_SOURCES,
   items, meta, filters, onFiltersChange, hasPrev, onFirst, onNext, pageSize, onPageSize, links, actions,
   jobLabel = identityLabel, height, loading, error, onRetry, className,
 }: FailureInboxProps) {
@@ -196,6 +218,7 @@ export function FailureInbox({
   );
 
   return (
+    <OpsActionStateProvider store={actionStore}>
     <div data-slot="failure-inbox" className={cn("grid gap-4", className)}>
       {filterBar}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,11 +233,12 @@ export function FailureInbox({
             containerRole="region" containerAriaLabel="실패 서명 표" tableSlot="failure-inbox-table" wrapCells
             virtualized={height !== undefined} height={height} stickyHeader={height !== undefined} estimateRowSize={120}
             rowProps={(item) => ({ "data-state": item.state } as React.ComponentProps<"tr">)}
-            emptyMessage="열린 실패가 없습니다." />
+            emptyMessage={opsEmptyMessage(meta, listSources, "열린 실패가 없습니다.")} />
           <CursorPager hasPrev={hasPrev} nextCursor={meta?.page?.next_cursor} onFirst={onFirst} onNext={onNext}
             pageSize={pageSize} onPageSize={onPageSize} />
         </>
       )}
     </div>
+    </OpsActionStateProvider>
   );
 }

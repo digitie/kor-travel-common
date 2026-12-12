@@ -55,13 +55,15 @@ type CardState = { status: "ok" | "stale" | "unavailable"; checkedAt: string | n
 function OverviewCard({ title, cardKey, state, count, countHref, children }: {
   title: string;
   cardKey: OpsOverviewCardKey;
-  state: CardState;
+  /** null이면 앱이 이 카드를 제공하지 않는다(그리지 않는다). */
+  state: CardState | null;
   count?: number | null;
   countHref?: string | null;
   children?: React.ReactNode;
 }) {
   const registry = useOpsStatusRegistry();
   const id = React.useId();
+  if (!state) return null;
   const unavailable = state.status === "unavailable";
   return (
     <section aria-labelledby={id} data-slot="ops-overview-card" data-card={cardKey} data-state={state.status}
@@ -107,10 +109,11 @@ function RunList({ runs, links, jobLabel, empty }: { runs: readonly OpsOverviewR
 }
 
 function cardState(data: OpsOverviewData, meta: OpsMeta | null | undefined, key: OpsOverviewCardKey,
-  cardSources: OpsOverviewProps["cardSources"]): CardState {
+  cardSources: OpsOverviewProps["cardSources"]): CardState | null {
+  if (!Object.hasOwn(data, key) || data[key] === undefined) return null;
   const rolled = rollupSources(meta?.sources, cardSources?.[key] ?? OPS_OVERVIEW_DEFAULT_SOURCES[key]);
   const checkedAt = rolled.source?.checked_at ?? null;
-  return data[key] === null || data[key] === undefined ? { status: "unavailable", checkedAt } : { status: rolled.status, checkedAt };
+  return data[key] === null ? { status: "unavailable", checkedAt } : { status: rolled.status, checkedAt };
 }
 
 function SignatureItems({ items, links }: { items: NonNullable<OpsOverviewData["open_signatures"]>["items"]; links?: OpsOverviewLinks }) {

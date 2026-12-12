@@ -57,6 +57,9 @@ describe("공용 부품", () => {
     expect(opsSafeHref("https://dagster.example/runs/1")).toBe("https://dagster.example/runs/1");
     expect(opsSafeHref("javascript:alert(1)")).toBeNull();
     expect(opsSafeHref("//evil.example")).toBeNull();
+    expect(opsSafeHref("/\\evil.example")).toBeNull();
+    expect(opsSafeHref("/\t/evil.example")).toBeNull();
+    expect(opsSafeHref("/ops\nx")).toBeNull();
     const { container } = render(<OpsLink href="javascript:alert(1)">실행</OpsLink>);
     expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toBe("실행");
@@ -106,6 +109,13 @@ describe("운영 개요", () => {
     expect(container.querySelector('[data-slot="ops-source-notice"]')?.textContent).toContain("prometheus");
   });
 
+  it("키가 없는 카드(원천 미제공)는 그리지 않고, null 카드만 확인 불가다", () => {
+    const { host_pressure: _host, ...withoutHost } = overview;
+    const { container } = render(<OpsOverview data={withoutHost} />);
+    expect(container.querySelector('[data-card="host_pressure"]')).toBeNull();
+    expect(container.querySelector('[data-card="sla_exceeded_datasets"]')).toHaveAttribute("data-state", "unavailable");
+  });
+
   it("스냅샷이 없으면 로딩 문구만, 오류면 다시 시도", () => {
     const retry = vi.fn();
     const { rerender } = render(<OpsOverview data={null} loading />);
@@ -147,11 +157,25 @@ describe("Dagster 카탈로그", () => {
     expect(row.textContent).toContain("13분 10초 / 20분 10초");
   });
 
+  it("dagster 원천이 확인 불가면 빈 job 표를 '없음'으로 보이지 않는다, 띠는 탭 정지 하나에 방향키로 이동", () => {
+    const { rerender, container } = render(<DagsterCatalog data={{ locations: [] }} meta={meta([{ name: "dagster", status: "unavailable", checked_at: T("10:00") }])} />);
+    expect(screen.queryByText("job이 없습니다.")).toBeNull();
+    expect(screen.getAllByText("원천을 확인하지 못해 목록을 표시하지 않습니다.").length).toBeGreaterThan(0);
+    rerender(<DagsterCatalog data={catalog} links={{ run: (id) => `/runs/${id}` }} />);
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('[data-slot="ops-run-strip"] a')];
+    expect(links.map((a) => a.tabIndex)).toEqual([-1, 0]);
+    links[1]!.focus();
+    fireEvent.keyDown(links[1]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(links[0]);
+    expect(links.map((a) => a.tabIndex)).toEqual([0, -1]);
+  });
+
   it("코드 위치 로드 오류는 확인 불가와 오류 코드 문구로 보인다", () => {
     const { container } = render(<DagsterCatalog data={catalog} />);
     const broken = container.querySelector('[data-location="broken"]')!;
-    expect(broken.querySelector('[data-slot="ops-status-badge"]')?.textContent).toBe("확인 불가");
-    expect(broken.textContent).toContain("로드 오류(IMPORT_ERROR)");
+    expect(broken.querySelector('[data-slot="ops-status-badge"]')?.textContent).toBe("로드 오류");
+    expect(broken.querySelector('[data-slot="ops-status-badge"]')).toHaveAttribute("data-tone", "destructive");
+    expect(broken.textContent).toContain("오류(IMPORT_ERROR)");
     expect(broken.textContent).not.toContain("LOAD_ERROR");
   });
 });
@@ -163,6 +187,7 @@ const job: OpsJobDetail = {
   stats_7d: { runs: 10, success_rate: 0.9, avg_ms: 60_000, p95_ms: 120_000 },
   duration_trend: [{ run_id: "a", started_at: T("08:00"), duration_ms: 60_000, status: "SUCCESS" }, { run_id: "b", started_at: T("09:00"), duration_ms: 30_000, status: "FAILURE" }],
   failure_causes: [{ signature: "v1:aaa", count: 3, state: "open", error_class: "httpx.ReadTimeout" }, { signature: "v1:bbb", count: 1 }],
+  failure_total: 4,
   trigger_distribution: [{ kind: "schedule", count: 8 }, { kind: "manual", count: 2 }],
   resource_usage: null,
   assets: [{ asset_key: "kma/vilage", stale: true }],
@@ -264,6 +289,21 @@ describe("실행 상세", () => {
     expect(screen.getByText("지표 5f0c1a2b-0000")).toBeTruthy();
   });
 
+  it("tier 3 강제 종료는 사유와 정확 문구를 받은 뒤에만 보낸다", async () => {
+    const { handlers: h, calls } = handlers();
+    const canceling: OpsRunDetail = { ...runDetail, failure: null, run: { ...runDetail.run, status: "CANCELING", ended_at: null },
+      allowed_actions: [{ action: "run.force_terminate", tier: 3, disabled_reason: null, confirm_phrase: "5f0c1a2b" }] };
+    render(<RunDetail data={canceling} actions={h} />);
+    fireEvent.click(screen.getByRole("button", { name: "강제 종료" }));
+    const dialog = screen.getByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", { name: "강제 종료" });
+    fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: "워커가 응답하지 않음" } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("확인 문구"), { target: { value: "5f0c1a2b" } });
+    await act(async () => { fireEvent.click(confirm); });
+    expect(calls[0]).toMatchObject({ action: "run.force_terminate", confirm_text: "5f0c1a2b", reason: "워커가 응답하지 않음" });
+  });
+
   it("이벤트 로그: 오류만 보기는 앱에 알리고, step 묶음은 화면에서 묶고, message는 텍스트로만", () => {
     const toggle = vi.fn();
     const { container } = render(<RunDetail data={runDetail} events={eventLog({ onErrorsOnlyChange: toggle })} />);
@@ -285,9 +325,10 @@ describe("실행 상세", () => {
     const { container } = render(<RunDetail data={running} stall={{ estimate: { suspected: true, estimate: "LOCK_WAIT", confidence: "high",
       evidence: [{ kind: "pg_activity", pid: 81234, state: "active", wait_event_type: "Lock", wait_event: "transactionid", blocked_by: [80011], xact_age_ms: 1_520_000, query_fingerprint: "UPDATE t SET a = $1" }] } }} />);
     const elapsed = () => container.querySelector('[data-slot="run-detail-elapsed"]')!.textContent;
-    expect(elapsed()).toContain("5분");
+    // 서버 경과(elapsed_ms 4분 50초)에서 시작해 브라우저 시계 차이만 더한다(started_at과 브라우저 시각을 빼지 않는다).
+    expect(elapsed()).toContain("4분 50초");
     act(() => { vi.advanceTimersByTime(2000); });
-    expect(elapsed()).toContain("5분 2초");
+    expect(elapsed()).toContain("4분 52초");
     expect(container.querySelectorAll('[data-value="STALLED"]').length).toBeGreaterThan(0);
     expect(container.querySelector('[data-slot="run-detail-stall-estimate"]')?.textContent).toContain("DB lock 대기");
     expect(container.textContent).toContain("80011");
@@ -333,6 +374,27 @@ describe("실패 알림", () => {
     expect(calls[1]).toMatchObject({ action: "failure.mute", params: { hours: 24 }, reason: "공공데이터 한도 소진" });
   });
 
+  it("네트워크 오류 뒤 행이 다시 그려져도(가상 스크롤) 의도·고정 params가 남고, 확정 전에는 메모를 고칠 수 없다", async () => {
+    const { handlers: h, calls } = handlers([new Error("network"), { result: "accepted" }]);
+    const { rerender } = render(inbox([signature], { actions: h }));
+    fireEvent.change(screen.getByLabelText("확인 메모(선택)"), { target: { value: "처음 메모" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인 처리" })); });
+    expect(screen.getByLabelText("확인 메모(선택)")).toBeDisabled();
+    // 행 unmount → 다시 mount(스크롤 밖으로 나갔다 돌아옴).
+    rerender(inbox([], { actions: h }));
+    rerender(inbox([signature], { actions: h }));
+    expect(screen.getByLabelText("확인 메모(선택)")).toHaveValue("처음 메모");
+    expect(screen.getByRole("button", { name: "확인 처리" })).toBeDisabled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.actionId).toBe(calls[0]!.actionId);
+    expect(calls[1]!.params).toEqual({ memo: "처음 메모" });
+    // accepted 뒤 메모는 비우고, 같은 서버 항목이 그대로인 동안 반영 대기.
+    expect(screen.getByLabelText("확인 메모(선택)")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "확인 처리" })).toBeDisabled();
+    expect(screen.getByText(/반영 대기/)).toBeTruthy();
+  });
+
   it("CANCELED 포함 토글은 필터로 알린다", () => {
     const change = vi.fn();
     render(inbox([], { onFiltersChange: change }));
@@ -376,6 +438,7 @@ const dataset: OpsDatasetItem = {
   consecutive_failures: 2, cooldown_until: T("10:30"), quota: { used: 9800, limit: 10000, resets_at: T("23:59") },
   completeness: { ratio: 0.97, quarantined_rows: 12 },
   allowed_actions: [{ action: "dataset.refresh", tier: 1, disabled_reason: null }],
+  dry_run_action: { action: "dataset.refresh", tier: 0, disabled_reason: null },
 };
 
 describe("데이터셋 신선도", () => {
@@ -389,9 +452,40 @@ describe("데이터셋 신선도", () => {
     expect(row.textContent).toContain("97.0%");
     expect(row.textContent).toContain("격리 12행");
     expect(row.textContent).toContain("정책 r7");
-    fireEvent.click(screen.getByRole("button", { name: "미리보기(dry-run)" }));
-    await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "미리보기(dry-run)" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "미리보기(dry-run)" })); });
     expect(calls[0]).toMatchObject({ action: "dataset.refresh", dry_run: true, target: { kind: "dataset", id: "kma.vilage_fcst" } });
+  });
+
+  it("미리보기는 서버 dry_run_action으로 따로 판정되고(대기 시간 중에도), 결과는 효과 없음 문구와 계획으로 보인다", async () => {
+    const results: Array<{ result: "accepted"; effect: Record<string, unknown> }> = [{ result: "accepted", effect: { would_fetch: 12 } }];
+    const run = vi.fn(async () => results.shift()!);
+    const onResult = vi.fn();
+    const h: OpsActionHandlers = { run, checkStatus: vi.fn(), onResult };
+    const { container } = render(<DatasetFreshness items={[{ ...dataset, allowed_actions: [{ action: "dataset.refresh", tier: 1, disabled_reason: "COOLDOWN" }] }]} actions={h}
+      renderDryRunPlan={(item, effect) => <p>계획 {item.dataset_key} {String(effect.would_fetch)}</p>} />);
+    expect(screen.getByRole("button", { name: "지금 갱신" })).toBeDisabled();
+    const preview = screen.getByRole("button", { name: "미리보기(dry-run)" });
+    expect(preview).toBeEnabled();
+    await act(async () => { fireEvent.click(preview); });
+    expect(container.querySelector('[data-dry-run] [data-slot="ops-action-status"]')?.textContent).toBe("미리보기 완료 — 효과 없음");
+    expect(screen.getByText("계획 kma.vilage_fcst 12")).toBeTruthy();
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ result: "accepted" }), expect.objectContaining({ dryRun: true, action: "dataset.refresh" }));
+    expect(screen.getByRole("button", { name: "미리보기(dry-run)" })).toBeEnabled();
+  });
+
+  it("서버가 미리보기를 내려 주지 않으면 버튼이 없고, 같은 이유면 이유 문구는 한 번만 보인다", () => {
+    const { handlers: h } = handlers();
+    const { rerender } = render(<DatasetFreshness items={[{ ...dataset, dry_run_action: undefined }]} actions={h} />);
+    expect(screen.queryByRole("button", { name: "미리보기(dry-run)" })).toBeNull();
+    const blocked = { action: "dataset.refresh", tier: 1 as const, disabled_reason: "COOLDOWN" };
+    rerender(<DatasetFreshness items={[{ ...dataset, allowed_actions: [blocked], dry_run_action: { ...blocked, tier: 0 } }]} actions={h} />);
+    expect(screen.getAllByText("대기 시간이 끝나지 않았습니다.").filter((n) => !n.classList.contains("sr-only"))).toHaveLength(1);
+  });
+
+  it("목록 원천이 확인 불가면 빈 목록을 '없음'으로 보이지 않는다", () => {
+    render(<DatasetFreshness items={[]} listSources={["registry"]} meta={meta([{ name: "registry", status: "unavailable", checked_at: T("10:00") }])} />);
+    expect(screen.queryByText("등록된 데이터셋이 없습니다.")).toBeNull();
+    expect(screen.getByText("원천을 확인하지 못해 목록을 표시하지 않습니다.")).toBeTruthy();
   });
 
   it("서버가 막은 갱신은 이유와 함께 비활성", () => {

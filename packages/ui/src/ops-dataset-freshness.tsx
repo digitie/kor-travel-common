@@ -11,9 +11,11 @@ import { OpsFlagBadges, OpsStatusBadge } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs } from "./ops-time-format.js";
 import {
-  OpsActionBar, OpsGeneratedAt, OpsLink, OpsMeter, OpsScreenAction, OpsScreenFallback, OpsSourceNotice, formatCount, formatRatio,
+  OpsActionBar, OpsGeneratedAt, OpsLink, OpsMeter, OpsScreenAction, OpsScreenFallback, OpsSourceNotice, formatCount, formatRatio, opsEmptyMessage,
   type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
+import { JsonViewer } from "./ops-json.js";
+import { OpsActionStateProvider, useOpsActionDraft, type OpsActionStateStore } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
@@ -26,30 +28,59 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
   meta?: OpsMeta | null;
   links?: DatasetFreshnessLinks;
   actions?: OpsActionHandlers;
+  /** 동작 상태 저장소. 주면 화면이 다시 mount돼도 진행 중 동작·초안이 남는다. 기본은 화면마다 하나. */
+  actionStore?: OpsActionStateStore;
+  /** 미리보기 결과(`data.effect`) 표시. 기본은 가린 JSON. */
+  renderDryRunPlan?: (item: OpsDatasetItem, effect: Record<string, unknown>) => React.ReactNode;
+  /** 목록 원천 이름(`meta.sources`). 확인 불가면 빈 목록을 "없음"으로 보이지 않는다. 기본은 없음(앱 레지스트리). */
+  listSources?: readonly string[];
   height?: React.CSSProperties["height"];
   className?: string;
 };
 
-function RefreshActions({ item, handlers }: { item: OpsDatasetItem; handlers?: OpsActionHandlers }) {
+const NO_SOURCES: readonly string[] = [];
+
+type PreviewDraft = { effect: Record<string, unknown> | null } | undefined;
+
+function RefreshActions({ item, handlers, renderPlan }: {
+  item: OpsDatasetItem;
+  handlers?: OpsActionHandlers;
+  renderPlan?: DatasetFreshnessProps["renderDryRunPlan"];
+}) {
+  const [preview, setPreview] = useOpsActionDraft<PreviewDraft>(`dataset-preview:${item.dataset_key}`, undefined);
   if (!handlers) return null;
   const target: ActionTarget = { kind: "dataset", id: item.dataset_key };
   const refresh = item.allowed_actions.find((a) => a.action === "dataset.refresh");
+  const dry = item.dry_run_action ?? null;
+  // 두 버튼이 같은 이유로 막혔으면 이유 문구는 한 번만 보인다(접근성 설명은 둘 다 유지).
+  const sameReason = Boolean(refresh?.disabled_reason) && refresh?.disabled_reason === dry?.disabled_reason;
   return (
     <div className="grid gap-1" data-slot="dataset-freshness-actions">
       {refresh && (
-        <>
-          <OpsScreenAction allowed={refresh} target={target} handlers={handlers}
-            description={`${item.label} 데이터셋을 지금 다시 수집합니다.`} />
-          <OpsScreenAction allowed={refresh} target={target} handlers={handlers} dryRun label="미리보기(dry-run)"
-            description="효과 없이 갱신 계획만 확인합니다." />
-        </>
+        <OpsScreenAction allowed={refresh} target={target} handlers={handlers}
+          description={`${item.label} 데이터셋을 지금 다시 수집합니다.`} />
+      )}
+      {dry && (
+        <OpsScreenAction allowed={dry} target={target} handlers={handlers} dryRun label="미리보기(dry-run)"
+          description="효과 없이 갱신 계획만 확인합니다." disabledReasonDisplay={sameReason ? "sr-only" : "visible"}
+          onResult={(response) => {
+            if (response.result === "accepted" || response.result === "unchanged") setPreview({ effect: response.effect ?? null });
+          }} />
+      )}
+      {preview && (
+        <div data-slot="dataset-freshness-plan" className="grid gap-1">
+          <span className="text-xs text-muted-foreground">미리보기 계획(효과 없음)</span>
+          {preview.effect
+            ? (renderPlan ? renderPlan(item, preview.effect) : <JsonViewer value={preview.effect} className="max-h-48" />)
+            : <span className="text-xs text-muted-foreground">서버가 계획을 돌려주지 않았습니다.</span>}
+        </div>
       )}
       <OpsActionBar actions={item.allowed_actions} exclude={["dataset.refresh"]} target={target} handlers={handlers} />
     </div>
   );
 }
 
-export function DatasetFreshness({ items, meta, links, actions, height, loading, error, onRetry, className }: DatasetFreshnessProps) {
+export function DatasetFreshness({ actionStore, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className }: DatasetFreshnessProps) {
   const columns = React.useMemo<ColumnDef<OpsDatasetItem>[]>(() => [
     {
       id: "dataset", header: "데이터셋", meta: { rowHeader: true, wrap: true },
@@ -134,10 +165,11 @@ export function DatasetFreshness({ items, meta, links, actions, height, loading,
         );
       },
     },
-    { id: "actions", header: "동작", cell: ({ row }) => <RefreshActions item={row.original} handlers={actions} /> },
-  ], [links, actions]);
+    { id: "actions", header: "동작", cell: ({ row }) => <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} /> },
+  ], [links, actions, renderDryRunPlan]);
 
   return (
+    <OpsActionStateProvider store={actionStore}>
     <div data-slot="dataset-freshness" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
@@ -150,8 +182,9 @@ export function DatasetFreshness({ items, meta, links, actions, height, loading,
           containerRole="region" containerAriaLabel="데이터셋 신선도 표" tableSlot="dataset-freshness-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
           rowProps={(item) => ({ "data-state": item.state } as React.ComponentProps<"tr">)}
-          emptyMessage="등록된 데이터셋이 없습니다." />
+          emptyMessage={opsEmptyMessage(meta, listSources, "등록된 데이터셋이 없습니다.")} />
       )}
     </div>
+    </OpsActionStateProvider>
   );
 }
