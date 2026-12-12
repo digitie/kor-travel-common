@@ -1,6 +1,6 @@
 ## 2026-12-12 — 운영 콘솔 P0b(T-322, 진행 중)
 
-PR #114(T-320) 병합(630d94c) 뒤 P0에서 빠진 동작 멱등 저장소(`ActionStore`)·로그/요청 로그/호출 로그 표·`OpsLogHandler`·`RequestLogMiddleware`·`RequestIdMiddleware`를 PR #116으로 구현 중이다(PostgreSQL 18). 다음 한 작업은 2인 리뷰 반영·조정자 승인 뒤 병합하고, P0+P0b를 한 번에 py 0.1.0.dev7·ui 0.2.10 릴리스로 내는 것이다(그 전에는 발행하지 않는다).
+PR #114(T-320) 병합(630d94c) 뒤 P0에서 빠진 동작 멱등 저장소(`ActionStore`)·로그/요청 로그/호출 로그 표·`OpsLogHandler`·`RequestLogMiddleware`·`RequestIdMiddleware`를 PR #116으로 구현 중이다(PostgreSQL 18). py 0.1.0.dev7이 P0b 병합 전에 발행돼 P0b는 py 0.1.0.dev8로 올렸다. 다음 한 작업은 병합 뒤 py-v0.1.0.dev8 발행과 ui 0.2.10·tokens 0.1.11·toast 0.1.10 catalog 동결이다.
 
 ## 2026-12-12 — py 0.1.0.dev7 발행
 
