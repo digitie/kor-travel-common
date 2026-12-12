@@ -1,3 +1,9 @@
+## 2026-12-12 — py 0.1.0.dev7 준비(heartbeat check의 앞 실행 파일 무시, `claude/py-heartbeat-stale-file`)
+
+- H1 적대 리뷰 P1: 재시작 뒤 `/tmp`에 남은 앞 실행의 낡은 heartbeat 파일 + `init: true` 아래 같은 writer PID로, 첫 healthcheck이 새 프로세스를 SIGKILL하는 재시작 고리. dev6 이미지로 재현(45초에 재시작 6회).
+- `check_heartbeat`가 PID 1 시작(BOOTTIME)보다 오래된 파일로는 escalation하지 않고, 죽이기 전 PID가 heartbeat 래퍼인지 cmdline으로 확인한다. dev7 이미지 같은 시나리오 재시작 0회·healthy.
+- 시험: 재현 시나리오(beat·starting), PID 1 직후 파일, PID 재사용, `/proc/<pid>/stat` comm 괄호·공백 파싱, 실제 `/proc` 읽기.
+
 ## 2026-12-12 — 운영 콘솔 P0 공용 프리미티브(T-320, `claude/ops-console-p0`, PR #114)
 
 - py extra `ops`: 원장 DDL(두 번 미루는 deferred apply·CACHE 1·advisory xact 잠금·RC/RR dedupe 분기·`SECURITY DEFINER`·권한), tailer, WS `{ops}/live`·ticket 발급·polling 대체, Dagster 브리지(leader·epoch fencing·catch-up), 가림·서명·동작 계약·calllog(`bounded_request(sink=)`)·cursor·purge. ui `@kor-travel/ui/ops`·`ops-ticket`. PinVi `api_call_logging`은 B1(T-420 BLOCKED) 때문에 이식하지 않고 명세로 새로 썼다.

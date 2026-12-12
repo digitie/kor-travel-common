@@ -274,6 +274,13 @@ class FakeBoot:
         return self.now
 
 
+@pytest.fixture(autouse=True)
+def _this_container_run(monkeypatch):
+    """단위 테스트의 가짜 BOOTTIME이 실제 PID 1 시작 시각·실제 PID와 섞이지 않게 한다."""
+    monkeypatch.setattr(hb, "_pid1_started_boottime", lambda: None)
+    monkeypatch.setattr(hb, "_is_heartbeat_writer", lambda pid: True)
+
+
 def _state_file(path, state, boottime, pid=4242):
     path.write_text(f"{state} {time.time():.3f} {boottime:.3f} {pid}\n")
     os.utime(path, (0, 0))  # find가 낡았다고 본 뒤에만 check가 불린다.
@@ -373,3 +380,83 @@ def test_timeout_seconds_is_rejected_with_probe_and_check_rejects_a_target():
         hb.main(["run", "--file", "x", "--probe", "m:f", "--timeout-seconds", "2", "--", "x"])
     with pytest.raises(SystemExit):
         hb.main(["check", "--file", "x", "--max-age", "1", "--", "x"])
+
+
+@pytest.mark.parametrize("state", ["beat", "starting"])
+def test_a_file_left_by_a_previous_container_run_never_escalates(tmp_path, state):
+    """리뷰 P1 재현: /tmp는 재시작을 넘어 남고 init: true 아래 writer PID는 매번 7이다.
+
+    앞 실행이 BOOTTIME 1000에 쓴 파일이 남은 채 새 실행(PID 1이 5000에 시작)의 entrypoint가
+    preflight를 도는 동안 첫 healthcheck가 오면, 나이(4000 s)가 escalation 문턱을 넘어도 새 writer를
+    죽이지 않는다. 새 실행이 표지를 쓴 뒤부터는 평소대로 판정한다.
+    """
+    path = tmp_path / "hb"
+    _state_file(path, state, 1000.0, pid=7)
+    killed = []
+    kwargs = dict(escalate_after=600, escalate_never_healthy_after=1800,
+                  pid1_started=lambda: 5000.0, kill=lambda pid, sig: killed.append(pid))
+    for now in (5005.0, 5010.0, 9000.0):
+        assert hb.check_heartbeat(path, 120, boottime=FakeBoot(now), **kwargs) == 1
+    assert killed == []
+    _state_file(path, "beat", 5004.0, pid=7)  # 이번 실행의 writer가 쓴 파일
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(5100.0), **kwargs) == 0
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(5700.0), **kwargs) == 1
+    assert killed == [7]
+
+
+def test_a_file_written_just_after_pid1_started_is_this_run(tmp_path):
+    path = tmp_path / "hb"
+    _state_file(path, "starting", 4999.0)  # tick 반올림 여유 안
+    killed = []
+    assert hb.check_heartbeat(path, 120, escalate_never_healthy_after=1800,
+                              boottime=FakeBoot(7000.0), pid1_started=lambda: 5000.0,
+                              kill=lambda pid, sig: killed.append(pid)) == 1
+    assert killed == [4242]
+
+
+def test_a_reused_pid_is_not_killed(tmp_path):
+    path = tmp_path / "hb"
+    _state_file(path, "beat", 0.0)
+    killed = []
+    assert hb.check_heartbeat(path, 120, escalate_after=600, boottime=FakeBoot(9999),
+                              is_writer=lambda pid: False,
+                              kill=lambda pid, sig: killed.append(pid)) == 1
+    assert killed == []
+
+
+@pytest.mark.skipif(not LINUX, reason="SC_CLK_TCK가 필요하다.")
+def test_pid1_start_parses_proc_stat_with_spaces_in_comm(tmp_path, monkeypatch):
+    stat = tmp_path / "stat"
+    fields = ["S"] + [str(n) for n in range(4, 22)] + ["12345"] + ["0"] * 30
+    stat.write_text("1 (tini (x) y) " + " ".join(fields) + "\n")
+    monkeypatch.undo()
+    assert hb._pid1_started_boottime(str(stat)) == 12345 / os.sysconf("SC_CLK_TCK")
+    assert hb._pid1_started_boottime(str(tmp_path / "missing")) is None
+
+
+@pytest.mark.skipif(not LINUX, reason="/proc가 필요하다.")
+def test_real_pid1_start_and_writer_cmdline_are_readable(monkeypatch):
+    monkeypatch.undo()
+    started = hb._pid1_started_boottime()
+    assert started is not None and 0 <= started <= hb._boottime()
+    assert hb._is_heartbeat_writer(os.getpid()) is False  # pytest는 heartbeat 래퍼가 아니다.
+    assert hb._is_heartbeat_writer(2**22 + 1) is True  # 없는 PID: 막지 않고 kill이 ESRCH로 끝난다.
+
+
+@pytest.mark.parametrize("state", ["beat", "starting"])
+def test_a_file_from_before_a_host_reboot_never_escalates(tmp_path, state):
+    """리뷰 P2: 재부팅 뒤 BOOTTIME이 0부터 다시 세면 앞 부팅의 파일은 '미래'에 쓰인 것으로 보인다.
+
+    PID 1 시작 시각을 읽지 못해도(``None``) 나이가 음수라 0으로 잘려 신선해 보이거나, 엉뚱한 PID를
+    죽이지 않도록 unhealthy(1)만 돌려준다. 여유(2초) 안의 미세한 앞섬은 이번 부팅으로 본다.
+    """
+    path = tmp_path / "hb"
+    _state_file(path, state, 900_000.0, pid=7)  # 앞 부팅에서 오래 돈 writer
+    killed = []
+    kwargs = dict(escalate_after=600, escalate_never_healthy_after=1800,
+                  pid1_started=lambda: None, kill=lambda pid, sig: killed.append(pid))
+    for now in (30.0, 5_000.0):
+        assert hb.check_heartbeat(path, 120, boottime=FakeBoot(now), **kwargs) == 1
+    assert killed == []
+    _state_file(path, "beat", 101.0)
+    assert hb.check_heartbeat(path, 120, boottime=FakeBoot(100.0), **kwargs) == 0
