@@ -259,3 +259,87 @@ async def test_runs_limit_truncation_does_not_skip_older_runs(ledger) -> None:
     finally:
         await bridge.step_down()
         await bridge.leader_engine.dispose()
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_terminal_hint_survives_restart_and_metadata_error(admin_engine) -> None:
+    from opspg import _exec_all, drop_ledger, make_ledger
+
+    from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
+    from kortravelcommon.ops.failure_store import failure_store_upgrade_sql, record_run_finished
+
+    class UnavailableDetail(FakeDagster):
+        async def execute(self, operation, variables):
+            if operation == "KtOpsTerminalRun":
+                raise DagsterUnavailable("BAD_TERMINAL_CURSOR")
+            return await super().execute(operation, variables)
+
+    ledger = await make_ledger(admin_engine, maintenance=False)
+    await _exec_all(ledger.admin, failure_store_upgrade_sql(ledger.cfg), role=ledger.owner)
+    fake = UnavailableDetail()
+    now = time.time()
+    fake.add_run("large", location="kor_travel_map", job="sync", status="STARTED", t=now)
+    for i in range(2_010):
+        fake.add_event("large", "ENGINE_EVENT", None, i + 1)
+    fake.add_event("large", "STEP_FAILURE", "parse[17]", 2_011, error_class="ValueError")
+    fake.add_run("other", location="kor_travel_map", job="next", status="STARTED", t=now)
+    fake.add_run("slow", location="kor_travel_map", job="limited", status="CANCELED", t=now)
+    fake.add_event("slow", "ENGINE_EVENT", None, 3_000)
+    fake.events["slow"][0][1]["message"] = (
+        "Canceling due to exceeding maximum runtime of 60 seconds."
+    )
+
+    async def finished(conn, run):
+        assert run.terminal_details is not None
+        await record_run_finished(
+            conn,
+            ledger.cfg,
+            run,
+            failure=run.terminal_details.failure,
+            alerts_enabled=True,
+        )
+
+    settings = dict(
+        on_run_finished=finished,
+        failure_app_prefixes=(),
+        page_limit=500,
+        max_pages_per_run=1,
+        overlap_ids=0,
+    )
+    first = _bridge(ledger, fake, **settings)
+    next_bridge = _bridge(ledger, fake, **settings)
+    try:
+        for _ in range(5):
+            await first.poll_once()
+        await first.step_down()
+        fake.set_status("large", "FAILURE", now + 1)
+        stats = await next_bridge.poll_once()
+        assert stats is not None and stats.finished == 1
+        assert {r[2] for r in await _events(ledger, "dagster.run")} == {"large", "other", "slow"}
+        async with ledger.app.connect() as conn:
+            groups = dict(
+                (
+                    await conn.execute(
+                        text(
+                            f"SELECT kind, components ->> 'root_error_class' "
+                            f"FROM {ledger.cfg.q('ops_failure_signature')}"
+                        )
+                    )
+                ).all()
+            )
+            assert groups["v1"] == "ValueError"
+            assert groups["canceled_max_runtime"] == ""
+            assert (
+                await conn.execute(
+                    text(
+                        f"SELECT count(*) FROM {ledger.cfg.q('ops_bridge_run')} "
+                        "WHERE failure_hint IS NOT NULL"
+                    )
+                )
+            ).scalar_one() == 0
+    finally:
+        for item in (first, next_bridge):
+            await item.step_down()
+            await item.leader_engine.dispose()
+        await drop_ledger(ledger)
