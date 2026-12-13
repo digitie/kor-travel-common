@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-13 | 코드 FULL | [dev12 버전 정책](adversarial/2026-12-13-dev12.md), d99322d | A 패키지 무결성 / B 소비자 정책 | GO |
 | 2026-12-13 | 코드 FULL | [실패 집계 순서](adversarial/2026-12-13-ops-order.md), bf953b9 | A PostgreSQL / B 전달 계약 | GO |
 | 2026-12-13 | 코드 FULL·post-fix(T-325) | [실패 저장소](adversarial/2026-12-13-t325.md) e5161db → [수정](adversarial/2026-12-13-t325-post-fix.md) 5edf1a8 | A PostgreSQL / B Dagster·보안 | BLOCK → GO_WITH_FOLLOW_UP·PASS |
 | 2026-12-13 | 코드 FULL | [운영 기록 큐 종료](adversarial/2026-12-13-ops-sink-shutdown.md), f9d0c3d | A 비동기 런타임 / B 소비자 계약 | 두 PASS, 열린 지적 없음 |
