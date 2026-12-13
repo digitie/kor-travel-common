@@ -108,3 +108,13 @@ cAdvisor가 정상이어도 이름이 없으면 앱별 사용량은 확인할 �
 게이트웨이의 429는 `RATE_LIMITED`로 분류해 조회 빈도를, 403은 `ACCESS_DENIED`로 구분해 접근 허용 설정을
 점검한다. 413은 로컬 요청 크기 초과와 같은 `REQUEST_TOO_LARGE`다. 즉시 재시도하지 않고 HTTP 본문과
 접속 주소를 포함하지 않은 원천 상태만 돌려준다.
+
+### Weather·Transport 후속 — PSI 미지원 호스트
+
+2026-12-13에 Odroid에는 `/proc/pressure`가 없고 중앙 Prometheus의 CPU·메모리·I/O PSI 네 시계열은
+N150에서만 확인됐다. 두 호스트에서 `node_load1`은 조회됐다. PSI 네 값이 모두 있어야 성공으로
+판정하면 다른 지표가 정상인 동안에도 Weather와 Transport에 `INCOMPLETE_SAMPLES`가 계속 표시된다.
+
+서버 설정에서 PSI 미지원으로 확인한 호스트만 명시적으로 제외한다. 기본 설정은 양쪽 모두 PSI를
+요구한다. 미지원 호스트는 `psi=null`을 반환하고, 다른 호스트의 PSI 또는 기본 자원 표본 누락은
+계속 부분 장애로 판정한다. 지원 여부를 표본이 비었다는 이유만으로 추론하지 않는다.
