@@ -101,7 +101,8 @@ it("별도 디스크의 사용 가능 공간과 공유 네트워크를 표시한
   ] };
   const item = { ...data.containers![0]!, shared_network: true };
   const { rerender } = render(<ResourceBoard data={{ ...data, hosts: [host], containers: [item] }} />);
-  expect(screen.getByText("사용 가능 65 B")).toBeTruthy();
+  expect(screen.getByText("사용 가능").textContent).toBe("사용 가능 65 B");
+  expect(screen.getByText("65 B").classList.contains("whitespace-nowrap")).toBe(true);
   expect(screen.getByText("디스크 /mnt/media").textContent).toContain("최근 표본 없음");
   expect(screen.getByText("호스트 공유")).toBeTruthy();
   expect(screen.queryByText(/bit\/s/)).toBeNull();
@@ -128,4 +129,25 @@ it.each([2, 3])("앱 대기 %i건과 공유 한도, 태그 및 풀 범위를 구
 it("입력에서 밝히지 않은 한도의 범위를 추정하지 않는다", () => {
   render(<ResourceBoard data={{ ...data, run_queue: { queued: 1, in_progress: 0, max_concurrent: 4 } }} />);
   expect(screen.getByText("범위 미확인 한도")).toBeTruthy();
+});
+
+it("좁은 화면에서 사용량과 총량은 따로 접고 각 숫자와 단위는 함께 표시한다", () => {
+  const host = { ...data.hosts![0]!, mem_used_bytes: 8_600_000_000, mem_total_bytes: 16_000_000_000 };
+  const worker = { ...data.containers![0]!, mem_bytes: 8_000_000_000_000_000, mem_limit_bytes: null };
+  render(<ResourceBoard data={{ ...data, hosts: [host], containers: [worker] }} />);
+
+  const meter = screen.getByRole("meter", { name: "node 메모리" });
+  const capacity = meter.closest('[data-slot="ops-meter"]')!;
+  expect(capacity.textContent).toBe("8.6 GB / 16.0 GB");
+  expect(meter.getAttribute("value")).toBe("0.5375");
+  expect(Array.from(capacity.querySelectorAll(".whitespace-nowrap"), (part) => part.textContent))
+    .toEqual(["8.6 GB", "16.0 GB"]);
+  expect(screen.getByText("8000.0 TB").classList.contains("whitespace-nowrap")).toBe(true);
+  expect(screen.getByText("메모리 / 한도").nextElementSibling?.textContent).toBe("8000.0 TB / —");
+  expect(screen.queryByRole("meter", { name: "node worker 메모리" })).toBeNull();
+  const board = meter.closest('[data-slot="resource-board"]')!;
+  expect(board.classList.contains("@container/resource-board")).toBe(true);
+  expect(board.className).toContain("[&_[data-slot=ops-meter]]:flex-wrap");
+  expect(screen.getByText("메모리 / 한도").closest("dl")!.className)
+    .toContain("@max-[16rem]/resource-board:grid-cols-1");
 });
