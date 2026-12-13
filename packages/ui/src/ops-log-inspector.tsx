@@ -77,7 +77,7 @@ function Details({ row: r }: { row: OpsLogRecord }) {
           {formatKst(r.at)?.slice(0, 10)} {logClock(r.at)} KST
         </span>
       </div>
-      <h2>{r.message}</h2>
+      <h3>{r.message}</h3>
       <dl>
         {fields.map(
           ([name, value]) =>
@@ -121,7 +121,7 @@ function Events({ items, selected }: { items: OpsTimelineItem[]; selected?: OpsL
           seen.set(base, sequence);
           const stamp = toKstDate(at)?.getTime();
           const delta = stamp !== undefined && first !== undefined ? stamp - first : null;
-          const current = kind === "log" && selected?.log_id === ref && (!selected.app || selected.app === app);
+          const current = selected !== undefined && matchesEvent(selected, item, ordered);
           const tone = level === "WARNING" ? "warn" : level === "ERROR" || level === "CRITICAL" ? "error" : "info";
           const Glyph = tone === "warn" ? TriangleAlert : tone === "error" ? CircleX : (icons[kind] ?? FileText);
           return (
@@ -173,7 +173,15 @@ function Timeline({ result, selected }: { result: OpsEnvelope<OpsConsoleTimeline
       </div>
       <code className="id">{request_id}</code>
       <Summary result={result} />
-      {items.length ? <Events items={items} selected={selected} /> : <p>조회된 이벤트가 없습니다.</p>}
+      {items.length ? (
+        <Events items={items} selected={selected} />
+      ) : (
+        <p>
+          {isPartialSources(result.meta.sources)
+            ? "현재 받은 기록에는 이벤트가 없습니다."
+            : "조회된 이벤트가 없습니다."}
+        </p>
+      )}
     </div>
   );
 }
@@ -184,7 +192,11 @@ type InspectorProps = Pick<OpsLogConsoleProps, "loadTimeline"> & {
   close?: () => void;
 };
 function Lookup({ requestId, loadTimeline, row }: InspectorProps & { requestId: string }) {
-  const [result, setResult] = React.useState<OpsEnvelope<OpsConsoleTimeline> | null | undefined>(undefined);
+  const [reply, setReply] = React.useState<{
+    load: typeof loadTimeline;
+    result: OpsEnvelope<OpsConsoleTimeline> | null;
+  }>();
+  const result = reply?.load === loadTimeline ? reply.result : undefined;
   const [attempt, retry] = React.useReducer((n) => n + 1, 0);
   React.useEffect(() => {
     const controller = new AbortController();
@@ -193,9 +205,9 @@ function Lookup({ requestId, loadTimeline, row }: InspectorProps & { requestId: 
       try {
         const response = await loadTimeline(requestId, controller.signal);
         const valid = response.data.request_id === requestId && Array.isArray(response.data.items);
-        if (active) setResult(valid ? response : null);
+        if (active) setReply({ load: loadTimeline, result: valid ? response : null });
       } catch {
-        if (active) setResult(null);
+        if (active) setReply({ load: loadTimeline, result: null });
       }
     }
     void read();
@@ -218,7 +230,7 @@ function Lookup({ requestId, loadTimeline, row }: InspectorProps & { requestId: 
           type="button"
           className="btn"
           onClick={() => {
-            setResult(undefined);
+            setReply(undefined);
             retry();
           }}
         >
@@ -308,5 +320,16 @@ function Summary({ result }: { result: OpsEnvelope<OpsConsoleTimeline> }) {
         </ul>
       )}
     </>
+  );
+}
+
+function matchesEvent(row: OpsLogRecord, item: OpsTimelineItem, events: OpsTimelineItem[]) {
+  if (row.app && row.app !== item.app) return false;
+  if (item.kind === "log") return row.log_id === item.ref;
+  if (item.kind === "action") return row.source === "audit" && row.log_id === item.ref;
+  if (item.kind !== "request" || row.source !== "request" || row.request_id !== item.ref) return false;
+  return (
+    row.at === item.at &&
+    events.filter((e) => e.kind === "request" && e.app === item.app && e.at === row.at).length === 1
   );
 }

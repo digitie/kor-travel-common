@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { OpsLogConsole, type OpsLogConsoleProps, type OpsLogRecord } from "@kor-travel/ui/ops";
+import "@kor-travel/ui/ops-log-console.css";
+
+const id = "8f3a91c2-36bc-40ad-818f-2cd003be5a69";
+const at = "2026-12-14T01:41:47.936Z";
+const meta = { request_id: id, duration_ms: 2, generated_at: "2026-12-14T01:42:00Z" };
+const items: OpsLogRecord[] = [
+  {
+    log_id: "72581",
+    at,
+    app: "geo",
+    source: "request",
+    logger: "geo.api",
+    message: "도로명주소 조회 시간 초과",
+    level: "ERROR",
+    request_id: id,
+  },
+  {
+    log_id: "72580",
+    at: "2026-12-14T01:41:46.024Z",
+    app: "geo",
+    source: "run",
+    logger: "geo.indexer",
+    message: "주소 색인 갱신 완료",
+    level: "INFO",
+    run_id: "long_id_".repeat(35),
+  },
+  {
+    log_id: "72579",
+    at: "2026-12-14T01:41:45.450Z",
+    app: "geo",
+    source: "request",
+    logger: "geo.search",
+    message: "주소 검색 지연 감지",
+    level: "WARNING",
+    request_id: id,
+  },
+  {
+    log_id: "72578",
+    at: "2026-12-14T01:41:44.916Z",
+    app: "geo",
+    source: "request",
+    logger: "geo.api",
+    message: "도로명주소 조회 시작",
+    level: "INFO",
+    request_id: id,
+  },
+  {
+    log_id: "72577",
+    at: "2026-12-14T01:41:40.761Z",
+    app: "geo",
+    source: "audit",
+    logger: "geo.admin",
+    message: "데이터셋 동기화 요청",
+    level: "INFO",
+  },
+  {
+    log_id: "72576",
+    at: "2026-12-14T01:41:35.813Z",
+    app: "geo",
+    source: "system",
+    logger: "geo.cache",
+    message: "좌표 변환 캐시 적중",
+    level: "DEBUG",
+  },
+  {
+    log_id: "72575",
+    at: "2026-12-14T01:41:27.433Z",
+    app: "geo",
+    source: "request",
+    logger: "geo.api",
+    message: "역지오코딩 요청 처리 완료",
+    level: "INFO",
+  },
+  {
+    log_id: "72574",
+    at: "2026-12-14T01:41:02.957Z",
+    app: "geo",
+    source: "run",
+    logger: "geo.ingest",
+    message: "원천 파일 다운로드 재시도",
+    level: "WARNING",
+  },
+  {
+    log_id: "72573",
+    at: "2026-12-14T01:40:15.270Z",
+    app: "geo",
+    source: "system",
+    logger: "geo.db",
+    message: "데이터베이스 연결 확인",
+    level: "INFO",
+  },
+];
+const loadLogs: OpsLogConsoleProps["loadLogs"] = async (q) => ({
+  meta,
+  data: {
+    items: items.filter((r) => (q.source === "all" || r.source === q.source) && r.message.includes(q.q ?? "")),
+    counts: { all: 9, system: 2, audit: 1, run: 2, request: 4 },
+  },
+});
+const loadTimeline: OpsLogConsoleProps["loadTimeline"] = async () => ({
+  meta: { ...meta, sources: [{ name: "geo", status: "ok", checked_at: at }] },
+  data: {
+    request_id: id,
+    http: { method: "GET", route: "/v1/geocode", duration_ms: 3024, status: 504 },
+    items: [
+      { at: "2026-12-14T01:41:44.912Z", app: "geo", kind: "request", summary: "API 요청 수신", ref: id },
+      {
+        at: "2026-12-14T01:41:44.930Z",
+        app: "geo",
+        kind: "call",
+        summary: "주소 검색 서비스 호출",
+        ref: "c04271",
+      },
+      ...items
+        .filter((r) => r.request_id)
+        .map((r) => ({
+          at: r.at,
+          app: "geo",
+          kind: "log" as const,
+          summary: r.message,
+          level: r.level,
+          ref: r.log_id,
+        })),
+    ],
+  },
+});
+export function Logs() {
+  return <OpsLogConsole loadLogs={loadLogs} loadTimeline={loadTimeline} />;
+}

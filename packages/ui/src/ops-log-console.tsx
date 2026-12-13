@@ -46,16 +46,20 @@ const server = () => false;
 
 type State = { query: OpsLogQuery; previous: (string | undefined)[]; selected?: OpsLogRecord; lookup?: string };
 function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
-  const [result, receive] = React.useState<{ query: OpsLogQuery; response: OpsEnvelope<OpsConsoleLogs> | null }>();
+  const [result, receive] = React.useState<{
+    load: typeof load;
+    query: OpsLogQuery;
+    response: OpsEnvelope<OpsConsoleLogs> | null;
+  }>();
   React.useEffect(() => {
     const controller = new AbortController();
     async function read() {
       try {
         const { data, meta } = await load(query, controller.signal);
         const response = { meta, data: { ...data, items: data.items.map(safeRecord) } };
-        if (!controller.signal.aborted) receive({ query, response });
+        if (!controller.signal.aborted) receive({ load, query, response });
       } catch {
-        if (!controller.signal.aborted) receive({ query, response: null });
+        if (!controller.signal.aborted) receive({ load, query, response: null });
       }
     }
     const timer = setTimeout(() => void read(), query.q && !query.cursor ? 280 : 0);
@@ -64,7 +68,7 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
       controller.abort();
     };
   }, [query, load]);
-  return result?.query === query ? result.response : undefined;
+  return result?.query === query && result.load === load ? result.response : undefined;
 }
 
 function Row({
@@ -150,6 +154,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
   }));
   const { query, previous, selected, lookup } = state;
 
+  const list = React.useRef<HTMLDivElement>(null);
   const narrow = React.useSyncExternalStore(subscribe, compact, server);
   const result = useLogs(query, loadLogs);
   const rows = result?.data.items ?? [];
@@ -157,7 +162,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
 
   const date = formatKst(result?.meta.generated_at);
   const id = query.q?.trim();
-  const chosen = lookup ? undefined : selected && rows.includes(selected) ? selected : rows[0];
+  const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
   function update(change: Partial<OpsLogQuery>) {
@@ -169,6 +174,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
     set({ query: { ...first }, previous: [] });
   }
   function turn(next: boolean) {
+    list.current?.focus({ preventScroll: true });
     const cursor = next ? page?.next_cursor : previous.at(-1);
     set({
       query: { ...query, cursor: cursor ?? undefined },
@@ -191,7 +197,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
   return (
     <section data-slot="ops-log-console" aria-label="로그·요청 타임라인">
       <div className="title between">
-        <h1>로그·요청 타임라인</h1>
+        <h2>로그·요청 타임라인</h2>
         <div className="line">
           <span className="small">
             {date && (
@@ -212,7 +218,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
           일부 원천에서 최신 기록을 받지 못했습니다.
         </div>
       )}
-      <div className="work">
+      <div className="work" ref={list} tabIndex={-1} role="group" aria-label="로그 조회 결과">
         <LogList
           result={result}
           chosen={chosen}
@@ -254,8 +260,7 @@ function Filters({
       if (
         e.key === "/" &&
         !e.defaultPrevented &&
-        !e.ctrlKey &&
-        !e.metaKey &&
+        (e.ctrlKey || e.metaKey) &&
         !e.altKey &&
         e.target instanceof HTMLElement &&
         !e.target.closest("input,textarea,select,[contenteditable]") &&
@@ -316,7 +321,7 @@ function Filters({
               <X />
             </button>
           ) : (
-            <kbd>/</kbd>
+            <kbd>Ctrl /</kbd>
           )}
         </div>
         <label>
@@ -412,7 +417,9 @@ function LogList({
           {!rows.length ? (
             <div className="empty">
               <Inbox />
-              조건에 맞는 기록이 없습니다.
+              {isPartialSources(result.meta.sources)
+                ? "현재 받은 기록에서 일치하는 항목을 찾지 못했습니다."
+                : "조건에 맞는 기록이 없습니다."}
               <button type="button" className="btn" onClick={reset}>
                 조건 지우기
               </button>

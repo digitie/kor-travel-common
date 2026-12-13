@@ -141,3 +141,20 @@ test("카탈로그의 긴 코드 위치는 모바일 카드 안에서 줄바꿈�
     })).toBe(true);
   }
 });
+
+test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈",async({page})=>{
+ await page.goto("/ops-dashboard?view=logs")
+ await expect(page.getByText("+3,024 ms")).toBeVisible()
+ for(const width of [1440,768,414,375,320]){
+  await page.setViewportSize({width,height:850})
+  const row=page.getByText("주소 색인 갱신 완료",{exact:true}).first()
+  await row.click()
+  await expect(page.getByText("로그 상세 JSON")).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
+  if(width<1100){
+   await page.keyboard.press("Escape")
+   await expect(page.getByRole("dialog")).toHaveCount(0)
+   await expect(page.locator('[data-slot="ops-log-row"]').nth(1)).toBeFocused()
+  }
+ }
+})

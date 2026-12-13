@@ -34,7 +34,13 @@ export function logClock(value: string) {
 /** 서버에서 가린 로그에 표시·복사 전 공통 가림 규칙을 한 번 더 적용한다. */
 export function safeRecord(r: OpsLogRecord): OpsLogRecord {
   return {
-    ...r,
+    at: r.at,
+    level: r.level,
+    source: r.source,
+    app: r.app,
+    log_id: r.log_id,
+    request_id: r.request_id,
+    run_id: r.run_id,
     message: redactText(r.message),
     actor: r.actor && redactText(r.actor),
     logger: r.logger && redactText(r.logger),
