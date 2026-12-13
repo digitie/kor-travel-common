@@ -138,7 +138,7 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 
 ### 3.1 메뉴
 
-공용 셸([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md))의 "운영" 묶음 아래 다음 순서로 둔다. 앱이 제공하지 않는 화면은 메뉴에서 빠진다(`collectionPipelineItems`와 같은 capability 방식).
+공용 셸([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md))에서 1~8은 **수집 파이프라인**, 9~10은 **모니터링**, 앱 전용 링크는 **앱 확장 칸** 순으로 둔다. job·실행 상세는 메뉴를 추가하지 않고 Dagster 카탈로그를 선택한다. 앱이 제공하지 않는 화면은 메뉴에서 빠진다(`collectionPipelineItems`와 같은 capability 방식).
 
 | # | 화면 | 경로(앱 관리자 기준, 권장) | capability |
 |---|---|---|---|
@@ -151,7 +151,7 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 | 7 | 데이터셋 신선도 | `/ops/datasets` | `datasets` |
 | 8 | 자원·실시간 지표 | `/ops/resources` | `resources` |
 | 9 | API 호출 | `/ops/calls` | `calls` |
-| 10 | 로그 | `/ops/logs` | `logs` |
+| 10 | 로그·요청 타임라인 | `/ops/logs` | `logs` |
 | — | 앱 확장 칸 | `/ops/x/<app-section>` | 앱 소유 |
 
 ### 3.2 화면 → 데이터 대응

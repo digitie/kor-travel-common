@@ -6,7 +6,7 @@ import { createContext, useContext, useId } from "react";
 import type { ComponentType, ComponentPropsWithRef, ReactNode } from "react";
 import { getActiveMenuItemId } from "./navigation.js";
 
-interface MenuItemBase { id: string; label: string; icon?: ReactNode; hint?: string; disabled?: boolean }
+interface MenuItemBase { id: string; label: string; icon?: ReactNode; hint?: string; alertCount?: number; disabled?: boolean }
 export interface AppMenuLinkItem extends MenuItemBase { href: string; exact?: boolean; onSelect?: never }
 export interface AppMenuActionItem extends MenuItemBase { href?: never; onSelect: () => void }
 export type AppMenuItem = AppMenuLinkItem | AppMenuActionItem;
@@ -20,6 +20,7 @@ export type AppMenuOrientation = "responsive" | "vertical" | "horizontal";
 export interface AppMenuLayout { orientation?: AppMenuOrientation; compact?: boolean }
 export interface AppMenuProps extends AppMenuLayout {
   groups: readonly AppMenuGroup[];
+  selection?: "tint" | "solid";
   pathname?: string;
   activeItemId?: string | null;
   label?: string;
@@ -63,7 +64,7 @@ function DisabledMenuLink({ label, title, className, children }: { label: string
   );
 }
 
-export function AppMenu({ groups, pathname = "/", activeItemId, label = "주 메뉴", linkComponent, testId, orientation, compact }: AppMenuProps) {
+export function AppMenu({ groups, selection, pathname = "/", activeItemId, label = "주 메뉴", linkComponent, testId, orientation, compact }: AppMenuProps) {
   const id = useId();
   const layout = useContext(AppMenuLayoutContext);
   const resolvedOrientation = orientation ?? layout.orientation ?? "responsive";
@@ -85,21 +86,27 @@ export function AppMenu({ groups, pathname = "/", activeItemId, label = "주 메
         {group.items.map(item => {
           const selected = !item.disabled && item.href !== undefined && item.id === active;
           const className = `relative flex min-h-11 items-center gap-2 rounded-kt-control ${isCompact ? "justify-center px-0" : "px-3"} py-2 text-kt-sm no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus ${classes.item} ${selected
-            ? "bg-kt-brand-tint font-semibold text-kt-text-primary before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-kt-brand"
+            ? selection === "solid" ? "bg-kt-brand font-semibold text-kt-brand-foreground"
+              : "bg-kt-brand-tint font-semibold text-kt-text-primary before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-kt-brand"
             : "text-kt-text-secondary hover:bg-kt-surface-subtle"} ${item.disabled ? "cursor-not-allowed text-kt-text-disabled" : ""}`;
           // 접힘 상태에서도 접근성 이름은 라벨이며, 시각 사용자는 title로 라벨을 본다.
-          const title = isCompact ? item.label : undefined;
+          const count = item.alertCount;
+          const alert = count && Number.isSafeInteger(count) && count > 0 ? count : null;
+          const accessibleLabel = alert ? item.label + ", 미확인 " + alert + "건" : item.label;
+          const title = isCompact ? accessibleLabel : undefined;
           const children = isCompact
             ? <>{item.icon
               ? <span aria-hidden="true" className="shrink-0">{item.icon}</span>
               : <span aria-hidden="true" data-slot="app-menu-initial" className="shrink-0 font-semibold">{Array.from(item.label.trim())[0] ?? ""}</span>}
               <span className="sr-only">{item.label}</span></>
-            : <>{item.icon ? <span aria-hidden="true" className="shrink-0">{item.icon}</span> : null}<span className={classes.label}>{item.label}</span>{item.hint ? <kbd aria-hidden="true" className="ml-auto text-kt-2xs">{item.hint}</kbd> : null}</>;
+            : <>{item.icon ? <span aria-hidden="true" className="shrink-0">{item.icon}</span> : null}<span className={classes.label}>{item.label}</span>
+              {alert ? <span aria-hidden="true" data-slot="app-menu-alert" className="ml-auto rounded-full bg-kt-destructive-tint px-2 py-0.5 text-kt-2xs font-semibold text-kt-destructive tabular-nums">{alert > 999 ? "999+" : alert}</span> : null}
+              {item.hint ? <kbd aria-hidden="true" className="ml-auto text-kt-2xs">{item.hint}</kbd> : null}</>;
           return <li key={item.id} data-slot="app-menu-item">
             {item.href !== undefined ? item.disabled
               ? <DisabledMenuLink label={item.label} title={title} className={className}>{children}</DisabledMenuLink>
-              : <Link data-slot="app-menu-link" href={item.href} aria-label={item.label} title={title} aria-current={selected ? "page" : undefined} className={className}>{children}</Link>
-              : <button data-slot="app-menu-action" type="button" disabled={item.disabled} aria-label={item.label} title={title}
+              : <Link data-slot="app-menu-link" href={item.href} aria-label={accessibleLabel} title={title} aria-current={selected ? "page" : undefined} className={className}>{children}</Link>
+              : <button data-slot="app-menu-action" type="button" disabled={item.disabled} aria-label={accessibleLabel} title={title}
                 onClick={item.onSelect} className={`${className} border-0 bg-transparent text-left`}>{children}</button>}
           </li>;
         })}
