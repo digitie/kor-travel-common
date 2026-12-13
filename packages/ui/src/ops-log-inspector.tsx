@@ -285,7 +285,7 @@ function Summary({ result }: { result: OpsEnvelope<OpsConsoleTimeline> }) {
     meta: { sources },
   } = result;
   const partial = isPartialSources(sources);
-  const truncated = sources?.some((source) => source.reason === "TIMELINE_TRUNCATED");
+  const truncated = sources?.length === 1 && sources[0]?.reason === "TIMELINE_TRUNCATED";
   const status = partial ? "일부 누락" : sources?.length ? "정상" : "미제공";
   return (
     <>
@@ -310,7 +310,7 @@ function Summary({ result }: { result: OpsEnvelope<OpsConsoleTimeline> }) {
         <p className="notice" role="status">
           {truncated
             ? "시간순으로 처음 " + items.length + "건만 표시합니다. 이후 이벤트는 생략했습니다."
-            : "일부 원천에서 최신 기록을 받지 못했습니다."}
+            : "일부 원천의 기록이 누락됐습니다."}
         </p>
       )}
       {(partial || (sources?.length ?? 0) > 1) && (
