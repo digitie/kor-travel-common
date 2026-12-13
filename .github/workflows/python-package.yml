@@ -29,6 +29,23 @@ jobs:
           uv run --no-sync ruff check .
           uv run --no-sync pytest -q
           uv build
+          python - <<'PYTHON'
+          from email import message_from_bytes
+          from pathlib import Path
+          from tarfile import open as open_tar
+          from zipfile import ZipFile
+
+          wheel, = Path("dist").glob("*.whl")
+          source, = Path("dist").glob("*.tar.gz")
+          with ZipFile(wheel) as whl, open_tar(source) as sdist:
+              metadata, = (n for n in whl.namelist() if n.endswith(".dist-info/METADATA"))
+              declared = message_from_bytes(whl.read(metadata)).get_all("License-File", [])
+              for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+                  expected = Path(name).read_bytes()
+                  assert expected.strip() and name in declared, name
+                  assert whl.read(metadata.removesuffix("METADATA") + "licenses/" + name) == expected
+                  assert sdist.extractfile(source.name.removesuffix(".tar.gz") + "/" + name).read() == expected
+          PYTHON
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
           /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
