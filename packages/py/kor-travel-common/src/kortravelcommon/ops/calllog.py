@@ -464,21 +464,24 @@ class QueueCallSink:
             self._task = asyncio.create_task(self._run(), name="kt-ops-calllog")
 
     async def stop(self, *, timeout: float = 5.0) -> None:
-        """남은 기록을 비우고 멈춘다. 멈춘 뒤 제출은 `dropped`로 센다."""
+        """작업자 대기와 마지막 저장에 같은 제한 시간을 적용하고 미저장 기록을 센다."""
         self._closed = True
         task, self._task = self._task, None
-        if task is not None:
-            if self._wake is not None:
-                self._wake.set()
-            try:
-                await asyncio.wait_for(task, timeout=timeout)
-            except TimeoutError:
-                pass
-            except asyncio.CancelledError:
-                current = asyncio.current_task()
-                if current is not None and current.cancelling():
-                    raise  # stop을 부른 쪽이 취소됐다 — 취소를 삼키지 않는다
-        await self.flush()
+        try:
+            async with asyncio.timeout(timeout):
+                if task is not None:
+                    if self._wake is not None:
+                        self._wake.set()
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        current = asyncio.current_task()
+                        if current is not None and current.cancelling():
+                            raise
+                await self.flush()
+        except TimeoutError:
+            self.dropped += len(self._queue)
+            self._queue.clear()
 
     async def flush(self) -> None:
         reset_to = writing_var.set(True)
