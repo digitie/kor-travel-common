@@ -96,7 +96,7 @@ function Database({ db }: { db: OpsResources["db"] }) {
     <OpsSection title="PostgreSQL" slot="resource-db">
       {db ? <>
         <OpsFacts items={[
-          ["크기", formatBytes(db.size_bytes)], ["잠금 대기", formatCount(db.lock_waits)],
+          ["크기", formatBytes(db.size_bytes)], ["잠금 대기 세션", formatCount(db.lock_waits)],
           ["장기 트랜잭션", formatCount(db.long_transactions.length)],
         ]} />
         {db.long_transactions.map((tx) => (

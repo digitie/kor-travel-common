@@ -37,14 +37,25 @@ query KtOpsResources {
 }
 """
 
-_LONG_TRANSACTIONS = """
-    SELECT pid, (extract(epoch FROM now() - xact_start) * 1000)::bigint AS xact_age_ms,
-           state, CASE WHEN application_name ~ '^dagster-run:[a-f0-9]{8}$'
-                       THEN application_name END AS application_name,
-           query_id::text AS query_fingerprint
-    FROM ops_monitor.db_activity()
-    WHERE xact_start <= now() - interval '60 seconds'
-    ORDER BY xact_start, pid LIMIT 10
+_ACTIVITY = """
+    WITH activity AS MATERIALIZED (
+        SELECT pid, xact_start, state, wait_event_type, query_id,
+               CASE WHEN application_name ~ '^dagster-run:[a-f0-9]{8}$'
+                    THEN application_name END AS application_name
+        FROM ops_monitor.db_activity()
+    ), totals AS (
+        SELECT count(DISTINCT pid) FILTER (WHERE wait_event_type = 'Lock') AS lock_waits,
+               pg_catalog.pg_database_size(current_database()) AS size_bytes
+        FROM activity
+    ), longest AS (
+        SELECT pid, (extract(epoch FROM now() - xact_start) * 1000)::bigint AS xact_age_ms,
+               state, application_name, query_id::text AS query_fingerprint
+        FROM activity
+        WHERE xact_start <= now() - interval '60 seconds'
+        ORDER BY xact_start, pid LIMIT 10
+    )
+    SELECT totals.*, longest.* FROM totals LEFT JOIN longest ON true
+    ORDER BY xact_age_ms DESC, pid
 """
 
 _DEAD_TUPLES = """
@@ -58,20 +69,18 @@ async def read_database(engine: AsyncEngine) -> OpsDatabase:
     """Manager의 제한 함수만 사용한다. 원문이나 임의의 연결 이름은 내보내지 않는다."""
     async with engine.connect() as conn:
         await conn.execute(text("SET LOCAL statement_timeout = '1500ms'"))
-        transactions = (await conn.execute(text(_LONG_TRANSACTIONS))).mappings().all()
+        rows = (await conn.execute(text(_ACTIVITY))).mappings().all()
         tables = (await conn.execute(text(_DEAD_TUPLES))).mappings().all()
-        totals = await conn.execute(
-            text("""
-            SELECT count(DISTINCT blocked_pid), pg_catalog.pg_database_size(current_database())
-            FROM ops_monitor.db_locks()
-        """)
-        )
-        waits, size = totals.one()
+    transactions = [
+        {k: v for k, v in row.items() if k not in ("lock_waits", "size_bytes")}
+        for row in rows
+        if row["pid"] is not None
+    ]
     return OpsDatabase(
         long_transactions=transactions,
         dead_tuple_top=tables,
-        lock_waits=waits,
-        size_bytes=size,
+        lock_waits=rows[0]["lock_waits"],
+        size_bytes=rows[0]["size_bytes"],
     )
 
 

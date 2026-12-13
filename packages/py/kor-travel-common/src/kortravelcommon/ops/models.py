@@ -992,7 +992,7 @@ class OpsDeadTuples(_Model):
 
 class OpsDatabase(_Model):
     long_transactions: list[OpsTransaction]
-    lock_waits: Count
+    lock_waits: Count = Field(description="현재 DB에서 잠금을 기다리는 고유 세션 수")
     dead_tuple_top: list[OpsDeadTuples]
     size_bytes: Count
 
