@@ -23,3 +23,14 @@
 2. 공통 메뉴와 의미가 달라 앱 확장으로 남겨야 하는 기능은 무엇인가?
 3. 요약 지표와 표에 실제로 제공 가능한 값, 결측 사유, 최신성 기준은 무엇인가?
 4. 기존 주소·권한·뒤로 가기·모바일 조작에서 유지해야 할 동작은 무엇인가?
+
+## 적용 예시와 권한 경계
+
+[데스크톱](../evidence/ops-dashboard/overview.png) · [모바일 본문](../evidence/ops-dashboard/mobile.png) · [모바일 서랍](../evidence/ops-dashboard/menu.png) · [실행 예시](../../packages/ui/smoke/next-app/app/ops-dashboard/page.tsx)
+
+- `@kor-travel/ui/ops`의 `opsMenuGroups({capabilities, routes, extensions, failureCount})` 결과를 레일·서랍·홈에 같이 쓴다. 경로와 권한이 모두 있어야 노출한다. 확장 ID에는 `ops-` 접두를 쓰지 않는다. `AppMenu selection="solid"`로 선택 항목에 제품의 강조색을 채운다. 기존 제품별 홈·로고·로그아웃은 유지한다.
+- `activeOpsMenuId(groups, pathname + search, {logs: ["/ops?view=request"], dagster: ["/admin/etl/runs"]})`를 `activeItemId`에 넘긴다. Map의 로그와 API 호출은 `/ops/logs`와 `/ops/logs?tab=api`를 구분한다. 상세 페이지에는 메뉴를 추가하지 않는다. 브라우저의 주소 변경과 뒤로 가기에도 다시 계산한다.
+- `OpsDashboard`는 이미 권한 검사를 거친 자료를 받는다. `scope.apps`에는 허용 앱만 넣고 집계 권한까지 있을 때만 `allowAll`을 켠다. `value`는 선택한 범위, `snapshot`은 실제 응답 범위다. 두 값이 다르면 자료를 숨긴다. 모든 요청은 서버에서 다시 검사한다. 한 앱만 조회하면 선택기를 생략한다.
+- 요약과 표는 생략하면 미지원, 값이 null이면 확인 불가다. 빈 배열과 0은 실제 조회 성공일 때만 쓴다. `sources`에 영역별 원천 이름을 넣는다. 미지정 영역은 응답의 모든 원천을 따른다. 독립 원천인 경우에만 빈 배열을 명시한다. 마지막 정상 시각은 `lastGoodAt`·`lastSuccessAt`으로 제공한다. 응답 생성 시각으로 추정하지 않는다.
+- 대기열·실행·정체, 24시간 실패 횟수·미해결 서명·미확인 건수는 서로 다르다. 표본 일부만 제공하면 표 범위를 명시하고 전체 건수를 추정하지 않는다. 검색 대상도 입력 이름에 명시한다. 실패 사유는 서버에서 권한 검사와 가림을 거친 요약만 넘긴다. 실제 구독이나 폴링 상태만 표시한다.
+- 앱 전환과 표준 메뉴는 기존 화면으로 이동한다. 이 패키지는 백엔드 집계나 접근 권한을 추가하지 않는다. 예시의 앱과 수치는 설치 검증 전용이다.
