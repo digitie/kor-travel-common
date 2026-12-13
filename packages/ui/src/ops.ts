@@ -22,6 +22,7 @@ export * from "./ops-live.js";
 export * from "./ops-explorer-model.js";
 export * from "./ops-explorer-parts.js";
 export * from "./ops-log-viewer.js";
+export type { OpsLogQuery, OpsConsoleLogs, OpsConsoleTimeline, OpsLogConsoleProps } from "./ops-log-console-model.js";
 export * from "./ops-call-tables.js";
 export * from "./ops-dependency-health.js";
 export * from "./ops-request-explorer.js";
