@@ -842,6 +842,7 @@
           "type": "array"
         },
         "lock_waits": {
+          "description": "현재 DB에서 잠금을 기다리는 고유 세션 수",
           "minimum": 0,
           "title": "Lock Waits",
           "type": "integer"

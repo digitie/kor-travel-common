@@ -135,6 +135,7 @@ export type OpsDagsterCatalog = {
 
 export type OpsDatabase = {
   dead_tuple_top: Array<OpsDeadTuples>;
+  /** 현재 DB에서 잠금을 기다리는 고유 세션 수 */
   lock_waits: number;
   long_transactions: Array<OpsTransaction>;
   size_bytes: number;
