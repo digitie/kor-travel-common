@@ -40,7 +40,8 @@ function Example({ searchParams }: { searchParams: Promise<{ example?: string; v
     ...run, id: "failure-" + run.id, reason: i ? "원천 행 수 감소로 게시 보류" : "원천 응답 지연",
     repeats: i ? "1회" : "3회 / 6시간", status: { label: "확인 안 함", tone: "destructive" as const },
   }));
-  if (view === "dagster") return <AdminShell brand="운영 콘솔" title="Dagster 카탈로그" mainClassName="px-4 py-5">
+  if (view === "dagster") return <AdminShell brand="운영 콘솔" title="Dagster 카탈로그" mainClassName="px-4 py-5"
+    menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-dagster" />}>
     <DagsterCatalog data={{ locations: [{
       name: "example_location_".repeat(5), load_status: "LOADED", error_code: null, updated_at: at,
       jobs: [], asset_count: 0, schedule_count: 0, sensor_count: 0, assets_stale: null,
