@@ -45,6 +45,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
     from .calllog import CallSink
+    from .failure_observation import TerminalRunDetails
     from .live import LiveHub
 
 __all__ = [
@@ -89,6 +90,36 @@ query KtOpsRunsUpdatedSince($filter: RunsFilter!, $cursor: String, $limit: Int!)
     ... on PythonError { message }
     ... on InvalidPipelineRunsFilterError { message }
   }
+}
+""",
+    "KtOpsTerminalRun": """
+query KtOpsTerminalRun($runId: ID!, $afterCursor: String, $limit: Int!, $includeEvents: Boolean!) {
+  pipelineRunOrError(runId: $runId) {
+    __typename
+    ... on Run {
+      runId
+      jobName
+      repositoryOrigin { repositoryLocationName }
+      tags { key value }
+      eventConnection(afterCursor: $afterCursor, limit: $limit) @include(if: $includeEvents) {
+        cursor
+        hasMore
+        events {
+          __typename
+          ... on ExecutionStepFailureEvent { stepKey message error { ...KtOpsTerminalError } }
+          ... on RunFailureEvent { message error { ...KtOpsTerminalError } }
+          ... on RunCanceledEvent { message }
+          ... on EngineEvent { message }
+        }
+      }
+    }
+  }
+}
+fragment KtOpsTerminalError on PythonError {
+  className
+  message
+  stack
+  errorChain { isExplicitLink error { className message stack } }
 }
 """,
     "KtOpsRunEvents": """
@@ -189,6 +220,7 @@ class BridgeRun:
     update_time: float | None
     start_time: float | None
     end_time: float | None
+    terminal_details: TerminalRunDetails | None = None
 
     @property
     def job_key(self) -> str:
@@ -241,6 +273,7 @@ class DagsterBridge:
         graphql: GraphQLExecutor,
         code_locations: Sequence[str],
         on_run_finished: Callable[[AsyncConnection, BridgeRun], Awaitable[None]] | None = None,
+        failure_app_prefixes: Sequence[str] | None = None,
         hub: LiveHub | None = None,
         leader_id: str | None = None,
         active_interval_seconds: float = 2.0,
@@ -270,6 +303,7 @@ class DagsterBridge:
         self.graphql = graphql
         self.code_locations = tuple(code_locations)
         self.on_run_finished = on_run_finished
+        self.failure_app_prefixes = failure_app_prefixes
         self.hub = hub
         self.leader_id = leader_id or f"bridge-{uuid.uuid4().hex[:12]}"
         self.active_interval = active_interval_seconds
@@ -620,6 +654,21 @@ class DagsterBridge:
         max_update = max((r.update_time or 0.0) for r in runs) if runs else None
         if self._truncated_floor is not None and max_update is not None:
             max_update = min(max_update, self._truncated_floor)
+
+        if self.on_run_finished is not None and self.failure_app_prefixes is not None:
+            from dataclasses import replace
+
+            from .failure_observation import observe_terminal_run
+
+            finished_runs = [
+                replace(
+                    run,
+                    terminal_details=await observe_terminal_run(
+                        self.graphql, run, app_prefixes=self.failure_app_prefixes,
+                    ),
+                )
+                for run in finished_runs
+            ]
 
         started = time.perf_counter()
         try:
