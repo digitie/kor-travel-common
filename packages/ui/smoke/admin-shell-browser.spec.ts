@@ -99,3 +99,30 @@ test("메뉴를 닫는 즉시 넓혀도 본문과 데스크톱 메뉴가 활성�
   await page.getByRole("button", { name: "메뉴 접기" }).click();
   await expect(page.locator('[data-slot="admin-shell-rail"]')).toHaveAttribute("data-collapsed", "true");
 });
+
+test("운영 개요의 단일 앱 표시, 검색, 레일·서랍과 좁은 표", async ({ page }) => {
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto("/ops-dashboard");
+    const nav = page.getByRole("navigation", { name: "운영 콘솔 메뉴" });
+    const trigger = page.locator('[data-slot="admin-shell-menu-button"]');
+    if (width < 1024) await trigger.click();
+    await expect(nav.locator('a[aria-current="page"]')).toHaveText("운영 개요");
+    await expect(nav.getByRole("link", { name: "실패 알림, 미확인 3건" })).toBeVisible();
+    if (width < 1024) {
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+    await expect(page.getByRole("group", { name: "앱 범위" })).toHaveCount(0);
+    const table = page.getByRole("table", { name: "지금 실행 중" });
+    await expect(table.getByRole("row")).toHaveCount(2);
+    const input = page.getByRole("searchbox");
+    await input.fill("다른 작업");
+    await input.press("Enter");
+    await expect(table).toHaveCount(0);
+    await input.fill("");
+    await input.press("Enter");
+    await expect(table).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

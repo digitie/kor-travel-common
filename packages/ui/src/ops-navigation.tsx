@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { sanitizeLocalPath } from "./navigation.js";
+import { COLLECTION_PIPELINE_TITLE } from "./collection-pipeline.js";
+import type { AppMenuGroup, AppMenuLinkItem } from "./app-menu.js";
 import type { ComponentType, ReactNode } from "react";
 
 /** docs/architecture/ops-console.md §3.1 순서. 상세 화면은 부모 항목을 선택한다. */
 export const OPS_NAV_ITEMS = [
-  { view: "overview", label: "운영 개요", capability: "overview" },
-  { view: "dagster", label: "Dagster 카탈로그", capability: "dagster" },
-  { view: "failures", label: "실패 알림", capability: "failures" },
-  { view: "schedules", label: "스케줄·센서", capability: "dagster" },
-  { view: "datasets", label: "데이터셋 신선도", capability: "datasets" },
-  { view: "resources", label: "자원·실시간 지표", capability: "resources" },
-  { view: "calls", label: "API 호출", capability: "calls" },
-  { view: "logs", label: "로그", capability: "logs" },
+  { group: "pipeline", view: "overview", label: "운영 개요", capability: "overview" },
+  { group: "pipeline", view: "dagster", label: "Dagster 카탈로그", capability: "dagster" },
+  { group: "pipeline", view: "failures", label: "실패 알림", capability: "failures" },
+  { group: "pipeline", view: "schedules", label: "스케줄·센서", capability: "dagster" },
+  { group: "pipeline", view: "datasets", label: "데이터셋 신선도", capability: "datasets" },
+  { group: "pipeline", view: "resources", label: "자원·실시간 지표", capability: "resources" },
+  { group: "monitoring", view: "calls", label: "API 호출", capability: "calls" },
+  { group: "monitoring", view: "logs", label: "로그·요청 타임라인", capability: "logs" },
 ] as const;
 
 export type OpsNavView = (typeof OPS_NAV_ITEMS)[number]["view"];
@@ -58,4 +61,79 @@ export function OpsNavigation({ capabilities, active, hrefFor, extensions = [], 
       ))}
     </nav>
   );
+}
+
+export type OpsMenuRoutes = Partial<Record<OpsNavView, string>>;
+
+function routeKey(href: string) {
+  if (!href || sanitizeLocalPath(href) !== href) return null;
+  const url = new URL(href, "https://local.invalid");
+  const keys = Array.from(url.searchParams.keys());
+  if (new Set(keys).size !== keys.length) return null;
+  url.searchParams.sort();
+  return JSON.stringify([url.pathname.replace(/\/+$/, "") || "/", url.search]);
+}
+
+/** 권한과 경로가 모두 있는 화면만 표시한다. 확장 링크도 앱에서 권한을 확인한 뒤 넘긴다. */
+export function opsMenuGroups({ capabilities, routes, extensions = [], failureCount, icons }: {
+  capabilities: readonly string[];
+  routes: OpsMenuRoutes;
+  extensions?: readonly AppMenuLinkItem[];
+  /** 조회 권한이 있는 미확인 실패 건수. 결측과 0은 배지를 붙이지 않는다. */
+  failureCount?: number | null;
+  icons?: Partial<Record<OpsNavView, ReactNode>>;
+}): AppMenuGroup[] {
+  const pipeline: AppMenuLinkItem[] = [];
+  const monitoring: AppMenuLinkItem[] = [];
+  const seen = new Set<string>();
+  for (const { group, view, label, capability } of OPS_NAV_ITEMS) {
+    const href = routes[view];
+    if (!capabilities.includes(capability) || !href) continue;
+    const key = routeKey(href);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const items = group === "pipeline" ? pipeline : monitoring;
+    items.push({
+      id: "ops-" + view, href, label, exact: view === "overview", icon: icons?.[view],
+      alertCount: view === "failures" ? failureCount ?? undefined : undefined,
+    });
+  }
+  const ids = new Set<string>();
+  const extra = extensions.filter(item => {
+    const key = routeKey(item.href);
+    if (!key || seen.has(key) || !item.id.trim() || item.id.startsWith("ops-") || ids.has(item.id)) return false;
+    ids.add(item.id);
+    seen.add(key);
+    return true;
+  });
+  return [
+    { id: "ops-pipeline", label: COLLECTION_PIPELINE_TITLE, items: pipeline },
+    { id: "ops-monitoring", label: "모니터링", items: monitoring },
+    { id: "ops-extensions", label: "앱 확장 칸", items: extra },
+  ].filter(group => group.items.length > 0);
+}
+
+/** 현재 주소의 경로와 필수 쿼리를 함께 비교한다. 별도 상세 경로는 허용된 부모에만 연결한다. */
+export function activeOpsMenuId(groups: readonly AppMenuGroup[], location: string,
+  details: Partial<Record<OpsNavView, readonly string[]>> = {}): string | null {
+  if (!routeKey(location)) return null;
+  const current = new URL(location, "https://local.invalid");
+  let best: { id: string; length: number; query: number } | undefined;
+  for (const group of groups) for (const item of group.items) {
+    if (!item.href || item.disabled) continue;
+    const view = OPS_NAV_ITEMS.find(entry => "ops-" + entry.view === item.id)?.view;
+    for (const route of [item.href, ...(view ? details[view] ?? [] : [])]) {
+      if (!routeKey(route)) continue;
+      const target = new URL(route, current.origin);
+      const path = target.pathname.replace(/\/+$/, "") || "/";
+      const here = current.pathname.replace(/\/+$/, "") || "/";
+      if (current.origin !== target.origin || (here !== path && (item.exact || !here.startsWith(path + "/")))) continue;
+      const query = target.searchParams.size;
+      if (Array.from(target.searchParams).some(([k, v]) => current.searchParams.get(k) !== v)) continue;
+      if (!best || path.length > best.length || (path.length === best.length && query > best.query)) {
+        best = { id: item.id, length: path.length, query };
+      }
+    }
+  }
+  return best?.id ?? null;
 }
