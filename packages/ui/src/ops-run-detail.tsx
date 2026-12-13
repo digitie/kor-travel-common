@@ -113,7 +113,11 @@ export const OPS_STALL_ESTIMATE_LABELS: Readonly<Record<string, string>> = {
 };
 
 const CONFIDENCE_LABELS: Readonly<Record<string, string>> = { high: "높음", medium: "보통", low: "낮음" };
-const STALL_BASIS_LABELS: Readonly<Record<string, string>> = { max_runtime: "최대 실행 시간 기준", no_events: "무이벤트 기준" };
+const STALL_BASIS_LABELS: Readonly<Record<string, string>> = {
+  max_runtime: "최대 실행 시간 기준",
+  no_events: "무이벤트 기준",
+  default_threshold: "기본 실행 경과 시간 기준",
+};
 const CHAIN_LEVEL_LABELS: Readonly<Record<OpsFailureChainLink["level"], string>> = {
   run: "실행", step: "step", exception: "예외", upstream: "상위 호출",
 };
