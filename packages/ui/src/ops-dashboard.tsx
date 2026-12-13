@@ -67,7 +67,7 @@ function cpu(value?: number | null) {
 
 function JobName({ job, detail }: { job: Job; detail?: string | null }) {
   const href = opsSafeHref(job.href);
-  return href ? <a className={link} href={href}>{job.job}{detail && <span className="sr-only"> · {redactText(detail)}</span>}</a> : job.job;
+  return href ? <a className={link} href={href} aria-label={detail ? job.job + " · " + redactText(detail) : undefined}>{job.job}</a> : job.job;
 }
 
 function GridTable({ label, columns, children, count }: {
