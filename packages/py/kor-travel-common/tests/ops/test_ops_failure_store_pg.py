@@ -176,6 +176,14 @@ async def test_claim_lease_retry_cap_and_role_separation(failures):
         assert (
             await conn.execute(text(f"SELECT status, error_code, next_attempt_at FROM {table}"))
         ).one() == ("failed", "DELIVERY_LEASE_EXPIRED", None)
+        assert (
+            await conn.execute(
+                text(
+                    f"SELECT data #>> '{{delivery,error_code}}' FROM {cfg.q('ops_event')} "
+                    "WHERE topic = 'failure.signature' ORDER BY seq DESC LIMIT 1"
+                )
+            )
+        ).scalar_one() == "DELIVERY_LEASE_EXPIRED"
     with pytest.raises(ProgrammingError, match="permission denied"):
         await _exec_all(ledger.app, [f"DELETE FROM {table}"])
     with pytest.raises(ProgrammingError, match="permission denied"):
@@ -185,7 +193,44 @@ async def test_claim_lease_retry_cap_and_role_separation(failures):
     async with ledger.app.connect() as conn:
         assert (
             await conn.execute(text(f"SELECT count(*) FROM {cfg.q('ops_event')}"))
-        ).scalar_one() == 1
+        ).scalar_one() == 3
+
+
+async def test_older_failure_after_two_successes_stays_resolved(failures):
+    ledger, cfg, _ = failures
+    now = time.time()
+    first = replace(_observation(), sample_message="sample" + chr(0) + " value")
+    await _record(ledger, cfg, _run("first-null", now - 4), first)
+    await _record(ledger, cfg, _run("success-first", now - 3, "SUCCESS"))
+    await _record(ledger, cfg, _run("success-latest", now - 1, "SUCCESS"))
+    await _record(ledger, cfg, _run("late-failure", now - 2), _observation())
+    async with ledger.app.connect() as conn:
+        assert (
+            await conn.execute(
+                text(f"SELECT state, count_total FROM {cfg.q('ops_failure_signature')}")
+            )
+        ).one() == ("resolved", 2)
+        assert (
+            await conn.execute(text(f"SELECT run_id FROM {cfg.q('ops_alert_delivery')}"))
+        ).scalars().all() == ["first-null"]
+
+
+async def test_locked_expired_alert_does_not_block_another_signature(failures):
+    ledger, cfg, _ = failures
+    now = time.time()
+    await _record(ledger, cfg, _run("held", now), _observation())
+    await _record(ledger, cfg, _run("available", now, job="other"), _observation(job="other"))
+    delivery = cfg.q("ops_alert_delivery")
+    await _exec_all(
+        ledger.admin,
+        [f"UPDATE {delivery} SET attempts = 5, next_attempt_at = now() WHERE run_id = 'held'"],
+    )
+    async with ledger.app.begin() as held:
+        await held.execute(text(f"SELECT 1 FROM {delivery} WHERE run_id = 'held' FOR UPDATE"))
+        async with ledger.app.begin() as other:
+            await other.exec_driver_sql("SET LOCAL lock_timeout = '100ms'")
+            [claim] = await claim_alerts(other, cfg)
+            assert claim.run_id == "available"
 
 
 def test_failure_store_rejects_shared_role():

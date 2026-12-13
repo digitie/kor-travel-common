@@ -33,6 +33,7 @@ def failure_store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     s = cfg.schema
     summary, groups, occurrences, deliveries = (cfg.q(table) for table in FAILURE_TABLES)
     statements = [
+        f"ALTER TABLE {cfg.q('ops_bridge_run')} ADD COLUMN failure_hint jsonb",
         f"""CREATE TABLE {summary} (
   run_id text PRIMARY KEY,
   job_key text NOT NULL,
@@ -122,7 +123,10 @@ def failure_store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
 
 def failure_store_downgrade_sql(cfg: LedgerConfig) -> list[str]:
     """기존 원장과 P0b 저장소는 유지한다."""
-    return [f"DROP TABLE IF EXISTS {cfg.q(table)}" for table in reversed(FAILURE_TABLES)]
+    return [
+        *(f"DROP TABLE IF EXISTS {cfg.q(table)}" for table in reversed(FAILURE_TABLES)),
+        f"ALTER TABLE {cfg.q('ops_bridge_run')} DROP COLUMN IF EXISTS failure_hint",
+    ]
 
 
 @dataclass(frozen=True)
@@ -132,6 +136,10 @@ class FailureObservation:
     components: FailureComponents
     sample_message: str | None = None
     canceled_by_max_runtime: bool = False
+
+
+def _safe_text(value: str, size: int) -> str:
+    return " ".join(redact_text(value.replace(chr(0), "")).split())[:size]
 
 
 async def record_run_finished(
@@ -191,7 +199,7 @@ async def record_run_finished(
                 "job_key": run.job_key,
                 "status": run.status,
                 "trigger_kind": trigger_kind,
-                "trigger_name": trigger_name,
+                "trigger_name": _safe_text(trigger_name, 256) if trigger_name else None,
                 "started": started,
                 "ended": occurred_at,
                 "duration": duration,
@@ -228,17 +236,16 @@ async def _record_failure(
         if prefix != "CANCELED"
         else ("canceled_max_runtime" if failure.canceled_by_max_runtime else "canceled_manual")
     )
-    sample = (
-        " ".join(redact_text(failure.sample_message).split())[:300]
-        if failure.sample_message
-        else None
-    )
+    sample = _safe_text(failure.sample_message, 300) if failure.sample_message else None
+    safe_components = {
+        key: value.replace(chr(0), "") for key, value in asdict(failure.components).items()
+    }
     values = {
         "signature": signature,
         "kind": kind,
         "run_id": run.run_id,
         "job_key": run.job_key,
-        "components": json.dumps(redact_value(asdict(failure.components))),
+        "components": json.dumps(redact_value(safe_components)),
         "at": at,
         "sample": sample,
     }
@@ -284,12 +291,16 @@ async def _record_failure(
     )
 
     newest = at >= previous.last_seen_at
-    reopening = newest and (
-        (
-            previous.state == "resolved"
-            and (previous.resolved_at is None or at > previous.resolved_at)
+    reopening = (
+        newest
+        and resolved_at is None
+        and (
+            (
+                previous.state == "resolved"
+                and (previous.resolved_at is None or at > previous.resolved_at)
+            )
+            or (previous.state == "muted" and previous.mute_until <= at)
         )
-        or (previous.state == "muted" and previous.mute_until <= at)
     )
     state = "open" if reopening else previous.state
     now = datetime.now(UTC)
@@ -304,9 +315,8 @@ async def _record_failure(
             or now >= previous.last_alert_at + timedelta(hours=1)
         )
     )
-    data = (
-        await conn.execute(
-            text(f"""UPDATE {groups} SET
+    await conn.execute(
+        text(f"""UPDATE {groups} SET
               first_seen_at = LEAST(first_seen_at, :at), last_seen_at = GREATEST(last_seen_at, :at),
               count_total = count_total + :increment,
               last_run_id = CASE WHEN :newest THEN :run_id ELSE last_run_id END,
@@ -315,18 +325,17 @@ async def _record_failure(
               state = :state, mute_until = CASE WHEN :reopening THEN NULL ELSE mute_until END,
               resolved_at = CASE WHEN :reopening THEN NULL ELSE resolved_at END,
               last_alert_at = CASE WHEN :should_alert THEN :now ELSE last_alert_at END
-              WHERE signature = :signature RETURNING count_total, last_seen_at"""),
-            {
-                **values,
-                "increment": 0 if new_signature else 1,
-                "newest": newest,
-                "state": state,
-                "reopening": reopening,
-                "should_alert": should_alert,
-                "now": now,
-            },
-        )
-    ).one()
+              WHERE signature = :signature"""),
+        {
+            **values,
+            "increment": 0 if new_signature else 1,
+            "newest": newest,
+            "state": state,
+            "reopening": reopening,
+            "should_alert": should_alert,
+            "now": now,
+        },
+    )
     if should_alert:
         await conn.execute(
             text(f"""INSERT INTO {deliveries}
@@ -334,7 +343,7 @@ async def _record_failure(
               VALUES (:signature, :run_id, :job_key, 'telegram', 'pending', :now)"""),
             {"signature": signature, "run_id": run.run_id, "job_key": run.job_key, "now": now},
         )
-    await _emit_signature(conn, cfg, signature, state, data.count_total, data.last_seen_at)
+    await _emit_signature(conn, cfg, signature)
 
 
 async def _resolve_failures(
@@ -351,24 +360,36 @@ async def _resolve_failures(
             text(f"""UPDATE {groups} SET state = 'resolved', resolved_at = :at, mute_until = NULL
               WHERE job_key = :job_key AND kind <> 'infra' AND state <> 'resolved'
                 AND last_seen_at < :at
-              RETURNING signature, count_total, last_seen_at"""),
+              RETURNING signature"""),
             {"job_key": job_key, "at": at},
         )
     ).all()
     for row in rows:
-        await _emit_signature(
-            conn, cfg, row.signature, "resolved", row.count_total, row.last_seen_at
-        )
+        await _emit_signature(conn, cfg, row.signature)
 
 
 async def _emit_signature(
     conn: AsyncConnection,
     cfg: LedgerConfig,
     signature: str,
-    state: str,
-    count: int,
-    at: datetime,
 ) -> None:
+    from sqlalchemy import text
+
+    groups, deliveries = (cfg.q(name) for name in ("ops_failure_signature", "ops_alert_delivery"))
+    row = (
+        await conn.execute(
+            text(f"""SELECT g.state, g.count_total, g.last_seen_at,
+                            d.channel, d.status, d.error_code, d.at
+                     FROM {groups} AS g LEFT JOIN LATERAL (
+                         SELECT channel, status, error_code, COALESCE(sent_at, created_at) AS at
+                         FROM {deliveries} WHERE signature = g.signature
+                         ORDER BY created_at DESC, run_id DESC LIMIT 1
+                     ) AS d ON true WHERE g.signature = :signature"""),
+            {"signature": signature},
+        )
+    ).one_or_none()
+    if row is None:
+        return
     await emit_event(
         conn,
         cfg.schema,
@@ -377,8 +398,16 @@ async def _emit_signature(
         kind="failure.signature.updated",
         data={
             "signature": signature,
-            "state": state,
-            "count_total": count,
-            "last_seen_at": at.isoformat(),
+            "state": row.state,
+            "count_total": row.count_total,
+            "last_seen_at": row.last_seen_at.isoformat(),
+            "delivery": {
+                "channel": row.channel,
+                "status": row.status,
+                "at": row.at.isoformat(),
+                "error_code": row.error_code,
+            }
+            if row.channel
+            else None,
         },
     )

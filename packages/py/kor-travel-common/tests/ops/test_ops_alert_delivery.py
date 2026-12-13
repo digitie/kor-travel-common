@@ -52,3 +52,14 @@ async def test_telegram_rejects_redirect_and_never_logs_body():
         assert await live.send(alert) == "TELEGRAM_HTTP_302"
         disabled = TelegramAlerter(client, app="concierge", bot_key="", chat_id="")
         assert await disabled.send(alert) == "TELEGRAM_DISABLED"
+
+
+@pytest.mark.anyio
+async def test_telegram_never_passes_bot_path_to_request_hooks():
+    async def reject(_):
+        pytest.fail("Telegram URL이 요청 hook에 전달되었습니다.")
+
+    async with httpx.AsyncClient(event_hooks={"request": [reject]}) as client:
+        alert = ClaimedAlert("v1:abc", "r", "job", 1)
+        alerter = TelegramAlerter(client, app="concierge", bot_key="1:" + "a" * 30, chat_id="-123")
+        assert await alerter.send(alert) == "TELEGRAM_CLIENT_HOOKS"

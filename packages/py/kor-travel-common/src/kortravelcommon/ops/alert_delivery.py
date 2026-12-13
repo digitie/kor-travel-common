@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .events import LedgerConfig
+from .failure_store import _emit_signature
 from .redaction import redact_text
 
 if TYPE_CHECKING:
@@ -37,11 +38,23 @@ async def claim_alerts(
     if type(limit) is not int or not 1 <= limit <= 32:
         raise ValueError("경보 예약 한도는 1~32여야 합니다.")
     delivery = cfg.q("ops_alert_delivery")
-    await conn.execute(
-        text(f"""UPDATE {delivery}
+    expired = await conn.execute(
+        text(f"""WITH due AS (
+            SELECT signature, run_id, channel
+            FROM {delivery}
+            WHERE status = 'pending' AND attempts = 5 AND next_attempt_at <= now()
+            ORDER BY next_attempt_at, created_at, signature, run_id
+            LIMIT :limit FOR UPDATE SKIP LOCKED
+          )
+          UPDATE {delivery} AS d
           SET status = 'failed', error_code = 'DELIVERY_LEASE_EXPIRED', next_attempt_at = NULL
-          WHERE status = 'pending' AND attempts = 5 AND next_attempt_at <= now()""")
+          FROM due
+          WHERE (d.signature, d.run_id, d.channel) = (due.signature, due.run_id, due.channel)
+          RETURNING d.signature"""),
+        {"limit": limit},
     )
+    for signature in set(expired.scalars()):
+        await _emit_signature(conn, cfg, signature)
     result = await conn.execute(
         text(f"""WITH due AS (
             SELECT signature, run_id, channel
@@ -93,7 +106,10 @@ async def finish_alert(
             "attempt": alert.attempt,
         },
     )
-    return result.rowcount == 1
+    if result.rowcount != 1:
+        return False
+    await _emit_signature(conn, cfg, alert.signature)
+    return True
 
 
 class _TelegramPathFilter(logging.Filter):
@@ -113,7 +129,7 @@ _TELEGRAM_PATH_FILTER = _TelegramPathFilter()
 
 
 class TelegramAlerter:
-    """주입한 HTTP 클라이언트로 평문 서명 알림을 보낸다. 비밀과 오류 원문은 기록하지 않는다."""
+    """hook 없는 전용 HTTP 클라이언트와 신뢰할 수 있는 transport로 Telegram에 연결한다."""
 
     def __init__(
         self,
@@ -142,6 +158,8 @@ class TelegramAlerter:
 
         if not self.enabled:
             return "TELEGRAM_DISABLED"
+        if self._client.event_hooks.get("request") or self._client.event_hooks.get("response"):
+            return "TELEGRAM_CLIENT_HOOKS"
         label = " ".join(redact_text(alert.job_key).split())[:150]
         signature = " ".join(redact_text(alert.signature).split())[:120]
         try:

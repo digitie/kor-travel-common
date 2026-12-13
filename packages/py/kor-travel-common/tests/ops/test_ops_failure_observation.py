@@ -91,3 +91,29 @@ async def test_max_runtime_and_scope_validation():
     success = await observe_terminal_run(graphql, run("SUCCESS"))
     assert success.trigger_kind == "schedule"
     assert success.failure is None and graphql.calls[0]["includeEvents"] is False
+
+
+@pytest.mark.anyio
+async def test_structured_cause_metadata_disambiguates_signature():
+    event = {
+        "__typename": "ExecutionStepFailureEvent",
+        "stepKey": "fetch",
+        "failureMetadata": {
+            "metadataEntries": [
+                {"label": "ops.error_class", "text": "store.errors.UniqueViolation"},
+                {"label": "ops.sqlstate", "text": "23505"},
+                {"label": "ops.upstream_target", "text": "partner"},
+                {"label": "ops.upstream_status", "text": "409"},
+                {"label": "ops.upstream_result_code", "text": "Bearer synthetic-secret"},
+            ]
+        },
+    }
+    detail = await observe_terminal_run(
+        GraphQL({"events": [event], "hasMore": False}),
+        run("FAILURE"),
+    )
+    assert detail.failure is not None
+    signature = detail.failure.components
+    assert signature.root_error_class == "store.errors.UniqueViolation"
+    assert signature.sqlstate == "23505"
+    assert signature.upstream == "partner:4xx"
