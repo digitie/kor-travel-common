@@ -105,9 +105,35 @@ export type OpsCodeLocation = {
   updated_at: string | null;
 };
 
+export type OpsConcurrency = {
+  active: number;
+  key: string;
+  pending_steps: number;
+  slots: number | null;
+};
+
+export type OpsContainer = {
+  cpu_pct: number | null;
+  health: string | null;
+  host: string;
+  mem_bytes: number | null;
+  mem_limit_bytes: number | null;
+  name: string;
+  net_rx_bps: number | null;
+  net_tx_bps: number | null;
+  state: string | null;
+};
+
 /** `GET {ops}/dagster/catalog`의 `data`. */
 export type OpsDagsterCatalog = {
   locations: Array<OpsCodeLocation>;
+};
+
+export type OpsDatabase = {
+  dead_tuple_top: Array<OpsDeadTuples>;
+  lock_waits: number;
+  long_transactions: Array<OpsTransaction>;
+  size_bytes: number;
 };
 
 export type OpsDatasetActual = {
@@ -153,6 +179,12 @@ export type OpsDatasetPolicy = {
   sla_ms: number | null;
 };
 
+export type OpsDeadTuples = {
+  last_autovacuum: string | null;
+  n_dead_tup: number;
+  table: string;
+};
+
 /**
  * 의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
  *
@@ -164,6 +196,12 @@ export type OpsDependencyStatus = {
   name: string;
   reason?: string | null;
   status: "ok" | "stale" | "unavailable";
+};
+
+export type OpsDisk = {
+  mount: string;
+  total_bytes: number | null;
+  used_bytes: number | null;
 };
 
 export type OpsFailureAck = {
@@ -251,6 +289,18 @@ export type OpsHelloMessage = {
   server_time: string;
   topics_allowed: Array<string>;
   type?: "hello";
+};
+
+export type OpsHost = {
+  cpu_pct: number | null;
+  disks: Array<OpsDisk> | null;
+  host: string;
+  load1: number | null;
+  mem_total_bytes: number | null;
+  mem_used_bytes: number | null;
+  psi: OpsPressure | null;
+  sampled_at: string;
+  source?: "prometheus";
 };
 
 /**
@@ -548,6 +598,18 @@ export type OpsPongMessage = {
   type?: "pong";
 };
 
+/** 커널의 10초 이동평균과 수집기 누적 초의 2분 변화율을 구분한다. */
+export type OpsPressure = {
+  cpu_some_avg10?: number | null;
+  cpu_some_pct_2m?: number | null;
+  io_full_avg10?: number | null;
+  io_full_pct_2m?: number | null;
+  io_some_avg10?: number | null;
+  io_some_pct_2m?: number | null;
+  mem_some_avg10?: number | null;
+  mem_some_pct_2m?: number | null;
+};
+
 /** M3 problem+json + 운영 확장 멤버 `result`·`action_id`(§4.9). */
 export type OpsProblem = {
   action_id?: string | null;
@@ -582,6 +644,16 @@ export type OpsResetMessage = {
   reason: "window_exceeded" | "backpressure";
   sub_id: string;
   type?: "reset";
+};
+
+/** GET {ops}/resources의 data. 제공하는 원천은 meta.sources에 선언한다. */
+export type OpsResources = {
+  concurrency: Array<OpsConcurrency> | null;
+  containers: Array<OpsContainer> | null;
+  db: OpsDatabase | null;
+  hosts: Array<OpsHost> | null;
+  run_queue: OpsRunQueue | null;
+  valkey: OpsValkey | null;
 };
 
 export type OpsRun = {
@@ -650,6 +722,12 @@ export type OpsRunProcess = {
   container: string | null;
   host: string | null;
   pid: number | null;
+};
+
+export type OpsRunQueue = {
+  in_progress: number | null;
+  max_concurrent: number | null;
+  queued: number | null;
 };
 
 /** 실행 상세의 정체 요약. 원인 추정은 `GET .../stall`(`OpsStallEstimate`). */
@@ -826,6 +904,14 @@ export type OpsTimelineItem = {
   summary: string;
 };
 
+export type OpsTransaction = {
+  application_name: string | null;
+  pid: number;
+  query_fingerprint: string | null;
+  state: string | null;
+  xact_age_ms: number;
+};
+
 export type OpsTriggerCount = {
   count: number;
   kind: string;
@@ -835,4 +921,9 @@ export type OpsUnsubscribeMessage = {
   id: string;
   sub_ids: Array<string>;
   type: "unsubscribe";
+};
+
+export type OpsValkey = {
+  connected_clients: number | null;
+  used_memory: number | null;
 };

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import type { OpsResources } from "../src/ops-contract.gen";
+import { ResourceBoard } from "../src/ops-resource-board";
+
+const at = "2026-12-13T13:20:00+09:00";
+const data: OpsResources = {
+  hosts: [{
+    host: "node", cpu_pct: 0, load1: null, mem_used_bytes: 6000, mem_total_bytes: 8000,
+    disks: [{ mount: "/", total_bytes: 10000, used_bytes: 4000 }],
+    psi: { io_full_pct_2m: 7.4 }, sampled_at: at, source: "prometheus",
+  }],
+  containers: [{
+    host: "node", name: "worker", cpu_pct: 140, mem_bytes: null, mem_limit_bytes: null,
+    net_rx_bps: 0, net_tx_bps: null, state: null, health: null,
+  }],
+  db: { lock_waits: 0, long_transactions: [], dead_tuple_top: [], size_bytes: 3000000 },
+  concurrency: [], run_queue: null, valkey: null,
+};
+
+it("관측된 0과 미수집 값을 구분하고 컨테이너의 여러 코어 사용량을 유지한다", () => {
+  render(<ResourceBoard data={data} />);
+  expect(screen.getByText("0.0%")).toBeTruthy();
+  expect(screen.getByText("140.0%")).toBeTruthy();
+  expect(screen.getByText("7.4%")).toBeTruthy();
+  expect(screen.getByText(/PSI · 2분/)).toBeTruthy();
+  expect(screen.getByLabelText("node 디스크 /").getAttribute("value")).toBe("0.4");
+  expect(screen.getByText("등록된 풀이 없습니다.")).toBeTruthy();
+  expect(screen.queryByText("Valkey")).toBeNull();
+});
+
+it("장애 원천의 이전 수치는 숨기고 나머지 원천은 표시한다", () => {
+  render(<ResourceBoard data={data} meta={{ request_id: "r", duration_ms: 2, sources: [
+    { name: "prometheus", status: "unavailable", checked_at: at },
+    { name: "valkey", status: "unavailable", checked_at: at },
+    { name: "dagster", status: "unavailable", checked_at: at },
+  ] }} />);
+  expect(screen.getByText("호스트 확인 불가")).toBeTruthy();
+  expect(screen.queryByText("140.0%")).toBeNull();
+  expect(screen.getByText("3.0 MB")).toBeTruthy();
+  expect(screen.queryByText("등록된 풀이 없습니다.")).toBeNull();
+  expect(screen.getByText("Valkey")).toBeTruthy();
+});
+
+it("다시 읽기 실패 때는 오래된 사용량 대신 재시도 동작을 보여 준다", () => {
+  const retry = vi.fn();
+  render(<ResourceBoard data={data} error="갱신 실패" onRetry={retry} />);
+  expect(screen.queryByText("140.0%")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  expect(retry).toHaveBeenCalledOnce();
+});
