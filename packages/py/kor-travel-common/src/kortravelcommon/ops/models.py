@@ -905,6 +905,114 @@ class OpsOverviewRun(_Model):
     elapsed_ms: DurationMs | None
 
 
+# 자원 화면(§4.7). 원천 장애는 null, 확인한 빈 결과는 빈 목록이다.
+Metric = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Count = Annotated[int, Field(ge=0)]
+
+
+class OpsDisk(_Model):
+    avail_bytes: Count | None = None
+    mount: str
+    used_bytes: Count | None
+    total_bytes: Count | None
+
+
+class OpsPressure(_Model):
+    """커널의 10초 이동평균과 수집기 누적 초의 2분 변화율을 구분한다."""
+
+    cpu_some_avg10: Metric | None = None
+    mem_some_avg10: Metric | None = None
+    io_some_avg10: Metric | None = None
+    io_full_avg10: Metric | None = None
+    cpu_some_pct_2m: Metric | None = None
+    mem_some_pct_2m: Metric | None = None
+    io_some_pct_2m: Metric | None = None
+    io_full_pct_2m: Metric | None = None
+
+
+class OpsHost(_Model):
+    host: str
+    cpu_pct: Metric | None
+    load1: Metric | None
+    mem_used_bytes: Count | None
+    mem_total_bytes: Count | None
+    psi: OpsPressure | None
+    disks: list[OpsDisk] | None
+    sampled_at: Instant
+    source: Literal["prometheus"] = "prometheus"
+
+
+class OpsContainer(_Model):
+    sampled: bool = True
+    shared_network: bool = False
+    name: str
+    host: str
+    cpu_pct: Metric | None
+    mem_bytes: Count | None
+    mem_limit_bytes: Count | None
+    net_rx_bps: Metric | None
+    net_tx_bps: Metric | None
+    state: str | None
+    health: str | None
+
+
+ResourceScope = Literal["app", "instance", "unknown"]
+
+
+class OpsConcurrency(_Model):
+    scope: ResourceScope = "unknown"
+    kind: Literal["pool", "tag", "unknown"] = "unknown"
+    key: str
+    slots: Count | None
+    active: Count
+    pending_steps: Count
+
+
+class OpsRunQueue(_Model):
+    counts_scope: ResourceScope = "unknown"
+    limit_scope: ResourceScope = "unknown"
+    queued: Count | None
+    in_progress: Count | None
+    max_concurrent: Count | None
+
+
+class OpsTransaction(_Model):
+    pid: Count
+    xact_age_ms: Count
+    state: str | None
+    application_name: str | None
+    query_fingerprint: str | None
+
+
+class OpsDeadTuples(_Model):
+    table: str
+    n_dead_tup: Count
+    last_autovacuum: Instant | None
+
+
+class OpsDatabase(_Model):
+    long_transactions: list[OpsTransaction]
+    lock_waits: Count = Field(description="현재 DB에서 잠금을 기다리는 고유 세션 수")
+    dead_tuple_top: list[OpsDeadTuples]
+    size_bytes: Count
+
+
+class OpsValkey(_Model):
+    used_memory: Count | None
+    connected_clients: Count | None
+
+
+class OpsResources(_Model):
+    """GET {ops}/resources의 data. 제공하는 원천은 meta.sources에 선언한다."""
+
+    hosts: list[OpsHost] | None
+    containers: list[OpsContainer] | None
+    concurrency: list[OpsConcurrency] | None
+    run_queue: OpsRunQueue | None
+    db: OpsDatabase | None
+    valkey: OpsValkey | None
+
+
 class OpsOverviewHost(_Model):
     host: str
     cpu_pct: float | None
@@ -1025,6 +1133,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsJobDetail,
     OpsRunListItem,
     OpsOverviewData,
+    OpsResources,
 )
 
 

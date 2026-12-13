@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-13 | 코드 FULL | [운영 콘솔 자원 화면](adversarial/2026-12-13-resources.md), ee97809 → 8431295 | A 지표 수집 / B 화면과 계약 | 변경 요청 → GO |
 | 2026-12-13 | 코드 FULL | [dev12 버전 정책](adversarial/2026-12-13-dev12.md), d99322d | A 패키지 무결성 / B 소비자 정책 | GO |
 | 2026-12-13 | 코드 FULL | [실패 집계 순서](adversarial/2026-12-13-ops-order.md), bf953b9 | A PostgreSQL / B 전달 계약 | GO |
 | 2026-12-13 | 코드 FULL·post-fix(T-325) | [실패 저장소](adversarial/2026-12-13-t325.md) e5161db → [수정](adversarial/2026-12-13-t325-post-fix.md) 5edf1a8 | A PostgreSQL / B Dagster·보안 | BLOCK → GO_WITH_FOLLOW_UP·PASS |
