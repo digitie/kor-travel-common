@@ -17,7 +17,7 @@ export const OPS_NAV_ITEMS = [
 export type OpsNavView = (typeof OPS_NAV_ITEMS)[number]["view"];
 
 export function opsNavLabel(view: OpsNavView): string {
-  return OPS_NAV_ITEMS.find(item => item.view === view)!.label;
+  return OPS_NAV_ITEMS.find(item => item.view === view)?.label ?? view;
 }
 
 export type OpsNavExtension = { href: string; label: string; active?: boolean };
