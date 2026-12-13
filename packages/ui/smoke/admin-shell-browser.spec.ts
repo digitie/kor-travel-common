@@ -86,3 +86,16 @@ test.describe("1280px 데스크톱 셸", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test("메뉴를 닫는 즉시 넓혀도 본문과 데스크톱 메뉴가 활성화된다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin-shell-contracts");
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator('[data-slot="admin-shell-drawer"]')).toHaveCount(0);
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.getByRole("button", { name: "메뉴 접기" }).click();
+  await expect(page.locator('[data-slot="admin-shell-rail"]')).toHaveAttribute("data-collapsed", "true");
+});
