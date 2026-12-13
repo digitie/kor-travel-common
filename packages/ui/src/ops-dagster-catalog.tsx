@@ -102,7 +102,7 @@ function LocationHeader({ location, actions, handlers }: {
   return (
     <li data-slot="dagster-catalog-location" data-location={location.name} className="grid gap-2 rounded-lg border border-kt-border p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-mono text-sm font-medium">{location.name}</h3>
+        <h3 className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]">{location.name}</h3>
         <LocationState location={location} />
         <span className="text-xs text-muted-foreground">갱신 <KstTime value={location.updated_at} relative /></span>
       </div>

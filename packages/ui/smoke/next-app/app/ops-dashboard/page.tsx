@@ -3,7 +3,7 @@
 "use client";
 import { Suspense, use, useState } from "react";
 import { AdminShell, AppMenu } from "@kor-travel/ui";
-import { OpsDashboard, opsMenuGroups, type OpsDashboardRun } from "@kor-travel/ui/ops";
+import { DagsterCatalog, OpsDashboard, opsMenuGroups, type OpsDashboardRun } from "@kor-travel/ui/ops";
 
 const at = "2026-12-12T01:42:00Z";
 const names = ["geo", "map", "transport", "weather", "PinVi"];
@@ -26,12 +26,12 @@ const runs: (OpsDashboardRun & { app: string })[] = ["주소 적재", "feature_p
   status: i === 3 ? { label: "정체 의심", tone: "warning" } : { label: "실행 중", tone: "info" },
 }));
 
-export default function OverviewExample(props: { searchParams: Promise<{ example?: string }> }) {
+export default function OverviewExample(props: { searchParams: Promise<{ example?: string; view?: string }> }) {
   return <Suspense fallback={null}><Example {...props} /></Suspense>;
 }
 
-function Example({ searchParams }: { searchParams: Promise<{ example?: string }> }) {
-  const { example } = use(searchParams);
+function Example({ searchParams }: { searchParams: Promise<{ example?: string; view?: string }> }) {
+  const { example, view } = use(searchParams);
   const scope = example && names.includes(example) ? example : "geo";
   const [query, setQuery] = useState("");
   const selected = (app: string) => scope === app;
@@ -40,6 +40,12 @@ function Example({ searchParams }: { searchParams: Promise<{ example?: string }>
     ...run, id: "failure-" + run.id, reason: i ? "원천 행 수 감소로 게시 보류" : "원천 응답 지연",
     repeats: i ? "1회" : "3회 / 6시간", status: { label: "확인 안 함", tone: "destructive" as const },
   }));
+  if (view === "dagster") return <AdminShell brand="운영 콘솔" title="Dagster 카탈로그" mainClassName="px-4 py-5">
+    <DagsterCatalog data={{ locations: [{
+      name: "example_location_".repeat(5), load_status: "LOADED", error_code: null, updated_at: at,
+      jobs: [], asset_count: 0, schedule_count: 0, sensor_count: 0, assets_stale: null,
+    }] }} />
+  </AdminShell>;
   return <AdminShell brand="운영 콘솔" title="운영 콘솔" description="검증용 예시 자료"
     mainClassName="bg-kt-surface-page px-4 py-5 lg:px-7"
     menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-overview" />}>
