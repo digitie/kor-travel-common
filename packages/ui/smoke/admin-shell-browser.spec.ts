@@ -100,7 +100,7 @@ test("메뉴를 닫는 즉시 넓혀도 본문과 데스크톱 메뉴가 활성�
   await expect(page.locator('[data-slot="admin-shell-rail"]')).toHaveAttribute("data-collapsed", "true");
 });
 
-test("운영 개요의 범위, 검색, 레일·서랍과 좁은 표", async ({ page }) => {
+test("운영 개요의 단일 앱 표시, 검색, 레일·서랍과 좁은 표", async ({ page }) => {
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
     await page.goto("/ops-dashboard");
@@ -113,7 +113,7 @@ test("운영 개요의 범위, 검색, 레일·서랍과 좁은 표", async ({ p
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
     }
-    await page.getByRole("button", { name: "geo", exact: true }).click();
+    await expect(page.getByRole("group", { name: "앱 범위" })).toHaveCount(0);
     const table = page.getByRole("table", { name: "지금 실행 중" });
     await expect(table.getByRole("row")).toHaveCount(2);
     const input = page.getByRole("searchbox");

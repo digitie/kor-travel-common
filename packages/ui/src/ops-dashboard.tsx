@@ -18,7 +18,7 @@ const metrics = [
 type Summary = Partial<Record<typeof metrics[number][0], {
   value: string | number | null; note?: string; lastGoodAt?: string; href?: string; warning?: boolean;
 }>>;
-type Job = { id: string; app: string; job: string; href?: string; at: string | null; status: OpsStatusEntry };
+type Job = { id: string; job: string; href?: string; at: string | null; status: OpsStatusEntry };
 export type OpsDashboardRun = Job & {
   elapsedMs: number | null; progress?: number | null; step?: string; cpuPct?: number | null; memoryBytes?: number | null;
 };
@@ -32,17 +32,14 @@ export type OpsDashboardApp = {
 export type OpsDashboardProps = {
   meta: OpsMeta;
   live?: OpsLiveState;
-  scope?: {
-    apps: readonly string[]; allowAll: boolean; value: string; snapshot: string; onChange: (value: string) => void;
-  };
-  lastSuccessAt?: Partial<Record<"runs" | "failures" | "apps" | "notices", string>>;
-  sources?: Partial<Record<keyof Summary | "runs" | "failures" | "apps" | "notices", readonly string[]>>;
+  lastSuccessAt?: Partial<Record<"runs" | "failures" | "app" | "notices", string>>;
+  sources?: Partial<Record<keyof Summary | "runs" | "failures" | "app" | "notices", readonly string[]>>;
   search?: { label: string; submit: (query: string) => void };
   summary: Summary;
   notices?: readonly string[];
   runs?: readonly OpsDashboardRun[] | null;
   failures?: readonly OpsDashboardFailure[] | null;
-  apps?: readonly OpsDashboardApp[] | null;
+  app?: OpsDashboardApp | null;
   failuresHref?: string;
   refreshLabel?: string;
   runLabel?: string;
@@ -90,20 +87,12 @@ function GridTable({ label, columns, children, count }: {
 
 /** 여러 원천의 지표가 있는 앱용. 기존 OpsOverview의 응답 계약과 데이터 소유권은 유지한다. */
 export function OpsDashboard(props: OpsDashboardProps) {
-  const { scope, search, meta, live, headingLevel = 2 } = props;
-  const names = [...new Set(scope?.apps ?? [])].filter(name => name && name !== "전체");
-  const options = scope?.allowAll && names.length > 1 ? ["전체", ...names] : names;
-  const pending = scope && (!options.includes(scope.value) || scope.snapshot !== scope.value);
+  const { search, meta, live, headingLevel = 2 } = props;
   const Title = headingLevel === 1 ? "h1" : "h2";
   return <div data-slot="ops-dashboard" className="grid min-w-0 grid-cols-1 gap-5 font-kt-sans text-kt-sm text-kt-text-primary tabular-nums [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-3">
       <Title className="text-[1.75rem] leading-tight font-extrabold">{opsNavLabel("overview")}</Title>
-      {scope && options.length > 1 && <div role="group" aria-label="앱 범위" className="flex min-w-0 flex-wrap gap-1.5">
-        {options.map(name => <button key={name} type="button" aria-pressed={scope.value === name}
-          onClick={() => scope.onChange(name)}
-          className="min-h-11 rounded-full border border-kt-control-line bg-kt-surface-card px-3 text-kt-xs font-semibold hover:border-kt-brand focus-visible:outline-2 focus-visible:outline-kt-focus aria-pressed:border-kt-brand aria-pressed:bg-kt-brand aria-pressed:text-kt-brand-foreground">{name}</button>)}
-      </div>}
-      {!pending && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
         {search && <form role="search" className="min-w-0 max-w-full" onSubmit={event => {
           event.preventDefault();
           search.submit(String(new FormData(event.currentTarget).get("query") ?? "").trim());
@@ -113,9 +102,9 @@ export function OpsDashboard(props: OpsDashboardProps) {
         </form>}
         {live && <OpsLiveBadge state={live} lastUpdatedAt={meta.generated_at} className="flex-wrap" />}
         {meta.generated_at && formatKst(meta.generated_at) && <span className={muted}>응답 {timestamp(meta.generated_at)} KST</span>}
-      </div>}
+      </div>
     </div>
-    {pending ? <p role="status">선택한 앱의 자료를 기다리고 있습니다.</p> : <Snapshot {...props} />}
+    <Snapshot {...props} />
   </div>;
 }
 
@@ -125,9 +114,9 @@ function Running({ Section, freshness, runs, refreshLabel, runLabel = "지금 �
   return <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-baseline gap-3"><Section className="text-kt-md font-bold">{runLabel}</Section>
         {refreshLabel && <span className={muted}>{refreshLabel}</span>}</div>
-      {freshness}<GridTable label={runLabel} columns={["앱", "job", "시작", "경과", "진행", "CPU", "메모리", "상태"]} count={runs?.length}>
+      {freshness}<GridTable label={runLabel} columns={["job", "시작", "경과", "진행", "CPU", "메모리", "상태"]} count={runs?.length}>
         {runs?.map(run => <tr key={run.id}>
-          <td>{run.app}</td><td className="max-w-64"><JobName job={run} /><div className={muted}>run {run.id}</div></td>
+          <td className="max-w-64"><JobName job={run} /><div className={muted}>run {run.id}</div></td>
           <td>{timestamp(run.at)}</td><td>{formatDurationMs(run.elapsedMs)}</td>
           <td className="min-w-40"><Meter label={run.job + " 진행률"} value={run.progress} /><span className={muted}>{run.step ? redactText(run.step) : null}</span></td>
           <td>{cpu(run.cpuPct)}</td><td>{formatBytes(run.memoryBytes)}</td><td><OpsToneBadge entry={run.status} /></td>
@@ -140,26 +129,26 @@ function Failures({ Section, freshness, failures, failuresHref, failureLabel = "
   return <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-baseline gap-3"><Section className="text-kt-md font-bold">{failureLabel}</Section>
         {opsSafeHref(failuresHref) && <a className={link} href={failuresHref}>실패 알림 전체 보기</a>}</div>
-      {freshness}<GridTable label={failureLabel} columns={["시각", "앱", "job", "원인", "같은 원인", "확인"]} count={failures?.length}>
+      {freshness}<GridTable label={failureLabel} columns={["시각", "job", "원인", "같은 원인", "확인"]} count={failures?.length}>
         {failures?.map(failure => <tr key={failure.id}>
-          <td>{timestamp(failure.at)}</td><td>{failure.app}</td><td className="max-w-60"><JobName job={failure} /></td>
+          <td>{timestamp(failure.at)}</td><td className="max-w-60"><JobName job={failure} /></td>
           <td>{failure.reason ? redactText(failure.reason) : "상세 원인 미제공"}</td><td>{failure.repeats ? redactText(failure.repeats) : "—"}</td><td><OpsToneBadge entry={failure.status} /></td>
         </tr>)}
       </GridTable>
     </section>;
 }
 
-function Apps({ Section, freshness, apps }: OpsDashboardProps & SectionProps) {
+function AppStatus({ Section, freshness, app }: OpsDashboardProps & SectionProps) {
   return <section className="grid min-w-0 grid-cols-1 gap-2">
-      <Section className="text-kt-md font-bold">앱별 상태</Section>{freshness}
+      <Section className="text-kt-md font-bold">앱 상태</Section>{freshness}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
-        {apps?.length ? apps.map(app => <div key={app.name} className={card}>
+        {app ? <div className={card}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1"><strong>{app.name}</strong><OpsToneBadge entry={app.status} /></div>
           <div className={muted}>{app.host}<br />코드 위치 {app.location ?? "—"}<br />스케줄 {app.schedules ?? "—"} · 센서 {app.sensors ?? "—"}
             <br />마지막 성공 {timestamp(app.lastSuccess)}<br />CPU {cpu(app.cpuPct)}</div>
           <Meter label={app.name + " CPU"} value={app.cpuPct} />
           {opsSafeHref(app.href) && <a href={app.href} className={link + " mt-2 inline-block text-kt-xs"}>job {app.jobs != null ? app.jobs + "개 " : ""}보기</a>}
-        </div>) : <p>{apps ? "해당 항목이 없습니다." : "확인 불가"}</p>}
+        </div> : <p>확인 불가</p>}
       </div>
     </section>;
 }
@@ -176,7 +165,7 @@ function Snapshot(props: OpsDashboardProps) {
   }
   function freshness(key: keyof NonNullable<OpsDashboardProps["sources"]>) {
     if (sourceState(key) !== "stale") return null;
-    const at = key === "runs" || key === "failures" || key === "apps" || key === "notices" ? lastSuccessAt?.[key] : null;
+    const at = key === "runs" || key === "failures" || key === "app" || key === "notices" ? lastSuccessAt?.[key] : null;
     return <span className="text-kt-xs text-kt-warning">오래됨{at && formatKst(at) ? <> · 마지막 정상 {timestamp(at)}</> : null}</span>;
   }
   if (sourceState("notices") === "unavailable") notices = [];
@@ -203,7 +192,7 @@ function Snapshot(props: OpsDashboardProps) {
       runs={sourceState("runs") === "unavailable" ? null : props.runs} />}
     {props.failures !== undefined && <Failures {...props} Section={Section} freshness={freshness("failures")}
       failures={sourceState("failures") === "unavailable" ? null : props.failures} />}
-    {props.apps !== undefined && <Apps {...props} Section={Section} freshness={freshness("apps")}
-      apps={sourceState("apps") === "unavailable" ? null : props.apps} />}
+    {props.app !== undefined && <AppStatus {...props} Section={Section} freshness={freshness("app")}
+      app={sourceState("app") === "unavailable" ? null : props.app} />}
   </>;
 }
