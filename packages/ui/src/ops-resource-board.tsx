@@ -184,7 +184,7 @@ export function ResourceBoard({ data, meta, loading, error, onRetry }: ResourceB
   const cache = sourceState(meta, "valkey", data.valkey);
   const valkey = cache.enabled ? data.valkey : null;
   return (
-    <div data-slot="resource-board" className="@container/resource-board min-w-0 space-y-4 text-sm tabular-nums [&_[data-slot=ops-meter]]:min-w-0 [&_[data-slot=ops-meter]]:flex-wrap">
+    <div data-slot="resource-board" className="@container/resource-board min-w-0 [overflow-wrap:anywhere] space-y-4 text-sm tabular-nums [&_[data-slot=ops-meter]]:min-w-0 [&_[data-slot=ops-meter]]:flex-wrap">
       <SourceNotes meta={meta} />
       <OpsGeneratedAt meta={meta} />
       {prometheus.provided && <HostGroup data={data} enabled={prometheus.enabled} />}
