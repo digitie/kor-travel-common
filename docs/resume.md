@@ -1,3 +1,7 @@
+## 2026-12-13 — 운영 콘솔 자원 조회 발행
+
+[Python dev13](evidence/releases/py-0.1.0.dev13.md)과 [UI 0.2.15](evidence/releases/ops-console-ui-0.2.15-catalog.md)를 고정했다. dev12 사용자는 DB 변경 없이 갱신할 수 있다.
+
 ## 2026-12-13 — Python 0.1.0.dev12 발행
 
 [릴리스 기록](evidence/releases/py-0.1.0.dev12.md)에 병합 커밋과 자산 검증을 남겼다. 배포 소스는 `60630ba77514cca51330f52975485543ae51abc1`의 Python 트리를 가리킨다. dev11 사용자는 DB 변경 없이 갱신할 수 있다.
