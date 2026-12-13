@@ -35,6 +35,7 @@ export type OpsDashboardProps = {
   scope?: {
     apps: readonly string[]; allowAll: boolean; value: string; snapshot: string; onChange: (value: string) => void;
   };
+  lastSuccessAt?: Partial<Record<"runs" | "failures" | "apps" | "notices", string>>;
   sources?: Partial<Record<keyof Summary | "runs" | "failures" | "apps" | "notices", readonly string[]>>;
   search?: { label: string; submit: (query: string) => void };
   summary: Summary;
@@ -86,13 +87,11 @@ function GridTable({ label, columns, children, count }: {
 }
 
 /** 여러 원천의 지표가 있는 앱용. 기존 OpsOverview의 응답 계약과 데이터 소유권은 유지한다. */
-export function OpsDashboard({ meta, live, scope, search, summary, sources, notices, runs, failures, apps,
+export function OpsDashboard({ meta, live, scope, search, summary, sources, lastSuccessAt, notices, runs, failures, apps,
   failuresHref, refreshLabel, headingLevel = 2 }: OpsDashboardProps) {
   const names = [...new Set(scope?.apps ?? [])].filter(name => name && name !== "전체");
   const options = scope?.allowAll && names.length > 1 ? ["전체", ...names] : names;
-  if (scope && (!options.includes(scope.value) || scope.snapshot !== scope.value)) {
-    return <p role="status">선택한 앱의 자료를 기다리고 있습니다.</p>;
-  }
+  const pending = scope && (!options.includes(scope.value) || scope.snapshot !== scope.value);
   function sourceState(key: keyof NonNullable<OpsDashboardProps["sources"]>) {
     const available = meta.sources ?? [];
     const required = sources?.[key] ?? available.map(source => source.name);
@@ -100,7 +99,9 @@ export function OpsDashboard({ meta, live, scope, search, summary, sources, noti
     return rollupSources(available, required).status;
   }
   function freshness(key: keyof NonNullable<OpsDashboardProps["sources"]>) {
-    return sourceState(key) === "stale" ? <span className="text-kt-xs text-kt-warning">오래됨 · 마지막 자료 {timestamp(meta.generated_at)}</span> : null;
+    if (sourceState(key) !== "stale") return null;
+    const at = key === "runs" || key === "failures" || key === "apps" || key === "notices" ? lastSuccessAt?.[key] : null;
+    return <span className="text-kt-xs text-kt-warning">오래됨{at && formatKst(at) ? <> · 마지막 정상 {timestamp(at)}</> : null}</span>;
   }
   if (sourceState("runs") === "unavailable") runs = null;
   if (sourceState("failures") === "unavailable") failures = null;
@@ -116,7 +117,7 @@ export function OpsDashboard({ meta, live, scope, search, summary, sources, noti
           onClick={() => scope.onChange(name)}
           className="min-h-11 rounded-full border border-kt-control-line bg-kt-surface-card px-3 text-kt-xs font-semibold hover:border-kt-brand focus-visible:outline-2 focus-visible:outline-kt-focus aria-pressed:border-kt-brand aria-pressed:bg-kt-brand aria-pressed:text-kt-brand-foreground">{name}</button>)}
       </div>}
-      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+      {!pending && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
         {search && <form role="search" className="min-w-0 max-w-full" onSubmit={event => {
           event.preventDefault();
           search.submit(String(new FormData(event.currentTarget).get("query") ?? "").trim());
@@ -125,9 +126,10 @@ export function OpsDashboard({ meta, live, scope, search, summary, sources, noti
             className="min-h-11 w-[16.25rem] max-w-full rounded-lg border border-kt-control-line bg-kt-surface-card px-3 text-kt-xs focus-visible:outline-2 focus-visible:outline-kt-focus" />
         </form>}
         {live && <OpsLiveBadge state={live} lastUpdatedAt={meta.generated_at} className="flex-wrap" />}
-        {meta.generated_at && formatKst(meta.generated_at) && <span className={muted}>{timestamp(meta.generated_at)} KST</span>}
-      </div>
+        {meta.generated_at && formatKst(meta.generated_at) && <span className={muted}>응답 {timestamp(meta.generated_at)} KST</span>}
+      </div>}
     </div>
+    {pending ? <p role="status">선택한 앱의 자료를 기다리고 있습니다.</p> : <>
     <OpsSourceNotice meta={meta} />
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-3">
       {metrics.map(([key, label]) => {
@@ -180,5 +182,6 @@ export function OpsDashboard({ meta, live, scope, search, summary, sources, noti
         </div>) : <p>{apps ? "해당 항목이 없습니다." : "확인 불가"}</p>}
       </div>
     </section>
+    </>}
   </div>;
 }

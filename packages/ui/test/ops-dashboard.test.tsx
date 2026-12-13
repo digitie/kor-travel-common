@@ -23,16 +23,22 @@ it("0·결측·비공개 사유와 잘못된 링크를 구분한다", () => {
 it("장애 원천과 누락 원천의 값은 숨기고 오래된 결과에는 시각을 표시한다", () => {
   render(<OpsDashboard {...data} meta={{ ...data.meta, sources: [
     { name: "db", status: "unavailable", checked_at: at }, { name: "ds", status: "stale", checked_at: at },
-  ] }} sources={{ running: ["missing"], failures: ["db"], runs: ["ds"] }} />);
+  ] }} lastSuccessAt={{ runs: "2026-12-11T23:05:00Z" }} sources={{ running: ["missing"], failures: ["db"], runs: ["ds"] }} />);
   expect(screen.queryByText("0")).toBeNull();
   expect(screen.queryByText("job1")).toBeNull();
-  screen.getByText(/오래됨 · 마지막 자료/);
+  screen.getByText(/오래됨 · 마지막 정상/);
+  screen.getByText("12-12 08:05");
 });
 it("앱 전환 도중 다른 범위의 자료를 숨기고 권한 없는 전체를 제외한다", () => {
   const scope = { apps: ["geo", "map"], value: "map", snapshot: "geo", allowAll: false, onChange: vi.fn() };
   const { rerender } = render(<OpsDashboard {...data} scope={scope} />);
   expect(screen.queryByText("job1")).toBeNull();
+  const control = screen.getByRole("button", { name: "geo" });
+  control.focus();
+  control.click();
+  expect(scope.onChange).toHaveBeenCalledWith("geo");
   rerender(<OpsDashboard {...data} scope={{ ...scope, value: "geo" }} />);
+  expect(document.activeElement).toBe(control);
   expect(screen.queryByText("전체")).toBeNull();
   screen.getByText("job1");
 });
