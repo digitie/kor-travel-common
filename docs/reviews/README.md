@@ -21,6 +21,7 @@
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
 | 2026-12-13 | 코드 FULL | [원천 상태 확대](adversarial/2026-12-13-source-notice.md), 25516411 | A 호환성 / B 접근성 | GO |
+| 2026-12-13 | 코드 FULL | [운영 콘솔 메뉴](adversarial/2026-12-13-ops-nav.md), 3041a08d | A 호환성 / B 접근성 | GO |
 | 2026-12-13 | 코드 FULL | [자원 용량과 확대](adversarial/2026-12-13-resource-units.md), 16bbcf7 → 9a8b7ff | A 배포·정책 / B 확대·접근성 | P2·P3 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [dev13과 UI 0.2.15](adversarial/2026-12-13-dev13.md), 348627e → 48dd73a → e8bcc54 | A 무결성 / B 소비자 정책 | 고지 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [운영 콘솔 자원 화면](adversarial/2026-12-13-resources.md), ee97809 → 8431295 | A 지표 수집 / B 화면과 계약 | 변경 요청 → GO |
