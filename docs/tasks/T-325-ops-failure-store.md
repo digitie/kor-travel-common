@@ -19,6 +19,6 @@
 ## 소비자 적용과 후속 검증
 
 - `failure_store_upgrade_sql`이 새 표 네 개와 브리지의 `failure_hint` 열을 함께 만든다. 기존 앱은 migration을 먼저 적용한 후 `failure_app_prefixes`와 `on_run_finished`를 켠다.
-- `failure.signature` 이벤트는 REST 목록과 상세의 재조회 신호로 사용한다. 브리지와 전달기의 동시 커밋에서는 이벤트 순서와 집계 시점이 다를 수 있다. A-P2-04는 Common T-325 담당자가 이벤트 본문을 직접 표시하는 첫 소비자 채택 전에 잠금 순서와 동시 커밋 회귀를 검증한다.
+- `failure.signature` 수신 후 REST 목록과 상세를 다시 조회한다. A-P2-04의 서명 갱신 순서 문제는 [독립 검토](../reviews/adversarial/2026-12-13-ops-order.md)에서 두 커밋 순서로 수정 결과를 확인했다.
 - 실패 단계의 `failureMetadata`에 `ops.error_class`, `ops.sqlstate`, `ops.upstream_target`, `ops.upstream_status`, `ops.upstream_result_code`를 담으면 해당 값을 서명에 사용한다. 생산자가 제공하지 않은 값은 Dagster 기본 오류 이름과 확보된 단계·프레임까지만 사용한다.
 - Telegram은 hook 없는 전용 HTTPX 클라이언트로 전송한다. 대기열을 커밋한 뒤 예약하고, 전송 결과를 별도 transaction에서 기록한다.
