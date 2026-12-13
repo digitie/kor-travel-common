@@ -144,6 +144,55 @@ def test_call_record_redacts_userinfo_and_bot_token_path() -> None:
     assert "pw" not in rec["url"] and "AAbb" not in rec["url"]
 
 
+@pytest.mark.parametrize("start_worker", [False, True])
+async def test_queue_sink_stop_budgets_all_pending_writes(start_worker: bool) -> None:
+    started = asyncio.Event()
+
+    async def blocked_writer(_records: list[dict]) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    sink = QueueCallSink(blocked_writer, batch=1)
+    if start_worker:
+        sink.start()
+    sink.submit({"i": 1})
+    sink.submit({"i": 2})
+    if start_worker:
+        await asyncio.wait_for(started.wait(), timeout=1)
+
+    await asyncio.wait_for(sink.stop(timeout=0.02), timeout=1)
+
+    assert sink.dropped == 2
+    assert sink.written == 0
+    await sink.stop(timeout=0.02)
+    assert sink.dropped == 2
+
+
+async def test_cancelling_stop_preserves_pending_records_and_propagates_cancellation() -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    written: list[dict] = []
+
+    async def writer(records: list[dict]) -> None:
+        started.set()
+        await release.wait()
+        written.extend(records)
+
+    sink = QueueCallSink(writer)
+    sink.submit({"i": 1})
+    stopping = asyncio.create_task(sink.stop())
+    await asyncio.wait_for(started.wait(), timeout=1)
+    stopping.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stopping
+
+    assert sink.dropped == 0
+    release.set()
+    await sink.stop()
+    assert written == [{"i": 1}]
+    assert sink.written == 1
+
+
 async def test_queue_sink_stop_drains_and_counts_after_close() -> None:
     """리뷰 A-5: stop은 남은 기록을 비우고 멈춘 뒤 제출은 dropped. start는 두 번 불러도 하나."""
     written: list[dict] = []

@@ -846,6 +846,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 `kortravelcommon.ops.calllog.instrument(client, *, target, operation_of, sink)`가 `httpx.AsyncClient`·`Client`에 event hook을 단다. PinVi `api_call_logging`(호출 지점 약 20곳에서 검증된 손실 허용 큐)을 이식 원천으로 삼는다(출처 표기, [licensing](../standards/licensing.md)).
 
 - 쓰기 경로: 프로세스별 메모리 큐(상한 1024, 배치 100, 0.25초 flush, 일시 오류 1회 재시도). 넘치거나 DB가 실패하면 버리고 버린 수를 지표로 센다. 호출 로그 때문에 업무 호출이 느려지거나 실패하지 않는다.
+- 큐 종료의 제한 시간(기본 5초)은 작업자 종료와 마지막 저장을 함께 포함한다. 제한 시간 안에 저장하지 못한 기록은 버린 수에 더한다.
 
 - 기록: 시작·끝·상태·바이트·예외 형식·시도 번호. 본문은 저장하지 않는다(공공 API 결과 코드처럼 앱이 추출기를 주면 `result_code`만).
 - 상관: contextvar의 `request_id`·`run_id`·`step_key`(Dagster op 실행 중이면 앱 Dagster 자원이 설정).
