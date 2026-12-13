@@ -188,7 +188,7 @@ export function OpsSourceNotice({ meta, className }: { meta: OpsMeta | null | un
     <div role="status" data-slot="ops-source-notice" className={cn("flex flex-wrap items-center gap-2 rounded-lg border border-kt-border px-3 py-2 text-xs", className)}>
       <span className="text-muted-foreground">일부 원천을 확인하지 못했습니다. 해당 값은 비워 두었습니다.</span>
       {bad.map((source) => (
-        <span key={source.name} data-slot="ops-source-item" data-source={source.name} className="inline-flex items-center gap-1">
+        <span key={source.name} data-slot="ops-source-item" data-source={source.name} className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 [overflow-wrap:anywhere]">
           <span className="font-mono">{source.name}</span>
           <OpsToneBadge entry={registry.get("source", source.status)} data-value={source.status} />
           <span className="text-muted-foreground">확인 <KstTime value={source.checked_at} relative /></span>
