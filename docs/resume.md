@@ -1,3 +1,7 @@
+## 2026-12-13 — Python 0.1.0.dev11 발행
+
+[릴리스 기록](evidence/releases/py-0.1.0.dev11.md)에 병합 커밋과 자산 검증을 남겼다. 배포 소스는 `7094ab8473282b5bb6443fde0a57171f3cb87ccc`의 Python 트리를 가리킨다. 소비자는 마이그레이션 뒤 실패 관측을 켜고 서명 이벤트를 재조회 신호로 사용한다.
+
 ## 2026-12-13 — py 0.1.0.dev10 발행·ui 0.2.12 catalog 동결
 
 `py-v0.1.0.dev10`(f874eaf, PR129 — 운영 콘솔 후속)을 pre-release로 발행했다. 같은 소스로 ui 0.2.12·tokens 0.1.13·toast 0.1.12 catalog를 동결했다([py 기록](evidence/releases/py-0.1.0.dev10.md), [UI 기록](evidence/releases/ops-console-ui-0.2.12-catalog.md)). 다음 한 작업은 Map·PinVi·Concierge의 운영 콘솔 P1 채택 PR이다(dev10 핀, 배포 전 `store_patch_sql`). common의 남은 후보는 matrix 세션 ID 가림과 `what?/…` 꼴 상대 URL이며, [인계 가이드 §3.2](runbooks/ops-console-codex-handoff.md)에 있다.
