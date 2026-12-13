@@ -1134,3 +1134,24 @@ Transport의 종료 콜백이 별도로 수행한 조회에서 재현됐다. Com
 `kortravelcommon.heartbeat run --grpc-port`와 파일 유효 시간 검사를 한 쌍으로 적용한다.
 실제 실행 명령과 Docker 검사 명령을 함께 확인한다. 저장소의 compose와 운영 호스트의 별도
 compose가 다를 수 있다. 작업 중인 서버는 점검 실패만으로 종료하지 않는다.
+
+같은 부하에서 기존 서버를 재시작하지 않고 별도 임시 파일에 Common의
+`Heartbeat`와 `grpc_live_probe(12503)`를 연결했다. 첫 성공 뒤 파일 신선도 검사
+100회가 모두 통과했고 15초 뒤 기록이 바뀌었다. 이 시험의 갱신 주기는 10초다.
+운영 전환은 다음 순서를 따른다.
+
+1. 실제 컨테이너의 시작 명령과 healthcheck, 사용 중인 compose 경로를 확인한다.
+   실행 중인 백업과 작업이 끝난 다음 기존 Dagster 명령 앞에
+   `python -m kortravelcommon.heartbeat run --file /tmp/kt-heartbeat --grpc-port 12503 --`를 붙인다.
+2. Geo의 기존 읽기 전용 점검 정책을 유지하는 구성에서는 아래 검사를 사용한다.
+   시작 표지의 mtime은 0이다. 파일이 없거나 아직 첫 성공 전이면 실패해야 한다.
+   오래된 파일만 Python으로 다시 검사한다. 자동 종료 옵션은 추가하지 않는다.
+   Manager의 자동 복구 정책을 이미 쓰는 호스트에서는 해당 옵션을 그대로 유지한다.
+
+   ```yaml
+   healthcheck:
+     test: ["CMD", "find", "/tmp/kt-heartbeat", "-mmin", "+2", "-exec", "python", "-I", "-m", "kortravelcommon.heartbeat", "check", "--max-age", "120", "--file", "{}", "+"]
+   ```
+
+3. 교체 후 기록이 두 번 이상 갱신되는지, Docker 상태와 공용 Dagster의 코드 위치가
+   모두 정상인지 확인한다. 문제가 생기면 시작 명령과 검사를 함께 원복한다.
