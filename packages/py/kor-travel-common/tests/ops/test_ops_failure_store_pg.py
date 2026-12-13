@@ -242,3 +242,81 @@ def test_failure_store_rejects_shared_role():
         failure_store_upgrade_sql(
             LedgerConfig(namespace_key=1, runtime_roles=("shared",), maintenance_roles=("shared",))
         )
+
+
+@pytest.mark.parametrize("delivery_first", [False, True])
+@pytest.mark.parametrize("retry", [False, True])
+async def test_signature_commit_order(failures, delivery_first, retry):
+    ledger, cfg, _ = failures
+    now = time.time()
+    await _record(ledger, cfg, _run("one", now - 2), _observation())
+    async with ledger.app.begin() as conn:
+        [alert] = await claim_alerts(conn, cfg)
+
+    if retry:
+        async with ledger.app.begin() as conn:
+            assert await finish_alert(conn, cfg, alert, error_code="TELEGRAM_HTTP_503")
+        await _exec_all(ledger.admin, [
+            f"UPDATE {cfg.q('ops_alert_delivery')} SET next_attempt_at = now()"
+        ])
+        async with ledger.app.begin() as conn:
+            [alert] = await claim_alerts(conn, cfg)
+            assert alert.attempt == 2
+
+    async def deliver(conn):
+        assert await finish_alert(conn, cfg, alert, error_code=None)
+
+    async def observe(conn):
+        assert await record_run_finished(
+            conn, cfg, _run("two", now), failure=_observation(), alerts_enabled=True
+        )
+
+    first, second = (deliver, observe) if delivery_first else (observe, deliver)
+    async with ledger.app.connect() as other:
+        pid = await other.scalar(text("SELECT pg_backend_pid()"))
+        await other.commit()
+        async with ledger.app.begin() as conn:
+            await first(conn)
+            task = asyncio.create_task(second(other))
+            # 두 번째 쓰기가 잠금 대기 중이거나 이미 끝났을 때 첫 번째를 커밋한다.
+            async with asyncio.timeout(5):
+                while not task.done():
+                    if await conn.scalar(
+                        text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"), {"pid": pid}
+                    ):
+                        break
+                    await asyncio.sleep(0.01)
+        await asyncio.wait_for(task, 5)
+        await other.commit()
+        rows = (await other.execute(text(
+            f"SELECT data FROM {cfg.q('ops_event')} WHERE topic = 'failure.signature' ORDER BY seq"
+        ))).scalars().all()
+    counts = [row["count_total"] for row in rows]
+    assert counts == sorted(counts)
+    assert counts[-2:] == [1 if delivery_first else 2, 2]
+    assert rows[-1]["delivery"]["status"] == "sent"
+
+
+async def test_expiration_skips_busy_signature_and_reads_committed_count(failures):
+    ledger, cfg, _ = failures
+    now = time.time()
+    await _record(ledger, cfg, _run("one", now - 2), _observation())
+    await _exec_all(ledger.admin, [
+        f"UPDATE {cfg.q('ops_alert_delivery')} SET attempts = 5, next_attempt_at = now()"
+    ])
+    async with ledger.app.begin() as conn:
+        await record_run_finished(conn, cfg, _run("two", now), failure=_observation())
+        async with ledger.app.begin() as other:
+            await other.exec_driver_sql("SET LOCAL lock_timeout = '200ms'")
+            assert await claim_alerts(other, cfg) == []
+            assert await other.scalar(
+                text(f"SELECT status FROM {cfg.q('ops_alert_delivery')}")
+            ) == "pending"
+    async with ledger.app.begin() as conn:
+        assert await claim_alerts(conn, cfg) == []
+    async with ledger.app.connect() as conn:
+        last = await conn.scalar(
+            text(f"SELECT data FROM {cfg.q('ops_event')} ORDER BY seq DESC LIMIT 1")
+        )
+        assert last["delivery"]["status"] == "failed"
+        assert last["count_total"] == 2

@@ -38,13 +38,15 @@ async def claim_alerts(
     if type(limit) is not int or not 1 <= limit <= 32:
         raise ValueError("경보 예약 한도는 1~32여야 합니다.")
     delivery = cfg.q("ops_alert_delivery")
+    # 만료도 집계 이벤트를 발행한다. 다른 쓰기가 잡은 서명은 다음 주기에 처리한다.
+    groups = cfg.q("ops_failure_signature")
     expired = await conn.execute(
         text(f"""WITH due AS (
-            SELECT signature, run_id, channel
-            FROM {delivery}
-            WHERE status = 'pending' AND attempts = 5 AND next_attempt_at <= now()
-            ORDER BY next_attempt_at, created_at, signature, run_id
-            LIMIT :limit FOR UPDATE SKIP LOCKED
+            SELECT a.signature, a.run_id, a.channel
+            FROM {delivery} AS a JOIN {groups} AS g ON g.signature = a.signature
+            WHERE a.status = 'pending' AND a.attempts = 5 AND a.next_attempt_at <= now()
+            ORDER BY a.next_attempt_at, a.created_at, a.signature, a.run_id
+            LIMIT :limit FOR NO KEY UPDATE OF g SKIP LOCKED FOR UPDATE OF a SKIP LOCKED
           )
           UPDATE {delivery} AS d
           SET status = 'failed', error_code = 'DELIVERY_LEASE_EXPIRED', next_attempt_at = NULL
@@ -90,6 +92,13 @@ async def finish_alert(
         min(60, 5 * 2 ** (alert.attempt - 1)) if error_code and alert.attempt < 5 else None
     )
     table = cfg.q("ops_alert_delivery")
+    # 브리지와 같은 서명 행을 먼저 잠근다. 잠금 대기 뒤 별도 SQL로 집계를 읽어야
+    # READ COMMITTED에서 직전 커밋의 발생 횟수와 전달 상태가 함께 보인다.
+    await conn.execute(
+        text(f"SELECT 1 FROM {cfg.q('ops_failure_signature')} "
+             "WHERE signature = :signature FOR NO KEY UPDATE"),
+        {"signature": alert.signature},
+    )
     result = await conn.execute(
         text(f"""UPDATE {table} SET
           status = :status, error_code = :error_code,
