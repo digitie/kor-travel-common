@@ -27,6 +27,28 @@ def test_named_operations_validate_against_pinned_dagster_schema() -> None:
         assert errors == [], (name, errors)
 
 
+@pytest.mark.parametrize("limit", [-1, 0, 1001, 2000, True, 12.5])
+def test_invalid_event_page_limit_fails_before_graphql(limit) -> None:
+    with pytest.raises(ValueError, match="logsForRun page_limit"):
+        DagsterBridge(engine=None, leader_engine=None, cfg=None, graphql=None,  # type: ignore[arg-type]
+                      code_locations=("test",), page_limit=limit)
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+@pytest.mark.parametrize("limit", [1, 1000])
+async def test_event_page_limit_boundaries(ledger, limit: int) -> None:
+    fake = FakeDagster()
+    fake.add_run("bound", location="kor_travel_map", job="sync", status="STARTED", t=time.time())
+    bridge = _bridge(ledger, fake, page_limit=limit, overlap_ids=0)
+    try:
+        stats = await bridge.poll_once()
+        assert stats is not None and stats.run_events == 1
+    finally:
+        await bridge.step_down()
+        await bridge.leader_engine.dispose()
+
+
 def test_overlap_cursor() -> None:
     assert _overlap_cursor(_cursor(1000), 200) == _cursor(800)
     assert _overlap_cursor(_cursor(100), 200) is None

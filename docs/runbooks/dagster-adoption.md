@@ -1106,3 +1106,19 @@ SDK의 RPC 대기와 controller loop 지연은 별도이므로420초를 실제 w
 예외·SystemExit 원복, 잘못된 계약 거절과 기존 pool/CLI 회귀다. 소비자 채택은 별도 PR에서
 immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTERM·같은 입력의
 최소3쌍 CPU/메모리·신선도를 검증한다. 운영 개선 효과와 배포 수용은 아직 NOT_RUN이다.
+
+## 운영 콘솔에서 종료 기록이 비어 있을 때
+
+2026-12-13 Odroid의 Transport에서 실행 목록은 정상인데 종료 요약이 비었다. 동일한 완료 run에
+`logsForRun`을 호출했을 때 `limit=2000`은 HTTP 500과 `PythonError`를 반환했고
+`limit=1000`은 HTTP 200과 `EventConnection`을 반환했다. 이 배포의 요청당 상한은 1,000건이다.
+Transport의 종료 콜백이 별도로 수행한 조회에서 재현됐다. Common의 기본 이벤트 페이지는 500건이다.
+
+- 각 앱의 종료 콜백과 직접 작성한 GraphQL 쿼리에서 한 페이지를 1~1,000건으로 제한한다.
+  1,000건보다 긴 구간을 읽을 때는 커서를 전진시키며 페이지를 나눈다.
+  끝부분만 필요하면 되감을 범위도 페이지 크기와 일치시킨다.
+- `HTTP_500`과 `facts unavailable`이 반복되면 동일 run으로 위 요청 두 개를 비교한다.
+  본문이나 변수 전체를 로그에 남기지 않는다.
+- 변경 후 실제 종료 run이 `ops_console.ops_run_summary`에 기록되고
+  `ops_console.ops_bridge_state.runs_updated_after`가 전진하는지 확인한다.
+  화면의 실시간 구독 성공만으로는 이 경로를 검증할 수 없다.

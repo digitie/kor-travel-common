@@ -297,6 +297,9 @@ class DagsterBridge:
             raise ValueError("code_locations가 비어 있다.")
         from sqlalchemy.pool import NullPool
 
+        # Dagster logsForRun은 상한 초과 시 HTTP 500을 반환한다. 커서 폭을 몰래 바꾸지 않는다.
+        if type(page_limit) is not int or not 1 <= page_limit <= 1000:
+            raise ValueError("logsForRun page_limit은 1~1000 사이의 정수여야 한다.")
         if overlap_ids >= page_limit * max_pages_per_run:
             # 겹쳐 읽기가 주기당 읽는 양보다 크면 cursor가 앞으로 가지 못한다.
             raise ValueError("overlap_ids는 page_limit × max_pages_per_run보다 작아야 한다.")
