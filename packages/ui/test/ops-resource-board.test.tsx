@@ -101,7 +101,8 @@ it("별도 디스크의 사용 가능 공간과 공유 네트워크를 표시한
   ] };
   const item = { ...data.containers![0]!, shared_network: true };
   const { rerender } = render(<ResourceBoard data={{ ...data, hosts: [host], containers: [item] }} />);
-  expect(screen.getByText("사용 가능 65 B")).toBeTruthy();
+  expect(screen.getByText("사용 가능").textContent).toBe("사용 가능 65 B");
+  expect(screen.getByText("65 B").classList.contains("whitespace-nowrap")).toBe(true);
   expect(screen.getByText("디스크 /mnt/media").textContent).toContain("최근 표본 없음");
   expect(screen.getByText("호스트 공유")).toBeTruthy();
   expect(screen.queryByText(/bit\/s/)).toBeNull();
@@ -144,4 +145,9 @@ it("좁은 화면에서 사용량과 총량은 따로 접고 각 숫자와 단�
   expect(screen.getByText("8000.0 TB").classList.contains("whitespace-nowrap")).toBe(true);
   expect(screen.getByText("메모리 / 한도").nextElementSibling?.textContent).toBe("8000.0 TB / —");
   expect(screen.queryByRole("meter", { name: "node worker 메모리" })).toBeNull();
+  const board = meter.closest('[data-slot="resource-board"]')!;
+  expect(board.classList.contains("@container/resource-board")).toBe(true);
+  expect(board.className).toContain("[&_[data-slot=ops-meter]]:flex-wrap");
+  expect(screen.getByText("메모리 / 한도").closest("dl")!.className)
+    .toContain("@max-[16rem]/resource-board:grid-cols-1");
 });
