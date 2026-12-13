@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { OpsLiveBadge, OpsToneBadge } from "./ops-badges.js";
 import type { OpsMeta } from "./ops-contract.gen.js";
+import { redactText } from "./ops-redaction.js";
 import { opsNavLabel } from "./ops-navigation.js";
 import { formatBytes, OpsSourceNotice } from "./ops-screen-parts.js";
 import type { OpsLiveState, OpsStatusEntry } from "./ops-status.js";
@@ -15,7 +16,7 @@ const metrics = [
   ["delayed", "지연된 스케줄"], ["stale", "신선도 위반"], ["heartbeat", "데몬 · code server"],
 ] as const;
 type Summary = Partial<Record<typeof metrics[number][0], {
-  value: string | number | null; note?: string; href?: string; warning?: boolean;
+  value: string | number | null; note?: string; lastGoodAt?: string; href?: string; warning?: boolean;
 }>>;
 type Job = { id: string; app: string; job: string; href?: string; at: string | null; status: OpsStatusEntry };
 export type OpsDashboardRun = Job & {
@@ -32,7 +33,7 @@ export type OpsDashboardProps = {
   meta: OpsMeta;
   live?: OpsLiveState;
   scope?: { options: readonly string[]; value: string; onChange: (value: string) => void };
-  onSearch?: (query: string) => void;
+  search?: { label: string; submit: (query: string) => void };
   summary: Summary;
   notices?: readonly string[];
   runs: readonly OpsDashboardRun[] | null;
@@ -81,24 +82,24 @@ function GridTable({ label, columns, children, count }: {
 }
 
 /** 여러 원천의 지표가 있는 앱용. 기존 OpsOverview의 응답 계약과 데이터 소유권은 유지한다. */
-export function OpsDashboard({ meta, live, scope, onSearch, summary, notices, runs, failures, apps,
+export function OpsDashboard({ meta, live, scope, search, summary, notices, runs, failures, apps,
   failuresHref, refreshLabel, headingLevel = 2 }: OpsDashboardProps) {
   const Title = headingLevel === 1 ? "h1" : "h2";
   const Section = headingLevel === 1 ? "h2" : "h3";
   return <div data-slot="ops-dashboard" className="grid min-w-0 grid-cols-1 gap-5 font-kt-sans text-kt-sm text-kt-text-primary tabular-nums [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-3">
       <Title className="text-[1.75rem] leading-tight font-extrabold">{opsNavLabel("overview")}</Title>
-      {scope && scope.options.length > 1 && <div role="group" aria-label="앱 범위" className="flex min-w-0 flex-wrap gap-1.5">
+      {scope && new Set(scope.options.filter(name => name !== "전체")).size > 1 && <div role="group" aria-label="앱 범위" className="flex min-w-0 flex-wrap gap-1.5">
         {scope.options.map(name => <button key={name} type="button" aria-pressed={scope.value === name}
           onClick={() => scope.onChange(name)}
           className="min-h-11 rounded-full border border-kt-control-line bg-kt-surface-card px-3 text-kt-xs font-semibold hover:border-kt-brand focus-visible:outline-2 focus-visible:outline-kt-focus aria-pressed:border-kt-brand aria-pressed:bg-kt-brand aria-pressed:text-kt-brand-foreground">{name}</button>)}
       </div>}
       <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-        {onSearch && <form role="search" className="min-w-0 max-w-full" onSubmit={event => {
+        {search && <form role="search" className="min-w-0 max-w-full" onSubmit={event => {
           event.preventDefault();
-          onSearch(String(new FormData(event.currentTarget).get("query") ?? "").trim());
+          search.submit(String(new FormData(event.currentTarget).get("query") ?? "").trim());
         }}>
-          <input type="search" name="query" aria-label="운영 검색" placeholder="job · run ID · request_id 검색"
+          <input type="search" name="query" aria-label={search.label} placeholder={search.label}
             className="min-h-11 w-[16.25rem] max-w-full rounded-lg border border-kt-control-line bg-kt-surface-card px-3 text-kt-xs focus-visible:outline-2 focus-visible:outline-kt-focus" />
         </form>}
         {live && <OpsLiveBadge state={live} lastUpdatedAt={meta.generated_at} className="flex-wrap" />}
@@ -113,13 +114,13 @@ export function OpsDashboard({ meta, live, scope, onSearch, summary, notices, ru
         const value = typeof item.value === "number" && !Number.isFinite(item.value) ? null : item.value;
         const body = <><div className={muted}>{label}</div>
           <div className="my-1 text-[1.75rem] leading-tight font-extrabold">{value ?? "—"}</div>
-          <div className={item.warning ? "text-kt-2xs text-kt-warning" : muted}>{item.note ?? (value == null ? "확인 불가" : null)}</div></>;
+          <div className={item.warning ? "text-kt-2xs text-kt-warning" : muted}>{item.lastGoodAt && <>마지막 정상 {timestamp(item.lastGoodAt)} · </>}{item.note ?? (value == null ? "확인 불가" : null)}</div></>;
         return item.href ? <a key={key} href={item.href} className={card + " hover:border-kt-brand focus-visible:outline-2 focus-visible:outline-kt-focus"}>{body}</a>
           : <div key={key} className={card}>{body}</div>;
       })}
     </div>
     {!!notices?.length && <aside className="flex flex-wrap gap-3 rounded-xl border border-kt-border bg-kt-warning-tint p-3 text-kt-xs text-kt-warning">
-      <strong>실행 성공 ≠ 자료 최신화</strong>{notices.map(note => <span key={note}>{note}</span>)}
+      <strong>실행 성공 ≠ 자료 최신화</strong>{notices.map(note => <span key={note}>{redactText(note)}</span>)}
     </aside>}
     <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-baseline gap-3"><Section className="text-kt-md font-bold">지금 실행 중</Section>
@@ -139,7 +140,7 @@ export function OpsDashboard({ meta, live, scope, onSearch, summary, notices, ru
       <GridTable label="최근 실패" columns={["시각", "앱", "job", "원인", "같은 원인", "확인"]} count={failures?.length}>
         {failures?.map(failure => <tr key={failure.id}>
           <td>{timestamp(failure.at)}</td><td>{failure.app}</td><td className="max-w-60"><JobName job={failure} /></td>
-          <td>{failure.reason}</td><td>{failure.repeats ?? "—"}</td><td><OpsToneBadge entry={failure.status} /></td>
+          <td>{redactText(failure.reason)}</td><td>{failure.repeats ?? "—"}</td><td><OpsToneBadge entry={failure.status} /></td>
         </tr>)}
       </GridTable>
     </section>

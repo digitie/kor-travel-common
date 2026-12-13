@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { sanitizeLocalPath } from "./navigation.js";
 import { COLLECTION_PIPELINE_TITLE } from "./collection-pipeline.js";
 import type { AppMenuGroup, AppMenuLinkItem } from "./app-menu.js";
 import type { ComponentType, ReactNode } from "react";
@@ -75,18 +76,48 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], failureCo
 }): AppMenuGroup[] {
   const pipeline: AppMenuLinkItem[] = [];
   const monitoring: AppMenuLinkItem[] = [];
+  const seen = new Set<string>();
   for (const { group, view, label, capability } of OPS_NAV_ITEMS) {
     const href = routes[view];
-    if (!capabilities.includes(capability) || !href) continue;
+    if (!capabilities.includes(capability) || !href || sanitizeLocalPath(href) !== href || seen.has(href)) continue;
+    seen.add(href);
     const items = group === "pipeline" ? pipeline : monitoring;
     items.push({
       id: "ops-" + view, href, label, exact: view === "overview", icon: icons?.[view],
       alertCount: view === "failures" ? failureCount ?? undefined : undefined,
     });
   }
+  const extra = extensions.filter(item => {
+    if (seen.has(item.href) || sanitizeLocalPath(item.href) !== item.href) return false;
+    seen.add(item.href);
+    return true;
+  });
   return [
     { id: "ops-pipeline", label: COLLECTION_PIPELINE_TITLE, items: pipeline },
     { id: "ops-monitoring", label: "모니터링", items: monitoring },
-    { id: "ops-extensions", label: "앱 확장 칸", items: extensions },
+    { id: "ops-extensions", label: "앱 확장 칸", items: extra },
   ].filter(group => group.items.length > 0);
+}
+
+/** 현재 주소의 경로와 필수 쿼리를 함께 비교한다. 별도 상세 경로는 허용된 부모에만 연결한다. */
+export function activeOpsMenuId(groups: readonly AppMenuGroup[], location: string,
+  details: Partial<Record<OpsNavView, readonly string[]>> = {}): string | null {
+  const current = new URL(location, "https://local.invalid");
+  let best: { id: string; length: number; query: number } | undefined;
+  for (const group of groups) for (const item of group.items) {
+    if (!item.href || item.disabled) continue;
+    const view = OPS_NAV_ITEMS.find(entry => "ops-" + entry.view === item.id)?.view;
+    for (const route of [item.href, ...(view ? details[view] ?? [] : [])]) {
+      const target = new URL(route, current.origin);
+      const path = target.pathname.replace(/\/+$/, "") || "/";
+      const here = current.pathname.replace(/\/+$/, "") || "/";
+      if (current.origin !== target.origin || (here !== path && (item.exact || !here.startsWith(path + "/")))) continue;
+      const query = target.searchParams.size;
+      if (Array.from(target.searchParams).some(([k, v]) => current.searchParams.get(k) !== v)) continue;
+      if (!best || path.length > best.length || (path.length === best.length && query > best.query)) {
+        best = { id: item.id, length: path.length, query };
+      }
+    }
+  }
+  return best?.id ?? null;
 }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
-import { OpsNavigation, opsNavLabel, opsMenuGroups, type OpsNavView } from "../src/ops-navigation";
+import { OpsNavigation, opsNavLabel, activeOpsMenuId, opsMenuGroups, type OpsNavView } from "../src/ops-navigation";
 
 const path = (view: OpsNavView) => "/ops/" + view;
 
@@ -47,4 +47,19 @@ it("메뉴 순서와 이름을 고정하고 허용하지 않은 화면과 빈 �
   ]);
   expect(groups[0]?.items[2]?.alertCount).toBe(3);
   expect(opsMenuGroups({ capabilities: [], routes: { overview: "/ops" } })).toEqual([]);
+});
+
+it("경로와 쿼리로 한 항목만 선택하고 권한 없는 부모를 복원하지 않는다", () => {
+  const groups = opsMenuGroups({
+    capabilities: ["overview", "calls", "logs", "dagster"],
+    routes: { overview: "/ops", calls: "/ops/logs?tab=api", logs: "/ops/logs", dagster: "/ops?view=dagster", schedules: "/ops?view=schedules" },
+    extensions: [{ id: "duplicate", label: "중복", href: "/ops/logs" }],
+  });
+  expect(groups).toHaveLength(2);
+  expect(activeOpsMenuId(groups, "/ops/logs?p=1&tab=api")).toBe("ops-calls");
+  expect(activeOpsMenuId(groups, "/ops/logs")).toBe("ops-logs");
+  expect(activeOpsMenuId(groups, "/ops?view=schedules")).toBe("ops-schedules");
+  expect(activeOpsMenuId(groups, "/ops?view=request&id=1", { logs: ["/ops?view=request"] })).toBe("ops-logs");
+  expect(activeOpsMenuId(groups, "/admin/etl/runs/1", { dagster: ["/admin/etl/runs"] })).toBe("ops-dagster");
+  expect(activeOpsMenuId(groups, "/requests/1", { failures: ["/requests"] })).toBeNull();
 });
