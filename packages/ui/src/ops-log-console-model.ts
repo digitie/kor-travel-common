@@ -14,7 +14,10 @@ export type OpsLogQuery = {
   cursor?: string;
 };
 /** 집계는 기간·수준·검색을 적용한 뒤 원천을 선택하기 전의 값이다. */
-export type OpsConsoleLogs = OpsLogListData & { counts?: Partial<Record<OpsLogQuery["source"], number>> | null };
+export type OpsConsoleLogs = OpsLogListData & {
+  first_cursor?: string | null;
+  counts?: Partial<Record<OpsLogQuery["source"], number>> | null;
+};
 /** 한 요청을 대표하는 HTTP 기록이 명확할 때만 제공한다. */
 export type OpsConsoleTimeline = OpsTimelineData & {
   http?: { method: string; route: string; status: number; duration_ms: number } | null;
@@ -23,6 +26,7 @@ export type OpsLogConsoleProps = {
   loadLogs: (query: OpsLogQuery, signal: AbortSignal) => Promise<OpsEnvelope<OpsConsoleLogs>>;
   loadTimeline: (requestId: string, signal: AbortSignal) => Promise<OpsEnvelope<OpsConsoleTimeline>>;
   initialRequestId?: string;
+  requestNote?: string;
 };
 
 export function logClock(value: string) {

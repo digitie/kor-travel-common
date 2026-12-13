@@ -146,7 +146,7 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
   );
 }
 
-export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsLogConsoleProps) {
+export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, requestNote }: OpsLogConsoleProps) {
   const [state, set] = React.useState<State>(() => ({
     query: { ...first, q: initialRequestId },
     previous: [],
@@ -178,7 +178,9 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
     const cursor = next ? page?.next_cursor : previous.at(-1);
     set({
       query: { ...query, cursor: cursor ?? undefined },
-      previous: next ? [...previous, query.cursor] : previous.slice(0, -1),
+      previous: next
+        ? [...previous, query.cursor ?? result?.data.first_cursor ?? undefined]
+        : previous.slice(0, -1),
     });
   }
   function pick(row?: OpsLogRecord) {
@@ -213,6 +215,9 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId }: OpsL
         </div>
       </div>
       <Filters query={query} result={result} update={update} reset={reset} pick={pick} />
+      {requestNote && (query.source === "request" || query.source === "all") && (
+        <p className="small source-note">{requestNote}</p>
+      )}
       {isPartialSources(result?.meta.sources) && (
         <div role="status" className="notice">
           일부 원천에서 최신 기록을 받지 못했습니다.

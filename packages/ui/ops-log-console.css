@@ -955,3 +955,7 @@ body:has([data-slot="ops-log-console"] dialog[open]) {
 [data-slot="ops-log-console"] kbd {
   white-space: nowrap;
 }
+
+[data-slot="ops-log-console"] .source-note {
+  margin: 10px 2px 0;
+}
