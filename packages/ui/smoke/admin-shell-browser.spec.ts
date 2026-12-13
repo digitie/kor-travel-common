@@ -126,3 +126,18 @@ test("운영 개요의 단일 앱 표시, 검색, 레일·서랍과 좁은 표",
     expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test("카탈로그의 긴 코드 위치는 모바일 카드 안에서 줄바꿈한다", async ({ page }) => {
+  await page.goto("/ops-dashboard?view=dagster");
+  const heading = page.getByRole("heading", { name: "example_location_".repeat(5), exact: true });
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await heading.evaluate(element => {
+      const card = element.closest("li")!;
+      return element.scrollWidth <= element.clientWidth && card.getBoundingClientRect().right <= innerWidth
+        && document.body.scrollWidth <= innerWidth;
+    })).toBe(true);
+  }
+});
