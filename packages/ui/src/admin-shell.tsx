@@ -266,10 +266,10 @@ function AdminShellDrawer({ brand, railFooter, menu, labels, className, onNaviga
   };
   return <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay data-slot="admin-shell-drawer-overlay"
-      className="fixed inset-0 z-kt-overlay bg-kt-overlay motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 lg:hidden" />
+      className="fixed inset-0 z-kt-overlay bg-kt-overlay motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 lg:hidden" />
     <DialogPrimitive.Content data-slot="admin-shell-drawer" aria-describedby={undefined} onClick={closeOnNavigate}
       onCloseAutoFocus={onCloseAutoFocus}
-      className={cn("fixed inset-y-0 left-0 z-kt-modal flex w-[min(280px,84vw)] flex-col border-r border-kt-border bg-kt-surface-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] font-kt-sans text-kt-text-primary shadow-[var(--kt-shadow-modal)] focus-visible:outline-0 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left motion-safe:data-closed:animate-out motion-safe:data-closed:slide-out-to-left lg:hidden", className)}>
+      className={cn("fixed inset-y-0 left-0 z-kt-modal flex w-[min(280px,84vw)] flex-col border-r border-kt-border bg-kt-surface-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] font-kt-sans text-kt-text-primary shadow-[var(--kt-shadow-modal)] focus-visible:outline-0 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left lg:hidden", className)}>
       <div data-slot="admin-shell-drawer-header" className="flex min-h-12 shrink-0 items-center gap-1 border-b border-kt-border pr-1 pl-3">
         <DialogPrimitive.Title className="sr-only">{labels.menu}</DialogPrimitive.Title>
         <div className="min-w-0 flex-1 truncate text-kt-sm font-semibold">{renderSlot(brand, DRAWER_STATE)}</div>
