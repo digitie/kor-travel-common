@@ -346,6 +346,8 @@ async def test_mount_identity_free_space_and_shared_network(case):
 async def test_invalid_target_configuration_never_reaches_gateway():
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail())) as client:
         for kwargs in (
+            {"psi_unsupported_hosts": ("unknown",)},
+            {"psi_unsupported_hosts": "odroid"},
             {"mount_targets": (("n150", "/.*"),)},
             {"mount_targets": (("other", "/"),)},
             {"container_targets": (("other", "worker"),)},
@@ -405,3 +407,27 @@ async def test_gateway_failure_is_classified_without_retry_or_sensitive_content(
     assert hosts is containers is None
     assert status.status == "unavailable" and status.reason == reason
     assert "private" not in status.model_dump_json()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case", ["unsupported", "default", "missing_n150", "disk", "host", "unexpected_psi"]
+)
+async def test_unavailable_psi_requires_explicit_host_configuration(case):
+    base = dict(sample=time.time(), cpu=20, load=1, memory=8, available=1, disk=20, free=8)
+    pressure = dict(cpu_wait=0, mem_wait=0, io_wait=1, io_full=0)
+    values = rows("n150", **base, **({} if case == "missing_n150" else pressure))
+    if case == "disk":
+        del base["free"]
+    if case != "host":
+        values += rows("odroid", **base, **(pressure if case == "unexpected_psi" else {}))
+    kwargs = {} if case == "default" else {"psi_unsupported_hosts": ("odroid",)}
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=vector(values)))
+    async with httpx.AsyncClient(transport=transport) as client:
+        hosts, _, state = await read_prometheus(client, "http://gateway", **kwargs)
+    if case in {"unsupported", "unexpected_psi"}:
+        assert state.status == "ok" and state.reason is None
+        assert hosts[0].psi.cpu_some_pct_2m == 0
+        assert hosts[1].psi is None and hosts[1].mem_used_bytes == 7
+    else:
+        assert (state.status, state.reason) == ("stale", "INCOMPLETE_SAMPLES")

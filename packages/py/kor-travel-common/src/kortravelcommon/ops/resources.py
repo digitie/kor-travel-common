@@ -121,7 +121,7 @@ def _disk(path: str, row: Sample) -> OpsDisk:
     )
 
 
-def _host(host: str, row: Sample, disks: list[OpsDisk]) -> OpsHost:
+def _host(host: str, row: Sample, disks: list[OpsDisk], *, psi_supported: bool) -> OpsHost:
     return OpsHost(
         host=host,
         sampled_at=datetime.fromtimestamp(row["sample"], UTC),
@@ -134,7 +134,9 @@ def _host(host: str, row: Sample, disks: list[OpsDisk]) -> OpsHost:
             mem_some_pct_2m=row.get("mem_wait"),
             io_some_pct_2m=row.get("io_wait"),
             io_full_pct_2m=row.get("io_full"),
-        ),
+        )
+        if psi_supported
+        else None,
         disks=disks,
     )
 
@@ -163,8 +165,13 @@ async def read_prometheus(
     container_targets: Targets = (),
     shared_network_targets: Targets = (),
     mount_targets: Targets = ROOT_MOUNTS,
+    psi_unsupported_hosts: tuple[str, ...] = (),
 ) -> Result:
-    """앱 설정의 고정 주소와 이름만 받는다. 인증·hook 없는 전용 클라이언트를 쓴다."""
+    """앱 설정의 고정 주소와 이름만 받는다. 인증·hook 없는 전용 클라이언트를 쓴다.
+
+    psi_unsupported_hosts에는 커널이 PSI를 제공하지 않는다고 확인된 호스트만 지정한다.
+    표본이 없다는 사실만으로 미지원이라고 추정하지 않는다.
+    """
     now = datetime.now(UTC)
 
     def unavailable(reason: str) -> Result:
@@ -181,6 +188,10 @@ async def read_prometheus(
 
     if not url:
         return unavailable("NOT_CONFIGURED")
+    if not isinstance(psi_unsupported_hosts, tuple) or any(
+        host not in _HOSTS for host in psi_unsupported_hosts
+    ):
+        raise ValueError("PSI 미지원 호스트 목록을 확인하세요.")
     query = _query(container_targets, shared_network_targets, mount_targets)
     form = urlencode({"query": query, "timeout": "3s"}).encode("ascii")
     if len(form) > 16 * 1024:
@@ -275,7 +286,7 @@ async def read_prometheus(
                 for target, path in sorted(set(mount_targets))
                 if target == host
             ]
-            hosts.append(_host(host, row, disks))
+            hosts.append(_host(host, row, disks, psi_supported=host not in psi_unsupported_hosts))
     for host, name in sorted(set(container_targets)):
         row = samples.get((host, name), {})
         if not -5 <= now.timestamp() - row.get("seen", 0) <= 90:
@@ -291,11 +302,16 @@ async def read_prometheus(
             and h.load1 is not None
             and h.mem_used_bytes is not None
             and all(d.used_bytes is not None and d.avail_bytes is not None for d in h.disks or [])
-            and h.psi
-            and h.psi.io_full_pct_2m is not None
-            and h.psi.io_some_pct_2m is not None
-            and h.psi.cpu_some_pct_2m is not None
-            and h.psi.mem_some_pct_2m is not None
+            and (
+                h.host in psi_unsupported_hosts
+                or (
+                    h.psi is not None
+                    and h.psi.io_full_pct_2m is not None
+                    and h.psi.io_some_pct_2m is not None
+                    and h.psi.cpu_some_pct_2m is not None
+                    and h.psi.mem_some_pct_2m is not None
+                )
+            )
             for h in hosts
         )
         and all(
