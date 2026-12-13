@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
+from kortravelcommon.ops import resource_snapshot
 from kortravelcommon.ops.models import OpsResources
 from kortravelcommon.ops.resources import read_prometheus
 
@@ -411,12 +412,24 @@ async def test_gateway_failure_is_classified_without_retry_or_sensitive_content(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "case", ["unsupported", "default", "missing_n150", "disk", "host", "unexpected_psi"]
+    "case",
+    [
+        "unsupported",
+        "default",
+        "cpu_wait",
+        "mem_wait",
+        "io_wait",
+        "io_full",
+        "aggregate",
+        "disk",
+        "host",
+        "unexpected_psi",
+    ],
 )
-async def test_unavailable_psi_requires_explicit_host_configuration(case):
+async def test_unavailable_psi_requires_explicit_host_configuration(case, monkeypatch):
     base = dict(sample=time.time(), cpu=20, load=1, memory=8, available=1, disk=20, free=8)
     pressure = dict(cpu_wait=0, mem_wait=0, io_wait=1, io_full=0)
-    values = rows("n150", **base, **({} if case == "missing_n150" else pressure))
+    values = rows("n150", **base, **{k: v for k, v in pressure.items() if k != case})
     if case == "disk":
         del base["free"]
     if case != "host":
@@ -424,8 +437,24 @@ async def test_unavailable_psi_requires_explicit_host_configuration(case):
     kwargs = {} if case == "default" else {"psi_unsupported_hosts": ("odroid",)}
     transport = httpx.MockTransport(lambda _: httpx.Response(200, json=vector(values)))
     async with httpx.AsyncClient(transport=transport) as client:
-        hosts, _, state = await read_prometheus(client, "http://gateway", **kwargs)
-    if case in {"unsupported", "unexpected_psi"}:
+        if case == "aggregate":
+
+            async def offline(*args):
+                raise RuntimeError("offline")
+
+            monkeypatch.setattr(resource_snapshot, "read_database", offline)
+            monkeypatch.setattr(resource_snapshot, "read_dagster", offline)
+            data, sources = await resource_snapshot.read_resources(
+                None, client, prometheus_url="http://gateway", dagster_url="", **kwargs
+            )
+            hosts = data.hosts
+            state = next(source for source in sources if source.name == "prometheus")
+            assert all(
+                source.status == "unavailable" for source in sources if source.name != "prometheus"
+            )
+        else:
+            hosts, _, state = await read_prometheus(client, "http://gateway", **kwargs)
+    if case in {"unsupported", "unexpected_psi", "aggregate"}:
         assert state.status == "ok" and state.reason is None
         assert hosts[0].psi.cpu_some_pct_2m == 0
         assert hosts[1].psi is None and hosts[1].mem_used_bytes == 7
