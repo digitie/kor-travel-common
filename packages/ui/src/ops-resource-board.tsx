@@ -20,7 +20,13 @@ function percent(value: number | null | undefined) {
 }
 
 function capacity(label: string, used: number | null, total: number | null) {
-  const text = formatBytes(used) + " / " + formatBytes(total);
+  const text = (
+    <span>
+      <span className="whitespace-nowrap">{formatBytes(used)}</span>
+      {" / "}
+      <span className="whitespace-nowrap">{formatBytes(total)}</span>
+    </span>
+  );
   if (used == null || !total) return text;
   return <OpsMeter label={label} ratio={used / total} text={text} />;
 }
@@ -178,7 +184,7 @@ export function ResourceBoard({ data, meta, loading, error, onRetry }: ResourceB
   const cache = sourceState(meta, "valkey", data.valkey);
   const valkey = cache.enabled ? data.valkey : null;
   return (
-    <div data-slot="resource-board" className="min-w-0 space-y-4 text-sm tabular-nums">
+    <div data-slot="resource-board" className="min-w-0 space-y-4 text-sm tabular-nums [&_[data-slot=ops-meter]]:min-w-0 [&_[data-slot=ops-meter]]:flex-wrap">
       <SourceNotes meta={meta} />
       <OpsGeneratedAt meta={meta} />
       {prometheus.provided && <HostGroup data={data} enabled={prometheus.enabled} />}
