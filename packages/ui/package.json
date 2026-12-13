@@ -227,7 +227,7 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "0.1.13",
+    "@kor-travel/tokens": "0.1.14",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
