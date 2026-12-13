@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { render, screen } from "@testing-library/react";
+import { it, expect, vi } from "vitest";
+import { OpsNavigation, opsNavLabel, type OpsNavView } from "../src/ops-navigation";
+
+const path = (view: OpsNavView) => "/ops/" + view;
+
+it("설계 §3.1 순서와 화면명을 보존하고 링크에는 상위 항목 하나만 표시한다", () => {
+  render(<OpsNavigation capabilities={["logs", "calls", "resources", "datasets", "dagster", "overview", "failures"]}
+    active="dagster" hrefFor={path} />);
+  const nav = screen.getByRole("navigation", { name: "운영 콘솔 화면" });
+  expect(screen.getAllByRole("link").map(a => a.textContent)).toEqual([
+    "운영 개요", "Dagster 카탈로그", "실패 알림", "스케줄·센서", "데이터셋 신선도", "자원·실시간 지표", "API 호출", "로그",
+  ]);
+  expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(screen.getByRole("link", { current: "page" }).textContent).toBe(opsNavLabel("dagster"));
+});
+
+it("허용된 경로만 만들고 앱 전용 링크를 뒤에 둔다", () => {
+  const hrefFor = vi.fn((view: OpsNavView) => "/ops?view=" + view);
+  render(<OpsNavigation capabilities={["dagster", "dagster", "other"]} active="request" hrefFor={hrefFor}
+    extensions={[{ label: "요청 추적", href: "/ops?view=request", active: true }]}
+    linkComponent={props => <a {...props} data-test-link="" />} />);
+  expect(hrefFor.mock.calls).toEqual([["dagster"], ["schedules"]]);
+  expect(screen.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual([
+    "/ops?view=dagster", "/ops?view=schedules", "/ops?view=request",
+  ]);
+  expect(screen.getByRole("link", { current: "page" }).hasAttribute("data-test-link")).toBe(true);
+  expect(screen.getByRole("link", { current: "page" }).textContent).toBe("요청 추적");
+});
+
+it("표시할 화면이 없으면 빈 탐색 영역을 만들지 않는다", () => {
+  render(<OpsNavigation capabilities={[]} active="logs" hrefFor={path} />);
+  expect(screen.queryByRole("navigation")).toBeNull();
+});
