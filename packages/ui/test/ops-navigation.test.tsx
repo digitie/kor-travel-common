@@ -63,3 +63,17 @@ it("경로와 쿼리로 한 항목만 선택하고 권한 없는 부모를 복�
   expect(activeOpsMenuId(groups, "/admin/etl/runs/1", { dagster: ["/admin/etl/runs"] })).toBe("ops-dagster");
   expect(activeOpsMenuId(groups, "/requests/1", { failures: ["/requests"] })).toBeNull();
 });
+
+it("같은 주소·예약 ID·모호한 쿼리와 숨겨진 부모를 선택하지 않는다", () => {
+  const groups = opsMenuGroups({ capabilities: ["logs"], routes: { logs: "/ops?a=1&b=2" },
+    extensions: [
+      { id: "ops-dagster", label: "충돌", href: "/other" },
+      { id: "duplicate", label: "중복", href: "/ops/?b=2&a=1#tab" },
+      { id: "files", label: "파일", href: "/files" },
+      { id: "files", label: "다른 항목", href: "/other" },
+    ] });
+  expect(groups.flatMap(g => g.items.map(i => i.id))).toEqual(["ops-logs", "files"]);
+  expect(activeOpsMenuId(groups, "/ops?a=1&b=2&a=2")).toBeNull();
+  expect(activeOpsMenuId(groups, "/ops?a=1&b=2")).toBe("ops-logs");
+  expect(activeOpsMenuId(groups, "/run/1", { dagster: ["/run"] })).toBeNull();
+});

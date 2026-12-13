@@ -39,7 +39,7 @@ export default function OverviewExample() {
     mainClassName="bg-kt-surface-page px-4 py-5 lg:px-7"
     menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-overview" />}>
     <OpsDashboard meta={{ request_id: "demo", duration_ms: 1, generated_at: at }} live="live"
-      scope={{ options: ["전체", ...names], value: scope, onChange: setScope }}
+      scope={{ apps: names, allowAll: true, snapshot: scope, value: scope, onChange: setScope }}
       search={{ label: "현재 실행에서 job · run ID 검색", submit: setQuery }}
       summary={{
         running: { value: active.length, note: "현재 범위" },

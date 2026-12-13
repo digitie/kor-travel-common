@@ -65,6 +65,15 @@ export function OpsNavigation({ capabilities, active, hrefFor, extensions = [], 
 
 export type OpsMenuRoutes = Partial<Record<OpsNavView, string>>;
 
+function routeKey(href: string) {
+  if (!href || sanitizeLocalPath(href) !== href) return null;
+  const url = new URL(href, "https://local.invalid");
+  const keys = Array.from(url.searchParams.keys());
+  if (new Set(keys).size !== keys.length) return null;
+  url.searchParams.sort();
+  return JSON.stringify([url.pathname.replace(/\/+$/, "") || "/", url.search]);
+}
+
 /** 권한과 경로가 모두 있는 화면만 표시한다. 확장 링크도 앱에서 권한을 확인한 뒤 넘긴다. */
 export function opsMenuGroups({ capabilities, routes, extensions = [], failureCount, icons }: {
   capabilities: readonly string[];
@@ -79,17 +88,22 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], failureCo
   const seen = new Set<string>();
   for (const { group, view, label, capability } of OPS_NAV_ITEMS) {
     const href = routes[view];
-    if (!capabilities.includes(capability) || !href || sanitizeLocalPath(href) !== href || seen.has(href)) continue;
-    seen.add(href);
+    if (!capabilities.includes(capability) || !href) continue;
+    const key = routeKey(href);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
     const items = group === "pipeline" ? pipeline : monitoring;
     items.push({
       id: "ops-" + view, href, label, exact: view === "overview", icon: icons?.[view],
       alertCount: view === "failures" ? failureCount ?? undefined : undefined,
     });
   }
+  const ids = new Set<string>();
   const extra = extensions.filter(item => {
-    if (seen.has(item.href) || sanitizeLocalPath(item.href) !== item.href) return false;
-    seen.add(item.href);
+    const key = routeKey(item.href);
+    if (!key || seen.has(key) || !item.id.trim() || item.id.startsWith("ops-") || ids.has(item.id)) return false;
+    ids.add(item.id);
+    seen.add(key);
     return true;
   });
   return [
@@ -102,12 +116,14 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], failureCo
 /** 현재 주소의 경로와 필수 쿼리를 함께 비교한다. 별도 상세 경로는 허용된 부모에만 연결한다. */
 export function activeOpsMenuId(groups: readonly AppMenuGroup[], location: string,
   details: Partial<Record<OpsNavView, readonly string[]>> = {}): string | null {
+  if (!routeKey(location)) return null;
   const current = new URL(location, "https://local.invalid");
   let best: { id: string; length: number; query: number } | undefined;
   for (const group of groups) for (const item of group.items) {
     if (!item.href || item.disabled) continue;
     const view = OPS_NAV_ITEMS.find(entry => "ops-" + entry.view === item.id)?.view;
     for (const route of [item.href, ...(view ? details[view] ?? [] : [])]) {
+      if (!routeKey(route)) continue;
       const target = new URL(route, current.origin);
       const path = target.pathname.replace(/\/+$/, "") || "/";
       const here = current.pathname.replace(/\/+$/, "") || "/";

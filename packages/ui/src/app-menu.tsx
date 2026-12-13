@@ -98,13 +98,14 @@ export function AppMenu({ groups, selection, pathname = "/", activeItemId, label
             ? <>{item.icon
               ? <span aria-hidden="true" className="shrink-0">{item.icon}</span>
               : <span aria-hidden="true" data-slot="app-menu-initial" className="shrink-0 font-semibold">{Array.from(item.label.trim())[0] ?? ""}</span>}
+              {alert ? <span aria-hidden="true" className="absolute top-0 right-0 rounded-full bg-kt-destructive-tint px-1 text-kt-2xs font-semibold text-kt-destructive">{alert > 99 ? "99+" : alert}</span> : null}
               <span className="sr-only">{item.label}</span></>
             : <>{item.icon ? <span aria-hidden="true" className="shrink-0">{item.icon}</span> : null}<span className={classes.label}>{item.label}</span>
               {alert ? <span aria-hidden="true" data-slot="app-menu-alert" className="ml-auto rounded-full bg-kt-destructive-tint px-2 py-0.5 text-kt-2xs font-semibold text-kt-destructive tabular-nums">{alert > 999 ? "999+" : alert}</span> : null}
               {item.hint ? <kbd aria-hidden="true" className="ml-auto text-kt-2xs">{item.hint}</kbd> : null}</>;
           return <li key={item.id} data-slot="app-menu-item">
             {item.href !== undefined ? item.disabled
-              ? <DisabledMenuLink label={item.label} title={title} className={className}>{children}</DisabledMenuLink>
+              ? <DisabledMenuLink label={accessibleLabel} title={title} className={className}>{children}</DisabledMenuLink>
               : <Link data-slot="app-menu-link" href={item.href} aria-label={accessibleLabel} title={title} aria-current={selected ? "page" : undefined} className={className}>{children}</Link>
               : <button data-slot="app-menu-action" type="button" disabled={item.disabled} aria-label={accessibleLabel} title={title}
                 onClick={item.onSelect} className={`${className} border-0 bg-transparent text-left`}>{children}</button>}

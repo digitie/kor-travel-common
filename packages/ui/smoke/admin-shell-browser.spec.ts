@@ -107,7 +107,7 @@ test("운영 개요의 범위, 검색, 레일·서랍과 좁은 표", async ({ p
     const nav = page.getByRole("navigation", { name: "운영 콘솔 메뉴" });
     const trigger = page.locator('[data-slot="admin-shell-menu-button"]');
     if (width < 1024) await trigger.click();
-    await expect(nav.getByRole("link", { current: "page" })).toHaveText("운영 개요");
+    await expect(nav.locator('a[aria-current="page"]')).toHaveText("운영 개요");
     await expect(nav.getByRole("link", { name: "실패 알림, 미확인 3건" })).toBeVisible();
     if (width < 1024) {
       await page.keyboard.press("Escape");
