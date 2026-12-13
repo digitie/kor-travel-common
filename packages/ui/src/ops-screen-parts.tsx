@@ -348,11 +348,12 @@ export function codeLabel(table: Readonly<Record<string, string>>, code: string 
   return Object.hasOwn(table, code) ? (table[code] as string) : `${fallback}(${code})`;
 }
 
-/** 트리거 종류 문구(§3.2 트리거 분포: schedule·sensor·수동·재실행). */
+/** 트리거 종류 문구(§3.2 트리거 분포: schedule·sensor·수동·재실행·운영 콘솔 동작). */
 export const OPS_TRIGGER_LABELS: Readonly<Record<string, string>> = {
   schedule: "스케줄",
   sensor: "센서",
   manual: "수동",
+  action: "운영 콘솔 동작",
   reexecution: "재실행",
 };
 
