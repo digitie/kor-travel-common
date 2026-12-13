@@ -156,6 +156,7 @@ async def read_resources(
     container_targets: Targets = (),
     shared_network_targets: Targets = (),
     mount_targets: Targets = ROOT_MOUNTS,
+    psi_unsupported_hosts: tuple[str, ...] = (),
 ) -> tuple[OpsResources, list[OpsSourceStatus]]:
     """세 원천의 스냅샷. 앱이 인증 후 서버 설정과 인증·hook 없는 전용 클라이언트를 넘긴다.
 
@@ -173,6 +174,7 @@ async def read_resources(
                 container_targets=container_targets,
                 shared_network_targets=shared_network_targets,
                 mount_targets=mount_targets,
+                psi_unsupported_hosts=psi_unsupported_hosts,
             ),
         ),
     )

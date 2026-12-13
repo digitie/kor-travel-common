@@ -114,3 +114,14 @@ cAdvisor가 정상이어도 이름이 없으면 앱별 사용량은 확인할 �
 독립 검토에서 wheel과 sdist 모두 THIRD_PARTY_NOTICES.md가 빠진 것을 확인했다.
 LIC-14·LIC-21에 따라 파이썬 배포 범위에 맞는 고지를 동봉하고 두 압축 파일의 본문과
 wheel의 License-File 선언까지 검사한다. 수정된 소스에서 다시 빌드하고 해시를 확정하기 전까지 발행을 보류한다.
+
+### Weather·Transport 후속 — PSI 미지원 호스트
+
+2026-12-13에 Odroid에는 `/proc/pressure`가 없고 중앙 Prometheus의 CPU·메모리·I/O PSI 네 시계열은
+N150에서만 확인됐다. 두 호스트에서 `node_load1`은 조회됐다. PSI 네 값이 모두 있어야 성공으로
+판정하면 다른 지표가 정상인 동안에도 Weather와 Transport에 `INCOMPLETE_SAMPLES`가 계속 표시된다.
+
+Weather와 Transport 서버가 `read_resources` 또는 `read_prometheus`에 `psi_unsupported_hosts=("odroid",)`를 넘기면
+해당 호스트만 PSI 완전성 판정에서 제외한다. 기본 설정은 양쪽 모두 PSI를
+요구한다. 미지원 호스트는 `psi=null`을 반환하고, 다른 호스트의 PSI 또는 기본 자원 표본 누락은
+계속 부분 장애로 판정한다. 지원 여부를 표본이 비었다는 이유만으로 추론하지 않는다.

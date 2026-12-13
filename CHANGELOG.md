@@ -1,3 +1,7 @@
+## py 0.1.0.dev14 후보 — PSI 미지원 호스트 구분
+
+- 서버가 PSI 미지원으로 지정한 호스트는 해당 지표만 확인 불가로 두고 나머지 표본의 상태를 판정한다.
+
 ## py 0.1.0.dev13 · ui 0.2.15 · tokens 0.1.16 · toast 0.1.15 후보 — 자원 화면
 
 - [T-326](docs/tasks/T-326-ops-resource-board.md)의 `OpsResources`, `read_prometheus`, `ResourceBoard`를 추가했다.
