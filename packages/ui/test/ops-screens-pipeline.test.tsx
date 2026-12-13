@@ -332,6 +332,16 @@ describe("실행 상세", () => {
     expect(groups[1]!.querySelectorAll("tbody tr")).toHaveLength(2);
   });
 
+  it("운영 콘솔 동작 트리거와 기본 정체 기준을 표시한다", () => {
+    render(<RunDetail data={{
+      ...runDetail,
+      run: { ...runDetail.run, trigger: { kind: "action" }, status: "STARTED" },
+      stall: { suspected: true, basis: "default_threshold", threshold_ms: 60_000 }
+    }} />);
+    expect(screen.getByText("운영 콘솔 동작")).toBeTruthy();
+    expect(screen.getByText(/기본 실행 경과 시간 기준/)).toBeTruthy();
+  });
+
   it("진행 중 실행은 경과를 1초마다 다시 그리고, 정체 추정은 어휘 문구로", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date(T("10:05")));

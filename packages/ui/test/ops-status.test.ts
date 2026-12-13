@@ -85,7 +85,21 @@ describe("운영 상태 레지스트리", () => {
     expect(disabledReasonLabel("REASON_REQUIRED")).toContain("5자");
     expect(disabledReasonLabel("ACTION_BLOCKED")).not.toContain("ACTION_BLOCKED");
     expect(disabledReasonLabel("DRY_RUN_UNSUPPORTED")).not.toContain("DRY_RUN_UNSUPPORTED");
+    const geoReasonLabels = {
+      RUN_NOT_ACTIVE: "현재 실행 상태에서는 정상 취소할 수 없습니다.",
+      RUN_NOT_FAILED: "실패한 실행만 재실행할 수 있습니다.",
+      PARTIAL_SELECTION: "이 화면에서는 원래 실행 범위를 유지해 재실행할 수 없습니다.",
+      APP_STATE_RUN: "해당 작업의 관리 화면에서 다시 실행해 주세요.",
+      ALREADY_ACKED: "이미 확인한 실패입니다.",
+      ALREADY_REEXECUTED: "이미 재실행을 요청했습니다.",
+      ALREADY_RUNNING: "이미 실행 중입니다.",
+      ALREADY_STOPPED: "이미 중지되어 있습니다.",
+      NOT_MUTED: "음소거된 실패가 아닙니다.",
+    };
+    for (const [code, label] of Object.entries(geoReasonLabels)) {
+      expect(disabledReasonLabel(code)).toBe(label);
+    }
     // 설계·Python이 정하지 않은 코드는 표에 두지 않고 대체 문구로 보인다.
-    for (const code of ["RUN_NOT_FAILED", "HELD", "CONFIRM_MISMATCH"]) expect(disabledReasonLabel(code)).toContain(code);
+    for (const code of ["HELD", "CONFIRM_MISMATCH"]) expect(disabledReasonLabel(code)).toContain(code);
   });
 });
