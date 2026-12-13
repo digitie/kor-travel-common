@@ -358,14 +358,15 @@ async def _resolve_failures(
     rows = (
         await conn.execute(
             text(f"""UPDATE {groups} SET state = 'resolved', resolved_at = :at, mute_until = NULL
-              WHERE job_key = :job_key AND kind <> 'infra' AND state <> 'resolved'
-                AND last_seen_at < :at
-              RETURNING signature"""),
+              WHERE job_key = :job_key AND kind <> 'infra'
+                AND last_seen_at < :at AND (resolved_at IS NULL OR resolved_at < :at)
+              RETURNING signature, OLD.state AS prior_state"""),
             {"job_key": job_key, "at": at},
         )
     ).all()
     for row in rows:
-        await _emit_signature(conn, cfg, row.signature)
+        if row.prior_state != "resolved":
+            await _emit_signature(conn, cfg, row.signature)
 
 
 async def _emit_signature(

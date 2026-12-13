@@ -203,6 +203,8 @@ async def test_older_failure_after_two_successes_stays_resolved(failures):
     await _record(ledger, cfg, _run("first-null", now - 4), first)
     await _record(ledger, cfg, _run("success-first", now - 3, "SUCCESS"))
     await _record(ledger, cfg, _run("success-latest", now - 1, "SUCCESS"))
+    # 실행 요약 보존 기간이 끝나도 묶음에는 마지막 성공 시각이 남는다.
+    await _exec_all(ledger.admin, [f"DELETE FROM {cfg.q('ops_run_summary')}"])
     await _record(ledger, cfg, _run("late-failure", now - 2), _observation())
     async with ledger.app.connect() as conn:
         assert (

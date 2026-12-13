@@ -116,7 +116,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-322](tasks/T-322-ops-console-p0b-store-logs-request-id.md) | IN_PROGRESS | P1 | 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 | T-320 |
 | [T-323](tasks/T-323-ops-console-pipeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋 | T-320 |
 | [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 | T-320 |
-| [T-325](tasks/T-325-ops-failure-store.md) | IN_PROGRESS | P1 | 운영 콘솔 실행 요약·실패 서명과 경보 전달 저장소 | T-320 |
+| [T-325](tasks/T-325-ops-failure-store.md) | IN_PROGRESS | P1 | 운영 콘솔 실패·실행·전달 저장소 | T-320 |
 
 ## 소비자 이관
 
