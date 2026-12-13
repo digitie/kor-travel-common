@@ -37,6 +37,11 @@ it("장애 원천의 이전 수치는 숨기고 나머지 원천은 표시한다
     { name: "valkey", status: "unavailable", checked_at: at },
     { name: "dagster", status: "unavailable", checked_at: at },
   ] }} />);
+  const notice = screen.getByText("prometheus").closest('[data-slot="ops-source-item"]');
+  expect(notice?.classList.contains("flex-wrap")).toBe(true);
+  expect(notice?.classList.contains("[overflow-wrap:anywhere]")).toBe(true);
+  expect(notice?.textContent).toContain("확인 불가");
+  expect(notice?.querySelector("time")).toBeTruthy();
   expect(screen.getByText("호스트 확인 불가")).toBeTruthy();
   expect(screen.queryByText("140.0%")).toBeNull();
   expect(screen.getByText("3.0 MB")).toBeTruthy();
