@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 import { Suspense, use, useState } from "react";
+import { Logs } from "./logs";
 import { AdminShell, AppMenu } from "@kor-travel/ui";
 import { DagsterCatalog, OpsDashboard, opsMenuGroups, type OpsDashboardRun } from "@kor-travel/ui/ops";
 
@@ -40,6 +41,10 @@ function Example({ searchParams }: { searchParams: Promise<{ example?: string; v
     ...run, id: "failure-" + run.id, reason: i ? "원천 행 수 감소로 게시 보류" : "원천 응답 지연",
     repeats: i ? "1회" : "3회 / 6시간", status: { label: "확인 안 함", tone: "destructive" as const },
   }));
+  if (view === "logs") return <AdminShell brand="운영 콘솔" title="로그·요청 타임라인" mainClassName="bg-kt-surface-page px-3 py-5 lg:px-7"
+    menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-logs" />}>
+    <Logs />
+  </AdminShell>;
   if (view === "dagster") return <AdminShell brand="운영 콘솔" title="Dagster 카탈로그" mainClassName="px-4 py-5"
     menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-dagster" />}>
     <DagsterCatalog data={{ locations: [{

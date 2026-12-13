@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { OpsLogConsole } from "../src/ops-log-console";
+import type { OpsLogRecord } from "../src/ops-contract";
+import type { OpsLogConsoleProps } from "../src/ops-log-console-model";
+
+const id = "8f3a91c2-36bc-40ad-818f-2cd003be5a69";
+const at = "2026-12-13T15:00:00.006Z";
+const meta = { request_id: id, duration_ms: 1, generated_at: at };
+const row: OpsLogRecord = {
+  log_id: "r1",
+  at,
+  source: "system",
+  message: "조회 지연",
+  level: "WARNING",
+  request_id: id,
+  detail: { session: crypto.randomUUID() },
+};
+const next = { ...row, log_id: "r2", request_id: null, message: "캐시 조회" };
+const list = async () => ({ data: { items: [row, next] }, meta });
+const trace: OpsLogConsoleProps["loadTimeline"] = async () => ({
+  data: {
+    request_id: id,
+    items: [
+      { app: "geo", at, kind: "log", summary: "경고 도착", ref: "r1" },
+      { app: "geo", at: "2026-12-13T14:59:59.998Z", kind: "request", summary: "요청 시작", ref: id },
+    ],
+  },
+  meta: { ...meta, sources: [{ name: "geo", status: "stale", checked_at: at }] },
+});
+describe("로그·요청 타임라인", () => {
+  it("경과와 원천 누락을 구분하고 요청 없는 행은 가린 상세만 보인다", async () => {
+    render(<OpsLogConsole loadLogs={list} loadTimeline={trace} />);
+    expect(await screen.findByText("+8 ms")).toBeTruthy();
+    expect(screen.getByText(/일부 원천/)).toBeTruthy();
+    const panel = within(screen.getByLabelText("선택 로그"));
+    fireEvent.click(panel.getByText("로그 상세"));
+    expect(panel.getByText(/로그 상세 JSON/)).toBeTruthy();
+    expect(JSON.parse(panel.getByText(/^\{/).textContent!).detail.session).toBe("[REDACTED]");
+    fireEvent.click(screen.getByText("캐시 조회"));
+    expect(panel.queryByRole("button", { name: "요청 타임라인" })).toBeNull();
+    expect(panel.getByRole("heading").textContent).toBe("캐시 조회");
+  });
+  it("커서 스택과 검색 조건을 분리하고 필터 변경 시 선택을 비운다", async () => {
+    const load = vi.fn<OpsLogConsoleProps["loadLogs"]>(async (q) => ({
+      data: { first_cursor: "anchor", items: q.min_level ? [] : q.cursor === "later" ? [next] : [row] },
+      meta: { ...meta, page: { page_size: 9, next_cursor: q.cursor ? null : "later" } },
+    }));
+    render(<OpsLogConsole loadLogs={load} loadTimeline={trace} />);
+    fireEvent.click(await screen.findByLabelText("다음 페이지"));
+    await screen.findByRole("heading", { name: "캐시 조회" });
+    expect(load.mock.lastCall?.[0].cursor).toBe("later");
+    fireEvent.click(screen.getByLabelText("이전 페이지"));
+    await screen.findByText("요청 시작");
+    expect(load.mock.lastCall?.[0].cursor).toBe("anchor");
+    fireEvent.change(screen.getByLabelText("최소 로그 수준"), { target: { value: "ERROR" } });
+    await screen.findByText("조건에 맞는 기록이 없습니다.");
+    expect(load.mock.lastCall?.[0]).toMatchObject({ min_level: "ERROR", cursor: undefined });
+    expect(screen.queryByText("요청 시작")).toBeNull();
+  });
+  it("늦게 돌아온 이전 응답을 버린다", async () => {
+    const task = Promise.withResolvers<Awaited<ReturnType<typeof trace>>>();
+    const load = vi.fn(() => task.promise);
+    render(<OpsLogConsole loadLogs={list} loadTimeline={load} />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    fireEvent.click(screen.getByText("캐시 조회"));
+    task.resolve(await trace(id, new AbortController().signal));
+    await screen.findByRole("heading", { name: "캐시 조회" });
+    expect(screen.queryByText("경고 도착")).toBeNull();
+  });
+  it("다른 요청 ID 응답을 거절하고 재시도로 회복한다", async () => {
+    const load = vi.fn(trace).mockResolvedValueOnce({ data: { items: [], request_id: "different" }, meta });
+    render(<OpsLogConsole loadLogs={list} loadTimeline={load} />);
+    fireEvent.click(await screen.findByText("다시 조회"));
+    await screen.findByText("경고 도착");
+  });
+});
