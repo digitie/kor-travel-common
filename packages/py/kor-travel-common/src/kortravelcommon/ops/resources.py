@@ -33,7 +33,7 @@ _HOST_QUERIES = {
 _CONTAINER_QUERIES = {
     "seen": "container_last_seen@",
     "cpu": "100 * sum by(host,name)(rate(container_cpu_usage_seconds_total@[2m]))",
-    "memory": "container_memory_working_set_bytes@",
+    "working_set": "container_memory_working_set_bytes@",
     "limit": "container_spec_memory_limit_bytes@",
     "rx": "8 * sum by(host,name)(rate(container_network_receive_bytes_total@[2m]))",
     "tx": "8 * sum by(host,name)(rate(container_network_transmit_bytes_total@[2m]))",
@@ -62,7 +62,11 @@ def _query(names: tuple[str, ...]) -> str:
 
 def _integer(sample: Sample, key: str) -> int | None:
     value = sample.get(key)
-    return int(value) if value is not None and value < 2**53 else None
+    if value is None or not value.is_integer() or value >= 2**53:
+        return None
+    if key in {"memory", "disk"} and value == 0:
+        return None
+    return int(value)
 
 
 def _used(sample: Sample, key: str, free: str) -> int | None:
@@ -102,7 +106,7 @@ def _container(host: str, name: str, row: Sample) -> OpsContainer:
         host=host,
         name=name,
         cpu_pct=row.get("cpu"),
-        mem_bytes=_integer(row, "memory"),
+        mem_bytes=_integer(row, "working_set"),
         mem_limit_bytes=_integer(row, "limit") or None,
         net_rx_bps=row.get("rx"),
         net_tx_bps=row.get("tx"),
@@ -159,6 +163,7 @@ async def read_prometheus(
         if body["status"] != "success" or body["data"]["resultType"] != "vector":
             return unavailable("INVALID_RESPONSE")
         samples: dict[tuple[str, str], Sample] = {}
+        seen: set[tuple[str, str, str]] = set()
         for entry in body["data"]["result"]:
             labels = entry["metric"]
             host, name, key = labels["host"], labels.get("name", ""), labels["field"]
@@ -168,12 +173,30 @@ async def read_prometheus(
                 or (name and name not in container_names)
             ):
                 continue
+            if key not in (_CONTAINER_QUERIES if name else _HOST_QUERIES):
+                continue
+            identity = (host, name, key)
+            sample = samples.setdefault((host, name), {})
+            if identity in seen:
+                # 중복일 때 응답 순서에 따라 다른 값이 선택되지 않도록 전부 무효화한다.
+                sample.pop(key, None)
+                continue
+            seen.add(identity)
             pair = entry["value"]
             if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[1], str):
                 return unavailable("INVALID_RESPONSE")
+            if type(pair[0]) not in (int, float) or not -5 <= now.timestamp() - pair[0] <= 90:
+                continue
             value = float(pair[1])
-            if math.isfinite(value) and value >= 0:
-                samples.setdefault((host, name), {})[key] = value
+            if not math.isfinite(value) or value < 0:
+                continue
+            if (
+                not name
+                and key in {"cpu", "cpu_wait", "mem_wait", "io_wait", "io_full"}
+                and value > 100
+            ):
+                continue
+            sample[key] = value
     except (TimeoutError, httpx.TimeoutException):
         return unavailable("TIMEOUT")
     except (
@@ -202,7 +225,8 @@ async def read_prometheus(
     if not hosts and not containers:
         return unavailable("NO_RECENT_SAMPLES")
     complete = (
-        len(hosts) == len(_HOSTS)
+        not body.get("warnings")
+        and len(hosts) == len(_HOSTS)
         and {c.name for c in containers} == set(container_names)
         and all(
             h.cpu_pct is not None
@@ -217,7 +241,13 @@ async def read_prometheus(
             and h.psi.mem_some_pct_2m is not None
             for h in hosts
         )
-        and all(c.cpu_pct is not None and c.mem_bytes is not None for c in containers)
+        and all(
+            c.cpu_pct is not None
+            and c.mem_bytes is not None
+            and c.net_rx_bps is not None
+            and c.net_tx_bps is not None
+            for c in containers
+        )
     )
     return (
         hosts or None,

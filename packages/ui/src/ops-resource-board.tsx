@@ -25,10 +25,25 @@ function capacity(label: string, used: number | null, total: number | null) {
   return <OpsMeter label={label} ratio={used / total} text={text} />;
 }
 
+function Pressure({ psi }: { psi: OpsHost["psi"] }) {
+  const averages = [psi?.cpu_some_avg10, psi?.mem_some_avg10, psi?.io_some_avg10, psi?.io_full_avg10];
+  const rates = [psi?.cpu_some_pct_2m, psi?.mem_some_pct_2m, psi?.io_some_pct_2m, psi?.io_full_pct_2m];
+  const windows = [
+    { label: "10초", values: averages }, { label: "2분", values: rates },
+  ].filter(({ values }) => values.some((value) => value != null));
+  if (!windows.length) return <p className="text-sm">자원 대기율(PSI) 확인 불가</p>;
+  return windows.map(({ label, values }) => (
+    <div key={label} className="space-y-2">
+      <p className="text-sm font-medium">자원 대기율(PSI · {label})</p>
+      <OpsFacts items={[
+        ["CPU 일부", percent(values[0])], ["메모리 일부", percent(values[1])],
+        ["입출력 일부", percent(values[2])], ["입출력 전체", percent(values[3])],
+      ]} />
+    </div>
+  ));
+}
+
 function Host({ host }: { host: OpsHost }) {
-  const p = host.psi;
-  const twoMinutes = p && [p.io_full_pct_2m, p.io_some_pct_2m, p.cpu_some_pct_2m, p.mem_some_pct_2m]
-    .some((value) => value != null);
   return (
     <OpsSection slot="resource-host" title={host.host} actions={<KstTime value={host.sampled_at} />}>
       <OpsFacts items={[
@@ -41,13 +56,7 @@ function Host({ host }: { host: OpsHost }) {
           디스크 {disk.mount} {capacity(host.host + " 디스크 " + disk.mount, disk.used_bytes, disk.total_bytes)}
         </div>
       )) : <p className="text-sm">디스크 확인 불가</p>}
-      <p className="text-sm font-medium">자원 대기율(PSI{p ? twoMinutes ? " · 2분" : " · 10초" : ""})</p>
-      <OpsFacts items={[
-        ["CPU 일부", percent(twoMinutes ? p?.cpu_some_pct_2m : p?.cpu_some_avg10)],
-        ["메모리 일부", percent(twoMinutes ? p?.mem_some_pct_2m : p?.mem_some_avg10)],
-        ["입출력 일부", percent(twoMinutes ? p?.io_some_pct_2m : p?.io_some_avg10)],
-        ["입출력 전체", percent(twoMinutes ? p?.io_full_pct_2m : p?.io_full_avg10)],
-      ]} />
+      <Pressure psi={host.psi} />
     </OpsSection>
   );
 }
@@ -65,7 +74,7 @@ function Containers({ containers }: { containers: OpsResources["containers"] }) 
             <p className="break-all font-medium">{item.host} · {item.name}</p>
             <OpsFacts items={[
               ["CPU(코어 기준)", percent(item.cpu_pct)],
-              ["메모리 / 한도", capacity(item.name + " 메모리", item.mem_bytes, item.mem_limit_bytes)],
+              ["메모리 / 한도", capacity(item.host + " " + item.name + " 메모리", item.mem_bytes, item.mem_limit_bytes)],
               ["수신 / 송신", formatCount(item.net_rx_bps) + " / " + formatCount(item.net_tx_bps) + " bit/s"],
               ["상태 / 건강 검사", (item.state ?? "—") + " / " + (item.health ?? "—")],
             ]} />
@@ -114,27 +123,54 @@ function Queue({ queue, pools }: { queue: OpsResources["run_queue"]; pools: OpsR
   );
 }
 
+function SourceNotes({ meta }: { meta?: OpsMeta | null }) {
+  const failed = meta?.sources?.filter((source) => source.status === "unavailable");
+  return <>
+    {meta && failed?.length ? <OpsSourceNotice meta={{ ...meta, sources: failed }} /> : null}
+    {meta?.sources?.filter((source) => source.status === "stale").map((source) => (
+      <p key={source.name} role="status" className="rounded-lg border border-kt-border p-3">
+        {source.name} · {source.reason === "INCOMPLETE_SAMPLES"
+          ? "일부 지표만 수집했습니다. 확인할 수 없는 값은 — 로 표시합니다."
+          : "오래된 표본입니다. 현재 값과 다를 수 있습니다."}
+        {" 확인 "}<KstTime value={source.checked_at} />
+      </p>
+    ))}
+  </>;
+}
+
+function HostGroup({ data, enabled }: { data: OpsResources; enabled: boolean }) {
+  const hosts = enabled ? data.hosts : null;
+  return <>
+    <div className={grid}>
+      {hosts?.length ? hosts.map((host) => <Host key={host.host} host={host} />) : <p>호스트 확인 불가</p>}
+    </div>
+    <Containers containers={enabled ? data.containers : null} />
+  </>;
+}
+
+function sourceState(meta: OpsMeta | null | undefined, name: string, ...values: unknown[]) {
+  return {
+    provided: values.some((value) => value != null) || meta?.sources?.some((source) => source.name === name),
+    enabled: rollupSources(meta?.sources, [name]).status !== "unavailable",
+  };
+}
+
 export function ResourceBoard({ data, meta, loading, error, onRetry }: ResourceBoardProps) {
   if (!data || error) return <OpsScreenFallback slot="resource-board" loading={loading} error={error} onRetry={onRetry} />;
-  const available = (name: string) => rollupSources(meta?.sources, [name]).status !== "unavailable";
-  const hosts = available("prometheus") ? data.hosts : null;
-  const containers = available("prometheus") ? data.containers : null;
-  const queue = available("dagster") ? data.run_queue : null;
-  const pools = available("dagster") ? data.concurrency : null;
-  const db = available("postgres") ? data.db : null;
-  const valkey = available("valkey") ? data.valkey : null;
+  const prometheus = sourceState(meta, "prometheus", data.hosts, data.containers);
+  const dagster = sourceState(meta, "dagster", data.run_queue, data.concurrency);
+  const postgres = sourceState(meta, "postgres", data.db);
+  const cache = sourceState(meta, "valkey", data.valkey);
+  const valkey = cache.enabled ? data.valkey : null;
   return (
     <div data-slot="resource-board" className="min-w-0 space-y-4 text-sm tabular-nums">
-      <OpsSourceNotice meta={meta} />
+      <SourceNotes meta={meta} />
       <OpsGeneratedAt meta={meta} />
+      {prometheus.provided && <HostGroup data={data} enabled={prometheus.enabled} />}
       <div className={grid}>
-        {hosts?.length ? hosts.map((host) => <Host key={host.host} host={host} />) : <p>호스트 확인 불가</p>}
-      </div>
-      <Containers containers={containers} />
-      <div className={grid}>
-        <Queue queue={queue} pools={pools} />
-        <Database db={db} />
-        {(valkey || meta?.sources?.some((source) => source.name === "valkey")) && (
+        {dagster.provided && <Queue queue={dagster.enabled ? data.run_queue : null} pools={dagster.enabled ? data.concurrency : null} />}
+        {postgres.provided && <Database db={postgres.enabled ? data.db : null} />}
+        {cache.provided && (
           <OpsSection title="Valkey" slot="resource-valkey">
             {valkey ? <OpsFacts items={[
               ["메모리", formatBytes(valkey.used_memory)], ["연결 수", formatCount(valkey.connected_clients)],

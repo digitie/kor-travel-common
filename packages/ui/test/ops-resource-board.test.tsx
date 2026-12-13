@@ -51,3 +51,36 @@ it("다시 읽기 실패 때는 오래된 사용량 대신 재시도 동작을 �
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it("제공하지 않는 원천은 장애로 표시하지 않는다", () => {
+  render(<ResourceBoard data={{ ...data, hosts: null, containers: null, concurrency: null }} />);
+  expect(screen.queryByText(/확인 불가/)).toBeNull();
+  expect(screen.queryByText("컨테이너")).toBeNull();
+  expect(screen.getByText("PostgreSQL")).toBeTruthy();
+});
+
+it("PSI 두 시간 창과 미관측 표기를 구별한다", () => {
+  const host = data.hosts![0]!;
+  const { rerender } = render(<ResourceBoard data={{ ...data, hosts: [
+    { ...host, psi: { io_some_avg10: 77.7, cpu_some_pct_2m: 1.1 } },
+  ] }} />);
+  expect(screen.getByText("77.7%")).toBeTruthy();
+  expect(screen.getByText("1.1%")).toBeTruthy();
+  rerender(<ResourceBoard data={{ ...data, hosts: [{ ...host, psi: {} }] }} />);
+  expect(screen.queryByText(/PSI · 10초/)).toBeNull();
+  expect(screen.getByText(/PSI.*확인 불가/)).toBeTruthy();
+});
+
+it("일부 미수집과 오래된 값을 구별하고 동명 컨테이너에 호스트를 붙인다", () => {
+  const item = { ...data.containers![0]!, mem_bytes: 1, mem_limit_bytes: 2 };
+  render(<ResourceBoard data={{ ...data, containers: [item, { ...item, host: "other" }] }}
+    meta={{ request_id: "r", duration_ms: 2, sources: [
+      { name: "prometheus", status: "stale", reason: "INCOMPLETE_SAMPLES", checked_at: at },
+      { name: "postgres", status: "stale", checked_at: at },
+    ] }} />);
+  expect(screen.getByText(/일부 지표만/)).toBeTruthy();
+  expect(screen.getByText(/오래된 표본/)).toBeTruthy();
+  expect(screen.queryByText(/비워 두었습니다/)).toBeNull();
+  expect(screen.getByLabelText("node worker 메모리")).toBeTruthy();
+  expect(screen.getByLabelText("other worker 메모리")).toBeTruthy();
+});

@@ -55,7 +55,7 @@ async def test_sample_sources_and_query():
             mem_wait=0,
             load=0,
         ),
-        *rows("n150", "dagster", seen=now, cpu=123, memory=40, limit=0),
+        *rows("n150", "dagster", seen=now, cpu=123, working_set=0, limit=0, rx=0, tx=0),
         *rows("n150", "other", seen=now, cpu=1),
         *rows("unknown", sample=now),
     ]
@@ -81,6 +81,7 @@ async def test_sample_sources_and_query():
     assert hosts[0].psi.io_full_pct_2m == 4.5 and hosts[0].psi.io_full_avg10 is None
     assert hosts[0].disks[0].used_bytes == 12
     assert len(containers) == 1 and containers[0].cpu_pct == 123
+    assert containers[0].mem_bytes == 0
     assert containers[0].mem_limit_bytes is None and containers[0].health is None
     snapshot = OpsResources(
         hosts=hosts,
@@ -141,3 +142,75 @@ async def test_budget_and_allowlist():
         assert (await read_prometheus(client, "http://gateway"))[2].reason == "TIMEOUT"
         assert (await read_prometheus(client, "http://gateway"))[2].reason == "QUERY_FAILED"
     assert len(calls) == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case",
+    [
+        "old",
+        "future",
+        "invalid",
+        "duplicate",
+        "warnings",
+        "cpu",
+        "pressure",
+        "fraction",
+        "zero",
+        "net",
+    ],
+)
+async def test_incomplete_sample_is_not_healthy(case):
+    now = time.time()
+    host = dict(
+        sample=now,
+        cpu=0,
+        load=0,
+        memory=10,
+        available=2,
+        disk=16,
+        free=8,
+        cpu_wait=0,
+        mem_wait=0,
+        io_full=0,
+        io_wait=0,
+    )
+    other = rows("odroid", **host)
+    if case == "cpu":
+        host["cpu"] = 888
+    if case == "pressure":
+        host["io_wait"] = 1000
+    if case == "fraction":
+        host["available"] = 0.2
+    if case == "zero":
+        host["memory"] = host["available"] = 0
+    local = rows("n150", **host)
+    cpu = next(row for row in local if row["metric"]["field"] == "cpu")
+    if case in ("old", "future", "invalid"):
+        cpu["value"][0] = {"old": now - 600, "future": now + 300, "invalid": None}[case]
+    if case == "duplicate":
+        local.extend(rows("n150", cpu=11))
+    worker = rows("n150", "worker", seen=now, cpu=123, working_set=14, tx=3, rx=5)
+    if case == "net":
+        worker.pop()
+    body = vector(local + other + worker)
+    if case == "warnings":
+        body["warnings"] = ["sensitive"]
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    async with httpx.AsyncClient(transport=transport) as client:
+        hosts, containers, status = await read_prometheus(
+            client,
+            "http://gateway",
+            container_names=("worker",),
+        )
+    assert status.status == "stale" and status.reason == "INCOMPLETE_SAMPLES"
+    assert "sensitive" not in status.model_dump_json()
+    assert hosts[1].cpu_pct == 0 and containers[0].cpu_pct == 123
+    if case in {"old", "future", "invalid", "duplicate", "cpu"}:
+        assert hosts[0].cpu_pct is None
+    if case == "pressure":
+        assert hosts[0].psi.io_some_pct_2m is None
+    if case in {"fraction", "zero"}:
+        assert hosts[0].mem_used_bytes is None
+    if case == "net":
+        assert containers[0].net_rx_bps is None
