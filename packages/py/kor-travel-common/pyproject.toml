@@ -10,7 +10,7 @@ version = "0.1.0.dev13"
 description = "kor-travel 공용 실행 복구 프리미티브"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 
 [project.scripts]
 kor-travel-dagster-webserver = "kortravelcommon.dagster_webserver:main"
