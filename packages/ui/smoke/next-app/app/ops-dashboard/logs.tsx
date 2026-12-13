@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { OpsLogConsole, type OpsLogConsoleProps, type OpsLogRecord } from "@kor-travel/ui/ops";
+import { OPS_LOG_LEVELS, OpsLogConsole, type OpsLogConsoleProps, type OpsLogRecord } from "@kor-travel/ui/ops";
 import "@kor-travel/ui/ops-log-console.css";
 
 const id = "8f3a91c2-36bc-40ad-818f-2cd003be5a69";
@@ -93,40 +93,49 @@ const items: OpsLogRecord[] = [
     level: "INFO",
   },
 ];
-const loadLogs: OpsLogConsoleProps["loadLogs"] = async (q) => ({
-  meta,
-  data: {
-    items: items.filter((r) => (q.source === "all" || r.source === q.source) && r.message.includes(q.q ?? "")),
-    counts: { all: 9, system: 2, audit: 1, run: 2, request: 4 },
-  },
-});
-const loadTimeline: OpsLogConsoleProps["loadTimeline"] = async () => ({
-  meta: { ...meta, sources: [{ name: "geo", status: "ok", checked_at: at }] },
-  data: {
-    request_id: id,
-    http: { method: "GET", route: "/v1/geocode", duration_ms: 3024, status: 504 },
-    items: [
-      { at: "2026-12-14T01:41:44.912Z", app: "geo", kind: "request", summary: "API 요청 수신", ref: id },
-      {
-        at: "2026-12-14T01:41:44.930Z",
-        app: "geo",
-        kind: "call",
-        summary: "주소 검색 서비스 호출",
-        ref: "c04271",
-      },
-      ...items
-        .filter((r) => r.request_id)
-        .map((r) => ({
-          at: r.at,
+const loadLogs: OpsLogConsoleProps["loadLogs"] = async (q) => {
+  const filtered = items.filter(
+    (r) =>
+      OPS_LOG_LEVELS.indexOf(r.level) >= OPS_LOG_LEVELS.indexOf(q.min_level ?? "DEBUG") &&
+      [r.message, r.logger, r.request_id, r.run_id].some((field) => field?.includes(q.q ?? "")),
+  );
+  const counts = { all: filtered.length, system: 0, run: 0, audit: 0, request: 0 };
+  for (const item of filtered) counts[item.source]++;
+  return {
+    meta: { ...meta, page: { page_size: q.page_size, total: counts[q.source] } },
+    data: { items: filtered.filter((r) => q.source === "all" || q.source === r.source), counts },
+  };
+};
+const loadTimeline: OpsLogConsoleProps["loadTimeline"] = async (requestId) => {
+  if (requestId !== id) throw new Error("예시 조회 실패");
+  return {
+    meta: { ...meta, sources: [{ name: "geo", status: "ok", checked_at: at }] },
+    data: {
+      request_id: id,
+      http: { method: "GET", route: "/v1/geocode", duration_ms: 3024, status: 504 },
+      items: [
+        { at: "2026-12-14T01:41:44.912Z", app: "geo", kind: "request", summary: "API 요청 수신", ref: id },
+        {
+          at: "2026-12-14T01:41:44.930Z",
           app: "geo",
-          kind: "log" as const,
-          summary: r.message,
-          level: r.level,
-          ref: r.log_id,
-        })),
-    ],
-  },
-});
+          kind: "call",
+          summary: "주소 검색 서비스 호출",
+          ref: "c04271",
+        },
+        ...items
+          .filter((r) => r.request_id)
+          .map((r) => ({
+            at: r.at,
+            app: "geo",
+            kind: "log" as const,
+            summary: r.message,
+            level: r.level,
+            ref: r.log_id,
+          })),
+      ],
+    },
+  };
+};
 export function Logs() {
   return <OpsLogConsole loadLogs={loadLogs} loadTimeline={loadTimeline} />;
 }

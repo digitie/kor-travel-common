@@ -328,8 +328,16 @@ function matchesEvent(row: OpsLogRecord, item: OpsTimelineItem, events: OpsTimel
   if (item.kind === "log") return row.log_id === item.ref;
   if (item.kind === "action") return row.source === "audit" && row.log_id === item.ref;
   if (item.kind !== "request" || row.source !== "request" || row.request_id !== item.ref) return false;
+  const time = toKstDate(row.at)?.getTime();
   return (
-    row.at === item.at &&
-    events.filter((e) => e.kind === "request" && e.app === item.app && e.at === row.at).length === 1
+    time !== undefined &&
+    time === toKstDate(item.at)?.getTime() &&
+    events.filter(
+      (e) =>
+        e.kind === "request" &&
+        e.ref === item.ref &&
+        (!row.app || e.app === row.app) &&
+        toKstDate(e.at)?.getTime() === time,
+    ).length === 1
   );
 }
