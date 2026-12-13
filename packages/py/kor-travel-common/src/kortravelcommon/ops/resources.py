@@ -184,7 +184,7 @@ async def read_prometheus(
     query = _query(container_targets, shared_network_targets, mount_targets)
     form = urlencode({"query": query, "timeout": "3s"}).encode("ascii")
     if len(form) > 16 * 1024:
-        return unavailable("QUERY_TOO_LARGE")
+        return unavailable("REQUEST_TOO_LARGE")
     try:
         origin = httpx.URL(url)
         if (
@@ -205,6 +205,9 @@ async def read_prometheus(
             total_timeout_seconds=4,
             max_response_bytes=256 * 1024,
         )
+        gateway_errors = {429: "RATE_LIMITED", 403: "ACCESS_DENIED", 413: "REQUEST_TOO_LARGE"}
+        if response.status_code in gateway_errors:
+            return unavailable(gateway_errors[response.status_code])
         response.raise_for_status()
         body = response.json()
         if body["status"] != "success" or body["data"]["resultType"] != "vector":

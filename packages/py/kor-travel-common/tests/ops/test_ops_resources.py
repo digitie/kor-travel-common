@@ -371,12 +371,37 @@ async def test_gateway_size_limit_applies_to_encoded_form(monkeypatch):
         targets = tuple(("odroid", "a" * 126 + f"{i:02}") for i in range(32))
         assert (await read_prometheus(client, "http://gateway", container_targets=targets))[
             2
-        ].reason == "QUERY_TOO_LARGE"
+        ].reason == "REQUEST_TOO_LARGE"
         overhead = len(urlencode({"query": "{}", "timeout": "3s"}))
         query = "{}" + "a" * (16384 - overhead)
         monkeypatch.setattr(resources, "_query", lambda *_: query)
         await read_prometheus(client, "http://gateway")
         query += "a"
-        assert (await read_prometheus(client, "http://gateway"))[2].reason == "QUERY_TOO_LARGE"
+        assert (await read_prometheus(client, "http://gateway"))[2].reason == "REQUEST_TOO_LARGE"
     assert len(requests) == 1 and len(requests[0].content) == 16384
     assert requests[0].headers["content-type"] == "application/x-www-form-urlencoded"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("code", "reason"),
+    [
+        (429, "RATE_LIMITED"),
+        (403, "ACCESS_DENIED"),
+        (413, "REQUEST_TOO_LARGE"),
+        (500, "QUERY_FAILED"),
+    ],
+)
+async def test_gateway_failure_is_classified_without_retry_or_sensitive_content(code, reason):
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return httpx.Response(code, text="private-content")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+        hosts, containers, status = await read_prometheus(client, "http://private-gateway.invalid")
+    assert len(requests) == 1
+    assert hosts is containers is None
+    assert status.status == "unavailable" and status.reason == reason
+    assert "private" not in status.model_dump_json()
