@@ -911,6 +911,7 @@ Count = Annotated[int, Field(ge=0)]
 
 
 class OpsDisk(_Model):
+    avail_bytes: Count | None = None
     mount: str
     used_bytes: Count | None
     total_bytes: Count | None
@@ -942,6 +943,8 @@ class OpsHost(_Model):
 
 
 class OpsContainer(_Model):
+    sampled: bool = True
+    shared_network: bool = False
     name: str
     host: str
     cpu_pct: Metric | None

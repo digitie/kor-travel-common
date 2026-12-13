@@ -12,9 +12,19 @@ from kortravelcommon.ops.models import OpsResources
 from kortravelcommon.ops.resources import read_prometheus
 
 
-def rows(host, name="", **values):
+def rows(host, name="", mount="/", **values):
+    if "free" in values:
+        values.setdefault("avail", values["free"])
     return [
-        {"metric": {"host": host, "name": name, "field": key}, "value": [time.time(), str(v)]}
+        {
+            "metric": {
+                "host": host,
+                "name": name,
+                "field": key,
+                "mountpoint": mount if key in {"free", "avail", "disk"} else "",
+            },
+            "value": [time.time(), str(v)],
+        }
         for key, v in values.items()
     ]
 
@@ -65,7 +75,7 @@ async def test_sample_sources_and_query():
         params = parse_qs(req.content.decode())
         assert set(params) == {"query", "timeout"}
         (query,) = params["query"]
-        assert 'name=~"dagster"' in query and 'mountpoint="/"' in query
+        assert 'name=~"dagster"' in query and 'mountpoint=~"/"' in query
         assert "node_pressure_io_stalled_seconds_total" in query
         return httpx.Response(200, json=vector(samples))
 
@@ -73,7 +83,7 @@ async def test_sample_sources_and_query():
         hosts, containers, state = await read_prometheus(
             client,
             "http://gateway/",
-            container_names=("dagster",),
+            container_targets=(("n150", "dagster"),),
         )
     assert state.status == "ok"
     assert [host.host for host in hosts] == ["n150", "odroid"]
@@ -106,9 +116,10 @@ async def test_partial_samples_do_not_become_zero_or_current():
         hosts, containers, state = await read_prometheus(
             client,
             "http://gateway",
-            container_names=("dagster",),
+            container_targets=(("n150", "dagster"),),
         )
-    assert state.status == "stale" and containers is None
+    assert state.status == "stale" and not containers[0].sampled
+    assert containers[0].cpu_pct is None
     assert len(hosts) == 1 and hosts[0].cpu_pct is None and hosts[0].mem_total_bytes is None
     assert hosts[0].disks[0].used_bytes is None
 
@@ -137,7 +148,7 @@ async def test_budget_and_allowlist():
         for url in ("", "http://user@gateway", "http://gateway/not-allowed"):
             assert (await read_prometheus(client, url))[2].status == "unavailable"
         with pytest.raises(ValueError):
-            await read_prometheus(client, "http://gateway", container_names=(".*",))
+            await read_prometheus(client, "http://gateway", container_targets=(("n150", ".*"),))
         assert not calls
         assert (await read_prometheus(client, "http://gateway"))[2].reason == "TIMEOUT"
         assert (await read_prometheus(client, "http://gateway"))[2].reason == "QUERY_FAILED"
@@ -201,7 +212,7 @@ async def test_incomplete_sample_is_not_healthy(case):
         hosts, containers, status = await read_prometheus(
             client,
             "http://gateway",
-            container_names=("worker",),
+            container_targets=(("n150", "worker"),),
         )
     assert status.status == "stale" and status.reason == "INCOMPLETE_SAMPLES"
     assert "sensitive" not in status.model_dump_json()
@@ -214,3 +225,158 @@ async def test_incomplete_sample_is_not_healthy(case):
         assert hosts[0].mem_used_bytes is None
     if case == "net":
         assert containers[0].net_rx_bps is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("include_local", [False, True])
+async def test_same_container_name_on_another_host_cannot_substitute(include_local):
+    now = time.time()
+    host = dict(
+        sample=now,
+        cpu=0,
+        load=0,
+        memory=10,
+        available=2,
+        disk=16,
+        free=8,
+        cpu_wait=0,
+        mem_wait=0,
+        io_full=0,
+        io_wait=0,
+    )
+    sample = dict(seen=now, cpu=1, working_set=20, rx=0, tx=0)
+    daemon = "kor-travel-dagster-daemon"
+    values = [
+        *rows("n150", **host),
+        *rows("odroid", **host),
+        *rows("n150", daemon, **sample),
+        *rows("odroid", "geo-api", **sample),
+    ]
+    targets = (("odroid", daemon), ("odroid", "geo-api"))
+    if include_local:
+        targets += (("n150", daemon),)
+
+    def handle(req):
+        (query,) = parse_qs(req.content.decode())["query"]
+        assert 'host="odroid",name=~"geo-api|kor-travel-dagster-daemon"' in query
+        assert ('host="n150",name=~"kor-travel-dagster-daemon"' in query) == include_local
+        return httpx.Response(200, json=vector(values))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        hosts, containers, status = await read_prometheus(
+            client,
+            "http://gateway",
+            container_targets=targets,
+        )
+    assert {h.host for h in hosts} == {"n150", "odroid"}
+    result = {(c.host, c.name): c for c in containers}
+    assert set(result) == set(targets)
+    assert result["odroid", "geo-api"].cpu_pct == 1
+    assert not result["odroid", daemon].sampled
+    assert result["odroid", daemon].mem_bytes is None
+    assert status.status == "stale" and status.reason == "INCOMPLETE_SAMPLES"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("case", ["shared", "missing_disk", "missing_containers"])
+async def test_mount_identity_free_space_and_shared_network(case):
+    now = time.time()
+    host = dict(
+        sample=now,
+        cpu=0,
+        load=0,
+        memory=10,
+        available=2,
+        disk=100,
+        free=69,
+        avail=65,
+        cpu_wait=0,
+        mem_wait=0,
+        io_full=0,
+        io_wait=0,
+    )
+    values = [
+        *rows("n150", **host),
+        *rows("odroid", **host),
+        *rows("n150", mount="/mnt/media", disk=900, free=900),
+        *rows("odroid", mount="/not-allowed", disk=300, free=300),
+    ]
+    if case != "missing_disk":
+        values.extend(rows("odroid", mount="/mnt/media", disk=1000, free=170, avail=120))
+    if case == "missing_containers":
+        values.extend(rows("n150", seen=now, working_set=1))
+    else:
+        values.extend(rows("odroid", "worker", seen=now, cpu=18, working_set=14, rx=1, tx=1))
+
+    def handle(req):
+        (query,) = parse_qs(req.content.decode())["query"]
+        assert "container_network" not in query
+        assert "max by(host,mountpoint)" in query
+        assert 'host="odroid",mountpoint=~"/|/mnt/media"' in query
+        assert "node_filesystem_avail_bytes" in query
+        return httpx.Response(200, json=vector(values))
+
+    target = (("odroid", "worker"),)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        hosts, containers, status = await read_prometheus(
+            client,
+            "http://gateway",
+            container_targets=target,
+            shared_network_targets=target,
+            mount_targets=(("n150", "/"), ("odroid", "/"), ("odroid", "/mnt/media")),
+        )
+    assert len(hosts[0].disks) == 1
+    root, media = hosts[1].disks
+    assert root.used_bytes == 31 and root.avail_bytes == 65
+    assert media.mount == "/mnt/media"
+    if case == "missing_disk":
+        assert media.total_bytes is None and media.avail_bytes is None
+    else:
+        assert media.used_bytes == 830 and media.avail_bytes == 120
+    (container,) = containers
+    assert container.shared_network and container.net_rx_bps is container.net_tx_bps is None
+    if case == "missing_containers":
+        assert not container.sampled and container.mem_bytes is None
+    else:
+        assert container.sampled and container.mem_bytes == 14 and container.cpu_pct == 18
+    assert status.status == ("ok" if case == "shared" else "stale")
+
+
+@pytest.mark.anyio
+async def test_invalid_target_configuration_never_reaches_gateway():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail())) as client:
+        for kwargs in (
+            {"mount_targets": (("n150", "/.*"),)},
+            {"mount_targets": (("other", "/"),)},
+            {"container_targets": (("other", "worker"),)},
+            {"shared_network_targets": (("odroid", "worker"),)},
+        ):
+            with pytest.raises(ValueError):
+                await read_prometheus(client, "http://gateway", **kwargs)
+
+
+@pytest.mark.anyio
+async def test_gateway_size_limit_applies_to_encoded_form(monkeypatch):
+    from urllib.parse import urlencode
+
+    from kortravelcommon.ops import resources
+
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return httpx.Response(200, json=vector([]))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+        targets = tuple(("odroid", "a" * 126 + f"{i:02}") for i in range(32))
+        assert (await read_prometheus(client, "http://gateway", container_targets=targets))[
+            2
+        ].reason == "QUERY_TOO_LARGE"
+        overhead = len(urlencode({"query": "{}", "timeout": "3s"}))
+        query = "{}" + "a" * (16384 - overhead)
+        monkeypatch.setattr(resources, "_query", lambda *_: query)
+        await read_prometheus(client, "http://gateway")
+        query += "a"
+        assert (await read_prometheus(client, "http://gateway"))[2].reason == "QUERY_TOO_LARGE"
+    assert len(requests) == 1 and len(requests[0].content) == 16384
+    assert requests[0].headers["content-type"] == "application/x-www-form-urlencoded"

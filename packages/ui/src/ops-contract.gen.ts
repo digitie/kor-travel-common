@@ -121,6 +121,8 @@ export type OpsContainer = {
   name: string;
   net_rx_bps: number | null;
   net_tx_bps: number | null;
+  sampled?: boolean;
+  shared_network?: boolean;
   state: string | null;
 };
 
@@ -199,6 +201,7 @@ export type OpsDependencyStatus = {
 };
 
 export type OpsDisk = {
+  avail_bytes?: number | null;
   mount: string;
   total_bytes: number | null;
   used_bytes: number | null;

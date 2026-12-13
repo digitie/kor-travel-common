@@ -84,3 +84,29 @@ it("일부 미수집과 오래된 값을 구별하고 동명 컨테이너에 호
   expect(screen.getByLabelText("node worker 메모리")).toBeTruthy();
   expect(screen.getByLabelText("other worker 메모리")).toBeTruthy();
 });
+
+it("동명 컨테이너의 표본이 없는 호스트를 별도로 표시한다", () => {
+  const item = data.containers![0]!;
+  render(<ResourceBoard data={{ ...data, containers: [
+    item, { ...item, host: "other", sampled: false },
+  ] }} />);
+  expect(screen.getByText("other · worker").parentElement?.textContent).toContain("최근 표본 없음");
+  expect(screen.getAllByText("140.0%")).toHaveLength(1);
+});
+
+it("별도 디스크의 사용 가능 공간과 공유 네트워크를 표시한다", () => {
+  const host = { ...data.hosts![0]!, disks: [
+    { mount: "/", total_bytes: 100, used_bytes: 31, avail_bytes: 65 },
+    { mount: "/mnt/media", total_bytes: null, used_bytes: null, avail_bytes: null },
+  ] };
+  const item = { ...data.containers![0]!, shared_network: true };
+  const { rerender } = render(<ResourceBoard data={{ ...data, hosts: [host], containers: [item] }} />);
+  expect(screen.getByText("사용 가능 65 B")).toBeTruthy();
+  expect(screen.getByText("디스크 /mnt/media").textContent).toContain("최근 표본 없음");
+  expect(screen.getByText("호스트 공유")).toBeTruthy();
+  expect(screen.queryByText(/bit\/s/)).toBeNull();
+  rerender(<ResourceBoard data={{ ...data, containers: [{ ...item, sampled: false }] }} />);
+  expect(screen.getByText("앱별 표본 확인 불가")).toBeTruthy();
+  expect(screen.getByText("CPU 사용률")).toBeTruthy();
+  expect(screen.queryByText("140.0%")).toBeNull();
+});

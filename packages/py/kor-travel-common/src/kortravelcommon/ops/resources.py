@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import UTC, datetime
+from urllib.parse import urlencode
 
 import httpx
 
@@ -14,7 +15,6 @@ from ..http import bounded_request
 from .models import OpsContainer, OpsDisk, OpsHost, OpsPressure, OpsSourceStatus
 
 _NODE = '{job="kor-travel-node-exporter"}'
-_ROOT = '{job="kor-travel-node-exporter",mountpoint="/",fstype!~"tmpfs|overlay|rootfs"}'
 # node_exporter는 누적 대기 시간을 내보낸다. 변화율을 커널의 avg10으로 표시하지 않는다.
 _HOST_QUERIES = {
     "sample": f"timestamp(up{_NODE}) and (up{_NODE} == 1)",
@@ -23,13 +23,12 @@ _HOST_QUERIES = {
     "load": f"node_load1{_NODE}",
     "memory": f"node_memory_MemTotal_bytes{_NODE}",
     "available": f"node_memory_MemAvailable_bytes{_NODE}",
-    "disk": f"node_filesystem_size_bytes{_ROOT}",
-    "free": f"node_filesystem_free_bytes{_ROOT}",
     "cpu_wait": f"100 * rate(node_pressure_cpu_waiting_seconds_total{_NODE}[2m])",
     "mem_wait": f"100 * rate(node_pressure_memory_waiting_seconds_total{_NODE}[2m])",
     "io_wait": f"100 * rate(node_pressure_io_waiting_seconds_total{_NODE}[2m])",
     "io_full": f"100 * rate(node_pressure_io_stalled_seconds_total{_NODE}[2m])",
 }
+_DISK_FIELDS = {"disk": "size", "free": "free", "avail": "avail"}
 _CONTAINER_QUERIES = {
     "seen": "container_last_seen@",
     "cpu": "100 * sum by(host,name)(rate(container_cpu_usage_seconds_total@[2m]))",
@@ -39,24 +38,60 @@ _CONTAINER_QUERIES = {
     "tx": "8 * sum by(host,name)(rate(container_network_transmit_bytes_total@[2m]))",
 }
 _HOSTS = ("n150", "odroid")
+Targets = tuple[tuple[str, str], ...]
+ROOT_MOUNTS: Targets = tuple((host, "/") for host in _HOSTS)
 Sample = dict[str, float]
 Result = tuple[list[OpsHost] | None, list[OpsContainer] | None, OpsSourceStatus]
 
 
-def _query(names: tuple[str, ...]) -> str:
-    if len(names) > 32 or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", n) for n in names):
-        raise ValueError("컨테이너 이름 목록을 확인하세요.")
+def _query(targets: Targets, shared: Targets, mounts: Targets) -> str:
+    if len(targets) > 32 or any(
+        host not in _HOSTS or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", name)
+        for host, name in targets
+    ):
+        raise ValueError("호스트와 컨테이너 이름 쌍을 확인하세요.")
+    if len(shared) > 32 or not set(shared).issubset(targets):
+        raise ValueError("공유 네트워크 대상은 허용한 컨테이너여야 합니다.")
+    if len(mounts) > 16 or any(
+        host not in _HOSTS or len(path) > 128 or not re.fullmatch(r"/|(?:/[A-Za-z0-9_-]+)+", path)
+        for host, path in mounts
+    ):
+        raise ValueError("호스트와 마운트 경로 쌍을 확인하세요.")
     expressions = [
         f'label_replace(max by(host)({expr}),"field","{key}","host",".*")'
         for key, expr in _HOST_QUERIES.items()
     ]
-    if names:
-        selector = '{job="cadvisor",name=~"' + "|".join(names) + '"}'
-        expressions.extend(
-            f"label_replace(max by(host,name)({expr.replace('@', selector)}),"
-            f'"field","{key}","host",".*")'
-            for key, expr in _CONTAINER_QUERIES.items()
-        )
+    for host in _HOSTS:
+        paths = sorted({path for target, path in mounts if target == host})
+        if paths:
+            selector = (
+                '{job="kor-travel-node-exporter",host="'
+                + host
+                + '",mountpoint=~"'
+                + "|".join(paths)
+                + '",fstype!~"tmpfs|overlay|rootfs"}'
+            )
+            expressions.extend(
+                f"label_replace(max by(host,mountpoint)(node_filesystem_{field}_bytes{selector}),"
+                f'"field","{key}","host",".*")'
+                for key, field in _DISK_FIELDS.items()
+            )
+        for key, expr in _CONTAINER_QUERIES.items():
+            # 호스트 인터페이스를 공유하면 해당 트래픽을 컨테이너별로 중복 집계하지 않는다.
+            names = sorted(
+                {
+                    name
+                    for target, name in targets
+                    if target == host and (key not in ("rx", "tx") or (host, name) not in shared)
+                }
+            )
+            if not names:
+                continue
+            selector = '{job="cadvisor",host="' + host + '",name=~"' + "|".join(names) + '"}'
+            expressions.append(
+                f"label_replace(max by(host,name)({expr.replace('@', selector)}),"
+                f'"field","{key}","host",".*")'
+            )
     return " or ".join(expressions)
 
 
@@ -76,7 +111,17 @@ def _used(sample: Sample, key: str, free: str) -> int | None:
     return total - available
 
 
-def _host(host: str, row: Sample) -> OpsHost:
+def _disk(path: str, row: Sample) -> OpsDisk:
+    free, avail = _integer(row, "free"), _integer(row, "avail")
+    return OpsDisk(
+        mount=path,
+        total_bytes=_integer(row, "disk"),
+        used_bytes=_used(row, "disk", "free"),
+        avail_bytes=avail if free is not None and avail is not None and avail <= free else None,
+    )
+
+
+def _host(host: str, row: Sample, disks: list[OpsDisk]) -> OpsHost:
     return OpsHost(
         host=host,
         sampled_at=datetime.fromtimestamp(row["sample"], UTC),
@@ -90,26 +135,22 @@ def _host(host: str, row: Sample) -> OpsHost:
             io_some_pct_2m=row.get("io_wait"),
             io_full_pct_2m=row.get("io_full"),
         ),
-        disks=[
-            OpsDisk(
-                mount="/", used_bytes=_used(row, "disk", "free"), total_bytes=_integer(row, "disk")
-            )
-        ]
-        if "disk" in row
-        else None,
+        disks=disks,
     )
 
 
-def _container(host: str, name: str, row: Sample) -> OpsContainer:
+def _container(host: str, name: str, row: Sample, shared: bool) -> OpsContainer:
     # 최근 관측은 컨테이너의 자체 건강 검사 결과가 아니다.
     return OpsContainer(
+        sampled="seen" in row,
+        shared_network=shared,
         host=host,
         name=name,
         cpu_pct=row.get("cpu"),
         mem_bytes=_integer(row, "working_set"),
         mem_limit_bytes=_integer(row, "limit") or None,
-        net_rx_bps=row.get("rx"),
-        net_tx_bps=row.get("tx"),
+        net_rx_bps=None if shared else row.get("rx"),
+        net_tx_bps=None if shared else row.get("tx"),
         state=None,
         health=None,
     )
@@ -119,7 +160,9 @@ async def read_prometheus(
     client: httpx.AsyncClient,
     url: str,
     *,
-    container_names: tuple[str, ...] = (),
+    container_targets: Targets = (),
+    shared_network_targets: Targets = (),
+    mount_targets: Targets = ROOT_MOUNTS,
 ) -> Result:
     """앱 설정의 고정 주소와 이름만 받는다. 인증·hook 없는 전용 클라이언트를 쓴다."""
     now = datetime.now(UTC)
@@ -138,7 +181,10 @@ async def read_prometheus(
 
     if not url:
         return unavailable("NOT_CONFIGURED")
-    query = _query(container_names)
+    query = _query(container_targets, shared_network_targets, mount_targets)
+    form = urlencode({"query": query, "timeout": "3s"}).encode("ascii")
+    if len(form) > 16 * 1024:
+        return unavailable("QUERY_TOO_LARGE")
     try:
         origin = httpx.URL(url)
         if (
@@ -154,7 +200,8 @@ async def read_prometheus(
             client,
             "POST",
             str(origin.copy_with(path="/api/v1/query")),
-            data={"query": query, "timeout": "3s"},
+            content=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
             total_timeout_seconds=4,
             max_response_bytes=256 * 1024,
         )
@@ -167,16 +214,19 @@ async def read_prometheus(
         for entry in body["data"]["result"]:
             labels = entry["metric"]
             host, name, key = labels["host"], labels.get("name", ""), labels["field"]
-            if (
-                host not in _HOSTS
-                or not isinstance(name, str)
-                or (name and name not in container_names)
-            ):
+            path = labels.get("mountpoint", "")
+            if host not in _HOSTS or not isinstance(name, str) or not isinstance(path, str):
                 continue
-            if key not in (_CONTAINER_QUERIES if name else _HOST_QUERIES):
+            if path:
+                if name or (host, path) not in mount_targets or key not in _DISK_FIELDS:
+                    continue
+            elif name:
+                if (host, name) not in container_targets or key not in _CONTAINER_QUERIES:
+                    continue
+            elif key not in _HOST_QUERIES:
                 continue
-            identity = (host, name, key)
-            sample = samples.setdefault((host, name), {})
+            identity = (host, name or path, key)
+            sample = samples.setdefault((host, name or path), {})
             if identity in seen:
                 # 중복일 때 응답 순서에 따라 다른 값이 선택되지 않도록 전부 무효화한다.
                 sample.pop(key, None)
@@ -214,26 +264,30 @@ async def read_prometheus(
 
     hosts = []
     containers = []
-    for (host, name), row in sorted(samples.items()):
-        # Prometheus의 최근 표본 탐색 창은 실제 수집 주기보다 길다.
-        age = now.timestamp() - row.get("seen" if name else "sample", 0)
-        if -5 <= age <= 90:
-            if name:
-                containers.append(_container(host, name, row))
-            else:
-                hosts.append(_host(host, row))
-    if not hosts and not containers:
+    for host in _HOSTS:
+        row = samples.get((host, ""), {})
+        if -5 <= now.timestamp() - row.get("sample", 0) <= 90:
+            disks = [
+                _disk(path, samples.get((host, path), {}))
+                for target, path in sorted(set(mount_targets))
+                if target == host
+            ]
+            hosts.append(_host(host, row, disks))
+    for host, name in sorted(set(container_targets)):
+        row = samples.get((host, name), {})
+        if not -5 <= now.timestamp() - row.get("seen", 0) <= 90:
+            row = {}
+        containers.append(_container(host, name, row, (host, name) in shared_network_targets))
+    if not hosts and not any(c.sampled for c in containers):
         return unavailable("NO_RECENT_SAMPLES")
     complete = (
         not body.get("warnings")
         and len(hosts) == len(_HOSTS)
-        and {c.name for c in containers} == set(container_names)
         and all(
             h.cpu_pct is not None
             and h.load1 is not None
             and h.mem_used_bytes is not None
-            and h.disks
-            and h.disks[0].used_bytes is not None
+            and all(d.used_bytes is not None and d.avail_bytes is not None for d in h.disks or [])
             and h.psi
             and h.psi.io_full_pct_2m is not None
             and h.psi.io_some_pct_2m is not None
@@ -244,8 +298,7 @@ async def read_prometheus(
         and all(
             c.cpu_pct is not None
             and c.mem_bytes is not None
-            and c.net_rx_bps is not None
-            and c.net_tx_bps is not None
+            and (c.shared_network or (c.net_rx_bps is not None and c.net_tx_bps is not None))
             for c in containers
         )
     )

@@ -53,7 +53,11 @@ function Host({ host }: { host: OpsHost }) {
       ]} />
       {host.disks?.length ? host.disks.map((disk) => (
         <div key={disk.mount} className="flex flex-wrap items-center gap-2 break-all text-sm">
-          디스크 {disk.mount} {capacity(host.host + " 디스크 " + disk.mount, disk.used_bytes, disk.total_bytes)}
+          디스크 {disk.mount}
+          {disk.total_bytes == null ? <span>최근 표본 없음</span> : <>
+            {capacity(host.host + " 디스크 " + disk.mount, disk.used_bytes, disk.total_bytes)}
+            <span>사용 가능 {formatBytes(disk.avail_bytes)}</span>
+          </>}
         </div>
       )) : <p className="text-sm">디스크 확인 불가</p>}
       <Pressure psi={host.psi} />
@@ -68,16 +72,18 @@ function Containers({ containers }: { containers: OpsResources["containers"] }) 
   return (
     <OpsSection title="컨테이너" slot="resource-containers">
       {!containers?.length && <p>{containers ? "관측된 컨테이너가 없습니다." : unavailable}</p>}
+      {containers?.length && containers.every((item) => item.sampled === false)
+        ? <p role="status">앱별 표본 확인 불가</p> : null}
       <div className={grid}>
         {containers?.map((item) => (
           <div key={item.host + "/" + item.name} className="min-w-0 space-y-2">
             <p className="break-all font-medium">{item.host} · {item.name}</p>
-            <OpsFacts items={[
+            {item.sampled === false ? <p>최근 표본 없음</p> : <OpsFacts items={[
               ["CPU(코어 기준)", percent(item.cpu_pct)],
               ["메모리 / 한도", capacity(item.host + " " + item.name + " 메모리", item.mem_bytes, item.mem_limit_bytes)],
-              ["수신 / 송신", formatCount(item.net_rx_bps) + " / " + formatCount(item.net_tx_bps) + " bit/s"],
+              ["수신 / 송신", item.shared_network ? "호스트 공유" : formatCount(item.net_rx_bps) + " / " + formatCount(item.net_tx_bps) + " bit/s"],
               ["상태 / 건강 검사", (item.state ?? "—") + " / " + (item.health ?? "—")],
-            ]} />
+            ]} />}
           </div>
         ))}
       </div>

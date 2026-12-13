@@ -22,7 +22,7 @@ from .models import (
     OpsSourceStatus,
 )
 from .redaction import redact_text
-from .resources import read_prometheus
+from .resources import ROOT_MOUNTS, Targets, read_prometheus
 
 _T = TypeVar("_T")
 
@@ -140,7 +140,9 @@ async def read_resources(
     *,
     prometheus_url: str,
     dagster_url: str,
-    container_names: tuple[str, ...] = (),
+    container_targets: Targets = (),
+    shared_network_targets: Targets = (),
+    mount_targets: Targets = ROOT_MOUNTS,
 ) -> tuple[OpsResources, list[OpsSourceStatus]]:
     """세 원천의 스냅샷. 앱이 인증 후 서버 설정과 인증·hook 없는 전용 클라이언트를 넘긴다.
 
@@ -151,7 +153,14 @@ async def read_resources(
         _source("postgres", read_database(engine)),
         _source("dagster", read_dagster(client, dagster_url)),
         _source(
-            "prometheus", read_prometheus(client, prometheus_url, container_names=container_names)
+            "prometheus",
+            read_prometheus(
+                client,
+                prometheus_url,
+                container_targets=container_targets,
+                shared_network_targets=shared_network_targets,
+                mount_targets=mount_targets,
+            ),
         ),
     )
     pools, queue = dagster or (None, None)

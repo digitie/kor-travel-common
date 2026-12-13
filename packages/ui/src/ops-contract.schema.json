@@ -757,6 +757,16 @@
           ],
           "title": "Net Tx Bps"
         },
+        "sampled": {
+          "default": true,
+          "title": "Sampled",
+          "type": "boolean"
+        },
+        "shared_network": {
+          "default": false,
+          "title": "Shared Network",
+          "type": "boolean"
+        },
         "state": {
           "anyOf": [
             {
@@ -1158,6 +1168,19 @@
     "OpsDisk": {
       "additionalProperties": false,
       "properties": {
+        "avail_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avail Bytes"
+        },
         "mount": {
           "title": "Mount",
           "type": "string"
