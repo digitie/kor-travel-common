@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-13 | 코드 FULL | [dev13과 UI 0.2.15](adversarial/2026-12-13-dev13.md), 348627e → 48dd73a → e8bcc54 | A 무결성 / B 소비자 정책 | 고지 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [운영 콘솔 자원 화면](adversarial/2026-12-13-resources.md), ee97809 → 8431295 | A 지표 수집 / B 화면과 계약 | 변경 요청 → GO |
 | 2026-12-13 | 코드 FULL | [dev12 버전 정책](adversarial/2026-12-13-dev12.md), d99322d | A 패키지 무결성 / B 소비자 정책 | GO |
 | 2026-12-13 | 코드 FULL | [실패 집계 순서](adversarial/2026-12-13-ops-order.md), bf953b9 | A PostgreSQL / B 전달 계약 | GO |
