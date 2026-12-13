@@ -43,3 +43,10 @@ it("관리자 화면에 프로젝트 선택기나 전체 앱 조회를 제공하
   expect(screen.queryByRole("button", { name: "전체" })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "앱" })).toBeNull();
 });
+
+it("같은 작업의 실패 링크는 가린 사유로 구분한다", () => {
+  const failure = { ...data.failures![0]!, href: "/failed/1", reason: "Timeout" };
+  render(<OpsDashboard {...data} failures={[failure, { ...failure, id: "2", href: "/failed/2", reason: "Connection" }]} />);
+  screen.getByRole("link", { name: "job1 · Timeout" });
+  screen.getByRole("link", { name: "job1 · Connection" });
+});

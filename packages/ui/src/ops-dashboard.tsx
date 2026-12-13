@@ -57,7 +57,7 @@ function timestamp(value?: string | null) {
 }
 
 function Meter({ value, label }: { value?: number | null; label: string }) {
-  if (value == null || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  if (value == null || !Number.isFinite(value) || value < 0 || value > 100) return <span className={muted}>—</span>;
   return <progress className="block h-1.5 w-full overflow-hidden rounded-full accent-kt-brand" aria-label={label} max={100} value={value} />;
 }
 
@@ -65,9 +65,9 @@ function cpu(value?: number | null) {
   return value != null && Number.isFinite(value) && value >= 0 ? value + "%" : "—";
 }
 
-function JobName({ job }: { job: Job }) {
+function JobName({ job, detail }: { job: Job; detail?: string | null }) {
   const href = opsSafeHref(job.href);
-  return href ? <a className={link} href={href}>{job.job}</a> : job.job;
+  return href ? <a className={link} href={href}>{job.job}{detail && <span className="sr-only"> · {redactText(detail)}</span>}</a> : job.job;
 }
 
 function GridTable({ label, columns, children, count }: {
@@ -116,7 +116,7 @@ function Running({ Section, freshness, runs, refreshLabel, runLabel = "지금 �
         {refreshLabel && <span className={muted}>{refreshLabel}</span>}</div>
       {freshness}<GridTable label={runLabel} columns={["job", "시작", "경과", "진행", "CPU", "메모리", "상태"]} count={runs?.length}>
         {runs?.map(run => <tr key={run.id}>
-          <td className="max-w-64"><JobName job={run} /><div className={muted}>run {run.id}</div></td>
+          <td className="max-w-64"><JobName job={run} detail={run.id} /><div className={muted}>run {run.id}</div></td>
           <td>{timestamp(run.at)}</td><td>{formatDurationMs(run.elapsedMs)}</td>
           <td className="min-w-40"><Meter label={run.job + " 진행률"} value={run.progress} /><span className={muted}>{run.step ? redactText(run.step) : null}</span></td>
           <td>{cpu(run.cpuPct)}</td><td>{formatBytes(run.memoryBytes)}</td><td><OpsToneBadge entry={run.status} /></td>
@@ -131,7 +131,7 @@ function Failures({ Section, freshness, failures, failuresHref, failureLabel = "
         {opsSafeHref(failuresHref) && <a className={link} href={failuresHref}>실패 알림 전체 보기</a>}</div>
       {freshness}<GridTable label={failureLabel} columns={["시각", "job", "원인", "같은 원인", "확인"]} count={failures?.length}>
         {failures?.map(failure => <tr key={failure.id}>
-          <td>{timestamp(failure.at)}</td><td className="max-w-60"><JobName job={failure} /></td>
+          <td>{timestamp(failure.at)}</td><td className="max-w-60"><JobName job={failure} detail={failure.reason} /></td>
           <td>{failure.reason ? redactText(failure.reason) : "상세 원인 미제공"}</td><td>{failure.repeats ? redactText(failure.repeats) : "—"}</td><td><OpsToneBadge entry={failure.status} /></td>
         </tr>)}
       </GridTable>
