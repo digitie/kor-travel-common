@@ -52,6 +52,8 @@ async def test_partial_sources_and_shared_queue(monkeypatch):
     assert data.db is None and data.hosts is None
     assert data.run_queue.queued == 0 and data.run_queue.max_concurrent is None
     assert data.concurrency[0].pending_steps == 2
+    assert data.concurrency[0].kind == "pool" and data.concurrency[0].scope == "instance"
+    assert data.run_queue.counts_scope == data.run_queue.limit_scope == "instance"
     assert {s.name: s.status for s in sources} == {
         "postgres": "unavailable",
         "dagster": "ok",

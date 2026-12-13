@@ -108,7 +108,9 @@ export type OpsCodeLocation = {
 export type OpsConcurrency = {
   active: number;
   key: string;
+  kind?: "pool" | "tag" | "unknown";
   pending_steps: number;
+  scope?: "app" | "instance" | "unknown";
   slots: number | null;
 };
 
@@ -728,7 +730,9 @@ export type OpsRunProcess = {
 };
 
 export type OpsRunQueue = {
+  counts_scope?: "app" | "instance" | "unknown";
   in_progress: number | null;
+  limit_scope?: "app" | "instance" | "unknown";
   max_concurrent: number | null;
   queued: number | null;
 };

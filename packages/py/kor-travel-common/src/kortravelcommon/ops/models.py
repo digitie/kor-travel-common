@@ -956,7 +956,12 @@ class OpsContainer(_Model):
     health: str | None
 
 
+ResourceScope = Literal["app", "instance", "unknown"]
+
+
 class OpsConcurrency(_Model):
+    scope: ResourceScope = "unknown"
+    kind: Literal["pool", "tag", "unknown"] = "unknown"
     key: str
     slots: Count | None
     active: Count
@@ -964,6 +969,8 @@ class OpsConcurrency(_Model):
 
 
 class OpsRunQueue(_Model):
+    counts_scope: ResourceScope = "unknown"
+    limit_scope: ResourceScope = "unknown"
     queued: Count | None
     in_progress: Count | None
     max_concurrent: Count | None

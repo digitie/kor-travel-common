@@ -648,10 +648,30 @@
           "title": "Key",
           "type": "string"
         },
+        "kind": {
+          "default": "unknown",
+          "enum": [
+            "pool",
+            "tag",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
         "pending_steps": {
           "minimum": 0,
           "title": "Pending Steps",
           "type": "integer"
+        },
+        "scope": {
+          "default": "unknown",
+          "enum": [
+            "app",
+            "instance",
+            "unknown"
+          ],
+          "title": "Scope",
+          "type": "string"
         },
         "slots": {
           "anyOf": [
@@ -4433,6 +4453,16 @@
     "OpsRunQueue": {
       "additionalProperties": false,
       "properties": {
+        "counts_scope": {
+          "default": "unknown",
+          "enum": [
+            "app",
+            "instance",
+            "unknown"
+          ],
+          "title": "Counts Scope",
+          "type": "string"
+        },
         "in_progress": {
           "anyOf": [
             {
@@ -4444,6 +4474,16 @@
             }
           ],
           "title": "In Progress"
+        },
+        "limit_scope": {
+          "default": "unknown",
+          "enum": [
+            "app",
+            "instance",
+            "unknown"
+          ],
+          "title": "Limit Scope",
+          "type": "string"
         },
         "max_concurrent": {
           "anyOf": [

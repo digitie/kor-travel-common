@@ -104,6 +104,8 @@ async def read_dagster(
     instance = data["instance"]
     pools = [
         OpsConcurrency(
+            scope="instance",
+            kind="pool",
             key=redact_text(item["concurrencyKey"])[:128],
             slots=item["limit"],
             active=item["activeSlotCount"],
@@ -114,6 +116,8 @@ async def read_dagster(
     config = instance["runQueueConfig"]
     maximum = config["maxConcurrentRuns"] if config else None
     queue = OpsRunQueue(
+        counts_scope="instance",
+        limit_scope="instance",
         queued=data["queued"]["count"],
         in_progress=data["active"]["count"],
         max_concurrent=None if maximum == -1 else maximum,

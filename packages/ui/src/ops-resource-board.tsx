@@ -112,17 +112,26 @@ function Database({ db }: { db: OpsResources["db"] }) {
   );
 }
 
+function scopeName(scope?: string) {
+  if (scope === "app") return "앱";
+  if (scope === "instance") return "공유 인스턴스";
+  return "범위 미확인";
+}
+
 function Queue({ queue, pools }: { queue: OpsResources["run_queue"]; pools: OpsResources["concurrency"] }) {
   return (
     <OpsSection title="Dagster 실행 대기열" slot="resource-queue">
       {queue ? <OpsFacts items={[
-        ["대기", formatCount(queue.queued)], ["진행 중", formatCount(queue.in_progress)],
-        ["최대 동시 실행", formatCount(queue.max_concurrent)],
+        [scopeName(queue.counts_scope) + " 대기", formatCount(queue.queued)],
+        [scopeName(queue.counts_scope) + " 진행 중", formatCount(queue.in_progress)],
+        [scopeName(queue.limit_scope) + " 한도", formatCount(queue.max_concurrent)],
       ]} /> : <p>{unavailable}</p>}
-      <p className="font-medium">동시 실행 풀</p>
-      {!pools?.length && <p>{pools ? "등록된 풀이 없습니다." : unavailable}</p>}
+      <p className="font-medium">동시 실행 제한</p>
+      {!pools?.length && <p>{pools ? "등록된 제한이 없습니다." : unavailable}</p>}
       {pools?.map((pool) => (
-        <p key={pool.key} className="break-all">{pool.key} · 사용 {formatCount(pool.active)} / {formatCount(pool.slots)}
+        <p key={[pool.scope, pool.kind, pool.key].join(":")} className="break-all">
+          {scopeName(pool.scope)} · {pool.kind === "tag" ? "태그" : pool.kind === "pool" ? "풀" : "종류 미확인"}
+          {" · "}{pool.key} · 사용 {formatCount(pool.active)} / {formatCount(pool.slots)}
           {" · 대기 단계 "}{formatCount(pool.pending_steps)}</p>
       ))}
     </OpsSection>

@@ -27,7 +27,7 @@ it("관측된 0과 미수집 값을 구분하고 컨테이너의 여러 코어 �
   expect(screen.getByText("7.4%")).toBeTruthy();
   expect(screen.getByText(/PSI · 2분/)).toBeTruthy();
   expect(screen.getByLabelText("node 디스크 /").getAttribute("value")).toBe("0.4");
-  expect(screen.getByText("등록된 풀이 없습니다.")).toBeTruthy();
+  expect(screen.getByText("등록된 제한이 없습니다.")).toBeTruthy();
   expect(screen.queryByText("Valkey")).toBeNull();
 });
 
@@ -40,7 +40,7 @@ it("장애 원천의 이전 수치는 숨기고 나머지 원천은 표시한다
   expect(screen.getByText("호스트 확인 불가")).toBeTruthy();
   expect(screen.queryByText("140.0%")).toBeNull();
   expect(screen.getByText("3.0 MB")).toBeTruthy();
-  expect(screen.queryByText("등록된 풀이 없습니다.")).toBeNull();
+  expect(screen.queryByText("등록된 제한이 없습니다.")).toBeNull();
   expect(screen.getByText("Valkey")).toBeTruthy();
 });
 
@@ -109,4 +109,23 @@ it("별도 디스크의 사용 가능 공간과 공유 네트워크를 표시한
   expect(screen.getByText("앱별 표본 확인 불가")).toBeTruthy();
   expect(screen.getByText("CPU 사용률")).toBeTruthy();
   expect(screen.queryByText("140.0%")).toBeNull();
+});
+
+it.each([2, 3])("앱 대기 %i건과 공유 한도, 태그 및 풀 범위를 구분한다", (queued) => {
+  render(<ResourceBoard data={{ ...data,
+    run_queue: { queued, in_progress: 0, max_concurrent: 8, counts_scope: "app", limit_scope: "instance" },
+    concurrency: [
+      { key: "shared", scope: "instance", kind: "pool", active: 1, slots: 4, pending_steps: 0 },
+      { key: "batch", scope: "app", kind: "tag", active: 0, slots: 1, pending_steps: 0 },
+    ],
+  }} />);
+  expect(screen.getByText("앱 대기").nextElementSibling?.textContent).toBe(String(queued));
+  expect(screen.getByText("공유 인스턴스 한도").nextElementSibling?.textContent).toBe("8");
+  expect(screen.getByText(/공유 인스턴스 · 풀 · shared/)).toBeTruthy();
+  expect(screen.getByText(/앱 · 태그 · batch/)).toBeTruthy();
+});
+
+it("입력에서 밝히지 않은 한도의 범위를 추정하지 않는다", () => {
+  render(<ResourceBoard data={{ ...data, run_queue: { queued: 1, in_progress: 0, max_concurrent: 4 } }} />);
+  expect(screen.getByText("범위 미확인 한도")).toBeTruthy();
 });
