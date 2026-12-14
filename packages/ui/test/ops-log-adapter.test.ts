@@ -51,3 +51,8 @@ it("취소를 무시하고 도착한 응답을 폐기한다", async () => {
   controller.abort();
   await expect(response).rejects.toMatchObject({ name: "AbortError" });
 });
+it("시차를 누락해 KST로 표시할 수 없는 시각을 거부한다", async () => {
+  const loadLogs = async () => ({ data: { items: [{ ...row, at: "2026-12-14T00:00:00" }] }, meta });
+  const api = createOpsLogAdapter({ loadLogs, loadTimeline: trace });
+  await expect(api.loadLogs(query, signal)).rejects.toThrow();
+});

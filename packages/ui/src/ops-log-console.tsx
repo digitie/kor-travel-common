@@ -102,7 +102,12 @@ function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolea
   );
 }
 
-function Sheet({ children, close }: { children: React.ReactNode; close: () => void }) {
+function Sheet({ children, close }: { children: (dismiss: () => void) => React.ReactNode; close: () => void }) {
+  const dismissed = React.useRef(false);
+  function dismiss() {
+    dismissed.current = true;
+    close();
+  }
   const ref = React.useRef<HTMLDialogElement>(null);
   const exit = React.useEffectEvent(close);
   React.useLayoutEffect(() => {
@@ -122,7 +127,15 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
       mounted = false;
       window.removeEventListener("popstate", back);
       dialog.close();
-      if (history.state?.opsLogSheet === key) history.back();
+      if (history.state?.opsLogSheet === key) {
+        // 세션 무효화·화면 전환에서는 브라우저의 이동을 유발하지 않는다.
+        if (dismissed.current) history.back();
+        else {
+          const state = { ...history.state };
+          delete state.opsLogSheet;
+          history.replaceState(state, "");
+        }
+      }
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
@@ -132,10 +145,10 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
       aria-label="선택 로그 상세"
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        dismiss();
       }}
     >
-      {children}
+      {children(dismiss)}
     </dialog>
   );
 }
@@ -194,13 +207,13 @@ export function OpsLogConsole({
     set({ ...state, selected: row, lookup: row ? undefined : id });
     show(narrow);
   }
-  const inspect = (
+  const inspect = (close?: () => void) => (
     <LogInspector
       key={lookup ? "request-" + lookup : "log-" + key}
       row={chosen}
       requestId={lookup}
       loadTimeline={loadTimeline}
-      close={narrow ? () => show(false) : undefined}
+      close={close}
     />
   );
   return (
@@ -250,7 +263,7 @@ export function OpsLogConsole({
           opened && <Sheet close={() => show(false)}>{inspect}</Sheet>
         ) : (
           <section className="card inspector" aria-label="선택 로그">
-            {inspect}
+            {inspect()}
           </section>
         )}
       </div>

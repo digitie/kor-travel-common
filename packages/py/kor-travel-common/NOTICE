@@ -9,6 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 원천 고지는 재선언으로 지우지 않는다. templates/agent-config/의 geo 설정
 6개는 GPL-3.0-only이며 파일별 범위와 수정 고지는 해당 디렉터리 README.md와
 PROVENANCE.md를 따른다. 이는 추가 허가가 아니라 기존 원천 조건의 보존이다.
+이 Python 패키지의 kortravelcommon/ops/log_models.py와 log_query.py는
+kor-travel-geo에서 이식한 GPL-3.0-only 파일이다. 원천과 변경 이력은 각 파일
+머리말과 저장소의 PROVENANCE.md(PV-050, PV-051)에 있다.
 서드파티 고지·원문 사본은 THIRD_PARTY_NOTICES.md와 LICENSES/에 있다.
 
 버전: 패키지별 CHANGELOG.md와 Git 태그(tokens-vX.Y.Z, ui-vX.Y.Z, py-vX.Y.Z)를

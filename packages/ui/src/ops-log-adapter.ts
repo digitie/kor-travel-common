@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { toKstDate } from "./ops-time-format.js";
 import type { OpsMeta, OpsLogRecord, OpsTimelineItem } from "./ops-contract.js";
 import type { OpsLogConsoleProps, OpsConsoleLogs, OpsConsoleTimeline } from "./ops-log-console-model.js";
 import { isOpsLogLevel, isOpsLogSource, isValidRequestId } from "./ops-explorer-model.js";
@@ -15,7 +16,7 @@ function check(ok: unknown): asserts ok {
   if (!ok) throw new Error("로그 응답 형식이 올바르지 않습니다.");
 }
 const text = (v: unknown) => typeof v === "string" && v.length > 0;
-const instant = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
+const instant = (v: unknown) => typeof v === "string" && toKstDate(v) !== null;
 const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 function validateMeta(meta: OpsMeta) {
