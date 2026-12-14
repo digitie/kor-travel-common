@@ -172,17 +172,19 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
-  function update(change: Partial<OpsLogQuery>) {
+  function applyFilters(next: OpsLogQuery) {
     show(false);
-    // 검색 중 목록이 짧아져도 문서 끝이 뷰포트 안으로 올라오지 않도록
+    // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록
     // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
-    const bounds = "q" in change && window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
+    const bounds = window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
     const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
-    set({ query: { ...query, ...change, cursor: undefined }, previous: [], minHeight });
+    set({ query: next, previous: [], minHeight });
+  }
+  function update(change: Partial<OpsLogQuery>) {
+    applyFilters({ ...query, ...change, cursor: undefined });
   }
   function reset() {
-    show(false);
-    set({ query: { ...first }, previous: [] });
+    applyFilters({ ...first });
   }
   function turn(next: boolean) {
     list.current?.focus({ preventScroll: true });

@@ -102,6 +102,8 @@
   margin: 0 12px 8px;
 }
 [data-slot="ops-log-console"] .title {
+  /* 조회 중 사라지는 기준 시각을 브라우저가 스크롤 기준으로 삼지 않게 한다. */
+  overflow-anchor: none;
   margin-bottom: 18px;
 }
 [data-slot="ops-log-console"] .title h2 {

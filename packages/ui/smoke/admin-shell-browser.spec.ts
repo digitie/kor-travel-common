@@ -269,6 +269,19 @@ test.describe("로그 검색 중 터치 위치", () => {
         await page.clock.runFor(10);
         await expect(list).toHaveAttribute("aria-busy", "false");
         await tap();
+
+        if (scrollY) {
+          await input.fill("주소");
+          await page.clock.runFor(500);
+          await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(4);
+          await page.getByRole("button", { name: "필터 초기화" }).tap();
+          await expect(input).toHaveValue("");
+          await expect(list).toHaveAttribute("aria-busy", "true");
+          await tap();
+          await page.clock.runFor(10);
+          await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(9);
+          await tap();
+        }
       }
     });
   }
