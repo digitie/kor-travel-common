@@ -125,12 +125,14 @@ describe("호출 표", () => {
 });
 
 describe("CallExplorer 탭", () => {
-  it.each(["outbound", "inbound"] as const)("첫 조회 실패는 빈 결과와 구별하고 다시 시도할 수 있다 · %s", async (tab) => {
+  it.each(["outbound", "inbound", "calls"] as const)("첫 조회 실패는 빈 결과와 구별하고 다시 시도할 수 있다 · %s", async (tab) => {
     const fetchOutbound = vi.fn().mockRejectedValueOnce(new Error("내부 오류"))
       .mockResolvedValue({ data: { window_from: AT, window_to: AT, targets: [] } });
     const fetchInbound = vi.fn().mockRejectedValueOnce(new Error("내부 오류")).mockResolvedValue({ items: [], nextCursor: null });
-    const empty = tab === "outbound" ? "집계할 아웃바운드 호출이 없습니다." : "기록된 인바운드 요청이 없습니다.";
-    render(<CallExplorer defaultTab={tab} fetchOutbound={fetchOutbound} fetchInbound={fetchInbound} />);
+    const fetchCalls = vi.fn().mockRejectedValueOnce(new Error("내부 오류")).mockResolvedValue({ items: [], nextCursor: null });
+    const empty = tab === "calls" ? "조건에 맞는 호출이 없습니다."
+      : tab === "outbound" ? "집계할 아웃바운드 호출이 없습니다." : "기록된 인바운드 요청이 없습니다.";
+    render(<CallExplorer defaultTab={tab} fetchOutbound={fetchOutbound} fetchInbound={fetchInbound} fetchCalls={fetchCalls} />);
     const alert = await screen.findByRole("alert");
     expect(alert).not.toHaveTextContent("내부 오류");
     expect(screen.queryByText(empty)).toBeNull();
