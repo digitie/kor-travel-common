@@ -347,6 +347,133 @@ class UpdateTests(unittest.TestCase):
         self.args[-1] = HEAD
         self.assertIn("변경 없음", self.invoke("--checkout-job", "backend", "--apply"))
 
+    def checkout_file(self, name, job, path="common-python-policy", *, named=False, check=None):
+        file = self.ci.with_name(name)
+        use = "uses: actions/checkout@v4"
+        if named:
+            use = f"name: Checkout immutable Common policy\n        uses: actions/checkout@{SOURCE} # v7.0.1"
+        text = f"""jobs:
+  {job}:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: consumer
+      - {use}
+        with:
+          repository: digitie/kor-travel-common
+          # catalog {OLD}
+          ref: {OLD}
+          path: {path}
+          persist-credentials: false
+"""
+        if check:
+            text += """      - name: Verify policy
+        shell: bash
+        run: |
+          set -euo pipefail
+""" + f'          test "$(git -C {check} rev-parse HEAD)" = {OLD}\n'
+        file.write_bytes(text.replace("\n", "\r\n").encode())
+        return file
+
+    def test_pinvi_checkout_files_share_guard_plan_and_rollback(self):
+        api = self.checkout_file("api.yml", "lint-typecheck-test")
+        etl = self.checkout_file("etl.yml", "sanity")
+        self.ci.write_text(CI + f"  mobile:\n    uses: {updater.GUARD}{OLD}\n    with:\n      common-ref: {OLD}\n")
+        self.args += ["--workflow", WORKFLOW, "--guard-job", "policy", "--guard-job", "mobile",
+                      "--old-ref", OLD, "--checkout-job", ".github/workflows/api.yml:lint-typecheck-test",
+                      "--checkout-job", ".github/workflows/etl.yml:sanity"]
+        before = contents(self.consumer)
+        preview = self.invoke()
+        for file in (self.ci, api, etl):
+            self.assertIn(file.name, preview)
+        self.assertEqual(before, contents(self.consumer))
+        replace = updater.replace
+
+        def fail_last(path, data):
+            if path == etl:
+                self.assertIn(HEAD, api.read_text())
+                raise OSError("마지막 CI 쓰기 실패")
+            replace(path, data)
+
+        with patch.object(updater, "replace", side_effect=fail_last):
+            self.reject()
+        self.invoke("--apply")
+        self.assertEqual(self.ci.read_text().count(HEAD), 4)
+        for file in (api, etl):
+            original = before[file.relative_to(self.consumer)]
+            self.assertEqual(file.read_bytes(), original.replace(f"ref: {OLD}".encode(), f"ref: {HEAD}".encode()))
+        self.assertIn("변경 없음", self.invoke("--apply"))
+        etl.write_bytes(before[etl.relative_to(self.consumer)])
+        self.reject()
+
+    def test_guard_files_and_named_checkout_with_workspace_assertion(self):
+        policy = self.checkout_file("psycopg-policy.yml", "psycopg-policy", "common", named=True,
+                                    check='"$GITHUB_WORKSPACE/common"')
+        original = policy.read_bytes()
+        self.args += ["--workflow", WORKFLOW, "--old-ref", OLD,
+                      "--checkout-job", ".github/workflows/psycopg-policy.yml:psycopg-policy"]
+        self.invoke("--apply")
+        expected = original.replace(f"ref: {OLD}".encode(), f"ref: {HEAD}".encode())
+        expected = expected.replace(f" = {OLD}".encode(), f" = {HEAD}".encode())
+        self.assertEqual(policy.read_bytes(), expected)
+        self.assertIn("변경 없음", self.invoke("--apply"))
+
+    def test_multiple_guards_and_checkouts_in_one_file(self):
+        other = self.ci.with_name("common-frontend-policy.yml")
+        other.write_text(CI)
+        text = CI
+        for job, path, check in [("backend-dependency-policy", "common-policy", "common-policy"),
+                                 ("fuel-mcp-ui", ".common-ui-policy", None),
+                                 ("backend", ".common-python-policy", None)]:
+            step = self.checkout_file("ci.yml", job, path, named=job == "backend", check=check)
+            text += step.read_text().removeprefix("jobs:\n")
+        self.ci.write_text(text)
+        self.args += ["--workflow", ".github/workflows/common-frontend-policy.yml", "--old-ref", OLD,
+                      "--checkout-job", WORKFLOW + ":backend-dependency-policy",
+                      "--checkout-job", WORKFLOW + ":fuel-mcp-ui", "--checkout-job", WORKFLOW + ":backend"]
+        self.reject()
+        self.args += ["--workflow", WORKFLOW, "--guard-job", WORKFLOW + ":policy"]
+        self.invoke("--apply")
+        self.assertEqual(self.ci.read_text().count(HEAD), 6)
+        self.assertIn(f'test "$(git -C common-policy rev-parse HEAD)" = {HEAD}', self.ci.read_text())
+        self.assertEqual(other.read_text().count(HEAD), 2)
+        self.assertIn("변경 없음", self.invoke("--apply"))
+
+    def test_checkout_requires_exact_job_path_and_assertion(self):
+        file = self.checkout_file("other.yaml", "policy", "common", check="common")
+        original = file.read_text()
+        self.args += ["--workflow", WORKFLOW, "--old-ref", OLD,
+                      "--checkout-job", ".github/workflows/other.yaml:policy"]
+        for flag, value in [("--workflow", WORKFLOW), ("--checkout-job", self.args[-1]),
+                            ("--checkout-job", ".github/workflows/../other.yaml:policy"),
+                            ("--checkout-job", ".github/workflows/other.yaml:missing"),
+                            ("--guard-job", ".github/workflows/other.yaml:policy")]:
+            self.reject(flag, value)
+        assertion = f'          test "$(git -C common rev-parse HEAD)" = {OLD}'
+        for bad in [
+            original.replace("-C common", "-C consumer"),
+            original.replace("-C common", '-C "$GITHUB_WORKSPACE/consumer"'),
+            original.replace("path: common", "path: ../common").replace("-C common", "-C ../common"),
+            original.replace("path: common", "path: common\n          path: other"),
+            original.replace("rev-parse HEAD", "rev-parse main"),
+            original.replace(" = " + OLD, " = " + SOURCE),
+            original.replace(assertion, assertion + " || true"),
+            original.replace(assertion, assertion + "\n" + assertion),
+            original.replace("run: |", "run: >-"),
+            original.replace("run: |", "env: |"),
+            original.replace("shell: bash", "shell: python"),
+            original.replace("shell: bash", "  run: |"),
+            original.replace("repository: digitie/kor-travel-common", "repository: another/kor-travel-common"),
+            original.replace("set -euo pipefail", "cat <<EOF"),
+            original.replace("steps:", "env:"),
+            original.replace("actions/checkout@", "foreign/checkout@"),
+            original.replace("ref: " + OLD, "ref: " + HEAD),
+            original + f"          echo {OLD}\n",
+        ]:
+            with self.subTest(bad=bad):
+                file.write_text(bad)
+                self.reject()
+
     def test_workflow_exact_pair(self):
         self.invoke("--workflow", WORKFLOW, "--old-ref", OLD, "--apply")
         expected = CI.replace(updater.GUARD + OLD, updater.GUARD + HEAD, 1).replace(
