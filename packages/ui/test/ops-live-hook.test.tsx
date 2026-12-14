@@ -3,7 +3,7 @@
 // useOpsLive는 OpsLiveClient를 React 수명에 묶는 껍질이다: 상태 반영·최신 콜백·구독 변경·정리만 본다.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useOpsLive, useOpsScreenLive, type UseOpsLiveOptions } from "../src/ops-live";
+import { createOpsRefreshQueue, useOpsLive, useOpsScreenLive, type UseOpsLiveOptions } from "../src/ops-live";
 
 class HookSocket {
   static all: HookSocket[] = [];
@@ -171,4 +171,52 @@ it.each([
   act(() => current.receive({ type: "subscribed", id: subscription.id }));
   expect(result.current.rejected).toBeNull();
   expect(result.current.state).toBe("live");
+});
+
+it("집중 이벤트의 마지막 시각을 반영하고 세션을 바꾸면 이전 예약을 취소한다", async () => {
+  vi.useFakeTimers();
+  try {
+    const { result, rerender, unmount } = renderHook((sessionKey: string) => useOpsLive({
+      url: "wss://api.test/live", getTicket: async () => "kt1.a.b", sessionKey,
+      subs: [{ name: "runs", topic: "dagster.run", since: "10" }], onEvent: vi.fn(), onReset: vi.fn(),
+    }), { initialProps: "first" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const ws = HookSocket.all[0]!;
+    act(() => ws.receive(hello));
+    function event(seq: string) {
+      act(() => ws.receive({ type: "event", sub_ids: ["runs#1"], topic: "dagster.run", key: "k", seq, ts: "", kind: "x", data: {} }));
+    }
+    const start = Date.now();
+    event("11");
+    act(() => vi.advanceTimersByTime(100));
+    event("12");
+    expect(result.current.lastEventAt).toBe(start);
+    act(() => vi.advanceTimersByTime(900));
+    expect(result.current.lastEventAt).toBe(start + 100);
+    event("13");
+    rerender("second");
+    act(() => vi.advanceTimersByTime(1100));
+    expect(result.current.lastEventAt).toBeNull();
+    unmount();
+  } finally { vi.useRealTimers(); }
+});
+
+it("느린 조회 중 이벤트는 한 번만 다시 읽고 해제 뒤에는 읽지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = Promise.withResolvers<void>();
+    const read = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    const queue = createOpsRefreshQueue(read, 100, vi.fn());
+    queue.schedule(true);
+    for (let i = 0; i < 40; i++) queue.schedule();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(read).toHaveBeenCalledTimes(1);
+    first.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(read).toHaveBeenCalledTimes(2);
+    queue.schedule();
+    queue.dispose();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
 });
