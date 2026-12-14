@@ -335,3 +335,10 @@ describe("log.tail 도우미", () => {
     expect(matchesLogFilters(log("a"), { source: "system", q: "nothing" })).toBe(false);
   });
 });
+
+it("조회 직전 커서보다 새 이벤트도 목록에 포함된 기록이면 한 번만 표시한다", async () => {
+  const { container, feed } = setup({first:{ items:[log("overlap")], nextCursor:null, liveCursor:"10" }});
+  await screen.findByText("msg overlap");
+  act(() => feed.push(tail(log("overlap"),"11")));
+  expect(messages(container)).toEqual(["msg overlap"]);
+});

@@ -4,7 +4,7 @@
 // - 탭: `source=system|run|audit|request`. 필터: `min_level`·`q`. 목록은 keyset cursor(앱이 `fetchPage` 주입, 최신순).
 // - 실시간 tail: 앱이 `useOpsLive`의 `log.tail` 이벤트를 `createOpsLogTailFeed()`로 넘긴다. 첫 쪽에서만 맨 위에 끼운다.
 //   스냅샷을 읽는 중에 온 줄은 모아 두었다가 스냅샷이 오면 합친다 — `seq`와 스냅샷 `liveCursor`가 있으면
-//   `seq <= liveCursor`(스냅샷에 이미 든 줄)를 버리고, 없으면 `log_id`로 중복을 거른다(§5.6 빈틈 없음).
+//   `seq <= liveCursor`(스냅샷에 이미 든 줄)를 버리고, 항상 `log_id`로도 중복을 거른다(§5.6 빈틈 없음).
 //   일시정지 중에는 끼우지 않고 대기 건수만 보이며 재개하면 한 번에 넣는다. 보존 상한을 넘어 버린 줄이 있으면
 //   그 사실과 "처음부터 다시 읽기"를 보인다(실시간 줄과 스냅샷 사이가 비었기 때문이다).
 // - 메시지는 React text로만 그린다(HTML 해석 없음, §10 로그 주입). 행 JSON은 `JsonModal`이 한 번 더 가린다.
@@ -110,7 +110,7 @@ const emptyLive = (gen: number): LiveState => ({
 /** 스냅샷에 이미 든 줄인가: seq를 비교할 수 있으면 `seq ≤ liveCursor`, 아니면 스냅샷 `log_id`. */
 function coveredBySnapshot(seq: string | null, id: string, liveCursor: string | null, ids: ReadonlySet<string>): boolean {
   const order = compareSeq(seq, liveCursor);
-  return order !== null ? order <= 0 : ids.has(id);
+  return ids.has(id) || (order !== null && order <= 0);
 }
 
 /**

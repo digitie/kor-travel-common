@@ -46,3 +46,4 @@ export * from "./ops-dashboard.js";
 export * from "./ops-session.js";
 export * from "./ops-call-adapter.js";
 export * from "./ops-query.js";
+export * from "./ops-log-workspace.js";
