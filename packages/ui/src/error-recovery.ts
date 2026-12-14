@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// Origin: kor-travel-geo@bd558ad35dc35cad87ed1a0698711fdcc19e3a98 kor-travel-geo-ui/lib/error-recovery.ts
+// Modified: 2026-12-14 — 앱별 저장소 키와 재시도 간격, 페이지 이탈·복귀 처리를 통합했다.
 "use client";
 
 import { useEffect } from "react";

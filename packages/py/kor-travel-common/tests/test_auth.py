@@ -8,7 +8,16 @@ from unittest.mock import patch
 
 import pytest
 
-from kortravelcommon.auth import constant_time_equal, peer_in_networks
+from kortravelcommon.auth import constant_time_equal, is_loopback_peer, peer_in_networks
+
+
+def test_loopback_peer_preserves_ipaddress_semantics():
+    assert is_loopback_peer("::1")
+    assert is_loopback_peer("127.0.0.2")
+    mapped = "::ffff:127.0.0.1"
+    assert is_loopback_peer(mapped) == ip_address(mapped).is_loopback
+    for peer in (None, "localhost", "127.0.0.1:80", "192.0.2.10", "127.0.0.1, ::1"):
+        assert not is_loopback_peer(peer)
 
 
 def test_peer_accepts_parsed_addresses_and_cidrs_without_widening_trust():

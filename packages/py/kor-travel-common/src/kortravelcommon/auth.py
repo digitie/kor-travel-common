@@ -7,6 +7,14 @@ from collections.abc import Callable, Iterable
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 
 
+def is_loopback_peer(peer: str | None) -> bool:
+    """전달 헤더를 해석하지 않고 직접 연결 주소의 loopback 여부만 확인한다."""
+    try:
+        return peer is not None and ip_address(peer).is_loopback
+    except ValueError:
+        return False
+
+
 def peer_in_networks(
     peer: str | IPv4Address | IPv6Address | None,
     networks: Iterable[str | IPv4Network | IPv6Network],

@@ -4,6 +4,9 @@
 
 import json
 
+from fastapi import FastAPI, Request
+from pydantic import BaseModel, Field
+
 from kortravelcommon.validation import safe_validation_errors
 
 
@@ -50,3 +53,19 @@ def test_forbidden_field_must_be_explicitly_public() -> None:
     assert safe_validation_errors(errors)[0]["loc"] == ["body"]
     public = safe_validation_errors(errors, public_extra_fields=frozenset({"feature_id"}))
     assert public[0]["loc"] == ["body", "feature_id"]
+
+
+def test_nested_mapping_location_stops_before_the_callers_key() -> None:
+    class Record(BaseModel):
+        ids: dict[str, int] | None = Field(alias="identifiers")
+
+    app = FastAPI()
+
+    @app.post("/")
+    async def submit(records: list[Record]) -> None:
+        pass
+
+    request = Request({"type": "http", "route": app.routes[-1]})
+    errors = [{"type": "int_parsing", "loc": ("body", 1, "identifiers", "private")}]
+    result = safe_validation_errors(errors, request=request)
+    assert result[0]["loc"] == ["body", 1, "identifiers"]
