@@ -117,7 +117,11 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
     const key = crypto.randomUUID?.() ?? String(performance.now());
     let mounted = true;
     queueMicrotask(() => {
-      if (mounted) history.pushState({ ...history.state, opsLogSheet: key }, "");
+      if (!mounted) return;
+      const state = { ...history.state, opsLogSheet: key, opsLogPage: location.pathname };
+      // 세션 재확인으로 사라진 상세를 다시 열면 같은 페이지의 방문 기록을 재사용한다.
+      if (history.state?.opsLogSheet && history.state.opsLogPage === location.pathname) history.replaceState(state, "");
+      else history.pushState(state, "");
     });
     function back() {
       exit();
@@ -127,15 +131,7 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
       mounted = false;
       window.removeEventListener("popstate", back);
       dialog.close();
-      if (history.state?.opsLogSheet === key) {
-        // 세션 무효화·화면 전환에서는 브라우저의 이동을 유발하지 않는다.
-        if (dismissed.current) history.back();
-        else {
-          const state = { ...history.state };
-          delete state.opsLogSheet;
-          history.replaceState(state, "");
-        }
-      }
+      if (dismissed.current && history.state?.opsLogSheet === key) history.back();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
