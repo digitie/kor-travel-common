@@ -7,7 +7,7 @@
 
 import * as React from "react";
 import { Button } from "./button.js";
-import { JsonModal } from "./ops-json.js";
+export { OpsJsonButton } from "./ops-json.js";
 import { OpsStatusBadge } from "./ops-badges.js";
 import type { OpsSourceStatus } from "./ops-contract.gen.js";
 import { OPS_DEFAULT_PAGE_SIZE, OPS_MAX_PAGE_SIZE } from "./ops-cursor-pager.js";
@@ -84,26 +84,6 @@ export function OpsSourcesStrip({ sources, label = "원천 상태", partialMessa
         </p>
       )}
     </section>
-  );
-}
-
-/** 행의 "JSON 보기" 버튼과 모달. 값은 `JsonModal`이 한 번 더 가린다(§10 이중 방어). `title`은 "JSON"을 포함한다. */
-export function OpsJsonButton({ value, title = "JSON 보기", label = "JSON", className }: {
-  value: unknown;
-  title?: string;
-  label?: string;
-  className?: string;
-}) {
-  const [open, setOpen] = React.useState(false);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <Button ref={trigger} type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={className}
-        aria-label={title} onClick={() => setOpen(true)}>
-        {label}
-      </Button>
-      {open && <JsonModal returnFocus={trigger} value={value} title={title} open={open} onOpenChange={setOpen} />}
-    </>
   );
 }
 

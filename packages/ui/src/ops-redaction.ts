@@ -3,6 +3,7 @@
 // 운영 콘솔 가림(redaction) — 클라이언트 이중 방어(설계 §10). 규칙 정본은 Python 패키지의
 // redaction.json 하나이고 여기서는 생성 상수(ops-redaction.gen.ts)만 읽는다. 동작은 Python 참조
 // 구현(kortravelcommon.ops.redaction)과 같아야 하며 공용 벡터 시험으로 묶는다.
+import { isValidRequestId } from "./ops-explorer-model.js";
 import { OPS_REDACTION_RULES as rules } from "./ops-redaction.gen.js";
 
 export { OPS_REDACTION_RULES } from "./ops-redaction.gen.js";
@@ -283,11 +284,16 @@ function redactSegment(input: string): string {
   return redactPlain(text);
 }
 
-function redactPlain(text: string): string {
+function redactSecrets(text: string): string {
   let out = text;
   for (const pattern of valuePatterns) {
     if (applies(pattern, out)) out = substitute(pattern, out);
   }
+  return out;
+}
+
+function redactPlain(text: string): string {
+  let out = redactSecrets(text);
   for (const pattern of piiPatterns) {
     if (!applies(pattern, out)) continue;
     out = out.replace(pattern.regex, (m: string) => (pattern.skipInfra && isInfraIpv4(m) ? m : rules.pii_replacement));
@@ -323,12 +329,27 @@ export function redactValue(value: unknown): unknown {
     return json.ok ? redactValue(json.value) : rules.replacement;
   }
   if (Array.isArray(value)) return value.map((item) => redactValue(item));
-  if (isPlainObject(value)) {
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
-      out[key] = item !== null && item !== undefined && isSensitiveKey(key) ? rules.replacement : redactValue(item);
-    }
-    return out;
+  return isPlainObject(value) ? redactObject(value) : value;
+}
+
+function redactObject(value: Record<string, unknown>, requestId?: string) {
+  const out = Object.create(null) as Record<string, unknown>;
+  for (const [key, item] of Object.entries(value)) {
+    if (item != null && isSensitiveKey(key)) out[key] = rules.replacement;
+    else if (key === "request_id" && requestId !== undefined && item === requestId) {
+      out[key] = redactSecrets(requestId) === requestId ? requestId : rules.replacement;
+    } else out[key] = redactValue(item);
   }
-  return value;
+  return out;
+}
+
+/** 로그·호출 행의 최상위 요청 ID만 전화번호 판정에서 제외한다. 중첩 값은 일반 가림을 거친다. */
+export function redactObservation(row: { request_id?: string | null }): ReturnType<typeof toJsonValue> {
+  const json = toJsonValue(row);
+  if (!json.ok) return json;
+  const id = isPlainObject(row) ? Object.getOwnPropertyDescriptor(row, "request_id")?.value : undefined;
+  const value = isPlainObject(json.value)
+    ? redactObject(json.value, isValidRequestId(id) ? id : undefined)
+    : redactValue(json.value);
+  return { ok: true, value };
 }

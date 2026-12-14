@@ -16,7 +16,8 @@ import { Button } from "./button.js";
 import { OpsLevelBadge, OpsLiveBadge } from "./ops-badges.js";
 import type { OpsLogRecord } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
-import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsCursorListState, type OpsExplorerLinks,
+import { OpsRecordJsonButton } from "./ops-json.js";
+import { OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsCursorListState, type OpsExplorerLinks,
   type OpsPage, type OpsPageLoaded, type OpsPageRequest } from "./ops-explorer-parts.js";
 import { OPS_LOG_LEVELS, OPS_LOG_LIVE_MAX_ROWS, OPS_LOG_SOURCE_LABELS, OPS_LOG_SOURCES, compareSeq, isOpsLogLevel, isOpsLogSource,
   matchesLogFilters, type OpsLiveLogLine, type OpsLogFilters, type OpsLogLiveFeed, type OpsLogSource } from "./ops-explorer-model.js";
@@ -271,7 +272,7 @@ function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): 
       return <span data-slot="ops-log-message" className="font-mono text-xs whitespace-pre-wrap break-all">{row.message}</span>;
     case "request": return <OpsRefLink id={row.request_id} href={links.requestHref} />;
     case "run": return <OpsRefLink id={row.run_id} href={links.runHref} />;
-    case "json": return <OpsJsonButton value={row} title={`로그 ${row.log_id} JSON 보기`} />;
+    case "json": return <OpsRecordJsonButton value={row} title={`로그 ${row.log_id} JSON 보기`} />;
     default: return null;
   }
 }

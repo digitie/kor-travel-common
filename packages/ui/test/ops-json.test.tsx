@@ -7,6 +7,14 @@ import { JsonModal, JsonViewer } from "../src/ops-json";
 afterEach(() => vi.restoreAllMocks());
 
 describe("JSON 보기", () => {
+  it("일반 JSON은 최상위 요청 ID도 가린다", () => {
+    const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
+    render(<JsonModal value={{ request_id, detail: { request_id }, pwd: request_id }} open onOpenChange={() => {}} />);
+    const text = screen.getByRole("dialog").querySelector("pre")!.textContent!;
+    const masked = "00000a[REDACTED:pii]-8123-abcdefabcdef";
+    expect(JSON.parse(text)).toEqual({ request_id: masked, detail: { request_id: masked }, pwd: "[REDACTED]" });
+  });
+
   it("JsonViewer는 HTML을 해석하지 않고 텍스트로 보인다", () => {
     const { container } = render(<JsonViewer value={{ message: "<img src=x onerror=alert(1)>" }} />);
     expect(container.querySelector("img")).toBeNull();

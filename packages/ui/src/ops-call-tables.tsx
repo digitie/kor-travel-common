@@ -15,7 +15,8 @@ import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOu
   OpsSourceStatus } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
 import { DependencyHealthList } from "./ops-dependency-health.js";
-import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
+import { OpsRecordJsonButton } from "./ops-json.js";
+import { OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
   type OpsPageRequest } from "./ops-explorer-parts.js";
 import { formatErrorRate, quotaLevel } from "./ops-explorer-model.js";
 import type { OpsTone } from "./ops-status.js";
@@ -197,7 +198,7 @@ export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, r
             {onOpenCall
               ? <Button type="button" variant="ghost" size="xs" aria-label={`호출 ${row.call_id} 상세`} onClick={() => onOpenCall(row)}>상세</Button>
               : callHref && <OpsRefLink id={row.call_id} href={callHref} label="상세" ariaLabel={`호출 ${row.call_id} 상세`} />}
-            <OpsJsonButton value={row} title={`호출 ${row.call_id} JSON 보기`} />
+            <OpsRecordJsonButton value={row} title={`호출 ${row.call_id} JSON 보기`} />
           </span>
         );
       default: return null;
@@ -238,7 +239,7 @@ export function InboundRequestTable({ requests, isLoading, requestHref, classNam
       case "actor": return <span className="font-mono text-xs">{row.actor ?? "—"}</span>;
       case "error": return <span className="font-mono text-xs">{row.error_code ?? "—"}</span>;
       case "request": return <OpsRefLink id={row.request_id} href={requestHref} />;
-      case "json": return <OpsJsonButton value={row} title={`요청 ${row.request_id} JSON 보기`} />;
+      case "json": return <OpsRecordJsonButton value={row} title={`요청 ${row.request_id} JSON 보기`} />;
       default: return null;
     }
   };

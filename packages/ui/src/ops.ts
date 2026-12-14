@@ -14,7 +14,7 @@ export * from "./ops-time.js";
 export * from "./ops-badges.js";
 export * from "./ops-filter-bar.js";
 export * from "./ops-cursor-pager.js";
-export * from "./ops-json.js";
+export { JsonModal, JsonViewer, toRedactedJson, type RedactedJson } from "./ops-json.js";
 export * from "./ops-confirm.js";
 export * from "./ops-action-button.js";
 export * from "./ops-live-client.js";

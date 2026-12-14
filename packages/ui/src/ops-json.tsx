@@ -8,7 +8,8 @@
 import * as React from "react";
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.js";
-import { redactValue, toJsonValue } from "./ops-redaction.js";
+import type { OpsCallRecord, OpsInboundRequestRecord, OpsLogRecord } from "./ops-contract.gen.js";
+import { redactObservation, redactValue, toJsonValue } from "./ops-redaction.js";
 import { cn } from "./utils.js";
 
 export type RedactedJson = { kind: "text"; text: string } | { kind: "empty" } | { kind: "error" };
@@ -40,16 +41,27 @@ export function JsonViewer({ value, className }: { value: unknown; className?: s
 
 type CopyState = "idle" | "copied" | "failed";
 
-export function JsonModal({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus }: {
+type JsonModalProps = {
   returnFocus?: React.RefObject<HTMLButtonElement | null>;
   value: unknown;
   title?: string;
   description?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+};
+
+export function JsonModal(props: JsonModalProps) {
+  return <Modal {...props} observation={false} />;
+}
+
+function Modal({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus, observation }:
+  JsonModalProps & { observation: boolean }) {
   const [copy, setCopy] = React.useState<CopyState>("idle");
-  const json = React.useMemo(() => toRedactedJson(value), [value]);
+  const json = React.useMemo((): RedactedJson => {
+    if (!observation) return toRedactedJson(value);
+    const row = redactObservation(value as Observation);
+    return row.ok ? { kind: "text", text: JSON.stringify(row.value, null, 2) } : { kind: "error" };
+  }, [value, observation]);
   const text = json.kind === "text" ? json.text : null;
 
   const handleCopy = async () => {
@@ -83,5 +95,38 @@ export function JsonModal({ value, title = "JSON 보기", description, open, onO
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** 행의 "JSON 보기" 버튼과 모달. 값은 `JsonModal`이 한 번 더 가린다(§10 이중 방어). `title`은 "JSON"을 포함한다. */
+type JsonButtonProps = {
+  value: unknown;
+  title?: string;
+  label?: string;
+  className?: string;
+};
+
+type Observation = OpsCallRecord | OpsInboundRequestRecord | OpsLogRecord;
+
+export function OpsJsonButton(props: JsonButtonProps) {
+  return <JsonButton {...props} observation={false} />;
+}
+
+export function OpsRecordJsonButton(props: JsonButtonProps & { value: Observation }) {
+  return <JsonButton {...props} observation />;
+}
+
+function JsonButton({ value, title = "JSON 보기", label = "JSON", className, observation }:
+  JsonButtonProps & { observation: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button ref={trigger} type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={className}
+        aria-label={title} onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      {open && <Modal observation={observation} returnFocus={trigger} value={value} title={title} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }

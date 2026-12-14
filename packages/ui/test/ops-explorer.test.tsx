@@ -98,7 +98,8 @@ describe("호출 표", () => {
 
   it("호출 표: http tone(UX-G5.4), 응답 없음, URL은 표에 없고 JSON 보기에서 가린다", async () => {
     const onOpen = vi.fn();
-    const calls = [call("c1"), call("c2", { status: 503 }), call("c3", { status: 429 }), call("c4", { status: null, error_class: "ConnectTimeout" })];
+    const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
+    const calls = [call("c1", { request_id }), call("c2", { status: 503 }), call("c3", { status: 429 }), call("c4", { status: null, error_class: "ConnectTimeout" })];
     const { container } = render(<OutboundCallTable calls={calls} onOpenCall={onOpen} requestHref={(id) => `/t/${id}`} />);
     const tones = [...container.querySelectorAll('[data-slot="ops-http-status-badge"]')].map((n) => n.getAttribute("data-tone"));
     expect(tones).toEqual(["neutral", "destructive", "warning"]);
@@ -108,8 +109,24 @@ describe("호출 표", () => {
     expect(onOpen).toHaveBeenCalledWith(calls[1]);
     fireEvent.click(screen.getByRole("button", { name: "호출 c1 JSON 보기" }));
     const dialog = await screen.findByRole("dialog");
+    expect(JSON.parse(dialog.querySelector("pre")!.textContent!).request_id).toBe(request_id);
     expect(dialog.textContent).toContain("serviceKey=[REDACTED]");
     expect(dialog.textContent).not.toContain("SECRET123");
+  });
+
+  it.each(["00000a02-1234-4123-8123-abcdefabcdef", "00000a02-1234-7123-8123-abcdefabcdef",
+    "01JABC01012345678DEFABCDEF"])("인바운드 링크·JSON과 복사본에 같은 요청 ID를 쓴다: %s", async request_id => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const row = { request_log_id: "q1", request_id, at: AT, method: "GET", route: "/v1", status: 200, duration_ms: 1 };
+    render(<InboundRequestTable requests={[row]} requestHref={id => "/t/" + id} />);
+    expect(screen.getByRole("link", { name: request_id })).toHaveAttribute("href", "/t/" + request_id);
+    fireEvent.click(screen.getByRole("button", { name: "요청 " + request_id + " JSON 보기" }));
+    const dialog = await screen.findByRole("dialog");
+    const raw = dialog.querySelector("pre")!.textContent!;
+    expect(JSON.parse(raw)).toEqual(row);
+    fireEvent.click(within(dialog).getByRole("button", { name: "JSON 복사" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(raw));
   });
 
   it("인바운드 표: route·상태·오류 코드·요청 링크", () => {
