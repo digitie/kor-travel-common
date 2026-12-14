@@ -121,6 +121,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-327](tasks/T-327-ops-navigation.md) | IN_PROGRESS | P3 | 운영 콘솔 공용 메뉴 | T-323 |
 | [T-328](tasks/T-328-ops-console-overview.md) | IN_PROGRESS | P3 | 운영 콘솔 메뉴와 운영 개요 화면 | T-327 |
 | [T-329](tasks/T-329-ops-log-console.md) | IN_PROGRESS | P3 | 로그 검색과 상세 조회 | T-328 |
+| [T-330](tasks/T-330-shared-defaults.md) | IN_PROGRESS | P1 | 여섯 소비자의 운영 공통 코드 전환 | T-324 |
 
 ## 소비자 이관
 
