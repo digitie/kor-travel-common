@@ -72,8 +72,13 @@ def safe_validation_errors(
     request: Request | None = None,
     stringify_indices: bool = False,
     public_extra_fields: frozenset[str] = frozenset(),
+    public_value_errors: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """원본·예외·URL을 제외한다. 미등록 키는 명시한 공개 필드명만 허용한다."""
+    """원본·예외·URL을 제외한다. 미등록 키는 명시한 공개 필드명만 허용한다.
+
+    public_value_errors에는 앱에서 정의한 사용자 검증 코드와 고정 안내만 등록한다.
+    요청 본문이나 예외에서 가져온 문구를 넘기지 않는다.
+    """
     if not isinstance(errors, (list, tuple)):
         return []
     result = []
@@ -81,6 +86,11 @@ def safe_validation_errors(
         if not isinstance(error, Mapping):
             continue
         kind = error.get("type")
+        public = (
+            public_value_errors.get(kind)
+            if public_value_errors and isinstance(kind, str) and _NAME.fullmatch(kind)
+            else None
+        )
         if not isinstance(kind, str) or not _NAME.fullmatch(kind):
             kind = "value_error"
         location = error.get("loc")
@@ -100,5 +110,8 @@ def safe_validation_errors(
                 loc.append(part)
             else:
                 break
-        result.append({"loc": loc, "type": kind, "msg": _message(kind, error.get("ctx"))})
+        if public:
+            result.append({"loc": loc, "type": "value_error", "msg": f"Value error, {public}"})
+        else:
+            result.append({"loc": loc, "type": kind, "msg": _message(kind, error.get("ctx"))})
     return result
