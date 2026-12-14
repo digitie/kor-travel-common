@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any, Literal, cast
@@ -46,6 +46,14 @@ class ActionAccess:
 
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions
+
+    def visible(self, names: Iterable[str]) -> list[str]:
+        """등록 순서를 유지하며 현재 주체가 실행할 수 있는 동작만 표시한다."""
+        return [name for name in names if self.permits(name)]
+
+    def can_read(self, record: ActionRecord) -> bool:
+        """결과를 관찰하거나 복구하기 전에 소유자와 현재 권한을 모두 확인한다."""
+        return self.actor == record.actor and self.permits(record.action)
 
     def allowed(self, action: str, disabled: str | None = None) -> list[OpsAllowedAction]:
         if not self.permits(action):
@@ -130,7 +138,7 @@ def build_action_router(
         reply = _Response(reply.started, key, reply.rid)
         record = await store.get(caller.actor, key)
         if (record is None or targets.get(record.action) != record.target_kind
-                or not caller.permits(record.action)):
+                or not caller.can_read(record)):
             return reply.error(404, "NOT_FOUND")
         if record.result != "unknown":
             return reply.outcome(record, lookup=not recover, replay=recover)

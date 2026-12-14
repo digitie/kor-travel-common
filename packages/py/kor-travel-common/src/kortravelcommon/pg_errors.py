@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# Origin: kor-travel-map@d9ab353 src/kortravelmap/infra/failure_summary.py
+# Derived-From: _explicit_chain
+# Modified: 2026-12-14 — 직접 원인 조회와 명시적인 사슬 조회를 분리했다.
 """PostgreSQL 오류의 분류 정보만 driver import 없이 꺼낸다.
 
 예외 연쇄(`exc.orig` → `__cause__` → `__context__`)를 너비 우선으로 따라가며 asyncpg
@@ -14,6 +17,7 @@
 
 import re
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 _MAX_CHAIN = 32
@@ -45,6 +49,37 @@ def _attr(obj: object, name: str) -> object:
 def _code(value: object) -> str | None:
     # SQLSTATE 형식(5자 대문자·숫자)만 받는다. 다른 라이브러리의 자유 문자열을 싣지 않는다.
     return value if isinstance(value, str) and _SQLSTATE.fullmatch(value) else None
+
+
+def driver_sqlstate(driver: object, *, pgcode: bool = False) -> str | None:
+    """단일 드라이버의 분류 값만 읽는다. 로그용 검증은 pg_error_info를 사용한다."""
+    value = _attr(driver, "sqlstate")
+    if not value and pgcode:
+        value = _attr(driver, "pgcode")
+    return value if isinstance(value, str) else None
+
+
+def original_sqlstate(exc: BaseException, *, pgcode: bool = False) -> str | None:
+    """SQLAlchemy의 orig만 검사한다. 문맥의 다른 오류가 재시도 결정을 바꾸지 않는다."""
+    return driver_sqlstate(_attr(exc, "orig"), pgcode=pgcode)
+
+
+def explicit_pg_chain(
+    exc: BaseException, *, limit: int | None = None, skip_seen_orig: bool = False
+) -> Iterator[BaseException]:
+    """orig 우선으로 한 경로만 따른다. 암시적 문맥은 제외하고 순환 시 중단한다."""
+    seen: set[int] = set()
+    current: object = exc
+    while isinstance(current, BaseException) and id(current) not in seen:
+        if limit is not None and len(seen) >= limit:
+            break
+        seen.add(id(current))
+        yield current
+        orig = _attr(current, "orig")
+        if skip_seen_orig:
+            if not isinstance(orig, BaseException) or id(orig) in seen:
+                orig = None
+        current = orig or current.__cause__
 
 
 def _sqlstate(exc: BaseException) -> str | None:
