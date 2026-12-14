@@ -97,3 +97,14 @@ it("목록 선택은 상한에서 해제만 허용하고 Escape로 검색어만 
   expect(input).toHaveValue("");
   expect(input).toHaveAttribute("aria-expanded", "false");
 });
+
+it("폭 320px의 긴 직접 입력 후보는 글자 사이에서 줄을 바꾸고 높이를 늘린다", () => {
+  render(<div style={{ width: 320 }}><FreeFilter options={[]} /></div>);
+  const input = focus();
+  const long = "abcdef".repeat(30);
+  fireEvent.change(input, { target: { value: long } });
+  const option = screen.getByRole("option");
+  expect(option).toHaveClass("min-h-control-sm", "[overflow-wrap:anywhere]");
+  expect(option).not.toHaveClass("h-control-sm");
+  expect(option).toHaveTextContent(long);
+});

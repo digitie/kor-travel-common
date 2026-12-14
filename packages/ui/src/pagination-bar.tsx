@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// Origin: kor-travel-map@9911f3a670854cbab08d71cc58947b42dc7a4759 packages/kor-travel-map-admin/frontend/src/components/pagination-bar.tsx (GPL-3.0-or-later)
+// Derived-From: OffsetPager, CursorPager, PagerShell, PagerButton
+// Modified: 2026-12-14 — 이동·로딩 처리를 통합하고 버튼, 표시 형식과 비활성 사유 정책을 앱에서 주입한다.
 "use client";
 
 import type { ComponentType, ReactNode } from "react";

@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  buildChartCss, createLineState, legendPosition, LegendOverlay, mountChart, toggleLineSelection,
+  buildChartCss, createLineState, legendPosition, lineBrushOverlay, LegendOverlay, mountChart, toggleLineSelection,
 } from "../src/chart-runtime.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -84,14 +84,14 @@ it("범례는 테마별 색상 수를 맞추고 포인터 강조와 선택 상�
     verticalAlign: "bottom", style: legendPosition("bottom", 72), selectedKey: null,
     hoveredKey: "rain", onToggle: vi.fn(),
   } as const;
-  const view = render(<LegendOverlay {...props} seriesKeys={[...props.seriesKeys]} isClickable />);
+  const view = render(<LegendOverlay {...props} isClickable />);
   const button = screen.getByRole("button", { name: "기온" });
   expect(button).toHaveAttribute("aria-pressed", "true");
   expect(button).toHaveClass("opacity-30");
   expect(button.parentElement).toHaveStyle({ bottom: "72px" });
   fireEvent.click(button);
   expect(props.onToggle).toHaveBeenCalledWith("temp");
-  view.rerender(<LegendOverlay {...props} seriesKeys={[...props.seriesKeys]} isClickable={false} />);
+  view.rerender(<LegendOverlay {...props} isClickable={false} />);
   expect(screen.queryByRole("button")).toBeNull();
 });
 
@@ -110,4 +110,18 @@ it("선택은 강조 효과를 해제하고 한 배치 안에서도 가장 최�
   expect(selected.mock.calls).toEqual([["price"], [null]]);
   expect(first.mock.calls).toEqual([["price"]]);
   expect(next.mock.calls).toEqual([[null]]);
+});
+
+it("확대 구간을 앱의 축 레이블과 실제 차트 크기에 맞춘다", () => {
+  const live = createLineState();
+  const size = { getWidth: () => 480, getHeight: () => 240 };
+  expect(lineBrushOverlay(size, live)).toBeNull();
+  live.resolved = { series: {}, tokens: { mutedForeground: "", border: "", foreground: "", background: "" } };
+  live.brushGeom = { bottom: 8, height: 40 };
+  live.brushRange = { start: 50, end: 100 };
+  live.categories = ["월", "화", "수"];
+  live.handlers.brushFormatLabel = (day, index) => day + index;
+  expect(lineBrushOverlay(size, live)).toMatchObject({
+    labels: { start: "화1", end: "수2" }, size: { width: 480, height: 240 }, showLabels: false,
+  });
 });

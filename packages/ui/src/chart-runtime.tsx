@@ -1,10 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // SPDX-FileCopyrightText: 2026 Gurbinder
-// Origin: https://github.com/legions-developer/evilcharts (MIT)
-// Derived-From: kor-travel-weather@49547bc36a2c96dc034d8664dc54f65c3c661e25
-// packages/kor-travel-weather-admin/frontend/components/evilcharts/{charts/echarts-line-chart,ui/echarts-{chart,legend}}.tsx
-// Modified: 렌더러 주입, 관찰자와 이벤트 정리, 선택과 다시 그리기 수명 통합.
+// Origin: kor-travel-weather@49547bc36a2c96dc034d8664dc54f65c3c661e25 packages/kor-travel-weather-admin/frontend/components/evilcharts (GPL-3.0-or-later AND MIT)
+// Derived-From: https://github.com/legions-developer/evilcharts (MIT) — charts/echarts-line-chart.tsx, ui/echarts-chart.tsx, ui/echarts-legend.tsx
+// Modified: 2026-12-14 — 렌더러 주입, 관찰자와 이벤트 정리, 선택과 다시 그리기 수명 통합.
 /*!
 MIT License
 
@@ -66,6 +65,7 @@ export function getColorsCount(item: ChartConfig[string]): number {
 
 export function distributeColors(colors: string[], maxCount: number): string[] {
   const available = colors.length;
+  if (!available) return [];
   if (available >= maxCount) return colors.slice(0, maxCount);
 
   const result: string[] = [];
@@ -131,7 +131,7 @@ export function withAlpha(color: string, alpha: number): string {
 }
 
 export type ResolvedColors = {
-  series: Record<string, string[]>; // normalized `--color-{key}-{n}` slots per key
+  series: Record<string, string[]>;
   tokens: {
     mutedForeground: string;
     border: string;
@@ -255,7 +255,7 @@ export function LegendIndicator({
 }
 
 type LegendOverlayProps = {
-  seriesKeys: string[];
+  seriesKeys: readonly string[];
   config: ChartConfig;
   variant: LegendVariant;
   align: "left" | "center" | "right";
@@ -442,21 +442,21 @@ export function sliceFrom<T>(vals: readonly T[], idx: number): (T | null)[] {
 }
 
 type LineState<Overlay> = {
-  resolved: ResolvedColors | null; // colors read off the live DOM — feeds builds and rAF loops
-  hoveredKey: string | null; // tooltip's view of hover — the legend's twin lives in React state
-  hasRevealed: boolean; // the intro draw-in already played on this chart instance
-  revealEndsAt: number; // performance.now() timestamp when the entrance settles
-  loadingRows: number[] | null; // skeleton data, lazily rolled and re-rolled per shimmer sweep
-  categories: string[]; // x labels of the last build, for the brush label pills
-  dataLength: number; // row count, for the datazoom index math
-  brushRange: BrushRange; // live zoom window — carried through every rebuild
-  brushGeom: BrushGeometry | null; // brush footer layout of the last build
-  brushOverlay: Overlay | null; // zrender elements, owned by syncBrushOverlay
+  resolved: ResolvedColors | null;
+  hoveredKey: string | null;
+  hasRevealed: boolean;
+  revealEndsAt: number;
+  loadingRows: number[] | null;
+  categories: string[];
+  dataLength: number;
+  brushRange: BrushRange;
+  brushGeom: BrushGeometry | null;
+  brushOverlay: Overlay | null;
   brushHover: { inside: boolean; left: boolean; right: boolean };
   seriesKeyByIndex: (string | undefined)[];
   companionIdsByKey: Map<string, string[]>;
-  revealIndex: number | null; // hover-reveal pointer x-index (null = idle); read by builds and the reveal hover handler
-  revealValues: Record<string, unknown[]>; // per-line FULL per-datum points (with dot itemStyle), sliced to the cursor on hover without a rebuild
+  revealIndex: number | null;
+  revealValues: Record<string, unknown[]>;
   handlers: {
     onBrushChange?: (range: { startIndex: number; endIndex: number }) => void;
     onSelectionChange?: (key: string | null) => void;
@@ -502,6 +502,23 @@ export function toggleLineSelection(
   live.handlers.onSelectionChange?.(next);
 }
 
+/** 드래그 도중 setOption으로 손잡이를 재생성하지 않고 별도 오버레이만 갱신한다. */
+export function lineBrushOverlay(chart: Pick<ChartSurface, "getWidth" | "getHeight">, live: LineState<unknown>) {
+  const { brushGeom: geom, brushRange: range, brushHover: hover, categories } = live;
+  const tokens = live.resolved?.tokens;
+  if (!geom || !tokens) return null;
+  const format = live.handlers.brushFormatLabel;
+  const label = (percent: number) => {
+    const index = Math.round((percent / 100) * (categories.length - 1));
+    return format?.(categories[index] ?? "", index) ?? "";
+  };
+  return {
+    range, geom, tokens, hover, showLabels: hover.inside,
+    size: { width: chart.getWidth(), height: chart.getHeight() },
+    labels: format && categories.length ? { start: label(range.start), end: label(range.end) } : null,
+  };
+}
+
 function bindLineEvents(
   chart: LineSurface, live: LineState<unknown>, toggleSelection: (key: string) => void,
   setHoveredDataKey: Selection, syncBrushOverlayNow: () => void,
@@ -544,7 +561,7 @@ function bindLineEvents(
   });
 
   const zr = chart.getZr();
-  // 드래그 중에는 옵션 전체를 교체하지 않고 표시 구간만 갱신한다.
+  // 호버 위치에서 원래 선과 흐린 뒷부분이 만나도록 같은 점을 양쪽에 남긴다.
   const pushReveal = (idx: number | null) => {
     const keys = live.handlers.seriesKeys;
     const on = idx !== null;
@@ -571,7 +588,7 @@ function bindLineEvents(
     for (const key of keys) {
       chart.dispatchAction(
         on
-          ? { type: "highlight", seriesId: key, dataIndex: idx as number }
+          ? { type: "highlight", seriesId: key, dataIndex: idx }
           : { type: "downplay", seriesId: key },
       );
     }
@@ -720,14 +737,13 @@ export function useLineDrawing<T extends LineSurface>({
     live.resolved = resolveColors(container, config, seriesKeys);
 
     const push = (withEntrance: boolean) => {
-      const option = buildOption();
-      const merged = chartOptions ? { ...option, ...chartOptions } : option;
-      Object.assign(merged, {
+      chart.setOption({
+        ...buildOption(),
+        ...chartOptions,
         animation: withEntrance,
         animationDuration: REVEAL_DURATION,
         animationDurationUpdate: 0,
-      });
-      chart.setOption(merged, { notMerge: true });
+      }, { notMerge: true });
       syncBrushOverlayNow();
     };
 
@@ -744,6 +760,7 @@ export function useLineDrawing<T extends LineSurface>({
     };
   }, [
     renderer,
+    create,
     live,
     buildOption,
     chartOptions,
@@ -779,6 +796,7 @@ export function useLineDrawing<T extends LineSurface>({
       raf = requestAnimationFrame(tick);
     };
 
+    // 첫 그리기가 끝나기 전의 점선 갱신은 진입 애니메이션을 중단한다.
     const delay = Math.max(0, live.revealEndsAt - performance.now());
     if (delay > 0) delayTimer = setTimeout(begin, delay + 50);
     else begin();
@@ -787,7 +805,7 @@ export function useLineDrawing<T extends LineSurface>({
       if (delayTimer !== undefined) clearTimeout(delayTimer);
       cancelAnimationFrame(raf);
     };
-  }, [renderer, echartsRef, live, lines, hasSelection, isLoading]);
+  }, [renderer, create, echartsRef, live, lines, hasSelection, isLoading]);
 
   const loadingFrameData = React.useEffectEvent(loadingData);
   React.useEffect(() => {
@@ -829,5 +847,5 @@ export function useLineDrawing<T extends LineSurface>({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [renderer, echartsRef, live, isLoading, loadingPoints, gradient]);
+  }, [renderer, create, echartsRef, live, isLoading, loadingPoints, gradient]);
 }

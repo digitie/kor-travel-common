@@ -219,7 +219,7 @@ export function MultiFilterCombobox({
             <div id={box.listId} role="listbox">
               {box.filtered.map((item, index) => (
                 <div key={item.value} role="option" id={box.optionId(index)} data-index={index}
-                  aria-selected={index === box.active} className="flex h-control-sm w-full cursor-pointer items-center rounded-control px-2 text-left text-xs text-text-primary transition-[color,background-color] duration-fast ease-out hover:bg-surface-subtle aria-selected:bg-surface-subtle active:bg-surface-muted"
+                  aria-selected={index === box.active} className="flex min-h-control-sm w-full [overflow-wrap:anywhere] cursor-pointer items-center rounded-control px-2 text-left text-xs text-text-primary transition-[color,background-color] duration-fast ease-out hover:bg-surface-subtle aria-selected:bg-surface-subtle active:bg-surface-muted"
                   onMouseDown={event => event.preventDefault()} onClick={() => box.choose(item.value)}>
                   {item.label}
                 </div>
