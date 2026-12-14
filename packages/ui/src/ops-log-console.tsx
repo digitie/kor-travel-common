@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 import * as React from "react";
+import { closeSheet, openSheet, restoreSheetHistory } from "./ops-sheet-history.js";
 import {
   Search,
   Clock3,
@@ -56,6 +57,7 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
     load: typeof load;
     query: OpsLogQuery;
     response: OpsEnvelope<OpsConsoleLogs> | null;
+    limited?: boolean;
   }>();
   React.useEffect(() => {
     const controller = new AbortController();
@@ -64,8 +66,9 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
         const { data, meta } = await load(query, controller.signal);
         const response = { meta, data: { ...data, items: data.items.map(safeRecord) } };
         if (!controller.signal.aborted) receive({ load, query, response });
-      } catch {
-        if (!controller.signal.aborted) receive({ load, query, response: null });
+      } catch (error) {
+        const limited = !!error && typeof error === "object" && "code" in error && error.code === "LOG_SEARCH_LIMIT";
+        if (!controller.signal.aborted) receive({ load, query, response: null, limited });
       }
     }
     const timer = setTimeout(() => void read(), query.q && !query.cursor ? 280 : 0);
@@ -74,20 +77,10 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
       controller.abort();
     };
   }, [query, load]);
-  return result?.query === query && result.load === load ? result.response : undefined;
+  return result?.query === query && result.load === load ? result : undefined;
 }
 
-function Row({
-  row,
-  selected,
-  pick,
-  day,
-}: {
-  row: OpsLogRecord;
-  selected: boolean;
-  pick: () => void;
-  day?: string;
-}) {
+function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolean; pick: () => void; day?: string }) {
   const at = formatKst(row.at);
   return (
     <button type="button" data-slot="ops-log-row" className="cols row" aria-pressed={selected} onClick={pick}>
@@ -99,11 +92,7 @@ function Row({
       <span className="message">
         <strong>{row.message || "—"}</strong>
         <small>
-          {[
-            OPS_LOG_SOURCE_LABELS[row.source],
-            row.logger ?? row.event,
-            row.run_id && "실행 " + row.run_id.slice(0, 8),
-          ]
+          {[OPS_LOG_SOURCE_LABELS[row.source], row.logger ?? row.event, row.run_id && "실행 " + row.run_id.slice(0, 8)]
             .filter(Boolean)
             .join(" · ")}
         </small>
@@ -114,7 +103,12 @@ function Row({
   );
 }
 
-function Sheet({ children, close }: { children: React.ReactNode; close: () => void }) {
+function Sheet({ children, close }: { children: (dismiss: () => void) => React.ReactNode; close: () => void }) {
+  const dismissed = React.useRef(false);
+  function dismiss() {
+    dismissed.current = true;
+    close();
+  }
   const ref = React.useRef<HTMLDialogElement>(null);
   const exit = React.useEffectEvent(close);
   React.useLayoutEffect(() => {
@@ -124,7 +118,7 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
     const key = crypto.randomUUID?.() ?? String(performance.now());
     let mounted = true;
     queueMicrotask(() => {
-      if (mounted) history.pushState({ ...history.state, opsLogSheet: key }, "");
+      if (mounted) openSheet(key);
     });
     function back() {
       exit();
@@ -134,7 +128,7 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
       mounted = false;
       window.removeEventListener("popstate", back);
       dialog.close();
-      if (history.state?.opsLogSheet === key) history.back();
+      closeSheet(key, dismissed.current);
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
@@ -144,15 +138,22 @@ function Sheet({ children, close }: { children: React.ReactNode; close: () => vo
       aria-label="선택 로그 상세"
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        dismiss();
       }}
     >
-      {children}
+      {children(dismiss)}
     </dialog>
   );
 }
 
-export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, requestNote }: OpsLogConsoleProps) {
+export function OpsLogConsole({
+  loadLogs,
+  loadTimeline,
+  initialRequestId,
+  requestNote,
+  scopeNote,
+  searchLimitNote,
+}: OpsLogConsoleProps) {
   const [state, set] = React.useState<State>(() => ({
     query: { ...first, q: initialRequestId },
     previous: [],
@@ -163,7 +164,8 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   const root = React.useRef<HTMLElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const narrow = React.useSyncExternalStore(subscribe, compact, server);
-  const result = useLogs(query, loadLogs);
+  const current = useLogs(query, loadLogs);
+  const result = current?.response;
   const rows = result?.data.items ?? [];
   const page = result?.meta.page;
 
@@ -172,6 +174,9 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
+  React.useEffect(() => {
+    if (!opened) restoreSheetHistory();
+  }, [opened]);
   function applyFilters(next: OpsLogQuery) {
     show(false);
     // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록
@@ -191,26 +196,29 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
     const cursor = next ? page?.next_cursor : previous.at(-1);
     set({
       query: { ...query, cursor: cursor ?? undefined },
-      previous: next
-        ? [...previous, query.cursor ?? result?.data.first_cursor ?? undefined]
-        : previous.slice(0, -1),
+      previous: next ? [...previous, query.cursor ?? result?.data.first_cursor ?? undefined] : previous.slice(0, -1),
     });
   }
   function pick(row?: OpsLogRecord) {
     set({ ...state, selected: row, lookup: row ? undefined : id });
     show(narrow);
   }
-  const inspect = (
+  const inspect = (close?: () => void) => (
     <LogInspector
       key={lookup ? "request-" + lookup : "log-" + key}
       row={chosen}
       requestId={lookup}
       loadTimeline={loadTimeline}
-      close={narrow ? () => show(false) : undefined}
+      close={close}
     />
   );
   return (
-    <section ref={root} data-slot="ops-log-console" aria-label="로그·요청 타임라인" style={{ minHeight: state.minHeight }}>
+    <section
+      ref={root}
+      data-slot="ops-log-console"
+      aria-label="로그·요청 타임라인"
+      style={{ minHeight: state.minHeight }}
+    >
       <div className="title between">
         <h2>로그·요청 타임라인</h2>
         <div className="line">
@@ -228,17 +236,18 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
         </div>
       </div>
       <Filters query={query} result={result} update={update} reset={reset} pick={pick} />
-      {requestNote && (query.source === "request" || query.source === "all") && (
-        <p className="small source-note">{requestNote}</p>
-      )}
-      {isPartialSources(result?.meta.sources) && (
-        <div role="status" className="notice">
-          일부 원천에서 최신 기록을 받지 못했습니다.
-        </div>
-      )}
+      <LogNotices
+        query={query}
+        result={result}
+        scopeNote={scopeNote}
+        requestNote={requestNote}
+        searchLimitNote={searchLimitNote}
+      />
       <div className="work" ref={list} tabIndex={-1} role="group" aria-label="로그 조회 결과">
         <LogList
           result={result}
+          limited={current?.limited}
+          searchLimitNote={searchLimitNote}
           chosen={chosen}
           previous={previous}
           pick={pick}
@@ -250,7 +259,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
           opened && <Sheet close={() => show(false)}>{inspect}</Sheet>
         ) : (
           <section className="card inspector" aria-label="선택 로그">
-            {inspect}
+            {inspect()}
           </section>
         )}
       </div>
@@ -266,7 +275,7 @@ function Filters({
   pick,
 }: {
   query: OpsLogQuery;
-  result: ReturnType<typeof useLogs>;
+  result: OpsEnvelope<OpsConsoleLogs> | null | undefined;
   update: (change: Partial<OpsLogQuery>) => void;
   reset: () => void;
   pick: () => void;
@@ -386,6 +395,8 @@ function Filters({
 }
 
 function LogList({
+  limited,
+  searchLimitNote,
   result,
   chosen,
   previous,
@@ -394,7 +405,9 @@ function LogList({
   reset,
   turn,
 }: {
-  result: ReturnType<typeof useLogs>;
+  result: OpsEnvelope<OpsConsoleLogs> | null | undefined;
+  limited?: boolean;
+  searchLimitNote?: string;
   chosen?: OpsLogRecord;
   previous: State["previous"];
   pick: (row: OpsLogRecord) => void;
@@ -426,7 +439,7 @@ function LogList({
         </div>
       ) : result === null ? (
         <div className="empty" role="alert">
-          로그를 불러오지 못했습니다.
+          {failureMessage(limited, searchLimitNote)}
           <button type="button" className="btn" onClick={retry}>
             다시 조회
           </button>
@@ -436,9 +449,7 @@ function LogList({
           {!rows.length ? (
             <div className="empty">
               <Inbox />
-              {isPartialSources(result.meta.sources)
-                ? "현재 받은 기록에서 일치하는 항목을 찾지 못했습니다."
-                : "조건에 맞는 기록이 없습니다."}
+              {emptyMessage(result.meta)}
               <button type="button" className="btn" onClick={reset}>
                 조건 지우기
               </button>
@@ -491,5 +502,51 @@ function LogList({
         </>
       )}
     </section>
+  );
+}
+
+function emptyMessage(meta: OpsEnvelope<OpsConsoleLogs>["meta"]) {
+  if (meta.page?.next_cursor && meta.sources?.some(s => s.reason === "LOG_SEARCH_LIMIT")) return "현재 페이지에서 일치하는 항목을 찾지 못했습니다.";
+  return isPartialSources(meta.sources)
+    ? "현재 받은 기록에서 일치하는 항목을 찾지 못했습니다."
+    : "조건에 맞는 기록이 없습니다.";
+}
+
+function failureMessage(limited?: boolean, note?: string) {
+  if (!limited) return "로그를 불러오지 못했습니다.";
+  return note || "검색 한도에 도달했습니다. 기간을 줄이거나 조건을 좁혀 주세요.";
+}
+
+function LogNotices({
+  query,
+  result,
+  scopeNote,
+  requestNote,
+  searchLimitNote,
+}: Pick<OpsLogConsoleProps, "scopeNote" | "requestNote" | "searchLimitNote"> & {
+  query: OpsLogQuery;
+  result?: OpsEnvelope<OpsConsoleLogs> | null;
+}) {
+  const bounded = result?.meta.sources?.some((s) => s.reason === "LOG_SEARCH_LIMIT");
+  const page = result?.meta.page;
+  return (
+    <>
+      {scopeNote && <p className="small source-note">{scopeNote}</p>}
+      {requestNote && (query.source === "request" || query.source === "all") && (
+        <p className="small source-note">{requestNote}</p>
+      )}
+      {bounded && (
+        <div role="status" className="notice">
+          {page?.next_cursor
+            ? "검색 한도에 도달했습니다. 다음 페이지에서 검색을 이어갈 수 있습니다."
+            : failureMessage(true, searchLimitNote)}
+        </div>
+      )}
+      {isPartialSources(result?.meta.sources?.filter((s) => s.reason !== "LOG_SEARCH_LIMIT")) && (
+        <div role="status" className="notice">
+          일부 원천에서 최신 기록을 받지 못했습니다.
+        </div>
+      )}
+    </>
   );
 }

@@ -77,3 +77,23 @@ describe("로그·요청 타임라인", () => {
     await screen.findByText("경고 도착");
   });
 });
+
+it("검색 한도 오류는 서버 원문을 숨기고 앱의 범위 안내를 표시한다", async () => {
+  const load = async () => { throw { code: "LOG_SEARCH_LIMIT", message: "private" }; };
+  render(<OpsLogConsole loadLogs={load} loadTimeline={trace} searchLimitNote="15분으로 좁혀 주세요." />);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("15분으로 좁혀 주세요.");
+  expect(alert.textContent).not.toContain("private");
+});
+it("다음 쪽에서 검색을 계속할 수 있는 부분 결과는 전체 빈 결과와 구분한다", async () => {
+  const load = async () => ({
+    data: { items: [] },
+    meta: { ...meta, page: { page_size:9, next_cursor:"more" },
+      sources: [{name:"logs.search",status:"stale" as const,reason:"LOG_SEARCH_LIMIT",checked_at:at}] }
+  });
+  render(<OpsLogConsole loadLogs={load} loadTimeline={trace} scopeNote="원천별 표본" />);
+  await screen.findByText(/다음 페이지에서 검색/);
+  expect(screen.getByText("원천별 표본")).toBeTruthy();
+  expect(screen.getByLabelText("다음 페이지").hasAttribute("disabled")).toBe(false);
+  expect(screen.queryByText("조건에 맞는 기록이 없습니다.")).toBeNull();
+});

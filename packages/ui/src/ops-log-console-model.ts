@@ -27,6 +27,9 @@ export type OpsLogConsoleProps = {
   loadTimeline: (requestId: string, signal: AbortSignal) => Promise<OpsEnvelope<OpsConsoleTimeline>>;
   initialRequestId?: string;
   requestNote?: string;
+  /** 전 원천의 표본 범위와 한도 초과 시 앱이 허용하는 검색 범위. */
+  scopeNote?: string;
+  searchLimitNote?: string;
 };
 
 export function logClock(value: string) {
