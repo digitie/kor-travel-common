@@ -5,10 +5,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
+from contextlib import asynccontextmanager
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from opspg import drop_ledger, make_ledger
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
@@ -16,8 +21,8 @@ from sqlalchemy.exc import DBAPIError, ProgrammingError
 from kortravelcommon.ops.action_store import ActionStore
 from kortravelcommon.ops.calllog import QueueCallSink, bind_call_context, build_call_record
 from kortravelcommon.ops.log_handler import OpsLogHandler, ops_log_writer
-from kortravelcommon.ops.request_id import actor_var
-from kortravelcommon.ops.request_log import request_log_writer
+from kortravelcommon.ops.request_id import RequestIdMiddleware, actor_var
+from kortravelcommon.ops.request_log import RequestLogMiddleware, request_log_writer
 from kortravelcommon.ops.store import call_log_writer, store_downgrade_sql
 
 pytestmark = [pytest.mark.pg, pytest.mark.anyio]
@@ -49,6 +54,26 @@ async def _action_events(led) -> list[dict]:
     return [json.loads(r[0]) if isinstance(r[0], str) else r[0] for r in rows]
 
 
+@asynccontextmanager
+async def _reject_ledger_event(led, key: str):
+    """임시 스키마의 최종 원장 INSERT만 거부해 커밋 시점의 지연 트리거를 실패시킨다."""
+    async with led.admin.begin() as conn:
+        literal = await conn.scalar(text("SELECT quote_literal(CAST(:key AS text))"), {"key": key})
+        await conn.execute(text(
+            f"ALTER TABLE {led.schema}.ops_event ADD CONSTRAINT reject_ledger_event "
+            f"CHECK (key <> {literal})"
+        ))
+    with pytest.raises(DBAPIError, match="reject_ledger_event") as error:
+        yield
+    assert error.value.orig.sqlstate == "23514"
+    async with led.admin.begin() as conn:
+        await conn.execute(text(
+            f"ALTER TABLE {led.schema}.ops_event DROP CONSTRAINT reject_ledger_event"
+        ))
+    for table in ("ops_event", "ops_event_pending", "ops_event_txmark"):
+        assert not await _rows(led, "SELECT 1 FROM {s}." + table)
+
+
 async def test_action_store_new_complete_replay_and_event(led) -> None:
     store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
     begin = await store.begin(actor="admin", action_id=AID, body=BODY, tier=1, request_id="req-1")
@@ -69,6 +94,56 @@ async def test_action_store_new_complete_replay_and_event(led) -> None:
     changed = {**BODY, "target": {"kind": "run", "id": "r9"}}
     assert (await store.begin(actor="admin", action_id=AID, body=changed, tier=1)).kind == (
         "mismatch")
+
+
+async def test_action_completion_rolls_back_when_ledger_write_fails(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    attempt = await store.begin(actor="admin", action_id=AID, body=BODY, tier=1)
+    before = await _rows(led, "SELECT * FROM {s}.ops_action")
+    assert len(before) == 1 and attempt.kind == "new"
+
+    async def complete():
+        return await store.complete(
+            actor="admin", action_id=AID, token=attempt.token, result="accepted",
+            http_status=202, effect={"run_id": "r2"},
+        )
+
+    async with _reject_ledger_event(led, f"admin:{AID}"):
+        await complete()
+    # 완료 전이 전체가 취소되어 최초 lease와 시도 토큰으로 다시 확정할 수 있다.
+    assert await _rows(led, "SELECT * FROM {s}.ops_action") == before
+    assert (await complete()).result == "accepted"
+    assert [event["action_id"] for event in await _action_events(led)] == [AID]
+
+
+async def test_filtered_get_does_not_lock_or_expire_a_denied_action(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await store.begin(actor="a", action_id=AID2, body={**BODY, "action": "unknown"}, tier=1)
+    await asyncio.sleep(1.1)
+    allowed = frozenset({"run.reexecute", "unknown"})
+    denied = frozenset({"sensor.start"})
+    # 다른 트랜잭션이 행을 잡고 있어도 권한 없는 조회는 잠금을 기다리지 않는다.
+    async with led.admin.begin() as conn:
+        await conn.execute(text(f"SELECT * FROM {led.schema}.ops_action FOR UPDATE"))
+        async with asyncio.timeout(2):
+            assert await store.get("a", AID, allowed_actions=frozenset()) is None
+            assert await store.get("a", AID, allowed_actions=denied) is None
+            assert await store.get("b", AID, allowed_actions=allowed) is None
+            assert await store.get("a", AID2, allowed_actions=allowed) is None
+    assert await _rows(led, "SELECT state, result FROM {s}.ops_action") == [
+        ("in_progress", None), ("in_progress", None),
+    ]
+    assert not await _action_events(led)
+
+    first, second = await asyncio.gather(*(
+        store.get("a", AID, allowed_actions=allowed) for _ in range(2)
+    ))
+    assert first == second and first.result == "unknown"
+    assert await store.get("a", AID, allowed_actions=denied) is None
+    assert [event["result"] for event in await _action_events(led)] == ["unknown"]
+    # 필터를 생략한 기존 소비자의 자체 동작은 계속 읽을 수 있다.
+    assert (await store.get("a", AID2)).action == "unknown"
 
 
 async def test_action_store_concurrent_same_key_one_wins(led) -> None:
@@ -200,6 +275,71 @@ async def test_ops_log_handler_writes_rows_and_log_tail_in_one_tx(led) -> None:
     assert sorted(t[0] for t in tail) == sorted(i[0] for i in ids)
     assert [t[1] for t in tail] == ["WARNING", "ERROR"]
     assert handler.dropped == 0
+
+
+async def test_log_batch_rolls_back_when_second_tail_event_fails(led) -> None:
+    handler = OpsLogHandler()
+    batch = [
+        handler.build_record(logging.LogRecord("test", level, __file__, 1, "시험", (), None))
+        for level in (logging.WARNING, logging.ERROR)
+    ]
+    write = ops_log_writer(led.app, led.cfg)
+    async with _reject_ledger_event(led, batch[1]["log_id"]):
+        await write(batch)
+    assert not await _rows(led, "SELECT 1 FROM {s}.ops_log")
+
+    await write(batch)
+    ids = [row["log_id"] for row in batch]
+    tail = await _rows(led, "SELECT key FROM {s}.ops_event WHERE topic = 'log.tail' ORDER BY seq")
+    assert [row[0] for row in tail] == ids
+    logs = await _rows(led, "SELECT log_id FROM {s}.ops_log ORDER BY log_id")
+    assert [row[0] for row in logs] == sorted(ids)
+
+
+async def test_request_middleware_sampling_reaches_postgres(led) -> None:
+    app = FastAPI()
+    route = "/v1/ops/runs/{run_id}"
+
+    @app.get(route)
+    async def run(run_id: str):
+        return {"id": run_id}
+
+    @app.post("/v1/ops/actions")
+    async def action():
+        return {"ok": True}
+
+    # 같은 GET의 표본 포함·제외와, 높은 난수에도 항상 남는 쓰기·오류를 구분한다.
+    rolls = iter((0.05, 0.10, 0.99, 0.99))
+    sink = QueueCallSink(request_log_writer(led.app, led.cfg))
+    app.add_middleware(
+        RequestLogMiddleware, sink=sink, client_key=FKEY, sample_rate=0.1,
+        slow_ms=60_000, roll=rolls.__next__,
+    )
+    app.add_middleware(RequestIdMiddleware)
+    peer = "192.0.2.7"
+    transport = httpx.ASGITransport(app=app, client=(peer, 40000))
+    sink.start()
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            included = await client.get("/v1/ops/runs/private-run?token=private")
+            excluded = await client.get("/v1/ops/runs/other")
+            write = await client.post("/v1/ops/actions")
+            error = await client.get("/missing/private")
+    finally:
+        await sink.stop()
+
+    assert [r.status_code for r in (included, excluded, write, error)] == [200, 200, 200, 404]
+    assert sink.written == 3 and sink.dropped == 0
+    rows = await _rows(
+        led, "SELECT request_id, method, route, status, client FROM {s}.ops_request_log",
+    )
+    assert excluded.headers["x-request-id"] not in {row[0] for row in rows}
+    mac = hmac.new(FKEY, peer.encode(), hashlib.sha256).hexdigest()[:32]
+    assert {tuple(row) for row in rows} == {
+        (included.headers["x-request-id"], "GET", route, 200, mac),
+        (write.headers["x-request-id"], "POST", "/v1/ops/actions", 200, mac),
+        (error.headers["x-request-id"], "GET", "<unmatched>", 404, mac),
+    }
 
 
 async def test_request_and_call_log_writers_and_privileges(led) -> None:

@@ -283,7 +283,8 @@ describe("LogExplorer", () => {
     await waitFor(() => expect(container.querySelector('[data-slot="ops-sources-strip"]')).not.toBeNull());
     const dagster = container.querySelector('[data-slot="ops-source"][data-name="dagster"]') as HTMLElement;
     expect(within(dagster).getByText("확인 불가")).toBeInTheDocument();
-    expect(dagster.textContent).toContain("사유 TIMEOUT");
+    expect(dagster.textContent).toContain("응답 시간 초과");
+    expect(dagster.textContent).not.toContain("TIMEOUT");
     expect(screen.getByRole("note").textContent).toContain("불완전");
   });
 

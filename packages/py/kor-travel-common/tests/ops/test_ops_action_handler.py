@@ -3,7 +3,7 @@
 """가짜 원장과 Dagster로 운영 동작의 권한·멱등·저장 경계를 확인한다."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from fastapi import FastAPI
@@ -98,7 +98,7 @@ def test_confirmation_before_begin_and_revoked_access(api):
 def test_status_owner_and_role_are_checked(api):
     client, store, _ = api
     assert client.get("/actions/" + KEY).json()["data"]["result"] == "accepted"
-    store.get.assert_awaited_once_with("operator", KEY)
+    store.get.assert_awaited_once_with("operator", KEY, allowed_actions=ADMIN.actions)
     store.get.return_value = None
     assert client.get("/actions/" + KEY).status_code == 404
     store.get.return_value = record()
@@ -114,7 +114,9 @@ def test_lost_lease_reads_winning_attempt_without_resubmission(api):
     store.get.return_value = record("unchanged")
     response = client.post("/actions", json=BODY)
     assert response.json()["data"]["result"] == "unchanged"
-    store.get.assert_awaited_once_with("operator", KEY)
+    store.get.assert_awaited_once_with(
+        "operator", KEY, allowed_actions=frozenset({"run.cancel"}),
+    )
     execute.assert_awaited_once()
 
 
@@ -247,3 +249,55 @@ def test_cannot_observe_foreign_record_on_store_mismatch(api):
     assert client.post(f"/actions/{KEY}/recover").status_code == 404
     execute.assert_not_awaited()
     store.complete.assert_not_awaited()
+
+
+def test_partial_revocation_filters_before_status_or_recovery(api):
+    client, store, execute = api
+    client.app.state.caller = ActionAccess(
+        ADMIN.actor, ADMIN.scopes, frozenset({"sensor.start", "failure.ack", "invalid"}),
+    )
+    store.get.return_value = None
+    assert client.get(f"/actions/{KEY}").status_code == 404
+    assert client.post(f"/actions/{KEY}/recover").status_code == 404
+    expected = call(ADMIN.actor, KEY, allowed_actions=frozenset({"sensor.start"}))
+    assert store.get.await_args_list == [expected, expected]
+    store.resolve_unknown.assert_not_awaited()
+    store.reopen_for_recover.assert_not_awaited()
+    execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_requery_race_looks_up_only_the_observed_action(missing):
+    store = AsyncMock()
+    store.get.side_effect = [record("unknown", tier=2), None if missing else record()]
+    store.resolve_unknown.return_value = None
+    app = FastAPI()
+
+    async def auth():
+        return ADMIN
+
+    app.include_router(build_action_router(
+        store, authenticate=auth, targets=DAGSTER_TARGETS, execute=AsyncMock(),
+        validate=validate_dagster_action,
+        observe=AsyncMock(return_value=ActionDecision("accepted")),
+    ))
+    with TestClient(app) as client:
+        response = client.get(f"/actions/{KEY}")
+    assert response.status_code == (404 if missing else 200)
+    assert store.get.await_args_list == [
+        call(ADMIN.actor, KEY, allowed_actions=ADMIN.actions),
+        call(ADMIN.actor, KEY, allowed_actions=frozenset({"run.cancel"})),
+    ]
+
+
+@pytest.mark.parametrize("field", ["actor", "action_id", "action"])
+def test_lost_lease_never_returns_unrelated_result(api, field):
+    client, store, _ = api
+    store.complete.side_effect = LookupError("stale token")
+    other = record()
+    setattr(other, field, "other")
+    other.effect = {"private": "hidden"}
+    store.get.return_value = other
+    response = client.post("/actions", json=BODY)
+    assert response.status_code == 409
+    assert "hidden" not in response.text

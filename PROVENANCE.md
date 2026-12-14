@@ -15,6 +15,9 @@
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
+| PV-080 | `packages/ui/src/notifications.tsx` | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-admin/frontend/components/ui/sonner.tsx` | GPL-3.0-or-later | 알림 표시 기본값을 렌더러에서 분리(2026-12-14) | [화면 공통화](docs/evidence/releases/shared-patterns.md) |
+| PV-090 | `packages/ui/src/ops-sample-reader.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.ts` | GPL-3.0-or-later | 공개 열 가림과 원천별 표본 병합, 첫 쪽 복귀 및 선택적 재사용을 공용화(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
+| PV-091 | `packages/ui/test/ops-sample-reader.test.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.test.ts` | GPL-3.0-or-later | 원천별 조회와 커서 검증을 분리하고 접근 거절, 만료, 동시 조회 회귀 시험을 추가(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
 | PV-092 | `packages/py/kor-travel-common/src/kortravelcommon/ops/action_handler.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 사용자별 동작 권한과 확인 단계, 멱등 처리 및 결과 조회를 주입형 라우터로 분리(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-093 | `packages/py/kor-travel-common/src/kortravelcommon/ops/dagster_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 저장소·위치와 앱 상태 조건을 주입하고 실행·스케줄·센서 제어를 공용화(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-094 | `packages/py/kor-travel-common/src/kortravelcommon/ops/failure_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 실패 서명 잠금과 확인·음소거 동작을 공용 원장 상태 제약에 맞게 변경(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
@@ -27,6 +30,16 @@
 | PV-053 | `packages/ui/src/pagination-bar.tsx` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-admin/frontend/src/components/pagination-bar.tsx` | GPL-3.0-or-later | 커서·오프셋 이동과 로딩을 통합하고 버튼과 표시 규칙을 주입(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
 | PV-054 | `packages/ui/src/filter-combobox.tsx` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-admin/frontend/src/components/multi-filter-combobox.tsx` | GPL-3.0-or-later | 직접 입력과 목록 선택이 검색·키보드 이동·포커스 처리를 공유하도록 분리(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
 | PV-055 | `packages/ui/src/chart-runtime.tsx` | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-admin/frontend/components/evilcharts` | GPL-3.0-or-later AND MIT (EvilCharts 파생) | 차트 3개 파일의 색상·범례·선택과 자원 정리를 통합하고 렌더러를 주입(2026-12-14) | [MIT 고지](packages/ui/THIRD_PARTY_NOTICES.md) |
+| PV-070 | `packages/ui/src/stat-strip.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/stat-strip.tsx` | GPL-3.0-or-later | 숫자 형식·링크·도움말과 반응형 표시를 주입한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-071 | `packages/ui/src/detail-list.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/detail-list.tsx` | GPL-3.0-or-later | 빈 값과 복사 가능 여부를 통합하고 앱의 표시 부품을 유지한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-072 | `packages/ui/src/status-badge.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/status-badge.tsx` | GPL-3.0-or-later | 같은 폴더의 `status-badge-variants.ts` 기본 매핑도 통합하고 상태 사전은 앱에 남겼다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-073 | `packages/ui/src/empty-filter.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components` | GPL-3.0-or-later | 빈 상태와 필터의 색상·명시적 라벨 연결 방식을 선택할 수 있게 했다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-074 | `packages/ui/src/copy-button.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/copy-button.tsx` | GPL-3.0-or-later | 복사 상태와 타이머를 공유하고 실패 시 안내를 앱에 위임한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-075 | `packages/ui/src/help-tip.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/help-tip.tsx` | GPL-3.0-or-later | 도움말의 포커스 복귀 정책·클릭 전용 모드와 포털 표현을 분리했다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-076 | `packages/ui/src/confirm-dialog.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/confirm-dialog.tsx` | GPL-3.0-or-later | 동사 검증·대기 중 약속의 취소와 트리거 확인창을 분리한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-077 | `packages/ui/src/selectable-row.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/selectable-row.tsx` | GPL-3.0-or-later | 목록 키보드 이동과 비활성 행 처리를 공통 모듈로 옮겼다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-078 | `packages/ui/src/app-error-panel.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/app-error-panel.tsx` | GPL-3.0-or-later | 복구 상태와 오류 문구를 공유하고 셸별 표현을 보존한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-079 | `packages/ui/src/json-viewer.tsx` | kor-travel-weather | `7e6d4bd0a7cdcc69d0c2787eebe66670a1590250` | `packages/kor-travel-weather-admin/frontend/components/json-viewer.tsx` | GPL-3.0-or-later | 빈 값과 복사 가능 여부를 통합하고 앱의 표시 부품을 유지한다(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
 | PV-018 | `packages/ui/src/map-controls.tsx` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 필터·탭·상세 작업면을 공용 API로 추출(2026-10-24) | [계약·세 소비자 채택](docs/standards/map-controls.md) |
 | PV-019 | `packages/ui/map-controls.css` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 작업면과 button·tabs·native-select 치수를 공용 범위로 구성(2026-10-24) | [계약·검증](docs/standards/map-controls.md) |
 | PV-001 | `tools/validate_plan.py` | canview | `1f93b8adb34a48537db69b950c8a99ce89859760` | `tools/validate_plan.py` | GPL-3.0(원문, 버전 미지정) → common `GPL-3.0-or-later`(권리자 동일) | docstring 1줄("G0–G6 통과" → "gate 통과"), 파서·규칙 무변경 (2026-09-06) | `docs/survey/cross/canview-structure-checklist.md` §1.2 |
@@ -109,6 +122,11 @@ PV-018·PV-019의 원천 헤더를 보존한 채 common 고유의 opt-in 높이 
 
 사용자 승인으로 vendor의 고정 Lightning CSS tarball을 root·웹·모바일에서 같은 빌드 의존성으로 사용한다. 상류 원본 source 1d680fa14e9a089c92dc0929f869d6757ae91c30, fix.4 수정 1e94372a6da4a55eac4a6dc3ff9cdeec103e8ac1 및 serde-content 수정 67fe4a9c5b4595433a731b70dbe31412721bea8c를 [vendor provenance](vendor/lightningcss-provenance-fix4.json)와 [고지/소스 위치](vendor/README.md)에 보존한다. tarball bytes를 변경하지 않으며 common 소스 이식 행으로 등록하지 않는다.
 
+### 2026-12-14 운영 로그 조회 확장
+
+PV-050의 Geo 원천과 GPL-3.0-only 표기를 유지했다. 기존 공개 계약을 기준으로
+SQLAlchemy 키셋, 이력 기간, 표시값 검색 중단·재개, 타임라인 병합을 공통 모듈에서
+구현했다. 원천별 SELECT와 접근 권한, 커서의 원장 범위는 소비 앱에서 정한다.
 ### 2026-12-14 Dagster 작업 등록·실행 판정·관측의 추가 원천
 
 위 표와 파일 머리말의 Origin은 대표 원천 한 곳을 가리킨다. 다음은 같은 파일에 반영한 나머지 원천이다.

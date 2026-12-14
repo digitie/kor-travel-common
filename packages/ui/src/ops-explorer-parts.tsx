@@ -12,6 +12,7 @@ import { OpsStatusBadge } from "./ops-badges.js";
 import type { OpsSourceStatus } from "./ops-contract.gen.js";
 import { OPS_DEFAULT_PAGE_SIZE, OPS_MAX_PAGE_SIZE } from "./ops-cursor-pager.js";
 import { isPartialSources, isSafeOpsHref } from "./ops-explorer-model.js";
+import { sourceReasonLabel } from "./ops-status.js";
 import { KstTime } from "./ops-time.js";
 import { cn } from "./utils.js";
 
@@ -52,7 +53,7 @@ export function OpsRefLink({ id, href, label, ariaLabel, className }: {
 
 /**
  * 응답 `meta.sources`의 원천별 상태 띠. `ok`가 아닌 원천이 있으면 불완전 결과 안내를 함께 보인다.
- * 원천이 없으면 아무것도 그리지 않는다. `reason`은 분류 코드(UPPER_SNAKE)라 "사유" 뒤에 그대로 보인다.
+ * 원천이 없으면 아무것도 그리지 않는다. 의존 서비스와 같은 사유 문구를 쓴다.
  */
 export function OpsSourcesStrip({ sources, label = "원천 상태", partialMessage, now, className }: {
   sources: readonly OpsSourceStatus[] | null | undefined;
@@ -73,7 +74,7 @@ export function OpsSourcesStrip({ sources, label = "원천 상태", partialMessa
             <span className="font-medium">{source.name}</span>
             <OpsStatusBadge domain="source" value={source.status} />
             <KstTime value={source.checked_at} relative now={now} className="text-muted-foreground" />
-            {source.reason && <span className="font-mono text-muted-foreground">사유 {source.reason}</span>}
+            {source.reason && <span className="font-mono text-muted-foreground">{sourceReasonLabel(source.reason)}</span>}
           </li>
         ))}
       </ul>

@@ -10,7 +10,7 @@ export type OpsTone = "neutral" | "info" | "success" | "warning" | "destructive"
 export type OpsStatusEntry = { readonly label: string; readonly tone: OpsTone };
 
 export type OpsStatusDomain =
-  | "run" | "step" | "schedule" | "sensor" | "freshness" | "flag" | "source"
+  | "run" | "step" | "call" | "schedule" | "sensor" | "freshness" | "flag" | "source"
   | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location";
 
 /** 실시간 연결 상태(§5.9). */
@@ -43,6 +43,9 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     FAILED: e("실패", "destructive"),
     SKIPPED: e("건너뜀", "neutral"),
   },
+  call: {
+    no_response: e("응답 없음", "destructive"),
+  },
   schedule: scheduleTable,
   sensor: scheduleTable,
   freshness: {
@@ -58,6 +61,7 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     held: e("동결·순환 중", "info"),
     quarantined: e("격리", "warning"),
     cooldown: e("대기 시간", "info"),
+    quota_near: e("한도 임박", "warning"),
     quota_exhausted: e("한도 소진", "warning"),
   },
   source: {
@@ -198,6 +202,36 @@ export const opsStatusRegistry: OpsStatusRegistry = createOpsStatusRegistry();
 /** 기본 레지스트리 조회 단축. */
 export function opsStatus(domain: OpsStatusDomain, value: string | null | undefined): OpsStatusEntry {
   return opsStatusRegistry.get(domain, value);
+}
+
+/** 원천과 의존 서비스가 공유하는 조회 사유 문구. */
+const SOURCE_REASON_LABELS: Readonly<Record<string, string>> = {
+  TIMEOUT: "응답 시간 초과",
+  UNREACHABLE: "서비스에 연결할 수 없음",
+  NOT_CONFIGURED: "연결 설정 없음",
+  ACCESS_DENIED: "접근 권한 없음",
+  RATE_LIMITED: "요청 횟수 제한 초과",
+  REQUEST_TOO_LARGE: "요청 크기 제한 초과",
+  INVALID_ORIGIN: "잘못된 요청 출처",
+  INVALID_RESPONSE: "잘못된 응답 형식",
+  BAD_RESPONSE: "응답 오류",
+  QUERY_FAILED: "조회 실패",
+  NO_RECENT_SAMPLES: "최근 표본 없음",
+  INCOMPLETE_SAMPLES: "일부 표본 누락",
+  UPSTREAM_STATUS: "상위 서비스 응답 오류",
+  UPSTREAM_UNAVAILABLE: "상위 서비스 확인 불가",
+  DAGSTER_UNAVAILABLE: "Dagster 확인 불가",
+  NO_RECENT_DAGSTER_UPDATE: "최근 Dagster 갱신 없음",
+  LOG_STORE_UNAVAILABLE: "로그 저장소 확인 불가",
+  LOG_SEARCH_TRUNCATED: "로그 검색 결과 일부 생략",
+  CALL_TARGETS_TRUNCATED: "호출 대상 일부 생략",
+};
+
+/** 미등록 사유는 계약의 분류 코드만 표시하고 예외 원문은 노출하지 않는다. */
+export function sourceReasonLabel(code: string | null | undefined): string {
+  if (!code) return "";
+  if (typeof code !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(code)) return "사유 확인 불가";
+  return SOURCE_REASON_LABELS[code] ?? `기타 사유(${code})`;
 }
 
 /** 동작 비활성·막힘 이유 코드(`disabled_reason`·`reason_code`) → 문구. */

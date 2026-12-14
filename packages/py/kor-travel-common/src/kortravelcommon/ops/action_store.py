@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from .actions import RESULTS_STORED, request_fingerprint
+from .actions import DEFAULT_ACTION_TIERS, RESULTS_STORED, request_fingerprint
 from .events import LedgerConfig, emit_event
 from .redaction import redact_text, redact_value
 
@@ -346,18 +346,34 @@ class ActionStore:
             await self._emit(conn, record)
             return record
 
-    async def get(self, actor: str, action_id: str) -> ActionRecord | None:
-        """같은 actor의 동작만. lease를 넘긴 `in_progress`는 `unknown`으로 확정해 돌려준다."""
+    async def get(
+        self, actor: str, action_id: str, *, allowed_actions: frozenset[str] | None = None,
+    ) -> ActionRecord | None:
+        """소유자와 허용 동작을 행 잠금 전에 검사한다. 거부하면 만료 처리와 이벤트도 없다.
+
+        None은 기존 소유자 조회, 빈 집합은 전부 거부다. 필터를 주면 표준 동작만 허용한다.
+        허용된 행의 만료된 `in_progress`만 같은 트랜잭션에서 `unknown`으로 확정한다.
+        """
         from sqlalchemy import text
+
+        params: dict[str, Any] = {"actor": actor, "aid": action_id}
+        predicate = ""
+        if allowed_actions is not None:
+            allowed = allowed_actions.intersection(DEFAULT_ACTION_TIERS)
+            if not allowed:
+                return None
+            predicate = " AND action = ANY(CAST(:allowed_actions AS text[]))"
+            params["allowed_actions"] = sorted(allowed)
 
         async with self._tx() as conn:
             row = (
                 await conn.execute(
                     text(
                         f"SELECT {_COLUMNS} FROM {self.table} "
-                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) FOR UPDATE"
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid)"
+                        f"{predicate} FOR UPDATE"
                     ),
-                    {"actor": actor, "aid": action_id},
+                    params,
                 )
             ).first()
             if row is None:
