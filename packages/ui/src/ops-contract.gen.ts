@@ -203,6 +203,12 @@ export type OpsDependencyStatus = {
   status: "ok" | "stale" | "unavailable";
 };
 
+/** 요청을 보낸 연결만 정상 종료한다. */
+export type OpsDisconnectMessage = {
+  id: string;
+  type: "disconnect";
+};
+
 export type OpsDisk = {
   avail_bytes?: number | null;
   mount: string;
@@ -287,6 +293,7 @@ export type OpsHeartbeatMessage = {
 
 export type OpsHelloMessage = {
   conn_id: string;
+  disconnect_supported?: boolean;
   hb_interval_ms: number;
   lease_expires_at: string;
   ledger_id: string;

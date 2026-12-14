@@ -22,6 +22,7 @@ import type { OpsLiveState } from "./ops-status.js";
 export const OPS_LIVE_SUBPROTOCOL = "kt-ops-live.v1";
 export const OPS_LIVE_TIMING = {
   firstFrameMs: 10_000,
+  disconnectTimeoutMs: 1_500,
   idleMs: 45_000,
   backoffBaseMs: 1_000,
   backoffMaxMs: 30_000,
@@ -162,6 +163,35 @@ const defaultTimers: OpsLiveTimers = {
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
 };
 
+function closeSocket(ws: OpsLiveSocket, stale = false): void {
+  try {
+    if (stale) ws.close(4000, "stale");
+    else ws.close(1000, "client");
+  } catch {
+    // 이미 닫힌 소켓
+  }
+}
+
+// 서버가 먼저 Close를 보내도록 기다린다. 재시작·teardown과 독립적으로 이 소켓만 정리한다.
+function disconnect(ws: OpsLiveSocket, id: string, timers: OpsLiveTimers): void {
+  const finish = () => {
+    if (ws.onclose !== finish) return false;
+    ws.onclose = null;
+    timers.clearTimeout(handle);
+    return true;
+  };
+  const fallback = () => {
+    if (finish()) closeSocket(ws);
+  };
+  const handle = timers.setTimeout(fallback, OPS_LIVE_TIMING.disconnectTimeoutMs);
+  ws.onclose = finish;
+  try {
+    ws.send(JSON.stringify({ type: "disconnect", id }));
+  } catch {
+    fallback();
+  }
+}
+
 export class OpsLiveClient {
   private readonly opts: OpsLiveClientOptions;
   private readonly timers: OpsLiveTimers;
@@ -174,6 +204,7 @@ export class OpsLiveClient {
   private readonly handles = new Map<TimerName, unknown>();
   private socket: OpsLiveSocket | null = null;
   private socketHadFrame = false;
+  private disconnectSupported: boolean | undefined;
   private ledgerId: string | null = null;
   private generation = 0;
   private requestSeq = 0;
@@ -226,7 +257,7 @@ export class OpsLiveClient {
   stop(): void {
     this.running = false;
     this.doc?.removeEventListener("visibilitychange", this.handleVisibility);
-    this.teardown();
+    this.teardown("stop");
     this.setState("idle");
   }
 
@@ -332,15 +363,17 @@ export class OpsLiveClient {
     }
     this.socket = ws;
     this.socketHadFrame = false;
+    this.disconnectSupported = undefined;
+    const current = () => this.socket === ws && this.connectGeneration === generation;
     this.arm("liveness", OPS_LIVE_TIMING.firstFrameMs, () => this.handleStale());
     ws.onopen = () => {
-      if (this.socket === ws && !this.socketHadFrame) this.arm("liveness", OPS_LIVE_TIMING.firstFrameMs, () => this.handleStale());
+      if (current() && !this.socketHadFrame) this.arm("liveness", OPS_LIVE_TIMING.firstFrameMs, () => this.handleStale());
     };
     ws.onmessage = (event) => {
-      if (this.socket === ws) this.handleFrame(event.data);
+      if (current()) this.handleFrame(event.data);
     };
     ws.onclose = (event) => {
-      if (this.socket === ws) this.handleClose(event.code);
+      if (current()) this.handleClose(event.code);
     };
     ws.onerror = () => {};
   }
@@ -401,7 +434,7 @@ export class OpsLiveClient {
     const ws = this.socket;
     if (!ws) return;
     const hadFrame = this.socketHadFrame;
-    this.abandon(4000, "stale");
+    this.abandon("stale");
     if (!this.polling) this.deactivateAll();
     // 첫 프레임도 못 받은 연결은 실패로 세어 backoff한다(응답 없는 서버에 즉시 재연결을 반복하지 않게).
     if (hadFrame) void this.connect();
@@ -410,14 +443,14 @@ export class OpsLiveClient {
 
   private halt(state: OpsLiveState): void {
     this.halted = true;
-    this.teardown();
+    this.teardown("halt");
     this.setState(state);
   }
 
   private pause(): void {
     if (!this.running || this.paused) return;
     this.paused = true;
-    this.teardown();
+    this.teardown("pause");
     this.setState("idle");
   }
 
@@ -436,15 +469,15 @@ export class OpsLiveClient {
     }
   };
 
-  private teardown(): void {
+  private teardown(cause: "stop" | "pause" | "halt"): void {
     this.connectGeneration += 1;
-    this.abandon(1000, "client");
     for (const name of [...this.handles.keys()]) this.clear(name);
     this.stopPolling();
     this.deactivateAll();
+    this.abandon(cause);
   }
 
-  private abandon(code: number, reason: string): void {
+  private abandon(cause: "stop" | "pause" | "halt" | "stale"): void {
     const ws = this.socket;
     this.socket = null;
     this.clear("liveness");
@@ -453,11 +486,8 @@ export class OpsLiveClient {
     ws.onmessage = null;
     ws.onclose = null;
     ws.onerror = null;
-    try {
-      ws.close(code, reason);
-    } catch {
-      // 이미 닫힌 소켓
-    }
+    if (cause === "stop" && this.disconnectSupported) disconnect(ws, this.nextRequestId(), this.timers);
+    else closeSocket(ws, cause === "stale");
   }
 
   // 프레임 -------------------------------------------------------------------
@@ -485,11 +515,15 @@ export class OpsLiveClient {
   }
 
   private handleHello(hello: OpsHelloMessage): void {
+    if (this.disconnectSupported !== undefined) return; // 같은 연결의 첫 hello만 협상한다.
+    this.disconnectSupported = hello.disconnect_supported === true;
+    const generation = this.connectGeneration;
     this.failures = 0;
     this.authRetried = false;
     this.byeDelayMs = null;
     if (this.polling) this.stopPolling();
     this.setState("live");
+    if (generation !== this.connectGeneration) return; // 상태 콜백에서 중지하거나 재시작했다.
     const ended = this.checkLedger(hello.ledger_id);
     const pending = [...this.subs.values()].filter((record) => this.isReady(record));
     if (pending.length) this.sendSubscribe(pending);

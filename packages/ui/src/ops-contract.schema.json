@@ -1186,6 +1186,29 @@
       "title": "OpsDependencyStatus",
       "type": "object"
     },
+    "OpsDisconnectMessage": {
+      "additionalProperties": false,
+      "description": "요청을 보낸 연결만 정상 종료한다.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "disconnect",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "OpsDisconnectMessage",
+      "type": "object"
+    },
     "OpsDisk": {
       "additionalProperties": false,
       "properties": {
@@ -1706,6 +1729,11 @@
         "conn_id": {
           "title": "Conn Id",
           "type": "string"
+        },
+        "disconnect_supported": {
+          "default": false,
+          "title": "Disconnect Supported",
+          "type": "boolean"
         },
         "hb_interval_ms": {
           "title": "Hb Interval Ms",
