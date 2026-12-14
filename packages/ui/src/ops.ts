@@ -41,6 +41,7 @@ export * from "./ops-schedule-board.js";
 export * from "./ops-dataset-freshness.js";
 export * from "./ops-action-state.js";
 export * from "./ops-resource-board.js";
+export * from "./ops-resource-screen.js";
 export * from "./ops-navigation.js";
 export * from "./ops-dashboard.js";
 export * from "./ops-session.js";
