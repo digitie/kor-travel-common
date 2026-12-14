@@ -8,6 +8,20 @@
 |---|---|---|---|
 | canview | [1f93b8adb34a48537db69b950c8a99ce89859760](https://github.com/digitie/canview/blob/1f93b8adb34a48537db69b950c8a99ce89859760/LICENSE) | 원천 GPL-3.0 버전 미지정, common 적용은 licensing LIC-34의 -or-later 재선언 | [원문](LICENSES/upstream/canview-LICENSE.txt), 파일별 [PROVENANCE PV-001~006](PROVENANCE.md) |
 | kor-travel-geo | [1d9d74d3a852bbaaa09144b75bb69b99a58a6002](https://github.com/digitie/kor-travel-geo/blob/1d9d74d3a852bbaaa09144b75bb69b99a58a6002/LICENSE) | GPL-3.0-only(원천 pyproject.toml 선언, O-20 재선언 없음) | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [설정 6개 고지](templates/agent-config/README.md), [PROVENANCE PV-007~012](PROVENANCE.md) |
+| kor-travel-geo UI | [오류 복구 모듈 bd558ad35dc3](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts) | GPL-3.0-only | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [이식 기록 PV-056](PROVENANCE.md), [UI 고지](packages/ui/THIRD_PARTY_NOTICES.md) |
+
+### Dagster 작업 등록·실행 판정·종료 관측
+
+[PROVENANCE](PROVENANCE.md)의 PV-057부터 PV-062까지 Geo·Transport·Map·Weather·Concierge의 원천과 변경 범위를 기록했다.
+Geo 유래 코드는 GPL-3.0-only 조건을 유지한다. Concierge의 MIT 저작권과 허가문은
+[Python 배포본 고지](packages/py/kor-travel-common/THIRD_PARTY_NOTICES.md)에 전문을 실었다.
+
+### T-330 공용 UI 원천 고지(2026-12-14)
+
+| 구성요소 | 고정 원천 | 라이선스 | 사본·범위 |
+|---|---|---|---|
+| kor-travel-map | [`9911f3a67085`](https://github.com/digitie/kor-travel-map/blob/9911f3a670854cbab08d71cc58947b42dc7a4759/LICENSE) | GPL-3.0-or-later | `shared-fields`, `pagination-bar`, `filter-combobox`의 [이식 기록 PV-052~054](PROVENANCE.md)과 [GPL 전문](packages/ui/LICENSE) |
+| kor-travel-weather · EvilCharts | [Weather `49547bc36a2c`의 MIT 원문](https://github.com/digitie/kor-travel-weather/blob/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/vendor/evilcharts-LICENSE) | GPL-3.0-or-later AND MIT | `chart-runtime`의 [이식 기록 PV-055](PROVENANCE.md)와 [Gurbinder 저작권·MIT 전문](packages/ui/THIRD_PARTY_NOTICES.md) |
 
 ## 도입 후보의 버전별 고지 사본
 
