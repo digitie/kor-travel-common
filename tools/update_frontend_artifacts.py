@@ -170,16 +170,20 @@ def workflow(data: bytes, old: str, new: str) -> bytes:
     return "".join(lines).encode()
 
 
-def installed_entry(packages: dict, workspace: str, name: str) -> dict:
+def resolve_entry(packages: dict, workspace: str, name: str) -> dict:
     parts = workspace.split("/") if workspace else []
     for depth in range(len(parts), -1, -1):
         key = "/".join([*parts[:depth], "node_modules", name])
         if key in packages:
-            entry = packages[key]
-            require(not entry.get("link") and entry.get("name", name) == name,
-                    f"{name} 별칭 또는 링크 설치는 지원하지 않습니다")
-            return entry
+            return packages[key]
     raise ValueError(f"{name} 설치 항목 없음")
+
+
+def installed_entry(packages: dict, workspace: str, name: str) -> dict:
+    entry = resolve_entry(packages, workspace, name)
+    require(not entry.get("link") and entry.get("name", name) == name,
+            f"{name} 별칭 또는 링크 설치는 지원하지 않습니다")
+    return entry
 
 
 def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict):
@@ -220,6 +224,56 @@ def encode(original: bytes, obj: dict) -> bytes:
     return result
 
 
+def local_pins(root, app, workspace, paths, package, packages, installed, old, canonical, protected):
+    """install-links로 복사한 로컬 패키지의 정확한 핀만 원본과 함께 바꾼다."""
+    selected = {directory(root, value) for value in paths}
+    require(len(selected) == len(paths), "로컬 패키지 중복")
+    for path in selected:
+        require(all(not path.is_relative_to(d) and not d.is_relative_to(path) for d in protected),
+                "로컬 패키지와 보호 경로가 겹칩니다")
+    changes = {}
+    declarations = ((section, name, spec)
+                    for section in ("dependencies", "devDependencies", "optionalDependencies")
+                    for name, spec in package.get(section, {}).items())
+    for section, name, spec in declarations:
+        if not spec.startswith("file:") or name in installed or spec.endswith(".tgz"):
+            continue
+        # 경로는 CLI가 지정한 저장소 하위 디렉터리에서만 얻는다. lock 경로를 열지 않는다.
+        key = "node_modules/" + name
+        entry = resolve_entry(packages, workspace, name)
+        if entry.get("link"):
+            continue
+        deps = entry.get("dependencies", {})
+        pins = installed.keys() & deps.keys()
+        target = next((d for d in selected if spec == "file:" + Path(
+            os.path.relpath(d, app)).as_posix()), None)
+        if target is None:
+            for pin in sorted(pins):
+                require(not re.fullmatch(VERSION, deps[pin])
+                        or deps[pin] == record(canonical, pin)["version"],
+                        f"{name}에 이전 {pin} 핀이 있습니다. --local-package 경로를 확인하세요")
+            continue
+        require(not workspace and target != app and pins and not entry.get("link")
+                and entry.get("resolved") == spec and entry.get("name", name) == name
+                and packages[""].get(section, {}).get(name) == spec,
+                f"{name} 루트 직접 복사 설치만 지원합니다")
+        path = target / "package.json"
+        data = read(path)
+        local = parse(data)
+        require(local.get("name") == name and local.get("version")
+                and local["version"] == entry.get("version") and local.get("dependencies") == deps,
+                f"{name} 로컬 선언과 lock 불일치")
+        for pin in sorted(pins):
+            require(deps[pin] == record(old, pin)["version"]
+                    and not any(k.startswith(key + "/node_modules/") and k.endswith("/" + pin)
+                                for k in packages), f"{name}의 {pin} 버전 또는 중첩 설치 확인 필요")
+            local["dependencies"][pin] = deps[pin] = record(canonical, pin)["version"]
+        changes[path] = (data, encode(data, local))
+        selected.remove(target)
+    require(not selected, "지정한 로컬 패키지를 직접 의존성에서 찾을 수 없습니다")
+    return changes
+
+
 def plan(args) -> dict:
     for supplied in (args.consumer, args.common, args.packs):
         require(not supplied.is_symlink() and supplied.is_dir(), f"실제 디렉터리 필요: {supplied}")
@@ -254,7 +308,9 @@ def plan(args) -> dict:
     require(installed and (UI not in installed or TOKENS in installed),
             "대상 패키지가 없거나 UI의 직접 tokens 선언이 없습니다")
     verified = packs(folder, canonical, list(installed))
-    changes = {}
+    changes = local_pins(root, app, workspace, args.local_package, package, packages, installed,
+                         old, canonical, (common, folder, vendor))
+    manifests = [*originals, *changes]
     for name, section in installed.items():
         current = record(old, name)
         target = record(canonical, name)
@@ -292,7 +348,7 @@ def plan(args) -> dict:
         changes[path] = (originals[path], encode(originals[path], obj))
     for path, (_, result) in changes.items():
         if result is None:
-            require(all(path.name.encode() not in changes[p][1] for p in originals),
+            require(all(path.name.encode() not in changes[p][1] for p in manifests),
                     f"이전 제작본을 참조하는 항목이 남았습니다: {path.name}")
     require(bool(args.workflow) == bool(args.old_ref), "--workflow와 --old-ref를 함께 지정하세요")
     if args.workflow:
@@ -363,6 +419,8 @@ def main(argv=None) -> int:
     parser.add_argument("--consumer", required=True, type=Path, help="소비자 저장소 루트")
     parser.add_argument("--frontend", default=".", help="소비자 기준 package-lock.json 디렉터리")
     parser.add_argument("--workspace", default=".", help="lock 디렉터리 기준 앱 상대 경로")
+    parser.add_argument("--local-package", action="append", default=[],
+                        help="소비자 기준 복사 설치한 로컬 패키지 경로 (반복 가능)")
     parser.add_argument("--workflow", help="소비자 기준 프런트 정책 호출 워크플로")
     parser.add_argument("--old-ref", help="현재 프런트 guard의 40자리 SHA")
     parser.add_argument("--apply", action="store_true", help="검증한 계획을 실제 반영")
