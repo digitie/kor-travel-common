@@ -256,3 +256,24 @@ def test_invalid_limits_and_filters():
     for filters in ({"minutes": 30}, {"page_size": 201}, {"q": "\n"}, {"source": "unknown"}):
         with pytest.raises(ValidationError):
             LogQuery(**filters)
+
+
+@pytest.mark.anyio
+async def test_multibyte_upper_and_seek_ids_round_trip(db):
+    for old, prefix in (("c", "다"), ("b", "나")):
+        db.connection.exec_driver_sql(
+            "UPDATE entries SET log_id=? WHERE log_id=?", (prefix + "🗺" * 255, old)
+        )
+    query = LogQuery(page_size=2)
+    first, page = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert 2048 < len(page["next_cursor"]) <= 5120
+    query.cursor = page["next_cursor"]
+    second, _ = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert second.items[0].log_id == "a"
+    query.cursor = second.first_cursor
+    assert await _ENGINE.read_logs(db, "app", _CODEC, query) == (first, page)
+    with pytest.raises(ValueError, match="커서 크기"):
+        _CODEC.encode(kind="ops.logs", fingerprint="fp", key="x" * 5120)
+    with pytest.raises(CursorTampered):
+        other = _CODEC.encode(kind="ops.runs", fingerprint="fp", key="x" * 2048)
+        _CODEC.decode(other, kind="ops.runs", fingerprint="fp")
