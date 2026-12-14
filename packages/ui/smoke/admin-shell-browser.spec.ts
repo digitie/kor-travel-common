@@ -178,7 +178,7 @@ for (const example of ["no-counts", "long-counts"]) {
     await expect(page.locator('[data-slot="ops-log-row"]').first()).toBeVisible();
     const badges = sources.locator("span");
     if (example === "long-counts") {
-      await expect(badges).toHaveText(["4,938,271,560", ...Array(4).fill("1,234,567,890")]);
+      await expect(badges).toHaveText(["9,007,199,254,740,988", ...Array(4).fill("2,251,799,813,685,247")]);
     } else {
       await expect(badges).toHaveCount(0);
     }
@@ -209,3 +209,59 @@ for (const example of ["no-counts", "long-counts"]) {
     }
   });
 }
+
+test.describe("로그 검색 중 터치 위치", () => {
+  test.use({ hasTouch: true });
+
+  for (const example of ["no-counts", "default", "long-counts"]) {
+    test(`집계 전환 중에도 같은 좌표로 검색한다 · ${example}`, async ({ page }) => {
+      const now = new Date("2026-12-14T01:42:00Z");
+      await page.clock.install({ time: now });
+      await page.goto("/ops-dashboard?view=logs&example=" + example);
+      const input = page.getByRole("textbox", { name: "로그 검색" });
+      const sources = page.getByRole("group", { name: "로그 원천" });
+      const list = page.getByRole("region", { name: "로그 목록" });
+      await expect(list).toHaveAttribute("aria-busy", "false");
+      await page.evaluate(() => document.fonts.ready);
+      await page.clock.pauseAt(new Date(now.getTime() + 60_000));
+
+      for (const width of [320, 390, 414, 768, 1440]) {
+        await page.setViewportSize({ width, height: 850 });
+        const before = (await input.boundingBox())!;
+        const total = sources.getByRole("button").first().locator("span");
+        if (example === "default") await expect(total).toHaveText("9");
+        const tap = async () => {
+          await input.blur();
+          await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
+          await expect(input).toBeFocused();
+          expect(await input.boundingBox(), `${width}px 검색 입력 위치`).toEqual(before);
+          await expect(sources.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+        };
+        if (example === "no-counts") {
+          const group = (await sources.boundingBox())!;
+          const button = (await sources.getByRole("button").first().boundingBox())!;
+          expect(group.height).toBeLessThanOrEqual(button.height + 1);
+        }
+        await input.fill("주소");
+        await expect(list).toHaveAttribute("aria-busy", "true");
+        await tap();
+        if (example === "long-counts") {
+          await page.clock.runFor(300);
+          await expect(list).toHaveAttribute("aria-busy", "true");
+          await expect(sources.locator("span")).toHaveCount(0);
+          await tap();
+        }
+        await page.clock.runFor(500);
+        await expect(list).toHaveAttribute("aria-busy", "false");
+        if (example === "long-counts") await expect(total).toHaveText("4,938,271,560");
+        if (example === "default") await expect(total).toHaveText("4");
+        if (example === "no-counts") await expect(sources.locator("span")).toHaveCount(0);
+        await tap();
+        await input.fill("");
+        await page.clock.runFor(10);
+        await expect(list).toHaveAttribute("aria-busy", "false");
+        await tap();
+      }
+    });
+  }
+});

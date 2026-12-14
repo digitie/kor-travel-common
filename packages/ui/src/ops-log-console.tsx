@@ -280,22 +280,6 @@ function Filters({
   }, []);
   return (
     <div className="filters card">
-      <div className="tabs" aria-label="로그 원천" role="group">
-        {sources.map((name) => {
-          const count = result?.data.counts?.[name];
-          return (
-            <button
-              type="button"
-              aria-pressed={query.source === name}
-              key={name}
-              onClick={() => update({ source: name })}
-            >
-              {labels[name]}
-              {count != null && <span>{count.toLocaleString("ko-KR")}</span>}
-            </button>
-          );
-        })}
-      </div>
       <div className="controls">
         <div className="search">
           <Search />
@@ -367,6 +351,23 @@ function Filters({
           요청 ID로 타임라인 열기
         </button>
       )}
+      {/* 선택 집계의 자릿수와 줄 수가 바뀌어도 검색 입력은 같은 위치에 둔다. */}
+      <div className="tabs" aria-label="로그 원천" role="group">
+        {sources.map((name) => {
+          const count = result?.data.counts?.[name];
+          return (
+            <button
+              type="button"
+              aria-pressed={query.source === name}
+              key={name}
+              onClick={() => update({ source: name })}
+            >
+              {labels[name]}
+              {count != null && <span>{count.toLocaleString("ko-KR")}</span>}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
