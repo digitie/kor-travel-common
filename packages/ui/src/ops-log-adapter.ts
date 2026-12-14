@@ -40,7 +40,7 @@ function validateMeta(meta: OpsMeta) {
     check(page.next_cursor == null || text(page.next_cursor));
   }
 }
-function project(row: OpsLogRecord, include: Options["include"]): OpsLogRecord {
+export function projectOpsLog(row: OpsLogRecord, include?: Options["include"]): OpsLogRecord {
   check(text(row?.log_id) && instant(row.at) && isOpsLogSource(row.source) && isOpsLogLevel(row.level));
   const { log_id, at, source, level, app, logger, event, message, request_id, run_id } = row;
   check(
@@ -81,7 +81,7 @@ export function createOpsLogAdapter(readers: Readers, options: Options = {}): Re
         check(meta.page.next_cursor !== query.cursor && meta.page.next_cursor !== first_cursor);
       if (counts != null)
         check(typeof counts === "object" && !Array.isArray(counts) && Object.values(counts).every(count));
-      const items = data.items.map((row) => project(row, options.include));
+      const items = data.items.map((row) => projectOpsLog(row, options.include));
       check(new Set(items.map((r) => r.log_id)).size === items.length);
       return { data: { items, counts, first_cursor } satisfies OpsConsoleLogs, meta };
     },

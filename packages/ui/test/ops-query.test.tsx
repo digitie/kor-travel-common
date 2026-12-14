@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { useOpsQuery } from "../src/ops-query";
+import { useOpsRunEvents } from "../src/ops-run-events";
+
+it("인라인 키의 같은 값은 재조회하지 않고 재시도와 변경은 이전 요청을 취소한다", async () => {
+  const read = vi.fn(async (signal: AbortSignal) => signal);
+  const { result, rerender } = renderHook(id => useOpsQuery(["run", id], read), { initialProps: "a" });
+  await waitFor(() => expect(result.current.data).toBeTruthy());
+  rerender("a");
+  expect(read).toHaveBeenCalledTimes(1);
+  const first = result.current.data;
+  act(() => result.current.retry());
+  expect(first?.aborted).toBe(true);
+  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  rerender("b");
+  expect(read.mock.calls[1]?.[0].aborted).toBe(true);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+});
+
+it("실행 이벤트의 단계 변경은 첫 쪽으로 돌아가며 권한 거부 후에는 요청도 중단한다", async () => {
+  const get = vi.fn().mockResolvedValue({ data: { items: [] }, meta: { page: { next_cursor: "b" } } });
+  const { result, rerender } = renderHook(allowed => useOpsRunEvents({ get, runId: "A/B", allowed }), { initialProps: false });
+  expect(result.current.events).toBeUndefined();
+  rerender(true);
+  await waitFor(() => expect(result.current.events?.nextCursor).toBe("b"));
+  act(() => result.current.events?.onNext("b"));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  get.mockRejectedValueOnce({ status: 403 });
+  act(() => result.current.selectStep("step"));
+  await waitFor(() => expect(result.current.events).toBeUndefined());
+  expect(get.mock.calls[2]?.slice(0, 2)).toEqual(["/dagster/runs/A%2FB/events", expect.objectContaining({ cursor: null, step_key: "step" })]);
+  act(() => result.current.refresh());
+  expect(result.current.data).toBeUndefined();
+  expect(get).toHaveBeenCalledTimes(3);
+});

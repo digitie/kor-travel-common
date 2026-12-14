@@ -54,7 +54,7 @@ type State = {
   minHeight?: number;
 };
 function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
-  const key = React.useMemo(() => ({ query, load }), [query, load]);
+  const key = JSON.stringify(query);
   const result = useOpsQuery(key, async signal => {
     const { data, meta } = await load(query, signal);
     return { meta, data: { ...data, items: data.items.map(safeRecord) } };
@@ -62,7 +62,7 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
   if (result.loading) return undefined;
   const { error } = result;
   const limited = !!error && typeof error === "object" && "code" in error && error.code === "LOG_SEARCH_LIMIT";
-  return { response: result.data ?? null, limited };
+  return { response: result.data ?? null, limited, retry: result.retry };
 }
 
 function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolean; pick: () => void; day?: string }) {
@@ -134,6 +134,7 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
 export function OpsLogConsole({
   loadLogs,
   loadTimeline,
+  links,
   initialRequestId,
   requestNote,
   scopeNote,
@@ -194,6 +195,7 @@ export function OpsLogConsole({
       row={chosen}
       requestId={lookup}
       loadTimeline={loadTimeline}
+      links={links}
       close={close}
     />
   );
@@ -236,7 +238,7 @@ export function OpsLogConsole({
           chosen={chosen}
           previous={previous}
           pick={pick}
-          retry={() => set({ ...state, query: { ...query } })}
+          retry={() => current?.retry()}
           reset={reset}
           turn={turn}
         />

@@ -47,3 +47,6 @@ export * from "./ops-session.js";
 export * from "./ops-call-adapter.js";
 export * from "./ops-query.js";
 export * from "./ops-log-workspace.js";
+export * from "./ops-readers.js";
+export * from "./ops-run-events.js";
+export * from "./ops-action-adapter.js";

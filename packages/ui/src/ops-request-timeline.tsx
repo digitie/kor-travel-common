@@ -10,12 +10,49 @@ import { ActivityIcon, ArrowDownLeftIcon, ArrowUpRightIcon, FileTextIcon, PlayIc
 import { Badge } from "./badge.js";
 import { OpsLevelBadge } from "./ops-badges.js";
 import type { OpsSourceStatus, OpsTimelineData, OpsTimelineItem } from "./ops-contract.gen.js";
-import { OPS_TIMELINE_KIND_LABELS, isPartialSources, sortTimelineItems, type OpsTimelineKind } from "./ops-explorer-model.js";
+import { OPS_TIMELINE_KIND_LABELS, isPartialSources, isValidRequestId, sortTimelineItems, type OpsTimelineKind } from "./ops-explorer-model.js";
 import { OpsListError, OpsRefLink, OpsSourcesStrip } from "./ops-explorer-parts.js";
 import { formatDurationMs, toKstDate } from "./ops-time-format.js";
 import { KstTime } from "./ops-time.js";
+import { createOpsLogAdapter } from "./ops-log-adapter.js";
+import { timelineRefHref, type OpsLogConsoleProps } from "./ops-log-console-model.js";
+import { useOpsQuery } from "./ops-query.js";
+import { redactText } from "./ops-redaction.js";
+import { opsSafeHref } from "./ops-screen-parts.js";
 import { Skeleton } from "./skeleton.js";
 import { cn } from "./utils.js";
+
+export type { OpsTimelineLinks } from "./ops-log-console-model.js";
+
+export type OpsRequestTimelineScreenProps = Pick<OpsLogConsoleProps, "loadTimeline" | "links"> & {
+  requestId: string;
+  className?: string;
+};
+
+/** 독립 요청 경로에서도 로그 콘솔과 같은 응답 검증과 원천 상태 표시를 사용한다. */
+export function OpsRequestTimelineScreen({ requestId, loadTimeline, links, className }: OpsRequestTimelineScreenProps) {
+  const valid = isValidRequestId(requestId);
+  const query = useOpsQuery(requestId, signal => {
+    const reader = createOpsLogAdapter({
+      loadTimeline,
+      async loadLogs() { throw new Error("요청 타임라인에서는 로그 목록을 조회하지 않습니다."); },
+    });
+    return reader.loadTimeline(requestId, signal);
+  }, { enabled: valid });
+
+  if (!valid) return <OpsListError message="UUID v4·v7 또는 ULID 형식의 요청 ID가 필요합니다." />;
+  return (
+    <RequestTimeline
+      data={query.data?.data}
+      sources={query.data?.meta.sources}
+      isLoading={query.loading}
+      isError={query.failed}
+      onRetry={query.retry}
+      refHref={item => timelineRefHref(item, links)}
+      className={className}
+    />
+  );
+}
 
 const KIND_ICON: Readonly<Record<OpsTimelineKind, LucideIcon>> = {
   request: ArrowDownLeftIcon,
@@ -59,8 +96,8 @@ function TimelineRow({ item, firstAt, refHref }: {
         {item.level && <OpsLevelBadge level={item.level} />}
       </span>
       <span className="grid gap-0.5">
-        <span data-slot="ops-timeline-summary" className="break-words whitespace-pre-wrap">{item.summary}</span>
-        <OpsRefLink id={item.ref} href={refHref ? () => refHref(item) : undefined} />
+        <span data-slot="ops-timeline-summary" className="break-words whitespace-pre-wrap">{redactText(item.summary)}</span>
+        <OpsRefLink id={item.ref} href={refHref ? () => opsSafeHref(refHref(item)) : undefined} />
       </span>
     </li>
   );

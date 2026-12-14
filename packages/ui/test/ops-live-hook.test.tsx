@@ -3,7 +3,7 @@
 // useOpsLive는 OpsLiveClient를 React 수명에 묶는 껍질이다: 상태 반영·최신 콜백·구독 변경·정리만 본다.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useOpsLive, type UseOpsLiveOptions } from "../src/ops-live";
+import { useOpsLive, useOpsScreenLive, type UseOpsLiveOptions } from "../src/ops-live";
 
 class HookSocket {
   static all: HookSocket[] = [];
@@ -69,4 +69,26 @@ describe("useOpsLive", () => {
     expect(HookSocket.all).toHaveLength(0);
     expect(result.current.state).toBe("idle");
   });
+});
+
+it("실패한 초기화는 재시도에서 새 위치로 재개하고 이벤트 묶음은 한 번만 조회한다", async () => {
+  const refetch = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ live_cursor: "30", ledger_id: "L1" });
+  const { result } = renderHook(() => useOpsScreenLive({
+    url: "wss://api.test/live", getTicket: async () => "ticket", poll: vi.fn(),
+  }, { topics: [{ name: "runs", topic: "dagster.run" }], meta: { live_cursor: "10", ledger_id: "L1" }, refetch }));
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const ws = HookSocket.all[0]!;
+  act(() => {
+    ws.receive(hello);
+    ws.receive({ type: "reset", sub_id: "runs#1", reason: "window_exceeded" });
+  });
+  await waitFor(() => expect(result.current.rejected).toBe("error:SNAPSHOT_FAILED"));
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.rejected).toBeNull());
+  expect(ws.sent.at(-1)).toMatchObject({ type: "subscribe", subs: [{ since: "30" }] });
+  act(() => {
+    for (const seq of ["31", "32", "33"])
+      ws.receive({ type: "event", sub_ids: ["runs#2"], topic: "dagster.run", key: seq, seq, ts: "", kind: "x", data: {} });
+  });
+  await waitFor(() => expect(refetch).toHaveBeenCalledTimes(3), { timeout: 2500 });
 });

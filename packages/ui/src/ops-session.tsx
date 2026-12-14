@@ -159,3 +159,21 @@ export function createOpsSessionEvents(name: string) {
   }
   return { invalidate, logout, subscribe };
 }
+
+/** 역할 순서는 무시한다. 표시 중인 권한과 서버가 방금 확인한 권한이 일치해야 한다. */
+export function useOpsRoleSession(roles: readonly string[] | null, allowed: boolean, path = "/api/auth/session") {
+  const scopeKey = allowed && roles?.length ? JSON.stringify([...roles].sort()) : null;
+  const verify = React.useCallback(async (signal: AbortSignal) => {
+    if (!scopeKey || !/^\/(?!\/)/.test(path) || path.includes("\\")) return null;
+    const response = await fetch(path, {
+      cache: "no-store", credentials: "same-origin", redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+    if (!response.ok) return null;
+    const body = await response.json() as { roles?: unknown; revision?: unknown };
+    if (!Array.isArray(body.roles) || !body.roles.every(role => typeof role === "string") ||
+      JSON.stringify([...body.roles].sort()) !== scopeKey) return null;
+    return typeof body.revision === "string" && body.revision.trim() ? body.revision : null;
+  }, [scopeKey, path]);
+  return { scopeKey, verify };
+}
