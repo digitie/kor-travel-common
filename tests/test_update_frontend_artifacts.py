@@ -152,6 +152,43 @@ class UpdateTests(unittest.TestCase):
         self.invoke(*args, "--apply", fail=True)
         self.assertEqual(contents(self.consumer.parent), before)
 
+    def local_package(self, version="1.0.0"):
+        path = self.consumer / "public" / "src" / "package.json"
+        path.parent.mkdir(parents=True)
+        name, spec = "@sample/parking-ui", "file:../public/src"
+        local = {"name": name, "version": "0.1.0",
+                 "dependencies": {TOKENS: version, UI: version, "other": "1.0.0"}}
+        self.pkg["dependencies"][name] = spec
+        self.lock_obj["packages"]["node_modules/" + name] = {**local, "resolved": spec}
+        write(path, local)
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        return path
+
+    def test_copied_local_pins_require_explicit_path_and_update_together(self):
+        path = self.local_package()
+        self.reject()
+        self.reject("--local-package", "../public/src")
+        self.reject("--local-package", "public")
+        args = ("--local-package", "public/src")
+        before = contents(self.consumer)
+        self.assertIn("package.json", self.invoke(*args))
+        self.assertEqual(contents(self.consumer), before)
+        self.invoke(*args, "--apply")
+        deps = json.loads(path.read_bytes())["dependencies"]
+        lock = json.loads(self.lock.read_bytes())["packages"]
+        self.assertEqual(deps, {UI: "1.0.1", TOKENS: "1.0.1", "other": "1.0.0"})
+        self.assertEqual(deps, lock["node_modules/@sample/parking-ui"]["dependencies"])
+        self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+
+    def test_local_range_and_drift_do_not_change_files(self):
+        path = self.local_package("^1.0.0")
+        self.reject("--local-package", "public/src")
+        local = json.loads(path.read_bytes())
+        local["dependencies"][UI] = "1.0.0"
+        write(path, local)
+        self.reject("--local-package", "public/src")
+
     def test_dry_run_apply_and_repeat(self):
         before = contents(self.consumer)
         self.assertIn("미리 보기", self.invoke())
