@@ -97,6 +97,20 @@ async def sweep_groups(
     groups = cfg.q("ops_failure_signature")
 
     async def claim(conn: AsyncConnection) -> list[GroupAlert]:
+        # 마지막 예약 뒤 프로세스가 종료되면 재시도 대상에서 빠진다.
+        # 실제 발송 실패 코드는 유지하고 결과가 없는 예약만 만료시킨다.
+        await conn.execute(
+            text(f"""WITH expired AS (
+                SELECT delivery_id FROM {delivery}
+                WHERE channel = 'telegram' AND status = 'pending'
+                  AND attempts = :maximum AND next_attempt_at <= now()
+                ORDER BY next_attempt_at, delivery_id LIMIT :limit FOR UPDATE SKIP LOCKED
+            )
+            UPDATE {delivery}
+            SET status = 'failed', error_code = 'DELIVERY_LEASE_EXPIRED', next_attempt_at = NULL
+            WHERE delivery_id IN (SELECT delivery_id FROM expired)"""),
+            {"maximum": maximum, "limit": limit},
+        )
         rows = await conn.execute(
             text(f"""SELECT a.delivery_id, a.attempts, a.run_id, a.signature,
                            g.components, g.job_keys, g.count_total
@@ -111,7 +125,8 @@ async def sweep_groups(
         for row in rows.mappings():
             attempt = row["attempts"] + 1
             await conn.execute(
-                text(f"""UPDATE {delivery} SET attempts = :attempt, next_attempt_at = now() + :delay
+                text(f"""UPDATE {delivery} SET status = 'pending', error_code = NULL,
+                         attempts = :attempt, next_attempt_at = now() + :delay
                          WHERE delivery_id = :id"""),
                 {"attempt": attempt, "id": row["delivery_id"],
                  "delay": retry_delay(attempt, base=base, cap=cap)},
@@ -134,11 +149,13 @@ async def sweep_groups(
     async def finish(conn: AsyncConnection, alert: GroupAlert, result: DeliveryResult) -> bool:
         update = await conn.execute(
             text(f"""UPDATE {delivery} SET status = :status, error_code = :error,
+                next_attempt_at = CASE WHEN attempts >= :maximum OR CAST(:status AS text) = 'sent'
+                    THEN NULL ELSE next_attempt_at END,
                 sent_at = CASE WHEN CAST(:status AS text) = 'sent' THEN now() ELSE sent_at END
                 WHERE delivery_id = :id AND attempts = :attempt
-                  AND status IN ('pending', 'failed')"""),
+                  AND status = 'pending' AND next_attempt_at > now()"""),
             {"status": result.status, "error": result.error,
-             "id": alert.delivery_id, "attempt": alert.attempt},
+             "id": alert.delivery_id, "attempt": alert.attempt, "maximum": maximum},
         )
         return update.rowcount == 1
 

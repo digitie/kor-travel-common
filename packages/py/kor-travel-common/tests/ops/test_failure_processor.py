@@ -99,7 +99,7 @@ async def test_group_attempt_guard_and_commit_before_io(schema, updated):
         components={"failure_reason": "STEP_FAILURE"}, job_keys=["location:sync"],
     )
     engine.execute.side_effect = [
-        SimpleNamespace(mappings=lambda: [row]), None, SimpleNamespace(rowcount=updated),
+        None, SimpleNamespace(mappings=lambda: [row]), None, SimpleNamespace(rowcount=updated),
     ]
 
     async def send(alert):
@@ -112,7 +112,8 @@ async def test_group_attempt_guard_and_commit_before_io(schema, updated):
         engine, cfg, send, app="app", limit=1, maximum=5, base=timedelta(minutes=5), cap=HOUR,
     )
     assert count == updated
-    select, reserve, finish = engine.execute.await_args_list
+    expire, select, reserve, finish = engine.execute.await_args_list
+    assert "DELIVERY_LEASE_EXPIRED" in str(expire.args[0])
     assert f"{schema}.ops_alert_delivery" in str(select.args[0])
     assert "SKIP LOCKED" in str(select.args[0])
     assert reserve.args[1]["delay"] == timedelta(minutes=20)
@@ -147,8 +148,80 @@ async def test_group_storage_policy(signature, enabled, status, writes):
     ],
 )
 async def test_telegram_response_contracts(policy, expected):
+    bot = "1:abc"
     transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"ok": False}))
     async with httpx.AsyncClient(transport=transport) as client:
         assert await telegram_request(
-            client, token="1:abc", chat_id="-1", message="fixture", policy=policy,
+            client, token=bot, chat_id="-1", message="fixture", policy=policy,
         ) == expected
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("schema", ["ops", "ops_console"])
+async def test_group_final_lease_expiry_fences_late_success(schema):
+    from sqlalchemy import create_engine, text
+
+    cfg = LedgerConfig(namespace_key=1, schema=schema)
+    engine = create_engine("sqlite://")
+    clock = 100
+    with engine.begin() as conn:
+        conn.connection.create_function("now", 0, lambda: clock)
+        conn.execute(text(f"ATTACH ':memory:' AS {schema}"))
+        conn.execute(text(f"""CREATE TABLE {schema}.ops_alert_delivery (
+            delivery_id INTEGER, run_id TEXT, channel TEXT, signature TEXT, status TEXT,
+            attempts INTEGER, next_attempt_at INTEGER, error_code TEXT, sent_at INTEGER
+        )"""))
+        conn.execute(text(f"""CREATE TABLE {schema}.ops_failure_signature (
+            signature TEXT, components TEXT, job_keys TEXT, count_total INTEGER
+        )"""))
+        conn.execute(text(f"""INSERT INTO {schema}.ops_failure_signature
+            VALUES ('sig', NULL, NULL, 1)"""))
+        conn.execute(text(f"""INSERT INTO {schema}.ops_alert_delivery VALUES
+            (1, 'r1', 'telegram', 'sig', 'failed', 4, 99, 'HTTP_429', NULL),
+            (2, 'r2', 'telegram', 'sig', 'failed', 5, 99, 'HTTP_403', NULL),
+            (3, 'r3', 'telegram', 'sig', 'sent', 5, 99, NULL, 95)"""))
+
+    @asynccontextmanager
+    async def begin():
+        with engine.begin() as db:
+            async def execute(statement, params):
+                # PostgreSQL 행 잠금 구문과 interval만 메모리 DB에 맞춘다.
+                sql = str(statement).replace(" FOR UPDATE SKIP LOCKED", "")
+                sql = sql.replace(" FOR UPDATE OF a SKIP LOCKED", "")
+                if "delay" in params:
+                    params = {**params, "delay": params["delay"].total_seconds()}
+                return db.execute(text(sql), params)
+
+            yield SimpleNamespace(execute=execute)
+
+    def state():
+        with engine.connect() as db:
+            return db.execute(text(f"""SELECT status, attempts, error_code, next_attempt_at
+                FROM {schema}.ops_alert_delivery ORDER BY delivery_id""")).all()
+
+    async def sweep(send):
+        return await sweep_groups(
+            SimpleNamespace(begin=begin), cfg, send, app="app", limit=5, maximum=5,
+            base=timedelta(minutes=5), cap=HOUR,
+        )
+
+    async def late_success(alert):
+        nonlocal clock
+        assert alert.attempt == 5
+        assert state()[0] == ("pending", 5, None, 3700)
+        other = AsyncMock()
+        clock = 3699
+        assert await sweep(other) == 0
+        assert state()[0][0] == "pending"
+        clock = 3700
+        assert await sweep(other) == 0
+        other.assert_not_awaited()
+        return None
+
+    assert await sweep(late_success) == 0
+    assert state() == [
+        ("failed", 5, "DELIVERY_LEASE_EXPIRED", None),
+        ("failed", 5, "HTTP_403", 99),
+        ("sent", 5, None, 99),
+    ]
+    engine.dispose()
