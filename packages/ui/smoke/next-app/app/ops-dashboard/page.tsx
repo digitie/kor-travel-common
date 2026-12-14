@@ -43,7 +43,7 @@ function Example({ searchParams }: { searchParams: Promise<{ example?: string; v
   }));
   if (view === "logs") return <AdminShell brand="운영 콘솔" title="로그·요청 타임라인" mainClassName="bg-kt-surface-page px-3 py-5 lg:px-7"
     menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-logs" />}>
-    <Logs />
+    <Logs example={example} />
   </AdminShell>;
   if (view === "dagster") return <AdminShell brand="운영 콘솔" title="Dagster 카탈로그" mainClassName="px-4 py-5"
     menu={<AppMenu selection="solid" label="운영 콘솔 메뉴" groups={groups} activeItemId="ops-dagster" />}>

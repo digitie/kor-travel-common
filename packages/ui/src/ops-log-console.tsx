@@ -44,7 +44,13 @@ function subscribe(callback: () => void) {
 const compact = () => Boolean(window.matchMedia?.(media).matches);
 const server = () => false;
 
-type State = { query: OpsLogQuery; previous: (string | undefined)[]; selected?: OpsLogRecord; lookup?: string };
+type State = {
+  query: OpsLogQuery;
+  previous: (string | undefined)[];
+  selected?: OpsLogRecord;
+  lookup?: string;
+  minHeight?: number;
+};
 function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
   const [result, receive] = React.useState<{
     load: typeof load;
@@ -154,6 +160,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   }));
   const { query, previous, selected, lookup } = state;
 
+  const root = React.useRef<HTMLElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const narrow = React.useSyncExternalStore(subscribe, compact, server);
   const result = useLogs(query, loadLogs);
@@ -165,13 +172,19 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
-  function update(change: Partial<OpsLogQuery>) {
+  function applyFilters(next: OpsLogQuery) {
     show(false);
-    set({ query: { ...query, ...change, cursor: undefined }, previous: [] });
+    // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록
+    // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
+    const bounds = window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
+    const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
+    set({ query: next, previous: [], minHeight });
+  }
+  function update(change: Partial<OpsLogQuery>) {
+    applyFilters({ ...query, ...change, cursor: undefined });
   }
   function reset() {
-    show(false);
-    set({ query: { ...first }, previous: [] });
+    applyFilters({ ...first });
   }
   function turn(next: boolean) {
     list.current?.focus({ preventScroll: true });
@@ -197,7 +210,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
     />
   );
   return (
-    <section data-slot="ops-log-console" aria-label="로그·요청 타임라인">
+    <section ref={root} data-slot="ops-log-console" aria-label="로그·요청 타임라인" style={{ minHeight: state.minHeight }}>
       <div className="title between">
         <h2>로그·요청 타임라인</h2>
         <div className="line">
@@ -280,22 +293,6 @@ function Filters({
   }, []);
   return (
     <div className="filters card">
-      <div className="tabs" aria-label="로그 원천" role="group">
-        {sources.map((name) => {
-          const count = result?.data.counts?.[name];
-          return (
-            <button
-              type="button"
-              aria-pressed={query.source === name}
-              key={name}
-              onClick={() => update({ source: name })}
-            >
-              {labels[name]}
-              {count != null && <span>{count.toLocaleString("ko-KR")}</span>}
-            </button>
-          );
-        })}
-      </div>
       <div className="controls">
         <div className="search">
           <Search />
@@ -367,6 +364,23 @@ function Filters({
           요청 ID로 타임라인 열기
         </button>
       )}
+      {/* 선택 집계의 자릿수와 줄 수가 바뀌어도 검색 입력은 같은 위치에 둔다. */}
+      <div className="tabs" aria-label="로그 원천" role="group">
+        {sources.map((name) => {
+          const count = result?.data.counts?.[name];
+          return (
+            <button
+              type="button"
+              aria-pressed={query.source === name}
+              key={name}
+              onClick={() => update({ source: name })}
+            >
+              {labels[name]}
+              {count != null && <span>{count.toLocaleString("ko-KR")}</span>}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

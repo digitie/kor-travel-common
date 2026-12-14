@@ -102,6 +102,8 @@
   margin: 0 12px 8px;
 }
 [data-slot="ops-log-console"] .title {
+  /* 조회 중 사라지는 기준 시각을 브라우저가 스크롤 기준으로 삼지 않게 한다. */
+  overflow-anchor: none;
   margin-bottom: 18px;
 }
 [data-slot="ops-log-console"] .title h2 {
@@ -124,6 +126,17 @@
   gap: 27px;
   border-bottom: 1px solid var(--kt-border);
   padding: 0 18px;
+}
+[data-slot="ops-log-console"] .filters .tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--kt-border);
+}
+[data-slot="ops-log-console"] .filters .tabs button {
+  min-width: 44px;
+  flex-shrink: 0;
+  justify-content: center;
 }
 [data-slot="ops-log-console"] .tabs button:not(.icon) {
   height: 46px;
@@ -168,6 +181,10 @@
   height: 39px;
 }
 [data-slot="ops-log-console"] .search {
+  /* 단축키와 지우기 버튼을 바꿔도 입력 오른쪽의 터치 경계가 움직이지 않는다. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 60px;
+  justify-items: end;
   flex: 1;
   min-width: 0;
   padding: 0 10px;
@@ -175,6 +192,7 @@
 }
 [data-slot="ops-log-console"] input {
   width: 100%;
+  height: 100%;
   min-width: 0;
   color: var(--kt-text-primary);
 }
@@ -631,6 +649,7 @@
   }
   [data-slot="ops-log-console"] .search {
     flex-basis: 100%;
+    grid-template-columns: auto minmax(0, 1fr) 36px;
   }
   [data-slot="ops-log-console"] .btn,
   [data-slot="ops-log-console"] label,
@@ -673,7 +692,7 @@
   }
   [data-slot="ops-log-console"] .filters .tabs {
     justify-content: space-between;
-    gap: 0;
+    column-gap: 4px;
   }
   [data-slot="ops-log-console"] .tabs button:not(.icon) {
     gap: 4px;
@@ -769,9 +788,6 @@
   }
 }
 @media (max-width: 365px) {
-  [data-slot="ops-log-console"] .tabs span {
-    display: none;
-  }
   [data-slot="ops-log-console"] .id {
     font-size: 11px;
   }
@@ -877,11 +893,6 @@
   min-width: 0;
   white-space: nowrap;
 }
-[data-slot="ops-log-console"] .tabs span {
-  max-width: 7ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 [data-slot="ops-log-console"] .icon {
   flex-shrink: 0;
 }
@@ -930,9 +941,6 @@ body:has([data-slot="ops-log-console"] dialog[open]) {
   [data-slot="ops-log-console"] .title h2 {
     font-size: 23px;
   }
-  [data-slot="ops-log-console"] .tabs span {
-    max-width: 3ch;
-  }
   [data-slot="ops-log-console"] .filters .tabs {
     padding-inline: 8px;
   }
@@ -944,11 +952,6 @@ body:has([data-slot="ops-log-console"] dialog[open]) {
   }
   [data-slot="ops-log-console"] .search input::placeholder {
     font-size: 12px;
-  }
-}
-@media (max-width: 400px) {
-  [data-slot="ops-log-console"] .tabs span {
-    display: none;
   }
 }
 
