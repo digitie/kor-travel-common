@@ -279,9 +279,10 @@ def test_a_reader_waits_for_a_running_compaction(tmp_path: Path) -> None:
     thread.join()
 
 
-def test_overlapping_scrapes_share_one_collection() -> None:
+@pytest.mark.parametrize("age", [10.0, 0.0])
+def test_overlapping_scrapes_share_one_collection(age: float) -> None:
     source = _SlowRegistry(delay=0.3)
-    single = SingleFlightRegistry(source, max_age_seconds=10.0, wait_seconds=5.0)
+    single = SingleFlightRegistry(source, max_age_seconds=age, wait_seconds=5.0)
     results: list[bytes] = []
     threads = [
         threading.Thread(target=lambda: results.append(generate_latest(single)))
@@ -360,3 +361,13 @@ def test_a_failed_collection_is_not_cached() -> None:
         with pytest.raises(RuntimeError):
             generate_latest(single)
     assert Failing.calls == 2
+
+
+def test_zero_age_only_shares_overlapping_scrapes():
+    source = _SlowRegistry()
+    single = SingleFlightRegistry(source, max_age_seconds=0, wait_seconds=0)
+    list(single.collect())
+    list(single.collect())
+    assert source.calls == 2
+    with single._lock, pytest.raises(SingleFlightTimeout):
+        list(single.collect())

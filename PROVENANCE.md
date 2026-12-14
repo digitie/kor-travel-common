@@ -72,6 +72,8 @@
 | PV-016 | `packages/ui/src/dagster-model.ts` | kor-travel-weather | `5da6e15` | `packages/kor-travel-weather-admin/frontend/lib/dagster.ts` | GPL-3.0-or-later | provider label·HTTP 조회를 제외하고 공용 타입/표시 함수와 선택 실행 상한으로 추출(2026-10-04) | [T-216](docs/tasks/T-216-dagster-operations.md) |
 
 | PV-017 | `packages/py/kor-travel-common/src/kortravelcommon/deadline.py` | kor-travel-weather | `5da6e15` | `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/external_weather.py` | GPL-3.0-or-later | provider 없이 동기 callable에 적용하는 대기 상한/오류 계약으로 추출(2026-10-04) | [T-319](docs/tasks/T-319-dagster-recovery.md) |
+| PV-100 | `packages/py/kor-travel-common/src/kortravelcommon/backoff.py` | kor-travel-weather | `7e6d4bd` | `src/kortravelweather/providers/base.py` | GPL-3.0-or-later | 시간대 없는 날짜의 UTC 해석을 선택 사항으로 통합 (2026-12-14) | T-330 |
+| PV-101 | `packages/py/kor-travel-common/src/kortravelcommon/pg_errors.py` | kor-travel-map | `d9ab353` | `src/kortravelmap/infra/failure_summary.py` | GPL-3.0-or-later | 명시적 예외 사슬 순서·깊이를 분리 (2026-12-14) | T-330 |
 
 ### 2026-09-07 출처 대조 정정
 
