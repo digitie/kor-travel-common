@@ -76,3 +76,10 @@ PR #120 본문과 [journal](../journal.md).
 - 실시간 구독이 거절되면 `OpsLiveRejection`에 `error:`로 시작하는 분류 코드를 넘긴다. 재시도나 인증은 앱에서 수행한다.
 - Playwright를 이미 사용하는 앱은 시험에서만 `@kor-travel/ui/ops-browser-test`의 `expectLogControls`, `captureLogSearchPosition`, `expectMobileLogDetail`을 가져온다. 페이지 준비와 응답 지연 제어는 앱이 담당한다.
 - [프런트 산출물 갱신](../evidence/releases/frontend-artifact-update.md)은 기존 vendor 경로와 정책을 검증하고 변경 계획을 먼저 보여 준다.
+
+### 운영 연결과 배포 자동화 수용 기준
+
+- 기존 호출 조회 함수의 계약을 유지하고 선택형 검증을 제공한다. 기본 JSON에는 허용한 열만 전달한다. 앱별 권한·엔드포인트·표본·추가 필터는 앱이 관리한다.
+- 실시간 로그는 구독 거절과 재동기화를 구분하고 다른 필터의 커서로 재개하지 않는다. 호출 표와 JSON 상세의 모바일 회귀를 브라우저에서 검사한다.
+- 조회 취소·재시도, 세션 변경 통지, 이벤트 합산 재조회는 각각 독립적으로 쓸 수 있어야 한다. 해제 후 지연 응답은 화면을 바꾸지 않는다.
+- main 제작본 출처와 무결성을 대조해 카탈로그와 적용 안내를 생성한다. 명시적으로 선택한 공유 vendor·추가 CI 고정값만 변경하며 미리 보기, 중단과 재실행을 검증한다.
