@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 import * as React from "react";
+import { closeSheet, openSheet, restoreSheetHistory } from "./ops-sheet-history.js";
 import {
   Search,
   Clock3,
@@ -102,18 +103,6 @@ function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolea
   );
 }
 
-// 현재 문서에서 상세를 열었다가 세션 재확인으로 닫힌 경우만 기억한다.
-// 새 탭·새 문서 또는 다른 페이지에서 남은 기록으로 이동하지 않는다.
-let detachedSheet: string | undefined;
-function useRestoreList(opened: boolean) {
-  React.useEffect(() => {
-    if (opened || !detachedSheet || document.visibilityState !== "visible") return;
-    const key = detachedSheet;
-    detachedSheet = undefined;
-    if (history.state?.opsLogSheet === key && history.state.opsLogPage === location.pathname) history.back();
-  }, [opened]);
-}
-
 function Sheet({ children, close }: { children: (dismiss: () => void) => React.ReactNode; close: () => void }) {
   const dismissed = React.useRef(false);
   function dismiss() {
@@ -129,13 +118,7 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
     const key = crypto.randomUUID?.() ?? String(performance.now());
     let mounted = true;
     queueMicrotask(() => {
-      if (!mounted) return;
-      const state = { ...history.state, opsLogSheet: key, opsLogPage: location.pathname };
-      // 세션 재확인으로 사라진 상세를 다시 열면 같은 페이지의 방문 기록을 재사용한다.
-      if (detachedSheet && history.state?.opsLogSheet === detachedSheet && history.state.opsLogPage === location.pathname)
-        history.replaceState(state, "");
-      else history.pushState(state, "");
-      detachedSheet = undefined;
+      if (mounted) openSheet(key);
     });
     function back() {
       exit();
@@ -145,10 +128,7 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
       mounted = false;
       window.removeEventListener("popstate", back);
       dialog.close();
-      if (history.state?.opsLogSheet === key) {
-        if (dismissed.current) history.back();
-        else detachedSheet = key;
-      }
+      closeSheet(key, dismissed.current);
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
@@ -194,7 +174,9 @@ export function OpsLogConsole({
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
-  useRestoreList(opened);
+  React.useEffect(() => {
+    if (!opened) restoreSheetHistory();
+  }, [opened]);
   function applyFilters(next: OpsLogQuery) {
     show(false);
     // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록

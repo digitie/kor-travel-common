@@ -3,6 +3,7 @@
 "use client";
 
 import * as React from "react";
+import { restoreSheetHistory } from "./ops-sheet-history.js";
 
 export type OpsSessionBoundaryProps = {
   /** 앱이 알고 있는 계정·역할의 변경 기준. 권한이 없으면 null. */
@@ -105,6 +106,9 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
 function SessionContent({ verify, subscribe, children }: OpsSessionBoundaryProps) {
   const store = React.useMemo(() => createSessionStore(verify, subscribe), [verify, subscribe]);
   const state = React.useSyncExternalStore(store.listen, store.read, initial);
+  React.useEffect(() => {
+    if (state === "denied") restoreSheetHistory();
+  }, [state]);
   if (state === "pending") return <p role="status">세션과 권한을 확인하고 있습니다.</p>;
   if (state === "denied") return <p role="alert">세션 또는 권한을 확인할 수 없습니다. 페이지를 새로고침해 주세요.</p>;
   return <React.Fragment key={state}>{children}</React.Fragment>;
