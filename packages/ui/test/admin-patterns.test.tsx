@@ -154,10 +154,10 @@ it("키보드로 연 확인창은 취소에 먼저 포커스하고 Enter로 거�
   function Launcher() {
     const confirm = useConfirm();
     return (
-      <button onClick={() => void confirm({
+      <button onClick={async () => answer(await confirm({
         title: "삭제할까요?", description: "되돌릴 수 없습니다.", confirmLabel: "삭제",
         destructive: true, cancelLabel: "돌아가기",
-      }).then(answer)}>열기</button>
+      }))}>열기</button>
     );
   }
   render(<ConfirmDialogProvider><Launcher /></ConfirmDialogProvider>);
