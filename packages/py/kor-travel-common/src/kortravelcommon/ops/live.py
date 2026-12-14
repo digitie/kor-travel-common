@@ -62,6 +62,7 @@ __all__ = [
     "TopicSpec",
     "app_topic",
     "build_live_router",
+    "can_read_audit",
 ]
 
 logger = logging.getLogger("kortravelcommon.ops.live")
@@ -72,6 +73,11 @@ _LEVEL_RANK = {name: i for i, name in enumerate(LOG_LEVELS)}
 _MAX_FILTER_VALUE = 200
 
 
+def can_read_audit(scopes: Collection[str]) -> bool:
+    """동작 이벤트의 key와 data 모두 작업자 식별자를 포함한다. REST 감사 조회도 같은 조건이다."""
+    return "ops:read" in scopes and "ops:logs" in scopes
+
+
 # topic 레지스트리(§5.4) ---------------------------------------------------------
 @dataclass(frozen=True)
 class TopicSpec:
@@ -80,6 +86,12 @@ class TopicSpec:
     scope: str
     filter_keys: frozenset[str] = frozenset()
     required_filter: frozenset[str] = frozenset()
+
+    def permits(self, scopes: Collection[str]) -> bool:
+        # 앱이 이전 action 명세를 직접 등록해도 공용 감사 권한을 낮출 수 없다.
+        if self.name == "action" or self.scope == "ops:logs":
+            return self.scope in scopes and can_read_audit(scopes)
+        return self.scope in scopes
 
     def check_filter(self, flt: Mapping[str, str] | None) -> bool:
         keys = set(flt or {})
@@ -105,7 +117,7 @@ DEFAULT_TOPICS: tuple[TopicSpec, ...] = (
     _spec("dagster.location", True, "ops:read"),
     _spec("failure.signature", True, "ops:read", ("state",)),
     _spec("dataset.freshness", True, "ops:read", ("dataset_key",)),
-    _spec("action", True, "ops:read", ("target_kind",)),
+    _spec("action", True, "ops:logs", ("target_kind",)),
     _spec("dependency.health", True, "ops:read"),
     _spec("call.outbound", True, "ops:read", ("target",)),
     _spec("log.tail", True, "ops:logs", ("source", "min_level")),
@@ -627,7 +639,7 @@ class LiveHub:
             topic = self.topics.get(spec.topic)
             if topic is None:
                 return "UNKNOWN_TOPIC"
-            if topic.scope not in conn.claims.scopes:
+            if not topic.permits(conn.claims.scopes):
                 return "SCOPE_DENIED"
             if not topic.check_filter(spec.filter):
                 return "BAD_FILTER"
@@ -825,7 +837,7 @@ class LiveHub:
             "max_frame_bytes": self.limits.max_frame_bytes,
             "replay": {"purged_through": str(purged), "max_events": self.limits.replay_max_events},
             "topics_allowed": sorted(
-                name for name, spec in self.topics.items() if spec.scope in conn.claims.scopes
+                name for name, spec in self.topics.items() if spec.permits(conn.claims.scopes)
             ),
         }
 
@@ -873,7 +885,7 @@ class LiveHub:
             await asyncio.sleep(self.limits.ticket_settle_seconds)
             await ws.close(code=code)
             return
-        if not any(spec.scope in claims.scopes for spec in self.topics.values()):
+        if not any(spec.permits(claims.scopes) for spec in self.topics.values()):
             await ws.close(code=4403)  # 어떤 topic도 볼 수 없는 scope
             return
         if len(self.connections) >= self.limits.per_process_connections:
@@ -954,7 +966,7 @@ class LiveHub:
             topic = self.topics.get(spec.topic)
             if topic is None or not topic.durable:
                 raise _PollError("UNKNOWN_TOPIC")
-            if topic.scope not in principal.scopes:
+            if not topic.permits(principal.scopes):
                 raise _PollError("SCOPE_DENIED")
             if not topic.check_filter(spec.filter):
                 raise _PollError("BAD_FILTER")
@@ -1132,13 +1144,18 @@ def build_live_router(
                 site is not None and site not in ("same-origin", "same-site")
             ):
                 return _problem(403, "ORIGIN_DENIED", "Forbidden", rid)
+            scopes = principal.scopes
+            if hub.subject_scopes is not None:
+                scopes = scopes.intersection(hub.subject_scopes(principal.sub))
+            if not any(spec.permits(scopes) for spec in hub.topics.values()):
+                return _problem(403, "SCOPE_DENIED", "Forbidden", rid)
             if not hub.allow_ticket_issue(principal.sub):
                 return _problem(429, "RATE_LIMITED", "Too Many Requests", rid)
             keys = hub.ticket_keys
             key = keys if isinstance(keys, (bytes, str)) else keys[0]
             now = int(time.time())
             ticket = issue_ticket(
-                key, aud=hub.audience, sub=principal.sub, scopes=sorted(principal.scopes),
+                key, aud=hub.audience, sub=principal.sub, scopes=sorted(scopes),
                 origin=origin, now=now,
             )
             from fastapi.responses import JSONResponse
