@@ -9,7 +9,7 @@ CI 패키지를 만든 `SOURCE_SHA`는 카탈로그의 제작 커밋과 대조�
 python3 -B tools/update_frontend_artifacts.py \
   --common "$COMMON" --catalog-sha "$CATALOG_SHA" --packs "$PACKS" \
   --consumer "$GEO" --frontend kor-travel-geo-ui \
-  --workflow .github/workflows/ci.yml --old-ref "$OLD_REF"
+  --workflow .github/workflows/ci.yml --checkout-job psycopg-policy --old-ref "$OLD_REF"
 ```
 
 기본 실행은 변경 계획만 보여 준다. 검토 후 같은 명령에 `--apply`를 붙인다.
@@ -17,8 +17,10 @@ Map처럼 루트 lock을 쓰면 `--consumer "$MAP" --workspace packages/kor-trav
 `--frontend`는 소비자 기준 lock 디렉터리, `--workspace`는 lock 기준 앱 경로이며 기본값은 모두 `.`이다.
 워크플로 옵션 두 개를 생략하면 정책 파일을 건드리지 않는다. 지정하면 같은 작업의
 `frontend-consumer-guard.yml@<SHA>` 호출과 `with.common-ref`가 모두 `--old-ref`의 40자리 SHA와
-일치할 때 두 값만 카탈로그 SHA로 바꾼다. Geo의 별도 Common `actions/checkout` 단계처럼
-독립적으로 고정한 `ref`는 그대로 둔다. 앱 담당자가 해당 핀의 갱신 여부를 확인하고 필요하면 직접 변경한다.
+일치해야 한다. 별도로 고정한 Common checkout도 갱신하려면 `--checkout-job`으로 작업을 지정한다.
+다른 파일이면 `--checkout-job .github/workflows/psycopg-policy.yml:psycopg-policy`처럼 파일명과 작업을 함께 적는다.
+추가 정책 파일에는 `--workflow`를 반복한다. checkout 경로를 검사하는 지원 형식의 HEAD 검증식도 함께 바뀐다.
+다른 저장소나 다른 경로의 검증식은 자동 대체하지 않는다. 기존 핀이 섞이면 중단한다.
 
 앱의 `dependencies` 또는 `devDependencies`에 있는 `@kor-travel/ui`·`tokens`·`toast` 중
 `file:vendor/` 직접 설치만 다룬다. 기존 파일·원장·npm v3 lock, 제작본의 해시·이름·버전과 의존성을 확인한다.
@@ -28,27 +30,31 @@ UI의 tokens 피어 외에 의존성이 달라지거나 이전 파일 참조가 
 
 ## 웹과 모바일이 파일을 공유할 때
 
-PinVi처럼 웹이 `vendor`를 소유하고 모바일이 웹의 토큰 파일을 직접 참조하면,
-웹만 갱신하는 계획은 이전 제작본 참조가 남았다는 오류로 중단된다.
-또한 정책을 웹·모바일 두 작업에서 호출하면 `--workflow` 옵션의 단일 작업 조건에 맞지 않는다.
-이 경우 다음 순서로 격리한 사본에서 변경 전체를 준비하고 검증한 뒤 한 번에 반영한다.
+Pinvi는 웹이 소유한 vendor를 모바일에서 참조한다. 공용 원장과 앱별 원장, 루트 lock, 두 정책 작업과 API·ETL 검사를 한 번에 대조한다.
 
-1. 고정한 카탈로그와 배포 기록에서 제작 커밋, ZIP과 각 파일의 해시를 확인한다.
-   기존 파일의 SHA-512와 각 원장·잠금 파일의 무결성 값, 기존 상대 경로가 같은 실물을 가리키는지 먼저 대조한다.
-2. `apps/mobile/package.json`과 루트 잠금 파일의 `packages["apps/mobile"]`에서
-   `file:../web/vendor/` 접두사를 유지해 토큰 파일명을 함께 바꾼다.
-   웹의 `common-artifacts.json`에 별도 `file` 값이 있으면 갱신 대상 UI·tokens·toast 각각의 경로에서 파일명만 먼저 바꾼다.
-   도구가 기존 파일을 검증할 때 쓰는 웹 원장의 버전·`filename`·`integrity`와 웹 의존성은 그대로 둔다.
-3. 위 예시에서 `--consumer "$PINVI" --workspace apps/web`을 쓰고
-   `--frontend`(기본값 `.`, 루트 잠금 파일)와 `--workflow`·`--old-ref`를 생략해 계획을 확인한다. 공유 파일을 참조하는 다른 항목이 남으면
-   중단하고 확인한다. 예상한 변경만 있으면 같은 격리 사본에서 `--apply`로 적용한다.
-4. 루트와 모바일의 별도 원장도 웹과 같은 제작 커밋·후보·설치 패키지 정보로 맞춘다.
-   각 원장 위치에 맞는 상대 경로를 유지한다. 정책을 호출하는 두 작업의 `uses`와
-   `common-ref` 네 값은 기존 고정값을 대조한 뒤 모두 카탈로그 커밋으로 바꾼다.
-   Python 정책을 별도 체크아웃하면 해당 정책도 확인한다.
-5. 기존 파일명 참조가 사라졌는지, 각 원장의 경로와 잠금 파일이 같은 새 파일과 SHA-512를 가리키는지 확인한다.
-   루트에서 `npm ci --engine-strict`를 실행하고 웹·모바일 각각의 정책 검사를 통과한 변경만 채택한다.
-   준비 도중 실패하면 중간 상태를 반영하지 않고 깨끗한 사본에서 다시 시작한다.
+```bash
+python3 tools/update_frontend_artifacts.py --catalog-sha "$CATALOG_SHA" --packs "$PACKS" \
+  --consumer "$PINVI" --workspace apps/web --shared-workspace apps/mobile \
+  --workflow .github/workflows/common-frontend-policy.yml --old-ref "$OLD_REF" \
+  --guard-job common-policy-web --guard-job common-policy-mobile \
+  --checkout-job .github/workflows/api.yml:lint-typecheck-test \
+  --checkout-job .github/workflows/etl.yml:sanity
+```
+
+계획 검토 후 `--apply`를 추가한다. 적용 후 같은 명령으로 변경 없음과 설치·검사 결과를 확인한다.
+동일 파일명에 해시가 다른 제작본을 덮어쓰지 않는다. 미발행 후보를 교체할 때는 원래 패키지 고정 커밋의 변경만 되돌린 격리 사본에서 시작한다.
+
+## 제작본 다운로드와 안내문
+
+```bash
+python3 tools/prepare_frontend_release.py --source "$SOURCE_SHA" --run "$RUN" --output "$PACKS" --apply
+# 카탈로그를 검토하고 커밋한 다음 다시 실행한다.
+python3 tools/prepare_frontend_release.py --source "$SOURCE_SHA" --run "$RUN" --announcement "$NOTICE"
+```
+
+`PACKS`와 `NOTICE`에는 저장소 밖의 새 경로를 쓴다. 같은 내용의 안내 파일은 재사용한다.
+main 워크플로의 제작 SHA, ZIP, SRI와 패키지 해시를 검증한다. Python 참조가 바뀌었다면 검증한 커밋이 조상이고 패키지 트리가 같은지 확인한다.
+이 명령은 안내문을 생성한다. 정식 발행 여부와 적용 승인은 최종 PR에서 확인한다.
 
 ## 저장소 안의 로컬 패키지
 
