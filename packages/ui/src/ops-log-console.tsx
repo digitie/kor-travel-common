@@ -15,6 +15,7 @@ import {
   Inbox,
   RefreshCw,
 } from "lucide-react";
+import { useOpsQuery } from "./ops-query.js";
 import { LogInspector, LogLevel } from "./ops-log-inspector.js";
 import type { OpsEnvelope, OpsLogRecord } from "./ops-contract.js";
 import {
@@ -53,31 +54,15 @@ type State = {
   minHeight?: number;
 };
 function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
-  const [result, receive] = React.useState<{
-    load: typeof load;
-    query: OpsLogQuery;
-    response: OpsEnvelope<OpsConsoleLogs> | null;
-    limited?: boolean;
-  }>();
-  React.useEffect(() => {
-    const controller = new AbortController();
-    async function read() {
-      try {
-        const { data, meta } = await load(query, controller.signal);
-        const response = { meta, data: { ...data, items: data.items.map(safeRecord) } };
-        if (!controller.signal.aborted) receive({ load, query, response });
-      } catch (error) {
-        const limited = !!error && typeof error === "object" && "code" in error && error.code === "LOG_SEARCH_LIMIT";
-        if (!controller.signal.aborted) receive({ load, query, response: null, limited });
-      }
-    }
-    const timer = setTimeout(() => void read(), query.q && !query.cursor ? 280 : 0);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, load]);
-  return result?.query === query && result.load === load ? result : undefined;
+  const key = JSON.stringify(query);
+  const result = useOpsQuery(key, async signal => {
+    const { data, meta } = await load(query, signal);
+    return { meta, data: { ...data, items: data.items.map(safeRecord) } };
+  }, { delayMs: query.q && !query.cursor ? 280 : 0 });
+  if (result.loading) return undefined;
+  const { error } = result;
+  const limited = !!error && typeof error === "object" && "code" in error && error.code === "LOG_SEARCH_LIMIT";
+  return { response: result.data ?? null, limited, retry: result.retry };
 }
 
 function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolean; pick: () => void; day?: string }) {
@@ -149,6 +134,7 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
 export function OpsLogConsole({
   loadLogs,
   loadTimeline,
+  links,
   initialRequestId,
   requestNote,
   scopeNote,
@@ -183,6 +169,7 @@ export function OpsLogConsole({
     // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
     const bounds = window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
     const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
+    if (JSON.stringify(next) === JSON.stringify(query)) current?.retry();
     set({ query: next, previous: [], minHeight });
   }
   function update(change: Partial<OpsLogQuery>) {
@@ -209,6 +196,7 @@ export function OpsLogConsole({
       row={chosen}
       requestId={lookup}
       loadTimeline={loadTimeline}
+      links={links}
       close={close}
     />
   );
@@ -251,7 +239,7 @@ export function OpsLogConsole({
           chosen={chosen}
           previous={previous}
           pick={pick}
-          retry={() => set({ ...state, query: { ...query } })}
+          retry={() => current?.retry()}
           reset={reset}
           turn={turn}
         />

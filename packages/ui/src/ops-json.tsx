@@ -40,7 +40,8 @@ export function JsonViewer({ value, className }: { value: unknown; className?: s
 
 type CopyState = "idle" | "copied" | "failed";
 
-export function JsonModal({ value, title = "JSON 보기", description, open, onOpenChange }: {
+export function JsonModal({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus }: {
+  returnFocus?: React.RefObject<HTMLButtonElement | null>;
   value: unknown;
   title?: string;
   description?: string;
@@ -64,7 +65,11 @@ export function JsonModal({ value, title = "JSON 보기", description, open, onO
 
   return (
     <Dialog open={open} onOpenChange={(next) => { setCopy("idle"); onOpenChange(next); }}>
-      <DialogContent size="lg" data-slot="json-modal">
+      <DialogContent size="lg" data-slot="json-modal" onCloseAutoFocus={event => {
+        if (!returnFocus?.current?.isConnected) return;
+        event.preventDefault();
+        returnFocus.current.focus({ preventScroll: true });
+      }}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description ?? "비밀·개인정보는 가린 값입니다."}</DialogDescription>

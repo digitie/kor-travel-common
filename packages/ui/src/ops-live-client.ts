@@ -128,6 +128,10 @@ const MAX_NAME_LENGTH = 48;
 /** 구독당 중복 제거 기억 상한. 넘으면 since 이하를 floor로 접는다(오래 열린 탭의 메모리 상한). */
 const MAX_SEEN_PER_SUB = 10_000;
 
+export function isOpsAccessDenied(error: unknown) {
+  return !!error && typeof error === "object" && "status" in error && (error.status === 401 || error.status === 403);
+}
+
 function isDurable(spec: OpsLiveSubscription): boolean {
   return spec.durable ?? !OPS_VOLATILE_TOPICS.has(spec.topic);
 }
@@ -310,8 +314,11 @@ export class OpsLiveClient {
     let ticket: string;
     try {
       ticket = await this.opts.getTicket!();
-    } catch {
-      if (generation === this.connectGeneration && this.running && !this.halted && !this.paused) this.handleFailure();
+    } catch (error) {
+      if (generation === this.connectGeneration && this.running && !this.halted && !this.paused) {
+        if (isOpsAccessDenied(error)) this.halt("unauthorized");
+        else this.handleFailure();
+      }
       return;
     }
     if (generation !== this.connectGeneration || !this.running || this.halted || this.paused) return;
@@ -700,8 +707,9 @@ export class OpsLiveClient {
     let data: OpsLivePollData;
     try {
       data = await poll(b64urlJson(specs));
-    } catch {
+    } catch (error) {
       if (generation !== this.pollGeneration || !this.polling) return;
+      if (isOpsAccessDenied(error)) return this.halt("unauthorized");
       this.setState("offline");
       this.arm("poll", OPS_LIVE_TIMING.pollIntervalMs, () => void this.pollOnce());
       return;

@@ -138,7 +138,7 @@ export function matchesLogFilters(record: OpsLogRecord, filters: OpsLogFilters):
   if (filters.min_level && LEVEL_RANK[record.level] < LEVEL_RANK[filters.min_level]) return false;
   const q = filters.q?.trim().toLocaleLowerCase("ko-KR");
   if (!q) return true;
-  return [record.message, record.event, record.logger].some((text) => text?.toLocaleLowerCase("ko-KR").includes(q));
+  return [record.message, record.event, record.logger, record.request_id, record.run_id].some((text) => text?.toLocaleLowerCase("ko-KR").includes(q));
 }
 
 // 호출(§3.2 API 호출·§9.4 quota) ---------------------------------------------------

@@ -425,8 +425,14 @@ export function OpsLink({ href, children, className, label }: {
 }
 
 /** 영구 거부와 자동 재접속을 구분한다. 서버 원문이나 임의 메시지는 표시하지 않는다. */
-export function OpsLiveRejection({ reason, className }: { reason?: string | null; className?: string }) {
+export function OpsLiveRejection({ reason, className, retry }: { retry?: () => void; reason?: string | null; className?: string }) {
   if (!reason?.startsWith("error:")) return null;
+  if (retry && (reason === "error:SNAPSHOT_FAILED" || reason === "error:SNAPSHOT_INVALID")) {
+    return <div role="status" data-slot="ops-live-rejected" className={cn("flex items-center gap-2 text-sm", className)}>
+      최신 상태를 불러오지 못했습니다.
+      <Button size="xs" variant="outline" onClick={retry}>다시 불러오기</Button>
+    </div>;
+  }
   const code = reason.slice(6);
   const label = /^[A-Z][A-Z0-9_]{0,47}$/.test(code) ? ` (${code})` : "";
   return (

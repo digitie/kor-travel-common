@@ -92,7 +92,7 @@ describe("LogExplorer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
     expect(messages(container)).toEqual(["msg p2", "msg p1", "msg n1", "msg a", "msg b"]);
-    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 tail 중");
+    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 수신 중");
   });
 
   it("보존 상한을 넘으면 오래된 실시간 줄부터 버리고, 스냅샷과의 빈틈을 알리며 다시 읽기를 준다", async () => {
@@ -334,4 +334,11 @@ describe("log.tail 도우미", () => {
     expect(matchesLogFilters(log("a", { message: "Upstream TIMEOUT" }), { source: "system", q: "timeout" })).toBe(true);
     expect(matchesLogFilters(log("a"), { source: "system", q: "nothing" })).toBe(false);
   });
+});
+
+it("조회 직전 커서보다 새 이벤트도 목록에 포함된 기록이면 한 번만 표시한다", async () => {
+  const { container, feed } = setup({first:{ items:[log("overlap")], nextCursor:null, liveCursor:"10" }});
+  await screen.findByText("msg overlap");
+  act(() => feed.push(tail(log("overlap"),"11")));
+  expect(messages(container)).toEqual(["msg overlap"]);
 });

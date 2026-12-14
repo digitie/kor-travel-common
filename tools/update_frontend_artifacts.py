@@ -133,7 +133,7 @@ def packs(folder: Path, canonical: dict, installed: list[str]) -> dict:
     return result
 
 
-def workflow(data: bytes, old: str, new: str) -> bytes:
+def workflow(data: bytes, old: str, new: str, jobs=()) -> bytes:
     """최상위 jobs 아래 재사용 워크플로 호출과 바로 그 작업의 with 입력만 짝지어 바꾼다."""
     require(re.fullmatch(SHA, old), "--old-ref는 소문자 40자리여야 합니다")
     lines = data.decode().splitlines(keepends=True)
@@ -159,14 +159,17 @@ def workflow(data: bytes, old: str, new: str) -> bytes:
         # 블록 문자열·셸 명령 속 YAML처럼 보이는 줄은 작업이나 with로 인정하지 않는다.
         mapping = stripped.split("#", 1)[0].rstrip().endswith(":")
         path.append((indent, key if mapping else None))
-    require(len(calls) == 1, "프런트 guard 작업 하나가 필요합니다")
-    job, call = next(iter(calls.items()))
-    require(len(refs.get(job, [])) == 1, "같은 guard 작업의 common-ref 하나가 필요합니다")
-    for i, key, prefix in [(call, "uses", GUARD), (refs[job][0], "common-ref", "")]:
-        match = re.fullmatch(rf""" *{key}: +(["']?){re.escape(prefix)}({SHA})\1(?:[ \t]+#.*)?""",
-                             lines[i].rstrip())
-        require(match and match[2] == old, f"guard의 {key}가 --old-ref와 다릅니다")
-        lines[i] = lines[i][:match.start(2)] + new + lines[i][match.end(2):]
+    if jobs:
+        require(len(set(jobs)) == len(jobs) and set(calls) == set(jobs), "모든 guard 작업 이름을 한 번씩 지정하세요")
+    else:
+        require(len(calls) == 1, "프런트 guard 작업 하나가 필요합니다")
+    for job, call in calls.items():
+        require(len(refs.get(job, [])) == 1, "같은 guard 작업의 common-ref 하나가 필요합니다")
+        for i, key, prefix in [(call, "uses", GUARD), (refs[job][0], "common-ref", "")]:
+            match = re.fullmatch(rf""" *{key}: +(["']?){re.escape(prefix)}({SHA})\1(?:[ \t]+#.*)?""",
+                                 lines[i].rstrip())
+            require(match and match[2] == old, f"guard의 {key}가 --old-ref와 다릅니다")
+            lines[i] = lines[i][:match.start(2)] + new + lines[i][match.end(2):]
     return "".join(lines).encode()
 
 
@@ -274,6 +277,99 @@ def local_pins(root, app, workspace, paths, package, packages, installed, old, c
     return changes
 
 
+def checkout(data, job, old, new):
+    """선택한 작업의 단일 Common checkout만 지원한다. 셸 문자열·다른 저장소는 건드리지 않는다."""
+    require(re.fullmatch(r"[A-Za-z_][\w-]*", job), "checkout 작업 이름 오류")
+    lines = data.decode().splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.rstrip() == "  " + job + ":"]
+    require(len(starts) == 1 and sum(line.rstrip() == "jobs:" for line in lines[:starts[0]]) == 1,
+            "유일한 checkout 작업을 찾을 수 없습니다")
+    start = starts[0] + 1
+    end = next((i for i in range(start, len(lines)) if re.match(r"^ {0,2}\S", lines[i])), len(lines))
+    body = "".join(lines[start:end])
+    require(len(re.findall(r"(?m)^    steps: *\r?$", body)) == 1, "표준 steps 블록 필요")
+    blocks = re.split(r"(?m)(?=^      - )", body)
+    matches = []
+    for i, block in enumerate(blocks):
+        if not re.match(r"      - uses: actions/checkout@[\w.-]+\r?\n        with:\r?\n", block):
+            continue
+        fields = block.splitlines()[2:]
+        if "          repository: digitie/kor-travel-common" not in fields:
+            continue
+        require(all(not line.strip() or line.lstrip().startswith("#") or re.match(r"^          [\w-]+: ", line)
+                    for line in fields), "복잡한 checkout 형식은 직접 확인하세요")
+        for key in ("repository", "ref"):
+            require(sum(line.startswith("          " + key + ":") for line in fields) == 1,
+                    "checkout 입력 중복 또는 누락")
+        ref = "          ref: " + old
+        require(ref in fields, "Common checkout 기존 고정값 불일치")
+        matches.append(i)
+        blocks[i] = block.replace(ref, "          ref: " + new, 1)
+    require(len(matches) == 1, "선택한 작업에 Common checkout 한 개가 필요합니다")
+    updated = "".join(blocks)
+    require(old == new or not any(old in line for line in updated.splitlines() if not line.lstrip().startswith("#")),
+            "선택한 작업에 이전 SHA가 남습니다. 별도 검증식도 확인하세요")
+    return ("".join(lines[:start]) + updated + "".join(lines[end:])).encode()
+
+
+def update_ledger(ledger, location, vendor, installed, old, canonical):
+    for name in installed:
+        entry = record(ledger, name)
+        before = record(old, name)
+        target = record(canonical, name)
+        require(all(entry[k] == before[k] for k in ("version", "filename", "integrity")),
+                f"{name} 공유 원장 불일치")
+        if "file" in entry:
+            prefix = "file:" + Path(os.path.relpath(vendor, location)).as_posix() + "/"
+            require(entry["file"] == prefix + before["filename"], f"{name} 원장 경로 불일치")
+            entry["file"] = prefix + target["filename"]
+        entry.update({k: target[k] for k in ("version", "filename", "integrity")})
+    for source, names in (("common", (UI, TOKENS)), ("kor-travel-toast", (TOAST,))):
+        if set(names) & set(installed):
+            require(ledger["sources"][source] == old["sources"][source], "공유 제작 커밋 불일치")
+            ledger["sources"][source] = canonical["sources"][source]
+    if "candidate" in canonical and "candidate" in ledger:
+        ledger["candidate"] = canonical["candidate"]
+
+
+def shared_pins(lock_root, vendor, packages, selected, workspace, installed, old, canonical):
+    """루트 lock에서 하나의 설치본을 공유하는 앱만 함께 갱신한다."""
+    require(len(set(selected)) == len(selected) and workspace not in selected, "공유 앱 중복")
+    changes = {}
+    if not selected:
+        return changes
+    require(workspace and "." not in selected, "공유 앱에는 루트 lock과 workspace가 필요합니다")
+    for name in selected:
+        folder = directory(lock_root, name)
+        path = folder / "package.json"
+        raw = read(path)
+        pkg = parse(raw)
+        locked = packages[name]
+        updated = set()
+        for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            for dep in installed:
+                spec = pkg.get(section, {}).get(dep)
+                require(spec == locked.get(section, {}).get(dep), "공유 앱 선언과 lock 불일치")
+                if spec is None:
+                    continue
+                prefix = "file:" + Path(os.path.relpath(vendor, folder)).as_posix() + "/"
+                require(section in ("dependencies", "devDependencies") and dep not in updated
+                        and spec == prefix + record(old, dep)["filename"]
+                        and installed_entry(packages, name, dep) is installed_entry(packages, workspace, dep),
+                        f"{dep} 단일 공유 설치본 필요")
+                pkg[section][dep] = locked[section][dep] = prefix + record(canonical, dep)["filename"]
+                updated.add(dep)
+        require(updated, "공유 패키지 선언 없음")
+        changes[path] = (raw, encode(raw, pkg))
+    for location in [lock_root, *(directory(lock_root, name) for name in selected)]:
+        path = location / "common-artifacts.json"
+        raw = read(path)
+        ledger = parse(raw)
+        update_ledger(ledger, location, vendor, installed, old, canonical)
+        changes[path] = (raw, encode(raw, ledger))
+    return changes
+
+
 def plan(args) -> dict:
     for supplied in (args.consumer, args.common, args.packs):
         require(not supplied.is_symlink() and supplied.is_dir(), f"실제 디렉터리 필요: {supplied}")
@@ -310,6 +406,8 @@ def plan(args) -> dict:
     verified = packs(folder, canonical, list(installed))
     changes = local_pins(root, app, workspace, args.local_package, package, packages, installed,
                          old, canonical, (common, folder, vendor))
+    changes.update(shared_pins(lock_root, vendor, packages, args.shared_workspace, workspace,
+                               installed, old, canonical))
     manifests = [*originals, *changes]
     for name, section in installed.items():
         current = record(old, name)
@@ -335,15 +433,7 @@ def plan(args) -> dict:
         package[section][name] = owner[section][name] = "file:vendor/" + dst.name
         entry.update(version=target["version"], integrity=target["integrity"],
                      resolved="file:" + dst.relative_to(lock_root).as_posix())
-    for name in installed:
-        old["packages"][name].update({k: canonical["packages"][name][k]
-                                      for k in ("version", "filename", "integrity")})
-    if UI in installed or TOKENS in installed:
-        old["sources"]["common"] = canonical["sources"]["common"]
-    if TOAST in installed:
-        old["sources"]["kor-travel-toast"] = canonical["sources"]["kor-travel-toast"]
-    if "candidate" in canonical and "candidate" in old:
-        old["candidate"] = canonical["candidate"]
+    update_ledger(old, app, vendor, installed, old, canonical)
     for path, obj in zip(originals, (package, lock, old)):
         changes[path] = (originals[path], encode(originals[path], obj))
     for path, (_, result) in changes.items():
@@ -351,6 +441,7 @@ def plan(args) -> dict:
             require(all(path.name.encode() not in changes[p][1] for p in manifests),
                     f"이전 제작본을 참조하는 항목이 남았습니다: {path.name}")
     require(bool(args.workflow) == bool(args.old_ref), "--workflow와 --old-ref를 함께 지정하세요")
+    require(args.workflow or not (args.guard_job or args.checkout_job), "정책 워크플로가 필요합니다")
     if args.workflow:
         require(re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ya?ml", args.workflow),
                 "저장소 기준 .github/workflows 아래 YAML 파일을 지정하세요")
@@ -359,7 +450,10 @@ def plan(args) -> dict:
                 "워크플로 디렉터리 링크는 허용하지 않습니다")
         path = root / args.workflow
         raw = read(path)
-        changes[path] = (raw, workflow(raw, args.old_ref, args.catalog_sha))
+        updated = workflow(raw, args.old_ref, args.catalog_sha, args.guard_job)
+        for job in args.checkout_job:
+            updated = checkout(updated, job, args.old_ref, args.catalog_sha)
+        changes[path] = (raw, updated)
     return {p: pair for p, pair in changes.items() if pair[0] != pair[1]}
 
 
@@ -421,6 +515,9 @@ def main(argv=None) -> int:
     parser.add_argument("--workspace", default=".", help="lock 디렉터리 기준 앱 상대 경로")
     parser.add_argument("--local-package", action="append", default=[],
                         help="소비자 기준 복사 설치한 로컬 패키지 경로 (반복 가능)")
+    parser.add_argument("--shared-workspace", action="append", default=[], help="같은 vendor 사용 앱과 루트 원장")
+    parser.add_argument("--guard-job", action="append", default=[], help="여러 guard 작업의 전체 이름")
+    parser.add_argument("--checkout-job", action="append", default=[], help="같은 파일의 Common checkout 작업")
     parser.add_argument("--workflow", help="소비자 기준 프런트 정책 호출 워크플로")
     parser.add_argument("--old-ref", help="현재 프런트 guard의 40자리 SHA")
     parser.add_argument("--apply", action="store_true", help="검증한 계획을 실제 반영")

@@ -36,3 +36,26 @@ export async function expectMobileLogDetail(page: Page) {
   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   return detail;
 }
+
+/** 호출 목록 또는 JSON 대화상자가 현재 화면을 벗어나지 않는지 검사한다. */
+export async function expectCallLayout(root: import("@playwright/test").Locator) {
+  await expect(root).toBeVisible();
+  await expect.poll(() => root.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.left >= -1 && rect.right <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1
+      && Array.from(element.querySelectorAll('[data-slot="table-container"]')).every(
+        el => el.scrollWidth <= el.clientWidth + 1);
+  })).toBe(true);
+}
+
+export async function expectCallJson(page: Page, button: import("@playwright/test").Locator,
+  expected: string, forbidden: RegExp) {
+  await button.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(expected);
+  await expectCallLayout(dialog);
+  await expect(dialog).not.toContainText(forbidden);
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(button).toBeFocused();
+}

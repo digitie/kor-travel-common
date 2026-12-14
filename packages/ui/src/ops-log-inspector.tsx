@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import type { OpsLogRecord, OpsTimelineItem, OpsEnvelope } from "./ops-contract.js";
 import { formatKst, toKstDate } from "./ops-time-format.js";
-import { logClock, type OpsLogConsoleProps, type OpsConsoleTimeline } from "./ops-log-console-model.js";
+import { OpsLink } from "./ops-screen-parts.js";
+import { logClock, timelineRefHref, type OpsTimelineLinks, type OpsLogConsoleProps, type OpsConsoleTimeline } from "./ops-log-console-model.js";
 import {
   isPartialSources,
   isValidRequestId,
@@ -57,7 +58,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
     </button>
   );
 }
-function Details({ row: r }: { row: OpsLogRecord }) {
+function Details({ row: r, links }: { row: OpsLogRecord; links?: OpsTimelineLinks }) {
   const raw = JSON.stringify(redactValue(r), null, 2);
   const fields = [
     ["앱", r.app],
@@ -65,8 +66,8 @@ function Details({ row: r }: { row: OpsLogRecord }) {
     ["로거", r.logger],
     ["이벤트", r.event],
     ["로그 ID", r.log_id],
-    ["요청 ID", r.request_id],
-    ["실행 ID", r.run_id],
+    ["요청 ID", r.request_id, isValidRequestId(r.request_id) ? links?.requestHref : undefined],
+    ["실행 ID", r.run_id, links?.runHref],
     ["작업자", r.actor],
   ] as const;
   return (
@@ -80,12 +81,12 @@ function Details({ row: r }: { row: OpsLogRecord }) {
       <h3>{r.message}</h3>
       <dl>
         {fields.map(
-          ([name, value]) =>
+          ([name, value, href]) =>
             value && (
               <div key={name}>
                 <dt>{name}</dt>
                 <dd>
-                  {value}
+                  {href ? <OpsLink href={href(value)}>{value}</OpsLink> : value}
                   {name.endsWith("ID") && <CopyValue label={name} value={value} />}
                 </dd>
               </div>
@@ -103,7 +104,11 @@ function Details({ row: r }: { row: OpsLogRecord }) {
 
 const refLabels = { request: "요청 ID", log: "로그 ID", call: "호출 ID", action: "동작 ID", run_event: "실행 ID" };
 const icons = { request: ArrowDown, call: ArrowRightLeft, log: FileText, action: Play, run_event: Activity };
-function Events({ items, selected }: { items: OpsTimelineItem[]; selected?: OpsLogRecord }) {
+function Events({ items, selected, links }: {
+  items: OpsTimelineItem[];
+  selected?: OpsLogRecord;
+  links?: OpsTimelineLinks;
+}) {
   const ordered = sortTimelineItems(items);
   const first = toKstDate(ordered[0]?.at)?.getTime();
   const seen = new Map<string, number>();
@@ -143,7 +148,7 @@ function Events({ items, selected }: { items: OpsTimelineItem[]; selected?: OpsL
                   <ChevronDown />
                 </summary>
                 <div className="ref">
-                  {refLabels[kind]} <code>{ref}</code>
+                  {refLabels[kind]} <code>{links ? <OpsLink href={timelineRefHref(item, links)}>{ref}</OpsLink> : ref}</code>
                   {current && <b>선택한 로그</b>}
                 </div>
               </details>
@@ -154,7 +159,11 @@ function Events({ items, selected }: { items: OpsTimelineItem[]; selected?: OpsL
     </>
   );
 }
-function Timeline({ result, selected }: { result: OpsEnvelope<OpsConsoleTimeline>; selected?: OpsLogRecord }) {
+function Timeline({ result, selected, links }: {
+  result: OpsEnvelope<OpsConsoleTimeline>;
+  selected?: OpsLogRecord;
+  links?: OpsTimelineLinks;
+}) {
   const {
     data: { http, items, request_id },
   } = result;
@@ -171,10 +180,12 @@ function Timeline({ result, selected }: { result: OpsEnvelope<OpsConsoleTimeline
       <div className="line small">
         요청 ID <CopyValue label="요청 ID" value={request_id} />
       </div>
-      <code className="id">{request_id}</code>
+      <code className="id">
+        {links?.requestHref ? <OpsLink href={links.requestHref(request_id)}>{request_id}</OpsLink> : request_id}
+      </code>
       <Summary result={result} />
       {items.length ? (
-        <Events items={items} selected={selected} />
+        <Events items={items} selected={selected} links={links} />
       ) : (
         <p>
           {isPartialSources(result.meta.sources)
@@ -186,12 +197,12 @@ function Timeline({ result, selected }: { result: OpsEnvelope<OpsConsoleTimeline
   );
 }
 
-type InspectorProps = Pick<OpsLogConsoleProps, "loadTimeline"> & {
+type InspectorProps = Pick<OpsLogConsoleProps, "loadTimeline" | "links"> & {
   row?: OpsLogRecord;
   requestId?: string;
   close?: () => void;
 };
-function Lookup({ requestId, loadTimeline, row }: InspectorProps & { requestId: string }) {
+function Lookup({ requestId, loadTimeline, row, links }: InspectorProps & { requestId: string }) {
   const [reply, setReply] = React.useState<{
     load: typeof loadTimeline;
     result: OpsEnvelope<OpsConsoleTimeline> | null;
@@ -238,9 +249,9 @@ function Lookup({ requestId, loadTimeline, row }: InspectorProps & { requestId: 
         </button>
       </div>
     );
-  return <Timeline result={result} selected={row} />;
+  return <Timeline result={result} selected={row} links={links} />;
 }
-export function LogInspector({ row, requestId, loadTimeline, close }: InspectorProps) {
+export function LogInspector({ row, requestId, loadTimeline, links, close }: InspectorProps) {
   const id = requestId ?? row?.request_id;
   const valid = isValidRequestId(id);
   const [view, select] = React.useState(valid ? "timeline" : "log");
@@ -271,9 +282,9 @@ export function LogInspector({ row, requestId, loadTimeline, close }: InspectorP
         )}
       </div>
       {view === "timeline" && valid ? (
-        <Lookup key={id} row={row} requestId={id} loadTimeline={loadTimeline} />
+        <Lookup key={id} row={row} requestId={id} loadTimeline={loadTimeline} links={links} />
       ) : (
-        row && <Details row={row} />
+        row && <Details row={row} links={links} />
       )}
     </>
   );

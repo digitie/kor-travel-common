@@ -18,15 +18,16 @@ import type { OpsLiveState } from "./ops-status.js";
  * `url`은 `wss://<API origin>{ops}/live`(앱 API origin에 직접, §5.1), `getTicket`은 연결마다 1회용 ticket을 받는다.
  */
 export type UseOpsLiveOptions = (
-  | { transport?: "websocket"; url: string; getTicket: () => Promise<string> }
-  | { transport: "polling"; url?: undefined; getTicket?: undefined; poll: (subsParam: string) => Promise<OpsLivePollData> }
+  | { transport?: "websocket"; url: string; getTicket: (signal?: AbortSignal) => Promise<string> }
+  | { transport: "polling"; url?: undefined; getTicket?: undefined; poll: (subsParam: string, signal?: AbortSignal) => Promise<OpsLivePollData> }
 ) & {
   subs: readonly OpsLiveSubscription[];
   onEvent: (name: string, event: OpsLiveEvent) => void;
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
   /** polling 대체(`GET {ops}/live/events?subs=<인자>`). */
-  poll?: (subsParam: string) => Promise<OpsLivePollData>;
+  poll?: (subsParam: string, signal?: AbortSignal) => Promise<OpsLivePollData>;
   enabled?: boolean;
+  onDenied?: () => void;
 };
 
 export type UseOpsLiveResult = {
@@ -46,39 +47,45 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
   const [lastEventAt, setLastEventAt] = React.useState<number | null>(null);
   const clientRef = React.useRef<OpsLiveClient | null>(null);
 
-  const getTicket = React.useEffectEvent(() => {
+  const denied = React.useEffectEvent(() => options.onDenied?.());
+  const getTicket = React.useEffectEvent((signal: AbortSignal) => {
     if (!options.getTicket) return Promise.reject(new Error("getTicket 없음"));
-    return options.getTicket();
+    return options.getTicket(signal);
   });
   const onEvent = React.useEffectEvent((name: string, event: OpsLiveEvent) => options.onEvent(name, event));
   const onReset = React.useEffectEvent((name: string, reason: string, resume: OpsLiveResume) => options.onReset(name, reason, resume));
-  const poll = React.useEffectEvent((param: string) => {
+  const poll = React.useEffectEvent((param: string, signal: AbortSignal) => {
     if (!options.poll) return Promise.reject(new Error("poll 없음"));
-    return options.poll(param);
+    return options.poll(param, signal);
   });
   const readSubs = React.useEffectEvent(() => subs);
 
   React.useEffect(() => {
     if (!enabled) return;
+    const controller = new AbortController();
     let emittedAt = Number.NEGATIVE_INFINITY;
     const common: OpsLiveClientCommonOptions = {
       subs: readSubs(),
       onEvent: (name, event) => onEvent(name, event),
       onReset: (name, reason, resume) => onReset(name, reason, resume),
-      onStateChange: setState,
+      onStateChange: next => {
+        setState(next);
+        if (next === "unauthorized") denied();
+      },
       onActivity: (at) => {
         if (at - emittedAt < ACTIVITY_THROTTLE_MS) return;
         emittedAt = at;
         setLastEventAt(at);
       },
-      poll: hasPoll ? (param: string) => poll(param) : undefined,
+      poll: hasPoll ? (param: string) => poll(param, controller.signal) : undefined,
     };
     const client = transport === "polling"
-      ? new OpsLiveClient({ ...common, transport: "polling", poll: (param) => poll(param) })
-      : new OpsLiveClient({ ...common, transport: "websocket", url: url ?? "", getTicket: () => getTicket() });
+      ? new OpsLiveClient({ ...common, transport: "polling", poll: (param) => poll(param, controller.signal) })
+      : new OpsLiveClient({ ...common, transport: "websocket", url: url ?? "", getTicket: () => getTicket(controller.signal) });
     clientRef.current = client;
     client.start();
     return () => {
+      controller.abort();
       client.stop();
       if (clientRef.current === client) clientRef.current = null;
     };
@@ -94,4 +101,93 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
   }, []);
 
   return { state, lastEventAt, resubscribe };
+}
+
+export type OpsLiveConnection = {
+  url?: string | null;
+  getTicket: (signal?: AbortSignal) => Promise<string>;
+  poll: (subsParam: string, signal?: AbortSignal) => Promise<OpsLivePollData>;
+};
+
+export function opsLiveTransport({ url, getTicket, poll }: OpsLiveConnection) {
+  return url ? { transport: "websocket" as const, url, getTicket, poll } : { transport: "polling" as const, poll };
+}
+
+type Position = { live_cursor?: string | null; ledger_id?: string | null };
+export type OpsScreenLiveOptions = {
+  topics: readonly Pick<OpsLiveSubscription, "name" | "topic" | "filter">[];
+  meta?: Position | null;
+  refetch: () => Promise<Position | null | undefined>;
+  enabled?: boolean;
+  onDenied?: () => void;
+};
+
+/** 같은 화면의 이벤트를 합산한다. 재개 요청은 발생 시점보다 새 조회의 위치만 사용한다. */
+export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScreenLiveOptions) {
+  const { topics, meta, enabled = true } = options;
+  const key = JSON.stringify([enabled, connection.url, topics.map(t => [t.name, t.topic, t.filter])]);
+  const read = React.useEffectEvent(options.refetch);
+  const [failure, setFailure] = React.useState<{ key: string; reason: string }>();
+  const queue = React.useRef<(name?: string, resume?: OpsLiveResume) => void>(() => undefined);
+  React.useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let busy = false;
+    let dirty = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending = new Map<string, OpsLiveResume>();
+    function schedule() {
+      if (busy || disposed || timer !== undefined) return;
+      timer = setTimeout(() => void run(), pending.size ? 0 : 1000);
+    }
+    async function run() {
+      timer = undefined;
+      if (disposed) return;
+      busy = true;
+      dirty = false;
+      const batch = [...pending];
+      try {
+        const next = await read();
+        if (disposed) return;
+        if (next?.live_cursor && next.ledger_id) {
+          for (const [name, resume] of batch) {
+            if (pending.get(name) !== resume) continue;
+            pending.delete(name);
+            resume(next.live_cursor, next.ledger_id);
+          }
+          setFailure(prev => prev?.key === key && prev.reason.startsWith("error:SNAPSHOT_") ? undefined : prev);
+        } else if (batch.length) setFailure({ key, reason: "error:SNAPSHOT_INVALID" });
+      } catch {
+        if (!disposed) setFailure({ key, reason: "error:SNAPSHOT_FAILED" });
+      } finally {
+        busy = false;
+        if (dirty) schedule();
+      }
+    }
+    queue.current = (name, resume) => {
+      dirty = true;
+      if (name && resume) {
+        pending.set(name, resume);
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      schedule();
+    };
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      queue.current = () => undefined;
+    };
+  }, [key, enabled]);
+  const live = useOpsLive({
+    ...opsLiveTransport(connection), enabled, onDenied: options.onDenied,
+    subs: topics.map(t => ({ ...t, since: meta?.live_cursor, ledgerId: meta?.ledger_id })),
+    onEvent: () => queue.current(),
+    onReset: (name, reason, resume) => {
+      if (reason.startsWith("error:")) setFailure({ key, reason });
+      else queue.current(name, resume);
+    },
+  });
+  const retry = React.useCallback(() => queue.current(), []);
+  return { retry, state: live.state, lastEventAt: live.lastEventAt, rejected: failure?.key === key ? failure.reason : null };
 }

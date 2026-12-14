@@ -97,3 +97,14 @@ it("다음 쪽에서 검색을 계속할 수 있는 부분 결과는 전체 빈 
   expect(screen.getByLabelText("다음 페이지").hasAttribute("disabled")).toBe(false);
   expect(screen.queryByText("조건에 맞는 기록이 없습니다.")).toBeNull();
 });
+
+it("첫 쪽에서 같은 조건으로 새로고침해 새 행을 받는다", async () => {
+  const read = vi.fn().mockResolvedValueOnce({ data: { items: [row] }, meta })
+    .mockResolvedValueOnce({ data: { items: [next] }, meta });
+  render(<OpsLogConsole loadLogs={read} loadTimeline={trace} />);
+  await screen.findAllByText(row.message);
+  fireEvent.click(screen.getByRole("button", { name: "로그 새로고침" }));
+  await screen.findAllByText(next.message);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(read.mock.calls[1]?.[0]).toEqual(read.mock.calls[0]?.[0]);
+});

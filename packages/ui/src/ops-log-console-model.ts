@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import type { OpsEnvelope, OpsLogListData, OpsTimelineData, OpsLogRecord } from "./ops-contract.js";
+import type { OpsEnvelope, OpsLogListData, OpsTimelineData, OpsTimelineItem, OpsLogRecord } from "./ops-contract.js";
+import type { OpsExplorerLinks } from "./ops-explorer-parts.js";
 import type { OpsLogSource, OpsLogLevel } from "./ops-explorer-model.js";
 import { redactText, redactValue } from "./ops-redaction.js";
 import { formatKst, toKstDate } from "./ops-time-format.js";
@@ -22,7 +23,22 @@ export type OpsConsoleLogs = OpsLogListData & {
 export type OpsConsoleTimeline = OpsTimelineData & {
   http?: { method: string; route: string; status: number; duration_ms: number } | null;
 };
+export type OpsTimelineLinks = OpsExplorerLinks & {
+  /** 앱·종류별 경로를 직접 판정한다. 지정한 경우 반환값이 없어도 기본 경로로 대체하지 않는다. */
+  refHref?: (item: OpsTimelineItem) => string | null | undefined;
+};
+
+export function timelineRefHref(item: OpsTimelineItem, links?: OpsTimelineLinks) {
+  if (links?.refHref) return links.refHref(item);
+  switch (item.kind) {
+    case "request": return links?.requestHref?.(item.ref);
+    case "call": return links?.callHref?.(item.ref);
+    case "run_event": return links?.runHref?.(item.ref);
+  }
+}
+
 export type OpsLogConsoleProps = {
+  links?: OpsTimelineLinks;
   loadLogs: (query: OpsLogQuery, signal: AbortSignal) => Promise<OpsEnvelope<OpsConsoleLogs>>;
   loadTimeline: (requestId: string, signal: AbortSignal) => Promise<OpsEnvelope<OpsConsoleTimeline>>;
   initialRequestId?: string;
