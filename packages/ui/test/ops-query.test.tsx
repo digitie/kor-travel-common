@@ -50,3 +50,27 @@ it("진행 중 갱신은 결과를 유지하고 완료 후 한 번만 이어서 
   expect(result.current.data).toBe(3);
   expect(read).toHaveBeenCalledTimes(3);
 });
+
+it("활성 실행은 15초마다 읽고 느린 조회를 합산하며 403 이후에는 멈춘다", async () => {
+  vi.useFakeTimers();
+  try {
+    const page = { data: { items: [] }, meta: {} };
+    const get = vi.fn().mockResolvedValue(page);
+    const { result, unmount } = renderHook(() => useOpsRunEvents({ get, runId: "run", allowed: true, status: "STARTED" }));
+    const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    await advance(0);
+    await advance(45_000);
+    expect(get).toHaveBeenCalledTimes(4);
+    let done!: (value: typeof page) => void;
+    get.mockImplementationOnce(() => new Promise(resolve => { done = resolve; })).mockRejectedValueOnce({ status: 403 });
+    await advance(60_000);
+    expect(get).toHaveBeenCalledTimes(5);
+    await act(async () => done(page));
+    expect(result.current.denied).toBe(true);
+    await advance(45_000);
+    expect(get).toHaveBeenCalledTimes(6);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});

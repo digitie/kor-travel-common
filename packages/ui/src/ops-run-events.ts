@@ -44,8 +44,8 @@ export function useOpsRunEvents<T extends Events = Events>({
   const active = status && ["QUEUED", "STARTING", "STARTED", "CANCELING"].includes(status);
   React.useEffect(() => {
     if (cursor || !visible || !active || loading) return;
-    const timer = setTimeout(refresh, 15_000);
-    return () => clearTimeout(timer);
+    const timer = setInterval(refresh, 15_000);
+    return () => clearInterval(timer);
   }, [cursor, visible, active, refresh, loading]);
   const data = visible ? result.data?.data : undefined;
   const selectStep = (value: string | null) => set({ ...state, cursor: null, stepKey: value });
