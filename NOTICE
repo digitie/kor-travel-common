@@ -14,6 +14,7 @@ kor-travel-geo의 GPL-3.0-only 원천 조건을 유지한다(PV-050, PV-051).
 kortravelcommon/backoff.py의 날짜 처리와 pg_errors.py의 예외 사슬 순회는
 각각 kor-travel-weather와 kor-travel-map의 GPL-3.0-or-later 원천에서
 이식했다. 파일 머리말과 PROVENANCE.md(PV-100, PV-101)에 변경 이력을 기록했다.
+UI 패키지의 error-recovery.ts는 kor-travel-geo의 GPL-3.0-only 조건을 유지한다(PV-056).
 서드파티 고지·원문 사본은 THIRD_PARTY_NOTICES.md와 LICENSES/에 있다.
 
 버전: 패키지별 CHANGELOG.md와 Git 태그(tokens-vX.Y.Z, ui-vX.Y.Z, py-vX.Y.Z)를

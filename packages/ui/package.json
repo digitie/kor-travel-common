@@ -235,6 +235,10 @@
     "./chart-runtime": {
       "types": "./dist/chart-runtime.d.ts",
       "import": "./dist/chart-runtime.js"
+    },
+    "./error-recovery": {
+      "types": "./dist/error-recovery.d.ts",
+      "import": "./dist/error-recovery.js"
     }
   },
   "dependencies": {

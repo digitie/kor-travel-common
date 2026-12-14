@@ -4,6 +4,10 @@
 
 VirtualTable의 Map 원천 커밋과 경로는 소스 Derived-From 및 PROVENANCE.md를 따른다. 지도 엔진·provider 코드는 포함하지 않는다.
 
+## 오류 복구
+
+`error-recovery`는 [kor-travel-geo의 런타임 오류 분류](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts)를 바탕으로 2026-12-14에 앱별 재시도 정책과 페이지 이탈·복귀 처리를 통합했다. Copyright (C) 2026 Youn-sok Choi (digitie). 이 모듈은 원천의 `GPL-3.0-only` 조건을 유지한다. 전문은 동봉한 [LICENSE](LICENSE)에 있다.
+
 ## 공용 폼·페이지 이동·검색·차트
 
 - `shared-fields`, `pagination-bar`, `filter-combobox`는 [kor-travel-map의 관리자 컴포넌트](https://github.com/digitie/kor-travel-map/tree/9911f3a670854cbab08d71cc58947b42dc7a4759/packages/kor-travel-map-admin/frontend/src/components)에서 이식했다. Copyright (C) 2026 digitie. `GPL-3.0-or-later` 전문은 동봉한 [LICENSE](LICENSE)에 있다.
