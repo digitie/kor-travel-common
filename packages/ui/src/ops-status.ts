@@ -10,7 +10,7 @@ export type OpsTone = "neutral" | "info" | "success" | "warning" | "destructive"
 export type OpsStatusEntry = { readonly label: string; readonly tone: OpsTone };
 
 export type OpsStatusDomain =
-  | "run" | "step" | "schedule" | "sensor" | "freshness" | "flag" | "source"
+  | "run" | "step" | "call" | "schedule" | "sensor" | "freshness" | "flag" | "source"
   | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location";
 
 /** 실시간 연결 상태(§5.9). */
@@ -43,6 +43,9 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     FAILED: e("실패", "destructive"),
     SKIPPED: e("건너뜀", "neutral"),
   },
+  call: {
+    no_response: e("응답 없음", "destructive"),
+  },
   schedule: scheduleTable,
   sensor: scheduleTable,
   freshness: {
@@ -58,6 +61,7 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     held: e("동결·순환 중", "info"),
     quarantined: e("격리", "warning"),
     cooldown: e("대기 시간", "info"),
+    quota_near: e("한도 임박", "warning"),
     quota_exhausted: e("한도 소진", "warning"),
   },
   source: {

@@ -39,6 +39,8 @@ describe("운영 상태 레지스트리", () => {
     expect(opsStatus("freshness", "unknown").tone).toBe("warning");
     expect(opsStatus("action_result", "unknown")).toEqual({ label: "결과 확인 필요", tone: "warning" });
     expect(opsStatus("log_level", "CRITICAL").tone).toBe("destructive");
+    expect(opsStatus("flag", "quota_near")).toEqual({ label: "한도 임박", tone: "warning" });
+    expect(opsStatus("call", "no_response")).toEqual({ label: "응답 없음", tone: "destructive" });
   });
 
   it("HTTP 상태는 class로 tone을 정한다", () => {

@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { OpsStatusProvider } from "../src/ops-badges";
+import { createOpsStatusRegistry } from "../src/ops-status";
 import { CallExplorer, InboundRequestTable, OutboundCallTable, OutboundTargetTable, QuotaBar } from "../src/ops-call-tables";
 import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOutboundTargetStats, OpsTimelineItem } from "../src/ops-contract.gen";
 import { DependencyHealthList } from "../src/ops-dependency-health";
@@ -62,6 +64,21 @@ describe("quota 막대", () => {
 });
 
 describe("호출 표", () => {
+  it("한도 임박과 응답 없음의 문구와 색상을 앱의 레지스트리에서 읽는다", () => {
+    const registry = createOpsStatusRegistry({
+      flag: { quota_near: { label: "잔여량 확인", tone: "info" } },
+      call: { no_response: { label: "응답 미수신", tone: "warning" } },
+    });
+    const { container } = render(<OpsStatusProvider registry={registry}>
+      <QuotaBar quota={{ used: 80, limit: 100 }} />
+      <OutboundCallTable calls={[call("c1", { status: null, error_class: "ConnectTimeout" })]} />
+    </OpsStatusProvider>);
+    expect(container.querySelector('[data-slot="ops-quota"]')).toHaveAttribute("data-tone", "info");
+    expect(screen.getByText("잔여량 확인")).toHaveClass("text-kt-info");
+    expect(screen.getByText("응답 미수신")).toHaveClass("text-kt-warning");
+    expect(container.querySelector('[data-slot="ops-call-no-response"]')).toHaveTextContent("ConnectTimeout");
+  });
+
   it("집계 표: 오류율·p95·quota, 대상 선택", () => {
     const onSelect = vi.fn();
     const targets: OpsOutboundTargetStats[] = [

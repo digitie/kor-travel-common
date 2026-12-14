@@ -10,14 +10,14 @@
 
 import * as React from "react";
 import { Button } from "./button.js";
-import { OpsFlagBadges, OpsHttpStatusBadge } from "./ops-badges.js";
+import { OpsFlagBadges, OpsHttpStatusBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOutboundCallsData, OpsOutboundTargetStats, OpsQuotaUsage,
   OpsSourceStatus } from "./ops-contract.gen.js";
 import { CursorPager } from "./ops-cursor-pager.js";
 import { DependencyHealthList } from "./ops-dependency-health.js";
 import { OpsJsonButton, OpsListError, OpsRefLink, OpsSourcesStrip, useOpsCursorList, type OpsExplorerLinks, type OpsPage,
   type OpsPageRequest } from "./ops-explorer-parts.js";
-import { formatErrorRate, quotaLevel, type OpsQuotaLevel } from "./ops-explorer-model.js";
+import { formatErrorRate, quotaLevel } from "./ops-explorer-model.js";
 import type { OpsTone } from "./ops-status.js";
 import { formatDurationMs } from "./ops-time-format.js";
 import { KstTime } from "./ops-time.js";
@@ -25,7 +25,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 
-const QUOTA_TONE: Readonly<Record<OpsQuotaLevel, OpsTone>> = { normal: "info", near: "warning", exhausted: "warning", unknown: "neutral" };
+const STATUS_TEXT: Readonly<Record<OpsTone, string>> = {
+  neutral: "text-muted-foreground",
+  info: "text-kt-info",
+  success: "text-kt-success",
+  warning: "text-kt-warning",
+  destructive: "text-destructive",
+};
 const QUOTA_BAR_CLASS: Readonly<Record<OpsTone, string>> = {
   neutral: "bg-muted-foreground/40",
   info: "bg-kt-info",
@@ -45,6 +51,7 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
   label?: string;
   className?: string;
 }) {
+  const registry = useOpsStatusRegistry();
   const level = quotaLevel(quota, exhausted);
   if (!quota || level === "unknown") {
     return (
@@ -53,7 +60,8 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
       </span>
     );
   }
-  const tone = QUOTA_TONE[level];
+  const flag = level === "normal" ? null : registry.get("flag", "quota_" + level);
+  const tone = flag?.tone ?? "info";
   const percent = Math.min(100, Math.max(0, (quota.used / quota.limit) * 100));
   const text = `${numberFormat.format(quota.used)} / ${numberFormat.format(quota.limit)} (${Math.floor((quota.used / quota.limit) * 100)}%)`;
   return (
@@ -66,7 +74,7 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="tabular-nums" aria-hidden="true">{text}</span>
         {level === "exhausted" && <OpsFlagBadges flags={["quota_exhausted"]} />}
-        {level === "near" && <span data-slot="ops-quota-near" className="text-kt-warning">한도 임박</span>}
+        {level === "near" && <span data-slot="ops-quota-near" className={STATUS_TEXT[tone]}>{flag?.label}</span>}
         {quota.resets_at && <span className="text-muted-foreground">초기화 <KstTime value={quota.resets_at} relative /></span>}
       </span>
     </span>
@@ -130,10 +138,12 @@ export function OutboundTargetTable({ targets, onSelectTarget, selectedTarget, i
 
 /** 호출 결과 칸: HTTP 상태 배지, 응답이 없으면 예외 형식. */
 function CallStatus({ call }: { call: OpsCallRecord }) {
+  const registry = useOpsStatusRegistry();
   if (call.status === null || call.status === undefined) {
+    const missing = registry.get("call", "no_response");
     return (
       <span data-slot="ops-call-no-response" className="inline-flex flex-wrap items-center gap-1 text-xs">
-        <span className="text-destructive">응답 없음</span>
+        <span className={STATUS_TEXT[missing.tone]}>{missing.label}</span>
         {call.error_class && <span className="font-mono text-muted-foreground">{call.error_class}</span>}
       </span>
     );
