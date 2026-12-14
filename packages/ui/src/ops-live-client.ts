@@ -56,6 +56,7 @@ export type OpsLiveSubscription = {
 export type OpsLiveResume = (since: string, ledgerId?: string | null) => void;
 
 export interface OpsLiveSocket {
+  readonly readyState?: number;
   onopen: ((event: unknown) => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   onclose: ((event: { code: number; reason?: string }) => void) | null;
@@ -180,15 +181,17 @@ function disconnect(ws: OpsLiveSocket, id: string, timers: OpsLiveTimers): void 
     timers.clearTimeout(handle);
     return true;
   };
-  const fallback = () => {
-    if (finish()) closeSocket(ws);
-  };
-  const handle = timers.setTimeout(fallback, OPS_LIVE_TIMING.disconnectTimeoutMs);
+  const handle = timers.setTimeout(() => {
+    if (!finish()) return;
+    // 서버가 이미 종료를 시작했다면 브라우저의 Close 응답을 방해하지 않는다.
+    const state = ws.readyState;
+    if (state !== 2 && state !== 3) closeSocket(ws);
+  }, OPS_LIVE_TIMING.disconnectTimeoutMs);
   ws.onclose = finish;
   try {
     ws.send(JSON.stringify({ type: "disconnect", id }));
   } catch {
-    fallback();
+    if (finish()) closeSocket(ws);
   }
 }
 
