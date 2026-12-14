@@ -1,3 +1,9 @@
+## UI · tokens · toast · Python 1.0.0 후보
+
+- 호출 목록과 상세에 전달하는 공개 열, 실시간 로그 재개, 조회 취소와 세션 종료, Dagster 화면의 이벤트 합산을 공용화한다. 기존 컴포넌트의 진입점은 유지한다.
+- UI의 토큰 피어를 1.0.0에 맞춘다. Python은 dev16 API와 DB 구조를 유지한다. 운영 계약의 기존 번호는 패키지 버전과 별개다.
+- [제작본 검증과 갱신 절차](docs/evidence/releases/frontend-artifact-update.md)에 공유 앱과 CI 정책을 함께 갱신하는 방법을 안내한다.
+
 ## ui 0.2.25 · tokens 0.1.26 · toast 0.1.25 후보
 
 - [Common #173](https://github.com/digitie/kor-travel-common/pull/173)의 개별 아웃바운드 호출 목록에서 최초 조회 실패와 빈 결과를 구분한다. 세 패키지의 의존성 정책을 함께 맞춘다. 기존 집계와 인바운드 탭의 공개 계약은 유지한다.
