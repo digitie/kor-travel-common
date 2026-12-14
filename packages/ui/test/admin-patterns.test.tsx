@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { createStatStrip } from "../src/stat-strip.js";
 import { createDetailList } from "../src/detail-list.js";
@@ -142,6 +143,30 @@ it("도움말 클릭과 Escape는 팝오버를 열고 닫는다", async () => {
   expect(await screen.findByRole("dialog")).toHaveTextContent("설명");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+it("키보드로 연 확인창은 취소에 먼저 포커스하고 Enter로 거절한다", async () => {
+  const user = userEvent.setup();
+  const { ConfirmDialogProvider, useConfirm } = createConfirmDialog(
+    ({ children, onClick }) => <button onClick={onClick}>{children}</button>,
+    false,
+  );
+  const answer = vi.fn();
+  function Launcher() {
+    const confirm = useConfirm();
+    return (
+      <button onClick={() => void confirm({
+        title: "삭제할까요?", description: "되돌릴 수 없습니다.", confirmLabel: "삭제",
+        destructive: true, cancelLabel: "돌아가기",
+      }).then(answer)}>열기</button>
+    );
+  }
+  render(<ConfirmDialogProvider><Launcher /></ConfirmDialogProvider>);
+  await user.tab();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("button", { name: "돌아가기" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(answer).toHaveBeenCalledExactlyOnceWith(false);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 it("연속 확인은 앞 요청을 취소하고 마지막 요청만 승인한다", async () => {
   const { ConfirmDialogProvider, useConfirm } = createConfirmDialog(

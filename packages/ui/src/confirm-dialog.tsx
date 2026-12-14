@@ -9,6 +9,7 @@ import * as React from "react";
 
 import {
   AlertDialog,
+  AlertDialogCancel,
   AlertDialogHeader,
   AlertDialogTrigger,
   AlertDialogContent,
@@ -150,9 +151,9 @@ export function createConfirmDialog(
             <AlertDialogDescription>{view.description}</AlertDialogDescription>
           ) : null}
           <AlertDialogFooter>
-            <Button size="sm" type="button" variant="outline" onClick={() => settle(false)}>
+            <AlertDialogCancel size="sm" variant="outline">
               {view?.cancelLabel ?? "취소"}
-            </Button>
+            </AlertDialogCancel>
             {/* design.md §CTA voice: the destructive FILL exists only inside confirm dialogs. */}
             <Button
               size="sm"
