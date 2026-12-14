@@ -125,7 +125,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-411](tasks/T-411-map-ui-v01-shim.md) | BLOCKED | P1 | map: ui v0.1 소형 shim 채택 + `@source` + `verify:frontend-eslint` 집합 갱신 | T-212, T-410 |
 | [T-412](tasks/T-412-map-ui-v02-adoption.md) | BLOCKED | P1 | map: ui v0.2 채택(Checkbox 호출부 3파일) + `data-table.test.tsx` 이관 + `ux_lint` report | T-213, T-411 |
 | [T-413](tasks/T-413-map-framework-bump.md) | BLOCKED | P2 | map: Next 16.3·base-ui 1.8·Playwright 1.63 상향(`verify-next-sharp.mjs`·`test_frontend_dependency_security.py`·이미지 동반, 별도 PR) | T-005 |
-| [T-420](tasks/T-420-pinvi-license-l6.md) | BLOCKED | P0 | pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) | T-020 |
 | [T-421](tasks/T-421-pinvi-admin-tokens.md) | BLOCKED | P1 | pinvi: admin `--color-admin-*`→`--kt-*` 오버라이드 + `base.scoped.css` + 매니페스트(사용자 표면 무변경 e2e) | T-420, T-109 |
 | [T-422](tasks/T-422-pinvi-admin-ui.md) | BLOCKED | P1 | pinvi: ui v0.1/v0.2 채택(`AdminTable` 어댑터 유지·`cn` 재수출·44px 예외 등록·webpack 빌드) | T-422a, T-422b |
 | [T-422a](tasks/T-422a-pinvi-admin-ui-v01.md) | BLOCKED | P1 | pinvi admin UI 0.1 소형 부품 채택 | T-212, T-421 |

@@ -1,6 +1,6 @@
 # kor-travel-docker-manager 라이선스 정렬 요청(L8)
 
-- 결정 상태: **common 결정 완료, docker-manager 저장소 반영 대기**
+- 결정 상태: **저장소 반영 완료**
 - 결정일: 2026-09-08
 - 대상: kor-travel-docker-manager 공개 배포 기준
 - common 기준: GPLv3 계열의 정본 표기는 GPL-3.0-or-later다.
@@ -33,3 +33,7 @@ docker-manager 담당 **license-only PR**에서 다음을 확인한 40자리 com
 외부 PR과 SHA가 없으면 G-LIC의 docker-manager 적용 gate는 OPEN으로 유지한다. common은 docker-manager 코드를 복사하거나 수정하지 않는다. 되돌리기는 해당 저장소에서 git revert 1회로 수행한다.
 
 관련: [T-021](../../tasks/T-021-ktc-ktdm-license-l8.md), [T-472](../../tasks/T-472-ktdm-tokens-adoption.md), [T-473](../../tasks/T-473-ktdm-ui-partial.md), [T-486](../../tasks/T-486-ktdm-py-second.md), [docker-manager 인벤토리 §8·§9](../../survey/inventory/kor-travel-docker-manager.md), [이관 판정 §3.1](../../plan/design-panel/judge-migration-feasibility.md), [라이선스 표준](../../standards/licensing.md), [ADR-004](../../adr/004-gpl-3-0-or-later-and-provenance-gate.md)
+
+## 2026-12-14 실행 기록
+
+[#715](https://github.com/digitie/kor-travel-docker-manager/pull/715) · main `87c92d380704a59a6378f5a8fbbf779029c4981a` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 6건 통과, 제외 0건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과

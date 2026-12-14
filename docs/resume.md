@@ -1,3 +1,7 @@
+## 2026-12-14 — 공용 코드 연결 전 라이선스 정렬
+
+[Pinvi #895](https://github.com/digitie/pinvi/pull/895) 병합본 `7a602c338a413d186b86e4389e6ae0fdfdddb514`에서 [T-020](tasks/T-020-pinvi-license-l6.md)의 결정을 확인했다. [T-420](tasks/T-420-pinvi-license-l6.md)에 실행 결과를, [T-021](tasks/T-021-ktc-ktdm-license-l8.md)에 Concierge #332와 Docker Manager #715의 병합본과 CI 결과를 남겼다. 세 저장소는 GPL-3.0-or-later를 기본으로 적용하며 기존 허가와 외부 자료의 조건을 보존한다.
+
 ## 2026-12-14 — 운영 콘솔 1.0.0 전환 검증
 
 [검증 기록](evidence/releases/ops-console-1.0-verification.md)에 PostgreSQL 18 측정값과 여섯 앱의 Dagster 등록 결과, UI와 세션 검토 결과를 남겼다. T-320·322–329의 공용 기능 검증을 마쳤다. T-330, 패키지 출처 대조와 배포 승인은 별도 확인한다. 공유 데몬·웹서버는 Manager에서 별도로 전환한다.

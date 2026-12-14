@@ -1,6 +1,6 @@
 # pinvi 라이선스 정렬 요청(L6)
 
-- 결정 상태: **common 결정 완료, pinvi 저장소 반영 대기**
+- 결정 상태: **저장소 반영 완료**
 - 결정일: 2026-09-08
 - 대상: pinvi 저장소의 공개 배포 기준
 - common 기준: GPLv3 계열의 정본 표기는 GPL-3.0-or-later다.
@@ -34,3 +34,7 @@ pinvi 담당 PR에서 다음을 확인한 40자리 commit SHA와 CI/evidence 링
 외부 PR과 SHA가 없으면 G-LIC의 pinvi 적용 gate는 OPEN으로 유지한다. common의 PROVENANCE에는 pinvi 유래 코드 행을 추가하지 않는다. 되돌리기는 해당 저장소에서 git revert 1회로 수행한다.
 
 관련: [T-020](../../tasks/T-020-pinvi-license-l6.md), [T-420](../../tasks/T-420-pinvi-license-l6.md), [pinvi 인벤토리 §8·§9](../../survey/inventory/pinvi.md), [이관 판정 §3.1](../../plan/design-panel/judge-migration-feasibility.md), [라이선스 표준](../../standards/licensing.md), [ADR-004](../../adr/004-gpl-3-0-or-later-and-provenance-gate.md)
+
+## 2026-12-14 실행 기록
+
+[#895](https://github.com/digitie/pinvi/pull/895) · main `7a602c338a413d186b86e4389e6ae0fdfdddb514` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 23건 통과, 제외 3건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과

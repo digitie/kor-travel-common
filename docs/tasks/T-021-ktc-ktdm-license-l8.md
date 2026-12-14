@@ -70,11 +70,11 @@ Git Bash에서 동일. B4 diff는 조사 저장소 읽기 전용 체크아웃에
 - G-LIC의 ktc·ktdm 적용 gate는 각 외부 PR의 40자리 SHA·LICENSE 첫 줄·자체 검증 evidence를 받을 때까지 OPEN이다.
 - T-021의 DONE은 라이선스 결정·요청 문서 gate를 닫았다는 뜻이며 소비자 코드 링크 gate를 닫았다는 뜻이 아니다.
 
-## 외부 evidence(현재 OPEN)
+## 외부 evidence(2026-12-14 완료)
 
 | 소비자 | license-only PR | main merge SHA·LICENSE 첫 줄·검사 | 후속 코드 채택 |
 |---|---|---|---|
-| concierge | `NOT_RUN(소비자 저장소 외부 작업)` | `OPEN` | T-453·T-454·T-485 |
-| docker-manager | `NOT_RUN(소비자 저장소 외부 작업)` | `OPEN` | T-472·T-473·T-486 |
+| concierge | [#332](https://github.com/digitie/kor-travel-concierge/pull/332) | main `5d6e9abb6d5b267bf8c1dae1b03f4f77e673a55f` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 3건 통과, 제외 0건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과 | T-453·T-454·T-485 |
+| docker-manager | [#715](https://github.com/digitie/kor-travel-docker-manager/pull/715) | main `87c92d380704a59a6378f5a8fbbf779029c4981a` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 6건 통과, 제외 0건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과 | T-472·T-473·T-486 |
 
-이 표의 `OPEN`은 common 결정이 미완료라는 뜻이 아니라 소비자 저장소에서 아직 증거를 받지 못했다는 뜻이다. license-only PR과 후속 코드 채택 PR은 서로 다른 선행으로 기록한다.
+라이선스 전용 PR은 병합됐다. 기능 PR과 운영 전환은 별도로 검증한다.
