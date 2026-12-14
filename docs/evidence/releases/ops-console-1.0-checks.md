@@ -1,6 +1,6 @@
 # T-330 운영 콘솔 공용화 통합 검증 · Common #195
 
-여섯 앱의 기존 기능에서 공용 코드 호출을 확인했다. **오프라인으로 실행한 권한 회수 관련 시험은 10건 모두 통과했다.** 나머지 항목은 소스·시험 경로·후보 파일을 대조했다. CI와 운영 환경 결과는 별도 보고 범위다.
+여섯 앱의 기존 기능에서 공용 코드 호출을 확인했다. **오프라인으로 실행한 권한 회수 관련 시험은 10건 모두 통과했다.** 나머지 항목은 소스·시험 경로·후보 파일을 대조했다. 아래에서 PR 검사와 운영 브라우저 결과를 구분했다.
 
 대조 기준은 Common `ff120b4`, Geo `34ee07e`, Weather `e14dbcf`, Transport `06a19ad`, Map `97fc397`, Pinvi `858d05a`, Concierge `acfd040`, 공유 Dagster 호스트 Manager `f4674ae`다.
 
@@ -42,3 +42,42 @@ Common·Concierge 기존 시험과 별도 회귀 시험 `conc-revoke195.py`를 �
 ## 후보 파일 대조
 
 여섯 앱과 Manager의 프런트 패키지 23개 및 Manager의 Python wheel은 Common `ops-console-ui-1.0.0-catalog.md`의 SHA-256과 일치했다. 대조 당시 제작본 기록 10개 모두 `CANDIDATE_NOT_RELEASED`였다. 최종 발행·배포 여부는 이 검증 범위에서 제외했다.
+
+## T-330 별도 공용화 확인표
+
+Geo·Weather·Transport·Map·Pinvi·Concierge의 호출부와 시험 코드를 대조했다. 아래 표는 적용 범위와 회귀 시험의 검사 항목을 정리한다. 실제 운영에서 확인한 범위는 다음 절에 구분했다.
+
+| 우선순위 | 항목 | 적용 범위와 확인 근거 |
+|---|---|---|
+| P1 | 호출 응답·페이지·공개 필드 | Geo·Map·Concierge는 `createOpsReaders`를 통해, Weather·Transport·Pinvi는 직접 `createOpsCallAdapter`를 사용한다. 공용 어댑터는 URL을 가리고 공개 열만 남긴다. `ops-call-adapter.test.ts`는 순환 커서·중복 행·잘못된 응답을 검사한다. Pinvi의 별도 Map 표는 `createOpsInboundReader`를 쓴다. |
+| P1 | 로그 구독·복구·재개·필터 | 여섯 앱의 `OpsLogWorkspace`와 실시간 구독 경로에서 저장 페이지와 원장 재개 위치를 구분한다. `ops-live-client.test.ts`는 무응답 후 재개와 종료 중 늦은 하트비트의 영향을 검사한다. Map의 요청 ID 필터는 앱에서 지정한다. |
+| P1 | 호출 표·JSON·타임라인 | 여섯 앱의 브라우저 명세에 390px과 데스크톱 폭이 모두 있다. `expectInboundCall`과 `expectCallTimeline`으로 공개 열, JSON 상세, 링크 목적지와 연결된 기록을 검사한다. |
+| P1 | 제작본·무결성·안내 | `prepare_frontend_release.py`가 다운로드 출처와 해시를 확인하고 카탈로그·안내문을 준비한다. `test_prepare_frontend_release.py`는 실행 출처와 ZIP 일치, 안내문 재생성을 검사한다. 후보 파일 대조 결과는 위에 기록했다. |
+| P2 | 조회 취소·재시도 | `ops-query.test.tsx`는 다시 시도하거나 조회 대상이 바뀔 때 기존 요청 취소와 이전 결과 제거를 검사한다. Map의 `resources-client.test.tsx`는 권한 회수 시 진행 중인 요청 취소를 다룬다. |
+| P2 | 로그아웃·권한 변경 | 위 여섯 앱의 회귀 사례와 함께 `ops-session.test.tsx`에서 다른 탭의 로그아웃, 늦게 도착한 인증 응답 폐기, 역할 변경 후 재검증을 검사한다. |
+| P2 | 실시간 재조회·갱신 시각 | `ops-live-hook.test.tsx`는 연속 이벤트를 묶을 때 마지막 수신 시각 반영과 세션 변경 시 예약 취소를 검사한다. Transport·Concierge는 `createOpsRefreshQueue`로 조회 중 들어온 갱신을 후속 조회 한 번으로 합친다. |
+| P2 | 공유 패키지·별도 CI 참조 | Pinvi의 웹·모바일 공유 파일과 Transport의 두 사본을 대조했다. `test_update_frontend_artifacts.py`는 별도 Common 체크아웃 경로와 HEAD 검증문이 일치해야 참조를 바꾸고 여러 파일 갱신 실패 시 복원하는지 검사한다. |
+
+## 운영에서 확인한 범위
+
+- **Geo** — 로그 원장·커서와 구독, 타임라인, 모바일 화면, 로그아웃 후 이전 세션 거부를 확인했다. 연결은 코드 1000으로 종료됐고 중복 종료 호출과 종료 후 3.5초간 재연결은 없었다. 별도 점검에서 공개 응답의 `SameSite` 속성이 중복돼 Chromium이 앱의 `Strict` 대신 `Lax`로 저장했다. 프록시 정책 확인은 별도 과제다.
+- **Weather** — 재검사에서 호출·로그 각각의 타임라인과 실시간 구독 응답·하트비트를 확인했다. 두 경우 모두 종료 요청 후 약 2초 만에 코드 1000으로 정상 종료됐고 클라이언트의 추가 종료 호출은 없었다.
+- **Concierge** — 두 차례 재검사에서 세션, 실시간 구독과 정상 종료, Dagster·예약·실패·자원·로그 화면, 호출과 타임라인, 모바일 화면 및 로그아웃 점검이 통과했다.
+
+## 소비자 병합과 검토
+
+[weather #382](https://github.com/digitie/kor-travel-weather/pull/382) · [geo #696](https://github.com/digitie/kor-travel-geo/pull/696) · [concierge #334](https://github.com/digitie/kor-travel-concierge/pull/334) · [map #1668](https://github.com/digitie/kor-travel-map/pull/1668) · [transport #408](https://github.com/digitie/kor-travel-transport/pull/408) · [pinvi #897](https://github.com/digitie/pinvi/pull/897) · [manager #717](https://github.com/digitie/kor-travel-docker-manager/pull/717)
+
+제품 변경과 배포 도구를 단계별로 두 명이 독립 검토했다. 첫 검토는 화면·세션·시험과 재시도 경계를, 두 번째 검토는 권한·배포·복구와 파일 무결성을 맡았다. 변경 후에는 지적된 경로를 다시 검토했다. Common #195 UI 시험 667건, CI 10건과 전체 범위 React Doctor 검사를 통과했다. [공식 제작 실행](https://github.com/digitie/kor-travel-common/actions/runs/49315139941)의 프런트 제작본을 로컬 제작본과 대조했다.
+
+| 소비자 | 병합 커밋 | PR 성공 검사 수 |
+|---|---|---:|
+| Geo | `91971ba` | 8 |
+| Weather | `e88ec2b` | 5 |
+| Concierge | `3612277` | 4 |
+| Transport | `8c3936c` | 11 |
+| Map | `63504fa` | 10 |
+| Pinvi | `5f12f00` | 23 |
+| Manager | `342f65b` | 6 |
+
+병합 커밋의 파일 트리와 검토한 PR의 트리가 일치했다. 성공 검사 수는 병합 후 다시 확인한 값이며 건너뛴 검사는 제외했다. Geo는 API·UI·코드 서버를 함께 교체했다. Weather와 Concierge는 UI만 교체했다. Concierge는 병합 커밋과 동일한 트리인 `acfd040`을 사용했다. 최초 실시간 화면 시험은 실패했고 이후 연속 2회 통과했다. 첫 실패 원인은 확정하지 못했다.
