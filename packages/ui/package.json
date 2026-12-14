@@ -219,6 +219,22 @@
     "./ops-ticket": {
       "types": "./dist/ops-ticket.d.ts",
       "import": "./dist/ops-ticket.js"
+    },
+    "./shared-fields": {
+      "types": "./dist/shared-fields.d.ts",
+      "import": "./dist/shared-fields.js"
+    },
+    "./filter-combobox": {
+      "types": "./dist/filter-combobox.d.ts",
+      "import": "./dist/filter-combobox.js"
+    },
+    "./pagination-bar": {
+      "types": "./dist/pagination-bar.d.ts",
+      "import": "./dist/pagination-bar.js"
+    },
+    "./chart-runtime": {
+      "types": "./dist/chart-runtime.d.ts",
+      "import": "./dist/chart-runtime.js"
     }
   },
   "dependencies": {
