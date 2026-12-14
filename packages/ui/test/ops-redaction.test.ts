@@ -4,7 +4,7 @@
 // 가림 규칙: Python 참조 구현과 같은 공용 벡터로 동등성을, 생성 상수와 정본 JSON으로 drift를 시험한다.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { OPS_REDACTION_RULES, isSensitiveKey, redactText, redactUrl, redactValue, toJsonValue } from "../src/ops-redaction";
+import { OPS_REDACTION_RULES, isSensitiveKey, redactObservation, redactText, redactUrl, redactValue, toJsonValue } from "../src/ops-redaction";
 import { readOpsRedactionRules, renderOpsRedaction } from "../scripts/gen-ops-redaction.mjs";
 
 type Vectors = { texts: { input: string; expected: string }[]; values: { input: unknown; expected: unknown }[] };
@@ -25,6 +25,16 @@ describe("가림 동등성(공용 벡터)", () => {
 });
 
 describe("가림 세부 동작", () => {
+  it("행에서도 잘못된 ID, 다른 키, 중첩 객체와 직렬화로 바뀐 ID는 예외가 아니다", () => {
+    const id = "00000a02-1234-4123-8123-abcdefabcdef";
+    const invalid = id.replace("4123", "5123");
+    const row = { request_id: invalid, ref: id, detail: [{ request_id: id }], pwd: id, message: "pwd=hidden" };
+    expect(redactObservation(row)).toEqual({ ok: true, value: redactValue(row) });
+    expect(redactObservation({ ...row, toJSON: () => ({ request_id: id }) }))
+      .toEqual({ ok: true, value: redactValue({ request_id: id }) });
+    expect(redactObservation({ request_id: "pwd=hidden" })).toEqual({ ok: true, value: { request_id: "pwd=[REDACTED]" } });
+  });
+
   it("키 정규화·계약 허용 키·정확 일치", () => {
     expect(isSensitiveKey("X-Api-Key")).toBe(true);
     expect(isSensitiveKey("open_signatures")).toBe(false);

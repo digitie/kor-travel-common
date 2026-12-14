@@ -222,6 +222,13 @@ class OpsPingMessage(_Model):
     id: str
 
 
+class OpsDisconnectMessage(_Model):
+    """요청을 보낸 연결만 정상 종료한다."""
+
+    type: Literal["disconnect"]
+    id: str = Field(min_length=1, pattern=r"\S")
+
+
 class OpsReplayInfo(_Model):
     purged_through: Seq
     max_events: int
@@ -237,6 +244,7 @@ class OpsHelloMessage(_Model):
     max_frame_bytes: int
     replay: OpsReplayInfo
     topics_allowed: list[str]
+    disconnect_supported: bool = False
 
 
 class OpsSubscribedItem(_Model):
@@ -1101,6 +1109,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsSubscribeMessage,
     OpsUnsubscribeMessage,
     OpsPingMessage,
+    OpsDisconnectMessage,
     OpsReplayInfo,
     OpsHelloMessage,
     OpsSubscribedItem,

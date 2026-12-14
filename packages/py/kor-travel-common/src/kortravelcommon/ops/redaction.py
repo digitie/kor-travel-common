@@ -21,16 +21,30 @@ from importlib import resources
 from typing import Any
 from urllib.parse import unquote_plus
 
+from .request_id import is_valid_request_id
+
 __all__ = [
     "Redactor",
     "default_redactor",
+    "is_observation_id",
     "load_rules",
+    "redact_observation",
     "redact_text",
     "redact_url",
     "redact_value",
 ]
 
+_ROW_ID = re.compile(r"[crl]_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
+_ID_FIELDS = frozenset({"ref", "log_id", "request_log_id", "call_id", "run_id", "request_id"})
 _TEMPLATE_GROUP = re.compile(r"\{([0-9])\}")
+
+
+def is_observation_id(field: str, value: object) -> bool:
+    """관측 행의 공개 ID 열과 값 형식을 함께 검사한다. 비밀값 검사는 별도로 적용한다."""
+    return field in _ID_FIELDS and isinstance(value, str) and (
+        is_valid_request_id(value)
+        or (field not in {"request_id", "run_id"} and _ROW_ID.fullmatch(value) is not None)
+    )
 
 
 @cache
@@ -302,10 +316,14 @@ class Redactor:
             text = self._relative_url.sub(self._relative_query, text)
         return self._redact_plain(text)
 
-    def _redact_plain(self, text: str) -> str:
+    def _redact_secrets(self, text: str) -> str:
         for pattern in self._values:
             if pattern.applies(text, text.lower()):
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
+        return text
+
+    def _redact_plain(self, text: str) -> str:
+        text = self._redact_secrets(text)
         for pattern in self._pii:
             if pattern.applies(text, text.lower()):
                 if pattern.skip_infra_ipv4:
@@ -317,6 +335,22 @@ class Redactor:
                 else:
                     text = pattern.regex.sub(pattern.replace, text)
         return text
+
+    def redact_observation(self, row: Mapping[str, Any]) -> dict[str, Any]:
+        """서버가 구성한 관측 행에만 쓴다. 최상위 식별자 속 숫자열은 전화번호가 아니다.
+
+        앱의 추가 키·값 가림은 그대로 적용한다. 메시지와 세부 JSON은 중첩된 키 이름과
+        무관하게 일반 가림을 거치므로 임의 입력을 이 함수에 직접 넘기지 않는다.
+        """
+        out: dict[str, Any] = {}
+        for key, value in row.items():
+            if value is not None and self.is_sensitive_key(key):
+                out[key] = self.replacement
+            elif is_observation_id(key, value):
+                out[key] = value if self._redact_secrets(value) == value else self.replacement
+            else:
+                out[key] = self.redact_value(value)
+        return out
 
     def redact_value(self, value: Any) -> Any:
         """JSON 호환 값을 재귀로 가린다. 비밀 키의 값(null 제외)은 통째로 치환한다."""
@@ -351,3 +385,8 @@ def redact_url(url: str) -> str:
 
 def redact_value(value: Any) -> Any:
     return default_redactor().redact_value(value)
+
+
+def redact_observation(row: Mapping[str, Any]) -> dict[str, Any]:
+    """신뢰하는 관측 행의 최상위 ID만 형식 검증 후 보존한다."""
+    return default_redactor().redact_observation(row)

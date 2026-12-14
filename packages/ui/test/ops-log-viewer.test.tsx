@@ -28,6 +28,18 @@ function setup(pages: Record<string, OpsPage<OpsLogRecord>> = { first: { items: 
 const messages = (container: HTMLElement) => [...container.querySelectorAll('[data-slot="ops-log-message"]')].map((n) => n.textContent);
 
 describe("LogExplorer", () => {
+  it("실시간 로그 JSON에서도 메시지는 가리고 행의 요청 ID만 보존한다", async () => {
+    const { container, feed } = setup();
+    await waitFor(() => expect(messages(container)).toEqual(["msg a", "msg b"]));
+    const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
+    act(() => feed.push(tail(log("live", { request_id, message: request_id }))));
+    fireEvent.click(await screen.findByRole("button", { name: "로그 live JSON 보기" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(JSON.parse(dialog.querySelector("pre")!.textContent!)).toMatchObject({
+      request_id, message: "00000a[REDACTED:pii]-8123-abcdefabcdef",
+    });
+  });
+
   it("첫 쪽을 읽고 수준은 레지스트리 배지, 요청 ID는 교차 링크, 안전하지 않은 주소는 텍스트", async () => {
     const { container, fetchPage } = setup({ first: { items: [log("a", { request_id: "req-1", run_id: "run-1", level: "WARNING" })], nextCursor: null } });
     await waitFor(() => expect(messages(container)).toEqual(["msg a"]));

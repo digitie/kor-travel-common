@@ -32,6 +32,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
   "key_substrings": [
     "password",
     "passwd",
+    "pwd",
     "secret",
     "token",
     "apikey",

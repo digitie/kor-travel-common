@@ -7,6 +7,14 @@ import { JsonModal, JsonViewer } from "../src/ops-json";
 afterEach(() => vi.restoreAllMocks());
 
 describe("JSON 보기", () => {
+  it("일반 JSON은 최상위 요청 ID도 가린다", () => {
+    const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
+    render(<JsonModal value={{ request_id, detail: { request_id }, pwd: request_id }} open onOpenChange={() => {}} />);
+    const text = screen.getByRole("dialog").querySelector("pre")!.textContent!;
+    const masked = "00000a[REDACTED:pii]-8123-abcdefabcdef";
+    expect(JSON.parse(text)).toEqual({ request_id: masked, detail: { request_id: masked }, pwd: "[REDACTED]" });
+  });
+
   it("JsonViewer는 HTML을 해석하지 않고 텍스트로 보인다", () => {
     const { container } = render(<JsonViewer value={{ message: "<img src=x onerror=alert(1)>" }} />);
     expect(container.querySelector("img")).toBeNull();
@@ -53,6 +61,26 @@ describe("JSON 보기", () => {
     expect(copied).not.toContain("serviceKey=abc");
     expect(JSON.parse(copied)).toEqual({ run_id: "r1", api_key: "[REDACTED]", error: "GET https://h.test/x?serviceKey=[REDACTED] failed", password: null });
     expect(screen.getByRole("status").textContent).toBe("복사됨");
+  });
+
+  it("값이 바뀌면 이전 복사 성공 표시와 늦게 도착한 결과를 버린다", async () => {
+    const pending = Promise.withResolvers<void>();
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockReturnValueOnce(pending.promise);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const modal = (value: string) => <JsonModal value={value} open onOpenChange={() => {}} />;
+    const { rerender } = render(modal("첫 기록"));
+    const copy = () => fireEvent.click(screen.getByRole("button", { name: "JSON 복사" }));
+    await act(async () => { copy(); });
+    expect(screen.getByRole("status")).toHaveTextContent("복사됨");
+    rerender(modal("두 번째 기록"));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    copy();
+    rerender(modal("세 번째 기록"));
+    await act(async () => { pending.resolve(); });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await act(async () => { copy(); });
+    expect(writeText).toHaveBeenLastCalledWith(JSON.stringify("세 번째 기록"));
+    expect(screen.getByRole("status")).toHaveTextContent("복사됨");
   });
 
   it("복사에 실패하면 인라인으로 알린다", async () => {

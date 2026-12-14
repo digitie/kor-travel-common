@@ -343,6 +343,10 @@
   ],
   "values": [
     {
+      "input": {"pwd": "hidden", "request_id": "00000a02-1234-4123-8123-abcdefabcdef"},
+      "expected": {"pwd": "[REDACTED]", "request_id": "00000a[REDACTED:pii]-8123-abcdefabcdef"}
+    },
+    {
       "input": {
         "authKey": "a",
         "cert_key": "b",
