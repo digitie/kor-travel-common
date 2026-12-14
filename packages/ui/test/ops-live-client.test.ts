@@ -278,6 +278,169 @@ describe("구독 거절·원장 구독 대기·원장 식별", () => {
   });
 });
 
+describe("정상 종료 협상", () => {
+  async function negotiated() {
+    const ctx = setup();
+    ctx.client.start();
+    await flush();
+    last().open();
+    last().receive({ ...hello(), disconnect_supported: true });
+    return ctx;
+  }
+
+  it("즉시 구독을 떼고 disconnect 한 번만 보낸다. 서버 종료 뒤 대기 타이머나 재연결은 없다", async () => {
+    const { client, events, resets, states } = await negotiated();
+    const ws = last();
+    const queued = ws.onmessage!;
+    client.stop();
+    client.stop();
+    expect(ws.sent.slice(1)).toEqual([{ type: "disconnect", id: "r2" }]);
+    expect(ws.closed).toBeNull();
+    expect(client.state).toBe("idle");
+    expect(ws.onmessage).toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
+    queued({ data: JSON.stringify(event("runs#1", "late", "140")) });
+    queued({ data: JSON.stringify({ type: "reset", sub_id: "runs#1", reason: "late" }) });
+    queued({ data: JSON.stringify({ type: "hb", delivered_through: { "runs#1": "150" } }) });
+    expect([events, resets, client.lastEventAt]).toEqual([[], [], null]);
+    await advance(1_499);
+    expect(ws.closed).toBeNull();
+    ws.serverClose(1000);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(120_000);
+    expect(ws.closed).toBeNull();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(states).toEqual(["connecting", "live", "idle"]);
+  });
+
+  it("재시작해도 이전 소켓만 1.5초 뒤 닫고 새 연결의 구독과 협상은 독립적이다", async () => {
+    const { client, events } = await negotiated();
+    const old = last();
+    const queued = old.onmessage!;
+    const lateClose = old.onclose!;
+    old.receive(event("runs#1", "before", "110"));
+    client.restart();
+    await flush();
+    const next = last();
+    next.open();
+    next.receive(hello());
+    expect(lastSubscribe(next)[0]!.since).toBe("110");
+    queued({ data: JSON.stringify({ ...hello("old"), disconnect_supported: true }) });
+    queued({ data: JSON.stringify(event("runs#3", "late", "150")) });
+    lateClose({ code: 4403 });
+    queued({ data: JSON.stringify({ type: "bye", code: 1000, reason: "client" }) });
+    await advance(1_499);
+    expect(old.closed).toBeNull();
+    await advance(1);
+    expect(old.closed).toEqual({ code: 1000, reason: "client" });
+    expect(next.closed).toBeNull();
+    expect(client.state).toBe("live");
+    next.receive(event("runs#3", "after", "120"));
+    expect(events).toEqual([["runs", "110", "before"], ["runs", "120", "after"]]);
+    client.stop();
+    expect(next.closed).toEqual({ code: 1000, reason: "client" });
+    expect(next.sent.map(frame => frame.type)).toEqual(["subscribe"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("종료 소켓의 늦은 hb는 새 연결의 활동 시각과 다음 재개 커서를 바꾸지 않는다", async () => {
+    const { client, events } = await negotiated();
+    const old = last();
+    const queued = old.onmessage!;
+    old.receive({ type: "hb", delivered_through: { "runs#1": "110" } });
+    client.restart();
+    await flush();
+    const next = last();
+    next.open();
+    next.receive(hello());
+    expect(lastSubscribe(next)[0]).toMatchObject({ sub_id: "runs#3", since: "110" });
+    next.receive({ type: "hb", delivered_through: { "runs#3": "120" } });
+    const at = client.lastEventAt;
+    await advance(500);
+    queued({ data: JSON.stringify({ type: "hb", delivered_through: { "runs#1": "900", "runs#3": "999" } }) });
+    old.serverClose(1000);
+    expect(client.lastEventAt).toBe(at);
+    expect(client.state).toBe("live");
+    expect(next.closed).toBeNull();
+    next.receive(event("runs#3", "current", "121"));
+    expect(events).toEqual([["runs", "121", "current"]]);
+    next.serverClose(4000);
+    await flush();
+    last().open();
+    last().receive(hello());
+    expect(lastSubscribe(last())[0]!.since).toBe("121");
+    client.stop();
+  });
+
+  it("연속 종료 중 한 소켓의 close는 다른 소켓의 대기를 취소하지 않는다", async () => {
+    const { client } = await negotiated();
+    const old = last();
+    client.restart();
+    await flush();
+    const next = last();
+    next.open();
+    next.receive({ ...hello(), disconnect_supported: true });
+    client.stop();
+    old.serverClose(4401);
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(1_500);
+    expect(old.closed).toBeNull();
+    expect(next.closed).toEqual({ code: 1000, reason: "client" });
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(client.state).toBe("idle");
+  });
+
+  it("전송이 실패하면 기다리지 않고 한 번만 닫는다", async () => {
+    const { client } = await negotiated();
+    const ws = last();
+    const close = vi.spyOn(ws, "close");
+    const send = vi.spyOn(ws, "send").mockImplementation(() => { throw new Error("전송 실패"); });
+    client.stop();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledWith(1000, "client");
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, false, "true", 1])("명시적 true가 아닌 hello(%s)는 바로 닫는다", async flag => {
+    const { client } = setup();
+    client.start();
+    await flush();
+    last().open();
+    last().receive({ ...hello(), disconnect_supported: flag });
+    last().receive({ ...hello(), disconnect_supported: true });
+    client.stop();
+    expect(last().sent.map(frame => frame.type)).toEqual(["subscribe"]);
+    expect(last().closed).toEqual({ code: 1000, reason: "client" });
+  });
+
+  it("첫 hello 전에는 이전 연결의 협상을 이어받지 않는다", async () => {
+    const { client } = await negotiated();
+    last().serverClose(4000);
+    await flush();
+    last().open();
+    client.stop();
+    expect(last().sent).toEqual([]);
+    expect(last().closed).toEqual({ code: 1000, reason: "client" });
+  });
+
+  it("지원 서버도 무응답이면 4000으로 즉시 닫고 권한 거절 뒤에는 재연결하지 않는다", async () => {
+    const { client } = await negotiated();
+    const old = last();
+    await advance(45_000);
+    expect(old.closed).toEqual({ code: 4000, reason: "stale" });
+    expect(old.sent.map(frame => frame.type)).toEqual(["subscribe"]);
+    last().open();
+    last().receive({ ...hello(), disconnect_supported: true });
+    last().serverClose(4403);
+    expect(client.state).toBe("unauthorized");
+    client.stop();
+    expect(last().sent.map(frame => frame.type)).toEqual(["subscribe"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("close code", () => {
   it("4401은 새 ticket으로 한 번만 즉시 다시 시도하고 다시 실패하면 unauthorized로 멈춘다", async () => {
     const { client } = setup();
@@ -476,7 +639,7 @@ describe("liveness·탭 숨김", () => {
     expect(lastSubscribe(last())[0]!.since).toBe("110");
   });
 
-  it("탭이 5분 숨겨지면 닫고, 다시 보이면 since로 재개한다", async () => {
+  it.each([false, true])("탭이 5분 숨겨지면 즉시 닫고, 다시 보이면 since로 재개한다(종료 지원 %s)", async supported => {
     const listeners = new Set<() => void>();
     const doc = {
       visibilityState: "visible",
@@ -484,7 +647,11 @@ describe("liveness·탭 숨김", () => {
       removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
     };
     const setVisibility = (value: string) => { doc.visibilityState = value; for (const fn of listeners) fn(); };
-    const { client } = await connected({ document: doc as OpsLiveDocument });
+    const { client } = setup({ document: doc as OpsLiveDocument });
+    client.start();
+    await flush();
+    last().open();
+    last().receive({ ...hello(), disconnect_supported: supported });
     last().receive(event("runs#1", "k1", "120"));
     setVisibility("hidden");
     await withHeartbeats(4 * 60_000);

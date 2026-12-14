@@ -123,6 +123,33 @@ async def test_invalid_disconnect_keeps_connection_open(fields) -> None:
     assert conn.close_code is ws.closed is None
 
 
+@pytest.mark.parametrize(("limits", "code"), [
+    ({"max_client_frame_bytes": 8}, 1009),
+    ({"rate_burst": 0, "rate_violations_to_close": 1}, 4429),
+])
+async def test_disconnect_obeys_reader_limits(monkeypatch, limits, code) -> None:
+    ws = FakeWS()
+    request = {"type": "websocket.receive", "text": '{"type":"disconnect","id":"end"}'}
+    receive = AsyncMock(side_effect=[request, {"type": "websocket.disconnect"}])
+    monkeypatch.setattr(ws, "receive", receive, raising=False)
+    conn = _conn(_hub(**limits), ws)
+    await conn.reader()
+    receive.assert_awaited_once()
+    await asyncio.wait_for(conn.writer(), timeout=1)
+    assert ws.sent[0]["type"] == "bye"
+    assert ws.sent[0]["code"] == ws.closed == code
+
+
+async def test_disconnect_failed_write_still_signals_done(monkeypatch) -> None:
+    ws = FakeWS()
+    conn = _conn(_hub(), ws)
+    monkeypatch.setattr(ws, "send_text", AsyncMock(side_effect=OSError))
+    await conn.handle('{"type":"disconnect","id":"end"}')
+    with pytest.raises(OSError):
+        await asyncio.wait_for(conn.writer(), timeout=1)
+    assert conn.done.is_set()
+
+
 def test_authenticated_disconnect_releases_only_requesting_connection(monkeypatch) -> None:
     hub = _hub(ticket_settle_seconds=0)
     # DB 경계만 대체하고 실제 ticket 검증·구독·writer·참조 해제를 거친다.
@@ -177,7 +204,12 @@ def test_authenticated_disconnect_releases_only_requesting_connection(monkeypatc
         assert not hub.tailer.active and hub.tailer._refs == 0
         assert not hub.closing
 
-        # 서명된 ticket이라도 현재 조회 권한을 잃었다면 제어 프레임도 처리하지 않는다.
+        # 재사용한 ticket과 회수된 조회 권한은 종료 요청으로도 우회할 수 없다.
+        monkeypatch.setattr(hub, "claim_nonce", AsyncMock(return_value=False))
+        with connect() as replayed:
+            replayed.send_json(request)
+            assert replayed.receive()["code"] == 4401
+        monkeypatch.setattr(hub, "claim_nonce", AsyncMock(return_value=True))
         hub.subject_scopes = lambda _: set()
         with connect() as denied:
             denied.send_json(request)
