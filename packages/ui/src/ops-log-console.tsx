@@ -44,7 +44,13 @@ function subscribe(callback: () => void) {
 const compact = () => Boolean(window.matchMedia?.(media).matches);
 const server = () => false;
 
-type State = { query: OpsLogQuery; previous: (string | undefined)[]; selected?: OpsLogRecord; lookup?: string };
+type State = {
+  query: OpsLogQuery;
+  previous: (string | undefined)[];
+  selected?: OpsLogRecord;
+  lookup?: string;
+  minHeight?: number;
+};
 function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
   const [result, receive] = React.useState<{
     load: typeof load;
@@ -154,6 +160,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   }));
   const { query, previous, selected, lookup } = state;
 
+  const root = React.useRef<HTMLElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const narrow = React.useSyncExternalStore(subscribe, compact, server);
   const result = useLogs(query, loadLogs);
@@ -167,7 +174,11 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
   const [opened, show] = React.useState(Boolean(lookup));
   function update(change: Partial<OpsLogQuery>) {
     show(false);
-    set({ query: { ...query, ...change, cursor: undefined }, previous: [] });
+    // 검색 중 목록이 짧아져도 문서 끝이 뷰포트 안으로 올라오지 않도록
+    // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
+    const bounds = "q" in change && window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
+    const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
+    set({ query: { ...query, ...change, cursor: undefined }, previous: [], minHeight });
   }
   function reset() {
     show(false);
@@ -197,7 +208,7 @@ export function OpsLogConsole({ loadLogs, loadTimeline, initialRequestId, reques
     />
   );
   return (
-    <section data-slot="ops-log-console" aria-label="로그·요청 타임라인">
+    <section ref={root} data-slot="ops-log-console" aria-label="로그·요청 타임라인" style={{ minHeight: state.minHeight }}>
       <div className="title between">
         <h2>로그·요청 타임라인</h2>
         <div className="line">

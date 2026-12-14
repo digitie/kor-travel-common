@@ -225,16 +225,23 @@ test.describe("로그 검색 중 터치 위치", () => {
       await page.evaluate(() => document.fonts.ready);
       await page.clock.pauseAt(new Date(now.getTime() + 60_000));
 
-      for (const width of [320, 390, 414, 768, 1440]) {
+      const views = [320, 390, 414, 768, 1440].map(width => ({ width, scrollY: 0 }));
+      views.push({ width: 390, scrollY: 100 });
+      for (const { width, scrollY } of views) {
         await page.setViewportSize({ width, height: 850 });
+        await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(9);
+        await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), scrollY);
+        expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
         const before = (await input.boundingBox())!;
+        expect(before.y).toBeGreaterThanOrEqual(0);
         const total = sources.getByRole("button").first().locator("span");
         if (example === "default") await expect(total).toHaveText("9");
         const tap = async () => {
+          expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+          expect(await input.boundingBox(), `${width}px 검색 입력 위치`).toEqual(before);
           await input.blur();
           await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
           await expect(input).toBeFocused();
-          expect(await input.boundingBox(), `${width}px 검색 입력 위치`).toEqual(before);
           await expect(sources.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
         };
         if (example === "no-counts") {
@@ -244,6 +251,7 @@ test.describe("로그 검색 중 터치 위치", () => {
         }
         await input.fill("주소");
         await expect(list).toHaveAttribute("aria-busy", "true");
+        await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(0);
         await tap();
         if (example === "long-counts") {
           await page.clock.runFor(300);
