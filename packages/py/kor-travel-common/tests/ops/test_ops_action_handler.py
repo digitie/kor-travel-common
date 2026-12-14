@@ -107,6 +107,16 @@ def test_status_owner_and_role_are_checked(api):
     assert client.get("/actions/" + KEY).status_code == 404
 
 
+def test_lost_lease_reads_winning_attempt_without_resubmission(api):
+    client, store, execute = api
+    store.complete.side_effect = LookupError("stale token")
+    store.get.return_value = record("unchanged")
+    response = client.post("/actions", json=BODY)
+    assert response.json()["data"]["result"] == "unchanged"
+    store.get.assert_awaited_once_with("operator", KEY)
+    execute.assert_awaited_once()
+
+
 def test_unknown_has_no_internal_error_and_is_stored(api):
     client, store, execute = api
     execute.side_effect = RuntimeError("private")
