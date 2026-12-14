@@ -26,6 +26,7 @@ from .request_id import is_valid_request_id
 __all__ = [
     "Redactor",
     "default_redactor",
+    "is_observation_id",
     "load_rules",
     "redact_observation",
     "redact_text",
@@ -36,6 +37,14 @@ __all__ = [
 _ROW_ID = re.compile(r"[crl]_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 _ID_FIELDS = frozenset({"ref", "log_id", "request_log_id", "call_id", "run_id", "request_id"})
 _TEMPLATE_GROUP = re.compile(r"\{([0-9])\}")
+
+
+def is_observation_id(field: str, value: object) -> bool:
+    """관측 행의 공개 ID 열과 값 형식을 함께 검사한다. 비밀값 검사는 별도로 적용한다."""
+    return field in _ID_FIELDS and isinstance(value, str) and (
+        is_valid_request_id(value)
+        or (field not in {"request_id", "run_id"} and _ROW_ID.fullmatch(value) is not None)
+    )
 
 
 @cache
@@ -337,10 +346,7 @@ class Redactor:
         for key, value in row.items():
             if value is not None and self.is_sensitive_key(key):
                 out[key] = self.replacement
-            elif key in _ID_FIELDS and isinstance(value, str) and (
-                is_valid_request_id(value)
-                or (key not in {"request_id", "run_id"} and _ROW_ID.fullmatch(value))
-            ):
+            elif is_observation_id(key, value):
                 out[key] = value if self._redact_secrets(value) == value else self.replacement
             else:
                 out[key] = self.redact_value(value)

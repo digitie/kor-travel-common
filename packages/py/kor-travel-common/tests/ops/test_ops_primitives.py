@@ -373,3 +373,16 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
     for guard in (Redactor(extra_key_exact=["request_id"]),
                   Redactor(extra_value_patterns=[("abcdef", "[MASK]")])):
         assert guard.redact_observation(row)["request_id"] == "[REDACTED]"
+
+
+def test_observation_id_checks_field_and_format_together() -> None:
+    from kortravelcommon.ops.redaction import is_observation_id
+
+    rid = "00000a02-1234-4123-8123-abcdefabcdef"
+    for prefix in ("r_", "l_", "c_"):
+        ref = prefix + rid.replace("-", "")
+        assert is_observation_id("ref", ref)
+        assert not is_observation_id("request_id", ref)
+        assert not is_observation_id("ref", ref + "x")
+    assert not is_observation_id("message", rid)
+    assert not is_observation_id("run_id", None)
