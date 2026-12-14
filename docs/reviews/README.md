@@ -20,6 +20,8 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-14 | 코드 FULL | [개별 호출의 오류 표시](adversarial/2026-12-14-ops-call-first-error.md), 7a2a3ab2 | A 계약 / B 렌더링 | GO |
+| 2026-12-14 | 문서 FULL | [공유 토큰 갱신 안내](adversarial/2026-12-14-shared-vendor.md) → [공유 토큰 절차 재검토](adversarial/2026-12-14-shared-vendor-post-fix.md), 6227e4d4 → 57681fb1 | A 원장 / B 재현성 | P2 수정 후 GO |
 | 2026-12-14 | 코드 FULL | [복사 설치 핀](adversarial/2026-12-14-local-pins.md), 1e89a18 | A 경로·정합성 / B 설치·회귀 | 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [원천 상태 확대](adversarial/2026-12-13-source-notice.md), 25516411 | A 호환성 / B 접근성 | GO |
 | 2026-12-13 | 코드 FULL | [운영 콘솔 개요](adversarial/2026-12-13-ops-dashboard.md), 5c793ee | A 탐색·접근성 / B 데이터·권한 | 수정 후 GO |
