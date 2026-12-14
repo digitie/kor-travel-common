@@ -19,6 +19,7 @@
     "THIRD_PARTY_NOTICES.md",
     "dependency-policy.json",
     "check-dependencies.mjs",
+    "consumer-checks.mjs",
     "SHADCN_LICENSE"
   ],
   "exports": {
@@ -199,6 +200,7 @@
       "types": "./dist/badge-variants.d.ts",
       "import": "./dist/badge-variants.js"
     },
+    "./consumer-checks": "./consumer-checks.mjs",
     "./check-dependencies.mjs": "./check-dependencies.mjs",
     "./collection-pipeline": {
       "types": "./dist/collection-pipeline.d.ts",
