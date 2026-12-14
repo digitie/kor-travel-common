@@ -1,14 +1,23 @@
 # 릴리스 Runbook (release)
 
-이 문서는 common 패키지(tokens·ui·py)와 규칙 문서 버전을 발행하는 절차 정본이다(브리프 D-11·D-18·D-31, ADR-005). 확정 task는 T-007(문서 초기판)이며, 절차 1회 완주 검증은 T-501, 첫 실행은 T-109(`tokens-v0.1.0`)다. 패키지 실물이 생기기 전까지 §3의 빌드 명령은 후보다. 마지막 갱신 2026-09-06.
+이 문서는 common 패키지(tokens·ui·toast·py)와 규칙 문서 버전을 발행하는 절차 정본이다(브리프 D-11·D-18·D-31, ADR-005). 확정 task는 T-007(문서 초기판)이며, 절차 1회 완주 검증은 T-501, 첫 실행은 T-109(`tokens-v0.1.0`)다. 패키지 실물이 생기기 전까지 §3의 빌드 명령은 후보다. 마지막 갱신 2026-12-14.
 
 버전 정책의 규범은 [versions](../standards/versions.md), 배포 채널 결정은 ADR-005([ADR 색인](../adr/README.md)), 소비자 쪽 절차는 [consumer adoption](consumer-adoption.md), 일반 작업 절차는 [agent workflow](agent-workflow.md)를 따른다. 명령은 bash 기준이며 Git Bash에서 동일하다.
+
+## 운영 콘솔 1.0.0 발행
+
+UI·Tokens·Toast 및 Python을 같은 전환 창에서 검증한다. 다음 절차는 이번 1.0.0에 적용한다. 아래 0.x 표와 예제는 이전 버전 계열을 위한 것이다.
+
+1. [소비자 연결 기록](../evidence/releases/ops-console-1.0-verification.md)에서 여섯 앱의 회귀·권한·계약 검사와 Manager 공용 호스트 검증을 대조한다. 기존 원장과 발송 주체를 유지한다. T-330 완료, 독립 리뷰와 최종 PR 병합을 확인한다.
+2. [제작 기록](../evidence/releases/ops-console-ui-1.0.0-catalog.md)에서 네 패키지의 소스와 해시를 확인한다. Python 제작 커밋과 프런트 제작 커밋의 Python 트리가 같아야 한다. 카탈로그 커밋은 정책 확인에 쓴다.
+3. 각 패키지의 제작 커밋에 표의 정식 annotated tag를 만든다. GitHub Releases에 패키지별 파일과 SHA256SUMS를 올린다. 원격 태그가 가리키는 커밋을 대조하고, 빈 디렉터리에 자산을 다시 받아 최초 제작본과 바이트 단위로 대조한다.
+4. 소비자는 [갱신 절차](../evidence/releases/frontend-artifact-update.md)에 따라 동일한 tarball을 vendor에 보관한다. 설치 잠금 파일의 경로와 무결성, 공유 앱과 별도 checkout을 대조한다. 최종 PR에 태그와 검증 결과, 적용 안내를 기록한다.
 
 ## 1. 버전 규칙(SemVer 0.x, D-31)
 
 | 항목 | 규칙 |
 |---|---|
-| 독립 버전 | tokens·ui·py는 각각 독립 버전. ui는 `@kor-travel/tokens`의 호환 minor 하나를 peer로 요구 |
+| 독립 버전 | tokens·ui·toast·py는 각각 독립 버전. ui는 `@kor-travel/tokens`의 호환 minor 하나를 peer로 요구 |
 | minor(0.N.0) | 파괴 허용. `-rc.N` → 소비자 PR 검증 → 정식. CHANGELOG `#### Breaking` + 이관 절 필수 |
 | patch(0.N.M) | 비파괴(additive)만. 토큰 값 조정·버그 수정·문서 |
 | 파괴 항목 | 토큰 이름/의미, `data-slot`/`data-testid`, prop 기본값, 정렬 모드(`manualSorting`), CSS 파일 경로, 공개 export 제거, py 공개 시그니처 |
@@ -22,6 +31,7 @@
 | 패키지 | 태그 | Release 자산 | 소비자 설치 형태 |
 |---|---|---|---|
 | tokens | `tokens-vX.Y.Z`(rc: `tokens-vX.Y.Z-rc.N`) | `kor-travel-tokens-X.Y.Z.tgz`, `SHA256SUMS` | tarball URL + lock `integrity` |
+| toast | `toast-vX.Y.Z` | `kor-travel-toast-X.Y.Z.tgz`, `SHA256SUMS` | 검증된 tarball과 lock 무결성 |
 | ui | `ui-vX.Y.Z` | `kor-travel-ui-X.Y.Z.tgz`, `SHA256SUMS` | tarball URL |
 | py | `py-vX.Y.Z` | `kor_travel_common-X.Y.Z-py3-none-any.whl`, `kor_travel_common-X.Y.Z.tar.gz`, `SHA256SUMS` | `git+https://github.com/digitie/kor-travel-common.git@py-vX.Y.Z#subdirectory=packages/py/kor-travel-common`(lock sha) 또는 wheel URL |
 | 재사용 워크플로 | T-010에서 확정(후보 `workflows-vX.Y.Z`); 전까지 SHA 참조 | 없음 | `uses: …@<tag|sha>` |
