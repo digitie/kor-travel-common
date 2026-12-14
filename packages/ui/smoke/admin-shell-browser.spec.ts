@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { captureLogSearchPosition, expectLogControls, expectMobileLogDetail } from "../src/ops-browser-test";
 import { expect, test } from "@playwright/test";
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
@@ -154,7 +155,7 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
     await expect(page.getByText("로그 상세 JSON")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     if (width < 1100) {
-      expect(await dialog.evaluate(fits)).toBeTruthy();
+      await expectMobileLogDetail(page);
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       await expect(row).toBeFocused();
@@ -185,12 +186,7 @@ for (const example of ["no-counts", "long-counts"]) {
     for (const width of [320, 390, 414, 768, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);
-      await expect(buttons).toHaveCount(5);
-      for (const control of [...await buttons.all(), search]) {
-        const box = await control.boundingBox();
-        expect(box?.width, `${width}px 클릭 너비`).toBeGreaterThanOrEqual(24);
-        expect(box?.height, `${width}px 클릭 높이`).toBeGreaterThanOrEqual(24);
-      }
+      await expectLogControls(page);
       const fits = (element: Element) => element.scrollWidth <= element.clientWidth + 1 &&
         element.scrollHeight <= element.clientHeight + 1;
       expect(await sources.evaluate(fits)).toBe(true);
@@ -230,18 +226,11 @@ test.describe("로그 검색 중 터치 위치", () => {
       for (const { width, scrollY } of views) {
         await page.setViewportSize({ width, height: 850 });
         await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(9);
-        await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), scrollY);
-        expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
-        const before = (await input.boundingBox())!;
-        expect(before.y).toBeGreaterThanOrEqual(0);
+        const stable = await captureLogSearchPosition(page, scrollY);
         const total = sources.getByRole("button").first().locator("span");
         if (example === "default") await expect(total).toHaveText("9");
         const tap = async () => {
-          expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
-          expect(await input.boundingBox(), `${width}px 검색 입력 위치`).toEqual(before);
-          await input.blur();
-          await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
-          await expect(input).toBeFocused();
+          await stable();
           await expect(sources.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
         };
         if (example === "no-counts") {

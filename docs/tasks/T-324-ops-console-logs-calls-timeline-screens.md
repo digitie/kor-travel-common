@@ -62,3 +62,17 @@ PR #120 본문과 [journal](../journal.md).
 ## rollback·release 차단 조건
 
 - 추가만 하는 변경. `git revert` 1회.
+
+## 소비자 적용 후속
+
+- Geo는 기존 API 호출 메뉴와 CallExplorer의 대상별 집계·인바운드 목록을 사용한다. Map과 같은 두 조회 계약을 따르고 앱마다 다른 원천·표본·권한 판정은 앱에 남긴다. 호출 원문과 URL을 노출하지 않는다.
+- 관리 화면 틀은 기존 공용 제목·연결 상태·오류 부품을 우선한다. 모바일 상단 바 배치, 재시도·리디렉션과 권한 정책은 각 앱이 관리한다.
+- Common 셸과 Geo가 중복 검사하던 검색 위치, 스크롤, 터치 영역, 상세 이동을 브라우저에서 재검증한다. 테스트 전용 코드는 운영 번들에 넣지 않는다.
+- Geo, Map, Manager가 각각 관리하는 프런트 산출물은 고정한 Common 카탈로그와 제작본으로 갱신한다. 설치 중인 패키지만 대상으로 하며 기본 동작은 변경 계획 확인이다. 앱에 없는 의존성이나 새 기능은 추가하지 않는다.
+
+### UI 0.2.24 사용법
+
+- 기존 `@kor-travel/ui/ops`의 `CallExplorer`에 `fetchOutbound`와 `fetchInbound`를 넘긴다. 집계와 요청 목록을 표시할 때 `@kor-travel/ui/ops-call-explorer.css`를 선택해 가져오면 좁은 본문에서 열 이름과 값을 세로로 배치한다. 가림·권한은 서버에서 처리한다.
+- 실시간 구독이 거절되면 `OpsLiveRejection`에 `error:`로 시작하는 분류 코드를 넘긴다. 재시도나 인증은 앱에서 수행한다.
+- Playwright를 이미 사용하는 앱은 시험에서만 `@kor-travel/ui/ops-browser-test`의 `expectLogControls`, `captureLogSearchPosition`, `expectMobileLogDetail`을 가져온다. 페이지 준비와 응답 지연 제어는 앱이 담당한다.
+- [프런트 산출물 갱신](../evidence/releases/frontend-artifact-update.md)은 기존 vendor 경로와 정책을 검증하고 변경 계획을 먼저 보여 준다.

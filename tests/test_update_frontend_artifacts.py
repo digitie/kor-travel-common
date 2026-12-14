@@ -1,0 +1,364 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""임시 소비자와 메모리에서 만든 npm 제작본으로 오프라인 갱신을 검증한다."""
+from __future__ import annotations
+
+import base64
+from contextlib import redirect_stderr, redirect_stdout
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import update_frontend_artifacts as updater  # noqa: E402
+
+HEAD, SOURCE, OLD = "a" * 40, "b" * 40, "c" * 40
+UI, TOKENS, TOAST = updater.UI, updater.TOKENS, updater.TOAST
+WORKFLOW = ".github/workflows/ci.yml"
+CI = f"""# {OLD}
+jobs:
+  policy:
+    uses: '{updater.GUARD}{OLD}' # {OLD}
+    with:
+      common-ref: "{OLD}"
+  unrelated:
+    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@{OLD}
+    with:
+      common-ref: {OLD}
+  script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: digitie/kor-travel-common
+          ref: {OLD}
+      - run: |
+          uses: {updater.GUARD}{OLD}
+          common-ref: {OLD}
+"""
+
+
+def write(path, obj):
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+
+
+def contents(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def bundle(package, extra=None):
+    data = io.BytesIO()
+    with tarfile.open(mode="w", fileobj=data) as archive:
+        for name in ["package/package.json"] + ([extra] if extra else []):
+            payload = json.dumps(package).encode()
+            member = tarfile.TarInfo(name)
+            member.size = len(payload)
+            archive.addfile(member, io.BytesIO(payload))
+    # 작업공간의 두 배치에서 같은 패키지를 재생성하므로 gzip 시각도 고정한다.
+    return gzip.compress(data.getvalue(), mtime=0)
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Windows 임시 폴더의 8.3 별칭도 갱신 도구와 같은 절대 경로로 비교한다.
+        root = Path(tmp.name).resolve(strict=True)
+        self.consumer = root / "consumer"
+        self.common = root / "common"
+        self.packs = root / "packs"
+        for folder in (self.consumer, self.common, self.packs):
+            folder.mkdir()
+        self.ci = self.consumer / WORKFLOW
+        self.ci.parent.mkdir(parents=True)
+        self.ci.write_bytes(CI.replace("\n", "\r\n").encode())
+        self.args = ["--common", str(self.common), "--catalog-sha", HEAD, "--packs", str(self.packs),
+                     "--consumer", str(self.consumer), "--frontend", "web"]
+        self.build()
+        mock = patch.object(updater, "git", side_effect=self.git)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def git(self, common, *args):
+        self.assertEqual(common, self.common)
+        if args == ("rev-parse", "HEAD"):
+            return HEAD.encode()
+        self.assertEqual(args, ("show", HEAD + ":frontend-artifacts.json"))
+        return self.committed
+
+    def build(self, workspace="", names=(TOKENS, UI, TOAST), nested=False, change=None, extra=None):
+        root = self.consumer / "web"
+        self.app = root / workspace
+        self.vendor = self.app / "vendor"
+        self.vendor.mkdir(parents=True, exist_ok=True)
+        self.lock = root / "package-lock.json"
+        self.manifest = self.app / "package.json"
+        self.ledger = self.app / "common-artifacts.json"
+        self.catalog = self.common / "frontend-artifacts.json"
+        self.pkg = {"name": "sample", "dependencies": {"other": "1.0.0"}, "devDependencies": {}}
+        modules = {"": {"name": "root"}, workspace: self.pkg,
+                   "node_modules/other": {"version": "1.0.0", "integrity": "그대로"}}
+        self.lock_obj = {"lockfileVersion": 3, "packages": modules}
+        sums, sris = [], []
+        for version, source in (("1.0.0", OLD), ("1.0.1", SOURCE)):
+            old = source == OLD
+            ledger = {"candidate": version, "sources": {"common": source, "kor-travel-toast": source},
+                      "packages": {"other": {"keep": old}}, "custom": old}
+            for name in (TOKENS, UI, TOAST):
+                meta = {"name": name, "version": version, "dependencies": {"other": "1.0.0"}}
+                if name == UI:
+                    meta["peerDependencies"] = {TOKENS: version, "react": "19.3.1"}
+                    if not old and change:
+                        change(meta)
+                data = bundle(meta, extra if name == UI and not old else None)
+                filename = name[1:].replace("/", "-") + "-" + version + ".tgz"
+                sri = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+                ledger["packages"][name] = {"filename": filename, "version": version, "integrity": sri}
+                if not old:
+                    (self.packs / filename).write_bytes(data)
+                    sums.append(hashlib.sha256(data).hexdigest() + "  ./" + filename)
+                    sris.append(filename + " " + sri)
+                elif name in names:
+                    dst = self.vendor / filename
+                    dst.write_bytes(data)
+                    section = "devDependencies" if name == TOAST else "dependencies"
+                    self.pkg[section][name] = "file:vendor/" + filename
+                    location = (workspace + "/" if nested else "") + "node_modules/" + name
+                    modules[location] = {**meta, "integrity": sri, "dev": name == TOAST,
+                                         "resolved": "file:" + dst.relative_to(root).as_posix()}
+            write(self.ledger if old else self.catalog, ledger)
+        self.committed = self.catalog.read_bytes()
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        for name, lines in (("SOURCE_SHA", [SOURCE]), ("SHA256SUMS", sums), ("SRI", sris)):
+            (self.packs / name).write_text("\n".join(lines) + "\n")
+
+    def invoke(self, *args, fail=False):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            code = updater.main(self.args + list(args))
+        self.assertEqual(code, int(fail), out.getvalue())
+        return out.getvalue()
+
+    def reject(self, *args):
+        before = contents(self.consumer.parent)
+        self.invoke(*args, "--apply", fail=True)
+        self.assertEqual(contents(self.consumer.parent), before)
+
+    def test_dry_run_apply_and_repeat(self):
+        before = contents(self.consumer)
+        self.assertIn("미리 보기", self.invoke())
+        self.assertEqual(contents(self.consumer), before)
+        self.invoke("--apply")
+        now = contents(self.consumer)
+        self.assertIn("변경 없음", self.invoke("--apply"))
+        self.assertEqual(contents(self.consumer), now)
+        ledger = json.loads(self.ledger.read_bytes())
+        self.assertTrue(ledger["custom"] and ledger["packages"]["other"]["keep"])
+        self.assertEqual(ledger["sources"]["common"], SOURCE)
+        self.assertEqual(self.ci.read_text(), CI)
+        lock = json.loads(self.lock.read_bytes())["packages"]
+        self.assertEqual(lock["node_modules/other"], self.lock_obj["packages"]["node_modules/other"])
+        self.assertEqual(lock["node_modules/" + UI]["peerDependencies"][TOKENS], "1.0.1")
+        self.assertEqual(json.loads(self.manifest.read_bytes()), lock[""])
+        for name in updater.NAMES:
+            artifact = ledger["packages"][name]
+            filename = artifact["filename"]
+            self.assertEqual((self.vendor / filename).read_bytes(), (self.packs / filename).read_bytes())
+            self.assertFalse((self.vendor / filename.replace("1.0.1", "1.0.0")).exists())
+            self.assertEqual(lock["node_modules/" + name]["integrity"], artifact["integrity"])
+            self.assertEqual(lock["node_modules/" + name]["resolved"], "file:vendor/" + filename)
+
+    def test_workspace_and_uninstalled_toast(self):
+        self.args.extend(["--workspace", "apps/map"])
+        for nested in (True, False):
+            with self.subTest(nested=nested):
+                self.build("apps/map", (UI, TOKENS), nested)
+                self.invoke("--apply")
+                lock = json.loads(self.lock.read_bytes())["packages"]
+                prefix = "apps/map/" if nested else ""
+                self.assertEqual(lock[prefix + "node_modules/" + UI]["resolved"],
+                                 "file:apps/map/vendor/kor-travel-ui-1.0.1.tgz")
+                self.assertEqual(lock[""], {"name": "root"})
+                self.assertNotIn(TOAST, self.manifest.read_text())
+                self.assertFalse(list(self.vendor.glob("*toast*")))
+                ledger = json.loads(self.ledger.read_bytes())
+                self.assertEqual(ledger["packages"][TOAST]["version"], "1.0.0")
+                self.assertEqual(ledger["sources"]["kor-travel-toast"], OLD)
+
+    def test_preserve_formatting_and_only_direct_tokens(self):
+        self.build("mobile", (TOKENS,))
+        self.args.extend(["--workspace", "mobile"])
+        self.pkg["custom"] = ["한글", "1.0.0", "기타"]
+        raw = json.dumps(self.pkg, separators=(",", ":")) + "\r\n"
+        self.manifest.write_bytes(raw.encode())
+        self.invoke("--apply")
+        self.assertEqual(self.manifest.read_bytes(),
+                         raw.replace("kor-travel-tokens-1.0.0", "kor-travel-tokens-1.0.1").encode())
+        self.assertEqual(len(list(self.vendor.iterdir())), 1)
+
+    def test_workflow_exact_pair(self):
+        self.invoke("--workflow", WORKFLOW, "--old-ref", OLD, "--apply")
+        expected = CI.replace(updater.GUARD + OLD, updater.GUARD + HEAD, 1).replace(
+            f'common-ref: "{OLD}"', f'common-ref: "{HEAD}"')
+        self.assertEqual(self.ci.read_bytes(), expected.replace("\n", "\r\n").encode())
+
+    def test_workflow_refusal_does_not_write(self):
+        self.reject("--old-ref", OLD)
+        self.reject("--workflow", WORKFLOW)
+        self.reject("--workflow", WORKFLOW, "--old-ref", OLD[:8])
+        self.reject("--workflow", WORKFLOW, "--old-ref", SOURCE)
+        self.reject("--workflow", "../ci.yml", "--old-ref", OLD)
+        self.ci.write_text(CI.replace("policy:", "policy: |"))
+        self.reject("--workflow", WORKFLOW, "--old-ref", OLD)
+        self.ci.write_text(CI.replace(f'"{OLD}"', f'"{SOURCE}"'))
+        self.reject("--workflow", WORKFLOW, "--old-ref", OLD)
+
+    def test_untrusted_catalog_and_digests(self):
+        self.reject("--catalog-sha", "main")
+        self.reject("--catalog-sha", OLD)
+        self.catalog.write_bytes(self.committed + b" ")
+        self.reject()
+        self.catalog.write_bytes(self.committed)
+        for name in ("SOURCE_SHA", "SHA256SUMS", "SRI", "kor-travel-toast-1.0.1.tgz"):
+            with self.subTest(name=name):
+                path = self.packs / name
+                original = path.read_bytes()
+                offset = original.index(b"sha512-") + 7 if name == "SRI" else 0
+                changed = b"1" if original[offset] == ord("0") else b"0"
+                path.write_bytes(original[:offset] + changed + original[offset+1:])
+                self.reject()
+                path.write_bytes(original)
+        bad = json.loads(self.committed)
+        bad["packages"][UI]["filename"] = "../outside.tgz"
+        write(self.catalog, bad)
+        self.committed = self.catalog.read_bytes()
+        self.reject()
+
+    def test_sha256_alone_cannot_authorize_substitution(self):
+        path = self.packs / "kor-travel-ui-1.0.1.tgz"
+        original = path.read_bytes()
+        path.write_bytes(original + b"extra")
+        sums = self.packs / "SHA256SUMS"
+        sums.write_text(sums.read_text().replace(hashlib.sha256(original).hexdigest(),
+                                                hashlib.sha256(path.read_bytes()).hexdigest()))
+        self.reject()
+
+    def test_duplicate_or_escaping_checksum_paths(self):
+        path = self.packs / "SHA256SUMS"
+        text = path.read_text()
+        path.write_text(text + text)
+        self.reject()
+        path.write_text(text.replace("./", "../"))
+        self.reject()
+
+    def test_tar_and_dependency_conflicts(self):
+        for change in (dict(scripts={"install": "허용하지 않음"}), dict(name=TOAST), dict(version="8.0.0"), dict(dependencies={"other": "2.0.0"}),
+                       dict(peerDependencies={TOKENS: "1.0.0", "react": "19.3.1"}),
+                       dict(peerDependencies={TOKENS: "1.0.1", "react": "^19"})):
+            with self.subTest(change=change):
+                self.build(change=lambda obj: obj.update(change))
+                self.reject()
+        self.build(extra="package/../other")
+        self.reject()
+
+    def test_unsafe_paths_and_conflicting_target(self):
+        self.reject("--frontend", "../web")
+        self.reject("--workspace", "/tmp")
+        self.reject("--workspace", "apps/../web")
+        self.pkg["dependencies"][UI] = "file:../vendor/kor-travel-ui-1.0.0.tgz"
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        self.reject()
+        self.build()
+        dst = self.vendor / "kor-travel-ui-1.0.1.tgz"
+        dst.write_bytes(b"unrelated")
+        self.reject()
+        dst.unlink()
+        dst.symlink_to(self.packs / dst.name)
+        self.reject()
+        dst.unlink()
+        self.vendor.rename(self.app / "saved")
+        self.vendor.symlink_to(self.app / "saved", target_is_directory=True)
+        self.reject()
+
+    def test_stale_lock_shared_pin_and_damaged_vendor(self):
+        entry = self.lock_obj["packages"]["node_modules/" + UI]
+        entry["resolved"] = "file:elsewhere/kor-travel-ui-1.0.0.tgz"
+        write(self.lock, self.lock_obj)
+        self.reject()
+        self.build()
+        self.lock_obj["packages"]["apps/other"] = {"dependencies": self.pkg["dependencies"]}
+        write(self.lock, self.lock_obj)
+        self.reject()
+        self.build()
+        (self.vendor / "kor-travel-toast-1.0.0.tgz").write_bytes(b"incomplete")
+        self.reject()
+
+    def test_rollback_preserves_concurrent_edits_and_restores_safe_files(self):
+        replace = updater.replace
+        expected = contents(self.consumer)
+        recreated = self.vendor / "kor-travel-tokens-1.0.0.tgz"
+        added = self.vendor / "kor-travel-toast-1.0.1.tgz"
+        edits = {self.manifest: b"edited", added: b"changed", recreated: b"recreated"}
+
+        def fail_last_delete(path, data):
+            if path.name == "kor-travel-toast-1.0.0.tgz" and data is None:
+                self.assertFalse(recreated.exists())
+                self.assertTrue(added.is_file())
+                for target, content in edits.items():
+                    target.write_bytes(content)
+                raise OSError("마지막 삭제 실패")
+            replace(path, data)
+
+        err = io.StringIO()
+        with patch.object(updater, "replace", side_effect=fail_last_delete), \
+                redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(updater.main(self.args + ["--apply"]), 1)
+        expected.update({path.relative_to(self.consumer): data for path, data in edits.items()})
+        self.assertEqual(contents(self.consumer), expected)
+        self.assertIn("마지막 삭제 실패", err.getvalue())
+        self.assertIn("복구 충돌", err.getvalue())
+        for path in edits:
+            self.assertIn(str(path), err.getvalue())
+
+    def test_rollback_io_error_does_not_hide_original_or_stop_other_restores(self):
+        replace = updater.replace
+        expected = contents(self.consumer)
+        blocked = self.vendor / "kor-travel-ui-1.0.1.tgz"
+
+        def fail_twice(path, data):
+            if path == self.lock:
+                raise OSError("최초 쓰기 실패")
+            if path == blocked and data is None:
+                raise PermissionError("복구 중 삭제 거부")
+            replace(path, data)
+
+        with patch.object(updater, "replace", side_effect=fail_twice):
+            report = self.invoke("--apply", fail=True)
+        self.assertIn("최초 쓰기 실패", report)
+        self.assertIn("복구 중 삭제 거부", report)
+        expected[blocked.relative_to(self.consumer)] = (self.packs / blocked.name).read_bytes()
+        self.assertEqual(contents(self.consumer), expected)
+
+    def test_rolls_back_on_write_failure(self):
+        replace = updater.replace
+
+        def fail_lock(path, data):
+            if path == self.lock:
+                raise OSError("쓰기 실패")
+            replace(path, data)
+
+        with patch.object(updater, "replace", side_effect=fail_lock):
+            self.reject()
+
+
+if __name__ == "__main__":
+    unittest.main()
