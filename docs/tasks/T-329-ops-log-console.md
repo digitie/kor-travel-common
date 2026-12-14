@@ -20,3 +20,10 @@
 - `loadLogs(query, signal)`은 원천(all 포함)과 기간(minutes), 선택적인 최소 수준·검색·커서, page_size를 받아 `OpsEnvelope<OpsConsoleLogs>`를 반환한다. 원천별 counts와 page.total은 실제 집계가 있을 때만 준다. 이전·다음은 커서를 사용한다.
 - `loadTimeline(requestId, signal)`은 `OpsEnvelope<OpsConsoleTimeline>`을 반환한다. 부분 실패는 meta.sources에 표시한다. HTTP 기록이 하나로 확정될 때만 http를 넣는다. 두 함수는 안정된 참조로 전달하고 사용자·권한이 바뀌면 컴포넌트를 새로 마운트한다. 불필요한 상세는 서버에서 제외한다.
 - 요청 ID는 initialRequestId 또는 검색창에 UUID v4·v7 또는 ULID를 넣고 Enter로 연다. 별도 실시간 구독이 필요한 기존 소비자는 LogExplorer를 그대로 사용할 수 있다.
+
+## 원천 버튼과 검색 입력의 클릭 영역
+
+Weather #376 운영 검증에서 집계가 없을 때 320·390·414px 화면의 두 글자 원천 버튼은 22×46px, 검색 입력은 높이 23px였다. 768·1440px에서도 입력 높이가 20px였다.
+
+- 다섯 화면 너비에서 실제 원천 버튼과 검색 입력의 너비·높이를 각각 24 CSS px 이상으로 확보한다.
+- 집계가 없거나 자릿수가 긴 경우에도 이름과 건수가 잘리지 않고, 화면 가로 넘침 없이 각 버튼과 입력을 직접 조작할 수 있어야 한다.
