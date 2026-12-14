@@ -67,7 +67,8 @@ class UpdateTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        # Windows 임시 폴더의 8.3 별칭도 갱신 도구와 같은 절대 경로로 비교한다.
+        root = Path(tmp.name).resolve(strict=True)
         self.consumer = root / "consumer"
         self.common = root / "common"
         self.packs = root / "packs"
