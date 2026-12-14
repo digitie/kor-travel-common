@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import type { OpsEnvelope, OpsLivePollData, OpsLiveTicket, OpsCallRecord, OpsInboundRequestRecord, OpsOutboundCallsData } from "./ops-contract.js";
+import type { OpsCapabilities, OpsEnvelope, OpsLivePollData, OpsLiveTicket, OpsCallRecord, OpsInboundRequestRecord, OpsOutboundCallsData } from "./ops-contract.js";
 import type { OpsConsoleLogs, OpsConsoleTimeline, OpsLogConsoleProps } from "./ops-log-console-model.js";
 import { createOpsCallAdapter } from "./ops-call-adapter.js";
 import { isOpsAccessDenied } from "./ops-live-client.js";
@@ -62,4 +62,10 @@ export function createOpsLiveReaders(get: OpsGet, request: (path: string, init: 
     return result.data;
   }
   return { getTicket, poll };
+}
+
+/** 권한 순서만 바뀌면 같은 화면을 유지하고, 동작 회수 시에는 열린 확인창도 폐기한다. */
+export function opsCapabilitiesKey(data: OpsCapabilities | null | undefined): string {
+  return JSON.stringify([data?.capabilities, data?.topics, data?.actions]
+    .map(values => [...new Set(values ?? [])].sort()));
 }
