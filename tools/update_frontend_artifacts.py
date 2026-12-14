@@ -307,7 +307,7 @@ def checkout(data, job, old, new):
         blocks[i] = block.replace(ref, "          ref: " + new, 1)
     require(len(matches) == 1, "선택한 작업에 Common checkout 한 개가 필요합니다")
     updated = "".join(blocks)
-    require(not any(old in line for line in updated.splitlines() if not line.lstrip().startswith("#")),
+    require(old == new or not any(old in line for line in updated.splitlines() if not line.lstrip().startswith("#")),
             "선택한 작업에 이전 SHA가 남습니다. 별도 검증식도 확인하세요")
     return ("".join(lines[:start]) + updated + "".join(lines[end:])).encode()
 

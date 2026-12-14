@@ -344,6 +344,9 @@ class UpdateTests(unittest.TestCase):
         self.assertIn("ref: " + OLD, self.ci.read_text().split("  another:")[1])
         self.assertEqual(self.ci.read_text().count(HEAD), 3)
 
+        self.args[-1] = HEAD
+        self.assertIn("변경 없음", self.invoke("--checkout-job", "backend", "--apply"))
+
     def test_workflow_exact_pair(self):
         self.invoke("--workflow", WORKFLOW, "--old-ref", OLD, "--apply")
         expected = CI.replace(updater.GUARD + OLD, updater.GUARD + HEAD, 1).replace(
