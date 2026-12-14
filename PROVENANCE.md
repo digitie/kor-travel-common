@@ -1,6 +1,6 @@
 # PROVENANCE
 
-이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-09-07.
+이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-14.
 
 ## 규칙
 
@@ -20,6 +20,10 @@
 | PV-094 | `packages/py/kor-travel-common/src/kortravelcommon/ops/failure_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 실패 서명 잠금과 확인·음소거 동작을 공용 원장 상태 제약에 맞게 변경(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-050 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_query.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_logs.py` | GPL-3.0-only | 원천·가림 주입과 한도·집계 선택(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
 | PV-051 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_models.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_models.py` | GPL-3.0-only | 선택적 목록·타임라인 응답 분리(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
+| PV-052 | `packages/ui/src/shared-fields.tsx` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-admin/frontend/src/components/ui` | GPL-3.0-or-later | 폼 4개 파일의 라벨·도움말·오류 연결을 통합하고 입력과 메시지 슬롯을 주입(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-053 | `packages/ui/src/pagination-bar.tsx` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-admin/frontend/src/components/pagination-bar.tsx` | GPL-3.0-or-later | 커서·오프셋 이동과 로딩을 통합하고 버튼과 표시 규칙을 주입(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-054 | `packages/ui/src/filter-combobox.tsx` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-admin/frontend/src/components/multi-filter-combobox.tsx` | GPL-3.0-or-later | 직접 입력과 목록 선택이 검색·키보드 이동·포커스 처리를 공유하도록 분리(2026-12-14) | [T-330](docs/tasks/T-330-shared-defaults.md) |
+| PV-055 | `packages/ui/src/chart-runtime.tsx` | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-admin/frontend/components/evilcharts` | GPL-3.0-or-later AND MIT (EvilCharts 파생) | 차트 3개 파일의 색상·범례·선택과 자원 정리를 통합하고 렌더러를 주입(2026-12-14) | [MIT 고지](packages/ui/THIRD_PARTY_NOTICES.md) |
 | PV-018 | `packages/ui/src/map-controls.tsx` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 필터·탭·상세 작업면을 공용 API로 추출(2026-10-24) | [계약·세 소비자 채택](docs/standards/map-controls.md) |
 | PV-019 | `packages/ui/map-controls.css` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 작업면과 button·tabs·native-select 치수를 공용 범위로 구성(2026-10-24) | [계약·검증](docs/standards/map-controls.md) |
 | PV-001 | `tools/validate_plan.py` | canview | `1f93b8adb34a48537db69b950c8a99ce89859760` | `tools/validate_plan.py` | GPL-3.0(원문, 버전 미지정) → common `GPL-3.0-or-later`(권리자 동일) | docstring 1줄("G0–G6 통과" → "gate 통과"), 파서·규칙 무변경 (2026-09-06) | `docs/survey/cross/canview-structure-checklist.md` §1.2 |
@@ -93,3 +97,8 @@ PV-018·PV-019의 원천 헤더를 보존한 채 common 고유의 opt-in 높이 
 ### 2026-11-11 공통 CSS 빌드 산출물
 
 사용자 승인으로 vendor의 고정 Lightning CSS tarball을 root·웹·모바일에서 같은 빌드 의존성으로 사용한다. 상류 원본 source 1d680fa14e9a089c92dc0929f869d6757ae91c30, fix.4 수정 1e94372a6da4a55eac4a6dc3ff9cdeec103e8ac1 및 serde-content 수정 67fe4a9c5b4595433a731b70dbe31412721bea8c를 [vendor provenance](vendor/lightningcss-provenance-fix4.json)와 [고지/소스 위치](vendor/README.md)에 보존한다. tarball bytes를 변경하지 않으며 common 소스 이식 행으로 등록하지 않는다.
+
+### 2026-12-14 폼·페이지 이동·검색·차트 이식
+
+- PV-052의 원천은 Map `ui/`의 `form-field-shared.ts`, `form-field-input.tsx`, `form-select.tsx`, `form-textarea.tsx`다. PV-053의 비활성 사유와 포커스 유지, PV-054의 직접 입력과 후보 이동도 같은 Map 커밋을 기준으로 한다.
+- PV-055의 원천은 Weather `components/evilcharts/`의 `charts/echarts-line-chart.tsx`, `ui/echarts-chart.tsx`, `ui/echarts-legend.tsx`다. 세 파일의 SHA-256을 [Weather 원장](https://github.com/digitie/kor-travel-weather/blob/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/vendor/evilcharts-echarts.json)의 설치본과 대조했다. [EvilCharts](https://github.com/legions-developer/evilcharts)의 MIT 고지는 소스와 [UI 패키지 고지](packages/ui/THIRD_PARTY_NOTICES.md)에 보존한다. Apache ECharts 엔진은 소비자가 제공한다.
