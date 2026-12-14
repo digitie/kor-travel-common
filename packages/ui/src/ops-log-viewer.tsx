@@ -88,6 +88,7 @@ const COLUMNS: ColumnDef<OpsLogRecord>[] = [
  */
 type LiveState = {
   gen: number;
+  filterKey: string | null;
   phase: "loading" | "ready";
   liveCursor: string | null;
   ids: ReadonlySet<string>;
@@ -104,7 +105,7 @@ type LiveState = {
 const NO_IDS: ReadonlySet<string> = new Set();
 
 const emptyLive = (gen: number): LiveState => ({
-  gen, phase: "loading", liveCursor: null, ids: NO_IDS, rows: [], pending: [], loading: [], droppedLoading: [], droppedExtra: 0, omitted: 0,
+  gen, filterKey: null, phase: "loading", liveCursor: null, ids: NO_IDS, rows: [], pending: [], loading: [], droppedLoading: [], droppedExtra: 0, omitted: 0,
 });
 
 /** 스냅샷에 이미 든 줄인가: seq를 비교할 수 있으면 `seq ≤ liveCursor`, 아니면 스냅샷 `log_id`. */
@@ -135,6 +136,7 @@ function capLive(state: LiveState, max: number, paused: boolean): LiveState {
 }
 
 type LogTailOptions = {
+  filterKey: string;
   live: OpsLogLiveFeed | undefined;
   max: number;
   onSnapshot: LogExplorerProps["onSnapshot"];
@@ -148,66 +150,109 @@ type LogTail = {
   onLoaded: (loaded: OpsPageLoaded<OpsLogRecord>) => void;
 };
 
+const LOG_FRAME_MS = 100;
+
+function appendLine(prev: LiveState, line: OpsLiveLogLine, max: number, paused: boolean): LiveState {
+  const id = line.record.log_id;
+  if (prev.rows.some((row) => row.log_id === id) || prev.pending.some((row) => row.log_id === id)
+    || prev.loading.some((item) => item.record.log_id === id)) return prev;
+  if (prev.phase === "loading") {
+    const next = [line, ...prev.loading];
+    if (next.length <= max) return { ...prev, loading: next };
+    const dropped = [...prev.droppedLoading, ...next.slice(max).map((item) => ({ seq: item.seq, id: item.record.log_id }))];
+    const extra = Math.max(0, dropped.length - max);
+    return { ...prev, loading: next.slice(0, max), droppedLoading: extra ? dropped.slice(extra) : dropped,
+      droppedExtra: prev.droppedExtra + extra };
+  }
+  if (coveredBySnapshot(line.seq, id, prev.liveCursor, prev.ids)) return prev;
+  return capLive(paused ? { ...prev, pending: [line.record, ...prev.pending] } : { ...prev, rows: [line.record, ...prev.rows] },
+    max, paused);
+}
+
 /** 실시간 tail 상태. 스냅샷 응답 콜백(`onLoaded`)에서 스냅샷 경계를 세우고 읽는 중에 모은 줄을 합친다. */
-function useLogTail(list: OpsCursorListState<OpsLogRecord, OpsLogFilters>, { live, max, onSnapshot }: LogTailOptions): LogTail {
-  const [paused, setPaused] = React.useState(false);
-  const [store, setLive] = React.useState<LiveState>(() => emptyLive(0));
-  // 커밋된 스냅샷(generation)과 다른 상태는 보이지 않는다(새 스냅샷은 빈 실시간 줄에서 시작한다).
-  const liveNow = store.gen === list.generation ? store : emptyLive(list.generation);
+function useLogTail(list: OpsCursorListState<OpsLogRecord, OpsLogFilters>, { live, max, onSnapshot, filterKey }: LogTailOptions): LogTail {
+  const [shown, setShown] = React.useState(() => ({ feed: live, paused: false, state: emptyLive(0) }));
+  // 수신 즉시 중복과 보존 상한을 적용한다. 타이머가 지연돼도 별도 이벤트 큐는 쌓이지 않는다.
+  const latest = React.useRef(shown);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function cancelFrame() {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  }
+
+  function publishFrame() {
+    const frame = latest.current;
+    setShown(frame);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (latest.current !== frame && frame.state.gen === list.currentRequest().generation) publishFrame();
+    }, LOG_FRAME_MS);
+  }
 
   const accept = React.useEffectEvent((line: OpsLiveLogLine) => {
-    // 진행 중인 요청을 렌더와 무관하게 읽는다 — 첫 쪽·필터·generation 모두 그 요청 기준이다.
+    if (latest.current.feed !== live) return;
     const request = list.currentRequest();
     if (request.cursor !== null || !request.filters || !matchesLogFilters(line.record, request.filters)) return;
-    const id = line.record.log_id;
-    setLive((prevStore) => {
-      const prev = prevStore.gen === request.generation ? prevStore : emptyLive(request.generation);
-      if (prev.rows.some((row) => row.log_id === id) || prev.pending.some((row) => row.log_id === id)
-        || prev.loading.some((item) => item.record.log_id === id)) return prevStore;
-      if (prev.phase === "loading") {
-        const next = [line, ...prev.loading];
-        if (next.length <= max) return { ...prev, loading: next };
-        const dropped = [...prev.droppedLoading, ...next.slice(max).map((item) => ({ seq: item.seq, id: item.record.log_id }))];
-        const extra = Math.max(0, dropped.length - max);
-        return { ...prev, loading: next.slice(0, max), droppedLoading: extra ? dropped.slice(extra) : dropped,
-          droppedExtra: prev.droppedExtra + extra };
-      }
-      if (coveredBySnapshot(line.seq, id, prev.liveCursor, prev.ids)) return prevStore;
-      return capLive(paused ? { ...prev, pending: [line.record, ...prev.pending] } : { ...prev, rows: [line.record, ...prev.rows] },
-        max, paused);
-    });
+    const { state, paused } = latest.current;
+    const prev = state.gen === request.generation ? state : emptyLive(request.generation);
+    const next = appendLine(prev, line, max, paused);
+    if (next === prev) return;
+    latest.current = { feed: live, paused, state: next };
+    // 첫 줄은 바로 표시한다. 조회 중인 줄은 스냅샷과 합칠 때만 화면에 반영한다.
+    if (next.phase === "ready" && timer.current === null) publishFrame();
   });
-  React.useEffect(() => live?.subscribe((line) => accept(line)), [live]);
 
-  // 스냅샷 응답 직후(커밋 전): 경계를 세우고, 읽는 중에 모은 줄 가운데 스냅샷에 없는 줄만 남긴다.
-  // 모은 줄은 그 뒤에 온 줄보다 오래됐다.
+  React.useEffect(() => {
+    if (latest.current.feed !== live) {
+      // 공급원만 교체한 경우 현재 목록의 중복 판정 기준만 유지한다.
+      const { gen, phase, liveCursor, ids, filterKey } = latest.current.state;
+      latest.current = { feed: live, paused: false, state: { ...emptyLive(gen), phase, liveCursor, ids, filterKey } };
+      setShown(latest.current);
+    }
+    let active = true;
+    const unsubscribe = live?.subscribe((line) => { if (active) accept(line); });
+    return () => {
+      active = false;
+      cancelFrame();
+      unsubscribe?.();
+    };
+  }, [live]);
+
+  // 스냅샷 응답 직후(커밋 전) 경계를 세운다. 이전 타이머가 새 첫 줄의 표시를 늦추지 않게 한다.
   const onLoaded = ({ page, cursor, generation }: OpsPageLoaded<OpsLogRecord>) => {
     if (cursor !== null) return;
+    cancelFrame();
     const ids: ReadonlySet<string> = new Set(page.items.map((row) => row.log_id));
     const liveCursor = page.liveCursor ?? null;
-    setLive((prevStore) => {
-      const prev = prevStore.gen === generation ? prevStore : emptyLive(generation);
-      const fresh = prev.loading.filter(({ record, seq }) => !coveredBySnapshot(seq, record.log_id, liveCursor, ids)).map(({ record }) => record);
-      const lost = prev.droppedLoading.filter(({ seq, id }) => !coveredBySnapshot(seq, id, liveCursor, ids)).length;
-      const ready: LiveState = {
-        ...prev, phase: "ready", liveCursor, ids, loading: [], droppedLoading: [], droppedExtra: 0,
-        omitted: prev.omitted + lost + prev.droppedExtra,
-        ...(paused ? { pending: [...prev.pending, ...fresh] } : { rows: [...prev.rows, ...fresh] }),
-      };
-      return capLive(ready, max, paused);
-    });
+    const { state, paused } = latest.current;
+    const prev = state.gen === generation ? state : emptyLive(generation);
+    const fresh = prev.loading.filter(({ record, seq }) => !coveredBySnapshot(seq, record.log_id, liveCursor, ids)).map(({ record }) => record);
+    const lost = prev.droppedLoading.filter(({ seq, id }) => !coveredBySnapshot(seq, id, liveCursor, ids)).length;
+    const ready: LiveState = {
+      ...prev, phase: "ready", filterKey, liveCursor, ids, loading: [], droppedLoading: [], droppedExtra: 0,
+      omitted: prev.omitted + lost + prev.droppedExtra,
+      ...(paused ? { pending: [...prev.pending, ...fresh] } : { rows: [...prev.rows, ...fresh] }),
+    };
+    latest.current = { feed: live, paused, state: capLive(ready, max, paused) };
+    setShown(latest.current);
     onSnapshot?.({ filters: list.currentRequest().filters ?? { source: "system" }, liveCursor, ledgerId: page.ledgerId ?? null });
   };
 
-  const resume = () => {
-    setPaused(false);
-    setLive((prevStore) => {
-      if (prevStore.gen !== list.currentRequest().generation) return prevStore;
-      return capLive({ ...prevStore, rows: [...prevStore.pending, ...prevStore.rows], pending: [] }, max, false);
-    });
+  // 클릭 전까지 받은 줄은 즉시 확정한다. 재개할 때는 아직 화면에 세지 않은 대기 줄도 함께 옮긴다.
+  const changePause = (paused: boolean) => {
+    cancelFrame();
+    const { generation } = list.currentRequest();
+    const prev = latest.current.state.gen === generation ? latest.current.state : emptyLive(generation);
+    const state = paused ? prev : capLive({ ...prev, rows: [...prev.pending, ...prev.rows], pending: [] }, max, false);
+    latest.current = { feed: live, paused, state };
+    setShown(latest.current);
   };
 
-  return { paused, pause: () => setPaused(true), resume, live: liveNow, onLoaded };
+  // 필터가 바뀐 첫 렌더에서는 아직 이전 조회의 generation일 수 있다.
+  const liveNow = shown.feed === live && shown.state.gen === list.generation && shown.state.filterKey === filterKey && list.cursor === null
+    ? shown.state : emptyLive(list.generation);
+  return { paused: shown.feed === live && shown.paused, pause: () => changePause(true), resume: () => changePause(false), live: liveNow, onLoaded };
 }
 
 function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): React.ReactNode {
@@ -319,10 +364,11 @@ export function LogExplorer({ fetchPage, sources = OPS_LOG_SOURCES, filters: con
   const effective = useEffectiveLogFilters(filters, searchDebounceMs);
   const max = Math.max(1, maxLiveRows);
   // onLoaded는 응답 뒤(렌더가 끝난 뒤)에만 불려 아래 `tail`을 읽는다. hook이 마지막 렌더의 콜백을 부른다.
+  const filterKey = JSON.stringify(effective);
   const list = useOpsCursorList(fetchPage, effective, {
-    filterKey: JSON.stringify(effective), pageSize, refreshKey, onLoaded: (loaded) => tail.onLoaded(loaded),
+    filterKey, pageSize, refreshKey, onLoaded: (loaded) => tail.onLoaded(loaded),
   });
-  const tail = useLogTail(list, { live, max, onSnapshot });
+  const tail = useLogTail(list, { live, max, onSnapshot, filterKey });
   const onFirstPage = list.cursor === null;
   const rows = React.useMemo(() => (tail.live.rows.length ? [...tail.live.rows, ...list.items] : [...list.items]), [tail.live.rows, list.items]);
   const links = { requestHref, runHref };

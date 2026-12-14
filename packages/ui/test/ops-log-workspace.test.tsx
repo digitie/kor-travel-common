@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { Profiler } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpsLogRecord } from "../src/ops-contract";
@@ -53,13 +54,13 @@ async function advance(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 }
 
-async function openLive(poll?: OpsLiveConnection["poll"]) {
+async function openLive(poll?: OpsLiveConnection["poll"], onRender = () => {}) {
   const fetchPage = vi.fn<LogExplorerProps["fetchPage"]>().mockResolvedValue(page());
   const live = {
     fetchPage, url: poll ? null : "wss://api.test/ops/live", getTicket: async () => "kt1.a.b", poll: poll ?? vi.fn(),
   };
-  render(<OpsLogWorkspace live={live} loadTimeline={vi.fn()}
-    loadLogs={async () => ({ data: { items: [], first_cursor: "first" }, meta: { request_id: "r", duration_ms: 1 } })} />);
+  render(<Profiler id="workspace" onRender={onRender}><OpsLogWorkspace live={live} loadTimeline={vi.fn()}
+    loadLogs={async () => ({ data: { items: [], first_cursor: "first" }, meta: { request_id: "r", duration_ms: 1 } })} /></Profiler>);
   expect(fetchPage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "실시간 로그 보기" }));
   await advance(0);
@@ -131,7 +132,9 @@ describe("저장 로그와 실시간 로그 전환", () => {
     const { ws, sub } = current();
     act(() => ws.receive(event(sub.sub_id, "11", "추가 행")));
     expect(messages()).toEqual(["추가 행", "기준 행"]);
+    act(() => ws.receive(event(sub.sub_id, "12", "표시 전 행")));
     act(() => ws.onclose?.({ code: 4403 }));
+    await advance(200);
     expect(messages()).toEqual([]);
     expect(document.body.textContent).not.toMatch(/추가 행|기준 행/);
   });
@@ -153,6 +156,11 @@ describe("저장 로그와 실시간 로그 전환", () => {
   it("reset 뒤 새 첫 쪽의 원장 위치로 구독하고 그 이후의 행만 더한다", async () => {
     const fetchPage = await openLive();
     const { ws, sub } = current();
+    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    act(() => {
+      ws.receive(event(sub.sub_id, "11", "정지 중"));
+      ws.receive(event(sub.sub_id, "12", "대기 중"));
+    });
     fetchPage.mockResolvedValueOnce(page("70", "새 기준 행"));
     act(() => ws.receive({ type: "reset", sub_id: sub.sub_id, reason: "window_exceeded" }));
     await advance(0);
@@ -166,6 +174,9 @@ describe("저장 로그와 실시간 로그 전환", () => {
       next.ws.receive(event(next.sub.sub_id, "71", "재개 행"));
     });
     expect(messages()).toEqual(["재개 행", "새 기준 행"]);
+    await advance(200);
+    expect(messages()).toEqual(["재개 행", "새 기준 행"]);
+    expect(screen.queryByText("실시간 재개")).toBeNull();
   });
 });
 
@@ -194,4 +205,122 @@ it.each(["SCOPE_DENIED", "FORBIDDEN", "UNAUTHORIZED"])("%s면 정지 중인 로�
   expect(screen.queryByRole("button", { name: "실시간 재개" })).toBeNull();
   expect(fetchPage).toHaveBeenCalledOnce();
   expect(ws.closed).toBe(true);
+});
+
+it("첫 줄은 바로 표시하고 서로 다른 이벤트에서 도착한 줄은 100ms마다 한 번만 그린다", async () => {
+  const renders = vi.fn();
+  await openLive(undefined, renders);
+  const { ws, sub } = current();
+  const send = (seq: number) => act(() => ws.receive(event(sub.sub_id, String(seq), "행 " + seq)));
+  send(11);
+  expect(messages()).toEqual(["행 11", "기준 행"]);
+  renders.mockClear();
+  for (let seq = 12; seq <= 20; seq++) {
+    await advance(10);
+    send(seq);
+  }
+  await advance(9);
+  expect(renders).not.toHaveBeenCalled();
+  expect(messages()).toEqual(["행 11", "기준 행"]);
+  await advance(1);
+  expect(renders).toHaveBeenCalledOnce();
+  expect(messages()).toEqual([...Array.from({ length: 10 }, (_, i) => "행 " + (20 - i)), "기준 행"]);
+  send(21);
+  send(22);
+  await advance(99);
+  expect(renders).toHaveBeenCalledOnce();
+  await advance(1);
+  expect(renders).toHaveBeenCalledTimes(2);
+  expect(messages().slice(0, 3)).toEqual(["행 22", "행 21", "행 20"]);
+  await advance(200);
+  expect(renders).toHaveBeenCalledTimes(2);
+  send(23);
+  expect(messages()[0]).toBe("행 23");
+});
+
+it("구독이 끝나고 같은 실시간 탭을 다시 열면 이전 프레임을 버린다", async () => {
+  await openLive();
+  const { ws, sub } = current();
+  act(() => {
+    ws.receive(event(sub.sub_id, "11", "이전 첫 줄"));
+    ws.receive(event(sub.sub_id, "12", "이전 다음 줄"));
+  });
+  fireEvent.click(screen.getByRole("button", { name: "기간별 로그 검색으로 돌아가기" }));
+  expect(ws.closed).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "실시간 로그 보기" }));
+  await advance(0);
+  const next = current();
+  act(() => next.ws.receive(event(next.sub.sub_id, "11", "다른 세션")));
+  await advance(200);
+  expect(messages()).toEqual(["다른 세션", "기준 행"]);
+});
+
+it.each(["연결", "열 권한"])("%s 교체 시 이전 표시와 아직 그리지 않은 줄을 모두 비운다", async change => {
+  const fetchPage = vi.fn<LogExplorerProps["fetchPage"]>().mockResolvedValueOnce(page()).mockResolvedValue(page("50", "새 목록"));
+  const view = (changed: boolean) => <OpsLogWorkspace
+    live={{ url: changed && change === "연결" ? "wss://new.test/live" : "wss://api.test/live",
+      getTicket: async () => "kt1.a.b", poll: vi.fn(), fetchPage }}
+    include={changed && change === "열 권한" ? [] : ["detail"]}
+    loadTimeline={vi.fn()} loadLogs={async () => ({ data: { items: [], first_cursor: "first" }, meta: { request_id: "r", duration_ms: 1 } })} />;
+  const { rerender } = render(view(false));
+  fireEvent.click(screen.getByRole("button", { name: "실시간 로그 보기" }));
+  await advance(0);
+  const { ws, sub } = current();
+  act(() => {
+    ws.receive(event(sub.sub_id, "11", "이전 사용자"));
+    ws.receive(event(sub.sub_id, "12", "이전 대기"));
+  });
+  rerender(view(false));
+  expect(messages()).toEqual(["이전 사용자", "기준 행"]);
+  rerender(view(true));
+  expect(ws.closed).toBe(true);
+  expect(messages()).toEqual([]);
+  await advance(0);
+  const next = current();
+  expect(next.sub.since).toBe("50");
+  act(() => next.ws.receive(event(next.sub.sub_id, "51", "새 줄")));
+  await advance(200);
+  expect(messages()).toEqual(["새 줄", "새 목록"]);
+});
+
+it("저장 로그의 열 권한을 줄이면 재조회 전에 선택 행·상세·복사 내용을 비운다", async () => {
+  const writeText = vi.fn<Clipboard["writeText"]>().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const fields = { actor: "이전 작업자", detail: { step: "비공개 단계" } };
+  const reply = (message: string) => ({
+    data: { first_cursor: "first", items: [{ ...row(message), ...fields }] },
+    meta: { request_id: "r", duration_ms: 1 },
+  });
+  const next = Promise.withResolvers<ReturnType<typeof reply>>();
+  const loadLogs = vi.fn().mockResolvedValueOnce(reply("이전 행")).mockReturnValueOnce(next.promise);
+  const view = (include: ("actor" | "detail")[]) =>
+    <OpsLogWorkspace include={include} loadLogs={loadLogs} loadTimeline={vi.fn()} />;
+  const { rerender } = render(view(["actor", "detail"]));
+  await advance(0);
+  fireEvent.click(screen.getByRole("button", { name: /이전 행/ }));
+  expect(screen.getByText("이전 작업자")).toBeVisible();
+  expect(screen.getByText(/비공개 단계/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "로그 JSON 복사" }));
+  await advance(0);
+  expect(JSON.parse(writeText.mock.calls[0]![0])).toMatchObject(fields);
+
+  rerender(view(["detail", "actor"]));
+  expect(screen.getByText("이전 작업자")).toBeVisible();
+  expect(loadLogs).toHaveBeenCalledOnce();
+  rerender(view([]));
+  expect(document.querySelector('[data-slot="ops-log-row"]')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/이전 행|이전 작업자|비공개 단계|로그 상세 JSON|복사됨/);
+  expect(screen.queryByRole("button", { name: "로그 JSON 복사" })).toBeNull();
+
+  // 새 응답에 두 필드가 있어도 화면과 복사본에는 허용된 내용만 남는다.
+  next.resolve(reply("새 행"));
+  await advance(0);
+  expect(loadLogs).toHaveBeenCalledTimes(2);
+  expect(document.body.textContent).not.toMatch(/이전 행|이전 작업자|비공개 단계/);
+  fireEvent.click(screen.getByRole("button", { name: "로그 JSON 복사" }));
+  await advance(0);
+  const copied = JSON.parse(writeText.mock.calls[1]![0]);
+  expect(copied.message).toBe("새 행");
+  expect(copied).not.toHaveProperty("actor");
+  expect(copied).not.toHaveProperty("detail");
 });
