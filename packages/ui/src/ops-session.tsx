@@ -119,3 +119,43 @@ export function OpsSessionBoundary(props: OpsSessionBoundaryProps) {
   if (!props.scopeKey?.trim()) return null;
   return <SessionContent key={props.scopeKey} {...props} />;
 }
+
+/** 인증 값은 보내지 않는다. 권한 거절은 현재 탭만, 명시적 로그아웃은 다른 탭에도 알린다. */
+export function createOpsSessionEvents(name: string) {
+  if (!name.trim()) throw new Error("세션 알림 이름이 필요합니다.");
+  const invalidate = () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(name));
+  };
+  function logout() {
+    invalidate();
+    if (typeof window === "undefined") return;
+    try {
+      const now = String(Date.now());
+      if (window.localStorage.getItem(name) === now) window.localStorage.removeItem(name);
+      window.localStorage.setItem(name, now);
+    } catch {
+      // 저장소를 차단한 탭은 채널로만 통지한다.
+      try {
+        const channel = new BroadcastChannel(name);
+        try { channel.postMessage(null); } finally { channel.close(); }
+      } catch { /* 알림 실패가 로그아웃을 막지 않는다. */ }
+    }
+  }
+  function subscribe(listener: () => void) {
+    if (typeof window === "undefined") return () => undefined;
+    const onStorage = (event: StorageEvent) => { if (event.key === name) listener(); };
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel(name);
+      channel.onmessage = listener;
+    } catch { /* 저장소 이벤트로 대체한다. */ }
+    window.addEventListener(name, listener);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(name, listener);
+      window.removeEventListener("storage", onStorage);
+      channel?.close();
+    };
+  }
+  return { invalidate, logout, subscribe };
+}

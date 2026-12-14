@@ -95,3 +95,86 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
 
   return { state, lastEventAt, resubscribe };
 }
+
+export type OpsLiveConnection = {
+  url?: string | null;
+  getTicket: () => Promise<string>;
+  poll: (subsParam: string) => Promise<OpsLivePollData>;
+};
+
+export function opsLiveTransport({ url, getTicket, poll }: OpsLiveConnection) {
+  return url ? { transport: "websocket" as const, url, getTicket, poll } : { transport: "polling" as const, poll };
+}
+
+type Position = { live_cursor?: string | null; ledger_id?: string | null };
+export type OpsScreenLiveOptions = {
+  topics: readonly Pick<OpsLiveSubscription, "name" | "topic" | "filter">[];
+  meta?: Position | null;
+  refetch: () => Promise<Position | null | undefined>;
+  enabled?: boolean;
+};
+
+/** 같은 화면의 이벤트를 합산한다. 재개 요청은 발생 시점보다 새 조회의 위치만 사용한다. */
+export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScreenLiveOptions) {
+  const { topics, meta, enabled = true } = options;
+  const key = JSON.stringify([enabled, connection.url, topics.map(t => [t.name, t.topic, t.filter])]);
+  const read = React.useEffectEvent(options.refetch);
+  const [failure, setFailure] = React.useState<{ key: string; reason: string }>();
+  const queue = React.useRef<(name?: string, resume?: OpsLiveResume) => void>(() => undefined);
+  React.useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let busy = false;
+    let dirty = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending = new Map<string, OpsLiveResume>();
+    function schedule() {
+      if (busy || disposed || timer !== undefined) return;
+      timer = setTimeout(() => void run(), pending.size ? 0 : 1000);
+    }
+    async function run() {
+      timer = undefined;
+      if (disposed) return;
+      busy = true;
+      dirty = false;
+      const batch = [...pending.values()];
+      pending.clear();
+      try {
+        const next = await read();
+        if (disposed) return;
+        if (next?.live_cursor && next.ledger_id) {
+          for (const resume of batch) resume(next.live_cursor, next.ledger_id);
+        } else if (batch.length) setFailure({ key, reason: "error:SNAPSHOT_INVALID" });
+      } catch {
+        if (!disposed) setFailure({ key, reason: "error:SNAPSHOT_FAILED" });
+      } finally {
+        busy = false;
+        if (dirty) schedule();
+      }
+    }
+    queue.current = (name, resume) => {
+      dirty = true;
+      if (name && resume) {
+        pending.set(name, resume);
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      schedule();
+    };
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      queue.current = () => undefined;
+    };
+  }, [key, enabled]);
+  const live = useOpsLive({
+    ...opsLiveTransport(connection), enabled,
+    subs: topics.map(t => ({ ...t, since: meta?.live_cursor, ledgerId: meta?.ledger_id })),
+    onEvent: () => queue.current(),
+    onReset: (name, reason, resume) => {
+      if (reason.startsWith("error:")) setFailure({ key, reason });
+      else queue.current(name, resume);
+    },
+  });
+  return { state: live.state, lastEventAt: live.lastEventAt, rejected: failure?.key === key ? failure.reason : null };
+}

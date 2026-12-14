@@ -45,3 +45,4 @@ export * from "./ops-navigation.js";
 export * from "./ops-dashboard.js";
 export * from "./ops-session.js";
 export * from "./ops-call-adapter.js";
+export * from "./ops-query.js";
