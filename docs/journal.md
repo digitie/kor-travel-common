@@ -1,3 +1,7 @@
+## 2026-12-14 — 운영 콘솔 1.0.0 전환 검증
+
+[검증 기록](evidence/releases/ops-console-1.0-verification.md)에 PostgreSQL 18 측정값과 여섯 앱의 Dagster 등록 결과, UI와 세션 검토 결과를 남겼다. T-320·322·323·325–329의 공용 기능 검증을 마쳤다. T-324와 T-330, 패키지 출처 대조와 배포 승인은 별도 확인한다. 공유 데몬·웹서버는 Manager에서 별도로 전환한다.
+
 ## 2026-12-13 — 운영 콘솔 자원 조회 발행
 
 [Python dev13](evidence/releases/py-0.1.0.dev13.md)과 [UI 0.2.15](evidence/releases/ops-console-ui-0.2.15-catalog.md)를 고정했다. dev12 사용자는 DB 변경 없이 갱신할 수 있다.

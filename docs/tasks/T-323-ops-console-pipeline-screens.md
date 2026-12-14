@@ -1,6 +1,6 @@
-# T-323 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋
+# T-323 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋 (2026-12-14, PR #178)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: UI type-check·lint·react-doctor·vitest, 2인 리뷰
 - 선행: T-320
@@ -32,9 +32,9 @@ map·pinvi(P1)와 geo·transport·weather(P2)가 같은 화면을 데이터 주�
 
 ## 수용 기준
 
-- [ ] 화면별 vitest: 원천 확인 불가 카드만 숨김, 최근 실행 띠 순서·tone, 간트 시도 칸, 원인 사슬 순서·message 없음, 경과 1초 갱신, 이벤트 로그 오류만·step 묶음, ack memo·mute hours 매개변수, override·overdue·hold, dry-run 갱신, 안전하지 않은 href 차단.
-- [ ] `tsc`·eslint·react-doctor(blocking warning) 통과.
-- [ ] 2인 적대 리뷰와 disposition.
+- [x] 화면별 vitest: 원천 확인 불가 카드만 숨김, 최근 실행 띠 순서·tone, 간트 시도 칸, 원인 사슬 순서·message 없음, 경과 1초 갱신, 이벤트 로그 오류만·step 묶음, ack memo·mute hours 매개변수, override·overdue·hold, dry-run 갱신, 안전하지 않은 href 차단.
+- [x] `tsc`·eslint·react-doctor(blocking warning) 통과.
+- [x] 2인 적대 리뷰와 disposition.
 
 ## 검증 명령
 
@@ -53,3 +53,7 @@ PR 본문과 [journal](../journal.md).
 
 - 추가만 하는 변경. `git revert` 1회.
 - 설계 미정 모양(개요·job 상세·실행 이벤트)은 Python 모델 정본화 때 바뀔 수 있다 — 소비자 채택 전 확정한다.
+
+## 1.0.0 전환 확인
+
+[공용 시험과 소비자별 적용 근거](../evidence/releases/ops-console-1.0-verification.md)에서 시험 범위와 독립 검토 결과를 확인한다.

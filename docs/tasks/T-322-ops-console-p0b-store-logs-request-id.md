@@ -1,6 +1,6 @@
-# T-322 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어
+# T-322 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 (2026-12-14, PR #178)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: Python 단위·PostgreSQL 18 통합(CI service)·wheel 설치, 2인 리뷰
 - 선행: T-320
@@ -35,9 +35,9 @@ scheme 없는 상대 경로 query(`/v1/x?key=…`)의 가림 — redaction.json�
 
 ## 수용 기준
 
-- [ ] PostgreSQL 18 통합 시험: 동작 저장소 동시 같은 키·재생·불일치·lease 만료·rejected 미저장·actor 격리·원장 이벤트 원자성, 로그 handler의 행·`log.tail` 같은 transaction, 요청 로그 표본 규칙.
-- [ ] 요청 ID 미들웨어 단위 시험(M4.1 형식·trust·응답 헤더·contextvar·로그 필터).
-- [ ] 2인 적대 리뷰와 disposition.
+- [x] PostgreSQL 18 통합 시험: 동작 저장소 동시 같은 키·재생·불일치·lease 만료·rejected 미저장·actor 격리·원장 이벤트 원자성, 로그 handler의 행·`log.tail` 같은 transaction, 요청 로그 표본 규칙.
+- [x] 요청 ID 미들웨어 단위 시험(M4.1 형식·trust·응답 헤더·contextvar·로그 필터).
+- [x] 2인 적대 리뷰와 disposition.
 
 ## 검증 명령
 
@@ -53,3 +53,7 @@ PR 본문과 [journal](../journal.md).
 ## rollback·release 차단 조건
 
 - 추가만 하는 변경. `git revert` 1회.
+
+## 1.0.0 전환 확인
+
+[공용 시험과 소비자별 적용 근거](../evidence/releases/ops-console-1.0-verification.md)에서 시험 범위와 독립 검토 결과를 확인한다.

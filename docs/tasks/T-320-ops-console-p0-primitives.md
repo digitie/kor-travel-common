@@ -1,6 +1,6 @@
-# T-320 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로)
+# T-320 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로) (2026-12-14, PR #178)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: Python 단위·PostgreSQL 통합(CI service)·wheel 설치, UI type-check·vitest·build, 2인 리뷰
 - 선행: 없음
@@ -35,11 +35,11 @@ UI `@kor-travel/ui/ops`: 상태 레지스트리·배지(status·level·http), `K
 
 ## 수용 기준
 
-- [ ] 단위 시험: 순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터·cursor 위조·ticket 만료/재사용·Origin 거절(accept 전 403).
-- [ ] 실제 PostgreSQL 통합 시험: 동시 commit 역전에도 seq 빈틈 없음, 긴 transaction, savepoint rollback, REPEATABLE READ 생산자, RR 생산자 + 같은 `dedupe_key`, 한 번 미루는 deferred 잠금 trigger와의 교착 재현(IMMEDIATE 경로 포함), 삭제 중 재전송, 권한(runtime 역할은 `emit_event`만).
-- [ ] 실측 기록: 원장 잠금 보유·대기 p99, WAL fsync, 브리지 catch-up 500 이벤트의 subtransaction 수, tail 조회 비용. n150 실측·브리지 GraphQL 비용(공용 webserver)은 `NOT_RUN(사유)`로 남긴다.
-- [ ] 가림 규칙 Python ↔ TS 동등성 시험, 계약 스냅샷 drift 시험.
-- [ ] 2인 적대 리뷰와 finding disposition.
+- [x] 단위 시험: 순서·재개·handoff·reset·backpressure·삭제 경계·가림·서명 고정 벡터·cursor 위조·ticket 만료/재사용·Origin 거절(accept 전 403).
+- [x] 실제 PostgreSQL 통합 시험: 동시 commit 역전에도 seq 빈틈 없음, 긴 transaction, savepoint rollback, REPEATABLE READ 생산자, RR 생산자 + 같은 `dedupe_key`, 한 번 미루는 deferred 잠금 trigger와의 교착 재현(IMMEDIATE 경로 포함), 삭제 중 재전송, 권한(runtime 역할은 `emit_event`만).
+- [x] 실측 기록: 원장 잠금 보유·대기 p99, WAL fsync, 브리지 catch-up 500 이벤트의 subtransaction 수, tail 조회 비용. n150 실측·브리지 GraphQL 비용(공용 webserver)은 `NOT_RUN(사유)`로 남긴다.
+- [x] 가림 규칙 Python ↔ TS 동등성 시험, 계약 스냅샷 drift 시험.
+- [x] 2인 적대 리뷰와 finding disposition.
 
 ## 검증 명령
 
@@ -58,3 +58,7 @@ PR 본문과 [journal](../journal.md)에 실측·시험 출력을 둔다.
 
 - 추가만 하는 변경(새 extra·새 subpath). `bounded_request`의 `sink`는 기본 `None`이라 기존 호출은 같다. `git revert` 1회.
 - 통합 시험의 seq 빈틈·교착 재현이 실패하면 병합하지 않는다.
+
+## 1.0.0 전환 확인
+
+[공용 시험과 소비자별 적용 근거](../evidence/releases/ops-console-1.0-verification.md)에서 시험 범위와 독립 검토 결과를 확인한다.

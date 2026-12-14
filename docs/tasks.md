@@ -112,15 +112,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-312](tasks/T-312-auth-core-primitives.md) | BLOCKED | P1 | Python 공용 인증 코어 프리미티브 | T-016, T-302 |
 
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
-| [T-320](tasks/T-320-ops-console-p0-primitives.md) | IN_PROGRESS | P1 | 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로) | 없음 |
-| [T-322](tasks/T-322-ops-console-p0b-store-logs-request-id.md) | IN_PROGRESS | P1 | 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 | T-320 |
-| [T-323](tasks/T-323-ops-console-pipeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋 | T-320 |
 | [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 | T-320 |
-| [T-325](tasks/T-325-ops-failure-store.md) | IN_PROGRESS | P1 | 운영 콘솔 실패·실행·전달 저장소 | T-320 |
-| [T-326](tasks/T-326-ops-resource-board.md) | IN_PROGRESS | P3 | 운영 콘솔 호스트·컨테이너·DB 자원 화면 | T-320, T-323 |
-| [T-327](tasks/T-327-ops-navigation.md) | IN_PROGRESS | P3 | 운영 콘솔 공용 메뉴 | T-323 |
-| [T-328](tasks/T-328-ops-console-overview.md) | IN_PROGRESS | P3 | 운영 콘솔 메뉴와 운영 개요 화면 | T-327 |
-| [T-329](tasks/T-329-ops-log-console.md) | IN_PROGRESS | P3 | 로그 검색과 상세 조회 | T-328 |
 | [T-330](tasks/T-330-shared-defaults.md) | IN_PROGRESS | P1 | 여섯 소비자의 운영 공통 코드 전환 | T-324 |
 
 ## 소비자 이관
