@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpsLiveEvent, OpsLogRecord } from "../src/ops-contract.gen";
 import { createOpsLogTailFeed, logRecordFromLiveEvent, logTailFilter, matchesLogFilters } from "../src/ops-explorer-model";
 import type { OpsPage } from "../src/ops-explorer-parts";
@@ -88,7 +88,7 @@ describe("LogExplorer", () => {
     act(() => { feed.push(tail(log("p1"))); feed.push(tail(log("p2"))); });
     expect(messages(container)).toEqual(["msg n1", "msg a", "msg b"]);
     expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("일시정지됨");
-    expect(container.querySelector('[data-slot="ops-log-tail-pending"]')?.textContent).toBe("새 로그 2건 대기");
+    await screen.findByText("새 로그 2건 대기");
 
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
     expect(messages(container)).toEqual(["msg p2", "msg p1", "msg n1", "msg a", "msg b"]);
@@ -101,14 +101,14 @@ describe("LogExplorer", () => {
     const { container } = render(<LogExplorer fetchPage={fetchPage} live={feed} maxLiveRows={2} searchDebounceMs={0} />);
     await waitFor(() => expect(messages(container)).toEqual(["msg s1"]));
     act(() => { for (const id of ["1", "2", "3"]) feed.push(tail(log(id))); });
-    expect(messages(container)).toEqual(["msg 3", "msg 2", "msg s1"]);
+    await waitFor(() => expect(messages(container)).toEqual(["msg 3", "msg 2", "msg s1"]));
     const note = container.querySelector('[data-slot="ops-log-tail-omitted"]') as HTMLElement;
     expect(note.textContent).toContain("1건을 생략");
     fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
     act(() => { feed.push(tail(log("4"))); feed.push(tail(log("5"))); feed.push(tail(log("6"))); });
     // 일시정지 중에는 보던 줄을 지우지 않고, 대기 줄만 상한(2)까지 남긴다(가장 오래된 대기 줄 4를 버림).
     expect(messages(container)).toEqual(["msg 3", "msg 2", "msg s1"]);
-    expect(container.querySelector('[data-slot="ops-log-tail-pending"]')?.textContent).toBe("새 로그 2건 대기");
+    await screen.findByText("새 로그 2건 대기");
     expect(container.querySelector('[data-slot="ops-log-tail-omitted"]')?.textContent).toContain("2건을 생략");
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
     expect(messages(container)).toEqual(["msg 6", "msg 5", "msg s1"]);
@@ -158,7 +158,7 @@ describe("LogExplorer", () => {
     });
     await waitFor(() => expect(messages(container)).toEqual(["msg gap", "msg a"]));
     act(() => feed.push(tail(log("next"), "13")));
-    expect(messages(container)).toEqual(["msg next", "msg gap", "msg a"]);
+    await waitFor(() => expect(messages(container)).toEqual(["msg next", "msg gap", "msg a"]));
   });
 
   it("읽는 중 상한을 넘어 버린 줄이 스냅샷에 들어 있으면 생략으로 세지 않는다", async () => {
@@ -342,4 +342,100 @@ it("조회 직전 커서보다 새 이벤트도 목록에 포함된 기록이면
   await screen.findByText("msg overlap");
   act(() => feed.push(tail(log("overlap"),"11")));
   expect(messages(container)).toEqual(["msg overlap"]);
+});
+
+describe("실시간 표시 프레임의 수명", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("표시 전에 정지하면 도착한 줄까지 확정하고, 재개하면 아직 세지 않은 대기 줄도 합친다", async () => {
+    const { feed, container } = setup({ first: { items: [log("기준")], nextCursor: null, liveCursor: "10" } });
+    await act(async () => {});
+    act(() => {
+      feed.push(tail(log("1"), "11"));
+      feed.push(tail(log("2"), "12"));
+      feed.push(tail(log("2"), "12"));
+      feed.push(tail(log("경계"), "10"));
+    });
+    expect(messages(container)).toEqual(["msg 1", "msg 기준"]);
+    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    expect(messages(container)).toEqual(["msg 2", "msg 1", "msg 기준"]);
+    act(() => {
+      feed.push(tail(log("3"), "13"));
+      feed.push(tail(log("4"), "14"));
+      feed.push(tail(log("4"), "14"));
+    });
+    expect(screen.getByText("새 로그 1건 대기")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
+    expect(messages(container)).toEqual(["msg 4", "msg 3", "msg 2", "msg 1", "msg 기준"]);
+    act(() => feed.push(tail(log("5"), "15")));
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(messages(container)).toEqual(["msg 5", "msg 4", "msg 3", "msg 2", "msg 1", "msg 기준"]);
+  });
+
+  it("타이머가 지연되는 동안 정지한 줄은 기본 상한 500건만 보존하고 생략 수를 표시한다", async () => {
+    const { feed, container } = setup();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    const timers = vi.getTimerCount();
+    act(() => {
+      for (let i = 0; i < 1500; i++) feed.push(tail(log(String(i))));
+      feed.push(tail(log("1499")));
+    });
+    expect(vi.getTimerCount()).toBe(timers + 1);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByText("새 로그 500건 대기")).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("1000건을 생략");
+    expect(messages(container)).toEqual(["msg a", "msg b"]);
+  });
+
+  it("공급원 교체와 구독 해제 뒤에는 이전 줄·대기·타이머를 남기지 않는다", async () => {
+    const first = createOpsLogTailFeed();
+    const second = createOpsLogTailFeed();
+    const fetchPage = vi.fn(async () => ({ items: [log("기준")], nextCursor: null, liveCursor: "10" }));
+    const { container, rerender, unmount } = render(<LogExplorer fetchPage={fetchPage} live={first} />);
+    await act(async () => {});
+    act(() => first.push(tail(log("이전"), "11")));
+    fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+    act(() => {
+      first.push(tail(log("대기"), "12"));
+      first.push(tail(log("표시 전"), "13"));
+    });
+    rerender(<LogExplorer fetchPage={fetchPage} live={second} />);
+    expect(screen.queryByText("실시간 재개")).toBeNull();
+    act(() => {
+      first.push(tail(log("늦은 줄"), "14"));
+      second.push(tail(log("경계"), "10"));
+      second.push(tail(log("기준"), "11"));
+      second.push(tail(log("새 줄"), "12"));
+    });
+    expect(messages(container)).toEqual(["msg 새 줄", "msg 기준"]);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(messages(container)).toEqual(["msg 새 줄", "msg 기준"]);
+    act(() => {
+      second.push(tail(log("새 줄 2"), "13"));
+      second.push(tail(log("새 줄 3"), "14"));
+    });
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("필터가 바뀌면 이전 프레임을 버리고 새 경계를 적용한 첫 줄을 바로 표시한다", async () => {
+    const { feed, container, fetchPage } = setup();
+    await act(async () => {});
+    act(() => {
+      feed.push(tail(log("이전")));
+      feed.push(tail(log("이전 대기")));
+    });
+    fireEvent.change(screen.getByLabelText("최소 수준"), { target: { value: "ERROR" } });
+    await act(async () => {});
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    act(() => {
+      feed.push(tail(log("수준 미달", { level: "INFO" })));
+      feed.push(tail(log("변경 뒤")));
+    });
+    expect(messages(container)).toEqual(["msg 변경 뒤", "msg a", "msg b"]);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(messages(container)).toEqual(["msg 변경 뒤", "msg a", "msg b"]);
+  });
 });
