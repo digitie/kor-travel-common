@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# Modified: 2026-12-14 — 완료한 수집을 재사용하지 않는 동시 요청 병합을 추가했다.
 """Prometheus multiprocess 수집의 프로젝트 무관 부품: scrape 단일 비행과 죽은 worker 파일 압축.
 
 Weather에서 옮겨 왔다. Dagster run은 실행마다 새 Python 프로세스(run worker)에서 돈다.
@@ -363,6 +364,7 @@ class SingleFlightRegistry:
     ``generate_latest``·``start_http_server``는 ``collect()``(와 ``name[]`` 질의의
     ``restricted_registry``)만 부르므로 ``CollectorRegistry`` 자리에 그대로 넘긴다.
 
+    - max_age_seconds가 0이면 대기 중 새로 끝난 수집만 공유하고 이전 결과는 쓰지 않는다.
     - 결과가 ``max_age_seconds``보다 새것이면 그대로 돌려준다(겹친 scrape·여러 scraper).
     - 오래됐으면 한 thread만 새로 수집한다. 나머지는 ``wait_seconds``까지 기다렸다가 그 결과를
       받고, 그때까지 끝나지 않으면 직전 결과를 받는다. 직전 결과도 없으면(첫 수집 중)
@@ -396,15 +398,18 @@ class SingleFlightRegistry:
         return None
 
     def collect(self) -> Iterator[Any]:
+        previous = self._cached
         fresh = self._fresh()
         if fresh is not None:
             return iter(fresh)
         if not self._lock.acquire(timeout=self._wait):
             cached = self._cached
-            if cached is None:
+            if cached is None or (self._max_age == 0 and cached is previous):
                 raise SingleFlightTimeout("metrics collection is still running")
             return iter(cached[1])
         try:
+            if self._max_age == 0 and self._cached is not None and self._cached is not previous:
+                return iter(self._cached[1])
             fresh = self._fresh()
             if fresh is not None:
                 return iter(fresh)
