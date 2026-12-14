@@ -6,10 +6,18 @@ from unittest.mock import patch
 
 import pytest
 from dagster import Definitions, RetryPolicy, asset, graph, op
+from dagster._core.storage.defs_state.base import set_defs_state_storage
 
 from kortravelcommon.dagster import JOB_TAG, PROJECT_TAG, RecoveryPolicy
 from kortravelcommon.dagster_jobs import JobFactory, asset_job_resolver
 from kortravelcommon.dagster_runtime import RETRY_WAIT_EXECUTOR, SINGLE_PROCESS_EXECUTOR
+
+
+@pytest.fixture(autouse=True)
+def isolated_definitions():
+    # 앞선 임시 인스턴스의 저장소가 context에 남아 있어도 등록 시험은 독립 실행한다.
+    with set_defs_state_storage(None):
+        yield
 
 
 @op
