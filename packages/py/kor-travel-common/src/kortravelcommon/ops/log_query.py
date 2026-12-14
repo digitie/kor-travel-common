@@ -54,14 +54,20 @@ class LogSearchLimitError(Exception):
     """조회 범위가 너무 넓어 검색 결과를 확정할 수 없다."""
 
 
+class _Point(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: AwareDatetime
+    log_id: str = Field(min_length=1, max_length=256)
+
+
 class _Anchor(BaseModel):
     model_config = ConfigDict(extra="forbid")
     anchor: AwareDatetime
+    top: _Point | None = None
 
 
-class _Key(_Anchor):
-    at: AwareDatetime
-    log_id: str = Field(min_length=1, max_length=256)
+class _Key(_Anchor, _Point):
+    pass
 
 
 _CURSOR = TypeAdapter(_Key | _Anchor)
@@ -74,7 +80,7 @@ def _matches(item: OpsLogRecord, q: str) -> bool:
     )
 
 
-# 탭별 집계와 페이지가 같은 스냅샷을 사용한다. 원천·커서는 페이지에만 적용한다.
+# 한 조회 안에서 탭별 집계와 페이지는 같은 행을 본다. 다음 쪽 시작 위치는 집계에서 제외한다.
 _FILTERED = """
 SELECT * FROM ({rows}) AS records WHERE at >= :start AND at <= :anchor AND level IN :levels
 """
@@ -149,9 +155,7 @@ class LogQueryEngine:
             except ValidationError as exc:
                 raise CursorTampered("잘못된 로그 위치") from exc
         anchor = position.anchor
-        first_cursor = codec.encode(
-            kind="ops.logs", fingerprint=fp, key=_Anchor(anchor=anchor).model_dump(mode="json")
-        )
+        top = position.top
 
         limit = query.page_size + 1
         levels = get_args(LogLevel)
@@ -170,15 +174,22 @@ class LogQueryEngine:
             params.update(at=position.at, log_id=position.log_id)
         q = query.q.strip().lower()
         filtered = _FILTERED.format(rows=self.rows_sql)
-        page = _PAGE.format(seek=seek)
         totals = self.include_totals and not q
+        if top is not None:
+            # 첫 행보다 앞서 정렬되는 지연 기록만 제외한다. 다른 탭의 집계는 자르지 않는다.
+            bound = "(at, log_id) <= (:top_at, :top_id)"
+            if totals and query.source != "all":
+                bound = f"(source <> :source OR {bound})"
+            filtered += f" AND {bound}"
+            params.update(top_at=top.at, top_id=top.log_id)
+        page = _PAGE.format(seek=seek)
         if totals:
             statement = _WITH_TOTALS.format(filtered=filtered, page=page)
         else:
             statement = f"WITH filtered AS ({filtered}) {page}"
         sql = text(statement).bindparams(bindparam("levels", expanding=True))
         meta: dict[str, Any] = {"page_size": query.page_size, "next_cursor": None}
-        data = self.logs_model(items=[], first_cursor=first_cursor)
+        data = self.logs_model(items=[])
         async with engine.connect() as conn:
             if not q:
                 rows = (await conn.execute(sql, params)).all()
@@ -203,12 +214,22 @@ class LogQueryEngine:
                             data.items.append(item)
                             if len(data.items) == limit:
                                 break
+        # 검색 후보나 이전 형식의 다음 쪽에서 첫 행을 추정하지 않는다.
+        if top is None and not isinstance(position, _Key) and data.items:
+            first = data.items[0]
+            top = _Point(at=first.at, log_id=first.log_id)
+        first_key = _Anchor(anchor=anchor, top=top)
+        data.first_cursor = codec.encode(
+            kind="ops.logs",
+            fingerprint=fp,
+            key=first_key.model_dump(mode="json", exclude_none=True),
+        )
         if len(data.items) > query.page_size:
             data.items.pop()
             last = data.items[-1]
-            key = _Key(anchor=anchor, at=last.at, log_id=last.log_id)
+            key = _Key(anchor=anchor, top=top, at=last.at, log_id=last.log_id)
             meta["next_cursor"] = codec.encode(
-                kind="ops.logs", fingerprint=fp, key=key.model_dump(mode="json")
+                kind="ops.logs", fingerprint=fp, key=key.model_dump(mode="json", exclude_none=True)
             )
         return data, meta
 

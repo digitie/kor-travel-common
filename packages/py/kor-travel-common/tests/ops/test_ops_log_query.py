@@ -105,6 +105,68 @@ async def test_order_anchor_and_optional_totals(db, totals):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("source,term", [("all", ""), ("system", ""), ("all", "r1")])
+async def test_replay_excludes_late_writes_above_first_visible_key(db, source, term):
+    query = LogQuery(source=source, q=term, page_size=1)
+    fp = query_fingerprint("at_log_id_desc", query.model_dump(exclude={"cursor"}))
+
+    def insert(log_id, at, source):
+        db.connection.exec_driver_sql(
+            "INSERT INTO entries VALUES (?, ?, ?, 'INFO', NULL, NULL, 'test', 'r1', NULL)",
+            (log_id, str(at), source),
+        )
+
+    newer = datetime.now(UTC) - timedelta(seconds=10)
+    if source == "system":
+        insert("other-source", newer, "run")
+    if term:
+        db.connection.exec_driver_sql(
+            "INSERT INTO entries VALUES ('hidden', ?, 'system', 'INFO', NULL, NULL, "
+            "'token=r1', NULL, NULL)",
+            (str(newer),),
+        )
+    first, page = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert first.items[0].log_id == "c"
+    # 첫 조회 시각보다 과거이지만 첫 행보다 앞에 정렬되는 두 건이다.
+    insert("late", newer, "system")
+    insert("z", first.items[0].at, "system")
+    query.cursor = page["next_cursor"]
+    second, end = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert second.items[0].log_id == "b" and second.first_cursor == first.first_cursor
+    assert second.counts == first.counts and end.get("total") == page.get("total")
+    query.cursor = second.first_cursor
+    assert await _ENGINE.read_logs(db, "app", _CODEC, query) == (first, page)
+    for cursor in (first.first_cursor, page["next_cursor"]):
+        key = _CODEC.decode(cursor, kind="ops.logs", fingerprint=fp)
+        assert (
+            key["top"]["log_id"] == "c"
+            and datetime.fromisoformat(key["top"]["at"]) == first.items[0].at
+        )
+        assert "hidden" not in str(key) and "other-source" not in str(key)
+
+
+@pytest.mark.anyio
+async def test_legacy_cursors_and_empty_page_keep_anchor_without_inventing_top(db):
+    query = LogQuery(page_size=1)
+    fp = query_fingerprint("at_log_id_desc", query.model_dump(exclude={"cursor"}))
+    anchor = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    query.cursor = _CODEC.encode(kind="ops.logs", fingerprint=fp, key={"anchor": anchor})
+    first, page = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert _CODEC.decode(first.first_cursor, kind="ops.logs", fingerprint=fp)["anchor"] == anchor
+    key = {"anchor": anchor, "at": first.items[0].at.isoformat(), "log_id": "c"}
+    query.cursor = _CODEC.encode(kind="ops.logs", fingerprint=fp, key=key)
+    second, _ = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    assert second.items[0].log_id == "b"
+    query.cursor = second.first_cursor
+    assert await _ENGINE.read_logs(db, "app", _CODEC, query) == (first, page)
+    query = LogQuery(q="missing")
+    empty, page = await _ENGINE.read_logs(db, "app", _CODEC, query)
+    fp = query_fingerprint("at_log_id_desc", query.model_dump(exclude={"cursor"}))
+    assert not empty.items and page["next_cursor"] is None
+    assert set(_CODEC.decode(empty.first_cursor, kind="ops.logs", fingerprint=fp)) == {"anchor"}
+
+
+@pytest.mark.anyio
 async def test_time_level_and_empty_source_counts(db):
     for query, expected in (
         (LogQuery(minutes=15), ["c", "b", "a"]),

@@ -1,3 +1,7 @@
+## Python 0.1.0.dev16 후보
+
+- [로그 첫 페이지 재조회](docs/evidence/releases/ops-console-log-replay.md)에서 늦게 저장된 요청이 기존 첫 행보다 위에 끼어들지 않도록 서명 커서에 정렬 상단을 기록한다.
+
 ## ui 0.2.23 · tokens 0.1.24 · toast 0.1.23 · Python 0.1.0.dev15 후보
 
 - [로그와 요청 타임라인](docs/tasks/T-329-ops-log-console.md)에 선택형 조회 엔진, 응답 검사와 세션 경계를 추가했다. 기존 조회 함수와 화면도 그대로 쓸 수 있다.
