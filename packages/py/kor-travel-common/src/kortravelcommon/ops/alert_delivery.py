@@ -166,8 +166,11 @@ class TelegramAlerter:
             return "TELEGRAM_DISABLED"
         label = " ".join(redact_text(alert.job_key).split())[:150]
         signature = " ".join(redact_text(alert.signature).split())[:120]
+        bot = self._bot_key
         return await telegram_request(
-            self._client, token=self._bot_key, chat_id=self._chat_id,
+            self._client,
+            token=bot,
+            chat_id=self._chat_id,
             message=f"[{self._app}] {label} · {signature}",
             policy=TelegramPolicy(
                 timeout=8, size=16_384, preview_flag=False, http_prefix="TELEGRAM_HTTP_",
