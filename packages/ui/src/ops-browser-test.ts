@@ -52,7 +52,7 @@ export async function expectCallJson(page: Page, button: import("@playwright/tes
   expected: string, forbidden: RegExp) {
   await button.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(expected);
+  await expect(dialog.locator('[data-slot="json-viewer"]')).toContainText(expected);
   await expectCallLayout(dialog);
   await expect(dialog).not.toContainText(forbidden);
   await page.keyboard.press("Escape");
@@ -99,6 +99,6 @@ export async function expectCallTimeline(page: Page, link: import("@playwright/t
   await link.click();
   await expect(page).toHaveURL(url.href);
   const timeline = page.locator('[data-slot="ops-request-timeline"]');
-  await expect(timeline.locator('[data-slot="ops-timeline-items"]')).toContainText(item);
+  await expect(timeline.locator('[data-slot="ops-timeline-items"]').getByText(item).first()).toBeVisible();
   await expectCallLayout(timeline);
 }
