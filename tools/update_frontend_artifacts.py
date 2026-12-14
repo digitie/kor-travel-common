@@ -170,16 +170,20 @@ def workflow(data: bytes, old: str, new: str) -> bytes:
     return "".join(lines).encode()
 
 
-def installed_entry(packages: dict, workspace: str, name: str) -> dict:
+def resolve_entry(packages: dict, workspace: str, name: str) -> dict:
     parts = workspace.split("/") if workspace else []
     for depth in range(len(parts), -1, -1):
         key = "/".join([*parts[:depth], "node_modules", name])
         if key in packages:
-            entry = packages[key]
-            require(not entry.get("link") and entry.get("name", name) == name,
-                    f"{name} 별칭 또는 링크 설치는 지원하지 않습니다")
-            return entry
+            return packages[key]
     raise ValueError(f"{name} 설치 항목 없음")
+
+
+def installed_entry(packages: dict, workspace: str, name: str) -> dict:
+    entry = resolve_entry(packages, workspace, name)
+    require(not entry.get("link") and entry.get("name", name) == name,
+            f"{name} 별칭 또는 링크 설치는 지원하지 않습니다")
+    return entry
 
 
 def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict):
@@ -220,30 +224,38 @@ def encode(original: bytes, obj: dict) -> bytes:
     return result
 
 
-def local_pins(root, app, lock_root, paths, package, packages, installed, old, canonical):
+def local_pins(root, app, workspace, paths, package, packages, installed, old, canonical, protected):
     """install-links로 복사한 로컬 패키지의 정확한 핀만 원본과 함께 바꾼다."""
     selected = {directory(root, value) for value in paths}
     require(len(selected) == len(paths), "로컬 패키지 중복")
+    for path in selected:
+        require(all(not path.is_relative_to(d) and not d.is_relative_to(path) for d in protected),
+                "로컬 패키지와 보호 경로가 겹칩니다")
     changes = {}
-    for name, spec in package.get("dependencies", {}).items():
-        if not spec.startswith("file:") or name in installed:
+    declarations = ((section, name, spec)
+                    for section in ("dependencies", "devDependencies", "optionalDependencies")
+                    for name, spec in package.get(section, {}).items())
+    for section, name, spec in declarations:
+        if not spec.startswith("file:") or name in installed or spec.endswith(".tgz"):
             continue
         # 경로는 CLI가 지정한 저장소 하위 디렉터리에서만 얻는다. lock 경로를 열지 않는다.
         key = "node_modules/" + name
-        entry = packages.get(key, {})
+        entry = resolve_entry(packages, workspace, name)
+        if entry.get("link"):
+            continue
         deps = entry.get("dependencies", {})
         pins = installed.keys() & deps.keys()
         target = next((d for d in selected if spec == "file:" + Path(
             os.path.relpath(d, app)).as_posix()), None)
         if target is None:
-            for pin in pins:
-                require(deps[pin] != record(old, pin)["version"]
+            for pin in sorted(pins):
+                require(not re.fullmatch(VERSION, deps[pin])
                         or deps[pin] == record(canonical, pin)["version"],
                         f"{name}에 이전 {pin} 핀이 있습니다. --local-package 경로를 확인하세요")
             continue
-        require(app == lock_root and target != app and pins and not entry.get("link")
+        require(not workspace and target != app and pins and not entry.get("link")
                 and entry.get("resolved") == spec and entry.get("name", name) == name
-                and packages[""].get("dependencies", {}).get(name) == spec,
+                and packages[""].get(section, {}).get(name) == spec,
                 f"{name} 루트 직접 복사 설치만 지원합니다")
         path = target / "package.json"
         data = read(path)
@@ -296,7 +308,9 @@ def plan(args) -> dict:
     require(installed and (UI not in installed or TOKENS in installed),
             "대상 패키지가 없거나 UI의 직접 tokens 선언이 없습니다")
     verified = packs(folder, canonical, list(installed))
-    changes = local_pins(root, app, lock_root, args.local_package, package, packages, installed, old, canonical)
+    changes = local_pins(root, app, workspace, args.local_package, package, packages, installed,
+                         old, canonical, (common, folder, vendor))
+    manifests = [*originals, *changes]
     for name, section in installed.items():
         current = record(old, name)
         target = record(canonical, name)
@@ -334,7 +348,7 @@ def plan(args) -> dict:
         changes[path] = (originals[path], encode(originals[path], obj))
     for path, (_, result) in changes.items():
         if result is None:
-            require(all(path.name.encode() not in changes[p][1] for p in originals),
+            require(all(path.name.encode() not in changes[p][1] for p in manifests),
                     f"이전 제작본을 참조하는 항목이 남았습니다: {path.name}")
     require(bool(args.workflow) == bool(args.old_ref), "--workflow와 --old-ref를 함께 지정하세요")
     if args.workflow:

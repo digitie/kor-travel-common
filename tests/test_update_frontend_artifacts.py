@@ -181,12 +181,65 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(deps, lock["node_modules/@sample/parking-ui"]["dependencies"])
         self.assertIn("변경 없음", self.invoke(*args, "--apply"))
 
+    def test_unrelated_local_link_is_untouched(self):
+        self.pkg["dependencies"]["linked"] = "file:../linked"
+        link = {"link": True, "resolved": "../linked"}
+        self.lock_obj["packages"]["node_modules/linked"] = link
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        self.invoke("--apply")
+        self.assertEqual(json.loads(self.lock.read_bytes())["packages"]["node_modules/linked"], link)
+
     def test_local_range_and_drift_do_not_change_files(self):
         path = self.local_package("^1.0.0")
         self.reject("--local-package", "public/src")
         local = json.loads(path.read_bytes())
         local["dependencies"][UI] = "1.0.0"
         write(path, local)
+        self.reject("--local-package", "public/src")
+
+    def test_older_pin_dev_dependency_and_nested_workspace(self):
+        self.local_package("0.9.9")
+        self.reject()
+        self.reject("--local-package", "public/src")
+        self.build("apps/map", nested=True)
+        name = "@sample/parking-ui"
+        self.pkg["devDependencies"][name] = "file:../../../public/src"
+        self.lock_obj["packages"]["apps/map/node_modules/" + name] = {
+            "resolved": "file:../public/src", "dependencies": {TOKENS: "1.0.0"}}
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        self.reject("--workspace", "apps/map")
+        self.reject("--workspace", "apps/map", "--local-package", "public/src")
+
+    def test_local_dev_copy_and_legacy_tarball_reference(self):
+        path = self.local_package()
+        name = "@sample/parking-ui"
+        self.pkg["devDependencies"][name] = self.pkg["dependencies"].pop(name)
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        self.reject()
+        local = json.loads(path.read_bytes())
+        write(path, {**local, "devDependencies": {"legacy": "file:../../web/vendor/kor-travel-ui-1.0.0.tgz"}})
+        self.reject("--local-package", "public/src")
+        write(path, local)
+        self.invoke("--local-package", "public/src", "--apply")
+        self.assertEqual(json.loads(path.read_bytes())["dependencies"][UI], "1.0.1")
+
+    def test_local_protected_folder_and_mixed_versions_rejected(self):
+        path = self.local_package()
+        self.packs.rename(path.parent / "packs")
+        self.packs = path.parent / "packs"
+        self.args[self.args.index("--packs") + 1] = str(self.packs)
+        self.reject("--local-package", "public/src")
+        self.packs.rename(self.consumer.parent / "packs")
+        self.packs = self.consumer.parent / "packs"
+        self.args[self.args.index("--packs") + 1] = str(self.packs)
+        local = json.loads(path.read_bytes())
+        local["dependencies"][UI] = "^1.0.0"
+        self.lock_obj["packages"]["node_modules/@sample/parking-ui"]["dependencies"] = local["dependencies"]
+        write(path, local)
+        write(self.lock, self.lock_obj)
         self.reject("--local-package", "public/src")
 
     def test_dry_run_apply_and_repeat(self):
