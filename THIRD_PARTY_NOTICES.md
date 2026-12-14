@@ -10,6 +10,13 @@
 | kor-travel-geo | [1d9d74d3a852bbaaa09144b75bb69b99a58a6002](https://github.com/digitie/kor-travel-geo/blob/1d9d74d3a852bbaaa09144b75bb69b99a58a6002/LICENSE) | GPL-3.0-only(원천 pyproject.toml 선언, O-20 재선언 없음) | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [설정 6개 고지](templates/agent-config/README.md), [PROVENANCE PV-007~012](PROVENANCE.md) |
 | kor-travel-geo UI | [오류 복구 모듈 bd558ad35dc3](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts) | GPL-3.0-only | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [이식 기록 PV-056](PROVENANCE.md), [UI 고지](packages/ui/THIRD_PARTY_NOTICES.md) |
 
+### T-330 공용 UI 원천 고지(2026-12-14)
+
+| 구성요소 | 고정 원천 | 라이선스 | 사본·범위 |
+|---|---|---|---|
+| kor-travel-map | [`9911f3a67085`](https://github.com/digitie/kor-travel-map/blob/9911f3a670854cbab08d71cc58947b42dc7a4759/LICENSE) | GPL-3.0-or-later | `shared-fields`, `pagination-bar`, `filter-combobox`의 [이식 기록 PV-052~054](PROVENANCE.md)과 [GPL 전문](packages/ui/LICENSE) |
+| kor-travel-weather · EvilCharts | [Weather `49547bc36a2c`의 MIT 원문](https://github.com/digitie/kor-travel-weather/blob/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/vendor/evilcharts-LICENSE) | GPL-3.0-or-later AND MIT | `chart-runtime`의 [이식 기록 PV-055](PROVENANCE.md)와 [Gurbinder 저작권·MIT 전문](packages/ui/THIRD_PARTY_NOTICES.md) |
+
 ## 도입 후보의 버전별 고지 사본
 
 각 원문 링크는 npm 공식 registry의 해당 버전 배포물이다. 배포물을 실행·설치하지 않고 integrity를 검증한 뒤 라이선스 파일만 읽었다. tarball 내부 경로·전체 integrity·사본 SHA-256은 [sources.json](LICENSES/sources.json)에 있다. 원문에 포함된 모든 저작권 문구와 파생 원천 고지를 그대로 보존했다.
