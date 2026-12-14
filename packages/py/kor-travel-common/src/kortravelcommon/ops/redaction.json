@@ -6,6 +6,7 @@
   "key_substrings": [
     "password",
     "passwd",
+    "pwd",
     "secret",
     "token",
     "apikey",

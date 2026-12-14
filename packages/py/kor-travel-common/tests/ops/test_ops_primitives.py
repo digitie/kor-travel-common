@@ -350,3 +350,39 @@ def test_models_logs_calls_timeline() -> None:
     assert dep.model_dump(mode="json")["status"] == "unavailable"
     with pytest.raises(ValidationError):  # source domain 밖 값(예: unknown)은 받지 않는다
         OpsDependencyStatus(name="x", status="unknown", checked_at=at)
+
+
+def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None:
+    from kortravelcommon.ops.events import _emit_params
+    from kortravelcommon.ops.redaction import redact_observation
+
+    rid = "00000a02-1234-4123-8123-abcdefabcdef"
+    assert redact_text(rid) != rid
+    for value in (rid, rid.replace("4123", "7123"), "00000002-1234-4123-8123-abcdefabcdef",
+                  "01ARZ3NDEKTSV4RRFFQ69G5FAV"):
+        assert redact_observation({"request_id": value})["request_id"] == value
+    row = {"request_id": rid, "ref": rid, "message": rid, "detail": {"request_id": rid}}
+    event = {"topic": "log.tail", "kind": "log.line", "key": "k", "data": row}
+    safe = json.loads(_emit_params(event, Redactor())["data"])
+    assert safe == {**redact_value(row), "request_id": rid, "ref": rid}
+    assert row["detail"] == {"request_id": rid}
+    for other in ({"topic": "other"}, {"kind": "other"}):
+        assert json.loads(_emit_params({**event, **other}, Redactor())["data"]) == redact_value(row)
+    for bad in ("02-1234-4123", rid + "\n", "x" + rid, rid.replace("4123", "3123")):
+        assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad) != bad
+    for guard in (Redactor(extra_key_exact=["request_id"]),
+                  Redactor(extra_value_patterns=[("abcdef", "[MASK]")])):
+        assert guard.redact_observation(row)["request_id"] == "[REDACTED]"
+
+
+def test_observation_id_checks_field_and_format_together() -> None:
+    from kortravelcommon.ops.redaction import is_observation_id
+
+    rid = "00000a02-1234-4123-8123-abcdefabcdef"
+    for prefix in ("r_", "l_", "c_"):
+        ref = prefix + rid.replace("-", "")
+        assert is_observation_id("ref", ref)
+        assert not is_observation_id("request_id", ref)
+        assert not is_observation_id("ref", ref + "x")
+    assert not is_observation_id("message", rid)
+    assert not is_observation_id("run_id", None)

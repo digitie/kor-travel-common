@@ -370,13 +370,16 @@ def _emit_sql(schema: str) -> str:
 def _emit_params(event: Mapping[str, Any], redactor: Redactor) -> dict[str, Any]:
     import json
 
+    data = event["data"]
+    if event["topic"] == "log.tail" and event["kind"] == "log.line" and isinstance(data, dict):
+        safe = redactor.redact_observation(data)
+    else:
+        safe = redactor.redact_value(data)
     return {
         "topic": event["topic"],
         "key": event["key"],
         "kind": event["kind"],
-        "data": json.dumps(
-            redactor.redact_value(event["data"]), ensure_ascii=False, separators=(",", ":")
-        ),
+        "data": json.dumps(safe, ensure_ascii=False, separators=(",", ":")),
         "dedupe_key": event.get("dedupe_key"),
         "data_ref": event.get("data_ref"),
     }

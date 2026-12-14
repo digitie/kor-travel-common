@@ -27,7 +27,7 @@ import {
   OPS_TIMELINE_KIND_LABELS,
   sortTimelineItems,
 } from "./ops-explorer-model.js";
-import { redactValue, redactText } from "./ops-redaction.js";
+import { redactObservation, redactText } from "./ops-redaction.js";
 
 export function LogLevel({ value }: { value: OpsLogRecord["level"] }) {
   return (
@@ -59,7 +59,8 @@ function CopyValue({ value, label }: { value: string; label: string }) {
   );
 }
 function Details({ row: r, links }: { row: OpsLogRecord; links?: OpsTimelineLinks }) {
-  const raw = JSON.stringify(redactValue(r), null, 2);
+  const json = redactObservation(r);
+  const raw = json.ok ? JSON.stringify(json.value, null, 2) : "JSON으로 표시할 수 없는 값입니다.";
   const fields = [
     ["앱", r.app],
     ["원천", OPS_LOG_SOURCE_LABELS[r.source]],
