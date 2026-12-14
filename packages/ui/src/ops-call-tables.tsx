@@ -73,12 +73,24 @@ export function QuotaBar({ quota, exhausted = false, label = "quota 사용량", 
   );
 }
 
+// 좁은 화면에서는 열 제목을 셀 안에도 표시한다. CSS를 가져오지 않으면 빈 표식이고,
+// 보조 기술은 중복 안내 없이 원래의 th[scope=col]을 읽는다.
+function labeledCells<T extends object>(columns: ColumnDef<T>[], render: (row: T, id: string) => React.ReactNode) {
+  const labels = new Map(columns.map(({ id, header }) => [id, typeof header === "string" ? header : undefined]));
+  return (row: T, id: string) => (
+    <>
+      <span aria-hidden="true" data-call-field={id} data-label={labels.get(id)} />
+      {render(row, id)}
+    </>
+  );
+}
+
 const TARGET_COLUMNS: ColumnDef<OpsOutboundTargetStats>[] = [
-  { id: "target", header: "대상" },
+  { id: "target", header: "대상", meta: { headerClassName: "ops-call-target" } },
   { id: "calls", header: "호출", meta: { align: "right" } },
   { id: "error_rate", header: "오류율", meta: { align: "right" } },
   { id: "p95", header: "p95 지연", meta: { align: "right" } },
-  { id: "quota", header: "quota" },
+  { id: "quota", header: "quota", meta: { headerClassName: "ops-call-quota" } },
   { id: "last", header: "마지막 호출" },
 ];
 
@@ -109,7 +121,7 @@ export function OutboundTargetTable({ targets, onSelectTarget, selectedTarget, i
     }
   };
   return (
-    <VirtualTable columns={TARGET_COLUMNS} data={[...targets]} getRowId={(row) => row.target} renderCell={renderCell}
+    <VirtualTable columns={TARGET_COLUMNS} data={[...targets]} getRowId={(row) => row.target} renderCell={labeledCells(TARGET_COLUMNS, renderCell)}
       isLoading={isLoading && targets.length === 0} ariaLabel="상위 API별 아웃바운드 집계" tableSlot="ops-outbound-target-table"
       containerClassName={className} emptyMessage="집계할 아웃바운드 호출이 없습니다."
       rowProps={(row) => ({ "data-target": row.target, "data-selected": row.target === selectedTarget || undefined } as React.ComponentProps<"tr">)} />
@@ -191,13 +203,13 @@ export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, r
 
 const INBOUND_COLUMNS: ColumnDef<OpsInboundRequestRecord>[] = [
   { id: "at", header: "시각" },
-  { id: "route", header: "경로" },
+  { id: "route", header: "경로", meta: { headerClassName: "ops-call-route" } },
   { id: "status", header: "상태" },
   { id: "duration", header: "소요", meta: { align: "right" } },
   { id: "actor", header: "사용자" },
   { id: "error", header: "오류 코드" },
-  { id: "request", header: "요청" },
-  { id: "json", header: "JSON" },
+  { id: "request", header: "요청", meta: { headerClassName: "ops-call-request" } },
+  { id: "json", header: "JSON", meta: { headerClassName: "ops-call-json" } },
 ];
 
 export type InboundRequestTableProps = Pick<OpsExplorerLinks, "requestHref"> & {
@@ -221,7 +233,7 @@ export function InboundRequestTable({ requests, isLoading, requestHref, classNam
     }
   };
   return (
-    <VirtualTable columns={INBOUND_COLUMNS} data={[...requests]} getRowId={(row) => row.request_log_id} renderCell={renderCell}
+    <VirtualTable columns={INBOUND_COLUMNS} data={[...requests]} getRowId={(row) => row.request_log_id} renderCell={labeledCells(INBOUND_COLUMNS, renderCell)}
       isLoading={isLoading && requests.length === 0} ariaLabel="인바운드 요청" tableSlot="ops-inbound-request-table"
       containerClassName={className} emptyMessage="기록된 인바운드 요청이 없습니다."
       rowProps={(row) => ({ "data-status": row.status } as React.ComponentProps<"tr">)} />
@@ -271,8 +283,9 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
     );
     return () => controller.abort();
   }, [attempt, refreshKey]);
+  const targets = state.data?.targets ?? [];
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-call-view="outbound">
       {state.data && (
         <p data-slot="ops-outbound-window" className="text-xs text-muted-foreground">
           집계 구간 <KstTime value={state.data.window_from} /> ~ <KstTime value={state.data.window_to} />
@@ -280,8 +293,10 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
       )}
       <OpsSourcesStrip sources={state.sources} />
       {state.status === "error" && <OpsListError message="아웃바운드 집계를 불러오지 못했습니다." onRetry={() => setAttempt((n) => n + 1)} />}
-      <OutboundTargetTable targets={state.data?.targets ?? []} isLoading={state.status === "loading"} onSelectTarget={onSelectTarget}
-        selectedTarget={selectedTarget} />
+      {(state.status !== "error" || targets.length > 0) && (
+        <OutboundTargetTable targets={targets} isLoading={state.status === "loading"} onSelectTarget={onSelectTarget}
+          selectedTarget={selectedTarget} />
+      )}
     </div>
   );
 }
@@ -321,10 +336,12 @@ function InboundSection({ fetchInbound, pageSize, refreshKey, requestHref }: {
 }) {
   const list = useOpsCursorList(fetchInbound, NO_FILTERS, { filterKey: "", pageSize, refreshKey });
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-call-view="inbound">
       <OpsSourcesStrip sources={list.sources} />
       {list.status === "error" && <OpsListError message="인바운드 요청을 불러오지 못했습니다." onRetry={list.reload} />}
-      <InboundRequestTable requests={list.items} isLoading={list.status === "loading"} requestHref={requestHref} />
+      {(list.status !== "error" || list.items.length > 0) && (
+        <InboundRequestTable requests={list.items} isLoading={list.status === "loading"} requestHref={requestHref} />
+      )}
       <CursorPager hasPrev={list.cursor !== null} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
         pageSize={list.pageSize} onPageSize={list.setPageSize} />
     </div>

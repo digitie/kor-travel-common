@@ -125,6 +125,44 @@ describe("호출 표", () => {
 });
 
 describe("CallExplorer 탭", () => {
+  it.each(["outbound", "inbound"] as const)("첫 조회 실패는 빈 결과와 구별하고 다시 시도할 수 있다 · %s", async (tab) => {
+    const fetchOutbound = vi.fn().mockRejectedValueOnce(new Error("내부 오류"))
+      .mockResolvedValue({ data: { window_from: AT, window_to: AT, targets: [] } });
+    const fetchInbound = vi.fn().mockRejectedValueOnce(new Error("내부 오류")).mockResolvedValue({ items: [], nextCursor: null });
+    const empty = tab === "outbound" ? "집계할 아웃바운드 호출이 없습니다." : "기록된 인바운드 요청이 없습니다.";
+    render(<CallExplorer defaultTab={tab} fetchOutbound={fetchOutbound} fetchInbound={fetchInbound} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent("내부 오류");
+    expect(screen.queryByText(empty)).toBeNull();
+    fireEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByText(empty)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["outbound", "inbound"] as const)("같은 쪽 재조회 실패 시 이전 행과 오류를 함께 보인다 · %s", async (tab) => {
+    const fetchOutbound = vi.fn().mockResolvedValueOnce({ data: {
+      window_from: AT, window_to: AT, targets: [{ target: "juso", calls: 3, errors: 0 }],
+    } }).mockRejectedValue(new Error());
+    const fetchInbound = vi.fn().mockResolvedValueOnce({
+      items: [{ request_log_id: "q1", request_id: "req1", at: AT, method: "GET", route: "/geo", status: 200, duration_ms: 1 }],
+      nextCursor: null,
+    }).mockRejectedValue(new Error());
+    const view = (refreshKey: number) =>
+      <CallExplorer defaultTab={tab} fetchOutbound={fetchOutbound} fetchInbound={fetchInbound} refreshKey={refreshKey} />;
+    const { rerender } = render(view(1));
+    const value = tab === "outbound" ? "juso" : "GET /geo";
+    await screen.findByText(value);
+    const table = screen.getByRole("table");
+    const labels = [...table.querySelectorAll("[data-call-field]")];
+    expect(labels.map(node => node.getAttribute("data-label"))).toEqual(
+      within(table).getAllByRole("columnheader").map(node => node.textContent),
+    );
+    expect(labels.every(node => node.getAttribute("aria-hidden") === "true" && !node.textContent)).toBe(true);
+    rerender(view(2));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByText(value)).toBeVisible();
+  });
+
   it("열지 않은 탭은 읽지 않고, 한 번 연 탭은 오가도 다시 읽지 않는다", async () => {
     const fetchOutbound = vi.fn(async () => ({ data: { window_from: AT, window_to: AT, targets: [] } }));
     const fetchInbound = vi.fn(async () => ({ items: [], nextCursor: null }));

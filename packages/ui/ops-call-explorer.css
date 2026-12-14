@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie) */
+
+/* 운영 로그와 같은 카드·탭을 선택한 호출 탐색기에만 적용한다. */
+[data-slot="ops-call-explorer"] {
+  container: ops-calls / inline-size;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--kt-text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+
+  & > [data-slot="tabs"] {
+    min-width: 0;
+    gap: 0;
+    background: var(--kt-surface-card);
+    border: 1px solid var(--kt-border);
+    border-radius: 12px;
+  }
+
+  & [data-slot="tabs-list"] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    gap: 0 27px;
+    padding: 0 18px;
+    background: transparent;
+    border-radius: 0;
+    border-bottom: 1px solid var(--kt-border);
+  }
+
+  & [data-slot="ops-call-tab"] {
+    flex: none;
+    height: 46px;
+    padding: 2px 0 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--kt-text-secondary);
+
+    &:hover,
+    &[aria-selected="true"] {
+      color: var(--kt-brand);
+    }
+    &[aria-selected="true"] {
+      border-bottom-color: currentColor;
+    }
+  }
+
+  & [data-slot="ops-outbound-window"] {
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--kt-text-secondary);
+    text-wrap: balance;
+  }
+
+  & [data-slot="ops-outbound-window"] time {
+    white-space: nowrap;
+  }
+
+  & [data-call-view] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  & [data-call-view="inbound"] [data-slot="ops-cursor-pager"] {
+    padding: 12px 16px;
+    border-top: 1px solid var(--kt-border);
+  }
+
+  & [data-call-view] :is([data-slot="ops-sources-strip"], [data-slot="ops-list-error"]) {
+    margin: 12px 16px;
+  }
+
+  & :is([data-slot="ops-outbound-target-table"], [data-slot="ops-inbound-request-table"]) {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 14px;
+
+    & tr {
+      border-color: var(--kt-border);
+    }
+    & :is(th, td) {
+      padding: 12px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & th {
+      height: 36px;
+      padding-block: 8px;
+      background: var(--kt-surface-subtle);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--kt-text-secondary);
+    }
+    & .ops-call-target { width: 22%; }
+    & .ops-call-quota { width: 26%; }
+    & .ops-call-route { width: 20%; }
+    & .ops-call-request { width: 23%; }
+    & .ops-call-json { width: 86px; }
+
+    & [data-slot="ops-quota"] {
+      min-width: 0;
+    }
+    & [data-call-field="route"] + span,
+    & [data-slot="ops-ref"] {
+      font: 13px/1.5 var(--kt-font-mono);
+    }
+    & [data-slot="ops-ref"] {
+      max-width: 100%;
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
+    }
+    & :is(a, button) {
+      min-width: 24px;
+      min-height: 32px;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & a[data-slot="ops-ref"] {
+      display: inline-block;
+      padding-block: 6px;
+      color: var(--kt-brand);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    & [data-slot="ops-json-button"] {
+      padding: 0 10px;
+      border: 1px solid var(--kt-border);
+      border-radius: 7px;
+      color: var(--kt-text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+
+      &:hover {
+        color: var(--kt-brand);
+        background: var(--kt-brand-tint);
+      }
+    }
+  }
+}
+
+/* 레일을 뺀 본문 폭으로 전환한다. 열 머리글은 접근성 트리에 남긴다. */
+@container ops-calls (max-width: 879px) {
+  [data-slot="ops-call-explorer"] {
+    & [data-slot="tabs-list"] {
+      gap: 0 18px;
+      padding-inline: 12px;
+    }
+    & [data-call-view="inbound"] [data-slot="ops-cursor-pager"] {
+      padding-inline: 12px;
+    }
+    & :is([data-slot="ops-outbound-target-table"], [data-slot="ops-inbound-request-table"]) {
+      & thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      & tr:has([data-call-field]) {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 12px;
+        padding: 0 14px 14px;
+      }
+      & td:has([data-call-field]) {
+        min-width: 0;
+        padding: 0;
+        grid-column: span 2;
+      }
+      & [data-call-field]::before {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--kt-text-secondary);
+        font-size: 12px;
+        font-weight: 600;
+        content: attr(data-label);
+      }
+      & td:has([data-call-field="target"], [data-call-field="route"]) {
+        order: -1;
+        grid-column: 1 / -1;
+        margin-inline: -14px;
+        padding: 10px 14px;
+        background: var(--kt-surface-subtle);
+        border-bottom: 1px solid var(--kt-border);
+        font-weight: 650;
+      }
+      & td:has([data-call-field="quota"], [data-call-field="last"], [data-call-field="actor"], [data-call-field="error"]) {
+        grid-column: span 3;
+      }
+      & td:has([data-call-field="request"]) {
+        grid-column: span 4;
+      }
+      & td:has([data-call-field="json"]) {
+        align-self: center;
+        justify-self: end;
+      }
+      & [data-call-field="json"]::before {
+        content: none;
+      }
+    }
+  }
+}

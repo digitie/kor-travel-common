@@ -12,6 +12,7 @@
     "dist",
     "dagster.css",
     "ops-log-console.css",
+    "ops-call-explorer.css",
     "map-controls.css",
     "LICENSE",
     "NOTICE",
@@ -36,6 +37,7 @@
     },
     "./dagster.css": "./dagster.css",
     "./ops-log-console.css": "./ops-log-console.css",
+    "./ops-call-explorer.css": "./ops-call-explorer.css",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
