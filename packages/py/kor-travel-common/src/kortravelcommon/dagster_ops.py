@@ -264,6 +264,7 @@ async def execute_run_action(
     location_name: str,
     repository_name: str,
     app_state_tags: Iterable[str] = (),
+    app_state_jobs: Iterable[str] = (),
 ) -> UUID:
     """공용 instance에서 호출자의 저장소에 속하는 실행만 변경한다.
 
@@ -310,7 +311,9 @@ async def execute_run_action(
         status,
         can_terminate=run.get("canTerminate") is True,
         has_app_state=(
-            not known_keys.isdisjoint(protected) or not supports_full_reexecution(run, known_keys)
+            run.get("jobName") in app_state_jobs
+            or not known_keys.isdisjoint(protected)
+            or not supports_full_reexecution(run, known_keys)
         ),
     ):
         raise RunControlError("action_unavailable")

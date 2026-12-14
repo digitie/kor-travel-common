@@ -15,6 +15,9 @@
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
+| PV-092 | `packages/py/kor-travel-common/src/kortravelcommon/ops/action_handler.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 사용자별 동작 권한과 확인 단계, 멱등 처리 및 결과 조회를 주입형 라우터로 분리(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
+| PV-093 | `packages/py/kor-travel-common/src/kortravelcommon/ops/dagster_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 저장소·위치와 앱 상태 조건을 주입하고 실행·스케줄·센서 제어를 공용화(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
+| PV-094 | `packages/py/kor-travel-common/src/kortravelcommon/ops/failure_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 실패 서명 잠금과 확인·음소거 동작을 공용 원장 상태 제약에 맞게 변경(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-050 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_query.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_logs.py` | GPL-3.0-only | 원천·가림 주입과 한도·집계 선택(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
 | PV-051 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_models.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_models.py` | GPL-3.0-only | 선택적 목록·타임라인 응답 분리(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
 | PV-018 | `packages/ui/src/map-controls.tsx` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 필터·탭·상세 작업면을 공용 API로 추출(2026-10-24) | [계약·세 소비자 채택](docs/standards/map-controls.md) |

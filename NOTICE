@@ -11,6 +11,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 PROVENANCE.md를 따른다. 이는 추가 허가가 아니라 기존 원천 조건의 보존이다.
 Python 패키지의 kortravelcommon/ops/log_models.py와 log_query.py는
 kor-travel-geo의 GPL-3.0-only 원천 조건을 유지한다(PV-050, PV-051).
+Python 패키지의 kortravelcommon/ops/action_handler.py, dagster_actions.py,
+failure_actions.py도 kor-travel-geo 원천의 GPL-3.0-only 조건을 유지한다.
+변경 내역은 각 파일 머리말과 PROVENANCE.md(PV-092~PV-094)에 있다.
 서드파티 고지·원문 사본은 THIRD_PARTY_NOTICES.md와 LICENSES/에 있다.
 
 버전: 패키지별 CHANGELOG.md와 Git 태그(tokens-vX.Y.Z, ui-vX.Y.Z, py-vX.Y.Z)를
