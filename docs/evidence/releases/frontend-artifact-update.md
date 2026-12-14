@@ -25,3 +25,15 @@ Map처럼 루트 lock을 쓰면 `--consumer "$MAP" --workspace packages/kor-trav
 UI의 tokens 피어 외에 의존성이 달라지거나 이전 파일 참조가 남으면 중단한다.
 적용 뒤에는 소비자에서 변경 내역과 [프런트 정책 검사](../../standards/frontend-libraries.md)를 확인한다.
 설치·다운로드·커밋은 수행하지 않는다.
+
+### 저장소 안의 로컬 패키지
+
+Transport 관리자는 `install-links=true`로 공개 웹의 주차장 UI를 복사한다.
+이때 관리자 쪽 파일 세 개만 바꾸면 주차장 UI의 원본 선언과 관리자 lock에 이전 버전이 남는다.
+#170 적용 중 npm이 이전 tokens를 공개 레지스트리에서 찾다가 404로 실패한 사례다.
+
+직접 설치한 로컬 패키지도 바꿀 때는 `--local-package frontend/src`처럼 소비 저장소 기준 경로를 지정한다.
+도구는 해당 경로와 일치하는 `file:` 선언, 패키지 이름과 버전, lock의 복사본을 대조한 뒤
+UI·tokens·toast 중 양쪽에 같은 이전 버전으로 고정된 일반 의존성만 바꾼다.
+기존 범위 선언과 외부 패키지는 자동으로 고쳐 쓰지 않는다.
+미리 보기에서 원본 `package.json`과 앱 lock을 확인하고 적용 뒤 각 앱의 `npm ci`를 실행한다.
