@@ -206,6 +206,10 @@
       "types": "./dist/dagster-workbench.d.ts",
       "import": "./dist/dagster-workbench.js"
     },
+    "./ops-browser-test": {
+      "types": "./dist/ops-browser-test.d.ts",
+      "default": "./dist/ops-browser-test.js"
+    },
     "./ops": {
       "types": "./dist/ops.d.ts",
       "import": "./dist/ops.js"

@@ -423,3 +423,15 @@ export function OpsLink({ href, children, className, label }: {
   if (!safe) return <span className={className}>{children}</span>;
   return <a href={safe} aria-label={label} className={cn("underline-offset-2 hover:underline", className)}>{children}</a>;
 }
+
+/** 영구 거부와 자동 재접속을 구분한다. 서버 원문이나 임의 메시지는 표시하지 않는다. */
+export function OpsLiveRejection({ reason, className }: { reason?: string | null; className?: string }) {
+  if (!reason?.startsWith("error:")) return null;
+  const code = reason.slice(6);
+  const label = /^[A-Z][A-Z0-9_]{0,47}$/.test(code) ? ` (${code})` : "";
+  return (
+    <p role="status" data-slot="ops-live-rejected" className={cn("text-xs text-muted-foreground", className)}>
+      서버가 실시간 구독을 거절했습니다{label}. 최신 상태를 보려면 새로고침하세요.
+    </p>
+  );
+}
