@@ -82,6 +82,8 @@
 | PV-060 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deadline.py` | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/dagster/recovery.py` | GPL-3.0 원문 | 실행 시간 계산과 메타데이터 판정을 분리하고 회수 정책은 호출자에 둔다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
 | PV-061 | `packages/py/kor-travel-common/tests/test_dagster_deadline.py` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-dagster/tests/test_mois_chunked_load.py` | GPL-3.0-or-later | 실행 시간과 소유권 확인의 경계 조건을 독립적으로 검증한다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
 | PV-062 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_jobs.py` | kor-travel-geo | `bd558ad35dc35cad87ed1a0698711fdcc19e3a98` | `kor-travel-geo-dagster/src/kortravelgeo_dagster/recovery.py` | GPL-3.0-only | 작업 등록, 실행 정책 적용, asset graph 재사용을 통합했다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-100 | `packages/py/kor-travel-common/src/kortravelcommon/backoff.py` | kor-travel-weather | `7e6d4bd` | `src/kortravelweather/providers/base.py` | GPL-3.0-or-later | 시간대 없는 날짜의 UTC 해석을 선택 사항으로 통합 (2026-12-14) | T-330 |
+| PV-101 | `packages/py/kor-travel-common/src/kortravelcommon/pg_errors.py` | kor-travel-map | `d9ab353` | `src/kortravelmap/infra/failure_summary.py` | GPL-3.0-or-later | 명시적 예외 사슬 순서·깊이를 분리 (2026-12-14) | T-330 |
 
 ### 2026-09-07 출처 대조 정정
 

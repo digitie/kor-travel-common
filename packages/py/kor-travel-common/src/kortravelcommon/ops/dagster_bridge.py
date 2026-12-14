@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from ..backoff import bridge_backoff
 from .events import LedgerConfig, emit_events
 from .models import to_kst_iso
 
@@ -766,10 +767,10 @@ class DagsterBridge:
                 interval = self.election_interval
             except DagsterUnavailable as exc:
                 logger.warning("Dagster 조회 실패(%s) — backoff %.0f초", exc, backoff)
-                interval, backoff = backoff, min(backoff * 2, 60.0)
+                interval, backoff = bridge_backoff(backoff)
             except Exception:
                 logger.warning("브리지 주기 실패", exc_info=True)
-                interval, backoff = backoff, min(backoff * 2, 60.0)
+                interval, backoff = bridge_backoff(backoff)
             try:
                 await asyncio.wait_for(stop.wait(), timeout=interval)
             except TimeoutError:

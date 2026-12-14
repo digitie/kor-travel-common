@@ -18,6 +18,9 @@ kortravelcommon/dagster_active.py, dagster_jobs.py, dagster_monitoring.py에는 
 GPL-3.0-only 조건이 적용된다. dagster_deadline.py의 추가 원천과 함께
 PROVENANCE.md의 PV-057부터 PV-062까지 기록했다. Concierge에서 가져온 부분의
 MIT 저작권·허가문은 Python 패키지의 THIRD_PARTY_NOTICES.md에 있다.
+kortravelcommon/backoff.py의 날짜 처리와 pg_errors.py의 예외 사슬 순회는
+각각 kor-travel-weather와 kor-travel-map의 GPL-3.0-or-later 원천에서
+이식했다. 파일 머리말과 PROVENANCE.md(PV-100, PV-101)에 변경 이력을 기록했다.
 UI 패키지의 error-recovery.ts는 kor-travel-geo의 GPL-3.0-only 조건을 유지한다(PV-056).
 서드파티 고지·원문 사본은 THIRD_PARTY_NOTICES.md와 LICENSES/에 있다.
 
