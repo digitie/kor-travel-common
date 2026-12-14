@@ -555,7 +555,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `error` | `id?`, `code` | 요청 단위 오류(`UNKNOWN_TOPIC`·`SCOPE_DENIED`·`BAD_FILTER`·`TOO_MANY_SUBSCRIPTIONS`·`RATE_LIMITED`·`SINCE_REQUIRED`·`SUB_ID_REUSED`·`BAD_MESSAGE`). 한 `subscribe`의 구독 중 하나라도 실패하면 그 메시지 전체를 거절한다. 연결은 유지 |
 | `bye` | `code`, `reason`, `reconnect_after_ms?` | 서버가 닫기 직전. `1001`(배포)에는 0~5초 jitter 힌트 `reconnect_after_ms`를 싣는다 |
 
-**정상 종료**. 사용자가 실시간 보기를 끝내면 UI는 곧바로 해당 연결의 이벤트 전달과 재연결을 중단한다. 종료 요청을 지원하는 서버는 `disconnect`를 수신한 연결에만 `bye`(코드 1000, 사유 `client`)와 WebSocket Close(1000)를 순서대로 보낸다. 브라우저가 Close에 응답한다. HTTP/2 터널에서 브라우저가 먼저 스트림 쓰기를 끝내 서버의 종료 응답을 받지 못하는 상황을 피한다.
+**정상 종료**. 사용자가 실시간 보기를 끝내면 UI는 곧바로 해당 연결의 이벤트 전달과 재연결을 중단한다. 재개 커서는 종료를 시작한 시점에 고정하고 뒤늦게 도착한 해당 소켓의 이벤트와 하트비트는 무시한다. 종료 요청을 지원하는 서버는 `disconnect`를 수신한 연결에만 `bye`(코드 1000, 사유 `client`)와 WebSocket Close(1000)를 순서대로 보낸다. 브라우저가 Close에 응답한다. HTTP/2 터널에서 브라우저가 먼저 스트림 쓰기를 끝내 서버의 종료 응답을 받지 못하는 상황을 피한다.
 
 서버가 지원을 알리지 않았거나 전송이 실패하면 기존처럼 클라이언트가 닫는다. 응답이 없을 때도 대기 시간을 제한하고 기존 소켓만 닫는다. 종료를 기다리는 동안 새로 열린 연결의 구독과 커서는 건드리지 않는다. 필터 변경은 같은 연결의 구독만 교체한다. 운영 시험에서는 구독 확인과 하트비트 이후에 사용자가 화면을 떠나는 동작을 재현하고 실제 브라우저의 종료 코드 1000과 `wasClean`을 모두 확인한다. `bye` 수신만으로 성공 처리하지 않는다.
 

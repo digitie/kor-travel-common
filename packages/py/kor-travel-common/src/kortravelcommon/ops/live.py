@@ -36,6 +36,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .events import _ident, read_live_cursor
 from .models import (
+    OpsDisconnectMessage,
     OpsEnvelope,
     OpsLivePollData,
     OpsLiveTicket,
@@ -481,6 +482,8 @@ class _Connection:
             return
         if isinstance(msg, OpsPingMessage):
             self.push_control({"type": "pong", "id": msg.id})
+        elif isinstance(msg, OpsDisconnectMessage):
+            self.close(1000, "client")
         elif isinstance(msg, OpsUnsubscribeMessage):
             for sub_id in msg.sub_ids:
                 sub = self.subs.get(sub_id)
@@ -490,7 +493,7 @@ class _Connection:
             await self.hub._subscribe(self, msg)
 
 
-_ClientMessage = OpsSubscribeMessage | OpsUnsubscribeMessage | OpsPingMessage
+_ClientMessage = OpsSubscribeMessage | OpsUnsubscribeMessage | OpsPingMessage | OpsDisconnectMessage
 _CLIENT_MESSAGE: TypeAdapter[_ClientMessage] = TypeAdapter(_ClientMessage)
 
 
@@ -829,6 +832,7 @@ class LiveHub:
         now = datetime.now(UTC)
         return {
             "type": "hello",
+            "disconnect_supported": True,
             "conn_id": conn.conn_id,
             "ledger_id": ledger_id,
             "server_time": to_kst_iso(now),

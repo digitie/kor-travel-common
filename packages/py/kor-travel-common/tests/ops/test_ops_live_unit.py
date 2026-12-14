@@ -8,13 +8,16 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from kortravelcommon.ops.live import (
     DEFAULT_TOPICS,
+    LIVE_SUBPROTOCOL,
     LiveHub,
     LiveLimits,
     Principal,
@@ -26,9 +29,9 @@ from kortravelcommon.ops.live import (
     app_topic,
     build_live_router,
 )
-from kortravelcommon.ops.models import OpsSubscriptionSpec
+from kortravelcommon.ops.models import OpsHelloMessage, OpsSubscriptionSpec
 from kortravelcommon.ops.tailer import LedgerRow
-from kortravelcommon.ops.ticket import TicketClaims, verify_ticket
+from kortravelcommon.ops.ticket import TicketClaims, issue_ticket, verify_ticket
 
 pytestmark = pytest.mark.anyio
 
@@ -89,6 +92,100 @@ async def _drain(conn: _Connection) -> None:
         await task
     except asyncio.CancelledError:
         pass
+
+
+async def test_disconnect_writer_sends_bye_before_close_and_stops_queued_events() -> None:
+    hub = _hub()
+    ws = FakeWS()
+    conn = _conn(hub, ws)
+    conn.push_ordered({"type": "hb"})
+    await conn.handle('{"type":"disconnect","id":"end"}')
+    assert conn.close_code == 1000
+    assert ws.sent == [] and ws.closed is None
+    conn.close(4000, "reauth")
+    await asyncio.wait_for(conn.writer(), timeout=1)
+    assert ws.sent == [{"type": "bye", "code": 1000, "reason": "client"}]
+    assert ws.closed == 1000 and conn.done.is_set()
+
+
+@pytest.mark.parametrize("fields", [
+    {}, {"id": None}, {"id": 1}, {"id": ""}, {"id": " "},
+    {"id": "x", "code": 1001}, {"id": "x", "conn_id": "other"},
+])
+async def test_invalid_disconnect_keeps_connection_open(fields) -> None:
+    ws = FakeWS()
+    conn = _conn(_hub(), ws)
+    await conn.handle(json.dumps({"type": "disconnect", **fields}))
+    await conn.handle('{"type":"ping","id":"ok"}')
+    await _drain(conn)
+    assert ws.sent[0]["code"] == "BAD_MESSAGE"
+    assert ws.sent[1] == {"type": "pong", "id": "ok"}
+    assert conn.close_code is ws.closed is None
+
+
+def test_authenticated_disconnect_releases_only_requesting_connection(monkeypatch) -> None:
+    hub = _hub(ticket_settle_seconds=0)
+    # DB 경계만 대체하고 실제 ticket 검증·구독·writer·참조 해제를 거친다.
+    monkeypatch.setattr(hub, "engine", MagicMock())
+    monkeypatch.setattr(hub, "claim_nonce", AsyncMock(return_value=True))
+    monkeypatch.setattr("kortravelcommon.ops.events.read_watermark",
+                        AsyncMock(return_value=(0, "ledger")))
+    monkeypatch.setattr(hub.tailer, "_current_cursor", AsyncMock(return_value=0))
+    monkeypatch.setattr(hub.tailer, "poll_once", AsyncMock(return_value=0))
+    monkeypatch.setattr(hub, "_read_replay", AsyncMock(return_value={}))
+    app = FastAPI()
+    app.include_router(build_live_router(hub, authenticate=lambda: Principal("s", frozenset())))
+    request = {"type": "disconnect", "id": "end"}
+    subscribe = {"type": "subscribe", "id": "start", "subs": [
+        {"sub_id": "run", "topic": "dagster.run", "since": "0"},
+    ]}
+
+    with TestClient(app, headers={"origin": "https://o"}) as client:
+        def connect():
+            ticket = issue_ticket("k" * 32, aud="a", sub="s", scopes=["ops:read"],
+                                  origin="https://o")
+            return client.websocket_connect("/live", subprotocols=[LIVE_SUBPROTOCOL, ticket])
+
+        with connect() as peer:
+            assert peer.accepted_subprotocol == "kt-ops-live.v1"
+            hello = peer.receive_json()
+            assert hello.pop("disconnect_supported") is True
+            assert OpsHelloMessage.model_validate(hello).disconnect_supported is False
+            peer.send_json(subscribe)
+            assert peer.receive_json()["type"] == "subscribed"
+            with connect() as ws:
+                conn_id = ws.receive_json()["conn_id"]
+                ws.send_json(subscribe)
+                assert ws.receive_json()["type"] == "subscribed"
+                assert hub.by_subject == {"s": 2} and hub.tailer._refs == 2
+                conn = next(c for c in hub.connections if c.conn_id == conn_id)
+                ws.send_json(request)
+                assert ws.receive_json() == {"type": "bye", "code": 1000, "reason": "client"}
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
+                assert closed.value.code == 1000
+            peer.send_json({"type": "ping", "id": "alive"})
+            assert peer.receive_json() == {"type": "pong", "id": "alive"}
+            assert conn.done.is_set() and conn not in hub.connections
+            assert conn.subs["run"].state == "ended"
+            assert hub.by_subject == {"s": 1} and len(hub.index["dagster.run"]) == 1
+            assert hub.tailer.active and hub.tailer._refs == 1
+            peer.send_json(request)
+            assert peer.receive_json()["type"] == "bye"
+            assert peer.receive()["code"] == 1000
+        assert not hub.connections and not hub.index and not hub.by_subject
+        assert not hub.tailer.active and hub.tailer._refs == 0
+        assert not hub.closing
+
+        # 서명된 ticket이라도 현재 조회 권한을 잃었다면 제어 프레임도 처리하지 않는다.
+        hub.subject_scopes = lambda _: set()
+        with connect() as denied:
+            denied.send_json(request)
+            assert denied.receive()["code"] == 4403
+        with client.websocket_connect("/live", subprotocols=[LIVE_SUBPROTOCOL]) as no_ticket:
+            no_ticket.send_json(request)
+            assert no_ticket.receive()["code"] == 4401
+        assert not hub.connections and hub.preauth == 0
 
 
 async def test_dispatch_merges_sub_ids_and_hb_never_runs_ahead() -> None:
