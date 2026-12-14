@@ -45,9 +45,9 @@ export function publicOpsCall(row: OpsCallRecord): OpsCallRecord {
     error_class, operation, result_code, attempt, direction, url: "[REDACTED]" };
 }
 
-function inbound(row: OpsInboundRequestRecord): OpsInboundRequestRecord {
+function inbound(row: OpsInboundRequestRecord, allowMissingId: boolean): OpsInboundRequestRecord {
   const { request_log_id, request_id, at, method, route, status, duration_ms, error_code } = row;
-  check(text(request_log_id) && text(request_id) && text(method) && time(at) && typeof route === "string");
+  check(text(request_log_id) && (text(request_id) || (allowMissingId && request_id === "")) && text(method) && time(at) && typeof route === "string");
   check(statusCode(status) && count(duration_ms) && (error_code == null || typeof error_code === "string"));
   const path = /^\/(?!\/)/.test(route) && !/[\\\p{Cc}]/u.test(route) ? route.split(/[?#]/, 1)[0]! : "—";
   return { request_log_id, request_id, at, method, route: path, status, duration_ms, error_code };
@@ -70,6 +70,12 @@ function pageReader<Q extends OpsPageRequest, T>(
   };
 }
 
+/** 단독 요청 표도 표준 응답 검증과 공개 열 투영을 거친다. 원천에 식별자가 없는 행은 링크를 만들지 않는다. */
+export function createOpsInboundReader(read: NonNullable<Readers["fetchInbound"]>,
+  options: { allowMissingRequestId?: boolean } = {}) {
+  return pageReader(read, row => inbound(row, options.allowMissingRequestId === true), row => row.request_log_id);
+}
+
 /** 경로, 추가 검색 조건과 조회 권한은 앱이 결정한다. 없는 조회 함수는 탭을 만들지 않는다. */
 export function createOpsCallAdapter(readers: Readers): Readers {
   return {
@@ -84,7 +90,7 @@ export function createOpsCallAdapter(readers: Readers): Readers {
       check(new Set(rows.map(r => r.target)).size === rows.length);
       return { data: { targets: rows, window_from, window_to }, sources: sources(result.sources) };
     },
-    fetchInbound: readers.fetchInbound && pageReader(readers.fetchInbound, inbound, row => row.request_log_id),
+    fetchInbound: readers.fetchInbound && createOpsInboundReader(readers.fetchInbound),
     fetchCalls: readers.fetchCalls && pageReader(readers.fetchCalls, publicOpsCall, row => row.call_id),
   };
 }

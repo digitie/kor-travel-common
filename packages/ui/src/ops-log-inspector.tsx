@@ -118,7 +118,7 @@ function Events({ items, selected, links }: {
         <b>요청 흐름</b>
         <span className="small">첫 이벤트 기준 · KST</span>
       </div>
-      <ol>
+      <ol data-slot="ops-timeline-items">
         {ordered.map((item) => {
           const { at, kind, level, app, ref } = item;
           const base = JSON.stringify([at, kind, app, ref]);
@@ -169,7 +169,7 @@ function Timeline({ result, selected, links }: {
   } = result;
   const code = http?.status;
   return (
-    <div className="inside">
+    <div className="inside" data-slot="ops-request-timeline">
       {http && (
         <div className="line route">
           <b>{http.method}</b>

@@ -52,10 +52,53 @@ export async function expectCallJson(page: Page, button: import("@playwright/tes
   expected: string, forbidden: RegExp) {
   await button.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(expected);
+  await expect(dialog.locator('[data-slot="json-viewer"]')).toContainText(expected);
   await expectCallLayout(dialog);
   await expect(dialog).not.toContainText(forbidden);
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(button).toBeFocused();
+}
+
+/** 한 요청 행의 링크와 JSON이 작은 화면에서도 같은 공개 요청을 가리키는지 확인한다. */
+export async function expectInboundCall(page: Page, options: {
+  requestId: string;
+  href: string;
+  expected: string;
+  forbidden: RegExp;
+  root?: import("@playwright/test").Locator;
+}) {
+  const table = (options.root ?? page).getByRole("table", { name: "인바운드 요청", exact: true });
+  const link = table.getByRole("link", { name: options.requestId, exact: true });
+  const button = table.getByRole("button", { name: "요청 " + options.requestId + " JSON 보기", exact: true });
+  await expect(link).toHaveAttribute("href", options.href);
+  await expect(table).not.toContainText(options.forbidden);
+  await expectCallLayout(table);
+  await expect.poll(() => table.evaluate(el => {
+    const parent = el.parentElement;
+    return parent !== null && parent.scrollWidth <= parent.clientWidth + 1
+      && document.documentElement.scrollWidth <= innerWidth + 1;
+  })).toBe(true);
+  for (const control of [link, button]) {
+    await expect(control).toBeVisible();
+    await expect.poll(() => control.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.left >= -1 && box.right <= innerWidth + 1 && Math.min(box.width, box.height) >= 24;
+    })).toBe(true);
+  }
+  await expectCallJson(page, button, options.expected, options.forbidden);
+  return link;
+}
+
+/** 실제 링크 이동 후 URL, 조회한 요청의 타임라인 내용과 가로 넘침을 함께 확인한다. */
+export async function expectCallTimeline(page: Page, link: import("@playwright/test").Locator,
+  href: string, item: string | RegExp) {
+  const url = new URL(href, page.url());
+  if (url.origin !== new URL(page.url()).origin) throw new Error("외부 타임라인 주소입니다.");
+  await expect(link).toHaveAttribute("href", href);
+  await link.click();
+  await expect(page).toHaveURL(url.href);
+  const timeline = page.locator('[data-slot="ops-request-timeline"]');
+  await expect(timeline.locator('[data-slot="ops-timeline-items"]').getByText(item).first()).toBeVisible();
+  await expectCallLayout(timeline);
 }

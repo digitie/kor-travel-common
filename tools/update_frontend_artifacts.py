@@ -278,38 +278,124 @@ def local_pins(root, app, workspace, paths, package, packages, installed, old, c
 
 
 def checkout(data, job, old, new):
-    """선택한 작업의 단일 Common checkout만 지원한다. 셸 문자열·다른 저장소는 건드리지 않는다."""
+    """표준 steps의 단일 Common checkout과 그 경로를 검사하는 독립 명령만 바꾼다."""
     require(re.fullmatch(r"[A-Za-z_][\w-]*", job), "checkout 작업 이름 오류")
     lines = data.decode().splitlines(keepends=True)
-    starts = [i for i, line in enumerate(lines) if line.rstrip() == "  " + job + ":"]
-    require(len(starts) == 1 and sum(line.rstrip() == "jobs:" for line in lines[:starts[0]]) == 1,
+    active = [i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")]
+    roots = [i for i in active if lines[i].rstrip() == "jobs:"]
+    starts = [i for i in active if lines[i].rstrip() == "  " + job + ":"]
+    require(len(roots) == len(starts) == 1 and roots[0] < starts[0]
+            and not any(roots[0] < i < starts[0] and not lines[i].startswith(" ") for i in active),
             "유일한 checkout 작업을 찾을 수 없습니다")
-    start = starts[0] + 1
-    end = next((i for i in range(start, len(lines)) if re.match(r"^ {0,2}\S", lines[i])), len(lines))
-    body = "".join(lines[start:end])
-    require(len(re.findall(r"(?m)^    steps: *\r?$", body)) == 1, "표준 steps 블록 필요")
-    blocks = re.split(r"(?m)(?=^      - )", body)
-    matches = []
-    for i, block in enumerate(blocks):
-        if not re.match(r"      - uses: actions/checkout@[\w.-]+\r?\n        with:\r?\n", block):
+    start = starts[0]
+    end = next((i for i in active if i > start and re.match(r"^ {0,2}\S", lines[i])), len(lines))
+    body = [i for i in active if start < i < end]
+    steps = [i for i in body if lines[i].rstrip() == "    steps:"]
+    require(len(steps) == 1, "표준 steps 블록 필요")
+    blocks = []
+    for i in body:
+        if i <= steps[0]:
             continue
-        fields = block.splitlines()[2:]
-        if "          repository: digitie/kor-travel-common" not in fields:
-            continue
-        require(all(not line.strip() or line.lstrip().startswith("#") or re.match(r"^          [\w-]+: ", line)
-                    for line in fields), "복잡한 checkout 형식은 직접 확인하세요")
-        for key in ("repository", "ref"):
-            require(sum(line.startswith("          " + key + ":") for line in fields) == 1,
-                    "checkout 입력 중복 또는 누락")
-        ref = "          ref: " + old
-        require(ref in fields, "Common checkout 기존 고정값 불일치")
-        matches.append(i)
-        blocks[i] = block.replace(ref, "          ref: " + new, 1)
-    require(len(matches) == 1, "선택한 작업에 Common checkout 한 개가 필요합니다")
-    updated = "".join(blocks)
-    require(old == new or not any(old in line for line in updated.splitlines() if not line.lstrip().startswith("#")),
+        if lines[i].startswith("      - "):
+            blocks.append([])
+        else:
+            require(blocks and lines[i].startswith("        "), "표준 단계만 지원합니다")
+        blocks[-1].append(i)
+
+    common = "digitie/kor-travel-common"
+    repos = [i for i in body if common in lines[i].lower()]
+    require(len(repos) == 1 and lines[repos[0]].rstrip() == "          repository: " + common,
+            "선택한 작업에 Common checkout 한 개가 필요합니다")
+    block = next((step for step in blocks if repos[0] in step), [])
+    prefix = "      - "
+    if block and re.fullmatch(r"      - name: [^|> ].*", lines[block[0]].rstrip()):
+        prefix = "        "
+        block = block[1:]
+    require(len(block) >= 3 and re.fullmatch(
+        prefix + r"uses: actions/checkout@[\w.-]+(?: +#.*)?", lines[block[0]].rstrip()
+    ) and lines[block[1]].rstrip() == "        with:", "표준 Common checkout 단계 필요")
+    fields = {}
+    for i in block[2:]:
+        match = re.fullmatch(r"          ([\w-]+): (.+)", lines[i].rstrip())
+        require(match and match[1] not in fields, "복잡하거나 중복된 checkout 입력")
+        fields[match[1]] = i
+    require("ref" in fields and lines[fields["ref"]].rstrip() == "          ref: " + old,
+            "Common checkout 기존 고정값 불일치")
+    lines[fields["ref"]] = lines[fields["ref"]].replace(old, new)
+
+    checks = [i for i in body if "rev-parse" in lines[i]]
+    if checks:
+        require(len(checks) == 1 and checks[0] > block[-1] and "path" in fields,
+                "checkout 뒤의 단일 HEAD 검증만 지원합니다")
+        path = lines[fields["path"]].split(": ", 1)[1].rstrip()
+        require(re.fullmatch(r"\.?[A-Za-z0-9_][\w.-]*", path), "검증 대상 checkout 경로 오류")
+        i = checks[0]
+        step = next(step for step in blocks if i in step)
+        before = [lines[j].rstrip() for j in step if j < i]
+        if before and before[-1] == "          set -euo pipefail":
+            before.pop()
+        if before and re.fullmatch(r"      - name: [^|> ].*", before[0]):
+            before = before[1:]
+        require(before in (["      - run: |"], ["        run: |"], ["        shell: bash", "        run: |"])
+                and lines[i].rstrip("\r\n") in {
+                    f'          test "$(git -C {path} rev-parse HEAD)" = {old}',
+                    f'          test "$(git -C "$GITHUB_WORKSPACE/{path}" rev-parse HEAD)" = {old}',
+                }, "Common HEAD 검증 형식·경로·기존 SHA 불일치")
+        command, _, ending = lines[i].rpartition(old)
+        lines[i] = command + new + ending
+    require(old == new or not any(old in lines[i] for i in body),
             "선택한 작업에 이전 SHA가 남습니다. 별도 검증식도 확인하세요")
-    return ("".join(lines[:start]) + updated + "".join(lines[end:])).encode()
+    return "".join(lines).encode()
+
+
+def workflow_changes(root, args, *, allow_current):
+    """여러 정책 파일과 별도 checkout 작업도 같은 원본 검증·일괄 복구 계획에 넣는다."""
+    files = args.workflow
+    require(bool(files) == (args.old_ref is not None), "--workflow와 --old-ref를 함께 지정하세요")
+    require(files or not (args.guard_job or args.checkout_job), "정책 워크플로가 필요합니다")
+    if not files:
+        return {}
+    require(re.fullmatch(SHA, args.old_ref), "--old-ref는 소문자 40자리여야 합니다")
+    require(len(set(files)) == len(files), "중복된 정책 워크플로")
+    guards = {file: [] for file in files}
+    checkouts = {}
+    for specs, selected in ((args.guard_job, guards), (args.checkout_job, checkouts)):
+        for spec in specs:
+            file, sep, job = spec.rpartition(":")
+            if not sep:
+                file = files[0]
+            require(selected is checkouts or file in guards, "guard 작업에는 --workflow 지정 필요")
+            jobs = selected.setdefault(file, [])
+            require(job and job not in jobs, "비어 있거나 중복된 작업")
+            jobs.append(job)
+
+    folder = root / ".github" / "workflows"
+    require(not (root / ".github").is_symlink() and not folder.is_symlink(),
+            "워크플로 디렉터리 링크는 허용하지 않습니다")
+    originals = {}
+    for file in dict.fromkeys([*files, *checkouts]):
+        require(re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ya?ml", file),
+                "저장소 기준 .github/workflows 아래 YAML 파일을 지정하세요")
+        originals[file] = read(root / file)
+        require(file in guards or GUARD.encode() not in originals[file],
+                "guard 호출이 있는 파일은 --workflow에도 지정하세요")
+
+    def prepare(old):
+        changes = {}
+        for file, raw in originals.items():
+            updated = workflow(raw, old, args.catalog_sha, guards[file]) if file in guards else raw
+            for job in checkouts.get(file, []):
+                updated = checkout(updated, job, old, args.catalog_sha)
+            changes[root / file] = (raw, updated)
+        return changes
+
+    # 같은 명령을 재실행할 때만 전체가 이미 목표 SHA인지 검사한다. 혼합 상태는 거부한다.
+    if allow_current and args.old_ref != args.catalog_sha:
+        try:
+            return prepare(args.catalog_sha)
+        except ValueError:
+            pass
+    return prepare(args.old_ref)
 
 
 def update_ledger(ledger, location, vendor, installed, old, canonical):
@@ -440,20 +526,7 @@ def plan(args) -> dict:
         if result is None:
             require(all(path.name.encode() not in changes[p][1] for p in manifests),
                     f"이전 제작본을 참조하는 항목이 남았습니다: {path.name}")
-    require(bool(args.workflow) == bool(args.old_ref), "--workflow와 --old-ref를 함께 지정하세요")
-    require(args.workflow or not (args.guard_job or args.checkout_job), "정책 워크플로가 필요합니다")
-    if args.workflow:
-        require(re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ya?ml", args.workflow),
-                "저장소 기준 .github/workflows 아래 YAML 파일을 지정하세요")
-        workflows = root / ".github" / "workflows"
-        require(not (root / ".github").is_symlink() and not workflows.is_symlink(),
-                "워크플로 디렉터리 링크는 허용하지 않습니다")
-        path = root / args.workflow
-        raw = read(path)
-        updated = workflow(raw, args.old_ref, args.catalog_sha, args.guard_job)
-        for job in args.checkout_job:
-            updated = checkout(updated, job, args.old_ref, args.catalog_sha)
-        changes[path] = (raw, updated)
+    changes.update(workflow_changes(root, args, allow_current=all(a == b for a, b in changes.values())))
     return {p: pair for p, pair in changes.items() if pair[0] != pair[1]}
 
 
@@ -516,9 +589,12 @@ def main(argv=None) -> int:
     parser.add_argument("--local-package", action="append", default=[],
                         help="소비자 기준 복사 설치한 로컬 패키지 경로 (반복 가능)")
     parser.add_argument("--shared-workspace", action="append", default=[], help="같은 vendor 사용 앱과 루트 원장")
-    parser.add_argument("--guard-job", action="append", default=[], help="여러 guard 작업의 전체 이름")
-    parser.add_argument("--checkout-job", action="append", default=[], help="같은 파일의 Common checkout 작업")
-    parser.add_argument("--workflow", help="소비자 기준 프런트 정책 호출 워크플로")
+    parser.add_argument("--guard-job", action="append", default=[], metavar="[FILE:]JOB",
+                        help="여러 guard 작업의 전체 이름 (파일 생략 시 첫 --workflow)")
+    parser.add_argument("--checkout-job", action="append", default=[], metavar="[FILE:]JOB",
+                        help="Common checkout 작업 (별도 파일은 저장소 상대 경로:작업, 반복 가능)")
+    parser.add_argument("--workflow", action="append", default=[], metavar="FILE",
+                        help="소비자 기준 프런트 정책 호출 워크플로 (반복 가능)")
     parser.add_argument("--old-ref", help="현재 프런트 guard의 40자리 SHA")
     parser.add_argument("--apply", action="store_true", help="검증한 계획을 실제 반영")
     args = parser.parse_args(argv)

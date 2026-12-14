@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, it, vi } from "vitest";
-import { createOpsCallAdapter, publicOpsCall } from "../src/ops-call-adapter";
+import { createOpsCallAdapter, createOpsInboundReader, publicOpsCall } from "../src/ops-call-adapter";
 const at = "2026-12-12T10:00:00Z";
 const row = { request_log_id:"a", request_id:"same", at, method:"GET", route:"/route?key=PRIVATE",
   status:200, duration_ms:3, actor:"PRIVATE", client:"PRIVATE", url:"PRIVATE", detail:"PRIVATE" };
@@ -26,4 +26,16 @@ it("선택하지 않은 탭을 만들지 않고 잘못된 집계를 거부한다
     targets:[{target:"a",calls:1,errors:2}]}})});
   expect(api.fetchCalls).toBeUndefined();
   await expect(api.fetchOutbound(signal)).rejects.toThrow();
+});
+
+it("단독 요청 표는 익명 행도 공개 열로 제한하고 커서와 중복 검사를 유지한다", async () => {
+  const anonymous = { ...row, request_id: "", route: "/v1/map#PRIVATE" };
+  const single = (items = [anonymous], nextCursor = "next") => createOpsInboundReader(
+    async () => ({ items, nextCursor }), { allowMissingRequestId: true });
+  const result = await single()(query, signal);
+  expect(result.items[0]).toMatchObject({ route: "/v1/map", request_id: "" });
+  expect(JSON.stringify(result)).not.toContain("PRIVATE");
+  await expect(single([anonymous, anonymous])(query, signal)).rejects.toThrow();
+  await expect(single([anonymous], query.cursor)(query, signal)).rejects.toThrow();
+  await expect(read([anonymous])(query, signal)).rejects.toThrow();
 });

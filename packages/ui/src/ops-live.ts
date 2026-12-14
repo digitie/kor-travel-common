@@ -68,6 +68,14 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
     if (!enabled) return;
     const controller = new AbortController();
     let emittedAt = Number.NEGATIVE_INFINITY;
+    let activityTimer: ReturnType<typeof setTimeout> | undefined;
+    let latest = 0;
+    function publishActivity() {
+      clearTimeout(activityTimer);
+      activityTimer = undefined;
+      emittedAt = Date.now();
+      setLastEventAt(latest);
+    }
     const common: OpsLiveClientCommonOptions = {
       subs: readSubs(),
       onEvent: (name, event) => onEvent(name, event),
@@ -80,9 +88,10 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
         if (next === "unauthorized") denied();
       },
       onActivity: (at) => {
-        if (at - emittedAt < ACTIVITY_THROTTLE_MS) return;
-        emittedAt = at;
-        setLastEventAt(at);
+        latest = at;
+        const elapsed = at - emittedAt;
+        if (elapsed < 0 || elapsed >= ACTIVITY_THROTTLE_MS) publishActivity();
+        else activityTimer ??= setTimeout(publishActivity, ACTIVITY_THROTTLE_MS - elapsed);
       },
       poll: hasPoll ? (param: string) => poll(param, controller.signal) : undefined,
     };
@@ -94,6 +103,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
     return () => {
       controller.abort();
       client.stop();
+      clearTimeout(activityTimer);
       if (clientRef.current === client) clientRef.current = null;
     };
   }, [url, enabled, hasPoll, hasTicket, transport, sessionKey]);
@@ -118,6 +128,40 @@ export type OpsLiveConnection = {
 
 export function opsLiveTransport({ url, getTicket, poll }: OpsLiveConnection) {
   return url ? { transport: "websocket" as const, url, getTicket, poll } : { transport: "polling" as const, poll };
+}
+
+/** 한 번에 하나만 조회한다. 조회 중 들어온 이벤트는 다음 한 번으로 모은다. */
+export function createOpsRefreshQueue(read: () => Promise<void>, delayMs: number, onError: (error: unknown) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let busy = false;
+  let queued = false;
+  let disposed = false;
+  async function run() {
+    timer = undefined;
+    if (disposed) return;
+    busy = true;
+    queued = false;
+    try {
+      await read();
+    } catch (error) {
+      if (!disposed) onError(error);
+    } finally {
+      busy = false;
+      if (queued) schedule();
+    }
+  }
+  function schedule(immediate = false, skipBusy = false) {
+    if (disposed) return;
+    if (busy) {
+      if (!skipBusy) queued = true;
+      return;
+    }
+    if (immediate) {
+      clearTimeout(timer);
+      void run();
+    } else timer ??= setTimeout(() => void run(), delayMs);
+  }
+  return { schedule, dispose() { disposed = true; clearTimeout(timer); } };
 }
 
 type Position = { live_cursor?: string | null; ledger_id?: string | null };
