@@ -23,7 +23,12 @@ __all__ = ["CursorCodec", "CursorTampered", "query_fingerprint"]
 
 _MIN_KEY_BYTES = 32
 _B64 = re.compile(r"[A-Za-z0-9_-]+")
-_MAX_CURSOR_LENGTH = 2048
+
+
+def _max_cursor_length(kind: str) -> int:
+    # 로그는 각각 256자인 상단·마지막 ID 두 개를 담는다. JSON 이스케이프와
+    # UTF-8, Base64 확장까지 수용하되 나머지 목록의 기존 상한은 유지한다.
+    return 5120 if kind == "ops.logs" else 2048
 
 
 class CursorTampered(ValueError):
@@ -72,11 +77,14 @@ class CursorCodec:
     def encode(self, *, kind: str, fingerprint: str, key: Any) -> str:
         payload = {"v": 1, "kind": kind, "fp": fingerprint, "key": key, "kid": self._active}
         payload_b64 = _b64e(_canonical(payload).encode("utf-8"))
-        return f"{payload_b64}.{self._sign(self._active, payload_b64)}"
+        cursor = f"{payload_b64}.{self._sign(self._active, payload_b64)}"
+        if kind == "ops.logs" and len(cursor) > _max_cursor_length(kind):
+            raise ValueError("로그 커서 크기 초과")
+        return cursor
 
     def decode(self, cursor: str, *, kind: str, fingerprint: str) -> Any:
         """검증된 keyset 값을 돌려준다. 실패는 모두 `CursorTampered`."""
-        if not isinstance(cursor, str) or len(cursor) > _MAX_CURSOR_LENGTH:
+        if not isinstance(cursor, str) or len(cursor) > _max_cursor_length(kind):
             raise CursorTampered("cursor 형식이 올바르지 않습니다.")
         payload_b64, sep, sig = cursor.partition(".")
         if not sep or not payload_b64 or not sig or not _B64.fullmatch(payload_b64 + sig):
