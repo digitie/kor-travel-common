@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { useMemo } from "react";
 import { OPS_LOG_LEVELS, OpsLogConsole, type OpsLogConsoleProps, type OpsLogRecord } from "@kor-travel/ui/ops";
 import "@kor-travel/ui/ops-log-console.css";
 
@@ -93,7 +94,7 @@ const items: OpsLogRecord[] = [
     level: "INFO",
   },
 ];
-const loadLogs: OpsLogConsoleProps["loadLogs"] = async (q) => {
+const logLoader = (example?: string): OpsLogConsoleProps["loadLogs"] => async (q) => {
   const filtered = items.filter(
     (r) =>
       OPS_LOG_LEVELS.indexOf(r.level) >= OPS_LOG_LEVELS.indexOf(q.min_level ?? "DEBUG") &&
@@ -101,9 +102,12 @@ const loadLogs: OpsLogConsoleProps["loadLogs"] = async (q) => {
   );
   const counts = { all: filtered.length, system: 0, run: 0, audit: 0, request: 0 };
   for (const item of filtered) counts[item.source]++;
+  const totals = example === "no-counts" ? undefined : example === "long-counts"
+    ? { all: 4_938_271_560, system: 1_234_567_890, run: 1_234_567_890, audit: 1_234_567_890, request: 1_234_567_890 }
+    : counts;
   return {
-    meta: { ...meta, page: { page_size: q.page_size, total: counts[q.source] } },
-    data: { items: filtered.filter((r) => q.source === "all" || q.source === r.source), counts },
+    meta: { ...meta, page: { page_size: q.page_size, total: totals?.[q.source] } },
+    data: { items: filtered.filter((r) => q.source === "all" || q.source === r.source), counts: totals },
   };
 };
 const loadTimeline: OpsLogConsoleProps["loadTimeline"] = async (requestId) => {
@@ -136,6 +140,7 @@ const loadTimeline: OpsLogConsoleProps["loadTimeline"] = async (requestId) => {
     },
   };
 };
-export function Logs() {
+export function Logs({ example }: { example?: string }) {
+  const loadLogs = useMemo(() => logLoader(example), [example]);
   return <OpsLogConsole loadLogs={loadLogs} loadTimeline={loadTimeline} />;
 }

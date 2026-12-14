@@ -168,3 +168,44 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
   await direct.click();
   expect(await dialog.getByRole("button", { name: "다시 조회" }).evaluate(fits)).toBeTruthy();
 });
+
+for (const example of ["no-counts", "long-counts"]) {
+  test(`로그 원천과 검색 입력의 클릭 영역과 집계 표시 · ${example}`, async ({ page }) => {
+    await page.goto("/ops-dashboard?view=logs&example=" + example);
+    const sources = page.getByRole("group", { name: "로그 원천" });
+    const buttons = sources.getByRole("button");
+    const search = page.getByRole("textbox", { name: "로그 검색" });
+    await expect(page.locator('[data-slot="ops-log-row"]').first()).toBeVisible();
+    const badges = sources.locator("span");
+    if (example === "long-counts") {
+      await expect(badges).toHaveText(["4,938,271,560", ...Array(4).fill("1,234,567,890")]);
+    } else {
+      await expect(badges).toHaveCount(0);
+    }
+    for (const width of [320, 390, 414, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.evaluate(() => document.fonts.ready);
+      await expect(buttons).toHaveCount(5);
+      for (const control of [...await buttons.all(), search]) {
+        const box = await control.boundingBox();
+        expect(box?.width, `${width}px 클릭 너비`).toBeGreaterThanOrEqual(24);
+        expect(box?.height, `${width}px 클릭 높이`).toBeGreaterThanOrEqual(24);
+      }
+      const fits = (element: Element) => element.scrollWidth <= element.clientWidth + 1 &&
+        element.scrollHeight <= element.clientHeight + 1;
+      expect(await sources.evaluate(fits)).toBe(true);
+      for (const badge of await badges.all()) {
+        await expect(badge).toBeVisible();
+        expect(await badge.evaluate(fits)).toBe(true);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const run = sources.getByRole("button", { name: /^실행/ });
+      await run.click({ position: { x: 3, y: 12 } });
+      await expect(run).toHaveAttribute("aria-pressed", "true");
+      await search.click({ position: { x: 12, y: 3 } });
+      await expect(search).toBeFocused();
+      await buttons.first().click();
+      await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(9);
+    }
+  });
+}
