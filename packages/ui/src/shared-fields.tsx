@@ -3,6 +3,7 @@
 // Origin: kor-travel-map@9911f3a670854cbab08d71cc58947b42dc7a4759 packages/kor-travel-map-admin/frontend/src/components/ui (GPL-3.0-or-later)
 // Derived-From: form-field-shared.ts, form-field-input.tsx, form-select.tsx, form-textarea.tsx
 // Modified: 2026-12-14 — 컨트롤의 접근성 속성을 한 곳에서 만들고 앱별 입력과 도움말·메시지 슬롯을 주입한다.
+// Modified: 2026-12-14 — 기존 마크업도 동일한 안내·오류 연결 규칙을 사용하도록 분리한다.
 "use client";
 
 import * as React from "react";
@@ -52,13 +53,30 @@ type Feedback = Pick<FieldShellProps, "hint" | "error"> & {
   hintId: string;
 };
 
+/** 자체 라벨과 컨트롤을 유지하는 폼도 외부 설명을 잃지 않고 오류를 우선한다. */
+export function useFieldFeedback({
+  id, hint, error, "aria-describedby": external,
+}: Pick<ControlProps, "id" | "hint" | "error" | "aria-describedby">) {
+  const ids = useFieldIds(id);
+  const showHint = !error && Boolean(hint);
+  return {
+    ...ids,
+    showHint,
+    feedbackAttrs: {
+      "aria-invalid": error ? true as const : undefined,
+      "aria-describedby": describedBy(external, error ? ids.errorId : showHint ? ids.hintId : undefined),
+    },
+  };
+}
+
 function useControl<P extends ControlProps>(props: P) {
   const {
     label, hint, help, error, className, labelClassName, id, required,
     reserveMessage = true, "aria-describedby": external, ...native
   } = props;
-  const { fieldId, hintId, errorId } = useFieldIds(id);
-  const showHint = !error && Boolean(hint);
+  const { fieldId, hintId, errorId, showHint, feedbackAttrs } = useFieldFeedback({
+    id, hint, error, "aria-describedby": external,
+  });
   const showMessage = reserveMessage || showHint || Boolean(error);
   return {
     frame: {
@@ -68,8 +86,7 @@ function useControl<P extends ControlProps>(props: P) {
     },
     control: {
       id: fieldId,
-      "aria-invalid": error ? true : undefined,
-      "aria-describedby": describedBy(external, error ? errorId : showHint ? hintId : undefined),
+      ...feedbackAttrs,
       "aria-label": requiredFieldAriaLabel(label, required, help),
       "aria-required": required || undefined,
       ...native,
