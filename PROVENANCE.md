@@ -16,6 +16,8 @@
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
 | PV-050 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_query.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_logs.py` | GPL-3.0-only | 원천·가림 주입과 한도·집계 선택(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
+| PV-084 | `packages/py/kor-travel-common/src/kortravelcommon/ops/grouped_alerts.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_bridge.py` | GPL-3.0-only | 집계 저장소의 예약·결과 갱신을 스키마 주입형으로 분리하고 회차 검사 추가(2026-12-14) | T-330 |
+| PV-085 | `packages/py/kor-travel-common/src/kortravelcommon/ops/failure_processor.py` | kor-travel-map | `d9ab353f22` | `packages/kor-travel-map-api/src/kortravelmap/api/ops_failures.py` | GPL-3.0-or-later | 재발·음소거 판정과 지수 지연을 정책별로 분리하고 비동기 전달 절차 추가(2026-12-14) | T-330 |
 | PV-051 | `packages/py/kor-travel-common/src/kortravelcommon/ops/log_models.py` | kor-travel-geo | `c56b72b80ce766e04e9b63c699413e6873a07588` | `src/kortravelgeo/api/ops_models.py` | GPL-3.0-only | 선택적 목록·타임라인 응답 분리(2026-12-14) | [T-329](docs/tasks/T-329-ops-log-console.md) |
 | PV-018 | `packages/ui/src/map-controls.tsx` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 필터·탭·상세 작업면을 공용 API로 추출(2026-10-24) | [계약·세 소비자 채택](docs/standards/map-controls.md) |
 | PV-019 | `packages/ui/map-controls.css` | kor-travel-map | `974e2d025` | `packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx` | GPL-3.0-or-later | Feature 작업면과 button·tabs·native-select 치수를 공용 범위로 구성(2026-10-24) | [계약·검증](docs/standards/map-controls.md) |

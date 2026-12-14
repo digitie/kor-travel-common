@@ -7,9 +7,10 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .events import LedgerConfig
+from .failure_processor import DeliveryResult
 from .failure_store import _emit_signature
 from .redaction import redact_text
 
@@ -87,10 +88,10 @@ async def finish_alert(
 
     if error_code is not None and not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", error_code):
         raise ValueError("경보 실패 코드는 제한된 코드만 저장할 수 있습니다.")
-    status = "sent" if error_code is None else "failed"
-    retry_minutes = (
-        min(60, 5 * 2 ** (alert.attempt - 1)) if error_code and alert.attempt < 5 else None
-    )
+    outcome = DeliveryResult(error_code)
+    status = outcome.status
+    delay = outcome.retry_after(alert.attempt, 5)
+    retry_minutes = int(delay.total_seconds() // 60) if delay else None
     table = cfg.q("ops_alert_delivery")
     # 브리지와 같은 서명 행을 먼저 잠근다. 잠금 대기 뒤 별도 SQL로 집계를 읽어야
     # READ COMMITTED에서 직전 커밋의 발생 횟수와 전달 상태가 함께 보인다.
@@ -161,34 +162,79 @@ class TelegramAlerter:
             logging.getLogger("httpx").addFilter(_TELEGRAM_PATH_FILTER)
 
     async def send(self, alert: ClaimedAlert) -> str | None:
-        import httpx
-
-        from ..http import bounded_request
-
         if not self.enabled:
             return "TELEGRAM_DISABLED"
-        if self._client.event_hooks.get("request") or self._client.event_hooks.get("response"):
-            return "TELEGRAM_CLIENT_HOOKS"
         label = " ".join(redact_text(alert.job_key).split())[:150]
         signature = " ".join(redact_text(alert.signature).split())[:120]
-        try:
-            response = await bounded_request(
-                self._client,
-                "POST",
-                f"https://api.telegram.org/bot{self._bot_key}/sendMessage",
-                json={"chat_id": self._chat_id, "text": f"[{self._app}] {label} · {signature}"},
-                total_timeout_seconds=8.0,
-                max_response_bytes=16_384,
-                follow_redirects=False,
-            )
-        except httpx.HTTPError:
-            return "TELEGRAM_NETWORK"
-        if response.status_code != 200:
-            return f"TELEGRAM_HTTP_{response.status_code}"
-        try:
-            result = response.json()
-        except ValueError:
-            return "TELEGRAM_BAD_RESPONSE"
-        if not isinstance(result, dict) or result.get("ok") is not True:
-            return "TELEGRAM_REJECTED"
+        return await telegram_request(
+            self._client, token=self._bot_key, chat_id=self._chat_id,
+            message=f"[{self._app}] {label} · {signature}",
+            policy=TelegramPolicy(
+                timeout=8, size=16_384, preview_flag=False, http_prefix="TELEGRAM_HTTP_",
+                network="TELEGRAM_NETWORK", bad_json="TELEGRAM_BAD_RESPONSE",
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class TelegramPolicy:
+    """기존 발송기의 응답 계약. 응답 본문과 예외 메시지는 저장하지 않는다."""
+
+    timeout: float
+    size: int
+    network: Literal["class", "upper", "TELEGRAM_NETWORK", "TELEGRAM_UNAVAILABLE"]
+    rejected: str = "TELEGRAM_REJECTED"
+    bad_json: str = "BAD_JSON"
+    http_prefix: str = "HTTP_"
+    preview_flag: bool = True
+    status_only: bool = False
+
+
+async def telegram_request(
+    client: httpx.AsyncClient,
+    *,
+    token: str,
+    chat_id: str,
+    message: str,
+    policy: TelegramPolicy,
+    api_base: str = "https://api.telegram.org",
+) -> str | None:
+    """기존 클라이언트로 한 번만 요청한다. 재시도는 전달 행의 예약 시각을 따른다."""
+    import httpx
+
+    from ..http import bounded_request
+
+    if any(client.event_hooks.get(name) for name in ("request", "response")):
+        return "TELEGRAM_CLIENT_HOOKS"
+    logging.getLogger("httpx").addFilter(_TELEGRAM_PATH_FILTER)
+    payload: dict[str, str | bool] = {"chat_id": chat_id, "text": message}
+    if policy.preview_flag:
+        payload["disable_web_page_preview"] = True
+    try:
+        response = await bounded_request(
+            client, "POST", f"{api_base}/bot{token}/sendMessage", json=payload,
+            max_response_bytes=policy.size, total_timeout_seconds=policy.timeout,
+            follow_redirects=False,
+        )
+    except (httpx.HTTPError, TimeoutError) as exc:
+        name = type(exc).__name__[:64]
+        if policy.network == "class":
+            return name
+        if policy.network == "upper":
+            return name.upper()
+        return policy.network
+    except ValueError:
+        if policy.network == "TELEGRAM_UNAVAILABLE":
+            return policy.network
+        raise
+    if response.status_code != 200:
+        return f"{policy.http_prefix}{response.status_code}"
+    if policy.status_only:
         return None
+    try:
+        result = response.json()
+    except ValueError:
+        return policy.bad_json
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        return policy.rejected
+    return None
