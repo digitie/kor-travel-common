@@ -67,7 +67,10 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
     const common: OpsLiveClientCommonOptions = {
       subs: readSubs(),
       onEvent: (name, event) => onEvent(name, event),
-      onReset: (name, reason, resume) => onReset(name, reason, resume),
+      onReset: (name, reason, resume) => {
+        onReset(name, reason, resume);
+        if (/^error:(?:SCOPE_DENIED|FORBIDDEN|UNAUTHORIZED)$/.test(reason)) denied();
+      },
       onStateChange: next => {
         setState(next);
         if (next === "unauthorized") denied();

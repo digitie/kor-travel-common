@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { describe, expect, it } from "vitest";
-import { sanitizeLocalPath, getActiveMenuItemId } from "../src/navigation.js";
+import { createLoginPathSanitizer, parseLocalUrl, sanitizeLocalPath, getActiveMenuItemId } from "../src/navigation.js";
 import { getLoginErrorMessage } from "../src/login-messages.js";
 
 describe("안전한 경로", () => {
   it.each([undefined, null, "", "https://outside.invalid", "//outside.invalid", "/\\outside.invalid", "/%2foutside.invalid", "/%5coutside.invalid", "/%252foutside.invalid", "/\n/outside.invalid", "/%00bad", "/a/..//outside.invalid"])("위험한 경로 %s", value => {
     expect(sanitizeLocalPath(value)).toBe("/");
+  });
+  it("별도 쿼리 처리를 위한 URL과 직접 이동 경로를 구별한다", () => {
+    expect(parseLocalUrl("/search?q=day%20trip")?.searchParams.get("q")).toBe("day trip");
+    expect(parseLocalUrl("/%252fhost?ok")).toBeUndefined();
+    expect(sanitizeLocalPath("/search?q=day%20trip")).toBe("/");
+    expect(sanitizeLocalPath("/search#%2f")).toBe("/");
   });
   it.each(["/admin", "/jobs?page=2#recent", "/search?q=%EA%B8%B0%EC%B0%A8"])("로컬 경로 %s", value => {
     expect(sanitizeLocalPath(value)).toBe(value);
@@ -27,4 +33,23 @@ it("로그인 상태 코드를 한국어 문구로 매핑한다", () => {
   expect(getLoginErrorMessage(429)).toContain("시도가 너무 많습니다");
   expect(getLoginErrorMessage(403)).toContain("허용되지 않은 요청");
   expect(getLoginErrorMessage(401)).toContain("비밀번호");
+});
+
+describe("로그인 복귀 경로", () => {
+  const bounded = createLoginPathSanitizer({ trim: true, maxLength: 500 });
+  const decoded = createLoginPathSanitizer({ decode: true, fallback: "/home" });
+
+  it("길이와 입력 타입을 검사하고 유효한 루트와 대체 경로를 구별한다", () => {
+    const path = "/" + "a".repeat(499);
+    expect(bounded(" " + path + " ")).toBe(path);
+    expect(bounded(path + "x", "/home")).toBe("/home");
+    expect(bounded(["/a"], "//outside.invalid")).toBe("/");
+    expect(decoded("/", "/home")).toBe("/");
+    expect(decoded(null, "")).toBe("");
+    expect(decoded("%2Fjobs%3Fpage%3D2")).toBe("/jobs?page=2");
+  });
+
+  it.each(["/%", "/a/..//outside.invalid", "/%2509/host", "/%255c/host", "%2f%2fhost"])(
+    "디코딩 후에도 경계를 넘을 수 없다 %s", path => expect(decoded(path)).toBe("/home"),
+  );
 });

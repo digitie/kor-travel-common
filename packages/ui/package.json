@@ -237,6 +237,54 @@
     "./chart-runtime": {
       "types": "./dist/chart-runtime.d.ts",
       "import": "./dist/chart-runtime.js"
+    },
+    "./notifications": {
+      "types": "./dist/notifications.d.ts",
+      "import": "./dist/notifications.js"
+    },
+    "./app-error-panel": {
+      "types": "./dist/app-error-panel.d.ts",
+      "import": "./dist/app-error-panel.js"
+    },
+    "./confirm-dialog": {
+      "types": "./dist/confirm-dialog.d.ts",
+      "import": "./dist/confirm-dialog.js"
+    },
+    "./copy-button": {
+      "types": "./dist/copy-button.d.ts",
+      "import": "./dist/copy-button.js"
+    },
+    "./detail-list": {
+      "types": "./dist/detail-list.d.ts",
+      "import": "./dist/detail-list.js"
+    },
+    "./empty-filter": {
+      "types": "./dist/empty-filter.d.ts",
+      "import": "./dist/empty-filter.js"
+    },
+    "./help-tip": {
+      "types": "./dist/help-tip.d.ts",
+      "import": "./dist/help-tip.js"
+    },
+    "./json-viewer": {
+      "types": "./dist/json-viewer.d.ts",
+      "import": "./dist/json-viewer.js"
+    },
+    "./selectable-row": {
+      "types": "./dist/selectable-row.d.ts",
+      "import": "./dist/selectable-row.js"
+    },
+    "./stat-strip": {
+      "types": "./dist/stat-strip.d.ts",
+      "import": "./dist/stat-strip.js"
+    },
+    "./status-badge": {
+      "types": "./dist/status-badge.d.ts",
+      "import": "./dist/status-badge.js"
+    },
+    "./error-recovery": {
+      "types": "./dist/error-recovery.d.ts",
+      "import": "./dist/error-recovery.js"
     }
   },
   "dependencies": {
