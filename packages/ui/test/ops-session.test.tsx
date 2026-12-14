@@ -144,3 +144,22 @@ it("동기 검증 오류와 구독 연결 오류도 닫힌 상태로 처리한�
   expect(input()).toBeNull();
   expect(verify).not.toHaveBeenCalled();
 });
+
+it("거절 후 수동 재확인은 새 검증만 열고 그 사이 로그아웃하면 늦은 성공을 버린다", async () => {
+  const late = deferred();
+  const verify = vi.fn().mockResolvedValueOnce(null).mockReturnValueOnce(late.promise).mockResolvedValue("조회자");
+  let invalidate!: () => void;
+  const subscribe = (clear: () => void) => { invalidate = clear; return () => {}; };
+  render(<OpsSessionBoundary scopeKey="관리" verify={verify} subscribe={subscribe}>{field}</OpsSessionBoundary>);
+  const retry = () => screen.getByRole("button", { name: "세션 다시 확인" });
+  await screen.findByRole("alert");
+  fireEvent.click(retry());
+  expect(input()).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  act(() => invalidate());
+  await act(async () => late.resolve("관리자"));
+  expect(input()).toBeNull();
+  fireEvent.click(retry());
+  expect(await screen.findByRole("textbox")).toBeVisible();
+  expect(verify).toHaveBeenCalledTimes(3);
+});

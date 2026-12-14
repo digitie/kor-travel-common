@@ -108,3 +108,33 @@ it("인증된 연결에서도 구독 권한이 철회되면 화면을 무효화�
   expect(onReset).toHaveBeenCalledWith("runs", "error:SCOPE_DENIED", expect.any(Function));
   expect(onDenied).toHaveBeenCalledTimes(1);
 });
+
+it("구독 거절은 연결 성공으로 남지 않고 새 세션에서만 같은 주소의 새 위치로 연결한다", async () => {
+  const onDenied = vi.fn();
+  const { result, rerender } = renderHook(({ sessionKey, since }) => useOpsScreenLive({
+    url: "wss://api.test/live", getTicket: async () => "ticket", poll: vi.fn(),
+  }, { sessionKey, topics: [{ name: "runs", topic: "dagster.run" }],
+    meta: { live_cursor: since, ledger_id: "L1" }, refetch: vi.fn(), onDenied }),
+  { initialProps: { sessionKey: "첫 세션", since: "10" } });
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const ws = HookSocket.all[0]!;
+  act(() => {
+    ws.receive(hello);
+    ws.receive({ type: "hb" });
+    ws.receive({ type: "error", id: "r1", code: "SCOPE_DENIED" });
+  });
+  expect(result.current.state).toBe("unauthorized");
+  expect(result.current.rejected).toBe("error:SCOPE_DENIED");
+  expect(onDenied).toHaveBeenCalledOnce();
+  rerender({ sessionKey: "첫 세션", since: "12" });
+  expect(ws.sent).toHaveLength(1);
+  rerender({ sessionKey: "둘째 세션", since: "50" });
+  await waitFor(() => expect(HookSocket.all).toHaveLength(2));
+  expect(ws.closed).toBe(true);
+  expect(result.current.lastEventAt).toBeNull();
+  expect(result.current.rejected).toBeNull();
+  const next = HookSocket.all[1]!;
+  act(() => next.receive(hello));
+  expect(result.current.state).toBe("live");
+  expect(next.sent[0]).toMatchObject({ type: "subscribe", subs: [{ since: "50" }] });
+});

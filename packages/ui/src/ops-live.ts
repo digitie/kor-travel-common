@@ -21,6 +21,8 @@ export type UseOpsLiveOptions = (
   | { transport?: "websocket"; url: string; getTicket: (signal?: AbortSignal) => Promise<string> }
   | { transport: "polling"; url?: undefined; getTicket?: undefined; poll: (subsParam: string, signal?: AbortSignal) => Promise<OpsLivePollData> }
 ) & {
+  /** 재검증된 세션 세대. 바뀌면 같은 주소·구독이어도 이전 연결과 갱신 시각을 버린다. */
+  sessionKey?: string | number;
   subs: readonly OpsLiveSubscription[];
   onEvent: (name: string, event: OpsLiveEvent) => void;
   onReset: (name: string, reason: string, resume: OpsLiveResume) => void;
@@ -38,9 +40,10 @@ export type UseOpsLiveResult = {
 };
 
 const ACTIVITY_THROTTLE_MS = 1000;
+const isDeniedReason = (reason: string) => /^error:(?:SCOPE_DENIED|FORBIDDEN|UNAUTHORIZED)$/.test(reason);
 
 export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
-  const { url, subs, enabled = true, transport = "websocket" } = options;
+  const { url, subs, sessionKey, enabled = true, transport = "websocket" } = options;
   const hasPoll = options.poll !== undefined;
   const hasTicket = options.getTicket !== undefined;
   const [state, setState] = React.useState<OpsLiveState>("idle");
@@ -61,6 +64,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
   const readSubs = React.useEffectEvent(() => subs);
 
   React.useEffect(() => {
+    setLastEventAt(null);
     if (!enabled) return;
     const controller = new AbortController();
     let emittedAt = Number.NEGATIVE_INFINITY;
@@ -69,7 +73,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
       onEvent: (name, event) => onEvent(name, event),
       onReset: (name, reason, resume) => {
         onReset(name, reason, resume);
-        if (/^error:(?:SCOPE_DENIED|FORBIDDEN|UNAUTHORIZED)$/.test(reason)) denied();
+        if (isDeniedReason(reason)) denied();
       },
       onStateChange: next => {
         setState(next);
@@ -92,7 +96,7 @@ export function useOpsLive(options: UseOpsLiveOptions): UseOpsLiveResult {
       client.stop();
       if (clientRef.current === client) clientRef.current = null;
     };
-  }, [url, enabled, hasPoll, hasTicket, transport]);
+  }, [url, enabled, hasPoll, hasTicket, transport, sessionKey]);
 
   const subsKey = JSON.stringify(subs.map((sub) => [sub.name, sub.topic, sub.filter ?? null, sub.durable ?? null, Boolean(sub.since)]));
   React.useEffect(() => {
@@ -117,7 +121,7 @@ export function opsLiveTransport({ url, getTicket, poll }: OpsLiveConnection) {
 }
 
 type Position = { live_cursor?: string | null; ledger_id?: string | null };
-export type OpsScreenLiveOptions = {
+export type OpsScreenLiveOptions = Pick<UseOpsLiveOptions, "sessionKey"> & {
   topics: readonly Pick<OpsLiveSubscription, "name" | "topic" | "filter">[];
   meta?: Position | null;
   refetch: () => Promise<Position | null | undefined>;
@@ -128,7 +132,8 @@ export type OpsScreenLiveOptions = {
 /** 같은 화면의 이벤트를 합산한다. 재개 요청은 발생 시점보다 새 조회의 위치만 사용한다. */
 export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScreenLiveOptions) {
   const { topics, meta, enabled = true } = options;
-  const key = JSON.stringify([enabled, connection.url, topics.map(t => [t.name, t.topic, t.filter])]);
+  const { sessionKey } = options;
+  const key = JSON.stringify([sessionKey, enabled, connection.url, topics.map(t => [t.name, t.topic, t.filter])]);
   const read = React.useEffectEvent(options.refetch);
   const [failure, setFailure] = React.useState<{ key: string; reason: string }>();
   const queue = React.useRef<(name?: string, resume?: OpsLiveResume) => void>(() => undefined);
@@ -183,7 +188,7 @@ export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScre
     };
   }, [key, enabled]);
   const live = useOpsLive({
-    ...opsLiveTransport(connection), enabled, onDenied: options.onDenied,
+    ...opsLiveTransport(connection), enabled, sessionKey, onDenied: options.onDenied,
     subs: topics.map(t => ({ ...t, since: meta?.live_cursor, ledgerId: meta?.ledger_id })),
     onEvent: () => queue.current(),
     onReset: (name, reason, resume) => {
@@ -192,5 +197,9 @@ export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScre
     },
   });
   const retry = React.useCallback(() => queue.current(), []);
-  return { retry, state: live.state, lastEventAt: live.lastEventAt, rejected: failure?.key === key ? failure.reason : null };
+  const rejected = failure?.key === key ? failure.reason : null;
+  // 소켓 hello 뒤에도 화면 토픽은 거절될 수 있다.
+  const state: OpsLiveState = rejected && isDeniedReason(rejected) ? "unauthorized"
+    : rejected ? "offline" : live.state;
+  return { retry, state, lastEventAt: live.lastEventAt, rejected };
 }

@@ -3,6 +3,7 @@
 "use client";
 
 import * as React from "react";
+import { Button } from "./button.js";
 import { restoreSheetHistory } from "./ops-sheet-history.js";
 
 export type OpsSessionBoundaryProps = {
@@ -104,13 +105,18 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
 }
 
 function SessionContent({ verify, subscribe, children }: OpsSessionBoundaryProps) {
-  const store = React.useMemo(() => createSessionStore(verify, subscribe), [verify, subscribe]);
+  // 구독 등록 자체가 실패한 경우도 새 저장소에서 검증과 무효화 구독을 함께 시작한다.
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  const store = React.useMemo(() => createSessionStore(verify, subscribe), [verify, subscribe, attempt]);
   const state = React.useSyncExternalStore(store.listen, store.read, initial);
   React.useEffect(() => {
     if (state === "denied") restoreSheetHistory();
   }, [state]);
   if (state === "pending") return <p role="status">세션과 권한을 확인하고 있습니다.</p>;
-  if (state === "denied") return <p role="alert">세션 또는 권한을 확인할 수 없습니다. 페이지를 새로고침해 주세요.</p>;
+  if (state === "denied") return <div className="flex flex-wrap items-center gap-2">
+    <p role="alert">세션 또는 권한을 확인할 수 없습니다.</p>
+    <Button type="button" variant="outline" onClick={retry}>세션 다시 확인</Button>
+  </div>;
   return <React.Fragment key={state}>{children}</React.Fragment>;
 }
 

@@ -71,6 +71,36 @@ async def test_action_store_new_complete_replay_and_event(led) -> None:
         "mismatch")
 
 
+async def test_filtered_get_does_not_lock_or_expire_a_denied_action(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    await store.begin(actor="a", action_id=AID, body=BODY, tier=1)
+    await store.begin(actor="a", action_id=AID2, body={**BODY, "action": "unknown"}, tier=1)
+    await asyncio.sleep(1.1)
+    allowed = frozenset({"run.reexecute", "unknown"})
+    denied = frozenset({"sensor.start"})
+    # 다른 트랜잭션이 행을 잡고 있어도 권한 없는 조회는 잠금을 기다리지 않는다.
+    async with led.admin.begin() as conn:
+        await conn.execute(text(f"SELECT * FROM {led.schema}.ops_action FOR UPDATE"))
+        async with asyncio.timeout(2):
+            assert await store.get("a", AID, allowed_actions=frozenset()) is None
+            assert await store.get("a", AID, allowed_actions=denied) is None
+            assert await store.get("b", AID, allowed_actions=allowed) is None
+            assert await store.get("a", AID2, allowed_actions=allowed) is None
+    assert await _rows(led, "SELECT state, result FROM {s}.ops_action") == [
+        ("in_progress", None), ("in_progress", None),
+    ]
+    assert not await _action_events(led)
+
+    first, second = await asyncio.gather(*(
+        store.get("a", AID, allowed_actions=allowed) for _ in range(2)
+    ))
+    assert first == second and first.result == "unknown"
+    assert await store.get("a", AID, allowed_actions=denied) is None
+    assert [event["result"] for event in await _action_events(led)] == ["unknown"]
+    # 필터를 생략한 기존 소비자의 자체 동작은 계속 읽을 수 있다.
+    assert (await store.get("a", AID2)).action == "unknown"
+
+
 async def test_action_store_concurrent_same_key_one_wins(led) -> None:
     store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
     results = await asyncio.gather(*(
