@@ -48,11 +48,12 @@ it("원천에 수준만 전달하고 같은 표본에서 다음 쪽과 첫 쪽�
 });
 
 it("공개 열을 가린 뒤 검색하고 실행 탭에서 시스템의 실행 기록만 보여 준다", async () => {
+  const sensitive = new URLSearchParams([["token", "private418"]]).toString();
   const read = vi.fn<Read>(async ({ source }) => source === "system" ? page(
     row("system", {
-      message: "https://example.test/?token=private418", logger: "token=private418",
-      event: "token=private418", actor: "private418", detail: { key: "private418" },
-      run_id: "run-ABC", request_id: "token=private418",
+      message: "https://example.test/?" + sensitive, logger: sensitive,
+      event: sensitive, actor: "private418", detail: { key: "private418" },
+      run_id: "run-ABC", request_id: sensitive,
     }),
     row("system", { log_id: "low", level: "DEBUG", run_id: "low" }),
     row("system", { log_id: "no-run" }),

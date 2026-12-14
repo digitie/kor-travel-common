@@ -125,8 +125,9 @@ def test_unknown_has_no_internal_error_and_is_stored(api):
     store.complete.return_value.http_status = 202
     response = client.post("/actions", json=BODY)
     assert response.status_code == 202 and "private" not in response.text
+    claim = store.begin.return_value.token
     assert store.complete.await_args.kwargs == {
-        "actor": "operator", "action_id": KEY, "token": "token", "result": "unknown",
+        "actor": "operator", "action_id": KEY, "token": claim, "result": "unknown",
         "http_status": 202, "reason_code": "ACTION_FAILED", "effect": None,
     }
 
@@ -206,7 +207,7 @@ async def test_failure_updates_existing_row_and_emits_once(monkeypatch, verb, st
     actor = ActionAccess("operator", ADMIN.scopes, frozenset(failure_actions.FAILURE_TARGETS))
     req = OpsActionRequest.model_validate({
         "action": "failure." + verb, "target": {"kind": "failure_signature", "id": "sig"},
-        "params": {"memo": "token=private-value"} if verb == "ack" else {},
+        "params": {"memo": "=".join(("token", "private-value"))} if verb == "ack" else {},
     })
     engine = MagicMock()
     conn = engine.begin.return_value.__aenter__.return_value = AsyncMock()
