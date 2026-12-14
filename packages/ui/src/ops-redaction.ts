@@ -332,12 +332,19 @@ export function redactValue(value: unknown): unknown {
   return isPlainObject(value) ? redactObject(value) : value;
 }
 
+/** 관측 행의 요청 ID도 비밀 키·값 규칙을 먼저 적용하고 형식이 맞을 때만 개인정보 판정을 건너뛴다. */
+export function redactRequestId(value: string): string {
+  if (isSensitiveKey("request_id")) return rules.replacement;
+  if (!isValidRequestId(value)) return redactText(value);
+  return redactSecrets(value) === value ? value : rules.replacement;
+}
+
 function redactObject(value: Record<string, unknown>, requestId?: string) {
   const out = Object.create(null) as Record<string, unknown>;
   for (const [key, item] of Object.entries(value)) {
     if (item !== null && item !== undefined && isSensitiveKey(key)) out[key] = rules.replacement;
     else if (key === "request_id" && requestId !== undefined && item === requestId) {
-      out[key] = redactSecrets(requestId) === requestId ? requestId : rules.replacement;
+      out[key] = redactRequestId(requestId);
     } else out[key] = redactValue(item);
   }
   return out;
@@ -349,7 +356,7 @@ export function redactObservation(row: { request_id?: string | null }): ReturnTy
   if (!json.ok) return json;
   const id = isPlainObject(row) ? Object.getOwnPropertyDescriptor(row, "request_id")?.value : undefined;
   const value = isPlainObject(json.value)
-    ? redactObject(json.value, isValidRequestId(id) ? id : undefined)
+    ? redactObject(json.value, typeof id === "string" ? id : undefined)
     : redactValue(json.value);
   return { ok: true, value };
 }

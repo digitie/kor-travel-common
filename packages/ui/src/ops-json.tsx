@@ -41,6 +41,30 @@ export function JsonViewer({ value, className }: { value: unknown; className?: s
 
 type CopyState = "idle" | "copied" | "failed";
 
+function JsonCopy({ text }: { text: string | null }) {
+  const [copy, setCopy] = React.useState<CopyState>("idle");
+
+  const handleCopy = async () => {
+    if (text === null) return;
+    try {
+      if (!navigator.clipboard) throw new Error("clipboard 없음");
+      await navigator.clipboard.writeText(text);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="sm" disabled={text === null} onClick={handleCopy}>JSON 복사</Button>
+      <span role="status" aria-live="polite" data-slot="json-copy-status" className="text-xs text-muted-foreground">
+        {copy === "copied" ? "복사됨" : copy === "failed" ? "복사하지 못했습니다. 직접 선택해 복사하세요." : ""}
+      </span>
+    </div>
+  );
+}
+
 type JsonModalProps<T> = {
   returnFocus?: React.RefObject<HTMLButtonElement | null>;
   value: T;
@@ -58,23 +82,11 @@ type Formatter<T> = { format: (value: T) => RedactedJson };
 
 function Modal<T>({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus, format }:
   JsonModalProps<T> & Formatter<T>) {
-  const [copy, setCopy] = React.useState<CopyState>("idle");
   const json = React.useMemo(() => format(value), [value, format]);
   const text = json.kind === "text" ? json.text : null;
 
-  const handleCopy = async () => {
-    if (text === null) return;
-    try {
-      if (!navigator.clipboard) throw new Error("clipboard 없음");
-      await navigator.clipboard.writeText(text);
-      setCopy("copied");
-    } catch {
-      setCopy("failed");
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={(next) => { setCopy("idle"); onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" data-slot="json-modal" onCloseAutoFocus={event => {
         if (!returnFocus?.current?.isConnected) return;
         event.preventDefault();
@@ -85,12 +97,7 @@ function Modal<T>({ value, title = "JSON 보기", description, open, onOpenChang
           <DialogDescription>{description ?? "비밀·개인정보는 가린 값입니다."}</DialogDescription>
         </DialogHeader>
         <JsonText json={json} />
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={text === null} onClick={handleCopy}>JSON 복사</Button>
-          <span role="status" aria-live="polite" data-slot="json-copy-status" className="text-xs text-muted-foreground">
-            {copy === "copied" ? "복사됨" : copy === "failed" ? "복사하지 못했습니다. 직접 선택해 복사하세요." : ""}
-          </span>
-        </div>
+        {open && <JsonCopy key={text} text={text} />}
       </DialogContent>
     </Dialog>
   );

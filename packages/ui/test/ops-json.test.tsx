@@ -63,6 +63,26 @@ describe("JSON 보기", () => {
     expect(screen.getByRole("status").textContent).toBe("복사됨");
   });
 
+  it("값이 바뀌면 이전 복사 성공 표시와 늦게 도착한 결과를 버린다", async () => {
+    const pending = Promise.withResolvers<void>();
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockReturnValueOnce(pending.promise);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const modal = (value: string) => <JsonModal value={value} open onOpenChange={() => {}} />;
+    const { rerender } = render(modal("첫 기록"));
+    const copy = () => fireEvent.click(screen.getByRole("button", { name: "JSON 복사" }));
+    await act(async () => { copy(); });
+    expect(screen.getByRole("status")).toHaveTextContent("복사됨");
+    rerender(modal("두 번째 기록"));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    copy();
+    rerender(modal("세 번째 기록"));
+    await act(async () => { pending.resolve(); });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await act(async () => { copy(); });
+    expect(writeText).toHaveBeenLastCalledWith(JSON.stringify("세 번째 기록"));
+    expect(screen.getByRole("status")).toHaveTextContent("복사됨");
+  });
+
   it("복사에 실패하면 인라인으로 알린다", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => { throw new Error("denied"); }) }, configurable: true });
     render(<JsonModal value={{ a: 1 }} open onOpenChange={() => {}} />);

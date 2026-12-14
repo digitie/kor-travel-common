@@ -8,7 +8,7 @@ import { isOpsLogLevel, isOpsLogSource, isPartialSources, matchesLogFilters } fr
 import { isOpsAccessDenied } from "./ops-live-client.js";
 import { projectOpsLog } from "./ops-log-adapter.js";
 import type { OpsLogConsoleProps, OpsLogQuery } from "./ops-log-console-model.js";
-import { redactText } from "./ops-redaction.js";
+import { redactRequestId, redactText } from "./ops-redaction.js";
 import { toKstDate } from "./ops-time-format.js";
 
 type StoredSource = Exclude<OpsLogRecord["source"], "run">;
@@ -26,8 +26,8 @@ function sourcesFor(source: OpsLogQuery["source"]): StoredSource[] {
 }
 
 // 가려야 할 값은 검색·연결에 쓸 수 있는 ID가 아니다.
-function publicId(value: string | null | undefined) {
-  return value && redactText(value) !== value ? null : value;
+function publicId(value: string | null | undefined, redact = redactText) {
+  return value && redact(value) !== value ? null : value;
 }
 
 /** 검색 전과 실시간 표시 전에 같은 공개 열만 남긴다. */
@@ -38,7 +38,7 @@ export function projectOpsSampleLog(record: OpsLogRecord): OpsLogRecord {
     message: redactText(row.message),
     logger: row.logger && redactText(row.logger),
     event: row.event && redactText(row.event),
-    request_id: publicId(row.request_id),
+    request_id: publicId(row.request_id, redactRequestId),
     run_id: publicId(row.run_id),
   };
 }

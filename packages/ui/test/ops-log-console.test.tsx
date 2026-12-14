@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { createOpsSampleLogReader } from "../src/ops-sample-reader";
 import { OpsLogConsole } from "../src/ops-log-console";
 import type { OpsLogRecord } from "../src/ops-contract";
 import type { OpsLogConsoleProps } from "../src/ops-log-console-model";
@@ -31,6 +32,17 @@ const trace: OpsLogConsoleProps["loadTimeline"] = async () => ({
   meta: { ...meta, sources: [{ name: "geo", status: "stale", checked_at: at }] },
 });
 describe("로그·요청 타임라인", () => {
+  it("표본에서 선택한 요청 ID를 그대로 타임라인 조회와 링크에 쓴다", async () => {
+    const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
+    const loadLogs = createOpsSampleLogReader(async ({ source }) => ({
+      data: { items: source === "system" ? [{ ...row, request_id }] : [] }, meta,
+    }));
+    const loadTimeline = vi.fn(async () => ({ data: { request_id, items: [] }, meta }));
+    render(<OpsLogConsole loadLogs={loadLogs} loadTimeline={loadTimeline} links={{ requestHref: key => "/t/" + key }} />);
+    expect(await screen.findByRole("link", { name: request_id })).toHaveAttribute("href", "/t/" + request_id);
+    expect(loadTimeline).toHaveBeenCalledWith(request_id, expect.any(AbortSignal));
+  });
+
   it("로그 상세와 복사본은 행의 요청 ID만 보존하고 메시지·상세의 같은 값은 가린다", async () => {
     const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
     const entry = { ...row, request_id, message: request_id, detail: { request_id, pwd: "hidden" } };
