@@ -50,3 +50,4 @@ export * from "./ops-log-workspace.js";
 export * from "./ops-readers.js";
 export * from "./ops-run-events.js";
 export * from "./ops-action-adapter.js";
+export * from "./ops-sample-reader.js";
