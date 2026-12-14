@@ -29,6 +29,7 @@ CONTROLS = DagsterActions("site", "repo", frozenset({"app/id"}), frozenset({"sta
 
 def record(result="accepted", **values):
     return SimpleNamespace(
+        actor=ADMIN.actor,
         action_id=KEY, action="run.cancel", target_kind="run", target_id=RUN, state="done",
         result=result, effect=None, reason_code=None, http_status=200, **values,
     )
@@ -224,3 +225,24 @@ async def test_failure_updates_existing_row_and_emits_once(monkeypatch, verb, st
     if verb == "mute":
         assert params["hours"] == 24
     emit.assert_awaited_once_with(conn, cfg, "sig")
+
+
+def test_visible_actions_and_records_follow_current_permissions():
+    caller = ActionAccess("operator", ADMIN.scopes, frozenset({"run.cancel", "sensor.stop"}))
+    names = ["sensor.stop", "schedule.start", "run.cancel"]
+    assert caller.visible(iter(names)) == ["sensor.stop", "run.cancel"]
+    assert caller.can_read(record())
+    assert not ActionAccess("operator", frozenset(), caller.actions).can_read(record())
+    assert not ActionAccess("other", caller.scopes, caller.actions).can_read(record())
+    assert not ActionAccess("operator", caller.scopes, frozenset()).can_read(record())
+
+
+def test_cannot_observe_foreign_record_on_store_mismatch(api):
+    client, store, execute = api
+    other = record()
+    other.actor = "other"
+    store.get.return_value = other
+    assert client.get(f"/actions/{KEY}").status_code == 404
+    assert client.post(f"/actions/{KEY}/recover").status_code == 404
+    execute.assert_not_awaited()
+    store.complete.assert_not_awaited()
