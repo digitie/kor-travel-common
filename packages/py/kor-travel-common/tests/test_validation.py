@@ -69,3 +69,24 @@ def test_nested_mapping_location_stops_before_the_callers_key() -> None:
     errors = [{"type": "int_parsing", "loc": ("body", 1, "identifiers", "private")}]
     result = safe_validation_errors(errors, request=request)
     assert result[0]["loc"] == ["body", 1, "identifiers"]
+
+
+def test_public_value_errors_use_only_registered_text_and_keep_field_redaction() -> None:
+    error = {
+        "type": "app.region",
+        "loc": ["body", "options", "private", "[key]"],
+        "msg": "private",
+        "ctx": {"error": ValueError("private")},
+        "input": "private",
+    }
+    messages = {"app.region": "코드를 확인하세요", "value_error": "다른 안내"}
+    result = safe_validation_errors([error], public_value_errors=messages)
+    assert result == [
+        {"type": "value_error", "loc": ["body", "options"], "msg": "Value error, 코드를 확인하세요"}
+    ]
+    assert "private" not in json.dumps(result)
+    assert safe_validation_errors([error])[0]["type"] == "app.region"
+    for bad in ["invalid type", [], None]:
+        row = safe_validation_errors([{**error, "type": bad}], public_value_errors=messages)[0]
+        assert "다른 안내" not in row["msg"]
+        assert "private" not in json.dumps(row)
