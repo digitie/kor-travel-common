@@ -321,7 +321,9 @@ function CallsSection({ fetchCalls, target, onClearTarget, pageSize, refreshKey,
       )}
       <OpsSourcesStrip sources={list.sources} />
       {list.status === "error" && <OpsListError message="호출 목록을 불러오지 못했습니다." onRetry={list.reload} />}
-      <OutboundCallTable calls={list.items} isLoading={list.status === "loading"} {...rest} />
+      {(list.status !== "error" || list.items.length > 0) && (
+        <OutboundCallTable calls={list.items} isLoading={list.status === "loading"} {...rest} />
+      )}
       <CursorPager hasPrev={list.cursor !== null} nextCursor={list.nextCursor} onFirst={list.goFirst} onNext={list.goNext}
         pageSize={list.pageSize} onPageSize={list.setPageSize} />
     </div>
