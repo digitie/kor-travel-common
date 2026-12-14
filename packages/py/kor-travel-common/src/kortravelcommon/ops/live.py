@@ -26,7 +26,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -497,11 +497,13 @@ class LiveHub:
         topics: Iterable[TopicSpec] = DEFAULT_TOPICS,
         limits: LiveLimits | None = None,
         tailer_interval_seconds: float = 1.0,
+        subject_scopes: Callable[[str], Collection[str]] | None = None,
     ) -> None:
         self.engine = engine
         self.schema = _ident(schema, "스키마")
         self.audience = audience
         self.ticket_keys = ticket_keys
+        self.subject_scopes = subject_scopes
         self.allowed_origins = frozenset(allowed_origins)
         self.topics: dict[str, TopicSpec] = {}
         for spec in topics:
@@ -850,6 +852,12 @@ class LiveHub:
                     claims = verify_ticket(
                         tickets[0], self.ticket_keys, aud=self.audience, origin=origin
                     )
+                    # 외부 BFF가 서명한 범위도 앱의 현재 정책을 넘을 수 없다.
+                    if self.subject_scopes is not None:
+                        allowed = self.subject_scopes(claims.sub)
+                        claims = replace(claims, scopes=tuple(
+                            scope for scope in claims.scopes if scope in allowed
+                        ))
                     async with asyncio.timeout(self.limits.handshake_timeout_seconds):
                         if not await self.claim_nonce(claims):
                             claims, code = None, 4401
