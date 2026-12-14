@@ -107,7 +107,8 @@ def test_overdue_load_never_publishes_even_when_cancellation_is_suppressed():
                 return 42
 
         async with gauge_refresh_loop(
-            refresh, published.append, interval_seconds=60, timeout_seconds=0.01, on_failure=failed.set,
+            refresh, published.append, interval_seconds=60, timeout_seconds=0.01,
+            on_failure=failed.set,
         ):
             await asyncio.wait_for(failed.wait(), timeout=2)
         assert published == []
