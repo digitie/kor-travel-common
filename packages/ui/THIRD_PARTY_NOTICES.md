@@ -3,3 +3,32 @@
 공용 UI는 GPL-3.0-or-later로 제공하며 shadcn/ui Radix 레지스트리에서 가져온 MIT 컴포넌트를 포함한다. MIT 저작권과 전문은 SHADCN_LICENSE에 보존한다. 각 소스의 Origin/Modified와 루트 shadcn-sources.json에 URL·원문 SHA256을 기록한다. 설치 의존성은 각 배포물의 고지도 적용된다.
 
 VirtualTable의 Map 원천 커밋과 경로는 소스 Derived-From 및 PROVENANCE.md를 따른다. 지도 엔진·provider 코드는 포함하지 않는다.
+
+## 공용 폼·페이지 이동·검색·차트
+
+- `shared-fields`, `pagination-bar`, `filter-combobox`는 [kor-travel-map의 관리자 컴포넌트](https://github.com/digitie/kor-travel-map/tree/9911f3a670854cbab08d71cc58947b42dc7a4759/packages/kor-travel-map-admin/frontend/src/components)에서 이식했다. Copyright (C) 2026 digitie. `GPL-3.0-or-later` 전문은 동봉한 [LICENSE](LICENSE)에 있다.
+- `chart-runtime`은 [kor-travel-weather의 차트 컴포넌트](https://github.com/digitie/kor-travel-weather/tree/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/components/evilcharts)를 바탕으로 렌더러와 이벤트·자원 관리를 분리했다. SPDX 식별자는 `GPL-3.0-or-later AND MIT`다. [EvilCharts](https://github.com/legions-developer/evilcharts)에서 유래한 부분에 대해 아래 [원문](https://github.com/digitie/kor-travel-weather/blob/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/vendor/evilcharts-LICENSE)을 보존한다.
+
+```text
+MIT License
+
+Copyright (c) 2026 Gurbinder
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
