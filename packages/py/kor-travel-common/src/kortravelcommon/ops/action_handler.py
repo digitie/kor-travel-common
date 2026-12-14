@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# Origin: kor-travel-geo@a75deb2f54dbd572d038ccbd294d5e5b07658db8 src/kortravelgeo/api/ops_rest.py
+# Modified: 2026-12-14 — 역할·확인·멱등 처리와 결과 조회를 공용 라우터로 분리.
+"""운영 동작의 권한·확인·멱등 처리. 앱은 인증된 주체와 대상별 실행기를 제공한다."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
+from http import HTTPStatus
+from typing import Any, Literal, cast
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
+
+from .action_store import REPLAY_HEADERS, ActionRecord, ActionStore, params_need_operator
+from .actions import (
+    DEFAULT_ACTION_TIERS,
+    IDEMPOTENCY_IN_PROGRESS,
+    IDEMPOTENCY_KEY_MISMATCH,
+    action_problem,
+    check_confirmation,
+    force_terminate_phrase,
+    parse_idempotency_key,
+    result_http_status,
+)
+from .models import (
+    OpsActionOutcome,
+    OpsActionRequest,
+    OpsActionTarget,
+    OpsAllowedAction,
+    OpsEnvelope,
+    OpsProblem,
+)
+from .request_id import current_request_id
+
+
+@dataclass(frozen=True)
+class ActionAccess:
+    actor: str
+    scopes: frozenset[str]
+    actions: frozenset[str]
+
+    def permits(self, action: str) -> bool:
+        return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions
+
+    def visible(self, names: Iterable[str]) -> list[str]:
+        """등록 순서를 유지하며 현재 주체가 실행할 수 있는 동작만 표시한다."""
+        return [name for name in names if self.permits(name)]
+
+    def can_read(self, record: ActionRecord) -> bool:
+        """결과를 관찰하거나 복구하기 전에 소유자와 현재 권한을 모두 확인한다."""
+        return self.actor == record.actor and self.permits(record.action)
+
+    def allowed(self, action: str, disabled: str | None = None) -> list[OpsAllowedAction]:
+        if not self.permits(action):
+            return []
+        return [OpsAllowedAction(
+            action=action, tier=cast(Any, DEFAULT_ACTION_TIERS[action]), disabled_reason=disabled
+        )]
+
+
+@dataclass(frozen=True)
+class ActionDecision:
+    result: Literal["accepted", "unchanged", "blocked", "unknown", "rejected"]
+    code: str | None = None
+    effect: dict[str, Any] | None = None
+    asynchronous: bool = False
+    rejected_status: int = 422
+
+
+@dataclass(frozen=True)
+class _Response:
+    started: float
+    key: str | None
+    rid: str
+
+    def error(self, status: int, code: str, *, replay: bool = False) -> JSONResponse:
+        return JSONResponse(
+            action_problem(
+                status=status, title=HTTPStatus(status).phrase, code=code,
+                request_id=self.rid, action_id=self.key,
+                result="blocked" if status == 409 else "rejected",
+            ),
+            status_code=status, media_type="application/problem+json",
+            headers={"Cache-Control": "no-store", **(REPLAY_HEADERS if replay else {})},
+        )
+
+    def outcome(
+        self, record: ActionRecord, *, replay: bool = False, lookup: bool = False,
+    ) -> JSONResponse:
+        if record.state != "done":
+            return self.error(409, IDEMPOTENCY_IN_PROGRESS)
+        if record.result == "blocked" and not lookup:
+            return self.error(409, record.reason_code or "ACTION_BLOCKED", replay=replay)
+        data = OpsActionOutcome(
+            action_id=record.action_id, action=record.action,
+            target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
+            result=cast(Any, record.result), effect=record.effect, reason_code=record.reason_code,
+        )
+        return JSONResponse(
+            {"data": data.model_dump(mode="json"), "meta": {
+                "request_id": self.rid,
+                "duration_ms": int((time.monotonic() - self.started) * 1000),
+            }},
+            status_code=200 if lookup else (record.http_status or 200),
+            headers={"Cache-Control": "no-store", **(REPLAY_HEADERS if replay else {})},
+        )
+
+
+def build_action_router(
+    store: ActionStore,
+    *,
+    authenticate: Callable[..., Awaitable[ActionAccess]],
+    targets: Mapping[str, str],
+    execute: Callable[[ActionAccess, OpsActionRequest], Awaitable[ActionDecision]],
+    validate: Callable[[OpsActionRequest], str | None],
+    observe: Callable[[ActionRecord], Awaitable[ActionDecision | None]] | None = None,
+    retryable: frozenset[str] = frozenset(),
+) -> APIRouter:
+    """표준 tier를 쓰는 동작만 등록한다. 조회·재전송도 현재 권한을 다시 확인한다."""
+    router = APIRouter()
+    if not targets.keys() <= DEFAULT_ACTION_TIERS.keys():
+        raise ValueError("표준 tier가 없는 동작입니다.")
+    responses = {s: {"model": OpsProblem} for s in (403, 404, 409, 422)}
+
+    async def lookup(action_id: str, caller: ActionAccess, recover: bool) -> JSONResponse:
+        reply = _Response(time.monotonic(), None, current_request_id() or "-")
+        if not any(caller.permits(name) for name in targets):
+            return reply.error(403, "FORBIDDEN")
+        try:
+            key = parse_idempotency_key(action_id)
+        except ValueError:
+            return reply.error(404, "NOT_FOUND")
+        reply = _Response(reply.started, key, reply.rid)
+        record = await store.get(caller.actor, key)
+        if (record is None or targets.get(record.action) != record.target_kind
+                or not caller.can_read(record)):
+            return reply.error(404, "NOT_FOUND")
+        if record.result != "unknown":
+            return reply.outcome(record, lookup=not recover, replay=recover)
+        if record.tier != DEFAULT_ACTION_TIERS[record.action]:
+            return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
+        if observe is not None:
+            try:
+                async with asyncio.timeout(5):
+                    observed = await observe(record)
+            except Exception:
+                # 조회가 실패하면 기존 결과를 유지한다. 확인되지 않은 요청은 재전송하지 않는다.
+                observed = ActionDecision("unknown")
+            if observed is not None:
+                if observed.result in {"accepted", "unchanged"}:
+                    resolved = await store.resolve_unknown(
+                        caller.actor, key, result=observed.result,
+                        http_status=result_http_status(
+                            observed.result, asynchronous=observed.asynchronous,
+                        ),
+                        effect=observed.effect, request_id=current_request_id(),
+                    )
+                    latest = resolved or await store.get(caller.actor, key)
+                    return reply.outcome(latest or record, lookup=not recover)
+                if recover:
+                    return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
+        if not recover:
+            return reply.outcome(record, lookup=True)
+        # 재전송은 앱이 명시한 저위험 멱등 동작만 허용한다. 사유·확인 문구를 재사용하지 않는다.
+        if (observe is None or record.action not in retryable or record.tier > 1
+                or record.dry_run or params_need_operator(record)):
+            return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
+        retry = OpsActionRequest(
+            action=record.action, target=OpsActionTarget(
+                kind=record.target_kind, id=record.target_id,
+            ), params=record.params,
+        )
+        if validate(retry) or check_confirmation(record.tier, reason=None, confirm_text=None):
+            return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
+        token = await store.reopen_for_recover(caller.actor, key, request_id=current_request_id())
+        if token is None:
+            return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
+        return await finalize(reply, key, token, caller, retry, recovering=True)
+
+    @router.get("/actions/{action_id}", response_model=OpsEnvelope[OpsActionOutcome],
+                responses=responses)
+    async def status(
+        action_id: str, caller: ActionAccess = Depends(authenticate),  # noqa: B008
+    ) -> JSONResponse:
+        return await lookup(action_id, caller, False)
+
+    @router.post("/actions/{action_id}/recover", response_model=OpsEnvelope[OpsActionOutcome],
+                 responses={**responses, 202: {"model": OpsEnvelope[OpsActionOutcome]}})
+    async def recover(
+        action_id: str, caller: ActionAccess = Depends(authenticate),  # noqa: B008
+    ) -> JSONResponse:
+        return await lookup(action_id, caller, True)
+
+    @router.post("/actions", response_model=OpsEnvelope[OpsActionOutcome],
+                 responses={**responses, 202: {"model": OpsEnvelope[OpsActionOutcome]}})
+    async def submit(
+        request: Request, caller: ActionAccess = Depends(authenticate),  # noqa: B008
+    ) -> JSONResponse:
+        reply = _Response(time.monotonic(), None, current_request_id() or "-")
+        if not any(caller.permits(name) for name in targets):
+            return reply.error(403, "FORBIDDEN")
+        try:
+            [header] = request.headers.getlist("idempotency-key")
+            key = parse_idempotency_key(header)
+        except ValueError:
+            return reply.error(422, "IDEMPOTENCY_KEY_INVALID")
+        reply = _Response(reply.started, key, reply.rid)
+        try:
+            req = OpsActionRequest.model_validate_json(await request.body(), strict=True)
+        except ValueError:
+            return reply.error(422, "BAD_REQUEST")
+        if targets.get(req.action) != req.target.kind:
+            return reply.error(422, "UNKNOWN_ACTION")
+        if not caller.permits(req.action):
+            return reply.error(403, "FORBIDDEN")
+        tier = DEFAULT_ACTION_TIERS[req.action]
+        error = validate(req) or check_confirmation(
+            tier, reason=req.reason, confirm_text=req.confirm_text, dry_run=req.dry_run,
+            confirm_phrase=force_terminate_phrase(req.target.id) if tier == 3 else None,
+        )
+        if error:
+            return reply.error(422, error)
+        begun = await store.begin(
+            actor=caller.actor, action_id=key, tier=tier, body=req.model_dump(),
+            request_id=current_request_id(),
+        )
+        if begun.kind == "mismatch":
+            return reply.error(409, IDEMPOTENCY_KEY_MISMATCH)
+        if begun.kind == "in_progress":
+            return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
+        if begun.kind == "replay":
+            assert begun.record is not None
+            return reply.outcome(begun.record, replay=True)
+        assert begun.token is not None
+        return await finalize(reply, key, begun.token, caller, req)
+
+    async def finalize(
+        reply: _Response, key: str, token: str, caller: ActionAccess,
+        req: OpsActionRequest, *, recovering: bool = False,
+    ) -> JSONResponse:
+        try:
+            # 기본 lease(60초) 안에 결과 확정 시간도 남긴다.
+            async with asyncio.timeout(40):
+                decision = await execute(caller, req)
+        except Exception:
+            # 전송 여부를 단정할 수 없다. 내부 오류·요청 원문을 응답이나 원장에 싣지 않는다.
+            decision = ActionDecision("unknown", "ACTION_FAILED")
+        if recovering and decision.result in {"blocked", "rejected"}:
+            # 이번 시도의 실패만으로 원래 동작이 일어나지 않았다고 확정할 수 없다.
+            decision = ActionDecision("unknown", "RECOVERY_NEEDS_OPERATOR")
+        http_status = result_http_status(
+            decision.result, asynchronous=decision.asynchronous,
+            rejected_status=decision.rejected_status,
+        )
+        try:
+            record = await store.complete(
+                actor=caller.actor, action_id=key, token=token, result=decision.result,
+                http_status=http_status, effect=decision.effect, reason_code=decision.code,
+            )
+        except LookupError:
+            record = await store.get(caller.actor, key)
+            if record is None:
+                return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
+        if record is None:
+            return reply.error(http_status, decision.code or "ACTION_REJECTED")
+        return reply.outcome(record)
+
+    return router
