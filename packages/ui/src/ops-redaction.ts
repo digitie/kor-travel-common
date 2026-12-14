@@ -335,7 +335,7 @@ export function redactValue(value: unknown): unknown {
 function redactObject(value: Record<string, unknown>, requestId?: string) {
   const out = Object.create(null) as Record<string, unknown>;
   for (const [key, item] of Object.entries(value)) {
-    if (item != null && isSensitiveKey(key)) out[key] = rules.replacement;
+    if (item !== null && item !== undefined && isSensitiveKey(key)) out[key] = rules.replacement;
     else if (key === "request_id" && requestId !== undefined && item === requestId) {
       out[key] = redactSecrets(requestId) === requestId ? requestId : rules.replacement;
     } else out[key] = redactValue(item);

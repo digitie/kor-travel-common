@@ -41,27 +41,25 @@ export function JsonViewer({ value, className }: { value: unknown; className?: s
 
 type CopyState = "idle" | "copied" | "failed";
 
-type JsonModalProps = {
+type JsonModalProps<T> = {
   returnFocus?: React.RefObject<HTMLButtonElement | null>;
-  value: unknown;
+  value: T;
   title?: string;
   description?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-export function JsonModal(props: JsonModalProps) {
-  return <Modal {...props} observation={false} />;
+export function JsonModal(props: JsonModalProps<unknown>) {
+  return <Modal {...props} format={toRedactedJson} />;
 }
 
-function Modal({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus, observation }:
-  JsonModalProps & { observation: boolean }) {
+type Formatter<T> = { format: (value: T) => RedactedJson };
+
+function Modal<T>({ value, title = "JSON 보기", description, open, onOpenChange, returnFocus, format }:
+  JsonModalProps<T> & Formatter<T>) {
   const [copy, setCopy] = React.useState<CopyState>("idle");
-  const json = React.useMemo((): RedactedJson => {
-    if (!observation) return toRedactedJson(value);
-    const row = redactObservation(value as Observation);
-    return row.ok ? { kind: "text", text: JSON.stringify(row.value, null, 2) } : { kind: "error" };
-  }, [value, observation]);
+  const json = React.useMemo(() => format(value), [value, format]);
   const text = json.kind === "text" ? json.text : null;
 
   const handleCopy = async () => {
@@ -99,8 +97,8 @@ function Modal({ value, title = "JSON 보기", description, open, onOpenChange, 
 }
 
 /** 행의 "JSON 보기" 버튼과 모달. 값은 `JsonModal`이 한 번 더 가린다(§10 이중 방어). `title`은 "JSON"을 포함한다. */
-type JsonButtonProps = {
-  value: unknown;
+type JsonButtonProps<T> = {
+  value: T;
   title?: string;
   label?: string;
   className?: string;
@@ -108,16 +106,22 @@ type JsonButtonProps = {
 
 type Observation = OpsCallRecord | OpsInboundRequestRecord | OpsLogRecord;
 
-export function OpsJsonButton(props: JsonButtonProps) {
-  return <JsonButton {...props} observation={false} />;
+export function OpsJsonButton(props: JsonButtonProps<unknown>) {
+  return <JsonButton {...props} format={toRedactedJson} />;
 }
 
-export function OpsRecordJsonButton(props: JsonButtonProps & { value: Observation }) {
-  return <JsonButton {...props} observation />;
+function observationJson(value: Observation): RedactedJson {
+  const row = redactObservation(value);
+  return row.ok ? { kind: "text", text: JSON.stringify(row.value, null, 2) } : { kind: "error" };
 }
 
-function JsonButton({ value, title = "JSON 보기", label = "JSON", className, observation }:
-  JsonButtonProps & { observation: boolean }) {
+/** 로그·호출 표 전용. 일반 JSON 보기에는 요청 ID 예외를 노출하지 않는다. */
+export function OpsRecordJsonButton(props: JsonButtonProps<Observation>) {
+  return <JsonButton {...props} format={observationJson} />;
+}
+
+function JsonButton<T>({ value, title = "JSON 보기", label = "JSON", className, format }:
+  JsonButtonProps<T> & Formatter<T>) {
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
   return (
@@ -126,7 +130,7 @@ function JsonButton({ value, title = "JSON 보기", label = "JSON", className, o
         aria-label={title} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      {open && <Modal observation={observation} returnFocus={trigger} value={value} title={title} open={open} onOpenChange={setOpen} />}
+      {open && <Modal format={format} returnFocus={trigger} value={value} title={title} open={open} onOpenChange={setOpen} />}
     </>
   );
 }

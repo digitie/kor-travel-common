@@ -7,7 +7,6 @@
 
 import * as React from "react";
 import { Button } from "./button.js";
-export { OpsJsonButton } from "./ops-json.js";
 import { OpsStatusBadge } from "./ops-badges.js";
 import type { OpsSourceStatus } from "./ops-contract.gen.js";
 import { OPS_DEFAULT_PAGE_SIZE, OPS_MAX_PAGE_SIZE } from "./ops-cursor-pager.js";
@@ -86,6 +85,8 @@ export function OpsSourcesStrip({ sources, label = "원천 상태", partialMessa
     </section>
   );
 }
+
+export { OpsJsonButton } from "./ops-json.js";
 
 /** 앱이 주입하는 keyset 쪽 응답(`data.items` + `meta.page.next_cursor` + `meta.sources` + 원장 위치). */
 export type OpsPage<T> = {
