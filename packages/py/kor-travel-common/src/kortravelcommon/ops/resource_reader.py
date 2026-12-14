@@ -108,7 +108,7 @@ class ResourceReader:
             if self._cached is not None and monotonic() < self._expires:
                 return self._cached
             # 자체 관측 트래픽을 호출 원장으로 되먹이지 않는다.
-            token = writing_var.set(True)
+            write_context = writing_var.set(True)
             try:
                 if self._client is None:
                     async with resource_client() as client:
@@ -116,7 +116,7 @@ class ResourceReader:
                 else:
                     result = await self._snapshot(self._client)
             finally:
-                writing_var.reset(token)
+                writing_var.reset(write_context)
             self._cached = result
             self._expires = monotonic() + self._cache_seconds
             return result
