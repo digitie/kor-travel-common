@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-14 | 코드 FULL | [복사 설치 핀](adversarial/2026-12-14-local-pins.md), 1e89a18 | A 경로·정합성 / B 설치·회귀 | 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [원천 상태 확대](adversarial/2026-12-13-source-notice.md), 25516411 | A 호환성 / B 접근성 | GO |
 | 2026-12-13 | 코드 FULL | [운영 콘솔 개요](adversarial/2026-12-13-ops-dashboard.md), 5c793ee | A 탐색·접근성 / B 데이터·권한 | 수정 후 GO |
 | 2026-12-13 | 코드 FULL | [운영 콘솔 메뉴](adversarial/2026-12-13-ops-nav.md), 3041a08d | A 호환성 / B 접근성 | GO |
