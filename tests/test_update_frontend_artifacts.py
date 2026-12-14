@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import redirect_stderr, redirect_stdout
+import gzip
 import hashlib
 import io
 import json
@@ -54,13 +55,14 @@ def contents(root):
 
 def bundle(package, extra=None):
     data = io.BytesIO()
-    with tarfile.open(mode="w:gz", fileobj=data) as archive:
+    with tarfile.open(mode="w", fileobj=data) as archive:
         for name in ["package/package.json"] + ([extra] if extra else []):
             payload = json.dumps(package).encode()
             member = tarfile.TarInfo(name)
             member.size = len(payload)
             archive.addfile(member, io.BytesIO(payload))
-    return data.getvalue()
+    # 작업공간의 두 배치에서 같은 패키지를 재생성하므로 gzip 시각도 고정한다.
+    return gzip.compress(data.getvalue(), mtime=0)
 
 
 class UpdateTests(unittest.TestCase):
