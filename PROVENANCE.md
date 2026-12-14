@@ -15,6 +15,8 @@
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
+| PV-090 | `packages/ui/src/ops-sample-reader.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.ts` | GPL-3.0-or-later | 공개 열 가림과 원천별 표본 병합, 첫 쪽 복귀 및 선택적 재사용을 공용화(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
+| PV-091 | `packages/ui/test/ops-sample-reader.test.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.test.ts` | GPL-3.0-or-later | 원천별 조회와 커서 검증을 분리하고 접근 거절, 만료, 동시 조회 회귀 시험을 추가(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
 | PV-092 | `packages/py/kor-travel-common/src/kortravelcommon/ops/action_handler.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 사용자별 동작 권한과 확인 단계, 멱등 처리 및 결과 조회를 주입형 라우터로 분리(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-093 | `packages/py/kor-travel-common/src/kortravelcommon/ops/dagster_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 저장소·위치와 앱 상태 조건을 주입하고 실행·스케줄·센서 제어를 공용화(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
 | PV-094 | `packages/py/kor-travel-common/src/kortravelcommon/ops/failure_actions.py` | kor-travel-geo | `a75deb2f54dbd572d038ccbd294d5e5b07658db8` | `src/kortravelgeo/api/ops_rest.py` | GPL-3.0-only | 실패 서명 잠금과 확인·음소거 동작을 공용 원장 상태 제약에 맞게 변경(2026-12-14) | [T-330](docs/evidence/releases/shared-access.md) |
@@ -109,6 +111,11 @@ PV-018·PV-019의 원천 헤더를 보존한 채 common 고유의 opt-in 높이 
 
 사용자 승인으로 vendor의 고정 Lightning CSS tarball을 root·웹·모바일에서 같은 빌드 의존성으로 사용한다. 상류 원본 source 1d680fa14e9a089c92dc0929f869d6757ae91c30, fix.4 수정 1e94372a6da4a55eac4a6dc3ff9cdeec103e8ac1 및 serde-content 수정 67fe4a9c5b4595433a731b70dbe31412721bea8c를 [vendor provenance](vendor/lightningcss-provenance-fix4.json)와 [고지/소스 위치](vendor/README.md)에 보존한다. tarball bytes를 변경하지 않으며 common 소스 이식 행으로 등록하지 않는다.
 
+### 2026-12-14 운영 로그 조회 확장
+
+PV-050의 Geo 원천과 GPL-3.0-only 표기를 유지했다. 기존 공개 계약을 기준으로
+SQLAlchemy 키셋, 이력 기간, 표시값 검색 중단·재개, 타임라인 병합을 공통 모듈에서
+구현했다. 원천별 SELECT와 접근 권한, 커서의 원장 범위는 소비 앱에서 정한다.
 ### 2026-12-14 Dagster 작업 등록·실행 판정·관측의 추가 원천
 
 위 표와 파일 머리말의 Origin은 대표 원천 한 곳을 가리킨다. 다음은 같은 파일에 반영한 나머지 원천이다.
