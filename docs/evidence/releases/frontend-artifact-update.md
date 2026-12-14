@@ -16,7 +16,9 @@ python3 -B tools/update_frontend_artifacts.py \
 Map처럼 루트 lock을 쓰면 `--consumer "$MAP" --workspace packages/kor-travel-map-admin/frontend`를 사용한다.
 `--frontend`는 소비자 기준 lock 디렉터리, `--workspace`는 lock 기준 앱 경로이며 기본값은 모두 `.`이다.
 워크플로 옵션 두 개를 생략하면 정책 파일을 건드리지 않는다. 지정하면 같은 작업의
-`frontend-consumer-guard.yml` 호출과 `common-ref`가 모두 지정한 40자리 이전 SHA일 때만 바꾼다.
+`frontend-consumer-guard.yml@<SHA>` 호출과 `with.common-ref`가 모두 `--old-ref`의 40자리 SHA와
+일치할 때 두 값만 카탈로그 SHA로 바꾼다. Geo의 별도 Common `actions/checkout` 단계처럼
+독립적으로 고정한 `ref`는 그대로 둔다. 앱 담당자가 해당 핀의 갱신 여부를 확인하고 필요하면 직접 변경한다.
 
 앱의 `dependencies` 또는 `devDependencies`에 있는 `@kor-travel/ui`·`tokens`·`toast` 중
 `file:vendor/` 직접 설치만 다룬다. 기존 파일·원장·npm v3 lock, 제작본의 해시·이름·버전과 의존성을 확인한다.

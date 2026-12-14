@@ -323,19 +323,34 @@ def replace(path: Path, data: bytes | None):
         tmp.unlink(missing_ok=True)
 
 
+def matches_state(path: Path, expected: bytes | None) -> bool:
+    """삭제한 경로는 계속 비어 있어야 하고, 링크는 파일이나 빈 경로로 인정하지 않는다."""
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return expected is None
+    return expected is not None and stat.S_ISREG(mode) and read(path) == expected
+
+
 def apply(changes: dict):
     # 모든 검증을 마친 후 새 파일, 명세, 옛 파일 순으로 반영한다.
     done = []
     try:
         for path in sorted(changes, key=lambda p: changes[p][1] is None):
             before, after = changes[path]
-            require((not path.is_symlink() and not path.exists()) if before is None else read(path) == before,
-                    f"계획 이후 파일이 바뀌었습니다: {path}")
+            require(matches_state(path, before), f"계획 이후 파일이 바뀌었습니다: {path}")
             replace(path, after)
             done.append(path)
     except (OSError, ValueError):
         for path in reversed(done):
-            replace(path, changes[path][0])
+            before, after = changes[path]
+            try:
+                if not matches_state(path, after):
+                    print(f"복구 충돌: 반영 이후 상태가 바뀌어 건너뜁니다: {path}", file=sys.stderr)
+                    continue
+                replace(path, before)
+            except (OSError, ValueError) as exc:
+                print(f"복구 실패: {path} ({exc})", file=sys.stderr)
         raise
 
 

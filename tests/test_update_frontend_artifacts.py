@@ -34,6 +34,10 @@ jobs:
   script:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: digitie/kor-travel-common
+          ref: {OLD}
       - run: |
           uses: {updater.GUARD}{OLD}
           common-ref: {OLD}
@@ -294,6 +298,52 @@ class UpdateTests(unittest.TestCase):
         self.build()
         (self.vendor / "kor-travel-toast-1.0.0.tgz").write_bytes(b"incomplete")
         self.reject()
+
+    def test_rollback_preserves_concurrent_edits_and_restores_safe_files(self):
+        replace = updater.replace
+        expected = contents(self.consumer)
+        recreated = self.vendor / "kor-travel-tokens-1.0.0.tgz"
+        added = self.vendor / "kor-travel-toast-1.0.1.tgz"
+        edits = {self.manifest: b"edited", added: b"changed", recreated: b"recreated"}
+
+        def fail_last_delete(path, data):
+            if path.name == "kor-travel-toast-1.0.0.tgz" and data is None:
+                self.assertFalse(recreated.exists())
+                self.assertTrue(added.is_file())
+                for target, content in edits.items():
+                    target.write_bytes(content)
+                raise OSError("마지막 삭제 실패")
+            replace(path, data)
+
+        err = io.StringIO()
+        with patch.object(updater, "replace", side_effect=fail_last_delete), \
+                redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(updater.main(self.args + ["--apply"]), 1)
+        expected.update({path.relative_to(self.consumer): data for path, data in edits.items()})
+        self.assertEqual(contents(self.consumer), expected)
+        self.assertIn("마지막 삭제 실패", err.getvalue())
+        self.assertIn("복구 충돌", err.getvalue())
+        for path in edits:
+            self.assertIn(str(path), err.getvalue())
+
+    def test_rollback_io_error_does_not_hide_original_or_stop_other_restores(self):
+        replace = updater.replace
+        expected = contents(self.consumer)
+        blocked = self.vendor / "kor-travel-ui-1.0.1.tgz"
+
+        def fail_twice(path, data):
+            if path == self.lock:
+                raise OSError("최초 쓰기 실패")
+            if path == blocked and data is None:
+                raise PermissionError("복구 중 삭제 거부")
+            replace(path, data)
+
+        with patch.object(updater, "replace", side_effect=fail_twice):
+            report = self.invoke("--apply", fail=True)
+        self.assertIn("최초 쓰기 실패", report)
+        self.assertIn("복구 중 삭제 거부", report)
+        expected[blocked.relative_to(self.consumer)] = (self.packs / blocked.name).read_bytes()
+        self.assertEqual(contents(self.consumer), expected)
 
     def test_rolls_back_on_write_failure(self):
         replace = updater.replace
