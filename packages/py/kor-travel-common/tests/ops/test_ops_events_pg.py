@@ -20,6 +20,7 @@ from kortravelcommon.ops.events import (
     ledger_upgrade_sql,
     purge_ledger,
     read_live_cursor,
+    read_live_position,
     read_watermark,
 )
 
@@ -99,10 +100,13 @@ async def test_live_cursor_and_watermark(ledger) -> None:
         assert await read_live_cursor(conn, ledger.schema) == "0"
         purged, ledger_id = await read_watermark(conn, ledger.schema)
         assert purged == 0 and len(ledger_id) == 36
+        assert await read_live_position(conn, ledger.schema) == ("0", ledger_id)
     async with ledger.app.begin() as conn:
         await _emit(conn, ledger, "x")
     async with ledger.app.connect() as conn:
-        assert int(await read_live_cursor(conn, ledger.schema)) == (await _all(ledger))[-1][0]
+        cursor = await read_live_cursor(conn, ledger.schema)
+        assert int(cursor) == (await _all(ledger))[-1][0]
+        assert await read_live_position(conn, ledger.schema) == (cursor, ledger_id)
 
 
 async def test_oversize_data_is_summarized_not_failed(ledger) -> None:
@@ -324,6 +328,8 @@ async def test_empty_ledger_cursor_after_full_purge(ledger) -> None:
     async with ledger.app.connect() as conn:
         # 원장이 비어도 cursor는 purged_through — reset 무한 반복이 없다.
         assert await read_live_cursor(conn, ledger.schema) == str(purged)
+        _, ledger_id = await read_watermark(conn, ledger.schema)
+        assert await read_live_position(conn, ledger.schema) == (str(purged), ledger_id)
 
 
 # 458형 once-deferred trigger와의 교착(설계 §5.7 "원장 잠금은 마지막 잠금") -----------------

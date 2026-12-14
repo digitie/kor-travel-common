@@ -21,7 +21,9 @@ type LiveLogs = OpsLiveConnection & Pick<LogExplorerProps, "requestHref" | "runH
   onDenied?: () => void;
 };
 
-function LiveView({ live, loadLogs }: { live: LiveLogs; loadLogs: OpsLogConsoleProps["loadLogs"] }) {
+type Selection = { include?: readonly ("actor" | "detail")[] };
+
+function LiveView({ live, loadLogs, include }: Selection & { live: LiveLogs; loadLogs: OpsLogConsoleProps["loadLogs"] }) {
   const [feed] = React.useState(createOpsLogTailFeed);
   const [snapshot, setSnapshot] = React.useState<OpsLogSnapshot | null>(null);
   const [reason, setReason] = React.useState<string | null>(null);
@@ -44,7 +46,7 @@ function LiveView({ live, loadLogs }: { live: LiveLogs; loadLogs: OpsLogConsoleP
       const row = logRecordFromLiveEvent(event);
       if (!row || row.source !== "system" || live.accept?.(row) === false) return;
       try {
-        feed.push({ ...event, data: safeRecord(projectOpsLog(row)) });
+        feed.push({ ...event, data: safeRecord(projectOpsLog(row, include)) });
       } catch {
         setReason("error:INVALID_EVENT");
       }
@@ -53,7 +55,6 @@ function LiveView({ live, loadLogs }: { live: LiveLogs; loadLogs: OpsLogConsoleP
       if (name !== subscription) return;
       if (why.startsWith("error:")) {
         setReason(why);
-        if (/^error:(?:SCOPE_DENIED|FORBIDDEN|UNAUTHORIZED)$/.test(why)) deny();
         return;
       }
       // 원장 교체 후에는 이전 줄·일시정지 큐·2쪽 위치를 버리고 첫 목록부터 다시 구독한다.
@@ -85,7 +86,7 @@ function LiveView({ live, loadLogs }: { live: LiveLogs; loadLogs: OpsLogConsoleP
       throw new Error("실시간 로그 목록 응답을 확인하세요.");
     const items = page.items.map(row => {
       if (row.source !== "system") throw new Error("다른 로그 원천을 수신했습니다.");
-      return safeRecord(projectOpsLog(row));
+      return safeRecord(projectOpsLog(row, include));
     });
     return { ...page, items };
   };
@@ -101,13 +102,13 @@ function LiveView({ live, loadLogs }: { live: LiveLogs; loadLogs: OpsLogConsoleP
 }
 
 /** 저장 페이지의 서명 커서와 실시간 원장 위치는 각 화면의 수명 안에서만 유지한다. */
-export function OpsLogWorkspace({ live, actions, loadLogs, loadTimeline, ...props }: OpsLogConsoleProps & {
+export function OpsLogWorkspace({ live, actions, loadLogs, loadTimeline, include, ...props }: OpsLogConsoleProps & Selection & {
   live?: LiveLogs;
   actions?: React.ReactNode;
 }) {
   const [tail, setTail] = React.useState(false);
-  const readers = React.useMemo(() => createOpsLogAdapter({ loadLogs, loadTimeline }, { requireFirstCursor: true }),
-    [loadLogs, loadTimeline]);
+  const readers = React.useMemo(() => createOpsLogAdapter({ loadLogs, loadTimeline }, { requireFirstCursor: true, include }),
+    [loadLogs, loadTimeline, include]);
   const stored = <OpsLogConsole {...props} {...readers} />;
   if (!live && !actions) return stored;
   return <div className="grid min-w-0 gap-3">
@@ -117,6 +118,6 @@ export function OpsLogWorkspace({ live, actions, loadLogs, loadTimeline, ...prop
       </Button>}
       {actions}
     </div>
-    {tail && live ? <LiveView live={live} loadLogs={readers.loadLogs} /> : stored}
+    {tail && live ? <LiveView include={include} live={live} loadLogs={readers.loadLogs} /> : stored}
   </div>;
 }

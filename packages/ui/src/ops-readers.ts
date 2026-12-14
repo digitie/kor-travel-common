@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import type { OpsEnvelope, OpsLivePollData, OpsLiveTicket, OpsInboundRequestRecord, OpsOutboundCallsData } from "./ops-contract.js";
+import type { OpsEnvelope, OpsLivePollData, OpsLiveTicket, OpsCallRecord, OpsInboundRequestRecord, OpsOutboundCallsData } from "./ops-contract.js";
 import type { OpsConsoleLogs, OpsConsoleTimeline, OpsLogConsoleProps } from "./ops-log-console-model.js";
 import { createOpsCallAdapter } from "./ops-call-adapter.js";
 import { isOpsAccessDenied } from "./ops-live-client.js";
@@ -9,7 +9,7 @@ type Params = Record<string, string | number | boolean | null | undefined>;
 export type OpsGet = <T>(path: string, params?: Params, signal?: AbortSignal) => Promise<OpsEnvelope<T>>;
 
 /** 앱은 인증을 포함한 GET 한 개와 세션 무효화 신호를 연결한다. */
-export function createOpsReaders(get: OpsGet, onDenied: () => void) {
+export function createOpsReaders(get: OpsGet, onDenied: () => void, options: { outboundRecords?: boolean; localTimeline?: boolean } = {}) {
   async function read<T>(signal: AbortSignal, path: string, params?: Params) {
     signal.throwIfAborted();
     try {
@@ -23,13 +23,18 @@ export function createOpsReaders(get: OpsGet, onDenied: () => void) {
   }
   const logs: Pick<OpsLogConsoleProps, "loadLogs" | "loadTimeline"> = {
     loadLogs: (query, signal) => read<OpsConsoleLogs>(signal, "/logs", query),
-    loadTimeline: (id, signal) => read<OpsConsoleTimeline>(signal, "/timeline/" + encodeURIComponent(id)),
+    loadTimeline: (id, signal) => read<OpsConsoleTimeline>(signal, "/timeline/" + encodeURIComponent(id), options.localTimeline ? { local_only: true } : undefined),
   };
   const calls = createOpsCallAdapter({
     async fetchOutbound(signal) {
       const { data, meta } = await read<OpsOutboundCallsData>(signal, "/calls/outbound");
       return { data, sources: meta.sources };
     },
+    fetchCalls: options.outboundRecords ? async ({ pageSize, cursor, filters }, signal) => {
+      const { data, meta } = await read<{ items: OpsCallRecord[] }>(signal, "/calls/outbound/records",
+        { page_size: pageSize, cursor, target: filters.target });
+      return { items: data.items, nextCursor: meta.page?.next_cursor, sources: meta.sources };
+    } : undefined,
     async fetchInbound({ pageSize, cursor }, signal) {
       const { data, meta } = await read<{ items: OpsInboundRequestRecord[] }>(signal, "/calls/inbound", { page_size: pageSize, cursor });
       return { items: data.items, nextCursor: meta.page?.next_cursor, sources: meta.sources };
