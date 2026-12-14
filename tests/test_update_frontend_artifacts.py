@@ -294,6 +294,56 @@ class UpdateTests(unittest.TestCase):
                          raw.replace("kor-travel-tokens-1.0.0", "kor-travel-tokens-1.0.1").encode())
         self.assertEqual(len(list(self.vendor.iterdir())), 1)
 
+    def test_shared_workspace_and_all_guard_pairs(self):
+        self.build("apps/web")
+        root = self.lock.parent
+        mobile = root / "apps/mobile"
+        mobile.mkdir()
+        pkg = {"dependencies": {TOKENS: "file:../web/vendor/kor-travel-tokens-1.0.0.tgz"}}
+        self.lock_obj["packages"]["apps/mobile"] = pkg
+        write(mobile / "package.json", pkg)
+        write(self.lock, self.lock_obj)
+        ledger = json.loads(self.ledger.read_text())
+        for folder, prefix in [(root, "apps/web/"), (self.app, ""), (mobile, "../web/")]:
+            for name in updater.NAMES:
+                entry = ledger["packages"][name]
+                entry["file"] = "file:" + prefix + "vendor/" + entry["filename"]
+            write(folder / "common-artifacts.json", ledger)
+        self.ci.write_text(CI + f"  second:\n    uses: {updater.GUARD}{OLD}\n    with:\n      common-ref: {OLD}\n")
+        self.args.extend(["--workspace", "apps/web"])
+        self.reject()
+        self.args.extend(["--shared-workspace", "apps/mobile", "--workflow", WORKFLOW, "--old-ref", OLD])
+        self.reject("--guard-job", "policy")
+        jobs = ("--guard-job", "policy", "--guard-job", "second")
+        self.invoke(*jobs, "--apply")
+        self.assertEqual(self.ci.read_text().count(HEAD), 4)
+        for path in (self.lock, mobile / "package.json", root / "common-artifacts.json",
+                     mobile / "common-artifacts.json", self.ledger):
+            self.assertIn("kor-travel-tokens-1.0.1.tgz", path.read_text())
+            self.assertNotIn("kor-travel-tokens-1.0.0.tgz", path.read_text())
+        self.args[-1] = HEAD
+        self.assertIn("변경 없음", self.invoke(*jobs, "--apply"))
+
+    def test_separate_checkout_job_and_foreign_refs(self):
+        self.ci.write_text(CI + f"""  backend:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: digitie/kor-travel-common
+          ref: {OLD}
+          path: common
+  another:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: {OLD}
+""")
+        self.args.extend(["--workflow", WORKFLOW, "--old-ref", OLD])
+        self.reject("--checkout-job", "another")
+        self.invoke("--checkout-job", "backend", "--apply")
+        self.assertIn("ref: " + OLD, self.ci.read_text().split("  another:")[1])
+        self.assertEqual(self.ci.read_text().count(HEAD), 3)
+
     def test_workflow_exact_pair(self):
         self.invoke("--workflow", WORKFLOW, "--old-ref", OLD, "--apply")
         expected = CI.replace(updater.GUARD + OLD, updater.GUARD + HEAD, 1).replace(
