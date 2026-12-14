@@ -37,10 +37,10 @@ PinVi처럼 웹이 `vendor`를 소유하고 모바일이 웹의 토큰 파일을
    기존 파일의 SHA-512와 각 원장·잠금 파일의 무결성 값, 기존 상대 경로가 같은 실물을 가리키는지 먼저 대조한다.
 2. `apps/mobile/package.json`과 루트 잠금 파일의 `packages["apps/mobile"]`에서
    `file:../web/vendor/` 접두사를 유지해 토큰 파일명을 함께 바꾼다.
-   웹의 `common-artifacts.json`에 별도 `file` 값이 있으면 해당 경로의 파일명만 먼저 바꾼다.
+   웹의 `common-artifacts.json`에 별도 `file` 값이 있으면 갱신 대상 UI·tokens·toast 각각의 경로에서 파일명만 먼저 바꾼다.
    도구가 기존 파일을 검증할 때 쓰는 웹 원장의 버전·`filename`·`integrity`와 웹 의존성은 그대로 둔다.
 3. 위 예시에서 `--consumer "$PINVI" --workspace apps/web`을 쓰고
-   `--workflow`와 `--old-ref`를 생략해 계획을 확인한다. 공유 파일을 참조하는 다른 항목이 남으면
+   `--frontend`(기본값 `.`, 루트 잠금 파일)와 `--workflow`·`--old-ref`를 생략해 계획을 확인한다. 공유 파일을 참조하는 다른 항목이 남으면
    중단하고 확인한다. 예상한 변경만 있으면 같은 격리 사본에서 `--apply`로 적용한다.
 4. 루트와 모바일의 별도 원장도 웹과 같은 제작 커밋·후보·설치 패키지 정보로 맞춘다.
    각 원장 위치에 맞는 상대 경로를 유지한다. 정책을 호출하는 두 작업의 `uses`와
