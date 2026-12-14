@@ -231,8 +231,16 @@ function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): 
   }
 }
 
-function LogTailBar({ tail, onFirstPage }: { tail: LogTail; onFirstPage: boolean }) {
-  const mode = !onFirstPage ? "첫 쪽에서만 실시간 줄을 더합니다." : tail.paused ? "일시정지됨" : "실시간 수신 중";
+function logTailStatus(tail: LogTail, onFirstPage: boolean, state?: OpsLiveState) {
+  if (!onFirstPage) return "첫 쪽에서만 실시간 줄을 더합니다.";
+  if (tail.paused) return "일시정지됨";
+  if (tail.live.phase === "loading") return "실시간 로그 대기 중";
+  if (state === "polling") return "주기적으로 로그 조회 중";
+  return state && state !== "live" ? "실시간 수신 대기 중" : "실시간 수신 중";
+}
+
+function LogTailBar({ tail, onFirstPage, state }: { tail: LogTail; onFirstPage: boolean; state?: OpsLiveState }) {
+  const mode = logTailStatus(tail, onFirstPage, state);
   return (
     <div data-slot="ops-log-tail" data-paused={tail.paused || undefined} className="flex flex-wrap items-center gap-2 text-sm">
       {tail.paused
@@ -330,7 +338,7 @@ export function LogExplorer({ fetchPage, sources = OPS_LOG_SOURCES, filters: con
               { kind: "select", name: "min_level", label: "최소 수준", options: LEVEL_OPTIONS, allLabel: "모든 수준" },
               { kind: "text", name: "q", label: "검색", placeholder: "메시지·이벤트·logger" },
             ]} />
-          {live && <LogTailBar tail={tail} onFirstPage={onFirstPage} />}
+          {live && <LogTailBar tail={tail} onFirstPage={onFirstPage} state={liveState} />}
           <LogOmittedNote omitted={tail.live.omitted} max={max} onReload={list.reload} />
           <OpsSourcesStrip sources={list.sources} />
           {list.status === "error" && <OpsListError message="로그를 불러오지 못했습니다." onRetry={list.reload} />}

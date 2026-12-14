@@ -168,3 +168,30 @@ describe("저장 로그와 실시간 로그 전환", () => {
     expect(messages()).toEqual(["재개 행", "새 기준 행"]);
   });
 });
+
+it("첫 조회·연결 대기나 구독 거절을 실시간 수신으로 표시하지 않는다", async () => {
+  await openLive();
+  expect(screen.queryByText("실시간 수신 중")).toBeNull();
+  const { ws } = current();
+  expect(screen.getByText("실시간 수신 중")).toBeVisible();
+  act(() => ws.receive({ type: "error", id: "r1", code: "UNAVAILABLE" }));
+  expect(screen.getByText(/구독을 거절했습니다/)).toBeVisible();
+  expect(screen.queryByText("실시간 수신 중")).toBeNull();
+  expect(document.querySelector('[data-state="live"]')).toBeNull();
+  expect(messages()).toEqual(["기준 행"]);
+  expect(ws.closed).toBe(true);
+});
+
+it.each(["SCOPE_DENIED", "FORBIDDEN", "UNAUTHORIZED"])("%s면 정지 중인 로그까지 숨기고 자동 재구독하지 않는다", async code => {
+  const fetchPage = await openLive();
+  const { ws, sub } = current();
+  fireEvent.click(screen.getByRole("button", { name: "일시정지" }));
+  act(() => ws.receive(event(sub.sub_id, "11", "대기 행")));
+  act(() => ws.receive({ type: "error", id: "r1", code }));
+  await advance(60_000);
+  expect(messages()).toEqual([]);
+  expect(screen.queryByText("실시간 수신 중")).toBeNull();
+  expect(screen.queryByRole("button", { name: "실시간 재개" })).toBeNull();
+  expect(fetchPage).toHaveBeenCalledOnce();
+  expect(ws.closed).toBe(true);
+});

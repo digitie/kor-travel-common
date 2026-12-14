@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { OpsStatusProvider } from "../src/ops-badges";
+import { createOpsStatusRegistry } from "../src/ops-status";
 import { CallExplorer, InboundRequestTable, OutboundCallTable, OutboundTargetTable, QuotaBar } from "../src/ops-call-tables";
 import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOutboundTargetStats, OpsTimelineItem } from "../src/ops-contract.gen";
 import { DependencyHealthList } from "../src/ops-dependency-health";
 import { compareSeq, dependencyStatusFromLiveEvent, effectiveDependencyStatus, formatErrorRate, isSafeOpsHref, isValidRequestId,
   mergeDependencyStatus, quotaLevel, sortTimelineItems } from "../src/ops-explorer-model";
-import { OpsRefLink } from "../src/ops-explorer-parts";
+import { OpsRefLink, OpsSourcesStrip } from "../src/ops-explorer-parts";
 import { RequestExplorer } from "../src/ops-request-explorer";
 import { RequestTimeline } from "../src/ops-request-timeline";
 
@@ -62,6 +64,21 @@ describe("quota 막대", () => {
 });
 
 describe("호출 표", () => {
+  it("한도 임박과 응답 없음의 문구와 색상을 앱의 레지스트리에서 읽는다", () => {
+    const registry = createOpsStatusRegistry({
+      flag: { quota_near: { label: "잔여량 확인", tone: "info" } },
+      call: { no_response: { label: "응답 미수신", tone: "warning" } },
+    });
+    const { container } = render(<OpsStatusProvider registry={registry}>
+      <QuotaBar quota={{ used: 80, limit: 100 }} />
+      <OutboundCallTable calls={[call("c1", { status: null, error_class: "ConnectTimeout" })]} />
+    </OpsStatusProvider>);
+    expect(container.querySelector('[data-slot="ops-quota"]')).toHaveAttribute("data-tone", "info");
+    expect(screen.getByText("잔여량 확인")).toHaveClass("text-kt-info");
+    expect(screen.getByText("응답 미수신")).toHaveClass("text-kt-warning");
+    expect(container.querySelector('[data-slot="ops-call-no-response"]')).toHaveTextContent("ConnectTimeout");
+  });
+
   it("집계 표: 오류율·p95·quota, 대상 선택", () => {
     const onSelect = vi.fn();
     const targets: OpsOutboundTargetStats[] = [
@@ -206,7 +223,22 @@ describe("의존성 상태", () => {
       .toEqual([["c-down", "unavailable"], ["b-old", "stale"], ["a-ok", "ok"]]);
     expect(within(rows[1] as HTMLElement).getByText("오래됨").closest('[data-slot="ops-status-badge"]')).toHaveAttribute("data-tone", "warning");
     expect(rows[1]?.querySelector('[data-slot="ops-dependency-aged"]')).not.toBeNull();
-    expect(rows[0]?.textContent).toContain("사유 TIMEOUT");
+    expect(rows[0]?.textContent).toContain("응답 시간 초과");
+    expect(rows[0]?.textContent).not.toContain("TIMEOUT");
+  });
+
+  it("원천과 의존성은 미등록 분류 코드에만 대체 문구를 붙이고 예외 원문은 숨긴다", () => {
+    const items: OpsDependencyStatus[] = [
+      { name: "geo", status: "unavailable", checked_at: AT, reason: "NEW_REASON_1" },
+      { name: "weather", status: "stale", checked_at: AT, reason: "내부 예외 원문" },
+    ];
+    const { container } = render(<>
+      <OpsSourcesStrip sources={items} now={now} />
+      <DependencyHealthList items={items} now={now} />
+    </>);
+    expect(screen.getAllByText("기타 사유(NEW_REASON_1)")).toHaveLength(2);
+    expect(screen.getAllByText("사유 확인 불가")).toHaveLength(2);
+    expect(container.textContent).not.toContain("내부 예외 원문");
   });
 
   it("이벤트 병합은 더 늦은 확인만 반영한다", () => {

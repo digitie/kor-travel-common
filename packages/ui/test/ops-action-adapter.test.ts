@@ -98,3 +98,19 @@ it("깨진 JSON이나 잘못된 성공 결과는 재시도 가능한 오류로 �
     expect(createError).toHaveBeenLastCalledWith(200, "BAD_RESPONSE", null);
   }
 });
+
+it.each(["failure_signature", "failure", "signature"] as const)(
+  "실패 이력은 대상 이름 %s만 번역하고 의도와 멱등 키는 유지한다",
+  async kind => {
+    const request = vi.fn().mockImplementation(async () => Response.json({ data: { result: "accepted" } }));
+    const adapter = createOpsActionAdapter({ request, failureTargetKind: kind });
+    for (const action of ["failure.ack", "failure.mute", "failure.unmute"]) {
+      await adapter.run({ ...intent, action });
+      const init = request.mock.lastCall?.[1];
+      expect(init.headers["Idempotency-Key"]).toBe(actionId);
+      expect(JSON.parse(init.body)).toEqual({ action, target: { kind, id: "sample" } });
+    }
+    expect(intent.target.kind).toBe("failure_signature");
+    expect(adapter.requestBody({ ...intent, action: "run.cancel" }).target).toEqual(intent.target);
+  },
+);

@@ -108,3 +108,67 @@ it("인증된 연결에서도 구독 권한이 철회되면 화면을 무효화�
   expect(onReset).toHaveBeenCalledWith("runs", "error:SCOPE_DENIED", expect.any(Function));
   expect(onDenied).toHaveBeenCalledTimes(1);
 });
+
+it("구독 거절은 연결 성공으로 남지 않고 새 세션에서만 같은 주소의 새 위치로 연결한다", async () => {
+  const onDenied = vi.fn();
+  const { result, rerender } = renderHook(({ sessionKey, since }) => useOpsScreenLive({
+    url: "wss://api.test/live", getTicket: async () => "ticket", poll: vi.fn(),
+  }, { sessionKey, topics: [{ name: "runs", topic: "dagster.run" }],
+    meta: { live_cursor: since, ledger_id: "L1" }, refetch: vi.fn(), onDenied }),
+  { initialProps: { sessionKey: "첫 세션", since: "10" } });
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const ws = HookSocket.all[0]!;
+  act(() => {
+    ws.receive(hello);
+    ws.receive({ type: "hb" });
+    ws.receive({ type: "error", id: "r1", code: "SCOPE_DENIED" });
+  });
+  expect(result.current.state).toBe("unauthorized");
+  expect(result.current.rejected).toBe("error:SCOPE_DENIED");
+  expect(onDenied).toHaveBeenCalledOnce();
+  rerender({ sessionKey: "첫 세션", since: "12" });
+  expect(ws.sent).toHaveLength(1);
+  rerender({ sessionKey: "둘째 세션", since: "50" });
+  await waitFor(() => expect(HookSocket.all).toHaveLength(2));
+  expect(ws.closed).toBe(true);
+  expect(result.current.lastEventAt).toBeNull();
+  expect(result.current.rejected).toBeNull();
+  const next = HookSocket.all[1]!;
+  act(() => next.receive(hello));
+  expect(result.current.state).toBe("live");
+  expect(next.sent[0]).toMatchObject({ type: "subscribe", subs: [{ since: "50" }] });
+});
+
+it.each([
+  { change: "연결 끄기와 켜기", enabled: false, status: "A", code: "SCOPE_DENIED", state: "unauthorized" },
+  { change: "필터 A→B→A", enabled: true, status: "B", code: "UNAVAILABLE", state: "offline" },
+])("$change 뒤 새 구독에 이전 거절을 표시하지 않는다", async ({ enabled, status, code, state }) => {
+  const initialProps = { enabled: true, status: "A" };
+  const { result, rerender } = renderHook((props: typeof initialProps) => useOpsScreenLive({
+    url: "wss://api.test/live", getTicket: async () => "ticket", poll: vi.fn(),
+  }, {
+    enabled: props.enabled,
+    topics: [{ name: "runs", topic: "dagster.run", filter: { status: props.status } }],
+    meta: { live_cursor: "10", ledger_id: "L1" }, refetch: vi.fn(),
+  }), { initialProps });
+
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const first = HookSocket.all[0]!;
+  act(() => first.receive(hello));
+  act(() => first.receive({ type: "error", id: first.sent[0]!.id, code }));
+  expect(result.current.state).toBe(state);
+  rerender(initialProps);
+  expect(result.current.rejected).toBe("error:" + code);
+
+  rerender({ enabled, status });
+  expect(result.current.rejected).toBeNull();
+  rerender(initialProps);
+  if (!enabled) await waitFor(() => expect(HookSocket.all).toHaveLength(2));
+  const current = HookSocket.all.at(-1)!;
+  if (current !== first) act(() => current.receive(hello));
+  const subscription = current.sent.at(-1)!;
+  expect(subscription).toMatchObject({ type: "subscribe", subs: [{ filter: { status: "A" } }] });
+  act(() => current.receive({ type: "subscribed", id: subscription.id }));
+  expect(result.current.rejected).toBeNull();
+  expect(result.current.state).toBe("live");
+});

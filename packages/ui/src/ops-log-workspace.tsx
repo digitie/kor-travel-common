@@ -96,7 +96,7 @@ function LiveView({ live, loadLogs, include }: Selection & { live: LiveLogs; loa
     <LogExplorer key={generation} sources={["system"]} fetchPage={read} filters={filters}
       onFiltersChange={setFilters}
       requestHref={live.requestHref} runHref={live.runHref}
-      live={feed} liveState={snapshot && !reason ? pipe.state : undefined} lastEventAt={pipe.lastEventAt}
+      live={reason ? undefined : feed} liveState={snapshot && !reason ? pipe.state : undefined} lastEventAt={pipe.lastEventAt}
       onSnapshot={setSnapshot} />
   </>;
 }

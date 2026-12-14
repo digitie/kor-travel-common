@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OpsSessionBoundary } from "../src/ops-session";
+import { createOpsSessionEvents, OpsSessionBoundary, useOpsRoleSession } from "../src/ops-session";
 
 function deferred() {
   let resolve!: (key: string | null) => void;
@@ -14,7 +14,10 @@ const field = <input aria-label="로그 검색" />;
 const input = () => screen.queryByRole("textbox");
 const restored = () => new PageTransitionEvent("pageshow", { persisted: true });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("운영 화면의 세션 경계", () => {
   it("첫 확인 전과 계정·역할이 달라진 렌더에서 이전 자식을 노출하지 않는다", async () => {
@@ -143,4 +146,113 @@ it("동기 검증 오류와 구독 연결 오류도 닫힌 상태로 처리한�
   expect(await screen.findByRole("alert")).not.toHaveTextContent("내부 정보");
   expect(input()).toBeNull();
   expect(verify).not.toHaveBeenCalled();
+});
+
+it("거절 후 수동 재확인은 새 검증만 열고 그 사이 로그아웃하면 늦은 성공을 버린다", async () => {
+  const late = deferred();
+  const verify = vi.fn().mockResolvedValueOnce(null).mockReturnValueOnce(late.promise).mockResolvedValue("조회자");
+  let invalidate!: () => void;
+  const subscribe = (clear: () => void) => { invalidate = clear; return () => {}; };
+  render(<OpsSessionBoundary scopeKey="관리" verify={verify} subscribe={subscribe}>{field}</OpsSessionBoundary>);
+  const retry = () => screen.getByRole("button", { name: "세션 다시 확인" });
+  await screen.findByRole("alert");
+  fireEvent.click(retry());
+  expect(input()).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  act(() => invalidate());
+  await act(async () => late.resolve("관리자"));
+  expect(input()).toBeNull();
+  fireEvent.click(retry());
+  expect(await screen.findByRole("textbox")).toBeVisible();
+  expect(verify).toHaveBeenCalledTimes(3);
+});
+
+describe("운영 세션 알림", () => {
+  it("권한 무효화는 현재 탭만 닫고 로그아웃은 같은 이름의 다른 탭에도 알린다", () => {
+    const name = "ops:logout";
+    const events = createOpsSessionEvents(name);
+    const listener = vi.fn();
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {});
+    const off = events.subscribe(listener);
+    try {
+      events.invalidate();
+      expect(listener).toHaveBeenCalledOnce();
+      expect(write).not.toHaveBeenCalled();
+      events.logout();
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(write).toHaveBeenCalledWith(name, expect.stringMatching(/^\d+$/));
+      window.dispatchEvent(new StorageEvent("storage", { key: "다른 앱" }));
+      expect(listener).toHaveBeenCalledTimes(2);
+      window.dispatchEvent(new StorageEvent("storage", { key: name }));
+      expect(listener).toHaveBeenCalledTimes(3);
+    } finally {
+      off();
+    }
+    events.invalidate();
+    window.dispatchEvent(new StorageEvent("storage", { key: name }));
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+
+  it("저장소를 차단하면 채널로 빈 알림만 보내고 송수신 채널을 해제한다", () => {
+    const events = createOpsSessionEvents("ops:logout");
+    const post = vi.fn();
+    const close = vi.fn();
+    const listener = vi.fn();
+    let receive!: () => void;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("차단", "SecurityError"); });
+    vi.stubGlobal("BroadcastChannel", class {
+      set onmessage(handler: () => void) { receive = handler; }
+      postMessage = post;
+      close = close;
+    });
+    const off = events.subscribe(listener);
+    events.logout();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith(null);
+    expect(close).toHaveBeenCalledOnce();
+    receive();
+    expect(listener).toHaveBeenCalledTimes(2);
+    off();
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("서버 역할과 세션 버전 재검증", () => {
+  const roles = ["viewer", "operator"];
+  function Guard({ allowed = true }: { allowed?: boolean }) {
+    const session = useOpsRoleSession(roles, allowed);
+    return <OpsSessionBoundary {...session}>{field}</OpsSessionBoundary>;
+  }
+
+  it("역할 순서는 무시하고 같은 역할이라도 버전이 바뀌면 이전 입력을 버린다", async () => {
+    const fetchSession = vi.fn().mockResolvedValueOnce(Response.json({ roles, revision: "1" }))
+      .mockResolvedValueOnce(Response.json({ roles: ["operator", "viewer"], revision: "1" }))
+      .mockResolvedValueOnce(Response.json({ roles, revision: "2" }));
+    vi.stubGlobal("fetch", fetchSession);
+    render(<Guard />);
+    const before = await screen.findByRole("textbox");
+    fireEvent.change(before, { target: { value: "이전 세션" } });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(input()).toBe(before);
+    expect(input()).toHaveValue("이전 세션");
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(input()).not.toBe(before);
+    expect(input()).toHaveValue("");
+    expect(fetchSession).toHaveBeenCalledWith("/api/auth/session", expect.objectContaining({ cache: "no-store" }));
+  });
+
+  it("서버 역할이 축소되면 즉시 닫고 앱 권한도 사라지면 재검증하지 않는다", async () => {
+    const fetchSession = vi.fn().mockResolvedValueOnce(Response.json({ roles, revision: "1" }))
+      .mockResolvedValueOnce(Response.json({ roles: ["viewer"], revision: "1" }));
+    vi.stubGlobal("fetch", fetchSession);
+    const { rerender } = render(<Guard />);
+    await screen.findByRole("textbox");
+    fireEvent(window, new Event("focus"));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(input()).toBeNull();
+    rerender(<Guard allowed={false} />);
+    fireEvent(window, new Event("focus"));
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+    expect(input()).toBeNull();
+  });
 });

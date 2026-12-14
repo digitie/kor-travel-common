@@ -127,18 +127,27 @@ def build_action_router(
         raise ValueError("표준 tier가 없는 동작입니다.")
     responses = {s: {"model": OpsProblem} for s in (403, 404, 409, 422)}
 
+    async def read_action(
+        caller: ActionAccess, key: str, allowed: frozenset[str],
+    ) -> ActionRecord | None:
+        record = await store.get(caller.actor, key, allowed_actions=allowed)
+        if (record is None or record.action_id != key or record.action not in allowed
+                or targets.get(record.action) != record.target_kind or not caller.can_read(record)):
+            return None
+        return record
+
     async def lookup(action_id: str, caller: ActionAccess, recover: bool) -> JSONResponse:
         reply = _Response(time.monotonic(), None, current_request_id() or "-")
-        if not any(caller.permits(name) for name in targets):
+        allowed = frozenset(caller.visible(targets))
+        if not allowed:
             return reply.error(403, "FORBIDDEN")
         try:
             key = parse_idempotency_key(action_id)
         except ValueError:
             return reply.error(404, "NOT_FOUND")
         reply = _Response(reply.started, key, reply.rid)
-        record = await store.get(caller.actor, key)
-        if (record is None or targets.get(record.action) != record.target_kind
-                or not caller.can_read(record)):
+        record = await read_action(caller, key, allowed)
+        if record is None:
             return reply.error(404, "NOT_FOUND")
         if record.result != "unknown":
             return reply.outcome(record, lookup=not recover, replay=recover)
@@ -160,8 +169,10 @@ def build_action_router(
                         ),
                         effect=observed.effect, request_id=current_request_id(),
                     )
-                    latest = resolved or await store.get(caller.actor, key)
-                    return reply.outcome(latest or record, lookup=not recover)
+                    latest = resolved or await read_action(caller, key, frozenset({record.action}))
+                    if latest is None:
+                        return reply.error(404, "NOT_FOUND")
+                    return reply.outcome(latest, lookup=not recover)
                 if recover:
                     return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
         if not recover:
@@ -263,7 +274,7 @@ def build_action_router(
                 http_status=http_status, effect=decision.effect, reason_code=decision.code,
             )
         except LookupError:
-            record = await store.get(caller.actor, key)
+            record = await read_action(caller, key, frozenset({req.action}))
             if record is None:
                 return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
         if record is None:
