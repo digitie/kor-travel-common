@@ -112,7 +112,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-312](tasks/T-312-auth-core-primitives.md) | BLOCKED | P1 | Python 공용 인증 코어 프리미티브 | T-016, T-302 |
 
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
-| [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 | T-320 |
 | [T-330](tasks/T-330-shared-defaults.md) | IN_PROGRESS | P1 | 여섯 소비자의 운영 공통 코드 전환 | T-324 |
 
 ## 소비자 이관

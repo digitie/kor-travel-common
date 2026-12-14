@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | DONE | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 (2026-12-14, PR #178) | T-320 |
 | [T-329](tasks/T-329-ops-log-console.md) | DONE | P3 | 로그 검색과 상세 조회 (2026-12-14, PR #178) | T-328 |
 | [T-328](tasks/T-328-ops-console-overview.md) | DONE | P3 | 운영 콘솔 메뉴와 운영 개요 화면 (2026-12-14, PR #178) | T-327 |
 | [T-327](tasks/T-327-ops-navigation.md) | DONE | P3 | 운영 콘솔 공용 메뉴 (2026-12-14, PR #178) | T-323 |
