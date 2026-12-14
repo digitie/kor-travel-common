@@ -109,7 +109,7 @@ export function OpsLogWorkspace({ live, actions, loadLogs, loadTimeline, include
   const [tail, setTail] = React.useState(false);
   const readers = React.useMemo(() => createOpsLogAdapter({ loadLogs, loadTimeline }, { requireFirstCursor: true, include }),
     [loadLogs, loadTimeline, include]);
-  const stored = <OpsLogConsole {...props} {...readers} />;
+  const stored = <OpsLogConsole key={JSON.stringify([...new Set(include)].sort())} {...props} {...readers} />;
   if (!live && !actions) return stored;
   return <div className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-center gap-3">
@@ -118,6 +118,7 @@ export function OpsLogWorkspace({ live, actions, loadLogs, loadTimeline, include
       </Button>}
       {actions}
     </div>
-    {tail && live ? <LiveView include={include} live={live} loadLogs={readers.loadLogs} /> : stored}
+    {tail && live ? <LiveView key={JSON.stringify([live.url, include])}
+      include={include} live={live} loadLogs={readers.loadLogs} /> : stored}
   </div>;
 }
