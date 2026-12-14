@@ -6,6 +6,7 @@ import * as React from "react";
 import type { OpsRunDetail, OpsRunEvent } from "./ops-contract.js";
 import type { RunEventLog } from "./ops-run-detail.js";
 import type { OpsGet } from "./ops-readers.js";
+import { OPS_MAX_PAGE_SIZE } from "./ops-cursor-pager.js";
 import { isOpsAccessDenied } from "./ops-live-client.js";
 import { useOpsQuery } from "./ops-query.js";
 
@@ -18,16 +19,23 @@ type Options = {
   scopeKey?: string;
   errorText?: (error: unknown) => string | null;
   stepFilter?: boolean;
+  /** 1~200 정수. 생략하거나 범위를 벗어나면 기존 기본값 200을 사용한다. */
+  initialPageSize?: number;
 };
-const first = { cursor: null as string | null, pageSize: 200, stepKey: null as string | null, errorsOnly: false };
+
+function validPageSize(size: number) {
+  return Number.isInteger(size) && size >= 1 && size <= OPS_MAX_PAGE_SIZE;
+}
 
 /** 권한·실행 단위로 커서를 격리하고 진행 중인 실행의 첫 쪽만 주기적으로 갱신한다. */
 export function useOpsRunEvents<T extends Events = Events>({
-  get, runId, status, allowed, scopeKey, errorText, stepFilter = true,
+  get, runId, status, allowed, scopeKey, errorText, stepFilter = true, initialPageSize = OPS_MAX_PAGE_SIZE,
 }: Options) {
-  const identity = JSON.stringify([runId, scopeKey, allowed]);
-  const [state, set] = React.useState({ ...first, identity });
-  if (state.identity !== identity) set({ ...first, identity });
+  const initial = validPageSize(initialPageSize) ? initialPageSize : OPS_MAX_PAGE_SIZE;
+  const identity = JSON.stringify([runId, scopeKey, allowed, initial]);
+  const first = { identity, cursor: null as string | null, pageSize: initial, stepKey: null as string | null, errorsOnly: false };
+  const [state, set] = React.useState(first);
+  if (state.identity !== identity) set(first);
   const { cursor, pageSize, stepKey, errorsOnly } = state;
   const result = useOpsQuery([identity, cursor, pageSize, stepKey, errorsOnly], async signal => {
     const page = await get<T>("/dagster/runs/" + encodeURIComponent(runId) + "/events", {
@@ -58,7 +66,9 @@ export function useOpsRunEvents<T extends Events = Events>({
     errorsOnly,
     onErrorsOnlyChange: value => set({ ...state, cursor: null, errorsOnly: value }),
     pageSize,
-    onPageSize: size => set({ ...state, cursor: null, pageSize: size }),
+    onPageSize: size => {
+      if (validPageSize(size)) set({ ...state, cursor: null, pageSize: size });
+    },
     stepKey, onStepKeyChange: stepFilter ? selectStep : undefined,
     loading, onRetry: refresh,
     error: result.failed ? errorText?.(result.error) ?? "실행 이벤트를 읽지 못했습니다." : null,
