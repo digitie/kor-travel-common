@@ -94,13 +94,14 @@ export function OpsJsonButton({ value, title = "JSON 보기", label = "JSON", cl
   className?: string;
 }) {
   const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
   return (
     <>
-      <Button type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={className}
+      <Button ref={trigger} type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={className}
         aria-label={title} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      {open && <JsonModal value={value} title={title} open={open} onOpenChange={setOpen} />}
+      {open && <JsonModal returnFocus={trigger} value={value} title={title} open={open} onOpenChange={setOpen} />}
     </>
   );
 }

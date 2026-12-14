@@ -232,7 +232,7 @@ function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): 
 }
 
 function LogTailBar({ tail, onFirstPage }: { tail: LogTail; onFirstPage: boolean }) {
-  const mode = !onFirstPage ? "첫 쪽에서만 실시간 줄을 더합니다." : tail.paused ? "일시정지됨" : "실시간 tail 중";
+  const mode = !onFirstPage ? "첫 쪽에서만 실시간 줄을 더합니다." : tail.paused ? "일시정지됨" : "실시간 수신 중";
   return (
     <div data-slot="ops-log-tail" data-paused={tail.paused || undefined} className="flex flex-wrap items-center gap-2 text-sm">
       {tail.paused

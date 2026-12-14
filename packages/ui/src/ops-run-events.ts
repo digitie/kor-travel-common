@@ -3,7 +3,7 @@
 "use client";
 
 import * as React from "react";
-import type { OpsRunEvent } from "./ops-contract.js";
+import type { OpsRunDetail, OpsRunEvent } from "./ops-contract.js";
 import type { RunEventLog } from "./ops-run-detail.js";
 import type { OpsGet } from "./ops-readers.js";
 import { isOpsAccessDenied } from "./ops-live-client.js";
@@ -39,8 +39,8 @@ export function useOpsRunEvents<T extends Events = Events>({
     return page;
   }, { enabled: allowed && !!runId });
   const visible = allowed && !!runId && !isOpsAccessDenied(result.error);
-  const { retry, loading } = result;
-  const refresh = React.useCallback(() => { if (visible) retry(); }, [visible, retry]);
+  const { refresh: enqueue, loading } = result;
+  const refresh = React.useCallback(() => { if (visible) enqueue(); }, [visible, enqueue]);
   const active = status && ["QUEUED", "STARTING", "STARTED", "CANCELING"].includes(status);
   React.useEffect(() => {
     if (cursor || !visible || !active || loading) return;
@@ -63,5 +63,12 @@ export function useOpsRunEvents<T extends Events = Events>({
     loading, onRetry: refresh,
     error: result.failed ? errorText?.(result.error) ?? "실행 이벤트를 읽지 못했습니다." : null,
   } : undefined;
-  return { events, data, stepKey, selectStep, refresh };
+  return { events, data, stepKey, selectStep, refresh, denied: isOpsAccessDenied(result.error) };
+}
+
+/** 실행 개요에 포함된 예외 메시지도 실행 이벤트와 같은 로그 권한을 적용한다. */
+export function projectOpsRunDetail<T extends OpsRunDetail>(detail: T | undefined, allowed: boolean): T | undefined {
+  if (allowed || !detail?.failure) return detail;
+  const chain = detail.failure.chain.map(item => item.level === "exception" ? { ...item, message: null } : item);
+  return { ...detail, failure: { ...detail.failure, chain } };
 }

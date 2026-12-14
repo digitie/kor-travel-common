@@ -37,3 +37,16 @@ it("실행 이벤트의 단계 변경은 첫 쪽으로 돌아가며 권한 거�
   expect(result.current.data).toBeUndefined();
   expect(get).toHaveBeenCalledTimes(3);
 });
+
+it("진행 중 갱신은 결과를 유지하고 완료 후 한 번만 이어서 조회한다", async () => {
+  let done!: (value: number) => void;
+  const read = vi.fn().mockResolvedValueOnce(1).mockImplementationOnce(() => new Promise(resolve => { done = resolve; })).mockResolvedValue(3);
+  const { result } = renderHook(() => useOpsQuery("same", read));
+  await waitFor(() => expect(result.current.data).toBe(1));
+  act(() => { for (let i = 0; i < 6; i++) result.current.refresh(); });
+  expect(result.current.data).toBe(1);
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => done(2));
+  expect(result.current.data).toBe(3);
+  expect(read).toHaveBeenCalledTimes(3);
+});

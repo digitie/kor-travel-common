@@ -92,7 +92,7 @@ describe("LogExplorer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "실시간 재개" }));
     expect(messages(container)).toEqual(["msg p2", "msg p1", "msg n1", "msg a", "msg b"]);
-    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 tail 중");
+    expect(container.querySelector('[data-slot="ops-log-tail-status"]')?.textContent).toBe("실시간 수신 중");
   });
 
   it("보존 상한을 넘으면 오래된 실시간 줄부터 버리고, 스냅샷과의 빈틈을 알리며 다시 읽기를 준다", async () => {

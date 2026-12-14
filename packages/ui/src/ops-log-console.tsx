@@ -169,6 +169,7 @@ export function OpsLogConsole({
     // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
     const bounds = window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
     const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
+    if (JSON.stringify(next) === JSON.stringify(query)) current?.retry();
     set({ query: next, previous: [], minHeight });
   }
   function update(change: Partial<OpsLogQuery>) {
