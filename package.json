@@ -18,7 +18,7 @@
     "doctor": "npm run doctor --workspace packages/ui",
     "check:policy": "node tools/sync_frontend_policy.mjs --check",
     "check:toolchain": "node tools/check_node_toolchain.mjs --runtime",
-    "test:toolchain": "node --test tests/check_node_toolchain.test.mjs"
+    "test:toolchain": "node --test tests/check_node_toolchain.test.mjs tests/consumer-checks.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
