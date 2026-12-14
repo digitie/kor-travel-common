@@ -1,0 +1,374 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""고정한 Common 카탈로그와 CI 제작본으로 소비자의 기존 프런트 핀만 갱신한다."""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+TOKENS, UI, TOAST = ("@kor-travel/" + name for name in ("tokens", "ui", "toast"))
+NAMES = (TOKENS, UI, TOAST)
+SHA = r"[0-9a-f]{40}"
+VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+PACK = rf"kor-travel-(?:tokens|ui|toast)-{VERSION}\.tgz"
+GUARD = "digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml@"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def directory(root: Path, value: str) -> Path:
+    if value == ".":
+        return root
+    for part in value.split("/"):
+        require(re.fullmatch(r"[A-Za-z0-9_@-][A-Za-z0-9_.@-]*", part)
+                and part != "node_modules", f"허용하지 않는 하위 경로: {value}")
+        root /= part
+        require(not root.is_symlink() and root.is_dir(), f"실제 디렉터리가 아님: {root}")
+    return root
+
+
+def read(path: Path) -> bytes:
+    require(not path.is_symlink() and path.is_file(), f"일반 파일 필요: {path}")
+    return path.read_bytes()
+
+
+def parse(data: bytes) -> dict:
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs), "JSON 키 중복")
+        return obj
+
+    obj = json.loads(data.decode(), object_pairs_hook=unique)
+    require(isinstance(obj, dict), "JSON 객체 필요")
+    return obj
+
+
+def git(common: Path, *args: str) -> bytes:
+    return subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", str(common), *args],
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
+    )
+
+
+def catalog(common: Path, sha: str) -> dict:
+    require(re.fullmatch(SHA, sha), "카탈로그 SHA는 소문자 40자리여야 합니다")
+    require(git(common, "rev-parse", "HEAD").decode().strip() == sha,
+            "Common HEAD와 카탈로그 SHA 불일치")
+    data = read(common / "frontend-artifacts.json")
+    require(git(common, "show", sha + ":frontend-artifacts.json") == data,
+            "작업 중인 카탈로그가 고정 커밋과 다릅니다")
+    return parse(data)
+
+
+def checksums(path: Path, pattern: str) -> dict:
+    result = {}
+    for line in read(path).decode().splitlines():
+        match = re.fullmatch(pattern, line)
+        require(match and match["file"] not in result, f"{path.name} 형식 오류 또는 중복")
+        result[match["file"]] = match["digest"]
+    return result
+
+
+def record(ledger: dict, name: str) -> dict:
+    entry = ledger["packages"][name]
+    version = entry["version"]
+    require(re.fullmatch(VERSION, version)
+            and entry["filename"] == f"{name[1:].replace('/', '-')}-{version}.tgz",
+            f"{name} 버전 또는 파일명 오류")
+    return entry
+
+
+def metadata(data: bytes, name: str, entry: dict) -> dict:
+    sri = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+    require(sri == entry["integrity"], f"{name} SHA-512 불일치")
+    manifest = None
+    seen = set()
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        for member in archive:
+            parts = member.name.split("/")
+            require(member.name not in seen and parts[0] == "package" and not set(parts) & {"", ".", ".."}
+                    and "\\" not in member.name and (member.isfile() or member.isdir()),
+                    f"{name} tar 경로 또는 파일 종류 오류")
+            seen.add(member.name)
+            if member.name == "package/package.json":
+                require(manifest is None and member.isfile() and member.size <= 1024 * 1024,
+                        f"{name} tar 명세 오류")
+                manifest = parse(archive.extractfile(member).read())
+    require(manifest and manifest.get("name") == name and manifest.get("version") == entry["version"],
+            f"{name} tar 이름 또는 버전 불일치")
+    return manifest
+
+
+def packs(folder: Path, canonical: dict, installed: list[str]) -> dict:
+    source = read(folder / "SOURCE_SHA").decode().strip()
+    require(re.fullmatch(SHA, source) and source == canonical["sources"]["common"],
+            "SOURCE_SHA와 카탈로그 제작 커밋 불일치")
+    sha256 = checksums(folder / "SHA256SUMS", rf"(?P<digest>[a-f0-9]{{64}})  (?:\./)?(?P<file>{PACK})")
+    sri = checksums(folder / "SRI", rf"(?P<file>{PACK}) (?P<digest>sha512-[A-Za-z0-9+/]{{86}}==)")
+    require(sha256.keys() == sri.keys(), "SHA256SUMS와 SRI 파일 목록 불일치")
+    result = {}
+    for name in installed:
+        if name == TOAST:
+            require(canonical["sources"]["kor-travel-toast"] == source, "toast 제작 커밋 불일치")
+        entry = record(canonical, name)
+        filename = entry["filename"]
+        data = read(folder / filename)
+        require(sha256.get(filename) == hashlib.sha256(data).hexdigest()
+                and sri.get(filename) == entry["integrity"], f"{name} CI 해시 불일치")
+        result[name] = data, metadata(data, name, entry)
+    return result
+
+
+def workflow(data: bytes, old: str, new: str) -> bytes:
+    """최상위 jobs 아래 재사용 워크플로 호출과 바로 그 작업의 with 입력만 짝지어 바꾼다."""
+    require(re.fullmatch(SHA, old), "--old-ref는 소문자 40자리여야 합니다")
+    lines = data.decode().splitlines(keepends=True)
+    path = []
+    calls = {}
+    refs = {}
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        while path and path[-1][0] >= indent:
+            path.pop()
+        key, _, value = stripped.partition(":")
+        keys = [k for _, k in path]
+        if len(keys) >= 2 and keys[0] == "jobs" and keys[1]:
+            job = keys[1]
+            if len(keys) == 2 and key == "uses" and GUARD in value:
+                require(job not in calls, "중복된 guard 호출")
+                calls[job] = i
+            if keys[2:] == ["with"] and key == "common-ref":
+                refs.setdefault(job, []).append(i)
+        # 블록 문자열·셸 명령 속 YAML처럼 보이는 줄은 작업이나 with로 인정하지 않는다.
+        mapping = stripped.split("#", 1)[0].rstrip().endswith(":")
+        path.append((indent, key if mapping else None))
+    require(len(calls) == 1, "프런트 guard 작업 하나가 필요합니다")
+    job, call = next(iter(calls.items()))
+    require(len(refs.get(job, [])) == 1, "같은 guard 작업의 common-ref 하나가 필요합니다")
+    for i, key, prefix in [(call, "uses", GUARD), (refs[job][0], "common-ref", "")]:
+        match = re.fullmatch(rf""" *{key}: +(["']?){re.escape(prefix)}({SHA})\1(?:[ \t]+#.*)?""",
+                             lines[i].rstrip())
+        require(match and match[2] == old, f"guard의 {key}가 --old-ref와 다릅니다")
+        lines[i] = lines[i][:match.start(2)] + new + lines[i][match.end(2):]
+    return "".join(lines).encode()
+
+
+def installed_entry(packages: dict, workspace: str, name: str) -> dict:
+    parts = workspace.split("/") if workspace else []
+    for depth in range(len(parts), -1, -1):
+        key = "/".join([*parts[:depth], "node_modules", name])
+        if key in packages:
+            entry = packages[key]
+            require(not entry.get("link") and entry.get("name", name) == name,
+                    f"{name} 별칭 또는 링크 설치는 지원하지 않습니다")
+            return entry
+    raise ValueError(f"{name} 설치 항목 없음")
+
+
+def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict):
+    # npm 해석이 필요한 변경은 추측하지 않는다. UI의 정확한 토큰 피어만 함께 이동한다.
+    for key in ("dependencies", "optionalDependencies", "peerDependenciesMeta", "engines",
+                "os", "cpu", "bin", "bundleDependencies", "bundledDependencies"):
+        require(before.get(key) == after.get(key) == entry.get(key),
+                f"{name} {key} 변경 또는 lock 불일치")
+    for key in ("preinstall", "install", "postinstall"):
+        require(not after.get("scripts", {}).get(key), f"{name} 설치 스크립트는 지원하지 않습니다")
+    require(before.get("license") == after.get("license"), f"{name} 라이선스 변경")
+    peers = before.get("peerDependencies", {})
+    require(peers == entry.get("peerDependencies", {}), f"{name} 기존 peerDependencies 불일치")
+    expected = peers.copy()
+    if name == UI:
+        require(peers.get(TOKENS) == record(old, TOKENS)["version"], "기존 UI의 tokens 피어 불일치")
+        expected[TOKENS] = record(new, TOKENS)["version"]
+    require(after.get("peerDependencies", {}) == expected, f"{name} 새 peerDependencies 불일치")
+    if expected:
+        entry["peerDependencies"] = expected
+
+
+def encode(original: bytes, obj: dict) -> bytes:
+    """기존 키와 문자열 값의 순서가 유지되는 핀 변경만 허용하고 원문 공백을 보존한다."""
+    strings = re.compile(r'"(?:[^"\\]|\\.)*"')
+    updated = strings.finditer(json.dumps(obj, ensure_ascii=False, allow_nan=False))
+
+    def substitute(match):
+        target = next(updated, None)
+        require(target is not None, "JSON 구조가 바뀌었습니다")
+        current = match[0]
+        if "\\" in current and json.loads(current) == json.loads(target[0]):
+            return current
+        return target[0]
+
+    result = strings.sub(substitute, original.decode()).encode()
+    require(parse(result) == obj, "기존 JSON 문자열 값만 갱신할 수 있습니다")
+    return result
+
+
+def plan(args) -> dict:
+    for supplied in (args.consumer, args.common, args.packs):
+        require(not supplied.is_symlink() and supplied.is_dir(), f"실제 디렉터리 필요: {supplied}")
+    root = args.consumer.resolve(strict=True)
+    lock_root = directory(root, args.frontend)
+    app = directory(lock_root, args.workspace)
+    workspace = "" if app == lock_root else args.workspace
+    vendor = directory(app, "vendor")
+    common = args.common.resolve(strict=True)
+    folder = args.packs.resolve(strict=True)
+    require(not root.is_relative_to(common) and not folder.is_relative_to(vendor),
+            "소비자 대상과 Common 또는 제작본 경로가 겹칩니다")
+    canonical = catalog(common, args.catalog_sha)
+    package_path = app / "package.json"
+    lock_path = lock_root / "package-lock.json"
+    ledger_path = app / "common-artifacts.json"
+    originals = {p: read(p) for p in (package_path, lock_path, ledger_path)}
+    package, lock, old = (parse(data) for data in originals.values())
+    require(lock.get("lockfileVersion") == 3, "npm lockfileVersion 3 필요")
+    packages = lock["packages"]
+    owner = packages[workspace]
+    installed = {}
+    for name in NAMES:
+        for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            declared = package.get(section, {})
+            locked = owner.get(section, {})
+            require(declared.get(name) == locked.get(name), f"{name} 선언과 lock 불일치")
+            if name in declared:
+                require(name not in installed and section in ("dependencies", "devDependencies"),
+                        f"{name} 중복 또는 미지원 선언")
+                installed[name] = section
+    require(installed and (UI not in installed or TOKENS in installed),
+            "대상 패키지가 없거나 UI의 직접 tokens 선언이 없습니다")
+    verified = packs(folder, canonical, list(installed))
+    changes = {}
+    for name, section in installed.items():
+        current = record(old, name)
+        target = record(canonical, name)
+        src = vendor / current["filename"]
+        dst = vendor / target["filename"]
+        entry = installed_entry(packages, workspace, name)
+        spec = "file:vendor/" + src.name
+        resolved = "file:" + src.relative_to(lock_root).as_posix()
+        require(package[section][name] == spec and entry["resolved"] == resolved
+                and entry["version"] == current["version"] and entry["integrity"] == current["integrity"],
+                f"{name} 설치 경로·버전·무결성 불일치")
+        previous = read(src)
+        before = metadata(previous, name, current)
+        data, after = verified[name]
+        compatible(name, entry, before, after, old, canonical)
+        if dst.exists() or dst.is_symlink():
+            require(read(dst) == data, f"같은 파일명에 다른 내용: {dst.name}")
+        else:
+            changes[dst] = (None, data)
+        if src != dst:
+            changes[src] = (previous, None)
+        package[section][name] = owner[section][name] = "file:vendor/" + dst.name
+        entry.update(version=target["version"], integrity=target["integrity"],
+                     resolved="file:" + dst.relative_to(lock_root).as_posix())
+    for name in installed:
+        old["packages"][name].update({k: canonical["packages"][name][k]
+                                      for k in ("version", "filename", "integrity")})
+    if UI in installed or TOKENS in installed:
+        old["sources"]["common"] = canonical["sources"]["common"]
+    if TOAST in installed:
+        old["sources"]["kor-travel-toast"] = canonical["sources"]["kor-travel-toast"]
+    if "candidate" in canonical and "candidate" in old:
+        old["candidate"] = canonical["candidate"]
+    for path, obj in zip(originals, (package, lock, old)):
+        changes[path] = (originals[path], encode(originals[path], obj))
+    for path, (_, result) in changes.items():
+        if result is None:
+            require(all(path.name.encode() not in changes[p][1] for p in originals),
+                    f"이전 제작본을 참조하는 항목이 남았습니다: {path.name}")
+    require(bool(args.workflow) == bool(args.old_ref), "--workflow와 --old-ref를 함께 지정하세요")
+    if args.workflow:
+        require(re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ya?ml", args.workflow),
+                "저장소 기준 .github/workflows 아래 YAML 파일을 지정하세요")
+        workflows = root / ".github" / "workflows"
+        require(not (root / ".github").is_symlink() and not workflows.is_symlink(),
+                "워크플로 디렉터리 링크는 허용하지 않습니다")
+        path = root / args.workflow
+        raw = read(path)
+        changes[path] = (raw, workflow(raw, args.old_ref, args.catalog_sha))
+    return {p: pair for p, pair in changes.items() if pair[0] != pair[1]}
+
+
+def replace(path: Path, data: bytes | None):
+    if data is None:
+        path.unlink()
+        return
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+    file = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    tmp = Path(file.name)
+    try:
+        with file:
+            file.write(data)
+        tmp.chmod(mode)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def apply(changes: dict):
+    # 모든 검증을 마친 후 새 파일, 명세, 옛 파일 순으로 반영한다.
+    done = []
+    try:
+        for path in sorted(changes, key=lambda p: changes[p][1] is None):
+            before, after = changes[path]
+            require((not path.is_symlink() and not path.exists()) if before is None else read(path) == before,
+                    f"계획 이후 파일이 바뀌었습니다: {path}")
+            replace(path, after)
+            done.append(path)
+    except (OSError, ValueError):
+        for path in reversed(done):
+            replace(path, changes[path][0])
+        raise
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--common", type=Path, default=Path(__file__).resolve().parents[1],
+                        help="신뢰하는 Common 체크아웃 (기본값은 도구의 저장소)")
+    parser.add_argument("--catalog-sha", required=True, help="카탈로그가 들어 있는 Common HEAD 40자리")
+    parser.add_argument("--packs", required=True, type=Path, help="미리 받은 CI 제작본 디렉터리")
+    parser.add_argument("--consumer", required=True, type=Path, help="소비자 저장소 루트")
+    parser.add_argument("--frontend", default=".", help="소비자 기준 package-lock.json 디렉터리")
+    parser.add_argument("--workspace", default=".", help="lock 디렉터리 기준 앱 상대 경로")
+    parser.add_argument("--workflow", help="소비자 기준 프런트 정책 호출 워크플로")
+    parser.add_argument("--old-ref", help="현재 프런트 guard의 40자리 SHA")
+    parser.add_argument("--apply", action="store_true", help="검증한 계획을 실제 반영")
+    args = parser.parse_args(argv)
+    try:
+        changes = plan(args)
+        print("반영 계획" if args.apply else "미리 보기 (저장하지 않음)", args.catalog_sha)
+        for path, (before, after) in changes.items():
+            print("추가" if before is None else "삭제" if after is None else "수정",
+                  path.relative_to(args.consumer.resolve()))
+        if not changes:
+            print("변경 없음")
+        elif args.apply:
+            apply(changes)
+            print("반영 완료")
+        return 0
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, EOFError,
+            tarfile.TarError, subprocess.CalledProcessError) as exc:
+        print(f"프런트 산출물 갱신 실패: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
