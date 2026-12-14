@@ -22,10 +22,10 @@ export function parseLocalUrl(value: unknown): URL | undefined {
   }
 }
 
-/** 직접 이동할 때는 쿼리·해시의 인코딩된 경계 문자도 거부한다. */
+/** 쿼리의 인코딩된 구분자는 데이터다. 제어문자와 해시 경계는 계속 거부한다. */
 function localPath(value: unknown): string | undefined {
   const url = parseLocalUrl(value);
-  if (!url || encodedBoundary.test(url.search + url.hash)) return undefined;
+  if (!url || encodedBoundary.test(url.hash) || /%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(url.search)) return undefined;
   return url.pathname + url.search + url.hash;
 }
 
@@ -44,7 +44,11 @@ export function createLoginPathSanitizer({
     if (maxLength !== undefined && path.length > maxLength) return invalid;
     if (decode) {
       try {
-        path = decodeURIComponent(path);
+        // 이미 분리된 쿼리와 해시는 그대로 두어 값 안의 %26·%23이 구분자로 바뀌지 않게 한다.
+        const boundary = path.search(/[?#]/);
+        path = boundary < 0
+          ? decodeURIComponent(path)
+          : decodeURIComponent(path.slice(0, boundary)) + path.slice(boundary);
       } catch {
         return invalid;
       }
