@@ -107,3 +107,16 @@ test("폰트는 CSS와 레이아웃 모두 실제 import만 인정한다", t => 
   writeFileSync(font, 'import "@kor-travel/tokens/font.css";');
   assert.deepEqual(checkAdminSources({ ...options, font }), []);
 });
+
+test("같은 패키지의 다른 심벌과 별칭은 필수 컴포넌트를 대신하지 않는다", t => {
+  const options = { ...fixture(t), requireShell: true };
+  writeFileSync(join(options.roots[0], "admin.tsx"), `
+    import { AdminShell as Shell, AppMenu } from "@kor-travel/ui";
+    import { AdminPageTitle as AdminShell } from "@kor-travel/ui/admin-shell";
+    import { helper as LoginForm } from "@kor-travel/ui/login-form";
+    import { helper as VirtualTable } from "@kor-travel/ui/virtual-table";
+    import { useForm } from "react-hook-form";
+    import { createStore } from "zustand";
+  `);
+  assert.equal(checkAdminSources(options).length, 3);
+});
