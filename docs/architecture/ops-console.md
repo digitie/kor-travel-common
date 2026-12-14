@@ -539,13 +539,14 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 |---|---|---|
 | `subscribe` | `id`, `subs:[{sub_id, topic, filter?, since?}]` | 구독 추가. `sub_id`는 클라이언트가 정하는 연결 안 유일 문자열이며 **한 연결에서 재사용하지 않는다**(reset·unsubscribe된 `sub_id`를 다시 쓰면 `error{SUB_ID_REUSED}`). 클라이언트는 `<이름>#<세대>` 형식으로 새로 만든다. 원장 topic의 `since`는 그 구독의 `delivered_through` 또는 REST 스냅샷 `live_cursor`(필수). 휘발 topic은 `since`가 없다 |
 | `unsubscribe` | `id`, `sub_ids:[…]` | 구독 해제 |
+| `disconnect` | `id` | 현재 연결 전체의 정상 종료 요청. 서버가 첫 `hello`에서 `disconnect_supported: true`를 알린 연결에만 보낸다 |
 | `ping` | `id` | 응용 계층 ping(선택) |
 
 서버 → 클라이언트:
 
 | type | 필드 | 설명 |
 |---|---|---|
-| `hello` | `conn_id`, `ledger_id`, `server_time`, `lease_expires_at`, `hb_interval_ms`, `max_frame_bytes`, `replay`{`purged_through`, `max_events`}, `topics_allowed` | 연결 직후 한 번. `ledger_id`는 원장 생성 때 정한 UUID(watermark 행에 저장)다. 클라이언트가 기억한 값과 다르면(DB 복원·원장 재생성) 모든 구독을 reset으로 취급하고 스냅샷부터 다시 읽는다. `live_cursor`·`delivered_through`도 `ledger_id`와 짝으로 보관한다 |
+| `hello` | `conn_id`, `ledger_id`, `server_time`, `lease_expires_at`, `hb_interval_ms`, `max_frame_bytes`, `replay`{`purged_through`, `max_events`}, `topics_allowed`, `disconnect_supported?` | 연결 직후 한 번. `ledger_id`는 원장 생성 때 정한 UUID(watermark 행에 저장)다. 클라이언트가 기억한 값과 다르면(DB 복원·원장 재생성) 모든 구독을 reset으로 취급하고 스냅샷부터 다시 읽는다. `live_cursor`·`delivered_through`도 `ledger_id`와 짝으로 보관한다 |
 | `subscribed` | `id`, `subs:[{sub_id, topic, filter, from_seq, replayed}]` | 구독 확인. `replayed`는 재전송한 이벤트 수 |
 | `event` | §5.5 envelope + `sub_ids` | 이벤트. 여러 구독에 걸리면 한 번만 보내고 `sub_ids`에 모두 적는다 |
 | `reset` | `sub_id`, `reason`(`window_exceeded`·`backpressure`) | **그 구독은 끝난다.** reset이 큐의 이벤트를 앞지를 수 있으므로 클라이언트는 reset을 받은 `sub_id`로 오는 이후 이벤트를 버린다. 클라이언트는 REST 스냅샷을 다시 읽고 그 응답의 `meta.live_cursor`로 새로 구독한다. `reset`은 송신 큐 상한과 무관한 제어 칸으로 보낸다(큐가 차도 반드시 간다) |
@@ -553,6 +554,10 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `pong` | `id` | |
 | `error` | `id?`, `code` | 요청 단위 오류(`UNKNOWN_TOPIC`·`SCOPE_DENIED`·`BAD_FILTER`·`TOO_MANY_SUBSCRIPTIONS`·`RATE_LIMITED`·`SINCE_REQUIRED`·`SUB_ID_REUSED`·`BAD_MESSAGE`). 한 `subscribe`의 구독 중 하나라도 실패하면 그 메시지 전체를 거절한다. 연결은 유지 |
 | `bye` | `code`, `reason`, `reconnect_after_ms?` | 서버가 닫기 직전. `1001`(배포)에는 0~5초 jitter 힌트 `reconnect_after_ms`를 싣는다 |
+
+**정상 종료**. 사용자가 실시간 보기를 끝내면 UI는 곧바로 해당 연결의 이벤트 전달과 재연결을 중단한다. 종료 요청을 지원하는 서버는 `disconnect`를 수신한 연결에만 `bye`(코드 1000, 사유 `client`)와 WebSocket Close(1000)를 순서대로 보낸다. 브라우저가 Close에 응답한다. HTTP/2 터널에서 브라우저가 먼저 스트림 쓰기를 끝내 서버의 종료 응답을 받지 못하는 상황을 피한다.
+
+서버가 지원을 알리지 않았거나 전송이 실패하면 기존처럼 클라이언트가 닫는다. 응답이 없을 때도 대기 시간을 제한하고 기존 소켓만 닫는다. 종료를 기다리는 동안 새로 열린 연결의 구독과 커서는 건드리지 않는다. 필터 변경은 같은 연결의 구독만 교체한다. 운영 시험에서는 구독 확인과 하트비트 이후에 사용자가 화면을 떠나는 동작을 재현하고 실제 브라우저의 종료 코드 1000과 `wasClean`을 모두 확인한다. `bye` 수신만으로 성공 처리하지 않는다.
 
 ### 5.4 topic
 
