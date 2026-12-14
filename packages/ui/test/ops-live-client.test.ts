@@ -313,6 +313,29 @@ describe("정상 종료 협상", () => {
     expect(states).toEqual(["connecting", "live", "idle"]);
   });
 
+  it.each([
+    { state: 2, close: false },
+    { state: 3, close: false },
+    { state: 1, close: true },
+    { state: undefined, close: true },
+  ])("1.5초 만료 시 readyState=$state — 종료 진행 여부에 따라 닫고 핸들러를 정리한다", async ({ state, close }) => {
+    const { client } = await negotiated();
+    const ws = last();
+    const closeSocket = vi.spyOn(ws, "close");
+    let readyState: number | undefined = 1;
+    Object.defineProperty(ws, "readyState", { get: () => readyState });
+    client.stop();
+    await advance(1_499);
+    expect(closeSocket).not.toHaveBeenCalled();
+    expect(ws.onclose).not.toBeNull();
+    readyState = state;
+    await advance(1);
+    expect(closeSocket.mock.calls).toEqual(close ? [[1000, "client"]] : []);
+    expect(ws.onclose).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(client.state).toBe("idle");
+  });
+
   it("재시작해도 이전 소켓만 1.5초 뒤 닫고 새 연결의 구독과 협상은 독립적이다", async () => {
     const { client, events } = await negotiated();
     const old = last();
