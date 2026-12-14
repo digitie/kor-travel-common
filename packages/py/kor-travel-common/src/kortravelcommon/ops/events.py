@@ -50,6 +50,7 @@ __all__ = [
     "ledger_upgrade_sql",
     "purge_ledger",
     "read_live_cursor",
+    "read_live_position",
     "read_watermark",
 ]
 
@@ -438,6 +439,26 @@ async def read_watermark(conn: AsyncConnection, schema: str) -> tuple[int, str]:
         )
     ).one()
     return int(row[0]), str(row[1])
+
+
+async def read_live_position(conn: AsyncConnection, schema: str) -> tuple[str, str]:
+    """목록 조회 전에 같은 SQL 스냅샷의 (live_cursor, ledger_id)를 읽는다.
+
+    원장이 비어도 삭제 경계부터 재개한다. 저장 목록의 페이지 커서와는 별개다.
+    """
+    from sqlalchemy import text
+
+    s = _ident(schema, "스키마")
+    row = (
+        await conn.execute(
+            text(
+                f"SELECT GREATEST(COALESCE((SELECT max(seq) FROM {s}.ops_event), 0), "
+                "purged_through), CAST(ledger_id AS text) "
+                f"FROM {s}.ops_event_watermark WHERE id = 1"
+            )
+        )
+    ).one()
+    return str(int(row[0])), str(row[1])
 
 
 async def read_live_cursor(conn: AsyncConnection, schema: str) -> str:

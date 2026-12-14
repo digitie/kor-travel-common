@@ -74,3 +74,41 @@ it("활성 실행은 15초마다 읽고 느린 조회를 합산하며 403 이후
     vi.useRealTimers();
   }
 });
+
+it.each([undefined, 0, -1, 1.5, 201, NaN, Infinity, 1, 200])("실행 이벤트 초기 쪽 크기 %s는 1~200 정수 계약을 지킨다", async initialPageSize => {
+  const get = vi.fn().mockResolvedValue({ data: { items: [] }, meta: {} });
+  const { result } = renderHook(() => useOpsRunEvents({ get, runId: "run", allowed: true, initialPageSize }));
+  await waitFor(() => expect(result.current.events?.loading).toBe(false));
+  const expected = initialPageSize === 1 ? 1 : 200;
+  expect(result.current.events?.pageSize).toBe(expected);
+  expect(get.mock.calls[0]?.[1]).toMatchObject({ page_size: expected, cursor: null });
+});
+
+it("실행 이벤트의 쪽 크기는 같은 범위에서 유지하고 실행·권한 범위·초기 크기가 바뀌면 커서와 함께 초기화한다", async () => {
+  const get = vi.fn().mockResolvedValue({ data: { items: [] }, meta: {} });
+  const props = { runId: "run", scopeKey: "A", initialPageSize: 25 };
+  const { result, rerender } = renderHook(options => useOpsRunEvents({ get, allowed: true, ...options }), { initialProps: props });
+  async function check(count: number, page_size: number, cursor: string | null = null) {
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(count));
+    expect(get.mock.calls[count - 1]?.[1]).toMatchObject({ page_size, cursor });
+    expect(result.current.events?.pageSize).toBe(page_size);
+  }
+  await check(1, 25);
+  act(() => result.current.events?.onNext("second"));
+  await check(2, 25, "second");
+  act(() => result.current.events?.onPageSize?.(201));
+  expect(result.current.events?.hasPrev).toBe(true);
+  act(() => result.current.events?.onPageSize?.(100));
+  rerender({ ...props });
+  await check(3, 100);
+  rerender({ ...props, runId: "other" });
+  await check(4, 25);
+  act(() => result.current.events?.onNext("other-page"));
+  await check(5, 25, "other-page");
+  rerender({ ...props, runId: "other", scopeKey: "B" });
+  await check(6, 25);
+  act(() => result.current.events?.onNext("old-size"));
+  await check(7, 25, "old-size");
+  rerender({ runId: "other", scopeKey: "B", initialPageSize: 50 });
+  await check(8, 50);
+});

@@ -92,3 +92,19 @@ it("실패한 초기화는 재시도에서 새 위치로 재개하고 이벤트 
   });
   await waitFor(() => expect(refetch).toHaveBeenCalledTimes(3), { timeout: 2500 });
 });
+
+it("인증된 연결에서도 구독 권한이 철회되면 화면을 무효화한다", async () => {
+  const onDenied = vi.fn();
+  const onReset = vi.fn();
+  renderHook(() => useOpsLive({
+    url: "wss://api.test/v1/ops/live", getTicket: async () => "kt1.a.b",
+    subs: [{ name: "runs", topic: "dagster.run", since: "10" }],
+    onEvent: vi.fn(), onReset, onDenied,
+  }));
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const ws = HookSocket.all[0]!;
+  act(() => ws.receive(hello));
+  act(() => ws.receive({ type: "error", id: "r1", code: "SCOPE_DENIED" }));
+  expect(onReset).toHaveBeenCalledWith("runs", "error:SCOPE_DENIED", expect.any(Function));
+  expect(onDenied).toHaveBeenCalledTimes(1);
+});

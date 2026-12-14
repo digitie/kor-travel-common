@@ -279,6 +279,10 @@
     "./status-badge": {
       "types": "./dist/status-badge.d.ts",
       "import": "./dist/status-badge.js"
+    },
+    "./error-recovery": {
+      "types": "./dist/error-recovery.d.ts",
+      "import": "./dist/error-recovery.js"
     }
   },
   "dependencies": {

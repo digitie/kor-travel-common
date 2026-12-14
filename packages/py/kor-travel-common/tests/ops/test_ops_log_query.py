@@ -8,10 +8,20 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import column, create_engine, select, table
 
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
-from kortravelcommon.ops.log_query import LogQuery, LogQueryEngine, LogSearchLimitError
+from kortravelcommon.ops.log_query import (
+    LogHistoryQuery,
+    LogQuery,
+    LogQueryEngine,
+    LogReadStatus,
+    LogSearchLimitError,
+    log_keyset,
+    merge_timeline,
+    read_log_rows,
+    timeline_source,
+)
 
 _CODEC = CursorCodec({"test": b"x" * 32}, "test")
 _ENGINE = LogQueryEngine(
@@ -277,3 +287,201 @@ async def test_multibyte_upper_and_seek_ids_round_trip(db):
     with pytest.raises(CursorTampered):
         other = _CODEC.encode(kind="ops.runs", fingerprint="fp", key="x" * 2048)
         _CODEC.decode(other, kind="ops.runs", fingerprint="fp")
+
+
+@pytest.mark.anyio
+async def test_history_preserves_source_ties_old_cursor_and_page_size_change(db):
+    at = datetime.now(UTC) - timedelta(seconds=30)
+    for source in ("system", "run", "audit"):
+        db.connection.exec_driver_sql(
+            "INSERT INTO entries VALUES ('same', ?, ?, 'INFO', NULL, NULL, 'Straße', NULL, NULL)",
+            (str(at), source),
+        )
+    query = LogHistoryQuery(minutes=37, page_size=1, q=" STRASSE ")
+    data, page, truncated = await _ENGINE.read_history(db, "app", _CODEC, query)
+    assert not truncated and data.items[0].source == "system" and data.counts is None
+    fp = query_fingerprint(
+        "newest",
+        {
+            "source": "all",
+            "min_level": "DEBUG",
+            "minutes": 37,
+            "q": "strasse",
+        },
+    )
+    end, key = _CODEC.decode(page["next_cursor"], kind="logs", fingerprint=fp)
+    assert key == [at.isoformat(), "system", "same"]
+    assert _CODEC.decode(data.first_cursor, kind="logs", fingerprint=fp) == [end, None]
+    query.cursor = _CODEC.encode(kind="logs", fingerprint=fp, key=[end, key])
+    query.page_size = 2
+    following, page, truncated = await _ENGINE.read_history(db, "app", _CODEC, query)
+    assert [item.source for item in following.items] == ["run", "audit"]
+    assert not truncated and page["next_cursor"] is None
+    assert following.first_cursor == data.first_cursor
+    query.minutes = None
+    with pytest.raises(CursorTampered):
+        await _ENGINE.read_history(None, "app", _CODEC, query)
+
+
+@pytest.mark.anyio
+async def test_history_period_and_visible_search_boundary(db):
+    for minutes, ids in ((None, ["c", "b", "a", "d"]), (7, ["c", "b", "a"])):
+        query = LogHistoryQuery(minutes=minutes)
+        data, _, truncated = await _ENGINE.read_history(db, "app", _CODEC, query)
+        assert not truncated and [item.log_id for item in data.items] == ids
+    reader = replace(_ENGINE, search_window=2)
+    for term, ids in (("private", []), ("r1", ["c", "b"])):
+        query = LogHistoryQuery(q=term)
+        data, page, truncated = await reader.read_history(db, "app", _CODEC, query)
+        assert truncated and [item.log_id for item in data.items] == ids
+        assert page["next_cursor"] is None
+    query.source = "system"
+    data, _, truncated = await reader.read_history(db, "app", _CODEC, query)
+    assert not truncated and len(data.items) == 2
+    for minutes in (0, 1441):
+        with pytest.raises(ValidationError):
+            LogHistoryQuery(minutes=minutes)
+
+
+@pytest.mark.anyio
+async def test_scoped_partial_search_keeps_hits_and_rejects_another_actor(db):
+    reader = replace(
+        _ENGINE, rows_sql="SELECT * FROM entries WHERE :actor = 'one'", search_window=2
+    )
+    status = LogReadStatus()
+    query = LogQuery(q="start")
+    scope = {"app": "app", "actor": "one"}
+    data, page = await reader.read_logs(
+        db,
+        "app",
+        _CODEC,
+        query,
+        scope=scope,
+        bindings=lambda: scope,
+        status=status,
+    )
+    assert status.truncated and [item.log_id for item in data.items] == ["b"]
+    assert status.anchor is not None and page["next_cursor"] is None
+    fp = query_fingerprint("at_log_id_desc", query.model_dump(exclude={"cursor"}))
+    key = _CODEC.decode(
+        data.first_cursor, kind="ops.logs", fingerprint=query_fingerprint(fp, scope)
+    )
+    assert datetime.fromisoformat(key["anchor"]) == status.anchor
+    assert key["top"]["log_id"] == "b"
+    query.cursor = data.first_cursor
+    with pytest.raises(CursorTampered):
+        await reader.read_logs(None, "app", _CODEC, query, scope={**scope, "actor": "other"})
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("batch", [1, 2, 32])
+async def test_empty_search_resumes_after_last_candidate_and_replays_same_range(db, batch):
+    reader = replace(_ENGINE, search_window=2, search_batch_size=batch)
+    status = LogReadStatus()
+    query = LogQuery(q="job")
+
+    async def read(cursor=None):
+        query.cursor = cursor
+        return await reader.read_logs(
+            db,
+            "app",
+            _CODEC,
+            query,
+            status=status,
+            resume_search=True,
+        )
+
+    data, page = await read()
+    assert status.truncated and data.items == [] and page["next_cursor"]
+    first_at = status.anchor
+    db.connection.exec_driver_sql(
+        "INSERT INTO entries VALUES ('z', ?, 'run', 'INFO', NULL, NULL, 'job', NULL, NULL)",
+        (str(first_at - timedelta(seconds=30)),),
+    )
+    following, end = await read(page["next_cursor"])
+    assert [item.log_id for item in following.items] == ["a"]
+    assert status.anchor == first_at and not status.truncated and end["next_cursor"] is None
+    assert (data, page) == await read(following.first_cursor)
+
+
+@pytest.mark.anyio
+async def test_timeline_latest_per_kind_and_cross_app_merge(db):
+    db.connection.exec_driver_sql(
+        "INSERT INTO trace SELECT rid, at, kind, 'c', summary FROM trace WHERE ref='b'"
+    )
+    omitted = []
+    data, truncated = await _ENGINE.read_timeline(
+        db,
+        "app",
+        "r1",
+        latest_per_kind=1,
+        on_kind_limit=omitted.append,
+        include_http=False,
+    )
+    assert truncated and omitted == ["log"] and data.http is None
+    assert [item.ref for item in data.items] == ["c", "r1"]
+    assert timeline_source("app", truncated).reason == "TIMELINE_TRUNCATED"
+    assert timeline_source("app", False).status == "ok"
+    other = data.items[0].model_copy(update={"app": "a"})
+    items = [*reversed(data.items), other]
+    assert merge_timeline(items) == [other, *data.items]
+    assert merge_timeline(items, limit=2) == [other, data.items[0]]
+    assert items[-1] is other
+
+
+@pytest.mark.anyio
+async def test_filtered_keysets_keep_sql_filters_and_only_consume_lookahead(db):
+    stmt = "SELECT * FROM entries WHERE source = :source"
+    params = {"source": "system"}
+    page, more = await read_log_rows(
+        db,
+        stmt,
+        params,
+        at_column="at",
+        key_column="log_id",
+        after=None,
+        page_size=1,
+    )
+    assert more and [r.log_id for r in page] == ["c"] and params == {"source": "system"}
+    entries = table("entries", column("at"), column("log_id"), column("source"))
+    columns = entries.c
+    select_system = select(entries).where(columns.source == "system")
+    next_stmt = log_keyset(select_system, columns.at, columns.log_id, (page[0].at, "c"))
+    assert [r.log_id for r in db.connection.execute(next_stmt)] == ["b"]
+    with pytest.raises(ValueError):
+        await read_log_rows(
+            db,
+            stmt,
+            params,
+            at_column="at",
+            key_column="log_id",
+            after=None,
+            page_size=0,
+        )
+
+
+@pytest.mark.anyio
+async def test_sql_keyset_binds_expression_boundary_and_numeric_id_order(db):
+    # SQLite에서는 날짜 형변환 대신 연도를 동률 정렬 키로 비교한다.
+    stamp = datetime.now(UTC)
+    year = stamp.year
+    db.connection.exec_driver_sql("CREATE TABLE audit(year, id, actor)")
+    db.connection.exec_driver_sql(
+        "INSERT INTO audit VALUES (?, 10, 'one'), (?, 2, 'one'), (?, 1, 'other')",
+        (year, year, year),
+    )
+    audit = table("audit", column("year"), column("id"), column("actor"))
+    stmt = select(audit).where(audit.c.actor == "one")
+    following = log_keyset(stmt, audit.c.year, audit.c.id, (year, 10))
+    assert [row.id for row in db.connection.execute(following)] == [2]
+    # 문자열 키를 쓰는 앱에서는 'a_10'이 'a_2' 다음이다.
+    rows, more = await read_log_rows(
+        db,
+        "SELECT * FROM audit WHERE actor = :actor",
+        {"actor": "one"},
+        at_column="year",
+        key_column="'a_' || CAST(id AS text)",
+        after=(stamp, "a_2"),
+        page_size=1,
+    )
+    assert [row.id for row in rows] == [10] and not more
