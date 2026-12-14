@@ -10,6 +10,12 @@
 | kor-travel-geo | [1d9d74d3a852bbaaa09144b75bb69b99a58a6002](https://github.com/digitie/kor-travel-geo/blob/1d9d74d3a852bbaaa09144b75bb69b99a58a6002/LICENSE) | GPL-3.0-only(원천 pyproject.toml 선언, O-20 재선언 없음) | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [설정 6개 고지](templates/agent-config/README.md), [PROVENANCE PV-007~012](PROVENANCE.md) |
 | kor-travel-geo UI | [오류 복구 모듈 bd558ad35dc3](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts) | GPL-3.0-only | [원문](LICENSES/upstream/kor-travel-geo-LICENSE.txt), [이식 기록 PV-056](PROVENANCE.md), [UI 고지](packages/ui/THIRD_PARTY_NOTICES.md) |
 
+### Dagster 작업 등록·실행 판정·종료 관측
+
+[PROVENANCE](PROVENANCE.md)의 PV-057부터 PV-062까지 Geo·Transport·Map·Weather·Concierge의 원천과 변경 범위를 기록했다.
+Geo 유래 코드는 GPL-3.0-only 조건을 유지한다. Concierge의 MIT 저작권과 허가문은
+[Python 배포본 고지](packages/py/kor-travel-common/THIRD_PARTY_NOTICES.md)에 전문을 실었다.
+
 ### T-330 공용 UI 원천 고지(2026-12-14)
 
 | 구성요소 | 고정 원천 | 라이선스 | 사본·범위 |

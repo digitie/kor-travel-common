@@ -73,6 +73,12 @@
 | PV-016 | `packages/ui/src/dagster-model.ts` | kor-travel-weather | `5da6e15` | `packages/kor-travel-weather-admin/frontend/lib/dagster.ts` | GPL-3.0-or-later | provider label·HTTP 조회를 제외하고 공용 타입/표시 함수와 선택 실행 상한으로 추출(2026-10-04) | [T-216](docs/tasks/T-216-dagster-operations.md) |
 
 | PV-017 | `packages/py/kor-travel-common/src/kortravelcommon/deadline.py` | kor-travel-weather | `5da6e15` | `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/external_weather.py` | GPL-3.0-or-later | provider 없이 동기 callable에 적용하는 대기 상한/오류 계약으로 추출(2026-10-04) | [T-319](docs/tasks/T-319-dagster-recovery.md) |
+| PV-057 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_active.py` | kor-travel-geo | `bd558ad35dc35cad87ed1a0698711fdcc19e3a98` | `kor-travel-geo-dagster/src/kortravelgeo_dagster/recovery.py` | GPL-3.0-only | 활성 실행 판정과 조회 실패 시 발화 보류를 통합했다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-058 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_monitoring.py` | kor-travel-geo | `bd558ad35dc35cad87ed1a0698711fdcc19e3a98` | `src/kortravelgeo/api/ops_bridge.py` | GPL-3.0-only | 앱별 오류 분류와 위치 검증을 분리하고 종료 로그 재시도를 통합했다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-059 | `packages/py/kor-travel-common/tests/ops/test_dagster_monitoring.py` | kor-travel-geo | `bd558ad35dc35cad87ed1a0698711fdcc19e3a98` | `src/kortravelgeo/api/ops_bridge.py` | GPL-3.0-only | 실패 선택·서명·재시도 경계를 독립적으로 검증한다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-060 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deadline.py` | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/dagster/recovery.py` | GPL-3.0 원문 | 실행 시간 계산과 메타데이터 판정을 분리하고 회수 정책은 호출자에 둔다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-061 | `packages/py/kor-travel-common/tests/test_dagster_deadline.py` | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-dagster/tests/test_mois_chunked_load.py` | GPL-3.0-or-later | 실행 시간과 소유권 확인의 경계 조건을 독립적으로 검증한다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
+| PV-062 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_jobs.py` | kor-travel-geo | `bd558ad35dc35cad87ed1a0698711fdcc19e3a98` | `kor-travel-geo-dagster/src/kortravelgeo_dagster/recovery.py` | GPL-3.0-only | 작업 등록, 실행 정책 적용, asset graph 재사용을 통합했다(2026-12-14) | [작업 정의 비교](docs/evidence/releases/shared-dagster-jobs.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -95,6 +101,28 @@ PV-018·PV-019의 원천 헤더를 보존한 채 common 고유의 opt-in 높이 
 ### 2026-11-11 공통 CSS 빌드 산출물
 
 사용자 승인으로 vendor의 고정 Lightning CSS tarball을 root·웹·모바일에서 같은 빌드 의존성으로 사용한다. 상류 원본 source 1d680fa14e9a089c92dc0929f869d6757ae91c30, fix.4 수정 1e94372a6da4a55eac4a6dc3ff9cdeec103e8ac1 및 serde-content 수정 67fe4a9c5b4595433a731b70dbe31412721bea8c를 [vendor provenance](vendor/lightningcss-provenance-fix4.json)와 [고지/소스 위치](vendor/README.md)에 보존한다. tarball bytes를 변경하지 않으며 common 소스 이식 행으로 등록하지 않는다.
+
+### 2026-12-14 Dagster 작업 등록·실행 판정·관측의 추가 원천
+
+위 표와 파일 머리말의 Origin은 대표 원천 한 곳을 가리킨다. 다음은 같은 파일에 반영한 나머지 원천이다.
+Transport의 ops_bridge.py는 Geo #672에서 가져온 코드임을 명시한다. 두 브리지의 공통 부분은 Geo의 GPL-3.0-only 조건을 유지한다.
+Concierge의 저작권과 허가문은 [Python 배포 고지](packages/py/kor-travel-common/THIRD_PARTY_NOTICES.md)에 보존했다.
+
+| 대상 | 저장소 | 커밋 | 경로 | 원천 라이선스 |
+| --- | --- | --- | --- | --- |
+| 대상 PV-057 | kor-travel-concierge | `857a7704ab176a6fc9af7bf49106393cb7cbf9bc` | `backend/ktc/dagster/definitions.py` | MIT |
+| 대상 PV-058·059 | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/core/ops_bridge.py` | GPL-3.0-or-later |
+| 대상 PV-060 | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-dagster/src/kortravelmap/dagster/upstream_signal.py` | GPL-3.0-or-later |
+| 대상 PV-060 | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-dagster/src/kortravelmap/dagster/mois_chunked_load.py` | GPL-3.0-or-later |
+| 대상 PV-060 | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/dagster/address_refresh.py` | GPL-3.0 원문 |
+| 대상 PV-060 | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/retention.py` | GPL-3.0-or-later |
+| 대상 PV-060 | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/sync_recovery.py` | GPL-3.0-or-later |
+| 대상 PV-060 | kor-travel-concierge | `857a7704ab176a6fc9af7bf49106393cb7cbf9bc` | `backend/ktc/dagster/runtime.py` | MIT |
+| 대상 PV-061 | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/tests/test_collector_recovery.py` | GPL-3.0 원문 |
+| 대상 PV-061 | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-dagster/tests/test_retention_status.py` | GPL-3.0-or-later |
+| 대상 PV-061 | kor-travel-concierge | `857a7704ab176a6fc9af7bf49106393cb7cbf9bc` | `backend/tests/test_dagster_recovery.py` | MIT |
+| 대상 PV-062 | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/definitions.py` | GPL-3.0-or-later |
+| 대상 PV-062 | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/dagster/definitions.py` | GPL-3.0 원문 |
 
 ### 2026-12-14 폼·페이지 이동·검색·차트 이식
 
