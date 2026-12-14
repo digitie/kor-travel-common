@@ -1,3 +1,8 @@
+## ui 0.2.25 · tokens 0.1.26 · toast 0.1.25 후보
+
+- [Common #173](https://github.com/digitie/kor-travel-common/pull/173)의 개별 아웃바운드 호출 목록에서 최초 조회 실패와 빈 결과를 구분한다. 세 패키지의 의존성 정책을 함께 맞춘다. 기존 집계와 인바운드 탭의 공개 계약은 유지한다.
+- [공유 vendor 갱신 안내](docs/evidence/releases/frontend-artifact-update.md)에 웹과 모바일이 토큰을 공유하는 경우의 점검 절차를 기록했다.
+
 ## Python 0.1.0.dev16 후보
 
 - [로그 첫 페이지 재조회](docs/evidence/releases/ops-console-log-replay.md)에서 늦게 저장된 요청이 기존 첫 행보다 위에 끼어들지 않도록 서명 커서에 정렬 상단을 기록한다.
