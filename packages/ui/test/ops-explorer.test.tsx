@@ -9,7 +9,7 @@ import type { OpsCallRecord, OpsDependencyStatus, OpsInboundRequestRecord, OpsOu
 import { DependencyHealthList } from "../src/ops-dependency-health";
 import { compareSeq, dependencyStatusFromLiveEvent, effectiveDependencyStatus, formatErrorRate, isSafeOpsHref, isValidRequestId,
   mergeDependencyStatus, quotaLevel, sortTimelineItems } from "../src/ops-explorer-model";
-import { OpsRefLink } from "../src/ops-explorer-parts";
+import { OpsRefLink, OpsSourcesStrip } from "../src/ops-explorer-parts";
 import { RequestExplorer } from "../src/ops-request-explorer";
 import { RequestTimeline } from "../src/ops-request-timeline";
 
@@ -223,7 +223,22 @@ describe("의존성 상태", () => {
       .toEqual([["c-down", "unavailable"], ["b-old", "stale"], ["a-ok", "ok"]]);
     expect(within(rows[1] as HTMLElement).getByText("오래됨").closest('[data-slot="ops-status-badge"]')).toHaveAttribute("data-tone", "warning");
     expect(rows[1]?.querySelector('[data-slot="ops-dependency-aged"]')).not.toBeNull();
-    expect(rows[0]?.textContent).toContain("사유 TIMEOUT");
+    expect(rows[0]?.textContent).toContain("응답 시간 초과");
+    expect(rows[0]?.textContent).not.toContain("TIMEOUT");
+  });
+
+  it("원천과 의존성은 미등록 분류 코드에만 대체 문구를 붙이고 예외 원문은 숨긴다", () => {
+    const items: OpsDependencyStatus[] = [
+      { name: "geo", status: "unavailable", checked_at: AT, reason: "NEW_REASON_1" },
+      { name: "weather", status: "stale", checked_at: AT, reason: "내부 예외 원문" },
+    ];
+    const { container } = render(<>
+      <OpsSourcesStrip sources={items} now={now} />
+      <DependencyHealthList items={items} now={now} />
+    </>);
+    expect(screen.getAllByText("기타 사유(NEW_REASON_1)")).toHaveLength(2);
+    expect(screen.getAllByText("사유 확인 불가")).toHaveLength(2);
+    expect(container.textContent).not.toContain("내부 예외 원문");
   });
 
   it("이벤트 병합은 더 늦은 확인만 반영한다", () => {

@@ -9,6 +9,7 @@ import * as React from "react";
 import { OpsStatusBadge } from "./ops-badges.js";
 import type { OpsDependencyStatus } from "./ops-contract.gen.js";
 import { effectiveDependencyStatus, type OpsDependencyState } from "./ops-explorer-model.js";
+import { sourceReasonLabel } from "./ops-status.js";
 import { KstTime, useOpsClock } from "./ops-time.js";
 import { cn } from "./utils.js";
 
@@ -41,7 +42,7 @@ export function DependencyHealthList({ items, staleAfterMs, now, className }: De
           <span className="font-medium">{item.name}</span>
           <OpsStatusBadge domain="source" value={state} />
           <span className="text-xs text-muted-foreground">확인 <KstTime value={item.checked_at} relative now={now} /></span>
-          {item.reason && <span className="font-mono text-xs text-muted-foreground">사유 {item.reason}</span>}
+          {item.reason && <span className="font-mono text-xs text-muted-foreground">{sourceReasonLabel(item.reason)}</span>}
           {state === "stale" && item.status === "ok" && (
             <span data-slot="ops-dependency-aged" className="text-xs text-kt-warning">확인한 지 오래되어 정상으로 보지 않습니다.</span>
           )}

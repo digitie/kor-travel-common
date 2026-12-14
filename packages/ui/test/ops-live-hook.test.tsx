@@ -138,3 +138,37 @@ it("구독 거절은 연결 성공으로 남지 않고 새 세션에서만 같�
   expect(result.current.state).toBe("live");
   expect(next.sent[0]).toMatchObject({ type: "subscribe", subs: [{ since: "50" }] });
 });
+
+it.each([
+  { change: "연결 끄기와 켜기", enabled: false, status: "A", code: "SCOPE_DENIED", state: "unauthorized" },
+  { change: "필터 A→B→A", enabled: true, status: "B", code: "UNAVAILABLE", state: "offline" },
+])("$change 뒤 새 구독에 이전 거절을 표시하지 않는다", async ({ enabled, status, code, state }) => {
+  const initialProps = { enabled: true, status: "A" };
+  const { result, rerender } = renderHook((props: typeof initialProps) => useOpsScreenLive({
+    url: "wss://api.test/live", getTicket: async () => "ticket", poll: vi.fn(),
+  }, {
+    enabled: props.enabled,
+    topics: [{ name: "runs", topic: "dagster.run", filter: { status: props.status } }],
+    meta: { live_cursor: "10", ledger_id: "L1" }, refetch: vi.fn(),
+  }), { initialProps });
+
+  await waitFor(() => expect(HookSocket.all).toHaveLength(1));
+  const first = HookSocket.all[0]!;
+  act(() => first.receive(hello));
+  act(() => first.receive({ type: "error", id: first.sent[0]!.id, code }));
+  expect(result.current.state).toBe(state);
+  rerender(initialProps);
+  expect(result.current.rejected).toBe("error:" + code);
+
+  rerender({ enabled, status });
+  expect(result.current.rejected).toBeNull();
+  rerender(initialProps);
+  if (!enabled) await waitFor(() => expect(HookSocket.all).toHaveLength(2));
+  const current = HookSocket.all.at(-1)!;
+  if (current !== first) act(() => current.receive(hello));
+  const subscription = current.sent.at(-1)!;
+  expect(subscription).toMatchObject({ type: "subscribe", subs: [{ filter: { status: "A" } }] });
+  act(() => current.receive({ type: "subscribed", id: subscription.id }));
+  expect(result.current.rejected).toBeNull();
+  expect(result.current.state).toBe("live");
+});

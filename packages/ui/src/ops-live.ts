@@ -131,11 +131,12 @@ export type OpsScreenLiveOptions = Pick<UseOpsLiveOptions, "sessionKey"> & {
 
 /** 같은 화면의 이벤트를 합산한다. 재개 요청은 발생 시점보다 새 조회의 위치만 사용한다. */
 export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScreenLiveOptions) {
-  const { topics, meta, enabled = true } = options;
-  const { sessionKey } = options;
+  const { topics, meta, enabled = true, sessionKey } = options;
   const key = JSON.stringify([sessionKey, enabled, connection.url, topics.map(t => [t.name, t.topic, t.filter])]);
+  // 같은 필터로 돌아와도 중간에 구독이 바뀌었다면 이전 거절을 재사용하지 않는다.
+  const generation = React.useMemo(() => Symbol(key), [key]);
   const read = React.useEffectEvent(options.refetch);
-  const [failure, setFailure] = React.useState<{ key: string; reason: string }>();
+  const [failure, setFailure] = React.useState<{ generation: symbol; reason: string }>();
   const queue = React.useRef<(name?: string, resume?: OpsLiveResume) => void>(() => undefined);
   React.useEffect(() => {
     if (!enabled) return;
@@ -163,10 +164,10 @@ export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScre
             pending.delete(name);
             resume(next.live_cursor, next.ledger_id);
           }
-          setFailure(prev => prev?.key === key && prev.reason.startsWith("error:SNAPSHOT_") ? undefined : prev);
-        } else if (batch.length) setFailure({ key, reason: "error:SNAPSHOT_INVALID" });
+          setFailure(prev => prev?.generation === generation && prev.reason.startsWith("error:SNAPSHOT_") ? undefined : prev);
+        } else if (batch.length) setFailure({ generation, reason: "error:SNAPSHOT_INVALID" });
       } catch {
-        if (!disposed) setFailure({ key, reason: "error:SNAPSHOT_FAILED" });
+        if (!disposed) setFailure({ generation, reason: "error:SNAPSHOT_FAILED" });
       } finally {
         busy = false;
         if (dirty) schedule();
@@ -186,18 +187,18 @@ export function useOpsScreenLive(connection: OpsLiveConnection, options: OpsScre
       clearTimeout(timer);
       queue.current = () => undefined;
     };
-  }, [key, enabled]);
+  }, [generation, enabled]);
   const live = useOpsLive({
     ...opsLiveTransport(connection), enabled, sessionKey, onDenied: options.onDenied,
     subs: topics.map(t => ({ ...t, since: meta?.live_cursor, ledgerId: meta?.ledger_id })),
     onEvent: () => queue.current(),
     onReset: (name, reason, resume) => {
-      if (reason.startsWith("error:")) setFailure({ key, reason });
+      if (reason.startsWith("error:")) setFailure({ generation, reason });
       else queue.current(name, resume);
     },
   });
   const retry = React.useCallback(() => queue.current(), []);
-  const rejected = failure?.key === key ? failure.reason : null;
+  const rejected = failure?.generation === generation ? failure.reason : null;
   // 소켓 hello 뒤에도 화면 토픽은 거절될 수 있다.
   const state: OpsLiveState = rejected && isDeniedReason(rejected) ? "unauthorized"
     : rejected ? "offline" : live.state;
