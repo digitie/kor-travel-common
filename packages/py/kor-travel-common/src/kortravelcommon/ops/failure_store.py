@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .events import LedgerConfig, emit_event
+from .failure_processor import transition
 from .redaction import redact_text, redact_value
 from .signature import FailureComponents, classify_signature
 
@@ -306,14 +307,12 @@ async def _record_failure(
     now = datetime.now(UTC)
     should_alert = (
         alerts_enabled
-        and kind != "canceled_manual"
         and newest
         and state == "open"
-        and (
-            reopening
-            or previous.last_alert_at is None
-            or now >= previous.last_alert_at + timedelta(hours=1)
-        )
+        and transition(
+            "open", now=now, last_alert=previous.last_alert_at, manual=kind == "canceled_manual",
+            reopened=reopening, coalesce=timedelta(hours=1),
+        ).alert
     )
     await conn.execute(
         text(f"""UPDATE {groups} SET

@@ -566,7 +566,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `dagster.location` | 원장 | — | `{name, load_status, error_code}` | `ops:read` |
 | `failure.signature` | 원장 | `state?` | §4.6 요약(전달 상태 포함) | `ops:read` |
 | `dataset.freshness` | 원장 | `dataset_key?` | `{dataset_key, state, flags, last_success_at, next_due_at, consecutive_failures}` | `ops:read` |
-| `action` | 원장 | `target_kind?` | `{action_id, action, target, result, actor}` | `ops:read` |
+| `action` | 원장 | `target_kind?` | `{action_id, action, target, result, actor}` | `ops:read` + `ops:logs` |
 | `dependency.health` | 원장 | — | `{name, status, checked_at, reason?}` | `ops:read` |
 | `call.outbound` | 원장(분 집계) | `target?` | `{target, minute, calls, errors, p95_ms, quota_used, quota_limit}` | `ops:read` |
 | `log.tail` | 원장 | `source?`, `min_level?` | §4.8 로그 한 줄(`ops_log`에 저장된 수준만 — 기본 `WARNING` 이상) | `ops:logs` |
@@ -712,7 +712,7 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 ```
 
 - WS를 열 수 없는 앱·환경은 처음부터 polling만 쓴다(`useOpsLive({ transport: "polling", poll })` — `url`·ticket 불필요, 원장 구독만, WS 재시도 없음).
-- envelope·재전송 규칙(§5.6 ③)은 WS와 같다. `max_events`에서 잘리면 `delivered_through`는 실제로 응답에 담은(또는 평가해 걸러낸) 마지막 seq이며, 클라이언트는 그 값으로 바로 다시 부른다. 인증은 일반 관리자 REST 인증이고 scope는 §10.1 표를 그대로 적용한다(`log.tail`은 `ops:logs`). 권장 주기 5초. 휘발 topic은 대상이 아니며 화면은 REST 조회로 대신한다.
+- envelope·재전송 규칙(§5.6 ③)은 WS와 같다. `max_events`에서 잘리면 `delivered_through`는 실제로 응답에 담은(또는 평가해 걸러낸) 마지막 seq이며, 클라이언트는 그 값으로 바로 다시 부른다. 인증은 일반 관리자 REST 인증이고 scope는 §10.1 표를 그대로 적용한다(`log.tail`·`action`은 `ops:read`와 `ops:logs` 모두 필요). 권장 주기 5초. 휘발 topic은 대상이 아니며 화면은 REST 조회로 대신한다.
 
 ### 5.11 여러 앱의 묶음
 
@@ -878,8 +878,8 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 
 | scope | 허용 | 비고 |
 |---|---|---|
-| `ops:read` | 개요·카탈로그·job·실행·실패 서명·스케줄·데이터셋·호출 집계·의존성 REST, 원장 topic(`log.tail` 제외) | 서비스 토큰(PinVi → Map)은 이것만. 가린 자유 텍스트(`failure.chain[].message`·`sample_message`·`ack.memo`)는 `ops:logs`가 없으면 응답에서 뺀다 |
-| `ops:logs` | `GET {ops}/logs`·`.../events`·`GET {ops}/timeline/*`·`GET {ops}/calls/{call_id}`, `log.tail`·`dagster.run_log` | 타임라인 서버 간 조회(§9.3)는 서비스 토큰에 `ops:logs`를 따로 준다 |
+| `ops:read` | 개요·카탈로그·job·실행·실패 서명·스케줄·데이터셋·호출 집계·의존성 REST, 원장 topic(`log.tail`·`action` 제외) | 서비스 토큰(PinVi → Map)은 이것만. 가린 자유 텍스트(`failure.chain[].message`·`sample_message`·`ack.memo`)는 `ops:logs`가 없으면 응답에서 뺀다 |
+| `ops:logs` | `ops:read`에 추가해 작업자 식별자가 담긴 `action` 이벤트(키·본문), 최근 동작과 실패 확인자, `GET {ops}/logs`·`.../events`·`GET {ops}/timeline/*`·`GET {ops}/calls/{call_id}`, `log.tail`·`dagster.run_log` | 타임라인 서버 간 조회(§9.3)는 서비스 토큰에 `ops:logs`를 따로 준다 |
 | `ops:metrics` | `GET {ops}/resources`·`.../metrics`·`.../stall`, 휘발 지표 topic | |
 | 동작 | `POST {ops}/actions` — scope가 아니라 동작별 역할 | §4.9 |
 

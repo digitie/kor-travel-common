@@ -6,22 +6,29 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from kortravelcommon.ops.live import (
     DEFAULT_TOPICS,
     LiveHub,
     LiveLimits,
+    Principal,
     TopicSpec,
     _Connection,
     _matches,
+    _PollError,
     _Sub,
     app_topic,
+    build_live_router,
 )
+from kortravelcommon.ops.models import OpsSubscriptionSpec
 from kortravelcommon.ops.tailer import LedgerRow
-from kortravelcommon.ops.ticket import TicketClaims
+from kortravelcommon.ops.ticket import TicketClaims, verify_ticket
 
 pytestmark = pytest.mark.anyio
 
@@ -160,6 +167,45 @@ async def test_volatile_coalesces_latest_per_key() -> None:
     assert samples[0]["seq"] is None and samples[0]["data"]["token"] == "[REDACTED]"
     with pytest.raises(ValueError):
         hub.publish_volatile("dagster.run", "k", "x", {})
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_action_topic_requires_audit_before_validation_or_database(legacy) -> None:
+    hub = _hub()
+    assert hub.topics["action"].scope == "ops:logs"
+    if legacy:
+        hub.topics["action"] = TopicSpec("action", True, "ops:read")
+    conn = _conn(hub, FakeWS())
+    run = OpsSubscriptionSpec(sub_id="run", topic="dagster.run", since="0")
+    action = OpsSubscriptionSpec(sub_id="audit", topic="action", since="0")
+    assert hub._validate(conn, [run]) is None
+    for scopes in [("ops:read",), ("ops:logs",), ("ops:read", "ops:metrics")]:
+        conn.claims = replace(conn.claims, scopes=scopes)
+        assert hub._validate(conn, [action]) == "SCOPE_DENIED"
+        with pytest.raises(_PollError) as denied:
+            await hub.poll(Principal("s", frozenset(scopes)), [action], 5)
+        assert denied.value.code == "SCOPE_DENIED"
+    conn.claims = replace(conn.claims, scopes=("ops:read", "ops:logs"))
+    assert hub._validate(conn, [run, action]) is None
+
+
+def test_ticket_uses_intersection_and_denies_unlisted_subject() -> None:
+    hub = _hub()
+    hub.subject_scopes = lambda sub: {"ops:read"} if sub == "s" else set()
+    caller = Principal("s", frozenset({"ops:read", "ops:logs"}))
+
+    def authenticate() -> Principal:
+        return caller
+
+    app = FastAPI()
+    app.include_router(build_live_router(hub, authenticate=authenticate))
+    with TestClient(app, headers={"origin": "https://o"}) as client:
+        response = client.post("/live/ticket")
+        ticket = response.json()["data"]["ticket"]
+        claims = verify_ticket(ticket, "k" * 32, aud="a", origin="https://o")
+        assert claims.scopes == ("ops:read",)
+        caller = Principal("removed", caller.scopes)
+        assert client.post("/live/ticket").status_code == 403
 
 
 def test_topic_registry_and_filters() -> None:
