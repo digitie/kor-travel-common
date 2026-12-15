@@ -154,12 +154,14 @@ def verify_context(source: Path, snapshot: dict) -> None:
 def _patterns(text: str) -> list[tuple[bool, re.Pattern[str]]]:
     """두 앱이 쓰는 *, **, ?와 마지막 예외 규칙만 처리한다."""
     patterns = []
-    for raw in text.splitlines():
+    for raw in text.removeprefix("\ufeff").splitlines():
         rule = raw.strip()
         if not rule or rule.startswith("#"):
             continue
-        pattern = rule.removeprefix("!").strip("/")
+        pattern = rule.removeprefix("!").strip().strip("/")
         _relative(pattern)
+        # 상위 경로를 거부한 뒤 현재 디렉터리와 중복 구분자만 정리한다.
+        pattern = Path(pattern).as_posix()
         if any(c in pattern for c in "[]"):
             raise BuildInputError("지원하지 않는 dockerignore 패턴")
         parts = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
@@ -185,16 +187,24 @@ def _selectors(text: str) -> list[str]:
     lines = text.removeprefix("\ufeff").splitlines()
     if any(re.match(r"\s*#\s*escape\s*=", line, re.IGNORECASE) for line in lines):
         raise BuildInputError("Dockerfile escape 지시어는 지원하지 않습니다")
-    code = "\n".join(line.rstrip() for line in lines if not line.lstrip().startswith("#"))
+    # 빈 줄이나 주석은 이어지는 명령의 마지막 원본을 목적지로 바꾸지 않는다.
+    code = "\n".join(
+        line.rstrip() for line in lines if line.strip() and not line.lstrip().startswith("#")
+    )
+    if code.endswith("\\") or "\\\\\n" in code:
+        raise BuildInputError("지원하지 않는 Dockerfile 줄 연결")
     for line in code.replace("\\\n", "").splitlines():
         fields = line.split()
         if not fields:
             continue
-        if fields[0].upper() == "FROM":
+        instruction = fields[0].upper()
+        if instruction in {"ADD", "ONBUILD"}:
+            raise BuildInputError(f"지원하지 않는 Dockerfile 명령: {instruction}")
+        if instruction == "FROM":
             alias = fields[-1] if len(fields) >= 4 and fields[-2].upper() == "AS" else ""
             stages.append(alias.lower())
             continue
-        if fields[0].upper() != "COPY":
+        if instruction != "COPY":
             continue
         if any(c in line for c in "$*?[]<>\\\"'"):
             raise BuildInputError("지원하지 않는 COPY 구문")
@@ -220,7 +230,7 @@ def _selectors(text: str) -> list[str]:
             continue
         for item in args[:-1]:
             _relative(item)
-            result.append(item.removeprefix("./").rstrip("/") or ".")
+            result.append(Path(item).as_posix())
     return result
 
 

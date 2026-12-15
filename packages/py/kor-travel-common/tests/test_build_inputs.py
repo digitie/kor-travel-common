@@ -189,3 +189,42 @@ def test_unsupported_or_excluded_source(tmp_path, args):
 def test_unsupported_ignore(tmp_path, pattern):
     with pytest.raises(BuildInputError):
         inputs(tmp_path, "COPY 한글 /dst", pattern)
+
+
+@pytest.mark.parametrize("exception", ["!./dir/b.txt", "!/dir//./b.txt", "! ./dir/b.txt"])
+def test_ignore_normalizes_exception_after_parent(tmp_path, exception):
+    ignore = f"dir/\n{exception}\n"
+    result = inputs(tmp_path, "COPY dir /dst/", ignore)
+    assert result["files"] == {"dir/b.txt": sha(b"b")}
+    assert result["dockerignoreSHA256"] == sha(ignore.encode())
+
+
+@pytest.mark.parametrize("gap", ["\n", "  \t\n", "\n  # 설명\n\n"])
+def test_empty_lines_in_continuation_preserve_last_source(tmp_path, gap):
+    text = "COPY dir/b.txt dir/sub/c \\\n" + gap + "  /dst/\n"
+    result = inputs(tmp_path, text, "")
+    assert result["selectors"] == ["dir/b.txt", "dir/sub/c"]
+    assert result["files"] == {"dir/b.txt": sha(b"b"), "dir/sub/c": sha(b"c")}
+
+
+@pytest.mark.parametrize("instruction", ["ADD", "  aDd", "ONBUILD ADD", "ONBUILD COPY"])
+def test_untracked_input_instruction_is_rejected(tmp_path, instruction):
+    with pytest.raises(BuildInputError):
+        inputs(tmp_path, f"COPY 한글 /dst\n{instruction} dir/b.txt /other\n", "")
+
+
+def test_unfinished_continuation_is_rejected(tmp_path):
+    with pytest.raises(BuildInputError):
+        inputs(tmp_path, "COPY dir/b.txt dir/sub/c \\\n\n# 끝\n", "")
+
+
+def test_copy_normalizes_repeated_separators_and_dots(tmp_path):
+    result = inputs(tmp_path, "COPY ./dir//./sub/ /dst/", "")
+    assert result["selectors"] == ["dir/sub"]
+    assert result["files"] == {"dir/sub/a.txt": sha(b"a"), "dir/sub/c": sha(b"c")}
+
+
+def test_ambiguous_escape_cannot_hide_add(tmp_path):
+    text = "COPY 한글 /dst\nRUN echo " + chr(92) * 2 + "\nADD dir /dst/\n"
+    with pytest.raises(BuildInputError, match="줄 연결"):
+        inputs(tmp_path, text, "")

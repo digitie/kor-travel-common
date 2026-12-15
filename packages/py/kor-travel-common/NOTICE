@@ -21,7 +21,7 @@ PROVENANCE.md의 PV-057부터 PV-062까지 기록했다. Concierge에서 가져�
 MIT 저작권·허가문은 Python 패키지의 THIRD_PARTY_NOTICES.md에 있다.
 kortravelcommon/build_inputs.py와 ops/sql_freeze.py는 Weather와 Transport의
 GPL-3.0-or-later 원천을 사용한다. 파일별 원천과 수정 사항은
-PROVENANCE.md의 PV-114부터 PV-116까지 기록했다.
+PROVENANCE.md의 PV-114, PV-116 및 추가 원천 표에 기록했다.
 kortravelcommon/backoff.py의 날짜 처리와 pg_errors.py의 예외 사슬 순회는
 각각 kor-travel-weather와 kor-travel-map의 GPL-3.0-or-later 원천에서
 이식했다. 파일 머리말과 PROVENANCE.md(PV-100, PV-101)에 변경 이력을 기록했다.
