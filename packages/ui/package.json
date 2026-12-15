@@ -28,6 +28,10 @@
       "import": "./dist/map-controls.js"
     },
     "./map-controls.css": "./map-controls.css",
+    "./map-markers": {
+      "types": "./dist/map-markers.d.ts",
+      "import": "./dist/map-markers.js"
+    },
     "./dagster-operations": {
       "types": "./dist/dagster-operations.d.ts",
       "import": "./dist/dagster-operations.js"
@@ -103,6 +107,14 @@
     "./separator": {
       "types": "./dist/separator.d.ts",
       "import": "./dist/separator.js"
+    },
+    "./address-refresh": {
+      "types": "./dist/address-refresh.d.ts",
+      "import": "./dist/address-refresh.js"
+    },
+    "./admin-feedback": {
+      "types": "./dist/admin-feedback.d.ts",
+      "import": "./dist/admin-feedback.js"
     },
     "./alert": {
       "types": "./dist/alert.d.ts",

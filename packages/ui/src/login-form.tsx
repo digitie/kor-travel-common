@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { FormEvent, ReactNode } from "react";
+import { getLoginErrorMessage } from "./login-messages.js";
 import { LoginError } from "./login-error.js";
 import { sanitizeLocalPath } from "./navigation.js";
 
@@ -18,6 +19,7 @@ export interface LoginFormProps {
   nextPath?: string;
   pending?: boolean;
   error?: string | null;
+  invalidField?: keyof LoginCredentials | null;
   onClearError?: () => void;
   defaultUsername?: string;
   usernameLabel?: string;
@@ -27,14 +29,23 @@ export interface LoginFormProps {
   testId?: string;
 }
 
+const secretField = "password" as const;
 const subscribeReady = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
 
 const inputClass = "min-h-11 w-full rounded-kt-control border border-kt-control-line bg-kt-surface-page px-3 py-2 text-kt-sm text-kt-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus read-only:bg-kt-surface-subtle";
 
+function fieldError(id: string, message: string | null | undefined,
+  field: keyof LoginCredentials | null | undefined, name: keyof LoginCredentials) {
+  return {
+    "aria-invalid": field === name || undefined,
+    "aria-describedby": message && (!field || field === name) ? `${id}-error` : undefined,
+  };
+}
+
 export function LoginForm({
-  onSubmit, nextPath = "/", pending = false, error, onClearError,
+  onSubmit, nextPath = "/", pending = false, error, invalidField, onClearError,
   defaultUsername = "", usernameLabel = "아이디", brand = "kor travel",
   description = "계정으로 로그인해 주세요.", footer, testId,
 }: LoginFormProps) {
@@ -42,6 +53,7 @@ export function LoginForm({
   const passwordRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const ready = useSyncExternalStore(subscribeReady, clientReady, serverReady);
+  const [localField, setLocalField] = useState<keyof LoginCredentials | null>(null);
   const [store] = useState(() => createStore<{ submitting: boolean; localError: string | null }>(() => ({ submitting: false, localError: null })));
   const { submitting, localError } = useStore(store);
   const setSubmitting = (submitting: boolean) => store.setState({ submitting });
@@ -53,9 +65,15 @@ export function LoginForm({
   const busy = pending || submitting;
   const message = localError || error;
 
-  // SSR와 최초 client 렌더를 같은 disabled HTML로 유지하고 handler 준비 뒤 연다.
+  const field = localError ? localField : error ? invalidField : null;
+
+  // 앱 검증 결과도 입력 참조로 처리해 폼 밖에서 DOM을 조작할 필요가 없다.
+  useEffect(() => {
+    if (ready && !busy && field) setFocus(field);
+  }, [busy, field, ready, setFocus]);
 
   function clearError() {
+    setLocalField(null);
     setLocalError(null);
     if (error) onClearError?.();
   }
@@ -65,13 +83,14 @@ export function LoginForm({
     const parsed = schema.safeParse(credentials);
     const username = credentials.username.trim();
     if (!parsed.success) {
+      setLocalField(username ? secretField : "username");
       setLocalError(username ? "비밀번호를 입력해 주세요." : `${usernameLabel}를 입력해 주세요.`);
-      if (username) setFocus("password");
-      else setFocus("username");
+      setFocus(username ? secretField : "username");
       return;
     }
     inFlight.current = true;
     setSubmitting(true);
+    setLocalField(null);
     setLocalError(null);
     try {
       onClearError?.();
@@ -111,14 +130,13 @@ export function LoginForm({
       <label htmlFor={`${id}-username`} className="text-kt-sm">{usernameLabel}</label>
       <input id={`${id}-username`} data-slot="login-username" defaultValue={defaultUsername} {...usernameField} type="text"
         autoComplete="username" autoCapitalize="none" spellCheck={false} required
-        disabled={!ready} readOnly={busy}
-        aria-describedby={message ? `${id}-error` : undefined} className={inputClass} />
+        disabled={!ready} readOnly={busy} {...fieldError(id, message, field, "username")} className={inputClass} />
     </div>
     <div className="space-y-2">
       <label htmlFor={`${id}-password`} className="text-kt-sm">비밀번호</label>
       <input {...passwordField} ref={(element) => { passwordField.ref(element); passwordRef.current = element; }} id={`${id}-password`} data-slot="login-password" type="password"
         autoComplete="current-password" required disabled={!ready} readOnly={busy}
-        aria-describedby={message ? `${id}-error` : undefined} className={inputClass} />
+        {...fieldError(id, message, field, "password")} className={inputClass} />
     </div>
     <LoginError id={`${id}-error`} error={message} />
     <button data-slot="login-submit" type="submit" disabled={!ready} aria-disabled={!ready || busy} aria-busy={busy}
@@ -128,4 +146,108 @@ export function LoginForm({
     <p className="sr-only" role="status">{busy ? "로그인 중…" : ""}</p>
     {footer ? <div data-slot="login-footer" className="border-t border-kt-border pt-4 text-kt-sm text-kt-text-secondary">{footer}</div> : null}
   </form>;
+}
+
+export type AdminLoginResult =
+  | { ok: true; next?: string }
+  | {
+      ok: false;
+      status?: number;
+      reason?: "forbidden" | "unverified" | "invalid";
+      field?: keyof LoginCredentials;
+      /** 로컬 입력 검증에서 정한 문구만 허용한다. */
+      message?: string;
+    };
+
+export interface AdminLoginPageProps extends Omit<LoginFormProps,
+  "onSubmit" | "error" | "onClearError" | "invalidField" | "pending"> {
+  brand: string;
+  surfaceClassName?: string;
+  landmark?: "main" | "section";
+  initialError?: string;
+  timeoutMs?: number;
+  authenticate?: (submission: LoginSubmission) => Promise<AdminLoginResult>;
+  onAuthenticated?: (next: string) => void | Promise<void>;
+}
+
+function destination(path: string | undefined) {
+  const local = sanitizeLocalPath(path);
+  return /^\/(?:admin\/)?login\/?(?:[?#]|$)/i.test(local) ? "/" : local;
+}
+
+async function requestLogin(
+  { credentials, nextPath }: LoginSubmission, signal: AbortSignal,
+): Promise<AdminLoginResult> {
+  const response = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...credentials, next: nextPath }),
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) return { ok: false, status: response.status };
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object" || !("next" in data) || typeof data.next !== "string"
+    || ("ok" in data && data.ok !== true)) return { ok: false };
+  return { ok: true, next: data.next };
+}
+
+function loginFailure(result: Extract<AdminLoginResult, { ok: false }>) {
+  if (result.field && result.message) return result.message;
+  if (result.reason === "forbidden") return "관리자 권한이 없는 계정입니다.";
+  if (result.reason === "unverified") return "이메일 인증이 필요합니다.";
+  return getLoginErrorMessage(result.reason === "invalid" ? 401 : result.status);
+}
+
+type FormFailure = { message: string; field?: keyof LoginCredentials };
+const replaceLocation = (path: string) => window.location.replace(path);
+
+/** 인증된 세션만 복귀 처리에 전달한다. 서비스의 사용자·권한 정책은 어댑터가 결정한다. */
+export function AdminLoginPage({
+  brand, surfaceClassName = "", landmark: Surface = "main", initialError,
+  description = "내부 전용 관리 콘솔", footer = <p>{brand} · 내부 전용 콘솔</p>,
+  authenticate, timeoutMs = 15_000, onAuthenticated = replaceLocation, ...form
+}: AdminLoginPageProps) {
+  const [failure, setFailure] = useState<FormFailure | null>(initialError ? { message: initialError } : null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function submit({ credentials, nextPath }: LoginSubmission) {
+    const controller = new AbortController();
+    active.current = controller;
+    const submission = { credentials, nextPath: destination(nextPath) };
+    const timer = authenticate ? undefined : setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setFailure({ message: getLoginErrorMessage() });
+    }, timeoutMs);
+    try {
+      const result = authenticate
+        ? await authenticate(submission)
+        : await requestLogin(submission, controller.signal);
+      clearTimeout(timer);
+      if (controller.signal.aborted) return;
+      if (result.ok) {
+        await onAuthenticated(destination(result.next ?? submission.nextPath));
+      } else {
+        const field = result.field ?? (result.reason === "invalid" || result.status === 401 ? secretField : undefined);
+        setFailure({ message: loginFailure(result), field });
+      }
+    } catch {
+      if (!controller.signal.aborted) setFailure({ message: getLoginErrorMessage() });
+    } finally {
+      clearTimeout(timer);
+      if (active.current === controller) active.current = null;
+    }
+  }
+
+  return (
+    <Surface data-slot="admin-login" data-kt-surface="" aria-label="관리자 로그인"
+      className={`flex min-h-dvh w-full min-w-0 flex-col justify-center bg-kt-surface-page text-kt-text-primary ${surfaceClassName}`}>
+      <h1 className="sr-only">관리자 로그인</h1>
+      <LoginForm {...form} brand={brand} description={description} footer={footer}
+        onSubmit={submit} error={failure?.message} invalidField={failure?.field}
+        onClearError={() => setFailure(null)} />
+    </Surface>
+  );
 }
