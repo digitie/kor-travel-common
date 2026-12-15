@@ -22,6 +22,7 @@ it("외부 검증의 첫 잘못된 필드에만 오류와 포커스를 전달한
   await waitFor(() => expect(secretInput).toHaveFocus());
   expect(secretInput).toHaveAttribute("aria-invalid", "true");
   expect(username).not.toHaveAttribute("aria-invalid");
+  expect(username).not.toHaveAttribute("aria-describedby");
   expect(secretInput).toHaveAccessibleDescription("입력을 확인하세요.");
   rerender(<LoginForm {...props} />);
   expect(secretInput).not.toHaveAttribute("aria-invalid");
@@ -92,4 +93,36 @@ it("어댑터 검증 오류는 지정한 입력란에만 표시한다", async ()
   await waitFor(() => expect(screen.getByLabelText("아이디")).toHaveFocus());
   expect(screen.getByLabelText("아이디")).toHaveAttribute("aria-invalid", "true");
   expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-invalid");
+  expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-describedby");
+});
+
+it("신호 결합 API 없이도 요청을 보내고 시간 초과 시 비밀번호를 지운다", async () => {
+  vi.stubGlobal("AbortSignal", {});
+  const request = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+    init.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+  }));
+  vi.stubGlobal("fetch", request);
+  render(<AdminLoginPage brand="서비스" defaultUsername="admin" timeoutMs={10} />);
+  send();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("로그인하지 못했습니다"));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+  expect(screen.getByLabelText("비밀번호")).toHaveValue("");
+});
+
+it("언마운트 뒤 늦게 도착한 어댑터 인증 결과는 이동시키지 않는다", async () => {
+  const move = vi.fn();
+  let finish!: () => void;
+  const auth = vi.fn(async () => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return { ok: true } as const;
+  });
+  const { unmount } = render(<AdminLoginPage brand="서비스" authenticate={auth}
+    defaultUsername="admin" onAuthenticated={move} />);
+  send();
+  await waitFor(() => expect(auth).toHaveBeenCalledOnce());
+  unmount();
+  finish();
+  await auth.mock.results[0]?.value;
+  expect(move).not.toHaveBeenCalled();
 });

@@ -36,6 +36,14 @@ const serverReady = () => false;
 
 const inputClass = "min-h-11 w-full rounded-kt-control border border-kt-control-line bg-kt-surface-page px-3 py-2 text-kt-sm text-kt-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus read-only:bg-kt-surface-subtle";
 
+function fieldError(id: string, message: string | null | undefined,
+  field: keyof LoginCredentials | null | undefined, name: keyof LoginCredentials) {
+  return {
+    "aria-invalid": field === name || undefined,
+    "aria-describedby": message && (!field || field === name) ? `${id}-error` : undefined,
+  };
+}
+
 export function LoginForm({
   onSubmit, nextPath = "/", pending = false, error, invalidField, onClearError,
   defaultUsername = "", usernameLabel = "아이디", brand = "kor travel",
@@ -122,14 +130,13 @@ export function LoginForm({
       <label htmlFor={`${id}-username`} className="text-kt-sm">{usernameLabel}</label>
       <input id={`${id}-username`} data-slot="login-username" defaultValue={defaultUsername} {...usernameField} type="text"
         autoComplete="username" autoCapitalize="none" spellCheck={false} required
-        disabled={!ready} readOnly={busy} aria-invalid={field === "username" || undefined}
-        aria-describedby={message ? `${id}-error` : undefined} className={inputClass} />
+        disabled={!ready} readOnly={busy} {...fieldError(id, message, field, "username")} className={inputClass} />
     </div>
     <div className="space-y-2">
       <label htmlFor={`${id}-password`} className="text-kt-sm">비밀번호</label>
       <input {...passwordField} ref={(element) => { passwordField.ref(element); passwordRef.current = element; }} id={`${id}-password`} data-slot="login-password" type="password"
         autoComplete="current-password" required disabled={!ready} readOnly={busy}
-        aria-invalid={field === "password" || undefined} aria-describedby={message ? `${id}-error` : undefined} className={inputClass} />
+        {...fieldError(id, message, field, "password")} className={inputClass} />
     </div>
     <LoginError id={`${id}-error`} error={message} />
     <button data-slot="login-submit" type="submit" disabled={!ready} aria-disabled={!ready || busy} aria-busy={busy}
@@ -169,14 +176,14 @@ function destination(path: string | undefined) {
 }
 
 async function requestLogin(
-  { credentials, nextPath }: LoginSubmission, timeoutMs: number, signal: AbortSignal,
+  { credentials, nextPath }: LoginSubmission, signal: AbortSignal,
 ): Promise<AdminLoginResult> {
   const response = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...credentials, next: nextPath }),
     redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    signal,
   });
   if (!response.ok) return { ok: false, status: response.status };
   const data: unknown = await response.json();
@@ -209,10 +216,16 @@ export function AdminLoginPage({
     const controller = new AbortController();
     active.current = controller;
     const submission = { credentials, nextPath: destination(nextPath) };
+    const timer = authenticate ? undefined : setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setFailure({ message: getLoginErrorMessage() });
+    }, timeoutMs);
     try {
       const result = authenticate
         ? await authenticate(submission)
-        : await requestLogin(submission, timeoutMs, controller.signal);
+        : await requestLogin(submission, controller.signal);
+      clearTimeout(timer);
       if (controller.signal.aborted) return;
       if (result.ok) {
         await onAuthenticated(destination(result.next ?? submission.nextPath));
@@ -223,6 +236,7 @@ export function AdminLoginPage({
     } catch {
       if (!controller.signal.aborted) setFailure({ message: getLoginErrorMessage() });
     } finally {
+      clearTimeout(timer);
       if (active.current === controller) active.current = null;
     }
   }
