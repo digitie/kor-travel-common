@@ -870,7 +870,7 @@ wheels = [
 
 [[package]]
 name = "kor-travel-common"
-version = "1.2.0"
+version = "1.3.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -900,6 +900,9 @@ grpc-health = [
 ]
 http = [
     { name = "httpx" },
+]
+opening-hours = [
+    { name = "pydantic" },
 ]
 ops = [
     { name = "fastapi" },
@@ -934,6 +937,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'reverse-address'", specifier = ">=0.27,<1" },
     { name = "prometheus-client", marker = "extra == 'prometheus'", specifier = ">=0.20,<1" },
     { name = "protobuf", marker = "extra == 'grpc-health'", specifier = ">=5.29,<7" },
+    { name = "pydantic", marker = "extra == 'opening-hours'", specifier = ">=2.11,<3" },
     { name = "pydantic", marker = "extra == 'ops'", specifier = ">=2.11,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71" },
@@ -942,7 +946,7 @@ requires-dist = [
     { name = "sqlalchemy", marker = "extra == 'reverse-address'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'ops'", specifier = ">=2.0,<3" },
 ]
-provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "ops", "grpc-health", "dev"]
+provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "grpc-health", "dev"]
 
 [[package]]
 name = "mako"
