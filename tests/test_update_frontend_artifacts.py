@@ -94,7 +94,7 @@ class UpdateTests(unittest.TestCase):
         return self.committed
 
     def build(self, workspace="", names=(TOKENS, UI, TOAST), nested=False, change=None, extra=None,
-              target="1.0.1"):
+              target="1.0.1", previous="1.0.0", previous_change=None):
         root = self.consumer / "web"
         self.app = root / workspace
         self.vendor = self.app / "vendor"
@@ -108,7 +108,7 @@ class UpdateTests(unittest.TestCase):
                    "node_modules/other": {"version": "1.0.0", "integrity": "그대로"}}
         self.lock_obj = {"lockfileVersion": 3, "packages": modules}
         sums, sris = [], []
-        for version, source in (("1.0.0", OLD), (target, SOURCE)):
+        for version, source in ((previous, OLD), (target, SOURCE)):
             old = source == OLD
             ledger = {"candidate": version, "sources": {"common": source, "kor-travel-toast": source},
                       "packages": {"other": {"keep": old}}, "custom": old}
@@ -116,6 +116,8 @@ class UpdateTests(unittest.TestCase):
                 meta = {"name": name, "version": version, "dependencies": {"other": "1.0.0"}}
                 if name == UI:
                     meta["peerDependencies"] = {TOKENS: version, "react": "19.3.1"}
+                    if old and previous_change:
+                        previous_change(meta)
                     if not old and change:
                         change(meta)
                 data = bundle(meta, extra if name == UI and not old else None)
@@ -170,6 +172,91 @@ class UpdateTests(unittest.TestCase):
     def chart_peers(meta):
         meta["peerDependencies"].update(echarts="6.1.0", motion="14.13.0")
         meta["peerDependenciesMeta"] = {"echarts": {"optional": True}, "motion": {"optional": True}}
+
+    def test_chart_upgrade_to_120_direct_and_from_110(self):
+        for previous in ("1.0.0", "1.1.0"):
+            with self.subTest(previous=previous):
+                self.build(target="1.2.0", change=self.chart_peers, previous=previous,
+                           previous_change=self.chart_peers if previous == "1.1.0" else None)
+                before = contents(self.consumer)
+                self.assertIn("package-lock.json", self.invoke())
+                self.assertEqual(contents(self.consumer), before)
+                self.invoke("--apply")
+                modules = json.loads(self.lock.read_bytes())["packages"]
+                self.assertEqual(modules.keys(), self.lock_obj["packages"].keys())
+                ui = modules["node_modules/" + UI]
+                self.assertEqual(ui["version"], "1.2.0")
+                self.assertEqual(ui["peerDependencies"], {
+                    TOKENS: "1.2.0", "react": "19.3.1", "echarts": "6.1.0", "motion": "14.13.0",
+                })
+                self.assertEqual(ui["peerDependenciesMeta"], {
+                    "echarts": {"optional": True}, "motion": {"optional": True},
+                })
+                applied = contents(self.consumer)
+                self.assertIn("변경 없음", self.invoke("--apply"))
+                self.assertEqual(contents(self.consumer), applied)
+
+    def test_hoisted_ui_cannot_import_workspace_only_chart_peers(self):
+        for target in ("1.1.0", "1.2.0"):
+            with self.subTest(target=target):
+                self.build("apps/chart", target=target, change=self.chart_peers)
+                args = ("--workspace", "apps/chart")
+                modules = self.lock_obj["packages"]
+                for name, version in (("echarts", "6.1.0"), ("motion", "14.13.0")):
+                    self.pkg["dependencies"][name] = version
+                    modules["apps/chart/node_modules/" + name] = {"version": version}
+                write(self.manifest, self.pkg)
+                write(self.lock, self.lock_obj)
+                self.reject(*args)
+                modules["node_modules/echarts"] = {"version": "6.1.0"}
+                modules["node_modules/node_modules/motion"] = {"version": "14.13.0"}
+                write(self.lock, self.lock_obj)
+                self.reject(*args)
+                del modules["node_modules/node_modules/motion"]
+                modules["node_modules/motion"] = {"version": "14.13.0"}
+                write(self.lock, self.lock_obj)
+                self.invoke(*args, "--apply")
+                self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+                applied = json.loads(self.lock.read_bytes())
+                for field, version in (("echarts", "6.0.0"), ("motion", "14.13.1")):
+                    key = "node_modules/" + field
+                    old = applied["packages"][key]
+                    applied["packages"][key] = {"version": version}
+                    write(self.lock, applied)
+                    self.reject(*args)
+                    applied["packages"][key] = old
+                del applied["packages"]["node_modules/motion"]
+                write(self.lock, applied)
+                self.reject(*args)
+
+    def test_nested_ui_resolves_chart_peers_from_workspace(self):
+        self.build("apps/chart", nested=True, target="1.2.0", change=self.chart_peers)
+        modules = self.lock_obj["packages"]
+        modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+        write(self.lock, self.lock_obj)
+        self.reject("--workspace", "apps/chart")
+        modules["apps/chart/node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke("--workspace", "apps/chart", "--apply")
+        self.assertIn("변경 없음", self.invoke("--workspace", "apps/chart", "--apply"))
+
+    def test_chart_120_rejects_matching_but_unapproved_peer_versions_and_dependency_changes(self):
+        def wrong_version(meta):
+            self.chart_peers(meta)
+            meta["peerDependencies"]["motion"] = "14.13.1"
+
+        def extra_dependency(meta):
+            self.chart_peers(meta)
+            meta["dependencies"]["extra"] = "1.0.0"
+
+        # 이전 tar·lock과 새 tar가 모두 같은 잘못된 버전이어도 거부한다.
+        for previous in ("1.1.0", "1.2.0"):
+            self.build(target="1.2.0", previous=previous, previous_change=wrong_version, change=wrong_version)
+            self.reject()
+        self.build(target="1.2.0", previous="1.1.0", previous_change=self.chart_peers, change=extra_dependency)
+        self.reject()
+        self.build(target="1.2.0", change=extra_dependency)
+        self.reject()
 
     def test_chart_upgrade_without_install_preserves_unrelated_lock_bytes(self):
         self.build(target="1.1.0", change=self.chart_peers)

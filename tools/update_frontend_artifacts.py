@@ -19,6 +19,7 @@ import tempfile
 
 TOKENS, UI, TOAST = ("@kor-travel/" + name for name in ("tokens", "ui", "toast"))
 NAMES = (TOKENS, UI, TOAST)
+CHART_UI_VERSIONS = {"1.1.0", "1.2.0"}
 CHART_PEERS = {"echarts": "6.1.0", "motion": "14.13.0"}
 SHA = r"[0-9a-f]{40}"
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
@@ -177,6 +178,8 @@ def workflow(data: bytes, old: str, new: str, jobs=()) -> bytes:
 def resolve_entry(packages: dict, workspace: str, name: str) -> dict:
     parts = workspace.split("/") if workspace else []
     for depth in range(len(parts), -1, -1):
+        if depth and parts[depth - 1] == "node_modules":
+            continue
         key = "/".join([*parts[:depth], "node_modules", name])
         if key in packages:
             return packages[key]
@@ -191,9 +194,11 @@ def installed_entry(packages: dict, workspace: str, name: str) -> dict:
 
 
 def check_chart_peers(packages: dict, workspace: str, location: str):
-    # 앱과 실제 UI 설치 위치 양쪽에서 보이는 피어를 검사한다. 없으면 설치하지 않는다.
+    # motion만 쓰는 앱도 있다. ECharts가 보이면 차트의 두 정적 import가
+    # 앱 하위 설치에 의존하지 않고 실제 UI 패키지에서 모두 해석돼야 한다.
+    visible = {workspace: set(), location: set()}
     for name, version in CHART_PEERS.items():
-        for base in {workspace, location}:
+        for base in visible:
             try:
                 peer = resolve_entry(packages, base, name)
             except ValueError:
@@ -203,11 +208,14 @@ def check_chart_peers(packages: dict, workspace: str, location: str):
                 continue
             require(not peer.get("link") and peer.get("name", name) == name
                     and peer.get("version") == version, f"UI 선택 피어 {name} 설치 불일치")
+            visible[base].add(name)
+    if "echarts" in visible[workspace] | visible[location]:
+        require(visible[location] == CHART_PEERS.keys(), "UI 설치 위치에서 차트 피어를 모두 찾을 수 없습니다")
 
 
 def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict) -> bool:
-    # UI 1.0.0 → 1.1.0에서만 두 선택 피어의 추가를 허용한다.
-    migrate = name == UI and before["version"] == "1.0.0" and after["version"] == "1.1.0"
+    # UI 1.0.0에서 검증한 차트 버전으로 이동할 때만 두 선택 피어를 추가한다.
+    migrate = name == UI and before["version"] == "1.0.0" and after["version"] in CHART_UI_VERSIONS
     if migrate:
         require("peerDependenciesMeta" not in before and "peerDependenciesMeta" not in entry,
                 "기존 UI 선택 피어 메타데이터 불일치")
@@ -229,9 +237,11 @@ def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new
         expected[TOKENS] = record(new, TOKENS)["version"]
     if migrate:
         require(not CHART_PEERS.keys() & peers.keys(), "기존 UI에 차트 피어가 이미 있습니다")
-    if name == UI and after["version"] == "1.1.0":
+    if name == UI and after["version"] in CHART_UI_VERSIONS:
         # 재실행에서도 숫자 1을 JSON true로 인정하지 않는다.
         for source in ((after,) if migrate else (before, entry, after)):
+            require(all(source.get("peerDependencies", {}).get(key) == version
+                        for key, version in CHART_PEERS.items()), "UI 차트 피어 버전 불일치")
             meta = source.get("peerDependenciesMeta", {})
             require(isinstance(meta, dict) and meta.keys() == CHART_PEERS.keys()
                     and all(isinstance(v, dict) and list(v) == ["optional"] and v["optional"] is True
@@ -577,7 +587,7 @@ def plan(args) -> dict:
         before = metadata(previous, name, current)
         data, after = verified[name]
         migrate = compatible(name, entry, before, after, old, canonical)
-        if name == UI and after["version"] == "1.1.0":
+        if name == UI and after["version"] in CHART_UI_VERSIONS:
             location = next(key for key, value in packages.items() if value is entry)
             check_chart_peers(packages, workspace, location)
             if migrate:

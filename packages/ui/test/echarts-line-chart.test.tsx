@@ -170,3 +170,18 @@ it("앱이 지정한 시간축과 사용자 계열을 그대로 전달한다", (
 it("점의 위치에서 계열 색상과 투명도를 함께 보간한다", () => {
   expect(sampleGradient(["rgb(0,0,0)", "rgba(100,200,50,0.5)"], 0.5)).toBe("rgba(50, 100, 25, 0.750)");
 });
+
+it("본 차트와 미리보기에서 잘못된 관측값은 0과 구분해 비워 둔다", () => {
+  const rows = [0, "0", " -3.5 ", null, "", " ", "bad", NaN, Infinity, "-Infinity", false]
+    .map((value, index) => ({ day: String(index), value }));
+  render(
+    <Chart data={rows} config={config} animation={false}>
+      <Chart.XAxis dataKey="day" />
+      <Chart.Line dataKey="value" />
+      <Chart.Brush height={42} />
+    </Chart>,
+  );
+  const expected = [0, 0, -3.5, null, null, null, null, null, null, null, null];
+  expect(option().series[0].data).toEqual(expected);
+  expect(option().series[1].data).toEqual(expected);
+});
