@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-330](tasks/T-330-shared-defaults.md) | DONE | P1 | 여섯 소비자의 운영 공통 코드 전환 (2026-12-15, PR #178) | T-324 |
 | [T-420](tasks/T-420-pinvi-license-l6.md) | DONE | P0 | pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) (2026-12-14, PR #178) | T-020 |
 | [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | DONE | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 (2026-12-14, PR #178) | T-320 |
 | [T-329](tasks/T-329-ops-log-console.md) | DONE | P3 | 로그 검색과 상세 조회 (2026-12-14, PR #178) | T-328 |

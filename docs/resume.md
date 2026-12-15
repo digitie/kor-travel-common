@@ -1,3 +1,7 @@
+## 2026-12-15 — [T-330](tasks/T-330-shared-defaults.md) 완료
+
+[발행 절차](runbooks/release.md)에 따라 #178의 최종 검토와 CI, 병합을 확인한 뒤 네 패키지를 발행한다. 공개 파일을 다시 받아 해시와 바이트를 확인한 뒤 #178에 적용 방법을 안내한다. 외부 프록시의 중복 쿠키 속성은 별도 인계했다. [검증 기록](evidence/releases/ops-console-1.0-checks.md)
+
 ## 2026-12-14 — 공용 코드 연결 전 라이선스 정렬
 
 [Pinvi #895](https://github.com/digitie/pinvi/pull/895) 병합본 `7a602c338a413d186b86e4389e6ae0fdfdddb514`에서 [T-020](tasks/T-020-pinvi-license-l6.md)의 결정을 확인했다. [T-420](tasks/T-420-pinvi-license-l6.md)에 실행 결과를, [T-021](tasks/T-021-ktc-ktdm-license-l8.md)에 Concierge #332와 Docker Manager #715의 병합본과 CI 결과를 남겼다. 세 저장소는 GPL-3.0-or-later를 기본으로 적용하며 기존 허가와 외부 자료의 조건을 보존한다.

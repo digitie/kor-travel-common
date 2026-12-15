@@ -1,3 +1,7 @@
+## 2026-12-15 — [T-330](tasks/T-330-shared-defaults.md) 완료
+
+여섯 앱의 적용과 Manager 두 호스트 전환을 마쳤다. Map의 422 설명을 고정 계약에 맞추고 운영 응답을 대조했다. 사용자 역할별 검사와 프록시 예외, 일정 복원 결과를 기록했다. [검증 기록](evidence/releases/ops-console-1.0-checks.md)
+
 ## 2026-12-15 — Common #195 종료 처리와 소비자 대조
 
 [최종 후보 검증](evidence/releases/ops-console-1.0-checks.md)에 여섯 앱의 호출 경로와 기능별 적용 범위를 기록했다. 두 검토자가 Python과 UI의 제작 커밋, 공유 vendor와 정책 참조를 대조했다. Concierge의 소유자 역할 회수 뒤 같은 요청 키 재제출과 조회·복구를 추가 확인했다. 신규 발행 전까지는 #178의 제작본을 검증에만 사용한다.
