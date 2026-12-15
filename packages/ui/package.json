@@ -10,6 +10,7 @@
   ],
   "files": [
     "dist",
+    "ai-search.css",
     "dagster.css",
     "ops-log-console.css",
     "ops-call-explorer.css",
@@ -23,6 +24,15 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./ai-search-settings": {
+      "types": "./dist/ai-search-settings.d.ts",
+      "import": "./dist/ai-search-settings.js"
+    },
+    "./ai-search": {
+      "types": "./dist/ai-search.d.ts",
+      "import": "./dist/ai-search.js"
+    },
+    "./ai-search.css": "./ai-search.css",
     "./map-controls": {
       "types": "./dist/map-controls.d.ts",
       "import": "./dist/map-controls.js"

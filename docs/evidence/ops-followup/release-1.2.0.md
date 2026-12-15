@@ -10,6 +10,7 @@ UI·tokens·toast 1.1.0과 운영 공용화 후속 1·2·5의 변경을 함께 �
 - [Weather·Transport의 주소 갱신과 검색](admin-206.md) (#206)
 - [관리자 메뉴, 서비스명과 로그아웃](admin-207.md) (#207)
 - [실행별 보류와 재시도](bridge-retry.md) (#208)
+- [AI 검색과 모델 설정](ai-search.md) (#209)
 
 ### 적용 순서
 
