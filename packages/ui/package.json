@@ -28,6 +28,10 @@
       "import": "./dist/map-controls.js"
     },
     "./map-controls.css": "./map-controls.css",
+    "./map-markers": {
+      "types": "./dist/map-markers.d.ts",
+      "import": "./dist/map-markers.js"
+    },
     "./dagster-operations": {
       "types": "./dist/dagster-operations.d.ts",
       "import": "./dist/dagster-operations.js"
