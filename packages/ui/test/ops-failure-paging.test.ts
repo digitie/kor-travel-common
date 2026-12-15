@@ -65,3 +65,20 @@ it("취소 건을 제외해 빈 쪽도 서버 커서로 넘기고 필터가 바�
   expect(first).toBeDisabled();
   expect(next).toBeEnabled();
 });
+
+it("기본 선택지 이외의 초기 크기도 실제 조회와 일치하고 변경 후 다시 고를 수 있다", () => {
+  function Inbox() {
+    const { cursor, ...paging } = useOpsFailurePaging({ initialPageSize: 25 });
+    const page = { page_size: paging.pageSize, next_cursor: cursor === null ? "다음쪽" : null };
+    return createElement(FailureInbox, {
+      ...paging, items: [], meta: { duration_ms: 1, request_id: "r1", page },
+    });
+  }
+  render(createElement(Inbox));
+  const select = screen.getByLabelText("쪽 크기");
+  expect(select).toHaveValue("25");
+  fireEvent.change(select, { target: { value: "100" } });
+  expect(select).toHaveValue("100");
+  fireEvent.change(select, { target: { value: "25" } });
+  expect(select).toHaveValue("25");
+});
