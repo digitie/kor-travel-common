@@ -107,6 +107,8 @@
 | PV-107 | `packages/ui/src/echarts-line-options.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.tsx` | GPL-3.0-or-later AND MIT | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-108 | `packages/ui/src/echarts-tooltip.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/ui/echarts-tooltip.tsx` | GPL-3.0-or-later AND MIT | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-109 | `packages/ui/test/echarts-line-chart.test.tsx` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.test.ts` | GPL-3.0-or-later | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
+| PV-110 | `packages/ui/src/address-refresh-browser-test.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts, address-refresh-native-retry.spec.ts` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
+| PV-111 | `packages/ui/src/address-refresh-delay.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
 
 ### 2026-09-07 출처 대조 정정
 

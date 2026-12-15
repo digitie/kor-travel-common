@@ -289,6 +289,14 @@
     "./echarts-line-chart": {
       "types": "./dist/echarts-line-chart.d.ts",
       "import": "./dist/echarts-line-chart.js"
+    },
+    "./address-refresh-browser-test": {
+      "types": "./dist/address-refresh-browser-test.d.ts",
+      "default": "./dist/address-refresh-browser-test.js"
+    },
+    "./address-refresh-delay": {
+      "types": "./dist/address-refresh-delay.d.ts",
+      "default": "./dist/address-refresh-delay.js"
     }
   },
   "dependencies": {
