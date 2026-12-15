@@ -410,6 +410,12 @@ export function buildTooltipOption(ctx: OptionBuildContext): TooltipComponentOpt
   };
 }
 
+function observation(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 // 미리보기는 원래 범위를 유지하고 첫 번째 축만 확대한다.
 export function buildBrushOption(
   ctx: OptionBuildContext,
@@ -455,7 +461,7 @@ export function buildBrushOption(
       type: "line",
       xAxisIndex: 1,
       yAxisIndex: 1,
-      data: data.map((row) => (row[key] == null ? null : Number(row[key]) || 0)),
+      data: data.map((row) => observation(row[key])),
       smooth: curve.smooth,
       step: curve.step,
       connectNulls: line.connectNulls,
@@ -547,7 +553,7 @@ export function buildLineSeries(ctx: OptionBuildContext): LineSeriesOption[] {
     const restingVisible = line.dotVariant !== "none";
     const dotOpacity = opacity.dot;
 
-    const values = data.map((row) => (row[key] == null ? null : Number(row[key]) || 0));
+    const values = data.map((row) => observation(row[key]));
     const n = values.length;
     // 포인터까지 선을 드러낼 때는 점선 꼬리와 광택을 덧그리지 않는다.
     const reveal = enableHoverReveal;
