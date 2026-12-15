@@ -48,6 +48,7 @@ export type FailureInboxProps = OpsScreenStateProps & {
   onFirst: () => void;
   onNext: (cursor: string) => void;
   pageSize?: number;
+  pageSizes?: readonly number[];
   onPageSize?: (size: number) => void;
   links?: FailureInboxLinks;
   actions?: OpsActionHandlers;
@@ -139,7 +140,7 @@ function Delivery({ item }: { item: OpsFailureSignature }) {
 }
 
 export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SOURCES,
-  items, meta, filters, onFiltersChange, hasPrev, onFirst, onNext, pageSize, onPageSize, links, actions,
+  items, meta, filters, onFiltersChange, hasPrev, onFirst, onNext, pageSize, pageSizes, onPageSize, links, actions,
   jobLabel = identityLabel, height, loading, error, onRetry, className,
 }: FailureInboxProps) {
   const registry = useOpsStatusRegistry();
@@ -237,7 +238,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
             rowProps={(item) => ({ "data-state": item.state } as React.ComponentProps<"tr">)}
             emptyMessage={opsEmptyMessage(meta, listSources, "열린 실패가 없습니다.")} />
           <CursorPager hasPrev={hasPrev} nextCursor={meta?.page?.next_cursor} onFirst={onFirst} onNext={onNext}
-            pageSize={pageSize} onPageSize={onPageSize} />
+            pageSize={pageSize} pageSizes={pageSizes} onPageSize={onPageSize} />
         </>
       )}
     </div>

@@ -42,6 +42,8 @@ SYSTEM_INSTRUCTION = f"""공개 웹 검색을 활용해 사용자 요청에 답�
 코드 블록이나 부연 없이 다음 필드만 가진 JSON 객체 하나를 출력하라.
 detailed_research_content는 비어 있지 않은 최대 {_MAX_CONTENT}자의 조사 본문이다.
 gemini_enriched_description은 최대 {_MAX_DESCRIPTION}자의 짧은 설명 또는 null이다.
+구조화된 장소 운영시간을 요청받은 경우에만 opening_hours 객체를 추가할 수 있다.
+확인된 운영시간이 없으면 이 필드를 생략하라. 본문은 그대로 제공하라.
 source_notes는 빈 배열로 남겨라."""
 
 
@@ -56,6 +58,7 @@ class SearchResult:
     detailed_research_content: str
     gemini_enriched_description: str | None
     source_notes: tuple[str, ...]
+    opening_hours: dict[str, object] | None = None
 
 
 def model_options(
@@ -142,6 +145,26 @@ def _sources(citations: object, limit: int) -> tuple[str, ...]:
     return tuple(sources)
 
 
+def _optional_hours(value: object) -> dict[str, object] | None:
+    """조사 본문을 독립적으로 보존하고 요청한 시간 구간만 전달한다."""
+    if not isinstance(value, dict) or not value.get("timezone"):
+        return None
+    if not (value.get("periods") or value.get("special_days")):
+        return None
+    # 웹 검색만 사용하는 설치에는 영업시간 의존성이 없을 수 있다.
+    try:
+        from ..opening_hours import OpeningHours
+    except ImportError:
+        return None
+    if value.keys() - {"timezone", "periods", "special_days", "partial"}:
+        return None
+    try:
+        hours = OpeningHours.model_validate(value)
+    except (ValueError, OverflowError):
+        return None
+    return hours.model_dump(mode="json", exclude_unset=True)
+
+
 def parse_result(payload: str, citations: tuple[str, ...], max_sources: int) -> SearchResult:
     """JSON 본문 또는 일반 문장을 받되 깨진 JSON을 본문으로 노출하지 않는다."""
     if not isinstance(payload, str) or len(payload) > _MAX_JSON:
@@ -169,4 +192,4 @@ def parse_result(payload: str, citations: tuple[str, ...], max_sources: int) -> 
         description = _text(data.get("gemini_enriched_description"), _MAX_DESCRIPTION)
     except SearchError:
         description = None
-    return SearchResult(detail, description, sources)
+    return SearchResult(detail, description, sources, _optional_hours(data.get("opening_hours")))

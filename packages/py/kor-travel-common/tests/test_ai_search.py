@@ -269,3 +269,38 @@ def test_search_through_mock_http_ignores_model_notes(model, with_citations):
     result = run(model=model, transport=httpx.MockTransport(respond))
     assert result == SearchResult("조사 결과", None, (_SOURCE,) if with_citations else ())
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("model", ["gpt-6-luna", "claude-haiku-5-5"])
+def test_optional_opening_hours_preserve_overnight_and_exceptions(fetch, model):
+    hours = {
+        "timezone": "Asia/Seoul",
+        "periods": [{"open": {"day": 5, "time": "2000"}, "close": {"day": 6, "time": "0200"}}],
+        "special_days": [{"date": "2026-12-25", "is_closed": True}],
+    }
+    fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
+    assert run(model=model) == SearchResult("조사 결과", None, (), hours)
+
+
+@pytest.mark.parametrize("hours", [
+    None, {}, [], "휴무", {"timezone": "Asia/Seoul", "periods": []},
+    {"timezone": "Asia/Seoul", "periods": [{"open": {"day": 2, "time": "2560"}}]},
+    {"timezone": "Asia/Seoul", "source_text": _KEY,
+     "periods": [{"open": {"day": 0, "time": "0000"}}]},
+])
+def test_bad_or_empty_hours_do_not_suppress_the_answer(fetch, hours):
+    fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
+    assert run() == SearchResult("조사 결과", None, ())
+
+
+def test_secret_in_optional_hours_is_not_returned(fetch):
+    hours = {"timezone": "Asia/Seoul", "periods": [{"open": {"day": 0, "time": "0000"}}]}
+    fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
+    assert run(api_key=hours["timezone"].split("/")[-1]) == SearchResult("조사 결과", None, ())
+
+
+@pytest.mark.parametrize("zone", ["X" * 300, "a/" * 1100 + "b", "../Europe/Paris", "Asia//Seoul"])
+def test_malformed_optional_zone_does_not_discard_body(fetch, zone):
+    hours = {"timezone": zone, "periods": [{"open": {"day": 0, "time": "0000"}}]}
+    fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
+    assert run() == SearchResult("조사 결과", None, ())

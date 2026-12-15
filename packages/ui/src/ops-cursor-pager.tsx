@@ -11,7 +11,7 @@ import { cn } from "./utils.js";
 
 export const OPS_DEFAULT_PAGE_SIZE = 50;
 export const OPS_MAX_PAGE_SIZE = 200;
-const DEFAULT_PAGE_SIZES = [20, 50, 100, 200] as const;
+export const DEFAULT_PAGE_SIZES = [20, 50, 100, 200] as const;
 
 export type CursorPagerProps = {
   /** 첫 쪽이 아닌가(처음으로 돌아갈 수 있는가). */

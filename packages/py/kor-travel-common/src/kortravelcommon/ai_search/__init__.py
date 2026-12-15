@@ -2,6 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """사용자가 선택한 모델로 한 번만 웹 검색을 요청한다."""
 
+import json
+from dataclasses import replace
+
 import httpx
 
 from . import providers
@@ -31,6 +34,8 @@ async def search(
         pass
     else:
         result = parse_result(payload, citations, max_sources)
+        if result.opening_hours and api_key in json.dumps(result.opening_hours, ensure_ascii=False):
+            result = replace(result, opening_hours=None)
         # JSON 이스케이프를 푼 뒤에도 인증 정보가 본문에 노출되지 않아야 한다.
         if api_key not in result.detailed_research_content and api_key not in (
             result.gemini_enriched_description or ""
