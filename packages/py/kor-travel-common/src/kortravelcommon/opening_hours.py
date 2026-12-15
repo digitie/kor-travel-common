@@ -312,6 +312,12 @@ def _day(
                     possible = groups.span(candidate)
                     if possible:
                         uncertain_until = max(uncertain_until, possible[1] - _DAY)
+                    elif candidate != "sunday" and (
+                        getattr(groups, f"{candidate}_open") is not None
+                        or getattr(groups, f"{candidate}_close") is not None
+                    ):
+                        # 일부만 제공된 전날 일정은 야간 영업 가능성을 배제하지 않는다.
+                        uncertain_until = _DAY
             if pair and pair[1] > shift:
                 spans.append((pair[0] - shift, pair[1] - shift))
             continue
