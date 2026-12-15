@@ -104,6 +104,14 @@
       "types": "./dist/separator.d.ts",
       "import": "./dist/separator.js"
     },
+    "./address-refresh": {
+      "types": "./dist/address-refresh.d.ts",
+      "import": "./dist/address-refresh.js"
+    },
+    "./admin-feedback": {
+      "types": "./dist/admin-feedback.d.ts",
+      "import": "./dist/admin-feedback.js"
+    },
     "./alert": {
       "types": "./dist/alert.d.ts",
       "import": "./dist/alert.js"

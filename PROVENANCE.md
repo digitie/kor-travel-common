@@ -109,6 +109,8 @@
 | PV-109 | `packages/ui/test/echarts-line-chart.test.tsx` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.test.ts` | GPL-3.0-or-later | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-110 | `packages/ui/src/address-refresh-browser-test.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
 | PV-111 | `packages/ui/src/address-refresh-delay.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
+| PV-118 | `packages/ui/src/address-refresh.tsx` | kor-travel-weather | `ab6a2b21010b8e443e5d5e6f12f1fc9f7fc83204` | `packages/kor-travel-weather-admin/frontend/components/address-refresh.tsx` | GPL-3.0-or-later | 응답 확인과 조회 취소, 수동 예약 및 최근 결과 표를 공유한다(2026-12-15) | [검증](docs/evidence/ops-followup/admin-206.md) |
+| PV-117 | `packages/ui/src/admin-feedback.tsx` | kor-travel-weather | `ab6a2b21010b8e443e5d5e6f12f1fc9f7fc83204` | `packages/kor-travel-weather-admin/frontend/components/ui/button.tsx` | GPL-3.0-or-later | 관리자 버튼 표현·링크 클래스·알림을 합치고 로딩 차단은 공용 버튼에 위임했다(2026-12-15) | [회귀 시험](packages/ui/test/admin-feedback.test.tsx) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -167,3 +169,10 @@ Concierge의 저작권과 허가문은 [Python 배포 고지](packages/py/kor-tr
 ### 2026-12-15 주소 갱신 시험의 추가 원천
 
 PV-110에는 같은 Weather 커밋의 `packages/kor-travel-weather-admin/frontend/e2e/address-refresh-native-retry.spec.ts`에서 동일 예약을 확인하는 검사도 포함한다.
+
+PV-117은 같은 Weather 커밋·디렉터리의 `button-variants.ts`와 `alert.tsx`도 함께 이식했다(GPL-3.0-or-later).
+대조한 Transport 원본은 `kor-travel-transport@1c52b06a44c97ff1a095e17a637d152e739bc723`의
+`packages/kor-travel-transport-admin/frontend/components/ui/` 아래 같은 세 파일이다(저장소 LICENSE는 GPL-3.0 원문).
+버튼과 알림은 동일하며 링크 클래스는 설명·서식만 다르다. 기존 shadcn/ui 기본 부품은 수정 없이 호출한다.
+
+PV-118의 추가 원천은 Transport `1c52b06a44c97ff1a095e17a637d152e739bc723`의 `packages/kor-travel-transport-admin/frontend/components/address-refresh.tsx`다. 같은 커밋의 `transport-map.tsx`와 PV-118의 Weather 커밋의 `weather-map.tsx`에서 지도 검색 및 출처 선택 구성을 대조했다. Transport는 저장소의 GPL-3.0 원문을 따르고 Weather는 GPL-3.0-or-later다.
