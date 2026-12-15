@@ -30,7 +30,10 @@ async def run_purge_jobs(
     """원장부터 순서대로 지운다. 표별 실패는 별도로 반환하고 취소는 전파한다."""
     totals: dict[str, int] = {}
     failures: list[str] = []
-    for name, run in (ledger, *jobs):
+    ordered = (ledger, *jobs)
+    if len({name for name, _ in ordered}) != len(ordered):
+        raise ValueError("duplicate purge job")
+    for name, run in ordered:
         try:
             totals[name] = await run()
         except Exception:

@@ -10,4 +10,6 @@
 
 ### 검증
 
-Ubuntu 26.04 WSL ext4, Python 3.12에서 `tests/ops/test_ops_followup.py` 47건과 변경 파일 Ruff 검사를 통과했다. 실제 DB의 삭제는 실행하지 않았다.
+Ubuntu 26.04 WSL ext4, Python 3.12에서 `tests/ops/test_ops_followup.py` 50건과 변경 파일 Ruff 검사를 통과했다. 실제 DB의 삭제는 실행하지 않았다.
+
+독립 리뷰 두 건에서 문자열 필터의 부분 일치와 삭제 작업명 중복을 재현했다. 문자열 단독 입력은 거부하고 중복 이름은 첫 삭제 전에 검사한다.

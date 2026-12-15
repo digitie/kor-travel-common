@@ -130,3 +130,16 @@ def test_loop_retry_and_cancel():
 def test_no_busy_loop(interval):
     with pytest.raises(ValueError):
         asyncio.run(wait_and_purge(asyncio.Event(), interval, AsyncMock(), pytest.fail))
+
+
+@pytest.mark.parametrize("levels,steps", [("INFO", ["load"]), (["INFO"], "download")])
+def test_filters_do_not_match_substrings(levels, steps):
+    with pytest.raises(TypeError):
+        matches_event(level="INFO", allowed_levels=levels, step="load", steps=steps)
+
+
+def test_duplicate_name_rejected_before_first_delete():
+    run = AsyncMock()
+    with pytest.raises(ValueError, match="duplicate purge job"):
+        asyncio.run(run_purge_jobs(("ledger", run), [("other", run), ("ledger", run)]))
+    run.assert_not_called()

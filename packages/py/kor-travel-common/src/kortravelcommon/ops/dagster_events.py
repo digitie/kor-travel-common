@@ -28,6 +28,8 @@ def matches_event(
     failed: bool = False,
 ) -> bool:
     """등급·단계의 교집합 안에서만 실패 이벤트를 추가로 허용한다."""
+    if isinstance(allowed_levels, (str, bytes)) or isinstance(steps, (str, bytes)):
+        raise TypeError("expected a collection of exact names")
     if level not in allowed_levels:
         return False
     if steps and (not isinstance(step, str) or step not in steps):
