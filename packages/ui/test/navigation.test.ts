@@ -30,7 +30,7 @@ describe("안전한 경로", () => {
 });
 
 it("로그인 상태 코드를 한국어 문구로 매핑한다", () => {
-  expect(getLoginErrorMessage(503)).toContain("설정");
+  expect(getLoginErrorMessage(503)).toContain("서비스");
   expect(getLoginErrorMessage(429)).toContain("시도가 너무 많습니다");
   expect(getLoginErrorMessage(403)).toContain("허용되지 않은 요청");
   expect(getLoginErrorMessage(401)).toContain("비밀번호");
