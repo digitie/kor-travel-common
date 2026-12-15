@@ -120,3 +120,21 @@ test("같은 패키지의 다른 심벌과 별칭은 필수 컴포넌트를 대�
   `);
   assert.equal(checkAdminSources(options).length, 3);
 });
+
+test("관리자 로그인 페이지의 값 가져오기만 공용 폼으로 인정한다", t => {
+  const options = fixture(t);
+  const file = join(options.roots[0], "admin.tsx");
+  for (const path of ["@kor-travel/ui/login-form", "@kor-travel/ui"]) {
+    const login = admin.replace("LoginForm", "AdminLoginPage").replace("@kor-travel/ui/login-form", path);
+    writeFileSync(file, login);
+    assert.deepEqual(checkAdminSources(options), []);
+    for (const invalid of [
+      login.replace("AdminLoginPage as", "type AdminLoginPage as"),
+      login.replace("AdminLoginPage as", "FakeLogin as"),
+      login.replace(path + '"', "@other/ui" + '"'),
+    ]) {
+      writeFileSync(file, invalid);
+      assert.deepEqual(checkAdminSources(options), ["필수 공통 소비 또는 폼/상태 사용 누락: @kor-travel/ui/login-form"]);
+    }
+  }
+});
