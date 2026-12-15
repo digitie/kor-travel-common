@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from ..dagster_run_scope import matches_run
+from ..dagster_run_scope import matches_run, matches_run_events
 from .dagster_bridge import DagsterUnavailable
 from .failure_store import FailureObservation
 from .redaction import redact_text
@@ -144,6 +144,8 @@ async def observe_terminal_run(
         page = result.get("eventConnection")
         if not isinstance(page, dict) or not isinstance(page.get("events"), list):
             raise DagsterUnavailable("BAD_TERMINAL_EVENTS")
+        if expected_repository is not None and not matches_run_events(page["events"], run.run_id):
+            raise TerminalRunScopeMismatch("BAD_TERMINAL_EVENT_SCOPE")
         for event in page["events"]:
             if not isinstance(event, dict) or event.get("runId", run.run_id) != run.run_id:
                 continue

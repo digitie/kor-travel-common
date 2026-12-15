@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from ..backoff import bridge_backoff
-from ..dagster_run_scope import matches_run
+from ..dagster_run_scope import matches_run, matches_run_events
 from .events import LedgerConfig, emit_events
 from .models import to_kst_iso
 
@@ -580,6 +580,10 @@ class DagsterBridge:
                 if conn.get("__typename") == "RunNotFoundError":
                     break
                 raise DagsterUnavailable(str(conn.get("__typename") or "NO_RESULT"))
+            if self._repositories is not None and not matches_run_events(
+                conn.get("events"), run_id
+            ):
+                raise DeferBridgeRun
             batch = [
                 e for e in conn.get("events") or []
                 if isinstance(e, dict) and e.get("runId", run_id) == run_id

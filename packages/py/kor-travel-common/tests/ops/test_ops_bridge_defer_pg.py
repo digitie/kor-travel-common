@@ -28,11 +28,14 @@ class _RunPages(FakeDagster):
         # 첫 쪽에서 읽은 실패 이벤트도 두 번째 쪽에서 소유권이 어긋나면 보류해야 한다.
         if (self.defer_logs and operation == "KtOpsRunEvents"
                 and variables["runId"] == "retry" and variables["afterCursor"] == _cursor(2)):
-            raise DeferBridgeRun
+            if self.defer_logs == "logs":
+                raise DeferBridgeRun
+            bad = {"runId": "foreign"} if self.defer_logs == "foreign" else {}
+            page["logsForRun"]["events"].append(bad)
         return page
 
 
-@pytest.mark.parametrize("defer_at", ["logs", "prepare"])
+@pytest.mark.parametrize("defer_at", ["logs", "prepare", "foreign", "missing"])
 @pytest.mark.parametrize("stored", [False, True], ids=["new", "resuming"])
 async def test_defer_only_unverified_run_and_recover_once(admin_engine, defer_at, stored):
     fake = _RunPages()
@@ -43,7 +46,7 @@ async def test_defer_only_unverified_run_and_recover_once(admin_engine, defer_at
     fake.add_event("retry", "STEP_FAILURE", "parse", 2000)
     fake.add_event("retry", "ENGINE_EVENT", None, 2100)
     fake.add_event("good", "STEP_FAILURE", "send", 3000)
-    fake.defer_logs = defer_at == "logs"
+    fake.defer_logs = defer_at if defer_at != "prepare" else False
     defer_prepare = defer_at == "prepare"
     prepared: list[tuple[str, str | None]] = []
     finished: list[str] = []
