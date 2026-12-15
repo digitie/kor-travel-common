@@ -3,7 +3,7 @@
 // Origin: kor-travel-weather@e88ec2b3a8c6af4dd3398814941268229d19d0ef packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts (GPL-3.0-or-later)
 // Derived-From: address-refresh.spec.ts, address-refresh-native-retry.spec.ts
 // Modified: 2026-12-15 — 로그인·격리 서버 준비를 앱에 두고 상태 순서와 동일 예약 검사를 공유한다.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 export { createAddressRefreshDelayHandler } from "./address-refresh-delay.js";
 
@@ -73,11 +73,19 @@ const fixture = {
 };
 
 /** 상태 응답 모의와 로컬 BFF를 통한 예약 검사를 등록한다. 지연 재시도는 별도 명세에서만 실행한다. */
-export function registerAddressRefreshTests({ base, login: signIn, resetQueue }: AddressRefreshFixture) {
+export function registerAddressRefreshTests(
+  { base, login: signIn, resetQueue }: AddressRefreshFixture,
+  // 호출 위치가 소비자 명세 안에 있어야 파일명으로 지정한 시험도 발견된다.
+  register: (title: string, run: (args: { page: Page; browser: Browser }) => Promise<void>) => void,
+) {
   const origin = new URL(base).origin;
   const endpoint = origin + "/api/address-refresh";
   test.use({ serviceWorkers: "block" });
   test.beforeEach(async ({ page, baseURL }) => guardFixture(page, base, baseURL));
+  test.afterEach(async ({ context }) => {
+    // 정적 파일 요청이 진행 중이면 응답을 반환한 뒤 컨텍스트를 닫는다.
+    await context.unrouteAll({ behavior: "wait" });
+  });
   async function login(page: Page) {
     await signIn(page);
     checkPage(page, origin);
@@ -86,7 +94,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
   for (const viewport of viewports) {
     test.describe("주소 갱신 " + viewport.width + "px", () => {
       test.use({ viewport });
-      test("실제 로그인·상태 API·파생 주소를 표시하고 화면 전체가 넘치지 않는다", async ({ page }) => {
+      register("실제 로그인·상태 API·파생 주소를 표시하고 화면 전체가 넘치지 않는다", async ({ page }) => {
         await login(page);
         const panel = page.getByRole("region", { name: "주소 갱신", exact: true });
         await expect(panel.getByText("서울특별시 중구 세종대로 110", { exact: true })).toBeVisible();
@@ -101,7 +109,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
         }
         await page.screenshot({ path: "test-results/address-refresh-" + viewport.width + ".png", fullPage: true });
       });
-      test("fixture 기존 실패·취소·완료 실행을 새 예약으로 표시하지 않는다", async ({ page }) => {
+      register("fixture 기존 실패·취소·완료 실행을 새 예약으로 표시하지 않는다", async ({ page }) => {
         let status = "FAILURE";
         await page.route(endpoint, route => route.fulfill({
           status: route.request().method() === "POST" ? 202 : 200,
@@ -125,7 +133,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
         await expect(panel.getByText(/^실행을 예약했습니다/)).toHaveCount(0);
         await expect(panel.getByRole("link", { name: "실행 기록 보기 ↗" })).toBeVisible();
       });
-      test("늦은 상태 조회 성공이 수동 실행 실패를 지우지 않는다", async ({ page }) => {
+      register("늦은 상태 조회 성공이 수동 실행 실패를 지우지 않는다", async ({ page }) => {
         let gets = 0;
         let entered!: () => void;
         let release!: () => void;
@@ -157,7 +165,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
         await expect(panel.getByText(/전체 2개/)).toBeVisible();
         await expect(panel.getByRole("alert")).toContainText("기존 요청의 실행이 실패했습니다.");
       });
-      test("fixture 실패 주소를 최신으로 표시하지 않고 마지막 정상 값을 보존한다", async ({ page }) => {
+      register("fixture 실패 주소를 최신으로 표시하지 않고 마지막 정상 값을 보존한다", async ({ page }) => {
         await page.route(endpoint, route => route.fulfill({ json: fixture }));
         await login(page);
         const panel = page.getByRole("region", { name: "주소 갱신", exact: true });
@@ -165,7 +173,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
         await expect(panel.getByText(/재확인 필요/)).toBeVisible();
         await expect(panel.getByText(/kakao_failed/)).toBeVisible();
       });
-      test("fixture 키 미설정과 빈 목록에서는 실행을 차단한다", async ({ page }) => {
+      register("fixture 키 미설정과 빈 목록에서는 실행을 차단한다", async ({ page }) => {
         await page.route(endpoint, route => route.fulfill({
           json: { ...fixture, total: 0, due: 0, failed: 0, configured: false, items: [] },
         }));
@@ -173,7 +181,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
         await expect(page.getByRole("button", { name: "전체 주소 수동 갱신" })).toBeDisabled();
         await expect(page.getByText("VWorld 또는 Kakao 서버 키를 설정해야 실행할 수 있습니다.")).toBeVisible();
       });
-      test("fixture 조회 실패 후 상태 새로고침으로 실제 API에 복구한다", async ({ page }) => {
+      register("fixture 조회 실패 후 상태 새로고침으로 실제 API에 복구한다", async ({ page }) => {
         await page.route(endpoint, route => route.fulfill({ status: 503, json: {} }));
         await login(page);
         await expect(page.getByRole("alert").filter({ hasText: "주소 갱신 상태를 읽지 못했습니다." })).toBeVisible();
@@ -184,7 +192,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
     });
   }
 
-  test("격리 Dagster 예약·같은 요청 재조회·중복 실행 차단·CSRF를 확인한다", async ({ page, browser }) => {
+  register("격리 Dagster 예약·같은 요청 재조회·중복 실행 차단·CSRF를 확인한다", async ({ page, browser }) => {
     await resetQueue?.(page);
     const unauth = await browser.newContext();
     try {
@@ -230,7 +238,7 @@ export function registerAddressRefreshTests({ base, login: signIn, resetQueue }:
     for (const viewport of viewports) {
       test.describe("주소 갱신 KST " + timezoneId + " " + viewport.width + "px", () => {
         test.use({ timezoneId, viewport });
-        test("브라우저 시간대와 무관하게 확인·다음 갱신일을 한국 시각으로 표시한다", async ({ page }) => {
+        register("브라우저 시간대와 무관하게 확인·다음 갱신일을 한국 시각으로 표시한다", async ({ page }) => {
           await page.route(endpoint, route => route.fulfill({
             json: {
               ...fixture, last_resolved_at: "2026-01-31T18:30:00Z",
