@@ -491,6 +491,76 @@ class UpdateTests(unittest.TestCase):
                          raw.replace("kor-travel-tokens-1.0.0", "kor-travel-tokens-1.0.1").encode())
         self.assertEqual(len(list(self.vendor.iterdir())), 1)
 
+    def shared_chart_app(self, target="1.2.0", section="dependencies", ui=True):
+        self.build("apps/web", target=target, change=self.chart_peers)
+        root = self.lock.parent
+        shared = root / "apps/chart"
+        shared.mkdir(exist_ok=True)
+        ledger = json.loads(self.ledger.read_bytes())
+        deps = {name: "file:../web/vendor/" + ledger["packages"][name]["filename"]
+                for name in ((TOKENS, UI) if ui else (TOKENS,))}
+        pkg = {section: deps}
+        modules = self.lock_obj["packages"]
+        modules["apps/chart"] = pkg
+        write(shared / "package.json", pkg)
+        for folder in (root, shared):
+            write(folder / "common-artifacts.json", ledger)
+        write(self.lock, self.lock_obj)
+        return modules
+
+    def test_shared_ui_rejects_shadowed_chart_peers_even_on_rerun(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        for target, section in (("1.1.0", "dependencies"), ("1.2.0", "devDependencies")):
+            with self.subTest(target=target, section=section):
+                modules = self.shared_chart_app(target, section)
+                modules["node_modules/echarts"] = {"version": "6.1.0"}
+                modules["node_modules/motion"] = {"version": "14.13.0"}
+                for name, peer in (
+                    ("echarts", {"version": "6.0.0"}),
+                    ("motion", {"version": "14.13.0", "link": True}),
+                    ("motion", {"version": "14.13.0", "name": "alias"}),
+                ):
+                    key = "apps/chart/node_modules/" + name
+                    modules[key] = peer
+                    write(self.lock, self.lock_obj)
+                    self.reject(*args)
+                    del modules[key]
+                modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+                write(self.lock, self.lock_obj)
+                self.invoke(*args, "--apply")
+                self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+                lock = json.loads(self.lock.read_bytes())
+                lock["packages"]["apps/chart/node_modules/echarts"]["version"] = "6.1.1"
+                write(self.lock, lock)
+                self.reject(*args)
+
+    def test_shared_ui_requires_chart_peers_visible_from_hoisted_ui(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        modules = self.shared_chart_app()
+        modules["apps/chart"]["dependencies"].update(echarts="6.1.0", motion="14.13.0")
+        write(self.lock.parent / "apps/chart/package.json", modules["apps/chart"])
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+        modules["apps/chart/node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["node_modules/echarts"] = {"version": "6.1.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke(*args, "--apply")
+        self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+
+    def test_shared_tokens_only_ignores_unrelated_nested_chart(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        modules = self.shared_chart_app(ui=False)
+        modules["apps/chart/node_modules/echarts"] = {"version": "5.0.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke(*args, "--apply")
+        self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+
     def test_shared_workspace_and_all_guard_pairs(self):
         self.build("apps/web")
         root = self.lock.parent
