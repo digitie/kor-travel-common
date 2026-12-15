@@ -57,7 +57,9 @@ describe("관리자 셸 브랜드와 로그아웃", () => {
     expect(link.firstElementChild).toHaveClass("truncate", "text-kt-sm");
     rerender(<AdminBrandLink {...brand} collapsed />);
     expect(screen.getByTestId("brand")).toHaveTextContent("KT");
-    expect(screen.getByRole("link", { name: "운영 홈" })).toHaveAttribute("title", "운영 홈");
+    expect(screen.getByRole("link", { name: "KT — 운영 홈" })).toHaveAttribute("title", "운영 홈");
+    rerender(<AdminBrandLink {...brand} collapsed ariaLabel="KT — 운영 홈" />);
+    expect(screen.getByTestId("brand")).toHaveAccessibleName("KT — 운영 홈");
     rerender(<AdminBrandLink {...brand} collapsed compact={null} />);
     expect(screen.queryByRole("link")).toBeNull();
   });

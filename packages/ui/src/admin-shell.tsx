@@ -143,9 +143,11 @@ export function AdminBrandLink({
 }: AdminBrandLinkProps) {
   if (collapsed && compact == null) return null;
   const Link = linkComponent ?? "a";
+  const shortName = collapsed && typeof compact === "string" ? compact.trim() : "";
+  const label = shortName && !ariaLabel.startsWith(shortName) ? `${shortName} — ${ariaLabel}` : ariaLabel;
   return (
     <Link data-slot="admin-brand-link" data-testid={testId} href={href}
-      aria-label={ariaLabel} title={title ?? (typeof brand === "string" ? brand : ariaLabel)}
+      aria-label={label} title={title ?? (typeof brand === "string" ? brand : ariaLabel)}
       className={cn(
         "inline-flex min-h-11 min-w-11 max-w-full items-center overflow-hidden rounded-kt-control align-middle text-kt-text-primary no-underline transition-colors duration-150 hover:bg-kt-surface-subtle hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:bg-kt-surface-muted motion-reduce:transition-none",
         collapsed ? "justify-center px-1" : "px-2", className,
