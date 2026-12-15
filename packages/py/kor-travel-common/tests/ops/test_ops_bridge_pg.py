@@ -499,13 +499,13 @@ async def test_historical_scope_and_terminal_detail_must_agree(repository):
         {"pipelineRunOrError": detail},
     ])
     bridge, finished, hub, write = _stored_bridge(execute)
+    stats = await bridge.poll_once()
     if repository == "other":
-        with pytest.raises(DagsterUnavailable, match="SCOPE"):
-            await bridge.poll_once()
-        write.assert_not_awaited()
+        assert stats is not None and stats.run_ids == [] and stats.finished == 0
+        write.assert_awaited_once()
+        assert "ops_bridge_state" in str(write.await_args.args[0])
         finished.assert_not_awaited()
     else:
-        stats = await bridge.poll_once()
         assert stats is not None and stats.run_ids == ["old"] and stats.finished == 1
         finished.assert_awaited_once()
         assert finished.await_args.args[1].terminal_details.failure is not None
@@ -565,3 +565,141 @@ async def test_only_verified_stored_run_resumes_without_list_row(ledger):
     finally:
         await bridge.step_down()
         await bridge.leader_engine.dispose()
+
+
+class _TerminalDagster(FakeDagster):
+    mismatch: str | None = None
+
+    async def execute(self, operation, variables):
+        if operation == "KtOpsTerminalRun":
+            run_id = variables["runId"]
+            origin = _ORIGIN if run_id != self.mismatch else _ORIGIN | {"repositoryName": "other"}
+            return {"pipelineRunOrError": {
+                **_SCOPE, "runId": run_id, "repositoryOrigin": origin,
+                "eventConnection": {"events": [], "hasMore": False},
+            }}
+        return await super().execute(operation, variables)
+
+
+def _poll_fixture(fake):
+    hub, finished = Mock(), AsyncMock()
+    bridge = _offline_bridge(
+        fake, hub=hub, on_run_finished=finished, failure_app_prefixes=(), overlap_seconds=0,
+    )
+    bridge.ensure_leader = AsyncMock(return_value=True)
+    bridge.epoch = 1
+    first = ("retry", _LOCATION + ":sync", "STARTED", 1, _cursor(210), False, {"step": {}})
+    known = ("good", _LOCATION + ":sync", "FAILURE", 200, _cursor(212), True, None)
+
+    def reads(after, rows, ids):
+        return (Mock(scalar_one=lambda: after), Mock(all=lambda: rows), Mock(all=lambda: ids))
+
+    bridge.engine.connect.return_value.__aenter__.return_value.execute = AsyncMock(
+        side_effect=[*reads(10, [first], [first]), *reads(10, [first], [first, known])]
+    )
+    write = AsyncMock(return_value=Mock(rowcount=1))
+    bridge.engine.begin.return_value.__aenter__.return_value.execute = write
+    return bridge, finished, hub, write
+
+
+@pytest.mark.anyio
+async def test_terminal_mismatch_isolated_and_retried_from_persisted_cursors():
+    fake = _TerminalDagster()
+    fake.next_id = 211
+    for name, updated in (("retry", 20), ("good", 200)):
+        fake.add_run(name, location=_LOCATION, job="sync", status="FAILURE", t=updated)
+        fake.add_event(name, "STEP_FAILURE", "work", 100)
+    fake.mismatch = "retry"
+    bridge, finished, hub, write = _poll_fixture(fake)
+    stats = await bridge.poll_once()
+    assert stats is not None and stats.run_ids == ["good"]
+    assert stats.run_events == stats.step_events == stats.finished == 1
+    assert [c.args[1].run_id for c in finished.await_args_list] == ["good"]
+    assert [c.args[-1]["run_id"] for c in hub.publish_volatile.call_args_list] == ["good"]
+    fence, emitted, upsert = write.await_args_list
+    assert fence.args[1]["mu"] is None and fence.args[1]["since"] == 10
+    assert [e["key"] for e in emitted.args[1]] == ["good", "good:work"]
+    assert [(r["run_id"], r["status"]) for r in upsert.args[1]] == [("good", "FAILURE")]
+    assert all(key[0] == "good" for key in bridge._recent_lines)
+
+    fake.mismatch = None
+    write.reset_mock()
+    stats = await bridge.poll_once()
+    assert stats is not None and stats.run_ids == ["retry"]
+    assert stats.run_events == stats.step_events == stats.finished == 1
+    assert [c.args[1].run_id for c in finished.await_args_list] == ["good", "retry"]
+    assert [c.args[-1]["run_id"] for c in hub.publish_volatile.call_args_list] == ["good", "retry"]
+    assert [v["afterCursor"] for op, v in fake.calls
+            if op == "KtOpsRunEvents" and v["runId"] == "retry"] == [_cursor(10), _cursor(10)]
+    fence, emitted, upsert, clear_hint = write.await_args_list
+    assert fence.args[1]["mu"] == 200
+    assert [e["key"] for e in emitted.args[1]] == ["retry", "retry:work"]
+    assert upsert.args[1][0]["log_cursor"] == _cursor(211)
+    assert upsert.args[1][0]["status"] == "FAILURE"
+    assert clear_hint.args[1] == [{"run_id": "retry", "hint_json": None}]
+
+
+@pytest.mark.anyio
+async def test_commit_failure_does_not_consume_volatile_lines():
+    fake = _TerminalDagster()
+    fake.next_id = 211
+    fake.add_run("retry", location=_LOCATION, job="sync", status="STARTED", t=20)
+    for _ in range(2):
+        fake.add_event("retry", "STEP_START", "work", 100)
+    bridge, _, hub, _ = _poll_fixture(fake)
+    bridge.engine.begin.return_value.__aexit__.side_effect = [RuntimeError("commit"), False]
+    with pytest.raises(RuntimeError, match="commit"):
+        await bridge.poll_once()
+    hub.publish_volatile.assert_not_called()
+    assert not bridge._recent_lines
+    stats = await bridge.poll_once()
+    assert stats is not None and stats.run_ids == ["retry"]
+    hub.publish_volatile.assert_called_once()
+    assert len(bridge._recent_lines) == 1
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_new_terminal_mismatch_retried_after_newer_successful_commit(admin_engine):
+    from opspg import _exec_all, drop_ledger, make_ledger
+
+    from kortravelcommon.ops.failure_store import failure_store_upgrade_sql
+
+    ledger = await make_ledger(admin_engine, maintenance=False)
+    fake = _TerminalDagster()
+    # 생성 역순으로 보류 대상부터 읽는다. 첫 관측이므로 재시도할 기존 원장 행도 없다.
+    for name, updated in (("good", 200), ("retry", 20)):
+        fake.add_run(name, location=_LOCATION, job="sync", status="FAILURE", t=updated)
+        fake.add_event(name, "STEP_FAILURE", "work", 100)
+    fake.mismatch = "retry"
+    hub, finished = Mock(), AsyncMock()
+    bridge = _bridge(
+        ledger, fake, hub=hub, on_run_finished=finished, failure_app_prefixes=(),
+        repositories={_LOCATION: "__repo__"}, overlap_seconds=0,
+    )
+    state = ledger.cfg.q("ops_bridge_state")
+    table = ledger.cfg.q("ops_bridge_run")
+    try:
+        await _exec_all(ledger.admin, failure_store_upgrade_sql(ledger.cfg), role=ledger.owner)
+        async with ledger.app.begin() as db:
+            await db.execute(text(f"UPDATE {state} SET runs_updated_after = 10"))
+        for expected, cutoff in [(["good"], 10), (["good", "retry"], 200)]:
+            stats = await bridge.poll_once()
+            assert stats is not None and stats.run_ids == [expected[-1]]
+            assert [c.args[1].run_id for c in finished.await_args_list] == expected
+            assert [c.args[-1]["run_id"] for c in hub.publish_volatile.call_args_list] == expected
+            assert [e[2] for e in await _events(ledger, "dagster.run")] == expected
+            assert [e[2] for e in await _events(ledger, "dagster.step")] == [
+                key + ":work" for key in expected
+            ]
+            async with ledger.app.connect() as db:
+                assert await db.scalar(text(f"SELECT runs_updated_after FROM {state}")) == cutoff
+                rows = (await db.execute(text(
+                    f"SELECT run_id, status, finished FROM {table} ORDER BY run_id"
+                ))).all()
+                assert rows == [(key, "FAILURE", True) for key in expected]
+            fake.mismatch = None
+    finally:
+        await bridge.step_down()
+        await bridge.leader_engine.dispose()
+        await drop_ledger(ledger)

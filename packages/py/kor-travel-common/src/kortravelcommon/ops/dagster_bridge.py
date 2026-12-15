@@ -586,6 +586,35 @@ class DagsterBridge:
                 break
         return events, newest, pages, has_more
 
+    async def _observe_finished(
+        self, run: BridgeRun, hint: Mapping[str, Any],
+    ) -> BridgeRun | None:
+        """상세의 출처가 모순되면 이 실행만 보류한다. 일반 장애는 기존 단서를 쓴다."""
+        from dataclasses import replace
+
+        from .failure_observation import (
+            TerminalRunScopeMismatch,
+            observe_terminal_run,
+            terminal_details_from_hint,
+        )
+
+        try:
+            async with asyncio.timeout(8):
+                details = await observe_terminal_run(
+                    self.graphql, run, app_prefixes=self.failure_app_prefixes or (),
+                    hint=hint,
+                    expected_repository=(
+                        self._repositories[run.location] if self._repositories is not None else None
+                    ),
+                )
+        except TerminalRunScopeMismatch:
+            logger.warning("Dagster 종료 상세의 소유 범위 불일치로 해당 실행을 보류한다")
+            return None
+        except (DagsterUnavailable, TimeoutError):
+            logger.warning("Dagster 종료 상세를 읽지 못해 기본 로그의 실패 원인을 사용한다")
+            details = terminal_details_from_hint(run, hint)
+        return replace(run, terminal_details=details)
+
     async def poll_once(self) -> BridgeStats | None:
         """leader일 때 한 주기를 돈다. leader가 아니면 None."""
         from sqlalchemy import text
@@ -633,38 +662,36 @@ class DagsterBridge:
         stored = {r[0]: r for r in [*open_rows, *known_rows]}
         by_id = {r.run_id: r for r in runs}
 
-        emits: list[dict[str, Any]] = []
+        run_events: dict[str, dict[str, Any]] = {}
+        step_events: list[dict[str, Any]] = []
         upserts: list[dict[str, Any]] = []
         finished_runs: list[BridgeRun] = []
-        log_lines: list[dict[str, Any]] = []
+        log_lines: dict[tuple[Any, ...], dict[str, Any]] = {}
         log_targets: list[str] = []
         hint_updates: list[dict[str, Any]] = []
-        finished_hints: dict[str, dict[str, Any]] = {}
+        retry_listing = False
         run: BridgeRun | None
         for run in runs:
             prev = stored.get(run.run_id)
             prev_status = prev[2] if prev is not None else None
             if prev_status != run.status:
-                emits.append(
-                    {
-                        "topic": "dagster.run",
-                        "key": run.run_id,
-                        "kind": "run.created" if prev is None else "run.status_changed",
-                        "data": {
-                            "run_id": run.run_id,
-                            "job_key": run.job_key,
-                            "status": run.status,
-                            "prev_status": prev_status,
-                            "started_at": _ts_iso(run.start_time),
-                            "ended_at": _ts_iso(run.end_time),
-                            "src_ver": (
-                                None if run.update_time is None else f"{run.update_time:.3f}"
-                            ),
-                        },
-                        "dedupe_key": f"dagster-run:{run.run_id}:{run.status}",
-                    }
-                )
-                stats.run_events += 1
+                run_events[run.run_id] = {
+                    "topic": "dagster.run",
+                    "key": run.run_id,
+                    "kind": "run.created" if prev is None else "run.status_changed",
+                    "data": {
+                        "run_id": run.run_id,
+                        "job_key": run.job_key,
+                        "status": run.status,
+                        "prev_status": prev_status,
+                        "started_at": _ts_iso(run.start_time),
+                        "ended_at": _ts_iso(run.end_time),
+                        "src_ver": (
+                            None if run.update_time is None else f"{run.update_time:.3f}"
+                        ),
+                    },
+                    "dedupe_key": f"dagster-run:{run.run_id}:{run.status}",
+                }
                 log_targets.append(run.run_id)
             elif run.status not in TERMINAL_STATUSES:
                 log_targets.append(run.run_id)
@@ -683,17 +710,36 @@ class DagsterBridge:
             events, cursor, pages, has_more = await self._fetch_logs(
                 run_id, prev[4] if prev else None, hint,
             )
+            job_key = run.job_key if run else (prev[1] if prev else "")
+            status = run.status if run else (prev[2] if prev else "UNKNOWN")
+            # 끝난 run도 로그를 다 읽기 전에는 열린 run으로 남긴다(다음 주기가 이어 읽는다).
+            finished = status in TERMINAL_STATUSES and not has_more
+            was_finished = bool(prev[5]) if prev else False
+            if finished and not was_finished:
+                if run is None:
+                    location, _, job_name = job_key.partition(":")
+                    run = BridgeRun(run_id, location, job_name, status,
+                                    prev[3] if prev else None, None, None)
+                if want_failures:
+                    run = await self._observe_finished(run, hint or {})
+                    if run is None:
+                        run_events.pop(run_id, None)
+                        # 원장에만 있는 미완료 실행은 다음 주기에도 원장에서 다시 읽는다.
+                        if run_id in by_id:
+                            retry_listing = True
+                        continue
+                finished_runs.append(run)
             stats.log_pages += pages
             for event in events:
                 step_key = event.get("stepKey")
                 event_type = event.get("eventType")
-                status = STEP_EVENT_STATUS.get(str(event_type))
+                step_status = STEP_EVENT_STATUS.get(str(event_type))
                 at = _ts_iso(int(event["timestamp"]) / 1000) if event.get("timestamp") else None
-                if status is not None and step_key:
+                if step_status is not None and step_key:
                     data: dict[str, Any] = {
                         "run_id": run_id,
                         "step_key": step_key,
-                        "status": status,
+                        "status": step_status,
                         "attempt": None,
                         "at": at,
                         "src_ver": str(event.get("timestamp")),
@@ -701,7 +747,7 @@ class DagsterBridge:
                     error = event.get("error")
                     if isinstance(error, dict) and error.get("className"):
                         data["error_class"] = error["className"]
-                    emits.append(
+                    step_events.append(
                         {
                             "topic": "dagster.step",
                             "key": f"{run_id}:{step_key}",
@@ -713,29 +759,19 @@ class DagsterBridge:
                             ),
                         }
                     )
-                    stats.step_events += 1
+                if not want_log_tail:
+                    continue
                 line_key = (run_id, event.get("timestamp"), step_key, event_type,
                             hash(str(event.get("message") or "")[:2048]))
-                if want_log_tail and line_key not in self._recent_lines:
-                    self._recent_lines[line_key] = None
-                    if len(self._recent_lines) > 20000:  # 겹쳐 읽기 재전송 억제(유계)
-                        for old in list(self._recent_lines)[:5000]:
-                            del self._recent_lines[old]
-                    log_lines.append(
-                        {
-                            "run_id": run_id,
-                            "step_key": step_key,
-                            "level": event.get("level"),
-                            "message": str(event.get("message") or "")[:2048],
-                            "at": at,
-                            "event_type": event_type,
-                        }
-                    )
-            job_key = run.job_key if run else (prev[1] if prev else "")
-            status = run.status if run else (prev[2] if prev else "UNKNOWN")
-            # 끝난 run도 로그를 다 읽기 전에는 열린 run으로 남긴다(다음 주기가 이어 읽는다).
-            finished = status in TERMINAL_STATUSES and not has_more
-            was_finished = bool(prev[5]) if prev else False
+                if line_key not in self._recent_lines and line_key not in log_lines:
+                    log_lines[line_key] = {
+                        "run_id": run_id,
+                        "step_key": step_key,
+                        "level": event.get("level"),
+                        "message": str(event.get("message") or "")[:2048],
+                        "at": at,
+                        "event_type": event_type,
+                    }
             if hint and not finished and hint != prior_hint:
                 hint_updates.append({"run_id": run_id, "hint_json": json.dumps(hint)})
             elif prior_hint and finished:
@@ -750,50 +786,17 @@ class DagsterBridge:
                     "finished": finished,
                 }
             )
-            if finished and not was_finished:
-                if run is None:
-                    location, _, job_name = job_key.partition(":")
-                    run = BridgeRun(run_id, location, job_name, status,
-                                    prev[3] if prev else None, None, None)
-                finished_runs.append(run)
-                if hint:
-                    finished_hints[run_id] = hint
         stats.finished = len(finished_runs)
+        stats.run_events = len(run_events)
+        stats.step_events = len(step_events)
         stats.open_runs = sum(1 for u in upserts if not u["finished"])
-        stats.run_ids = log_targets
-        max_update = max((r.update_time or 0.0) for r in runs) if runs else None
-        if self._truncated_floor is not None and max_update is not None:
-            max_update = min(max_update, self._truncated_floor)
-
-        if want_failures:
-            from dataclasses import replace
-
-            from .failure_observation import (
-                TerminalRunScopeMismatch,
-                observe_terminal_run,
-                terminal_details_from_hint,
-            )
-
-            for index, run in enumerate(finished_runs):
-                hint = finished_hints.get(run.run_id, {})
-                try:
-                    async with asyncio.timeout(8):
-                        details = await observe_terminal_run(
-                            self.graphql, run, app_prefixes=self.failure_app_prefixes or (),
-                            hint=hint,
-                            expected_repository=(
-                                self._repositories[run.location]
-                                if self._repositories is not None else None
-                            ),
-                        )
-                except TerminalRunScopeMismatch:
-                    # 원본과 상세의 소유 범위가 모순되면 단서만으로 완료를 기록하지 않는다.
-                    raise
-                except (DagsterUnavailable, TimeoutError):
-                    # 상세 하나의 오류가 같은 주기의 상태·이벤트·cursor 전진을 막지 않게 한다.
-                    logger.warning("Dagster 종료 상세를 읽지 못해 기본 로그의 실패 원인을 사용한다")
-                    details = terminal_details_from_hint(run, hint)
-                finished_runs[index] = replace(run, terminal_details=details)
+        stats.run_ids = [u["run_id"] for u in upserts]
+        # updatedAfter는 배타적이다. 보류한 실행이 더 오래돼도 같은 구간부터 다시 읽는다.
+        max_update = None
+        if runs and not retry_listing:
+            max_update = max(r.update_time or 0.0 for r in runs)
+            if self._truncated_floor is not None:
+                max_update = min(max_update, self._truncated_floor)
 
         started = time.perf_counter()
         try:
@@ -809,7 +812,7 @@ class DagsterBridge:
                 )
                 if fenced.rowcount != 1:
                     raise Fenced(f"epoch {self.epoch}")
-                await emit_events(db, self.cfg.schema, emits)
+                await emit_events(db, self.cfg.schema, [*run_events.values(), *step_events])
                 if upserts:
                     await db.execute(
                         text(
@@ -839,10 +842,15 @@ class DagsterBridge:
         stats.commit_seconds = time.perf_counter() - started
         self._has_open_runs = stats.open_runs > 0
         if want_log_tail and self.hub is not None:
-            for i, line in enumerate(log_lines):
+            # fencing과 커밋이 모두 성공한 뒤에만 겹쳐 읽기 중복 키를 확정한다.
+            for i, (line_key, line) in enumerate(log_lines.items()):
                 self.hub.publish_volatile(
                     "dagster.run_log", f"{line['run_id']}:{line['at']}:{i}", "log.line", line
                 )
+                self._recent_lines[line_key] = None
+                if len(self._recent_lines) > 20000:
+                    for old in list(self._recent_lines)[:5000]:
+                        del self._recent_lines[old]
         return stats
 
     async def run(self, stop: asyncio.Event) -> None:
