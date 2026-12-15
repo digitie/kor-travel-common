@@ -114,6 +114,10 @@
 | PV-118 | `packages/ui/src/address-refresh.tsx` | kor-travel-weather | `ab6a2b21010b8e443e5d5e6f12f1fc9f7fc83204` | `packages/kor-travel-weather-admin/frontend/components/address-refresh.tsx` | GPL-3.0-or-later | 응답 확인과 조회 취소, 수동 예약 및 최근 결과 표를 공유한다(2026-12-15) | [검증](docs/evidence/ops-followup/admin-206.md) |
 | PV-117 | `packages/ui/src/admin-feedback.tsx` | kor-travel-weather | `ab6a2b21010b8e443e5d5e6f12f1fc9f7fc83204` | `packages/kor-travel-weather-admin/frontend/components/ui/button.tsx` | GPL-3.0-or-later | 관리자 버튼 표현·링크 클래스·알림을 합치고 로딩 차단은 공용 버튼에 위임했다(2026-12-15) | [회귀 시험](packages/ui/test/admin-feedback.test.tsx) |
 | PV-112 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py` | kor-travel-transport | `1c52b06a44c97ff1a095e17a637d152e739bc723` | `scripts/dagster-transport-quiesce.py` | GPL-3.0 원문 | 활성 실행의 전체 응답 검사를 독립 함수로 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-1.md) |
+| PV-119 | `packages/py/kor-travel-common/src/kortravelcommon/opening_hours.py` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `src/kortravelmap/dto/opening_hours.py` | GPL-3.0-or-later | 장소 현지 시간과 영업일, 날짜별 예외 및 원문 보존을 지원한다(2026-12-16) | [회귀 시험](packages/py/kor-travel-common/tests/test_opening_hours.py) |
+| PV-120 | `packages/ui/src/admin-section-card.tsx` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/section-card.tsx` | GPL-3.0-or-later | 제목 단계와 좁은 카드의 동작 배치를 지원한다(2026-12-16) | [회귀 시험](packages/ui/test/admin-section-card.test.tsx) |
+| PV-121 | `packages/ui/src/dialog-focus-return.ts` | kor-travel-concierge | `c016447d7e017e3974e571b9d19eb7a8b7bd25d9` | `frontend/src/lib/dialog-focus-return.ts` | GPL-3.0-or-later | 초기 초점과 호출 요소가 사라질 때의 복귀 위치를 분리했다(2026-12-16) | [회귀 시험](packages/ui/test/dialog-focus-return.test.tsx) |
+| PV-122 | `packages/ui/src/map-presentation.tsx`, `packages/ui/map-presentation.css` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx` | GPL-3.0-or-later | 타일 안내, 묶음 버튼 및 겹친 장소 선택을 공통화했다(2026-12-16) | [회귀 시험](packages/ui/test/map-presentation.test.tsx) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -181,3 +185,5 @@ PV-117은 같은 Weather 커밋·디렉터리의 `button-variants.ts`와 `alert.
 버튼과 알림은 동일하며 링크 클래스는 설명·서식만 다르다. 기존 shadcn/ui 기본 부품은 수정 없이 호출한다.
 
 PV-118의 추가 원천은 Transport `1c52b06a44c97ff1a095e17a637d152e739bc723`의 `packages/kor-travel-transport-admin/frontend/components/address-refresh.tsx`다. 같은 커밋의 `transport-map.tsx`와 PV-118의 Weather 커밋의 `weather-map.tsx`에서 지도 검색 및 출처 선택 구성을 대조했다. Transport는 저장소의 GPL-3.0 원문을 따르고 Weather는 GPL-3.0-or-later다.
+
+PV-122는 Transport `886735eb9f04579c36046f14847d740a6496ce8d`의 `transport-map.tsx`와 `map-overlays.tsx`, Weather `50215890afdf05c266f88528af24c3c0e4e52adf`의 `vworld-map-view.tsx`도 참조했다. 경로는 각 파일의 Derived-From에 기록했다.
