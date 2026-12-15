@@ -676,28 +676,28 @@ export declare const tokens: {
     "place-size": {
       "$type": "dimension",
       "$value": {
-        "value": 22,
+        "value": 33,
         "unit": "px"
       }
     },
     "place-icon-size": {
       "$type": "dimension",
       "$value": {
-        "value": 13,
+        "value": 19.5,
         "unit": "px"
       }
     },
     "transport-size": {
       "$type": "dimension",
       "$value": {
-        "value": 24,
+        "value": 36,
         "unit": "px"
       }
     },
     "transport-icon-size": {
       "$type": "dimension",
       "$value": {
-        "value": 14,
+        "value": 21,
         "unit": "px"
       }
     },

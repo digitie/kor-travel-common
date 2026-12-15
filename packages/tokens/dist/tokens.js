@@ -677,28 +677,28 @@ export const tokens = {
     "place-size": {
       "$type": "dimension",
       "$value": {
-        "value": 22,
+        "value": 33,
         "unit": "px"
       }
     },
     "place-icon-size": {
       "$type": "dimension",
       "$value": {
-        "value": 13,
+        "value": 19.5,
         "unit": "px"
       }
     },
     "transport-size": {
       "$type": "dimension",
       "$value": {
-        "value": 24,
+        "value": 36,
         "unit": "px"
       }
     },
     "transport-icon-size": {
       "$type": "dimension",
       "$value": {
-        "value": 14,
+        "value": 21,
         "unit": "px"
       }
     },
@@ -1090,10 +1090,10 @@ export const tokenValues = {
   "--kt-destructive": "oklch(51.4% 0.167 27)",
   "--kt-destructive-tint": "oklch(96% 0.03 25)",
   "--kt-overlay": "oklch(30% 0.006 157 / 0.45)",
-  "--kt-map-place-size": "22px",
-  "--kt-map-place-icon-size": "13px",
-  "--kt-map-transport-size": "24px",
-  "--kt-map-transport-icon-size": "14px",
+  "--kt-map-place-size": "33px",
+  "--kt-map-place-icon-size": "19.5px",
+  "--kt-map-transport-size": "36px",
+  "--kt-map-transport-icon-size": "21px",
   "--kt-map-cluster-size": "44px",
   "--kt-map-cluster-font-max": "13px",
   "--kt-map-cluster-text-inset": "1px",

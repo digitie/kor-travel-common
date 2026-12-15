@@ -42,10 +42,10 @@
   --kt-overlay: oklch(30% 0.006 157 / 0.45);
 
   /* 지도 마커와 묶음 안의 글자 영역은 화면 픽셀 기준이다. */
-  --kt-map-place-size: 22px;
-  --kt-map-place-icon-size: 13px;
-  --kt-map-transport-size: 24px;
-  --kt-map-transport-icon-size: 14px;
+  --kt-map-place-size: 33px;
+  --kt-map-place-icon-size: 19.5px;
+  --kt-map-transport-size: 36px;
+  --kt-map-transport-icon-size: 21px;
   --kt-map-cluster-size: 44px;
   --kt-map-cluster-font-max: 13px;
   --kt-map-cluster-text-inset: 1px;
