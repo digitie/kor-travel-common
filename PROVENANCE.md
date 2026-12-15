@@ -107,6 +107,8 @@
 | PV-107 | `packages/ui/src/echarts-line-options.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.tsx` | GPL-3.0-or-later AND MIT | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-108 | `packages/ui/src/echarts-tooltip.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/ui/echarts-tooltip.tsx` | GPL-3.0-or-later AND MIT | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-109 | `packages/ui/test/echarts-line-chart.test.tsx` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.test.ts` | GPL-3.0-or-later | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
+| PV-110 | `packages/ui/src/address-refresh-browser-test.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
+| PV-111 | `packages/ui/src/address-refresh-delay.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -161,3 +163,7 @@ Concierge의 저작권과 허가문은 [Python 배포 고지](packages/py/kor-tr
 
 - PV-052의 원천은 Map `ui/`의 `form-field-shared.ts`, `form-field-input.tsx`, `form-select.tsx`, `form-textarea.tsx`다. PV-053의 비활성 사유와 포커스 유지, PV-054의 직접 입력과 후보 이동도 같은 Map 커밋을 기준으로 한다.
 - PV-055의 원천은 Weather `components/evilcharts/`의 `charts/echarts-line-chart.tsx`, `ui/echarts-chart.tsx`, `ui/echarts-legend.tsx`다. 세 파일의 SHA-256을 [Weather 원장](https://github.com/digitie/kor-travel-weather/blob/49547bc36a2c96dc034d8664dc54f65c3c661e25/packages/kor-travel-weather-admin/frontend/vendor/evilcharts-echarts.json)의 설치본과 대조했다. [EvilCharts](https://github.com/legions-developer/evilcharts)의 MIT 고지는 소스와 [UI 패키지 고지](packages/ui/THIRD_PARTY_NOTICES.md)에 보존한다. Apache ECharts 엔진은 소비자가 제공한다.
+
+### 2026-12-15 주소 갱신 시험의 추가 원천
+
+PV-110에는 같은 Weather 커밋의 `packages/kor-travel-weather-admin/frontend/e2e/address-refresh-native-retry.spec.ts`에서 동일 예약을 확인하는 검사도 포함한다.
