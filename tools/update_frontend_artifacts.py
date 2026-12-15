@@ -590,6 +590,10 @@ def plan(args) -> dict:
         if name == UI and after["version"] in CHART_UI_VERSIONS:
             location = next(key for key, value in packages.items() if value is entry)
             check_chart_peers(packages, workspace, location)
+            # shared_pins에서 같은 UI 설치본을 확인해도 앱별 하위 피어는 다를 수 있다.
+            for shared in args.shared_workspace:
+                if any(UI in packages[shared].get(section, {}) for section in ("dependencies", "devDependencies")):
+                    check_chart_peers(packages, shared, location)
             if migrate:
                 chart_location = location
         if dst.exists() or dst.is_symlink():
