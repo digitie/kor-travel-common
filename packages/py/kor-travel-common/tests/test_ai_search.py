@@ -98,6 +98,8 @@ def test_invalid_input_never_reaches_provider(fetch, invalid):
         "{}",
         "null",
         "{broken",
+        "[1, 2,",
+        "[13",
         "```json\n{bad\n```",
         json.dumps(_DETAIL) + "{}",
         '다음 결과입니다.\n{"detailed_research_content":"bad"',
@@ -133,6 +135,12 @@ def test_missing_citations_never_use_model_urls_or_discard_content(fetch, source
     fields = {**_DETAIL, "source_notes": ["https://forged.org/"]}
     fetch.return_value = (json.dumps(fields), sources)
     assert run() == SearchResult("조사 결과", None, ())
+
+
+@pytest.mark.parametrize("body", ["[1] 교통편", "[2026년 방문 정보]\n이용 시간", "[2-3] 이동 경로"])
+def test_numbered_headings_are_plain_text(fetch, body):
+    fetch.return_value = (body, ())
+    assert run() == SearchResult(body, None, ())
 
 
 def test_plain_text_and_fenced_json_do_not_need_citations(fetch):
