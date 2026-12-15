@@ -22,13 +22,15 @@ const requiredTokens = [
   "duration-fast", "duration-base", "ease-out", "ease-in", "shadow-elevated",
   "shadow-modal", "z-nav", "z-panel", "z-overlay", "z-modal", "z-toast",
   "font-sans", "font-mono",
+  "map-place-size", "map-place-icon-size", "map-transport-size", "map-transport-icon-size",
+  "map-cluster-size", "map-cluster-font-max", "map-cluster-text-inset",
 ];
 
 const typeFor = (name) => {
   if (/^(surface|text|icon|border|control-line|brand|focus|success|warning|info|destructive|overlay)/.test(name)) {
     return "color";
   }
-  if (/^radius|^control-h|^rail/.test(name)) return "dimension";
+  if (/^(radius|control-h|rail|map-)/.test(name)) return "dimension";
   if (/^duration/.test(name)) return "duration";
   if (/^ease/.test(name)) return "cubicBezier";
   if (/^shadow/.test(name)) return "shadow";

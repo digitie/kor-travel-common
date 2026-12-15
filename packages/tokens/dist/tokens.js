@@ -673,6 +673,57 @@ export const tokens = {
       }
     }
   },
+  "map": {
+    "place-size": {
+      "$type": "dimension",
+      "$value": {
+        "value": 22,
+        "unit": "px"
+      }
+    },
+    "place-icon-size": {
+      "$type": "dimension",
+      "$value": {
+        "value": 13,
+        "unit": "px"
+      }
+    },
+    "transport-size": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "transport-icon-size": {
+      "$type": "dimension",
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      }
+    },
+    "cluster-size": {
+      "$type": "dimension",
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      }
+    },
+    "cluster-font-max": {
+      "$type": "dimension",
+      "$value": {
+        "value": 13,
+        "unit": "px"
+      }
+    },
+    "cluster-text-inset": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1,
+        "unit": "px"
+      }
+    }
+  },
   "radius": {
     "control": {
       "$type": "dimension",
@@ -1039,6 +1090,13 @@ export const tokenValues = {
   "--kt-destructive": "oklch(51.4% 0.167 27)",
   "--kt-destructive-tint": "oklch(96% 0.03 25)",
   "--kt-overlay": "oklch(30% 0.006 157 / 0.45)",
+  "--kt-map-place-size": "22px",
+  "--kt-map-place-icon-size": "13px",
+  "--kt-map-transport-size": "24px",
+  "--kt-map-transport-icon-size": "14px",
+  "--kt-map-cluster-size": "44px",
+  "--kt-map-cluster-font-max": "13px",
+  "--kt-map-cluster-text-inset": "1px",
   "--kt-radius-control": "0.375rem",
   "--kt-radius-panel": "0.5rem",
   "--kt-control-h": "2.25rem",
