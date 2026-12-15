@@ -7,7 +7,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import math
 import time
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -16,7 +19,44 @@ from .events import _ident
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
 
-__all__ = ["purge_older_than"]
+__all__ = ["purge_older_than", "run_purge_jobs", "wait_and_purge"]
+
+_PurgeJob = tuple[str, Callable[[], Awaitable[int]]]
+
+
+async def run_purge_jobs(
+    ledger: _PurgeJob, jobs: Sequence[_PurgeJob]
+) -> tuple[dict[str, int], list[str]]:
+    """원장부터 순서대로 지운다. 표별 실패는 별도로 반환하고 취소는 전파한다."""
+    totals: dict[str, int] = {}
+    failures: list[str] = []
+    for name, run in (ledger, *jobs):
+        try:
+            totals[name] = await run()
+        except Exception:
+            failures.append(name)
+    return totals, failures
+
+
+async def wait_and_purge(
+    stop: asyncio.Event,
+    interval: float,
+    cycle: Callable[[], Awaitable[None]],
+    on_error: Callable[[Exception], None],
+) -> None:
+    """첫 주기부터 대기한다. 종료 요청을 받으면 새 정리 작업을 시작하지 않는다."""
+    if not math.isfinite(interval) or interval <= 0:
+        raise ValueError("invalid purge interval")
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+        except TimeoutError:
+            if not stop.is_set():
+                try:
+                    await cycle()
+                except Exception as exc:
+                    on_error(exc)
+
 
 
 async def purge_older_than(
