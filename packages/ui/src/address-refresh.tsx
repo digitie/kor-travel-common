@@ -63,8 +63,9 @@ export function useAddressRefresh() {
   const [summary, setSummary] = useState<AddressRefreshSummary | null>(null);
   const [loadError, setLoadError] = useState("");
   const [launchError, setLaunchError] = useState("");
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [reservation, setReservation] = useState<Receipt | "pending" | null>(null);
+  const busy = reservation === "pending";
+  const receipt = busy ? null : reservation;
   const read = useRef<AbortController | null>(null);
   const write = useRef<AbortController | null>(null);
   const intent = useRef<string | null>(null);
@@ -74,9 +75,9 @@ export function useAddressRefresh() {
     write.current?.abort();
     intent.current = null;
     setSummary(null);
-    setReceipt(null);
-    setLoadError("");
-    setLaunchError(launchFailure(status));
+    setReservation(null);
+    setLoadError(launchFailure(status));
+    setLaunchError("");
   }, []);
 
   const reload = useCallback(async () => {
@@ -119,9 +120,9 @@ export function useAddressRefresh() {
       request.abort();
       setLaunchError(uncertain);
     }, 35_000);
-    setBusy(true);
+    let confirmed: Receipt | null = null;
+    setReservation("pending");
     setLaunchError("");
-    setReceipt(null);
     try {
       // 시간 초과·충돌·잘못된 응답은 미확정이다. 실행 ID와 상태를 함께 확인해야 키를 해제한다.
       intent.current ??= crypto.randomUUID();
@@ -144,7 +145,7 @@ export function useAddressRefresh() {
         return;
       }
       intent.current = null;
-      setReceipt(run);
+      confirmed = run;
       if (run.status === "FAILURE" || run.status === "CANCELED") {
         setLaunchError(reservationMessage(run));
       } else {
@@ -156,7 +157,7 @@ export function useAddressRefresh() {
       clearTimeout(timer);
       if (write.current === request) {
         write.current = null;
-        setBusy(false);
+        setReservation(confirmed);
       }
     }
   }
@@ -215,10 +216,27 @@ function AddressResults({ items }: Pick<AddressRefreshSummary, "items">) {
         <VirtualTable
           ariaLabel="최근 주소 확인 결과" containerAriaLabel="최근 주소 확인 결과"
           containerRole="region" containerTabIndex={0} virtualized={false} wrapCells
-          containerClassName="rounded-kt-control border border-kt-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus [&_table]:min-w-[40rem] [&_th]:bg-kt-surface-subtle [&_tr]:border-kt-border [&_th]:text-kt-text-secondary [&_th]:text-kt-xs [&_td]:text-kt-sm [&_td]:py-3 [&_td]:px-3 [&_th]:px-3 [&_td]:[overflow-wrap:anywhere]"
+          containerClassName="rounded-kt-control border border-kt-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus [&_table]:min-w-[40rem] [&_th:first-child]:min-w-[7.5rem] [&_th:nth-child(2)]:min-w-[13rem] [&_th]:bg-kt-surface-subtle [&_tr]:border-kt-border [&_th]:text-kt-text-secondary [&_th]:text-kt-xs [&_td]:text-kt-sm [&_td]:py-3 [&_td]:px-3 [&_th]:px-3 [&_td]:[overflow-wrap:anywhere]"
           data={items} getRowId={item => item.target_key} columns={columns}
         />
       </> : <p className="text-kt-xs text-kt-text-secondary">아직 확인한 위치가 없습니다.</p>}
+    </div>
+  );
+}
+
+function AddressSummary({ summary }: { summary: AddressRefreshSummary }) {
+  return (
+    <div className="space-y-2.5">
+      <ul className="grid grid-cols-2 gap-y-4 rounded-kt-control bg-kt-surface-subtle py-4 text-kt-xs text-kt-text-secondary tabular-nums sm:grid-cols-4 [&_li]:min-w-0 [&_li]:px-4 [&_li:nth-child(even)]:border-l [&_li]:border-kt-border sm:[&_li+li]:border-l [&_strong]:mt-1 [&_strong]:block [&_strong]:text-kt-lg [&_strong]:font-semibold">
+        <li>전체 <strong className="text-kt-text-primary">{summary.total.toLocaleString("ko-KR")}개</strong></li>
+        <li>갱신 대상 <strong className="text-kt-brand">{summary.due.toLocaleString("ko-KR")}개</strong></li>
+        <li>실패 <strong className={summary.failed ? "text-kt-destructive" : "text-kt-text-primary"}>{summary.failed.toLocaleString("ko-KR")}개</strong></li>
+        <li>자동 갱신 <strong className="text-kt-text-primary">{summary.auto_enabled ? "켜짐" : "꺼짐"}</strong></li>
+      </ul>
+      <p className="text-kt-xs text-kt-text-secondary">최근 정상 확인: {date(summary.last_resolved_at)}
+        {summary.in_progress && " · 배치 진행 또는 재개 대기"}
+      </p>
+      {!summary.configured && <p role="status">VWorld 또는 Kakao 서버 키를 설정해야 실행할 수 있습니다.</p>}
     </div>
   );
 }
@@ -239,20 +257,8 @@ export function AddressRefreshPanel({ runHref, className }: AddressRefreshPanelP
           마지막 확인일로부터 {summary?.refresh_months ?? 6}개월마다 VWorld와 Kakao 순으로 주소를 확인합니다. 원본 주소와 관리자 좌표는 유지합니다.
         </p>
       </header>
-      {summary ? (
-        <div className="space-y-2.5">
-          <ul className="grid grid-cols-2 gap-y-4 rounded-kt-control bg-kt-surface-subtle py-4 text-kt-xs text-kt-text-secondary tabular-nums sm:grid-cols-4 [&_li]:min-w-0 [&_li]:px-4 [&_li:nth-child(even)]:border-l [&_li]:border-kt-border sm:[&_li+li]:border-l [&_strong]:mt-1 [&_strong]:block [&_strong]:text-kt-lg [&_strong]:font-semibold">
-            <li>전체 <strong className="text-kt-text-primary">{summary.total.toLocaleString("ko-KR")}개</strong></li>
-            <li>갱신 대상 <strong className="text-kt-brand">{summary.due.toLocaleString("ko-KR")}개</strong></li>
-            <li>실패 <strong className={summary.failed ? "text-kt-destructive" : "text-kt-text-primary"}>{summary.failed.toLocaleString("ko-KR")}개</strong></li>
-            <li>자동 갱신 <strong className="text-kt-text-primary">{summary.auto_enabled ? "켜짐" : "꺼짐"}</strong></li>
-          </ul>
-          <p className="text-kt-xs text-kt-text-secondary">최근 정상 확인: {date(summary.last_resolved_at)}
-            {summary.in_progress && " · 배치 진행 또는 재개 대기"}
-          </p>
-          {!summary.configured && <p role="status">VWorld 또는 Kakao 서버 키를 설정해야 실행할 수 있습니다.</p>}
-        </div>
-      ) : !loadError && !launchError && <p role="status">주소 갱신 상태 확인 중…</p>}
+      {summary ? <AddressSummary summary={summary} />
+        : !loadError && !launchError && <p role="status">주소 갱신 상태 확인 중…</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button className="min-h-11 px-4" aria-busy={busy || undefined} disabled={busy || !summary?.configured} onClick={() => void launch()}>
           <MapPinCheckIcon aria-hidden="true" className="size-4" />

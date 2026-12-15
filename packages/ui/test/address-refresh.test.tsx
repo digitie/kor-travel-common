@@ -122,7 +122,7 @@ it("늦은 조회가 실패 안내를 지우지 않고 재조회한 취소와 �
     await screen.findByText(text, { exact: false });
     if (status === "FAILURE") {
       finish(Response.json({ ...fixture, total: 2 }));
-      await screen.findByText("전체 2개");
+      await waitFor(() => expect(screen.getByText("전체", { selector: "li" })).toHaveTextContent(/^전체 2개$/));
       expect(screen.getByRole("alert")).toHaveTextContent("실패했습니다.");
     }
     expect(screen.queryByText(/^실행을 예약했습니다/)).toBeNull();
@@ -171,4 +171,34 @@ it.each([401, 403])("조작이 %s로 거부되면 이전 조회와 늦은 응답
   await act(async () => finish(Response.json(fixture)));
   expect(screen.queryByText("서울시청")).toBeNull();
   expect(launch()).toBeDisabled();
+});
+
+
+it.each([401, 403])("상태 조회가 %s로 거부되면 진행 중인 예약 응답을 무시한다", async status => {
+  const fetcher = mockEndpoint();
+  const { result } = renderHook(useAddressRefresh);
+  await waitFor(() => expect(result.current.summary?.configured).toBe(true));
+  let finish!: (value: Response) => void;
+  fetcher.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.launch(); });
+  expect(result.current.busy).toBe(true);
+  const signal = fetcher.mock.calls.at(-1)?.[1]?.signal;
+  fetcher.mockResolvedValueOnce(Response.json({}, { status }));
+  await act(result.current.reload);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => {
+    finish(queued());
+    await pending;
+  });
+  expect(result.current.busy).toBe(false);
+  expect(result.current.summary).toBeNull();
+  expect(result.current.runId).toBeUndefined();
+  expect(result.current.notice).toBe("");
+  expect(result.current.loadError).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  await act(result.current.reload);
+  expect(result.current.summary?.configured).toBe(true);
+  expect(result.current.loadError).toBe("");
+  expect(result.current.launchError).toBe("");
 });
