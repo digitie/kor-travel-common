@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { useState } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import axe from "axe-core";
+import { AdminBrandLink, AdminLogoutButton } from "../src/admin-shell.js";
 import { AdminPageTitle, AdminShell, AdminTopBar, AppMenu, formatAdminTitle } from "../src/index.js";
 import type { AppMenuGroup } from "../src/index.js";
 
@@ -17,6 +18,111 @@ const menu = (pathname = "/weather") => <AppMenu groups={groups} pathname={pathn
 const axeRun = (node: Element) => axe.run(node, { rules: { "color-contrast": { enabled: false } } });
 
 afterEach(() => { window.localStorage.clear(); });
+
+describe("관리자 셸 브랜드와 로그아웃", () => {
+  it("펼친 레일에서 긴 브랜드는 두 줄까지 표시하고 전체 이름과 접기 버튼을 유지한다", () => {
+    const brand = "Weather Scraper Admin UI";
+    const props = { href: "/", ariaLabel: "날씨 홈", brand, compact: "WS" };
+    const { rerender } = render(<AdminShell menu={menu()} brand={({ collapsed }) => (
+      <AdminBrandLink {...props} collapsed={collapsed} />
+    )} />);
+    const link = screen.getByRole("link", { name: props.ariaLabel });
+    expect(link).toHaveAttribute("title", brand);
+    expect(link).toHaveClass("max-w-full", "min-h-11");
+    const text = within(link).getByText(brand);
+    expect(text).toHaveClass("line-clamp-2", "whitespace-normal", "wrap-anywhere", "text-[0.875rem]", "leading-tight");
+    expect(text).not.toHaveClass("truncate");
+    const header = link.closest<HTMLElement>('[data-slot="admin-shell-brand"]')!;
+    const toggle = within(header).getByRole("button");
+    expect(toggle).toHaveClass("shrink-0");
+    fireEvent.click(toggle);
+    expect(within(header).getByText("WS")).toHaveClass("truncate", "text-kt-xs");
+    expect(within(header).getByRole("link")).toHaveAttribute("title", brand);
+    rerender(<AdminBrandLink {...props} title="관리자 홈" />);
+    expect(screen.getByRole("link")).toHaveAttribute("title", "관리자 홈");
+  });
+
+  it("링크 어댑터·색상·접근성 이름을 유지하고 접힌 레일만 약칭 또는 숨김으로 바꾼다", () => {
+    const brand = {
+      href: "/admin", ariaLabel: "운영 홈", brand: <><strong>운영</strong> 도구</>,
+      compact: "KT", className: "custom-tone", testId: "brand",
+    };
+    const { rerender } = render(<AdminBrandLink {...brand} linkComponent={props => <a {...props} data-document />} />);
+    const link = screen.getByRole("link", { name: "운영 홈" });
+    expect(link).toHaveAttribute("data-document");
+    expect(link).toHaveAttribute("href", "/admin");
+    expect(link).toHaveClass("custom-tone", "min-h-11");
+    expect(link).toHaveTextContent("운영 도구");
+    expect(link).toHaveAttribute("title", "운영 홈");
+    expect(link.firstElementChild).toHaveClass("truncate", "text-kt-sm");
+    rerender(<AdminBrandLink {...brand} collapsed />);
+    expect(screen.getByTestId("brand")).toHaveTextContent("KT");
+    expect(screen.getByRole("link", { name: "운영 홈" })).toHaveAttribute("title", "운영 홈");
+    rerender(<AdminBrandLink {...brand} collapsed compact={null} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("키보드로 로그아웃하면 대기 중 중복 요청을 막고 실패 뒤 같은 초점에서 재시도할 수 있다", async () => {
+    const user = userEvent.setup();
+    let reject!: () => void;
+    const logout = vi.fn().mockImplementationOnce(() => new Promise<void>((_, fail) => {
+      reject = () => fail(new Error("비공개 응답"));
+    }));
+    render(<AdminLogoutButton collapsed onLogout={logout} />);
+    const button = screen.getByRole("button", { name: "로그아웃" });
+    expect(button).toHaveAttribute("title", "로그아웃");
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("로그아웃 중");
+    await user.keyboard("{Enter} ");
+    fireEvent.click(button);
+    expect(logout).toHaveBeenCalledTimes(1);
+    await act(async () => reject());
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "false");
+    expect(button).toHaveAccessibleDescription("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+    expect(screen.queryByText(/비공개 응답/)).toBeNull();
+    await user.keyboard(" ");
+    expect(logout).toHaveBeenCalledTimes(2);
+    expect(button).toBeEnabled();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("외부 잠금과 오류를 반영하고 기본 폼 제출을 가로채지 않는다", async () => {
+    const logout = vi.fn();
+    const { rerender } = render(<AdminLogoutButton pending onLogout={logout} />);
+    const button = screen.getByRole("button", { name: "로그아웃" });
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    rerender(<AdminLogoutButton disabled onLogout={logout} />);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(logout).not.toHaveBeenCalled();
+    rerender(<AdminLogoutButton error="다시 확인하세요" onLogout={logout} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("다시 확인하세요");
+    const submit = vi.fn();
+    rerender(<form method="post" action="/logout" onSubmit={event => { event.preventDefault(); submit(); }}>
+      <AdminLogoutButton type="submit" />
+    </form>);
+    await userEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    expect(submit).toHaveBeenCalledOnce();
+    rerender(<form onSubmit={event => { event.preventDefault(); submit(); }}>
+      <AdminLogoutButton type="submit" pending />
+    </form>);
+    const submitting = screen.getByRole("button", { name: "로그아웃" });
+    expect(submitting).toBeDisabled();
+    await userEvent.click(submitting);
+    expect(submit).toHaveBeenCalledOnce();
+  });
+});
 
 describe("formatAdminTitle", () => {
   it("영역 - 페이지 형식으로 합치고 빈 값·중복을 정리한다", () => {
