@@ -155,7 +155,7 @@ def parse_result(payload: str, citations: tuple[str, ...], max_sources: int) -> 
         data = json.loads(text, object_pairs_hook=_unique_fields)
     except json.JSONDecodeError:
         # 일반 문장과 대괄호 소제목은 보존하되 잘린 객체나 JSON 코드 블록은 노출하지 않는다.
-        if not re.search(r'^\s*[\{"]|^\[\s*[\[{"\d-]|```|\{\s*"[^"]+"\s*:', text):
+        if not re.search(r'^\s*[\{"]|^\[\s*(?:[\[{"-]|\d+\s*(?:,|$))|```|\{\s*"[^"]+"\s*:', text):
             return SearchResult(_text(text, _MAX_CONTENT), None, sources)
         data = None
     except (ValueError, RecursionError):
