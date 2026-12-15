@@ -173,11 +173,13 @@ class UpdateTests(unittest.TestCase):
         meta["peerDependencies"].update(echarts="6.1.0", motion="14.13.0")
         meta["peerDependenciesMeta"] = {"echarts": {"optional": True}, "motion": {"optional": True}}
 
-    def test_chart_upgrade_to_120_direct_and_from_110(self):
-        for previous in ("1.0.0", "1.1.0"):
+    def test_chart_upgrade_and_unchanged_reapplication(self):
+        for previous, target in (
+            ("1.0.0", "1.2.0"), ("1.1.0", "1.2.0"), ("1.2.0", "1.3.0"),
+        ):
             with self.subTest(previous=previous):
-                self.build(target="1.2.0", change=self.chart_peers, previous=previous,
-                           previous_change=self.chart_peers if previous == "1.1.0" else None)
+                self.build(target=target, change=self.chart_peers, previous=previous,
+                           previous_change=self.chart_peers if previous != "1.0.0" else None)
                 before = contents(self.consumer)
                 self.assertIn("package-lock.json", self.invoke())
                 self.assertEqual(contents(self.consumer), before)
@@ -185,9 +187,9 @@ class UpdateTests(unittest.TestCase):
                 modules = json.loads(self.lock.read_bytes())["packages"]
                 self.assertEqual(modules.keys(), self.lock_obj["packages"].keys())
                 ui = modules["node_modules/" + UI]
-                self.assertEqual(ui["version"], "1.2.0")
+                self.assertEqual(ui["version"], target)
                 self.assertEqual(ui["peerDependencies"], {
-                    TOKENS: "1.2.0", "react": "19.3.1", "echarts": "6.1.0", "motion": "14.13.0",
+                    TOKENS: target, "react": "19.3.1", "echarts": "6.1.0", "motion": "14.13.0",
                 })
                 self.assertEqual(ui["peerDependenciesMeta"], {
                     "echarts": {"optional": True}, "motion": {"optional": True},
@@ -197,7 +199,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(contents(self.consumer), applied)
 
     def test_hoisted_ui_cannot_import_workspace_only_chart_peers(self):
-        for target in ("1.1.0", "1.2.0"):
+        for target in ("1.1.0", "1.2.0", "1.3.0"):
             with self.subTest(target=target):
                 self.build("apps/chart", target=target, change=self.chart_peers)
                 args = ("--workspace", "apps/chart")
