@@ -93,7 +93,8 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(args, ("show", HEAD + ":frontend-artifacts.json"))
         return self.committed
 
-    def build(self, workspace="", names=(TOKENS, UI, TOAST), nested=False, change=None, extra=None):
+    def build(self, workspace="", names=(TOKENS, UI, TOAST), nested=False, change=None, extra=None,
+              target="1.0.1", previous="1.0.0", previous_change=None):
         root = self.consumer / "web"
         self.app = root / workspace
         self.vendor = self.app / "vendor"
@@ -107,7 +108,7 @@ class UpdateTests(unittest.TestCase):
                    "node_modules/other": {"version": "1.0.0", "integrity": "그대로"}}
         self.lock_obj = {"lockfileVersion": 3, "packages": modules}
         sums, sris = [], []
-        for version, source in (("1.0.0", OLD), ("1.0.1", SOURCE)):
+        for version, source in ((previous, OLD), (target, SOURCE)):
             old = source == OLD
             ledger = {"candidate": version, "sources": {"common": source, "kor-travel-toast": source},
                       "packages": {"other": {"keep": old}}, "custom": old}
@@ -115,6 +116,8 @@ class UpdateTests(unittest.TestCase):
                 meta = {"name": name, "version": version, "dependencies": {"other": "1.0.0"}}
                 if name == UI:
                     meta["peerDependencies"] = {TOKENS: version, "react": "19.3.1"}
+                    if old and previous_change:
+                        previous_change(meta)
                     if not old and change:
                         change(meta)
                 data = bundle(meta, extra if name == UI and not old else None)
@@ -164,6 +167,200 @@ class UpdateTests(unittest.TestCase):
         write(self.manifest, self.pkg)
         write(self.lock, self.lock_obj)
         return path
+
+    @staticmethod
+    def chart_peers(meta):
+        meta["peerDependencies"].update(echarts="6.1.0", motion="14.13.0")
+        meta["peerDependenciesMeta"] = {"echarts": {"optional": True}, "motion": {"optional": True}}
+
+    def test_chart_upgrade_to_120_direct_and_from_110(self):
+        for previous in ("1.0.0", "1.1.0"):
+            with self.subTest(previous=previous):
+                self.build(target="1.2.0", change=self.chart_peers, previous=previous,
+                           previous_change=self.chart_peers if previous == "1.1.0" else None)
+                before = contents(self.consumer)
+                self.assertIn("package-lock.json", self.invoke())
+                self.assertEqual(contents(self.consumer), before)
+                self.invoke("--apply")
+                modules = json.loads(self.lock.read_bytes())["packages"]
+                self.assertEqual(modules.keys(), self.lock_obj["packages"].keys())
+                ui = modules["node_modules/" + UI]
+                self.assertEqual(ui["version"], "1.2.0")
+                self.assertEqual(ui["peerDependencies"], {
+                    TOKENS: "1.2.0", "react": "19.3.1", "echarts": "6.1.0", "motion": "14.13.0",
+                })
+                self.assertEqual(ui["peerDependenciesMeta"], {
+                    "echarts": {"optional": True}, "motion": {"optional": True},
+                })
+                applied = contents(self.consumer)
+                self.assertIn("변경 없음", self.invoke("--apply"))
+                self.assertEqual(contents(self.consumer), applied)
+
+    def test_hoisted_ui_cannot_import_workspace_only_chart_peers(self):
+        for target in ("1.1.0", "1.2.0"):
+            with self.subTest(target=target):
+                self.build("apps/chart", target=target, change=self.chart_peers)
+                args = ("--workspace", "apps/chart")
+                modules = self.lock_obj["packages"]
+                for name, version in (("echarts", "6.1.0"), ("motion", "14.13.0")):
+                    self.pkg["dependencies"][name] = version
+                    modules["apps/chart/node_modules/" + name] = {"version": version}
+                write(self.manifest, self.pkg)
+                write(self.lock, self.lock_obj)
+                self.reject(*args)
+                modules["node_modules/echarts"] = {"version": "6.1.0"}
+                modules["node_modules/node_modules/motion"] = {"version": "14.13.0"}
+                write(self.lock, self.lock_obj)
+                self.reject(*args)
+                del modules["node_modules/node_modules/motion"]
+                modules["node_modules/motion"] = {"version": "14.13.0"}
+                write(self.lock, self.lock_obj)
+                self.invoke(*args, "--apply")
+                self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+                applied = json.loads(self.lock.read_bytes())
+                for field, version in (("echarts", "6.0.0"), ("motion", "14.13.1")):
+                    key = "node_modules/" + field
+                    old = applied["packages"][key]
+                    applied["packages"][key] = {"version": version}
+                    write(self.lock, applied)
+                    self.reject(*args)
+                    applied["packages"][key] = old
+                del applied["packages"]["node_modules/motion"]
+                write(self.lock, applied)
+                self.reject(*args)
+
+    def test_nested_ui_resolves_chart_peers_from_workspace(self):
+        self.build("apps/chart", nested=True, target="1.2.0", change=self.chart_peers)
+        modules = self.lock_obj["packages"]
+        modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+        write(self.lock, self.lock_obj)
+        self.reject("--workspace", "apps/chart")
+        modules["apps/chart/node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke("--workspace", "apps/chart", "--apply")
+        self.assertIn("변경 없음", self.invoke("--workspace", "apps/chart", "--apply"))
+
+    def test_chart_120_rejects_matching_but_unapproved_peer_versions_and_dependency_changes(self):
+        def wrong_version(meta):
+            self.chart_peers(meta)
+            meta["peerDependencies"]["motion"] = "14.13.1"
+
+        def extra_dependency(meta):
+            self.chart_peers(meta)
+            meta["dependencies"]["extra"] = "1.0.0"
+
+        # 이전 tar·lock과 새 tar가 모두 같은 잘못된 버전이어도 거부한다.
+        for previous in ("1.1.0", "1.2.0"):
+            self.build(target="1.2.0", previous=previous, previous_change=wrong_version, change=wrong_version)
+            self.reject()
+        self.build(target="1.2.0", previous="1.1.0", previous_change=self.chart_peers, change=extra_dependency)
+        self.reject()
+        self.build(target="1.2.0", change=extra_dependency)
+        self.reject()
+
+    def test_chart_upgrade_without_install_preserves_unrelated_lock_bytes(self):
+        self.build(target="1.1.0", change=self.chart_peers)
+        raw = self.lock.read_bytes().replace(b"\n", b"\r\n").replace(b'"other": ', b'"other" :  ')
+        self.lock.write_bytes(raw)
+        before = contents(self.consumer)
+        self.assertIn("package-lock.json", self.invoke())
+        self.assertEqual(contents(self.consumer), before)
+        self.invoke("--apply")
+        data = self.lock.read_bytes()
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+        self.assertEqual(data.count(b'"other" :  '), raw.count(b'"other" :  '))
+        packages = json.loads(data)["packages"]
+        self.assertEqual(packages.keys(), self.lock_obj["packages"].keys())
+        ui = packages["node_modules/" + UI]
+        self.assertEqual(ui["peerDependencies"], {
+            TOKENS: "1.1.0", "react": "19.3.1", "echarts": "6.1.0", "motion": "14.13.0",
+        })
+        self.assertEqual(ui["peerDependenciesMeta"], {
+            "echarts": {"optional": True}, "motion": {"optional": True},
+        })
+        self.assertIn("변경 없음", self.invoke("--apply"))
+
+    def test_chart_upgrade_with_pinned_peers_and_local_copy(self):
+        self.build(target="1.1.0", change=self.chart_peers)
+        for name, version in (("echarts", "6.1.0"), ("motion", "14.13.0")):
+            self.pkg["dependencies"][name] = version
+            self.lock_obj["packages"]["node_modules/" + name] = {"version": version}
+        path = self.local_package()
+        self.invoke("--local-package", "public/src", "--apply")
+        self.assertEqual(json.loads(path.read_bytes())["dependencies"][UI], "1.1.0")
+        self.assertIn("변경 없음", self.invoke("--local-package", "public/src", "--apply"))
+
+    def test_chart_upgrade_nested_and_hoisted_peer_conflicts(self):
+        for nested in (True, False):
+            self.build("apps/map", nested=nested, target="1.1.0", change=self.chart_peers)
+            modules = self.lock_obj["packages"]
+            for key, peer in (
+                ("node_modules/echarts", {"version": "6.0.0"}),
+                ("apps/map/node_modules/motion", {"version": "14.13.0", "link": True}),
+                ("node_modules/motion", {"version": "14.13.0", "name": "other"}),
+            ):
+                with self.subTest(nested=nested, key=key):
+                    modules[key] = peer
+                    write(self.lock, self.lock_obj)
+                    self.reject("--workspace", "apps/map")
+                    del modules[key]
+            self.lock.write_text(json.dumps(self.lock_obj, separators=(",", ":")))
+            self.invoke("--workspace", "apps/map", "--apply")
+            self.assertNotIn(b"\n", self.lock.read_bytes())
+            self.assertIn("변경 없음", self.invoke("--workspace", "apps/map", "--apply"))
+
+    def test_chart_peer_missing_install_and_metadata_drift_on_rerun(self):
+        self.build(target="1.1.0", change=self.chart_peers)
+        self.pkg["dependencies"]["motion"] = "14.13.0"
+        write(self.manifest, self.pkg)
+        write(self.lock, self.lock_obj)
+        self.reject()
+        self.lock_obj["packages"]["node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke("--apply")
+        lock = json.loads(self.lock.read_bytes())
+        lock["packages"]["node_modules/" + UI]["peerDependenciesMeta"]["motion"]["optional"] = 1
+        write(self.lock, lock)
+        self.reject()
+
+    def test_chart_upgrade_requires_both_optional_peers_only_on_ui(self):
+        for field in ("peerDependencies", "peerDependenciesMeta"):
+            def incomplete(meta):
+                self.chart_peers(meta)
+                del meta[field]["motion"]
+            self.build(target="1.1.0", change=incomplete)
+            self.reject()
+        for name in (TOKENS, TOAST):
+            before = {"name": name, "version": "1.0.0"}
+            after = {"name": name, "version": "1.1.0", "peerDependencies": {}}
+            self.chart_peers(after)
+            with self.assertRaises(ValueError):
+                updater.compatible(name, before.copy(), before, after, {}, {})
+
+    def test_chart_upgrade_rejects_unapproved_changes(self):
+        for field, changes in (
+            ("peerDependencies", {"motion": "^14.13.0"}),
+            ("peerDependencies", {"echarts": "6.1.1"}),
+            ("peerDependencies", {"react": "19.3.2"}),
+            ("peerDependencies", {"other": "1.0.0"}),
+            ("peerDependenciesMeta", {"react": {"optional": True}}),
+            ("peerDependenciesMeta", {"motion": {"optional": False}}),
+            ("peerDependenciesMeta", {"motion": {"optional": 1}}),
+            ("peerDependenciesMeta", {"echarts": {"optional": True, "other": True}}),
+            ("dependencies", {"other": "2.0.0"}),
+        ):
+            with self.subTest(field=field, changes=changes):
+                def change(meta):
+                    self.chart_peers(meta)
+                    meta[field].update(changes)
+                self.build(target="1.1.0", change=change)
+                self.reject()
+        self.build(change=self.chart_peers)
+        self.reject()
+        self.build(target="1.1.0", change=self.chart_peers)
+        self.lock_obj["packages"]["node_modules/" + UI]["peerDependenciesMeta"] = {}
+        write(self.lock, self.lock_obj)
+        self.reject()
 
     def test_copied_local_pins_require_explicit_path_and_update_together(self):
         path = self.local_package()
@@ -293,6 +490,76 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(self.manifest.read_bytes(),
                          raw.replace("kor-travel-tokens-1.0.0", "kor-travel-tokens-1.0.1").encode())
         self.assertEqual(len(list(self.vendor.iterdir())), 1)
+
+    def shared_chart_app(self, target="1.2.0", section="dependencies", ui=True):
+        self.build("apps/web", target=target, change=self.chart_peers)
+        root = self.lock.parent
+        shared = root / "apps/chart"
+        shared.mkdir(exist_ok=True)
+        ledger = json.loads(self.ledger.read_bytes())
+        deps = {name: "file:../web/vendor/" + ledger["packages"][name]["filename"]
+                for name in ((TOKENS, UI) if ui else (TOKENS,))}
+        pkg = {section: deps}
+        modules = self.lock_obj["packages"]
+        modules["apps/chart"] = pkg
+        write(shared / "package.json", pkg)
+        for folder in (root, shared):
+            write(folder / "common-artifacts.json", ledger)
+        write(self.lock, self.lock_obj)
+        return modules
+
+    def test_shared_ui_rejects_shadowed_chart_peers_even_on_rerun(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        for target, section in (("1.1.0", "dependencies"), ("1.2.0", "devDependencies")):
+            with self.subTest(target=target, section=section):
+                modules = self.shared_chart_app(target, section)
+                modules["node_modules/echarts"] = {"version": "6.1.0"}
+                modules["node_modules/motion"] = {"version": "14.13.0"}
+                for name, peer in (
+                    ("echarts", {"version": "6.0.0"}),
+                    ("motion", {"version": "14.13.0", "link": True}),
+                    ("motion", {"version": "14.13.0", "name": "alias"}),
+                ):
+                    key = "apps/chart/node_modules/" + name
+                    modules[key] = peer
+                    write(self.lock, self.lock_obj)
+                    self.reject(*args)
+                    del modules[key]
+                modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+                write(self.lock, self.lock_obj)
+                self.invoke(*args, "--apply")
+                self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+                lock = json.loads(self.lock.read_bytes())
+                lock["packages"]["apps/chart/node_modules/echarts"]["version"] = "6.1.1"
+                write(self.lock, lock)
+                self.reject(*args)
+
+    def test_shared_ui_requires_chart_peers_visible_from_hoisted_ui(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        modules = self.shared_chart_app()
+        modules["apps/chart"]["dependencies"].update(echarts="6.1.0", motion="14.13.0")
+        write(self.lock.parent / "apps/chart/package.json", modules["apps/chart"])
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["apps/chart/node_modules/echarts"] = {"version": "6.1.0"}
+        modules["apps/chart/node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["node_modules/motion"] = {"version": "14.13.0"}
+        write(self.lock, self.lock_obj)
+        self.reject(*args)
+        modules["node_modules/echarts"] = {"version": "6.1.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke(*args, "--apply")
+        self.assertIn("변경 없음", self.invoke(*args, "--apply"))
+
+    def test_shared_tokens_only_ignores_unrelated_nested_chart(self):
+        args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
+        modules = self.shared_chart_app(ui=False)
+        modules["apps/chart/node_modules/echarts"] = {"version": "5.0.0"}
+        write(self.lock, self.lock_obj)
+        self.invoke(*args, "--apply")
+        self.assertIn("변경 없음", self.invoke(*args, "--apply"))
 
     def test_shared_workspace_and_all_guard_pairs(self):
         self.build("apps/web")
