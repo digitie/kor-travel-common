@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
-import { AppMenuLayoutContext } from "./app-menu.js";
+import { LoaderCircleIcon, LogOutIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
+import { AppMenuLayoutContext, type AppMenuLinkProps } from "./app-menu.js";
 import { cn } from "./utils.js";
 
 /** "영역 - 페이지" 형식의 제목 문자열. document.title도 같은 함수로 맞출 수 있다. */
@@ -123,6 +123,118 @@ export interface AdminShellSlotState {
   /** 모바일 drawer 안에서 그리는지. */
   inDrawer: boolean;
 }
+
+export interface AdminBrandLinkProps {
+  href: string;
+  brand: ReactNode;
+  /** 접힌 레일에 표시할 약칭. null이면 링크도 탭 순서에서 뺀다. */
+  compact: ReactNode;
+  ariaLabel: string;
+  collapsed?: boolean;
+  linkComponent?: ComponentType<AppMenuLinkProps>;
+  className?: string;
+  title?: string;
+  testId?: string;
+}
+
+/** 펼친 문자열만 두 줄까지 허용하고 약칭과 복합 로고의 크기는 유지한다. 문서 이동 방식은 앱의 링크가 결정한다. */
+export function AdminBrandLink({
+  href, brand, compact, ariaLabel, collapsed = false, linkComponent, className, title, testId,
+}: AdminBrandLinkProps) {
+  if (collapsed && compact == null) return null;
+  const Link = linkComponent ?? "a";
+  const shortName = collapsed && typeof compact === "string" ? compact.trim() : "";
+  const label = shortName && !ariaLabel.startsWith(shortName) ? `${shortName} — ${ariaLabel}` : ariaLabel;
+  return (
+    <Link data-slot="admin-brand-link" data-testid={testId} href={href}
+      aria-label={label} title={title ?? (typeof brand === "string" ? brand : ariaLabel)}
+      className={cn(
+        "inline-flex min-h-11 min-w-11 max-w-full items-center overflow-hidden rounded-kt-control align-middle text-kt-text-primary no-underline transition-colors duration-150 hover:bg-kt-surface-subtle hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:bg-kt-surface-muted motion-reduce:transition-none",
+        collapsed ? "justify-center px-1" : "px-2", className,
+      )}>
+      <span className={cn(
+        "min-w-0 max-w-full font-semibold tracking-tight",
+        !collapsed && typeof brand === "string"
+          ? "line-clamp-2 text-[0.875rem] leading-tight text-balance whitespace-normal wrap-anywhere"
+          : ["truncate", collapsed ? "text-kt-xs" : "text-kt-sm"],
+      )}>
+        {collapsed ? compact : brand}
+      </span>
+    </Link>
+  );
+}
+
+export type AdminLogoutButtonProps = {
+  collapsed?: boolean;
+  pending?: boolean;
+  disabled?: boolean;
+  error?: string | null;
+  className?: string;
+  title?: string;
+  testId?: string;
+} & (
+  | { type?: "button"; onLogout: () => void | Promise<void> }
+  | { type: "submit"; onLogout?: never }
+);
+
+function useLogoutAction({ type, onLogout, pending = false, disabled = false, error }: AdminLogoutButtonProps) {
+  const inFlight = useRef(false);
+  const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
+  const busy = pending || state === "pending";
+  // 콜백 대기 중에는 키보드 초점을 보존하고 logout에서 재진입을 차단한다.
+  const blocked = disabled || busy;
+  const nativeDisabled = disabled || (type === "submit" && busy);
+  const message = busy ? null : error ?? (state === "failed" ? "로그아웃하지 못했습니다. 다시 시도해 주세요." : null);
+
+  async function logout() {
+    if (inFlight.current || blocked || !onLogout) return;
+    inFlight.current = true;
+    setState("pending");
+    try {
+      await onLogout();
+      setState("idle");
+    } catch {
+      // 콜백이 던진 서버 오류 원문은 노출하지 않는다.
+      setState("failed");
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  return { busy, message, nativeDisabled, blocked, onClick: type === "submit" ? undefined : logout };
+}
+
+/** 세션·캐시·이동은 앱 소유다. 기본 폼 제출은 가로채지 않는다. */
+export function AdminLogoutButton(props: AdminLogoutButtonProps) {
+  const { type = "button", collapsed = false, className, title, testId } = props;
+  const { busy, message, nativeDisabled, blocked, onClick } = useLogoutAction(props);
+  const errorId = useId();
+  return (
+    <>
+      <button data-slot="admin-logout-button" data-testid={testId} type={type}
+        aria-label="로그아웃" title={title ?? (collapsed ? "로그아웃" : undefined)}
+        aria-busy={busy} aria-disabled={blocked} disabled={nativeDisabled}
+        aria-describedby={message ? errorId : undefined}
+        onClick={onClick}
+        className={cn(
+          "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-kt-control border-0 bg-transparent font-medium text-kt-text-secondary transition-colors duration-150 hover:bg-kt-surface-subtle hover:text-kt-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus active:bg-kt-surface-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-70 motion-reduce:transition-none",
+          collapsed ? "justify-center px-0" : "justify-start px-3", busy && "aria-disabled:cursor-wait", className,
+        )}>
+        {busy
+          ? <LoaderCircleIcon aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+          : <LogOutIcon aria-hidden="true" className="size-4 shrink-0" />}
+        {!collapsed && <span className="truncate text-kt-xs">{busy ? "로그아웃 중…" : "로그아웃"}</span>}
+      </button>
+      <span role={busy ? "status" : undefined} aria-live="polite" className="sr-only">
+        {busy ? "로그아웃 중…" : ""}
+      </span>
+      {message && <p role="alert" id={errorId} className="mt-1 wrap-anywhere text-kt-destructive">
+        <span className="text-kt-xs">{message}</span>
+      </p>}
+    </>
+  );
+}
+
 type ShellSlot = ReactNode | ((state: AdminShellSlotState) => ReactNode);
 
 export interface AdminShellProps extends AdminTitleContent {
@@ -228,7 +340,7 @@ function AdminShellRail({ brand, railFooter, menu, collapsible, collapsedStorage
     <div data-slot="admin-shell-brand" className={cn("flex min-h-12 shrink-0 items-center gap-1 border-b border-kt-border", collapsed ? "flex-col justify-center px-1 py-1" : "pr-1 pl-3")}>
       {/* 접힘 상태에서는 함수형 brand만 그린다(예: 아이콘 로고). 문자열·노드 brand는 숨긴다. */}
       {collapsed
-        ? typeof brand === "function" ? <div className="flex min-w-0 justify-center">{brand(state)}</div> : null
+        ? typeof brand === "function" ? <div className="flex min-w-0 max-w-full justify-center">{brand(state)}</div> : null
         : <div className="min-w-0 flex-1 truncate text-kt-sm font-semibold">{renderSlot(brand, state)}</div>}
       {collapsible ? <button type="button" data-slot="admin-shell-collapse" onClick={toggle}
         aria-label={toggleLabel} aria-expanded={!collapsed} title={toggleLabel} className={ICON_BUTTON}>
