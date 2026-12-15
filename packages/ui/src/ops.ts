@@ -7,6 +7,8 @@
 
 export * from "./ops-contract.js";
 export * from "./ops-status.js";
+export * from "./admin-status.js";
+export * from "./admin-logout.js";
 export { OPS_REDACTION_RULES, isSensitiveKey, pyStrip, redactText, redactUrl, redactValue, toJsonValue } from "./ops-redaction.js";
 export type { OpsRedactionPattern, OpsRedactionRules } from "./ops-redaction.gen.js";
 export * from "./ops-time-format.js";
