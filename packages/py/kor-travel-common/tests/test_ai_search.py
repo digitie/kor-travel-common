@@ -285,7 +285,8 @@ def test_optional_opening_hours_preserve_overnight_and_exceptions(fetch, model):
 @pytest.mark.parametrize("hours", [
     None, {}, [], "휴무", {"timezone": "Asia/Seoul", "periods": []},
     {"timezone": "Asia/Seoul", "periods": [{"open": {"day": 2, "time": "2560"}}]},
-    {"timezone": "Asia/Seoul", "source_text": _KEY, "periods": [{"open": {"day": 0, "time": "0000"}}]},
+    {"timezone": "Asia/Seoul", "source_text": _KEY,
+     "periods": [{"open": {"day": 0, "time": "0000"}}]},
 ])
 def test_bad_or_empty_hours_do_not_suppress_the_answer(fetch, hours):
     fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
