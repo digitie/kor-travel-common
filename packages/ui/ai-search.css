@@ -62,6 +62,7 @@
   color: var(--kt-text-secondary);
 }
 .kt-ai-search .kt-ai-action {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -78,6 +79,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.kt-ai-search [data-slot="button-label"] { display: inline-flex; align-items: center; gap: inherit; }
+.kt-ai-search [aria-busy="true"] [data-slot="button-label"] { opacity: 0; }
+.kt-ai-search [data-slot="button-spinner"] { position: absolute; inset: 0; display: grid; place-items: center; }
 .kt-ai-search svg { flex: none; width: 1rem; height: 1rem; }
 .kt-ai-search .kt-ai-action:enabled:not([aria-busy="true"]):hover { background: var(--kt-brand-hover); }
 .kt-ai-search .kt-ai-action:disabled { background: var(--kt-surface-muted); color: var(--kt-text-secondary); cursor: not-allowed; }
