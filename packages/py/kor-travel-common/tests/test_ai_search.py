@@ -296,3 +296,10 @@ def test_secret_in_optional_hours_is_not_returned(fetch):
     hours = {"timezone": "Asia/Seoul", "periods": [{"open": {"day": 0, "time": "0000"}}]}
     fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
     assert run(api_key=hours["timezone"].split("/")[-1]) == SearchResult("조사 결과", None, ())
+
+
+@pytest.mark.parametrize("zone", ["X" * 300, "a/" * 1100 + "b", "../Europe/Paris", "Asia//Seoul"])
+def test_malformed_optional_zone_does_not_discard_body(fetch, zone):
+    hours = {"timezone": zone, "periods": [{"open": {"day": 0, "time": "0000"}}]}
+    fetch.return_value = (json.dumps({**_DETAIL, "opening_hours": hours}), ())
+    assert run() == SearchResult("조사 결과", None, ())

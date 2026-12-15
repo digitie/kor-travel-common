@@ -138,9 +138,12 @@ class FeatureOpeningHours(_Model):
     @field_validator("timezone")
     @classmethod
     def _timezone(cls, value: str) -> str:
+        # 업체나 모델이 돌려준 값으로 임의 길이의 경로를 탐색하지 않는다.
+        if len(value) > 128 or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+){0,4}", value):
+            raise ValueError("유효한 장소 시간대가 필요하다")
         try:
             ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
             raise ValueError("유효한 장소 시간대가 필요하다") from exc
         return value
 
@@ -297,6 +300,10 @@ def _day(
             pair = groups.span(kind)
             if offset == 0:
                 complete = pair is not None and not partial
+            elif on and kind != "unknown" and pair is None:
+                # 전날의 종료가 불명확하면 오늘 개장 전에도 연장 영업일 수 있다.
+                # 알려진 당일 영업 구간이 겹치면 아래 판정에서 영업으로 확정한다.
+                uncertain_until = _DAY
             elif on and kind == "unknown":
                 # 전날의 날짜 분류가 빠진 경우 가능한 야간 영업이 끝나기 전에는
                 # 오늘의 시작 시각만으로 영업 종료를 확정할 수 없다.

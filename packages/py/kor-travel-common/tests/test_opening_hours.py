@@ -276,3 +276,13 @@ def test_multiple_day_run_and_week_wrap_do_not_create_a_new_start_at_midnight():
     assert rows[6]["text"] == "휴무"
     assert evaluate_hours(hours, at(_SUN, 1)) == "open"
     assert evaluate_hours(hours, at(_SUN, 2)) == "closed"
+
+
+@pytest.mark.parametrize("closing", [None, "25:00", ""])
+def test_unknown_previous_close_does_not_imply_closed_before_today_opens(closing):
+    hours = from_day_groups(
+        weekday_open="2000", weekday_close=closing, saturday_open="0900", saturday_close="1800"
+    )
+    classes = {_FRI: "weekday", _SAT: "saturday"}
+    assert evaluate_hours(hours, at(_SAT, 1), date_classes=classes) == "unknown"
+    assert evaluate_hours(hours, at(_SAT, 9), date_classes=classes) == "open"
