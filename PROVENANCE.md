@@ -187,3 +187,5 @@ PV-117은 같은 Weather 커밋·디렉터리의 `button-variants.ts`와 `alert.
 PV-118의 추가 원천은 Transport `1c52b06a44c97ff1a095e17a637d152e739bc723`의 `packages/kor-travel-transport-admin/frontend/components/address-refresh.tsx`다. 같은 커밋의 `transport-map.tsx`와 PV-118의 Weather 커밋의 `weather-map.tsx`에서 지도 검색 및 출처 선택 구성을 대조했다. Transport는 저장소의 GPL-3.0 원문을 따르고 Weather는 GPL-3.0-or-later다.
 
 PV-122는 Transport `886735eb9f04579c36046f14847d740a6496ce8d`의 `transport-map.tsx`와 `map-overlays.tsx`, Weather `50215890afdf05c266f88528af24c3c0e4e52adf`의 `vworld-map-view.tsx`도 참조했다. 경로는 각 파일의 Derived-From에 기록했다.
+
+PV-122의 `map-presentation.tsx`는 Pinvi `9b1a58b8277912a571382a46fed2c9050a382f17`의 `apps/web/components/map/ServerClusterBubble.tsx`와 `apps/web/lib/exploreMapPoints.ts`에서 묶음 구성과 건수 집계를 가져왔다. Geo `b2d3adbf9a1ea64d66388bf097452943aabe07a2`의 `kor-travel-geo-ui/components/vworld/CoordinateMap.tsx`에서 유래한 타일 오류 처리에는 GPL-3.0-only 조건이 적용된다. TSX 파일에 `GPL-3.0-or-later AND GPL-3.0-only`를 병기했다. 별도 CSS는 Map과 Transport에서 유래했다.

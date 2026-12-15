@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-map@db8d4661 packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx (GPL-3.0-or-later)
 // Derived-From: kor-travel-transport@886735e packages/kor-travel-transport-admin/frontend/components/{transport-map,map-overlays}.tsx
