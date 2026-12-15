@@ -17,3 +17,9 @@ UI·tokens·toast 1.1.0과 운영 공용화 후속 1·2·5의 변경을 함께 �
 웹과 CI에서 세 프런트 패키지의 버전과 출처, 잠금 파일과 정책 참조를 함께 갱신한다. Python 소스와 도구 사본의 해시는 동일 제작 커밋에서 확인한다. 관리자 로그인은 기존 계정과 세션 정책을 유지하며 Pinvi의 사용자 로그인은 변경하지 않는다. 화면에서 선택하는 프로젝트 전환기는 제공하지 않는다.
 
 릴리스 카탈로그에 등록된 팩으로 앱별 권한, 경로, 로그아웃 실패 복구를 검증한다. 운영은 1.1.0 설치 단계를 건너뛰고 1.2.0으로 전환한다.
+
+### AI 검색 사용 범위
+
+[Concierge #335](https://github.com/digitie/kor-travel-concierge/pull/335)에서 기존 장소 심층 조사에 모델 설정을 연결한다. 검색이 끝나면 출처가 없는 본문도 그대로 표시한다. 별도 사실 검증이나 승인 단계는 두지 않는다. 외부 공급자의 실제 유료 호출은 격리 시험에서 제외한다.
+
+[Transport #410](https://github.com/digitie/kor-travel-transport/pull/410)의 주유소 추천, [Map #1672](https://github.com/digitie/kor-travel-map/pull/1672)의 관광지·음식점·카페, [Pinvi #900](https://github.com/digitie/pinvi/pull/900)의 주유소·관광지 화면은 목적만 기록한다. 세 앱의 AI 검색과 정기 갱신은 이번 릴리스에서 실행하지 않는다.
