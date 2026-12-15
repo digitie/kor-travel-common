@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import time
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from fakedagster import FakeDagster, _cursor
@@ -12,7 +13,14 @@ from opspg import DSN
 from sqlalchemy import text
 from sqlalchemy.pool import NullPool
 
-from kortravelcommon.ops.dagster_bridge import OPERATIONS, DagsterBridge, Fenced, _overlap_cursor
+from kortravelcommon.ops.dagster_bridge import (
+    OPERATIONS,
+    DagsterBridge,
+    DagsterUnavailable,
+    Fenced,
+    _overlap_cursor,
+)
+from kortravelcommon.ops.events import LedgerConfig
 
 
 def test_named_operations_validate_against_pinned_dagster_schema() -> None:
@@ -288,7 +296,6 @@ async def test_runs_limit_truncation_does_not_skip_older_runs(ledger) -> None:
 async def test_terminal_hint_survives_restart_and_metadata_error(admin_engine) -> None:
     from opspg import _exec_all, drop_ledger, make_ledger
 
-    from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
     from kortravelcommon.ops.failure_store import failure_store_upgrade_sql, record_run_finished
 
     class UnavailableDetail(FakeDagster):
@@ -365,3 +372,196 @@ async def test_terminal_hint_survives_restart_and_metadata_error(admin_engine) -
             await item.step_down()
             await item.leader_engine.dispose()
         await drop_ledger(ledger)
+
+
+_LOCATION = "kor_travel_map"
+_ORIGIN = {"repositoryLocationName": _LOCATION, "repositoryName": "__repo__"}
+_SCOPE = {"__typename": "Run", "runId": "old", "jobName": "sync", "repositoryOrigin": _ORIGIN}
+
+
+@pytest.mark.parametrize("repositories", [
+    {}, {"other": "__repo__"}, {_LOCATION: " "}, {_LOCATION: None}, {_LOCATION: 1},
+    {_LOCATION: " padded"}, {_LOCATION: "__repo__", " ": "unknown"},
+])
+def test_repository_mapping_fails_closed(repositories):
+    with pytest.raises(ValueError, match="repositories"):
+        DagsterBridge(
+            engine=Mock(), leader_engine=Mock(), cfg=Mock(), graphql=Mock(),
+            code_locations=(_LOCATION,), repositories=repositories,
+        )
+
+
+def _offline_bridge(graphql, **kwargs):
+    kwargs.setdefault("repositories", {_LOCATION: "__repo__"})
+    return DagsterBridge(
+        engine=MagicMock(), leader_engine=Mock(pool=Mock(spec=NullPool)),
+        cfg=LedgerConfig(namespace_key=1, schema="ops", runtime_roles=("reader",)),
+        graphql=graphql, code_locations=(_LOCATION,), **kwargs,
+    )
+
+
+@pytest.mark.anyio
+async def test_legacy_bridge_without_repository_keeps_location_only_contract():
+    fake = FakeDagster()
+    fake.add_run("local", location=_LOCATION, job="sync", status="STARTED", t=100)
+    del fake.runs["local"]["repositoryOrigin"]["repositoryName"]
+    bridge = _offline_bridge(fake, repositories=None)
+    assert [run.run_id for run in await bridge._fetch_runs(0)] == ["local"]
+    assert await bridge._owns_stored_run("old", _LOCATION + ":sync")
+    assert [name for name, _ in fake.calls] == ["KtOpsRunsUpdatedSince"]
+
+
+@pytest.mark.anyio
+async def test_mixed_page_keeps_raw_cursor_and_ignores_foreign_event_before_hint():
+    fake = FakeDagster()
+    for name in ("local", "foreign", "forged"):
+        fake.add_run(name, location=_LOCATION, job="sync", status="FAILURE", t=100)
+    fake.runs["foreign"]["repositoryOrigin"]["repositoryName"] = "other"
+    fake.runs["forged"]["repositoryOrigin"]["repositoryLocationName"] = "other"
+    bridge = _offline_bridge(fake, runs_limit=2)
+    runs = await bridge._fetch_runs(0)
+    assert [r.run_id for r in runs] == ["local"]
+    assert fake.calls[1][1]["cursor"] == "foreign"
+    fake.add_event("local", "STEP_FAILURE", "foreign", 1)
+    fake.events["local"][0][1]["runId"] = "foreign"
+    fake.add_event("local", "STEP_START", "local", 2)
+    hint = {}
+    events, cursor, _, _ = await bridge._fetch_logs("local", None, hint)
+    assert [event["stepKey"] for event in events] == ["local"]
+    assert not hint and cursor == _cursor(2)
+
+
+def _stored_bridge(execute):
+    finished, hub = AsyncMock(), Mock()
+    bridge = _offline_bridge(Mock(execute=execute), on_run_finished=finished, hub=hub,
+                             failure_app_prefixes=())
+    bridge.ensure_leader = AsyncMock(return_value=True)
+    bridge.epoch = 1
+    stored = Mock()
+    stored.all.return_value = [("old", _LOCATION + ":sync", "FAILURE", 1, None, False, None)]
+    bridge.engine.connect.return_value.__aenter__.return_value.execute = AsyncMock(
+        side_effect=[Mock(scalar_one=lambda: 10), stored]
+    )
+    write = AsyncMock(return_value=Mock(rowcount=1))
+    bridge.engine.begin.return_value.__aenter__.return_value.execute = write
+    return bridge, finished, hub, write
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("result", [
+    None, {"__typename": "RunNotFoundError"}, _SCOPE | {"runId": "another"},
+    _SCOPE | {"jobName": "another"}, _SCOPE | {"repositoryOrigin": None},
+    _SCOPE | {"repositoryOrigin": _ORIGIN | {"repositoryName": "foreign"}},
+    _SCOPE | {"repositoryOrigin": _ORIGIN | {"repositoryLocationName": "foreign"}},
+    DagsterUnavailable("offline"), TimeoutError(),
+])
+async def test_unverified_historical_id_never_reads_logs_or_finishes(result):
+    execute = AsyncMock(side_effect=[
+        {"runsOrError": {"__typename": "Runs", "results": []}},
+        result if isinstance(result, Exception) else {"pipelineRunOrError": result},
+    ])
+    bridge, finished, hub, write = _stored_bridge(execute)
+    stats = await bridge.poll_once()
+    assert stats is not None and stats.run_ids == []
+    assert stats.finished == stats.log_pages == stats.step_events == stats.run_events == 0
+    assert execute.await_count == 2
+    assert execute.await_args.args == ("KtOpsBridgeRunScope", {"runId": "old"})
+    finished.assert_not_awaited()
+    hub.publish_volatile.assert_not_called()
+    write.assert_awaited_once()  # 주기 자체의 epoch 확인만 허용한다.
+    assert "ops_bridge_state" in str(write.await_args.args[0])
+
+
+@pytest.mark.anyio
+async def test_list_rejection_cannot_be_reversed_by_stored_id():
+    foreign = _SCOPE | {"repositoryOrigin": _ORIGIN | {"repositoryName": "other"}}
+    execute = AsyncMock(return_value={"runsOrError": {"__typename": "Runs", "results": [foreign]}})
+    bridge, finished, hub, write = _stored_bridge(execute)
+    stats = await bridge.poll_once()
+    assert stats is not None and stats.run_ids == []
+    execute.assert_awaited_once()
+    finished.assert_not_awaited()
+    hub.publish_volatile.assert_not_called()
+    write.assert_awaited_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("repository", ["__repo__", "other"])
+async def test_historical_scope_and_terminal_detail_must_agree(repository):
+    detail = _SCOPE | {
+        "repositoryOrigin": _ORIGIN | {"repositoryName": repository},
+        "eventConnection": {"events": [], "hasMore": False},
+    }
+    execute = AsyncMock(side_effect=[
+        {"runsOrError": {"__typename": "Runs", "results": []}},
+        {"pipelineRunOrError": _SCOPE},
+        {"logsForRun": {"__typename": "EventConnection", "events": [], "hasMore": False}},
+        {"pipelineRunOrError": detail},
+    ])
+    bridge, finished, hub, write = _stored_bridge(execute)
+    if repository == "other":
+        with pytest.raises(DagsterUnavailable, match="SCOPE"):
+            await bridge.poll_once()
+        write.assert_not_awaited()
+        finished.assert_not_awaited()
+    else:
+        stats = await bridge.poll_once()
+        assert stats is not None and stats.run_ids == ["old"] and stats.finished == 1
+        finished.assert_awaited_once()
+        assert finished.await_args.args[1].terminal_details.failure is not None
+    assert [call.args[0] for call in execute.await_args_list] == [
+        "KtOpsRunsUpdatedSince", "KtOpsBridgeRunScope", "KtOpsRunEvents", "KtOpsTerminalRun",
+    ]
+    hub.publish_volatile.assert_not_called()
+
+
+@pytest.mark.pg
+@pytest.mark.anyio
+async def test_only_verified_stored_run_resumes_without_list_row(ledger):
+    class Historical(FakeDagster):
+        async def execute(self, operation, variables):
+            if operation == "KtOpsBridgeRunScope":
+                self.calls.append((operation, variables))
+                run_id = variables["runId"]
+                origin = _ORIGIN if run_id == "old" else _ORIGIN | {"repositoryName": "foreign"}
+                node = _SCOPE | {"runId": run_id, "repositoryOrigin": origin}
+                return {"pipelineRunOrError": node}
+            return await super().execute(operation, variables)
+
+    fake = Historical()
+    fake.add_run("fresh", location=_LOCATION, job="sync", status="STARTED", t=time.time())
+    finished = AsyncMock()
+    bridge = _bridge(
+        ledger, fake, repositories={_LOCATION: "__repo__"}, on_run_finished=finished,
+    )
+    table = ledger.cfg.q("ops_bridge_run")
+    try:
+        async with ledger.app.begin() as db:
+            for key in ("foreign", "old", "fresh"):
+                await db.execute(
+                    text(f"INSERT INTO {table} (run_id,job_key,status) VALUES (:id,:job,:status)"),
+                    {"id": key, "job": _LOCATION + ":sync",
+                     "status": "STARTED" if key == "fresh" else "FAILURE"},
+                )
+                fake.events[key] = []
+                fake.add_event(key, "STEP_START", "work", 1)
+        stats = await bridge.poll_once()
+        assert stats is not None and sorted(stats.run_ids) == ["fresh", "old"]
+        assert sorted(v["runId"] for op, v in fake.calls if op == "KtOpsBridgeRunScope") == [
+            "foreign", "old",
+        ]
+        assert sorted(v["runId"] for op, v in fake.calls if op == "KtOpsRunEvents") == [
+            "fresh", "old",
+        ]
+        finished.assert_awaited_once()
+        assert finished.await_args.args[1].run_id == "old"
+        assert sorted(row[2] for row in await _events(ledger)) == ["fresh:work", "old:work"]
+        async with ledger.app.connect() as db:
+            rows = (await db.execute(text(
+                f"SELECT run_id, finished, log_cursor FROM {table} ORDER BY run_id"
+            ))).all()
+        assert rows == [("foreign", False, None), ("fresh", False, _cursor(3)),
+                        ("old", True, _cursor(2))]
+    finally:
+        await bridge.step_down()
+        await bridge.leader_engine.dispose()

@@ -9,9 +9,10 @@ from kortravelcommon.ops.failure_observation import observe_terminal_run
 
 
 class GraphQL:
-    def __init__(self, *pages, location="concierge"):
+    def __init__(self, *pages, location="concierge", repository=None):
         self.pages = iter(pages)
         self.location = location
+        self.repository = repository
         self.calls = []
 
     async def execute(self, operation, variables):
@@ -24,6 +25,8 @@ class GraphQL:
             "repositoryOrigin": {"repositoryLocationName": self.location},
             "tags": [{"key": "dagster/schedule_name", "value": "nightly"}],
         }
+        if self.repository is not None:
+            result["repositoryOrigin"]["repositoryName"] = self.repository
         if variables["includeEvents"]:
             result["eventConnection"] = next(self.pages)
         return {"pipelineRunOrError": result}
@@ -117,3 +120,34 @@ async def test_structured_cause_metadata_disambiguates_signature():
     assert signature.root_error_class == "store.errors.UniqueViolation"
     assert signature.sqlstate == "23505"
     assert signature.upstream == "partner:4xx"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("repository", [None, "other", "", 1])
+async def test_expected_repository_is_mandatory_on_each_page(repository):
+    graphql = GraphQL({"events": [], "hasMore": True, "cursor": "more"}, repository=repository)
+    with pytest.raises(DagsterUnavailable, match="SCOPE"):
+        await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
+    assert len(graphql.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_only_matching_failure_events_and_exact_terminal_identity():
+    from dataclasses import replace
+
+    other = {"__typename": "ExecutionStepFailureEvent", "runId": "r2", "stepKey": "foreign"}
+    graphql = GraphQL(
+        {"events": [other], "hasMore": True, "cursor": "more"},
+        {"events": [other | {"runId": "r1", "stepKey": "local"}], "hasMore": False},
+        repository="repo",
+    )
+    detail = await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
+    assert detail.failure is not None
+    assert detail.failure.components.step_key_normalized == "local"
+    assert len(graphql.calls) == 2
+    for override in ({"run_id": "r2"}, {"job_name": "other"}, {"location": "other"}):
+        with pytest.raises(DagsterUnavailable, match="SCOPE"):
+            await observe_terminal_run(
+                GraphQL(repository="repo"), replace(run("SUCCESS"), **override),
+                expected_repository="repo",
+            )

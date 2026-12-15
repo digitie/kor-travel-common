@@ -109,6 +109,8 @@
 | PV-109 | `packages/ui/test/echarts-line-chart.test.tsx` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.test.ts` | GPL-3.0-or-later | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-110 | `packages/ui/src/address-refresh-browser-test.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
 | PV-111 | `packages/ui/src/address-refresh-delay.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
+| PV-112 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py` | kor-travel-docker-manager | `824083ee0a00b8e96f47a910b63f92780683ca61` | `backend/src/kor_travel_docker_manager/services/service_release_core_candidate.py` | GPL-3.0-or-later | 활성 실행의 전체 응답 검사를 독립 함수로 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-1.md) |
+| PV-113 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py` | kor-travel-transport | `1c52b06a44c97ff1a095e17a637d152e739bc723` | `scripts/dagster-transport-quiesce.py` | GPL-3.0-or-later | 위치 태그 중복과 출처 충돌을 불명으로 분류한다(2026-12-15) | [검증](docs/evidence/ops-followup/group-1.md) |
 
 ### 2026-09-07 출처 대조 정정
 
