@@ -33,7 +33,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -57,6 +57,7 @@ __all__ = [
     "DagsterBridge",
     "DagsterGraphQL",
     "DagsterUnavailable",
+    "DeferBridgeRun",
     "Fenced",
 ]
 
@@ -164,6 +165,10 @@ query KtOpsRunEvents($runId: ID!, $afterCursor: String, $limit: Int) {
 }
 
 
+class DeferBridgeRun(Exception):
+    """검증되지 않은 단일 실행의 로그와 종료 처리를 다음 주기로 미룬다."""
+
+
 class DagsterUnavailable(Exception):
     """Dagster webserver 불통·GraphQL 오류(브리지는 backoff, `sources.dagster = unavailable`)."""
 
@@ -242,6 +247,7 @@ class BridgeRun:
     start_time: float | None
     end_time: float | None
     terminal_details: TerminalRunDetails | None = None
+    terminal_payload: Mapping[str, Any] | None = field(default=None, repr=False, compare=False)
 
     @property
     def job_key(self) -> str:
@@ -294,6 +300,9 @@ class DagsterBridge:
         graphql: GraphQLExecutor,
         code_locations: Sequence[str],
         repositories: Mapping[str, str] | None = None,
+        prepare_finished: Callable[
+            [BridgeRun, str | None], Awaitable[Mapping[str, Any] | None]
+        ] | None = None,
         on_run_finished: Callable[[AsyncConnection, BridgeRun], Awaitable[None]] | None = None,
         failure_app_prefixes: Sequence[str] | None = None,
         hub: LiveHub | None = None,
@@ -338,6 +347,7 @@ class DagsterBridge:
         self.graphql = graphql
         self.code_locations = tuple(code_locations)
         self._repositories = dict(repositories) if repositories is not None else None
+        self.prepare_finished = prepare_finished
         self.on_run_finished = on_run_finished
         self.failure_app_prefixes = failure_app_prefixes
         self.hub = hub
@@ -590,7 +600,6 @@ class DagsterBridge:
         self, run: BridgeRun, hint: Mapping[str, Any],
     ) -> BridgeRun | None:
         """상세의 출처가 모순되면 이 실행만 보류한다. 일반 장애는 기존 단서를 쓴다."""
-        from dataclasses import replace
 
         from .failure_observation import (
             TerminalRunScopeMismatch,
@@ -707,28 +716,36 @@ class DagsterBridge:
             run = by_id.get(run_id)
             prior_hint = prev[6] if want_failures and prev else None
             hint = dict(prior_hint or {}) if want_failures else None
-            events, cursor, pages, has_more = await self._fetch_logs(
-                run_id, prev[4] if prev else None, hint,
-            )
-            job_key = run.job_key if run else (prev[1] if prev else "")
-            status = run.status if run else (prev[2] if prev else "UNKNOWN")
-            # 끝난 run도 로그를 다 읽기 전에는 열린 run으로 남긴다(다음 주기가 이어 읽는다).
-            finished = status in TERMINAL_STATUSES and not has_more
-            was_finished = bool(prev[5]) if prev else False
-            if finished and not was_finished:
-                if run is None:
-                    location, _, job_name = job_key.partition(":")
-                    run = BridgeRun(run_id, location, job_name, status,
-                                    prev[3] if prev else None, None, None)
-                if want_failures:
-                    run = await self._observe_finished(run, hint or {})
+            try:
+                events, cursor, pages, has_more = await self._fetch_logs(
+                    run_id, prev[4] if prev else None, hint,
+                )
+                job_key = run.job_key if run else (prev[1] if prev else "")
+                status = run.status if run else (prev[2] if prev else "UNKNOWN")
+                # 끝난 run도 로그를 다 읽기 전에는 열린 run으로 남긴다(다음 주기가 이어 읽는다).
+                finished = status in TERMINAL_STATUSES and not has_more
+                was_finished = bool(prev[5]) if prev else False
+                if finished and not was_finished:
                     if run is None:
-                        run_events.pop(run_id, None)
-                        # 원장에만 있는 미완료 실행은 다음 주기에도 원장에서 다시 읽는다.
-                        if run_id in by_id:
-                            retry_listing = True
-                        continue
-                finished_runs.append(run)
+                        location, _, job_name = job_key.partition(":")
+                        run = BridgeRun(run_id, location, job_name, status,
+                                        prev[3] if prev else None, None, None)
+                    if want_failures:
+                        run = await self._observe_finished(run, hint or {})
+                        if run is None:
+                            raise DeferBridgeRun
+                    if self.prepare_finished is not None:
+                        payload = await self.prepare_finished(run, cursor)
+                        if payload is None:
+                            raise DeferBridgeRun
+                        run = replace(run, terminal_payload=payload)
+                    finished_runs.append(run)
+            except DeferBridgeRun:
+                # 이 실행의 로그·힌트·상태를 함께 보류한다. 기존 미완료 행은 원장에서 다시 읽는다.
+                run_events.pop(run_id, None)
+                if run_id in by_id:
+                    retry_listing = True
+                continue
             stats.log_pages += pages
             for event in events:
                 step_key = event.get("stepKey")
