@@ -109,6 +109,7 @@
 | PV-109 | `packages/ui/test/echarts-line-chart.test.tsx` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/components/evilcharts/charts/echarts-line-chart.test.ts` | GPL-3.0-or-later | 공용 구현과 소비자 설정을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-3.md) |
 | PV-110 | `packages/ui/src/address-refresh-browser-test.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
 | PV-111 | `packages/ui/src/address-refresh-delay.ts` | kor-travel-weather | `e88ec2b3a8c6af4dd3398814941268229d19d0ef` | `packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs` | GPL-3.0-or-later | 시나리오와 서버 구동을 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-4.md) |
+| PV-112 | `packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py` | kor-travel-transport | `1c52b06a44c97ff1a095e17a637d152e739bc723` | `scripts/dagster-transport-quiesce.py` | GPL-3.0 원문 | 활성 실행의 전체 응답 검사를 독립 함수로 분리했다(2026-12-15) | [검증](docs/evidence/ops-followup/group-1.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -145,6 +146,7 @@ Concierge의 저작권과 허가문은 [Python 배포 고지](packages/py/kor-tr
 
 | 대상 | 저장소 | 커밋 | 경로 | 원천 라이선스 |
 | --- | --- | --- | --- | --- |
+| 대상 PV-112 | kor-travel-docker-manager | `824083ee0a00b8e96f47a910b63f92780683ca61` | `backend/src/kor_travel_docker_manager/services/service_release_core_candidate.py` | GPL-3.0-or-later |
 | 대상 PV-057 | kor-travel-concierge | `857a7704ab176a6fc9af7bf49106393cb7cbf9bc` | `backend/ktc/dagster/definitions.py` | MIT |
 | 대상 PV-058·059 | kor-travel-transport | `25415235e9dd9172e50fce7f6cee60229a965313` | `backend/app/core/ops_bridge.py` | GPL-3.0-or-later |
 | 대상 PV-060 | kor-travel-map | `9911f3a670854cbab08d71cc58947b42dc7a4759` | `packages/kor-travel-map-dagster/src/kortravelmap/dagster/upstream_signal.py` | GPL-3.0-or-later |
