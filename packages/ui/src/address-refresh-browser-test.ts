@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-weather@e88ec2b3a8c6af4dd3398814941268229d19d0ef packages/kor-travel-weather-admin/frontend/e2e/ (GPL-3.0-or-later)
+// Origin: kor-travel-weather@e88ec2b3a8c6af4dd3398814941268229d19d0ef packages/kor-travel-weather-admin/frontend/e2e/address-refresh.spec.ts (GPL-3.0-or-later)
 // Derived-From: address-refresh.spec.ts, address-refresh-native-retry.spec.ts
 // Modified: 2026-12-15 — 로그인·격리 서버 준비를 앱에 두고 상태 순서와 동일 예약 검사를 공유한다.
 import { expect, test, type Page } from "@playwright/test";

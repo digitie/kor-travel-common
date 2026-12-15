@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-weather@e88ec2b3a8c6af4dd3398814941268229d19d0ef packages/kor-travel-weather-admin/frontend/e2e/ (GPL-3.0-or-later)
+// Origin: kor-travel-weather@e88ec2b3a8c6af4dd3398814941268229d19d0ef packages/kor-travel-weather-admin/frontend/e2e/fixtures/native-delay-proxy.mjs (GPL-3.0-or-later)
 // Derived-From: fixtures/native-delay-proxy.mjs
 // Modified: 2026-12-15 — 지정한 예약 한 건만 지연하고 재시도와 비교할 실행 ID를 남긴다.
 
