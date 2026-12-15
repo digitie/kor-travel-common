@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+ * Origin: kor-travel-map@db8d4661 packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx (GPL-3.0-or-later)
+ * Derived-From: kor-travel-transport@886735e packages/kor-travel-transport-admin/frontend/components/transport-map.tsx
+ * Modified: 2026-12-16 — 지도 팝업과 타일 안내에 공용 색상·터치 영역·입력 상태 적용
+ */
+
+/* 지도 엔진의 위치 변환과 마커의 치수를 유지한다. 마커 자체 또는 바깥 버튼이 입력을 받는다. */
+[data-kt-map-bubble] {
+  padding: 0;
+  border: 0;
+  font-family: var(--kt-font-sans, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+:where(button, [role="button"])[data-kt-map-bubble] { cursor: pointer; }
+@media (hover: hover) {
+  :where(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"])):hover[data-kt-map-bubble],
+  :where(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"])):hover [data-kt-map-bubble] {
+    outline: 2px solid var(--kt-brand-hover);
+    outline-offset: 2px;
+  }
+}
+:where(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"])):active[data-kt-map-bubble],
+:where(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"])):active [data-kt-map-bubble] {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+:is(:disabled, [aria-disabled="true"])[data-kt-map-bubble],
+:is(:disabled, [aria-disabled="true"]) [data-kt-map-bubble] {
+  --kt-map-bubble-bg: var(--kt-surface-muted);
+  --kt-map-bubble-fg: var(--kt-text-secondary);
+  cursor: not-allowed;
+  outline: none;
+}
+[data-kt-map-bubble]:focus-visible,
+:where(button, [role="button"]):focus-visible [data-kt-map-bubble] {
+  outline: 3px solid var(--kt-focus);
+  outline-offset: 2px;
+}
+
+:is([data-slot="map-overlap-picker"], [data-slot="map-tile-notice"]) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: min(100%, calc(100vw - 2rem));
+  border-radius: var(--kt-radius-panel);
+  background: var(--kt-surface-card);
+  color: var(--kt-text-primary);
+  font: 400 .875rem/1.5 var(--kt-font-sans, system-ui, sans-serif);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 팝업 테두리·그림자와 닫기 버튼은 지도 라이브러리가 맡는다. */
+[data-slot="map-overlap-picker"] { inline-size: min(18rem, 100%); }
+[data-slot="map-overlap-heading"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .625rem;
+  border-bottom: 1px solid var(--kt-border);
+}
+[data-slot="map-overlap-count"] {
+  flex: none;
+  padding: .125rem .5rem;
+  border-radius: 999px;
+  background: var(--kt-brand-tint);
+  color: var(--kt-brand);
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="map-overlap-list"] {
+  max-block-size: min(40dvh, 18rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: .25rem;
+}
+:is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]) {
+  box-sizing: border-box;
+  min-block-size: max(44px, var(--kt-control-h));
+  max-inline-size: 100%;
+  padding: .5rem .625rem;
+  border: 1px solid transparent;
+  border-radius: var(--kt-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+[data-slot="map-overlap-item"] {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  inline-size: 100%;
+  text-align: start;
+}
+[data-slot="map-overlap-item"] > * { min-inline-size: 0; }
+[data-slot="map-tile-notice"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--kt-border);
+  box-shadow: var(--kt-shadow-elevated);
+}
+[data-slot="map-tile-notice"] > [role="status"] {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+[data-slot="map-tile-notice"] svg { flex: none; margin-top: .15em; color: var(--kt-warning); }
+[data-slot="map-tile-retry"] {
+  margin-inline-start: auto;
+  border-color: var(--kt-control-line);
+  color: var(--kt-brand);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  :is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]):enabled:hover {
+    background: var(--kt-surface-subtle);
+  }
+}
+:is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]):enabled:active {
+  background: var(--kt-brand-tint);
+  border-color: var(--kt-brand);
+}
+:is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]):focus-visible {
+  outline: 2px solid var(--kt-focus);
+  outline-offset: -2px;
+}
+:is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]):disabled {
+  background: var(--kt-surface-muted);
+  color: var(--kt-text-secondary);
+  cursor: not-allowed;
+}
+@media (max-width: 24rem) {
+  [data-slot="map-tile-retry"] { inline-size: 100%; }
+}
+@media (forced-colors: active) {
+  [data-kt-map-bubble], [data-slot="map-tile-notice"] { border: 1px solid CanvasText; }
+  :is([data-slot="map-overlap-item"], [data-slot="map-tile-retry"]):disabled { color: GrayText; }
+}

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+
+// 네 프로젝트의 발급기가 쓰는 패딩 없는 Base64URL만 받는다.
+function decode(value: string) {
+  const binary = atob(value.replaceAll("-", "+").replaceAll("_", "/"));
+  const canonical = btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  if (canonical !== value) return null;
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/**
+ * 서버 전용. 신뢰한 설정의 pbkdf2_sha256 해시를 검증한다.
+ * 기본 상한은 Weather와 같다. 다른 앱의 기존 고비용 해시는 검토한 상한을 지정한다.
+ * 사용자명 비교, 평문 설정의 허용 여부, 세션과 시도 횟수 제한은 앱이 담당한다.
+ */
+export async function verifyAdminPassword(
+  password: string,
+  encoded: string,
+  maxIterations = 2_000_000,
+): Promise<boolean> {
+  if (typeof window !== "undefined" || "importScripts" in globalThis) return false;
+  if (typeof password !== "string" || typeof encoded !== "string") return false;
+  const fields = /^pbkdf2_sha256\$([1-9][0-9]{0,9})\$([\w-]+)\$([\w-]{43})$/.exec(encoded);
+  if (!fields || !Number.isSafeInteger(maxIterations) || maxIterations > 0xffff_ffff) return false;
+  const iterations = Number(fields[1]);
+  if (iterations < 100_000 || iterations > maxIterations) return false;
+
+  try {
+    const salt = decode(fields[2]!);
+    const digest = decode(fields[3]!);
+    if (!salt || !digest) return false;
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256,
+    );
+    // 불일치 위치에 관계없이 32바이트를 모두 비교한다.
+    const derived = new Uint8Array(bits);
+    if (derived.length !== 32 || digest.length !== 32) return false;
+    return derived.reduce((diff, byte, i) => diff | (byte ^ digest[i]!), 0) === 0;
+  } catch {
+    return false;
+  }
+}

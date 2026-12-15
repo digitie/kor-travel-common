@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -15,6 +15,7 @@
     "ops-log-console.css",
     "ops-call-explorer.css",
     "map-controls.css",
+    "map-presentation.css",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.md",
@@ -319,7 +320,32 @@
     "./address-refresh-delay": {
       "types": "./dist/address-refresh-delay.d.ts",
       "default": "./dist/address-refresh-delay.js"
-    }
+    },
+    "./admin-section-card": {
+      "types": "./dist/admin-section-card.d.ts",
+      "import": "./dist/admin-section-card.js"
+    },
+    "./ops-failure-paging": {
+      "types": "./dist/ops-failure-paging.d.ts",
+      "import": "./dist/ops-failure-paging.js"
+    },
+    "./dialog-focus-return": {
+      "types": "./dist/dialog-focus-return.d.ts",
+      "import": "./dist/dialog-focus-return.js"
+    },
+    "./opening-hours": {
+      "types": "./dist/opening-hours.d.ts",
+      "import": "./dist/opening-hours.js"
+    },
+    "./map-presentation": {
+      "types": "./dist/map-presentation.d.ts",
+      "import": "./dist/map-presentation.js"
+    },
+    "./admin-password": {
+      "types": "./dist/admin-password.d.ts",
+      "import": "./dist/admin-password.js"
+    },
+    "./map-presentation.css": "./map-presentation.css"
   },
   "dependencies": {
     "radix-ui": "1.8.1",
@@ -335,7 +361,7 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.2.0",
+    "@kor-travel/tokens": "1.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "echarts": "6.1.0",
