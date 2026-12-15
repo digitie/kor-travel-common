@@ -13,8 +13,8 @@ export const MAP_MARKERS = Object.freeze({
   transportIconSize: dimensions["transport-icon-size"].$value.value,
   clusterSize: diameter,
   clusterRadius: diameter,
-  clusterMaxZoom: 13,
-  zoomStep: 2,
+  clusterMaxZoom: 11,
+  zoomStep: 3,
   maxFlyZoom: 17,
 });
 
