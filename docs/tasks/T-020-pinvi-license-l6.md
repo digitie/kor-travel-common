@@ -67,3 +67,7 @@ Git Bash에서 동일.
 - common은 pinvi 저장소를 수정하지 않았고 pinvi의 LICENSE·metadata·README·AGENTS·문서 반영은 T-420 외부 task로 남긴다.
 - G-LIC의 pinvi 적용 gate는 외부 PR의 40자리 SHA·LICENSE 첫 줄·자체 검증 evidence를 받을 때까지 OPEN이다.
 - T-020의 DONE은 라이선스 결정·요청 문서 gate를 닫았다는 뜻이며, pinvi 코드 추출·소비 gate를 닫았다는 뜻이 아니다.
+
+## 2026-12-14 외부 반영
+
+[#895](https://github.com/digitie/pinvi/pull/895) · main `7a602c338a413d186b86e4389e6ae0fdfdddb514` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 23건 통과, 제외 3건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과

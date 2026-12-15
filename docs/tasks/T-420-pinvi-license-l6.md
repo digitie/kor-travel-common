@@ -1,10 +1,10 @@
-# T-420 pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정)
+# T-420 pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) (2026-12-14, PR #178)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: docs
 - 선행: T-020
-- 외부 선행: T-020 common 결정 완료(2026-09-08). 실제 pinvi 반영은 이 저장소 밖의 PR이다.
+- 외부 선행: T-020 common 결정 완료(2026-09-08). Pinvi [#895](https://github.com/digitie/pinvi/pull/895) 병합 완료.
 
 ## 목표
 
@@ -48,11 +48,11 @@ docs/integrations/maplibre-vworld.md
 
 ## 수용 기준
 
-- [ ] 루트 `LICENSE`가 GPL-3.0 전문이고 `README.md`·`AGENTS.md`의 공개/비공개 서술이 같다.
-- [ ] 모든 `pyproject.toml`·`package.json`에 `license` 필드가 있고 값이 루트와 같다(`grep -L '"license"' --include=package.json -r .` 0건).
-- [ ] `docs/integrations/maplibre-vworld.md`의 tgz 라이선스 표기가 원천과 일치한다.
-- [ ] common `docs/architecture/adoption-readiness.md`의 pinvi gate 행이 "L6 완료(PR #, 머지 SHA)"로 갱신됐다(T-012 생성기 또는 수기).
-- [ ] pinvi CI(web·api·etl·aggregate)가 green이다(문서 변경만이라 red면 무관 원인).
+- [x] 루트 `LICENSE`가 GPL-3.0 전문이고 `README.md`·`AGENTS.md`의 공개/비공개 서술이 같다.
+- [x] 모든 `pyproject.toml`·`package.json`에 `license` 필드가 있고 값이 루트와 같다(`grep -L '"license"' --include=package.json -r .` 0건).
+- [x] `docs/integrations/maplibre-vworld.md`의 tgz 라이선스 표기가 원천과 일치한다.
+- [x] common `docs/architecture/adoption-readiness.md`의 pinvi gate 행이 "L6 완료(PR #, 머지 SHA)"로 갱신됐다(T-012 생성기 또는 수기).
+- [x] pinvi CI(web·api·etl·aggregate)가 green이다(문서 변경만이라 red면 무관 원인).
 
 ## 검증 명령
 
@@ -73,3 +73,9 @@ PR URL·머지 SHA·T-020 결정 링크를 이 파일 "실행 기록"과 `docs/j
 
 - 이 PR 머지 전에는 pinvi 대상 common 릴리스 검증(T-212의 pinvi admin 경로)을 airport 대체 경로로 바꾼다(D-16).
 - README/AGENTS 상충이 남아 있으면 머지 금지(수령자 권리 불명확, lic §3.6).
+
+## 실행 기록
+
+[#895](https://github.com/digitie/pinvi/pull/895) · main `7a602c338a413d186b86e4389e6ae0fdfdddb514` · LICENSE 첫 줄 `GNU GENERAL PUBLIC LICENSE` · CI 23건 통과, 제외 3건 · 원문·메타데이터·기존 고지 대조 및 독립 검토 두 건 통과
+
+[라이선스 결정](T-020-pinvi-license-l6.md)을 적용했다. 기존 지도 패키지 문서의 GPL-3.0-only 표기는 정확하여 유지했다.

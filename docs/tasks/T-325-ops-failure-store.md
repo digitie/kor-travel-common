@@ -1,6 +1,6 @@
-# T-325 운영 콘솔 실패·실행·전달 저장소
+# T-325 운영 콘솔 실패·실행·전달 저장소 (2026-12-14, PR #178)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: PostgreSQL 18 통합 시험, 기존 브리지 호출 호환성, 2인 리뷰
 - 선행: T-320
@@ -22,3 +22,7 @@
 - `failure.signature` 수신 후 REST 목록과 상세를 다시 조회한다. A-P2-04의 서명 갱신 순서 문제는 [독립 검토](../reviews/adversarial/2026-12-13-ops-order.md)에서 두 커밋 순서로 수정 결과를 확인했다.
 - 실패 단계의 `failureMetadata`에 `ops.error_class`, `ops.sqlstate`, `ops.upstream_target`, `ops.upstream_status`, `ops.upstream_result_code`를 담으면 해당 값을 서명에 사용한다. 생산자가 제공하지 않은 값은 Dagster 기본 오류 이름과 확보된 단계·프레임까지만 사용한다.
 - Telegram은 hook 없는 전용 HTTPX 클라이언트로 전송한다. 대기열을 커밋한 뒤 예약하고, 전송 결과를 별도 transaction에서 기록한다.
+
+## 1.0.0 전환 확인
+
+[공용 시험과 소비자별 적용 근거](../evidence/releases/ops-console-1.0-verification.md)에서 시험 범위와 독립 검토 결과를 확인한다.

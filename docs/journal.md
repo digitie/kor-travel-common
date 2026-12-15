@@ -1,3 +1,19 @@
+## 2026-12-15 — [T-330](tasks/T-330-shared-defaults.md) 완료
+
+여섯 앱의 적용과 Manager 두 호스트 전환을 마쳤다. Map의 422 설명을 고정 계약에 맞추고 운영 응답을 대조했다. 사용자 역할별 검사와 프록시 예외, 일정 복원 결과를 기록했다. [검증 기록](evidence/releases/ops-console-1.0-checks.md)
+
+## 2026-12-15 — Common #195 종료 처리와 소비자 대조
+
+[최종 후보 검증](evidence/releases/ops-console-1.0-checks.md)에 여섯 앱의 호출 경로와 기능별 적용 범위를 기록했다. 두 검토자가 Python과 UI의 제작 커밋, 공유 vendor와 정책 참조를 대조했다. Concierge의 소유자 역할 회수 뒤 같은 요청 키 재제출과 조회·복구를 추가 확인했다. 신규 발행 전까지는 #178의 제작본을 검증에만 사용한다.
+
+## 2026-12-14 — 공용 코드 연결 전 라이선스 정렬
+
+[Pinvi #895](https://github.com/digitie/pinvi/pull/895) 병합본 `7a602c338a413d186b86e4389e6ae0fdfdddb514`에서 [T-020](tasks/T-020-pinvi-license-l6.md)의 결정을 확인했다. [T-420](tasks/T-420-pinvi-license-l6.md)에 실행 결과를, [T-021](tasks/T-021-ktc-ktdm-license-l8.md)에 Concierge #332와 Docker Manager #715의 병합본과 CI 결과를 남겼다. 세 저장소는 GPL-3.0-or-later를 기본으로 적용하며 기존 허가와 외부 자료의 조건을 보존한다.
+
+## 2026-12-14 — 운영 콘솔 1.0.0 전환 검증
+
+[검증 기록](evidence/releases/ops-console-1.0-verification.md)에 PostgreSQL 18 측정값과 여섯 앱의 Dagster 등록 결과, UI와 세션 검토 결과를 남겼다. T-320·322–329의 공용 기능 검증을 마쳤다. T-330, 패키지 출처 대조와 배포 승인은 별도 확인한다. 공유 데몬·웹서버는 Manager에서 별도로 전환한다.
+
 ## 2026-12-13 — 운영 콘솔 자원 조회 발행
 
 [Python dev13](evidence/releases/py-0.1.0.dev13.md)과 [UI 0.2.15](evidence/releases/ops-console-ui-0.2.15-catalog.md)를 고정했다. dev12 사용자는 DB 변경 없이 갱신할 수 있다.

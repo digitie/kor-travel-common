@@ -6,6 +6,17 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-330](tasks/T-330-shared-defaults.md) | DONE | P1 | 여섯 소비자의 운영 공통 코드 전환 (2026-12-15, PR #178) | T-324 |
+| [T-420](tasks/T-420-pinvi-license-l6.md) | DONE | P0 | pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) (2026-12-14, PR #178) | T-020 |
+| [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | DONE | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 (2026-12-14, PR #178) | T-320 |
+| [T-329](tasks/T-329-ops-log-console.md) | DONE | P3 | 로그 검색과 상세 조회 (2026-12-14, PR #178) | T-328 |
+| [T-328](tasks/T-328-ops-console-overview.md) | DONE | P3 | 운영 콘솔 메뉴와 운영 개요 화면 (2026-12-14, PR #178) | T-327 |
+| [T-327](tasks/T-327-ops-navigation.md) | DONE | P3 | 운영 콘솔 공용 메뉴 (2026-12-14, PR #178) | T-323 |
+| [T-326](tasks/T-326-ops-resource-board.md) | DONE | P3 | 운영 콘솔 호스트·컨테이너·DB 자원 화면 (2026-12-14, PR #178) | T-320, T-323 |
+| [T-325](tasks/T-325-ops-failure-store.md) | DONE | P1 | 운영 콘솔 실패·실행·전달 저장소 (2026-12-14, PR #178) | T-320 |
+| [T-323](tasks/T-323-ops-console-pipeline-screens.md) | DONE | P1 | 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋 (2026-12-14, PR #178) | T-320 |
+| [T-322](tasks/T-322-ops-console-p0b-store-logs-request-id.md) | DONE | P1 | 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 (2026-12-14, PR #178) | T-320 |
+| [T-320](tasks/T-320-ops-console-p0-primitives.md) | DONE | P1 | 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로) (2026-12-14, PR #178) | 없음 |
 | [T-320a](tasks/T-320a-ui-0.2.10-release-artifacts.md) | DONE | P1 | ui 0.2.10·tokens 0.1.11·toast 0.1.10 발행 산출물 (2026-12-12, PR #119) | 없음 |
 | [T-222](tasks/T-222-admin-shell.md) | DONE | P1 | 관리자 셸(모바일 좌측 drawer·한 줄 상단 제목 바)과 ui 0.2.3 (2026-11-19, PR #70) | 없음 |
 | [T-417](tasks/T-417-map-guard-ref-toolchain.md) | DONE | P2 | map: guard 검사 코드 ref 갱신과 정확 Node/npm 도구 규칙 이관 (2026-11-18, map PR #1511) | T-416, T-024, T-029 |

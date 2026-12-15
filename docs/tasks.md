@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약·선행 관계를 관리한다. 수용 기준·외부 선행·검증·evidence는 상세 파일, 현재 다음 한 작업은 [resume](resume.md), 실행 선택과 단계별 출구는 [통합 계획](plan/integration-plan.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 157개의 상세 작업이 있다. 완료 32개는 완료 원장에 보존하고 열린 125개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
+총 157개의 상세 작업이 있다. 완료 43개는 완료 원장에 보존하고 열린 114개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
 
 ## 실행 대기열
 
@@ -112,16 +112,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-312](tasks/T-312-auth-core-primitives.md) | BLOCKED | P1 | Python 공용 인증 코어 프리미티브 | T-016, T-302 |
 
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
-| [T-320](tasks/T-320-ops-console-p0-primitives.md) | IN_PROGRESS | P1 | 운영 콘솔 P0 공용 프리미티브(py `ops` extra·ui `ops` 경로) | 없음 |
-| [T-322](tasks/T-322-ops-console-p0b-store-logs-request-id.md) | IN_PROGRESS | P1 | 운영 콘솔 P0b — 동작 멱등 저장소·로그/요청 로그 표·요청 ID 미들웨어 | T-320 |
-| [T-323](tasks/T-323-ops-console-pipeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 개요·Dagster 카탈로그·job·실행·실패 알림·스케줄·데이터셋 | T-320 |
-| [T-324](tasks/T-324-ops-console-logs-calls-timeline-screens.md) | IN_PROGRESS | P1 | 운영 콘솔 화면 — 로그·API 호출·요청 타임라인 | T-320 |
-| [T-325](tasks/T-325-ops-failure-store.md) | IN_PROGRESS | P1 | 운영 콘솔 실패·실행·전달 저장소 | T-320 |
-| [T-326](tasks/T-326-ops-resource-board.md) | IN_PROGRESS | P3 | 운영 콘솔 호스트·컨테이너·DB 자원 화면 | T-320, T-323 |
-| [T-327](tasks/T-327-ops-navigation.md) | IN_PROGRESS | P3 | 운영 콘솔 공용 메뉴 | T-323 |
-| [T-328](tasks/T-328-ops-console-overview.md) | IN_PROGRESS | P3 | 운영 콘솔 메뉴와 운영 개요 화면 | T-327 |
-| [T-329](tasks/T-329-ops-log-console.md) | IN_PROGRESS | P3 | 로그 검색과 상세 조회 | T-328 |
-| [T-330](tasks/T-330-shared-defaults.md) | IN_PROGRESS | P1 | 여섯 소비자의 운영 공통 코드 전환 | T-324 |
 
 ## 소비자 이관
 
@@ -134,7 +124,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-411](tasks/T-411-map-ui-v01-shim.md) | BLOCKED | P1 | map: ui v0.1 소형 shim 채택 + `@source` + `verify:frontend-eslint` 집합 갱신 | T-212, T-410 |
 | [T-412](tasks/T-412-map-ui-v02-adoption.md) | BLOCKED | P1 | map: ui v0.2 채택(Checkbox 호출부 3파일) + `data-table.test.tsx` 이관 + `ux_lint` report | T-213, T-411 |
 | [T-413](tasks/T-413-map-framework-bump.md) | BLOCKED | P2 | map: Next 16.3·base-ui 1.8·Playwright 1.63 상향(`verify-next-sharp.mjs`·`test_frontend_dependency_security.py`·이미지 동반, 별도 PR) | T-005 |
-| [T-420](tasks/T-420-pinvi-license-l6.md) | BLOCKED | P0 | pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) | T-020 |
 | [T-421](tasks/T-421-pinvi-admin-tokens.md) | BLOCKED | P1 | pinvi: admin `--color-admin-*`→`--kt-*` 오버라이드 + `base.scoped.css` + 매니페스트(사용자 표면 무변경 e2e) | T-420, T-109 |
 | [T-422](tasks/T-422-pinvi-admin-ui.md) | BLOCKED | P1 | pinvi: ui v0.1/v0.2 채택(`AdminTable` 어댑터 유지·`cn` 재수출·44px 예외 등록·webpack 빌드) | T-422a, T-422b |
 | [T-422a](tasks/T-422a-pinvi-admin-ui-v01.md) | BLOCKED | P1 | pinvi admin UI 0.1 소형 부품 채택 | T-212, T-421 |
