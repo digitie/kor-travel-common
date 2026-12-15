@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .action_handler import ActionAccess, ActionDecision
 from .events import LedgerConfig
@@ -36,6 +36,21 @@ def validate_failure_action(req: OpsActionRequest) -> str | None:
     elif not req.params:
         return None
     return "BAD_PARAMS"
+
+
+def validate_failure_alias(
+    req: OpsActionRequest, *, expected_kind: Literal["signature", "failure"]
+) -> str | None:
+    """기존 별칭은 검증 사본에만 적용하고 감사·멱등성 판단에 쓰는 원문은 보존한다."""
+    if expected_kind not in ("signature", "failure") or req.target.kind != expected_kind:
+        return "UNKNOWN_ACTION"
+    if req.action not in FAILURE_TARGETS:
+        return "UNKNOWN_ACTION"
+    params = req.params.copy()
+    if req.action == "failure.ack" and params.get("memo") is None:
+        params.pop("memo", None)
+    target = req.target.model_copy(update={"kind": "failure_signature"})
+    return validate_failure_action(req.model_copy(update={"target": target, "params": params}))
 
 
 def _disabled(action: str, state: str) -> str | None:

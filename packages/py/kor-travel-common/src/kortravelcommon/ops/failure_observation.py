@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from ..dagster_run_scope import matches_run
 from .dagster_bridge import DagsterUnavailable
 from .failure_store import FailureObservation
 from .redaction import redact_text
@@ -30,6 +31,10 @@ _MAX_RUNTIME_MESSAGES = (
 )
 
 
+class TerminalRunScopeMismatch(DagsterUnavailable):
+    """검토한 실행과 다른 응답은 일반 상세 장애의 단서 대체 경로에서 제외한다."""
+
+
 @dataclass(frozen=True)
 class TerminalRunDetails:
     trigger_kind: str = "manual"
@@ -45,6 +50,8 @@ def capture_failure_hint(
     """기본 로그를 읽는 동안 첫 실패가 있는 쪽과 최소 단서를 보존한다."""
     for event in events:
         event_type = event.get("eventType")
+        if not isinstance(event_type, str):
+            continue
         message = str(event.get("message") or "")
         if event_type in {"ENGINE_EVENT", "RUN_CANCELED", "PIPELINE_CANCELED"}:
             if message.startswith(_MAX_RUNTIME_MESSAGES):
@@ -71,10 +78,15 @@ async def observe_terminal_run(
     graphql: GraphQLExecutor,
     run: BridgeRun,
     *,
+    expected_repository: str | None = None,
     app_prefixes: Sequence[str] = (),
     hint: Mapping[str, Any] | None = None,
 ) -> TerminalRunDetails:
     """fenced 쓰기 전 실행한다. 실패가 관측된 쪽을 먼저 읽고 진단의 조회량을 제한한다."""
+    if expected_repository is not None and (
+        not isinstance(run.run_id, str) or not run.run_id.strip()
+    ):
+        raise DagsterUnavailable("BAD_TERMINAL_RUN_SCOPE")
     hint = hint or {}
     known = hint.get("step") or hint.get("run_failure")
     cursor = known.get("page_cursor") if known else None
@@ -97,14 +109,27 @@ async def observe_terminal_run(
             raise DagsterUnavailable("BAD_TERMINAL_RUN")
         if result.get("__typename") == "RunNotFoundError":
             break
-        origin = result.get("repositoryOrigin")
+        if expected_repository is None:
+            origin = result.get("repositoryOrigin")
+            in_scope = (
+                result.get("runId") == run.run_id
+                and isinstance(origin, dict)
+                and origin.get("repositoryLocationName") == run.location
+            )
+        else:
+            in_scope = matches_run(
+                result,
+                location=run.location,
+                repository=expected_repository,
+                expected_run_id=run.run_id,
+            )
         if (
             result.get("__typename") != "Run"
-            or result.get("runId") != run.run_id
             or result.get("jobName") != run.job_name
-            or not isinstance(origin, dict)
-            or origin.get("repositoryLocationName") != run.location
+            or not in_scope
         ):
+            if expected_repository is not None and result.get("__typename") == "Run":
+                raise TerminalRunScopeMismatch("BAD_TERMINAL_RUN_SCOPE")
             raise DagsterUnavailable("BAD_TERMINAL_RUN_SCOPE")
         if not tags:
             tags = {
@@ -120,7 +145,7 @@ async def observe_terminal_run(
         if not isinstance(page, dict) or not isinstance(page.get("events"), list):
             raise DagsterUnavailable("BAD_TERMINAL_EVENTS")
         for event in page["events"]:
-            if not isinstance(event, dict):
+            if not isinstance(event, dict) or event.get("runId", run.run_id) != run.run_id:
                 continue
             kind = event.get("__typename")
             if selected is None and kind == "ExecutionStepFailureEvent":
