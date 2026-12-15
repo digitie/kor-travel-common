@@ -53,7 +53,8 @@ function recordImport(node, missing) {
   const path = node.moduleSpecifier.text;
   if (path === "react-hook-form" && names.includes("useForm")) missing.delete("useForm");
   if (path === "zustand" || path.startsWith("zustand/")) missing.delete("zustand");
-  if ((path === "@kor-travel/ui" || path === "@kor-travel/ui/login-form") && names.includes("LoginForm"))
+  if ((path === "@kor-travel/ui" || path === "@kor-travel/ui/login-form")
+    && (names.includes("LoginForm") || names.includes("AdminLoginPage")))
     missing.delete("@kor-travel/ui/login-form");
   if (path === "@kor-travel/ui/virtual-table" && names.includes("VirtualTable")) missing.delete(path);
   if (path === "@kor-travel/ui/admin-shell" && names.includes("AdminShell")) missing.delete(path);
