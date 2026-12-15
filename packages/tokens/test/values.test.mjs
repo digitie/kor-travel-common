@@ -62,6 +62,13 @@ const lightExpected = {
   "--kt-control-h": "2.25rem",
   "--kt-control-h-sm": "1.875rem",
   "--kt-rail": "22rem",
+  "--kt-map-place-size": "22px",
+  "--kt-map-place-icon-size": "13px",
+  "--kt-map-transport-size": "24px",
+  "--kt-map-transport-icon-size": "14px",
+  "--kt-map-cluster-size": "44px",
+  "--kt-map-cluster-font-max": "13px",
+  "--kt-map-cluster-text-inset": "1px",
   "--kt-duration-fast": "100ms",
   "--kt-duration-base": "150ms",
   "--kt-ease-out": "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -124,7 +131,7 @@ const darkExpected = {
   "--kt-font-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
 };
 
-test("tokens.css는 map c494e227의 고정 light 값을 유지한다", () => {
+test("tokens.css는 기존 light 값과 지도 마커 치수를 유지한다", () => {
   assert.deepEqual(properties(read("tokens.css"), ":root"), lightExpected);
 });
 
@@ -213,6 +220,11 @@ test("생성 tokens.json은 DTCG 타입과 root token 계층을 지킨다", () =
   const document = JSON.parse(read("dist/tokens.json"));
   assert.equal(document.$schema, "https://www.designtokens.org/schemas/2025.10/format.json");
   assertDtcgToken(document);
+  for (const [key, dimension] of Object.entries(document.map)) {
+    assert.equal(dimension.$type, "dimension");
+    assert.equal(dimension.$value.unit, "px");
+    assert.equal(String(dimension.$value.value) + "px", lightExpected["--kt-map-" + key]);
+  }
   assert.deepEqual(document.surface.page.$value, { colorSpace: "oklch", components: [0.978, 0.003, 128] });
   assert.deepEqual(document.surface.page.$extensions["kor-travel-common"].dark, { colorSpace: "oklch", components: [0.19, 0.006, 150] });
   assert.equal(document.$extensions["kor-travel-common"].profiles.consumer.ownedBy, "consumer");
