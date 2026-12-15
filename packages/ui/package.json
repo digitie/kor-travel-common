@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -285,6 +285,18 @@
     "./error-recovery": {
       "types": "./dist/error-recovery.d.ts",
       "import": "./dist/error-recovery.js"
+    },
+    "./echarts-line-chart": {
+      "types": "./dist/echarts-line-chart.d.ts",
+      "import": "./dist/echarts-line-chart.js"
+    },
+    "./address-refresh-browser-test": {
+      "types": "./dist/address-refresh-browser-test.d.ts",
+      "default": "./dist/address-refresh-browser-test.js"
+    },
+    "./address-refresh-delay": {
+      "types": "./dist/address-refresh-delay.d.ts",
+      "default": "./dist/address-refresh-delay.js"
     }
   },
   "dependencies": {
@@ -301,9 +313,11 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.0.0",
+    "@kor-travel/tokens": "1.1.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "echarts": "6.1.0",
+    "motion": "14.13.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "7.0.1",
@@ -318,7 +332,9 @@
     "typescript": "5.9.3",
     "vitest": "5.1.0",
     "tailwindcss": "4.3.5",
-    "@testing-library/dom": "10.4.2"
+    "@testing-library/dom": "10.4.2",
+    "echarts": "6.1.0",
+    "motion": "14.13.0"
   },
   "scripts": {
     "build": "node scripts/sync-policy.mjs && tsc -p tsconfig.json && node scripts/check-package.mjs",
@@ -328,5 +344,13 @@
     "check:examples": "tsc -p tsconfig.examples.json",
     "pretest": "npm run build",
     "doctor": "react-doctor --scope full --no-score --no-telemetry --blocking warning ."
+  },
+  "peerDependenciesMeta": {
+    "echarts": {
+      "optional": true
+    },
+    "motion": {
+      "optional": true
+    }
   }
 }
