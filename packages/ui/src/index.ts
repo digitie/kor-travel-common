@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-export { LoginForm } from "./login-form.js";
-export type { LoginFormProps, LoginCredentials, LoginSubmission } from "./login-form.js";
+export { AdminLoginPage, LoginForm } from "./login-form.js";
+export type { AdminLoginPageProps, AdminLoginResult, LoginFormProps, LoginCredentials, LoginSubmission } from "./login-form.js";
 export { LoginError } from "./login-error.js";
 export type { LoginErrorProps } from "./login-error.js";
 export { LoginStatus } from "./login-status.js";

@@ -45,3 +45,6 @@ THIRD_PARTY_NOTICES.md와 그 문서가 참조하는 해당 LICENSES/ 사본을 
 AI 보조 기여물은 이를 지시·수용한 권리자가 배포한다. 타인의 원천 조건은
 유지하며 기여 조건은 CONTRIBUTING.md, 라이선스 규칙은
 docs/standards/licensing.md를 따른다.
+
+관리자 버튼·알림·주소 갱신과 지도 검색은 Weather와 Transport의 운영 화면에서
+가져왔다. 원천과 수정 내역은 PROVENANCE.md의 PV-117, PV-118 및 파일 머리말에 있다.

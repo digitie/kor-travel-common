@@ -4,7 +4,7 @@ import { createRef, useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MapDetailOverlay, MapFilterPanel, MapKindFilter, MapReadout, MapStage, MapTabPanel, MapTabs, MapViewTabs, MapWorkspace } from "../src/map-controls.js";
+import { MapDetailOverlay, MapFilterBar, MapFilterPanel, MapKindFilter, MapReadout, MapSearchFields, MapStage, MapTabPanel, MapTabs, MapViewTabs, MapWorkspace } from "../src/map-controls.js";
 
 describe("공용 지도 컨트롤", () => {
   beforeEach(() => vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))));
@@ -239,5 +239,70 @@ describe("공용 지도 컨트롤", () => {
     expect(dismiss).toHaveBeenCalledOnce();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(dismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("지도 검색과 출처", () => {
+  it("필터 바에서 검색과 출처를 나란히 두고 원래 탭 순서와 입력 참조를 보존한다", async () => {
+    const user = userEvent.setup();
+    const ref = createRef<HTMLInputElement>();
+    const { container } = render(<MapFilterBar>
+      <MapSearchFields searchId="query" sourceId="source" searchRef={ref} query=""
+        placeholder="이름·주소" onQueryChange={vi.fn()}
+        renderSource={(id) => <input id={id} role="combobox" aria-expanded={false} aria-controls="options" />} />
+      <button type="button">표시 유종</button>
+    </MapFilterBar>);
+    const search = screen.getByRole("searchbox", { name: "장소 검색" });
+    const source = screen.getByRole("combobox", { name: "데이터 출처" });
+    expect(ref.current).toBe(search);
+    expect(search).toHaveAttribute("placeholder", "이름·주소");
+    const fields = container.querySelectorAll(".kt-map-filter-bar > .kt-map-filter-field");
+    expect(fields).toHaveLength(2);
+    expect(fields[0]).toContainElement(search);
+    expect(fields[1]).toContainElement(source);
+    await user.tab();
+    expect(search).toHaveFocus();
+    await user.tab();
+    expect(source).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(source).toHaveFocus();
+  });
+
+  it("출처 버튼의 키와 이름을 보존하고 검색창에서만 첫 Escape로 검색어를 지운다", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const escape = vi.fn();
+    function Fields() {
+      const [query, setQuery] = useState("서울");
+      return <MapFilterBar onKeyDown={(event) => { if (event.key === "Escape") escape(); }}>
+        <MapSearchFields searchId="weather-location-search" sourceId="weather-source-filter"
+          searchLabel="위치 검색" query={query} placeholder="도시·위치 검색" onQueryChange={setQuery}
+          renderSource={(id) => <button id={id} type="button" aria-label="날씨 소스 필터: 전체" onClick={open}>전체</button>} />
+      </MapFilterBar>;
+    }
+    render(<Fields />);
+    const search = screen.getByRole("searchbox", { name: "위치 검색" });
+    const source = screen.getByRole("button", { name: "날씨 소스 필터: 전체" });
+    const label = screen.getByText("위치 검색", { selector: "label" });
+    expect(label).toBeVisible();
+    expect(search).not.toHaveAttribute("aria-label");
+    await user.click(label);
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(search).toHaveValue("서울");
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(escape).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(escape).toHaveBeenCalledOnce();
+    await user.type(search, "부산");
+    await user.tab();
+    expect(source).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledOnce();
+    expect(search).toHaveValue("부산");
   });
 });

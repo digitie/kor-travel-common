@@ -2,12 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-map@974e2d025 packages/kor-travel-map-admin/frontend/src/app/features/features-client.tsx (GPL-3.0-or-later)
 // Derived-From: FeatureMapToolbar·FeatureMapWorkspace 및 Map의 Base UI 탭 구성
+// Derived-From: kor-travel-weather@ab6a2b21 packages/kor-travel-weather-admin/frontend/components/weather-map.tsx
+// Derived-From: kor-travel-transport@1c52b06a packages/kor-travel-transport-admin/frontend/components/transport-map.tsx
+// Modified: 2026-12-15 — 검색과 출처의 정렬·키보드 동작을 공유하고 출처 선택은 앱에 맡긴다.
 // Modified: 2026-10-25 — 기존 계약을 보존하고 남은 높이 작업면·접기·상세 슬롯 추가
 "use client";
 
 import { Tabs } from "radix-ui";
 import { ChevronDownIcon, ChevronUpIcon, ListIcon, MapIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref, type RefObject } from "react";
+import { Input } from "./input.js";
 
 const WorkspaceExpansion = createContext<{
   enabled: boolean; expanded: boolean; toggle: () => void; id: string; trigger: RefObject<HTMLButtonElement | null>;
@@ -133,6 +137,51 @@ export function MapFilterField({ label, htmlFor, children, className = "" }: {
     {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span className="kt-map-filter-label">{label}</span>}
     {children}
   </div>;
+}
+
+export interface MapSearchFieldsProps {
+  searchId: string;
+  sourceId: string;
+  searchRef?: Ref<HTMLInputElement>;
+  searchLabel?: string;
+  placeholder: string;
+  query: string;
+  onQueryChange: (query: string) => void;
+  renderSource: (id: string) => ReactNode;
+}
+
+/** 두 필드를 필터 바의 직계 자식으로 두어 좁은 화면에서도 같은 기준으로 줄을 바꾼다. */
+export function MapSearchFields({
+  searchId, sourceId, searchRef, searchLabel = "장소 검색", placeholder, query, onQueryChange, renderSource,
+}: MapSearchFieldsProps) {
+  return <>
+    <MapFilterField label={searchLabel} htmlFor={searchId}>
+      <Input
+        ref={searchRef}
+        id={searchId}
+        type="search"
+        data-size="sm"
+        placeholder={placeholder}
+        value={query}
+        onChange={(event) => onQueryChange(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.defaultPrevented) return;
+          // 한글 조합 취소는 입력기에, 빈 검색창의 Escape는 지도 작업면에 맡긴다.
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
+          if (!query) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onQueryChange("");
+        }}
+      />
+    </MapFilterField>
+    <MapFilterField label="데이터 출처" htmlFor={sourceId}>
+      {renderSource(sourceId)}
+    </MapFilterField>
+  </>;
 }
 
 export type MapKindOption = { value: string; label: string; icon?: ReactNode };
