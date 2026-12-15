@@ -141,6 +141,9 @@ async def test_only_matching_failure_events_and_exact_terminal_identity():
         {"events": [other | {"runId": "r1", "stepKey": "local"}], "hasMore": False},
         repository="repo",
     )
+    with pytest.raises(DagsterUnavailable, match="EVENT_SCOPE"):
+        await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
+    assert len(graphql.calls) == 1
     detail = await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
     assert detail.failure is not None
     assert detail.failure.components.step_key_normalized == "local"
