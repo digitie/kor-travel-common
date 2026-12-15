@@ -23,9 +23,41 @@ export function isAddressRefreshLoopback(base: string) {
     ["localhost", "127.0.0.1"].includes(url.hostname);
 }
 
-function checkBase(base: string, baseURL: string | undefined) {
+function checkPage(page: Page, origin: string) {
+  const current = new URL(page.url());
+  expect(isAddressRefreshLoopback(current.href) && current.origin === origin,
+    "주소 갱신 화면이 지정한 로컬 출처를 벗어났습니다.").toBe(true);
+}
+
+async function guardFixture(page: Page, base: string, baseURL: string | undefined) {
   expect(isAddressRefreshLoopback(base)).toBe(true);
-  expect(baseURL && new URL(baseURL).origin).toBe(new URL(base).origin);
+  const origin = new URL(base).origin;
+  expect(baseURL && isAddressRefreshLoopback(baseURL) && new URL(baseURL).origin === origin).toBe(true);
+  const endpoint = origin + "/api/address-refresh";
+  const context = page.context();
+  // 로그인 전에 설치한다. 앱별 모의 응답은 page.route에서 이 검사보다 먼저 처리한다.
+  await context.routeWebSocket(url => !["127.0.0.1", "localhost"].includes(url.hostname),
+    socket => socket.close());
+  await context.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const post = request.method() === "POST";
+    if (!isAddressRefreshLoopback(url.href) ||
+        ((request.isNavigationRequest() || post) && url.origin !== origin) ||
+        (post && url.pathname.endsWith("/api/address-refresh") && url.href !== endpoint)) {
+      return route.abort("blockedbyclient");
+    }
+    // 네이티브 리다이렉트는 route를 다시 거치지 않을 수 있다. 외부 Location을 따라가지 않는다.
+    const response = await route.fetch({ maxRedirects: 0 });
+    const location = response.headers().location;
+    if (location && response.status() >= 300 && response.status() < 400) {
+      const target = new URL(location, url);
+      if (post || !isAddressRefreshLoopback(target.href) || target.origin !== origin) {
+        return route.abort("blockedbyclient");
+      }
+    }
+    return route.fulfill({ response });
+  });
 }
 
 const fixture = {
@@ -41,8 +73,15 @@ const fixture = {
 };
 
 /** 상태 응답 모의와 로컬 BFF를 통한 예약 검사를 등록한다. 지연 재시도는 별도 명세에서만 실행한다. */
-export function registerAddressRefreshTests({ base, login, resetQueue }: AddressRefreshFixture) {
-  test.beforeEach(({ baseURL }) => checkBase(base, baseURL));
+export function registerAddressRefreshTests({ base, login: signIn, resetQueue }: AddressRefreshFixture) {
+  const origin = new URL(base).origin;
+  const endpoint = origin + "/api/address-refresh";
+  test.use({ serviceWorkers: "block" });
+  test.beforeEach(async ({ page, baseURL }) => guardFixture(page, base, baseURL));
+  async function login(page: Page) {
+    await signIn(page);
+    checkPage(page, origin);
+  }
 
   for (const viewport of viewports) {
     test.describe("주소 갱신 " + viewport.width + "px", () => {
@@ -64,7 +103,7 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
       });
       test("fixture 기존 실패·취소·완료 실행을 새 예약으로 표시하지 않는다", async ({ page }) => {
         let status = "FAILURE";
-        await page.route("**/api/address-refresh", route => route.fulfill({
+        await page.route(endpoint, route => route.fulfill({
           status: route.request().method() === "POST" ? 202 : 200,
           json: route.request().method() === "POST"
             ? { runId: "03147536-8f5c-41ec-a725-be2ca3b024f3", status, replayed: true }
@@ -92,7 +131,7 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
         let release!: () => void;
         const started = new Promise<void>(resolve => { entered = resolve; });
         const gate = new Promise<void>(resolve => { release = resolve; });
-        await page.route("**/api/address-refresh", async route => {
+        await page.route(endpoint, async route => {
           if (route.request().method() === "POST") {
             await route.fulfill({ status: 202, json: {
               runId: "03147536-8f5c-41ec-a725-be2ca3b024f3", status: "FAILURE", replayed: true,
@@ -119,7 +158,7 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
         await expect(panel.getByRole("alert")).toContainText("기존 요청의 실행이 실패했습니다.");
       });
       test("fixture 실패 주소를 최신으로 표시하지 않고 마지막 정상 값을 보존한다", async ({ page }) => {
-        await page.route("**/api/address-refresh", route => route.fulfill({ json: fixture }));
+        await page.route(endpoint, route => route.fulfill({ json: fixture }));
         await login(page);
         const panel = page.getByRole("region", { name: "주소 갱신", exact: true });
         await expect(panel.getByText("마지막 정상 주소", { exact: true })).toBeVisible();
@@ -127,7 +166,7 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
         await expect(panel.getByText(/kakao_failed/)).toBeVisible();
       });
       test("fixture 키 미설정과 빈 목록에서는 실행을 차단한다", async ({ page }) => {
-        await page.route("**/api/address-refresh", route => route.fulfill({
+        await page.route(endpoint, route => route.fulfill({
           json: { ...fixture, total: 0, due: 0, failed: 0, configured: false, items: [] },
         }));
         await login(page);
@@ -135,10 +174,10 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
         await expect(page.getByText("VWorld 또는 Kakao 서버 키를 설정해야 실행할 수 있습니다.")).toBeVisible();
       });
       test("fixture 조회 실패 후 상태 새로고침으로 실제 API에 복구한다", async ({ page }) => {
-        await page.route("**/api/address-refresh", route => route.fulfill({ status: 503, json: {} }));
+        await page.route(endpoint, route => route.fulfill({ status: 503, json: {} }));
         await login(page);
         await expect(page.getByRole("alert").filter({ hasText: "주소 갱신 상태를 읽지 못했습니다." })).toBeVisible();
-        await page.unroute("**/api/address-refresh");
+        await page.unroute(endpoint);
         await page.getByRole("button", { name: "상태 새로고침", exact: true }).click();
         await expect(page.getByText("서울특별시 중구 세종대로 110", { exact: true })).toBeVisible();
       });
@@ -149,31 +188,40 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
     await resetQueue?.(page);
     const unauth = await browser.newContext();
     try {
-      const denied = await unauth.request.get(new URL("/api/address-refresh", base).href, { maxRedirects: 0 });
+      const denied = await unauth.request.get(endpoint, { maxRedirects: 0 });
       expect([401, 307]).toContain(denied.status());
     } finally {
       await unauth.close();
     }
     await login(page);
-    const badOrigin = await page.request.post("/api/address-refresh", {
+    const badOrigin = await page.request.post(endpoint, {
       maxRedirects: 0, headers: { origin: "https://elsewhere.invalid" },
       data: { requestId: "03147536-8f5c-41ec-a725-be2ca3b024f3" },
     });
     expect(badOrigin.status()).toBe(403);
-    const pending = page.waitForResponse(response => response.url().endsWith("/api/address-refresh") && response.request().method() === "POST");
-    await page.getByRole("button", { name: "전체 주소 수동 갱신" }).click();
-    const result = await pending;
+    // 클릭 시점의 실제 문서와 브라우저가 보내는 POST를 모두 고정한다.
+    await page.route("**/*", route => {
+      const req = route.request();
+      if (req.method() !== "POST") return route.fallback();
+      if (req.url() !== endpoint || new URL(page.url()).origin !== origin) return route.abort("blockedbyclient");
+      return route.fallback();
+    });
+    checkPage(page, origin);
+    const [result] = await Promise.all([
+      page.waitForResponse(response => response.url() === endpoint && response.request().method() === "POST"),
+      page.getByRole("button", { name: "전체 주소 수동 갱신" }).click(),
+    ]);
     expect(result.status()).toBe(202);
     const run = await result.json();
     expect(run.status).toBe("QUEUED");
     const requestId = result.request().postDataJSON().requestId;
     await expect(page.getByText(/Daemon이 중지되어 있으면 대기합니다/)).toBeVisible();
     await expect(page.getByRole("link", { name: "실행 기록 보기 ↗" })).toHaveAttribute("href", new RegExp(run.runId));
-    const replay = await page.request.post("/api/address-refresh", { maxRedirects: 0, headers: { origin: base }, data: { requestId } });
+    const replay = await page.request.post(endpoint, { maxRedirects: 0, headers: { origin }, data: { requestId } });
     expect(replay.status()).toBe(202);
     expect(await replay.json()).toEqual({ runId: run.runId, status: "QUEUED", replayed: true });
-    const duplicate = await page.request.post("/api/address-refresh", {
-      maxRedirects: 0, headers: { origin: base }, data: { requestId: crypto.randomUUID() },
+    const duplicate = await page.request.post(endpoint, {
+      maxRedirects: 0, headers: { origin }, data: { requestId: crypto.randomUUID() },
     });
     expect(duplicate.status()).toBe(409);
   });
@@ -183,7 +231,7 @@ export function registerAddressRefreshTests({ base, login, resetQueue }: Address
       test.describe("주소 갱신 KST " + timezoneId + " " + viewport.width + "px", () => {
         test.use({ timezoneId, viewport });
         test("브라우저 시간대와 무관하게 확인·다음 갱신일을 한국 시각으로 표시한다", async ({ page }) => {
-          await page.route("**/api/address-refresh", route => route.fulfill({
+          await page.route(endpoint, route => route.fulfill({
             json: {
               ...fixture, last_resolved_at: "2026-01-31T18:30:00Z",
               items: [{ ...fixture.items[0], resolved_at: "2026-01-31T18:30:00Z",
@@ -210,39 +258,51 @@ export async function expectAddressRefreshNativeRetry(
     location: string;
   },
 ) {
-  checkBase(base, baseURL);
+  await guardFixture(page, base, baseURL);
+  const origin = new URL(base).origin;
+  const endpoint = origin + "/api/address-refresh";
   await login(page);
+  checkPage(page, origin);
   const requestId = crypto.randomUUID();
   await resetQueue?.(page);
   expect((await page.request.post(proxy + "/arm", { maxRedirects: 0, data: { requestId } })).ok()).toBe(true);
-  const first = await page.request.post("/api/address-refresh", {
-    maxRedirects: 0, headers: { origin: base }, data: { requestId },
+  const first = await page.request.post(endpoint, {
+    maxRedirects: 0, headers: { origin }, data: { requestId },
   });
   expect(first.status()).toBe(502);
-  const retry = await page.request.post("/api/address-refresh", {
-    maxRedirects: 0, headers: { origin: base }, data: { requestId },
+  const state = async () => {
+    const response = await page.request.get(proxy + "/state", { maxRedirects: 0 });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  // 단순 502나 이미 종료된 요청을 지연 중 재시도로 인정하지 않는다.
+  expect(await state()).toEqual({ armed: false, pending: true, completed: 0, requestId, runId: "" });
+  checkPage(page, origin);
+  const retry = await page.request.post(endpoint, {
+    maxRedirects: 0, headers: { origin }, data: { requestId },
   });
   expect(retry.status()).toBe(202);
   const run = await retry.json();
   expect(run.status).toBe("QUEUED");
   expect(run.runId).toBeTruthy();
-  await expect.poll(async () => {
-    const response = await page.request.get(proxy + "/state", { maxRedirects: 0 });
-    expect(response.ok()).toBe(true);
-    return response.json();
-  }).toEqual({ armed: false, completed: 1, requestId, runId: run.runId });
+  await expect.poll(state).toEqual({ armed: false, pending: false, completed: 1, requestId, runId: run.runId });
   const query = previousQuery.replace("limit: 1", "limit: 2");
   expect(query).not.toBe(previousQuery);
-  const actual = await page.request.post("http://127.0.0.1:24102/graphql", {
-    maxRedirects: 0, data: { query, variables: { requestId, location } },
-  });
-  expect(actual.ok()).toBe(true);
-  const result = await actual.json();
-  expect(result.errors).toBeUndefined();
-  expect(result.data.runsOrError.results).toEqual([{ runId: run.runId, status: "QUEUED" }]);
-  const replay = await page.request.post("/api/address-refresh", {
-    maxRedirects: 0, headers: { origin: base }, data: { requestId: requestId.toUpperCase() },
+  async function expectSingleRun() {
+    const actual = await page.request.post("http://127.0.0.1:24102/graphql", {
+      maxRedirects: 0, data: { query, variables: { requestId, location } },
+    });
+    expect(actual.ok()).toBe(true);
+    const result = await actual.json();
+    expect(result.errors).toBeUndefined();
+    expect(result.data.runsOrError.results).toEqual([{ runId: run.runId, status: "QUEUED" }]);
+  }
+  await expectSingleRun();
+  checkPage(page, origin);
+  const replay = await page.request.post(endpoint, {
+    maxRedirects: 0, headers: { origin }, data: { requestId: requestId.toUpperCase() },
   });
   expect(replay.status()).toBe(202);
   expect(await replay.json()).toEqual({ runId: run.runId, status: "QUEUED", replayed: true });
+  await expectSingleRun();
 }

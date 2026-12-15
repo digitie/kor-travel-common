@@ -14,7 +14,7 @@ interface Reply {
 
 /** BFF의 10초 제한 후에도 첫 요청을 끝까지 전달한다. 운영 주소를 입력받지 않는다. */
 export function createAddressRefreshDelayHandler() {
-  let state = { armed: false, completed: 0, requestId: "", runId: "" };
+  let state = { armed: false, pending: false, completed: 0, requestId: "", runId: "" };
   return async (request: RequestStream, response: Reply) => {
     const reply = (status: number, body = "{}") => {
       if (response.destroyed) return;
@@ -25,6 +25,7 @@ export function createAddressRefreshDelayHandler() {
     if (request.method !== "POST") return reply(405);
     if (request.url !== "/arm" && request.url !== "/graphql") return reply(404);
 
+    let delayed: typeof state | undefined;
     try {
       const decoder = new TextDecoder();
       let body = "";
@@ -34,7 +35,7 @@ export function createAddressRefreshDelayHandler() {
       if (request.url === "/arm") {
         const { requestId } = payload;
         if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/.test(requestId)) return reply(400);
-        state = { armed: true, completed: 0, requestId, runId: "" };
+        state = { armed: true, pending: false, completed: 0, requestId, runId: "" };
         return reply(200);
       }
       // 다음 시험에서 다시 준비해도 이전 지연 응답이 새 상태를 변경하지 않는다.
@@ -42,6 +43,8 @@ export function createAddressRefreshDelayHandler() {
       const pause = attempt.armed && payload.variables?.requestId === attempt.requestId &&
         payload.query?.includes("mutation LaunchAddressRefresh");
       if (pause) {
+        delayed = attempt;
+        attempt.pending = true;
         attempt.armed = false;
         await new Promise(resolve => setTimeout(resolve, 12_000));
       }
@@ -63,6 +66,8 @@ export function createAddressRefreshDelayHandler() {
       reply(upstream.status, result);
     } catch {
       reply(502);
+    } finally {
+      if (delayed) delayed.pending = false;
     }
   };
 }
