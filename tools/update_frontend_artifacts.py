@@ -19,6 +19,7 @@ import tempfile
 
 TOKENS, UI, TOAST = ("@kor-travel/" + name for name in ("tokens", "ui", "toast"))
 NAMES = (TOKENS, UI, TOAST)
+CHART_PEERS = {"echarts": "6.1.0", "motion": "14.13.0"}
 SHA = r"[0-9a-f]{40}"
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
 PACK = rf"kor-travel-(?:tokens|ui|toast)-{VERSION}\.tgz"
@@ -189,9 +190,31 @@ def installed_entry(packages: dict, workspace: str, name: str) -> dict:
     return entry
 
 
-def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict):
-    # npm 해석이 필요한 변경은 추측하지 않는다. UI의 정확한 토큰 피어만 함께 이동한다.
-    for key in ("dependencies", "optionalDependencies", "peerDependenciesMeta", "engines",
+def check_chart_peers(packages: dict, workspace: str, location: str):
+    # 앱과 실제 UI 설치 위치 양쪽에서 보이는 피어를 검사한다. 없으면 설치하지 않는다.
+    for name, version in CHART_PEERS.items():
+        for base in {workspace, location}:
+            try:
+                peer = resolve_entry(packages, base, name)
+            except ValueError:
+                owner = packages[workspace]
+                require(base != workspace or not any(name in owner.get(section, {})
+                        for section in ("dependencies", "devDependencies")), f"{name} 직접 설치 항목 누락")
+                continue
+            require(not peer.get("link") and peer.get("name", name) == name
+                    and peer.get("version") == version, f"UI 선택 피어 {name} 설치 불일치")
+
+
+def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new: dict) -> bool:
+    # UI 1.0.0 → 1.1.0에서만 두 선택 피어의 추가를 허용한다.
+    migrate = name == UI and before["version"] == "1.0.0" and after["version"] == "1.1.0"
+    if migrate:
+        require("peerDependenciesMeta" not in before and "peerDependenciesMeta" not in entry,
+                "기존 UI 선택 피어 메타데이터 불일치")
+    else:
+        require(before.get("peerDependenciesMeta") == after.get("peerDependenciesMeta")
+                == entry.get("peerDependenciesMeta"), f"{name} peerDependenciesMeta 변경 또는 lock 불일치")
+    for key in ("dependencies", "optionalDependencies", "engines",
                 "os", "cpu", "bin", "bundleDependencies", "bundledDependencies"):
         require(before.get(key) == after.get(key) == entry.get(key),
                 f"{name} {key} 변경 또는 lock 불일치")
@@ -204,9 +227,20 @@ def compatible(name: str, entry: dict, before: dict, after: dict, old: dict, new
     if name == UI:
         require(peers.get(TOKENS) == record(old, TOKENS)["version"], "기존 UI의 tokens 피어 불일치")
         expected[TOKENS] = record(new, TOKENS)["version"]
-    require(after.get("peerDependencies", {}) == expected, f"{name} 새 peerDependencies 불일치")
+    if migrate:
+        require(not CHART_PEERS.keys() & peers.keys(), "기존 UI에 차트 피어가 이미 있습니다")
+    if name == UI and after["version"] == "1.1.0":
+        # 재실행에서도 숫자 1을 JSON true로 인정하지 않는다.
+        for source in ((after,) if migrate else (before, entry, after)):
+            meta = source.get("peerDependenciesMeta", {})
+            require(isinstance(meta, dict) and meta.keys() == CHART_PEERS.keys()
+                    and all(isinstance(v, dict) and list(v) == ["optional"] and v["optional"] is True
+                            for v in meta.values()), "UI 선택 피어 메타데이터 불일치")
+    target = expected | CHART_PEERS if migrate else expected
+    require(after.get("peerDependencies", {}) == target, f"{name} 새 peerDependencies 불일치")
     if expected:
         entry["peerDependencies"] = expected
+    return migrate
 
 
 def encode(original: bytes, obj: dict) -> bytes:
@@ -224,6 +258,38 @@ def encode(original: bytes, obj: dict) -> bytes:
 
     result = strings.sub(substitute, original.decode()).encode()
     require(parse(result) == obj, "기존 JSON 문자열 값만 갱신할 수 있습니다")
+    return result
+
+
+def add_chart_peers(data: bytes, location: str) -> bytes:
+    """기존 핀 갱신 뒤 해당 UI의 피어 필드만 확장하고 나머지 원문은 보존한다."""
+    lock = parse(data)
+    entry = lock["packages"][location]
+    text = data.decode()
+    keys = list(re.finditer(re.escape(json.dumps(location)) + r"\s*:\s*(?=\{)", text))
+    require(len(keys) == 1, "UI 설치 경로가 모호합니다")
+    start = keys[0].end()
+    decoder = json.JSONDecoder()
+    item, end = decoder.raw_decode(text, start)
+    require(item == entry, "UI 설치 항목 불일치")
+    fields = list(re.finditer(r'"peerDependencies"\s*:\s*(?=\{)', text[start:end]))
+    require(len(fields) == 1, "UI 피어 필드가 모호합니다")
+    field = start + fields[0].start()
+    _, stop = decoder.raw_decode(text, start + fields[0].end())
+    entry["peerDependencies"].update(CHART_PEERS)
+    entry["peerDependenciesMeta"] = {name: {"optional": True} for name in CHART_PEERS}
+    patch = {key: entry[key] for key in ("peerDependencies", "peerDependenciesMeta")}
+    # npm의 들여쓰기와 줄바꿈을 따르고 한 줄 lock도 한 줄로 유지한다.
+    prefix = text[text.rfind("\n", 0, field) + 1:field]
+    if prefix and prefix.isspace():
+        indent = "\t" if prefix.startswith("\t") else " " * (len(prefix) // 3)
+        newline = "\r\n" if "\r\n" in text else "\n"
+        lines = json.dumps(patch, indent=indent).splitlines()[1:-1]
+        body = (newline + prefix).join(line[len(indent):] for line in lines)
+    else:
+        body = json.dumps(patch, separators=(",", ":"))[1:-1]
+    result = (text[:field] + body + text[stop:]).encode()
+    require(parse(result) == lock, "UI 피어 외 lock 변경")
     return result
 
 
@@ -495,6 +561,7 @@ def plan(args) -> dict:
     changes.update(shared_pins(lock_root, vendor, packages, args.shared_workspace, workspace,
                                installed, old, canonical))
     manifests = [*originals, *changes]
+    chart_location = None
     for name, section in installed.items():
         current = record(old, name)
         target = record(canonical, name)
@@ -509,7 +576,12 @@ def plan(args) -> dict:
         previous = read(src)
         before = metadata(previous, name, current)
         data, after = verified[name]
-        compatible(name, entry, before, after, old, canonical)
+        migrate = compatible(name, entry, before, after, old, canonical)
+        if name == UI and after["version"] == "1.1.0":
+            location = next(key for key, value in packages.items() if value is entry)
+            check_chart_peers(packages, workspace, location)
+            if migrate:
+                chart_location = location
         if dst.exists() or dst.is_symlink():
             require(read(dst) == data, f"같은 파일명에 다른 내용: {dst.name}")
         else:
@@ -521,7 +593,10 @@ def plan(args) -> dict:
                      resolved="file:" + dst.relative_to(lock_root).as_posix())
     update_ledger(old, app, vendor, installed, old, canonical)
     for path, obj in zip(originals, (package, lock, old)):
-        changes[path] = (originals[path], encode(originals[path], obj))
+        result = encode(originals[path], obj)
+        if path == lock_path and chart_location:
+            result = add_chart_peers(result, chart_location)
+        changes[path] = (originals[path], result)
     for path, (_, result) in changes.items():
         if result is None:
             require(all(path.name.encode() not in changes[p][1] for p in manifests),
