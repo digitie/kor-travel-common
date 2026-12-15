@@ -142,10 +142,12 @@ async def observe_terminal_run(
         if run.status == "SUCCESS" or max_runtime:
             break
         page = result.get("eventConnection")
+        if expected_repository is not None and (
+            not isinstance(page, dict) or not matches_run_events(page.get("events"), run.run_id)
+        ):
+            raise TerminalRunScopeMismatch("BAD_TERMINAL_EVENT_SCOPE")
         if not isinstance(page, dict) or not isinstance(page.get("events"), list):
             raise DagsterUnavailable("BAD_TERMINAL_EVENTS")
-        if expected_repository is not None and not matches_run_events(page["events"], run.run_id):
-            raise TerminalRunScopeMismatch("BAD_TERMINAL_EVENT_SCOPE")
         for event in page["events"]:
             if not isinstance(event, dict) or event.get("runId", run.run_id) != run.run_id:
                 continue
