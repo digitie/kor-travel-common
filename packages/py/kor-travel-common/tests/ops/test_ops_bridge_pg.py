@@ -17,6 +17,7 @@ from kortravelcommon.ops.dagster_bridge import (
     OPERATIONS,
     DagsterBridge,
     DagsterUnavailable,
+    DeferBridgeRun,
     Fenced,
     _overlap_cursor,
 )
@@ -412,7 +413,7 @@ async def test_legacy_bridge_without_repository_keeps_location_only_contract():
 
 
 @pytest.mark.anyio
-async def test_mixed_page_keeps_raw_cursor_and_ignores_foreign_event_before_hint():
+async def test_mixed_page_defers_foreign_events_before_hint():
     fake = FakeDagster()
     for name in ("local", "foreign", "forged"):
         fake.add_run(name, location=_LOCATION, job="sync", status="FAILURE", t=100)
@@ -426,7 +427,11 @@ async def test_mixed_page_keeps_raw_cursor_and_ignores_foreign_event_before_hint
     fake.events["local"][0][1]["runId"] = "foreign"
     fake.add_event("local", "STEP_START", "local", 2)
     hint = {}
-    events, cursor, _, _ = await bridge._fetch_logs("local", None, hint)
+    with pytest.raises(DeferBridgeRun):
+        await bridge._fetch_logs("local", None, hint)
+    assert not hint
+    legacy = _offline_bridge(fake, repositories=None)
+    events, cursor, _, _ = await legacy._fetch_logs("local", None, hint)
     assert [event["stepKey"] for event in events] == ["local"]
     assert not hint and cursor == _cursor(2)
 

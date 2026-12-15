@@ -28,3 +28,13 @@ def matches_run(
         and origin.get("repositoryLocationName") == location
         and origin.get("repositoryName") == repository
     )
+
+
+def matches_run_events(events: object, expected_run_id: str) -> bool:
+    """페이지 전체의 출처가 확인된 경우에만 해당 실행의 커서를 전진시킨다."""
+    return (
+        isinstance(expected_run_id, str)
+        and bool(expected_run_id.strip())
+        and isinstance(events, list)
+        and all(isinstance(e, dict) and e.get("runId") == expected_run_id for e in events)
+    )

@@ -141,6 +141,9 @@ async def test_only_matching_failure_events_and_exact_terminal_identity():
         {"events": [other | {"runId": "r1", "stepKey": "local"}], "hasMore": False},
         repository="repo",
     )
+    with pytest.raises(DagsterUnavailable, match="EVENT_SCOPE"):
+        await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
+    assert len(graphql.calls) == 1
     detail = await observe_terminal_run(graphql, run("FAILURE"), expected_repository="repo")
     assert detail.failure is not None
     assert detail.failure.components.step_key_normalized == "local"
@@ -151,3 +154,14 @@ async def test_only_matching_failure_events_and_exact_terminal_identity():
                 GraphQL(repository="repo"), replace(run("SUCCESS"), **override),
                 expected_repository="repo",
             )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("page", [None, {}, {"events": None}, {"events": [{}]}])
+async def test_scoped_missing_terminal_events_cannot_fall_back_to_a_completed_run(page):
+    from kortravelcommon.ops.failure_observation import TerminalRunScopeMismatch
+
+    with pytest.raises(TerminalRunScopeMismatch, match="EVENT_SCOPE"):
+        await observe_terminal_run(
+            GraphQL(page, repository="repo"), run("FAILURE"), expected_repository="repo",
+        )
