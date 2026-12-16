@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown, Clock3, Plus, Trash2 } from "lucide-react";
 import { Button } from "./button.js";
 import { Input } from "./input.js";
@@ -15,11 +15,11 @@ import {
 import { cn } from "./utils.js";
 
 export { readWeek, writeWeek, type HoursValue, type WeeklySchedule };
-type Row = WeeklySchedule[number];
-type Slot = Row["slots"][number];
+type Slot = WeeklySchedule[number]["slots"][number] & { id: string };
+type Row = Omit<WeeklySchedule[number], "slots"> & { slots: Slot[] };
 const name = (day: number) => "일월화수목금토"[day] + "요일";
-const tomorrow = ({ start, end }: Slot) => start && end && end < start;
-const empty = (): Slot => ({ start: "", end: "" });
+const tomorrow = ({ start, end }: Slot) => start && end && end <= start;
+
 function summary(row: Row, partial: boolean) {
   if (row.mode === "off") return partial ? "미확인" : "휴무";
   if (row.mode === "all") return "24시간 영업";
@@ -50,7 +50,19 @@ export function OpeningHoursEditor({
   className,
 }: OpeningHoursEditorProps) {
   const id = useId();
-  const [week, setWeek] = useState(() => readWeek(defaultValue));
+  const serial = useRef(0);
+  const empty = (): Slot => ({
+    start: "",
+    end: "",
+    id: "added-" + serial.current++,
+  });
+  const [week, setWeek] = useState<Row[] | null>(
+    () =>
+      readWeek(defaultValue)?.map((row) => ({
+        ...row,
+        slots: row.slots.map((s) => ({ ...s, id: s.start })),
+      })) ?? null,
+  );
   const [partial, setPartial] = useState(
     defaultValue?.partial ?? !defaultValue?.periods?.length,
   );
@@ -62,7 +74,7 @@ export function OpeningHoursEditor({
         이 운영시간은 요일별로 나눌 수 없어 원본을 유지합니다.
       </p>
     );
-  function commit(next: WeeklySchedule, unknown: boolean) {
+  function commit(next: Row[], unknown: boolean) {
     setWeek(next);
     setPartial(unknown);
     const result = writeWeek(next, defaultValue, unknown);
@@ -109,7 +121,7 @@ export function OpeningHoursEditor({
             >
               <button
                 type="button"
-                aria-label={label+" "+summary(row,partial)}
+                aria-label={label + " " + summary(row, partial)}
                 aria-expanded={expanded}
                 aria-controls={target}
                 onClick={() => setActive(expanded ? null : row.day)}
@@ -171,7 +183,7 @@ export function OpeningHoursEditor({
                       const prefix = label + " " + (index + 1) + "구간 ";
                       return (
                         <div
-                          key={index}
+                          key={slot.id}
                           className="mb-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5"
                         >
                           {(["start", "end"] as const).map((k) => (

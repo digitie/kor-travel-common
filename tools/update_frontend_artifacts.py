@@ -19,7 +19,7 @@ import tempfile
 
 TOKENS, UI, TOAST = ("@kor-travel/" + name for name in ("tokens", "ui", "toast"))
 NAMES = (TOKENS, UI, TOAST)
-CHART_UI_VERSIONS = {"1.1.0", "1.2.0", "1.3.0", "1.3.1"}
+CHART_UI_VERSIONS = {"1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0"}
 CHART_PEERS = {"echarts": "6.1.0", "motion": "14.13.0"}
 SHA = r"[0-9a-f]{40}"
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
