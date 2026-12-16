@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -333,6 +333,10 @@
       "types": "./dist/dialog-focus-return.d.ts",
       "import": "./dist/dialog-focus-return.js"
     },
+    "./opening-hours-editor": {
+      "types": "./dist/opening-hours-editor.d.ts",
+      "import": "./dist/opening-hours-editor.js"
+    },
     "./opening-hours": {
       "types": "./dist/opening-hours.d.ts",
       "import": "./dist/opening-hours.js"
@@ -361,7 +365,7 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.3.1",
+    "@kor-travel/tokens": "1.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "echarts": "6.1.0",
