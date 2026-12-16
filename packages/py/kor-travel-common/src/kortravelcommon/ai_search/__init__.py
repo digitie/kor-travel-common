@@ -8,10 +8,17 @@ from dataclasses import replace
 import httpx
 
 from . import providers
-from .choices import search_choices
+from .choices import search_choice_groups, search_choices
 from .contracts import SearchError, SearchResult, model_options, parse_result, validate_request
 
-__all__ = ["SearchError", "SearchResult", "model_options", "search", "search_choices"]
+__all__ = [
+    "SearchError",
+    "SearchResult",
+    "model_options",
+    "search",
+    "search_choice_groups",
+    "search_choices",
+]
 
 
 async def search(

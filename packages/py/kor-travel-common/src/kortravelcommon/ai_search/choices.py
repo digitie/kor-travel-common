@@ -3,6 +3,7 @@
 """웹 검색 근거에 따라 공개 후보에서 이름만 고른다."""
 
 import json
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -58,34 +59,71 @@ async def search_choices(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[str, ...]:
     """국내 웹을 한 번의 Flex 요청으로 조사한다. 실패 시 다른 요금제로 재요청하지 않는다."""
+    result = await _search_groups(
+        api_key, prompt, {"choices": choices}, 1, allowed_domains, transport
+    )
+    return result["choices"]
+
+
+async def search_choice_groups(
+    *,
+    api_key: str,
+    prompt: str,
+    groups: dict[str, tuple[str, ...]],
+    allowed_domains: tuple[str, ...],
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, tuple[str, ...]]:
+    """두 후보 목록이 검색 예산을 공유한다. 한쪽이라도 형식이 틀리면 둘 다 거부한다."""
+    return await _search_groups(api_key, prompt, groups, 2, allowed_domains, transport)
+
+
+async def _search_groups(
+    api_key: str,
+    prompt: str,
+    groups: dict[str, tuple[str, ...]],
+    expected: int,
+    allowed_domains: tuple[str, ...],
+    transport: httpx.AsyncBaseTransport | None,
+) -> dict[str, tuple[str, ...]]:
     validate_request(model=_MODEL, api_key=api_key, prompt=prompt, max_sources=1)
     try:
+        if not isinstance(groups, dict) or len(groups) != expected:
+            raise ValueError
+        groups = groups.copy()
+        for key, options in groups.items():
+            if (
+                not re.fullmatch(r"[A-Za-z0-9_]{1,32}", key)
+                or api_key in key
+                or not isinstance(options, tuple)
+                or not 1 <= len(options) <= 500
+                or any(_text(c, 200) != c or api_key in c for c in options)
+                or len(set(options)) != len(options)
+            ):
+                raise ValueError
         if (
-            not isinstance(choices, tuple)
-            or not 1 <= len(choices) <= 500
-            or any(_text(c, 200) != c for c in choices)
-            or len(set(choices)) != len(choices)
-            or sum(map(len, choices)) > 7500
+            sum(map(len, groups.values())) > 500
+            or sum(len(c) for options in groups.values() for c in options) > 7500
             or not isinstance(allowed_domains, tuple)
             or not 1 <= len(allowed_domains) <= 100
             or any(
                 not isinstance(d, str) or urlsplit(_citation(f"https://{d}")).hostname != d
                 for d in allowed_domains
             )
-            or any(api_key in s for s in (prompt, *choices, *allowed_domains))
+            or any(api_key in s for s in (prompt, *allowed_domains))
         ):
             raise ValueError
         domains = tuple(httpx.URL(f"https://{d}").raw_host.decode("ascii") for d in allowed_domains)
         schema = {
             "type": "object",
             "properties": {
-                "choices": {
+                key: {
                     "type": "array",
                     "items": {"type": "string", "enum": list(choices)},
                     "maxItems": _LIMIT,
                 }
+                for key, choices in groups.items()
             },
-            "required": ["choices"],
+            "required": list(groups),
             "additionalProperties": False,
         }
         data = await providers._post(
@@ -129,16 +167,17 @@ async def search_choices(
         text, _ = providers._openai(data)
         _verify_search(data, domains)
         result = json.loads(text, object_pairs_hook=_unique_fields)
-        if not isinstance(result, dict) or set(result) != {"choices"}:
+        if not isinstance(result, dict) or result.keys() != groups.keys():
             raise ValueError
-        selected = result["choices"]
-        if (
-            isinstance(selected, list)
-            and len(selected) <= _LIMIT
-            and all(item in choices for item in selected)
-            and len(selected) == len(set(selected))
-        ):
-            return tuple(selected)
+        for key, selected in result.items():
+            if not (
+                isinstance(selected, list)
+                and len(selected) <= _LIMIT
+                and all(item in groups[key] for item in selected)
+                and len(selected) == len(set(selected))
+            ):
+                raise ValueError
+        return {key: tuple(result[key]) for key in groups}
     except Exception:
         # 요청, 인증 헤더, 출처 및 모델 응답이 예외 체인에 남지 않게 한다.
         pass
