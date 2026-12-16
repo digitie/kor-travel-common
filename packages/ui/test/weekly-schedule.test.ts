@@ -151,3 +151,13 @@ it("Python 저장 계약에 어긋나는 기존 값과 예외일을 거절한다
     expect(writeWeek(readWeek(null)!, invalid as HoursValue, false).error).toBeTruthy();
   }
 });
+
+it("ICU가 예전 도시 이름을 반환해도 IANA 표기를 보존한다", () => {
+  for (const timezone of ["Asia/Kolkata", "Asia/Kathmandu", "Europe/Kyiv"]) {
+    const base = { timezone, periods: [period(1, "0830", 1, "1200")] };
+    const week = readWeek(base)!;
+    expect(week).not.toBeNull();
+    expect(writeWeek(week, base, false).value?.timezone).toBe(timezone);
+    expect(readWeek({ ...base, timezone: timezone.toLowerCase() })).toBeNull();
+  }
+});

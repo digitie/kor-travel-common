@@ -159,7 +159,14 @@ function validZone(zone: string): boolean {
     const canonical = new Intl.DateTimeFormat("en", {
       timeZone: zone,
     }).resolvedOptions().timeZone;
-    return canonical === zone || zone === "Etc/UTC";
+    // 일부 ICU는 표준 IANA 표기를 과거 명칭으로 반환한다. 원본 표기는 보존한다.
+    return (
+      canonical === zone ||
+      zone === "Etc/UTC" ||
+      (zone === "Asia/Kolkata" && canonical === "Asia/Calcutta") ||
+      (zone === "Asia/Kathmandu" && canonical === "Asia/Katmandu") ||
+      (zone === "Europe/Kyiv" && canonical === "Europe/Kiev")
+    );
   } catch {
     return false;
   }
