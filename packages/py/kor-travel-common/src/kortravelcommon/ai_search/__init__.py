@@ -10,8 +10,11 @@ import httpx
 from . import providers
 from .choices import search_choice_groups, search_choices
 from .contracts import SearchError, SearchResult, model_options, parse_result, validate_request
+from .matches import ChoiceMatch, search_choice_matches
 
 __all__ = [
+    "ChoiceMatch",
+    "search_choice_matches",
     "SearchError",
     "SearchResult",
     "model_options",

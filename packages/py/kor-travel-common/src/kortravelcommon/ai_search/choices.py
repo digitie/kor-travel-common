@@ -108,9 +108,37 @@ async def _search_groups(
     allowed_domains: tuple[str, ...],
     transport: httpx.AsyncBaseTransport | None,
 ) -> dict[str, tuple[str, ...]]:
+    try:
+        lookup, result = await _request_groups(
+            api_key, prompt, groups, (expected,), allowed_domains, transport
+        )
+        for key, selected in result.items():
+            if not (
+                isinstance(selected, list)
+                and len(selected) <= _LIMIT
+                and all(item in lookup[key] for item in selected)
+                and len(selected) == len(set(selected))
+            ):
+                raise ValueError
+        return {key: tuple(lookup[key][item] for item in result[key]) for key in groups}
+    except Exception:
+        # 요청, 인증 헤더, 출처 및 모델 응답이 예외 체인에 남지 않게 한다.
+        pass
+    raise SearchError("웹 검색 후보 선택을 완료하지 못했습니다.")
+
+
+async def _request_groups(
+    api_key: str,
+    prompt: str,
+    groups: dict[str, tuple[str, ...]],
+    expected: tuple[int, ...],
+    allowed_domains: tuple[str, ...],
+    transport: httpx.AsyncBaseTransport | None,
+    match_instructions: str | None = None,
+) -> tuple[dict[str, dict[str, str]], dict[str, Any]]:
     validate_request(model=_MODEL, api_key=api_key, prompt=prompt, max_sources=1)
     try:
-        if not isinstance(groups, dict) or len(groups) != expected:
+        if not isinstance(groups, dict) or len(groups) not in expected:
             raise ValueError
         groups = groups.copy()
         for key, options in groups.items():
@@ -136,7 +164,11 @@ async def _search_groups(
         ):
             raise ValueError
         domains = tuple(httpx.URL(f"https://{d}").raw_host.decode("ascii") for d in allowed_domains)
-        prompt, lookup = _wire_choices(prompt, groups)
+        if match_instructions:
+            prompt += "\n공식 후보 목록\n" + json.dumps(groups, ensure_ascii=False)
+            lookup = {key: {name: name for name in names} for key, names in groups.items()}
+        else:
+            prompt, lookup = _wire_choices(prompt, groups)
         if api_key in prompt:
             raise ValueError
         schema = {
@@ -144,7 +176,17 @@ async def _search_groups(
             "properties": {
                 key: {
                     "type": "array",
-                    "items": {"type": "string", "enum": list(choices)},
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "matched": {"type": "boolean"},
+                        },
+                        "required": ["name", "matched"],
+                        "additionalProperties": False,
+                    }
+                    if match_instructions
+                    else {"type": "string", "enum": list(choices)},
                     "maxItems": _LIMIT,
                 }
                 for key, choices in lookup.items()
@@ -160,7 +202,7 @@ async def _search_groups(
                 "reasoning": {"effort": "medium"},
                 "service_tier": "flex",
                 "store": False,
-                "instructions": _INSTRUCTIONS,
+                "instructions": match_instructions or _INSTRUCTIONS,
                 "input": prompt,
                 "tools": [
                     {
@@ -195,15 +237,7 @@ async def _search_groups(
         result = json.loads(text, object_pairs_hook=_unique_fields)
         if not isinstance(result, dict) or result.keys() != groups.keys():
             raise ValueError
-        for key, selected in result.items():
-            if not (
-                isinstance(selected, list)
-                and len(selected) <= _LIMIT
-                and all(item in lookup[key] for item in selected)
-                and len(selected) == len(set(selected))
-            ):
-                raise ValueError
-        return {key: tuple(lookup[key][item] for item in result[key]) for key in groups}
+        return lookup, result
     except Exception:
         # 요청, 인증 헤더, 출처 및 모델 응답이 예외 체인에 남지 않게 한다.
         pass

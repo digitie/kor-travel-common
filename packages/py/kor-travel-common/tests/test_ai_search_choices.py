@@ -427,3 +427,82 @@ def test_encoded_choices_still_check_groups_and_duplicates(bad):
 
     with pytest.raises(SearchError):
         _run_groups(respond, groups)
+
+
+def _run_matches(response, groups=None):
+    from kortravelcommon.ai_search import search_choice_matches
+
+    def respond(request):
+        payload = json.loads(request.content)
+        assert payload["service_tier"] == "flex"
+        assert "matched" in payload["instructions"]
+        fmt = payload["text"]["format"]
+        assert fmt["strict"]
+        item = fmt["schema"]["properties"]["choices"]["items"]
+        assert item["properties"]["matched"] == {"type": "boolean"}
+        assert item["required"] == ["name", "matched"] and not item["additionalProperties"]
+        data = _response()
+        data["output"][-1]["content"][0]["text"] = json.dumps(response)
+        return httpx.Response(200, json=data)
+
+    return asyncio.run(
+        search_choice_matches(
+            api_key=_KEY,
+            prompt=_PROMPT,
+            groups=groups or {"choices": _CHOICES},
+            allowed_domains=_DOMAINS,
+            transport=httpx.MockTransport(respond),
+        )
+    )
+
+
+def test_matching_keeps_unlisted_names_separate_and_checks_each_group():
+    from kortravelcommon.ai_search import ChoiceMatch
+
+    result = _run_matches(
+        {
+            "choices": [
+                {"name": '한우 "특" 국밥', "matched": True},
+                {"name": "도토리묵", "matched": False},
+            ],
+            "south": [{"name": "칼국수", "matched": False}],
+        },
+        {"choices": ('한우 "특" 국밥',), "south": ("칼국수",)},
+    )
+    assert result == {
+        "choices": (ChoiceMatch('한우 "특" 국밥', True), ChoiceMatch("도토리묵", False)),
+        "south": (ChoiceMatch("칼국수", True),),
+    }
+    assert _run_matches({"choices": []}) == {"choices": ()}
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"name": "해장국", "matched": True},
+        {"name": "비빔밥", "matched": 1},
+        {"name": "비빔밥", "matched": "true"},
+        {"name": "비빔밥", "matched": True, "price": 100},
+        {"name": _KEY, "matched": False},
+        {"name": "https://example.com", "matched": False},
+        {"name": "탕\n면", "matched": False},
+        {"name": "", "matched": False},
+        {"name": "면" * 201, "matched": False},
+        "비빔밥",
+    ],
+)
+def test_matching_rejects_invalid_entries(invalid):
+    with pytest.raises(SearchError):
+        _run_matches({"choices": [invalid]})
+
+
+def test_matching_rejects_duplicates_too_many_and_wrong_group():
+    for entries in [
+        [{"name": "우동", "matched": False}] * 2,
+        [{"name": name, "matched": True} for name in _CHOICES],
+        [{"name": "칼국수", "matched": False}],
+    ]:
+        with pytest.raises(SearchError):
+            _run_matches(
+                {"choices": entries, "south": []}, {"choices": _CHOICES, "south": ("칼국수",)}
+            )
