@@ -2355,8 +2355,8 @@
       },
       "kor-travel-common": {
         "repo": "https://github.com/digitie/kor-travel-common",
-        "ref": "52fab28e32f3caa629ef3532165cb8e02c93fe7b",
-        "packageTree": "7d46dceeaecf5c24d5b018672b8a76545219015b"
+        "ref": "a38b6e9796e0255a26ef15ac2da2446b296f635c",
+        "packageTree": "71ba8d5e7de26eeb41dc9cbdb3bf40d8aee39db3"
       },
       "python-krex-api": {
         "repo": "https://github.com/digitie/python-krex-api",
