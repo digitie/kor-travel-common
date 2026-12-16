@@ -83,21 +83,22 @@ function TimelineRow({ item, firstAt, refHref }: {
   const offset = at !== undefined && firstAt !== undefined ? at - firstAt : null;
   return (
     <li data-slot="ops-timeline-item" data-kind={item.kind} data-app={item.app} data-level={item.level ?? undefined}
-      className="grid grid-cols-[auto_auto_1fr] items-start gap-x-3 gap-y-1 rounded-md border-l-2 border-muted px-2 py-1.5 text-sm">
+      className="grid grid-cols-1 @min-[22rem]/timeline:grid-cols-[auto_minmax(0,1fr)] @min-[42rem]/timeline:grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 rounded-md border-l-2 border-muted px-2 py-1.5 text-sm">
       <span className="grid text-xs tabular-nums">
         <KstTime value={item.at} />
         <span className="text-muted-foreground" data-slot="ops-timeline-offset">{offset === null ? "—" : `+${formatDurationMs(Math.max(0, offset))}`}</span>
       </span>
-      <span className="flex flex-wrap items-center gap-1">
-        <Badge variant="outline" data-slot="ops-timeline-app">{item.app}</Badge>
+      <span className="flex min-w-0 flex-wrap items-center gap-1">
+        <Badge variant="outline" data-slot="ops-timeline-app" className="h-auto max-w-full whitespace-normal">{item.app}</Badge>
         <span data-slot="ops-timeline-kind" className="inline-flex items-center gap-1 text-xs">
           <Icon aria-hidden="true" className="size-3.5" />{OPS_TIMELINE_KIND_LABELS[item.kind] ?? "기타"}
         </span>
-        {item.level && <OpsLevelBadge level={item.level} />}
+        {item.level && <OpsLevelBadge level={item.level} className="h-auto max-w-full whitespace-normal" />}
       </span>
-      <span className="grid gap-0.5">
-        <span data-slot="ops-timeline-summary" className="break-words whitespace-pre-wrap">{redactText(item.summary)}</span>
-        <OpsRefLink id={item.ref} href={refHref ? () => opsSafeHref(refHref(item)) : undefined} />
+      {/* 좁은 패널에서는 경로와 참조가 행 전체를 쓰도록 한다. */}
+      <span className="col-span-full grid min-w-0 grid-cols-1 gap-0.5 @min-[42rem]/timeline:col-auto">
+        <span data-slot="ops-timeline-summary" className="whitespace-pre-wrap">{redactText(item.summary)}</span>
+        <OpsRefLink id={item.ref} className="max-w-full justify-self-start overflow-visible whitespace-normal" href={refHref ? () => opsSafeHref(refHref(item)) : undefined} />
       </span>
     </li>
   );
@@ -149,7 +150,7 @@ export function RequestTimeline({ data, sources, isLoading, isError, onRetry, re
 
   return (
     <section data-slot="ops-request-timeline" data-partial={partial || undefined} aria-label="요청 타임라인"
-      className={cn("grid gap-3", className)}>
+      className={cn("@container/timeline grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere] [&_[data-slot=ops-source]]:flex-wrap", className)}>
       {data && (
         <p className="text-sm">
           요청 <span className="font-mono" data-slot="ops-timeline-request-id">{data.request_id}</span>
@@ -165,7 +166,7 @@ export function RequestTimeline({ data, sources, isLoading, isError, onRetry, re
       )}
       {isError && <OpsListError message="요청 타임라인을 불러오지 못했습니다." onRetry={onRetry} />}
       <TimelineBody data={data} isLoading={isLoading} partial={partial}>
-        <ol data-slot="ops-timeline-items" className="grid gap-1">
+        <ol data-slot="ops-timeline-items" className="grid grid-cols-1 gap-1">
           {keyed.map(({ item, key }) => <TimelineRow key={key} item={item} firstAt={firstAt} refHref={refHref} />)}
         </ol>
       </TimelineBody>
