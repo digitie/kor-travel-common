@@ -83,7 +83,8 @@ function TimelineRow({ item, firstAt, refHref }: {
   const offset = at !== undefined && firstAt !== undefined ? at - firstAt : null;
   return (
     <li data-slot="ops-timeline-item" data-kind={item.kind} data-app={item.app} data-level={item.level ?? undefined}
-      className="grid grid-cols-1 @min-[22rem]/timeline:grid-cols-[auto_minmax(0,1fr)] @min-[42rem]/timeline:grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 rounded-md border-l-2 border-muted px-2 py-1.5 text-sm">
+      className="grid grid-cols-1 items-start gap-x-3 gap-y-1 rounded-md border-l-2 border-muted px-2 py-1.5 text-sm
+        @min-[22rem]/timeline:grid-cols-[auto_minmax(0,1fr)] @min-[42rem]/timeline:grid-cols-[auto_auto_minmax(0,1fr)]">
       <span className="grid text-xs tabular-nums">
         <KstTime value={item.at} />
         <span className="text-muted-foreground" data-slot="ops-timeline-offset">{offset === null ? "—" : `+${formatDurationMs(Math.max(0, offset))}`}</span>
@@ -93,7 +94,7 @@ function TimelineRow({ item, firstAt, refHref }: {
         <span data-slot="ops-timeline-kind" className="inline-flex items-center gap-1 text-xs">
           <Icon aria-hidden="true" className="size-3.5" />{OPS_TIMELINE_KIND_LABELS[item.kind] ?? "기타"}
         </span>
-        {item.level && <OpsLevelBadge level={item.level} className="h-auto max-w-full whitespace-normal" />}
+        {item.level && <OpsLevelBadge level={item.level} className="max-w-full whitespace-normal" />}
       </span>
       {/* 좁은 패널에서는 경로와 참조가 행 전체를 쓰도록 한다. */}
       <span className="col-span-full grid min-w-0 grid-cols-1 gap-0.5 @min-[42rem]/timeline:col-auto">
@@ -150,7 +151,11 @@ export function RequestTimeline({ data, sources, isLoading, isError, onRetry, re
 
   return (
     <section data-slot="ops-request-timeline" data-partial={partial || undefined} aria-label="요청 타임라인"
-      className={cn("@container/timeline grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere] [&_[data-slot=ops-source]]:flex-wrap", className)}>
+      className={cn(
+        "@container/timeline grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]",
+        "[&_[data-slot=ops-source]]:flex-wrap [&_[data-slot=ops-status-badge]]:h-auto",
+        className,
+      )}>
       {data && (
         <p className="text-sm">
           요청 <span className="font-mono" data-slot="ops-timeline-request-id">{data.request_id}</span>
