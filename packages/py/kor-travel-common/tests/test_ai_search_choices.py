@@ -251,3 +251,147 @@ def test_idna_sources_and_domains(name, host):
         return httpx.Response(200, json=data)
 
     assert _run(respond, allowed_domains=(name,)) == ("냉면",)
+
+
+_GROUPS = {
+    "000001": ("국밥", "냉면", "갈비탕", "비빔밥"),
+    "000002": ("우동", "냉면", "김밥", "라면"),
+}
+
+
+def _run_groups(handler, groups):
+    from kortravelcommon.ai_search import search_choice_groups
+
+    return asyncio.run(
+        search_choice_groups(
+            api_key=_KEY,
+            prompt=_PROMPT,
+            groups=groups,
+            allowed_domains=_DOMAINS,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+
+def _group_response(selected):
+    data = _response()
+    data["output"][1]["content"][0]["text"] = json.dumps(selected)
+    return data
+
+
+def test_two_groups_share_one_flex_request_and_one_tool_budget():
+    calls = []
+    selected = {"000002": ("냉면", "라면", "우동"), "000001": ("갈비탕", "냉면", "국밥")}
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json=_group_response(selected))
+
+    assert _run_groups(respond, _GROUPS) == selected
+    (request,) = calls
+    assert request.method == "POST" and request.url == "https://api.openai.com/v1/responses"
+    body = json.loads(request.content)
+    assert body["model"] == "gpt-6-luna" and body["reasoning"]["effort"] == "medium"
+    assert body["service_tier"] == "flex" and body["store"] is False
+    assert body["tool_choice"] == "required" and body["max_tool_calls"] == 3
+    assert "web_search_call.action.sources" in body["include"]
+    (tool,) = body["tools"]
+    assert tool["type"] == "web_search" and tool["user_location"]["country"] == "KR"
+    assert tool["filters"]["allowed_domains"] == list(_DOMAINS)
+    fmt = body["text"]["format"]
+    assert fmt["type"] == "json_schema" and fmt["strict"] is True
+    schema = fmt["schema"]
+    assert schema["type"] == "object" and schema["additionalProperties"] is False
+    assert sorted(schema["required"]) == sorted(_GROUPS)
+    assert schema["properties"].keys() == _GROUPS.keys()
+    for key, candidates in _GROUPS.items():
+        field = schema["properties"][key]
+        assert field["type"] == "array" and field["maxItems"] == 3 and field.get("minItems", 0) == 0
+        assert field["items"]["type"] == "string"
+        assert field["items"]["enum"] == list(candidates)
+
+
+@pytest.mark.parametrize("second", [(), ("우동",)])
+def test_groups_allow_empty_selections_and_boundary_key_lengths(second):
+    key = "Aa0_" * 8
+    groups = {"1": ("국밥",), key: ("우동",)}
+    selected = {"1": (), key: second}
+    response = httpx.Response(200, json=_group_response(selected))
+    assert _run_groups(lambda _: response, groups) == selected
+
+
+@pytest.mark.parametrize(
+    "selected",
+    [
+        {"000001": []},
+        {"000001": [], "000002": [], "extra": []},
+        {"000001": ["우동"], "000002": ["국밥"]},
+        {"000001": ["국밥"], "000002": ["냉면", "냉면"]},
+        {"000001": _GROUPS["000001"], "000002": []},
+        {"000001": [], "000002": "우동"},
+    ],
+)
+def test_invalid_group_answer_rejects_both_without_retry(selected):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json=_group_response(selected))
+
+    with pytest.raises(SearchError):
+        _run_groups(respond, _GROUPS)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        {},
+        {"a": ("국밥",)},
+        {**_GROUPS, "extra": ("우동",)},
+        {"a": ("국밥",), "b": ("우동", "우동")},
+        {"a": ("국밥",), "b": ()},
+        *[{"a": ("국밥",), key: ("우동",)} for key in ("", "a-b", "한글", "a\n", "a" * 33, 2)],
+    ],
+)
+def test_invalid_groups_never_reach_provider(groups):
+    with pytest.raises(SearchError):
+        _run_groups(lambda _: pytest.fail("잘못된 그룹으로 요청함"), groups)
+
+
+def test_group_limits_count_candidates_and_characters_across_both_directions():
+    # 양쪽에 같은 15자 후보가 있어도 각각 합산하면 정확히 500개, 7,500자다.
+    names = tuple(f"메뉴{i:013d}" for i in range(250))
+    groups = {"a": names, "b": names}
+    response = httpx.Response(200, json=_group_response({"a": [], "b": []}))
+    assert _run_groups(lambda _: response, groups) == {"a": (), "b": ()}
+
+    # 개수와 글자 수 중 한쪽만 초과하는 경우를 분리한다.
+    short = tuple(str(i) for i in range(251))
+    for invalid in (
+        {"a": short, "b": short[:-1]},
+        {"a": names, "b": (*names[:-1], names[-1] + "면")},
+    ):
+        with pytest.raises(SearchError):
+            _run_groups(lambda _: pytest.fail("합산 한도를 초과해 요청함"), invalid)
+
+
+@pytest.mark.parametrize("failure", ["rate_limit", "missing_search", "outside_domain"])
+def test_group_search_failure_does_not_fall_back_to_separate_requests(failure):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if failure == "rate_limit":
+            return httpx.Response(429, text=_KEY)
+        data = _group_response({"000001": ["국밥"], "000002": ["우동"]})
+        if failure == "missing_search":
+            data["output"].pop(0)
+        else:
+            data["output"][0]["action"]["sources"] = [{"type": "url", "url": "https://other.org/"}]
+        return httpx.Response(200, json=data)
+
+    with pytest.raises(SearchError) as raised:
+        _run_groups(respond, _GROUPS)
+    assert len(calls) == 1
+    assert _KEY not in str(raised.value)
