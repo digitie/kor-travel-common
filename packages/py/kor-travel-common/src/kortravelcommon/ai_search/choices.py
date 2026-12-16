@@ -77,6 +77,29 @@ async def search_choice_groups(
     return await _search_groups(api_key, prompt, groups, 2, allowed_domains, transport)
 
 
+def _wire_choices(
+    prompt: str, groups: dict[str, tuple[str, ...]]
+) -> tuple[str, dict[str, dict[str, str]]]:
+    # 일부 모델은 문자열 enum 안의 큰따옴표 등을 거부한다. 부분 치환은 후보끼리
+    # 충돌할 수 있으므로 그런 요청만 모든 그룹에 서로 다른 임시 ID를 준다.
+    if not any(
+        '"' in name or "\\" in name or not name.isprintable()
+        for options in groups.values()
+        for name in options
+    ):
+        return prompt, {key: {name: name for name in choices} for key, choices in groups.items()}
+    lookup = {
+        key: {f"g{n}_{i}": name for i, name in enumerate(choices)}
+        for n, (key, choices) in enumerate(groups.items())
+    }
+    return (
+        prompt
+        + "\n표의 이름을 조사하고 결과에는 해당 그룹의 ID만 반환하라.\n"
+        + json.dumps(lookup, ensure_ascii=False, separators=(",", ":")),
+        lookup,
+    )
+
+
 async def _search_groups(
     api_key: str,
     prompt: str,
@@ -113,6 +136,9 @@ async def _search_groups(
         ):
             raise ValueError
         domains = tuple(httpx.URL(f"https://{d}").raw_host.decode("ascii") for d in allowed_domains)
+        prompt, lookup = _wire_choices(prompt, groups)
+        if api_key in prompt:
+            raise ValueError
         schema = {
             "type": "object",
             "properties": {
@@ -121,7 +147,7 @@ async def _search_groups(
                     "items": {"type": "string", "enum": list(choices)},
                     "maxItems": _LIMIT,
                 }
-                for key, choices in groups.items()
+                for key, choices in lookup.items()
             },
             "required": list(groups),
             "additionalProperties": False,
@@ -173,11 +199,11 @@ async def _search_groups(
             if not (
                 isinstance(selected, list)
                 and len(selected) <= _LIMIT
-                and all(item in groups[key] for item in selected)
+                and all(item in lookup[key] for item in selected)
                 and len(selected) == len(set(selected))
             ):
                 raise ValueError
-        return {key: tuple(result[key]) for key in groups}
+        return {key: tuple(lookup[key][item] for item in result[key]) for key in groups}
     except Exception:
         # 요청, 인증 헤더, 출처 및 모델 응답이 예외 체인에 남지 않게 한다.
         pass
