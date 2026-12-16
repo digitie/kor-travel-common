@@ -196,7 +196,7 @@ def test_incomplete_or_failed_response_rejects_valid_choices(change):
     "invalid",
     [
         {"api_key": ""},
-        {"api_key": " "},
+        {"api_key": _KEY + " "},
         {"api_key": _KEY + "\nheader"},
         {"prompt": _PROMPT + _KEY},
         {"choices": (_KEY,)},
