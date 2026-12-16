@@ -21,11 +21,17 @@ _INSTRUCTIONS = """공개 웹에서 다양한 한국어 자료를 검색하고 �
 
 def _verify_search(data: dict[str, Any], domains: tuple[str, ...]) -> None:
     # 인용문이나 모델이 작성한 주소 대신 도구가 실제 참조한 출처를 확인한다.
-    found = False
+    if data.get("service_tier", "flex") != "flex":
+        raise ValueError
+    found = answered = False
     for item in providers._blocks(data["output"]):
+        if item["type"] == "message" and item.get("phase") != "commentary":
+            if not found or answered:
+                raise ValueError
+            answered = True
         if item["type"] != "web_search_call":
             continue
-        if item.get("status") != "completed" or item.get("error"):
+        if answered or item.get("status") != "completed" or item.get("error"):
             raise ValueError
         action = item["action"]
         if action["type"] != "search":
@@ -34,12 +40,12 @@ def _verify_search(data: dict[str, Any], domains: tuple[str, ...]) -> None:
             if source.get("type") != "url":
                 continue
             try:
-                host = urlsplit(_citation(source.get("url"))).hostname
+                host = httpx.URL(_citation(source.get("url"))).raw_host.decode("ascii")
             except SearchError:
                 continue
             if host and any(host == d or host.endswith("." + d) for d in domains):
                 found = True
-    if not found:
+    if not answered:
         raise ValueError
 
 
@@ -69,6 +75,7 @@ async def search_choices(
             or any(api_key in s for s in (prompt, *choices, *allowed_domains))
         ):
             raise ValueError
+        domains = tuple(httpx.URL(f"https://{d}").raw_host.decode("ascii") for d in allowed_domains)
         schema = {
             "type": "object",
             "properties": {
@@ -99,7 +106,7 @@ async def search_choices(
                             "country": "KR",
                             "timezone": "Asia/Seoul",
                         },
-                        "filters": {"allowed_domains": list(allowed_domains)},
+                        "filters": {"allowed_domains": list(domains)},
                         "search_context_size": "high",
                     }
                 ],
@@ -120,7 +127,7 @@ async def search_choices(
             timeout=300.0,
         )
         text, _ = providers._openai(data)
-        _verify_search(data, allowed_domains)
+        _verify_search(data, domains)
         result = json.loads(text, object_pairs_hook=_unique_fields)
         if not isinstance(result, dict) or set(result) != {"choices"}:
             raise ValueError

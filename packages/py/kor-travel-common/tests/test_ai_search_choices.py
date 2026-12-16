@@ -225,3 +225,29 @@ def test_invalid_input_never_reaches_provider(invalid):
 )
 def test_provider_errors_are_sanitized_without_retry(response):
     _reject_once(response)
+
+
+def test_search_precedes_single_answer_and_tier_matches():
+    data = _response("냉면")
+    call, answer = data["output"]
+    _reject_once(httpx.Response(200, json={**data, "output": [answer, call]}))
+    _reject_once(httpx.Response(200, json={**data, "service_tier": "default"}))
+    parts = [
+        {**answer, "content": [{"type": "output_text", "text": part}]}
+        for part in ('{"choices":', '["냉면"]}')
+    ]
+    _reject_once(httpx.Response(200, json={**data, "output": [call, *parts]}))
+
+
+@pytest.mark.parametrize(
+    "name,host", [("한국.kr", "xn--3e0b707e.kr"), ("xn--3e0b707e.kr", "한국.kr")]
+)
+def test_idna_sources_and_domains(name, host):
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["tools"][0]["filters"]["allowed_domains"] == ["xn--3e0b707e.kr"]
+        data = _response("냉면")
+        data["output"][0]["action"]["sources"] = [{"type": "url", "url": f"https://{host}/"}]
+        return httpx.Response(200, json=data)
+
+    assert _run(respond, allowed_domains=(name,)) == ("냉면",)
