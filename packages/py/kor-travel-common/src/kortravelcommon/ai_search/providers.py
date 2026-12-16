@@ -149,21 +149,7 @@ async def fetch(
         raise SearchError("지원하지 않는 검색 모델입니다.")
 
     try:
-        async with httpx.AsyncClient(
-            transport=transport, trust_env=False, timeout=httpx.Timeout(_TIMEOUT, connect=5.0)
-        ) as client:
-            response = await bounded_request(
-                client,
-                "POST",
-                url,
-                headers=headers,
-                json=payload,
-                max_response_bytes=_MAX_BYTES,
-                total_timeout_seconds=_TIMEOUT,
-            )
-        if response.status_code != 200:
-            raise ValueError
-        data = json.loads(response.content.decode("utf-8"), object_pairs_hook=_unique_fields)
+        data = await _post(url, headers, payload, transport, _TIMEOUT)
         text, citations = extract(data)
         if text.strip() and api_key not in text:
             urls = tuple(source for source in citations if api_key not in source)
@@ -172,3 +158,28 @@ async def fetch(
         # 전송 예외에는 헤더·요청·응답이 남는다. 취소는 전파하고 예외 연결도 끊는다.
         pass
     raise SearchError("웹 검색 응답을 확인할 수 없습니다.")
+
+
+async def _post(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    transport: httpx.AsyncBaseTransport | None,
+    timeout: float,
+) -> dict[str, Any]:
+    """호출처는 외부 예외가 공급자 경계를 넘지 않게 처리한다."""
+    async with httpx.AsyncClient(
+        transport=transport, trust_env=False, timeout=httpx.Timeout(timeout, connect=5.0)
+    ) as client:
+        response = await bounded_request(
+            client,
+            "POST",
+            url,
+            headers=headers,
+            json=payload,
+            max_response_bytes=_MAX_BYTES,
+            total_timeout_seconds=timeout,
+        )
+    if response.status_code != 200:
+        raise ValueError
+    return json.loads(response.content.decode("utf-8"), object_pairs_hook=_unique_fields)

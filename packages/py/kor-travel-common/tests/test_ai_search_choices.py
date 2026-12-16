@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""과금 없이 후보 선택 요청과 검색 근거, 응답 및 인증 오류를 검증한다."""
+
+import asyncio
+import json
+import traceback
+
+import httpx
+import pytest
+
+from kortravelcommon.ai_search import SearchError, search_choices
+
+_KEY = "offline-choices-key"
+_PROMPT = "검색으로 확인한 메뉴만 골라 줘"
+_CHOICES = ("비빔밥", "불고기", "갈비탕", "냉면")
+_DOMAINS = ("naver.com", "kakao.com")
+_SOURCE = {"type": "url", "url": "https://foo.naver.com/menu"}
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    async def reject(self, request):
+        pytest.fail("외부 호출 금지")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", reject)
+
+
+def _response(*choices):
+    return {
+        "status": "completed",
+        "output": [
+            {
+                "type": "web_search_call",
+                "status": "completed",
+                "action": {"type": "search", "sources": [_SOURCE]},
+            },
+            {
+                "type": "message",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": json.dumps({"choices": choices})}],
+            },
+        ],
+    }
+
+
+def _run(handler, *, api_key=_KEY, prompt=_PROMPT, choices=_CHOICES, allowed_domains=_DOMAINS):
+    return asyncio.run(
+        search_choices(
+            api_key=api_key,
+            prompt=prompt,
+            choices=choices,
+            allowed_domains=allowed_domains,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+
+def _reject_once(response):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    with pytest.raises(SearchError) as raised:
+        _run(respond)
+    assert len(calls) == 1
+    assert raised.value.__cause__ is raised.value.__context__ is None
+    trace = "".join(traceback.format_exception(raised.value))
+    assert _KEY not in trace and _PROMPT not in trace
+
+
+def test_one_flex_request_with_required_korean_search_and_strict_choices():
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json=_response("냉면", "비빔밥", "갈비탕"))
+
+    assert _run(respond) == ("냉면", "비빔밥", "갈비탕")
+    (request,) = calls
+    assert request.method == "POST" and request.url == "https://api.openai.com/v1/responses"
+    assert request.headers["authorization"] == f"Bearer {_KEY}"
+    assert _KEY.encode() not in request.content
+    body = json.loads(request.content)
+    assert body["model"] == "gpt-6-luna" and body["reasoning"]["effort"] == "medium"
+    assert body["service_tier"] == "flex" and body["store"] is False
+    assert body["input"] == _PROMPT
+    assert body["max_tool_calls"] == 3 and body["tool_choice"] == "required"
+    assert "web_search_call.action.sources" in body["include"]
+    (tool,) = body["tools"]
+    assert tool["type"] == "web_search"
+    assert tool["filters"]["allowed_domains"] == list(_DOMAINS)
+    assert tool["user_location"]["type"] == "approximate"
+    assert tool["user_location"]["country"] == "KR"
+    fmt = body["text"]["format"]
+    assert fmt["type"] == "json_schema" and fmt["strict"] is True
+    schema = fmt["schema"]
+    assert schema["type"] == "object" and schema["additionalProperties"] is False
+    assert schema["required"] == ["choices"] and set(schema["properties"]) == {"choices"}
+    field = schema["properties"]["choices"]
+    assert field["type"] == "array" and field.get("minItems", 0) == 0 and field["maxItems"] == 3
+    assert field["items"]["type"] == "string" and field["items"]["enum"] == list(_CHOICES)
+
+
+@pytest.mark.parametrize("selected", [(), ("불고기",), ("불고기", "비빔밥")])
+def test_one_approved_source_is_enough_even_for_empty_selection(selected):
+    data = _response(*selected)
+    data["output"][0]["action"]["sources"] = [
+        {"type": "url", "url": "https://elsewhere.org/"},
+        {"type": "url", "url": "https://kakao.com/menu"},
+    ]
+    assert _run(lambda _: httpx.Response(200, json=data)) == selected
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        {"status": "failed"},
+        {"status": "in_progress"},
+        {"status": None},
+        {"error": {"message": _KEY}},
+        {"action": {"type": "open_page", "sources": [_SOURCE]}},
+        {"action": {"type": "search"}},
+        {"action": {"type": "search", "sources": []}},
+        {"action": {"type": "search", "sources": [{"type": "other", "url": _SOURCE["url"]}]}},
+    ],
+)
+def test_citation_cannot_replace_a_completed_search(change):
+    data = _response("냉면")
+    data["output"][1]["content"][0]["annotations"] = [
+        {"type": "url_citation", "url": _SOURCE["url"]}
+    ]
+    if change is None:
+        data["output"].pop(0)
+    else:
+        data["output"][0].update(change)
+    _reject_once(httpx.Response(200, json=data))
+
+
+def test_successful_search_does_not_hide_another_failed_call():
+    data = _response("냉면")
+    data["output"].insert(1, {"type": "web_search_call", "status": "failed"})
+    _reject_once(httpx.Response(200, json=data))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://notnaver.com/",
+        "https://naver.com.other.org/",
+        "https://other.org/?domain=naver.com",
+        "https://naver.com@other.org/",
+        "https://user@naver.com/",
+        "http://foo.naver.com/",
+    ],
+)
+def test_source_must_match_an_approved_host(url):
+    data = _response()
+    data["output"][0]["action"]["sources"] = [{"type": "url", "url": url}]
+    _reject_once(httpx.Response(200, json=data))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{",
+        "[]",
+        "{}",
+        '{"choices":"냉면"}',
+        '{"choices":[1]}',
+        '{"choices":["없는 후보"]}',
+        '{"choices":["냉면","냉면"]}',
+        json.dumps({"choices": _CHOICES}),
+        '{"choices":[],"extra":true}',
+        '{"choices":[],"choices":["냉면"]}',
+    ],
+)
+def test_invalid_selection_is_not_silently_corrected(text):
+    data = _response()
+    data["output"][1]["content"][0]["text"] = text
+    _reject_once(httpx.Response(200, json=data))
+
+
+@pytest.mark.parametrize("change", [{"status": "incomplete"}, {"error": {"message": _KEY}}])
+def test_incomplete_or_failed_response_rejects_valid_choices(change):
+    _reject_once(httpx.Response(200, json={**_response("냉면"), **change}))
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"api_key": ""},
+        {"api_key": " "},
+        {"api_key": _KEY + "\nheader"},
+        {"prompt": _PROMPT + _KEY},
+        {"choices": (_KEY,)},
+        {"choices": ()},
+        {"choices": ("냉면", "냉면")},
+        {"allowed_domains": ()},
+        {"allowed_domains": ("https://naver.com",)},
+        {"allowed_domains": (f"{_KEY}.naver.com",)},
+    ],
+)
+def test_invalid_input_never_reaches_provider(invalid):
+    with pytest.raises(SearchError) as raised:
+        _run(lambda _: pytest.fail("잘못된 입력으로 요청함"), **invalid)
+    assert _KEY not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(401, text=_KEY),
+        httpx.Response(429, text=_PROMPT),
+        httpx.Response(503, text=_KEY),
+        httpx.Response(200, content=_KEY),
+        httpx.ReadTimeout(f"{_KEY} {_PROMPT}"),
+    ],
+)
+def test_provider_errors_are_sanitized_without_retry(response):
+    _reject_once(response)
