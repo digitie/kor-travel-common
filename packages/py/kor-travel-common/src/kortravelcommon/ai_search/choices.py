@@ -120,7 +120,7 @@ async def _search_groups(
                 and len(selected) == len(set(selected))
             ):
                 raise ValueError
-        return {key: tuple(lookup[key][item] for item in result[key]) for key in groups}
+        return {key: tuple(lookup[key][item] for item in result[key]) for key in lookup}
     except Exception:
         # 요청, 인증 헤더, 출처 및 모델 응답이 예외 체인에 남지 않게 한다.
         pass

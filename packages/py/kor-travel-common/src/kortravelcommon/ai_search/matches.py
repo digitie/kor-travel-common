@@ -3,6 +3,7 @@
 """웹 검색 결과와 제공한 후보의 일치 여부를 분리한다."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 import httpx
@@ -26,27 +27,39 @@ class ChoiceMatch:
     matched: bool
 
 
+def _key(name: str) -> str:
+    return unicodedata.normalize("NFC", name)
+
+
 def _matches(
     items: object, choices: dict[str, str], all_names: set[str], api_key: str
 ) -> tuple[ChoiceMatch, ...]:
     if not isinstance(items, list) or len(items) > _LIMIT:
+        raise ValueError
+    official = {_key(name): name for name in choices}
+    if len(official) != len(choices):
         raise ValueError
     found: dict[str, ChoiceMatch] = {}
     for item in items:
         if not isinstance(item, dict) or item.keys() != {"name", "matched"}:
             raise ValueError
         name = _text(item["name"], 200)
+        key = _key(name)
         if (
             not isinstance(item["matched"], bool)
             or name != item["name"]
             or not name.isprintable()
-            or name in found
+            or key in found
             or api_key in name
-            or (name not in choices and (item["matched"] or name in all_names))
-            or (name not in choices and re.search(r"(?i)https?:|www\.|[<>@]|://", name))
+            or api_key in key
+            or (key not in official and (item["matched"] or key in all_names))
+            or (
+                key not in official
+                and re.search(r"(?i)https?:|//|[<>@*]|[a-z0-9-]+\.[a-z]{2,}\b|\d\s*원\b|₩", name)
+            )
         ):
             raise ValueError
-        found[name] = ChoiceMatch(name, name in choices)
+        found[key] = ChoiceMatch(official.get(key, key), key in official)
     return tuple(found.values())
 
 
@@ -63,7 +76,7 @@ async def search_choice_matches(
         lookup, result = await _request_groups(
             api_key, prompt, groups, (1, 2), allowed_domains, transport, _INSTRUCTIONS
         )
-        all_names = {name for choices in lookup.values() for name in choices}
+        all_names = {_key(name) for choices in lookup.values() for name in choices}
         return {
             key: _matches(result[key], choices, all_names, api_key)
             for key, choices in lookup.items()

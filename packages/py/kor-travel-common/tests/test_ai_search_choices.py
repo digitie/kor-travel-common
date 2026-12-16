@@ -506,3 +506,45 @@ def test_matching_rejects_duplicates_too_many_and_wrong_group():
             _run_matches(
                 {"choices": entries, "south": []}, {"choices": _CHOICES, "south": ("칼국수",)}
             )
+
+
+def test_same_hangul_across_normalizations():
+    import unicodedata
+
+    def nfd(name):
+        return unicodedata.normalize("NFD", name)
+
+    entry = {"name": nfd("비빔밥"), "matched": False}
+    assert _run_matches({"choices": [entry]})["choices"][0].name == "비빔밥"
+    with pytest.raises(SearchError):
+        _run_matches({"choices": [entry, {"name": "비빔밥", "matched": True}]})
+    with pytest.raises(SearchError):
+        _run_matches({"choices": [], "other": [entry]}, {"choices": _CHOICES, "other": ("면",)})
+
+
+@pytest.mark.parametrize("name", ["//example.org", "naver.com/menu", "**우동** (8,000원)"])
+def test_no_web_or_price_markup(name):
+    with pytest.raises(SearchError):
+        _run_matches({"choices": [{"name": name, "matched": False}]})
+
+
+def test_group_selection_uses_original_request_snapshot():
+    from kortravelcommon.ai_search import search_choice_groups
+
+    groups = {"north": _CHOICES, "south": ("칼국수",)}
+
+    def respond(request):
+        del groups["south"]
+        data = _response()
+        data["output"][-1]["content"][0]["text"] = json.dumps({"north": [], "south": ["칼국수"]})
+        return httpx.Response(200, json=data)
+
+    assert asyncio.run(
+        search_choice_groups(
+            api_key=_KEY,
+            prompt=_PROMPT,
+            groups=groups,
+            allowed_domains=_DOMAINS,
+            transport=httpx.MockTransport(respond),
+        )
+    ) == {"north": (), "south": ("칼국수",)}
