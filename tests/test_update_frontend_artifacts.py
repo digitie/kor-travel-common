@@ -176,6 +176,7 @@ class UpdateTests(unittest.TestCase):
     def test_chart_upgrade_and_unchanged_reapplication(self):
         for previous, target in (
             ("1.0.0", "1.2.0"), ("1.1.0", "1.2.0"), ("1.2.0", "1.3.0"),
+            ("1.3.0", "1.3.1"),
         ):
             with self.subTest(previous=previous):
                 self.build(target=target, change=self.chart_peers, previous=previous,
@@ -199,7 +200,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(contents(self.consumer), applied)
 
     def test_hoisted_ui_cannot_import_workspace_only_chart_peers(self):
-        for target in ("1.1.0", "1.2.0", "1.3.0"):
+        for target in ("1.1.0", "1.2.0", "1.3.0", "1.3.1"):
             with self.subTest(target=target):
                 self.build("apps/chart", target=target, change=self.chart_peers)
                 args = ("--workspace", "apps/chart")
@@ -242,7 +243,7 @@ class UpdateTests(unittest.TestCase):
         self.invoke("--workspace", "apps/chart", "--apply")
         self.assertIn("변경 없음", self.invoke("--workspace", "apps/chart", "--apply"))
 
-    def test_chart_120_rejects_matching_but_unapproved_peer_versions_and_dependency_changes(self):
+    def test_chart_rejects_matching_but_unapproved_peer_versions_and_dependency_changes(self):
         def wrong_version(meta):
             self.chart_peers(meta)
             meta["peerDependencies"]["motion"] = "14.13.1"
@@ -252,9 +253,13 @@ class UpdateTests(unittest.TestCase):
             meta["dependencies"]["extra"] = "1.0.0"
 
         # 이전 tar·lock과 새 tar가 모두 같은 잘못된 버전이어도 거부한다.
-        for previous in ("1.1.0", "1.2.0"):
-            self.build(target="1.2.0", previous=previous, previous_change=wrong_version, change=wrong_version)
-            self.reject()
+        for previous, target in (
+            ("1.1.0", "1.2.0"), ("1.2.0", "1.2.0"),
+            ("1.3.0", "1.3.1"), ("1.3.1", "1.3.1"),
+        ):
+            with self.subTest(previous=previous, target=target):
+                self.build(target=target, previous=previous, previous_change=wrong_version, change=wrong_version)
+                self.reject()
         self.build(target="1.2.0", previous="1.1.0", previous_change=self.chart_peers, change=extra_dependency)
         self.reject()
         self.build(target="1.2.0", change=extra_dependency)
@@ -512,7 +517,9 @@ class UpdateTests(unittest.TestCase):
 
     def test_shared_ui_rejects_shadowed_chart_peers_even_on_rerun(self):
         args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
-        for target, section in (("1.1.0", "dependencies"), ("1.2.0", "devDependencies")):
+        for target, section in (
+            ("1.1.0", "dependencies"), ("1.2.0", "devDependencies"), ("1.3.1", "dependencies"),
+        ):
             with self.subTest(target=target, section=section):
                 modules = self.shared_chart_app(target, section)
                 modules["node_modules/echarts"] = {"version": "6.1.0"}
