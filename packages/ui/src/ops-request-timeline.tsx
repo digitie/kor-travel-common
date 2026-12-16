@@ -88,7 +88,7 @@ function TimelineRow({ item, firstAt, refHref }: {
         <KstTime value={item.at} />
         <span className="text-muted-foreground" data-slot="ops-timeline-offset">{offset === null ? "—" : `+${formatDurationMs(Math.max(0, offset))}`}</span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-1">
+      <span className="flex min-w-0 max-w-64 flex-wrap items-center gap-1">
         <Badge variant="outline" data-slot="ops-timeline-app" className="h-auto max-w-full whitespace-normal">{item.app}</Badge>
         <span data-slot="ops-timeline-kind" className="inline-flex items-center gap-1 text-xs">
           <Icon aria-hidden="true" className="size-3.5" />{OPS_TIMELINE_KIND_LABELS[item.kind] ?? "기타"}
