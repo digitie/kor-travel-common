@@ -395,3 +395,35 @@ def test_group_search_failure_does_not_fall_back_to_separate_requests(failure):
         _run_groups(respond, _GROUPS)
     assert len(calls) == 1
     assert _KEY not in str(raised.value)
+
+
+@pytest.mark.parametrize("special", ['명품 먹거리 "대야식당" 소고기무국', r"가게\우동"])
+def test_special_choices_use_safe_ids_without_changing_names(special):
+    choices = (special, "g0_0", "우동")
+
+    def respond(request):
+        payload = json.loads(request.content)
+        schema = payload["text"]["format"]["schema"]
+        ids = schema["properties"]["choices"]["items"]["enum"]
+        lookup = json.loads(payload["input"].splitlines()[-1])["choices"]
+        assert [lookup[i] for i in ids] == list(choices)
+        assert all(i.isascii() and i.replace("_", "").isalnum() for i in ids)
+        return httpx.Response(200, json=_response(ids[1], ids[0]))
+
+    assert _run(respond, choices=choices) == ("g0_0", special)
+
+
+@pytest.mark.parametrize("bad", ["wrong_group", "name", "duplicate"])
+def test_encoded_choices_still_check_groups_and_duplicates(bad):
+    groups = {"east": ('식당 "우동"',), "west": ("국밥",)}
+
+    def respond(request):
+        payload = json.loads(request.content)
+        fields = payload["text"]["format"]["schema"]["properties"]
+        east, west = (fields[k]["items"]["enum"][0] for k in groups)
+        assert east != west
+        invalid = {"wrong_group": [west], "name": list(groups["east"]), "duplicate": [east, east]}
+        return httpx.Response(200, json=_group_response({"east": invalid[bad], "west": [west]}))
+
+    with pytest.raises(SearchError):
+        _run_groups(respond, groups)
