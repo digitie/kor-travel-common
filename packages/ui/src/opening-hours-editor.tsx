@@ -63,7 +63,7 @@ export function OpeningHoursEditor({
         slots: row.slots.map((s) => ({ ...s, id: s.start })),
       })) ?? null,
   );
-  const [partial, setPartial] = useState(
+  const [preferPartial, setPartial] = useState(
     defaultValue?.partial ?? !defaultValue?.periods?.length,
   );
   const [active, setActive] = useState<number | null>(null);
@@ -77,11 +77,17 @@ export function OpeningHoursEditor({
   function commit(next: Row[], unknown: boolean) {
     setWeek(next);
     setPartial(unknown);
-    const result = writeWeek(next, defaultValue, unknown);
+    const result = writeWeek(
+      next,
+      defaultValue,
+      unknown || next.every((row) => row.mode === "off"),
+    );
     setError(result.error);
     onErrorChange(result.error);
     if (result.error === null) onChange(result.value);
   }
+  const noHours = week.every((row) => row.mode === "off");
+  const partial = noHours || preferPartial;
   const off = partial ? "미확인" : "휴무";
   return (
     <fieldset
@@ -97,6 +103,7 @@ export function OpeningHoursEditor({
         <input
           type="checkbox"
           className="size-4 shrink-0 accent-kt-brand"
+          disabled={noHours}
           checked={partial}
           onChange={(e) => commit(week, e.target.checked)}
         />
@@ -109,7 +116,7 @@ export function OpeningHoursEditor({
           const change = (next: Partial<Row>) =>
             commit(
               week.map((r) => (r.day === row.day ? { ...r, ...next } : r)),
-              partial,
+              preferPartial,
             );
           const target = id + "-" + row.day;
           return (

@@ -47,3 +47,24 @@ it("휴게·익일 마감·오류 복구를 편집하며 원본의 예외일은 
   click(/^휴무$/);
   expect(error).toHaveBeenLastCalledWith(null);
 });
+
+it("마지막 구간을 지우면 빈 요일은 모두 미확인으로 돌아간다", () => {
+  const change = vi.fn();
+  render(
+    <OpeningHoursEditor
+      defaultValue={{
+        partial: false,
+        periods: [
+          { open: { day: 5, time: "2000" }, close: { day: 6, time: "0200" } },
+        ],
+      }}
+      onChange={change}
+      onErrorChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /금요일/ }));
+  fireEvent.click(screen.getByRole("button", { name: /1구간 삭제/ }));
+  expect(change).toHaveBeenLastCalledWith(null);
+  expect(screen.getByRole("button", { name: /토요일 미확인/ })).toBeVisible();
+  expect(screen.getByRole("checkbox")).toBeChecked();
+});

@@ -134,7 +134,7 @@ it("Python 저장 계약에 어긋나는 기존 값과 예외일을 거절한다
   const friday = period(5, "0900", 5, "1400");
   const always = { open: { day: 0, time: "0000" } };
   for (const invalid of [
-    { timezone: "../UTC" }, { timezone: "Invalid/Zone" }, { timezone: "asia/seoul" }, { open_now: "true" },
+    { timezone: "../UTC" }, { timezone: "Invalid/Zone" }, { timezone: "asia/seoul" }, { timezone:"us/eastern" },{ timezone:"Etc/utc" }, { open_now: "true" },
     { partial: 1 }, { status: "open" }, { periods: null }, { weekday_text: [5] },
     { periods: [period(-1, "0900", 0, "0100")] }, { periods: [period(0, "0900", 7, "0000")] },
     { periods: [period(1, "0900", 1, "0800")] }, { periods: [period(1, "0900", 1, "0900")] },

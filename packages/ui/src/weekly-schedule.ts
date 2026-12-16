@@ -155,11 +155,11 @@ function validZone(zone: string): boolean {
   )
     return false;
   try {
-    // Intl은 대소문자를 무시한다. ZoneInfo에서 실패할 표준 이름의 오타를 거르고 별칭은 보존한다.
+    // Intl이 별칭의 대소문자까지 보정하므로 정확히 확인한 이름만 편집한다.
     const canonical = new Intl.DateTimeFormat("en", {
       timeZone: zone,
     }).resolvedOptions().timeZone;
-    return canonical === zone || canonical.toLowerCase() !== zone.toLowerCase();
+    return canonical === zone || zone === "Etc/UTC";
   } catch {
     return false;
   }
