@@ -24,6 +24,13 @@ it("휴게·익일 마감·오류 복구를 편집하며 원본의 예외일은 
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   fill("금요일 1구간 시작", "20:00");
   fill("금요일 1구간 종료", "02:00");
+  expect(screen.getByRole("button", { name: /토요일 미확인/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fill("금요일 1구간 종료", "06:00");
+  expect(
+    screen.getByRole("button", { name: /토요일 전날부터 06:00까지/ }),
+  ).toBeVisible();
+  fill("금요일 1구간 종료", "02:00");
   expect(change).toHaveBeenLastCalledWith(
     expect.objectContaining({
       special_days,

@@ -64,7 +64,7 @@ export function OpeningHoursEditor({
       })) ?? null,
   );
   const [preferPartial, setPartial] = useState(
-    defaultValue?.partial ?? !defaultValue?.periods?.length,
+    !defaultValue?.periods?.length || (defaultValue.partial ?? false),
   );
   const [active, setActive] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export function OpeningHoursEditor({
     );
   function commit(next: Row[], unknown: boolean) {
     setWeek(next);
-    setPartial(unknown);
+    setPartial(unknown || next.every((row) => row.mode === "off"));
     const result = writeWeek(
       next,
       defaultValue,
@@ -112,6 +112,23 @@ export function OpeningHoursEditor({
       <div className="divide-y divide-kt-border rounded-kt-panel border border-kt-border">
         {week.map((row) => {
           const label = name(row.day);
+          const previous = week.find(
+            (other) => other.day === (row.day + 6) % 7,
+          );
+          const carry =
+            previous?.mode === "hours"
+              ? previous.slots.find(
+                  (slot) => tomorrow(slot) && slot.end >= "06:00",
+                )
+              : null;
+          const shown = summary(row, partial);
+          const text = carry
+            ? "전날부터 " +
+              carry.end +
+              "까지" +
+              (row.mode === "off" ? "" : " · " + shown)
+            : shown;
+
           const expanded = active === row.day;
           const change = (next: Partial<Row>) =>
             commit(
@@ -128,7 +145,7 @@ export function OpeningHoursEditor({
             >
               <button
                 type="button"
-                aria-label={label + " " + summary(row, partial)}
+                aria-label={label + " " + text}
                 aria-expanded={expanded}
                 aria-controls={target}
                 onClick={() => setActive(expanded ? null : row.day)}
@@ -143,7 +160,7 @@ export function OpeningHoursEditor({
                       : "font-medium",
                   )}
                 >
-                  {summary(row, partial)}
+                  {text}
                 </span>
                 <ChevronDown
                   aria-hidden
@@ -177,7 +194,9 @@ export function OpeningHoursEditor({
                       }
                     >
                       {mode === "off"
-                        ? off
+                        ? carry
+                          ? "추가 없음"
+                          : off
                         : mode === "all"
                           ? "24시간"
                           : "영업"}
