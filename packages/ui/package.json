@@ -333,6 +333,10 @@
       "types": "./dist/dialog-focus-return.d.ts",
       "import": "./dist/dialog-focus-return.js"
     },
+    "./opening-hours-editor": {
+      "types": "./dist/opening-hours-editor.d.ts",
+      "import": "./dist/opening-hours-editor.js"
+    },
     "./opening-hours": {
       "types": "./dist/opening-hours.d.ts",
       "import": "./dist/opening-hours.js"
