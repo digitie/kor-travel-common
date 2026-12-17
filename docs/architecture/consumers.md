@@ -200,3 +200,19 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 ## 7. 회수 측정(D-28)
 
 분기마다 `docs/reports/adoption-YYYY-QN.md`에 원본 수정 시간·타 앱 반영 시간·검증 시간·회귀 수·로컬 복사본 수 + drift·`EXEMPT`·`enforce` 전환 수를 기록한다(첫 회 T-503). 순절감 ≤0이 2분기 이어지면 범위를 축소하고, npm 소비자 우회 패치가 2회 이상이면 배포 방식을 재검토한다.
+
+## 8. 저장소 공용 도구 채택 대상(2026-12-17)
+
+절차·설정 키는 [저장소 공용 도구](../runbooks/repo-tooling.md)가 정본이다. 아래는 각 저장소 origin/main에서 확인한 대체 대상이다.
+
+| 저장소 | 문서 조각 | 운영 정보 가림 | common 사본 |
+|---|---|---|---|
+| map | `scripts/assemble_fragments.py`·`check_fragment_policy.py` + unit 시험 → `fragments-check.yml`([map.toml](../../templates/fragments/map.toml)) | `scripts/check_prod_redaction.py` → `redaction-check.yml` + 저장소 정책 파일 | 없음 |
+| pinvi | 같은 두 스크립트 + `scripts/tests/` → [pinvi.toml](../../templates/fragments/pinvi.toml) | 없음 | 없음 |
+| transport | 같은 두 스크립트 → [transport.toml](../../templates/fragments/transport.toml) | 없음 | `scripts/_common/` 2개 → [transport.json](../../templates/vendored/transport.json) |
+| wx | 같은 두 스크립트 → [weather.toml](../../templates/fragments/weather.toml) | 없음 | `scripts/_common/build_inputs.py` → [weather.json](../../templates/vendored/weather.json) |
+| geo | 같은 두 스크립트 → [geo.toml](../../templates/fragments/geo.toml) | 없음 | 없음 |
+| ktdm | 같은 두 스크립트 → [docker-manager.toml](../../templates/fragments/docker-manager.toml) | 없음 | `backend/.../services/_common/` 2개 → [docker-manager.json](../../templates/vendored/docker-manager.json) |
+| ktc | `scripts/assemble_fragments.py` + 시험 → [concierge.toml](../../templates/fragments/concierge.toml) | 없음 | 없음 |
+
+Map 고유였던 원장·migration 검사도 일반화했다: `scripts/task_ledger_lint.py`·`check_task_ledger_deletions.py`·`archive_task_ledger_section.py` → `task-ledger-check.yml`([map.toml](../../templates/task-ledger/map.toml)), `tests/lint/test_migration_revision_ids_fit_the_version_column.py`·`test_alembic_path_literals.py` → `alembic-check.yml`([map.toml](../../templates/alembic-lint/map.toml)), `scripts/check_journal_update.py` → `tools/check_journal_update.py` pre-commit. 다른 저장소의 채택 여부는 ID 형식·alembic 사용을 실측한 뒤 각 이관 task에서 정한다.

@@ -88,6 +88,50 @@ jobs:
       tokens-css: .kor-travel-common/packages/tokens/tokens.css
       dark: true
 
+  fragments-fixture:
+    uses: ./.github/workflows/fragments-check.yml
+    with:
+      name: fragments (fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      config: tests/fixtures/fragments/fragments.toml
+
+  redaction-changed:
+    uses: ./.github/workflows/redaction-check.yml
+    with:
+      name: redaction (changed fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      scope: tests/fixtures/node-app
+      changed-only: true
+
+  vendored-fixture:
+    uses: ./.github/workflows/vendored-copies-check.yml
+    with:
+      name: vendored copies (fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      manifest: tests/fixtures/vendored/kor-travel-common.vendored.json
+
+  # 배선 확인 전용: fixture가 base에 없으면 deletions는 비교할 것이 없어 통과한다.
+  # 판정 로직은 tests/test_task_ledger.py가 임시 Git 저장소로 검증한다.
+  task-ledger-fixture:
+    uses: ./.github/workflows/task-ledger-check.yml
+    with:
+      name: task ledger (fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      config: tests/fixtures/ledger/task-ledger.toml
+
+  alembic-fixture:
+    uses: ./.github/workflows/alembic-check.yml
+    with:
+      name: alembic (fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      config: tests/fixtures/alembic/alembic-lint.toml
+      require-path-literals: true
+
   # ADR-019·T-024: 고정 ref 81810cc는 main과 Node/npm 축(24.22.3/11.20.0)·zustand 정본이 다른
   # 시험 전용 커밋이다(selftest/t024-guard-ref-fixture 브랜치, 삭제 금지). main 값이 무엇이든
   # fixture는 자기 ref의 값으로 통과해야 하고, guard 자신의 Node·npm도 그 ref에서 골라야 한다.

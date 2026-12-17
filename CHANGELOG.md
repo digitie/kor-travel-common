@@ -33,6 +33,8 @@
 ### Python — 작은 프리미티브 승격
 
 - 작은 프리미티브를 승격한다: 중복 키를 거부하는 YAML 로더(`yaml_strict`, extra `yaml`), 상태 파일 원자적 쓰기(`secure_state_file`), cron 주기 유도(`cron_period`), PostgreSQL 일별 파티션 보존과 시간 GUC(`pg_partitions`·`pg_guc`, extra `pg`), 감사 hash 사슬(`hash_chain`), 개인정보 가림(`pii_masking`). 기존 API는 바뀌지 않는다. [앱별 이관 기준](docs/evidence/ops-followup/py-primitives.md)
+- 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
+- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
 
 ## 프런트엔드 1.4.0 후보
 
