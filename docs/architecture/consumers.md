@@ -14,6 +14,15 @@
 
 이 문서는 [아키텍처 개요](README.md) §1의 소비자를 저장소 단위로 펼친다. gate 판정은 [채택 준비 기준](adoption-readiness.md), 이관 절차는 [consumer adoption runbook](../runbooks/consumer-adoption.md), 앱별 task는 [tasks](../tasks.md) T-4xx가 정본이다. 아래 사실은 조사 기준 커밋에 고정된 관찰이며 저장소가 바뀌어도 본문을 고치지 않고 분기 감사(T-506)에서 기준 커밋을 갱신한 절로만 확장한다.
 
+## DB 백업·복원 공용 엔진(Unreleased)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| Manager | `db_backup.py`·`db_restore_swap.py`를 `services/_common/`에 SHA 고정 사본으로 두고 `ktdctl db-backup`을 교체, `restore-swap`·`rollback`·`resolve`·`drop-previous` 추가, `DockerExecPgTools`·명령형 hook 구현 | [설계 §9](backup-restore.md#9-채택-경로) |
+| Map | 410 복원 경로를 공용 이력 표 + 읽기 전용 계획으로. 백업은 Manager가 역할 둘(`map_app`·`map_dagster`)로 | 같음 |
+| Geo | 공용 instance 복원은 Manager로, standalone은 `LocalPgTools`(선택) | 같음 |
+| PinVi | manifest v1·`toc` 검증·보존 정리·이력 표. 스키마 교체는 유지 | 같음 |
+
 ## 수집 파이프라인 공용 기능
 
 Map 관리자 메뉴의 수집 파이프라인을 기준으로 메뉴 이름과 순서를
@@ -29,7 +38,7 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
-## Dagster 운영 패턴·진단·수집 품질 승격 후보
+### Dagster 운영 패턴·진단·수집 품질 승격 후보
 
 소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9(Dagster 운영 패턴)·10(수집 품질 게이트). 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
 
@@ -47,6 +56,34 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 | `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·`FieldDegradation`·`Evaluation`을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·`CompletenessReport.blocking`·고정 event·오류 코드(`DEGRADED_*`·`BLOCKED_ERROR_CODE`)·`FieldCompletenessDegradedError`는 앱에 둔다. 보고서 JSON key는 같다. 이전 상태 형식 오류는 이제 `ValueError`다 |
 | `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`·`sanitize=lambda t: sanitize_upstream_error(t, None)`로 위임해야 기존 `serviceKey=<redacted>` 표기가 유지된다(기본 가림은 `[REDACTED]`). `check_schema_drift`·`is_schema_drift_error`·`drift_label`·`mentions_schema_drift`는 그대로 교체 |
 | `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 판정 알고리즘·별칭표는 원본과 같다 |
+
+### 운영 콘솔 화면 동등성 — 2026-12-17(Unreleased)
+
+Map `/ops/pipeline`·`/ops/datasets`와 PinVi `/admin/etl`·`/admin/system`이 공용 화면으로 옮길 때 잃지 않아야 할 능력과
+공용 대응은 [ops console parity](ops-console-parity.md)가 정본이다. Map·PinVi 채택 PR은 배포 전 `store_patch_sql(cfg)`
+migration을 먼저 넣고, 같은 문서 §4의 이관 순서를 따른다. 옛 화면·route는 공용 화면이 능력을 다 덮은 뒤에만 지운다.
+
+### 채택 예정 — 범용 outbox(Unreleased)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| PinVi | `telegram_system_notification_outbox`와 drain worker를 `ops.outbox`로 교체. 운영 경보와 같은 봇이면 `share_alert_budget=True` | [outbox 설계 §6](ops-outbox.md#6-채택pinvi) |
+
+### 작은 Python 프리미티브 — 2026-12-17(Unreleased)
+
+`yaml_strict`·`secure_state_file`·`cron_period`(Manager 원천), `pg_partitions`·`pg_guc`(Weather 원천),
+`hash_chain`·`pii_masking`(PinVi 원천)을 승격했다. 소비자 변경은 아직 없다. Manager는 backend가 common에
+의존하지 않으므로 `services/_common/` SHA 고정 사본으로, Weather·PinVi는 패키지 의존으로 옮긴다.
+앱별 할 일과 주의는 [이관 기준](../evidence/ops-followup/py-primitives.md)이 정본이다.
+
+### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| PinVi | `apps/api/app/core/redaction.py`의 Telegram bot 경로·경로 밖 token, OAuth callback `code`·`state`, URL userinfo, `Authorization` 값, 비밀 query 이름 목록은 common 규칙이 덮는다. 다음 common 릴리스로 올린 뒤 `redact_secrets`·`sanitize_url`을 `kortravelcommon.ops.redaction.redact_text`·`redact_url`로 바꾼다. PinVi가 일부러 남기는 이름(`monkey`·`hotkey`·`sig_cd`·`sido_code`·`Idempotency-Key`·`cache-key`·`obj.key`)은 common도 가리지 않는다(공용 벡터로 고정). 공유 링크·저장소 path token(`/trips/{id}/shared/{token}`·`/storage/uploads/…`·`/shared/{trip}/{token}`, `%2F` 인코딩 포함)은 PinVi 고유라 `Redactor(extra_value_patterns=…)`로 더한다. 치환 문자열이 `***`에서 `[REDACTED]`로, `Authorization:` 값은 줄 끝까지로 바뀌므로 로그 검색·`test_log_redaction.py` 기대값을 함께 고친다 | [CHANGELOG Unreleased](../../CHANGELOG.md), [설계 §10](ops-console.md#10-보안가림redaction) |
+| Geo | `api/log_redaction.py`의 비밀 query 이름 판정 중 끝말 `key` 규칙은 공용에 없다(비밀 아닌 `job_key` 등 보호). Geo는 `Redactor(extra_query_suffixes=["key"])`로 지금 동작을 유지한다(`token`·`secret`·`password`·`passwd`는 공용 부분 문자열 규칙이 이미 덮는다). `;` 구분 두 번째 단계는 common이 덮는다. `SecretQueryParamFilter`의 본문을 그 `Redactor`의 `redact_text`로 바꾸고 filter 설치(`install_log_redaction`)는 Geo에 남긴다. 운영 조작 UUID(`/ops/actions/<uuid>`·`idempotency-key`) 가림은 Geo 고유라 `extra_value_patterns`로 더한다(common은 `Idempotency-Key`를 가리지 않는다). `core/redaction.py`(감사 payload 키 가림·주소 해시)는 별개 기능이라 그대로 둔다 | 같음 |
+| PinVi(행정 코드) | URL query의 `code`는 OAuth 인가 코드와 이름이 같아 값과 무관하게 가린다 — `?code=11110`·`&code=11` 같은 행정구역 코드도 `[REDACTED]`가 되어 로그·호출 목록에서 뜻을 잃는다. 공용 규칙은 뺄 수 없으므로(opt-out 없음) 앱이 행정 코드를 `sig_cd`·`sido_code`처럼 다른 이름으로 보내거나 경로에 둔다. URL 밖 맨 `&code=`(`region=seoul&code=11`)는 값이 1~10자리 숫자일 때만 남긴다 — 폼 본문의 숫자 일회용 인증번호(`phone=…&code=482913`)도 함께 남는다(수명이 짧아 수용) | [CHANGELOG Unreleased](../../CHANGELOG.md) |
+| 가림을 쓰는 앱 전체 | Python `kor-travel-common`과 UI `@kor-travel/ui`(`redactText`)를 **함께** 올린다 — 같은 `redaction.json`을 읽으므로 한쪽만 올리면 서버·화면 가림이 갈린다. 가림 출력이 넓어졌다(`Authorization:`·`Cookie:` 값 전체, 세션 쿠키 이름, 맨 `?key=`, 중첩·`;`·`&amp;` query). 결과 문자열을 고정한 시험이 있으면 갱신한다 | 같음 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
@@ -189,3 +226,19 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 ## 7. 회수 측정(D-28)
 
 분기마다 `docs/reports/adoption-YYYY-QN.md`에 원본 수정 시간·타 앱 반영 시간·검증 시간·회귀 수·로컬 복사본 수 + drift·`EXEMPT`·`enforce` 전환 수를 기록한다(첫 회 T-503). 순절감 ≤0이 2분기 이어지면 범위를 축소하고, npm 소비자 우회 패치가 2회 이상이면 배포 방식을 재검토한다.
+
+## 8. 저장소 공용 도구 채택 대상(2026-12-17)
+
+절차·설정 키는 [저장소 공용 도구](../runbooks/repo-tooling.md)가 정본이다. 아래는 각 저장소 origin/main에서 확인한 대체 대상이다.
+
+| 저장소 | 문서 조각 | 운영 정보 가림 | common 사본 |
+|---|---|---|---|
+| map | `scripts/assemble_fragments.py`·`check_fragment_policy.py` + unit 시험 → `fragments-check.yml`([map.toml](../../templates/fragments/map.toml)) | `scripts/check_prod_redaction.py` → `redaction-check.yml` + 저장소 정책 파일 | 없음 |
+| pinvi | 같은 두 스크립트 + `scripts/tests/` → [pinvi.toml](../../templates/fragments/pinvi.toml) | 없음 | 없음 |
+| transport | 같은 두 스크립트 → [transport.toml](../../templates/fragments/transport.toml) | 없음 | `scripts/_common/` 2개 → [transport.json](../../templates/vendored/transport.json) |
+| wx | 같은 두 스크립트 → [weather.toml](../../templates/fragments/weather.toml) | 없음 | `scripts/_common/build_inputs.py` → [weather.json](../../templates/vendored/weather.json) |
+| geo | 같은 두 스크립트 → [geo.toml](../../templates/fragments/geo.toml) | 없음 | 없음 |
+| ktdm | 같은 두 스크립트 → [docker-manager.toml](../../templates/fragments/docker-manager.toml) | 없음 | `backend/.../services/_common/` 2개 → [docker-manager.json](../../templates/vendored/docker-manager.json) |
+| ktc | `scripts/assemble_fragments.py` + 시험 → [concierge.toml](../../templates/fragments/concierge.toml) | 없음 | 없음 |
+
+Map 고유였던 원장·migration 검사도 일반화했다: `scripts/task_ledger_lint.py`·`check_task_ledger_deletions.py`·`archive_task_ledger_section.py` → `task-ledger-check.yml`([map.toml](../../templates/task-ledger/map.toml)), `tests/lint/test_migration_revision_ids_fit_the_version_column.py`·`test_alembic_path_literals.py` → `alembic-check.yml`([map.toml](../../templates/alembic-lint/map.toml)), `scripts/check_journal_update.py` → `tools/check_journal_update.py` pre-commit. 다른 저장소의 채택 여부는 ID 형식·alembic 사용을 실측한 뒤 각 이관 task에서 정한다.

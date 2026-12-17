@@ -205,7 +205,7 @@ C9 부속 결정: ktdm `ok/warn/danger`는 이름 alias(ok=success, warn=warning
 
 - 제외 규칙: 행에서 패턴이 백틱(`` ` ``)으로 감싸여 있으면(주석·문서 인용) 무시한다. 인라인 억제 주석은 두지 않는다 — 예외는 baseline 파일(§5)로만.
 - 출력: 전체 트리 report(패턴별 건수 + 파일:행) + `--base <sha>` 지정 시 diff에 새로 추가된 행만 fail(exit 1). CI는 PR에서 `--base origin/main`, 주간 실행은 report만.
-- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css]`. Windows Python에서도 동작해야 한다(D-03, `tools` CI 매트릭스).
+- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css]`. Windows Python에서도 동작해야 한다(D-03, `tools (windows-2025)` CI).
 
 ## 5. 기존 위반 baseline
 

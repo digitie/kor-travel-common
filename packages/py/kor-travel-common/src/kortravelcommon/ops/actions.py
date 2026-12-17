@@ -24,13 +24,16 @@ from typing import Any
 __all__ = [
     "ACTION_RESULTS",
     "DEFAULT_ACTION_TIERS",
+    "DRY_RUN_ACTIONS",
     "IDEMPOTENCY_IN_PROGRESS",
     "IDEMPOTENCY_KEY_MISMATCH",
     "RESULTS_STORED",
     "action_problem",
+    "action_tiers",
     "check_confirmation",
     "dagster_submission_key",
     "force_terminate_phrase",
+    "is_extension_action",
     "parse_idempotency_key",
     "request_fingerprint",
     "result_http_status",
@@ -59,7 +62,37 @@ DEFAULT_ACTION_TIERS: Mapping[str, int] = {
     "failure.mute": 2,
     "failure.unmute": 0,
     "dataset.refresh": 1,
+    # parity §3.1(2026-12-17) — Map·PinVi 옛 화면 동작을 공용 이름으로.
+    "sensor.reset": 2,
+    "schedule.set_cron": 2,
+    "schedule.clear_cron": 2,
+    "request.create": 1,
+    "request.cancel": 2,
+    "request.dispatch": 1,
+    "dataset.policy_update": 2,
 }
+
+DRY_RUN_ACTIONS: frozenset[str] = frozenset({"dataset.refresh", "request.create"})
+"""dry-run(효과 없는 계획)을 지원하는 표준 동작. 확장 동작은 앱이 router에 따로 등록한다."""
+
+_EXTENSION = re.compile(r"^x\.[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_.]{0,63}$")
+
+
+def is_extension_action(name: str) -> bool:
+    """앱 확장 동작 이름(`x.<app>.<name>`)인가."""
+    return bool(_EXTENSION.match(name))
+
+
+def action_tiers(extra: Mapping[str, int] | None = None) -> dict[str, int]:
+    """표준 tier 표 + 앱 확장 동작. 확장은 `x.<app>.<name>`만, 표준 이름은 덮을 수 없다."""
+    tiers = dict(DEFAULT_ACTION_TIERS)
+    for name, tier in (extra or {}).items():
+        if name in tiers or not is_extension_action(name):
+            raise ValueError(f"확장 동작은 x.<app>.<name> 형식의 새 이름이어야 한다: {name!r}")
+        if tier not in (0, 1, 2, 3):
+            raise ValueError(f"tier는 0~3이다: {name!r}")
+        tiers[name] = tier
+    return tiers
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 

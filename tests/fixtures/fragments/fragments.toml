@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# workflows-selftest의 fragments-check 입력. common 자신의 journal은 조각을 쓰지 않는다.
+version = 1
+
+[[target]]
+name = "journal"
+directory = "tests/fixtures/fragments/journal.d"
+document = "tests/fixtures/fragments/journal.md"
+first_line = '^## \d{4}-\d{2}-\d{2} — \S'
+date = true

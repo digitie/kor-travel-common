@@ -37,7 +37,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from .actions import DEFAULT_ACTION_TIERS, RESULTS_STORED, request_fingerprint
+from .actions import (
+    DEFAULT_ACTION_TIERS,
+    RESULTS_STORED,
+    is_extension_action,
+    request_fingerprint,
+)
 from .events import LedgerConfig, emit_event
 from .redaction import redact_text, redact_value
 
@@ -59,9 +64,11 @@ _COLUMNS = (
     "actor, action_id::text, action, target_kind, target_id, tier, reason, request_fingerprint, "
     "request_id, state, result, http_status, effect, reason_code, lease_until, created_at, "
     "updated_at, attempt, params, dry_run, recovered_request_id, resolved_by, "
-    "resolved_request_id, (lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
+    "resolved_request_id, resolution_actor, resolution_reason, "
+    "(lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
 )
-_EXPIRED = 23
+_EXPIRED = 25
+OPERATOR_NOT_APPLIED = "OPERATOR_CONFIRMED_NOT_APPLIED"
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
@@ -92,6 +99,10 @@ class ActionRecord:
     """`requery`: 결과를 모르던(`unknown`) 동작을 다시 실행하지 않고 대상 상태를 다시 조회해
     확정했다(`resolve_unknown`). recover(새 시도 재전송)와 감사 모양이 다르다."""
     resolved_request_id: str | None = None
+    resolution_actor: str | None = None
+    """`operator` 확정을 한 주체(원래 actor와 다를 수 있다)."""
+    resolution_reason: str | None = None
+    """`operator` 확정 사유(가린 값)."""
 
 
 @dataclass(frozen=True)
@@ -114,7 +125,11 @@ def _json(value: Any) -> Any:
 def _record(row: Any) -> ActionRecord:
     """감사 필드 `at`은 `created_at`(접수 시각), 마지막 상태 변경은 `updated_at`이다."""
     return ActionRecord(*row[:12], _json(row[12]), *row[13:18], _json(row[18]) or {},
-                        bool(row[19]), row[20], row[21], row[22])
+                        bool(row[19]), row[20], row[21], row[22], row[23], row[24])
+
+
+def _storable_action(name: str) -> bool:
+    return name in DEFAULT_ACTION_TIERS or is_extension_action(name)
 
 
 class ActionStore:
@@ -248,6 +263,8 @@ class ActionStore:
                 "actor": record.actor,
                 "attempt": record.attempt,
                 **({"resolution": record.resolved_by} if record.resolved_by else {}),
+                **({"resolution_actor": record.resolution_actor}
+                   if record.resolution_actor else {}),
             },
         )
 
@@ -359,7 +376,7 @@ class ActionStore:
         params: dict[str, Any] = {"actor": actor, "aid": action_id}
         predicate = ""
         if allowed_actions is not None:
-            allowed = allowed_actions.intersection(DEFAULT_ACTION_TIERS)
+            allowed = frozenset(a for a in allowed_actions if _storable_action(a))
             if not allowed:
                 return None
             predicate = " AND action = ANY(CAST(:allowed_actions AS text[]))"
@@ -453,6 +470,158 @@ class ActionStore:
             record = _record(updated)
             await self._emit(conn, record)
             return record
+
+    async def list_for_target(
+        self,
+        target_kind: str,
+        target_id: str,
+        *,
+        allowed_actions: frozenset[str],
+        limit: int = 50,
+        before: tuple[str, int] | None = None,
+    ) -> tuple[list[ActionRecord], tuple[str, int] | None]:
+        """대상 하나의 감사 이력(최신 순). `allowed_actions` 밖의 동작은 보이지 않는다.
+
+        keyset은 `(created_at ISO, id)`이고 다음 쪽 키를 함께 돌려준다(없으면 None). 읽기 전용이라
+        만료된 `in_progress`를 확정하지 않는다(그 상태 그대로 보인다).
+        """
+        from sqlalchemy import text
+
+        allowed = sorted(a for a in allowed_actions if _storable_action(a))
+        if not allowed or limit < 1:
+            return [], None
+        params: dict[str, Any] = {
+            "tk": target_kind, "tid": target_id, "allowed": allowed, "limit": limit + 1,
+        }
+        keyset = ""
+        if before is not None:
+            keyset = (" AND (created_at, id) < (CAST(CAST(:b_at AS text) AS timestamptz), "
+                      "CAST(:b_id AS bigint))")
+            params["b_at"], params["b_id"] = before
+        async with self.engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        f"SELECT {_COLUMNS}, id FROM {self.table} WHERE target_kind = :tk "
+                        "AND target_id = :tid AND action = ANY(CAST(:allowed AS text[]))"
+                        f"{keyset} ORDER BY created_at DESC, id DESC LIMIT :limit"
+                    ),
+                    params,
+                )
+            ).all()
+        records = [_record(row) for row in rows[:limit]]
+        if len(rows) <= limit:
+            return records, None
+        last = rows[limit - 1]
+        return records, (last[15].isoformat(), int(last[-1]))
+
+    async def find_unresolved(
+        self, target_kind: str, target_id: str, *, actions: frozenset[str],
+    ) -> tuple[str, str] | None:
+        """대상에서 `actions` 중 결과 미상인 실제 동작 하나의 (actor, action_id). 없으면 None.
+
+        `unknown` 또는 lease가 끝난 진행 중을 센다(dry-run 제외). 가장 오래된 것을 돌려준다."""
+        from sqlalchemy import text
+
+        allowed = sorted(a for a in actions if _storable_action(a))
+        if not allowed:
+            return None
+        async with self.engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"SELECT actor, action_id::text FROM {self.table} WHERE target_kind = :tk "
+                        "AND target_id = :tid AND action = ANY(CAST(:acts AS text[])) "
+                        "AND NOT dry_run AND ((state = 'done' AND result = 'unknown') OR "
+                        "(state = 'in_progress' AND lease_until < now())) "
+                        "ORDER BY created_at, id LIMIT 1"
+                    ),
+                    {"tk": target_kind, "tid": target_id, "acts": allowed},
+                )
+            ).first()
+        return None if row is None else (str(row[0]), str(row[1]))
+
+    async def resolve_by_operator(
+        self,
+        actor: str,
+        action_id: str,
+        *,
+        resolver: str,
+        resolution: Literal["applied", "not_applied"],
+        reason: str,
+        targets: Mapping[str, str],
+        request_id: str | None = None,
+    ) -> tuple[
+        Literal["resolved", "not_found", "not_unknown", "in_progress", "dry_run"],
+        ActionRecord | None,
+    ]:
+        """결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다(parity §3.1).
+
+        `applied` → `accepted`(200, effect 없음), `not_applied` → `blocked`(409,
+        `OPERATOR_CONFIRMED_NOT_APPLIED`). `resolved_by = 'operator'`와 해소자·가린 사유를 남기고
+        원장 `action` 이벤트를 같은 transaction에서 낸다. 감사 행은 (`actor`, `action_id`)로 찾고
+        해소자는 원래 actor가 아니어도 된다 — `targets`(동작 → 대상 kind, 해소자가 가진 권한)에 맞는
+        행만 잠그고 바꾼다. 미리보기(dry-run) 행은 확정하지 않는다(`dry_run`).
+        """
+        from sqlalchemy import text
+
+        if resolution not in ("applied", "not_applied"):
+            raise ValueError("resolution은 applied·not_applied다.")
+        pairs = sorted((a, k) for a, k in targets.items() if _storable_action(a))
+        if not pairs:
+            return "not_found", None
+        async with self._tx() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"SELECT {_COLUMNS} FROM {self.table} "
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
+                        "AND (action, target_kind) IN (SELECT * FROM unnest("
+                        "CAST(:acts AS text[]), CAST(:kinds AS text[]))) FOR UPDATE"
+                    ),
+                    {"actor": actor, "aid": action_id, "acts": [p[0] for p in pairs],
+                     "kinds": [p[1] for p in pairs]},
+                )
+            ).first()
+            if row is None:
+                return "not_found", None
+            record = _record(row)
+            if record.dry_run:
+                return "dry_run", record
+            if row[9] == "in_progress":
+                if not row[_EXPIRED]:
+                    return "in_progress", record
+                record = await self._mark_unknown(conn, record.actor, action_id)
+            elif row[10] != "unknown":
+                return "not_unknown", record
+            applied = resolution == "applied"
+            updated = (
+                await conn.execute(
+                    text(
+                        f"UPDATE {self.table} SET result = :result, http_status = :status, "
+                        "effect = NULL, reason_code = :code, resolved_by = 'operator', "
+                        "resolution_actor = :resolver, resolution_reason = :reason, "
+                        "resolved_request_id = :rid, updated_at = now() "
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
+                        f"AND state = 'done' AND result = 'unknown' RETURNING {_COLUMNS}"
+                    ),
+                    {
+                        "actor": record.actor,
+                        "aid": action_id,
+                        "result": "accepted" if applied else "blocked",
+                        "status": 200 if applied else 409,
+                        "code": None if applied else OPERATOR_NOT_APPLIED,
+                        "resolver": resolver,
+                        "reason": redact_text(reason),
+                        "rid": request_id,
+                    },
+                )
+            ).first()
+            if updated is None:
+                return "not_unknown", record
+            record = _record(updated)
+            await self._emit(conn, record)
+            return "resolved", record
 
     async def reopen_for_recover(
         self, actor: str, action_id: str, *, request_id: str | None = None

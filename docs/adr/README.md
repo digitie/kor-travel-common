@@ -1,6 +1,6 @@
 # kor-travel-common ADR — Architecture Decision Records
 
-**다음 후보 번호는 ADR-024이다.**
+**다음 후보 번호는 ADR-025이다.**
 
 - 정본 지위: ADR의 단일 색인. 별도 `docs/decisions.md`는 두지 않는다(D-02·D-27, 이중 색인 금지). 확정 task: T-004(★이번 PR). 마지막 갱신: 2026-12-12(ADR-022·ADR-023 accepted, ADR-020 partially superseded).
 
@@ -20,7 +20,7 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 |-----|------|------|
 | [ADR-001](001-purpose-boundary-and-deliverables.md) | kor-travel-common의 목적·경계·배포 단위 | partially superseded by ADR-015 |
 | [ADR-002](002-canview-layered-docs-and-review-archive.md) | canview 계층형 문서 정보구조와 누적 독립 리뷰 아카이브 채택 | accepted |
-| [ADR-003](003-linux-wsl-canonical-env-windows-tier2-worktree.md) | 개발 환경 정본(Linux/WSL)·Windows Tier 2·임시 worktree | partially superseded by ADR-016 |
+| [ADR-003](003-linux-wsl-canonical-env-windows-tier2-worktree.md) | 개발 환경 정본(Linux/WSL)·Windows Tier 2·임시 worktree | partially superseded by ADR-016; 결정 2 CI 배치 개정(2026-12-17) |
 | [ADR-004](004-gpl-3-0-or-later-and-provenance-gate.md) | 라이선스 GPL-3.0-or-later와 출처 고지·추출 gate | accepted |
 | [ADR-005](005-release-channel-immutable-tags-semver-0x.md) | 배포 채널(GitHub Release tarball·git 태그·wheel)·태그 불변·SemVer 0.x | partially superseded by ADR-013, ADR-014 |
 | [ADR-006](006-design-token-contract.md) | 디자인 토큰 계약(`--kt-*`·`kt-` 네임스페이스·계층·프로필·다크·대비·정본 CSS) | accepted — O-4(네임스페이스)·O-11(다크)·O-13(마커 정본)은 기본값으로 진행 |
@@ -32,7 +32,7 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 | [ADR-012](012-tailwind-v4-migration-policy.md) | Tailwind v4 전환 정책(대상·순서·4단 PR·pinvi mobile 예외 보류) | proposed — O-8(pinvi mobile Tailwind 3 예외) 사용자 승인 대기; 나머지 항목은 기본값으로 진행 |
 | [ADR-013](013-package-release-execution-contract.md) | 패키지 릴리스 순서·호환 범위·검증 소비자 계약 | partially superseded by ADR-014 |
 | [ADR-014](014-common-implementation-without-registry-publishing.md) | npm·PyPI 미게시와 common 구현·외부 릴리스 분리 | accepted |
-| [ADR-015](015-common-shared-systems-scope.md) | 공용 시스템 범위(위젯·토큰·코어 로직·로그인) | accepted |
+| [ADR-015](015-common-shared-systems-scope.md) | 공용 시스템 범위(위젯·토큰·코어 로직·로그인) | partially superseded by ADR-024 |
 | [ADR-016](016-mdx-parser-for-ux-lint.md) | UX 검사기의 MDX 문법 해석을 표준 파서에 위임 | accepted |
 
 - [ADR-017: 공통 shadcn Radix·VirtualTable 및 의존성 일치](017-shadcn-radix-shared-components.md)
@@ -48,3 +48,5 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 - [ADR-022: 운영 실시간 채널은 앱 DB 이벤트 원장 위의 WebSocket이다](022-ops-live-websocket-protocol-and-fanout.md) — accepted(소유자 2026-12-12)
 
 - [ADR-023: 운영 콘솔을 위해 요청 ID·로그 레코드·호출 로그를 공통화한다(ADR-020 #7 재개방)](023-ops-telemetry-commonization-reopens-adr-020.md) — accepted(소유자 2026-12-12)
+
+- [ADR-024: 관리자 기준 역할·메뉴 구성·설정 구역을 공통 기준으로 둔다](024-admin-baseline-roles-menu-and-settings-sections.md) — accepted(소유자 2026-12-17)

@@ -9,6 +9,8 @@
 
 `kortravelcommon`에 저장소·운영 서비스와 독립적인 인증 공용 코어를 추가한다. 비밀번호 해시, 세션/토큰 수명, CSRF 검증, JWT 검증, RBAC 정책 인터페이스를 재사용 가능한 순수 함수·타입·주입형 어댑터로 제공하고 소비자별 사용자 저장소와 정책을 계속 분리한다.
 
+2026-12-17 [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md)와 [T-223](T-223-shared-settings-sections.md)이 기준 역할(`viewer`·`operator`·`admin`)과 위계 검사 `kortravelcommon.admin_roles.has_role`을 먼저 제공했다. 이 task의 RBAC 정책 인터페이스는 그 기준 역할을 입력으로 받는 주입형 정책으로 설계하고 위계를 다시 정의하지 않는다.
+
 ## 고정 결정
 
 - [ADR-015](../adr/015-common-shared-systems-scope.md)가 인증 공용화와 서비스 경계의 정본이다.

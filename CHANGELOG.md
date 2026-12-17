@@ -1,6 +1,90 @@
 ## Unreleased
 
-### Python
+- 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
+- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
+
+## UI · tokens · toast 1.5.0 후보
+
+- `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.
+- `@kor-travel/ui/admin-identity`·`./admin-menu`: rail 하단 계정·권한 표시(`AdminIdentity`, `adminIdentityRoles`, `ADMIN_ROLE_LABELS`)와 표준 그룹 순서·시스템 항목 이름(`buildAdminMenu`)을 추가했다.
+- `AdminShell railTone`: `brand`를 켜면 rail·drawer가 각 앱 브랜드 색상에서 만든 어두운 면이 되고(값 조정은 `--kt-rail-*`), 그 범위에서 `kt-` 표면·글자·테두리·포커스 토큰과 shadcn alias를 다시 계산한다. 기본값은 1.4.0과 같은 `surface`라 화면은 바뀌지 않는다. 각 앱은 rail 안 앱 고유 토큰을 옮긴 뒤 켠다. 다음 minor에서 기본값을 `brand`로 바꿀 때는 파괴 항목으로 다룬다.
+- tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 1.5.0으로 올렸다. 값 변경은 없다.
+- [설계와 이관](docs/architecture/shared-admin-settings.md) · [메뉴·역할 규칙](docs/standards/admin-console.md) · [UI 계약 §4.9](docs/standards/ui-contract.md)
+
+### Breaking
+
+없음. 새 export와 선택 prop만 더했다.
+
+## Python 1.7.0 후보
+
+- `kortravelcommon.settings`: `SecretStatus`·`secret_hint`·`redact_secrets`(운영 콘솔 가림 규칙 기반, `[REDACTED]`)·`AuthEventRecord`를 추가했다.
+- `kortravelcommon.admin_roles`([ADR-024](docs/adr/024-admin-baseline-roles-menu-and-settings-sections.md)): 기준 역할 `viewer`·`operator`·`admin`과 위계(`has_role`·`expand_roles`), 역할 환경 변수(`roles_env_name`·`parse_session_roles`, 없으면 `admin`), OpenAPI M8.1 헤더 이름(`roles_header_name`·`actor_header_name`)과 헤더 해석(`parse_roles_header`, 없으면 fail-closed), 표시 라벨(`role_labels`)을 추가했다.
+
+## UI 1.5.0 · Python 1.7.0에 함께 들어가는 main 변경
+
+### py
+
+- 운영 콘솔 화면 동등성(Map·PinVi 옛 운영 화면 대비, [공백 대조표와 이관 할 일](docs/architecture/ops-console-parity.md)): 동작 매개변수 명세(`OpsActionParam`, 서버 검사 `ops.action_params`)·동작 대상 재정의, 표준 동작 추가(`sensor.reset`·`schedule.set_cron`·`schedule.clear_cron`·`request.create`·`request.cancel`·`request.dispatch`·`dataset.policy_update`)와 앱 확장 동작(`x.<app>.<name>`, `build_action_router(extra_tiers=)`), `request.create`·`dataset.refresh` dry-run을 router가 실제로 받도록 고쳤다(지금까지 늘 `DRY_RUN_UNSUPPORTED`).
+- router가 매개변수 명세를 직접 검사한다(`param_specs`). 같은 대상에 충돌하는 결과 미상 동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`로 막을 수 있다(`unresolved_conflicts`, opt-in, 스케줄 규칙 `UNRESOLVED_SAME_SCHEDULE`). 권한 숨김 앱은 `denied_status=404`.
+- 대상별 감사 이력 `GET {ops}/actions?target_kind=&target_id=`(`history_cursor`)과 결과 미상 운영자 확정 `POST {ops}/actions/{id}/resolve`(본문 `actor`로 다른 운영자의 요청도 확정)를 더했다. dry-run 감사 행은 tier 0으로 남는다. **`ops_action`에 열·색인·제약이 늘어 앱은 배포 전 `store_patch_sql(cfg)` migration을 실행해야 한다.**
+- `DagsterActions`가 `schedule.reset`·`sensor.reset`·`location.reload`·`job.launch`(앱이 허용한 job만, `launchIdempotentRun` 제출 키로 중복 방지)를 실행한다. 실행기는 `ops.context.action_id_var`로 동작 키를 받는다.
+- 계약 모델: 작업 단위 `OpsWorkItem*`, 데이터셋 상세·정책 문서 `OpsDatasetDetail`·`OpsPolicyDocument`, 앱 상태 패널 `OpsStatusPanel*`, 감사 이력 `OpsActionHistory`, 스케줄 cron override 필드, 카탈로그 등록부 비교·Dagster 버전, 의존성 표시 이름·지연, 컨테이너 이미지·서비스. 모두 additive.
+- 공용 읽기 router `build_ops_read_router(OpsReaders(...))` — 설계 §4.1 읽기 경로의 envelope·cursor 오류·권한을 맞추고 조회 몸체는 앱 reader가 쥔다.
+
+### ui
+
+- 확인 대화가 서버 매개변수 명세대로 입력 칸을 그리고(`OpsParamsFields`, 조건부 표시·연쇄 선택지·cron·목록), 서버 `target`이 행 대상보다 우선한다. 결과 확정 뒤 내용(`renderOutcome`)을 붙일 수 있다.
+- 동작 상태 저장소를 `sessionStorage`에 지속할 수 있다(`createOpsActionStateStore({ storage, namespace, owner })`, 로그아웃 때 `clearOpsActionStorage`) — 결과 미상 요청이 새로고침 뒤에도 같은 키·본문으로만 다시 간다. 입력 명세가 있는 동작의 미리보기는 실행 대화 안에서 같은 입력으로 하고, 결과 미상이면 버튼 옆에서 운영자 확인 처리(`OpsActionHandlers.resolve`)를 연다.
+- 새 화면 부품: `ActionHistory`(감사 이력·운영자 확정), `WorkItemList`·`WorkItemDetail`, `DatasetDetail`·`PolicyEditor`(revision 충돌 시 초안 유지·rebase), `OpsStatusPanels`. `ScheduleBoard`(cron override·tick 오류·행 선택), `DatasetFreshness`(차원 열·다음 실행·이슈·검색·상태 필터·요약·행 선택), `DagsterCatalog`(등록부 비교·Dagster 버전), `DependencyHealthList`(이름·지연), `ResourceBoard`(컨테이너 이미지·서비스)를 넓혔다. 상태 레지스트리에 `work_item`·`panel` domain, freshness `never_run`·`disabled`. **`OpsFreshnessState`·Python `FreshnessState`에 값 두 개가 늘어 앱의 전수 `switch`는 타입 검사에서 걸린다 — 채택 PR에서 두 값을 처리한다.**
+
+### Python — 웹 계층(extra `web`·`geoip`)
+
+- Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
+- `web`에 공개 API 동시성 입장 제한, 여러 worker가 나누는 고정 창 요청 수 제한, 기본 보안 헤더, 신뢰 proxy 뒤 client IP와 대한민국 IP 게이트(새 extra `geoip`)를 더했다.
+- `web`에 내용 기반 ETag와 본문 읽기 전 304, worker thread 직렬화·gzip, `Server-Timing`과 느린 요청 로그, release로 키를 나누는 결과 캐시, 기동 warmup과 `/ready` 상태를 더했다.
+
+### Python · UI — DB 백업·복원과 outbox
+
+- Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
+- Python `ops.outbox`: 범용 메시지 outbox(적재·채널·수신자 전송 한도·공정성·건별 lease·멈춤 때 예약 반환·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
+- UI `backup-restore`·`backup-restore-model`: DB 백업 이력 표(신선도 경고), 복원 계획 보기, 복원 hot-swap 대화(사유·정확 문구, 실행 중 닫기 잠금, 2초 진행 조회, 조회 실패 시 "확인 불가")와 단계 목록을 추가한다. Python `db_backup`·`db_restore_swap` JSON과 같은 형식이다. [설계 §8](docs/architecture/backup-restore.md#8-관리-ui-계약). 기존 export는 바뀌지 않는다.
+
+### frontend guard — npm 캐시
+
+- 재사용 `frontend-consumer-guard.yml`이 중앙 검사 환경(`common/package-lock.json`)의 npm 내려받기를 `actions/setup-node` 캐시로 저장한다. 입력·출력·실패 조건은 같다. 호출 저장소의 Actions cache를 쓰고 post-job 캐시 단계가 생기며, 이 판 이후의 `common-ref`로 올린 소비자부터 적용된다.
+
+### Python · UI — 운영 가림 규칙 보강
+
+- `redaction.json`에 PinVi·Geo가 따로 두던 규칙과 리뷰에서 찾은 누출 꼴을 옮겼다.
+  - `(Proxy-)Authorization:` 값 전체(알려진 스킴 단어 `Bearer`·`Digest`·`NTLM`·`Negotiate`·`AWS4-HMAC-SHA256`·`ApiKey`·`SharedKey` 등은 남기고 자격 증명은 줄 끝 또는 닫는 따옴표까지). `missing`·`required`·`invalid` 같은 상태 단어와 `null`·객체는 그대로 둔다. 스킴 값의 따옴표·전각 공백(`Bearer 'x'`·`Bearer\u2003x`)·`Basic:`도 가린다.
+  - `(Set-)Cookie:` 값 전체, 이름이 `session`·`sessionid`·`session_id`·`sessid`·`.sid`로 끝나는 쿠키·할당(`ASP.NET_SessionId`·`connect.sid`·`laravel_session`·`"jsessionid":"…"`), 경로·query 덩어리 안의 `;sid=`·`;key=`(맨 텍스트 `a=1;key=nightly`는 제외).
+  - Telegram bot token은 실제 모양만(8~10자리 id + 35자, 맨 꼴은 `AA`로 시작하거나 `bot` 접두, `%3A`·`%253A` 포함).
+  - OAuth `state`: `callback`·`authorize`·`oauth2/code`·`oauth2/…/auth`·`(oauth|sso|auth|login)/redirect` 경로의 query·fragment, 또는 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때(`&amp;state=` 포함).
+  - query 이름 정확 일치에 `sig`·`licensekey`·`clientkey`·`consumerkey`·`subscriptionkey`·`masterkey`·`signingkey`·`encryptionkey`를 더했다. 이름은 영숫자만 비교한다(`key%20`·`key[]`).
+  - `secret_assignment`: escape된 JSON(`{\"password\": \"x\"}`), `passphrase`·`crtfckey`·`confmkey`·`subscription-key`·`license-key`·`client-key`.
+- scheme 없는 맨 query(`?key=…`·`a?key=…`)와 `what?/v1/x?key=…`, 비밀이 아닌 매개변수 값 안의 중첩 query(`next=https://y/q?key=…`·`a=1?key=…`, 깊이 8 넘으면 값 전체)와 `;` 구분 매개변수(`a=1;code=…`), URL 밖·HTML/JSON escape 구분자 뒤 매개변수(`q=a b&key=…`·`&amp;code=`·`\u0026key=`)를 가린다. 맨 query는 이름 규칙만 쓴다.
+- 상대 URL 값은 `)]}`에서 끊지 않는다(꼬리 누출 방지). 이미 가린 `[REDACTED]`는 다시 가리지 않는다.
+- 이름 끝말 규칙(`*key`)은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 보호한다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다(UI에는 없다).
+- 가림 출력이 넓어진다. Python과 UI(`redactText`)는 같은 규칙으로 함께 올려야 한다. 가림 결과 문자열을 시험으로 고정한 앱은 기대값을 갱신한다.
+- 가림 후속(리뷰): 세션 규칙은 상태 단어(`closed`·`rollback`·`expired`·`none` 등)를 값으로 보지 않는다. OAuth `state`는 OAuth 경로이거나 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때만 가린다(`/api/redirect?state=FAILED`·`#state=running`은 보존). URL 밖 맨 `&code=`는 값이 1~10자리 숫자(행정 코드)면 남긴다 — 인가 코드·`key`·`sig`는 폼 본문에서도 가린다. Python·UI를 함께 올린다.
+
+### Python — 실패 판정·재시도·회로·잠금·입장 제한·감시
+
+- provider·외부 HTTP 실패 판정(`provider_errors`): Map·PinVi·Concierge가 따로 두던 일시 오류·일일 한도·원천 형식 변경 판정을 앱이 provider 목록을 주입하는 정책 하나로 합친다. DB 오류는 `pg_verdict`가 SQLSTATE로 판정한다. 표준 라이브러리만으로 import된다(httpx는 있으면 쓴다).
+- `dagster_retry.fail_fast_on_terminal`·`terminal_failure`: 한도 소진·형식 변경을 `Failure(allow_retries=False)`로 바꿔 asset 재시도 정책을 건너뛴다.
+- 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
+- `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
+- [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
+- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 획득·본문이 실패·취소되거나 해제가 실패하면 연결을 폐기해(Map `connection_advisory_lock` 규칙) lock을 쥔 연결이 pool로 돌아가지 않게 한다. session은 연결에 묶인 것만 받는다.
+- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
+- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
+- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
+
+### Python — 작은 프리미티브 승격
+
+- 작은 프리미티브를 승격한다: 중복 키를 거부하는 YAML 로더(`yaml_strict`, extra `yaml`), 상태 파일 원자적 쓰기(`secure_state_file`), cron 주기 유도(`cron_period`), PostgreSQL 일별 파티션 보존과 시간 GUC(`pg_partitions`·`pg_guc`, extra `pg`), 감사 hash 사슬(`hash_chain`), 개인정보 가림(`pii_masking`). 기존 API는 바뀌지 않는다. [앱별 이관 기준](docs/evidence/ops-followup/py-primitives.md)
+
+### Python — Dagster 운영 패턴·진단·수집 품질 게이트
 
 - Dagster 운영 패턴을 공유한다. 배포 pause 등으로 빠진 정규 tick만 다시 실행하는 보충 schedule, 살아 있는 앞 실행과 겹친 실행을 실패 대신 기록된 건너뜀으로 끝내는 경계, 짧은 작업 몫의 실행 슬롯을 남기는 tag, 프로세스 간 provider 동시성·메모리 예약, code location·소유 tag로 실행 조회를 좁히는 filter를 추가한다. [적용 가이드 §21](docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)
 - Dagster 진단 도구를 공유한다. 증명된 만료 compute log만 지우는 보존 sweep, 진척 신호 없이 멈춘 asyncio 블록의 task 스택 경고, 배포 세대가 run을 실제로 완주하는지 재는 게이트와 일하지 않는 탐침 job, 공용 plane의 location별 tick 정지 판정을 추가한다. [적용 가이드 §22](docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)

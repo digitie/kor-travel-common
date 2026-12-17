@@ -119,7 +119,7 @@ def drift_label(exc: BaseException) -> str:
 
 def mentions_schema_drift(text: str | None) -> bool:
     """저장·전달된 문장(실행 기록, 예외 사슬이 끊긴 op 오류)에 형식 변경 예외 이름이 있는가."""
-    return bool(text) and _DRIFT_NAME.search(text) is not None
+    return text is not None and _DRIFT_NAME.search(text) is not None
 
 
 def secret_forms(secrets: Iterable[str | None]) -> list[str]:
@@ -186,4 +186,4 @@ def is_source_wide_drift_record(error: str | None) -> bool:
     그런 실패는 대상별 실패 대기에 세지 않는다 — 세면 원천이 고쳐진 뒤에도 그 대상이 오래 불리지
     않는다.
     """
-    return bool(error) and error.startswith(SOURCE_WIDE_DRIFT_PREFIX)
+    return error is not None and error.startswith(SOURCE_WIDE_DRIFT_PREFIX)

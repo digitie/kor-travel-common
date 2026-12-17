@@ -5,6 +5,11 @@
 /** 운영 계약 버전(`ops_contract`). */
 export const OPS_CONTRACT_VERSION = 1 as const;
 
+/** `GET {ops}/actions`의 `data`(cursor는 `meta.page`). */
+export type OpsActionHistory = {
+  items: Array<OpsActionRecord>;
+};
+
 /** 동작 응답 `data`. problem+json(409·422·403)은 `OpsProblem`의 `result`·`action_id`. */
 export type OpsActionOutcome = {
   action: string;
@@ -15,6 +20,61 @@ export type OpsActionOutcome = {
   target: OpsActionTarget;
 };
 
+/**
+ * 동작 매개변수 하나의 명세(parity §3.1).
+ *
+ * UI는 명세대로 그리고 서버는 같은 명세로 다시 검사한다.
+ *
+ * - `when`: `{다른 매개변수 이름: [허용 값…]}`. 모두 맞을 때만 보이고 보낸다(숨은 값은 거절).
+ * - `min`·`max`: integer·number 값 범위. `max_length`: text·textarea·cron·list 항목 길이.
+ * - `max_items`: list 항목 수 상한. list는 줄바꿈·쉼표로 나눈 문자열 목록이다.
+ * - `min_minute_step`: cron 분 필드 제한(단일 값 또는 `*\/N`, N ≥ 이 값).
+ */
+export type OpsActionParam = {
+  default?: string | number | number | boolean | Array<string> | null;
+  help?: string | null;
+  kind: "text" | "textarea" | "integer" | "number" | "select" | "boolean" | "cron" | "list";
+  label: string;
+  max?: number | null;
+  max_items?: number | null;
+  max_length?: number | null;
+  min?: number | null;
+  min_minute_step?: number | null;
+  name: string;
+  options?: Array<OpsActionParamOption> | null;
+  required?: boolean;
+  when?: Record<string, Array<string>> | null;
+};
+
+/** select 선택지. `when`이 있으면 그 조건이 맞을 때만 보이고 허용된다(연쇄 선택). */
+export type OpsActionParamOption = {
+  label: string;
+  value: string;
+  when?: Record<string, Array<string>> | null;
+};
+
+/** 대상별 감사 이력 한 행(`GET {ops}/actions?target_kind=&target_id=`). `reason`은 가린 값. */
+export type OpsActionRecord = {
+  action: string;
+  action_id: string;
+  actor: string;
+  attempt: number;
+  created_at: string;
+  dry_run?: boolean;
+  effect?: Record<string, unknown> | null;
+  reason?: string | null;
+  reason_code?: string | null;
+  request_id?: string | null;
+  resolution_actor?: string | null;
+  resolution_reason?: string | null;
+  resolved_by?: "requery" | "operator" | null;
+  result: "accepted" | "unchanged" | "blocked" | "unknown" | "rejected" | null;
+  state: "in_progress" | "done";
+  target: OpsActionTarget;
+  tier: 0 | 1 | 2 | 3;
+  updated_at: string;
+};
+
 /** `POST {ops}/actions` 본문. 멱등 키는 헤더 `Idempotency-Key`(= 응답 `action_id`). */
 export type OpsActionRequest = {
   action: string;
@@ -23,6 +83,17 @@ export type OpsActionRequest = {
   params?: Record<string, unknown>;
   reason?: string | null;
   target: OpsActionTarget;
+};
+
+/**
+ * `POST {ops}/actions/{action_id}/resolve` 본문.
+ *
+ * 결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다.
+ */
+export type OpsActionResolution = {
+  actor?: string | null;
+  reason: string;
+  resolution: "applied" | "not_applied";
 };
 
 export type OpsActionTarget = {
@@ -37,13 +108,20 @@ export type OpsAlertDelivery = {
   status: "sent" | "failed" | "suppressed" | "disabled" | "pending";
 };
 
-/** 서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성. */
+/**
+ * 서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성.
+ *
+ * `target`이 있으면 UI는 행 대상 대신 이 대상으로 보낸다(예: 스케줄 행의 `job.launch` → job).
+ * `params`가 있으면 UI가 확인 단계 안에 입력 칸을 그린다(parity §3.1).
+ */
 export type OpsAllowedAction = {
   action: string;
   confirm_phrase?: string | null;
   disabled_reason?: string | null;
   dry_run?: boolean;
   label_key?: string | null;
+  params?: Array<OpsActionParam> | null;
+  target?: OpsActionTarget | null;
   tier: 0 | 1 | 2 | 3;
 };
 
@@ -75,6 +153,18 @@ export type OpsCallRecord = {
   url: string;
 };
 
+/** 작업 취소 상태. `failed_members`·`failed_runs`는 취소하지 못한 구성원 키·Dagster run id다. */
+export type OpsCancellation = {
+  error?: OpsWorkItemError | null;
+  failed_members?: Array<string>;
+  failed_runs?: Array<string>;
+  reason?: string | null;
+  retryable?: boolean;
+  state: "requested" | "in_progress" | "done" | "failed";
+  unresolved?: number;
+  warnings?: Array<string>;
+};
+
 export type OpsCapabilities = {
   actions: Array<string>;
   capabilities: Array<string>;
@@ -89,16 +179,25 @@ export type OpsCatalogJob = {
   name: string;
   next_run_at: string | null;
   open_signatures: number;
+  registered?: boolean | null;
   schedule_names: Array<string>;
   stats_7d: OpsJobStats7d;
+};
+
+/** 앱 등록부에는 있는데 Dagster에 적재되지 않은 정의(parity G9). */
+export type OpsCatalogMissing = {
+  kind: "job" | "schedule" | "sensor" | "asset";
+  name: string;
 };
 
 export type OpsCodeLocation = {
   asset_count: number;
   assets_stale: number | null;
+  dagster_version?: string | null;
   error_code: string | null;
   jobs: Array<OpsCatalogJob>;
   load_status: string;
+  missing?: Array<OpsCatalogMissing>;
   name: string;
   schedule_count: number;
   sensor_count: number;
@@ -115,17 +214,21 @@ export type OpsConcurrency = {
 };
 
 export type OpsContainer = {
+  container_id?: string | null;
   cpu_pct: number | null;
   health: string | null;
   host: string;
+  image?: string | null;
   mem_bytes: number | null;
   mem_limit_bytes: number | null;
   name: string;
   net_rx_bps: number | null;
   net_tx_bps: number | null;
   sampled?: boolean;
+  service?: string | null;
   shared_network?: boolean;
   state: string | null;
+  status_text?: string | null;
 };
 
 /** `GET {ops}/dagster/catalog`의 `data`. */
@@ -152,25 +255,50 @@ export type OpsDatasetCompleteness = {
   ratio: number;
 };
 
+/** `GET {ops}/datasets/{dataset_key}`의 `data`. */
+export type OpsDatasetDetail = {
+  item: OpsDatasetItem;
+  policy_document?: OpsPolicyDocument | null;
+  recent_events: Array<OpsRunEvent>;
+  recent_work_items: Array<OpsWorkItem>;
+  scopes: Array<OpsDatasetScope>;
+};
+
 export type OpsDatasetFlags = {
   cooldown: boolean;
   quarantined: boolean;
   quota_exhausted: boolean;
 };
 
-/** 데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목. */
+export type OpsDatasetIssues = {
+  open_count: number;
+  severity_counts?: Record<string, number>;
+};
+
+/**
+ * 데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목.
+ *
+ * `dimensions`는 같은 데이터셋을 범위별로 나눈 행의 식별 차원이다(parity G8). `dataset_key`는
+ * 차원까지 포함해 행마다 유일해야 한다.
+ */
 export type OpsDatasetItem = {
+  active_work_item?: OpsWorkItemRef | null;
   actual: OpsDatasetActual;
   allowed_actions: Array<OpsAllowedAction>;
   completeness: OpsDatasetCompleteness | null;
   consecutive_failures: number;
   cooldown_until: string | null;
   dataset_key: string;
+  dimensions?: Array<OpsDimension>;
   flags: OpsDatasetFlags;
+  issues?: OpsDatasetIssues | null;
   label: string;
+  latest_work_item?: OpsWorkItemRef | null;
+  next_run_at?: string | null;
   policy: OpsDatasetPolicy;
   quota: OpsQuotaUsage | null;
-  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+  schedule_names?: Array<string>;
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 /** `GET {ops}/datasets`의 `data`. */
@@ -179,9 +307,23 @@ export type OpsDatasetList = {
 };
 
 export type OpsDatasetPolicy = {
+  enabled?: boolean | null;
   expected_interval_ms: number | null;
   revision: number;
   sla_ms: number | null;
+  summary?: string | null;
+};
+
+/** 데이터셋 상세의 범위 하나(parity G8). `cursor`는 가린 수집 cursor JSON. */
+export type OpsDatasetScope = {
+  consecutive_failures: number;
+  cursor?: Record<string, unknown> | null;
+  eligible_after?: string | null;
+  key: string;
+  label: string;
+  last_failure_at: string | null;
+  last_success_at: string | null;
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 export type OpsDeadTuples = {
@@ -193,14 +335,24 @@ export type OpsDeadTuples = {
 /**
  * 의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
  *
- * 모양은 `OpsSourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
- * domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.
+ * 모양은 `OpsSourceStatus` + 표시용 `label`·`latency_ms`다(상속 — 두 곳에서 따로 바뀌지 않게).
+ * `status`는 §2.3 `source` domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다.
  */
 export type OpsDependencyStatus = {
   checked_at: string;
+  detail?: string | null;
+  label?: string | null;
+  latency_ms?: number | null;
   name: string;
   reason?: string | null;
   status: "ok" | "stale" | "unavailable";
+};
+
+/** 행을 나누는 차원 하나(예: provider·sync_scope·operation). 키는 열 식별자다. */
+export type OpsDimension = {
+  key: string;
+  label: string;
+  value: string | null;
 };
 
 /** 요청을 보낸 연결만 정상 종료한다. */
@@ -551,7 +703,7 @@ export type OpsOverviewData = {
 export type OpsOverviewDataset = {
   dataset_key: string;
   label: string;
-  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 export type OpsOverviewDatasets = {
@@ -601,9 +753,35 @@ export type OpsPageMeta = {
   total?: number | null;
 };
 
+export type OpsPanelMetric = {
+  key: string;
+  label: string;
+  tone?: "neutral" | "info" | "success" | "warning" | "destructive" | null;
+  unit?: string | null;
+  value: number | null;
+};
+
 export type OpsPingMessage = {
   id: string;
   type: "ping";
+};
+
+/**
+ * 편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.
+ *
+ * 저장은 `dataset.policy_update`(params `expected_revision`·`values`). `values`는 **보이는
+ * 필드 전체**를 담은 문서이고(부분 갱신이 아니다) 비운 선택 필드는 `null`(= 값 지움)이다.
+ * 조건(`when`)으로 숨은 필드는 보내지 않으며 서버는 그 값을 지운다. 서버는
+ * `validate_action_params(fields, values)`로 검사한다. `revision`이 None이면 아직 정책이
+ * 없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다.
+ */
+export type OpsPolicyDocument = {
+  disabled_reason?: string | null;
+  editable: boolean;
+  fields: Array<OpsActionParam>;
+  revision: string | null;
+  updated_at?: string | null;
+  values: Record<string, string | number | number | boolean | Array<string> | null>;
 };
 
 export type OpsPongMessage = {
@@ -639,6 +817,11 @@ export type OpsProblem = {
 export type OpsProblemFieldError = {
   field: string;
   message: string;
+};
+
+export type OpsProgress = {
+  ratio?: number | null;
+  stage?: string | null;
 };
 
 /** 상위 API 한 곳의 quota(앱이 주입한 원천, §9.4). */
@@ -789,6 +972,7 @@ export type OpsScheduleItem = {
   allowed_actions: Array<OpsAllowedAction>;
   code_location?: string | null;
   cron?: string | null;
+  default_cron?: string | null;
   default_status: "RUNNING" | "STOPPED" | null;
   flags: OpsScheduleFlags;
   holds: Array<OpsScheduleHold>;
@@ -797,6 +981,9 @@ export type OpsScheduleItem = {
   last_tick: OpsTickSummary | null;
   name: string;
   next_tick_at: string | null;
+  note?: string | null;
+  override_cron?: string | null;
+  override_effective?: boolean | null;
   repository?: string | null;
   src_ver: string;
   status: "RUNNING" | "STOPPED";
@@ -840,6 +1027,22 @@ export type OpsStallPgActivityEvidence = {
   wait_event: string | null;
   wait_event_type: string | null;
   xact_age_ms: number | null;
+};
+
+/** 앱 정의 상태 패널(outbox·보존 dry-run·큐 센서 등, parity G9). 값·임계는 앱이 정한다. */
+export type OpsStatusPanel = {
+  checked_at: string | null;
+  details?: Record<string, unknown> | null;
+  key: string;
+  label: string;
+  metrics?: Array<OpsPanelMetric>;
+  notes?: Array<string>;
+  state: "ok" | "warning" | "error" | "unknown";
+};
+
+/** `GET {ops}/panels`의 `data`. */
+export type OpsStatusPanelList = {
+  items: Array<OpsStatusPanel>;
 };
 
 export type OpsStep = {
@@ -886,10 +1089,15 @@ export type OpsSubscriptionSpec = {
   topic: string;
 };
 
-/** 마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`). */
+/**
+ * 마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`).
+ *
+ * `error_message`는 서버가 가린 한 줄(300자 상한)이다.
+ */
 export type OpsTickSummary = {
   at: string | null;
   error_code: string | null;
+  error_message?: string | null;
   run_id: string | null;
   status: string;
 };
@@ -941,4 +1149,86 @@ export type OpsUnsubscribeMessage = {
 export type OpsValkey = {
   connected_clients: number | null;
   used_memory: number | null;
+};
+
+/**
+ * Dagster run 위에 앱이 묶는 작업 단위(갱신 요청·import job·crawl run 등, parity §3.2).
+ *
+ * `kind`는 앱 범주, `(kind, item_id)`가 앱 안에서 유일하다. `run`은 대표 Dagster run.
+ */
+export type OpsWorkItem = {
+  actor?: string | null;
+  allowed_actions?: Array<OpsAllowedAction>;
+  cancellation?: OpsCancellation | null;
+  created_at: string;
+  dimensions?: Array<OpsDimension>;
+  error?: OpsWorkItemError | null;
+  finished_at?: string | null;
+  item_id: string;
+  kind: string;
+  label?: string | null;
+  parent?: OpsWorkItemRef | null;
+  priority?: number | null;
+  progress?: OpsProgress | null;
+  run?: OpsWorkItemRun | null;
+  started_at?: string | null;
+  status: "queued" | "running" | "canceling" | "done" | "failed" | "cancelled";
+  summary?: string | null;
+};
+
+/** `GET {ops}/work-items/{kind}/{item_id}`의 `data`. 이벤트 다음 쪽은 `.../events?cursor=`. */
+export type OpsWorkItemDetail = {
+  events?: Array<OpsRunEvent>;
+  events_next_cursor?: string | null;
+  item: OpsWorkItem;
+  members?: Array<OpsWorkItemMember>;
+  payload?: Record<string, unknown> | null;
+  related?: Array<OpsWorkItemRelation>;
+};
+
+export type OpsWorkItemError = {
+  code: string | null;
+  message?: string | null;
+};
+
+/** `GET {ops}/work-items/{kind}/{item_id}/events`의 `data`(cursor는 `meta.page`). */
+export type OpsWorkItemEvents = {
+  items: Array<OpsRunEvent>;
+};
+
+/** `GET {ops}/work-items`의 `data`(cursor는 `meta.page`). */
+export type OpsWorkItemList = {
+  items: Array<OpsWorkItem>;
+};
+
+export type OpsWorkItemMember = {
+  error?: OpsWorkItemError | null;
+  key: string;
+  label: string;
+  run_id?: string | null;
+  status: string;
+};
+
+export type OpsWorkItemRef = {
+  item_id: string;
+  kind: string;
+  label?: string | null;
+  status: string;
+};
+
+/**
+ * 연결된 항목.
+ *
+ * `relation`은 `parent`·`child`·`projected`·`batch`·`request`·`run` 등(열린 값).
+ */
+export type OpsWorkItemRelation = {
+  id: string;
+  kind: string;
+  label?: string | null;
+  relation: string;
+};
+
+export type OpsWorkItemRun = {
+  run_id: string;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED" | null;
 };

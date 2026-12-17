@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 스케줄·센서(설계 §3.2 화면 6, §4.8a): 상태, 코드 기본값(`default_status`) 대비 현재와 `override` 플래그, `overdue`(tick 지연),
 // 동결·순환 hold, 마지막·다음 tick, cron 설명, 켜기·끄기·되돌리기 동작(서버 `allowed_actions`만).
+// parity G4·G5: cron override(코드 기본값·저장된 override·실제 반영 여부), tick 오류 문구, 행 선택·강조(deep link).
 "use client";
 
 import * as React from "react";
@@ -40,7 +41,24 @@ export type ScheduleBoardProps = OpsScreenStateProps & {
   /** hold 이유 코드 → 문구(앱 정의 hold, 예: `PROD_FREEZE`). */
   holdReasonLabels?: Readonly<Record<string, string>>;
   height?: React.CSSProperties["height"];
+  /** 강조할 행(`scheduleItemKey` 값). 바뀌면 그 행으로 스크롤한다(deep link `?schedule=`). */
+  selectedKey?: string | null;
+  /** 행 선택(클릭·Enter). 앱이 URL에 반영한다. */
+  onSelect?: (item: OpsScheduleItem) => void;
   className?: string;
+};
+
+/** 행 선택 key — `<kind>:<name>`(같은 이름의 스케줄·센서를 가른다). */
+export function scheduleItemKey(item: Pick<OpsScheduleItem, "kind" | "name">): string {
+  return `${item.kind}:${item.name}`;
+}
+
+const SCHEDULE_ACTION_NOTES: Readonly<Record<string, string>> = {
+  "schedule.reset": "운영 override를 지우고 코드 기본값으로 되돌립니다.",
+  "sensor.reset": "운영 override를 지우고 코드 기본값으로 되돌립니다.",
+  "schedule.set_cron": "운영 cron override를 저장합니다. 코드 위치를 다시 읽은 뒤 반영되므로 바로 적용되지 않을 수 있습니다.",
+  "schedule.clear_cron": "운영 cron override를 지우고 코드 기본 cron으로 되돌립니다.",
+  "job.launch": "이 스케줄의 job을 지금 한 번 실행합니다. 상위 API 호출이 함께 일어날 수 있습니다.",
 };
 
 /**
@@ -84,6 +102,7 @@ function Tick({ tick, runHref }: { tick: OpsTickSummary | null; runHref?: (runId
       </span>
       {tick.run_id && <OpsLink href={runHref?.(tick.run_id)} className="font-mono text-muted-foreground" label="tick이 만든 실행">실행 보기</OpsLink>}
       {tick.error_code && <span className="text-muted-foreground">{codeLabel({}, tick.error_code, "오류")}</span>}
+      {tick.error_message && <span data-slot="schedule-board-tick-error" className="text-destructive [overflow-wrap:anywhere]">{tick.error_message}</span>}
     </span>
   );
 }
@@ -103,7 +122,40 @@ function Holds({ holds, reasonLabels }: { holds: readonly OpsScheduleHold[]; rea
   );
 }
 
-export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, loading, error, onRetry, className }: ScheduleBoardProps) {
+function CronCell({ item }: { item: OpsScheduleItem }) {
+  const { cron, timezone, default_cron: defaultCron, override_cron: overrideCron, override_effective: effective, note } = item;
+  if (!cron && !defaultCron && !overrideCron) return <>—</>;
+  return (
+    <span className="grid gap-0.5 text-xs" data-slot="schedule-board-cron">
+      {cron && <span title={cron}>{describeCron(cron)}{timezone ? <span className="text-muted-foreground"> ({timezone})</span> : null}</span>}
+      {overrideCron && (
+        <span className="text-muted-foreground" data-slot="schedule-board-override">
+          운영 override <code className="font-mono">{overrideCron}</code>
+          {effective === true && <span> · 반영됨</span>}
+          {effective === false && <span className="text-kt-warning" data-slot="schedule-board-override-mismatch"> · 저장값과 실제가 다름</span>}
+        </span>
+      )}
+      {defaultCron && defaultCron !== cron && (
+        <span className="text-muted-foreground">코드 기본값 <code className="font-mono">{defaultCron}</code></span>
+      )}
+      {note && <span className="text-muted-foreground">{note}</span>}
+    </span>
+  );
+}
+
+export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGSTER_SOURCES, items, meta, links, actions, jobLabel = identityLabel, holdReasonLabels = NO_LABELS, height, selectedKey, onSelect, loading, error, onRetry, className }: ScheduleBoardProps) {
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const hasSelected = Boolean(selectedKey) && (items ?? []).some((item) => scheduleItemKey(item) === selectedKey);
+  React.useEffect(() => {
+    if (!selectedKey || !hasSelected) return;
+    const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-schedule-key]") ?? [];
+    for (const row of rows) {
+      if (row.dataset.scheduleKey === selectedKey) {
+        row.scrollIntoView?.({ block: "nearest" });
+        break;
+      }
+    }
+  }, [selectedKey, hasSelected]);
   const columns = React.useMemo<ColumnDef<OpsScheduleItem>[]>(() => [
     {
       id: "name", header: "이름", meta: { rowHeader: true, wrap: true },
@@ -138,14 +190,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
         );
       },
     },
-    {
-      id: "cron", header: "주기",
-      cell: ({ row }) => {
-        const { cron, timezone } = row.original;
-        if (!cron) return "—";
-        return <span className="text-xs" title={cron}>{describeCron(cron)}{timezone ? <span className="text-muted-foreground"> ({timezone})</span> : null}</span>;
-      },
-    },
+    { id: "cron", header: "주기", meta: { wrap: true }, cell: ({ row }) => <CronCell item={row.original} /> },
     { id: "holds", header: "보류", meta: { wrap: true }, cell: ({ row }) => row.original.holds.length ? <Holds holds={row.original.holds} reasonLabels={holdReasonLabels} /> : "—" },
     { id: "last", header: "마지막 tick", cell: ({ row }) => <Tick tick={row.original.last_tick} runHref={links?.run} /> },
     { id: "next", header: "다음 tick", cell: ({ row }) => <KstTime value={row.original.next_tick_at} relative className="text-xs" /> },
@@ -154,15 +199,22 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
       cell: ({ row }) => {
         const item = row.original;
         const target: OpsActionTarget = { kind: item.kind, id: item.name };
-        return <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
-          describe={(action) => action.endsWith(".reset") ? "운영 override를 지우고 코드 기본값으로 되돌립니다." : undefined} />;
+        // 동작 대화(portal) 안의 클릭이 React 트리로 올라와 행 선택이 되지 않게 막는다.
+        return (
+          <div role="presentation" data-row-action="" onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
+            <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
+              describe={(action) => SCHEDULE_ACTION_NOTES[action]}
+              initialParams={(action) => action === "schedule.set_cron" ? { cron: item.override_cron ?? item.cron ?? item.default_cron ?? "" } : undefined} />
+          </div>
+        );
       },
     },
   ], [links, actions, jobLabel, holdReasonLabels]);
 
   return (
     <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
-    <div data-slot="schedule-board" className={cn("grid gap-4", className)}>
+    <div ref={rootRef} data-slot="schedule-board" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
         <OpsGeneratedAt meta={meta} />
@@ -173,7 +225,9 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
         <VirtualTable columns={columns} data={items} getRowId={(item) => `${item.kind}:${rowScope(item)}:${item.name}`} ariaLabel="스케줄·센서 표"
           containerRole="region" containerAriaLabel="스케줄·센서 표" tableSlot="schedule-board-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
-          rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined } as React.ComponentProps<"tr">)}
+          rowProps={(item) => ({ "data-kind": item.kind, "data-override": item.flags.override || undefined, "data-overdue": item.flags.overdue || undefined,
+            "data-schedule-key": scheduleItemKey(item), "aria-current": selectedKey && scheduleItemKey(item) === selectedKey ? "true" : undefined } as React.ComponentProps<"tr">)}
+          onRowClick={onSelect} isRowActive={selectedKey ? (item) => scheduleItemKey(item) === selectedKey : undefined}
           emptyMessage={opsEmptyMessage(meta, listSources, "스케줄·센서가 없습니다.")} />
       )}
     </div>
