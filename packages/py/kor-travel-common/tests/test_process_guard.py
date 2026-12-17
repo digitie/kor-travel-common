@@ -70,6 +70,27 @@ def test_timeout_kills_child_and_grandchild(tmp_path: Path) -> None:
 
 
 @linux_only
+def test_high_numbered_control_fd() -> None:
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard <= 1500:
+        pytest.skip("RLIMIT_NOFILE 상한이 1500 이하")
+    if soft != resource.RLIM_INFINITY and soft <= 1500:
+        target = 2048 if hard == resource.RLIM_INFINITY else min(2048, hard)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+    read_fd, write_fd = os.pipe()
+    high = os.dup2(read_fd, 1500)
+    os.close(read_fd)
+    guard = _guard(high, "4096", "30", sys.executable, "-c", "raise SystemExit(5)")
+    os.close(high)
+    try:
+        assert guard.wait(timeout=20) == 5
+    finally:
+        os.close(write_fd)
+
+
+@linux_only
 def test_memory_limit() -> None:
     read_fd, write_fd = os.pipe()
     hog = "b = bytearray(200 * 1024 * 1024); import time; time.sleep(60)"

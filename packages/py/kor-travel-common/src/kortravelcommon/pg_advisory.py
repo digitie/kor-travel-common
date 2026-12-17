@@ -37,6 +37,7 @@ lock으로 직렬화한다.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import zlib
@@ -132,8 +133,12 @@ async def discard_connection(connection: Any) -> None:
     한다. lock을 쥐었을지 모르는 연결을 그대로 돌려보내면 lock을 쥔 채 재사용된다. invalidate는
     물리 연결을 닫으므로 서버가 그 backend의 lock을 모두 푼다. 실패는 경고로만 남긴다.
     """
+    # 두 번째 취소가 와도 폐기는 끝까지 가게 shield한다(취소는 그대로 올린다).
+    task = asyncio.ensure_future(connection.invalidate())
     try:
-        await connection.invalidate()
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        raise
     except Exception:  # noqa: BLE001 - 이미 다른 예외가 전파되는 중이다
         logger.warning("advisory lock 연결 폐기 실패", exc_info=True)
 
@@ -149,8 +154,20 @@ async def discard_connection_on_failure(connection: Any) -> AsyncIterator[None]:
 
 
 async def _pinned(conn: Any) -> Any:
-    """lock을 걸고 풀 물리 연결. `AsyncSession`이면 지금 묶인 `AsyncConnection`."""
-    return await conn.connection() if hasattr(conn, "get_bind") else conn
+    """lock을 걸고 풀 연결. `AsyncSession`은 `AsyncConnection`에 묶인(bind) 것만 받는다.
+
+    engine에 묶인 session은 commit·rollback 때 연결을 pool로 돌려보내므로, lock을 쥔 연결이 새고
+    해제는 닫힌 연결에서 실패한다.
+    """
+    if hasattr(conn, "get_bind"):
+        from sqlalchemy.ext.asyncio import AsyncConnection
+
+        if not isinstance(getattr(conn, "bind", None), AsyncConnection):
+            raise TypeError(
+                "session lock에는 AsyncConnection이나 AsyncSession(bind=AsyncConnection)을 준다."
+            )
+        return await conn.connection()
+    return conn
 
 
 async def acquire_session_advisory_lock(conn: Any, key: LockKey) -> None:
@@ -178,6 +195,8 @@ async def _release_or_discard(connection: Any, lock_id: int) -> None:
 async def _session_lock(
     conn: Any, lock_id: int, sql: str, *, commit_after_acquire: bool
 ) -> AsyncIterator[bool]:
+    if commit_after_acquire and hasattr(conn, "get_bind"):
+        raise TypeError("commit_after_acquire는 AsyncConnection에만 쓴다(session의 transaction 밑에서 commit하지 않게).")
     connection = await _pinned(conn)
     try:
         acquired = await _scalar(connection, sql, lock_id)
@@ -197,6 +216,13 @@ async def _session_lock(
             await discard_connection(connection)
         raise
     if held:
+        if commit_after_acquire and connection.in_transaction():
+            # 본문이 열어 둔 transaction은 commit하지 않고 되감는다(Map 원식).
+            try:
+                await connection.rollback()
+            except BaseException:
+                await discard_connection(connection)
+                raise
         await _release_or_discard(connection, lock_id)
         if commit_after_acquire:
             try:
@@ -216,8 +242,9 @@ async def advisory_lock(
     session이 다른 연결로 옮겨 가면 풀 수 없다). 획득·본문이 실패·취소되면 연결을 버리고, 본문이
     성공하면 같은 연결에서 푼다(실패하면 버리고 올린다).
 
-    `commit_after_acquire=True`면 획득 SELECT의 autobegin을 곧바로 commit하고 해제 뒤에도 commit한다
-    — 본문이 같은 연결을 단계별 transaction으로 쓰는 경우(Map `connection_advisory_lock`).
+    `commit_after_acquire=True`(AsyncConnection 전용)면 획득 SELECT의 autobegin을 곧바로 commit하고,
+    본문이 열어 둔 transaction은 해제 전에 되감고, 해제 뒤 commit한다 — 본문이 같은 연결을 단계별
+    transaction으로 쓰는 경우(Map `connection_advisory_lock`).
     """
     async with _session_lock(
         conn, _lock_id(key), "SELECT pg_advisory_lock(:lock_id)",

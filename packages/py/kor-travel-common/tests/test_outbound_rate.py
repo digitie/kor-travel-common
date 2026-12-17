@@ -41,8 +41,10 @@ def test_daily_limit_resets_at_day_tz_midnight() -> None:
 def test_oversized_call_and_clock_skew() -> None:
     window = RateWindow(minute_start=T0)
     assert admit(window, now=T0, tokens=101, limits=LIMITS).exhausted
-    skewed = RateWindow(minute_start=T0 + timedelta(minutes=5), minute_count=2)
-    assert admit(skewed, now=T0, tokens=0, limits=LIMITS).admitted  # 거꾸로 간 시계에 갇히지 않는다
+    # 창 시작이 미래(다른 시계)여도 카운터를 지우지 않는다 — 한도를 넘지 않는다
+    skewed = RateWindow(minute_start=T0 + timedelta(seconds=1), minute_count=2, day="2026-12-16")
+    blocked = admit(skewed, now=T0, tokens=0, limits=LIMITS)
+    assert not blocked.admitted and blocked.wait_seconds == pytest.approx(60.5)
     naive = admit(RateWindow(minute_start=T0.replace(tzinfo=None)), now=T0, tokens=0, limits=LIMITS)
     assert naive.admitted
     with pytest.raises(ValueError):

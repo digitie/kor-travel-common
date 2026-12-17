@@ -83,6 +83,25 @@ async def test_session_path_and_commit_after_acquire(admin_engine) -> None:
             async with conn.begin():
                 await conn.execute(text("SELECT 1"))
         assert not conn.in_transaction() and not await _held_elsewhere(admin_engine, key)
+        table = f"kt_lock_{secrets.token_hex(4)}"
+        async with conn.begin():
+            await conn.execute(text(f"CREATE TABLE {table} (v int)"))
+        try:
+            async with advisory_lock(conn, key, commit_after_acquire=True):
+                await conn.execute(text(f"INSERT INTO {table} VALUES (1)"))  # commit하지 않은 본문
+            assert (await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar() == 0
+            await conn.rollback()
+        finally:
+            async with conn.begin():
+                await conn.execute(text(f"DROP TABLE {table}"))
+        async with AsyncSession(bind=conn) as session:
+            with pytest.raises(TypeError):
+                async with advisory_lock(session, key, commit_after_acquire=True):
+                    pass
+    async with AsyncSession(admin_engine) as unpinned:  # engine에 묶인 session은 거부
+        with pytest.raises(TypeError):
+            async with advisory_lock(unpinned, key):
+                pass
 
 
 async def test_cancelled_wait_discards_connection(admin_engine) -> None:
@@ -96,6 +115,49 @@ async def test_cancelled_wait_discards_connection(admin_engine) -> None:
                 await waiter
             assert conn.invalidated
     assert not await _held_elsewhere(admin_engine, key, settle=5)
+
+
+async def test_pinned_session_commit_inside_body_still_releases(admin_engine) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    key = secrets.token_hex(8)
+    async with admin_engine.connect() as conn:
+        async with AsyncSession(bind=conn) as session:
+            async with advisory_lock(session, key):
+                await session.execute(text("SELECT 1"))
+                await session.commit()
+        assert not conn.invalidated
+    assert not await _held_elsewhere(admin_engine, key)
+
+
+async def test_exclusive_body_failure_releases(admin_engine) -> None:
+    key = secrets.token_hex(8)
+    with pytest.raises(RuntimeError):
+        async with exclusive(admin_engine, key):
+            raise RuntimeError("body")
+    assert not await _held_elsewhere(admin_engine, key)
+
+
+async def test_rate_limiter_uses_db_clock_across_processes(admin_engine) -> None:
+    table = f"kt_rate_{secrets.token_hex(4)}"
+    async with admin_engine.begin() as conn:
+        await conn.execute(text(rate_state_ddl(table)))
+    try:
+        factory = async_sessionmaker(admin_engine)
+        limits = RateLimits(rpm=2, tpm=10_000, rpd=1000)
+        a = PgRateLimiter(factory, table=table, limits=limits)
+        b = PgRateLimiter(factory, table=table, limits=limits)
+        results = []
+        for limiter in (a, b, a, b):
+            try:
+                await limiter.acquire("k", max_wait_seconds=0)
+                results.append(True)
+            except RateBusy:
+                results.append(False)
+        assert results == [True, True, False, False]
+    finally:
+        async with admin_engine.begin() as conn:
+            await conn.execute(text(f"DROP TABLE {table}"))
 
 
 async def test_exclusive_raises_busy_and_body_uses_other_connection(admin_engine) -> None:

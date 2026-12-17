@@ -109,10 +109,12 @@ def admit(window: RateWindow, *, now: datetime, tokens: int, limits: RateLimits)
     if window.day != day:
         window = replace(window, day=day, day_count=0)
     age = (now - _aware(window.minute_start)).total_seconds()
-    if age >= _WINDOW_SECONDS or age < 0:
-        # 시계가 거꾸로 가도(다른 프로세스의 시계가 앞섰다) 창을 새로 연다 — 영원히 막히지 않게.
+    if age >= _WINDOW_SECONDS:
         window = replace(window, minute_start=now, minute_count=0, minute_tokens=0)
         age = 0.0
+    # 창 시작이 지금보다 뒤면(다른 시계) 창을 새로 열지 않고 방금 열린 창으로 센다 — 시계가 늦은
+    # 프로세스가 카운터를 지우고 한도를 넘지 않게. 대기는 최대 한 창이다.
+    age = max(age, 0.0)
     if tokens > limits.tpm or window.day_count >= limits.rpd:
         return Admission(False, window, exhausted=True)
     if window.minute_count < limits.rpm and window.minute_tokens + tokens <= limits.tpm:
@@ -153,7 +155,8 @@ class PgRateLimiter:
     """`rate_state_ddl(table)` 표를 쓰는 입장 제한기.
 
     `session_factory`는 `async_sessionmaker`(호출마다 새 session)다. 키(공급자·API 키 별칭)마다
-    행 하나다 — API 키 값 자체를 키로 쓰지 않는다.
+    행 하나다 — API 키 값 자체를 키로 쓰지 않는다. 시각은 기본으로 DB(`clock_timestamp()`)에서 읽어
+    프로세스 사이 시계 차이가 판정에 들어가지 않는다. `clock`은 시험용 주입이다.
     """
 
     def __init__(
@@ -162,7 +165,7 @@ class PgRateLimiter:
         *,
         table: str,
         limits: RateLimits,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         max_wait_loops: int = 120,
     ) -> None:
@@ -201,12 +204,17 @@ class PgRateLimiter:
         waited = 0.0
         for _ in range(self._max_wait_loops):
             async with self._factory() as session, session.begin():
+                now = (
+                    self._clock()
+                    if self._clock is not None
+                    else (await session.execute(text("SELECT clock_timestamp()"))).scalar_one()
+                )
                 await session.execute(
                     text(
                         f"INSERT INTO {table} (key, minute_start) VALUES (:key, :now) "
                         "ON CONFLICT (key) DO NOTHING"
                     ),
-                    {"key": key, "now": self._clock()},
+                    {"key": key, "now": now},
                 )
                 row = (
                     await session.execute(
@@ -219,7 +227,7 @@ class PgRateLimiter:
                 ).one()
                 result = admit(
                     RateWindow(row[0], row[1], row[2], row[3], row[4]),
-                    now=self._clock(),
+                    now=now,
                     tokens=tokens,
                     limits=self._limits,
                 )

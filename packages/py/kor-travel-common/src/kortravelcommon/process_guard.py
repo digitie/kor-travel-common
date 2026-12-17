@@ -36,6 +36,9 @@ Linux 감시자(표준 라이브러리만, 무거운 import 없음).
 watchdog 프로세스가 EOF를 보고 group을 회수한다. 자식은 exec 전에 `PR_SET_PDEATHSIG(SIGKILL)`을
 걸어 감시자가 죽으면 커널이 죽인다. 자식 쪽 Python bootstrap은 `protect_child()`를 한 번 더 부른다.
 
+한계: `setsid()`·`setpgid()`로 group을 떠난 자손은 회수와 RSS 합계에서 빠진다(PDEATHSIG는 직계
+자식에만 걸린다). 그런 자손을 만드는 명령은 cgroup으로 격리한다.
+
 Linux 전용(`/proc`·pidfd·prctl). 다른 OS에서 import는 되지만 실행하면 실패한다.
 """
 
@@ -230,6 +233,9 @@ def main(argv: Sequence[str] | None = None, *, env: str = GUARD_PID_ENV) -> int:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    # select.select는 FD 1024 이상을 받지 못한다(pass_fds로 부모의 큰 번호가 그대로 온다).
+    poller = select.poll()
+    poller.register(read_fd, select.POLLIN | select.POLLHUP)
     started = time.monotonic()
     code: int | None = 1
     try:
@@ -243,7 +249,7 @@ def main(argv: Sequence[str] | None = None, *, env: str = GUARD_PID_ENV) -> int:
             if group_rss_mb(group) > memory_mb:
                 code = EXIT_MEMORY
                 break
-            if select.select([read_fd], [], [], _POLL_SECONDS)[0] and os.read(read_fd, 1) == b"":
+            if poller.poll(_POLL_SECONDS * 1000) and os.read(read_fd, 1) == b"":
                 code = 1
                 break
         else:
