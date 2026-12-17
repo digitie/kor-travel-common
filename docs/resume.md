@@ -1,3 +1,7 @@
+## 2026-12-18 — UI 1.5.0 · Python 1.7.0 제작본 고정
+
+#248(`ddee232`)의 [제작 기록](evidence/releases/ops-console-ui-1.5.0-catalog.md)과 카탈로그·Python 핀을 고정한다. 다음 한 작업은 이 PR 병합 뒤 네 태그와 Release 발행, 그다음 일곱 소비자 채택 PR이다.
+
 ## 2026-12-17 — [T-223](tasks/T-223-shared-settings-sections.md) 진행
 
 소유자 결정에 따라 관리 화면 설정 구역(공개 API 키·로그인 기록·비밀값), 브랜드 rail·계정·권한 표시, 메뉴 순서, 기준 역할을 UI 1.5.0·Python 1.7.0에 추가한다. 다음 한 작업은 2인 리뷰·병합 뒤 발행과 카탈로그 고정이며, 소비자 채택은 각 저장소 PR이다. [설계](architecture/shared-admin-settings.md)
