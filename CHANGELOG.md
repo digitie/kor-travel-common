@@ -1,3 +1,7 @@
+## Unreleased
+
+- Python `ops.outbox`: 범용 메시지 outbox(적재·채널별 전송 한도·수신자 공정성·lease·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.
