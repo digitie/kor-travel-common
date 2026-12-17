@@ -10,15 +10,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  # main 산출물은 제작 커밋별로 보관한다. 뒤따르는 문서 병합이 앞선 패키지 검증을 취소하지 않게 한다.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  # main·release push 결과는 commit별 release evidence다. 뒤따르는 push가 앞선 검증을 취소하지 않게 한다.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: true
 env:
   SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
+  # docs·tools는 secret-scan·check-versions와 병렬로 실행한다. 직렬 대기는 혼잡 시 큐를 한 번 더 거쳐
+  # 실행 시간을 늘렸다. 배포 후보 artifact를 만드는 packages만 두 검사 성공 뒤 실행한다.
   docs:
-    needs: [secret-scan, check-versions]
     name: docs
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -49,12 +50,18 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
+          cache: npm
       - name: MDX 검사 고정 의존 설치
         run: |
           npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
           npm ci --ignore-scripts --engine-strict
           npm run check:toolchain
           npm run test:toolchain
+      # Linux 정적 정책 검사. versions self-check는 check-versions, 비밀 전체 트리는 secret-scan job이 맡는다.
+      - name: 별칭·SPDX 검사
+        run: |
+          python -B -X utf8 tools/check_aliases.py packages/tokens/aliases
+          python -B -X utf8 tools/check_spdx.py
       - name: 문서·계획·회귀 검사
         run: |
           python -B -X utf8 tools/validate_document_links.py
@@ -63,15 +70,15 @@ jobs:
       - name: 운영 정보 전체 트리 검사
         run: python -B -X utf8 tools/check_prod_redaction.py --all
 
+  # Ubuntu에서 같은 검사는 docs·secret-scan·check-versions job이 수행하므로 tools는 Windows Tier 2만 맡는다.
   tools:
-    needs: [secret-scan, check-versions]
     name: tools (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [windows-2025]
     defaults:
       run:
         shell: bash
@@ -94,12 +101,36 @@ jobs:
           python -B -X utf8 tools/check_aliases.py packages/tokens/aliases
           python -B -X utf8 tools/check_versions.py --self-check
           python -B -X utf8 tools/check_spdx.py
-          python -B -X utf8 tools/scan_secrets.py --all
-          python -B -X utf8 tools/check_prod_redaction.py --all
+      # 전체 트리 비밀·운영 정보 검사는 Linux의 secret-scan·docs job이 PR마다 수행한다. 시간 대부분은
+      # vendor archive 재귀 해제다. --base도 정책의 archive member 예외 확인에서 세 archive를 한 번씩
+      # 해제하지만, --all은 예외 확인과 본 검사로 두 번 해제한다. Windows PR은 변경 파일(--base)만 검사하고,
+      # main·release push에서는 전체 트리(--all)를 유지한다.
+      - name: 비밀·운영 정보 검사(PR 변경 파일, push 전체 트리)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$EVENT_NAME" != pull_request ]]; then
+            python -B -X utf8 tools/scan_secrets.py --all
+            python -B -X utf8 tools/check_prod_redaction.py --all
+            exit 0
+          fi
+          test -n "$BASE_SHA"
+          # git diff --quiet은 추가·수정 파일이 없을 때 0을 반환한다(삭제만 있는 PR).
+          if git diff --quiet --no-ext-diff --no-renames --diff-filter=ACMT "$BASE_SHA" HEAD --; then
+            message='Windows 변경 파일 비밀·운영 정보 검사: NOT_RUN(추가·수정 파일 없음). 전체 트리는 Linux job 결과를 본다.'
+            printf '::notice::%s\n' "$message"
+            printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python -B -X utf8 tools/scan_secrets.py --base "$BASE_SHA"
+          python -B -X utf8 tools/check_prod_redaction.py --base "$BASE_SHA"
+          printf 'Windows 변경 파일 비밀·운영 정보 검사: base `%s`\n' "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: MDX 검사 Node.js 설치
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
+          cache: npm
       - name: MDX 검사 고정 의존 설치
         run: |
           npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"

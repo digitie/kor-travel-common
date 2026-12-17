@@ -1,5 +1,9 @@
 ## Unreleased
 
+### frontend guard — npm 캐시
+
+- 재사용 `frontend-consumer-guard.yml`이 중앙 검사 환경(`common/package-lock.json`)의 npm 내려받기를 `actions/setup-node` 캐시로 저장한다. 입력·출력·실패 조건은 같다. 호출 저장소의 Actions cache를 쓰고 post-job 캐시 단계가 생기며, 이 판 이후의 `common-ref`로 올린 소비자부터 적용된다.
+
 ### Python · UI — 운영 가림 규칙 보강
 
 - `redaction.json`에 PinVi·Geo가 따로 두던 규칙과 리뷰에서 찾은 누출 꼴을 옮겼다.

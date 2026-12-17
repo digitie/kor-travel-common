@@ -2,14 +2,39 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 name: python-package
 on:
+  # PR은 Python 패키지 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다(실행 안 함 = 통과 아님).
+  # 기본은 실행이며, 목록 밖의 새 경로는 실행 대상이다. main push는 항상 실행한다.
+  # 재포함 근거: tests/ops/test_ops_primitives.py가 packages/ui/src/ops-contract.schema.json을 읽는다.
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!*.md'
+      - '!packages/ui/**'
+      - 'packages/ui/src/ops-contract.schema.json'
+      - '!packages/tokens/**'
+      - '!packages/toast/**'
+      - '!tools/**'
+      - '!tests/**'
+      - '!vendor/**'
+      - '!package.json'
+      - '!package-lock.json'
+      - '!frontend-dependencies.json'
+      - '!frontend-artifacts.json'
+      - '!versions.json'
+      - '!consumers.pins.json'
+      - '.*'
+      - '.github/**'
   push:
     branches: [main]
+  # 경로 필터는 diff의 처음 300개 파일만 평가한다. 그보다 큰 PR은 PR branch에서 수동 실행한다.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: common-python-package-${{ github.ref }}
-  cancel-in-progress: true
+  # PR은 같은 PR의 이전 실행을 취소한다. push는 commit별 group이라 대기 중 교체도 일어나지 않는다.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   recovery:
     runs-on: ubuntu-24.04
