@@ -127,8 +127,10 @@ def parse_config(data: dict) -> Config:
         if key in ids:
             if key == "task" and not ids[key]:
                 raise ConfigError("ids.task는 비울 수 없다")
+            if ids[key] and re.search(r"(?<![\\\[])\^|(?<!\\)\$|\\[AZ]|\(\?[aiLmsux]", ids[key]):
+                raise ConfigError(f"{label}: 앵커(^ $ \\A \\Z)·인라인 플래그를 쓰지 않는다")
             try:
-                if ids[key] and re.compile(ids[key]).groups:
+                if ids[key] and re.compile(r"[*`]*\b(" + ids[key] + r")\b").groups != 1:
                     raise ConfigError(f"{label}: 캡처 그룹 대신 (?:...)를 쓴다")
             except re.error as error:
                 raise ConfigError(f"{label}: 정규식 오류 {error}") from None
@@ -144,6 +146,10 @@ def parse_config(data: dict) -> Config:
                 template.format(**{name: "" for name in fields})
             except (KeyError, IndexError, ValueError) as error:
                 raise ConfigError(f"archive 문구 템플릿 오류: {error!r}") from None
+    stems = [PurePosixPath(path).stem for path in ledger.get("watched", []) if isinstance(path, str)]
+    for stem in stems:
+        if any(other != stem and other.startswith(stem + "-") for other in stems):
+            raise ConfigError(f"ledger.watched: archive 분리본 이름이 겹친다({stem}-*)")
     if ledger.get("done_min_chars", 0) < 0 or archive.get("max_bytes", 0) < 0:
         raise ConfigError("done_min_chars·max_bytes는 0 이상")
     return replace(
@@ -166,9 +172,27 @@ def parse_config(data: dict) -> Config:
     )
 
 
+def has_link(root: Path, relative: str) -> bool:
+    current = root
+    for part in relative.split("/"):
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def config_from_text(text: str, label: str) -> Config:
+    try:
+        return parse_config(tomllib.loads(text))
+    except tomllib.TOMLDecodeError as error:
+        raise ConfigError(f"{label}: TOML을 읽지 못했다 ({error})") from None
+
+
 def load_config(root: Path, path: str | None) -> Config:
     relative = _relative(path or DEFAULT_CONFIG, "--config")
     source = root / relative
+    if has_link(root, relative):
+        raise ConfigError(f"{relative}: 심볼릭 링크 경로 금지")
     if not source.is_file():
         if path is not None:
             raise ConfigError(f"설정 파일이 없다: {relative}")
@@ -289,6 +313,11 @@ def git(root: Path, *args: str) -> str:
     return result.stdout.decode("utf-8", "replace")
 
 
+def blob_mode(root: Path, ref: str, path: str) -> str | None:
+    listing = git(root, "ls-tree", "-z", ref, "--", path).split("\0")[0]
+    return listing.split(" ", 1)[0] if listing else None
+
+
 def file_at(root: Path, ref: str, path: str) -> str:
     result = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{ref}:{path}"],
                             capture_output=True)
@@ -297,11 +326,13 @@ def file_at(root: Path, ref: str, path: str) -> str:
 
 def head_file(root: Path, path: str) -> str:
     target = root / path
+    if has_link(root, path):
+        raise LedgerError(f"{path}: 원장은 심볼릭 링크일 수 없다")
     return target.read_text(encoding="utf-8") if target.is_file() else ""
 
 
 def added_lines(root: Path, base: str, path: str) -> list[str]:
-    lines = git(root, "diff", "--no-renames", f"{base}...HEAD", "--", path).splitlines()
+    lines = git(root, "diff", "--no-renames", base, "HEAD", "--", path).splitlines()
     return [line[1:] for line in lines if line.startswith("+") and not line.startswith("+++")]
 
 
@@ -325,11 +356,18 @@ def cmd_lint(root: Path, config: Config) -> list[str]:
     problems: list[str] = []
     paths = [config.active, config.done, *config.watched]
     for path in dict.fromkeys(paths):
+        if not (root / path).is_file() or has_link(root, path):
+            problems.append(f"{path}: 원장 파일이 없거나 링크다")
+            continue
         try:
             items = parser.checkboxes(head_file(root, path), source=path)
         except MalformedCheckboxError as error:
             problems.append(str(error))
             continue
+        ids = sum(1 for item in items if item.task_id)
+        print(f"{path}: 체크박스 {len(items)}개, task ID {ids}개")
+        if path == config.active and items and not ids:
+            problems.append(f"{path}: 체크박스는 있는데 ids.task와 맞는 ID가 하나도 없다 — 정규식을 확인한다")
         if path == config.active:
             bad = sorted({f"[{item.state}] {item.task_id}" for item in items
                           if item.task_id and item.state not in config.active_markers})
@@ -367,10 +405,24 @@ def _archive_paths(root: Path, config: Config, base: str, ledger: str) -> list[s
     return sorted(paths)
 
 
-def cmd_deletions(root: Path, config: Config, base: str) -> list[str]:
-    """base에 있던 항목이 HEAD에서 근거 없이 사라졌는가."""
+def cmd_deletions(root: Path, config: Config, base: str, config_path: str | None = None) -> list[str]:
+    """merge-base(base, HEAD)에 있던 항목이 HEAD에서 근거 없이 사라졌는가."""
+    base = git(root, "merge-base", base, "HEAD").strip()
+    relative = _relative(config_path or DEFAULT_CONFIG, "--config")
+    if blob_mode(root, base, relative) in ("100644", "100755"):
+        # PR이 자기 규칙을 느슨하게 고쳐 통과하지 못하게 기준 시점 설정을 쓴다.
+        config = config_from_text(file_at(root, base, relative), f"{base[:12]}:{relative}")
     parser = Parser(config)
     failures: list[str] = []
+    for path in dict.fromkeys([config.active, config.done, *config.watched]):
+        for ref in (base, "HEAD"):
+            mode = blob_mode(root, ref, path)
+            if mode is not None and mode not in ("100644", "100755"):
+                failures.append(f"{ref if ref == 'HEAD' else ref[:12]}:{path}: 원장은 일반 파일이어야 한다")
+        if blob_mode(root, base, path) is not None and blob_mode(root, "HEAD", path) is None:
+            failures.append(f"{path}: 원장 파일을 지웠다")
+    if failures:
+        return failures
     # 규칙 1: 활성 원장에서 사라진 task → 완료 원장의 실질 `[x]` 엔트리
     base_tasks = {item.task_id for item in parser.checkboxes(
         file_at(root, base, config.active), source=f"{base}:{config.active}") if item.task_id}
@@ -379,9 +431,11 @@ def cmd_deletions(root: Path, config: Config, base: str) -> list[str]:
     removed = base_tasks - head_tasks
     if removed:
         done = _added_done_entries(root, parser, base, config.done)
+        live_done = {item.task_id for item in parser.checkboxes(head_file(root, config.done), source=config.done)
+                     if item.task_id and item.state == "x"}
         for task in sorted(removed):
             entry = done.get(task)
-            if entry is None:
+            if entry is None or task not in live_done:
                 failures.append(f"{config.active}: {task} 체크박스가 삭제됐는데 {config.done}에 "
                                 "`[x]` 이관 엔트리가 없다")
             elif len(entry.replace(task, "")) < config.done_min_chars:
@@ -563,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
             problems = cmd_lint(root, config)
         elif args.command == "deletions":
             base = resolve_base(root, args.base or ["origin/main"])
-            problems = cmd_deletions(root, config, base)
+            problems = cmd_deletions(root, config, base, args.config)
         else:
             if not config.archive_ledger:
                 raise ConfigError("archive.ledger(또는 ledger.watched)가 필요하다")

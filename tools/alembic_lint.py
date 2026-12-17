@@ -46,6 +46,7 @@ class Config:
     scan: tuple[str, ...] = ()
     suffixes: tuple[str, ...] = (".py", ".sh")
     path_dirs: tuple[str, ...] = ("versions",)
+    require_path_literals: bool = False
 
 
 def _relative(value: object, label: str) -> str:
@@ -58,7 +59,7 @@ def _relative(value: object, label: str) -> str:
 
 def parse_config(data: dict) -> Config:
     spec = {"version": int, "alembic_root": str, "versions": list, "width": int, "single_head": bool,
-            "scan": list, "suffixes": list, "path_dirs": list}
+            "scan": list, "suffixes": list, "path_dirs": list, "require_path_literals": bool}
     unknown = sorted(set(data) - set(spec))
     if unknown:
         raise ConfigError(f"알 수 없는 키 {unknown}")
@@ -89,6 +90,7 @@ def parse_config(data: dict) -> Config:
         scan=tuple(_relative(v, "scan") for v in data.get("scan", [])),
         suffixes=suffixes,
         path_dirs=path_dirs,
+        require_path_literals=data.get("require_path_literals", False),
     )
 
 
@@ -121,10 +123,19 @@ def _literal(node: ast.AST) -> object:
     return _UNSET
 
 
+_NAMES = ("revision", "down_revision")
+
+
 def read_declarations(text: str) -> dict[str, object]:
-    """모듈 최상위의 `revision`·`down_revision` 대입(주석 대입 포함)."""
+    """모듈 최상위의 `revision`·`down_revision` 단일 대입(주석 대입 포함).
+
+    두 번 이상 대입하거나, 증강 대입·조건문 안 대입처럼 정적으로 한 값이 정해지지 않으면
+    그 이름은 _UNSET(읽지 못함)이다.
+    """
+    tree = ast.parse(text)
     found: dict[str, object] = {}
-    for node in ast.parse(text).body:
+    top_level: set[int] = set()
+    for node in tree.body:
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -132,8 +143,13 @@ def read_declarations(text: str) -> dict[str, object]:
         else:
             continue
         for target in targets:
-            if isinstance(target, ast.Name) and target.id in ("revision", "down_revision"):
-                found[target.id] = _literal(value)
+            if isinstance(target, ast.Name) and target.id in _NAMES:
+                top_level.add(id(target))
+                found[target.id] = _UNSET if target.id in found else _literal(value)
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Name) and node.id in _NAMES and isinstance(node.ctx, ast.Store)
+                and id(node) not in top_level):
+            found[node.id] = _UNSET
     return found
 
 
@@ -201,18 +217,22 @@ def check_path_literals(root: Path, config: Config) -> tuple[int, list[str]]:
     )
     checked = 0
     missing: dict[str, list[str]] = {}
+    unreadable: list[str] = []
     for scan in config.scan:
         base = root / scan
         if not base.exists():
+            unreadable.append(f"{scan}: scan 경로가 없다")
             continue
         files = [base] if base.is_file() else sorted(
             p for p in base.rglob("*") if p.is_file() and p.suffix in config.suffixes)
         for path in files:
-            if any(part in (".git", "node_modules", "__pycache__", ".venv") for part in path.parts):
+            if any(part in (".git", "node_modules", "__pycache__", ".venv")
+                   for part in path.relative_to(root).parts):
                 continue
             try:
                 collapsed = re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
             except UnicodeDecodeError:
+                unreadable.append(f"{path.relative_to(root).as_posix()}: UTF-8이 아니라 경로 리터럴을 볼 수 없다")
                 continue
             for pattern in patterns:
                 for directory, name in pattern.findall(collapsed):
@@ -222,8 +242,9 @@ def check_path_literals(root: Path, config: Config) -> tuple[int, list[str]]:
                     if not (root / config.alembic_root / directory / name).is_file():
                         missing.setdefault(path.relative_to(root).as_posix(), []).append(
                             f"{config.alembic_root}/{directory}/{name}")
-    problems = [f"{source}: 존재하지 않는 alembic 파일을 가리킨다: {', '.join(sorted(set(names)))}"
-                for source, names in sorted(missing.items())]
+    problems = unreadable + [
+        f"{source}: 존재하지 않는 alembic 파일을 가리킨다: {', '.join(sorted(set(names)))}"
+        for source, names in sorted(missing.items())]
     return checked, problems
 
 
@@ -247,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = check_revisions(root, config)
     checked, literal_problems = check_path_literals(root, config)
     problems += literal_problems
-    if args.require_path_literals and config.scan and not checked:
+    if (args.require_path_literals or config.require_path_literals) and config.scan and not checked:
         problems.append("경로 리터럴을 하나도 찾지 못했다 — 표기가 바뀌었다면 설정을 고친다")
     for problem in problems:
         print(problem, file=sys.stderr)

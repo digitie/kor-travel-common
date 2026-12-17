@@ -72,7 +72,9 @@ class ParserTests(unittest.TestCase):
         bad = [{"version": 2}, {"version": 1, "ids": {"task": "(T)-\\d"}},
                {"version": 1, "ledger": {"active": "../x.md"}},
                {"version": 1, "ledger": {"active_markers": ["?"]}},
-               {"version": 1, "archive": {"stub": "{nope}"}}, {"version": 1, "extra": 1}]
+               {"version": 1, "archive": {"stub": "{nope}"}}, {"version": 1, "extra": 1},
+               {"version": 1, "ids": {"task": "^T-[A-Z]+$"}}, {"version": 1, "ids": {"task": "(?i)t-x"}},
+               {"version": 1, "ledger": {"watched": ["docs/acc.md", "docs/acc-x.md"]}}]
         for data in bad:
             with self.subTest(data=data), self.assertRaises(task_ledger.ConfigError):
                 task_ledger.parse_config(data)
@@ -174,6 +176,49 @@ class LedgerRepo(unittest.TestCase):
         result = self.run_tool("archive", "T-ONE — 하나", "--to", "x.md")
         self.assertEqual(result.returncode, 1)
         self.assertIn("fence", result.stderr)
+
+    def test_stale_pr_compares_against_merge_base(self):
+        self.git("checkout", "-q", "main")
+        self.write("docs/tasks.md", "# 할 일\n\n- [ ] T-ALPHA — 첫 작업\n- [~] T-BETA — 둘째 작업\n- [ ] T-NEW — 새것\n")
+        self.commit()
+        self.git("checkout", "-q", "pr")
+        self.write("src.py", "x = 1\n")
+        self.commit()
+        result = self.run_tool("deletions", "--base", "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_base_config_is_used_for_deletions(self):
+        self.write("docs/task-ledger.toml", CONFIG.replace('watched = ["docs/tasks-acceptance.md"]', "watched = []"))
+        self.write("docs/tasks-acceptance.md", ACCEPTANCE.replace("- [ ] B1 기준\n", ""))
+        self.commit()
+        self.assertIn("B1", self.run_tool("deletions", "--base", "main").stderr)
+
+    def test_ledger_symlink_is_rejected(self):
+        target = self.root / "docs/copy.md"
+        target.write_text(ACCEPTANCE, encoding="utf-8")
+        (self.root / "docs/tasks-acceptance.md").unlink()
+        try:
+            (self.root / "docs/tasks-acceptance.md").symlink_to("copy.md")
+        except OSError:
+            self.skipTest("심볼릭 링크를 만들 수 없음")
+        self.git("-c", "core.symlinks=true", "add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c")
+        self.assertIn("일반 파일", self.run_tool("deletions", "--base", "main").stderr)
+        self.assertEqual(self.run_tool("lint").returncode, 1)
+
+    def test_fenced_done_entry_is_not_evidence(self):
+        self.write("docs/tasks.md", "# 할 일\n\n- [~] T-BETA — 둘째 작업\n")
+        self.write("docs/tasks-done.md", "# 완료\n\n```\n- [x] T-ALPHA — 배포와 검증을 모두 마쳤다\n```\n")
+        self.commit()
+        self.assertIn("T-ALPHA", self.run_tool("deletions", "--base", "main").stderr)
+
+    def test_lint_reports_counts_and_unmatched_ids(self):
+        result = self.run_tool("lint")
+        self.assertIn("task ID 2개", result.stdout)
+        self.write("docs/task-ledger.toml", CONFIG + '\n[ids]\ntask = "ZZZ-[0-9]+"\n')
+        result = self.run_tool("lint")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("ID가 하나도 없다", result.stderr)
 
     def test_report(self):
         result = self.run_tool("report")

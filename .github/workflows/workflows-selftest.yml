@@ -111,6 +111,8 @@ jobs:
       common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       manifest: tests/fixtures/vendored/kor-travel-common.vendored.json
 
+  # 배선 확인 전용: fixture가 base에 없으면 deletions는 비교할 것이 없어 통과한다.
+  # 판정 로직은 tests/test_task_ledger.py가 임시 Git 저장소로 검증한다.
   task-ledger-fixture:
     uses: ./.github/workflows/task-ledger-check.yml
     with:

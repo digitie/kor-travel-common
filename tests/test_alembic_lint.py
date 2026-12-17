@@ -28,6 +28,7 @@ class AlembicLintTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.write("alembic/versions/__init__.py", "")
+        self.write("src/__init__.py", "")
         self.write("alembic/versions/0001_init.py", migration("0001_init", None))
         self.write("alembic/versions/0002_next.py", migration("0002_next", "0001_init"))
         self.write("alembic-lint.toml", 'version = 1\nsingle_head = true\nscan = ["src"]\n'
@@ -57,6 +58,10 @@ class AlembicLintTests(unittest.TestCase):
             "0003_c.py": (migration("0003_c", "0001_init"), "head가 2개"),
             "0003_d.py": ("revision = make()\ndown_revision = None\n", "읽지 못했다"),
             "0003_e.py": ('revision = "0003_e"\n', "down_revision"),
+            "0003_f.py": ('revision = "0003_f"\nrevision += "x" * 40\ndown_revision = "0002_next"\n', "읽지 못했다"),
+            "0003_g.py": ('revision = "0003_g"\nif True:\n    revision = "y" * 40\ndown_revision = "0002_next"\n',
+                          "읽지 못했다"),
+            "0003_h.py": ('revision = "0003_h"\nrevision = "0003_i"\ndown_revision = "0002_next"\n', "읽지 못했다"),
         }
         for name, (text, needle) in cases.items():
             with self.subTest(name=name):
@@ -85,6 +90,15 @@ class AlembicLintTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("0000_moved.py", result.stderr)
         self.assertIn("baseline/schema.sql", result.stderr)
+
+    def test_missing_scan_and_undecodable_files_fail(self):
+        self.write("alembic-lint.toml", 'version = 1\nscan = ["srcc"]\n')
+        self.assertIn("scan 경로가 없다", self.run_tool().stderr)
+        self.write("alembic-lint.toml", 'version = 1\nscan = ["src"]\n')
+        path = self.root / "src/y.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'\xff\nP = "alembic/versions/0000_moved.py"\n')
+        self.assertIn("UTF-8", self.run_tool().stderr)
 
     def test_require_path_literals_when_none_found(self):
         self.write("src/none.py", "x = 1\n")
@@ -135,6 +149,18 @@ class JournalUpdateTests(unittest.TestCase):
         self.write("docs/journal.d/a.md", "## 기록\n")
         self.git("add", "docs/journal.d/a.md")
         self.assertEqual(self.run_tool("--staged").returncode, 0)
+
+    def test_rename_or_blank_line_is_not_a_record(self):
+        self.write("docs/journal.d/old.md", "## 옛 기록\n")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c")
+        self.git("mv", "docs/journal.d/old.md", "docs/journal.d/new.md")
+        self.write("src/a.py", "x = 1\n")
+        self.git("add", "-A")
+        self.assertEqual(self.run_tool("--staged").returncode, 1)
+        self.write("docs/journal.d/blank.md", "\n\n")
+        self.git("add", "-A")
+        self.assertEqual(self.run_tool("--staged").returncode, 1)
 
     def test_base_mode_and_custom_watch(self):
         self.git("checkout", "-q", "-b", "pr")

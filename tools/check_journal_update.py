@@ -8,8 +8,8 @@
     python tools/check_journal_update.py --root <repo> --base <sha>      # PR diff
 
 감시 경로(`--watch`, fnmatch glob, 여러 번)와 조각 디렉터리(`--fragment-dir`)는 인자로 받는다.
-조각은 그 디렉터리 바로 아래의 `README.md`가 아닌 `*.md` 중 추가 줄이 있는 것만 인정한다
-(이름만 스테이징하고 내용을 비운 경우는 기록이 아니다). `BYPASS=1`은 일회성 우회다.
+조각은 그 디렉터리 바로 아래에 새로 만든(`A`) `README.md`가 아닌 `*.md` 중 공백이 아닌 줄이
+있는 것만 인정한다(기존 조각 이름 변경·빈 줄 추가는 기록이 아니다). `BYPASS=1`은 일회성 우회다.
 """
 
 from __future__ import annotations
@@ -58,12 +58,15 @@ def main(argv: list[str] | None = None) -> int:
     watch = tuple(args.watch or DEFAULT_WATCH)
     span = ["--cached"] if args.staged else [git(root, "merge-base", args.base, "HEAD").strip(), "HEAD"]
     paths = [p for p in git(root, "diff", *span, "--name-only", "-z", "--diff-filter=ACMR").split("\0") if p]
-    numstat = git(root, "diff", *span, "--numstat", "-z", "--no-renames", "--", directory)
+    created = [p for p in git(root, "diff", *span, "--name-only", "-z", "-M", "--diff-filter=A",
+                              "--", directory).split("\0") if p and is_fragment(p, directory)]
     recorded = False
-    for record in numstat.split("\0"):
-        fields = record.split("\t")
-        if len(fields) == 3 and fields[0].isdigit() and int(fields[0]) > 0 and is_fragment(fields[2], directory):
+    for path in created:  # 새로 만든 조각에 공백이 아닌 줄이 있어야 기록이다(이름 변경·빈 줄 추가 제외)
+        patch = git(root, "diff", *span, "-U0", "--no-renames", "--", path)
+        if any(line.startswith("+") and not line.startswith("+++") and line[1:].strip()
+               for line in patch.splitlines()):
             recorded = True
+            break
     watched = [p for p in paths if any(fnmatch.fnmatchcase(p, glob) for glob in watch)]
     if recorded or not watched:
         return 0

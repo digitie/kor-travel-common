@@ -81,5 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           extra=()
-          [[ "$REQUIRE" == "true" ]] && extra+=(--require-path-literals)
+          if [[ "$REQUIRE" == "true" ]]; then
+            extra+=(--require-path-literals)
+          fi
           python -B -X utf8 .kor-travel-common/tools/alembic_lint.py --root "$GITHUB_WORKSPACE" --config "$CONFIG" "${extra[@]}"

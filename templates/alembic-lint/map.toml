@@ -9,3 +9,4 @@ width = 32
 scan = ["src", "tests", "scripts", "packages", "alembic", "docker", ".github"]
 suffixes = [".py", ".sh"]
 path_dirs = ["versions", "legacy_versions", "retired_versions/0200-0236", "baseline"]
+require_path_literals = true  # 원본 시험의 `assert checked`
