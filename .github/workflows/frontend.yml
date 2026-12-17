@@ -2,7 +2,23 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 name: common frontend
 on:
+  # PR은 프런트 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다(실행 안 함 = 통과 아님).
+  # 기본은 실행이며, 제외 경로도 아래 재포함 경로가 하나라도 바뀌면 실행한다. main push는 항상 실행한다.
+  # 재포함 근거: sync_frontend_policy.mjs가 docs/standards/frontend-libraries.md를 검사하고,
+  # UI ops 시험·생성기가 packages/py/.../ops/redaction.json과 tests/ops/*_vectors.json을 읽는다.
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/standards/**'
+      - '!*.md'
+      - '!packages/py/**'
+      - 'packages/py/kor-travel-common/src/kortravelcommon/ops/**'
+      - 'packages/py/kor-travel-common/tests/ops/**'
+      - '!tools/*.py'
+      - '!tests/*.py'
+      - '.*'
+      - '.github/**'
   push:
     branches: [main]
 permissions:

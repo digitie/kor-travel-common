@@ -242,22 +242,25 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 
 ## 9. common 자체 CI
 
-현행 구현: [docs.yml](../../.github/workflows/docs.yml)의 docs·tools(두 OS)·secret-scan·check-versions. checkout/setup-python은 공식 release commit SHA로 고정하고 권한·동시 실행·timeout·명시 source 확인을 적용했다. 실제 CI gate 결과는 [T-009 evidence](../tasks/T-009-ci-hardening.md#evidence)에 기록한다.
+현행 구현: [docs.yml](../../.github/workflows/docs.yml)의 docs·tools(Windows)·secret-scan·check-versions·packages. checkout/setup-python은 공식 release commit SHA로 고정하고 권한·동시 실행·timeout·명시 source 확인을 적용했다. 실제 CI gate 결과는 [T-009 evidence](../tasks/T-009-ci-hardening.md#evidence)에 기록한다.
 
 | job | 트리거 | 내용 | 러너 | task |
 |---|---|---|---|---|
-| `docs` | PR, push `main`·`codex/release-*` | `validate_document_links.py` → `validate_plan.py` → `unittest discover -s tests -p "test_*.py"` → `git diff --check` → redaction 전체 트리(CI-40) | ubuntu-24.04 | T-002·T-009 |
-| `tools` | PR, push `main`·`codex/release-*` | validator·unittest·check_versions 자체 검사·SPDX·secret/redaction(토큰 도구는 T-103 구현 후) | ubuntu-24.04 + windows-2025 매트릭스(D-03) | T-009 |
+| `docs` | PR, push `main`·`codex/release-*` | `git diff --check` → Node 도구 검사 → 별칭·SPDX → `validate_document_links.py` → `validate_plan.py` → `unittest discover -s tests -p "test_*.py"` → redaction 전체 트리(CI-40) | ubuntu-24.04 | T-002·T-009 |
+| `tools` | PR, push `main`·`codex/release-*` | Windows Tier 2(D-03): 별칭·check_versions 자체 검사·SPDX → secret/redaction(PR은 `--base` 변경 파일, push는 `--all`) → Node 도구 검사 → validator·unittest. 같은 Linux 검사는 `docs`·`secret-scan`·`check-versions`가 맡는다 | windows-2025 | T-009 |
 | `workflows-selftest` | PR(`.github/**`) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
 | `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.0.1` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
-| `python-package` | PR, push `main`·`codex/release-*` | `uv build` → wheel 설치 → import 스모크 → starlette 0.4x/1.6 매트릭스 | ubuntu-24.04 | T-302 |
+| `python-package` | PR(경로 필터), push `main`·`codex/release-*` | `uv build` → wheel 설치 → import 스모크 → starlette 0.4x/1.6 매트릭스 | ubuntu-24.04 | T-302 |
+| `common frontend` | PR(경로 필터), push `main` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
 | `consumer-smoke` | `workflow_dispatch`; 주간은 T-010a 검증 뒤 활성화 | `consumers.pins.json`(role·url·revision, ktdm runtime pin 형식) 패키지별 승인 소비자의 pinned SHA 체크아웃 → tarball 설치 → type-check + `next build` | ubuntu-24.04 | 실행기 T-010, 외부 dispatch T-010a |
 | `secret-scan` | PR, push `main`·`codex/release-*` | CI-42 패턴 | ubuntu-24.04 | T-009 |
 | `check-versions` | PR, push `main`·`codex/release-*` | `tools/check_versions.py` report 모드(`FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 `::error::`); workflow 입력 repo·lockfiles는 별도 fail-close | ubuntu-24.04 | T-005·T-009 |
 
 **릴리스 후보에도 필요한 실행 경로(ADR-014)**: `docs`·`tools`·`secret-scan`·`check-versions` 및 존재하는 `packages`·`python-package`는 PR 외에 `main`과 `codex/release-*` push에서도 실행한다. release push에서는 path filter나 PR 전용 조건으로 필수 job을 생략하지 않고 `github.sha`의 실제 merge commit을 checkout한다. run의 head SHA와 build/artifact source SHA가 릴리스 evidence의 `RELEASE_SHA`와 같아야 한다. PR head 성공은 다른 merge SHA의 실행으로 세지 않는다. 아래 구현 task가 이를 적용하고, 후보 보존 전에 실행 경로를 확인해야 과거 후보에서 분기한 release branch에서도 사용할 수 있다. 현재 packages/python-package의 미구현은 NOT_RUN이며 해당 발행을 차단한다. T-009의 기반 job은 실제 PR·release push run으로 검증한다.
 
-- T-009: docs·tools(두 OS)·secret-scan·check-versions의 push 실행과 SHA evidence.
+**PR 경로 필터**: `python-package`·`common frontend` 워크플로는 PR에서 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다. 필터는 각 워크플로의 `on.pull_request.paths`가 정본이며 기본은 실행이다(`'**'` 뒤 제외, 교차 입력은 재포함). 실행하지 않은 워크플로는 통과가 아니라 `NOT_RUN(경로 무관)`이며, PR에 check가 나타나지 않는다. `docs.yml`과 main push에는 경로 필터를 두지 않는다. 필터 밖 파일이 해당 결과에 영향을 주게 되면 같은 PR에서 재포함 경로를 추가한다.
+
+- T-009: docs·tools·secret-scan·check-versions의 push 실행과 SHA evidence.
 - T-101: 같은 push에서 tokens/UI `packages` 검증과 artifact source 기록(T-201에서 UI 추가).
 - T-302: 같은 push에서 Python 지원/extras 매트릭스·wheel 검증과 artifact source 기록.
 
