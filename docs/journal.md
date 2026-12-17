@@ -1,3 +1,6 @@
+## 2026-12-17 — 공용 설정 구역·메뉴·역할(T-223)
+
+별도 worktree `claude/shared-settings-sections`에서 WSL Node 26.13.1·npm 12.0.1과 uv 0.11.21로 빌드·시험했다. Windows 경로로 만든 worktree라 WSL git은 쓸 수 없어 git 명령은 Git Bash에서 실행했다. tokens·toast는 내장 정책 파일 때문에 1.5.0으로 함께 올렸다. 브랜드 rail 대비는 OKLCH→sRGB 변환과 색역 보정 스크립트로 계산했고 브라우저 실측은 소비자 e2e 몫이다.
 ## 2026-12-17 — 공통 CI 직렬 대기·중복 검사 축소
 
 [PR #247](https://github.com/digitie/kor-travel-common/pull/247) 전 측정(GitHub API, 최근 성공 run): docs 중앙값 약 11분·최대 42분, python-package 3–4분·최대 36분, common frontend 2–3분·최대 27분. 최대값은 job queue 1,400–2,000초(계정 동시 실행 한도)였다. docs의 실행 critical path는 secret-scan(60–110초) → `tools (windows-2025)`(7–11분)이고, 전체 트리 비밀·운영 정보 검사의 시간 대부분은 vendor lightningcss tgz 재귀 해제다(텍스트 정규식 합계 약 9초). 조치: docs·tools의 needs 제거(`bd308c4`의 조기 실패 순서는 runner 비용 절감 목적이며 `pull_request`에는 secret이 없어 보안 경계가 아니다. 배포 후보 artifact를 만드는 packages는 needs 유지), Linux 중복인 `tools (ubuntu-24.04)`를 docs로 합침, Windows PR 비밀 검사 `--base`, npm 캐시, python-package·common frontend의 PR 경로 필터. 원격 ruleset은 `[]`, main protection은 없음(2026-12-17 조회)이므로 필수 check 변경은 `NOT_RUN(ruleset 없음, 문서만 갱신)`이다. `python-package.yml`의 `codex/release-*` push 트리거 부재는 기존 차이로 §9에 `NOT_RUN`을 명시했다. 리뷰 중 조정 요청으로 PR 전용 취소(push는 commit별 group)와 재사용 `frontend-consumer-guard`의 npm 캐시(소비자 호출당 준비 약 57초)를 더했다. 리뷰는 [공통 CI 속도 개선](reviews/adversarial/2026-12-17-ci-speed.md).

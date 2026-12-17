@@ -176,7 +176,7 @@ class UpdateTests(unittest.TestCase):
     def test_chart_upgrade_and_unchanged_reapplication(self):
         for previous, target in (
             ("1.0.0", "1.2.0"), ("1.1.0", "1.2.0"), ("1.2.0", "1.3.0"),
-            ("1.3.0", "1.3.1"), ("1.3.1", "1.4.0"),
+            ("1.3.0", "1.3.1"), ("1.3.1", "1.4.0"), ("1.4.0", "1.5.0"),
         ):
             with self.subTest(previous=previous):
                 self.build(target=target, change=self.chart_peers, previous=previous,
@@ -200,7 +200,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(contents(self.consumer), applied)
 
     def test_hoisted_ui_cannot_import_workspace_only_chart_peers(self):
-        for target in ("1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0"):
+        for target in ("1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0", "1.5.0"):
             with self.subTest(target=target):
                 self.build("apps/chart", target=target, change=self.chart_peers)
                 args = ("--workspace", "apps/chart")
@@ -255,7 +255,7 @@ class UpdateTests(unittest.TestCase):
         # 이전 tar·lock과 새 tar가 모두 같은 잘못된 버전이어도 거부한다.
         for previous, target in (
             ("1.1.0", "1.2.0"), ("1.2.0", "1.2.0"),
-            ("1.3.0", "1.3.1"), ("1.3.1", "1.4.0"), ("1.3.1", "1.3.1"),
+            ("1.3.0", "1.3.1"), ("1.3.1", "1.4.0"), ("1.4.0", "1.5.0"), ("1.3.1", "1.3.1"),
         ):
             with self.subTest(previous=previous, target=target):
                 self.build(target=target, previous=previous, previous_change=wrong_version, change=wrong_version)
@@ -518,7 +518,7 @@ class UpdateTests(unittest.TestCase):
     def test_shared_ui_rejects_shadowed_chart_peers_even_on_rerun(self):
         args = ("--workspace", "apps/web", "--shared-workspace", "apps/chart")
         for target, section in (
-            ("1.1.0", "dependencies"), ("1.2.0", "devDependencies"), ("1.3.1", "dependencies"), ("1.4.0", "dependencies"),
+            ("1.1.0", "dependencies"), ("1.2.0", "devDependencies"), ("1.3.1", "dependencies"), ("1.4.0", "dependencies"), ("1.5.0", "dependencies"),
         ):
             with self.subTest(target=target, section=section):
                 modules = self.shared_chart_app(target, section)
