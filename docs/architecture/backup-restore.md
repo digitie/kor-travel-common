@@ -208,14 +208,14 @@ non-blocking: `PG_MAJOR_UPGRADE`, `TOC_TOOL_CHANGED`, `SCHEMA_REVISION_DIFFERS`(
 
 - PostgreSQL 18에서 `ALTER DATABASE … RENAME`과 `ALLOW_CONNECTIONS`는 transaction 안에서 실행된다(`SET TABLESPACE`·`CREATE`·`DROP DATABASE`만 불가). rename은 대상에 다른 세션이 있으면 실패하고, 엔진 자신은 maintenance DB(`postgres`)에 연결한다. 그래서 두 rename은 원자적이다.
 - `ALLOW_CONNECTIONS false`는 superuser를 포함해 새 연결을 막는다. 기존 세션은 옛 OID에 묶여 있으므로 종료해야 한다. `pg_signal_backend`만으로는 superuser 세션을 끝낼 수 없어 실행자는 superuser여야 한다.
-- smoke는 writer를 다시 켜기 전에 돌지만 `drain()`이 모르는 클라이언트(pooler·Dagster·cron)는 연결할 수 있다. 그래서 commit 직후와 되돌림 직전에 새 OID의 `pg_stat_database`(`tup_inserted`·`tup_updated`·`tup_deleted`)와 엔진 표시가 없는 backend(`pg_stat_activity`)를 비교한다. 변화가 있으면 자동으로 되돌리지 않고 `failed_latched`로 두고 경보한다(쓰기를 staging 쪽에 버리지 않는다). 수동 되돌림(§5.4)은 교체 뒤 쓰기를 이전 DB 쪽에 두고 떠나므로 문구와 UI가 이를 경고한다.
+- smoke는 writer를 다시 켜기 전에 돌지만 `drain()`이 모르는 클라이언트(pooler·Dagster·cron)는 연결할 수 있다. 그래서 commit 직후와 되돌림 직전에 새 OID의 `pg_stat_database`(`tup_inserted`·`tup_updated`·`tup_deleted`)와 엔진 표시가 없는 backend(`pg_stat_activity`)를 비교한다. 통계는 읽기 전 `pg_stat_clear_snapshot()`으로 새로 읽고, 통계 반영이 늦을 수 있으므로 commit 뒤 새 DB에서 한 번이라도 본 엔진 표시 없는 세션은 쓰기로 간주한다. 변화가 있으면 자동으로 되돌리지 않고 `failed_latched`로 두고 경보한다(쓰기를 staging 쪽에 버리지 않는다). 수동 되돌림(§5.4)은 교체 뒤 쓰기를 이전 DB 쪽에 두고 떠나므로 문구와 UI가 이를 경고한다.
 - 각 단계 전후로 실행 기록(§5.6)을 갱신하고 `on_phase(PhaseEvent)` callback을 부른다.
 
 ### 5.4 hook과 되돌림
 
 `RestoreHooks`는 `drain()`, `undrain()`, `validate(database)`, `smoke(database)`, `schema_revision(database)`를 가진다. 각 hook은 `HookResult(ok, code)`를 돌려주고 시간 상한을 가진다. 기본 구현은 DB만 보는 `psql` 확인이고 앱 명령은 선택이다. Manager는 앱 명령을 `drain()`으로 멈춘 컨테이너에 `docker exec`하지 않고, writer를 끈 환경 변수로 띄우는 일회성 컨테이너(`docker compose run --rm --no-deps <svc> <cmd>`, 종료 코드 0 = 통과, 시간 초과 = 실패)로 실행한다. 소비자별 hook 실행 위치는 채택 PR이 정한다. 앱 API 컨테이너가 `drain()`으로 멈추므로 진행 표시는 실행자(Manager)를 polling한다.
 
-- 자동 되돌림: `verifying` 실패 → 두 DB 연결 차단·세션 종료 → 한 transaction에서 `<db>`→`<staging>`, `<prev>`→`<db>` rename과 `<db>` 연결 허용 → `undrain()`. 결과 `rolled_back`. 복원본은 조사용으로 `ALLOW_CONNECTIONS false`로 남긴다.
+- 자동 되돌림: `verifying` 실패이고 교체 뒤 쓰기가 없을 때(§5.3) → 두 DB 연결 차단·세션 종료 → 한 transaction에서 `<db>`→`<staging>`, `<prev>`→`<db>` rename과 `<db>` 연결 허용 → `undrain()`. 결과 `rolled_back`. 복원본은 조사용으로 `ALLOW_CONNECTIONS false`로 남긴다.
 - 되돌림 transaction이 실패하면 `<db>` 이름을 가진 DB(OID로 확인)의 연결을 허용하고 `undrain()`을 시도한 뒤 상태를 `failed_latched`로 두고 경보를 낸다. 두 DB가 모두 연결을 거부한 채 끝나지 않는다.
 - 수동 되돌림 `rollback_restore_swap(run_id, plan_token, confirm="ROLLBACK <db> TO <prev>")`: 이전 DB가 실행 기록의 OID 그대로 남아 있을 때만 가능하다. 같은 단계(drain → 한 transaction rename → smoke → undrain)를 쓴다.
 - 이전 DB 삭제는 보존 정리(§6)의 `previous_keep`(기본 7일) 뒤, 또는 `drop_previous(run_id, confirm="DROP <prev>")`로만 한다. 이름→OID가 실행 기록과 같고, 이름이 `<db>`가 아니고, 실행 상태가 `done`·`rolled_back`일 때만 `DROP DATABASE … WITH (FORCE)`를 쓴다. `DROP DATABASE`는 transaction 안에서 실행할 수 없으므로 인스턴스 잠금을 쥔 채 삭제 직전에 OID를 다시 읽는다.
@@ -233,7 +233,8 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 - 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_token`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
 - **불변식**: 실행이 어떤 경로로 끝나든(예외·SIGTERM 포함, `finally`) `<db>` 이름의 DB는 `ALLOW_CONNECTIONS true`다. 단, 교체 뒤 쓰기 때문에 되돌리지 않은 `failed_latched`는 새 DB가 연결을 받는 상태로 남는다. 프로세스가 강제 종료되면 불변식이 깨질 수 있으므로 `check_serving(db)`가 `datallowconn`·latch를 읽어 장애 여부를 돌려준다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
-- `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다. - 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
+- `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다.
+- 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
 - `resolve_latched_run(run_id, confirm="RESOLVE <run_id>")`는 `ktdb:<run_id>` 표시가 있는 backend와, 실행 기록의 pid·`backend_start`가 같은 잠금 세션(그 실행의 역할 키·인스턴스 키만 대상, 다른 역할의 잠금은 건드리지 않는다)(`docker exec`가 죽어도 서버 쪽 `pg_restore`·`psql`이 살아 있을 수 있다)를 찾아 확인 문구 뒤 `pg_terminate_backend`로 끝낸다. 앱의 일반 세션은 막지 않는다. 그 뒤 아래 표대로 복구하고 기록을 닫는다.
 
 | 멈춘 시점 | 카탈로그 상태 | 복구 동작 | 결과 상태 |
