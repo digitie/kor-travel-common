@@ -258,12 +258,45 @@ export interface AdminShellProps extends AdminTitleContent {
   className?: string;
   railClassName?: string;
   drawerClassName?: string;
+  /** rail·drawer 색조. 기본 `brand`. */
+  railTone?: AdminRailTone;
   mainClassName?: string;
   testId?: string;
   children?: ReactNode;
 }
 
 const LG_QUERY = "(min-width: 64rem)";
+
+/**
+ * rail·drawer의 브랜드 색 어두운 면(Concierge 방식). 앱은 `--kt-rail-*`로 값을 바꿀 수 있고, 지정하지 않으면
+ * 각 앱의 `--kt-brand` 색상(hue)에서 밝기를 고정해 만든다. 안쪽 부품은 기존 `kt-` 토큰을 그대로 쓰도록
+ * 이 영역에서만 표면·글자·테두리·포커스 토큰을 다시 정의한다. 대비 계산은 docs/architecture/shared-admin-menu.md.
+ * Tailwind가 소비자 빌드에서 찾을 수 있도록 완전한 문자열 리터럴로 둔다.
+ */
+export const ADMIN_RAIL_TONE_CLASS = [
+  "[--_kt-rail-bg:var(--kt-rail-bg,oklch(from_var(--kt-brand)_0.29_calc(c*0.6)_h))]",
+  "[--_kt-rail-fg:var(--kt-rail-fg,oklch(from_var(--kt-brand)_0.97_0.015_h))]",
+  "[--_kt-rail-muted:var(--kt-rail-muted,oklch(from_var(--kt-brand)_0.84_calc(c*0.4)_h))]",
+  "[--_kt-rail-hover:var(--kt-rail-hover,oklch(from_var(--kt-brand)_0.36_calc(c*0.6)_h))]",
+  "[--_kt-rail-press:var(--kt-rail-press,oklch(from_var(--kt-brand)_0.4_calc(c*0.6)_h))]",
+  "[--_kt-rail-active-bg:var(--kt-rail-active-bg,oklch(from_var(--kt-brand)_0.95_0.035_h))]",
+  "[--_kt-rail-active-fg:var(--kt-rail-active-fg,oklch(from_var(--kt-brand)_0.3_calc(c*0.7)_h))]",
+  "[--_kt-rail-border:var(--kt-rail-border,oklch(from_var(--kt-brand)_0.38_calc(c*0.5)_h))]",
+  "[--_kt-rail-focus:var(--kt-rail-focus,oklch(from_var(--kt-brand)_0.86_calc(c*0.6)_h))]",
+  "[--_kt-rail-disabled:var(--kt-rail-disabled,oklch(from_var(--kt-brand)_0.66_calc(c*0.3)_h))]",
+  "[--kt-surface-card:var(--_kt-rail-bg)] [--kt-surface-subtle:var(--_kt-rail-hover)] [--kt-surface-muted:var(--_kt-rail-press)]",
+  "[--kt-text-primary:var(--_kt-rail-fg)] [--kt-text-strong:var(--_kt-rail-fg)] [--kt-text-secondary:var(--_kt-rail-muted)]",
+  "[--kt-text-tertiary:var(--_kt-rail-muted)] [--kt-icon:var(--_kt-rail-muted)] [--kt-text-disabled:var(--_kt-rail-disabled)]",
+  "[--kt-border:var(--_kt-rail-border)] [--kt-focus:var(--_kt-rail-focus)] [--kt-brand-tint:var(--_kt-rail-active-bg)]",
+  "[--kt-destructive:oklch(0.82_0.11_25)] [--kt-destructive-tint:oklch(0.4_0.12_25)]",
+  "[--foreground:var(--_kt-rail-fg)] [--muted-foreground:var(--_kt-rail-muted)] [--border:var(--_kt-rail-border)]",
+  "bg-kt-surface-card text-kt-text-primary",
+  // 선택 항목은 밝은 알약(tint·solid 공통)으로 바꾸고 왼쪽 막대는 숨긴다.
+  "[&_[data-slot=app-menu-link][aria-current=page]]:bg-(--_kt-rail-active-bg) [&_[data-slot=app-menu-link][aria-current=page]]:text-(--_kt-rail-active-fg) [&_[data-slot=app-menu-link][aria-current=page]]:before:hidden",
+].join(" ");
+
+/** `brand`(기본): 브랜드 색 어두운 rail. `surface`: 1.4.0까지의 밝은 카드 면. */
+export type AdminRailTone = "brand" | "surface";
 const ICON_BUTTON = "inline-flex size-11 shrink-0 items-center justify-center rounded-kt-control border-0 bg-transparent text-kt-icon hover:bg-kt-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus";
 
 function renderSlot(slot: ShellSlot | undefined, state: AdminShellSlotState) {
@@ -328,15 +361,16 @@ interface RailProps {
   defaultCollapsed: boolean;
   labels: AdminShellLabels;
   className?: string;
+  tone: AdminRailTone;
 }
 
-function AdminShellRail({ brand, railFooter, menu, collapsible, collapsedStorageKey, defaultCollapsed, labels, className }: RailProps) {
+function AdminShellRail({ brand, railFooter, menu, collapsible, collapsedStorageKey, defaultCollapsed, labels, className, tone }: RailProps) {
   const [storedCollapsed, toggle] = useRailCollapse(collapsedStorageKey, defaultCollapsed);
   const collapsed = collapsible && storedCollapsed;
   const state: AdminShellSlotState = { collapsed, inDrawer: false };
   const toggleLabel = collapsed ? labels.expandRail : labels.collapseRail;
-  return <aside data-slot="admin-shell-rail" data-collapsed={collapsed ? "true" : undefined}
-    className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-kt-border bg-kt-surface-card lg:flex", collapsed ? "w-16" : "w-64", className)}>
+  return <aside data-slot="admin-shell-rail" data-collapsed={collapsed ? "true" : undefined} data-tone={tone}
+    className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-kt-border bg-kt-surface-card lg:flex", tone === "brand" && ADMIN_RAIL_TONE_CLASS, collapsed ? "w-16" : "w-64", className)}>
     <div data-slot="admin-shell-brand" className={cn("flex min-h-12 shrink-0 items-center gap-1 border-b border-kt-border", collapsed ? "flex-col justify-center px-1 py-1" : "pr-1 pl-3")}>
       {/* 접힘 상태에서는 함수형 brand만 그린다(예: 아이콘 로고). 문자열·노드 brand는 숨긴다. */}
       {collapsed
@@ -364,11 +398,12 @@ interface DrawerProps {
   menu: ReactNode;
   labels: AdminShellLabels;
   className?: string;
+  tone: AdminRailTone;
   onNavigate: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }
 
-function AdminShellDrawer({ brand, railFooter, menu, labels, className, onNavigate, onCloseAutoFocus }: DrawerProps) {
+function AdminShellDrawer({ brand, railFooter, menu, labels, className, tone, onNavigate, onCloseAutoFocus }: DrawerProps) {
   const closeOnNavigate = (event: MouseEvent<HTMLElement>) => {
     // next/link 등 클라이언트 라우터는 기본 동작을 막고 이동하므로 defaultPrevented로 거르지 않는다.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -379,9 +414,9 @@ function AdminShellDrawer({ brand, railFooter, menu, labels, className, onNaviga
   return <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay data-slot="admin-shell-drawer-overlay"
       className="fixed inset-0 z-kt-overlay bg-kt-overlay motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 lg:hidden" />
-    <DialogPrimitive.Content data-slot="admin-shell-drawer" aria-describedby={undefined} onClick={closeOnNavigate}
+    <DialogPrimitive.Content data-slot="admin-shell-drawer" data-tone={tone} aria-describedby={undefined} onClick={closeOnNavigate}
       onCloseAutoFocus={onCloseAutoFocus}
-      className={cn("fixed inset-y-0 left-0 z-kt-modal flex w-[min(280px,84vw)] flex-col border-r border-kt-border bg-kt-surface-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] font-kt-sans text-kt-text-primary shadow-[var(--kt-shadow-modal)] focus-visible:outline-0 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left lg:hidden", className)}>
+      className={cn("fixed inset-y-0 left-0 z-kt-modal flex w-[min(280px,84vw)] flex-col border-r border-kt-border bg-kt-surface-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] font-kt-sans text-kt-text-primary shadow-[var(--kt-shadow-modal)] focus-visible:outline-0 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left lg:hidden", tone === "brand" && ADMIN_RAIL_TONE_CLASS, className)}>
       <div data-slot="admin-shell-drawer-header" className="flex min-h-12 shrink-0 items-center gap-1 border-b border-kt-border pr-1 pl-3">
         <DialogPrimitive.Title className="sr-only">{labels.menu}</DialogPrimitive.Title>
         <div className="min-w-0 flex-1 truncate text-kt-sm font-semibold">{renderSlot(brand, DRAWER_STATE)}</div>
@@ -431,7 +466,7 @@ function useDrawer(navigationKey: string | undefined) {
 export function AdminShell({
   menu, brand, railFooter, navigationKey, collapsible = true, collapsedStorageKey, defaultCollapsed = false,
   fillViewport = false, mainId = "main-content", labels: labelOverrides, className, railClassName, drawerClassName,
-  mainClassName, testId, children, area, title, description, descriptionTitle, actions,
+  railTone = "brand", mainClassName, testId, children, area, title, description, descriptionTitle, actions,
 }: AdminShellProps) {
   const labels = resolveLabels(labelOverrides);
   const { open, setOpen, closeForNavigation, returnToMain } = useDrawer(navigationKey);
@@ -459,7 +494,7 @@ export function AdminShell({
           {labels.skipToContent}
         </a>
         <AdminShellRail brand={brand} railFooter={railFooter} menu={menu} collapsible={collapsible}
-          collapsedStorageKey={collapsedStorageKey} defaultCollapsed={defaultCollapsed} labels={labels} className={railClassName} />
+          collapsedStorageKey={collapsedStorageKey} defaultCollapsed={defaultCollapsed} labels={labels} className={railClassName} tone={railTone} />
         <div data-slot="admin-shell-body" className={cn("flex min-w-0 flex-1 flex-col", fillViewport && "min-h-0")}>
           <AdminTopBar {...content} leading={<DialogPrimitive.Trigger asChild>
             <button type="button" data-slot="admin-shell-menu-button" aria-label={labels.openMenu} className={cn(ICON_BUTTON, "-ml-1 lg:hidden")}>
@@ -472,7 +507,7 @@ export function AdminShell({
           </main>
         </div>
       </div>
-      <AdminShellDrawer brand={brand} railFooter={railFooter} menu={menu} labels={labels} className={drawerClassName}
+      <AdminShellDrawer brand={brand} railFooter={railFooter} menu={menu} labels={labels} className={drawerClassName} tone={railTone}
         onNavigate={closeForNavigation} onCloseAutoFocus={handleCloseAutoFocus} />
     </DialogPrimitive.Root>
   </AdminShellTitleContext>;

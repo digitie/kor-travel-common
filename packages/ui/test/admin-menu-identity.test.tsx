@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles } from "../src/admin-identity.js";
+import { buildAdminMenu } from "../src/admin-menu.js";
+import { AdminShell } from "../src/admin-shell.js";
+import { AppMenu } from "../src/app-menu.js";
+import { opsMenuGroups } from "../src/ops-navigation.js";
+
+describe("buildAdminMenu", () => {
+  it("홈 → 도메인 → 파이프라인 → 모니터링 → 확장 → 시스템 순서와 표준 시스템 이름을 쓴다", () => {
+    const ops = opsMenuGroups({
+      capabilities: ["overview", "calls"],
+      routes: { overview: "/ops", calls: "/ops/calls" },
+      extensions: [{ id: "ext", href: "/ops/ext", label: "수집 원장" }],
+    });
+    const groups = buildAdminMenu({
+      home: [{ id: "dash", href: "/", label: "대시보드", exact: true }],
+      domains: [{ id: "weather", label: "날씨", items: [{ id: "map", href: "/map", label: "날씨지도" }] }],
+      ops: [...ops].reverse(),
+      system: {
+        extra: [{ id: "dev", href: "/dev", label: "개발 도구" }],
+        settings: { id: "settings", href: "/settings" },
+        files: { id: "files", href: "/files" },
+      },
+    });
+    expect(groups.map(group => group.id)).toEqual(["home", "weather", "ops-pipeline", "ops-monitoring", "ops-extensions", "system"]);
+    expect(groups[0]?.label).toBeUndefined();
+    expect(groups.at(-1)?.label).toBe("시스템");
+    expect(groups.at(-1)?.items.map(item => item.label)).toEqual(["파일 관리", "설정", "개발 도구"]);
+  });
+
+  it("빈 그룹을 빼고 예약 id·중복 id·외부 ops 그룹을 거부한다", () => {
+    expect(buildAdminMenu({})).toEqual([]);
+    expect(() => buildAdminMenu({ domains: [{ id: "system", items: [] }] })).toThrow(/예약어/);
+    expect(() => buildAdminMenu({ ops: [{ id: "x", items: [] }] })).toThrow(/opsMenuGroups/);
+    expect(() => buildAdminMenu({
+      home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
+    })).toThrow(/중복/);
+  });
+});
+
+describe("AdminIdentity", () => {
+  it("계정과 권한 라벨을 표시하고 키는 노출하지 않는다", () => {
+    render(<AdminIdentity name="kim" email="kim@example.invalid" testId="who"
+      roles={adminIdentityRoles(["cpo", "admin", "viewer"], { cpo: "개인정보 보호책임자" })} />);
+    const root = screen.getByTestId("who");
+    expect(root).toHaveAttribute("title", "kim@example.invalid");
+    expect(root).toHaveTextContent("kim");
+    expect(root).toHaveTextContent("권한: 조회자, 관리자, 개인정보 보호책임자");
+    expect(root).not.toHaveTextContent("cpo");
+  });
+
+  it("접힌 rail에서는 아이콘과 숨김 문구, title을 제공하고 역할이 없으면 권한 없음이다", () => {
+    const { rerender } = render(<AdminIdentity roles={[ADMIN_ROLE]} collapsed testId="who" />);
+    expect(screen.getByTestId("who")).toHaveAttribute("title", "관리자 계정 · 권한: 관리자");
+    rerender(<AdminIdentity roles={[]} email="a@example.invalid" testId="who" />);
+    expect(screen.getByTestId("who")).toHaveTextContent("권한 없음");
+    expect(screen.getByTestId("who")).not.toHaveAttribute("title");
+  });
+});
+
+describe("AdminShell rail tone", () => {
+  it("기본은 브랜드 rail이고 surface로 되돌릴 수 있다", () => {
+    const menu = <AppMenu groups={[{ id: "h", items: [{ id: "a", href: "/", label: "홈" }] }]} />;
+    const { container, rerender } = render(<AdminShell menu={menu}>본문</AdminShell>);
+    const rail = container.querySelector('[data-slot="admin-shell-rail"]');
+    expect(rail).toHaveAttribute("data-tone", "brand");
+    expect(rail?.className).toContain("[--kt-surface-card:var(--_kt-rail-bg)]");
+    rerender(<AdminShell menu={menu} railTone="surface">본문</AdminShell>);
+    expect(container.querySelector('[data-slot="admin-shell-rail"]')).toHaveAttribute("data-tone", "surface");
+    expect(container.querySelector('[data-slot="admin-shell-rail"]')?.className).not.toContain("--_kt-rail-bg");
+  });
+});
