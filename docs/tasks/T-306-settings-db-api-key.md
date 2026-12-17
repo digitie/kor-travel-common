@@ -23,7 +23,7 @@
 
 먼저 [ADR-014](../adr/014-common-implementation-without-registry-publishing.md)의 이전 후보 보존을 확인하고 해당 패키지를 다음 minor 개발 버전으로 바꾼 뒤 코드를 추가한다. 같은 minor의 앞선 task가 이미 전환했으면 그 버전을 유지한다. 이전 정식 발행 대기는 구현 선행이 아니며 릴리스 gate는 별도로 남는다.
 
-1. `kortravelcommon/settings.py`(core): `BaseAppSettings(BaseSettings)` — `model_config = SettingsConfigDict(env_file=(".env",), extra="ignore", hide_input_in_errors=True)`, `redacted_validation_error` 헬퍼, `make_settings_accessor(cls) -> (get_settings, set_settings)`, `require_production_value(name)` 훅.
+1. `kortravelcommon/app_settings.py`(core): `BaseAppSettings(BaseSettings)` — `model_config = SettingsConfigDict(env_file=(".env",), extra="ignore", hide_input_in_errors=True)`, `redacted_validation_error` 헬퍼, `make_settings_accessor(cls) -> (get_settings, set_settings)`, `require_production_value(name)` 훅.
 2. `kortravelcommon/db.py`(`[db]`): `normalize_dsn(dsn, *, driver="asyncpg"|"psycopg")`, `make_async_engine(dsn, *, pool_size, max_overflow, pool_timeout, pool_recycle, pool_pre_ping=True, statement_timeout_ms=None, search_path=None, extra_server_settings=None, json_serializer=None)`, `make_async_session_factory(engine)`, `make_get_db(session_factory)`, `on_engine_created` 훅(T-307 메트릭 연결점). `make_sync_engine`은 후보.
 3. `kortravelcommon/auth/public_api_key.py`(core): `generate_public_api_key()`, `hash_public_api_key(key)`, `key_hint(key)`, `is_well_formed(key)`, `PublicApiKeyRecord`(dataclass), `PublicApiKeyStore` Protocol, `TtlCache`. `[api]`에 `extract_api_key(request, *, header_name, allow_query_param=False)` 의존성 팩토리.
 4. 테스트: settings(접두 미지정·redaction·싱글턴), db(asyncpg·psycopg 양쪽에서 DSN 정규화·`SET`된 GUC 확인 — testcontainers `postgis/postgis:16-3.5` digest 핀), api_key(해시 벡터가 네 앱 구현과 동일 — 조사 문서의 알고리즘 기술로 고정, 실제 앱 코드 복사 없음).
@@ -37,7 +37,7 @@
 예정 경로는 존재·실행 증거가 아니다.
 
 ```text
-packages/py/kor-travel-common/src/kortravelcommon/settings.py
+packages/py/kor-travel-common/src/kortravelcommon/app_settings.py
 packages/py/kor-travel-common/src/kortravelcommon/db.py
 packages/py/kor-travel-common/src/kortravelcommon/auth/{__init__.py,public_api_key.py}
 packages/py/kor-travel-common/src/kortravelcommon/api/api_key.py
@@ -62,7 +62,7 @@ docs/standards/backend-stack.md                          # 모듈 표 갱신(sta
 ```bash
 cd packages/py/kor-travel-common
 uv sync --locked --all-extras
-uv run pytest tests/test_settings.py tests/test_public_api_key.py -q
+uv run pytest tests/test_app_settings.py tests/test_public_api_key.py -q
 uv run pytest tests/db -q -m "not requires_docker" ; docker info >/dev/null 2>&1 && uv run pytest tests/db -q
 uv run mypy --strict src && uv run ruff check src tests && uv run lint-imports
 ```

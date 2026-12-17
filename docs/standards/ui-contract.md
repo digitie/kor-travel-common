@@ -188,6 +188,21 @@ run의 `maxRuntimeSeconds`가 유한한 양수이면 정체 의심 상한에 사
 소비자 소유이며 callback URL은 소비자가 안전한 Dagster 링크로 구성한다. 재시도 버튼은 조회
 새로고침만 수행한다. pending 시 새로고침을 disabled하며 실패 메시지는 React text로 표시한다.
 
+### 4.9 설정 구역·계정 표시·메뉴 구성(T-223, ui 1.5.0)
+
+props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/shared-admin-settings.md)이 설명하고, 아래 마크업·기본값이 계약이다.
+
+| export/subpath | 공개 계약 |
+|---|---|
+| `SettingsSection` / `settings` | 루트 `settings-section`. `headingLevel` 기본 2. `save`가 있으면 `settings-save-bar`와 저장 버튼(기본 `저장`, `formId`가 있으면 그 form을 submit). 안내는 항상 있는 `settings-notice[role=status]`와 오류일 때만 그리는 `settings-notice[data-tone=error][role=alert]`. |
+| `SecretStatusBadge` / `settings` | `secret-status-badge[data-state=configured\|missing]`, 문구 `설정됨`·`미설정`, hint는 끝 4자만 `····{hint}`. |
+| `SecretField`·`SecretSettingsForm` / `settings` | `secret-field[data-state]`, `input[type=password][autocomplete=new-password]`, 저장된 값은 렌더하지 않는다. 폼 루트 `secret-settings-form`, `canEdit=false`면 `[data-readonly=true]`로 입력 없이 상태만 보이고 안내 기본 `관리자만 변경할 수 있습니다.`. 성공 `저장했습니다.`, 실패 `저장하지 못했습니다. 다시 시도해 주세요.` |
+| `AuthEventTable` / `settings` | `auth-event-table[data-state=loading\|error\|empty\|ready]`, 행 `auth-event-row[data-outcome]`, 오류 `auth-event-error`. 표 이름 기본 `로그인 기록`, 빈 문구 기본 `로그인 기록이 없습니다.`, 이벤트 `로그인`·`로그아웃`, 결과 `성공`·`실패`. |
+| `PublicApiKeyPanel` / `settings` | `public-api-key-panel`·`-form`·`-created`·`-value`·`-copy`·`-row[data-state=active\|revoked]`·`-revoke`·`-empty`·`-error`. 생성 버튼 기본 `랜덤 생성`(`createLabel`), 라벨 입력 `라벨`·placeholder 기본 `예: 운영 연동`(`labelPlaceholder`)·`labelMaxLength` 80, 권한 범위 `권한 범위`, 상태 `사용 중`·`폐기됨`, 폐기 버튼 이름 `{라벨} 키 폐기`, 확인창 `'{라벨}' 키를 폐기할까요?`·`취소`·`폐기`. 원문 키는 live region 밖. |
+| `AdminIdentity` / `admin-identity` | `admin-identity[data-collapsed]`·`admin-identity-name`·`admin-identity-roles`, testid는 `testId` prop. 역할 없음 `권한 없음`, 이름 없음 `관리자 계정`, 접힘 title `{이름} · 권한: {라벨}`. |
+| `buildAdminMenu` / `admin-menu` | 그룹 id `home`·도메인·`ops-pipeline`·`ops-monitoring`·`ops-extensions`·`system`, 시스템 라벨 `시스템`, 항목 `파일 관리`·`백업`·`설정`·`API 점검`. |
+| `AdminShell` `railTone` / `admin-shell` | 기본 `surface`. `brand`면 rail·drawer에 `data-tone=brand`·`data-kt-surface=rail`과 `--kt-rail-*` 재정의를 둔다. 기본값을 `brand`로 바꾸는 것은 파괴 항목이다. |
+
 ## 5. 문구 사전
 
 **UC-4 (MUST)** 아래 문자열은 계약이며 변경은 파괴 항목이다. 소비자 e2e는 이 문구를 그대로 단언할 수 있다.

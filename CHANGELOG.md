@@ -2,14 +2,18 @@
 
 - `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.
 - `@kor-travel/ui/admin-identity`·`./admin-menu`: rail 하단 계정·권한 표시(`AdminIdentity`, `adminIdentityRoles`, `ADMIN_ROLE_LABELS`)와 표준 그룹 순서·시스템 항목 이름(`buildAdminMenu`)을 추가했다.
-- 화면 변경: `AdminShell` rail·drawer 기본 색을 각 앱 브랜드 색상에서 만든 어두운 면으로 바꿨다(`railTone="brand"`). 이전 밝은 면은 `railTone="surface"`, 값 조정은 `--kt-rail-*`로 한다. `data-slot`·prop 이름은 바뀌지 않았다. Concierge의 rail 재정의 CSS는 지운다.
+- `AdminShell railTone`: `brand`를 켜면 rail·drawer가 각 앱 브랜드 색상에서 만든 어두운 면이 되고(값 조정은 `--kt-rail-*`), 그 범위에서 `kt-` 표면·글자·테두리·포커스 토큰과 shadcn alias를 다시 계산한다. 기본값은 1.4.0과 같은 `surface`라 화면은 바뀌지 않는다. 각 앱은 rail 안 앱 고유 토큰을 옮긴 뒤 켠다. 다음 minor에서 기본값을 `brand`로 바꿀 때는 파괴 항목으로 다룬다.
 - tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 1.5.0으로 올렸다. 값 변경은 없다.
-- [설계와 이관](docs/architecture/shared-admin-settings.md) · [메뉴·역할 규칙](docs/standards/admin-console.md)
+- [설계와 이관](docs/architecture/shared-admin-settings.md) · [메뉴·역할 규칙](docs/standards/admin-console.md) · [UI 계약 §4.9](docs/standards/ui-contract.md)
+
+### Breaking
+
+없음. 새 export와 선택 prop만 더했다.
 
 ## Python 1.7.0 후보
 
-- `kortravelcommon.settings`: `SecretStatus`·`secret_hint`·`redact_secrets`·`AuthEventRecord`를 추가했다.
-- `kortravelcommon.admin_roles`: 기준 역할 `viewer`·`operator`·`admin`과 위계(`has_role`·`expand_roles`), 역할 환경 변수(`roles_env_name`·`parse_roles`, 기본 `admin`), 신뢰 프록시 헤더(`X-Admin-Roles`·`X-Admin-Actor`, 없으면 fail-closed), 표시 라벨(`role_labels`)을 추가했다.
+- `kortravelcommon.settings`: `SecretStatus`·`secret_hint`·`redact_secrets`(운영 콘솔 가림 규칙 기반, `[REDACTED]`)·`AuthEventRecord`를 추가했다.
+- `kortravelcommon.admin_roles`([ADR-024](docs/adr/024-admin-baseline-roles-menu-and-settings-sections.md)): 기준 역할 `viewer`·`operator`·`admin`과 위계(`has_role`·`expand_roles`), 역할 환경 변수(`roles_env_name`·`parse_session_roles`, 없으면 `admin`), OpenAPI M8.1 헤더 이름(`roles_header_name`·`actor_header_name`)과 헤더 해석(`parse_roles_header`, 없으면 fail-closed), 표시 라벨(`role_labels`)을 추가했다.
 
 ## 프런트엔드 1.4.0 후보
 
