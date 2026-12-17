@@ -193,6 +193,12 @@ export type BffHandlerOptions = BffTargetOptions & {
    * 그 밖은 502다. 기본 거짓(모든 3xx는 502, 304는 항상 전달).
    */
   allowRedirects?: boolean;
+  /**
+   * 브라우저가 이 handler에 닿는 경로 접두(예: Map `app/api/proxy/[...path]`면 `/api/proxy`,
+   * 내부 경로를 그대로 노출하는 Concierge `/api/v1/[...path]`면 `""`). 내부 `Location`이 허용 접두
+   * 안의 경로일 때만 이 접두를 붙여 전달한다. 지정하지 않으면 `Location`을 전달하지 않는다.
+   */
+  publicPathPrefix?: string;
   fetch?: typeof fetch;
 };
 
@@ -212,6 +218,18 @@ export function bffLocation(value: string | null | undefined, internalOrigin: st
   } catch {
     return null;
   }
+}
+
+/** 내부 경로를 브라우저 경로로 바꾼다. BFF로 다시 닿을 수 없는 경로면 null이다. */
+function publicLocation(internalPath: string | null, options: BffHandlerOptions): string | null {
+  if (internalPath === null || options.publicPathPrefix === undefined) return null;
+  const pathname = internalPath.split("?")[0]!;
+  const prefixes = options.allowPrefixes ?? ["/v1/"];
+  const exact = options.allowExact ?? [];
+  if (!exact.includes(pathname) && !prefixes.some((prefix) => pathname.startsWith(prefix))) return null;
+  const mount = options.publicPathPrefix.replace(/\/+$/, "");
+  if (mount && (!mount.startsWith("/") || mount.startsWith("//"))) return null;
+  return `${mount}${internalPath}`;
 }
 
 /**
@@ -270,7 +288,7 @@ export function createBffHandler(options: BffHandlerOptions) {
         buildBffRequestInit(request.method, headers, request.body, controller.signal),
       );
       const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
-      const location = bffLocation(upstream.headers.get("location"), target.origin);
+      const location = publicLocation(bffLocation(upstream.headers.get("location"), target.origin), options);
       // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.
       responseHeaders.delete("location");
       if (location) responseHeaders.set("location", location);

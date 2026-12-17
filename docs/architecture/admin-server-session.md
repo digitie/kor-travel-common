@@ -119,8 +119,8 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 
 - segment는 디코드 후 `/`·`\`·`.`·`..`·제어 문자를 거절하고 다시 인코딩한다. 내부 기준 주소의 경로는 버리고 origin만 쓴다. 내부 경로 접두가 따로 있으면(Concierge `/api/v1/`) route에서 segment 앞에 붙이고 `allowPrefixes`를 맞춘다.
 - 요청 헤더는 `DEFAULT_BFF_REQUEST_HEADERS`(accept, accept-language, content-type, idempotency-key, if-match, if-none-match, user-agent)만 전달한다. 쿠키·`authorization`·전달 체인은 넘기지 않는다. 브라우저의 `x-request-id`는 버리고 새로 발급한다.
-- 응답 헤더는 `DEFAULT_BFF_RESPONSE_HEADERS`만 돌려준다. `set-cookie`·`content-encoding`·`content-length`는 넘기지 않는다. `Location`은 내부 origin을 가리킬 때만 상대 경로(`경로?질의`)로 바꿔 전달하고 다른 origin이면 버린다(201·202 생성 응답).
-- 304는 본문 없이 ETag·캐시 헤더와 함께 그대로 전달한다. 그 밖의 3xx는 기본 502이고, `allowRedirects: true`이면 내부 origin을 가리키는 리디렉션만 상대 경로로 전달한다.
+- 응답 헤더는 `DEFAULT_BFF_RESPONSE_HEADERS`만 돌려준다. `set-cookie`·`content-encoding`·`content-length`는 넘기지 않는다. `Location`은 `publicPathPrefix`(브라우저가 이 handler에 닿는 접두, 예: Map `/api/proxy`, 내부 경로를 그대로 쓰는 Concierge는 `""`)를 지정했을 때만 전달한다. 내부 origin의 허용 접두 안 경로만 그 접두를 붙여 바꾸고, 다른 origin·`//` 경로·허용 밖 경로는 버린다(201·202 생성 응답).
+- 304는 본문 없이 ETag·캐시 헤더와 함께 그대로 전달한다. 그 밖의 3xx는 기본 502이고, `allowRedirects: true`와 `publicPathPrefix`를 함께 주면 위 규칙으로 바꾼 리디렉션만 전달한다. 내부 요청은 `redirect: "manual"`이라 서버가 리디렉션을 따라가지 않는다(FastAPI 끝 슬래시 307 포함).
 - 브라우저 취소는 내부 요청까지 전파되고 499가 된다. `timeoutMs`(응답 헤더까지)를 넘기면 504, 연결 실패는 502다. 오류 본문은 `application/problem+json`이다.
 - 앱 고유 헤더(Map의 수동 생성 토큰, Geo의 역할 헤더, live ticket의 Origin 전달)는 `authorize`가 돌려주는 `headers`나 `requestHeaders` 옵션으로 더한다.
 
@@ -130,7 +130,7 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 
 | 앱 | 대체할 로컬 코드 | 유지·설정할 것 |
 |---|---|---|
-| Map | `src/lib/auth.ts`의 세션·Origin·실패 제한·IP, `auth-audit.ts`, `proxy.ts`의 대상·헤더·요청 설정 | audience `kor-travel-map-admin`, `expectedSubject`, `allowMissingOrigin: true`(기존 동작 유지 시), 수동 생성 토큰 헤더, 3xx 통과가 필요한 경로는 `allowRedirects: true` |
+| Map | `src/lib/auth.ts`의 세션·Origin·실패 제한·IP, `auth-audit.ts`, `proxy.ts`의 대상·헤더·요청 설정 | audience `kor-travel-map-admin`, `expectedSubject`, `allowMissingOrigin: true`(기존 동작 유지 시), 수동 생성 토큰 헤더, `publicPathPrefix: "/api/proxy"`(생성 응답 Location). 기존 proxy는 fetch가 3xx를 서버에서 따라갔지만 공용 handler는 기본 502이므로, 3xx를 내는 경로가 있으면 `allowRedirects: true`로 브라우저에 넘기거나 API 경로를 고친다 |
 | Geo | `lib/auth.ts`, `request-ip.ts`, `auth-audit.ts`, `lib/proxy.ts`·`app/api/proxy/[...path]/route.ts`의 공통 부분 | audience `kor-travel-geo-ui`, `expectedSubject`, `allowMissingOrigin: true`, 감사 행 기반 durable 제한(`checkDurableLoginRateLimit`)은 `LoginRateLimitStore`로 감싸 유지, live e2e 행위자·역할 헤더, `/v2/` 접두 |
 | Weather | `lib/session.ts`(세션·durable 캐시·rate-limit 클라이언트), 로그인 route의 메모리 제한·본문 읽기·IP, 로그아웃 route의 폐기 흐름 | audience `kor-travel-weather-admin-ui`, 기존 경로를 어댑터 옵션으로 명시, `forceSecure`(운영), 개발용 `${user}:${password}` 비밀(`allowWeakSecret`은 개발에서만), Basic Auth 미허용 정책 |
 | Transport | `lib/session.ts`, `lib/rate-limit.ts`, `lib/origin.ts`, `proxy.ts`의 쿠키 존재 확인 | 기존 쿠키 형식(`{user, exp}`)이 달라 첫 배포 때 한 번 재로그인이 필요하다. `fuel` 공개 모드 라우팅 |
