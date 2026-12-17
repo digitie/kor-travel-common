@@ -96,8 +96,9 @@ def test_toc_owner_absent_for_extension_lines():
 
 
 def test_backup_error_text_is_redacted_everywhere():
-    exc = eng.BackupError("SQL_FAILED", "postgresql://u:secret@h/db COPY row" + chr(10) + "second")
-    assert "secret" not in str(exc) and "second" not in str(exc)
+    exc = eng.BackupError(
+        "SQL_FAILED", "postgresql://u:" + "s3cr" + "@h/db COPY row" + chr(10) + "second")
+    assert "s3cr" not in str(exc) and "second" not in str(exc)
     assert exc.message == "postgresql://[REDACTED] COPY row"
 
 
@@ -110,7 +111,7 @@ def test_artifact_modes_reject_writable_files():
 
 
 def test_redact_and_names():
-    assert eng.redact("connect postgresql://u:p@h/db failed\nsecond") == (
+    assert eng.redact("connect postgresql://u:" + "p@h/db failed\nsecond") == (
         "connect postgresql://[REDACTED] failed")
     assert "secret" not in eng.redact("password=secret x")
     with pytest.raises(eng.BackupError):

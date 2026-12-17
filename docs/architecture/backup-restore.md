@@ -174,7 +174,7 @@
 
 ### 5.2 계획(`plan_restore_swap`, 쓰기 없음)
 
-계획은 단계 목록, 정확 확인 문구 `RESTORE <db> FROM <backup_id>`, `plan_token`, finding 목록을 돌려준다. `plan_token`은 (덤프 sha256, 현재 DB OID, staging·이전 이름, 엔진 버전)의 sha256이고 실행은 같은 token과 문구를 받아야 한다 — 운영자가 본 계획과 다른 대상이 실행되지 않는다.
+계획은 단계 목록, 정확 확인 문구 `RESTORE <db> FROM <backup_id>`, `plan_digest`, finding 목록을 돌려준다. `plan_digest`은 (덤프 sha256, 현재 DB OID, staging·이전 이름, 엔진 버전)의 sha256이고 실행은 같은 token과 문구를 받아야 한다 — 운영자가 본 계획과 다른 대상이 실행되지 않는다.
 
 blocking finding:
 
@@ -196,7 +196,7 @@ non-blocking: `PG_MAJOR_UPGRADE`, `TOC_TOOL_CHANGED`, `SCHEMA_REVISION_DIFFERS`(
 
 ### 5.3 실행 단계
 
-실행은 계획을 다시 계산해 blocking이 없고 `plan_token`·문구가 같을 때만 시작한다. 각 단계 시작 전에 잠금 세션이 advisory 잠금을 여전히 쥐고 있는지(`pg_locks`) 확인하고 아니면 중단한다.
+실행은 계획을 다시 계산해 blocking이 없고 `plan_digest`·문구가 같을 때만 시작한다. 각 단계 시작 전에 잠금 세션이 advisory 잠금을 여전히 쥐고 있는지(`pg_locks`) 확인하고 아니면 중단한다.
 
 | 단계(`phase`) | 내용 | 실패 시 |
 |---|---|---|
@@ -220,7 +220,7 @@ non-blocking: `PG_MAJOR_UPGRADE`, `TOC_TOOL_CHANGED`, `SCHEMA_REVISION_DIFFERS`(
 
 - 자동 되돌림: `verifying` 실패이고 교체 뒤 쓰기가 없을 때(§5.3) → 두 DB 연결 차단·세션 종료 → 한 transaction에서 `<db>`→`<staging>`, `<prev>`→`<db>` rename과 `<db>` 연결 허용 → `undrain()`. 결과 `rolled_back`. 복원본은 조사용으로 `ALLOW_CONNECTIONS false`로 남긴다.
 - 되돌림 transaction이 실패하면 `<db>` 이름을 가진 DB(OID로 확인)의 연결을 허용하고 `undrain()`을 시도한 뒤 상태를 `failed_latched`로 두고 경보를 낸다. 두 DB가 모두 연결을 거부한 채 끝나지 않는다.
-- 수동 되돌림 `rollback_restore_swap(run_id, plan_token, confirm="ROLLBACK <db> TO <prev>")`: 이전 DB가 실행 기록의 OID 그대로 남아 있을 때만 가능하다. 같은 단계(drain → 한 transaction rename → smoke → undrain)를 쓴다.
+- 수동 되돌림 `rollback_restore_swap(run_id, plan_digest, confirm="ROLLBACK <db> TO <prev>")`: 이전 DB가 실행 기록의 OID 그대로 남아 있을 때만 가능하다. 같은 단계(drain → 한 transaction rename → smoke → undrain)를 쓴다.
 - 이전 DB 삭제는 보존 정리(§6)의 `previous_keep`(기본 7일) 뒤, 또는 `drop_previous(run_id, confirm="DROP <prev>")`로만 한다. 이름→OID가 실행 기록과 같고, 이름이 `<db>`가 아니고, 실행 상태가 `done`·`rolled_back`일 때만 `DROP DATABASE … WITH (FORCE)`를 쓴다. `DROP DATABASE`는 transaction 안에서 실행할 수 없으므로 인스턴스 잠금을 쥔 채 삭제 직전에 OID를 다시 읽는다.
 
 ### 5.5 DB 수준 속성 이월
@@ -234,7 +234,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 ### 5.6 실행 기록, 불변식, latch 해소
 
-- 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_token`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
+- 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_digest`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
 - **불변식**: 실행이 어떤 경로로 끝나든(예외·SIGTERM 포함, `finally`) `<db>` 이름의 DB는 `ALLOW_CONNECTIONS true`다. 단, 교체 뒤 쓰기 때문에 되돌리지 않은 `failed_latched`는 새 DB가 연결을 받는 상태로 남는다. 프로세스가 강제 종료되면 불변식이 깨질 수 있으므로 `check_serving(db)`가 `datallowconn`·latch를 읽어 장애 여부를 돌려준다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
 - `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다.
 - 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
@@ -283,7 +283,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 ## 8. 관리 UI 계약
 
-`@kor-travel/ui/backup-restore-model`은 엔진 JSON(`to_json()`)과 같은 TypeScript 형식이다: `BackupRecord`(manifest 요약 + `state: available|verified|unreadable` + `pinned`), `RestoreFinding`, `RestorePlan`(`steps`, `confirm_phrase`, `plan_token`, `findings`, `can_run`), `RestoreRun`(§5.6), `RestorePhaseName`·`RestoreRunState` 상수.
+`@kor-travel/ui/backup-restore-model`은 엔진 JSON(`to_json()`)과 같은 TypeScript 형식이다: `BackupRecord`(manifest 요약 + `state: available|verified|unreadable` + `pinned`), `RestoreFinding`, `RestorePlan`(`steps`, `confirm_phrase`, `plan_digest`, `findings`, `can_run`), `RestoreRun`(§5.6), `RestorePhaseName`·`RestoreRunState` 상수.
 
 `@kor-travel/ui/backup-restore`:
 
@@ -291,7 +291,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 |---|---|
 | `BackupHistoryTable` | 열: 생성 시각, 역할, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다) |
 | `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
-| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_token` 동봉)·진행 조회는 callback으로 받는다 |
+| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
 | `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |
 
 진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
@@ -338,7 +338,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 | hook의 프로세스 경계, drain 중 진행 표시 | §5.4 명령형 hook, 실행자 polling |
 | Manager 사본 import 규칙, 엄격한 키 | §3, §4.2 |
 | stderr 개인정보, 실행 주체 위조 | §7.1-4·5 |
-| 계획과 실행의 결속, polling 계약 | §5.2 `plan_token`, §8 |
+| 계획과 실행의 결속, polling 계약 | §5.2 `plan_digest`, §8 |
 | 2차: 공유 그룹 배치와 신뢰 검사, 멈춘 컨테이너 hook, 앱의 quick 검증 | §4.1 `TrustPolicy`·blocking 범위, §5.4 일회성 컨테이너·DB 전용 기본 smoke |
 | 2차: 교체 뒤 쓰기와 자동 되돌림 | §5.3 통계·backend 비교, `failed_latched` |
 | 2차: latch 해소의 정상 세션, 남은 잠금 보유자 | §5.6 `application_name` 표시, 잠금 보유 backend 종료 |

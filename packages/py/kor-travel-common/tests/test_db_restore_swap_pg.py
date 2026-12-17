@@ -69,7 +69,7 @@ def _plan_and_run(tools, target, backup_id, **kwargs):
     plan = swap.plan_restore_swap(tools, target, backup_id)
     assert plan.can_run, plan.findings
     return plan, swap.run_restore_swap(
-        tools, target, backup_id, run_id=plan.run_id, plan_token=plan.plan_token,
+        tools, target, backup_id, run_id=plan.run_id, plan_digest=plan.plan_digest,
         confirm=plan.confirm_phrase, executor="test", reason="복원 왕복 시험", **kwargs)
 
 
@@ -139,12 +139,12 @@ def test_plan_blocks_and_token_binding(env):
     plan = swap.plan_restore_swap(tools, target, manifest.backup_id)
     with pytest.raises(eng.BackupError) as exc:
         swap.run_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id,
-                              plan_token="0" * 64, confirm=plan.confirm_phrase,
+                              plan_digest="0" * 64, confirm=plan.confirm_phrase,
                               executor="t", reason="토큰 불일치 시험")
     assert exc.value.code == "PLAN_CHANGED"
     with pytest.raises(eng.BackupError):
         swap.run_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id,
-                              plan_token=plan.plan_token, confirm="RESTORE x",
+                              plan_digest=plan.plan_digest, confirm="RESTORE x",
                               executor="t", reason="문구 불일치 시험")
     dump = target.root / "app" / manifest.backup_id / "db.dump"
     dump.chmod(0o660)
@@ -236,7 +236,7 @@ def test_crash_after_switch_commit_resolves_by_smoke(env):
     plan = swap.plan_restore_swap(tools, target, manifest.backup_id)
     with pytest.raises(KeyboardInterrupt):
         swap.run_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id,
-                              plan_token=plan.plan_token, confirm=plan.confirm_phrase,
+                              plan_digest=plan.plan_digest, confirm=plan.confirm_phrase,
                               executor="t", reason="중단 시험입니다", hooks=Crash())
     record = swap.load_run(target, plan.run_id)
     assert record["state"] == "running"

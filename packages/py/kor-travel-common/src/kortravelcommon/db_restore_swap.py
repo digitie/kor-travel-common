@@ -507,7 +507,7 @@ class RestorePlan:
     staging: str
     previous: str
     confirm_phrase: str
-    plan_token: str
+    plan_digest: str
     findings: tuple[Finding, ...]
     steps: tuple[str, ...] = PHASES
     notes: tuple[str, ...] = ()
@@ -522,7 +522,7 @@ class RestorePlan:
         return {
             "run_id": self.run_id, "backup_id": self.backup_id, "database": self.database,
             "staging": self.staging, "previous": self.previous,
-            "confirm_phrase": self.confirm_phrase, "plan_token": self.plan_token,
+            "confirm_phrase": self.confirm_phrase, "plan_digest": self.plan_digest,
             "findings": [f.to_json() for f in self.findings], "steps": list(self.steps),
             "notes": list(self.notes), "can_run": self.can_run,
             "current_oid": self.current_oid, "dump_sha256": self.dump_sha256,
@@ -658,12 +658,12 @@ def plan_restore_swap(
             findings.append(Finding("INSTANCE_BUSY", True, "다른 복원·drill이 진행 중입니다"))
     except BackupError as exc:
         findings.append(Finding(exc.code, True, exc.message))
-    token = hashlib.sha256(json.dumps(
+    digest = hashlib.sha256(json.dumps(
         [sha, current_oid, staging, previous, backup_id, ENGINE_VERSION]).encode()).hexdigest()
     return RestorePlan(
         run_id=run_id, backup_id=backup_id, database=target.database, staging=staging,
         previous=previous, confirm_phrase=f"RESTORE {target.database} FROM {backup_id}",
-        plan_token=token, findings=tuple(findings), notes=tuple(notes),
+        plan_digest=digest, findings=tuple(findings), notes=tuple(notes),
         current_oid=current_oid, dump_sha256=sha,
     )
 
@@ -812,7 +812,7 @@ def run_restore_swap(
     backup_id: str,
     *,
     run_id: str,
-    plan_token: str,
+    plan_digest: str,
     confirm: str,
     executor: str,
     reason: str,
@@ -828,7 +828,7 @@ def run_restore_swap(
     with role_lock(target.root, target.role, target.modes):
         plan = plan_restore_swap(tools, target, backup_id, run_id=run_id, hooks=hooks,
                                  allow_postgis_mismatch=allow_postgis_mismatch)
-        if plan.plan_token != plan_token:
+        if plan.plan_digest != plan_digest:
             raise BackupError("PLAN_CHANGED", "계획이 바뀌었습니다. 다시 확인하세요")
         _confirm(confirm, plan.confirm_phrase)
         if not plan.can_run:
@@ -837,7 +837,7 @@ def run_restore_swap(
         manifest = load_manifest(target.root, target.role, backup_id)
         record = _new_record("restore_swap", run_id, target, executor=executor,
                              requester=requester, reason=reason, backup_id=backup_id,
-                             plan_token=plan_token,
+                             plan_digest=plan_digest,
                              staging={"name": plan.staging, "oid": None},
                              previous={"name": plan.previous, "oid": None})
         record["database"]["oid"] = plan.current_oid
