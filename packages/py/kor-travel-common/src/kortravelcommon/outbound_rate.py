@@ -109,11 +109,12 @@ def admit(window: RateWindow, *, now: datetime, tokens: int, limits: RateLimits)
     if window.day != day:
         window = replace(window, day=day, day_count=0)
     age = (now - _aware(window.minute_start)).total_seconds()
-    if age >= _WINDOW_SECONDS:
+    if age >= _WINDOW_SECONDS or age < -_WINDOW_SECONDS:
+        # 한 창보다 먼 미래의 창 시작(DB 시계 되감김·옮긴 행)은 새 창으로 — 대기는 최대 한 창이다.
         window = replace(window, minute_start=now, minute_count=0, minute_tokens=0)
         age = 0.0
-    # 창 시작이 지금보다 뒤면(다른 시계) 창을 새로 열지 않고 방금 열린 창으로 센다 — 시계가 늦은
-    # 프로세스가 카운터를 지우고 한도를 넘지 않게. 대기는 최대 한 창이다.
+    # 창 시작이 조금 뒤면(한 창 이내) 새로 열지 않고 방금 열린 창으로 센다 — 시계가 늦은 쪽이
+    # 카운터를 지우고 한도를 넘지 않게.
     age = max(age, 0.0)
     if tokens > limits.tpm or window.day_count >= limits.rpd:
         return Admission(False, window, exhausted=True)

@@ -45,6 +45,8 @@ def test_oversized_call_and_clock_skew() -> None:
     skewed = RateWindow(minute_start=T0 + timedelta(seconds=1), minute_count=2, day="2026-12-16")
     blocked = admit(skewed, now=T0, tokens=0, limits=LIMITS)
     assert not blocked.admitted and blocked.wait_seconds == pytest.approx(60.5)
+    far = RateWindow(minute_start=T0 + timedelta(minutes=5), minute_count=2, day="2026-12-16")
+    assert admit(far, now=T0, tokens=0, limits=LIMITS).admitted  # 한 창보다 먼 미래는 새 창
     naive = admit(RateWindow(minute_start=T0.replace(tzinfo=None)), now=T0, tokens=0, limits=LIMITS)
     assert naive.admitted
     with pytest.raises(ValueError):
