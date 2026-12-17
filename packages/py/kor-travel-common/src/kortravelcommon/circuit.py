@@ -17,19 +17,19 @@
 
 사용::
 
-    token = circuit.acquire()
-    if token is None:
+    permit = circuit.acquire()
+    if permit is None:
         raise Unavailable(retry_after=circuit.remaining_open_seconds())
     try:
         response = await send()
     except TransportError:
-        if circuit.failure(token):
+        if circuit.failure(permit):
             log.warning("회로 열림")
         raise
     except BaseException:
-        circuit.release(token)  # 취소 등 판정할 수 없는 종료 — 시험 자리만 돌려준다
+        circuit.release(permit)  # 취소 등 판정할 수 없는 종료 — 시험 자리만 돌려준다
         raise
-    circuit.success(token)
+    circuit.success(permit)
 
 무엇을 실패로 셀지(연결 오류·5xx만인지 등)는 호출자가 정한다. 상태는 객체 하나에 있고 잠금이
 없다 — asyncio worker 하나가 소유하는 용도다. 스레드 사이에 나눠 쓰려면 호출자가 잠근다.
@@ -87,7 +87,7 @@ class TransportCircuit:
         return self._opened_at is not None
 
     def acquire(self) -> CircuitToken | None:
-        """호출해도 되면 token, 거부해야 하면 None."""
+        """호출해도 되면 permit, 거부해야 하면 None."""
         if self._opened_at is None:
             return CircuitToken(False, self._generation)
         now = self._clock()
@@ -100,8 +100,8 @@ class TransportCircuit:
         self._trial_at = now
         return CircuitToken(True, self._generation)
 
-    def success(self, token: CircuitToken) -> None:
-        if token.generation != self._generation:
+    def success(self, permit: CircuitToken) -> None:
+        if permit.generation != self._generation:
             return
         if self._opened_at is not None:
             self._generation += 1
@@ -109,21 +109,21 @@ class TransportCircuit:
         self._opened_at = None
         self._trial = False
 
-    def failure(self, token: CircuitToken) -> bool:
+    def failure(self, permit: CircuitToken) -> bool:
         """실패를 센다. 이 실패로 회로가 열렸으면 True(경고를 한 번만 남기도록)."""
-        if token.generation != self._generation:
+        if permit.generation != self._generation:
             return False
         self._failures += 1
-        if token.trial or self._failures >= self._threshold:
+        if permit.trial or self._failures >= self._threshold:
             self._opened_at = self._clock()
             self._generation += 1
             self._trial = False
             return True
         return False
 
-    def release(self, token: CircuitToken) -> None:
+    def release(self, permit: CircuitToken) -> None:
         """성공도 실패도 아닌 종료(취소 등). 시험 호출이었으면 다음 시험을 허락한다."""
-        if token.trial and token.generation == self._generation:
+        if permit.trial and permit.generation == self._generation:
             self._trial = False
 
     def remaining_open_seconds(self) -> float:
