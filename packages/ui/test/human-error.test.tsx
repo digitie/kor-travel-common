@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-docker-manager@917126a6 frontend/src/lib/errors.test.ts (GPL-3.0-or-later)
-// Modified: 2026-12-17 — 주입한 코드 사전·읽기 함수와 공용 InlineError 표시를 검증한다.
+// 원천 시험(kor-travel-docker-manager@917126a6adb019257562a85b41c2a00d0be30e06 frontend/src/lib/errors.test.ts)의 우선순위 검사를 주입 사전 기준으로 새로 썼다.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";

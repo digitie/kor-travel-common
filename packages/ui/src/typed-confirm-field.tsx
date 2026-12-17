@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/admin/shared/TypedConfirmField.tsx
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/admin/shared/TypedConfirmField.tsx
 // Modified: 2026-12-17 — 공용 Input과 토큰으로 그리고 앱 CSS 클래스 대신 data-slot을 둔다. 문구는 주입할 수 있다.
 "use client";
 

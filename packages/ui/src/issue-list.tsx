@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/admin/shared/IssueList.tsx
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/admin/shared/IssueList.tsx
 // Modified: 2026-12-17 — 앱 CSS 클래스 대신 data-slot·data-tone을 두고 같은 문구가 반복돼도 key가 겹치지 않게 했다.
 import { AlertTriangleIcon, XCircleIcon } from "lucide-react";
 import type * as React from "react";

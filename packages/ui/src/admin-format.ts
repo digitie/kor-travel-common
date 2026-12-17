@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/lib/format.ts (GPL-3.0-or-later)
+// Origin: kor-travel-weather@b54d0535de4e216c6a418b52be3f19bfeff9f8a5 packages/kor-travel-weather-admin/frontend/lib/format.ts (GPL-3.0-or-later)
 // Derived-From: NULL_GLYPH, formatDateTime, formatCount, shortId (Transport 2a85eb67의 같은 경로와 바이트 동일)
 // Modified: 2026-12-17 — 시간대를 선택 인자로 받는다. 기본 동작은 원본과 같다.
 

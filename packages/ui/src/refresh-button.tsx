@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/admin/shared/RefreshButton.tsx
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/admin/shared/RefreshButton.tsx
 // Modified: 2026-12-17 — 진행 중에도 포커스를 유지하도록 disabled 대신 aria-disabled를 쓰고 공용 Button에 연결했다.
 "use client";
 

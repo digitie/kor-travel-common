@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/metrics.ts, app/api/metrics/route.ts, app/api/metrics/web-vitals/route.ts
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/lib/metrics.ts
+// Derived-From: 같은 커밋의 kor-travel-geo-ui/app/api/metrics/route.ts, app/api/metrics/web-vitals/route.ts
 // Modified: 2026-12-17 — 지표 접두어와 Web Vitals 경로 허용 목록을 주입받고, 시계열 수 상한과 표준 Request/Response 처리기를 더했다.
 
 /**

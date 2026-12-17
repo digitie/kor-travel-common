@@ -118,6 +118,16 @@
 | PV-120 | `packages/ui/src/admin-section-card.tsx` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/section-card.tsx` | GPL-3.0-or-later | 제목 단계와 좁은 카드의 동작 배치를 지원한다(2026-12-16) | [회귀 시험](packages/ui/test/admin-section-card.test.tsx) |
 | PV-121 | `packages/ui/src/dialog-focus-return.ts` | kor-travel-concierge | `c016447d7e017e3974e571b9d19eb7a8b7bd25d9` | `frontend/src/lib/dialog-focus-return.ts` | GPL-3.0-or-later | 초기 초점과 호출 요소가 사라질 때의 복귀 위치를 분리했다(2026-12-16) | [회귀 시험](packages/ui/test/dialog-focus-return.test.tsx) |
 | PV-122 | `packages/ui/src/map-presentation.tsx`, `packages/ui/map-presentation.css` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx` | GPL-3.0-or-later | 타일 안내, 묶음 버튼 및 겹친 장소 선택을 공통화했다(2026-12-16) | [회귀 시험](packages/ui/test/map-presentation.test.tsx) |
+| PV-150 | `packages/ui/src/human-error.ts` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `frontend/src/lib/errors.ts` | GPL-3.0-or-later | 앱 오류 코드 사전과 예외 읽기를 주입받고 일반 상태 문구만 남겼다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-151 | `packages/ui/src/inline-error.tsx` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `frontend/src/components/InlineError.tsx` | GPL-3.0-or-later | 공용 Alert와 접힘 영역으로 그렸다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-152 | `packages/ui/src/admin-lists.ts` | kor-travel-weather | `b54d0535de4e216c6a418b52be3f19bfeff9f8a5` | `packages/kor-travel-weather-admin/frontend/lib/occurrence-key.ts` | GPL-3.0-or-later | 같은 커밋의 `lib/string-list.ts`와 한 진입점으로 합쳤다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-153 | `packages/ui/src/refresh-button.tsx` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/components/admin/shared/RefreshButton.tsx` | GPL-3.0-only | 진행 중 포커스 유지(aria-disabled)와 움직임 줄이기를 더했다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-154 | `packages/ui/src/wizard-steps.tsx` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/components/admin/shared/WizardSteps.tsx` | GPL-3.0-only | 앱 CSS 대신 공용 토큰과 data-state·숨김 문구로 단계를 알린다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-155 | `packages/ui/src/issue-list.tsx` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/components/admin/shared/IssueList.tsx` | GPL-3.0-only | 경고를 status로 알리고 반복 문구의 key를 분리했다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-156 | `packages/ui/src/typed-confirm-field.tsx` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/components/admin/shared/TypedConfirmField.tsx` | GPL-3.0-only | 공용 Input·토큰과 주입 문구로 바꿨다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-157 | `packages/ui/src/admin-metrics.ts` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/lib/metrics.ts` | GPL-3.0-only | 접두어·경로 허용 목록 주입, 시계열 상한, 본문 크기 제한과 표준 Request/Response 처리기(원천 `app/api/metrics/**/route.ts`)를 더했다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-158 | `packages/ui/src/web-vitals-beacon.ts` | kor-travel-geo | `fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4` | `kor-travel-geo-ui/components/metrics/WebVitalsReporter.tsx` | GPL-3.0-only | `next/web-vitals` 없이 콜백만 만든다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
+| PV-159 | `packages/ui/src/admin-format.ts` | kor-travel-weather | `b54d0535de4e216c6a418b52be3f19bfeff9f8a5` | `packages/kor-travel-weather-admin/frontend/lib/format.ts` | GPL-3.0-or-later | 시간대를 선택 인자로 받는다(2026-12-17) | [관리 부품](docs/architecture/admin-parts.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -189,3 +199,7 @@ PV-118의 추가 원천은 Transport `1c52b06a44c97ff1a095e17a637d152e739bc723`�
 PV-122는 Transport `886735eb9f04579c36046f14847d740a6496ce8d`의 `transport-map.tsx`와 `map-overlays.tsx`, Weather `50215890afdf05c266f88528af24c3c0e4e52adf`의 `vworld-map-view.tsx`도 참조했다. 경로는 각 파일의 Derived-From에 기록했다.
 
 PV-122의 `map-presentation.tsx`는 Pinvi `9b1a58b8277912a571382a46fed2c9050a382f17`의 `apps/web/components/map/ServerClusterBubble.tsx`와 `apps/web/lib/exploreMapPoints.ts`에서 묶음 구성과 건수 집계를 가져왔다. Geo `b2d3adbf9a1ea64d66388bf097452943aabe07a2`의 `kor-travel-geo-ui/components/vworld/CoordinateMap.tsx`에서 유래한 타일 오류 처리에는 GPL-3.0-only 조건이 적용된다. TSX 파일에 `GPL-3.0-or-later AND GPL-3.0-only`를 병기했다. 별도 CSS는 Map과 Transport에서 유래했다.
+
+### 2026-12-17 관리 부품·오류 안내·UI 지표
+
+PV-152·PV-159의 Weather 원천 세 파일(`lib/format.ts`·`lib/occurrence-key.ts`·`lib/string-list.ts`)은 Transport `2a85eb67fc261f49c49db245dca800849a474381`의 `packages/kor-travel-transport-admin/frontend/lib/` 같은 경로와 바이트 단위로 같다. Transport는 저장소의 GPL-3.0 원문을 따른다. PV-153~158은 geo 원천이므로 SPDX 식별자 `GPL-3.0-only`를 유지한다.

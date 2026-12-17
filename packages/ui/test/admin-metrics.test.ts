@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/tests/unit/metrics.test.ts, tests/unit/metrics-route.test.ts
-// Modified: 2026-12-17 — 주입한 접두어·경로 허용 목록과 시계열 상한을 검증한다.
+// 원천 시험(kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/tests/unit/metrics*.test.ts)의 검사 항목을 주입형 설정 기준으로 새로 썼다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {

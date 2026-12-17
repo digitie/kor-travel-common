@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-docker-manager@917126a6 frontend/src/lib/errors.ts (GPL-3.0-or-later)
+// Origin: kor-travel-docker-manager@917126a6adb019257562a85b41c2a00d0be30e06 frontend/src/lib/errors.ts (GPL-3.0-or-later)
 // Derived-From: HumanError, humanizeError, STATUS_MESSAGES
 // Modified: 2026-12-17 — 앱 오류 코드 사전과 예외 읽기를 주입받고 일반 상태 문구만 공용으로 둔다.
 

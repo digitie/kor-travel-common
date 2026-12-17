@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/admin/shared/WizardSteps.tsx
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/admin/shared/WizardSteps.tsx
 // Modified: 2026-12-17 — 앱 CSS 클래스 대신 공용 토큰으로 그리고 단계 상태를 data-state와 숨김 문구로 알린다.
 import type * as React from "react";
 

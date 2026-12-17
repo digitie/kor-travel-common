@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/metrics/WebVitalsReporter.tsx
+// Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/metrics/WebVitalsReporter.tsx
 // Modified: 2026-12-17 — `next/web-vitals`에 넘길 콜백만 만든다. 수신 경로와 제외 경로를 주입받는다.
 "use client";
 

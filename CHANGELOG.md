@@ -1,3 +1,9 @@
+## Unreleased
+
+### ui
+
+- 오류 안내(`human-error`·`inline-error`), 관리 부품(`refresh-button`·`wizard-steps`·`issue-list`·`typed-confirm-field`), Next UI 지표(`admin-metrics`·`web-vitals-beacon`), 관리자 표시 포맷(`admin-format`·`admin-lists`) 하위 경로를 추가했다. 오류 코드 사전과 지표 경로 허용 목록은 앱이 주입한다. 새 런타임 의존은 없다. [사용과 채택 메모](docs/architecture/admin-parts.md)
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.
