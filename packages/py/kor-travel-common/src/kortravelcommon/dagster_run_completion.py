@@ -3,7 +3,7 @@
 # Origin: kor-travel-map@b4489a1d7 scripts/dagster_run_completion_gate.py
 # 원천 경로를 정확히 보존하는 출처 주석은 한 줄 길이 예외다.
 # ruff: noqa: E501
-# Modified: 2026-12-17 — Map 고정 location·env 이름·탐침 job·gate tag를 인자로 받게 했다.
+# Modified: 2026-12-17 — Map 고정 location·env 이름·탐침 job·gate tag를 인자로 받고, 관측 실패를 exit 3으로, gate run 제외를 tag key + 탐침 job 이름으로 바꿨다.
 """배포된 Dagster 세대가 **run을 완주시키는지** 실측하는 게이트와 그 탐침 job.
 
 컨테이너 healthy와 "실행 가능"은 다른 사실이다. 2026-09-11 Map prod는 run 이력이 전부 실패였는데
