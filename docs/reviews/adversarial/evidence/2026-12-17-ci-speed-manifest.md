@@ -1,5 +1,7 @@
 # 공통 CI 속도 개선 독립 검토 기준
 
+> 정정(2026-12-17): reviewer에게 전달한 판의 base는 오기 `f3342f8bf`였다. 아래는 실제 parent로 정정한 값이다.
+
 - 기준 commit `edbc1d5bc16e41f2256a5f658a3efe3d6a4e4911`(PR #247, branch `claude/ci-speed`), base `f3342f84d6a68a74c3b7f043539b74d2a221caf6`(`origin/main`)
 - 요청: 사용자 요청 "kor-travel-common GitHub Actions CI 속도 개선". 재사용 워크플로 인터페이스와 `packages/*`·`tools/*` 소스는 범위 밖이다.
 - 변경 파일: `.github/workflows/docs.yml`·`frontend.yml`·`python-package.yml`, `docs/standards/ci-deploy.md` §9, `docs/runbooks/branch-protection.md`·`agent-workflow.md`, `docs/dev-environment.md`

@@ -32,8 +32,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: common-python-package-${{ github.ref }}
-  cancel-in-progress: true
+  # PR은 같은 PR의 이전 실행을 취소한다. push는 commit별 group이라 대기 중 교체도 일어나지 않는다.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   recovery:
     runs-on: ubuntu-24.04

@@ -117,7 +117,7 @@ common CI `packages` job: build → `npm pack` → tarball 설치 → webpack·T
 
 ### 4.3 검증·동봉
 
-common CI `python-package` job: `uv build` → wheel 설치 → starlette 매트릭스 테스트. 릴리스는 wheel 자산과 git 태그를 병행하며 소비자는 lock sha로 고정한다(Docker 빌드 스테이지에 `git` 필요 — `be` §5.2 A 전제).
+common CI `python-package` 워크플로: Python 3.11·3.13 `recovery`(pytest → `uv build` → wheel 설치 import 스모크)와 PostgreSQL 18 `ops-postgres`([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)). 릴리스는 wheel 자산과 git 태그를 병행하며 소비자는 lock sha로 고정한다(Docker 빌드 스테이지에 `git` 필요 — `be` §5.2 A 전제).
 
 ### 4.4 Python 공개 import와 릴리스 경계
 
