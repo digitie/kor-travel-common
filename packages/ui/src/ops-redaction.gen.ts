@@ -170,7 +170,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "oauth_state_before_code",
-      "pattern": "((?:[?#]|&(?:amp;)?)state=)(?!\\[REDACTED)[^&#\\s\"'<>]+(?=&(?:[^\\s\"'<>#?&]{0,256}&){0,32}(?:amp;)?(?:code|id_token|access_token|error|session_state)=)",
+      "pattern": "((?:[?#]|&(?:amp;)?)state=)(?!\\[REDACTED)[^&#?\\s\"'<>]+(?=&(?:[^\\s\"'<>#?&]{0,256}&){0,32}(?:amp;)?(?:code|id_token|access_token|error|session_state)=)",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [

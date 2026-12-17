@@ -64,7 +64,8 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
      "AA" * 32768, "bot" * 21845, "?state=a" * 8192, "&state=a" * 8192 + "&code=1",
      "?code=x&" + "a=1&" * 16000 + "state=1", "&code=" * 10922, "a=1&code=1 " * 5957,
      "session: " * 7281, "session=closed " * 4369, "/callback/" * 6553 + "?state=1",
-     "#state=" * 9362, "code=1&state=" * 5041],
+     "#state=" * 9362, "code=1&state=" * 5041, "code= " + "`?state=" * 9400,
+     "code= " + "`?state=x" * 8300],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""
