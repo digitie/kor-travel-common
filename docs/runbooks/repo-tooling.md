@@ -30,7 +30,10 @@ PR은 정본(`docs/journal.md`·`CHANGELOG.md`)을 직접 고치지 않고 조�
 - `bullets` 조각은 `- ` 불릿으로 시작하고 빈 줄과 제목을 쓸 수 없다.
 - 순서는 기준 ref의 first-parent 이력에서 조각을 더한 커밋의 순번이다. 커밋 시각은 쓰지 않는다. 같은 커밋이면 이름 순, 미커밋 조각이 가장 새것이다.
 - 접기 PR은 조각을 하나 이상 지운 PR이다. 정본·동반 문서·지운 조각 밖의 변경이 있으면 거절한다. `verify_fold`(기본 켬)는 지운 조각이 기준 시점의 가장 오래된 조각들인지, 정본이 그 조각을 머지 순서대로 접은 결과와 같은지 본다. 접은 조각이 없는 대상의 정본은 바뀌면 안 된다.
-- 일반 PR에서 이미 머지된 조각의 수정(`M`·`T`)과 삭제는 오류다. 정본·동반 문서 삭제도 오류다.
+- 일반 PR에서 이미 머지된 조각의 수정(`M`·`T`)과 삭제는 오류다. 정본·동반 문서는 삭제할 수 없고 HEAD에서 일반 파일(mode `100644`·`100755`)이어야 한다(링크 교체 금지).
+- `policy`는 merge-base 시점의 설정 파일을 쓴다(그 시점에 없으면 HEAD 설정). PR이 자기 규칙을 느슨하게 고쳐 같은 PR을 통과시킬 수 없다. shallow clone이면 거절한다.
+- 제목 판정은 들여쓰기 3칸까지의 `# `·`## `, 불릿 판정은 최상위 `-`·`*`·`+`다. setext 제목(`---` 밑줄)은 보지 않는다.
+- archive 분리 예외(`archive_prefix`)는 다음을 모두 만족할 때만 성립한다: 그 접두의 새 파일이 있고, 정본이 순감소하고, PR에 정본·새 archive·동반 문서·새 조각 밖의 변경이 없고, 정본에 더한 제목은 원래 있던 제목뿐이고, 정본에서 지운 비어 있지 않은 줄이 모두 새 archive 파일에 들어 있다.
 - `apply`는 shallow clone, 더러운 작업 트리, 추적되지 않은 조각, 보호 브랜치에서 거절한다. 모든 대상을 먼저 계산하고 하나라도 실패하면 아무 파일도 바꾸지 않는다.
 
 ### 2.2 설정 키
@@ -47,7 +50,7 @@ protected_branches = ["main", "master"]
 [policy]
 verify_fold = true
 require_fragment = ["journal"]  # 일반 PR마다 조각을 요구할 target 이름
-fragment_exempt = ["docs/fragments.toml"]  # 모든 변경 경로가 이 glob이면 요구 면제
+fragment_exempt = [".github/dependabot.yml"]  # 모든 변경 경로가 이 glob이면 요구 면제
 
 [[target]]
 name = "journal"                # 소문자·숫자·-
@@ -60,7 +63,7 @@ insert = "after-h1"             # after-h1 | top | section(bullets는 top·secti
 section = ""                    # insert=section일 때 첫 `## ` 절이 맞아야 할 정규식
 max_bytes = 0                   # 접은 결과 상한(0 = 없음)
 direct_edit = "headings"        # forbid | headings | bullets | allow
-archive_prefix = ""             # 이 접두의 새 파일 + 정본 순감소면 forbid·headings 면제
+archive_prefix = ""             # archive 분리 예외(§2.1) 접두. 빈 값이면 예외 없음
 
 [[companion]]
 path = "docs/resume.md"
@@ -68,7 +71,7 @@ rule = "free"                   # free | no-new-headings | standalone
 non_empty = false
 ```
 
-`direct_edit`: `forbid`는 일반 PR의 정본 변경 전부, `headings`는 `## ` 줄 추가, `bullets`는 최상위 불릿 순증가를 거절한다. `standalone` 동반 문서는 그 문서만 바꾸는 PR에서만 고칠 수 있고(처음 만드는 `A`는 예외), 그런 PR은 `require_fragment`에서 면제된다. 접기 PR에서는 동반 문서를 자유롭게 고친다.
+`direct_edit`: `forbid`는 일반 PR의 정본 변경 전부, `headings`는 제목 줄 추가, `bullets`는 최상위 불릿 순증가를 거절한다. 문서 경로는 조각 디렉터리 안에 둘 수 없고 조각 디렉터리끼리 겹칠 수 없다. `standalone` 동반 문서는 그 문서만 바꾸는 PR에서만 고칠 수 있고(처음 만드는 `A`는 예외), 그런 PR은 `require_fragment`에서 면제된다. 접기 PR에서는 동반 문서를 자유롭게 고친다.
 
 ### 2.3 workflow
 
@@ -82,7 +85,7 @@ jobs:
       config: docs/fragments.toml
 ```
 
-`pull_request`에서는 `check`와 `policy --base <PR base SHA>`, 그 밖의 이벤트에서는 `check`만 실행한다. `policy: false`로 PR 규칙을 끌 수 있다. job summary에 접힐 조각 목록을 남긴다.
+`pull_request`·`pull_request_target`에서는 PR base SHA, `merge_group`에서는 merge group base SHA로 `check`와 `policy`를 실행하고, 그 밖의 이벤트에서는 `check`만 실행한다. `policy: false`로 PR 규칙을 끌 수 있다. job summary에 접힐 조각 목록을 남긴다.
 
 ### 2.4 저장소별 채택 메모
 
@@ -90,11 +93,11 @@ jobs:
 
 | 저장소 | 템플릿 | 기존 동작과 달라지는 점 |
 |---|---|---|
-| Map | `map.toml` | 순서를 커밋 시각 대신 first-parent 순번으로 정한다. 접기 PR 내용을 대조한다(기존은 형식만). `apply`가 HEAD=base와 깨끗한 작업 트리를 요구한다. `tests/unit/test_assemble_fragments.py`·`test_check_fragment_policy.py`는 common 시험으로 대체된다 |
-| PinVi | `pinvi.toml` | 접기 PR 내용 대조와 가장 오래된 조각부터 접기 검사가 추가된다. `scripts/tests/test_*fragment*.py`는 common 시험으로 대체된다 |
-| transport·weather | `transport.toml`·`weather.toml` | 동일 규칙이다. 미커밋 조각 정렬 기준만 이름 순으로 바뀐다 |
-| geo·Manager | `geo.toml`·`docker-manager.toml` | 동일 규칙이다. geo `verify_journal.py`는 이 도구 범위 밖이라 유지한다 |
-| concierge | `concierge.toml` | `--check`가 `--base` 없이는 정책을 건너뛰던 동작 대신 workflow가 PR마다 `policy`를 실행한다. 조각 끝 공백을 지우던 `.strip()` 대신 앞뒤 빈 줄만 지운다 |
+| Map | `map.toml` | 순서를 커밋 시각 대신 first-parent 순번으로 정한다(2026-12-17 실측 결과 블록은 바이트 동일). 접기 PR 내용을 대조한다(기존은 형식만). `apply`가 HEAD=base와 깨끗한 작업 트리를 요구한다. archive 분리 예외가 지운 줄의 이동까지 확인한다. 들여쓴 제목도 막는다. 현재 조각 40개를 접으면 264,365 bytes로 상한을 넘으므로 첫 접기 전에 archive 분리가 필요하다(기존 도구도 같은 이유로 거절한다). `tests/unit/test_assemble_fragments.py`·`test_check_fragment_policy.py`는 common 시험으로 대체된다 |
+| PinVi | `pinvi.toml` | 접기 PR 내용 대조와 가장 오래된 조각부터 접기 검사가 추가된다. resume·CHANGELOG 판정이 들여쓴 제목과 `*`·`+` 불릿까지 넓어진다. `scripts/tests/test_*fragment*.py`는 common 시험으로 대체된다 |
+| transport·weather | `transport.toml`·`weather.toml` | 동일 규칙이다. `.md`가 아닌 파일은 조각 디렉터리에서 오류로 본다 |
+| geo·Manager | `geo.toml`·`docker-manager.toml` | 동일 규칙이다(resume 링크 교체 거절 포함). geo `verify_journal.py`는 이 도구 범위 밖이라 유지한다 |
+| concierge | `concierge.toml` | workflow가 PR마다 `policy`를 실행한다(기존은 `--check --base`일 때만). 접기는 가장 오래된 조각부터 연속이어야 한다(기존은 일부만 골라 접기 가능). 첫 줄 날짜의 유효성을 본다. 첫 줄 앞 빈 줄과 fence 안 `# `를 허용한다. 조각 끝 공백을 지우던 `.strip()` 대신 앞뒤 빈 줄만 지운다. archive 분리 예외가 글자 수 감소 대신 §2.1 조건(지운 줄 이동 확인)을 쓴다 |
 
 채택 PR 순서: ① `docs/fragments.toml` 추가와 workflow 호출 → ② 같은 PR에서 기존 `scripts/assemble_fragments.py`·`check_fragment_policy.py`·시험·workflow 삭제 → ③ `docs/tasks-rule.md`(또는 journal-guide)의 명령 예시를 `python ../kor-travel-common/tools/fragments.py …`로 교체. 이 PR 자체는 `fragment_exempt` 밖이면 조각을 하나 더한다.
 
@@ -113,7 +116,7 @@ jobs:
       changed-only: false
 ```
 
-`changed-only: true`면 PR에서 merge-base 이후 바뀐 파일만 본다. push와 그 밖의 이벤트는 항상 전체를 본다. 정책 파일 형식은 common 루트 `.prod-redaction-patterns`와 같다. 원문은 출력하지 않는다.
+`changed-only: true`면 PR에서 merge-base 이후 추가·수정된 scope 안 파일만 본다. 그런 파일이 없으면 검사 없이 통과하고, 정책 파일이 바뀐 PR은 기존 파일까지 새 규칙으로 전체를 본다. push와 그 밖의 이벤트는 항상 전체를 본다. 정책 파일 형식은 common 루트 `.prod-redaction-patterns`와 같다. 원문은 출력하지 않는다.
 
 Map 채택 메모: `scripts/check_prod_redaction.py`의 운영 도메인 규칙은 Map 자신의 `.prod-redaction-patterns`에 `[[patterns]]`로 옮긴다(값은 Map 저장소에만 둔다). 사설 IPv4 규칙은 common 기본 정책에 이미 있다. 기존 도구는 `docs/`만 보았으므로 첫 채택은 `scope: docs`로 시작하고, 전체 트리 전환은 기존 위반을 정리한 뒤 별도 PR로 한다. pre-commit 훅은 `--staged`로 바꾼다.
 
@@ -136,7 +139,9 @@ Map 채택 메모: `scripts/check_prod_redaction.py`의 운영 도메인 규칙�
 }
 ```
 
-검사 내용: 매니페스트 형식(미지 키·경로·중복), 사본이 링크 아닌 일반 파일이고 `sha256`과 같음, `--common-root`가 주어지면 `common_commit:source`도 같은 `sha256`, `referenced_by` 파일에 그 SHA-256 리터럴이 있음(런타임 자기 검증 상수와 동기). 내용은 출력하지 않는다. exit 0 통과, 1 불일치, 2 입력 오류.
+검사 내용: 매니페스트 형식(미지 키·경로·중복), 사본이 링크 아닌 일반 파일이고 `sha256`과 같음(줄끝만 다르면 따로 알린다), `--common-root`가 주어지면 `common_commit:source`도 같은 `sha256`, `--common-branch`가 주어지면 `common_commit`이 그 브랜치의 조상, `referenced_by` 파일에 그 SHA-256 리터럴이 있음. 내용은 출력하지 않는다. exit 0 통과, 1 불일치, 2 입력 오류.
+
+`referenced_by`는 리터럴이 파일 어딘가에 있는지만 본다(주석이어도 통과). 런타임 자기 검증 상수가 있는 사본은 이 필드를 반드시 적는다. 사본 경로는 소비자 `.gitattributes`에 `-text`로 두어 Windows `core.autocrlf` checkout에서도 바이트가 같게 한다.
 
 ```yaml
   vendored:
@@ -147,8 +152,8 @@ Map 채택 메모: `scripts/check_prod_redaction.py`의 운영 도메인 규칙�
       manifest: kor-travel-common.vendored.json
 ```
 
-workflow는 매니페스트의 `common_commit`을 읽어 그 커밋만 추가로 받는다. 검사기 ref(`common-ref`)와 사본 원본 ref(`common_commit`)는 서로 독립이다.
+workflow는 매니페스트의 `common_commit`을 받고 `common-repository`의 main 이력(blob 제외)을 받아 그 커밋이 main에 머지된 것인지 확인한다. 리뷰되지 않은 PR head나 브랜치 커밋은 거절된다. 검사기 ref(`common-ref`)와 사본 원본 ref(`common_commit`)는 서로 독립이다.
 
-갱신 절차: ① common에서 원본을 고쳐 머지한다 → ② 소비자에서 `git -C ../kor-travel-common show <새 commit>:<source> > <path>`로 복사한다 → ③ 매니페스트의 `common_commit`·`sha256`과 `referenced_by` 파일의 상수를 함께 바꾼다 → ④ 로컬에서 `python ../kor-travel-common/tools/check_vendored_copies.py --root . --common-root ../kor-travel-common`.
+갱신 절차: ① common에서 원본을 고쳐 머지한다 → ② 소비자에서 bash로 `git -C ../kor-travel-common cat-file blob <새 commit>:<source> > <path>`를 실행해 바이트 그대로 복사한다(PowerShell 리디렉션은 인코딩·줄끝을 바꾼다) → ③ 매니페스트의 `common_commit`·`sha256`과 `referenced_by` 파일의 상수를 함께 바꾼다 → ④ 로컬에서 `python ../kor-travel-common/tools/check_vendored_copies.py --root . --common-root ../kor-travel-common --common-branch origin/main`.
 
 템플릿은 [templates/vendored](../../templates/vendored)에 있다(2026-12-17 common `51a7a81`과 세 저장소 origin/main의 사본이 모두 일치함을 확인). Manager는 backend가 common에 의존할 수 없으므로(`test_application_stack_install.py`) 이 방식이 유일한 공용화 경로다.

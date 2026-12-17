@@ -196,7 +196,10 @@ class PolicyTests(FragmentRepo):
         self.pr()
         self.write("docs/journal.md", JOURNAL + "\n## 2026-03-01 — 직접\n")
         self.commit()
-        self.assertFails(self.run_tool("policy", "--base", "main"), "항목 제목")
+        self.assertFails(self.run_tool("policy", "--base", "main"), "제목(# ·## )")
+        self.write("docs/journal.md", JOURNAL.replace("본문", "본문 정정") + "\n   ## 들여쓴 위조\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "제목(# ·## )")
         self.write("docs/journal.md", JOURNAL.replace("본문", "본문 정정"))
         self.commit()
         self.assertOk(self.run_tool("policy", "--base", "main"))
@@ -299,7 +302,7 @@ non_empty = true
         self.write("docs/journal.md", JOURNAL.replace("본문", "정정"))
         self.write("docs/journal.d/d.md", "## 기록\n")
         self.commit()
-        self.assertFails(self.run_tool("policy", "--base", "main"), "접기 PR에서만")
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
         self.git("checkout", "-q", "main")
         self.pr("split")
         self.write("docs/journal.md", "# 작업 일지\n")
@@ -308,10 +311,49 @@ non_empty = true
         self.commit()
         self.assertOk(self.run_tool("policy", "--base", "main"))
 
+    def test_archive_split_cannot_forge_or_mix(self):
+        self.pr("forged")
+        self.write("docs/journal.md", "# 작업 일지\n\n## 2026-03-03 — 위조\n")
+        self.write("docs/archive/journal-zzz.md", "junk\n")
+        self.write("docs/journal.d/f.md", "## 기록\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+        self.git("checkout", "-q", "main")
+        self.pr("mixed")
+        self.write("docs/journal.md", "# 작업 일지\n")
+        self.write("docs/archive/journal-2026.md", JOURNAL)
+        self.write("docs/journal.d/m.md", "## 분리\n")
+        self.write("src.py", "x = 1\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+
+    def test_documents_must_stay_regular_files(self):
+        self.pr("link")
+        (self.root / "docs/resume.md").unlink()
+        try:
+            (self.root / "docs/resume.md").symlink_to("journal.md")
+        except OSError:
+            self.skipTest("심볼릭 링크를 만들 수 없음")
+        self.git("-c", "core.symlinks=true", "add", "-A")
+        self.git("-c", "user.name=테스트", "-c", "user.email=test@example.invalid",
+                 "commit", "-q", "-m", "링크")
+        self.assertFails(self.run_tool("policy", "--base", "main"), "일반 파일")
+
+    def test_policy_uses_merge_base_config(self):
+        self.pr("loosen")
+        self.write("docs/fragments.toml", self.config.replace('direct_edit = "forbid"', 'direct_edit = "allow"')
+                   .replace('require_fragment = ["journal"]', "require_fragment = []"))
+        self.write("docs/journal.md", JOURNAL + "\n## 2026-03-03 — 위조\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+
     def test_bullet_rule_and_bullet_fold(self):
         self.pr("bullet")
         self.write("CHANGELOG.md", "# 변경\n\n## 개발 중 — 2\n\n- 새것\n- 기존\n")
         self.write("docs/journal.d/b.md", "## 기록\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "불릿")
+        self.write("CHANGELOG.md", "# 변경\n\n## 개발 중 — 2\n\n* 별표\n- 기존\n")
         self.commit()
         self.assertFails(self.run_tool("policy", "--base", "main"), "불릿")
         self.git("checkout", "-q", "main")

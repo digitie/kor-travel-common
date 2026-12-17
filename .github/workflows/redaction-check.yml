@@ -29,7 +29,7 @@ on:
         default: .
         type: string
       changed-only:
-        description: "pull_request에서는 base..HEAD 변경 파일만 검사(push·기타는 전체)"
+        description: "pull_request에서는 merge-base 이후 추가·수정 파일만 검사(정책 파일이 바뀌면 전체, push·기타는 전체)"
         required: false
         default: false
         type: boolean
@@ -108,7 +108,16 @@ jobs:
           set -euo pipefail
           mode=(--all)
           if [[ "$CHANGED_ONLY" == "true" ]]; then
-            mode=(--base "$(git merge-base "$BASE_SHA" HEAD)")
+            base="$(git merge-base "$BASE_SHA" HEAD)"
+            scope="${SCOPE%/}"
+            [[ "$scope" == "." ]] && scope=""
+            if git diff --quiet "$base" HEAD -- "$PATTERNS"; then
+              # 정책이 그대로면 바뀐 파일만 본다. 정책이 바뀌면 기존 파일도 새 규칙으로 다시 본다.
+              if [[ -z "$(git diff --name-only --diff-filter=ACMT "$base" HEAD -- ${scope:+"$scope"})" ]]; then
+                echo "scope 안에 추가·수정 파일이 없어 검사할 것이 없다" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              mode=(--base "$base")
+            fi
           fi
-          python -B -X utf8 .kor-travel-common/tools/check_prod_redaction.py \
-            --root "$GITHUB_WORKSPACE" --patterns "$PATTERNS" --scope "$SCOPE" "${mode[@]}"
+          python -B -X utf8 .kor-travel-common/tools/check_prod_redaction.py             --root "$GITHUB_WORKSPACE" --patterns "$PATTERNS" --scope "$SCOPE" "${mode[@]}"

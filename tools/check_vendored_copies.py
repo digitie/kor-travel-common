@@ -8,7 +8,8 @@ common을 런타임 의존으로 둘 수 없는 소비자(독립 실행 스크�
 
 1. 매니페스트 형식(미지 키·경로·SHA 형식·중복)
 2. 소비자 사본이 일반 파일이고(링크 금지) 선언한 SHA-256과 같다
-3. `--common-root`를 주면 그 checkout에서 `common_commit:source`가 같은 SHA-256이다
+3. `--common-root`를 주면 그 checkout에서 `common_commit:source`가 같은 SHA-256이다.
+   `--common-branch`를 함께 주면 `common_commit`이 그 브랜치(보통 main)의 조상이어야 한다
 4. `referenced_by` 파일에 SHA-256 리터럴이 실제로 적혀 있다(런타임 자기 검증 상수와 동기)
 
     python tools/check_vendored_copies.py --root <consumer> \
@@ -111,16 +112,28 @@ def common_blob(common: Path, commit: str, source: str) -> bytes | None:
     return None if blob.returncode else blob.stdout
 
 
-def check(root: Path, manifest: dict, common: Path | None) -> list[str]:
+def check(root: Path, manifest: dict, common: Path | None, branch: str | None = None) -> list[str]:
     commit = manifest["common_commit"]
     problems: list[str] = []
+    if common is not None and branch:
+        ancestor = subprocess.run(["git", "-C", str(common), "merge-base", "--is-ancestor",
+                                   "--end-of-options", commit, branch], capture_output=True)
+        if ancestor.returncode == 1:
+            problems.append(f"common_commit {commit[:12]}이 {branch}에 머지된 커밋이 아니다")
+        elif ancestor.returncode:
+            raise InputError(f"common checkout에서 {branch}를 해석하지 못했다")
     for copy in manifest["copies"]:
         path, expected = copy["path"], copy["sha256"]
         data = read_regular(root, path)
         if data is None:
             problems.append(f"{path}: 없거나 링크·특수 파일이다")
         elif hashlib.sha256(data).hexdigest() != expected:
-            problems.append(f"{path}: 선언한 sha256과 다르다 — common@{commit[:12]} 원본을 그대로 복사한다")
+            if hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest() == expected:
+                problems.append(f"{path}: 줄끝(CRLF)만 다르다 — .gitattributes에 `{path} -text`를 두고 "
+                                "다시 checkout한다")
+            else:
+                problems.append(f"{path}: 선언한 sha256과 다르다 — common@{commit[:12]} 원본을 그대로 "
+                                "복사한다")
         if common is not None:
             source = common_blob(common, commit, copy["source"])
             if source is None:
@@ -145,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="소비 저장소 루트")
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST, help="저장소 상대 매니페스트 경로")
     parser.add_argument("--common-root", type=Path, help="common_commit을 담은 common Git checkout")
+    parser.add_argument("--common-branch", help="common_commit이 조상이어야 할 common ref(예: origin/main)")
     parser.add_argument("--print-commit", action="store_true", help="형식 검사 뒤 common_commit만 출력")
     args = parser.parse_args(argv)
     root = args.root.resolve()
@@ -160,7 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.print_commit:
             print(manifest["common_commit"])
             return 0
-        problems = check(root, manifest, args.common_root.resolve() if args.common_root else None)
+        problems = check(root, manifest, args.common_root.resolve() if args.common_root else None,
+                         args.common_branch)
     except InputError as error:
         print(f"입력 오류: {error}", file=sys.stderr)
         return 2

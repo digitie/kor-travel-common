@@ -28,6 +28,7 @@ PR은 정본 문서(`docs/journal.md`·`CHANGELOG.md`)를 직접 고치지 않�
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 import fnmatch
@@ -46,9 +47,11 @@ _CONFLICT = re.compile(r"^(?:<{7}|\|{7}|={7}|>{7})(?: |$)")
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _H1 = re.compile(r"^ {0,3}#(?:[ \t]|$)")
 _H2_LINE = re.compile(r"^## ")
+_ADDED_HEADING = re.compile(r"^ {0,3}#{1,2}(?:[ \t]|$)")
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 _BULLET = re.compile(r"^- \S")
 _TOP_BULLET = re.compile(r"^- ")
+_ANY_TOP_BULLET = re.compile(r"^ ?[-*+](?:[ \t]|$)")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 KINDS = ("entries", "bullets")
@@ -206,6 +209,14 @@ def parse_config(data: dict) -> Config:
             rule=_choice(raw.get("rule", "free"), COMPANION_RULES, f"{label}.rule"),
             non_empty=raw.get("non_empty", False)))
     _unique([c.path for c in companions] + [t.document for t in targets], "문서 경로")
+    directories = [t.directory for t in targets]
+    for directory in directories:
+        for other in directories:
+            if other != directory and (other + "/").startswith(directory + "/"):
+                raise ConfigError(f"조각 디렉터리가 겹친다: {directory}, {other}")
+        for path in [t.document for t in targets] + [c.path for c in companions]:
+            if path.startswith(directory + "/"):
+                raise ConfigError(f"{path}: 문서를 조각 디렉터리 안에 둘 수 없다")
     names = {t.name for t in targets}
     required = tuple(policy.get("require_fragment", []))
     if any(not isinstance(name, str) or name not in names for name in required):
@@ -234,18 +245,37 @@ def _unique(values: list[str], label: str) -> None:
         raise ConfigError(f"{label}이 중복된다")
 
 
+def has_link(root: Path, relative: str) -> bool:
+    """root 아래 경로의 어느 구성요소든 심볼릭 링크인가."""
+    current = root
+    for part in relative.split("/"):
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def config_from_text(text: str, label: str) -> Config:
+    try:
+        return parse_config(tomllib.loads(text))
+    except tomllib.TOMLDecodeError as error:
+        raise ConfigError(f"{label}: TOML을 읽지 못했다 ({error})") from None
+
+
 def load_config(root: Path, path: str | None) -> Config:
     explicit = path is not None
     relative = _relative(path or DEFAULT_CONFIG, "--config")
     source = root / relative
+    if has_link(root, relative):
+        raise ConfigError(f"{relative}: 심볼릭 링크 경로 금지")
     if not source.is_file():
         if explicit:
             raise ConfigError(f"설정 파일이 없다: {relative}")
         return DEFAULT
     try:
-        return parse_config(tomllib.loads(source.read_text(encoding="utf-8")))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        raise ConfigError(f"{relative}: TOML을 읽지 못했다 ({error})") from None
+        return config_from_text(source.read_text(encoding="utf-8"), relative)
+    except UnicodeDecodeError:
+        raise ConfigError(f"{relative}: UTF-8이 아니다") from None
 
 
 # ── git ─────────────────────────────────────────────────────────────────
@@ -262,6 +292,16 @@ def git_bytes(root: Path, *args: str) -> bytes:
 
 def git(root: Path, *args: str) -> str:
     return git_bytes(root, *args).decode("utf-8")
+
+
+def blob_mode(root: Path, ref: str, path: str) -> str | None:
+    """ref 트리에서 경로의 mode(예: 100644). 없으면 None."""
+    listing = git_bytes(root, "ls-tree", "-z", ref, "--", path).split(b"\0")[0]
+    return listing.split(b" ", 1)[0].decode() if listing else None
+
+
+def is_shallow(root: Path) -> bool:
+    return git(root, "rev-parse", "--is-shallow-repository").strip() != "false"
 
 
 def show(root: Path, ref: str, path: str) -> str | None:
@@ -282,13 +322,13 @@ def show(root: Path, ref: str, path: str) -> str | None:
 def is_fragment_path(target: Target, path: str) -> bool:
     prefix = target.directory + "/"
     name = path[len(prefix):] if path.startswith(prefix) else ""
-    return bool(name) and "/" not in name and name not in IGNORED_NAMES
+    return bool(name) and "/" not in name and name.endswith(".md") and name not in IGNORED_NAMES
 
 
 def validate_text(target: Target, name: str, text: str) -> list[str]:
     """조각 하나의 형식 결함(비면 통과)."""
     problems: list[str] = []
-    if text.startswith("﻿"):
+    if text.startswith("\ufeff"):
         problems.append(f"{name}: BOM 금지")
     if "\r" in text:
         problems.append(f"{name}: 줄끝은 LF만")
@@ -339,8 +379,8 @@ def validate_text(target: Target, name: str, text: str) -> list[str]:
 def read_fragments(root: Path, target: Target) -> dict[str, str]:
     """작업 트리의 조각 {저장소 상대 경로: 본문}. 형식 결함이 있으면 FragmentError."""
     directory = root / target.directory
-    if directory.is_symlink():
-        raise FragmentError(f"{target.directory}: 심볼릭 링크 디렉터리 금지")
+    if has_link(root, target.directory):
+        raise FragmentError(f"{target.directory}: 심볼릭 링크 경로 금지")
     if not directory.exists():
         return {}
     if not directory.is_dir():
@@ -408,12 +448,12 @@ def assemble(target: Target, document: str, block: str) -> str:
     if target.insert == "top":
         return block + document
     if target.insert == "after-h1":
-        rest = document.removeprefix("﻿").lstrip("\n")
+        rest = document.removeprefix("\ufeff").lstrip("\n")
         first, newline, remainder = rest.partition("\n")
         if first.startswith("# "):
             return first + "\n\n" + block + (remainder.lstrip("\n") if newline else "")
         return block + rest
-    lines = document.removeprefix("﻿").split("\n")
+    lines = document.removeprefix("\ufeff").split("\n")
     index = next((i for i, line in enumerate(lines) if _H2_LINE.match(line)), None)
     if index is None or not re.match(target.section, lines[index]):
         found = "없다" if index is None else f"{lines[index][:60]!r}다"
@@ -496,7 +536,7 @@ def cmd_apply(root: Path, config: Config, base: str) -> list[str]:
             errors.append(f"{target.directory}: 추적되지 않은 조각이 있다")
             continue
         document = root / target.document
-        if document.is_symlink() or not document.is_file():
+        if has_link(root, target.document) or not document.is_file():
             errors.append(f"{target.document}: 일반 파일이 아니다")
             continue
         paths = ordered(root, "HEAD", target, list(items))
@@ -538,15 +578,19 @@ def cmd_apply(root: Path, config: Config, base: str) -> list[str]:
 
 @dataclass(frozen=True)
 class PatchStat:
-    headings: int = 0
+    headings: tuple[str, ...] = ()
     added_bullets: int = 0
     deleted_bullets: int = 0
-    added: int = 0
-    deleted: int = 0
+    added: tuple[str, ...] = ()
+    deleted: tuple[str, ...] = ()
 
 
 def patch_stat(patch: str) -> PatchStat:
-    headings = bullets_added = bullets_deleted = added = deleted = 0
+    """`-U0` diff의 더한 제목(`#`·`##`, 들여쓰기 3칸까지)·최상위 불릿(`-`·`*`·`+`)·추가/삭제 줄."""
+    headings: list[str] = []
+    added: list[str] = []
+    deleted: list[str] = []
+    bullets_added = bullets_deleted = 0
     in_hunk = False
     for line in patch.splitlines():
         if line.startswith("@@"):
@@ -555,13 +599,14 @@ def patch_stat(patch: str) -> PatchStat:
         if not in_hunk or line.startswith("\\"):
             continue
         if line.startswith("+"):
-            added += 1
-            headings += bool(_H2_LINE.match(line[1:]))
-            bullets_added += bool(_TOP_BULLET.match(line[1:]))
+            added.append(line[1:])
+            if _ADDED_HEADING.match(line[1:]):
+                headings.append(line[1:].strip())
+            bullets_added += bool(_ANY_TOP_BULLET.match(line[1:]))
         elif line.startswith("-"):
-            deleted += 1
-            bullets_deleted += bool(_TOP_BULLET.match(line[1:]))
-    return PatchStat(headings, bullets_added, bullets_deleted, added, deleted)
+            deleted.append(line[1:])
+            bullets_deleted += bool(_ANY_TOP_BULLET.match(line[1:]))
+    return PatchStat(tuple(headings), bullets_added, bullets_deleted, tuple(added), tuple(deleted))
 
 
 def parse_name_status(output: str) -> list[tuple[str, str]]:
@@ -574,42 +619,86 @@ def parse_name_status(output: str) -> list[tuple[str, str]]:
     return changes
 
 
-def cmd_policy(root: Path, config: Config, base: str) -> list[str]:
+def policy_config(root: Path, config: Config, path: str | None, start: str) -> Config:
+    """PR이 자기 규칙을 고쳐 통과하지 못하게 merge-base 시점의 설정을 쓴다(없으면 HEAD 설정)."""
+    relative = _relative(path or DEFAULT_CONFIG, "--config")
+    if blob_mode(root, start, relative) not in ("100644", "100755"):
+        return config
+    text = show(root, start, relative)
+    return config_from_text(text or "", f"{start[:12]}:{relative}")
+
+
+def _regular(root: Path, ref: str, path: str) -> bool:
+    return blob_mode(root, ref, path) in ("100644", "100755")
+
+
+def _archive_split(root: Path, target: Target, start: str, status: dict[str, str],
+                   stat: PatchStat, allowed: set[str]) -> bool:
+    """정본에서 지운 줄이 같은 PR의 새 archive 파일로 그대로 옮겨졌는가."""
+    if not target.archive_prefix:
+        return False
+    archives = [p for p, code in status.items() if code == "A" and p.startswith(target.archive_prefix)]
+    if not archives or len(stat.deleted) <= len(stat.added):
+        return False
+    if any(p not in {target.document, *archives, *allowed} for p in status):
+        return False  # archive 분리 PR에는 다른 변경을 섞지 않는다
+    before = show(root, start, target.document) or ""
+    known = {line.strip() for line in before.split("\n") if _ADDED_HEADING.match(line)}
+    if any(heading not in known for heading in stat.headings):
+        return False  # 경계 재조정으로 움직인 제목만 허용, 새 항목 제목은 불가
+    moved = "\n".join(show(root, "HEAD", p) or "" for p in archives)
+    remaining = Counter(line for line in moved.split("\n"))
+    for line in stat.deleted:
+        if line.strip():
+            if not remaining[line]:
+                return False
+            remaining[line] -= 1
+    return True
+
+
+def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = None) -> list[str]:
     """`merge-base(base, HEAD)..HEAD` diff 규칙 위반 목록."""
     collect(root, config)  # HEAD 조각 형식
+    if is_shallow(root):
+        raise FragmentError("shallow clone이다 — 머지 순서를 믿을 수 없다(fetch-depth: 0)")
     try:
         start = git(root, "merge-base", base, "HEAD").strip()
     except FragmentError:
         raise FragmentError(f"기준 {base!r}와의 merge-base를 찾지 못했다 — fetch-depth: 0") from None
+    config = policy_config(root, config, config_path, start)
     changes = parse_name_status(git(root, "diff", "--name-status", "-z", "--no-renames", start, "HEAD"))
     status = {path: code for code, path in changes}
     problems: list[str] = []
     deleted: dict[str, list[str]] = {t.name: [] for t in config.targets}
     added: dict[str, int] = {t.name: 0 for t in config.targets}
-    fragment_paths: set[str] = set()
+    added_paths: set[str] = set()
     for code, path in changes:
         target = next((t for t in config.targets if is_fragment_path(t, path)), None)
         if target is None:
             continue
-        fragment_paths.add(path)
-        if code == "A":
+        if code == "A" and _regular(root, "HEAD", path):
             added[target.name] += 1
+            added_paths.add(path)
         elif code == "D":
             deleted[target.name].append(path)
         else:
-            problems.append(f"{path}: main에 이미 있는 조각을 고쳤다 — 새 이름의 조각을 더한다")
+            problems.append(f"{path}: main에 이미 있는 조각을 고쳤다(또는 일반 파일이 아니다) — "
+                            "새 이름의 조각을 더한다")
     documents = {t.document: t for t in config.targets}
     companions = {c.path: c for c in config.companions}
+    for path in [*documents, *companions]:
+        code = status.get(path)
+        if code is None:
+            continue
+        if code == "D":
+            problems.append(f"{path}: 삭제할 수 없다")
+        elif code not in ("A", "M") or not _regular(root, "HEAD", path):
+            problems.append(f"{path}: 일반 파일이어야 한다(링크·형식 변경 금지)")
     for companion in config.companions:
-        if status.get(companion.path) == "D":
-            problems.append(f"{companion.path}: 삭제할 수 없다")
-        elif companion.non_empty:
-            text = show(root, "HEAD", companion.path)
+        if companion.non_empty and status.get(companion.path) != "D":
+            text = show(root, "HEAD", companion.path) if _regular(root, "HEAD", companion.path) else None
             if text is None or not text.strip():
                 problems.append(f"{companion.path}: 비어 있거나 없다")
-    for document in documents:
-        if status.get(document) == "D":
-            problems.append(f"{document}: 정본 문서를 삭제할 수 없다")
     fold = any(deleted.values())
     if fold:
         allowed = set(documents) | set(companions) | {p for ps in deleted.values() for p in ps}
@@ -627,23 +716,23 @@ def cmd_policy(root: Path, config: Config, base: str) -> list[str]:
         if path in standalone and code != "A":  # 처음 만드는 PR은 다른 변경과 함께 둘 수 있다
             problems.append(f"{path}: 단독 PR에서만 고친다 — 다른 변경과 분리한다")
     for path, target in documents.items():
-        if path not in status or status[path] == "D":
+        if status.get(path) not in ("A", "M"):
             continue
         stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path))
-        archive_split = bool(target.archive_prefix) and stat.deleted > stat.added and any(
-            code == "A" and changed.startswith(target.archive_prefix) for changed, code in status.items())
+        split = (target.direct_edit in ("forbid", "headings")
+                 and _archive_split(root, target, start, status, stat, set(companions) | added_paths))
         fragment_hint = f"{target.directory}/<브랜치>.md 조각에 쓴다"
-        if target.direct_edit == "forbid" and not archive_split:
-            problems.append(f"{path}: 정본은 접기 PR에서만 바꾼다 — {fragment_hint}")
-        elif target.direct_edit == "headings" and stat.headings and not archive_split:
-            problems.append(f"{path}에 항목 제목(## )을 더했다 — {fragment_hint}")
+        if target.direct_edit == "forbid" and not split:
+            problems.append(f"{path}: 정본은 접기·archive 분리 PR에서만 바꾼다 — {fragment_hint}")
+        elif target.direct_edit == "headings" and stat.headings and not split:
+            problems.append(f"{path}에 제목(# ·## )을 더했다 — {fragment_hint}")
         elif target.direct_edit == "bullets" and stat.added_bullets > stat.deleted_bullets:
-            problems.append(f"{path}에 불릿(- )을 더했다 — {fragment_hint}")
+            problems.append(f"{path}에 최상위 불릿을 더했다 — {fragment_hint}")
     for path, companion in companions.items():
         if companion.rule == "no-new-headings" and status.get(path) in ("A", "M"):
             stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path))
             if stat.headings:
-                problems.append(f"{path}에 제목(## )을 더했다 — PR별 블록은 조각에 쓴다")
+                problems.append(f"{path}에 제목(# ·## )을 더했다 — PR별 블록은 조각에 쓴다")
     if config.require_fragment and status and not all(
             any(fnmatch.fnmatchcase(path, glob) for glob in config.fragment_exempt) for path in status):
         for name in config.require_fragment:
@@ -676,7 +765,9 @@ def _verify_fold(root: Path, config: Config, start: str, deleted: dict[str, list
         except FragmentError as error:
             problems.append(str(error))
             continue
-        if after != expected:
+        if target.max_bytes and len(expected.encode("utf-8")) > target.max_bytes:
+            problems.append(f"{target.document}: 접은 결과가 {target.max_bytes:,} bytes를 넘는다 — 먼저 archive로 분리한다")
+        if after != expected or not _regular(root, "HEAD", target.document):
             problems.append(f"{target.document}: 지운 조각을 머지 순서대로 접은 결과와 다르다 — "
                             "`fragments.py apply`로 다시 접는다")
     return problems
@@ -706,12 +797,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             collect(root, config)
             return 0
+        if args.command in (None, "status", "print") and is_shallow(root):
+            print("경고: shallow clone이라 머지 순서를 믿을 수 없다", file=sys.stderr)
         if args.command == "print":
             sys.stdout.flush()
             sys.stdout.buffer.write(cmd_print(root, config, args.target).encode("utf-8"))
             return 0
         if args.command == "policy":
-            problems = cmd_policy(root, config, args.base or config.base)
+            problems = cmd_policy(root, config, args.base or config.base, args.config)
             if problems:
                 raise FragmentError("\n".join(problems))
             return 0
@@ -724,7 +817,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as error:
         print(f"설정 오류: {error}", file=sys.stderr)
         return 2
-    except FragmentError as error:
+    except (FragmentError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
 

@@ -72,8 +72,10 @@ jobs:
             --root "$GITHUB_WORKSPACE" --manifest "$MANIFEST" --print-commit)"
           [[ "$pinned" =~ ^[0-9a-f]{40}$ ]]
           git -C .kor-travel-common fetch --quiet --no-tags --depth=1 origin "$pinned"
+          # 고정 커밋은 common main에 머지된 것이어야 한다(리뷰되지 않은 PR head·브랜치 커밋 거절).
+          git -C .kor-travel-common fetch --quiet --no-tags --filter=blob:none             origin +refs/heads/main:refs/remotes/origin/main
 
       - name: 사본과 고정 common 원본 대조
         env:
           MANIFEST: ${{ inputs.manifest }}
-        run: python -B -X utf8 .kor-travel-common/tools/check_vendored_copies.py --root "$GITHUB_WORKSPACE" --manifest "$MANIFEST" --common-root .kor-travel-common
+        run: python -B -X utf8 .kor-travel-common/tools/check_vendored_copies.py --root "$GITHUB_WORKSPACE" --manifest "$MANIFEST" --common-root .kor-travel-common --common-branch refs/remotes/origin/main

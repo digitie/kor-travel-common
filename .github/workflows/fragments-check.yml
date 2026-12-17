@@ -19,7 +19,7 @@ on:
         default: digitie/kor-travel-common
         type: string
       config:
-        description: "호출 저장소 루트 기준 조각 설정 TOML(없으면 도구 기본값)"
+        description: "호출 저장소 루트 기준 조각 설정 TOML(필수 — 파일이 없으면 실패)"
         required: false
         default: docs/fragments.toml
         type: string
@@ -79,10 +79,10 @@ jobs:
         run: python -B -X utf8 .kor-travel-common/tools/fragments.py --root "$GITHUB_WORKSPACE" --config "$CONFIG" check
 
       - name: PR diff 규칙
-        if: ${{ inputs.policy && github.event_name == 'pull_request' }}
+        if: ${{ inputs.policy && (github.event.pull_request.base.sha || github.event.merge_group.base_sha) }}
         env:
           CONFIG: ${{ inputs.config }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: python -B -X utf8 .kor-travel-common/tools/fragments.py --root "$GITHUB_WORKSPACE" --config "$CONFIG" policy --base "$BASE_SHA"
 
       - name: 접힐 조각 요약

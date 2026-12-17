@@ -108,6 +108,30 @@ class VendoredCase(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("링크", result.stderr)
 
+    def test_pinned_commit_must_be_on_common_branch(self):
+        main = git(self.common, "rev-parse", "--abbrev-ref", "HEAD")
+        self.assertEqual(self.run_tool("--common-branch", main).returncode, 0)
+        git(self.common, "checkout", "-q", "-b", "unreviewed")
+        (self.common / SOURCE).write_bytes(b"VALUE = 3\n")
+        git(self.common, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "x")
+        side = git(self.common, "rev-parse", "HEAD")
+        self.copy.write_bytes(b"VALUE = 3\n")
+        digest = hashlib.sha256(b"VALUE = 3\n").hexdigest()
+        self.manifest["common_commit"] = side
+        self.manifest["copies"][0]["sha256"] = digest
+        (self.consumer / "scripts/run.py").write_text(digest, encoding="utf-8")
+        self.save()
+        self.assertEqual(self.run_tool().returncode, 0)
+        result = self.run_tool("--common-branch", main)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("머지된 커밋이 아니다", result.stderr)
+
+    def test_crlf_only_difference_is_named(self):
+        self.copy.write_bytes(BODY.replace(b"\n", b"\r\n"))
+        result = self.run_tool(common=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CRLF", result.stderr)
+
     def test_print_commit(self):
         result = self.run_tool("--print-commit", common=False)
         self.assertEqual(result.stdout.strip(), self.commit)
