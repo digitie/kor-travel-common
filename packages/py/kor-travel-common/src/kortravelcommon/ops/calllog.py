@@ -76,6 +76,15 @@ def _target_of(target: CallTarget, request: Any) -> str:
     return name[:_MAX_TARGET] if isinstance(name, str) and name else "unknown"
 
 
+def _ascii_host(host: str) -> str:
+    """httpx가 보이는 꼴(소문자·IDNA punycode)로 맞춘다."""
+    host = host.strip().strip(".").lower()
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
 def host_target(
     hosts: Mapping[str, str], *, fallback: Callable[[str], str] | None = None
 ) -> Callable[[Any], str]:
@@ -84,9 +93,11 @@ def host_target(
     `hosts`는 `host 또는 상위 도메인 → 이름`이다. host가 그 값과 같거나 `.값`으로 끝나면 그 이름을
     쓰고, 겹치면 더 긴(구체적인) 도메인이 이긴다. 맞는 것이 없으면 `fallback(host)`, 없으면 host
     자체(소문자, 200자)다. host가 없으면 `unknown`. 경로·query·키는 이름에 들어가지 않는다.
+    호출 host가 무한히 많은 앱(CDN·bucket별 presigned host)은 `fallback=lambda host: "other"`처럼
+    묶어 대상 이름 수를 제한한다. 한글 도메인 키는 IDNA(punycode)로 맞춘다.
     """
     rules = sorted(
-        ((key.strip().lower().strip("."), name) for key, name in hosts.items() if key.strip(". ")),
+        ((_ascii_host(key), name) for key, name in hosts.items() if key.strip(". ")),
         key=lambda item: len(item[0]),
         reverse=True,
     )

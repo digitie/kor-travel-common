@@ -120,3 +120,14 @@ def test_async_variant() -> None:
 def test_policy_validation(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         RetryPolicy(**kwargs)
+
+
+def test_retry_after_is_a_floor_not_a_replacement() -> None:
+    sleeps: list[float] = []
+    responses = iter([_response(503, "0"), _response(503, "10"), _response(200)])
+    policy = RetryPolicy(max_attempts=3, base_seconds=5, cap_seconds=8, jitter=0)
+    result = call_with_retries(
+        lambda n: next(responses), policy=policy, retry_result=lambda r: r.status_code == 503,
+        sleep=sleeps.append,
+    )
+    assert result.status_code == 200 and sleeps == [5, 10]

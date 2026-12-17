@@ -349,6 +349,8 @@ def test_fail_fast_on_terminal_turns_quota_and_drift_into_non_retryable_failure(
     assert failure.metadata["verdict"].value == "schema_drift"
     assert "SECRET" not in failure.metadata["endpoint"].value
     assert failure.metadata["missing_fields"].value == "fcstValue, baseDate"
+    assert failure.metadata["step_retries_suppressed"].value == "true"
+    assert failure.metadata["provider_module"].value == __name__.split(".", 1)[0]
     assert isinstance(failure.__cause__, _Drift)
 
     quota = Exception("한도")
@@ -378,3 +380,16 @@ def test_fail_fast_on_terminal_passes_other_errors_through() -> None:
         with fail_fast_on_terminal("kma"):
             raise throttled
     assert caught.value is throttled
+
+
+def test_terminal_failure_survives_hostile_str() -> None:
+    from kortravelcommon.dagster_retry import terminal_failure
+
+    class Hostile(Exception):
+        failure_kind = "quota"
+
+        def __str__(self) -> str:
+            raise RuntimeError("boom")
+
+    failure = terminal_failure(Hostile(), provider="p")
+    assert failure is not None and failure.allow_retries is False

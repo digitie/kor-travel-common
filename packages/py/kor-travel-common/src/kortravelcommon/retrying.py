@@ -15,12 +15,16 @@
 - 예외: `should_retry(exc)`(기본 `provider_errors.is_transient`)가 True일 때만 다시 부른다.
 - 결과: `retry_result(result)`가 True면(예: 429·503 응답 객체) 다시 부른다. 마지막 시도의
   결과는 그대로 돌려준다 — 상태 코드를 예외로 바꾸는 일은 호출자가 한다.
-- 대기: `retry_after(exc_or_result)`(상류가 알려 준 초)가 있으면 그것을, 없으면
-  `backoff_seconds(n, base_seconds, cap_seconds)`. 상류 값도 `max_retry_after_seconds`로 자른다
-  (서버 값을 무한정 따르지 않는다). 상한을 넘으면 기다리지 않고 바로 끝낸다.
+- 대기: `backoff_seconds(n, base_seconds, cap_seconds)`와 `retry_after(exc_or_result)`(상류가
+  알려 준 초) 중 큰 값. 상류 값이 `max_retry_after_seconds`를 넘으면 기다리지 않고 바로 끝낸다
+  (서버 값을 무한정 따르지 않는다).
 - `cancelled()`가 True면 다음 시도 전에 `RetryCancelled`를 올린다(종료 요청을 대기 뒤로 미루지 않는다).
 - 시도 횟수만 제한한다. 시도 하나의 시간 상한(read timeout은 소켓 read마다 다시 무장된다)은
   호출자가 HTTP client의 전체 deadline이나 `asyncio.timeout`으로 건다.
+
+**멱등인 호출에만 쓴다.** 기본 판정은 read timeout·연결 끊김·500/502/503/504도 다시 보낸다 —
+서버가 이미 처리했을 수 있다(POST 쓰기, 과금되는 LLM 호출). 멱등이 아닌 호출은 `should_retry`로
+"요청이 서버에 닿지 않은 실패"(연결 실패 등)만 고른다.
 
 provider lib이 이미 transport 재시도를 하면 이 층과 곱해진다. lib 쪽 재시도를 줄이거나
 `max_attempts`를 작게 둔다.
@@ -97,17 +101,16 @@ class _Loop:
             hinted = self.retry_after(outcome)
         except Exception:  # noqa: BLE001 - 힌트 해석 실패는 backoff로
             hinted = None
+        if hinted is not None and hinted > self.policy.max_retry_after_seconds:
+            return None  # 상류가 상한보다 오래 쉬라고 했다 — 기다리지 않고 끝낸다
+        wait = backoff_seconds(
+            attempt,
+            base_seconds=self.policy.base_seconds,
+            cap_seconds=self.policy.cap_seconds,
+            jitter=self.policy.jitter,
+        )
         if hinted is not None:
-            if hinted > self.policy.max_retry_after_seconds:
-                return None  # 상류가 상한보다 오래 쉬라고 했다 — 기다리지 않고 끝낸다
-            wait = hinted
-        else:
-            wait = backoff_seconds(
-                attempt,
-                base_seconds=self.policy.base_seconds,
-                cap_seconds=self.policy.cap_seconds,
-                jitter=self.policy.jitter,
-            )
+            wait = max(wait, hinted)  # 상류 값은 하한이다(`Retry-After: 0`으로 몰아치지 않게)
         if self.on_retry is not None:
             try:
                 self.on_retry(attempt, wait, outcome)

@@ -69,3 +69,18 @@ def test_stale_generation_results_are_ignored() -> None:
 def test_rejects_invalid_settings(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         TransportCircuit(**kwargs)
+
+
+def test_abandoned_trial_is_leased_not_permanent() -> None:
+    clock = Clock()
+    circuit = TransportCircuit(clock=clock, open_seconds=5, failure_threshold=1)
+    circuit.failure(circuit.acquire())
+    clock.now = 5
+    assert circuit.acquire() is not None  # 시험 token을 받고 결과 없이 버린다
+    clock.now = 9
+    assert circuit.acquire() is None
+    clock.now = 10
+    retry = circuit.acquire()
+    assert retry is not None and retry.trial
+    circuit.success(retry)
+    assert not circuit.is_open

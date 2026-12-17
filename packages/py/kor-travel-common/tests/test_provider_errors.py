@@ -132,7 +132,8 @@ def test_schema_drift_in_groups_and_context() -> None:
     assert classify(outer) is Verdict.SCHEMA_DRIFT
     coded = LibError(retryable=False, result_code="SCHEMA_DRIFT")
     assert classify(coded) is Verdict.SCHEMA_DRIFT
-    assert find_schema_drift(LibError(retryable=True, result_code="SCHEMA_DRIFT")) is None
+    # 결과 코드는 retryable과 무관하게 형식 변경이다(Map 원식)
+    assert find_schema_drift(LibError(retryable=True, result_code="SCHEMA_DRIFT")) is not None
     assert not Verdict.SCHEMA_DRIFT.retryable and Verdict.TRANSIENT.retryable
 
 
@@ -184,4 +185,43 @@ def test_pg_verdict_without_sqlstate() -> None:
     assert pg_verdict(ValueError()) is None
     pending = _sqlalchemy_like("PendingRollbackError")
     pending.__context__ = _sqlalchemy_like("DBAPIError", PgDriverError("40001"))
+    assert pg_verdict(pending) is Verdict.TRANSIENT
+
+
+def test_schema_drift_without_retryable_attribute_and_result_code() -> None:
+    no_attr = _in_module("datagokr.exceptions", "SchemaDriftError")()
+    assert find_schema_drift(no_attr) is no_attr
+    assert classify(no_attr) is Verdict.SCHEMA_DRIFT
+    retryable = _in_module("x", "XSchemaDriftError")()
+    retryable.retryable = True
+    assert find_schema_drift(retryable) is None
+    coded = LibError(result_code="SCHEMA_DRIFT")  # retryable 없이도 결과 코드면 형식 변경
+    assert classify(coded) is Verdict.SCHEMA_DRIFT
+
+
+def test_hostile_attributes_do_not_escape_classification() -> None:
+    class Hostile(Exception):
+        retryable = property(lambda self: 1 / 0)
+        failure_kind = property(lambda self: 1 / 0)
+        status_code = property(lambda self: 1 / 0)
+
+        def __str__(self) -> str:
+            raise RuntimeError("str")
+
+    assert classify(Hostile()) is Verdict.DETERMINISTIC
+    wrapped = RuntimeError("w")
+    wrapped.__cause__ = Hostile()
+    assert classify(wrapped) is Verdict.DETERMINISTIC
+    mod = _in_module("mois.errors", "MoisRequestError", Hostile)
+    policy = ProviderErrorPolicy(quota_result_codes={"mois": "result_code"})
+    assert policy.classify(mod()) is Verdict.DETERMINISTIC
+    assert retry_after(Hostile()) is None
+
+
+def test_pg_verdict_pool_timeout_and_errno() -> None:
+    assert pg_verdict(_sqlalchemy_like("TimeoutError")) is Verdict.TRANSIENT
+    assert pg_verdict(OSError(errno.ENETUNREACH, "x")) is Verdict.TRANSIENT
+    assert pg_verdict(OSError(errno.EHOSTUNREACH, "x")) is Verdict.TRANSIENT
+    pending = _sqlalchemy_like("PendingRollbackError")
+    pending.__context__ = OSError(errno.ETIMEDOUT, "x")
     assert pg_verdict(pending) is Verdict.TRANSIENT

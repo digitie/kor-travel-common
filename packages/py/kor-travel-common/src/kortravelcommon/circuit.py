@@ -8,6 +8,7 @@
 
 연속 실패가 `failure_threshold`번이면 회로를 연다. 열린 동안(`open_seconds`)은 호출하지 않고
 바로 거부한다(`acquire()`가 `None`). 시간이 지나면 **시험 호출 하나만** 허락한다(half-open).
+시험 token이 결과 없이 버려지면 `open_seconds` 뒤 다음 시험을 허락한다(영원히 열려 있지 않게).
 시험이 성공하면 닫고, 실패하면 다시 연다.
 
 세대(generation): 회로가 열리거나 닫힐 때마다 세대가 바뀐다. 바뀌기 전에 출발한 호출의 결과는
@@ -77,6 +78,7 @@ class TransportCircuit:
         self._failures = 0
         self._opened_at: float | None = None
         self._trial = False
+        self._trial_at = 0.0
         self._generation = 0
 
     @property
@@ -88,9 +90,14 @@ class TransportCircuit:
         """호출해도 되면 token, 거부해야 하면 None."""
         if self._opened_at is None:
             return CircuitToken(False, self._generation)
-        if self._trial or self._clock() - self._opened_at < self._open_seconds:
+        now = self._clock()
+        if now - self._opened_at < self._open_seconds:
+            return None
+        # 시험 token이 결과 없이 버려져도(release 누락) open_seconds 뒤에는 새 시험을 허락한다.
+        if self._trial and now - self._trial_at < self._open_seconds:
             return None
         self._trial = True
+        self._trial_at = now
         return CircuitToken(True, self._generation)
 
     def success(self, token: CircuitToken) -> None:

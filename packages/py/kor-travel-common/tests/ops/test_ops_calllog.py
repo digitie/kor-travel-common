@@ -422,6 +422,7 @@ def test_host_target_picks_most_specific_suffix_and_falls_back() -> None:
         "youtube", "google", "kor-travel-geo", "other.example"]
     assert host_target({}, fallback=lambda host: "external")(
         httpx.Request("GET", "https://a.test")) == "external"
+    assert host_target({"한국.kr": "kr"})(httpx.Request("GET", "https://www.한국.kr/x")) == "kr"
 
 
 async def test_callable_target_failure_records_unknown() -> None:

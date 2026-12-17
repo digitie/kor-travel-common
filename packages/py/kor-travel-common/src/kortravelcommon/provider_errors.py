@@ -38,6 +38,7 @@ import하지 않는다).
 from __future__ import annotations
 
 import enum
+import errno
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -163,7 +164,10 @@ class ProviderErrorPolicy:
             if current is None or id(current) in seen:
                 break
             seen.add(id(current))
-            verdict = self._classify_one(current)
+            try:
+                verdict = self._classify_one(current)
+            except Exception:  # noqa: BLE001 - 속성 접근이 터지는 예외는 "신호 없음"
+                verdict = None
             if verdict is not None:
                 return verdict
             current = current.__cause__
@@ -176,34 +180,37 @@ class ProviderErrorPolicy:
     def find_quota_exhaustion(self, exc: BaseException) -> BaseException | None:
         """예외 사슬에서 일일 한도 소진을 뜻하는 예외. 없으면 None."""
         for current in _walk(exc):
-            if self._is_quota(current):
-                return current
+            try:
+                if self._is_quota(current):
+                    return current
+            except Exception:  # noqa: BLE001 - 판정 중 오류는 "한도 아님"
+                continue
         return None
 
     def _is_quota(self, exc: BaseException) -> bool:
         if _http_status_any(exc) == 429:
             return False
-        if getattr(exc, "failure_kind", None) in QUOTA_FAILURE_KINDS:
+        if _safe_getattr(exc, "failure_kind") in QUOTA_FAILURE_KINDS:
             return True
         if _declared(exc, self.quota_types):
             return True
         attribute = self.quota_result_codes.get(_top_module(exc))
         if attribute is None:
             return False
-        code = getattr(exc, attribute, None)
-        if code is not None and str(code).strip() in DATA_GO_KR_QUOTA_RESULT_CODES:
+        code = _safe_str(_safe_getattr(exc, attribute))
+        if code is not None and code.strip() in DATA_GO_KR_QUOTA_RESULT_CODES:
             return True
-        return DATA_GO_KR_QUOTA_MESSAGE_TOKEN in str(exc).upper()
+        return DATA_GO_KR_QUOTA_MESSAGE_TOKEN in (_safe_str(exc) or "").upper()
 
     def _classify_one(self, exc: BaseException) -> Verdict | None:
         """이 예외 하나만 보고 내린 판정. 판단할 신호가 없으면 None(원인을 본다)."""
         status = _error_status(exc)
         if status is not None:
             return Verdict.TRANSIENT if status in self.transient_statuses else Verdict.DETERMINISTIC
-        retryable = getattr(exc, "retryable", None)
+        retryable = _safe_getattr(exc, "retryable")
         if retryable is False:
             return Verdict.DETERMINISTIC
-        failure_kind = getattr(exc, "failure_kind", None)
+        failure_kind = _safe_getattr(exc, "failure_kind")
         if retryable is True or failure_kind in TRANSIENT_FAILURE_KINDS:
             return Verdict.TRANSIENT
         if _httpx is not None:
@@ -215,8 +222,8 @@ class ProviderErrorPolicy:
             return Verdict.TRANSIENT
         declared = self.transient_result_codes.get(_top_module(exc))
         if declared is not None:
-            code = getattr(exc, declared[0], None)
-            if code is not None and str(code).strip() in declared[1]:
+            code = _safe_str(_safe_getattr(exc, declared[0]))
+            if code is not None and code.strip() in declared[1]:
                 return Verdict.TRANSIENT
         if _declared(exc, self.transient_types):
             return Verdict.TRANSIENT
@@ -244,13 +251,18 @@ def find_quota_exhaustion(
 
 
 def find_schema_drift(exc: BaseException) -> BaseException | None:
-    """예외 사슬(ExceptionGroup 포함)에서 재시도 불가 원천 형식 변경 오류를 찾는다."""
+    """예외 사슬(ExceptionGroup 포함)에서 원천 형식 변경 오류를 찾는다.
+
+    `result_code == "SCHEMA_DRIFT"`이거나, 클래스 이름이 `…SchemaDriftError`이고 `retryable`이
+    True가 아니면(속성이 없어도) 형식 변경이다.
+    """
     for current in _walk(exc):
-        if getattr(current, "retryable", None) is not False:
-            continue
-        if type(current).__name__.endswith("SchemaDriftError"):
+        if _safe_getattr(current, "result_code") == SCHEMA_DRIFT_RESULT_CODE:
             return current
-        if getattr(current, "result_code", None) == SCHEMA_DRIFT_RESULT_CODE:
+        # krheritage·datagokr처럼 `retryable` 속성이 아예 없는 lib이 있어 "True가 아님"으로 본다.
+        if type(current).__name__.endswith("SchemaDriftError") and (
+            _safe_getattr(current, "retryable") is not True
+        ):
             return current
     return None
 
@@ -264,11 +276,10 @@ def retry_after(exc: BaseException, *, now: datetime | None = None) -> float | N
             return None
         seen.add(id(current))
         for name in _RETRY_AFTER_ATTRIBUTES:
-            value = parse_retry_after(getattr(current, name, None), now=now)
+            value = parse_retry_after(_safe_getattr(current, name), now=now)
             if value is not None:
                 return value
-        response = getattr(current, "response", None)
-        headers = getattr(response, "headers", None)
+        headers = _safe_getattr(_safe_getattr(current, "response"), "headers")
         if headers is not None and hasattr(headers, "get"):
             try:
                 header = headers.get("retry-after")
@@ -293,7 +304,11 @@ TRANSIENT_SQLSTATES: Final[frozenset[str]] = frozenset(
 )
 #: SQLSTATE 없이 오는 연결 단절 예외(SQLAlchemy). 모듈을 import하지 않고 이름으로 본다.
 _SQLALCHEMY_CONNECTION_ERRORS: Final[frozenset[str]] = frozenset(
-    {"OperationalError", "InterfaceError", "DisconnectionError"}
+    {"OperationalError", "InterfaceError", "DisconnectionError", "TimeoutError"}
+)
+#: SQLSTATE 없는 망 단절 errno(경로 없음·호스트 없음·연결 timeout).
+_TRANSIENT_ERRNOS: Final[frozenset[int]] = frozenset(
+    {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT}
 )
 _SQLSTATE_FORMAT = re.compile(r"[0-9A-Z]{5}")
 
@@ -307,7 +322,8 @@ def pg_verdict(exc: BaseException, *, also_transient: Iterable[str] = ()) -> Ver
       (claim 전·유지보수)에서만 `{"57014", "53", "58"}`(statement timeout·자원 부족·시스템 I/O)를
       더한다.
     - SQLSTATE가 없으면 연결 단절(SQLAlchemy `OperationalError`·`InterfaceError`·
-      `DisconnectionError`, `connection_invalidated`, `ConnectionError`)을 TRANSIENT로 본다.
+      `DisconnectionError`·pool `TimeoutError`, `connection_invalidated`, `ConnectionError`,
+      errno `ENETUNREACH`·`EHOSTUNREACH`·`ETIMEDOUT`인 `OSError`)을 TRANSIENT로 본다.
     - `PendingRollbackError`는 그것이 가린 앞선 실패(`__context__`)로 판정한다.
     """
     extra = frozenset(also_transient)
@@ -327,7 +343,9 @@ def pg_verdict(exc: BaseException, *, also_transient: Iterable[str] = ()) -> Ver
         if code[:2] in DETERMINISTIC_SQLSTATE_CLASSES:
             return Verdict.DETERMINISTIC
         return None
-    if isinstance(exc, ConnectionError) or getattr(exc, "connection_invalidated", False) is True:
+    if isinstance(exc, ConnectionError) or _safe_getattr(exc, "connection_invalidated") is True:
+        return Verdict.TRANSIENT
+    if isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS:
         return Verdict.TRANSIENT
     for klass in type(exc).__mro__:
         if (
@@ -358,6 +376,23 @@ def _walk(exc: BaseException) -> Iterator[BaseException]:
                 stack.append(linked)
 
 
+def _safe_getattr(obj: object, name: str) -> Any:
+    """판정 중 property가 예외를 내도 원래 실패를 가리지 않는다."""
+    try:
+        return getattr(obj, name, None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _safe_str(value: object) -> str | None:
+    if value is None:
+        return None
+    try:
+        return str(value)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _top_module(exc: BaseException) -> str:
     return type(exc).__module__.split(".", 1)[0]
 
@@ -374,9 +409,10 @@ def _declared(exc: BaseException, declared: frozenset[TypeKey]) -> bool:
 
 def _http_status_any(exc: BaseException) -> int | None:
     if _httpx is not None and isinstance(exc, _httpx.HTTPStatusError):
-        return exc.response.status_code
+        status = _safe_getattr(_safe_getattr(exc, "response"), "status_code")
+        return status if isinstance(status, int) else None
     for name in _HTTP_STATUS_ATTRIBUTES:
-        value = getattr(exc, name, None)
+        value = _safe_getattr(exc, name)
         if isinstance(value, int) and not isinstance(value, bool):
             return value
     return None

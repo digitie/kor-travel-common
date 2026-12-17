@@ -169,8 +169,11 @@ def terminal_failure(
     """재시도로 낫지 않는 실패(QUOTA·SCHEMA_DRIFT)면 `Failure(allow_retries=False)`, 아니면 None.
 
     `allow_retries=False`인 `Failure`는 op·asset의 `RetryPolicy`를 이긴다. metadata에는 provider,
-    예외 타입, 판정과 lib이 실은 분류 속성(문자열만)·누락 필드 이름을 싣는다. 설명의 예외 문구는
-    `ops.redaction`으로 가리고 500자로 자른다(lib 예외 문구에 URL·키가 섞일 수 있다).
+    원인 예외의 top-level 모듈·타입, 판정, `step_retries_suppressed`와 lib이 실은 분류
+    속성(문자열만)·누락 필드 이름을 싣는다(Map 원식의 키 이름). 설명과 metadata의 문구는
+    `ops.redaction`으로 가리고 자른다. 원인 사슬(`__cause__`)은 Dagster가 원문 그대로 기록하므로
+    이 가림이 이벤트 로그 전체의 가림은 아니다 — 예외 문구에 키를 넣지 않는 것은 provider lib의
+    책임이다.
     """
     verdict = policy.classify(exc)
     if verdict not in _TERMINAL_DESCRIPTIONS:
@@ -180,21 +183,38 @@ def terminal_failure(
     ) or exc
     metadata: dict[str, Any] = {
         "provider": provider,
+        "provider_module": type(cause).__module__.split(".", 1)[0],
         "error_type": type(cause).__name__,
         "verdict": verdict.value,
         "retryable": False,
+        "step_retries_suppressed": "true",
     }
     for attr in ("endpoint", "service_name", "result_code", "failure_kind"):
-        value = getattr(cause, attr, None)
+        try:
+            value = getattr(cause, attr, None)
+        except Exception:  # noqa: BLE001 - 속성 접근 오류가 Failure 변환을 막지 않는다
+            value = None
         if isinstance(value, str) and value:
             metadata[attr] = redact_text(value)[:200]
-    missing = getattr(cause, "missing_fields", None)
+    try:
+        missing = getattr(cause, "missing_fields", None)
+    except Exception:  # noqa: BLE001
+        missing = None
     if isinstance(missing, tuple) and missing:
-        names = [
-            str(item[0]) if isinstance(item, tuple) and item else str(item) for item in missing
-        ]
-        metadata["missing_fields"] = MetadataValue.text(", ".join(names)[:_MAX_DESCRIPTION])
-    detail = redact_text(f"{type(cause).__name__}: {cause}")[:_MAX_DESCRIPTION]
+        try:
+            names = [
+                str(item[0]) if isinstance(item, tuple) and item else str(item) for item in missing
+            ]
+            metadata["missing_fields"] = MetadataValue.text(
+                redact_text(", ".join(names))[:_MAX_DESCRIPTION]
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        message = str(cause)
+    except Exception:  # noqa: BLE001 - __str__이 터지는 예외
+        message = "(메시지를 읽을 수 없음)"
+    detail = redact_text(f"{type(cause).__name__}: {message}")[:_MAX_DESCRIPTION]
     return Failure(
         description=f"{provider} {_TERMINAL_DESCRIPTIONS[verdict]}: {detail}",
         metadata=metadata,
