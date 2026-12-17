@@ -29,6 +29,16 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+## 수집 품질 게이트 승격 후보
+
+공용화 브리프 B10(2026-12-17). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+
+| common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
+|---|---|---|
+| `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·보고서 형식을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·차단 예외는 유지. 보고서 JSON은 같은 key라 기존 기준선을 그대로 읽는다. Weather·Map 수집기는 같은 사고 유형 방어로 채택 후보 |
+| `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`로 위임(기본 가림이 `sanitize_upstream_error`의 `serviceKey=` 가림을 포함). 문장의 줄바꿈이 공백으로 접힌다 |
+| `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 어절 단위 일치라 붙여 쓴 힌트("대구동성로")는 신호 없음(통과)으로 바뀐다 — 원본 시험 사례는 모두 같은 결과 |
+
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
 | 소비자 | 대상 | 근거 |
