@@ -16,6 +16,11 @@ export type WizardStepsProps = Omit<React.ComponentProps<"ol">, "children"> & {
 
 type StepState = "complete" | "current" | "upcoming";
 
+/** 단계 이름이 같아도 위치가 정체성이므로 위치로 만든 식별자를 붙인다. */
+function stepEntries(steps: readonly React.ReactNode[]) {
+  return steps.map((step, index) => ({ id: `wizard-step-${index}`, step, index }));
+}
+
 /**
  * 여러 단계 작업의 진행 표시. 현재 단계는 `aria-current="step"`으로, 완료 단계는 숨김 문구 "(완료)"로
  * 알린다. `list-none`에서 목록 의미를 잃는 브라우저(Safari)를 위해 `role="list"`를 명시한다.
@@ -24,11 +29,10 @@ export function WizardSteps({ steps, current, ariaLabel = "진행 단계", class
   return (
     <ol role="list" aria-label={ariaLabel} {...props} data-slot="wizard-steps"
       className={cn("m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-2 p-0 text-kt-sm", className)}>
-      {steps.map((step, index) => {
+      {stepEntries(steps).map(({ id, step, index }) => {
         const state: StepState = index < current ? "complete" : index === current ? "current" : "upcoming";
         return (
-          // 단계 이름이 같아도 위치가 정체성이다.
-          <li key={index} data-slot="wizard-step" data-state={state}
+          <li key={id} data-slot="wizard-step" data-state={state}
             aria-current={state === "current" ? "step" : undefined}
             className={cn(
               "inline-flex items-center gap-1.5",

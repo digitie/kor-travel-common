@@ -38,28 +38,51 @@ export function RefreshButton({
   "aria-label": ariaLabel,
   ...props
 }: RefreshButtonProps) {
-  const iconSize = size === "sm" ? "icon-sm" : "icon";
+  const naming = refreshButtonNaming({ iconOnly, size, label, ariaLabel, title: props.title });
   return (
     <Button
       {...props}
       type="button"
       variant="outline"
-      size={iconOnly ? iconSize : size}
+      size={naming.size}
       loading={busy}
-      aria-label={ariaLabel ?? (iconOnly ? label : undefined)}
-      title={iconOnly ? (props.title ?? label) : props.title}
+      aria-label={naming.ariaLabel}
+      title={naming.title}
       data-slot="refresh-button"
       data-busy={busy || undefined}
       onClick={() => onClick()}
       className={cn(busy && "cursor-progress", className)}
     >
-      <span aria-hidden="true" data-slot={busy ? "button-spinner" : "refresh-button-icon"} data-icon={iconOnly ? undefined : "inline-start"}
-        className={cn("inline-flex", busy && iconOnly && "opacity-55")}>
-        <RefreshCwIcon aria-hidden="true" className={cn(busy && "animate-spin")} />
-      </span>
+      <RefreshButtonIcon busy={busy} iconOnly={iconOnly} />
       {iconOnly ? null : (
         <span data-slot="refresh-button-label" className={cn(busy && "opacity-55")}>{label}</span>
       )}
     </Button>
+  );
+}
+
+/** 아이콘만인지에 따른 크기·접근성 이름·툴팁. 호출부 값이 우선한다. */
+function refreshButtonNaming(input: {
+  iconOnly: boolean;
+  size: "default" | "sm";
+  label: string;
+  ariaLabel: string | undefined;
+  title: string | undefined;
+}) {
+  if (!input.iconOnly) return { size: input.size, ariaLabel: input.ariaLabel, title: input.title };
+  return {
+    size: input.size === "sm" ? ("icon-sm" as const) : ("icon" as const),
+    ariaLabel: input.ariaLabel ?? input.label,
+    title: input.title ?? input.label,
+  };
+}
+
+function RefreshButtonIcon({ busy, iconOnly }: { busy: boolean; iconOnly: boolean }) {
+  return (
+    <span aria-hidden="true" data-slot={busy ? "button-spinner" : "refresh-button-icon"}
+      data-icon={iconOnly ? undefined : "inline-start"}
+      className={cn("inline-flex", busy && iconOnly && "opacity-55")}>
+      <RefreshCwIcon aria-hidden="true" className={cn(busy && "animate-spin")} />
+    </span>
   );
 }

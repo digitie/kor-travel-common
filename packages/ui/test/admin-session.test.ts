@@ -267,14 +267,14 @@ describe("내부 API 폐기 저장소", () => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
       return Response.json(replies.shift());
     }) as unknown as typeof fetch;
-    const store = createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://api.internal:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
+    const store = createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://api.example.test:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
     const cookieValue = "cookie-value";
     const ref: SessionRef = { sid: "s", exp: 1, token: cookieValue };
     expect(await store.isRevoked(ref)).toBe(false);
     await store.revoke(ref);
     await expect(store.isRevoked(ref)).rejects.toThrow();
-    expect(calls[0]).toMatchObject({ url: "http://api.internal:8000/v1/admin/session-revocations/check", body: { session: "cookie-value" } });
-    expect(calls[1]?.url).toBe("http://api.internal:8000/v1/admin/session-revocations/revoke");
+    expect(calls[0]).toMatchObject({ url: "http://api.example.test:8000/v1/admin/session-revocations/check", body: { session: "cookie-value" } });
+    expect(calls[1]?.url).toBe("http://api.example.test:8000/v1/admin/session-revocations/revoke");
     expect(calls[0]?.headers.get("x-admin-token")).toBe("test-token");
   });
 

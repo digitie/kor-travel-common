@@ -60,7 +60,7 @@ describe("내부 API 저장소", () => {
       if (next instanceof Error) throw next;
       return next!;
     }) as unknown as typeof fetch;
-    return { calls, onUnavailable, store: createHttpLoginRateLimitStore({ pathPrefix: "/v1/admin/login-rate-limit", baseUrl: "http://api.internal/", fetch: fetchMock, onUnavailable }) };
+    return { calls, onUnavailable, store: createHttpLoginRateLimitStore({ pathPrefix: "/v1/admin/login-rate-limit", baseUrl: "http://api.example.test/", fetch: fetchMock, onUnavailable }) };
   }
 
   it("Weather 계약의 세 동작을 해석한다", async () => {
@@ -73,9 +73,9 @@ describe("내부 API 저장소", () => {
     expect(await s.recordFailure(bucket)).toEqual({ allowed: false, retryAfterSeconds: 120 });
     await s.clear(bucket);
     expect(calls.map((call) => call.url)).toEqual([
-      "http://api.internal/v1/admin/login-rate-limit/check",
-      "http://api.internal/v1/admin/login-rate-limit/failure",
-      "http://api.internal/v1/admin/login-rate-limit/success",
+      "http://api.example.test/v1/admin/login-rate-limit/check",
+      "http://api.example.test/v1/admin/login-rate-limit/failure",
+      "http://api.example.test/v1/admin/login-rate-limit/success",
     ]);
     expect(calls[0]?.body).toEqual({ bucket_hash: bucket });
   });

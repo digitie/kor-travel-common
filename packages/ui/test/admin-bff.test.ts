@@ -17,11 +17,11 @@ import {
   createHttpAuthAuditSink,
 } from "../src/admin-auth-audit.js";
 
-const BASE = "http://api.internal:8000/ignored-prefix";
+const BASE = "http://api.example.test:8000/ignored-prefix";
 
 describe("대상 경로", () => {
   it("허용 접두만 내부 origin으로 보낸다", () => {
-    expect(buildBffTarget(["v1", "admin", "jobs"], "?page=2", BASE).href).toBe("http://api.internal:8000/v1/admin/jobs?page=2");
+    expect(buildBffTarget(["v1", "admin", "jobs"], "?page=2", BASE).href).toBe("http://api.example.test:8000/v1/admin/jobs?page=2");
     expect(buildBffTarget(["health"], "", BASE, { allowExact: ["/health"] }).pathname).toBe("/health");
     expect(buildBffTarget(["v1", "a b"], "", BASE).pathname).toBe("/v1/a%20b");
   });
@@ -97,7 +97,7 @@ describe("BFF handler", () => {
     expect(response.status).toBe(201);
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(await response.json()).toEqual({ ok: true });
-    expect(seen!.url).toBe("http://api.internal:8000/v1/admin/jobs?x=1");
+    expect(seen!.url).toBe("http://api.example.test:8000/v1/admin/jobs?x=1");
     const sent = new Headers(seen!.init.headers);
     expect(sent.get("cookie")).toBeNull();
     expect(sent.get("x-app-actor")).toBe("admin");
@@ -123,7 +123,7 @@ describe("BFF handler", () => {
   });
 
   it("내부 리디렉션은 노출하지 않고 502", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: "http://api.internal/secret" } })) as unknown as typeof fetch;
+    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: "http://api.example.test/secret" } })) as unknown as typeof fetch;
     const response = await handler(fetchMock)(new Request("http://ui/"), ["v1", "x"]);
     expect(response.status).toBe(502);
     expect(response.headers.get("location")).toBeNull();
@@ -140,15 +140,15 @@ describe("BFF handler", () => {
     const reply = (status: number, location: string) =>
       vi.fn(async () => new Response(status === 201 ? "{}" : null, { status, headers: { location } })) as unknown as typeof fetch;
     const mounted = { publicPathPrefix: "/api/proxy/" };
-    const created = await handler(reply(201, "http://api.internal:8000/v1/jobs/7?x=1"), mounted)(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
+    const created = await handler(reply(201, "http://api.example.test:8000/v1/jobs/7?x=1"), mounted)(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
     expect(created.status).toBe(201);
     expect(created.headers.get("location")).toBe("/api/proxy/v1/jobs/7?x=1");
     const unmounted = await handler(reply(201, "/v1/jobs/7"))(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
     expect(unmounted.headers.get("location")).toBeNull();
     const outside = await handler(reply(201, "/admin/x"), mounted)(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
     expect(outside.headers.get("location")).toBeNull();
-    const internal = "http://api.internal:8000";
-    expect(bffLocation("http://api.internal:8000//evil.example/x", internal)).toBeNull();
+    const internal = "http://api.example.test:8000";
+    expect(bffLocation("http://api.example.test:8000//evil.example/x", internal)).toBeNull();
     expect(bffLocation(String.raw`/\evil.example`, internal)).toBeNull();
     expect(bffLocation("//evil.example/x", internal)).toBeNull();
     expect(bffLocation("/v1/a?b=1", internal)).toBe("/v1/a?b=1");
@@ -210,7 +210,7 @@ describe("감사 기록", () => {
     }) as unknown as typeof fetch;
     const onFailure = vi.fn();
     const record = createAuthAuditRecorder({
-      send: createHttpAuthAuditSink({ url: "http://api.internal/v1/admin/auth-events", headers: { "x-app-actor": "ui-auth" }, fetch: fetchMock }),
+      send: createHttpAuthAuditSink({ url: "http://api.example.test/v1/admin/auth-events", headers: { "x-app-actor": "ui-auth" }, fetch: fetchMock }),
       onFailure,
     });
     await record({ eventType: "login", outcome: "denied", attemptedUsername: " admin ", reason: "rate_limited", clientIp: "203.0.113.9" });
