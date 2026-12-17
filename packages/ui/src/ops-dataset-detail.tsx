@@ -124,105 +124,151 @@ function RecentEvents({ events }: { events: OpsDatasetDetail["recent_events"] })
   );
 }
 
-export function DatasetDetail({
-  data, meta, panel, onPanelChange, links, actions, actionStore, snapshotVersion, extraPanels = [], onClose, onPolicySaved,
-  headingLevel = 2, loading, error, onRetry, className,
-}: DatasetDetailProps) {
+function CurrentRef({ label, slot, item, href }: { label: string; slot: string; item: OpsWorkItemRef; href?: (ref: OpsWorkItemRef) => string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2" data-slot={slot}>
+      <span className="text-muted-foreground">{label}</span>
+      <OpsLink href={href?.(item)} className="font-mono text-xs">{item.label ?? item.item_id}</OpsLink>
+      <OpsStatusBadge domain="work_item" value={item.status} />
+    </span>
+  );
+}
+
+function DetailHeader({ data, meta, links, actions, onClose, headingLevel }: {
+  data: OpsDatasetDetail;
+  meta?: OpsMeta | null;
+  links?: DatasetDetailLinks;
+  actions?: OpsActionHandlers;
+  onClose?: () => void;
+  headingLevel: OpsHeadingLevel;
+}) {
   const Title = opsHeadingTag(headingLevel);
-  const [ownPanel, setOwnPanel] = React.useState("history");
-  if (!data) {
-    return <div data-slot="dataset-detail" className={className}><OpsScreenFallback slot="dataset-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
-  }
   const { item } = data;
-  const keys = ["history", ...(data.policy_document ? ["policy"] : []), ...extraPanels.map((p) => p.key)];
+  const dimensions = item.dimensions ?? [];
+  const openIssues = item.issues?.open_count ?? 0;
+  const target: OpsActionTarget = { kind: "dataset", id: item.dataset_key };
+  return (
+    <header className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Title className="text-xl font-semibold">{item.label}</Title>
+        <code className="text-xs text-muted-foreground">{item.dataset_key}</code>
+        <OpsStatusBadge domain="freshness" value={item.state} />
+        {onClose && <Button variant="outline" size="sm" className="ml-auto" onClick={onClose}>닫기</Button>}
+      </div>
+      {dimensions.length > 0 && (
+        <dl data-slot="dataset-detail-dimensions" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {dimensions.map((d) => (
+            <span key={d.key} className="flex gap-1"><dt className="text-muted-foreground">{d.label}</dt><dd className="font-mono">{d.value ?? "—"}</dd></span>
+          ))}
+        </dl>
+      )}
+      {openIssues > 0 && (
+        <OpsLink href={links?.issues?.(item.dataset_key)} className="text-sm text-destructive">열린 이슈 {formatCount(openIssues)}건</OpsLink>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <OpsSourceNotice meta={meta} />
+        <OpsGeneratedAt meta={meta} />
+      </div>
+      {actions && (
+        <div className="grid gap-2">
+          <RefreshActions item={item} handlers={actions} />
+          <OpsActionBar actions={item.allowed_actions} exclude={["dataset.refresh", "dataset.policy_update"]} target={target} handlers={actions} />
+        </div>
+      )}
+    </header>
+  );
+}
+
+function HistoryPanel({ data, links }: { data: OpsDatasetDetail; links?: DatasetDetailLinks }) {
+  const { item } = data;
+  return (
+    <>
+      <OpsSection title="범위별 상태" slot="dataset-detail-scope-section">
+        <ScopesTable scopes={data.scopes} />
+      </OpsSection>
+      {(item.active_work_item || item.latest_work_item) && (
+        <OpsSection title="진행 중·최근 작업" slot="dataset-detail-current">
+          <div className="grid gap-1 text-sm">
+            {item.active_work_item && <CurrentRef label="진행 중" slot="dataset-detail-active" item={item.active_work_item} href={links?.workItem} />}
+            {item.latest_work_item && <CurrentRef label="최근 종료" slot="dataset-detail-latest" item={item.latest_work_item} href={links?.workItem} />}
+          </div>
+        </OpsSection>
+      )}
+      <OpsSection title="최근 작업" slot="dataset-detail-work-item-section">
+        <RecentWorkItems items={data.recent_work_items} href={links?.workItem} />
+      </OpsSection>
+      <OpsSection title="최근 이벤트" slot="dataset-detail-event-section">
+        <RecentEvents events={data.recent_events} />
+      </OpsSection>
+    </>
+  );
+}
+
+/** 탭 선택: 제어 모드(`panel`)면 그 값, 아니면 화면 상태. 없는 탭은 상태·이력. */
+function useDetailPanel(keys: readonly string[], panel: string | undefined, onPanelChange: ((panel: string) => void) | undefined) {
+  const [ownPanel, setOwnPanel] = React.useState("history");
   const requested = panel ?? ownPanel;
   const current = keys.includes(requested) ? requested : "history";
   const change = (next: string) => {
     if (panel === undefined) setOwnPanel(next);
     onPanelChange?.(next);
   };
+  return [current, change] as const;
+}
+
+function DetailTabs({ data, links, actions, extraPanels, panel, onPanelChange, onPolicySaved }: {
+  data: OpsDatasetDetail;
+  links?: DatasetDetailLinks;
+  actions?: OpsActionHandlers;
+  extraPanels: readonly DatasetDetailPanel[];
+  panel?: string;
+  onPanelChange?: (panel: string) => void;
+  onPolicySaved?: () => void;
+}) {
+  const { item, policy_document: policy } = data;
+  const keys = ["history", ...(policy ? ["policy"] : []), ...extraPanels.map((p) => p.key)];
+  const [current, change] = useDetailPanel(keys, panel, onPanelChange);
   const target: OpsActionTarget = { kind: "dataset", id: item.dataset_key };
   const policyAllowed = item.allowed_actions.find((a) => a.action === "dataset.policy_update" && !a.dry_run) ?? null;
   return (
-    <OpsHeadingBaseContext.Provider value={headingLevel}>
-    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
-    <div data-slot="dataset-detail" className={cn("grid gap-4", className)}>
-      <header className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <Title className="text-xl font-semibold">{item.label}</Title>
-          <code className="text-xs text-muted-foreground">{item.dataset_key}</code>
-          <OpsStatusBadge domain="freshness" value={item.state} />
-          {onClose && <Button variant="outline" size="sm" className="ml-auto" onClick={onClose}>닫기</Button>}
-        </div>
-        {(item.dimensions ?? []).length > 0 && (
-          <dl data-slot="dataset-detail-dimensions" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            {(item.dimensions ?? []).map((d) => (
-              <span key={d.key} className="flex gap-1"><dt className="text-muted-foreground">{d.label}</dt><dd className="font-mono">{d.value ?? "—"}</dd></span>
-            ))}
-          </dl>
-        )}
-        {item.issues && item.issues.open_count > 0 && (
-          <OpsLink href={links?.issues?.(item.dataset_key)} className="text-sm text-destructive">열린 이슈 {formatCount(item.issues.open_count)}건</OpsLink>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <OpsSourceNotice meta={meta} />
-          <OpsGeneratedAt meta={meta} />
-        </div>
-        {actions && (
-          <div className="grid gap-2">
-            <RefreshActions item={item} handlers={actions} />
-          </div>
-        )}
-        {actions && <OpsActionBar actions={item.allowed_actions} exclude={["dataset.refresh", "dataset.policy_update"]} target={target} handlers={actions} />}
-      </header>
-      <Tabs value={current} onValueChange={change}>
-        <TabsList>
-          <TabsTrigger value="history">상태·이력</TabsTrigger>
-          {data.policy_document && <TabsTrigger value="policy">갱신 정책</TabsTrigger>}
-          {extraPanels.map((p) => <TabsTrigger key={p.key} value={p.key}>{p.label}</TabsTrigger>)}
-        </TabsList>
-        <TabsContent value="history" className="grid gap-4" data-panel="history">
-          <OpsSection title="범위별 상태" slot="dataset-detail-scope-section">
-            <ScopesTable scopes={data.scopes} />
-          </OpsSection>
-          {(item.active_work_item || item.latest_work_item) && (
-            <OpsSection title="진행 중·최근 작업" slot="dataset-detail-current">
-              <div className="grid gap-1 text-sm">
-                {item.active_work_item && (
-                  <span className="flex flex-wrap items-center gap-2" data-slot="dataset-detail-active">
-                    <span className="text-muted-foreground">진행 중</span>
-                    <OpsLink href={links?.workItem?.(item.active_work_item)} className="font-mono text-xs">{item.active_work_item.label ?? item.active_work_item.item_id}</OpsLink>
-                    <OpsStatusBadge domain="work_item" value={item.active_work_item.status} />
-                  </span>
-                )}
-                {item.latest_work_item && (
-                  <span className="flex flex-wrap items-center gap-2" data-slot="dataset-detail-latest">
-                    <span className="text-muted-foreground">최근 종료</span>
-                    <OpsLink href={links?.workItem?.(item.latest_work_item)} className="font-mono text-xs">{item.latest_work_item.label ?? item.latest_work_item.item_id}</OpsLink>
-                    <OpsStatusBadge domain="work_item" value={item.latest_work_item.status} />
-                  </span>
-                )}
-              </div>
-            </OpsSection>
-          )}
-          <OpsSection title="최근 작업" slot="dataset-detail-work-item-section">
-            <RecentWorkItems items={data.recent_work_items} href={links?.workItem} />
-          </OpsSection>
-          <OpsSection title="최근 이벤트" slot="dataset-detail-event-section">
-            <RecentEvents events={data.recent_events} />
-          </OpsSection>
+    <Tabs value={current} onValueChange={change}>
+      <TabsList>
+        <TabsTrigger value="history">상태·이력</TabsTrigger>
+        {policy && <TabsTrigger value="policy">갱신 정책</TabsTrigger>}
+        {extraPanels.map((p) => <TabsTrigger key={p.key} value={p.key}>{p.label}</TabsTrigger>)}
+      </TabsList>
+      <TabsContent value="history" className="grid gap-4" data-panel="history">
+        <HistoryPanel data={data} links={links} />
+      </TabsContent>
+      {policy && (
+        // 탭을 옮겨도 저장하지 않은 초안을 잃지 않게 늘 mount하고 보이지만 않게 한다.
+        <TabsContent value="policy" data-panel="policy" forceMount hidden={current !== "policy"}>
+          <PolicyEditor key={item.dataset_key} documentKey={item.dataset_key} document={policy} target={target}
+            handlers={actions} allowed={policyAllowed} onSaved={onPolicySaved} />
         </TabsContent>
-        {data.policy_document && (
-          // 탭을 옮겨도 저장하지 않은 초안을 잃지 않게 늘 mount하고 보이지만 않게 한다.
-          <TabsContent value="policy" data-panel="policy" forceMount hidden={current !== "policy"}>
-            <PolicyEditor key={item.dataset_key} documentKey={item.dataset_key} document={data.policy_document} target={target}
-              handlers={actions} allowed={policyAllowed} onSaved={onPolicySaved} />
-          </TabsContent>
-        )}
-        {extraPanels.map((p) => (
-          <TabsContent key={p.key} value={p.key} data-panel={p.key}>{current === p.key ? p.render() : null}</TabsContent>
-        ))}
-      </Tabs>
+      )}
+      {extraPanels.map((p) => (
+        <TabsContent key={p.key} value={p.key} data-panel={p.key}>{current === p.key ? p.render() : null}</TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+export function DatasetDetail({
+  data, meta, panel, onPanelChange, links, actions, actionStore, snapshotVersion, extraPanels = [], onClose, onPolicySaved,
+  headingLevel = 2, loading, error, onRetry, className,
+}: DatasetDetailProps) {
+  if (!data) {
+    return <div data-slot="dataset-detail" className={className}><OpsScreenFallback slot="dataset-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
+  }
+  const version = snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined);
+  return (
+    <OpsHeadingBaseContext.Provider value={headingLevel}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={version}>
+    <div data-slot="dataset-detail" className={cn("grid gap-4", className)}>
+      <DetailHeader data={data} meta={meta} links={links} actions={actions} onClose={onClose} headingLevel={headingLevel} />
+      <DetailTabs data={data} links={links} actions={actions} extraPanels={extraPanels} panel={panel} onPanelChange={onPanelChange}
+        onPolicySaved={onPolicySaved} />
     </div>
     </OpsActionStateProvider>
     </OpsHeadingBaseContext.Provider>

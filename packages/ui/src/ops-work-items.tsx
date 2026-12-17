@@ -147,7 +147,7 @@ export function WorkItemList({
         const item = row.original;
         return (
           <span className="grid gap-0.5">
-            <span onClick={stop} onKeyDown={stop}>
+            <span role="presentation" onClick={stop} onKeyDown={stop}>
               <OpsLink href={links?.workItem?.(item.kind, item.item_id)} className="font-medium">{item.label || item.item_id}</OpsLink>
             </span>
             {item.label && <code className="text-xs text-muted-foreground">{item.item_id}</code>}
@@ -174,7 +174,7 @@ export function WorkItemList({
         const run = row.original.run;
         if (!run) return <span className="text-muted-foreground">—</span>;
         return (
-          <span className="grid gap-0.5" onClick={stop} onKeyDown={stop}>
+          <span role="presentation" className="grid gap-0.5" onClick={stop} onKeyDown={stop}>
             <OpsLink href={links?.run?.(run.run_id)} className="font-mono text-xs">{run.run_id.slice(0, 8)}</OpsLink>
             {run.status && <OpsStatusBadge domain="run" value={run.status} />}
           </span>
@@ -187,7 +187,7 @@ export function WorkItemList({
         const item = row.original;
         const target: OpsActionTarget = { kind: item.kind, id: item.item_id };
         return (
-          <span onClick={stop} onKeyDown={stop}>
+          <span role="presentation" onClick={stop} onKeyDown={stop}>
             <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} describe={describeAction} />
           </span>
         );
@@ -376,132 +376,163 @@ function Related({ related, links }: { related: readonly OpsWorkItemRelation[]; 
   );
 }
 
-export function WorkItemDetail({
-  data, meta, links, actions, actionStore, snapshotVersion, events, onClose, headingLevel = 2, kindLabels = NO_LABELS,
-  loading, error, onRetry, className,
-}: WorkItemDetailProps) {
+/** 같은 문자열이 여러 번 와도 안정된 key(내용 + 몇 번째 출현). */
+export function occurrenceKeys(values: readonly string[]): Array<readonly [string, string]> {
+  const seen = new Map<string, number>();
+  return values.map((value) => {
+    const n = (seen.get(value) ?? 0) + 1;
+    seen.set(value, n);
+    return [`${value}#${n}`, value] as const;
+  });
+}
+
+function WorkItemSummary({ item, links }: { item: OpsWorkItem; links?: WorkItemLinks }) {
+  return (
+    <OpsSection title="요약" slot="work-item-summary">
+      <OpsFacts items={[
+        ["식별자", <code key="id" className="text-xs">{item.item_id}</code>],
+        ["진행", <Progress key="p" item={item} />],
+        ["우선순위", item.priority != null ? formatCount(item.priority) : null],
+        ["요청자", item.actor],
+        ["생성", <KstTime key="c" value={item.created_at} />],
+        ["시작", item.started_at ? <KstTime key="s" value={item.started_at} /> : null],
+        ["종료", item.finished_at ? <KstTime key="f" value={item.finished_at} /> : null],
+        ["범위", (item.dimensions ?? []).length ? <Dimensions key="d" item={item} /> : null],
+        ["설명", item.summary],
+        ["Dagster 실행", item.run
+          ? <span key="r" className="inline-flex items-center gap-2"><OpsLink href={links?.run?.(item.run.run_id)} className="font-mono text-xs">{item.run.run_id}</OpsLink>{item.run.status && <OpsStatusBadge domain="run" value={item.run.status} />}</span>
+          : null],
+        ["상위", item.parent ? <OpsLink key="parent" href={links?.workItem?.(item.parent.kind, item.parent.item_id)}>{item.parent.label || item.parent.item_id}</OpsLink> : null],
+      ]} />
+      {item.error && (item.error.code || item.error.message) && (
+        <div role="alert" data-slot="work-item-error" className="grid gap-0.5 rounded-lg border border-destructive/40 p-3 text-sm">
+          {item.error.code && <code className="text-xs">{item.error.code}</code>}
+          {item.error.message && <span className="break-words">{item.error.message}</span>}
+        </div>
+      )}
+    </OpsSection>
+  );
+}
+
+function ProblemBox({ slot, code, message }: { slot: string; code: React.ReactNode; message: string | null | undefined }) {
+  return (
+    <div role="alert" data-slot={slot} className="grid gap-0.5 rounded-lg border border-destructive/40 p-3 text-sm">
+      {code}
+      {message && <span className="break-words text-muted-foreground">{message}</span>}
+    </div>
+  );
+}
+
+function KeyList({ slot, title, keys, render }: { slot: string; title: string; keys: readonly string[]; render: (key: string) => React.ReactNode }) {
+  if (!keys.length) return null;
+  return (
+    <div data-slot={slot} className="grid gap-1 text-sm">
+      <span className="text-muted-foreground">{title}</span>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1">
+        {occurrenceKeys(keys).map(([key, value]) => <li key={key}>{render(value)}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function CancellationSection({ cancellation, links }: { cancellation: NonNullable<OpsWorkItem["cancellation"]>; links?: WorkItemLinks }) {
+  const { error, warnings = [], failed_members: members = [], failed_runs: runs = [] } = cancellation;
+  return (
+    <OpsSection title="취소 상태" slot="work-item-cancellation-section">
+      <OpsFacts items={[
+        ["상태", codeLabel(CANCELLATION_LABELS, cancellation.state, "취소")],
+        ["사유", cancellation.reason],
+        ["미해결 구성원", formatCount(cancellation.unresolved ?? 0)],
+        ["다시 시도", cancellation.retryable ? "가능" : "불가"],
+      ]} />
+      {error && (error.code || error.message) && (
+        <ProblemBox slot="work-item-cancellation-error" code={error.code ? <span>{disabledReasonLabel(error.code)}</span> : null} message={error.message} />
+      )}
+      {warnings.length > 0 && (
+        <ul aria-label="취소 경고" data-slot="work-item-cancellation-warnings" className="grid gap-0.5 text-xs text-kt-warning">
+          {occurrenceKeys(warnings).map(([key, warning]) => <li key={key}>{warning}</li>)}
+        </ul>
+      )}
+      <KeyList slot="work-item-cancellation-failed-members" title="취소하지 못한 구성원" keys={members}
+        render={(key) => <code className="text-xs">{key}</code>} />
+      <KeyList slot="work-item-cancellation-failed-runs" title="취소하지 못한 Dagster 실행" keys={runs}
+        render={(runId) => <OpsLink href={links?.run?.(runId)} className="font-mono text-xs">{runId}</OpsLink>} />
+    </OpsSection>
+  );
+}
+
+function DetailHeader({ item, meta, onClose, headingLevel, kindLabels }: {
+  item: OpsWorkItem; meta?: OpsMeta | null; onClose?: () => void; headingLevel: OpsHeadingLevel; kindLabels: Readonly<Record<string, string>>;
+}) {
   const Title = opsHeadingTag(headingLevel);
-  if (!data) {
-    return <div data-slot="work-item-detail" className={className}><OpsScreenFallback slot="work-item-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
-  }
+  return (
+    <header className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-xs text-muted-foreground">{kindLabel(kindLabels, item.kind)}</span>
+        <Title className="text-xl font-semibold [overflow-wrap:anywhere]">{item.label || item.item_id}</Title>
+        <OpsStatusBadge domain="work_item" value={item.status} />
+        {onClose && <Button variant="outline" size="sm" className="ml-auto" onClick={onClose}>닫기</Button>}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <OpsSourceNotice meta={meta} />
+        <OpsGeneratedAt meta={meta} />
+      </div>
+    </header>
+  );
+}
+
+function firstPageLog(data: OpsWorkItemDetail, events: WorkItemEventLog | null | undefined): WorkItemEventLog | null {
+  if (events) return events;
+  if (!data.events?.length) return null;
+  return { items: data.events, nextCursor: null, hasPrev: false, onFirst: () => {}, onNext: () => {} };
+}
+
+function DetailBody({ data, links, actions, events }: Pick<WorkItemDetailProps, "links" | "actions" | "events"> & { data: OpsWorkItemDetail }) {
   const { item } = data;
   const target: OpsActionTarget = { kind: item.kind, id: item.item_id };
-  const log: WorkItemEventLog | null = events ?? (data.events && data.events.length
-    ? { items: data.events, nextCursor: null, hasPrev: false, onFirst: () => {}, onNext: () => {} }
-    : null);
+  const log = firstPageLog(data, events);
   const members = data.members ?? [];
   const related = data.related ?? [];
-  const cancellation = item.cancellation;
+  const hasActions = Boolean(actions) && (item.allowed_actions ?? []).length > 0;
   return (
-    <OpsHeadingBaseContext.Provider value={headingLevel}>
-    <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
-    <div data-slot="work-item-detail" data-status={item.status} className={cn("grid gap-4", className)}>
-      <header className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-muted-foreground">{kindLabel(kindLabels, item.kind)}</span>
-          <Title className="text-xl font-semibold [overflow-wrap:anywhere]">{item.label || item.item_id}</Title>
-          <OpsStatusBadge domain="work_item" value={item.status} />
-          {onClose && <Button variant="outline" size="sm" className="ml-auto" onClick={onClose}>닫기</Button>}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <OpsSourceNotice meta={meta} />
-          <OpsGeneratedAt meta={meta} />
-        </div>
-      </header>
-
-      <OpsSection title="요약" slot="work-item-summary">
-        <OpsFacts items={[
-          ["식별자", <code key="id" className="text-xs">{item.item_id}</code>],
-          ["진행", <Progress key="p" item={item} />],
-          ["우선순위", item.priority != null ? formatCount(item.priority) : null],
-          ["요청자", item.actor],
-          ["생성", <KstTime key="c" value={item.created_at} />],
-          ["시작", item.started_at ? <KstTime key="s" value={item.started_at} /> : null],
-          ["종료", item.finished_at ? <KstTime key="f" value={item.finished_at} /> : null],
-          ["범위", (item.dimensions ?? []).length ? <Dimensions key="d" item={item} /> : null],
-          ["설명", item.summary],
-          ["Dagster 실행", item.run
-            ? <span key="r" className="inline-flex items-center gap-2"><OpsLink href={links?.run?.(item.run.run_id)} className="font-mono text-xs">{item.run.run_id}</OpsLink>{item.run.status && <OpsStatusBadge domain="run" value={item.run.status} />}</span>
-            : null],
-          ["상위", item.parent ? <OpsLink key="parent" href={links?.workItem?.(item.parent.kind, item.parent.item_id)}>{item.parent.label || item.parent.item_id}</OpsLink> : null],
-        ]} />
-        {item.error && (item.error.code || item.error.message) && (
-          <div role="alert" data-slot="work-item-error" className="grid gap-0.5 rounded-lg border border-destructive/40 p-3 text-sm">
-            {item.error.code && <code className="text-xs">{item.error.code}</code>}
-            {item.error.message && <span className="break-words">{item.error.message}</span>}
-          </div>
-        )}
-      </OpsSection>
-
-      {cancellation && (
-        <OpsSection title="취소 상태" slot="work-item-cancellation-section">
-          <OpsFacts items={[
-            ["상태", codeLabel(CANCELLATION_LABELS, cancellation.state, "취소")],
-            ["사유", cancellation.reason],
-            ["미해결 구성원", formatCount(cancellation.unresolved ?? 0)],
-            ["다시 시도", cancellation.retryable ? "가능" : "불가"],
-          ]} />
-          {cancellation.error && (cancellation.error.code || cancellation.error.message) && (
-            <div role="alert" data-slot="work-item-cancellation-error" className="grid gap-0.5 rounded-lg border border-destructive/40 p-3 text-sm">
-              {cancellation.error.code && <span>{disabledReasonLabel(cancellation.error.code)}</span>}
-              {cancellation.error.message && <span className="break-words text-muted-foreground">{cancellation.error.message}</span>}
-            </div>
-          )}
-          {(cancellation.warnings ?? []).length > 0 && (
-            <ul aria-label="취소 경고" data-slot="work-item-cancellation-warnings" className="grid gap-0.5 text-xs text-kt-warning">
-              {(cancellation.warnings ?? []).map((warning, index) => <li key={index}>{warning}</li>)}
-            </ul>
-          )}
-          {(cancellation.failed_members ?? []).length > 0 && (
-            <div data-slot="work-item-cancellation-failed-members" className="grid gap-1 text-sm">
-              <span className="text-muted-foreground">취소하지 못한 구성원</span>
-              <ul className="flex flex-wrap gap-x-3 gap-y-1">
-                {(cancellation.failed_members ?? []).map((key) => <li key={key}><code className="text-xs">{key}</code></li>)}
-              </ul>
-            </div>
-          )}
-          {(cancellation.failed_runs ?? []).length > 0 && (
-            <div data-slot="work-item-cancellation-failed-runs" className="grid gap-1 text-sm">
-              <span className="text-muted-foreground">취소하지 못한 Dagster 실행</span>
-              <ul className="flex flex-wrap gap-x-3 gap-y-1">
-                {(cancellation.failed_runs ?? []).map((runId) => (
-                  <li key={runId}><OpsLink href={links?.run?.(runId)} className="font-mono text-xs">{runId}</OpsLink></li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </OpsSection>
-      )}
-
-      {actions && (item.allowed_actions ?? []).length > 0 && (
+    <>
+      <WorkItemSummary item={item} links={links} />
+      {item.cancellation && <CancellationSection cancellation={item.cancellation} links={links} />}
+      {hasActions && (
         <OpsSection title="동작" slot="work-item-actions">
           <OpsActionBar actions={item.allowed_actions} target={target} handlers={actions} describe={describeAction} />
         </OpsSection>
       )}
-
       {members.length > 0 && (
-        <OpsSection title="구성원" slot="work-item-members">
-          <Members members={members} links={links} />
-        </OpsSection>
+        <OpsSection title="구성원" slot="work-item-members"><Members members={members} links={links} /></OpsSection>
       )}
-
       {related.length > 0 && (
-        <OpsSection title="연결 항목" slot="work-item-related-section">
-          <Related related={related} links={links} />
-        </OpsSection>
+        <OpsSection title="연결 항목" slot="work-item-related-section"><Related related={related} links={links} /></OpsSection>
       )}
-
       {data.payload && (
-        <OpsSection title="요청 내용(JSON)" slot="work-item-payload">
-          <JsonViewer value={data.payload} className="max-h-72" />
-        </OpsSection>
+        <OpsSection title="요청 내용(JSON)" slot="work-item-payload"><JsonViewer value={data.payload} className="max-h-72" /></OpsSection>
       )}
-
       {log && (
-        <OpsSection title="이벤트 로그" slot="work-item-events">
-          <EventLog events={log} />
-        </OpsSection>
+        <OpsSection title="이벤트 로그" slot="work-item-events"><EventLog events={log} /></OpsSection>
       )}
+    </>
+  );
+}
+
+export function WorkItemDetail({
+  data, meta, links, actions, actionStore, snapshotVersion, events, onClose, headingLevel = 2, kindLabels = NO_LABELS,
+  loading, error, onRetry, className,
+}: WorkItemDetailProps) {
+  if (!data) {
+    return <div data-slot="work-item-detail" className={className}><OpsScreenFallback slot="work-item-detail" loading={loading} error={error} onRetry={onRetry} /></div>;
+  }
+  const version = snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined);
+  return (
+    <OpsHeadingBaseContext.Provider value={headingLevel}>
+    <OpsActionStateProvider store={actionStore} snapshotVersion={version}>
+    <div data-slot="work-item-detail" data-status={data.item.status} className={cn("grid gap-4", className)}>
+      <DetailHeader item={data.item} meta={meta} onClose={onClose} headingLevel={headingLevel} kindLabels={kindLabels} />
+      <DetailBody data={data} links={links} actions={actions} events={events} />
     </div>
     </OpsActionStateProvider>
     </OpsHeadingBaseContext.Provider>

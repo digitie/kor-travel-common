@@ -131,34 +131,48 @@ function PreviewPanel({ preview, params, ready }: {
   );
 }
 
-function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps, paramsSpec, initialParams, preview }: ConfirmActionProps) {
-  const spec = paramsSpec?.length ? paramsSpec : null;
+/** 확인 대화 입력 상태(사유·문구·매개변수 초안)와 판정. 열 때마다 초깃값에서 시작한다. */
+function useConfirmInputs(tier: OpsTier, confirmPhrase: string | null | undefined, spec: readonly OpsActionParam[] | null,
+  initialParams: ConfirmActionProps["initialParams"]) {
   const [reason, setReason] = React.useState("");
   const [typed, setTyped] = React.useState("");
   const [draft, setDraft] = React.useState(() => (spec ? initialParamDraft(spec, initialParams) : {}));
-  const id = React.useId();
   const phrase = confirmPhrase ?? "";
   const needsReason = tier >= 2;
-  const reasonOk = !needsReason || isReasonValid(reason);
-  const phraseOk = tier !== 3 || (phrase.length > 0 && typed === phrase);
+  const danger = tier === 3;
   const built = spec ? buildActionParams(spec, draft) : null;
   const paramsOk = built === null || built.ok;
-  const danger = tier === 3;
-
-  const handleOpenChange = (open: boolean) => {
-    if (open) {
+  const ready = (!needsReason || isReasonValid(reason)) && (!danger || (phrase.length > 0 && typed === phrase)) && paramsOk;
+  return {
+    reason, setReason, typed, setTyped, draft, phrase, needsReason, danger, built, paramsOk, ready,
+    change: (name: string, value: string | boolean) => {
+      if (spec) setDraft((prev) => pruneParamDraft(spec, { ...prev, [name]: value }));
+    },
+    reset: (open: boolean) => {
       // 열 때마다 지금 값(초깃값)에서 시작한다 — 닫았다 연 뒤 앞 입력이 다른 대상에 섞이지 않게.
-      if (spec) setDraft(initialParamDraft(spec, initialParams));
-      return;
-    }
-    setReason("");
-    setTyped("");
+      if (open) {
+        if (spec) setDraft(initialParamDraft(spec, initialParams));
+        return;
+      }
+      setReason("");
+      setTyped("");
+    },
+    payload: (): ConfirmPayload => ({
+      reason: needsReason ? pyStrip(reason) : null,
+      confirm_text: danger ? typed : null,
+      ...(built?.ok ? { params: built.params } : {}),
+    }),
   };
-  const handleConfirm = () => onConfirm({
-    reason: needsReason ? pyStrip(reason) : null,
-    confirm_text: danger ? typed : null,
-    ...(built?.ok ? { params: built.params } : {}),
-  });
+}
+
+function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps, paramsSpec, initialParams, preview }: ConfirmActionProps) {
+  const spec = paramsSpec?.length ? paramsSpec : null;
+  const id = React.useId();
+  const inputs = useConfirmInputs(tier, confirmPhrase, spec, initialParams);
+  const { reason, setReason, typed, setTyped, draft, phrase, needsReason, danger, built, paramsOk } = inputs;
+  const reasonOk = !needsReason || isReasonValid(reason);
+  const handleOpenChange = inputs.reset;
+  const handleConfirm = () => onConfirm(inputs.payload());
 
   return (
     <AlertDialog onOpenChange={handleOpenChange}>
@@ -172,13 +186,13 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
           <AlertDialogTitle>{label}</AlertDialogTitle>
           <AlertDialogDescription>{description ?? "이 동작을 실행할까요?"}</AlertDialogDescription>
         </AlertDialogHeader>
-        {spec && <OpsParamsFields spec={spec} draft={draft} onChange={(name, value) => setDraft((prev) => pruneParamDraft(spec, { ...prev, [name]: value }))} />}
+        {spec && <OpsParamsFields spec={spec} draft={draft} onChange={inputs.change} />}
         {preview && <PreviewPanel preview={preview} params={built?.ok ? built.params : null} ready={paramsOk} />}
         {needsReason && <ReasonField id={`${id}-reason`} value={reason} valid={reasonOk} onChange={setReason} />}
         {danger && <PhraseField id={`${id}-phrase`} phrase={phrase} value={typed} onChange={setTyped} />}
         <AlertDialogFooter>
           <AlertDialogCancel>닫기</AlertDialogCancel>
-          <AlertDialogAction variant={danger ? "destructive" : "default"} disabled={!(reasonOk && phraseOk && paramsOk)} onClick={handleConfirm}>
+          <AlertDialogAction variant={danger ? "destructive" : "default"} disabled={!inputs.ready} onClick={handleConfirm}>
             {label}
           </AlertDialogAction>
         </AlertDialogFooter>

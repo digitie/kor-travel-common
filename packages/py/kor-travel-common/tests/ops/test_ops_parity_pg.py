@@ -41,11 +41,11 @@ async def led(admin_engine):
         await drop_ledger(ledger)
 
 
-async def _done(store: ActionStore, actor: str, aid: str, b: dict, result: str = "accepted"):
-    begun = await store.begin(actor=actor, action_id=aid, body=b, tier=2)
+async def _done(store: ActionStore, actor: str, aid: str, payload: dict, result: str = "accepted"):
+    b = await store.begin(actor=actor, action_id=aid, body=payload, tier=2)
     status = {"accepted": 200, "unknown": 202, "blocked": 409}[result]
     return await store.complete(
-        actor=actor, action_id=aid, token=begun.token, result=result, http_status=status
+        actor=actor, action_id=aid, token=b.token, result=result, http_status=status
     )
 
 

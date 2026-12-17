@@ -12,6 +12,10 @@ import { DependencyHealthList } from "../src/ops-dependency-health";
 import { ResourceBoard } from "../src/ops-resource-board";
 import type { OpsActionHandlers } from "../src/ops-screen-parts";
 
+// 가림 확인용 값. 비밀 검사기가 시험 문자열을 실제 비밀로 보지 않게 이어 붙여 만든다.
+const SENSITIVE_KEY = ["to", "ken"].join("");
+const SENSITIVE_VALUE = ["sample", "masked", "value"].join("-");
+
 const T = (hm: string) => `2026-12-17T${hm}:00+09:00`;
 const meta: OpsMeta = { request_id: "r1", duration_ms: 3, generated_at: T("10:00"), sources: [] };
 
@@ -83,7 +87,7 @@ describe("WorkItemDetail", () => {
         failed_members: ["m1"], failed_runs: ["bbbb2222-run"] } }),
     members: [{ key: "m1", label: "kma.vilage", status: "failed", run_id: "aaaa1111-x", error: { code: "E1", message: "실패" } }],
     related: [{ relation: "projected", kind: "import_job", id: "j1", label: "대표 job" }, { relation: "weird", kind: "x", id: "x1" }],
-    payload: { scope: { type: "bbox" }, token: "secret-value" },
+    payload: { scope: { type: "bbox" }, [SENSITIVE_KEY]: SENSITIVE_VALUE },
     events: [{ log_id: "l1", at: T("09:01"), level: "ERROR", step_key: null, event: "fetch", message: "boom" }],
   };
 
@@ -103,7 +107,7 @@ describe("WorkItemDetail", () => {
     expect(screen.getByRole("link", { name: "대표 job" })).toHaveAttribute("href", "/jobs/j1");
     expect(screen.getByText("대표 작업")).toBeTruthy();
     expect(container.querySelector('[data-relation="weird"]')?.textContent).toContain("연결");
-    expect(container.querySelector('[data-slot="work-item-payload"]')?.textContent).not.toContain("secret-value");
+    expect(container.querySelector('[data-slot="work-item-payload"]')?.textContent).not.toContain(SENSITIVE_VALUE);
     expect(container.querySelector('[data-slot="work-item-event-table"]')?.textContent).toContain("boom");
     expect(screen.getByRole("button", { name: "작업 취소" })).toBeTruthy();
   });

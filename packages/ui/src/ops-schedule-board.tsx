@@ -201,7 +201,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
         const target: OpsActionTarget = { kind: item.kind, id: item.name };
         // 동작 대화(portal) 안의 클릭이 React 트리로 올라와 행 선택이 되지 않게 막는다.
         return (
-          <div data-row-action="" onClick={(event) => event.stopPropagation()}
+          <div role="presentation" data-row-action="" onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
             <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
               describe={(action) => SCHEDULE_ACTION_NOTES[action]}

@@ -193,7 +193,6 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
   const statusId = `${ids}-status`;
   const unresolved = pending ? null : intent;
   const describedBy = disabledReason !== null ? reasonId : outcome ? statusId : undefined;
-  const canCheck = outcome?.kind === "result" && outcome.response.result === "unknown";
   const blocked = disabledReason !== null || pending || unresolved !== null || awaitingRefresh;
 
   return (
@@ -203,13 +202,36 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
         disabled={blocked} pending={pending} onConfirm={(payload) => void send(buildRequest(allowed.action, payload, dryRun))}
         triggerProps={{ "aria-describedby": describedBy }} />
       {disabledReason !== null && <DisabledReason id={reasonId} code={disabledReason} display={disabledReasonDisplay} />}
-      {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh} />}
-      {outcome?.kind === "result" && renderOutcome ? <span data-slot="ops-action-outcome-extra">{renderOutcome(outcome.response)}</span> : null}
+      <ActionAftermath statusId={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh}
+        renderOutcome={renderOutcome} unresolved={unresolved} send={send} check={check} resolve={resolve} label={label} />
+    </span>
+  );
+}
+
+/** 결과 표시·후속 조작(다시 시도·결과 확인·운영자 확인 처리). */
+function ActionAftermath({ statusId, outcome, dryRun, awaitingRefresh, renderOutcome, unresolved, send, check, resolve, label }: {
+  statusId: string;
+  outcome: OpsActionAttemptOutcome | null;
+  dryRun: boolean;
+  awaitingRefresh: boolean;
+  renderOutcome: ActionButtonProps["renderOutcome"];
+  unresolved: OpsActionRunRequest | null;
+  send: (request: OpsActionRunRequest) => Promise<void>;
+  check: (request: OpsActionRunRequest) => Promise<void>;
+  resolve: OpsActionResolve | undefined;
+  label: string;
+}) {
+  const response = outcome?.kind === "result" ? outcome.response : null;
+  const canCheck = response?.result === "unknown";
+  return (
+    <>
+      {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={dryRun} awaitingRefresh={awaitingRefresh} />}
+      {response && renderOutcome ? <span data-slot="ops-action-outcome-extra">{renderOutcome(response)}</span> : null}
       <UnresolvedControls unresolved={unresolved} canCheck={canCheck} send={send} check={check} />
       {unresolved && canCheck && resolve && (
         <ResolveActionDialog actionId={unresolved.actionId} label={label} resolve={resolve}
-          onResolved={(_, response) => { if (response.result !== "rejected") void check(unresolved); }} />
+          onResolved={(_, result) => { if (result.result !== "rejected") void check(unresolved); }} />
       )}
-    </span>
+    </>
   );
 }

@@ -336,7 +336,7 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
       id: "actions", header: "동작",
       // 동작 대화(portal)의 클릭·키가 React 트리로 행까지 올라가 행 선택을 일으키지 않게 막는다.
       cell: ({ row }) => (
-        <div data-row-action="" onClick={(event) => event.stopPropagation()}
+        <div role="presentation" data-row-action="" onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
           <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} />
         </div>

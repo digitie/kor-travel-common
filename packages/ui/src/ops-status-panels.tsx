@@ -8,6 +8,7 @@ import * as React from "react";
 import type { OpsMeta, OpsPanelMetric, OpsStatusPanel } from "./ops-contract.gen.js";
 import { OpsStatusBadge } from "./ops-badges.js";
 import { JsonModal } from "./ops-json.js";
+import { occurrenceKeys } from "./ops-work-items.js";
 import { KstTime } from "./ops-time.js";
 import {
   OpsGeneratedAt, OpsHeadingBaseContext, OpsScreenFallback, OpsSourceNotice, formatCount, opsHeadingTag,
@@ -70,7 +71,7 @@ function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: n
       )}
       {notes.length > 0 && (
         <ul data-slot="ops-status-panel-notes" className="grid gap-0.5 text-xs text-muted-foreground">
-          {notes.map((note, index) => <li key={index}>{note}</li>)}
+          {occurrenceKeys(notes).map(([key, note]) => <li key={key}>{note}</li>)}
         </ul>
       )}
       {panel.details && (

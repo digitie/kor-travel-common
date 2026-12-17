@@ -73,7 +73,10 @@ class ActionAccess:
     scopes: frozenset[str]
     actions: frozenset[str]
     # 동작 → tier. 확장 동작을 쓰는 앱은 `action_tiers(extra)`로 만든 표를 넘긴다.
-    tiers: Mapping[str, int] = field(default=_STANDARD_TIERS, compare=False, hash=False)
+    # Python 3.11 dataclass는 해시 불가 기본값을 막으므로 factory로 같은 읽기 전용 표를 준다.
+    tiers: Mapping[str, int] = field(
+        default_factory=lambda: _STANDARD_TIERS, compare=False, hash=False,
+    )
 
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions

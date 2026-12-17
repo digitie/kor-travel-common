@@ -375,11 +375,11 @@ ALL = ActionAccess(
 
 def run_with_key(coro):
     async def wrapped():
-        token = action_id_var.set(KEY)
+        bound = action_id_var.set(KEY)
         try:
             return await coro
         finally:
-            action_id_var.reset(token)
+            action_id_var.reset(bound)
 
     return asyncio.run(wrapped())
 
