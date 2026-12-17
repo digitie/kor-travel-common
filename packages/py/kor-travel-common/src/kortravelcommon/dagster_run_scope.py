@@ -93,9 +93,12 @@ def _statuses(statuses: Sequence[Any] | None) -> list[Any] | None:
     """None은 모든 상태다. 빈 목록은 "모든 상태"로 조용히 넓어지므로 거절한다."""
     if statuses is None:
         return None
-    if isinstance(statuses, (str, bytes)) or not list(statuses):
+    if isinstance(statuses, (str, bytes)):
         raise ValueError("statuses는 비어 있지 않은 상태 목록이어야 합니다.")
-    return list(statuses)
+    items = list(statuses)  # generator도 한 번만 읽는다.
+    if not items:
+        raise ValueError("statuses는 비어 있지 않은 상태 목록이어야 합니다.")
+    return items
 
 
 def code_location_runs_filter(

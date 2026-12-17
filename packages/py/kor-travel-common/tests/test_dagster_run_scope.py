@@ -94,6 +94,10 @@ def test_code_location_filter_ands_caller_tags() -> None:
         code_location_runs_filter("map.defs", statuses="STARTED")
     with pytest.raises(ValueError):
         code_location_runs_filter("map.defs", statuses=[])
+    one = (s for s in [DagsterRunStatus.SUCCESS])
+    assert code_location_runs_filter("map.defs", statuses=one).statuses == [
+        DagsterRunStatus.SUCCESS
+    ]
 
 
 def test_owned_filter_requires_prefixed_tags() -> None:
