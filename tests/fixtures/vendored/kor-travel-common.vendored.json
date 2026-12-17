@@ -1,0 +1,7 @@
+{
+  "schema": "kor-travel-common.vendored.v1",
+  "common_commit": "51a7a81c6b850bc06d422c99635cc363eb4e93e0",
+  "copies": [
+    {"path": "tests/fixtures/vendored/public_api_keys.py", "source": "packages/py/kor-travel-common/src/kortravelcommon/public_api_keys.py", "sha256": "2fc194e82bd46373cbc9055b9279b941df30296d72964724c782c0adf1d9cca9"}
+  ]
+}
