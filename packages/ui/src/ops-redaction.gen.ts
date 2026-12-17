@@ -154,20 +154,30 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "oauth_callback_state",
-      "pattern": "((?:(?:callback|redirect|oauth2?|authorize)[A-Za-z0-9._~%/-]{0,128}[?#]|#)(?:[^\\s\"'<>#?]{0,4096}&)?(?:amp;)?state=)(?!\\[REDACTED)[^&#\\s\"'<>]+",
+      "pattern": "((?:(?<![A-Za-z0-9])(?:oauth2?callback|callback|authorize|oauth2?/redirect)(?:\\.[A-Za-z0-9]{1,8})?(?:/[A-Za-z0-9._~%-]{1,64}){0,2}/?[?#]|[?#&](?:amp;)?(?:code|id_token|access_token)=[^\\s\"'<>#?&]{0,4096}[&#])(?:[^\\s\"'<>#?&]{0,256}&){0,32}(?:amp;)?state=)(?!\\[REDACTED)[^&#\\s\"'<>]+",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [
         "callback",
-        "redirect",
-        "oauth",
         "authorize",
-        "#"
+        "redirect",
+        "code=",
+        "token="
+      ]
+    },
+    {
+      "name": "oauth_state_before_code",
+      "pattern": "((?:[?#]|&(?:amp;)?)state=)(?!\\[REDACTED)[^&#\\s\"'<>]+(?=&(?:[^\\s\"'<>#?&]{0,256}&){0,32}(?:amp;)?(?:code|id_token|access_token)=)",
+      "flags": "i",
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "code=",
+        "token="
       ]
     },
     {
       "name": "session_id",
-      "pattern": "((?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,64}(?:session(?:[_-]?id)?|sessid|\\.sid)\\\\?[\"']?[ \\t]{0,16}[=:][ \\t]{0,16}\\\\?[\"']?)(?!\\[REDACTED|[{\\[])[^;,&?#/\\s\"'<>\\\\]+",
+      "pattern": "((?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,64}(?:session(?:[_-]?id)?|sessid|\\.sid)\\\\?[\"']?[ \\t]{0,16}[=:][ \\t]{0,16}\\\\?[\"']?)(?!\\[REDACTED|[{\\[]|(?:closed|close|closing|open|opened|opening|expired|expire|expiring|rollback|rolled|commit|committed|active|inactive|idle|invalid|valid|none|null|nil|true|false|missing|required|unset|empty|new|created|started|start|ended|end|terminated|ok|error|errored|failed|failure|unknown|undefined|not|no|yes|begin|began|reset|timeout|lost|disconnected|connected|destroyed|refreshed|renewed|revoked|pending|done|absent|present|ready|busy|stale|dead|alive|in|out|nested|default)(?![A-Za-z0-9._~+/=-]))[^;,&?#/\\s\"'<>\\\\]+",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [

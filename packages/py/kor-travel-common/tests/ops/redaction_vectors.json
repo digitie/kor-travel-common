@@ -10,7 +10,7 @@
     },
     {
       "input": "https://example.test/cb?code=oauthcode123&state=xyz#access_token=tok123&x=1",
-      "expected": "https://example.test/cb?code=[REDACTED]&state=xyz#access_token=[REDACTED]&x=1"
+      "expected": "https://example.test/cb?code=[REDACTED]&state=[REDACTED]#access_token=[REDACTED]&x=1"
     },
     {
       "input": "Authorization: Bearer abc.def-ghi_jkl==",
@@ -635,12 +635,50 @@
     {
       "input": "session_count=5 sessions=3",
       "expected": "session_count=5 sessions=3"
+    },
+    {
+      "input": "db session: closed… AsyncSession: rollback session=expired session_id=none",
+      "expected": "db session: closed… AsyncSession: rollback session=expired session_id=none"
+    },
+    {
+      "input": "session: abc123 sessionid=closedXYZ session=open1",
+      "expected": "session: [REDACTED] sessionid=[REDACTED] session=[REDACTED]"
+    },
+    {
+      "input": "/api/redirect?state=FAILED /admin/oauth-apps?state=disabled /v1/jobs#state=running docs#state=foo /authorized-apps?state=x",
+      "expected": "/api/redirect?state=FAILED /admin/oauth-apps?state=disabled /v1/jobs#state=running docs#state=foo /authorized-apps?state=x"
+    },
+    {
+      "input": "/cb?state=ST7&code=C7 /login#state=ST8&id_token=T8 /x?code=C9&a=1&state=ST9",
+      "expected": "/cb?state=[REDACTED]&code=[REDACTED] /login#state=[REDACTED]&id_token=[REDACTED] /x?code=[REDACTED]&a=1&state=[REDACTED]"
+    },
+    {
+      "input": "/oauth2callback?state=S1 /auth/callback/?state=S2 /oauth/redirect?state=S3",
+      "expected": "/oauth2callback?state=[REDACTED] /auth/callback/?state=[REDACTED] /oauth/redirect?state=[REDACTED]"
+    },
+    {
+      "input": "region=seoul&code=11 sido=11&key=v a=1&token=t",
+      "expected": "region=seoul&code=11 sido=11&key=v a=1&token=[REDACTED]"
+    },
+    {
+      "input": "why? region=seoul&code=11",
+      "expected": "why? region=seoul&code=[REDACTED]"
+    },
+    {
+      "input": "x&amp;code=C1 y\\u0026key=K1",
+      "expected": "x&amp;code=[REDACTED] y\\u0026key=[REDACTED]"
     }
   ],
   "values": [
     {
-      "input": {"pwd": "hidden", "request_id": "00000a02-1234-4123-8123-abcdefabcdef"},
-      "expected": {"pwd": "[REDACTED]", "request_id": "00000a[REDACTED:pii]-8123-abcdefabcdef"}
+      "input": {
+        "pwd": "hidden",
+        "request_id": "00000a02-1234-4123-8123-abcdefabcdef"
+      },
+      "expected": {
+        "pwd": "[REDACTED]",
+        "request_id": "00000a[REDACTED:pii]-8123-abcdefabcdef"
+      }
     },
     {
       "input": {

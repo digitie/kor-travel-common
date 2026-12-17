@@ -325,13 +325,29 @@ function redactSecrets(text: string): string {
   return out;
 }
 
-/** URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`, Python `_LOOSE_PARAM`). */
+/**
+ * URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`, Python `_LOOSE_PARAM`).
+ * 이메일 가림은 로컬 부분을 최대 64자까지 본다 — 더 긴 로컬 부분은 앞부분이 남는다(Python 모듈 설명과 같다).
+ */
 const looseParam = compile(String.raw`(&(?:amp;)?|\\u0026)([^=&\s"'<>#?;]{1,64})=([^&#\s"'<>]*)`, "");
 
+/** 이름이 query 정확 일치 목록으로만 비밀인가(`code`·`key`·`sig`, Python `_is_query_only_param`). */
+function isQueryOnlyParam(name: string): boolean {
+  let decoded = unquotePlus(name).toLowerCase();
+  if (decoded.startsWith("amp;")) decoded = decoded.slice(4);
+  const norm = decoded.replace(/[^a-z0-9]/gu, "");
+  return queryExact.has(norm) && !(exactKeys.has(norm) || substrings.some((s) => norm.includes(s)));
+}
+
 function redactPlain(text: string): string {
+  const firstQuery = text.indexOf("?"); // 일치마다 앞을 다시 훑지 않는다(선형 시간)
   const loose = text.includes("&") || text.includes("\\u0026")
-    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string) => (
-      value !== rules.replacement && isSensitiveParam(name, value, false) ? `${lead}${name}=${rules.replacement}` : whole))
+    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string, offset: number) => {
+      if (value === rules.replacement || !isSensitiveParam(name, value, false)) return whole;
+      // 맨 `&` 뒤 query 전용 이름은 앞에 `?`가 있을 때만(URL 꼴) 가린다(`region=seoul&code=11` 보존).
+      if (lead === "&" && !(firstQuery >= 0 && firstQuery < offset) && isQueryOnlyParam(name)) return whole;
+      return `${lead}${name}=${rules.replacement}`;
+    })
     : text;
   let out = redactSecrets(loose);
   for (const pattern of piiPatterns) {

@@ -8,6 +8,10 @@
 (`tests/ops/redaction_vectors.json`)로 동등성을 시험한다.
 
 앱은 `Redactor(extra_...)`로 규칙을 **더할** 수 있으나 뺄 수 없다.
+
+한계: 이메일 가림은 로컬 부분을 최대 64자까지 본다(RFC 5321 상한). 그보다 긴 로컬 부분은 끝 64자와
+도메인만 가려지고 앞부분은 남는다. URL 밖 맨 `&` 뒤의 `code`·`key`·`sig`처럼 query 정확 일치
+목록으로만 비밀인 이름은 앞에 `?`가 있을 때만 가린다(`region=seoul&code=11` 보존).
 """
 
 from __future__ import annotations
@@ -369,15 +373,35 @@ class Redactor:
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         return text
 
-    def _loose_param(self, match: re.Match[str]) -> str:
+    def _is_query_only_param(self, name: str) -> bool:
+        """이름이 query 정확 일치 목록으로만 비밀인가(`code`·`key`·`sig` — 문장 속 흔한 단어)."""
+        decoded = unquote_plus(name).lower()
+        if decoded.startswith("amp;"):
+            decoded = decoded[4:]
+        norm = _NON_ALNUM.sub("", decoded)
+        return norm in self._query_exact and not (
+            norm in self._exact
+            or (self._query_suffixes and norm.endswith(self._query_suffixes))
+            or any(s in norm for s in self._substrings)
+        )
+
+    def _loose_param(self, match: re.Match[str], first_query: int) -> str:
         lead, name, value = match.group(1), match.group(2), match.group(3)
-        if value != self.replacement and self._is_sensitive_param(name, value, opaque=False):
-            return f"{lead}{name}={self.replacement}"
-        return match.group(0)
+        if value == self.replacement or not self._is_sensitive_param(name, value, opaque=False):
+            return match.group(0)
+        # 맨 `&` 뒤의 `code`·`key` 같은 query 전용 이름은 앞에 `?`가 있을 때만(URL 꼴) 가린다 —
+        # `region=seoul&code=11`의 행정 코드를 지우지 않게. 인코딩된 구분자
+        # (`&amp;`·JSON 이스케이프)는 언제나 가린다.
+        if lead == "&" and not 0 <= first_query < match.start() and self._is_query_only_param(
+            name
+        ):
+            return match.group(0)
+        return f"{lead}{name}={self.replacement}"
 
     def _redact_plain(self, text: str) -> str:
         if "&" in text or "\\u0026" in text:
-            text = _LOOSE_PARAM.sub(self._loose_param, text)
+            first_query = text.find("?")  # 일치마다 앞을 다시 훑지 않는다(선형 시간)
+            text = _LOOSE_PARAM.sub(lambda m: self._loose_param(m, first_query), text)
         text = self._redact_secrets(text)
         for pattern in self._pii:
             if pattern.applies(text, text.lower()):
