@@ -134,7 +134,7 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 | Geo | `lib/auth.ts`, `request-ip.ts`, `auth-audit.ts`, `lib/proxy.ts`·`app/api/proxy/[...path]/route.ts`의 공통 부분 | audience `kor-travel-geo-ui`, `expectedSubject`, `allowMissingOrigin: true`, 감사 행 기반 durable 제한(`checkDurableLoginRateLimit`)은 `LoginRateLimitStore`로 감싸 유지, live e2e 행위자·역할 헤더, `/v2/` 접두 |
 | Weather | `lib/session.ts`(세션·durable 캐시·rate-limit 클라이언트), 로그인 route의 메모리 제한·본문 읽기·IP, 로그아웃 route의 폐기 흐름 | audience `kor-travel-weather-admin-ui`, 기존 경로를 어댑터 옵션으로 명시, `forceSecure`(운영), 개발용 `${user}:${password}` 비밀(`allowWeakSecret`은 개발에서만), Basic Auth 미허용 정책 |
 | Transport | `lib/session.ts`, `lib/rate-limit.ts`, `lib/origin.ts`, `proxy.ts`의 쿠키 존재 확인 | 기존 쿠키 형식(`{user, exp}`)이 달라 첫 배포 때 한 번 재로그인이 필요하다. `fuel` 공개 모드 라우팅 |
-| Concierge | `lib/auth.ts`의 세션·Origin·실패 제한, `auth-audit.ts`, `app/api/v1/[...path]/route.ts`, `proxy.ts`의 판정 | audience `kor-travel-concierge-ui`, `version: 2`, `secret` 함수는 `KTC_UI_SESSION_SECRET` 자체를 `isStrongSessionSecret`로 확인한 뒤 `${비밀}:${nonce}`를 돌려준다(합친 값만 보면 미설정을 잡지 못한다). `auth-session-store.ts`의 폐기 표식은 `SessionRevocationStore`로 감싼다. 내부 경로 `/api/v1/` 접두. 왼쪽 XFF를 쓰던 IP 선택은 오른쪽 N번째로 바뀐다 |
+| Concierge | `lib/auth.ts`의 세션·Origin·실패 제한, `auth-audit.ts`, `app/api/v1/[...path]/route.ts`, `proxy.ts`의 판정 | audience `kor-travel-concierge-ui`, `version: 2`, `secret` 함수는 `KTC_UI_SESSION_SECRET` 자체를 `isStrongSessionSecret`로 확인한 뒤 `${비밀}:${nonce}`를 돌려준다(합친 값만 보면 미설정을 잡지 못한다). `auth-session-store.ts`의 폐기 표식은 `SessionRevocationStore`로 감싼다. 내부 경로 `/api/v1/` 접두(`allowPrefixes: ["/api/v1/"]`, route가 segment 앞에 `api`·`v1`을 붙이고 `publicPathPrefix: ""`). 왼쪽 XFF를 쓰던 IP 선택은 오른쪽 N번째로 바뀐다 |
 
 공통 확인 사항:
 
