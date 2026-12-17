@@ -165,7 +165,9 @@ def run_error_message(
     text = " ".join(f"{label}: {exc}".split())
     text = (sanitize or _default_sanitize)(text)
     for form in secret_forms(secrets):
-        text = text.replace(form, "<redacted>")
+        # 문장을 접었으므로 공백 든 비밀도 접은 형태로 찾는다.
+        for variant in {form, " ".join(form.split())} - {""}:
+            text = text.replace(variant, "<redacted>")
     return text[:RUN_ERROR_MESSAGE_LIMIT]
 
 

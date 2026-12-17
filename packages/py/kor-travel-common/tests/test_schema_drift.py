@@ -115,6 +115,8 @@ def test_own_message_errors_and_custom_sanitizer() -> None:
     # 공백 든 비밀은 접은 뒤에 가린다.
     spaced = run_error_message(KrexSchemaDriftError("x a\nb y"), secrets=["a b"])
     assert "a b" not in spaced
+    tabbed = run_error_message(KrexSchemaDriftError("x a	b y"), secrets=["a	b", "c  d"])
+    assert "a b" not in tabbed
     # 해시할 수 없는 code(SystemExit 등)는 drift가 아니다.
     assert not is_schema_drift_error(SystemExit(["x"]))
     assert drift_label(SystemExit(["x"])) == "SystemExit"
