@@ -590,7 +590,7 @@ class OpsCatalogJob(_Model):
     description: str | None = Field(default=None, max_length=300)
     # job을 시작하는 방식(예: schedule·sensor·manual — 열린 목록, UI는 모르는 값을 "기타(값)"로 보인다).
     # None은 원천 미제공, 빈 목록은 자동 시작 없음.
-    triggers: list[Annotated[str, Field(min_length=1, max_length=64)]] | None = None
+    triggers: list[Annotated[str, Field(min_length=1, max_length=64)]] | None = Field(default=None, max_length=16)
 
 
 class OpsCatalogMissing(_Model):

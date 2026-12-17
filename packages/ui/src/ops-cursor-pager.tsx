@@ -57,7 +57,7 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
   const next = () => { if (nextCursor && !loading) onNext(nextCursor); };
   const first = () => { if (!loading) onFirst(); };
   // 읽는 중에는 `disabled` 대신 `aria-disabled`로 잠근다 — 누른 버튼이 disabled가 되면 초점이 body로 빠진다.
-  const busy = loading ? { "aria-disabled": true } : {};
+  const busy = loading ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" } : {};
   const moreFocused = React.useRef(false);
   const endRef = React.useRef<HTMLSpanElement>(null);
   const ended = mode === "append" && !nextCursor;

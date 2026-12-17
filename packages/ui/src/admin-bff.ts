@@ -188,13 +188,13 @@ export type BffUpstreamEvent = BffRoute & {
   durationMs: number;
 };
 
+/** setTimeout 상한(2^31−1 ms). 넘으면 런타임이 1ms로 바꿔 곧바로 504가 된다 — 경로 함수가 넘긴 값은 "상한 없음"으로 본다. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /**
  * `dispatchInit`이 더할 수 있는 요청 설정(허용 목록). 나머지(method·headers·body·signal·redirect·cache 등)는 버려
  * 안전 장치(헤더 허용 목록·리디렉션 거부·취소 연결)를 우회하지 못하게 한다.
  */
-/** setTimeout 상한(2^31−1 ms). 넘으면 런타임이 1ms로 바꿔 곧바로 504가 된다 — 경로 함수가 넘긴 값은 "상한 없음"으로 본다. */
-const MAX_TIMER_MS = 2_147_483_647;
-
 const DISPATCH_INIT_KEYS: ReadonlySet<string> = new Set(["dispatcher", "keepalive", "priority"]);
 
 /** 인가 결과. `headers`는 내부 요청에 붙일 행위자·내부 비밀 헤더다. */
@@ -211,13 +211,14 @@ export type BffHandlerOptions = BffTargetOptions & {
   requestIdHeader?: string;
   /**
    * 내부 요청 시간 상한(응답 헤더까지). 넘으면 504. 기본 없음. 함수면 경로마다 고른다(예: 장시간 원천 작업
-   * 경로만 길게). 함수가 undefined를 돌려주면 그 경로는 상한이 없다.
+   * 경로만 길게). 함수가 undefined·0·음수·NaN·2^31−1 초과를 돌려주면 그 경로는 상한이 없다(같은 고정 값은 생성 때 던진다).
    */
   timeoutMs?: number | ((route: BffRoute) => number | undefined);
   /**
    * 경로별 추가 fetch 설정(예: 장시간 작업용 undici `dispatcher`). `dispatcher`·`keepalive`·`priority`만 쓰고 나머지
    * 키는 무시한다. dispatcher는 리디렉션을 따라가거나 다른 origin으로 중계하면 안 된다(행위자·내부 비밀 헤더가
-   * 따라간다) — 응답 URL의 origin이 내부 대상과 다르거나 리디렉션을 따라간 응답은 502로 거절한다.
+   * 따라간다) — 이것은 앱의 책임이다. `redirected`·다른 origin 응답 URL을 502로 거절하는 검사는 최선 노력일 뿐이다
+   * (dispatcher 수준 리디렉션은 fetch에 보이지 않고, 보이더라도 헤더는 이미 나간 뒤다).
    */
   dispatchInit?: (route: BffRoute) => Record<string, unknown> | undefined;
   /**
@@ -357,7 +358,7 @@ export function createBffHandler(options: BffHandlerOptions) {
       if (!options.onUpstream) return;
       try {
         const result: unknown = options.onUpstream({ ...route, status, outcome, durationMs: performance.now() - startedAt });
-        if (result instanceof Promise) result.catch(() => undefined);
+        if (result && typeof (result as { then?: unknown }).then === "function") Promise.resolve(result).catch(() => undefined);
       } catch {
         // 지표 기록 실패는 응답에 영향을 주지 않는다.
       }
@@ -372,7 +373,7 @@ export function createBffHandler(options: BffHandlerOptions) {
       }
       observe(upstream.status, "response");
       if (upstream.redirected || (upstream.url && !sameOrigin(upstream.url, target.origin))) {
-        // dispatcher가 리디렉션을 따라갔거나 다른 origin으로 중계했다. 본문·헤더를 전달하지 않는다.
+        // 주입한 fetch가 리디렉션을 따라갔거나 다른 origin 응답을 돌려줬다(최선 노력 검사). 본문·헤더를 전달하지 않는다.
         await upstream.body?.cancel().catch(() => undefined);
         return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
       }
