@@ -20,7 +20,7 @@
 | 앱 | 할 일 | 주의 |
 |---|---|---|
 | Manager | backend는 common에 의존하지 않는다(`test_application_stack_install.py`). `services/_common/`의 SHA 고정 사본 방식으로 `yaml_strict`·`secure_state_file`·`cron_period`를 가져오고 원본 세 파일을 지운다 | `insecure_mode_allowed`는 앱에 남긴다 |
-| Weather | `partitions.py`·`default_partition.py`·`guc.py`의 일반 절차를 `pg_partitions`·`pg_guc`로 바꾼다. `DailyPartitions(parent=..., column=..., tz="Asia/Seoul")` | autovacuum 판별·짧은 lock 재시도·FK 떼기는 Weather에 남는다. 이관 전후 `existing_partitions`·`expired_partitions` 결과가 같은지 운영 사본에서 비교한다 |
+| Weather | `partitions.py`·`default_partition.py`·`guc.py`의 일반 절차를 `pg_partitions`·`pg_guc`로 바꾼다. `DailyPartitions(parent="weather_values", column="known_at", tz=ZoneInfo("Asia/Seoul"))`(tz는 `tzinfo`) | autovacuum 판별·짧은 lock 재시도·FK 떼기는 Weather에 남는다. 이관 전후 `existing_partitions`·`expired_partitions` 결과가 같은지 운영 사본에서 비교한다 |
 | PinVi | `services/hash_chain.py`를 `hash_chain`으로, 감사 검증 API의 루프를 `verify_chain`·`verify_window`로 바꾼다. `core/pii_masking.py`를 `pii_masking`으로 | 저장된 사슬과 같은 hash가 나오는지 기존 행으로 검증한 뒤 바꾼다 |
 | Map·Geo·Transport·Concierge | 해당 코드가 없다. 감사 원장이나 일별 파티션을 새로 만들 때 이 모듈을 쓴다 | — |
 
