@@ -243,8 +243,8 @@ def test_repr_and_logging_never_include_material(caplog: pytest.LogCaptureFixtur
     assert len(errors) == 3
     for material in (PLAIN, sealed, a, b):
         assert material not in caplog.text
-    for exc in errors:
-        for text in _leak_texts(exc):
+    for error in errors:
+        for text in _leak_texts(error):
             for material in (PLAIN, sealed, a, b):
                 assert material not in text
 
