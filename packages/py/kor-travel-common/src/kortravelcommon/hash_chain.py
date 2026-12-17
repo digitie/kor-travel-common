@@ -46,7 +46,17 @@ _Key = TypeVar("_Key")
 
 
 def canonical_json(payload: Mapping[str, Any]) -> str:
-    """사슬 hash 입력의 정규 직렬화. 저장된 사슬과 호환되도록 규칙을 고정한다."""
+    """사슬 hash 입력의 정규 직렬화. 저장된 사슬과 호환되도록 규칙을 고정한다.
+
+    "정규"는 dict 키 순서까지만이다. payload를 만드는 쪽이 지킬 것:
+
+    - set·frozenset은 `default=str`로 `str()`이 되어 순서가 실행마다 달라질 수 있다 — 정렬한
+      list로 넣는다.
+    - `NaN`·`Infinity`는 표준 JSON이 아닌 토큰으로 나온다. 다른 언어 검증기와 맞추려면 넣지 않는다.
+    - 키는 모두 `str`이어야 한다. 섞인 형식(`1`과 `"a"`)은 `sort_keys`가 `TypeError`를 낸다.
+    - 문자열은 유니코드 정규화를 하지 않는다. NFC·NFD로 다르게 저장된 같은 글자는 다른 hash다 —
+      입력에서 정규화(보통 NFC)한다.
+    """
     return json.dumps(
         payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str
     )
@@ -69,7 +79,12 @@ def sha256_hex(value: str) -> str:
 
 @dataclass(frozen=True)
 class ChainVerification(Generic[_Key]):
-    """검증 결과. `broken_at`은 처음 어긋난 행의 key(없으면 None)."""
+    """검증 결과. `broken_at`은 처음 어긋난 행의 key(없으면 None).
+
+    `rows_checked`는 **실제로 검사한 행 수**다 — 어긋난 행에서 멈추므로 그 행까지 센다. PinVi
+    `verify-chain` 응답의 `rows_checked`는 읽은 전체 행 수(`len(rows)`)였다. 응답 의미를
+    유지하려면 호출자가 `len(rows)`를 따로 넣는다.
+    """
 
     valid: bool
     broken_at: _Key | None

@@ -6,10 +6,12 @@
 #   detached_leftovers, ensure_default_partition, default_partition_floor, add_default_floor,
 #   validate_default_floor, drop_unvalidated_floor, ensure_forward_partitions,
 #   default_partition_rows, forward_partition_days, oldest_partition_age_days, referenced_tables,
-#   set_ddl_timeouts, is_lock_conflict
+#   set_ddl_timeouts, is_lock_conflict; floor 단계 순서는 같은 커밋의
+#   src/kortravelweather/default_partition.py establish_floor
 # Modified: 2026-12-17 — 표·열·시각대를 `DailyPartitions`로 주입하고 식별자를 검증한다. 경계는
-#   `pg_get_expr` 문자열 대신 PostgreSQL이 다시 읽은 timestamptz로 받고, 만료는 상한 경계로
-#   판정한다. autovacuum 판별·짧은 lock 재시도·FK 떼기 같은 Weather 고유 절차는 옮기지 않았다.
+#   PostgreSQL이 다시 읽은 timestamptz를 UTC 문자열로 받고(DateStyle 무관), 만료는 상한 경계로
+#   판정한다. DDL은 부모 스키마에 하고 떨어진 표만 DROP한다.
+#   autovacuum 판별·짧은 lock 재시도·FK 떼기 같은 Weather 고유 절차는 옮기지 않았다.
 """PostgreSQL 일별 range 파티션의 생성·보존(DROP)·DEFAULT 파티션 관리(extra `pg`).
 
 왜 파티션인가: 보존 기간을 `DELETE`로 지키면 행마다 tombstone과 WAL을 쓰고 vacuum이 공간을
@@ -48,7 +50,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
 from sqlalchemy import text
@@ -78,6 +80,7 @@ __all__ = [
     "floor_constraint_present",
     "forward_partition_days",
     "is_lock_conflict",
+    "is_retryable_ddl_error",
     "oldest_partition_age_days",
     "partition_bounds",
     "referenced_tables",
@@ -103,16 +106,47 @@ def _ident(name: str, what: str) -> str:
 
 
 def _q(name: str) -> str:
-    return f'"{name}"'
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _schema(connection: Any, spec: DailyPartitions) -> str:
+    """부모 표의 스키마 이름(`search_path`로 찾은 부모 기준). 부모가 없으면 ValueError."""
+    schema = connection.execute(
+        text(
+            "SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE c.oid = to_regclass(:parent)"
+        ),
+        {"parent": spec.parent},
+    ).scalar_one_or_none()
+    if schema is None:
+        raise ValueError(f"부모 표가 없습니다: {spec.parent!r}")
+    return str(schema)
+
+
+def _fq(schema: str, name: str) -> str:
+    """스키마 한정 이름. DDL과 `to_regclass` 인자에 같이 쓴다."""
+    return f"{_q(schema)}.{_q(name)}"
+
+
+#: timestamptz를 session `DateStyle`·`TimeZone`과 무관한 UTC ISO 문자열로.
+def _utc_text(expression: str) -> str:
+    return f"to_char(({expression}) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US')"
+
+
+def _parse_utc(value: object) -> datetime | None:
+    if value is None:
+        return None
+    return datetime.fromisoformat(str(value)).replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
 class DailyPartitions:
     """일별 파티션 표 하나의 설정.
 
-    `parent`·`column`은 스키마 없는 소문자 식별자다(현재 `search_path`로 찾는다). `tz`는 하루
-    경계의 시각대(예: `zoneinfo.ZoneInfo("Asia/Seoul")`)다. 생성 시 파생 이름(`_YYYYMMDD`·
-    `_default`·floor 제약)까지 63자 안에 드는지 검사한다.
+    `parent`·`column`은 스키마 없는 소문자 식별자다. 부모는 현재 `search_path`로 찾고, 파티션·
+    DEFAULT는 **부모와 같은 스키마**에 만들고 찾는다. `tz`는 하루 경계의 시각대로
+    `zoneinfo.ZoneInfo`나 `datetime.timezone`만 쓴다(pytz는 거부 — LMT 오프셋). 생성 시 파생
+    이름(`_YYYYMMDD`·`_default`·floor 제약)까지 63자 안에 드는지 검사한다.
     """
 
     parent: str
@@ -124,6 +158,9 @@ class DailyPartitions:
         _ident(self.column, "column")
         if not isinstance(self.tz, tzinfo):
             raise ValueError("tz는 tzinfo여야 합니다.")
+        if hasattr(self.tz, "localize"):
+            # pytz 시각대를 생성자에 직접 주면 LMT(+08:28 등) 오프셋이 붙어 경계가 틀어진다.
+            raise ValueError("pytz 시각대는 받지 않습니다. zoneinfo.ZoneInfo를 쓰세요.")
         _ident(self.floor_constraint, "floor 제약 이름")
         _ident(f"{self.parent}_00000000", "파티션 이름")
 
@@ -185,36 +222,72 @@ def is_lock_conflict(exc: BaseException) -> bool:
     return original_sqlstate(exc) in {"55P03", "40P01"}
 
 
+def is_retryable_ddl_error(exc: BaseException) -> bool:
+    """`is_lock_conflict` + 같은 파티션을 동시에 만든 경합(42P07 duplicate_table, 23505
+    pg_type 이름 중복). `CREATE TABLE IF NOT EXISTS`도 두 transaction이 동시에 같은 이름을 만들면
+    늦은 쪽이 이 오류를 받는다. transaction을 rollback하고 다시 부르면 이미 있는 파티션으로 본다.
+    """
+    return original_sqlstate(exc) in {"55P03", "40P01", "42P07", "23505"}
+
+
 def ensure_default_partition(connection: Any, spec: DailyPartitions) -> None:
+    """DEFAULT 파티션을 부모 스키마에 만든다. 같은 이름의 붙지 않은 표가 있으면 ValueError."""
+    schema = _schema(connection, spec)
     connection.execute(
         text(
-            f"CREATE TABLE IF NOT EXISTS {_q(spec.default_partition)} "
-            f"PARTITION OF {_q(spec.parent)} DEFAULT"
+            f"CREATE TABLE IF NOT EXISTS {_fq(schema, spec.default_partition)} "
+            f"PARTITION OF {_fq(schema, spec.parent)} DEFAULT"
         )
     )
+    _require_attached(connection, spec, schema, spec.default_partition)
+
+
+def _require_attached(connection: Any, spec: DailyPartitions, schema: str, name: str) -> None:
+    """`CREATE TABLE IF NOT EXISTS`는 같은 이름의 떨어진 표가 있으면 조용히 넘어간다 — 그러면 그
+    날 행은 DEFAULT로 간다. 만든 뒤 실제로 부모에 붙었는지 확인한다."""
+    attached = connection.execute(
+        text(
+            "SELECT 1 FROM pg_inherits WHERE inhrelid = to_regclass(:name) "
+            "AND inhparent = to_regclass(:parent)"
+        ),
+        {"name": _fq(schema, name), "parent": _fq(schema, spec.parent)},
+    ).first()
+    if attached is None:
+        raise ValueError(
+            f"{name!r}이(가) 이미 있지만 {spec.parent!r}에 붙어 있지 않습니다(떨어진 잔재·수동 표)."
+        )
 
 
 _BOUNDS_SQL = (
     "SELECT c.relname, "
-    "  substring(pg_get_expr(c.relpartbound, c.oid) from $re$FROM \\('([^']+)'\\)$re$)"
-    "::timestamptz, "
-    "  substring(pg_get_expr(c.relpartbound, c.oid) from $re$TO \\('([^']+)'\\)$re$)"
-    "::timestamptz "
-    "FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
-    "WHERE i.inhparent = to_regclass(:parent)"
+    + _utc_text(
+        "substring(pg_get_expr(c.relpartbound, c.oid) from $re$FROM \\('([^']+)'\\)$re$)"
+        "::timestamptz"
+    )
+    + ", "
+    + _utc_text(
+        "substring(pg_get_expr(c.relpartbound, c.oid) from $re$TO \\('([^']+)'\\)$re$)"
+        "::timestamptz"
+    )
+    + " FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+    "WHERE i.inhparent = to_regclass(:parent) "
+    # 이름으로 다루는 DDL이 부모 스키마를 쓰므로 다른 스키마에 둔 파티션은 보지 않는다.
+    "AND c.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = to_regclass(:parent))"
 )
 
 
 def partition_bounds(connection: Any, spec: DailyPartitions) -> list[PartitionBound]:
     """범위가 있는 모든 직속 파티션(이름 모양과 무관), `lower` 순.
 
-    경계는 PostgreSQL이 자기 출력 문자열을 다시 `timestamptz`로 읽은 값이라 session 시각대와
-    무관하다. DEFAULT·MINVALUE/MAXVALUE 경계는 건너뛴다.
+    경계는 PostgreSQL이 자기 출력 문자열을 다시 `timestamptz`로 읽고 UTC 문자열로 내보낸 값이라
+    session 시각대·`DateStyle`·드라이버와 무관하다. DEFAULT·MINVALUE/MAXVALUE 경계는 건너뛴다.
     """
     rows = connection.execute(text(_BOUNDS_SQL), {"parent": spec.parent}).all()
     bounds = [
         PartitionBound(str(name), lower, upper)
-        for name, lower, upper in rows
+        for name, lower, upper in (
+            (name, _parse_utc(lower), _parse_utc(upper)) for name, lower, upper in rows
+        )
         if lower is not None and upper is not None
     ]
     return sorted(bounds, key=lambda bound: (bound.lower, bound.name))
@@ -226,10 +299,10 @@ def existing_partitions(connection: Any, spec: DailyPartitions) -> list[tuple[st
     DEFAULT 등 경계가 없는 파티션은 `None`으로 맨 뒤에 온다.
     """
     rows = connection.execute(text(_BOUNDS_SQL), {"parent": spec.parent}).all()
-    parsed = [
-        (str(name), None if lower is None else lower.astimezone(spec.tz).date())
-        for name, lower, _ in rows
-    ]
+    parsed: list[tuple[str, date | None]] = []
+    for name, lower_text, _ in rows:
+        lower = _parse_utc(lower_text)
+        parsed.append((str(name), None if lower is None else lower.astimezone(spec.tz).date()))
     parsed.sort(key=lambda item: (item[1] is None, item[1] or date.min, item[0]))
     return parsed
 
@@ -254,10 +327,14 @@ def ensure_partitions(
     `CREATE TABLE IF NOT EXISTS`는 같은 이름이 있으면 경계가 달라도 조용히 넘어간다. 새 날의 하한이
     기존 파티션과 겹치면(경계 규칙을 바꾼 직후 등) 그 상한으로 당겨 겹침 오류로 전체가 실패하지
     않게 한다 — 겹침은 실제 범위 교차만 본다(무관한 시기의 파티션이 다른 날을 부풀리지 않는다).
-    상한까지 이미 기존 파티션이 덮는 날은 만들지 않고 목록에서도 뺀다.
+    상한까지 이미 기존 파티션이 덮는 날은 만들지 않고 목록에서도 뺀다. 같은 이름의 떨어진 표가
+    있으면(`detached_leftovers`) 조용히 넘어가지 않고 ValueError다 — 그대로 두면 그 날 행이
+    DEFAULT로 간다. 동시에 두 곳에서 부르면 늦은 쪽이 42P07/23505를 받는다
+    (`is_retryable_ddl_error`).
     """
     if end < start:
         raise ValueError("end는 start 이후여야 합니다.")
+    schema = _schema(connection, spec)
     bounds = partition_bounds(connection, spec)
     existing = {bound.name for bound in bounds}
     ranges = [(bound.lower, bound.upper) for bound in bounds]
@@ -276,10 +353,12 @@ def ensure_partitions(
             if lower < upper:
                 connection.execute(
                     text(
-                        f"CREATE TABLE IF NOT EXISTS {_q(name)} PARTITION OF {_q(spec.parent)} "
+                        f"CREATE TABLE IF NOT EXISTS {_fq(schema, name)} "
+                        f"PARTITION OF {_fq(schema, spec.parent)} "
                         f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
                     )
                 )
+                _require_attached(connection, spec, schema, name)
                 ranges.append((lower, upper))
                 names.append(name)
         day += timedelta(days=1)
@@ -306,26 +385,36 @@ def detach_partition(connection: Any, spec: DailyPartitions, name: str) -> None:
     """날짜 파티션 하나를 일반 DETACH한다(부모 ACCESS EXCLUSIVE, catalog 변경)."""
     if spec.day_of(_ident(name, "파티션 이름")) is None:
         raise ValueError(f"날짜 파티션 이름이 아닙니다: {name!r}")
-    connection.execute(text(f"ALTER TABLE {_q(spec.parent)} DETACH PARTITION {_q(name)}"))
+    schema = _schema(connection, spec)
+    connection.execute(
+        text(f"ALTER TABLE {_fq(schema, spec.parent)} DETACH PARTITION {_fq(schema, name)}")
+    )
 
 
 def drop_detached_partition(connection: Any, spec: DailyPartitions, name: str) -> None:
     """떨어진 날짜 표를 DROP한다.
 
-    붙어 있는 파티션도 `DROP TABLE`은 그대로 지우므로(DETACH 단계를 건너뛰는 실수) 먼저 확인한다.
+    `DROP TABLE`은 어느 부모에 붙은 파티션이든 그대로 지운다. 그래서 부모 스키마에 있는 **보통 표**
+    (`relkind='r'`)이고 **어떤 부모에도 붙지 않은**(`relispartition=false`) 것만 지운다 — 다른
+    부모의 같은 모양 이름 파티션, 아직 붙은 파티션, 분할 표·뷰는 ValueError다.
+    없으면 아무것도 안 한다.
     """
     if spec.day_of(_ident(name, "파티션 이름")) is None:
         raise ValueError(f"날짜 파티션 이름이 아닙니다: {name!r}")
-    attached = connection.execute(
+    schema = _schema(connection, spec)
+    row = connection.execute(
         text(
-            "SELECT 1 FROM pg_inherits WHERE inhrelid = to_regclass(:name) "
-            "AND inhparent = to_regclass(:parent)"
+            "SELECT c.relkind = 'r' AND NOT c.relispartition FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = :schema AND c.relname = :name"
         ),
-        {"name": name, "parent": spec.parent},
+        {"schema": schema, "name": name},
     ).first()
-    if attached is not None:
-        raise ValueError(f"아직 부모에 붙은 파티션입니다: {name!r}")
-    connection.execute(text(f"DROP TABLE IF EXISTS {_q(name)}"))
+    if row is None:
+        return
+    if not row[0]:
+        raise ValueError(f"떨어진 보통 표가 아닙니다(붙은 파티션이거나 다른 종류): {name!r}")
+    connection.execute(text(f"DROP TABLE {_fq(schema, name)}"))
 
 
 def drop_partitions_before(connection: Any, spec: DailyPartitions, cutoff: date) -> list[str]:
@@ -335,6 +424,12 @@ def drop_partitions_before(connection: Any, spec: DailyPartitions, cutoff: date)
     `expired_partitions`를 읽고 파티션마다 transaction을 나눠 `detach_partition` →
     `drop_detached_partition`을 부른다. FK로 이 부모를 참조하는 표가 그 파티션 행을 가리키면
     DETACH가 거부된다 — 원하는 동작이다(가리키는 행 밑에서 사실이 사라지지 않는다).
+
+    **lock 주의**: DETACH는 부모 ACCESS EXCLUSIVE를, 이어지는 DROP은 FK가 가리키는 표
+    (`referenced_tables`)마다 ACCESS EXCLUSIVE를 문장 도중에 잡는다(FK trigger 제거). 이 함수는
+    lock 순서를 정하지 않는다 — 쓰기 transaction이 참조 표 → 부모 순서로 잠그는 동안 이 함수를
+    그대로 부르면 deadlock(40P01)이 난다. FK가 있는 표는 호출자가 먼저 `set_ddl_timeouts`를 걸고
+    `referenced_tables`를 쓰기 경로 순서로 `LOCK TABLE`한 뒤 부모를 잠그고 부른다.
     """
     dropped: list[str] = []
     for name, _ in expired_partitions(connection, spec, cutoff):
@@ -345,7 +440,12 @@ def drop_partitions_before(connection: Any, spec: DailyPartitions, cutoff: date)
 
 
 def detached_leftovers(connection: Any, spec: DailyPartitions) -> list[tuple[str, date]]:
-    """부모와 같은 스키마에서 떨어진 `{parent}_YYYYMMDD` 보통 표(DETACH와 DROP 사이에 멈춘 것)."""
+    """부모와 같은 스키마에서 어떤 부모에도 붙지 않은 `{parent}_YYYYMMDD` 보통 표.
+
+    DETACH와 DROP 사이에 멈춘 보존 실행의 잔재를 찾는 용도다. 이름 모양만 보므로 사람이 같은
+    모양 이름으로 만든 백업 표도 여기 걸린다 — 그런 표를 지우기 전에 확인하고, 백업은 다른 이름을
+    쓴다. `oldest_partition_age_days`도 이 목록을 센다.
+    """
     rows = connection.execute(
         text(
             "SELECT c.relname FROM pg_class c "
@@ -392,16 +492,23 @@ def floor_constraint_present(connection: Any, spec: DailyPartitions) -> bool:
     return _floor_row(connection, spec) is not None
 
 
-def _floor_row(connection: Any, spec: DailyPartitions) -> Any:
-    return connection.execute(
+def _default_fq(connection: Any, spec: DailyPartitions) -> str:
+    return _fq(_schema(connection, spec), spec.default_partition)
+
+
+def _floor_row(connection: Any, spec: DailyPartitions) -> tuple[bool, datetime | None] | None:
+    row = connection.execute(
         text(
             "SELECT c.convalidated, "
-            "  substring(pg_get_constraintdef(c.oid) from $re$'([^']+)'$re$)::timestamptz "
-            "FROM pg_constraint c "
+            + _utc_text(
+                "substring(pg_get_constraintdef(c.oid) from $re$'([^']+)'$re$)::timestamptz"
+            )
+            + " FROM pg_constraint c "
             "WHERE c.conrelid = to_regclass(:table) AND c.conname = :name"
         ),
-        {"table": spec.default_partition, "name": spec.floor_constraint},
+        {"table": _default_fq(connection, spec), "name": spec.floor_constraint},
     ).first()
+    return None if row is None else (bool(row[0]), _parse_utc(row[1]))
 
 
 def default_partition_floor(connection: Any, spec: DailyPartitions) -> datetime | None:
@@ -424,7 +531,7 @@ def add_default_floor(connection: Any, spec: DailyPartitions, floor: datetime) -
         return False
     connection.execute(
         text(
-            f"ALTER TABLE {_q(spec.default_partition)} ADD CONSTRAINT "
+            f"ALTER TABLE {_default_fq(connection, spec)} ADD CONSTRAINT "
             f"{_q(spec.floor_constraint)} CHECK ({_q(spec.column)} < '{floor.isoformat()}') "
             "NOT VALID"
         )
@@ -436,7 +543,7 @@ def validate_default_floor(connection: Any, spec: DailyPartitions) -> None:
     """floor를 기존 DEFAULT 행 전체로 증명한다(SHARE UPDATE EXCLUSIVE — 쓰기·읽기는 계속된다)."""
     connection.execute(
         text(
-            f"ALTER TABLE {_q(spec.default_partition)} "
+            f"ALTER TABLE {_default_fq(connection, spec)} "
             f"VALIDATE CONSTRAINT {_q(spec.floor_constraint)}"
         )
     )
@@ -453,7 +560,7 @@ def drop_unvalidated_floor(connection: Any, spec: DailyPartitions) -> bool:
         return False
     connection.execute(
         text(
-            f"ALTER TABLE {_q(spec.default_partition)} "
+            f"ALTER TABLE {_default_fq(connection, spec)} "
             f"DROP CONSTRAINT {_q(spec.floor_constraint)}"
         )
     )
@@ -482,7 +589,7 @@ def ensure_forward_partitions(
 def default_partition_is_empty(connection: Any, spec: DailyPartitions) -> bool:
     """DEFAULT가 비었는가. 첫 행에서 멈추므로 큰 DEFAULT에서도 싸다."""
     return not connection.execute(
-        text(f"SELECT EXISTS (SELECT 1 FROM ONLY {_q(spec.default_partition)})")
+        text(f"SELECT EXISTS (SELECT 1 FROM ONLY {_default_fq(connection, spec)})")
     ).scalar_one()
 
 
@@ -495,7 +602,7 @@ def default_partition_rows(
     return int(
         connection.execute(
             text(
-                f"SELECT count(*) FROM (SELECT 1 FROM ONLY {_q(spec.default_partition)} "
+                f"SELECT count(*) FROM (SELECT 1 FROM ONLY {_default_fq(connection, spec)} "
                 f"LIMIT {cap}) capped"
             )
         ).scalar_one()

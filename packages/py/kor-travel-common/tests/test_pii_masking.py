@@ -90,3 +90,17 @@ def test_masking_failure_falls_back(monkeypatch):
     record = _record("uvicorn.error", ("198.51.100.4", "keep"), "%s %s")
     assert AccessLogIpMaskingFilter().filter(record)
     assert record.args == (MASKED_IP, "keep")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("/u?e=홍길동@example.com", "/u?e=홍***@example.com"),
+        ("/u?e=o'brien@example.com", "/u?e=o***@example.com"),
+        ("/u?e=user@예시.한국", "/u?e=u***@예시.한국"),
+        ("/u?e=alice%2540example.com", "/u?e=a***%2540example.com"),
+        ("/pkg/react@18.2.0", "/pkg/react@18.2.0"),
+    ],
+)
+def test_mask_emails_in_text_edge_cases(value, expected):
+    assert mask_emails_in_text(value) == expected

@@ -66,17 +66,20 @@ def mask_ip(value: str) -> str:
     return str(ipaddress.ip_network(f"{address}/48", strict=False).network_address)
 
 
-#: 경로·쿼리에 실린 이메일(URL 인코딩 `%40` 포함). 로컬 부분은 첫 글자만 남긴다.
+#: 경로·쿼리에 실린 이메일. `@`·`%40`·이중 인코딩 `%2540`을 본다. 로컬 부분은 한글 등 비ASCII와
+#: 아포스트로피(`o'brien`)를 포함해 첫 글자만 남긴다. 도메인은 IDN(비ASCII)도 받되 마지막 label이
+#: 글자로 시작해야 한다 — `react@18.2.0` 같은 버전 표기는 이메일로 보지 않는다.
+#: 잡지 못하는 것: 따옴표로 감싼 로컬 부분, `[IP]` 도메인, 세 번 이상 인코딩한 `@`.
 _EMAIL_IN_TEXT = re.compile(
-    r"(?P<first>[A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(?P<at>@|%40)"
-    r"(?P<domain>[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)",
+    r"(?P<first>[\w.%+'-])[\w.%+'-]*?(?P<at>@|%40|%2540)"
+    r"(?P<domain>[\w-]+(?:\.[\w-]+)*\.[^\W\d_][\w-]*)",
     re.IGNORECASE,
 )
 
 
 def mask_emails_in_text(value: str) -> str:
     """자유 텍스트(접근 로그의 경로·쿼리)의 이메일을 `a***@domain`으로 바꾼다."""
-    if "@" not in value and "%40" not in value.lower():
+    if "@" not in value and "%40" not in value and "%2540" not in value:
         return value
     return _EMAIL_IN_TEXT.sub(
         lambda m: f"{m.group('first')}***{m.group('at')}{m.group('domain')}", value

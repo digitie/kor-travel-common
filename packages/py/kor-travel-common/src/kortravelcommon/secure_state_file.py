@@ -58,6 +58,11 @@ def atomic_write_bytes(
 
     `mode`는 교체 전에 임시 파일에 건다(교체 순간부터 그 권한이다). `directory_mode`를 주면 부모
     디렉터리 mode도 맞춘다 — 파일 mode만 맞아도 부모를 통과할 수 없으면 읽는 쪽은 lstat도 못 한다.
+    부모 chmod 실패(소유자가 아님 등)는 원본처럼 조용히 넘어간다. 부모 mode가 보안 조건이면
+    호출자가 쓰기 뒤에 `os.stat`으로 확인한다.
+
+    Windows: `mode`에서 쓰기 비트를 빼면(예 `0o444`) 그 파일은 읽기 전용이 되어 **다음**
+    `os.replace`가 `PermissionError`로 실패한다. Windows에서는 쓰기 가능한 mode를 쓴다.
     """
     target = Path(path)
     parent = target.parent

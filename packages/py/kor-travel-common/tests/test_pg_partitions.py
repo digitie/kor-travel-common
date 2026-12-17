@@ -63,3 +63,39 @@ def test_set_ddl_timeouts_validates():
         set_ddl_timeouts(conn, lock_timeout_ms=0)
     with pytest.raises(ValueError):
         set_ddl_timeouts(conn, lock_timeout_ms=1, statement_timeout="1s'; drop")
+
+
+def test_rejects_pytz_like_tz():
+    import datetime as dt
+
+    class PytzZone(dt.tzinfo):
+        """pytz 시각대처럼 localize를 가진 tzinfo."""
+
+        def localize(self, value):  # pragma: no cover
+            return value
+
+        def utcoffset(self, value):  # pragma: no cover
+            return dt.timedelta(hours=8, minutes=28)
+
+    tz = dt.timezone(dt.timedelta(hours=9))
+    with pytest.raises(ValueError, match="pytz"):
+        DailyPartitions("w", "c", PytzZone())
+    assert DailyPartitions("w", "c", tz).day_start(date(2026, 1, 1)).isoformat() == (
+        "2026-01-01T00:00:00+09:00"
+    )
+
+
+def test_retryable_ddl_error_classification():
+    from kortravelcommon.pg_partitions import is_lock_conflict, is_retryable_ddl_error
+
+    class Driver(Exception):
+        """SQLAlchemy가 감싼 예외처럼 `orig.sqlstate`를 가진다."""
+
+        def __init__(self, code):
+            super().__init__(code)
+            self.orig = type("Orig", (), {"sqlstate": code})()
+
+    for code in ("55P03", "40P01", "42P07", "23505"):
+        assert is_retryable_ddl_error(Driver(code))
+    assert is_lock_conflict(Driver("40P01")) and not is_lock_conflict(Driver("42P07"))
+    assert not is_retryable_ddl_error(Driver("42P01"))

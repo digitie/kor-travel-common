@@ -229,3 +229,99 @@ async def test_lock_conflict_classification(conn, admin_engine):
             await conn.run_sync(pp.detach_partition, SPEC, "facts_20260901")
         assert pp.is_lock_conflict(caught.value)
         await other.rollback()
+
+
+async def _other_parent(conn) -> None:
+    await conn.execute(
+        text(
+            "CREATE TABLE other (id bigint, known_at timestamptz NOT NULL) "
+            "PARTITION BY RANGE (known_at)"
+        )
+    )
+
+
+async def test_drop_guard_refuses_partition_of_another_parent(conn):
+    # 다른 부모에 붙은 같은 모양 이름(facts_20260901)을 지우지 않는다.
+    await _other_parent(conn)
+    await conn.execute(
+        text(
+            "CREATE TABLE facts_20260901 PARTITION OF other FOR VALUES "
+            "FROM ('2026-09-01 00:00:00+09') TO ('2026-09-02 00:00:00+09')"
+        )
+    )
+    await conn.execute(
+        text("INSERT INTO other VALUES (1, '2026-09-01 12:00:00+09')")
+    )
+    with pytest.raises(ValueError, match="떨어진 보통 표가 아닙니다"):
+        await conn.run_sync(pp.drop_detached_partition, SPEC, "facts_20260901")
+    assert (await conn.execute(text("SELECT count(*) FROM other"))).scalar_one() == 1
+    assert await conn.run_sync(pp.detached_leftovers, SPEC) == []
+    # 없는 이름은 조용히 넘어간다.
+    await conn.run_sync(pp.drop_detached_partition, SPEC, "facts_20260902")
+
+
+async def test_same_name_leftover_is_not_silently_skipped(conn):
+    await conn.execute(text("CREATE TABLE facts_20260901 (id bigint, known_at timestamptz)"))
+    with pytest.raises(ValueError, match="붙어 있지 않습니다"):
+        await conn.run_sync(
+            pp.ensure_partitions, SPEC, start=date(2026, 9, 1), end=date(2026, 9, 1)
+        )
+
+
+async def test_old_utc_boundary_partition_expiry_keeps_cutoff_day(conn):
+    # 옛 UTC 경계 [9/2 00 UTC, 9/3 00 UTC) = [9/2 09 KST, 9/3 09 KST): 9/3 KST 시작을 넘어 끝나므로
+    # cutoff=9/3이면 남고 cutoff=9/4면 지운다(하한 날짜만 보던 Weather 판정보다 하루 늦게).
+    await conn.execute(
+        text(
+            "CREATE TABLE facts_20260902 PARTITION OF facts FOR VALUES "
+            "FROM ('2026-09-02 00:00:00+00') TO ('2026-09-03 00:00:00+00')"
+        )
+    )
+    assert await conn.run_sync(pp.expired_partitions, SPEC, date(2026, 9, 3)) == []
+    assert await conn.run_sync(pp.expired_partitions, SPEC, date(2026, 9, 4)) == [
+        ("facts_20260902", date(2026, 9, 2))
+    ]
+
+
+async def test_bounds_independent_of_datestyle_and_timezone(conn):
+    await conn.run_sync(pp.ensure_partitions, SPEC, start=date(2026, 9, 1), end=date(2026, 9, 1))
+    await conn.run_sync(pp.ensure_default_partition, SPEC)
+    floor = datetime(2026, 9, 10, tzinfo=KST)
+    await conn.run_sync(pp.add_default_floor, SPEC, floor)
+    await conn.run_sync(pp.validate_default_floor, SPEC)
+    await conn.execute(text("SET DateStyle = 'SQL, DMY'"))
+    await conn.execute(text("SET TIME ZONE 'America/New_York'"))
+    bounds = await conn.run_sync(pp.partition_bounds, SPEC)
+    assert bounds[0].lower == datetime(2026, 9, 1, tzinfo=KST)
+    assert bounds[0].upper == datetime(2026, 9, 2, tzinfo=KST)
+    assert await conn.run_sync(pp.default_partition_floor, SPEC) == floor
+    assert await conn.run_sync(pp.existing_partitions, SPEC) == [
+        ("facts_20260901", date(2026, 9, 1)), ("facts_default", None)
+    ]
+
+
+async def test_ddl_targets_parent_schema_not_search_path(conn):
+    parent_schema = (await conn.execute(text("SELECT current_schema()"))).scalar_one()
+    other = f"{parent_schema}_x"
+    await conn.execute(text(f"CREATE SCHEMA {other}"))
+    try:
+        await conn.execute(text(f"SET search_path = {other}, {parent_schema}"))
+        await conn.run_sync(
+            pp.ensure_partitions, SPEC, start=date(2026, 9, 1), end=date(2026, 9, 1)
+        )
+        await conn.run_sync(pp.ensure_default_partition, SPEC)
+        located = (
+            await conn.execute(
+                text(
+                    "SELECT relnamespace::regnamespace::text FROM pg_class "
+                    "WHERE relname IN ('facts_20260901', 'facts_default') ORDER BY 1"
+                )
+            )
+        ).scalars().all()
+        assert located == [parent_schema, parent_schema]
+        assert await conn.run_sync(pp.drop_partitions_before, SPEC, date(2026, 9, 2)) == [
+            "facts_20260901"
+        ]
+    finally:
+        await conn.execute(text(f"SET search_path = {parent_schema}"))
+        await conn.execute(text(f"DROP SCHEMA {other} CASCADE"))

@@ -61,3 +61,29 @@ def test_alias_and_loader_class():
     assert load_yaml_rejecting_duplicate_keys is load_strict
     with pytest.raises(yaml.constructor.ConstructorError):
         yaml.load("a: 1\na: 1\n", Loader=UniqueKeySafeLoader)
+
+
+def _merge_bomb(levels):
+    inner = "&a0 {k: 1}"
+    for i in range(1, levels):
+        inner = f"&a{i} {{<<: [{inner}, *a{i - 1}]}}"
+    return "x: " + inner + "\n"
+
+
+@pytest.mark.parametrize("tab", [False, True])
+def test_merge_expansion_is_bounded(tab):
+    import time
+
+    doc = _merge_bomb(26) + ("t: \"\t\"\n" if tab else "")
+    started = time.monotonic()
+    with pytest.raises(yaml.constructor.ConstructorError, match="merge keys expanded"):
+        load_strict(doc)
+    assert time.monotonic() - started < 2
+
+
+def test_merge_can_be_disabled():
+    text = "base: &b {k: 1}\nchild:\n  <<: *b\n  j: 2\n"
+    with pytest.raises(yaml.constructor.ConstructorError, match="merge keys expanded"):
+        load_strict(text, max_merged_pairs=0)
+    with pytest.raises(ValueError):
+        load_strict("a: 1\n", max_merged_pairs=-1)

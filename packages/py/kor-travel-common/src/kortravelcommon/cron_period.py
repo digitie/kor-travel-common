@@ -14,6 +14,8 @@
 요일 7=일요일), `@hourly` 등 별칭, Dagster가 저장하는 cron 목록(JSON 배열 문자열). 일(day-of-month)과 요일이
 둘 다 제한되면 표준 cron처럼 OR이다. `L`·`W`·`#`·초 필드 같은 확장은 해석하지 않는다.
 해석할 수 없는 식은 `None`이다 — 잘못된 주기로 경보하는 것보다 그 규칙을 건너뛰는 편이 낫다.
+입력이 2000자를 넘거나 cron 목록이 16개를 넘어도 `None`이다(Manager 원본에는 없던 상한 — 그런
+schedule은 감시 대상에서 빠지므로 이관 시 운영 schedule 목록의 최대 길이를 확인한다).
 정해진 간격을 만드는 쪽은 `kortravelcommon.scheduling.staggered_cron`이다.
 """
 
