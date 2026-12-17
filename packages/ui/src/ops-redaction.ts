@@ -89,7 +89,6 @@ const substrings = rules.key_substrings;
 const exactKeys = new Set(rules.key_exact);
 const allowKeys = new Set(rules.contract_allow_keys);
 const queryExact = new Set(rules.query_param_exact);
-const querySuffixes = rules.query_param_suffixes;
 const opaqueMin = rules.query_value_min_opaque_length;
 const opaqueValue = /^[A-Za-z0-9+/=_%.-]+$/u;
 const urlRegex = compile(rules.url_pattern, "");
@@ -147,23 +146,41 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 function isSensitiveParam(name: string, value: string, opaque: boolean): boolean {
-  const norm = normalizeKey(unquotePlus(name));
+  let decoded = unquotePlus(name).toLowerCase();
+  if (decoded.startsWith("amp;")) decoded = decoded.slice(4); // HTML escape된 구분자(`&amp;code=`)
+  // 영숫자만 남긴다(`key%20`·`key%00`·`key[]`·`X-Amz-Credential`, Python `_NON_ALNUM`).
+  const norm = decoded.replace(/[^a-z0-9]/gu, "");
   // 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
-  if (queryExact.has(norm) || exactKeys.has(norm) || querySuffixes.some((s) => norm.endsWith(s))
-    || substrings.some((s) => norm.includes(s))) return true;
+  if (queryExact.has(norm) || exactKeys.has(norm) || substrings.some((s) => norm.includes(s))) return true;
   return opaque && value.length >= opaqueMin && opaqueValue.test(value);
 }
 
-/** 앞 단계가 이미 가린 값은 다시 가리지 않는다. 상대 URL 값은 `]`에서 끝나 `[REDACTED`로 잘려 온다(Python `_redact_pairs`). */
-const alreadyRedacted: readonly string[] = [rules.replacement, rules.replacement.slice(0, -1)];
+/** 매개변수 값 안의 중첩 query를 다시 읽는 깊이 상한(Python `_MAX_NESTED_QUERY`). 넘으면 값을 통째로 가린다. */
+const maxNestedQuery = 8;
 
-/** `&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=false`면 이름 규칙만 쓴다. */
-function redactPairs(part: string, opaque = true): string {
+/**
+ * `&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=false`면 이름 규칙만 쓴다(Python `_redact_pairs`).
+ * 비밀이 아닌 매개변수의 값 안도 다시 본다: 중첩 query와 `;` 구분 매개변수. 이미 가린 값은 그대로 둔다.
+ */
+function redactPairs(part: string, opaque = true, depth = 0): string {
   return part.split("&").map((pair) => {
     const [name, sep, value] = partition(pair, "=");
-    return sep && !alreadyRedacted.includes(value) && isSensitiveParam(name, value, opaque)
-      ? `${name}=${rules.replacement}` : pair;
+    if (!sep || value === rules.replacement) return pair;
+    if (isSensitiveParam(name, value, opaque)) return `${name}=${rules.replacement}`;
+    if (value.includes("?")) {
+      return depth >= maxNestedQuery ? `${name}=${rules.replacement}` : `${name}=${redactQuery(value, opaque, depth + 1)}`;
+    }
+    if (value.includes(";")) return `${name}=${redactSemicolonPairs(value, opaque)}`;
+    return pair;
   }).join("&");
+}
+
+function redactSemicolonPairs(value: string, opaque: boolean): string {
+  return value.split(";").map((item, index) => {
+    const [name, sep, sub] = partition(item, "=");
+    return index && sep && sub !== rules.replacement && isSensitiveParam(name, sub, opaque)
+      ? `${name}=${rules.replacement}` : item;
+  }).join(";");
 }
 
 const hostRun = /^(?:\[[0-9A-Fa-f:.]*(?:%[A-Za-z0-9._~%-]+)?\]|[A-Za-z0-9._~%-]*)/u;
@@ -227,16 +244,16 @@ export function redactUrl(url: string): string {
   return `${scheme}://${prefix}${redactHost(host)}${port}${redactPlain(redactQuery(rest))}`;
 }
 
-function redactQuery(url: string, opaque = true): string {
+function redactQuery(url: string, opaque = true, depth = 0): string {
   const [base, qsep, rest] = partition(url, "?");
   if (qsep) {
     const [query, fsep, fragment] = partition(rest, "#");
-    let result = `${base}?${redactPairs(query, opaque)}`;
-    if (fsep) result += `#${fragment.includes("=") ? redactPairs(fragment, opaque) : fragment}`;
+    let result = `${base}?${redactPairs(query, opaque, depth)}`;
+    if (fsep) result += `#${fragment.includes("=") ? redactPairs(fragment, opaque, depth) : fragment}`;
     return result;
   }
   const [head, fsep, fragment] = partition(url, "#");
-  if (fsep && fragment.includes("=")) return `${head}#${redactPairs(fragment, opaque)}`;
+  if (fsep && fragment.includes("=")) return `${head}#${redactPairs(fragment, opaque, depth)}`;
   return url;
 }
 
@@ -308,8 +325,15 @@ function redactSecrets(text: string): string {
   return out;
 }
 
+/** URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`, Python `_LOOSE_PARAM`). */
+const looseParam = compile(String.raw`(&(?:amp;)?|\\u0026)([^=&\s"'<>#?;]{1,64})=([^&#\s"'<>]*)`, "");
+
 function redactPlain(text: string): string {
-  let out = redactSecrets(text);
+  const loose = text.includes("&") || text.includes("\\u0026")
+    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string) => (
+      value !== rules.replacement && isSensitiveParam(name, value, false) ? `${lead}${name}=${rules.replacement}` : whole))
+    : text;
+  let out = redactSecrets(loose);
   for (const pattern of piiPatterns) {
     if (!applies(pattern, out)) continue;
     out = out.replace(pattern.regex, (m: string) => (pattern.skipInfra && isInfraIpv4(m) ? m : rules.pii_replacement));

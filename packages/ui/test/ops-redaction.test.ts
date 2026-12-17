@@ -86,6 +86,15 @@ describe("생성 상수 drift", () => {
   });
 });
 
+describe("중첩 query 깊이(Python과 같다)", () => {
+  it("상한까지 다시 읽고 넘으면 값을 통째로 가린다", () => {
+    expect(redactText("/p?a=" + "x?a=".repeat(3) + "x?key=S").endsWith("key=[REDACTED]")).toBe(true);
+    const out = redactText("/p?a=" + "x?a=".repeat(20) + "x?key=S");
+    expect(out.includes("key=S")).toBe(false);
+    expect(out.endsWith("[REDACTED]")).toBe(true);
+  });
+});
+
 describe("ReDoS 방지(리뷰 N-1)", () => {
   const inputs = [
     "a".repeat(65536), "1".repeat(65536), "a.".repeat(32768), "https://h.test/" + "a".repeat(65536),
@@ -96,6 +105,12 @@ describe("ReDoS 방지(리뷰 N-1)", () => {
     "?".repeat(65536), "a?/".repeat(21845) + "?k=1", "/callback?" + "&".repeat(65526), "/callback?".repeat(6553),
     ";sid=".repeat(13107), "authorization: ".repeat(4369), "authorization:" + " ".repeat(65522),
     "1234567:".repeat(8192), "123456789:" + "a".repeat(65526), "123456789%3A".repeat(5461),
+    "Authorization: " + "a ".repeat(32760), "authorization: '" + "a".repeat(65000),
+    "authorization: '" + "x', ".repeat(16000), 'cookie: "' + 'a", '.repeat(16000), "a_session=".repeat(6500),
+    "x".repeat(64) + "session=".repeat(8000), "oauth".repeat(13000) + "?state=1", "#".repeat(65536),
+    "#&".repeat(32768) + "state=1", "&amp;key=".repeat(7000), "\\u0026key=".repeat(6000), "?a=".repeat(21845),
+    "?next=".repeat(10922), "a=1;".repeat(16384), "/x" + ";sid=".repeat(13000), 'password: \\"' + "a".repeat(65000),
+    "AA".repeat(32768), "bot".repeat(21845),
   ];
   it.each(inputs.map((text, i) => [i, text] as const))("64 KiB 입력 %i도 빠르게 끝난다", (_i, text) => {
     const started = performance.now();

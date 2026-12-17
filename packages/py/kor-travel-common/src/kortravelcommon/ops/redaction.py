@@ -37,6 +37,12 @@ __all__ = [
 _ROW_ID = re.compile(r"[crl]_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 _ID_FIELDS = frozenset({"ref", "log_id", "request_log_id", "call_id", "run_id", "request_id"})
 _TEMPLATE_GROUP = re.compile(r"\{([0-9])\}")
+#: query 이름 비교용 — 영숫자만 남긴다(`key%20`·`key%00`·`key[]`·`X-Amz-Credential`).
+_NON_ALNUM = re.compile(r"[^a-z0-9]")
+#: URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`).
+_LOOSE_PARAM = re.compile(r"(&(?:amp;)?|\\u0026)([^=&\s\"'<>#?;]{1,64})=([^&#\s\"'<>]*)")
+#: 매개변수 값 안의 중첩 query를 다시 읽는 깊이 상한. 넘으면 값을 통째로 가린다(fail closed).
+_MAX_NESTED_QUERY = 8
 
 
 def is_observation_id(field: str, value: object) -> bool:
@@ -129,6 +135,7 @@ class Redactor:
         extra_key_substrings: Iterable[str] = (),
         extra_key_exact: Iterable[str] = (),
         extra_query_params: Iterable[str] = (),
+        extra_query_suffixes: Iterable[str] = (),
         extra_value_patterns: Iterable[tuple[str, str]] = (),
     ) -> None:
         rules = load_rules()
@@ -142,7 +149,8 @@ class Redactor:
         self._query_exact = frozenset(rules["query_param_exact"]) | {
             _normalize_key(s) for s in extra_query_params
         }
-        self._query_suffixes = tuple(rules["query_param_suffixes"])
+        # 공용 규칙에는 끝말 규칙이 없다(비밀 아닌 `*_key` 식별자 보호). 앱이 opt-in으로 더한다.
+        self._query_suffixes = tuple(_normalize_key(s) for s in extra_query_suffixes)
         self._opaque_min = int(rules["query_value_min_opaque_length"])
         self._opaque = re.compile(r"[A-Za-z0-9+/=_%.-]+")
         self._url = re.compile(rules["url_pattern"])
@@ -172,29 +180,52 @@ class Redactor:
         return norm in self._exact or any(s in norm for s in self._substrings)
 
     def _is_sensitive_param(self, name: str, value: str, opaque: bool = True) -> bool:
-        norm = _normalize_key(unquote_plus(name))
+        decoded = unquote_plus(name).lower()
+        if decoded.startswith("amp;"):  # HTML escape된 구분자(`&amp;code=`)
+            decoded = decoded[4:]
+        norm = _NON_ALNUM.sub("", decoded)
         # 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
-        if norm in self._query_exact or norm in self._exact or norm.endswith(
-            self._query_suffixes
+        if norm in self._query_exact or norm in self._exact or (
+            self._query_suffixes and norm.endswith(self._query_suffixes)
         ) or any(s in norm for s in self._substrings):
             return True
         return (opaque and len(value) >= self._opaque_min
                 and self._opaque.fullmatch(value) is not None)
 
-    def _redact_pairs(self, part: str, opaque: bool = True) -> str:
-        """`&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=False`면 이름 규칙만 쓴다."""
-        # 앞 단계가 이미 가린 값. 상대 URL 값은 `]`에서 끝나므로 `[REDACTED`로 잘려 온다.
-        already = (self.replacement, self.replacement[:-1])
+    def _redact_pairs(self, part: str, opaque: bool = True, depth: int = 0) -> str:
+        """`&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=False`면 이름 규칙만 쓴다.
+
+        비밀이 아닌 매개변수의 값 안도 다시 본다: 중첩 query(`next=https://y/q?key=…`·`a=1?key=…`)와
+        `;` 구분 매개변수(`a=1;code=…`, Geo 두 번째 단계). 앞 단계가 이미 가린 값은 그대로 둔다."""
         out = []
         for pair in part.split("&"):
             name, sep, value = pair.partition("=")
-            if sep and value not in already and self._is_sensitive_param(
-                name, value, opaque
-            ):
+            if not sep or value == self.replacement:
+                out.append(pair)
+            elif self._is_sensitive_param(name, value, opaque):
                 out.append(f"{name}={self.replacement}")
+            elif "?" in value:
+                if depth >= _MAX_NESTED_QUERY:
+                    out.append(f"{name}={self.replacement}")
+                else:
+                    out.append(f"{name}={self._redact_query(value, opaque, depth + 1)}")
+            elif ";" in value:
+                out.append(f"{name}={self._redact_semicolon_pairs(value, opaque)}")
             else:
                 out.append(pair)
         return "&".join(out)
+
+    def _redact_semicolon_pairs(self, value: str, opaque: bool) -> str:
+        out = []
+        for index, item in enumerate(value.split(";")):
+            name, sep, sub = item.partition("=")
+            if index and sep and sub != self.replacement and self._is_sensitive_param(
+                name, sub, opaque
+            ):
+                out.append(f"{name}={self.replacement}")
+            else:
+                out.append(item)
+        return ";".join(out)
 
     # 값 가림 -----------------------------------------------------------------
     def is_infra_ipv4(self, text: str) -> bool:
@@ -269,20 +300,20 @@ class Redactor:
         return (scheme + "://" + prefix + self._redact_host(host) + port
                 + self._redact_plain(self._redact_query(rest)))
 
-    def _redact_query(self, url: str, opaque: bool = True) -> str:
+    def _redact_query(self, url: str, opaque: bool = True, depth: int = 0) -> str:
         """query·fragment의 비밀 매개변수 값을 가린다."""
         base, qsep, rest = url.partition("?")
         if qsep:
             query, fsep, fragment = rest.partition("#")
-            result = base + "?" + self._redact_pairs(query, opaque)
+            result = base + "?" + self._redact_pairs(query, opaque, depth)
             if fsep:
                 result += "#" + (
-                    self._redact_pairs(fragment, opaque) if "=" in fragment else fragment
+                    self._redact_pairs(fragment, opaque, depth) if "=" in fragment else fragment
                 )
             return result
         base, fsep, fragment = url.partition("#")
         if fsep and "=" in fragment:
-            return base + "#" + self._redact_pairs(fragment, opaque)
+            return base + "#" + self._redact_pairs(fragment, opaque, depth)
         return url
 
     def _sub_outside_urls(self, pattern: _Pattern, text: str) -> str:
@@ -338,7 +369,15 @@ class Redactor:
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         return text
 
+    def _loose_param(self, match: re.Match[str]) -> str:
+        lead, name, value = match.group(1), match.group(2), match.group(3)
+        if value != self.replacement and self._is_sensitive_param(name, value, opaque=False):
+            return f"{lead}{name}={self.replacement}"
+        return match.group(0)
+
     def _redact_plain(self, text: str) -> str:
+        if "&" in text or "\\u0026" in text:
+            text = _LOOSE_PARAM.sub(self._loose_param, text)
         text = self._redact_secrets(text)
         for pattern in self._pii:
             if pattern.applies(text, text.lower()):
