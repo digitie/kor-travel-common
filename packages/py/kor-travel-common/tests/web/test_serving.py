@@ -48,6 +48,10 @@ def test_weak_etag_is_deterministic_and_versioned() -> None:
     assert a == weak_etag({"a": [1, 2], "b": 1}, "page", version="v1")
     assert a != weak_etag({"a": [1, 2], "b": 1}, "page", version="v2")
     assert a.startswith('W/"')
+    with pytest.raises(TypeError):
+        weak_etag({1, 2})
+    with pytest.raises(ValueError):
+        weak_etag(float("nan"))
 
 
 @pytest.mark.parametrize(
@@ -104,6 +108,7 @@ def test_offload_render_gzip_and_304_before_body() -> None:
     again = client.get("/items?size=5000", headers={"if-none-match": etag})
     assert again.status_code == 304 and again.content == b""
     assert again.headers["etag"] == etag and again.headers["cache-control"] == "no-store"
+    assert again.headers["vary"] == "Accept-Encoding"
     assert loads == before
     late = client.get("/late")
     assert late.status_code == 304 and late.headers["vary"] == "Accept-Encoding"
@@ -131,7 +136,8 @@ def test_server_timing_header_counters_and_slow_log(caplog: pytest.LogCaptureFix
     app.add_middleware(
         timing.ServerTimingMiddleware, slow_threshold_ms=10_000,
         path_thresholds_ms={"/v1/slow": 0}, always_log_prefixes=("/v1/export/",),
-        always_label="export_request", on_complete=samples.append,
+        always_label="export_request", on_complete=samples.append, header=True,
+        counters=("page_builds", "fingerprint_calculations"),
     )
 
     @app.get("/v1/items/{item_id}")
@@ -154,6 +160,8 @@ def test_server_timing_header_counters_and_slow_log(caplog: pytest.LogCaptureFix
         client.get("/v1/slow")
         client.get("/v1/export/a")
     assert header.startswith("app;dur=") and 'page_builds;desc="2"' in header
+    assert header.endswith('page_builds;desc="2", fingerprint_calculations;desc="0"')
+    assert samples[1].timing.counters == {"page_builds": 0, "fingerprint_calculations": 0}
     assert [s.route for s in samples] == ["/v1/items/{item_id}", "/v1/slow", "/v1/export/a"]
     messages = [r.getMessage() for r in caplog.records]
     assert len(messages) == 2
@@ -162,12 +170,43 @@ def test_server_timing_header_counters_and_slow_log(caplog: pytest.LogCaptureFix
     assert all("secret-id" not in m for m in messages)
     with pytest.raises(ValueError):
         timing.ServerTimingMiddleware(app, slow_threshold_ms=-1)
+    with pytest.raises(ValueError):
+        timing.ServerTimingMiddleware(app, counters=("페이지",))
+
+
+def test_server_timing_header_off_by_default_and_callback_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(sample) -> None:
+        raise RuntimeError("SELECT secret FROM dsn")
+
+    app = FastAPI()
+    app.add_middleware(timing.ServerTimingMiddleware, on_complete=broken)
+
+    @app.get("/x")
+    async def x() -> dict:
+        return {}
+
+    with caplog.at_level(logging.WARNING, logger=timing.__name__):
+        response = TestClient(app).get("/x")
+    assert response.status_code == 200 and "server-timing" not in response.headers
+    assert "type=RuntimeError" in caplog.text and "secret" not in caplog.text
+    assert not any(r.exc_info for r in caplog.records)
+
+
+def test_observe_engine_ignores_double_without_sync_engine() -> None:
+    class Double:
+        sync_engine = None
+
+    timing.observe_engine(Double())
 
 
 def test_count_outside_request_and_bad_name() -> None:
     timing.count("x")  # no-op
     with pytest.raises(ValueError):
         timing.count('bad"name')
+    with pytest.raises(ValueError):
+        timing.count("페이지")
 
 
 def test_observe_engine_counts_statements() -> None:
@@ -177,7 +216,7 @@ def test_observe_engine_counts_statements() -> None:
     timing.observe_engine(engine)
     timing.observe_engine(engine)  # 두 번 걸어도 한 번만 센다
     app = FastAPI()
-    app.add_middleware(timing.ServerTimingMiddleware)
+    app.add_middleware(timing.ServerTimingMiddleware, header=True)
 
     @app.get("/q")
     def query() -> dict:
@@ -212,13 +251,15 @@ def test_result_cache_hit_coalesce_ttl_and_isolation() -> None:
         nonlocal calls
         calls += 1
         await asyncio.sleep(0.01)
-        return {"status": "OK", "items": [calls]}
+        return {"status": "OK", "items": (calls,)}
 
     async def scenario() -> None:
         first, second = await asyncio.gather(
             cache.get_or_load("k", loader), cache.get_or_load("k", loader),
         )
         assert calls == 1 and first[0] == second[0] and (first[1], second[1]) == (False, True)
+        assert first[0]["items"] == [1]  # 첫 요청도 decode한 값(tuple→list)을 받는다
+        assert first[0] is not second[0]
         first[0]["items"].append("mutated")
         hit, from_cache = await cache.get_or_load("k", loader)
         assert from_cache and hit == {"status": "OK", "items": [1]}
@@ -322,6 +363,9 @@ def test_warmup_runs_steps_and_readiness() -> None:
     assert body["steps"][1]["warmed"] == 15 and body["steps"][1]["planned"] == 120
     assert "secret" not in json.dumps(body)
     assert readiness_status(state, True, False) == 503
+    assert state.readiness(True, False)["ready"] is False
+    with pytest.raises(TypeError):
+        readiness_status(state, object())  # type: ignore[arg-type]
 
 
 def _skip_reasons(steps, **kwargs) -> WarmupState:
@@ -343,6 +387,11 @@ def test_warmup_fatal_budget_and_busy() -> None:
     async def hang() -> None:
         await asyncio.sleep(5)
 
+    async def malformed():
+        return ("ok", 3)
+
+    bad = _skip_reasons([WarmupStep("m", malformed), WarmupStep("x", ok)])
+    assert bad.status == "done" and [s.outcome for s in bad.steps] == ["failed", "ok"]
     fatal = _skip_reasons([WarmupStep("c", fail, fatal=True), WarmupStep("x", ok)])
     assert (fatal.status, fatal.reason) == ("skipped", "error")
     assert [s.outcome for s in fatal.steps] == ["failed", "skipped"]

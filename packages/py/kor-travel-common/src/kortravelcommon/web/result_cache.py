@@ -10,7 +10,9 @@
   큰 결과는 저장하지 않는다. ``max_bytes=0``이면 캐시를 쓰지 않는다(bypass).
 - **합치기**: 같은 키를 동시에 적재하면 한 번만 부른다. 기다리던 요청이 모두 끊기면 적재를
   취소한다. 동시 적재 수가 ``max_in_flight``를 넘으면 합치지 않고 바로 부른다(bypass).
-- **결과 격리**: 항목은 bytes로 두고 꺼낼 때마다 새로 decode한다. 가변 객체를 나누지 않는다.
+- **결과 격리**: 항목은 bytes로 두고 꺼낼 때마다 새로 decode한다. 처음 적재한 요청도 decode한 값을
+  받는다(적중과 값 모양이 같다). 적재는 빈 문맥에서 돈다 — 요청 관측·읽기 마감을 물려받지 않는다.
+- 캐시를 쓰지 않는 경우(``max_bytes=0``·동시 적재 상한 초과 bypass)는 loader 값을 그대로 준다.
 - ``cacheable(value)``가 거짓인 결과(일시 장애로 줄어든 답 등)는 저장하지 않는다.
 - :meth:`ResultCache.clear`는 진행 중 적재 결과가 저장되지 않게 세대를 올린다.
 
@@ -20,6 +22,7 @@ event loop 하나에서만 쓴다. 여러 worker는 각자 캐시를 갖는다.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import sys
@@ -46,7 +49,8 @@ def cache_key(namespace: str, release: str, /, **options: Any) -> str:
 
 
 def _json_encode(value: Any) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+    # 날짜 등 JSON 밖 값은 문자열로 둔다. 모든 호출자가 decode한 값을 받으므로 일관된다.
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode()
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +62,7 @@ class _Entry:
 
 @dataclass(slots=True)
 class _Flight:
-    task: asyncio.Task[tuple[bytes, Any]]
+    task: asyncio.Task[bytes]
     waiters: int = 0
 
 
@@ -89,7 +93,7 @@ class ResultCache(Generic[T]):
         self._size = 0
         self._generation = 0
         self._flights: dict[tuple[int, str], _Flight] = {}
-        self._tasks: set[asyncio.Task[tuple[bytes, Any]]] = set()
+        self._tasks: set[asyncio.Task[bytes]] = set()
 
     @property
     def size_bytes(self) -> int:
@@ -134,14 +138,15 @@ class ResultCache(Generic[T]):
             if len(self._tasks) >= self._max_in_flight:
                 self._emit("bypass")
                 return await loader(), False
+            # 빈 문맥에서 적재한다. 첫 요청의 문맥(요청 관측·마감)을 합쳐진 적재가 물려받지 않게.
             task = asyncio.get_running_loop().create_task(
-                self._load(key, loader, self._generation)
+                self._load(key, loader, self._generation), context=contextvars.Context(),
             )
             flight = _Flight(task)
             self._flights[flight_key] = flight
             self._tasks.add(task)
 
-            def finished(done: asyncio.Task[tuple[bytes, Any]], f: _Flight = flight) -> None:
+            def finished(done: asyncio.Task[bytes], f: _Flight = flight) -> None:
                 self._tasks.discard(done)
                 if self._flights.get(flight_key) is f:
                     del self._flights[flight_key]
@@ -152,19 +157,19 @@ class ResultCache(Generic[T]):
         self._emit("coalesced" if shared else "miss")
         flight.waiters += 1
         try:
-            payload, value = await asyncio.shield(flight.task)
+            payload = await asyncio.shield(flight.task)
         finally:
             flight.waiters -= 1
             if flight.waiters == 0 and not flight.task.done():
                 if self._flights.get(flight_key) is flight:
                     del self._flights[flight_key]
                 flight.task.cancel()
-        # 적재한 요청은 원래 값을 그대로 받고, 합친 요청은 새로 decode한 사본을 받는다.
-        return (self._decode(payload) if shared else value), shared
+        # 모든 호출자가 decode한 사본을 받는다(첫 요청과 적중의 값 모양이 같다).
+        return self._decode(payload), shared
 
     async def _load(
         self, key: str, loader: Callable[[], Awaitable[T]], generation: int,
-    ) -> tuple[bytes, Any]:
+    ) -> bytes:
         value = await loader()
         payload = self._encode(value)
         weight = sys.getsizeof(key) + sys.getsizeof(payload) + _ENTRY_OVERHEAD_BYTES
@@ -178,4 +183,4 @@ class ResultCache(Generic[T]):
                 self._size -= evicted.weight
             self._entries[key] = _Entry(payload, self._clock() + self._ttl, weight)
             self._size += weight
-        return payload, value
+        return payload

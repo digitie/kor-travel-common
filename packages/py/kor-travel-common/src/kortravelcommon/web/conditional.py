@@ -36,9 +36,12 @@ __all__ = [
 ]
 
 
-def _canonical(value: Any) -> Any:
-    # 결정적 직렬화: dict 키 정렬, tuple→list. 직렬화할 수 없는 값은 str로 (앱이 미리 정규화한다).
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+def _canonical(value: Any) -> str:
+    # 결정적 직렬화: dict 키 정렬, tuple→list, NaN 거절. JSON 밖 값(set·임의 객체·pydantic model)은
+    # TypeError다 — str()·set 순서는 worker마다 달라 304가 깨진다. 앱이 미리 JSON 값으로 바꾼다
+    # (pydantic은 ``model_dump(mode="json")``, 날짜는 isoformat).
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False)
 
 
 def weak_etag(*parts: Any, version: str = "v1") -> str:
@@ -80,7 +83,12 @@ def raise_if_not_modified(
 
 
 def not_modified_response(exc: NotModified) -> Response:
-    return Response(status_code=304, headers={**exc.headers, "ETag": exc.etag})
+    """본문 없는 304. 헤더 이름은 소문자로 합친다. ``Vary``가 없으면 ``Accept-Encoding``을 싣는다
+    (RFC 9110 §15.4.5: 200이 실었을 ``Vary``를 304에도 싣는다. 이 계층의 200은 gzip 협상을 한다)."""
+    headers = {name.lower(): value for name, value in exc.headers.items()}
+    headers.setdefault("vary", "Accept-Encoding")
+    headers["etag"] = exc.etag
+    return Response(status_code=304, headers=headers)
 
 
 async def not_modified_handler(request: Request, exc: Exception) -> Response:

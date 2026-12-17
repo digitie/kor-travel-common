@@ -107,6 +107,5 @@ async def respond(
     try:
         payload, headers = await run_in_threadpool(work)
     except NotModified as exc:
-        exc.headers.setdefault("vary", "Accept-Encoding")
         return not_modified_response(exc)
     return Response(payload, media_type=media_type, headers=headers)

@@ -9,7 +9,11 @@
 ``Server-Timing`` 필드(순서 고정, 앱 계수는 뒤에 붙는다):
 ``app;dur`` 전체 · ``sql;dur`` 문장 왕복 합 · ``sql_count;desc`` 문장 수 · ``cpu;dur`` 프로세스
 CPU(모든 thread) · ``pool;dur`` pool checkout 대기 합 · ``loop_cpu;dur`` event loop thread CPU ·
-``<계수>;desc``.
+``<계수>;desc``. ``counters=``로 미리 등록한 계수는 0이어도 등록 순서대로 싣고, 그 밖의 계수는
+처음 센 순서로 뒤에 붙는다.
+
+헤더는 기본으로 끈다(``header=False``). ``sql_count``·``pool``은 결과 캐시 적중·내부 부하를 공개
+client에 드러내므로, 내부 소비자(서비스 간 호출)용 경로에서만 켜거나 edge에서 지운다.
 
 로그는 ``slow_threshold_ms`` 이상이거나 ``always_log_prefixes`` 경로일 때 WARNING 한 줄이다(운영
 uvicorn은 앱 logger에 handler가 없어 WARNING 미만은 버려진다). ``on_complete``를 주면 같은 값을
@@ -22,7 +26,9 @@ uvicorn은 앱 logger에 handler가 없어 WARNING 미만은 버려진다). ``on
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping
+import sys
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -39,6 +45,7 @@ __all__ = [
     "count",
     "current_timing",
     "observe_engine",
+    "observe_native_statement",
     "route_label",
 ]
 
@@ -66,10 +73,32 @@ def current_timing() -> RequestTiming | None:
     return _CURRENT.get()
 
 
+def _check_counter(name: str) -> None:
+    if not (name.isascii() and name.isidentifier()):
+        raise ValueError(f"계수 이름은 ASCII 식별자여야 합니다: {name!r}")
+
+
+@contextmanager
+def observe_native_statement() -> Iterator[None]:
+    """SQLAlchemy cursor hook 밖의 문장(예: driver native COPY)을 같은 요청 계수에 더한다.
+
+    성공한 문장만 시간을 더한다(cursor hook과 같다).
+    """
+    timing = _CURRENT.get()
+    started = perf_counter()
+    if timing is not None:
+        timing.statements += 1
+    yield
+    if timing is not None:
+        timing.sql_seconds += perf_counter() - started
+
+
 def count(name: str, amount: int = 1) -> None:
-    """앱 계수(예: ``page_builds``)를 올린다. 요청 밖이면 no-op. 이름은 식별자 형식이다."""
-    if not name.isidentifier():
-        raise ValueError(f"계수 이름은 식별자 형식이어야 합니다: {name!r}")
+    """앱 계수(예: ``page_builds``)를 올린다. 요청 밖이면 no-op.
+
+    이름은 ASCII 식별자다(헤더에 실린다).
+    """
+    _check_counter(name)
     timing = _CURRENT.get()
     if timing is not None:
         timing.counters[name] = timing.counters.get(name, 0) + amount
@@ -105,6 +134,8 @@ def observe_engine(engine: Any) -> None:
     from sqlalchemy import event
 
     sync_engine = getattr(engine, "sync_engine", engine)
+    if sync_engine is None:  # 옵션만 검증하는 시험 대역
+        return
     if getattr(sync_engine, "_kortravel_timing", False):
         return
     sync_engine._kortravel_timing = True
@@ -173,7 +204,8 @@ class ServerTimingMiddleware:
         slow_threshold_ms: float = 1000,
         path_thresholds_ms: Mapping[str, float] | None = None,
         always_log_prefixes: Iterable[str] = (),
-        header: bool = True,
+        header: bool = False,
+        counters: Iterable[str] = (),
         always_label: str = "request_logged",
         on_complete: Callable[[RequestSample], None] | None = None,
     ) -> None:
@@ -187,6 +219,9 @@ class ServerTimingMiddleware:
         )
         self.always_log_prefixes = tuple(always_log_prefixes)
         self.header = header
+        self.counters = tuple(counters)
+        for name in self.counters:
+            _check_counter(name)
         self.always_label = always_label
         self.on_complete = on_complete
         self._inflight = 0
@@ -201,7 +236,7 @@ class ServerTimingMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        timing = RequestTiming()
+        timing = RequestTiming(counters=dict.fromkeys(self.counters, 0))
         token = _CURRENT.set(timing)
         self._inflight += 1
         inflight_start = self._inflight
@@ -278,4 +313,5 @@ class ServerTimingMiddleware:
             try:
                 self.on_complete(sample)
             except Exception:
-                logger.exception("요청 관측 콜백 실패")
+                # 원문·traceback은 SQL·DSN을 담을 수 있어 종류만 남긴다.
+                logger.warning("요청 관측 콜백 실패 type=%s", sys.exc_info()[0].__name__)  # type: ignore[union-attr]

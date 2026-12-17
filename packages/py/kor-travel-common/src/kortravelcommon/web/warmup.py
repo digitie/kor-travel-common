@@ -95,10 +95,10 @@ class WarmupState:
         end = monotonic() if self.finished_at is None else self.finished_at
         return max(0, int((end - self.started_at) * 1000))
 
-    def readiness(self) -> dict[str, Any]:
-        """``/ready`` 본문. DB 건강 검사가 아니라 warmup 상태다."""
+    def readiness(self, *checks: bool) -> dict[str, Any]:
+        """``/ready`` 본문. ``checks``는 다른 필수 점검의 성공 여부(bool)다. ``ready``는 AND다."""
         return {
-            "ready": self.ready,
+            "ready": self.ready and all(checks),
             "warm": self.status,
             "reason": self.reason,
             "elapsed_ms": self.elapsed_ms(),
@@ -111,8 +111,17 @@ class WarmupState:
 
 
 def readiness_status(state: WarmupState, *checks: bool) -> int:
-    """warmup과 다른 필수 점검을 AND로 합친 ``/ready`` 상태 코드(200·503)."""
-    return 200 if state.ready and all(checks) else 503
+    """warmup과 다른 필수 점검(bool)을 AND로 합친 ``/ready`` 상태 코드.
+
+    :func:`kortravelcommon.health.readiness_status_code`에 합친 결과를 넘긴 것과 같다.
+    ``bounded_probe`` 결과는 ``isinstance(result, ProbeSuccess)``로 bool을 만들어 넘긴다(결과 객체를
+    그대로 넘기면 실패도 참으로 읽힌다).
+    """
+    from kortravelcommon.health import readiness_status_code
+
+    if not all(isinstance(check, bool) for check in checks):
+        raise TypeError("checks는 bool이어야 합니다.")
+    return readiness_status_code(state.ready and all(checks))
 
 
 class RequestActivity:
@@ -143,6 +152,19 @@ class RequestActivityMiddleware:
             await self.app(scope, receive, send)
         finally:
             self.activity.active -= 1
+
+
+def _parse_report(report: object) -> tuple[StepOutcome, int | None, int | None]:
+    """단계 반환값 검사. 형식이 틀리면 ``ValueError``(그 단계는 ``failed``)."""
+    if report is None:
+        return "ok", None, None
+    if isinstance(report, str) and report in ("ok", "failed", "skipped"):
+        return report, None, None  # type: ignore[return-value]
+    if (isinstance(report, tuple) and len(report) == 2 and report[0] in ("ok", "failed", "skipped")
+            and isinstance(report[1], tuple) and len(report[1]) == 2
+            and all(isinstance(n, int) and n >= 0 for n in report[1])):
+        return report[0], report[1][0], report[1][1]
+    raise ValueError("warmup 단계 반환값 형식 오류")
 
 
 class StartupWarmup:
@@ -204,6 +226,7 @@ class StartupWarmup:
         try:
             async with timeout:
                 report = await step.run()
+            outcome, warmed, planned = _parse_report(report)
         except TimeoutError as exc:
             outcome: StepOutcome = "failed"
             expired = timeout.expired()
@@ -212,11 +235,6 @@ class StartupWarmup:
         except Exception as exc:
             outcome = "failed"
             self._log_failure(step.name, exc)
-        else:
-            if isinstance(report, tuple):
-                outcome, (warmed, planned) = report
-            else:
-                outcome = report or "ok"
         self._record(StepResult(step.name, outcome, int((monotonic() - started) * 1000),
                                 warmed, planned))
         return outcome, expired
@@ -258,9 +276,10 @@ class StartupWarmup:
         counts = {"ok": 0, "failed": 0, "skipped": 0}
         for step in state.steps:
             counts[step.outcome] += 1
-        level = logging.INFO if reason in (None, "busy", "shutdown") else logging.WARNING
-        logger.log(
-            level, "%s_finished warm=%s reason=%s elapsed_ms=%s ok=%d failed=%d skipped=%d",
+        # 완료 요약은 성공도 WARNING이다. 운영 uvicorn은 앱 logger에 handler가 없어 WARNING 미만을
+        # 버린다 — "warm 전 도착"과 "warm 실패"를 가르려면 성공 줄도 남아야 한다.
+        logger.warning(
+            "%s_finished warm=%s reason=%s elapsed_ms=%s ok=%d failed=%d skipped=%d",
             self.name, state.status, reason or "-", state.elapsed_ms(), counts["ok"],
             counts["failed"], counts["skipped"],
         )
@@ -277,7 +296,7 @@ async def stop_warmup(task: asyncio.Task[None] | None, *, grace_seconds: float =
 
 
 async def prefill_pool(engine: Any, *, timeout_seconds: float = 3.0, size: int | None = None) -> int:
-    """``AsyncEngine`` pool의 빈 자리만큼 **동시에** 연결을 열어 둔다. 연 연결 수를 돌려준다.
+    """``AsyncEngine`` pool을 ``size``(기본 pool_size)까지 **동시에** 채운다. 새로 연 연결 수를 돌려준다.
 
     이미 checkout된 연결이 있으면(기동 직후 요청이 들어왔으면) 아무것도 하지 않는다 — 채우기가
     자리를 쥔 동안 요청이 pool을 기다리지 않게 한다. 연결마다 ``SELECT 1`` 뒤 나머지가 모두 도착할
@@ -295,9 +314,11 @@ async def prefill_pool(engine: Any, *, timeout_seconds: float = 3.0, size: int |
         return 0
     checked_in = getattr(pool, "checkedin", None)
     target = int(pool_size()) if size is None else min(size, int(pool_size()))
-    count = target - (int(checked_in()) if callable(checked_in) else 0)
-    if count <= 0:
+    idle = int(checked_in()) if callable(checked_in) else 0
+    if target - idle <= 0:
         return 0
+    # pool은 쉬는 연결을 먼저 내주므로 빈 자리만큼만 쥐면 덜 찬다. target개를 동시에 쥔다.
+    count = target
     all_arrived = asyncio.Event()
     arrived = opened = 0
 
@@ -324,4 +345,4 @@ async def prefill_pool(engine: Any, *, timeout_seconds: float = 3.0, size: int |
     with contextlib.suppress(TimeoutError):
         async with asyncio.timeout(timeout_seconds):
             await asyncio.gather(*(hold_one() for _ in range(count)))
-    return opened
+    return max(0, opened - idle)
