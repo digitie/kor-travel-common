@@ -238,3 +238,24 @@ run 완주 게이트와 탐침 job(`dagster_run_completion`, `[dagster]`), tick 
 | `pii_masking` | core | 이메일·IP 가림, 접근 로그 IP 가림 필터 |
 
 원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.
+
+## provider 실패 판정·재시도·회로
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `provider_errors` | core(httpx 선택) | `ProviderErrorPolicy.classify(exc)` → `TRANSIENT`·`QUOTA`·`SCHEMA_DRIFT`·`DETERMINISTIC`, `retry_after(exc)`, DB용 `pg_verdict(exc)` |
+| `retrying` | core | `call_with_retries`·`acall_with_retries` — 예외·결과 재시도, `Retry-After` 상한, 취소 |
+| `circuit` | core | `TransportCircuit` — 연속 실패로 열림, half-open 시험 하나, 세대가 다른 늦은 결과 무시 |
+| `dagster_retry.fail_fast_on_terminal` | `dagster` | 한도 소진·형식 변경을 재시도 없는 `Failure`로 |
+
+provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.extend(...)`로 주입한다.
+[이관 기준](../../../docs/evidence/ops-followup/provider-errors.md)을 따른다.
+## advisory lock·입장 제한·프로세스 감시
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `pg_advisory` | `ops`(SQLAlchemy asyncio) | `advisory_lock`·`try_advisory_lock`(session), `xact_advisory_lock`, `exclusive(engine, key)` → `LockBusy`, 키 `advisory_lock_key`·`namespaced_lock_key`·`mutex_key` |
+| `outbound_rate` | core(`PgRateLimiter`는 SQLAlchemy asyncio) | 키별 RPM·TPM·RPD 입장 허가 — `rate_state_ddl(table)`, `PgRateLimiter.acquire(key, tokens=...)` |
+| `process_guard` | core(Linux) | `python -m kortravelcommon.process_guard <read_fd> <slot_fds> <memory_mb> <timeout> -- <cmd>` |
+
+[이관 기준](../../../docs/evidence/ops-followup/lock-rate-guard.md)을 따른다.

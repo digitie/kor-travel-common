@@ -323,3 +323,73 @@ def test_a_termination_request_ends_the_in_op_wait_at_once(tmp_path: Path) -> No
     """종료 요청(SIGINT)은 op 안의 재시도 대기를 바로 끝낸다. executor 대기는 끝까지 기다렸다."""
     assert _seconds_to_stop(tmp_path, "op_wait") < 3.0
     assert _seconds_to_stop(tmp_path, "executor_wait") > 5.0
+
+
+# ── 재시도로 낫지 않는 provider 실패(fail_fast_on_terminal) ─────────────────
+
+
+class _Drift(Exception):
+    retryable = False
+    endpoint = "/getX?serviceKey=SECRET"
+    missing_fields = (("fcstValue", "str"), "baseDate")
+
+
+_Drift.__name__ = "KmaSchemaDriftError"
+
+
+def test_fail_fast_on_terminal_turns_quota_and_drift_into_non_retryable_failure() -> None:
+    from kortravelcommon.dagster_retry import fail_fast_on_terminal
+
+    with pytest.raises(Failure) as caught:
+        with fail_fast_on_terminal("kma"):
+            raise _Drift("https://h.test/x?serviceKey=SECRET 응답에 필드가 없다")
+    failure = caught.value
+    assert failure.allow_retries is False
+    assert "SECRET" not in failure.description
+    assert failure.metadata["verdict"].value == "schema_drift"
+    assert "SECRET" not in failure.metadata["endpoint"].value
+    assert failure.metadata["missing_fields"].value == "fcstValue, baseDate"
+    assert failure.metadata["step_retries_suppressed"].value == "true"
+    assert failure.metadata["provider_module"].value == __name__.split(".", 1)[0]
+    assert isinstance(failure.__cause__, _Drift)
+
+    quota = Exception("한도")
+    quota.failure_kind = "quota"
+    with pytest.raises(Failure) as caught:
+        with fail_fast_on_terminal("krex"):
+            raise RuntimeError("wrap") from quota
+    assert caught.value.allow_retries is False
+    assert caught.value.metadata["verdict"].value == "quota"
+
+
+def test_fail_fast_on_terminal_passes_other_errors_through() -> None:
+    from kortravelcommon.dagster_retry import fail_fast_on_terminal
+
+    with pytest.raises(ConnectionError):
+        with fail_fast_on_terminal("kma"):
+            raise ConnectionError("down")
+    original = Failure("의도")
+    with pytest.raises(Failure) as caught:
+        with fail_fast_on_terminal("kma"):
+            raise original
+    assert caught.value is original
+    throttled = Exception("429")
+    throttled.failure_kind = "rate_limit"
+    throttled.status_code = 429
+    with pytest.raises(Exception) as caught:
+        with fail_fast_on_terminal("kma"):
+            raise throttled
+    assert caught.value is throttled
+
+
+def test_terminal_failure_survives_hostile_str() -> None:
+    from kortravelcommon.dagster_retry import terminal_failure
+
+    class Hostile(Exception):
+        failure_kind = "quota"
+
+        def __str__(self) -> str:
+            raise RuntimeError("boom")
+
+    failure = terminal_failure(Hostile(), provider="p")
+    assert failure is not None and failure.allow_retries is False
