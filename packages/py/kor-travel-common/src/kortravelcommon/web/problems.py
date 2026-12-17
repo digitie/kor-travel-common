@@ -153,7 +153,8 @@ async def problem_exception_handler(request: Request, exc: Exception) -> Respons
     ``code``를 싣는다. 상세 문장은 예외의 ``detail`` 그대로이며 원문 예외는 싣지 않는다.
     204·304는 본문 없이 헤더만 낸다(starlette 기본 handler와 같다).
 
-    ``code``가 있으면 WARNING으로 status·code·경로·detail을 남긴다. detail은 앱이 쓴 문장이다.
+    ``code``가 있으면 status·code·경로·detail을 남긴다(5xx는 WARNING, 그 밖은 INFO). detail은
+    앱이 쓴 문장이다.
     """
     status = getattr(exc, "status_code", 500)
     headers = getattr(exc, "headers", None) or {}
@@ -164,7 +165,8 @@ async def problem_exception_handler(request: Request, exc: Exception) -> Respons
         detail = status_phrase(status)
     code = getattr(exc, "code", None)
     if code is not None:
-        _logger.warning(
+        _logger.log(
+            logging.WARNING if status >= 500 else logging.INFO,
             "problem response status=%s code=%s path=%s detail=%s",
             status, code, request.url.path, detail,
         )

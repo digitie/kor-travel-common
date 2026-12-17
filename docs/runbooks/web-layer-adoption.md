@@ -18,7 +18,7 @@
 
 - problem 본문에 `code`가 없으면 예전 본문과 바이트까지 같다. 소비자는 모르는 `code`를 `code` 없음과 같게 다룬다. `code` 목록과 code별 `Retry-After`는 앱이 `StrEnum`으로 가진다.
 - `Retry-After`는 1 이상 정수 초다. 힌트일 뿐이며 소비자가 정기 polling을 멈출 근거가 아니다.
-- `problem_exception_handler`는 204·304를 본문 없이 내고, 표준에 없는 상태(예: 499)의 title은 `"Error"`다. `code`가 있으면 WARNING으로 status·code·경로·detail을 남긴다.
+- `problem_exception_handler`는 204·304를 본문 없이 내고, 표준에 없는 상태(예: 499)의 title은 `"Error"`다. `code`가 있으면 status·code·경로·detail을 남긴다(5xx는 WARNING, 그 밖은 INFO).
 - 일시 DB 분류는 `orig`→`__cause__` 사슬의 SQLSTATE만 본다. 처리 중 새로 난 예외(`__context__`)가 분류를 바꾸지 않는다. SQLSTATE 없는 `OperationalError`(접속 거부·끊김)는 인증·접속 규칙·없는 DB 같은 영문 서버 문장이 아니면 일시 장애다. 문장 상한(57014)을 따로 code로 가르는 앱은 `contention=False`로 부른다.
 - `TransientDbMiddleware`는 가장 안쪽에 둔다. 이미 시작된 stream의 예외는 바꾸지 않고 원래대로 올린다. 앱 전체 exception handler를 DB 예외 class에 등록하지 않는다.
 - `deadline_route`의 상한은 앞단 소비자의 read timeout보다 짧게 잡는다(예: Map read timeout 30초 → 25초). handler 안에서 난 `TimeoutError`는 상한 초과가 아니므로 그대로 올라간다. stream 본문 전송은 handler 반환 뒤라 상한 밖이다.

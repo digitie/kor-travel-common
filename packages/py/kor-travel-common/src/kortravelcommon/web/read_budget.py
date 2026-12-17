@@ -38,6 +38,7 @@ from sqlalchemy import text
 from sqlalchemy.pool import AsyncAdaptedQueuePool, QueuePool
 
 __all__ = [
+    "CONTEXT",
     "READ_DEADLINE",
     "DeadlineAsyncQueuePool",
     "DeadlineQueuePool",
