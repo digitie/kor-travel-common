@@ -2,6 +2,7 @@
 
 - Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
 - `web`에 공개 API 동시성 입장 제한, 여러 worker가 나누는 고정 창 요청 수 제한, 기본 보안 헤더, 신뢰 proxy 뒤 client IP와 대한민국 IP 게이트(새 extra `geoip`)를 더했다.
+- `web`에 내용 기반 ETag와 본문 읽기 전 304, worker thread 직렬화·gzip, `Server-Timing`과 느린 요청 로그, release로 키를 나누는 결과 캐시, 기동 warmup과 `/ready` 상태를 더했다.
 
 ## 프런트엔드 1.4.0 후보
 

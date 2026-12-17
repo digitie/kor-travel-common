@@ -179,6 +179,10 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 | `web.rate_limit` | 고정 창 요청 수 제한(HMAC bucket, 메모리·PostgreSQL 저장소, `RateLimitMiddleware`) |
 | `web.security_headers` | API 기본 보안 헤더(CSP·HSTS 조건부) |
 | `web.client_ip` · `web.geoip` | 신뢰 proxy 뒤 client IP, 대한민국 IP 게이트(HTTP·WebSocket, extra `geoip`의 maxminddb) |
+| `web.conditional` · `web.offload` | 내용 기반 약한 ETag·본문 읽기 전 304, worker thread 직렬화·gzip |
+| `web.timing` | `Server-Timing`·느린 요청 로그·SQL/pool 계수(`observe_engine`) |
+| `web.result_cache` | release 포함 키의 바이트 예산 LRU·동시 적재 합치기 |
+| `web.warmup` | 기동 warmup 단계 실행기·`/ready` 상태·pool 미리 채우기 |
 
 ## 운영 콘솔 프리미티브(extra `ops`)
 

@@ -15,6 +15,9 @@
 | ``admission`` · ``rate_limit`` | 동시성 입장 제한, 고정 창 요청 수 제한 |
 | ``security_headers`` | API 기본 보안 헤더 |
 | ``client_ip`` · ``geoip`` | 신뢰 proxy 뒤 client IP, 대한민국 IP 게이트 |
+| ``conditional`` · ``offload`` | 내용 ETag·304, worker thread 직렬화·gzip |
+| ``timing`` · ``result_cache`` | Server-Timing·느린 요청 로그, release 키 결과 캐시 |
+| ``warmup`` | 기동 warmup·``/ready`` 상태 |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """
