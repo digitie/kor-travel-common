@@ -51,7 +51,7 @@ def actor_header_name(app_id: str) -> str:
 
 def _app_id(app_id: str) -> str:
     valid = isinstance(app_id, str) and _APP_ID.fullmatch(app_id) is not None
-    if not valid or app_id.lower().startswith("x-"):
+    if not valid or app_id.lower() == "x" or app_id.lower().startswith("x-"):
         raise ValueError("AppId는 영문·숫자와 하이픈으로 된 앱 식별자여야 합니다")
     return app_id
 

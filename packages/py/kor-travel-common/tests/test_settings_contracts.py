@@ -20,6 +20,7 @@ from kortravelcommon.admin_roles import (
     roles_env_name,
     roles_header_name,
 )
+from kortravelcommon.ops.redaction import redact_value
 from kortravelcommon.settings import (
     REDACTED,
     AuthEventRecord,
@@ -67,6 +68,16 @@ def test_redact_secrets_uses_canonical_rules_and_normalized_extra_keys():
     assert result["secret"] is None
     assert payload["OpenAI_API_Key"] == "sk-1"
     assert redact_secrets({b"token": "abc"})["b'token'"] == REDACTED
+    # 정본 비밀 키 아래의 dict·list·tuple 값은 운영 콘솔 가림과 같이 통째로 가린다.
+    containers = {
+        "credentials": {"user": "u", "pass": "hunter2"},
+        "api_tokens": ["abc123", "def456"],
+        "secret": {"k": "v"},
+        "session": ("s1",),
+    }
+    assert redact_secrets(containers) == redact_value(containers) == {
+        key: REDACTED for key in containers
+    }
     # 명시한 키는 정본 규칙의 계약 허용 키(signature)보다 우선한다.
     assert redact_secrets({"signature": "whsec_abcdef0123456789"}, ["signature"]) == {
         "signature": REDACTED
@@ -134,7 +145,7 @@ def test_session_roles_default_to_admin_and_header_fails_closed():
 def test_header_names_follow_openapi_m8_1():
     assert roles_header_name("KTG") == "X-KTG-Roles"
     assert actor_header_name("Kor-Travel-Map") == "X-Kor-Travel-Map-Actor"
-    for bad in ("", "Admin Roles", "-KTG", "KT_G", "X-KTG", "x-ktg"):
+    for bad in ("", "Admin Roles", "-KTG", "KT_G", "X-KTG", "x-ktg", "X"):
         with pytest.raises(ValueError):
             roles_header_name(bad)
 

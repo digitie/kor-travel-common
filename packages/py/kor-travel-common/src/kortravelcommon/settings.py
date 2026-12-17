@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from .ops.redaction import Redactor, load_rules
+from .ops.redaction import Redactor, _normalize_key, load_rules
 
 #: 비밀 키 값의 대체 문자열(운영 콘솔 가림 규칙과 같다).
 REDACTED: str = load_rules()["replacement"]
@@ -64,14 +64,15 @@ def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:
     keys = tuple(secret_keys)
     redactor = Redactor(extra_key_exact=keys)
     # 정본 규칙의 계약 허용 키(signature 등)보다 호출자가 명시한 키를 우선해 반드시 가린다.
-    explicit = frozenset(_normalize(key) for key in keys)
+    explicit = frozenset(_normalize_key(key) for key in keys)
 
     def walk(value: Any) -> Any:
         if isinstance(value, Mapping):
             out: dict[str, Any] = {}
             for key, item in value.items():
                 name = str(key)
-                if item is not None and _normalize(name) in explicit:
+                sensitive = _normalize_key(name) in explicit or redactor.is_sensitive_key(name)
+                if item is not None and sensitive:
                     out[name] = REDACTED
                 elif isinstance(item, (Mapping, list, tuple)):
                     out[name] = walk(item)
@@ -84,9 +85,6 @@ def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:
 
     return walk(payload)
 
-
-def _normalize(key: str) -> str:
-    return key.lower().replace("-", "").replace("_", "")
 
 
 @dataclass(frozen=True, slots=True)
