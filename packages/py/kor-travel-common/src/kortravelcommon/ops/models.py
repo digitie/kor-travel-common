@@ -135,22 +135,65 @@ class OpsProblem(BaseModel):
 
 
 # 동작(§4.3·§4.9) ---------------------------------------------------------------
+class OpsActionTarget(_Model):
+    kind: str
+    id: str
+
+
+ParamKind = Literal["text", "textarea", "integer", "number", "select", "boolean", "cron", "list"]
+ParamScalar = str | int | float | bool
+
+
+class OpsActionParamOption(_Model):
+    """select 선택지. `when`이 있으면 그 조건이 맞을 때만 보이고 허용된다(연쇄 선택)."""
+
+    value: str
+    label: str
+    when: dict[str, list[str]] | None = None
+
+
+class OpsActionParam(_Model):
+    """동작 매개변수 하나의 명세(parity §3.1).
+
+    UI는 명세대로 그리고 서버는 같은 명세로 다시 검사한다.
+
+    - `when`: `{다른 매개변수 이름: [허용 값…]}`. 모두 맞을 때만 보이고 보낸다(숨은 값은 거절).
+    - `min`·`max`: integer·number 값 범위. `max_length`: text·textarea·cron·list 항목 길이.
+    - `max_items`: list 항목 수 상한. list는 줄바꿈·쉼표로 나눈 문자열 목록이다.
+    - `min_minute_step`: cron 분 필드 제한(단일 값 또는 `*/N`, N ≥ 이 값)."""
+
+    name: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    label: str
+    kind: ParamKind
+    required: bool = False
+    help: str | None = None
+    default: ParamScalar | list[str] | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = Field(default=None, ge=1)
+    max_items: int | None = Field(default=None, ge=1)
+    min_minute_step: int | None = Field(default=None, ge=1, le=59)
+    options: list[OpsActionParamOption] | None = None
+    when: dict[str, list[str]] | None = None
+
+
 class OpsAllowedAction(_Model):
-    """서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성."""
+    """서버가 판정한 가능한 동작. `disabled_reason`이 있으면 보이되 비활성.
+
+    `target`이 있으면 UI는 행 대상 대신 이 대상으로 보낸다(예: 스케줄 행의 `job.launch` → job).
+    `params`가 있으면 UI가 확인 단계 안에 입력 칸을 그린다(parity §3.1)."""
 
     action: str
     tier: Tier
     disabled_reason: ErrorCode | None = None
     confirm_phrase: str | None = None
     label_key: str | None = None
-    # 미리보기(dry-run) 항목. 같은 동작이 실제 실행·미리보기 두 항목으로 올 수 있고
-    # 각자 tier·비활성 이유를 갖는다(§4.9). 서버는 `dry_run=true` 요청을 이 항목의 tier로 판정한다.
+    # 미리보기(dry-run) 항목. 같은 동작이 실제 실행·미리보기 두 항목으로 올 수 있고 각자 비활성
+    # 이유를 갖는다(§4.9). 미리보기는 효과가 없어 서버는 확인 단계 없이(tier 0) 받고 감사 행에도
+    # tier 0으로 남긴다 — 실행기는 `dry_run`을 반드시 지켜야 한다.
     dry_run: bool = False
-
-
-class OpsActionTarget(_Model):
-    kind: str
-    id: str
+    target: OpsActionTarget | None = None
+    params: list[OpsActionParam] | None = None
 
 
 class OpsActionRequest(_Model):
@@ -173,6 +216,46 @@ class OpsActionOutcome(_Model):
     result: ActionResult
     effect: dict[str, Any] | None = None
     reason_code: ErrorCode | None = None
+
+
+class OpsActionResolution(_Model):
+    """`POST {ops}/actions/{action_id}/resolve` 본문.
+
+    결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다."""
+
+    resolution: Literal["applied", "not_applied"]
+    reason: str = Field(max_length=500)
+    # 원래 요청자. 감사 행은 (actor, action_id)로 유일하다. 없으면 호출자 자신의 요청이다.
+    actor: str | None = Field(default=None, max_length=256)
+
+
+class OpsActionRecord(_Model):
+    """대상별 감사 이력 한 행(`GET {ops}/actions?target_kind=&target_id=`). `reason`은 가린 값."""
+
+    action_id: str
+    action: str
+    target: OpsActionTarget
+    actor: str
+    tier: Tier
+    dry_run: bool = False
+    state: Literal["in_progress", "done"]
+    result: ActionResult | None
+    reason_code: ErrorCode | None = None
+    reason: str | None = None
+    effect: dict[str, Any] | None = None
+    attempt: int = Field(ge=1)
+    request_id: str | None = None
+    created_at: Instant
+    updated_at: Instant
+    resolved_by: Literal["requery", "operator"] | None = None
+    resolution_actor: str | None = None
+    resolution_reason: str | None = None
+
+
+class OpsActionHistory(_Model):
+    """`GET {ops}/actions`의 `data`(cursor는 `meta.page`)."""
+
+    items: list[OpsActionRecord]
 
 
 class OpsCapabilities(_Model):
@@ -444,8 +527,13 @@ class OpsInboundRequestRecord(_Model):
 class OpsDependencyStatus(OpsSourceStatus):
     """의존 서비스 하나의 상태(`GET {ops}/dependencies` 항목·`dependency.health` 이벤트 `data`).
 
-    모양은 `OpsSourceStatus`와 같다(상속 — 두 곳에서 따로 바뀌지 않게). `status`는 §2.3 `source`
-    domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다."""
+    모양은 `OpsSourceStatus` + 표시용 `label`·`latency_ms`다(상속 — 두 곳에서 따로 바뀌지 않게).
+    `status`는 §2.3 `source` domain이다 — 확인하지 못했거나 오래된 값은 `ok`가 아니다."""
+
+    label: str | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    # 서버가 가린 한 줄 설명(예: "N개 container 수집"). 오류 원문은 싣지 않는다.
+    detail: str | None = Field(default=None, max_length=300)
 
 
 
@@ -457,7 +545,12 @@ RunStatus = Literal[
 ]
 StepStatus = Literal["PENDING", "RUNNING", "RETRYING", "SUCCEEDED", "FAILED", "SKIPPED"]
 ScheduleStatus = Literal["RUNNING", "STOPPED"]
-FreshnessState = Literal["fresh", "due", "stale", "failing", "unknown"]
+FreshnessState = Literal[
+    "fresh", "due", "stale", "failing", "unknown", "never_run", "disabled",
+]
+"""`never_run`: 아직 한 번도 수집하지 않음, `disabled`: 정책이 꺼져 신선도를 판정하지 않음
+(parity G8).
+`unknown`은 SLA 미설정 등으로 판정할 수 없을 때만 쓴다."""
 AlertState = Literal["open", "acked", "muted", "resolved"]
 DeliveryStatus = Literal["sent", "failed", "suppressed", "disabled", "pending"]
 DurationMs = Annotated[int, Field(ge=0)]
@@ -491,6 +584,15 @@ class OpsCatalogJob(_Model):
     next_run_at: Instant | None
     schedule_names: list[str]
     open_signatures: int = Field(ge=0)
+    # 앱 등록부(코드가 선언한 job 목록)에 있는가. None은 등록부 미제공(parity G9).
+    registered: bool | None = None
+
+
+class OpsCatalogMissing(_Model):
+    """앱 등록부에는 있는데 Dagster에 적재되지 않은 정의(parity G9)."""
+
+    kind: Literal["job", "schedule", "sensor", "asset"]
+    name: str
 
 
 class OpsCodeLocation(_Model):
@@ -503,6 +605,8 @@ class OpsCodeLocation(_Model):
     schedule_count: int = Field(ge=0)
     sensor_count: int = Field(ge=0)
     assets_stale: int | None
+    dagster_version: str | None = None
+    missing: list[OpsCatalogMissing] = Field(default_factory=list)
 
 
 class OpsDagsterCatalog(_Model):
@@ -725,12 +829,15 @@ class OpsScheduleHold(_Model):
 
 
 class OpsTickSummary(_Model):
-    """마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`)."""
+    """마지막 tick. `status`는 Dagster tick 상태(`SUCCESS`·`FAILURE`·`SKIPPED`·`STARTED`).
+
+    `error_message`는 서버가 가린 한 줄(300자 상한)이다."""
 
     status: str
     at: Instant | None
     run_id: str | None
     error_code: ErrorCode | None
+    error_message: str | None = Field(default=None, max_length=300)
 
 
 class OpsScheduleFlags(_Model):
@@ -757,6 +864,13 @@ class OpsScheduleItem(_Model):
     next_tick_at: Instant | None
     src_ver: str
     allowed_actions: list[OpsAllowedAction]
+    # 운영 cron override(parity G5). `cron`은 실제 적용 값, `default_cron`은 코드 값,
+    # `override_cron`은 저장된 override(없으면 None). `override_effective`가 False면
+    # 저장과 실제가 다르다(reload 전 등), None은 판정 불가.
+    default_cron: str | None = None
+    override_cron: str | None = None
+    override_effective: bool | None = None
+    note: str | None = None
 
 
 class OpsScheduleList(_Model):
@@ -775,6 +889,8 @@ class OpsDatasetPolicy(_Model):
     revision: int
     expected_interval_ms: DurationMs | None
     sla_ms: DurationMs | None
+    enabled: bool | None = None
+    summary: str | None = None
 
 
 class OpsDatasetActual(_Model):
@@ -788,8 +904,31 @@ class OpsDatasetCompleteness(_Model):
     quarantined_rows: int = Field(ge=0)
 
 
+class OpsDimension(_Model):
+    """행을 나누는 차원 하나(예: provider·sync_scope·operation). 키는 열 식별자다."""
+
+    key: str
+    label: str
+    value: str | None
+
+
+class OpsWorkItemRef(_Model):
+    kind: str
+    item_id: str
+    status: str
+    label: str | None = None
+
+
+class OpsDatasetIssues(_Model):
+    open_count: int = Field(ge=0)
+    severity_counts: dict[str, int] = Field(default_factory=dict)
+
+
 class OpsDatasetItem(_Model):
-    """데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목."""
+    """데이터셋 하나(§4.8a). 실제 갱신·미리보기(`dry_run: true`)는 각자 `allowed_actions` 항목.
+
+    `dimensions`는 같은 데이터셋을 범위별로 나눈 행의 식별 차원이다(parity G8). `dataset_key`는
+    차원까지 포함해 행마다 유일해야 한다."""
 
     dataset_key: str
     label: str
@@ -802,12 +941,58 @@ class OpsDatasetItem(_Model):
     quota: OpsQuotaUsage | None
     completeness: OpsDatasetCompleteness | None
     allowed_actions: list[OpsAllowedAction]
+    dimensions: list[OpsDimension] = Field(default_factory=list)
+    next_run_at: Instant | None = None
+    schedule_names: list[str] = Field(default_factory=list)
+    issues: OpsDatasetIssues | None = None
+    active_work_item: OpsWorkItemRef | None = None
+    latest_work_item: OpsWorkItemRef | None = None
 
 
 class OpsDatasetList(_Model):
     """`GET {ops}/datasets`의 `data`."""
 
     items: list[OpsDatasetItem]
+
+
+class OpsDatasetScope(_Model):
+    """데이터셋 상세의 범위 하나(parity G8). `cursor`는 가린 수집 cursor JSON."""
+
+    key: str
+    label: str
+    state: FreshnessState
+    last_success_at: Instant | None
+    last_failure_at: Instant | None
+    consecutive_failures: int = Field(ge=0)
+    eligible_after: Instant | None = None
+    cursor: dict[str, Any] | None = None
+
+
+class OpsPolicyDocument(_Model):
+    """편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.
+
+    저장은 `dataset.policy_update`(params `expected_revision`·`values`). `values`는 **보이는
+    필드 전체**를 담은 문서이고(부분 갱신이 아니다) 비운 선택 필드는 `null`(= 값 지움)이다.
+    조건(`when`)으로 숨은 필드는 보내지 않으며 서버는 그 값을 지운다. 서버는
+    `validate_action_params(fields, values)`로 검사한다. `revision`이 None이면 아직 정책이
+    없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다."""
+
+    revision: Seq | None
+    fields: list[OpsActionParam]
+    values: dict[str, ParamScalar | list[str] | None]
+    editable: bool
+    disabled_reason: ErrorCode | None = None
+    updated_at: Instant | None = None
+
+
+class OpsDatasetDetail(_Model):
+    """`GET {ops}/datasets/{dataset_key}`의 `data`."""
+
+    item: OpsDatasetItem
+    scopes: list[OpsDatasetScope]
+    recent_work_items: list[OpsWorkItem]
+    recent_events: list[OpsRunEvent]
+    policy_document: OpsPolicyDocument | None = None
 
 
 class OpsJobRetryPolicy(_Model):
@@ -954,6 +1139,10 @@ class OpsContainer(_Model):
     sampled: bool = True
     shared_network: bool = False
     name: str
+    container_id: str | None = None
+    image: str | None = None
+    service: str | None = None
+    status_text: str | None = None
     host: str
     cpu_pct: Metric | None
     mem_bytes: Count | None
@@ -1093,6 +1282,133 @@ class OpsOverviewData(_Model):
     recent_actions: list[OpsOverviewAction] | None = None
 
 
+# 작업 단위·상태 패널(parity G7·G9) ------------------------------------------------
+WorkItemStatus = Literal["queued", "running", "canceling", "done", "failed", "cancelled"]
+
+
+class OpsProgress(_Model):
+    ratio: float | None = Field(default=None, ge=0, le=1)
+    stage: str | None = None
+
+
+class OpsWorkItemRun(_Model):
+    run_id: str
+    status: RunStatus | None
+
+
+class OpsWorkItemError(_Model):
+    code: ErrorCode | None
+    message: str | None = Field(default=None, max_length=300)
+
+
+class OpsCancellation(_Model):
+    """작업 취소 상태. `failed_members`·`failed_runs`는 취소하지 못한 구성원 키·Dagster run id다."""
+
+    state: Literal["requested", "in_progress", "done", "failed"]
+    reason: str | None = None
+    unresolved: int = Field(default=0, ge=0)
+    retryable: bool = False
+    error: OpsWorkItemError | None = None
+    warnings: list[str] = Field(default_factory=list)
+    failed_members: list[str] = Field(default_factory=list)
+    failed_runs: list[str] = Field(default_factory=list)
+
+
+class OpsWorkItem(_Model):
+    """Dagster run 위에 앱이 묶는 작업 단위(갱신 요청·import job·crawl run 등, parity §3.2).
+
+    `kind`는 앱 범주, `(kind, item_id)`가 앱 안에서 유일하다. `run`은 대표 Dagster run."""
+
+    kind: str
+    item_id: str
+    label: str | None = None
+    status: WorkItemStatus
+    created_at: Instant
+    started_at: Instant | None = None
+    finished_at: Instant | None = None
+    actor: str | None = None
+    priority: int | None = None
+    progress: OpsProgress | None = None
+    dimensions: list[OpsDimension] = Field(default_factory=list)
+    summary: str | None = None
+    run: OpsWorkItemRun | None = None
+    parent: OpsWorkItemRef | None = None
+    error: OpsWorkItemError | None = None
+    cancellation: OpsCancellation | None = None
+    allowed_actions: list[OpsAllowedAction] = Field(default_factory=list)
+
+
+class OpsWorkItemList(_Model):
+    """`GET {ops}/work-items`의 `data`(cursor는 `meta.page`)."""
+
+    items: list[OpsWorkItem]
+
+
+class OpsWorkItemMember(_Model):
+    key: str
+    label: str
+    status: str
+    run_id: str | None = None
+    error: OpsWorkItemError | None = None
+
+
+class OpsWorkItemRelation(_Model):
+    """연결된 항목.
+
+    `relation`은 `parent`·`child`·`projected`·`batch`·`request`·`run` 등(열린 값)."""
+
+    relation: str
+    kind: str
+    id: str
+    label: str | None = None
+
+
+class OpsWorkItemDetail(_Model):
+    """`GET {ops}/work-items/{kind}/{item_id}`의 `data`. 이벤트 다음 쪽은 `.../events?cursor=`."""
+
+    item: OpsWorkItem
+    members: list[OpsWorkItemMember] = Field(default_factory=list)
+    related: list[OpsWorkItemRelation] = Field(default_factory=list)
+    payload: dict[str, Any] | None = None
+    events: list[OpsRunEvent] = Field(default_factory=list)
+    events_next_cursor: str | None = None
+
+
+class OpsWorkItemEvents(_Model):
+    """`GET {ops}/work-items/{kind}/{item_id}/events`의 `data`(cursor는 `meta.page`)."""
+
+    items: list[OpsRunEvent]
+
+
+class OpsPanelMetric(_Model):
+    key: str
+    label: str
+    value: float | None
+    unit: str | None = None
+    tone: Literal["neutral", "info", "success", "warning", "destructive"] | None = None
+
+
+class OpsStatusPanel(_Model):
+    """앱 정의 상태 패널(outbox·보존 dry-run·큐 센서 등, parity G9). 값·임계는 앱이 정한다."""
+
+    key: str
+    label: str
+    state: Literal["ok", "warning", "error", "unknown"]
+    checked_at: Instant | None
+    metrics: list[OpsPanelMetric] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    details: dict[str, Any] | None = None
+
+
+class OpsStatusPanelList(_Model):
+    """`GET {ops}/panels`의 `data`."""
+
+    items: list[OpsStatusPanel]
+
+
+OpsDatasetDetail.model_rebuild()
+
+
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsSourceStatus,
     OpsPageMeta,
@@ -1143,6 +1459,13 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsRunListItem,
     OpsOverviewData,
     OpsResources,
+    OpsActionResolution,
+    OpsActionHistory,
+    OpsDatasetDetail,
+    OpsWorkItemList,
+    OpsWorkItemDetail,
+    OpsWorkItemEvents,
+    OpsStatusPanelList,
 )
 
 

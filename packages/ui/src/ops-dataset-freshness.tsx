@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 데이터셋 신선도(설계 §3.2 화면 7, §4.8a): 상태(freshness), 플래그(격리·대기 시간·한도 소진), 설정 주기 vs 실제, SLA,
 // 연속 실패, quota 막대, 완결성, 정책 revision, `dataset.refresh`(미리보기 dry-run 포함). 신선도 판정·quota 원천은 앱 소유다.
+// parity G8: 차원 열(provider·sync_scope 등)·다음 실행·이슈·진행 중 작업 링크, 내장 검색·상태 필터·요약, 행 선택.
 "use client";
 
 import * as React from "react";
-import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionTarget, OpsMeta, OpsWorkItemRef } from "./ops-contract.gen.js";
 import type { OpsDatasetItem } from "./ops-contract-pipeline.js";
 import { OpsFlagBadges, OpsStatusBadge } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
@@ -15,13 +16,56 @@ import {
   type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
 import { JsonViewer } from "./ops-json.js";
+import { Input } from "./input.js";
+import { Label } from "./label.js";
+import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { OpsActionStateProvider, useOpsActionDraft, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { cn } from "./utils.js";
 
 export type DatasetFreshnessLinks = {
   dataset?: (datasetKey: string) => string;
+  /** 진행 중·최근 작업(`active_work_item`·`latest_work_item`) 링크. */
+  workItem?: (ref: OpsWorkItemRef) => string;
+  /** 무결성 이슈 목록 링크(이슈가 있을 때만 쓴다). */
+  issues?: (item: OpsDatasetItem) => string;
 };
+
+/** 내장 상태 필터 값. */
+export type DatasetFreshnessPreset = "all" | "failing" | "stale" | "never_run" | "disabled" | "unknown" | "issues";
+
+const PRESET_LABELS: ReadonlyArray<readonly [DatasetFreshnessPreset, string]> = [
+  ["all", "전체"], ["failing", "실패"], ["stale", "SLA 초과"], ["never_run", "미실행"], ["disabled", "비활성"],
+  ["unknown", "확인 불가"], ["issues", "이슈 있음"],
+];
+
+/** 프리셋 판정(요약 수와 같은 규칙). */
+export function datasetMatchesPreset(item: OpsDatasetItem, preset: DatasetFreshnessPreset): boolean {
+  switch (preset) {
+    case "failing": return item.consecutive_failures > 0;
+    case "stale": return item.state === "stale";
+    case "never_run": return item.state === "never_run";
+    case "disabled": return item.state === "disabled";
+    case "unknown": return item.state === "unknown";
+    case "issues": return (item.issues?.open_count ?? 0) > 0;
+    default: return true;
+  }
+}
+
+/** 검색어(대소문자 무시)가 라벨·key·차원 값 중 하나에 들어 있는가. */
+export function datasetMatchesSearch(item: OpsDatasetItem, query: string): boolean {
+  const q = query.trim().toLocaleLowerCase("ko-KR");
+  if (!q) return true;
+  const texts = [item.label, item.dataset_key, ...(item.dimensions ?? []).map((d) => d.value ?? "")];
+  return texts.some((text) => text.toLocaleLowerCase("ko-KR").includes(q));
+}
+
+/** 차원 열 정의: 항목들의 `dimensions[].key`를 처음 본 순서대로(라벨은 처음 본 값). */
+export function datasetDimensionColumns(items: readonly OpsDatasetItem[]): Array<{ key: string; label: string }> {
+  const seen = new Map<string, string>();
+  for (const item of items) for (const d of item.dimensions ?? []) if (!seen.has(d.key)) seen.set(d.key, d.label);
+  return [...seen].map(([key, label]) => ({ key, label }));
+}
 
 export type DatasetFreshnessProps = OpsScreenStateProps & {
   items: OpsDatasetItem[] | null;
@@ -38,6 +82,12 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
   listSources?: readonly string[];
   height?: React.CSSProperties["height"];
   className?: string;
+  /** 내장 검색·상태 필터·요약 줄(opt-in, 기본 꺼짐). */
+  filters?: boolean;
+  /** 선택된 행(`dataset_key`). 바뀌면 그 행을 화면 안으로 스크롤한다. */
+  selectedKey?: string | null;
+  /** 행 클릭·Enter로 선택. 주면 행이 선택 가능해진다. */
+  onSelect?: (item: OpsDatasetItem) => void;
 };
 
 const NO_SOURCES: readonly string[] = [];
@@ -50,7 +100,7 @@ function datasetFingerprint(item: OpsDatasetItem): string {
     item.cooldown_until, item.flags]);
 }
 
-function RefreshActions({ item, handlers, renderPlan }: {
+export function RefreshActions({ item, handlers, renderPlan }: {
   item: OpsDatasetItem;
   handlers?: OpsActionHandlers;
   renderPlan?: DatasetFreshnessProps["renderDryRunPlan"];
@@ -90,7 +140,81 @@ function RefreshActions({ item, handlers, renderPlan }: {
   );
 }
 
-export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className }: DatasetFreshnessProps) {
+function WorkItemLink({ label, item, href }: { label: string; item: OpsWorkItemRef; href?: (ref: OpsWorkItemRef) => string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <OpsLink href={href?.(item)} className="font-mono">{item.label ?? `${item.kind}:${item.item_id.slice(0, 8)}`}</OpsLink>
+      <OpsStatusBadge domain="work_item" value={item.status} />
+    </span>
+  );
+}
+
+function severityTitle(counts: Readonly<Record<string, number>> | undefined): string | undefined {
+  const entries = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
+  return entries.length ? entries.map(([k, n]) => `${k} ${n}`).join(" · ") : undefined;
+}
+
+function DatasetFilters({ query, onQuery, preset, onPreset, counts }: {
+  query: string;
+  onQuery: (value: string) => void;
+  preset: DatasetFreshnessPreset;
+  onPreset: (value: DatasetFreshnessPreset) => void;
+  counts: { rows: number; failing: number; stale: number; neverRun: number; issues: number };
+}) {
+  const id = React.useId();
+  return (
+    <div data-slot="dataset-freshness-filters" className="flex flex-wrap items-end gap-3">
+      <div className="grid gap-1">
+        <Label htmlFor={`${id}-q`}>검색</Label>
+        <Input id={`${id}-q`} type="search" value={query} placeholder="이름·key·범위" onChange={(event) => onQuery(event.target.value)} className="w-56" />
+      </div>
+      <div className="grid gap-1">
+        <Label htmlFor={`${id}-preset`}>상태</Label>
+        <NativeSelect id={`${id}-preset`} value={preset} onChange={(event) => onPreset(event.target.value as DatasetFreshnessPreset)}>
+          {PRESET_LABELS.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+      <p data-slot="dataset-freshness-summary" className="flex flex-wrap gap-3 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+        <span data-count="rows">행 {formatCount(counts.rows)}</span>
+        <span data-count="failing" className={cn(counts.failing > 0 && "font-medium text-destructive")}>실패 {formatCount(counts.failing)}</span>
+        <span data-count="stale" className={cn(counts.stale > 0 && "font-medium text-kt-warning")}>SLA 초과 {formatCount(counts.stale)}</span>
+        <span data-count="never_run">미실행 {formatCount(counts.neverRun)}</span>
+        <span data-count="issues" className={cn(counts.issues > 0 && "font-medium text-destructive")}>이슈 {formatCount(counts.issues)}</span>
+      </p>
+    </div>
+  );
+}
+
+export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className, filters = false, selectedKey, onSelect }: DatasetFreshnessProps) {
+  const [query, setQuery] = React.useState("");
+  const [preset, setPreset] = React.useState<DatasetFreshnessPreset>("all");
+  const dimensionColumns = React.useMemo(() => datasetDimensionColumns(items ?? []), [items]);
+  const visible = React.useMemo(
+    () => (items ?? []).filter((item) => datasetMatchesSearch(item, query) && datasetMatchesPreset(item, preset)),
+    [items, query, preset],
+  );
+  const counts = React.useMemo(() => {
+    const all = items ?? [];
+    return {
+      rows: all.length,
+      failing: all.filter((item) => datasetMatchesPreset(item, "failing")).length,
+      stale: all.filter((item) => datasetMatchesPreset(item, "stale")).length,
+      neverRun: all.filter((item) => datasetMatchesPreset(item, "never_run")).length,
+      issues: all.reduce((sum, item) => sum + (item.issues?.open_count ?? 0), 0),
+    };
+  }, [items]);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!selectedKey) return;
+    const rows = rootRef.current?.querySelectorAll<HTMLElement>('[data-slot="dataset-freshness-table"] tr[data-dataset-key]') ?? [];
+    for (const row of rows) {
+      if (row.dataset.datasetKey === selectedKey) {
+        row.scrollIntoView?.({ block: "nearest" });
+        break;
+      }
+    }
+  }, [selectedKey]);
   const columns = React.useMemo<ColumnDef<OpsDatasetItem>[]>(() => [
     {
       id: "dataset", header: "데이터셋", meta: { rowHeader: true, wrap: true },
@@ -98,9 +222,18 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         <span className="grid gap-0.5">
           <OpsLink href={links?.dataset?.(row.original.dataset_key)} className="font-medium">{row.original.label}</OpsLink>
           <code className="text-xs text-muted-foreground">{row.original.dataset_key}</code>
+          {row.original.active_work_item && <WorkItemLink label="진행 중" item={row.original.active_work_item} href={links?.workItem} />}
+          {!row.original.active_work_item && row.original.latest_work_item && <WorkItemLink label="최근" item={row.original.latest_work_item} href={links?.workItem} />}
         </span>
       ),
     },
+    ...dimensionColumns.map((dimension): ColumnDef<OpsDatasetItem> => ({
+      id: `dim:${dimension.key}`, header: dimension.label, meta: { wrap: true },
+      cell: ({ row }) => {
+        const value = (row.original.dimensions ?? []).find((d) => d.key === dimension.key)?.value;
+        return value ? <span className="font-mono text-xs" data-dimension={dimension.key}>{value}</span> : <span className="text-muted-foreground">—</span>;
+      },
+    })),
     {
       id: "state", header: "상태", meta: { wrap: true },
       cell: ({ row }) => {
@@ -126,6 +259,20 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
           <span className="grid gap-0.5 text-xs tabular-nums">
             <span>{formatDurationMs(policy.expected_interval_ms)} / {formatDurationMs(actual.observed_interval_p50_ms)}</span>
             <span className="text-muted-foreground">SLA {formatDurationMs(policy.sla_ms)} · 정책 r{policy.revision}</span>
+            {policy.enabled === false && <span data-slot="dataset-freshness-policy-off" className="text-muted-foreground line-through">정책 꺼짐</span>}
+            {policy.summary && <span className="text-muted-foreground">{policy.summary}</span>}
+          </span>
+        );
+      },
+    },
+    {
+      id: "next", header: "다음 실행",
+      cell: ({ row }) => {
+        const { next_run_at: next, schedule_names: names = [] } = row.original;
+        if (!next && !names.length) return <span className="text-xs text-muted-foreground">스케줄 없음</span>;
+        return (
+          <span className="text-xs" title={names.length ? names.join(", ") : undefined} data-slot="dataset-freshness-next">
+            {next ? <KstTime value={next} relative /> : <span className="text-muted-foreground">—</span>}
           </span>
         );
       },
@@ -175,24 +322,53 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         );
       },
     },
-    { id: "actions", header: "동작", cell: ({ row }) => <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} /> },
-  ], [links, actions, renderDryRunPlan]);
+    {
+      id: "issues", header: "이슈", meta: { align: "right" },
+      cell: ({ row }) => {
+        const issues = row.original.issues;
+        if (!issues) return <span className="text-muted-foreground">—</span>;
+        const count = issues.open_count;
+        const text = <span className={cn("tabular-nums", count > 0 && "font-medium text-destructive")} title={severityTitle(issues.severity_counts)}>{formatCount(count)}</span>;
+        return <span data-slot="dataset-freshness-issues">{count > 0 && links?.issues ? <OpsLink href={links.issues(row.original)} label={`${row.original.label} 이슈 ${count}건`}>{text}</OpsLink> : text}</span>;
+      },
+    },
+    {
+      id: "actions", header: "동작",
+      // 동작 대화(portal)의 클릭·키가 React 트리로 행까지 올라가 행 선택을 일으키지 않게 막는다.
+      cell: ({ row }) => (
+        <div role="presentation" data-row-action="" onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
+          <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} />
+        </div>
+      ),
+    },
+  ], [links, actions, renderDryRunPlan, dimensionColumns]);
+  const filtered = filters && (query.trim() !== "" || preset !== "all");
 
   return (
     <OpsActionStateProvider store={actionStore} snapshotVersion={snapshotVersion !== undefined ? snapshotVersion : (meta?.generated_at ?? undefined)}>
-    <div data-slot="dataset-freshness" className={cn("grid gap-4", className)}>
+    <div ref={rootRef} data-slot="dataset-freshness" className={cn("grid gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OpsSourceNotice meta={meta} />
         <OpsGeneratedAt meta={meta} />
       </div>
+      {items !== null && filters && (
+        <DatasetFilters query={query} onQuery={setQuery} preset={preset} onPreset={setPreset} counts={counts} />
+      )}
       {items === null ? (
         <OpsScreenFallback slot="dataset-freshness" loading={loading} error={error} onRetry={onRetry} />
       ) : (
-        <VirtualTable columns={columns} data={items} getRowId={(item) => item.dataset_key} ariaLabel="데이터셋 신선도 표"
+        <VirtualTable columns={columns} data={filters ? visible : items} getRowId={(item) => item.dataset_key} ariaLabel="데이터셋 신선도 표"
           containerRole="region" containerAriaLabel="데이터셋 신선도 표" tableSlot="dataset-freshness-table" wrapCells
           virtualized={height !== undefined} height={height} stickyHeader={height !== undefined}
-          rowProps={(item) => ({ "data-state": item.state } as React.ComponentProps<"tr">)}
-          emptyMessage={opsEmptyMessage(meta, listSources, "등록된 데이터셋이 없습니다.")} />
+          onRowClick={onSelect} isRowActive={selectedKey != null ? (item) => item.dataset_key === selectedKey : undefined}
+          rowProps={(item) => ({
+            "data-freshness": item.state,
+            "data-dataset-key": item.dataset_key,
+            "data-selected": selectedKey != null && item.dataset_key === selectedKey ? "" : undefined,
+            "aria-current": selectedKey != null && item.dataset_key === selectedKey ? "true" : undefined,
+          } as React.ComponentProps<"tr">)}
+          emptyMessage={filtered && (items?.length ?? 0) > 0 ? "조건에 맞는 데이터셋이 없습니다." : opsEmptyMessage(meta, listSources, "등록된 데이터셋이 없습니다.")} />
       )}
     </div>
     </OpsActionStateProvider>

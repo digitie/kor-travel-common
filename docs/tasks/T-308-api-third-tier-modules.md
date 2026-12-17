@@ -9,6 +9,8 @@
 
 D-15의 3차 모듈 8종을 넣는다. 모두 "계약 일부 변경 또는 정책 결정 동반"이라 opt-in이며 기본값은 기존 앱 동작을 바꾸지 않는다. 핵심은 C5 problem+json 핸들러(map·weather 형식, `exclude_paths`로 geo v1 등 예외 경로 제외, 자동 `HTTPValidationError` 제거 + `ProblemDetail` 주입)이고, 나머지는 얇은 원시 함수·미들웨어·템플릿이다. 범위가 넓으므로 [tasks-rule §2](../tasks-rule.md)의 하위 ID(`T-308a`~)로 분할해 진행할 수 있다(분할은 coordinator가 원장에 추가).
 
+2026-12-17 [T-223](T-223-shared-settings-sections.md)이 역할 헤더 값 해석(`kortravelcommon.admin_roles.parse_roles_header`)과 M8.1 헤더 이름 함수(`roles_header_name`·`actor_header_name`)를 제공했다. C8은 peer CIDR·비밀 비교 등 신뢰 검증을 맡고 역할 값 해석은 이 함수를 재사용한다.
+
 ## 고정 결정
 
 - [design-brief](../plan/design-brief.md) D-15(3차 C5·C16·C17·C8·C11·C10·C15·C18; C5 opt-in `exclude_paths`; C16 HSTS 전달 헤더 불신 기본; 보류 C6·C14·C19·C21은 제외), D-14(M3 RFC7807 `code`·`request_id`·`errors[]`, N1·N4 검증 오류 `input/ctx/url` 미노출, 422 기본·geo 400 예외, 429 `TOO_MANY_REQUESTS` 기본 O-14), D-06(httpx 0.27·tenacity 9·testcontainers 4.8·alembic 1.13·dagster 1.9 floor). ADR-009·ADR-011 — [ADR 색인](../adr/README.md). 규칙 정본: [openapi](../standards/openapi.md), [backend-stack](../standards/backend-stack.md), 예외 목록 [openapi-exceptions.yaml](../standards/openapi-exceptions.yaml).
