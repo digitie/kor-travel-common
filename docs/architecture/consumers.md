@@ -29,17 +29,17 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
-## Dagster 운영 패턴·수집 품질 게이트 승격 후보
+## Dagster 운영 패턴 승격 후보
 
-공용화 브리프 B9·B10(2026-12-17). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9. 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
 
 | common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
 |---|---|---|
-| `dagster_catch_up` | Weather `schedule_catch_up.py` | Weather `schedule_catch_up.py` 삭제·`missed_tick_gate`에 `project=` 추가. 지역 원천의 SUCCESS 기준 보충(`definitions._regional_catch_up_gate`)은 정규·보충 시각이 한 schedule이라 그대로 둔다 |
-| `dagster_overlap` | Weather `overlap.py` | Weather `overlap.py` → `overlap_skip(SyncRunAlreadyActive, describe=..., on_skip=observe_sync_overlap_skipped)` |
-| `dagster_capacity` | Weather `capacity.py` | Weather `capacity_tags` → `CapacityClasses(...).tags` |
-| `process_slots` | Concierge `etl/process_slots.py` | Concierge `reserve(directory, whisper=, memory_mb=, caption_limit=)` → `reserve(pool=, pool_slots=, units=memory_units(...), total_units=4)` |
-| `dagster_run_scope` 확장 | Map `dagster/run_scope.py` | Map `map_runs_filter`·`map_owned_runs_filter` → `code_location_runs_filter`·`owned_runs_filter` 위임(이름·결박 시험 유지) |
+| `dagster_catch_up` | Weather `schedule_catch_up.py` | Weather `schedule_catch_up.py` 삭제. 운영 코드의 `catch_up_schedule` 호출은 그대로 호환. 시험의 `missed_tick_gate` 직접 호출에는 `project=`가 필요하고, 가짜 run 기록에 `remote_job_origin` 또는 `kortravelcommon/project` tag가 있어야 덮은 run으로 센다(소유권). 지역 원천의 SUCCESS 기준 보충(`definitions._regional_catch_up_gate`)은 정규·보충 시각이 한 schedule이라 그대로 둔다 |
+| `dagster_overlap` | Weather `overlap.py` | asset 경계 → `overlap_skip(SyncRunAlreadyActive, describe=..., on_skip=lambda e: observe_sync_overlap_skipped(e.provider, e.dataset_key))`. 외부 provider 루프의 dataset별 skip → `overlap_skip_result`·`log_overlap_skip`. Weather의 decorator 이름 `skips_live_overlap`은 common에서 표식 검사 함수 `has_overlap_skip`이다(표식 속성 이름은 같다) |
+| `dagster_capacity` | Weather `capacity.py` | Weather `capacity_tags` → `CapacityClasses(CAPACITY_TAG, RESERVED_JOBS).tags`. instance 상한은 기존처럼 Manager registry·`deploy/dagster.yaml` |
+| `process_slots` | Concierge `etl/process_slots.py` | whisper: `memory_units(mb, unit_mb=256) <= 4` 확인 뒤(원본의 1024MiB 거절 유지) `reserve(pool="whisper", pool_slots=1, units=4, total_units=4)` — 모델 bootstrap은 캡션과 겹치지 않는다. caption: `reserve(pool="caption", pool_slots=min(3, max(1, caption_limit)), units=memory_units(mb, unit_mb=256), total_units=4)` |
+| `dagster_run_scope` 확장 | Map `dagster/run_scope.py` | Map `map_runs_filter`·`map_owned_runs_filter` → `code_location_runs_filter`·`owned_runs_filter` 위임(이름·결박 시험 유지), `MapRunScopeMismatch = CodeLocationMismatch` 별칭(`feature_operation_sensors`가 잡는다). 빈 `statuses` 목록은 이제 거절된다 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 

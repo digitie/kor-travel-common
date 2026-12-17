@@ -99,6 +99,10 @@ def test_rejects_unknown_timezone() -> None:
 
     with pytest.raises(ZoneInfoNotFoundError):
         CatchUpCron.from_regular("30 18 * * *", (1,), timezone="Mars/Base")
+    # 일광 절약 전환이 있으면 벽시계 후보 비교가 틀린다.
+    with pytest.raises(ValueError):
+        CatchUpCron.from_regular("30 1 * * *", (1,), timezone="America/New_York")
+    assert CatchUpCron.from_regular("30 1 * * *", (1,), timezone="UTC").timezone == "UTC"
 
 
 def test_catch_up_schedule_must_match_its_regular_schedule() -> None:
@@ -138,7 +142,7 @@ def test_last_regular_tick_crosses_midnight() -> None:
         MID.last_regular_tick(datetime(2026, 12, 1, 0, 30))
 
 
-def _gate(default_running=True, *, success_only=False, cron=MID, job_name="mid_job"):
+def _gate(default_running=True, *, cron=MID, job_name="mid_job"):
     return missed_tick_gate(
         cron,
         job_name,
@@ -146,7 +150,6 @@ def _gate(default_running=True, *, success_only=False, cron=MID, job_name="mid_j
         regular_schedule_name="mid_publish",
         location_name=LOCATION,
         regular_default_running=default_running,
-        success_only=success_only,
     )
 
 
@@ -168,9 +171,14 @@ class _Records:
     def all_instigator_state(self):
         return self.states
 
-    def get_run_records(self, *, filters, limit):
+    def get_run_records(self, *, filters, limit, cursor=None):
         self.calls.append((filters, limit))
-        return self.records
+        start = 0
+        if cursor is not None:
+            start = next(
+                i for i, r in enumerate(self.records) if r.dagster_run.run_id == cursor
+            ) + 1
+        return self.records[start : start + limit]
 
 
 def _context(instance, scheduled):
@@ -217,12 +225,18 @@ def test_catch_up_tick_runs_when_the_regular_tick_left_no_run() -> None:
     assert logs and "mid_job" in logs[0]
 
 
-def test_success_only_counts_only_successful_runs() -> None:
-    instance = _Records([])
+def test_many_foreign_runs_do_not_hide_the_owned_covering_run() -> None:
+    foreign = [
+        _record(REGULAR + timedelta(minutes=i + 2), run=_run(location="other.location"))
+        for i in range(COVERING_RUN_LOOKUP_LIMIT * 2)
+    ]
+    for index, record in enumerate(foreign):
+        record.dagster_run.run_id = f"f{index}"
+    own = _record(REGULAR + timedelta(minutes=1), run=_run(location=LOCATION))
+    instance = _Records(foreign + [own])
     context, _ = _context(instance, CATCH_UP)
-    assert _gate(success_only=True)(context) is True
-    [(filters, _)] = instance.calls
-    assert filters.statuses == [DagsterRunStatus.SUCCESS]
+    assert _gate()(context) is False
+    assert len(instance.calls) == 3
 
 
 def test_manual_evaluation_without_a_tick_time_checks_the_latest_regular_tick() -> None:
@@ -373,7 +387,6 @@ def test_gate_reads_real_run_storage() -> None:
         )
         instance.add_run(failed)
         assert gate(context) is False
-        assert _gate(success_only=True)(context) is True
 
 
 def test_mid_catch_up_schedule_runs_a_missed_tick_once() -> None:

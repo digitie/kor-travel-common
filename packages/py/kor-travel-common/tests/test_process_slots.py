@@ -72,6 +72,12 @@ def test_partial_acquisition_releases_everything(tmp_path) -> None:
                     wait_seconds=0.1, poll_seconds=0.02,
                 ):
                     pass
+            # 실패한 시도가 남은 메모리 단위를 쥐고 있지 않다.
+            spare = process_slots.open_lock(directory, "memory-3.lock")
+            try:
+                assert process_slots.try_lock(spare)
+            finally:
+                os.close(spare)
         fd = process_slots.open_lock(directory, "whisper-0.lock")
         try:
             assert process_slots.try_lock(fd)

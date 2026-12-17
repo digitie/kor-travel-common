@@ -17,7 +17,7 @@ Dagster run마다 프로세스가 따로 떠도 같은 호스트의 무거운 pr
   않는다. 어긋나면 ``RuntimeError``다.
 - 예약은 열린 FD 수명이다. ``LOCK_UN``은 같은 open file description을 상속한 자식의 예약까지 풀므로
   쓰지 않는다 — 마지막 close가 반환한다. 프로세스가 죽으면 커널이 풀어 준다.
-- ``fcntl``이 없는 플랫폼(Windows)에서는 import는 되지만 호출하면 ``OSError``다.
+- ``fcntl``이 없는 플랫폼(Windows)에서는 import는 되지만 ``reserve``·``open_lock``은 ``OSError``다.
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ def _fcntl():
 
 def open_lock(directory: str | os.PathLike[str], name: str) -> int:
     """소유권·권한을 확인한 잠금 파일 FD(``O_CLOEXEC``·``O_NOFOLLOW``)."""
+    _fcntl()
     path = Path(directory)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
@@ -90,6 +91,18 @@ def _count(value: object, name: str, *, upper: int = MAX_UNITS) -> int:
     return value
 
 
+def _lock_or_close(fd: int) -> bool:
+    """잠그면 True. 못 잠그거나 예외(ENOLCK 등)면 FD를 닫는다."""
+    try:
+        locked = try_lock(fd)
+    except BaseException:
+        os.close(fd)
+        raise
+    if not locked:
+        os.close(fd)
+    return locked
+
+
 def _try_reserve(directory: Path, pool: str, pool_slots: int, units: int, total: int) -> list[int]:
     """전부 잡히면 FD 목록, 아니면 빈 목록(잡았던 것은 모두 닫는다)."""
     gate = open_lock(directory, "admission.lock")
@@ -99,18 +112,15 @@ def _try_reserve(directory: Path, pool: str, pool_slots: int, units: int, total:
             return []
         for i in range(pool_slots):
             fd = open_lock(directory, f"{pool}-{i}.lock")
-            if try_lock(fd):
+            if _lock_or_close(fd):
                 candidate.append(fd)
                 break
-            os.close(fd)
         if not candidate:
             return []
         for i in range(total):
             fd = open_lock(directory, f"memory-{i}.lock")
-            if try_lock(fd):
+            if _lock_or_close(fd):
                 candidate.append(fd)
-            else:
-                os.close(fd)
             if len(candidate) == units + 1:
                 held, candidate = candidate, []
                 return held
@@ -137,6 +147,7 @@ async def reserve(
     ``wait_seconds`` 안에 못 잡으면 ``TimeoutError``다. 블록이 끝나면(예외 포함) 모든 FD를 닫는다.
     모델 bootstrap처럼 다른 pool과 겹치면 안 되는 작업은 ``units=total_units``로 잡는다.
     """
+    _fcntl()
     if not isinstance(pool, str) or not _POOL.fullmatch(pool) or pool in _RESERVED_NAMES:
         raise ValueError("pool 이름은 소문자·숫자·_- 1~63자이며 admission·memory가 아니어야 합니다.")
     pool_slots = _count(pool_slots, "pool_slots")

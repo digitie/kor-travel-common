@@ -2,11 +2,18 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """살아 있는 앞 run과 겹친 run은 기록된 skip으로 끝나고, 다른 예외는 그대로 실패한다."""
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
 
-from kortravelcommon.dagster_overlap import OVERLAP_SKIP_REASON, overlap_skip, skips_live_overlap
+from kortravelcommon.dagster_overlap import (
+    OVERLAP_SKIP_REASON,
+    has_overlap_skip,
+    log_overlap_skip,
+    overlap_skip,
+    overlap_skip_result,
+)
 
 
 class AlreadyActive(RuntimeError):
@@ -45,7 +52,7 @@ def test_overlap_becomes_recorded_skip() -> None:
     assert seen.metadata == [result]
     assert counted == ["r-1"]
     assert seen.logs
-    assert skips_live_overlap(collect)
+    assert has_overlap_skip(collect)
     assert collect.__name__ == "collect"
 
 
@@ -93,4 +100,34 @@ def test_rejects_non_exception_types(bad) -> None:
 
 
 def test_unmarked_function() -> None:
-    assert not skips_live_overlap(lambda context: None)
+    assert not has_overlap_skip(lambda context: None)
+
+
+def test_async_compute_is_awaited_and_skipped() -> None:
+    @overlap_skip(AlreadyActive, describe=lambda exc: {"active_run_id": exc.run_id})
+    async def collect(context, fail):
+        if fail:
+            raise AlreadyActive("r-2")
+        return {"rows": 2}
+
+    context, seen = _context()
+    assert asyncio.run(collect(context, False)) == {"rows": 2}
+    result = asyncio.run(collect(context, True))
+    assert result["skipped"] is True and seen.metadata == [result]
+    assert has_overlap_skip(collect)
+
+
+def test_generator_compute_is_rejected() -> None:
+    def events(context):
+        yield 1
+
+    with pytest.raises(TypeError):
+        overlap_skip(AlreadyActive, describe=lambda exc: {})(events)
+
+
+def test_inline_result_for_per_dataset_loops() -> None:
+    context, seen = _context()
+    result = overlap_skip_result(AlreadyActive("r-3"), describe=lambda exc: {"id": exc.run_id})
+    log_overlap_skip(context, result)
+    assert result == {"id": "r-3", "skipped": True, "reason": OVERLAP_SKIP_REASON}
+    assert seen.logs and seen.metadata == []

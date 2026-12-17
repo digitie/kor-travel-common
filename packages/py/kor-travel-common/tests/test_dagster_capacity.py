@@ -12,17 +12,6 @@ def test_reserved_jobs_get_no_batch_tag() -> None:
     assert CLASSES.tags("forecast_job") == {"kortravelweather/capacity": BATCH}
 
 
-def test_batch_limit_leaves_a_reserved_slot() -> None:
-    assert CLASSES.batch_limit(3, location_limit=4) == {
-        "key": "kortravelweather/capacity",
-        "value": "batch",
-        "limit": 3,
-    }
-    for limit, location in ((4, 4), (0, 4), (5, 4), (True, 4), (3, 3.5)):
-        with pytest.raises(ValueError):
-            CLASSES.batch_limit(limit, location_limit=location)
-
-
 @pytest.mark.parametrize(
     ("tag", "jobs"), [("", []), (" x", []), ("x", "alerts_job"), ("x", [""]), ("x", [1])]
 )

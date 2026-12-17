@@ -1126,24 +1126,26 @@ catch_up = catch_up_schedule(
 - **놓친 tick 보충**(`dagster_catch_up`, `[dagster]`): 배포 pause처럼 정규 tick이 평가조차 되지
   않았을 때만 `<정규 이름>_catch_up` schedule이 run을 만든다. 정규 cron은 그대로 둔다. 3시간 이상
   주기의 schedule에만 둔다. 덮은 run은 `coalescing_schedule`과 같은 project·location 소유권으로
-  좁히므로 공유 plane의 다른 앱 동명 job은 보충을 막지 않는다. 실패도 다시 돌리는 원천은
-  `success_only=True`. 정규 schedule이 STOPPED면 보충하지 않는다.
+  좁히고 끝까지 쪽을 넘기므로 공유 plane의 다른 앱 동명 job은 보충을 막지 않는다. 정규 schedule이
+  STOPPED면 보충하지 않는다. 일광 절약 전환이 있는 시간대는 정의 시점에 거절한다.
 - **겹침 skip**(`dagster_overlap`, core): `overlap_skip(AppAlreadyActive, describe=..., on_skip=...)`로
-  수집 asset compute를 감싸면 "앞 run이 lease 안에서 살아 있다"는 앱 예외만 SUCCESS skip이 된다.
-  앱 시험은 `skips_live_overlap(compute)`로 모든 수집 asset이 경계를 지나는지 확인한다. `on_skip`이
-  실패하면 run이 실패한다(지표 없이 조용히 성공하지 않는다).
+  수집 asset compute(동기·async)를 감싸면 "앞 run이 lease 안에서 살아 있다"는 앱 예외만 SUCCESS
+  skip이 된다. 한 compute 안에서 dataset을 도는 경로는 `overlap_skip_result`·`log_overlap_skip`을
+  쓴다. 앱 시험은 `has_overlap_skip(compute)`로 모든 수집 asset이 경계를 지나는지 확인한다.
+  `on_skip`이 실패하면 run이 실패한다(지표 없이 조용히 성공하지 않는다).
 - **예약 슬롯**(`dagster_capacity`, core): `CapacityClasses(tag, reserved_jobs).tags(job_name)`를
-  job tag에 병합하고, instance `tag_concurrency_limits`에 `batch_limit(n, location_limit=m)`(n < m
-  강제)을 넣는다. 공용 instance 설정(Manager registry)과 함께 바꿔야 효과가 있다.
+  job tag에 병합한다. 공용 instance `tag_concurrency_limits`가 `<tag>=batch`를 location 상한보다 작게
+  묶어야(Manager registry) 효과가 있다.
 - **프로세스 슬롯**(`process_slots`, core, POSIX `flock`): `reserve(dir, pool=, pool_slots=, units=,
   total_units=)`는 pool 슬롯 1개와 메모리 단위 N개를 한 번에 잡는다(일부만 쥐고 기다리지 않는다).
-  같은 pool은 모든 프로세스가 같은 `pool_slots`·`total_units`를 써야 한다. 잠금 파일 이름
+  같은 pool은 모든 프로세스가 같은 `pool_slots`·`total_units`를 써야 한다. 다른 pool과 겹치면 안
+  되는 작업(모델 bootstrap)은 `units=total_units`로 잡는다. 잠금 파일 이름
   (`admission.lock`·`<pool>-<i>.lock`·`memory-<i>.lock`)은 Concierge 원본과 같아 rolling 교체 중에도
   예약이 이어진다.
 - **run 조회 범위**(`dagster_run_scope`): 인스턴스 전역 `get_runs`·`get_run_records`는
   `code_location_runs_filter(location, ...)`(sensor — `require_code_location(expected, deployed)`로
   배포 location과 대조) 또는 `owned_runs_filter("앱접두사.", tags=...)`(location을 모르는 schedule)를
-  거친다. 두 filter는 location tag 덮어쓰기·접두사 밖 tag·비UTC 시각을 거절한다.
+  거친다. 두 filter는 location tag 덮어쓰기·접두사 밖 tag·비UTC 시각·빈 상태 목록을 거절한다.
 
 Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약과 묶여 있고 소비자가 하나라
 승격하지 않았다. 이 절은 common 단위 시험(실제 run·schedule storage 포함)만 근거로 하며, 소비자

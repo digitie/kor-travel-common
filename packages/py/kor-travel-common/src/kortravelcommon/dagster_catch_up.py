@@ -3,7 +3,7 @@
 # Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-dagster/src/kortravelweather_dagster/schedule_catch_up.py
 # 원천 경로를 정확히 보존하는 출처 주석은 한 줄 길이 예외다.
 # ruff: noqa: E501
-# Modified: 2026-12-17 — project·location 소유권으로 덮은 run을 좁히고 SUCCESS 기준 보충을 선택으로 더했다.
+# Modified: 2026-12-17 — project·location 소유권으로 덮은 run을 좁히고(쪽 넘김 포함) DST 시간대를 거절한다.
 """멈춘 동안 놓친 정규 tick을 별도 보충 schedule이 한 번 실행한다.
 
 Dagster는 schedule을 다시 켤 때 시작 시각을 그 순간으로 잡으므로 멈춘 동안의 tick을 따라잡지
@@ -15,14 +15,15 @@ schedule만 이 보충을 둔다. 매시·더 잦은 schedule은 다음 tick이 
 - 정규 schedule은 그대로 둔다. 보충 시각은 ``<정규 이름>_catch_up`` schedule이 따로 갖는다.
   정규 cron에 보충 시각을 섞으면 cron 최대 간격으로 창을 잡는 감시(Manager plane watchdog 등)의
   "k주기 동안 성공 없음" 창이 줄어 실패 한 번에 경보가 난다.
-- 보충 tick은 마지막 정규 tick을 실행한 run이 없을 때만 run을 만든다. 기본은 실패·취소 run도
-  실행한 것으로 본다(실패 재시도는 이 장치의 몫이 아니다). ``success_only=True``면 SUCCESS run만
-  덮은 것으로 본다(실패도 다시 돌리는 원천).
+- 보충 tick은 마지막 정규 tick을 실행한 run이 없을 때만 run을 만든다. 실패·취소 run도
+  실행한 것으로 본다(실패 재시도는 이 장치의 몫이 아니다).
 - 정규 tick 때 진행 중이던 run은 그 tick을 실행한 것으로 보지 않는다. coalescing이 그 tick을
   합쳤으므로 그 시각 발표분을 받은 run이 없다. 예약 run은 ``.dagster/scheduled_execution_time``
   tag의 원래 tick으로, 수동 run은 생성 시각으로 판정한다. 재시도 run은 최초 run(root)으로 본다.
 - 덮은 run은 이 project·location 소유만 센다(``coalescing_schedule``과 같은 소유권 판정). 공유
-  plane에서 다른 앱의 동명 job run이 보충을 막지 않는다.
+  plane에서 다른 앱의 동명 job run이 보충을 막지 않는다. 남의 run이 많아도 쪽을 넘겨 끝까지 본다.
+- 시간대는 일광 절약 전환이 없는 곳만 받는다. 전환이 있으면 벽시계 후보 비교가 정규 tick을
+  하루 어긋나게 고르거나 미래 시각을 돌려준다(기본 ``Asia/Seoul``은 전환이 없다).
 - 같은 job의 진행·대기 run이 있으면 ``coalescing_schedule``이 먼저 합친다.
 - 정규 schedule이 멈춰 있으면 보충하지 않는다. 운영자가 일부러 끈 수집을 되살리지 않는다.
 """
@@ -35,12 +36,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from dagster import DagsterRunStatus, DefaultScheduleStatus, RunsFilter, ScheduleDefinition
+from dagster import DefaultScheduleStatus, RunsFilter, ScheduleDefinition
 
 from .dagster import _epoch, _owned, coalescing_schedule
 
-#: 보충 tick이 정규 tick을 덮었는지 볼 때 읽는 run 기록 수. 정규 tick 뒤에 만들어진 기록만 읽으므로
-#: 보통 0~1건이다.
+#: 보충 tick이 정규 tick을 덮었는지 볼 때 한 쪽에 읽는 run 기록 수. 정규 tick 뒤에 만들어진 기록만
+#: 읽으므로 보통 한 쪽에서 끝난다.
 COVERING_RUN_LOOKUP_LIMIT = 20
 #: 보충 schedule 이름 접미사.
 CATCH_UP_SUFFIX = "_catch_up"
@@ -84,7 +85,16 @@ class CatchUpCron:
         gaps = [(b - a) % 24 or 24 for a, b in zip(hours, (*hours[1:], hours[0]), strict=True)]
         if delays[-1] >= min(gaps):
             raise ValueError("보충 지연은 정규 tick 사이 간격보다 짧아야 합니다.")
-        ZoneInfo(self.timezone)  # 없는 시간대는 정의 시점에 실패시킨다.
+        zone = ZoneInfo(self.timezone)  # 없는 시간대는 정의 시점에 실패시킨다.
+        year = datetime.now(UTC).year
+        offsets = {
+            datetime(y, month, day, 12, tzinfo=UTC).astimezone(zone).utcoffset()
+            for y in (year - 1, year, year + 1)
+            for month in range(1, 13)
+            for day in (1, 15)
+        }
+        if len(offsets) != 1:
+            raise ValueError(f"일광 절약 전환이 있는 시간대는 받지 않습니다: {self.timezone}")
 
     @classmethod
     def from_regular(
@@ -177,10 +187,8 @@ def missed_tick_gate(
     regular_schedule_name: str,
     location_name: str,
     regular_default_running: bool,
-    success_only: bool = False,
 ) -> Callable[[Any], bool]:
-    """정규 schedule이 켜져 있고 마지막 정규 tick을 실행한(``success_only``면 성공한) run이
-    없을 때만 보충한다."""
+    """정규 schedule이 켜져 있고 마지막 정규 tick을 실행한 run이 없을 때만 보충한다."""
     if not all(
         isinstance(value, str) and value.strip()
         for value in (job_name, project, regular_schedule_name, location_name)
@@ -203,16 +211,9 @@ def missed_tick_gate(
         # 시각 없는 수동 평가는 지금을 보충 시각으로 본다.
         regular = catch_up.last_regular_tick(scheduled or datetime.now(UTC))
         regular_utc = regular.astimezone(UTC)
-        records = context.instance.get_run_records(
-            # Dagster run storage는 이 시각의 tzinfo를 떼고 UTC 열과 비교한다. UTC로 넘긴다.
-            filters=RunsFilter(
-                job_name=job_name,
-                created_after=regular_utc,
-                statuses=[DagsterRunStatus.SUCCESS] if success_only else None,
-            ),
-            limit=COVERING_RUN_LOOKUP_LIMIT,
-        )
-        for record in records:
+        # Dagster run storage는 이 시각의 tzinfo를 떼고 UTC 열과 비교한다. UTC로 넘긴다.
+        filters = RunsFilter(job_name=job_name, created_after=regular_utc)
+        for record in _records_since(context.instance, filters):
             run = getattr(record, "dagster_run", None)
             if run is None or not _owned(run, project=project, location_name=location_name):
                 continue
@@ -232,13 +233,25 @@ def missed_tick_gate(
     return should_execute
 
 
+def _records_since(instance: Any, filters: Any):
+    """``filters``의 run 기록을 끝까지 쪽 넘겨 읽는다(소유권은 호출자가 거른다)."""
+    cursor = None
+    while True:
+        batch = instance.get_run_records(
+            filters=filters, limit=COVERING_RUN_LOOKUP_LIMIT, cursor=cursor
+        )
+        yield from batch
+        if len(batch) < COVERING_RUN_LOOKUP_LIMIT:
+            return
+        cursor = batch[-1].dagster_run.run_id
+
+
 def catch_up_schedule(
     *,
     regular: ScheduleDefinition,
     catch_up: CatchUpCron,
     project: str,
     location_name: str,
-    success_only: bool = False,
     **kwargs: Any,
 ) -> ScheduleDefinition:
     """``regular`` schedule의 보충 schedule. 정규와 같은 job·시간대, 보충 시각만의 cron."""
@@ -261,7 +274,6 @@ def catch_up_schedule(
             regular_schedule_name=regular.name,
             location_name=location_name,
             regular_default_running=regular.default_status == DefaultScheduleStatus.RUNNING,
-            success_only=success_only,
         ),
         description=(
             f"{regular.name}({catch_up.regular_cron})의 정규 tick이 빠졌을 때(배포 pause 등)만 "
