@@ -1107,6 +1107,81 @@ SDK의 RPC 대기와 controller loop 지연은 별도이므로420초를 실제 w
 immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTERM·같은 입력의
 최소3쌍 CPU/메모리·신선도를 검증한다. 운영 개선 효과와 배포 수용은 아직 NOT_RUN이다.
 
+## 21. 놓친 tick 보충·겹침 skip·예약 슬롯·프로세스 슬롯·run 조회 범위
+
+다섯 장치는 서로 독립이며 모두 opt-in이다. 의미의 정본은 각 모듈 docstring이다. 원천 구현과
+채택 대상은 [소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴진단수집-품질-승격-후보)에 있다.
+
+```python
+from kortravelcommon.dagster_catch_up import CatchUpCron, catch_up_schedule
+
+catch_up = catch_up_schedule(
+    regular=mid_forecast_schedule,                      # "30 18 * * *"
+    catch_up=CatchUpCron.from_regular("30 18 * * *", (1, 2, 3)),
+    project="weather", location_name=LOCATION_NAME,
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+```
+
+- **놓친 tick 보충**(`dagster_catch_up`, `[dagster]`): 배포 pause처럼 정규 tick이 평가조차 되지
+  않았을 때만 `<정규 이름>_catch_up` schedule이 run을 만든다. 정규 cron은 그대로 둔다. 3시간 이상
+  주기의 schedule에만 둔다. 덮은 run은 `coalescing_schedule`과 같은 project·location 소유권으로
+  좁히고 끝까지 쪽을 넘기므로 공유 plane의 다른 앱 동명 job은 보충을 막지 않는다. 정규 schedule이
+  STOPPED면 보충하지 않는다. 일광 절약 전환이 있는 시간대는 정의 시점에 거절한다.
+- **겹침 skip**(`dagster_overlap`, core): `overlap_skip(AppAlreadyActive, describe=..., on_skip=...)`로
+  수집 asset compute(동기·async)를 감싸면 "앞 run이 lease 안에서 살아 있다"는 앱 예외만 SUCCESS
+  skip이 된다. 한 compute 안에서 dataset을 도는 경로는 `overlap_skip_result`·`log_overlap_skip`을
+  쓴다. 앱 시험은 `has_overlap_skip(compute)`로 모든 수집 asset이 경계를 지나는지 확인한다.
+  `on_skip`이 실패하면 run이 실패한다(지표 없이 조용히 성공하지 않는다).
+- **예약 슬롯**(`dagster_capacity`, core): `CapacityClasses(tag, reserved_jobs).tags(job_name)`를
+  job tag에 병합한다. 공용 instance `tag_concurrency_limits`가 `<tag>=batch`를 location 상한보다 작게
+  묶어야(Manager registry) 효과가 있다.
+- **프로세스 슬롯**(`process_slots`, core, POSIX `flock`): `reserve(dir, pool=, pool_slots=, units=,
+  total_units=)`는 pool 슬롯 1개와 메모리 단위 N개를 한 번에 잡는다(일부만 쥐고 기다리지 않는다).
+  같은 pool은 모든 프로세스가 같은 `pool_slots`·`total_units`를 써야 한다. 다른 pool과 겹치면 안
+  되는 작업(모델 bootstrap)은 `units=total_units`로 잡는다. 잠금 파일 이름
+  (`admission.lock`·`<pool>-<i>.lock`·`memory-<i>.lock`)은 Concierge 원본과 같아 rolling 교체 중에도
+  예약이 이어진다.
+- **run 조회 범위**(`dagster_run_scope`): 인스턴스 전역 `get_runs`·`get_run_records`는
+  `code_location_runs_filter(location, ...)`(sensor — `require_code_location(expected, deployed)`로
+  배포 location과 대조) 또는 `owned_runs_filter("앱접두사.", tags=...)`(location을 모르는 schedule)를
+  거친다. 두 filter는 location tag 덮어쓰기·접두사 밖 tag·비UTC 시각·빈 상태 목록을 거절한다.
+
+Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약과 묶여 있고 소비자가 하나라
+승격하지 않았다. 이 절은 common 단위 시험(실제 run·schedule storage 포함)만 근거로 하며, 소비자
+교체와 운영 효과는 각 소비자 PR에서 확인한다(NOT_RUN).
+## 22. compute log 보존·asyncio 정체 진단·run 완주 게이트·tick 정지 판정
+
+네 장치는 서로 독립이며 opt-in이다. 의미의 정본은 각 모듈 docstring이다. 원천과 교체 대상은
+[소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴진단수집-품질-승격-후보)에 있다.
+
+- **compute log 보존**(`dagster_compute_log_retention`, `[dagster]`·POSIX): `RetentionPolicy(location=,
+  project=, hold_tag=)`를 둔 얇은 앱 모듈이 `run_cli(POLICY)`를 부른다(모듈 끝의
+  `if __name__ == "__main__": raise SystemExit(main())`가 없으면 `-m` 실행이 출력 없이 끝나 Manager가 거절한다). 소유(remote origin·
+  `dagster/code_location`·`kortravelcommon/project` 셋 다)·terminal·보존 기간·`LOGS_CAPTURED` 로컬 key·
+  단일 링크·쓰기 유예가 모두 증명된 파일만 지우고, `--apply`는 지우기 직전에 run과 파일 identity를
+  다시 읽는다. 출력 JSON(`schema_version: 1`·`mode`·`ok`)은 Manager 유지보수 실행기
+  (`dagster_compute_log_retention.py`)가 검사하는 형태와 같다. 예외 문장은 형식 이름만 남긴다.
+- **asyncio 정체 진단**(`stall_watchdog`, core): `async with stall_watchdog(context.log, label="적재
+  step"):`은 파일 I/O 바이트와 `ActivityMarker` 표시가 `stall_after_seconds` 동안 그대로면 task 스택을
+  WARNING으로 남긴다. 상류 HTTP 왕복은 앱이 `activity.mark()`하고, DB 문장은
+  `track_sqlalchemy_statements()`를 code location import 시점에 한 번 불러 표시한다. 진단 전용이라 run을 실패·취소하지 않는다.
+- **run 완주 게이트**(`dagster_run_completion`, `[dagster]`): Definitions에
+  `kortravelcommon.dagster_probe_job.heartbeat_probe_job("<앱>_run_heartbeat", tags=...)`를 싣고
+  (탐침 모듈은 `dagster`·`typing`·`collections`만 import한다), webserver 컨테이너에서
+  `python -I -m kortravelcommon.dagster_run_completion --location ... --probe-job ... --gate-tag ...
+  --dsn-env ... --port-env ... --json`을 실행한다(exit 0/1/2/3). 판정 함수(`check_live_config`·
+  `check_daemons`·`exceeds_reclaim_bound`)는 순수 함수라 앱 시험에서 직접 쓸 수 있다. webserver 이미지의
+  common 고정을 이 기능이 든 버전으로 올리는 것이 선행 조건이다. `--probe-job`·`--location`은 기본값이
+  없으므로 앱의 결박 시험은 argparse 기본값 대신 앱의 고정 실행 인자(스크립트·runbook)에서 이름을 읽는다.
+- **tick 정지 판정**(`dagster_tick_watch`, core): `InstigatorTicks`에 cron 최소·최대 간격을 넣어
+  `location_tick_silences`·`schedules_needing_backfill`을 부른다. 경보 문구·진단 파일·재시작 제안은
+  소비자 몫이다. 저장소 행을 옮기는 어댑터는 NaN·inf 간격을 None으로 바꾼다. Manager backend는 common을 의존하지 않으므로(설치 시험이 금지) SHA 고정 사본으로 쓴다.
+
+이 절은 common 단위 시험(실제 Dagster 기록·파일 배치·in-process 탐침 포함)만 근거로 한다. 운영
+게이트 실행·Manager 사본 교체·소비자 채택은 NOT_RUN이다.
+
+
 ## 운영 콘솔에서 종료 기록이 비어 있을 때
 
 2026-12-13 Odroid의 Transport에서 실행 목록은 정상인데 종료 요약이 비었다. 동일한 완료 run에
