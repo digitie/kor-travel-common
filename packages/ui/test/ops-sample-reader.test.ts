@@ -47,16 +47,16 @@ it("원천에 수준만 전달하고 같은 표본에서 다음 쪽과 첫 쪽�
   );
 });
 
-it("전화번호처럼 보이는 요청 ID는 정확히 검색하고 실행 ID와 메시지는 가린다", async () => {
+it("요청 ID는 정확히 검색하고 전화번호가 든 실행 ID와 메시지는 가린다", async () => {
   const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
   const load = createOpsSampleLogReader(async () => page(
-    row("system", { request_id, run_id: request_id, message: request_id }),
-    row("system", { log_id: "other", request_id: "pwd=hidden", message: request_id }),
+    row("system", { request_id, run_id: "010-1234-5678", message: `${request_id} 02-123-4567` }),
+    row("system", { log_id: "other", request_id: "pwd=hidden", message: `pwd=${request_id}` }),
   ));
   const filter = { ...query, source: "system" as const, page_size: 10 };
   const result = await load({ ...filter, q: request_id }, signal);
   expect(result.data.items).toMatchObject([
-    { request_id, run_id: null, message: "00000a[REDACTED:pii]-8123-abcdefabcdef" },
+    { request_id, run_id: null, message: `${request_id} [REDACTED:pii]` },
   ]);
   expect((await load({ ...filter, q: "hidden" }, signal)).data.items).toEqual([]);
 });

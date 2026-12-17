@@ -1,7 +1,7 @@
 # 관리자 메뉴·역할 규칙
 
 - 정본 지위: 일곱 소비자 관리자 화면의 주 메뉴 구성·이름과 기준 역할·라우트 권한 규칙의 정본. 구현 위치와 소비자 이관은 [공용 설정·메뉴 구성](../architecture/shared-admin-settings.md)을 따른다.
-- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-17(소유자 결정).
+- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-16 provider 비밀값 암호화).
 
 ## 1. 주 메뉴 구성
 
@@ -25,3 +25,9 @@
 | AC-13 | MUST | 역할 환경 변수는 `<앱 접두>ADMIN_SESSION_ROLES`(쉼표 구분, 예: `KOR_TRAVEL_WEATHER_ADMIN_SESSION_ROLES`, `roles_env_name()`)이며 `parse_session_roles`로 읽는다. 값이 없으면 기존 단일 관리자와 호환되도록 `admin`이고, 빈 값은 역할 없음이다. 요청 헤더에는 이 함수를 쓰지 않는다. |
 | AC-14 | SHOULD | 신뢰 프록시가 역할·행위자를 백엔드로 넘길 때는 [OpenAPI M8.1](openapi.md) 형식 `X-<AppId>-Roles`(쉼표 구분)·`X-<AppId>-Actor`를 쓴다(`roles_header_name(app_id)`·`actor_header_name(app_id)`). 기존 헤더 이름은 유지할 수 있다. 신뢰 프록시 검증(T-308 C8)을 통과한 요청에서만 읽는다. |
 | AC-15 | MUST | 운영 환경에서 역할 헤더가 없거나 비어 있으면 fail-closed로 거부한다(`parse_roles_header`는 기본값 없이 빈 집합을 돌려준다). 형식이 틀린 값의 `ValueError`는 401/403으로 처리하고 500으로 내보내지 않는다. |
+
+## 3. provider 비밀값 저장
+
+| ID | 수준 | 규칙 |
+|---|---|---|
+| AC-16 | MUST | 관리 화면에서 쓴 provider 비밀값(API key·인증 키 등)은 Python `kortravelcommon.secrets.SecretCipher`(extra `secrets`)로 암호화해 저장한다. 평문·복호화한 값은 DB·로그·응답·감사 기록에 남기지 않는다. key는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name()`, 쉼표로 구분한 Fernet key 목록 — 첫 key로 암호화, 모든 key로 복호화)이며 `SecretCipher.from_env(prefix, required=False)`로 읽는다. key가 없으면 비밀값 **쓰기**는 503 problem `code` `SECRET_KEY_MISSING`(`SECRET_KEY_MISSING`·`SECRET_KEY_MISSING_STATUS`, FastAPI 앱은 `secret_key_missing_problem()`)으로 거절하고, 설정 여부·힌트 같은 **읽기·상태** 응답은 그대로 돌려준다 — 상태는 복호화하지 않고 저장할 때 남긴 메타데이터(`SecretStatus.from_value`로 만든 설정 여부·힌트)로 만든다. key 목록이 틀리면(`SecretKeyInvalid`) 기동 또는 첫 사용에서 실패시키고 "key 없음"으로 넘기지 않는다. key 교체는 새 key를 맨 앞에 더해 배포 → `rotate`로 저장값 재암호화 → 옛 key 제거 순서다. |

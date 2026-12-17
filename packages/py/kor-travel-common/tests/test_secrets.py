@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""provider 비밀값 저장 시 암호화(`kortravelcommon.secrets`) 시험."""
+
+from __future__ import annotations
+
+import logging
+import pickle
+import traceback
+
+import pytest
+
+pytest.importorskip("cryptography")
+
+from cryptography.fernet import Fernet, MultiFernet  # noqa: E402
+
+from kortravelcommon.secrets import (  # noqa: E402
+    CREDENTIAL_KEY_ENV_SUFFIX,
+    SECRET_KEY_MISSING,
+    SECRET_KEY_MISSING_STATUS,
+    SecretCipher,
+    SecretCipherError,
+    SecretDecryptError,
+    SecretKeyInvalid,
+    SecretKeyMissing,
+    credential_key_env_name,
+    secret_key_missing_problem,
+)
+
+PREFIX = "KOR_TRAVEL_TEST_"
+ENV = "KOR_TRAVEL_TEST_CREDENTIAL_ENCRYPTION_KEY"
+PLAIN = "provider-api-canary-7f3a9c2b1e8d4f60"
+
+
+def _new() -> str:
+    return Fernet.generate_key().decode("ascii")
+
+
+def _cipher(*keys: str) -> SecretCipher:
+    return SecretCipher.from_env(PREFIX, required=True, environ={ENV: ",".join(keys)})
+
+
+def _leak_texts(exc: BaseException) -> list[str]:
+    formatted = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    return [str(exc), repr(exc), repr(exc.args), formatted]
+
+
+# 환경 변수 이름 ------------------------------------------------------------------
+def test_env_name_uses_the_admin_roles_prefix_rule() -> None:
+    assert credential_key_env_name("KOR_TRAVEL_WEATHER_") == (
+        "KOR_TRAVEL_WEATHER_CREDENTIAL_ENCRYPTION_KEY"
+    )
+    assert credential_key_env_name(PREFIX) == PREFIX + CREDENTIAL_KEY_ENV_SUFFIX
+    for bad in ("kor_travel_", "KOR_TRAVEL", "", "_KOR_", "1KOR_"):
+        with pytest.raises(ValueError):
+            credential_key_env_name(bad)
+
+
+# 왕복·회전 -----------------------------------------------------------------------
+def test_round_trip_and_fresh_tokens() -> None:
+    cipher = _cipher(_new())
+    first, second = cipher.encrypt(PLAIN), cipher.encrypt(PLAIN)
+    assert first != second and PLAIN not in first
+    assert cipher.decrypt(first) == PLAIN == cipher.decrypt(second)
+    assert cipher.decrypt(cipher.encrypt("")) == ""
+    assert cipher.decrypt(cipher.encrypt("한글 키 🔑")) == "한글 키 🔑"
+    assert cipher.key_count == 1
+
+
+def test_rotation_old_key_decrypts_new_key_encrypts() -> None:
+    old, new = _new(), _new()
+    stored = _cipher(old).encrypt(PLAIN)
+    rotating = _cipher(new, old)
+    assert rotating.decrypt(stored) == PLAIN
+    fresh = rotating.encrypt(PLAIN)
+    assert Fernet(new.encode()).decrypt(fresh.encode()) == PLAIN.encode()
+    rotated = rotating.rotate(stored)
+    assert Fernet(new.encode()).decrypt(rotated.encode()) == PLAIN.encode()
+    assert _cipher(new).decrypt(rotated) == PLAIN  # 옛 key를 빼도 읽힌다
+    with pytest.raises(SecretDecryptError):
+        _cipher(new).decrypt(stored)  # 회전 전 값은 옛 key가 있어야 한다
+
+
+def test_order_matches_multifernet_first_key_encrypts() -> None:
+    a, b, c = _new(), _new(), _new()
+    cipher = _cipher(a, b, c)
+    assert cipher.key_count == 3
+    sealed = cipher.encrypt(PLAIN)
+    Fernet(a.encode()).decrypt(sealed.encode())
+    for other in (b, c):
+        with pytest.raises(Exception):  # noqa: B017 - cryptography InvalidToken
+            Fernet(other.encode()).decrypt(sealed.encode())
+    reference = MultiFernet([Fernet(k.encode()) for k in (a, b, c)])
+    for key in (a, b, c):
+        assert cipher.decrypt(Fernet(key.encode()).encrypt(b"x").decode()) == "x"
+        assert reference.decrypt(sealed.encode()) == PLAIN.encode()
+
+
+def test_rotate_on_current_key_and_wrong_key() -> None:
+    cipher = _cipher(_new())
+    sealed = cipher.encrypt(PLAIN)
+    assert cipher.decrypt(cipher.rotate(sealed)) == PLAIN
+    with pytest.raises(SecretDecryptError):
+        _cipher(_new()).rotate(sealed)
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "not-a-token", "gAAAAA", "한글", "gAAAAAB" + "A" * 120, None, b"bytes"]
+)
+def test_wrong_or_malformed_token_raises_decrypt_error(bad: object) -> None:
+    cipher = _cipher(_new())
+    if not isinstance(bad, str):
+        with pytest.raises(TypeError):
+            cipher.decrypt(bad)  # type: ignore[arg-type]
+        return
+    with pytest.raises(SecretDecryptError) as info:
+        cipher.decrypt(bad)
+    assert isinstance(info.value, SecretCipherError)
+
+
+def test_wrong_key_raises_decrypt_error() -> None:
+    sealed = _cipher(_new()).encrypt(PLAIN)
+    with pytest.raises(SecretDecryptError) as info:
+        _cipher(_new()).decrypt(sealed)
+    for text in _leak_texts(info.value):
+        assert PLAIN not in text and sealed not in text
+    assert info.value.__cause__ is None and info.value.__context__ is None
+
+
+def test_tampered_token_raises_decrypt_error() -> None:
+    cipher = _cipher(_new())
+    sealed = cipher.encrypt(PLAIN)
+    tampered = sealed[:-2] + ("A" if sealed[-2] != "A" else "B") + sealed[-1]
+    with pytest.raises(SecretDecryptError):
+        cipher.decrypt(tampered)
+
+
+def test_encrypt_rejects_non_str_and_unencodable_without_leaking() -> None:
+    cipher = _cipher(_new())
+    with pytest.raises(TypeError):
+        cipher.encrypt(b"x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError) as info:
+        cipher.encrypt(PLAIN + "\ud800")
+    for text in _leak_texts(info.value):
+        assert PLAIN not in text
+
+
+# 환경 값 파싱 --------------------------------------------------------------------
+@pytest.mark.parametrize("environ", [{}, {ENV: ""}, {ENV: "   "}, {ENV: "\t\n"}])
+def test_missing_key(environ: dict[str, str]) -> None:
+    assert SecretCipher.from_env(PREFIX, required=False, environ=environ) is None
+    with pytest.raises(SecretKeyMissing) as info:
+        SecretCipher.from_env(PREFIX, required=True, environ=environ)
+    exc = info.value
+    assert exc.env_name == ENV and ENV in str(exc)
+    assert exc.code == SECRET_KEY_MISSING == "SECRET_KEY_MISSING"
+    assert exc.status == SECRET_KEY_MISSING_STATUS == 503
+    assert isinstance(exc, SecretCipherError) and isinstance(exc, RuntimeError)
+
+
+def test_reads_os_environ_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(ENV, raising=False)
+    assert SecretCipher.from_env(PREFIX, required=False) is None
+    monkeypatch.setenv(ENV, _new())
+    cipher = SecretCipher.from_env(PREFIX, required=False)
+    assert cipher is not None and cipher.decrypt(cipher.encrypt(PLAIN)) == PLAIN
+
+
+def test_surrounding_whitespace_per_item_is_ignored() -> None:
+    a, b = _new(), _new()
+    cipher = SecretCipher.from_env(PREFIX, required=True, environ={ENV: f"  {a} ,\t{b}\n"})
+    assert cipher.key_count == 2
+    assert Fernet(a.encode()).decrypt(cipher.encrypt(PLAIN).encode()) == PLAIN.encode()
+
+
+@pytest.mark.parametrize(
+    ("template", "position"),
+    [
+        ("{a},,{b}", 2),
+        ("{a},", 2),
+        (",{a}", 1),
+        ("{a}, ,{b}", 2),
+        ("{a},not-a-fernet-key", 2),
+        ("{short}", 1),
+        ("{a},{a_bad_pad}", 2),
+        ("{a},키{a}", 2),
+    ],
+)
+@pytest.mark.parametrize("required", [True, False])
+def test_invalid_items_raise_without_echoing_keys(
+    template: str, position: int, required: bool
+) -> None:
+    a, b = _new(), _new()
+    value = template.format(a=a, b=b, short=a[:20], a_bad_pad=a.rstrip("=") + "!")
+    with pytest.raises(SecretKeyInvalid) as info:
+        SecretCipher.from_env(PREFIX, required=required, environ={ENV: value})
+    exc = info.value
+    assert exc.env_name == ENV and exc.position == position
+    assert ENV in str(exc) and f"{position}번째" in str(exc)
+    assert exc.__cause__ is None and exc.__context__ is None
+    for text in _leak_texts(exc):
+        assert a not in text and b not in text and a[:20] not in text
+
+
+def test_constructor_validates_items() -> None:
+    a = _new()
+    assert SecretCipher([a]).key_count == 1
+    with pytest.raises(SecretKeyMissing):
+        SecretCipher([])
+    with pytest.raises(SecretKeyInvalid):
+        SecretCipher([f" {a}"])
+    with pytest.raises(TypeError):
+        SecretCipher(a)
+
+
+def test_generate_key_is_a_fernet_key() -> None:
+    generated = SecretCipher.generate_key()
+    assert isinstance(generated, str)
+    Fernet(generated.encode("ascii"))
+    assert SecretCipher([generated]).decrypt(SecretCipher([generated]).encrypt("x")) == "x"
+
+
+# 누출 ---------------------------------------------------------------------------
+def test_repr_and_logging_never_include_material(caplog: pytest.LogCaptureFixture) -> None:
+    a, b = _new(), _new()
+    cipher = _cipher(a, b)
+    sealed = cipher.encrypt(PLAIN)
+    assert repr(cipher) == "SecretCipher(keys=2)" == str(cipher)
+    logger = logging.getLogger("kortravelcommon.tests.secrets")
+    errors: list[BaseException] = []
+    for action in (
+        lambda: _cipher(_new()).decrypt(sealed),
+        lambda: SecretCipher.from_env(PREFIX, required=True, environ={ENV: a + ",x" + b}),
+        lambda: SecretCipher.from_env(PREFIX, required=True, environ={}),
+    ):
+        try:
+            action()
+        except SecretCipherError as exc:
+            errors.append(exc)
+            with caplog.at_level(logging.DEBUG, logger=logger.name):
+                logger.exception("실패 %r", exc)
+                logger.error("cipher=%r err=%s", cipher, exc)
+    assert len(errors) == 3
+    for material in (PLAIN, sealed, a, b):
+        assert material not in caplog.text
+    for exc in errors:
+        for text in _leak_texts(exc):
+            for material in (PLAIN, sealed, a, b):
+                assert material not in text
+
+
+def test_cipher_is_not_picklable() -> None:
+    """slots만 있고 상태 복원 경로가 없어 key가 실수로 직렬화되지 않는다."""
+    with pytest.raises((TypeError, pickle.PicklingError, AttributeError)):
+        pickle.dumps(_cipher(_new()))
+
+
+# problem 응답 ---------------------------------------------------------------------
+def test_secret_key_missing_problem() -> None:
+    pytest.importorskip("fastapi")
+    exc = secret_key_missing_problem()
+    assert exc.status_code == 503 and exc.code == "SECRET_KEY_MISSING"
+    assert exc.retry_after is None
+    custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 key가 필요합니다")
+    assert "Weather" in str(custom.detail)
