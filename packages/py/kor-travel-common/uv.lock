@@ -923,6 +923,9 @@ ops = [
     { name = "pydantic" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
+pg = [
+    { name = "sqlalchemy" },
+]
 prometheus = [
     { name = "prometheus-client" },
 ]
@@ -935,6 +938,9 @@ web = [
     { name = "fastapi" },
     { name = "pydantic" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+]
+yaml = [
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -963,13 +969,15 @@ requires-dist = [
     { name = "pydantic", marker = "extra == 'web'", specifier = ">=2.11,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71" },
+    { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "sqlalchemy", marker = "extra == 'daemon-pool'", specifier = "==2.0.54" },
+    { name = "sqlalchemy", marker = "extra == 'pg'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", marker = "extra == 'reverse-address'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'ops'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'web'", specifier = ">=2.0,<3" },
 ]
-provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "web", "geoip", "grpc-health", "dev"]
+provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "web", "geoip", "yaml", "pg", "grpc-health", "dev"]
 
 [[package]]
 name = "mako"
