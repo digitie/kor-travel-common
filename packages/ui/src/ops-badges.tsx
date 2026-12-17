@@ -6,7 +6,7 @@
 import * as React from "react";
 import { Badge } from "./badge.js";
 import { KstTime } from "./ops-time.js";
-import { opsStatusRegistry, type OpsLiveState, type OpsStatusDomain, type OpsStatusEntry, type OpsStatusRegistry, type OpsTone } from "./ops-status.js";
+import { opsStatusRegistry, type OpsAnyStatusDomain, type OpsLiveState, type OpsStatusEntry, type OpsStatusRegistry, type OpsTone } from "./ops-status.js";
 import { cn } from "./utils.js";
 
 const OpsStatusRegistryContext = React.createContext<OpsStatusRegistry>(opsStatusRegistry);
@@ -46,7 +46,7 @@ export function OpsToneBadge({ entry, slot = "ops-status-badge", className, ...p
 }
 
 export function OpsStatusBadge({ domain, value, className }: {
-  domain: OpsStatusDomain;
+  domain: OpsAnyStatusDomain;
   value: string | null | undefined;
   className?: string;
 }) {

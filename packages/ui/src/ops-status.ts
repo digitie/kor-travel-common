@@ -13,6 +13,15 @@ export type OpsStatusDomain =
   | "run" | "step" | "call" | "schedule" | "sensor" | "freshness" | "flag" | "source"
   | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location" | "work_item" | "panel";
 
+/**
+ * 앱 고유 상태 domain(예: Concierge 수집 작업 `app:collect_job`). 기본 표에는 없고 `createOpsStatusRegistry`의
+ * 확장 표로만 정의한다. `app:` 접두로 공용 domain과 이름이 겹치지 않는다.
+ */
+export type OpsAppStatusDomain = `app:${string}`;
+
+/** 레지스트리가 조회할 수 있는 domain(공용 + 앱 고유). */
+export type OpsAnyStatusDomain = OpsStatusDomain | OpsAppStatusDomain;
+
 /** 실시간 연결 상태(§5.9). */
 export type OpsLiveState = "idle" | "connecting" | "live" | "reconnecting" | "polling" | "unauthorized" | "offline";
 
@@ -149,14 +158,14 @@ export function httpStatusTone(status: number): OpsTone {
   return "neutral";
 }
 
-export type OpsStatusOverrides = Partial<Record<OpsStatusDomain, Readonly<Record<string, OpsStatusEntry>>>>;
+export type OpsStatusOverrides = Partial<Record<OpsAnyStatusDomain, Readonly<Record<string, OpsStatusEntry>>>>;
 
 export type OpsStatusRegistry = {
   /** 처음 보는 값은 `{label: 원문, tone: "neutral"}`(개발 모드에서 한 번 경고). */
-  get(domain: OpsStatusDomain, value: string | null | undefined): OpsStatusEntry;
+  get(domain: OpsAnyStatusDomain, value: string | null | undefined): OpsStatusEntry;
   http(status: number | null | undefined): OpsStatusEntry;
-  /** 덮어쓰기를 반영한 전체 표(시험·문서용). */
-  readonly table: Readonly<Record<OpsStatusDomain, Table>>;
+  /** 덮어쓰기를 반영한 전체 표(시험·문서용). 앱 domain은 확장 표에 준 것만 있다. */
+  readonly table: Readonly<Record<OpsStatusDomain, Table> & Partial<Record<OpsAppStatusDomain, Table>>>;
 };
 
 declare const process: { env: { NODE_ENV?: string } } | undefined;
@@ -186,19 +195,23 @@ export function findToneConflict(table: Readonly<Record<string, Table>>): string
 
 /** 앱 확장 표를 더한 레지스트리를 만든다. 덮어쓴 표도 같은 라벨⇒같은 tone이어야 한다(개발 모드에서 throw). 기본 표의 다른 값은 그대로다. */
 export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): OpsStatusRegistry {
-  const table = Object.fromEntries(
-    (Object.keys(OPS_STATUS_TABLE) as OpsStatusDomain[]).map((domain) => [
+  const appDomains = (Object.keys(overrides) as OpsAnyStatusDomain[]).filter(isAppDomain);
+  const table = Object.fromEntries([
+    ...(Object.keys(OPS_STATUS_TABLE) as OpsStatusDomain[]).map((domain) => [
       domain,
       Object.freeze({ ...OPS_STATUS_TABLE[domain], ...overrides[domain] }),
     ]),
-  ) as Record<OpsStatusDomain, Table>;
-  const conflict = findToneConflict(table);
+    // 앱 domain은 기본 표가 없다. `app:` 접두가 아닌 모르는 domain은 버린다(오타가 조용히 새 domain이 되지 않게).
+    ...appDomains.map((domain) => [domain, Object.freeze({ ...overrides[domain] })]),
+  ]) as Record<OpsStatusDomain, Table> & Partial<Record<OpsAppStatusDomain, Table>>;
+  const conflict = findToneConflict(table as Readonly<Record<string, Table>>);
   if (conflict && isDevelopment()) throw new Error(`[ops-status] 같은 라벨에 다른 tone: ${conflict}`);
   return {
     table,
     get(domain, value) {
       if (value === null || value === undefined || value === "") return EMPTY;
-      const hit = Object.hasOwn(table[domain], value) ? table[domain][value] : undefined;
+      const entries: Table | undefined = Object.hasOwn(table, domain) ? (table as Record<string, Table>)[domain] : undefined;
+      const hit = entries && Object.hasOwn(entries, value) ? entries[value] : undefined;
       if (hit) return hit;
       const tag = `${domain}:${value}`;
       if (isDevelopment() && !warned.has(tag)) {
@@ -214,11 +227,15 @@ export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): Ops
   };
 }
 
+function isAppDomain(domain: string): domain is OpsAppStatusDomain {
+  return /^app:[a-z][a-z0-9_.-]*$/.test(domain);
+}
+
 /** 덮어쓰기 없는 기본 레지스트리. */
 export const opsStatusRegistry: OpsStatusRegistry = createOpsStatusRegistry();
 
 /** 기본 레지스트리 조회 단축. */
-export function opsStatus(domain: OpsStatusDomain, value: string | null | undefined): OpsStatusEntry {
+export function opsStatus(domain: OpsAnyStatusDomain, value: string | null | undefined): OpsStatusEntry {
   return opsStatusRegistry.get(domain, value);
 }
 

@@ -164,13 +164,23 @@ function SourceNotes({ meta }: { meta?: OpsMeta | null }) {
   </>;
 }
 
+/**
+ * Prometheus가 불가여도 컨테이너 목록(Docker socket 메타데이터)은 따로 올 수 있다. 그때는 목록과 메타데이터만
+ * 보이고 지표는 "최근 표본 없음"으로 둔다 — 불가한 원천의 수치를 현재 값처럼 보이지 않는다.
+ */
+function containersFor(data: OpsResources, metricsEnabled: boolean): OpsResources["containers"] {
+  if (metricsEnabled) return data.containers;
+  if (!data.containers?.length) return null;
+  return data.containers.map((item) => ({ ...item, sampled: false }));
+}
+
 function HostGroup({ data, enabled }: { data: OpsResources; enabled: boolean }) {
   const hosts = enabled ? data.hosts : null;
   return <>
     <div className={grid}>
       {hosts?.length ? hosts.map((host) => <Host key={host.host} host={host} />) : <p>호스트 확인 불가</p>}
     </div>
-    <Containers containers={enabled ? data.containers : null} />
+    <Containers containers={containersFor(data, enabled)} />
   </>;
 }
 

@@ -13,6 +13,7 @@ import type { OpsActionResolve } from "./ops-action-resolve.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { useOpsActionStateStore } from "./ops-action-state.js";
 import { KstTime } from "./ops-time.js";
+import { redactText } from "./ops-redaction.js";
 import type { OpsTone } from "./ops-status.js";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
@@ -261,13 +262,34 @@ export type OpsScreenStateProps = {
   onRetry?: () => void;
 };
 
+/** 오류 자리의 추가 표현(선택). 둘 다 React text로만 그린다. */
+export type OpsScreenFallbackDetailProps = {
+  /** 오류 제목(예: "작업 목록을 불러오지 못했습니다"). 있으면 `error`는 그 아래 본문이 된다. */
+  title?: string | null;
+  /**
+   * 긴 상세(서버 사유·요청 ID 등 여러 줄). 접힌 "자세히" 안에 줄바꿈을 보존해 그린다. 앱이 이미 가린 값만 넘긴다 —
+   * 그래도 비밀처럼 보이는 조각은 `redactText`로 한 번 더 가린다.
+   */
+  detail?: string | null;
+};
+
 /** 스냅샷이 없을 때의 자리. 로딩 중에는 가짜 값을 보이지 않는다(UX-G5.6). */
-export function OpsScreenFallback({ loading, error, onRetry, slot }: OpsScreenStateProps & { slot: string }) {
+export function OpsScreenFallback({ loading, error, onRetry, slot, title, detail }: OpsScreenStateProps & OpsScreenFallbackDetailProps & { slot: string }) {
   if (error) {
+    const extra = detail ? redactText(detail) : "";
     return (
-      <div role="alert" data-slot={`${slot}-error`} className="flex flex-wrap items-center gap-2 rounded-lg border border-kt-border p-4 text-sm">
-        <span className="text-destructive">{error}</span>
-        {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>다시 시도</Button>}
+      <div role="alert" data-slot={`${slot}-error`} className="grid gap-2 rounded-lg border border-kt-border p-4 text-sm">
+        {title && <p data-slot={`${slot}-error-title`} className="font-medium text-destructive [overflow-wrap:anywhere]">{title}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", title ? "text-foreground" : "text-destructive")}>{error}</span>
+          {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>다시 시도</Button>}
+        </div>
+        {extra && (
+          <details data-slot={`${slot}-error-detail`} className="min-w-0">
+            <summary className="cursor-pointer text-xs text-muted-foreground">자세히</summary>
+            <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{extra}</pre>
+          </details>
+        )}
       </div>
     );
   }
@@ -341,19 +363,33 @@ export const OPS_TONE_FILL: Readonly<Record<OpsTone, string>> = {
 };
 
 /** 비율 막대(0~1). 값이 없으면 `—`. 텍스트 값을 함께 보인다(색 단독 의미 금지). */
-export function OpsMeter({ ratio, label, text, tone = "info", slot = "ops-meter" }: {
+/** 막대 폭. `sm`(기본 64px)·`md`(96px)·`lg`(160px)·`fill`(남은 폭 전부 — 표 칸·카드 폭에 맞출 때). */
+export type OpsMeterWidth = "sm" | "md" | "lg" | "fill";
+
+const OPS_METER_BAR_WIDTH: Readonly<Record<OpsMeterWidth, string>> = {
+  sm: "w-16 shrink-0",
+  md: "w-24 shrink-0",
+  lg: "w-40 shrink-0",
+  fill: "min-w-12 flex-1",
+};
+
+export function OpsMeter({ ratio, label, text, tone = "info", slot = "ops-meter", width = "sm", className }: {
   ratio: number | null | undefined;
   label: string;
   text: React.ReactNode;
   tone?: OpsTone;
   slot?: string;
+  /** 막대 폭. 기본 `sm`(기존 64px). */
+  width?: OpsMeterWidth;
+  /** 바깥 칸 class(예: `w-full`). */
+  className?: string;
 }) {
-  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return <span data-slot={slot} data-empty="">—</span>;
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return <span data-slot={slot} data-empty="" className={className}>—</span>;
   const clamped = Math.min(1, Math.max(0, ratio));
   return (
-    <span data-slot={slot} className="inline-flex min-w-28 items-center gap-2">
+    <span data-slot={slot} data-width={width} className={cn("inline-flex min-w-28 items-center gap-2", width === "fill" && "w-full", className)}>
       <meter aria-label={label} min={0} max={1} value={clamped} className="sr-only" />
-      <span aria-hidden="true" className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-muted">
+      <span aria-hidden="true" className={cn("h-1.5 overflow-hidden rounded-full bg-muted", OPS_METER_BAR_WIDTH[width] ?? OPS_METER_BAR_WIDTH.sm)}>
         <span className={cn("block h-full rounded-full", OPS_TONE_FILL[tone])} style={{ width: `${clamped * 100}%` }} />
       </span>
       <span className="text-xs tabular-nums">{text}</span>
@@ -367,17 +403,31 @@ export function formatRatio(ratio: number | null | undefined, digits = 1): strin
   return `${(ratio * 100).toFixed(digits)}%`;
 }
 
-/** 바이트 → `2.1 GB`(10진). 없으면 `—`. */
-export function formatBytes(bytes: number | null | undefined): string {
+/** `formatBytes` 선택. `base: 1024`는 2진(KiB·MiB — Docker 메모리 한도·디스크 용량처럼 2진으로 잡힌 값). */
+export type FormatBytesOptions = { base?: 1000 | 1024; digits?: number };
+
+const SI_BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
+const IEC_BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
+
+/**
+ * 바이트 → `2.1 GB`(기본 10진) 또는 `{ base: 1024 }`면 `2.0 GiB`. 가장 큰 단위에서 1000을 넘으면 천 단위 쉼표를
+ * 넣는다(`1,234.5 PB`). 없으면 `—`.
+ */
+export function formatBytes(bytes: number | null | undefined, options: FormatBytesOptions = {}): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const base = options.base === 1024 ? 1024 : 1000;
+  const units = base === 1024 ? IEC_BYTE_UNITS : SI_BYTE_UNITS;
+  const digits = Math.min(3, Math.max(0, Math.trunc(options.digits ?? 1)));
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
+  while (value >= base && unit < units.length - 1) {
+    value /= base;
     unit += 1;
   }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+  const text = unit === 0
+    ? Math.trunc(value).toLocaleString("en-US")
+    : value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${text} ${units[unit]}`;
 }
 
 /** 정수 표기(천 단위 쉼표). 없으면 `—`. */
