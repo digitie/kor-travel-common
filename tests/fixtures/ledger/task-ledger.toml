@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# workflows-selftest의 task-ledger-check 입력.
+version = 1
+
+[ledger]
+active = "tests/fixtures/ledger/tasks.md"
+done = "tests/fixtures/ledger/tasks-done.md"
+watched = ["tests/fixtures/ledger/acceptance.md"]
+archive_dir = "tests/fixtures/ledger/archive"

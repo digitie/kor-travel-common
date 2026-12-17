@@ -11,10 +11,17 @@
 | `check_spdx.py` | 소스 선두 SPDX·저작권·Origin/Modified/Derived-From을 PROVENANCE와 대조. 전체 범위·제외·exit code는 [licensing §5.2](../docs/standards/licensing.md#52-검사-범위와-출처-대조) | `python3 -B -X utf8 tools/check_spdx.py` (`--root`로 fixture 지정) |
 | `scan_secrets.py` | 자격증명 값 패턴, 파일·행·규칙 ID만 출력. 스냅샷·예외·exit code는 [CI §8.1](../docs/standards/ci-deploy.md#81-검사-범위와-실패-처리) | `python3 -B -X utf8 tools/scan_secrets.py --all` (`--staged`/`--base <commit>`) |
 | `check_prod_redaction.py` | 같은 입력 선택기로 전체 또는 `--scope` 범위의 사설 주소·내부 호스트·운영 서비스 형식 검사 | `python3 -B -X utf8 tools/check_prod_redaction.py --all [--scope docs/]` |
+| `fragments.py` | 소비 저장소의 journal·CHANGELOG 조각 형식, PR diff 규칙(직접 편집·조각 수정·접기 내용 대조), 머지 순서 접기. 저장소별 규칙은 `docs/fragments.toml`([템플릿](../templates/fragments)) | `python3 -B -X utf8 tools/fragments.py --root <repo> {status,check,print,policy,apply}` |
+| `check_vendored_copies.py` | 소비자의 common 모듈 바이트 동일 사본을 매니페스트 SHA-256·고정 common 커밋·런타임 상수와 대조. 내용은 출력하지 않는다 | `python3 -B -X utf8 tools/check_vendored_copies.py --root <repo> --common-root <common checkout>` |
+| `task_ledger.py` | 소비자 task 원장의 malformed 체크박스·활성 마커, 조용한 삭제(완료 원장 이관·감시 원장 근거), fence를 넘지 않는 절 archive 분리 | `python3 -B -X utf8 tools/task_ledger.py --root <repo> {lint,deletions,report,archive}` |
+| `alembic_lint.py` | alembic revision 선언·폭·체인·head와 소스의 alembic 파일 경로 리터럴 | `python3 -B -X utf8 tools/alembic_lint.py --root <repo> [--config alembic-lint.toml]` |
+| `check_journal_update.py` | 소스·시험 변경에 journal 조각이 함께 있는지(pre-commit `--staged`, PR `--base`) | `python3 -B -X utf8 tools/check_journal_update.py --root <repo> --staged` |
 | `check_aliases.py` | `packages/tokens/aliases`의 `--kt-*` 참조·Tailwind namespace·shadcn 중복·root/dark 완전성·재귀 import와 package/symlink 경계를 검사 | `python3 -B -X utf8 tools/check_aliases.py packages/tokens/aliases` |
 | `kt_contrast.py` | canonical `tokens.css`와 순서가 있는 오버라이드의 TK-8 대비 쌍(OKLCH·hex·`var()`·sRGB alpha 합성)을 light/dark로 계산하고 baseline `until`·신규 미달을 판정. `--read-surface muted`로 앱별 추가 읽기 표면을 선언 | `python3 -B -X utf8 tools/kt_contrast.py packages/tokens/tokens.css [override.css ...] [--read-surface muted] [--baseline contrast-baseline.json --fail-new]` |
 | `ux_lint.py` | 앱 소스의 UX 금지 규칙 P1~P8(대비 P4a/P4b 포함)을 전체 report하고 `--base` 추가 행·baseline 건수·만료를 판정. `--root`가 지정한 저장소의 Git 기준으로 diff를 계산하며 `--token-files`로 토큰 CSS allowlist를 지정 | `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline ux-baseline.json [--base <sha>] [--token-files tokens.css,brand.css]` |
 | `consumer_smoke.py` | `consumers.pins.json`의 소비자 checkout 저장소·40자 SHA·GPL 승인과 후보 npm tarball의 common artifact Release URL·SHA256·GPL metadata·정본 `LICENSE`·`NOTICE`·`THIRD_PARTY_NOTICES.md`·안전한 regular-file archive 구조를 검증. checkout·고정 Node/npm·`npm ci`·type-check·Next webpack/Turbopack 빌드는 workflow가 수행 | `python3 -B -X utf8 tools/consumer_smoke.py --pins consumers.pins.json --role map-tokens --asset candidate.tgz --asset-sha256 <sha256> --asset-url <release-url>` |
+
+소비 저장소용 도구의 재사용 workflow와 채택 절차는 [저장소 공용 도구](../docs/runbooks/repo-tooling.md)가 정본이다.
 
 `validate_document_links.py`·`validate_plan.py`는 canview 저장소의 동명 도구를 kor-travel-common 경로에 맞게 적응한 것이다. 검사 규칙은 [tasks-rule](../docs/tasks-rule.md)과 [documentation maintenance](../docs/runbooks/documentation-maintenance.md)가 정본이며, 도구가 통과했다는 사실은 제품 gate 통과를 뜻하지 않는다.
 

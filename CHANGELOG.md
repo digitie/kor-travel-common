@@ -1,3 +1,8 @@
+## Unreleased
+
+- 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
+- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
+
 ## UI · tokens · toast 1.5.0 후보
 
 - `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.
