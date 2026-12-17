@@ -1,3 +1,11 @@
+## Python Unreleased
+
+- provider·외부 HTTP 실패 판정(`provider_errors`): Map·PinVi·Concierge가 따로 두던 일시 오류·일일 한도·원천 형식 변경 판정을 앱이 provider 목록을 주입하는 정책 하나로 합친다. DB 오류는 `pg_verdict`가 SQLSTATE로 판정한다. 표준 라이브러리만으로 import된다(httpx는 있으면 쓴다).
+- `dagster_retry.fail_fast_on_terminal`·`terminal_failure`: 한도 소진·형식 변경을 `Failure(allow_retries=False)`로 바꿔 asset 재시도 정책을 건너뛴다.
+- 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
+- `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
+- [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

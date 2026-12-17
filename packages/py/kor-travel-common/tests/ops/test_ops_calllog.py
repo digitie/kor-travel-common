@@ -404,3 +404,36 @@ class _ChunkBody(httpx.SyncByteStream):
     def __iter__(self):
         yield b"ab"
         yield b"cd"
+
+
+def test_host_target_picks_most_specific_suffix_and_falls_back() -> None:
+    from kortravelcommon.ops.calllog import host_target
+
+    resolve = host_target({"googleapis.com": "google", "youtube.googleapis.com": "youtube",
+                           "geo.internal": "kor-travel-geo"})
+    sink = ListSink()
+    client = httpx.Client(transport=CallLogTransport(
+        httpx.MockTransport(_handler), target=resolve, sink=sink))
+    client.get("https://www.youtube.googleapis.com/v3/x?key=SECRET")
+    client.get("https://maps.googleapis.com/x")
+    client.get("http://GEO.internal:12501/v2/reverse")
+    client.get("https://other.example/x")
+    assert [r["target"] for r in sink.records] == [
+        "youtube", "google", "kor-travel-geo", "other.example"]
+    assert host_target({}, fallback=lambda host: "external")(
+        httpx.Request("GET", "https://a.test")) == "external"
+
+
+async def test_callable_target_failure_records_unknown() -> None:
+    sink = ListSink()
+
+    def broken(request: httpx.Request) -> str:
+        raise RuntimeError("target bug")
+
+    client = instrument(httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+                        target=broken, sink=sink)
+    await client.get("https://apis.test/ok")
+    transport = AsyncCallLogTransport(httpx.MockTransport(_handler), target=lambda r: "", sink=sink)
+    async with httpx.AsyncClient(transport=transport) as wrapped:
+        await wrapped.get("https://apis.test/ok")
+    assert [r["target"] for r in sink.records] == ["unknown", "unknown"]
