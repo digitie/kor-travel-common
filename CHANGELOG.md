@@ -4,6 +4,20 @@
 - Python `ops.outbox`: 범용 메시지 outbox(적재·채널·수신자 전송 한도·공정성·건별 lease·멈춤 때 예약 반환·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
 - UI `backup-restore`·`backup-restore-model`: DB 백업 이력 표(신선도 경고), 복원 계획 보기, 복원 hot-swap 대화(사유·정확 문구, 실행 중 닫기 잠금, 2초 진행 조회, 조회 실패 시 "확인 불가")와 단계 목록을 추가한다. Python `db_backup`·`db_restore_swap` JSON과 같은 형식이다. [설계 §8](docs/architecture/backup-restore.md#8-관리-ui-계약). 기존 export는 바뀌지 않는다.
 
+### Python · UI — 운영 가림 규칙 보강
+
+- `redaction.json`에 PinVi·Geo가 따로 두던 규칙과 리뷰에서 찾은 누출 꼴을 옮겼다.
+  - `(Proxy-)Authorization:` 값 전체(알려진 스킴 단어 `Bearer`·`Digest`·`NTLM`·`Negotiate`·`AWS4-HMAC-SHA256`·`ApiKey`·`SharedKey` 등은 남기고 자격 증명은 줄 끝 또는 닫는 따옴표까지). `missing`·`required`·`invalid` 같은 상태 단어와 `null`·객체는 그대로 둔다. 스킴 값의 따옴표·전각 공백(`Bearer 'x'`·`Bearer\u2003x`)·`Basic:`도 가린다.
+  - `(Set-)Cookie:` 값 전체, 이름이 `session`·`sessionid`·`session_id`·`sessid`·`.sid`로 끝나는 쿠키·할당(`ASP.NET_SessionId`·`connect.sid`·`laravel_session`·`"jsessionid":"…"`), 경로·query 덩어리 안의 `;sid=`·`;key=`(맨 텍스트 `a=1;key=nightly`는 제외).
+  - Telegram bot token은 실제 모양만(8~10자리 id + 35자, 맨 꼴은 `AA`로 시작하거나 `bot` 접두, `%3A`·`%253A` 포함).
+  - OAuth `state`: `callback`·`redirect`·`oauth`·`authorize` 경로의 query·fragment, fragment의 `state`, `&amp;state=`.
+  - query 이름 정확 일치에 `sig`·`licensekey`·`clientkey`·`consumerkey`·`subscriptionkey`·`masterkey`·`signingkey`·`encryptionkey`를 더했다. 이름은 영숫자만 비교한다(`key%20`·`key[]`).
+  - `secret_assignment`: escape된 JSON(`{\"password\": \"x\"}`), `passphrase`·`crtfckey`·`confmkey`·`subscription-key`·`license-key`·`client-key`.
+- scheme 없는 맨 query(`?key=…`·`a?key=…`)와 `what?/v1/x?key=…`, 비밀이 아닌 매개변수 값 안의 중첩 query(`next=https://y/q?key=…`·`a=1?key=…`, 깊이 8 넘으면 값 전체)와 `;` 구분 매개변수(`a=1;code=…`), URL 밖·HTML/JSON escape 구분자 뒤 매개변수(`q=a b&key=…`·`&amp;code=`·`\u0026key=`)를 가린다. 맨 query는 이름 규칙만 쓴다.
+- 상대 URL 값은 `)]}`에서 끊지 않는다(꼬리 누출 방지). 이미 가린 `[REDACTED]`는 다시 가리지 않는다.
+- 이름 끝말 규칙(`*key`)은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 보호한다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다(UI에는 없다).
+- 가림 출력이 넓어진다. Python과 UI(`redactText`)는 같은 규칙으로 함께 올려야 한다. 가림 결과 문자열을 시험으로 고정한 앱은 기대값을 갱신한다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.
