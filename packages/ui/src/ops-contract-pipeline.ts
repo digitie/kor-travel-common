@@ -83,7 +83,7 @@ export type OpsRunStatus =
   | "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 export type OpsStepStatus = "PENDING" | "RUNNING" | "RETRYING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
 export type OpsScheduleStatus = "RUNNING" | "STOPPED";
-export type OpsFreshnessState = "fresh" | "due" | "stale" | "failing" | "unknown";
+export type OpsFreshnessState = "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 export type OpsAlertState = "open" | "acked" | "muted" | "resolved";
 /** §2.3 `delivery` domain(+ §8 전달 기록 값 `pending`). */
 export type OpsDeliveryStatus = "sent" | "failed" | "suppressed" | "disabled" | "pending";

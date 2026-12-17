@@ -1,0 +1,347 @@
+# DB 백업·복원 hot-swap 공용 엔진과 관리 UI
+
+- 정본 지위: 설계 정본(초안). 구현 task: 공용화 B7. 마지막 갱신: 2026-12-17.
+- 근거(조사 기준 origin/main): Map `b4489a1d7`(`scripts/docker-backup.sh`, `src/kortravelmap/infra/backup.py`, `routers/admin_backups.py`, `docs/archive/backup-restore-pre-300.md`), PinVi `d64c3fe1`(`scripts/backup-db.sh`, `scripts/restore-hotswap.sh`, `scripts/trusted-hotswap-entrypoint.py`, `services/backup_service.py`, `RestoreHotswapDialog.tsx`), Geo `fa8f1e7b`(`infra/backup.py`, `infra/hotswap.py`, `infra/restore_drill.py`, `infra/backup_janitor.py`, ADR-030·036), Manager `917126a6`(`services/standalone_backup.py`, `services/offbox_backup_sync.py`, `BackupHistoryPanel.tsx`).
+- 코드: `kortravelcommon.db_backup`, `kortravelcommon.db_restore_swap`(추가 extra 없음). 실제 PostgreSQL 18 왕복 시험은 CI `db-backup-postgres` job.
+- 리뷰: 설계 적대 리뷰 2인(PostgreSQL 정확성·데이터 안전 / 구조·보안·채택성)의 finding을 반영한 판이다. 반영 목록은 §11.
+
+이 문서는 네 저장소가 따로 구현한 DB 백업·검증·보존 정리·복원 교체를 Common의 공용 엔진(Python)과 관리 UI(React)로 모으는 설계다. 호스트 조율(어느 컨테이너에서 도구를 실행하는지, cron, off-box 전송, writer 컨테이너 정지, 운영자 인증·감사)은 Manager에 남긴다.
+
+## 1. 현재 상태와 문제
+
+| 항목 | Map | PinVi | Geo | Manager |
+|---|---|---|---|---|
+| 단위 | DB 2개(앱·Dagster) + RustFS tar + 증거 JSONL | `app` 스키마 하나 | DB 하나 | 역할별 DB 하나(공용 instance 7개) |
+| pg_dump | custom, 압축 기본 | custom `--schema=app` | directory `-j4` + tar.zst | custom `--compress=6`, `docker exec` |
+| manifest | `meta/manifest.json` + `SHA256SUMS` | key=value `.m05-manifest` + `.sha256` + 0600 catalog | `manifest.json` + `checksums.sha256`(tar 안) + DB `ops.artifacts` | `<role>-<unix>.manifest`(JSON) + `.sha256` |
+| 검증 | sha256 수동 | sha256 + `pg_restore --list` 해시 | quick(sha) / deep(압축 해제) / drill | plan(sha·인스턴스) / rehearsal(scratch DB 복원) |
+| 보존 정리 | 없음(Manager cron) | 문서만 있고 코드 없음 | janitor(TTL·`keep_min`·pinned·대량 소실 보호) | `gc --keep`(같은 instance만) |
+| 복원 교체 | 막혀 있음(410). 옛 절차는 DB rename | 스키마 rename + write fence + forensic latch(root 전용 진입점) | DB rename + 자동 되돌림(같은 cluster, 공용 instance에서는 막힘) | 없음 |
+| UI | 목록·상세(복원 없음) | 목록 + 정확 파일명 입력 복원 대화 | 4단계 마법사 + hot-swap 탭 + SSE 진행 | 이력 표 + 신선도 배지 |
+
+공통 문제:
+
+1. 공용 instance(`kor-travel-shared-postgres`)에서 앱 역할은 `CREATEDB`가 없다. Geo ADR-036 개정은 공용 instance 복원을 Manager `ktdctl`로 넘겼지만 Manager에는 파괴적 복원이 없다. Map은 복원 경로 자체가 없다.
+2. manifest 형식이 넷이라 같은 화면·같은 검증을 쓸 수 없다. PG/PostGIS 버전은 Geo만, locale은 아무도 기록하지 않는다.
+3. 보존 정리를 구현한 곳(Geo·Manager)과 문서만 있는 곳(PinVi)이 갈라져 있다.
+4. DB rename 교체에서 가장 자주 빠지는 단계(DB 수준 ACL·설정·소유자 이월, Map 옛 문서)가 코드로 강제되지 않는다.
+
+## 2. 목표와 비목표
+
+목표:
+
+- DB 하나 = 백업 하나. 한 형식(PostgreSQL custom format)과 한 manifest(v1)로 백업·검증·보존 정리·복원 교체를 제공한다.
+- 복원 교체는 **staging DB 복원 → 검증 → 쓰기 정지·세션 종료 → 한 transaction 안의 이월+두 rename → 확인 → 실패 시 자동 되돌림**이다. 어떤 실패 경로에서도 `<db>` 이름의 DB가 연결을 받는 상태로 끝난다(§5.6 불변식).
+- 관리 UI는 이력 표와 복원 대화(사전 점검 → 사유·정확 문구 → 단계 진행)를 공유한다.
+- Manager가 Common에 의존하지 않고 쓸 수 있도록 엔진은 **표준 라이브러리만 쓰는 두 파일**로 둔다(`services/_common/` SHA 고정 사본 방식).
+
+실행 주체(v1):
+
+| 환경 | 파괴적 동작(복원 교체·되돌림·이전 DB 삭제·drill) 실행자 | 앱 관리 UI |
+|---|---|---|
+| 공용 instance | **Manager만**(`ktdctl`·Manager UI, Manager 운영자 인증, Manager 감사 기록). 엔진은 superuser(`docker exec --user postgres`, unix socket)로 돈다 | 이력 표 + 읽기 전용 계획 |
+| 앱이 소유한 독립 instance(개발·Geo standalone) | 그 instance의 superuser로 실행하는 앱 도구(`LocalPgTools`) | 이력 표 + 복원 대화 |
+
+앱이 공용 instance의 교체를 요청하는 경로(요청 → 운영자 승인 대기열)는 v1에 없다. 필요해지면 별도 설계로 정한다. 앱 컨테이너는 백업 root를 읽기 전용으로 mount하거나 mount하지 않는다.
+
+비목표(v1):
+
+- 스키마 단위 교체(PinVi `app_restore_<id>` → `app`). PinVi의 write fence·forensic latch·trusted root entrypoint는 그대로 둔다. PinVi는 manifest·검증·보존 정리·UI만 채택한다. 이 설계는 PinVi 코드를 복사하지 않는다(AGENTS §6.8). 스키마 교체의 공용화는 별도 task로 남긴다.
+- directory format·부분 복원(Geo `allow_partial`). manifest의 `dump.format`은 확장 지점으로 둔다.
+- 객체 저장소(RustFS)·JSONL 같은 앱 부가 파일의 형식과 복원. 같은 artifact 디렉터리에 둘 수 있고 `SHA256SUMS`가 덮는다.
+- off-box 전송(rsync)과 cron. Manager 소유다. 엔진은 `SHA256SUMS`로 원격 검증이 가능한 형태만 보장한다.
+- 클러스터 전체(`pg_dumpall`), PITR·WAL 보관, 논리 복제 slot·subscription의 재개.
+
+## 3. 배치
+
+| 계층 | 위치 | 의존 |
+|---|---|---|
+| 엔진: manifest·백업·검증·보존 정리 | `kortravelcommon/db_backup.py` | 표준 라이브러리만 |
+| 엔진: 복원 교체 계획·실행·되돌림·latch 해소 | `kortravelcommon/db_restore_swap.py` | 표준 라이브러리 + `from .db_backup import …`(상대 import 하나) |
+| 도구 실행 어댑터 | `PgTools` protocol(§3.1). 기본 구현 `LocalPgTools`(로컬 subprocess) | Manager는 `docker exec` 구현을 자기 저장소에 둔다 |
+| hook | `RestoreHooks` protocol(§5.4) | 앱·Manager가 구현(Manager는 `docker exec <svc> <cmd>` 명령) |
+| 관리 UI | `@kor-travel/ui/backup-restore`, `@kor-travel/ui/backup-restore-model` | ui·tokens |
+| 호스트 조율 | Manager | 엔진 사본 |
+
+- 두 파일은 `kortravelcommon`의 다른 모듈을 import하지 않는다. 같은 디렉터리 상대 import만 허용하므로 Manager `_common/`에 같은 bytes로 두어도 동작한다. `fcntl`은 함수 안에서 import해 Windows에서도 모듈을 읽을 수 있다. 시험이 import 목록을 검사한다.
+- 엔진은 DB 드라이버를 쓰지 않는다. SQL은 `PgTools.sql()`로 실행한다. Manager는 지금처럼 컨테이너 안 unix socket·trust로 실행해 비밀번호를 다루지 않는다. `LocalPgTools`는 `PGPASSFILE`·`PGSERVICEFILE`만 받고 `PGPASSWORD`·argv 비밀번호를 거부한다.
+
+### 3.1 `PgTools` protocol
+
+| 메서드 | 의미 |
+|---|---|
+| `dump_to(database, host_path, *, compression, no_owner)` | `pg_dump --format=custom` 결과를 호스트 경로에 쓴다. stdout을 받아 쓰므로 컨테이너 안 임시 파일이 없다 |
+| `list_toc(host_path)` | `pg_restore --list` 출력(덤프를 stdin으로 준다) |
+| `restore_from(host_path, database, *, jobs, application_name)` | `pg_restore --exit-on-error --jobs N`. 도구가 파일을 직접 읽어야 하므로 경로 대응(`container_path`)을 어댑터가 맡는다. 컨테이너로 복사하면 `restore_copy_bytes()`가 그 크기를 돌려주고 공간 점검에 더한다. stdin으로 흘리는 어댑터는 `jobs`를 1로 낮춘다 |
+| `sql(database, script, *, variables, single_transaction, application_name)` | `psql -X --no-psqlrc -v ON_ERROR_STOP=1 [--single-transaction]` 한 번 호출. 값은 `-v`와 `:'x'`·`:"x"`로만 넣는다. 출력은 `-At` 구분자 행 |
+| `session(database, *, application_name)` | 실행 동안 열어 두는 `psql` 세션(advisory 잠금 보유, §7.2). `query(script)`만 있다 |
+| `free_bytes(kind)` | `backup`·`data`·`wal`(`pg_wal`, 따로 없으면 `data`와 같음)의 남은 bytes, 모르면 None |
+| `tool_majors()` | `pg_dump`·`pg_restore`·`psql` major |
+
+`application_name`(`ktdb:<run_id>`)은 연결 문자열(`--dbname "dbname=… application_name=…"`)로 넘긴다. 그래서 기본 구현 `LocalPgTools(argv_prefix=["docker", "exec", "-i", "--user", "postgres", "<컨테이너>"])`처럼 argv 접두사로 감싸도 실행 표시가 유지된다. Manager는 `container_path`·`restore_copy_bytes`·`free_bytes`만 하위 클래스로 바꾸면 된다. 권한은 `ArtifactModes`(기본 0700/0600/0600, Manager 공유 그룹은 0o2770/0o640/0o660)로 준다.
+
+## 4. 백업 artifact와 manifest v1
+
+### 4.1 배치와 신뢰
+
+    <root>/<role>/<backup_id>/
+      db.dump          pg_dump --format=custom
+      manifest.json    §4.2
+      SHA256SUMS       db.dump·manifest.json·앱 부가 파일 (sha256sum -c 호환, 자기 자신 제외)
+
+- `role`은 소문자 식별자(`^[a-z][a-z0-9_]{0,62}$`)다. 앱 하나에 DB가 둘이면 역할도 둘(예 Map `map_app`·`map_dagster`)이다.
+- `backup_id`는 `YYYYMMDDTHHMMSSZ-<8 hex>`다.
+- 쓰기는 `<root>/<role>/.<backup_id>.partial/`에서 하고 모든 파일의 fsync 뒤 디렉터리 rename으로 공개한다. 파일 0600, 디렉터리 0700이 기본이다.
+- **신뢰 검사**(`UNTRUSTED_ARTIFACT`): `SHA256SUMS`는 같은 디렉터리에 있으므로 작성자를 증명하지 않는다. 덤프는 superuser로 복원되므로 실행자가 설정한 `TrustPolicy(trusted_uids, trusted_gid)`로 `<root>`, 역할 디렉터리, artifact 디렉터리와 그 안 파일을 확인한다: 소유자 ∈ `trusted_uids`, other 쓰기 없음, symlink 없음, 파일은 group 쓰기 없음, 디렉터리의 group 쓰기는 group이 `trusted_gid`일 때만 허용. Manager의 공유 그룹 배치(`KTDM_BACKUP_SHARED_GROUP`: setgid 0o2770 디렉터리, backend·cron uid가 만든 0640 파일)는 두 uid와 그 group을 신뢰 목록에 넣어 통과한다. 그 group에는 앱 uid를 넣지 않는다. 이 검사는 계획·복원·drill에서만 blocking이고, 다른 uid로 읽는 앱의 `quick`·`toc` 검증에서는 `trusted` 속성으로만 보고한다.
+- 남는 위험(수용): 신뢰 검사는 파일 변조를 막지만 앱 역할이 백업 전에 자기 DB에 넣은 객체(함수 인덱스 식 등)까지 막지는 않는다. PostgreSQL은 인덱스 생성·`ANALYZE`의 식을 테이블 소유자 권한(보안 제한 동작)으로 실행하므로 superuser 권한으로 실행되지 않는다. 이벤트 트리거는 superuser만 만들 수 있어 앱 역할 소유 덤프에 들어가지 않는다.
+
+### 4.2 manifest.json
+
+    {
+      "kind": "kor-travel-db-backup",
+      "schema_version": 1,
+      "backup_id": "20261217T030000Z-1a2b3c4d",
+      "role": "map_app",
+      "created_at": "2026-12-17T03:00:00Z",
+      "duration_ms": 81234,
+      "database": {
+        "name": "kor_travel_map", "oid": 16384, "owner": "kor_travel_map",
+        "server_version": "18.1", "server_version_num": 180001, "postgis_version": "3.6.1",
+        "size_bytes": 123456789, "encoding": "UTF8",
+        "locale_provider": "libc", "collate": "C.UTF-8", "ctype": "C.UTF-8",
+        "locale": null, "icu_rules": null, "tablespace": "pg_default"
+      },
+      "source": {"instance": "shared-postgres", "system_identifier": "7412…"},
+      "schema_revision": "476_ops_failure_signatures",
+      "dump": {
+        "format": "custom", "compression": "zstd:3", "filename": "db.dump",
+        "size_bytes": 23456789, "sha256": "…", "toc_sha256": "…", "toc_entries": 1234,
+        "owners": ["kor_travel_map", "postgres"],
+        "pg_dump_major": 18, "pg_restore_major": 18, "no_owner": false
+      },
+      "retention": "default",
+      "labels": {}
+    }
+
+- `schema_revision`은 앱이 준 값(alembic head 등)이고 없으면 `null`이다. 엔진은 비교만 한다.
+- `toc_sha256`은 `pg_restore --list`의 항목 줄을 정규화한 필드(dumpId·종류·스키마·이름·소유자)만 이어 붙인 sha256이다. 머리말 주석과 tableoid·oid는 뺀다. `pg_restore_major`가 현재 도구와 다르면 비교하지 않고 경고(`TOC_TOOL_CHANGED`)만 낸다 — PG 업그레이드 직후 복원이 막히지 않게 한다.
+- `owners`는 TOC 항목 소유자 집합이다. 복원 전 역할 존재 확인(§5.2)에 쓴다.
+- `compression`은 실제 쓴 값이다. 기본 `zstd:3`, 도구가 zstd 없이 빌드됐으면 `gzip:6`으로 다시 시도하고 그 값을 남긴다.
+- `retention`은 `default`·`scheduled`·`pinned`. `pinned`는 보존 정리 대상이 아니다.
+- `labels`는 앱 정의 문자열 사전이다(키 `^[a-z][a-z0-9_.-]{0,63}$`, 값 200자 이하, 32개 이하). 비밀값을 넣지 않는다.
+- `schema_version != 1`이거나 필수 키가 없으면 `unreadable`이다. v1 안에서 모르는 키는 무시한다(사본을 고정한 Manager와 새 앱 사이의 버전 차이로 artifact가 읽히지 않게 되는 것을 막는다). 호환되지 않는 변경만 `schema_version`을 올린다. 목록은 실패하지 않고 그 artifact를 `unreadable`로 보인다.
+
+### 4.3 백업 절차(`create_backup`)
+
+1. 이름·경로 검증, 역할 잠금(§7.2) 획득, 도구 major ≥ 서버 major 확인(`CLIENT_TOO_OLD`).
+2. 공간 사전 점검(§4.5). 부족하면 아무것도 만들지 않고 `INSUFFICIENT_SPACE`.
+3. 원본 식별(`system_identifier`·DB OID·버전·크기·소유자·locale·PostGIS)을 읽는다.
+4. `dump_to`로 `.partial/db.dump`를 쓴다. 기본은 소유자·ACL을 보존한다(`--no-owner` 없음). 끄면 manifest `no_owner=true`이고 그 artifact는 교체 복원에 쓸 수 없다(`NO_OWNER_DUMP`, blocking).
+5. 원본 식별을 다시 읽어 다르면 실패(`SOURCE_CHANGED`).
+6. `list_toc`로 `toc_sha256`·`toc_entries`·`owners`를 계산한다. 실패하면 덤프가 깨진 것이다.
+7. sha256, manifest, `SHA256SUMS` 작성, fsync, rename 공개.
+
+### 4.4 검증(`verify_backup`)
+
+| 수준 | 내용 | 쓰기 |
+|---|---|---|
+| `quick` | 신뢰 속성, manifest 형식, `SHA256SUMS` 전체, `dump.size_bytes`·`dump.sha256` 대조 | 없음 |
+| `toc` | quick + `toc_sha256` 재계산 대조 | 없음 |
+| `drill` | toc + scratch DB(`<db>__drill_<run8>`) 복원 → `validate` hook → **항상 삭제** | scratch DB 하나 |
+
+결과는 `VerifyResult(ok, level, findings[])`이고 예외를 던지지 않는다. finding은 `code`·`blocking`·`message`(가린 한 줄)다. drill은 복원 교체와 같은 인스턴스 잠금·공간 점검(§4.5)을 쓴다.
+
+### 4.5 공간 사전 점검
+
+엔진은 공간을 직접 재지 않고 `PgTools.free_bytes()`를 쓴다. 여유분 `margin = max(2 GiB, 디스크 2%)`.
+
+- 백업(`backup`): `예상 덤프 크기 × 1.3 + margin`. 예상 덤프 크기는 같은 역할·같은 instance 직전 덤프 × (현재 DB 크기 / 직전 DB 크기), 첫 백업이면 `DB 크기 × 0.5`.
+- 복원 교체·drill(`data`): `size × 1.2 + restore_copy_bytes + margin`. 교체 뒤 이전 DB가 보존 기간 동안 남아 같은 DB가 두 벌이 된다는 사실을 계획에 표시한다.
+- WAL(`wal`): `min(max_wal_size, size) + margin`. `pg_restore`는 데이터만큼 WAL을 쓴다. `pg_wal`이 가득 차면 instance 전체가 멈추므로 별도 볼륨이면 따로 확인한다. `max_wal_size`는 재활용이 될 때만 상한이다. `archive_command` 실패 중(`pg_stat_archiver.last_failed_time > last_archived_time`), 뒤처진 물리 slot, `wal_keep_size > 0`이면 필요량을 `size + wal_keep_size + margin`으로 올리고, 그래도 부족하면 `WAL_RETENTION_RISK`(blocking)다.
+- 같은 instance의 복원·drill은 인스턴스 잠금(§7.2)으로 하나씩만 돈다. 그래서 다른 역할의 복원이 같은 여유 공간을 동시에 쓰지 않는다.
+
+## 5. 복원 교체(`db_restore_swap`)
+
+### 5.1 이름
+
+| 이름 | 형식 | 비고 |
+|---|---|---|
+| 현재 DB | 실행자 설정값 | 예 `kor_travel_map` |
+| staging | `<db>__rs_<run8>` | `run8` = 실행 ID 앞 8 hex |
+| 이전 DB | `<db>__prev_<YYYYMMDDHHMMSS>` | 63 bytes를 넘으면 `<db>` 쪽을 자른다 |
+
+세 이름은 서로 달라야 하고 실행 전 staging·이전 이름이 없어야 한다. 실행 기록은 이름과 함께 **OID**를 남기고 이후 삭제·되돌림은 OID로 대상을 확인한다.
+
+### 5.2 계획(`plan_restore_swap`, 쓰기 없음)
+
+계획은 단계 목록, 정확 확인 문구 `RESTORE <db> FROM <backup_id>`, `plan_digest`, finding 목록을 돌려준다. `plan_digest`은 (덤프 sha256, 현재 DB OID, staging·이전 이름, 엔진 버전)의 sha256이고 실행은 같은 token과 문구를 받아야 한다 — 운영자가 본 계획과 다른 대상이 실행되지 않는다.
+
+blocking finding:
+
+| 코드 | 조건 |
+|---|---|
+| `UNTRUSTED_ARTIFACT`·`MANIFEST_INVALID`·`CHECKSUM_MISMATCH`·`TOC_MISMATCH` | §4.1 신뢰 검사, §4.4 `toc` 실패 |
+| `NO_OWNER_DUMP`·`ROLE_MISMATCH` | 소유자 없는 덤프, manifest `role`이 대상과 다름 |
+| `INSUFFICIENT_PRIVILEGE` | 실행 역할이 superuser가 아님(소유자 이월·역할별 DB 설정·ACL 재부여·superuser 세션 종료·PostGIS 같은 비신뢰 확장 생성에 필요) |
+| `ROLE_MISSING` | `dump.owners`의 역할이 대상 instance에 없음. ACL grantee는 TOC에 드러나지 않으므로 없으면 `restoring`에서 실패하고 staging만 지운다 |
+| `PG_MAJOR_DOWNGRADE`·`CLIENT_TOO_OLD` | 대상 서버 major < 덤프 major, 도구 major < 서버 major |
+| `POSTGIS_MISMATCH` | PostGIS major.minor 다름(`allow_postgis_mismatch`로만 해제) |
+| `LOCALE_MISMATCH` | 현재 DB의 encoding·locale provider·collate·ctype·locale·ICU rules·tablespace가 manifest와 다름 |
+| `TARGET_MISSING`·`NAME_TAKEN`·`NAME_INVALID` | 현재 DB 없음, staging/이전 이름 있음, 63 bytes·식별자 위반 |
+| `LOGICAL_SLOTS_PRESENT`·`ACTIVE_SUBSCRIPTIONS`·`PREPARED_XACTS_PRESENT` | 현재 DB에 논리 복제 slot·subscription·준비된 transaction이 있음(이름이 아니라 OID에 묶여 교체·이전 DB 삭제를 막거나 WAL을 무한히 잡는다) |
+| `INSUFFICIENT_SPACE`·`WAL_RETENTION_RISK` | §4.5 |
+| `RUN_LATCHED`·`INSTANCE_BUSY` | 끝나지 않은 실행 기록(§5.6), 같은 instance에서 다른 복원·drill 진행 중 |
+
+non-blocking: `PG_MAJOR_UPGRADE`, `TOC_TOOL_CHANGED`, `SCHEMA_REVISION_DIFFERS`(복원 뒤 앱 migration 필요 여부를 알린다), `SOURCE_INSTANCE_DIFFERS`(역할 누락이 있으면 `ROLE_MISSING`이 따로 막는다). 덤프의 subscription은 비활성으로 복원되고 다시 켜지 않는다는 안내를 계획에 넣는다.
+
+### 5.3 실행 단계
+
+실행은 계획을 다시 계산해 blocking이 없고 `plan_digest`·문구가 같을 때만 시작한다. 각 단계 시작 전에 잠금 세션이 advisory 잠금을 여전히 쥐고 있는지(`pg_locks`) 확인하고 아니면 중단한다.
+
+| 단계(`phase`) | 내용 | 실패 시 |
+|---|---|---|
+| `preflight` | 계획 재계산, 인스턴스·역할 잠금, 실행 기록 생성 | 바뀐 것 없음 |
+| `restoring` | `CREATE DATABASE staging OWNER <소유자> TEMPLATE template0 ENCODING … LOCALE_PROVIDER … LC_COLLATE … LC_CTYPE … TABLESPACE …` + provider별 절(`builtin`은 `BUILTIN_LOCALE`, `icu`는 `ICU_LOCALE`·있으면 `ICU_RULES`, `libc`는 없음), `restore_from(jobs=N)` | staging 삭제(OID 확인) |
+| `carrying` | 현재 DB의 DB 수준 속성(§5.5)을 staging에 맞춘다 | staging 삭제 |
+| `validating` | `ANALYZE`, 기본 확인(크기 ≥ manifest의 50%, `schema_revision` hook이 있으면 덤프 값과 같음), `validate(staging)` hook | staging 삭제 |
+| `draining` | `drain()` hook(Manager: writer 컨테이너 정지) → 두 DB `ALLOW_CONNECTIONS false` → `pg_terminate_backend` 반복(최대 `drain_timeout`, 기본 30초)으로 두 DB 세션 0 확인 | 현재 DB 연결 허용, staging 삭제, `undrain()` |
+| `switching` | **`sql(single_transaction=True)` 한 번**: DB 수준 속성 재이월(drain 사이 바뀐 ACL 반영), `ALTER DATABASE <db> RENAME TO <prev>`, `ALTER DATABASE <staging> RENAME TO <db>`, `ALTER DATABASE <db> ALLOW_CONNECTIONS true` | rollback = 원상태. 연결이 끊겨 commit 여부를 모르면 OID로 `pg_database`를 다시 읽어 판정한다. 현재 DB 연결 허용, `undrain()` |
+| `verifying` | writer가 멈춘 채 기본 smoke(새 `<db>` OID = staging OID, 연결, `schema_revision` — 모두 DB만 보는 `psql` 확인)와 `smoke(db)` hook. 통과하면 `undrain()` | 교체 뒤 쓰기가 없으면 **자동 되돌림**(§5.4), 있으면 `failed_latched` |
+| `done` | 이전 DB는 `ALLOW_CONNECTIONS false`로 보존 | — |
+
+- PostgreSQL 18에서 `ALTER DATABASE … RENAME`과 `ALLOW_CONNECTIONS`는 transaction 안에서 실행된다(`SET TABLESPACE`·`CREATE`·`DROP DATABASE`만 불가). rename은 대상에 다른 세션이 있으면 실패하고, 엔진 자신은 maintenance DB(`postgres`)에 연결한다. 그래서 두 rename은 원자적이다.
+- `ALLOW_CONNECTIONS false`는 superuser를 포함해 새 연결을 막는다. 기존 세션은 옛 OID에 묶여 있으므로 종료해야 한다. `pg_signal_backend`만으로는 superuser 세션을 끝낼 수 없어 실행자는 superuser여야 한다.
+- smoke는 writer를 다시 켜기 전에 돌지만 `drain()`이 모르는 클라이언트(pooler·Dagster·cron)는 연결할 수 있다. 그래서 commit 직후와 되돌림 직전에 새 OID의 `pg_stat_database`(`tup_inserted`·`tup_updated`·`tup_deleted`)와 엔진 표시가 없는 backend(`pg_stat_activity`)를 비교한다. 통계는 읽기 전 `pg_stat_clear_snapshot()`으로 새로 읽고, 통계 반영이 늦을 수 있으므로 commit 뒤 새 DB에서 한 번이라도 본 엔진 표시 없는 세션은 쓰기로 간주한다. 변화가 있으면 자동으로 되돌리지 않고 `failed_latched`로 두고 경보한다(쓰기를 staging 쪽에 버리지 않는다). 수동 되돌림(§5.4)은 교체 뒤 쓰기를 이전 DB 쪽에 두고 떠나므로 문구와 UI가 이를 경고한다.
+- 각 단계 전후로 실행 기록(§5.6)을 갱신하고 `on_phase(PhaseEvent)` callback을 부른다.
+
+### 5.4 hook과 되돌림
+
+`RestoreHooks`는 `drain()`, `undrain()`, `validate(database)`, `smoke(database)`, `schema_revision(database)`를 가진다. 각 hook은 `HookResult(ok, code)`를 돌려주고 시간 상한을 가진다. 기본 구현은 DB만 보는 `psql` 확인이고 앱 명령은 선택이다. Manager는 앱 명령을 `drain()`으로 멈춘 컨테이너에 `docker exec`하지 않고, writer를 끈 환경 변수로 띄우는 일회성 컨테이너(`docker compose run --rm --no-deps <svc> <cmd>`, 종료 코드 0 = 통과, 시간 초과 = 실패)로 실행한다. 소비자별 hook 실행 위치는 채택 PR이 정한다. 앱 API 컨테이너가 `drain()`으로 멈추므로 진행 표시는 실행자(Manager)를 polling한다.
+
+- 자동 되돌림: `verifying` 실패이고 교체 뒤 쓰기가 없을 때(§5.3) → 두 DB 연결 차단·세션 종료 → 한 transaction에서 `<db>`→`<staging>`, `<prev>`→`<db>` rename과 `<db>` 연결 허용 → `undrain()`. 결과 `rolled_back`. 복원본은 조사용으로 `ALLOW_CONNECTIONS false`로 남긴다.
+- 되돌림 transaction이 실패하면 `<db>` 이름을 가진 DB(OID로 확인)의 연결을 허용하고 `undrain()`을 시도한 뒤 상태를 `failed_latched`로 두고 경보를 낸다. 두 DB가 모두 연결을 거부한 채 끝나지 않는다.
+- 수동 되돌림 `rollback_restore_swap(run_id, plan_digest, confirm="ROLLBACK <db> TO <prev>")`: 이전 DB가 실행 기록의 OID 그대로 남아 있을 때만 가능하다. 같은 단계(drain → 한 transaction rename → smoke → undrain)를 쓴다.
+- 이전 DB 삭제는 보존 정리(§6)의 `previous_keep`(기본 7일) 뒤, 또는 `drop_previous(run_id, confirm="DROP <prev>")`로만 한다. 이름→OID가 실행 기록과 같고, 이름이 `<db>`가 아니고, 실행 상태가 `done`·`rolled_back`일 때만 `DROP DATABASE … WITH (FORCE)`를 쓴다. `DROP DATABASE`는 transaction 안에서 실행할 수 없으므로 인스턴스 잠금을 쥔 채 삭제 직전에 OID를 다시 읽는다.
+
+### 5.5 DB 수준 속성 이월
+
+custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. `carrying`과 `switching`은 현재 DB에서 읽어 staging에 같게 만든다.
+
+- 소유자(`ALTER DATABASE … OWNER TO`), `datacl`(staging의 ACL을 비운 뒤 `aclexplode`한 권한을 grant option 포함 재부여), `datconnlimit`. 재부여의 grantor는 DB 소유자로 기록된다. 소유자가 아닌 grantor의 연쇄 권한은 원래 grantor를 잃으므로 `ACL_GRANTOR_FLATTENED`(non-blocking)로 보고한다.
+- `pg_db_role_setting`의 두 종류: `setrole = 0`(`ALTER DATABASE … SET`)과 `setrole <> 0`(`ALTER ROLE … IN DATABASE … SET`). staging의 기존 행은 먼저 `RESET ALL`한다.
+- `COMMENT ON DATABASE`, `SECURITY LABEL ON DATABASE`(라벨 공급자가 있을 때만).
+- `datistemplate`이 참이면 계획 단계에서 막는다(`NAME_INVALID`).
+
+### 5.6 실행 기록, 불변식, latch 해소
+
+- 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_digest`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
+- **불변식**: 실행이 어떤 경로로 끝나든(예외·SIGTERM 포함, `finally`) `<db>` 이름의 DB는 `ALLOW_CONNECTIONS true`다. 단, 교체 뒤 쓰기 때문에 되돌리지 않은 `failed_latched`는 새 DB가 연결을 받는 상태로 남는다. 프로세스가 강제 종료되면 불변식이 깨질 수 있으므로 `check_serving(db)`가 `datallowconn`·latch를 읽어 장애 여부를 돌려준다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
+- `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다.
+- 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
+- `resolve_latched_run(run_id, confirm="RESOLVE <run_id>")`는 `ktdb:<run_id>` 표시가 있는 backend와, 실행 기록의 pid·`backend_start`가 같은 잠금 세션(그 실행의 역할 키·인스턴스 키만 대상, 다른 역할의 잠금은 건드리지 않는다)(`docker exec`가 죽어도 서버 쪽 `pg_restore`·`psql`이 살아 있을 수 있다)를 찾아 확인 문구 뒤 `pg_terminate_backend`로 끝낸다. 앱의 일반 세션은 막지 않는다. 그 뒤 아래 표대로 복구하고 기록을 닫는다.
+
+| 멈춘 시점 | 카탈로그 상태 | 복구 동작 | 결과 상태 |
+|---|---|---|---|
+| `preflight`·`restoring`·`carrying`·`validating` | `<db>` = 원래 OID, staging 있음 | staging 삭제(OID 확인) | `failed` |
+| `draining` | `<db>` = 원래 OID, 연결 거부일 수 있음 | `<db>` 연결 허용, `undrain()`, staging 삭제 | `failed` |
+| `switching`(commit 전) | 위와 같음 | 위와 같음 | `failed` |
+| `switching`(commit 후)·`verifying` | `<db>` = staging OID | 기본 smoke 실행. 통과 → 연결 허용, `undrain()` / 실패 → 자동 되돌림 절차 | `done` 또는 `rolled_back` |
+| 되돌림 중 | `<db>` = 어느 쪽이든 | `<db>` 연결 허용, `undrain()`, 운영자에게 어느 OID가 서비스 중인지 보고 | `failed_latched` 해제 |
+
+## 6. 보존 정리(`gc_backups`)
+
+정책 `RetentionPolicy(keep_count=7, keep_days=None, previous_keep=7일, stale_partial_after=6시간, adopt_instances=())`:
+
+1. 같은 역할·같은 `source.system_identifier`의 artifact만 비교한다. 다른 instance의 artifact는 남기고 `other_instance_kept`로 보고한다. 덤프·복원으로 major를 올려 `system_identifier`가 바뀐 경우 운영자가 `adopt_instances`에 옛 값을 넣어 같은 묶음으로 다룬다.
+2. 최신 `keep_count`개, `keep_days` 이내, `pinned`, 최신 `toc` 검증 통과 artifact는 남긴다.
+3. `unreadable` artifact는 지우지 않고 보고한다(잘못된 mount·부분 복사에서의 대량 삭제 방지).
+4. 남길 것이 0이 되는 정리는 하지 않는다(대량 소실 보호).
+5. `.partial` 잔여물(`stale_partial_after` 경과), 끝난 실행 기록의 남은 staging·drill DB, `previous_keep`이 지난 이전 DB를 보고한다. DB 삭제는 `drop_databases=True`일 때만, §5.4의 OID 조건을 모두 만족할 때만 한다.
+6. `dry_run=True`가 기본이다. 결과는 지울 목록·남긴 사유·bytes다.
+
+## 7. 보안·동시성
+
+### 7.1 입력과 출력
+
+1. 이름은 모두 `^[a-z_][a-z0-9_]{0,62}$`로 검증하고 SQL에는 큰따옴표 식별자로 넣는다. 사용자 입력은 SQL 문자열 리터럴에 들어가지 않는다(OID·카탈로그 값만 리터럴로 쓴다).
+2. 경로는 `<root>` 아래로 resolve한 뒤 symlink를 거부한다. `backup_id`·`run_id`는 형식 검증한다.
+3. 도구 실행은 `argv` 목록만 쓴다(shell 없음). 환경 변수는 `PGHOST`·`PGPORT`·`PGUSER`·`PGDATABASE`·`PGPASSFILE`·`PGSERVICEFILE`·`PGSERVICE`·`LC_ALL=C`만 넘긴다.
+4. 도구 stderr는 저장하지 않는다. 실패는 코드와 가린 첫 줄만 남긴다(`COPY` 행 내용이 stderr에 섞일 수 있다). 가림은 `postgresql://…`, `password=`, 홈 디렉터리를 지운다.
+5. 사유는 5~500자이고 실행 기록에 가린 뒤 남긴다. `executor`는 실행자가 인증으로 채우고 호출자가 준 문자열을 믿지 않는다. 감사 원장 기록은 실행자(Manager·앱) 책임이다.
+
+### 7.2 잠금
+
+| 잠금 | 범위 | 방식 |
+|---|---|---|
+| 역할 잠금 | 같은 역할의 백업·검증·보존 정리·복원 | `<root>/<role>/.lock`의 `fcntl.flock`(같은 호스트·같은 mount) + advisory 잠금 `(0x6B746462, crc32(role) & 0x7FFFFFFF)` |
+| 인스턴스 잠금 | 같은 instance의 복원 교체·되돌림·drill·DB 삭제(공간·WAL 경쟁, 확인 뒤 삭제 사이 경쟁 방지) | advisory 잠금 `(0x6B746469, 0)` — 역할 잠금과 classid가 달라 충돌하지 않는다 |
+
+- 키는 엔진이 정한다. 실행자마다 다른 키를 골라 서로를 놓치는 일이 없다.
+- advisory 잠금은 같은 DB에 연결한 세션끼리만 충돌하므로 잠금 세션은 `PGDATABASE`와 무관하게 항상 `postgres` DB에 연결한다.
+- advisory 잠금은 `PgTools.session()`의 세션 하나가 쥔다. `idle_session_timeout`·연결 끊김으로 조용히 풀릴 수 있으므로 단계마다 `pg_locks`로 다시 확인한다.
+- 다른 역할의 백업은 병렬로 돈다.
+
+## 8. 관리 UI 계약
+
+`@kor-travel/ui/backup-restore-model`은 엔진 JSON(`to_json()`)과 같은 TypeScript 형식이다: `BackupRecord`(manifest 요약 + `state: available|verified|unreadable` + `pinned`), `RestoreFinding`, `RestorePlan`(`steps`, `confirm_phrase`, `plan_digest`, `findings`, `can_run`), `RestoreRun`(§5.6), `RestorePhaseName`·`RestoreRunState` 상수.
+
+`@kor-travel/ui/backup-restore`:
+
+| 컴포넌트 | 동작 |
+|---|---|
+| `BackupHistoryTable` | 열: 생성 시각, 역할, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다) |
+| `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
+| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
+| `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |
+
+진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
+
+## 9. 채택 경로
+
+| 소비자 | 채택 범위 | 선행·비고 |
+|---|---|---|
+| Manager | `services/_common/`에 두 파일 SHA 고정 사본(`_SHA256` 표와 docstring 갱신). `ktdctl db-backup create/gc/verify/restore-plan/rehearse-restore`를 엔진으로 교체하고 `restore-swap`·`rollback`·`resolve`·`drop-previous`를 추가. `DockerExecPgTools`와 명령형 `RestoreHooks` 구현. `check_serving`을 감시에 연결. UI는 공용 이력 표·복원 대화 | 기존 `.manifest`를 v1로 읽는 1회 변환(옛 파일은 `labels.legacy_manifest`로 보존) |
+| Map | 410 경로 대신 공용 이력 표 + 읽기 전용 계획. 앱 DB·Dagster DB를 역할 둘로(Manager 백업). RustFS·증거 JSONL은 같은 artifact의 부가 파일 | 복원 뒤 `evidence_restore` epoch 증가는 Manager `smoke` hook 명령으로 둔다 |
+| Geo | 공용 instance 복원은 Manager로(ADR-036 개정 이행). standalone instance는 `LocalPgTools`로 같은 엔진을 쓸 수 있다. 자체 directory format 경로는 유지 가능 | `ops.artifacts` 카탈로그와 v1 manifest 대응표 |
+| PinVi | manifest v1·`toc` 검증·보존 정리·이력 표. 스키마 교체·forensic latch·trusted entrypoint는 유지 | 스키마 단위 교체의 공용화는 후속 task |
+
+## 10. 수용 기준
+
+1. 엔진 두 파일은 표준 라이브러리와 같은 디렉터리 상대 import 외에는 import가 없다(시험).
+2. 실제 PostgreSQL 18에서: 백업 → `toc` 검증 → 복원 교체 → 새 DB에 덤프 데이터, 이전 DB에 교체 직전 데이터 → 수동 되돌림까지 왕복한다. DB ACL·두 종류의 DB 단위 설정·주석이 이월된다.
+3. `smoke` 실패 시 자동 되돌림으로 원래 OID가 `<db>` 이름과 연결 허용으로 돌아오고 staging이 남는다.
+4. `draining` 뒤, `switching` commit 뒤 중단을 흉내 내면 다음 계획이 `RUN_LATCHED`이고 `resolve_latched_run`이 §5.6 표대로 서비스 상태를 복구한다.
+5. 보존 정리는 다른 instance·`unreadable`·`pinned`·최신 검증본을 지우지 않고, OID가 다른 DB를 지우지 않는다.
+6. 신뢰 검사는 신뢰 목록 밖 소유자·other 쓰기·파일 group 쓰기·symlink를 막고 Manager 공유 그룹 배치는 통과시킨다.
+7. UI는 blocking finding이 있거나 문구가 다르면 실행 버튼을 막고, 실행 중 닫기를 막고, 진행 조회 실패를 성공으로 표시하지 않는다.
+
+## 11. 설계 리뷰 반영
+
+| finding | 반영 |
+|---|---|
+| 중단 시 서비스 DB 없음, 되돌림 실패 시 두 DB 차단 | §5.4 되돌림 실패 처리, §5.6 불변식·`check_serving`·latch 복구 표 |
+| locale·provider 미이월 | §4.2 manifest, §5.2 `LOCALE_MISMATCH`, §5.3 `CREATE DATABASE` 명시 |
+| 이월 누락(역할별 설정·주석·라벨, drain 사이 변경, 검증 전 이월) | §5.5, §5.3 `carrying`을 `validating` 앞으로, `switching`에서 재이월 |
+| OID에 묶인 slot·subscription·준비된 transaction | §5.2 blocking 세 코드 |
+| WAL·다른 역할과의 공간 경쟁 | §4.5 WAL 항목, 인스턴스 잠금 |
+| 권한·역할 사전 점검 | §5.2 `INSUFFICIENT_PRIVILEGE`·`ROLE_MISSING` |
+| 이름만으로 이전 DB 식별 | §5.1·§5.4 OID 조건 |
+| `toc_sha256` 도구 버전 의존, zstd 빌드 | §4.2 정규화·`TOC_TOOL_CHANGED`·gzip 대체 |
+| 잠금 조용한 해제·키 충돌 | §7.2 엔진 고정 키·단계별 확인 |
+| commit 결과 불명 | §5.3 `switching` OID 재확인 |
+| 되돌림 시 교체 뒤 쓰기 손실 | §5.3 smoke를 writer 재개 전으로, 수동 되돌림 경고 |
+| 남은 staging·drill DB | §6.5 |
+| `system_identifier` 변경 | §6.1 `adopt_instances` |
+| 조작된 덤프의 superuser 복원 | §4.1 신뢰 검사, §2 앱 mount 읽기 전용 |
+| 위임 경로·신뢰 모델 부재 | §2 실행 주체 표: 공용 instance 파괴적 동작은 Manager만 |
+| `PgTools` 파일 의미 | §3.1 |
+| hook의 프로세스 경계, drain 중 진행 표시 | §5.4 명령형 hook, 실행자 polling |
+| Manager 사본 import 규칙, 엄격한 키 | §3, §4.2 |
+| stderr 개인정보, 실행 주체 위조 | §7.1-4·5 |
+| 계획과 실행의 결속, polling 계약 | §5.2 `plan_digest`, §8 |
+| 2차: 공유 그룹 배치와 신뢰 검사, 멈춘 컨테이너 hook, 앱의 quick 검증 | §4.1 `TrustPolicy`·blocking 범위, §5.4 일회성 컨테이너·DB 전용 기본 smoke |
+| 2차: 교체 뒤 쓰기와 자동 되돌림 | §5.3 통계·backend 비교, `failed_latched` |
+| 2차: latch 해소의 정상 세션, 남은 잠금 보유자 | §5.6 `application_name` 표시, 잠금 보유 backend 종료 |
+| 2차: WAL 보존 위험, 잠금 classid, `postgres` 고정, 삭제 경쟁, grantor, provider별 구문 | §4.5, §7.2, §5.4, §5.5, §5.3 |
+| `db_restore_swap`·복원 대화의 소비자 수 | 소유자 지시(2026-12-17 공용화 프로그램 B7: "제안한 것도 모두 반영", 엔진에 restore-swap 단계 포함)로 교체 단계를 공용 엔진에 둔다. 실행자는 Manager(공용 instance)와 독립 instance의 앱 도구(Geo standalone·개발, Geo 채택은 선택) 둘이고, 복원 대화는 Manager UI와 독립 instance 앱이 쓴다. 독립 instance 실행자가 생기지 않으면 배치를 다시 검토한다 |
+| PinVi 코드 복사 금지 | §2 비목표에 명시 |

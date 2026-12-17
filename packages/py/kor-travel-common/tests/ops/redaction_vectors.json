@@ -10,7 +10,7 @@
     },
     {
       "input": "https://example.test/cb?code=oauthcode123&state=xyz#access_token=tok123&x=1",
-      "expected": "https://example.test/cb?code=[REDACTED]&state=xyz#access_token=[REDACTED]&x=1"
+      "expected": "https://example.test/cb?code=[REDACTED]&state=[REDACTED]#access_token=[REDACTED]&x=1"
     },
     {
       "input": "Authorization: Bearer abc.def-ghi_jkl==",
@@ -82,7 +82,7 @@
     },
     {
       "input": "Bearer abc",
-      "expected": "Bearer [REDACTED]"
+      "expected": "Bearer [REDACTED]"
     },
     {
       "input": "x﻿https://h.test/?token=1﻿z",
@@ -294,7 +294,7 @@
     },
     {
       "input": "redirect to /oauth/cb?code=xyz789#state=1 and path /a/b?q=ok",
-      "expected": "redirect to /oauth/cb?code=[REDACTED]#state=1 and path /a/b?q=ok"
+      "expected": "redirect to /oauth/cb?code=[REDACTED]#state=[REDACTED] and path /a/b?q=ok"
     },
     {
       "input": "authKey=abc123 certKey: def456 accessKey=ghi789 appKey=jkl012",
@@ -310,7 +310,7 @@
     },
     {
       "input": "(/a?token=abc) [see /b?key=K] `/c?code=Z`",
-      "expected": "(/a?token=[REDACTED]) [see /b?key=[REDACTED]] `/c?code=[REDACTED]`"
+      "expected": "(/a?token=[REDACTED] [see /b?key=[REDACTED] `/c?code=[REDACTED]`"
     },
     {
       "input": "path=/v1/x?key=S1 redirect=/oauth/cb?code=S2 a=1&b=/v1?key=S9",
@@ -334,17 +334,371 @@
     },
     {
       "input": "endpoint:/v2/reverse?crtfckey=S6 C:/a?key=S7 /a;jsessionid=X?key=S8 /a+b?key=S10 /users/@me?key=S11",
-      "expected": "endpoint:/v2/reverse?crtfckey=[REDACTED] C:/a?key=[REDACTED] /a;jsessionid=X?key=[REDACTED] /a+b?key=[REDACTED] /users/@me?key=[REDACTED]"
+      "expected": "endpoint:/v2/reverse?crtfckey=[REDACTED] C:/a?key=[REDACTED] /a;jsessionid=[REDACTED]?key=[REDACTED] /a+b?key=[REDACTED] /users/@me?key=[REDACTED]"
     },
     {
       "input": "what? a?b=c 1/2?x",
       "expected": "what? a?b=c 1/2?x"
+    },
+    {
+      "input": "GET /oauth/kakao/callback?code=C1&state=ST1 HTTP/1.1",
+      "expected": "GET /oauth/kakao/callback?code=[REDACTED]&state=[REDACTED] HTTP/1.1"
+    },
+    {
+      "input": "https://app.test/auth/callback?foo=1&state=ST2#x next=/login/callback/?state=ST3",
+      "expected": "https://app.test/auth/callback?foo=1&state=[REDACTED]#x next=/login/callback/?state=[REDACTED]"
+    },
+    {
+      "input": "/p?state=open https://h.test/list?state=closed",
+      "expected": "/p?state=open https://h.test/list?state=closed"
+    },
+    {
+      "input": "send failed 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0 x id=123456789%3AAAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "send failed 123456789:[REDACTED] x id=123456789%3A[REDACTED]"
+    },
+    {
+      "input": "token 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "token [REDACTED]:[REDACTED]"
+    },
+    {
+      "input": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789"
+    },
+    {
+      "input": "Authorization: abc.def authorization=xyz&x=1",
+      "expected": "Authorization: [REDACTED]"
+    },
+    {
+      "input": "{\"authorization\": \"xyz\", \"b\": null} {\\\"authorization\\\": \\\"q\\\"} authorization: null",
+      "expected": "{\"authorization\": \"[REDACTED]\", \"b\": null} {\\\"authorization\\\": \\\"[REDACTED]\\\"} authorization: null"
+    },
+    {
+      "input": "Authorization: Bearer tok Authorization: Basic dXNlcjpwYXNz",
+      "expected": "Authorization: Bearer [REDACTED]"
+    },
+    {
+      "input": "https://h.test/x?licenseKey=L1&sig=S9&q=1&sortkey=name",
+      "expected": "https://h.test/x?licenseKey=[REDACTED]&sig=[REDACTED]&q=1&sortkey=name"
+    },
+    {
+      "input": "GET /api/v1/x;jsessionid=ABC123?key=K1 HTTP/1.1 /app;JSESSIONID=ABC/next https://h.test/a;sid=S/b x?a=1;key=K2",
+      "expected": "GET /api/v1/x;jsessionid=[REDACTED]?key=[REDACTED] HTTP/1.1 /app;JSESSIONID=[REDACTED]/next https://h.test/a;sid=[REDACTED]/b x?a=1;key=[REDACTED]"
+    },
+    {
+      "input": "what?/v1/x?key=S1 ?key=S2 and a?serviceKey=S3 a?b c?d=1",
+      "expected": "what?/v1/x?key=[REDACTED] ?key=[REDACTED] and a?serviceKey=[REDACTED] a?b c?d=1"
+    },
+    {
+      "input": "x ?q=0123456789abcdef0123456789abcdef01234567&key=K",
+      "expected": "x ?q=0123456789abcdef0123456789abcdef01234567&key=[REDACTED]"
+    },
+    {
+      "input": "https://h.test/ then /a?token=zz end",
+      "expected": "https://h.test/ then /a?token=[REDACTED] end"
+    },
+    {
+      "input": "Set-Cookie: JSESSIONID=abc123; Path=/ sessionid=S1,x session_id=S2",
+      "expected": "Set-Cookie: [REDACTED]"
+    },
+    {
+      "input": "/a?key=[REDACTEDsecret /b?key=[REDACTED]",
+      "expected": "/a?key=[REDACTED] /b?key=[REDACTED]"
+    },
+    {
+      "input": "?target_key=a&dataset_key=b&operation_key=c&identity_key=d&job_key=e&scope_key=f&sortKey=g&partition_key=h&asset_key=i&run_key=j&cursor_key=k&object_key=l&primary_key=m&Idempotency-Key=n&monkey=o&hotkey=p",
+      "expected": "?target_key=a&dataset_key=b&operation_key=c&identity_key=d&job_key=e&scope_key=f&sortKey=g&partition_key=h&asset_key=i&run_key=j&cursor_key=k&object_key=l&primary_key=m&Idempotency-Key=n&monkey=o&hotkey=p"
+    },
+    {
+      "input": "https://map.test/ops?target_key=a&sortKey=g&Idempotency-Key=n",
+      "expected": "https://map.test/ops?target_key=a&sortKey=g&Idempotency-Key=n"
+    },
+    {
+      "input": "?monkey=1&sig_cd=11110&sido_code=11",
+      "expected": "?monkey=1&sig_cd=11110&sido_code=11"
+    },
+    {
+      "input": "monkey=1 sig_cd=2 sido_code=3 hotkey=4",
+      "expected": "monkey=1 sig_cd=2 sido_code=3 hotkey=4"
+    },
+    {
+      "input": "Idempotency-Key=abc cache-key=x obj.key=z",
+      "expected": "Idempotency-Key=abc cache-key=x obj.key=z"
+    },
+    {
+      "input": "trip:123456:11111111-1111-4111-8111-111111111111",
+      "expected": "trip:123456:11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "input": "http://host:8080?email=a@b.com",
+      "expected": "http://host:8080?email=[REDACTED:pii]"
+    },
+    {
+      "input": "authorization: missing; Authorization: required header",
+      "expected": "authorization: missing; Authorization: required header"
+    },
+    {
+      "input": "authorization=invalid authorization: expired",
+      "expected": "authorization=invalid authorization: expired"
+    },
+    {
+      "input": "Authorization: none",
+      "expected": "Authorization: none"
+    },
+    {
+      "input": "authorization: denied",
+      "expected": "authorization: denied"
+    },
+    {
+      "input": "Authorization: unset",
+      "expected": "Authorization: unset"
+    },
+    {
+      "input": "epoch 1797505782:AbcdefghijklmnopqrstuvwxyzABCDEFGHI",
+      "expected": "epoch 1797505782:AbcdefghijklmnopqrstuvwxyzABCDEFGHI"
+    },
+    {
+      "input": "contentid 2750144:SomeLongPlaceNameIdentifierABCDEFGH",
+      "expected": "contentid 2750144:SomeLongPlaceNameIdentifierABCDEFGH"
+    },
+    {
+      "input": "20261217:job-AbcdefghijklmnopqrstuvwxyzABCDEFG",
+      "expected": "20261217:job-AbcdefghijklmnopqrstuvwxyzABCDEFG"
+    },
+    {
+      "input": "a=1;key=nightly build;sid=3",
+      "expected": "a=1;key=nightly build;sid=3"
+    },
+    {
+      "input": "?licenseKey=L1&clientkey=C1&secretKey=S1&apiKey=A1",
+      "expected": "?licenseKey=[REDACTED]&clientkey=[REDACTED]&secretKey=[REDACTED]&apiKey=[REDACTED]"
+    },
+    {
+      "input": "send 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0 bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "send 123456789:[REDACTED] bot123456789:[REDACTED]"
+    },
+    {
+      "input": "Authorization: Negotiate YIIGhgYGKwYBBQUCoIIGejCC",
+      "expected": "Authorization: Negotiate [REDACTED]"
+    },
+    {
+      "input": "Authorization: NTLM TlRMTVNTUAABAAAAB4IIog==",
+      "expected": "Authorization: NTLM [REDACTED]"
+    },
+    {
+      "input": "Authorization: Digest username=\"u\", realm=\"r\", nonce=\"n\", response=\"6629fae49393a05397450978507c4ef1\"",
+      "expected": "Authorization: Digest [REDACTED]"
+    },
+    {
+      "input": "Authorization: AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/20261217/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=fe5f80f77d5fa3beca038a248ff027d0445342fe2855ddc963176630326f1024",
+      "expected": "Authorization: AWS4-HMAC-SHA256 [REDACTED]"
+    },
+    {
+      "input": "Authorization: ApiKey abcdef0123456789",
+      "expected": "Authorization: ApiKey [REDACTED]"
+    },
+    {
+      "input": "Authorization: SharedKey acct:c2lnbmF0dXJl",
+      "expected": "Authorization: SharedKey [REDACTED]"
+    },
+    {
+      "input": "{\\\"authorization\\\": \\\"Digest username=\\\\\\\"u\\\\\\\", response=\\\\\\\"r\\\\\\\"\\\"}",
+      "expected": "{\\\"authorization\\\": \\\"Digest [REDACTED]\\\"}"
+    },
+    {
+      "input": "Basic: abc123",
+      "expected": "Basic: [REDACTED]"
+    },
+    {
+      "input": "Bearer 'sk_live_x'",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "Bearer \"abc def\"",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "Bearer tok",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "Proxy-Authorization: Basic dXNlcjpwYXNz",
+      "expected": "Proxy-Authorization: Basic [REDACTED]"
+    },
+    {
+      "input": "Cookie: a=1; sid=abc; key=abc",
+      "expected": "Cookie: [REDACTED]"
+    },
+    {
+      "input": "Cookie: session=abcdef",
+      "expected": "Cookie: [REDACTED]"
+    },
+    {
+      "input": "ASP.NET_SessionId=abc123 _myapp_session_id=def456",
+      "expected": "ASP.NET_SessionId=[REDACTED] _myapp_session_id=[REDACTED]"
+    },
+    {
+      "input": "Set-Cookie: connect.sid=s%3Aabc.def; Path=/",
+      "expected": "Set-Cookie: [REDACTED]"
+    },
+    {
+      "input": "laravel_session=eyabc jsessionid = ABC",
+      "expected": "laravel_session=[REDACTED] jsessionid = [REDACTED]"
+    },
+    {
+      "input": "{\"jsessionid\":\"ABC\"}",
+      "expected": "{\"jsessionid\":\"[REDACTED]\"}"
+    },
+    {
+      "input": "https://x.test/?next=https://y.test/q?key=S1",
+      "expected": "https://x.test/?next=https://y.test/q?key=[REDACTED]"
+    },
+    {
+      "input": "GET /p?a=1?key=S2 HTTP/1.1",
+      "expected": "GET /p?a=1?key=[REDACTED] HTTP/1.1"
+    },
+    {
+      "input": "GET /search?q=hello world&key=S3 HTTP/1.1",
+      "expected": "GET /search?q=hello world&key=[REDACTED] HTTP/1.1"
+    },
+    {
+      "input": "<a href=\"/cb?x=1&amp;code=C4&amp;sig=S4\">",
+      "expected": "<a href=\"/cb?x=1&amp;code=[REDACTED]&amp;sig=[REDACTED]\">"
+    },
+    {
+      "input": "https://x.test/?a=1;code=C5;sig=S5",
+      "expected": "https://x.test/?a=1;code=[REDACTED];sig=[REDACTED]"
+    },
+    {
+      "input": "{\"url\": \"/v1?a=1\\u0026key=S6\"}",
+      "expected": "{\"url\": \"/v1?a=1\\u0026key=[REDACTED]\"}"
+    },
+    {
+      "input": "/v1?key%20=S7&key%00=S8&key%5B%5D=S9",
+      "expected": "/v1?key%20=[REDACTED]&key%00=[REDACTED]&key%5B%5D=[REDACTED]"
+    },
+    {
+      "input": "/oauth/callback.php?state=ST1 /oauth/callback/kakao?state=ST2 /oauth2/redirect?state=ST3",
+      "expected": "/oauth/callback.php?state=[REDACTED] /oauth/callback/kakao?state=[REDACTED] /oauth2/redirect?state=[REDACTED]"
+    },
+    {
+      "input": "https://app.test/#access_token=x&state=ST4 /cb?x=1&amp;state=ST5 /oauth/callback?x=1&amp;state=ST6",
+      "expected": "https://app.test/#access_token=[REDACTED]&state=[REDACTED] /cb?x=1&amp;state=ST5 /oauth/callback?x=1&amp;state=[REDACTED]"
+    },
+    {
+      "input": "/b?key=[REDACTED]realsecret /v1/x?key=ab)TAIL",
+      "expected": "/b?key=[REDACTED] /v1/x?key=[REDACTED]"
+    },
+    {
+      "input": "123456789%253AAAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "123456789%253A[REDACTED]"
+    },
+    {
+      "input": "{\\\"password\\\": \\\"pw1\\\"} passphrase=pp1 crtfckey: ck1 confmkey=cf1 Ocp-Apim-Subscription-Key: sk1",
+      "expected": "{\\\"password\\\": \\\"[REDACTED]\\\"} passphrase=[REDACTED] crtfckey: [REDACTED] confmkey=[REDACTED] Ocp-Apim-Subscription-Key: [REDACTED]"
+    },
+    {
+      "input": "{'authorization': 'Digest username=\"u\", response=\"r\"', 'host': 'h'}",
+      "expected": "{'authorization': 'Digest [REDACTED]', 'host': 'h'}"
+    },
+    {
+      "input": "{\"authorization\": \"Bearer abc\", \"x\": 1}",
+      "expected": "{\"authorization\": \"Bearer [REDACTED]\", \"x\": 1}"
+    },
+    {
+      "input": "{\"Cookie\": \"a=1; sid=2\", \"x\": 1}",
+      "expected": "{\"Cookie\": \"[REDACTED]\", \"x\": 1}"
+    },
+    {
+      "input": "cookie: null",
+      "expected": "cookie: null"
+    },
+    {
+      "input": "Authorization: abc.def",
+      "expected": "Authorization: [REDACTED]"
+    },
+    {
+      "input": "authorization=xyz&x=1",
+      "expected": "authorization=[REDACTED]&x=1"
+    },
+    {
+      "input": "Authorization: Bearer tok",
+      "expected": "Authorization: Bearer [REDACTED]"
+    },
+    {
+      "input": "token: abc",
+      "expected": "token: [REDACTED]"
+    },
+    {
+      "input": "/app;JSESSIONID=ABC/next https://h.test/a;sid=S/b x?a=1;key=K2 /p;key=K3",
+      "expected": "/app;JSESSIONID=[REDACTED]/next https://h.test/a;sid=[REDACTED]/b x?a=1;key=[REDACTED] /p;key=[REDACTED]"
+    },
+    {
+      "input": "session_count=5 sessions=3",
+      "expected": "session_count=5 sessions=3"
+    },
+    {
+      "input": "db session: closed… AsyncSession: rollback session=expired session_id=none",
+      "expected": "db session: closed… AsyncSession: rollback session=expired session_id=none"
+    },
+    {
+      "input": "session: abc123 sessionid=closedXYZ session=open1",
+      "expected": "session: [REDACTED] sessionid=[REDACTED] session=[REDACTED]"
+    },
+    {
+      "input": "/api/redirect?state=FAILED /admin/oauth-apps?state=disabled /v1/jobs#state=running docs#state=foo /authorized-apps?state=x",
+      "expected": "/api/redirect?state=FAILED /admin/oauth-apps?state=disabled /v1/jobs#state=running docs#state=foo /authorized-apps?state=x"
+    },
+    {
+      "input": "/cb?state=ST7&code=C7 /login#state=ST8&id_token=T8 /x?code=C9&a=1&state=ST9",
+      "expected": "/cb?state=[REDACTED]&code=[REDACTED] /login#state=[REDACTED]&id_token=[REDACTED] /x?code=[REDACTED]&a=1&state=[REDACTED]"
+    },
+    {
+      "input": "/oauth2callback?state=S1 /auth/callback/?state=S2 /oauth/redirect?state=S3",
+      "expected": "/oauth2callback?state=[REDACTED] /auth/callback/?state=[REDACTED] /oauth/redirect?state=[REDACTED]"
+    },
+    {
+      "input": "region=seoul&code=11 sido=11&key=v a=1&token=t",
+      "expected": "region=seoul&code=11 sido=11&key=[REDACTED] a=1&token=[REDACTED]"
+    },
+    {
+      "input": "why? region=seoul&code=11",
+      "expected": "why? region=seoul&code=11"
+    },
+    {
+      "input": "x&amp;code=C1 y\\u0026key=K1",
+      "expected": "x&amp;code=[REDACTED] y\\u0026key=[REDACTED]"
+    },
+    {
+      "input": "grant_type=authorization_code&code=SplxlOBeZQQYbYS6WxSbIA&client_id=a",
+      "expected": "grant_type=authorization_code&code=[REDACTED]&client_id=a"
+    },
+    {
+      "input": "query_string=b'region=seoul&key=AIzaSyD-secretkey123' params: a=1&sig=SECRETSIG99 form=a&CODE=SECRETCODE1",
+      "expected": "query_string=b'region=seoul&key=[REDACTED]' params: a=1&sig=[REDACTED] form=a&CODE=[REDACTED]"
+    },
+    {
+      "input": "https://accounts.example.test/o/oauth2/v2/auth?client_id=x&response_type=code&state=S1 /login/oauth2/code/google?state=S2",
+      "expected": "https://accounts.example.test/o/oauth2/v2/auth?client_id=x&response_type=code&state=[REDACTED] /login/oauth2/code/google?state=[REDACTED]"
+    },
+    {
+      "input": "/sso/redirect?state=S3 /auth/redirect?error=access_denied&state=S4 /oauth/callback/google/v1/extra?state=S5 #state=S6&error=access_denied",
+      "expected": "/sso/redirect?state=[REDACTED] /auth/redirect?error=access_denied&state=[REDACTED] /oauth/callback/google/v1/extra?state=[REDACTED] #state=[REDACTED]&error=access_denied"
+    },
+    {
+      "input": "session_id=ok:7f3a9c2b1e8d4f60 sessionid=new@7f3a session_id=no_Xy1 session closed: session=closed.",
+      "expected": "session_id=[REDACTED] sessionid=[REDACTED] session_id=[REDACTED] session closed: session=closed."
     }
   ],
   "values": [
     {
-      "input": {"pwd": "hidden", "request_id": "00000a02-1234-4123-8123-abcdefabcdef"},
-      "expected": {"pwd": "[REDACTED]", "request_id": "00000a[REDACTED:pii]-8123-abcdefabcdef"}
+      "input": {
+        "pwd": "hidden",
+        "request_id": "00000a02-1234-4123-8123-abcdefabcdef"
+      },
+      "expected": {
+        "pwd": "[REDACTED]",
+        "request_id": "00000a[REDACTED:pii]-8123-abcdefabcdef"
+      }
     },
     {
       "input": {

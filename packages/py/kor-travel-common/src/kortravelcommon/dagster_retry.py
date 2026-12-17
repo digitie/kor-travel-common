@@ -16,6 +16,11 @@ op 본문은 Dagster가 interrupt를 바로 올리는 구간에서 돌므로 `re
 재시도할 오류의 분류(`should_retry`)와 대기 간격(`delay_seconds`)은 호출자가 소유한다. 간격은
 `kortravelcommon.backoff.backoff_seconds`로 만들 수 있다.
 
+재시도로 낫지 않는 provider 실패(일일 한도 소진·원천 형식 변경)는 `fail_fast_on_terminal`이
+`Failure(allow_retries=False)`로 바꿔 asset `RetryPolicy`도 건너뛰게 한다. 판정은
+`kortravelcommon.provider_errors`가 하고, `retry_in_op(should_retry=policy.is_transient)`와
+같이 쓴다.
+
 RetryPolicy 대기를 그대로 쓰려면 이 helper 대신 `dagster_runtime.executor_for`가 고르는
 `RETRY_WAIT_EXECUTOR`를 쓴다.
 """
@@ -26,12 +31,16 @@ import contextvars
 import functools
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, TypeVar
 
-from dagster import Failure, RetryRequested
+from dagster import Failure, MetadataValue, RetryRequested
 
-__all__ = ["release_traceback_frames", "retry_in_op"]
+from .ops.redaction import redact_text
+from .provider_errors import DEFAULT_POLICY, ProviderErrorPolicy, Verdict, find_schema_drift
+
+__all__ = ["fail_fast_on_terminal", "release_traceback_frames", "retry_in_op", "terminal_failure"]
 
 _F = TypeVar("_F", bound=Callable[..., Any])
 #: 원인 사슬을 따라가는 최대 깊이(순환·과도한 사슬 방지).
@@ -145,3 +154,88 @@ def retry_in_op(
         return wrapper  # type: ignore[return-value]
 
     return decorate
+
+
+_TERMINAL_DESCRIPTIONS = {
+    Verdict.QUOTA: "일일 한도 소진 — 같은 창에서는 재시도해도 같은 결과라 재시도하지 않는다",
+    Verdict.SCHEMA_DRIFT: "응답 형식 변경(schema drift) — 재시도해도 같은 결과라 재시도하지 않는다",
+}
+_MAX_DESCRIPTION = 500
+
+
+def terminal_failure(
+    exc: BaseException, *, provider: str, policy: ProviderErrorPolicy = DEFAULT_POLICY
+) -> Failure | None:
+    """재시도로 낫지 않는 실패(QUOTA·SCHEMA_DRIFT)면 `Failure(allow_retries=False)`, 아니면 None.
+
+    `allow_retries=False`인 `Failure`는 op·asset의 `RetryPolicy`를 이긴다. metadata에는 provider,
+    원인 예외의 top-level 모듈·타입, 판정, `step_retries_suppressed`와 lib이 실은 분류
+    속성(문자열만)·누락 필드 이름을 싣는다(Map 원식의 키 이름). 설명과 metadata의 문구는
+    `ops.redaction`으로 가리고 자른다. 원인 사슬(`__cause__`)은 Dagster가 원문 그대로 기록하므로
+    이 가림이 이벤트 로그 전체의 가림은 아니다 — 예외 문구에 키를 넣지 않는 것은 provider lib의
+    책임이다.
+    """
+    verdict = policy.classify(exc)
+    if verdict not in _TERMINAL_DESCRIPTIONS:
+        return None
+    cause = (
+        policy.find_quota_exhaustion(exc) if verdict is Verdict.QUOTA else find_schema_drift(exc)
+    ) or exc
+    metadata: dict[str, Any] = {
+        "provider": provider,
+        "provider_module": type(cause).__module__.split(".", 1)[0],
+        "error_type": type(cause).__name__,
+        "verdict": verdict.value,
+        "retryable": False,
+        "step_retries_suppressed": "true",
+    }
+    for attr in ("endpoint", "service_name", "result_code", "failure_kind"):
+        try:
+            value = getattr(cause, attr, None)
+        except Exception:  # noqa: BLE001 - 속성 접근 오류가 Failure 변환을 막지 않는다
+            value = None
+        if isinstance(value, str) and value:
+            metadata[attr] = redact_text(value)[:200]
+    try:
+        missing = getattr(cause, "missing_fields", None)
+    except Exception:  # noqa: BLE001
+        missing = None
+    if isinstance(missing, tuple) and missing:
+        try:
+            names = [
+                str(item[0]) if isinstance(item, tuple) and item else str(item) for item in missing
+            ]
+            metadata["missing_fields"] = MetadataValue.text(
+                redact_text(", ".join(names))[:_MAX_DESCRIPTION]
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        message = str(cause)
+    except Exception:  # noqa: BLE001 - __str__이 터지는 예외
+        message = "(메시지를 읽을 수 없음)"
+    detail = redact_text(f"{type(cause).__name__}: {message}")[:_MAX_DESCRIPTION]
+    return Failure(
+        description=f"{provider} {_TERMINAL_DESCRIPTIONS[verdict]}: {detail}",
+        metadata=metadata,
+        allow_retries=False,
+    )
+
+
+@contextmanager
+def fail_fast_on_terminal(
+    provider: str, *, policy: ProviderErrorPolicy = DEFAULT_POLICY
+) -> Iterator[None]:
+    """블록 안의 QUOTA·SCHEMA_DRIFT 실패를 재시도 없는 `Failure`로 바꾼다. 나머지는 그대로 올린다.
+
+    이미 `Failure`·`RetryRequested`인 예외는 건드리지 않는다.
+    """
+    try:
+        yield
+    except (Failure, RetryRequested):
+        raise
+    except Exception as exc:
+        failure = terminal_failure(exc, provider=provider, policy=policy)
+        if failure is None:
+            raise
+        raise failure from exc
