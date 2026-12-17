@@ -175,6 +175,10 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 | `web.transient_db` | 응답 시작 전 일시 DB 오류 → 503 problem 미들웨어 |
 | `web.deadline` | handler 전체 상한 route(`deadline_route`, 선택 handler 범위 읽기 마감) |
 | `web.read_budget` | 요청 읽기 마감·문장 상한(동기·비동기)·마감 연동 pool. FastAPI 없이 import(SQLAlchemy만) |
+| `web.admission` | scope별 동시성 입장 제한(`AdmissionController`·`AdmissionMiddleware`) |
+| `web.rate_limit` | 고정 창 요청 수 제한(HMAC bucket, 메모리·PostgreSQL 저장소, `RateLimitMiddleware`) |
+| `web.security_headers` | API 기본 보안 헤더(CSP·HSTS 조건부) |
+| `web.client_ip` · `web.geoip` | 신뢰 proxy 뒤 client IP, 대한민국 IP 게이트(HTTP·WebSocket, extra `geoip`의 maxminddb) |
 
 ## 운영 콘솔 프리미티브(extra `ops`)
 

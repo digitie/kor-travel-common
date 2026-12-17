@@ -38,3 +38,32 @@
 | Geo·PinVi·Concierge | 공개 503·429에 `code`·`Retry-After`가 필요할 때 `web.problems` | 앱 고유 봉투(geo VWorld 형식, PinVi `build_error`)는 `ProblemException.code`·`retry_after`만 읽어 옮긴다 |
 
 검증: 앱 시험에서 503 본문의 `code`·`Retry-After`, stream 도중 예외가 503으로 바뀌지 않음, 마감 없는 문맥에서 문장 상한을 걸지 않음, background task가 마감을 물려받지 않음을 확인한다.
+
+## 2. 입장 제한, 요청 수 제한, 보안 헤더, 국내 IP 게이트
+
+| 모듈 | 제공 | 원천 |
+|---|---|---|
+| `web.admission` | `AdmissionController(limits)`·`AdmissionMiddleware(controller=, scopes_for=, timeout_seconds=, status_code=503, code="OVERLOADED", render=, on_event=)`·`AdmissionEvent`·`AdmissionScopeSnapshot` | Geo `api/admission.py`·`api/app.py` |
+| `web.rate_limit` | `RateLimitRule`·`fixed_window`·`bucket_hash`·`MemoryRateLimitBackend`·`PostgresRateLimitBackend`(`cleanup_expired`)·`rate_limit_table_ddl`·`RateLimitMiddleware(resolve=, backend=, secret=, fail_open=True)`·`RateLimitHit` | PinVi `middleware/rate_limit.py` |
+| `web.security_headers` | `SecurityHeadersMiddleware(force_hsts=, csp=, csp_bypass_paths=, extra=)`·`security_headers`·`apply_security_headers` | PinVi `middleware/security_headers.py` |
+| `web.client_ip` | `client_ip_from_forwarded`·`client_ip_from_scope`·`parse_ip`·`parse_networks`·`is_open_path` | Geo `infra/geoip.py` |
+| `web.geoip` | `classify_ip`·`GeoIpDecision`·`MaxMindCountryReader`·`open_country_reader`·`GeoIpGateMiddleware(reader=, mode=, trusted_proxies=, allow_cidrs=, deny_cidrs=, open_paths=, deny_response=, on_deny=)` | Geo `infra/geoip.py`·`api/middleware/geoip_gate.py` |
+
+계약:
+
+- 입장 제한은 프로세스 안 상한이다(worker 수 × limit). 자리는 응답 본문을 다 보낼 때까지 쥔다. 여러 scope는 주어진 순서로 얻고 전체 대기 상한을 나눠 쓰며, 하나라도 못 얻으면 얻은 것을 돌려준다. 거절은 기본 503 problem `OVERLOADED` + `Retry-After` + `Cache-Control: no-store`이고 확장 멤버 `scope`를 싣는다. 어떤 경로가 어떤 scope를 쓰는지(예: geo `/v2/dataset/*`를 공유 예산에서 빼는 결정)는 앱의 `scopes_for`가 정한다.
+- 요청 수 제한의 bucket 키는 `HMAC-SHA256(secret, "<규칙>:<식별자>")`다. 원래 식별자는 저장소·로그·응답에 남지 않는다. 저장소 장애는 기본 fail-open이며, fail-closed면 503 `RATE_LIMIT_UNAVAILABLE`이다. 초과는 429 problem `RATE_LIMITED` + `Retry-After`(창 끝까지) + `limit`·`window_seconds`다. PostgreSQL 저장소는 그 transaction에만 `synchronous_commit = off`를 건다. 표는 앱 migration이 `rate_limit_table_ddl()`로 만들고, 만료 bucket은 lifespan 주기 task가 `cleanup_expired()`로 지운다.
+- 보안 헤더는 이미 있는 헤더를 덮지 않는다. HSTS는 실제 scheme이 https이거나 `force_hsts=True`일 때만 싣는다. `X-Forwarded-Proto`는 믿지 않는다. `ServerErrorMiddleware`의 500은 미들웨어 밖이므로 앱의 `Exception` handler에서 `apply_security_headers`를 부른다.
+- `X-Forwarded-For`는 peer가 신뢰한 proxy일 때만, 오른쪽부터 신뢰 proxy가 아닌 첫 주소를 client로 본다. 여러 XFF 헤더는 합친다. 해석할 수 없는 값을 만나면 그 왼쪽은 믿지 않고 peer를 쓴다.
+- GeoIP 게이트는 HTTP와 WebSocket을 함께 막는다. `strict`에서 국가 DB가 없으면 공개 IP를 모두 거절한다(fail-closed, 기동 때 WARNING). 내부 IP(loopback·사설·link-local)는 허용한다. 거절 기록(`on_deny`)이 실패해도 거절은 나간다. 기본 거절 본문은 403 problem `GEOIP_DENIED` + `reason`·`client_country`이고 client IP는 싣지 않는다.
+
+### 앱별 이관 메모
+
+| 앱 | 바꿀 것 | 유지할 것·주의 |
+|---|---|---|
+| Geo | `api/admission.py`의 `AdmissionController` → `web.admission`. `api/app.py`의 `_install_admission_control`(BaseHTTPMiddleware) → `AdmissionMiddleware(scopes_for=..., status_code=429, render=<VWorld 봉투>, on_event=<record_api_admission_*·record_overload_event>)`. `infra/geoip.py`·`api/middleware/geoip_gate.py` → `web.client_ip`·`web.geoip`(`deny_response=<E0403 봉투>`, `on_deny=<geoip.denied 감사>`) | 설정 이름(`KTG_API_*_MAX_CONCURRENCY`·`geoip_*`), 지표 이름, VWorld 오류 봉투. **동작 차이**: 자리를 응답 본문 전송 끝까지 쥔다(기존은 `call_next` 반환 시 반납). XFF에서 해석 불가 값 왼쪽을 믿지 않는다 |
+| PinVi | `_window_start`·`_retry_after_seconds`·`_bucket_hash`·`MemoryRateLimitBackend`·`cleanup_expired_rate_limit_buckets` → `fixed_window`·`bucket_hash`·`MemoryRateLimitBackend`·`PostgresRateLimitBackend.cleanup_expired`. `SecurityHeadersMiddleware`(BaseHTTPMiddleware) → `web.security_headers.SecurityHeadersMiddleware(force_hsts=<production>, extra={"Permissions-Policy": "geolocation=(self)"})`, 500 handler는 `apply_security_headers` | 운영자 차단·허용 override(`app.rate_limit_overrides`)와 같은 문장에서 증가를 결정하는 `_CHECK_SQL`, 로그인 경로의 본문 e-mail 식별, 경로별 정책 표는 앱에 남는다. override를 계속 쓰면 `RateLimitMiddleware` 대신 기존 미들웨어에서 프리미티브만 쓴다 |
+| Map | `public_read_budget` 외 공개 읽기 동시성이 필요하면 `web.admission` | — |
+| Transport·Weather·Concierge | 공개 표면에 보안 헤더가 없으면 `SecurityHeadersMiddleware` | Concierge의 나가는 호출 한도(`etl/gemini_rate_limiter.py`, RPM/TPM/RPD 행 잠금)는 이 모듈 범위 밖이다(들어오는 요청만) |
+
+검증: 포화 시 거절 응답·자리 반납, 창 경계의 `Retry-After`, 저장소 장애 시 fail-open/closed, 위조한 `X-Forwarded-Proto`·`X-Forwarded-For`, WebSocket 거절을 앱 시험으로 확인한다.
