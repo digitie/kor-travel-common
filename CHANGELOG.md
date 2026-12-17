@@ -1,3 +1,7 @@
+## Unreleased
+
+- Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

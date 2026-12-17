@@ -918,6 +918,11 @@ reverse-address = [
     { name = "python-vworld-api" },
     { name = "sqlalchemy" },
 ]
+web = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
 
 [package.metadata]
 requires-dist = [
@@ -929,6 +934,7 @@ requires-dist = [
     { name = "dagster-postgres", marker = "extra == 'dagster-webserver'", specifier = ">=0.29.24,<=0.29.25" },
     { name = "dagster-webserver", marker = "extra == 'dagster-webserver'", specifier = ">=1.13.24,<=1.13.25" },
     { name = "fastapi", marker = "extra == 'ops'", specifier = ">=0.115,<1" },
+    { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.115,<1" },
     { name = "grpcio", marker = "extra == 'grpc-health'", specifier = ">=1.71,<2" },
     { name = "grpcio-health-checking", marker = "extra == 'grpc-health'", specifier = ">=1.71,<2" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27,<1.0" },
@@ -939,14 +945,16 @@ requires-dist = [
     { name = "protobuf", marker = "extra == 'grpc-health'", specifier = ">=5.29,<7" },
     { name = "pydantic", marker = "extra == 'opening-hours'", specifier = ">=2.11,<3" },
     { name = "pydantic", marker = "extra == 'ops'", specifier = ">=2.11,<3" },
+    { name = "pydantic", marker = "extra == 'web'", specifier = ">=2.11,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "sqlalchemy", marker = "extra == 'daemon-pool'", specifier = "==2.0.54" },
     { name = "sqlalchemy", marker = "extra == 'reverse-address'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'ops'", specifier = ">=2.0,<3" },
+    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'web'", specifier = ">=2.0,<3" },
 ]
-provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "grpc-health", "dev"]
+provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "web", "grpc-health", "dev"]
 
 [[package]]
 name = "mako"

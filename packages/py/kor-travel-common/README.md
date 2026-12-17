@@ -161,6 +161,19 @@ worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, flo
 stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
 컴파일하지 않는다).
 
+## 웹 계층 프리미티브(extra `web`)
+
+`pip install "kor-travel-common[web]"`(FastAPI·pydantic·SQLAlchemy asyncio). 하위 모듈은 서로 독립이며
+`kortravelcommon.web` 자체는 아무것도 import하지 않는다. 채택 절차와 앱별 이관 메모는
+[웹 계층 채택 가이드](../../../docs/runbooks/web-layer-adoption.md)가 정본이다.
+
+| 모듈 | 내용 |
+|---|---|
+| `web.problems` | RFC 7807 본문, 가산 `code`, `Retry-After`, `ProblemException`·`problem_exception_handler` |
+| `web.db_errors` | 일시 DB 불가·읽기 경합 분류(`is_transient_db_error`) |
+| `web.transient_db` | 응답 시작 전 일시 DB 오류 → 503 problem 미들웨어 |
+| `web.deadline` | handler 전체 상한 route, 요청 읽기 마감·문장 상한, 마감 연동 pool |
+
 ## 운영 콘솔 프리미티브(extra `ops`)
 
 [공용 운영 콘솔 설계](../../../docs/architecture/ops-console.md)·ADR-022·ADR-023의 P0 몫이다(T-320). `pip install "kor-travel-common[ops]"`(FastAPI·pydantic·httpx·SQLAlchemy asyncio).
