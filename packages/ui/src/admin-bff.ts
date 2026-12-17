@@ -1,9 +1,8 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/proxy.ts (GPL-3.0-or-later)
-// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/proxy.ts (GPL-3.0-only)
-// Origin: kor-travel-concierge@6944497 frontend/src/app/api/v1/[...path]/route.ts (GPL-3.0-or-later)
-// Derived-From: buildProxyTarget, forwardedProxyHeaders, filteredResponseHeaders, buildProxyRequestInit, proxy
+// Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/proxy.ts
+// Derived-From: kor-travel-concierge@6944497 frontend/src/app/api/v1/[...path]/route.ts
 // Modified: 2026-12-17 — 허용 경로·헤더·행위자 헤더를 옵션으로 받고 세션 확인·취소·시간 초과 처리를 한 handler로 묶는다.
 
 /**

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/request-ip.ts (GPL-3.0-only)
-// Origin: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/origin.ts (GPL-3.0-or-later)
-// Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts (GPL-3.0-or-later)
-// Derived-From: trustedProxyHops, trustedClientIp, isAllowedOrigin, readBoundedText
+// Derived-From: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/origin.ts
+// Derived-From: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts
 // Modified: 2026-12-17 — 앱 환경 변수 이름을 빼고 옵션으로 받는다. 프록시 단 수·공개 origin·Origin 부재 허용을 호출자가 정한다.
 
 /**

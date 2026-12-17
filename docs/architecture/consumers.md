@@ -14,6 +14,12 @@
 
 이 문서는 [아키텍처 개요](README.md) §1의 소비자를 저장소 단위로 펼친다. gate 판정은 [채택 준비 기준](adoption-readiness.md), 이관 절차는 [consumer adoption runbook](../runbooks/consumer-adoption.md), 앱별 task는 [tasks](../tasks.md) T-4xx가 정본이다. 아래 사실은 조사 기준 커밋에 고정된 관찰이며 저장소가 바뀌어도 본문을 고치지 않고 분기 감사(T-506)에서 기준 커밋을 갱신한 절로만 확장한다.
 
+## 관리 UI 서버 세션
+
+Map·Geo·Weather·Transport·Concierge 관리 UI의 세션 쿠키, 로그인 실패 제한, 감사 기록,
+Origin 검사, BFF 프록시는 `@kor-travel/ui`의 서버 전용 subpath로 제공한다. 앱별로 바꿀
+로컬 파일과 유지할 정책은 [관리 UI 서버 세션](admin-server-session.md#이관-노트)에 있다.
+
 ## 수집 파이프라인 공용 기능
 
 Map 관리자 메뉴의 수집 파이프라인을 기준으로 메뉴 이름과 순서를

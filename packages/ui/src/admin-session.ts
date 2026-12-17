@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/lib/session.ts (GPL-3.0-or-later)
-// Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts (GPL-3.0-or-later)
-// Origin: kor-travel-concierge@6944497 frontend/src/lib/auth.ts (GPL-3.0-or-later)
-// Derived-From: createSessionValue, verifySessionValue, revokeSessionValue, checkDurableSession, sessionCookieOptions
+// Derived-From: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts
+// Derived-From: kor-travel-concierge@6944497 frontend/src/lib/auth.ts
 // Modified: 2026-12-17 — 앱 환경 변수·쿠키 이름·audience를 옵션으로 받고 폐기 저장소를 주입형으로 바꾼다.
 
 /**

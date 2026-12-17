@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth-audit.ts (GPL-3.0-or-later)
-// Origin: kor-travel-concierge@6944497 frontend/src/lib/auth-audit.ts (GPL-3.0-or-later)
-// Derived-From: recordAuthAuditEvent
+// Derived-From: kor-travel-concierge@6944497 frontend/src/lib/auth-audit.ts
 // Modified: 2026-12-17 — 전송 대상·헤더를 주입형으로 바꾸고 신호를 따르지 않는 fetch에도 대기 상한을 보장한다.
 
 /**

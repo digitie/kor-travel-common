@@ -1,3 +1,7 @@
+## Unreleased
+
+- 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·주입형 폐기 저장소), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 기존 세션 쿠키 형식을 유지하므로 같은 비밀로 이관하면 다시 로그인하지 않아도 된다. [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

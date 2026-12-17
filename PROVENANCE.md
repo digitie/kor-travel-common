@@ -118,6 +118,11 @@
 | PV-120 | `packages/ui/src/admin-section-card.tsx` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/section-card.tsx` | GPL-3.0-or-later | 제목 단계와 좁은 카드의 동작 배치를 지원한다(2026-12-16) | [회귀 시험](packages/ui/test/admin-section-card.test.tsx) |
 | PV-121 | `packages/ui/src/dialog-focus-return.ts` | kor-travel-concierge | `c016447d7e017e3974e571b9d19eb7a8b7bd25d9` | `frontend/src/lib/dialog-focus-return.ts` | GPL-3.0-or-later | 초기 초점과 호출 요소가 사라질 때의 복귀 위치를 분리했다(2026-12-16) | [회귀 시험](packages/ui/test/dialog-focus-return.test.tsx) |
 | PV-122 | `packages/ui/src/map-presentation.tsx`, `packages/ui/map-presentation.css` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx` | GPL-3.0-or-later | 타일 안내, 묶음 버튼 및 겹친 장소 선택을 공통화했다(2026-12-16) | [회귀 시험](packages/ui/test/map-presentation.test.tsx) |
+| PV-140 | `packages/ui/src/admin-session.ts` | kor-travel-weather | `b54d0535` | `packages/kor-travel-weather-admin/frontend/lib/session.ts` | GPL-3.0-or-later | 앱 환경 변수·audience·쿠키 이름을 옵션으로 받고 폐기 저장소(메모리·내부 API·읽기 캐시)를 주입형으로 분리(2026-12-17) | [관리 UI 서버 세션](docs/architecture/admin-server-session.md) |
+| PV-141 | `packages/ui/src/admin-login-limit.ts` | kor-travel-weather | `b54d0535` | `packages/kor-travel-weather-admin/frontend/lib/session.ts` | GPL-3.0-or-later | 메모리·내부 API 실패 제한을 같은 저장소 계약으로 묶고 동시 시도 예약을 가드로 통합(2026-12-17) | [관리 UI 서버 세션](docs/architecture/admin-server-session.md) |
+| PV-142 | `packages/ui/src/admin-auth-audit.ts` | kor-travel-map | `b4489a1d7` | `packages/kor-travel-map-admin/frontend/src/lib/auth-audit.ts` | GPL-3.0-or-later | 전송 대상·헤더를 주입하고 신호를 따르지 않는 전송에도 대기 상한을 보장(2026-12-17) | [관리 UI 서버 세션](docs/architecture/admin-server-session.md) |
+| PV-143 | `packages/ui/src/admin-request.ts` | kor-travel-geo | `fa8f1e7b` | `kor-travel-geo-ui/lib/request-ip.ts` | GPL-3.0-only | 프록시 단 수·공개 origin·Origin 부재 허용을 옵션으로 받고 Origin 정규화·본문 상한을 합침(2026-12-17) | [관리 UI 서버 세션](docs/architecture/admin-server-session.md) |
+| PV-144 | `packages/ui/src/admin-bff.ts` | kor-travel-map | `b4489a1d7` | `packages/kor-travel-map-admin/frontend/src/lib/proxy.ts` | GPL-3.0-or-later | 허용 경로·헤더를 옵션으로 받고 세션 확인·취소·시간 초과·리디렉션 처리를 handler로 통합(2026-12-17) | [관리 UI 서버 세션](docs/architecture/admin-server-session.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -189,3 +194,11 @@ PV-118의 추가 원천은 Transport `1c52b06a44c97ff1a095e17a637d152e739bc723`�
 PV-122는 Transport `886735eb9f04579c36046f14847d740a6496ce8d`의 `transport-map.tsx`와 `map-overlays.tsx`, Weather `50215890afdf05c266f88528af24c3c0e4e52adf`의 `vworld-map-view.tsx`도 참조했다. 경로는 각 파일의 Derived-From에 기록했다.
 
 PV-122의 `map-presentation.tsx`는 Pinvi `9b1a58b8277912a571382a46fed2c9050a382f17`의 `apps/web/components/map/ServerClusterBubble.tsx`와 `apps/web/lib/exploreMapPoints.ts`에서 묶음 구성과 건수 집계를 가져왔다. Geo `b2d3adbf9a1ea64d66388bf097452943aabe07a2`의 `kor-travel-geo-ui/components/vworld/CoordinateMap.tsx`에서 유래한 타일 오류 처리에는 GPL-3.0-only 조건이 적용된다. TSX 파일에 `GPL-3.0-or-later AND GPL-3.0-only`를 병기했다. 별도 CSS는 Map과 Transport에서 유래했다.
+
+### 2026-12-17 관리 UI 서버 세션의 추가 원천
+
+- PV-140의 추가 원천은 Map `b4489a1d7`의 `packages/kor-travel-map-admin/frontend/src/lib/auth.ts`, Concierge `6944497`의 `frontend/src/lib/auth.ts`다(모두 GPL-3.0-or-later).
+- PV-141의 추가 원천은 Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`, Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts`, Map `b4489a1d7`의 `src/lib/auth.ts`다.
+- PV-142의 추가 원천은 Concierge `6944497`의 `frontend/src/lib/auth-audit.ts`다.
+- PV-143의 추가 원천은 Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/origin.ts`, Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`다.
+- PV-144의 추가 원천은 Geo `fa8f1e7b`의 `kor-travel-geo-ui/lib/proxy.ts`(GPL-3.0-only, 응답 헤더 허용 목록)와 Concierge `6944497`의 `frontend/src/app/api/v1/[...path]/route.ts`다. Geo 유래가 있어 파일 SPDX는 `GPL-3.0-only`다.

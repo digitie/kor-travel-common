@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/lib/session.ts (GPL-3.0-or-later)
-// Origin: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts (GPL-3.0-or-later)
-// Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts (GPL-3.0-or-later)
-// Derived-From: checkDurableLoginRateLimit, recordDurableLoginFailure, clearDurableLoginFailures, hashLoginBucket, verifyLoginAttempt, checkLoginRateLimit
+// Derived-From: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts
+// Derived-From: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts
+// Derived-From: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts
 // Modified: 2026-12-17 — 메모리·내부 API 저장소를 같은 계약으로 묶고 진행 중 검증 예약을 한 곳에서 처리한다.
 
 /**
