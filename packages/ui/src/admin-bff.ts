@@ -228,7 +228,8 @@ function publicLocation(internalPath: string | null, options: BffHandlerOptions)
   const exact = options.allowExact ?? [];
   if (!exact.includes(pathname) && !prefixes.some((prefix) => pathname.startsWith(prefix))) return null;
   const mount = options.publicPathPrefix.replace(/\/+$/, "");
-  if (mount && (!mount.startsWith("/") || mount.startsWith("//"))) return null;
+  // 설정 실수(`/\x` 등)가 브라우저에서 다른 origin 경로로 읽히지 않게 허용 문자만 받는다.
+  if (mount && !/^(?:\/[A-Za-z0-9._~-]+)+$/.test(mount)) return null;
   return `${mount}${internalPath}`;
 }
 
