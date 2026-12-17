@@ -183,11 +183,12 @@ class Redactor:
 
     def _redact_pairs(self, part: str, opaque: bool = True) -> str:
         """`&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=False`면 이름 규칙만 쓴다."""
-        already = self.replacement[:-1]  # 앞 단계가 이미 가린 값(`[REDACTED`·`[REDACTED]`)
+        # 앞 단계가 이미 가린 값. 상대 URL 값은 `]`에서 끝나므로 `[REDACTED`로 잘려 온다.
+        already = (self.replacement, self.replacement[:-1])
         out = []
         for pair in part.split("&"):
             name, sep, value = pair.partition("=")
-            if sep and not value.startswith(already) and self._is_sensitive_param(
+            if sep and value not in already and self._is_sensitive_param(
                 name, value, opaque
             ):
                 out.append(f"{name}={self.replacement}")

@@ -154,14 +154,14 @@ function isSensitiveParam(name: string, value: string, opaque: boolean): boolean
   return opaque && value.length >= opaqueMin && opaqueValue.test(value);
 }
 
-/** 앞 단계가 이미 가린 값(`[REDACTED`·`[REDACTED]`)은 다시 가리지 않는다(Python `_redact_pairs`). */
-const alreadyRedacted = rules.replacement.slice(0, -1);
+/** 앞 단계가 이미 가린 값은 다시 가리지 않는다. 상대 URL 값은 `]`에서 끝나 `[REDACTED`로 잘려 온다(Python `_redact_pairs`). */
+const alreadyRedacted: readonly string[] = [rules.replacement, rules.replacement.slice(0, -1)];
 
 /** `&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=false`면 이름 규칙만 쓴다. */
 function redactPairs(part: string, opaque = true): string {
   return part.split("&").map((pair) => {
     const [name, sep, value] = partition(pair, "=");
-    return sep && !value.startsWith(alreadyRedacted) && isSensitiveParam(name, value, opaque)
+    return sep && !alreadyRedacted.includes(value) && isSensitiveParam(name, value, opaque)
       ? `${name}=${rules.replacement}` : pair;
   }).join("&");
 }

@@ -134,10 +134,11 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "matrix_session",
-      "pattern": "(;(?:jsessionid|phpsessid|sessionid|session[_-]id|sid|key)=)(?!\\[REDACTED)[^;/?#&\\s\"'<>]+",
+      "pattern": "((?:;|(?<![A-Za-z0-9_.-]))(?:jsessionid|phpsessid|sessionid|session[_-]id)=|;(?:sid|key)=)(?!\\[REDACTED)[^;/?#&,\\s\"'<>]+",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [
+        "sess",
         ";"
       ]
     },

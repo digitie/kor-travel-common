@@ -2,7 +2,7 @@
 
 ### Python · UI — 운영 가림 규칙 보강
 
-- `redaction.json`에 PinVi·Geo가 따로 두던 규칙을 옮겼다: 경로 밖 Telegram bot token(`%3A` 인코딩 포함), OAuth callback 경로의 `state`, 스킴 없는 `Authorization: <값>`, 경로 matrix 세션 ID(`;jsessionid=`·`;sid=` 등)와 `;key=`, query 이름이 `key`로 끝나는 매개변수(`licenseKey`), `sig`.
+- `redaction.json`에 PinVi·Geo가 따로 두던 규칙을 옮겼다: 경로 밖 Telegram bot token(`%3A` 인코딩 포함), OAuth callback 경로의 `state`, 스킴 없는 `Authorization: <값>`, 경로 matrix·쿠키 꼴 세션 ID(`;jsessionid=`·`JSESSIONID=`·`;sid=` 등)와 `;key=`, query 이름이 `key`로 끝나는 매개변수(`licenseKey`), `sig`.
 - scheme 없는 맨 query(`?key=…`·`a?key=…`)와 `what?/v1/x?key=…` 꼴도 가린다. 맨 query는 이름 규칙만 쓴다(40자 불투명 값 규칙은 경로가 있을 때만).
 - 앞 단계가 이미 가린 값이 상대 URL 단계에서 `[REDACTED]]`로 두 번 가려지던 문제를 고쳤다.
 - 가림 출력이 넓어진다(예: `sortKey=name`도 가려진다). 앱이 가림 결과 문자열을 시험으로 고정했다면 기대값을 갱신해야 한다. 새 규칙 스키마 필드 `query_param_suffixes`가 생겼다(`ops-redaction.gen.ts` 재생성 포함).

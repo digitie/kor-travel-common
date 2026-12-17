@@ -395,6 +395,14 @@
     {
       "input": "https://h.test/ then /a?token=zz end",
       "expected": "https://h.test/ then /a?token=[REDACTED] end"
+    },
+    {
+      "input": "Set-Cookie: JSESSIONID=abc123; Path=/ sessionid=S1,x session_id=S2",
+      "expected": "Set-Cookie: JSESSIONID=[REDACTED]; Path=/ sessionid=[REDACTED],x session_id=[REDACTED]"
+    },
+    {
+      "input": "/a?key=[REDACTEDsecret /b?key=[REDACTED]",
+      "expected": "/a?key=[REDACTED] /b?key=[REDACTED]"
     }
   ],
   "values": [
