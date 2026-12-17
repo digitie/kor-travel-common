@@ -78,7 +78,7 @@ async def _finish(ledger, cfg, message, outcome, limits=LIMITS):
 async def _rows(ledger, cfg):
     async with ledger.admin.connect() as conn:
         result = await conn.execute(text(
-            f"SELECT recipient, status, attempts, error_code, claim_token IS NOT NULL AS leased, "
+            f"SELECT recipient, status, attempts, error_code, lease_id IS NOT NULL AS leased, "
             f"scheduled_at > now() AS later FROM {cfg.q('ops_outbox')} "
             "ORDER BY recipient, created_at"))
         return [tuple(row) for row in result]
@@ -321,7 +321,7 @@ async def test_renewed_lease_prevents_second_worker_double_send(outbox):
     (message,) = await _claim(ledger, cfg, limits)
     await asyncio.sleep(1.2)  # 첫 worker가 늦어 lease가 지났다
     (again,) = await _claim(ledger, cfg, limits)
-    assert again.id == message.id and again.claim_token != message.claim_token
+    assert again.id == message.id and again.lease_id != message.lease_id
     from kortravelcommon.ops.outbox import renew_lease
 
     async with ledger.app.begin() as conn:

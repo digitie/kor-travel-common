@@ -15,7 +15,7 @@ transaction 원칙을 따르되 대상이 사용자·채팅 단위인 일반 알
 - **lease는 보내기 직전에 건마다 다시 건다.** 예약한 묶음을 차례로 보내는 동안 앞 건이
   느려도 뒤 건의 lease가 지나 다른 worker가 같은 건을 보내지 않는다. 다시 걸지 못한 건은
   보내지 않는다.
-- **결과는 같은 `claim_token`일 때만 기록한다.** 멈춤·취소로 보내지 않은 건은 시도 수를
+- **결과는 같은 `lease_id`일 때만 기록한다.** 멈춤·취소로 보내지 않은 건은 시도 수를
   되돌려 놓아 준다.
 - **공정성**: 수신자별 순번을 먼저 정렬한다. 한 수신자의 backlog가 다른 수신자를 밀지 않는다.
 - **운영 경보와 예산을 나눈다.** `SendLimits.share_alert_budget`이면 같은 창의
@@ -193,7 +193,7 @@ class ClaimedMessage:
     category: str
     payload: dict[str, Any]
     attempt: int
-    claim_token: uuid.UUID
+    lease_id: uuid.UUID
     seq: int = 0
 
 
@@ -260,13 +260,13 @@ def outbox_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   error_code text CHECK (error_code ~ '^[A-Z][A-Z0-9_]{{0,63}}$'),
   scheduled_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz,
-  claim_token uuid,
+  lease_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   sent_at timestamptz,
   finished_at timestamptz,
   payload_purged_at timestamptz,
   CHECK ((status = 'pending') = (finished_at IS NULL)),
-  CHECK (claim_token IS NULL OR status = 'pending'),
+  CHECK (lease_id IS NULL OR status = 'pending'),
   CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
   CHECK (payload_purged_at IS NULL OR status <> 'pending')
 )""",
@@ -286,7 +286,7 @@ def outbox_upgrade_sql(cfg: LedgerConfig) -> list[str]:
         statements += [
             f'GRANT USAGE ON SCHEMA {s} TO "{role}"',
             f'GRANT SELECT, INSERT ON TABLE {table} TO "{role}"',
-            "GRANT UPDATE (status, attempts, error_code, scheduled_at, claim_token, sent_at, "
+            "GRANT UPDATE (status, attempts, error_code, scheduled_at, lease_id, sent_at, "
             f'finished_at) ON TABLE {table} TO "{role}"',
         ]
     for role in cfg.maintenance_roles:
@@ -363,7 +363,7 @@ def _usage_sql(windows: tuple[RateLimit, ...], prefix: str) -> tuple[str, str, d
         columns.append(
             f"count(*) FILTER (WHERE (status = 'sent' AND sent_at > "
             f"CAST(:ts AS timestamptz) - make_interval(secs => :{name})) "
-            "OR (status = 'pending' AND claim_token IS NOT NULL "
+            "OR (status = 'pending' AND lease_id IS NOT NULL "
             f"AND scheduled_at > CAST(:ts AS timestamptz))) AS {name}"
         )
     widest = max(w.window.total_seconds() for w in windows)
@@ -371,7 +371,7 @@ def _usage_sql(windows: tuple[RateLimit, ...], prefix: str) -> tuple[str, str, d
     # 창 밖의 끝난 행을 읽지 않는다(ops_outbox_sent_idx·due_idx).
     where = ("((status = 'sent' AND sent_at > CAST(:ts AS timestamptz) - "
              f"make_interval(secs => :{prefix}max)) OR (status = 'pending' "
-             "AND claim_token IS NOT NULL AND scheduled_at > CAST(:ts AS timestamptz)))")
+             "AND lease_id IS NOT NULL AND scheduled_at > CAST(:ts AS timestamptz)))")
     return ", ".join(columns), where, params
 
 
@@ -405,9 +405,9 @@ async def claim_messages(
                           THEN 'expired' ELSE 'failed' END,
             error_code = CASE
               WHEN expires_at IS NOT NULL AND expires_at <= CAST(:ts AS timestamptz) THEN 'EXPIRED'
-              WHEN claim_token IS NOT NULL THEN 'DELIVERY_LEASE_EXPIRED'
+              WHEN lease_id IS NOT NULL THEN 'DELIVERY_LEASE_EXPIRED'
               ELSE 'ATTEMPTS_EXHAUSTED' END,
-            claim_token = NULL, finished_at = CAST(:ts AS timestamptz)
+            lease_id = NULL, finished_at = CAST(:ts AS timestamptz)
           WHERE channel = :channel AND status = 'pending'
             AND scheduled_at <= CAST(:ts AS timestamptz)
             AND ((expires_at IS NOT NULL AND expires_at <= CAST(:ts AS timestamptz))
@@ -462,18 +462,18 @@ async def claim_messages(
             SELECT id FROM ranked WHERE rank <= room
             ORDER BY rank, seq LIMIT :budget
           )
-          UPDATE {table} AS o SET claim_token = gen_random_uuid(), attempts = o.attempts + 1,
+          UPDATE {table} AS o SET lease_id = gen_random_uuid(), attempts = o.attempts + 1,
             scheduled_at = CAST(:ts AS timestamptz) + make_interval(secs => :lease)
           FROM picked WHERE o.id = picked.id AND o.status = 'pending'
           RETURNING o.id, o.channel, o.recipient, o.category, o.payload, o.attempts,
-            o.claim_token, o.seq"""),
+            o.lease_id, o.seq"""),
         {"channel": channel, "budget": budget, "lease": limits.lease.total_seconds(),
          "ts": ts, **params},
     )
     claimed = [
         ClaimedMessage(
             row.id, row.channel, row.recipient, row.category, dict(row.payload), row.attempts,
-            row.claim_token, row.seq,
+            row.lease_id, row.seq,
         )
         for row in result
     ]
@@ -496,11 +496,11 @@ async def renew_lease(
     result = await conn.execute(
         text(f"""UPDATE {cfg.q(OUTBOX_TABLE)} AS o
           SET scheduled_at = clock_timestamp() + make_interval(secs => :lease)
-          FROM unnest(CAST(:ids AS uuid[]), CAST(:tokens AS uuid[])) AS k(id, token)
-          WHERE o.id = k.id AND o.claim_token = k.token AND o.status = 'pending'
+          FROM unnest(CAST(:ids AS uuid[]), CAST(:leases AS uuid[])) AS k(id, lease)
+          WHERE o.id = k.id AND o.lease_id = k.lease AND o.status = 'pending'
           RETURNING o.id"""),
         {"lease": limits.lease.total_seconds(), "ids": [str(m.id) for m in pairs],
-         "tokens": [str(m.claim_token) for m in pairs]},
+         "leases": [str(m.lease_id) for m in pairs]},
     )
     return message.id in {row.id for row in result}
 
@@ -515,10 +515,10 @@ async def release_claims(
     for message in messages:
         result = await conn.execute(
             text(f"""UPDATE {cfg.q(OUTBOX_TABLE)}
-              SET claim_token = NULL, attempts = GREATEST(attempts - 1, 0),
+              SET lease_id = NULL, attempts = GREATEST(attempts - 1, 0),
                   scheduled_at = clock_timestamp()
-              WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
-            {"id": message.id, "token": message.claim_token},
+              WHERE id = :id AND lease_id = :lease AND status = 'pending'"""),
+            {"id": message.id, "lease": message.lease_id},
         )
         released += result.rowcount
     return released
@@ -547,19 +547,19 @@ async def finish_message(
         if outcome.retry_after is not None:
             delay = max(delay, min(outcome.retry_after, 7 * 86_400.0))
     result = await conn.execute(
-        text(f"""UPDATE {table} SET status = :status, error_code = :code, claim_token = NULL,
+        text(f"""UPDATE {table} SET status = :status, error_code = :code, lease_id = NULL,
             sent_at = CASE WHEN :status = 'sent' THEN clock_timestamp() ELSE NULL END,
             finished_at = CASE WHEN :status = 'pending' THEN NULL ELSE clock_timestamp() END,
             scheduled_at = CASE WHEN :status = 'pending'
               THEN clock_timestamp() + make_interval(secs => CAST(:delay AS double precision))
               ELSE clock_timestamp() END
-          WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
+          WHERE id = :id AND lease_id = :lease AND status = 'pending'"""),
         {
             "status": status,
             "code": outcome.error_code,
             "delay": delay,
             "id": message.id,
-            "token": message.claim_token,
+            "lease": message.lease_id,
         },
     )
     return status if result.rowcount == 1 else None
@@ -712,7 +712,7 @@ _TELEGRAM_PERMANENT = {400: "TELEGRAM_BAD_REQUEST", 401: "TELEGRAM_UNAUTHORIZED"
 async def telegram_send_message(
     client: httpx.AsyncClient,
     *,
-    token: str,
+    bot_key: str,
     chat_id: str,
     text: str,
     thread_id: int | None = None,
@@ -730,7 +730,7 @@ async def telegram_send_message(
     from ..http import bounded_request
     from .alert_delivery import _TELEGRAM_PATH_FILTER
 
-    if not _BOT_TOKEN.match(token):
+    if not _BOT_TOKEN.match(bot_key):
         return SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
     if any(client.event_hooks.get(name) for name in ("request", "response")):
         return SendOutcome(error_code="TELEGRAM_CLIENT_HOOKS", permanent=True)
@@ -741,7 +741,7 @@ async def telegram_send_message(
         payload["message_thread_id"] = thread_id
     try:
         response = await bounded_request(
-            client, "POST", f"{api_base}/bot{token}/sendMessage", json=payload,
+            client, "POST", f"{api_base}/bot{bot_key}/sendMessage", json=payload,
             max_response_bytes=max_response_bytes, total_timeout_seconds=timeout,
             follow_redirects=False,
         )
@@ -775,13 +775,13 @@ async def telegram_send_message(
 class TelegramDestination:
     """전송 대상. 토큰은 repr에 나오지 않는다. 본문은 Telegram 한도(1~4096자)를 지켜야 한다."""
 
-    token: str = field(repr=False)
+    bot_key: str = field(repr=False)
     chat_id: str
     text: str
     thread_id: int | None = None
 
     def __post_init__(self) -> None:
-        if not _BOT_TOKEN.match(self.token):
+        if not _BOT_TOKEN.match(self.bot_key):
             raise ValueError("Telegram 봇 키 형식이 올바르지 않습니다.")
         if not 1 <= len(self.text) <= 4096:
             raise ValueError("Telegram 메시지는 1~4096자여야 합니다.")
@@ -818,6 +818,6 @@ class TelegramOutboxSender:
         if isinstance(destination, SendOutcome):
             return destination
         return await telegram_send_message(
-            self._client, token=destination.token, chat_id=destination.chat_id,
+            self._client, bot_key=destination.bot_key, chat_id=destination.chat_id,
             text=destination.text, thread_id=destination.thread_id, timeout=self._timeout,
         )

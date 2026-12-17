@@ -104,7 +104,7 @@ async def test_telegram_send_outcomes(status, body, expected):
         return httpx.Response(status, json=body, headers={"location": "https://x.invalid"})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        outcome = await telegram_send_message(client, token=BOT, chat_id="-1", text="t")
+        outcome = await telegram_send_message(client, bot_key=BOT, chat_id="-1", text="t")
     assert outcome == expected
 
 
@@ -115,7 +115,7 @@ async def test_telegram_network_error_is_retryable_and_hooks_rejected(caplog):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(boom)) as client:
         with caplog.at_level(logging.INFO, logger="httpx"):
-            outcome = await telegram_send_message(client, token=BOT, chat_id="-1", text="t")
+            outcome = await telegram_send_message(client, bot_key=BOT, chat_id="-1", text="t")
     assert outcome == SendOutcome(error_code="TELEGRAM_NETWORK")
     assert BOT not in caplog.text
 
@@ -123,7 +123,7 @@ async def test_telegram_network_error_is_retryable_and_hooks_rejected(caplog):
         pytest.fail("hook에 봇 경로가 전달되었습니다.")
 
     async with httpx.AsyncClient(event_hooks={"request": [hook]}) as client:
-        outcome = await telegram_send_message(client, token=BOT, chat_id="-1", text="t")
+        outcome = await telegram_send_message(client, bot_key=BOT, chat_id="-1", text="t")
     assert outcome == SendOutcome(error_code="TELEGRAM_CLIENT_HOOKS", permanent=True)
 
 
@@ -142,7 +142,7 @@ async def test_bad_token_never_sent():
         pytest.fail("잘못된 토큰으로 요청했습니다.")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        outcome = await telegram_send_message(client, token="1:short", chat_id="-1", text="t")
+        outcome = await telegram_send_message(client, bot_key="1:short", chat_id="-1", text="t")
     assert outcome == SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
 
 

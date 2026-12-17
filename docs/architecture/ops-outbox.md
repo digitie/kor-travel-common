@@ -7,7 +7,7 @@
 
 ## 1. 문제
 
-PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `telegram_notification_deliveries`)로 보낸다. 적재는 요청 transaction 안, 전송은 lifespan worker가 하고, 실패는 30초~4시간 간격으로 다시 시도한다. 0106은 전송 중 lease(`claim_token`), 사용자별 순번(`fair_batch`), 본문 보존 기한을 더했다. 같은 봇으로 운영 경보(`ops_alert_delivery`)도 나가지만 두 경로는 서로의 전송량을 모른다. Map·Concierge 등 다른 앱이 사용자 알림을 붙이려면 같은 구조를 다시 만들어야 한다.
+PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `telegram_notification_deliveries`)로 보낸다. 적재는 요청 transaction 안, 전송은 lifespan worker가 하고, 실패는 30초~4시간 간격으로 다시 시도한다. 0106은 전송 중 lease(`lease_id`), 사용자별 순번(`fair_batch`), 본문 보존 기한을 더했다. 같은 봇으로 운영 경보(`ops_alert_delivery`)도 나가지만 두 경로는 서로의 전송량을 모른다. Map·Concierge 등 다른 앱이 사용자 알림을 붙이려면 같은 구조를 다시 만들어야 한다.
 
 ## 2. 계약
 
@@ -22,7 +22,7 @@ PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `tele
 | `dedupe_key` | 채널 안에서 유일. 같은 키의 두 번째 적재는 무시. 행이 지워지면(`row_keep`) 중복 방지도 끝난다 |
 | `status` | `pending` → `sent`·`skipped`·`failed`·`expired` |
 | `scheduled_at`·`expires_at` | 다음 시도 가능 시각, 만료 시각 |
-| `claim_token`·`attempts` | 전송 중 lease와 시도 수 |
+| `lease_id`·`attempts` | 전송 중 lease와 시도 수 |
 | `error_code` | `^[A-Z][A-Z0-9_]{0,63}$`만. 응답 본문·예외 문장은 저장하지 않는다 |
 
 흐름:
@@ -30,7 +30,7 @@ PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `tele
 1. `enqueue(conn, cfg, OutboxMessage)` — 호출자 transaction의 한 문장. commit은 호출자.
 2. `claim_messages(conn, cfg, limits, channel=)` — outbox 예약 잠금 하나(`namespace_key`, `limits.lock_key`, 채널 공통) 아래에서 만료·시도 소진 행을 닫고, 한도 안의 행에 lease를 건다. 수신자별 순번을 먼저 정렬한다. 시각은 잠금 대기 뒤의 `clock_timestamp()`다.
 3. 예약 commit 뒤 건마다 `renew_lease`로 lease를 다시 걸고(실패하면 보내지 않는다) transaction 밖에서 전송한다. 묶음을 차례로 보내는 동안 뒤 건의 lease가 지나 다른 worker가 같은 건을 보내는 일을 막는다.
-4. `finish_message(...)` — 같은 `claim_token`일 때만 결과를 기록한다. 재시도 간격은 `max(정책 간격, 공급자 retry_after)`.
+4. `finish_message(...)` — 같은 `lease_id`일 때만 결과를 기록한다. 재시도 간격은 `max(정책 간격, 공급자 retry_after)`.
 5. `process_outbox(engine, cfg, limits, channel=, send=, on_result=, stopping=)`가 2~4를 한 바퀴로 묶는다. `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction의 savepoint에서 돈다(실패하면 후처리만 되돌리고 기록은 commit — 이미 보낸 건을 다시 보내지 않는다)(대상 비활성화·최근 전송 상태 기록 등 앱 후처리). 멈춤 요청·취소 때 시작하지 않은 예약은 `release_claims`로 시도 수를 되돌려 준다(배포·재시작이 시도를 태우지 않는다). 한 건의 결과 기록 실패는 그 건만 건너뛴다.
 6. `purge_outbox(engine, cfg, payload_keep=, row_keep=)` — **정비 역할**(runtime 역할과 다른 역할)로 끝난 행의 payload를 먼저 비우고(중복 방지 키·상태 유지) 더 오래된 행을 지운다.
 
@@ -59,7 +59,7 @@ PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `tele
 
 worker가 결과를 남기지 못하고 죽으면 lease가 지난 뒤 다시 보낸다. 공급자가 수락한 뒤 응답을 잃은 경우와 같은 중복 가능성이며 새로 생기지 않는다.
 
-`TelegramOutboxSender(client, resolve)`는 `resolve(message)`가 돌려준 `TelegramDestination(token, chat_id, text, thread_id)`로 `sendMessage`를 한 번 보낸다. `resolve`가 `SendOutcome`을 돌려주면 보내지 않고 그 결과로 기록한다(예 `SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")`, `SendOutcome(error_code="BOT_NOT_CONFIGURED", permanent=True)`), None이면 `NO_DESTINATION`으로 건너뛴다. `TelegramDestination`은 봇 키 형식과 본문 길이(1~4096자)를 검사하고 repr에 토큰을 넣지 않는다. `alert_delivery.telegram_request`와 같은 경계(hook 없는 client, redirect 거부, 응답 상한, 봇 경로 로그 가림)를 쓰고, 429는 `TELEGRAM_RATE_LIMITED`+`retry_after`, 400·401·403·404와 `ok=false`는 영구 실패, 그 밖의 HTTP·네트워크 오류는 재시도다.
+`TelegramOutboxSender(client, resolve)`는 `resolve(message)`가 돌려준 `TelegramDestination(bot_key, chat_id, text, thread_id)`로 `sendMessage`를 한 번 보낸다. `resolve`가 `SendOutcome`을 돌려주면 보내지 않고 그 결과로 기록한다(예 `SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")`, `SendOutcome(error_code="BOT_NOT_CONFIGURED", permanent=True)`), None이면 `NO_DESTINATION`으로 건너뛴다. `TelegramDestination`은 봇 키 형식과 본문 길이(1~4096자)를 검사하고 repr에 토큰을 넣지 않는다. `alert_delivery.telegram_request`와 같은 경계(hook 없는 client, redirect 거부, 응답 상한, 봇 경로 로그 가림)를 쓰고, 429는 `TELEGRAM_RATE_LIMITED`+`retry_after`, 400·401·403·404와 `ok=false`는 영구 실패, 그 밖의 HTTP·네트워크 오류는 재시도다.
 
 ## 5. 범위 밖
 
