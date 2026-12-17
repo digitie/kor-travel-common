@@ -23,6 +23,12 @@
 | Geo | 공용 instance 복원은 Manager로, standalone은 `LocalPgTools`(선택) | 같음 |
 | PinVi | manifest v1·`toc` 검증·보존 정리·이력 표. 스키마 교체는 유지 | 같음 |
 
+## 관리 UI 서버 세션
+
+Map·Geo·Weather·Transport·Concierge 관리 UI의 세션 쿠키, 로그인 실패 제한, 감사 기록,
+Origin 검사, BFF 프록시는 `@kor-travel/ui`의 서버 전용 subpath로 제공한다. 앱별로 바꿀
+로컬 파일과 유지할 정책은 [관리 UI 서버 세션](admin-server-session.md#이관-노트)에 있다(2026-12-17 기준 커밋은 그 절에 적었다).
+
 ## 수집 파이프라인 공용 기능
 
 Map 관리자 메뉴의 수집 파이프라인을 기준으로 메뉴 이름과 순서를

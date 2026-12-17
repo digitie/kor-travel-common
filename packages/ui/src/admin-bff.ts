@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/proxy.ts (GPL-3.0-or-later)
+// Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/proxy.ts
+// Derived-From: kor-travel-concierge@6944497 frontend/src/app/api/v1/[...path]/route.ts
+// Modified: 2026-12-17 — 허용 경로·헤더·행위자 헤더를 옵션으로 받고 세션 확인·취소·시간 초과 처리를 한 handler로 묶는다.
+
+/**
+ * 서버 전용. 관리 UI의 BFF(브라우저 → same-origin Route Handler → 내부 API) 프록시.
+ *
+ * - 대상 경로는 segment 단위로 다시 인코딩하고 허용한 접두로만 보낸다(경로 탈출·다른 origin 차단).
+ * - 요청 헤더는 허용 목록만 전달하고 행위자·내부 비밀 헤더는 서버가 새로 붙인다.
+ * - 응답 헤더도 허용 목록만 돌려준다. `content-encoding`·`content-length`는 런타임이 다시 정한다.
+ * - 브라우저 취소는 내부 요청까지 전파하고 499로 흡수한다.
+ */
+
+export type BffTargetErrorCode = "ADMIN_PROXY_INTERNAL_BASE_INVALID" | "ADMIN_PROXY_TARGET_REJECTED";
+
+export class BffTargetError extends Error {
+  constructor(
+    public readonly status: 400 | 502,
+    public readonly code: BffTargetErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BffTargetError";
+  }
+}
+
+export type BffTargetOptions = {
+  /** 허용 경로 접두. 기본 `["/v1/"]`. */
+  allowPrefixes?: readonly string[];
+  /** 접두 외에 정확히 허용할 경로(예: `/health`). */
+  allowExact?: readonly string[];
+};
+
+const ALLOWED_BASE_PROTOCOLS = new Set(["http:", "https:"]);
+
+function rejected(): BffTargetError {
+  return new BffTargetError(400, "ADMIN_PROXY_TARGET_REJECTED", "프록시 대상 경로가 올바르지 않습니다.");
+}
+
+function parseInternalBase(internalBase: string): URL {
+  let base: URL;
+  try {
+    base = new URL(internalBase);
+  } catch {
+    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "내부 API 주소 설정이 올바르지 않습니다.");
+  }
+  if (!ALLOWED_BASE_PROTOCOLS.has(base.protocol) || base.username || base.password) {
+    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "내부 API 주소 설정이 올바르지 않습니다.");
+  }
+  return base;
+}
+
+/**
+ * catch-all route의 segment로 내부 대상 URL을 만든다. segment에 `/`·`\`·`.`/`..`·제어 문자가 있으면
+ * 거절한다. 내부 기준 주소의 경로 접두는 쓰지 않고 origin만 쓴다.
+ */
+export function buildBffTarget(
+  segments: readonly string[],
+  search: string,
+  internalBase: string,
+  options: BffTargetOptions = {},
+): URL {
+  const base = parseInternalBase(internalBase);
+  const encoded = segments.map((segment) => {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      throw rejected();
+    }
+    // eslint-disable-next-line no-control-regex
+    if (!decoded || decoded === "." || decoded === ".." || /[/\\\u0000-\u001f\u007f]/.test(decoded)) {
+      throw rejected();
+    }
+    return encodeURIComponent(decoded);
+  });
+  let target: URL;
+  try {
+    target = new URL(`/${encoded.join("/")}`, base.origin);
+  } catch {
+    throw rejected();
+  }
+  target.search = search.startsWith("?") || search === "" ? search : `?${search}`;
+  if (target.origin !== base.origin) throw rejected();
+  const prefixes = options.allowPrefixes ?? ["/v1/"];
+  const exact = options.allowExact ?? [];
+  if (exact.includes(target.pathname) || prefixes.some((prefix) => target.pathname.startsWith(prefix))) {
+    return target;
+  }
+  throw rejected();
+}
+
+/** 기본 전달 요청 헤더. 쿠키·인증·전달 체인·요청 ID는 넘기지 않는다. */
+export const DEFAULT_BFF_REQUEST_HEADERS: readonly string[] = [
+  "accept",
+  "accept-language",
+  "content-type",
+  "idempotency-key",
+  "if-match",
+  "if-none-match",
+  "user-agent",
+];
+
+/** 기본 전달 응답 헤더. */
+export const DEFAULT_BFF_RESPONSE_HEADERS: readonly string[] = [
+  "cache-control",
+  "content-disposition",
+  "content-type",
+  "etag",
+  "idempotency-replayed",
+  "last-modified",
+  "retry-after",
+  "x-request-id",
+];
+
+/**
+ * 허용 목록의 요청 헤더만 복사하고 `set`의 값을 덮어쓴다. `set`에서 값이 비면 그 헤더를 넣지 않는다.
+ */
+export function forwardBffRequestHeaders(
+  source: Headers,
+  options: { allow?: readonly string[]; set?: Record<string, string | null | undefined> } = {},
+): Headers {
+  const allow = new Set((options.allow ?? DEFAULT_BFF_REQUEST_HEADERS).map((name) => name.toLowerCase()));
+  const headers = new Headers();
+  source.forEach((value, key) => {
+    if (allow.has(key.toLowerCase())) headers.set(key, value);
+  });
+  for (const [key, value] of Object.entries(options.set ?? {})) {
+    if (value === null || value === undefined || value === "") headers.delete(key);
+    else headers.set(key, value);
+  }
+  return headers;
+}
+
+/** 허용 목록의 응답 헤더만 복사한다. */
+export function filterBffResponseHeaders(
+  upstream: Headers,
+  options: { allow?: readonly string[] } = {},
+): Headers {
+  const allow = new Set((options.allow ?? DEFAULT_BFF_RESPONSE_HEADERS).map((name) => name.toLowerCase()));
+  const headers = new Headers();
+  upstream.forEach((value, key) => {
+    if (allow.has(key.toLowerCase())) headers.set(key, value);
+  });
+  return headers;
+}
+
+export type BffRequestInit = RequestInit & { duplex?: "half" };
+
+/** 스트리밍 본문과 취소 신호를 포함한 내부 요청 설정. 리디렉션은 따라가지 않는다. */
+export function buildBffRequestInit(
+  method: string,
+  headers: Headers,
+  body: ReadableStream<Uint8Array> | null,
+  signal?: AbortSignal,
+): BffRequestInit {
+  const init: BffRequestInit = { method, headers, cache: "no-store", redirect: "manual", signal };
+  const upper = method.toUpperCase();
+  if (upper !== "GET" && upper !== "HEAD" && body !== null) {
+    init.body = body;
+    init.duplex = "half";
+  }
+  return init;
+}
+
+/** BFF 오류 응답(RFC 9457 problem+json). */
+export function bffProblem(status: number, code: string, detail: string, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify({ type: "about:blank", title: code, status, detail, code }), {
+    status,
+    headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers },
+  });
+}
+
+/** 인가 결과. `headers`는 내부 요청에 붙일 행위자·내부 비밀 헤더다. */
+export type BffAuthorization = { headers?: Record<string, string | null | undefined> } | Response;
+
+export type BffHandlerOptions = BffTargetOptions & {
+  /** 내부 API 기준 주소. 함수면 요청마다 읽는다. */
+  internalBase: string | (() => string);
+  /** 세션을 확인하고 내부 요청 헤더를 돌려준다. `Response`를 돌려주면 그대로 응답한다. */
+  authorize: (request: Request) => Promise<BffAuthorization> | BffAuthorization;
+  requestHeaders?: readonly string[];
+  responseHeaders?: readonly string[];
+  /** 브라우저 값을 버리고 새로 발급할 요청 ID 헤더. 빈 문자열이면 붙이지 않는다. 기본 `x-request-id`. */
+  requestIdHeader?: string;
+  /** 내부 요청 시간 상한(응답 헤더까지). 넘으면 504. 기본 없음. */
+  timeoutMs?: number;
+  /**
+   * 내부 API의 3xx를 그대로 전달한다. 위치가 내부 origin의 경로일 때만 상대 경로로 바꿔 전달하고
+   * 그 밖은 502다. 기본 거짓(모든 3xx는 502, 304는 항상 전달).
+   */
+  allowRedirects?: boolean;
+  /**
+   * 브라우저가 이 handler에 닿는 경로 접두(예: Map `app/api/proxy/[...path]`면 `/api/proxy`,
+   * 내부 경로를 그대로 노출하는 Concierge `/api/v1/[...path]`면 `""`). 내부 `Location`이 허용 접두
+   * 안의 경로일 때만 이 접두를 붙여 전달한다. 지정하지 않으면 `Location`을 전달하지 않는다.
+   */
+  publicPathPrefix?: string;
+  fetch?: typeof fetch;
+};
+
+/**
+ * 내부 응답의 `Location`을 브라우저에 줄 값으로 바꾼다. 상대 경로 또는 내부 origin의 절대 URL만
+ * 받아 `경로?질의`로 돌려주고, 다른 origin·해석 불가 값은 버린다(null).
+ */
+export function bffLocation(value: string | null | undefined, internalOrigin: string): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  try {
+    const resolved = new URL(raw, internalOrigin);
+    if (resolved.origin !== internalOrigin) return null;
+    // `//host/...`는 브라우저가 프로토콜 상대 주소로 읽어 다른 origin으로 간다.
+    if (!resolved.pathname.startsWith("/") || resolved.pathname.startsWith("//")) return null;
+    return `${resolved.pathname}${resolved.search}`;
+  } catch {
+    return null;
+  }
+}
+
+/** 내부 경로를 브라우저 경로로 바꾼다. BFF로 다시 닿을 수 없는 경로면 null이다. */
+function publicLocation(internalPath: string | null, options: BffHandlerOptions): string | null {
+  if (internalPath === null || options.publicPathPrefix === undefined) return null;
+  const pathname = internalPath.split("?")[0]!;
+  const prefixes = options.allowPrefixes ?? ["/v1/"];
+  const exact = options.allowExact ?? [];
+  if (!exact.includes(pathname) && !prefixes.some((prefix) => pathname.startsWith(prefix))) return null;
+  const mount = options.publicPathPrefix.replace(/\/+$/, "");
+  // 설정 실수(`/\x` 등)가 브라우저에서 다른 origin 경로로 읽히지 않게 허용 문자만 받는다.
+  if (mount && !/^(?:\/[A-Za-z0-9._~-]+)+$/.test(mount)) return null;
+  return `${mount}${internalPath}`;
+}
+
+/**
+ * catch-all Route Handler 하나로 쓰는 BFF 프록시를 만든다.
+ *
+ * ```ts
+ * const proxy = createBffHandler({ internalBase, authorize });
+ * export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
+ *   return proxy(request, (await context.params).path);
+ * }
+ * ```
+ */
+export function createBffHandler(options: BffHandlerOptions) {
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    throw new Error("createBffHandler는 서버 전용입니다.");
+  }
+  const requestIdHeader = options.requestIdHeader ?? "x-request-id";
+
+  return async function handle(request: Request, segments: readonly string[]): Promise<Response> {
+    let target: URL;
+    try {
+      const base = typeof options.internalBase === "function" ? options.internalBase() : options.internalBase;
+      target = buildBffTarget(segments, new URL(request.url).search, base, options);
+    } catch (error) {
+      if (error instanceof BffTargetError) return bffProblem(error.status, error.code, error.message);
+      throw error;
+    }
+    let authorization: BffAuthorization;
+    try {
+      authorization = await options.authorize(request);
+    } catch {
+      return bffProblem(503, "ADMIN_PROXY_AUTH_UNAVAILABLE", "인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.", { "retry-after": "1" });
+    }
+    if (authorization instanceof Response) return authorization;
+
+    const set: Record<string, string | null | undefined> = { ...authorization.headers };
+    if (requestIdHeader) set[requestIdHeader] = crypto.randomUUID();
+    const headers = forwardBffRequestHeaders(request.headers, { allow: options.requestHeaders, set });
+
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    request.signal?.addEventListener("abort", onAbort, { once: true });
+    // 인가를 기다리는 동안 이미 취소된 요청은 내부 API로 보내지 않는다.
+    if (request.signal?.aborted) return new Response(null, { status: 499 });
+    let timedOut = false;
+    const timer =
+      options.timeoutMs !== undefined
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, options.timeoutMs)
+        : undefined;
+    try {
+      const upstream = await (options.fetch ?? fetch)(
+        target,
+        buildBffRequestInit(request.method, headers, request.body, controller.signal),
+      );
+      const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
+      const location = publicLocation(bffLocation(upstream.headers.get("location"), target.origin), options);
+      // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.
+      responseHeaders.delete("location");
+      if (location) responseHeaders.set("location", location);
+      if (upstream.status === 304) {
+        // 조건부 요청의 정상 응답이다. 본문 없이 ETag·캐시 헤더만 전달한다.
+        await upstream.body?.cancel().catch(() => undefined);
+        return new Response(null, { status: 304, headers: responseHeaders });
+      }
+      if (upstream.status >= 300 && upstream.status < 400 && !(options.allowRedirects && location)) {
+        // 허용하지 않았거나 내부 origin 밖을 가리키는 리디렉션은 위치를 노출하지 않는다.
+        await upstream.body?.cancel().catch(() => undefined);
+        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
+      }
+      return new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: responseHeaders,
+      });
+    } catch {
+      if (request.signal?.aborted) return new Response(null, { status: 499 });
+      if (timedOut) return bffProblem(504, "ADMIN_PROXY_UPSTREAM_TIMEOUT", "내부 API 응답 시간이 초과됐습니다.");
+      return bffProblem(502, "ADMIN_PROXY_UPSTREAM_UNAVAILABLE", "내부 API에 연결할 수 없습니다.");
+    } finally {
+      // 시간 상한은 응답 헤더까지다. 취소 연결은 본문 스트리밍 중에도 유지해 브라우저 취소가
+      // 내부 연결을 닫게 한다(once 리스너라 요청과 함께 회수된다).
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+}
+
+export type BffHandler = ReturnType<typeof createBffHandler>;

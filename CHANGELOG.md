@@ -42,6 +42,13 @@
 - Dagster 진단 도구를 공유한다. 증명된 만료 compute log만 지우는 보존 sweep, 진척 신호 없이 멈춘 asyncio 블록의 task 스택 경고, 배포 세대가 run을 실제로 완주하는지 재는 게이트와 일하지 않는 탐침 job, 공용 plane의 location별 tick 정지 판정을 추가한다. [적용 가이드 §22](docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)
 - 수집 품질 게이트를 공유한다. 배치 필드 채움률을 직전 기준선과 비교해 전부 비거나 급감한 필드를 알리고, 원천 응답의 모든 행에서 사라진 필드를 형식 변경으로 판정해 비밀값 없이 기록하며, 지역 힌트와 확정 주소의 시도 불일치를 잡는다. [사용법](packages/py/kor-travel-common/README.md#수집-품질-게이트)
 
+### ui
+
+- 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
+- 오류 안내(`human-error`·`inline-error`), 관리 부품(`refresh-button`·`wizard-steps`·`issue-list`·`typed-confirm-field`), Next UI 지표(`admin-metrics`·`web-vitals-beacon`), 관리자 표시 포맷(`admin-format`·`admin-lists`) 하위 경로를 추가했다. 오류 코드 사전과 지표 경로 허용 목록은 앱이 주입한다. 새 런타임 의존은 없다. [사용과 채택 메모](docs/architecture/admin-parts.md)
+- VWorld 지도 연결부를 공유한다. `@kor-travel/ui/vworld-key`는 실행 시 키 판정과 키 없는 배경, `@kor-travel/ui/map-engine`은 키 공급·엔진 적재·WebGL 확인·로딩/실패 표시·카메라 목표·크기 동기화를 제공한다. 지도 엔진은 앱이 주입하며 common은 엔진에 의존하지 않는다. [사용과 앱 이관](docs/architecture/vworld-map-engine.md)
+- build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

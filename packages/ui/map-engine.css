@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+ * Origin: kor-travel-concierge@69444971f764e96e5f7c7ac2f2c2323694f97f40 frontend/src/components/VWorldMap.tsx (GPL-3.0-or-later)
+ * Modified: 2026-12-17 — 앱 Tailwind 클래스를 공용 토큰과 data-slot 선택자로 옮겼다.
+ */
+
+/* 지도 자리 전체를 덮는 상태 판. 부모는 position:relative와 높이를 가진다(map-controls의 MapStage 등). */
+[data-slot="map-engine-state"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 1rem;
+  background: var(--kt-surface-muted);
+  color: var(--kt-text-primary);
+  font: 400 .875rem/1.5 var(--kt-font-sans, system-ui, sans-serif);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 키 없음 안내처럼 지도 위에 겹칠 때는 지도 조작을 막지 않는다. */
+[data-slot="map-engine-state"][data-overlay] {
+  background: color-mix(in oklch, var(--kt-surface-muted) 70%, transparent);
+  pointer-events: none;
+}
+[data-slot="map-engine-state-body"] {
+  display: grid;
+  justify-items: center;
+  gap: .75rem;
+  max-inline-size: min(28rem, 100%);
+}
+[data-slot="map-engine-state-body"] > p { margin: 0; }
+[data-slot="map-engine-retry"] {
+  box-sizing: border-box;
+  min-block-size: max(44px, var(--kt-control-h));
+  max-inline-size: 100%;
+  padding: .5rem 1rem;
+  border: 1px solid var(--kt-control-line);
+  border-radius: var(--kt-radius-control);
+  background: var(--kt-surface-card);
+  color: var(--kt-brand);
+  font: inherit;
+  font-weight: 600;
+  white-space: normal;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  [data-slot="map-engine-retry"]:hover { background: var(--kt-surface-subtle); }
+}
+[data-slot="map-engine-retry"]:active {
+  background: var(--kt-brand-tint);
+  border-color: var(--kt-brand);
+}
+[data-slot="map-engine-retry"]:focus-visible {
+  outline: 2px solid var(--kt-focus);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  [data-slot="map-engine-state"] { border: 1px solid CanvasText; }
+  [data-slot="map-engine-retry"] { border-color: ButtonText; }
+}

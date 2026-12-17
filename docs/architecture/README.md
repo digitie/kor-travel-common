@@ -12,12 +12,15 @@
 | 패키지 이름·경로·exports·peer·배포 채널·공개 계약 | [패키지](packages.md) |
 | CSS 파일 구성·Tailwind v4 연결·`kt-` 네임스페이스·프로필 스코프·대비 검사 | [스타일 배포](style-delivery.md) |
 | 소비자별 현재 상태·채택 순서·선행 조건 | [소비자](consumers.md) |
+| 관리 UI 서버 세션·로그인 제한·감사·BFF(서버 전용 subpath) | [관리 UI 서버 세션](admin-server-session.md) |
 | 소비자별 채택 gate와 현재 판정 | [채택 준비 기준](adoption-readiness.md) |
 | 소비자별 채택 버전(생성물) | [통합 지도](../integration-map.md) |
 | canview 구조·AGENTS 절·규약 대비 채택/변형/제외 | [canview 대조표](canview-checklist.md) |
 | 공용 운영 콘솔(화면·REST 계약·WS 실시간 채널·책임 경계, 설계 정본) | [ops console](ops-console.md) |
+| 관리 화면 부품·오류 안내·UI 지표·표시 포맷(사용과 소비자 채택 메모) | [admin parts](admin-parts.md) |
 | DB 백업·검증·보존 정리·복원 hot-swap 엔진과 관리 UI(설계 정본) | [backup restore](backup-restore.md) |
 | 범용 메시지 outbox·전송 한도(설계 정본) | [ops outbox](ops-outbox.md) |
+| VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
 | 토큰 이름·역할·오버라이드 허용 목록·대비 규칙 | [design-tokens](../standards/design-tokens.md) |
 | 컴포넌트 마크업 계약(data-slot·testid·sr-only) | [ui-contract](../standards/ui-contract.md) |
 | UX 규칙·PC/Mobile 규약 | [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md) |
