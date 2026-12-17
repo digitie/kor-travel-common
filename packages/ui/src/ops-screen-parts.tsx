@@ -410,8 +410,8 @@ const SI_BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 const IEC_BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
 
 /**
- * 바이트 → `2.1 GB`(기본 10진) 또는 `{ base: 1024 }`면 `2.0 GiB`. 가장 큰 단위에서 1000을 넘으면 천 단위 쉼표를
- * 넣는다(`8,000.0 TB`). 없으면 `—`.
+ * 바이트 → `2.1 GB`(기본 10진) 또는 `{ base: 1024 }`면 `2.0 GiB`. 숫자가 1000 이상이면 천 단위 쉼표를 넣는다
+ * (`8,000.0 TB`, 2진의 `1,023.5 KiB`). 반올림해 다음 단위에 닿으면 올린다. 없으면 `—`.
  */
 export function formatBytes(bytes: number | null | undefined, options: FormatBytesOptions = {}): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
@@ -421,6 +421,11 @@ export function formatBytes(bytes: number | null | undefined, options: FormatByt
   let value = bytes;
   let unit = 0;
   while (value >= base && unit < units.length - 1) {
+    value /= base;
+    unit += 1;
+  }
+  // 반올림 뒤 기준값에 닿으면(999,999 B → 1,000.0 KB) 한 단위 올린다.
+  if (unit > 0 && unit < units.length - 1 && Number(value.toFixed(digits)) >= base) {
     value /= base;
     unit += 1;
   }

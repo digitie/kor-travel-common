@@ -129,6 +129,7 @@ describe("BFF 후속 옵션", () => {
     const fetchMock = vi.fn(async () => new Response("{}")) as unknown as typeof fetch;
     expect(() => handler(fetchMock, { timeoutMs: 0 })).toThrow(/timeoutMs/);
     expect(() => handler(fetchMock, { timeoutMs: Number.NaN })).toThrow(/timeoutMs/);
+    expect(() => handler(fetchMock, { timeoutMs: 2 ** 31 })).toThrow(/timeoutMs/);
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     try {

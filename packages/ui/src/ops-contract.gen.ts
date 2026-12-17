@@ -183,7 +183,7 @@ export type OpsCatalogJob = {
   registered?: boolean | null;
   schedule_names: Array<string>;
   stats_7d: OpsJobStats7d;
-  triggers?: Array<"schedule" | "sensor" | "manual"> | null;
+  triggers?: Array<string> | null;
 };
 
 /** 앱 등록부에는 있는데 Dagster에 적재되지 않은 정의(parity G9). */

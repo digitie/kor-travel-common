@@ -161,8 +161,8 @@ export function isBackupStale(latestCreatedAt: string | null | undefined, expect
 }
 
 /**
- * 백업 크기 표기. 기본 2진(`1.5 KiB`), `{ base: 1000 }`이면 10진(`1.5 KB`). 가장 큰 단위에서 1000을 넘으면
- * 천 단위 쉼표를 넣는다(`1,234.0 TiB`).
+ * 백업 크기 표기. 기본 2진(`1.5 KiB`), `{ base: 1000 }`이면 10진(`1.5 KB`). 숫자가 1000 이상이면 천 단위
+ * 쉼표를 넣는다(`1,023.5 KiB`, `3,072.0 TiB`). 반올림해 다음 단위에 닿으면 올린다.
  */
 export function formatBytes(bytes: number | null | undefined, options: { base?: 1000 | 1024 } = {}): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
@@ -171,6 +171,11 @@ export function formatBytes(bytes: number | null | undefined, options: { base?: 
   let value = bytes;
   let unit = 0;
   while (value >= base && unit < units.length - 1) {
+    value /= base;
+    unit += 1;
+  }
+  // 반올림 뒤 기준값에 닿으면(999,999 B → 1,000.0 KB) 한 단위 올린다.
+  if (unit > 0 && unit < units.length - 1 && Number(value.toFixed(1)) >= base) {
     value /= base;
     unit += 1;
   }

@@ -33,8 +33,9 @@ export type OpsStaticLogProps = {
 
 function toLines(lines: OpsStaticLogProps["lines"]): string[] {
   if (lines === null || lines === undefined) return [];
-  const list = typeof lines === "string" ? lines.split(/\r?\n/) : [...lines];
-  // 끝의 빈 줄 하나(마지막 줄바꿈)는 줄로 세지 않는다.
+  if (typeof lines !== "string") return [...lines];
+  const list = lines.split(/\r?\n/);
+  // 문자열 끝의 줄바꿈 하나는 빈 줄로 세지 않는다(배열로 받은 빈 줄은 그대로 둔다).
   if (list.length > 0 && list[list.length - 1] === "") list.pop();
   return list;
 }
@@ -64,7 +65,7 @@ export function OpsStaticLog({ lines, label, maxLines = OPS_STATIC_LOG_MAX_LINES
         </span>
         <Button variant="outline" size="sm" disabled={empty} data-slot="ops-static-log-copy"
           onClick={() => { setFailure(null); void copy(); }}>
-          {copied ? "복사됨" : "전체 복사"}
+          {copied ? "복사됨" : omitted > 0 ? "보이는 줄 복사" : "전체 복사"}
         </Button>
       </div>
       <span aria-live="polite" className="sr-only">

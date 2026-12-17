@@ -192,6 +192,9 @@ export type BffUpstreamEvent = BffRoute & {
  * `dispatchInit`이 더할 수 있는 요청 설정(허용 목록). 나머지(method·headers·body·signal·redirect·cache 등)는 버려
  * 안전 장치(헤더 허용 목록·리디렉션 거부·취소 연결)를 우회하지 못하게 한다.
  */
+/** setTimeout 상한(2^31−1 ms). 넘으면 런타임이 1ms로 바꿔 곧바로 504가 된다 — 경로 함수가 넘긴 값은 "상한 없음"으로 본다. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 const DISPATCH_INIT_KEYS: ReadonlySet<string> = new Set(["dispatcher", "keepalive", "priority"]);
 
 /** 인가 결과. `headers`는 내부 요청에 붙일 행위자·내부 비밀 헤더다. */
@@ -297,9 +300,9 @@ export function createBffHandler(options: BffHandlerOptions) {
     throw new Error("createBffHandler는 서버 전용입니다.");
   }
   const requestIdHeader = options.requestIdHeader ?? "x-request-id";
-  if (typeof options.timeoutMs === "number" && !(Number.isFinite(options.timeoutMs) && options.timeoutMs > 0)) {
+  if (typeof options.timeoutMs === "number" && !(Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 && options.timeoutMs <= MAX_TIMER_MS)) {
     // 0·음수·NaN(설정 누락)을 조용히 "상한 없음"으로 바꾸지 않는다.
-    throw new Error("createBffHandler: timeoutMs는 0보다 큰 유한한 ms여야 합니다.");
+    throw new Error("createBffHandler: timeoutMs는 0보다 크고 2^31−1 이하인 ms여야 합니다.");
   }
 
   return async function handle(request: Request, segments: readonly string[]): Promise<Response> {
@@ -343,7 +346,7 @@ export function createBffHandler(options: BffHandlerOptions) {
     }
     let timedOut = false;
     const timer =
-      routeTimeout !== undefined && Number.isFinite(routeTimeout) && routeTimeout > 0
+      routeTimeout !== undefined && Number.isFinite(routeTimeout) && routeTimeout > 0 && routeTimeout <= MAX_TIMER_MS
         ? setTimeout(() => {
             timedOut = true;
             controller.abort();

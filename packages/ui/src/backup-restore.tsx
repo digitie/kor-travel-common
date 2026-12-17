@@ -64,7 +64,7 @@ export type BackupHistoryTableProps<T extends BackupHistoryRow = BackupRecord> =
   revisionLabel?: string;
   /** 열 머리글로 정렬한다. 기본 거짓(받은 순서 그대로). */
   sortable?: boolean;
-  /** 처음 정렬. `sortable`일 때만 쓴다. 기본 생성 시각 내림차순. */
+  /** 처음 정렬(마운트 때 한 번만 읽는다). `sortable`일 때만 쓴다. 기본 생성 시각 내림차순. */
   defaultSort?: BackupSort;
   isLoading?: boolean;
   /** 목록 조회 실패. 빈 목록·신선도 판정을 보이지 않는다. */

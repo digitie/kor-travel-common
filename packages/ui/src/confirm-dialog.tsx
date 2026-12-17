@@ -189,7 +189,7 @@ export type PanelConfirmOptions = {
    * (패널이 닫히거나 인증 관측이 끊긴 경우). 기본 참.
    */
   enabled?: boolean;
-  /** 참이면 일반 "확인" 라벨을 throw 대신 "진행"으로 바꾼다. 기본 거짓(개발 중 throw). */
+  /** 참이면 일반 "확인" 라벨을 throw 대신 "진행"으로 바꾼다. 기본은 `NODE_ENV === "production"`(개발 중에는 throw). */
   production?: boolean;
   /** 닫힌 뒤 초점을 돌려줄 곳이 사라졌을 때의 대체 대상(예: 패널 제목). */
   fallbackFocus?: () => HTMLElement | null;
@@ -206,7 +206,14 @@ export type PanelConfirmOptions = {
  * return <section>…{confirmation}</section>;
  * ```
  */
-export function usePanelConfirm({ enabled = true, production = false, fallbackFocus }: PanelConfirmOptions = {}): {
+declare const process: { env: { NODE_ENV?: string } } | undefined;
+
+function isProductionBuild(): boolean {
+  // 번들러가 상수로 바꾼다. process가 없는 브라우저는 운영으로 본다(사용자 화면에서 throw하지 않는다).
+  return typeof process === "undefined" || process.env.NODE_ENV === "production";
+}
+
+export function usePanelConfirm({ enabled = true, production = isProductionBuild(), fallbackFocus }: PanelConfirmOptions = {}): {
   confirm: ConfirmFn;
   confirmation: React.ReactNode;
   pending: boolean;

@@ -89,7 +89,10 @@ function Containers({ containers }: { containers: OpsResources["containers"] }) 
                 {[item.container_id && `ID ${item.container_id.slice(0, 12)}`, item.service && `서비스 ${item.service}`, item.image && `이미지 ${item.image}`, item.status_text].filter(Boolean).join(" · ")}
               </p>
             )}
-            {item.sampled === false ? <p>최근 표본 없음</p> : <OpsFacts className="@max-[16rem]/resource-board:grid-cols-1" items={[
+            {item.sampled === false ? <>
+              <p>최근 표본 없음</p>
+              {(item.state || item.health) && <p data-slot="resource-container-state">상태 / 건강 검사 {(item.state ?? "—") + " / " + (item.health ?? "—")}</p>}
+            </> : <OpsFacts className="@max-[16rem]/resource-board:grid-cols-1" items={[
               ["CPU(코어 기준)", percent(item.cpu_pct)],
               ["메모리 / 한도", capacity(item.host + " " + item.name + " 메모리", item.mem_bytes, item.mem_limit_bytes)],
               ["수신 / 송신", item.shared_network ? "호스트 공유" : formatCount(item.net_rx_bps) + " / " + formatCount(item.net_tx_bps) + " bit/s"],

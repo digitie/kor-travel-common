@@ -18,6 +18,7 @@ export type OpsStatusDomain =
  * 확장 표로만 정의한다. `app:` 접두로 공용 domain과 이름이 겹치지 않는다.
  */
 export type OpsAppStatusDomain = `app:${string}`;
+// 실행 시에는 `app:` 뒤가 소문자로 시작하는 [a-z0-9_.-]만 받는다(개발 모드에서 다른 이름은 throw, 운영에서는 버림).
 
 /** 레지스트리가 조회할 수 있는 domain(공용 + 앱 고유). */
 export type OpsAnyStatusDomain = OpsStatusDomain | OpsAppStatusDomain;
@@ -195,7 +196,12 @@ export function findToneConflict(table: Readonly<Record<string, Table>>): string
 
 /** 앱 확장 표를 더한 레지스트리를 만든다. 덮어쓴 표도 같은 라벨⇒같은 tone이어야 한다(개발 모드에서 throw). 기본 표의 다른 값은 그대로다. */
 export function createOpsStatusRegistry(overrides: OpsStatusOverrides = {}): OpsStatusRegistry {
-  const appDomains = (Object.keys(overrides) as OpsAnyStatusDomain[]).filter(isAppDomain);
+  const keys = Object.keys(overrides);
+  const invalid = keys.filter((key) => key.startsWith("app:") && !isAppDomain(key));
+  if (invalid.length && isDevelopment()) {
+    throw new Error(`[ops-status] 앱 domain 이름은 app:소문자로 시작하는 [a-z0-9_.-]여야 합니다: ${invalid.join(", ")}`);
+  }
+  const appDomains = (keys as OpsAnyStatusDomain[]).filter(isAppDomain);
   const table = Object.fromEntries([
     ...(Object.keys(OPS_STATUS_TABLE) as OpsStatusDomain[]).map((domain) => [
       domain,

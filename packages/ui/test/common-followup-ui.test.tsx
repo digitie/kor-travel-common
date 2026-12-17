@@ -51,12 +51,20 @@ describe("CursorPager 더 보기·전체 수", () => {
     expect(screen.getByText("50 / 전체 1,234건")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
     expect(onNext).toHaveBeenCalledWith("c2");
+    const more = screen.getByRole("button", { name: "더 보기" });
+    more.focus();
     rerender(<CursorPager mode="append" hasPrev nextCursor="c3" onFirst={onFirst} onNext={onNext} loading loadedCount={100} total={1234} />);
-    expect(screen.getByRole("button", { name: "불러오는 중…" })).toBeDisabled();
+    // 읽는 중에도 초점을 잃지 않는다(aria-disabled, 같은 버튼).
+    expect(screen.getByRole("button", { name: "불러오는 중…" })).toHaveAttribute("aria-disabled", "true");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "불러오는 중…" }));
     fireEvent.click(screen.getByRole("button", { name: "불러오는 중…" }));
+    fireEvent.click(screen.getByRole("button", { name: "처음부터" }));
     expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onFirst).not.toHaveBeenCalled();
     rerender(<CursorPager mode="append" hasPrev nextCursor={null} onFirst={onFirst} onNext={onNext} loadedCount={1234} total={null} />);
     expect(screen.getByText("마지막까지 불러왔습니다")).toBeTruthy();
+    // 버튼이 사라져도 초점은 끝 문구로 옮겨진다.
+    expect(document.activeElement).toBe(screen.getByText("마지막까지 불러왔습니다"));
     expect(screen.getByText("1,234건 표시")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "처음부터" }));
     expect(onFirst).toHaveBeenCalledOnce();
@@ -66,6 +74,7 @@ describe("CursorPager 더 보기·전체 수", () => {
     render(<CursorPager hasPrev nextCursor="n" onFirst={vi.fn()} onNext={vi.fn()} total={Number.NaN} loadedCount={-1} />);
     expect(screen.getByRole("button", { name: "처음" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "다음" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "다음" })).not.toHaveAttribute("aria-disabled");
     expect(document.querySelector('[data-slot="ops-cursor-pager-count"]')).toBeNull();
   });
 });
@@ -119,6 +128,10 @@ describe("화면 상태·막대·바이트", () => {
     expect(formatBytes(2 * 1024 ** 3, { base: 1024 })).toBe("2.0 GiB");
     expect(formatBytes(8e15)).toBe("8,000.0 TB");
     expect(formatBytes(999)).toBe("999 B");
+    expect(formatBytes(999_999)).toBe("1.0 MB");
+    expect(formatBytes(1_048_575, { base: 1024 })).toBe("1.0 MiB");
+    expect(formatBytes(1023.5 * 1024, { base: 1024 })).toBe("1,023.5 KiB");
+    expect(formatBackupBytes(1_048_575)).toBe("1.0 MiB");
     expect(formatBytes(-1)).toBe("—");
     expect(formatBackupBytes(1536)).toBe("1.5 KiB");
     expect(formatBackupBytes(1536, { base: 1000 })).toBe("1.5 KB");
@@ -139,6 +152,10 @@ describe("앱 상태 domain", () => {
     expect(Object.keys(createOpsStatusRegistry({ "bogus": { A: { label: "가", tone: "info" } } } as never).table)).not.toContain("bogus");
     render(<OpsStatusProvider registry={registry}><OpsStatusBadge domain="app:collect_job" value="QUEUED" /></OpsStatusProvider>);
     expect(screen.getByText("대기 중").closest('[data-slot="ops-status-badge"]')).toHaveAttribute("data-tone", "info");
+  });
+
+  it("규칙에 맞지 않는 app: 이름은 개발 모드에서 거부한다", () => {
+    expect(() => createOpsStatusRegistry({ "app:collectJob": { A: { label: "가", tone: "info" } } })).toThrow(/앱 domain 이름/);
   });
 
   it("앱 domain도 같은 라벨⇒같은 tone 불변을 지킨다", () => {
@@ -162,7 +179,7 @@ describe("정적 로그 목록", () => {
     expect(region.textContent).not.toContain("abc.def.ghi");
     expect(region.querySelector("b")).toBeNull();
     expect(screen.getByText(/앞의 1줄은 생략/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "전체 복사" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "보이는 줄 복사" })); });
     expect(writeText).toHaveBeenCalledOnce();
     const copied = (writeText.mock.calls[0] as unknown as [string])[0];
     expect(copied.split("\n")).toHaveLength(2);
@@ -218,6 +235,8 @@ const catalog: OpsDagsterCatalog = {
         schedule_names: [], open_signatures: 0, description: "원천 목록을 받아 적재한다", triggers: ["schedule", "sensor"] },
       { job_key: "loc:b", name: "b", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
         schedule_names: [], open_signatures: 0, triggers: [] },
+      { job_key: "loc:d", name: "d", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
+        schedule_names: [], open_signatures: 0, triggers: ["automation"], description: "token=abcdef0123456789secret 갱신" },
       { job_key: "loc:c", name: "c", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
         schedule_names: [], open_signatures: 0 },
     ],
@@ -229,7 +248,8 @@ describe("카탈로그 설명·시작 방식", () => {
     const { container } = render(<DagsterCatalog data={catalog} />);
     expect(screen.getByText("원천 목록을 받아 적재한다")).toBeTruthy();
     const triggers = [...container.querySelectorAll('[data-slot="dagster-catalog-job-triggers"]')].map((n) => n.textContent);
-    expect(triggers).toEqual(["시작 스케줄 · 센서", "시작 자동 시작 없음"]);
+    expect(triggers).toEqual(["시작 스케줄 · 센서", "시작 자동 시작 없음", "시작 기타(automation)"]);
+    expect(container.textContent).not.toContain("abcdef0123456789secret");
   });
 
   it("job 상세 asset 설명과 실행 막대 링크의 누르는 영역", () => {
@@ -356,11 +376,34 @@ describe("패널 묶음 확인", () => {
   });
 
   it("일반 확인 라벨은 개발 중 거부한다", () => {
+    let caught: unknown = null;
     function Bad() {
       const { confirm } = usePanelConfirm();
-      return <button type="button" onClick={() => { expect(() => confirm({ title: "t", description: "d", confirmLabel: "확인" as never })).toThrow(/동사/); }}>x</button>;
+      return <button type="button" onClick={() => { try { void confirm({ title: "t", description: "d", confirmLabel: "확인" as never }); } catch (error) { caught = error; } }}>x</button>;
     }
     render(<Bad />);
     fireEvent.click(screen.getByRole("button", { name: "x" }));
+    expect(String(caught)).toMatch(/동사/);
+  });
+
+  it("await 너머로 들고 있던 confirm도 지금 enabled를 읽고, unmount면 거짓", async () => {
+    const results: boolean[] = [];
+    let held: ReturnType<typeof usePanelConfirm>["confirm"] | null = null;
+    function Hold({ enabled }: { enabled: boolean }) {
+      const { confirm, confirmation } = usePanelConfirm({ enabled });
+      if (held === null) held = confirm;
+      return <>{confirmation}</>;
+    }
+    const { rerender, unmount } = render(<Hold enabled />);
+    rerender(<Hold enabled={false} />);
+    await act(async () => { results.push(await held!({ title: "t", description: "d", confirmLabel: "삭제" })); });
+    expect(results).toEqual([false]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    rerender(<Hold enabled />);
+    let pending: Promise<boolean> | null = null;
+    act(() => { pending = held!({ title: "t", description: "d", confirmLabel: "삭제" }); });
+    await screen.findByRole("alertdialog");
+    unmount();
+    expect(await pending!).toBe(false);
   });
 });
