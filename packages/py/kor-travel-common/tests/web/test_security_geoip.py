@@ -70,17 +70,17 @@ def test_apply_security_headers_for_error_handler() -> None:
     assert "content-security-policy" in response.headers
 
 
-TRUSTED = parse_networks(["10.0.0.0/8"])
+TRUSTED = parse_networks(["198.51.100.0/24"])
 
 
 @pytest.mark.parametrize(
     ("peer", "xff", "expected"),
     [
         ("203.0.113.9", "1.2.3.4", "203.0.113.9"),
-        ("10.0.0.2", None, "10.0.0.2"),
-        ("10.0.0.2", "6.6.6.6, 1.2.3.4", "1.2.3.4"),
-        ("10.0.0.2", "1.2.3.4, 10.0.0.5", "1.2.3.4"),
-        ("10.0.0.2", "6.6.6.6, garbage, 10.0.0.5", ""),
+        ("198.51.100.2", None, "198.51.100.2"),
+        ("198.51.100.2", "6.6.6.6, 1.2.3.4", "1.2.3.4"),
+        ("198.51.100.2", "1.2.3.4, 198.51.100.5", "1.2.3.4"),
+        ("198.51.100.2", "6.6.6.6, garbage, 198.51.100.5", ""),
     ],
 )
 def test_client_ip_from_forwarded(peer: str, xff: str | None, expected: str) -> None:
@@ -113,7 +113,7 @@ class _Reader:
     [
         ("1.2.3.4", "off", None, "gate_off"),
         ("bad", "strict", None, "invalid_client_ip"),
-        ("10.1.1.1", "strict", None, "internal_ip"),
+        ("192.0.2.1", "strict", None, "internal_ip"),
         ("1.2.3.4", "strict", None, "geoip_db_unavailable"),
         ("1.2.3.4", "strict", _Reader({"1.2.3.4": "KR"}), "kr_public_ip"),
         ("1.2.3.4", "strict", _Reader({"1.2.3.4": "US"}), "non_kr_public_ip"),
@@ -128,11 +128,11 @@ def test_classify_ip(ip, mode, reader, reason) -> None:
 
 def test_classify_ip_lists_take_precedence() -> None:
     reader = _Reader({"1.2.3.4": "KR", "5.6.7.8": "US"})
-    deny = parse_networks(["1.2.3.0/24", "10.9.0.0/16"])
+    deny = parse_networks(["1.2.3.0/24", "192.0.2.0/24"])
     allow = parse_networks(["5.6.7.0/24"])
     denied = classify_ip("1.2.3.4", reader=reader, mode="strict", deny_cidrs=deny)
     assert denied.reason == "denylist"
-    assert classify_ip("10.9.1.1", reader=reader, mode="strict", deny_cidrs=deny).reason == (
+    assert classify_ip("192.0.2.9", reader=reader, mode="strict", deny_cidrs=deny).reason == (
         "denylist"
     )
     assert classify_ip("5.6.7.8", reader=reader, mode="strict", allow_cidrs=allow).allowed
@@ -169,7 +169,7 @@ def _gate_app(**kwargs) -> tuple[FastAPI, list]:
 
 def test_geoip_gate_http_and_websocket() -> None:
     app, denied = _gate_app()
-    client = TestClient(app, client=("10.0.0.2", 5000))
+    client = TestClient(app, client=("198.51.100.2", 5000))
     assert client.get("/v1/x", headers={"x-forwarded-for": "1.2.3.4"}).status_code == 200
     response = client.get("/v1/x", headers={"x-forwarded-for": "8.8.8.8"})
     assert response.status_code == 403

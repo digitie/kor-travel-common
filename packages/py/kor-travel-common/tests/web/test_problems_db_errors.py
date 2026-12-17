@@ -152,8 +152,8 @@ def test_sqlstate_ignores_implicit_context() -> None:
 
 
 def test_transient_cause_hides_messages() -> None:
-    cause = transient_cause(_db(OperationalError, "08006", message="host=10.0.0.1 password=x"))
+    cause = transient_cause(_db(OperationalError, "08006", message="host=198.51.100.1 password=x"))
     assert cause == "_Driver"
     wrapped = RuntimeError("dsn")
-    wrapped.__cause__ = ConnectionRefusedError(111, "refused 10.0.0.1")
+    wrapped.__cause__ = ConnectionRefusedError(111, "refused 198.51.100.1")
     assert transient_cause(wrapped) == "ConnectionRefusedError(errno=111)"
