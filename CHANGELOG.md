@@ -1,3 +1,10 @@
+## Python Unreleased
+
+- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 본문 DB 오류로 transaction이 중단돼 unlock이 거부되면 rollback 뒤 다시 풀고, 그래도 실패하거나 취소되면 연결을 폐기해 lock을 쥔 연결이 pool로 돌아가지 않게 한다.
+- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
+- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
+- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

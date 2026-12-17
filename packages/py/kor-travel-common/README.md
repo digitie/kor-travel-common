@@ -176,3 +176,13 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 | `ops.redaction` · `ops.signature` · `ops.cursor` · `ops.actions` · `ops.calllog` · `ops.purge` | 가림(`redaction.json` 정본), 실패 서명, S3 cursor, 동작 계약, 호출 로그 훅·싱크, 보존 삭제 — 표준 라이브러리만(`calllog`은 httpx) |
 
 앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험(PostgreSQL 18만 지원)은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.
+
+## advisory lock·입장 제한·프로세스 감시
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `pg_advisory` | `ops`(SQLAlchemy asyncio) | `advisory_lock`·`try_advisory_lock`(session), `xact_advisory_lock`, `exclusive(engine, key)` → `LockBusy`, 키 `advisory_lock_key`·`namespaced_lock_key`·`mutex_key` |
+| `outbound_rate` | core(`PgRateLimiter`는 SQLAlchemy asyncio) | 키별 RPM·TPM·RPD 입장 허가 — `rate_state_ddl(table)`, `PgRateLimiter.acquire(key, tokens=...)` |
+| `process_guard` | core(Linux) | `python -m kortravelcommon.process_guard <read_fd> <slot_fds> <memory_mb> <timeout> -- <cmd>` |
+
+[이관 기준](../../../docs/evidence/ops-followup/lock-rate-guard.md)을 따른다.
