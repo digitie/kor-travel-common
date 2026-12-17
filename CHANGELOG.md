@@ -1,3 +1,9 @@
+## frontend guard npm 캐시 — 2026-12-17
+
+### 변경
+
+재사용 `frontend-consumer-guard.yml`이 중앙 검사 환경(`common/package-lock.json`)의 npm 내려받기를 `actions/setup-node` 캐시로 저장한다. 입력·출력·실패 조건은 같다. 호출 저장소의 Actions cache를 쓰고 post-job 캐시 단계가 생기며, 이 판 이후의 `common-ref`로 올린 소비자부터 적용된다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

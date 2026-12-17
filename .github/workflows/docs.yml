@@ -10,8 +10,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # main 산출물은 제작 커밋별로 보관한다. 뒤따르는 문서 병합이 앞선 패키지 검증을 취소하지 않게 한다.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  # main·release push 결과는 commit별 release evidence다. 뒤따르는 push가 앞선 검증을 취소하지 않게 한다.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: true
 env:
   SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

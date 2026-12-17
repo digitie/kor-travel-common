@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  # PR은 같은 PR의 이전 실행을 취소한다. push는 commit별 group이라 대기 중 교체도 일어나지 않는다.
+  # PR은 같은 PR의 이전 실행을 취소한다. 바깥 group은 push commit별이지만 호출하는 재사용 워크플로가
+  # ref별 취소 group을 가지므로 main 연속 push에서는 앞 run의 내부 job이 취소될 수 있다.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
