@@ -16,6 +16,7 @@
 | 소비자별 채택 버전(생성물) | [통합 지도](../integration-map.md) |
 | canview 구조·AGENTS 절·규약 대비 채택/변형/제외 | [canview 대조표](canview-checklist.md) |
 | 공용 운영 콘솔(화면·REST 계약·WS 실시간 채널·책임 경계, 설계 정본) | [ops console](ops-console.md) |
+| VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
 | 토큰 이름·역할·오버라이드 허용 목록·대비 규칙 | [design-tokens](../standards/design-tokens.md) |
 | 컴포넌트 마크업 계약(data-slot·testid·sr-only) | [ui-contract](../standards/ui-contract.md) |
 | UX 규칙·PC/Mobile 규약 | [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md) |

@@ -1,3 +1,8 @@
+## Unreleased
+
+- VWorld 지도 연결부를 공유한다. `@kor-travel/ui/vworld-key`는 실행 시 키 판정과 키 없는 배경, `@kor-travel/ui/map-engine`은 키 공급·엔진 적재·WebGL 확인·로딩/실패 표시·카메라 목표·크기 동기화를 제공한다. 지도 엔진은 앱이 주입하며 common은 엔진에 의존하지 않는다. [사용과 앱 이관](docs/architecture/vworld-map-engine.md)
+- build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.
