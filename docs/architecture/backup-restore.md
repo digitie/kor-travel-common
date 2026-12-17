@@ -234,7 +234,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 - 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_token`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
 - **불변식**: 실행이 어떤 경로로 끝나든(예외·SIGTERM 포함, `finally`) `<db>` 이름의 DB는 `ALLOW_CONNECTIONS true`다. 단, 교체 뒤 쓰기 때문에 되돌리지 않은 `failed_latched`는 새 DB가 연결을 받는 상태로 남는다. 프로세스가 강제 종료되면 불변식이 깨질 수 있으므로 `check_serving(db)`가 `datallowconn`·latch를 읽어 장애 여부를 돌려준다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
 - `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다. - 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
-- `resolve_latched_run(run_id, confirm="RESOLVE <run_id>")`는 `ktdb:<run_id>` 표시가 있는 backend와 엔진 잠금 키(§7.2)를 쥔 backend(`docker exec`가 죽어도 서버 쪽 `pg_restore`·`psql`이 살아 있을 수 있다)를 찾아 확인 문구 뒤 `pg_terminate_backend`로 끝낸다. 앱의 일반 세션은 막지 않는다. 그 뒤 아래 표대로 복구하고 기록을 닫는다.
+- `resolve_latched_run(run_id, confirm="RESOLVE <run_id>")`는 `ktdb:<run_id>` 표시가 있는 backend와, 실행 기록의 pid·`backend_start`가 같은 잠금 세션(그 실행의 역할 키·인스턴스 키만 대상, 다른 역할의 잠금은 건드리지 않는다)(`docker exec`가 죽어도 서버 쪽 `pg_restore`·`psql`이 살아 있을 수 있다)를 찾아 확인 문구 뒤 `pg_terminate_backend`로 끝낸다. 앱의 일반 세션은 막지 않는다. 그 뒤 아래 표대로 복구하고 기록을 닫는다.
 
 | 멈춘 시점 | 카탈로그 상태 | 복구 동작 | 결과 상태 |
 |---|---|---|---|
