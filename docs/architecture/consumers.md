@@ -31,13 +31,13 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 
 ## 수집 품질 게이트 승격 후보
 
-공용화 브리프 B10(2026-12-17). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 10. 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
 
 | common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
 |---|---|---|
-| `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·보고서 형식을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·차단 예외는 유지. 보고서 JSON은 같은 key라 기존 기준선을 그대로 읽는다. Weather·Map 수집기는 같은 사고 유형 방어로 채택 후보 |
-| `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`로 위임(기본 가림이 `sanitize_upstream_error`의 `serviceKey=` 가림을 포함). 문장의 줄바꿈이 공백으로 접힌다 |
-| `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 어절 단위 일치라 붙여 쓴 힌트("대구동성로")는 신호 없음(통과)으로 바뀐다 — 원본 시험 사례는 모두 같은 결과 |
+| `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·`FieldDegradation`·`Evaluation`을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·`CompletenessReport.blocking`·고정 event·오류 코드(`DEGRADED_*`·`BLOCKED_ERROR_CODE`)·`FieldCompletenessDegradedError`는 앱에 둔다. 보고서 JSON key는 같다. 이전 상태 형식 오류는 이제 `ValueError`다 |
+| `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`·`sanitize=lambda t: sanitize_upstream_error(t, None)`로 위임해야 기존 `serviceKey=<redacted>` 표기가 유지된다(기본 가림은 `[REDACTED]`). `check_schema_drift`·`is_schema_drift_error`·`drift_label`·`mentions_schema_drift`는 그대로 교체 |
+| `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 판정 알고리즘·별칭표는 원본과 같다 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 

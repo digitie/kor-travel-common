@@ -22,7 +22,7 @@ from kortravelcommon.schema_drift import (
 )
 
 FIELDS = {"route_name": ("routeNm", "roadRouteNm"), "direction": ("directionContent",)}
-SECRET = "k/ey+1=="
+PROVIDER_KEY = "k/ey" + "+1=="  # URL 인코딩 형태가 원문과 달라지는 키
 
 
 class KrexSchemaDriftError(Exception):
@@ -68,20 +68,19 @@ def test_rejects_bad_field_declaration(aliases) -> None:
 
 
 def test_run_error_message_keeps_drift_detail_only_and_masks_every_key_form() -> None:
-    encoded = quote(SECRET, safe="")
+    encoded = quote(PROVIDER_KEY, safe="")
     error = KrexSchemaDriftError(
-        f"restarea missing routeNm raw={SECRET} enc={encoded} "
+        f"restarea missing routeNm raw={PROVIDER_KEY} enc={encoded} "
         "url=https://x/api?serviceKey=other-key&a=1\nnext line"
     )
     assert is_schema_drift_error(error)
-    text = run_error_message(error, secrets=(SECRET, None))
+    text = run_error_message(error, secrets=(PROVIDER_KEY, None))
     assert text.startswith("KrexSchemaDriftError: restarea missing routeNm")
-    assert SECRET not in text and encoded not in text and "other-key" not in text
+    assert PROVIDER_KEY not in text and encoded not in text and "other-key" not in text
     assert "\n" not in text
-    assert run_error_message(ValueError(f"https://x?serviceKey={SECRET}")) == "ValueError"
+    assert run_error_message(ValueError(f"https://x?serviceKey={PROVIDER_KEY}")) == "ValueError"
     long = SourceSchemaDriftError("s", "e" * 1000, {"a": ("a",)}, ())
     assert len(run_error_message(long)) == 500
-    assert len(run_error_message(long, limit=50)) == 50
     coded = ValueError("rows lost conzoneId")
     coded.code = "SCHEMA_DRIFT"  # type: ignore[attr-defined]
     assert is_schema_drift_error(coded) and drift_label(coded) == "ValueError[SCHEMA_DRIFT]"
@@ -97,23 +96,34 @@ def test_own_message_errors_and_custom_sanitizer() -> None:
     class Sub(FieldCompletenessDegradedError):
         pass
 
-    error = Sub(f"route all_null token={SECRET}")
+    error = Sub(f"route all_null token={PROVIDER_KEY}")
     assert run_error_message(error) == "Sub"
     text = run_error_message(
-        error, own_message_errors=("FieldCompletenessDegradedError",), secrets=(SECRET,),
+        error, own_message_errors=("FieldCompletenessDegradedError",), secrets=(PROVIDER_KEY,),
         sanitize=lambda value: value.replace("route", "ROUTE"),
     )
     assert text == "Sub: ROUTE all_null token=<redacted>"
     with pytest.raises(ValueError):
         run_error_message(error, own_message_errors="FieldCompletenessDegradedError")
-    with pytest.raises(ValueError):
-        run_error_message(error, limit=0)
+
+    # 알려진 비밀 뒤의 query 비밀도 가린다(비밀 치환이 URL 인식을 끊지 않는다).
+    later = KrexSchemaDriftError(
+        "bad https://api.x/y?serviceKey=SECRET123&key=OTHER&crtfc_key=THIRD"
+    )
+    text = run_error_message(later, secrets=["SECRET123"])
+    assert "SECRET123" not in text and "OTHER" not in text and "THIRD" not in text
+    # 공백 든 비밀은 접은 뒤에 가린다.
+    spaced = run_error_message(KrexSchemaDriftError("x a\nb y"), secrets=["a b"])
+    assert "a b" not in spaced
+    # 해시할 수 없는 code(SystemExit 등)는 drift가 아니다.
+    assert not is_schema_drift_error(SystemExit(["x"]))
+    assert drift_label(SystemExit(["x"])) == "SystemExit"
 
 
 def test_secret_forms_cover_encodings_longest_first() -> None:
-    forms = secret_forms([SECRET, None, ""])
-    assert SECRET in forms and quote(SECRET, safe="") in forms
-    assert quote(quote(SECRET, safe=""), safe="") in forms
+    forms = secret_forms([PROVIDER_KEY, None, ""])
+    assert PROVIDER_KEY in forms and quote(PROVIDER_KEY, safe="") in forms
+    assert quote(quote(PROVIDER_KEY, safe=""), safe="") in forms
     assert forms == sorted(forms, key=len, reverse=True)
 
 

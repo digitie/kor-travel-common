@@ -102,14 +102,19 @@ def is_schema_drift_error(exc: BaseException) -> bool:
     라이브러리끼리 공용 기반 클래스가 없어 이름 관례(``<Lib>SchemaDriftError``)나 ``code``로 본다.
     """
     return any(cls.__name__.endswith("SchemaDriftError") for cls in type(exc).__mro__) or (
-        getattr(exc, "code", None) in DRIFT_CODES
+        _drift_code(exc) is not None
     )
+
+
+def _drift_code(exc: BaseException) -> str | None:
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, str) and code in DRIFT_CODES else None
 
 
 def drift_label(exc: BaseException) -> str:
     """기록용 예외 표지: 이름, code가 drift면 ``이름[CODE]``(문장만 보는 실패 분류가 알아보게)."""
-    code = getattr(exc, "code", None)
-    return f"{type(exc).__name__}[{code}]" if code in DRIFT_CODES else type(exc).__name__
+    code = _drift_code(exc)
+    return f"{type(exc).__name__}[{code}]" if code else type(exc).__name__
 
 
 def mentions_schema_drift(text: str | None) -> bool:
@@ -140,17 +145,14 @@ def run_error_message(
     secrets: Iterable[str | None] = (),
     own_message_errors: Iterable[str] = (),
     sanitize: Callable[[str], str] | None = None,
-    limit: int = RUN_ERROR_MESSAGE_LIMIT,
 ) -> str:
     """실행 실패에 남길 문장. 형식 변경과 앱 자체 예외(``own_message_errors`` 이름)는 문장까지,
     그 밖은 예외 이름만.
 
     다른 예외 문장에는 URL·서비스키가 섞일 수 있어 이름만 남긴다. 문장을 남길 때도 ``sanitize``
     (기본 ``ops.redaction.redact_text`` — ``serviceKey=`` 등 query 비밀)와 ``secrets``의 모든 인코딩
-    형태를 가리고 ``limit``자로 자른다. 줄바꿈은 공백 하나로 접는다.
+    형태를 가리고 ``RUN_ERROR_MESSAGE_LIMIT``자로 자른다. 공백은 가리기 전에 하나로 접는다.
     """
-    if type(limit) is not int or limit < 1:
-        raise ValueError("limit는 양의 정수여야 합니다.")
     if isinstance(own_message_errors, str):
         raise ValueError("own_message_errors는 예외 이름 목록이어야 합니다.")
     own_names = frozenset(own_message_errors)
@@ -158,13 +160,13 @@ def run_error_message(
     if not own and not is_schema_drift_error(exc):
         return type(exc).__name__
     label = type(exc).__name__ if own else drift_label(exc)
-    text = f"{label}: {exc}"
-    for form in secret_forms(secrets):
-        text = text.replace(form, "<redacted>")
+    # 접기 → 가림 → 비밀 치환 순서다. 비밀을 먼저 ``<redacted>``로 바꾸면 ``<``가 URL 인식을 끊어
+    # 뒤쪽 query 비밀이 가려지지 않는다. 접기를 나중에 하면 공백 든 비밀이 다시 붙는다.
+    text = " ".join(f"{label}: {exc}".split())
     text = (sanitize or _default_sanitize)(text)
     for form in secret_forms(secrets):
         text = text.replace(form, "<redacted>")
-    return " ".join(text.split())[:limit]
+    return text[:RUN_ERROR_MESSAGE_LIMIT]
 
 
 def classified_error_name(exc: BaseException, bases: Iterable[type[BaseException]]) -> str | None:

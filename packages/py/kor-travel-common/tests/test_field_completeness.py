@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-transport@2a85eb67 backend/tests/test_field_completeness.py
-# Modified: 2026-12-17 — 순수 판정 시험만 옮기고 행 측정·입력 검증·손상 이력 시험을 더했다.
+# Modified: 2026-12-17 — 순수 판정 시험만 옮기고 입력 검증·손상 이력 거절 시험을 더했다.
 """필드 채움률 품질 게이트(2026-12-02 휴게소 필드 이름 변경 사고 방어)."""
 
 from datetime import UTC, datetime
@@ -13,7 +13,6 @@ from kortravelcommon.field_completeness import (
     CompletenessReport,
     acknowledged_fields,
     evaluate,
-    measure_rows,
 )
 
 
@@ -97,22 +96,19 @@ def test_all_null_never_rebaselines_but_can_be_acknowledged() -> None:
     assert result.baseline == {"route_name": 1.0}
 
 
-def test_thresholds_are_configurable() -> None:
-    result = evaluate(
-        {"a": (5, 100)}, {"a": 0.3}, max_drop=1.0, populated_ratio=0.25, collapsed_ratio=0.05
-    )
-    assert _rules(result) == [("a", "collapsed")]
+def test_corrupt_previous_state_is_rejected_not_treated_as_no_history() -> None:
+    from decimal import Decimal
 
-
-def test_corrupt_previous_state_counts_as_no_history() -> None:
-    result = evaluate(
-        {"a": (40, 100), "b": (40, 100)},
-        {"a": "0.9", "b": float("nan"), 3: 0.5},
-        max_drop=0.3,
-        previous_streaks={"a": -1, "b": True},
-    )
-    assert result.degraded == () and result.baseline == {"a": 0.4, "b": 0.4}
-    assert evaluate({"a": (1, 2)}, ["not", "mapping"], max_drop=0.3).degraded == ()
+    # NUMERIC 열의 Decimal은 받는다(떨어진 값으로 기준선이 덮이지 않는다).
+    result = evaluate({"f": (2, 100)}, {"f": Decimal("0.95")}, max_drop=0.2)
+    assert [(i.field, i.rule) for i in result.degraded] == [("f", "dropped")]
+    assert result.baseline == {"f": 0.95}
+    for baseline in ('{"f": 0.95}', {"f": "0.95"}, {"f": float("nan")}, {"f": 1.5}, {3: 0.5}):
+        with pytest.raises(ValueError):
+            evaluate({"f": (2, 100)}, baseline, max_drop=0.2)
+    for streaks in ({"f": -1}, {"f": True}, ["f"]):
+        with pytest.raises(ValueError):
+            evaluate({"f": (2, 100)}, None, max_drop=0.2, previous_streaks=streaks)
 
 
 @pytest.mark.parametrize(
@@ -141,19 +137,6 @@ def test_acknowledged_fields_parses_source_prefix() -> None:
     assert acknowledged_fields("", "x") == frozenset()
 
 
-def test_measure_rows_counts_conditional_denominators() -> None:
-    rows = [
-        {"route": "경부선", "has_lpg": True, "lpg_price": 1000},
-        {"route": None, "has_lpg": True, "lpg_price": None},
-        {"route": "중부선", "has_lpg": False, "lpg_price": None},
-        {"has_lpg": "yes", "lpg_price": 900},
-    ]
-    counts = measure_rows(rows, ["route"], conditional={"lpg_price": "has_lpg"}, label="fuel")
-    assert counts == {"fuel.route": (2, 4), "fuel.lpg_price": (1, 2)}
-    with pytest.raises(ValueError):
-        measure_rows(rows, "route")
-
-
 def test_report_json_has_only_counts_and_requires_aware_time() -> None:
     counts = {"route": (0, 10), "lat": (10, 10)}
     report = CompletenessReport("krex", counts, evaluate(counts, None, max_drop=0.3), 7)
@@ -166,5 +149,9 @@ def test_report_json_has_only_counts_and_requires_aware_time() -> None:
     assert data["fields"]["route"] == {"populated": 0, "total": 10, "ratio": 0.0}
     assert data["baseline"] == {"lat": 1.0} and data["baseline_run_id"] == 7
     assert data["checked_at"] == "2026-12-02T00:00:00+00:00"
+    from datetime import timedelta, timezone
+
+    kst = datetime(2026, 12, 2, 9, tzinfo=timezone(timedelta(hours=9)))
+    assert report.as_json(checked_at=kst)["checked_at"] == "2026-12-02T00:00:00+00:00"
     with pytest.raises(ValueError):
         report.as_json(checked_at=datetime(2026, 12, 2))

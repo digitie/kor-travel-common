@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-concierge@6944497 backend/tests/test_etl_region_gate.py
-# Modified: 2026-12-17 — 원본 사례를 유지하고 어절 단위 일치의 오검출 방지 사례를 더했다.
+# Modified: 2026-12-17 — 원본 사례를 유지하고 조사·붙여 쓰기·알려진 한계 사례를 더했다.
 """행정구역(시도) 교차 검증 게이트."""
 
 import pytest
@@ -30,23 +30,28 @@ def test_alias_maps_to_same_canonical() -> None:
 
 def test_first_region_token_wins() -> None:
     assert sido_of("경기도 광주시 오포읍") == "경기"
-    assert sido_of("(경기) 광주") == "경기"
+    assert sido_of("서울 중구 세종대로") == "서울"
+
+
+@pytest.mark.parametrize("text", ["동성로 맛집", None, "", "   "])
+def test_sido_of_returns_none_without_region_token(text) -> None:
+    assert sido_of(text) is None
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "sido"),
     [
-        "동성로 맛집",
-        None,
-        "",
-        "세종대로 맛집",  # 서울 중구 세종대로 — 세종시가 아니다
-        "부산진구 서면",  # 부산의 구이지만 시도 어절이 없다
-        "대구동성로",  # 붙여 쓴 표기는 신호 없음(정밀도 우선)
-        "서울숲",
+        ("대구에 있는 카페", "대구"),
+        ("제주도에서", "제주"),
+        ("서울시청 근처", "서울"),
+        ("서울특별시중구", "서울"),
+        ("부산진구 서면", "부산"),
+        ("대구동성로", "대구"),
+        ("세종대로 맛집", "세종"),  # 알려진 한계(모듈 docstring)
     ],
 )
-def test_sido_of_returns_none_without_region_token(text) -> None:
-    assert sido_of(text) is None
+def test_attached_particles_and_known_limit(text, sido) -> None:
+    assert sido_of(text) == sido
 
 
 def test_region_conflict_cases() -> None:
@@ -56,7 +61,7 @@ def test_region_conflict_cases() -> None:
     assert region_conflict("대구 동성로", "중구 동성로2가") is False
     assert region_conflict("대구 동성로", None, "서울특별시 중구 을지로") is True
     # 시도 없는 도로명 뒤 지번 주소에서 찾는다.
-    assert region_conflict("서울 시청", "세종대로 110", "서울특별시 중구 태평로1가 31") is False
-    # 원본 부분 문자열 방식은 "세종대로"를 세종시로 보고 서울 결과와 충돌시켰다.
-    assert region_conflict("세종대로 맛집", "서울특별시 중구 세종대로 110") is False
+    assert region_conflict("서울 시청", "중구 태평로", "서울특별시 중구 태평로1가 31") is False
+    # 알려진 한계: 시도 접두 없는 "세종대로"는 세종으로 읽힌다(원본 동작 유지).
+    assert region_conflict("서울 시청", "세종대로 110", "서울특별시 중구 태평로1가 31") is True
     assert region_conflict("대구 동성로") is False
