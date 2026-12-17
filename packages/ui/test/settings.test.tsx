@@ -43,6 +43,9 @@ describe("SecretStatusBadge", () => {
     const { rerender } = render(<SecretStatusBadge status={{ configured: true, hint: "6789" }} />);
     expect(screen.getByText("설정됨").closest('[data-slot="secret-status-badge"]')).toHaveAttribute("data-state", "configured");
     expect(screen.getByText("····6789")).toBeVisible();
+    rerender(<SecretStatusBadge status={{ configured: true, hint: "sk-live-raw-secret-6789" }} />);
+    expect(screen.getByText("····6789")).toBeVisible();
+    expect(screen.queryByText(/raw-secret/)).toBeNull();
     rerender(<SecretStatusBadge status={{ configured: false, hint: "leak" }} />);
     expect(screen.getByText("미설정")).toBeVisible();
     expect(screen.queryByText(/leak/)).toBeNull();
@@ -92,10 +95,22 @@ describe("SecretSettingsForm", () => {
     expect(screen.getByLabelText("Kakao")).toHaveValue("kk");
   });
 
-  it("편집 권한이 없으면 입력과 저장을 막는다", () => {
-    render(<SecretSettingsForm title="Provider 키" fields={fields} onSave={vi.fn()} canEdit={false} />);
-    expect(screen.getByLabelText("OpenAI")).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("관리자만 변경할 수 있습니다.");
+  it("편집 권한이 없으면 입력 없이 상태만 보여 준다", () => {
+    render(<SecretSettingsForm title="Provider 키" fields={fields} onSave={vi.fn()} canEdit={false}
+      readOnlyNotice="환경 변수로 관리합니다." />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+    expect(screen.getByText("환경 변수로 관리합니다.")).toBeVisible();
+    expect(screen.getByText("OpenAI").closest('[data-slot="secret-field"]')).toHaveAttribute("data-state", "configured");
+  });
+
+  it("Enter로 제출한다", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => {});
+    render(<SecretSettingsForm title="Provider 키" fields={fields} onSave={onSave} />);
+    await user.type(screen.getByLabelText("Kakao"), "kk{Enter}");
+    expect(onSave).toHaveBeenCalledWith({ kakao: "kk" });
   });
 });
 
@@ -108,7 +123,8 @@ describe("AuthEventTable", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("로그인 기록을 불러오지 못했습니다.");
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(retry).toHaveBeenCalled();
-    rerender(<AuthEventTable rows={[]} />);
+    rerender(<AuthEventTable rows={[]} error="" />);
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(container.querySelector('[data-slot="auth-event-table"]')).toHaveAttribute("data-state", "empty");
     expect(screen.getByText("로그인 기록이 없습니다.")).toBeVisible();
   });
@@ -137,14 +153,20 @@ describe("PublicApiKeyPanel", () => {
 
   it("기본 생성 문구는 랜덤 생성이고 발급 키를 한 번만 보여 준다", async () => {
     const user = userEvent.setup();
-    const onCreate = vi.fn(async () => ({ key: "NEWKEY1234567890" }));
+    const pending = deferred<{ key: string }>();
+    const onCreate = vi.fn(() => pending.promise);
     render(<PublicApiKeyPanel keys={keys} onCreate={onCreate} onRevoke={vi.fn()} />);
     const label = screen.getByLabelText("라벨");
     expect(label).toHaveAttribute("maxLength", "80");
+    expect(label).toHaveAttribute("placeholder", "예: 운영 연동");
     await user.type(label, "  연동  ");
     await user.click(screen.getByRole("button", { name: "랜덤 생성" }));
+    await user.click(screen.getByRole("button", { name: "랜덤 생성" }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
     expect(onCreate).toHaveBeenCalledWith({ label: "연동" });
+    pending.resolve({ key: "NEWKEY1234567890" });
     expect(await screen.findByText("NEWKEY1234567890")).toBeVisible();
+    expect(screen.getByText("NEWKEY1234567890").closest('[role="status"]')).toBeNull();
     expect(label).toHaveValue("");
     expect(screen.getByRole("button", { name: "키 복사" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "닫기" }));
@@ -156,9 +178,10 @@ describe("PublicApiKeyPanel", () => {
   it("권한 범위를 선택지 안에서만 보내고 생성 문구를 바꿀 수 있다", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn(async () => ({ key: "K" }));
-    render(<PublicApiKeyPanel keys={[]} onCreate={onCreate} onRevoke={vi.fn()} createLabel="키 발급"
+    render(<PublicApiKeyPanel keys={[]} onCreate={onCreate} onRevoke={vi.fn()} createLabel="키 발급" labelPlaceholder="예: production-service"
       scopeOptions={[{ value: "read", label: "조회" }, { value: "admin", label: "관리" }]} defaultScope="missing" />);
     expect(screen.getByText("발급한 공개 API 키가 없습니다.")).toBeVisible();
+    expect(screen.getByPlaceholderText("예: production-service")).toBeVisible();
     await user.selectOptions(screen.getByLabelText("권한 범위"), "admin");
     await user.click(screen.getByRole("button", { name: "키 발급" }));
     expect(onCreate).toHaveBeenCalledWith({ label: "", scope: "admin" });
@@ -178,6 +201,16 @@ describe("PublicApiKeyPanel", () => {
     expect(onRevoke).toHaveBeenCalledWith("k1");
     expect(await screen.findByRole("alert")).toHaveTextContent("폐기하지 못했습니다");
     expect(screen.queryByText(/raw server text/)).toBeNull();
+  });
+
+  it("폐기에 성공하면 결과 안내로 포커스를 옮긴다", async () => {
+    const user = userEvent.setup();
+    const onRevoke = vi.fn(async () => {});
+    render(<PublicApiKeyPanel keys={keys} onCreate={vi.fn()} onRevoke={onRevoke} />);
+    await user.click(screen.getByRole("button", { name: "운영 키 폐기" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "폐기" }));
+    await waitFor(() => expect(screen.getByText("공개 API 키를 폐기했습니다.")).toHaveFocus());
+    expect(screen.getByText("공개 API 키를 폐기했습니다.")).toHaveAttribute("role", "status");
   });
 
   it("발급 응답에 키가 없으면 오류로 처리하고 권한이 없으면 버튼을 막는다", async () => {

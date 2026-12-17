@@ -33,10 +33,16 @@ export interface AdminMenuSections {
 const OPS_ORDER = ["ops-pipeline", "ops-monitoring", "ops-extensions"];
 const RESERVED = new Set(["home", "system", ...OPS_ORDER]);
 
-/** 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다. */
+/**
+ * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
+ * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
+ */
 export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} }: AdminMenuSections): AppMenuGroup[] {
+  const domainIds = new Set<string>();
   for (const group of domains) {
     if (RESERVED.has(group.id)) throw new Error(`buildAdminMenu: 도메인 그룹 id '${group.id}'는 예약어입니다.`);
+    if (domainIds.has(group.id)) throw new Error(`buildAdminMenu: 도메인 그룹 id '${group.id}'가 중복됩니다.`);
+    domainIds.add(group.id);
   }
   const orderedOps = OPS_ORDER.flatMap(id => ops.filter(group => group.id === id));
   const unknownOps = ops.filter(group => !OPS_ORDER.includes(group.id));

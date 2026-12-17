@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles } from "../src/admin-identity.js";
 import { buildAdminMenu } from "../src/admin-menu.js";
@@ -34,6 +35,7 @@ describe("buildAdminMenu", () => {
   it("빈 그룹을 빼고 예약 id·중복 id·외부 ops 그룹을 거부한다", () => {
     expect(buildAdminMenu({})).toEqual([]);
     expect(() => buildAdminMenu({ domains: [{ id: "system", items: [] }] })).toThrow(/예약어/);
+    expect(() => buildAdminMenu({ domains: [{ id: "d", items: [] }, { id: "d", items: [] }] })).toThrow(/그룹 id 'd'가 중복/);
     expect(() => buildAdminMenu({ ops: [{ id: "x", items: [] }] })).toThrow(/opsMenuGroups/);
     expect(() => buildAdminMenu({
       home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
@@ -62,14 +64,26 @@ describe("AdminIdentity", () => {
 });
 
 describe("AdminShell rail tone", () => {
-  it("기본은 브랜드 rail이고 surface로 되돌릴 수 있다", () => {
-    const menu = <AppMenu groups={[{ id: "h", items: [{ id: "a", href: "/", label: "홈" }] }]} />;
+  const menu = <AppMenu groups={[{ id: "h", items: [{ id: "a", href: "/", label: "홈" }] }]} />;
+
+  it("기본은 1.4.0과 같은 surface이고 brand는 선택해야 켜진다", () => {
     const { container, rerender } = render(<AdminShell menu={menu}>본문</AdminShell>);
-    const rail = container.querySelector('[data-slot="admin-shell-rail"]');
-    expect(rail).toHaveAttribute("data-tone", "brand");
-    expect(rail?.className).toContain("[--kt-surface-card:var(--_kt-rail-bg)]");
-    rerender(<AdminShell menu={menu} railTone="surface">본문</AdminShell>);
-    expect(container.querySelector('[data-slot="admin-shell-rail"]')).toHaveAttribute("data-tone", "surface");
-    expect(container.querySelector('[data-slot="admin-shell-rail"]')?.className).not.toContain("--_kt-rail-bg");
+    const rail = () => container.querySelector('[data-slot="admin-shell-rail"]');
+    expect(rail()).toHaveAttribute("data-tone", "surface");
+    expect(rail()).not.toHaveAttribute("data-kt-surface");
+    expect(rail()?.className).not.toContain("--_kt-rail-bg");
+    rerender(<AdminShell menu={menu} railTone="brand">본문</AdminShell>);
+    expect(rail()).toHaveAttribute("data-tone", "brand");
+    expect(rail()).toHaveAttribute("data-kt-surface", "rail");
+    expect(rail()?.className).toContain("[--kt-surface-card:var(--_kt-rail-bg)]");
+    expect(rail()?.className).toContain("[--kt-surface-page:var(--_kt-rail-bg)]");
+  });
+
+  it("drawer도 같은 색조를 쓴다", async () => {
+    render(<AdminShell menu={menu} railTone="brand">본문</AdminShell>);
+    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+    const drawer = document.querySelector('[data-slot="admin-shell-drawer"]');
+    expect(drawer).toHaveAttribute("data-tone", "brand");
+    expect(drawer).toHaveAttribute("data-kt-surface", "rail");
   });
 });

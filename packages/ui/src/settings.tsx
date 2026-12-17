@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 관리 화면 "설정"의 공용 구역. 저장·인증·전송(봉투, 멱등 키)은 앱이 어댑터로 주입한다.
+// 공용 부품으로 새로 작성했다. Map·Geo·Concierge 화면의 동작만 참고했고 소비자 코드를 복사하지 않았다.
 "use client";
 
 import { CheckIcon, CopyIcon, KeyRoundIcon, SaveIcon, Trash2Icon } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AdminAlert, AdminButton, AlertActions, AlertDescription } from "./admin-feedback.js";
 import { AdminSectionCard } from "./admin-section-card.js";
@@ -36,6 +37,8 @@ export interface SettingsSaveBar {
   disabledReason?: string;
   pending?: boolean;
   notice?: SettingsNotice | null;
+  /** 지정하면 저장 버튼이 이 id의 form을 제출한다(Enter 제출). */
+  formId?: string;
 }
 
 export interface SettingsSectionProps {
@@ -74,15 +77,26 @@ function useAction() {
   return { phase, run, reset: () => setPhase("idle") };
 }
 
-function SettingsNoticeText({ notice }: { notice?: SettingsNotice | null }) {
-  // 안내 영역을 항상 두어 처음 나타나는 문구도 보조기술이 읽게 한다.
+/** 오류가 아닌 비어 있는 값(빈 문자열 포함)은 오류로 보지 않는다. */
+function hasError(error: ReactNode) {
+  return error !== undefined && error !== null && error !== false && error !== "";
+}
+
+function SettingsNoticeText({ notice, noticeRef }: { notice?: SettingsNotice | null; noticeRef?: RefObject<HTMLParagraphElement | null> }) {
+  // 상태 영역은 항상 두어 처음 나타나는 문구도 읽히게 하고, 오류는 별도 alert 요소로 새로 그린다.
+  const error = notice?.tone === "error";
   return (
-    <p data-slot="settings-notice" data-tone={notice?.tone}
-      role={notice?.tone === "error" ? "alert" : "status"}
-      className={cn("min-w-0 text-[length:var(--text-kt-xs)] break-keep wrap-anywhere",
-        notice?.tone === "error" ? "text-destructive" : notice?.tone === "success" ? "text-kt-success" : "text-muted-foreground")}>
-      {notice?.message}
-    </p>
+    <>
+      <p data-slot="settings-notice" data-tone={error ? undefined : notice?.tone} role="status" ref={noticeRef} tabIndex={-1}
+        className={cn("min-w-0 text-[length:var(--text-kt-xs)] break-keep wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus",
+          notice?.tone === "success" ? "text-kt-success" : "text-muted-foreground")}>
+        {error ? null : notice?.message}
+      </p>
+      {error ? (
+        <p data-slot="settings-notice" data-tone="error" role="alert"
+          className="min-w-0 text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">{notice.message}</p>
+      ) : null}
+    </>
   );
 }
 
@@ -93,8 +107,9 @@ export function SettingsSection({
   const footer = save ? (
     <div data-slot="settings-save-bar" className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
       <SettingsNoticeText notice={save.notice} />
-      <AdminButton type="button" loading={save.pending === true} disabled={save.disabled}
-        disabledReason={save.disabledReason} onClick={() => { if (!save.pending && !save.disabled) save.onSave(); }}>
+      <AdminButton type={save.formId ? "submit" : "button"} form={save.formId} loading={save.pending === true} disabled={save.disabled}
+        disabledReason={save.disabledReason}
+        onClick={save.formId ? undefined : () => { if (!save.pending && !save.disabled) save.onSave(); }}>
         <SaveIcon aria-hidden="true" />{save.label?.trim() || "저장"}
       </AdminButton>
     </div>
@@ -116,7 +131,8 @@ export interface SecretStatus {
 }
 
 export function SecretStatusBadge({ status, className }: { status: SecretStatus; className?: string }) {
-  const hint = status.configured ? status.hint?.trim() : undefined;
+  // 어댑터가 원문을 잘못 넘겨도 끝 4자만 보인다.
+  const hint = status.configured ? status.hint?.trim().slice(-4) : undefined;
   return (
     <Badge data-slot="secret-status-badge" data-state={status.configured ? "configured" : "missing"}
       tone={status.configured ? "success" : "neutral"} className={className}>
@@ -180,14 +196,18 @@ export interface SecretSettingsFormProps {
   fields: readonly SecretFieldSpec[];
   /** 앞뒤 공백을 제거하고 비어 있지 않은 입력만 받는다. 실패는 예외로 알린다. */
   onSave: (changed: Record<string, string>) => Promise<void>;
+  /** false면 입력 없이 설정 상태만 보여 준다(읽기 전용). */
   canEdit?: boolean;
+  /** 읽기 전용일 때의 안내. 기본 `관리자만 변경할 수 있습니다.` 환경 변수로만 관리하는 키는 그 사실을 적는다. */
+  readOnlyNotice?: ReactNode;
   saveLabel?: string;
 }
 
 /** 여러 비밀값을 한 번에 저장한다. 성공하면 입력을 비우고 상위의 새 상태를 표시한다. */
 export function SecretSettingsForm({
-  title, description, headingLevel, fields, onSave, canEdit = true, saveLabel,
+  title, description, headingLevel, fields, onSave, canEdit = true, readOnlyNotice = "관리자만 변경할 수 있습니다.", saveLabel,
 }: SecretSettingsFormProps) {
+  const formId = useId() + "-form";
   const [values, setValues] = useState<Record<string, string>>({});
   const { phase, run, reset } = useAction();
   const pending = phase === "pending";
@@ -203,26 +223,49 @@ export function SecretSettingsForm({
     void run(() => onSave({ ...changed })).then(ok => { if (ok) setValues({}); });
   }
 
+  if (!canEdit) {
+    return (
+      <div data-slot="secret-settings-form" data-readonly="true">
+        <SettingsSection title={title} description={description} headingLevel={headingLevel}>
+          <p data-slot="settings-notice" data-tone="info" className="text-[length:var(--text-kt-xs)] text-muted-foreground">{readOnlyNotice}</p>
+          <dl className="grid min-w-0 gap-2">
+            {fields.map(field => (
+              <div key={field.key} data-slot="secret-field" data-state={field.status.configured ? "configured" : "missing"}
+                className="flex min-w-0 flex-wrap items-center gap-2">
+                <dt className="text-sm font-medium break-keep wrap-anywhere">{field.label}</dt>
+                <dd className="m-0"><SecretStatusBadge status={field.status} /></dd>
+              </div>
+            ))}
+          </dl>
+        </SettingsSection>
+      </div>
+    );
+  }
+
   let notice: SettingsNotice | null = null;
-  if (!canEdit) notice = { tone: "info", message: "관리자만 변경할 수 있습니다." };
-  else if (phase === "error") notice = { tone: "error", message: "저장하지 못했습니다. 다시 시도해 주세요." };
+  if (phase === "error") notice = { tone: "error", message: "저장하지 못했습니다. 다시 시도해 주세요." };
   else if (phase === "success") notice = { tone: "success", message: "저장했습니다." };
 
   return (
     <div data-slot="secret-settings-form">
       <SettingsSection title={title} description={description} headingLevel={headingLevel}
-        save={{ onSave: save, label: saveLabel, pending, notice, disabled: !canEdit || !dirty,
-          disabledReason: canEdit ? "변경할 값을 입력하세요" : "관리자만 변경할 수 있습니다" }}>
-        <div className="grid min-w-0 gap-4">
+        save={{ onSave: save, formId, label: saveLabel, pending, notice, disabled: !dirty, disabledReason: "변경할 값을 입력하세요" }}>
+        <form id={formId} className="grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); save(); }}
+          onKeyDown={event => {
+            // 제출 버튼이 form 밖(저장 막대)에 있어도 입력란 Enter로 저장한다. 한글 조합 중 Enter는 제외한다.
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+            event.preventDefault();
+            save();
+          }}>
           {fields.map(field => (
             <SecretField key={field.key} name={field.key} label={field.label} description={field.description}
-              status={field.status} value={values[field.key] ?? ""} disabled={!canEdit || pending}
+              status={field.status} value={values[field.key] ?? ""} disabled={pending}
               onChange={next => {
                 setValues(current => ({ ...current, [field.key]: next }));
                 if (phase !== "pending") reset();
               }} />
           ))}
-        </div>
+        </form>
       </SettingsSection>
     </div>
   );
@@ -265,7 +308,7 @@ export function AuthEventTable({
   rows, loading = false, error, onRetry, ariaLabel = "로그인 기록", emptyMessage = "로그인 기록이 없습니다.",
 }: AuthEventTableProps) {
   const items = rows ?? [];
-  const failed = error !== undefined && error !== null && error !== false;
+  const failed = hasError(error);
   const state = failed ? "error" : loading && !items.length ? "loading" : items.length ? "ready" : "empty";
   return (
     <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="min-w-0 space-y-3">
@@ -358,6 +401,8 @@ export interface PublicApiKeyPanelProps {
   canEdit?: boolean;
   /** 생성 버튼 문구. 기본 `랜덤 생성`(Map e2e가 이 문구를 사용한다). */
   createLabel?: string;
+  /** 라벨 입력 placeholder. 기본 `예: 운영 연동`. */
+  labelPlaceholder?: string;
   title?: ReactNode;
   description?: ReactNode;
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
@@ -367,9 +412,10 @@ function CreatedKey({ value, onDismiss }: { value: string; onDismiss: () => void
   const [failure, setFailure] = useState<"unsupported" | "error" | null>(null);
   const { copied, copy } = useClipboardCopy(value, { onFailure: setFailure });
   return (
-    <div data-slot="public-api-key-created" role="status"
+    <div data-slot="public-api-key-created"
       className="min-w-0 space-y-2 rounded-lg border border-kt-border bg-muted/40 p-3">
-      <p className="text-sm font-medium break-keep">새 키는 지금 한 번만 표시됩니다. 안전한 곳에 복사해 두세요.</p>
+      {/* 원문 키는 live region 밖에 두어 스크린리더가 자동으로 읽지 않게 한다. */}
+      <p role="status" className="text-sm font-medium break-keep">새 키를 발급했습니다. 지금 한 번만 표시되니 안전한 곳에 복사해 두세요.</p>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <code data-slot="public-api-key-value" className="min-w-0 flex-1 rounded-md bg-background px-2 py-1 font-mono text-sm break-all select-all">
           {value}
@@ -393,7 +439,7 @@ function CreatedKey({ value, onDismiss }: { value: string; onDismiss: () => void
 /** 공개 API 키 발급·목록·폐기. 전송과 권한 판단은 앱의 어댑터가 담당한다. */
 export function PublicApiKeyPanel({
   keys, onCreate, onRevoke, scopeOptions, defaultScope, labelMaxLength = 80, loading = false, error, onRetry,
-  canEdit = true, createLabel, title = "공개 API 키",
+  canEdit = true, createLabel, labelPlaceholder = "예: 운영 연동", title = "공개 API 키",
   description = "키는 생성 직후 한 번만 표시됩니다. 폐기한 키는 즉시 거부되며 되돌릴 수 없습니다.", headingLevel,
 }: PublicApiKeyPanelProps) {
   const id = useId();
@@ -407,8 +453,9 @@ export function PublicApiKeyPanel({
   const [revoking, setRevoking] = useState<string | null>(null);
   const create = useAction();
   const revoke = useAction();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const items = keys ?? [];
-  const failed = error !== undefined && error !== null && error !== false;
+  const failed = hasError(error);
   const showScope = scopes.length > 0 || items.some(item => item.scope);
   const scopeLabel = (value?: string | null) => scopes.find(option => option.value === value)?.label ?? value ?? NULL_GLYPH;
   const creating = create.phase === "pending";
@@ -435,13 +482,17 @@ export function PublicApiKeyPanel({
     if (!canEdit || busy) return;
     setRevoking(keyId);
     create.reset();
-    void revoke.run(() => onRevoke(keyId)).finally(() => setRevoking(null));
+    void revoke.run(() => onRevoke(keyId)).then(ok => {
+      setRevoking(null);
+      // 폐기한 행의 버튼이 사라지므로 결과 안내로 포커스를 옮긴다.
+      if (ok) requestAnimationFrame(() => noticeRef.current?.focus());
+    });
   }
 
-  let notice: string | null = null;
-  if (create.phase === "error") notice = "공개 API 키를 만들지 못했습니다. 다시 시도해 주세요.";
-  else if (revoke.phase === "error") notice = "공개 API 키를 폐기하지 못했습니다. 다시 시도해 주세요.";
-  else if (revoke.phase === "success") notice = "공개 API 키를 폐기했습니다.";
+  let notice: SettingsNotice | null = null;
+  if (create.phase === "error") notice = { tone: "error", message: "공개 API 키를 만들지 못했습니다. 다시 시도해 주세요." };
+  else if (revoke.phase === "error") notice = { tone: "error", message: "공개 API 키를 폐기하지 못했습니다. 다시 시도해 주세요." };
+  else if (revoke.phase === "success") notice = { tone: "success", message: "공개 API 키를 폐기했습니다." };
 
   return (
     <div data-slot="public-api-key-panel">
@@ -451,7 +502,7 @@ export function PublicApiKeyPanel({
           <div className="flex w-full max-w-sm min-w-0 flex-col gap-1.5">
             <label htmlFor={id + "-label"} className="text-sm font-medium">라벨</label>
             <Input id={id + "-label"} value={label} maxLength={labelMaxLength} disabled={!canEdit || creating}
-              placeholder="예: 운영 연동" autoComplete="off"
+              placeholder={labelPlaceholder} autoComplete="off"
               onChange={event => { setLabel(event.currentTarget.value); create.reset(); }} />
           </div>
           {scopes.length ? (
@@ -469,10 +520,7 @@ export function PublicApiKeyPanel({
           </AdminButton>
         </form>
         {created ? <CreatedKey value={created} onDismiss={() => setCreated(null)} /> : null}
-        <p data-slot="settings-notice" role={create.phase === "error" || revoke.phase === "error" ? "alert" : "status"}
-          className={cn("text-[length:var(--text-kt-xs)]", revoke.phase === "success" ? "text-kt-success" : "text-destructive")}>
-          {notice}
-        </p>
+        <SettingsNoticeText notice={notice} noticeRef={noticeRef} />
         {failed ? (
           <AdminAlert variant="destructive" data-slot="public-api-key-error">
             <AlertDescription>{error === true ? "공개 API 키 목록을 불러오지 못했습니다." : error}</AlertDescription>
