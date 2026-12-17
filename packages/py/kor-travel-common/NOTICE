@@ -15,6 +15,10 @@ kor-travel-geo에서 이식한 GPL-3.0-only 파일이다. 원천과 변경 이�
 Python 패키지의 kortravelcommon/ops/action_handler.py, dagster_actions.py,
 failure_actions.py도 kor-travel-geo 원천의 GPL-3.0-only 조건을 유지한다.
 변경 내역은 각 파일 머리말과 PROVENANCE.md(PV-092~PV-094)에 있다.
+kortravelcommon/web/admission.py, client_ip.py, geoip.py는 kor-travel-geo의
+GPL-3.0-only 조건을 유지한다(PROVENANCE.md PV-155, PV-158, PV-159).
+kortravelcommon/web/result_cache.py는 kor-travel-geo의 GPL-3.0-only 조건을
+유지한다(PROVENANCE.md PV-163).
 kortravelcommon/dagster_active.py, dagster_jobs.py, dagster_monitoring.py에는 Geo의
 GPL-3.0-only 조건이 적용된다. dagster_deadline.py의 추가 원천과 함께
 PROVENANCE.md의 PV-057부터 PV-062까지 기록했다. Concierge에서 가져온 부분의

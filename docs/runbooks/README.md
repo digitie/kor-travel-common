@@ -11,6 +11,7 @@
 | [consumer adoption](consumer-adoption.md) | 소비 저장소(kor-travel-*, pinvi)에 common 패키지·규약을 도입하거나 버전을 올릴 때 | 이관 순서, 검증 계층, 되돌리기, 소비자 PR 본문 |
 | [branch protection](branch-protection.md) | required check·GitHub ruleset 설정을 검토할 때 | 실제 check 이름·PR 필수·linear history·변경 검증 |
 | [release](release.md) | common 패키지·규약 버전을 발행할 때 | 버전 규칙, tarball 검증, 소비자 스모크, 기록 |
+| [web layer adoption](web-layer-adoption.md) | FastAPI 서비스가 `kortravelcommon.web`(problem·일시 DB 503·시간 상한·입장 제한·보안 헤더·ETag/304·Server-Timing·warmup 등)을 채택할 때 | 모듈별 계약, 앱별 이관 메모, 검증 |
 | [failure patterns](agent-failure-patterns.md) | 실제 실패를 분류하거나 반복을 막을 때 | 환경·패키징·스타일·소비자 통합 실패의 진단과 복구 |
 
 새 반복 절차를 추가할 때 설계 결정이나 일회성 작업 로그를 이 디렉터리에 넣지 않는다. 설계 결정은 ADR, 현재 구조는 architecture, 일회성 결과는 task·review·journal에 둔다.
