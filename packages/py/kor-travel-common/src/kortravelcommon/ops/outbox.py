@@ -353,7 +353,7 @@ async def enqueue(
     return result.scalar_one_or_none()
 
 
-def _usage_sql(table: str, windows: tuple[RateLimit, ...], prefix: str) -> tuple[str, dict]:
+def _usage_sql(windows: tuple[RateLimit, ...], prefix: str) -> tuple[str, str, dict[str, float]]:
     """창마다 `sent` 건수 FILTER 열. 살아 있는 lease는 모든 창에 들어간다."""
     params: dict[str, float] = {}
     columns = []
@@ -361,11 +361,18 @@ def _usage_sql(table: str, windows: tuple[RateLimit, ...], prefix: str) -> tuple
         name = f"{prefix}{index}"
         params[name] = window.window.total_seconds()
         columns.append(
-            f"count(*) FILTER (WHERE (status = 'sent' AND sent_at > now() - make_interval("
-            f"secs => :{name})) OR (status = 'pending' AND claim_token IS NOT NULL "
-            f"AND scheduled_at > clock_timestamp())) AS {name}"
+            f"count(*) FILTER (WHERE (status = 'sent' AND sent_at > "
+            f"CAST(:ts AS timestamptz) - make_interval(secs => :{name})) "
+            "OR (status = 'pending' AND claim_token IS NOT NULL "
+            f"AND scheduled_at > CAST(:ts AS timestamptz))) AS {name}"
         )
-    return ", ".join(columns), params
+    widest = max(w.window.total_seconds() for w in windows)
+    params[f"{prefix}max"] = widest
+    # 창 밖의 끝난 행을 읽지 않는다(ops_outbox_sent_idx·due_idx).
+    where = ("((status = 'sent' AND sent_at > CAST(:ts AS timestamptz) - "
+             f"make_interval(secs => :{prefix}max)) OR (status = 'pending' "
+             "AND claim_token IS NOT NULL AND scheduled_at > CAST(:ts AS timestamptz)))")
+    return ", ".join(columns), where, params
 
 
 async def claim_messages(
@@ -390,52 +397,55 @@ async def claim_messages(
         text("SELECT pg_catalog.pg_advisory_xact_lock(:ns, :key)"),
         {"ns": cfg.namespace_key, "key": limits.lock_key},
     )
-    # 잠금을 기다렸을 수 있으므로 시각은 clock_timestamp()로 다시 읽는다.
+    # 잠금을 기다렸을 수 있으므로 시각을 잠금 뒤 한 번 읽어 모든 문장에 같은 값을 쓴다.
+    ts = await conn.scalar(text("SELECT clock_timestamp()"))
     await conn.execute(
         text(f"""UPDATE {table} SET
-            status = CASE WHEN expires_at IS NOT NULL AND expires_at <= clock_timestamp()
+            status = CASE WHEN expires_at IS NOT NULL AND expires_at <= CAST(:ts AS timestamptz)
                           THEN 'expired' ELSE 'failed' END,
             error_code = CASE
-              WHEN expires_at IS NOT NULL AND expires_at <= clock_timestamp() THEN 'EXPIRED'
+              WHEN expires_at IS NOT NULL AND expires_at <= CAST(:ts AS timestamptz) THEN 'EXPIRED'
               WHEN claim_token IS NOT NULL THEN 'DELIVERY_LEASE_EXPIRED'
               ELSE 'ATTEMPTS_EXHAUSTED' END,
-            claim_token = NULL, finished_at = clock_timestamp()
+            claim_token = NULL, finished_at = CAST(:ts AS timestamptz)
           WHERE channel = :channel AND status = 'pending'
-            AND scheduled_at <= clock_timestamp()
-            AND ((expires_at IS NOT NULL AND expires_at <= clock_timestamp())
+            AND scheduled_at <= CAST(:ts AS timestamptz)
+            AND ((expires_at IS NOT NULL AND expires_at <= CAST(:ts AS timestamptz))
                  OR attempts >= :max_attempts)"""),
-        {"channel": channel, "max_attempts": limits.max_attempts},
+        {"channel": channel, "max_attempts": limits.max_attempts, "ts": ts},
     )
     budget = limits.batch
     if limits.per_channel:
-        columns, params = _usage_sql(table, limits.per_channel, "c")
+        columns, where, params = _usage_sql(limits.per_channel, "c")
         used = (await conn.execute(
-            text(f"SELECT {columns} FROM {table} WHERE channel = :channel"),
-            {"channel": channel, **params},
+            text(f"SELECT {columns} FROM {table} WHERE channel = :channel AND {where}"),
+            {"channel": channel, "ts": ts, **params},
         )).one()
         alerts = [0] * len(limits.per_channel)
         if limits.share_alert_budget:
             alert_cols = ", ".join(
-                f"count(*) FILTER (WHERE sent_at > now() - make_interval(secs => :c{i}))"
+                "count(*) FILTER (WHERE sent_at > CAST(:ts AS timestamptz) - "
+                f"make_interval(secs => :c{i}))"
                 for i in range(len(limits.per_channel))
             )
             alerts = list((await conn.execute(
                 text(f"SELECT {alert_cols} FROM {cfg.q('ops_alert_delivery')} "
-                     "WHERE status = 'sent' AND channel = :channel"),
-                {"channel": channel, **params},
+                     "WHERE status = 'sent' AND channel = :channel "
+                     "AND sent_at > CAST(:ts AS timestamptz) - make_interval(secs => :cmax)"),
+                {"channel": channel, "ts": ts, **params},
             )).one())
         for index, window in enumerate(limits.per_channel):
             budget = min(budget, window.count - int(used[index]) - int(alerts[index]))
     if budget <= 0:
         return []
     if limits.per_recipient:
-        columns, params = _usage_sql(table, limits.per_recipient, "r")
+        columns, where, params = _usage_sql(limits.per_recipient, "r")
         room = " , ".join(
             f"{w.count} - COALESCE(u.r{i}, 0)" for i, w in enumerate(limits.per_recipient)
         )
         cap = f"LEAST({room})" if len(limits.per_recipient) > 1 else room
         used_cte = (f"usage AS (SELECT recipient, {columns} FROM {table} "
-                    "WHERE channel = :channel GROUP BY recipient)")
+                    f"WHERE channel = :channel AND {where} GROUP BY recipient)")
         join = "LEFT JOIN usage AS u ON u.recipient = o.recipient"
     else:
         params, cap = {}, "2147483647"
@@ -447,18 +457,18 @@ async def claim_messages(
               row_number() OVER (PARTITION BY o.recipient ORDER BY o.seq) AS rank
             FROM {table} AS o {join}
             WHERE o.channel = :channel AND o.status = 'pending'
-              AND o.scheduled_at <= clock_timestamp()
+              AND o.scheduled_at <= CAST(:ts AS timestamptz)
           ), picked AS (
             SELECT id FROM ranked WHERE rank <= room
             ORDER BY rank, seq LIMIT :budget
           )
           UPDATE {table} AS o SET claim_token = gen_random_uuid(), attempts = o.attempts + 1,
-            scheduled_at = clock_timestamp() + make_interval(secs => :lease)
+            scheduled_at = CAST(:ts AS timestamptz) + make_interval(secs => :lease)
           FROM picked WHERE o.id = picked.id AND o.status = 'pending'
           RETURNING o.id, o.channel, o.recipient, o.category, o.payload, o.attempts,
             o.claim_token, o.seq"""),
         {"channel": channel, "budget": budget, "lease": limits.lease.total_seconds(),
-         **params},
+         "ts": ts, **params},
     )
     claimed = [
         ClaimedMessage(
@@ -472,18 +482,27 @@ async def claim_messages(
 
 
 async def renew_lease(
-    conn: AsyncConnection, cfg: LedgerConfig, limits: SendLimits, message: ClaimedMessage
+    conn: AsyncConnection, cfg: LedgerConfig, limits: SendLimits, message: ClaimedMessage,
+    *, waiting: Sequence[ClaimedMessage] = (),
 ) -> bool:
-    """보내기 직전에 lease를 다시 건다. 이미 다른 worker가 가져갔으면 False(보내지 않는다)."""
+    """보내기 직전에 lease를 다시 건다. 이미 다른 worker가 가져갔으면 False(보내지 않는다).
+
+    `waiting`(같은 묶음의 아직 보내지 않은 건)의 lease도 함께 늘린다. 그래서 긴 묶음의 뒤
+    건이 기다리는 동안 lease가 지나 한도 계산에서 빠지거나 다른 worker에 넘어가지 않는다.
+    """
     from sqlalchemy import text
 
+    pairs = [message, *waiting]
     result = await conn.execute(
-        text(f"""UPDATE {cfg.q(OUTBOX_TABLE)}
+        text(f"""UPDATE {cfg.q(OUTBOX_TABLE)} AS o
           SET scheduled_at = clock_timestamp() + make_interval(secs => :lease)
-          WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
-        {"lease": limits.lease.total_seconds(), "id": message.id, "token": message.claim_token},
+          FROM unnest(CAST(:ids AS uuid[]), CAST(:tokens AS uuid[])) AS k(id, token)
+          WHERE o.id = k.id AND o.claim_token = k.token AND o.status = 'pending'
+          RETURNING o.id"""),
+        {"lease": limits.lease.total_seconds(), "ids": [str(m.id) for m in pairs],
+         "tokens": [str(m.claim_token) for m in pairs]},
     )
-    return result.rowcount == 1
+    return message.id in {row.id for row in result}
 
 
 async def release_claims(
@@ -561,11 +580,13 @@ async def process_outbox(
 ) -> OutboxBatchResult:
     """한 바퀴: 예약 commit → 건마다 lease 갱신 → transaction 밖 전송 → 결과 commit.
 
-    - `send`의 예외는 재시도 가능한 `SEND_ERROR`다(시도 상한까지). 계약 위반 `ValueError`만
-      영구 실패다. 로그에는 예외 이름만 남긴다.
-    - `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction에서 부른다
-      (대상 비활성화 등 앱 후처리). 기록하지 못한 결과(다른 worker가 인수)에는 부르지 않는다.
-    - 멈춤 요청·취소 때 보내지 않은 예약은 시도 수를 되돌려 놓아 준다.
+    - `send`의 예외는 재시도 가능한 `SEND_ERROR`다(시도 상한까지). `SendOutcome`이 아닌 반환만
+      영구 실패(`SEND_CONTRACT`)다. 로그에는 예외 이름만 남긴다.
+    - `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction의 savepoint에서
+      부른다(대상 비활성화 등 앱 후처리). 실패하면 후처리만 되돌리고 결과 기록은 commit한다.
+      기록하지 못한 결과(다른 worker가 인수)에는 부르지 않는다.
+    - 멈춤 요청·취소 때 시작하지 않은 예약은 시도 수를 되돌려 놓아 준다. 전송 중 취소된 건은
+      보냈는지 알 수 없으므로 시도를 쓴 채 lease 만료 뒤 다시 시도한다.
     - 한 건의 결과 기록 실패는 그 건만 `stale`로 세고 다음 건으로 간다(lease 만료 뒤 재시도).
     """
     async with engine.begin() as conn:
@@ -580,20 +601,17 @@ async def process_outbox(
                 break
             message = batch[index]
             async with engine.begin() as conn:
-                renewed = await renew_lease(conn, cfg, limits, message)
+                renewed = await renew_lease(conn, cfg, limits, message,
+                                            waiting=batch[index + 1:])
             index += 1
             if not renewed:
                 counts[None] += 1
                 continue
             try:
                 outcome = await send(message)
-            except asyncio.CancelledError:
-                index -= 1  # 보냈는지 알 수 없는 건은 돌려준다(공급자 수락 뒤 유실과 같다)
-                raise
-            except ValueError as exc:
-                logger.warning("outbox 전송 계약 위반 id=%s 오류=%s", message.id,
-                               type(exc).__name__)
-                outcome = SendOutcome(error_code="SEND_CONTRACT", permanent=True)
+                if not isinstance(outcome, SendOutcome):
+                    logger.warning("outbox 전송 결과 계약 위반 id=%s", message.id)
+                    outcome = SendOutcome(error_code="SEND_CONTRACT", permanent=True)
             except Exception as exc:
                 logger.warning("outbox 전송 처리 오류 id=%s 오류=%s", message.id,
                                type(exc).__name__)
@@ -602,7 +620,13 @@ async def process_outbox(
                 async with engine.begin() as conn:
                     status = await finish_message(conn, cfg, limits, message, outcome)
                     if status is not None and on_result is not None:
-                        await on_result(conn, message, outcome, status)
+                        # 후처리 실패가 기록을 되돌려 다시 보내지 않게 savepoint에서 돈다.
+                        try:
+                            async with conn.begin_nested():
+                                await on_result(conn, message, outcome, status)
+                        except Exception as exc:
+                            logger.warning("outbox 후처리 실패 id=%s 오류=%s", message.id,
+                                           type(exc).__name__)
             except Exception as exc:
                 logger.warning("outbox 결과 기록 실패 id=%s 오류=%s", message.id,
                                type(exc).__name__)

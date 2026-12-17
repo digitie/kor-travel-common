@@ -31,7 +31,7 @@ PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `tele
 2. `claim_messages(conn, cfg, limits, channel=)` — outbox 예약 잠금 하나(`namespace_key`, `limits.lock_key`, 채널 공통) 아래에서 만료·시도 소진 행을 닫고, 한도 안의 행에 lease를 건다. 수신자별 순번을 먼저 정렬한다. 시각은 잠금 대기 뒤의 `clock_timestamp()`다.
 3. 예약 commit 뒤 건마다 `renew_lease`로 lease를 다시 걸고(실패하면 보내지 않는다) transaction 밖에서 전송한다. 묶음을 차례로 보내는 동안 뒤 건의 lease가 지나 다른 worker가 같은 건을 보내는 일을 막는다.
 4. `finish_message(...)` — 같은 `claim_token`일 때만 결과를 기록한다. 재시도 간격은 `max(정책 간격, 공급자 retry_after)`.
-5. `process_outbox(engine, cfg, limits, channel=, send=, on_result=, stopping=)`가 2~4를 한 바퀴로 묶는다. `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction에서 돈다(대상 비활성화·최근 전송 상태 기록 등 앱 후처리). 멈춤 요청·취소 때 보내지 않은 예약은 `release_claims`로 시도 수를 되돌려 준다(배포·재시작이 시도를 태우지 않는다). 한 건의 결과 기록 실패는 그 건만 건너뛴다.
+5. `process_outbox(engine, cfg, limits, channel=, send=, on_result=, stopping=)`가 2~4를 한 바퀴로 묶는다. `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction의 savepoint에서 돈다(실패하면 후처리만 되돌리고 기록은 commit — 이미 보낸 건을 다시 보내지 않는다)(대상 비활성화·최근 전송 상태 기록 등 앱 후처리). 멈춤 요청·취소 때 시작하지 않은 예약은 `release_claims`로 시도 수를 되돌려 준다(배포·재시작이 시도를 태우지 않는다). 한 건의 결과 기록 실패는 그 건만 건너뛴다.
 6. `purge_outbox(engine, cfg, payload_keep=, row_keep=)` — **정비 역할**(runtime 역할과 다른 역할)로 끝난 행의 payload를 먼저 비우고(중복 방지 키·상태 유지) 더 오래된 행을 지운다.
 
 ## 3. 전송 한도
@@ -51,7 +51,8 @@ PinVi는 Telegram 알림을 두 표(`telegram_system_notification_outbox`, `tele
 | `error_code`, 재시도 가능, 시도 < `max_attempts` | `pending` + 다음 시각 |
 | `permanent=True` 또는 시도 소진 | `failed` |
 | 전송 함수 예외(예 `resolve`의 일시 DB 오류) | 재시도, `SEND_ERROR`(시도 상한까지). 로그는 예외 이름만 |
-| 결과 계약 위반(`ValueError`) | `failed`, `SEND_CONTRACT` |
+| `SendOutcome`이 아닌 반환 | `failed`, `SEND_CONTRACT` |
+| 전송 중 취소 | 시도를 쓴 채 lease 만료 뒤 재시도(보냈는지 알 수 없다) |
 | lease 만료 뒤 시도 소진 | `failed`, `DELIVERY_LEASE_EXPIRED` |
 | lease 없이 시도 소진(정책의 `max_attempts`를 낮춘 경우) | `failed`, `ATTEMPTS_EXHAUSTED` |
 | `expires_at` 경과(lease 없음) | `expired`, `EXPIRED` |
@@ -76,7 +77,9 @@ worker가 결과를 남기지 못하고 죽으면 lease가 지난 뒤 다시 보
         SELECT 'telegram',
                CASE WHEN payload->>'audience' = 'admin' THEN 'admin' ELSE 'user:' || (payload->>'user_id') END,
                category, payload, attempts, scheduled_at, created_at
-        FROM app.telegram_system_notification_outbox WHERE status = 'pending';
+        FROM app.telegram_system_notification_outbox
+        WHERE status = 'pending' AND (payload->>'audience' = 'admin' OR payload ? 'user_id')
+        ORDER BY created_at, id;
 
 4. `_drain_loop`의 `process_pending_telegram_batch`를 `process_outbox(..., send=TelegramOutboxSender(client, resolve), on_result=...)`로 바꾼다. `bot_forbidden` 때 대상 비활성화·세대 변경, `last_send_status` 기록은 `on_result`에서 한다. `resolve`는 기존 정책 검사 결과를 `SendOutcome`으로 돌려준다.
 5. `run_body_retention`을 `purge_outbox`로 바꾼다. 정비 역할 engine을 따로 두거나 Dagster 정비 작업으로 옮긴다.

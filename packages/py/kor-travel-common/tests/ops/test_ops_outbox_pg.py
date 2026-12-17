@@ -309,7 +309,9 @@ async def test_cancel_releases_claims(outbox):
 
     with pytest.raises(asyncio.CancelledError):
         await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send)
-    assert [row[1:5] for row in await _rows(ledger, cfg)] == [("pending", 0, None, False)] * 2
+    rows = sorted(row[1:5] for row in await _rows(ledger, cfg))
+    # 전송 중이던 건은 시도를 쓴 채 lease를 유지하고, 시작하지 않은 건만 돌려준다.
+    assert rows == [("pending", 0, None, False), ("pending", 1, None, True)]
 
 
 async def test_renewed_lease_prevents_second_worker_double_send(outbox):
@@ -357,3 +359,33 @@ async def test_multiple_recipient_windows(outbox):
         assert await _claim(ledger, cfg, limits) == []  # 초당 1건
         await asyncio.sleep(1.05)
     assert await _claim(ledger, cfg, limits) == []  # 분당 3건
+
+
+async def test_on_result_failure_keeps_send_record(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1)
+    sent = []
+
+    async def send(message):
+        sent.append(message.id)
+        return SendOutcome()
+
+    async def on_result(conn, message, outcome, status):
+        await conn.execute(text(f"UPDATE {cfg.q('ops_outbox')} SET attempts = 99"))  # 제약 위반
+
+    result = await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send,
+                                  on_result=on_result)
+    assert result.sent == 1
+    assert (await _rows(ledger, cfg))[0][:3] == ("chat:a", "sent", 1)
+    assert await _claim(ledger, cfg) == [] and len(sent) == 1
+
+
+async def test_non_outcome_return_is_contract_failure(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1)
+
+    async def send(message):
+        return "ok"
+
+    await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send)
+    assert (await _rows(ledger, cfg))[0][1:4] == ("failed", 1, "SEND_CONTRACT")
