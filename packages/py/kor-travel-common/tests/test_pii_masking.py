@@ -104,3 +104,31 @@ def test_masking_failure_falls_back(monkeypatch):
 )
 def test_mask_emails_in_text_edge_cases(value, expected):
     assert mask_emails_in_text(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "a" * 16000 + "@",
+        "@" + "a" * 16000,
+        "a@" + "a-" * 8000 + ".",
+        "a@" + "a." * 8000,
+        ("a" * 70 + "@") * 300,
+        "%40" + "a" * 16000 + "%2540",
+        "a@" * 8000,
+        "a@" + "a." * 8000 + "1",
+        "a." * 8000 + "@",
+    ],
+)
+def test_mask_emails_in_text_is_linear(value):
+    import time
+
+    started = time.perf_counter()
+    mask_emails_in_text(value)
+    assert time.perf_counter() - started < 0.1
+
+
+def test_mask_emails_in_text_long_local_part_still_masked():
+    # 64자를 넘는 로컬 부분도 @ 앞 64자 범위는 가려진다(앞부분은 이메일 형식 밖이라 남는다).
+    masked = mask_emails_in_text("x" * 100 + "@example.com")
+    assert masked.endswith("***@example.com") and "x" * 100 not in masked
