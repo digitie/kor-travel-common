@@ -1,6 +1,6 @@
 # 저장소 공용 도구 채택
 
-소비 저장소가 각자 복사해 쓰던 문서 조각 도구, 운영 정보 가림 검사, common 모듈 사본 대조를 common `tools/`와 재사용 workflow로 옮기는 절차다. 도구 목록은 [tools README](../../tools/README.md), 소비자 목록은 [consumers](../architecture/consumers.md) §8이 정본이다.
+소비 저장소가 각자 복사해 쓰던 문서 조각 도구, 운영 정보 가림 검사, common 모듈 사본 대조, task 원장·alembic 규약 검사를 common `tools/`와 재사용 workflow로 옮기는 절차다. 도구 목록은 [tools README](../../tools/README.md), 소비자 목록은 [consumers](../architecture/consumers.md) §8이 정본이다.
 
 ## 1. 공통 원칙
 
@@ -157,3 +157,78 @@ workflow는 매니페스트의 `common_commit`을 받고 `common-repository`의 
 갱신 절차: ① common에서 원본을 고쳐 머지한다 → ② 소비자에서 bash로 `git -C ../kor-travel-common cat-file blob <새 commit>:<source> > <path>`를 실행해 바이트 그대로 복사한다(PowerShell 리디렉션은 인코딩·줄끝을 바꾼다) → ③ 매니페스트의 `common_commit`·`sha256`과 `referenced_by` 파일의 상수를 함께 바꾼다 → ④ 로컬에서 `python ../kor-travel-common/tools/check_vendored_copies.py --root . --common-root ../kor-travel-common --common-branch origin/main`.
 
 템플릿은 [templates/vendored](../../templates/vendored)에 있다(2026-12-17 common `51a7a81`과 세 저장소 origin/main의 사본이 모두 일치함을 확인). Manager는 backend가 common에 의존할 수 없으므로(`test_application_stack_install.py`) 이 방식이 유일한 공용화 경로다.
+
+## 5. task 원장 — `tools/task_ledger.py`
+
+Markdown 체크박스 원장(`docs/tasks.md`·`docs/tasks-done.md`·해제 조건 원장)의 규약과 조용한 삭제를 검사하고, 닫힌 절을 archive로 안전하게 옮긴다. Map의 `task_ledger_lint.py`·`check_task_ledger_deletions.py`·`archive_task_ledger_section.py`를 일반화했다.
+
+| 명령 | 동작 | 종료 코드 |
+|---|---|---|
+| `lint` | 원장들의 malformed 체크박스(`- [y]`, `-[ ]` 등), 활성 원장의 허용 외 마커 | 0 / 1 |
+| `deletions --base <ref> [--base <ref>]` | 활성 원장에서 사라진 task는 완료 원장에 실질 `[x]` 엔트리가 있어야 하고, 감시 원장과 그 archive 분리본에서 사라진 ID는 같은 변경의 체크박스가 근거여야 한다. 첫 해석 가능한 base를 쓴다(push의 all-zero `before` 대비) | 0 / 1 / 2 |
+| `report` | `archive.ledger`의 절별 fence·주석 경계 진단 | 0 |
+| `archive "<절 제목>" --to <파일> [--label] [--date] [--apply]` | 검산(경계가 fence 밖, 상대 링크 없음, 체크박스 다중집합 보존) 후에만 옮긴다. 기본은 검산만 | 0 / 1 / 2 |
+
+파싱 규약: fence·HTML 주석 안은 내용이 아니다. 체크박스 마커는 `-` 또는 `1.`이다. 번호 조문은 자기 `## ` 절의 task ID를 물려받아 `ID#번호` 조문 식별자를 갖는다. fence 안에 근거를 적어 위조할 수 없다.
+
+```toml
+version = 1
+
+[ids]
+task = 'T-[A-Z0-9][A-Z0-9-]*'    # 캡처 그룹 없이. transport는 예: '[A-Z]+(?:-[A-Z0-9]+)+'
+criterion = '[A-Z]\d{1,2}'       # 빈 값이면 끈다
+
+[ledger]
+active = "docs/tasks.md"
+done = "docs/tasks-done.md"
+active_markers = [" ", "~", "/"]  # 활성 원장에 허용하는 마커
+done_min_chars = 40
+watched = ["docs/tasks-acceptance.md"]  # 삭제 감시 원장(+ <archive_dir>/<stem>-*.md)
+archive_dir = "docs/archive"
+
+[archive]
+ledger = "docs/tasks-acceptance.md"   # 기본: watched 첫 항목
+index_anchor = "과거 기록 아카이브"   # 이 줄 아래 `> |` 표 끝에 행을 더한다
+max_bytes = 225280
+header = "..."      # 필드: ledger_name label ledger_link today fence_markers parity
+stub = "..."        # 필드: archive_name today
+index_row = "..."   # 필드: label archive_name kib
+```
+
+workflow는 `task-ledger-check.yml`(입력 `config`, 기본 `docs/task-ledger.toml`)이다. `lint`와 `deletions --base <PR base 또는 push before> --base origin/<default>`를 실행한다. Map 템플릿은 [templates/task-ledger/map.toml](../../templates/task-ledger/map.toml)이다. 2026-12-17 Map origin/main에서 `lint` 통과, `report`가 기존 도구와 같은 결과(156개 절 중 8개 차단)를 냈다. 다른 저장소는 체크박스 원장이 있으나 ID 형식이 다르므로(`PARKING-…`, `` `W-KMA-…` ``, `H1-B`) `ids.task`를 먼저 맞추고 `lint`로 실측한 뒤 채택한다. Map `tests/lint/test_task_ledger_conventions.py`의 acceptance 기록 존재·본문 길이 검사는 Map 고유 규약이라 Map에 남긴다.
+
+## 6. alembic 규약 — `tools/alembic_lint.py`
+
+DB 없이 migration 규약을 본다. alembic을 import하지 않고 AST로 `revision`·`down_revision`(문자열·None·튜플, 주석 대입 포함)을 읽는다.
+
+- 모든 모듈에서 선언을 읽어야 한다(읽지 못한 모듈이 있으면 실패).
+- revision id 길이 ≤ `width`(기본 32, `alembic_version.version_num`). 넘으면 DDL이 다 성공한 뒤 stamp에서 죽는다.
+- revision 중복, 없는 `down_revision`, `single_head = true`면 head 수 ≠ 1.
+- `scan` 경로의 `.py`·`.sh`(설정 가능)에서 `alembic/<path_dirs>/<file>.{py,sql}` 리터럴(문자열·Path 연산자·따옴표 없는 형태)이 실제 파일을 가리키는지. f-string 보간·glob은 건너뛴다. `--require-path-literals`면 하나도 못 찾을 때 실패.
+
+```toml
+version = 1
+alembic_root = "alembic"
+versions = ["alembic/versions"]
+width = 32
+single_head = false
+scan = ["src", "tests", "scripts"]
+suffixes = [".py", ".sh"]
+path_dirs = ["versions"]
+```
+
+workflow는 `alembic-check.yml`(입력 `config`, 기본 `alembic-lint.toml`, `require-path-literals`)이다. Map 템플릿 [templates/alembic-lint/map.toml](../../templates/alembic-lint/map.toml)은 2026-12-17 Map origin/main에서 통과(경로 리터럴 75건 확인)했다. Map의 두 `tests/lint/` 시험은 이 workflow로 대체한다. 폭은 alembic 소스에서 읽지 않고 설정값을 쓴다 — `alembic_version`을 다른 폭으로 만든 저장소는 `width`를 바꾼다.
+
+## 7. 소스 변경의 journal 조각 요구 — `tools/check_journal_update.py`
+
+`--staged`(pre-commit)나 `--base <sha>`(PR)에서 감시 경로(`--watch` glob, 기본 `src/*`·`tests/*`·`*/src/*`·`*/tests/*`)를 바꾼 변경에 `--fragment-dir`(기본 `docs/journal.d`) 바로 아래 조각(`README.md` 제외, 추가 줄 1개 이상)이 없으면 실패한다. `BYPASS=1`은 일회성 우회다. 모든 PR에 조각을 요구하려면 `fragments.py`의 `require_fragment`를 쓰고, 이 도구는 pre-commit 훅으로 쓴다.
+
+```yaml
+# .pre-commit-config.yaml (Map)
+- id: journal-fragment
+  name: journal fragment for src/tests changes
+  entry: python ../kor-travel-common/tools/check_journal_update.py --staged
+  language: system
+  pass_filenames: false
+```
+

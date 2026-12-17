@@ -184,3 +184,5 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 | geo | 같은 두 스크립트 → [geo.toml](../../templates/fragments/geo.toml) | 없음 | 없음 |
 | ktdm | 같은 두 스크립트 → [docker-manager.toml](../../templates/fragments/docker-manager.toml) | 없음 | `backend/.../services/_common/` 2개 → [docker-manager.json](../../templates/vendored/docker-manager.json) |
 | ktc | `scripts/assemble_fragments.py` + 시험 → [concierge.toml](../../templates/fragments/concierge.toml) | 없음 | 없음 |
+
+Map 고유였던 원장·migration 검사도 일반화했다: `scripts/task_ledger_lint.py`·`check_task_ledger_deletions.py`·`archive_task_ledger_section.py` → `task-ledger-check.yml`([map.toml](../../templates/task-ledger/map.toml)), `tests/lint/test_migration_revision_ids_fit_the_version_column.py`·`test_alembic_path_literals.py` → `alembic-check.yml`([map.toml](../../templates/alembic-lint/map.toml)), `scripts/check_journal_update.py` → `tools/check_journal_update.py` pre-commit. 다른 저장소의 채택 여부는 ID 형식·alembic 사용을 실측한 뒤 각 이관 task에서 정한다.

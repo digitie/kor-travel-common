@@ -1,6 +1,7 @@
 ## Unreleased
 
 - 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
+- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
 
 ## 프런트엔드 1.4.0 후보
 
