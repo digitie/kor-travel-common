@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 대상별 동작 감사 이력(parity G2, `GET {ops}/actions?target_kind=&target_id=`)과 결과 미상(`unknown`)의 운영자 확정
+// (`POST {ops}/actions/{action_id}/resolve`). 운영자는 동작 ID(멱등 키)로 감사 행을 찾고, 결과를 모르는 동작은 대상
+// 상태를 직접 확인한 뒤 "반영됨"·"반영 안 됨"과 사유를 남겨 확정한다. 같은 키로 새 요청을 보내지 않는다.
+"use client";
+
+import * as React from "react";
+import type { OpsActionRecord, OpsMeta } from "./ops-contract.gen.js";
+import type { OpsActionRunResponse } from "./ops-action-button.js";
+import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
+import { CursorPager, type CursorPagerProps } from "./ops-cursor-pager.js";
+import { disabledReasonLabel } from "./ops-status.js";
+import { KstTime } from "./ops-time.js";
+import { OpsGeneratedAt, OpsScreenFallback, OpsSourceNotice, opsActionLabel, type OpsScreenStateProps } from "./ops-screen-parts.js";
+import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
+import { cn } from "./utils.js";
+
+export type ActionHistoryProps = OpsScreenStateProps & {
+  items: OpsActionRecord[] | null;
+  meta?: OpsMeta | null;
+  pager?: Pick<CursorPagerProps, "hasPrev" | "nextCursor" | "onFirst" | "onNext" | "pageSize" | "onPageSize"> | null;
+  /** 운영자 확정. 주지 않으면 확정 버튼을 그리지 않는다. 네트워크 오류는 throw로 알린다. */
+  resolve?: OpsActionResolve;
+  /** 확정 결과를 받은 뒤(목록 다시 읽기 등). */
+  onResolved?: (actionId: string, response: OpsActionRunResponse) => void;
+  /** 동작 이름. 기본 `opsActionLabel`. */
+  actionLabel?: (action: string) => string;
+  /** 강조할 동작 ID(예: 방금 보낸 요청). */
+  highlightActionId?: string | null;
+  className?: string;
+};
+
+const RESOLVED_BY_LABELS: Readonly<Record<string, string>> = { requery: "재조회로 확정", operator: "운영자 확인으로 확정" };
+
+function ResultCell({ record }: { record: OpsActionRecord }) {
+  const registry = useOpsStatusRegistry();
+  if (record.state === "in_progress" || !record.result) {
+    return <span className="text-xs text-muted-foreground" data-slot="ops-action-history-pending">처리 중</span>;
+  }
+  return (
+    <span className="grid gap-0.5 text-xs">
+      <OpsToneBadge entry={registry.get("action_result", record.result)} data-value={record.result} />
+      {record.reason_code && <span className="text-muted-foreground">{disabledReasonLabel(record.reason_code)}</span>}
+    </span>
+  );
+}
+
+function ResolutionCell({ record }: { record: OpsActionRecord }) {
+  if (!record.resolved_by) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="grid gap-0.5 text-xs" data-slot="ops-action-history-resolution" data-resolved-by={record.resolved_by}>
+      <span>{RESOLVED_BY_LABELS[record.resolved_by] ?? `기타 확정(${record.resolved_by})`}</span>
+      {record.resolution_actor && <span className="text-muted-foreground">확인자 {record.resolution_actor}</span>}
+      {record.resolution_reason && <span className="text-muted-foreground [overflow-wrap:anywhere]">{record.resolution_reason}</span>}
+    </span>
+  );
+}
+
+export function ActionHistory({ items, meta, pager, resolve, onResolved, actionLabel = opsActionLabel, highlightActionId, loading, error, onRetry, className }: ActionHistoryProps) {
+  const columns = React.useMemo<ColumnDef<OpsActionRecord>[]>(() => [
+    { id: "at", header: "시각", cell: ({ row }) => <KstTime value={row.original.created_at} className="text-xs" /> },
+    {
+      id: "action", header: "동작", meta: { rowHeader: true, wrap: true },
+      cell: ({ row }) => (
+        <span className="grid gap-0.5">
+          <span>{actionLabel(row.original.action)}{row.original.dry_run ? <span className="text-xs text-muted-foreground"> (미리보기)</span> : null}</span>
+          <code className="font-mono text-xs text-muted-foreground select-text" data-slot="ops-action-history-id">{row.original.action_id}</code>
+        </span>
+      ),
+    },
+    { id: "result", header: "결과", cell: ({ row }) => <ResultCell record={row.original} /> },
+    { id: "actor", header: "요청자", cell: ({ row }) => <span className="text-xs">{row.original.actor}{row.original.attempt > 1 ? <span className="text-muted-foreground"> · 시도 {row.original.attempt}</span> : null}</span> },
+    { id: "reason", header: "사유", meta: { wrap: true }, cell: ({ row }) => row.original.reason ? <span className="text-xs [overflow-wrap:anywhere]">{row.original.reason}</span> : <span className="text-muted-foreground">—</span> },
+    { id: "resolution", header: "확정", meta: { wrap: true }, cell: ({ row }) => <ResolutionCell record={row.original} /> },
+    {
+      id: "ops", header: "처리",
+      cell: ({ row }) => resolve && row.original.state === "done" && row.original.result === "unknown"
+        ? <ResolveActionDialog actionId={row.original.action_id} actor={row.original.actor} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} />
+        : null,
+    },
+  ], [actionLabel, resolve, onResolved]);
+
+  return (
+    <div data-slot="ops-action-history" className={cn("grid gap-3", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <OpsSourceNotice meta={meta} />
+        <OpsGeneratedAt meta={meta} />
+      </div>
+      {items === null ? (
+        <OpsScreenFallback slot="ops-action-history" loading={loading} error={error} onRetry={onRetry} />
+      ) : (
+        <VirtualTable columns={columns} data={items} getRowId={(record) => record.action_id} ariaLabel="동작 이력"
+          containerRole="region" containerAriaLabel="동작 이력" tableSlot="ops-action-history-table" wrapCells
+          isRowActive={highlightActionId ? (record) => record.action_id === highlightActionId : undefined}
+          rowProps={(record) => ({ "data-result": record.result ?? "in_progress" } as React.ComponentProps<"tr">)}
+          emptyMessage="이 대상의 동작 기록이 없습니다." />
+      )}
+      {pager && <CursorPager {...pager} />}
+    </div>
+  );
+}

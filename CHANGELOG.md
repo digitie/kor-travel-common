@@ -1,5 +1,20 @@
 ## Unreleased
 
+### py
+
+- 운영 콘솔 화면 동등성(Map·PinVi 옛 운영 화면 대비, [공백 대조표와 이관 할 일](docs/architecture/ops-console-parity.md)): 동작 매개변수 명세(`OpsActionParam`, 서버 검사 `ops.action_params`)·동작 대상 재정의, 표준 동작 추가(`sensor.reset`·`schedule.set_cron`·`schedule.clear_cron`·`request.create`·`request.cancel`·`request.dispatch`·`dataset.policy_update`)와 앱 확장 동작(`x.<app>.<name>`, `build_action_router(extra_tiers=)`), `request.create`·`dataset.refresh` dry-run을 router가 실제로 받도록 고쳤다(지금까지 늘 `DRY_RUN_UNSUPPORTED`).
+- router가 매개변수 명세를 직접 검사한다(`param_specs`). 같은 대상에 충돌하는 결과 미상 동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`로 막을 수 있다(`unresolved_conflicts`, opt-in, 스케줄 규칙 `UNRESOLVED_SAME_SCHEDULE`). 권한 숨김 앱은 `denied_status=404`.
+- 대상별 감사 이력 `GET {ops}/actions?target_kind=&target_id=`(`history_cursor`)과 결과 미상 운영자 확정 `POST {ops}/actions/{id}/resolve`(본문 `actor`로 다른 운영자의 요청도 확정)를 더했다. dry-run 감사 행은 tier 0으로 남는다. **`ops_action`에 열·색인·제약이 늘어 앱은 배포 전 `store_patch_sql(cfg)` migration을 실행해야 한다.**
+- `DagsterActions`가 `schedule.reset`·`sensor.reset`·`location.reload`·`job.launch`(앱이 허용한 job만, `launchIdempotentRun` 제출 키로 중복 방지)를 실행한다. 실행기는 `ops.context.action_id_var`로 동작 키를 받는다.
+- 계약 모델: 작업 단위 `OpsWorkItem*`, 데이터셋 상세·정책 문서 `OpsDatasetDetail`·`OpsPolicyDocument`, 앱 상태 패널 `OpsStatusPanel*`, 감사 이력 `OpsActionHistory`, 스케줄 cron override 필드, 카탈로그 등록부 비교·Dagster 버전, 의존성 표시 이름·지연, 컨테이너 이미지·서비스. 모두 additive.
+- 공용 읽기 router `build_ops_read_router(OpsReaders(...))` — 설계 §4.1 읽기 경로의 envelope·cursor 오류·권한을 맞추고 조회 몸체는 앱 reader가 쥔다.
+
+### ui
+
+- 확인 대화가 서버 매개변수 명세대로 입력 칸을 그리고(`OpsParamsFields`, 조건부 표시·연쇄 선택지·cron·목록), 서버 `target`이 행 대상보다 우선한다. 결과 확정 뒤 내용(`renderOutcome`)을 붙일 수 있다.
+- 동작 상태 저장소를 `sessionStorage`에 지속할 수 있다(`createOpsActionStateStore({ storage, namespace, owner })`, 로그아웃 때 `clearOpsActionStorage`) — 결과 미상 요청이 새로고침 뒤에도 같은 키·본문으로만 다시 간다. 입력 명세가 있는 동작의 미리보기는 실행 대화 안에서 같은 입력으로 하고, 결과 미상이면 버튼 옆에서 운영자 확인 처리(`OpsActionHandlers.resolve`)를 연다.
+- 새 화면 부품: `ActionHistory`(감사 이력·운영자 확정), `WorkItemList`·`WorkItemDetail`, `DatasetDetail`·`PolicyEditor`(revision 충돌 시 초안 유지·rebase), `OpsStatusPanels`. `ScheduleBoard`(cron override·tick 오류·행 선택), `DatasetFreshness`(차원 열·다음 실행·이슈·검색·상태 필터·요약·행 선택), `DagsterCatalog`(등록부 비교·Dagster 버전), `DependencyHealthList`(이름·지연), `ResourceBoard`(컨테이너 이미지·서비스)를 넓혔다. 상태 레지스트리에 `work_item`·`panel` domain, freshness `never_run`·`disabled`. **`OpsFreshnessState`·Python `FreshnessState`에 값 두 개가 늘어 앱의 전수 `switch`는 타입 검사에서 걸린다 — 채택 PR에서 두 값을 처리한다.**
+
 - Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
 - Python `ops.outbox`: 범용 메시지 outbox(적재·채널·수신자 전송 한도·공정성·건별 lease·멈춤 때 예약 반환·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
 - UI `backup-restore`·`backup-restore-model`: DB 백업 이력 표(신선도 경고), 복원 계획 보기, 복원 hot-swap 대화(사유·정확 문구, 실행 중 닫기 잠금, 2초 진행 조회, 조회 실패 시 "확인 불가")와 단계 목록을 추가한다. Python `db_backup`·`db_restore_swap` JSON과 같은 형식이다. [설계 §8](docs/architecture/backup-restore.md#8-관리-ui-계약). 기존 export는 바뀌지 않는다.

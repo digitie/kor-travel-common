@@ -38,6 +38,12 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 운영 콘솔 화면 동등성 — 2026-12-17(Unreleased)
+
+Map `/ops/pipeline`·`/ops/datasets`와 PinVi `/admin/etl`·`/admin/system`이 공용 화면으로 옮길 때 잃지 않아야 할 능력과
+공용 대응은 [ops console parity](ops-console-parity.md)가 정본이다. Map·PinVi 채택 PR은 배포 전 `store_patch_sql(cfg)`
+migration을 먼저 넣고, 같은 문서 §4의 이관 순서를 따른다. 옛 화면·route는 공용 화면이 능력을 다 덮은 뒤에만 지운다.
+
 ### 채택 예정 — 범용 outbox(Unreleased)
 
 | 소비자 | 대상 | 근거 |
