@@ -1,6 +1,6 @@
 # 관리 UI 서버 세션
 
-관리 UI(Next.js)의 서버 쪽 인증 경계를 `@kor-travel/ui`의 서버 전용 subpath 다섯 개로 제공한다. 확정 task: [T-223](../tasks/T-223-ui-admin-server-session.md). [ADR-015](../adr/015-common-shared-systems-scope.md) §3에 따라 비밀·계정·내부 API 주소·폐기 저장소·실패 제한 저장소는 앱이 고르고 소유하며, 이 모듈은 순수 함수·타입·어댑터만 제공한다(기본 저장소·기본 경로를 내장하지 않는다). Next.js를 import하지 않고 Web Crypto와 `fetch`만 쓰도록 설계했다. 단위 시험은 Node 환경에서만 돌았고 Edge 런타임 실행은 소비자 채택 때 확인한다(`NOT_RUN(Edge 런타임 미검증)`). 클라이언트 컴포넌트에서 import하지 않는다(브라우저에서 `createAdminSession`·`createBffHandler`를 부르면 예외).
+관리 UI(Next.js)의 서버 쪽 인증 경계를 `@kor-travel/ui`의 서버 전용 subpath 다섯 개로 제공한다. 확정 task: [T-224](../tasks/T-224-ui-admin-server-session.md). [ADR-015](../adr/015-common-shared-systems-scope.md) §3에 따라 비밀·계정·내부 API 주소·폐기 저장소·실패 제한 저장소는 앱이 고르고 소유하며, 이 모듈은 순수 함수·타입·어댑터만 제공한다(기본 저장소·기본 경로를 내장하지 않는다). Next.js를 import하지 않고 Web Crypto와 `fetch`만 쓰도록 설계했다. 단위 시험은 Node 환경에서만 돌았고 Edge 런타임 실행은 소비자 채택 때 확인한다(`NOT_RUN(Edge 런타임 미검증)`). 클라이언트 컴포넌트에서 import하지 않는다(브라우저에서 `createAdminSession`·`createBffHandler`를 부르면 예외).
 
 | subpath | 책임 |
 |---|---|
