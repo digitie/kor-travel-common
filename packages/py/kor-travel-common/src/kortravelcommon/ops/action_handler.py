@@ -54,9 +54,9 @@ from .request_id import current_request_id
 
 _STANDARD_TIERS: Mapping[str, int] = MappingProxyType(dict(DEFAULT_ACTION_TIERS))
 
+# job.launch는 대상이 job이라 스케줄을 잠그지 않는다(스케줄 행의 run-now도 job 대상 감사 행이다).
 _SCHEDULE_WRITES = frozenset({
     "schedule.start", "schedule.stop", "schedule.reset", "schedule.set_cron", "schedule.clear_cron",
-    "job.launch",
 })
 
 
