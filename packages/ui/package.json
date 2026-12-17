@@ -349,6 +349,26 @@
       "types": "./dist/admin-password.d.ts",
       "import": "./dist/admin-password.js"
     },
+    "./admin-request": {
+      "types": "./dist/admin-request.d.ts",
+      "import": "./dist/admin-request.js"
+    },
+    "./admin-session": {
+      "types": "./dist/admin-session.d.ts",
+      "import": "./dist/admin-session.js"
+    },
+    "./admin-login-limit": {
+      "types": "./dist/admin-login-limit.d.ts",
+      "import": "./dist/admin-login-limit.js"
+    },
+    "./admin-auth-audit": {
+      "types": "./dist/admin-auth-audit.d.ts",
+      "import": "./dist/admin-auth-audit.js"
+    },
+    "./admin-bff": {
+      "types": "./dist/admin-bff.d.ts",
+      "import": "./dist/admin-bff.js"
+    },
     "./map-presentation.css": "./map-presentation.css"
   },
   "dependencies": {
