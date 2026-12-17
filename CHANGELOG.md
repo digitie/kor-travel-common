@@ -1,4 +1,20 @@
-## Python Unreleased
+## Unreleased
+
+### Python · UI — 운영 가림 규칙 보강
+
+- `redaction.json`에 PinVi·Geo가 따로 두던 규칙과 리뷰에서 찾은 누출 꼴을 옮겼다.
+  - `(Proxy-)Authorization:` 값 전체(알려진 스킴 단어 `Bearer`·`Digest`·`NTLM`·`Negotiate`·`AWS4-HMAC-SHA256`·`ApiKey`·`SharedKey` 등은 남기고 자격 증명은 줄 끝 또는 닫는 따옴표까지). `missing`·`required`·`invalid` 같은 상태 단어와 `null`·객체는 그대로 둔다. 스킴 값의 따옴표·전각 공백(`Bearer 'x'`·`Bearer\u2003x`)·`Basic:`도 가린다.
+  - `(Set-)Cookie:` 값 전체, 이름이 `session`·`sessionid`·`session_id`·`sessid`·`.sid`로 끝나는 쿠키·할당(`ASP.NET_SessionId`·`connect.sid`·`laravel_session`·`"jsessionid":"…"`), 경로·query 덩어리 안의 `;sid=`·`;key=`(맨 텍스트 `a=1;key=nightly`는 제외).
+  - Telegram bot token은 실제 모양만(8~10자리 id + 35자, 맨 꼴은 `AA`로 시작하거나 `bot` 접두, `%3A`·`%253A` 포함).
+  - OAuth `state`: `callback`·`redirect`·`oauth`·`authorize` 경로의 query·fragment, fragment의 `state`, `&amp;state=`.
+  - query 이름 정확 일치에 `sig`·`licensekey`·`clientkey`·`consumerkey`·`subscriptionkey`·`masterkey`·`signingkey`·`encryptionkey`를 더했다. 이름은 영숫자만 비교한다(`key%20`·`key[]`).
+  - `secret_assignment`: escape된 JSON(`{\"password\": \"x\"}`), `passphrase`·`crtfckey`·`confmkey`·`subscription-key`·`license-key`·`client-key`.
+- scheme 없는 맨 query(`?key=…`·`a?key=…`)와 `what?/v1/x?key=…`, 비밀이 아닌 매개변수 값 안의 중첩 query(`next=https://y/q?key=…`·`a=1?key=…`, 깊이 8 넘으면 값 전체)와 `;` 구분 매개변수(`a=1;code=…`), URL 밖·HTML/JSON escape 구분자 뒤 매개변수(`q=a b&key=…`·`&amp;code=`·`\u0026key=`)를 가린다. 맨 query는 이름 규칙만 쓴다.
+- 상대 URL 값은 `)]}`에서 끊지 않는다(꼬리 누출 방지). 이미 가린 `[REDACTED]`는 다시 가리지 않는다.
+- 이름 끝말 규칙(`*key`)은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 보호한다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다(UI에는 없다).
+- 가림 출력이 넓어진다. Python과 UI(`redactText`)는 같은 규칙으로 함께 올려야 한다. 가림 결과 문자열을 시험으로 고정한 앱은 기대값을 갱신한다.
+
+### Python — 작은 프리미티브 승격
 
 - 작은 프리미티브를 승격한다: 중복 키를 거부하는 YAML 로더(`yaml_strict`, extra `yaml`), 상태 파일 원자적 쓰기(`secure_state_file`), cron 주기 유도(`cron_period`), PostgreSQL 일별 파티션 보존과 시간 GUC(`pg_partitions`·`pg_guc`, extra `pg`), 감사 hash 사슬(`hash_chain`), 개인정보 가림(`pii_masking`). 기존 API는 바뀌지 않는다. [앱별 이관 기준](docs/evidence/ops-followup/py-primitives.md)
 
