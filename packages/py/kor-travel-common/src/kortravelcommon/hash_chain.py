@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: pinvi@d64c3fe apps/api/app/services/hash_chain.py, apps/api/app/api/v1/admin/audit.py
-# Derived-From: GENESIS_HASH, compute_content_hash, sha256_hex, verify_chain(라우터 본문)
-# Modified: 2026-12-17 — 앱 표·응답 형식을 걷어내고 전체 사슬 검증과 구간 검증을 순수 함수로 분리했다.
+# Origin: pinvi@d64c3fe apps/api/app/services/hash_chain.py
+# Derived-From: GENESIS_HASH, compute_content_hash, sha256_hex; 검증 루프는
+#   apps/api/app/api/v1/admin/audit.py verify_chain·구간 검증 본문
+# Modified: 2026-12-17 — 앱 표·응답 형식을 걷어내고 전체 사슬 검증과 구간 검증을
+#   순수 함수로 분리했다.
 """감사 원장의 content hash 사슬(표준 라이브러리만).
 
 행마다 `content_hash = SHA-256(prev_hash + canonical JSON(payload))`를 저장하고 `prev_hash`에

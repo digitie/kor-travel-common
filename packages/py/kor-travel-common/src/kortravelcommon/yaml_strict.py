@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-docker-manager@917126a backend/src/kor_travel_docker_manager/services/yaml_strict.py
 # Derived-From: UniqueKeySafeLoader, load_yaml_rejecting_duplicate_keys
 # Modified: 2026-12-17 — 앱 설명을 걷어내고 bytes 입력과 공개 이름(`load_strict`)을 더했다.

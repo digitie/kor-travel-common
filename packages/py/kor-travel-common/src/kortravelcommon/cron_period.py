@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-docker-manager@917126a backend/src/kor_travel_docker_manager/services/cron_period.py
 # Derived-From: CronPeriod, cron_period
 # Modified: 2026-12-17 — 앱 설명을 걷어내고 입력 길이·식 개수 상한을 더했다.
@@ -9,8 +10,8 @@
 "N분간 tick이 없다")가 주기의 길이만 필요할 때 쓴다. 시각대는 받지 않는다 — 일광 절약 시간이 없는
 시각대(한국)에서는 간격이 시각대와 무관하다. DST가 있는 시각대의 전환일 간격은 반영하지 않는다.
 
-지원: Dagster(croniter)가 받는 5필드 표준식(`*`·목록·범위·`/` 간격·월/요일 영문 약자, 요일 7=일요일),
-`@hourly` 등 별칭, Dagster가 저장하는 cron 목록(JSON 배열 문자열). 일(day-of-month)과 요일이
+지원: Dagster(croniter)가 받는 5필드 표준식(`*`·목록·범위·`/` 간격·월/요일 영문 약자,
+요일 7=일요일), `@hourly` 등 별칭, Dagster가 저장하는 cron 목록(JSON 배열 문자열). 일(day-of-month)과 요일이
 둘 다 제한되면 표준 cron처럼 OR이다. `L`·`W`·`#`·초 필드 같은 확장은 해석하지 않는다.
 해석할 수 없는 식은 `None`이다 — 잘못된 주기로 경보하는 것보다 그 규칙을 건너뛰는 편이 낫다.
 정해진 간격을 만드는 쪽은 `kortravelcommon.scheduling.staggered_cron`이다.

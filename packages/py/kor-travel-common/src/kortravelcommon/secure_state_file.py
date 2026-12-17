@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-docker-manager@917126a backend/src/kor_travel_docker_manager/services/secure_state_file.py
 # Derived-From: fsync_directory, atomic_write_bytes, atomic_write_json, env_flag
 # Modified: 2026-12-17 — 앱 이력 설명을 걷어내고 `str` 경로를 받게 했다. `insecure_mode_allowed`는

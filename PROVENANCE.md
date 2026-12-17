@@ -1,6 +1,6 @@
 # PROVENANCE
 
-이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-15.
+이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-17.
 
 ## 규칙
 
@@ -15,6 +15,13 @@
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
+| PV-150 | `packages/py/kor-travel-common/src/kortravelcommon/yaml_strict.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/yaml_strict.py` | GPL-3.0-or-later | 앱 설명을 걷어내고 bytes 입력과 `load_strict` 이름을 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-151 | `packages/py/kor-travel-common/src/kortravelcommon/secure_state_file.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/secure_state_file.py` | GPL-3.0-or-later | `str` 경로를 받고 앱 정책 함수(`insecure_mode_allowed`)는 남겼다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-152 | `packages/py/kor-travel-common/src/kortravelcommon/cron_period.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/cron_period.py` | GPL-3.0-or-later | 입력 길이·식 개수 상한과 ASCII 숫자 검사를 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-153 | `packages/py/kor-travel-common/src/kortravelcommon/pg_guc.py` | kor-travel-weather | `b54d0535de4e216c6a418b52be3f19bfeff9f8a5` | `src/kortravelweather/guc.py` | GPL-3.0-or-later | 앱 시작 옵션(JIT)을 걷어내고 상한 인자 검증을 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-154 | `packages/py/kor-travel-common/src/kortravelcommon/pg_partitions.py` | kor-travel-weather | `b54d0535de4e216c6a418b52be3f19bfeff9f8a5` | `src/kortravelweather/partitions.py` | GPL-3.0-or-later | 표·열·시각대를 주입하고 식별자를 검증하며 경계를 timestamptz로 읽는다. Weather 고유 lock 재시도·FK 떼기는 남겼다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-155 | `packages/py/kor-travel-common/src/kortravelcommon/hash_chain.py` | pinvi | `d64c3fe189415a18c0de53fef9e7026f999495bc` | `apps/api/app/services/hash_chain.py` | GPL-3.0-or-later | `admin/audit.py`의 전체·구간 검증 루프를 순수 함수로 분리했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
+| PV-156 | `packages/py/kor-travel-common/src/kortravelcommon/pii_masking.py` | pinvi | `d64c3fe189415a18c0de53fef9e7026f999495bc` | `apps/api/app/core/pii_masking.py` | GPL-3.0-or-later | 접근 로그 logger 이름을 주입 가능하게 했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
 | PV-080 | `packages/ui/src/notifications.tsx` | kor-travel-weather | `49547bc36a2c96dc034d8664dc54f65c3c661e25` | `packages/kor-travel-weather-admin/frontend/components/ui/sonner.tsx` | GPL-3.0-or-later | 알림 표시 기본값을 렌더러에서 분리(2026-12-14) | [화면 공통화](docs/evidence/releases/shared-patterns.md) |
 | PV-090 | `packages/ui/src/ops-sample-reader.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.ts` | GPL-3.0-or-later | 공개 열 가림과 원천별 표본 병합, 첫 쪽 복귀 및 선택적 재사용을 공용화(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
 | PV-091 | `packages/ui/test/ops-sample-reader.test.ts` | kor-travel-map | `d9ab353f228cb193eb636380b06662a03349454d` | `packages/kor-travel-map-admin/frontend/src/app/ops/logs/console.test.ts` | GPL-3.0-or-later | 원천별 조회와 커서 검증을 분리하고 접근 거절, 만료, 동시 조회 회귀 시험을 추가(2026-12-14) | [Map 로그 검토](docs/evidence/releases/ops-console-1.0-adoption.md#map) |
