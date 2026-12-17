@@ -161,6 +161,12 @@ worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, flo
 stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
 컴파일하지 않는다).
 
+## Dagster 진단
+
+compute log 보존 sweep(`dagster_compute_log_retention`, `[dagster]`), asyncio 정체 진단(`stall_watchdog`, core),
+run 완주 게이트와 탐침 job(`dagster_run_completion`, `[dagster]`), tick 정지 판정(`dagster_tick_watch`, core)은
+[적용 가이드 §22](../../../docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)를 따른다.
+
 ## 운영 콘솔 프리미티브(extra `ops`)
 
 [공용 운영 콘솔 설계](../../../docs/architecture/ops-console.md)·ADR-022·ADR-023의 P0 몫이다(T-320). `pip install "kor-travel-common[ops]"`(FastAPI·pydantic·httpx·SQLAlchemy asyncio).

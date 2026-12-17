@@ -29,6 +29,17 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+## Dagster 진단·수집 품질 승격 후보
+
+공용화 브리프 B9·B10(2026-12-17). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+
+| common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
+|---|---|---|
+| `dagster_compute_log_retention` | Transport `backend/app/dagster/compute_log_retention.py` | Transport 모듈을 `RetentionPolicy` + `run_cli` 위임으로 축소(Manager 등록 `module` 이름 유지). Weather·Map·Geo·PinVi는 Manager `dagster_compute_log_retention` 등록과 함께 채택 |
+| `stall_watchdog` | Map `dagster/stall_watchdog.py`·`core/activity.py` | Map 두 모듈 → `stall_watchdog(..., label="적재 step")`·`activity`·`track_sqlalchemy_statements()` |
+| `dagster_run_completion` | Map `scripts/dagster_run_completion_gate.py`·`dagster/run_heartbeat.py` | Map 스크립트 → `python -m kortravelcommon.dagster_run_completion` 인자 고정, 탐침 → `heartbeat_probe_job("map_run_heartbeat", tags=...)`(lint 결박 시험은 새 위치로) |
+| `dagster_tick_watch` | Manager `services/plane_watchdog.py`(`active_instigators`·`evaluate_location_stalls`·`schedules_needing_backfill`) | Manager backend는 common 의존 금지(`test_application_stack_install.py`) → `services/_common/` SHA 고정 사본 |
+
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
 | 소비자 | 대상 | 근거 |
