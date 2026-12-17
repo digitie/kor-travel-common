@@ -280,6 +280,42 @@ def test_from_value_matches_from_env_rules() -> None:
         SecretCipher.from_value(a.encode(), required=True)  # type: ignore[call-overload]
 
 
+def test_standard_base64_keys_are_accepted() -> None:
+    """`+`·`/` 알파벳(openssl rand -base64 32)으로 만든 기존 key도 같은 key로 읽는다."""
+    import base64
+    import os as _os
+
+    raw = _os.urandom(32)
+    standard = base64.b64encode(raw).decode()
+    urlsafe = base64.urlsafe_b64encode(raw).decode()
+    sealed = SecretCipher([urlsafe]).encrypt(PLAIN)
+    assert SecretCipher.from_value(standard, required=True).decrypt(sealed) == PLAIN
+
+
+def test_missing_extra_import_error_carries_no_key_locals(monkeypatch: pytest.MonkeyPatch) -> None:
+    import traceback as tb
+
+    from kortravelcommon import secrets as module
+
+    a = _new()
+
+    monkeypatch.setattr(module, "_fernet_available", lambda: False)
+    def via_value() -> object:
+        return SecretCipher.from_value(a, required=True)
+
+    def via_keys() -> object:
+        return SecretCipher([a])
+
+    for call in (via_value, via_keys):
+        with pytest.raises(ImportError) as info:
+            call()
+        frames = tb.TracebackException.from_exception(info.value, capture_locals=True)
+        for frame in frames.stack:
+            if "kortravelcommon" in frame.filename:
+                for value in (frame.locals or {}).values():
+                    assert a not in value, frame.name
+
+
 @pytest.mark.parametrize("template", ['"{a}"', "'{a}'", "{a}x", "x{a}", "{a},{a}"])
 def test_quoted_noisy_or_duplicate_keys_are_invalid(template: str) -> None:
     a = _new()

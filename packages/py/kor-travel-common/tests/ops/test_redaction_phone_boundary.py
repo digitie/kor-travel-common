@@ -80,6 +80,9 @@ def test_phone_positives_still_redacted(text: str) -> None:
         "tel%3A01012345678",
         "010-1234-5678ext12",
         "1+82 10 1234 5678",
+        "Phone01012345678",
+        "Mobile010-1234-5678",
+        "010-1234-5678abc",
     ],
 )
 def test_digits_glued_to_hex_letters_are_identifiers(text: str) -> None:

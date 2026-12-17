@@ -73,9 +73,10 @@ _INSTALL_HINT = (
     "pip install 'kor-travel-common[secrets]'"
 )
 _DEFAULT_KEY_LABEL = "암호화 key"
-#: Fernet key 문자열 꼴(32바이트 URL-safe base64, 패딩 포함 44자). Fernet 자체 해석은
-#: 알파벳 밖 글자를 버리므로(따옴표·잡음이 붙은 key도 받는다) 먼저 꼴을 엄격히 본다.
-_FERNET_KEY = re.compile(r"[A-Za-z0-9_-]{43}=")
+#: Fernet key 문자열 꼴(32바이트 base64, 패딩 포함 44자). Fernet 자체 해석은 알파벳 밖 글자를
+#: 버리므로(따옴표·잡음이 붙은 key도 받는다) 먼저 꼴을 엄격히 본다. 표준 base64(`+`·`/`,
+#: 예: `openssl rand -base64 32`)로 만든 기존 key도 Fernet이 같은 32바이트로 읽으므로 받는다.
+_FERNET_KEY = re.compile(r"[A-Za-z0-9_+/-]{43}=")
 
 
 def credential_key_env_name(prefix: str) -> str:
@@ -133,6 +134,14 @@ class SecretDecryptError(SecretCipherError):
         return (type(self), ())
 
 
+def _fernet_available() -> bool:
+    try:
+        import cryptography.fernet  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def _fernet_module() -> Any:
     try:
         from cryptography import fernet
@@ -172,11 +181,14 @@ class SecretCipher:
             raise TypeError("keys는 key 문자열의 목록이어야 합니다(쉼표 문자열은 from_value)")
         if not keys:
             raise SecretKeyMissing(env_name)
+        if not _fernet_available():
+            del keys  # 설치 오류 traceback의 지역 변수에 key가 실리지 않게
+            raise ImportError(_INSTALL_HINT)
+        fernet = _fernet_module()
         position = _invalid_position(keys)
         if position is not None:
             del keys  # 지역 변수를 수집하는 오류 보고기에 key가 실리지 않게
             raise SecretKeyInvalid(env_name, position)
-        fernet = _fernet_module()
         built = [fernet.Fernet(key.encode("ascii")) for key in keys]
         self._fernet = fernet.MultiFernet(built)
         self._key_count = len(built)
@@ -207,6 +219,9 @@ class SecretCipher:
         """
         if raw is not None and not isinstance(raw, str):
             raise TypeError("key 목록은 str이어야 합니다(SecretStr은 get_secret_value())")
+        if not _fernet_available():
+            del raw  # 설치 오류 traceback의 지역 변수에 key가 실리지 않게
+            raise ImportError(_INSTALL_HINT)
         if raw is None or not raw.strip():
             if required:
                 raise SecretKeyMissing(env_name)
@@ -312,7 +327,8 @@ class SecretCipher:
         return result
 
     def __repr__(self) -> str:
-        return f"SecretCipher(keys={self._key_count})"
+        # 생성 중(slot이 비었을 때) 오류 보고기가 repr을 불러도 실패하지 않게 한다.
+        return f"SecretCipher(keys={getattr(self, '_key_count', 0)})"
 
     def __reduce__(self) -> Any:
         # pickle·copy로 key가 프로세스 밖(캐시·작업 큐)에 실리지 않게 막는다.
