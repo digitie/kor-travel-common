@@ -26,7 +26,7 @@ export type OpsRedactionRules = {
 
 export const OPS_REDACTION_RULES: OpsRedactionRules = {
   "schema": "kor-travel-common.ops-redaction.v1",
-  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지). `requires`가 있는 패턴은 그 문자열 중 하나가 텍스트에 있을 때만 적용한다(대소문자 무시 패턴은 소문자 비교). 반복은 모두 상한을 둔다(ReDoS 방지 — 64 KiB 입력 시험). URL은 따로 처리한다: 구조(scheme://authority)를 유지하고, userinfo는 `url_userinfo_placeholder`@로, 공인 IPv4 host는 `url_host_placeholder`로 바꾼다(괄호 텍스트를 넣지 않는다 — 가린 URL도 파싱된다). 전화번호 패턴은 앞뒤가 ASCII 영숫자가 아닐 때만 맞는다 — UUID·hex 식별자 속 숫자 묶음(`…d068-5354-4051…`)을 가리지 않는다(한글·밑줄·기호 옆은 그대로 가린다). `infra_ipv4_cidrs`(사설·loopback·link-local·CGNAT)는 기반 시설 주소라 개인정보로 보지 않는다. `pre_url` 패턴은 URL을 나누기 전에 전체 텍스트에 먼저 적용한다(값이 URL인 `token=https://…`도 가린다). `relative_url_pattern`은 scheme 없는 경로+query(`/v1/x?key=…`)를 찾아 query 매개변수 가림을 적용한다(값은 공백·따옴표·`<>`·backtick에서만 끝난다 — `)]}`에서 끊으면 꼬리가 샌다). 상대 URL 패턴은 반복 상한의 예외다: 경로 부분은 앞 글자(lookbehind)와 같은 RFC 3986 경로 집합이라 시작점이 토큰 머리뿐이고 값 부분은 `?` 뒤에서 실패하지 않아 둘 다 선형이다 — 상한을 두면 긴 경로·긴 토큰의 꼬리가 샌다. 경로 없는 맨 query(`?key=…`·`a?key=…`)도 같은 매개변수 규칙으로 가리고(매개변수 꼴 `이름=값`이 아니면 그대로 둔다), 첫 `?` 앞에 `/`가 없고 뒤에 경로가 붙은 토큰(`what?/v1/x?key=…`)은 첫 `?` 뒤를 경로+query로 다시 읽는다. 이름 끝말(`*key`) 규칙은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 가리기 때문이다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다.",
+  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지). `requires`가 있는 패턴은 그 문자열 중 하나가 텍스트에 있을 때만 적용한다(대소문자 무시 패턴은 소문자 비교). 반복은 모두 상한을 둔다(ReDoS 방지 — 64 KiB 입력 시험). URL은 따로 처리한다: 구조(scheme://authority)를 유지하고, userinfo는 `url_userinfo_placeholder`@로, 공인 IPv4 host는 `url_host_placeholder`로 바꾼다(괄호 텍스트를 넣지 않는다 — 가린 URL도 파싱된다). 전화번호 패턴은 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다 — UUID·hex 식별자 속 숫자 묶음(`…d068-5354-4051…`)을 가리지 않는다. 한글·밑줄·기호·escape(`\\n`)·16진이 아닌 영문자(`Tel`·`HP`·`x`) 옆은 그대로 가리고, 16진 글자에 붙은 번호(`ab02-…`·`…5678ef`·`%3A010…`·`…ext`)는 식별자로 보고 남긴다. `+82` 꼴은 앞 글자가 숫자일 때만 제외한다. `infra_ipv4_cidrs`(사설·loopback·link-local·CGNAT)는 기반 시설 주소라 개인정보로 보지 않는다. `pre_url` 패턴은 URL을 나누기 전에 전체 텍스트에 먼저 적용한다(값이 URL인 `token=https://…`도 가린다). `relative_url_pattern`은 scheme 없는 경로+query(`/v1/x?key=…`)를 찾아 query 매개변수 가림을 적용한다(값은 공백·따옴표·`<>`·backtick에서만 끝난다 — `)]}`에서 끊으면 꼬리가 샌다). 상대 URL 패턴은 반복 상한의 예외다: 경로 부분은 앞 글자(lookbehind)와 같은 RFC 3986 경로 집합이라 시작점이 토큰 머리뿐이고 값 부분은 `?` 뒤에서 실패하지 않아 둘 다 선형이다 — 상한을 두면 긴 경로·긴 토큰의 꼬리가 샌다. 경로 없는 맨 query(`?key=…`·`a?key=…`)도 같은 매개변수 규칙으로 가리고(매개변수 꼴 `이름=값`이 아니면 그대로 둔다), 첫 `?` 앞에 `/`가 없고 뒤에 경로가 붙은 토큰(`what?/v1/x?key=…`)은 첫 `?` 뒤를 경로+query로 다시 읽는다. 이름 끝말(`*key`) 규칙은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 가리기 때문이다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다.",
   "replacement": "[REDACTED]",
   "pii_replacement": "[REDACTED:pii]",
   "key_substrings": [
@@ -227,12 +227,12 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "phone_kr_mobile",
-      "pattern": "(?<![0-9A-Za-z])(?:\\+82[ -]?|0)1[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9A-Za-z])",
+      "pattern": "(?:(?<![0-9])\\+82[ -]?|(?<![0-9A-Fa-f])0)1[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9A-Fa-f])",
       "flags": ""
     },
     {
       "name": "phone_kr_landline",
-      "pattern": "(?<![0-9A-Za-z])0[2-6][0-9]?[ -][0-9]{3,4}[ -][0-9]{4}(?![0-9A-Za-z])",
+      "pattern": "(?<![0-9A-Fa-f])0[2-6][0-9]?[ -][0-9]{3,4}[ -][0-9]{4}(?![0-9A-Fa-f])",
       "flags": ""
     },
     {

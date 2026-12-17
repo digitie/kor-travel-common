@@ -263,3 +263,52 @@ def test_secret_key_missing_problem() -> None:
     assert exc.retry_after is None
     custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 key가 필요합니다")
     assert "Weather" in str(custom.detail)
+
+
+# 리뷰 후속 ------------------------------------------------------------------------
+def test_from_value_matches_from_env_rules() -> None:
+    a, b = _new(), _new()
+    assert SecretCipher.from_value(None, required=False) is None
+    assert SecretCipher.from_value("  ", required=False, env_name=ENV) is None
+    with pytest.raises(SecretKeyMissing) as missing:
+        SecretCipher.from_value("", required=True, env_name=ENV)
+    assert missing.value.env_name == ENV
+    cipher = SecretCipher.from_value(f"{a},{b}", required=True, env_name=ENV)
+    assert cipher.key_count == 2
+    assert _cipher(a).decrypt(cipher.encrypt(PLAIN)) == PLAIN
+    with pytest.raises(TypeError):
+        SecretCipher.from_value(a.encode(), required=True)  # type: ignore[call-overload]
+
+
+@pytest.mark.parametrize("template", ['"{a}"', "'{a}'", "{a}x", "x{a}", "{a},{a}"])
+def test_quoted_noisy_or_duplicate_keys_are_invalid(template: str) -> None:
+    a = _new()
+    with pytest.raises(SecretKeyInvalid):
+        SecretCipher.from_value(template.format(a=a), required=False, env_name=ENV)
+
+
+def test_tracebacks_with_locals_never_include_key_material() -> None:
+    import traceback as tb
+
+    a, b = _new(), _new()
+    for environ in ({ENV: f"{a},{b},bad"}, {ENV: f"{a},{a}"}):
+        with pytest.raises(SecretKeyInvalid) as info:
+            SecretCipher.from_env(PREFIX, required=False, environ=environ)
+        frames = tb.TracebackException.from_exception(info.value, capture_locals=True)
+        # 라이브러리 frame만 본다. from_env의 environ 인자는 호출자가 넘긴 값이라 제외한다.
+        for frame in frames.stack:
+            if "kortravelcommon" not in frame.filename or frame.name == "from_env":
+                continue
+            for value in (frame.locals or {}).values():
+                assert a not in value and b not in value, frame.name
+
+
+@pytest.mark.parametrize(
+    "error", [SecretKeyMissing(ENV), SecretKeyMissing(), SecretKeyInvalid(ENV, 2),
+              SecretDecryptError()]
+)
+def test_errors_survive_pickle(error: SecretCipherError) -> None:
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is type(error) and str(restored) == str(error)
+    assert getattr(restored, "env_name", None) == getattr(error, "env_name", None)
+    assert getattr(restored, "position", None) == getattr(error, "position", None)

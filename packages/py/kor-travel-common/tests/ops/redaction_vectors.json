@@ -49,8 +49,8 @@
       "expected": "run_id=6f1ed068-5354-4051-9a2b-0c3d4e5f6a7b launched; {\"run_id\": \"00000a02-1234-4123-8123-abcdefabcdef\"} 1a010123-4567-4abc-8def-a01012345678"
     },
     {
-      "input": "ab02-123-4567 010-1234-5678ef tel:02-123-4567 (010-1234-5678) 번호_010-1234-5678 -02-123-4567- 연락처02-123-4567로",
-      "expected": "ab02-123-4567 010-1234-5678ef tel:[REDACTED:pii] ([REDACTED:pii]) 번호_[REDACTED:pii] -[REDACTED:pii]- 연락처[REDACTED:pii]로"
+      "input": "ab02-123-4567 010-1234-5678ef tel:02-123-4567 (010-1234-5678) 번호_010-1234-5678 -02-123-4567- 연락처02-123-4567로 Tel010-1234-5678 HP01012345678 x+82 10 1234 5678 010-1234-5678x",
+      "expected": "ab02-123-4567 010-1234-5678ef tel:[REDACTED:pii] ([REDACTED:pii]) 번호_[REDACTED:pii] -[REDACTED:pii]- 연락처[REDACTED:pii]로 Tel[REDACTED:pii] HP[REDACTED:pii] x[REDACTED:pii] [REDACTED:pii]x"
     },
     {
       "input": "?q=0123456789abcdef0123456789abcdef01234567&page=2",
@@ -695,6 +695,10 @@
     {
       "input": "session_id=ok:7f3a9c2b1e8d4f60 sessionid=new@7f3a session_id=no_Xy1 session closed: session=closed.",
       "expected": "session_id=[REDACTED] sessionid=[REDACTED] session_id=[REDACTED] session closed: session=closed."
+    },
+    {
+      "input": "line1\\n010-1234-5678 a\\t02-123-4567 tel%3A01012345678 010-1234-5678ext12",
+      "expected": "line1\\n[REDACTED:pii] a\\t[REDACTED:pii] tel%3A01012345678 010-1234-5678ext12"
     }
   ],
   "values": [

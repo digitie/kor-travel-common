@@ -404,7 +404,7 @@ function redactObject(value: Record<string, unknown>, requestId?: string) {
   return out;
 }
 
-/** 로그·호출 행의 최상위 요청 ID만 전화번호 판정에서 제외한다. 중첩 값은 일반 가림을 거친다. */
+/** 로그·호출 행의 최상위 요청 ID는 형식이 맞으면 값 패턴의 부분 치환에서 제외한다(기본 전화번호 규칙은 UUID에 맞지 않는다). 중첩 값은 일반 가림을 거친다. */
 export function redactObservation(row: { request_id?: string | null }): ReturnType<typeof toJsonValue> {
   const json = toJsonValue(row);
   if (!json.ok) return json;

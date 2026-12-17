@@ -405,6 +405,12 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
         assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad)
     for bad in ("02-1234-4123", rid + " 02-1234-4123"):  # 형식이 틀린 값은 일반 가림을 거친다
         assert redact_observation({"request_id": bad})["request_id"] != bad
+    # 앱 추가 패턴: 올바른 ID는 통째로, 형식이 틀린 값은 일반 가림(부분 치환)을 거친다(gate 구별).
+    marker = Redactor(extra_value_patterns=[("abcdef", "[MASK]")])
+    assert marker.redact_observation({"request_id": rid})["request_id"] == "[REDACTED]"
+    for bad in (rid + "\n", "x" + rid, rid.replace("4123", "3123")):
+        masked = marker.redact_observation({"request_id": bad})["request_id"]
+        assert masked == marker.redact_text(bad) and "[MASK]" in masked
     for guard in (Redactor(extra_key_exact=["request_id"]),
                   Redactor(extra_value_patterns=[("abcdef", "[MASK]")])):
         assert guard.redact_observation(row)["request_id"] == "[REDACTED]"

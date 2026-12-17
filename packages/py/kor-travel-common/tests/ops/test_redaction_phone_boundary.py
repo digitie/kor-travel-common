@@ -3,7 +3,8 @@
 """전화번호 가림이 UUID·hex 식별자 속 숫자 묶음을 건드리지 않는지 시험한다.
 
 예전 `phone_kr_landline`은 `…d068-5354-4051…`의 `068-5354-4051`을 지역번호 전화로 읽어
-Dagster run_id 일부를 `[REDACTED:pii]`로 바꿨다. 패턴 앞뒤에 ASCII 영숫자 경계를 둔다.
+Dagster run_id 일부를 `[REDACTED:pii]`로 바꿨다. 패턴 앞뒤에 16진 글자 경계를 둔다
+(UUID는 16진 글자와 `-`만 쓰므로 묶음 머리에서만 시작할 수 있고, 어느 묶음 길이로도 맞지 않는다).
 """
 
 from __future__ import annotations
@@ -60,7 +61,8 @@ def test_seed_covers_inputs_the_old_patterns_mangled() -> None:
 )
 def test_phone_positives_still_redacted(text: str) -> None:
     for wrapped in (text, f"문의 {text}", f"전화{text}입니다", f"tel:{text}", f"({text})",
-                    f"id_{text}", f'{{"phone": "{text}"}}', f"-{text}-"):
+                    f"id_{text}", f'{{"phone": "{text}"}}', f"-{text}-", f"Tel{text}", f"HP{text}",
+                    f"x{text}", f"{text}x", f"line1\\n{text}", f"a\t{text}"):
         out = redact_text(wrapped)
         assert text not in out and PII in out, wrapped
 
@@ -75,9 +77,11 @@ def test_phone_positives_still_redacted(text: str) -> None:
         "010-1234-5678a",
         "f01012345678",
         "01012345678e",
-        "x+82 10 1234 5678",
+        "tel%3A01012345678",
+        "010-1234-5678ext12",
+        "1+82 10 1234 5678",
     ],
 )
-def test_digits_glued_to_ascii_letters_are_identifiers(text: str) -> None:
-    """앞뒤가 ASCII 영숫자에 붙은 숫자 묶음은 식별자(hex·UUID 일부)로 보고 남긴다."""
+def test_digits_glued_to_hex_letters_are_identifiers(text: str) -> None:
+    """앞뒤가 16진 글자에 붙은 숫자 묶음은 식별자(hex·UUID 일부)로 보고 남긴다(알려진 비용)."""
     assert redact_text(text) == text
