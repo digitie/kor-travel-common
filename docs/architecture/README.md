@@ -18,6 +18,7 @@
 | canview 구조·AGENTS 절·규약 대비 채택/변형/제외 | [canview 대조표](canview-checklist.md) |
 | 공용 운영 콘솔(화면·REST 계약·WS 실시간 채널·책임 경계, 설계 정본) | [ops console](ops-console.md) |
 | 관리 화면 부품·오류 안내·UI 지표·표시 포맷(사용과 소비자 채택 메모) | [admin parts](admin-parts.md) |
+| 운영 콘솔 화면 동등성(Map·PinVi 옛 화면 대비 공백·보강·이관 할 일) | [ops console parity](ops-console-parity.md) |
 | DB 백업·검증·보존 정리·복원 hot-swap 엔진과 관리 UI(설계 정본) | [backup restore](backup-restore.md) |
 | 범용 메시지 outbox·전송 한도(설계 정본) | [ops outbox](ops-outbox.md) |
 | VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
