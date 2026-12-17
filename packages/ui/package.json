@@ -349,7 +349,47 @@
       "types": "./dist/admin-password.d.ts",
       "import": "./dist/admin-password.js"
     },
-    "./map-presentation.css": "./map-presentation.css"
+    "./map-presentation.css": "./map-presentation.css",
+    "./human-error": {
+      "types": "./dist/human-error.d.ts",
+      "import": "./dist/human-error.js"
+    },
+    "./inline-error": {
+      "types": "./dist/inline-error.d.ts",
+      "import": "./dist/inline-error.js"
+    },
+    "./refresh-button": {
+      "types": "./dist/refresh-button.d.ts",
+      "import": "./dist/refresh-button.js"
+    },
+    "./wizard-steps": {
+      "types": "./dist/wizard-steps.d.ts",
+      "import": "./dist/wizard-steps.js"
+    },
+    "./issue-list": {
+      "types": "./dist/issue-list.d.ts",
+      "import": "./dist/issue-list.js"
+    },
+    "./typed-confirm-field": {
+      "types": "./dist/typed-confirm-field.d.ts",
+      "import": "./dist/typed-confirm-field.js"
+    },
+    "./admin-format": {
+      "types": "./dist/admin-format.d.ts",
+      "import": "./dist/admin-format.js"
+    },
+    "./admin-lists": {
+      "types": "./dist/admin-lists.d.ts",
+      "import": "./dist/admin-lists.js"
+    },
+    "./admin-metrics": {
+      "types": "./dist/admin-metrics.d.ts",
+      "import": "./dist/admin-metrics.js"
+    },
+    "./web-vitals-beacon": {
+      "types": "./dist/web-vitals-beacon.d.ts",
+      "import": "./dist/web-vitals-beacon.js"
+    }
   },
   "dependencies": {
     "radix-ui": "1.8.1",

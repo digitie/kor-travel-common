@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/components/admin/shared/WizardSteps.tsx
+// Modified: 2026-12-17 — 앱 CSS 클래스 대신 공용 토큰으로 그리고 단계 상태를 data-state와 숨김 문구로 알린다.
+import type * as React from "react";
+
+import { cn } from "./utils.js";
+
+export type WizardStepsProps = Omit<React.ComponentProps<"ol">, "children"> & {
+  steps: readonly React.ReactNode[];
+  /** 0부터 세는 현재 단계. 범위를 벗어나면 현재 단계를 표시하지 않는다. */
+  current: number;
+  /** 목록의 접근성 이름. */
+  ariaLabel?: string;
+};
+
+type StepState = "complete" | "current" | "upcoming";
+
+const stateText: Record<StepState, string> = { complete: "완료", current: "현재 단계", upcoming: "남은 단계" };
+
+/** 여러 단계 작업의 진행 표시. 현재 단계에 `aria-current="step"`을 둔다. */
+export function WizardSteps({ steps, current, ariaLabel = "진행 단계", className, ...props }: WizardStepsProps) {
+  return (
+    <ol aria-label={ariaLabel} {...props} data-slot="wizard-steps"
+      className={cn("m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-2 p-0 text-kt-sm", className)}>
+      {steps.map((step, index) => {
+        const state: StepState = index < current ? "complete" : index === current ? "current" : "upcoming";
+        return (
+          // 단계 이름이 같아도 위치가 정체성이다.
+          <li key={index} data-slot="wizard-step" data-state={state}
+            aria-current={state === "current" ? "step" : undefined}
+            className={cn(
+              "inline-flex items-center gap-1.5",
+              state === "current" ? "font-semibold text-kt-text-primary" : "text-kt-text-secondary",
+            )}>
+            <span aria-hidden="true" data-slot="wizard-step-index"
+              className={cn(
+                "inline-flex size-6 shrink-0 items-center justify-center rounded-full border text-kt-xs tabular-nums",
+                state === "current" ? "border-kt-brand bg-kt-brand text-kt-brand-foreground"
+                  : state === "complete" ? "border-kt-success bg-kt-success-tint text-kt-success"
+                    : "border-kt-border bg-kt-surface-card",
+              )}>
+              {state === "complete" ? "✓" : index + 1}
+            </span>
+            <span className="sr-only">{`${index + 1}단계 ${stateText[state]}: `}</span>
+            <span>{step}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
