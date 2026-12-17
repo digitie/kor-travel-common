@@ -28,7 +28,7 @@
 | audit 상태·command id 표시, command id로 확인 | 결과 배지만 | G2 | 보강: `GET {ops}/actions?target_kind=&target_id=`(대상별 감사 이력)·`ActionHistory` |
 | 결과 미상(uncertain) 고정·같은 요청 재확인 | 의도 고정(메모리) + `unknown` 결과 확인 | G3 | 보강: 동작 상태 저장소 `sessionStorage` 지속(`createOpsActionStateStore({ storage })`) — 새로고침 뒤에도 같은 키·본문만 다시 보낸다 |
 | claim 결과 운영자 해소(반영/미반영 확인 + 사유) | `recover`(재조회·저위험 재전송만) | G2 | 보강: `POST {ops}/actions/{id}/resolve`(`applied`·`not_applied`, 사유 5자) — `unknown`을 운영자 확인으로 확정, 해소자·사유를 감사 행에 남긴다. 동작 버튼이 결과 확인 필요 상태에서 같은 대화를 바로 연다(`OpsActionHandlers.resolve`) |
-| 결과 미상 claim이 있으면 다른 운영자·탭의 같은 스케줄 명령도 막기(서버 claim) | 탭 안 버튼별 잠금만 | G2 | 보강: router가 같은 대상에 결과 미상 동작이 있으면 새 실제 동작을 `blocked`(`TARGET_UNRESOLVED`)로 막는다(`lock_unresolved_targets`, 기본 켬). 같은 키 재전송·dry-run은 막지 않는다. 운영자 확정이 잠금을 푼다 |
+| 결과 미상 claim이 있으면 다른 운영자·탭의 같은 스케줄 명령도 막기(서버 claim) | 탭 안 버튼별 잠금만 | G2 | 보강: router가 같은 대상에 **충돌하는** 결과 미상 동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`(problem에 막는 `blocking_actor`·`blocking_action_id`)로 막는다(`unresolved_conflicts`, opt-in — Map은 `UNRESOLVED_SAME_SCHEDULE`). 호출자가 실행할 수 없는 동작은 세지 않고, 같은 키 재전송·dry-run·비상 동작(취소·강제 종료)은 막지 않는다. 운영자 확정이 잠금을 푼다 |
 | `?schedule=` 행 강조·스크롤 | 없음 | G4 | 보강: `ScheduleBoard` `selectedKey`·`onSelect` |
 | 큐 센서 꺼짐 경보·생성 버튼 막기 | 없음 | G1 | 앱: `request.create`의 `disabled_reason`(`QUEUE_SENSOR_STOPPED` 등) + 상태 패널(G9) |
 
@@ -161,7 +161,7 @@
 4. 갱신 요청: `request.create`(scope 6종을 `OpsActionParam` 명세로, catalog 선택지는 `options[].when`), preview는 dry-run, MOIS precheck는 `disabled_reason` + 서버 재검사. cancel·run-now → `request.cancel`·`request.dispatch`.
 5. 실행 목록·상세 → `work-items` reader(import_job·update_request를 kind로). "새 N건"은 앱 질의.
 6. 데이터셋: 행에 `dimensions`(provider·dataset·sync_scope·operation)·`issues`·`next_run_at`·`active_work_item`, 상세 reader, 정책 PUT → `dataset.policy_update`, fixture 미리보기 → `x.map.dataset_preview` + `DatasetDetail` `extraPanels`.
-7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage })`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
+7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage, owner })`. 스케줄 행에서 `TARGET_UNRESOLVED`를 받으면 problem의 `blocking_action_id`로 그 스케줄의 `ActionHistory`(대상 감사 이력)를 열어 다른 운영자도 확정할 수 있게 잇는다(버튼 옆 확정은 자기 요청만). `build_action_router(unresolved_conflicts=UNRESOLVED_SAME_SCHEDULE, param_specs=…)`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
 
 ### PinVi
 

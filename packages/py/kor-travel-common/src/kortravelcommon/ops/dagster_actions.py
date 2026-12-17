@@ -24,7 +24,7 @@ from ..dagster_ops import (
 from .action_handler import ActionAccess, ActionDecision
 from .action_store import ActionRecord
 from .actions import dagster_submission_key, run_tags
-from .context import action_id_var, request_id_var
+from .context import action_id_var
 from .models import OpsActionRequest, OpsActionTarget, OpsAllowedAction
 
 _RUNS = {name: action for action, name in OPS_RUN_ACTION_NAMES.items()}
@@ -78,8 +78,10 @@ _LAUNCH = """mutation OpsLaunchRun($requestId: String!, $params: ExecutionParams
 _LAUNCH_REJECTED = frozenset({
     "InvalidSubsetError", "RunConfigValidationInvalid", "PipelineNotFoundError",
     "UnauthorizedError", "InvalidOutputError", "InvalidStepError", "PresetNotFoundError",
-    "ConflictingExecutionParamsError", "NoModeProvidedError", "RunConflict",
+    "NoModeProvidedError",
 })
+# 같은 제출 키의 run이 이미 있다는 뜻일 수 있는 응답 — tag로 찾아 확정하고, 못 찾으면 모름이다.
+_LAUNCH_EXISTS = frozenset({"ConflictingExecutionParamsError", "RunConflict"})
 _BY_ACTION = """query OpsRunByAction($filter: RunsFilter!) {
   runsOrError(filter: $filter, limit: 2) {
     __typename ... on Runs {
@@ -286,9 +288,8 @@ class DagsterActions:
         if not action_id:
             raise RuntimeError("job.launch는 동작 router 안에서만 실행한다(action_id 없음).")
         spec = self.launchable[job_name]
-        tags = {**spec.tags, **run_tags(
-            action_id=action_id, actor=caller.actor, request_id=request_id_var.get(),
-        )}
+        # 제출 키 digest에 tag가 들어가므로 요청마다 바뀌는 HTTP 상관 키(request_id)는 싣지 않는다.
+        tags = {**spec.tags, **run_tags(action_id=action_id, actor=caller.actor, request_id=None)}
         # launchIdempotentRun: 같은 제출 키(위치·actor·동작 키 파생)는 Dagster가
         # 같은 run을 돌려준다.
         response = await graphql(_LAUNCH, {
@@ -306,6 +307,11 @@ class DagsterActions:
             return ActionDecision("unknown", "DAGSTER_UNKNOWN")
         if change.get("__typename") in _LAUNCH_REJECTED:
             return ActionDecision("blocked", "DAGSTER_REJECTED")
+        if change.get("__typename") in _LAUNCH_EXISTS:
+            found = await self._run_by_action(graphql, action_id, caller.actor)
+            if isinstance(found, str):
+                return ActionDecision("unchanged", effect={"run_id": found})
+            return ActionDecision("unknown", "DAGSTER_UNKNOWN")
         if change.get("__typename") != "IdempotentLaunchRunSuccess":
             return ActionDecision("unknown", "DAGSTER_UNKNOWN")
         return ActionDecision(

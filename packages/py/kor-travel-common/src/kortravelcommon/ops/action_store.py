@@ -515,25 +515,31 @@ class ActionStore:
         last = rows[limit - 1]
         return records, (last[15].isoformat(), int(last[-1]))
 
-    async def has_unresolved(self, target_kind: str, target_id: str) -> bool:
-        """대상에 결과 미상 실제 동작이 있는가.
+    async def find_unresolved(
+        self, target_kind: str, target_id: str, *, actions: frozenset[str],
+    ) -> tuple[str, str] | None:
+        """대상에서 `actions` 중 결과 미상인 실제 동작 하나의 (actor, action_id). 없으면 None.
 
-        `unknown` 또는 lease가 끝난 진행 중을 센다(dry-run 제외)."""
+        `unknown` 또는 lease가 끝난 진행 중을 센다(dry-run 제외). 가장 오래된 것을 돌려준다."""
         from sqlalchemy import text
 
+        allowed = sorted(a for a in actions if _storable_action(a))
+        if not allowed:
+            return None
         async with self.engine.connect() as conn:
             row = (
                 await conn.execute(
                     text(
-                        f"SELECT 1 FROM {self.table} WHERE target_kind = :tk "
-                        "AND target_id = :tid AND NOT dry_run AND ("
-                        "(state = 'done' AND result = 'unknown') OR "
-                        "(state = 'in_progress' AND lease_until < now())) LIMIT 1"
+                        f"SELECT actor, action_id::text FROM {self.table} WHERE target_kind = :tk "
+                        "AND target_id = :tid AND action = ANY(CAST(:acts AS text[])) "
+                        "AND NOT dry_run AND ((state = 'done' AND result = 'unknown') OR "
+                        "(state = 'in_progress' AND lease_until < now())) "
+                        "ORDER BY created_at, id LIMIT 1"
                     ),
-                    {"tk": target_kind, "tid": target_id},
+                    {"tk": target_kind, "tid": target_id, "acts": allowed},
                 )
             ).first()
-        return row is not None
+        return None if row is None else (str(row[0]), str(row[1]))
 
     async def resolve_by_operator(
         self,

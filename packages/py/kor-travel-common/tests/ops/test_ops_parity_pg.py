@@ -227,7 +227,9 @@ async def test_resolve_keys_by_actor_kind_and_skips_dry_run(led) -> None:
         targets={"schedule.set_cron": "sensor"},
     )
     assert wrong == "not_found"
-    assert await store.has_unresolved("schedule", "sync_hourly") is True
+    acts = frozenset({"schedule.set_cron"})
+    assert await store.find_unresolved("schedule", "sync_hourly", actions=acts) == ("a", IDS[0])
+    assert await store.find_unresolved("schedule", "sync_hourly", actions=frozenset()) is None
     dry = body() | {"dry_run": True}
     await _done(store, "a", IDS[1], dry, "unknown")
     state, _ = await store.resolve_by_operator(
@@ -247,4 +249,5 @@ async def test_resolve_keys_by_actor_kind_and_skips_dry_run(led) -> None:
         reason="확인했다",
         targets=allowed,
     )
-    assert await store.has_unresolved("schedule", "sync_hourly") is False  # dry-run은 세지 않는다
+    # dry-run은 세지 않는다
+    assert await store.find_unresolved("schedule", "sync_hourly", actions=acts) is None

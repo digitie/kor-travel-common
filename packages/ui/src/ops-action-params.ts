@@ -44,6 +44,11 @@ export function validateCron(expr: string, minMinuteStep?: number | null, maxLen
   return true;
 }
 
+/** 길이는 Python `len()`과 같은 code point 수로 센다(UTF-16 단위가 아니다). */
+function codePoints(text: string): number {
+  return [...text].length;
+}
+
 function asText(value: unknown): string | null {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "string") return value;
@@ -111,13 +116,14 @@ function convert(param: OpsActionParam, raw: string | boolean | undefined, value
     if (!items.length) return param.required ? { error: MESSAGES.required } : {};
     if (new Set(items).size !== items.length) return { error: MESSAGES.duplicate };
     if (param.max_items != null && items.length > param.max_items) return { error: `최대 ${param.max_items}개까지 입력할 수 있습니다.` };
-    if (param.max_length != null && items.some((item) => item.length > param.max_length!)) return { error: `항목은 ${param.max_length}자 이하여야 합니다.` };
+    if (param.max_length != null && items.some((item) => codePoints(item) > param.max_length!)) return { error: `항목은 ${param.max_length}자 이하여야 합니다.` };
     return { value: items };
   }
   if (!trimmed) return param.required ? { error: MESSAGES.required } : {};
   if (param.kind === "integer" || param.kind === "number") {
     const numeric = Number(trimmed);
-    if (!Number.isFinite(numeric) || (param.kind === "integer" && !/^[+-]?\d+$/.test(trimmed))) {
+    const decimal = param.kind === "integer" ? /^[+-]?[0-9]+$/ : /^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$/;
+    if (!Number.isFinite(numeric) || !decimal.test(trimmed)) {
       return { error: param.kind === "integer" ? MESSAGES.integer : MESSAGES.number };
     }
     if ((param.min != null && numeric < param.min) || (param.max != null && numeric > param.max)) return { error: rangeMessage(param) };
@@ -127,7 +133,7 @@ function convert(param: OpsActionParam, raw: string | boolean | undefined, value
     return visibleOptions(param, values).some((option) => option.value === trimmed) ? { value: trimmed } : { error: MESSAGES.option };
   }
   const value = param.kind === "cron" ? trimmed : text;
-  if (param.max_length != null && value.length > param.max_length) return { error: `${param.max_length}자 이하여야 합니다.` };
+  if (param.max_length != null && codePoints(value) > param.max_length) return { error: `${param.max_length}자 이하여야 합니다.` };
   if (param.kind === "cron" && !validateCron(value, param.min_minute_step, param.max_length ?? 120)) return { error: MESSAGES.cron };
   return { value };
 }

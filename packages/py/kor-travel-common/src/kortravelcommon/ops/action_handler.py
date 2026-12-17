@@ -54,6 +54,18 @@ from .request_id import current_request_id
 
 _STANDARD_TIERS: Mapping[str, int] = MappingProxyType(dict(DEFAULT_ACTION_TIERS))
 
+_SCHEDULE_WRITES = frozenset({
+    "schedule.start", "schedule.stop", "schedule.reset", "schedule.set_cron", "schedule.clear_cron",
+    "job.launch",
+})
+
+
+def UNRESOLVED_SAME_SCHEDULE(req: OpsActionRequest) -> frozenset[str] | None:  # noqa: N802
+    """스케줄 대상의 쓰기는 같은 스케줄의 결과 미상 쓰기와 충돌한다(Map claim 규칙).
+
+    그 밖의 대상은 잠그지 않는다."""
+    return _SCHEDULE_WRITES if req.target.kind == "schedule" else None
+
 
 @dataclass(frozen=True)
 class ActionAccess:
@@ -165,7 +177,7 @@ def build_action_router(
         Sequence[OpsActionParam] | None | Awaitable[Sequence[OpsActionParam] | None],
     ] | None = None,
     denied_status: Literal[403, 404] = 403,
-    lock_unresolved_targets: bool = True,
+    unresolved_conflicts: Callable[[OpsActionRequest], frozenset[str] | None] | None = None,
 ) -> APIRouter:
     """표준 tier(+ 앱 확장 `x.<app>.<name>`)를 쓰는 동작만 등록한다.
 
@@ -180,8 +192,13 @@ def build_action_router(
       router가 `validate_action_params`로 params를 검사한 뒤 `validate`를 부른다(명세가 None이면
       params가 비어야 한다). 명세를 내려 주는 앱은 반드시 준다 — UI 검사는 방어선이 아니다.
     - `denied_status`: 권한 없음을 404로 숨기는 앱(PinVi)은 404(`NOT_FOUND`).
-    - `lock_unresolved_targets`: 같은 대상에 결과 미상(`unknown`·lease 만료 진행 중) 동작이 있으면
-      새 실제 동작을 `blocked`(`TARGET_UNRESOLVED`)로 막는다 — 운영자 확정(resolve)이 먼저다.
+    - `unresolved_conflicts`: 요청 하나와 충돌하는 동작 이름 집합(None이면 잠그지 않음,
+      기본 없음 — opt-in). 같은 대상에 그 동작들 중 결과 미상(`unknown`·lease 만료 진행 중) 실제
+      동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`로 막고 problem의
+      `blocking_action_id`·`blocking_actor`로 그 행을 알려 준다(운영자 확정이 먼저). 호출자가
+      실행할 수 없는 동작은 세지 않는다(확정할 수 없는 행에 막히지 않게). 비상 동작
+      (`run.cancel`·`run.force_terminate`)에는 None을 돌려준다.
+      `UNRESOLVED_SAME_SCHEDULE`이 Map 스케줄 탭의 claim과 같은 규칙이다.
     """
     router = APIRouter()
     tiers = action_tiers(extra_tiers)
@@ -251,7 +268,14 @@ def build_action_router(
                 kind=record.target_kind, id=record.target_id,
             ), params=record.params,
         )
-        if validate(retry) or check_confirmation(record.tier, reason=None, confirm_text=None):
+        spec_error: str | None = None
+        if param_specs is not None:
+            spec = param_specs(caller, retry)
+            if inspect.isawaitable(spec):
+                spec = await spec
+            spec_error = validate_action_params(cast(Any, spec), retry.params)
+        if (spec_error or validate(retry)
+                or check_confirmation(record.tier, reason=None, confirm_text=None)):
             return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
         token = await store.reopen_for_recover(caller.actor, key, request_id=current_request_id())
         if token is None:
@@ -404,12 +428,24 @@ def build_action_router(
         )
         if error:
             return reply.error(422, error)
-        if (lock_unresolved_targets and not req.dry_run
-                and await store.has_unresolved(req.target.kind, req.target.id) is True):
-            # 같은 키 재생·재확인은 위 경로가 아니라 begin(replay)·GET이 맡는다. 새 의도만 막는다.
-            replay = await store.get(caller.actor, key, allowed_actions=frozenset({req.action}))
-            if replay is None:
-                return reply.error(409, "TARGET_UNRESOLVED")
+        conflicts = None if (unresolved_conflicts is None or req.dry_run) else (
+            unresolved_conflicts(req)
+        )
+        if conflicts:
+            blocking = await store.find_unresolved(
+                req.target.kind, req.target.id,
+                actions=frozenset(name for name in conflicts if caller.permits(name)),
+            )
+            # 같은 키 재전송(재생·결과 확인)은 막지 않는다 — 막히는 것은 새 의도뿐이다.
+            if isinstance(blocking, tuple) and blocking != (caller.actor, key):
+                problem = action_problem(
+                    status=409, title=HTTPStatus(409).phrase, code="TARGET_UNRESOLVED",
+                    request_id=reply.rid, action_id=key, result="blocked",
+                )
+                problem["blocking_actor"], problem["blocking_action_id"] = blocking
+                return JSONResponse(problem, status_code=409,
+                                    media_type="application/problem+json",
+                                    headers={"Cache-Control": "no-store"})
         begun = await store.begin(
             actor=caller.actor, action_id=key, tier=0 if req.dry_run else tier,
             body=req.model_dump(), request_id=current_request_id(),

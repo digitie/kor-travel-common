@@ -14,7 +14,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from kortravelcommon.ops.action_handler import ActionAccess, ActionDecision, build_action_router
+from kortravelcommon.ops.action_handler import (
+    UNRESOLVED_SAME_SCHEDULE,
+    ActionAccess,
+    ActionDecision,
+    build_action_router,
+)
 from kortravelcommon.ops.action_params import validate_action_params, validate_cron
 from kortravelcommon.ops.action_store import ActionBegin
 from kortravelcommon.ops.actions import action_tiers, dagster_submission_key, is_extension_action
@@ -420,6 +425,26 @@ class TestDagsterActions:
         assert tags["kortravel/action_id"] == KEY and tags["team"] == "x"
         assert params["selector"]["jobName"] == "sync" and params["runConfigData"] == {"ops": {}}
         del empty, found
+        found_run = {
+            "data": {
+                "runsOrError": {
+                    "__typename": "Runs",
+                    "results": [{"runId": RUN, "repositoryOrigin": ORIGIN}],
+                }
+            }
+        }
+        gql = FakeGraphQL(
+            {
+                "OpsLaunchRun": [
+                    {"data": {"change": {"__typename": "ConflictingExecutionParamsError"}}}
+                ],
+                "OpsRunByAction": [found_run],
+            }
+        )
+        replay = run_with_key(CONTROLS.execute(gql, ALL, req))
+        assert (replay.result, replay.effect) == ("unchanged", {"run_id": RUN})
+        tags = {t["key"] for t in gql.calls[0][1]["params"]["executionMetadata"]["tags"]}
+        assert "kortravel/request_id" not in tags  # 제출 키 digest를 흔들지 않는다
         for change, result in [
             ({"__typename": "RunConfigValidationInvalid"}, "blocked"),
             ({"__typename": "PythonError"}, "unknown"),
@@ -613,7 +638,7 @@ class TestReadRouter:
 
 
 class TestRouterGuards:
-    def _app(self, store, *, specs=None, denied=403):
+    def _app(self, store, *, specs=None, denied=403, conflicts=None):
         app = FastAPI()
 
         async def auth():
@@ -631,6 +656,7 @@ class TestRouterGuards:
                 history_cursor=CursorCodec({"k1": b"c" * 32}, "k1"),
                 param_specs=specs,
                 denied_status=denied,
+                unresolved_conflicts=conflicts,
             )
         )
         return TestClient(app, headers={"Idempotency-Key": KEY})
@@ -639,7 +665,7 @@ class TestRouterGuards:
         store = AsyncMock()
         store.begin.return_value = ActionBegin("new", None, "token")
         store.complete.return_value = record(result="accepted", http_status=200, reason_code=None)
-        store.has_unresolved.return_value = False
+        store.find_unresolved.return_value = None
         store.get.return_value = None
         return store
 
@@ -663,17 +689,30 @@ class TestRouterGuards:
 
     def test_unresolved_target_blocks_new_intent_only(self) -> None:
         store = self._store()
-        store.has_unresolved.return_value = True
-        app = self._app(store)
+        app = self._app(store)  # 기본은 잠그지 않는다(opt-in)
         cron = {
             "action": "schedule.set_cron",
             "target": {"kind": "schedule", "id": "s"},
             "reason": "야간 부하 분산",
         }
+        assert app.post("/actions", json=cron).status_code == 200
+        store.find_unresolved.assert_not_awaited()
+        store = self._store()
+        store.find_unresolved.return_value = ("other", "1b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d")
+        app = self._app(store, conflicts=UNRESOLVED_SAME_SCHEDULE)
         response = app.post("/actions", json=cron)
-        assert response.status_code == 409 and response.json()["code"] == "TARGET_UNRESOLVED"
+        body = response.json()
+        assert response.status_code == 409 and body["code"] == "TARGET_UNRESOLVED"
+        assert (body["blocking_actor"], body["blocking_action_id"]) == (
+            "other",
+            "1b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d",
+        )
         store.begin.assert_not_awaited()
-        store.get.return_value = record()  # 같은 키 재전송은 재생 경로로 간다
+        # 호출자가 실행할 수 있는 동작만 센다
+        assert store.find_unresolved.await_args.kwargs["actions"] == frozenset(
+            {"schedule.set_cron"}
+        )
+        store.find_unresolved.return_value = ("op", KEY)  # 막는 행이 내 같은 키면 재전송이다
         app.post("/actions", json=cron)
         store.begin.assert_awaited()
         dry = {
@@ -681,10 +720,20 @@ class TestRouterGuards:
             "target": {"kind": "dataset", "id": "d"},
             "dry_run": True,
         }
-        store.has_unresolved.reset_mock()
+        store.find_unresolved.reset_mock()
         app.post("/actions", json=dry)
-        store.has_unresolved.assert_not_awaited()
+        store.find_unresolved.assert_not_awaited()
         assert store.begin.await_args.kwargs["tier"] == 0  # 미리보기는 tier 0으로 남긴다
+
+    def test_same_schedule_rule_does_not_lock_runs(self) -> None:
+        run = OpsActionRequest(
+            action="run.force_terminate", target=OpsActionTarget(kind="run", id=RUN)
+        )
+        sched = OpsActionRequest(
+            action="schedule.stop", target=OpsActionTarget(kind="schedule", id="s")
+        )
+        assert UNRESOLVED_SAME_SCHEDULE(run) is None  # 결과 미상 재실행이 강제 종료를 막지 않는다
+        assert "schedule.set_cron" in (UNRESOLVED_SAME_SCHEDULE(sched) or ())
 
     def test_denied_404_and_history_query_problems(self) -> None:
         store = self._store()
