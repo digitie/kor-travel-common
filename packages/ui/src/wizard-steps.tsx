@@ -8,7 +8,7 @@ import { cn } from "./utils.js";
 
 export type WizardStepsProps = Omit<React.ComponentProps<"ol">, "children"> & {
   steps: readonly React.ReactNode[];
-  /** 0부터 세는 현재 단계. 범위를 벗어나면 현재 단계를 표시하지 않는다. */
+  /** 0부터 세는 현재 단계. 단계 수 이상이면 모두 완료, 음수면 모두 남은 단계로 표시한다. */
   current: number;
   /** 목록의 접근성 이름. */
   ariaLabel?: string;

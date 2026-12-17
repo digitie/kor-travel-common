@@ -54,6 +54,8 @@ describe("humanizeError 우선순위", () => {
     expect(humanize(new TypeError("Failed to fetch"), "조회")).toMatchObject({ title: "조회 실패", raw: "Failed to fetch" });
     const throwing = createErrorHumanizer({ read: () => { throw new Error("x"); } });
     expect(throwing("문자열", "")).toMatchObject({ title: "실패", raw: "문자열" });
+    const malformed = createErrorHumanizer({ read: () => ({ raw: 1, code: {}, serverMessage: 5, status: 404 } as never) });
+    expect(malformed(null, "조회")).toMatchObject({ title: "조회 실패 — 대상을 찾을 수 없습니다.", raw: "1" });
   });
 });
 

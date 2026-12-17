@@ -73,7 +73,7 @@ function textOf(value: unknown): string {
 }
 
 function prefix(action: string, detail?: string): string {
-  const head = action.trim() ? `${action.trim()} 실패` : "실패";
+  const head = typeof action === "string" && action.trim() ? `${action.trim()} 실패` : "실패";
   return detail ? `${head} — ${detail}` : head;
 }
 
@@ -98,12 +98,13 @@ export function createErrorHumanizer({
       facts = null;
     }
     if (!facts) return { title: prefix(action), hint: networkHint, raw: textOf(error) };
-    const raw = typeof facts.raw === "string" ? facts.raw : textOf(facts.raw);
-    const requestId = facts.requestId ?? null;
-    const byCode = facts.code ? own(codes, facts.code) : undefined;
+    // read가 형식을 어겨도 던지지 않도록 필드마다 형식을 다시 확인한다.
+    const raw = typeof facts.raw === "string" ? facts.raw : textOf(facts.raw ?? "");
+    const requestId = typeof facts.requestId === "string" && facts.requestId ? facts.requestId : null;
+    const byCode = typeof facts.code === "string" && facts.code ? own(codes, facts.code) : undefined;
     if (byCode) return { title: prefix(action, byCode.title), hint: byCode.hint, raw, requestId };
     const byStatus = typeof facts.status === "number" ? own(statuses, facts.status) : undefined;
-    const serverMessage = facts.serverMessage?.trim();
+    const serverMessage = typeof facts.serverMessage === "string" ? facts.serverMessage.trim() : "";
     if (serverMessage) {
       return { title: prefix(action, serverMessage), hint: byStatus?.hint ?? fallbackHint, raw, requestId };
     }
