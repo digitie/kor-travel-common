@@ -38,10 +38,16 @@ ops = [
   "httpx>=0.27,<1.0",
   "SQLAlchemy[asyncio]>=2.0,<3",
 ]
+web = [
+  "fastapi>=0.115,<1",
+  "pydantic>=2.11,<3",
+  "SQLAlchemy[asyncio]>=2.0,<3",
+]
+geoip = ["maxminddb>=2.6,<3"]
 yaml = ["PyYAML>=6,<7"]
 pg = ["SQLAlchemy>=2.0,<3"]
 grpc-health = ["grpcio>=1.71,<2", "grpcio-health-checking>=1.71,<2", "protobuf>=5.29,<7"]
-dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27,<1.0", "asyncpg>=0.30,<1"]
+dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27,<1.0", "asyncpg>=0.30,<1", "aiosqlite>=0.20,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kortravelcommon"]

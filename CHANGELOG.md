@@ -32,6 +32,14 @@
 - 동작 상태 저장소를 `sessionStorage`에 지속할 수 있다(`createOpsActionStateStore({ storage, namespace, owner })`, 로그아웃 때 `clearOpsActionStorage`) — 결과 미상 요청이 새로고침 뒤에도 같은 키·본문으로만 다시 간다. 입력 명세가 있는 동작의 미리보기는 실행 대화 안에서 같은 입력으로 하고, 결과 미상이면 버튼 옆에서 운영자 확인 처리(`OpsActionHandlers.resolve`)를 연다.
 - 새 화면 부품: `ActionHistory`(감사 이력·운영자 확정), `WorkItemList`·`WorkItemDetail`, `DatasetDetail`·`PolicyEditor`(revision 충돌 시 초안 유지·rebase), `OpsStatusPanels`. `ScheduleBoard`(cron override·tick 오류·행 선택), `DatasetFreshness`(차원 열·다음 실행·이슈·검색·상태 필터·요약·행 선택), `DagsterCatalog`(등록부 비교·Dagster 버전), `DependencyHealthList`(이름·지연), `ResourceBoard`(컨테이너 이미지·서비스)를 넓혔다. 상태 레지스트리에 `work_item`·`panel` domain, freshness `never_run`·`disabled`. **`OpsFreshnessState`·Python `FreshnessState`에 값 두 개가 늘어 앱의 전수 `switch`는 타입 검사에서 걸린다 — 채택 PR에서 두 값을 처리한다.**
 
+### Python — 웹 계층(extra `web`·`geoip`)
+
+- Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
+- `web`에 공개 API 동시성 입장 제한, 여러 worker가 나누는 고정 창 요청 수 제한, 기본 보안 헤더, 신뢰 proxy 뒤 client IP와 대한민국 IP 게이트(새 extra `geoip`)를 더했다.
+- `web`에 내용 기반 ETag와 본문 읽기 전 304, worker thread 직렬화·gzip, `Server-Timing`과 느린 요청 로그, release로 키를 나누는 결과 캐시, 기동 warmup과 `/ready` 상태를 더했다.
+
+### Python · UI — DB 백업·복원과 outbox
+
 - Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
 - Python `ops.outbox`: 범용 메시지 outbox(적재·채널·수신자 전송 한도·공정성·건별 lease·멈춤 때 예약 반환·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
 - UI `backup-restore`·`backup-restore-model`: DB 백업 이력 표(신선도 경고), 복원 계획 보기, 복원 hot-swap 대화(사유·정확 문구, 실행 중 닫기 잠금, 2초 진행 조회, 조회 실패 시 "확인 불가")와 단계 목록을 추가한다. Python `db_backup`·`db_restore_swap` JSON과 같은 형식이다. [설계 §8](docs/architecture/backup-restore.md#8-관리-ui-계약). 기존 export는 바뀌지 않는다.
