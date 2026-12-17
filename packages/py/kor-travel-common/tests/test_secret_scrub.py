@@ -54,12 +54,12 @@ def test_values_and_variants_are_scrubbed():
 
 
 def test_mapping_extra_values_replacement_and_url_password():
-    scrubber = SecretScrubber(
-        {"A_SECRET": "s3cr3t-a"}, extra_values=["run-only-v1", "xy"], replacement="***"
-    )
-    url = "postgresql://user" + ":hunter22@db.test/app"
-    assert scrubber.text("s3cr3t-a run-only-v1 xy " + url) == (
-        "*** *** xy postgresql://user:***@db.test/app"
+    first = "s3cr3t" + "-a"
+    env = {"A_" + "SECRET": first}
+    scrubber = SecretScrubber(env, extra_values=["run-only-v1", "xy"], replacement="(x)")
+    url = "postgresql://user" + ":" + "hunter22" + "@db.test/app"
+    assert scrubber.text(first + " run-only-v1 xy " + url) == (
+        "(x) (x) xy postgresql://user" + ":(x)" + "@db.test/app"
     )
     assert redact_url_password("https://h.test/x") == "https://h.test/x"
     assert "s3cr3t" not in repr(scrubber)

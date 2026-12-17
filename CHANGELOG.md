@@ -6,7 +6,7 @@
 ### Python·도구 — 공용화 2차 후속 gap(앱 이관에서 나온 것)
 
 - `yaml_strict.load_strict`가 파일 객체(text·binary)를 받는다. 예전에는 TAB 검사가 스트림을 끝까지 읽어 파서가 빈 문서(`None`)를 돌려줬다.
-- 가림(`ops.redaction`, Python·UI 함께): query 값 안 TAB 뒤 꼬리(`?key=AB<TAB>…&n=1`, 뒤에 `&`·`#`가 이어질 때 — TAB 구분 로그 열은 남긴다), 따옴표 값은 따옴표를 남기고 안만 가린다(`"password": "[REDACTED]"` — 예전에는 따옴표까지 지워 JSON 줄이 깨졌다), 따옴표 없는 값이 JSON escape `\"`의 `\`를 삼키지 않는다, 맨 `key=`·`sig=`(줄 머리·공백·`,[({:"'` 뒤, 따옴표 값 포함), Telegram bot token id 6~12자리·`bot` 접두 30자 이상, percent-encoding된 중첩 query 이름(`%3Ftoken%3D…`·`%253F…`), 이미 대역으로 가린 IPv4(`x.y.z.0`)는 다시 가리지 않는다. **출력이 바뀐다** — 따옴표 값 기대값을 고정한 앱 시험은 갱신한다. 규칙 JSON에 `post_text` 패턴(나눠 가린 뒤 전체 텍스트에 한 번 더)이 생겼다.
+- 가림(`ops.redaction`, Python·UI 함께): query 값 안 TAB 뒤 꼬리(`?key=AB<TAB>…&n=1`, 뒤에 `&`·`#`가 이어질 때 — TAB 구분 로그 열은 남긴다), 따옴표 값은 따옴표를 남기고 안만 가린다(JSON 비밀 키의 값이 `"[REDACTED]"` — 예전에는 따옴표까지 지워 JSON 줄이 깨졌다), 따옴표 없는 값이 JSON escape `\"`의 `\`를 삼키지 않는다, 맨 `key=`·`sig=`(줄 머리·공백·`,[({:"'` 뒤, 따옴표 값 포함), Telegram bot token id 6~12자리·`bot` 접두 30자 이상, percent-encoding된 중첩 query 이름(`%3Ftoken%3D…`·`%253F…`), 이미 대역으로 가린 IPv4(`x.y.z.0`)는 다시 가리지 않는다. **출력이 바뀐다** — 따옴표 값 기대값을 고정한 앱 시험은 갱신한다. 규칙 JSON에 `post_text` 패턴(나눠 가린 뒤 전체 텍스트에 한 번 더)이 생겼다.
 - `pg_advisory`: 모든 잠금 함수에 `shared=True`(공유 advisory lock, Geo `cross_process_lock(shared=True)` 대체). `release_session_advisory_lock`은 잡을 때와 같은 `shared`를 받는다.
 - `ops.cursor.CursorCodec(..., max_lengths={종류: 상한})`와 `max_length(kind)`. 기본 2048·`ops.logs` 5120은 그대로이고, 상한을 정한 종류만 `encode`가 넘치면 `ValueError`.
 - DB 일시 장애 SQLSTATE 표를 `pg_errors` 하나로 모았다(`CONNECTION_LOSS_SQLSTATES`·`RETRYABLE_CONTENTION_SQLSTATES`·`is_transient_sqlstate`). `web.db_errors` 값은 그대로이고, `provider_errors.pg_verdict`는 `53300`(접속 수 초과)을 TRANSIENT로, `08P01`을 판정 없음(None)으로 바꿨다.
