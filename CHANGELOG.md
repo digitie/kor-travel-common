@@ -8,6 +8,17 @@
 - 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
 - 오류 안내(`human-error`·`inline-error`), 관리 부품(`refresh-button`·`wizard-steps`·`issue-list`·`typed-confirm-field`), Next UI 지표(`admin-metrics`·`web-vitals-beacon`), 관리자 표시 포맷(`admin-format`·`admin-lists`) 하위 경로를 추가했다. 오류 코드 사전과 지표 경로 허용 목록은 앱이 주입한다. 새 런타임 의존은 없다. [사용과 채택 메모](docs/architecture/admin-parts.md)
 - VWorld 지도 연결부를 공유한다. `@kor-travel/ui/vworld-key`는 실행 시 키 판정과 키 없는 배경, `@kor-travel/ui/map-engine`은 키 공급·엔진 적재·WebGL 확인·로딩/실패 표시·카메라 목표·크기 동기화를 제공한다. 지도 엔진은 앱이 주입하며 common은 엔진에 의존하지 않는다. [사용과 앱 이관](docs/architecture/vworld-map-engine.md)
+- 앱 이관 2차 후속 gap(모두 선택 prop·새 variant, 기존 호출은 그대로):
+  - `badgeVariants`·`Badge`: 상태 variant `success`·`warning`·`info`·`neutral`과 `destructive-tint`(불투명 tint 토큰), `size`(`sm` 기본 20px·`md` 24px)와 `data-size`, `tone="info"`.
+  - 운영 UI: `CursorPager` `mode="append"`(더 보기)·`loading`·`loadedCount`·`total`, `FilterBar` 필드 `id`·`testId`와 `hideReset`·`resetTestId`, `OpsScreenFallback` `title`·`detail`(접힌 자세히, 다시 가림), `OpsMeter` `width`·`className`, 정적 로그 목록 `OpsStaticLog`(전체 복사·가림·줄 상한), 상태 레지스트리 앱 domain(`app:<이름>`).
+  - `formatBytes(bytes, { base: 1024 })`(KiB)와 천 단위 쉼표(`8,000.0 TB`). 백업 쪽 `formatBytes`도 `{ base: 1000 }`을 받는다.
+  - `ResourceBoard`: Prometheus가 불가여도 Docker 컨테이너 목록·메타데이터를 보인다(지표는 "최근 표본 없음"). `opsResourcesSchema`가 `container_id`·`image`·`service`·`status_text`를 버리지 않는다.
+  - Dagster 카탈로그 job 설명·시작 방식(`OpsCatalogJob.description`·`triggers`), job 상세 asset 설명(`OpsJobAsset.description`). 계약 스냅샷과 Python 모델에 선택 필드로 더했다.
+  - `createOpsActionAdapter`가 `resolve`(`POST {ops}/actions/{id}/resolve`)와 `history`(`GET {ops}/actions?target_kind=&target_id=`)를 준다 — `ActionHistory`에 그대로 연결한다.
+  - job 상세 소요 시간 막대 링크의 누르는 영역을 24px 이상으로 넓혔다(WCAG 2.5.8).
+  - `BackupHistoryTable`: 백업 ID 열(`showBackupId`)·머리글 정렬(`sortable`·`defaultSort`)·전체 목록 신선도(`freshnessItems`)·`sizeBase`·`formatSize`·`revisionLabel`, 행 형식 `BackupHistoryRow`(v1 manifest 전제 제거).
+  - `usePanelConfirm`: 연 패널에 묶인 확인(동시 요청 거부, `enabled` 거짓·unmount 때 대기 중 확인 취소).
+  - `createBffHandler`: 경로별 `timeoutMs` 함수·`dispatchInit`(예: undici dispatcher), upstream 관측 `onUpstream`, 대상 거절 상태 `targetRejectedStatus`(403·404).
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
 
 ## UI · tokens · toast 1.5.0 후보

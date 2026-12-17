@@ -72,7 +72,7 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
           <Button variant="outline" size="sm" disabled={!nextCursor || loading} onClick={next}>다음</Button>
         </>
       )}
-      {count && <span className="text-xs text-muted-foreground tabular-nums" data-slot="ops-cursor-pager-count"
+      {count !== null && <span className="text-xs text-muted-foreground tabular-nums" data-slot="ops-cursor-pager-count"
         aria-live={mode === "append" ? "polite" : undefined}>{count}</span>}
       {onPageSize && sizes.length > 0 && (
         <span className="ml-auto flex items-center gap-2">

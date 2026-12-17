@@ -406,12 +406,12 @@ export function formatRatio(ratio: number | null | undefined, digits = 1): strin
 /** `formatBytes` 선택. `base: 1024`는 2진(KiB·MiB — Docker 메모리 한도·디스크 용량처럼 2진으로 잡힌 값). */
 export type FormatBytesOptions = { base?: 1000 | 1024; digits?: number };
 
-const SI_BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
-const IEC_BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
+const SI_BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+const IEC_BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
 
 /**
  * 바이트 → `2.1 GB`(기본 10진) 또는 `{ base: 1024 }`면 `2.0 GiB`. 가장 큰 단위에서 1000을 넘으면 천 단위 쉼표를
- * 넣는다(`1,234.5 PB`). 없으면 `—`.
+ * 넣는다(`8,000.0 TB`). 없으면 `—`.
  */
 export function formatBytes(bytes: number | null | undefined, options: FormatBytesOptions = {}): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";

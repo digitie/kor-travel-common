@@ -65,7 +65,7 @@ function DurationTrend({ points, runHref }: { points: readonly OpsJobDurationPoi
   if (!points.length) return <p className="text-sm text-muted-foreground">실행 기록이 없습니다.</p>;
   return (
     <ol aria-label="실행별 소요 시간, 오래된 것부터" data-slot="job-detail-duration-trend" onKeyDown={opsRovingKeyDown}
-      className="flex h-24 items-end">
+      className="flex h-28 items-end overflow-x-auto overflow-y-hidden pb-1">
       {points.map((point, index) => {
         const entry = registry.get("run", point.status);
         const ratio = max > 0 && point.duration_ms !== null ? point.duration_ms / max : 0;
@@ -76,9 +76,11 @@ function DurationTrend({ points, runHref }: { points: readonly OpsJobDurationPoi
         );
         const href = opsSafeHref(runHref?.(point.run_id));
         return (
-          <li key={point.run_id} data-slot="job-detail-duration-bar" data-tone={entry.tone} title={text} className="flex items-end">
+          <li key={point.run_id} data-slot="job-detail-duration-bar" data-tone={entry.tone} title={text} className="flex h-full items-end">
+            {/* 누르는 영역은 막대 높이와 무관하게 칸 전체 높이 × 24px 이상이다(WCAG 2.5.8). 보이는 막대는 그대로 좁다. */}
             {href
-              ? <a href={href} data-roving="" tabIndex={index === points.length - 1 ? 0 : -1} aria-label={`실행 상세: ${text}`} className="block px-px">{bar}</a>
+              ? <a href={href} data-roving="" tabIndex={index === points.length - 1 ? 0 : -1} aria-label={`실행 상세: ${text}`}
+                className="flex h-full min-w-6 items-end justify-center rounded-sm">{bar}</a>
               : <span className="block px-px">{bar}<span className="sr-only">{text}</span></span>}
           </li>
         );
@@ -250,9 +252,12 @@ function AssetsSection({ assets, links }: { assets: OpsJobDetail["assets"]; link
       {assets.length ? (
         <ul className="flex flex-wrap gap-2 text-sm">
           {assets.map((asset) => (
-            <li key={asset.asset_key} className="inline-flex items-center gap-1">
+            <li key={asset.asset_key} className="inline-flex flex-wrap items-center gap-1">
               <OpsLink href={links?.asset?.(asset.asset_key)} className="font-mono text-xs">{asset.asset_key}</OpsLink>
               {asset.stale && <OpsToneBadge entry={registry.get("source", "stale")} data-value="stale" />}
+              {asset.description && (
+                <span data-slot="job-detail-asset-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{asset.description}</span>
+              )}
             </li>
           ))}
         </ul>

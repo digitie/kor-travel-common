@@ -125,6 +125,9 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 - 응답 헤더는 `DEFAULT_BFF_RESPONSE_HEADERS`만 돌려준다. `set-cookie`·`content-encoding`·`content-length`는 넘기지 않는다. `Location`은 `publicPathPrefix`(브라우저가 이 handler에 닿는 접두, 예: Map `/api/proxy`, 내부 경로를 그대로 쓰는 Concierge는 `""`)를 지정했을 때만 전달한다. 내부 origin의 허용 접두 안 경로만 그 접두를 붙여 바꾸고, 다른 origin·`//` 경로·허용 밖 경로는 버린다(201·202 생성 응답).
 - 304는 본문 없이 ETag·캐시 헤더와 함께 그대로 전달한다. 그 밖의 3xx는 기본 502이고, `allowRedirects: true`와 `publicPathPrefix`를 함께 주면 위 규칙으로 바꾼 리디렉션만 전달한다. 내부 요청은 `redirect: "manual"`이라 서버가 리디렉션을 따라가지 않는다(FastAPI 끝 슬래시 307 포함).
 - 브라우저 취소는 내부 요청까지 전파되고 499가 된다. `timeoutMs`(응답 헤더까지)를 넘기면 504, 연결 실패는 502다. 오류 본문은 `application/problem+json`이다.
+- 경로별 설정(Geo 2단계 gap): `timeoutMs`에 함수(`({method, pathname}) => ms | undefined`)를 주면 장시간 원천 작업 경로만 상한을 길게(또는 없앨) 수 있다. `dispatchInit`은 같은 경로 정보로 추가 fetch 설정(예: undici `dispatcher`)을 더하며 method·headers·body·signal·redirect·cache·duplex는 바꾸지 못한다(무시). `pathname`은 검증을 마친 내부 경로이고 질의는 담지 않는다.
+- upstream 관측: `onUpstream({method, pathname, status, outcome, durationMs})`는 내부 API로 실제 보낸 요청마다 한 번 불린다(`outcome`: `response`·`timeout`·`aborted`·`unavailable`). 대상 거절·인가 실패처럼 보내지 않은 요청은 부르지 않는다. 지표 label 정규화(id 접기)는 앱이 한다. hook 예외는 삼켜 응답을 바꾸지 않는다.
+- 허용 밖 대상 경로는 기본 400 `ADMIN_PROXY_TARGET_REJECTED`다. `targetRejectedStatus: 403`(Geo 기존 의미) 또는 `404`(존재 숨김)로 바꿀 수 있다. 내부 주소 설정 오류 502는 그대로다.
 - 앱 고유 헤더(Map의 수동 생성 토큰, Geo의 역할 헤더, live ticket의 Origin 전달)는 `authorize`가 돌려주는 `headers`나 `requestHeaders` 옵션으로 더한다.
 
 ## 이관 노트

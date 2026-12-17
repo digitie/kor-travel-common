@@ -11,7 +11,7 @@ import { OpsStatusBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs, formatKst } from "./ops-time-format.js";
 import {
-  OPS_TONE_FILL, OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, opsEmptyMessage, formatCount, formatRatio,
+  OPS_TONE_FILL, OPS_TRIGGER_LABELS, OpsActionBar, OpsGeneratedAt, OpsLink, OpsScreenFallback, OpsSourceNotice, codeLabel, opsSafeHref, opsRovingKeyDown, opsEmptyMessage, formatCount, formatRatio,
   type OpsActionHandlers, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
 import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
@@ -144,6 +144,14 @@ export function DagsterCatalog({ actionStore, snapshotVersion, listSources = DAG
           <span className="grid gap-0.5">
             <OpsLink href={links?.job?.(job.job_key)} className="font-medium">{job.label || job.name}</OpsLink>
             <code className="text-xs text-muted-foreground">{job.job_key}</code>
+            {job.description && (
+              <span data-slot="dagster-catalog-job-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{job.description}</span>
+            )}
+            {job.triggers && (
+              <span data-slot="dagster-catalog-job-triggers" data-triggers={job.triggers.join(" ")} className="text-xs text-muted-foreground">
+                시작 {job.triggers.length ? job.triggers.map((kind) => codeLabel(OPS_TRIGGER_LABELS, kind)).join(" · ") : "자동 시작 없음"}
+              </span>
+            )}
             {job.registered === false && <span data-slot="dagster-catalog-unregistered" className="text-xs text-kt-warning">등록부 밖</span>}
           </span>
         );

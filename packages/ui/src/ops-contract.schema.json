@@ -1040,6 +1040,18 @@
     "OpsCatalogJob": {
       "additionalProperties": false,
       "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
         "job_key": {
           "title": "Job Key",
           "type": "string"
@@ -1104,6 +1116,26 @@
         },
         "stats_7d": {
           "$ref": "#/$defs/OpsJobStats7d"
+        },
+        "triggers": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "schedule",
+                  "sensor",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Triggers"
         }
       },
       "required": [
@@ -2962,6 +2994,18 @@
         "asset_key": {
           "title": "Asset Key",
           "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
         },
         "stale": {
           "anyOf": [

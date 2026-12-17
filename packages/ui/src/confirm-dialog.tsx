@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@7e6d4bd0a7cdcc69d0c2787eebe66670a1590250 packages/kor-travel-weather-admin/frontend/components/confirm-dialog.tsx (GPL-3.0-or-later)
 // Derived-From: ConfirmDialogProvider, useConfirm
-// Modified: 2026-12-14 — 동사 검증·대기 중 약속의 취소와 트리거 확인창을 분리한다
+// Modified: 2026-12-14 — 동사 검증·대기 중 약속의 취소와 트리거 확인창을 분리한다; 2026-12-18 — 패널 묶음 확인(usePanelConfirm)
 "use client";
 
 import * as React from "react";
 
+import { Button as CommonButton } from "./button.js";
+import { useDialogFocusReturn } from "./dialog-focus-return.js";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -80,6 +82,19 @@ const GENERIC_CONFIRM_LABELS: ReadonlySet<string> = new Set([
  * (lookup tables, props). Development: throw so the call site is fixed. Production: fall back
  * to a neutral verb rather than rendering `확인`.
  */
+function resolveVerbLabel(label: string | undefined, production: boolean): string {
+  const trimmed = label?.trim() ?? "";
+  const isGeneric = trimmed.length === 0 || GENERIC_CONFIRM_LABELS.has(trimmed.toLowerCase());
+  if (!isGeneric) return trimmed;
+  if (!production) {
+    throw new Error(
+      `useConfirm: confirmLabel은 행동을 이름 짓는 동사여야 합니다 (예: 삭제 · 보관 · 취소 요청). ` +
+        `받은 값: ${JSON.stringify(label)}`,
+    );
+  }
+  return "진행";
+}
+
 export function createConfirmDialog(
   Button: React.ComponentType<
     React.ComponentProps<"button"> & {
@@ -90,18 +105,7 @@ export function createConfirmDialog(
   production: boolean,
 ) {
   const ConfirmContext = React.createContext<ConfirmFn | null>(null);
-  function resolveConfirmLabel(label: string | undefined): string {
-    const trimmed = label?.trim() ?? "";
-    const isGeneric = trimmed.length === 0 || GENERIC_CONFIRM_LABELS.has(trimmed.toLowerCase());
-    if (!isGeneric) return trimmed;
-    if (!production) {
-      throw new Error(
-        `useConfirm: confirmLabel은 행동을 이름 짓는 동사여야 합니다 (예: 삭제 · 보관 · 취소 요청). ` +
-          `받은 값: ${JSON.stringify(label)}`,
-      );
-    }
-    return "진행";
-  }
+  const resolveConfirmLabel = (label: string | undefined) => resolveVerbLabel(label, production);
 
   /**
    * `window.confirm` 대체 (§3). 루트에 한 번 마운트하고, 호출부는
@@ -179,6 +183,83 @@ export function createConfirmDialog(
 
   return { ConfirmDialogProvider, useConfirm };
 }
+export type PanelConfirmOptions = {
+  /**
+   * 거짓이면 새 확인 요청을 곧바로 `false`로 끝내고, 참 → 거짓으로 바뀌는 순간 대기 중인 확인도 `false`로 끝낸다
+   * (패널이 닫히거나 인증 관측이 끊긴 경우). 기본 참.
+   */
+  enabled?: boolean;
+  /** 참이면 일반 "확인" 라벨을 throw 대신 "진행"으로 바꾼다. 기본 거짓(개발 중 throw). */
+  production?: boolean;
+  /** 닫힌 뒤 초점을 돌려줄 곳이 사라졌을 때의 대체 대상(예: 패널 제목). */
+  fallbackFocus?: () => HTMLElement | null;
+};
+
+/**
+ * 확인창을 그것을 연 패널에 묶는다. 루트 `ConfirmDialogProvider`(뒤 요청이 앞 요청을 밀어냄)와 달리
+ * - 이미 열린 확인이 있으면 새 요청은 열지 않고 곧바로 `false`다(동시 요청 거부).
+ * - `enabled`가 거짓이 되거나 패널이 unmount되면 대기 중인 확인은 `false`로 끝난다.
+ *
+ * ```tsx
+ * const { confirm, confirmation } = usePanelConfirm({ enabled: authenticated });
+ * if (!(await confirm({ title: "…을 다시 시작할까요?", description: "…", confirmLabel: "다시 시작" }))) return;
+ * return <section>…{confirmation}</section>;
+ * ```
+ */
+export function usePanelConfirm({ enabled = true, production = false, fallbackFocus }: PanelConfirmOptions = {}): {
+  confirm: ConfirmFn;
+  confirmation: React.ReactNode;
+  pending: boolean;
+} {
+  const [view, setView] = React.useState<ConfirmView | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const pending = React.useRef<((accepted: boolean) => void) | null>(null);
+  const focus = useDialogFocusReturn({ fallbackFocus });
+  const finish = React.useCallback((accepted: boolean) => {
+    const resolve = pending.current;
+    pending.current = null;
+    setOpen(false);
+    resolve?.(accepted);
+  }, []);
+  React.useEffect(() => () => {
+    pending.current?.(false);
+    pending.current = null;
+  }, []);
+  React.useEffect(() => {
+    if (enabled) return () => finish(false);
+    return undefined;
+  }, [enabled, finish]);
+  const confirm = React.useCallback<ConfirmFn>((options) => {
+    if (!enabled || pending.current) return Promise.resolve(false);
+    const confirmLabel = resolveVerbLabel(options.confirmLabel, production);
+    return new Promise<boolean>((resolve) => {
+      pending.current = resolve;
+      setView({
+        title: options.title,
+        description: options.description,
+        confirmLabel,
+        cancelLabel: options.cancelLabel?.trim() || "취소",
+        destructive: options.destructive === true,
+      });
+      setOpen(true);
+    });
+  }, [enabled, production]);
+  const confirmation = (
+    <ControlledConfirm open={open} onCancel={() => finish(false)} {...focus}>
+      <AlertDialogTitle>{view?.title}</AlertDialogTitle>
+      {view?.description ? <AlertDialogDescription>{view.description}</AlertDialogDescription> : null}
+      <AlertDialogFooter>
+        <AlertDialogCancel size="sm" variant="outline">{view?.cancelLabel ?? "취소"}</AlertDialogCancel>
+        <CommonButton size="sm" type="button" variant={view?.destructive ? "destructive-solid" : "default"}
+          data-slot="panel-confirm-action" onClick={() => finish(true)}>
+          {view?.confirmLabel}
+        </CommonButton>
+      </AlertDialogFooter>
+    </ControlledConfirm>
+  );
+  return { confirm, confirmation, pending: open };
+}
+
 /** 트리거를 가진 확인창. 권한 안내·입력 조건·버튼과 포커스 복원은 호출자가 정한다. */
 export function TriggerConfirm({
   trigger,

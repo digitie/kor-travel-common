@@ -12,6 +12,17 @@ import { cn } from "./utils.js"
 import { Slot } from "radix-ui"
 
 
+/** 옛 `tone` prop → 배경·글자 class(새 코드는 `variant`를 쓴다). */
+const TONE_CLASS: Readonly<Record<string, string>> = {
+  ok: "bg-kt-success-tint text-kt-success",
+  success: "bg-kt-success-tint text-kt-success",
+  warn: "bg-kt-warning-tint text-kt-warning",
+  warning: "bg-kt-warning-tint text-kt-warning",
+  info: "bg-kt-info-tint text-kt-info",
+  error: "bg-destructive/10 text-destructive",
+  neutral: "bg-muted text-muted-foreground",
+}
+
 function Badge({
   className,
   variant = "default",
@@ -28,7 +39,7 @@ function Badge({
       data-slot="badge"
       data-variant={variant}
       data-size={size}
-      className={cn(badgeVariants({ variant, size }), tone === "ok" || tone === "success" ? "bg-kt-success-tint text-kt-success" : tone === "warn" || tone === "warning" ? "bg-kt-warning-tint text-kt-warning" : tone === "info" ? "bg-kt-info-tint text-kt-info" : tone === "error" ? "bg-destructive/10 text-destructive" : tone === "neutral" ? "bg-muted text-muted-foreground" : undefined, className)}
+      className={cn(badgeVariants({ variant, size }), tone !== undefined && Object.hasOwn(TONE_CLASS, tone) ? TONE_CLASS[tone] : undefined, className)}
       {...props}
     />
   )

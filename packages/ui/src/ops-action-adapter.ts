@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import type { OpsActionRunResponse } from "./ops-action-button.js";
+import type { OpsActionResolutionBody } from "./ops-action-resolve.js";
 import type { OpsActionRequest } from "./ops-contract.js";
+import type { OpsActionRecord, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsActionHandlers, OpsScreenActionRequest } from "./ops-screen-parts.js";
 
 type Options = {
@@ -37,6 +39,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const inProgress = "IDEMPOTENCY_IN_PROGRESS";
+
+/** 대상별 감사 이력 조회(`GET {ops}/actions?target_kind=&target_id=`). 쪽 크기는 서버 범위(1~200)다. */
+export type OpsActionHistoryQuery = { targetKind: string; targetId: string; pageSize?: number; cursor?: string | null };
+export type OpsActionHistoryPage = { items: OpsActionRecord[]; nextCursor: string | null; meta: OpsMeta | null };
 
 /** 운영 동작 제출과 저장된 결과 조회(§4.9). 복구와 새로 고침은 앱이 결정한다. */
 export function createOpsActionAdapter({ request, onUnauthorized, createError, failureTargetKind }: Options) {
@@ -96,5 +102,43 @@ export function createOpsActionAdapter({ request, onUnauthorized, createError, f
     return readResponse(response);
   };
 
-  return { run, checkStatus, requestBody, readResponse };
+  /** 결과 미상 동작의 운영자 확정(`POST {ops}/actions/{action_id}/resolve`). `ActionHistory`의 `resolve`에 그대로 준다. */
+  const resolve = async (actionId: string, body: OpsActionResolutionBody): Promise<OpsActionRunResponse> => {
+    const payload: OpsActionResolutionBody = { resolution: body.resolution, reason: body.reason };
+    if (body.actor !== undefined) payload.actor = body.actor;
+    const response = await request("/actions/" + encodeURIComponent(actionId) + "/resolve", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    return readResponse(response);
+  };
+
+  /** 대상별 감사 이력 한 쪽. 실패는 `createError`로 throw한다(401이면 `onUnauthorized`도 부른다). */
+  const history = async (query: OpsActionHistoryQuery, signal?: AbortSignal): Promise<OpsActionHistoryPage> => {
+    const params = new URLSearchParams({ target_kind: query.targetKind, target_id: query.targetId });
+    if (query.pageSize !== undefined) params.set("page_size", String(query.pageSize));
+    if (query.cursor) params.set("cursor", query.cursor);
+    const response = await request("/actions?" + params.toString(), {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal,
+    });
+    if (response.status === 401) onUnauthorized?.();
+    const json: unknown = await response.json().catch(() => null);
+    const body = isRecord(json) ? json : {};
+    if (!response.ok) {
+      const code = typeof body.code === "string" ? body.code : typeof body.error === "string" ? body.error : null;
+      throw error(response.status, code, typeof body.request_id === "string" ? body.request_id : null);
+    }
+    const data = body.data;
+    if (!isRecord(data) || !Array.isArray(data.items)) throw error(response.status, "BAD_RESPONSE", null);
+    const meta = isRecord(body.meta) ? (body.meta as OpsMeta) : null;
+    const page = meta && isRecord(meta.page) ? meta.page : null;
+    const next = page && typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
+    return { items: data.items as OpsActionRecord[], nextCursor: next, meta };
+  };
+
+  return { run, checkStatus, resolve, history, requestBody, readResponse };
 }
