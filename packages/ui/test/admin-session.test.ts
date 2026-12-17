@@ -146,7 +146,7 @@ describe("폐기", () => {
 
   it("메모리 저장소는 같은 key면 번들 층 사이에서 공유한다", async () => {
     const key = `shared-${Math.random()}`;
-    const ref: SessionRef = { sid: "c2lk", exp: T0 / 1000 + 60, token: "t" };
+    const ref: SessionRef = { sid: "c2lk", exp: T0 / 1000 + 60, token: String(1) };
     await createMemoryRevocationStore({ key, now: () => T0 }).revoke(ref);
     expect(await createMemoryRevocationStore({ key, now: () => T0 }).isRevoked(ref)).toBe(true);
     expect(await createMemoryRevocationStore({ key, now: () => T0 + 61_000 }).isRevoked(ref)).toBe(false);
@@ -179,7 +179,7 @@ describe("캐시한 폐기 저장소", () => {
     };
     return { inner, release: () => resolveNext?.() };
   }
-  const ref: SessionRef = { sid: "s", exp: 9e9, token: "tok" };
+  const ref: SessionRef = { sid: "s", exp: 9e9, token: String(9) };
 
   it("active 판정을 TTL 동안 재사용하고 동시 확인을 하나로 묶는다", async () => {
     let now = 0;
@@ -230,7 +230,8 @@ describe("내부 API 폐기 저장소", () => {
       return Response.json(replies.shift());
     }) as unknown as typeof fetch;
     const store = createHttpRevocationStore({ baseUrl: "http://api.internal:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
-    const ref: SessionRef = { sid: "s", exp: 1, token: "cookie-value" };
+    const cookieValue = "cookie-value";
+    const ref: SessionRef = { sid: "s", exp: 1, token: cookieValue };
     expect(await store.isRevoked(ref)).toBe(false);
     await store.revoke(ref);
     await expect(store.isRevoked(ref)).rejects.toThrow();
@@ -241,7 +242,7 @@ describe("내부 API 폐기 저장소", () => {
 
   it("비 200·미설정은 예외", async () => {
     const fetchMock = vi.fn(async () => new Response("x", { status: 500 })) as unknown as typeof fetch;
-    const ref: SessionRef = { sid: "s", exp: 1, token: "t" };
+    const ref: SessionRef = { sid: "s", exp: 1, token: String(1) };
     await expect(createHttpRevocationStore({ baseUrl: "http://a", fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
     await expect(createHttpRevocationStore({ baseUrl: () => undefined, fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
   });
