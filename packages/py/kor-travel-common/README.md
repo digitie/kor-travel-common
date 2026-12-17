@@ -188,3 +188,12 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 
 provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.extend(...)`로 주입한다.
 [이관 기준](../../../docs/evidence/ops-followup/provider-errors.md)을 따른다.
+## advisory lock·입장 제한·프로세스 감시
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `pg_advisory` | `ops`(SQLAlchemy asyncio) | `advisory_lock`·`try_advisory_lock`(session), `xact_advisory_lock`, `exclusive(engine, key)` → `LockBusy`, 키 `advisory_lock_key`·`namespaced_lock_key`·`mutex_key` |
+| `outbound_rate` | core(`PgRateLimiter`는 SQLAlchemy asyncio) | 키별 RPM·TPM·RPD 입장 허가 — `rate_state_ddl(table)`, `PgRateLimiter.acquire(key, tokens=...)` |
+| `process_guard` | core(Linux) | `python -m kortravelcommon.process_guard <read_fd> <slot_fds> <memory_mb> <timeout> -- <cmd>` |
+
+[이관 기준](../../../docs/evidence/ops-followup/lock-rate-guard.md)을 따른다.

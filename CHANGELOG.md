@@ -5,6 +5,10 @@
 - 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
 - `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
 - [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
+- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 획득·본문이 실패·취소되거나 해제가 실패하면 연결을 폐기해(Map `connection_advisory_lock` 규칙) lock을 쥔 연결이 pool로 돌아가지 않게 한다. session은 연결에 묶인 것만 받는다.
+- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
+- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
+- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
 
 ## 프런트엔드 1.4.0 후보
 
