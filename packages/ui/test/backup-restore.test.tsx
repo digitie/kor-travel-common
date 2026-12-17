@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackupHistoryTable, RestorePhaseList, RestoreSwapDialog } from "../src/backup-restore";
 import {
-  RESTORE_PHASES, formatBytes, isBackupStale, isRestoreReasonValid, phaseStatuses,
+  RESTORE_PHASES, RestoreRejectedError, formatBytes, isBackupStale, isRestoreReasonValid, phaseStatuses,
   type BackupRecord, type RestorePlan, type RestoreRun,
 } from "../src/backup-restore-model";
 
@@ -21,9 +21,10 @@ const PLAN: RestorePlan = {
   run_id: "20261217T040000Z-00aa11bb", backup_id: "20261217T030000Z-1a2b3c4d",
   database: "kor_travel_map", staging: "kor_travel_map__rs_00aa11bb",
   previous: "kor_travel_map__prev_20261217040000",
-  confirm_phrase: "RESTORE kor_travel_map FROM 20261217T030000Z-1a2b3c4d", plan_token: "t".repeat(64),
+  confirm_phrase: "RESTORE kor_travel_map FROM 20261217T030000Z-1a2b3c4d", plan_digest: "t".repeat(64),
   findings: [{ code: "PG_MAJOR_UPGRADE", blocking: false, message: "높은 major" }],
   steps: [...RESTORE_PHASES], notes: ["이전 DB가 남습니다."], can_run: true,
+  current_oid: 1, dump_sha256: "a".repeat(64),
 };
 
 function run(state: RestoreRun["state"], phases: RestoreRun["phases"]): RestoreRun {
@@ -67,7 +68,7 @@ describe("백업 이력 표", () => {
     );
     expect(screen.getByText("검증됨")).toBeTruthy();
     expect(screen.getByText("고정")).toBeTruthy();
-    expect(screen.getByText("읽을 수 없음").getAttribute("title")).toBe("MANIFEST_INVALID");
+    expect(screen.getByText("MANIFEST_INVALID")).toBeTruthy();
     expect(screen.getByText("abcdef012345")).toBeTruthy();
     expect(screen.getAllByText("22.4 MiB")).toHaveLength(2);
     const stale = screen.getByRole("status");
@@ -127,7 +128,7 @@ describe("복원 교체 대화", () => {
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     await waitFor(() => expect(execute).toHaveBeenCalledWith({
-      backup_id: PLAN.backup_id, run_id: PLAN.run_id, plan_token: PLAN.plan_token,
+      backup_id: PLAN.backup_id, run_id: PLAN.run_id, plan_digest: PLAN.plan_digest,
       confirm: PLAN.confirm_phrase, reason: "장애 복구 요청",
     }));
     await waitFor(() => expect(loadRun).toHaveBeenCalled());
@@ -140,14 +141,51 @@ describe("복원 교체 대화", () => {
     for (const button of screen.getAllByRole("button", { name: "닫기" })) expect(button).toBeEnabled();
   });
 
-  it("실행이 거부되면 다시 시도할 수 있다", async () => {
-    const execute = vi.fn(async () => { throw new Error("409"); });
+  it("확정 거부면 오류를 보이고 계획을 다시 조회할 수 있다", async () => {
+    const execute = vi.fn(async () => { throw new RestoreRejectedError("PLAN_CHANGED"); });
     render(<RestoreSwapDialog open onOpenChange={() => {}} loadPlan={async () => PLAN} execute={execute} loadRun={vi.fn()} />);
     await screen.findByText(PLAN.previous);
     fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
     fireEvent.change(screen.getByLabelText("확인 문구"), { target: { value: PLAN.confirm_phrase } });
     fireEvent.click(screen.getByRole("button", { name: "복원 교체 실행" }));
-    expect(await screen.findByText(/실행 요청이 거부되었습니다/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "복원 교체 실행" })).toBeEnabled();
+    expect(await screen.findByText(/실행 요청이 거부되었습니다\(PLAN_CHANGED\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "계획 다시 조회" })).toBeTruthy();
+  });
+
+  it("결과 불명 실패는 계획의 run_id로 진행을 조회한다", async () => {
+    const execute = vi.fn(async () => { throw new TypeError("network"); });
+    const loadRun = vi.fn(async () => run("running", []));
+    render(<RestoreSwapDialog open onOpenChange={() => {}} loadPlan={async () => PLAN} execute={execute} loadRun={loadRun} />);
+    await screen.findByText(PLAN.previous);
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
+    fireEvent.change(screen.getByLabelText("확인 문구"), { target: { value: PLAN.confirm_phrase } });
+    fireEvent.click(screen.getByRole("button", { name: "복원 교체 실행" }));
+    await waitFor(() => expect(loadRun).toHaveBeenCalledWith(PLAN.run_id));
+    expect(screen.getByRole("button", { name: "닫기" })).toBeDisabled();
+  });
+
+  it("부모가 새 callback으로 다시 그려도 입력과 진행을 유지한다", async () => {
+    const loadPlan = vi.fn(async () => PLAN);
+    const props = { open: true, onOpenChange: () => {}, execute: async () => ({ run_id: PLAN.run_id }), loadRun: async () => run("running", []) };
+    const { rerender } = render(<RestoreSwapDialog {...props} loadPlan={loadPlan} />);
+    await screen.findByText(PLAN.previous);
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
+    rerender(<RestoreSwapDialog {...props} loadPlan={async () => PLAN} execute={async () => ({ run_id: PLAN.run_id })} />);
+    expect((screen.getByLabelText(/사유/) as HTMLTextAreaElement).value).toBe("장애 복구 요청");
+    expect(loadPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("연속 조회 실패가 쌓이면 실행 ID를 알리고 닫을 수 있게 한다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const loadRun = vi.fn(async () => { throw new Error("502"); });
+    render(<RestoreSwapDialog open onOpenChange={() => {}} loadPlan={async () => PLAN} execute={async () => ({ run_id: PLAN.run_id })} loadRun={loadRun} />);
+    await screen.findByText(PLAN.previous);
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
+    fireEvent.change(screen.getByLabelText("확인 문구"), { target: { value: PLAN.confirm_phrase } });
+    fireEvent.click(screen.getByRole("button", { name: "복원 교체 실행" }));
+    await waitFor(() => expect(loadRun).toHaveBeenCalled());
+    for (let i = 0; i < 6; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(screen.getByText(new RegExp(PLAN.run_id))).toBeTruthy();
+    for (const button of screen.getAllByRole("button", { name: "닫기" })) expect(button).toBeEnabled();
   });
 });

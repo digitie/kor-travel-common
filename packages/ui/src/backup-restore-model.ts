@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // DB 백업·복원 hot-swap 관리 UI의 JSON 형식. Python `kortravelcommon.db_backup`·`db_restore_swap`의
 // `to_json()`·실행 기록과 같다(설계 docs/architecture/backup-restore.md §8). 서버 전용 코드 없음.
+import { pyStrip } from "./ops-redaction.js";
 
 /** 복원 교체 단계 순서(Python `PHASES`). */
 export const RESTORE_PHASES = [
@@ -53,11 +54,13 @@ export type RestorePlan = {
   staging: string;
   previous: string;
   confirm_phrase: string;
-  plan_token: string;
+  plan_digest: string;
   findings: RestoreFinding[];
   steps: RestorePhaseName[];
   notes: string[];
   can_run: boolean;
+  current_oid: number | null;
+  dump_sha256: string | null;
 };
 
 export type RestorePhase = {
@@ -84,24 +87,32 @@ export type RestoreRun = {
   reason: string;
   started_at: string;
   finished_at: string | null;
+  plan_digest?: string;
+  parent_run_id?: string;
+  ever_latched?: boolean;
+  rolled_back_by?: string;
+  resolved_by?: string;
+  resolved_at?: string;
+  resolution?: "smoke_passed" | "kept_restored" | "rolled_back" | "not_swapped";
 };
 
 /** 실행 요청 본문. 서버가 문구·token·권한을 다시 판정한다. */
 export type RestoreExecuteRequest = {
   backup_id: string;
   run_id: string;
-  plan_token: string;
+  plan_digest: string;
   confirm: string;
   reason: string;
 };
 
+/** 엔진 `db_restore_swap._check_reason`(Python `str.strip()` 뒤 5~500자)과 같은 판정. */
 export const RESTORE_REASON_MIN = 5;
 export const RESTORE_REASON_MAX = 500;
 /** 진행 조회 간격(설계 §8). */
 export const RESTORE_POLL_MS = 2000;
 
 export function isRestoreReasonValid(reason: string): boolean {
-  const length = [...reason.trim()].length;
+  const length = [...pyStrip(reason)].length;
   return length >= RESTORE_REASON_MIN && length <= RESTORE_REASON_MAX;
 }
 
@@ -113,6 +124,25 @@ export function phaseStatuses(run: RestoreRun | null | undefined, steps: readonl
     const phase = byName.get(name);
     return { name, status: phase?.status ?? "pending", code: phase?.code ?? null, message: phase?.message ?? "" };
   });
+}
+
+/** 역할의 최신 백업 생성 시각(정렬 순서와 무관하게 최댓값). 읽을 수 없는 항목은 뺀다. */
+export function latestCreatedAt(items: readonly BackupRecord[], role: string): string | null {
+  let best: { at: number; iso: string } | null = null;
+  for (const item of items) {
+    if (item.role !== role || item.state === "unreadable" || !item.created_at) continue;
+    const at = Date.parse(item.created_at);
+    if (!Number.isNaN(at) && (best === null || at > best.at)) best = { at, iso: item.created_at };
+  }
+  return best?.iso ?? null;
+}
+
+/** 확정 거부(서버가 코드로 거절: 문구·token·권한·계획 차단). 그 밖의 실패는 결과 불명으로 본다. */
+export class RestoreRejectedError extends Error {
+  constructor(readonly code: string, message?: string) {
+    super(message ?? code);
+    this.name = "RestoreRejectedError";
+  }
 }
 
 /** 최신 백업이 기대 간격의 1.25배를 넘었는지(신선도 경고). 시각을 읽지 못하면 null. */
