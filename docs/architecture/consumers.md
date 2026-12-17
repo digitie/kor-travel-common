@@ -38,6 +38,12 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 채택 예정 — 범용 outbox(Unreleased)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| PinVi | `telegram_system_notification_outbox`와 drain worker를 `ops.outbox`로 교체. 운영 경보와 같은 봇이면 `share_alert_budget=True` | [outbox 설계 §6](ops-outbox.md#6-채택pinvi) |
+
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
 | 소비자 | 대상 | 근거 |

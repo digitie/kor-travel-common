@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
+- Python `ops.outbox`: 범용 메시지 outbox(적재·채널·수신자 전송 한도·공정성·건별 lease·멈춤 때 예약 반환·재시도·보존 정리)와 Telegram 전송기를 추가한다. 운영 경보 전송량과 채널 예산을 나눌 수 있다. [설계](docs/architecture/ops-outbox.md). 새 표는 `outbox_upgrade_sql(cfg)`로 만든다. 기존 API는 바뀌지 않는다.
 
 ## 프런트엔드 1.4.0 후보
 
