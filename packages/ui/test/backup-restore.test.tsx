@@ -188,4 +188,23 @@ describe("복원 교체 대화", () => {
     expect(screen.getByText(new RegExp(PLAN.run_id))).toBeTruthy();
     for (const button of screen.getAllByRole("button", { name: "닫기" })) expect(button).toBeEnabled();
   });
+
+  it("실행 대기 중 부모가 닫았다 다시 열어도 잠기지 않는다", async () => {
+    let resolve: (value: { run_id: string }) => void = () => {};
+    const execute = vi.fn(() => new Promise<{ run_id: string }>((done) => { resolve = done; }));
+    const onOpenChange = vi.fn();
+    const props = { onOpenChange, loadPlan: async () => PLAN, execute, loadRun: async () => run("running", []) };
+    const { rerender } = render(<RestoreSwapDialog open {...props} />);
+    await screen.findByText(PLAN.previous);
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
+    fireEvent.change(screen.getByLabelText("확인 문구"), { target: { value: PLAN.confirm_phrase } });
+    fireEvent.click(screen.getByRole("button", { name: "복원 교체 실행" }));
+    rerender(<RestoreSwapDialog open={false} {...props} />);
+    await act(async () => { resolve({ run_id: PLAN.run_id }); });
+    rerender(<RestoreSwapDialog open {...props} />);
+    await screen.findByText(PLAN.previous);
+    for (const button of screen.getAllByRole("button", { name: "닫기" })) expect(button).toBeEnabled();
+    fireEvent.click(screen.getAllByRole("button", { name: "닫기" })[0]!);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

@@ -29,7 +29,10 @@ const STATE_LABEL: Record<string, { label: string; tone: Tone }> = {
   unreadable: { label: "읽을 수 없음", tone: "error" },
 };
 
-/** 연속 조회 실패가 이 횟수를 넘으면 대화를 닫을 수 있게 한다(실행은 서버에서 계속된다). */
+/**
+ * 연속 조회 실패가 이 횟수를 넘으면 대화를 닫을 수 있게 한다(실행은 서버에서 계속된다). 조회는 계속하며
+ * 다시 성공하면 실패 수가 0이 되어 다시 잠긴다(진행 중인 교체를 닫아 버리지 않기 위한 의도된 동작).
+ */
 export const RESTORE_POLL_FAILURE_UNLOCK = 5;
 
 export type BackupHistoryTableProps = {
@@ -227,9 +230,9 @@ export type RestoreSwapDialogProps = {
   /** 계획 조회. 대화가 열릴 때와 "계획 다시 조회"에서 부른다. */
   loadPlan: () => Promise<RestorePlan>;
   /**
-   * 실행 요청. 서버는 run_id를 즉시 돌려주고 비동기로 진행한다. 서버가 거절한 것이 확실하면
-   * `RestoreRejectedError`를 던진다. 그 밖의 실패(네트워크·시간 초과)는 결과를 모르는 것으로 보고
-   * 계획의 run_id로 진행을 조회한다.
+   * 실행 요청. 서버는 run_id를 즉시 돌려주고 비동기로 진행한다. 서버가 거절한 응답(4xx·오류 코드)은
+   * 앱이 반드시 `RestoreRejectedError`로 바꿔 던진다. 그 밖의 실패(네트워크·시간 초과)는 결과를 모르는
+   * 것으로 보고 계획의 run_id로 진행을 조회한다.
    */
   execute: (request: RestoreExecuteRequest) => Promise<{ run_id: string }>;
   /** 실행 기록 조회(앞 조회가 끝난 뒤 2초 간격). */
@@ -291,7 +294,7 @@ function RunningView({ run, plan, runId, pollFailed, giveUp, finished }: Running
       {pollFailed && (
         <p className="text-sm text-kt-warning" role="status" data-slot="restore-poll-failed">
           {giveUp
-            ? `진행 상태를 확인하지 못했습니다. 교체는 서버에서 계속될 수 있습니다. 실행 ID ${runId}로 상태를 확인하세요.`
+            ? `진행 상태를 확인하지 못했습니다. 요청이 서버에 닿지 않았거나 교체가 서버에서 계속되고 있을 수 있습니다. 실행 ID ${runId}로 상태를 확인하세요.`
             : "진행 상태를 확인하지 못했습니다. 다시 확인하는 중입니다."}
         </p>
       )}
@@ -372,6 +375,8 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
   const generation = React.useRef(0);
 
   const fetchPlan = React.useCallback(() => {
+    // 다시 조회할 때도 세대를 올려 늦게 도착한 이전 계획이 새 계획을 덮지 않게 한다.
+    generation.current += 1;
     const mine = generation.current;
     setState({ step: "loading" });
     setSubmitError(null);
@@ -383,9 +388,9 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
 
   React.useEffect(() => {
     if (!open) return;
-    generation.current += 1;
     setReason("");
     setTyped("");
+    setSubmitting(false);
     fetchPlan();
     return () => { generation.current += 1; };
   }, [open, fetchPlan]);
@@ -414,7 +419,9 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
       (error: unknown) => {
         if (generation.current !== mine) return;
         setSubmitting(false);
-        if (error instanceof RestoreRejectedError) setSubmitError(`실행 요청이 거부되었습니다(${error.code}). 계획을 다시 조회하세요.`);
+        const rejected = error instanceof RestoreRejectedError
+          || (error instanceof Error && error.name === "RestoreRejectedError");
+        if (rejected) setSubmitError(`실행 요청이 거부되었습니다(${(error as RestoreRejectedError).code}). 계획을 다시 조회하세요.`);
         else toRunning(plan.run_id); // 결과 불명: 서버가 받았을 수 있으므로 진행을 조회한다
       },
     );
