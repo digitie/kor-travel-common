@@ -8,12 +8,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-REDACTED = "***"
+from .ops.redaction import Redactor, load_rules
+
+#: 비밀 키 값의 대체 문자열(운영 콘솔 가림 규칙과 같다).
+REDACTED: str = load_rules()["replacement"]
 
 AuthEventType = Literal["login", "logout"]
 AuthEventOutcome = Literal["success", "failure"]
@@ -48,36 +51,26 @@ class SecretStatus:
         return {"configured": self.configured, "hint": self.hint if self.configured else None}
 
 
-def redact_secrets(payload: Any, secret_keys: Iterable[str]) -> Any:
-    """감사 기록용 사본. 이름이 일치하는(대소문자 무시) 키의 값을 `***`로 바꾼다.
+def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:
+    """감사 기록용 가린 사본. 운영 콘솔 가림 규칙(`ops/redaction.json`)이 정본이다.
 
-    중첩 dict·list·tuple을 따라가며 원본은 바꾸지 않는다. `None`과 빈 문자열은 값이 없다는 사실만
-    남기므로 그대로 둔다.
+    정본 규칙의 비밀 키(토큰·키·비밀번호 등 부분 일치)에 `secret_keys`를 더할 수만 있다.
+    키는 대소문자와 `-`·`_`를 무시해 비교한다(`apiKey`·`api-key`·`X-Api-Key`).
+    문자열 값 안의 토큰·URL 자격 정보·개인정보 패턴도 가린다.
+    JSON 호환 값(dict·list·tuple·문자열·수)만 순회하며 dataclass·모델은 먼저 dict로 바꾼다.
     """
-    keys = frozenset(key.lower() for key in secret_keys)
-
-    def walk(value: Any) -> Any:
-        if isinstance(value, Mapping):
-            return {
-                k: (
-                    REDACTED
-                    if isinstance(k, str) and k.lower() in keys and v is not None and v != ""
-                    else walk(v)
-                )
-                for k, v in value.items()
-            }
-        if isinstance(value, list):
-            return [walk(item) for item in value]
-        if isinstance(value, tuple):
-            return tuple(walk(item) for item in value)
-        return value
-
-    return walk(payload)
+    if isinstance(secret_keys, (str, bytes)):
+        raise TypeError("secret_keys는 문자열 하나가 아니라 키 이름 목록이어야 합니다")
+    return Redactor(extra_key_exact=tuple(secret_keys)).redact_value(payload)
 
 
 @dataclass(frozen=True, slots=True)
 class AuthEventRecord:
-    """로그인·로그아웃 감사 기록을 UI `AuthEventRow` 형태로 정규화한 값."""
+    """로그인·로그아웃 감사 기록을 UI `AuthEventRow` 형태로 정규화한 값.
+
+    `reason`·`client`는 화면에 그대로 보이므로 비밀값을 넣지 않는다.
+    공인 IP 등 개인정보는 앱 정책대로 줄이거나 `redact_secrets`를 거친 문자열을 넘긴다.
+    """
 
     id: str
     at: datetime
@@ -88,14 +81,16 @@ class AuthEventRecord:
     client: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ValueError("id는 비어 있지 않은 문자열이어야 합니다")
+        if not isinstance(self.at, datetime):
+            raise ValueError("at은 datetime이어야 합니다")
         if self.at.tzinfo is None or self.at.utcoffset() is None:
             raise ValueError("at은 시간대가 있는 datetime이어야 합니다")
         if self.type not in ("login", "logout"):
             raise ValueError(f"알 수 없는 인증 이벤트: {self.type!r}")
         if self.outcome not in ("success", "failure"):
             raise ValueError(f"알 수 없는 결과: {self.outcome!r}")
-        if not self.id:
-            raise ValueError("id가 필요합니다")
 
     def to_dict(self) -> dict[str, Any]:
         return {

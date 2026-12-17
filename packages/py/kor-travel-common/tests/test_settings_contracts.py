@@ -10,12 +10,15 @@ from kortravelcommon.admin_roles import (
     ADMIN,
     OPERATOR,
     VIEWER,
+    actor_header_name,
     expand_roles,
     has_role,
     parse_roles,
     parse_roles_header,
+    parse_session_roles,
     role_labels,
     roles_env_name,
+    roles_header_name,
 )
 from kortravelcommon.settings import (
     REDACTED,
@@ -46,21 +49,31 @@ def test_secret_status_never_carries_the_value():
     assert SecretStatus(False, "leak").to_dict() == {"configured": False, "hint": None}
 
 
-def test_redact_secrets_masks_nested_keys_without_mutating():
+def test_redact_secrets_uses_canonical_rules_and_normalized_extra_keys():
     payload = {
         "OpenAI_API_Key": "sk-1",
+        "apiKey": "a", "api-key": "b", "X-Api-Key": "c",
+        "provider_slot": "slot-value",
         "label": "x",
-        "providers": [{"token": "t", "name": "a"}, ("keep", {"token": ""})],
+        "providers": [{"token": "t", "name": "a"}, ("keep", {"token": None})],
         "secret": None,
     }
-    result = redact_secrets(payload, ["openai_api_key", "TOKEN", "secret"])
-    assert result == {
-        "OpenAI_API_Key": REDACTED,
-        "label": "x",
-        "providers": [{"token": REDACTED, "name": "a"}, ("keep", {"token": ""})],
-        "secret": None,
-    }
+    result = redact_secrets(payload, ["Provider-Slot"])
+    assert REDACTED == "[REDACTED]"
+    for key in ("OpenAI_API_Key", "apiKey", "api-key", "X-Api-Key", "provider_slot"):
+        assert result[key] == REDACTED, key
+    assert result["label"] == "x"
+    assert result["providers"] == [{"token": REDACTED, "name": "a"}, ["keep", {"token": None}]]
+    assert result["secret"] is None
     assert payload["OpenAI_API_Key"] == "sk-1"
+    assert redact_secrets({b"token": "abc"})["b'token'"] == REDACTED
+
+
+def test_redact_secrets_rejects_a_single_string_key_set():
+    with pytest.raises(TypeError):
+        redact_secrets({"token": "abc"}, "token")
+    with pytest.raises(TypeError):
+        redact_secrets({"token": "abc"}, b"token")
 
 
 def test_auth_event_record_matches_ui_row():
@@ -79,6 +92,9 @@ def test_auth_event_record_matches_ui_row():
     {"type": "password_change"},
     {"outcome": "ok"},
     {"id": ""},
+    {"id": "  "},
+    {"id": 1},
+    {"at": "2026-01-01T00:00:00+00:00"},
 ])
 def test_auth_event_record_rejects_invalid_values(kwargs):
     values = {
@@ -89,18 +105,31 @@ def test_auth_event_record_rejects_invalid_values(kwargs):
         AuthEventRecord(**values)
 
 
-def test_parse_roles_defaults_to_admin_and_fails_closed_for_empty_or_header():
-    assert parse_roles(None) == {ADMIN}
-    assert parse_roles("") == frozenset()
-    assert parse_roles(" Viewer, operator ,,") == {VIEWER, OPERATOR}
+def test_session_roles_default_to_admin_and_header_fails_closed():
+    assert parse_session_roles(None) == {ADMIN}
+    assert parse_session_roles("") == frozenset()
+    assert parse_session_roles(" Viewer, operator ,,") == {VIEWER, OPERATOR}
     assert parse_roles_header(None) == frozenset()
+    assert parse_roles_header(" , ") == frozenset()
+    assert parse_roles(None, default=None) == frozenset()
+    with pytest.raises(TypeError):
+        parse_roles(None)  # 기본값은 호출자가 반드시 정한다
+    for bad in ("admin;drop", "Key_admin", "관리자"):
+        with pytest.raises(ValueError):
+            parse_roles_header(bad)
     with pytest.raises(ValueError):
-        parse_roles("admin;drop")
-    with pytest.raises(ValueError):
-        parse_roles("cpo", allowed=[VIEWER, OPERATOR, ADMIN])
+        parse_session_roles("cpo", allowed=[VIEWER, OPERATOR, ADMIN])
     assert roles_env_name("KOR_TRAVEL_WEATHER_") == "KOR_TRAVEL_WEATHER_ADMIN_SESSION_ROLES"
     with pytest.raises(ValueError):
         roles_env_name("weather")
+
+
+def test_header_names_follow_openapi_m8_1():
+    assert roles_header_name("KTG") == "X-KTG-Roles"
+    assert actor_header_name("Kor-Travel-Map") == "X-Kor-Travel-Map-Actor"
+    for bad in ("", "Admin Roles", "-KTG", "KT_G"):
+        with pytest.raises(ValueError):
+            roles_header_name(bad)
 
 
 def test_role_hierarchy_and_app_specific_roles():
@@ -113,6 +142,12 @@ def test_role_hierarchy_and_app_specific_roles():
     assert has_role({"destructive_admin"}, "destructive_admin", implies=implies)
     assert not has_role({ADMIN}, "destructive_admin", implies=implies)
     assert expand_roles({"source_file_viewer"}, implies=implies) == {"source_file_viewer", VIEWER}
+    with pytest.raises(ValueError):
+        has_role({VIEWER}, ADMIN, implies={VIEWER: ADMIN})  # 기준 역할 재매핑 금지
+    with pytest.raises(ValueError):
+        has_role({"x"}, VIEWER, implies={"x": "Admin"})
+    with pytest.raises(ValueError):
+        has_role({ADMIN}, "Admin")
 
 
 def test_role_labels_order_and_extra_labels():
