@@ -42,6 +42,13 @@ describe("RefreshButton", () => {
     expect(button).toHaveAttribute("data-busy", "true");
     expect(button).toHaveAttribute("data-size", "icon-sm");
   });
+
+  it("진행 중이 아니면 스피너 slot을 쓰지 않는다", () => {
+    render(<RefreshButton onClick={() => undefined} iconOnly />);
+    const button = screen.getByRole("button");
+    expect(button.querySelector('[data-slot="button-spinner"]')).toBeNull();
+    expect(button.querySelector('[data-slot="refresh-button-icon"]')).not.toBeNull();
+  });
 });
 
 it("진행 중 라벨은 흐리되 루트는 흐리지 않고, 호출부 aria-label을 지킨다", () => {
