@@ -6,7 +6,7 @@
 
 ``X-Forwarded-For``는 직접 연결한 peer가 신뢰한 proxy일 때만 읽는다. 사슬을 오른쪽(가까운
 쪽)부터 보며 신뢰한 proxy가 아닌 첫 주소를 client로 본다 — 왼쪽 끝 값은 client가 마음대로
-적을 수 있다.
+적을 수 있다. 해석할 수 없는 값을 만나면 ``""``를 돌려 fail-closed로 판정하게 한다.
 """
 
 from __future__ import annotations
@@ -67,7 +67,10 @@ def is_internal_ip(ip: IPAddress) -> bool:
 def client_ip_from_forwarded(
     peer_host: str, x_forwarded_for: str | None, trusted_proxies: Sequence[IPNetwork],
 ) -> str:
-    """peer가 신뢰한 proxy면 ``X-Forwarded-For`` 사슬에서 client를 고른다."""
+    """peer가 신뢰한 proxy면 ``X-Forwarded-For`` 사슬에서 client를 고른다.
+
+    사슬에 해석할 수 없는 값이 신뢰 proxy들 바로 왼쪽에 있으면 ``""``(판정 불가)다.
+    """
     peer = parse_ip(peer_host)
     if peer is None or not in_networks(peer, trusted_proxies):
         return peer_host
@@ -78,8 +81,9 @@ def client_ip_from_forwarded(
     for raw in reversed(chain):
         ip = parse_ip(raw)
         if ip is None:
-            # 해석할 수 없는 값부터 왼쪽은 믿을 수 없다. 마지막 신뢰 주소를 client로 둔다.
-            break
+            # 해석할 수 없는 값을 만나면 client를 정할 수 없다. 빈 값을 돌려 판정 쪽에서 거절하게
+            # 한다(신뢰 proxy 자신을 돌려주면 사설 IP라 내부 허용으로 새 나간다).
+            return ""
         if not in_networks(ip, trusted_proxies):
             return str(ip)
     return str(peer)

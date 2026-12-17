@@ -54,6 +54,15 @@ def test_security_headers_setdefault_csp_bypass_and_hsts() -> None:
     assert "strict-transport-security" in forced.headers
 
 
+def test_security_headers_when_app_omits_headers_key() -> None:
+    async def bare(scope, receive, send) -> None:
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    response = TestClient(SecurityHeadersMiddleware(bare)).get("/x")
+    assert response.status_code == 200 and response.headers["x-frame-options"] == "DENY"
+
+
 def test_apply_security_headers_for_error_handler() -> None:
     response = JSONResponse({}, status_code=500)
     apply_security_headers(response, path="/v1/x", secure_transport=False)
@@ -71,7 +80,7 @@ TRUSTED = parse_networks(["10.0.0.0/8"])
         ("10.0.0.2", None, "10.0.0.2"),
         ("10.0.0.2", "6.6.6.6, 1.2.3.4", "1.2.3.4"),
         ("10.0.0.2", "1.2.3.4, 10.0.0.5", "1.2.3.4"),
-        ("10.0.0.2", "6.6.6.6, garbage, 10.0.0.5", "10.0.0.2"),
+        ("10.0.0.2", "6.6.6.6, garbage, 10.0.0.5", ""),
     ],
 )
 def test_client_ip_from_forwarded(peer: str, xff: str | None, expected: str) -> None:

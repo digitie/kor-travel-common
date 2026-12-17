@@ -11,7 +11,8 @@
   :class:`PostgresRateLimitBackend`(운영, ``INSERT ... ON CONFLICT`` 한 문장).
   PostgreSQL 쪽은 이 transaction에만 ``synchronous_commit = off``를 건다 — 1분 창의 개수라 crash
   직전 몇백 ms의 증가를 잃어도 한도가 조금 느슨해질 뿐이고, 요청마다 WAL flush를 기다리지 않는다.
-- 저장소 장애: ``fail_open=True``(기본)면 통과시키고, False면 503을 낸다. 저장소 I/O만 이 경계
+- 저장소 장애·상한(``store_timeout_seconds``) 초과: ``fail_open``(필수 인자, 기본값 없음 — 인증
+  경로는 보통 False)이 True면 통과시키고, False면 503을 낸다. 저장소 I/O만 이 경계
   안에 두고 앱 handler 오류를 한도 오류로 바꾸지 않는다(이미 실행한 mutation을 다시 실행하지 않게).
 
 어떤 요청이 어떤 규칙·식별자로 세어지는지(경로별 정책, 로그인 경로의 e-mail 식별, 운영자
@@ -111,8 +112,7 @@ class RateLimitBackend(Protocol):
 class MemoryRateLimitBackend:
     """프로세스 안 저장소. 만료 bucket은 hit 때 지운다."""
 
-    def __init__(self, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
-        self._clock = clock
+    def __init__(self) -> None:
         self._lock = asyncio.Lock()
         self._counts: dict[tuple[str, datetime], tuple[int, datetime]] = {}
 
@@ -123,9 +123,9 @@ class MemoryRateLimitBackend:
         self, *, bucket_hash: str, limit_name: str, window_start: datetime, expires_at: datetime,
     ) -> int:
         del limit_name
-        now = self._clock()
         async with self._lock:
-            for key in [k for k, (_, exp) in self._counts.items() if exp < now]:
+            # 만료는 요청 창 시각으로 판단한다(미들웨어 시계와 같은 기준, 별도 시계 없음).
+            for key in [k for k, (_, exp) in self._counts.items() if exp <= window_start]:
                 del self._counts[key]
             key = (bucket_hash, window_start)
             count = self._counts.get(key, (0, expires_at))[0] + 1
@@ -231,7 +231,8 @@ class RateLimitMiddleware:
         resolve: Resolve,
         backend: RateLimitBackend,
         secret: str | bytes,
-        fail_open: bool = True,
+        fail_open: bool,
+        store_timeout_seconds: float = 1.0,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         render_limited: RenderLimited | None = None,
         render_unavailable: Callable[[Request], Response] | None = None,
@@ -243,6 +244,9 @@ class RateLimitMiddleware:
         self.backend = backend
         self.secret = secret
         self.fail_open = fail_open
+        if not store_timeout_seconds > 0:
+            raise ValueError("store_timeout_seconds는 양수여야 합니다.")
+        self.store_timeout_seconds = store_timeout_seconds
         self.clock = clock
         self.render_limited = render_limited
         self.render_unavailable = render_unavailable
@@ -266,11 +270,13 @@ class RateLimitMiddleware:
         window = fixed_window(now, hit.rule.window_seconds)
         limit = hit.rule.limit if hit.limit is None else hit.limit
         try:
-            count = await self.backend.hit(
-                bucket_hash=bucket_hash(self.secret, hit.rule.name, hit.identity),
-                limit_name=hit.rule.name, window_start=window.start, expires_at=window.expires_at,
-            )
-        except (SQLAlchemyError, OSError) as exc:
+            async with asyncio.timeout(self.store_timeout_seconds):
+                count = await self.backend.hit(
+                    bucket_hash=bucket_hash(self.secret, hit.rule.name, hit.identity),
+                    limit_name=hit.rule.name, window_start=window.start,
+                    expires_at=window.expires_at,
+                )
+        except (SQLAlchemyError, OSError) as exc:  # TimeoutError(저장소 상한 초과)도 OSError다
             logger.warning(
                 "rate_limit.store_unavailable error_type=%s limit_name=%s",
                 type(exc).__name__, hit.rule.name,

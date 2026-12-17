@@ -10,7 +10,9 @@ scope마다 ``asyncio.Semaphore`` 하나다. 요청 하나가 여러 scope(예: 
 ``Retry-After``)을 낸다.
 
 자리는 응답 본문을 다 보낼 때까지 쥔다(``BaseHTTPMiddleware``처럼 ``call_next`` 반환 시점에
-놓으면 stream 본문 전송 중에는 자리가 비어 보인다). 어떤 경로가 어떤 scope를 쓰는지는 앱이
+놓으면 stream 본문 전송 중에는 자리가 비어 보인다). Starlette ``BackgroundTasks``는 본문 전송
+뒤 같은 호출 안에서 돌므로 그 시간도 자리에 포함된다 — 긴 후처리는 background에 두지 않는다.
+어떤 경로가 어떤 scope를 쓰는지는 앱이
 ``scopes_for``로 정한다 — 변경 감지 polling 같은 경로를 공유 예산에서 빼는 결정도 앱 몫이다.
 
 프로세스 안 상한이다. worker가 여럿이면 실효 상한은 worker 수 × limit이다. 여러 worker·노드가
@@ -20,6 +22,7 @@ scope마다 ``asyncio.Semaphore`` 하나다. 요청 하나가 여러 scope(예: 
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from time import perf_counter
@@ -29,6 +32,8 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .problems import problem_response
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "AdmissionController",
@@ -56,6 +61,9 @@ class AdmissionEvent:
     method: str
     path: str
     wait_seconds: float = 0.0
+    #: ``route_for``가 준 route template. 지표 라벨에는 ``path``(실제 경로, 무한 cardinality)
+    #: 대신 이 값을 쓴다. ``route_for``가 없으면 None.
+    route: str | None = None
 
 
 class AdmissionController:
@@ -121,7 +129,8 @@ class AdmissionMiddleware:
     - ``scopes_for``는 ASGI scope를 받는다(라우팅 전이라 ``scope["route"]``는 아직 없다).
       controller에 없는 scope 이름은 무시한다.
     - ``render``: 앱 고유 봉투가 필요할 때 ``(scope, 거절된 scope 이름) -> Response``.
-    - ``on_event``: 지표·로그 콜백. 예외는 삼키지 않는다(관측 결함은 시험에서 드러나야 한다).
+    - ``on_event``: 지표·로그 콜백. 예외는 종류만 WARNING으로 남기고 삼킨다(자리를 먼저 돌려준다).
+    - ``route_for``: 라우팅 전 scope에서 route template을 구한다(지표 라벨용, 라우터를 직접 match).
     """
 
     def __init__(
@@ -137,6 +146,7 @@ class AdmissionMiddleware:
         detail: str = "동시 요청이 많아 지금 처리할 수 없습니다. 잠시 후 다시 요청하세요.",
         render: RenderRejected | None = None,
         on_event: OnAdmissionEvent | None = None,
+        route_for: Callable[[Scope], str] | None = None,
     ) -> None:
         if timeout_seconds < 0:
             raise ValueError("timeout_seconds는 0 이상이어야 합니다.")
@@ -150,10 +160,15 @@ class AdmissionMiddleware:
         self.detail = detail
         self.render = render
         self.on_event = on_event
+        self.route_for = route_for
 
     def _emit(self, event: AdmissionEvent) -> None:
-        if self.on_event is not None:
+        if self.on_event is None:
+            return
+        try:
             self.on_event(event)
+        except Exception as exc:  # noqa: BLE001 - 관측 결함이 입장·응답을 바꾸지 않는다.
+            logger.warning("admission 관측 콜백 실패 type=%s", type(exc).__name__)
 
     def _rejected(self, scope: Scope, name: str) -> Response:
         if self.render is not None:
@@ -174,6 +189,7 @@ class AdmissionMiddleware:
             await self.app(scope, receive, send)
             return
         method, path = str(scope.get("method", "")), str(scope.get("path", ""))
+        route = self.route_for(scope) if self.route_for is not None else None
         acquired: list[str] = []
         deadline = perf_counter() + self.timeout_seconds
         try:
@@ -182,14 +198,17 @@ class AdmissionMiddleware:
                 ok = await self.controller.acquire(name, timeout=deadline - started)
                 waited = perf_counter() - started
                 if not ok:
-                    self._emit(AdmissionEvent(name, "rejected", method, path, waited))
+                    self._emit(AdmissionEvent(name, "rejected", method, path, waited, route))
                     await self._rejected(scope, name)(scope, receive, send)
                     return
                 acquired.append(name)
-                self._emit(AdmissionEvent(name, "accepted", method, path, waited))
+                self._emit(AdmissionEvent(name, "accepted", method, path, waited, route))
             await self.app(scope, receive, send)
         finally:
-            while acquired:
-                name = acquired.pop()
+            # 자리를 모두 돌려준 뒤에 관측한다. 콜백이 무엇을 하든 자리는 새지 않는다.
+            released = list(reversed(acquired))
+            acquired.clear()
+            for name in released:
                 self.controller.release(name)
-                self._emit(AdmissionEvent(name, "finished", method, path))
+            for name in released:
+                self._emit(AdmissionEvent(name, "finished", method, path, route=route))

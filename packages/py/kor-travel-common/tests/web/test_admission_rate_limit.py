@@ -125,6 +125,32 @@ def test_admission_middleware_rejects_when_saturated_and_releases_after_body() -
     asyncio.run(scenario())
 
 
+def test_admission_callback_failure_does_not_leak_slots() -> None:
+    async def scenario() -> None:
+        controller = AdmissionController({"geocode": 2, "address": 2})
+
+        def broken(event: AdmissionEvent) -> None:
+            raise RuntimeError("metrics")
+
+        app = FastAPI()
+        app.add_middleware(
+            AdmissionMiddleware, controller=controller, scopes_for=lambda s: ("geocode", "address"),
+            timeout_seconds=0.05, on_event=broken, route_for=lambda s: "/geo",
+        )
+
+        @app.get("/geo")
+        async def geo() -> dict:
+            return {}
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            codes = [(await client.get("/geo")).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 200]
+        assert all(s.in_use == 0 for s in controller.snapshots())
+
+    asyncio.run(scenario())
+
+
 def test_admission_releases_earlier_scope_when_later_rejected() -> None:
     async def scenario() -> None:
         controller = AdmissionController({"geocode": 2, "address": 1})
@@ -159,7 +185,7 @@ def test_fixed_window_and_hash() -> None:
 
 def test_memory_backend_counts_and_expires() -> None:
     clock = [datetime(2026, 12, 17, tzinfo=UTC)]
-    backend = MemoryRateLimitBackend(clock=lambda: clock[0])
+    backend = MemoryRateLimitBackend()
 
     async def hit(start: datetime) -> int:
         return await backend.hit(
@@ -170,14 +196,13 @@ def test_memory_backend_counts_and_expires() -> None:
     async def scenario() -> None:
         start = clock[0]
         assert [await hit(start) for _ in range(3)] == [1, 2, 3]
-        clock[0] = start + timedelta(seconds=200)
         assert await hit(start + timedelta(seconds=180)) == 1
         assert len(backend._counts) == 1
 
     asyncio.run(scenario())
 
 
-def _rate_app(backend, *, fail_open: bool = True) -> FastAPI:
+def _rate_app(backend, *, fail_open: bool = True, store_timeout: float = 1.0) -> FastAPI:
     app = FastAPI()
     rule = RateLimitRule("search", limit=2, window_seconds=60)
 
@@ -189,6 +214,7 @@ def _rate_app(backend, *, fail_open: bool = True) -> FastAPI:
 
     app.add_middleware(
         RateLimitMiddleware, resolve=resolve, backend=backend, secret="k", fail_open=fail_open,
+        store_timeout_seconds=store_timeout,
     )
 
     @app.get("/search")
@@ -220,6 +246,24 @@ def test_rate_limit_middleware_limits_and_overrides() -> None:
 class _BrokenBackend:
     async def hit(self, **_: object) -> int:
         raise OperationalError("INSERT", {}, Exception("down"))
+
+
+class _SlowBackend:
+    async def hit(self, **_: object) -> int:
+        await asyncio.sleep(5)
+        return 1
+
+
+def test_rate_limit_slow_store_is_treated_as_unavailable() -> None:
+    closed = TestClient(_rate_app(_SlowBackend(), fail_open=False, store_timeout=0.05))
+    assert closed.get("/search").status_code == 503
+
+
+def test_rate_limit_fail_open_is_required() -> None:
+    with pytest.raises(TypeError):
+        RateLimitMiddleware(  # type: ignore[call-arg]
+            FastAPI(), resolve=lambda r: None, backend=MemoryRateLimitBackend(), secret="k",
+        )
 
 
 def test_rate_limit_store_failure_fail_open_and_closed() -> None:
