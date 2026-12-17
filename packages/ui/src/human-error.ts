@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-docker-manager@917126a6adb019257562a85b41c2a00d0be30e06 frontend/src/lib/errors.ts (GPL-3.0-or-later)
-// Derived-From: HumanError, humanizeError, STATUS_MESSAGES
 // Modified: 2026-12-17 — 앱 오류 코드 사전과 예외 읽기를 주입받고 일반 상태 문구만 공용으로 둔다.
 
 /**
@@ -80,7 +79,8 @@ function prefix(action: string, detail?: string): string {
 /**
  * 어떤 예외든 사람이 읽을 형태로 바꾸는 함수를 만든다. 만들어진 함수는 던지지 않는다.
  *
- * 우선순위는 **코드 사전 → 서버 메시지 → 상태 코드 문구**다. 서버가 정확히 쓴 안내를 상태 코드의
+ * 우선순위는 **코드 사전 → 서버 메시지 → 상태 코드 문구**다. 서버 메시지를 쓸 때 안내는 상태 코드 문구에서
+ * 빌리되, 401·403은 서버 문장과 어긋날 수 있어 `fallbackHint`를 쓴다. 서버가 정확히 쓴 안내를 상태 코드의
  * 일반 문구가 덮으면 운영자가 엉뚱한 조치를 하게 된다.
  */
 export function createErrorHumanizer({
@@ -106,7 +106,9 @@ export function createErrorHumanizer({
     const byStatus = typeof facts.status === "number" ? own(statuses, facts.status) : undefined;
     const serverMessage = typeof facts.serverMessage === "string" ? facts.serverMessage.trim() : "";
     if (serverMessage) {
-      return { title: prefix(action, serverMessage), hint: byStatus?.hint ?? fallbackHint, raw, requestId };
+      // 401·403의 상태 안내("세션이 만료됐습니다" 등)는 비밀번호 불일치 같은 서버 문장과 어긋날 수 있다.
+      const hint = facts.status === 401 || facts.status === 403 ? fallbackHint : byStatus?.hint ?? fallbackHint;
+      return { title: prefix(action, serverMessage), hint, raw, requestId };
     }
     if (byStatus) return { title: prefix(action, byStatus.title), hint: byStatus.hint, raw, requestId };
     return { title: prefix(action), hint: fallbackHint, raw, requestId };

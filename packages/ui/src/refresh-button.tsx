@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/admin/shared/RefreshButton.tsx
-// Modified: 2026-12-17 — 진행 중에도 포커스를 유지하도록 disabled 대신 aria-disabled를 쓰고 공용 Button에 연결했다.
+// Modified: 2026-12-17 — 공용 Button의 loading 계약(포커스 유지·누름 차단)으로 진행 상태를 그리고 움직이지 않는 표시를 더했다.
 "use client";
 
 import { RefreshCwIcon } from "lucide-react";
@@ -10,27 +10,30 @@ import type * as React from "react";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
 
-export type RefreshButtonProps = Omit<React.ComponentProps<"button">, "children" | "onClick" | "type"> & {
+export type RefreshButtonProps = Omit<React.ComponentProps<"button">, "children" | "onClick" | "type" | "role"> & {
   onClick: () => void;
-  /** 다시 읽는 중이면 참. 누름을 무시하고 아이콘을 돌린다(움직임 줄이기 설정에서는 멈춘다). */
+  /** 다시 읽는 중이면 참. Button `loading`과 같이 포커스를 유지한 채 누름을 막는다. */
   busy?: boolean;
-  /** 아이콘만 보인다. 이때 `label`이 접근성 이름이 된다. */
+  /** 아이콘만 보인다. 이때 `label`이 접근성 이름이 된다(호출부 `aria-label`이 우선). */
   iconOnly?: boolean;
   label?: string;
+  /** 기본 `sm`(아이콘만이면 `icon-sm`). Geo 원본 기본값과 같다. */
   size?: "default" | "sm";
 };
 
 /**
- * 새로고침 버튼 표준. 진행 중에는 `aria-busy`·`aria-disabled`로 알리고 누름을 무시한다.
- * `disabled`를 쓰면 키보드 포커스가 사라지므로 쓰지 않는다.
+ * 새로고침 버튼 표준. 루트 `data-slot`은 `refresh-button`이다(공용 Button의 `button`을 대신한다).
+ * 진행 중에는 아이콘이 돌고(UX-G9.3: 상태를 알리는 스피너는 움직임 줄이기에서도 유지) 라벨은
+ * 흐려진다(UX-G9.2: 루트가 아니라 라벨 래퍼만). `data-busy`도 둔다.
  */
 export function RefreshButton({
   onClick,
   busy = false,
   iconOnly = false,
   label = "새로고침",
-  size = "default",
+  size = "sm",
   className,
+  "aria-label": ariaLabel,
   ...props
 }: RefreshButtonProps) {
   const iconSize = size === "sm" ? "icon-sm" : "icon";
@@ -40,20 +43,19 @@ export function RefreshButton({
       type="button"
       variant="outline"
       size={iconOnly ? iconSize : size}
-      aria-label={iconOnly ? label : undefined}
-      title={iconOnly ? label : props.title}
-      aria-busy={busy || undefined}
-      aria-disabled={busy || undefined}
+      loading={busy}
+      aria-label={ariaLabel ?? (iconOnly ? label : undefined)}
+      title={iconOnly ? (props.title ?? label) : props.title}
       data-slot="refresh-button"
       data-busy={busy || undefined}
-      onClick={() => {
-        if (!busy) onClick();
-      }}
+      onClick={() => onClick()}
       className={cn(busy && "cursor-progress", className)}
     >
       <RefreshCwIcon aria-hidden="true" data-icon={iconOnly ? undefined : "inline-start"}
-        className={cn(busy && "animate-spin motion-reduce:animate-none")} />
-      {iconOnly ? null : label}
+        className={cn(busy && "animate-spin")} />
+      {iconOnly ? null : (
+        <span data-slot="refresh-button-label" className={cn(busy && "opacity-55")}>{label}</span>
+      )}
     </Button>
   );
 }

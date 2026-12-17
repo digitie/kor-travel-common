@@ -31,9 +31,15 @@ describe("humanizeError 우선순위", () => {
   });
 
   it("서버 메시지가 상태 코드 문구보다 앞서고 안내는 상태 코드에서 빌린다", () => {
+    const result = humanize(apiError(409, { detail: "이미 실행 중입니다." }), "실행");
+    expect(result.title).toBe("실행 실패 — 이미 실행 중입니다.");
+    expect(result.hint).toBe("다른 작업이 진행 중일 수 있습니다. 아래 원문을 확인하세요.");
+  });
+
+  it("401·403은 서버 문장과 어긋나지 않도록 일반 안내를 쓴다", () => {
     const result = humanize(apiError(401, { detail: "현재 비밀번호가 일치하지 않습니다." }), "비밀번호 변경");
     expect(result.title).toBe("비밀번호 변경 실패 — 현재 비밀번호가 일치하지 않습니다.");
-    expect(result.hint).toBe("세션이 만료됐습니다. 다시 로그인하세요.");
+    expect(result.hint).toBe("아래 원문을 확인하세요.");
   });
 
   it("RFC 7807 detail과 최상위 code를 읽는다", () => {

@@ -11,6 +11,7 @@ describe("admin-format", () => {
     expect(formatCount(null)).toBe(NULL_GLYPH);
     expect(formatCount(Number.NaN)).toBe(NULL_GLYPH);
     expect(formatCount(12, { loading: true })).toBe(NULL_GLYPH);
+    expect(formatCount(Number.POSITIVE_INFINITY)).toBe(NULL_GLYPH);
     expect(formatCount(0)).toBe("0");
     expect(formatCount(1234567)).toBe("1,234,567");
   });
@@ -19,6 +20,9 @@ describe("admin-format", () => {
     const iso = formatDateTime("2026-01-01T00:00:00Z", { timeZone: "Asia/Seoul" });
     expect(formatDateTime(1_767_225_600, { timeZone: "Asia/Seoul" })).toBe(iso);
     expect(iso).toContain("9:00:00");
+    expect(formatDateTime("2026-01-01T00:00:00Z")).toBe(iso);
+    expect(formatDateTime(1_767_225_600_000)).toBe(NULL_GLYPH);
+    expect(formatDateTime(1_767_225_600, { timeZone: "Mars/Olympus" })).toBe(NULL_GLYPH);
     expect(formatDateTime("not a date")).toBe(NULL_GLYPH);
     expect(formatDateTime(undefined)).toBe(NULL_GLYPH);
   });

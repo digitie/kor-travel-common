@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/lib/metrics.ts
-// Derived-From: 같은 커밋의 kor-travel-geo-ui/app/api/metrics/route.ts, app/api/metrics/web-vitals/route.ts
+// Derived-From: kor-travel-geo-ui/app/api/metrics/route.ts, kor-travel-geo-ui/app/api/metrics/web-vitals/route.ts (같은 커밋)
 // Modified: 2026-12-17 — 지표 접두어와 Web Vitals 경로 허용 목록을 주입받고, 시계열 수 상한과 표준 Request/Response 처리기를 더했다.
 
 /**
@@ -25,6 +25,10 @@ export const WEB_VITAL_BUCKETS: readonly number[] = [
 ];
 export const WEB_VITAL_NAMES: ReadonlySet<string> = new Set(["CLS", "FCP", "FID", "INP", "LCP", "TTFB"]);
 export const WEB_VITAL_RATINGS: ReadonlySet<string> = new Set(["good", "needs-improvement", "poor"]);
+/** 지표별 받아들이는 상한. CLS는 단위 없는 점수, 나머지는 밀리초다. 넘으면 조작·고장 값으로 보고 버린다. */
+export const WEB_VITAL_MAX_VALUE: Readonly<Record<string, number>> = Object.freeze({
+  CLS: 100, FCP: 600_000, FID: 600_000, INP: 600_000, LCP: 600_000, TTFB: 600_000, other: 600_000,
+});
 const METRIC_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 const DEFAULT_MAX_SERIES = 2000;
 const MAX_BEACON_BYTES = 4096;
@@ -159,12 +163,14 @@ export function renderPrometheusText(metrics: readonly { render(): string[] }[])
 
 function normalizeSegment(segment: string): string {
   if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(segment)) return ":id";
+  // ULID(Crockford base32 26자)도 요청마다 달라진다.
+  if (/^[0-9A-HJKMNP-TV-Z]{26}$/i.test(segment)) return ":id";
   if (/^\d+$/.test(segment)) return ":id";
   if (segment.length > 32 && /^[A-Za-z0-9_-]+$/.test(segment)) return ":id";
   return segment;
 }
 
-/** 경로의 UUID·숫자·긴 토큰 조각을 `:id`로 바꾼다. 쿼리와 조각은 버린다. 빈 경로는 `/root`. */
+/** 경로의 UUID·ULID·숫자·긴 토큰 조각을 `:id`로 바꾼다. 쿼리와 조각은 버린다. 빈 경로는 `/root`. */
 export function normalizeMetricRoute(path: string): string {
   const pathname = path.split(/[?#]/, 1)[0] ?? "";
   const parts = pathname.split("/").filter(Boolean);
@@ -204,6 +210,11 @@ export type AdminUiMetricsOptions = {
   maxSeries?: number;
   /** 서비스 이름 등 앱 이름표. Web Vitals 도움말에만 쓴다. */
   appLabel?: string;
+  /**
+   * BFF upstream 경로 라벨. 기본은 {@link normalizeMetricRoute}. 정규화가 못 줄이는 앱 고유 ID
+   * 꼴(예: `/v1/ops/timeline/<키>`)은 여기서 접어야 시계열이 늘지 않는다.
+   */
+  backendRoute?: (path: string) => string;
 };
 
 async function readBoundedJson(request: Request, maxBytes: number): Promise<unknown> {
@@ -239,7 +250,9 @@ async function readBoundedJson(request: Request, maxBytes: number): Promise<unkn
  * export const POST = (request: Request) => uiMetrics.handleWebVitalBeacon(request);
  * ```
  */
-export function createAdminUiMetrics({ prefix, webVitalRoute, maxSeries, appLabel = "admin UI" }: AdminUiMetricsOptions) {
+export function createAdminUiMetrics({
+  prefix, webVitalRoute, maxSeries, appLabel = "admin UI", backendRoute = normalizeMetricRoute,
+}: AdminUiMetricsOptions) {
   const requestLabels = ["method", "route", "status_code"];
   const uiRequests = new CounterMetric({
     name: `${prefix}_http_requests_total`,
@@ -267,6 +280,16 @@ export function createAdminUiMetrics({ prefix, webVitalRoute, maxSeries, appLabe
     labelNames: ["name", "route", "rating"], buckets: WEB_VITAL_BUCKETS, maxSeries,
   });
   const all = [uiRequests, uiRequestDuration, proxyUpstreamDuration, webVitalsTotal, webVitals];
+  const droppedName = `${prefix}_metrics_series_dropped_total`;
+  assertName(droppedName, METRIC_NAME_RE, "지표");
+  // 상한 때문에 버린 관측 수. 경로 정규화가 새는지 경보로 잡는다. 지표가 아니라 집계만 내보낸다.
+  const seriesDropped = {
+    render: () => [
+      `# HELP ${droppedName} Observations dropped because a metric reached its series limit.`,
+      `# TYPE ${droppedName} counter`,
+      ...all.map((metric) => `${droppedName}${renderLabels({ metric: metric.name })} ${metric.dropped}`),
+    ],
+  };
 
   function recordRequest(input: { method: string; route: string; statusCode: number; elapsedSeconds: number }) {
     const labels = {
@@ -279,15 +302,23 @@ export function createAdminUiMetrics({ prefix, webVitalRoute, maxSeries, appLabe
   }
 
   function recordProxyUpstream(input: { method: string; backendRoute: string; statusCode: number; elapsedSeconds: number }) {
+    let route: string;
+    try {
+      route = backendRoute(input.backendRoute);
+    } catch {
+      route = "/other";
+    }
     proxyUpstreamDuration.observe({
       method: normalizeMetricMethod(input.method),
-      backend_route: normalizeMetricRoute(input.backendRoute),
+      backend_route: route,
       status_code: String(input.statusCode),
     }, input.elapsedSeconds);
   }
 
   function recordWebVital(sample: WebVitalSample): boolean {
-    if (!Number.isFinite(sample.value) || sample.value < 0) return false;
+    const name = WEB_VITAL_NAMES.has(sample.name) ? sample.name : "other";
+    const max = WEB_VITAL_MAX_VALUE[name] ?? WEB_VITAL_MAX_VALUE.other ?? 600_000;
+    if (!Number.isFinite(sample.value) || sample.value < 0 || sample.value > max) return false;
     let route: string | null;
     try {
       route = webVitalRoute(normalizeMetricRoute(sample.route));
@@ -295,16 +326,18 @@ export function createAdminUiMetrics({ prefix, webVitalRoute, maxSeries, appLabe
       route = null;
     }
     const labels = {
-      name: WEB_VITAL_NAMES.has(sample.name) ? sample.name : "other",
+      name,
       route: route ?? "/other",
       rating: WEB_VITAL_RATINGS.has(sample.rating) ? sample.rating : "unknown",
     };
+    // 히스토그램이 받아들인 표본만 센다. 상한에 걸려도 두 지표의 시계열이 어긋나지 않는다.
+    if (!webVitals.observe(labels, sample.value)) return false;
     webVitalsTotal.inc(labels);
-    return webVitals.observe(labels, sample.value);
+    return true;
   }
 
   function render(): string {
-    return renderPrometheusText(all);
+    return renderPrometheusText([...all, seriesDropped]);
   }
 
   /** 자기 요청도 계측하는 GET 처리기. 접근 제한(세션·내부망)은 앱 middleware가 맡는다. */

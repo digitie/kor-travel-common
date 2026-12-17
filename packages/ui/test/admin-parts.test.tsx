@@ -15,6 +15,7 @@ describe("RefreshButton", () => {
     const onClick = vi.fn();
     render(<RefreshButton onClick={onClick} />);
     const button = screen.getByRole("button", { name: "새로고침" });
+    expect(button).toHaveAttribute("data-size", "sm");
     expect(button).toHaveAttribute("data-slot", "refresh-button");
     expect(button).toHaveAttribute("type", "button");
     await userEvent.click(button);
@@ -32,8 +33,19 @@ describe("RefreshButton", () => {
     await userEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
     expect(button).toHaveFocus();
-    expect(button.querySelector("svg")).toHaveClass("motion-reduce:animate-none");
+    // 움직임 줄이기에서도 상태를 알리는 스피너는 유지하고(UX-G9.3) 루트가 아니라 라벨만 흐린다(UX-G9.2).
+    expect(button.querySelector("svg")).toHaveClass("animate-spin");
+    expect(button.querySelector("svg")).not.toHaveClass("motion-reduce:animate-none");
+    expect(button).toHaveAttribute("data-busy", "true");
+    expect(button).toHaveAttribute("data-size", "icon-sm");
   });
+});
+
+it("진행 중 라벨은 흐리되 루트는 흐리지 않고, 호출부 aria-label을 지킨다", () => {
+  render(<RefreshButton onClick={() => undefined} busy aria-label="지도 새로고침" />);
+  const button = screen.getByRole("button", { name: "지도 새로고침" });
+  expect(button.querySelector('[data-slot="refresh-button-label"]')).toHaveClass("opacity-55");
+  expect(button.className).not.toMatch(/(^|\s)opacity-/);
 });
 
 describe("WizardSteps", () => {
@@ -44,7 +56,9 @@ describe("WizardSteps", () => {
     expect(items.map((item) => item.getAttribute("data-state"))).toEqual(["complete", "current", "upcoming", "upcoming"]);
     expect(items[1]).toHaveAttribute("aria-current", "step");
     expect(items[0]).not.toHaveAttribute("aria-current");
-    expect(items[1]).toHaveTextContent("2단계 현재 단계: 검증");
+    expect(list).toHaveAttribute("role", "list");
+    expect(items[1]).toHaveTextContent(/^2검증$/);
+    expect(items[0]).toHaveTextContent("(완료)");
   });
 });
 
@@ -86,6 +100,14 @@ describe("TypedConfirmField", () => {
     expect(input).not.toHaveAttribute("aria-invalid");
     expect(document.getElementById(described[1]!)).toHaveTextContent("확인 문구가 일치합니다.");
     expect(input).toHaveAttribute("autocomplete", "off");
+  });
+
+  it("입력 속성과 ref를 넘긴다", () => {
+    const ref = { current: null as HTMLInputElement | null };
+    render(<TypedConfirmField phrase="x" label="확인" value="" onChange={() => undefined}
+      data-testid="confirm" ref={ref} inputProps={{ name: "confirm", "data-testid": "confirm-input" } as never} />);
+    expect(screen.getByTestId("confirm")).toHaveAttribute("data-slot", "typed-confirm-field");
+    expect(ref.current).toBe(screen.getByTestId("confirm-input"));
   });
 
   it("공백이나 빈 문구를 보정하지 않는다", () => {

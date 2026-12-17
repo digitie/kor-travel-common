@@ -7,14 +7,12 @@
 import { CheckCircle2Icon } from "lucide-react";
 import type * as React from "react";
 
+import { typedConfirmMatches } from "./confirm-phrase.js";
 import { Input } from "./input.js";
 import { describedBy, useFieldIds } from "./shared-fields.js";
 import { cn } from "./utils.js";
 
-/** 입력이 확인 문구와 정확히 같은가. 공백·대소문자를 보정하지 않는다(서버 계약과 같은 비교). */
-export function typedConfirmMatches(value: string, phrase: string): boolean {
-  return phrase.length > 0 && value === phrase;
-}
+export { typedConfirmMatches };
 
 export type TypedConfirmFieldProps = {
   /** 요구하는 정확한 확인 문구(서버 계약 값 그대로). */
@@ -31,6 +29,11 @@ export type TypedConfirmFieldProps = {
   className?: string;
   disabled?: boolean;
   messages?: { instruction?: string; matched?: string; mismatched?: string };
+  /** 입력 요소에 그대로 넘길 속성(`data-testid`, `name` 등). 값·이름·설명 연결은 이 부품이 정한다. */
+  inputProps?: Omit<React.ComponentProps<"input">, "id" | "value" | "onChange" | "aria-label" | "aria-describedby" | "aria-invalid" | "disabled">;
+  /** 루트 시험 식별자. */
+  "data-testid"?: string;
+  ref?: React.Ref<HTMLInputElement>;
 };
 
 /**
@@ -40,7 +43,7 @@ export type TypedConfirmFieldProps = {
  */
 export function TypedConfirmField({
   phrase, value, onChange, label, heading = "확인 문구", description, role, id, className, disabled,
-  messages = {},
+  messages = {}, inputProps, "data-testid": testId, ref,
 }: TypedConfirmFieldProps) {
   const { fieldId, hintId } = useFieldIds(id);
   const statusId = `${fieldId}-status`;
@@ -51,7 +54,7 @@ export function TypedConfirmField({
     mismatched = "확인 문구가 일치해야 합니다.",
   } = messages;
   return (
-    <div data-slot="typed-confirm-field" data-matched={matches || undefined} role={role}
+    <div data-slot="typed-confirm-field" data-testid={testId} data-matched={matches || undefined} role={role}
       className={cn("grid gap-1.5 rounded-kt-panel border border-kt-border bg-kt-surface-subtle p-3", className)}>
       <p data-slot="typed-confirm-field-heading" className="m-0 text-kt-sm font-semibold text-kt-text-primary">{heading}</p>
       {description ? <p className="m-0 text-kt-xs text-kt-text-secondary">{description}</p> : null}
@@ -59,14 +62,16 @@ export function TypedConfirmField({
         {instruction} <code data-slot="typed-confirm-field-phrase" className="rounded-kt-control bg-kt-surface-card px-1 font-mono select-all">{phrase}</code>
       </p>
       <Input
-        id={fieldId}
-        aria-label={label}
-        aria-describedby={describedBy(hintId, statusId)}
-        aria-invalid={value.length > 0 && !matches ? true : undefined}
         autoComplete="off"
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
+        {...inputProps}
+        ref={ref}
+        id={fieldId}
+        aria-label={label}
+        aria-describedby={describedBy(hintId, statusId)}
+        aria-invalid={value.length > 0 && !matches ? true : undefined}
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}

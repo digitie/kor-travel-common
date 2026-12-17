@@ -9,7 +9,7 @@ import { withOccurrenceKeys } from "./admin-lists.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import { cn } from "./utils.js";
 
-export type IssueListProps = Omit<React.ComponentProps<"div">, "children" | "title"> & {
+export type IssueListProps = Omit<React.ComponentProps<"div">, "children" | "title" | "role"> & {
   /** `error`는 진행을 막는 항목(차단), `warn`은 확인 후 진행할 수 있는 항목이다. */
   tone: "error" | "warn";
   title: React.ReactNode;

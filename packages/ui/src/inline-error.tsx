@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-docker-manager@917126a6adb019257562a85b41c2a00d0be30e06 frontend/src/components/InlineError.tsx (GPL-3.0-or-later)
-// Derived-From: InlineError
 // Modified: 2026-12-17 — 공용 Alert와 접힘 영역(details)으로 그리고 문구·제목 단계를 주입받는다.
 import type * as React from "react";
 
@@ -39,7 +38,7 @@ export function InlineError({
         ) : null}
         {error.raw ? (
           <details data-slot="inline-error-raw" className="mt-1">
-            <summary className="inline-flex min-h-6 cursor-pointer items-center rounded-kt-control px-1 text-xs font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus">
+            <summary className="inline-flex min-h-kt-control-sm cursor-pointer items-center rounded-kt-control px-1 text-kt-xs font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus">
               {detailsLabel}
             </summary>
             <pre className="mt-1 max-h-48 overflow-auto rounded-kt-control border border-kt-border bg-kt-surface-subtle p-2 font-mono text-kt-2xs break-all whitespace-pre-wrap text-kt-text-primary">

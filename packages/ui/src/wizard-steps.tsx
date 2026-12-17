@@ -16,12 +16,13 @@ export type WizardStepsProps = Omit<React.ComponentProps<"ol">, "children"> & {
 
 type StepState = "complete" | "current" | "upcoming";
 
-const stateText: Record<StepState, string> = { complete: "완료", current: "현재 단계", upcoming: "남은 단계" };
-
-/** 여러 단계 작업의 진행 표시. 현재 단계에 `aria-current="step"`을 둔다. */
+/**
+ * 여러 단계 작업의 진행 표시. 현재 단계는 `aria-current="step"`으로, 완료 단계는 숨김 문구 "(완료)"로
+ * 알린다. `list-none`에서 목록 의미를 잃는 브라우저(Safari)를 위해 `role="list"`를 명시한다.
+ */
 export function WizardSteps({ steps, current, ariaLabel = "진행 단계", className, ...props }: WizardStepsProps) {
   return (
-    <ol aria-label={ariaLabel} {...props} data-slot="wizard-steps"
+    <ol role="list" aria-label={ariaLabel} {...props} data-slot="wizard-steps"
       className={cn("m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-2 p-0 text-kt-sm", className)}>
       {steps.map((step, index) => {
         const state: StepState = index < current ? "complete" : index === current ? "current" : "upcoming";
@@ -42,8 +43,8 @@ export function WizardSteps({ steps, current, ariaLabel = "진행 단계", class
               )}>
               {state === "complete" ? "✓" : index + 1}
             </span>
-            <span className="sr-only">{`${index + 1}단계 ${stateText[state]}: `}</span>
             <span>{step}</span>
+            {state === "complete" ? <span className="sr-only"> (완료)</span> : null}
           </li>
         );
       })}
