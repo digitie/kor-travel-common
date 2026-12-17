@@ -46,7 +46,8 @@ docs/architecture/shared-admin-settings.md, docs/standards/admin-console.md
 - [x] 브랜드 rail 대비(글자 ≥4.5, 포커스 ≥3)를 대상 hue에서 계산했다([계산 기록](../evidence/t223/rail-contrast.md)). 앱별 실제 브랜드 값과 브라우저 실측은 `NOT_RUN(소비자 e2e)`이다.
 - [x] `buildAdminMenu`가 AC-1 순서와 표준 시스템 이름을 만든다.
 - [x] Python 역할 위계·fail-closed 헤더·환경 변수 이름, 비밀 힌트·가림·감사 기록 형태를 시험한다.
-- [ ] tarball 설치·Next 스모크(webpack·Turbopack), CI green, 2인 리뷰 PASS, 병합, 발행 자산 대조.
+- [x] tarball 설치·Next 스모크(webpack·Turbopack), CI green, 2인 리뷰 PASS, 병합(#248, `ddee2322418d5e71678e5dc9947d2cf1d15fc7d3`), 제작본 대조([제작 기록](../evidence/releases/ops-console-ui-1.5.0-catalog.md)).
+- [ ] 공개 태그·Release 자산 대조와 소비자 채택(외부 선행: Weather #392, Map #1684, Geo #704, Concierge #345, PinVi #916, Docker Manager #727, Transport).
 
 ## 검증 명령
 

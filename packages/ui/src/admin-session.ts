@@ -315,14 +315,15 @@ export function createHttpRevocationStore(options: HttpRevocationStoreOptions): 
   };
 }
 
-export type SessionSecretSource = string | undefined | (() => string | undefined | Promise<string | undefined>);
+/** HMAC 비밀 공급원: 문자열 또는 요청마다 다시 읽는 함수. */
+export type SessionSecretSource = AdminSessionOptions["secret"];
 
 export type AdminSessionOptions = {
   /** 앱별 audience. 다른 앱의 쿠키를 거절한다(예: `kor-travel-map-admin`). */
   audience: string;
   cookieName: string;
   /** HMAC 비밀. 함수면 요청마다 다시 읽는다(비밀 회전, nonce 결합 등). */
-  secret: SessionSecretSource;
+  secret: string | undefined | (() => string | undefined | Promise<string | undefined>);
   ttlSeconds?: number;
   /** payload `v`. 비밀 체계를 바꿀 때 올려 이전 쿠키를 모두 거절한다. 기본 1. */
   version?: number;

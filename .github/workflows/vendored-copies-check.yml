@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+name: common vendored copies check
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: "호출 저장소에서 보일 job 이름"
+        required: true
+        type: string
+      common-ref:
+        description: "검사기에 사용할 불변 commit SHA 또는 semver release tag"
+        required: true
+        type: string
+      common-repository:
+        description: "common source 저장소(owner/name; fork selftest 지원)"
+        required: false
+        default: digitie/kor-travel-common
+        type: string
+      manifest:
+        description: "호출 저장소 루트 기준 사본 매니페스트"
+        required: false
+        default: kor-travel-common.vendored.json
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: common-vendored-${{ github.repository }}-${{ github.ref }}-${{ inputs.name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ inputs.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 호출 저장소 checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: common checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.common-repository }}
+          ref: ${{ inputs.common-ref }}
+          path: .kor-travel-common
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Python 설치
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: immutable ref와 고정 커밋 확인
+        env:
+          COMMON_REF: ${{ inputs.common-ref }}
+          COMMON_REPOSITORY: ${{ inputs.common-repository }}
+          MANIFEST: ${{ inputs.manifest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$COMMON_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$COMMON_REF" =~ ^[0-9a-f]{40}$ || "$COMMON_REF" =~ ^(ci-)?v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          pinned="$(python -B -X utf8 .kor-travel-common/tools/check_vendored_copies.py \
+            --root "$GITHUB_WORKSPACE" --manifest "$MANIFEST" --print-commit)"
+          [[ "$pinned" =~ ^[0-9a-f]{40}$ ]]
+          git -C .kor-travel-common fetch --quiet --no-tags --depth=1 origin "$pinned"
+          # 고정 커밋은 common main에 머지된 것이어야 한다(리뷰되지 않은 PR head·브랜치 커밋 거절).
+          git -C .kor-travel-common fetch --quiet --no-tags --unshallow --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
+
+      - name: 사본과 고정 common 원본 대조
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+        run: python -B -X utf8 .kor-travel-common/tools/check_vendored_copies.py --root "$GITHUB_WORKSPACE" --manifest "$MANIFEST" --common-root .kor-travel-common --common-branch refs/remotes/origin/main

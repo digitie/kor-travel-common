@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# workflows-selftest의 alembic-check 입력.
+version = 1
+alembic_root = "tests/fixtures/alembic"
+versions = ["tests/fixtures/alembic/versions"]
+single_head = true
+scan = ["tests/fixtures/alembic/scan.py"]

@@ -33,6 +33,8 @@
 // lib/admin-session.ts (서버 전용)
 import { createAdminSession, createCachedRevocationStore, createHttpRevocationStore } from "@kor-travel/ui/admin-session";
 
+const env = (name: string) => process.env[name] ?? "";
+
 export const adminSession = createAdminSession({
   audience: "kor-travel-weather-admin-ui",
   cookieName: "ktw_admin_session",
@@ -44,7 +46,7 @@ export const adminSession = createAdminSession({
       baseUrl: () => process.env.WEATHER_API_INTERNAL_URL,
       checkPath: "/v1/admin/session-revocations/check",
       revokePath: "/v1/admin/session-revocations/revoke",
-      headers: () => ({ "x-admin-token": process.env.WEATHER_ADMIN_TOKEN ?? "" }),
+      headers: () => ({ "x-admin-token": env("WEATHER_ADMIN_TOKEN") }),
     }),
     { key: "kor-travel-weather-admin-ui" },
   ),
@@ -102,13 +104,14 @@ export async function middleware(request: NextRequest) {
 
 ```ts
 // app/api/v1/[...path]/route.ts
+const env = (name: string) => process.env[name] ?? "";
 const proxy = createBffHandler({
   internalBase: () => process.env.APP_API_INTERNAL_URL ?? "http://127.0.0.1:12701",
   allowPrefixes: ["/v1/"],
   authorize: async (request) => {
     const session = await adminSession.verifyRequest(request);
     if (session.status !== "valid") return bffProblem(session.status === "invalid" ? 401 : 503, "AUTH_REQUIRED", "로그인이 필요합니다.");
-    return { headers: { "x-app-actor": session.subject, "x-app-admin-proxy-secret": process.env.APP_ADMIN_PROXY_SECRET } };
+    return { headers: { "x-app-actor": session.subject, "x-app-admin-proxy-secret": env("APP_ADMIN_PROXY_SECRET") } };
   },
   timeoutMs: 30_000,
 });

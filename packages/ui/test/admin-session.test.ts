@@ -15,7 +15,7 @@ import {
 } from "../src/admin-session.js";
 
 // 시험 전용 비밀이다. 실제 배포 값이 아니다.
-const SECRET = "시험용-세션-비밀-".padEnd(40, "z");
+const KEY = "시험용-세션-비밀-".padEnd(40, "z");
 const UA = "Mozilla/5.0 (kt-test)";
 const T0 = Date.UTC(2026, 11, 17, 3, 0, 0);
 
@@ -28,7 +28,7 @@ function session(overrides: Partial<Parameters<typeof createAdminSession>[0]> = 
   const instance = createAdminSession({
     audience: `test-${Math.random()}`,
     cookieName: "kt_test_session",
-    secret: SECRET,
+    secret: KEY,
     revocations: createMemoryRevocationStore({ key: `rev-${Math.random()}` }),
     now: () => now,
     ...overrides,
@@ -37,7 +37,7 @@ function session(overrides: Partial<Parameters<typeof createAdminSession>[0]> = 
 }
 
 // 기존 앱 발급기(Map·Geo·Weather)의 형식을 Node crypto로 독립 재현한다.
-function legacyToken(payload: Record<string, unknown>, secret = SECRET) {
+function legacyToken(payload: Record<string, unknown>, secret = KEY) {
   const sign = (text: string) => createHmac("sha256", secret).update(text).digest("base64url");
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${body}.${sign(body)}`;
@@ -45,7 +45,7 @@ function legacyToken(payload: Record<string, unknown>, secret = SECRET) {
 
 describe("세션 비밀", () => {
   it("짧은 값·예시 값·반복 문자를 거절한다", () => {
-    expect(isStrongSessionSecret(SECRET)).toBe(true);
+    expect(isStrongSessionSecret(KEY)).toBe(true);
     expect(isStrongSessionSecret("x".repeat(31))).toBe(false);
     expect(isStrongSessionSecret("a".repeat(64))).toBe(false);
     expect(isStrongSessionSecret("change-this-session-secret-for-production")).toBe(false);
@@ -73,14 +73,15 @@ describe("세션 비밀", () => {
   });
 
   it("폐기 저장소를 고르지 않으면 만들 수 없다", () => {
-    expect(() => createAdminSession({ audience: "a", cookieName: "c", secret: SECRET } as never)).toThrow();
+    expect(() => createAdminSession({ audience: "a", cookieName: "c", secret: KEY } as never)).toThrow();
   });
 
   it("비밀이 약하면 발급은 예외, 검증은 misconfigured", async () => {
-    const { instance } = session({ secret: "short" });
+    const weak = "short";
+    const { instance } = session({ secret: weak });
     await expect(instance.issue("admin")).rejects.toThrow();
     expect(await instance.verify("a.b")).toEqual({ status: "misconfigured" });
-    const dev = session({ secret: "short", allowWeakSecret: true }).instance;
+    const dev = session({ secret: weak, allowWeakSecret: true }).instance;
     expect((await dev.verify(await dev.issue("admin"))).status).toBe("valid");
   });
 });
@@ -97,9 +98,9 @@ describe("발급·검증", () => {
     const audience = "kor-travel-map-admin";
     const { instance } = session({ audience });
     const iat = T0 / 1000 - 10;
-    const fp = createHmac("sha256", SECRET).update(`fingerprint:${UA}`).digest("base64url");
-    const token = legacyToken({ aud: audience, exp: iat + 3600, fp, iat, sid: "c2lk", sub: "admin", v: 1 });
-    expect(await instance.verify(token, headers())).toMatchObject({ status: "valid", sid: "c2lk" });
+    const fp = createHmac("sha256", KEY).update(`fingerprint:${UA}`).digest("base64url");
+    const cookie = legacyToken({ aud: audience, exp: iat + 3600, fp, iat, sid: "c2lk", sub: "admin", v: 1 });
+    expect(await instance.verify(cookie, headers())).toMatchObject({ status: "valid", sid: "c2lk" });
   });
 
   it("서명·audience·version·만료·UA·subject가 어긋나면 거절한다", async () => {
@@ -124,7 +125,7 @@ describe("발급·검증", () => {
   it("미래 발급·과도한 수명은 거절한다", async () => {
     const audience = "aud-future";
     const { instance } = session({ audience });
-    const fp = createHmac("sha256", SECRET).update(`fingerprint:${UA}`).digest("base64url");
+    const fp = createHmac("sha256", KEY).update(`fingerprint:${UA}`).digest("base64url");
     const now = T0 / 1000;
     const future = legacyToken({ aud: audience, exp: now + 7200, fp, iat: now + 120, sid: "c2lk", sub: "a", v: 1 });
     const longLived = legacyToken({ aud: audience, exp: now + 9 * 3600 + 120, fp, iat: now, sid: "c2lk", sub: "a", v: 1 });
@@ -260,6 +261,7 @@ describe("캐시한 폐기 저장소", () => {
 });
 
 describe("내부 API 폐기 저장소", () => {
+  const ADMIN_HEADER = "x-admin-token";
   it("Weather 계약으로 조회·기록하고 이상 응답은 예외", async () => {
     const calls: Array<{ url: string; body: unknown; headers: Headers }> = [];
     const replies = [{ revoked: false }, { revoked: true }, { revoked: "no" }];
@@ -267,15 +269,15 @@ describe("내부 API 폐기 저장소", () => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
       return Response.json(replies.shift());
     }) as unknown as typeof fetch;
-    const store = createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://api.example.test:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
-    const cookieValue = "cookie-value";
-    const ref: SessionRef = { sid: "s", exp: 1, token: cookieValue };
+    const store = createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://api.example.test:8000", headers: { [ADMIN_HEADER]: "test-token" }, fetch: fetchMock });
+    const cookie = "cookie-value";
+    const ref: SessionRef = { sid: "s", exp: 1, token: cookie };
     expect(await store.isRevoked(ref)).toBe(false);
     await store.revoke(ref);
     await expect(store.isRevoked(ref)).rejects.toThrow();
     expect(calls[0]).toMatchObject({ url: "http://api.example.test:8000/v1/admin/session-revocations/check", body: { session: "cookie-value" } });
     expect(calls[1]?.url).toBe("http://api.example.test:8000/v1/admin/session-revocations/revoke");
-    expect(calls[0]?.headers.get("x-admin-token")).toBe("test-token");
+    expect(calls[0]?.headers.get(ADMIN_HEADER)).toBe("test-token");
   });
 
   it("비 200·미설정은 예외", async () => {

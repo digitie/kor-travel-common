@@ -200,6 +200,27 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 
 앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험(PostgreSQL 18만 지원)은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.
 
+## provider 실패 판정·재시도·회로
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `provider_errors` | core(httpx 선택) | `ProviderErrorPolicy.classify(exc)` → `TRANSIENT`·`QUOTA`·`SCHEMA_DRIFT`·`DETERMINISTIC`, `retry_after(exc)`, DB용 `pg_verdict(exc)` |
+| `retrying` | core | `call_with_retries`·`acall_with_retries` — 예외·결과 재시도, `Retry-After` 상한, 취소 |
+| `circuit` | core | `TransportCircuit` — 연속 실패로 열림, half-open 시험 하나, 세대가 다른 늦은 결과 무시 |
+| `dagster_retry.fail_fast_on_terminal` | `dagster` | 한도 소진·형식 변경을 재시도 없는 `Failure`로 |
+
+provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.extend(...)`로 주입한다.
+[이관 기준](../../../docs/evidence/ops-followup/provider-errors.md)을 따른다.
+## advisory lock·입장 제한·프로세스 감시
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `pg_advisory` | `ops`(SQLAlchemy asyncio) | `advisory_lock`·`try_advisory_lock`(session), `xact_advisory_lock`, `exclusive(engine, key)` → `LockBusy`, 키 `advisory_lock_key`·`namespaced_lock_key`·`mutex_key` |
+| `outbound_rate` | core(`PgRateLimiter`는 SQLAlchemy asyncio) | 키별 RPM·TPM·RPD 입장 허가 — `rate_state_ddl(table)`, `PgRateLimiter.acquire(key, tokens=...)` |
+| `process_guard` | core(Linux) | `python -m kortravelcommon.process_guard <read_fd> <slot_fds> <memory_mb> <timeout> -- <cmd>` |
+
+[이관 기준](../../../docs/evidence/ops-followup/lock-rate-guard.md)을 따른다.
+
 ## 작은 프리미티브
 
 | 모듈 | extra | 내용 |

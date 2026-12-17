@@ -73,7 +73,7 @@ jobs:
           PYTHON
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
-          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; import kortravelcommon.circuit, kortravelcommon.provider_errors, kortravelcommon.retrying, kortravelcommon.outbound_rate, kortravelcommon.process_guard; assert "dagster" not in sys.modules and "grpc" not in sys.modules and "httpx" not in sys.modules and "sqlalchemy" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys, kortravelcommon.web; assert "fastapi" not in sys.modules and "sqlalchemy" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon.ops import redaction, signature, ticket, cursor, actions; assert redaction.redact_text("https://h.test/?token=a") == "https://h.test/?token=[REDACTED]" and "fastapi" not in sys.modules and "pydantic" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon import secure_state_file, cron_period, hash_chain, pii_masking; assert cron_period.cron_period("@hourly").min_gap_seconds == 3600 and pii_masking.mask_ip("203.0.113.7") == "203.0.113.0" and not {"yaml", "sqlalchemy", "dagster", "fastapi", "pydantic"} & set(sys.modules)'

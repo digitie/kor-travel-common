@@ -7,6 +7,8 @@
   `CallLogTransport`/`AsyncCallLogTransport`로 감싼다(두 경로의 기록 모양은 같다).
 - `kortravelcommon.http.bounded_request`는 hook 금지를 유지하고 `sink=` 인자로 같은 기록을
   낸다(소유자 결정 Q7 A안). hook이 달린 client는 `bounded_request`가 거절한다.
+- `target`은 문자열 하나이거나 요청을 받아 이름을 돌려주는 함수다. 한 client로 여러 원천을
+  부르는 앱은 `host_target({"googleapis.com": "youtube", ...})`처럼 요청 host로 정한다.
 - `QueueCallSink`: 프로세스별 메모리 큐(상한 1024·batch 100·0.25초 flush·일시 오류 1회
   재시도). 넘치거나 DB가 실패하면 버리고 `dropped`로 센다 — 업무 호출을 느리게 하거나 실패시키지
   않는다. 재시도·circuit·timeout 정책은 넣지 않는다(ADR-020 #11).
@@ -25,7 +27,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
@@ -47,6 +49,7 @@ __all__ = [
     "QueueCallSink",
     "bind_call_context",
     "build_call_record",
+    "host_target",
     "instrument",
     "record_call",
     "record_error_count",
@@ -56,6 +59,59 @@ __all__ = [
 ]
 
 logger = logging.getLogger("kortravelcommon.ops.calllog")
+
+#: 기록 하나의 대상 이름 — 고정 문자열이거나 요청(`httpx.Request`)에서 정하는 함수.
+CallTarget = str | Callable[[Any], str]
+_MAX_TARGET = 200
+
+
+def _target_of(target: CallTarget, request: Any) -> str:
+    """대상 이름. 함수가 실패하거나 빈 값을 주면 `unknown`(기록을 버리지 않는다)."""
+    if isinstance(target, str):
+        return target
+    try:
+        name = target(request)
+    except Exception:
+        return "unknown"
+    return name[:_MAX_TARGET] if isinstance(name, str) and name else "unknown"
+
+
+def _ascii_host(host: str) -> str:
+    """httpx가 보이는 꼴(소문자·IDNA punycode)로 맞춘다."""
+    host = host.strip().strip(".").lower()
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
+def host_target(
+    hosts: Mapping[str, str], *, fallback: Callable[[str], str] | None = None
+) -> Callable[[Any], str]:
+    """요청 host로 대상 이름을 정하는 함수(`target=`에 준다).
+
+    `hosts`는 `host 또는 상위 도메인 → 이름`이다. host가 그 값과 같거나 `.값`으로 끝나면 그 이름을
+    쓰고, 겹치면 더 긴(구체적인) 도메인이 이긴다. 맞는 것이 없으면 `fallback(host)`, 없으면 host
+    자체(소문자, 200자)다. host가 없으면 `unknown`. 경로·query·키는 이름에 들어가지 않는다.
+    호출 host가 무한히 많은 앱(CDN·bucket별 presigned host)은 `fallback=lambda host: "other"`처럼
+    묶어 대상 이름 수를 제한한다. 한글 도메인 키는 IDNA(punycode)로 맞춘다.
+    """
+    rules = sorted(
+        ((_ascii_host(key), name) for key, name in hosts.items() if key.strip(". ")),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+
+    def resolve(request: Any) -> str:
+        host = (getattr(getattr(request, "url", None), "host", "") or "").lower().rstrip(".")
+        if not host:
+            return "unknown"
+        for suffix, name in rules:
+            if host == suffix or host.endswith("." + suffix):
+                return name
+        return fallback(host) if fallback is not None else host[:_MAX_TARGET]
+
+    return resolve
 
 class CallSink(Protocol):
     def submit(self, record: dict[str, Any]) -> None:
@@ -291,7 +347,7 @@ def _wrap_stream(response: Any, emit: Callable[..., None], *, is_async: bool) ->
 def instrument(
     client: Any,
     *,
-    target: str,
+    target: CallTarget,
     sink: CallSink,
     operation_of: Callable[[Any], str | None] | None = None,
 ) -> Any:
@@ -312,8 +368,8 @@ def instrument(
         try:
             request = response.request
             started = request.extensions.get("kt_call_started", time.time())
-            base = {"target": target, "method": request.method, "url": request.url,
-                    "started": started}
+            base = {"target": _target_of(target, request), "method": request.method,
+                    "url": request.url, "started": started}
         except Exception:
             _count_error(sink)
             return
@@ -349,7 +405,7 @@ class _TransportMixin:
         self,
         inner: Any,
         *,
-        target: str,
+        target: CallTarget,
         sink: CallSink,
         operation_of: Callable[[Any], str | None] | None = None,
     ) -> None:
@@ -363,8 +419,8 @@ class _TransportMixin:
     ) -> None:
         """응답이 있으면 본문이 끝날 때, 없으면(예외·취소) 지금 기록한다."""
         try:
-            base = {"target": self._target, "method": request.method, "url": request.url,
-                    "started": started}
+            base = {"target": _target_of(self._target, request), "method": request.method,
+                    "url": request.url, "started": started}
         except Exception:
             _count_error(self._sink)
             return

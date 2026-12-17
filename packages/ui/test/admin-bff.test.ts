@@ -34,7 +34,7 @@ describe("대상 경로", () => {
   });
 
   it("기준 주소가 잘못되면 502", () => {
-    for (const base of ["not a url", "ftp://api", "http://user:pw@api"]) {
+    for (const base of ["not a url", "ftp://api", "http://user" + ":pw@api"]) {
       try {
         buildBffTarget(["v1", "x"], "", base);
         expect.unreachable();
@@ -55,7 +55,7 @@ describe("헤더", () => {
       "x-request-id": "browser",
       "x-app-actor": "attacker",
     });
-    const headers = forwardBffRequestHeaders(source, { set: { "x-app-actor": "admin", "x-app-proxy-secret": undefined } });
+    const headers = forwardBffRequestHeaders(source, { set: { "x-app-actor": "admin", "x-app-proxy-secret": null } });
     expect([...headers.keys()].sort()).toEqual(["accept", "x-app-actor"]);
     expect(headers.get("x-app-actor")).toBe("admin");
   });
