@@ -1165,7 +1165,9 @@ def drop_previous(tools: PgTools, target: SwapTarget, run_id: str, *, confirm: s
     record = load_run(target, run_id)
     previous = record.get("previous") or {}
     _confirm(confirm, f"DROP {previous.get('name')}")
-    if record.get("state") not in ("done", "rolled_back") or previous.get("oid") is None:
+    kept = record.get("state") == "failed" and record.get("resolution") == "kept_restored"
+    if (record.get("state") not in ("done", "rolled_back") and not kept) or previous.get(
+            "oid") is None:
         raise BackupError("RUN_STATE", "완료된 실행의 이전 DB만 지울 수 있습니다")
     app = _app(new_run_id())
     with _locks(tools, target, None, app, role_key=False):
@@ -1293,6 +1295,7 @@ def gc_databases(tools: PgTools, target: SwapTarget, policy: RetentionPolicy, *,
     current = now or datetime.now(UTC)
     report = []
     app = _app(new_run_id())
+    alive = _process_alive(target)
     for record in list_runs(target):
         state = record.get("state")
         finished = record.get("finished_at") or record.get("started_at")
@@ -1307,8 +1310,8 @@ def gc_databases(tools: PgTools, target: SwapTarget, policy: RetentionPolicy, *,
         staging = record.get("staging") or {}
         previous = record.get("previous") or {}
         if record.get("kind") == "drill":
-            if staging.get("oid") is not None and (
-                    state != "running" or age >= policy.stale_partial_after):
+            stale = state == "running" and age >= policy.stale_partial_after and not alive
+            if staging.get("oid") is not None and (state != "running" or stale):
                 candidates.append(("drill", staging))
         elif record.get("kind") == "restore_swap":
             if (state in ("failed", "rolled_back") and staging.get("oid") is not None
