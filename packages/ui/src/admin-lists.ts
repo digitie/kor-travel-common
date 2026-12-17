@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-map@900b70131894a23ef8d425243ab6aba0aeb2bc10 packages/kor-travel-map-admin/frontend/src/lib/occurrence-key.ts (GPL-3.0-or-later)
-// Derived-From: kor-travel-map@900b70131894a23ef8d425243ab6aba0aeb2bc10 packages/kor-travel-map-admin/frontend/src/lib/string-list.ts; Weather·Transport의 같은 이름 사본(바이트 동일) (Transport 2a85eb67의 같은 경로와 바이트 동일)
+// Derived-From: kor-travel-map@900b70131894a23ef8d425243ab6aba0aeb2bc10 packages/kor-travel-map-admin/frontend/src/lib/string-list.ts, kor-travel-weather@b54d0535de4e216c6a418b52be3f19bfeff9f8a5 packages/kor-travel-weather-admin/frontend/lib/{occurrence-key,string-list}.ts, kor-travel-transport@2a85eb67fc261f49c49db245dca800849a474381 packages/kor-travel-transport-admin/frontend/lib/{occurrence-key,string-list}.ts (Map 사본, 바이트 동일)
 // Modified: 2026-12-17 — 두 파일을 한 진입점으로 합치고 정렬 로캘을 ko-KR로 고정했다.
 
 export interface KeyedOccurrence<T> {

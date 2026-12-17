@@ -1,6 +1,6 @@
 # 관리 화면 부품·오류 안내·UI 지표
 
-관리자 웹에서 반복되던 오류 안내, 작은 부품, Next UI 지표와 표시 포맷을 `@kor-travel/ui` 하위 경로로 제공한다(2026-12-17). 앱 도메인 사전(오류 코드·상태 라벨·화면 경로)은 앱이 주입한다. 원천과 라이선스는 [PROVENANCE](../../PROVENANCE.md) PV-152~159가 정본이다.
+관리자 웹에서 반복되던 오류 안내, 작은 부품, Next UI 지표와 표시 포맷을 `@kor-travel/ui` 하위 경로로 제공한다(2026-12-17). 앱 도메인 사전(오류 코드·상태 라벨·화면 경로)은 앱이 주입한다. 원천과 라이선스는 [PROVENANCE](../../PROVENANCE.md) PV-150~159가 정본이다.
 
 ## 승격 근거
 
@@ -42,7 +42,7 @@ AGENTS.md §6-7(소비자 한 곳만으로 승격 금지)에 대해, 이번 승�
 
 ### 관리 부품
 
-- `RefreshButton`은 공용 Button의 `loading` 계약을 쓴다. 진행 중에는 `aria-busy`·`aria-disabled`로 알리고 포커스를 유지한 채 누름을 막는다. 아이콘은 움직임 줄이기에서도 계속 돈다(UX-G9.3). 라벨만 흐리게 해 정지 상태에서도 진행 중임을 보인다(UX-G9.2). 기본 크기는 Geo와 같은 `sm`(아이콘만이면 `icon-sm`)이고, 호출부 `aria-label`을 지킨다.
+- `RefreshButton`은 공용 Button의 `loading` 계약을 쓴다. 진행 중에는 `aria-busy`·`aria-disabled`로 알리고 포커스를 유지한 채 누름을 막는다. 아이콘을 `data-slot="button-spinner"`로 감싸 tokens `base.css`의 움직임 줄이기 예외를 받으므로 그 설정에서도 계속 돈다(UX-G9.3). 정지 표시로 라벨(아이콘만이면 아이콘)을 흐린다(UX-G9.2). 기본 크기는 Geo와 같은 `sm`(아이콘만이면 `icon-sm`)이고, 호출부 `aria-label`을 지킨다.
 - `IssueList`는 항목이 없으면 그리지 않는다. 같은 문구가 반복돼도 모두 그린다.
 - `TypedConfirmField`의 판정은 화면 보조다. 서버가 같은 문구를 다시 검사해야 한다(UX-G6.6). 공백·대소문자를 보정하지 않는다. `inputProps`(`data-testid`·`name`)와 `ref`를 입력 요소에 넘긴다.
 - `WizardSteps`는 완료 단계 끝에 숨김 문구 "(완료)"를 붙이고 번호 원은 `aria-hidden`이다. 따라서 `li`의 텍스트는 원본과 다르다(아래 채택 메모).

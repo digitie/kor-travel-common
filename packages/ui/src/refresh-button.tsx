@@ -23,8 +23,9 @@ export type RefreshButtonProps = Omit<React.ComponentProps<"button">, "children"
 
 /**
  * 새로고침 버튼 표준. 루트 `data-slot`은 `refresh-button`이다(공용 Button의 `button`을 대신한다).
- * 진행 중에는 아이콘이 돌고(UX-G9.3: 상태를 알리는 스피너는 움직임 줄이기에서도 유지) 라벨은
- * 흐려진다(UX-G9.2: 루트가 아니라 라벨 래퍼만). `data-busy`도 둔다.
+ * 진행 중에는 아이콘이 돈다. 아이콘을 `data-slot="button-spinner"`로 감싸 tokens `base.css`의
+ * 움직임 줄이기 예외(상태를 알리는 스피너는 유지, UX-G9.3)를 받는다. 정지 표시로 라벨(아이콘만이면
+ * 아이콘)을 흐린다(UX-G9.2: 루트가 아니라 자식만). `data-busy`도 둔다.
  */
 export function RefreshButton({
   onClick,
@@ -51,8 +52,10 @@ export function RefreshButton({
       onClick={() => onClick()}
       className={cn(busy && "cursor-progress", className)}
     >
-      <RefreshCwIcon aria-hidden="true" data-icon={iconOnly ? undefined : "inline-start"}
-        className={cn(busy && "animate-spin")} />
+      <span aria-hidden="true" data-slot="button-spinner" data-icon={iconOnly ? undefined : "inline-start"}
+        className={cn("inline-flex", busy && iconOnly && "opacity-55")}>
+        <RefreshCwIcon aria-hidden="true" className={cn(busy && "animate-spin")} />
+      </span>
       {iconOnly ? null : (
         <span data-slot="refresh-button-label" className={cn(busy && "opacity-55")}>{label}</span>
       )}

@@ -36,6 +36,9 @@ describe("RefreshButton", () => {
     // 움직임 줄이기에서도 상태를 알리는 스피너는 유지하고(UX-G9.3) 루트가 아니라 라벨만 흐린다(UX-G9.2).
     expect(button.querySelector("svg")).toHaveClass("animate-spin");
     expect(button.querySelector("svg")).not.toHaveClass("motion-reduce:animate-none");
+    // tokens base.css의 움직임 줄이기 예외 선택자([data-slot="button-spinner"] svg)를 받는다.
+    expect(button.querySelector('[data-slot="button-spinner"] svg')).toHaveClass("animate-spin");
+    expect(button.querySelector('[data-slot="button-spinner"]')).toHaveClass("opacity-55");
     expect(button).toHaveAttribute("data-busy", "true");
     expect(button).toHaveAttribute("data-size", "icon-sm");
   });
@@ -105,7 +108,7 @@ describe("TypedConfirmField", () => {
   it("입력 속성과 ref를 넘긴다", () => {
     const ref = { current: null as HTMLInputElement | null };
     render(<TypedConfirmField phrase="x" label="확인" value="" onChange={() => undefined}
-      data-testid="confirm" ref={ref} inputProps={{ name: "confirm", "data-testid": "confirm-input" } as never} />);
+      data-testid="confirm" ref={ref} inputProps={{ name: "confirm", "data-testid": "confirm-input" }} />);
     expect(screen.getByTestId("confirm")).toHaveAttribute("data-slot", "typed-confirm-field");
     expect(ref.current).toBe(screen.getByTestId("confirm-input"));
   });

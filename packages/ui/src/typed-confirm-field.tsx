@@ -30,7 +30,8 @@ export type TypedConfirmFieldProps = {
   disabled?: boolean;
   messages?: { instruction?: string; matched?: string; mismatched?: string };
   /** 입력 요소에 그대로 넘길 속성(`data-testid`, `name` 등). 값·이름·설명 연결은 이 부품이 정한다. */
-  inputProps?: Omit<React.ComponentProps<"input">, "id" | "value" | "onChange" | "aria-label" | "aria-describedby" | "aria-invalid" | "disabled">;
+  inputProps?: Omit<React.ComponentProps<"input">, "id" | "value" | "onChange" | "aria-label" | "aria-describedby" | "aria-invalid" | "disabled" | "ref">
+    & { [key: `data-${string}`]: string | undefined };
   /** 루트 시험 식별자. */
   "data-testid"?: string;
   ref?: React.Ref<HTMLInputElement>;
