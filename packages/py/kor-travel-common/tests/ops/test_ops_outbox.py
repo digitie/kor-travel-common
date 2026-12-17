@@ -178,3 +178,22 @@ async def test_sender_resolves_destination_and_skips():
                                                  permanent=True)
     assert sent == [{"chat_id": "-100", "text": "hi", "disable_web_page_preview": True,
                      "message_thread_id": 5}]
+
+
+@pytest.mark.anyio
+async def test_sender_api_base():
+    urls = []
+
+    def handler(request):
+        urls.append((request.url.host, request.url.path))
+        return httpx.Response(200, json={"ok": True})
+
+    async def resolve(message):
+        return TelegramDestination(BOT, "-1", "hi")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        sender = TelegramOutboxSender(client, resolve, api_base="http://bot-api.example.test:8081")
+        assert await sender(_claimed()) == SendOutcome()
+    assert urls == [("bot-api.example.test", f"/bot{BOT}/sendMessage")]
+    with pytest.raises(ValueError):
+        TelegramOutboxSender(httpx.AsyncClient(), resolve, api_base="https://x.test/?k=1")

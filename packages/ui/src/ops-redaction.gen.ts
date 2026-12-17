@@ -3,7 +3,7 @@
 // 생성 파일 — 직접 고치지 않는다. scripts/gen-ops-redaction.mjs가
 // packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json에서 만든다.
 
-export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean; pre_url?: boolean };
+export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean; pre_url?: boolean; post_text?: boolean };
 
 export type OpsRedactionRules = {
   schema: string;
@@ -87,7 +87,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "telegram_bot_token",
-      "pattern": "((?<![0-9])[0-9]{8,10}(?::|%3[Aa]|%253[Aa])(?=AA)|(?<![A-Za-z0-9])bot[0-9]{8,10}(?::|%3[Aa]|%253[Aa]))[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])",
+      "pattern": "((?<![0-9])[0-9]{6,12}(?::|%3[Aa]|%253[Aa])(?=AA)|(?<![A-Za-z0-9])bot[0-9]{6,12}(?::|%3[Aa]|%253[Aa]))[A-Za-z0-9_-]{30,256}(?![A-Za-z0-9_-])",
       "flags": "",
       "replace": "{1}[REDACTED]",
       "requires": [
@@ -201,7 +201,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "secret_assignment",
-      "pattern": "((?:(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key|auth[_-]?key|cert[_-]?key|access[_-]?key|app[_-]?key|crtfc[_-]?key|confm[_-]?key|subscription[_-]?key|license[_-]?key|client[_-]?key)[A-Za-z0-9_-]{0,40})\\\\?[\"']?[ \\t]*[=:][ \\t]*(?:\\\\\")?)(?!\\[REDACTED)(?:(?<=\\\\\")[^\"\\\\\\r\\n]+|\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;}\\])]+)",
+      "pattern": "((?:(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key|auth[_-]?key|cert[_-]?key|access[_-]?key|app[_-]?key|crtfc[_-]?key|confm[_-]?key|subscription[_-]?key|license[_-]?key|client[_-]?key)[A-Za-z0-9_-]{0,40})\\\\?[\"']?[ \\t]*[=:][ \\t]*(?:\\\\\"|\"|')?)(?!\\[REDACTED)(?:(?<=\\\\\")[^\"\\\\\\r\\n]+|(?<=[^\\\\]\")(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])+(?=[\"\\r\\n]|$)|(?<=')[^'\\r\\n]+(?=['\\r\\n]|$)|(?:\\\\\\\\|\\\\(?![\"'])|[^\\s\"'&,;}\\])\\\\])+)",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [
@@ -214,6 +214,37 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
         "key"
       ],
       "pre_url": true
+    },
+    {
+      "name": "bare_key_assignment",
+      "pattern": "((?<![^\\s,\\[({:\"'])(?:key|sig)[ \\t]{0,16}=[ \\t]{0,16}(?:\\\\\"|\"|')?)(?!\\[REDACTED)(?:(?<=\\\\\")[^\"\\\\\\r\\n]+|(?<=[^\\\\]\")(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])+(?=[\"\\r\\n]|$)|(?<=')[^'\\r\\n]+(?=['\\r\\n]|$)|(?:\\\\\\\\|\\\\(?![\"'])|[^\\s\"'&,;}\\])\\\\])+)",
+      "flags": "i",
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "key",
+        "sig"
+      ],
+      "pre_url": true
+    },
+    {
+      "name": "encoded_query_param",
+      "pattern": "((?:%3[Ff]|%26|%253[Ff]|%2526)(?:amp%3[Bb])?(?:[A-Za-z0-9_.~-]{0,40}(?:token|secret|passw(?:or)?d|passphrase|pwd|api[_-]?key|service[_-]?key|private[_-]?key|access[_-]?key|app[_-]?key|auth[_-]?key|cert[_-]?key|crtfc[_-]?key|confm[_-]?key|signature|credential|authorization|session|ticket)[A-Za-z0-9_.~-]{0,40}|key|sig|code)(?:%3[Dd]|%253[Dd]))(?!\\[REDACTED)[^&\\s\"'<>#\\\\]+",
+      "flags": "i",
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "%3d",
+        "%253d"
+      ]
+    },
+    {
+      "name": "query_value_tab_tail",
+      "pattern": "((?:[?&;]|\\\\u0026)[^=&\\s\"'<>#?;]{1,64}=\\[REDACTED\\])(?:\\t{1,16}[^\\s\"'<>&#]{1,4096}){1,16}(?=[&#])",
+      "flags": "",
+      "replace": "{1}",
+      "requires": [
+        "=[REDACTED]\t"
+      ],
+      "post_text": true
     }
   ],
   "pii_patterns": [
@@ -237,7 +268,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "ipv4",
-      "pattern": "(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?![0-9.])",
+      "pattern": "(?<![0-9.])(?!(?:[0-9]{1,3}\\.){3}0(?![0-9.]))(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?![0-9.])",
       "flags": "",
       "skip_infra_ipv4": true
     }

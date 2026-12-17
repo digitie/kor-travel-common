@@ -9,6 +9,7 @@
 #   find_provider_drift_error, is_transient_error, is_deterministic_error
 # Modified: 2026-12-17 — 세 앱의 판정을 한 레지스트리(`ProviderErrorPolicy`)로 합쳤다. provider 목록
 #   (모듈·클래스·결과 코드)은 앱이 주입한다. Dagster `Failure` 변환은 `dagster_retry`에 둔다.
+#   2026-12-18 — DB SQLSTATE 표를 pg_errors 정본으로 옮겼다(53300 일시, 08P01 판정 없음).
 """provider·외부 HTTP 호출 실패의 재시도 판정(표준 라이브러리만, httpx·SQLAlchemy는 있으면 쓴다).
 
 판정은 네 가지다(`Verdict`).
@@ -45,7 +46,13 @@ from datetime import UTC, datetime
 from typing import Any, Final
 
 from .backoff import retry_after_number, retry_after_seconds
-from .pg_errors import driver_sqlstate, explicit_pg_chain
+from .pg_errors import (
+    CONNECTION_LOSS_SQLSTATES,
+    NON_TRANSIENT_CONNECTION_SQLSTATES,
+    RETRYABLE_CONTENTION_SQLSTATES,
+    driver_sqlstate,
+    explicit_pg_chain,
+)
 
 try:  # httpx는 선택 의존성이다. 없으면 httpx 예외 판정을 건너뛴다.
     import httpx as _httpx
@@ -295,11 +302,11 @@ def retry_after(exc: BaseException, *, now: datetime | None = None) -> float | N
 
 #: 같은 입력이면 다시 해도 같은 결과인 SQLSTATE class: 데이터(22)·제약(23)·문법/schema(42)·미지원(0A).
 DETERMINISTIC_SQLSTATE_CLASSES: Final[frozenset[str]] = frozenset({"22", "23", "42", "0A"})
-#: 연결 장애 class.
+#: 연결 장애 class(단 `08P01` protocol_violation은 결정적 — pg_errors 정본).
 TRANSIENT_SQLSTATE_CLASSES: Final[frozenset[str]] = frozenset({"08"})
-#: 직렬화 실패·deadlock·lock 대기 초과·서버 종료·복구 중.
-TRANSIENT_SQLSTATES: Final[frozenset[str]] = frozenset(
-    {"40001", "40P01", "55P03", "57P01", "57P02", "57P03"}
+#: 직렬화 실패·deadlock·lock 대기 초과·서버 종료·복구 중·접속 수 초과(pg_errors 정본 표).
+TRANSIENT_SQLSTATES: Final[frozenset[str]] = (
+    RETRYABLE_CONTENTION_SQLSTATES | CONNECTION_LOSS_SQLSTATES
 )
 #: SQLSTATE 없이 오는 연결 단절 예외(SQLAlchemy). 모듈을 import하지 않고 이름으로 본다.
 _SQLALCHEMY_CONNECTION_ERRORS: Final[frozenset[str]] = frozenset(
@@ -315,7 +322,8 @@ _SQLSTATE_FORMAT = re.compile(r"[0-9A-Z]{5}")
 def pg_verdict(exc: BaseException, *, also_transient: Iterable[str] = ()) -> Verdict | None:
     """DB 오류의 재시도 판정. 판정할 수 없으면 None(호출자의 예산·정책에 맡긴다).
 
-    - SQLSTATE가 일시 목록(연결 08·40001·40P01·55P03·57P01~03)이면 TRANSIENT, 결정적 class
+    - SQLSTATE가 일시 목록(연결 08 — `08P01` 제외·40001·40P01·55P03·57P01~03·53300)이면
+      TRANSIENT(`08P01`은 None), 결정적 class
       (22·23·42·0A)면 DETERMINISTIC, 그 밖의 SQLSTATE는 None.
     - `also_transient`에 5자 SQLSTATE나 2자 class를 더한다. 다시 실행해도 부작용이 없는 경로
       (claim 전·유지보수)에서만 `{"57014", "53", "58"}`(statement timeout·자원 부족·시스템 I/O)를
@@ -332,12 +340,11 @@ def pg_verdict(exc: BaseException, *, also_transient: Iterable[str] = ()) -> Ver
         code = driver_sqlstate(current, pgcode=True)
         if not code or not _SQLSTATE_FORMAT.fullmatch(code):
             continue
-        if (
-            code in TRANSIENT_SQLSTATES
-            or code[:2] in TRANSIENT_SQLSTATE_CLASSES
-            or code in extra
-            or code[:2] in extra
-        ):
+        if code in extra or code[:2] in extra:
+            return Verdict.TRANSIENT
+        if code in NON_TRANSIENT_CONNECTION_SQLSTATES:
+            return None
+        if code in TRANSIENT_SQLSTATES or code[:2] in TRANSIENT_SQLSTATE_CLASSES:
             return Verdict.TRANSIENT
         if code[:2] in DETERMINISTIC_SQLSTATE_CLASSES:
             return Verdict.DETERMINISTIC

@@ -153,10 +153,29 @@ def _grpc_check(port: int) -> str | None:
         return "load error" if b"SerializableErrorInfo" in raw else None
 
 
+_ORPHAN_MESSAGE = "run worker lost: this code server container restarted after the run started"
+
+
+def _orphan_before(record: object, since: float, started: object) -> bool:
+    run = getattr(record, "dagster_run", None)
+    start = getattr(record, "start_time", None)
+    return (
+        getattr(run, "status", None) == started
+        and type(start) in (int, float)
+        and start < since
+    )
+
+
 def reap_orphan_runs(location: str, since: float) -> list[str]:
-    """이 location의 STARTED run 중 ``since`` 전에 시작한 것을 실패로 만든다. 실패시킨 run id."""
+    """이 location의 STARTED run 중 ``since`` 전에 시작한 것을 실패로 만든다. 실패시킨 run id.
+
+    닫기는 `dagster_recovery.close_orphan_run`으로 한다 — recovery sensor와 같은 run을 함께 닫지
+    않는다(run별 advisory lock + 다시 읽기, 이미 끝난 run은 건너뛴다).
+    """
     from dagster import DagsterInstance
     from dagster._core.storage.dagster_run import DagsterRunStatus, RunsFilter
+
+    from .dagster_recovery import close_orphan_run
 
     failed = []
     with DagsterInstance.get() as instance:
@@ -166,11 +185,17 @@ def reap_orphan_runs(location: str, since: float) -> list[str]:
             )
         )
         for record in records:
-            if record.start_time is not None and record.start_time < since:
-                instance.report_run_failed(
-                    record.dagster_run,
-                    "run worker lost: this code server container restarted after the run started",
-                )
+            if not _orphan_before(record, since, DagsterRunStatus.STARTED):
+                continue
+            if close_orphan_run(
+                instance,
+                record.dagster_run.run_id,
+                start_time=record.start_time,
+                still_orphan=lambda current: _orphan_before(
+                    current, since, DagsterRunStatus.STARTED
+                ),
+                message=_ORPHAN_MESSAGE,
+            ):
                 failed.append(record.dagster_run.run_id)
     return failed
 

@@ -63,3 +63,50 @@ async def test_telegram_never_passes_bot_path_to_request_hooks():
         alert = ClaimedAlert("v1:abc", "r", "job", 1)
         alerter = TelegramAlerter(client, app="concierge", bot_key="1:" + "a" * 30, chat_id="-123")
         assert await alerter.send(alert) == "TELEGRAM_CLIENT_HOOKS"
+
+
+@pytest.mark.anyio
+async def test_telegram_api_base_and_db_free_send_text(caplog):
+    bot_key = "123456789:fake_" + "b" * 30
+    seen = []
+
+    async def handler(request):
+        seen.append((request.url.host, request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        alerter = TelegramAlerter(
+            client, app="manager", bot_key=bot_key, chat_id="-9", api_base="https://relay.test/tg/"
+        )
+        with caplog.at_level(logging.INFO, logger="httpx"):
+            assert await alerter.send_text("disk full token=abc") is None
+    assert seen == [
+        ("relay.test", f"/tg/bot{bot_key}/sendMessage",
+         {"chat_id": "-9", "text": "[manager] disk full token=[REDACTED]"}),
+    ]
+    # Telegram 아닌 host여도 요청 로그의 토큰은 가린다.
+    assert bot_key not in caplog.text
+    assert "/bot[REDACTED]/sendMessage" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "base",
+    ["", " https://x.test", "ftp://x.test", "https://", "https://u" + ":p@x.test",
+     "https://x.test/?a=1", "https://x.test/#f", "relay.test"],
+)
+def test_telegram_api_base_rejects_unsafe_values(base):
+    from kortravelcommon.ops.alert_delivery import telegram_api_base
+
+    with pytest.raises(ValueError):
+        telegram_api_base(base)
+    with pytest.raises(ValueError):
+        TelegramAlerter(httpx.AsyncClient(), app="m", bot_key="", chat_id="", api_base=base)
+
+
+@pytest.mark.anyio
+async def test_send_text_validates_and_respects_disabled():
+    async with httpx.AsyncClient() as client:
+        disabled = TelegramAlerter(client, app="m", bot_key="", chat_id="")
+        assert await disabled.send_text("x") == "TELEGRAM_DISABLED"
+        with pytest.raises(ValueError):
+            await disabled.send_text("  ")

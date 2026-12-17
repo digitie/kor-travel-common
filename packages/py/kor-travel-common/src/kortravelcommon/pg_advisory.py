@@ -10,6 +10,7 @@
 #   AdvisoryLockKey.as_int, cross_process_lock
 # Modified: 2026-12-17 — 세 앱의 helper를 합쳤다. 실패·취소·해제 실패 시 연결을 폐기하는 Map
 #   connection_advisory_lock 규칙을 모든 session lock에 적용했다.
+#   2026-12-18 — 공유 잠금(`shared=True`, Geo cross_process_lock 공유 모드)을 모든 잠금에 더했다.
 """PostgreSQL advisory lock과 CLI mutex(SQLAlchemy asyncio 필요 — 예: extra `ops`).
 
 여러 프로세스(worker·CLI·Dagster run)가 같은 작업을 동시에 하지 않게 PostgreSQL advisory
@@ -31,6 +32,12 @@ lock으로 직렬화한다.
   bootstrap·migration처럼 transaction 하나로 끝나는 작업에 쓴다.
 - `exclusive(engine, key)`: 전용 AUTOCOMMIT 연결로 잡고 본문 동안 쥔다. 본문은 다른 연결을 쓴다.
   `wait=False`(기본)면 이미 누가 잡고 있을 때 `LockBusy`를 올린다(Geo `cross_process_lock`).
+
+공유 잠금: 모든 잠금 함수는 `shared=True`를 받는다(`pg_advisory_lock_shared` 계열). 공유 잠금끼리는
+함께 쥘 수 있고 같은 키의 배타 잠금과는 서로 막는다 — 읽기 여러 개는 함께 돌고 쓰기 하나는 홀로
+돌게 할 때 쓴다(Geo 원본 공유 모드). 해제도 같은 모드로 해야 하므로(`pg_advisory_unlock_shared`)
+`release_session_advisory_lock`에는 잡을 때와 같은 `shared`를 준다. 함수 이름의 `exclusive`는 "전용
+연결"이라는 뜻으로 남긴다(`exclusive(engine, key, shared=True)`가 Geo `cross_process_lock(shared=True)`).
 
 기다리는 잠금(`advisory_lock`, `wait=True`)은 서버의 `lock_timeout`을 따른다. 상한이 필요하면
 호출자가 연결에 `lock_timeout`을 건다. advisory lock은 같은 DB 안에서만 유효하다.
@@ -174,20 +181,27 @@ async def _pinned(conn: Any) -> Any:
     return conn
 
 
-async def acquire_session_advisory_lock(conn: Any, key: LockKey) -> None:
-    """`pg_advisory_lock` 한 문장(기다린다). 해제·폐기 규칙은 호출자가 맡는다."""
-    await _scalar(conn, "SELECT pg_advisory_lock(:lock_id)", _lock_id(key))
+def _fn(name: str, shared: bool) -> str:
+    """잠금 함수 SQL. `shared`면 `_shared` 계열(같은 키의 배타 잠금과 서로 막는다)."""
+    if type(shared) is not bool:
+        raise TypeError("shared는 bool이어야 합니다.")
+    return f"SELECT {name}{'_shared' if shared else ''}(:lock_id)"
 
 
-async def release_session_advisory_lock(conn: Any, key: LockKey) -> bool:
-    """`pg_advisory_unlock` 한 문장. 쥐고 있지 않았으면 False."""
-    return await _scalar(conn, "SELECT pg_advisory_unlock(:lock_id)", _lock_id(key)) is True
+async def acquire_session_advisory_lock(conn: Any, key: LockKey, *, shared: bool = False) -> None:
+    """`pg_advisory_lock`(`shared`면 `_shared`) 한 문장(기다린다). 해제·폐기 규칙은 호출자가 맡는다."""
+    await _scalar(conn, _fn("pg_advisory_lock", shared), _lock_id(key))
 
 
-async def _release_or_discard(connection: Any, lock_id: int) -> None:
+async def release_session_advisory_lock(conn: Any, key: LockKey, *, shared: bool = False) -> bool:
+    """`pg_advisory_unlock`(`shared`면 `_shared`) 한 문장. 그 모드로 쥐고 있지 않았으면 False."""
+    return await _scalar(conn, _fn("pg_advisory_unlock", shared), _lock_id(key)) is True
+
+
+async def _release_or_discard(connection: Any, lock_id: int, *, shared: bool = False) -> None:
     """본문 성공 뒤 해제. 실패·취소되면 연결을 버리고 그 예외를 올린다."""
     try:
-        released = await _scalar(connection, "SELECT pg_advisory_unlock(:lock_id)", lock_id)
+        released = await _scalar(connection, _fn("pg_advisory_unlock", shared), lock_id)
     except BaseException:
         await discard_connection(connection)
         raise
@@ -197,7 +211,7 @@ async def _release_or_discard(connection: Any, lock_id: int) -> None:
 
 @asynccontextmanager
 async def _session_lock(
-    conn: Any, lock_id: int, sql: str, *, commit_after_acquire: bool
+    conn: Any, lock_id: int, sql: str, *, commit_after_acquire: bool, shared: bool = False
 ) -> AsyncIterator[bool]:
     if commit_after_acquire and hasattr(conn, "get_bind"):
         raise TypeError("commit_after_acquire는 AsyncConnection에만 쓴다(session의 transaction 밑에서 commit하지 않게).")
@@ -227,7 +241,7 @@ async def _session_lock(
             except BaseException:
                 await discard_connection(connection)
                 raise
-        await _release_or_discard(connection, lock_id)
+        await _release_or_discard(connection, lock_id, shared=shared)
         if commit_after_acquire:
             try:
                 await connection.commit()
@@ -238,7 +252,7 @@ async def _session_lock(
 
 @asynccontextmanager
 async def advisory_lock(
-    conn: Any, key: LockKey, *, commit_after_acquire: bool = False
+    conn: Any, key: LockKey, *, commit_after_acquire: bool = False, shared: bool = False
 ) -> AsyncIterator[None]:
     """**기다리는** session-level lock(`pg_advisory_lock`).
 
@@ -249,51 +263,58 @@ async def advisory_lock(
     `commit_after_acquire=True`(AsyncConnection 전용)면 획득 SELECT의 autobegin을 곧바로 commit하고,
     본문이 열어 둔 transaction은 해제 전에 되감고, 해제 뒤 commit한다 — 본문이 같은 연결을 단계별
     transaction으로 쓰는 경우(Map `connection_advisory_lock`).
+
+    `shared=True`면 공유 잠금(`pg_advisory_lock_shared`)이고 같은 모드로 푼다.
     """
     async with _session_lock(
-        conn, _lock_id(key), "SELECT pg_advisory_lock(:lock_id)",
-        commit_after_acquire=commit_after_acquire,
+        conn, _lock_id(key), _fn("pg_advisory_lock", shared),
+        commit_after_acquire=commit_after_acquire, shared=shared,
     ):
         yield
 
 
 @asynccontextmanager
 async def try_advisory_lock(
-    conn: Any, key: LockKey, *, commit_after_acquire: bool = False
+    conn: Any, key: LockKey, *, commit_after_acquire: bool = False, shared: bool = False
 ) -> AsyncIterator[bool]:
     """**기다리지 않는** session-level lock. 잡았으면 True로 들어간다. 규칙은 `advisory_lock`과 같다."""
     async with _session_lock(
-        conn, _lock_id(key), "SELECT pg_try_advisory_lock(:lock_id)",
-        commit_after_acquire=commit_after_acquire,
+        conn, _lock_id(key), _fn("pg_try_advisory_lock", shared),
+        commit_after_acquire=commit_after_acquire, shared=shared,
     ) as held:
         yield held
 
 
-async def xact_advisory_lock(conn: Any, key: LockKey) -> None:
-    """현재 transaction이 끝날 때까지 쥐는 lock(`pg_advisory_xact_lock`). 기다린다."""
-    await _scalar(conn, "SELECT pg_advisory_xact_lock(:lock_id)", _lock_id(key))
+async def xact_advisory_lock(conn: Any, key: LockKey, *, shared: bool = False) -> None:
+    """현재 transaction이 끝날 때까지 쥐는 lock(`pg_advisory_xact_lock`, `shared`면 `_shared`). 기다린다."""
+    await _scalar(conn, _fn("pg_advisory_xact_lock", shared), _lock_id(key))
 
 
-async def try_xact_advisory_lock(conn: Any, key: LockKey) -> bool:
-    """현재 transaction 동안의 lock을 기다리지 않고 시도한다."""
-    return (
-        await _scalar(conn, "SELECT pg_try_advisory_xact_lock(:lock_id)", _lock_id(key)) is True
-    )
+async def try_xact_advisory_lock(conn: Any, key: LockKey, *, shared: bool = False) -> bool:
+    """현재 transaction 동안의 lock을 기다리지 않고 시도한다(`shared`면 공유 잠금)."""
+    return await _scalar(conn, _fn("pg_try_advisory_xact_lock", shared), _lock_id(key)) is True
 
 
 @asynccontextmanager
 async def exclusive(
-    engine: Any, key: LockKey, *, wait: bool = False, label: str | None = None
+    engine: Any,
+    key: LockKey,
+    *,
+    wait: bool = False,
+    label: str | None = None,
+    shared: bool = False,
 ) -> AsyncIterator[None]:
     """전용 AUTOCOMMIT 연결로 lock을 쥐고 본문을 실행한다.
 
     `wait=False`면 이미 잡혀 있을 때 `LockBusy`. 본문 DB 작업은 다른 연결·session으로 한다
-    (이 연결은 lock만 쥔다 — transaction이 중단돼 unlock이 거부되는 일이 없다).
+    (이 연결은 lock만 쥔다 — transaction이 중단돼 unlock이 거부되는 일이 없다). `shared=True`면
+    공유 잠금이다 — 다른 공유 잠금과는 함께 잡히고, 같은 키의 배타 잠금이 있으면 `LockBusy`
+    (`wait=True`면 기다린다).
     """
     lock_id = _lock_id(key)
+    sql = _fn("pg_advisory_lock" if wait else "pg_try_advisory_lock", shared)
     async with engine.connect() as raw:
         conn = await raw.execution_options(isolation_level="AUTOCOMMIT")
-        sql = "SELECT pg_advisory_lock(:lock_id)" if wait else "SELECT pg_try_advisory_lock(:lock_id)"
         try:
             acquired = await _scalar(conn, sql, lock_id)
         except BaseException:
@@ -306,4 +327,4 @@ async def exclusive(
             yield
         finally:
             # 이 연결은 lock만 쥔다(AUTOCOMMIT) — 본문이 실패해도 해제 문은 거부되지 않는다.
-            await _release_or_discard(conn, lock_id)
+            await _release_or_discard(conn, lock_id, shared=shared)

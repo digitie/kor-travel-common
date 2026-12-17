@@ -17,6 +17,7 @@ pytest.importorskip("sqlalchemy")
 
 from kortravelcommon.pg_advisory import (  # noqa: E402
     LockBusy,
+    _fn,
     _lock_id,
     advisory_lock_key,
     mutex_key,
@@ -69,3 +70,15 @@ def test_mutex_key_and_lock_id_validation() -> None:
         _lock_id(1.5)  # type: ignore[arg-type]
     busy = LockBusy(7, "import:x")
     assert busy.key == 7 and "import:x" in str(busy)
+
+
+def test_shared_lock_sql_and_validation() -> None:
+    assert _fn("pg_advisory_lock", False) == "SELECT pg_advisory_lock(:lock_id)"
+    assert _fn("pg_advisory_lock", True) == "SELECT pg_advisory_lock_shared(:lock_id)"
+    assert (
+        _fn("pg_try_advisory_xact_lock", True)
+        == "SELECT pg_try_advisory_xact_lock_shared(:lock_id)"
+    )
+    assert _fn("pg_advisory_unlock", True) == "SELECT pg_advisory_unlock_shared(:lock_id)"
+    with pytest.raises(TypeError):
+        _fn("pg_advisory_lock", 1)  # type: ignore[arg-type]

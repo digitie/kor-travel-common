@@ -3,6 +3,8 @@
 # Origin: kor-travel-map@d9ab353 src/kortravelmap/infra/failure_summary.py
 # Derived-From: _explicit_chain
 # Modified: 2026-12-14 — 직접 원인 조회와 명시적인 사슬 조회를 분리했다.
+#           2026-12-18 — 일시 장애 SQLSTATE 표를 이 모듈 하나에 두고
+#           web.db_errors·provider_errors가 함께 쓴다.
 """PostgreSQL 오류의 분류 정보만 driver import 없이 꺼낸다.
 
 예외 연쇄(`exc.orig` → `__cause__` → `__context__`)를 너비 우선으로 따라가며 asyncpg
@@ -13,6 +15,12 @@
 반환값은 SQLSTATE(5자 형식만)·제약 이름·primary message 세 필드뿐이다. `DETAIL`·`HINT`·쿼리·
 파라미터·`str(exc)`는 행 값이나 DSN을 담을 수 있으므로 읽지 않는다. primary message도
 서버가 만든 문장이므로 로그·경보에 넣을지는 소비자가 정한다.
+
+일시 장애 SQLSTATE 표(정본): 연결 불가(class 08 — 단 `08P01` 제외, `57P01`~`57P03`, `53300`)와
+다시 하면 풀리는 경합(`40001`·`40P01`·`55P03`), 따로 다루는 문장 상한(`57014`). 요청 경로의
+`web.db_errors.is_transient_db_error`와 작업 재시도의 `provider_errors.pg_verdict`가 이 표를
+함께 쓴다 — 두 판정의 차이는 `57014`를 기본으로 일시 장애로 볼지(요청 경로는 본다, 작업 재시도는
+부작용이 없을 때만 `also_transient`로 더한다)와 결정적 오류를 따로 가르는지뿐이다.
 """
 
 import re
@@ -23,6 +31,34 @@ from dataclasses import dataclass
 _MAX_CHAIN = 32
 _MAX_TEXT = 500
 _SQLSTATE = re.compile(r"[0-9A-Z]{5}")
+
+
+#: 서버 종료·재시작·기동 중, 접속 수 초과. class 08은 접두어로 따로 본다.
+CONNECTION_LOSS_SQLSTATES = frozenset({"57P01", "57P02", "57P03", "53300"})
+#: class 08이지만 결정적인 문제(driver·서버 protocol 불일치)라 다시 불러도 같다.
+NON_TRANSIENT_CONNECTION_SQLSTATES = frozenset({"08P01"})
+#: 다시 하면 풀릴 수 있는 경합: 직렬화 실패·deadlock·lock 대기 초과.
+RETRYABLE_CONTENTION_SQLSTATES = frozenset({"40001", "40P01", "55P03"})
+#: statement timeout. 다시 실행해도 부작용이 없는 경로에서만 일시 장애로 본다.
+STATEMENT_TIMEOUT_SQLSTATE = "57014"
+
+
+def is_connection_loss_sqlstate(code: str | None) -> bool:
+    """SQLSTATE가 연결 불가(class 08 — `08P01` 제외, `57P01`~`57P03`, `53300`)인가."""
+    if not isinstance(code, str) or not _SQLSTATE.fullmatch(code):
+        return False
+    if code in NON_TRANSIENT_CONNECTION_SQLSTATES:
+        return False
+    return code.startswith("08") or code in CONNECTION_LOSS_SQLSTATES
+
+
+def is_transient_sqlstate(code: str | None, *, statement_timeout: bool = False) -> bool:
+    """SQLSTATE가 일시 장애(연결 불가·경합, `statement_timeout`이면 `57014`도)인가."""
+    if is_connection_loss_sqlstate(code):
+        return True
+    return code in RETRYABLE_CONTENTION_SQLSTATES or (
+        statement_timeout and code == STATEMENT_TIMEOUT_SQLSTATE
+    )
 
 
 @dataclass(frozen=True)

@@ -83,7 +83,7 @@ function partition(text: string, sep: string): [string, string, string] {
   return index < 0 ? [text, "", ""] : [text.slice(0, index), sep, text.slice(index + sep.length)];
 }
 
-type CompiledPattern = { regex: RegExp; replace: string; groups: number; requires: readonly string[]; fold: boolean; skipInfra?: boolean; preUrl?: boolean };
+type CompiledPattern = { regex: RegExp; replace: string; groups: number; requires: readonly string[]; fold: boolean; skipInfra?: boolean; preUrl?: boolean; postText?: boolean };
 
 const substrings = rules.key_substrings;
 const exactKeys = new Set(rules.key_exact);
@@ -93,10 +93,13 @@ const opaqueMin = rules.query_value_min_opaque_length;
 const opaqueValue = /^[A-Za-z0-9+/=_%.-]+$/u;
 const urlRegex = compile(rules.url_pattern, "");
 const relativeUrlRegex = compile(rules.relative_url_pattern, "");
-const valuePatterns: CompiledPattern[] = rules.value_patterns.map((p) => {
+const compiledValuePatterns: CompiledPattern[] = rules.value_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
-  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i"), preUrl: p.pre_url === true };
+  return { regex, replace: p.replace ?? rules.replacement, groups: groupCount(regex), requires: p.requires ?? [], fold: p.flags.includes("i"), preUrl: p.pre_url === true, postText: p.post_text === true };
 });
+const valuePatterns = compiledValuePatterns.filter((p) => !p.postText);
+// `post_text` 패턴은 URL·조각으로 나눠 가린 뒤 합친 전체 텍스트에 한 번 더 건다(Python `_post`).
+const postPatterns = compiledValuePatterns.filter((p) => p.postText);
 const piiPatterns: CompiledPattern[] = rules.pii_patterns.map((p) => {
   const regex = compile(p.pattern, p.flags);
   return { regex, replace: rules.pii_replacement, groups: 0, requires: p.requires ?? [], fold: p.flags.includes("i"), skipInfra: p.skip_infra_ipv4 === true };
@@ -259,6 +262,14 @@ function redactQuery(url: string, opaque = true, depth = 0): string {
 
 /** 자유 텍스트: URL은 `redactUrl`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로. */
 export function redactText(input: string): string {
+  let out = redactTextParts(input);
+  for (const pattern of postPatterns) {
+    if (applies(pattern, out)) out = substitute(pattern, out);
+  }
+  return out;
+}
+
+function redactTextParts(input: string): string {
   if (!input.includes("://")) return redactSegment(input);
   let text = input;
   for (const pattern of valuePatterns) {
