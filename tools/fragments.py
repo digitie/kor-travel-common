@@ -47,12 +47,12 @@ _CONFLICT = re.compile(r"^(?:<{7}|\|{7}|={7}|>{7})(?: |$)")
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _H1 = re.compile(r"^ {0,3}#(?:[ \t]|$)")
 _H2_LINE = re.compile(r"^## ")
-_ADDED_HEADING = re.compile(r"^ {0,3}#{1,2}(?:[ \t]|$)")
+_ADDED_HEADING = re.compile(r"^ {0,3}##(?:[ \t]|$)")  # 항목 제목(문서 제목 `# `은 제외)
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 _BULLET = re.compile(r"^- \S")
 _TOP_BULLET = re.compile(r"^- ")
 _ANY_TOP_BULLET = re.compile(r"^ ?(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
-_SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+_SETEXT = re.compile(r"^ {0,3}-+[ \t]*$")  # setext 2단계 제목 밑줄
 _ENTRY_HEADING = re.compile(r"^ {0,3}##(?:[ \t]|$)")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -771,7 +771,7 @@ def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = 
         if target.direct_edit == "forbid" and not split:
             problems.append(f"{path}: 정본은 접기·archive 분리 PR에서만 바꾼다 — {fragment_hint}")
         elif target.direct_edit == "headings" and stat.headings and not split:
-            problems.append(f"{path}에 제목(# ·## )을 더했다 — {fragment_hint}")
+            problems.append(f"{path}에 항목 제목(## )을 더했다 — {fragment_hint}")
         elif target.direct_edit == "bullets" and stat.added_bullets > stat.deleted_bullets:
             problems.append(f"{path}에 최상위 불릿을 더했다 — {fragment_hint}")
     for path, companion in companions.items():
@@ -779,7 +779,7 @@ def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = 
             stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path),
                               show(root, "HEAD", path))
             if stat.headings:
-                problems.append(f"{path}에 제목(# ·## )을 더했다 — PR별 블록은 조각에 쓴다")
+                problems.append(f"{path}에 항목 제목(## )을 더했다 — PR별 블록은 조각에 쓴다")
     if config.require_fragment and status and not all(
             any(fnmatch.fnmatchcase(path, glob) for glob in config.fragment_exempt) for path in status):
         for name in config.require_fragment:
