@@ -41,6 +41,7 @@ def env(tmp_path):
                           f'ALTER DATABASE "{db}" SET work_mem = \'7MB\'; '
                           f'ALTER DATABASE "{db}" SET search_path = "$user", public; '
                           f'ALTER ROLE "{reader}" IN DATABASE "{db}" SET statement_timeout = 1234; '
+                          f'ALTER ROLE "{role}" IN DATABASE "{db}" SET search_path = \'""\'; '
                           f"COMMENT ON DATABASE \"{db}\" IS 'ktdb test'")
     tools.sql(db, "CREATE EXTENSION pg_trgm")
     tools.sql(db, f'SET ROLE "{role}"; CREATE TABLE t (id int PRIMARY KEY, v text); '

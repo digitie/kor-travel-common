@@ -437,7 +437,7 @@ BEGIN
     v := substr(s.item, length(k) + 2);
     -- 목록형 GUC(search_path 등)는 인용된 카탈로그 값이 형식에 맞을 때만 그대로 쓴다.
     IF v = '""' THEN
-      c := ;
+      c := quote_literal('');
     ELSIF k IN ('search_path', 'temp_tablespaces', 'session_preload_libraries',
              'local_preload_libraries') AND v ~ current_setting('ktdb.listre') THEN
       c := v;
@@ -559,7 +559,7 @@ def plan_restore_swap(
     check_busy: bool = True,
 ) -> RestorePlan:
     """쓰기 없는 계획(설계 §5.2). 같은 `run_id`로 다시 계산하면 같은 이름·token이 나온다."""
-    hooks = hooks or DbOnlyHooks()
+    hooks = _SafeHooks(hooks or DbOnlyHooks())
     run_id = _check_run_id(run_id) if run_id else new_run_id()
     staging, previous = staging_name(target.database, run_id), previous_name(target.database,
                                                                              run_id)
@@ -1189,8 +1189,8 @@ def _process_alive(target: SwapTarget) -> bool:
     try:
         with role_lock(target.root, target.role, target.modes):
             return False
-    except BackupError:
-        return True
+    except BackupError as exc:
+        return exc.code == "ROLE_BUSY"
 
 
 def check_serving(tools: PgTools, target: SwapTarget) -> dict[str, Any]:

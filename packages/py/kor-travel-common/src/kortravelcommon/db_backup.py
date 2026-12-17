@@ -641,7 +641,7 @@ def role_lock(root: Path, role: str, modes: ArtifactModes = DEFAULT_MODES) -> It
         fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
                      modes.lock_mode)
     except OSError as exc:
-        raise BackupError("ROLE_BUSY", "역할 잠금 파일을 열지 못했습니다") from exc
+        raise BackupError("LOCK_UNAVAILABLE", "역할 잠금 파일을 열지 못했습니다") from exc
     try:
         if os.fstat(fd).st_uid == os.getuid():
             os.fchmod(fd, modes.lock_mode)
