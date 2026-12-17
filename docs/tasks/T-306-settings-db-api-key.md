@@ -19,6 +19,8 @@
 
 ## 구현 범위
 
+2026-12-17 [T-223](T-223-shared-settings-sections.md)이 관리 화면 설정 계약에 `kortravelcommon.settings`를 먼저 사용했다. 아래 1의 `BaseAppSettings`는 `kortravelcommon/app_settings.py`처럼 다른 모듈에 둔다. 공개 API 키 함수는 이미 `kortravelcommon.public_api_keys`에 있다.
+
 먼저 [ADR-014](../adr/014-common-implementation-without-registry-publishing.md)의 이전 후보 보존을 확인하고 해당 패키지를 다음 minor 개발 버전으로 바꾼 뒤 코드를 추가한다. 같은 minor의 앞선 task가 이미 전환했으면 그 버전을 유지한다. 이전 정식 발행 대기는 구현 선행이 아니며 릴리스 gate는 별도로 남는다.
 
 1. `kortravelcommon/settings.py`(core): `BaseAppSettings(BaseSettings)` — `model_config = SettingsConfigDict(env_file=(".env",), extra="ignore", hide_input_in_errors=True)`, `redacted_validation_error` 헬퍼, `make_settings_accessor(cls) -> (get_settings, set_settings)`, `require_production_value(name)` 훅.

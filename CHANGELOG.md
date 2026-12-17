@@ -1,3 +1,16 @@
+## UI · tokens · toast 1.5.0 후보
+
+- `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.
+- `@kor-travel/ui/admin-identity`·`./admin-menu`: rail 하단 계정·권한 표시(`AdminIdentity`, `adminIdentityRoles`, `ADMIN_ROLE_LABELS`)와 표준 그룹 순서·시스템 항목 이름(`buildAdminMenu`)을 추가했다.
+- 화면 변경: `AdminShell` rail·drawer 기본 색을 각 앱 브랜드 색상에서 만든 어두운 면으로 바꿨다(`railTone="brand"`). 이전 밝은 면은 `railTone="surface"`, 값 조정은 `--kt-rail-*`로 한다. `data-slot`·prop 이름은 바뀌지 않았다. Concierge의 rail 재정의 CSS는 지운다.
+- tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 1.5.0으로 올렸다. 값 변경은 없다.
+- [설계와 이관](docs/architecture/shared-admin-settings.md) · [메뉴·역할 규칙](docs/standards/admin-console.md)
+
+## Python 1.7.0 후보
+
+- `kortravelcommon.settings`: `SecretStatus`·`secret_hint`·`redact_secrets`·`AuthEventRecord`를 추가했다.
+- `kortravelcommon.admin_roles`: 기준 역할 `viewer`·`operator`·`admin`과 위계(`has_role`·`expand_roles`), 역할 환경 변수(`roles_env_name`·`parse_roles`, 기본 `admin`), 신뢰 프록시 헤더(`X-Admin-Roles`·`X-Admin-Actor`, 없으면 fail-closed), 표시 라벨(`role_labels`)을 추가했다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

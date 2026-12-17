@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약·선행 관계를 관리한다. 수용 기준·외부 선행·검증·evidence는 상세 파일, 현재 다음 한 작업은 [resume](resume.md), 실행 선택과 단계별 출구는 [통합 계획](plan/integration-plan.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 157개의 상세 작업이 있다. 완료 43개는 완료 원장에 보존하고 열린 114개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
+총 158개의 상세 작업이 있다. 완료 43개는 완료 원장에 보존하고 열린 115개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
 
 ## 실행 대기열
 
@@ -23,6 +23,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-026](tasks/T-026-python-version-rule.md) | READY | P2 | Python 공통 패키지의 버전 올림 규칙 | 없음 |
 | [T-027](tasks/T-027-standards-after-reclassification.md) | BLOCKED | P1 | 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract) | T-022 |
 | [T-219](tasks/T-219-admin-kit-package-self-contained.md) | BLOCKED | P1 | 선택형 패키지 admin-kit 골격과 앱 의존이 없는 부품 | T-022, T-025 |
+| [T-223](tasks/T-223-shared-settings-sections.md) | IN_PROGRESS | P1 | 공용 설정 구역·관리자 메뉴·기준 역할 | 없음 |
 | [T-220](tasks/T-220-admin-kit-injected.md) | BLOCKED | P1 | admin-kit 2차: 사전·링크 주입이 필요한 부품과 폼·오류 | T-219 |
 | [T-221](tasks/T-221-admin-kit-0-1-0-freeze.md) | BLOCKED | P1 | admin-kit 0.1.0 동결과 선택형 산출물 등록 | T-219, T-220 |
 | [T-313](tasks/T-313-collection-outcome-tag.md) | BLOCKED | P3 | 수집 결과 run tag 기록 함수를 공통 Dagster 모듈에 추가 | T-026 |
