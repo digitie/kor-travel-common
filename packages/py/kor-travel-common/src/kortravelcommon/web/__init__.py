@@ -12,6 +12,9 @@
 | ``transient_db`` | 응답 시작 전 일시 DB 오류를 503 problem으로 바꾸는 ASGI 미들웨어 |
 | ``deadline`` | handler 전체 상한 route(``deadline_route``)와 단계 표시 |
 | ``read_budget`` | 요청 읽기 마감·문장 상한·마감 연동 pool(FastAPI 없이 import, SQLAlchemy만) |
+| ``conditional`` · ``offload`` | 내용 ETag·304, worker thread 직렬화·gzip |
+| ``timing`` · ``result_cache`` | Server-Timing·느린 요청 로그, release 키 결과 캐시 |
+| ``warmup`` | 기동 warmup·``/ready`` 상태 |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """

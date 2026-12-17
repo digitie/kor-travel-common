@@ -38,3 +38,33 @@
 | Geo·PinVi·Concierge | 공개 503·429에 `code`·`Retry-After`가 필요할 때 `web.problems` | 앱 고유 봉투(geo VWorld 형식, PinVi `build_error`)는 `ProblemException.code`·`retry_after`만 읽어 옮긴다 |
 
 검증: 앱 시험에서 503 본문의 `code`·`Retry-After`, stream 도중 예외가 503으로 바뀌지 않음, 마감 없는 문맥에서 문장 상한을 걸지 않음, background task가 마감을 물려받지 않음을 확인한다.
+
+## 3. 조건부 응답, 직렬화 offload, 요청 관측, 결과 캐시, warmup
+
+| 모듈 | 제공 | 원천 |
+|---|---|---|
+| `web.conditional` | `weak_etag(*parts, version=)`·`etag_matches`·`NotModified`·`raise_if_not_modified`·`not_modified_response`·`not_modified_handler` | Weather `export_conditional.py` |
+| `web.offload` | `render_json(model, value, accept_encoding=, etag=, headers=)`·`respond(work)`·`accepts_gzip`·`accept_encoding` | Weather `api/public_response.py` |
+| `web.timing` | `ServerTimingMiddleware(slow_threshold_ms=, path_thresholds_ms=, always_log_prefixes=, always_label=, on_complete=)`·`observe_engine`·`count`·`RequestSample`·`route_label` | Transport `core/read_timing.py` |
+| `web.result_cache` | `ResultCache(max_bytes, ttl_seconds=, encode=, decode=, cacheable=, on_outcome=)`·`cache_key(namespace, release, **options)` | Geo `infra/result_cache.py` |
+| `web.warmup` | `StartupWarmup(steps, state=, budget_seconds=, busy=)`·`WarmupStep`·`WarmupState.readiness()`·`readiness_status`·`stop_warmup`·`RequestActivityMiddleware`·`prefill_pool` | Weather `api/prewarm.py`, Transport `services/startup_warmup.py` |
+
+계약:
+
+- ETag는 내용·페이지 식별·상태 token의 digest인 약한 ETag다. handle·요청마다 바뀌는 값(snapshot id·`generated_at`·`request_id`·cursor)은 넣지 않는다. `If-None-Match` 비교는 약한 비교이고 `*`를 받는다. 본문을 읽기 **전에** `raise_if_not_modified`를 부르고, 304에는 200과 같은 `ETag`·상태 헤더를 싣는다. cursor가 있는 응답은 앱이 `Cache-Control: no-store`를 싣는다.
+- `respond(work)`는 DB 읽기·변환·직렬화·gzip을 한 동기 함수로 worker thread에서 돌린다. `Request`는 thread로 넘기지 않는다. gzip은 `q=0` 없이 허용하고 본문이 1024바이트 이상일 때만 하며(`mtime=0`, 결정적), 항상 `Vary: Accept-Encoding`을 싣는다. 이런 경로에 `GZipMiddleware`를 겹치지 않는다.
+- `Server-Timing` 필드 순서는 `app`·`sql`·`sql_count`·`cpu`·`pool`·`loop_cpu`·앱 계수다. 로그에는 route template·method·status·비용만 남고 실제 경로 값·질의·본문·예외 메시지는 남지 않는다. 느린 요청과 `always_log_prefixes` 경로는 WARNING 한 줄이다. 표본 저장·지표는 `on_complete` 콜백에서 앱이 한다(콜백 실패는 로그만).
+- 결과 캐시 키에는 serving release와 결과를 바꾸는 옵션을 모두 넣는다. 일시 장애로 줄어든 답은 `cacheable`로 거른다. 꺼낼 때마다 새로 decode해 응답끼리 객체를 나누지 않는다(적재한 요청만 원래 객체를 받는다). 기다리던 요청이 모두 끊기면 적재를 취소한다.
+- warmup은 포트 열기를 막지 않는 task 하나다. 단계마다 남은 예산을 `asyncio.timeout`으로 건다. worker thread 단계는 취소로 멈추지 않으므로 단계 안에서 `read_budget.read_deadline`·문장 상한을 건다. `busy()`(예: `RequestActivity.active >= 2`)면 남은 단계를 생략한다. `/ready`는 warmup 중 503, 끝났거나 꺼져 있으면 200이며 다른 필수 점검과 `readiness_status(state, *checks)`로 AND한다. 로그에는 예외 종류와 SQLSTATE만 남긴다.
+
+### 앱별 이관 메모
+
+| 앱 | 바꿀 것 | 유지할 것·주의 |
+|---|---|---|
+| Weather | `export_conditional.content_etag`·`matches_etag`·`ExportNotModified` → `weak_etag(..., version="content-v1")`·`etag_matches`·`NotModified`(digest가 달라지므로 첫 배포 뒤 한 번은 200이다). `public_response.render`·`respond`·`accepts_gzip`·`NotModified` → `web.offload`(봉투 `Envelope`·`Meta`는 앱이 만들어 `render_json`에 넘긴다). `prewarm.ApiPrewarm` → 앱 단계를 `WarmupStep`으로 감싼 `StartupWarmup`, `PrewarmState`·`ReadinessOut` → `WarmupState`·`readiness()` | `read_stage` 관측, 마커 묶음 나누기·상세 하위 읽기·thread 취소 신호(`_CANCELLED`)는 앱 단계 안에 남는다. **동작 차이**: `accepts_gzip`이 `*`도 허용한다 |
+| Transport | `ReadTimingMiddleware`·`observe_engine`·`observe_page_build`·`observe_fingerprint` → `ServerTimingMiddleware(always_log_prefixes=("/v1/service/exports/",), always_label="export_request", path_thresholds_ms={"/v1/service/exports/": 5000})`·`observe_engine`·`count("page_builds")`·`count("fingerprint_calculations")`. `startup_warmup.prefill_pool` → `web.warmup.prefill_pool` | 주차 이력 캐시 시작 순서. `observe_native_statement`(COPY 계수)는 앱에 남는다. **동작 차이**: 로그 줄의 필드 순서가 바뀌고(`page_builds` 등은 끝에 `이름=값`), `Server-Timing`에서 `page_builds`·`fingerprint_calculations`가 `pool`·`loop_cpu` 뒤로 간다. 로그를 파싱하는 대시보드·runbook을 함께 고친다. `reference_payload_fingerprint`(코드 지문)는 ETag가 아니라 artifact 재사용 키라 범위 밖이다 |
+| Geo | `infra/result_cache.MemoryResultCache` → `ResultCache(encode=orjson.dumps, decode=orjson.loads, cacheable=<status OK·geometry_error 없음>, on_outcome=<record_memory_result_cache>)`, 키는 `cache_key(service, release, ...)` | `slow_observability`의 PG 표본 저장·EXPLAIN은 앱에 남기고 `ServerTimingMiddleware(on_complete=...)`에서 받는다 |
+| Concierge | `/health`만 있다. `/readyz`는 `bounded_probe`(DB) + `readiness_status(WarmupState(), probe_ok)`로 곧바로 만들 수 있다(warmup 없이 `WarmupState()`는 `disabled`=준비됨) | — |
+| Map·PinVi | 큰 공개 응답·ETag가 필요한 경로부터 `web.offload`·`web.conditional` | — |
+
+검증: 304에 본문이 없고 ETag가 200과 같음, 304 경로가 본문 적재를 부르지 않음, `Server-Timing`에 실제 경로 값이 없음, warmup 중 `/ready` 503·완료 뒤 200을 앱 시험으로 확인한다. `prefill_pool`은 PostgreSQL에서만 동작하며 common 시험은 PostgreSQL 없이 돈다(NOT_RUN).

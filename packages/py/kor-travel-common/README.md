@@ -175,6 +175,10 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 | `web.transient_db` | 응답 시작 전 일시 DB 오류 → 503 problem 미들웨어 |
 | `web.deadline` | handler 전체 상한 route(`deadline_route`, 선택 handler 범위 읽기 마감) |
 | `web.read_budget` | 요청 읽기 마감·문장 상한(동기·비동기)·마감 연동 pool. FastAPI 없이 import(SQLAlchemy만) |
+| `web.conditional` · `web.offload` | 내용 기반 약한 ETag·본문 읽기 전 304, worker thread 직렬화·gzip |
+| `web.timing` | `Server-Timing`·느린 요청 로그·SQL/pool 계수(`observe_engine`) |
+| `web.result_cache` | release 포함 키의 바이트 예산 LRU·동시 적재 합치기 |
+| `web.warmup` | 기동 warmup 단계 실행기·`/ready` 상태·pool 미리 채우기 |
 
 ## 운영 콘솔 프리미티브(extra `ops`)
 
