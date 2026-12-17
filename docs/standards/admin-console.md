@@ -13,7 +13,7 @@
 | AC-4 | MUST | 메뉴·그룹 라벨은 한국어다. 영어는 고유명사(Dagster, Grafana, POI, VWorld 등)와 제공자 원문에만 쓴다. |
 | AC-5 | SHOULD | 같은 개념은 앱 사이에 같은 이름을 쓴다(예: `대시보드`, `설정`). 앱 도메인 그룹 이름은 앱이 정하되 기존 그룹과 겹치지 않게 한다. |
 | AC-6 | MUST | rail 하단에는 `AdminIdentity`로 로그인 계정과 권한 라벨을 표시하고 그 아래에 로그아웃을 둔다. 역할 키 원문은 표시하지 않는다. |
-| AC-7 | MUST | 관리자 rail은 `AdminShell railTone="brand"`(Concierge식 브랜드 색 어두운 면)를 쓴다. UI 1.5.0의 기본값은 `surface`이므로 각 앱이 채택 PR에서 rail 안의 앱 고유 토큰 사용을 `kt-` 토큰으로 옮긴 뒤 켠다. 색 조정은 `--kt-rail-*`로만 하고 rail 요소의 `--kt-surface-card`를 직접 덮지 않는다. |
+| AC-7 | MUST | 관리자 rail은 `AdminShell railTone="brand"`(Concierge식 브랜드 색 어두운 면)를 쓴다. UI 1.5.0의 기본값은 `surface`이므로 각 앱이 채택 PR에서 rail 안의 앱 고유 토큰 사용을 `kt-` 토큰으로 옮긴 뒤 켠다. 색 조정은 `--kt-rail-*`로만 하고 rail 요소의 `--kt-surface-card`를 직접 덮지 않는다. shadcn 계열 부품의 대비는 `@kor-travel/tokens/shadcn.css`(scoped alias 재계산)를 불러온 앱에서만 보장된다. |
 
 ## 2. 기준 역할
 

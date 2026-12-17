@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -61,7 +61,32 @@ def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:
     """
     if isinstance(secret_keys, (str, bytes)):
         raise TypeError("secret_keys는 문자열 하나가 아니라 키 이름 목록이어야 합니다")
-    return Redactor(extra_key_exact=tuple(secret_keys)).redact_value(payload)
+    keys = tuple(secret_keys)
+    redactor = Redactor(extra_key_exact=keys)
+    # 정본 규칙의 계약 허용 키(signature 등)보다 호출자가 명시한 키를 우선해 반드시 가린다.
+    explicit = frozenset(_normalize(key) for key in keys)
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, Mapping):
+            out: dict[str, Any] = {}
+            for key, item in value.items():
+                name = str(key)
+                if item is not None and _normalize(name) in explicit:
+                    out[name] = REDACTED
+                elif isinstance(item, (Mapping, list, tuple)):
+                    out[name] = walk(item)
+                else:
+                    out[name] = redactor.redact_value({name: item})[name]
+            return out
+        if isinstance(value, (list, tuple)):
+            return [walk(item) for item in value]
+        return redactor.redact_value(value)
+
+    return walk(payload)
+
+
+def _normalize(key: str) -> str:
+    return key.lower().replace("-", "").replace("_", "")
 
 
 @dataclass(frozen=True, slots=True)

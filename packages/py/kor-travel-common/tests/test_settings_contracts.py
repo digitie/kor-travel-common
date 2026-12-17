@@ -67,6 +67,13 @@ def test_redact_secrets_uses_canonical_rules_and_normalized_extra_keys():
     assert result["secret"] is None
     assert payload["OpenAI_API_Key"] == "sk-1"
     assert redact_secrets({b"token": "abc"})["b'token'"] == REDACTED
+    # 명시한 키는 정본 규칙의 계약 허용 키(signature)보다 우선한다.
+    assert redact_secrets({"signature": "whsec_abcdef0123456789"}, ["signature"]) == {
+        "signature": REDACTED
+    }
+    assert redact_secrets({"nested": [{"Signature": "s"}]}, ["SIGNATURE"]) == {
+        "nested": [{"Signature": REDACTED}]
+    }
 
 
 def test_redact_secrets_rejects_a_single_string_key_set():
@@ -127,7 +134,7 @@ def test_session_roles_default_to_admin_and_header_fails_closed():
 def test_header_names_follow_openapi_m8_1():
     assert roles_header_name("KTG") == "X-KTG-Roles"
     assert actor_header_name("Kor-Travel-Map") == "X-Kor-Travel-Map-Actor"
-    for bad in ("", "Admin Roles", "-KTG", "KT_G"):
+    for bad in ("", "Admin Roles", "-KTG", "KT_G", "X-KTG", "x-ktg"):
         with pytest.raises(ValueError):
             roles_header_name(bad)
 

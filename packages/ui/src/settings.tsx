@@ -5,7 +5,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon, KeyRoundIcon, SaveIcon, Trash2Icon } from "lucide-react";
-import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AdminAlert, AdminButton, AlertActions, AlertDescription } from "./admin-feedback.js";
 import { AdminSectionCard } from "./admin-section-card.js";
@@ -454,6 +454,17 @@ export function PublicApiKeyPanel({
   const create = useAction();
   const revoke = useAction();
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  // 폐기한 행의 버튼이 사라지므로 결과 안내로 포커스를 옮긴다. 확인창이 닫히며 포커스를 되돌린 뒤
+  // 대상이 사라져 body로 빠진 경우도 한 번 더 바로잡는다.
+  useEffect(() => {
+    if (revoke.phase !== "success") return undefined;
+    const focus = () => noticeRef.current?.focus();
+    focus();
+    const timer = setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) focus();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [revoke.phase]);
   const items = keys ?? [];
   const failed = hasError(error);
   const showScope = scopes.length > 0 || items.some(item => item.scope);
@@ -482,11 +493,7 @@ export function PublicApiKeyPanel({
     if (!canEdit || busy) return;
     setRevoking(keyId);
     create.reset();
-    void revoke.run(() => onRevoke(keyId)).then(ok => {
-      setRevoking(null);
-      // 폐기한 행의 버튼이 사라지므로 결과 안내로 포커스를 옮긴다.
-      if (ok) requestAnimationFrame(() => noticeRef.current?.focus());
-    });
+    void revoke.run(() => onRevoke(keyId)).finally(() => setRevoking(null));
   }
 
   let notice: SettingsNotice | null = null;

@@ -194,7 +194,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 | export/subpath | 공개 계약 |
 |---|---|
-| `SettingsSection` / `settings` | 루트 `settings-section`. `headingLevel` 기본 2. `save`가 있으면 `settings-save-bar`와 저장 버튼(기본 `저장`, `formId`가 있으면 그 form을 submit). 안내는 항상 있는 `settings-notice[role=status]`와 오류일 때만 그리는 `settings-notice[data-tone=error][role=alert]`. |
+| `SettingsSection` / `settings` | 루트 `settings-section`. e2e는 `settings-notice`를 `[role=status]` 또는 `[role=alert]`로 좁혀 찾는다(오류일 때 두 요소가 있다). `headingLevel` 기본 2. `save`가 있으면 `settings-save-bar`와 저장 버튼(기본 `저장`, `formId`가 있으면 그 form을 submit). 안내는 항상 있는 `settings-notice[role=status]`와 오류일 때만 그리는 `settings-notice[data-tone=error][role=alert]`. |
 | `SecretStatusBadge` / `settings` | `secret-status-badge[data-state=configured\|missing]`, 문구 `설정됨`·`미설정`, hint는 끝 4자만 `····{hint}`. |
 | `SecretField`·`SecretSettingsForm` / `settings` | `secret-field[data-state]`, `input[type=password][autocomplete=new-password]`, 저장된 값은 렌더하지 않는다. 폼 루트 `secret-settings-form`, `canEdit=false`면 `[data-readonly=true]`로 입력 없이 상태만 보이고 안내 기본 `관리자만 변경할 수 있습니다.`. 성공 `저장했습니다.`, 실패 `저장하지 못했습니다. 다시 시도해 주세요.` |
 | `AuthEventTable` / `settings` | `auth-event-table[data-state=loading\|error\|empty\|ready]`, 행 `auth-event-row[data-outcome]`, 오류 `auth-event-error`. 표 이름 기본 `로그인 기록`, 빈 문구 기본 `로그인 기록이 없습니다.`, 이벤트 `로그인`·`로그아웃`, 결과 `성공`·`실패`. |
