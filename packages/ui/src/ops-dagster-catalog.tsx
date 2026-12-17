@@ -81,6 +81,7 @@ export function RunStrip({ runs, runHref, className }: {
 }
 
 const LOCATION_ERROR_LABELS: Readonly<Record<string, string>> = {};
+const MISSING_KIND_LABELS: Readonly<Record<string, string>> = { job: "job", schedule: "스케줄", sensor: "센서", asset: "asset" };
 
 /** 코드 위치 로드 상태(레지스트리 `location` domain). `error_code`가 있으면 로드 오류다. */
 function LocationState({ location }: { location: OpsCodeLocation }) {
@@ -105,6 +106,7 @@ function LocationHeader({ location, actions, handlers }: {
         <h3 className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]">{location.name}</h3>
         <LocationState location={location} />
         <span className="text-xs text-muted-foreground">갱신 <KstTime value={location.updated_at} relative /></span>
+        {location.dagster_version && <span data-slot="dagster-catalog-version" className="text-xs text-muted-foreground">Dagster {location.dagster_version}</span>}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
         <span>job {formatCount(location.jobs.length)}</span>
@@ -113,6 +115,16 @@ function LocationHeader({ location, actions, handlers }: {
         <span>스케줄 {formatCount(location.schedule_count)}</span>
         <span>센서 {formatCount(location.sensor_count)}</span>
       </p>
+      {location.missing && location.missing.length > 0 && (
+        <div role="status" data-slot="dagster-catalog-missing" className="grid gap-1 text-xs text-kt-warning">
+          <span>등록부에는 있으나 적재되지 않음:</span>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+            {location.missing.map((item) => (
+              <li key={`${item.kind}:${item.name}`} data-kind={item.kind} className="font-mono">{MISSING_KIND_LABELS[item.kind] ?? item.kind} {item.name}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <OpsActionBar actions={actions} target={target} handlers={handlers} />
     </li>
   );
@@ -132,6 +144,7 @@ export function DagsterCatalog({ actionStore, snapshotVersion, listSources = DAG
           <span className="grid gap-0.5">
             <OpsLink href={links?.job?.(job.job_key)} className="font-medium">{job.label || job.name}</OpsLink>
             <code className="text-xs text-muted-foreground">{job.job_key}</code>
+            {job.registered === false && <span data-slot="dagster-catalog-unregistered" className="text-xs text-kt-warning">등록부 밖</span>}
           </span>
         );
       },

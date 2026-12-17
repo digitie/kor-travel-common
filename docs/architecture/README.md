@@ -20,6 +20,8 @@
 | 관리 화면 부품·오류 안내·UI 지표·표시 포맷(사용과 소비자 채택 메모) | [admin parts](admin-parts.md) |
 | DB 백업·검증·보존 정리·복원 hot-swap 엔진과 관리 UI(설계 정본) | [backup restore](backup-restore.md) |
 | VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
+| 운영 콘솔 화면 동등성(Map·PinVi 옛 화면 대비 공백·보강·이관 할 일) | [ops console parity](ops-console-parity.md) |
+| 범용 메시지 outbox·전송 한도(설계 정본) | [ops outbox](ops-outbox.md) |
 | 토큰 이름·역할·오버라이드 허용 목록·대비 규칙 | [design-tokens](../standards/design-tokens.md) |
 | 컴포넌트 마크업 계약(data-slot·testid·sr-only) | [ui-contract](../standards/ui-contract.md) |
 | UX 규칙·PC/Mobile 규약 | [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md) |

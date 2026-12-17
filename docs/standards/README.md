@@ -25,6 +25,7 @@
 | [licensing.md](licensing.md) | GPL-3.0-or-later·고지 파일·SPDX 헤더·추출 gate | common + 이식 파일 전부 | `tools/check_spdx.py` | 문서 정의 | T-003 |
 | [versions.md](versions.md) | 정렬 기준선(floor/recommended/exceptions)·핀 정책·판정 어휘·승격 권한 | 전 저장소 | `tools/check_versions.py` + `versions.json` | 문서 정의 | T-005 |
 | [agent-conventions.md](agent-conventions.md) | 소비 저장소에 배포하는 AGENTS 공통 절·리뷰 gate·task 원장 SHOULD | 7개 저장소 | 문서 검증 | 문서 정의 | T-007 |
+| [admin-console.md](admin-console.md) | 관리자 주 메뉴 그룹 순서·표준 이름, 기준 역할(viewer·operator·admin)·라우트 권한·역할 환경 변수·프록시 헤더 | 관리자 화면이 있는 7개 저장소 | `packages/ui`·`kortravelcommon.admin_roles` 단위 테스트, 2인 리뷰 | `AC-n` | T-223 |
 
 ## 3. 규칙 수준 어휘
 

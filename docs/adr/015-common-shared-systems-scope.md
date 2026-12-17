@@ -1,6 +1,6 @@
 # ADR-015: 공용 시스템 범위(위젯·토큰·코어 로직·로그인)
 
-- 상태: accepted
+- 상태: partially superseded by ADR-024 — 관리자 기준 역할 위계·라우트 권한 등급·주 메뉴 그룹 순서와 표준 이름
 - 날짜: 2026-09-07
 - 근거 문서: 사용자 범위 재확인, [T-016](../tasks/T-016-common-shared-systems-scope.md), [ADR-001](001-purpose-boundary-and-deliverables.md), [ADR-011](011-python-common-package.md)
 - Supersedes: ADR-001·ADR-011의 인증 프리미티브·로그인 위젯 제외 부분

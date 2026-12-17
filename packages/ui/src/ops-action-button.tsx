@@ -13,9 +13,10 @@
 "use client";
 
 import * as React from "react";
-import type { OpsActionOutcome, OpsAllowedAction } from "./ops-contract.gen.js";
+import type { OpsActionOutcome, OpsActionParam, OpsAllowedAction } from "./ops-contract.gen.js";
 import { useOpsStatusRegistry, OpsToneBadge } from "./ops-badges.js";
-import { ConfirmAction, type ConfirmPayload } from "./ops-confirm.js";
+import { ConfirmAction, type ConfirmActionProps, type ConfirmPayload } from "./ops-confirm.js";
+import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import {
   useOpsActionEntry, useOpsSnapshotVersion, type OpsActionEntry, type OpsSnapshotVersion, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionAttemptOutcome,
@@ -45,6 +46,12 @@ export type ActionButtonProps = {
   snapshotVersion?: OpsSnapshotVersion;
   /** 비활성 이유를 보일지. `sr-only`는 같은 이유가 옆 버튼에 이미 보일 때 쓴다(접근성 설명은 유지). */
   disabledReasonDisplay?: "visible" | "sr-only";
+  /** 결과 뒤에 붙일 내용(예: dry-run 계획, 생성된 작업 링크). 확정 결과(`result`)일 때만 부른다. */
+  renderOutcome?: (response: OpsActionRunResponse) => React.ReactNode;
+  /** 확인 대화 안 미리보기(같은 입력, parity §3.1). */
+  preview?: ConfirmActionProps["preview"];
+  /** 결과 미상일 때 운영자 확정(대상 상태를 직접 확인한 결과 기록). 주면 "운영자 확인 처리"가 보인다. */
+  resolve?: OpsActionResolve;
   className?: string;
 };
 
@@ -53,7 +60,8 @@ const TERMINAL: ReadonlySet<ActionResult> = new Set(["accepted", "unchanged", "b
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
 /** 동작 항목 내용 비교 키(참조가 아니라 내용). */
 function allowedKey(allowed: OpsAllowedAction): string {
-  return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null]);
+  return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null,
+    allowed.target ?? null, allowed.params ?? null]);
 }
 
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
@@ -162,16 +170,20 @@ function UnresolvedControls({ unresolved, canCheck, send, check }: {
   );
 }
 
-function buildRequest(action: string, { reason, confirm_text }: ConfirmPayload, dryRun: boolean | undefined): OpsActionRunRequest {
+function buildRequest(action: string, { reason, confirm_text, params }: ConfirmPayload, dryRun: boolean | undefined): OpsActionRunRequest {
   // 사용자 의도 하나 = 멱등 키 하나.
   const request: OpsActionRunRequest = { action, actionId: newActionId() };
   if (reason !== null) request.reason = reason;
   if (confirm_text !== null) request.confirm_text = confirm_text;
+  if (params) request.params = params;
   if (dryRun !== undefined) request.dry_run = dryRun;
   return request;
 }
 
-export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", className }: ActionButtonProps) {
+export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", renderOutcome, initialParams, preview, resolve, className }: ActionButtonProps & {
+  /** 명세 입력 칸 초깃값(예: 지금 cron). */
+  initialParams?: Readonly<Record<string, unknown>> | null;
+}) {
   const ids = React.useId();
   const contextVersion = useOpsSnapshotVersion();
   const version = snapshotVersion !== undefined ? snapshotVersion : contextVersion;
@@ -181,17 +193,45 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
   const statusId = `${ids}-status`;
   const unresolved = pending ? null : intent;
   const describedBy = disabledReason !== null ? reasonId : outcome ? statusId : undefined;
-  const canCheck = outcome?.kind === "result" && outcome.response.result === "unknown";
   const blocked = disabledReason !== null || pending || unresolved !== null || awaitingRefresh;
 
   return (
     <span data-slot="ops-action" data-action={allowed.action} data-dry-run={dryRun || undefined} className={cn("inline-flex flex-wrap items-center gap-2", className)}>
       <ConfirmAction tier={allowed.tier} confirmPhrase={allowed.confirm_phrase} label={label} description={description}
+        paramsSpec={allowed.params as readonly OpsActionParam[] | null | undefined} initialParams={initialParams} preview={preview}
         disabled={blocked} pending={pending} onConfirm={(payload) => void send(buildRequest(allowed.action, payload, dryRun))}
         triggerProps={{ "aria-describedby": describedBy }} />
       {disabledReason !== null && <DisabledReason id={reasonId} code={disabledReason} display={disabledReasonDisplay} />}
-      {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh} />}
-      <UnresolvedControls unresolved={unresolved} canCheck={canCheck} send={send} check={check} />
+      <ActionAftermath statusId={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh}
+        renderOutcome={renderOutcome} unresolved={unresolved} send={send} check={check} resolve={resolve} label={label} />
     </span>
+  );
+}
+
+/** 결과 표시·후속 조작(다시 시도·결과 확인·운영자 확인 처리). */
+function ActionAftermath({ statusId, outcome, dryRun, awaitingRefresh, renderOutcome, unresolved, send, check, resolve, label }: {
+  statusId: string;
+  outcome: OpsActionAttemptOutcome | null;
+  dryRun: boolean;
+  awaitingRefresh: boolean;
+  renderOutcome: ActionButtonProps["renderOutcome"];
+  unresolved: OpsActionRunRequest | null;
+  send: (request: OpsActionRunRequest) => Promise<void>;
+  check: (request: OpsActionRunRequest) => Promise<void>;
+  resolve: OpsActionResolve | undefined;
+  label: string;
+}) {
+  const response = outcome?.kind === "result" ? outcome.response : null;
+  const canCheck = response?.result === "unknown";
+  return (
+    <>
+      {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={dryRun} awaitingRefresh={awaitingRefresh} />}
+      {response && renderOutcome ? <span data-slot="ops-action-outcome-extra">{renderOutcome(response)}</span> : null}
+      <UnresolvedControls unresolved={unresolved} canCheck={canCheck} send={send} check={check} />
+      {unresolved && canCheck && resolve && (
+        <ResolveActionDialog actionId={unresolved.actionId} label={label} resolve={resolve}
+          onResolved={(_, result) => { if (result.result !== "rejected") void check(unresolved); }} />
+      )}
+    </>
   );
 }

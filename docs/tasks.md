@@ -74,6 +74,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
+| [T-223](tasks/T-223-shared-settings-sections.md) | IN_PROGRESS | P1 | 공용 설정 구역·관리자 메뉴·기준 역할 | 없음 |
 | [T-217](tasks/T-217-login-hydration-readiness.md) | IN_PROGRESS | P1 | 로그인 폼 hydration 준비 경계 | T-215 |
 | [T-218](tasks/T-218-radix-library-unification.md) | IN_PROGRESS | P1 | Radix 공통 UI와 소비 앱 의존성 일치 | 없음 |
 | [T-223](tasks/T-223-ui-admin-server-session.md) | IN_PROGRESS | P1 | 관리 UI 서버 세션·로그인 제한·감사·BFF 공용 모듈 | 없음 |

@@ -161,6 +161,29 @@ worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, flo
 stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
 컴파일하지 않는다).
 
+## 웹 계층 프리미티브(extra `web`)
+
+`pip install "kor-travel-common[web]"`(FastAPI·pydantic·SQLAlchemy asyncio). 하위 모듈은 서로 독립이며
+`kortravelcommon.web` 자체는 아무것도 import하지 않는다. `web.db_errors`·`web.read_budget`은 앱 core(infra)에서도 쓰도록
+FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
+[웹 계층 채택 가이드](../../../docs/runbooks/web-layer-adoption.md)가 정본이다.
+
+| 모듈 | 내용 |
+|---|---|
+| `web.problems` | RFC 7807 본문, 가산 `code`, `Retry-After`, `ProblemException`·`problem_exception_handler` |
+| `web.db_errors` | 일시 DB 불가·읽기 경합 분류(`is_transient_db_error`) |
+| `web.transient_db` | 응답 시작 전 일시 DB 오류 → 503 problem 미들웨어 |
+| `web.deadline` | handler 전체 상한 route(`deadline_route`, 선택 handler 범위 읽기 마감) |
+| `web.read_budget` | 요청 읽기 마감·문장 상한(동기·비동기)·마감 연동 pool. FastAPI 없이 import(SQLAlchemy만) |
+| `web.admission` | scope별 동시성 입장 제한(`AdmissionController`·`AdmissionMiddleware`) |
+| `web.rate_limit` | 고정 창 요청 수 제한(HMAC bucket, 메모리·PostgreSQL 저장소, `RateLimitMiddleware`) |
+| `web.security_headers` | API 기본 보안 헤더(CSP·HSTS 조건부) |
+| `web.client_ip` · `web.geoip` | 신뢰 proxy 뒤 client IP, 대한민국 IP 게이트(HTTP·WebSocket, extra `geoip`의 maxminddb) |
+| `web.conditional` · `web.offload` | 내용 기반 약한 ETag·본문 읽기 전 304, worker thread 직렬화·gzip |
+| `web.timing` | `Server-Timing`·느린 요청 로그·SQL/pool 계수(`observe_engine`) |
+| `web.result_cache` | release 포함 키의 바이트 예산 LRU·동시 적재 합치기 |
+| `web.warmup` | 기동 warmup 단계 실행기·`/ready` 상태·pool 미리 채우기 |
+
 ## 운영 콘솔 프리미티브(extra `ops`)
 
 [공용 운영 콘솔 설계](../../../docs/architecture/ops-console.md)·ADR-022·ADR-023의 P0 몫이다(T-320). `pip install "kor-travel-common[ops]"`(FastAPI·pydantic·httpx·SQLAlchemy asyncio).
@@ -176,3 +199,16 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 | `ops.redaction` · `ops.signature` · `ops.cursor` · `ops.actions` · `ops.calllog` · `ops.purge` | 가림(`redaction.json` 정본), 실패 서명, S3 cursor, 동작 계약, 호출 로그 훅·싱크, 보존 삭제 — 표준 라이브러리만(`calllog`은 httpx) |
 
 앱 규칙: `SET CONSTRAINTS ALL IMMEDIATE` 금지(원장 trigger 이름도 넣지 않는다), 원장을 쓰는 transaction의 2PC 금지, 다른 deferred trigger는 깊이 1까지, runtime 역할에는 `ledger_upgrade_sql`이 주는 권한만. 통합 시험(PostgreSQL 18만 지원)은 `KT_OPS_PG_DSN=postgresql+asyncpg://… uv run pytest -m pg tests/ops`.
+
+## 작은 프리미티브
+
+| 모듈 | extra | 내용 |
+|---|---|---|
+| `yaml_strict` | `yaml` | 중복 매핑 키를 거부하는 `load_strict` |
+| `secure_state_file` | core | 임시 파일 → fsync → `os.replace` → 디렉터리 fsync(`atomic_write_bytes`·`atomic_write_json`) |
+| `cron_period` | core | cron 식의 최소·최대 실행 간격(`cron_period`) — 정체 감시용 |
+| `pg_partitions` · `pg_guc` | `pg` | 일별 range 파티션 생성·보존·DEFAULT 하한, 시간 GUC 읽기와 `SET LOCAL` 상한 |
+| `hash_chain` | core | 감사 원장 content hash 사슬 계산·전체/구간 검증 |
+| `pii_masking` | core | 이메일·IP 가림, 접근 로그 IP 가림 필터 |
+
+원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.
