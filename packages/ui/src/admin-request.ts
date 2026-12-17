@@ -91,12 +91,12 @@ export function normalizeOrigin(value: string | null | undefined): string | null
 /** 쉼표로 구분한 공개 origin 설정을 정규화한다. 잘못된 항목은 버린다. */
 export function parseOriginList(raw: string | readonly string[] | null | undefined): string[] {
   const parts = typeof raw === "string" ? raw.split(",") : [...(raw ?? [])];
-  const result: string[] = [];
+  const result = new Set<string>();
   for (const part of parts) {
     const origin = normalizeOrigin(part);
-    if (origin && !result.includes(origin)) result.push(origin);
+    if (origin) result.add(origin);
   }
-  return result;
+  return [...result];
 }
 
 function firstHeaderValue(value: string | null | undefined): string | null {

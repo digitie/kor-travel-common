@@ -229,7 +229,7 @@ export type LoginAttemptResult =
   | { outcome: "unavailable" };
 
 export type LoginGuardOptions = {
-  /** 순서대로 확인·기록한다(예: 프로세스 메모리 → 공유 저장소). 최소 하나. */
+  /** 모든 저장소에 함께 확인·기록한다(예: 프로세스 메모리와 공유 저장소). 최소 하나. */
   stores: readonly LoginRateLimitStore[];
   /**
    * 한 버킷에서 동시에 진행할 수 있는 시도 수. 기본 1이다. 한도 직전의 버킷에 동시 요청을 몰아
@@ -249,9 +249,9 @@ export function createLoginGuard(options: LoginGuardOptions) {
   const verifying = new Map<string, number>();
 
   async function checkAll(bucket: string): Promise<LoginAttemptResult | null> {
+    const decisions = await Promise.all(options.stores.map((store) => store.check(bucket)));
     let retryAfter = 0;
-    for (const store of options.stores) {
-      const decision = await store.check(bucket);
+    for (const decision of decisions) {
       if (!decision.allowed) retryAfter = Math.max(retryAfter, decision.retryAfterSeconds);
     }
     return retryAfter > 0 ? { outcome: "limited", retryAfterSeconds: retryAfter } : null;
@@ -281,10 +281,10 @@ export function createLoginGuard(options: LoginGuardOptions) {
       }
       try {
         if (result === "ok") {
-          for (const store of options.stores) await store.clear(bucket);
+          await Promise.all(options.stores.map((store) => store.clear(bucket)));
           return { outcome: "ok" };
         }
-        for (const store of options.stores) await store.recordFailure(bucket);
+        await Promise.all(options.stores.map((store) => store.recordFailure(bucket)));
       } catch {
         return { outcome: "unavailable" };
       }
