@@ -205,27 +205,24 @@ class PgRateLimiter:
         waited = 0.0
         for _ in range(self._max_wait_loops):
             async with self._factory() as session, session.begin():
-                now = (
-                    self._clock()
-                    if self._clock is not None
-                    else (await session.execute(text("SELECT clock_timestamp()"))).scalar_one()
-                )
                 await session.execute(
                     text(
-                        f"INSERT INTO {table} (key, minute_start) VALUES (:key, :now) "
+                        f"INSERT INTO {table} (key, minute_start) VALUES (:key, clock_timestamp()) "
                         "ON CONFLICT (key) DO NOTHING"
                     ),
-                    {"key": key, "now": now},
+                    {"key": key},
                 )
+                # 시각은 행 lock을 얻은 **뒤**에 읽는다(경합 대기 동안 낡지 않게).
                 row = (
                     await session.execute(
                         text(
-                            f"SELECT minute_start, minute_count, minute_tokens, day, day_count "
-                            f"FROM {table} WHERE key = :key FOR UPDATE"
+                            f"SELECT minute_start, minute_count, minute_tokens, day, day_count, "
+                            f"clock_timestamp() FROM {table} WHERE key = :key FOR UPDATE"
                         ),
                         {"key": key},
                     )
                 ).one()
+                now = self._clock() if self._clock is not None else row[5]
                 result = admit(
                     RateWindow(row[0], row[1], row[2], row[3], row[4]),
                     now=now,

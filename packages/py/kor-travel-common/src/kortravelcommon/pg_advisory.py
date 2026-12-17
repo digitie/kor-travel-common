@@ -69,6 +69,7 @@ _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 
 LockKey = str | int
+_PENDING_DISCARDS: set[asyncio.Future[Any]] = set()
 
 
 class LockBusy(RuntimeError):
@@ -135,6 +136,8 @@ async def discard_connection(connection: Any) -> None:
     """
     # 두 번째 취소가 와도 폐기는 끝까지 가게 shield한다(취소는 그대로 올린다).
     task = asyncio.ensure_future(connection.invalidate())
+    _PENDING_DISCARDS.add(task)  # 바깥이 취소돼도 GC되지 않게 끝날 때까지 강한 참조
+    task.add_done_callback(_PENDING_DISCARDS.discard)
     try:
         await asyncio.shield(task)
     except asyncio.CancelledError:
