@@ -587,24 +587,37 @@ class PatchStat:
     deleted: tuple[str, ...] = ()
 
 
-def patch_stat(patch: str) -> PatchStat:
-    """`-U0` diff의 더한 제목(ATX `#`·`##` 들여쓰기 3칸까지, 연속해 더한 줄의 setext)·
-    최상위 목록 항목(`-`·`*`·`+`·`1.`·`1)`)·추가/삭제 줄."""
+_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def patch_stat(patch: str, head_text: str | None = None) -> PatchStat:
+    """`-U0` diff의 더한 제목(ATX `#`·`##` 들여쓰기 3칸까지, setext)·최상위 목록 항목
+    (`-`·`*`·`+`·`1.`·`1)`)·추가/삭제 줄.
+
+    setext 밑줄의 윗줄은 `-U0` diff에 없을 수 있으므로 `head_text`(HEAD 파일)에서 읽는다.
+    """
+    head_lines = head_text.split("\n") if head_text is not None else []
     headings: list[str] = []
     added: list[str] = []
     deleted: list[str] = []
     bullets_added = bullets_deleted = 0
     in_hunk = False
+    number = 0
     for line in patch.splitlines():
-        if line.startswith("@@"):
+        hunk = _HUNK.match(line)
+        if hunk:
             in_hunk = True
+            number = int(hunk.group(1))
             continue
         if not in_hunk or line.startswith("\\"):
             continue
         if line.startswith("+"):
-            if (_SETEXT.match(line[1:]) and added and added[-1].strip()
-                    and not _ANY_TOP_BULLET.match(added[-1]) and not _ADDED_HEADING.match(added[-1])):
-                headings.append(added[-1].strip())
+            previous = (head_lines[number - 2] if 2 <= number <= len(head_lines) + 1
+                        else (added[-1] if added else ""))
+            if (_SETEXT.match(line[1:]) and previous.strip() and not _ANY_TOP_BULLET.match(previous)
+                    and not _ADDED_HEADING.match(previous) and not _SETEXT.match(previous)):
+                headings.append(previous.strip())
+            number += 1
             added.append(line[1:])
             if _ADDED_HEADING.match(line[1:]):
                 headings.append(line[1:].strip())
@@ -638,12 +651,16 @@ def _regular(root: Path, ref: str, path: str) -> bool:
     return blob_mode(root, ref, path) in ("100644", "100755")
 
 
+def _is_under(path: str, document: str) -> bool:
+    return PurePosixPath(path).is_relative_to(PurePosixPath(document).parent)
+
+
 def _archive_split(root: Path, target: Target, start: str, status: dict[str, str],
                    stat: PatchStat, allowed: set[str]) -> bool:
     """정본에서 지운 줄이 같은 PR의 새 archive 파일로 옮겨졌을 뿐인가.
 
     - PR에는 정본·새 archive·동반 문서·새 조각만 있다.
-    - 정본에 더한 줄은 같은 PR에서 지운 줄의 재배치이거나, 제목이 아닌 인덱스 줄(`>`·`|`)이다.
+    - 정본에 더한 줄은 같은 PR에서 지운 줄의 재배치이거나, 새 archive 파일을 링크하는 인덱스 줄이다.
     - 재배치를 뺀 나머지 지운 줄은 모두 새 archive 파일에 있고, archive의 항목 제목(`## `)은
       전부 그렇게 옮긴 줄이다(위조 항목 금지). archive 머리말 산문은 허용한다.
     """
@@ -660,8 +677,10 @@ def _archive_split(root: Path, target: Target, start: str, status: dict[str, str
             continue
         if available[line]:
             available[line] -= 1
-        elif line.lstrip().startswith((">", "|")) and not _ADDED_HEADING.match(line.lstrip("> ")):
-            continue
+        elif (not _ADDED_HEADING.match(line.lstrip("> "))
+              and any(f"]({PurePosixPath(a).relative_to(PurePosixPath(target.document).parent)})" in line
+                      or f"]({a})" in line for a in archives if _is_under(a, target.document))):
+            continue  # 새 archive 파일을 가리키는 인덱스 줄
         else:
             return False
     if stat.headings and any(h not in {d.strip() for d in stat.deleted} for h in stat.headings):
@@ -736,15 +755,16 @@ def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = 
             problems += _verify_fold(root, config, start, deleted, status)
         return problems
     standalone = {c.path for c in config.companions if c.rule == "standalone"}
-    if status and set(status) <= standalone:
-        return problems
+    if status and set(status) <= standalone | {relative}:
+        return problems  # 동반 문서·설정 단독 PR은 조각 요구에서 면제
     for path, code in status.items():
         if path in standalone and code != "A":  # 처음 만드는 PR은 다른 변경과 함께 둘 수 있다
             problems.append(f"{path}: 단독 PR에서만 고친다 — 다른 변경과 분리한다")
     for path, target in documents.items():
         if status.get(path) not in ("A", "M"):
             continue
-        stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path))
+        stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path),
+                          show(root, "HEAD", path))
         split = (target.direct_edit in ("forbid", "headings")
                  and _archive_split(root, target, start, status, stat, set(companions) | added_paths))
         fragment_hint = f"{target.directory}/<브랜치>.md 조각에 쓴다"
@@ -756,7 +776,8 @@ def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = 
             problems.append(f"{path}에 최상위 불릿을 더했다 — {fragment_hint}")
     for path, companion in companions.items():
         if companion.rule == "no-new-headings" and status.get(path) in ("A", "M"):
-            stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path))
+            stat = patch_stat(git(root, "diff", "--no-renames", "-U0", start, "HEAD", "--", path),
+                              show(root, "HEAD", path))
             if stat.headings:
                 problems.append(f"{path}에 제목(# ·## )을 더했다 — PR별 블록은 조각에 쓴다")
     if config.require_fragment and status and not all(

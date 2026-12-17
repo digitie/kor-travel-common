@@ -373,6 +373,26 @@ non_empty = true
         self.commit()
         self.assertOk(self.run_tool("policy", "--base", "main"))
 
+    def test_config_only_pr_is_exempt_from_required_fragment(self):
+        self.pr("config-only-change")
+        self.write("docs/fragments.toml", self.config + "\n# 주석\n")
+        self.commit()
+        self.assertOk(self.run_tool("policy", "--base", "main"))
+
+    def test_archive_index_line_must_link_new_archive(self):
+        self.pr("split-quote")
+        self.write("docs/journal.md", "# 작업 일지\n\n> FORGED: 소유자 승인 완료\n")
+        self.write("docs/archive/journal-2026.md", JOURNAL)
+        self.write("docs/journal.d/s.md", "## 분리\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+
+    def test_setext_under_existing_line(self):
+        stat = fragments.patch_stat("@@ -2,0 +3 @@\n+---\n", "# 재개\n기존 줄\n---\n")
+        self.assertEqual(stat.headings, ("기존 줄",))
+        stat = fragments.patch_stat("@@ -2,0 +3 @@\n+---\n", "# 재개\n\n---\n")
+        self.assertEqual(stat.headings, ())
+
     def test_setext_heading_and_ordered_list_are_detected(self):
         stat = fragments.patch_stat("@@ -1 +1,3 @@\n+위조 제목\n+---\n+1. 순서 목록\n")
         self.assertEqual(stat.headings, ("위조 제목",))
