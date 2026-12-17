@@ -331,21 +331,19 @@ function redactSecrets(text: string): string {
  */
 const looseParam = compile(String.raw`(&(?:amp;)?|\\u0026)([^=&\s"'<>#?;]{1,64})=([^&#\s"'<>]*)`, "");
 
-/** 이름이 query 정확 일치 목록으로만 비밀인가(`code`·`key`·`sig`, Python `_is_query_only_param`). */
-function isQueryOnlyParam(name: string): boolean {
+/** URL 밖 맨 `&code=`의 1~10자리 숫자 값(행정구역 코드)인가(Python `_is_region_code`). */
+function isRegionCode(name: string, value: string): boolean {
   let decoded = unquotePlus(name).toLowerCase();
   if (decoded.startsWith("amp;")) decoded = decoded.slice(4);
-  const norm = decoded.replace(/[^a-z0-9]/gu, "");
-  return queryExact.has(norm) && !(exactKeys.has(norm) || substrings.some((s) => norm.includes(s)));
+  return decoded.replace(/[^a-z0-9]/gu, "") === "code" && /^[0-9]{1,10}$/u.test(value);
 }
 
 function redactPlain(text: string): string {
-  const firstQuery = text.indexOf("?"); // 일치마다 앞을 다시 훑지 않는다(선형 시간)
   const loose = text.includes("&") || text.includes("\\u0026")
-    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string, offset: number) => {
+    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string) => {
       if (value === rules.replacement || !isSensitiveParam(name, value, false)) return whole;
-      // 맨 `&` 뒤 query 전용 이름은 앞에 `?`가 있을 때만(URL 꼴) 가린다(`region=seoul&code=11` 보존).
-      if (lead === "&" && !(firstQuery >= 0 && firstQuery < offset) && isQueryOnlyParam(name)) return whole;
+      // URL 밖 맨 `&code=`의 숫자 값은 행정 코드로 남긴다. OAuth 코드·`key`·`sig`는 언제나 가린다.
+      if (lead === "&" && isRegionCode(name, value)) return whole;
       return `${lead}${name}=${rules.replacement}`;
     })
     : text;

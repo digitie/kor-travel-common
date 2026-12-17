@@ -658,15 +658,35 @@
     },
     {
       "input": "region=seoul&code=11 sido=11&key=v a=1&token=t",
-      "expected": "region=seoul&code=11 sido=11&key=v a=1&token=[REDACTED]"
+      "expected": "region=seoul&code=11 sido=11&key=[REDACTED] a=1&token=[REDACTED]"
     },
     {
       "input": "why? region=seoul&code=11",
-      "expected": "why? region=seoul&code=[REDACTED]"
+      "expected": "why? region=seoul&code=11"
     },
     {
       "input": "x&amp;code=C1 y\\u0026key=K1",
       "expected": "x&amp;code=[REDACTED] y\\u0026key=[REDACTED]"
+    },
+    {
+      "input": "grant_type=authorization_code&code=SplxlOBeZQQYbYS6WxSbIA&client_id=a",
+      "expected": "grant_type=authorization_code&code=[REDACTED]&client_id=a"
+    },
+    {
+      "input": "query_string=b'region=seoul&key=AIzaSyD-secretkey123' params: a=1&sig=SECRETSIG99 form=a&CODE=SECRETCODE1",
+      "expected": "query_string=b'region=seoul&key=[REDACTED]' params: a=1&sig=[REDACTED] form=a&CODE=[REDACTED]"
+    },
+    {
+      "input": "https://accounts.example.test/o/oauth2/v2/auth?client_id=x&response_type=code&state=S1 /login/oauth2/code/google?state=S2",
+      "expected": "https://accounts.example.test/o/oauth2/v2/auth?client_id=x&response_type=code&state=[REDACTED] /login/oauth2/code/google?state=[REDACTED]"
+    },
+    {
+      "input": "/sso/redirect?state=S3 /auth/redirect?error=access_denied&state=S4 /oauth/callback/google/v1/extra?state=S5 #state=S6&error=access_denied",
+      "expected": "/sso/redirect?state=[REDACTED] /auth/redirect?error=access_denied&state=[REDACTED] /oauth/callback/google/v1/extra?state=[REDACTED] #state=[REDACTED]&error=access_denied"
+    },
+    {
+      "input": "session_id=ok:7f3a9c2b1e8d4f60 sessionid=new@7f3a session_id=no_Xy1 session closed: session=closed.",
+      "expected": "session_id=[REDACTED] sessionid=[REDACTED] session_id=[REDACTED] session closed: session=closed."
     }
   ],
   "values": [

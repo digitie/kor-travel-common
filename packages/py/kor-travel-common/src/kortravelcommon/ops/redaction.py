@@ -10,8 +10,8 @@
 앱은 `Redactor(extra_...)`로 규칙을 **더할** 수 있으나 뺄 수 없다.
 
 한계: 이메일 가림은 로컬 부분을 최대 64자까지 본다(RFC 5321 상한). 그보다 긴 로컬 부분은 끝 64자와
-도메인만 가려지고 앞부분은 남는다. URL 밖 맨 `&` 뒤의 `code`·`key`·`sig`처럼 query 정확 일치
-목록으로만 비밀인 이름은 앞에 `?`가 있을 때만 가린다(`region=seoul&code=11` 보존).
+도메인만 가려지고 앞부분은 남는다. URL 밖 맨 `&` 뒤 `code`의 1~10자리 숫자 값은 행정
+코드로 보고 남긴다(`region=seoul&code=11`). URL 안 `?code=`는 값과 무관하게 가린다.
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ _NON_ALNUM = re.compile(r"[^a-z0-9]")
 _LOOSE_PARAM = re.compile(r"(&(?:amp;)?|\\u0026)([^=&\s\"'<>#?;]{1,64})=([^&#\s\"'<>]*)")
 #: 매개변수 값 안의 중첩 query를 다시 읽는 깊이 상한. 넘으면 값을 통째로 가린다(fail closed).
 _MAX_NESTED_QUERY = 8
+#: URL 밖 맨 `&code=`에서 남기는 값(행정구역 코드).
+_REGION_CODE = re.compile(r"[0-9]{1,10}")
 
 
 def is_observation_id(field: str, value: object) -> bool:
@@ -373,35 +375,27 @@ class Redactor:
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         return text
 
-    def _is_query_only_param(self, name: str) -> bool:
-        """이름이 query 정확 일치 목록으로만 비밀인가(`code`·`key`·`sig` — 문장 속 흔한 단어)."""
+    @staticmethod
+    def _is_region_code(name: str, value: str) -> bool:
+        """URL 밖 맨 `&code=`의 짧은 숫자 값(행정구역 코드 `11`·`11110`)인가."""
         decoded = unquote_plus(name).lower()
         if decoded.startswith("amp;"):
             decoded = decoded[4:]
-        norm = _NON_ALNUM.sub("", decoded)
-        return norm in self._query_exact and not (
-            norm in self._exact
-            or (self._query_suffixes and norm.endswith(self._query_suffixes))
-            or any(s in norm for s in self._substrings)
-        )
+        return _NON_ALNUM.sub("", decoded) == "code" and _REGION_CODE.fullmatch(value) is not None
 
-    def _loose_param(self, match: re.Match[str], first_query: int) -> str:
+    def _loose_param(self, match: re.Match[str]) -> str:
         lead, name, value = match.group(1), match.group(2), match.group(3)
         if value == self.replacement or not self._is_sensitive_param(name, value, opaque=False):
             return match.group(0)
-        # 맨 `&` 뒤의 `code`·`key` 같은 query 전용 이름은 앞에 `?`가 있을 때만(URL 꼴) 가린다 —
-        # `region=seoul&code=11`의 행정 코드를 지우지 않게. 인코딩된 구분자
-        # (`&amp;`·JSON 이스케이프)는 언제나 가린다.
-        if lead == "&" and not 0 <= first_query < match.start() and self._is_query_only_param(
-            name
-        ):
+        # URL 밖 맨 `&` 뒤 `code`의 1~10자리 숫자는 행정 코드로 보고 남긴다(`region=seoul&code=11`).
+        # OAuth 인가 코드(영숫자)·`key`·`sig`는 언제나 가린다(폼 본문·raw query string 포함).
+        if lead == "&" and self._is_region_code(name, value):
             return match.group(0)
         return f"{lead}{name}={self.replacement}"
 
     def _redact_plain(self, text: str) -> str:
         if "&" in text or "\\u0026" in text:
-            first_query = text.find("?")  # 일치마다 앞을 다시 훑지 않는다(선형 시간)
-            text = _LOOSE_PARAM.sub(lambda m: self._loose_param(m, first_query), text)
+            text = _LOOSE_PARAM.sub(self._loose_param, text)
         text = self._redact_secrets(text)
         for pattern in self._pii:
             if pattern.applies(text, text.lower()):
