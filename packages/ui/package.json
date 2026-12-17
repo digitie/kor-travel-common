@@ -16,12 +16,15 @@
     "ops-call-explorer.css",
     "map-controls.css",
     "map-presentation.css",
+    "map-engine.css",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.md",
     "dependency-policy.json",
     "check-dependencies.mjs",
     "consumer-checks.mjs",
+    "assert-no-baked-map-key.mjs",
+    "copy-maplibre-worker.mjs",
     "SHADCN_LICENSE"
   ],
   "exports": {
@@ -369,7 +372,78 @@
       "types": "./dist/admin-password.d.ts",
       "import": "./dist/admin-password.js"
     },
-    "./map-presentation.css": "./map-presentation.css"
+    "./admin-request": {
+      "types": "./dist/admin-request.d.ts",
+      "import": "./dist/admin-request.js"
+    },
+    "./admin-session": {
+      "types": "./dist/admin-session.d.ts",
+      "import": "./dist/admin-session.js"
+    },
+    "./admin-login-limit": {
+      "types": "./dist/admin-login-limit.d.ts",
+      "import": "./dist/admin-login-limit.js"
+    },
+    "./admin-auth-audit": {
+      "types": "./dist/admin-auth-audit.d.ts",
+      "import": "./dist/admin-auth-audit.js"
+    },
+    "./admin-bff": {
+      "types": "./dist/admin-bff.d.ts",
+      "import": "./dist/admin-bff.js"
+    },
+    "./map-presentation.css": "./map-presentation.css",
+    "./human-error": {
+      "types": "./dist/human-error.d.ts",
+      "import": "./dist/human-error.js"
+    },
+    "./inline-error": {
+      "types": "./dist/inline-error.d.ts",
+      "import": "./dist/inline-error.js"
+    },
+    "./refresh-button": {
+      "types": "./dist/refresh-button.d.ts",
+      "import": "./dist/refresh-button.js"
+    },
+    "./wizard-steps": {
+      "types": "./dist/wizard-steps.d.ts",
+      "import": "./dist/wizard-steps.js"
+    },
+    "./issue-list": {
+      "types": "./dist/issue-list.d.ts",
+      "import": "./dist/issue-list.js"
+    },
+    "./typed-confirm-field": {
+      "types": "./dist/typed-confirm-field.d.ts",
+      "import": "./dist/typed-confirm-field.js"
+    },
+    "./admin-format": {
+      "types": "./dist/admin-format.d.ts",
+      "import": "./dist/admin-format.js"
+    },
+    "./admin-lists": {
+      "types": "./dist/admin-lists.d.ts",
+      "import": "./dist/admin-lists.js"
+    },
+    "./admin-metrics": {
+      "types": "./dist/admin-metrics.d.ts",
+      "import": "./dist/admin-metrics.js"
+    },
+    "./web-vitals-beacon": {
+      "types": "./dist/web-vitals-beacon.d.ts",
+      "import": "./dist/web-vitals-beacon.js"
+    },
+    "./map-engine": {
+      "types": "./dist/map-engine.d.ts",
+      "import": "./dist/map-engine.js"
+    },
+    "./map-engine.css": "./map-engine.css",
+    "./vworld-key": {
+      "types": "./dist/vworld-key.d.ts",
+      "import": "./dist/vworld-key.js"
+    },
+    "./assert-no-baked-map-key.mjs": "./assert-no-baked-map-key.mjs",
+    "./copy-maplibre-worker.mjs": "./copy-maplibre-worker.mjs"
   },
   "dependencies": {
     "radix-ui": "1.8.1",
@@ -411,7 +485,7 @@
   "scripts": {
     "build": "node scripts/sync-policy.mjs && tsc -p tsconfig.json && node scripts/check-package.mjs",
     "check": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run && node --test test/dependency-policy.node.test.mjs test/native-css-policy.node.test.mjs",
+    "test": "vitest run && node --test test/dependency-policy.node.test.mjs test/native-css-policy.node.test.mjs test/assert-no-baked-map-key.node.test.mjs test/copy-maplibre-worker.node.test.mjs",
     "prepack": "npm run build",
     "check:examples": "tsc -p tsconfig.examples.json",
     "pretest": "npm run build",

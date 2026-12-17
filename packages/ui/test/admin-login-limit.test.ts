@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// @vitest-environment node
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createHttpLoginRateLimitStore,
+  createLoginGuard,
+  createMemoryLoginRateLimitStore,
+  hashLoginBucket,
+  type LoginRateLimitStore,
+} from "../src/admin-login-limit.js";
+
+describe("메모리 저장소", () => {
+  it("창 안의 실패 한도를 넘으면 남은 시간을 알려 주고 창이 지나면 풀린다", async () => {
+    let now = 0;
+    const store = createMemoryLoginRateLimitStore({ limit: 3, windowSeconds: 60, now: () => now });
+    for (let i = 0; i < 2; i += 1) expect(await store.recordFailure("ip:a")).toEqual({ allowed: true });
+    expect(await store.recordFailure("ip:a")).toEqual({ allowed: false, retryAfterSeconds: 60 });
+    now = 30_500;
+    expect(await store.check("ip:a")).toEqual({ allowed: false, retryAfterSeconds: 30 });
+    expect(await store.check("ip:b")).toEqual({ allowed: true });
+    now = 60_000;
+    expect(await store.check("ip:a")).toEqual({ allowed: true });
+  });
+
+  it("성공하면 초기화하고 버킷 상한을 지킨다", async () => {
+    const store = createMemoryLoginRateLimitStore({ limit: 1, maxBuckets: 2, now: () => 0 });
+    await store.recordFailure("a");
+    await store.clear("a");
+    expect(await store.check("a")).toEqual({ allowed: true });
+    await store.recordFailure("a");
+    await store.recordFailure("b");
+    await store.recordFailure("c");
+    const states = await Promise.all(["a", "b", "c"].map((key) => store.check(key)));
+    expect(states.filter((state) => !state.allowed)).toHaveLength(2);
+  });
+
+  it("key를 주면 같은 프로세스의 다른 인스턴스와 공유한다", async () => {
+    const key = `shared-${Math.random()}`;
+    await createMemoryLoginRateLimitStore({ key, limit: 1, now: () => 0 }).recordFailure("x");
+    expect((await createMemoryLoginRateLimitStore({ key, limit: 1, now: () => 0 }).check("x")).allowed).toBe(false);
+  });
+});
+
+describe("버킷 해시", () => {
+  it("SHA-256 hex", async () => {
+    expect(await hashLoginBucket("ip:203.0.113.9")).toBe(createHash("sha256").update("ip:203.0.113.9").digest("hex"));
+  });
+});
+
+describe("내부 API 저장소", () => {
+  const bucket = "a".repeat(64);
+
+  function store(replies: Array<Response | Error>, onUnavailable = vi.fn()) {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const fetchMock = vi.fn(async (url: URL | RequestInfo, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      const next = replies.shift();
+      if (next instanceof Error) throw next;
+      return next!;
+    }) as unknown as typeof fetch;
+    return { calls, onUnavailable, store: createHttpLoginRateLimitStore({ pathPrefix: "/v1/admin/login-rate-limit", baseUrl: "http://api.example.test/", fetch: fetchMock, onUnavailable }) };
+  }
+
+  it("Weather 계약의 세 동작을 해석한다", async () => {
+    const { calls, store: s } = store([
+      Response.json({ allowed: true, retry_after: null }),
+      Response.json({ allowed: false, retry_after: 120 }),
+      Response.json({ cleared: true }),
+    ]);
+    expect(await s.check(bucket)).toEqual({ allowed: true });
+    expect(await s.recordFailure(bucket)).toEqual({ allowed: false, retryAfterSeconds: 120 });
+    await s.clear(bucket);
+    expect(calls.map((call) => call.url)).toEqual([
+      "http://api.example.test/v1/admin/login-rate-limit/check",
+      "http://api.example.test/v1/admin/login-rate-limit/failure",
+      "http://api.example.test/v1/admin/login-rate-limit/success",
+    ]);
+    expect(calls[0]?.body).toEqual({ bucket_hash: bucket });
+  });
+
+  it("해시가 아닌 버킷·비 200·이상 응답·전송 오류는 원인만 알리고 예외", async () => {
+    const { store: s, onUnavailable } = store([
+      new Response("", { status: 503 }),
+      Response.json({ allowed: false, retry_after: 0 }),
+      new Response("not json", { status: 200 }),
+      new TypeError("fetch failed"),
+    ]);
+    await expect(s.check("ip:raw")).rejects.toThrow();
+    await expect(s.check(bucket)).rejects.toThrow();
+    await expect(s.check(bucket)).rejects.toThrow();
+    await expect(s.check(bucket)).rejects.toThrow();
+    await expect(s.check(bucket)).rejects.toThrow();
+    const reasons = onUnavailable.mock.calls.map(([event]) => event.reason);
+    expect(reasons).toEqual(["configuration", "non-200", "invalid-reply", "transport"]);
+    expect(JSON.stringify(onUnavailable.mock.calls)).not.toContain(bucket);
+  });
+});
+
+describe("내부 API 저장소 시간 초과", () => {
+  it("응답이 멈추면 timeout으로 알리고 예외", async () => {
+    const onUnavailable = vi.fn();
+    const hang = vi.fn((_url: URL | RequestInfo, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      }),
+    ) as unknown as typeof fetch;
+    const store = createHttpLoginRateLimitStore({ baseUrl: "http://a/", pathPrefix: "/p", timeoutMs: 10, fetch: hang, onUnavailable });
+    await expect(store.check("a".repeat(64))).rejects.toThrow();
+    expect(onUnavailable.mock.calls[0]?.[0].reason).toBe("timeout");
+  });
+});
+
+describe("로그인 가드", () => {
+  it("실패를 기록하고 한도를 넘으면 검증을 부르지 않는다", async () => {
+    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ limit: 2, now: () => 0 })] });
+    const verify = vi.fn(async () => "invalid" as const);
+    expect(await guard.attempt("b", verify)).toEqual({ outcome: "invalid" });
+    expect(await guard.attempt("b", verify)).toEqual({ outcome: "invalid" });
+    expect(await guard.attempt("b", verify)).toEqual({ outcome: "limited", retryAfterSeconds: 600 });
+    expect(verify).toHaveBeenCalledTimes(2);
+  });
+
+  it("성공하면 모든 저장소를 비우고, misconfigured·예외도 실패로 센다", async () => {
+    const memory = createMemoryLoginRateLimitStore({ limit: 5, now: () => 0 });
+    const clear = vi.spyOn(memory, "clear");
+    const record = vi.spyOn(memory, "recordFailure");
+    const guard = createLoginGuard({ stores: [memory] });
+    expect(await guard.attempt("b", async () => "misconfigured")).toEqual({ outcome: "misconfigured" });
+    expect(await guard.attempt("b", async () => { throw new Error("x"); })).toEqual({ outcome: "misconfigured" });
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "ok" });
+    expect(clear).toHaveBeenCalledWith("b");
+  });
+
+  it("저장소가 응답하지 못하면 unavailable", async () => {
+    const down: LoginRateLimitStore = {
+      check: () => Promise.reject(new Error("down")),
+      recordFailure: () => Promise.reject(new Error("down")),
+      clear: () => Promise.reject(new Error("down")),
+    };
+    const verify = vi.fn(async () => "ok" as const);
+    expect(await createLoginGuard({ stores: [down] }).attempt("b", verify)).toEqual({ outcome: "unavailable" });
+    expect(verify).not.toHaveBeenCalled();
+    const flaky: LoginRateLimitStore = { ...down, check: async () => ({ allowed: true }) };
+    expect(await createLoginGuard({ stores: [flaky] }).attempt("b", verify)).toEqual({ outcome: "unavailable" });
+  });
+
+  it("같은 버킷의 동시 시도는 하나만 검증한다", async () => {
+    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ now: () => 0 })] });
+    let release!: () => void;
+    const first = guard.attempt("b", () => new Promise((resolve) => (release = () => resolve("invalid"))));
+    expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "limited", retryAfterSeconds: 1 });
+    expect(await guard.attempt("other", async () => "ok")).toEqual({ outcome: "ok" });
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    release();
+    expect(await first).toEqual({ outcome: "invalid" });
+    expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "ok" });
+  });
+
+  it("저장소가 없으면 만들 수 없다", () => {
+    expect(() => createLoginGuard({ stores: [] })).toThrow();
+  });
+});

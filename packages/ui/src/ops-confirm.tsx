@@ -13,6 +13,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "./alert-dialog.js";
 import { Button } from "./button.js";
+import { typedConfirmMatches } from "./confirm-phrase.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Textarea } from "./textarea.js";
@@ -74,7 +75,7 @@ function ReasonField({ id, value, valid, onChange }: { id: string; value: string
 
 /** 정확 문구 입력(tier 3). 문구는 텍스트로만 보이고 복사 버튼을 두지 않는다. */
 function PhraseField({ id, phrase, value, onChange }: { id: string; phrase: string; value: string; onChange: (value: string) => void }) {
-  const match = value.length === 0 ? "" : value === phrase ? "문구가 일치합니다." : "문구가 일치하지 않습니다.";
+  const match = value.length === 0 ? "" : typedConfirmMatches(value, phrase) ? "문구가 일치합니다." : "문구가 일치하지 않습니다.";
   return (
     <div className="grid gap-1.5">
       {phrase ? (
@@ -142,7 +143,7 @@ function useConfirmInputs(tier: OpsTier, confirmPhrase: string | null | undefine
   const danger = tier === 3;
   const built = spec ? buildActionParams(spec, draft) : null;
   const paramsOk = built === null || built.ok;
-  const ready = (!needsReason || isReasonValid(reason)) && (!danger || (phrase.length > 0 && typed === phrase)) && paramsOk;
+  const ready = (!needsReason || isReasonValid(reason)) && (!danger || typedConfirmMatches(typed, phrase)) && paramsOk;
   return {
     reason, setReason, typed, setTyped, draft, phrase, needsReason, danger, built, paramsOk, ready,
     change: (name: string, value: string | boolean) => {
