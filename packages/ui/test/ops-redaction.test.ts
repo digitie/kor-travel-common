@@ -93,6 +93,9 @@ describe("ReDoS 방지(리뷰 N-1)", () => {
     "key=".repeat(16384), "bearer ".repeat(9362), "x://" + "a:".repeat(30000), "eyJ".repeat(21845),
     "!/".repeat(32768) + " ?", "+/".repeat(32768) + " ?", "(/".repeat(32768) + "?", "/a?".repeat(21845),
     ":/".repeat(32768) + "?", "a".repeat(65535) + "?", "a?".repeat(32768), "=/".repeat(32768) + "?k=1",
+    "?".repeat(65536), "a?/".repeat(21845) + "?k=1", "/callback?" + "&".repeat(65526), "/callback?".repeat(6553),
+    ";sid=".repeat(13107), "authorization: ".repeat(4369), "authorization:" + " ".repeat(65522),
+    "1234567:".repeat(8192), "123456789:" + "a".repeat(65526), "123456789%3A".repeat(5461),
   ];
   it.each(inputs.map((text, i) => [i, text] as const))("64 KiB 입력 %i도 빠르게 끝난다", (_i, text) => {
     const started = performance.now();

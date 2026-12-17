@@ -27,6 +27,7 @@ export function renderOpsRedaction(rules) {
     "  key_exact: readonly string[];",
     "  contract_allow_keys: readonly string[];",
     "  query_param_exact: readonly string[];",
+    "  query_param_suffixes: readonly string[];",
     "  query_value_min_opaque_length: number;",
     "  url_host_placeholder: string;",
     "  url_userinfo_placeholder: string;",

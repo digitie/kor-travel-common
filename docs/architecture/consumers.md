@@ -29,6 +29,14 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| PinVi | `apps/api/app/core/redaction.py`의 Telegram bot 경로·경로 밖 token, OAuth callback `code`·`state`, URL userinfo, `Authorization` 값, 비밀 query 이름 목록은 common 규칙이 덮는다. 다음 common 릴리스로 올린 뒤 `redact_secrets`·`sanitize_url`을 `kortravelcommon.ops.redaction.redact_text`·`redact_url`로 바꾼다. 공유 링크·저장소 path token(`/trips/{id}/shared/{token}`·`/storage/uploads/…`·`/shared/{trip}/{token}`, `%2F` 인코딩 포함)은 PinVi 고유라 `Redactor(extra_value_patterns=…)`로 더한다. 치환 문자열이 `***`에서 `[REDACTED]`로 바뀌므로 로그 검색·시험 기대값을 함께 고친다 | [CHANGELOG Unreleased](../../CHANGELOG.md), [설계 §10](ops-console.md#10-보안가림redaction) |
+| Geo | `api/log_redaction.py`의 비밀 query 이름(끝말 `key`·`token`·`secret`·`password`·`passwd`)과 `;` 구분 두 번째 단계는 common 규칙이 덮는다. `SecretQueryParamFilter`의 본문을 `redact_text`로 바꾸고 filter 설치(`install_log_redaction`)는 Geo에 남긴다. 운영 조작 UUID(`/ops/actions/<uuid>`·`idempotency-key`) 가림은 Geo 고유라 `extra_value_patterns`로 더한다. `core/redaction.py`(감사 payload 키 가림·주소 해시)는 별개 기능이라 그대로 둔다 | 같음 |
+| 가림을 쓰는 앱 전체 | 가림 출력이 넓어졌다(맨 `?key=`, `;jsessionid=`, `Authorization:` 값, `*key` query 이름). 결과 문자열을 고정한 시험이 있으면 갱신한다 | 같음 |
+
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
 | 소비자 | 대상 | 근거 |

@@ -142,6 +142,7 @@ class Redactor:
         self._query_exact = frozenset(rules["query_param_exact"]) | {
             _normalize_key(s) for s in extra_query_params
         }
+        self._query_suffixes = tuple(rules["query_param_suffixes"])
         self._opaque_min = int(rules["query_value_min_opaque_length"])
         self._opaque = re.compile(r"[A-Za-z0-9+/=_%.-]+")
         self._url = re.compile(rules["url_pattern"])
@@ -170,20 +171,25 @@ class Redactor:
             return False
         return norm in self._exact or any(s in norm for s in self._substrings)
 
-    def _is_sensitive_param(self, name: str, value: str) -> bool:
+    def _is_sensitive_param(self, name: str, value: str, opaque: bool = True) -> bool:
         norm = _normalize_key(unquote_plus(name))
         # 계약 허용 키는 JSON 키에만 적용한다(`Signature=` 같은 query 서명은 가린다).
-        if norm in self._query_exact or norm in self._exact or any(
-            s in norm for s in self._substrings
-        ):
+        if norm in self._query_exact or norm in self._exact or norm.endswith(
+            self._query_suffixes
+        ) or any(s in norm for s in self._substrings):
             return True
-        return len(value) >= self._opaque_min and self._opaque.fullmatch(value) is not None
+        return (opaque and len(value) >= self._opaque_min
+                and self._opaque.fullmatch(value) is not None)
 
-    def _redact_pairs(self, part: str) -> str:
+    def _redact_pairs(self, part: str, opaque: bool = True) -> str:
+        """`&`로 나눈 매개변수의 비밀 값을 가린다. `opaque=False`면 이름 규칙만 쓴다."""
+        already = self.replacement[:-1]  # 앞 단계가 이미 가린 값(`[REDACTED`·`[REDACTED]`)
         out = []
         for pair in part.split("&"):
             name, sep, value = pair.partition("=")
-            if sep and self._is_sensitive_param(name, value):
+            if sep and not value.startswith(already) and self._is_sensitive_param(
+                name, value, opaque
+            ):
                 out.append(f"{name}={self.replacement}")
             else:
                 out.append(pair)
@@ -262,18 +268,20 @@ class Redactor:
         return (scheme + "://" + prefix + self._redact_host(host) + port
                 + self._redact_plain(self._redact_query(rest)))
 
-    def _redact_query(self, url: str) -> str:
+    def _redact_query(self, url: str, opaque: bool = True) -> str:
         """query·fragment의 비밀 매개변수 값을 가린다."""
         base, qsep, rest = url.partition("?")
         if qsep:
             query, fsep, fragment = rest.partition("#")
-            result = base + "?" + self._redact_pairs(query)
+            result = base + "?" + self._redact_pairs(query, opaque)
             if fsep:
-                result += "#" + (self._redact_pairs(fragment) if "=" in fragment else fragment)
+                result += "#" + (
+                    self._redact_pairs(fragment, opaque) if "=" in fragment else fragment
+                )
             return result
         base, fsep, fragment = url.partition("#")
         if fsep and "=" in fragment:
-            return base + "#" + self._redact_pairs(fragment)
+            return base + "#" + self._redact_pairs(fragment, opaque)
         return url
 
     def _sub_outside_urls(self, pattern: _Pattern, text: str) -> str:
@@ -306,13 +314,20 @@ class Redactor:
 
     def _relative_query(self, match: re.Match[str]) -> str:
         found = match.group(0)
-        if "/" not in found.partition("?")[0]:  # 경로가 아니다(`a?b`)
-            return found
+        head, _, tail = found.partition("?")
+        if "/" not in head and "?" in tail and "/" in tail.partition("?")[0]:
+            # `what?/v1/x?key=…` — 첫 `?` 앞은 경로가 아니고 뒤에 경로+query가 붙었다.
+            return head + "?" + self._redact_query(tail)
+        if "/" not in head:
+            # 경로 없는 맨 query(`?key=…`·`a?key=…`) — 문장 속 `?`일 수 있어 이름 규칙만 쓴다
+            # (긴 불투명 값 규칙은 경로가 있을 때만). `이름=값` 꼴이 아니면 그대로다.
+            return self._redact_query(found, opaque=False)
         return self._redact_query(found)
 
     def _redact_segment(self, text: str) -> str:
-        """URL 밖 텍스트: scheme 없는 경로+query(`GET /v1/x?key=…`)의 매개변수를 먼저 가린다."""
-        if "?" in text and "/" in text:
+        """URL 밖 텍스트: scheme 없는 경로+query(`GET /v1/x?key=…`)·맨 query(`?key=…`)의
+        매개변수를 먼저 가린다."""
+        if "?" in text:
             text = self._relative_url.sub(self._relative_query, text)
         return self._redact_plain(text)
 

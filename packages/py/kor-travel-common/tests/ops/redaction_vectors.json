@@ -334,11 +334,67 @@
     },
     {
       "input": "endpoint:/v2/reverse?crtfckey=S6 C:/a?key=S7 /a;jsessionid=X?key=S8 /a+b?key=S10 /users/@me?key=S11",
-      "expected": "endpoint:/v2/reverse?crtfckey=[REDACTED] C:/a?key=[REDACTED] /a;jsessionid=X?key=[REDACTED] /a+b?key=[REDACTED] /users/@me?key=[REDACTED]"
+      "expected": "endpoint:/v2/reverse?crtfckey=[REDACTED] C:/a?key=[REDACTED] /a;jsessionid=[REDACTED]?key=[REDACTED] /a+b?key=[REDACTED] /users/@me?key=[REDACTED]"
     },
     {
       "input": "what? a?b=c 1/2?x",
       "expected": "what? a?b=c 1/2?x"
+    },
+    {
+      "input": "GET /oauth/kakao/callback?code=C1&state=ST1 HTTP/1.1",
+      "expected": "GET /oauth/kakao/callback?code=[REDACTED]&state=[REDACTED] HTTP/1.1"
+    },
+    {
+      "input": "https://app.test/auth/callback?foo=1&state=ST2#x next=/login/callback/?state=ST3",
+      "expected": "https://app.test/auth/callback?foo=1&state=[REDACTED]#x next=/login/callback/?state=[REDACTED]"
+    },
+    {
+      "input": "/p?state=open https://h.test/list?state=closed",
+      "expected": "/p?state=open https://h.test/list?state=closed"
+    },
+    {
+      "input": "send failed 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0 x id=123456789%3AAAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "send failed 123456789:[REDACTED] x id=123456789%3A[REDACTED]"
+    },
+    {
+      "input": "token 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
+      "expected": "token [REDACTED]:[REDACTED]"
+    },
+    {
+      "input": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789"
+    },
+    {
+      "input": "Authorization: abc.def authorization=xyz&x=1",
+      "expected": "Authorization: [REDACTED] authorization=[REDACTED]&x=1"
+    },
+    {
+      "input": "{\"authorization\": \"xyz\", \"b\": null} {\\\"authorization\\\": \\\"q\\\"} authorization: null",
+      "expected": "{\"authorization\": \"[REDACTED]\", \"b\": null} {\\\"authorization\\\": \\\"[REDACTED]\\\"} authorization: null"
+    },
+    {
+      "input": "Authorization: Bearer tok Authorization: Basic dXNlcjpwYXNz",
+      "expected": "Authorization: Bearer [REDACTED] Authorization: Basic [REDACTED]"
+    },
+    {
+      "input": "https://h.test/x?licenseKey=L1&sig=S9&q=1&sortkey=name",
+      "expected": "https://h.test/x?licenseKey=[REDACTED]&sig=[REDACTED]&q=1&sortkey=[REDACTED]"
+    },
+    {
+      "input": "GET /api/v1/x;jsessionid=ABC123?key=K1 HTTP/1.1 /app;JSESSIONID=ABC/next https://h.test/a;sid=S/b x?a=1;key=K2",
+      "expected": "GET /api/v1/x;jsessionid=[REDACTED]?key=[REDACTED] HTTP/1.1 /app;JSESSIONID=[REDACTED]/next https://h.test/a;sid=[REDACTED]/b x?a=1;key=[REDACTED]"
+    },
+    {
+      "input": "what?/v1/x?key=S1 ?key=S2 and a?serviceKey=S3 a?b c?d=1",
+      "expected": "what?/v1/x?key=[REDACTED] ?key=[REDACTED] and a?serviceKey=[REDACTED] a?b c?d=1"
+    },
+    {
+      "input": "x ?q=0123456789abcdef0123456789abcdef01234567&key=K",
+      "expected": "x ?q=0123456789abcdef0123456789abcdef01234567&key=[REDACTED]"
+    },
+    {
+      "input": "https://h.test/ then /a?token=zz end",
+      "expected": "https://h.test/ then /a?token=[REDACTED] end"
     }
   ],
   "values": [
