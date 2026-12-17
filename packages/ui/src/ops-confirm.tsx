@@ -17,8 +17,10 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Textarea } from "./textarea.js";
 import { pyStrip } from "./ops-redaction.js";
+import { disabledReasonLabel } from "./ops-status.js";
 import type { OpsActionParam } from "./ops-contract.gen.js";
-import { buildActionParams, initialParamDraft } from "./ops-action-params.js";
+import { buildActionParams, initialParamDraft, pruneParamDraft } from "./ops-action-params.js";
+import type { OpsActionIntentResponse } from "./ops-action-state.js";
 import { OpsParamsFields } from "./ops-params-form.js";
 
 export const OPS_REASON_MIN_LENGTH = 5;
@@ -47,6 +49,15 @@ export type ConfirmActionProps = {
   paramsSpec?: readonly OpsActionParam[] | null;
   /** 입력 칸 초깃값(예: 지금 cron). 명세 `default`보다 먼저다. */
   initialParams?: Readonly<Record<string, unknown>> | null;
+  /**
+   * 같은 입력으로 미리보기(dry-run). 주면 대화 안에 "미리보기" 버튼을 두고, 결과는 그 입력이 그대로일 때만 보인다
+   * (입력을 바꾸면 낡은 계획을 숨긴다 — 미리본 것과 실제로 보낼 것이 어긋나지 않게).
+   */
+  preview?: {
+    run: (params: Record<string, unknown> | null) => Promise<OpsActionIntentResponse>;
+    render?: (response: OpsActionIntentResponse) => React.ReactNode;
+    disabledReason?: string | null;
+  } | null;
 };
 
 /** 사유 입력(tier 2). */
@@ -81,7 +92,46 @@ function PhraseField({ id, phrase, value, onChange }: { id: string; phrase: stri
   );
 }
 
-function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps, paramsSpec, initialParams }: ConfirmActionProps) {
+function PreviewPanel({ preview, params, ready }: {
+  preview: NonNullable<ConfirmActionProps["preview"]>;
+  params: Record<string, unknown> | null;
+  ready: boolean;
+}) {
+  const fingerprint = JSON.stringify(params ?? null);
+  const [state, setState] = React.useState<{ fingerprint: string; response: OpsActionIntentResponse | null; failed: boolean } | null>(null);
+  const [pending, setPending] = React.useState(false);
+  const current = state?.fingerprint === fingerprint ? state : null;
+  const run = async () => {
+    setPending(true);
+    try {
+      setState({ fingerprint, response: await preview.run(params), failed: false });
+    } catch {
+      setState({ fingerprint, response: null, failed: true });
+    } finally {
+      setPending(false);
+    }
+  };
+  const reason = preview.disabledReason ?? null;
+  return (
+    <div data-slot="ops-confirm-preview" className="grid gap-1.5 rounded-md border border-kt-border p-2">
+      <span className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={!ready || reason !== null} loading={pending} onClick={() => void run()}>
+          미리보기(dry-run)
+        </Button>
+        {reason !== null && <span className="text-xs text-muted-foreground">{disabledReasonLabel(reason)}</span>}
+        {state && !current && <span className="text-xs text-muted-foreground">입력이 바뀌어 앞 미리보기를 숨겼습니다.</span>}
+      </span>
+      {current?.failed && <span role="status" className="text-xs text-kt-warning">미리보기 요청을 보내지 못했습니다.</span>}
+      {current?.response && (
+        current.response.result === "accepted" || current.response.result === "unchanged"
+          ? <div data-slot="ops-confirm-preview-result">{preview.render ? preview.render(current.response) : <span className="text-xs text-muted-foreground">미리보기 완료 — 효과 없음</span>}</div>
+          : <span role="status" className="text-xs text-muted-foreground">{disabledReasonLabel(current.response.reason_code) || "미리보기를 받지 못했습니다."}</span>
+      )}
+    </div>
+  );
+}
+
+function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps, paramsSpec, initialParams, preview }: ConfirmActionProps) {
   const spec = paramsSpec?.length ? paramsSpec : null;
   const [reason, setReason] = React.useState("");
   const [typed, setTyped] = React.useState("");
@@ -122,7 +172,8 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
           <AlertDialogTitle>{label}</AlertDialogTitle>
           <AlertDialogDescription>{description ?? "이 동작을 실행할까요?"}</AlertDialogDescription>
         </AlertDialogHeader>
-        {spec && <OpsParamsFields spec={spec} draft={draft} onChange={(name, value) => setDraft((prev) => ({ ...prev, [name]: value }))} />}
+        {spec && <OpsParamsFields spec={spec} draft={draft} onChange={(name, value) => setDraft((prev) => pruneParamDraft(spec, { ...prev, [name]: value }))} />}
+        {preview && <PreviewPanel preview={preview} params={built?.ok ? built.params : null} ready={paramsOk} />}
         {needsReason && <ReasonField id={`${id}-reason`} value={reason} valid={reasonOk} onChange={setReason} />}
         {danger && <PhraseField id={`${id}-phrase`} phrase={phrase} value={typed} onChange={setTyped} />}
         <AlertDialogFooter>

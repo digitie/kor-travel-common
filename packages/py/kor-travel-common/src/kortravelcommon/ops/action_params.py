@@ -27,7 +27,7 @@ from .models import OpsActionParam
 __all__ = ["param_visible", "validate_action_params", "validate_cron"]
 
 _CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
-_CRON_TERM = re.compile(r"^(\*|\d{1,2}(?:-\d{1,2})?)(?:/(\d{1,2}))?$")
+_CRON_TERM = re.compile(r"^(\*|[0-9]{1,2}(?:-[0-9]{1,2})?)(?:/([0-9]{1,2}))?$")
 
 
 def validate_cron(expr: str, *, min_minute_step: int | None = None, max_length: int = 120) -> bool:
@@ -56,8 +56,8 @@ def validate_cron(expr: str, *, min_minute_step: int | None = None, max_length: 
                 if len(parts) == 2 and parts[0] > parts[1]:
                     return False
         if index == 0 and min_minute_step is not None:
-            single = re.fullmatch(r"\d{1,2}", field) is not None
-            spaced = re.fullmatch(r"\*/(\d{1,2})", field)
+            single = re.fullmatch(r"[0-9]{1,2}", field) is not None
+            spaced = re.fullmatch(r"\*/([0-9]{1,2})", field)
             if not single and not (spaced and int(spaced.group(1)) >= min_minute_step):
                 return False
     return True

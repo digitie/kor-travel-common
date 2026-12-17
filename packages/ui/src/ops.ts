@@ -58,6 +58,7 @@ export * from "./ops-sample-reader.js";
 export * from "./ops-action-params.js";
 export * from "./ops-params-form.js";
 export * from "./ops-action-history.js";
+export * from "./ops-action-resolve.js";
 export * from "./ops-work-items.js";
 export * from "./ops-status-panels.js";
 export * from "./ops-dataset-detail.js";

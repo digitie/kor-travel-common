@@ -9,17 +9,19 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from http import HTTPStatus
 from types import MappingProxyType
 from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from .action_params import validate_action_params
 from .action_store import REPLAY_HEADERS, ActionRecord, ActionStore, params_need_operator
 from .actions import (
     DEFAULT_ACTION_TIERS,
@@ -39,6 +41,7 @@ from .cursor import CursorCodec, CursorTampered, query_fingerprint
 from .models import (
     OpsActionHistory,
     OpsActionOutcome,
+    OpsActionParam,
     OpsActionRecord,
     OpsActionRequest,
     OpsActionResolution,
@@ -74,6 +77,11 @@ class ActionAccess:
     def allowed(self, action: str, disabled: str | None = None) -> list[OpsAllowedAction]:
         if not self.permits(action):
             return []
+        if action not in self.tiers:
+            raise ValueError(
+                f"{action}의 tier가 없다 — 확장 동작은 "
+                "ActionAccess(tiers=action_tiers(extra))로 넘긴다."
+            )
         return [OpsAllowedAction(
             action=action, tier=cast(Any, self.tiers[action]), disabled_reason=disabled
         )]
@@ -152,6 +160,12 @@ def build_action_router(
     extra_tiers: Mapping[str, int] | None = None,
     dry_run_actions: frozenset[str] = DRY_RUN_ACTIONS,
     history_cursor: CursorCodec | None = None,
+    param_specs: Callable[
+        [ActionAccess, OpsActionRequest],
+        Sequence[OpsActionParam] | None | Awaitable[Sequence[OpsActionParam] | None],
+    ] | None = None,
+    denied_status: Literal[403, 404] = 403,
+    lock_unresolved_targets: bool = True,
 ) -> APIRouter:
     """표준 tier(+ 앱 확장 `x.<app>.<name>`)를 쓰는 동작만 등록한다.
 
@@ -162,9 +176,16 @@ def build_action_router(
     - `dry_run_actions`: dry-run을 지원하는 동작(그 밖의 `dry_run=true`는 `DRY_RUN_UNSUPPORTED`).
     - `history_cursor`: 주면 `GET /actions?target_kind=&target_id=`(대상별 감사 이력)를 등록한다.
     - `POST /actions/{id}/resolve`: 결과 미상을 운영자가 확인해 확정한다(그 동작 권한 필요).
+    - `param_specs`: 요청 하나에 대해 서버가 그 대상에 내려 준 매개변수 명세를 돌려준다. 주면
+      router가 `validate_action_params`로 params를 검사한 뒤 `validate`를 부른다(명세가 None이면
+      params가 비어야 한다). 명세를 내려 주는 앱은 반드시 준다 — UI 검사는 방어선이 아니다.
+    - `denied_status`: 권한 없음을 404로 숨기는 앱(PinVi)은 404(`NOT_FOUND`).
+    - `lock_unresolved_targets`: 같은 대상에 결과 미상(`unknown`·lease 만료 진행 중) 동작이 있으면
+      새 실제 동작을 `blocked`(`TARGET_UNRESOLVED`)로 막는다 — 운영자 확정(resolve)이 먼저다.
     """
     router = APIRouter()
     tiers = action_tiers(extra_tiers)
+    denied_code = "FORBIDDEN" if denied_status == 403 else "NOT_FOUND"
     if not targets.keys() <= tiers.keys():
         raise ValueError("tier가 없는 동작입니다.")
     if not dry_run_actions <= tiers.keys():
@@ -184,7 +205,7 @@ def build_action_router(
         reply = _Response(time.monotonic(), None, current_request_id() or "-")
         allowed = frozenset(caller.visible(targets))
         if not allowed:
-            return reply.error(403, "FORBIDDEN")
+            return reply.error(denied_status, denied_code)
         try:
             key = parse_idempotency_key(action_id)
         except ValueError:
@@ -260,7 +281,7 @@ def build_action_router(
         reply = _Response(time.monotonic(), None, current_request_id() or "-")
         allowed = frozenset(caller.visible(targets))
         if not allowed:
-            return reply.error(403, "FORBIDDEN")
+            return reply.error(denied_status, denied_code)
         try:
             key = parse_idempotency_key(action_id)
         except ValueError:
@@ -273,15 +294,15 @@ def build_action_router(
         if len(body.reason.strip()) < MIN_REASON_CHARS:
             return reply.error(422, "REASON_REQUIRED")
         state, record = await store.resolve_by_operator(
-            key, resolver=caller.actor, resolution=body.resolution, reason=body.reason.strip(),
-            allowed_actions=frozenset(
-                name for name in allowed if targets.get(name) is not None
-            ),
+            body.actor or caller.actor, key, resolver=caller.actor, resolution=body.resolution,
+            reason=body.reason.strip(),
+            targets={name: targets[name] for name in allowed},
             request_id=current_request_id(),
         )
-        if (record is None or state == "not_found"
-                or targets.get(record.action) != record.target_kind):
+        if record is None or state == "not_found":
             return reply.error(404, "NOT_FOUND")
+        if state == "dry_run":
+            return reply.error(409, "ACTION_NOT_RESOLVABLE")
         if state == "in_progress":
             return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
         if state == "not_unknown":
@@ -294,18 +315,29 @@ def build_action_router(
         @router.get("/actions", response_model=OpsEnvelope[OpsActionHistory],
                     responses={s: {"model": OpsProblem} for s in (403, 422)})
         async def history(
-            target_kind: str = Query(min_length=1, max_length=64),
-            target_id: str = Query(min_length=1, max_length=256),
-            page_size: int = Query(50, ge=1, le=200),
-            cursor: str | None = Query(None, max_length=2048),
-            caller: ActionAccess = Depends(authenticate),  # noqa: B008
+            request: Request, caller: ActionAccess = Depends(authenticate),  # noqa: B008
         ) -> JSONResponse:
             reply = _Response(time.monotonic(), None, current_request_id() or "-")
+            query = request.query_params
+            target_kind = query.get("target_kind") or ""
+            target_id = query.get("target_id") or ""
+            cursor = query.get("cursor")
+            try:
+                page_size = int(query.get("page_size", "50"))
+            except ValueError:
+                page_size = 0
+            if (not 0 < len(target_kind) <= 64 or not 0 < len(target_id) <= 256
+                    or not 1 <= page_size <= 200
+                    or any(len(query.getlist(k)) > 1 for k in query)
+                    or not set(query) <= {"target_kind", "target_id", "page_size", "cursor"}):
+                return reply.error(422, "INVALID_QUERY")
+            if cursor is not None and not 0 < len(cursor) <= 2048:
+                return reply.error(422, CursorTampered.code)
             allowed = frozenset(
                 name for name in caller.visible(targets) if targets.get(name) == target_kind
             )
             if not caller.visible(targets):
-                return reply.error(403, "FORBIDDEN")
+                return reply.error(denied_status, denied_code)
             fingerprint = query_fingerprint(
                 "created_at_desc", {"target_kind": target_kind, "target_id": target_id},
             )
@@ -343,7 +375,7 @@ def build_action_router(
     ) -> JSONResponse:
         reply = _Response(time.monotonic(), None, current_request_id() or "-")
         if not any(caller.permits(name) for name in targets):
-            return reply.error(403, "FORBIDDEN")
+            return reply.error(denied_status, denied_code)
         try:
             [header] = request.headers.getlist("idempotency-key")
             key = parse_idempotency_key(header)
@@ -357,18 +389,30 @@ def build_action_router(
         if targets.get(req.action) != req.target.kind:
             return reply.error(422, "UNKNOWN_ACTION")
         if not caller.permits(req.action):
-            return reply.error(403, "FORBIDDEN")
+            return reply.error(denied_status, denied_code)
         tier = tiers[req.action]
-        error = validate(req) or check_confirmation(
+        error: str | None = None
+        if param_specs is not None:
+            spec = param_specs(caller, req)
+            if inspect.isawaitable(spec):
+                spec = await spec
+            error = validate_action_params(cast(Any, spec), req.params)
+        error = error or validate(req) or check_confirmation(
             tier, reason=req.reason, confirm_text=req.confirm_text, dry_run=req.dry_run,
             dry_run_supported=req.action in dry_run_actions,
             confirm_phrase=force_terminate_phrase(req.target.id) if tier == 3 else None,
         )
         if error:
             return reply.error(422, error)
+        if (lock_unresolved_targets and not req.dry_run
+                and await store.has_unresolved(req.target.kind, req.target.id) is True):
+            # 같은 키 재생·재확인은 위 경로가 아니라 begin(replay)·GET이 맡는다. 새 의도만 막는다.
+            replay = await store.get(caller.actor, key, allowed_actions=frozenset({req.action}))
+            if replay is None:
+                return reply.error(409, "TARGET_UNRESOLVED")
         begun = await store.begin(
-            actor=caller.actor, action_id=key, tier=tier, body=req.model_dump(),
-            request_id=current_request_id(),
+            actor=caller.actor, action_id=key, tier=0 if req.dry_run else tier,
+            body=req.model_dump(), request_id=current_request_id(),
         )
         if begun.kind == "mismatch":
             return reply.error(409, IDEMPOTENCY_KEY_MISMATCH)

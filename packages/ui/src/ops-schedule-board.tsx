@@ -199,9 +199,15 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
       cell: ({ row }) => {
         const item = row.original;
         const target: OpsActionTarget = { kind: item.kind, id: item.name };
-        return <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
-          describe={(action) => SCHEDULE_ACTION_NOTES[action]}
-          initialParams={(action) => action === "schedule.set_cron" ? { cron: item.override_cron ?? item.cron ?? item.default_cron ?? "" } : undefined} />;
+        // 동작 대화(portal) 안의 클릭이 React 트리로 올라와 행 선택이 되지 않게 막는다.
+        return (
+          <div data-row-action="" onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
+            <OpsActionBar actions={scopedActions(item)} target={target} handlers={actions} stateScope={rowScope(item)}
+              describe={(action) => SCHEDULE_ACTION_NOTES[action]}
+              initialParams={(action) => action === "schedule.set_cron" ? { cron: item.override_cron ?? item.cron ?? item.default_cron ?? "" } : undefined} />
+          </div>
+        );
       },
     },
   ], [links, actions, jobLabel, holdReasonLabels]);

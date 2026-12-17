@@ -91,6 +91,7 @@ export type OpsActionRequest = {
  * 결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다.
  */
 export type OpsActionResolution = {
+  actor?: string | null;
   reason: string;
   resolution: "applied" | "not_applied";
 };
@@ -152,11 +153,16 @@ export type OpsCallRecord = {
   url: string;
 };
 
+/** 작업 취소 상태. `failed_members`·`failed_runs`는 취소하지 못한 구성원 키·Dagster run id다. */
 export type OpsCancellation = {
+  error?: OpsWorkItemError | null;
+  failed_members?: Array<string>;
+  failed_runs?: Array<string>;
   reason?: string | null;
   retryable?: boolean;
   state: "requested" | "in_progress" | "done" | "failed";
   unresolved?: number;
+  warnings?: Array<string>;
 };
 
 export type OpsCapabilities = {
@@ -208,6 +214,7 @@ export type OpsConcurrency = {
 };
 
 export type OpsContainer = {
+  container_id?: string | null;
   cpu_pct: number | null;
   health: string | null;
   host: string;
@@ -291,7 +298,7 @@ export type OpsDatasetItem = {
   policy: OpsDatasetPolicy;
   quota: OpsQuotaUsage | null;
   schedule_names?: Array<string>;
-  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 /** `GET {ops}/datasets`의 `data`. */
@@ -316,7 +323,7 @@ export type OpsDatasetScope = {
   label: string;
   last_failure_at: string | null;
   last_success_at: string | null;
-  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 export type OpsDeadTuples = {
@@ -333,6 +340,7 @@ export type OpsDeadTuples = {
  */
 export type OpsDependencyStatus = {
   checked_at: string;
+  detail?: string | null;
   label?: string | null;
   latency_ms?: number | null;
   name: string;
@@ -695,7 +703,7 @@ export type OpsOverviewData = {
 export type OpsOverviewDataset = {
   dataset_key: string;
   label: string;
-  state: "fresh" | "due" | "stale" | "failing" | "unknown";
+  state: "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";
 };
 
 export type OpsOverviewDatasets = {
@@ -761,8 +769,11 @@ export type OpsPingMessage = {
 /**
  * 편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.
  *
- * 저장은 `dataset.policy_update`(params `expected_revision`·`values`). `revision`이 None이면
- * 아직 정책이 없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다.
+ * 저장은 `dataset.policy_update`(params `expected_revision`·`values`). `values`는 **보이는
+ * 필드 전체**를 담은 문서이고(부분 갱신이 아니다) 비운 선택 필드는 `null`(= 값 지움)이다.
+ * 조건(`when`)으로 숨은 필드는 보내지 않으며 서버는 그 값을 지운다. 서버는
+ * `validate_action_params(fields, values)`로 검사한다. `revision`이 None이면 아직 정책이
+ * 없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다.
  */
 export type OpsPolicyDocument = {
   disabled_reason?: string | null;

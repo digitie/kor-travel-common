@@ -78,7 +78,9 @@ describe("WorkItemList", () => {
 describe("WorkItemDetail", () => {
   const detail: OpsWorkItemDetail = {
     item: item({ priority: 50, actor: "op1", error: { code: "UPSTREAM_TIMEOUT", message: "응답 없음" },
-      cancellation: { state: "in_progress", reason: "중복", unresolved: 2, retryable: true } }),
+      cancellation: { state: "in_progress", reason: "중복", unresolved: 2, retryable: true,
+        error: { code: "DAGSTER_UNAVAILABLE", message: "연결 끊김" }, warnings: ["일부 run 종료 확인 불가"],
+        failed_members: ["m1"], failed_runs: ["bbbb2222-run"] } }),
     members: [{ key: "m1", label: "kma.vilage", status: "failed", run_id: "aaaa1111-x", error: { code: "E1", message: "실패" } }],
     related: [{ relation: "projected", kind: "import_job", id: "j1", label: "대표 job" }, { relation: "weird", kind: "x", id: "x1" }],
     payload: { scope: { type: "bbox" }, token: "secret-value" },
@@ -93,6 +95,10 @@ describe("WorkItemDetail", () => {
     const cancel = container.querySelector('[data-slot="work-item-cancellation-section"]')!;
     expect(cancel.textContent).toContain("취소 진행 중");
     expect(cancel.textContent).toContain("가능");
+    expect(cancel.querySelector('[data-slot="work-item-cancellation-error"]')?.textContent).toBe("Dagster에 연결하지 못했습니다.연결 끊김");
+    expect(cancel.querySelector('[data-slot="work-item-cancellation-warnings"]')?.textContent).toBe("일부 run 종료 확인 불가");
+    expect(cancel.querySelector('[data-slot="work-item-cancellation-failed-members"]')?.textContent).toContain("m1");
+    expect(within(cancel as HTMLElement).getByRole("link", { name: "bbbb2222-run" })).toHaveAttribute("href", "/runs/bbbb2222-run");
     expect(container.querySelector('[data-slot="work-item-member-table"]')?.textContent).toContain("kma.vilage");
     expect(screen.getByRole("link", { name: "대표 job" })).toHaveAttribute("href", "/jobs/j1");
     expect(screen.getByText("대표 작업")).toBeTruthy();
@@ -130,6 +136,12 @@ describe("OpsStatusPanels", () => {
     expect(screen.getByText("주의")).toBeTruthy();
     expect(screen.getByText("15분 넘게 대기하면 정체로 셉니다.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "JSON 보기" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "메일 outbox" })).toBeTruthy();
+  });
+
+  it("headingLevel을 따른다", () => {
+    render(<OpsStatusPanels items={[{ key: "k", label: "패널", state: "ok", checked_at: null }]} headingLevel={4} />);
+    expect(screen.getByRole("heading", { level: 4, name: "패널" })).toBeTruthy();
   });
 
   it("빈 목록과 대체 상태", () => {
@@ -159,19 +171,21 @@ describe("카탈로그·의존성·컨테이너 보강", () => {
   });
 
   it("의존성 이름·지연", () => {
-    const items: OpsDependencyStatus[] = [{ name: "map", label: "kor-travel-map API", status: "ok", checked_at: T("10:00"), latency_ms: 42 }];
+    const items: OpsDependencyStatus[] = [{ name: "map", label: "kor-travel-map API", status: "ok", checked_at: T("10:00"), latency_ms: 42,
+      detail: "HTTP 200 /health" }];
     render(<DependencyHealthList items={items} now={Date.parse(T("10:00"))} />);
     expect(screen.getByText("kor-travel-map API")).toBeTruthy();
     expect(screen.getByText("42 ms")).toBeTruthy();
+    expect(screen.getByText("HTTP 200 /health")).toHaveAttribute("data-slot", "ops-dependency-detail");
   });
 
   it("컨테이너 서비스·이미지·상태 문구", () => {
     const data: OpsResources = {
       hosts: null, concurrency: null, run_queue: null, db: null, valkey: null,
       containers: [{ host: "n150", name: "pinvi-api", cpu_pct: 1, mem_bytes: null, mem_limit_bytes: null, net_rx_bps: null, net_tx_bps: null,
-        state: "running", health: "healthy", service: "api", image: "ghcr.io/x/pinvi:1", status_text: "Up 3 hours" }],
+        state: "running", health: "healthy", container_id: "0123456789abcdef", service: "api", image: "ghcr.io/x/pinvi:1", status_text: "Up 3 hours" }],
     };
     const { container } = render(<ResourceBoard data={data} />);
-    expect(container.querySelector('[data-slot="resource-container-meta"]')?.textContent).toBe("서비스 api · 이미지 ghcr.io/x/pinvi:1 · Up 3 hours");
+    expect(container.querySelector('[data-slot="resource-container-meta"]')?.textContent).toBe("ID 0123456789ab · 서비스 api · 이미지 ghcr.io/x/pinvi:1 · Up 3 hours");
   });
 });

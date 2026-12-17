@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpsActionParam, OpsActionRecord, OpsScheduleItem } from "../src/ops-contract.gen";
 import { buildActionParams, initialParamDraft, splitList, validateCron, visibleParams } from "../src/ops-action-params";
 import { ConfirmAction } from "../src/ops-confirm";
-import { OpsActionStateProvider, createOpsActionStateStore } from "../src/ops-action-state";
+import { OpsActionStateProvider, clearOpsActionStorage, createOpsActionStateStore } from "../src/ops-action-state";
+import { OpsActionBar } from "../src/ops-screen-parts";
+import { pruneParamDraft } from "../src/ops-action-params";
 import { OpsScreenAction, type OpsActionHandlers, type OpsScreenActionRequest } from "../src/ops-screen-parts";
 import { ActionHistory } from "../src/ops-action-history";
 import { ScheduleBoard, scheduleItemKey } from "../src/ops-schedule-board";
@@ -79,7 +81,7 @@ describe("확인 대화 입력", () => {
     expect((input as HTMLInputElement).value).toBe("0 * * * *");
     fireEvent.change(input, { target: { value: "*/5 * * * *" } });
     expect(dialogConfirm()).toBeDisabled();
-    expect(screen.getByRole("alert").textContent).toContain("cron 형식");
+    expect(screen.getByRole("alertdialog").textContent).toContain("cron 형식");
     fireEvent.change(input, { target: { value: "*/30 * * * *" } });
     fireEvent.click(dialogConfirm());
     expect(confirm).toHaveBeenCalledWith({ reason: null, confirm_text: null, params: { cron: "*/30 * * * *" } });
@@ -119,26 +121,28 @@ describe("대상 재정의·결과 미상 지속", () => {
   it("storage를 주면 확정되지 않은 의도만 남고 새 저장소가 이어받는다", () => {
     const data = new Map<string, string>();
     const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
-    const store = createOpsActionStateStore({ storage, namespace: "schedules" });
+    expect(() => createOpsActionStateStore({ storage })).toThrow();
+    const store = createOpsActionStateStore({ storage, namespace: "schedules", owner: "op1" });
     store.setDraft("params:abc", { cron: "0 * * * *" });
     store.setDraft("memo", "비밀 메모");
     store.updateEntry("k1", (entry) => ({ ...entry, intent: { action: "schedule.set_cron", actionId: "abc" }, outcome: { kind: "result", response: { result: "unknown" } } }));
     store.updateEntry("k2", (entry) => ({ ...entry, intent: null, outcome: { kind: "result", response: { result: "accepted" } } }));
-    const raw = data.get("kt-ops-actions:schedules")!;
+    const raw = data.get("kt-ops-actions:schedules:op1")!;
     expect(raw).toContain("abc");
     expect(raw).not.toContain("비밀 메모");
-    const restored = createOpsActionStateStore({ storage, namespace: "schedules" });
+    expect(createOpsActionStateStore({ storage, namespace: "schedules", owner: "op2" }).getEntry("k1").intent).toBeNull();
+    const restored = createOpsActionStateStore({ storage, namespace: "schedules", owner: "op1" });
     expect(restored.getEntry("k1").intent?.actionId).toBe("abc");
     expect(restored.getEntry("k1").pending).toBe(false);
     expect(restored.getEntry("k2").outcome).toBeNull();
     expect(restored.getDraft("params:abc")).toEqual({ cron: "0 * * * *" });
     restored.updateEntry("k1", (entry) => ({ ...entry, intent: null }));
-    expect(data.has("kt-ops-actions:schedules")).toBe(false);
+    expect(data.has("kt-ops-actions:schedules:op1")).toBe(false);
   });
 
   it("깨진 저장 값과 쓰기 실패는 무시한다", () => {
     const storage = { getItem: () => "{oops", setItem: () => { throw new Error("quota"); }, removeItem: () => {} };
-    const store = createOpsActionStateStore({ storage });
+    const store = createOpsActionStateStore({ storage, owner: "op1" });
     expect(() => store.updateEntry("k", (entry) => ({ ...entry, intent: { action: "a", actionId: "x" } }))).not.toThrow();
   });
 });
@@ -170,7 +174,7 @@ describe("동작 이력·운영자 확정", () => {
     fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "not_applied" } });
     fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: " 스케줄 cron이 그대로임 " } });
     await act(async () => { fireEvent.click(dialogConfirm()); });
-    expect(resolve).toHaveBeenCalledWith(RECORD.action_id, { resolution: "not_applied", reason: "스케줄 cron이 그대로임" });
+    expect(resolve).toHaveBeenCalledWith(RECORD.action_id, { resolution: "not_applied", reason: "스케줄 cron이 그대로임", actor: "op1" });
     expect(resolved).toHaveBeenCalled();
     expect(screen.getByRole("status").textContent).toBe("확정했습니다.");
   });
@@ -222,5 +226,71 @@ describe("스케줄 cron override·선택", () => {
     expect(scroll).toHaveBeenCalled();
     fireEvent.click(container.querySelector('[data-schedule-key="schedule:other"]')!);
     expect(select).toHaveBeenCalledWith(other);
+  });
+});
+
+describe("리뷰 보강", () => {
+  it("연쇄 선택: 앞 선택이 바뀌면 사라진 선택지 값은 비운다", () => {
+    const draft = { ...initialParamDraft(SCOPE_SPEC), scope_type: "provider_dataset", dataset: "1", sync_scope: "kma:grid" };
+    expect(pruneParamDraft(SCOPE_SPEC, draft).sync_scope).toBe("");
+    const kept = { ...draft, dataset: "2" };
+    expect(pruneParamDraft(SCOPE_SPEC, kept)).toBe(kept);
+  });
+
+  it("저장 slot 정리·깨진 결과 모양은 버린다", () => {
+    const data = new Map<string, string>([["kt-ops-actions:a:op1", "x"], ["other", "y"]]);
+    const storage = {
+      get length() { return data.size; },
+      key: (i: number) => [...data.keys()][i] ?? null,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    clearOpsActionStorage(storage);
+    expect([...data.keys()]).toEqual(["other"]);
+    data.set("kt-ops-actions:default:op1", JSON.stringify({ v: 1, params: [], entries: [["k", { intent: { action: "a", actionId: "x" }, outcome: { kind: "result" } }]] }));
+    const store = createOpsActionStateStore({ storage, owner: "op1" });
+    expect(store.getEntry("k").intent?.actionId).toBe("x");
+    expect(store.getEntry("k").outcome).toBeNull();
+  });
+
+  it("미리보기 항목은 실행 대화 안으로 합쳐지고 입력이 바뀌면 앞 계획을 숨긴다", async () => {
+    const calls: OpsScreenActionRequest[] = [];
+    const h: OpsActionHandlers = {
+      run: vi.fn(async (request: OpsScreenActionRequest) => {
+        calls.push(request);
+        return request.dry_run ? { result: "accepted" as const, effect: { count: 3 } } : { result: "accepted" as const };
+      }),
+      checkStatus: vi.fn(async () => ({ result: "unknown" as const })),
+    };
+    const spec: OpsActionParam[] = [{ name: "ids", label: "ID", kind: "list", required: true }];
+    render(<OpsActionBar target={{ kind: "work_item", id: "update_request" }} handlers={h} params={() => ({ row: "r1" })}
+      renderOutcome={(_, response) => response.effect ? <span data-slot="plan">계획 {String(response.effect.count)}</span> : null}
+      actions={[{ action: "request.create", tier: 1, params: spec }, { action: "request.create", tier: 0, dry_run: true, params: spec }]} />);
+    expect(screen.getAllByRole("button", { name: /갱신 요청 만들기/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "갱신 요청 만들기" }));
+    fireEvent.change(screen.getByLabelText(/ID/), { target: { value: "a\nb" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "미리보기(dry-run)" })); });
+    expect(calls[0]).toMatchObject({ action: "request.create", dry_run: true, params: { row: "r1", ids: ["a", "b"] } });
+    expect(screen.getByRole("alertdialog").querySelector('[data-slot="plan"]')?.textContent).toBe("계획 3");
+    fireEvent.change(screen.getByLabelText(/ID/), { target: { value: "a" } });
+    expect(screen.getByRole("alertdialog").querySelector('[data-slot="plan"]')).toBeNull();
+    await act(async () => { fireEvent.click(dialogConfirm()); });
+    expect(calls[1]).toMatchObject({ action: "request.create", params: { row: "r1", ids: ["a"] } });
+    expect(calls[1]!.dry_run).toBeUndefined();
+    expect(calls[1]!.actionId).not.toBe(calls[0]!.actionId);
+  });
+
+  it("결과 미상이면 운영자 확인 처리 대화가 버튼 옆에 보인다", async () => {
+    const resolve = vi.fn(async () => ({ result: "accepted" as const }));
+    const { handlers: base } = handlers();
+    render(<OpsScreenAction allowed={{ action: "schedule.stop", tier: 0 }} target={{ kind: "schedule", id: "s" }} handlers={{ ...base, resolve }} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "스케줄 끄기" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "결과 확인" })); });
+    fireEvent.click(screen.getByRole("button", { name: "결과 확인 처리" }));
+    fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "applied" } });
+    fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: "Dagster에서 중지 확인" } });
+    await act(async () => { fireEvent.click(dialogConfirm()); });
+    expect(resolve).toHaveBeenCalledWith(expect.any(String), { resolution: "applied", reason: "Dagster에서 중지 확인" });
   });
 });

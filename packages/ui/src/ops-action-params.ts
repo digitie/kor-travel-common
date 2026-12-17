@@ -148,6 +148,37 @@ export function buildActionParams(spec: readonly OpsActionParam[], draft: OpsPar
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, params };
 }
 
+/**
+ * 지금 보이는 매개변수까지의 보낼 형식 값(앞에서부터 변환, 오류 칸은 빠진다). 선택지·조건 판정은 이 값으로 한다 —
+ * 초안 문자열(" 1", 숨은 칸의 낡은 값)로 판정하면 보이는 선택지와 보낼 때의 검사가 어긋난다.
+ */
+export function paramValues(spec: readonly OpsActionParam[], draft: OpsParamDraft): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const param of spec) {
+    if (!paramVisible(param, values)) continue;
+    const { value } = convert(param, draft[param.name], values);
+    if (value !== undefined) values[param.name] = value;
+  }
+  return values;
+}
+
+/** 앞 선택이 바뀌어 더 보이지 않는 select 선택값을 비운다(연쇄 선택에서 낡은 값이 남지 않게). */
+export function pruneParamDraft(spec: readonly OpsActionParam[], draft: OpsParamDraft): OpsParamDraft {
+  let next: Record<string, string | boolean> | null = null;
+  const values: Record<string, unknown> = {};
+  for (const param of spec) {
+    if (!paramVisible(param, values)) continue;
+    const current = (next ?? draft)[param.name];
+    if (param.kind === "select" && typeof current === "string" && current.trim()
+      && !visibleOptions(param, values).some((option) => option.value === current.trim())) {
+      next = { ...(next ?? draft), [param.name]: "" };
+    }
+    const { value } = convert(param, (next ?? draft)[param.name], values);
+    if (value !== undefined) values[param.name] = value;
+  }
+  return next ?? draft;
+}
+
 /** 지금 보이는 매개변수(보낼 형식 값 기준 — `buildActionParams`와 같은 순서 규칙). */
 export function visibleParams(spec: readonly OpsActionParam[], draft: OpsParamDraft): OpsActionParam[] {
   const shown: OpsActionParam[] = [];

@@ -15,7 +15,8 @@
 import * as React from "react";
 import type { OpsActionOutcome, OpsActionParam, OpsAllowedAction } from "./ops-contract.gen.js";
 import { useOpsStatusRegistry, OpsToneBadge } from "./ops-badges.js";
-import { ConfirmAction, type ConfirmPayload } from "./ops-confirm.js";
+import { ConfirmAction, type ConfirmActionProps, type ConfirmPayload } from "./ops-confirm.js";
+import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import {
   useOpsActionEntry, useOpsSnapshotVersion, type OpsActionEntry, type OpsSnapshotVersion, type OpsActionIntentRequest, type OpsActionIntentResponse, type OpsActionAttemptOutcome,
@@ -47,6 +48,10 @@ export type ActionButtonProps = {
   disabledReasonDisplay?: "visible" | "sr-only";
   /** 결과 뒤에 붙일 내용(예: dry-run 계획, 생성된 작업 링크). 확정 결과(`result`)일 때만 부른다. */
   renderOutcome?: (response: OpsActionRunResponse) => React.ReactNode;
+  /** 확인 대화 안 미리보기(같은 입력, parity §3.1). */
+  preview?: ConfirmActionProps["preview"];
+  /** 결과 미상일 때 운영자 확정(대상 상태를 직접 확인한 결과 기록). 주면 "운영자 확인 처리"가 보인다. */
+  resolve?: OpsActionResolve;
   className?: string;
 };
 
@@ -175,7 +180,7 @@ function buildRequest(action: string, { reason, confirm_text, params }: ConfirmP
   return request;
 }
 
-export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", renderOutcome, initialParams, className }: ActionButtonProps & {
+export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", renderOutcome, initialParams, preview, resolve, className }: ActionButtonProps & {
   /** 명세 입력 칸 초깃값(예: 지금 cron). */
   initialParams?: Readonly<Record<string, unknown>> | null;
 }) {
@@ -194,13 +199,17 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
   return (
     <span data-slot="ops-action" data-action={allowed.action} data-dry-run={dryRun || undefined} className={cn("inline-flex flex-wrap items-center gap-2", className)}>
       <ConfirmAction tier={allowed.tier} confirmPhrase={allowed.confirm_phrase} label={label} description={description}
-        paramsSpec={allowed.params as readonly OpsActionParam[] | null | undefined} initialParams={initialParams}
+        paramsSpec={allowed.params as readonly OpsActionParam[] | null | undefined} initialParams={initialParams} preview={preview}
         disabled={blocked} pending={pending} onConfirm={(payload) => void send(buildRequest(allowed.action, payload, dryRun))}
         triggerProps={{ "aria-describedby": describedBy }} />
       {disabledReason !== null && <DisabledReason id={reasonId} code={disabledReason} display={disabledReasonDisplay} />}
       {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh} />}
       {outcome?.kind === "result" && renderOutcome ? <span data-slot="ops-action-outcome-extra">{renderOutcome(outcome.response)}</span> : null}
       <UnresolvedControls unresolved={unresolved} canCheck={canCheck} send={send} check={check} />
+      {unresolved && canCheck && resolve && (
+        <ResolveActionDialog actionId={unresolved.actionId} label={label} resolve={resolve}
+          onResolved={(_, response) => { if (response.result !== "rejected") void check(unresolved); }} />
+      )}
     </span>
   );
 }

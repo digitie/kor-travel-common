@@ -81,41 +81,45 @@ async def test_list_for_target_pages_newest_first_and_filters(led) -> None:
 
 async def test_operator_resolves_unknown_once_with_audit(led) -> None:
     store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
-    allowed = frozenset({"schedule.set_cron"})
+    allowed = {"schedule.set_cron": "schedule"}
     await _done(store, "a", IDS[0], body(), "unknown")
     await _done(store, "a", IDS[1], body(), "accepted")
     # 진행 중(lease 안)은 확정하지 않는다
     await store.begin(actor="a", action_id=IDS[2], body=body(), tier=2)
     state, _ = await store.resolve_by_operator(
+        "a",
         IDS[2],
         resolver="op",
         resolution="applied",
         reason="확인했다",
-        allowed_actions=allowed,
+        targets=allowed,
     )
     assert state == "in_progress"
     state, _ = await store.resolve_by_operator(
+        "a",
         IDS[1],
         resolver="op",
         resolution="applied",
         reason="확인했다",
-        allowed_actions=allowed,
+        targets=allowed,
     )
     assert state == "not_unknown"
     state, _ = await store.resolve_by_operator(
+        "a",
         IDS[0],
         resolver="op",
         resolution="applied",
         reason="확인했다",
-        allowed_actions=frozenset({"schedule.stop"}),
+        targets={"schedule.stop": "schedule"},
     )
     assert state == "not_found"
     state, rec = await store.resolve_by_operator(
+        "a",
         IDS[0],
         resolver="op2",
         resolution="not_applied",
         reason="cron 그대로 password=x1",
-        allowed_actions=allowed,
+        targets=allowed,
         request_id="req-r",
     )
     assert state == "resolved" and rec is not None
@@ -123,21 +127,23 @@ async def test_operator_resolves_unknown_once_with_audit(led) -> None:
     assert rec.resolved_by == "operator" and rec.resolution_actor == "op2"
     assert "x1" not in (rec.resolution_reason or "") and rec.actor == "a"
     again, _ = await store.resolve_by_operator(
+        "a",
         IDS[0],
         resolver="op",
         resolution="applied",
         reason="다시 확인",
-        allowed_actions=allowed,
+        targets=allowed,
     )
     assert again == "not_unknown"
     # lease가 끝난 in_progress는 unknown으로 바꾼 뒤 확정한다
     await asyncio.sleep(1.3)
     state, rec = await store.resolve_by_operator(
+        "a",
         IDS[2],
         resolver="op",
         resolution="applied",
         reason="Dagster에서 확인",
-        allowed_actions=allowed,
+        targets=allowed,
     )
     assert state == "resolved" and rec is not None and rec.result == "accepted"
     rows = await _rows(led, "SELECT data FROM {s}.ops_event WHERE topic = 'action' ORDER BY seq")
@@ -182,11 +188,12 @@ async def test_patch_sql_adds_operator_columns_idempotently(led) -> None:
     store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
     await _done(store, "a", IDS[0], body(), "unknown")
     state, rec = await store.resolve_by_operator(
+        "a",
         IDS[0],
         resolver="op",
         resolution="applied",
         reason="확인했다",
-        allowed_actions=frozenset({"schedule.set_cron"}),
+        targets={"schedule.set_cron": "schedule"},
     )
     assert state == "resolved" and rec is not None and rec.resolved_by == "operator"
     index = await _rows(
@@ -194,3 +201,50 @@ async def test_patch_sql_adds_operator_columns_idempotently(led) -> None:
         "SELECT 1 FROM pg_indexes WHERE schemaname = '{s}' AND indexname = 'ops_action_target_idx'",
     )
     assert index == [(1,)]
+
+
+async def test_resolve_keys_by_actor_kind_and_skips_dry_run(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    allowed = {"schedule.set_cron": "schedule"}
+    await _done(store, "a", IDS[0], body(), "unknown")
+    await _done(store, "b", IDS[0], body(), "unknown")  # 같은 키를 다른 actor가 써도 막히지 않는다
+    state, rec = await store.resolve_by_operator(
+        "b",
+        IDS[0],
+        resolver="op",
+        resolution="applied",
+        reason="확인했다",
+        targets=allowed,
+    )
+    assert state == "resolved" and rec is not None and rec.actor == "b"
+    # 대상 kind가 다르면 바꾸지 않는다
+    wrong, _ = await store.resolve_by_operator(
+        "a",
+        IDS[0],
+        resolver="op",
+        resolution="applied",
+        reason="확인했다",
+        targets={"schedule.set_cron": "sensor"},
+    )
+    assert wrong == "not_found"
+    assert await store.has_unresolved("schedule", "sync_hourly") is True
+    dry = body() | {"dry_run": True}
+    await _done(store, "a", IDS[1], dry, "unknown")
+    state, _ = await store.resolve_by_operator(
+        "a",
+        IDS[1],
+        resolver="op",
+        resolution="applied",
+        reason="확인했다",
+        targets=allowed,
+    )
+    assert state == "dry_run"
+    await store.resolve_by_operator(
+        "a",
+        IDS[0],
+        resolver="op",
+        resolution="applied",
+        reason="확인했다",
+        targets=allowed,
+    )
+    assert await store.has_unresolved("schedule", "sync_hourly") is False  # dry-run은 세지 않는다

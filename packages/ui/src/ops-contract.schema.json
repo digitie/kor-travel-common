@@ -531,7 +531,21 @@
       "additionalProperties": false,
       "description": "`POST {ops}/actions/{action_id}/resolve` 본문.\n\n결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다.",
       "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
         "reason": {
+          "maxLength": 500,
           "title": "Reason",
           "type": "string"
         },
@@ -910,7 +924,33 @@
     },
     "OpsCancellation": {
       "additionalProperties": false,
+      "description": "작업 취소 상태. `failed_members`·`failed_runs`는 취소하지 못한 구성원 키·Dagster run id다.",
       "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsWorkItemError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "failed_members": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Members",
+          "type": "array"
+        },
+        "failed_runs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Runs",
+          "type": "array"
+        },
         "reason": {
           "anyOf": [
             {
@@ -943,6 +983,13 @@
           "minimum": 0,
           "title": "Unresolved",
           "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
         }
       },
       "required": [
@@ -1260,6 +1307,18 @@
     "OpsContainer": {
       "additionalProperties": false,
       "properties": {
+        "container_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Container Id"
+        },
         "cpu_pct": {
           "anyOf": [
             {
@@ -1759,7 +1818,9 @@
             "due",
             "stale",
             "failing",
-            "unknown"
+            "unknown",
+            "never_run",
+            "disabled"
           ],
           "title": "State",
           "type": "string"
@@ -1933,7 +1994,9 @@
             "due",
             "stale",
             "failing",
-            "unknown"
+            "unknown",
+            "never_run",
+            "disabled"
           ],
           "title": "State",
           "type": "string"
@@ -1989,6 +2052,19 @@
         "checked_at": {
           "title": "Checked At",
           "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
         },
         "label": {
           "anyOf": [
@@ -4146,7 +4222,9 @@
             "due",
             "stale",
             "failing",
-            "unknown"
+            "unknown",
+            "never_run",
+            "disabled"
           ],
           "title": "State",
           "type": "string"
@@ -4531,7 +4609,7 @@
     },
     "OpsPolicyDocument": {
       "additionalProperties": false,
-      "description": "편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.\n\n저장은 `dataset.policy_update`(params `expected_revision`·`values`). `revision`이 None이면\n아직 정책이 없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다.",
+      "description": "편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.\n\n저장은 `dataset.policy_update`(params `expected_revision`·`values`). `values`는 **보이는\n필드 전체**를 담은 문서이고(부분 갱신이 아니다) 비운 선택 필드는 `null`(= 값 지움)이다.\n조건(`when`)으로 숨은 필드는 보내지 않으며 서버는 그 값을 지운다. 서버는\n`validate_action_params(fields, values)`로 검사한다. `revision`이 None이면 아직 정책이\n없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다.",
       "properties": {
         "disabled_reason": {
           "anyOf": [

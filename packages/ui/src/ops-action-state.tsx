@@ -69,13 +69,47 @@ export type OpsActionStateStorage = Pick<Storage, "getItem" | "setItem" | "remov
 
 export type OpsActionStateStoreOptions = {
   /**
-   * 주면 **확정되지 않은 의도**(멱등 키·본문·결과 확인 필요)와 그 고정 params를 이 매체에 남긴다. 새로고침·탭 복원
-   * 뒤에도 같은 키·같은 본문으로만 다시 보내거나 결과를 확인한다(parity G3 — 결과 미상 요청 고정). 확정 결과·입력
-   * 초안은 남기지 않는다(민감한 메모가 남지 않게). 같은 화면이 같은 `namespace`를 쓴다.
+   * 주면 **확정되지 않은 의도**(멱등 키와 그 요청 본문 — 사유·확인 문구·params 포함)를 이 매체에 남긴다. 새로고침·탭
+   * 복원 뒤에도 같은 키·같은 본문으로만 다시 보내거나 결과를 확인한다(parity G3 — 결과 미상 요청 고정). 본문이 그대로
+   * 남으므로 탭 범위 매체(`sessionStorage`)만 쓰고, 확정 결과·입력 초안(확정 전 메모)은 남기지 않는다.
    */
   storage?: OpsActionStateStorage | null;
+  /** 화면 이름. 같은 화면 저장소끼리만 공유한다. */
   namespace?: string;
+  /**
+   * 의도의 주인(로그인한 actor). `storage`를 주면 필수다 — 다른 운영자가 같은 탭에 로그인하면 앞 사람의 의도를
+   * 이어받아 새 actor로 다시 보내지 않게 slot을 나눈다. 로그아웃 때 앱이 `clearOpsActionStorage`를 부른다.
+   */
+  owner?: string;
 };
+
+const SLOT_PREFIX = "kt-ops-actions:";
+
+/** 저장된 의도를 모두 지운다(로그아웃·actor 변경 때). */
+export function clearOpsActionStorage(storage: OpsActionStateStorage & { length?: number; key?: (index: number) => string | null }): void {
+  try {
+    if (typeof storage.length !== "number" || typeof storage.key !== "function") return;
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(SLOT_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // 지우기 실패는 무시한다(메모리 저장소에는 영향 없음).
+  }
+}
+
+function validOutcome(value: unknown): OpsActionAttemptOutcome | null {
+  if (!value || typeof value !== "object") return null;
+  const outcome = value as { kind?: unknown; response?: { result?: unknown } };
+  if (outcome.kind === "network") return { kind: "network" };
+  const results = ["accepted", "unchanged", "blocked", "unknown", "rejected"];
+  if (outcome.kind === "result" && outcome.response && typeof outcome.response === "object" && results.includes(outcome.response.result as string)) {
+    return value as OpsActionAttemptOutcome;
+  }
+  return null;
+}
 
 type Persisted = { v: 1; entries: [string, Pick<OpsActionEntry, "intent" | "outcome">][]; params: [string, unknown][] };
 
@@ -95,12 +129,13 @@ export function createOpsActionStateStore(options: OpsActionStateStoreOptions = 
   const drafts = new Map<string, unknown>();
   const listeners = new Set<() => void>();
   const storage = options.storage ?? null;
-  const slot = `kt-ops-actions:${options.namespace ?? "default"}`;
+  if (storage && !options.owner) throw new Error("저장소 지속에는 owner(actor)가 필요합니다.");
+  const slot = `${SLOT_PREFIX}${options.namespace ?? "default"}:${options.owner ?? ""}`;
   if (storage) {
     const saved = loadPersisted(storage, slot);
     for (const [key, entry] of saved?.entries ?? []) {
-      if (entry?.intent && typeof entry.intent.actionId === "string") {
-        entries.set(key, { ...OPS_ACTION_EMPTY_ENTRY, intent: entry.intent, outcome: entry.outcome ?? null, updatedAt: Date.now() });
+      if (entry?.intent && typeof entry.intent.actionId === "string" && typeof entry.intent.action === "string") {
+        entries.set(key, { ...OPS_ACTION_EMPTY_ENTRY, intent: entry.intent, outcome: validOutcome(entry.outcome), updatedAt: Date.now() });
       }
     }
     for (const [key, value] of saved?.params ?? []) {

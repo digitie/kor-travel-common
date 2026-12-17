@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 결과 미상(`unknown`) 동작의 운영자 확정 대화(`POST {ops}/actions/{action_id}/resolve`, parity §3.1). 감사 이력 표와
+// 동작 버튼(결과 확인 필요 상태)이 함께 쓴다. 같은 요청을 다시 보내지 않고 대상의 실제 상태를 확인한 결과를 남긴다.
+"use client";
+
+import * as React from "react";
+import type { OpsActionIntentResponse } from "./ops-action-state.js";
+import { isReasonValid, OPS_REASON_MIN_LENGTH } from "./ops-confirm.js";
+import { pyStrip } from "./ops-redaction.js";
+import { disabledReasonLabel } from "./ops-status.js";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "./alert-dialog.js";
+import { Button } from "./button.js";
+import { Label } from "./label.js";
+import { NativeSelect, NativeSelectOption } from "./native-select.js";
+import { Textarea } from "./textarea.js";
+
+/** 확정 본문. `actor`는 원래 요청자(감사 행은 actor·동작 ID로 유일) — 없으면 호출자 자신의 요청이다. */
+export type OpsActionResolutionBody = { resolution: "applied" | "not_applied"; reason: string; actor?: string };
+
+export type OpsActionResolve = (actionId: string, body: OpsActionResolutionBody) => Promise<OpsActionIntentResponse>;
+
+/** 결과 미상 동작의 운영자 확정 대화. 사유는 5자 이상(서버도 검사, 가린 뒤 저장). */
+export function ResolveActionDialog({ actionId, actor, resolve, onResolved, label }: {
+  actionId: string;
+  /** 원래 요청자. 자기 요청이면 생략한다. */
+  actor?: string;
+  resolve: OpsActionResolve;
+  onResolved?: (actionId: string, response: OpsActionIntentResponse) => void;
+  label: string;
+}) {
+  const id = React.useId();
+  const [resolution, setResolution] = React.useState<"applied" | "not_applied" | "">("");
+  const [reason, setReason] = React.useState("");
+  const [pending, setPending] = React.useState(false);
+  const [status, setStatus] = React.useState<string | null>(null);
+  const valid = resolution !== "" && isReasonValid(reason);
+  const submit = async () => {
+    if (resolution === "") return;
+    setPending(true);
+    setStatus(null);
+    try {
+      const body: OpsActionResolutionBody = { resolution, reason: pyStrip(reason) };
+      if (actor) body.actor = actor;
+      const response = await resolve(actionId, body);
+      setStatus(response.result === "rejected" || (response.result === "blocked" && response.reason_code && response.reason_code !== "OPERATOR_CONFIRMED_NOT_APPLIED")
+        ? disabledReasonLabel(response.reason_code) || "확정하지 못했습니다."
+        : "확정했습니다.");
+      onResolved?.(actionId, response);
+    } catch {
+      setStatus("요청을 보내지 못했습니다. 다시 시도하세요.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
+      <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" size="sm" loading={pending}>결과 확인 처리</Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent data-slot="ops-action-resolve-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>결과 확인 처리 — {label}</AlertDialogTitle>
+            <AlertDialogDescription>
+              이 요청은 결과를 확인하지 못했습니다. 대상의 실제 상태를 확인한 뒤 결과를 기록합니다. 같은 요청을 다시 보내지 않습니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <p className="text-xs text-muted-foreground">요청 ID <code className="font-mono select-text">{actionId}</code></p>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-resolution`}>확인 결과</Label>
+            <NativeSelect id={`${id}-resolution`} value={resolution} onChange={(event) => setResolution(event.target.value as "applied" | "not_applied" | "")}>
+              <NativeSelectOption value="">선택하세요</NativeSelectOption>
+              <NativeSelectOption value="not_applied">반영되지 않았음</NativeSelectOption>
+              <NativeSelectOption value="applied">반영되었음</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-reason`}>확인 근거(감사 기록, {OPS_REASON_MIN_LENGTH}자 이상)</Label>
+            <Textarea id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value)} aria-describedby={`${id}-hint`} />
+            <p id={`${id}-hint`} className="text-xs text-muted-foreground">비밀번호·키·개인정보는 적지 마세요. 저장 전에 가립니다.</p>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>닫기</AlertDialogCancel>
+            <AlertDialogAction disabled={!valid} onClick={() => void submit()}>기록하고 확정</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {status && <span role="status" className="text-xs text-muted-foreground">{status}</span>}
+    </span>
+  );
+}

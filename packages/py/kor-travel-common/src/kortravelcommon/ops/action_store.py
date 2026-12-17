@@ -515,45 +515,73 @@ class ActionStore:
         last = rows[limit - 1]
         return records, (last[15].isoformat(), int(last[-1]))
 
+    async def has_unresolved(self, target_kind: str, target_id: str) -> bool:
+        """대상에 결과 미상 실제 동작이 있는가.
+
+        `unknown` 또는 lease가 끝난 진행 중을 센다(dry-run 제외)."""
+        from sqlalchemy import text
+
+        async with self.engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        f"SELECT 1 FROM {self.table} WHERE target_kind = :tk "
+                        "AND target_id = :tid AND NOT dry_run AND ("
+                        "(state = 'done' AND result = 'unknown') OR "
+                        "(state = 'in_progress' AND lease_until < now())) LIMIT 1"
+                    ),
+                    {"tk": target_kind, "tid": target_id},
+                )
+            ).first()
+        return row is not None
+
     async def resolve_by_operator(
         self,
+        actor: str,
         action_id: str,
         *,
         resolver: str,
         resolution: Literal["applied", "not_applied"],
         reason: str,
-        allowed_actions: frozenset[str],
+        targets: Mapping[str, str],
         request_id: str | None = None,
-    ) -> tuple[Literal["resolved", "not_found", "not_unknown", "in_progress"], ActionRecord | None]:
+    ) -> tuple[
+        Literal["resolved", "not_found", "not_unknown", "in_progress", "dry_run"],
+        ActionRecord | None,
+    ]:
         """결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다(parity §3.1).
 
         `applied` → `accepted`(200, effect 없음), `not_applied` → `blocked`(409,
         `OPERATOR_CONFIRMED_NOT_APPLIED`). `resolved_by = 'operator'`와 해소자·가린 사유를 남기고
-        원장 `action` 이벤트를 같은 transaction에서 낸다. 해소자는 원래 actor가 아니어도 된다 —
-        권한(`allowed_actions`)은 호출부가 해소자 기준으로 준다.
+        원장 `action` 이벤트를 같은 transaction에서 낸다. 감사 행은 (`actor`, `action_id`)로 찾고
+        해소자는 원래 actor가 아니어도 된다 — `targets`(동작 → 대상 kind, 해소자가 가진 권한)에 맞는
+        행만 잠그고 바꾼다. 미리보기(dry-run) 행은 확정하지 않는다(`dry_run`).
         """
         from sqlalchemy import text
 
         if resolution not in ("applied", "not_applied"):
             raise ValueError("resolution은 applied·not_applied다.")
-        allowed = sorted(a for a in allowed_actions if _storable_action(a))
-        if not allowed:
+        pairs = sorted((a, k) for a, k in targets.items() if _storable_action(a))
+        if not pairs:
             return "not_found", None
         async with self._tx() as conn:
-            rows = (
+            row = (
                 await conn.execute(
                     text(
                         f"SELECT {_COLUMNS} FROM {self.table} "
-                        "WHERE action_id = CAST(:aid AS uuid) "
-                        "AND action = ANY(CAST(:allowed AS text[])) FOR UPDATE"
+                        "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
+                        "AND (action, target_kind) IN (SELECT * FROM unnest("
+                        "CAST(:acts AS text[]), CAST(:kinds AS text[]))) FOR UPDATE"
                     ),
-                    {"aid": action_id, "allowed": allowed},
+                    {"actor": actor, "aid": action_id, "acts": [p[0] for p in pairs],
+                     "kinds": [p[1] for p in pairs]},
                 )
-            ).all()
-            if len(rows) != 1:
+            ).first()
+            if row is None:
                 return "not_found", None
-            row = rows[0]
             record = _record(row)
+            if record.dry_run:
+                return "dry_run", record
             if row[9] == "in_progress":
                 if not row[_EXPIRED]:
                     return "in_progress", record

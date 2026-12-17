@@ -188,8 +188,9 @@ class OpsAllowedAction(_Model):
     disabled_reason: ErrorCode | None = None
     confirm_phrase: str | None = None
     label_key: str | None = None
-    # 미리보기(dry-run) 항목. 같은 동작이 실제 실행·미리보기 두 항목으로 올 수 있고
-    # 각자 tier·비활성 이유를 갖는다(§4.9). 서버는 `dry_run=true` 요청을 이 항목의 tier로 판정한다.
+    # 미리보기(dry-run) 항목. 같은 동작이 실제 실행·미리보기 두 항목으로 올 수 있고 각자 비활성
+    # 이유를 갖는다(§4.9). 미리보기는 효과가 없어 서버는 확인 단계 없이(tier 0) 받고 감사 행에도
+    # tier 0으로 남긴다 — 실행기는 `dry_run`을 반드시 지켜야 한다.
     dry_run: bool = False
     target: OpsActionTarget | None = None
     params: list[OpsActionParam] | None = None
@@ -223,7 +224,9 @@ class OpsActionResolution(_Model):
     결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다."""
 
     resolution: Literal["applied", "not_applied"]
-    reason: str
+    reason: str = Field(max_length=500)
+    # 원래 요청자. 감사 행은 (actor, action_id)로 유일하다. 없으면 호출자 자신의 요청이다.
+    actor: str | None = Field(default=None, max_length=256)
 
 
 class OpsActionRecord(_Model):
@@ -529,6 +532,8 @@ class OpsDependencyStatus(OpsSourceStatus):
 
     label: str | None = None
     latency_ms: int | None = Field(default=None, ge=0)
+    # 서버가 가린 한 줄 설명(예: "N개 container 수집"). 오류 원문은 싣지 않는다.
+    detail: str | None = Field(default=None, max_length=300)
 
 
 
@@ -540,7 +545,12 @@ RunStatus = Literal[
 ]
 StepStatus = Literal["PENDING", "RUNNING", "RETRYING", "SUCCEEDED", "FAILED", "SKIPPED"]
 ScheduleStatus = Literal["RUNNING", "STOPPED"]
-FreshnessState = Literal["fresh", "due", "stale", "failing", "unknown"]
+FreshnessState = Literal[
+    "fresh", "due", "stale", "failing", "unknown", "never_run", "disabled",
+]
+"""`never_run`: 아직 한 번도 수집하지 않음, `disabled`: 정책이 꺼져 신선도를 판정하지 않음
+(parity G8).
+`unknown`은 SLA 미설정 등으로 판정할 수 없을 때만 쓴다."""
 AlertState = Literal["open", "acked", "muted", "resolved"]
 DeliveryStatus = Literal["sent", "failed", "suppressed", "disabled", "pending"]
 DurationMs = Annotated[int, Field(ge=0)]
@@ -961,8 +971,11 @@ class OpsDatasetScope(_Model):
 class OpsPolicyDocument(_Model):
     """편집할 수 있는 정책(parity G8). 필드 명세는 동작 매개변수와 같은 모양이다.
 
-    저장은 `dataset.policy_update`(params `expected_revision`·`values`). `revision`이 None이면
-    아직 정책이 없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다."""
+    저장은 `dataset.policy_update`(params `expected_revision`·`values`). `values`는 **보이는
+    필드 전체**를 담은 문서이고(부분 갱신이 아니다) 비운 선택 필드는 `null`(= 값 지움)이다.
+    조건(`when`)으로 숨은 필드는 보내지 않으며 서버는 그 값을 지운다. 서버는
+    `validate_action_params(fields, values)`로 검사한다. `revision`이 None이면 아직 정책이
+    없다(생성). `editable`이 거짓이면 `disabled_reason`을 보인다."""
 
     revision: Seq | None
     fields: list[OpsActionParam]
@@ -1126,6 +1139,7 @@ class OpsContainer(_Model):
     sampled: bool = True
     shared_network: bool = False
     name: str
+    container_id: str | None = None
     image: str | None = None
     service: str | None = None
     status_text: str | None = None
@@ -1288,10 +1302,16 @@ class OpsWorkItemError(_Model):
 
 
 class OpsCancellation(_Model):
+    """작업 취소 상태. `failed_members`·`failed_runs`는 취소하지 못한 구성원 키·Dagster run id다."""
+
     state: Literal["requested", "in_progress", "done", "failed"]
     reason: str | None = None
     unresolved: int = Field(default=0, ge=0)
     retryable: bool = False
+    error: OpsWorkItemError | None = None
+    warnings: list[str] = Field(default_factory=list)
+    failed_members: list[str] = Field(default_factory=list)
+    failed_runs: list[str] = Field(default_factory=list)
 
 
 class OpsWorkItem(_Model):

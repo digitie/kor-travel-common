@@ -32,10 +32,11 @@ export type DatasetFreshnessLinks = {
 };
 
 /** 내장 상태 필터 값. */
-export type DatasetFreshnessPreset = "all" | "failing" | "stale" | "unknown" | "issues";
+export type DatasetFreshnessPreset = "all" | "failing" | "stale" | "never_run" | "disabled" | "unknown" | "issues";
 
 const PRESET_LABELS: ReadonlyArray<readonly [DatasetFreshnessPreset, string]> = [
-  ["all", "전체"], ["failing", "실패"], ["stale", "SLA 초과"], ["unknown", "확인 불가"], ["issues", "이슈 있음"],
+  ["all", "전체"], ["failing", "실패"], ["stale", "SLA 초과"], ["never_run", "미실행"], ["disabled", "비활성"],
+  ["unknown", "확인 불가"], ["issues", "이슈 있음"],
 ];
 
 /** 프리셋 판정(요약 수와 같은 규칙). */
@@ -43,6 +44,8 @@ export function datasetMatchesPreset(item: OpsDatasetItem, preset: DatasetFreshn
   switch (preset) {
     case "failing": return item.consecutive_failures > 0;
     case "stale": return item.state === "stale";
+    case "never_run": return item.state === "never_run";
+    case "disabled": return item.state === "disabled";
     case "unknown": return item.state === "unknown";
     case "issues": return (item.issues?.open_count ?? 0) > 0;
     default: return true;
@@ -79,7 +82,7 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
   listSources?: readonly string[];
   height?: React.CSSProperties["height"];
   className?: string;
-  /** 내장 검색·상태 필터·요약 줄. 기본 표시. */
+  /** 내장 검색·상태 필터·요약 줄(opt-in, 기본 꺼짐). */
   filters?: boolean;
   /** 선택된 행(`dataset_key`). 바뀌면 그 행을 화면 안으로 스크롤한다. */
   selectedKey?: string | null;
@@ -157,7 +160,7 @@ function DatasetFilters({ query, onQuery, preset, onPreset, counts }: {
   onQuery: (value: string) => void;
   preset: DatasetFreshnessPreset;
   onPreset: (value: DatasetFreshnessPreset) => void;
-  counts: { rows: number; failing: number; stale: number; issues: number };
+  counts: { rows: number; failing: number; stale: number; neverRun: number; issues: number };
 }) {
   const id = React.useId();
   return (
@@ -176,13 +179,14 @@ function DatasetFilters({ query, onQuery, preset, onPreset, counts }: {
         <span data-count="rows">행 {formatCount(counts.rows)}</span>
         <span data-count="failing" className={cn(counts.failing > 0 && "font-medium text-destructive")}>실패 {formatCount(counts.failing)}</span>
         <span data-count="stale" className={cn(counts.stale > 0 && "font-medium text-kt-warning")}>SLA 초과 {formatCount(counts.stale)}</span>
+        <span data-count="never_run">미실행 {formatCount(counts.neverRun)}</span>
         <span data-count="issues" className={cn(counts.issues > 0 && "font-medium text-destructive")}>이슈 {formatCount(counts.issues)}</span>
       </p>
     </div>
   );
 }
 
-export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className, filters = true, selectedKey, onSelect }: DatasetFreshnessProps) {
+export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className, filters = false, selectedKey, onSelect }: DatasetFreshnessProps) {
   const [query, setQuery] = React.useState("");
   const [preset, setPreset] = React.useState<DatasetFreshnessPreset>("all");
   const dimensionColumns = React.useMemo(() => datasetDimensionColumns(items ?? []), [items]);
@@ -196,6 +200,7 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
       rows: all.length,
       failing: all.filter((item) => datasetMatchesPreset(item, "failing")).length,
       stale: all.filter((item) => datasetMatchesPreset(item, "stale")).length,
+      neverRun: all.filter((item) => datasetMatchesPreset(item, "never_run")).length,
       issues: all.reduce((sum, item) => sum + (item.issues?.open_count ?? 0), 0),
     };
   }, [items]);
@@ -327,7 +332,16 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         return <span data-slot="dataset-freshness-issues">{count > 0 && links?.issues ? <OpsLink href={links.issues(row.original)} label={`${row.original.label} 이슈 ${count}건`}>{text}</OpsLink> : text}</span>;
       },
     },
-    { id: "actions", header: "동작", cell: ({ row }) => <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} /> },
+    {
+      id: "actions", header: "동작",
+      // 동작 대화(portal)의 클릭·키가 React 트리로 행까지 올라가 행 선택을 일으키지 않게 막는다.
+      cell: ({ row }) => (
+        <div data-row-action="" onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
+          <RefreshActions item={row.original} handlers={actions} renderPlan={renderDryRunPlan} />
+        </div>
+      ),
+    },
   ], [links, actions, renderDryRunPlan, dimensionColumns]);
   const filtered = filters && (query.trim() !== "" || preset !== "all");
 

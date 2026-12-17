@@ -9,31 +9,20 @@ import * as React from "react";
 import type { OpsActionRecord, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsActionRunResponse } from "./ops-action-button.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
-import { isReasonValid, OPS_REASON_MIN_LENGTH } from "./ops-confirm.js";
 import { CursorPager, type CursorPagerProps } from "./ops-cursor-pager.js";
-import { pyStrip } from "./ops-redaction.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import { KstTime } from "./ops-time.js";
 import { OpsGeneratedAt, OpsScreenFallback, OpsSourceNotice, opsActionLabel, type OpsScreenStateProps } from "./ops-screen-parts.js";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "./alert-dialog.js";
-import { Button } from "./button.js";
-import { Label } from "./label.js";
-import { NativeSelect, NativeSelectOption } from "./native-select.js";
-import { Textarea } from "./textarea.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
 import { cn } from "./utils.js";
-
-export type OpsActionResolutionBody = { resolution: "applied" | "not_applied"; reason: string };
 
 export type ActionHistoryProps = OpsScreenStateProps & {
   items: OpsActionRecord[] | null;
   meta?: OpsMeta | null;
   pager?: Pick<CursorPagerProps, "hasPrev" | "nextCursor" | "onFirst" | "onNext" | "pageSize" | "onPageSize"> | null;
   /** 운영자 확정. 주지 않으면 확정 버튼을 그리지 않는다. 네트워크 오류는 throw로 알린다. */
-  resolve?: (actionId: string, body: OpsActionResolutionBody) => Promise<OpsActionRunResponse>;
+  resolve?: OpsActionResolve;
   /** 확정 결과를 받은 뒤(목록 다시 읽기 등). */
   onResolved?: (actionId: string, response: OpsActionRunResponse) => void;
   /** 동작 이름. 기본 `opsActionLabel`. */
@@ -62,76 +51,9 @@ function ResolutionCell({ record }: { record: OpsActionRecord }) {
   if (!record.resolved_by) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="grid gap-0.5 text-xs" data-slot="ops-action-history-resolution" data-resolved-by={record.resolved_by}>
-      <span>{RESOLVED_BY_LABELS[record.resolved_by] ?? record.resolved_by}</span>
+      <span>{RESOLVED_BY_LABELS[record.resolved_by] ?? `기타 확정(${record.resolved_by})`}</span>
       {record.resolution_actor && <span className="text-muted-foreground">확인자 {record.resolution_actor}</span>}
       {record.resolution_reason && <span className="text-muted-foreground [overflow-wrap:anywhere]">{record.resolution_reason}</span>}
-    </span>
-  );
-}
-
-/** 결과 미상 동작의 운영자 확정 대화. 사유는 5자 이상(서버도 검사, 가린 뒤 저장). */
-export function ResolveActionDialog({ record, resolve, onResolved, label }: {
-  record: OpsActionRecord;
-  resolve: NonNullable<ActionHistoryProps["resolve"]>;
-  onResolved?: ActionHistoryProps["onResolved"];
-  label: string;
-}) {
-  const id = React.useId();
-  const [resolution, setResolution] = React.useState<"applied" | "not_applied" | "">("");
-  const [reason, setReason] = React.useState("");
-  const [pending, setPending] = React.useState(false);
-  const [status, setStatus] = React.useState<string | null>(null);
-  const valid = resolution !== "" && isReasonValid(reason);
-  const submit = async () => {
-    if (resolution === "") return;
-    setPending(true);
-    setStatus(null);
-    try {
-      const response = await resolve(record.action_id, { resolution, reason: pyStrip(reason) });
-      setStatus(response.result === "rejected" || (response.result === "blocked" && response.reason_code && response.reason_code !== "OPERATOR_CONFIRMED_NOT_APPLIED")
-        ? disabledReasonLabel(response.reason_code) || "확정하지 못했습니다."
-        : "확정했습니다.");
-      onResolved?.(record.action_id, response);
-    } catch {
-      setStatus("요청을 보내지 못했습니다. 다시 시도하세요.");
-    } finally {
-      setPending(false);
-    }
-  };
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
-      <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
-        <AlertDialogTrigger asChild>
-          <Button variant="outline" size="sm" loading={pending}>결과 확인 처리</Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent data-slot="ops-action-resolve-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>결과 확인 처리 — {label}</AlertDialogTitle>
-            <AlertDialogDescription>
-              이 요청은 결과를 확인하지 못했습니다. 대상의 실제 상태를 확인한 뒤 결과를 기록합니다. 같은 요청을 다시 보내지 않습니다.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <p className="text-xs text-muted-foreground">요청 ID <code className="font-mono select-text">{record.action_id}</code></p>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-resolution`}>확인 결과</Label>
-            <NativeSelect id={`${id}-resolution`} value={resolution} onChange={(event) => setResolution(event.target.value as "applied" | "not_applied" | "")}>
-              <NativeSelectOption value="">선택하세요</NativeSelectOption>
-              <NativeSelectOption value="not_applied">반영되지 않았음</NativeSelectOption>
-              <NativeSelectOption value="applied">반영되었음</NativeSelectOption>
-            </NativeSelect>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-reason`}>확인 근거(감사 기록, {OPS_REASON_MIN_LENGTH}자 이상)</Label>
-            <Textarea id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value)} aria-describedby={`${id}-hint`} />
-            <p id={`${id}-hint`} className="text-xs text-muted-foreground">비밀번호·키·개인정보는 적지 마세요. 저장 전에 가립니다.</p>
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>닫기</AlertDialogCancel>
-            <AlertDialogAction disabled={!valid} onClick={() => void submit()}>기록하고 확정</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {status && <span role="status" className="text-xs text-muted-foreground">{status}</span>}
     </span>
   );
 }
@@ -155,7 +77,7 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
     {
       id: "ops", header: "처리",
       cell: ({ row }) => resolve && row.original.state === "done" && row.original.result === "unknown"
-        ? <ResolveActionDialog record={row.original} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} />
+        ? <ResolveActionDialog actionId={row.original.action_id} actor={row.original.actor} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} />
         : null,
     },
   ], [actionLabel, resolve, onResolved]);

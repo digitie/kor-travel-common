@@ -213,8 +213,10 @@ export function DatasetDetail({
           </OpsSection>
         </TabsContent>
         {data.policy_document && (
-          <TabsContent value="policy" data-panel="policy">
-            <PolicyEditor document={data.policy_document} target={target} handlers={actions} allowed={policyAllowed} onSaved={onPolicySaved} />
+          // 탭을 옮겨도 저장하지 않은 초안을 잃지 않게 늘 mount하고 보이지만 않게 한다.
+          <TabsContent value="policy" data-panel="policy" forceMount hidden={current !== "policy"}>
+            <PolicyEditor key={item.dataset_key} documentKey={item.dataset_key} document={data.policy_document} target={target}
+              handlers={actions} allowed={policyAllowed} onSaved={onPolicySaved} />
           </TabsContent>
         )}
         {extraPanels.map((p) => (

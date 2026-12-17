@@ -8,7 +8,8 @@
 
 import * as React from "react";
 import type { OpsActionTarget, OpsAllowedAction, OpsMeta, OpsSourceStatus } from "./ops-contract.gen.js";
-import { ActionButton, type OpsActionRunRequest, type OpsActionRunResponse } from "./ops-action-button.js";
+import { ActionButton, newActionId, type OpsActionRunRequest, type OpsActionRunResponse } from "./ops-action-button.js";
+import type { OpsActionResolve } from "./ops-action-resolve.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { useOpsActionStateStore } from "./ops-action-state.js";
 import { KstTime } from "./ops-time.js";
@@ -30,6 +31,8 @@ export type OpsActionHandlers = {
   onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: OpsActionTarget; dryRun: boolean }) => void;
   /** 동작 이름. 기본은 `opsActionLabel`(서버 `label_key`가 있으면 그 키를 먼저 넘긴다). */
   label?: (allowed: OpsAllowedAction) => string | undefined;
+  /** 결과 미상 운영자 확정(`POST {ops}/actions/{id}/resolve`). 주면 결과 확인 필요 상태에서 확정 대화가 보인다. */
+  resolve?: OpsActionResolve;
 };
 
 /** 공용 동작 목록(§4.9)의 기본 이름. */
@@ -72,7 +75,7 @@ export function opsActionStateKey(target: OpsActionTarget, action: string, dryRu
   return JSON.stringify([scope ?? "", target.kind, target.id, action, Boolean(dryRun)]);
 }
 
-export function OpsScreenAction({ allowed, target: rowTarget, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, renderOutcome, initialParams, className }: {
+export function OpsScreenAction({ allowed, target: rowTarget, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, renderOutcome, initialParams, previewAllowed, className }: {
   allowed: OpsAllowedAction;
   /** 행 대상. 서버 항목에 `target`이 있으면 그쪽이 우선이다(parity §3.1 대상 재정의). */
   target: OpsActionTarget;
@@ -90,6 +93,8 @@ export function OpsScreenAction({ allowed, target: rowTarget, handlers, params, 
   renderOutcome?: (response: OpsActionRunResponse) => React.ReactNode;
   /** 명세 입력 칸 초깃값. */
   initialParams?: Readonly<Record<string, unknown>> | null;
+  /** 같은 동작의 미리보기 항목(`dry_run: true`). 주면 확인 대화 안에서 같은 입력으로 미리 본다. */
+  previewAllowed?: OpsAllowedAction | null;
   className?: string;
 }) {
   const target = allowed.target ?? rowTarget;
@@ -114,17 +119,28 @@ export function OpsScreenAction({ allowed, target: rowTarget, handlers, params, 
     return local.current.get(actionId);
   };
   const run = (request: OpsActionRunRequest) => {
-    // 대화에서 입력한 params는 의도(request)에 이미 고정돼 있다. 없을 때만 화면 params를 처음 값으로 고정한다.
-    if (request.params) return handlers.run({ ...request, target });
+    // 화면 params(행 문맥)는 의도 하나당 처음 값으로 고정하고, 대화에서 입력한 params(의도에 이미 고정)를 그 위에 얹는다.
     const fixed = pin(request.actionId);
+    const merged = fixed || request.params ? { ...(fixed ?? {}), ...(request.params ?? {}) } : undefined;
     const full: OpsScreenActionRequest = { ...request, target };
-    if (fixed !== undefined) full.params = fixed;
+    if (merged !== undefined) full.params = merged;
     return handlers.run(full);
   };
+  const previewTarget = previewAllowed?.target ?? rowTarget;
+  const preview = previewAllowed ? {
+    disabledReason: previewAllowed.disabled_reason ?? null,
+    render: renderOutcome,
+    run: (dialogParams: Record<string, unknown> | null) => {
+      const merged = { ...(paramsRef.current ?? {}), ...(dialogParams ?? {}) };
+      const request: OpsScreenActionRequest = { action: previewAllowed.action, actionId: newActionId(), dry_run: true, target: previewTarget };
+      if (Object.keys(merged).length) request.params = merged;
+      return handlers.run(request);
+    },
+  } : null;
   return (
     <ActionButton allowed={allowed} label={name} run={run} checkStatus={handlers.checkStatus} description={description}
       dryRun={dryRun} stateKey={stateKey} disabledReasonDisplay={disabledReasonDisplay} className={className}
-      renderOutcome={renderOutcome} initialParams={initialParams}
+      renderOutcome={renderOutcome} initialParams={initialParams} preview={preview} resolve={handlers.resolve}
       onResult={(response, actionId) => {
         // 확정된 의도의 고정 params는 더 쓰지 않는다(저장소가 끝없이 자라지 않게).
         if (response.result !== "unknown") store?.deleteDraft(`params:${actionId}`);
@@ -153,7 +169,13 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
   if (!handlers || !actions?.length) return null;
   const onlySet = only ? new Set(only) : null;
   const excludeSet = new Set(exclude ?? []);
-  const visible = actions.filter((a) => (!onlySet || onlySet.has(a.action)) && !excludeSet.has(a.action));
+  const shown = actions.filter((a) => (!onlySet || onlySet.has(a.action)) && !excludeSet.has(a.action));
+  // 입력 명세가 있는 동작의 미리보기 항목은 실제 실행 대화 안으로 합친다(같은 입력으로 미리 보고 실행).
+  const previewFor = new Map<string, OpsAllowedAction>();
+  for (const a of shown) {
+    if (a.dry_run && shown.some((b) => !b.dry_run && b.action === a.action && b.params?.length)) previewFor.set(a.action, a);
+  }
+  const visible = shown.filter((a) => !(a.dry_run && previewFor.has(a.action)));
   if (!visible.length) return null;
   return (
     <div role="group" aria-label="동작" data-slot="ops-action-bar" className={cn("flex flex-wrap items-start gap-2", className)}>
@@ -162,7 +184,8 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
           dryRun={allowed.dry_run || undefined} label={allowed.dry_run ? `${opsActionLabel(allowed.action)} 미리보기(dry-run)` : undefined}
           stateScope={stateScope} params={params?.(allowed.action)} description={describe?.(allowed.action)}
           renderOutcome={renderOutcome ? (response) => renderOutcome(allowed, response) : undefined}
-          initialParams={initialParams?.(allowed.action)} />
+          initialParams={initialParams?.(allowed.action)}
+          previewAllowed={allowed.dry_run ? null : previewFor.get(allowed.action) ?? null} />
       ))}
     </div>
   );

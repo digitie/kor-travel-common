@@ -23,7 +23,7 @@ from ..dagster_ops import (
 )
 from .action_handler import ActionAccess, ActionDecision
 from .action_store import ActionRecord
-from .actions import run_tags
+from .actions import dagster_submission_key, run_tags
 from .context import action_id_var, request_id_var
 from .models import OpsActionRequest, OpsActionTarget, OpsAllowedAction
 
@@ -64,14 +64,22 @@ _RESETS = {
 }
 _RELOAD = """mutation OpsReloadLocation($name: String!) {
   change: reloadRepositoryLocation(repositoryLocationName: $name) {
-    __typename ... on WorkspaceLocationEntry { name }
+    __typename ... on WorkspaceLocationEntry {
+      name locationOrLoadError { __typename }
+    }
   }
 }"""
-_LAUNCH = """mutation OpsLaunchRun($params: ExecutionParams!) {
-  change: launchRun(executionParams: $params) {
-    __typename ... on LaunchRunSuccess { run { runId } }
+_LAUNCH = """mutation OpsLaunchRun($requestId: String!, $params: ExecutionParams!) {
+  change: launchIdempotentRun(requestId: $requestId, executionParams: $params) {
+    __typename ... on IdempotentLaunchRunSuccess { run { runId } }
   }
 }"""
+# Dagster가 요청을 확정적으로 거절한 응답. 그 밖의 오류 형식(PythonError 등)은 실행 여부를 모른다.
+_LAUNCH_REJECTED = frozenset({
+    "InvalidSubsetError", "RunConfigValidationInvalid", "PipelineNotFoundError",
+    "UnauthorizedError", "InvalidOutputError", "InvalidStepError", "PresetNotFoundError",
+    "ConflictingExecutionParamsError", "NoModeProvidedError", "RunConflict",
+})
 _BY_ACTION = """query OpsRunByAction($filter: RunsFilter!) {
   runsOrError(filter: $filter, limit: 2) {
     __typename ... on Runs {
@@ -248,11 +256,14 @@ class DagsterActions:
         name = target_id[len(prefix):]
         return name if name in self.launchable else None
 
-    async def _run_by_action(self, graphql: GraphQL, action_id: str) -> str | None | bool:
-        """동작 키 tag가 붙은 run. 없으면 None, 하나면 run_id, 모르면 False."""
+    async def _run_by_action(
+        self, graphql: GraphQL, action_id: str, actor: str,
+    ) -> str | None | bool:
+        """이 actor의 동작 키 tag가 붙은 run. 없으면 None, 하나면 run_id, 모르면 False."""
         payload = await graphql(_BY_ACTION, {"filter": {"tags": [
             {"key": ".dagster/repository", "value": f"{self.repository}@{self.location}"},
             {"key": ACTION_TAG, "value": action_id},
+            {"key": "kortravel/actor", "value": actor},
         ]}})
         results = (payload.get("data") or {}).get("runsOrError") or {}
         if payload.get("errors") or results.get("__typename") != "Runs":
@@ -274,16 +285,15 @@ class DagsterActions:
         action_id = action_id_var.get()
         if not action_id:
             raise RuntimeError("job.launch는 동작 router 안에서만 실행한다(action_id 없음).")
-        found = await self._run_by_action(graphql, action_id)
-        if found is False:
-            return ActionDecision("blocked", "DAGSTER_UNAVAILABLE")
-        if isinstance(found, str):
-            return ActionDecision("unchanged", effect={"run_id": found})
         spec = self.launchable[job_name]
         tags = {**spec.tags, **run_tags(
             action_id=action_id, actor=caller.actor, request_id=request_id_var.get(),
         )}
-        response = await graphql(_LAUNCH, {"params": {
+        # launchIdempotentRun: 같은 제출 키(위치·actor·동작 키 파생)는 Dagster가
+        # 같은 run을 돌려준다.
+        response = await graphql(_LAUNCH, {
+            "requestId": dagster_submission_key(self.location, caller.actor, action_id),
+            "params": {
             "selector": {
                 "repositoryLocationName": self.location, "repositoryName": self.repository,
                 "jobName": job_name,
@@ -291,11 +301,13 @@ class DagsterActions:
             "runConfigData": dict(spec.run_config),
             "executionMetadata": {"tags": [{"key": k, "value": v} for k, v in tags.items()]},
         }})
-        change = (response.get("data") or {}).get("change") or {}
+        change = (response.get("data") or {}).get("change")
         if response.get("errors") or not isinstance(change, dict):
             return ActionDecision("unknown", "DAGSTER_UNKNOWN")
-        if change.get("__typename") != "LaunchRunSuccess":
+        if change.get("__typename") in _LAUNCH_REJECTED:
             return ActionDecision("blocked", "DAGSTER_REJECTED")
+        if change.get("__typename") != "IdempotentLaunchRunSuccess":
+            return ActionDecision("unknown", "DAGSTER_UNKNOWN")
         return ActionDecision(
             "accepted", effect={"run_id": str(UUID(change["run"]["runId"]))}, asynchronous=True,
         )
@@ -322,15 +334,19 @@ class DagsterActions:
         response = await graphql(_RELOAD, {"name": self.location})
         if response.get("errors"):
             return ActionDecision("unknown", "DAGSTER_UNKNOWN")
-        if response["data"]["change"]["__typename"] != "WorkspaceLocationEntry":
+        change = response["data"]["change"]
+        if change["__typename"] != "WorkspaceLocationEntry":
             return ActionDecision("blocked", "DAGSTER_REJECTED")
-        return ActionDecision("accepted", asynchronous=True)
+        loaded = (change.get("locationOrLoadError") or {}).get("__typename")
+        if loaded != "RepositoryLocation":
+            return ActionDecision("blocked", "LOCATION_LOAD_FAILED")
+        return ActionDecision("accepted")
 
     async def observe(self, graphql: GraphQL, record: ActionRecord) -> ActionDecision | None:
         """이미 원하는 상태면 변경 없이 확정한다. 대체 실행이 없을 때만 재전송 후보다."""
         unknown = ActionDecision("unknown")
         if record.action == "job.launch":
-            found = await self._run_by_action(graphql, record.action_id)
+            found = await self._run_by_action(graphql, record.action_id, record.actor)
             if isinstance(found, str):
                 return ActionDecision("accepted", effect={"run_id": found}, asynchronous=True)
             return None if found is None else unknown

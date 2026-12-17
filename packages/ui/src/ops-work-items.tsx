@@ -17,6 +17,7 @@ import {
   codeLabel, formatCount, formatRatio, opsEmptyMessage, opsHeadingTag,
   type OpsActionHandlers, type OpsHeadingLevel, type OpsScreenStateProps,
 } from "./ops-screen-parts.js";
+import { disabledReasonLabel } from "./ops-status.js";
 import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersion } from "./ops-action-state.js";
 import { Button } from "./button.js";
 import { Label } from "./label.js";
@@ -440,6 +441,35 @@ export function WorkItemDetail({
             ["미해결 구성원", formatCount(cancellation.unresolved ?? 0)],
             ["다시 시도", cancellation.retryable ? "가능" : "불가"],
           ]} />
+          {cancellation.error && (cancellation.error.code || cancellation.error.message) && (
+            <div role="alert" data-slot="work-item-cancellation-error" className="grid gap-0.5 rounded-lg border border-destructive/40 p-3 text-sm">
+              {cancellation.error.code && <span>{disabledReasonLabel(cancellation.error.code)}</span>}
+              {cancellation.error.message && <span className="break-words text-muted-foreground">{cancellation.error.message}</span>}
+            </div>
+          )}
+          {(cancellation.warnings ?? []).length > 0 && (
+            <ul aria-label="취소 경고" data-slot="work-item-cancellation-warnings" className="grid gap-0.5 text-xs text-kt-warning">
+              {(cancellation.warnings ?? []).map((warning, index) => <li key={index}>{warning}</li>)}
+            </ul>
+          )}
+          {(cancellation.failed_members ?? []).length > 0 && (
+            <div data-slot="work-item-cancellation-failed-members" className="grid gap-1 text-sm">
+              <span className="text-muted-foreground">취소하지 못한 구성원</span>
+              <ul className="flex flex-wrap gap-x-3 gap-y-1">
+                {(cancellation.failed_members ?? []).map((key) => <li key={key}><code className="text-xs">{key}</code></li>)}
+              </ul>
+            </div>
+          )}
+          {(cancellation.failed_runs ?? []).length > 0 && (
+            <div data-slot="work-item-cancellation-failed-runs" className="grid gap-1 text-sm">
+              <span className="text-muted-foreground">취소하지 못한 Dagster 실행</span>
+              <ul className="flex flex-wrap gap-x-3 gap-y-1">
+                {(cancellation.failed_runs ?? []).map((runId) => (
+                  <li key={runId}><OpsLink href={links?.run?.(runId)} className="font-mono text-xs">{runId}</OpsLink></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </OpsSection>
       )}
 

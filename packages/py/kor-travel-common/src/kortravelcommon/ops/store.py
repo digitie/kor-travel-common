@@ -73,7 +73,8 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     OR (result IS NULL AND lease_until IS NOT NULL AND attempt_token IS NOT NULL)),
   CONSTRAINT ops_action_http_status CHECK (http_status IS NULL OR http_status BETWEEN 200 AND 599),
   CONSTRAINT ops_action_operator_resolution CHECK (
-    (resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL))
+    (resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL)
+    AND (resolution_reason IS NULL OR resolved_by = 'operator'))
 )""",
         f"CREATE INDEX ops_action_created_idx ON {s}.ops_action (created_at)",
         _TARGET_INDEX.format(s=s, exists=""),
@@ -239,7 +240,8 @@ def store_patch_sql(cfg: LedgerConfig) -> list[str]:
         "CHECK (resolved_by IN ('requery', 'operator'))",
         f"ALTER TABLE {s}.ops_action DROP CONSTRAINT IF EXISTS ops_action_operator_resolution",
         f"ALTER TABLE {s}.ops_action ADD CONSTRAINT ops_action_operator_resolution CHECK ("
-        "(resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL))",
+        "(resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL) "
+        "AND (resolution_reason IS NULL OR resolved_by = 'operator'))",
         _TARGET_INDEX.format(s=s, exists="IF NOT EXISTS "),
         _guard_function_sql(cfg),
     ] + _grants(cfg)

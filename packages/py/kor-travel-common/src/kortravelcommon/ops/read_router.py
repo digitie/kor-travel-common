@@ -227,8 +227,10 @@ def build_ops_read_router(
             except CursorTampered:
                 return problem(rid, 422, CursorTampered.code)
             except OpsReadError as exc:
-                status = denied_status if exc.status == 403 else exc.status
-                return problem(rid, status, exc.code)
+                if exc.status == 403 or (exc.status == 404 and denied_status == 404):
+                    # 숨김(404)일 때는 거절과 없음을 같은 코드로 — 존재를 알리지 않는다.
+                    return problem(rid, denied_status, _ERRORS[denied_status])
+                return problem(rid, exc.status, exc.code)
             if not isinstance(result.data, model):
                 raise TypeError(f"{name} reader는 {model.__name__}을 돌려줘야 한다.")
             meta: dict[str, Any] = {

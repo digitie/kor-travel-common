@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from kortravelcommon.ops.action_handler import ActionAccess, ActionDecision, build_action_router
 from kortravelcommon.ops.action_params import validate_action_params, validate_cron
 from kortravelcommon.ops.action_store import ActionBegin
-from kortravelcommon.ops.actions import action_tiers, is_extension_action
+from kortravelcommon.ops.actions import action_tiers, dagster_submission_key, is_extension_action
 from kortravelcommon.ops.context import action_id_var
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered
 from kortravelcommon.ops.dagster_actions import DagsterActions, LaunchSpec, validate_dagster_action
@@ -265,7 +265,10 @@ class TestRouter:
         )
         kwargs = store.resolve_by_operator.await_args.kwargs
         assert kwargs["resolver"] == "op" and kwargs["reason"] == "cron 그대로"
-        assert kwargs["allowed_actions"] == frozenset(TARGETS)
+        assert kwargs["targets"] == TARGETS
+        assert store.resolve_by_operator.await_args.args == ("op", KEY)
+        client.post(f"/actions/{KEY}/resolve", json=body | {"actor": "other"})
+        assert store.resolve_by_operator.await_args.args == ("other", KEY)
         assert (
             client.post(
                 f"/actions/{KEY}/resolve", json={"resolution": "applied", "reason": "짧음"}
@@ -283,6 +286,7 @@ class TestRouter:
             ("not_found", 404, "NOT_FOUND"),
             ("in_progress", 409, "IDEMPOTENCY_IN_PROGRESS"),
             ("not_unknown", 409, "ACTION_NOT_UNKNOWN"),
+            ("dry_run", 409, "ACTION_NOT_RESOLVABLE"),
         ]:
             store.resolve_by_operator.return_value = (
                 state,
@@ -406,32 +410,35 @@ class TestDagsterActions:
                 }
             }
         }
-        gql = FakeGraphQL(
-            {
-                "OpsRunByAction": [dict(empty)],
-                "OpsLaunchRun": [
-                    {"data": {"change": {"__typename": "LaunchRunSuccess", "run": {"runId": RUN}}}}
-                ],
-            }
-        )
+        success = {"__typename": "IdempotentLaunchRunSuccess", "run": {"runId": RUN}}
+        gql = FakeGraphQL({"OpsLaunchRun": [{"data": {"change": success}}]})
         decision = run_with_key(CONTROLS.execute(gql, ALL, req))
         assert (decision.result, decision.effect) == ("accepted", {"run_id": RUN})
-        params = gql.calls[1][1]["params"]
+        assert gql.calls[0][1]["requestId"] == dagster_submission_key("site", "op", KEY)
+        params = gql.calls[0][1]["params"]
         tags = {t["key"]: t["value"] for t in params["executionMetadata"]["tags"]}
         assert tags["kortravel/action_id"] == KEY and tags["team"] == "x"
         assert params["selector"]["jobName"] == "sync" and params["runConfigData"] == {"ops": {}}
-        gql = FakeGraphQL({"OpsRunByAction": [found]})
-        assert run_with_key(CONTROLS.execute(gql, ALL, req)).result == "unchanged"
-        gql = FakeGraphQL(
-            {"OpsRunByAction": [dict(empty)], "OpsLaunchRun": [{"errors": [{}], "data": None}]}
-        )
+        del empty, found
+        for change, result in [
+            ({"__typename": "RunConfigValidationInvalid"}, "blocked"),
+            ({"__typename": "PythonError"}, "unknown"),
+            (None, "unknown"),
+        ]:
+            gql = FakeGraphQL({"OpsLaunchRun": [{"data": {"change": change}}]})
+            assert run_with_key(CONTROLS.execute(gql, ALL, req)).result == result
+        gql = FakeGraphQL({"OpsLaunchRun": [{"errors": [{}], "data": None}]})
         assert run_with_key(CONTROLS.execute(gql, ALL, req)).result == "unknown"
         other = req.model_copy(update={"target": OpsActionTarget(kind="job", id="other:sync")})
         assert run_with_key(CONTROLS.execute(FakeGraphQL({}), ALL, other)).code == "NOT_FOUND"
 
     def test_observe_launch(self) -> None:
         rec = SimpleNamespace(
-            action="job.launch", action_id=KEY, target_kind="job", target_id="site:sync"
+            action="job.launch",
+            action_id=KEY,
+            target_kind="job",
+            target_id="site:sync",
+            actor="op",
         )
         found = {
             "data": {
@@ -441,8 +448,11 @@ class TestDagsterActions:
                 }
             }
         }
-        decision = asyncio.run(CONTROLS.observe(FakeGraphQL({"OpsRunByAction": [found]}), rec))
+        gql = FakeGraphQL({"OpsRunByAction": [found]})
+        decision = asyncio.run(CONTROLS.observe(gql, rec))
         assert decision is not None and decision.result == "accepted"
+        tags = {t["key"]: t["value"] for t in gql.calls[0][1]["filter"]["tags"]}
+        assert tags["kortravel/actor"] == "op"
         empty = {"data": {"runsOrError": {"__typename": "Runs", "results": []}}}
         assert asyncio.run(CONTROLS.observe(FakeGraphQL({"OpsRunByAction": [empty]}), rec)) is None
 
@@ -469,11 +479,35 @@ class TestDagsterActions:
         gql = FakeGraphQL(
             {
                 "OpsReloadLocation": [
-                    {"data": {"change": {"__typename": "WorkspaceLocationEntry", "name": "site"}}}
+                    {
+                        "data": {
+                            "change": {
+                                "__typename": "WorkspaceLocationEntry",
+                                "name": "site",
+                                "locationOrLoadError": {"__typename": "RepositoryLocation"},
+                            }
+                        }
+                    }
                 ]
             }
         )
         assert asyncio.run(CONTROLS.execute(gql, ALL, reload)).result == "accepted"
+        gql = FakeGraphQL(
+            {
+                "OpsReloadLocation": [
+                    {
+                        "data": {
+                            "change": {
+                                "__typename": "WorkspaceLocationEntry",
+                                "name": "site",
+                                "locationOrLoadError": {"__typename": "PythonError"},
+                            }
+                        }
+                    }
+                ]
+            }
+        )
+        assert asyncio.run(CONTROLS.execute(gql, ALL, reload)).code == "LOCATION_LOAD_FAILED"
         other = reload.model_copy(update={"target": OpsActionTarget(kind="location", id="else")})
         assert asyncio.run(CONTROLS.execute(FakeGraphQL({}), ALL, other)).code == "NOT_FOUND"
 
@@ -574,4 +608,105 @@ class TestReadRouter:
             assert response.headers["content-type"] == "application/problem+json"
         denied = c.get("/v1/ops/work-items/update_request/r1")
         assert denied.status_code == 404  # denied_status로 숨김
+        assert denied.json()["code"] == "NOT_FOUND"  # 거절 코드를 흘리지 않는다
         assert c.get("/v1/ops/dagster/catalog").status_code == 500  # 모델이 틀린 reader는 서버 오류
+
+
+class TestRouterGuards:
+    def _app(self, store, *, specs=None, denied=403):
+        app = FastAPI()
+
+        async def auth():
+            return app.state.caller
+
+        app.state.caller = CALLER
+        app.include_router(
+            build_action_router(
+                store,
+                authenticate=auth,
+                targets=TARGETS,
+                execute=AsyncMock(return_value=ActionDecision("accepted")),
+                validate=lambda req: None,
+                extra_tiers={"x.map.dataset_preview": 0},
+                history_cursor=CursorCodec({"k1": b"c" * 32}, "k1"),
+                param_specs=specs,
+                denied_status=denied,
+            )
+        )
+        return TestClient(app, headers={"Idempotency-Key": KEY})
+
+    def _store(self):
+        store = AsyncMock()
+        store.begin.return_value = ActionBegin("new", None, "token")
+        store.complete.return_value = record(result="accepted", http_status=200, reason_code=None)
+        store.has_unresolved.return_value = False
+        store.get.return_value = None
+        return store
+
+    def test_param_specs_enforced_by_router(self) -> None:
+        spec = [P(name="cron", kind="cron", required=True, min_minute_step=10)]
+        client = self._store()
+        app = self._app(client, specs=lambda caller, req: spec)
+        cron = {
+            "action": "schedule.set_cron",
+            "target": {"kind": "schedule", "id": "s"},
+            "reason": "야간 부하 분산",
+        }
+        assert (
+            app.post("/actions", json=cron | {"params": {"cron": "*/5 * * * *"}}).json()["code"]
+            == "PARAM_INVALID_CRON"
+        )
+        assert app.post("/actions", json=cron).json()["code"] == "PARAM_REQUIRED"
+        ok = app.post("/actions", json=cron | {"params": {"cron": "*/30 * * * *"}})
+        assert ok.status_code == 200
+        assert client.begin.await_args.kwargs["tier"] == 2
+
+    def test_unresolved_target_blocks_new_intent_only(self) -> None:
+        store = self._store()
+        store.has_unresolved.return_value = True
+        app = self._app(store)
+        cron = {
+            "action": "schedule.set_cron",
+            "target": {"kind": "schedule", "id": "s"},
+            "reason": "야간 부하 분산",
+        }
+        response = app.post("/actions", json=cron)
+        assert response.status_code == 409 and response.json()["code"] == "TARGET_UNRESOLVED"
+        store.begin.assert_not_awaited()
+        store.get.return_value = record()  # 같은 키 재전송은 재생 경로로 간다
+        app.post("/actions", json=cron)
+        store.begin.assert_awaited()
+        dry = {
+            "action": "dataset.refresh",
+            "target": {"kind": "dataset", "id": "d"},
+            "dry_run": True,
+        }
+        store.has_unresolved.reset_mock()
+        app.post("/actions", json=dry)
+        store.has_unresolved.assert_not_awaited()
+        assert store.begin.await_args.kwargs["tier"] == 0  # 미리보기는 tier 0으로 남긴다
+
+    def test_denied_404_and_history_query_problems(self) -> None:
+        store = self._store()
+        app = self._app(store, denied=404)
+        app.app.state.caller = ActionAccess("op", frozenset({"ops:read"}), frozenset(), TIERS)
+        for response in (
+            app.get("/actions", params={"target_kind": "a", "target_id": "b"}),
+            app.post("/actions", json={}),
+            app.get(f"/actions/{KEY}"),
+        ):
+            assert (response.status_code, response.json()["code"]) == (404, "NOT_FOUND")
+        app.app.state.caller = CALLER
+        for params in (
+            {"target_kind": "a"},
+            {"target_kind": "a", "target_id": "b", "page_size": "0"},
+            {"target_kind": "a", "target_id": "b", "x": "1"},
+        ):
+            response = app.get("/actions", params=params)
+            assert response.status_code == 422
+            assert response.headers["content-type"] == "application/problem+json"
+
+    def test_missing_extension_tier_is_a_clear_error(self) -> None:
+        access = ActionAccess("op", frozenset({"ops:read"}), frozenset({"x.map.dataset_preview"}))
+        with pytest.raises(ValueError, match="tier"):
+            access.allowed("x.map.dataset_preview")

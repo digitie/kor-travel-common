@@ -7,7 +7,7 @@
 import * as React from "react";
 import type { OpsActionParam } from "./ops-contract.gen.js";
 import { describeCron } from "./dagster-model.js";
-import { visibleOptions, visibleParams, buildActionParams, type OpsParamDraft } from "./ops-action-params.js";
+import { paramValues, visibleOptions, visibleParams, buildActionParams, type OpsParamDraft } from "./ops-action-params.js";
 import { Checkbox } from "./checkbox.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
@@ -52,11 +52,7 @@ export function OpsParamsFields({ spec, draft, onChange, errors, readOnly, disab
     const result = buildActionParams(spec, draft);
     return result.ok ? {} : result.errors;
   }, [spec, draft]);
-  const values = React.useMemo(() => {
-    const result: Record<string, unknown> = {};
-    for (const param of spec) result[param.name] = draft[param.name];
-    return result;
-  }, [spec, draft]);
+  const values = React.useMemo(() => paramValues(spec, draft), [spec, draft]);
   return (
     <div data-slot="ops-params-fields" className={cn("grid gap-3", className)}>
       {shown.map((param) => {
@@ -116,7 +112,7 @@ export function OpsParamsFields({ spec, draft, onChange, errors, readOnly, disab
               <p className="text-xs text-muted-foreground" data-slot="ops-param-cron">{describeCron(text.trim())}</p>
             )}
             {help && <p id={`${fieldId}-hint`} className="text-xs text-muted-foreground">{help}</p>}
-            {error && <p id={`${fieldId}-error`} role="alert" className="text-xs text-destructive">{error}</p>}
+            {error && <p id={`${fieldId}-error`} className="text-xs text-destructive">{error}</p>}
           </div>
         );
       })}

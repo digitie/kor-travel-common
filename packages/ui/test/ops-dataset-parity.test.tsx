@@ -51,7 +51,7 @@ describe("데이터셋 신선도 — 차원·필터·선택", () => {
   it("차원 열은 처음 본 순서, 다음 실행·이슈·정책 꺼짐·진행 중 작업 링크", () => {
     expect(datasetDimensionColumns([base, failing]).map((c) => c.label)).toEqual(["제공자", "범위", "작업"]);
     const { container } = render(
-      <DatasetFreshness items={[base, failing]} links={{ workItem: (r) => `/w/${r.kind}/${r.item_id}`, issues: (i) => `/issues?d=${i.dataset_key}` }} />,
+      <DatasetFreshness items={[base, failing]} filters links={{ workItem: (r) => `/w/${r.kind}/${r.item_id}`, issues: (i) => `/issues?d=${i.dataset_key}` }} />,
     );
     const headers = [...container.querySelectorAll('[data-slot="dataset-freshness-table"] thead th')].map((n) => n.textContent);
     expect(headers).toEqual(expect.arrayContaining(["제공자", "범위", "작업", "다음 실행", "이슈"]));
@@ -70,9 +70,11 @@ describe("데이터셋 신선도 — 차원·필터·선택", () => {
   });
 
   it("검색·상태 필터와 요약 수", () => {
-    const { container } = render(<DatasetFreshness items={[base, failing, unknownItem]} />);
+    const neverRun: OpsDatasetItem = { ...base, dataset_key: "new.one", label: "신규", state: "never_run", dimensions: [] };
+    const { container } = render(<DatasetFreshness items={[base, failing, unknownItem, neverRun]} filters />);
     const summary = container.querySelector('[data-slot="dataset-freshness-summary"]')!;
-    expect(summary.querySelector('[data-count="rows"]')?.textContent).toBe("행 3");
+    expect(summary.querySelector('[data-count="rows"]')?.textContent).toBe("행 4");
+    expect(summary.querySelector('[data-count="never_run"]')?.textContent).toBe("미실행 1");
     expect(summary.querySelector('[data-count="failing"]')?.textContent).toBe("실패 1");
     expect(summary.querySelector('[data-count="stale"]')?.textContent).toBe("SLA 초과 1");
     expect(summary.querySelector('[data-count="issues"]')?.textContent).toBe("이슈 2");
@@ -82,24 +84,30 @@ describe("데이터셋 신선도 — 차원·필터·선택", () => {
     fireEvent.change(screen.getByLabelText("검색"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("상태"), { target: { value: "unknown" } });
     expect([...bodyRows()].map((r) => r.getAttribute("data-dataset-key"))).toEqual(["geo.areas"]);
+    fireEvent.change(screen.getByLabelText("상태"), { target: { value: "never_run" } });
+    expect([...bodyRows()].map((r) => r.getAttribute("data-dataset-key"))).toEqual(["new.one"]);
     fireEvent.change(screen.getByLabelText("상태"), { target: { value: "issues" } });
     expect([...bodyRows()].map((r) => r.getAttribute("data-dataset-key"))).toEqual(["mois.license|seoul"]);
     fireEvent.change(screen.getByLabelText("검색"), { target: { value: "없는이름" } });
     expect(screen.getByText("조건에 맞는 데이터셋이 없습니다.")).toBeTruthy();
   });
 
-  it("filters=false면 필터 막대가 없고 선택 행은 강조·스크롤, 클릭·Enter로 선택", () => {
+  it("필터 막대는 opt-in(기본 없음)이고 선택 행은 강조·스크롤, 클릭·Enter로 선택, 동작 칸 클릭은 선택하지 않는다", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     const onSelect = vi.fn();
-    const { container, rerender } = render(<DatasetFreshness items={[base, failing]} filters={false} onSelect={onSelect} />);
+    const { handlers: h } = handlers();
+    const { container, rerender } = render(<DatasetFreshness items={[base, failing]} onSelect={onSelect} actions={h} />);
     expect(container.querySelector('[data-slot="dataset-freshness-filters"]')).toBeNull();
+    fireEvent.click(within(container.querySelector('tr[data-dataset-key="mois.license|seoul"]') as HTMLElement).getByRole("button", { name: "지금 갱신" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    expect(onSelect).not.toHaveBeenCalled();
     const row = container.querySelector('tr[data-dataset-key="mois.license|seoul"]') as HTMLElement;
     fireEvent.click(row);
     expect(onSelect).toHaveBeenLastCalledWith(failing);
     fireEvent.keyDown(row, { key: "Enter" });
     expect(onSelect).toHaveBeenCalledTimes(2);
-    rerender(<DatasetFreshness items={[base, failing]} filters={false} onSelect={onSelect} selectedKey="mois.license|seoul" />);
+    rerender(<DatasetFreshness items={[base, failing]} onSelect={onSelect} selectedKey="mois.license|seoul" />);
     const selected = container.querySelector('tr[data-dataset-key="mois.license|seoul"]')!;
     expect(selected.hasAttribute("data-selected")).toBe(true);
     expect(selected.getAttribute("aria-current")).toBe("true");
@@ -114,8 +122,10 @@ const policyDoc: OpsPolicyDocument = {
     { name: "interval_seconds", label: "주기(초)", kind: "integer", required: true, min: 60, max: 86400 },
     { name: "targeted", label: "타깃 정책", kind: "select", options: [{ value: "allow", label: "허용" }, { value: "deny", label: "금지" }] },
     { name: "enabled", label: "활성", kind: "boolean" },
+    { name: "note", label: "메모", kind: "text" },
+    { name: "deny_reason", label: "금지 사유", kind: "text", when: { targeted: ["deny"] } },
   ],
-  values: { interval_seconds: 3600, targeted: "allow", enabled: true },
+  values: { interval_seconds: 3600, targeted: "allow", enabled: true, note: "기존 메모" },
   editable: true,
 };
 const policyAllowed = { action: "dataset.policy_update", tier: 1 as const, disabled_reason: null };
@@ -159,6 +169,17 @@ describe("데이터셋 상세", () => {
     expect(container.querySelector('[data-slot="policy-editor"]')).toBeTruthy();
   });
 
+  it("탭을 옮겨도 저장하지 않은 정책 초안이 남는다(정책 탭은 숨겨 둔 채 mount)", () => {
+    const { handlers: h } = handlers();
+    const { container, rerender } = render(<DatasetDetail data={detail} actions={h} panel="policy" />);
+    fireEvent.change(screen.getByLabelText("주기(초)", { exact: false }), { target: { value: "1800" } });
+    rerender(<DatasetDetail data={detail} actions={h} panel="history" />);
+    const policyPanel = container.querySelector('[data-panel="policy"]') as HTMLElement;
+    expect(policyPanel.hidden).toBe(true);
+    rerender(<DatasetDetail data={detail} actions={h} panel="policy" />);
+    expect((screen.getByLabelText("주기(초)", { exact: false }) as HTMLInputElement).value).toBe("1800");
+  });
+
   it("정책 문서가 없으면 정책 탭이 없고, 모르는 panel은 상태·이력으로", () => {
     render(<DatasetDetail data={{ ...detail, policy_document: null }} panel="policy" />);
     expect(screen.queryByRole("tab", { name: "갱신 정책" })).toBeNull();
@@ -184,14 +205,15 @@ describe("정책 편집기", () => {
   it("저장은 기준 revision과 값으로 보낸다. 바뀐 값이 없거나 입력 오류면 막는다", async () => {
     const { handlers: h, calls } = handlers();
     const onSaved = vi.fn();
-    render(<PolicyEditor document={policyDoc} target={target} handlers={h} allowed={policyAllowed} onSaved={onSaved} />);
+    render(<PolicyEditor documentKey="kma" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} onSaved={onSaved} />);
     expect(screen.getByText("기준 revision r5")).toBeTruthy();
     expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();
-    expect(screen.getByText("바뀐 값이 없습니다.")).toBeTruthy();
+    expect(document.querySelector('[data-slot="policy-editor-blocked"]')?.textContent).toBe("바뀐 값이 없습니다.");
     fireEvent.change(field("주기(초)"), { target: { value: "30" } });
     expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();
-    expect(screen.getByText("입력 오류를 고친 뒤 저장하세요.")).toBeTruthy();
+    expect(document.querySelector('[data-slot="policy-editor-blocked"]')?.textContent).toBe("입력 오류를 고친 뒤 저장하세요.");
     fireEvent.change(field("주기(초)"), { target: { value: "1800" } });
+    fireEvent.change(field("메모"), { target: { value: "" } });
     expect(document.querySelector('[data-slot="policy-editor-changed"]')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "정책 저장" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -199,16 +221,18 @@ describe("정책 편집기", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       action: "dataset.policy_update", target,
-      params: { expected_revision: "5", values: { interval_seconds: 1800, targeted: "allow", enabled: true } },
+      params: { expected_revision: "5", values: { interval_seconds: 1800, targeted: "allow", enabled: true, note: null } },
     });
+    // 숨은(when 거짓) 필드는 보내지 않는다.
+    expect(Object.keys((calls[0]!.params as { values: object }).values)).not.toContain("deny_reason");
     expect(onSaved).toHaveBeenCalled();
   });
 
   it("편집 중 서버 revision이 바뀌면 초안을 지키고 저장을 막는다 — rebase", () => {
     const { handlers: h } = handlers();
-    const { rerender, container } = render(<PolicyEditor document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
+    const { rerender, container } = render(<PolicyEditor documentKey="kma" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
     fireEvent.change(field("주기(초)"), { target: { value: "1800" } });
-    rerender(<PolicyEditor document={{ ...policyDoc, revision: "6", values: { interval_seconds: 7200, targeted: "deny", enabled: true } }}
+    rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: "6", values: { interval_seconds: 7200, targeted: "deny", enabled: true } }}
       target={target} handlers={h} allowed={policyAllowed} />);
     expect(screen.getByRole("alert").textContent).toContain("서버 정책이 바뀌었습니다");
     expect(field("주기(초)").value).toBe("1800");
@@ -224,12 +248,12 @@ describe("정책 편집기", () => {
 
   it("서버 값 다시 불러오기는 초안을 버리고, 깨끗한 초안은 서버 갱신을 조용히 따른다", () => {
     const { handlers: h } = handlers();
-    const { rerender } = render(<PolicyEditor document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
-    rerender(<PolicyEditor document={{ ...policyDoc, revision: "6", values: { ...policyDoc.values, interval_seconds: 7200 } }} target={target} handlers={h} allowed={policyAllowed} />);
+    const { rerender } = render(<PolicyEditor documentKey="kma" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
+    rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: "6", values: { ...policyDoc.values, interval_seconds: 7200 } }} target={target} handlers={h} allowed={policyAllowed} />);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(field("주기(초)").value).toBe("7200");
     fireEvent.change(field("주기(초)"), { target: { value: "1800" } });
-    rerender(<PolicyEditor document={{ ...policyDoc, revision: "7", values: { ...policyDoc.values, interval_seconds: 600 } }} target={target} handlers={h} allowed={policyAllowed} />);
+    rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: "7", values: { ...policyDoc.values, interval_seconds: 600 } }} target={target} handlers={h} allowed={policyAllowed} />);
     fireEvent.click(screen.getByRole("button", { name: "서버 값 다시 불러오기" }));
     expect(field("주기(초)").value).toBe("600");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -237,13 +261,47 @@ describe("정책 편집기", () => {
 
   it("편집 불가·권한 없음·새 정책", () => {
     const { handlers: h } = handlers();
-    const { rerender } = render(<PolicyEditor document={{ ...policyDoc, editable: false, disabled_reason: "REVISION_EXHAUSTED" }} target={target} handlers={h} allowed={policyAllowed} />);
-    expect(screen.getByText("정책 revision이 소진되어 더 저장할 수 없습니다.")).toBeTruthy();
+    const { rerender } = render(<PolicyEditor documentKey="kma" document={{ ...policyDoc, editable: false, disabled_reason: "REVISION_EXHAUSTED" }} target={target} handlers={h} allowed={policyAllowed} />);
+    expect(document.querySelector('[data-slot="policy-editor-blocked"]')?.textContent).toBe("정책 revision이 소진되어 더 저장할 수 없습니다.");
     expect(field("주기(초)").disabled).toBe(true);
-    rerender(<PolicyEditor document={{ ...policyDoc, revision: null }} target={target} handlers={h} allowed={null} />);
+    rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: null }} target={target} handlers={h} allowed={null} />);
     expect(screen.getByText("새 정책")).toBeTruthy();
     fireEvent.change(field("주기(초)"), { target: { value: "900" } });
-    expect(screen.getByText("정책을 저장할 권한이 없습니다.")).toBeTruthy();
+    expect(document.querySelector('[data-slot="policy-editor-blocked"]')?.textContent).toBe("정책을 저장할 권한이 없습니다.");
+    expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();
+  });
+
+  it("다른 데이터셋으로 바뀌면 초안을 옮기지 않는다(같은 revision이어도)", async () => {
+    const { handlers: h, calls } = handlers();
+    const docB: OpsPolicyDocument = { ...policyDoc, revision: "5", values: { interval_seconds: 900, targeted: "deny", enabled: false, note: "B" } };
+    const { rerender } = render(<PolicyEditor documentKey="A" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
+    fireEvent.change(field("주기(초)"), { target: { value: "1800" } });
+    const targetB = { kind: "dataset", id: "B" };
+    rerender(<PolicyEditor documentKey="B" document={docB} target={targetB} handlers={h} allowed={policyAllowed} />);
+    expect(field("주기(초)").value).toBe("900");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();
+    fireEvent.change(field("메모"), { target: { value: "B2" } });
+    fireEvent.click(screen.getByRole("button", { name: "정책 저장" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "정책 저장" })); });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ target: targetB, params: { values: { interval_seconds: 900, targeted: "deny", note: "B2" } } });
+  });
+
+  it("결과 확인 필요(unknown) 뒤에는 막힌 상태여도 결과 확인·다시 시도가 남는다", async () => {
+    const run = vi.fn(async () => ({ result: "unknown" as const }));
+    const h: OpsActionHandlers = { run, checkStatus: vi.fn(async () => ({ result: "unknown" as const })) };
+    const { rerender } = render(<PolicyEditor documentKey="kma" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
+    fireEvent.change(field("주기(초)"), { target: { value: "1800" } });
+    fireEvent.click(screen.getByRole("button", { name: "정책 저장" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "정책 저장" })); });
+    // 서버 revision이 바뀌어 충돌로 막혀도 미확정 의도의 조작은 그대로 보인다.
+    rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: "6" }} target={target} handlers={h} allowed={policyAllowed} />);
+    expect(screen.getByText("결과 확인 필요")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "결과 확인" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "다시 시도" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();
   });
 });

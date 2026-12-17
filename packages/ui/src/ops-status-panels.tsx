@@ -9,7 +9,10 @@ import type { OpsMeta, OpsPanelMetric, OpsStatusPanel } from "./ops-contract.gen
 import { OpsStatusBadge } from "./ops-badges.js";
 import { JsonModal } from "./ops-json.js";
 import { KstTime } from "./ops-time.js";
-import { OpsGeneratedAt, OpsScreenFallback, OpsSourceNotice, formatCount, type OpsScreenStateProps } from "./ops-screen-parts.js";
+import {
+  OpsGeneratedAt, OpsHeadingBaseContext, OpsScreenFallback, OpsSourceNotice, formatCount, opsHeadingTag,
+  type OpsHeadingLevel, type OpsScreenStateProps,
+} from "./ops-screen-parts.js";
 import type { OpsTone } from "./ops-status.js";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
@@ -17,6 +20,8 @@ import { cn } from "./utils.js";
 export type OpsStatusPanelsProps = OpsScreenStateProps & {
   items: OpsStatusPanel[] | null;
   meta?: OpsMeta | null;
+  /** 카드 제목의 heading 수준. 기본은 둘러싼 화면 제목(`OpsHeadingBaseContext`)보다 한 단계 아래. */
+  headingLevel?: OpsHeadingLevel;
   className?: string;
 };
 
@@ -36,14 +41,15 @@ function formatMetric(metric: OpsPanelMetric): string {
   return metric.unit ? `${value} ${metric.unit}` : value;
 }
 
-function Panel({ panel }: { panel: OpsStatusPanel }) {
+function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: number }) {
   const [open, setOpen] = React.useState(false);
+  const Heading = opsHeadingTag(headingLevel);
   const metrics = panel.metrics ?? [];
   const notes = panel.notes ?? [];
   return (
     <li data-slot="ops-status-panel" data-key={panel.key} data-state={panel.state} className="grid content-start gap-2 rounded-lg border border-kt-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-medium">{panel.label}</h3>
+        <Heading className="text-sm font-medium">{panel.label}</Heading>
         <OpsStatusBadge domain="panel" value={panel.state} />
         <span className="ml-auto text-xs text-muted-foreground">
           {panel.checked_at ? <>확인 <KstTime value={panel.checked_at} relative /></> : "확인 시각 없음"}
@@ -77,7 +83,9 @@ function Panel({ panel }: { panel: OpsStatusPanel }) {
   );
 }
 
-export function OpsStatusPanels({ items, meta, loading, error, onRetry, className }: OpsStatusPanelsProps) {
+export function OpsStatusPanels({ items, meta, headingLevel, loading, error, onRetry, className }: OpsStatusPanelsProps) {
+  const base = React.useContext(OpsHeadingBaseContext);
+  const level = headingLevel ?? base + 1;
   return (
     <div data-slot="ops-status-panels" className={cn("grid gap-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,7 +96,7 @@ export function OpsStatusPanels({ items, meta, loading, error, onRetry, classNam
         <OpsScreenFallback slot="ops-status-panels" loading={loading} error={error} onRetry={onRetry} />
       ) : items.length ? (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((panel) => <Panel key={panel.key} panel={panel} />)}
+          {items.map((panel) => <Panel key={panel.key} panel={panel} headingLevel={level} />)}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">표시할 상태 패널이 없습니다.</p>

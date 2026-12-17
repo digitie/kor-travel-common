@@ -84,9 +84,9 @@ function Containers({ containers }: { containers: OpsResources["containers"] }) 
         {containers?.map((item) => (
           <div key={item.host + "/" + item.name} className="min-w-0 space-y-2">
             <p className="break-all font-medium">{item.host} · {item.name}</p>
-            {(item.service || item.image || item.status_text) && (
+            {(item.container_id || item.service || item.image || item.status_text) && (
               <p data-slot="resource-container-meta" className="break-all text-xs text-muted-foreground">
-                {[item.service && `서비스 ${item.service}`, item.image && `이미지 ${item.image}`, item.status_text].filter(Boolean).join(" · ")}
+                {[item.container_id && `ID ${item.container_id.slice(0, 12)}`, item.service && `서비스 ${item.service}`, item.image && `이미지 ${item.image}`, item.status_text].filter(Boolean).join(" · ")}
               </p>
             )}
             {item.sampled === false ? <p>최근 표본 없음</p> : <OpsFacts className="@max-[16rem]/resource-board:grid-cols-1" items={[
