@@ -649,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"옮겼다: {config.archive_dir}/{args.to}")
                 else:
                     print("(--apply 없이는 쓰지 않는다)")
-    except MalformedCheckboxError as error:
+    except LedgerError as error:
         print(error, file=sys.stderr)
         return 1
     except ConfigError as error:
