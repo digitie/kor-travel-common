@@ -586,8 +586,8 @@ class OpsCatalogJob(_Model):
     open_signatures: int = Field(ge=0)
     # 앱 등록부(코드가 선언한 job 목록)에 있는가. None은 등록부 미제공(parity G9).
     registered: bool | None = None
-    # 코드 정의의 job 설명(가린 1줄). None은 원천 미제공.
-    description: str | None = None
+    # 코드 정의의 job 설명(가린 값, 300자 상한 — 앱이 자른다). None은 원천 미제공.
+    description: str | None = Field(default=None, max_length=300)
     # job을 시작하는 방식(스케줄·센서·수동만). None은 원천 미제공, 빈 목록은 자동 시작 없음(수동만이 아님).
     triggers: list[Literal["schedule", "sensor", "manual"]] | None = None
 
@@ -1055,8 +1055,8 @@ class OpsTriggerCount(_Model):
 class OpsJobAsset(_Model):
     asset_key: str
     stale: bool | None = None
-    # 코드 정의의 asset 설명. None은 원천 미제공.
-    description: str | None = None
+    # 코드 정의의 asset 설명(가린 값, 300자 상한 — 앱이 자른다). None은 원천 미제공.
+    description: str | None = Field(default=None, max_length=300)
 
 
 class OpsJobDetail(_Model):

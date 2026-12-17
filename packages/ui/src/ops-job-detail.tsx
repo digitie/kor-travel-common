@@ -9,6 +9,7 @@ import type { OpsActionTarget, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsJobDetail, OpsJobDurationPoint, OpsRunListItem } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { CursorPager } from "./ops-cursor-pager.js";
+import { redactText } from "./ops-redaction.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs, formatKst } from "./ops-time-format.js";
 import { describeCron } from "./dagster-model.js";
@@ -256,7 +257,7 @@ function AssetsSection({ assets, links }: { assets: OpsJobDetail["assets"]; link
               <OpsLink href={links?.asset?.(asset.asset_key)} className="font-mono text-xs">{asset.asset_key}</OpsLink>
               {asset.stale && <OpsToneBadge entry={registry.get("source", "stale")} data-value="stale" />}
               {asset.description && (
-                <span data-slot="job-detail-asset-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{asset.description}</span>
+                <span data-slot="job-detail-asset-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{redactText(asset.description)}</span>
               )}
             </li>
           ))}

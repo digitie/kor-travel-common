@@ -281,7 +281,7 @@ export function OpsScreenFallback({ loading, error, onRetry, slot, title, detail
       <div role="alert" data-slot={`${slot}-error`} className="grid gap-2 rounded-lg border border-kt-border p-4 text-sm">
         {title && <p data-slot={`${slot}-error-title`} className="font-medium text-destructive [overflow-wrap:anywhere]">{title}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn("min-w-0 [overflow-wrap:anywhere]", title ? "text-foreground" : "text-destructive")}>{error}</span>
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", title ? "text-foreground" : "text-destructive")}>{redactText(error)}</span>
           {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>다시 시도</Button>}
         </div>
         {extra && (

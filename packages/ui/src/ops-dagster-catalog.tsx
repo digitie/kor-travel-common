@@ -8,6 +8,7 @@ import * as React from "react";
 import type { OpsActionTarget, OpsAllowedAction, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsCatalogJob, OpsCodeLocation, OpsDagsterCatalog, OpsRunStripItem } from "./ops-contract-pipeline.js";
 import { OpsStatusBadge, useOpsStatusRegistry } from "./ops-badges.js";
+import { redactText } from "./ops-redaction.js";
 import { KstTime } from "./ops-time.js";
 import { formatDurationMs, formatKst } from "./ops-time-format.js";
 import {
@@ -145,7 +146,7 @@ export function DagsterCatalog({ actionStore, snapshotVersion, listSources = DAG
             <OpsLink href={links?.job?.(job.job_key)} className="font-medium">{job.label || job.name}</OpsLink>
             <code className="text-xs text-muted-foreground">{job.job_key}</code>
             {job.description && (
-              <span data-slot="dagster-catalog-job-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{job.description}</span>
+              <span data-slot="dagster-catalog-job-description" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{redactText(job.description)}</span>
             )}
             {job.triggers && (
               <span data-slot="dagster-catalog-job-triggers" data-triggers={job.triggers.join(" ")} className="text-xs text-muted-foreground">

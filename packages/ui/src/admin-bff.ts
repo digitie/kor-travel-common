@@ -188,8 +188,11 @@ export type BffUpstreamEvent = BffRoute & {
   durationMs: number;
 };
 
-/** `dispatchInit`이 바꿀 수 없는 요청 설정. 안전 장치(헤더 허용 목록·리디렉션 거부·취소 연결)를 우회하지 않게 한다. */
-const RESERVED_INIT_KEYS = new Set(["method", "headers", "body", "signal", "redirect", "cache", "duplex", "window"]);
+/**
+ * `dispatchInit`이 더할 수 있는 요청 설정(허용 목록). 나머지(method·headers·body·signal·redirect·cache 등)는 버려
+ * 안전 장치(헤더 허용 목록·리디렉션 거부·취소 연결)를 우회하지 못하게 한다.
+ */
+const DISPATCH_INIT_KEYS: ReadonlySet<string> = new Set(["dispatcher", "keepalive", "priority"]);
 
 /** 인가 결과. `headers`는 내부 요청에 붙일 행위자·내부 비밀 헤더다. */
 export type BffAuthorization = { headers?: Record<string, string | null | undefined> } | Response;
@@ -209,18 +212,21 @@ export type BffHandlerOptions = BffTargetOptions & {
    */
   timeoutMs?: number | ((route: BffRoute) => number | undefined);
   /**
-   * 경로별 추가 fetch 설정(예: 장시간 작업용 undici `dispatcher`). method·headers·body·signal·redirect·cache·duplex는
-   * 바꿀 수 없다(무시한다).
+   * 경로별 추가 fetch 설정(예: 장시간 작업용 undici `dispatcher`). `dispatcher`·`keepalive`·`priority`만 쓰고 나머지
+   * 키는 무시한다. dispatcher는 리디렉션을 따라가거나 다른 origin으로 중계하면 안 된다(행위자·내부 비밀 헤더가
+   * 따라간다) — 응답 URL의 origin이 내부 대상과 다르거나 리디렉션을 따라간 응답은 502로 거절한다.
    */
   dispatchInit?: (route: BffRoute) => Record<string, unknown> | undefined;
   /**
-   * upstream 호출 관측(지표). 내부 API로 요청을 실제로 보낸 경우에만 한 번 부른다. 던진 예외는 삼킨다 — 지표
-   * 실패가 응답을 바꾸지 않는다.
+   * upstream 호출 관측(지표). 내부 API로 요청을 실제로 보낸 경우에만 한 번 부른다. 던진 예외·거부된 Promise는
+   * 삼킨다 — 지표 실패가 응답을 바꾸지 않는다. `pathname`에는 경로 안의 ID가 그대로 있으니 지표 label로 쓰기 전에
+   * 앱이 경로 틀(`/v1/jobs/:id`)로 접는다.
    */
-  onUpstream?: (event: BffUpstreamEvent) => void;
+  onUpstream?: (event: BffUpstreamEvent) => void | Promise<void>;
   /**
-   * 허용하지 않은 대상 경로의 응답 상태. 기본 400(`ADMIN_PROXY_TARGET_REJECTED`). 존재 여부를 숨기려면 404,
-   * 권한 거부로 표현하려면 403. 내부 주소 설정 오류(502)에는 쓰지 않는다.
+   * 허용하지 않은 대상 경로의 응답 상태. 기본 400(`ADMIN_PROXY_TARGET_REJECTED`). 권한 거부로 표현하려면 403,
+   * 없는 경로처럼 보이려면 404. 대상 검사는 인가보다 먼저라 허용 목록 자체를 숨기지는 않는다. 내부 주소 설정
+   * 오류(502)에는 쓰지 않는다.
    */
   targetRejectedStatus?: 400 | 403 | 404;
   /**
@@ -255,6 +261,14 @@ export function bffLocation(value: string | null | undefined, internalOrigin: st
   }
 }
 
+function sameOrigin(url: string, origin: string): boolean {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /** 내부 경로를 브라우저 경로로 바꾼다. BFF로 다시 닿을 수 없는 경로면 null이다. */
 function publicLocation(internalPath: string | null, options: BffHandlerOptions): string | null {
   if (internalPath === null || options.publicPathPrefix === undefined) return null;
@@ -283,6 +297,10 @@ export function createBffHandler(options: BffHandlerOptions) {
     throw new Error("createBffHandler는 서버 전용입니다.");
   }
   const requestIdHeader = options.requestIdHeader ?? "x-request-id";
+  if (typeof options.timeoutMs === "number" && !(Number.isFinite(options.timeoutMs) && options.timeoutMs > 0)) {
+    // 0·음수·NaN(설정 누락)을 조용히 "상한 없음"으로 바꾸지 않는다.
+    throw new Error("createBffHandler: timeoutMs는 0보다 큰 유한한 ms여야 합니다.");
+  }
 
   return async function handle(request: Request, segments: readonly string[]): Promise<Response> {
     let target: URL;
@@ -309,32 +327,34 @@ export function createBffHandler(options: BffHandlerOptions) {
     if (requestIdHeader) set[requestIdHeader] = crypto.randomUUID();
     const headers = forwardBffRequestHeaders(request.headers, { allow: options.requestHeaders, set });
 
+    // 경로별 설정을 먼저 고른다. 여기서 던지면 취소 연결·타이머를 만들기 전이라 남는 자원이 없다.
+    const routeTimeout = typeof options.timeoutMs === "function" ? options.timeoutMs(route) : options.timeoutMs;
+    const extra = options.dispatchInit?.(route);
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     request.signal?.addEventListener("abort", onAbort, { once: true });
     // 인가를 기다리는 동안 이미 취소된 요청은 내부 API로 보내지 않는다.
     if (request.signal?.aborted) return new Response(null, { status: 499 });
+    const init: BffRequestInit = buildBffRequestInit(request.method, headers, request.body, controller.signal);
+    if (extra) {
+      for (const key of Object.keys(extra)) {
+        if (DISPATCH_INIT_KEYS.has(key)) (init as Record<string, unknown>)[key] = extra[key];
+      }
+    }
     let timedOut = false;
-    const timeoutMs = typeof options.timeoutMs === "function" ? options.timeoutMs(route) : options.timeoutMs;
     const timer =
-      timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0
+      routeTimeout !== undefined && Number.isFinite(routeTimeout) && routeTimeout > 0
         ? setTimeout(() => {
             timedOut = true;
             controller.abort();
-          }, timeoutMs)
+          }, routeTimeout)
         : undefined;
-    const init: BffRequestInit = buildBffRequestInit(request.method, headers, request.body, controller.signal);
-    const extra = options.dispatchInit?.(route);
-    if (extra) {
-      for (const [key, value] of Object.entries(extra)) {
-        if (!RESERVED_INIT_KEYS.has(key)) (init as Record<string, unknown>)[key] = value;
-      }
-    }
     const startedAt = performance.now();
     const observe = (status: number | null, outcome: BffUpstreamEvent["outcome"]) => {
       if (!options.onUpstream) return;
       try {
-        options.onUpstream({ ...route, status, outcome, durationMs: performance.now() - startedAt });
+        const result: unknown = options.onUpstream({ ...route, status, outcome, durationMs: performance.now() - startedAt });
+        if (result instanceof Promise) result.catch(() => undefined);
       } catch {
         // 지표 기록 실패는 응답에 영향을 주지 않는다.
       }
@@ -348,6 +368,11 @@ export function createBffHandler(options: BffHandlerOptions) {
         throw error;
       }
       observe(upstream.status, "response");
+      if (upstream.redirected || (upstream.url && !sameOrigin(upstream.url, target.origin))) {
+        // dispatcher가 리디렉션을 따라갔거나 다른 origin으로 중계했다. 본문·헤더를 전달하지 않는다.
+        await upstream.body?.cancel().catch(() => undefined);
+        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
+      }
       const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
       const location = publicLocation(bffLocation(upstream.headers.get("location"), target.origin), options);
       // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.

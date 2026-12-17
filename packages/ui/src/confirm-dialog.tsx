@@ -215,6 +215,11 @@ export function usePanelConfirm({ enabled = true, production = false, fallbackFo
   const [open, setOpen] = React.useState(false);
   const pending = React.useRef<((accepted: boolean) => void) | null>(null);
   const focus = useDialogFocusReturn({ fallbackFocus });
+  // 이전 렌더의 confirm을 await 너머로 들고 있어도 지금의 enabled를 읽는다.
+  const enabledRef = React.useRef(enabled);
+  React.useLayoutEffect(() => {
+    enabledRef.current = enabled;
+  }, [enabled]);
   const finish = React.useCallback((accepted: boolean) => {
     const resolve = pending.current;
     pending.current = null;
@@ -230,7 +235,7 @@ export function usePanelConfirm({ enabled = true, production = false, fallbackFo
     return undefined;
   }, [enabled, finish]);
   const confirm = React.useCallback<ConfirmFn>((options) => {
-    if (!enabled || pending.current) return Promise.resolve(false);
+    if (!enabledRef.current || pending.current) return Promise.resolve(false);
     const confirmLabel = resolveVerbLabel(options.confirmLabel, production);
     return new Promise<boolean>((resolve) => {
       pending.current = resolve;
@@ -243,7 +248,7 @@ export function usePanelConfirm({ enabled = true, production = false, fallbackFo
       });
       setOpen(true);
     });
-  }, [enabled, production]);
+  }, [production]);
   const confirmation = (
     <ControlledConfirm open={open} onCancel={() => finish(false)} {...focus}>
       <AlertDialogTitle>{view?.title}</AlertDialogTitle>

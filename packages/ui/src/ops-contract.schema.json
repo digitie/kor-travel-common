@@ -1043,6 +1043,7 @@
         "description": {
           "anyOf": [
             {
+              "maxLength": 300,
               "type": "string"
             },
             {
@@ -2998,6 +2999,7 @@
         "description": {
           "anyOf": [
             {
+              "maxLength": 300,
               "type": "string"
             },
             {

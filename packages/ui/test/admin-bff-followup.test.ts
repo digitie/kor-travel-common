@@ -99,4 +99,52 @@ describe("BFF 후속 옵션", () => {
     expect(response.status).toBe(499);
     expect(events).toEqual([expect.objectContaining({ outcome: "aborted", status: null })]);
   });
+
+  it("dispatcher가 따라간 리디렉션·다른 origin 응답은 502, 허용 목록 밖 설정은 버린다", async () => {
+    const followed = vi.fn(async () => {
+      const response = new Response("secret body", { status: 200 });
+      Object.defineProperty(response, "redirected", { value: true });
+      return response;
+    }) as unknown as typeof fetch;
+    const first = await handler(followed)(new Request("http://ui/x"), ["v1", "jobs"]);
+    expect(first.status).toBe(502);
+    expect(await first.text()).not.toContain("secret body");
+    const elsewhere = vi.fn(async () => {
+      const response = new Response("{}", { status: 200 });
+      Object.defineProperty(response, "url", { value: "http://evil.example/v1/jobs" });
+      return response;
+    }) as unknown as typeof fetch;
+    expect((await handler(elsewhere)(new Request("http://ui/x"), ["v1", "jobs"])).status).toBe(502);
+    let seen: Record<string, unknown> = {};
+    const capture = vi.fn(async (_url: URL | RequestInfo, init?: RequestInit) => { seen = init as Record<string, unknown>; return new Response("{}"); }) as unknown as typeof fetch;
+    await handler(capture, { dispatchInit: () => JSON.parse('{"keepalive":true,"integrity":"sha256-x","credentials":"include","__proto__":{"dispatcher":1}}') })(
+      new Request("http://ui/x"), ["v1", "jobs"]);
+    expect(seen.keepalive).toBe(true);
+    expect(seen.integrity).toBeUndefined();
+    expect(seen.credentials).toBeUndefined();
+    expect(seen.dispatcher).toBeUndefined();
+  });
+
+  it("잘못된 고정 timeoutMs는 만들 때 거절하고, 비동기 관측 거부는 삼킨다", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}")) as unknown as typeof fetch;
+    expect(() => handler(fetchMock, { timeoutMs: 0 })).toThrow(/timeoutMs/);
+    expect(() => handler(fetchMock, { timeoutMs: Number.NaN })).toThrow(/timeoutMs/);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const response = await handler(fetchMock, { onUpstream: async () => { throw new Error("지표"); } })(new Request("http://ui/x"), ["v1", "jobs"]);
+      expect(response.status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("경로별 설정 함수가 던지면 취소 연결 없이 그대로 던진다", async () => {
+    const fetchMock = vi.fn() as unknown as typeof fetch;
+    const proxy = handler(fetchMock, { dispatchInit: () => { throw new Error("설정 오류"); } });
+    await expect(proxy(new Request("http://ui/x"), ["v1", "jobs"])).rejects.toThrow("설정 오류");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
