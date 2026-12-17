@@ -101,8 +101,9 @@ jobs:
           python -B -X utf8 tools/check_aliases.py packages/tokens/aliases
           python -B -X utf8 tools/check_versions.py --self-check
           python -B -X utf8 tools/check_spdx.py
-      # 전체 트리 비밀·운영 정보 검사는 Linux의 secret-scan·docs job이 PR마다 수행한다. 대부분의 시간은
-      # vendor archive 재귀 해제이므로 Windows PR에서는 같은 도구를 변경 파일(--base)에 실행하고,
+      # 전체 트리 비밀·운영 정보 검사는 Linux의 secret-scan·docs job이 PR마다 수행한다. 시간 대부분은
+      # vendor archive 재귀 해제다. --base도 정책의 archive member 예외 확인에서 세 archive를 한 번씩
+      # 해제하지만, --all은 예외 확인과 본 검사로 두 번 해제한다. Windows PR은 변경 파일(--base)만 검사하고,
       # main·release push에서는 전체 트리(--all)를 유지한다.
       - name: 비밀·운영 정보 검사(PR 변경 파일, push 전체 트리)
         env:
@@ -117,7 +118,9 @@ jobs:
           test -n "$BASE_SHA"
           # git diff --quiet은 추가·수정 파일이 없을 때 0을 반환한다(삭제만 있는 PR).
           if git diff --quiet --no-ext-diff --no-renames --diff-filter=ACMT "$BASE_SHA" HEAD --; then
-            printf '%s\n' 'Windows 변경 파일 비밀·운영 정보 검사: NOT_RUN(추가·수정 파일 없음). 전체 트리는 Linux job 결과를 본다.' >> "$GITHUB_STEP_SUMMARY"
+            message='Windows 변경 파일 비밀·운영 정보 검사: NOT_RUN(추가·수정 파일 없음). 전체 트리는 Linux job 결과를 본다.'
+            printf '::notice::%s\n' "$message"
+            printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           python -B -X utf8 tools/scan_secrets.py --base "$BASE_SHA"

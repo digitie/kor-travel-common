@@ -117,7 +117,7 @@ jobs:
 | CI-7 | `permissions: contents: read`를 워크플로 최상위에 두고 쓰기 권한은 job 단위로만 연다 | ktdm·weather top-level, pinvi `permissions: {}` + job write(`ci` §1.3) |
 | CI-8 | `concurrency: { group: <name>-${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }` | map 5개·pinvi 전부 |
 | CI-9 | 모든 job에 `timeout-minutes`(기본 30; docker 60·postgis 30 허용) | pinvi 전 job 10~45 |
-| CI-10 | `runs-on: ubuntu-24.04` 고정(`ubuntu-latest` 금지 — 러너 이미지 갱신에 무방비). common `tools` job은 `windows-2025` 매트릭스 추가(D-03 Tier 2) | ktdm; 6곳 `ubuntu-latest` |
+| CI-10 | `runs-on: ubuntu-24.04` 고정(`ubuntu-latest` 금지 — 러너 이미지 갱신에 무방비). common `tools` job은 `windows-2025`에서 실행(D-03 Tier 2, Linux 쪽은 §9의 `docs` 등) | ktdm; 6곳 `ubuntu-latest` |
 | CI-11 | PR에서는 `ref: ${{ github.event.pull_request.head.sha \|\| github.sha }}`로 head SHA를 체크아웃한다(merge ref 아님) | pinvi web/etl/api |
 | CI-12 | 액션 참조는 `owner/repo@<40자 SHA> # vX.Y.Z` 형식으로 SHA 핀 + 주석 버전. common 내부 기준은 `actions/checkout` v7·`actions/setup-node` v7·`actions/setup-python` v7·`astral-sh/setup-uv` v10(값은 `versions.json` `actions` 절). 소비자는 현행 major 유지 + SHA 핀 권고(D-06) | ktdm SHA 핀; 최신값 `vm` §4.4 |
 | CI-13 | `secrets.*`는 원칙적으로 0개다. CI 더미값(DB 접속 문자열·`NEXT_PUBLIC_*`)은 평문 허용하되 실제 운영값과 달라야 하고 redaction guard 대상이다 | pinvi repository secret 0개 문서화(`ci` §1.3·§1.11) |
@@ -250,15 +250,17 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 | `tools` | PR, push `main`·`codex/release-*` | Windows Tier 2(D-03): 별칭·check_versions 자체 검사·SPDX → secret/redaction(PR은 `--base` 변경 파일, push는 `--all`) → Node 도구 검사 → validator·unittest. 같은 Linux 검사는 `docs`·`secret-scan`·`check-versions`가 맡는다 | windows-2025 | T-009 |
 | `workflows-selftest` | PR(`.github/**`) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
 | `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.0.1` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
-| `python-package` | PR(경로 필터), push `main`·`codex/release-*` | `uv build` → wheel 설치 → import 스모크 → starlette 0.4x/1.6 매트릭스 | ubuntu-24.04 | T-302 |
+| `python-package` | PR(경로 필터), push `main`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `uv build` → wheel 설치 → import 스모크 → starlette 0.4x/1.6 매트릭스 | ubuntu-24.04 | T-302 |
 | `common frontend` | PR(경로 필터), push `main` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
 | `consumer-smoke` | `workflow_dispatch`; 주간은 T-010a 검증 뒤 활성화 | `consumers.pins.json`(role·url·revision, ktdm runtime pin 형식) 패키지별 승인 소비자의 pinned SHA 체크아웃 → tarball 설치 → type-check + `next build` | ubuntu-24.04 | 실행기 T-010, 외부 dispatch T-010a |
 | `secret-scan` | PR, push `main`·`codex/release-*` | CI-42 패턴 | ubuntu-24.04 | T-009 |
 | `check-versions` | PR, push `main`·`codex/release-*` | `tools/check_versions.py` report 모드(`FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 `::error::`); workflow 입력 repo·lockfiles는 별도 fail-close | ubuntu-24.04 | T-005·T-009 |
 
-**릴리스 후보에도 필요한 실행 경로(ADR-014)**: `docs`·`tools`·`secret-scan`·`check-versions` 및 존재하는 `packages`·`python-package`는 PR 외에 `main`과 `codex/release-*` push에서도 실행한다. release push에서는 path filter나 PR 전용 조건으로 필수 job을 생략하지 않고 `github.sha`의 실제 merge commit을 checkout한다. run의 head SHA와 build/artifact source SHA가 릴리스 evidence의 `RELEASE_SHA`와 같아야 한다. PR head 성공은 다른 merge SHA의 실행으로 세지 않는다. 아래 구현 task가 이를 적용하고, 후보 보존 전에 실행 경로를 확인해야 과거 후보에서 분기한 release branch에서도 사용할 수 있다. 현재 packages/python-package의 미구현은 NOT_RUN이며 해당 발행을 차단한다. T-009의 기반 job은 실제 PR·release push run으로 검증한다.
+**릴리스 후보에도 필요한 실행 경로(ADR-014)**: `docs`·`tools`·`secret-scan`·`check-versions` 및 존재하는 `packages`·`python-package`는 PR 외에 `main`과 `codex/release-*` push에서도 실행한다. release push에서는 path filter나 PR 전용 조건으로 필수 job을 생략하지 않고 `github.sha`의 실제 merge commit을 checkout한다. run의 head SHA와 build/artifact source SHA가 릴리스 evidence의 `RELEASE_SHA`와 같아야 한다. PR head 성공은 다른 merge SHA의 실행으로 세지 않는다. 아래 구현 task가 이를 적용하고, 후보 보존 전에 실행 경로를 확인해야 과거 후보에서 분기한 release branch에서도 사용할 수 있다. 현재 packages/python-package의 미구현은 NOT_RUN이며 해당 발행을 차단한다. `python-package.yml`은 `codex/release-*` push 트리거가 없으므로 release push의 python-package는 `NOT_RUN(트리거 없음)`이며 해당 Python 발행을 차단한다(2026-12-17 확인, 트리거 추가는 별도 변경). T-009의 기반 job은 실제 PR·release push run으로 검증한다.
 
-**PR 경로 필터**: `python-package`·`common frontend` 워크플로는 PR에서 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다. 필터는 각 워크플로의 `on.pull_request.paths`가 정본이며 기본은 실행이다(`'**'` 뒤 제외, 교차 입력은 재포함). 실행하지 않은 워크플로는 통과가 아니라 `NOT_RUN(경로 무관)`이며, PR에 check가 나타나지 않는다. `docs.yml`과 main push에는 경로 필터를 두지 않는다. 필터 밖 파일이 해당 결과에 영향을 주게 되면 같은 PR에서 재포함 경로를 추가한다.
+**PR 경로 필터**: `python-package`·`common frontend` 워크플로는 PR에서 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다. 필터는 각 워크플로의 `on.pull_request.paths`가 정본이며 기본은 실행이다(`'**'` 뒤 제외, 교차 입력은 재포함). 실행하지 않은 워크플로는 통과가 아니라 `NOT_RUN(경로 무관)`이며, PR에 check가 나타나지 않는다. `docs.yml`과 main push에는 경로 필터를 두지 않는다. 필터 밖 파일이 해당 결과에 영향을 주게 되면 같은 PR에서 재포함 경로를 추가한다. GitHub 경로 필터는 diff의 처음 300개 파일만 평가하므로 변경 파일이 300개를 넘는 PR은 두 워크플로를 `workflow_dispatch`로 PR branch에서 직접 실행한다. PR 본문 검증 칸에는 실행하지 않은 워크플로를 `NOT_RUN(경로 무관: <workflow>)`으로 적으며 이는 merge 차단 사유가 아니다.
+
+**Windows 비밀·운영 정보 검사 범위**: 전체 트리 검사는 PR마다 Linux `secret-scan`·`docs`가 수행한다. `tools (windows-2025)`는 PR에서 변경 파일(`--base`)만, main·release push에서 전체 트리(`--all`)를 검사한다. 추가·수정 파일이 없는 PR은 notice와 step summary에 `NOT_RUN(추가·수정 파일 없음)`을 남긴다. Windows에서만 나는 `--all` 회귀(symlink·junction·미추적 파일 처리)는 merge 뒤 main push에서 드러날 수 있으며 그 run의 실패가 release를 막는다.
 
 - T-009: docs·tools·secret-scan·check-versions의 push 실행과 SHA evidence.
 - T-101: 같은 push에서 tokens/UI `packages` 검증과 artifact source 기록(T-201에서 UI 추가).

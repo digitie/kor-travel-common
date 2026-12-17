@@ -153,4 +153,4 @@ common CI `python-package` job: `uv build` → wheel 설치 → starlette 매트
 | 도구 | `tools/check_versions.py`·`kt_contrast.py`·`ux_lint.py`·`validate_manifest.py`·`collect_manifests.py`·`check_spdx.py`·`ui_drift.py` | 재사용 워크플로 또는 체크아웃 fallback | common |
 | 재사용 워크플로 | Phase 1 `versions-check`·`contrast-check`·`docs-check` → Phase 3 `openapi-drift`·`typegen-drift` → Phase 4 `node-quality`·`python-quality` | `uses: digitie/kor-travel-common/.github/workflows/<name>.yml@<tag|sha>` | common; job `name:` 입력 개방 |
 
-도구는 Python 3.11+ stdlib에서 Windows에서도 동작해야 하며 CI `tools` job이 ubuntu+windows 매트릭스로 보증한다(D-03).
+도구는 Python 3.11+ stdlib에서 Windows에서도 동작해야 하며 Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다(D-03, [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)).

@@ -15,7 +15,7 @@
 | `secret-scan` | 비밀 값 전체 트리 검사 |
 | `check-versions` | registry 자체 검사·고정 fixture report/step summary |
 
-`tools (ubuntu-24.04)`는 2026-12-17에 `docs`로 합쳐져 더 이상 생성되지 않으므로 필수 목록에 넣지 않는다. 경로 필터가 있는 `python-package`·`common frontend` check는 PR에 나타나지 않을 수 있어 필수 검사로 등록하지 않는다. 아직 없는 packages·python-package check는 등록하지 않는다. T-101·T-201·T-302가 실제 job을 구현하고 성공한 뒤 해당 PR에서 이 목록과 ruleset 변경안을 함께 갱신한다.
+`tools (ubuntu-24.04)`는 2026-12-17에 `docs`로 합쳐져 더 이상 생성되지 않으므로 필수 목록에 넣지 않는다. `python-package` 워크플로(check `recovery (3.11)`·`recovery (3.13)`·`ops-postgres`)와 `common frontend` 워크플로(check `frontend`)는 PR 경로 필터 때문에 check가 생기지 않을 수 있어 필수 검사로 등록하지 않는다. `packages` check를 필수로 추가할 때는 이 목록과 ruleset 변경안을 같은 PR에서 갱신한다.
 
 ## 이름 변경과 적용 검증
 

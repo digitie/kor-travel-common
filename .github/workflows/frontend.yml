@@ -21,6 +21,8 @@ on:
       - '.github/**'
   push:
     branches: [main]
+  # 경로 필터는 diff의 처음 300개 파일만 평가한다. 그보다 큰 PR은 PR branch에서 수동 실행한다.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
