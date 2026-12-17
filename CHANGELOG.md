@@ -1,3 +1,7 @@
+## Unreleased
+
+- Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

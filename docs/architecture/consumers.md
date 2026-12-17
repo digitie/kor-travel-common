@@ -14,6 +14,15 @@
 
 이 문서는 [아키텍처 개요](README.md) §1의 소비자를 저장소 단위로 펼친다. gate 판정은 [채택 준비 기준](adoption-readiness.md), 이관 절차는 [consumer adoption runbook](../runbooks/consumer-adoption.md), 앱별 task는 [tasks](../tasks.md) T-4xx가 정본이다. 아래 사실은 조사 기준 커밋에 고정된 관찰이며 저장소가 바뀌어도 본문을 고치지 않고 분기 감사(T-506)에서 기준 커밋을 갱신한 절로만 확장한다.
 
+## DB 백업·복원 공용 엔진(Unreleased)
+
+| 소비자 | 대상 | 근거 |
+|---|---|---|
+| Manager | `db_backup.py`·`db_restore_swap.py`를 `services/_common/`에 SHA 고정 사본으로 두고 `ktdctl db-backup`을 교체, `restore-swap`·`rollback`·`resolve`·`drop-previous` 추가, `DockerExecPgTools`·명령형 hook 구현 | [설계 §9](backup-restore.md#9-채택-경로) |
+| Map | 410 복원 경로를 공용 이력 표 + 읽기 전용 계획으로. 백업은 Manager가 역할 둘(`map_app`·`map_dagster`)로 | 같음 |
+| Geo | 공용 instance 복원은 Manager로, standalone은 `LocalPgTools`(선택) | 같음 |
+| PinVi | manifest v1·`toc` 검증·보존 정리·이력 표. 스키마 교체는 유지 | 같음 |
+
 ## 수집 파이프라인 공용 기능
 
 Map 관리자 메뉴의 수집 파이프라인을 기준으로 메뉴 이름과 순서를

@@ -2,6 +2,7 @@
 
 - 정본 지위: 설계 정본(초안). 구현 task: 공용화 B7. 마지막 갱신: 2026-12-17.
 - 근거(조사 기준 origin/main): Map `b4489a1d7`(`scripts/docker-backup.sh`, `src/kortravelmap/infra/backup.py`, `routers/admin_backups.py`, `docs/archive/backup-restore-pre-300.md`), PinVi `d64c3fe1`(`scripts/backup-db.sh`, `scripts/restore-hotswap.sh`, `scripts/trusted-hotswap-entrypoint.py`, `services/backup_service.py`, `RestoreHotswapDialog.tsx`), Geo `fa8f1e7b`(`infra/backup.py`, `infra/hotswap.py`, `infra/restore_drill.py`, `infra/backup_janitor.py`, ADR-030·036), Manager `917126a6`(`services/standalone_backup.py`, `services/offbox_backup_sync.py`, `BackupHistoryPanel.tsx`).
+- 코드: `kortravelcommon.db_backup`, `kortravelcommon.db_restore_swap`(추가 extra 없음). 실제 PostgreSQL 18 왕복 시험은 CI `db-backup-postgres` job.
 - 리뷰: 설계 적대 리뷰 2인(PostgreSQL 정확성·데이터 안전 / 구조·보안·채택성)의 finding을 반영한 판이다. 반영 목록은 §11.
 
 이 문서는 네 저장소가 따로 구현한 DB 백업·검증·보존 정리·복원 교체를 Common의 공용 엔진(Python)과 관리 UI(React)로 모으는 설계다. 호스트 조율(어느 컨테이너에서 도구를 실행하는지, cron, off-box 전송, writer 컨테이너 정지, 운영자 인증·감사)은 Manager에 남긴다.

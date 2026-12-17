@@ -80,3 +80,36 @@ jobs:
           uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --python 3.13
           uv run --no-sync pytest -q -s -m pg tests/ops
           cat "$KT_OPS_MEASURE_OUT" >> "$GITHUB_STEP_SUMMARY"
+  db-backup-postgres:
+    # DB 백업·복원 교체 엔진 왕복 시험. 서버와 같은 major의 PostgreSQL 18 도구가 필요하다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - run: python -m pip install uv==0.11.21
+      - name: PostgreSQL 18 도구
+        run: |
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-18
+      - working-directory: packages/py/kor-travel-common
+        env:
+          KT_DBBACKUP_PG: '1'
+          KT_DBBACKUP_REQUIRE: '1'
+          KT_DBBACKUP_PGBIN: /usr/lib/postgresql/18/bin
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+        run: |
+          uv sync --locked --extra dev --python 3.13
+          uv run --no-sync pytest -q -p no:cacheprovider --noconftest tests/test_db_backup.py tests/test_db_restore_swap_pg.py
