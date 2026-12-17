@@ -1,3 +1,7 @@
+## Unreleased
+
+- UI `backup-restore`·`backup-restore-model`: DB 백업 이력 표(신선도 경고), 복원 계획 보기, 복원 hot-swap 대화(사유·정확 문구, 실행 중 닫기 잠금, 2초 진행 조회, 조회 실패 시 "확인 불가")와 단계 목록을 추가한다. Python `db_backup`·`db_restore_swap` JSON과 같은 형식이다. [설계 §8](docs/architecture/backup-restore.md#8-관리-ui-계약). 기존 export는 바뀌지 않는다.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

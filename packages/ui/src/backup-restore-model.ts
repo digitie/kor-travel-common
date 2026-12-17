@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// DB 백업·복원 hot-swap 관리 UI의 JSON 형식. Python `kortravelcommon.db_backup`·`db_restore_swap`의
+// `to_json()`·실행 기록과 같다(설계 docs/architecture/backup-restore.md §8). 서버 전용 코드 없음.
+
+/** 복원 교체 단계 순서(Python `PHASES`). */
+export const RESTORE_PHASES = [
+  "preflight", "restoring", "carrying", "validating", "draining", "switching", "verifying", "done",
+] as const;
+export type RestorePhaseName = (typeof RESTORE_PHASES)[number];
+
+/** 실행 기록 상태(Python `RUN_STATES`). */
+export const RESTORE_RUN_STATES = ["running", "done", "failed", "rolled_back", "failed_latched"] as const;
+export type RestoreRunState = (typeof RESTORE_RUN_STATES)[number];
+
+export type RestorePhaseStatus = "pending" | "running" | "done" | "failed" | "rolled_back";
+
+export const RESTORE_PHASE_LABELS: Record<RestorePhaseName, string> = {
+  preflight: "사전 점검",
+  restoring: "staging 복원",
+  carrying: "DB 속성 이월",
+  validating: "검증",
+  draining: "쓰기 정지·세션 종료",
+  switching: "이름 교체",
+  verifying: "교체 확인",
+  done: "완료",
+};
+
+export type BackupRecord = {
+  role: string;
+  backup_id: string;
+  /** 엔진은 `available`·`unreadable`을 낸다. 앱이 최근 검증 결과를 합쳐 `verified`로 바꿀 수 있다. */
+  state: "available" | "verified" | "unreadable";
+  reason: string | null;
+  pinned: boolean;
+  created_at: string | null;
+  database: string | null;
+  size_bytes: number | null;
+  sha256: string | null;
+  schema_revision: string | null;
+  server_version: string | null;
+  source_instance: string | null;
+  retention: "default" | "scheduled" | "pinned" | null;
+  labels: Record<string, string>;
+};
+
+export type RestoreFinding = { code: string; blocking: boolean; message: string };
+
+export type RestorePlan = {
+  run_id: string;
+  backup_id: string;
+  database: string;
+  staging: string;
+  previous: string;
+  confirm_phrase: string;
+  plan_token: string;
+  findings: RestoreFinding[];
+  steps: RestorePhaseName[];
+  notes: string[];
+  can_run: boolean;
+};
+
+export type RestorePhase = {
+  name: RestorePhaseName;
+  status: Exclude<RestorePhaseStatus, "pending">;
+  started_at: string | null;
+  finished_at: string | null;
+  code: string | null;
+  message: string;
+};
+
+export type RestoreRun = {
+  run_id: string;
+  kind: "restore_swap" | "rollback" | "drill";
+  role: string;
+  backup_id?: string;
+  database: { name: string; oid: number | null };
+  staging?: { name: string; oid: number | null };
+  previous?: { name: string; oid: number | null };
+  state: RestoreRunState;
+  phases: RestorePhase[];
+  executor: string;
+  requester: string | null;
+  reason: string;
+  started_at: string;
+  finished_at: string | null;
+};
+
+/** 실행 요청 본문. 서버가 문구·token·권한을 다시 판정한다. */
+export type RestoreExecuteRequest = {
+  backup_id: string;
+  run_id: string;
+  plan_token: string;
+  confirm: string;
+  reason: string;
+};
+
+export const RESTORE_REASON_MIN = 5;
+export const RESTORE_REASON_MAX = 500;
+/** 진행 조회 간격(설계 §8). */
+export const RESTORE_POLL_MS = 2000;
+
+export function isRestoreReasonValid(reason: string): boolean {
+  const length = [...reason.trim()].length;
+  return length >= RESTORE_REASON_MIN && length <= RESTORE_REASON_MAX;
+}
+
+/** 단계별 표시 상태. 기록에 없는 단계는 대기. */
+export function phaseStatuses(run: RestoreRun | null | undefined, steps: readonly RestorePhaseName[] = RESTORE_PHASES):
+  { name: RestorePhaseName; status: RestorePhaseStatus; code: string | null; message: string }[] {
+  const byName = new Map((run?.phases ?? []).map((phase) => [phase.name, phase]));
+  return steps.map((name) => {
+    const phase = byName.get(name);
+    return { name, status: phase?.status ?? "pending", code: phase?.code ?? null, message: phase?.message ?? "" };
+  });
+}
+
+/** 최신 백업이 기대 간격의 1.25배를 넘었는지(신선도 경고). 시각을 읽지 못하면 null. */
+export function isBackupStale(latestCreatedAt: string | null | undefined, expectedIntervalHours: number, now: Date = new Date()): boolean | null {
+  if (!latestCreatedAt || !(expectedIntervalHours > 0)) return null;
+  const created = Date.parse(latestCreatedAt);
+  if (Number.isNaN(created)) return null;
+  return now.getTime() - created > expectedIntervalHours * 1.25 * 3_600_000;
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+}
