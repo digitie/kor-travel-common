@@ -35,6 +35,13 @@ Map `/ops/pipeline`·`/ops/datasets`와 PinVi `/admin/etl`·`/admin/system`이 �
 공용 대응은 [ops console parity](ops-console-parity.md)가 정본이다. Map·PinVi 채택 PR은 배포 전 `store_patch_sql(cfg)`
 migration을 먼저 넣고, 같은 문서 §4의 이관 순서를 따른다. 옛 화면·route는 공용 화면이 능력을 다 덮은 뒤에만 지운다.
 
+### 작은 Python 프리미티브 — 2026-12-17(Unreleased)
+
+`yaml_strict`·`secure_state_file`·`cron_period`(Manager 원천), `pg_partitions`·`pg_guc`(Weather 원천),
+`hash_chain`·`pii_masking`(PinVi 원천)을 승격했다. 소비자 변경은 아직 없다. Manager는 backend가 common에
+의존하지 않으므로 `services/_common/` SHA 고정 사본으로, Weather·PinVi는 패키지 의존으로 옮긴다.
+앱별 할 일과 주의는 [이관 기준](../evidence/ops-followup/py-primitives.md)이 정본이다.
+
 ### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
 
 | 소비자 | 대상 | 근거 |
