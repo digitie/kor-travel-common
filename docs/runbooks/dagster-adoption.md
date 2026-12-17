@@ -1110,7 +1110,7 @@ immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTE
 ## 21. 놓친 tick 보충·겹침 skip·예약 슬롯·프로세스 슬롯·run 조회 범위
 
 다섯 장치는 서로 독립이며 모두 opt-in이다. 의미의 정본은 각 모듈 docstring이다. 원천 구현과
-채택 대상은 [소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴-승격-후보)에 있다.
+채택 대상은 [소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴진단수집-품질-승격-후보)에 있다.
 
 ```python
 from kortravelcommon.dagster_catch_up import CatchUpCron, catch_up_schedule
@@ -1153,7 +1153,7 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 ## 22. compute log 보존·asyncio 정체 진단·run 완주 게이트·tick 정지 판정
 
 네 장치는 서로 독립이며 opt-in이다. 의미의 정본은 각 모듈 docstring이다. 원천과 교체 대상은
-[소비자 채택 상태](../architecture/consumers.md#dagster-진단-승격-후보)에 있다.
+[소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴진단수집-품질-승격-후보)에 있다.
 
 - **compute log 보존**(`dagster_compute_log_retention`, `[dagster]`·POSIX): `RetentionPolicy(location=,
   project=, hold_tag=)`를 둔 얇은 앱 모듈이 `run_cli(POLICY)`를 부른다(모듈 끝의

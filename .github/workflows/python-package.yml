@@ -48,7 +48,7 @@ jobs:
           PYTHON
           python -m venv /tmp/common-core
           /tmp/common-core/bin/pip install dist/*.whl
-          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat, kortravelcommon.dagster_overlap, kortravelcommon.dagster_capacity, kortravelcommon.process_slots, kortravelcommon.dagster_run_scope; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat, kortravelcommon.dagster_overlap, kortravelcommon.dagster_capacity, kortravelcommon.process_slots, kortravelcommon.dagster_run_scope, kortravelcommon.stall_watchdog, kortravelcommon.dagster_tick_watch, kortravelcommon.field_completeness, kortravelcommon.schema_drift, kortravelcommon.region_gate; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon.ops import redaction, signature, ticket, cursor, actions; assert redaction.redact_text("https://h.test/?token=a") == "https://h.test/?token=[REDACTED]" and "fastapi" not in sys.modules and "pydantic" not in sys.modules'
   ops-postgres:
     # 운영 콘솔 원장·WS·브리지 통합 시험(T-320). skip을 통과로 세지 않도록 DSN 필수.

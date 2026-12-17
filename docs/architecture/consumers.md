@@ -29,10 +29,9 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
-## Dagster 운영 패턴 승격 후보
-## Dagster 진단 승격 후보
+## Dagster 운영 패턴·진단·수집 품질 승격 후보
 
-소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9. 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9(Dagster 운영 패턴)·10(수집 품질 게이트). 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
 
 | common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
 |---|---|---|
@@ -45,6 +44,9 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 | `stall_watchdog` | Map `dagster/stall_watchdog.py`·`core/activity.py` | Map 두 모듈 → `stall_watchdog(..., label="적재 step")`·`activity`·`track_sqlalchemy_statements()` |
 | `dagster_run_completion` | Map `scripts/dagster_run_completion_gate.py`·`dagster/run_heartbeat.py` | Map 스크립트 → `python -m kortravelcommon.dagster_run_completion` 인자 고정, 탐침 → `dagster_probe_job.heartbeat_probe_job("map_run_heartbeat", tags=...)`. lint 결박 시험은 탐침 이름·location을 argparse 기본값 대신 Map의 고정 실행 인자에서 읽게 고친다. 차이: tolerance env 미지원(인자), `epoch_utc` 없음, op 이름 `<job>_emit`, gate run 제외가 tag key 기준 + 탐침 job 이름 |
 | `dagster_tick_watch` | Manager `services/plane_watchdog.py`(`active_instigators`·`evaluate_location_stalls`·`schedules_needing_backfill`) | Manager backend는 common 의존 금지(`test_application_stack_install.py`) → `services/_common/` SHA 고정 사본 |
+| `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·`FieldDegradation`·`Evaluation`을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·`CompletenessReport.blocking`·고정 event·오류 코드(`DEGRADED_*`·`BLOCKED_ERROR_CODE`)·`FieldCompletenessDegradedError`는 앱에 둔다. 보고서 JSON key는 같다. 이전 상태 형식 오류는 이제 `ValueError`다 |
+| `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`·`sanitize=lambda t: sanitize_upstream_error(t, None)`로 위임해야 기존 `serviceKey=<redacted>` 표기가 유지된다(기본 가림은 `[REDACTED]`). `check_schema_drift`·`is_schema_drift_error`·`drift_label`·`mentions_schema_drift`는 그대로 교체 |
+| `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 판정 알고리즘·별칭표는 원본과 같다 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 

@@ -172,6 +172,20 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 compute log 보존 sweep(`dagster_compute_log_retention`, `[dagster]`), asyncio 정체 진단(`stall_watchdog`, core),
 run 완주 게이트와 탐침 job(`dagster_run_completion`, `[dagster]`), tick 정지 판정(`dagster_tick_watch`, core)은
 [적용 가이드 §22](../../../docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)를 따른다.
+## 수집 품질 게이트
+
+세 모듈 모두 core(표준 라이브러리만)이고 Dagster·DB를 import하지 않는다. 측정·저장·차단·경보는 앱이 정한다.
+
+- `field_completeness`: 배치 필드 채움률을 직전 성공 실행의 기준선과 비교한다(`all_null`·`collapsed`·`dropped`,
+  연속 N회 재기준선, 운영자 확인). `evaluate(counts, previous_baseline, max_drop=, previous_streaks=)`의 결과를
+  `CompletenessReport(...).as_json(checked_at=)`로 실행 기록에 남기고, 다음 실행은 그 `baseline`·`streaks`를 넘긴다.
+  저장된 이전 상태의 형식이 어긋나면(문자열·범위 밖 값) `ValueError`다 — 조용히 이력 없음으로 보지 않는다.
+- `schema_drift`: `check_schema_drift(source, endpoint, rows, {필드: (alias, ...)})`는 모든 행에서 키가 사라진
+  필드만 형식 변경으로 본다(빈 값·희소 키는 정상). `run_error_message(exc, secrets=, own_message_errors=)`는
+  형식 변경·앱 자체 예외만 문장을 남기고 나머지는 예외 이름만 남긴다(기본 가림 `ops.redaction.redact_text` +
+  비밀값의 모든 URL 인코딩 형태).
+- `region_gate`: `region_conflict(hint, *addresses)`는 힌트와 확정 주소의 시도가 모두 있고 다를 때만 True다.
+  공백을 지운 뒤 가장 긴 별칭을 찾으므로 조사가 붙은 힌트도 잡는다. 시도 접두 없는 "세종대로"는 세종으로 읽는다(알려진 한계).
 
 ## 운영 콘솔 프리미티브(extra `ops`)
 
