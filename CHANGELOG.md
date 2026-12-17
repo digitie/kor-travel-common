@@ -54,13 +54,26 @@
   - `(Proxy-)Authorization:` 값 전체(알려진 스킴 단어 `Bearer`·`Digest`·`NTLM`·`Negotiate`·`AWS4-HMAC-SHA256`·`ApiKey`·`SharedKey` 등은 남기고 자격 증명은 줄 끝 또는 닫는 따옴표까지). `missing`·`required`·`invalid` 같은 상태 단어와 `null`·객체는 그대로 둔다. 스킴 값의 따옴표·전각 공백(`Bearer 'x'`·`Bearer\u2003x`)·`Basic:`도 가린다.
   - `(Set-)Cookie:` 값 전체, 이름이 `session`·`sessionid`·`session_id`·`sessid`·`.sid`로 끝나는 쿠키·할당(`ASP.NET_SessionId`·`connect.sid`·`laravel_session`·`"jsessionid":"…"`), 경로·query 덩어리 안의 `;sid=`·`;key=`(맨 텍스트 `a=1;key=nightly`는 제외).
   - Telegram bot token은 실제 모양만(8~10자리 id + 35자, 맨 꼴은 `AA`로 시작하거나 `bot` 접두, `%3A`·`%253A` 포함).
-  - OAuth `state`: `callback`·`redirect`·`oauth`·`authorize` 경로의 query·fragment, fragment의 `state`, `&amp;state=`.
+  - OAuth `state`: `callback`·`authorize`·`oauth2/code`·`oauth2/…/auth`·`(oauth|sso|auth|login)/redirect` 경로의 query·fragment, 또는 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때(`&amp;state=` 포함).
   - query 이름 정확 일치에 `sig`·`licensekey`·`clientkey`·`consumerkey`·`subscriptionkey`·`masterkey`·`signingkey`·`encryptionkey`를 더했다. 이름은 영숫자만 비교한다(`key%20`·`key[]`).
   - `secret_assignment`: escape된 JSON(`{\"password\": \"x\"}`), `passphrase`·`crtfckey`·`confmkey`·`subscription-key`·`license-key`·`client-key`.
 - scheme 없는 맨 query(`?key=…`·`a?key=…`)와 `what?/v1/x?key=…`, 비밀이 아닌 매개변수 값 안의 중첩 query(`next=https://y/q?key=…`·`a=1?key=…`, 깊이 8 넘으면 값 전체)와 `;` 구분 매개변수(`a=1;code=…`), URL 밖·HTML/JSON escape 구분자 뒤 매개변수(`q=a b&key=…`·`&amp;code=`·`\u0026key=`)를 가린다. 맨 query는 이름 규칙만 쓴다.
 - 상대 URL 값은 `)]}`에서 끊지 않는다(꼬리 누출 방지). 이미 가린 `[REDACTED]`는 다시 가리지 않는다.
 - 이름 끝말 규칙(`*key`)은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 보호한다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다(UI에는 없다).
 - 가림 출력이 넓어진다. Python과 UI(`redactText`)는 같은 규칙으로 함께 올려야 한다. 가림 결과 문자열을 시험으로 고정한 앱은 기대값을 갱신한다.
+- 가림 후속(리뷰): 세션 규칙은 상태 단어(`closed`·`rollback`·`expired`·`none` 등)를 값으로 보지 않는다. OAuth `state`는 OAuth 경로이거나 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때만 가린다(`/api/redirect?state=FAILED`·`#state=running`은 보존). URL 밖 맨 `&code=`는 값이 1~10자리 숫자(행정 코드)면 남긴다 — 인가 코드·`key`·`sig`는 폼 본문에서도 가린다. Python·UI를 함께 올린다.
+
+### Python — 실패 판정·재시도·회로·잠금·입장 제한·감시
+
+- provider·외부 HTTP 실패 판정(`provider_errors`): Map·PinVi·Concierge가 따로 두던 일시 오류·일일 한도·원천 형식 변경 판정을 앱이 provider 목록을 주입하는 정책 하나로 합친다. DB 오류는 `pg_verdict`가 SQLSTATE로 판정한다. 표준 라이브러리만으로 import된다(httpx는 있으면 쓴다).
+- `dagster_retry.fail_fast_on_terminal`·`terminal_failure`: 한도 소진·형식 변경을 `Failure(allow_retries=False)`로 바꿔 asset 재시도 정책을 건너뛴다.
+- 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
+- `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
+- [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
+- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 획득·본문이 실패·취소되거나 해제가 실패하면 연결을 폐기해(Map `connection_advisory_lock` 규칙) lock을 쥔 연결이 pool로 돌아가지 않게 한다. session은 연결에 묶인 것만 받는다.
+- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
+- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
+- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
 
 ### Python — 작은 프리미티브 승격
 

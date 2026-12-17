@@ -325,13 +325,27 @@ function redactSecrets(text: string): string {
   return out;
 }
 
-/** URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`, Python `_LOOSE_PARAM`). */
+/**
+ * URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`, Python `_LOOSE_PARAM`).
+ * 이메일 가림은 로컬 부분을 최대 64자까지 본다 — 더 긴 로컬 부분은 앞부분이 남는다(Python 모듈 설명과 같다).
+ */
 const looseParam = compile(String.raw`(&(?:amp;)?|\\u0026)([^=&\s"'<>#?;]{1,64})=([^&#\s"'<>]*)`, "");
+
+/** URL 밖 맨 `&code=`의 1~10자리 숫자 값(행정구역 코드)인가(Python `_is_region_code`). */
+function isRegionCode(name: string, value: string): boolean {
+  let decoded = unquotePlus(name).toLowerCase();
+  if (decoded.startsWith("amp;")) decoded = decoded.slice(4);
+  return decoded.replace(/[^a-z0-9]/gu, "") === "code" && /^[0-9]{1,10}$/u.test(value);
+}
 
 function redactPlain(text: string): string {
   const loose = text.includes("&") || text.includes("\\u0026")
-    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string) => (
-      value !== rules.replacement && isSensitiveParam(name, value, false) ? `${lead}${name}=${rules.replacement}` : whole))
+    ? text.replace(looseParam, (whole: string, lead: string, name: string, value: string) => {
+      if (value === rules.replacement || !isSensitiveParam(name, value, false)) return whole;
+      // URL 밖 맨 `&code=`의 숫자 값은 행정 코드로 남긴다. OAuth 코드·`key`·`sig`는 언제나 가린다.
+      if (lead === "&" && isRegionCode(name, value)) return whole;
+      return `${lead}${name}=${rules.replacement}`;
+    })
     : text;
   let out = redactSecrets(loose);
   for (const pattern of piiPatterns) {

@@ -8,6 +8,11 @@
 (`tests/ops/redaction_vectors.json`)로 동등성을 시험한다.
 
 앱은 `Redactor(extra_...)`로 규칙을 **더할** 수 있으나 뺄 수 없다.
+
+한계: 이메일 가림은 로컬 부분을 최대 64자까지 본다(RFC 5321 상한). 그보다 긴 로컬 부분은 끝 64자와
+도메인만 가려지고 앞부분은 남는다. URL 밖 맨 `&` 뒤 `code`의 1~10자리 숫자 값은 행정
+코드로 보고 남긴다(`region=seoul&code=11`, 폼 본문의 숫자 일회용 인증번호도 남는다). URL 안
+`?code=`는 값과 무관하게 가린다.
 """
 
 from __future__ import annotations
@@ -43,6 +48,8 @@ _NON_ALNUM = re.compile(r"[^a-z0-9]")
 _LOOSE_PARAM = re.compile(r"(&(?:amp;)?|\\u0026)([^=&\s\"'<>#?;]{1,64})=([^&#\s\"'<>]*)")
 #: 매개변수 값 안의 중첩 query를 다시 읽는 깊이 상한. 넘으면 값을 통째로 가린다(fail closed).
 _MAX_NESTED_QUERY = 8
+#: URL 밖 맨 `&code=`에서 남기는 값(행정구역 코드).
+_REGION_CODE = re.compile(r"[0-9]{1,10}")
 
 
 def is_observation_id(field: str, value: object) -> bool:
@@ -369,11 +376,23 @@ class Redactor:
                 text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
         return text
 
+    @staticmethod
+    def _is_region_code(name: str, value: str) -> bool:
+        """URL 밖 맨 `&code=`의 짧은 숫자 값(행정구역 코드 `11`·`11110`)인가."""
+        decoded = unquote_plus(name).lower()
+        if decoded.startswith("amp;"):
+            decoded = decoded[4:]
+        return _NON_ALNUM.sub("", decoded) == "code" and _REGION_CODE.fullmatch(value) is not None
+
     def _loose_param(self, match: re.Match[str]) -> str:
         lead, name, value = match.group(1), match.group(2), match.group(3)
-        if value != self.replacement and self._is_sensitive_param(name, value, opaque=False):
-            return f"{lead}{name}={self.replacement}"
-        return match.group(0)
+        if value == self.replacement or not self._is_sensitive_param(name, value, opaque=False):
+            return match.group(0)
+        # URL 밖 맨 `&` 뒤 `code`의 1~10자리 숫자는 행정 코드로 보고 남긴다(`region=seoul&code=11`).
+        # OAuth 인가 코드(영숫자)·`key`·`sig`는 언제나 가린다(폼 본문·raw query string 포함).
+        if lead == "&" and self._is_region_code(name, value):
+            return match.group(0)
+        return f"{lead}{name}={self.replacement}"
 
     def _redact_plain(self, text: str) -> str:
         if "&" in text or "\\u0026" in text:
