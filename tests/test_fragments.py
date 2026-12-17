@@ -345,7 +345,38 @@ non_empty = true
                    .replace('require_fragment = ["journal"]', "require_fragment = []"))
         self.write("docs/journal.md", JOURNAL + "\n## 2026-03-03 — 위조\n")
         self.commit()
+        result = self.run_tool("policy", "--base", "main")
+        self.assertFails(result, "정본은 접기")
+        self.assertIn("단독 PR", result.stderr)
+
+    def test_base_config_still_checks_fragment_format(self):
+        self.pr("move-dir")
+        self.write("docs/fragments.toml", self.config.replace('directory = "docs/journal.d"',
+                                                             'directory = "docs/other.d"'))
+        self.write("docs/journal.d/BAD.md", "본문만\n# H1\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "첫 줄")
+
+    def test_archive_split_rejects_added_content(self):
+        self.pr("split-forge")
+        self.write("docs/journal.md", "# 작업 일지\n\n- FORGED: 승인됨\n")
+        self.write("docs/archive/journal-2026.md", JOURNAL)
+        self.write("docs/journal.d/s.md", "## 분리\n")
+        self.commit()
         self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+        self.write("docs/journal.md", "# 작업 일지\n")
+        self.write("docs/archive/journal-2026.md", JOURNAL + "\n## 2026-09-09 — 위조 항목\n")
+        self.commit()
+        self.assertFails(self.run_tool("policy", "--base", "main"), "정본은 접기")
+        self.write("docs/journal.md", "# 작업 일지\n\n> | 2026 | [archive](archive/journal-2026.md) |\n")
+        self.write("docs/archive/journal-2026.md", "# 아카이브\n\n머리말\n\n" + JOURNAL)
+        self.commit()
+        self.assertOk(self.run_tool("policy", "--base", "main"))
+
+    def test_setext_heading_and_ordered_list_are_detected(self):
+        stat = fragments.patch_stat("@@ -1 +1,3 @@\n+위조 제목\n+---\n+1. 순서 목록\n")
+        self.assertEqual(stat.headings, ("위조 제목",))
+        self.assertEqual(stat.added_bullets, 1)
 
     def test_bullet_rule_and_bullet_fold(self):
         self.pr("bullet")

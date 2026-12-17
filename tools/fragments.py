@@ -51,7 +51,9 @@ _ADDED_HEADING = re.compile(r"^ {0,3}#{1,2}(?:[ \t]|$)")
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 _BULLET = re.compile(r"^- \S")
 _TOP_BULLET = re.compile(r"^- ")
-_ANY_TOP_BULLET = re.compile(r"^ ?[-*+](?:[ \t]|$)")
+_ANY_TOP_BULLET = re.compile(r"^ ?(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
+_SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+_ENTRY_HEADING = re.compile(r"^ {0,3}##(?:[ \t]|$)")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 KINDS = ("entries", "bullets")
@@ -586,7 +588,8 @@ class PatchStat:
 
 
 def patch_stat(patch: str) -> PatchStat:
-    """`-U0` diff의 더한 제목(`#`·`##`, 들여쓰기 3칸까지)·최상위 불릿(`-`·`*`·`+`)·추가/삭제 줄."""
+    """`-U0` diff의 더한 제목(ATX `#`·`##` 들여쓰기 3칸까지, 연속해 더한 줄의 setext)·
+    최상위 목록 항목(`-`·`*`·`+`·`1.`·`1)`)·추가/삭제 줄."""
     headings: list[str] = []
     added: list[str] = []
     deleted: list[str] = []
@@ -599,6 +602,9 @@ def patch_stat(patch: str) -> PatchStat:
         if not in_hunk or line.startswith("\\"):
             continue
         if line.startswith("+"):
+            if (_SETEXT.match(line[1:]) and added and added[-1].strip()
+                    and not _ANY_TOP_BULLET.match(added[-1]) and not _ADDED_HEADING.match(added[-1])):
+                headings.append(added[-1].strip())
             added.append(line[1:])
             if _ADDED_HEADING.match(line[1:]):
                 headings.append(line[1:].strip())
@@ -634,26 +640,40 @@ def _regular(root: Path, ref: str, path: str) -> bool:
 
 def _archive_split(root: Path, target: Target, start: str, status: dict[str, str],
                    stat: PatchStat, allowed: set[str]) -> bool:
-    """정본에서 지운 줄이 같은 PR의 새 archive 파일로 그대로 옮겨졌는가."""
+    """정본에서 지운 줄이 같은 PR의 새 archive 파일로 옮겨졌을 뿐인가.
+
+    - PR에는 정본·새 archive·동반 문서·새 조각만 있다.
+    - 정본에 더한 줄은 같은 PR에서 지운 줄의 재배치이거나, 제목이 아닌 인덱스 줄(`>`·`|`)이다.
+    - 재배치를 뺀 나머지 지운 줄은 모두 새 archive 파일에 있고, archive의 항목 제목(`## `)은
+      전부 그렇게 옮긴 줄이다(위조 항목 금지). archive 머리말 산문은 허용한다.
+    """
     if not target.archive_prefix:
         return False
     archives = [p for p, code in status.items() if code == "A" and p.startswith(target.archive_prefix)]
     if not archives or len(stat.deleted) <= len(stat.added):
         return False
     if any(p not in {target.document, *archives, *allowed} for p in status):
-        return False  # archive 분리 PR에는 다른 변경을 섞지 않는다
-    before = show(root, start, target.document) or ""
-    known = {line.strip() for line in before.split("\n") if _ADDED_HEADING.match(line)}
-    if any(heading not in known for heading in stat.headings):
-        return False  # 경계 재조정으로 움직인 제목만 허용, 새 항목 제목은 불가
-    moved = "\n".join(show(root, "HEAD", p) or "" for p in archives)
-    remaining = Counter(line for line in moved.split("\n"))
-    for line in stat.deleted:
-        if line.strip():
-            if not remaining[line]:
+        return False
+    available = Counter(line for line in stat.deleted if line.strip())
+    for line in stat.added:
+        if not line.strip():
+            continue
+        if available[line]:
+            available[line] -= 1
+        elif line.lstrip().startswith((">", "|")) and not _ADDED_HEADING.match(line.lstrip("> ")):
+            continue
+        else:
+            return False
+    if stat.headings and any(h not in {d.strip() for d in stat.deleted} for h in stat.headings):
+        return False
+    moved = Counter(available)
+    archived = Counter()
+    for path in archives:
+        for line in (show(root, "HEAD", path) or "").split("\n"):
+            archived[line] += 1
+            if _ENTRY_HEADING.match(line) and archived[line] > moved[line]:
                 return False
-            remaining[line] -= 1
-    return True
+    return all(archived[line] >= count for line, count in moved.items() if count > 0)
 
 
 def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = None) -> list[str]:
@@ -665,10 +685,16 @@ def cmd_policy(root: Path, config: Config, base: str, config_path: str | None = 
         start = git(root, "merge-base", base, "HEAD").strip()
     except FragmentError:
         raise FragmentError(f"기준 {base!r}와의 merge-base를 찾지 못했다 — fetch-depth: 0") from None
+    relative = _relative(config_path or DEFAULT_CONFIG, "--config")
+    head_config = config
     config = policy_config(root, config, config_path, start)
+    if config is not head_config:
+        collect(root, config)  # 기준 설정으로도 HEAD 조각 형식을 본다
     changes = parse_name_status(git(root, "diff", "--name-status", "-z", "--no-renames", start, "HEAD"))
     status = {path: code for code, path in changes}
     problems: list[str] = []
+    if relative in status and _regular(root, start, relative) and set(status) != {relative}:
+        problems.append(f"{relative}: 조각 설정 변경은 다른 변경과 섞지 않는 단독 PR로 한다")
     deleted: dict[str, list[str]] = {t.name: [] for t in config.targets}
     added: dict[str, int] = {t.name: 0 for t in config.targets}
     added_paths: set[str] = set()
