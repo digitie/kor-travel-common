@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-dagster/tests/test_stall_watchdog.py
+# 원천 경로를 정확히 보존하는 출처 주석은 한 줄 길이 예외다.
+# ruff: noqa: E501
+# Modified: 2026-12-17 — pytest-asyncio 없이 asyncio.run으로 돌리고 표시기 주입·인자 검증 시험을 더했다.
+"""진척 없이 멈춘 asyncio 블록의 진단 — 2026-10-23 Map MCST 3.5시간 무이벤트."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from kortravelcommon.stall_watchdog import (
+    ActivityMarker,
+    process_io_bytes,
+    stall_watchdog,
+    track_sqlalchemy_statements,
+)
+
+
+class _Log:
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+
+    def warning(self, msg: str, *args: Any) -> None:
+        self.warnings.append(msg % args)
+
+
+async def _never_finishes(event: asyncio.Event) -> None:
+    await event.wait()
+
+
+def test_dumps_task_stacks_once_when_io_stops() -> None:
+    log = _Log()
+
+    async def scenario():
+        event = asyncio.Event()
+        stuck = asyncio.create_task(_never_finishes(event), name="stuck")
+        async with stall_watchdog(
+            log, stall_after_seconds=0.03, poll_seconds=0.01, io_bytes=lambda: 7,
+            marker=ActivityMarker(), label="적재 step",
+        ):
+            await asyncio.sleep(0.15)
+        event.set()
+        await stuck
+
+    asyncio.run(scenario())
+    assert len(log.warnings) == 1
+    assert "진척 신호" in log.warnings[0] and "적재 step" in log.warnings[0]
+    assert "_never_finishes" in log.warnings[0]
+
+
+def test_silent_while_io_moves() -> None:
+    log = _Log()
+    counter = iter(range(10_000))
+
+    async def scenario():
+        async with stall_watchdog(
+            log, stall_after_seconds=0.03, poll_seconds=0.01, io_bytes=lambda: next(counter)
+        ):
+            await asyncio.sleep(0.15)
+
+    asyncio.run(scenario())
+    assert log.warnings == []
+
+
+def test_activity_marks_count_as_progress_without_file_io() -> None:
+    log = _Log()
+    marker = ActivityMarker()
+
+    async def scenario():
+        async with stall_watchdog(
+            log, stall_after_seconds=0.5, poll_seconds=0.01, io_bytes=lambda: 7, marker=marker
+        ):
+            for _ in range(30):
+                marker.mark()
+                await asyncio.sleep(0.005)
+
+    asyncio.run(scenario())
+    assert log.warnings == []
+
+
+def test_one_warning_per_stall_rearms_after_progress_and_is_capped() -> None:
+    log = _Log()
+    value = [0]
+
+    async def scenario():
+        async with stall_watchdog(
+            log, stall_after_seconds=0.02, poll_seconds=0.01, io_bytes=lambda: value[0],
+            marker=ActivityMarker(), max_warnings=2,
+        ):
+            await asyncio.sleep(0.15)
+            assert len(log.warnings) == 1
+            for _ in range(4):
+                value[0] += 1
+                await asyncio.sleep(0.15)
+
+    asyncio.run(scenario())
+    assert len(log.warnings) == 2
+
+
+def test_db_statements_mark_activity() -> None:
+    from sqlalchemy import create_engine, text
+
+    marker = ActivityMarker()
+    track_sqlalchemy_statements(marker)
+    track_sqlalchemy_statements(marker)  # 두 번 걸어도 한 번이다.
+    engine = create_engine("sqlite://")
+    with engine.connect() as conn:
+        conn.execute(text("select 1"))
+        once = marker.snapshot()
+        conn.execute(text("select 1"))
+    engine.dispose()
+    assert once == 1 and marker.snapshot() == 2
+
+
+def test_reading_proc_io_does_not_count_as_progress() -> None:
+    first = process_io_bytes()
+    if first is None:
+        pytest.skip("/proc/self/io 없음")
+    assert [process_io_bytes() for _ in range(5)] == [first] * 5
+
+
+def test_log_failure_does_not_fail_the_block() -> None:
+    class _Broken:
+        def warning(self, msg: str, *args: Any) -> None:
+            raise RuntimeError("event log down")
+
+    async def scenario():
+        async with stall_watchdog(
+            _Broken(), stall_after_seconds=0.02, poll_seconds=0.01, io_bytes=lambda: 1,
+            marker=ActivityMarker(),
+        ):
+            await asyncio.sleep(0.08)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"stall_after_seconds": 0},
+        {"poll_seconds": float("inf")},
+        {"poll_seconds": True},
+        {"max_warnings": 0},
+        {"max_warnings": 1.0},
+    ],
+)
+def test_rejects_bad_arguments(kwargs) -> None:
+    async def scenario():
+        async with stall_watchdog(None, **kwargs):
+            pass
+
+    with pytest.raises(ValueError):
+        asyncio.run(scenario())
+
+
+def test_watchdog_failure_does_not_fail_the_block() -> None:
+    class _BrokenMarker(ActivityMarker):
+        def snapshot(self) -> int:
+            raise RuntimeError("marker broken")
+
+    async def scenario():
+        async with stall_watchdog(
+            _Log(), stall_after_seconds=0.02, poll_seconds=0.01, io_bytes=lambda: 1,
+            marker=_BrokenMarker(),
+        ):
+            await asyncio.sleep(0.05)
+        return "done"
+
+    assert asyncio.run(scenario()) == "done"

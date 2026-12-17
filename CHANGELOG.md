@@ -3,6 +3,7 @@
 ### Python
 
 - Dagster 운영 패턴을 공유한다. 배포 pause 등으로 빠진 정규 tick만 다시 실행하는 보충 schedule, 살아 있는 앞 실행과 겹친 실행을 실패 대신 기록된 건너뜀으로 끝내는 경계, 짧은 작업 몫의 실행 슬롯을 남기는 tag, 프로세스 간 provider 동시성·메모리 예약, code location·소유 tag로 실행 조회를 좁히는 filter를 추가한다. [적용 가이드 §21](docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)
+- Dagster 진단 도구를 공유한다. 증명된 만료 compute log만 지우는 보존 sweep, 진척 신호 없이 멈춘 asyncio 블록의 task 스택 경고, 배포 세대가 run을 실제로 완주하는지 재는 게이트와 일하지 않는 탐침 job, 공용 plane의 location별 tick 정지 판정을 추가한다. [적용 가이드 §22](docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)
 
 ## 프런트엔드 1.4.0 후보
 

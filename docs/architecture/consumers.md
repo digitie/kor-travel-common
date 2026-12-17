@@ -30,6 +30,7 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 사용자 권한과 적용 범위를 검증한다.
 
 ## Dagster 운영 패턴 승격 후보
+## Dagster 진단 승격 후보
 
 소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9. 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
 
@@ -40,6 +41,10 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 | `dagster_capacity` | Weather `capacity.py` | Weather `capacity_tags` → `CapacityClasses(CAPACITY_TAG, RESERVED_JOBS).tags`. instance 상한은 기존처럼 Manager registry·`deploy/dagster.yaml` |
 | `process_slots` | Concierge `etl/process_slots.py` | whisper: `memory_units(mb, unit_mb=256) <= 4` 확인 뒤(원본의 1024MiB 거절 유지) `reserve(pool="whisper", pool_slots=1, units=4, total_units=4)` — 모델 bootstrap은 캡션과 겹치지 않는다. caption: `reserve(pool="caption", pool_slots=min(3, max(1, caption_limit)), units=memory_units(mb, unit_mb=256), total_units=4)` |
 | `dagster_run_scope` 확장 | Map `dagster/run_scope.py` | Map `map_runs_filter`·`map_owned_runs_filter` → `code_location_runs_filter`·`owned_runs_filter` 위임(이름·결박 시험 유지), `MapRunScopeMismatch = CodeLocationMismatch` 별칭(`feature_operation_sensors`가 잡는다). 빈 `statuses` 목록은 이제 거절된다 |
+| `dagster_compute_log_retention` | Transport `backend/app/dagster/compute_log_retention.py` | Transport 모듈을 `RetentionPolicy` + `run_cli` 위임으로 축소(Manager 등록 `module` 이름 유지). 다른 앱은 `dagster.yaml`에 상태 mount 아래 `compute_logs`(LocalComputeLogManager)를 선언하고 Manager 등록을 더한 뒤 채택(Weather는 아직 `compute_logs` 선언 없음) |
+| `stall_watchdog` | Map `dagster/stall_watchdog.py`·`core/activity.py` | Map 두 모듈 → `stall_watchdog(..., label="적재 step")`·`activity`·`track_sqlalchemy_statements()` |
+| `dagster_run_completion` | Map `scripts/dagster_run_completion_gate.py`·`dagster/run_heartbeat.py` | Map 스크립트 → `python -m kortravelcommon.dagster_run_completion` 인자 고정, 탐침 → `dagster_probe_job.heartbeat_probe_job("map_run_heartbeat", tags=...)`. lint 결박 시험은 탐침 이름·location을 argparse 기본값 대신 Map의 고정 실행 인자에서 읽게 고친다. 차이: tolerance env 미지원(인자), `epoch_utc` 없음, op 이름 `<job>_emit`, gate run 제외가 tag key 기준 + 탐침 job 이름 |
+| `dagster_tick_watch` | Manager `services/plane_watchdog.py`(`active_instigators`·`evaluate_location_stalls`·`schedules_needing_backfill`) | Manager backend는 common 의존 금지(`test_application_stack_install.py`) → `services/_common/` SHA 고정 사본 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
