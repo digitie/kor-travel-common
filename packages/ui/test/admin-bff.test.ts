@@ -128,6 +128,28 @@ describe("BFF handler", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  it("304는 본문 없이 ETag와 함께 그대로 전달한다", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 304, headers: { etag: '"v1"', "cache-control": "private" } })) as unknown as typeof fetch;
+    const response = await handler(fetchMock)(new Request("http://ui/", { headers: { "if-none-match": '"v1"' } }), ["v1", "x"]);
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"v1"');
+  });
+
+  it("Location은 내부 origin이면 상대 경로로 바꾸고, 리디렉션은 허용할 때만 전달한다", async () => {
+    const reply = (status: number, location: string) =>
+      vi.fn(async () => new Response(status === 201 ? "{}" : null, { status, headers: { location } })) as unknown as typeof fetch;
+    const created = await handler(reply(201, "http://api.internal:8000/v1/jobs/7?x=1"))(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
+    expect(created.status).toBe(201);
+    expect(created.headers.get("location")).toBe("/v1/jobs/7?x=1");
+    const foreign = await handler(reply(201, "https://elsewhere.example/x"))(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
+    expect(foreign.headers.get("location")).toBeNull();
+    const redirect = await handler(reply(303, "/v1/jobs/7"), { allowRedirects: true })(new Request("http://ui/"), ["v1", "jobs"]);
+    expect(redirect.status).toBe(303);
+    expect(redirect.headers.get("location")).toBe("/v1/jobs/7");
+    const offsite = await handler(reply(302, "https://elsewhere.example/"), { allowRedirects: true })(new Request("http://ui/"), ["v1", "jobs"]);
+    expect(offsite.status).toBe(502);
+  });
+
   it("브라우저 취소는 499, 시간 초과는 504, 연결 실패는 502", async () => {
     const hang = vi.fn((_url: URL | RequestInfo, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
@@ -190,7 +212,8 @@ describe("감사 기록", () => {
 
   it("요청 문맥은 신뢰 프록시가 있을 때만 IP를 채운다", () => {
     const request = new Request("http://ui/", { headers: { "x-forwarded-for": "203.0.113.9", "user-agent": "UA", "x-request-id": "r1" } });
-    expect(auditContextFromRequest(request, { trustedProxyHops: 0 })).toEqual({ clientIp: null, requestId: "r1", userAgent: "UA" });
+    expect(auditContextFromRequest(request, { trustedProxyHops: 0 })).toEqual({ clientIp: null, requestId: null, userAgent: "UA" });
+    expect(auditContextFromRequest(request, { trustedProxyHops: 0, trustRequestId: true }).requestId).toBe("r1");
     expect(auditContextFromRequest(request, { trustedProxyHops: 1 }).clientIp).toBe("203.0.113.9");
   });
 });

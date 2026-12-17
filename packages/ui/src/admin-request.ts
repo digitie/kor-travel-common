@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/request-ip.ts (GPL-3.0-only)
 // Derived-From: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/origin.ts
@@ -33,7 +33,10 @@ export function parseTrustedProxyHops(raw: string | null | undefined): number {
 export type TrustedClientIpOptions = {
   /** 앞단 리버스 프록시 수. 0이면 전달 헤더를 믿지 않고 null을 돌려준다. */
   trustedProxyHops: number;
-  /** XFF가 비었을 때만 읽는 단일 값 헤더(예: `x-real-ip`). 프록시가 덮어쓸 때만 지정한다. */
+  /**
+   * XFF가 비었을 때만 읽는 단일 값 헤더(예: `x-real-ip`). XFF가 있으면 XFF가 우선이므로, 앞단
+   * 프록시가 XFF도 덮어쓰거나 추가하는 구성에서만 지정한다(아니면 클라이언트가 보낸 XFF가 이긴다).
+   */
   realIpHeader?: string;
 };
 
@@ -171,8 +174,11 @@ export function isStateChangingMethod(method: string): boolean {
 }
 
 export type HttpsRequestOptions = ForwardedHeaderOptions & {
-  /** 프로토콜을 알 수 없을 때의 값. 운영에서는 참을 권장한다. */
-  fallback?: boolean;
+  /**
+   * 참이면 항상 HTTPS로 본다(운영 권장: `process.env.NODE_ENV === "production"`, Weather·Map 원본과
+   * 같다). 거짓이면 신뢰 전달 헤더·요청 URL로 판정한다.
+   */
+  forceSecure?: boolean;
 };
 
 /** 세션 쿠키에 `Secure`를 붙일지 판정한다. */
@@ -180,6 +186,9 @@ export function isHttpsRequest(
   request: RequestHeadersLike | null | undefined,
   options: HttpsRequestOptions = {},
 ): boolean {
+  // 운영 강제값이 참이면 항상 Secure다. TLS 종단 프록시 뒤의 Next는 요청 URL을 http로
+  // 재구성하므로 이 값이 URL·전달 헤더보다 우선해야 운영 쿠키에서 Secure가 빠지지 않는다.
+  if (options.forceSecure === true) return true;
   if (request && options.trustForwardedHeaders === true) {
     const forwarded = firstHeaderValue(request.headers.get("x-forwarded-proto"));
     if (forwarded) return forwarded.toLowerCase() === "https";
@@ -188,10 +197,10 @@ export function isHttpsRequest(
     try {
       return new URL(request.url).protocol === "https:";
     } catch {
-      // 해석할 수 없으면 아래 기본값을 쓴다.
+      return false;
     }
   }
-  return options.fallback === true;
+  return false;
 }
 
 export type BodyRequestLike = {

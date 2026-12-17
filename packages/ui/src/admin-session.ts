@@ -1,8 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/lib/session.ts (GPL-3.0-or-later)
 // Derived-From: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts
 // Derived-From: kor-travel-concierge@6944497 frontend/src/lib/auth.ts
+// Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/auth.ts
 // Modified: 2026-12-17 — 앱 환경 변수·쿠키 이름·audience를 옵션으로 받고 폐기 저장소를 주입형으로 바꾼다.
 
 /**
@@ -129,6 +130,11 @@ export type CachedRevocationStoreOptions = {
   maxEntries?: number;
   /** 폐기 직후 같은 쿠키를 다시 캐시하지 않는 시간. 기본 60초. */
   forgetHoldMs?: number;
+  /**
+   * 같은 프로세스의 번들 층이 캐시를 공유할 이름(권장: audience). 지정하지 않으면 인스턴스마다 따로
+   * 캐시해, 한 층의 로그아웃이 다른 층의 읽기에 최대 TTL만큼 늦게 반영된다.
+   */
+  key?: string;
   now?: () => number;
 };
 
@@ -145,9 +151,22 @@ export function createCachedRevocationStore(
   const maxEntries = options.maxEntries ?? 1024;
   const forgetHoldMs = options.forgetHoldMs ?? 60_000;
   const now = options.now ?? Date.now;
-  const active = new Map<string, number>();
-  const inflight = new Map<string, Promise<boolean>>();
-  const forgotten = new Map<string, number>();
+  type CacheMaps = {
+    active: Map<string, number>;
+    inflight: Map<string, Promise<boolean>>;
+    forgotten: Map<string, number>;
+  };
+  const fresh = (): CacheMaps => ({ active: new Map(), inflight: new Map(), forgotten: new Map() });
+  let maps: CacheMaps;
+  if (options.key) {
+    // 번들 층(route·페이지·Node 미들웨어)마다 모듈이 따로 만들어져도 같은 캐시를 보게 한다.
+    const slot = Symbol.for(`kor-travel.admin-session.revocation-cache:${options.key}`);
+    const root = globalThis as unknown as Record<symbol, CacheMaps | undefined>;
+    maps = root[slot] ??= fresh();
+  } else {
+    maps = fresh();
+  }
+  const { active, inflight, forgotten } = maps;
 
   function boundedSet(store: Map<string, number>, key: string, until: number, at: number) {
     store.delete(key);
@@ -226,8 +245,10 @@ export type HttpRevocationStoreOptions = {
   baseUrl: string | (() => string | undefined);
   /** 내부 API 인증 헤더. 응답·로그에 남기지 않는다. */
   headers?: Record<string, string> | (() => Record<string, string>);
-  checkPath?: string;
-  revokePath?: string;
+  /** 조회 경로(예: Weather `/v1/admin/session-revocations/check`). 기본값을 두지 않는다. */
+  checkPath: string;
+  /** 기록 경로(예: Weather `/v1/admin/session-revocations/revoke`). */
+  revokePath: string;
   timeoutMs?: number;
   /** 요청 본문. 기본은 Weather 계약 `{ session: token }`이다. */
   body?: (ref: SessionRef) => unknown;
@@ -272,12 +293,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * 내부 API를 정본으로 쓰는 폐기 저장소(Weather `/v1/admin/session-revocations/{check,revoke}` 계약).
+ * 내부 API를 정본으로 쓰는 폐기 저장소 어댑터(Weather 계약: `{session}` 본문, `{revoked: boolean}` 응답).
  * 응답이 200·`{revoked: boolean}`이 아니면 예외로 처리해 판정이 `unavailable`이 된다.
  */
 export function createHttpRevocationStore(options: HttpRevocationStoreOptions): SessionRevocationStore {
-  const checkPath = (options.checkPath ?? "/v1/admin/session-revocations/check").replace(/^\//, "");
-  const revokePath = (options.revokePath ?? "/v1/admin/session-revocations/revoke").replace(/^\//, "");
+  const checkPath = options.checkPath.replace(/^\//, "");
+  const revokePath = options.revokePath.replace(/^\//, "");
   const body = options.body ?? ((ref: SessionRef) => ({ session: ref.token }));
   return {
     async isRevoked(ref) {
@@ -313,9 +334,12 @@ export type AdminSessionOptions = {
   bindUserAgent?: boolean;
   /** 현재 설정된 계정. 지정하면 다른 subject의 쿠키를 거절한다(계정 이름 회전). */
   expectedSubject?: string | (() => string | undefined);
-  /** 폐기 저장소. 기본은 audience별 프로세스 메모리 저장소다. */
-  revocations?: SessionRevocationStore;
-  /** `Secure` 판정. 기본은 요청 URL·신뢰 프록시 헤더, 알 수 없으면 거짓. */
+  /**
+   * 폐기 저장소(필수, ADR-015 §3 — 저장소는 앱이 고른다). 단일 replica 앱은
+   * `createMemoryRevocationStore({ key: audience })`, 여러 replica는 공유 저장소를 준다.
+   */
+  revocations: SessionRevocationStore;
+  /** `Secure` 판정. 운영에서는 `forceSecure: true`를 준다. 기본은 신뢰 프록시 헤더·요청 URL. */
   https?: HttpsRequestOptions;
   now?: () => number;
 };
@@ -359,7 +383,8 @@ export function createAdminSession(options: AdminSessionOptions) {
   const skew = options.clockSkewSeconds ?? DEFAULT_CLOCK_SKEW_SECONDS;
   const minLength = options.secretMinLength ?? DEFAULT_SECRET_MIN_LENGTH;
   const bindUserAgent = options.bindUserAgent !== false;
-  const revocations = options.revocations ?? createMemoryRevocationStore({ key: options.audience });
+  const revocations = options.revocations;
+  if (!revocations) throw new Error("revocations 저장소가 필요합니다.");
   const now = options.now ?? Date.now;
   if (!Number.isInteger(ttlSeconds) || ttlSeconds <= 0) throw new Error("ttlSeconds는 양의 정수여야 합니다.");
 

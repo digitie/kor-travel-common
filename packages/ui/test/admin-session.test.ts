@@ -29,6 +29,7 @@ function session(overrides: Partial<Parameters<typeof createAdminSession>[0]> = 
     audience: `test-${Math.random()}`,
     cookieName: "kt_test_session",
     secret: SECRET,
+    revocations: createMemoryRevocationStore({ key: `rev-${Math.random()}` }),
     now: () => now,
     ...overrides,
   });
@@ -49,6 +50,30 @@ describe("세션 비밀", () => {
     expect(isStrongSessionSecret("a".repeat(64))).toBe(false);
     expect(isStrongSessionSecret("change-this-session-secret-for-production")).toBe(false);
     expect(isStrongSessionSecret(undefined)).toBe(false);
+  });
+
+  it("브라우저에서는 만들 수 없다", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {});
+    try {
+      expect(() => session()).toThrow("서버 전용");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("forget은 유효 쿠키만 캐시에서 지운다", async () => {
+    const forget = vi.fn();
+    const { instance } = session({ revocations: { isRevoked: async () => false, revoke: vi.fn(), forget } });
+    await instance.forget("forged.value", headers());
+    expect(forget).not.toHaveBeenCalled();
+    const token = await instance.issue("admin", headers());
+    await instance.forget(token, headers());
+    expect(forget).toHaveBeenCalledWith(expect.objectContaining({ token }));
+  });
+
+  it("폐기 저장소를 고르지 않으면 만들 수 없다", () => {
+    expect(() => createAdminSession({ audience: "a", cookieName: "c", secret: SECRET } as never)).toThrow();
   });
 
   it("비밀이 약하면 발급은 예외, 검증은 misconfigured", async () => {
@@ -212,6 +237,19 @@ describe("캐시한 폐기 저장소", () => {
     expect(inner.calls).toBe(4);
   });
 
+  it("key를 주면 같은 프로세스의 다른 인스턴스와 캐시를 공유한다", async () => {
+    const key = `cache-${Math.random()}`;
+    const { inner } = counting();
+    const first = createCachedRevocationStore(inner, { key });
+    const second = createCachedRevocationStore(inner, { key });
+    await first.isRevoked(ref);
+    await second.isRevoked(ref);
+    expect(inner.calls).toBe(1);
+    await first.revoke(ref);
+    await second.isRevoked(ref);
+    expect(inner.calls).toBe(2);
+  });
+
   it("조회 실패는 저장하지 않고 그대로 던진다", async () => {
     const inner: SessionRevocationStore = { isRevoked: vi.fn(() => Promise.reject(new Error("down"))), revoke: vi.fn() };
     const cached = createCachedRevocationStore(inner);
@@ -229,7 +267,7 @@ describe("내부 API 폐기 저장소", () => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
       return Response.json(replies.shift());
     }) as unknown as typeof fetch;
-    const store = createHttpRevocationStore({ baseUrl: "http://api.internal:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
+    const store = createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://api.internal:8000", headers: { "x-admin-token": "test-token" }, fetch: fetchMock });
     const cookieValue = "cookie-value";
     const ref: SessionRef = { sid: "s", exp: 1, token: cookieValue };
     expect(await store.isRevoked(ref)).toBe(false);
@@ -243,8 +281,8 @@ describe("내부 API 폐기 저장소", () => {
   it("비 200·미설정은 예외", async () => {
     const fetchMock = vi.fn(async () => new Response("x", { status: 500 })) as unknown as typeof fetch;
     const ref: SessionRef = { sid: "s", exp: 1, token: String(1) };
-    await expect(createHttpRevocationStore({ baseUrl: "http://a", fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
-    await expect(createHttpRevocationStore({ baseUrl: () => undefined, fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
+    await expect(createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: "http://a", fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
+    await expect(createHttpRevocationStore({ checkPath: "/v1/admin/session-revocations/check", revokePath: "/v1/admin/session-revocations/revoke", baseUrl: () => undefined, fetch: fetchMock }).isRevoked(ref)).rejects.toThrow();
   });
 });
 

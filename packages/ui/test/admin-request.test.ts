@@ -91,7 +91,9 @@ describe("HTTPS 판정", () => {
     expect(isHttpsRequest(request)).toBe(false);
     expect(isHttpsRequest(request, { trustForwardedHeaders: true })).toBe(true);
     expect(isHttpsRequest(req({}, "https://admin.example.org/"))).toBe(true);
-    expect(isHttpsRequest(null, { fallback: true })).toBe(true);
+    expect(isHttpsRequest(null, { forceSecure: true })).toBe(true);
+    expect(isHttpsRequest(req({ "x-forwarded-proto": "http" }), { forceSecure: true, trustForwardedHeaders: true })).toBe(true);
+    expect(isHttpsRequest(req({}, "http://localhost:3000/"))).toBe(false);
   });
 });
 

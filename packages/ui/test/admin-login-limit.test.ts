@@ -60,7 +60,7 @@ describe("내부 API 저장소", () => {
       if (next instanceof Error) throw next;
       return next!;
     }) as unknown as typeof fetch;
-    return { calls, onUnavailable, store: createHttpLoginRateLimitStore({ baseUrl: "http://api.internal/", fetch: fetchMock, onUnavailable }) };
+    return { calls, onUnavailable, store: createHttpLoginRateLimitStore({ pathPrefix: "/v1/admin/login-rate-limit", baseUrl: "http://api.internal/", fetch: fetchMock, onUnavailable }) };
   }
 
   it("Weather 계약의 세 동작을 해석한다", async () => {
@@ -95,6 +95,20 @@ describe("내부 API 저장소", () => {
     const reasons = onUnavailable.mock.calls.map(([event]) => event.reason);
     expect(reasons).toEqual(["configuration", "non-200", "invalid-reply", "transport"]);
     expect(JSON.stringify(onUnavailable.mock.calls)).not.toContain(bucket);
+  });
+});
+
+describe("내부 API 저장소 시간 초과", () => {
+  it("응답이 멈추면 timeout으로 알리고 예외", async () => {
+    const onUnavailable = vi.fn();
+    const hang = vi.fn((_url: URL | RequestInfo, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      }),
+    ) as unknown as typeof fetch;
+    const store = createHttpLoginRateLimitStore({ baseUrl: "http://a/", pathPrefix: "/p", timeoutMs: 10, fetch: hang, onUnavailable });
+    await expect(store.check("a".repeat(64))).rejects.toThrow();
+    expect(onUnavailable.mock.calls[0]?.[0].reason).toBe("timeout");
   });
 });
 

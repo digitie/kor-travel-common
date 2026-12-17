@@ -37,7 +37,7 @@ export type BffTargetOptions = {
 const ALLOWED_BASE_PROTOCOLS = new Set(["http:", "https:"]);
 
 function rejected(): BffTargetError {
-  return new BffTargetError(400, "ADMIN_PROXY_TARGET_REJECTED", "proxy target path is invalid");
+  return new BffTargetError(400, "ADMIN_PROXY_TARGET_REJECTED", "프록시 대상 경로가 올바르지 않습니다.");
 }
 
 function parseInternalBase(internalBase: string): URL {
@@ -45,10 +45,10 @@ function parseInternalBase(internalBase: string): URL {
   try {
     base = new URL(internalBase);
   } catch {
-    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "proxy internal base is invalid");
+    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "내부 API 주소 설정이 올바르지 않습니다.");
   }
   if (!ALLOWED_BASE_PROTOCOLS.has(base.protocol) || base.username || base.password) {
-    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "proxy internal base is invalid");
+    throw new BffTargetError(502, "ADMIN_PROXY_INTERNAL_BASE_INVALID", "내부 API 주소 설정이 올바르지 않습니다.");
   }
   return base;
 }
@@ -186,10 +186,31 @@ export type BffHandlerOptions = BffTargetOptions & {
   responseHeaders?: readonly string[];
   /** 브라우저 값을 버리고 새로 발급할 요청 ID 헤더. 빈 문자열이면 붙이지 않는다. 기본 `x-request-id`. */
   requestIdHeader?: string;
-  /** 내부 요청 시간 상한. 넘으면 504. 기본 없음. */
+  /** 내부 요청 시간 상한(응답 헤더까지). 넘으면 504. 기본 없음. */
   timeoutMs?: number;
+  /**
+   * 내부 API의 3xx를 그대로 전달한다. 위치가 내부 origin의 경로일 때만 상대 경로로 바꿔 전달하고
+   * 그 밖은 502다. 기본 거짓(모든 3xx는 502, 304는 항상 전달).
+   */
+  allowRedirects?: boolean;
   fetch?: typeof fetch;
 };
+
+/**
+ * 내부 응답의 `Location`을 브라우저에 줄 값으로 바꾼다. 상대 경로 또는 내부 origin의 절대 URL만
+ * 받아 `경로?질의`로 돌려주고, 다른 origin·해석 불가 값은 버린다(null).
+ */
+export function bffLocation(value: string | null | undefined, internalOrigin: string): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  try {
+    const resolved = new URL(raw, internalOrigin);
+    if (resolved.origin !== internalOrigin) return null;
+    return `${resolved.pathname}${resolved.search}`;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * catch-all Route Handler 하나로 쓰는 BFF 프록시를 만든다.
@@ -220,7 +241,7 @@ export function createBffHandler(options: BffHandlerOptions) {
     try {
       authorization = await options.authorize(request);
     } catch {
-      return bffProblem(503, "ADMIN_PROXY_AUTH_UNAVAILABLE", "authorization is unavailable", { "retry-after": "1" });
+      return bffProblem(503, "ADMIN_PROXY_AUTH_UNAVAILABLE", "인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.", { "retry-after": "1" });
     }
     if (authorization instanceof Response) return authorization;
 
@@ -247,10 +268,17 @@ export function createBffHandler(options: BffHandlerOptions) {
         buildBffRequestInit(request.method, headers, request.body, controller.signal),
       );
       const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
-      if (upstream.status >= 300 && upstream.status < 400) {
-        // 내부 API의 리디렉션 위치를 브라우저에 노출하지 않는다.
+      const location = bffLocation(upstream.headers.get("location"), target.origin);
+      if (location) responseHeaders.set("location", location);
+      if (upstream.status === 304) {
+        // 조건부 요청의 정상 응답이다. 본문 없이 ETag·캐시 헤더만 전달한다.
         await upstream.body?.cancel().catch(() => undefined);
-        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "upstream redirect is not allowed");
+        return new Response(null, { status: 304, headers: responseHeaders });
+      }
+      if (upstream.status >= 300 && upstream.status < 400 && !(options.allowRedirects && location)) {
+        // 허용하지 않았거나 내부 origin 밖을 가리키는 리디렉션은 위치를 노출하지 않는다.
+        await upstream.body?.cancel().catch(() => undefined);
+        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
       }
       return new Response(upstream.body, {
         status: upstream.status,
@@ -259,8 +287,8 @@ export function createBffHandler(options: BffHandlerOptions) {
       });
     } catch {
       if (request.signal?.aborted) return new Response(null, { status: 499 });
-      if (timedOut) return bffProblem(504, "ADMIN_PROXY_UPSTREAM_TIMEOUT", "upstream timed out");
-      return bffProblem(502, "ADMIN_PROXY_UPSTREAM_UNAVAILABLE", "upstream is unavailable");
+      if (timedOut) return bffProblem(504, "ADMIN_PROXY_UPSTREAM_TIMEOUT", "내부 API 응답 시간이 초과됐습니다.");
+      return bffProblem(502, "ADMIN_PROXY_UPSTREAM_UNAVAILABLE", "내부 API에 연결할 수 없습니다.");
     } finally {
       // 시간 상한은 응답 헤더까지다. 취소 연결은 본문 스트리밍 중에도 유지해 브라우저 취소가
       // 내부 연결을 닫게 한다(once 리스너라 요청과 함께 회수된다).

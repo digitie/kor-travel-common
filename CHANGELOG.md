@@ -1,6 +1,8 @@
 ## Unreleased
 
-- 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·주입형 폐기 저장소), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 기존 세션 쿠키 형식을 유지하므로 같은 비밀로 이관하면 다시 로그인하지 않아도 된다. [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
+### ui
+
+- 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
 
 ## 프런트엔드 1.4.0 후보
 

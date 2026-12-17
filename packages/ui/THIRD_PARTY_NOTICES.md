@@ -10,6 +10,8 @@ VirtualTable의 Map 원천 커밋과 경로는 소스 Derived-From 및 PROVENANC
 
 `error-recovery`는 [kor-travel-geo의 런타임 오류 분류](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts)를 바탕으로 2026-12-14에 앱별 재시도 정책과 페이지 이탈·복귀 처리를 통합했다. Copyright (C) 2026 Youn-sok Choi (digitie). 이 모듈은 원천의 `GPL-3.0-only` 조건을 유지한다. 전문은 동봉한 [LICENSE](LICENSE)에 있다.
 
+`admin-session`·`admin-login-limit`·`admin-request`·`admin-bff`는 [kor-travel-geo의 관리 UI 인증](https://github.com/digitie/kor-travel-geo/tree/fa8f1e7b/kor-travel-geo-ui/lib)(`auth.ts`·`request-ip.ts`·`proxy.ts`)과 Map·Weather·Transport·Concierge의 같은 계보 코드를 바탕으로 2026-12-17에 주입형 서버 모듈로 통합했다. Copyright (C) 2026 Youn-sok Choi (digitie). Geo 유래 부분은 원천의 `GPL-3.0-only` 조건을 유지하며 SPDX 식별자는 `GPL-3.0-or-later AND GPL-3.0-only`다. 전문은 동봉한 [LICENSE](LICENSE)에 있다.
+
 ## 공용 폼·페이지 이동·검색·차트
 
 - `shared-fields`, `pagination-bar`, `filter-combobox`는 [kor-travel-map의 관리자 컴포넌트](https://github.com/digitie/kor-travel-map/tree/9911f3a670854cbab08d71cc58947b42dc7a4759/packages/kor-travel-map-admin/frontend/src/components)에서 이식했다. Copyright (C) 2026 digitie. `GPL-3.0-or-later` 전문은 동봉한 [LICENSE](LICENSE)에 있다.

@@ -119,15 +119,18 @@ export function createHttpAuthAuditSink(options: HttpAuthAuditSinkOptions): Auth
 
 /**
  * 요청에서 감사 문맥(신뢰한 클라이언트 IP·요청 ID·User-Agent)을 채운다. 신뢰 프록시가 없으면
- * IP는 null이다.
+ * IP는 null이고, 요청 ID는 `trustRequestId`일 때만 채운다.
  */
 export function auditContextFromRequest(
   request: { headers: HeaderReader },
-  options: { trustedProxyHops: number; realIpHeader?: string },
+  options: { trustedProxyHops: number; realIpHeader?: string; trustRequestId?: boolean },
 ): Pick<AuthAuditEvent, "clientIp" | "requestId" | "userAgent"> {
+  // 브라우저가 보낸 요청 ID는 감사 행의 상관 키를 위조할 수 있으므로, 앞단 프록시가 덮어쓴다고
+  // 명시(`trustRequestId`)했을 때만 쓴다.
+  const requestId = options.trustRequestId === true ? request.headers.get("x-request-id")?.trim() : undefined;
   return {
     clientIp: trustedClientIp(request, options),
-    requestId: request.headers.get("x-request-id")?.slice(0, 128) ?? null,
+    requestId: requestId && /^[0-9A-Za-z._:-]{1,128}$/.test(requestId) ? requestId : null,
     userAgent: request.headers.get("user-agent")?.slice(0, 512) ?? null,
   };
 }

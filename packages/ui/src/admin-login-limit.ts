@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/lib/session.ts (GPL-3.0-or-later)
 // Derived-From: kor-travel-weather@b54d0535 packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts
 // Derived-From: kor-travel-transport@2a85eb67 packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts
 // Derived-From: kor-travel-map@b4489a1d7 packages/kor-travel-map-admin/frontend/src/lib/auth.ts
+// Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/auth.ts
 // Modified: 2026-12-17 — 메모리·내부 API 저장소를 같은 계약으로 묶고 진행 중 검증 예약을 한 곳에서 처리한다.
 
 /**
@@ -113,8 +114,8 @@ export type HttpLoginRateLimitOptions = {
   baseUrl: string | (() => string | undefined);
   /** 내부 API 인증 헤더. 로그에 남기지 않는다. */
   headers?: Record<string, string> | (() => Record<string, string>);
-  /** 기본 `/v1/admin/login-rate-limit`. 뒤에 `/check`·`/failure`·`/success`를 붙인다. */
-  pathPrefix?: string;
+  /** 앱 내부 API 경로 접두(예: Weather `/v1/admin/login-rate-limit`). 뒤에 `/check`·`/failure`·`/success`를 붙인다. */
+  pathPrefix: string;
   timeoutMs?: number;
   /** 실패 원인 분류만 받는다. 주소·버킷·응답 본문은 전달하지 않는다. */
   onUnavailable?: (event: {
@@ -129,13 +130,13 @@ export type HttpLoginRateLimitOptions = {
 const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60;
 
 /**
- * 내부 API를 정본으로 쓰는 저장소(Weather `/v1/admin/login-rate-limit/{check,failure,success}` 계약).
+ * 내부 API를 정본으로 쓰는 저장소 어댑터(Weather `{prefix}/{check,failure,success}` 계약).
  * 버킷은 `hashLoginBucket` 결과(64자리 hex)만 받는다.
  * - check·failure 응답: `{allowed: true, retry_after: null}` 또는 `{allowed: false, retry_after: 1..86400}`
  * - success 응답: `{cleared: true}`
  */
 export function createHttpLoginRateLimitStore(options: HttpLoginRateLimitOptions): LoginRateLimitStore {
-  const prefix = (options.pathPrefix ?? "/v1/admin/login-rate-limit").replace(/^\/+|\/+$/g, "");
+  const prefix = options.pathPrefix.replace(/^\/+|\/+$/g, "");
 
   async function post(action: "check" | "failure" | "success", bucket: string): Promise<Record<string, unknown>> {
     const started = Date.now();

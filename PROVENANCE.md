@@ -1,6 +1,6 @@
 # PROVENANCE
 
-이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-15.
+이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-17.
 
 ## 규칙
 
@@ -197,8 +197,8 @@ PV-122의 `map-presentation.tsx`는 Pinvi `9b1a58b8277912a571382a46fed2c9050a382
 
 ### 2026-12-17 관리 UI 서버 세션의 추가 원천
 
-- PV-140의 추가 원천은 Map `b4489a1d7`의 `packages/kor-travel-map-admin/frontend/src/lib/auth.ts`, Concierge `6944497`의 `frontend/src/lib/auth.ts`다(모두 GPL-3.0-or-later).
-- PV-141의 추가 원천은 Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`, Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts`, Map `b4489a1d7`의 `src/lib/auth.ts`다.
+- PV-140의 추가 원천은 Geo `fa8f1e7b`의 `kor-travel-geo-ui/lib/auth.ts`(GPL-3.0-only, 같은 세션 형식의 최초 구현), Map `b4489a1d7`의 `packages/kor-travel-map-admin/frontend/src/lib/auth.ts`, Concierge `6944497`의 `frontend/src/lib/auth.ts`다(Map·Concierge는 GPL-3.0-or-later). PV-140·141·143의 파일 SPDX는 `GPL-3.0-or-later AND GPL-3.0-only`다.
+- PV-141의 추가 원천은 Geo `fa8f1e7b`의 `kor-travel-geo-ui/lib/auth.ts`(GPL-3.0-only, 메모리 실패 창), Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`, Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/rate-limit.ts`, Map `b4489a1d7`의 `src/lib/auth.ts`다.
 - PV-142의 추가 원천은 Concierge `6944497`의 `frontend/src/lib/auth-audit.ts`다.
-- PV-143의 추가 원천은 Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/origin.ts`, Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`다.
-- PV-144의 추가 원천은 Geo `fa8f1e7b`의 `kor-travel-geo-ui/lib/proxy.ts`(GPL-3.0-only, 응답 헤더 허용 목록)와 Concierge `6944497`의 `frontend/src/app/api/v1/[...path]/route.ts`다. Geo 유래가 있어 파일 SPDX는 `GPL-3.0-only`다.
+- PV-143(Origin은 Geo, GPL-3.0-only)의 추가 원천은 Transport `2a85eb67`의 `packages/kor-travel-transport-admin/frontend/lib/origin.ts`, Weather `b54d0535`의 `packages/kor-travel-weather-admin/frontend/app/api/auth/login/route.ts`다.
+- PV-144의 추가 원천은 Geo `fa8f1e7b`의 `kor-travel-geo-ui/lib/proxy.ts`(GPL-3.0-only, 응답 헤더 허용 목록)와 Concierge `6944497`의 `frontend/src/app/api/v1/[...path]/route.ts`다. Geo 유래가 있어 파일 SPDX는 `GPL-3.0-or-later AND GPL-3.0-only`다.
