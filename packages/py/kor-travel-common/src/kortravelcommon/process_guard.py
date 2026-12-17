@@ -20,7 +20,9 @@ Linux 감시자(표준 라이브러리만, 무거운 import 없음).
     )
     os.close(read_fd)  # 부모가 죽으면 write_fd가 닫혀 감시자가 EOF를 본다
 
-인자: `<read_fd> <slot_fds> <memory_mb> <timeout_seconds> [--] <command...>`. `slot_fds`는 자식에게
+인자: `[--env NAME] <read_fd> <slot_fds> <memory_mb> <timeout_seconds> [--] <command...>`.
+`--env`는 자식에게 감시자 PID를 알리는 환경 변수 이름(기본 `KT_PROCESS_GUARD_PID`)이고 자식의
+`protect_child(env=...)`와 같아야 한다. `slot_fds`는 자식에게
 넘길 FD의 쉼표 목록(없으면 빈 문자열)이다 — 프로세스 간 동시성 슬롯(파일 lock)을 자식이 쥐고,
 감시자가 끝날 때 닫아 반환한다.
 
@@ -178,11 +180,17 @@ def _start_watchdog(control_fd: int) -> tuple[int, int]:
     return pid, write
 
 
-def _parse(argv: Sequence[str]) -> tuple[int, tuple[int, ...], float, float, list[str]]:
+def _parse(argv: Sequence[str]) -> tuple[int, tuple[int, ...], float, float, list[str], str | None]:
+    argv = list(argv)
+    env: str | None = None
+    if argv[:1] == ["--env"]:
+        if len(argv) < 2 or not argv[1] or not argv[1].replace("_", "").isalnum():
+            raise SystemExit("--env에는 환경 변수 이름을 준다.")
+        env, argv = argv[1], argv[2:]
     if len(argv) < 5:
         raise SystemExit(
-            "사용법: python -m kortravelcommon.process_guard <read_fd> <slot_fds> <memory_mb> "
-            "<timeout_seconds> [--] <command...>"
+            "사용법: python -m kortravelcommon.process_guard [--env NAME] <read_fd> <slot_fds> "
+            "<memory_mb> <timeout_seconds> [--] <command...>"
         )
     read_fd, slots, memory, timeout, *command = argv
     if command[:1] == ["--"]:
@@ -193,13 +201,14 @@ def _parse(argv: Sequence[str]) -> tuple[int, tuple[int, ...], float, float, lis
     memory_mb, timeout_seconds = float(memory), float(timeout)
     if not (memory_mb > 0 and timeout_seconds > 0):
         raise SystemExit("memory_mb와 timeout_seconds는 양수여야 합니다.")
-    return int(read_fd), slot_fds, memory_mb, timeout_seconds, command
+    return int(read_fd), slot_fds, memory_mb, timeout_seconds, command, env
 
 
 def main(argv: Sequence[str] | None = None, *, env: str = GUARD_PID_ENV) -> int:
-    read_fd, slot_fds, memory_mb, timeout_seconds, command = _parse(
+    read_fd, slot_fds, memory_mb, timeout_seconds, command, env_override = _parse(
         sys.argv[1:] if argv is None else argv
     )
+    env = env_override or env
     group = os.getpid()
     if os.getpgrp() != group:
         raise RuntimeError("감시자는 새 session(start_new_session=True)에서 실행해야 합니다.")

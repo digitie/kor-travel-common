@@ -32,11 +32,19 @@ from kortravelcommon.pg_advisory import (
 pytestmark = [pytest.mark.anyio, pytest.mark.pg]
 
 
-async def _held_elsewhere(engine, key) -> bool:
-    """다른 연결에서 같은 키를 잡을 수 있는지로 보유 여부를 본다."""
-    async with engine.connect() as other:
-        async with try_advisory_lock(other, key) as acquired:
+async def _held_elsewhere(engine, key, *, settle: float = 0.0) -> bool:
+    """다른 연결에서 같은 키를 잡을 수 있는지로 보유 여부를 본다.
+
+    폐기된 연결의 backend는 서버가 비동기로 정리하므로 `settle`초까지 다시 본다.
+    """
+    deadline = asyncio.get_running_loop().time() + settle
+    while True:
+        async with engine.connect() as other:
+            async with try_advisory_lock(other, key) as acquired:
+                pass
+        if acquired or asyncio.get_running_loop().time() >= deadline:
             return not acquired
+        await asyncio.sleep(0.05)
 
 
 async def test_session_locks_exclude_and_release(admin_engine) -> None:
@@ -50,14 +58,44 @@ async def test_session_locks_exclude_and_release(admin_engine) -> None:
         assert not await _held_elsewhere(admin_engine, key)
 
 
-async def test_unlock_survives_aborted_transaction(admin_engine) -> None:
+async def test_failed_body_discards_connection_and_releases(admin_engine) -> None:
     key = secrets.token_hex(8)
     async with admin_engine.connect() as conn:
         with pytest.raises(Exception, match="division"):
             async with advisory_lock(conn, key):
                 await conn.execute(text("SELECT 1/0"))  # transaction 중단 → unlock 문도 거부
-        # rollback 뒤 다시 풀었다 — 본문 예외는 그대로 올라왔다
+        assert conn.invalidated  # 본문 예외는 그대로, 연결은 pool로 돌아가지 않는다
+    assert not await _held_elsewhere(admin_engine, key, settle=5)
+
+
+async def test_session_path_and_commit_after_acquire(admin_engine) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    key = secrets.token_hex(8)
+    async with admin_engine.connect() as conn:
+        async with AsyncSession(bind=conn) as session:
+            async with advisory_lock(session, key):
+                assert await _held_elsewhere(admin_engine, key)
+                await session.execute(text("SELECT 1"))
         assert not await _held_elsewhere(admin_engine, key)
+        async with advisory_lock(conn, key, commit_after_acquire=True):
+            assert not conn.in_transaction()  # 획득 autobegin을 닫았다
+            async with conn.begin():
+                await conn.execute(text("SELECT 1"))
+        assert not conn.in_transaction() and not await _held_elsewhere(admin_engine, key)
+
+
+async def test_cancelled_wait_discards_connection(admin_engine) -> None:
+    key = secrets.token_hex(8)
+    async with exclusive(admin_engine, key):
+        async with admin_engine.connect() as conn:
+            waiter = asyncio.create_task(advisory_lock(conn, key).__aenter__())
+            await asyncio.sleep(0.3)
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            assert conn.invalidated
+    assert not await _held_elsewhere(admin_engine, key, settle=5)
 
 
 async def test_exclusive_raises_busy_and_body_uses_other_connection(admin_engine) -> None:

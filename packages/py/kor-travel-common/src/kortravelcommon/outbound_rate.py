@@ -12,7 +12,8 @@
 **외부 호출 자체를 직렬화하지 않고 입장만 센다.**
 
 - 분 창(RPM·TPM)이 가득 차면 창이 풀릴 때까지 기다린다. `max_wait_seconds`를 주면 그 안에 자리가
-  없을 때 `RateBusy`(0이면 즉시 — 대화형 경로용).
+  없을 때 `RateBusy`(0이면 즉시 — 대화형 경로용). 대기 반복 상한(`max_wait_loops`, 기본 120)을 다
+  쓰면 `RateExhausted`다.
 - 일일 한도(RPD)를 넘으면 `RateExhausted`. 하루는 `RateLimits.day_tz`의 자정에 바뀐다(Gemini는
   미국 태평양 시각).
 - 호출 하나의 추정 토큰이 TPM보다 크면 어느 창에도 들어가지 않으므로 바로 `RateExhausted`다.
@@ -190,6 +191,8 @@ class PgRateLimiter:
             or max_wait_seconds < 0
         ):
             raise ValueError("max_wait_seconds는 0 이상의 유한한 수여야 합니다.")
+        if type(tokens) is not int or tokens < 0:
+            raise ValueError("tokens는 0 이상의 정수여야 합니다.")
         if tokens > self._limits.tpm:
             raise RateExhausted(
                 f"{key}: 호출 하나의 추정 토큰({tokens})이 분당 한도({self._limits.tpm})보다 크다"
@@ -248,4 +251,6 @@ class PgRateLimiter:
                 )
             await self._sleep(wait)
             waited += wait
-        raise RateBusy(f"{key}: 입장 대기 한도를 넘었다", retry_after=0.0)
+        # 무한 대기(`max_wait_seconds=None`) 경로가 반복 상한을 다 썼다 — 원식처럼 소진으로 본다
+        # (일괄 작업이 다음 날로 미룬다).
+        raise RateExhausted(f"{key}: 입장 대기 반복 상한({self._max_wait_loops})을 넘었다")

@@ -18,9 +18,9 @@ linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Li
 
 
 def _guard(read_fd: int, memory: str, timeout: str, *command: str, slots: str = "",
-           pass_fds: tuple[int, ...] = ()) -> subprocess.Popen:
+           pass_fds: tuple[int, ...] = (), env: tuple[str, ...] = ()) -> subprocess.Popen:
     return subprocess.Popen(
-        [sys.executable, "-m", "kortravelcommon.process_guard", str(read_fd), slots,
+        [sys.executable, "-m", "kortravelcommon.process_guard", *env, str(read_fd), slots,
          memory, timeout, "--", *command],
         pass_fds=(read_fd, *pass_fds), start_new_session=True,
         env=dict(os.environ, PYTHONPATH=str(Path(process_guard.__file__).parents[1])),
@@ -87,10 +87,10 @@ def test_parent_death_eof_stops_child_and_slot_fd_is_passed() -> None:
     slot_read, slot_write = os.pipe()
     check = (
         f"import os, time; os.fstat({slot_read}); "
-        f"assert os.environ['{process_guard.GUARD_PID_ENV}']; time.sleep(60)"
+        "assert os.environ['APP_GUARD_PID'] == str(os.getpgrp()); time.sleep(60)"
     )
     guard = _guard(read_fd, "4096", "30", sys.executable, "-c", check,
-                   slots=str(slot_read), pass_fds=(slot_read,))
+                   slots=str(slot_read), pass_fds=(slot_read,), env=("--env", "APP_GUARD_PID"))
     os.close(read_fd)
     os.close(slot_read)
     time.sleep(1.0)
@@ -111,5 +111,9 @@ def test_argument_validation() -> None:
     with pytest.raises(SystemExit):
         process_guard._parse(["3", "", "0", "10", "true"])
     assert process_guard._parse(["3", "4,5", "100", "10", "--", "true"]) == (
-        3, (4, 5), 100.0, 10.0, ["true"])
+        3, (4, 5), 100.0, 10.0, ["true"], None)
     assert process_guard._parse(["3", "", "1", "2", "echo", "--"])[4] == ["echo", "--"]
+    assert process_guard._parse(["--env", "KTC_PROVIDER_GUARD_PID", "3", "", "1", "2", "x"])[5] == (
+        "KTC_PROVIDER_GUARD_PID")
+    with pytest.raises(SystemExit):
+        process_guard._parse(["--env", "BAD-NAME", "3", "", "1", "2", "x"])

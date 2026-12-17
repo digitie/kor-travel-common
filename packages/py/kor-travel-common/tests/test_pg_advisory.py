@@ -7,6 +7,7 @@ DB 동작은 tests/ops/test_pg_advisory_pg.py가 본다.
 
 from __future__ import annotations
 
+import enum
 import hashlib
 import zlib
 
@@ -41,7 +42,13 @@ def test_namespaced_key_matches_geo() -> None:
     expected = (namespace << 32) | (zlib.crc32(b"set-7") & 0xFFFF_FFFF)
     assert namespaced_lock_key(namespace, "set-7") == expected
     assert 0 < namespaced_lock_key(2**31 - 1, "x") < 2**63
-    for bad in (-1, 2**31, True, 1.0):
+
+    class Namespace(enum.IntEnum):
+        LOAD_FULL_BATCH = 0x4B47_0010
+
+    assert namespaced_lock_key(Namespace.LOAD_FULL_BATCH, "set-7") == expected
+    assert type(namespaced_lock_key(Namespace.LOAD_FULL_BATCH)) is int
+    for bad in (-1, 2**31, True, 1.0, "1"):
         with pytest.raises(ValueError):
             namespaced_lock_key(bad)  # type: ignore[arg-type]
 
