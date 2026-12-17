@@ -81,7 +81,7 @@ def deadline_route(
 
             async def handler(request: Request) -> Response:
                 phase = _Phase()
-                token = _PHASE.set(phase)
+                reset_point = _PHASE.set(phase)
                 deadline = asyncio.timeout(seconds)
                 try:
                     async with deadline:
@@ -91,7 +91,7 @@ def deadline_route(
                         raise
                     raise on_timeout(request, phase.name) from exc
                 finally:
-                    _PHASE.reset(token)
+                    _PHASE.reset(reset_point)
 
             return handler
 

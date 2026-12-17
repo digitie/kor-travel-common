@@ -90,12 +90,12 @@ def read_deadline(seconds: float) -> Iterator[float]:
     value = monotonic() + seconds
     if outer is not None:
         value = min(value, outer)
-    token = READ_DEADLINE.set(value)
+    reset_point = READ_DEADLINE.set(value)
     try:
         yield value
     finally:
         try:
-            READ_DEADLINE.reset(token)
+            READ_DEADLINE.reset(reset_point)
         except ValueError:
             READ_DEADLINE.set(None)
 
@@ -213,11 +213,11 @@ class _DeadlineTimeout:
     def recreate(self) -> Any:
         # QueuePool.recreate()는 timeout=self._timeout을 넘긴다. 마감 문맥 안의 dispose가 줄어든
         # 값을 새 pool의 기준값으로 굳히지 않게, 재생성 동안 문맥 마감을 지운다.
-        token = READ_DEADLINE.set(None)
+        reset_point = READ_DEADLINE.set(None)
         try:
             return super().recreate()  # type: ignore[misc]
         finally:
-            READ_DEADLINE.reset(token)
+            READ_DEADLINE.reset(reset_point)
 
 
 class DeadlineQueuePool(_DeadlineTimeout, QueuePool):

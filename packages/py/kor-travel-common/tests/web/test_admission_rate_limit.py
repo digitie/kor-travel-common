@@ -33,6 +33,8 @@ from kortravelcommon.web.rate_limit import (  # noqa: E402
     rate_limit_table_ddl,
 )
 
+KEY = b"k"  # bucket 해시 시험용 고정 키
+
 
 def test_controller_rejects_bad_limits_and_double_release() -> None:
     with pytest.raises(ValueError):
@@ -213,8 +215,8 @@ def _rate_app(backend, *, fail_open: bool = True, store_timeout: float = 1.0) ->
         return RateLimitHit(rule, "ip:" + request.client.host, limit=limit)
 
     app.add_middleware(
-        RateLimitMiddleware, resolve=resolve, backend=backend, secret="k", fail_open=fail_open,
-        store_timeout_seconds=store_timeout,
+        RateLimitMiddleware, resolve=resolve, backend=backend, secret=KEY,
+        fail_open=fail_open, store_timeout_seconds=store_timeout,
     )
 
     @app.get("/search")
@@ -262,7 +264,7 @@ def test_rate_limit_slow_store_is_treated_as_unavailable() -> None:
 def test_rate_limit_fail_open_is_required() -> None:
     with pytest.raises(TypeError):
         RateLimitMiddleware(  # type: ignore[call-arg]
-            FastAPI(), resolve=lambda r: None, backend=MemoryRateLimitBackend(), secret="k",
+            FastAPI(), resolve=lambda r: None, backend=MemoryRateLimitBackend(), secret=KEY,
         )
 
 

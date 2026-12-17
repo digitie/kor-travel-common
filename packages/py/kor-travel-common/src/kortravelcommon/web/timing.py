@@ -237,7 +237,7 @@ class ServerTimingMiddleware:
             await self.app(scope, receive, send)
             return
         timing = RequestTiming(counters=dict.fromkeys(self.counters, 0))
-        token = _CURRENT.set(timing)
+        reset_point = _CURRENT.set(timing)
         self._inflight += 1
         inflight_start = self._inflight
         started_at = datetime.now(UTC)
@@ -275,7 +275,7 @@ class ServerTimingMiddleware:
             raise
         finally:
             self._inflight -= 1
-            _CURRENT.reset(token)
+            _CURRENT.reset(reset_point)
             self._finish(scope, timing, started_at, started, cpu_started, loop_started,
                          status, error, inflight_start)
 
