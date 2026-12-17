@@ -29,6 +29,18 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+## Dagster 운영 패턴·수집 품질 게이트 승격 후보
+
+공용화 브리프 B9·B10(2026-12-17). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+
+| common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
+|---|---|---|
+| `dagster_catch_up` | Weather `schedule_catch_up.py` | Weather `schedule_catch_up.py` 삭제·`missed_tick_gate`에 `project=` 추가. 지역 원천의 SUCCESS 기준 보충(`definitions._regional_catch_up_gate`)은 정규·보충 시각이 한 schedule이라 그대로 둔다 |
+| `dagster_overlap` | Weather `overlap.py` | Weather `overlap.py` → `overlap_skip(SyncRunAlreadyActive, describe=..., on_skip=observe_sync_overlap_skipped)` |
+| `dagster_capacity` | Weather `capacity.py` | Weather `capacity_tags` → `CapacityClasses(...).tags` |
+| `process_slots` | Concierge `etl/process_slots.py` | Concierge `reserve(directory, whisper=, memory_mb=, caption_limit=)` → `reserve(pool=, pool_slots=, units=memory_units(...), total_units=4)` |
+| `dagster_run_scope` 확장 | Map `dagster/run_scope.py` | Map `map_runs_filter`·`map_owned_runs_filter` → `code_location_runs_filter`·`owned_runs_filter` 위임(이름·결박 시험 유지) |
+
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 
 | 소비자 | 대상 | 근거 |

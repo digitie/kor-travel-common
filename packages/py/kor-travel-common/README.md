@@ -161,6 +161,13 @@ worker 파일을 archive 하나로 접고(`compact_dead_multiprocess_files`, flo
 stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일한다(editable 설치 소스는 pip/uv가
 컴파일하지 않는다).
 
+## Dagster 운영 패턴
+
+놓친 정규 tick 보충(`dagster_catch_up`, `[dagster]`), 겹친 수집 run의 기록된 skip(`dagster_overlap`, core),
+짧은 job 몫의 예약 슬롯 tag(`dagster_capacity`, core), 프로세스 간 provider 슬롯·메모리 예약
+(`process_slots`, core·POSIX), code location·소유 tag로 좁힌 run 조회(`dagster_run_scope`)는
+[적용 가이드 §21](../../../docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)을 따른다.
+
 ## 운영 콘솔 프리미티브(extra `ops`)
 
 [공용 운영 콘솔 설계](../../../docs/architecture/ops-console.md)·ADR-022·ADR-023의 P0 몫이다(T-320). `pip install "kor-travel-common[ops]"`(FastAPI·pydantic·httpx·SQLAlchemy asyncio).

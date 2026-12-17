@@ -1107,6 +1107,49 @@ SDK의 RPC 대기와 controller loop 지연은 별도이므로420초를 실제 w
 immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTERM·같은 입력의
 최소3쌍 CPU/메모리·신선도를 검증한다. 운영 개선 효과와 배포 수용은 아직 NOT_RUN이다.
 
+## 21. 놓친 tick 보충·겹침 skip·예약 슬롯·프로세스 슬롯·run 조회 범위
+
+다섯 장치는 서로 독립이며 모두 opt-in이다. 의미의 정본은 각 모듈 docstring이다. 원천 구현과
+채택 대상은 [소비자 채택 상태](../architecture/consumers.md#dagster-운영-패턴수집-품질-게이트-승격-후보)에 있다.
+
+```python
+from kortravelcommon.dagster_catch_up import CatchUpCron, catch_up_schedule
+
+catch_up = catch_up_schedule(
+    regular=mid_forecast_schedule,                      # "30 18 * * *"
+    catch_up=CatchUpCron.from_regular("30 18 * * *", (1, 2, 3)),
+    project="weather", location_name=LOCATION_NAME,
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+```
+
+- **놓친 tick 보충**(`dagster_catch_up`, `[dagster]`): 배포 pause처럼 정규 tick이 평가조차 되지
+  않았을 때만 `<정규 이름>_catch_up` schedule이 run을 만든다. 정규 cron은 그대로 둔다. 3시간 이상
+  주기의 schedule에만 둔다. 덮은 run은 `coalescing_schedule`과 같은 project·location 소유권으로
+  좁히므로 공유 plane의 다른 앱 동명 job은 보충을 막지 않는다. 실패도 다시 돌리는 원천은
+  `success_only=True`. 정규 schedule이 STOPPED면 보충하지 않는다.
+- **겹침 skip**(`dagster_overlap`, core): `overlap_skip(AppAlreadyActive, describe=..., on_skip=...)`로
+  수집 asset compute를 감싸면 "앞 run이 lease 안에서 살아 있다"는 앱 예외만 SUCCESS skip이 된다.
+  앱 시험은 `skips_live_overlap(compute)`로 모든 수집 asset이 경계를 지나는지 확인한다. `on_skip`이
+  실패하면 run이 실패한다(지표 없이 조용히 성공하지 않는다).
+- **예약 슬롯**(`dagster_capacity`, core): `CapacityClasses(tag, reserved_jobs).tags(job_name)`를
+  job tag에 병합하고, instance `tag_concurrency_limits`에 `batch_limit(n, location_limit=m)`(n < m
+  강제)을 넣는다. 공용 instance 설정(Manager registry)과 함께 바꿔야 효과가 있다.
+- **프로세스 슬롯**(`process_slots`, core, POSIX `flock`): `reserve(dir, pool=, pool_slots=, units=,
+  total_units=)`는 pool 슬롯 1개와 메모리 단위 N개를 한 번에 잡는다(일부만 쥐고 기다리지 않는다).
+  같은 pool은 모든 프로세스가 같은 `pool_slots`·`total_units`를 써야 한다. 잠금 파일 이름
+  (`admission.lock`·`<pool>-<i>.lock`·`memory-<i>.lock`)은 Concierge 원본과 같아 rolling 교체 중에도
+  예약이 이어진다.
+- **run 조회 범위**(`dagster_run_scope`): 인스턴스 전역 `get_runs`·`get_run_records`는
+  `code_location_runs_filter(location, ...)`(sensor — `require_code_location(expected, deployed)`로
+  배포 location과 대조) 또는 `owned_runs_filter("앱접두사.", tags=...)`(location을 모르는 schedule)를
+  거친다. 두 filter는 location tag 덮어쓰기·접두사 밖 tag·비UTC 시각을 거절한다.
+
+Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약과 묶여 있고 소비자가 하나라
+승격하지 않았다. 이 절은 common 단위 시험(실제 run·schedule storage 포함)만 근거로 하며, 소비자
+교체와 운영 효과는 각 소비자 PR에서 확인한다(NOT_RUN).
+
+
 ## 운영 콘솔에서 종료 기록이 비어 있을 때
 
 2026-12-13 Odroid의 Transport에서 실행 목록은 정상인데 종료 요약이 비었다. 동일한 완료 run에
