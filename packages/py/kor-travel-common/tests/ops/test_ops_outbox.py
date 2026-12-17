@@ -157,6 +157,8 @@ async def test_sender_resolves_destination_and_skips():
     async def resolve(message):
         if message.payload.get("text") == "none":
             return None
+        if message.payload.get("text") == "long":
+            return TelegramDestination(BOT, "-1", "x" * 5000)
         if message.payload.get("text") == "expired":
             return SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")
         return TelegramDestination(BOT, "-100", message.payload["text"], thread_id=5)
@@ -170,5 +172,9 @@ async def test_sender_resolves_destination_and_skips():
         expired = ClaimedMessage(uuid.uuid4(), "telegram", "r", "c", {"text": "expired"}, 1,
                                  uuid.uuid4())
         assert await sender(expired) == SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")
+        long = ClaimedMessage(uuid.uuid4(), "telegram", "r", "c", {"text": "long"}, 1,
+                              uuid.uuid4())
+        assert await sender(long) == SendOutcome(error_code="TELEGRAM_BAD_DESTINATION",
+                                                 permanent=True)
     assert sent == [{"chat_id": "-100", "text": "hi", "disable_web_page_preview": True,
                      "message_thread_id": 5}]

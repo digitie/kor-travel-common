@@ -808,7 +808,11 @@ class TelegramOutboxSender:
         self._timeout = timeout
 
     async def __call__(self, message: ClaimedMessage) -> SendOutcome:
-        destination = await self._resolve(message)
+        try:
+            destination = await self._resolve(message)
+        except ValueError:
+            # 잘못된 봇 키·본문 길이 같은 결정적 오류는 다시 시도해도 같다.
+            return SendOutcome(error_code="TELEGRAM_BAD_DESTINATION", permanent=True)
         if destination is None:
             return SendOutcome(skipped=True, error_code="NO_DESTINATION")
         if isinstance(destination, SendOutcome):
