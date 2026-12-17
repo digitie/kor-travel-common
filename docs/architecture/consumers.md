@@ -248,3 +248,14 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 | ktc | `scripts/assemble_fragments.py` + 시험 → [concierge.toml](../../templates/fragments/concierge.toml) | 없음 | 없음 |
 
 Map 고유였던 원장·migration 검사도 일반화했다: `scripts/task_ledger_lint.py`·`check_task_ledger_deletions.py`·`archive_task_ledger_section.py` → `task-ledger-check.yml`([map.toml](../../templates/task-ledger/map.toml)), `tests/lint/test_migration_revision_ids_fit_the_version_column.py`·`test_alembic_path_literals.py` → `alembic-check.yml`([map.toml](../../templates/alembic-lint/map.toml)), `scripts/check_journal_update.py` → `tools/check_journal_update.py` pre-commit. 다른 저장소의 채택 여부는 ID 형식·alembic 사용을 실측한 뒤 각 이관 task에서 정한다.
+
+## 9. 공용화 2차 후속 채택(Python 1.8.0, 2026-12-18)
+
+| 소비자 | 할 일 |
+|---|---|
+| Geo | `infra/concurrency.cross_process_lock(shared=True)`의 자체 공유 잠금을 `pg_advisory.exclusive(engine, key, shared=True)`로 바꾼다(키 정수 같음). access log 가림 시험의 TAB 꼬리 strict xfail을 푼다. |
+| PinVi | `app/core/redaction.py` 잔여 규칙 중 common이 덮게 된 것(맨 `key=`·따옴표 `sig`/`key` 값, percent-encoding된 중첩 이름, id 6~12자리 `AA` Telegram token, 대역 IPv4 재가림 회피)을 걷어낸다. 남는 것: 대문자만 있는 비-`AA` Telegram 꼴, `password=p)…`의 `)` 꼬리. JSON 한 줄을 값 단위로 다시 쓰는 경로는 남겨도 된다(따옴표는 이제 보존된다). |
+| Manager | `services/secret_scrub.py`를 `kortravelcommon.secret_scrub.SecretScrubber`(사본) + 앱 key 조각(`PLANNER_KEY`·`BROWSER_KEY`)·파생 토큰 `extra_values`로 바꿀 수 있다. 수집 경보 Telegram은 `TelegramAlerter.send_text`(DB 없음)를 쓸 수 있다. `yaml_strict` 사본을 새 SHA로 갱신하면 파일 객체 시험 제외를 푼다. 조각 도구 채택 시 필수 검사 이름을 확인한다([채택 절차](../runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)). |
+| Concierge | `ops_dagster` 목록 cursor의 2048 자체 검사를 `CursorCodec(max_lengths={…})`·`codec.max_length(kind)`로 바꾼다. `db_retry.is_transient_database_error`는 그대로 `pg_verdict`를 쓴다(53300이 일시로 바뀐다). |
+| Transport·Weather | 고아 run 정산은 Python 1.8.0으로 올리면 heartbeat reaper와 recovery sensor가 같은 run을 한 번만 닫는다([결정](dagster-orphan-runs.md)). task 원장 채택은 [transport](../../templates/task-ledger/transport.toml)·[weather](../../templates/task-ledger/weather.toml) 템플릿으로 한다. |
+| 모두 | 가림 출력이 바뀐다 — 따옴표 값은 `"[REDACTED]"`로 따옴표를 남긴다. 기대값을 고정한 시험을 갱신한다. |

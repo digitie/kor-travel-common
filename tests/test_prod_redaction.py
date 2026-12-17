@@ -4,7 +4,11 @@
 
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 import tarfile
+import unittest
 from test_scan_secrets import RepositoryCase, ROOT, archive_bytes, wasm_bytes, fixture_policy
 
 
@@ -137,3 +141,72 @@ class ArchiveBinaryAllowlistTests(RepositoryCase):
         result = self.run_scan(script=SCRIPT)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertNotIn(extra, result.stdout + result.stderr)
+
+
+WORKFLOW = ROOT / ".github/workflows/redaction-check.yml"
+
+
+def workflow_step(name):
+    """재사용 workflow의 `run:` 본문을 그대로 꺼낸다(검사기를 따로 부르지 않는다)."""
+    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
+    run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+    indent = len(lines[run]) - len(lines[run].lstrip()) + 2
+    body = []
+    for line in lines[run + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        body.append(line[indent:])
+    return "\n".join(body) + "\n"
+
+
+@unittest.skipUnless(shutil.which("bash") and os.name == "posix", "bash(POSIX) 필요")
+class ChangedOnlyWorkflowTests(RepositoryCase):
+    """`changed-only: true`의 merge-base 비교 경로(정책 그대로면 `--base`, 바뀌면 전체)."""
+
+    def run_step(self, base, scope="."):
+        os.symlink(ROOT, self.root / ".kor-travel-common")
+        self.addCleanup((self.root / ".kor-travel-common").unlink)
+        summary = self.root.parent / f"{self.root.name}-summary.md"
+        self.addCleanup(lambda: summary.unlink(missing_ok=True))
+        env = dict(os.environ, PATTERNS=".prod-redaction-patterns", SCOPE=scope,
+                   CHANGED_ONLY="true", BASE_SHA=base, GITHUB_WORKSPACE=str(self.root),
+                   GITHUB_STEP_SUMMARY=str(summary))
+        result = subprocess.run(["bash", "-c", workflow_step("운영 정보 검사")], cwd=self.root,
+                                env=env, capture_output=True, text=True, encoding="utf-8")
+        return result, summary.read_text(encoding="utf-8") if summary.exists() else ""
+
+    def test_changed_file_leak_fails(self):
+        base = self.git("rev-parse", "HEAD")
+        self.write("docs/new.md", "연결 192." + "168.1.2")
+        self.git("add", "docs/new.md")
+        self.commit()
+        result, _ = self.run_step(base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_old_leak_outside_diff_is_not_rescanned_unless_policy_changes(self):
+        self.write("old.txt", "연결 192." + "168.1.2")
+        self.git("add", "old.txt")
+        base = self.commit()
+        self.write("docs/clean.md", "공개 문서")
+        self.git("add", "docs/clean.md")
+        self.commit()
+        result, _ = self.run_step(base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # 정책 파일이 바뀌면 기존 파일도 새 규칙으로 다시 본다(전체 검사).
+        policy = self.root / ".prod-redaction-patterns"
+        policy.write_text(policy.read_text(encoding="utf-8") + "\n", encoding="utf-8", newline="\n")
+        self.git("add", ".prod-redaction-patterns")
+        self.commit()
+        result, _ = self.run_step(base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_no_changed_file_in_scope_passes_with_summary(self):
+        base = self.git("rev-parse", "HEAD")
+        self.write("other/clean.md", "공개 문서")
+        self.git("add", "other/clean.md")
+        self.commit()
+        (self.root / "docs").mkdir(exist_ok=True)
+        result, summary = self.run_step(base, scope="docs")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("검사할 것이 없다", summary)
