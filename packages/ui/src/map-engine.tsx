@@ -238,7 +238,8 @@ export function useMapRetry(): { attempt: number; retry: () => void } {
 
 /* ───────────────────────── 카메라 ───────────────────────── */
 
-export type MapCameraTarget = { readonly center: readonly [number, number]; readonly zoom: number };
+/** 엔진 `cameraTarget` prop과 같은 모양. 저장소가 매번 새 배열을 만든다. */
+export type MapCameraTarget = { center: [number, number]; zoom: number };
 export type MapCameraState = {
   readonly zoom: number;
   readonly signature: string | null;
