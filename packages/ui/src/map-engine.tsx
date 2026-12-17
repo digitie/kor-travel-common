@@ -52,7 +52,8 @@ export function createMapEngineLoader<T>({
   let pending: Promise<T> | null = null;
   const load = () => {
     const attempt: Promise<T> = Promise.all([
-      loadEngine(),
+      // 동기 throw도 거부된 적재로 다룬다.
+      Promise.resolve().then(loadEngine),
       loadMapLibre && workerUrl !== null ? loadMapLibre() : null,
     ]).then(([engine, maplibre]) => {
       if (maplibre && workerUrl !== null) maplibre.setWorkerUrl(workerUrl);
@@ -69,6 +70,29 @@ export function createMapEngineLoader<T>({
     load: () => pending ?? load(),
     reset: () => { pending = null; },
   };
+}
+
+export type MapEngineModuleState<T> =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly engine: T }
+  | { readonly status: "failed"; readonly error: unknown };
+
+/**
+ * 렌더 중에 엔진 모듈을 받는다. `attempt`(예: `useMapRetry().attempt`)가 바뀌면 `loader.load()`를 다시 호출하므로
+ * 실패한 chunk도 재시도로 회복된다. `next/dynamic`·`React.lazy`는 거부된 적재를 캐시해 같은 컴포넌트로는
+ * 다시 받지 않으므로 재시도가 필요한 지도는 이 훅을 쓴다.
+ */
+export function useMapEngineModule<T>(loader: MapEngineLoader<T>, attempt = 0): MapEngineModuleState<T> {
+  const [result, setResult] = useState<{ attempt: number; loader: MapEngineLoader<T>; state: MapEngineModuleState<T> } | null>(null);
+  useEffect(() => {
+    let active = true;
+    loader.load().then(
+      (engine) => { if (active) setResult({ attempt, loader, state: { status: "ready", engine } }); },
+      (error: unknown) => { if (active) setResult({ attempt, loader, state: { status: "failed", error } }); },
+    );
+    return () => { active = false; };
+  }, [loader, attempt]);
+  return result && result.attempt === attempt && result.loader === loader ? result.state : { status: "loading" };
 }
 
 /* ───────────────────────── 키 공급 ───────────────────────── */
@@ -162,12 +186,13 @@ export function MapWebGLGuard({ children, onRetry, probe = probeWebGL2, checking
     const frame = window.requestAnimationFrame(runProbe);
     return () => window.cancelAnimationFrame(frame);
   }, []);
-  if (status === "checking") return <>{checking ?? <MapEngineState kind="loading" />}</>;
+  // 상태마다 다른 key로 새로 삽입해 alert·status가 매번 다시 알려지게 한다.
+  if (status === "checking") return <>{checking ?? <MapLoadingState key="checking" onRetry={onRetry} />}</>;
   if (status === "unsupported") {
-    return <>{unsupported ?? <MapEngineState kind="failure" onRetry={onRetry} />}</>;
+    return <>{unsupported ?? <MapEngineState key="unsupported" kind="failure" onRetry={onRetry} />}</>;
   }
   if (status === "unreleasable") {
-    return <>{unreleasable ?? <MapEngineState kind="blocked" />}</>;
+    return <>{unreleasable ?? <MapEngineState key="unreleasable" kind="blocked" />}</>;
   }
   return <>{children}</>;
 }
@@ -252,7 +277,8 @@ export type MapCameraStore = {
   trackZoom(zoom: number): void;
   /**
    * 선택 대상이 바뀔 때 카메라 목표를 한 번 고정한다. 같은 대상·같은 `focusKey`는 무시한다.
-   * `focusKey`를 올리면 같은 대상도 다시 이동한다(목록에서 같은 행을 다시 누른 경우).
+   * `focusKey`를 올리면 같은 대상도 다시 이동한다(목록에서 같은 행을 다시 누른 경우). 정수가 아니면 0으로 본다.
+   * 줌의 미세 차이는 `focusKey`를 1000으로 나눈 나머지로 만든다. 1000 간격의 값은 같은 줌이지만 목표 객체는 새로 만든다.
    */
   focus(id: string | number, center: readonly [number, number], focusKey?: number): void;
 };
@@ -268,7 +294,8 @@ export function createMapCameraStore(initialZoom: number, focusZoom: number): Ma
     trackZoom(zoom) {
       if (Number.isFinite(zoom)) store.setState({ zoom });
     },
-    focus(id, center, focusKey = 0) {
+    focus(id, center, rawFocusKey = 0) {
+      const focusKey = Number.isFinite(rawFocusKey) ? Math.trunc(rawFocusKey) : 0;
       const [lng, lat] = center;
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
       const signature = JSON.stringify([id, focusKey, lng, lat]);
@@ -277,7 +304,7 @@ export function createMapCameraStore(initialZoom: number, focusZoom: number): Ma
       // 같은 목표를 다시 요청해도 엔진이 새 이동으로 인식하도록 줌에 무시할 만큼 작은 차이를 둔다.
       store.setState({
         signature,
-        target: { center: [lng, lat], zoom: Math.max(current.zoom, focusZoom) + (focusKey % 1000) * 1e-9 },
+        target: { center: [lng, lat], zoom: Math.max(current.zoom, focusZoom) + (((focusKey % 1000) + 1000) % 1000) * 1e-9 },
       });
     },
   };

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MAPLIBRE_WORKER_URL, MapEngineState, MapLoadingState, MapWebGLGuard, VWorldKeyProvider,
-  createMapCameraStore, createMapEngineLoader, isMapUsable, probeWebGL2, scheduleMapResize, syncMapSize,
+  createMapCameraStore, createMapEngineLoader, useMapEngineModule, isMapUsable, probeWebGL2, scheduleMapResize, syncMapSize,
   useMapResizeOnShow, useMapRetry, useVWorldBrowserKey, useVWorldKey,
 } from "../src/map-engine.js";
 
@@ -42,6 +42,28 @@ describe("엔진 적재", () => {
     const loadMapLibre = vi.fn();
     await createMapEngineLoader({ loadEngine: async () => 1, loadMapLibre, workerUrl: null }).load();
     expect(loadMapLibre).not.toHaveBeenCalled();
+  });
+});
+
+describe("렌더 중 엔진 적재", () => {
+  function EngineView({ loader }: { loader: ReturnType<typeof createMapEngineLoader<string>> }) {
+    const { attempt, retry } = useMapRetry();
+    const engine = useMapEngineModule(loader, attempt);
+    if (engine.status === "failed") return <MapEngineState kind="failure" onRetry={retry} />;
+    if (engine.status === "loading") return <MapEngineState kind="loading" />;
+    return <p>{engine.engine}</p>;
+  }
+
+  it("첫 적재가 실패하면 실패 화면을 보이고 재시도가 엔진을 다시 받는다", async () => {
+    const loadEngine = vi.fn()
+      .mockImplementationOnce(() => { throw new Error("chunk"); })
+      .mockResolvedValueOnce("엔진 준비");
+    const loader = createMapEngineLoader<string>({ loadEngine });
+    render(<EngineView loader={loader} />);
+    expect(screen.getByRole("status")).toHaveTextContent("지도 로딩 중");
+    await userEvent.click(await screen.findByRole("button", { name: "지도 다시 시도" }));
+    expect(await screen.findByText("엔진 준비")).toBeInTheDocument();
+    expect(loadEngine).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -191,6 +213,10 @@ describe("카메라", () => {
     expect(second?.zoom).not.toBe(first?.zoom);
     camera.focus(2, [Number.NaN, 37]);
     expect(camera.store.getState().target).toBe(second);
+    camera.focus(3, [127, 37], Number.NaN);
+    expect(camera.store.getState().target?.zoom).toBe(12);
+    camera.focus(3, [127, 37], 1001);
+    expect(camera.store.getState().target?.zoom).toBeCloseTo(12 + 1e-9, 12);
   });
 });
 

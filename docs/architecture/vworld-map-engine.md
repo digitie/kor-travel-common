@@ -11,7 +11,7 @@ common은 엔진을 import하거나 복사하지 않고([AGENTS.md](../../AGENTS
 | 하위 경로 | 실행 위치 | 내용 |
 |---|---|---|
 | `@kor-travel/ui/vworld-key` | 서버·브라우저 | `parseVWorldBrowserKey`·`isVWorldApiKeyConfigured`·`readVWorldBrowserKey(env, name)`·`vworldBrowserKeyWarning`, 키 없는 배경 `keylessMapStyle()`·`keylessTransformRequest`·`NEUTRAL_TILE_DATA_URI` |
-| `@kor-travel/ui/map-engine` | 브라우저(`"use client"`) | `VWorldKeyProvider`·`useVWorldKey`·`useVWorldBrowserKey`, `createMapEngineLoader`·`DEFAULT_MAPLIBRE_WORKER_URL`, `probeWebGL2`·`MapWebGLGuard`, `MapEngineState`·`MapLoadingState`·`useMapRetry`, `createMapCameraStore`, `syncMapSize`·`scheduleMapResize`·`useMapResizeOnShow`·`isMapUsable` |
+| `@kor-travel/ui/map-engine` | 브라우저(`"use client"`) | `VWorldKeyProvider`·`useVWorldKey`·`useVWorldBrowserKey`, `createMapEngineLoader`·`useMapEngineModule`·`DEFAULT_MAPLIBRE_WORKER_URL`, `probeWebGL2`·`MapWebGLGuard`, `MapEngineState`·`MapLoadingState`·`useMapRetry`, `createMapCameraStore`, `syncMapSize`·`scheduleMapResize`·`useMapResizeOnShow`·`isMapUsable` |
 | `@kor-travel/ui/map-engine.css` | 브라우저 | `data-slot="map-engine-state"`·`map-engine-retry` 스타일 |
 | `@kor-travel/ui/copy-maplibre-worker.mjs` | build(Node) | 앱의 maplibre-gl worker와 형제 파일을 `public/maplibre/`로 복사 |
 | `@kor-travel/ui/assert-no-baked-map-key.mjs` | build 뒤(Node) | `.next` 등 산출물에 지도 키가 박혔는지 검사. 종료 0 없음, 1 박힘, 2 사용 오류 |
@@ -22,37 +22,47 @@ common은 엔진을 import하거나 복사하지 않고([AGENTS.md](../../AGENTS
 인증된 서버 레이아웃이 요청마다 값을 읽어 `VWorldKeyProvider`에 넘긴다. 서버 기동 때 `vworldBrowserKeyWarning`으로 이름과 상태만 남기고 값은 기록하지 않는다.
 
 ```tsx
-// app/(admin)/layout.tsx (서버 컴포넌트, 동적 렌더)
+// app/(admin)/layout.tsx (서버 컴포넌트)
+import { connection } from "next/server";
 import { readVWorldBrowserKey } from "@kor-travel/ui/vworld-key";
 import { VWorldKeyProvider } from "@kor-travel/ui/map-engine";
 
-const { key } = readVWorldBrowserKey(process.env, "KTC_VWORLD_BROWSER_KEY");
-return <VWorldKeyProvider value={key}>{children}</VWorldKeyProvider>;
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  // 반드시 요청 시점에 렌더한다. 정적 prerender되면 build 때 키가 HTML·RSC에 박히거나 교체 뒤에도 옛 키가 남는다.
+  await connection();
+  const { key } = readVWorldBrowserKey(process.env, "KTC_VWORLD_BROWSER_KEY");
+  return <VWorldKeyProvider value={key}>{children}</VWorldKeyProvider>;
+}
 ```
+
+키를 내려 주는 레이아웃은 `await connection()`(또는 `export const dynamic = "force-dynamic"`)으로 **반드시** 동적 렌더한다. 인증 경계 안의 레이아웃에만 두고, 로그인 화면처럼 인증 전 화면에는 키를 내려 주지 않는다.
 
 ```tsx
 // components/app-map.tsx
 "use client";
 import "@kor-travel/ui/map-engine.css";
-import dynamic from "next/dynamic";
 import { keylessMapStyle } from "@kor-travel/ui/vworld-key";
-import { MapLoadingState, MapWebGLGuard, MapEngineState, createMapEngineLoader, useMapRetry, useVWorldKey } from "@kor-travel/ui/map-engine";
+import {
+  MapEngineState, MapLoadingState, MapWebGLGuard, createMapEngineLoader, useMapEngineModule, useMapRetry, useVWorldKey,
+} from "@kor-travel/ui/map-engine";
 
-const engine = createMapEngineLoader({
+const engineLoader = createMapEngineLoader({
   loadEngine: () => import("vworld-map-web"),
   loadMapLibre: () => import("maplibre-gl"),
 });
-const VWorldMapView = dynamic(() => engine.load().then((m) => m.VWorldMapView), { ssr: false, loading: () => <MapLoadingState /> });
 const KEYLESS = keylessMapStyle(); // 모듈 범위에서 한 번 만든다(재렌더마다 setStyle 방지)
 
 export function AppMap() {
   const { apiKey, configured, loading } = useVWorldKey();
   const { attempt, retry } = useMapRetry();
-  return <div style={{ position: "relative", height: "100%" }}>
+  const engine = useMapEngineModule(engineLoader, attempt);
+  return <div role="region" aria-label="VWorld 지도" style={{ position: "relative", height: "100%" }}>
     <MapWebGLGuard key={attempt} onRetry={retry}>
-      <VWorldMapView apiKey={apiKey} mapStyle={configured ? undefined : KEYLESS}
-        loadingSkeleton={<MapLoadingState onRetry={retry} />}
-        fallback={<MapEngineState kind="failure" onRetry={retry} />} /* … */ />
+      {engine.status === "failed" ? <MapEngineState kind="failure" onRetry={retry} />
+        : engine.status === "loading" ? <MapLoadingState onRetry={retry} />
+        : <engine.engine.VWorldMapView apiKey={apiKey} mapStyle={configured ? undefined : KEYLESS}
+            loadingSkeleton={<MapLoadingState onRetry={retry} />}
+            fallback={<MapEngineState kind="failure" onRetry={retry} />} /* … */ />}
     </MapWebGLGuard>
     {!configured ? <MapEngineState kind={loading ? "key-loading" : "keyless"} overlay /> : null}
   </div>;
@@ -60,6 +70,7 @@ export function AppMap() {
 ```
 
 - `createMapEngineLoader`는 동시 호출을 한 번의 적재로 묶고, 실패하면 다음 재시도에서 다시 받는다. worker URL은 첫 지도 생성 전에 지정한다.
+- 재시도로 chunk 실패를 회복하려면 `useMapEngineModule(loader, attempt)`를 쓴다. `next/dynamic`·`React.lazy`는 거부된 적재를 캐시해 같은 컴포넌트를 다시 마운트해도 적재하지 않는다. 이들을 계속 쓰는 앱은 실패 시 새로고침을 안내한다.
 - `MapWebGLGuard`는 마운트마다 한 번 1×1 WebGL2 context를 만들고 해제를 확인한 뒤에만 자식을 렌더한다. 해제가 불확실하면 context를 더 만들지 않고 새로고침을 안내한다.
 - `MapEngineState`의 `overlay`는 지도 조작을 통과시키는 반투명 안내이며 버튼을 두지 않는다. 진행·안내는 `status`, 실패는 `alert`로 알린다.
 - `createMapCameraStore(initialZoom, focusZoom)`의 `store`를 `useStore(store, (s) => s.target)`로 구독해 엔진 `cameraTarget`에 넘긴다. 줌 추적(`trackZoom`)은 목표를 바꾸지 않아 마커가 다시 그려지지 않는다. 같은 대상을 다시 이동하려면 `focusKey`를 올린다.
