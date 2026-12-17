@@ -2,14 +2,33 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 name: common frontend
 on:
+  # PR은 프런트 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다(실행 안 함 = 통과 아님).
+  # 기본은 실행이며, 제외 경로도 아래 재포함 경로가 하나라도 바뀌면 실행한다. main push는 항상 실행한다.
+  # 재포함 근거: sync_frontend_policy.mjs가 docs/standards/frontend-libraries.md를 검사하고,
+  # UI ops 시험·생성기가 packages/py/.../ops/redaction.json과 tests/ops/*_vectors.json을 읽는다.
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/standards/**'
+      - '!*.md'
+      - '!packages/py/**'
+      - 'packages/py/kor-travel-common/src/kortravelcommon/ops/**'
+      - 'packages/py/kor-travel-common/tests/ops/**'
+      - '!tools/*.py'
+      - '!tests/*.py'
+      - '.*'
+      - '.github/**'
   push:
     branches: [main]
+  # 경로 필터는 diff의 처음 300개 파일만 평가한다. 그보다 큰 PR은 PR branch에서 수동 실행한다.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: common-frontend-${{ github.ref }}
-  cancel-in-progress: true
+  # PR은 같은 PR의 이전 실행을 취소한다. push는 commit별 group이라 대기 중 교체도 일어나지 않는다.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   frontend:
     runs-on: ubuntu-24.04

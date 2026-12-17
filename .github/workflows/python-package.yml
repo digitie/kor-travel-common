@@ -2,14 +2,39 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 name: python-package
 on:
+  # PR은 Python 패키지 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다(실행 안 함 = 통과 아님).
+  # 기본은 실행이며, 목록 밖의 새 경로는 실행 대상이다. main push는 항상 실행한다.
+  # 재포함 근거: tests/ops/test_ops_primitives.py가 packages/ui/src/ops-contract.schema.json을 읽는다.
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!*.md'
+      - '!packages/ui/**'
+      - 'packages/ui/src/ops-contract.schema.json'
+      - '!packages/tokens/**'
+      - '!packages/toast/**'
+      - '!tools/**'
+      - '!tests/**'
+      - '!vendor/**'
+      - '!package.json'
+      - '!package-lock.json'
+      - '!frontend-dependencies.json'
+      - '!frontend-artifacts.json'
+      - '!versions.json'
+      - '!consumers.pins.json'
+      - '.*'
+      - '.github/**'
   push:
     branches: [main]
+  # 경로 필터는 diff의 처음 300개 파일만 평가한다. 그보다 큰 PR은 PR branch에서 수동 실행한다.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: common-python-package-${{ github.ref }}
-  cancel-in-progress: true
+  # PR은 같은 PR의 이전 실행을 취소한다. push는 commit별 group이라 대기 중 교체도 일어나지 않는다.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   recovery:
     runs-on: ubuntu-24.04
@@ -25,7 +50,7 @@ jobs:
       - run: python -m pip install uv==0.11.21
       - working-directory: packages/py/kor-travel-common
         run: |
-          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --python ${{ matrix.python }}
+          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra yaml --extra pg --python ${{ matrix.python }}
           uv run --no-sync ruff check .
           uv run --no-sync pytest -q
           uv build
@@ -50,6 +75,7 @@ jobs:
           /tmp/common-core/bin/pip install dist/*.whl
           /tmp/common-core/bin/python -c 'import sys, kortravelcommon; from kortravelcommon.deadline import call_with_deadline; import kortravelcommon.process_role, kortravelcommon.heartbeat; assert "dagster" not in sys.modules and "grpc" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon.ops import redaction, signature, ticket, cursor, actions; assert redaction.redact_text("https://h.test/?token=a") == "https://h.test/?token=[REDACTED]" and "fastapi" not in sys.modules and "pydantic" not in sys.modules'
+          /tmp/common-core/bin/python -c 'import sys; from kortravelcommon import secure_state_file, cron_period, hash_chain, pii_masking; assert cron_period.cron_period("@hourly").min_gap_seconds == 3600 and pii_masking.mask_ip("203.0.113.7") == "203.0.113.0" and not {"yaml", "sqlalchemy", "dagster", "fastapi", "pydantic"} & set(sys.modules)'
   ops-postgres:
     # 운영 콘솔 원장·WS·브리지 통합 시험(T-320). skip을 통과로 세지 않도록 DSN 필수.
     runs-on: ubuntu-24.04
@@ -77,7 +103,7 @@ jobs:
           KT_OPS_MEASURE_IO_TIMING: '1'
           KT_OPS_MEASURE_OUT: ${{ runner.temp }}/ops-measure.json
         run: |
-          uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --python 3.13
+          uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --extra pg --python 3.13
           uv run --no-sync pytest -q -s -m pg tests/ops
           cat "$KT_OPS_MEASURE_OUT" >> "$GITHUB_STEP_SUMMARY"
   db-backup-postgres:

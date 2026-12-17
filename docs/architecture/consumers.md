@@ -44,6 +44,13 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 |---|---|---|
 | PinVi | `telegram_system_notification_outbox`와 drain worker를 `ops.outbox`로 교체. 운영 경보와 같은 봇이면 `share_alert_budget=True` | [outbox 설계 §6](ops-outbox.md#6-채택pinvi) |
 
+### 작은 Python 프리미티브 — 2026-12-17(Unreleased)
+
+`yaml_strict`·`secure_state_file`·`cron_period`(Manager 원천), `pg_partitions`·`pg_guc`(Weather 원천),
+`hash_chain`·`pii_masking`(PinVi 원천)을 승격했다. 소비자 변경은 아직 없다. Manager는 backend가 common에
+의존하지 않으므로 `services/_common/` SHA 고정 사본으로, Weather·PinVi는 패키지 의존으로 옮긴다.
+앱별 할 일과 주의는 [이관 기준](../evidence/ops-followup/py-primitives.md)이 정본이다.
+
 ### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
 
 | 소비자 | 대상 | 근거 |
