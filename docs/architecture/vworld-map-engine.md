@@ -120,7 +120,7 @@ common은 소비 저장소를 수정하지 않는다. 각 앱의 이관 PR에서
 이관 때 확인할 점은 다음과 같다.
 
 - **키 전달을 먼저 실행 시 env로 옮긴다.** 2026-12-17 기준 Concierge만 실행 시 키를 쓴다. 다음 앱은 아직 `NEXT_PUBLIC_VWORLD_API_KEY`를 build 때 읽으므로 키 내장 검사를 켜면 실패한다. 각 앱은 키를 서버 env에서 읽어 `VWorldKeyProvider`로 내리는 변경을 먼저 하고, 그 뒤 CI에 검사를 추가한다.
-  - Map admin: `admin-features-client.tsx`·`feature-create-client.tsx`·`dedup-review-client.tsx`·`enrichment-review-client.tsx`의 `process.env.NEXT_PUBLIC_VWORLD_API_KEY`
+  - Map admin: `admin-features-client.tsx`·`feature-create-client.tsx`·`dedup-review-client.tsx`·`enrichment-review-client.tsx`·`curated-feature-map-client.tsx`·`features-client.tsx`·`components/feature-detail-view.tsx`의 `process.env.NEXT_PUBLIC_VWORLD_API_KEY`. 공개(비인증) 지도 화면은 "인증 경계 안의 레이아웃에만" 규칙과 충돌하므로, 도메인 제한 공개 키를 따로 두거나 키 없는 배경을 쓰는 정책을 먼저 정한다
   - Weather admin: `weather-map.tsx`의 `apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY}`
   - Transport admin: `transport-map.tsx`의 `VWORLD_KEY`와 `Dockerfile`의 build ARG
   - PinVi web: `apps/web/Dockerfile`의 build ARG·ENV

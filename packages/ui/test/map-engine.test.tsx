@@ -38,6 +38,11 @@ describe("엔진 적재", () => {
     expect(loadEngine).toHaveBeenCalledTimes(2);
   });
 
+  it("maplibre 적재의 동기 throw도 거부로 다룬다", async () => {
+    const loader = createMapEngineLoader({ loadEngine: async () => 1, loadMapLibre: () => { throw new Error("worker"); } });
+    await expect(loader.load()).rejects.toThrow("worker");
+  });
+
   it("workerUrl이 null이면 maplibre를 적재하지 않는다", async () => {
     const loadMapLibre = vi.fn();
     await createMapEngineLoader({ loadEngine: async () => 1, loadMapLibre, workerUrl: null }).load();

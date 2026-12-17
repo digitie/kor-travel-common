@@ -54,7 +54,7 @@ export function createMapEngineLoader<T>({
     const attempt: Promise<T> = Promise.all([
       // 동기 throw도 거부된 적재로 다룬다.
       Promise.resolve().then(loadEngine),
-      loadMapLibre && workerUrl !== null ? loadMapLibre() : null,
+      loadMapLibre && workerUrl !== null ? Promise.resolve().then(loadMapLibre) : null,
     ]).then(([engine, maplibre]) => {
       if (maplibre && workerUrl !== null) maplibre.setWorkerUrl(workerUrl);
       return engine;
@@ -81,6 +81,8 @@ export type MapEngineModuleState<T> =
  * 렌더 중에 엔진 모듈을 받는다. `attempt`(예: `useMapRetry().attempt`)가 바뀌면 `loader.load()`를 다시 호출하므로
  * 실패한 chunk도 재시도로 회복된다. `next/dynamic`·`React.lazy`는 거부된 적재를 캐시해 같은 컴포넌트로는
  * 다시 받지 않으므로 재시도가 필요한 지도는 이 훅을 쓴다.
+ * `loader`는 모듈 범위에서 한 번만 만든다. 렌더 중에 `createMapEngineLoader`를 호출하면 매 렌더마다 새 loader가
+ * 되어 적재를 무한히 다시 시작한다.
  */
 export function useMapEngineModule<T>(loader: MapEngineLoader<T>, attempt = 0): MapEngineModuleState<T> {
   const [result, setResult] = useState<{ attempt: number; loader: MapEngineLoader<T>; state: MapEngineModuleState<T> } | null>(null);
