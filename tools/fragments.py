@@ -623,8 +623,8 @@ def cmd_policy(root: Path, config: Config, base: str) -> list[str]:
     standalone = {c.path for c in config.companions if c.rule == "standalone"}
     if status and set(status) <= standalone:
         return problems
-    for path in status:
-        if path in standalone:
+    for path, code in status.items():
+        if path in standalone and code != "A":  # 처음 만드는 PR은 다른 변경과 함께 둘 수 있다
             problems.append(f"{path}: 단독 PR에서만 고친다 — 다른 변경과 분리한다")
     for path, target in documents.items():
         if path not in status or status[path] == "D":
@@ -707,7 +707,8 @@ def main(argv: list[str] | None = None) -> int:
             collect(root, config)
             return 0
         if args.command == "print":
-            sys.stdout.write(cmd_print(root, config, args.target))
+            sys.stdout.flush()
+            sys.stdout.buffer.write(cmd_print(root, config, args.target).encode("utf-8"))
             return 0
         if args.command == "policy":
             problems = cmd_policy(root, config, args.base or config.base)

@@ -118,6 +118,7 @@
 | PV-120 | `packages/ui/src/admin-section-card.tsx` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/section-card.tsx` | GPL-3.0-or-later | 제목 단계와 좁은 카드의 동작 배치를 지원한다(2026-12-16) | [회귀 시험](packages/ui/test/admin-section-card.test.tsx) |
 | PV-121 | `packages/ui/src/dialog-focus-return.ts` | kor-travel-concierge | `c016447d7e017e3974e571b9d19eb7a8b7bd25d9` | `frontend/src/lib/dialog-focus-return.ts` | GPL-3.0-or-later | 초기 초점과 호출 요소가 사라질 때의 복귀 위치를 분리했다(2026-12-16) | [회귀 시험](packages/ui/test/dialog-focus-return.test.tsx) |
 | PV-122 | `packages/ui/src/map-presentation.tsx`, `packages/ui/map-presentation.css` | kor-travel-map | `db8d46616f68b1ab316173057ad1555f0006d8ed` | `packages/kor-travel-map-admin/frontend/src/components/vworld-map-view.tsx` | GPL-3.0-or-later | 타일 안내, 묶음 버튼 및 겹친 장소 선택을 공통화했다(2026-12-16) | [회귀 시험](packages/ui/test/map-presentation.test.tsx) |
+| PV-123 | `tools/fragments.py` | kor-travel-map | `b4489a1d7f75d4784286048c20edd6677270133b` | `scripts/assemble_fragments.py` | GPL-3.0-or-later | 같은 커밋 `check_fragment_policy.py`, PinVi `d64c3fe1` 불릿 절 삽입, Transport `2a85eb67` 접기 내용 대조를 합쳐 TOML 설정으로 고르는 단일 도구로 재작성(2026-12-17) | [저장소 공용 도구](docs/runbooks/repo-tooling.md) |
 
 ### 2026-09-07 출처 대조 정정
 
