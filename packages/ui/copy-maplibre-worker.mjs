@@ -36,7 +36,11 @@ export function copyMaplibreWorker({ cwd = process.cwd(), dest = path.join("publ
   if (missing.length) throw new Error(`maplibre-gl dist에 worker 파일이 없습니다: ${missing.join(", ")}`);
   const target = path.resolve(cwd, dest);
   mkdirSync(target, { recursive: true });
-  for (const file of WORKER_FILES) copyFileSync(path.join(dist, file), path.join(target, file));
+  for (const file of WORKER_FILES) {
+    copyFileSync(path.join(dist, file), path.join(target, file));
+    // source map이 함께 배포되면 같이 옮겨 브라우저 개발 도구의 404를 막는다.
+    if (existsSync(path.join(dist, `${file}.map`))) copyFileSync(path.join(dist, `${file}.map`), path.join(target, `${file}.map`));
+  }
   return target;
 }
 

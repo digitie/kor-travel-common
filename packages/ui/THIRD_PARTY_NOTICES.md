@@ -8,6 +8,8 @@ VirtualTable의 Map 원천 커밋과 경로는 소스 Derived-From 및 PROVENANC
 
 `map-presentation.tsx`는 [Geo의 타일 오류 처리](https://github.com/digitie/kor-travel-geo/blob/b2d3adbf9a1ea64d66388bf097452943aabe07a2/kor-travel-geo-ui/components/vworld/CoordinateMap.tsx)를 지도 엔진과 분리했다(2026-12-16). Copyright (C) 2026 Youn-sok Choi (digitie). 이 파일은 `GPL-3.0-or-later AND GPL-3.0-only` 조건을 따른다. 전문은 [LICENSE](LICENSE)에 있다.
 
+`map-engine.tsx`의 `isMapUsable`은 [Geo의 지도 상태 확인](https://github.com/digitie/kor-travel-geo/blob/fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4/kor-travel-geo-ui/components/vworld/map-utils.ts)을 옮겼다(2026-12-17). Copyright (C) 2026 Youn-sok Choi (digitie). 이 파일은 `GPL-3.0-or-later AND GPL-3.0-only` 조건을 따른다. 전문은 [LICENSE](LICENSE)에 있다.
+
 `error-recovery`는 [kor-travel-geo의 런타임 오류 분류](https://github.com/digitie/kor-travel-geo/blob/bd558ad35dc35cad87ed1a0698711fdcc19e3a98/kor-travel-geo-ui/lib/error-recovery.ts)를 바탕으로 2026-12-14에 앱별 재시도 정책과 페이지 이탈·복귀 처리를 통합했다. Copyright (C) 2026 Youn-sok Choi (digitie). 이 모듈은 원천의 `GPL-3.0-only` 조건을 유지한다. 전문은 동봉한 [LICENSE](LICENSE)에 있다.
 
 ## 공용 폼·페이지 이동·검색·차트

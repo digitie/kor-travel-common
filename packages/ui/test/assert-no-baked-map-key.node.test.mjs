@@ -61,6 +61,12 @@ test("사용 오류는 2다", () => {
     assert.equal(run(["--env", "MAP_KEY", join(root, "a.js")], { MAP_KEY: KEY }, quiet().log), 2, "파일 경로");
     assert.equal(run(["--env", "MAP_KEY", empty], { MAP_KEY: KEY }, quiet().log), 2, "빈 디렉터리");
     assert.equal(run(["--bogus", root], { MAP_KEY: KEY }, quiet().log), 2, "모르는 인자");
+    assert.equal(run(["--env", "MAP_KEY", root], { MAP_KEY: "your_vworld_key_here" }, quiet().log), 2, "자리표시자");
+    assert.equal(run(["--env", "MAP_KEY", root], { MAP_KEY: "has space but long enough" }, quiet().log), 2, "형식 오류");
+    const leaked = quiet();
+    assert.equal(run(["--env", KEY.toLowerCase(), root], { MAP_KEY: KEY }, leaked.log), 2, "이름 대신 값");
+    assert.equal(run(["--env", "MAP_KEY", KEY], { MAP_KEY: KEY }, leaked.log), 2, "경로 대신 값");
+    assert.doesNotMatch(leaked.lines.join(" "), new RegExp(KEY, "i"));
   } finally {
     rmSync(root, { recursive: true, force: true });
     rmSync(empty, { recursive: true, force: true });

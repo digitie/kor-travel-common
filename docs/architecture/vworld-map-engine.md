@@ -88,12 +88,21 @@ export function AppMap() {
 }
 ```
 
-CI의 build 단계 뒤에 검사용 키(16자 이상, 실제 키 아님)를 build env와 검사 env에 같은 값으로 주고 다음을 실행한다.
+CI의 build 단계 뒤에 검사용 키를 build env와 검사 env에 같은 값으로 주고 다음을 실행한다. 값은 실제 키가 아니어야 하지만 앱이 유효한 키로 받아들이는 형식(16자 이상, 영숫자·`-`·`_`, 자리표시자 아님)이어야 한다. 앱이 키 없음으로 판정하는 값을 주면 번들에 빈 문자열만 들어가 검사가 의미 없이 통과하므로, 검사기는 이런 값을 사용 오류(2)로 거부한다. `--env`에는 변수 이름만 받고 값이나 경로를 출력하지 않는다.
 `.next`에 그 값이 있으면 1로 실패하며 파일 경로만 출력한다. 심볼릭 링크는 따라가지 않는다.
 
 ```bash
 KTC_VWORLD_BROWSER_KEY=<검사용 값> node node_modules/@kor-travel/ui/assert-no-baked-map-key.mjs --env KTC_VWORLD_BROWSER_KEY .next
 ```
+
+## 엔진 결함 우회와 제거 조건
+
+다음 두 보조는 지도 엔진의 결함을 앱 쪽에서 피하는 임시 장치다. 엔진(maplibre-vworld-react의 `vworld-map-web`, 또는 MapLibre)이 고치면 지운다. 상류 이슈는 아직 등록하지 않았으며 엔진 저장소에 등록하는 것이 후속 작업이다.
+
+| 보조 | 우회하는 결함 | 제거 조건 |
+|---|---|---|
+| `probeWebGL2`·`MapWebGLGuard` | MapLibre 6이 WebGL2 초기화에 실패해도 throw하지 않고 미완성 지도를 돌려줘 load·`fallback`이 모두 오지 않는다 | 엔진이 WebGL 초기화 실패를 `fallback`으로 확정 보고하는 판을 고정 산출물로 채택한 뒤 |
+| `isMapUsable` | `remove()` 뒤 `getLayer`·`getSource`가 throw하므로 비공개 `_removed`·`style`로 판정한다 | 엔진이 공개 수명 상태(예: 제거 여부)를 제공하거나 MapLibre 주 버전 갱신 때 다시 확인 |
 
 ## 소비 앱 이관 메모
 
@@ -104,11 +113,18 @@ common은 소비 저장소를 수정하지 않는다. 각 앱의 이관 PR에서
 | Concierge | `frontend/src/components/VWorldKeyProvider.tsx`, `src/lib/vworld-browser-key.ts`(env 이름만 남김), `src/lib/map-camera.ts`, `scripts/assert-no-baked-map-key.mjs`, `scripts/copy-maplibre-worker.mjs`, `VWorldMap.tsx`의 `loadVWorldMapWeb`·`MapWebGLGuard`·`MapLoadingSkeleton`·`MapFallback`·`MapRetryButton`·`KEYLESS_MAP_STYLE` | 장소 마커·팝업, 서버 레이아웃의 키 주입 |
 | Map admin | `src/lib/vworld-style.ts`의 `isVWorldApiKeyConfigured`·키 없는 배경, `scripts/copy-maplibre-worker.mjs`, `vworld-map-view.tsx`의 모듈 범위 `setWorkerUrl` | Feature 레이어·묶음·길게 누르기 |
 | Weather admin | `lib/vworld-style.ts`의 키 판정, `vworld-map-view.tsx`의 `NEUTRAL_TILE`·키 없는 `transformRequest`, `scripts/copy-maplibre-worker.mjs`, `weather-map.tsx`의 탭 전환 `requestAnimationFrame(() => map.resize())` | 날씨 마커·타일 복구 판정 |
-| Transport admin | `scripts/copy-maplibre-worker.mjs` | 교통·유가 지도 전체 |
+| Transport admin | `scripts/copy-maplibre-worker.mjs`, `transport-map.tsx`의 모듈 범위 `setWorkerUrl`·`vworldApiKey()` 키 판정 | 교통·유가 지도·묶음 레이어 |
 | Geo UI | `components/vworld/map-utils.ts`의 `isMapUsable`, `CoordinateMap`의 "키 확인 중·미설정" 안내(`MapEngineState` `key-loading`·`keyless`) | `/api/runtime-config` 조회와 탭 범위 키 재정의(`lib/vworld-key.tsx`). 조회 결과를 `VWorldKeyProvider`의 `value`·`loading`으로 넘긴다 |
 | PinVi web | `apps/web/components/trips/TripMapView.tsx`의 `syncMapSize` | 여행 지도와 모바일 래퍼(`apps/mobile`은 RN 엔진이라 대상 밖) |
 
 이관 때 확인할 점은 다음과 같다.
+
+- **키 전달을 먼저 실행 시 env로 옮긴다.** 2026-12-17 기준 Concierge만 실행 시 키를 쓴다. 다음 앱은 아직 `NEXT_PUBLIC_VWORLD_API_KEY`를 build 때 읽으므로 키 내장 검사를 켜면 실패한다. 각 앱은 키를 서버 env에서 읽어 `VWorldKeyProvider`로 내리는 변경을 먼저 하고, 그 뒤 CI에 검사를 추가한다.
+  - Map admin: `admin-features-client.tsx`·`feature-create-client.tsx`·`dedup-review-client.tsx`·`enrichment-review-client.tsx`의 `process.env.NEXT_PUBLIC_VWORLD_API_KEY`
+  - Weather admin: `weather-map.tsx`의 `apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY}`
+  - Transport admin: `transport-map.tsx`의 `VWORLD_KEY`와 `Dockerfile`의 build ARG
+  - PinVi web: `apps/web/Dockerfile`의 build ARG·ENV
+  - Geo UI: `lib/runtime-config.ts`의 `NEXT_PUBLIC_VWORLD_API_KEY` 대체값(실행 설정 조회 자체는 이미 실행 시점이다)
 
 - `isVWorldApiKeyConfigured`는 Map의 기존 판정(빈 값·`CHANGE_ME`)보다 엄격하다. 영숫자·`-`·`_` 외 문자와 자리표시자를 모두 키 없음으로 본다.
 - 상태 판 문구와 `data-slot`이 앱 e2e 선택자와 다르면 선택자를 바꾸거나 `message`로 기존 문구를 넘긴다.

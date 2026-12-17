@@ -17,6 +17,11 @@ import { parseArgs } from "node:util";
 
 /** 흔한 짧은 문자열과 우연히 겹쳐 오탐하지 않도록 검사 값은 길어야 한다. */
 export const MIN_KEY_LENGTH = 16;
+const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
+// `@kor-travel/ui/vworld-key`의 parseVWorldBrowserKey와 같은 규칙이다. 앱이 키 없음으로 판정하는 값(자리표시자·
+// 형식 오류)을 주면 앱은 빈 문자열을 번들에 넣으므로 검사가 아무것도 찾지 못하고 통과해 버린다.
+const KEY_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+const PLACEHOLDER_PATTERN = /^(?:your_[a-z0-9_]*_here|change[-_]?me|replace[-_]?me|placeholder)$/i;
 
 /**
  * 디렉터리 아래 일반 파일에서 needle 바이트열을 찾는다. 심볼릭 링크는 따라가지 않는다(순환·범위 밖 방지).
@@ -62,9 +67,14 @@ export function run(argv, env, log = (message) => console.error(`[assert-no-bake
   }
   const needles = [];
   for (const name of names) {
+    // 이름 자리에 값을 잘못 넣어도 출력에 남기지 않는다.
+    if (!ENV_NAME.test(name)) {
+      log("--env에는 환경 변수 이름(대문자·숫자·'_')만 지정하세요.");
+      return 2;
+    }
     const value = (env[name] ?? "").trim();
-    if (value.length < MIN_KEY_LENGTH) {
-      log(`${name}에 검사할 값(${MIN_KEY_LENGTH}자 이상)을 두세요.`);
+    if (value.length < MIN_KEY_LENGTH || !KEY_PATTERN.test(value) || PLACEHOLDER_PATTERN.test(value)) {
+      log(`${name}에 앱이 유효한 키로 받아들이는 형식의 검사 값(${MIN_KEY_LENGTH}자 이상, 영숫자·'-'·'_', 자리표시자 아님)을 두세요.`);
       return 2;
     }
     needles.push(value);
@@ -75,10 +85,19 @@ export function run(argv, env, log = (message) => console.error(`[assert-no-bake
   }
   const missing = roots.filter((root) => !lstatSync(root, { throwIfNoEntry: false })?.isDirectory());
   if (missing.length) {
-    log(`디렉터리가 아닙니다: ${missing.join(", ")}`);
+    // 경로 자리에 값을 잘못 넣었을 수 있어 개수만 알린다.
+    log(`디렉터리가 아닌 경로가 ${missing.length}개 있습니다.`);
     return 2;
   }
-  const { scanned, hits } = findBakedValues(roots, needles);
+  let result;
+  try {
+    result = findBakedValues(roots, needles);
+  } catch (error) {
+    // 읽기 실패는 "박힘"이 아니라 검사 불가다.
+    log(`산출물을 읽지 못했습니다: ${error instanceof Error && "code" in error ? String(error.code) : "unknown"}`);
+    return 2;
+  }
+  const { scanned, hits } = result;
   if (hits.length) {
     log(`지도 키가 build 산출물 ${hits.length}개 파일에 박혔습니다(파일 ${scanned}개 검사):\n${hits.map((hit) => `  ${hit}`).join("\n")}`);
     return 1;
