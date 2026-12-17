@@ -86,7 +86,6 @@ def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:
     return walk(payload)
 
 
-
 @dataclass(frozen=True, slots=True)
 class AuthEventRecord:
     """로그인·로그아웃 감사 기록을 UI `AuthEventRow` 형태로 정규화한 값.

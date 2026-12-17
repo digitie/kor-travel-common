@@ -20,7 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
-| 2026-12-17 | 코드 FULL | [공용 설정·메뉴·역할](adversarial/2026-12-17-t223.md) → [재검토](adversarial/2026-12-17-t223-post-fix.md), 0528d9e → post-fix | A 소비자 계약·프런트 / B 백엔드·릴리스·정본 | 최초 A·B BLOCK → 수정 후 재검토 |
+| 2026-12-17 | 코드 FULL | [공용 설정·메뉴·역할](adversarial/2026-12-17-t223.md) → [재검토](adversarial/2026-12-17-t223-post-fix.md), 0528d9e → 0353cf4 → b5386b3 → 4040e2c | A 소비자 계약·프런트 / B 백엔드·릴리스·정본 | 최초 A·B BLOCK → 수정 후 A·B PASS |
 | 2026-12-14 | 코드 FULL | [개별 호출의 오류 표시](adversarial/2026-12-14-ops-call-first-error.md), 7a2a3ab2 | A 계약 / B 렌더링 | GO |
 | 2026-12-14 | 문서 FULL | [공유 토큰 갱신 안내](adversarial/2026-12-14-shared-vendor.md) → [공유 토큰 절차 재검토](adversarial/2026-12-14-shared-vendor-post-fix.md), 6227e4d4 → 57681fb1 | A 원장 / B 재현성 | P2 수정 후 GO |
 | 2026-12-14 | 코드 FULL | [복사 설치 핀](adversarial/2026-12-14-local-pins.md), 1e89a18 | A 경로·정합성 / B 설치·회귀 | 수정 후 GO |

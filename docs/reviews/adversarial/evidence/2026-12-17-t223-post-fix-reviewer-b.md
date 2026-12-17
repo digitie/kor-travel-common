@@ -15,3 +15,11 @@ B-P1-01 FIXED(ADR-024, ADR-015 상태·색인, AC-12, T-312 관계). B-P1-02 FIX
 ## finding 없음
 
 core 전용 import, 미발행 함수의 동작 변화(빈 문자열 토큰 가림·tuple→list·키 문자열화), Python 3.11, 버전·lock 무변경, 정본 관계(ADR-024↔AC↔§4.9), task 원장 수, 리뷰 아카이브, SPDX.
+
+## 마무리 확인 1(`0353cf4..b5386b3`, 관찰 `b5386b3`)
+
+Verdict **BLOCK**. B-P2-07 FIXED as stated, B-P3-02 FIXED(단독 `X`는 남음). 새 **B-P1-04**: `walk`가 명시 키만 먼저 보고 dict·list·tuple 값은 바로 순회해 정본 비밀 키(`credentials`·`api_tokens`·`secret`·`session`) 아래 값을 통째로 가리지 않는다. `ops.redaction.redact_value`와 결과가 다르다. 권고: 순회 전에 `is_sensitive_key`를 함께 보고 대조 시험 추가. `_normalize` 중복은 선택 정리.
+
+## 마무리 확인 2(`b5386b3..4040e2c`, 관찰 `4040e2c705ebb2c23481625c37a94d8264e9d408`)
+
+Verdict **PASS**. 16 passed(단독 실행; 전체 tests는 dagster 미설치로 미실행, ruff 미설치로 lint 미실행). B-P1-04 FIXED — 8개 입력에서 `redact_secrets`와 `redact_value` 결과 일치, 시험 고정. B-P2-07 유지, B-P3-02 FIXED(`X`·`x`·`X-KTG`·`x-ktg` 거부, `XK`·`Xavier`는 정상 AppId). 중복 정규화 제거. P3 nit: `AuthEventRecord` 앞 공백 세 줄(ruff 기본 규칙 밖). 누적: B 영역 P0·P1·P2 미해결 없음.
