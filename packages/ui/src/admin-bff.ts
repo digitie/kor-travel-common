@@ -206,6 +206,8 @@ export function bffLocation(value: string | null | undefined, internalOrigin: st
   try {
     const resolved = new URL(raw, internalOrigin);
     if (resolved.origin !== internalOrigin) return null;
+    // `//host/...`는 브라우저가 프로토콜 상대 주소로 읽어 다른 origin으로 간다.
+    if (!resolved.pathname.startsWith("/") || resolved.pathname.startsWith("//")) return null;
     return `${resolved.pathname}${resolved.search}`;
   } catch {
     return null;
@@ -269,6 +271,8 @@ export function createBffHandler(options: BffHandlerOptions) {
       );
       const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
       const location = bffLocation(upstream.headers.get("location"), target.origin);
+      // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.
+      responseHeaders.delete("location");
       if (location) responseHeaders.set("location", location);
       if (upstream.status === 304) {
         // 조건부 요청의 정상 응답이다. 본문 없이 ETag·캐시 헤더만 전달한다.

@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BffTargetError,
+  bffLocation,
   buildBffRequestInit,
   buildBffTarget,
   createBffHandler,
@@ -141,6 +142,13 @@ describe("BFF handler", () => {
     const created = await handler(reply(201, "http://api.internal:8000/v1/jobs/7?x=1"))(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
     expect(created.status).toBe(201);
     expect(created.headers.get("location")).toBe("/v1/jobs/7?x=1");
+    const internal = "http://api.internal:8000";
+    expect(bffLocation("http://api.internal:8000//evil.example/x", internal)).toBeNull();
+    expect(bffLocation(String.raw`/\evil.example`, internal)).toBeNull();
+    expect(bffLocation("//evil.example/x", internal)).toBeNull();
+    expect(bffLocation("/v1/a?b=1", internal)).toBe("/v1/a?b=1");
+    const leaky = await handler(reply(201, "https://elsewhere.example/x"), { responseHeaders: ["content-type", "location"] })(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
+    expect(leaky.headers.get("location")).toBeNull();
     const foreign = await handler(reply(201, "https://elsewhere.example/x"))(new Request("http://ui/", { method: "POST" }), ["v1", "jobs"]);
     expect(foreign.headers.get("location")).toBeNull();
     const redirect = await handler(reply(303, "/v1/jobs/7"), { allowRedirects: true })(new Request("http://ui/"), ["v1", "jobs"]);
