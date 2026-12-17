@@ -1,3 +1,19 @@
+## Unreleased
+
+### py
+
+- 운영 콘솔 화면 동등성(Map·PinVi 옛 운영 화면 대비, [공백 대조표와 이관 할 일](docs/architecture/ops-console-parity.md)): 동작 매개변수 명세(`OpsActionParam`, 서버 검사 `ops.action_params`)·동작 대상 재정의, 표준 동작 추가(`sensor.reset`·`schedule.set_cron`·`schedule.clear_cron`·`request.create`·`request.cancel`·`request.dispatch`·`dataset.policy_update`)와 앱 확장 동작(`x.<app>.<name>`, `build_action_router(extra_tiers=)`), `request.create`·`dataset.refresh` dry-run을 router가 실제로 받도록 고쳤다(지금까지 늘 `DRY_RUN_UNSUPPORTED`).
+- 대상별 감사 이력 `GET {ops}/actions?target_kind=&target_id=`(`history_cursor`)과 결과 미상 운영자 확정 `POST {ops}/actions/{id}/resolve`를 더했다. **`ops_action`에 열·색인·제약이 늘어 앱은 배포 전 `store_patch_sql(cfg)` migration을 실행해야 한다.**
+- `DagsterActions`가 `schedule.reset`·`sensor.reset`·`location.reload`·`job.launch`(앱이 허용한 job만, 동작 키 tag로 중복 방지)를 실행한다. 실행기는 `ops.context.action_id_var`로 동작 키를 받는다.
+- 계약 모델: 작업 단위 `OpsWorkItem*`, 데이터셋 상세·정책 문서 `OpsDatasetDetail`·`OpsPolicyDocument`, 앱 상태 패널 `OpsStatusPanel*`, 감사 이력 `OpsActionHistory`, 스케줄 cron override 필드, 카탈로그 등록부 비교·Dagster 버전, 의존성 표시 이름·지연, 컨테이너 이미지·서비스. 모두 additive.
+- 공용 읽기 router `build_ops_read_router(OpsReaders(...))` — 설계 §4.1 읽기 경로의 envelope·cursor 오류·권한을 맞추고 조회 몸체는 앱 reader가 쥔다.
+
+### ui
+
+- 확인 대화가 서버 매개변수 명세대로 입력 칸을 그리고(`OpsParamsFields`, 조건부 표시·연쇄 선택지·cron·목록), 서버 `target`이 행 대상보다 우선한다. 결과 확정 뒤 내용(`renderOutcome`)을 붙일 수 있다.
+- 동작 상태 저장소를 `sessionStorage`에 지속할 수 있다(`createOpsActionStateStore({ storage, namespace })`) — 결과 미상 요청이 새로고침 뒤에도 같은 키·본문으로만 다시 간다.
+- 새 화면 부품: `ActionHistory`(감사 이력·운영자 확정), `WorkItemList`·`WorkItemDetail`, `DatasetDetail`·`PolicyEditor`(revision 충돌 시 초안 유지·rebase), `OpsStatusPanels`. `ScheduleBoard`(cron override·tick 오류·행 선택), `DatasetFreshness`(차원 열·다음 실행·이슈·검색·상태 필터·요약·행 선택), `DagsterCatalog`(등록부 비교·Dagster 버전), `DependencyHealthList`(이름·지연), `ResourceBoard`(컨테이너 이미지·서비스)를 넓혔다. 상태 레지스트리에 `work_item`·`panel` domain.
+
 ## 프런트엔드 1.4.0 후보
 
 - 공용 운영시간 편집기를 추가했다. 요일별 영업과 휴무, 24시간, 휴게 시간, 익일 마감, 일부만 확인한 일정을 PC와 모바일에서 편집한다.

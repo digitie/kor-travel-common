@@ -11,7 +11,7 @@ export type OpsStatusEntry = { readonly label: string; readonly tone: OpsTone };
 
 export type OpsStatusDomain =
   | "run" | "step" | "call" | "schedule" | "sensor" | "freshness" | "flag" | "source"
-  | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location";
+  | "action_result" | "alert" | "delivery" | "log_level" | "live" | "tick" | "location" | "work_item" | "panel";
 
 /** 실시간 연결 상태(§5.9). */
 export type OpsLiveState = "idle" | "connecting" | "live" | "reconnecting" | "polling" | "unauthorized" | "offline";
@@ -101,6 +101,22 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     LOADING: e("불러오는 중", "info"),
     LOADED: e("정상", "success"),
     LOAD_ERROR: e("로드 오류", "destructive"),
+  },
+  // 앱 작업 단위(`OpsWorkItem.status`, parity §3.2). 처음 보는 값은 원문 + neutral(앱 덮어쓰기로 더한다).
+  work_item: {
+    queued: e("대기 중", "info"),
+    running: e("진행 중", "info"),
+    canceling: e("취소 중", "warning"),
+    done: e("완료", "success"),
+    failed: e("실패", "destructive"),
+    cancelled: e("취소 완료", "neutral"),
+  },
+  // 앱 상태 패널(`OpsStatusPanel.state`, parity §3.4).
+  panel: {
+    ok: e("정상", "success"),
+    warning: e("주의", "warning"),
+    error: e("오류", "destructive"),
+    unknown: e("확인 불가", "warning"),
   },
   // 설계 표는 tone만 정한다. 원문 렌더 금지(UX-G5.2)에 맞춰 한글 라벨을 둔다.
   log_level: {
@@ -261,6 +277,20 @@ export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   REASON_REQUIRED: "사유를 5자 이상 입력해야 합니다.",
   CONFIRM_TEXT_MISMATCH: "확인 문구가 일치하지 않습니다.",
   ACTION_BLOCKED: "지금 상태에서는 실행할 수 없습니다.",
+  // parity §3.1(2026-12-17)
+  BAD_PARAMS: "입력 형식이 올바르지 않습니다.",
+  PARAM_REQUIRED: "필수 입력이 비어 있습니다.",
+  PARAM_OUT_OF_RANGE: "입력 값이 허용 범위를 벗어났습니다.",
+  PARAM_INVALID_OPTION: "허용되지 않는 선택입니다.",
+  PARAM_INVALID_CRON: "cron 형식이 올바르지 않습니다.",
+  REVISION_CONFLICT: "그 사이 다른 변경이 저장됐습니다. 최신 값을 확인한 뒤 다시 저장하세요.",
+  REVISION_EXHAUSTED: "정책 revision이 소진되어 더 저장할 수 없습니다.",
+  NOT_EDITABLE: "편집할 수 없는 항목입니다.",
+  ACTION_NOT_UNKNOWN: "결과가 이미 확정된 동작입니다.",
+  OPERATOR_CONFIRMED_NOT_APPLIED: "운영자가 반영되지 않았음을 확인했습니다.",
+  DAGSTER_UNAVAILABLE: "Dagster에 연결하지 못했습니다.",
+  DAGSTER_REJECTED: "Dagster가 요청을 거절했습니다.",
+  NOT_FOUND: "대상을 찾지 못했습니다.",
 };
 
 /** 이유 코드 문구. 표에 없으면 일반 문구 + 코드(원문만 단독 렌더하지 않는다). */

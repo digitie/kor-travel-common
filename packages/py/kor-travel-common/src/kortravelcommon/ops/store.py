@@ -58,8 +58,12 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   attempt             smallint    NOT NULL DEFAULT 1 CHECK (attempt >= 1),
   attempt_token       uuid        NULL,
   recovered_request_id text       NULL,
-  resolved_by         text        NULL CHECK (resolved_by IN ('requery')),
+  resolved_by         text        NULL
+                      CONSTRAINT ops_action_resolved_by_check
+                      CHECK (resolved_by IN ('requery', 'operator')),
   resolved_request_id text        NULL,
+  resolution_actor    text        NULL,
+  resolution_reason   text        NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ops_action_actor_key UNIQUE (actor, action_id),
@@ -67,9 +71,12 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   CONSTRAINT ops_action_in_progress_shape CHECK (
     state <> 'in_progress'
     OR (result IS NULL AND lease_until IS NOT NULL AND attempt_token IS NOT NULL)),
-  CONSTRAINT ops_action_http_status CHECK (http_status IS NULL OR http_status BETWEEN 200 AND 599)
+  CONSTRAINT ops_action_http_status CHECK (http_status IS NULL OR http_status BETWEEN 200 AND 599),
+  CONSTRAINT ops_action_operator_resolution CHECK (
+    (resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL))
 )""",
         f"CREATE INDEX ops_action_created_idx ON {s}.ops_action (created_at)",
+        _TARGET_INDEX.format(s=s, exists=""),
         # 감사 보호: runtime 역할의 DELETE는 첫 시도 in_progress만, UPDATE는 정해진 상태 전이만.
         _guard_function_sql(cfg),
         f"""CREATE TRIGGER ops_action_guard BEFORE UPDATE OR DELETE ON {s}.ops_action
@@ -136,6 +143,12 @@ def store_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     return stmts + _grants(cfg)
 
 
+_TARGET_INDEX = (
+    "CREATE INDEX {exists}ops_action_target_idx ON {s}.ops_action "
+    "(target_kind, target_id, created_at DESC, id DESC)"
+)
+
+
 def _guard_function_sql(cfg: LedgerConfig) -> str:
     """감사 보호 trigger 함수(`CREATE OR REPLACE` — `store_patch_sql`도 같은 정의로 맞춘다)."""
     s = cfg.schema
@@ -159,12 +172,15 @@ BEGIN
     RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  -- 재조회 확정 표시는 unknown → 확정 전이에서만 붙는다(위조·떼기 금지).
+  -- 확정 표시(재조회·운영자)는 unknown → 확정 전이에서만 붙는다(위조·떼기 금지).
   IF (NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
-      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id)
+      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id
+      OR NEW.resolution_actor IS DISTINCT FROM OLD.resolution_actor
+      OR NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason)
      AND NOT (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done'
-              AND NEW.result IS DISTINCT FROM 'unknown' AND NEW.resolved_by = 'requery') THEN
-    RAISE EXCEPTION 'ops_action: 재조회 확정 표시는 unknown 확정에서만 바꿀 수 있다'
+              AND NEW.result IS DISTINCT FROM 'unknown'
+              AND NEW.resolved_by IN ('requery', 'operator')) THEN
+    RAISE EXCEPTION 'ops_action: 확정 표시는 unknown 확정에서만 바꿀 수 있다'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   -- 정비 역할(표 소유자 아님)은 purge 전 lease 만료 시도를 unknown(202)으로 확정하는 것만 한다.
@@ -201,19 +217,30 @@ $fn$"""
 
 
 def store_patch_sql(cfg: LedgerConfig) -> list[str]:
-    """dev8·dev9 DDL로 이미 만든 스키마를 dev10 모양으로 맞춘다(여러 번 실행해도 같다).
+    """이미 만든 스키마를 현재 모양으로 맞춘다(여러 번 실행해도 같다).
 
-    dev10 `ActionStore`·`purge_older_than`은 새 열을 읽으므로 **앱을 올리기 전에** 실행한다.
+    `ActionStore`·`purge_older_than`은 새 열을 읽으므로 **앱을 올리기 전에** 실행한다.
 
-    `ops_action`에 재조회 확정 열(`resolved_by`·`resolved_request_id`)을 더하고, 정비 역할에
-    purge 전 만료 시도 확정용 UPDATE 권한(trigger가 그 전이만 허락한다)을 주고 감사 보호 함수를
-    새 정의로 바꾼다. 새로 만드는 앱은 `store_upgrade_sql`만 쓴다.
+    - dev10: `ops_action`에 재조회 확정 열(`resolved_by`·`resolved_request_id`),
+      정비 역할의 purge 전 만료 시도 확정용 UPDATE 권한(trigger가 그 전이만 허락한다).
+    - parity(2026-12-17): 운영자 확정(`resolved_by = 'operator'`·`resolution_actor`·
+      `resolution_reason`)과 대상별 감사 이력 색인(`ops_action_target_idx`).
+
+    감사 보호 함수는 늘 새 정의로 바꾼다. 새로 만드는 앱은 `store_upgrade_sql`만 쓴다.
     """
     s = cfg.schema
     return [
-        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_by text NULL "
-        "CHECK (resolved_by IN ('requery'))",
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_by text NULL",
         f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolved_request_id text NULL",
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolution_actor text NULL",
+        f"ALTER TABLE {s}.ops_action ADD COLUMN IF NOT EXISTS resolution_reason text NULL",
+        f"ALTER TABLE {s}.ops_action DROP CONSTRAINT IF EXISTS ops_action_resolved_by_check",
+        f"ALTER TABLE {s}.ops_action ADD CONSTRAINT ops_action_resolved_by_check "
+        "CHECK (resolved_by IN ('requery', 'operator'))",
+        f"ALTER TABLE {s}.ops_action DROP CONSTRAINT IF EXISTS ops_action_operator_resolution",
+        f"ALTER TABLE {s}.ops_action ADD CONSTRAINT ops_action_operator_resolution CHECK ("
+        "(resolved_by IS NOT DISTINCT FROM 'operator') = (resolution_actor IS NOT NULL))",
+        _TARGET_INDEX.format(s=s, exists="IF NOT EXISTS "),
         _guard_function_sql(cfg),
     ] + _grants(cfg)
 
@@ -232,7 +259,7 @@ def _grants(cfg: LedgerConfig) -> list[str]:
             # 감사 열(actor·action·target·reason·fingerprint·request_id)은 바꾸지 못한다.
             f"GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, "
             f"attempt, attempt_token, recovered_request_id, resolved_by, resolved_request_id, "
-            f"updated_at) ON TABLE {s}.ops_action TO {r}",
+            f"resolution_actor, resolution_reason, updated_at) ON TABLE {s}.ops_action TO {r}",
             f"GRANT SELECT, INSERT ON TABLE {s}.ops_log, {s}.ops_request_log, {s}.ops_call_log "
             f"TO {r}",
         ]

@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// parity §3.1: 매개변수 명세·대상 재정의·확인 대화 입력·결과 미상 고정 지속·감사 이력·운영자 확정·스케줄 cron override.
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { OpsActionParam, OpsActionRecord, OpsScheduleItem } from "../src/ops-contract.gen";
+import { buildActionParams, initialParamDraft, splitList, validateCron, visibleParams } from "../src/ops-action-params";
+import { ConfirmAction } from "../src/ops-confirm";
+import { OpsActionStateProvider, createOpsActionStateStore } from "../src/ops-action-state";
+import { OpsScreenAction, type OpsActionHandlers, type OpsScreenActionRequest } from "../src/ops-screen-parts";
+import { ActionHistory } from "../src/ops-action-history";
+import { ScheduleBoard, scheduleItemKey } from "../src/ops-schedule-board";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const T = (hm: string) => `2026-12-17T${hm}:00+09:00`;
+
+const SCOPE_SPEC: OpsActionParam[] = [
+  { name: "scope_type", label: "범위 유형", kind: "select", required: true, options: [
+    { value: "provider_dataset", label: "데이터셋" }, { value: "bbox", label: "사각 영역" }, { value: "feature_ids", label: "feature ID" },
+  ] },
+  { name: "dataset", label: "데이터셋", kind: "select", required: true, when: { scope_type: ["provider_dataset"] }, options: [
+    { value: "1", label: "축제" }, { value: "2", label: "날씨" },
+  ] },
+  { name: "sync_scope", label: "동기화 범위", kind: "select", required: true, when: { scope_type: ["provider_dataset"] }, options: [
+    { value: "all", label: "전체", when: { dataset: ["1", "2"] } }, { value: "kma:grid", label: "격자", when: { dataset: ["2"] } },
+  ] },
+  { name: "min_lon", label: "최소 경도", kind: "number", required: true, min: -180, max: 180, when: { scope_type: ["bbox"] } },
+  { name: "feature_ids", label: "ID", kind: "list", required: true, max_items: 3, max_length: 8, when: { scope_type: ["feature_ids"] } },
+  { name: "priority", label: "우선순위", kind: "integer", min: 0, max: 1000, default: 50 },
+  { name: "dry", label: "즉시", kind: "boolean" },
+];
+
+describe("매개변수 명세", () => {
+  it("cron: 5필드·범위·분 간격 제한", () => {
+    expect(validateCron("0 * * * *")).toBe(true);
+    expect(validateCron("*/15 1-5 * * 1,3", 10)).toBe(true);
+    expect(validateCron("*/5 * * * *", 10)).toBe(false);
+    expect(validateCron("1,2 * * * *", 10)).toBe(false);
+    expect(validateCron("60 * * * *")).toBe(false);
+    expect(validateCron("0 * * *")).toBe(false);
+    expect(validateCron("5-1 * * * *")).toBe(false);
+    expect(validateCron("0 0 32 * *")).toBe(false);
+  });
+
+  it("조건부 표시·연쇄 선택지·숨은 값은 보내지 않는다", () => {
+    const draft = { ...initialParamDraft(SCOPE_SPEC), scope_type: "provider_dataset", dataset: "1", sync_scope: "kma:grid", min_lon: "300" };
+    expect(visibleParams(SCOPE_SPEC, draft).map((p) => p.name)).toEqual(["scope_type", "dataset", "sync_scope", "priority", "dry"]);
+    const wrong = buildActionParams(SCOPE_SPEC, draft);
+    expect(wrong).toEqual({ ok: false, errors: { sync_scope: "목록에서 고르세요." } });
+    const ok = buildActionParams(SCOPE_SPEC, { ...draft, dataset: "2" });
+    expect(ok).toEqual({ ok: true, params: { scope_type: "provider_dataset", dataset: "2", sync_scope: "kma:grid", priority: 50, dry: false } });
+  });
+
+  it("목록·숫자 범위·필수", () => {
+    const base = { ...initialParamDraft(SCOPE_SPEC), scope_type: "feature_ids" };
+    expect(splitList("a, b\nc\n\n")).toEqual(["a", "b", "c"]);
+    expect(buildActionParams(SCOPE_SPEC, { ...base, feature_ids: "" })).toMatchObject({ ok: false, errors: { feature_ids: "필수 입력입니다." } });
+    expect(buildActionParams(SCOPE_SPEC, { ...base, feature_ids: "a,a" })).toMatchObject({ ok: false });
+    expect(buildActionParams(SCOPE_SPEC, { ...base, feature_ids: "a,b,c,d" })).toMatchObject({ ok: false, errors: { feature_ids: "최대 3개까지 입력할 수 있습니다." } });
+    expect(buildActionParams(SCOPE_SPEC, { ...base, feature_ids: "a,b", priority: "1.5" })).toMatchObject({ ok: false, errors: { priority: "정수를 입력하세요." } });
+    expect(buildActionParams(SCOPE_SPEC, { ...base, feature_ids: "a,b", priority: "" })).toEqual({ ok: true, params: { scope_type: "feature_ids", feature_ids: ["a", "b"], dry: false } });
+  });
+});
+
+function dialogConfirm() {
+  return screen.getByRole("alertdialog").querySelector<HTMLButtonElement>('button[data-slot="alert-dialog-action"]')!;
+}
+
+describe("확인 대화 입력", () => {
+  it("tier 0이라도 명세가 있으면 대화를 열고, 올바를 때만 params를 넘긴다", () => {
+    const confirm = vi.fn();
+    const spec: OpsActionParam[] = [{ name: "cron", label: "cron", kind: "cron", required: true, min_minute_step: 10 }];
+    render(<ConfirmAction tier={0} label="cron 변경" paramsSpec={spec} initialParams={{ cron: "0 * * * *" }} onConfirm={confirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "cron 변경" }));
+    const input = screen.getByLabelText(/cron/, { selector: "input" });
+    expect((input as HTMLInputElement).value).toBe("0 * * * *");
+    fireEvent.change(input, { target: { value: "*/5 * * * *" } });
+    expect(dialogConfirm()).toBeDisabled();
+    expect(screen.getByRole("alert").textContent).toContain("cron 형식");
+    fireEvent.change(input, { target: { value: "*/30 * * * *" } });
+    fireEvent.click(dialogConfirm());
+    expect(confirm).toHaveBeenCalledWith({ reason: null, confirm_text: null, params: { cron: "*/30 * * * *" } });
+  });
+});
+
+function handlers() {
+  const calls: OpsScreenActionRequest[] = [];
+  const value: OpsActionHandlers = {
+    run: vi.fn(async (request: OpsScreenActionRequest) => {
+      calls.push(request);
+      return { result: "unknown" as const };
+    }),
+    checkStatus: vi.fn(async () => ({ result: "unknown" as const })),
+  };
+  return { handlers: value, calls };
+}
+
+describe("대상 재정의·결과 미상 지속", () => {
+  it("서버 target이 행 대상보다 우선하고 대화 params가 요청에 실린다", async () => {
+    const { handlers: h, calls } = handlers();
+    render(
+      <OpsActionStateProvider>
+        <OpsScreenAction allowed={{ action: "job.launch", tier: 1, target: { kind: "job", id: "loc:sync" }, params: [{ name: "note", label: "메모", kind: "text" }] }}
+          target={{ kind: "schedule", id: "sync_hourly" }} handlers={h} />
+      </OpsActionStateProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "실행 시작" }));
+    fireEvent.change(screen.getByLabelText("메모"), { target: { value: "수동" } });
+    await act(async () => { fireEvent.click(dialogConfirm()); });
+    expect(calls[0]).toMatchObject({ action: "job.launch", target: { kind: "job", id: "loc:sync" }, params: { note: "수동" } });
+    // 결과 미상: 다시 시도는 같은 키·같은 params
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
+    expect(calls[1]).toEqual(calls[0]);
+  });
+
+  it("storage를 주면 확정되지 않은 의도만 남고 새 저장소가 이어받는다", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    const store = createOpsActionStateStore({ storage, namespace: "schedules" });
+    store.setDraft("params:abc", { cron: "0 * * * *" });
+    store.setDraft("memo", "비밀 메모");
+    store.updateEntry("k1", (entry) => ({ ...entry, intent: { action: "schedule.set_cron", actionId: "abc" }, outcome: { kind: "result", response: { result: "unknown" } } }));
+    store.updateEntry("k2", (entry) => ({ ...entry, intent: null, outcome: { kind: "result", response: { result: "accepted" } } }));
+    const raw = data.get("kt-ops-actions:schedules")!;
+    expect(raw).toContain("abc");
+    expect(raw).not.toContain("비밀 메모");
+    const restored = createOpsActionStateStore({ storage, namespace: "schedules" });
+    expect(restored.getEntry("k1").intent?.actionId).toBe("abc");
+    expect(restored.getEntry("k1").pending).toBe(false);
+    expect(restored.getEntry("k2").outcome).toBeNull();
+    expect(restored.getDraft("params:abc")).toEqual({ cron: "0 * * * *" });
+    restored.updateEntry("k1", (entry) => ({ ...entry, intent: null }));
+    expect(data.has("kt-ops-actions:schedules")).toBe(false);
+  });
+
+  it("깨진 저장 값과 쓰기 실패는 무시한다", () => {
+    const storage = { getItem: () => "{oops", setItem: () => { throw new Error("quota"); }, removeItem: () => {} };
+    const store = createOpsActionStateStore({ storage });
+    expect(() => store.updateEntry("k", (entry) => ({ ...entry, intent: { action: "a", actionId: "x" } }))).not.toThrow();
+  });
+});
+
+const RECORD: OpsActionRecord = {
+  action_id: "0b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d", action: "schedule.set_cron", target: { kind: "schedule", id: "sync_hourly" },
+  actor: "op1", tier: 2, dry_run: false, state: "done", result: "unknown", reason_code: "DAGSTER_UNKNOWN", reason: "야간 부하 분산",
+  effect: null, attempt: 1, request_id: "r1", created_at: T("10:00"), updated_at: T("10:01"),
+};
+
+describe("동작 이력·운영자 확정", () => {
+  it("동작 ID·결과·사유·확정 정보를 보이고 결과 미상만 확정 버튼이 있다", () => {
+    render(<ActionHistory items={[RECORD, { ...RECORD, action_id: "1b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d", result: "accepted", reason_code: null,
+      resolved_by: "operator", resolution_actor: "op2", resolution_reason: "Dagster 화면에서 확인" }]} resolve={vi.fn()} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]!.textContent).toContain(RECORD.action_id);
+    expect(rows[0]!.textContent).toContain("결과 확인 필요");
+    expect(within(rows[0]!).getByRole("button", { name: "결과 확인 처리" })).toBeTruthy();
+    expect(within(rows[1]!).queryByRole("button", { name: "결과 확인 처리" })).toBeNull();
+    expect(rows[1]!.querySelector('[data-resolved-by="operator"]')?.textContent).toContain("확인자 op2");
+  });
+
+  it("확정은 결과 선택과 사유 5자가 있어야 보내진다", async () => {
+    const resolve = vi.fn(async () => ({ result: "blocked" as const, reason_code: "OPERATOR_CONFIRMED_NOT_APPLIED" }));
+    const resolved = vi.fn();
+    render(<ActionHistory items={[RECORD]} resolve={resolve} onResolved={resolved} />);
+    fireEvent.click(screen.getByRole("button", { name: "결과 확인 처리" }));
+    expect(dialogConfirm()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "not_applied" } });
+    fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: " 스케줄 cron이 그대로임 " } });
+    await act(async () => { fireEvent.click(dialogConfirm()); });
+    expect(resolve).toHaveBeenCalledWith(RECORD.action_id, { resolution: "not_applied", reason: "스케줄 cron이 그대로임" });
+    expect(resolved).toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("확정했습니다.");
+  });
+});
+
+const SCHEDULE: OpsScheduleItem = {
+  name: "sync_hourly", kind: "schedule", job_key: "loc:sync", status: "RUNNING", default_status: "RUNNING", cron: "*/30 * * * *", timezone: "Asia/Seoul",
+  flags: { override: true, overdue: false }, holds: [], next_tick_at: T("11:00"), src_ver: "1",
+  last_tick: { status: "FAILURE", at: T("10:00"), run_id: null, error_code: "SENSOR_ERROR", error_message: "timeout talking to upstream" },
+  default_cron: "0 * * * *", override_cron: "*/30 * * * *", override_effective: false, note: "야간 분산",
+  allowed_actions: [
+    { action: "schedule.set_cron", tier: 2, params: [{ name: "cron", label: "cron", kind: "cron", required: true, min_minute_step: 10 }] },
+    { action: "job.launch", tier: 2, target: { kind: "job", id: "loc:sync" } },
+  ],
+};
+
+describe("스케줄 cron override·선택", () => {
+  it("override·코드 기본값·불일치·tick 오류 문구를 보인다", () => {
+    const { container } = render(<ScheduleBoard items={[SCHEDULE]} />);
+    const cron = container.querySelector('[data-slot="schedule-board-cron"]')!;
+    expect(cron.textContent).toContain("운영 override */30 * * * *");
+    expect(cron.querySelector('[data-slot="schedule-board-override-mismatch"]')).toBeTruthy();
+    expect(cron.textContent).toContain("코드 기본값 0 * * * *");
+    expect(cron.textContent).toContain("야간 분산");
+    expect(container.querySelector('[data-slot="schedule-board-tick-error"]')?.textContent).toBe("timeout talking to upstream");
+  });
+
+  it("cron 변경 대화는 지금 override로 시작하고 run-now는 job 대상으로 간다", async () => {
+    const { handlers: h, calls } = handlers();
+    render(<ScheduleBoard items={[SCHEDULE]} actions={h} />);
+    fireEvent.click(screen.getByRole("button", { name: "cron 변경" }));
+    expect((screen.getByLabelText(/cron/, { selector: "input" }) as HTMLInputElement).value).toBe("*/30 * * * *");
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "실행 시작" }));
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "운영자 수동 실행" } });
+    await act(async () => { fireEvent.click(dialogConfirm()); });
+    expect(calls[0]).toMatchObject({ action: "job.launch", target: { kind: "job", id: "loc:sync" }, reason: "운영자 수동 실행" });
+  });
+
+  it("selectedKey 행을 강조·스크롤하고 클릭은 onSelect", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const select = vi.fn();
+    const other = { ...SCHEDULE, name: "other", allowed_actions: [] };
+    const { container } = render(<ScheduleBoard items={[other, SCHEDULE]} selectedKey={scheduleItemKey(SCHEDULE)} onSelect={select} />);
+    const row = container.querySelector('[data-schedule-key="schedule:sync_hourly"]')!;
+    expect(row.getAttribute("data-state")).toBe("selected");
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(scroll).toHaveBeenCalled();
+    fireEvent.click(container.querySelector('[data-schedule-key="schedule:other"]')!);
+    expect(select).toHaveBeenCalledWith(other);
+  });
+});

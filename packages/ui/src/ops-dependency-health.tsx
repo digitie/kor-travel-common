@@ -39,8 +39,9 @@ export function DependencyHealthList({ items, staleAfterMs, now, className }: De
       {rows.map(({ item, state }) => (
         <li key={item.name} data-slot="ops-dependency" data-name={item.name} data-status={state}
           className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-2 text-sm">
-          <span className="font-medium">{item.name}</span>
+          <span className="font-medium">{item.label || item.name}</span>
           <OpsStatusBadge domain="source" value={state} />
+          {item.latency_ms != null && <span data-slot="ops-dependency-latency" className="text-xs tabular-nums text-muted-foreground">{item.latency_ms} ms</span>}
           <span className="text-xs text-muted-foreground">확인 <KstTime value={item.checked_at} relative now={now} /></span>
           {item.reason && <span className="font-mono text-xs text-muted-foreground">{sourceReasonLabel(item.reason)}</span>}
           {state === "stale" && item.status === "ok" && (

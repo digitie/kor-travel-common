@@ -3,6 +3,7 @@
 // 동작 확인 단계(설계 §4.9 tier, UX-G6.1). 단계는 서버가 내려 준 값만 쓴다.
 //   0 = 확인 없이 바로 실행 · 1 = 확인 대화 · 2 = 사유 입력(공백 제외 5자 이상)
 //   3 = 사유(tier 2와 같은 조건) + 정확 문구 입력(`confirm_phrase`, 복사 버튼·자동 채움 도우미 없음, 일치 여부 aria-live)
+// 매개변수 명세(`paramsSpec`, parity §3.1)가 있으면 tier와 무관하게 대화를 열고 입력 칸을 그린다(tier 0이면 사유 없음).
 // UI 확인은 편의일 뿐이고 서버가 같은 조건을 다시 판정한다(UX-G6.6).
 "use client";
 
@@ -16,6 +17,9 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Textarea } from "./textarea.js";
 import { pyStrip } from "./ops-redaction.js";
+import type { OpsActionParam } from "./ops-contract.gen.js";
+import { buildActionParams, initialParamDraft } from "./ops-action-params.js";
+import { OpsParamsFields } from "./ops-params-form.js";
 
 export const OPS_REASON_MIN_LENGTH = 5;
 
@@ -25,7 +29,7 @@ export function isReasonValid(reason: string): boolean {
 }
 
 export type OpsTier = 0 | 1 | 2 | 3;
-export type ConfirmPayload = { reason: string | null; confirm_text: string | null };
+export type ConfirmPayload = { reason: string | null; confirm_text: string | null; params?: Record<string, unknown> | null };
 
 export type ConfirmActionProps = {
   tier: OpsTier;
@@ -39,6 +43,10 @@ export type ConfirmActionProps = {
   pending?: boolean;
   onConfirm: (payload: ConfirmPayload) => void;
   triggerProps?: Omit<React.ComponentProps<typeof Button>, "children" | "onClick" | "disabled">;
+  /** 동작 매개변수 명세(서버 `allowed_actions[].params`). 있으면 대화 안에 입력 칸을 그리고 `payload.params`로 넘긴다. */
+  paramsSpec?: readonly OpsActionParam[] | null;
+  /** 입력 칸 초깃값(예: 지금 cron). 명세 `default`보다 먼저다. */
+  initialParams?: Readonly<Record<string, unknown>> | null;
 };
 
 /** 사유 입력(tier 2). */
@@ -73,22 +81,34 @@ function PhraseField({ id, phrase, value, onChange }: { id: string; phrase: stri
   );
 }
 
-function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps }: ConfirmActionProps & { tier: 1 | 2 | 3 }) {
+function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pending, onConfirm, triggerProps, paramsSpec, initialParams }: ConfirmActionProps) {
+  const spec = paramsSpec?.length ? paramsSpec : null;
   const [reason, setReason] = React.useState("");
   const [typed, setTyped] = React.useState("");
+  const [draft, setDraft] = React.useState(() => (spec ? initialParamDraft(spec, initialParams) : {}));
   const id = React.useId();
   const phrase = confirmPhrase ?? "";
   const needsReason = tier >= 2;
   const reasonOk = !needsReason || isReasonValid(reason);
   const phraseOk = tier !== 3 || (phrase.length > 0 && typed === phrase);
+  const built = spec ? buildActionParams(spec, draft) : null;
+  const paramsOk = built === null || built.ok;
   const danger = tier === 3;
 
   const handleOpenChange = (open: boolean) => {
-    if (open) return;
+    if (open) {
+      // 열 때마다 지금 값(초깃값)에서 시작한다 — 닫았다 연 뒤 앞 입력이 다른 대상에 섞이지 않게.
+      if (spec) setDraft(initialParamDraft(spec, initialParams));
+      return;
+    }
     setReason("");
     setTyped("");
   };
-  const handleConfirm = () => onConfirm({ reason: needsReason ? pyStrip(reason) : null, confirm_text: danger ? typed : null });
+  const handleConfirm = () => onConfirm({
+    reason: needsReason ? pyStrip(reason) : null,
+    confirm_text: danger ? typed : null,
+    ...(built?.ok ? { params: built.params } : {}),
+  });
 
   return (
     <AlertDialog onOpenChange={handleOpenChange}>
@@ -102,11 +122,12 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
           <AlertDialogTitle>{label}</AlertDialogTitle>
           <AlertDialogDescription>{description ?? "이 동작을 실행할까요?"}</AlertDialogDescription>
         </AlertDialogHeader>
+        {spec && <OpsParamsFields spec={spec} draft={draft} onChange={(name, value) => setDraft((prev) => ({ ...prev, [name]: value }))} />}
         {needsReason && <ReasonField id={`${id}-reason`} value={reason} valid={reasonOk} onChange={setReason} />}
         {danger && <PhraseField id={`${id}-phrase`} phrase={phrase} value={typed} onChange={setTyped} />}
         <AlertDialogFooter>
           <AlertDialogCancel>닫기</AlertDialogCancel>
-          <AlertDialogAction variant={danger ? "destructive" : "default"} disabled={!(reasonOk && phraseOk)} onClick={handleConfirm}>
+          <AlertDialogAction variant={danger ? "destructive" : "default"} disabled={!(reasonOk && phraseOk && paramsOk)} onClick={handleConfirm}>
             {label}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -116,8 +137,8 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
 }
 
 export function ConfirmAction(props: ConfirmActionProps) {
-  const { tier, label, disabled, pending, onConfirm, triggerProps } = props;
-  if (tier !== 0) return <ConfirmDialog {...props} tier={tier} />;
+  const { tier, label, disabled, pending, onConfirm, triggerProps, paramsSpec } = props;
+  if (tier !== 0 || paramsSpec?.length) return <ConfirmDialog {...props} />;
   return (
     <Button variant="outline" size="sm" {...triggerProps} disabled={disabled} loading={pending}
       onClick={() => onConfirm({ reason: null, confirm_text: null })}>{label}</Button>

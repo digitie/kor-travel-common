@@ -54,3 +54,11 @@ export * from "./ops-readers.js";
 export * from "./ops-run-events.js";
 export * from "./ops-action-adapter.js";
 export * from "./ops-sample-reader.js";
+// 화면 동등성 보강(docs/architecture/ops-console-parity.md).
+export * from "./ops-action-params.js";
+export * from "./ops-params-form.js";
+export * from "./ops-action-history.js";
+export * from "./ops-work-items.js";
+export * from "./ops-status-panels.js";
+export * from "./ops-dataset-detail.js";
+export * from "./ops-policy-editor.js";

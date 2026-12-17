@@ -25,7 +25,7 @@
 | 즉시 실행(run now, 사유 5자) | `job.launch` 라벨만 | G1·G6 | 보강: 동작 항목의 `target` 재정의(스케줄 행에서 job 대상 `job.launch`), `DagsterActions` `job.launch` 실행기(앱이 run config·tag 공급, `kortravel/action_id` tag로 중복 방지·관찰) |
 | 시작·중지·상태 reset | `schedule.start/stop` 실행기, `schedule.reset` 라벨만 | G6 | 보강: `schedule.reset`·`sensor.reset`·`location.reload` 실행기 |
 | 명령 사유 입력 | tier 2 사유 대화 | — | 이미 공용(서버 tier가 결정) |
-| audit 상태·command id 표시, command id로 확인 | 결과 배지만 | G2 | 보강: `GET {ops}/actions?target_kind=&target_id=`(대상별 감사 이력)·`OpsActionHistory` |
+| audit 상태·command id 표시, command id로 확인 | 결과 배지만 | G2 | 보강: `GET {ops}/actions?target_kind=&target_id=`(대상별 감사 이력)·`ActionHistory` |
 | 결과 미상(uncertain) 고정·같은 요청 재확인 | 의도 고정(메모리) + `unknown` 결과 확인 | G3 | 보강: 동작 상태 저장소 `sessionStorage` 지속(`createOpsActionStateStore({ storage })`) — 새로고침 뒤에도 같은 키·본문만 다시 보낸다 |
 | claim 결과 운영자 해소(반영/미반영 확인 + 사유) | `recover`(재조회·저위험 재전송만) | G2 | 보강: `POST {ops}/actions/{id}/resolve`(`applied`·`not_applied`, 사유 5자) — `unknown`을 운영자 확인으로 확정, 해소자·사유를 감사 행에 남긴다 |
 | 페이지 전체 잠금(진행 중·미확정 명령) | 버튼별 잠금 | — | 공용 규칙이 더 좁다(대상별). 대상별 잠금으로 충분하다는 판정 |
@@ -120,7 +120,7 @@
 
 - **확장 동작**: 이름 `x.<app>.<name>`(소문자·숫자·`_`), 앱이 `build_action_router(extra_tiers={...})`로 tier를 선언한다. 표준 이름을 다른 tier로 덮을 수 없다. `ActionAccess.tiers`가 같은 표를 쥔다.
 - **대상 재정의**: `OpsAllowedAction.target`이 있으면 UI는 행 대상 대신 그 대상으로 보낸다(스케줄 행의 `job.launch` → job, 데이터셋 행의 `request.create` → work item 범주).
-- **매개변수 명세**: `OpsAllowedAction.params: list[OpsActionParam] | None`. 필드 `name`·`label`·`kind`·`required`·`min`·`max`·`max_length`·`max_items`·`options[{value,label,when}]`·`default`·`help`·`when`. `when`은 `{다른 매개변수 이름: [허용 값…]}`이고 모두 맞을 때만 보이고 보낸다. 서버는 `validate_action_params(spec, params)`로 같은 규칙을 검사하고(숨은 매개변수가 오면 거절) `BAD_PARAMS`를 돌려준다. 동작 명세가 있으면 UI 확인 대화 안에 입력 칸을 그리고 멱등 키 하나당 처음 보낸 값을 고정한다(기존 params 고정 규칙).
+- **매개변수 명세**: `OpsAllowedAction.params: list[OpsActionParam] | None`. 필드 `name`·`label`·`kind`·`required`·`min`·`max`·`max_length`·`max_items`·`options[{value,label,when}]`·`default`·`help`·`when`. `when`은 `{앞선 매개변수 이름: [허용 값…]}`이고 모두 맞을 때만 보이고 보낸다(명세에서 뒤에 오는 매개변수를 가리키면 명세 오류). 서버는 `validate_action_params(spec, params)`로 같은 규칙을 검사하고(숨은 매개변수가 오면 거절) `BAD_PARAMS`를 돌려준다. 동작 명세가 있으면 UI 확인 대화 안에 입력 칸을 그리고 멱등 키 하나당 처음 보낸 값을 고정한다(기존 params 고정 규칙).
 - **대상별 감사 이력**: `GET {ops}/actions?target_kind=&target_id=&page_size=&cursor=` → `OpsActionHistory{items: OpsActionRecord[]}`. 현재 주체가 읽을 수 있는 동작만(다른 actor 행은 동작 권한이 있으면 보이되 재생·복구는 불가). cursor는 `ops.cursor`.
 - **운영자 해소**: `POST {ops}/actions/{action_id}/resolve` 본문 `{resolution: "applied"|"not_applied", reason}`(사유 5자). `unknown`만 대상이고, 결과는 `applied` → `accepted`(효과는 모름이라 `effect` 없음), `not_applied` → `blocked`(`OPERATOR_CONFIRMED_NOT_APPLIED`). 해소자는 원래 actor가 아니어도 되며 그 동작 권한이 필요하다. 감사 행에 `resolved_by = 'operator'`·`resolution_actor`·`resolution_reason`(가림)을 남기고 원장 `action` 이벤트를 낸다. DDL은 `store_patch_sql`이 더한다(**앱은 배포 전 patch migration 필요**).
 - **Dagster 실행기**: `DagsterActions`가 `schedule.reset`·`sensor.reset`·`location.reload`·`job.launch`를 더 실행한다. `job.launch`는 앱이 준 `launchable: Mapping[job_name, LaunchSpec]`(run config·tags) 안의 job만 보내고 run tag `kortravel/action_id`·`kortravel/actor`를 단다. 보내기 전 같은 tag의 run이 있으면 `unchanged`, `observe`도 그 tag로 run을 찾아 확정한다.
@@ -158,7 +158,7 @@
 4. 갱신 요청: `request.create`(scope 6종을 `OpsActionParam` 명세로, catalog 선택지는 `options[].when`), preview는 dry-run, MOIS precheck는 `disabled_reason` + 서버 재검사. cancel·run-now → `request.cancel`·`request.dispatch`.
 5. 실행 목록·상세 → `work-items` reader(import_job·update_request를 kind로). "새 N건"은 앱 질의.
 6. 데이터셋: 행에 `dimensions`(provider·dataset·sync_scope·operation)·`issues`·`next_run_at`·`active_work_item`, 상세 reader, 정책 PUT → `dataset.policy_update`, fixture 미리보기 → `x.map.dataset_preview` + `DatasetDetail` `extraPanels`.
-7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `OpsActionHistory`, `createOpsActionStateStore({ storage: sessionStorage })`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
+7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage })`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
 
 ### PinVi
 

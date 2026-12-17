@@ -13,7 +13,7 @@
 "use client";
 
 import * as React from "react";
-import type { OpsActionOutcome, OpsAllowedAction } from "./ops-contract.gen.js";
+import type { OpsActionOutcome, OpsActionParam, OpsAllowedAction } from "./ops-contract.gen.js";
 import { useOpsStatusRegistry, OpsToneBadge } from "./ops-badges.js";
 import { ConfirmAction, type ConfirmPayload } from "./ops-confirm.js";
 import { disabledReasonLabel } from "./ops-status.js";
@@ -45,6 +45,8 @@ export type ActionButtonProps = {
   snapshotVersion?: OpsSnapshotVersion;
   /** 비활성 이유를 보일지. `sr-only`는 같은 이유가 옆 버튼에 이미 보일 때 쓴다(접근성 설명은 유지). */
   disabledReasonDisplay?: "visible" | "sr-only";
+  /** 결과 뒤에 붙일 내용(예: dry-run 계획, 생성된 작업 링크). 확정 결과(`result`)일 때만 부른다. */
+  renderOutcome?: (response: OpsActionRunResponse) => React.ReactNode;
   className?: string;
 };
 
@@ -53,7 +55,8 @@ const TERMINAL: ReadonlySet<ActionResult> = new Set(["accepted", "unchanged", "b
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
 /** 동작 항목 내용 비교 키(참조가 아니라 내용). */
 function allowedKey(allowed: OpsAllowedAction): string {
-  return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null]);
+  return JSON.stringify([allowed.action, allowed.tier, allowed.disabled_reason ?? null, allowed.confirm_phrase ?? null, allowed.label_key ?? null,
+    allowed.target ?? null, allowed.params ?? null]);
 }
 
 /** 의도 하나의 수명: 확정 전에는 같은 요청(같은 키·본문)만 다시 보낸다. */
@@ -162,16 +165,20 @@ function UnresolvedControls({ unresolved, canCheck, send, check }: {
   );
 }
 
-function buildRequest(action: string, { reason, confirm_text }: ConfirmPayload, dryRun: boolean | undefined): OpsActionRunRequest {
+function buildRequest(action: string, { reason, confirm_text, params }: ConfirmPayload, dryRun: boolean | undefined): OpsActionRunRequest {
   // 사용자 의도 하나 = 멱등 키 하나.
   const request: OpsActionRunRequest = { action, actionId: newActionId() };
   if (reason !== null) request.reason = reason;
   if (confirm_text !== null) request.confirm_text = confirm_text;
+  if (params) request.params = params;
   if (dryRun !== undefined) request.dry_run = dryRun;
   return request;
 }
 
-export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", className }: ActionButtonProps) {
+export function ActionButton({ allowed, label, run, checkStatus, description, dryRun, onResult, stateKey, snapshotVersion, disabledReasonDisplay = "visible", renderOutcome, initialParams, className }: ActionButtonProps & {
+  /** 명세 입력 칸 초깃값(예: 지금 cron). */
+  initialParams?: Readonly<Record<string, unknown>> | null;
+}) {
   const ids = React.useId();
   const contextVersion = useOpsSnapshotVersion();
   const version = snapshotVersion !== undefined ? snapshotVersion : contextVersion;
@@ -187,10 +194,12 @@ export function ActionButton({ allowed, label, run, checkStatus, description, dr
   return (
     <span data-slot="ops-action" data-action={allowed.action} data-dry-run={dryRun || undefined} className={cn("inline-flex flex-wrap items-center gap-2", className)}>
       <ConfirmAction tier={allowed.tier} confirmPhrase={allowed.confirm_phrase} label={label} description={description}
+        paramsSpec={allowed.params as readonly OpsActionParam[] | null | undefined} initialParams={initialParams}
         disabled={blocked} pending={pending} onConfirm={(payload) => void send(buildRequest(allowed.action, payload, dryRun))}
         triggerProps={{ "aria-describedby": describedBy }} />
       {disabledReason !== null && <DisabledReason id={reasonId} code={disabledReason} display={disabledReasonDisplay} />}
       {outcome && <ActionStatus id={statusId} outcome={outcome} dryRun={Boolean(dryRun)} awaitingRefresh={awaitingRefresh} />}
+      {outcome?.kind === "result" && renderOutcome ? <span data-slot="ops-action-outcome-extra">{renderOutcome(outcome.response)}</span> : null}
       <UnresolvedControls unresolved={unresolved} canCheck={canCheck} send={send} check={check} />
     </span>
   );

@@ -45,11 +45,17 @@ export const OPS_ACTION_LABELS: Readonly<Record<string, string>> = {
   "sensor.start": "센서 켜기",
   "sensor.stop": "센서 끄기",
   "sensor.reset": "코드 기본값으로 되돌리기",
+  "schedule.set_cron": "cron 변경",
+  "schedule.clear_cron": "cron 기본값으로 되돌리기",
   "location.reload": "코드 위치 다시 읽기",
   "failure.ack": "확인 처리",
   "failure.mute": "음소거",
   "failure.unmute": "음소거 해제",
   "dataset.refresh": "지금 갱신",
+  "dataset.policy_update": "정책 저장",
+  "request.create": "갱신 요청 만들기",
+  "request.cancel": "작업 취소",
+  "request.dispatch": "지금 실행",
 };
 
 /** 동작 이름. 표에 없으면 일반 문구 + 동작 코드(원문만 단독으로 보이지 않는다). */
@@ -66,8 +72,9 @@ export function opsActionStateKey(target: OpsActionTarget, action: string, dryRu
   return JSON.stringify([scope ?? "", target.kind, target.id, action, Boolean(dryRun)]);
 }
 
-export function OpsScreenAction({ allowed, target, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, className }: {
+export function OpsScreenAction({ allowed, target: rowTarget, handlers, params, label, description, dryRun, disabledReasonDisplay, onResult, stateScope, renderOutcome, initialParams, className }: {
   allowed: OpsAllowedAction;
+  /** 행 대상. 서버 항목에 `target`이 있으면 그쪽이 우선이다(parity §3.1 대상 재정의). */
   target: OpsActionTarget;
   handlers: OpsActionHandlers;
   params?: Record<string, unknown>;
@@ -79,8 +86,13 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
   onResult?: (response: OpsActionRunResponse) => void;
   /** 상태 key를 더 좁히는 범위(예: 코드 위치 — 같은 이름의 대상이 여러 위치에 있을 때). */
   stateScope?: string;
+  /** 확정 결과 뒤에 붙일 내용(dry-run 계획·생성된 작업 링크 등). */
+  renderOutcome?: (response: OpsActionRunResponse) => React.ReactNode;
+  /** 명세 입력 칸 초깃값. */
+  initialParams?: Readonly<Record<string, unknown>> | null;
   className?: string;
 }) {
+  const target = allowed.target ?? rowTarget;
   const store = useOpsActionStateStore();
   const local = React.useRef(new Map<string, Record<string, unknown> | undefined>());
   const paramsRef = React.useRef(params);
@@ -102,6 +114,8 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
     return local.current.get(actionId);
   };
   const run = (request: OpsActionRunRequest) => {
+    // 대화에서 입력한 params는 의도(request)에 이미 고정돼 있다. 없을 때만 화면 params를 처음 값으로 고정한다.
+    if (request.params) return handlers.run({ ...request, target });
     const fixed = pin(request.actionId);
     const full: OpsScreenActionRequest = { ...request, target };
     if (fixed !== undefined) full.params = fixed;
@@ -110,6 +124,7 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
   return (
     <ActionButton allowed={allowed} label={name} run={run} checkStatus={handlers.checkStatus} description={description}
       dryRun={dryRun} stateKey={stateKey} disabledReasonDisplay={disabledReasonDisplay} className={className}
+      renderOutcome={renderOutcome} initialParams={initialParams}
       onResult={(response, actionId) => {
         // 확정된 의도의 고정 params는 더 쓰지 않는다(저장소가 끝없이 자라지 않게).
         if (response.result !== "unknown") store?.deleteDraft(`params:${actionId}`);
@@ -120,7 +135,7 @@ export function OpsScreenAction({ allowed, target, handlers, params, label, desc
 }
 
 /** 동작 목록. `only`를 주면 그 동작만, 순서는 서버 목록 순서. 목록에 없는 동작은 그리지 않는다. */
-export function OpsActionBar({ actions, target, handlers, only, exclude, params, describe, stateScope, className }: {
+export function OpsActionBar({ actions, target, handlers, only, exclude, params, describe, stateScope, renderOutcome, initialParams, className }: {
   actions: readonly OpsAllowedAction[] | null | undefined;
   target: OpsActionTarget;
   handlers: OpsActionHandlers | undefined;
@@ -129,6 +144,10 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
   params?: (action: string) => Record<string, unknown> | undefined;
   describe?: (action: string) => React.ReactNode;
   stateScope?: string;
+  /** 동작별 확정 결과 뒤 내용(dry-run 계획·생성된 작업 링크 등). */
+  renderOutcome?: (allowed: OpsAllowedAction, response: OpsActionRunResponse) => React.ReactNode;
+  /** 동작별 명세 입력 칸 초깃값. */
+  initialParams?: (action: string) => Readonly<Record<string, unknown>> | null | undefined;
   className?: string;
 }) {
   if (!handlers || !actions?.length) return null;
@@ -141,7 +160,9 @@ export function OpsActionBar({ actions, target, handlers, only, exclude, params,
       {visible.map((allowed) => (
         <OpsScreenAction key={`${allowed.action}|${allowed.dry_run ? "dry" : "run"}`} allowed={allowed} target={target} handlers={handlers}
           dryRun={allowed.dry_run || undefined} label={allowed.dry_run ? `${opsActionLabel(allowed.action)} 미리보기(dry-run)` : undefined}
-          stateScope={stateScope} params={params?.(allowed.action)} description={describe?.(allowed.action)} />
+          stateScope={stateScope} params={params?.(allowed.action)} description={describe?.(allowed.action)}
+          renderOutcome={renderOutcome ? (response) => renderOutcome(allowed, response) : undefined}
+          initialParams={initialParams?.(allowed.action)} />
       ))}
     </div>
   );

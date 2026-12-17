@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-geo@a75deb2f54dbd572d038ccbd294d5e5b07658db8 src/kortravelgeo/api/ops_rest.py
 # Modified: 2026-12-14 — 역할·확인·멱등 처리와 결과 조회를 공용 라우터로 분리.
+# Modified: 2026-12-17 — 확장 동작 tier, dry-run 지원 판정, 대상별 감사 이력,
+#   운영자 확정(parity §3.1).
 """운영 동작의 권한·확인·멱등 처리. 앱은 인증된 주체와 대상별 실행기를 제공한다."""
 
 from __future__ import annotations
@@ -9,27 +11,37 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from .action_store import REPLAY_HEADERS, ActionRecord, ActionStore, params_need_operator
 from .actions import (
     DEFAULT_ACTION_TIERS,
+    DRY_RUN_ACTIONS,
     IDEMPOTENCY_IN_PROGRESS,
     IDEMPOTENCY_KEY_MISMATCH,
+    MIN_REASON_CHARS,
     action_problem,
+    action_tiers,
     check_confirmation,
     force_terminate_phrase,
     parse_idempotency_key,
     result_http_status,
 )
+from .context import action_id_var
+from .cursor import CursorCodec, CursorTampered, query_fingerprint
 from .models import (
+    OpsActionHistory,
     OpsActionOutcome,
+    OpsActionRecord,
     OpsActionRequest,
+    OpsActionResolution,
     OpsActionTarget,
     OpsAllowedAction,
     OpsEnvelope,
@@ -37,12 +49,16 @@ from .models import (
 )
 from .request_id import current_request_id
 
+_STANDARD_TIERS: Mapping[str, int] = MappingProxyType(dict(DEFAULT_ACTION_TIERS))
+
 
 @dataclass(frozen=True)
 class ActionAccess:
     actor: str
     scopes: frozenset[str]
     actions: frozenset[str]
+    # 동작 → tier. 확장 동작을 쓰는 앱은 `action_tiers(extra)`로 만든 표를 넘긴다.
+    tiers: Mapping[str, int] = field(default=_STANDARD_TIERS, compare=False, hash=False)
 
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions
@@ -59,7 +75,7 @@ class ActionAccess:
         if not self.permits(action):
             return []
         return [OpsAllowedAction(
-            action=action, tier=cast(Any, DEFAULT_ACTION_TIERS[action]), disabled_reason=disabled
+            action=action, tier=cast(Any, self.tiers[action]), disabled_reason=disabled
         )]
 
 
@@ -111,6 +127,19 @@ class _Response:
         )
 
 
+def _record_model(record: ActionRecord) -> OpsActionRecord:
+    return OpsActionRecord(
+        action_id=record.action_id, action=record.action,
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
+        actor=record.actor, tier=cast(Any, record.tier), dry_run=record.dry_run,
+        state=cast(Any, record.state), result=cast(Any, record.result),
+        reason_code=record.reason_code, reason=record.reason, effect=record.effect,
+        attempt=record.attempt, request_id=record.request_id, created_at=record.created_at,
+        updated_at=record.updated_at, resolved_by=cast(Any, record.resolved_by),
+        resolution_actor=record.resolution_actor, resolution_reason=record.resolution_reason,
+    )
+
+
 def build_action_router(
     store: ActionStore,
     *,
@@ -120,11 +149,26 @@ def build_action_router(
     validate: Callable[[OpsActionRequest], str | None],
     observe: Callable[[ActionRecord], Awaitable[ActionDecision | None]] | None = None,
     retryable: frozenset[str] = frozenset(),
+    extra_tiers: Mapping[str, int] | None = None,
+    dry_run_actions: frozenset[str] = DRY_RUN_ACTIONS,
+    history_cursor: CursorCodec | None = None,
 ) -> APIRouter:
-    """표준 tier를 쓰는 동작만 등록한다. 조회·재전송도 현재 권한을 다시 확인한다."""
+    """표준 tier(+ 앱 확장 `x.<app>.<name>`)를 쓰는 동작만 등록한다.
+
+    조회·재전송도 현재 권한을 다시 확인한다.
+
+    - `extra_tiers`: 앱 확장 동작의 tier. `ActionAccess.tiers`도 같은 표
+      (`action_tiers(extra)`)여야 한다.
+    - `dry_run_actions`: dry-run을 지원하는 동작(그 밖의 `dry_run=true`는 `DRY_RUN_UNSUPPORTED`).
+    - `history_cursor`: 주면 `GET /actions?target_kind=&target_id=`(대상별 감사 이력)를 등록한다.
+    - `POST /actions/{id}/resolve`: 결과 미상을 운영자가 확인해 확정한다(그 동작 권한 필요).
+    """
     router = APIRouter()
-    if not targets.keys() <= DEFAULT_ACTION_TIERS.keys():
-        raise ValueError("표준 tier가 없는 동작입니다.")
+    tiers = action_tiers(extra_tiers)
+    if not targets.keys() <= tiers.keys():
+        raise ValueError("tier가 없는 동작입니다.")
+    if not dry_run_actions <= tiers.keys():
+        raise ValueError("dry-run 지원 동작이 tier 표에 없습니다.")
     responses = {s: {"model": OpsProblem} for s in (403, 404, 409, 422)}
 
     async def read_action(
@@ -151,7 +195,7 @@ def build_action_router(
             return reply.error(404, "NOT_FOUND")
         if record.result != "unknown":
             return reply.outcome(record, lookup=not recover, replay=recover)
-        if record.tier != DEFAULT_ACTION_TIERS[record.action]:
+        if record.tier != tiers[record.action]:
             return reply.error(409, "RECOVERY_NEEDS_OPERATOR")
         if observe is not None:
             try:
@@ -207,6 +251,91 @@ def build_action_router(
     ) -> JSONResponse:
         return await lookup(action_id, caller, True)
 
+    @router.post("/actions/{action_id}/resolve", response_model=OpsEnvelope[OpsActionOutcome],
+                 responses=responses)
+    async def resolve(
+        action_id: str, request: Request,
+        caller: ActionAccess = Depends(authenticate),  # noqa: B008
+    ) -> JSONResponse:
+        reply = _Response(time.monotonic(), None, current_request_id() or "-")
+        allowed = frozenset(caller.visible(targets))
+        if not allowed:
+            return reply.error(403, "FORBIDDEN")
+        try:
+            key = parse_idempotency_key(action_id)
+        except ValueError:
+            return reply.error(404, "NOT_FOUND")
+        reply = _Response(reply.started, key, reply.rid)
+        try:
+            body = OpsActionResolution.model_validate_json(await request.body(), strict=True)
+        except ValueError:
+            return reply.error(422, "BAD_REQUEST")
+        if len(body.reason.strip()) < MIN_REASON_CHARS:
+            return reply.error(422, "REASON_REQUIRED")
+        state, record = await store.resolve_by_operator(
+            key, resolver=caller.actor, resolution=body.resolution, reason=body.reason.strip(),
+            allowed_actions=frozenset(
+                name for name in allowed if targets.get(name) is not None
+            ),
+            request_id=current_request_id(),
+        )
+        if (record is None or state == "not_found"
+                or targets.get(record.action) != record.target_kind):
+            return reply.error(404, "NOT_FOUND")
+        if state == "in_progress":
+            return reply.error(409, IDEMPOTENCY_IN_PROGRESS)
+        if state == "not_unknown":
+            return reply.error(409, "ACTION_NOT_UNKNOWN")
+        return reply.outcome(record, lookup=True)
+
+    if history_cursor is not None:
+        codec = history_cursor
+
+        @router.get("/actions", response_model=OpsEnvelope[OpsActionHistory],
+                    responses={s: {"model": OpsProblem} for s in (403, 422)})
+        async def history(
+            target_kind: str = Query(min_length=1, max_length=64),
+            target_id: str = Query(min_length=1, max_length=256),
+            page_size: int = Query(50, ge=1, le=200),
+            cursor: str | None = Query(None, max_length=2048),
+            caller: ActionAccess = Depends(authenticate),  # noqa: B008
+        ) -> JSONResponse:
+            reply = _Response(time.monotonic(), None, current_request_id() or "-")
+            allowed = frozenset(
+                name for name in caller.visible(targets) if targets.get(name) == target_kind
+            )
+            if not caller.visible(targets):
+                return reply.error(403, "FORBIDDEN")
+            fingerprint = query_fingerprint(
+                "created_at_desc", {"target_kind": target_kind, "target_id": target_id},
+            )
+            before: tuple[str, int] | None = None
+            if cursor is not None:
+                try:
+                    raw = codec.decode(cursor, kind="ops.actions", fingerprint=fingerprint)
+                    if (not isinstance(raw, list) or len(raw) != 2 or not isinstance(raw[0], str)
+                            or type(raw[1]) is not int):
+                        raise CursorTampered("cursor 값이 올바르지 않습니다.")
+                    datetime.fromisoformat(raw[0])
+                    before = (raw[0], raw[1])
+                except (CursorTampered, ValueError):
+                    return reply.error(422, CursorTampered.code)
+            records, nxt = await store.list_for_target(
+                target_kind, target_id, allowed_actions=allowed, limit=page_size, before=before,
+            )
+            data = OpsActionHistory(items=[_record_model(record) for record in records])
+            next_cursor = None if nxt is None else codec.encode(
+                kind="ops.actions", fingerprint=fingerprint, key=[nxt[0], nxt[1]],
+            )
+            return JSONResponse(
+                {"data": data.model_dump(mode="json"), "meta": {
+                    "request_id": reply.rid,
+                    "duration_ms": int((time.monotonic() - reply.started) * 1000),
+                    "page": {"page_size": page_size, "next_cursor": next_cursor},
+                }},
+                headers={"Cache-Control": "no-store"},
+            )
+
     @router.post("/actions", response_model=OpsEnvelope[OpsActionOutcome],
                  responses={**responses, 202: {"model": OpsEnvelope[OpsActionOutcome]}})
     async def submit(
@@ -229,9 +358,10 @@ def build_action_router(
             return reply.error(422, "UNKNOWN_ACTION")
         if not caller.permits(req.action):
             return reply.error(403, "FORBIDDEN")
-        tier = DEFAULT_ACTION_TIERS[req.action]
+        tier = tiers[req.action]
         error = validate(req) or check_confirmation(
             tier, reason=req.reason, confirm_text=req.confirm_text, dry_run=req.dry_run,
+            dry_run_supported=req.action in dry_run_actions,
             confirm_phrase=force_terminate_phrase(req.target.id) if tier == 3 else None,
         )
         if error:
@@ -256,8 +386,12 @@ def build_action_router(
     ) -> JSONResponse:
         try:
             # 기본 lease(60초) 안에 결과 확정 시간도 남긴다.
-            async with asyncio.timeout(40):
-                decision = await execute(caller, req)
+            token_var = action_id_var.set(key)
+            try:
+                async with asyncio.timeout(40):
+                    decision = await execute(caller, req)
+            finally:
+                action_id_var.reset(token_var)
         except Exception:
             # 전송 여부를 단정할 수 없다. 내부 오류·요청 원문을 응답이나 원장에 싣지 않는다.
             decision = ActionDecision("unknown", "ACTION_FAILED")

@@ -206,6 +206,8 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 | `WS {ops}/live` | 실시간 채널(§5) | `live` |
 | `GET {ops}/live/events` | polling 대체(같은 envelope, §5.10) | `live` |
 
+2026-12-17 화면 동등성 보강으로 `GET {ops}/actions`(대상별 감사 이력)·`POST {ops}/actions/{action_id}/resolve`(운영자 확정)·`GET {ops}/datasets/{dataset_key}`·`GET {ops}/work-items`·`GET {ops}/work-items/{kind}/{item_id}`(`/events`)·`GET {ops}/panels`가 더해졌다. 모양과 이유는 [ops console parity](ops-console-parity.md) §3이 정본이다.
+
 ack·mute는 별도 경로가 아니라 `POST {ops}/actions`의 `failure.ack`·`failure.mute`·`failure.unmute` 동작이다. 모든 쓰기는 한 경로·한 멱등 규칙·한 감사 기록을 탄다.
 
 ### 4.2 envelope
