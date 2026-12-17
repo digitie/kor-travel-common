@@ -34,7 +34,6 @@ Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. �
 | 소비자 | 대상 | 근거 |
 |---|---|---|
 | PinVi | `telegram_system_notification_outbox`와 drain worker를 `ops.outbox`로 교체. 운영 경보와 같은 봇이면 `share_alert_budget=True` | [outbox 설계 §6](ops-outbox.md#6-채택pinvi) |
-| Map·Concierge | 사용자·운영 알림을 새로 붙일 때 `ops.outbox`를 쓴다 | 같음 |
 
 ### 반영 현황 — 2026-12-13(py 0.1.0.dev10 · ui 0.2.12)
 

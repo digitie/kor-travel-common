@@ -48,7 +48,7 @@ def test_limits_and_outcome_validation():
     assert [limits.retry_delay(n) for n in (1, 2, 3, 9)] == [10, 20, 20, 20]
     for bad in (
         {"batch": 0}, {"lease": timedelta(0)}, {"retry_delays": ()}, {"max_attempts": 21},
-        {"lock_key": 2**31},
+        {"lock_key": 2**31}, {"per_recipient": (RateLimit(1, timedelta(seconds=1)),) * 5},
     ):
         with pytest.raises(ValueError):
             SendLimits(**bad)
@@ -127,6 +127,25 @@ async def test_telegram_network_error_is_retryable_and_hooks_rejected(caplog):
     assert outcome == SendOutcome(error_code="TELEGRAM_CLIENT_HOOKS", permanent=True)
 
 
+def test_destination_validation_hides_token():
+    destination = TelegramDestination(BOT, "-1", "hi")
+    assert BOT not in repr(destination)
+    with pytest.raises(ValueError):
+        TelegramDestination("bad", "-1", "hi")
+    with pytest.raises(ValueError):
+        TelegramDestination(BOT, "-1", "x" * 4097)
+
+
+@pytest.mark.anyio
+async def test_bad_token_never_sent():
+    def handler(request):
+        pytest.fail("잘못된 토큰으로 요청했습니다.")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        outcome = await telegram_send_message(client, token="1:short", chat_id="-1", text="t")
+    assert outcome == SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
+
+
 @pytest.mark.anyio
 async def test_sender_resolves_destination_and_skips():
     sent = []
@@ -138,6 +157,8 @@ async def test_sender_resolves_destination_and_skips():
     async def resolve(message):
         if message.payload.get("text") == "none":
             return None
+        if message.payload.get("text") == "expired":
+            return SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")
         return TelegramDestination(BOT, "-100", message.payload["text"], thread_id=5)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -146,5 +167,8 @@ async def test_sender_resolves_destination_and_skips():
         skipped = ClaimedMessage(uuid.uuid4(), "telegram", "r", "c", {"text": "none"}, 1,
                                  uuid.uuid4())
         assert await sender(skipped) == SendOutcome(skipped=True, error_code="NO_DESTINATION")
+        expired = ClaimedMessage(uuid.uuid4(), "telegram", "r", "c", {"text": "expired"}, 1,
+                                 uuid.uuid4())
+        assert await sender(expired) == SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")
     assert sent == [{"chat_id": "-100", "text": "hi", "disable_web_page_preview": True,
                      "message_thread_id": 5}]

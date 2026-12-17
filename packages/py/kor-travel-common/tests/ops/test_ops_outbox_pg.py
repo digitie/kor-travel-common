@@ -31,7 +31,7 @@ from kortravelcommon.ops.outbox import (
 pytestmark = [pytest.mark.anyio, pytest.mark.pg]
 
 LIMITS = SendLimits(
-    batch=10, per_recipient=RateLimit(2, timedelta(minutes=1)), per_channel=None,
+    batch=10, per_recipient=(RateLimit(2, timedelta(minutes=1)),), per_channel=(),
     retry_delays=(60,), max_attempts=3,
 )
 
@@ -117,7 +117,7 @@ async def test_fair_claim_respects_recipient_cap_and_leases(outbox):
         assert await _finish(ledger, cfg, message, SendOutcome()) == "sent"
     # 보낸 2건이 1분 창 안에 있으므로 a는 여전히 막힌다.
     assert await _claim(ledger, cfg) == []
-    roomy = replace(LIMITS, per_recipient=RateLimit(10, timedelta(minutes=1)))
+    roomy = replace(LIMITS, per_recipient=(RateLimit(10, timedelta(minutes=1)),))
     assert len(await _claim(ledger, cfg, roomy)) == 3
 
 
@@ -126,7 +126,7 @@ async def test_batch_rank_order_keeps_one_recipient_from_starving_others(outbox)
     await _put(ledger, cfg, "chat:a", 6)
     await _put(ledger, cfg, "chat:b", 1)
     await _put(ledger, cfg, "chat:c", 1)
-    limits = replace(LIMITS, batch=3, per_recipient=None)
+    limits = replace(LIMITS, batch=3, per_recipient=())
     claimed = await _claim(ledger, cfg, limits)
     assert sorted(m.recipient for m in claimed) == ["chat:a", "chat:b", "chat:c"]
 
@@ -161,7 +161,7 @@ async def test_lease_expiry_reclaims_and_exhaustion_fails(outbox):
     ledger, cfg, _ = outbox
     await _put(ledger, cfg, "chat:a", 1)
     table = cfg.q("ops_outbox")
-    limits = replace(LIMITS, per_recipient=None)
+    limits = replace(LIMITS, per_recipient=())
     for attempt in (1, 2, 3):
         (message,) = await _claim(ledger, cfg, limits)
         assert message.attempt == attempt
@@ -169,6 +169,15 @@ async def test_lease_expiry_reclaims_and_exhaustion_fails(outbox):
         await _exec_all(ledger.admin, [f"UPDATE {table} SET scheduled_at = now() - interval '1s'"])
     assert await _claim(ledger, cfg, limits) == []
     assert (await _rows(ledger, cfg))[0][:4] == ("chat:a", "failed", 3, "DELIVERY_LEASE_EXPIRED")
+    # lease 없이 시도를 다 쓴 행은 다른 코드로 닫는다(정책의 max_attempts를 낮춘 경우).
+    await _put(ledger, cfg, "chat:b", 1)
+    (claimed,) = await _claim(ledger, cfg, limits)
+    await _finish(ledger, cfg, claimed, SendOutcome(error_code="X"),
+                  replace(limits, max_attempts=5))
+    await _exec_all(ledger.admin, [f"UPDATE {table} SET scheduled_at = now() - interval '1s' "
+                                   "WHERE recipient = 'chat:b'"])
+    assert await _claim(ledger, cfg, replace(limits, max_attempts=1)) == []
+    assert (await _rows(ledger, cfg))[1][:4] == ("chat:b", "failed", 1, "ATTEMPTS_EXHAUSTED")
     # 옛 lease의 늦은 결과는 덮어쓰지 않는다.
     assert await _finish(ledger, cfg, message, SendOutcome(), limits) is None
 
@@ -196,7 +205,7 @@ async def test_channel_budget_shares_alert_deliveries(outbox):
         "attempts, sent_at) VALUES ('v1:x', 'r1', 'telegram', 'j', 'sent', 1, now()), "
         "('v1:x', 'r2', 'telegram', 'j', 'sent', 1, now() - interval '1 hour')",
     ])
-    limits = replace(LIMITS, per_recipient=None, per_channel=RateLimit(2, timedelta(minutes=1)))
+    limits = replace(LIMITS, per_recipient=(), per_channel=(RateLimit(2, timedelta(minutes=1)),))
     shared = replace(limits, share_alert_budget=True)
     # 1분 창의 경보 1건이 예산 2 중 1을 쓴다.
     assert len(await _claim(ledger, cfg, shared)) == 1
@@ -228,9 +237,9 @@ async def test_process_outbox_records_each_result(outbox):
         return SendOutcome()
 
     result = await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send)
-    assert (result.claimed, result.sent, result.failed, result.retried) == (3, 1, 1, 1)
+    assert (result.claimed, result.sent, result.failed, result.retried) == (3, 1, 0, 2)
     statuses = {row[0]: row[1:4] for row in await _rows(ledger, cfg)}
-    assert statuses["chat:b"] == ("failed", 1, "SEND_ERROR")
+    assert statuses["chat:b"] == ("pending", 1, "SEND_ERROR")  # 예외는 재시도한다
     assert statuses["chat:c"] == ("pending", 1, "TELEGRAM_NETWORK")
 
 
@@ -263,3 +272,88 @@ async def test_purge_blanks_then_deletes_and_role_boundaries(outbox):
     with pytest.raises(ValueError):
         await purge_outbox(sweeper, cfg, payload_keep=timedelta(days=2), row_keep=timedelta(1))
     await _exec_all(ledger.admin, outbox_downgrade_sql(cfg), role=ledger.owner)
+
+
+async def test_past_expiry_does_not_break_caller_transaction(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1, expires_at=datetime.now(UTC) - timedelta(minutes=1))
+    assert await _claim(ledger, cfg) == []
+    assert (await _rows(ledger, cfg))[0][:4] == ("chat:a", "expired", 0, "EXPIRED")
+
+
+async def test_stopping_releases_unsent_claims_without_burning_attempts(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1)
+    await _put(ledger, cfg, "chat:b", 1)
+    await _put(ledger, cfg, "chat:c", 1)
+    sent = []
+
+    async def send(message):
+        sent.append(message.recipient)
+        return SendOutcome()
+
+    result = await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send,
+                                  stopping=lambda: len(sent) >= 1)
+    assert (result.claimed, result.sent, result.released) == (3, 1, 2)
+    rows = {row[0]: row[1:5] for row in await _rows(ledger, cfg)}
+    assert rows["chat:b"] == ("pending", 0, None, False)
+    assert len(await _claim(ledger, cfg)) == 2  # 바로 다시 예약된다
+
+
+async def test_cancel_releases_claims(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 2)
+
+    async def send(message):
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send)
+    assert [row[1:5] for row in await _rows(ledger, cfg)] == [("pending", 0, None, False)] * 2
+
+
+async def test_renewed_lease_prevents_second_worker_double_send(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1)
+    limits = replace(LIMITS, lease=timedelta(seconds=1))
+    (message,) = await _claim(ledger, cfg, limits)
+    await asyncio.sleep(1.2)  # 첫 worker가 늦어 lease가 지났다
+    (again,) = await _claim(ledger, cfg, limits)
+    assert again.id == message.id and again.claim_token != message.claim_token
+    from kortravelcommon.ops.outbox import renew_lease
+
+    async with ledger.app.begin() as conn:
+        assert not await renew_lease(conn, cfg, limits, message)  # 옛 worker는 보내지 않는다
+        assert await renew_lease(conn, cfg, limits, again)
+
+
+async def test_on_result_runs_in_finish_transaction(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 1)
+    seen = []
+
+    async def send(message):
+        return SendOutcome(error_code="TELEGRAM_FORBIDDEN", permanent=True)
+
+    async def on_result(conn, message, outcome, status):
+        seen.append((message.recipient, outcome.error_code, status))
+        value = await conn.scalar(text(
+            f"SELECT status FROM {cfg.q('ops_outbox')} WHERE id = :id"), {"id": message.id})
+        assert value == "failed"
+
+    await process_outbox(ledger.app, cfg, LIMITS, channel="telegram", send=send,
+                         on_result=on_result)
+    assert seen == [("chat:a", "TELEGRAM_FORBIDDEN", "failed")]
+
+
+async def test_multiple_recipient_windows(outbox):
+    ledger, cfg, _ = outbox
+    await _put(ledger, cfg, "chat:a", 5)
+    limits = replace(LIMITS, per_recipient=(RateLimit(1, timedelta(seconds=1)),
+                                            RateLimit(3, timedelta(minutes=1))))
+    for _ in range(3):
+        (message,) = await _claim(ledger, cfg, limits)
+        assert await _finish(ledger, cfg, message, SendOutcome(), limits) == "sent"
+        assert await _claim(ledger, cfg, limits) == []  # 초당 1건
+        await asyncio.sleep(1.05)
+    assert await _claim(ledger, cfg, limits) == []  # 분당 3건

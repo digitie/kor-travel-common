@@ -2,35 +2,39 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """범용 메시지 outbox — 요청 transaction에 적재하고 worker가 전송 한도 안에서 보낸다.
 
-설계 `docs/architecture/ops-outbox.md`. 운영 경보(`alert_delivery`)와 같은 lease·짧은 transaction
-원칙을 따르되 대상이 사용자·채널 단위인 일반 알림을 다룬다.
+설계 `docs/architecture/ops-outbox.md`. 운영 경보(`alert_delivery`)와 같은 lease·짧은
+transaction 원칙을 따르되 대상이 사용자·채팅 단위인 일반 알림을 다룬다.
 
 핵심 불변:
 
-- **적재는 호출자 transaction 안의 한 문장이다.** `dedupe_key`가 같으면 `ON CONFLICT DO NOTHING`으로
-  한 번만 들어간다. commit은 호출자가 한다.
-- **예약(claim)은 채널별 advisory xact 잠금으로 직렬화한다.** 그래서 전송 한도 계산
-  (최근 창의 전송 수 + 진행 중 lease)이 동시 worker 사이에서 경쟁하지 않는다.
-  잠금은 예약 transaction 동안만 쥔다.
-- **전송은 transaction 밖에서 한다.** 예약 commit 뒤 보내고, 결과는 같은 `claim_token`일 때만 새
-  transaction에서 기록한다. lease가 지나 다른 worker가 다시 예약한 행의 결과를 덮어쓰지 않는다.
-- **공정성**: 수신자별 순번(row_number)을 먼저 정렬한다. 한 수신자의 backlog가 다른
-  수신자를 밀지 않는다.
-- **운영 경보와 예산을 나눈다.** `SendLimits.share_alert_budget`이면 같은 창의 `ops_alert_delivery`
-  전송 수를 채널 한도에서 뺀다. 경보는 이 한도로 막지 않으며 outbox가 남은 예산만 쓴다.
-- 오류는 제한된 코드(`^[A-Z][A-Z0-9_]{0,63}$`)만 저장한다. 응답 본문·예외 문장은 저장하지 않는다.
+- **적재는 호출자 transaction 안의 한 문장이다.** 같은 채널·`dedupe_key`는 행이 남아 있는
+  동안 한 번만 들어간다. commit은 호출자가 한다.
+- **예약(claim)은 outbox 예약 잠금 하나(`namespace_key`, `SendLimits.lock_key`)로
+  직렬화한다.** 그래서 전송 한도 계산(최근 창의 전송 수 + 살아 있는 lease)이 동시 worker
+  사이에서 경쟁하지 않는다. 잠금은 예약 transaction 동안만 쥔다.
+- **lease는 보내기 직전에 건마다 다시 건다.** 예약한 묶음을 차례로 보내는 동안 앞 건이
+  느려도 뒤 건의 lease가 지나 다른 worker가 같은 건을 보내지 않는다. 다시 걸지 못한 건은
+  보내지 않는다.
+- **결과는 같은 `claim_token`일 때만 기록한다.** 멈춤·취소로 보내지 않은 건은 시도 수를
+  되돌려 놓아 준다.
+- **공정성**: 수신자별 순번을 먼저 정렬한다. 한 수신자의 backlog가 다른 수신자를 밀지 않는다.
+- **운영 경보와 예산을 나눈다.** `SendLimits.share_alert_budget`이면 같은 창의
+  `ops_alert_delivery` 전송 수를 채널 한도에서 뺀다. 경보는 이 한도로 막지 않는다.
+- 오류는 제한된 코드(`^[A-Z][A-Z0-9_]{0,63}$`)만 저장한다. 응답 본문·예외 문장은 저장하지
+  않고 로그에도 예외 이름만 남긴다.
 
 DDL은 앱 alembic migration이 실행할 SQL 문 목록으로 돌려준다(대상 PostgreSQL 18).
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -52,6 +56,7 @@ __all__ = [
     "SendOutcome",
     "TelegramDestination",
     "TelegramOutboxSender",
+    "alert_budget_index_sql",
     "claim_messages",
     "enqueue",
     "finish_message",
@@ -59,6 +64,8 @@ __all__ = [
     "outbox_upgrade_sql",
     "process_outbox",
     "purge_outbox",
+    "release_claims",
+    "renew_lease",
     "telegram_send_message",
 ]
 
@@ -70,15 +77,17 @@ MAX_PAYLOAD_BYTES = 65536
 _CHANNEL = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _CATEGORY = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")
 _ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_BOT_TOKEN = re.compile(r"^[0-9]{1,20}:[A-Za-z0-9_-]{20,100}$")
 _MAX_RECIPIENT = 200
 _MAX_DEDUPE = 200
 # 시도 상한 — DDL CHECK와 같다.
 _MAX_ATTEMPTS_CAP = 20
+_MAX_WINDOWS = 4
 
 
 @dataclass(frozen=True)
 class RateLimit:
-    """`window` 동안 최대 `count`건. 진행 중 lease도 건수에 넣는다."""
+    """`window` 동안 최대 `count`건. 살아 있는 lease도 건수에 넣는다."""
 
     count: int
     window: timedelta
@@ -91,21 +100,28 @@ class RateLimit:
             raise ValueError("전송 한도 창은 0초 초과 1일 이하여야 합니다.")
 
 
+def _windows(value: Sequence[RateLimit]) -> tuple[RateLimit, ...]:
+    windows = tuple(value)
+    if len(windows) > _MAX_WINDOWS or not all(isinstance(w, RateLimit) for w in windows):
+        raise ValueError(f"전송 한도 창은 {_MAX_WINDOWS}개 이하의 RateLimit여야 합니다.")
+    return windows
+
+
 @dataclass(frozen=True)
 class SendLimits:
-    """채널 하나의 예약·재시도·전송 한도.
+    """예약·재시도·전송 한도.
 
-    기본값은 Telegram Bot API 안내값(채팅당 분당 20건, 봇 전체 초당 30건)보다 낮게 둔다.
-    `lock_key`는 같은 `namespace_key` 안에서 원장(`ledger_key`)·브리지(`bridge_key`)와 달라야 한다.
+    기본값은 Telegram Bot API 안내(같은 채팅에 초당 약 1건, 그룹은 분당 20건, 봇 전체 초당
+    30건)보다 낮다. 창은 여러 개를 함께 줄 수 있고 모두 만족해야 한다.
+    `lock_key`는 같은 `namespace_key` 안에서 원장·브리지 잠금 키와 달라야 한다.
     """
 
     batch: int = 20
-    per_recipient: RateLimit | None = field(
-        default_factory=lambda: RateLimit(18, timedelta(minutes=1))
+    per_recipient: tuple[RateLimit, ...] = (
+        RateLimit(1, timedelta(seconds=1)),
+        RateLimit(18, timedelta(minutes=1)),
     )
-    per_channel: RateLimit | None = field(
-        default_factory=lambda: RateLimit(25, timedelta(seconds=1))
-    )
+    per_channel: tuple[RateLimit, ...] = (RateLimit(25, timedelta(seconds=1)),)
     lease: timedelta = timedelta(seconds=60)
     retry_delays: tuple[int, ...] = (30, 300, 1800, 3600, 14400)
     max_attempts: int = 5
@@ -113,6 +129,8 @@ class SendLimits:
     lock_key: int = 3
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "per_recipient", _windows(self.per_recipient))
+        object.__setattr__(self, "per_channel", _windows(self.per_channel))
         if type(self.batch) is not int or not 1 <= self.batch <= 200:
             raise ValueError("예약 batch는 1~200이어야 합니다.")
         if not 1 <= self.lease.total_seconds() <= 3600:
@@ -136,6 +154,7 @@ class OutboxMessage:
     """적재할 메시지.
 
     `recipient`는 한도·공정성의 단위인 앱 정의 키(예 `chat:-100…`, `user:<uuid>`).
+    `payload`에 봇 토큰·비밀값을 넣지 않는다(전송 시점에 해석한다).
     """
 
     channel: str
@@ -175,6 +194,7 @@ class ClaimedMessage:
     payload: dict[str, Any]
     attempt: int
     claim_token: uuid.UUID
+    seq: int = 0
 
 
 @dataclass(frozen=True)
@@ -183,8 +203,8 @@ class SendOutcome:
 
     - 성공: `SendOutcome()`
     - 보낼 대상 없음(연결 해제·동의 철회 등, 재시도 무의미): `skipped=True`, 코드 선택
-    - 실패: `error_code` 필수. `permanent=True`면 재시도하지 않는다. `retry_after`(초)는 공급자가
-      알려 준 최소 대기이며 정책 간격보다 길 때만 쓴다.
+    - 실패: `error_code` 필수. `permanent=True`면 재시도하지 않는다. `retry_after`(초)는
+      공급자가 알려 준 최소 대기이며 정책 간격보다 길 때만 쓴다.
     """
 
     error_code: str | None = None
@@ -213,6 +233,7 @@ class OutboxBatchResult:
     retried: int = 0
     failed: int = 0
     stale: int = 0
+    released: int = 0
 
 
 def _check_roles(cfg: LedgerConfig) -> None:
@@ -228,6 +249,7 @@ def outbox_upgrade_sql(cfg: LedgerConfig) -> list[str]:
     statements = [
         f"""CREATE TABLE {table} (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seq bigint GENERATED ALWAYS AS IDENTITY,
   channel text NOT NULL CHECK (channel ~ '^[a-z][a-z0-9_]{{0,31}}$'),
   recipient text NOT NULL CHECK (char_length(recipient) BETWEEN 1 AND {_MAX_RECIPIENT}),
   category text NOT NULL CHECK (category ~ '^[a-z][a-z0-9_.:-]{{0,63}}$'),
@@ -246,8 +268,7 @@ def outbox_upgrade_sql(cfg: LedgerConfig) -> list[str]:
   CHECK ((status = 'pending') = (finished_at IS NULL)),
   CHECK (claim_token IS NULL OR status = 'pending'),
   CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
-  CHECK (payload_purged_at IS NULL OR status <> 'pending'),
-  CHECK (expires_at IS NULL OR expires_at > created_at)
+  CHECK (payload_purged_at IS NULL OR status <> 'pending')
 )""",
         f"CREATE UNIQUE INDEX ops_outbox_dedupe_idx ON {table} (channel, dedupe_key)"
         " WHERE dedupe_key IS NOT NULL",
@@ -255,6 +276,8 @@ def outbox_upgrade_sql(cfg: LedgerConfig) -> list[str]:
         " WHERE status = 'pending'",
         f"CREATE INDEX ops_outbox_sent_idx ON {table} (channel, sent_at, recipient)"
         " WHERE status = 'sent'",
+        f"CREATE INDEX ops_outbox_unpurged_idx ON {table} (finished_at)"
+        " WHERE status <> 'pending' AND payload_purged_at IS NULL",
         f"CREATE INDEX ops_outbox_finished_idx ON {table} (finished_at)"
         " WHERE status <> 'pending'",
         f"REVOKE ALL ON TABLE {table} FROM PUBLIC",
@@ -279,13 +302,29 @@ def outbox_downgrade_sql(cfg: LedgerConfig) -> list[str]:
     return [f"DROP TABLE IF EXISTS {cfg.q(OUTBOX_TABLE)}"]
 
 
+def alert_budget_index_sql(cfg: LedgerConfig) -> list[str]:
+    """`share_alert_budget`를 쓰는 앱이 `ops_alert_delivery`에 더하는 index(선택)."""
+    return [
+        "CREATE INDEX IF NOT EXISTS ops_alert_delivery_sent_idx ON "
+        f"{cfg.q('ops_alert_delivery')} (channel, sent_at) WHERE status = 'sent'"
+    ]
+
+
 async def enqueue(
     conn: AsyncConnection, cfg: LedgerConfig, message: OutboxMessage
 ) -> uuid.UUID | None:
-    """호출자 transaction에 한 행을 넣는다. 같은 `dedupe_key`가 이미 있으면 None."""
+    """호출자 transaction에 한 행을 넣는다. 같은 `dedupe_key` 행이 남아 있으면 None.
+
+    이미 지난 `expires_at`도 받는다(다음 예약이 `expired`로 닫는다). 호출자 transaction을
+    제약 위반으로 깨뜨리지 않는다.
+    """
     from sqlalchemy import text
 
-    body = json.dumps(dict(message.payload), ensure_ascii=False, separators=(",", ":"))
+    try:
+        body = json.dumps(dict(message.payload), ensure_ascii=False, separators=(",", ":"),
+                          allow_nan=False)
+    except ValueError as exc:
+        raise ValueError("payload는 NaN·무한대가 없는 JSON 객체여야 합니다.") from exc
     if len(body.encode()) > MAX_PAYLOAD_BYTES:
         raise ValueError(f"payload는 {MAX_PAYLOAD_BYTES} bytes 이하여야 합니다.")
     conflict = (
@@ -314,8 +353,19 @@ async def enqueue(
     return result.scalar_one_or_none()
 
 
-def _window(limit: RateLimit | None) -> float:
-    return limit.window.total_seconds() if limit else 0.0
+def _usage_sql(table: str, windows: tuple[RateLimit, ...], prefix: str) -> tuple[str, dict]:
+    """창마다 `sent` 건수 FILTER 열. 살아 있는 lease는 모든 창에 들어간다."""
+    params: dict[str, float] = {}
+    columns = []
+    for index, window in enumerate(windows):
+        name = f"{prefix}{index}"
+        params[name] = window.window.total_seconds()
+        columns.append(
+            f"count(*) FILTER (WHERE (status = 'sent' AND sent_at > now() - make_interval("
+            f"secs => :{name})) OR (status = 'pending' AND claim_token IS NOT NULL "
+            f"AND scheduled_at > clock_timestamp())) AS {name}"
+        )
+    return ", ".join(columns), params
 
 
 async def claim_messages(
@@ -327,7 +377,7 @@ async def claim_messages(
 ) -> list[ClaimedMessage]:
     """한 채널의 보낼 행을 한도 안에서 예약한다. 호출자는 commit한 뒤 보낸다.
 
-    같은 transaction에서 만료·시도 소진 행을 먼저 닫는다.
+    같은 transaction에서 만료·시도 소진 행을 먼저 닫는다. 돌려준 목록은 적재 순서(`seq`)다.
     """
     from sqlalchemy import text
 
@@ -340,78 +390,119 @@ async def claim_messages(
         text("SELECT pg_catalog.pg_advisory_xact_lock(:ns, :key)"),
         {"ns": cfg.namespace_key, "key": limits.lock_key},
     )
-    # 진행 중 lease가 없는 만료 행과, 시도를 다 쓴 뒤 lease가 지난 행을 닫는다.
+    # 잠금을 기다렸을 수 있으므로 시각은 clock_timestamp()로 다시 읽는다.
     await conn.execute(
         text(f"""UPDATE {table} SET
-            status = CASE WHEN expires_at IS NOT NULL AND expires_at <= now()
+            status = CASE WHEN expires_at IS NOT NULL AND expires_at <= clock_timestamp()
                           THEN 'expired' ELSE 'failed' END,
-            error_code = CASE WHEN expires_at IS NOT NULL AND expires_at <= now()
-                              THEN 'EXPIRED' ELSE 'DELIVERY_LEASE_EXPIRED' END,
-            claim_token = NULL, finished_at = now()
-          WHERE channel = :channel AND status = 'pending' AND scheduled_at <= now()
-            AND ((expires_at IS NOT NULL AND expires_at <= now())
+            error_code = CASE
+              WHEN expires_at IS NOT NULL AND expires_at <= clock_timestamp() THEN 'EXPIRED'
+              WHEN claim_token IS NOT NULL THEN 'DELIVERY_LEASE_EXPIRED'
+              ELSE 'ATTEMPTS_EXHAUSTED' END,
+            claim_token = NULL, finished_at = clock_timestamp()
+          WHERE channel = :channel AND status = 'pending'
+            AND scheduled_at <= clock_timestamp()
+            AND ((expires_at IS NOT NULL AND expires_at <= clock_timestamp())
                  OR attempts >= :max_attempts)"""),
         {"channel": channel, "max_attempts": limits.max_attempts},
     )
     budget = limits.batch
-    if limits.per_channel is not None:
-        alerts = ""
+    if limits.per_channel:
+        columns, params = _usage_sql(table, limits.per_channel, "c")
+        used = (await conn.execute(
+            text(f"SELECT {columns} FROM {table} WHERE channel = :channel"),
+            {"channel": channel, **params},
+        )).one()
+        alerts = [0] * len(limits.per_channel)
         if limits.share_alert_budget:
-            alerts = (
-                f" + (SELECT count(*) FROM {cfg.q('ops_alert_delivery')}"
-                " WHERE status = 'sent' AND sent_at > now() - make_interval(secs => :win))"
+            alert_cols = ", ".join(
+                f"count(*) FILTER (WHERE sent_at > now() - make_interval(secs => :c{i}))"
+                for i in range(len(limits.per_channel))
             )
-        used = await conn.scalar(
-            text(f"""SELECT (SELECT count(*) FROM {table} WHERE channel = :channel
-                    AND ((status = 'sent' AND sent_at > now() - make_interval(secs => :win))
-                         OR (status = 'pending' AND claim_token IS NOT NULL
-                             AND scheduled_at > now()))){alerts}"""),
-            {"channel": channel, "win": _window(limits.per_channel)},
-        )
-        budget = min(budget, limits.per_channel.count - int(used or 0))
+            alerts = list((await conn.execute(
+                text(f"SELECT {alert_cols} FROM {cfg.q('ops_alert_delivery')} "
+                     "WHERE status = 'sent' AND channel = :channel"),
+                {"channel": channel, **params},
+            )).one())
+        for index, window in enumerate(limits.per_channel):
+            budget = min(budget, window.count - int(used[index]) - int(alerts[index]))
     if budget <= 0:
         return []
-    per = limits.per_recipient
-    recipient_cap = per.count if per else 2**31 - 1
+    if limits.per_recipient:
+        columns, params = _usage_sql(table, limits.per_recipient, "r")
+        room = " , ".join(
+            f"{w.count} - COALESCE(u.r{i}, 0)" for i, w in enumerate(limits.per_recipient)
+        )
+        cap = f"LEAST({room})" if len(limits.per_recipient) > 1 else room
+        used_cte = (f"usage AS (SELECT recipient, {columns} FROM {table} "
+                    "WHERE channel = :channel GROUP BY recipient)")
+        join = "LEFT JOIN usage AS u ON u.recipient = o.recipient"
+    else:
+        params, cap = {}, "2147483647"
+        used_cte = "usage AS (SELECT NULL::text AS recipient)"
+        join = ""
     result = await conn.execute(
-        text(f"""WITH used AS (
-            SELECT recipient, count(*) AS n FROM {table}
-            WHERE channel = :channel AND (
-              (status = 'sent' AND sent_at > now() - make_interval(secs => :win))
-              OR (status = 'pending' AND claim_token IS NOT NULL AND scheduled_at > now()))
-            GROUP BY recipient
-          ), ranked AS (
-            SELECT o.id, o.scheduled_at, o.created_at, COALESCE(u.n, 0) AS used,
-              row_number() OVER (PARTITION BY o.recipient
-                                 ORDER BY o.scheduled_at, o.created_at, o.id) AS rank
-            FROM {table} AS o LEFT JOIN used AS u ON u.recipient = o.recipient
-            WHERE o.channel = :channel AND o.status = 'pending' AND o.scheduled_at <= now()
+        text(f"""WITH {used_cte}, ranked AS (
+            SELECT o.id, o.seq, {cap} AS room,
+              row_number() OVER (PARTITION BY o.recipient ORDER BY o.seq) AS rank
+            FROM {table} AS o {join}
+            WHERE o.channel = :channel AND o.status = 'pending'
+              AND o.scheduled_at <= clock_timestamp()
           ), picked AS (
-            SELECT id FROM ranked WHERE used + rank <= :cap
-            ORDER BY rank, scheduled_at, created_at, id LIMIT :budget
+            SELECT id FROM ranked WHERE rank <= room
+            ORDER BY rank, seq LIMIT :budget
           )
           UPDATE {table} AS o SET claim_token = gen_random_uuid(), attempts = o.attempts + 1,
-            scheduled_at = now() + make_interval(secs => :lease)
+            scheduled_at = clock_timestamp() + make_interval(secs => :lease)
           FROM picked WHERE o.id = picked.id AND o.status = 'pending'
           RETURNING o.id, o.channel, o.recipient, o.category, o.payload, o.attempts,
-            o.claim_token"""),
-        {
-            "channel": channel,
-            "win": _window(per),
-            "cap": recipient_cap,
-            "budget": budget,
-            "lease": limits.lease.total_seconds(),
-        },
+            o.claim_token, o.seq"""),
+        {"channel": channel, "budget": budget, "lease": limits.lease.total_seconds(),
+         **params},
     )
     claimed = [
         ClaimedMessage(
             row.id, row.channel, row.recipient, row.category, dict(row.payload), row.attempts,
-            row.claim_token,
+            row.claim_token, row.seq,
         )
         for row in result
     ]
-    claimed.sort(key=lambda item: str(item.id))
+    claimed.sort(key=lambda item: item.seq)
     return claimed
+
+
+async def renew_lease(
+    conn: AsyncConnection, cfg: LedgerConfig, limits: SendLimits, message: ClaimedMessage
+) -> bool:
+    """보내기 직전에 lease를 다시 건다. 이미 다른 worker가 가져갔으면 False(보내지 않는다)."""
+    from sqlalchemy import text
+
+    result = await conn.execute(
+        text(f"""UPDATE {cfg.q(OUTBOX_TABLE)}
+          SET scheduled_at = clock_timestamp() + make_interval(secs => :lease)
+          WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
+        {"lease": limits.lease.total_seconds(), "id": message.id, "token": message.claim_token},
+    )
+    return result.rowcount == 1
+
+
+async def release_claims(
+    conn: AsyncConnection, cfg: LedgerConfig, messages: Sequence[ClaimedMessage]
+) -> int:
+    """보내지 않은 예약을 돌려준다(시도 수 복구, 즉시 다시 예약 가능)."""
+    from sqlalchemy import text
+
+    released = 0
+    for message in messages:
+        result = await conn.execute(
+            text(f"""UPDATE {cfg.q(OUTBOX_TABLE)}
+              SET claim_token = NULL, attempts = GREATEST(attempts - 1, 0),
+                  scheduled_at = clock_timestamp()
+              WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
+            {"id": message.id, "token": message.claim_token},
+        )
+        released += result.rowcount
+    return released
 
 
 async def finish_message(
@@ -438,11 +529,11 @@ async def finish_message(
             delay = max(delay, min(outcome.retry_after, 7 * 86_400.0))
     result = await conn.execute(
         text(f"""UPDATE {table} SET status = :status, error_code = :code, claim_token = NULL,
-            sent_at = CASE WHEN :status = 'sent' THEN now() ELSE NULL END,
-            finished_at = CASE WHEN :status = 'pending' THEN NULL ELSE now() END,
+            sent_at = CASE WHEN :status = 'sent' THEN clock_timestamp() ELSE NULL END,
+            finished_at = CASE WHEN :status = 'pending' THEN NULL ELSE clock_timestamp() END,
             scheduled_at = CASE WHEN :status = 'pending'
-              THEN now() + make_interval(secs => CAST(:delay AS double precision))
-              ELSE now() END
+              THEN clock_timestamp() + make_interval(secs => CAST(:delay AS double precision))
+              ELSE clock_timestamp() END
           WHERE id = :id AND claim_token = :token AND status = 'pending'"""),
         {
             "status": status,
@@ -455,6 +546,9 @@ async def finish_message(
     return status if result.rowcount == 1 else None
 
 
+OnResult = Callable[["AsyncConnection", ClaimedMessage, SendOutcome, str], Awaitable[None]]
+
+
 async def process_outbox(
     engine: AsyncEngine,
     cfg: LedgerConfig,
@@ -462,31 +556,62 @@ async def process_outbox(
     *,
     channel: str,
     send: Callable[[ClaimedMessage], Awaitable[SendOutcome]],
+    on_result: OnResult | None = None,
     stopping: Callable[[], bool] | None = None,
 ) -> OutboxBatchResult:
-    """한 바퀴: 예약 commit → transaction 밖 전송 → 건별 결과 commit.
+    """한 바퀴: 예약 commit → 건마다 lease 갱신 → transaction 밖 전송 → 결과 commit.
 
-    `send`의 예상하지 못한 예외는 `SEND_ERROR`(영구 실패)로 기록한다. 취소는 lease를 남긴 채
-    전파한다 — lease가 지나면 다음 worker가 다시 보낸다(공급자 수락 뒤 응답 유실과 같은
-    중복 가능성).
+    - `send`의 예외는 재시도 가능한 `SEND_ERROR`다(시도 상한까지). 계약 위반 `ValueError`만
+      영구 실패다. 로그에는 예외 이름만 남긴다.
+    - `on_result(conn, message, outcome, status)`는 결과를 기록한 같은 transaction에서 부른다
+      (대상 비활성화 등 앱 후처리). 기록하지 못한 결과(다른 worker가 인수)에는 부르지 않는다.
+    - 멈춤 요청·취소 때 보내지 않은 예약은 시도 수를 되돌려 놓아 준다.
+    - 한 건의 결과 기록 실패는 그 건만 `stale`로 세고 다음 건으로 간다(lease 만료 뒤 재시도).
     """
     async with engine.begin() as conn:
         batch = await claim_messages(conn, cfg, limits, channel=channel)
-    counts = {"pending": 0, "sent": 0, "skipped": 0, "failed": 0, None: 0}
-    for message in batch:
-        if stopping is not None and stopping():
-            break
-        try:
-            outcome = await send(message)
-        except Exception:
-            logger.warning(
-                "outbox 전송 처리 오류 id=%s category=%s", message.id, message.category,
-                exc_info=True,
-            )
-            outcome = SendOutcome(error_code="SEND_ERROR", permanent=True)
-        async with engine.begin() as conn:
-            status = await finish_message(conn, cfg, limits, message, outcome)
-        counts[status] += 1
+    counts: dict[str | None, int] = {"pending": 0, "sent": 0, "skipped": 0, "failed": 0,
+                                     None: 0}
+    released = 0
+    index = 0
+    try:
+        while index < len(batch):
+            if stopping is not None and stopping():
+                break
+            message = batch[index]
+            async with engine.begin() as conn:
+                renewed = await renew_lease(conn, cfg, limits, message)
+            index += 1
+            if not renewed:
+                counts[None] += 1
+                continue
+            try:
+                outcome = await send(message)
+            except asyncio.CancelledError:
+                index -= 1  # 보냈는지 알 수 없는 건은 돌려준다(공급자 수락 뒤 유실과 같다)
+                raise
+            except ValueError as exc:
+                logger.warning("outbox 전송 계약 위반 id=%s 오류=%s", message.id,
+                               type(exc).__name__)
+                outcome = SendOutcome(error_code="SEND_CONTRACT", permanent=True)
+            except Exception as exc:
+                logger.warning("outbox 전송 처리 오류 id=%s 오류=%s", message.id,
+                               type(exc).__name__)
+                outcome = SendOutcome(error_code="SEND_ERROR")
+            try:
+                async with engine.begin() as conn:
+                    status = await finish_message(conn, cfg, limits, message, outcome)
+                    if status is not None and on_result is not None:
+                        await on_result(conn, message, outcome, status)
+            except Exception as exc:
+                logger.warning("outbox 결과 기록 실패 id=%s 오류=%s", message.id,
+                               type(exc).__name__)
+                status = None
+            counts[status] += 1
+    finally:
+        rest = batch[index:]
+        if rest:
+            released = await asyncio.shield(_release(engine, cfg, rest))
     return OutboxBatchResult(
         claimed=len(batch),
         sent=counts["sent"],
@@ -494,7 +619,18 @@ async def process_outbox(
         retried=counts["pending"],
         failed=counts["failed"],
         stale=counts[None],
+        released=released,
     )
+
+
+async def _release(engine: AsyncEngine, cfg: LedgerConfig,
+                   messages: Sequence[ClaimedMessage]) -> int:
+    try:
+        async with engine.begin() as conn:
+            return await release_claims(conn, cfg, messages)
+    except Exception as exc:
+        logger.warning("outbox 예약 반환 실패 오류=%s", type(exc).__name__)
+        return 0
 
 
 async def purge_outbox(
@@ -509,13 +645,16 @@ async def purge_outbox(
     """끝난 행의 payload를 먼저 비우고(중복 방지 키·상태는 남김), 더 오래된 행을 지운다.
 
     정비 역할로 실행한다. 짧은 transaction을 batch 단위로 반복한다. (비운 행 수, 지운 행 수).
+    행을 지우면 그 `dedupe_key`의 중복 방지도 끝난다.
     """
     from sqlalchemy import text
 
-    if row_keep < payload_keep:
-        raise ValueError("행 보존 기간은 payload 보존 기간보다 짧을 수 없습니다.")
+    if payload_keep < timedelta(0) or row_keep < payload_keep:
+        raise ValueError("보존 기간은 0 이상이고 행 보존은 payload 보존보다 길어야 합니다.")
     if type(batch) is not int or not 1 <= batch <= 10_000:
         raise ValueError("batch는 1~10000이어야 합니다.")
+    if type(max_batches) is not int or max_batches < 1:
+        raise ValueError("max_batches는 1 이상이어야 합니다.")
     table = cfg.q(OUTBOX_TABLE)
     totals = [0, 0]
     statements = (
@@ -567,6 +706,8 @@ async def telegram_send_message(
     from ..http import bounded_request
     from .alert_delivery import _TELEGRAM_PATH_FILTER
 
+    if not _BOT_TOKEN.match(token):
+        return SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
     if any(client.event_hooks.get(name) for name in ("request", "response")):
         return SendOutcome(error_code="TELEGRAM_CLIENT_HOOKS", permanent=True)
     logging.getLogger("httpx").addFilter(_TELEGRAM_PATH_FILTER)
@@ -608,19 +749,33 @@ async def telegram_send_message(
 
 @dataclass(frozen=True)
 class TelegramDestination:
-    token: str
+    """전송 대상. 토큰은 repr에 나오지 않는다. 본문은 Telegram 한도(1~4096자)를 지켜야 한다."""
+
+    token: str = field(repr=False)
     chat_id: str
     text: str
     thread_id: int | None = None
 
+    def __post_init__(self) -> None:
+        if not _BOT_TOKEN.match(self.token):
+            raise ValueError("Telegram 봇 키 형식이 올바르지 않습니다.")
+        if not 1 <= len(self.text) <= 4096:
+            raise ValueError("Telegram 메시지는 1~4096자여야 합니다.")
+
 
 class TelegramOutboxSender:
-    """`resolve`가 메시지를 전송 대상으로 바꾼다. None이면 건너뜀(대상·토큰 없음)."""
+    """`resolve`가 메시지를 전송 대상으로 바꾼다.
+
+    `resolve`는 `TelegramDestination`(보냄), `SendOutcome`(보내지 않고 그 결과로 기록 — 예
+    `SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")`), None(대상 없음 건너뜀) 중
+    하나를 돌려준다.
+    """
 
     def __init__(
         self,
         client: httpx.AsyncClient,
-        resolve: Callable[[ClaimedMessage], Awaitable[TelegramDestination | None]],
+        resolve: Callable[[ClaimedMessage],
+                          Awaitable[TelegramDestination | SendOutcome | None]],
         *,
         timeout: float = 8.0,
     ) -> None:
@@ -632,6 +787,8 @@ class TelegramOutboxSender:
         destination = await self._resolve(message)
         if destination is None:
             return SendOutcome(skipped=True, error_code="NO_DESTINATION")
+        if isinstance(destination, SendOutcome):
+            return destination
         return await telegram_send_message(
             self._client, token=destination.token, chat_id=destination.chat_id,
             text=destination.text, thread_id=destination.thread_id, timeout=self._timeout,
