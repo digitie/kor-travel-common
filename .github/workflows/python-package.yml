@@ -100,6 +100,7 @@ jobs:
       - run: python -m pip install uv==0.11.21
       - name: PostgreSQL 18 도구
         run: |
+          sudo apt-get update -q
           sudo apt-get install -y -q postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -q postgresql-client-18

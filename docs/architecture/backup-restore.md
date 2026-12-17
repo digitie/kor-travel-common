@@ -70,13 +70,15 @@
 
 | 메서드 | 의미 |
 |---|---|
-| `dump_to(database, host_path, *, compression, no_owner)` | `pg_dump --format=custom` 결과를 호스트 경로에 쓴다. 어댑터가 stdout을 받아 쓰므로 컨테이너 안 임시 파일이 없다 |
-| `list_toc(host_path)` | `pg_restore --list` 출력 |
-| `restore_from(host_path, database, *, jobs)` | `pg_restore --exit-on-error --jobs N`. 어댑터가 경로 대응을 맡는다. 컨테이너로 복사하면 `restore_copy_bytes()`가 그 크기를 돌려주고 공간 점검에 더한다. stdin으로 흘리면 `jobs=1`만 허용한다 |
-| `sql(database, script, *, single_transaction)` | `psql -X --no-psqlrc -v ON_ERROR_STOP=1 [-1]` 한 번 호출. 출력은 `-At` 구분자 행 |
-| `session(database)` | 실행 동안 열어 두는 `psql` 세션(advisory 잠금 보유, §7.2) |
-| `free_bytes(kind)` | `backup`(백업 디렉터리)·`data`(DB 데이터)·`wal`(`pg_wal`, 따로 없으면 `data`와 같음)의 남은 bytes |
-| `tool_versions()` | `pg_dump`·`pg_restore`·`psql` major |
+| `dump_to(database, host_path, *, compression, no_owner)` | `pg_dump --format=custom` 결과를 호스트 경로에 쓴다. stdout을 받아 쓰므로 컨테이너 안 임시 파일이 없다 |
+| `list_toc(host_path)` | `pg_restore --list` 출력(덤프를 stdin으로 준다) |
+| `restore_from(host_path, database, *, jobs, application_name)` | `pg_restore --exit-on-error --jobs N`. 도구가 파일을 직접 읽어야 하므로 경로 대응(`container_path`)을 어댑터가 맡는다. 컨테이너로 복사하면 `restore_copy_bytes()`가 그 크기를 돌려주고 공간 점검에 더한다. stdin으로 흘리는 어댑터는 `jobs`를 1로 낮춘다 |
+| `sql(database, script, *, variables, single_transaction, application_name)` | `psql -X --no-psqlrc -v ON_ERROR_STOP=1 [--single-transaction]` 한 번 호출. 값은 `-v`와 `:'x'`·`:"x"`로만 넣는다. 출력은 `-At` 구분자 행 |
+| `session(database, *, application_name)` | 실행 동안 열어 두는 `psql` 세션(advisory 잠금 보유, §7.2). `query(script)`만 있다 |
+| `free_bytes(kind)` | `backup`·`data`·`wal`(`pg_wal`, 따로 없으면 `data`와 같음)의 남은 bytes, 모르면 None |
+| `tool_majors()` | `pg_dump`·`pg_restore`·`psql` major |
+
+`application_name`(`ktdb:<run_id>`)은 연결 문자열(`--dbname "dbname=… application_name=…"`)로 넘긴다. 그래서 기본 구현 `LocalPgTools(argv_prefix=["docker", "exec", "-i", "--user", "postgres", "<컨테이너>"])`처럼 argv 접두사로 감싸도 실행 표시가 유지된다. Manager는 `container_path`·`restore_copy_bytes`·`free_bytes`만 하위 클래스로 바꾸면 된다. 권한은 `ArtifactModes`(기본 0700/0600/0600, Manager 공유 그룹은 0o2770/0o640/0o660)로 준다.
 
 ## 4. 백업 artifact와 manifest v1
 

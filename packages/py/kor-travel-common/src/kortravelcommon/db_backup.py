@@ -36,6 +36,7 @@ __all__ = [
     "ADVISORY_CLASS_ROLE",
     "MANIFEST_KIND",
     "BackupError",
+    "ArtifactModes",
     "BackupRecord",
     "DatabaseInfo",
     "Finding",
@@ -83,9 +84,10 @@ class BackupError(Exception):
     """제한된 코드와 가린 한 줄 메시지를 가진 실패."""
 
     def __init__(self, code: str, message: str = "") -> None:
-        super().__init__(f"{code}: {message}" if message else code)
+        # str(exc)·traceback에도 가린 문장만 남긴다(도구 stderr 원문 금지).
         self.code = code
         self.message = redact(message)
+        super().__init__(f"{code}: {self.message}" if self.message else code)
 
 
 def _ident(value: str, what: str) -> str:
@@ -112,12 +114,12 @@ _REDACTIONS = (
 )
 
 
-def redact(text: str) -> str:
-    """연결 문자열·비밀번호·홈 디렉터리를 가린 첫 줄(200자)."""
+def redact(text: str, limit: int = 200) -> str:
+    """연결 문자열·비밀번호·홈 디렉터리를 가린 첫 줄(`limit`자)."""
     line = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
     for pattern, replacement in _REDACTIONS:
         line = pattern.sub(replacement, line)
-    return line[:200]
+    return line[:limit]
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,7 @@ class Finding:
 
 
 class PgSession(Protocol):
-    def query(self, script: str, variables: Mapping[str, str] | None = None) -> list[list[str]]:
+    def query(self, script: str) -> list[list[str]]:
         ...
 
     def close(self) -> None:
@@ -194,21 +196,19 @@ class _LocalSession:
     """실행 동안 열어 두는 psql 세션. 스크립트마다 끝 표시를 출력해 결과를 나눈다."""
 
     def __init__(self, argv: list[str], env: dict[str, str]) -> None:
+        # stderr는 읽지 않으므로 버린다(채워진 pipe로 세션이 멈추지 않게). 실패는 LOCK_LOST로 본다.
         self._proc = subprocess.Popen(  # noqa: S603 - argv 목록, shell 없음
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=env, text=True, bufsize=1,
         )
         self._n = 0
 
-    def query(self, script: str, variables: Mapping[str, str] | None = None) -> list[list[str]]:
+    def query(self, script: str) -> list[list[str]]:
         if self._proc.poll() is not None or self._proc.stdin is None or self._proc.stdout is None:
             raise BackupError("LOCK_LOST", "잠금 세션이 끝났습니다")
         self._n += 1
         marker = f"__ktdb_end_{self._n}_{secrets.token_hex(4)}__"
-        sets = "".join(
-            f"\\set {key} {json.dumps(value)}\n" for key, value in (variables or {}).items()
-        )
-        self._proc.stdin.write(f"{sets}{script.rstrip().rstrip(';')};\n\\echo {marker}\n")
+        self._proc.stdin.write(f"{script.rstrip().rstrip(';')};\n\\echo {marker}\n")
         self._proc.stdin.flush()
         lines: list[str] = []
         while True:
@@ -231,11 +231,25 @@ class _LocalSession:
                 self._proc.wait()
 
 
+def _conninfo(database: str, application_name: str) -> str:
+    """`--dbname` 연결 문자열. 실행 표시(application_name)를 환경이 아니라 argv로 넘겨
+    `docker exec` 같은 argv 접두사로 감싸도 유지된다. 두 값은 검증된 식별자·실행 표시다."""
+    _ident(database, "DB")
+    if not re.fullmatch(r"ktdb(?::[0-9A-Za-z-]{1,40})?", application_name):
+        raise BackupError("NAME_INVALID", "application_name 형식이 올바르지 않습니다")
+    return f"dbname={database} application_name={application_name}"
+
+
 @dataclass
 class LocalPgTools:
-    """로컬 PostgreSQL 도구 실행. 연결은 `PGHOST`·`PGPORT`·`PGUSER`·`PGPASSFILE` 등 환경으로 준다.
+    """PostgreSQL 도구 실행. 연결은 `PGHOST`·`PGPORT`·`PGUSER`·`PGPASSFILE` 등 환경으로 준다.
 
-    `PGPASSWORD`는 받지 않는다(프로세스 환경으로 다른 사용자에게 보일 수 있다).
+    - `PGPASSWORD`는 이 도구 설정으로 받지 않고 프로세스 환경에 있어도 자식에게 넘기지 않는다.
+    - `argv_prefix`를 주면 모든 도구를 그 접두사로 감싼다(예 Manager
+      `["docker", "exec", "-i", "--user", "postgres", "<컨테이너>"]`).
+      덤프는 stdout, TOC는 stdin으로 주고받으므로 그대로 동작한다. `restore_from`은
+      도구가 파일을 직접 읽어야 하므로(`--jobs`)
+      `container_path()`·`restore_copy_bytes()`를 하위 클래스가 바꾼다.
     """
 
     bin_dir: Path | None = None
@@ -244,26 +258,30 @@ class LocalPgTools:
     data_dir: Path | None = None
     wal_dir: Path | None = None
     timeout: float = 6 * 3600
+    argv_prefix: Sequence[str] = ()
 
     def __post_init__(self) -> None:
-        if "PGPASSWORD" in self.env or "PGPASSWORD" in os.environ:
+        if "PGPASSWORD" in self.env:
             raise BackupError("INSECURE_PASSWORD", "PGPASSWORD 대신 PGPASSFILE을 쓰세요")
 
-    def _bin(self, name: str) -> str:
-        return str(self.bin_dir / name) if self.bin_dir else name
+    def _bin(self, name: str) -> list[str]:
+        return [*self.argv_prefix, str(self.bin_dir / name) if self.bin_dir else name]
 
-    def _env(self, application_name: str = "ktdb") -> dict[str, str]:
+    def _env(self) -> dict[str, str]:
         base = {key: os.environ[key] for key in _ALLOWED_ENV if key in os.environ}
         base.update({k: v for k, v in self.env.items() if k in _ALLOWED_ENV})
         base["LC_ALL"] = "C"
-        base["PGAPPNAME"] = application_name
         return base
 
-    def _run(self, argv: list[str], code: str, *, application_name: str = "ktdb",
-             stdout: Any = subprocess.PIPE) -> subprocess.CompletedProcess[bytes]:
+    def container_path(self, host_path: Path) -> str:
+        """도구가 읽을 경로. 로컬 실행은 호스트 경로 그대로."""
+        return str(host_path)
+
+    def _run(self, argv: list[str], code: str, *, stdout: Any = subprocess.PIPE,
+             stdin: Any = None) -> subprocess.CompletedProcess[bytes]:
         try:
             completed = subprocess.run(  # noqa: S603 - argv 목록, shell 없음
-                argv, stdout=stdout, stderr=subprocess.PIPE, env=self._env(application_name),
+                argv, stdout=stdout, stdin=stdin, stderr=subprocess.PIPE, env=self._env(),
                 timeout=self.timeout, check=False,
             )
         except subprocess.TimeoutExpired as exc:
@@ -276,8 +294,8 @@ class LocalPgTools:
 
     def dump_to(self, database: str, host_path: Path, *, compression: str,
                 no_owner: bool) -> None:
-        argv = [self._bin("pg_dump"), "--format=custom", f"--compress={compression}",
-                "--no-sync", "--dbname", database]
+        argv = [*self._bin("pg_dump"), "--format=custom", f"--compress={compression}",
+                "--no-sync", "--dbname", _conninfo(database, "ktdb")]
         if no_owner:
             argv += ["--no-owner", "--no-privileges"]
         fd = os.open(host_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -287,41 +305,46 @@ class LocalPgTools:
             os.fsync(handle.fileno())
 
     def list_toc(self, host_path: Path) -> str:
-        return self._run([self._bin("pg_restore"), "--list", str(host_path)],
-                         "TOC_UNREADABLE").stdout.decode()
+        with host_path.open("rb") as handle:
+            return self._run([*self._bin("pg_restore"), "--list"], "TOC_UNREADABLE",
+                             stdin=handle).stdout.decode()
 
     def restore_from(self, host_path: Path, database: str, *, jobs: int,
                      application_name: str) -> None:
-        self._run([self._bin("pg_restore"), "--exit-on-error", f"--jobs={jobs}",
-                   "--dbname", database, str(host_path)], "RESTORE_FAILED",
-                  application_name=application_name)
+        self._run([*self._bin("pg_restore"), "--exit-on-error", f"--jobs={jobs}",
+                   "--dbname", _conninfo(database, application_name),
+                   self.container_path(host_path)], "RESTORE_FAILED")
 
     def restore_copy_bytes(self, host_path: Path) -> int:
         return 0
 
-    def _psql_argv(self, database: str, variables: Mapping[str, str] | None) -> list[str]:
-        return [self._bin("psql"), "-X", "--no-psqlrc", "-v", "ON_ERROR_STOP=1", "-q", "-At",
-                "-F", _SEP, "--dbname", database, *_psql_variables(variables)]
+    def _psql_argv(self, database: str, variables: Mapping[str, str] | None,
+                   application_name: str) -> list[str]:
+        return [*self._bin("psql"), "-X", "--no-psqlrc", "-v", "ON_ERROR_STOP=1", "-q", "-At",
+                "-F", _SEP, "--dbname", _conninfo(database, application_name),
+                *_psql_variables(variables)]
 
     def sql(self, database: str, script: str, *, variables: Mapping[str, str] | None = None,
             single_transaction: bool = False,
             application_name: str = "ktdb") -> list[list[str]]:
-        argv = self._psql_argv(database, variables)
+        argv = self._psql_argv(database, variables, application_name)
         if single_transaction:
             argv.append("--single-transaction")
         try:
             completed = subprocess.run(  # noqa: S603
                 argv, input=script.encode(), capture_output=True,
-                env=self._env(application_name), timeout=self.timeout, check=False,
+                env=self._env(), timeout=self.timeout, check=False,
             )
         except subprocess.TimeoutExpired as exc:
             raise BackupError("SQL_FAILED", "SQL 실행 시간이 초과됐습니다") from exc
+        except OSError as exc:
+            raise BackupError("TOOL_MISSING", type(exc).__name__) from exc
         if completed.returncode != 0:
             raise _tool_failure("SQL_FAILED", completed)
         return _parse_rows(completed.stdout.decode())
 
     def session(self, database: str, *, application_name: str) -> PgSession:
-        return _LocalSession(self._psql_argv(database, None), self._env(application_name))
+        return _LocalSession(self._psql_argv(database, None, application_name), self._env())
 
     def free_bytes(self, kind: Literal["backup", "data", "wal"]) -> int | None:
         path = {"backup": self.backup_dir, "data": self.data_dir,
@@ -331,7 +354,7 @@ class LocalPgTools:
     def tool_majors(self) -> dict[str, int]:
         majors = {}
         for name in ("pg_dump", "pg_restore", "psql"):
-            out = self._run([self._bin(name), "--version"], "TOOL_MISSING").stdout.decode()
+            out = self._run([*self._bin(name), "--version"], "TOOL_MISSING").stdout.decode()
             match = re.search(r"\s(\d+)(?:\.\d+)?", out)
             if not match:
                 raise BackupError("TOOL_MISSING", f"{name} 버전을 읽지 못했습니다")
@@ -419,14 +442,17 @@ def toc_digest(listing: str) -> tuple[str, int, list[str]]:
     digest = hashlib.sha256()
     owners: set[str] = set()
     entries = 0
-    for line in listing.splitlines():
-        match = _TOC_LINE.match(line.strip())
+    for raw in listing.splitlines():
+        line = raw.rstrip("\r\n")
+        match = _TOC_LINE.match(line.lstrip())
         if not match:
             continue
         entries += 1
         fields = match.group(2).split()
         digest.update(f"{match.group(1)}\t{' '.join(fields)}\n".encode())
-        if fields and fields[-1] != "-" and _IDENT.match(fields[-1]):
+        # 소유자가 없는 항목(EXTENSION·그 COMMENT 등)은 줄이 공백으로 끝난다. 그때 마지막
+        # 토큰은 이름이므로 소유자로 세지 않는다.
+        if fields and not line.endswith(" ") and _IDENT.match(fields[-1]):
             owners.add(fields[-1])
     return digest.hexdigest(), entries, sorted(owners)
 
@@ -476,6 +502,7 @@ class Manifest:
             for key in ("oid", "size_bytes", "server_version_num"):
                 if type(database[key]) is not int:
                     raise BackupError("MANIFEST_INVALID", key)
+            datetime.strptime(data["created_at"], "%Y-%m-%dT%H:%M:%SZ")
             retention = data.get("retention", "default")
             if retention not in _RETENTION:
                 raise BackupError("MANIFEST_INVALID", "retention")
@@ -492,7 +519,7 @@ class Manifest:
             )
         except BackupError:
             raise
-        except (KeyError, TypeError, AttributeError) as exc:
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
             raise BackupError("MANIFEST_INVALID", type(exc).__name__) from exc
 
 
@@ -574,15 +601,50 @@ def role_advisory_key(role: str) -> tuple[int, int]:
     return ADVISORY_CLASS_ROLE, zlib.crc32(_role(role).encode()) & 0x7FFFFFFF
 
 
+@dataclass(frozen=True)
+class ArtifactModes:
+    """디렉터리·파일·잠금 파일 권한. 기본은 실행 uid 전용.
+
+    Manager 공유 그룹 배치는 `ArtifactModes(0o2770, 0o640, 0o660)`처럼 준다. 파일에 group 쓰기를
+    주면 신뢰 검사(`check_trust`)가 막는다.
+    """
+
+    dir_mode: int = 0o700
+    file_mode: int = 0o600
+    lock_mode: int = 0o600
+
+    def __post_init__(self) -> None:
+        if self.file_mode & 0o022 or self.dir_mode & 0o002 or self.lock_mode & 0o002:
+            raise BackupError("NAME_INVALID",
+                              "artifact 권한에 other 쓰기·파일 group 쓰기를 줄 수 없습니다")
+
+
+DEFAULT_MODES = ArtifactModes()
+
+
+def _mkdir(path: Path, modes: ArtifactModes, *, exist_ok: bool = False) -> None:
+    existed = path.is_dir()
+    path.mkdir(mode=0o700, parents=True, exist_ok=exist_ok)
+    if not existed:
+        os.chmod(path, modes.dir_mode)  # umask와 무관하게 정한 권한(setgid 포함)
+
+
 @contextmanager
-def role_lock(root: Path, role: str) -> Iterator[None]:
+def role_lock(root: Path, role: str, modes: ArtifactModes = DEFAULT_MODES) -> Iterator[None]:
     """같은 호스트·같은 mount의 역할 잠금(`fcntl.flock`). 잡지 못하면 즉시 `ROLE_BUSY`."""
     import fcntl
 
     directory = root / _role(role)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(directory / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    _mkdir(directory, modes, exist_ok=True)
+    path = directory / ".lock"
     try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+                     modes.lock_mode)
+    except OSError as exc:
+        raise BackupError("ROLE_BUSY", "역할 잠금 파일을 열지 못했습니다") from exc
+    try:
+        if os.fstat(fd).st_uid == os.getuid():
+            os.fchmod(fd, modes.lock_mode)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
@@ -590,6 +652,20 @@ def role_lock(root: Path, role: str) -> Iterator[None]:
         yield
     finally:
         os.close(fd)
+
+
+@contextmanager
+def _role_advisory(tools: PgTools, role: str, maintenance_db: str) -> Iterator[None]:
+    """다른 호스트·mount의 같은 역할 작업과도 겹치지 않게 advisory 역할 잠금을 함께 쥔다."""
+    cls, key = role_advisory_key(role)
+    session = tools.session(maintenance_db, application_name="ktdb")
+    try:
+        rows = session.query(f"SELECT pg_try_advisory_lock({cls}, {key})")
+        if not rows or rows[0][0] != "t":
+            raise BackupError("ROLE_BUSY", "같은 역할의 다른 작업이 진행 중입니다")
+        yield
+    finally:
+        session.close()
 
 
 # --- 기록 ----------------------------------------------------------------------------------
@@ -647,7 +723,7 @@ def list_backups(root: Path, role: str | None = None) -> list[BackupRecord]:
         if not directory.is_dir():
             continue
         for entry in directory.iterdir():
-            if not _BACKUP_ID.match(entry.name):
+            if not _BACKUP_ID.match(entry.name) or entry.is_symlink():
                 continue
             try:
                 records.append(BackupRecord(name, entry.name, "available",
@@ -680,8 +756,9 @@ def estimate_backup_bytes(records: Sequence[BackupRecord], role: str, system_ide
 # --- 백업 ----------------------------------------------------------------------------------
 
 
-def _write_file(path: Path, data: bytes) -> None:
+def _write_file(path: Path, data: bytes, mode: int = 0o600) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.fchmod(fd, mode)
     with os.fdopen(fd, "wb") as handle:
         handle.write(data)
         handle.flush()
@@ -720,6 +797,7 @@ def create_backup(
     no_owner: bool = False,
     compression: str = "zstd:3",
     maintenance_db: str = "postgres",
+    modes: ArtifactModes = DEFAULT_MODES,
 ) -> Manifest:
     """DB 하나를 백업한다(설계 §4.3). 실패하면 `.partial`을 지우고 `BackupError`."""
     _role(role)
@@ -728,7 +806,7 @@ def create_backup(
         raise BackupError("NAME_INVALID", "retention 또는 compression 값이 올바르지 않습니다")
     _check_labels(dict(labels or {}))
     started = datetime.now(UTC)
-    with role_lock(root, role):
+    with role_lock(root, role, modes), _role_advisory(tools, role, maintenance_db):
         majors = tools.tool_majors()
         info = read_database_info(tools, database, maintenance_db=maintenance_db)
         if info is None:
@@ -743,7 +821,7 @@ def create_backup(
             raise BackupError("INSUFFICIENT_SPACE", "백업 디렉터리 공간이 부족합니다")
         backup_id = new_backup_id()
         partial = root / role / f".{backup_id}.partial"
-        partial.mkdir(mode=0o700)
+        _mkdir(partial, modes)
         try:
             dump = partial / DUMP_NAME
             used = compression
@@ -755,6 +833,7 @@ def create_backup(
                 dump.unlink(missing_ok=True)
                 used = "gzip:6"
                 tools.dump_to(database, dump, compression=used, no_owner=no_owner)
+            os.chmod(dump, modes.file_mode)
             after = read_database_info(tools, database, maintenance_db=maintenance_db)
             if after is None or (after.oid, after.system_identifier) != (
                 info.oid, info.system_identifier
@@ -788,12 +867,12 @@ def create_backup(
                 retention=retention, labels=dict(labels or {}),
             )
             body = json.dumps(manifest.to_json(), ensure_ascii=False, indent=2, sort_keys=True)
-            _write_file(partial / MANIFEST_NAME, body.encode() + b"\n")
+            _write_file(partial / MANIFEST_NAME, body.encode() + b"\n", modes.file_mode)
             sums = "".join(
                 f"{_sha256_file(partial / name)}  {name}\n"
                 for name in sorted(p.name for p in partial.iterdir())
             )
-            _write_file(partial / SUMS_NAME, sums.encode())
+            _write_file(partial / SUMS_NAME, sums.encode(), modes.file_mode)
             _fsync_dir(partial)
             final = _artifact_dir(root, role, backup_id)
             os.rename(partial, final)
@@ -874,7 +953,7 @@ def verify_backup(
                 findings.append(Finding("TOC_MISMATCH", True, "TOC가 manifest와 다릅니다"))
     except BackupError as exc:
         findings.append(Finding(exc.code, True, exc.message))
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         findings.append(Finding("MANIFEST_INVALID", True, type(exc).__name__))
     return VerifyResult(not any(f.blocking for f in findings), level, tuple(findings), trusted)
 
@@ -926,10 +1005,11 @@ def gc_backups(
     verified: frozenset[str] = frozenset(),
     dry_run: bool = True,
     now: datetime | None = None,
+    modes: ArtifactModes = DEFAULT_MODES,
 ) -> GcResult:
     """파일 artifact 보존 정리(설계 §6). DB(staging·이전 DB) 정리는 `db_restore_swap`."""
     current = now or datetime.now(UTC)
-    with role_lock(root, role):
+    with role_lock(root, role, modes):
         records = list_backups(root, role)
         instances = {system_identifier, *policy.adopt_instances}
         mine = [r for r in records if r.manifest is not None
@@ -962,7 +1042,9 @@ def gc_backups(
         freed = sum(_dir_bytes(root / role / b) for b in delete)
         if not dry_run:
             for backup_id in delete:
-                shutil.rmtree(_artifact_dir(root, role, backup_id))
+                path = _artifact_dir(root, role, backup_id)
+                if not path.is_symlink():
+                    shutil.rmtree(path)
             for name in partials:
                 shutil.rmtree(root / role / name, ignore_errors=True)
         return GcResult(delete, kept, unreadable, other, partials, freed, dry_run)

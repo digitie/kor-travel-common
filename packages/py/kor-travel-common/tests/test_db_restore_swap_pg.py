@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,7 @@ def env(tmp_path):
                           f'ALTER DATABASE "{db}" SET search_path = "$user", public; '
                           f'ALTER ROLE "{reader}" IN DATABASE "{db}" SET statement_timeout = 1234; '
                           f"COMMENT ON DATABASE \"{db}\" IS 'ktdb test'")
+    tools.sql(db, "CREATE EXTENSION pg_trgm")
     tools.sql(db, f'SET ROLE "{role}"; CREATE TABLE t (id int PRIMARY KEY, v text); '
                   "INSERT INTO t SELECT g, 'before' FROM generate_series(1, 2000) g")
     target = swap.SwapTarget(root=root, role="app", database=db,
@@ -182,3 +184,79 @@ def test_drill_restores_and_always_drops(env):
     left = tools.sql("postgres", "SELECT count(*) FROM pg_database WHERE datname LIKE :'p'",
                      variables={"p": f"{target.database}__drill_%"})
     assert left[0][0] == "0"
+
+
+def test_gc_databases_and_drop_previous(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+    plan, record = _plan_and_run(tools, target, manifest.backup_id)
+    assert record["state"] == "done"
+    policy = eng.RetentionPolicy(previous_keep=timedelta(days=7))
+    assert swap.gc_databases(tools, target, policy, drop_databases=True) == []  # 아직 기한 전
+    later = datetime.now(UTC) + timedelta(days=8)
+    report = swap.gc_databases(tools, target, policy, now=later)
+    assert [(r["kind"], r["name"], r["dropped"]) for r in report] == [
+        ("previous", plan.previous, False)]
+    with pytest.raises(eng.BackupError):
+        swap.drop_previous(tools, target, plan.run_id, confirm="DROP x", executor="t")
+    assert swap.drop_previous(tools, target, plan.run_id, confirm=f"DROP {plan.previous}",
+                              executor="t")
+    assert eng.read_database_info(tools, plan.previous) is None
+    assert swap.gc_databases(tools, target, policy, now=later) == []
+
+
+def test_forged_run_record_cannot_drop_other_database(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+    victim = f"{target.database}_victim"
+    tools.sql("postgres", f'CREATE DATABASE "{victim}"')
+    tools.sql("postgres", f'ALTER DATABASE "{victim}" ALLOW_CONNECTIONS false')
+    oid = eng.read_database_info(tools, victim).oid
+    run_id = swap.new_run_id()
+    record = swap._new_record("restore_swap", run_id, target, executor="t", requester=None,
+                              reason="x", backup_id=manifest.backup_id,
+                              staging={"name": "x", "oid": None},
+                              previous={"name": victim, "oid": oid})
+    record.update(state="done", finished_at="2000-01-01T00:00:00Z")
+    swap._write_run(target, record)
+    report = swap.gc_databases(tools, target, eng.RetentionPolicy(), drop_databases=True)
+    assert all(not item["dropped"] for item in report)
+    assert eng.read_database_info(tools, victim) is not None
+
+
+def test_crash_after_switch_commit_resolves_by_smoke(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+
+    class Crash(swap.DbOnlyHooks):
+        def smoke(self, database):
+            raise KeyboardInterrupt  # commit 뒤 확인 중 프로세스 중단
+
+    plan = swap.plan_restore_swap(tools, target, manifest.backup_id)
+    with pytest.raises(KeyboardInterrupt):
+        swap.run_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id,
+                              plan_token=plan.plan_token, confirm=plan.confirm_phrase,
+                              executor="t", reason="중단 시험입니다", hooks=Crash())
+    record = swap.load_run(target, plan.run_id)
+    assert record["state"] == "running"
+    status = swap.check_serving(tools, target)
+    assert status["allow_connections"] and status["latched_runs"] == [plan.run_id]
+    resolved = swap.resolve_latched_run(tools, target, plan.run_id,
+                                        confirm=f"RESOLVE {plan.run_id}", executor="t")
+    assert resolved["state"] == "done" and resolved["resolution"] == "smoke_passed"
+    assert eng.read_database_info(tools, target.database).oid == record["staging"]["oid"]
+    assert swap.check_serving(tools, target)["ok"]
+
+
+def test_writes_after_swap_are_not_rolled_back(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+
+    class WriteThenFail(swap.DbOnlyHooks):
+        def smoke(self, database):
+            tools.sql(database, "INSERT INTO t VALUES (99999, 'late')", application_name="ktdb")
+            return swap.HookResult(False, "SMOKE_TEST")
+
+    plan, record = _plan_and_run(tools, target, manifest.backup_id, hooks=WriteThenFail())
+    assert record["state"] == "failed_latched"
+    assert _count(tools, target.database, "v = 'late'") == 1  # 쓰기는 서비스 DB에 남는다

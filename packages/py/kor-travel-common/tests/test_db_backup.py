@@ -86,6 +86,29 @@ def test_toc_digest_ignores_header_and_oids():
     assert eng.toc_digest(listing_a.replace("app_owner\n", "other\n", 1))[0] != a[0]
 
 
+def test_toc_owner_absent_for_extension_lines():
+    listing = "\n".join([
+        "2; 3079 16385 EXTENSION - pg_trgm ",
+        "3; 0 0 COMMENT - EXTENSION pg_trgm ",
+        "210; 1259 16391 TABLE public t app_owner",
+    ])
+    assert eng.toc_digest(listing)[2] == ["app_owner"]
+
+
+def test_backup_error_text_is_redacted_everywhere():
+    exc = eng.BackupError("SQL_FAILED", "postgresql://u:secret@h/db COPY row" + chr(10) + "second")
+    assert "secret" not in str(exc) and "second" not in str(exc)
+    assert exc.message == "postgresql://[REDACTED] COPY row"
+
+
+def test_artifact_modes_reject_writable_files():
+    eng.ArtifactModes(0o2770, 0o640, 0o660)
+    with pytest.raises(eng.BackupError):
+        eng.ArtifactModes(file_mode=0o660)
+    with pytest.raises(eng.BackupError):
+        eng.ArtifactModes(dir_mode=0o777)
+
+
 def test_redact_and_names():
     assert eng.redact("connect postgresql://u:p@h/db failed\nsecond") == (
         "connect postgresql://[REDACTED] failed")
