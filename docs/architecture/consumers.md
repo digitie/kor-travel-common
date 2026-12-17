@@ -44,6 +44,25 @@ Transport, Concierge, PinVi는 제공할 기능의 경로만 연결한다. 데�
 Dagster 실행 제어에는 앱별 코드 위치와 저장소를 전달한다. 각 앱 서버가
 사용자 권한과 적용 범위를 검증한다.
 
+### Dagster 운영 패턴·진단·수집 품질 승격 후보
+
+소유자 공용화 지시(2026-12-17, "공용화 안 된 것 모두 공용화") 제안 9(Dagster 운영 패턴)·10(수집 품질 게이트). 소비자가 하나인 모듈도 이 지시로 승격한다(AGENTS §1 단일 소비자 원칙의 명시적 예외). Python Unreleased이며 소비자 교체는 각 저장소 PR이 한다(아래 "교체 대상"은 사실 기록이지 완료가 아니다).
+
+| common 모듈 | 원천 | 교체 대상(소비자 PR 필요) |
+|---|---|---|
+| `dagster_catch_up` | Weather `schedule_catch_up.py` | Weather `schedule_catch_up.py` 삭제. 운영 코드의 `catch_up_schedule` 호출은 그대로 호환. 시험의 `missed_tick_gate` 직접 호출에는 `project=`가 필요하고, 가짜 run 기록에 `remote_job_origin` 또는 `kortravelcommon/project` tag가 있어야 덮은 run으로 센다(소유권). 지역 원천의 SUCCESS 기준 보충(`definitions._regional_catch_up_gate`)은 정규·보충 시각이 한 schedule이라 그대로 둔다 |
+| `dagster_overlap` | Weather `overlap.py` | asset 경계 → `overlap_skip(SyncRunAlreadyActive, describe=..., on_skip=lambda e: observe_sync_overlap_skipped(e.provider, e.dataset_key))`. 외부 provider 루프의 dataset별 skip → `overlap_skip_result`·`log_overlap_skip`. Weather의 decorator 이름 `skips_live_overlap`은 common에서 표식 검사 함수 `has_overlap_skip`이다(표식 속성 이름은 같다) |
+| `dagster_capacity` | Weather `capacity.py` | Weather `capacity_tags` → `CapacityClasses(CAPACITY_TAG, RESERVED_JOBS).tags`. instance 상한은 기존처럼 Manager registry·`deploy/dagster.yaml` |
+| `process_slots` | Concierge `etl/process_slots.py` | whisper: `memory_units(mb, unit_mb=256) <= 4` 확인 뒤(원본의 1024MiB 거절 유지) `reserve(pool="whisper", pool_slots=1, units=4, total_units=4)` — 모델 bootstrap은 캡션과 겹치지 않는다. caption: `reserve(pool="caption", pool_slots=min(3, max(1, caption_limit)), units=memory_units(mb, unit_mb=256), total_units=4)` |
+| `dagster_run_scope` 확장 | Map `dagster/run_scope.py` | Map `map_runs_filter`·`map_owned_runs_filter` → `code_location_runs_filter`·`owned_runs_filter` 위임(이름·결박 시험 유지), `MapRunScopeMismatch = CodeLocationMismatch` 별칭(`feature_operation_sensors`가 잡는다). 빈 `statuses` 목록은 이제 거절된다 |
+| `dagster_compute_log_retention` | Transport `backend/app/dagster/compute_log_retention.py` | Transport 모듈을 `RetentionPolicy` + `run_cli` 위임으로 축소(Manager 등록 `module` 이름 유지). 다른 앱은 `dagster.yaml`에 상태 mount 아래 `compute_logs`(LocalComputeLogManager)를 선언하고 Manager 등록을 더한 뒤 채택(Weather는 아직 `compute_logs` 선언 없음) |
+| `stall_watchdog` | Map `dagster/stall_watchdog.py`·`core/activity.py` | Map 두 모듈 → `stall_watchdog(..., label="적재 step")`·`activity`·`track_sqlalchemy_statements()` |
+| `dagster_run_completion` | Map `scripts/dagster_run_completion_gate.py`·`dagster/run_heartbeat.py` | Map 스크립트 → `python -m kortravelcommon.dagster_run_completion` 인자 고정, 탐침 → `dagster_probe_job.heartbeat_probe_job("map_run_heartbeat", tags=...)`. lint 결박 시험은 탐침 이름·location을 argparse 기본값 대신 Map의 고정 실행 인자에서 읽게 고친다. 차이: tolerance env 미지원(인자), `epoch_utc` 없음, op 이름 `<job>_emit`, gate run 제외가 tag key 기준 + 탐침 job 이름 |
+| `dagster_tick_watch` | Manager `services/plane_watchdog.py`(`active_instigators`·`evaluate_location_stalls`·`schedules_needing_backfill`) | Manager backend는 common 의존 금지(`test_application_stack_install.py`) → `services/_common/` SHA 고정 사본 |
+| `field_completeness` | Transport `backend/app/services/field_completeness.py` | Transport는 `evaluate`·`FieldDegradation`·`Evaluation`을 common에 위임하고 SQL 측정(`measure_batch`)·`collection_runs` 저장·설정·`CompletenessReport.blocking`·고정 event·오류 코드(`DEGRADED_*`·`BLOCKED_ERROR_CODE`)·`FieldCompletenessDegradedError`는 앱에 둔다. 보고서 JSON key는 같다. 이전 상태 형식 오류는 이제 `ValueError`다 |
+| `schema_drift` | Transport `backend/app/services/schema_drift.py` | Transport `run_error_message`는 `own_message_errors=OWN_MESSAGE_ERRORS`·`secrets=provider_secrets(settings)`·`sanitize=lambda t: sanitize_upstream_error(t, None)`로 위임해야 기존 `serviceKey=<redacted>` 표기가 유지된다(기본 가림은 `[REDACTED]`). `check_schema_drift`·`is_schema_drift_error`·`drift_label`·`mentions_schema_drift`는 그대로 교체 |
+| `region_gate` | Concierge `backend/ktc/etl/region_gate.py` | Concierge `region_gate` 삭제·import 교체. 판정 알고리즘·별칭표는 원본과 같다 |
+
 ### 운영 콘솔 화면 동등성 — 2026-12-17(Unreleased)
 
 Map `/ops/pipeline`·`/ops/datasets`와 PinVi `/admin/etl`·`/admin/system`이 공용 화면으로 옮길 때 잃지 않아야 할 능력과
