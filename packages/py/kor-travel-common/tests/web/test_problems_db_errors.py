@@ -70,6 +70,14 @@ def test_problem_exception_handler_renders_code_and_retry_after() -> None:
     async def plain() -> None:
         raise HTTPException(404, "없음")
 
+    @app.get("/nm")
+    async def not_modified() -> None:
+        raise HTTPException(304, headers={"ETag": 'W/"x"'})
+
+    @app.get("/odd")
+    async def odd() -> None:
+        raise HTTPException(499, "client closed")
+
     client = TestClient(app)
     response = client.get("/busy")
     assert response.status_code == 503
@@ -80,6 +88,9 @@ def test_problem_exception_handler_renders_code_and_retry_after() -> None:
         "instance": "/busy", "code": "EXPORT_BUSY",
     }
     plain_body = client.get("/plain").json()
+    assert client.get("/nm").status_code == 304 and client.get("/nm").content == b""
+    odd_response = client.get("/odd")
+    assert odd_response.status_code == 499 and odd_response.json()["title"] == "Error"
     assert "code" not in plain_body and plain_body["detail"] == "없음"
 
 

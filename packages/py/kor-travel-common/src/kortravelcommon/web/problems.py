@@ -23,7 +23,7 @@ from http import HTTPStatus
 from typing import Any
 
 from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 __all__ = [
     "PROBLEM_MEDIA_TYPE",
@@ -32,12 +32,21 @@ __all__ = [
     "problem_exception_handler",
     "problem_response",
     "retry_after_seconds",
+    "status_phrase",
     "too_many_requests",
     "unavailable",
 ]
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 _logger = logging.getLogger(__name__)
+
+
+def status_phrase(status: int) -> str:
+    """HTTP 상태 문구. 표준에 없는 상태(예: 499)는 ``"Error"``."""
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return "Error"
 
 
 def retry_after_seconds(seconds: float) -> int:
@@ -60,7 +69,7 @@ def problem_body(
     """
     body: dict[str, Any] = {
         "type": "about:blank",
-        "title": title if title is not None else HTTPStatus(status).phrase,
+        "title": title if title is not None else status_phrase(status),
         "status": status,
         "detail": detail,
         "instance": instance,
@@ -136,23 +145,29 @@ def too_many_requests(code: str, detail: str, *, retry_after: float) -> ProblemE
     return ProblemException(429, detail, code=code, retry_after=retry_after)
 
 
-async def problem_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def problem_exception_handler(request: Request, exc: Exception) -> Response:
     """``HTTPException``을 problem+json으로 바꾸는 handler.
 
     ``app.add_exception_handler(HTTPException, problem_exception_handler)``(starlette의
     ``HTTPException``에 등록하면 404·405도 같은 형식이 된다). :class:`ProblemException`이면
     ``code``를 싣는다. 상세 문장은 예외의 ``detail`` 그대로이며 원문 예외는 싣지 않는다.
+    204·304는 본문 없이 헤더만 낸다(starlette 기본 handler와 같다).
+
+    ``code``가 있으면 WARNING으로 status·code·경로·detail을 남긴다. detail은 앱이 쓴 문장이다.
     """
     status = getattr(exc, "status_code", 500)
+    headers = getattr(exc, "headers", None) or {}
+    if status in (204, 304):
+        return Response(status_code=status, headers=headers)
     detail = getattr(exc, "detail", None)
     if detail is None:
-        detail = HTTPStatus(status).phrase
+        detail = status_phrase(status)
     code = getattr(exc, "code", None)
     if code is not None:
-        _logger.info(
-            "problem response status=%s code=%s path=%s", status, code, request.url.path,
+        _logger.warning(
+            "problem response status=%s code=%s path=%s detail=%s",
+            status, code, request.url.path, detail,
         )
-    headers = getattr(exc, "headers", None) or {}
     return problem_response(
         status=status, detail=detail, instance=request.url.path, code=code, headers=headers,
     )

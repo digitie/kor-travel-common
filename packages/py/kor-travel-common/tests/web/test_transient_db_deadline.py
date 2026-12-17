@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from fastapi import APIRouter, FastAPI, HTTPException  # noqa: E402
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.exc import OperationalError  # noqa: E402
@@ -127,61 +127,39 @@ def test_deadline_route_maps_timeout_with_phase() -> None:
     assert client.get("/fast").json() == {"phase": None}
     with pytest.raises(ValueError):
         dl.deadline_route(0, on_timeout=on_timeout)
+    with pytest.raises(ValueError):
+        dl.deadline_route(1, on_timeout=on_timeout, read_seconds=0)
 
 
-def test_read_deadline_nests_and_budget() -> None:
-    assert dl.statement_timeout_ms() is None
-    with dl.read_deadline(10) as outer:
-        with dl.read_deadline(100) as inner:
-            assert inner == outer
-        timeout = dl.statement_timeout_ms()
-        assert timeout is not None and 9000 < timeout <= 9700
-        assert dl.statement_timeout_ms(cap_seconds=5) == 5000
-    assert dl.statement_timeout_ms(time.monotonic() + 0.5, floor_ms=250) == 250
-    with pytest.raises(dl.ReadBudgetExceeded):
-        dl.statement_timeout_ms(time.monotonic() + 0.1)
-    assert dl.READ_DEADLINE.get() is None
+def test_deadline_route_read_seconds_is_handler_scoped() -> None:
+    from kortravelcommon.web.read_budget import READ_DEADLINE, remaining_read_seconds
 
+    seen: dict[str, object] = {}
 
-class _Recorder:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, dict]] = []
+    def on_timeout(request, phase):
+        return unavailable("TRANSIENT_DB", "x", retry_after=1)
 
-    async def execute(self, statement, parameters=None):
-        self.calls.append((str(statement), parameters))
+    router = APIRouter(route_class=dl.deadline_route(5, on_timeout=on_timeout, read_seconds=2))
 
+    def later() -> None:
+        seen["background"] = READ_DEADLINE.get()
 
-def test_apply_statement_budget_binds_values() -> None:
-    recorder = _Recorder()
-    assert asyncio.run(dl.apply_statement_budget(recorder)) is None
-    assert recorder.calls == []
-    timeout = asyncio.run(dl.apply_statement_budget(recorder, time.monotonic() + 1.3))
-    assert timeout is not None and 900 <= timeout <= 1000
-    sql, params = recorder.calls[0]
-    assert "set_config('lock_timeout'" in sql and ":statement" in sql
-    assert params == {"statement": f"{timeout}ms", "lock": f"{timeout}ms"}
-    asyncio.run(dl.apply_statement_budget(recorder, time.monotonic() + 10, lock_timeout_ms=None))
-    assert "lock_timeout" not in recorder.calls[-1][0]
+    @router.get("/r")
+    async def read(tasks: BackgroundTasks) -> dict:
+        seen["handler"] = remaining_read_seconds()
+        tasks.add_task(later)
+        return {}
 
+    @router.get("/sync")
+    def read_sync() -> dict:
+        seen["sync"] = remaining_read_seconds()
+        return {}
 
-def test_deadline_pool_shrinks_wait_only_inside_deadline() -> None:
-    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-
-    class _Conn:
-        def rollback(self) -> None:
-            pass
-
-        def close(self) -> None:
-            pass
-
-    pool = dl.DeadlineQueuePool(_Conn, pool_size=1, max_overflow=0, timeout=30)
-    assert pool._timeout == 30
-    held = pool.connect()
-    try:
-        started = time.monotonic()
-        with dl.read_deadline(0.1), pytest.raises(PoolTimeoutError):
-            pool.connect()
-        assert time.monotonic() - started < 5
-        assert pool._timeout == 30
-    finally:
-        held.close()
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    assert client.get("/r").status_code == 200
+    assert client.get("/sync").status_code == 200
+    assert 1.5 < seen["handler"] <= 2  # type: ignore[operator]
+    assert 1.5 < seen["sync"] <= 2  # type: ignore[operator]
+    assert seen["background"] is None

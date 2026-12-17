@@ -8,9 +8,10 @@
 | 모듈 | 내용 |
 |---|---|
 | ``problems`` | RFC 7807 problem 본문, 가산 ``code`` 멤버, ``Retry-After`` |
-| ``db_errors`` | 일시 DB 불가·읽기 경합 분류(``pg_errors`` 위) |
+| ``db_errors`` | 일시 DB 불가·읽기 경합 분류(``pg_errors`` 위, FastAPI 없이 import) |
 | ``transient_db`` | 응답 시작 전 일시 DB 오류를 503 problem으로 바꾸는 ASGI 미들웨어 |
-| ``deadline`` | handler 전체 상한 route와 요청 읽기 마감·문장 상한 |
+| ``deadline`` | handler 전체 상한 route(``deadline_route``)와 단계 표시 |
+| ``read_budget`` | 요청 읽기 마감·문장 상한·마감 연동 pool(FastAPI 없이 import, SQLAlchemy만) |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """
