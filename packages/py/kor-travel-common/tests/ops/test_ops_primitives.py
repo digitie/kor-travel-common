@@ -389,7 +389,7 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
     from kortravelcommon.ops.redaction import redact_observation
 
     rid = "00000a02-1234-4123-8123-abcdefabcdef"
-    assert redact_text(rid) != rid
+    assert redact_text(rid) == rid  # UUID 속 숫자 묶음은 전화번호가 아니다(영숫자 경계)
     for value in (rid, rid.replace("4123", "7123"), "00000002-1234-4123-8123-abcdefabcdef",
                   "01ARZ3NDEKTSV4RRFFQ69G5FAV"):
         assert redact_observation({"request_id": value})["request_id"] == value
@@ -400,8 +400,17 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
     assert row["detail"] == {"request_id": rid}
     for other in ({"topic": "other"}, {"kind": "other"}):
         assert json.loads(_emit_params({**event, **other}, Redactor())["data"]) == redact_value(row)
-    for bad in ("02-1234-4123", rid + "\n", "x" + rid, rid.replace("4123", "3123")):
-        assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad) != bad
+    for bad in ("02-1234-4123", rid + "\n", "x" + rid, rid.replace("4123", "3123"),
+                rid + " 02-1234-4123"):
+        assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad)
+    for bad in ("02-1234-4123", rid + " 02-1234-4123"):  # 형식이 틀린 값은 일반 가림을 거친다
+        assert redact_observation({"request_id": bad})["request_id"] != bad
+    # 앱 추가 패턴: 올바른 ID는 통째로, 형식이 틀린 값은 일반 가림(부분 치환)을 거친다(gate 구별).
+    marker = Redactor(extra_value_patterns=[("abcdef", "[MASK]")])
+    assert marker.redact_observation({"request_id": rid})["request_id"] == "[REDACTED]"
+    for bad in (rid + "\n", "x" + rid, rid.replace("4123", "3123")):
+        masked = marker.redact_observation({"request_id": bad})["request_id"]
+        assert masked == marker.redact_text(bad) and "[MASK]" in masked
     for guard in (Redactor(extra_key_exact=["request_id"]),
                   Redactor(extra_value_patterns=[("abcdef", "[MASK]")])):
         assert guard.redact_observation(row)["request_id"] == "[REDACTED]"

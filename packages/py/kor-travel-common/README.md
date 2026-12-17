@@ -257,5 +257,6 @@ provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.exte
 | `pg_partitions` · `pg_guc` | `pg` | 일별 range 파티션 생성·보존·DEFAULT 하한, 시간 GUC 읽기와 `SET LOCAL` 상한 |
 | `hash_chain` | core | 감사 원장 content hash 사슬 계산·전체/구간 검증 |
 | `pii_masking` | core | 이메일·IP 가림, 접근 로그 IP 가림 필터 |
+| `secrets` | `secrets`(cryptography) | 관리 화면에서 쓴 provider 비밀값의 저장 시 암호화 — `SecretCipher.from_env(prefix, required=…)`·`from_value(value, required=…)`(`<접두>CREDENTIAL_ENCRYPTION_KEY`, 쉼표 구분 Fernet key, 첫 key 암호화·전부 복호화), `encrypt`·`decrypt`·`rotate`, key 없음 503 `SECRET_KEY_MISSING`. 표준 라이브러리 `secrets`(난수)와 다른 모듈이다([AC-16](../../../docs/standards/admin-console.md#3-provider-비밀값-저장)) |
 
 원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.

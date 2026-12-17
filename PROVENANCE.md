@@ -1,6 +1,6 @@
 # PROVENANCE
 
-이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-17.
+이 문서는 다른 저장소에서 common으로 옮겨 온 파일군의 원천·커밋·경로·라이선스·수정 여부를 파일군 단위로 기록한다(브리프 D-17, ADR-004; 형식은 `docs/survey/cross/licensing.md` §2.3). 고지·검사 구현 task는 T-003이다. 파일 단위 표기는 각 파일의 SPDX 헤더 `Origin:`/`Derived-From:`/`Modified:` 행이 정본이고, 이 표는 그 색인이다. 마지막 갱신 2026-12-18.
 
 ## 규칙
 
@@ -188,6 +188,7 @@
 | PV-252 | `packages/py/kor-travel-common/src/kortravelcommon/web/timing.py` | kor-travel-transport | `2a85eb67` | `backend/app/core/read_timing.py` | GPL-3.0-or-later | 앱 계수를 이름으로 받고 임계·항상 기록 경로·완료 콜백을 주입받는다(2026-12-17) | [웹 계층 채택](docs/runbooks/web-layer-adoption.md) |
 | PV-253 | `packages/py/kor-travel-common/src/kortravelcommon/web/result_cache.py` | kor-travel-geo | `fa8f1e7b` | `src/kortravelgeo/infra/result_cache.py` | GPL-3.0-only | 직렬화·캐시 가능 판정·관측을 주입받고 release 포함 키 생성기를 더했다(2026-12-17) | [웹 계층 채택](docs/runbooks/web-layer-adoption.md) |
 | PV-254 | `packages/py/kor-travel-common/src/kortravelcommon/web/warmup.py` | kor-travel-weather | `b54d0535` | `packages/kor-travel-weather-api/src/kortravelweather_api/prewarm.py` | GPL-3.0-or-later | Transport `2a85eb67`의 `backend/app/services/startup_warmup.py`(pool 미리 채우기)와 합쳐 단계 실행기·상태·/ready 본문으로 일반화했다(2026-12-17) | [웹 계층 채택](docs/runbooks/web-layer-adoption.md) |
+| PV-255 | `packages/py/kor-travel-common/src/kortravelcommon/secrets.py` | kor-travel-weather | `6235b526fcaff9885aa01a0399cc8a5fbaa548e3` | `src/kortravelweather/repository.py` | GPL-3.0-or-later | 같은 커밋 repository.py의 _credential_fernet·read_secret_override와 settings.py의 require_credential_encryption_key에서 가져왔다. 단일 Fernet을 쉼표 구분 key 목록(`MultiFernet`)·`rotate`로 넓히고, 앱 저장소·설정 모델을 걷어내 key 없음·key 틀림·복호화 실패 오류를 나누었으며 원인 예외를 연결하지 않는다(2026-12-18) | 소유자 지시(2026-12-18) — 관리 화면 provider 비밀값 암호화 공용화 |
 
 ### 2026-09-07 출처 대조 정정
 

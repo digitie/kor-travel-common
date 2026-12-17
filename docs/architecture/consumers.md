@@ -82,6 +82,16 @@ migration을 먼저 넣고, 같은 문서 §4의 이관 순서를 따른다. 옛
 의존하지 않으므로 `services/_common/` SHA 고정 사본으로, Weather·PinVi는 패키지 의존으로 옮긴다.
 앱별 할 일과 주의는 [이관 기준](../evidence/ops-followup/py-primitives.md)이 정본이다.
 
+### 채택 예정 — provider 비밀값 암호화(Unreleased)
+
+`kortravelcommon.secrets`(extra `secrets`, [AC-16](../standards/admin-console.md#3-provider-비밀값-저장))를 다음 통합 릴리스로 올린 뒤 채택한다.
+
+| 소비자 | 할 일 |
+|---|---|
+| Weather | `repository.py`의 `_credential_fernet`·`read_secret_override` 복호화와 `settings.require_credential_encryption_key`를 `SecretCipher.from_value(settings.credential_encryption_key.get_secret_value() if settings.credential_encryption_key else None, required=False, env_name=credential_key_env_name("KOR_TRAVEL_WEATHER_"))`로 바꾼다 — Weather 설정은 `.env`를 대소문자 무시로 읽으므로 `from_env`(프로세스 환경만, 대소문자 구분)로 바꾸면 `.env`에만 key를 둔 개발 환경이 key 없음이 된다. 변수 이름 `KOR_TRAVEL_WEATHER_CREDENTIAL_ENCRYPTION_KEY`와 저장된 Fernet token은 그대로 읽힌다(단일 key = 목록 한 항목). key 없음 쓰기는 503 `SECRET_KEY_MISSING`으로 맞춘다(지금은 `RuntimeError`). |
+| Transport | 관리 화면 provider key 쓰기를 `SecretCipher`로 암호화해 저장한다. 변수는 `<접두>CREDENTIAL_ENCRYPTION_KEY`. |
+| Concierge | 같음. 평문 저장 경로가 있으면 `rotate` 없이 한 번 암호화해 옮기는 이관이 필요하다. |
+
 ### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
 
 | 소비자 | 대상 | 근거 |
