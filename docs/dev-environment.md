@@ -4,8 +4,8 @@
 
 ## 1. 실행 원칙
 
-- common의 정본 개발 환경은 Linux/WSL bash다. CI는 GitHub Actions ubuntu이며 러너는 `ubuntu-24.04`다. `.github/workflows/docs.yml`은 Python 3.11·고정 액션 SHA·읽기 권한으로 실행하며, `tools`는 `windows-2025`도 검증한다(T-009). 실제 CI 결과는 상세 task evidence를 따른다.
-- Windows 지원은 Tier 2다 — 열림(사용자 확인 필요, O-17; 기본값 Tier 2). `tools/*.py`는 Windows Python 3.11+ 표준 라이브러리에서 동작하며 `ux_lint`의 MDX 검사만 [ADR-016](adr/016-mdx-parser-for-ux-lint.md)에 따라 Node와 잠긴 파서를 추가로 요구한다. CI `tools` job이 ubuntu+windows 매트릭스로 보증한다(T-009). 패키지 빌드·`consumer-smoke`는 ubuntu에서만 실행한다.
+- common의 정본 개발 환경은 Linux/WSL bash다. CI는 GitHub Actions ubuntu이며 러너는 `ubuntu-24.04`다. `.github/workflows/docs.yml`은 Python 3.11·고정 액션 SHA·읽기 권한으로 실행하며, Windows Tier 2는 `tools (windows-2025)`가 검증한다(T-009). 실제 CI 결과는 상세 task evidence를 따른다.
+- Windows 지원은 Tier 2다 — 열림(사용자 확인 필요, O-17; 기본값 Tier 2). `tools/*.py`는 Windows Python 3.11+ 표준 라이브러리에서 동작하며 `ux_lint`의 MDX 검사만 [ADR-016](adr/016-mdx-parser-for-ux-lint.md)에 따라 Node와 잠긴 파서를 추가로 요구한다. Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다(T-009, [CI 규약 §9](standards/ci-deploy.md#9-common-자체-ci)). 패키지 빌드·`consumer-smoke`는 ubuntu에서만 실행한다.
 - runbook·task·journal의 명령은 bash 표기 한 벌(`python3 -B -X utf8 …`, `uv run …`, `npm …`)로 쓰고 "Git Bash에서 동일" 한 줄만 덧붙인다. PowerShell 블록은 두지 않는다. Windows 전용 표기는 이 문서 §5에만 둔다.
 - 근거: 소비자 7개 중 6개가 Linux/WSL을 정본으로 선언하고(`docs/survey/cross/docs-conventions.md` §1.11·§2 C1), 전 앱 CI가 ubuntu이며(`docs/survey/cross/version-matrix.md` §3.2), 현재 유지자 환경은 Windows다(`docs/survey/cross/canview-structure-checklist.md` §5 Q4). canview는 Windows PowerShell 정본이지만 그 논거 중 OS와 무관한 부분(임시 worktree 정리)만 §3에서 채택한다.
 
@@ -75,9 +75,9 @@ Windows에서 통과한 결과는 §6의 1·2층(문서·도구)에만 유효하
 | 층 | 대상 | 명령(bash; Git Bash 동일) | CI job(D-18) |
 |---|---|---|---|
 | 1 문서 | Markdown 링크·task metadata·DAG·validator 회귀·공백 | `python3 -B -X utf8 tools/validate_document_links.py` / `python3 -B -X utf8 tools/validate_plan.py` / `python3 -B -X utf8 -m unittest discover -s tests -p "test_*.py" -v` / `git diff --check` | `docs` |
-| 2 도구 | `tools/*.py` 자기 테스트(ubuntu+windows) | 1층 unittest + 도구별 `tests/test_*.py` | `tools`(T-009) |
+| 2 도구 | `tools/*.py` 자기 테스트(ubuntu+windows) | 1층 unittest + 도구별 `tests/test_*.py` | `docs`(Linux)·`tools`(Windows, T-009) |
 | 3 패키지 빌드·타입 | tokens·ui 빌드, `noUncheckedIndexedAccess` 타입 검사, 단위 테스트(vitest+RTL+jsdom), 생성물 diff | `npm ci --engine-strict` → `npm run check:toolchain` → `npm run build --workspaces` → `npm test --workspaces` | `packages`(T-101·T-201) |
-| 3' Python | `uv build`·pytest·starlette 0.4x/1.6 매트릭스 | `uv sync --locked --all-extras` → `uv run pytest` → `uv build` | `python-package`(T-302) |
+| 3' Python | `uv build`·pytest(Python 3.11·3.13)·PostgreSQL 18 통합 | `uv sync --locked --all-extras` → `uv run pytest` → `uv build` | `python-package`(T-302) |
 | 4 산출물 설치 | `npm pack` tarball을 임시 디렉터리에 설치해 import·CSS·d.ts 존재 확인; wheel 설치 | `npm pack -w packages/tokens` 후 임시 프로젝트에서 `npm install <tgz>` | `packages`, `python-package` |
 | 5 소비자 빌드 | 패키지별 승인 소비자 pinned SHA에서 webpack·Turbopack `next build` | `consumer-smoke` dispatch(주간은 외부 검증 뒤 활성화) | 실행기 T-010·외부 검증 T-010a |
 | 6 소비자 실측 | 소비자 저장소의 e2e·6폭 시각 diff·배포 스모크 | 소비자 PR에서 실행 | 소비자 CI |

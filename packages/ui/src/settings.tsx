@@ -303,65 +303,82 @@ export interface AuthEventTableProps {
 
 const AUTH_EVENT_LABELS: Record<string, string> = { login: "로그인", logout: "로그아웃" };
 
+/** 목록 오류 안내. 다시 시도 버튼은 `onRetry`가 있을 때만 둔다. */
+function ListError({ slot, error, fallback, loading, onRetry }: {
+  slot: string; error: ReactNode; fallback: string; loading: boolean; onRetry?: () => void;
+}) {
+  return (
+    <AdminAlert variant="destructive" data-slot={slot}>
+      <AlertDescription>{error === true ? fallback : error}</AlertDescription>
+      {onRetry ? (
+        <AlertActions>
+          <AdminButton type="button" size="sm" variant="outline" loading={loading} onClick={onRetry}>다시 시도</AdminButton>
+        </AlertActions>
+      ) : null}
+    </AdminAlert>
+  );
+}
+
+function AuthEventRows({ rows, ariaLabel }: { rows: readonly AuthEventRow[]; ariaLabel: string }) {
+  return (
+    <Table aria-label={ariaLabel}>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">시각</TableHead>
+          <TableHead scope="col">이벤트</TableHead>
+          <TableHead scope="col">결과</TableHead>
+          <TableHead scope="col">사용자</TableHead>
+          <TableHead scope="col">사유</TableHead>
+          <TableHead scope="col">클라이언트</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map(row => (
+          <TableRow key={row.id} data-slot="auth-event-row" data-outcome={row.outcome}>
+            <TableCell><KstTimeText value={row.at} /></TableCell>
+            <TableCell>{AUTH_EVENT_LABELS[row.type] ?? row.type}</TableCell>
+            <TableCell>
+              <Badge tone={row.outcome === "success" ? "success" : "error"}>
+                {row.outcome === "success" ? "성공" : "실패"}
+              </Badge>
+            </TableCell>
+            <TableCell className="break-all whitespace-normal">{row.username || NULL_GLYPH}</TableCell>
+            <TableCell className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</TableCell>
+            <TableCell>
+              <span className="block max-w-72 truncate text-xs text-muted-foreground" title={row.client ?? undefined}>
+                {row.client || NULL_GLYPH}
+              </span>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function listState(failed: boolean, loading: boolean, count: number) {
+  if (failed) return "error";
+  if (count) return "ready";
+  return loading ? "loading" : "empty";
+}
+
 /** 로그인·로그아웃 기록을 읽기 전용으로 보여 준다. */
 export function AuthEventTable({
   rows, loading = false, error, onRetry, ariaLabel = "로그인 기록", emptyMessage = "로그인 기록이 없습니다.",
 }: AuthEventTableProps) {
   const items = rows ?? [];
   const failed = hasError(error);
-  const state = failed ? "error" : loading && !items.length ? "loading" : items.length ? "ready" : "empty";
+  const state = listState(failed, loading, items.length);
   return (
     <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="min-w-0 space-y-3">
-      {failed ? (
-        <AdminAlert variant="destructive" data-slot="auth-event-error">
-          <AlertDescription>{error === true ? "로그인 기록을 불러오지 못했습니다." : error}</AlertDescription>
-          {onRetry ? (
-            <AlertActions>
-              <AdminButton type="button" size="sm" variant="outline" loading={loading} onClick={onRetry}>다시 시도</AdminButton>
-            </AlertActions>
-          ) : null}
-        </AdminAlert>
-      ) : null}
+      {failed ? <ListError slot="auth-event-error" error={error} fallback="로그인 기록을 불러오지 못했습니다." loading={loading} onRetry={onRetry} /> : null}
       {state === "loading" ? (
         <p role="status" data-slot="auth-event-loading" className="text-sm text-muted-foreground">로그인 기록을 불러오는 중입니다.</p>
       ) : null}
       {state === "empty" ? (
         <p data-slot="auth-event-empty" className="text-sm text-muted-foreground">{emptyMessage}</p>
       ) : null}
-      {items.length ? (
-        <Table aria-label={ariaLabel}>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">시각</TableHead>
-              <TableHead scope="col">이벤트</TableHead>
-              <TableHead scope="col">결과</TableHead>
-              <TableHead scope="col">사용자</TableHead>
-              <TableHead scope="col">사유</TableHead>
-              <TableHead scope="col">클라이언트</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map(row => (
-              <TableRow key={row.id} data-slot="auth-event-row" data-outcome={row.outcome}>
-                <TableCell><KstTimeText value={row.at} /></TableCell>
-                <TableCell>{AUTH_EVENT_LABELS[row.type] ?? row.type}</TableCell>
-                <TableCell>
-                  <Badge tone={row.outcome === "success" ? "success" : "error"}>
-                    {row.outcome === "success" ? "성공" : "실패"}
-                  </Badge>
-                </TableCell>
-                <TableCell className="break-all whitespace-normal">{row.username || NULL_GLYPH}</TableCell>
-                <TableCell className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</TableCell>
-                <TableCell>
-                  <span className="block max-w-72 truncate text-xs text-muted-foreground" title={row.client ?? undefined}>
-                    {row.client || NULL_GLYPH}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : null}
+      {items.length ? <AuthEventRows rows={items} ariaLabel={ariaLabel} /> : null}
     </div>
   );
 }
@@ -436,47 +453,163 @@ function CreatedKey({ value, onDismiss }: { value: string; onDismiss: () => void
   );
 }
 
+function RevokeKeyButton({ name, loading, disabled, onConfirm }: {
+  name: string; loading: boolean; disabled: boolean; onConfirm: () => void;
+}) {
+  return (
+    <TriggerConfirm title={`'${name}' 키를 폐기할까요?`}
+      description="폐기 즉시 이 키의 요청이 거부되며 되돌릴 수 없습니다."
+      trigger={(
+        <AdminButton type="button" size="sm" variant="destructive" data-slot="public-api-key-revoke"
+          loading={loading} disabled={disabled}
+          disabledReason="다른 작업을 처리하는 중입니다" aria-label={`${name} 키 폐기`}>
+          <Trash2Icon aria-hidden="true" />폐기
+        </AdminButton>
+      )}
+      footer={close => (
+        <>
+          <AlertDialogCancel size="sm" variant="outline">취소</AlertDialogCancel>
+          <Button type="button" size="sm" variant="destructive-solid"
+            onClick={() => { close(); onConfirm(); }}>폐기</Button>
+        </>
+      )} />
+  );
+}
+
+function PublicApiKeyTable({ items, loading, scopes, canEdit, busy, revoking, onRevoke }: {
+  items: readonly PublicApiKeyRow[]; loading: boolean; scopes: readonly PublicApiKeyScopeOption[];
+  canEdit: boolean; busy: boolean; revoking: string | null; onRevoke: (id: string) => void;
+}) {
+  const showScope = scopes.length > 0 || items.some(item => item.scope);
+  const scopeLabel = (value?: string | null) => scopes.find(option => option.value === value)?.label ?? value ?? NULL_GLYPH;
+  return (
+    <div aria-busy={loading || undefined}>
+      <Table aria-label="공개 API 키 목록">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">라벨</TableHead>
+            <TableHead scope="col">힌트</TableHead>
+            {showScope ? <TableHead scope="col">권한 범위</TableHead> : null}
+            <TableHead scope="col">상태</TableHead>
+            <TableHead scope="col">생성</TableHead>
+            <TableHead scope="col">폐기</TableHead>
+            <TableHead scope="col" className="text-right">작업</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map(item => {
+            const name = item.label?.trim() || "이름 없음";
+            const active = item.state === "active";
+            return (
+              <TableRow key={item.id} data-slot="public-api-key-row" data-state={item.state}>
+                <TableCell className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium">{name}</TableCell>
+                <TableCell><span className="font-mono text-xs">…{item.keyHint}</span></TableCell>
+                {showScope ? <TableCell>{scopeLabel(item.scope)}</TableCell> : null}
+                <TableCell>
+                  <Badge tone={active ? "success" : "neutral"}>{active ? "사용 중" : "폐기됨"}</Badge>
+                </TableCell>
+                <TableCell><KstTimeText value={item.createdAt} /></TableCell>
+                <TableCell><KstTimeText value={item.revokedAt} /></TableCell>
+                <TableCell className="text-right">
+                  {active && canEdit ? (
+                    <RevokeKeyButton name={name} loading={revoking === item.id}
+                      disabled={busy && revoking !== item.id} onConfirm={() => onRevoke(item.id)} />
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function panelNotice(create: Phase, revoke: Phase): SettingsNotice | null {
+  if (create === "error") return { tone: "error", message: "공개 API 키를 만들지 못했습니다. 다시 시도해 주세요." };
+  if (revoke === "error") return { tone: "error", message: "공개 API 키를 폐기하지 못했습니다. 다시 시도해 주세요." };
+  if (revoke === "success") return { tone: "success", message: "공개 API 키를 폐기했습니다." };
+  return null;
+}
+
+/** 선택지가 늦게 도착하거나 바뀌어도 목록에 있는 값만 고른다. */
+function pickScope(scopes: readonly PublicApiKeyScopeOption[], chosen: string | null, fallback?: string) {
+  const has = (value?: string | null): value is string => value != null && scopes.some(option => option.value === value);
+  if (has(chosen)) return chosen;
+  if (has(fallback)) return fallback;
+  return scopes[0]?.value ?? "";
+}
+
+/** 폐기한 행의 버튼이 사라지므로 결과 안내로 포커스를 옮긴다. 확인창이 포커스를 되돌린 뒤 대상이 사라져
+ * body로 빠진 경우도 한 번 더 바로잡는다. */
+function useFocusOnSuccess(phase: Phase, ref: RefObject<HTMLParagraphElement | null>) {
+  useEffect(() => {
+    if (phase !== "success") return undefined;
+    const focus = () => ref.current?.focus();
+    focus();
+    const timer = setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) focus();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [phase, ref]);
+}
+
+function PublicApiKeyForm({ label, onLabel, labelMaxLength, labelPlaceholder, scopes, scope, onScope, canEdit, creating, busy, createLabel, onSubmit }: {
+  label: string; onLabel: (value: string) => void; labelMaxLength: number; labelPlaceholder: string;
+  scopes: readonly PublicApiKeyScopeOption[]; scope: string; onScope: (value: string) => void;
+  canEdit: boolean; creating: boolean; busy: boolean; createLabel?: string; onSubmit: () => void;
+}) {
+  const id = useId();
+  const locked = !canEdit || creating;
+  return (
+    <form data-slot="public-api-key-form" className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2"
+      onSubmit={event => { event.preventDefault(); onSubmit(); }}>
+      <div className="flex w-full max-w-sm min-w-0 flex-col gap-1.5">
+        <label htmlFor={id + "-label"} className="text-sm font-medium">라벨</label>
+        <Input id={id + "-label"} value={label} maxLength={labelMaxLength} disabled={locked}
+          placeholder={labelPlaceholder} autoComplete="off" onChange={event => onLabel(event.currentTarget.value)} />
+      </div>
+      {scopes.length ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={id + "-scope"} className="text-sm font-medium">권한 범위</label>
+          <NativeSelect id={id + "-scope"} value={scope} disabled={locked} onChange={event => onScope(event.currentTarget.value)}>
+            {scopes.map(option => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
+          </NativeSelect>
+        </div>
+      ) : null}
+      <AdminButton type="submit" loading={creating} disabled={!canEdit || busy}
+        disabledReason={canEdit ? "다른 작업을 처리하는 중입니다" : "관리자만 키를 만들 수 있습니다"}>
+        <KeyRoundIcon aria-hidden="true" />{createLabel?.trim() || "랜덤 생성"}
+      </AdminButton>
+    </form>
+  );
+}
+
 /** 공개 API 키 발급·목록·폐기. 전송과 권한 판단은 앱의 어댑터가 담당한다. */
 export function PublicApiKeyPanel({
   keys, onCreate, onRevoke, scopeOptions, defaultScope, labelMaxLength = 80, loading = false, error, onRetry,
   canEdit = true, createLabel, labelPlaceholder = "예: 운영 연동", title = "공개 API 키",
   description = "키는 생성 직후 한 번만 표시됩니다. 폐기한 키는 즉시 거부되며 되돌릴 수 없습니다.", headingLevel,
 }: PublicApiKeyPanelProps) {
-  const id = useId();
   const [label, setLabel] = useState("");
   const scopes = scopeOptions ?? [];
   const [scope, setScope] = useState<string | null>(null);
-  // 선택지가 늦게 도착하거나 바뀌어도 목록에 있는 값만 보낸다.
-  const has = (value?: string | null): value is string => value != null && scopes.some(option => option.value === value);
-  const selectedScope = has(scope) ? scope : has(defaultScope) ? defaultScope : scopes[0]?.value ?? "";
+  const selectedScope = pickScope(scopes, scope, defaultScope);
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const create = useAction();
   const revoke = useAction();
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  // 폐기한 행의 버튼이 사라지므로 결과 안내로 포커스를 옮긴다. 확인창이 닫히며 포커스를 되돌린 뒤
-  // 대상이 사라져 body로 빠진 경우도 한 번 더 바로잡는다.
-  useEffect(() => {
-    if (revoke.phase !== "success") return undefined;
-    const focus = () => noticeRef.current?.focus();
-    focus();
-    const timer = setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body) focus();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [revoke.phase]);
+  useFocusOnSuccess(revoke.phase, noticeRef);
   const items = keys ?? [];
-  const failed = hasError(error);
-  const showScope = scopes.length > 0 || items.some(item => item.scope);
-  const scopeLabel = (value?: string | null) => scopes.find(option => option.value === value)?.label ?? value ?? NULL_GLYPH;
-  const creating = create.phase === "pending";
-  const busy = creating || revoke.phase === "pending";
+  const state = listState(hasError(error), loading, items.length);
+  const busy = create.phase === "pending" || revoke.phase === "pending";
 
   function submit() {
     if (!canEdit || busy) return;
     const input: PublicApiKeyCreateInput = { label: label.trim().slice(0, labelMaxLength) };
     if (scopes.length) {
-      if (!has(selectedScope)) return;
+      if (!selectedScope) return;
       input.scope = selectedScope;
     }
     setCreated(null);
@@ -496,109 +629,21 @@ export function PublicApiKeyPanel({
     void revoke.run(() => onRevoke(keyId)).finally(() => setRevoking(null));
   }
 
-  let notice: SettingsNotice | null = null;
-  if (create.phase === "error") notice = { tone: "error", message: "공개 API 키를 만들지 못했습니다. 다시 시도해 주세요." };
-  else if (revoke.phase === "error") notice = { tone: "error", message: "공개 API 키를 폐기하지 못했습니다. 다시 시도해 주세요." };
-  else if (revoke.phase === "success") notice = { tone: "success", message: "공개 API 키를 폐기했습니다." };
-
   return (
     <div data-slot="public-api-key-panel">
       <SettingsSection title={title} description={description} headingLevel={headingLevel}>
-        <form data-slot="public-api-key-form" className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2"
-          onSubmit={event => { event.preventDefault(); submit(); }}>
-          <div className="flex w-full max-w-sm min-w-0 flex-col gap-1.5">
-            <label htmlFor={id + "-label"} className="text-sm font-medium">라벨</label>
-            <Input id={id + "-label"} value={label} maxLength={labelMaxLength} disabled={!canEdit || creating}
-              placeholder={labelPlaceholder} autoComplete="off"
-              onChange={event => { setLabel(event.currentTarget.value); create.reset(); }} />
-          </div>
-          {scopes.length ? (
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor={id + "-scope"} className="text-sm font-medium">권한 범위</label>
-              <NativeSelect id={id + "-scope"} value={selectedScope} disabled={!canEdit || creating}
-                onChange={event => setScope(event.currentTarget.value)}>
-                {scopes.map(option => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
-              </NativeSelect>
-            </div>
-          ) : null}
-          <AdminButton type="submit" loading={creating} disabled={!canEdit || busy}
-            disabledReason={canEdit ? "다른 작업을 처리하는 중입니다" : "관리자만 키를 만들 수 있습니다"}>
-            <KeyRoundIcon aria-hidden="true" />{createLabel?.trim() || "랜덤 생성"}
-          </AdminButton>
-        </form>
+        <PublicApiKeyForm label={label} onLabel={value => { setLabel(value); create.reset(); }}
+          labelMaxLength={labelMaxLength} labelPlaceholder={labelPlaceholder} scopes={scopes} scope={selectedScope}
+          onScope={setScope} canEdit={canEdit} creating={create.phase === "pending"} busy={busy}
+          createLabel={createLabel} onSubmit={submit} />
         {created ? <CreatedKey value={created} onDismiss={() => setCreated(null)} /> : null}
-        <SettingsNoticeText notice={notice} noticeRef={noticeRef} />
-        {failed ? (
-          <AdminAlert variant="destructive" data-slot="public-api-key-error">
-            <AlertDescription>{error === true ? "공개 API 키 목록을 불러오지 못했습니다." : error}</AlertDescription>
-            {onRetry ? (
-              <AlertActions>
-                <AdminButton type="button" size="sm" variant="outline" loading={loading} onClick={onRetry}>다시 시도</AdminButton>
-              </AlertActions>
-            ) : null}
-          </AdminAlert>
-        ) : null}
-        {!failed && loading && !items.length ? (
-          <p role="status" className="text-sm text-muted-foreground">공개 API 키를 불러오는 중입니다.</p>
-        ) : null}
-        {!failed && !loading && !items.length ? (
-          <p data-slot="public-api-key-empty" className="text-sm text-muted-foreground">발급한 공개 API 키가 없습니다.</p>
-        ) : null}
+        <SettingsNoticeText notice={panelNotice(create.phase, revoke.phase)} noticeRef={noticeRef} />
+        {state === "error" ? <ListError slot="public-api-key-error" error={error} fallback="공개 API 키 목록을 불러오지 못했습니다." loading={loading} onRetry={onRetry} /> : null}
+        {state === "loading" ? <p role="status" className="text-sm text-muted-foreground">공개 API 키를 불러오는 중입니다.</p> : null}
+        {state === "empty" ? <p data-slot="public-api-key-empty" className="text-sm text-muted-foreground">발급한 공개 API 키가 없습니다.</p> : null}
         {items.length ? (
-          <div aria-busy={loading || undefined}>
-            <Table aria-label="공개 API 키 목록">
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">라벨</TableHead>
-                  <TableHead scope="col">힌트</TableHead>
-                  {showScope ? <TableHead scope="col">권한 범위</TableHead> : null}
-                  <TableHead scope="col">상태</TableHead>
-                  <TableHead scope="col">생성</TableHead>
-                  <TableHead scope="col">폐기</TableHead>
-                  <TableHead scope="col" className="text-right">작업</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map(item => {
-                  const name = item.label?.trim() || "이름 없음";
-                  return (
-                    <TableRow key={item.id} data-slot="public-api-key-row" data-state={item.state}>
-                      <TableCell className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium">{name}</TableCell>
-                      <TableCell><span className="font-mono text-xs">…{item.keyHint}</span></TableCell>
-                      {showScope ? <TableCell>{scopeLabel(item.scope)}</TableCell> : null}
-                      <TableCell>
-                        <Badge tone={item.state === "active" ? "success" : "neutral"}>
-                          {item.state === "active" ? "사용 중" : "폐기됨"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell><KstTimeText value={item.createdAt} /></TableCell>
-                      <TableCell><KstTimeText value={item.revokedAt} /></TableCell>
-                      <TableCell className="text-right">
-                        {item.state === "active" && canEdit ? (
-                          <TriggerConfirm title={`'${name}' 키를 폐기할까요?`}
-                            description="폐기 즉시 이 키의 요청이 거부되며 되돌릴 수 없습니다."
-                            trigger={(
-                              <AdminButton type="button" size="sm" variant="destructive" data-slot="public-api-key-revoke"
-                                loading={revoking === item.id} disabled={busy && revoking !== item.id}
-                                disabledReason="다른 작업을 처리하는 중입니다" aria-label={`${name} 키 폐기`}>
-                                <Trash2Icon aria-hidden="true" />폐기
-                              </AdminButton>
-                            )}
-                            footer={close => (
-                              <>
-                                <AlertDialogCancel size="sm" variant="outline">취소</AlertDialogCancel>
-                                <Button type="button" size="sm" variant="destructive-solid"
-                                  onClick={() => { close(); revokeKey(item.id); }}>폐기</Button>
-                              </>
-                            )} />
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <PublicApiKeyTable items={items} loading={loading} scopes={scopes} canEdit={canEdit} busy={busy}
+            revoking={revoking} onRevoke={revokeKey} />
         ) : null}
       </SettingsSection>
     </div>

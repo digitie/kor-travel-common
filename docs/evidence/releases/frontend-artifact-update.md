@@ -25,6 +25,7 @@ Map처럼 루트 lock을 쓰면 `--consumer "$MAP" --workspace packages/kor-trav
 앱의 `dependencies` 또는 `devDependencies`에 있는 `@kor-travel/ui`·`tokens`·`toast` 중
 `file:vendor/` 직접 설치만 다룬다. 기존 파일·원장·npm v3 lock, 제작본의 해시·이름·버전과 의존성을 확인한다.
 UI의 tokens 피어 외에 의존성이 달라지거나 이전 파일 참조가 남으면 중단한다.
+CI 산출물을 받은 main push `docs` run에서는 `packages`와 함께 `tools (windows-2025)`도 성공했는지 확인한다([CI 규약 §9](../../standards/ci-deploy.md#9-common-자체-ci)).
 적용 뒤에는 소비자에서 변경 내역과 [프런트 정책 검사](../../standards/frontend-libraries.md)를 확인한다.
 설치·다운로드·커밋은 수행하지 않는다.
 
