@@ -4,8 +4,9 @@
 - 최초 리뷰: [공통 CI 속도 개선](2026-12-17-ci-speed.md)
 - 1차 post-fix commit: `2e953934f95f8c5c74bfba1605711512b432a36e`
 - 2차 post-fix commit: `6c7aaf8c75f407b9bd976e1c36da92a884e4e6bc`(조정 요청: PR 전용 취소, 재사용 guard npm 캐시)
-- 3차 post-fix commit: 이 report를 채운 commit(2차 재검토 finding 반영), 두 reviewer 확인은 §4
-- 상태: `POST_FIX_REVIEW`
+- 3차 post-fix commit: `c2841181caf0bf6f7867b47d0e663f5b8df60b53`(2차 재검토 finding 반영), 두 reviewer 확인은 §4
+- closure: verdict·index만 기록한 다음 commit(review closure artifact)
+- 상태: `COMPLETE`
 
 ## 1. 재검토 원본
 
@@ -29,7 +30,8 @@
 | B-P3-14 | `FIXED` | §9 트리거 칸 `workflow_dispatch` | 6c7aaf8, B 재확인 |
 | A-P2-21 | `FIXED` | selftest 주석과 §9에서 push 비취소 보장을 빼고 재사용 워크플로의 ref별 취소를 명시(재사용 동작은 소비자 영향으로 불변) | 3차 |
 | A-P3-21 | `FIXED` | agent workflow CI 목록에 `common frontend` 추가 | 3차 |
-| B-P3-21 | `FIXED` | 이 report와 index 결과 갱신, §3 실측 | 3차 |
+| B-P3-21 | `FIXED` | 이 report, §3 실측(3차), index 결과·§4 verdict(closure) | 3차 + closure, B 3차 재확인 |
+| B-P3-31 | `FIXED` | closure에서 §4 verdict, 통합 report 최종 verdict, index 결과 기록 | closure |
 | B-P3-22 | `FIXED` | docs.yml group을 모든 push commit별로(`codex/release-*` 포함) 변경, §9 정정 | 3차 |
 | B-P3-23 | `FIXED` | CHANGELOG에 guard npm 캐시 항목, §9의 재사용 guard 문장 제거 | 3차 |
 | B-P3-24 | `FIXED` | `docs/evidence/releases/frontend-artifact-update.md`에 같은 run의 `tools (windows-2025)` 확인 한 줄 | 3차 |
@@ -42,5 +44,5 @@ docs·python-package·common frontend·workflows selftest 모두 success. job �
 
 | Reviewer | 확인 commit | 범위 | verdict | 잔여 위험 |
 |---|---|---|---|---|
-| A | 3차 commit | A-P2-21·A-P3-21과 3차 delta 회귀 | closure commit에서 기록 | 300파일 초과 PR 운영 규칙 의존, Windows 전용 `--all` 회귀는 main push에서 드러남 |
-| B | 3차 commit | B-P3-21~24와 3차 delta 회귀 | closure commit에서 기록 | python-package release push `NOT_RUN`(기존) |
+| A | `c2841181caf0` | A-P2-21·A-P3-21과 3차 delta 회귀(링크 1079 오류 0, `git diff --check`) | `PASS`, 새 finding 없음 | 300파일 초과 PR 운영 규칙 의존, Windows 전용 `--all` 회귀는 main push에서 드러남 |
+| B | `c2841181caf0` | B-P3-21~24와 3차 delta 회귀(링크 1079·plan 157 오류 0, `--base` 비밀·운영 정보 9개 파일 발견 0) | `PASS`, B-P3-31(closure 기록)만 | python-package release push `NOT_RUN`(기존) |
