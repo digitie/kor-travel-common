@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # ruff: noqa: E501
-# Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-dagster/src/kortravelmap/dagster/upstream_transient.py,
-#   quota_exhaustion.py, upstream_retry.py(NONRETRYABLE_FAILURE_KINDS);
-#   pinvi@d64c3fe apps/etl/pinvi/etl/provider_errors.py;
-#   kor-travel-concierge@6944497 backend/ktc/dagster/runtime.py(is_transient_error·is_deterministic_error),
-#   backend/ktc/etl/geocoding.py(classify_geocode_exception), backend/ktc/etl/admin_region_refresh.py(is_transient_http_error)
+# Origin: kor-travel-map@b4489a1d7 packages/kor-travel-map-dagster/src/kortravelmap/dagster/upstream_transient.py
+# 함께 합친 원천(PROVENANCE PV-231 수정 열): kor-travel-map@b4489a1d7 dagster/quota_exhaustion.py·upstream_retry.py,
+#   pinvi@d64c3fe apps/etl/pinvi/etl/provider_errors.py, kor-travel-concierge@6944497
+#   backend/ktc/dagster/runtime.py·scheduler/db_retry.py·backend/ktc/etl/geocoding.py·admin_region_refresh.py
 # Derived-From: is_transient_upstream_failure, upstream_retry_after_seconds, quota_exhaustion_cause,
 #   find_provider_drift_error, is_transient_error, is_deterministic_error
 # Modified: 2026-12-17 — 세 앱의 판정을 한 레지스트리(`ProviderErrorPolicy`)로 합쳤다. provider 목록

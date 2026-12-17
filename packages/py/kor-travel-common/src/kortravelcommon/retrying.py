@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # ruff: noqa: E501
-# Origin: kor-travel-concierge@6944497 backend/ktc/etl/gemini_client.py·deepseek_client.py(재시도 루프),
-#   backend/ktc/etl/youtube_client.py; kor-travel-map@b4489a1d7
-#   packages/kor-travel-map-dagster/src/kortravelmap/dagster/upstream_retry.py(retry_upstream)
+# Origin: kor-travel-concierge@6944497 backend/ktc/etl/gemini_client.py
+# 함께 합친 원천(PROVENANCE PV-232 수정 열): 같은 커밋의 deepseek_client.py·youtube_client.py 재시도 루프,
+#   kor-travel-map@b4489a1d7 dagster/upstream_retry.py(retry_upstream)
 # Derived-From: generate_content 재시도 루프, retry_upstream
 # Modified: 2026-12-17 — HTTP 라이브러리와 무관한 호출 하나의 재시도로 일반화했다. 판정은
 #   `provider_errors`, 간격은 `backoff`에 맡긴다.

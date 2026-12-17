@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # ruff: noqa: E501
-# Origin: kor-travel-map@b4489a1d7 src/kortravelmap/infra/advisory_lock.py, src/kortravelmap/cli/mutex.py;
-#   kor-travel-geo@fa8f1e7b src/kortravelgeo/infra/concurrency.py (GPL-3.0-only);
-#   kor-travel-concierge@6944497 backend/ktc/core/database.py (bootstrap xact lock)
+# Origin: kor-travel-map@b4489a1d7 src/kortravelmap/infra/advisory_lock.py
+# 함께 합친 원천(PROVENANCE PV-233 수정 열): kor-travel-map@b4489a1d7 src/kortravelmap/cli/mutex.py,
+#   kor-travel-geo@fa8f1e7b src/kortravelgeo/infra/concurrency.py(GPL-3.0-only),
+#   kor-travel-concierge@6944497 backend/ktc/core/database.py(bootstrap xact lock)
 # Derived-From: advisory_lock_key, advisory_lock, try_advisory_lock, connection_advisory_lock,
 #   discard_connection, discard_connection_on_failure, acquire/release_session_advisory_lock, mutex 키 규약,
 #   AdvisoryLockKey.as_int, cross_process_lock
