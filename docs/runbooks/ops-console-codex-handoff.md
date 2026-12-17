@@ -70,8 +70,8 @@ KST 05:45–07:00 창 회피, `--restart` 금지, 다른 rot/chain/manager unit 
 2. #124(T-320a 종료 문서): **완료**(병합 `235f84f9`).
 3. 후속 PR #129와 dev10 릴리스는 **완료**됐다(위 §3.1).
 4. 남은 common 후보(작다, 필요할 때 연다):
-   - 경로 matrix 세션 ID(`;jsessionid=`·`;sid=`) 값 패턴
-   - `what?/v1/x?key=` 꼴 상대 URL(첫 `?` 앞에 `/`가 없는 토큰 안의 경로)
+   - ~~경로 matrix 세션 ID(`;jsessionid=`·`;sid=`) 값 패턴~~ — 완료(2026-12-17, `matrix_session`)
+   - ~~`what?/v1/x?key=` 꼴 상대 URL(첫 `?` 앞에 `/`가 없는 토큰 안의 경로)~~ — 완료(2026-12-17, 맨 `?key=`도 포함)
    - 호출 기록: `send(stream=True)`로 받고 닫지 않은 응답(`weakref.finalize`)
 5. 다음은 앱 채택이다(§1·§2 각 앱 절): Map·PinVi·Concierge P1이 dev10·ui 0.2.12를 핀한다. 순서는 배포 전 `store_patch_sql` → 설계 §13.1 체크리스트 1~21.
 

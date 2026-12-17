@@ -52,13 +52,41 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
      "secret" * 10922, "token_" * 10922, "a" * 65535 + "@", "a@" * 32768, "key=" * 16384,
      "bearer " * 9362, "x://" + "a:" * 30000, "eyJ" * 21845,
      "!/" * 32768 + " ?", "+/" * 32768 + " ?", "(/" * 32768 + "?", "/a?" * 21845,
-     ":/" * 32768 + "?", "a" * 65535 + "?", "a?" * 32768, "=/" * 32768 + "?k=1"],
+     ":/" * 32768 + "?", "a" * 65535 + "?", "a?" * 32768, "=/" * 32768 + "?k=1",
+     "?" * 65536, "a?/" * 21845 + "?k=1", "/callback?" + "&" * 65526, "/callback?" * 6553,
+     ";sid=" * 13107, "authorization: " * 4369, "authorization:" + " " * 65522,
+     "1234567:" * 8192, "123456789:" + "a" * 65526, "123456789%3A" * 5461,
+     "Authorization: " + "a " * 32760, "authorization: '" + "a" * 65000,
+     "authorization: '" + "x', " * 16000, 'cookie: "' + 'a", ' * 16000, "a_session=" * 6500,
+     "x" * 64 + "session=" * 8000, "oauth" * 13000 + "?state=1", "#" * 65536,
+     "#&" * 32768 + "state=1", "&amp;key=" * 7000, "\\u0026key=" * 6000, "?a=" * 21845,
+     "?next=" * 10922, "a=1;" * 16384, "/x" + ";sid=" * 13000, 'password: \\"' + "a" * 65000,
+     "AA" * 32768, "bot" * 21845],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""
     started = time.perf_counter()
     redact_text(text)
     assert time.perf_counter() - started < 0.5  # 실측 5~70 ms, CI 편차 여유
+
+
+def test_query_suffix_rule_is_app_opt_in() -> None:
+    """공용 규칙은 `*key` 끝말로 가리지 않는다(비밀 아닌 식별자). Geo처럼 필요한 앱만 더한다."""
+    url = "https://g.test/v?clientKey=C&sortKey=S&job_key=J&q=1"
+    assert redact_text(url) == "https://g.test/v?clientKey=[REDACTED]&sortKey=S&job_key=J&q=1"
+    geo = Redactor(extra_query_suffixes=["key"])
+    assert geo.redact_url(url) == (
+        "https://g.test/v?clientKey=[REDACTED]&sortKey=[REDACTED]&job_key=[REDACTED]&q=1"
+    )
+
+
+def test_nested_query_depth_fails_closed() -> None:
+    """값 안의 중첩 query는 깊이 상한까지 다시 읽고, 넘으면 값을 통째로 가린다(재귀 한도 방지)."""
+    shallow = "/p?a=" + "x?a=" * 3 + "x?key=S"
+    assert redact_text(shallow).endswith("key=[REDACTED]")
+    deep = "/p?a=" + "x?a=" * 20 + "x?key=S"
+    out = redact_text(deep)
+    assert "key=S" not in out and out.endswith("[REDACTED]")
 
 
 def test_redactor_is_add_only() -> None:
