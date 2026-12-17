@@ -113,6 +113,21 @@ async def test_retention_drops_whole_days_only(conn):
     assert names == ["facts_archive", "facts_20260903", "facts_20260904", "facts_20260905",
                      "facts_default"]
     assert await conn.run_sync(pp.detached_leftovers, SPEC) == []
+    # 다른 이름의 파티션(2020년 보관본)은 보존 정체 신호에 섞이지 않는다.
+    assert await conn.run_sync(pp.oldest_partition_age_days, SPEC, today=date(2026, 9, 5)) == 2
+
+
+async def test_fully_covered_day_is_not_listed(conn):
+    await conn.execute(
+        text(
+            "CREATE TABLE facts_legacy PARTITION OF facts FOR VALUES "
+            "FROM ('2026-09-01 00:00:00+09') TO ('2026-09-03 00:00:00+09')"
+        )
+    )
+    names = await conn.run_sync(
+        pp.ensure_partitions, SPEC, start=date(2026, 9, 1), end=date(2026, 9, 3)
+    )
+    assert names == ["facts_20260903"]
 
 
 async def test_detached_leftover_and_drop_guard(conn):

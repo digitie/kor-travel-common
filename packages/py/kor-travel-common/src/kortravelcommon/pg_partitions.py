@@ -249,12 +249,12 @@ def _overlapping_upper(
 def ensure_partitions(
     connection: Any, spec: DailyPartitions, *, start: date, end: date
 ) -> list[str]:
-    """`[start, end]`(양끝 포함) 날짜 파티션을 만든다(있으면 둔다). 범위의 이름 목록을 돌려준다.
+    """`[start, end]`(양끝 포함) 날짜 파티션을 만든다(있으면 둔다). 있거나 만든 이름을 돌려준다.
 
     `CREATE TABLE IF NOT EXISTS`는 같은 이름이 있으면 경계가 달라도 조용히 넘어간다. 새 날의 하한이
     기존 파티션과 겹치면(경계 규칙을 바꾼 직후 등) 그 상한으로 당겨 겹침 오류로 전체가 실패하지
     않게 한다 — 겹침은 실제 범위 교차만 본다(무관한 시기의 파티션이 다른 날을 부풀리지 않는다).
-    상한이 이미 기존 파티션 안이면 그 날은 만들지 않는다.
+    상한까지 이미 기존 파티션이 덮는 날은 만들지 않고 목록에서도 뺀다.
     """
     if end < start:
         raise ValueError("end는 start 이후여야 합니다.")
@@ -265,8 +265,9 @@ def ensure_partitions(
     day = start
     while day <= end:
         name = spec.partition_name(day)
-        names.append(name)
-        if name not in existing:
+        if name in existing:
+            names.append(name)
+        else:
             lower = spec.day_start(day)
             upper = spec.day_start(day + timedelta(days=1))
             clamp = _overlapping_upper(ranges, lower=lower, upper=upper)
@@ -280,6 +281,7 @@ def ensure_partitions(
                     )
                 )
                 ranges.append((lower, upper))
+                names.append(name)
         day += timedelta(days=1)
     return names
 
@@ -343,15 +345,16 @@ def drop_partitions_before(connection: Any, spec: DailyPartitions, cutoff: date)
 
 
 def detached_leftovers(connection: Any, spec: DailyPartitions) -> list[tuple[str, date]]:
-    """현재 스키마에서 부모에서 떨어진 `{parent}_YYYYMMDD` 보통 표(DETACH와 DROP 사이에 멈춘 것)."""
+    """부모와 같은 스키마에서 떨어진 `{parent}_YYYYMMDD` 보통 표(DETACH와 DROP 사이에 멈춘 것)."""
     rows = connection.execute(
         text(
             "SELECT c.relname FROM pg_class c "
             "WHERE c.relkind = 'r' AND NOT c.relispartition "
-            "AND c.relnamespace = current_schema()::regnamespace "
+            "AND c.relnamespace = "
+            "  (SELECT relnamespace FROM pg_class WHERE oid = to_regclass(:parent)) "
             "AND c.relname ~ :pattern ORDER BY 1"
         ),
-        {"pattern": f"^{spec.parent}_[0-9]{{8}}$"},
+        {"pattern": f"^{spec.parent}_[0-9]{{8}}$", "parent": spec.parent},
     ).scalars().all()
     leftovers: list[tuple[str, date]] = []
     for name in rows:
@@ -471,8 +474,7 @@ def ensure_forward_partitions(
     while day <= end:
         name = spec.partition_name(day)
         if spec.day_start(day) >= floor and name not in existing:
-            ensure_partitions(connection, spec, start=day, end=day)
-            created.append(name)
+            created.extend(ensure_partitions(connection, spec, start=day, end=day))
         day += timedelta(days=1)
     return created
 
@@ -500,9 +502,18 @@ def default_partition_rows(
     )
 
 
+def _dated_days(connection: Any, spec: DailyPartitions) -> list[date]:
+    """이름이 `{parent}_YYYYMMDD`인 붙은 파티션의 날짜(보관용 등 다른 이름 파티션은 뺀다)."""
+    return [
+        day
+        for name, _ in existing_partitions(connection, spec)
+        if (day := spec.day_of(name)) is not None
+    ]
+
+
 def forward_partition_days(connection: Any, spec: DailyPartitions, *, today: date) -> int | None:
     """`today`보다 앞서 만들어 둔 날짜 파티션 일수. 0이면 내일 행이 갈 곳이 없다. 없으면 None."""
-    days = [day for _, day in existing_partitions(connection, spec) if day is not None]
+    days = _dated_days(connection, spec)
     if not days:
         return None
     return (max(days) - today).days
@@ -511,11 +522,12 @@ def forward_partition_days(connection: Any, spec: DailyPartitions, *, today: dat
 def oldest_partition_age_days(
     connection: Any, spec: DailyPartitions, *, today: date
 ) -> int | None:
-    """가장 오래된 날짜 파티션(떨어진 잔재 포함)의 첫 날부터 `today`까지 일수. 보존 정체 신호다.
+    """가장 오래된 `{parent}_YYYYMMDD` 파티션(떨어진 잔재 포함)의 날부터 `today`까지 일수.
 
+    보존 정체 신호다.
     야간 DROP 직후에는 보존 기간과 같고, 지우지 못한 밤마다 1씩 는다. 없으면 None.
     """
-    days = [day for _, day in existing_partitions(connection, spec) if day is not None]
+    days = _dated_days(connection, spec)
     days += [day for _, day in detached_leftovers(connection, spec)]
     if not days:
         return None
