@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@b4489a1d7 scripts/dagster_run_completion_gate.py
-# Derived-From: kor-travel-map@b4489a1d7 packages/kor-travel-map-dagster/src/kortravelmap/dagster/run_heartbeat.py (heartbeat_probe_job)
 # 원천 경로를 정확히 보존하는 출처 주석은 한 줄 길이 예외다.
 # ruff: noqa: E501
-# Modified: 2026-12-17 — Map 고정 location·env 이름·탐침 job을 인자로 받고 탐침 job factory를 합쳤다.
+# Modified: 2026-12-17 — Map 고정 location·env 이름·탐침 job·gate tag를 인자로 받게 했다.
 """배포된 Dagster 세대가 **run을 완주시키는지** 실측하는 게이트와 그 탐침 job.
 
 컨테이너 healthy와 "실행 가능"은 다른 사실이다. 2026-09-11 Map prod는 run 이력이 전부 실패였는데
@@ -24,7 +23,7 @@ E. 자기 상태의 회수 기준(``STARTING``→start timeout, ``CANCELING``→
 빈 세계(run 0건)가 "위반 없음"으로 초록이 되지 않도록, 게이트가 만든 run을 계보째 뺀 run 수에
 하한을 건다. run 수·멈춤 판정은 ``.dagster/repository`` tag로 이 location의 run만 센다.
 
-탐침은 ``heartbeat_probe_job``으로 만든 **일을 하지 않는 job**이어야 한다(resource·run config·
+탐침은 ``kortravelcommon.dagster_probe_job.heartbeat_probe_job``으로 만든 **일을 하지 않는 job**이어야 한다(resource·run config·
 상류 호출·DB 쓰기·pool·retry 없음, in-process). 게이트가 재는 것은 launch → 큐 → launcher → worker →
 step → 종결 이벤트라는 경로이고 job 내용이 아니다. 남는 쓰기는 Dagster 자신의 run·event 행과
 기본 ``io_manager``가 ``local_artifact_storage`` 아래에 남기는 작은 pickle뿐이며, 그 로컬 쓰기 축을
@@ -68,50 +67,7 @@ STUCK_GRACE_SECONDS = 600
 #: Dagster가 모든 run에 생성 시점에 다는 repository tag(``<repository>@<location>``).
 REPOSITORY_TAG = ".dagster/repository"
 DEFAULT_STATE_ROOT = "/opt/dagster/state"
-_PROBE_MAX_RUNTIME_SECONDS = 300
 _TAG = re.compile(r"[A-Za-z0-9_./-]{1,200}")
-
-
-# --- 탐침 job ---------------------------------------------------------------
-
-
-def heartbeat_probe_job(name: str, *, tags: Mapping[str, str] | None = None) -> Any:
-    """아무것도 읽거나 쓰지 않고 run id만 출력하는 in-process 탐침 job(``[dagster]``).
-
-    ``tags``는 앱의 범위 tag(``dagster/priority`` 등)다. ``dagster/max_runtime``은 300초로 고정한다
-    — 수 초면 끝나는 run이 5분을 넘기면 그것 자체가 고장이고 run monitoring이 그 상한으로 슬롯을
-    돌려준다. schedule을 두지 않는다(게이트가 필요할 때만 띄운다).
-    """
-    from dagster import MAX_RUNTIME_SECONDS_TAG, in_process_executor, job, op
-
-    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", name):
-        raise ValueError("탐침 job 이름이 올바르지 않습니다.")
-    merged = dict(tags or {})
-    if MAX_RUNTIME_SECONDS_TAG in merged:
-        raise ValueError("탐침 run 상한은 고정이다.")
-    merged[MAX_RUNTIME_SECONDS_TAG] = str(_PROBE_MAX_RUNTIME_SECONDS)
-
-    @op(
-        name=f"{name}_emit",
-        description="아무것도 읽거나 쓰지 않고 run id만 출력한다 — run 실행 경로 탐침.",
-    )
-    def emit(context) -> dict[str, str]:
-        context.log.info("run heartbeat: run_id=%s", context.run_id)
-        return {"run_id": context.run_id}
-
-    @job(
-        name=name,
-        executor_def=in_process_executor,
-        tags=merged,
-        description=(
-            "run 완주 게이트 탐침. resource·run config·상류 호출·DB 쓰기 없이 수 초 안에 끝나며 "
-            "launch부터 종결 이벤트까지 run 실행 경로만 지난다. schedule이 없다."
-        ),
-    )
-    def probe() -> None:
-        emit()
-
-    return probe
 
 
 # --- 판정(순수) --------------------------------------------------------------
@@ -441,7 +397,33 @@ def run_gate(
     heartbeat_tolerance_seconds: int = 1800,
 ) -> tuple[Gate, dict[str, Any], dict[str, Any]]:
     """다섯 축을 판정한다. 관측 불가는 ``GateUnobservable``이다. (gate, population, probe)."""
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import SQLAlchemyError
+
+    try:
+        return _run_gate(
+            target, dsn=dsn, endpoint=endpoint, config=config, timeout_seconds=timeout_seconds,
+            poll_seconds=poll_seconds, heartbeat_tolerance_seconds=heartbeat_tolerance_seconds,
+            create_engine=create_engine,
+        )
+    except (SQLAlchemyError, OSError, KeyError, TypeError, AttributeError) as exc:
+        # DB 도달 실패·GraphQL 응답 형태 이상은 판정 실패(1)가 아니라 관측 불가(3)다. 문장에는
+        # DSN·응답이 섞일 수 있어 형식 이름만 남긴다.
+        raise GateUnobservable(f"관측 실패: {type(exc).__name__}") from exc
+
+
+def _run_gate(
+    target: GateTarget,
+    *,
+    dsn: str,
+    endpoint: str,
+    config: Mapping[str, Any],
+    timeout_seconds: float,
+    poll_seconds: float,
+    heartbeat_tolerance_seconds: int,
+    create_engine: Any,
+) -> tuple[Gate, dict[str, Any], dict[str, Any]]:
+    from sqlalchemy import text
 
     gate = Gate()
     bounds = check_live_config(gate, config, state_root=target.state_root)
@@ -488,10 +470,12 @@ def run_gate(
         with engine.connect() as connection, connection.begin():
             connection.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
             gate.require("probe/reaches-success", status, "SUCCESS")
-            # 게이트가 만든 run은 계보째 뺀다 — 빼지 않으면 방금 만든 run이 하한을 채운다.
+            # 게이트가 만든 run은 계보째 뺀다 — 빼지 않으면 방금 만든 run이 하한을 채운다. gate tag
+            # 없이 띄운 탐침(UI 수동 실행·tag 변경 전 잔여)도 job 이름으로 뺀다.
             other_runs = connection.execute(
                 text(
-                    "SELECT count(*) FROM runs r WHERE NOT EXISTS ("
+                    "SELECT count(*) FROM runs r WHERE r.pipeline_name <> :probe_job"
+                    " AND NOT EXISTS ("
                     "  SELECT 1 FROM run_tags t"
                     "  WHERE t.run_id = r.run_id AND t.key = :gate_key"
                     ") AND EXISTS ("
@@ -500,7 +484,7 @@ def run_gate(
                     "    AND t.value = :repository_value"
                     ")"
                 ),
-                {"gate_key": target.gate_tag, **scope},
+                {"gate_key": target.gate_tag, "probe_job": target.probe_job, **scope},
             ).scalar()
             population["runs_observed_excluding_gate"] = int(other_runs or 0)
             gate.require(

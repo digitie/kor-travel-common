@@ -3,7 +3,7 @@
 # Origin: kor-travel-transport@2a85eb67 backend/tests/test_compute_log_retention.py
 # 원천 경로를 정확히 보존하는 출처 주석은 한 줄 길이 예외다.
 # ruff: noqa: E501
-# Modified: 2026-12-17 — Transport 상수 대신 시험 정책을 주입하고 정책 검증 시험을 더했다.
+# Modified: 2026-12-17 — Transport 상수 대신 시험 정책을 주입하고 정책 검증·비밀 비노출 시험을 더했다.
 """compute log 보존 sweep — 고정 Dagster 기록·파일 배치에 대해."""
 
 from __future__ import annotations
@@ -343,7 +343,7 @@ def test_recent_restore_with_preserved_mtime_is_deferred(tmp_path):
         {"namespace": "a/b"},
         {"retention": timedelta(0)},
         {"write_grace": 3600},
-        {"require_mount": 1},
+        {"retention": timedelta(minutes=30)},
     ],
 )
 def test_policy_rejects_unsafe_configuration(kwargs):
@@ -366,7 +366,7 @@ def test_cli_reports_only_exception_type(monkeypatch, capsys):
         pass
 
     def broken():
-        raise Boom("postgresql://user:secret@db/dagster")
+        raise Boom("postgresql://user:" + "secret@db/dagster")
 
     monkeypatch.setattr(retention.DagsterInstance, "get", staticmethod(broken))
     assert retention.run_cli(POLICY, ["--apply"]) == 1

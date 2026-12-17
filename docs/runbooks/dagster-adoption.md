@@ -1113,7 +1113,8 @@ immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTE
 [소비자 채택 상태](../architecture/consumers.md#dagster-진단수집-품질-승격-후보)에 있다.
 
 - **compute log 보존**(`dagster_compute_log_retention`, `[dagster]`·POSIX): `RetentionPolicy(location=,
-  project=, hold_tag=)`를 둔 얇은 앱 모듈이 `run_cli(POLICY)`를 부른다. 소유(remote origin·
+  project=, hold_tag=)`를 둔 얇은 앱 모듈이 `run_cli(POLICY)`를 부른다(모듈 끝의
+  `if __name__ == "__main__": raise SystemExit(main())`가 없으면 `-m` 실행이 출력 없이 끝나 Manager가 거절한다). 소유(remote origin·
   `dagster/code_location`·`kortravelcommon/project` 셋 다)·terminal·보존 기간·`LOGS_CAPTURED` 로컬 key·
   단일 링크·쓰기 유예가 모두 증명된 파일만 지우고, `--apply`는 지우기 직전에 run과 파일 identity를
   다시 읽는다. 출력 JSON(`schema_version: 1`·`mode`·`ok`)은 Manager 유지보수 실행기
@@ -1121,15 +1122,18 @@ immutable wheel pin/설정을 바꾸고, 기존 작업·sensor·heartbeat·SIGTE
 - **asyncio 정체 진단**(`stall_watchdog`, core): `async with stall_watchdog(context.log, label="적재
   step"):`은 파일 I/O 바이트와 `ActivityMarker` 표시가 `stall_after_seconds` 동안 그대로면 task 스택을
   WARNING으로 남긴다. 상류 HTTP 왕복은 앱이 `activity.mark()`하고, DB 문장은
-  `track_sqlalchemy_statements()`로 표시한다. 진단 전용이라 run을 실패·취소하지 않는다.
+  `track_sqlalchemy_statements()`를 code location import 시점에 한 번 불러 표시한다. 진단 전용이라 run을 실패·취소하지 않는다.
 - **run 완주 게이트**(`dagster_run_completion`, `[dagster]`): Definitions에
-  `heartbeat_probe_job("<앱>_run_heartbeat", tags=...)`를 싣고, webserver 컨테이너에서
+  `kortravelcommon.dagster_probe_job.heartbeat_probe_job("<앱>_run_heartbeat", tags=...)`를 싣고
+  (탐침 모듈은 `dagster`·`typing`·`collections`만 import한다), webserver 컨테이너에서
   `python -I -m kortravelcommon.dagster_run_completion --location ... --probe-job ... --gate-tag ...
   --dsn-env ... --port-env ... --json`을 실행한다(exit 0/1/2/3). 판정 함수(`check_live_config`·
-  `check_daemons`·`exceeds_reclaim_bound`)는 순수 함수라 앱 시험에서 직접 쓸 수 있다.
+  `check_daemons`·`exceeds_reclaim_bound`)는 순수 함수라 앱 시험에서 직접 쓸 수 있다. webserver 이미지의
+  common 고정을 이 기능이 든 버전으로 올리는 것이 선행 조건이다. `--probe-job`·`--location`은 기본값이
+  없으므로 앱의 결박 시험은 argparse 기본값 대신 앱의 고정 실행 인자(스크립트·runbook)에서 이름을 읽는다.
 - **tick 정지 판정**(`dagster_tick_watch`, core): `InstigatorTicks`에 cron 최소·최대 간격을 넣어
   `location_tick_silences`·`schedules_needing_backfill`을 부른다. 경보 문구·진단 파일·재시작 제안은
-  소비자 몫이다. Manager backend는 common을 의존하지 않으므로(설치 시험이 금지) SHA 고정 사본으로 쓴다.
+  소비자 몫이다. 저장소 행을 옮기는 어댑터는 NaN·inf 간격을 None으로 바꾼다. Manager backend는 common을 의존하지 않으므로(설치 시험이 금지) SHA 고정 사본으로 쓴다.
 
 이 절은 common 단위 시험(실제 Dagster 기록·파일 배치·in-process 탐침 포함)만 근거로 한다. 운영
 게이트 실행·Manager 사본 교체·소비자 채택은 NOT_RUN이다.

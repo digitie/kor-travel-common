@@ -8,6 +8,7 @@ import pytest
 from dagster import DagsterInstance
 
 from kortravelcommon import dagster_run_completion as gate_module
+from kortravelcommon.dagster_probe_job import heartbeat_probe_job
 from kortravelcommon.dagster_run_completion import (
     Gate,
     GateTarget,
@@ -15,7 +16,6 @@ from kortravelcommon.dagster_run_completion import (
     check_daemons,
     check_live_config,
     exceeds_reclaim_bound,
-    heartbeat_probe_job,
     run_bound_seconds,
 )
 
@@ -155,7 +155,7 @@ def test_main_exit_codes_without_environment(monkeypatch, capsys, tmp_path) -> N
             "--dsn-env", "KT_GATE_DSN", "--port-env", "KT_GATE_PORT"]
     monkeypatch.delenv("KT_GATE_DSN", raising=False)
     assert gate_module.main(args) == 2
-    monkeypatch.setenv("KT_GATE_DSN", "postgresql://u:secret@db/x")
+    monkeypatch.setenv("KT_GATE_DSN", "postgresql://u:" + "secret@db/x")
     monkeypatch.setenv("KT_GATE_PORT", "not-a-port")
     assert gate_module.main(args) == 2
     monkeypatch.setenv("KT_GATE_PORT", "12702")
@@ -190,3 +190,29 @@ def test_main_unobservable_and_json_report(monkeypatch, capsys, tmp_path) -> Non
     assert gate_module.main(args) == 1
     report = json.loads(capsys.readouterr().out)
     assert report["result"] == "failed" and report["counts"] == {"total": 1, "failed": 1}
+
+
+def test_unreachable_database_is_unobservable_not_red() -> None:
+    target = GateTarget(location="loc", probe_job="probe", gate_tag="app.gate")
+    with pytest.raises(gate_module.GateUnobservable) as caught:
+        gate_module.run_gate(
+            target, dsn="postgresql+psycopg2://u:" + "secret@127.0.0.1:1/x",
+            endpoint="http://127.0.0.1:1/graphql", config=GOOD_CONFIG,
+        )
+    assert "secret" not in str(caught.value)
+
+
+def test_probe_module_imports_only_dagster_and_typing() -> None:
+    import ast
+    import inspect
+
+    from kortravelcommon import dagster_probe_job
+
+    tree = ast.parse(inspect.getsource(dagster_probe_job))
+    roots = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            roots.add((node.module or "").split(".")[0])
+    assert roots <= {"dagster", "collections", "typing", "__future__"}

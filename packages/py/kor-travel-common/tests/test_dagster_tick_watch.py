@@ -80,9 +80,9 @@ def test_backfill_for_windows_longer_than_the_feed() -> None:
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"type": "JOB"},
+        {"type": ""},
         {"last_tick": float("nan")},
-        {"min_gap_seconds": 0},
+        {"min_gap_seconds": -1},
         {"max_gap_seconds": True},
     ],
 )
@@ -102,3 +102,12 @@ def test_rejects_bad_rules() -> None:
         schedules_needing_backfill([], T0, T0, cycles=1, grace_minutes=-1, lookback_hours=24)
     with pytest.raises(ValueError):
         active_instigators([], T0, 0)
+
+
+def test_other_instigator_types_are_active_without_interval() -> None:
+    auto = InstigatorTicks("loc", "amp", "AUTO_MATERIALIZE", "RUNNING", T0)
+    assert auto.expected_interval is None
+    assert location_tick_silences([auto], T0 + 10**6, **RULE) == []
+    sensor = InstigatorTicks("loc", "s", "SENSOR", "RUNNING", T0, min_gap_seconds=0)
+    [state] = location_tick_silences([auto, sensor], T0 + 60, **RULE)
+    assert state.active_instigators == 2 and state.threshold_seconds == 1800

@@ -17,10 +17,12 @@ py-spy는 coroutine 스택을 보여 주지 않는다. 이 감시는 진척 신�
 - 파일 I/O 바이트(``/proc/self/io``의 ``rchar + wchar``). 소켓 송수신은 세지 않는다.
 - ``ActivityMarker`` 표시. 상류 HTTP 왕복·DB 문장처럼 **일을 한 자리**가 ``mark()``한다. 파일
   I/O만 보면 소켓으로 수만 번 일하는 run도 멈춤으로 오탐한다(Map 첫 판 #1357).
-  ``track_sqlalchemy_statements(marker)``는 모든 SQLAlchemy Engine 문장을 표시한다.
+  ``track_sqlalchemy_statements(marker)``는 모든 SQLAlchemy Engine 문장을 표시한다 — code location
+  import 시점(step 프로세스마다 실행되는 자리)에 한 번 부른다.
 
 경고는 멈춤 한 번에 한 번(진척이 다시 보이면 재무장), 블록 하나에 최대 ``max_warnings``번이다.
-run을 실패시키거나 취소하지 않는다. ``/proc/self/io``가 없으면 표시만 본다. 로그에는 task 스택
+run을 실패시키거나 취소하지 않는다(감시 자체의 오류도 로그만 남긴다). 센서 회수 실패의 정체 시계는 별개
+모듈 ``kortravelcommon.stall``이다. ``/proc/self/io``가 없으면 표시만 본다. 로그에는 task 스택
 (코드 위치·지역 변수 없음)만 실린다.
 """
 
@@ -75,12 +77,13 @@ class _ProcIo:
         self._lock = threading.Lock()
 
     def __call__(self) -> int | None:
-        try:
-            with open("/proc/self/io", "rb") as handle:
-                raw = handle.read()
-        except OSError:
-            return None
+        # 읽기와 누계 갱신을 한 lock 안에서 한다. 아니면 동시 poll 하나가 거짓 "움직임"을 본다.
         with self._lock:
+            try:
+                with open("/proc/self/io", "rb") as handle:
+                    raw = handle.read()
+            except OSError:
+                return None
             already = self._self_read
             self._self_read += len(raw)
         fields = dict(line.split(b":", 1) for line in raw.splitlines() if b":" in line)
@@ -155,6 +158,14 @@ async def stall_watchdog(
         return io_bytes(), marker.snapshot()
 
     async def watch() -> None:
+        try:
+            await observe()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — 감시 실패가 작업을 실패시키면 안 된다
+            _LOGGER.exception("stall watchdog 감시 실패 — 이 블록의 감시를 멈춘다")
+
+    async def observe() -> None:
         last = progress()
         moved_at = clock()
         reported = False
@@ -171,7 +182,7 @@ async def stall_watchdog(
                 warnings += 1
                 try:
                     logger.warning(
-                        "%s이 %.0f초 동안 진척 신호(파일 I/O·표시된 작업) 없이 멈춰 있다(%d/%d) "
+                        "%s: %.0f초 동안 진척 신호(파일 I/O·표시된 작업) 없이 멈춰 있다(%d/%d) "
                         "— asyncio task 스택:\n%s",
                         label,
                         idle,

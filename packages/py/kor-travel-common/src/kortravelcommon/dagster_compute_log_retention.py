@@ -27,6 +27,9 @@
 
     def main() -> int:
         return run_cli(POLICY)
+
+    if __name__ == "__main__":  # 없으면 ``-m`` 실행이 출력 없이 끝나 Manager가 거절한다.
+        raise SystemExit(main())
 """
 
 from __future__ import annotations
@@ -79,8 +82,6 @@ class RetentionPolicy:
     namespace: str = "compute_logs"
     retention: timedelta = timedelta(hours=168)
     write_grace: timedelta = timedelta(hours=1)
-    #: state_root가 이 프로세스의 mount namespace에 실제 mount인지 확인한다(없으면 실패).
-    require_mount: bool = True
 
     def __post_init__(self) -> None:
         _name(self.location, "location")
@@ -97,8 +98,8 @@ class RetentionPolicy:
         for value, what in ((self.retention, "retention"), (self.write_grace, "write_grace")):
             if not isinstance(value, timedelta) or value <= timedelta(0):
                 raise ValueError(f"{what}은 양의 timedelta여야 합니다.")
-        if type(self.require_mount) is not bool:
-            raise ValueError("require_mount는 boolean이어야 합니다.")
+        if self.retention < self.write_grace:
+            raise ValueError("retention은 write_grace 이상이어야 합니다.")
 
 
 @dataclass
@@ -381,7 +382,7 @@ def run_cli(policy: RetentionPolicy, argv: Sequence[str] | None = None) -> int:
     error = None
     try:
         # 전용 mount가 이 namespace에 있어야 한다. volume identity·driver는 배포 쪽 증명이 맡는다.
-        if policy.require_mount and not _mounted(policy.state_root):
+        if not _mounted(policy.state_root):
             raise RetentionUnavailable("dedicated state mount is absent")
         with redirect_stdout(sys.stderr), DagsterInstance.get() as instance:
             require_local_manager(instance, policy)

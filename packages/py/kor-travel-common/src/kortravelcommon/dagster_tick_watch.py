@@ -19,7 +19,8 @@ daemon의 scheduler·sensor 스레드가 멈추거나 code server가 응답하�
 ``schedules_needing_backfill``은 증분 run feed가 덮지 못하는 긴 창의 schedule을 고른다 — "k주기 동안
 성공 없음" 판정 창(``cycles × cron 최대 간격 + grace``)이 feed 수집 시작보다 앞서는 schedule이다.
 
-cron 간격 계산은 소비자(또는 ``kortravelcommon.cron_period``)가 맡아 ``InstigatorTicks``에 넣는다.
+cron 간격 계산은 소비자(Manager ``cron_period``)가 맡아 ``InstigatorTicks``에 넣는다. 저장소 행을
+옮기는 어댑터는 유한하지 않은 간격(NaN·inf)을 None으로 바꾼다 — 형식 오류 행은 ``ValueError``다.
 경보 문구·심각도·진단 파일·재시작 제안은 소비자 소유다.
 """
 
@@ -32,7 +33,6 @@ from dataclasses import dataclass
 
 #: Dagster sensor의 기본 ``minimum_interval_seconds``.
 SENSOR_DEFAULT_INTERVAL_SECONDS = 30.0
-_TYPES = frozenset({"SCHEDULE", "SENSOR"})
 
 
 def _finite(value: object, name: str, *, positive: bool = False) -> float:
@@ -45,7 +45,11 @@ def _finite(value: object, name: str, *, positive: bool = False) -> float:
 
 @dataclass(frozen=True)
 class InstigatorTicks:
-    """instigator 하나의 tick 관측. 시각은 epoch 초(UTC)."""
+    """instigator 하나의 tick 관측. 시각은 epoch 초(UTC).
+
+    ``type``은 Dagster ``InstigatorType`` 값을 그대로 넣는다(SCHEDULE·SENSOR·AUTO_MATERIALIZE 등).
+    SCHEDULE·SENSOR 밖의 종류는 활성 판정에만 들어가고 기대 간격은 없다.
+    """
 
     location: str
     name: str
@@ -58,22 +62,22 @@ class InstigatorTicks:
     max_gap_seconds: float | None = None
 
     def __post_init__(self) -> None:
-        if self.type not in _TYPES:
-            raise ValueError("type은 SCHEDULE 또는 SENSOR입니다.")
+        if not isinstance(self.type, str) or not self.type:
+            raise ValueError("type은 비어 있지 않은 문자열입니다.")
         if self.last_tick is not None:
             _finite(self.last_tick, "last_tick")
         for value, name in (
             (self.min_gap_seconds, "min_gap_seconds"),
             (self.max_gap_seconds, "max_gap_seconds"),
         ):
-            if value is not None:
-                _finite(value, name, positive=True)
+            if value is not None and _finite(value, name) < 0:
+                raise ValueError(f"{name}는 0 이상이어야 합니다.")
 
     @property
     def expected_interval(self) -> float | None:
         if self.type == "SENSOR":
             return self.min_gap_seconds or SENSOR_DEFAULT_INTERVAL_SECONDS
-        return self.min_gap_seconds
+        return self.min_gap_seconds if self.type == "SCHEDULE" else None
 
 
 def active_instigators(
@@ -147,7 +151,7 @@ def schedules_needing_backfill(
     coverage_start = _finite(coverage_start, "coverage_start")
     wanted = set()
     for item in active_instigators(items, now, lookback_hours):
-        if item.type != "SCHEDULE" or not item.location or item.max_gap_seconds is None:
+        if item.type != "SCHEDULE" or not item.location or not item.max_gap_seconds:
             continue
         window = cycles * item.max_gap_seconds + grace
         if now - window < coverage_start:

@@ -156,3 +156,19 @@ def test_rejects_bad_arguments(kwargs) -> None:
 
     with pytest.raises(ValueError):
         asyncio.run(scenario())
+
+
+def test_watchdog_failure_does_not_fail_the_block() -> None:
+    class _BrokenMarker(ActivityMarker):
+        def snapshot(self) -> int:
+            raise RuntimeError("marker broken")
+
+    async def scenario():
+        async with stall_watchdog(
+            _Log(), stall_after_seconds=0.02, poll_seconds=0.01, io_bytes=lambda: 1,
+            marker=_BrokenMarker(),
+        ):
+            await asyncio.sleep(0.05)
+        return "done"
+
+    assert asyncio.run(scenario()) == "done"
