@@ -30,7 +30,7 @@
 | 앱 | 차이 |
 |---|---|
 | Map | 한도·형식 변경 탐색이 `__cause__`·`__context__`를 모두 따르고 ExceptionGroup 하위까지 본다(원식은 `__cause__ or __context__` 한 경로). 관련 없는 문맥의 한도 소진이 일시 오류를 끝낼 수 있다 — 드묾 |
-| PinVi ETL | 한도 소진(`failure_kind="quota"`·`"rate_limit"`, 상태 없음)도 재시도를 끈다. kasi처럼 `failure_kind="rate_limit", retryable=True`를 상태 없이 붙이는 lib은 QUOTA가 된다(Map 원식과 같음) — 그런 lib을 쓰면 그 호출에는 `classify` 대신 앱 판정을 쓴다 |
+| PinVi ETL | 형식 변경 탐지가 넓어진다 — `result_code="SCHEMA_DRIFT"`는 `retryable`과 무관하게, `retryable` 속성이 없는 `…SchemaDriftError`도 재시도를 끈다(원식은 `retryable is False`일 때만). 한도 소진(`failure_kind="quota"`·`"rate_limit"`, 상태 없음)도 재시도를 끈다. kasi처럼 `failure_kind="rate_limit", retryable=True`를 상태 없이 붙이는 lib은 QUOTA가 된다(Map 원식과 같음) — 그런 lib을 쓰면 그 호출에는 `classify` 대신 앱 판정을 쓴다 |
 | Concierge HTTP | 501·505·507 등 목록 밖 5xx와 `httpx.UnsupportedProtocol`·`LocalProtocolError`는 재시도하지 않는다(원식은 모든 5xx와 전송 예외) |
 | Concierge 재시도 | `Retry-After`가 backoff의 하한이 된다(원식은 무시). `max_retry_after_seconds`보다 긴 값이면 기다리지 않고 끝낸다. 취소는 `RetryCancelled`(`RuntimeError`)다(원식 `concurrent.futures.CancelledError`) |
 | PinVi API | `TransportCircuit`가 `open_seconds <= 0`을 거부하고, 결과 없이 버려진 시험 token을 `open_seconds` 뒤 다시 허락한다 |
