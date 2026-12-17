@@ -93,10 +93,10 @@ export function VWorldKeyProvider({ value, loading = false, children }: {
   loading?: boolean;
   children?: ReactNode;
 }) {
-  const parsed = parseVWorldBrowserKey(value);
+  const { key, status } = parseVWorldBrowserKey(value);
   const state = useMemo<VWorldKeyState>(
-    () => ({ apiKey: parsed.key, configured: parsed.status === "ok", loading }),
-    [parsed.key, parsed.status, loading],
+    () => ({ apiKey: key, configured: status === "ok", loading }),
+    [key, status, loading],
   );
   return <VWorldKeyContext value={state}>{children}</VWorldKeyContext>;
 }
