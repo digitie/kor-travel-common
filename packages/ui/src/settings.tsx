@@ -609,7 +609,7 @@ export function PublicApiKeyPanel({
     if (!canEdit || busy) return;
     const input: PublicApiKeyCreateInput = { label: label.trim().slice(0, labelMaxLength) };
     if (scopes.length) {
-      if (!selectedScope) return;
+      if (!scopes.some(option => option.value === selectedScope)) return;
       input.scope = selectedScope;
     }
     setCreated(null);

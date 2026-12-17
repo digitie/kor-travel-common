@@ -23,3 +23,7 @@ Verdict **BLOCK**. B-P2-07 FIXED as stated, B-P3-02 FIXED(단독 `X`는 남음).
 ## 마무리 확인 2(`b5386b3..4040e2c`, 관찰 `4040e2c705ebb2c23481625c37a94d8264e9d408`)
 
 Verdict **PASS**. 16 passed(단독 실행; 전체 tests는 dagster 미설치로 미실행, ruff 미설치로 lint 미실행). B-P1-04 FIXED — 8개 입력에서 `redact_secrets`와 `redact_value` 결과 일치, 시험 고정. B-P2-07 유지, B-P3-02 FIXED(`X`·`x`·`X-KTG`·`x-ktg` 거부, `XK`·`Xavier`는 정상 AppId). 중복 정규화 제거. P3 nit: `AuthEventRecord` 앞 공백 세 줄(ruff 기본 규칙 밖). 누적: B 영역 P0·P1·P2 미해결 없음.
+
+## main 병합 뒤 재확인(관찰 `eada5b49b4d16e456c5ad2eddec32ce0ae921551`)
+
+Verdict **PASS**. 시험 16/16(단독). secret-scan 예외는 시험 파일·두 규칙으로 한정되어 적절, 원본 evidence 32행 수정은 의미 보존, CHANGELOG·journal·리뷰 색인 충돌 해소 정확. #228의 가림 규칙 변경 뒤에도 `redact_secrets`와 `redact_value` 5개 입력 결과 일치, 명시 키 우선 유지. 버전 1.5.0·1.7.0과 새 extra lock 정합. **B-P3-03** 원본 evidence 수정을 리뷰 기록에 남길 것, **B-P3-04** `""` scope 선택지 제출 불가(A-P3-10과 같음). 누적: B 영역 미해결 없음.

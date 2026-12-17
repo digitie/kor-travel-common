@@ -20,3 +20,7 @@ Enter 이중 저장 없음(preventDefault·busy ref), 저장 버튼 `type=submit
 ## 마무리 확인(`0353cf4..b5386b3`, 관찰 `b5386b3`)
 
 Verdict **PASS**. A-P3-07 FIXED(AC-7·설계 문서에 shadcn.css 전제), A-P3-09 FIXED(§4.9 role로 좁혀 찾기), A-P3-08 FIXED — 성공 effect에서 즉시 포커스, 300ms 뒤 body면 재포커스, 사용자가 옮긴 포커스는 빼앗지 않음, cleanup. 남은 작은 경합: 앱이 목록을 300ms보다 늦게 갱신하면 Radix가 트리거로 돌린 뒤 트리거가 사라져 body에 남는다(결과는 status로 낭독, 비차단). 회귀 없음(effect는 client 전용, hook 순서 동일, 문서는 추가만).
+
+## main 병합 뒤 재확인(관찰 `eada5b4`)
+
+Verdict **PASS**. `settings.tsx` 리팩터는 마크업·`data-slot`·문구·접근성·상태 판정을 보존한다(`listState` 순서 동등, `useId` 위치만 이동). **A-P3-10**: 값이 `""`인 scope 선택지가 제출되지 않게 바뀜(비차단). vitest·react-doctor는 재실행하지 않음(작성자 보고값).
