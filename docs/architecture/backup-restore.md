@@ -72,9 +72,10 @@
 |---|---|
 | `dump_to(database, host_path, *, compression, no_owner)` | `pg_dump --format=custom` 결과를 호스트 경로에 쓴다. stdout을 받아 쓰므로 컨테이너 안 임시 파일이 없다 |
 | `dump_directory_to(database, host_path, *, compression, jobs, no_owner)` | `pg_dump --format=directory --jobs N --file=<container_path>`(§12). 도구가 경로에 직접 쓴다. directory 형식 백업에만 필요하다 |
-| `adopt_output(host_path)`(선택) | 덤프 직후 부른다. 컨테이너 uid가 쓴 파일의 소유자를 실행 uid로 넘기는 어댑터용(엔진은 그 뒤 `ArtifactModes`로 권한을 맞춘다). 없으면 부르지 않는다 |
-| `list_toc(host_path)` | `pg_restore --list` 출력(custom 파일은 stdin, directory는 `container_path`) |
-| `restore_from(host_path, database, *, jobs, application_name)` | `pg_restore --exit-on-error --jobs N`. 도구가 파일을 직접 읽어야 하므로 경로 대응(`container_path`)을 어댑터가 맡는다. 컨테이너로 복사하면 `restore_copy_bytes()`가 그 크기를 돌려주고 공간 점검에 더한다. stdin으로 흘리는 어댑터는 `jobs`를 1로 낮춘다 |
+| `prepare_output(partial)`(선택) | directory 덤프 직전에 부른다. 도구(컨테이너 uid 등)가 partial 디렉터리에 쓸 수 있게 어댑터가 준비한다. 없으면 부르지 않는다(§12.1). 어댑터가 `needs_output_hooks = True`를 선언하면 필수 |
+| `adopt_output(path)`(선택) | 덤프 직후와 실패한 덤프의 partial을 지우기 직전에 부른다. 컨테이너 uid가 쓴 파일의 소유자를 실행 uid로 넘기는 어댑터용(엔진은 그 뒤 `ArtifactModes`로 권한을 맞춘다). 없는 경로에도 안전해야 한다(멱등). 어댑터의 예외는 `OUTPUT_HOOK_FAILED`로 감싼다 |
+| `list_toc(host_path)` | `pg_restore --list` 출력(custom 파일은 stdin, directory는 **디렉터리**를 `container_path`로) |
+| `restore_from(host_path, database, *, jobs, application_name)` | `pg_restore --exit-on-error --jobs N`. 도구가 파일을 직접 읽어야 하므로 경로 대응(`container_path`)을 어댑터가 맡는다. 컨테이너로 복사하면 `restore_copy_bytes()`가 그 크기를 돌려주고 공간 점검에 더한다. stdin으로 흘리는 어댑터는 `jobs`를 1로 낮춘다. v2 directory에서는 `host_path`가 디렉터리이고 `restore_copy_bytes`는 트리의 파일 크기 합이어야 한다(§12.4, 엔진의 `dump_bytes`) |
 | `sql(database, script, *, variables, single_transaction, application_name)` | `psql -X --no-psqlrc -v ON_ERROR_STOP=1 [--single-transaction]` 한 번 호출. 값은 `-v`와 `:'x'`·`:"x"`로만 넣는다. 출력은 `-At` 구분자 행 |
 | `session(database, *, application_name)` | 실행 동안 열어 두는 `psql` 세션(advisory 잠금 보유, §7.2). `query(script)`만 있다 |
 | `free_bytes(kind)` | `backup`·`data`·`wal`(`pg_wal`, 따로 없으면 `data`와 같음)의 남은 bytes, 모르면 None |
@@ -254,7 +255,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 ## 6. 보존 정리(`gc_backups`)
 
-정책 `RetentionPolicy(keep_count=7, keep_days=None, previous_keep=7일, stale_partial_after=6시간, adopt_instances=())`:
+정책 `RetentionPolicy(keep_count=7, keep_days=None, previous_keep=7일, stale_partial_after=6시간, adopt_instances=())`(형식·잠금·실패 격리는 §12.5):
 
 1. 같은 역할·같은 `source.system_identifier`의 artifact만 비교한다. 다른 instance의 artifact는 남기고 `other_instance_kept`로 보고한다. 덤프·복원으로 major를 올려 `system_identifier`가 바뀐 경우 운영자가 `adopt_instances`에 옛 값을 넣어 같은 묶음으로 다룬다.
 2. 최신 `keep_count`개, `keep_days` 이내, `pinned`, 최신 `toc` 검증 통과 artifact는 남긴다.
@@ -325,7 +326,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 | 소비자 | 채택 범위 | 선행·비고 |
 |---|---|---|
 | Manager | `services/_common/`에 두 파일 SHA 고정 사본(`_SHA256` 표와 docstring 갱신). `ktdctl db-backup create/gc/verify/restore-plan/rehearse-restore`를 엔진으로 교체하고 `restore-swap`·`rollback`·`resolve`·`drop-previous`를 추가. `DockerExecPgTools`와 명령형 `RestoreHooks` 구현. `check_serving`을 감시에 연결. UI는 공용 이력 표·복원 대화 | 기존 `.manifest`를 v1로 읽는 1회 변환(옛 파일은 `labels.legacy_manifest`로 보존) |
-| Map | 410 경로 대신 공용 이력 표 + 읽기 전용 계획. 앱 DB·Dagster DB를 역할 둘로(Manager 백업). RustFS·증거 JSONL은 같은 artifact의 부가 파일 | 복원 뒤 `evidence_restore` epoch 증가는 Manager `smoke` hook 명령으로 둔다 |
+| Map | 410 경로 대신 공용 이력 표 + 읽기 전용 계획. 앱 DB·Dagster DB를 역할 둘로(Manager 백업). RustFS·증거 JSONL은 별도 역할·artifact(같은 artifact의 부가 파일은 `extra_files` 후속, §12.8) | 복원 뒤 `evidence_restore` epoch 증가는 Manager `smoke` hook 명령으로 둔다 |
 | Geo | 공용 instance 복원은 Manager로(ADR-036 개정 이행). standalone instance는 `LocalPgTools`로 같은 엔진을 쓸 수 있다. 자체 directory format 경로는 유지 가능 | `ops.artifacts` 카탈로그와 v1 manifest 대응표 |
 | PinVi | manifest v1·`toc` 검증·보존 정리·이력 표. 스키마 교체·forensic latch·trusted entrypoint는 유지 | 스키마 단위 교체의 공용화는 후속 task |
 
@@ -374,18 +375,22 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 1.8.0·1.8.1에서 저장 형식과 복원 절차가 바뀌는 변경이라 소유자가 보류했던 것을 별도 판으로 낸다. 목표는 ① `pg_dump --jobs`로 큰 DB의 백업·복원 시간을 줄이고 ② 파일마다 checksum을 manifest에 남겨 원격(off-box) 검증과 부분 손상 판별을 쉽게 하며 ③ 이미 쌓인 v1 백업을 그대로 복원할 수 있게 하는 것이다.
 
+**롤아웃(소유자 결정 2026-12-18)**: 1.9.0은 **읽기 우선**이다. 모든 엔진 사본이 v1·v2를 읽고 검증·복원·보존 정리하지만, **쓰기 기본값은 1.8.x와 같은 v1·custom 한 파일**이다. v2·directory는 호출자가 인자로 켠 때만 쓴다(`dump_format="directory"` 또는 `manifest_version=2`). 읽는 쪽 사본이 모두 1.9.x가 된 것을 확인한 뒤 후속 minor가 기본값을 바꾼다(§12.6). 그래서 1.9.0을 올려도 어떤 소비자의 목록·보존 정리·신선도 경보도 달라지지 않는다.
+
 ### 12.1 배치
 
     <root>/<role>/<backup_id>/
       db.dir/            pg_dump --format=directory --jobs N (toc.dat, NNNN.dat.zst, blob_*…)
       manifest.json      schema_version 2
-      SHA256SUMS         db.dir/…·manifest.json·앱 부가 파일 (sha256sum -c 호환, 상대 경로)
+      SHA256SUMS         db.dir/…·manifest.json (sha256sum -c 호환, 상대 경로)
 
-- 기본은 directory(`dump_format="directory"`, `jobs=4`)다. `dump_format="custom"`이면 v2 manifest에 `db.dump` 한 파일을 담는다(병렬 없음).
-- 경로는 artifact 기준 상대 경로이고 **최상위 파일 또는 한 단계 하위 디렉터리의 파일**만 있다(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(/…)?$`). 점으로 시작하는 이름·`..`·symlink·특수 파일·두 단계 하위는 배치 위반(`CHECKSUM_MISMATCH`)이다. pg_dump directory 출력은 평평하므로 이 규칙에 맞는다.
-- **원자적 쓰기**는 v1과 같다: `.<backup_id>.partial/`에 쓰고, 덤프 파일마다 fsync, `db.dir`·partial 디렉터리 fsync, manifest·SHA256SUMS 쓰기, 디렉터리 rename 한 번으로 공개, 부모 fsync. pg_dump는 `--no-sync`로 돌리고 fsync는 엔진이 한다(어느 도구가 썼든 같은 보장). 공개 직전 같은 이름이 있으면 덮지 않고 실패한다. 실패하면 partial을 지운다.
-- 덤프 직후 엔진은 `adopt_output`(있으면)을 부르고 `ArtifactModes`로 권한을 맞춘다(pg_dump가 만든 0700·umask 권한을 그대로 두지 않는다). 실행 uid가 소유자가 아니면 `ARTIFACT_MODE`다 — `docker exec`로 컨테이너 uid가 쓰는 어댑터는 `adopt_output`에서 소유자를 넘기거나 custom 형식을 쓴다.
-- zstd 없는 도구는 v1과 같이 `gzip:6`으로 다시 시도한다(directory면 디렉터리째 지우고 다시).
+- 기본은 custom 한 파일(`dump_format="custom"`, 기본 manifest v1)이다. directory(`dump_format="directory"`, `jobs=4`)는 v2 manifest가 필요하므로 `manifest_version`을 따로 주지 않아도 v2로 쓰고, `manifest_version=1`과 함께 주면 `FORMAT_UNSUPPORTED`다. `dump_format="custom", manifest_version=2`는 v2 manifest에 `db.dump` 한 파일을 담는다(병렬 없음).
+- 경로는 artifact 기준 상대 경로이고 **최상위 파일 또는 한 단계 하위 디렉터리의 파일**만 있다(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(/…)?\Z`, 끝의 줄바꿈도 받지 않는다). 점으로 시작하는 이름·`..`·symlink·특수 파일·두 단계 하위는 배치 위반(`CHECKSUM_MISMATCH`)이다. pg_dump directory 출력은 평평하므로 이 규칙에 맞는다. 파일 수는 `MAX_DUMP_FILES`(50,000)를 넘을 수 없다(`TOO_MANY_FILES`, §12.8).
+- **원자적 쓰기**는 v1과 같다: `.<backup_id>.partial/`에 쓰고, 덤프 파일마다 fsync, `db.dir` fsync, manifest·SHA256SUMS를 쓰며(각각 fsync), **그 뒤** partial 디렉터리를 fsync하고, 역할 잠금 세션이 살아 있는지 다시 확인한 뒤 디렉터리 rename 한 번으로 공개하고, 부모를 fsync한다. pg_dump는 `--no-sync`로 돌리고 fsync는 엔진이 한다(어느 도구가 썼든 같은 보장). 공개 직전 같은 이름이 있으면 덮지 않고 실패한다. 실패하면 partial을 지운다.
+- **출력 소유자 계약**(`prepare_output`·`adopt_output`): directory 덤프는 도구가 `db.dir`을 직접 만든다. `docker exec`처럼 컨테이너 uid가 쓰는 어댑터는 ① 덤프 전에 도구가 partial에 쓸 수 있게 하고(`prepare_output(partial)`) ② 덤프 뒤에 파일을 실행 uid로 돌려받아야(`adopt_output(path)`) 엔진이 권한을 맞추고 manifest를 쓰고 실패 시 지울 수 있다. 엔진은 `prepare_output(partial)`을 덤프 직전에, `adopt_output(db.dir)`을 덤프 직후와 **실패 경로의 partial 삭제 직전**에 부른다(실패 시 컨테이너 uid 소유 파일을 실행 uid가 지울 수 없어 partial이 남는 일을 막는다). 어댑터가 `needs_output_hooks = True`를 선언하면 두 메서드가 없을 때 `OUTPUT_HOOK_MISSING`으로 시작 전에 멈추고, 선언이 없어도 `adopt_outputs`처럼 이름이 비슷한 메서드만 있고 정확한 이름이 없으면 같은 오류다(오타로 조용히 건너뛰지 않는다). 어댑터가 던진 예외는 `BackupError("OUTPUT_HOOK_FAILED")`로 감싼다. 실행 uid가 소유자가 아니면 `ARTIFACT_MODE`다.
+- **누가 `db.dir`을 만드나**: pg_dump(컨테이너 uid)다. 엔진은 partial 디렉터리만 만든다. 그래서 Manager는 `prepare_output`·`adopt_output`을 제공하기 전까지 **`dump_format="custom"`만 쓴다**(소유자 결정과 §12.6). 사본 고정 소비자가 directory를 켜려면 `LocalPgTools` 하위 클래스에 이 두 메서드와 `container_path`를 구현한다.
+- `dump_directory_to`가 없는 어댑터에 directory를 요청하면 `AttributeError`가 아니라 `BackupError("FORMAT_UNSUPPORTED")`다(시작 전 확인).
+- zstd 없는 도구는 v1과 같이 `gzip:6`으로 다시 시도한다(directory면 `adopt_output` 뒤 디렉터리째 지우고 다시).
 
 ### 12.2 manifest v2
 
@@ -393,12 +398,13 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
       "kind": "kor-travel-db-backup",
       "schema_version": 2,
       "engine_version": "2",
+      "requires": [],
       "backup_id": "…", "role": "…", "created_at": "…", "duration_ms": 0,
       "database": { …v1과 같음… }, "source": { …v1과 같음… }, "schema_revision": null,
       "dump": {
         "format": "directory", "path": "db.dir", "compression": "zstd:3", "jobs": 4,
         "size_bytes": 23456789, "file_count": 12, "sha256": "<내용 digest>",
-        "toc_sha256": "…", "toc_entries": 1234, "owners": ["…"],
+        "toc_sha256": "…", "toc_entries": 1234, "table_count": 87, "owners": ["…"],
         "pg_dump_major": 18, "pg_restore_major": 18, "no_owner": false
       },
       "files": [
@@ -410,46 +416,101 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 | 결정 | 내용 | 이유 |
 |---|---|---|
-| 판 표시 | `schema_version`(형식 판, 정수)과 `engine_version`(작성 엔진 판, 문자열)을 따로 둔다 | 형식이 그대로인 엔진 수정이 판을 올리지 않게. 읽기는 `schema_version`만 본다 |
+| 판 표시 | `schema_version`(형식 판, 정수)과 `engine_version`(작성 엔진 판, 문자열)을 따로 둔다. 상수 이름은 `SCHEMA_VERSION`(형식)·`BACKUP_ENGINE_VERSION`(작성 엔진)이고, 복원 계획 token의 판은 `PLAN_TOKEN_VERSION`(§12.4)이라 서로 다르다 | 형식이 그대로인 엔진 수정이 판을 올리지 않게. 읽기는 `schema_version`·`requires`만 본다 |
 | 판 판정 | 1·2만 읽는다. 그 밖(3 이상, 0, bool, 문자열)은 `MANIFEST_UNSUPPORTED` → 목록 `unreadable`, 보존 정리가 지우지 않음 | 새 엔진이 쓴 artifact를 옛 사본(Manager 고정 사본)이 대량 삭제하지 않는다 |
+| 기능 요구 `requires` | 문자열 목록(`^[a-z][a-z0-9_.-]{0,63}\Z`). 읽는 엔진이 모르는 이름이 하나라도 있으면 `MANIFEST_UNSUPPORTED`(`unreadable`, 지우지 않음). 지금 쓰는 값은 `[]`다. 없으면 `[]`로 읽는다 | 판을 올리지 않고 선택 기능(예: 암호화 덤프·sidecar)을 더할 때, 모르는 사본이 그 artifact를 평범한 것으로 읽고 복원·삭제하지 않게 한다 |
 | 판 안의 모르는 키 | 무시(v1과 같음) | 사본 고정 소비자와 새 엔진 사이 차이 흡수 |
-| `dump.path` | `format`에 묶인 고정값(`directory`→`db.dir`, `custom`→`db.dump`) | 경로 주입 차단, v1 `filename`과 같은 역할 |
+| `dump.path` | `format`에 묶인 고정값(`directory`→`db.dir`, `custom`→`db.dump`). **v1의 `dump.filename`은 v2에 없다** — 이름을 바꿨으므로 `filename`을 읽는 소비자는 `path`(또는 `dump_relpath`)를 쓴다 | 경로 주입 차단, v1 `filename`과 같은 역할 |
 | 파일별 checksum | `files[]`에 덤프 파일마다 경로·크기·sha256. 경로순 정렬, 중복 금지, directory는 `db.dir/toc.dat` 필수 | manifest만 들고 가도(원격·객체 저장소) 파일 단위로 검증·부분 손상 판별 |
-| `dump.sha256` | **내용 digest**: custom은 그 파일 sha256(v1과 같은 뜻), directory는 `files`를 경로 byte 순으로 `<sha256>  <경로>\n` 이어 붙인 sha256 | 복원 계획 token(`plan_digest`)이 판·형식과 무관하게 sha256 하나를 쓴다. `grep ' db.dir/' SHA256SUMS \| sha256sum`으로 다시 만들 수 있다 |
-| 자기 일관성 | 읽을 때 `file_count = len(files)`, `size_bytes = Σ files`, `sha256 = 내용 digest`를 검사(어긋나면 `MANIFEST_INVALID`). 쓸 때도 같은 검사를 한 번 돌린다 | 요약과 목록이 다른 manifest가 검증을 우회하지 못하게 |
+| `dump.sha256` | **내용 digest**: custom은 그 파일 sha256(v1과 같은 뜻), directory는 `files`를 경로 byte 순으로 `<sha256>  <경로>\n` 이어 붙인 sha256. 이력 JSON은 이 뜻을 `sha256_kind`(`file`·`content_digest`)로 알린다 | 복원 계획 token(`plan_digest`)이 판·형식과 무관하게 sha256 하나를 쓴다. `grep ' db.dir/' SHA256SUMS \| sha256sum`으로 다시 만들 수 있다 |
+| `dump.table_count` | 백업 때 TOC에서 파싱한 `TABLE` 항목 수(§12.4 복원 확인의 기준). v1 artifact에는 없다 | TOC 파서가 아무것도 못 읽을 때 복원 확인이 조용히 통과하지 않게 한다 |
+| 자기 일관성 | 읽을 때 `file_count = len(files)`, `size_bytes = Σ files`, `sha256 = 내용 digest`를 검사(어긋나면 `MANIFEST_INVALID`). 쓸 때도 같은 검사를 한 번 돌린다. v1·v2 모두 `source`(`instance` 문자열, `system_identifier` 문자열 또는 null)·`owners`(문자열 목록)·`no_owner`(bool)의 형을 검사한다 | 요약과 목록이 다른 manifest가 검증을 우회하지 못하게, 잘못된 형의 값이 보존 정리·복원 계획에서 예외를 내지 않게 |
 | `SHA256SUMS`와의 관계 | SHA256SUMS는 artifact 전체(덤프·manifest·앱 부가 파일), `files`는 덤프만. 검증은 둘을 대조한다 | `sha256sum -c` 호환을 유지하면서 manifest가 덤프의 정본 목록이 된다 |
+
+**manifest는 인증되지 않는다.** `manifest.json`과 `SHA256SUMS`는 같은 디렉터리에 있어 서로의 일관성만 증명한다. 쓰기 권한이 있으면 둘을 함께 바꿀 수 있다(신뢰는 §4.1 `TrustPolicy`가 맡는다). 그래서 `create_backup`이 돌려주는 `Manifest`에는 파일 bytes의 sha256인 `manifest_sha256`과 `sums_sha256`이 붙는다(JSON에는 들어가지 않는다). 호출자는 이 둘을 감사 로그나 off-box 기록에 남겨 나중에 같은 artifact인지 대조한다. 복원 계획 token은 `manifest_sha256`을 묶는다(§12.4).
 
 ### 12.3 검증(v1·v2 같은 규칙)
 
 1. 디스크의 일반 파일 집합(한 단계 하위 포함, SHA256SUMS 제외) = SHA256SUMS 목록, 각 sha256 일치.
-2. manifest 덤프 파일 목록(v1은 `db.dump` 하나로 만든다)이 SHA256SUMS 값·디스크 크기와 같고, **덤프 경로 아래에 목록 밖 파일이 없다**(SHA256SUMS에 함께 올려 심은 파일도 막는다). 덤프 밖 앱 부가 파일은 SHA256SUMS에 있으면 받는다.
+2. manifest 덤프 파일 목록(v1은 `db.dump` 하나로 만든다)이 SHA256SUMS 값·디스크 크기와 같고, **덤프 경로 아래에 목록 밖 파일이 없다**(SHA256SUMS에 함께 올려 심은 파일도 막는다). 덤프 밖 파일은 SHA256SUMS에 있으면 받는다.
 3. `toc`는 덤프(파일 또는 디렉터리)를 다시 나열해 `toc_sha256`과 대조(도구 major가 다르면 v1과 같이 `TOC_TOOL_CHANGED`).
 4. 신뢰 검사(§4.1)는 `db.dir` 안 파일까지 lstat로 본다(파일 하나의 group 쓰기·symlink도 `UNTRUSTED_ARTIFACT`).
+5. 한 artifact의 어떤 읽기 실패(권한, UTF-8이 아닌 파일 이름, 모양이 틀린 manifest 값)도 호출 전체를 중단하지 않고 그 artifact를 `unreadable`(목록) 또는 blocking finding(검증)으로 만든다. 예외 대신 `BackupError` 코드(`ARTIFACT_UNREADABLE`·`MANIFEST_INVALID`·`TOO_MANY_FILES`)다.
+
+**부가 파일**: 엔진은 공개 뒤 artifact를 바꾸지 않는다. 검증은 SHA256SUMS에 이미 올라 있는 덤프 밖 파일을 받지만, 그런 파일을 `create_backup`에 넘기는 인자는 아직 없다(`extra_files`, §12.8). 앱은 공개된 artifact 디렉터리에 파일을 더하지 않는다 — 더하면 SHA256SUMS와 어긋나 `CHECKSUM_MISMATCH`다.
 
 ### 12.4 복원과 복원 확인
 
 - 계획·교체·drill은 manifest에서 덤프 경로를 얻는다(`dump_path(root, manifest)`). v1 artifact는 `db.dump`를 그대로 `pg_restore --jobs N`에 준다 — **옛 백업의 복원 절차는 바뀌지 않는다**. directory도 같은 `restore_from`이다(`pg_restore`가 형식을 알아본다).
-- 계획 JSON에 `manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`를 더했다(UI `RestorePlanView`가 "덤프" 줄로 보인다). 이력 행(`BackupRecord.to_json()`)에는 `schema_version`·`dump_format`·`file_count`가 붙고, UI 표준 열 `format`(`directory · 파일 N개`, 옛 판은 `· v1`)이 이를 보인다. 모두 선택 필드라 옛 엔진 JSON도 그대로 그린다. `ENGINE_VERSION`을 `2`로 올렸으므로 옛 엔진이 낸 `plan_digest`로는 실행할 수 없다(다시 계획한다).
-- **복원 확인**(새 단계 검사): `validating`과 drill에서 덤프 TOC의 `TABLE` 항목이 복원본에 모두 있는지 본다. 빠지면 `RESTORE_INCOMPLETE`(blocking) — 교체는 staging만 지우고 서비스 DB는 그대로다. 이름에 공백이 있어 TOC 필드 경계를 알 수 없는 테이블은 건너뛴다(느슨해질 뿐 틀리지 않는다). 값은 JSON 변수 하나로 넘기고 200개씩 나눈다.
+- **디렉터리 계약**: `list_toc`·`restore_from`·`restore_copy_bytes`는 v2 directory에서 파일이 아니라 **디렉터리**(`db.dir`)를 받는다. `list_toc`는 `pg_restore --list <dir>`(stdin이 아니다), `restore_from`은 도구가 읽을 수 있는 경로로 바꿔(`container_path`) 그 디렉터리 전체를, `restore_copy_bytes`는 컨테이너로 복사해야 한다면 **트리의 파일 크기 합**(inode 크기가 아니다)을 돌려준다. 엔진은 어댑터 구현을 돕는 `dump_bytes(path)`(파일이면 크기, 디렉터리면 일반 파일 크기 합)를 낸다. 시험은 이 계약을 지키는 어댑터로 계획·교체·drill을 돌린다.
+- 계획 JSON에 `manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`를 더했다(UI `RestorePlanView`가 "덤프" 줄로 보인다). 이력 행(`BackupRecord.to_json()`)에는 `schema_version`·`dump_format`·`file_count`·`sha256_kind`가 붙고, UI 표준 열 `dump_format`(`directory · 파일 N개`, 옛 판은 `· v1`)이 보인다. 모두 선택 필드라 옛 엔진 JSON도 그대로 그린다. 이력의 `sha256`은 판·형식에 따라 뜻이 다르다(custom은 파일 sha256, directory는 내용 digest) — 외부 도구로 파일과 대조하려면 `sha256_kind`를 본다.
+- **계획 token**(`plan_digest`)은 `[dump.sha256, 현재 DB oid, staging, previous, backup_id, PLAN_TOKEN_VERSION, manifest.json sha256, 정렬한 non-blocking finding 코드, target.jobs]`의 sha256이다. manifest 파일이 계획 뒤 바뀌거나, 계획 뒤 경고가 생기거나 없어지거나, 복원 병렬 수가 다르면 `PLAN_CHANGED`로 다시 확인한다. `run_restore_swap`은 token을 검증한 **그 계획의 manifest 객체**로 실행한다(다시 읽지 않는다 — 검증과 실행 사이 바꿔치기 차단). 옛 엔진이 낸 token으로는 실행할 수 없다(다시 계획한다).
+- **복원 확인**(새 단계 검사): `validating`과 drill에서 덤프 TOC의 `TABLE` 항목이 복원본에 모두 있는지 본다. 빠지면 `RESTORE_INCOMPLETE`(blocking) — 교체는 staging만 지우고 서비스 DB는 그대로다. 이름에 공백이 있어 TOC 필드 경계를 알 수 없는 테이블은 건너뛴다(느슨해질 뿐 틀리지 않는다). 값은 JSON 변수 하나로 넘기고 200개씩 나눈다. **fail-open을 막는 규칙**: v2 artifact는 파싱한 테이블 수가 `dump.table_count`와 같아야 하고 다르면 `RESTORE_INCOMPLETE`다(TOC 파서가 일부·전부를 읽지 못해 확인이 비어 버리는 경우). `table_count`가 없는 v1은 같은 비교를 할 수 없어 계획에 `RESTORE_CHECK_LIMITED`(경고)를 내고, TOC 항목은 있는데 파싱한 테이블이 0개이면 drill에 `RESTORE_CHECK_SKIPPED`(경고)를 남긴다.
 
 ### 12.5 보존 정리
 
 - v1·v2(custom·directory)를 같은 역할·같은 instance 묶음으로 함께 센다(`keep_count`가 형식을 가리지 않는다). 크기(`freed_bytes`)는 `db.dir` 안 파일까지 센다.
 - 지울 artifact는 먼저 `.<backup_id>.deleting`으로 rename해 목록에서 한 번에 뺀 뒤 지운다. 파일이 많은 directory 덤프를 지우다 멈춰도 반쯤 지운 artifact가 `unreadable`로 남아 영영 정리되지 않는 일이 없다. 남은 `.deleting`은 역할 잠금 안에서만 생기므로 다음 정리가 나이와 무관하게 지운다(`stale_partials`에 함께 보고).
+- **한 artifact의 실패가 정리를 멈추지 않는다**: rename·삭제가 실패한 artifact·흔적은 `delete_failed`로 보고하고 나머지를 계속 처리한다. `rmtree`가 조용히 실패해 디렉터리가 남았는데 지운 것으로 세지 않는다(`freed_bytes`는 실제로 사라진 것만).
+- **잠금**: 지우는 정리(`dry_run=False`)는 `PgTools`를 받아 flock에 더해 advisory 역할 잠금도 쥔다(`create_backup`과 같은 키). 다른 호스트·mount의 백업과 겹치지 않는다. `tools`가 없으면 지우지 않는다(`TOOL_MISSING`). 점검만(`dry_run=True`)은 `tools` 없이도 된다.
+- **오래된 `.partial`**: 최신 mtime을 트리 전체에서 재귀로 구한다(실행 중인 pg_dump가 파일을 쓰면 디렉터리 mtime은 변하지 않는다). 기준은 `max(stale_partial_after, 도구 timeout + 1시간)`이라 도구 제한 시간 안에 끝나지 못한 고아 덤프가 쓰는 중인 partial을 지우지 않는다(`tools.timeout`이 숫자일 때).
 
 ### 12.6 호환과 전환
 
 | 경우 | 동작 |
 |---|---|
-| 새 엔진이 v1 artifact를 읽음 | 그대로 목록·검증·복원·drill·보존 정리. `BackupRecord.to_json()`에 `schema_version: 1`, `dump_format: "custom"` |
-| 옛 엔진(1.8.x 사본)이 v2 artifact를 읽음 | `MANIFEST_UNSUPPORTED` → `unreadable`. 복원·검증 불가지만 **보존 정리가 지우지 않는다**. 옛 엔진의 `keep_count`는 v2를 세지 않으므로 v1이 남는 쪽으로만 어긋난다 |
-| 판 섞인 운영 | 쓰는 쪽(Manager)이 먼저 올리면 읽는 쪽 사본이 v2를 못 읽는다. 읽는 쪽이 모두 1.9.0이 될 때까지 `create_backup(manifest_version=1, dump_format="custom")`으로 v1을 쓸 수 있다(호환 출력, `jobs` 무시) |
-| 계획 token | `ENGINE_VERSION` 1→2. 배포 중 열린 복원 대화는 `PLAN_CHANGED`로 다시 계획한다 |
+| 새 엔진이 v1 artifact를 읽음 | 그대로 목록·검증·복원·drill·보존 정리. `BackupRecord.to_json()`에 `schema_version: 1`, `dump_format: "custom"`, `sha256_kind: "file"` |
+| 1.9.0 기본 출력 | **v1·custom, 1.8.x와 같다.** 옛 사본이 읽고 지우는 것이 모두 그대로다. v2·directory는 호출자가 켠 artifact에만 있다 |
+| 옛 엔진(1.8.x 사본)이 v2 artifact를 읽음 | `MANIFEST_UNSUPPORTED` → `unreadable`. 복원·검증 불가지만 **보존 정리가 지우지 않는다**. 옛 엔진의 `keep_count`는 v2를 세지 않으므로 v1이 남는 쪽으로만 어긋난다. **신선도 경보**: 옛 UI·옛 엔진 목록은 `unreadable`을 최신 백업으로 치지 않으므로, 역할이 v2만 쓰는 순간 옛 읽는 쪽 화면은 "백업 없음"·오래됨 경보를 낸다 |
+| 옛 gc가 v2 역할을 정리 | v2는 세지도 지우지도 않는다. **옛 사본이 그 역할의 유일한 gc 실행자이면 v2 artifact가 쌓여 디스크가 찬다** — v2를 켜기 전에 그 역할의 gc 실행자가 모두 1.9.x인지 확인한다 |
+| 판 섞인 운영 | 쓰는 쪽(Manager)이 v2를 켜기 전에 읽는 쪽·gc 실행자 사본이 모두 1.9.x여야 한다. 그때까지는 기본값 그대로(v1·custom)로 둔다 |
+| 기본값 전환 | 후속 minor(1.10.0 후보)가 모든 소비자 채택을 확인한 뒤 `dump_format`·`manifest_version` 기본을 `directory`·2로 바꾼다. 그 변경은 CHANGELOG Breaking·Manager 채택 PR로 따로 낸다 |
+| 계획 token | `ENGINE_VERSION` → `PLAN_TOKEN_VERSION`(값 `"2"`)과 구성 변경. 1.8.x 엔진이 낸 token으로는 실행할 수 없다. 배포 중 열린 복원 대화는 `PLAN_CHANGED`로 다시 계획한다 |
 
 v1 artifact를 v2로 바꾸는 변환은 두지 않는다(덤프 bytes를 다시 쓰지 않으므로 이득이 없고, manifest를 다시 쓰면 SHA256SUMS·off-box 사본과 어긋난다). v1은 보존 정리로 자연히 빠진다.
 
+**사본 묶음**: `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있다. 소비자가 사본을 고정할 때(`templates/vendored/*.json`) 두 파일은 **같은 manifest·같은 디렉터리·같은 common commit**의 한 묶음이어야 하고, `tools/check_vendored_copies.py`가 한쪽만 있거나 디렉터리가 다르면 실패한다.
+
 ### 12.7 남은 결정(소유자)
 
-- 기본 `jobs=4`: 공용 instance에서 `pg_dump --jobs 4`는 연결 5개와 동시 읽기 부하를 쓴다. 역할별로 낮출지.
-- Manager `docker exec` 실행에서 directory 출력의 소유자(컨테이너 postgres uid): `adopt_output`에서 `chown`할지, Manager는 당분간 custom(v2)으로 쓸지.
+- 기본 `jobs=4`(directory를 켠 때): `pg_dump --jobs 4`는 서버 연결을 **최소 6개** 쓴다 — 역할 잠금 세션 1 + pg_dump 리더 1 + worker 4 + 확인용 질의(`read_database_info`·advisory 확인). 역할별로 낮출지.
 - off-box 동기화(`offbox_backup_sync`)가 하위 디렉터리를 옮기는지 — Manager 채택 PR에서 확인.
+- (해소) Manager `docker exec` 실행에서 directory 출력의 소유자: Manager는 `prepare_output`·`adopt_output`을 구현하기 전까지 `dump_format="custom"`을 쓴다(§12.1).
+
+### 12.8 알려진 한계·후속
+
+| 항목 | 한계 | 이유와 후속 |
+|---|---|---|
+| 고아 pg_dump(R1-2) | `docker exec`가 시간 초과로 끝나도 컨테이너 안 `pg_dump` 프로세스가 남아 partial에 계속 쓸 수 있다. 엔진은 partial을 지우지만 그 프로세스가 `--jobs` 연결을 쥔 채 남을 수 있다 | 덤프마다 고유 `application_name`(`ktdb:<backup_id8>`)을 주고 `pg_terminate_backend`로 정리하려면 `PgTools.dump_to`·`dump_directory_to` 시그니처가 바뀐다. 어댑터 계약 변경이라 이번에 하지 않는다. 지금은 §12.5의 partial 보호 기준(도구 timeout + 1시간)과 운영자 점검에 맡긴다 |
+| 파일 수 상한(R1-6) | `MAX_DUMP_FILES`(50,000)를 넘는 덤프는 쓰지도 읽지도 않는다(`TOO_MANY_FILES`). 큰 객체(LO)가 많은 DB의 directory 출력은 객체마다 파일이라 이를 넘길 수 있다 | 큰 객체가 많으면 custom을 쓴다. 큰 객체 수를 미리 세는 점검과 파일 목록을 manifest 밖 sidecar로 빼는 형식은 후속 |
+| `RENAME_NOREPLACE`(R1-13) | 공개는 `exists()` 확인 뒤 `rename`이다. 확인과 rename 사이 같은 이름을 만드는 경쟁은 역할 잠금(flock + advisory)이 막는다. 잠금 밖에서 `<root>`에 쓰는 도구에는 안전하지 않다 | `renameat2(RENAME_NOREPLACE)`는 표준 라이브러리 밖이라 쓰지 않는다. 역할 잠금 안에서만 안전하다고 명시 |
+| `--jobs` 잠금 충돌(R1-13) | `pg_dump --jobs`는 worker가 `ACCESS SHARE` 잠금을 따로 얻으므로 동시 DDL(`ACCESS EXCLUSIVE`)이 있으면 dump가 실패할 수 있다(R2-9) | jobs=1 또는 custom으로 재시도하는 자동 폴백과 DDL 정지 안내는 후속. 지금은 `DUMP_FAILED`로 끝나며 호출자가 `jobs=1`로 다시 부른다 |
+| `verify_backup`은 역할 잠금이 없다(R1-13) | 검증 도중 gc가 artifact를 지우면 `CHECKSUM_MISMATCH` 또는 파일 없음으로 보인다 | 읽기 전용 검사는 잠금을 쓰지 않는다. 결과를 신뢰하기 전에 같은 backup_id가 살아 있는지 다시 확인한다 |
+| 부가 파일 인자 | `create_backup`에 `extra_files`가 없어 앱이 같은 artifact에 증거 JSONL 등을 함께 묶을 수 없다 | 후속. 지금은 별도 역할·별도 artifact로 둔다(§9 Map) |
+| 활성 DB의 동시 DDL(R2-9) | 위 `--jobs` 항목과 같다 | 후속 |
+
+### 12.9 리뷰 기록
+
+초안(draft PR #266)을 서로 독립인 두 설계 리뷰 라운드(R1: 안전·운영·호환, R2: 계약·UI·시험)가 검토해 모두 "설계 변경 후 머지"로 결론 냈다. 핵심 형식(자기 일관성 검사, 경로순 content digest, lstat·`S_ISREG` 경로 검사, 모르는 판은 `unreadable`이고 지우지 않음, rename 한 번 공개, fsync 순서, UI 모델과 엔진 JSON의 일치)은 유지됐다. 소유자 결정(2026-12-18)으로 쓰기 기본값은 v1·custom으로 되돌리고 v2·directory는 opt-in으로 낸다(PR 제목: 읽기 지원 우선, 쓰기는 opt-in). 처분은 다음과 같다.
+
+| finding | 처분 |
+|---|---|
+| R1-1·R2-2·R2-4 `adopt_output` 계약 | 반영: `prepare_output`·`adopt_output` 선택 hook 둘, 실패 경로의 adopt, 예외 감싸기, `needs_output_hooks`·오타 감지, `FORMAT_UNSUPPORTED` 선확인, 디렉터리 계약과 `dump_bytes`, Manager는 custom(§12.1·§12.4) |
+| R1-2 고아 pg_dump | 보류(§12.8) |
+| R1-3 gc 견고성·advisory·partial 기준 | 반영: 아티팩트별 실패 격리와 `delete_failed`, rmtree 검증, advisory 역할 잠금, 재귀 mtime·timeout 기준(§12.5). create_backup의 공개 전 잠금 세션 재확인(§12.1) |
+| R1-4 `requires` | 반영(§12.2) |
+| R1-5 계획 token | 반영: manifest.json sha256·경고 코드·`target.jobs` 결속, 계획 manifest 재사용(§12.4) |
+| R1-6 파일 수 | 부분 반영: `MAX_DUMP_FILES` 상한과 `TOO_MANY_FILES`. 큰 객체 점검·sidecar 보류(§12.8) |
+| R1-7·R2-8 복원 확인 fail-open | 반영: `dump.table_count`, 개수 불일치는 blocking, v1은 경고(§12.4). PG 시험은 CI 전용 |
+| R1-8 정규식 `$` | 반영: `\Z`와 시험 |
+| R1-9 예외 범위·`source` 형 | 반영(§12.2·§12.3) |
+| R1-10 v1 호환 | 반영: owners·no_owner·source 형 검사를 v1에도. v1 `filename`은 1.8.1과 같이 `db.dump`만 받는다(더 엄격한 규칙을 그대로 두며 완화하지 않음). 1.8.1 엔진 원본으로 골든 시험 |
+| R1-11·R2-7 `sha256` 의미 | 반영: `sha256_kind`(§12.4) |
+| R1-12 감사 digest | 반영: `manifest_sha256`·`sums_sha256`, 인증하지 않음(§12.2) |
+| R1-13 `RENAME_NOREPLACE`·jobs 재시도·verify 잠금 | 문서화(§12.8) |
+| R2-5 UI 예약 필드·열 id | 반영: 열 id를 `dump_format`으로 바꿔(소비자 없음) 충돌 가능성을 줄이고, `schema_version`·`dump_format`·`file_count`가 예약 필드임을 Breaking에 적음. `T extends BackupHistoryRow` 타입 호환 시험 |
+| R2-6 사본 묶음 | 반영: 두 파일을 한 묶음으로 검사(§12.6) |
+| R2-9 동시 DDL | 문서화(§12.8) |
+| R2-10 시험 | 반영: 1.8.1 골든·hook·`LocalPgTools` 하위 클래스·`ARTIFACT_MODE`·정렬 시험 |
+| R2-11 `dump.filename`·상수 이름 | 반영: CHANGELOG에 `filename`→`path`, `ENGINE_VERSION`→`PLAN_TOKEN_VERSION` |
+| 문서 오류(§12.1 fsync 순서, §12.6 경보·gc, §12.7 연결 수, §12.3 부가 파일) | 반영 |
