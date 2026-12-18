@@ -1,3 +1,7 @@
+## 2026-12-18 — UI·토큰·토스트 1.7.0 · Python 1.9.0 버전 올림
+
+#265·#267·#266·#270·#268·#269를 담아 패키지 버전을 올리고 CHANGELOG Unreleased 블록들을 1.7.0·1.9.0 한 절로 옮긴다. 백업 엔진 저장 형식이 v2·directory 한 가지로 바뀌어 patch가 아니라 minor다. tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 올린다. 다음 한 작업은 이 PR 병합 커밋의 main 제작본으로 카탈로그·Python 핀을 고정하는 PR, 그다음 네 태그와 Release 발행이다.
+
 ## 2026-12-18 — T-225 역할 형식 오류 보고기 공용화(PR #268, UI 1.7.0 · Python 1.9.0 후보)
 
 설계 리뷰 2회를 반영해 [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) 설계를 확정하고 구현한다(브라우저 보고기·Next 처리기·Python 라우터·카운터 도우미). 다음 한 작업은 구현 리뷰 2인과 PR 병합, 그다음 릴리스(버전 올림은 별도 단계)와 geo·PinVi 교체 PR이다. [채택](architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보)
