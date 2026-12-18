@@ -24,6 +24,16 @@ ROLE_LABELS: Mapping[str, str] = {VIEWER: "조회자", OPERATOR: "운영자", AD
 #: 역할 환경 변수 접미사. 예: `KOR_TRAVEL_WEATHER_` + `ADMIN_SESSION_ROLES`.
 ROLES_ENV_SUFFIX = "ADMIN_SESSION_ROLES"
 
+#: 역할 응답 형식 오류 종류의 닫힌 어휘(`@kor-travel/ui/admin-roles-issues`의 `ADMIN_ROLES_ISSUES`와 같다).
+#: 양쪽 시험이 서로의 원문을 읽어 일치를 고정한다. 목록을 늘릴 때는 수신(서버) 쪽을 먼저 배포한다.
+ADMIN_ROLES_ISSUES: tuple[str, ...] = (
+    "missing",
+    "not-array",
+    "invalid-entry",
+    "unknown-role",
+    "too-many",
+)
+
 _ROLE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _APP_ID = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
 _RANK = {role: index for index, role in enumerate(BASELINE_ROLES)}
