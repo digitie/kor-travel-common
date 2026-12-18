@@ -435,7 +435,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 v1은 데이터를 내보낸 적이 없다(소유자 결정 2026-12-18: 개발 중이라 만든 백업이 없다). 그래서 v1을 읽는 코드, 읽기 호환 경고, 판 섞임·신선도 경보 절차, 기본값 전환 단계가 없다. `schema_version`이 2가 아닌 artifact — 옛 1, 앞으로 나올 3 이상, 0, bool·문자열 — 와 `requires`에 모르는 기능이 있는 artifact는 `MANIFEST_UNSUPPORTED`로 목록 `unreadable`이고 **보존 정리가 지우지 않는다**(fail-closed). 어딘가 남은 옛 디렉터리가 조용히 사라지지 않고, 새 판을 쓰는 앞으로의 엔진과 사본이 섞여도 서로의 artifact를 지우지 않는다. 계획 token의 판은 `PLAN_TOKEN_VERSION`(값 `"2"`)이라 이전 엔진이 낸 token으로는 실행할 수 없다(다시 계획한다).
 
-**사본 묶음**: `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있다. 소비자가 사본을 고정할 때(`templates/vendored/*.json`) 두 파일은 **같은 manifest·같은 디렉터리·같은 common commit**의 한 묶음이어야 하고, `tools/check_vendored_copies.py`가 한쪽만 있거나 디렉터리가 다르면 실패한다.
+**사본 묶음**: `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있다. 소비자가 사본을 고정할 때(`templates/vendored/*.json`) 두 파일은 **같은 manifest·같은 디렉터리·같은 common commit**의 한 묶음이어야 하고, `tools/check_vendored_copies.py`가 한쪽만 있거나 디렉터리가 다르거나 파일 이름을 바꾸면 실패한다.
 
 ### 12.7 남은 결정(소유자)
 

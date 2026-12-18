@@ -34,6 +34,8 @@ function assertEndpoint(endpoint: string): void {
     throw new Error(`createAdminRolesIssueReporter: endpoint는 '/'로 시작하는 경로 또는 http(s) URL이어야 합니다: ${JSON.stringify(endpoint)}`);
   };
   if (typeof endpoint !== "string" || endpoint !== endpoint.trim() || endpoint === "") bad();
+  // 탭·CR·LF 등 ASCII 제어·공백 문자는 URL 파서가 조용히 지워(`/\t/evil` → `//evil`) 검사를 우회한다.
+  if (/[\u0000- \u007f]/.test(endpoint)) bad();
   if (endpoint.startsWith("/")) {
     if (endpoint.startsWith("//") || endpoint.includes("\\") || endpoint.includes("#")) bad();
     return;
