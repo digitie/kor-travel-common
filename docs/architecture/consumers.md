@@ -334,3 +334,15 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 - 남는 표시 차이(의도, 채택 PR에서 시험 기대값을 고친다): sha256은 앞 12자에 `…`를 붙이지 않고 전체 값을 화면 낭독기 전용으로 둔다(Manager·PinVi). 기본 크기 표기는 2진 `KiB`·소수 한 자리·천 단위 쉼표 — PinVi·Manager(`KB` 이름의 1024 단위)와 Map(정수)은 지금 표기를 지키려면 `formatSize`를 준다. 첫 정렬 방향은 생성 시각·크기가 내림차순이고 나머지는 오름차순이다. 상태는 보이는 이름으로 정렬한다. 값 없는 칸은 방향과 무관하게 끝에 온다. Manager 신선도 문구는 `역할: 마지막 백업 N시간 전`이고 오래된 역할은 경고색(지금 빨강)이며, 표 위에 놓여 거른 목록을 읽는 중·실패면 숨는다. Geo·Map의 빈 칸 안내 설명(두 번째 줄)은 없다 — `emptyText` 한 줄.
 - 앱 행 형식은 `T = BackupHistoryRow & { raw: 원본 }`처럼 원본을 실어 `renderActions`·`onRowClick`이 원본을 받게 한다. `columns`·`extraColumns`는 컴포넌트 밖 상수나 `useMemo`로 둔다(렌더마다 새 배열이면 정렬을 다시 계산한다).
 - 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 14. 실패 원인 라벨·수집 정지 판정 채택(Python 1.8.1 후보)
+
+`kortravelcommon.failure_cause`(닫힌 어휘의 원인 라벨)와 `kortravelcommon.sync_freshness`(수집 정지·신선도 판정)를 더했다. 해시 서명(`ops.signature`)은 그대로다. 설계·어휘·앱별 대응은 [실패 원인 라벨과 수집 정지·신선도 판정](failure-cause-labels.md)이 정본이다.
+
+| 소비자 | 할 일 |
+|---|---|
+| Weather | `sync_failure.py`·`sync_freshness.py`를 지운다 — 함수별 대응과 절차는 [§7](failure-cause-labels.md#7-weather-이관정확한-대응). 권장 판정기(krex 클래스·`UpstreamBlocked`·`DustPageEmpty` 선언)와 옛 행 해석(`legacy_prefix`)은 [§7.1·7.2](failure-cause-labels.md#71-weather-판정기권장-선언). 같은 배포에서 경보 `KorTravelWeatherProviderSchemaDrift`의 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 바꾼다. `ktw_sync_failing`의 cause 값이 한 번 바뀌어 실패 중인 pair는 한 번 다시 울린다. |
+| Map·Transport·Geo·Concierge | 원인 이름을 metric label·저장 태그로 쓰는 곳(Geo `ktg_api_db_errors_total{error_type}`, Transport `database_failure_reason`, Concierge `ktc_geocode_provider_errors{kind}`·`classify_error`)은 `CauseLabeler`(+ `sqlstate_labels`·`type_labels`)로 옮길 수 있다(MAY). 데이터셋 신선도는 `freshness_state`로 옮길 수 있다 — Transport `failing_after_failures=1`, Geo 백업 `failing_after_failures=2`·`sla_seconds=2×간격`, Map은 `stale`을 자기 계약 `overdue`로 옮겨 적는다. 남는 것과 이유는 [§6](failure-cause-labels.md#6-앱별-대체-가능성2026-12-18-조사). |
+| Manager | 정지 임계 식을 `StallPolicy`·`ScheduledDataset.from_cron(gap="min")`으로 바꿀 수 있다(값 같음). tick 기반 판정 자체는 그대로다. |
+
+- 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
