@@ -899,6 +899,54 @@
     {
       "input": "Token API 호출 한도와 Token Refresh 일정",
       "expected": "Token API 호출 한도와 Token Refresh 일정"
+    },
+    {
+      "input": "${DB_URL:-postgres://u:pw@h}",
+      "expected": "${DB_URL:-postgres://redacted@h}"
+    },
+    {
+      "input": "psql -dpostgresql://u:pw@h/db",
+      "expected": "psql -dpostgresql://redacted@h/db"
+    },
+    {
+      "input": "1postgres://u:pw@h",
+      "expected": "1postgres://redacted@h"
+    },
+    {
+      "input": "connection-string-for-primary-db-postgres://u:pw@h",
+      "expected": "connection-string-for-primary-db-postgres://redacted@h"
+    },
+    {
+      "input": "redis://:pw@h:6379/0",
+      "expected": "redis://redacted@h:6379/0"
+    },
+    {
+      "input": "x-custom+proto.v2://admin:pw@h/q and DSN=\"postgresql+asyncpg://kt_app:pw@db:5432/map\"",
+      "expected": "x-custom+proto.v2://redacted@h/q and DSN=\"postgresql+asyncpg://redacted@db:5432/map\""
+    },
+    {
+      "input": "postgres://db.example.test:5432/map ftp://h/path http://h:8080/p?u=a@b file:///etc/x:y@z",
+      "expected": "postgres://db.example.test:5432/map ftp://h/path http://h:8080/p?u=a@b file:///etc/x:y@z"
+    },
+    {
+      "input": "mail user@host now",
+      "expected": "mail user@host now"
+    },
+    {
+      "input": "${DB_URL:-postgres://redacted@h}",
+      "expected": "${DB_URL:-postgres://redacted@h}"
+    },
+    {
+      "input": "psql -dpostgresql://redacted@h/db",
+      "expected": "psql -dpostgresql://redacted@h/db"
+    },
+    {
+      "input": "1postgres://redacted@h",
+      "expected": "1postgres://redacted@h"
+    },
+    {
+      "input": "connection-string-for-primary-db-postgres://redacted@h",
+      "expected": "connection-string-for-primary-db-postgres://redacted@h"
     }
   ],
   "values": [
