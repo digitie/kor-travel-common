@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import json
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -95,3 +96,71 @@ def test_stdlib_only_for_vendored_copies():
         if isinstance(node, ast.ImportFrom)
     }
     assert modules <= {"__future__", "json", "re", "collections", "typing", "urllib"}
+
+
+# URL userinfo 비밀번호 — scheme 앞에 글자가 붙은 꼴(Manager #726 회귀 입력·예전 규칙의 가림 범위).
+PW = "planted-url-" + "pw"
+URL_PASSWORD_CASES = [
+    # (입력, 기대) — 비밀번호 구간만 가리고 scheme·사용자·host·경로·따옴표는 그대로 둔다.
+    (f"${{DB_URL:-postgres://u:{PW}@h}}", f"${{DB_URL:-postgres://u:{REDACTED}@h}}"),
+    (f"psql -dpostgresql://u:{PW}@h/db", f"psql -dpostgresql://u:{REDACTED}@h/db"),
+    (f"1postgres://u:{PW}@h", f"1postgres://u:{REDACTED}@h"),
+    (
+        f"connection-string-for-primary-db-postgres://u:{PW}@h",
+        f"connection-string-for-primary-db-postgres://u:{REDACTED}@h",
+    ),
+    (f"redis://:{PW}@h:6379/0", f"redis://:{REDACTED}@h:6379/0"),
+    (f"x-custom+proto.v2://admin:{PW}@h/q", f"x-custom+proto.v2://admin:{REDACTED}@h/q"),
+    (
+        f'DSN="postgresql+asyncpg://kt_app:{PW}@db:5432/map"',
+        f'DSN="postgresql+asyncpg://kt_app:{REDACTED}@db:5432/map"',
+    ),
+    (f"'1postgres://u:{PW}@h'", f"'1postgres://u:{REDACTED}@h'"),
+    (f"next=https://x.test/?to=http://u:{PW}@h", f"next=https://x.test/?to=http://u:{REDACTED}@h"),
+]
+URL_UNCHANGED = [
+    "postgres://db.example.test:5432/map",  # 비밀번호 없음
+    "postgres://u@h/db",  # 사용자만
+    "ssh://git@h/repo",
+    "https://h.test/x",
+    "ftp://h/path",  # userinfo 없는 scheme://host
+    "http://h:8080/p?u=a@b",  # 포트 뒤 경로·query의 `@`
+    "http://h:8080?x=a@b",
+    "file:///etc/x:y@z",
+    "mail user@host now",  # 전자우편 꼴
+    "a@b:c@d",
+]
+
+
+@pytest.mark.parametrize(("text", "expected"), URL_PASSWORD_CASES)
+def test_url_password_glued_scheme(text, expected):
+    assert redact_url_password(text) == expected
+    assert redact_url_password(expected) == expected  # 다시 가려도 같다
+    assert SecretScrubber().text(text) == expected
+    assert PW not in str(scrub_structure({"k": [text, (text,)]}, []))
+
+
+@pytest.mark.parametrize("text", URL_UNCHANGED)
+def test_url_without_password_is_unchanged(text):
+    assert redact_url_password(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a" * 65536,
+        "a" * 65533 + "://",
+        "a://" * 16384,
+        "a://u:" * 10922,
+        "a://" + ":" * 65532,
+        "a://u:" + "@" * 65530,
+        "a://u:" + "x" * 65530,
+        "a://:" * 13107,
+        "+://" * 16384,
+        "a://u:p@" * 8192,
+    ],
+)
+def test_url_password_rule_is_linear_on_64kib_inputs(text):
+    started = time.perf_counter()
+    redact_url_password(text)
+    assert time.perf_counter() - started < 0.5  # 실측은 ms 단위, CI 편차 여유
