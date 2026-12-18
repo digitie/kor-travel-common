@@ -1,3 +1,7 @@
+## 2026-12-18 — UI 1.6.1 · Python 1.8.1 제작본 고정
+
+#263(`ca529b5`)의 [제작 기록](evidence/releases/ops-console-ui-1.6.1-catalog.md)과 카탈로그·Python 핀을 고정한다. 다음 한 작업은 이 PR 병합 뒤 네 태그와 Release 발행, 그다음 소비자 채택 PR이다.
+
 ## 2026-12-18 — UI·토큰·토스트 1.6.1 · Python 1.8.1 버전 올림
 
 #256·#261·#260을 담아(#259는 #262로 되돌려 제외) 패키지 버전을 올리고 CHANGELOG Unreleased를 1.6.1·1.8.1 절로 옮긴다. tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 올린다. 다음 한 작업은 이 PR 병합 커밋의 main 제작본으로 카탈로그·Python 핀을 고정하는 PR, 그다음 네 태그와 Release 발행이다.
