@@ -76,8 +76,10 @@ export type BackupSort = { key: BackupSortKey; direction: "asc" | "desc" };
 export type BackupExtraColumn<T extends BackupHistoryRow = BackupRecord> = {
   /** 열 식별자. `columns` 순서·정렬 키·`data-column`에 쓴다. 표준 열 이름·`actions`와 겹치면 안 된다. */
   id: string;
-  /** 머리글. 정렬 버튼의 이름이 되므로 글자로 읽히는 내용을 넣는다. */
+  /** 머리글. 글자가 아니면(아이콘 등) `headerLabel`을 함께 준다. */
   header: React.ReactNode;
+  /** 머리글의 접근 가능한 이름(정렬 버튼·`th`의 `aria-label`). `header`가 문자열이 아니면 필수다(없으면 개발에서 알린다). */
+  headerLabel?: string;
   cell: (item: T) => React.ReactNode;
   /** 주면 `sortable` 표에서 이 열로 정렬한다. `null`·`undefined`·NaN은 방향과 무관하게 끝. */
   sortValue?: (item: T) => number | string | null | undefined;
@@ -134,8 +136,16 @@ export type BackupHistoryTableProps<T extends BackupHistoryRow = BackupRecord> =
   isRowActive?: (item: T) => boolean;
   /** 행 `data-testid`. 기본 `backup-row-<backup_id>`. */
   getRowTestId?: (item: T) => string;
+  /** 고를 수 있는 행(`onRowClick`)의 접근 가능한 이름(예: `백업 20261217… 상세 보기`). 주지 않으면 칸 내용을 읽는다. */
+  getRowLabel?: (item: T) => string;
+  /** 정렬 버튼 `data-testid`(정렬 키 → id, 예: PinVi `admin-table-sort-${key}`). 기본 없음. */
+  sortButtonTestId?: (key: string) => string;
+  /** 가로 스크롤 영역 `data-testid`(예: PinVi `admin-table-scroll`). */
+  containerTestId?: string;
   /** 표 이름(화면 낭독기 caption). 가로 스크롤 영역 이름에도 쓴다. */
   caption?: string;
+  /** 읽는 중 문구. 기본 `불러오는 중…`. */
+  loadingText?: string;
   /** 시각 표시(기본 ko-KR 로컬). */
   formatTime?: (iso: string) => string;
   /** 만료 시각 표시(기본 ko-KR 날짜). */
@@ -251,16 +261,20 @@ export function sortBackupRows<T extends BackupHistoryRow>(items: readonly T[], 
 type Align = "start" | "center" | "end";
 const ALIGN_CLASS: Record<Align, string | undefined> = { start: undefined, center: "text-center", end: "text-right" };
 
-function SortHead({ label, sortKey, sort, onSort, className, style }: {
-  label: React.ReactNode; sortKey: string | null; sort: BackupSort | null; onSort: ((key: string) => void) | null;
+function SortHead({ label, accessibleLabel, sortKey, sort, onSort, sortButtonTestId, className, style }: {
+  label: React.ReactNode; accessibleLabel?: string; sortKey: string | null; sort: BackupSort | null;
+  onSort: ((key: string) => void) | null; sortButtonTestId?: (key: string) => string;
   className?: string; style?: React.CSSProperties;
 }) {
-  if (!onSort || sortKey === null) return <TableHead className={className} style={style}>{label}</TableHead>;
+  if (!onSort || sortKey === null) {
+    return <TableHead className={className} style={style} aria-label={accessibleLabel}>{label}</TableHead>;
+  }
   const active = sort?.key === sortKey;
   const ariaSort = active ? (sort.direction === "asc" ? "ascending" : "descending") : "none";
   return (
     <TableHead className={className} style={style} aria-sort={ariaSort}>
-      <button type="button" data-slot="backup-history-sort" data-sort-key={sortKey}
+      <button type="button" data-slot="backup-history-sort" data-sort-key={sortKey} aria-label={accessibleLabel}
+        data-testid={sortButtonTestId?.(sortKey)}
         className="inline-flex min-h-6 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
         onClick={() => onSort(sortKey)}>
         {label}
@@ -295,7 +309,12 @@ function InventoryCell({ inventory, ctx }: { inventory: BackupHistoryRow["invent
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {badge}
-      {present !== null && total !== null && <span className="text-xs tabular-nums text-muted-foreground">{present}/{total}</span>}
+      {present !== null && total !== null && (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          <span aria-hidden="true">{present}/{total}</span>
+          <span className="sr-only">일치 {present} / 전체 {total}</span>
+        </span>
+      )}
       {missing !== null && inventory.missing! > 0 && <span className="text-xs tabular-nums text-destructive">누락 {missing}</span>}
     </span>
   );
@@ -379,7 +398,12 @@ function resolveColumns<T extends BackupHistoryRow>(columns: readonly string[] |
   for (const column of extraColumns) {
     if (STANDARD_SET.has(column.id)) reportColumnIssue(`extraColumns id "${column.id}"가 표준 열과 겹쳐 쓰지 않습니다.`);
     else if (extras.has(column.id)) reportColumnIssue(`extraColumns id "${column.id}"가 겹쳐 뒤의 것을 쓰지 않습니다.`);
-    else extras.set(column.id, column);
+    else {
+      if (typeof column.header !== "string" && typeof column.header !== "number" && !column.headerLabel) {
+        reportColumnIssue(`extraColumns "${column.id}" 머리글이 글자가 아니면 headerLabel이 필요합니다.`);
+      }
+      extras.set(column.id, column);
+    }
   }
   const order = columns ?? (showBackupId ? ["created_at", "role", "backup_id", ...LEGACY_COLUMNS.slice(2)] : LEGACY_COLUMNS);
   const seen = new Set<string>();
@@ -396,13 +420,24 @@ function resolveColumns<T extends BackupHistoryRow>(columns: readonly string[] |
   return out;
 }
 
-function interactiveTarget(event: React.SyntheticEvent<HTMLTableRowElement>): boolean {
+/**
+ * 행 선택으로 보지 않을 누름: portal(대화·메뉴)에서 React로 올라온 누름, 동작 칸 안의 누름, 칸 안의 버튼·링크·입력.
+ */
+function ignoredRowEvent(event: React.SyntheticEvent<HTMLTableRowElement>): boolean {
   const target = event.target as Element | null;
-  const hit = target?.closest?.("a,button,input,select,textarea,summary,label,[role=button],[role=link],[role=checkbox],[role=menuitem],[contenteditable=true]");
+  if (!target || !event.currentTarget.contains(target)) return true;
+  if (target.closest?.('[data-slot="backup-history-actions"]')) return true;
+  const hit = target.closest?.("a,button,input,select,textarea,summary,label,[role=button],[role=link],[role=checkbox],[role=menuitem],[contenteditable=true]");
   return !!hit && hit !== event.currentTarget && event.currentTarget.contains(hit);
 }
 
-function BackupRow<T extends BackupHistoryRow>({ item, columns, ctx, renderActions, onRowClick, active, testId }: {
+/** 칸 글자를 끌어 고른 뒤 손을 뗀 누름(백업 ID 복사)은 행 선택으로 보지 않는다. */
+function selectingText(row: HTMLElement): boolean {
+  const selection = typeof window === "undefined" ? null : window.getSelection?.();
+  return !!selection && !selection.isCollapsed && selection.toString().length > 0 && !!selection.anchorNode && row.contains(selection.anchorNode);
+}
+
+function BackupRow<T extends BackupHistoryRow>({ item, columns, ctx, renderActions, onRowClick, active, testId, label }: {
   item: T;
   columns: ResolvedColumn<T>[];
   ctx: CellContext;
@@ -410,15 +445,16 @@ function BackupRow<T extends BackupHistoryRow>({ item, columns, ctx, renderActio
   onRowClick?: (item: T) => void;
   active: boolean;
   testId: string;
+  label?: string;
 }) {
   const clickable = !!onRowClick;
   return (
     <TableRow data-state={item.state} data-testid={testId}
       data-active={active || undefined} aria-current={active ? "true" : undefined}
-      tabIndex={clickable ? 0 : undefined}
+      tabIndex={clickable ? 0 : undefined} aria-label={clickable ? label : undefined}
       className={cn(clickable && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus",
         active && "bg-muted")}
-      onClick={clickable ? (event) => { if (!interactiveTarget(event)) onRowClick(item); } : undefined}
+      onClick={clickable ? (event) => { if (!ignoredRowEvent(event) && !selectingText(event.currentTarget)) onRowClick(item); } : undefined}
       onKeyDown={clickable ? (event) => {
         if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
@@ -432,7 +468,7 @@ function BackupRow<T extends BackupHistoryRow>({ item, columns, ctx, renderActio
             {column.column.cell(item)}
           </TableCell>
         ))}
-      {renderActions && <TableCell className="text-right">{renderActions(item)}</TableCell>}
+      {renderActions && <TableCell data-slot="backup-history-actions" className="text-right">{renderActions(item)}</TableCell>}
     </TableRow>
   );
 }
@@ -455,28 +491,27 @@ function hoursAgo(iso: string, now?: Date): string {
 function FreshnessNotice({ entries, display, now }: {
   entries: ReturnType<typeof roleFreshness>; display: "stale" | "all"; now?: Date;
 }) {
-  if (display === "stale") {
-    const stale = entries.filter((entry) => entry.stale);
-    if (stale.length === 0) return null;
-    return (
-      <p role="status" data-slot="backup-history-stale" className="text-sm text-kt-warning">
-        {stale.map(({ role, missing }) => missing ? `${role}: 백업 없음` : `${role}: 최근 백업이 기대 간격보다 오래됨`).join(" · ")}
-      </p>
-    );
-  }
-  if (entries.length === 0) return null;
+  const stale = entries.filter((entry) => entry.stale);
+  // 알림(live region)에는 경고할 역할만 둔다. `all`의 경과 시간 목록은 매 렌더 바뀌므로 live region 밖에 둔다.
+  const notice = stale.length > 0 && (
+    <p role="status" data-slot="backup-history-stale" className="text-sm text-kt-warning">
+      {stale.map(({ role, missing }) => missing ? `${role}: 백업 없음` : `${role}: 최근 백업이 기대 간격보다 오래됨`).join(" · ")}
+    </p>
+  );
+  if (display === "stale" || entries.length === 0) return notice || null;
   return (
-    <div role="status" data-slot="backup-history-freshness">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {entries.map(({ role, latest, stale, missing }) => (
-          <li key={role} data-role={role} data-stale={stale || undefined} className={stale ? "text-kt-warning" : "text-muted-foreground"}>
+    <>
+      <ul data-slot="backup-history-freshness" aria-label="역할별 마지막 백업" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {entries.map(({ role, latest, stale: old, missing }) => (
+          <li key={role} data-role={role} data-stale={old || undefined} className={old ? "text-kt-warning" : "text-muted-foreground"}>
             {missing || !latest
               ? `${role}: 백업 없음`
-              : `${role}: 마지막 백업 ${hoursAgo(latest, now)}${stale ? " — 기대 간격보다 오래됨" : ""}`}
+              : `${role}: 마지막 백업 ${hoursAgo(latest, now)}${old ? " — 기대 간격보다 오래됨" : ""}`}
           </li>
         ))}
       </ul>
-    </div>
+      {notice}
+    </>
   );
 }
 
@@ -484,6 +519,9 @@ function FreshnessNotice({ entries, display, now }: {
 function useBackupSort<T extends BackupHistoryRow>(items: T[], sortable: boolean, defaultSort: BackupSort,
   extraColumns: readonly BackupExtraColumn<T>[], stateLabels?: Readonly<Record<string, BackupStateLabel>>) {
   const [sort, setSort] = React.useState<BackupSort>(defaultSort);
+  if (sortable && !STANDARD_SORT_KEYS.has(defaultSort.key) && !extraColumns.some((column) => column.id === defaultSort.key && column.sortValue)) {
+    reportColumnIssue(`defaultSort 키 "${defaultSort.key}"로 정렬할 열이 없어 받은 순서로 둡니다.`);
+  }
   const firstDirection = React.useCallback((key: string): "asc" | "desc" => {
     if (STANDARD_SORT_KEYS.has(key)) return DESC_FIRST.has(key) ? "desc" : "asc";
     return extraColumns.find((column) => column.id === key)?.firstSortDirection ?? "asc";
@@ -503,10 +541,11 @@ function sortKeyOf<T extends BackupHistoryRow>(column: ResolvedColumn<T>): strin
   return STANDARD_SORT_KEYS.has(column.id) ? column.id : null;
 }
 
-function BackupTableHead<T extends BackupHistoryRow>({ columns, sort, onSort, headerLabels, revisionLabel, hasActions }: {
+function BackupTableHead<T extends BackupHistoryRow>({ columns, sort, onSort, sortButtonTestId, headerLabels, revisionLabel, hasActions }: {
   columns: ResolvedColumn<T>[];
   sort: BackupSort | null;
   onSort: ((key: string) => void) | null;
+  sortButtonTestId?: (key: string) => string;
   headerLabels?: BackupHeaderLabels;
   revisionLabel?: string;
   hasActions: boolean;
@@ -519,9 +558,10 @@ function BackupTableHead<T extends BackupHistoryRow>({ columns, sort, onSort, he
       <TableRow>
         {columns.map((column) => column.kind === "standard" ? (
           <SortHead key={column.id} label={headerOf(column.id)} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
-            className={column.id === "size" ? "text-right" : undefined} />
+            sortButtonTestId={sortButtonTestId} className={column.id === "size" ? "text-right" : undefined} />
         ) : (
-          <SortHead key={`x:${column.id}`} label={column.column.header} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
+          <SortHead key={`x:${column.id}`} label={column.column.header} accessibleLabel={column.column.headerLabel}
+            sortKey={sortKeyOf(column)} sort={sort} onSort={onSort} sortButtonTestId={sortButtonTestId}
             className={ALIGN_CLASS[column.column.align ?? "start"]}
             style={column.column.width ? { width: column.column.width } : undefined} />
         ))}
@@ -535,29 +575,32 @@ function BackupTableHead<T extends BackupHistoryRow>({ columns, sort, onSort, he
   );
 }
 
-function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, ctx, error, isLoading, emptyText, renderActions, onRowClick,
-  isRowActive, getRowTestId }: {
+function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, ctx, error, isLoading, loadingText, emptyText, renderActions,
+  onRowClick, isRowActive, getRowTestId, getRowLabel }: {
   rows: T[];
   columns: ResolvedColumn<T>[];
   ctx: CellContext;
   error: React.ReactNode;
   isLoading: boolean;
+  loadingText: string;
   emptyText: string;
   renderActions?: (item: T) => React.ReactNode;
   onRowClick?: (item: T) => void;
   isRowActive?: (item: T) => boolean;
   getRowTestId?: (item: T) => string;
+  getRowLabel?: (item: T) => string;
 }) {
   const span = columns.length + Number(!!renderActions);
   let message: React.ReactNode = null;
   if (error) message = <TableCell colSpan={span}><span role="alert" className="text-destructive">{error}</span></TableCell>;
-  else if (isLoading) message = <TableCell colSpan={span} className="text-muted-foreground">불러오는 중…</TableCell>;
+  else if (isLoading) message = <TableCell colSpan={span} className="text-muted-foreground">{loadingText}</TableCell>;
   else if (rows.length === 0) message = <TableCell colSpan={span} className="text-muted-foreground">{emptyText}</TableCell>;
   return (
     <TableBody>
       {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
         <BackupRow key={key} item={item} columns={columns} ctx={ctx} renderActions={renderActions} onRowClick={onRowClick}
-          active={isRowActive?.(item) ?? false} testId={getRowTestId?.(item) ?? `backup-row-${item.backup_id}`} />
+          active={isRowActive?.(item) ?? false} testId={getRowTestId?.(item) ?? `backup-row-${item.backup_id}`}
+          label={getRowLabel?.(item)} />
       ))}
     </TableBody>
   );
@@ -574,7 +617,8 @@ function cellContext<T extends BackupHistoryRow>(props: BackupHistoryTableProps<
     retentionLabels: props.retentionLabels,
     profileLabels: props.profileLabels,
     // 앱 `formatSize`는 예전처럼 값이 없어도 부른다. 기본 표기만 `placeholder`를 쓴다.
-    size: formatSize ?? ((bytes: number | null | undefined) => bytes == null ? placeholder : formatBytes(bytes, { base: sizeBase })),
+    size: formatSize ?? ((bytes: number | null | undefined) =>
+      bytes == null || !Number.isFinite(bytes) || bytes < 0 ? placeholder : formatBytes(bytes, { base: sizeBase })),
     inventoryLabels: { ...BACKUP_INVENTORY_LABELS, ...props.inventoryLabels },
   };
 }
@@ -583,7 +627,7 @@ function cellContext<T extends BackupHistoryRow>(props: BackupHistoryTableProps<
 export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(props: BackupHistoryTableProps<T>) {
   const { items, freshnessItems, expectedIntervalHours = EMPTY_INTERVALS, freshnessDisplay = "stale", columns: columnOrder,
     extraColumns = EMPTY_EXTRAS, showBackupId = false, sortable = false, defaultSort = DEFAULT_BACKUP_SORT,
-    isLoading = false, error, emptyText = "백업이 없습니다.", now, caption } = props;
+    isLoading = false, error, emptyText = "백업이 없습니다.", loadingText = "불러오는 중…", now, caption } = props;
   const typedExtras = extraColumns as readonly BackupExtraColumn<T>[];
   const columns = React.useMemo(() => resolveColumns(columnOrder, showBackupId, typedExtras), [columnOrder, showBackupId, typedExtras]);
   const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort, typedExtras, props.stateLabels);
@@ -592,13 +636,14 @@ export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(pr
   return (
     <div data-slot="backup-history" className="grid gap-2">
       <FreshnessNotice entries={freshness} display={freshnessDisplay} now={now} />
-      <Table aria-busy={isLoading || undefined} containerAriaLabel={caption ? `${caption} (가로 스크롤)` : undefined}>
+      <Table aria-busy={isLoading || undefined} containerAriaLabel={caption ? `${caption} (가로 스크롤)` : undefined}
+        containerTestId={props.containerTestId}>
         {caption && <caption className="sr-only">{caption}</caption>}
-        <BackupTableHead columns={columns} sort={sort} onSort={onSort} headerLabels={props.headerLabels}
+        <BackupTableHead columns={columns} sort={sort} onSort={onSort} sortButtonTestId={props.sortButtonTestId} headerLabels={props.headerLabels}
           revisionLabel={props.revisionLabel} hasActions={!!props.renderActions} />
         <BackupTableBody rows={rows} columns={columns} ctx={cellContext(props)} error={error} isLoading={isLoading}
-          emptyText={emptyText} renderActions={props.renderActions} onRowClick={props.onRowClick}
-          isRowActive={props.isRowActive} getRowTestId={props.getRowTestId} />
+          loadingText={loadingText} emptyText={emptyText} renderActions={props.renderActions} onRowClick={props.onRowClick}
+          isRowActive={props.isRowActive} getRowTestId={props.getRowTestId} getRowLabel={props.getRowLabel} />
       </Table>
     </div>
   );
