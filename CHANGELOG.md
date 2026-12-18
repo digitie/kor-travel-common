@@ -1,5 +1,16 @@
 ## Unreleased — Python 1.8.2 후보
 
+### Prometheus 경보 공용 도구 — Python 1.9.0 후보(추가형)
+
+[T-509](docs/tasks/T-509-prometheus-alerts-map-transport-concierge.md)의 common 몫이다. 모두 추가형이라 채택 전 앱은 영향이 없다(이 블록은 1.8.2 patch가 아니라 **1.9.0 minor 후보**로 나눈다). 계약은 [prometheus-alerting](docs/standards/prometheus-alerting.md)(PA-n), 앱별 인계는 T-509.
+
+- 도구 `tools/prometheus_rules_lint.py`와 재사용 workflow `prometheus-rules-check.yml`: 앱 `deploy/prometheus/alerts.yml`을 표준 라이브러리만으로 정적 검사(PRL001~012 — severity·annotation·duration·`$labels` 생존·닫힌 `by` 라벨·job·계산 gauge 짝·pre-init 선언·시험 존재·Dagster run 실패 규칙 금지)하고 운영 Manager 이미지(`prom/prometheus:v2.53.1`)로 `promtool check rules`·`test rules`를 실행한다. 모르는 YAML 구문은 읽지 않고 실패한다.
+- Python `kortravelcommon.testing.prometheus`(extra `yaml`): `assert_rules_metrics_exposed`(규칙이 고르는 지표·라벨·`le="1.0"` 리터럴이 실제 `/metrics` 노출에 있는지), `assert_counter_preinitialized`, `run_promtool_check`·`run_promtool_test`(`PROMTOOL_IMAGE`, docker·이미지가 없으면 `SkipTest`).
+- Python `kortravelcommon.sync_freshness_metrics`(extra `prometheus`): weather의 `sync_freshness_exposition`·`sync_failing_exposition`·`ktw_metrics_errors_total`을 `prefix` 인자로 일반화했다. 기본 출력은 weather 원본 코드를 실행한 oracle과 바이트 동일하다. 선택 `include_timestamp`가 절대 시각 gauge를 더한다.
+- Python `prometheus_http.initialize_closed_labels`(닫힌 라벨 child를 시작 시 0으로 — 첫 사건에도 `increase()` 경보가 울리게)·`status_class`(weather와 같은 정의).
+- Python `web.metrics_auth.bearer_metrics_dependency`(extra `web`): 지표 전용 Bearer, 상수 시간 비교, 32자 미만·비ASCII·미설정은 404로 fail-closed.
+- 소비 방법은 [consumers §19](docs/architecture/consumers.md#19-prometheus-경보-도구-채택python-190-후보). 버전·카탈로그 핀은 올리지 않았다(릴리스는 별도 단계).
+
 ### 가림 — scheme 앞에 글자가 붙은 URL 비밀번호
 
 - Python `secret_scrub.redact_url_password`(`SecretScrubber.text`·`scrub_text`·`scrub_structure`도 같다): scheme 앞에 글자가 붙은 URL의 비밀번호를 남기던 것을 고쳤다 — compose 기본값 `${DB_URL:-postgres://u:<pw>@h}`, 붙여 쓴 인자 `psql -dpostgresql://u:<pw>@h/db`, `1postgres://u:<pw>@h`, 32자를 넘는 scheme 꼴 줄 `connection-string-for-primary-db-postgres://u:<pw>@h`(Manager #726 회귀 입력). 일치를 scheme 머리 대신 `://`에서 시작하고 바로 앞 한 글자만 scheme 글자(`[A-Za-z0-9+.-]`)인지 본다. **출력 모양은 그대로**다 — 비밀번호 구간만 `<redacted>`(또는 `replacement`)로 바꾸고 scheme·사용자·host·경로·따옴표는 남긴다. 비밀번호 없는 URL·`scheme://host`·`user@host`는 바뀌지 않고, 다시 가려도 같다. 시작점마다 읽는 구간이 겹치지 않아 선형이다(64 KiB 최악 입력 10종 수 ms). `://` 앞에 scheme 글자가 없는 꼴(`"://u:<pw>@h"`)은 예전처럼 가리지 않는다.

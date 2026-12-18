@@ -1,3 +1,11 @@
+## 2026-12-18 — Prometheus 경보 공용 도구와 앱별 인계(T-509, Python 1.9.0 후보)
+
+첫 판(조사 기록)을 독립 검토 둘에 맡겨 사실 오류(신선도 gauge 이름·Manager 사실·concierge 자기 계측·순서 근거·Map 작업량)와 규칙 결함(concierge `QueueStuck`이 빈 벡터라 영원히 안 울림, annotation 없음, 늦게 생기는 counter의 첫 사건 손실, 5xx 오류 수 하한, 계산 gauge 상태 불명 짝, ScrapeDown 폭풍)을 고쳤다. 그 결과를 [prometheus-alerting](standards/prometheus-alerting.md)(PA-n)과 T-509 인계 절로 고정하고, common 몫을 구현했다: `tools/prometheus_rules_lint.py`(표준 라이브러리 YAML 부분집합 파서 — weather 실제 규칙·시험 파일을 PyYAML과 같은 결과로 읽고, 모르는 구문은 실패)와 재사용 workflow, `testing.prometheus`(규칙이 고르는 지표·`le` 리터럴 노출 대조·pre-init 대조·운영 이미지 promtool), `sync_freshness_metrics`(weather 원본 코드를 실행한 oracle과 바이트 동일), `initialize_closed_labels`·`status_class`, `web.metrics_auth`.
+
+- 검사기를 weather `origin/main` 규칙 파일에 소급해 보니 시험이 없는 규칙 다섯(`ScrapeDown`·`ApiErrors`·`ProviderErrors`·`ForwardPartitionsLow`·`ForwardPartitionsUnknown`)과 `ktw_provider_requests_total`의 첫 사건 방침 미선언이 나왔다(채택 때 앱 PR로 처리).
+- promtool 이미지는 운영 Manager `v2.53.1`로 고정했다(weather CI는 `v3.5.0`).
+- 보류: 표준 규칙 생성기(F) — 소유자가 코드 생성을 원하는지 먼저 정한다.
+
 ## 2026-12-18 — 닫힌 어휘 실패 원인 라벨과 수집 정지 판정(Python 1.8.1 후보)
 
 Weather가 `sync_failure.py`·`sync_freshness.py`를 남긴 이유는 common `ops.signature`가 해시 서명(dedup 키)이라 Prometheus label(사람이 읽는 cause)로 쓸 수 없어서였다. 해시 서명은 그대로 두고 그 옆에 닫힌 어휘의 원인 라벨(`failure_cause`, 기본 17 + 상태 3 + 앱 확장 16 = 최대 36)과 정지·신선도 판정(`sync_freshness`)을 더했다. 판정 신호는 `provider_errors`·`pg_errors` 정본을 그대로 쓴다. `failure_kind` 표는 로컬 `python-*-api` 저장소에서 쓰는 값을 조사해 정했다. 여섯 앱(Map·Transport·Geo·Concierge·PinVi·Manager) origin/main을 조사해 확장 지점(SQLSTATE 선언·규칙 함수·연속 실패·다음 예정 시각·임계 여유)을 정했고, 메시지 문구로 판정하는 코드는 일부러 대상 밖에 두었다. Weather 원래 코드를 oracle로 둔 무작위 비교 시험이 정지 판정·건너뜀·임계·운영 콘솔 상태의 1:1 동작을 고정한다. cause 라벨 값만 바뀌므로 Weather는 같은 배포에서 schema drift 경보 정규식을 바꾼다. [설계·앱별 대응](architecture/failure-cause-labels.md)
