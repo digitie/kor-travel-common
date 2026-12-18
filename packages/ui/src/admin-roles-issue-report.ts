@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only AND GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@dc034937 kor-travel-geo-ui/lib/admin-roles-issue-report.ts (GPL-3.0-only)
 // Derived-From: pinvi@claude/followups-after-915 apps/web/lib/admin-roles-issue-report.ts (GPL-3.0-or-later, PR #919)

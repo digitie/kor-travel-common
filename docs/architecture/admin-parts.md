@@ -14,6 +14,7 @@ AGENTS.md §6-7(소비자 한 곳만으로 승격 금지)에 대해, 이번 승�
 | `human-error`, `inline-error` | Manager `frontend/src/lib/errors.ts`·`components/InlineError.tsx` | 소유자 지시에 따른 승격(같은 계층을 가진 다른 앱 없음) |
 | `wizard-steps`, `issue-list` | Geo `components/admin/shared/` | 소유자 지시에 따른 승격 |
 | `admin-metrics`, `web-vitals-beacon` | Geo `lib/metrics.ts`·`components/metrics/WebVitalsReporter.tsx` | 소유자 지시에 따른 승격(다른 앱은 Web Vitals를 수집하지 않는다) |
+| `admin-roles-issue-report`, `admin-roles-issues`, `admin-metrics`의 `createAdminRolesIssueMetrics` | Geo `lib/admin-roles-issue-report.ts`·`lib/admin-roles-issue-metrics.ts`, PinVi `apps/web/lib/admin-roles-issue-report.ts` | Geo·PinVi가 같은 설계로 복제(#707·#919). 설계·위협 모델은 [T-225](../tasks/T-225-ui-admin-roles-issue-reporter.md) |
 
 ## 하위 경로
 
@@ -27,8 +28,10 @@ AGENTS.md §6-7(소비자 한 곳만으로 승격 금지)에 대해, 이번 승�
 | `typed-confirm-field` | `TypedConfirmField`, `typedConfirmMatches` | 클라이언트 | `typed-confirm-field`(`data-matched`), `-heading`, `-phrase`, `-status` |
 | `admin-format` | `NULL_GLYPH`, `DEFAULT_TIME_ZONE`, `formatDateTime`, `formatCount`, `shortId` | 어디서나 | — |
 | `admin-lists` | `withOccurrenceKeys`, `uniqueSorted` | 어디서나 | — |
-| `admin-metrics` | `createAdminUiMetrics`, `CounterMetric`, `HistogramMetric`, `parseWebVitalBeacon`, `normalizeMetricRoute`, `WEB_VITAL_MAX_VALUE` | 서버 | — |
+| `admin-metrics` | `createAdminUiMetrics`, `CounterMetric`, `HistogramMetric`, `parseWebVitalBeacon`, `normalizeMetricRoute`, `WEB_VITAL_MAX_VALUE`, `createAdminRolesIssueMetrics`, `parseAdminRolesIssueReport` | 서버 | — |
 | `web-vitals-beacon` | `createWebVitalsBeacon` | 클라이언트 | — |
+| `admin-roles-issue-report` | `createAdminRolesIssueReporter` | 클라이언트 | — |
+| `admin-roles-issues` | `ADMIN_ROLES_ISSUES`, `AdminRolesIssue`, `isAdminRolesIssue`(말단 — React·아이콘 없음) | 어디서나 | — |
 
 새 런타임 의존은 없다. `admin-metrics`는 표준 `Request`/`Response`만 쓰고 `next`를 import하지 않는다.
 
@@ -92,6 +95,35 @@ export function WebVitalsReporter() { useReportWebVitals(report); return null; }
 
 Transport·Weather의 `lib/status-label.ts`, `lib/navigation.ts`, `components/status-badge.tsx`, `components/ui/data-table.tsx`, `components/ui/form-field-shared.ts`는 이미 `@kor-travel/ui`의 `ops`(관리자 상태 사전)·`navigation`(`createLoginPathSanitizer`)·`status-badge`(`createStatusBadges`)·`virtual-table`·`shared-fields`(`createFormFields`)를 재수출하거나 앱 `Badge`·`HelpTip`·`Input`을 주입하는 얇은 연결 파일이다. 남은 차이는 앱 클래스 어휘(`badge-variants`)이므로 이번에는 새 경로를 만들지 않는다.
 
+### 역할 형식 오류 보고
+
+`useAdminRoles`의 `onIssue`를 운영 지표로 보낸다([AC-17](../standards/admin-console.md), 설계는 [T-225](../tasks/T-225-ui-admin-roles-issue-reporter.md)).
+
+```ts
+// lib/metrics.ts (서버) — Origin·세션 규칙은 앱이 정한다(필수 옵션)
+import { createAdminRolesIssueMetrics } from "@kor-travel/ui/admin-metrics";
+import { isSameOriginRequest } from "@kor-travel/ui/admin-request";
+export const rolesIssues = createAdminRolesIssueMetrics({
+  prefix: "ktg_ui",
+  isAllowedOrigin: (request) => isSameOriginRequest(request, { publicOrigins, trustForwardedHeaders: true }),
+  getSessionKey: (request) => adminSessionKeyHashOrNull(request), // 관리 가능 세션이 아니면 null → 401
+  recordRequest: uiMetrics.recordRequest,
+});
+// app/api/metrics/admin-roles-issues/route.ts
+export const POST = (request: Request) => rolesIssues.handleReport(request);
+// app/api/metrics/route.ts — 기존 본문 뒤에 붙인다
+// new Response(uiMetrics.render() + rolesIssues.render(), …)
+
+// 셸(layout) 한 곳 (클라이언트)
+import { createAdminRolesIssueReporter } from "@kor-travel/ui/admin-roles-issue-report";
+const onIssue = createAdminRolesIssueReporter({ endpoint: "/api/metrics/admin-roles-issues" }); // 모듈 최상위
+const roles = useAdminRoles(me.data?.data, { pending: !me.isSuccess, onIssue }); // 2xx일 때만
+```
+
+- 처리기는 같은 origin BFF 전용이고 CORS 헤더를 더하지 않는다. 검사 순서는 Origin(403) → 세션 키(401) → 본문 512바이트(400) → 형식(400) → 모르는 값 항목만 dropped → (세션, 종류) 1시간 중복 제거 → 창 상한(세션 5·프로세스 30, 넘으면 204 + dropped) → 센다. 키는 호출자가 **이미 해시한 값**이어야 한다(`node:crypto`를 쓰지 않아 Edge에서도 돈다).
+- 같은 `prefix`로 여러 번 만들어도 카운터·상한 표는 `globalThis`에서 한 벌이다(route 번들 중복). Origin·세션 규칙은 호출마다 적용된다.
+- 다른 origin의 FastAPI로 보내는 앱(PinVi)은 `kortravelcommon.web.admin_roles_issues`를 쓴다([웹 계층 가이드 §4](../runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)).
+
 ## 검증
 
-`packages/ui/test/{human-error,admin-parts,admin-format,admin-metrics}.test.*`가 문구 우선순위, 접근성 상태, 포맷 경계, 지표 경로 묶음·시계열 상한·beacon 크기 제한을 검사한다. `ops-confirm`은 `typedConfirmMatches`를 함께 쓰며 기존 시험이 그대로 통과해야 한다. 소비자 앱 빌드와 e2e는 채택 PR에서 실행한다.
+`packages/ui/test/{human-error,admin-parts,admin-format,admin-metrics,admin-roles-issue-metrics,admin-roles-issue-report,admin-roles-issues}.test.*`가 문구 우선순위, 접근성 상태, 포맷 경계, 지표 경로 묶음·시계열 상한·beacon 크기 제한을 검사한다. `ops-confirm`은 `typedConfirmMatches`를 함께 쓰며 기존 시험이 그대로 통과해야 한다. 소비자 앱 빌드와 e2e는 채택 PR에서 실행한다.

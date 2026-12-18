@@ -18,6 +18,8 @@
 | ``conditional`` · ``offload`` | 내용 ETag·304, worker thread 직렬화·gzip |
 | ``timing`` · ``result_cache`` | Server-Timing·느린 요청 로그, release 키 결과 캐시 |
 | ``warmup`` | 기동 warmup·``/ready`` 상태 |
+| ``admin_roles_issues`` | 관리 셸 역할 형식 오류 보고 라우터·상한기(FastAPI, Prometheus 없음) |
+| ``admin_roles_issues_metrics`` | 위 보고의 Prometheus 카운터 도우미(extra ``prometheus`` 필요) |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """

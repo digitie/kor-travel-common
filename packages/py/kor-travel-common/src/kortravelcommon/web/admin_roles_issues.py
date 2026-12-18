@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: pinvi@add00d28d56eb3c5158f515624d0765ce7df1dba apps/api/app/api/v1/admin_roles_issues.py
+# Origin: pinvi@add00d28 apps/api/app/api/v1/admin_roles_issues.py
 # Derived-From: pinvi@add00d28d56eb3c5158f515624d0765ce7df1dba
 # apps/api/app/core/admin_roles_issue_metrics.py (고정 창 상한·본문 검사, PR #919)
 # Modified: 2026-12-18 — 경로·operation_id·주체 guard·허용 Origin·오류 봉투·카운터 콜백을 주입받는

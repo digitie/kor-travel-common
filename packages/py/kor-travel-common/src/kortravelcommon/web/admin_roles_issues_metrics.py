@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: pinvi@add00d28d56eb3c5158f515624d0765ce7df1dba
-# apps/api/app/core/admin_roles_issue_metrics.py
+# Origin: pinvi@add00d28 apps/api/app/core/admin_roles_issue_metrics.py
 # Modified: 2026-12-18 — 모듈 전역 Counter 대신 (registry, prefix)별 멱등 get-or-create 도우미로
 # 바꾸고 prefix를 검증했다. 상한기·본문 검사는 Prometheus 없는 핵심 모듈로 옮겼다(T-225).
 """역할 형식 오류 보고의 Prometheus 카운터 도우미(extra ``prometheus``).
