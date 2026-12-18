@@ -346,3 +346,14 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | Manager | 정지 임계 식을 `StallPolicy`·`ScheduledDataset.from_cron(gap="min")`으로 바꿀 수 있다(값 같음). tick 기반 판정 자체는 그대로다. |
 
 - 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 16. 결과 캐시 적재 SQL 귀속 채택(Python 1.8.2 후보)
+
+`web.result_cache.ResultCache`의 합쳐진 적재가 쓴 SQL·pool 계수를 적재를 맡은 요청 하나에 넘기고, 합쳐진 나머지 요청에는 `cache_waits`·`cache_wait_seconds`(기다린 시간)만 남긴다. 계수 문맥은 Starlette 없는 `web.timing_context`로 옮겼고 `web.timing`이 같은 객체를 다시 내보낸다. 규칙은 [웹 계층 채택 §3](../runbooks/web-layer-adoption.md#3-조건부-응답-직렬화-offload-요청-관측-결과-캐시-warmup).
+
+| 소비자 | 할 일 |
+|---|---|
+| Geo | (1) `infra/result_cache.py`의 `DETACHED_LOAD_COUNTER = "result_cache_load"`와 `_record` 안의 지연 import `from kortravelcommon.web.timing import count`·`count(DETACHED_LOAD_COUNTER)`를 지운다(`_record`는 지표만 남는다). (2) `api/app.py` `_record_slow_request_sample`의 `if timing.counters.get(DETACHED_LOAD_COUNTER): cost["result_cache_load"] = 1`을 `cost["cache_loads"] = timing.cache_loads`·`cost["cache_load_ms"] = round(timing.cache_load_seconds * 1_000, 3)`·`cost["cache_waits"] = timing.cache_waits`·`cost["cache_wait_ms"] = round(timing.cache_wait_seconds * 1_000, 3)`(0이면 빼도 된다)로 바꾼다 — miss 표본의 `sql_count`·`sql_ms`·`pool_wait_ms`가 이제 적재 SQL을 담고, 합쳐진 표본은 `sql_count=0`과 `cache_waits=1`이 함께 온다. (3) 운영 콘솔·runbook에서 `result_cache_load`를 읽는 곳(표본 context 설명)을 `cache_waits`로 바꾼다. 옛 표본 행의 `result_cache_load`는 남겨 둔 채 읽는 쪽이 둘 다 인식하게 한 배포 동안 둔다. (4) 라이브러리 경로(Dagster resource·script)에서 계수 API가 필요하면 `kortravelcommon.web.timing_context`를 import한다(Starlette 불필요). `client._memory_response`의 `adopt_request_observability_context`(PG 표본 route)는 Geo 자체 문맥이라 그대로 둔다. |
+| Transport·Weather·Map | `ResultCache`를 쓰지 않으면 할 일 없음. 로그 줄 파서가 끝의 `이름=값`을 고정 목록으로 읽으면 `cache_*` 네 키를 허용한다. 직접 만든 single-flight가 있으면 `detached_context()`로 적재 task 문맥을 만들고 끝에서 `credit_load`/`record_load_wait`를 부른다. |
+
+- 검증 범위: common 단위 시험(owner 귀속·예외·owner 이탈·전원 이탈·대기 50개·관측 없음·요청 간 누수·미들웨어+SQLite 표본)만 실행했다. Geo 채택 PR의 표본·대시보드 확인은 Geo에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).

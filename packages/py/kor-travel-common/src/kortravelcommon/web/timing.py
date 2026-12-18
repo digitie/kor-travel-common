@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-transport@2a85eb67 backend/app/core/read_timing.py
 # Modified: 2026-12-17 — 앱별 계수를 이름으로 받고 임계·항상 기록 경로·완료 콜백을 주입받게 했다.
+# Modified: 2026-12-18 — 계수 문맥을 Starlette 없는 ``timing_context``로 옮기고 분리 적재 표시를 로그에 더했다.
 """요청 비용 관측: ``Server-Timing`` 헤더와 느린 요청 한 줄 로그.
 
 본문·질의·매개변수·실제 경로 값(ID·query)은 남기지 않는다. route template와 비용만 남긴다.
@@ -21,150 +22,56 @@ uvicorn은 앱 logger에 handler가 없어 WARNING 미만은 버려진다). ``on
 
 :func:`observe_engine`은 SQLAlchemy engine에 문장·pool 계수 listener를 건다. 요청 밖(수집·CLI)
 에서는 아무것도 세지 않는다.
+
+계수 문맥(:class:`RequestTiming`·:func:`count`·:func:`observe_engine` 등)은 Starlette 없이 import하는
+``web.timing_context``가 정본이고 이 모듈은 같은 객체를 다시 내보낸다. 미들웨어가 필요 없는 곳은
+``web.timing_context``를 쓴다. 결과 캐시처럼 요청 밖 task에서 도는 적재의 비용은 적재를 맡은 요청이
+넘겨받고(``cache_loads``·``cache_load_ms``), 그 적재를 기다리기만 한 요청은 ``cache_waits``·
+``cache_wait_ms``로 표시된다 — 로그 줄은 이 값이 0이 아닐 때만 끝에 붙인다. ``Server-Timing``
+헤더는 그대로다.
 """
 
 from __future__ import annotations
 
 import logging
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter, process_time, thread_time
-from typing import Any
 
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+# 계수 문맥은 Starlette 없는 ``timing_context``가 정본이다. 같은 객체를 다시 내보낸다.
+from .timing_context import (
+    _CURRENT,
+    RequestTiming,
+    _check_counter,
+    count,
+    credit_load,
+    current_timing,
+    detached_context,
+    observe_engine,
+    observe_native_statement,
+    record_load_wait,
+)
 
 __all__ = [
     "RequestSample",
     "RequestTiming",
     "ServerTimingMiddleware",
     "count",
+    "credit_load",
     "current_timing",
+    "detached_context",
     "observe_engine",
     "observe_native_statement",
+    "record_load_wait",
     "route_label",
 ]
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class RequestTiming:
-    statements: int = 0
-    sql_seconds: float = 0.0
-    #: pool에서 연결을 받기까지(대기열 + 새 연결 + pre-ping) 합. SQL 시간 밖 구간이다.
-    pool_wait_seconds: float = 0.0
-    pool_checkouts: int = 0
-    #: 이 요청 중 새로 만든 DB 연결 수. 0이 아니면 연결 수립 비용이 섞인다.
-    pool_connects: int = 0
-    #: 연결을 받은 직후 pool의 사용 중 연결 수 최댓값(QueuePool 계열만).
-    pool_checkedout: int | None = None
-    counters: dict[str, int] = field(default_factory=dict)
-
-
-_CURRENT: ContextVar[RequestTiming | None] = ContextVar("kortravel_request_timing", default=None)
-
-
-def current_timing() -> RequestTiming | None:
-    return _CURRENT.get()
-
-
-def _check_counter(name: str) -> None:
-    if not (name.isascii() and name.isidentifier()):
-        raise ValueError(f"계수 이름은 ASCII 식별자여야 합니다: {name!r}")
-
-
-@contextmanager
-def observe_native_statement() -> Iterator[None]:
-    """SQLAlchemy cursor hook 밖의 문장(예: driver native COPY)을 같은 요청 계수에 더한다.
-
-    성공한 문장만 시간을 더한다(cursor hook과 같다).
-    """
-    timing = _CURRENT.get()
-    started = perf_counter()
-    if timing is not None:
-        timing.statements += 1
-    yield
-    if timing is not None:
-        timing.sql_seconds += perf_counter() - started
-
-
-def count(name: str, amount: int = 1) -> None:
-    """앱 계수(예: ``page_builds``)를 올린다. 요청 밖이면 no-op.
-
-    이름은 ASCII 식별자다(헤더에 실린다).
-    """
-    _check_counter(name)
-    timing = _CURRENT.get()
-    if timing is not None:
-        timing.counters[name] = timing.counters.get(name, 0) + amount
-
-
-def _wrap_pool(pool: Any) -> None:
-    # pool checkout 이벤트는 연결을 받은 뒤에만 와 대기 시작을 모른다. engine은 모든 연결을
-    # pool.connect()로 받으므로 그 호출을 감싸 대기열·새 연결·pre-ping을 함께 잰다.
-    if getattr(pool, "_kortravel_timing", False):
-        return
-    connect = pool.connect
-
-    def timed_connect() -> Any:
-        timing = _CURRENT.get()
-        if timing is None:
-            return connect()
-        started = perf_counter()
-        try:
-            return connect()
-        finally:
-            timing.pool_wait_seconds += perf_counter() - started
-            timing.pool_checkouts += 1
-            checkedout = getattr(pool, "checkedout", None)
-            if callable(checkedout):
-                timing.pool_checkedout = max(checkedout(), timing.pool_checkedout or 0)
-
-    pool.connect = timed_connect
-    pool._kortravel_timing = True
-
-
-def observe_engine(engine: Any) -> None:
-    """동기 ``Engine`` 또는 ``AsyncEngine``에 계수 listener를 건다(한 번만)."""
-    from sqlalchemy import event
-
-    sync_engine = getattr(engine, "sync_engine", engine)
-    if sync_engine is None:  # 옵션만 검증하는 시험 대역
-        return
-    if getattr(sync_engine, "_kortravel_timing", False):
-        return
-    sync_engine._kortravel_timing = True
-
-    @event.listens_for(sync_engine, "before_cursor_execute")
-    def before(conn, cursor, statement, parameters, context, executemany):  # noqa: ANN001
-        timing = _CURRENT.get()
-        if timing is not None:
-            timing.statements += 1
-            context._kortravel_timing = (timing, perf_counter())
-
-    @event.listens_for(sync_engine, "after_cursor_execute")
-    def after(conn, cursor, statement, parameters, context, executemany):  # noqa: ANN001
-        measured = getattr(context, "_kortravel_timing", None)
-        if measured is not None:
-            timing, started = measured
-            timing.sql_seconds += perf_counter() - started
-
-    @event.listens_for(sync_engine, "connect")
-    def connected(dbapi_connection, connection_record):  # noqa: ANN001
-        timing = _CURRENT.get()
-        if timing is not None:
-            timing.pool_connects += 1
-
-    @event.listens_for(sync_engine, "engine_disposed")
-    def disposed(disposed_engine):  # noqa: ANN001
-        _wrap_pool(disposed_engine.pool)
-
-    _wrap_pool(sync_engine.pool)
 
 
 def route_label(scope: Scope) -> str:
@@ -176,6 +83,17 @@ def route_label(scope: Scope) -> str:
     if isinstance(route, Mount):
         return "/*"
     return "unmatched"
+
+
+def _cache_fields(timing: RequestTiming) -> list[str]:
+    fields = []
+    if timing.cache_loads:
+        fields += [f"cache_loads={timing.cache_loads}",
+                   f"cache_load_ms={timing.cache_load_seconds * 1000:.3f}"]
+    if timing.cache_waits:
+        fields += [f"cache_waits={timing.cache_waits}",
+                   f"cache_wait_ms={timing.cache_wait_seconds * 1000:.3f}"]
+    return fields
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,7 +214,9 @@ class ServerTimingMiddleware:
             error=error, inflight_start=inflight_start, inflight_end=self._inflight,
         )
         if slow or always:
-            counters = " ".join(f"{k}={v}" for k, v in timing.counters.items())
+            counters = " ".join(
+                [f"{k}={v}" for k, v in timing.counters.items()] + _cache_fields(timing),
+            )
             logger.warning(
                 "%s route=%s method=%s status=%s start=%s duration_ms=%.3f sql_count=%s "
                 "sql_ms=%.3f cpu_ms=%.3f loop_cpu_ms=%.3f pool_ms=%.3f pool_checkouts=%s "
