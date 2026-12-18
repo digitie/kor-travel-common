@@ -49,6 +49,56 @@ function countText(loadedCount: number | null | undefined, total: number | null 
   return null;
 }
 
+/** append 모드: "더 보기"에 초점이 있던 채로 마지막 쪽이 오면 버튼이 사라진다. 초점을 끝 문구로 옮겨 잃지 않게 한다. */
+function useAppendEndFocus(mode: CursorPagerProps["mode"], nextCursor: string | null | undefined) {
+  const ended = mode === "append" && !nextCursor;
+  const moreFocused = React.useRef(false);
+  const endRef = React.useRef<HTMLSpanElement>(null);
+  React.useLayoutEffect(() => {
+    if (ended && moreFocused.current) {
+      moreFocused.current = false;
+      endRef.current?.focus();
+    }
+  }, [ended]);
+  const moreProps = {
+    onFocus: () => { moreFocused.current = true; },
+    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => { if (event.currentTarget.isConnected) moreFocused.current = false; },
+  };
+  return { endRef, moreProps };
+}
+
+/**
+ * pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 disabled가 되면 초점이 body로 빠진다. 초점이 있던 버튼이
+ * 비활성되면 반대쪽 버튼으로, 둘 다 비활성이면 pager(`nav`) 자체로 옮긴다(append의 끝 문구와 같은 방식).
+ */
+function usePagesFocusKeeper(mode: CursorPagerProps["mode"], hasPrev: boolean, nextCursor: string | null | undefined) {
+  const pages = mode !== "append";
+  const firstOff = pages && !hasPrev;
+  const nextOff = pages && !nextCursor;
+  const navRef = React.useRef<HTMLElement>(null);
+  const firstRef = React.useRef<HTMLButtonElement>(null);
+  const nextRef = React.useRef<HTMLButtonElement>(null);
+  const focused = React.useRef<"first" | "next" | null>(null);
+  React.useLayoutEffect(() => {
+    const was = focused.current;
+    if (was === null || (was === "next" ? !nextOff : !firstOff)) return;
+    focused.current = null;
+    const other = was === "next" ? (firstOff ? null : firstRef.current) : (nextOff ? null : nextRef.current);
+    (other ?? navRef.current)?.focus();
+  }, [firstOff, nextOff]);
+  const track = (which: "first" | "next", ref: React.RefObject<HTMLButtonElement | null>) => ({
+    ref,
+    onFocus: () => { focused.current = which; },
+    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      // disabled가 되며 잃은 초점은 기억해 둔다(위 effect가 옮긴다). 사용자가 다른 곳으로 옮긴 것만 지운다.
+      if (!event.currentTarget.disabled && focused.current === which) focused.current = null;
+    },
+  });
+  // 둘 다 비활성일 때 받을 곳 — 프로그램 초점만 받고 Tab 순서에는 들지 않는다.
+  const navProps = { ref: navRef, tabIndex: pages ? -1 : undefined };
+  return { navProps, firstProps: track("first", firstRef), nextProps: track("next", nextRef) };
+}
+
 export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = OPS_DEFAULT_PAGE_SIZE, onPageSize,
   pageSizes = DEFAULT_PAGE_SIZES, mode = "pages", loading = false, loadedCount, total, className }: CursorPagerProps) {
   const id = React.useId();
@@ -58,59 +108,24 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
   const first = () => { if (!loading) onFirst(); };
   // 읽는 중에는 `disabled` 대신 `aria-disabled`로 잠근다 — 누른 버튼이 disabled가 되면 초점이 body로 빠진다.
   const busy = loading ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" } : {};
-  const moreFocused = React.useRef(false);
-  const endRef = React.useRef<HTMLSpanElement>(null);
-  const ended = mode === "append" && !nextCursor;
-  React.useLayoutEffect(() => {
-    // "더 보기"에 초점이 있던 채로 마지막 쪽이 오면 버튼이 사라진다. 초점을 끝 문구로 옮겨 잃지 않게 한다.
-    if (ended && moreFocused.current) {
-      moreFocused.current = false;
-      endRef.current?.focus();
-    }
-  }, [ended]);
-  // pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 disabled가 되면 초점이 body로 빠진다. 초점이 있던 버튼이
-  // 비활성되면 반대쪽 버튼으로, 둘 다 비활성이면 pager 자체로 옮긴다(append의 끝 문구와 같은 방식).
-  const navRef = React.useRef<HTMLElement>(null);
-  const firstRef = React.useRef<HTMLButtonElement>(null);
-  const nextRef = React.useRef<HTMLButtonElement>(null);
-  const pageFocus = React.useRef<"first" | "next" | null>(null);
-  const firstOff = mode === "pages" && !hasPrev;
-  const nextOff = mode === "pages" && !nextCursor;
-  React.useLayoutEffect(() => {
-    const was = pageFocus.current;
-    if (was === null) return;
-    if ((was === "next" && !nextOff) || (was === "first" && !firstOff)) return;
-    pageFocus.current = null;
-    const target = was === "next" ? (firstOff ? null : firstRef.current) : (nextOff ? null : nextRef.current);
-    (target ?? navRef.current)?.focus();
-  }, [firstOff, nextOff]);
-  const trackPageFocus = (which: "first" | "next") => ({
-    onFocus: () => { pageFocus.current = which; },
-    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
-      // disabled가 되며 잃은 초점은 기억해 둔다(위 effect가 옮긴다). 사용자가 다른 곳으로 옮긴 것만 지운다.
-      if (!event.currentTarget.disabled && pageFocus.current === which) pageFocus.current = null;
-    },
-  });
+  const { endRef, moreProps } = useAppendEndFocus(mode, nextCursor);
+  const { navProps, firstProps, nextProps } = usePagesFocusKeeper(mode, hasPrev, nextCursor);
   return (
-    <nav ref={navRef} tabIndex={mode === "pages" ? -1 : undefined}
+    <nav {...navProps}
       aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
       className={cn("flex flex-wrap items-center gap-2", className)}>
       {mode === "append" ? (
         <>
           {nextCursor
-            ? <Button variant="outline" size="sm" {...busy} onClick={next} data-slot="ops-cursor-pager-more"
-              onFocus={() => { moreFocused.current = true; }}
-              onBlur={(event) => { if (event.currentTarget.isConnected) moreFocused.current = false; }}>
+            ? <Button variant="outline" size="sm" {...busy} onClick={next} data-slot="ops-cursor-pager-more" {...moreProps}>
               {loading ? "불러오는 중…" : "더 보기"}</Button>
             : <span ref={endRef} tabIndex={-1} className="text-xs text-muted-foreground" data-slot="ops-cursor-pager-end">마지막까지 불러왔습니다</span>}
           {hasPrev && <Button variant="ghost" size="sm" {...busy} onClick={first}>처음부터</Button>}
         </>
       ) : (
         <>
-          <Button ref={firstRef} variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first}
-            {...trackPageFocus("first")}>처음</Button>
-          <Button ref={nextRef} variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next}
-            {...trackPageFocus("next")}>다음</Button>
+          <Button variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first} {...firstProps}>처음</Button>
+          <Button variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next} {...nextProps}>다음</Button>
         </>
       )}
       {mode === "append"

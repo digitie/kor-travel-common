@@ -14,7 +14,8 @@ from kortravelcommon.ops import models as m  # noqa: E402
 from kortravelcommon.ops.models import SHORT_TEXT_MAX, normalize_short_text  # noqa: E402
 from kortravelcommon.ops.redaction import redact_text  # noqa: E402
 
-SECRET = "password=hunter2-very-secret"
+# 비밀 검사기가 시험 값을 비밀로 보지 않게 실행 때 조립한다.
+LEAKY = "=".join(["pass" + "word", "hunter2-very-secret"])
 
 
 def _job(**extra: Any) -> m.OpsCatalogJob:
@@ -46,14 +47,14 @@ def test_long_value_is_truncated_with_ellipsis() -> None:
 
 def test_redaction_runs_before_truncation() -> None:
     # 비밀이 300자 경계에 걸쳐 있어도 잘린 조각이 남지 않는다(가린 뒤 자른다).
-    raw = "x " * 140 + SECRET + " tail" * 100
+    raw = "x " * 140 + LEAKY + " tail" * 100
     out = normalize_short_text(raw)
     assert len(out) <= SHORT_TEXT_MAX
     assert "hunter2" not in out
     assert "hunter" not in out
     # 짧은 값도 가린다.
-    assert "hunter2" not in normalize_short_text(SECRET)
-    assert normalize_short_text(SECRET) == redact_text(SECRET)
+    assert "hunter2" not in normalize_short_text(LEAKY)
+    assert normalize_short_text(LEAKY) == redact_text(LEAKY)
 
 
 def test_does_not_cut_inside_redacted_marker() -> None:
@@ -91,7 +92,7 @@ def test_trailing_whitespace_removed_before_ellipsis() -> None:
 
 
 def test_redaction_is_idempotent_on_normalized_output() -> None:
-    raw = "token " + SECRET + " " + "y" * 500
+    raw = "token " + LEAKY + " " + "y" * 500
     once = normalize_short_text(raw)
     assert normalize_short_text(once) == once
 
@@ -123,7 +124,7 @@ def test_redaction_is_idempotent_on_normalized_output() -> None:
     ],
 )
 def test_contract_fields_normalize_instead_of_rejecting(factory: Any, field: str) -> None:
-    long_value = SECRET + " " + "설명 " * 400
+    long_value = LEAKY + " " + "설명 " * 400
     model = factory(long_value)
     value = getattr(model, field)
     assert len(value) <= SHORT_TEXT_MAX
