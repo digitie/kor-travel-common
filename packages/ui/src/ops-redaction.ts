@@ -139,7 +139,7 @@ function applies(p: CompiledPattern, text: string): boolean {
   const hay = p.fold ? text.toLowerCase() : text;
   return p.requires.some((r) => hay.includes(r));
 }
-const templateGroup = /\{([0-9]{1,2})\}/g; // 치환 틀의 그룹 번호(0~99, Python과 같다)
+const templateGroup = /\{([0-9])\}/g;
 
 /** 키 이름이 비밀을 담는 이름인가(소문자·`-`·`_` 제거 뒤 부분 문자열/정확 일치, 계약 허용 키 제외). */
 export function isSensitiveKey(key: string): boolean {
