@@ -1,3 +1,7 @@
+## 2026-12-18 — UI·토큰·토스트 1.6.0 · Python 1.8.0 버전 올림
+
+#251·#252·#253·#254·#255를 모아 패키지 버전을 올리고 CHANGELOG를 1.6.0·1.8.0 절로 옮긴다. tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 올린다. 지도 라이브러리 정책 핀도 `vworld-map-*` 1.1.0으로 올린다. 다음 한 작업은 이 PR 병합 커밋의 main 제작본으로 카탈로그·Python 핀을 고정하는 PR, 그다음 네 태그와 Release 발행이다. 이어서 #256을 담은 UI 1.6.1 · Python 1.8.1을 같은 절차로 낸다.
+
 ## 2026-12-18 — 공용화 2차 후속 gap(Python·도구, #253)
 
 앱 2단계 이관에서 나온 Python·도구 gap(가림 보강, 공유 advisory lock, cursor 종류별 상한, SQLSTATE 표 단일화, 고아 run 단일 닫기, Telegram `api_base`·DB 없는 발송, `secret_scrub`, 도구 selftest·원장 템플릿)을 1.8.0에 넣는다. UI 몫은 별도 PR. 다음 한 작업은 두 PR 병합 뒤 1.8.0 발행과 소비자 재고정이다. [결정: 고아 run](architecture/dagster-orphan-runs.md) · [소비자 할 일](architecture/consumers.md#9-공용화-2차-후속-채택python-180-2026-12-18)

@@ -269,3 +269,27 @@ Map 고유였던 원장·migration 검사도 일반화했다: `scripts/task_ledg
 | Concierge | `ops_dagster` 목록 cursor의 2048 자체 검사를 `CursorCodec(max_lengths={…})`·`codec.max_length(kind)`로 바꾼다. `db_retry.is_transient_database_error`는 그대로 `pg_verdict`를 쓴다(53300이 일시로 바뀐다). |
 | Transport·Weather | 고아 run 정산은 Python 1.8.0으로 올리면 heartbeat reaper와 recovery sensor가 같은 run을 한 번만 닫는다([결정](dagster-orphan-runs.md)). task 원장 채택은 [transport](../../templates/task-ledger/transport.toml)·[weather](../../templates/task-ledger/weather.toml) 템플릿으로 한다. |
 | 모두 | 가림 출력이 바뀐다 — 따옴표 값은 `"[REDACTED]"`로 따옴표를 남긴다. 기대값을 고정한 시험을 갱신한다. |
+
+## 10. 지도 표시 불가 오버레이 채택(ui 1.6.0, 2단계)
+
+common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-engine`)을 각 앱 지도에 연결한다. 엔진 쪽 `errorFallback`·`loadTimeoutMs`는 `vworld-map-web` 1.1.0([maplibre-vworld-react #35](https://github.com/digitie/maplibre-vworld-react/pull/35))부터 있으므로 **먼저 각 앱의 `vworld-map-web` 고정을 1.1.0 이상으로 올리고**(core도 1.1.0), 같은 PR에서 ui 1.6.0으로 올린다. 사용법은 [VWorld 지도 엔진 연결부](vworld-map-engine.md#지도를-표시할-수-없을-때--errorfallbackvworld-map-web-110-이상).
+
+```tsx
+<VWorldMapView apiKey={apiKey} loadTimeoutMs={15_000}
+  loadingSkeleton={<MapStatusOverlay state="loading" />}
+  errorFallback={mapStatusFallback} />
+```
+
+| 소비자 | 연결할 지도 | 걷어낼 수 있는 것 |
+|---|---|---|
+| Map admin | `vworld-map-view.tsx`를 쓰는 지도 화면 전부 | 자체 `fallback`·로딩 표시. 키 없는 배경을 쓰는 화면에는 `missing-api-key`가 오지 않는다 |
+| PinVi web | `apps/web`의 탐색·여행 지도(`TripMapView` 등). `apps/mobile`은 RN 엔진이라 대상 밖 | 자체 지도 실패 표시 |
+| Transport admin | `transport-map.tsx` | 자체 실패·로딩 표시 |
+| Weather admin | `weather-map.tsx`·`vworld-map-view.tsx` | 자체 실패·로딩 표시(타일 복구 판정 `MapTileNotice`는 그대로) |
+| Geo UI | `CoordinateMap` | 자체 실패 표시. 키 확인 중·미설정 안내는 `MapEngineState`로 남긴다 |
+| Concierge | `VWorldMap.tsx` | `MapLoadingSkeleton`·`MapFallback`·`MapRetryButton`, `errorFallback`으로 옮긴 뒤 `MapWebGLGuard` |
+
+- 로딩 판은 `slowAfterMs`(기본 20초) 뒤 지연 안내를 보인다. 엔진 `loadTimeoutMs`는 스타일까지만 재므로 타일 정지는 이 안내가 맡는다 — 자체 지연 안내를 걷어낼 때 `onRetry`(지도 재마운트)를 넘긴다.
+- 기록이 필요하면 `createMapStatusFallback({ onFailure })`로 바꾼다. 키가 URL **경로**에 있어 `redactText`로는 가려지지 않으므로 알려진 키 값을 바꾸고 URL을 걷어낸 뒤 남기거나 `code`만 남긴다. 앱 e2e가 옛 문구·선택자를 보면 `data-slot="map-status-overlay"`·`data-code`로 바꾼다.
+- `createMapStatusFallback(...)`은 지도를 감싼 client component에서 호출한다(Server Component에서 만든 함수는 넘기지 못한다).
+- 검증 범위: common 단위 시험만 실행했다. 실제 WebGL 브라우저·앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).

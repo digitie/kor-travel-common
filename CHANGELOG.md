@@ -1,23 +1,12 @@
 ## Unreleased
 
-- 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
-- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
+### Python 1.8.1 · UI 1.6.1 후보 — #252에서 미룬 P3 후속
 
-### Python·도구 — 공용화 2차 후속 gap(앱 이관에서 나온 것)
+- Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 글자 묶음(결합 부호·ZWJ 이모지·국기·한글 조합형)이나 가림 표식(`[REDACTED]`·`[REDACTED:pii]`) 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 자른 결과는 다시 가려 바뀌지 않을 때까지 되풀이하므로 재검증해도 값이 같다. 64 KiB를 넘는 원문은 마지막 공백에서 끊어(공백이 없으면 값 전체를 `[REDACTED]`) 경계에 걸친 비밀 조각을 남기지 않는다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림 규칙을 거친다. 비밀이 없는 문장도 규칙에 걸리면 가려진다: `Basic`·`Token`·`session:` 뒤 낱말(`"Token refresh job"` → `"Token [REDACTED] job"`), URL의 `code=` 등 query 값, 공인 IPv4·전자우편(`[REDACTED:pii]`). 앱이 이미 가려 넣던 `detail`·`message`·`error_message`는 대체로 그대로이고, 코드 정의 설명을 가리지 않고 넣던 앱은 표시가 달라질 수 있다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
+- ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 타입은 호환되지만(선택 필드 추가) 거절된 리디렉션의 `status` 값이 3xx에서 502로 바뀐다 — `status`로 5xx를 세는 지표는 `rejected`가 있는 관측을 upstream 실패와 따로 센다.
+- ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 고쳤다. 초점이 있는 버튼은 끝에 닿아도 native `disabled` 대신 `aria-disabled`로 잠가 초점이 그 자리에 남고(누름은 무시), 초점이 떠나면 예전처럼 `disabled`가 된다. "처음"도 같다. 초점이 없는 끝 버튼은 예전과 같다.
 
-- `yaml_strict.load_strict`가 파일 객체(text·binary)를 받는다. 예전에는 TAB 검사가 스트림을 끝까지 읽어 파서가 빈 문서(`None`)를 돌려줬다.
-- 가림(`ops.redaction` 규칙 JSON·Python, UI `redactText`는 같은 규칙으로 UI 다음 판에 함께 나간다): query 값 안 TAB 뒤 꼬리(`?key=AB<TAB>…&n=1`, 꼬리 바로 뒤에 `&이름=`이 올 때만 — TAB 구분 로그 열은 남긴다), 따옴표 값은 따옴표를 남기고 안만 가린다(JSON 비밀 키의 값이 `"[REDACTED]"` — 예전에는 따옴표까지 지워 JSON 줄이 깨졌다; `\'` escape·JSON-in-JSON·빈 따옴표 뒤 값 포함), 따옴표 없는 값이 JSON escape의 `\`를 삼키지 않는다, `token` 뒤 공백·`=` 할당(스킴 규칙이 `=`를 값으로 먹어 비밀이 새던 문제), 맨 `key=`·`sig=`(줄 머리·공백·`,[({:"'` 뒤의 따옴표 값 또는 16자 이상 불투명 토큰), Telegram bot token id 6~12자리·`bot` 접두 30자 이상, percent-encoding된 중첩 query 이름(`%3Ftoken%3D…`·`%253F…`·`%3B`, 정본 키 목록 전부), IPv4 대역 표기(`x.y.z.0/nn`)는 다시 가리지 않는다. **출력이 바뀐다** — 따옴표 값 기대값을 고정한 앱 시험은 갱신한다. 규칙 JSON에 `post_text` 패턴(나눠 가린 뒤 전체 텍스트에 한 번 더)이 생겼다.
-- `pg_advisory`: 모든 잠금 함수에 `shared=True`(공유 advisory lock, Geo `cross_process_lock(shared=True)` 대체). `release_session_advisory_lock`은 잡을 때와 같은 `shared`를 받는다.
-- `ops.cursor.CursorCodec(..., max_lengths={종류: 상한})`와 `max_length(kind)`. 기본 2048·`ops.logs` 5120은 그대로이고, 상한을 정한 종류만 `encode`가 넘치면 `ValueError`. 상한은 64~8192.
-- DB 일시 장애 SQLSTATE 표를 `pg_errors` 하나로 모았다(`CONNECTION_LOSS_SQLSTATES`·`RETRYABLE_CONTENTION_SQLSTATES`·`is_transient_sqlstate`). `web.db_errors` 값은 그대로이고, `provider_errors.pg_verdict`는 `53300`(접속 수 초과)을 TRANSIENT로, `08P01`을 판정 없음(None)으로 바꿨다.
-- 고아 Dagster run 단일 닫기: code server heartbeat의 `reap_orphan_runs`와 `native_incarnation_recovery_sensor`가 `dagster_recovery.close_orphan_run`(결과까지 보려면 `close_orphan_run_outcome`) 하나로 닫는다 — run별 PostgreSQL advisory lock(기다리지 않음) + 다시 읽기로 같은 run에 실패 이벤트가 두 번 쌓이지 않는다. 다른 정산기가 잠금을 쥔 run이 있으면 reaper는 예외로 끝나 5분 뒤 다시 본다. [결정 기록](docs/architecture/dagster-orphan-runs.md)
-- Telegram: `TelegramAlerter`·`TelegramOutboxSender`에 `api_base`(자체 Bot API 서버·relay, 검사 `telegram_api_base` — 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 — 점 있는 공인 host의 http(`http://telegram.test` 같은 시험 base 포함)는 이제 거절된다; 잘못된 값은 생성자에서 `ValueError`, `telegram_request`·`telegram_send_message`에서는 오류 코드 `TELEGRAM_BAD_API_BASE`), 원장 없이 보내는 `TelegramAlerter.send_text`(UTF-16 4096 단위로 자름). httpx 요청 로그의 토큰 가림이 host와 무관하게 `/bot<id>:<토큰>`을 가린다.
-- `kortravelcommon.secret_scrub`(표준 라이브러리만, Manager 원천 PV-256): 환경·`.env`에 실제로 있는 비밀 값과 변형(SQL `''`·JSON escape·percent-encoding 대·소문자), 겹친 비밀의 합친 구간, URL userinfo 비밀번호(빈 사용자 이름 포함)를 가린다. 구조는 문자열 키·bytes·set도 본다. `.env` 읽기는 앱이 한다.
-- 도구: `redaction-check.yml` `changed-only`의 merge-base 비교 경로(정책 그대로면 바뀐 파일만, 정책이 바뀌면 전체, scope에 바뀐 파일이 없으면 통과)를 workflow 본문 그대로 실행하는 시험을 더했다. task 원장 템플릿 `templates/task-ledger/transport.toml`·`weather.toml`(굵게·backtick ID). 조각 도구 채택 시 필수 검사 이름 확인 절차를 [채택 절차](docs/runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)에 적었다.
-
-- `ops.store.store_patch_downgrade_sql(cfg)`: 1.7.0 `store_patch_sql` 단계(운영자 확정 열·제약·`ops_action_target_idx`·감사 보호 함수)를 되돌려 dev10~1.6 모양으로 돌린다 — 앱 migration downgrade용, 앱을 내린 뒤 실행한다. dev10 열(`resolved_by`·`resolved_request_id`)은 남긴다 — 이전 revision이 dev10~1.6 모양일 때만 정확한 역연산이고, dev8·dev9에서 한 번에 1.7.0으로 올린 앱은 dev10 열·정비 UPDATE 권한을 직접 걷어낸다. 운영자 확정 행(`resolved_by = 'operator'`)이 있으면 감사 기록을 잃으므로 `object_not_in_prerequisite_state`(55000)로 거절한다. 첫 문장이 `ops_action`을 잠그므로 한 트랜잭션에서 실행한다.
-
-### ui
+## UI · tokens · toast 1.6.0 후보
 
 - 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
 - 오류 안내(`human-error`·`inline-error`), 관리 부품(`refresh-button`·`wizard-steps`·`issue-list`·`typed-confirm-field`), Next UI 지표(`admin-metrics`·`web-vitals-beacon`), 관리자 표시 포맷(`admin-format`·`admin-lists`) 하위 경로를 추가했다. 오류 코드 사전과 지표 경로 허용 목록은 앱이 주입한다. 새 런타임 의존은 없다. [사용과 채택 메모](docs/architecture/admin-parts.md)
@@ -34,7 +23,73 @@
   - `createHttpAuthAuditSink` `requestIdIn`(`body` 기본·`header`·`omit`) — 본문 모르는 키를 거부하는 수집 DTO(Geo)용.
   - `usePanelConfirm`: 연 패널에 묶인 확인(동시 요청 거부, `enabled` 거짓·unmount 때 대기 중 확인 취소).
   - `createBffHandler`: 경로별 `timeoutMs` 함수·`dispatchInit`(`dispatcher`·`keepalive`·`priority`만; dispatcher가 리디렉션·중계를 하지 않게 하는 것은 앱 책임이고, 보이는 리디렉션·다른 origin 응답을 502로 막는 검사는 최선 노력), upstream 관측 `onUpstream`, 대상 거절 상태 `targetRejectedStatus`(403·404). 고정 `timeoutMs`가 0·음수·NaN·2^31 이상이면 생성 때 던진다(이전에는 0이 즉시 504).
+- 지도 표시 불가 오버레이(`@kor-travel/ui/map-engine`): `MapStatusOverlay`(로딩 `status`·`slowAfterMs` 지연 안내·실패 `alert`, 키 없음·WebGL 미지원·시작 실패·스타일 실패·시간 초과·모르는 코드 문구, 다시 시도와 초점 잇기)와 `vworld-map-web` 1.1.0 `errorFallback`에 바로 넘기는 `mapStatusFallback`·`createMapStatusFallback`(코드별 문구·`onFailure` 기록), 코드 목록 `MAP_STATUS_ERROR_CODES`·`isMapStatusErrorCode`·`isRetryableMapStatusCode`. 엔진 의존은 더하지 않았고 원본 오류·URL·키는 그리지 않는다. 스타일은 `map-engine.css`(`map-status-*`). [사용](docs/architecture/vworld-map-engine.md#지도를-표시할-수-없을-때--errorfallbackvworld-map-web-110-이상) · [채택](docs/architecture/consumers.md#10-지도-표시-불가-오버레이-채택ui-160-2단계)
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
+- 비밀값 읽기 실패 상태(`@kor-travel/ui/settings`)와 가림 규칙(`redactText`) 변경은 Python과 같은 규칙이라 아래 "함께 들어가는 변경" 절에 적었다.
+- 의존성 정책(`dependency-policy.json`·`frontend-dependencies.json`)의 지도 라이브러리 정확 버전을 `vworld-map-web`·`vworld-map-core`·`vworld-map-rn` 1.1.0으로 올렸다(maplibre-vworld-react `34b6b8be140d0256253eb7a631480c52b4ac6de2`, 원장 `frontend-artifacts.json`). 지도 표시 불가 오버레이가 맞춘 판이다. 앱은 vendor 지도 tarball을 1.1.0으로 함께 바꾼다.
+- tokens·toast는 같은 의존성 정책 파일을 담으므로 함께 1.6.0으로 올렸다. 값 변경은 없다.
+
+### Breaking
+
+없음. 공개 export·하위 경로·CSS 경로를 지우거나 이름을 바꾸지 않았고 새 prop은 모두 선택이다. 다만 다음 출력·마크업은 바뀌므로 채택 PR에서 시험 기대값과 선택자를 확인한다.
+
+- `redactText` 출력: 따옴표 값은 따옴표를 남기고 안만 가린다, UUID 속 숫자 묶음을 전화번호로 가리지 않는다, 16진 글자에 붙은 번호는 남긴다.
+- `formatBytes` 천 단위 쉼표·단위 올림, `OpsScreenFallback` 오류 칸 구조(`[data-slot=*-error] > span` 선택자), `CursorPager`가 읽는 중 `aria-disabled`로 잠근다.
+
+## Python 1.8.0 후보
+
+### Python·도구 — 공용화 2차 후속 gap(앱 이관에서 나온 것)
+
+- `yaml_strict.load_strict`가 파일 객체(text·binary)를 받는다. 예전에는 TAB 검사가 스트림을 끝까지 읽어 파서가 빈 문서(`None`)를 돌려줬다.
+- 가림(`ops.redaction` 규칙 JSON·Python, UI `redactText`는 같은 규칙으로 UI 다음 판에 함께 나간다): query 값 안 TAB 뒤 꼬리(`?key=AB<TAB>…&n=1`, 꼬리 바로 뒤에 `&이름=`이 올 때만 — TAB 구분 로그 열은 남긴다), 따옴표 값은 따옴표를 남기고 안만 가린다(JSON 비밀 키의 값이 `"[REDACTED]"` — 예전에는 따옴표까지 지워 JSON 줄이 깨졌다; `\'` escape·JSON-in-JSON·빈 따옴표 뒤 값 포함), 따옴표 없는 값이 JSON escape의 `\`를 삼키지 않는다, `token` 뒤 공백·`=` 할당(스킴 규칙이 `=`를 값으로 먹어 비밀이 새던 문제), 맨 `key=`·`sig=`(줄 머리·공백·`,[({:"'` 뒤의 따옴표 값 또는 16자 이상 불투명 토큰), Telegram bot token id 6~12자리·`bot` 접두 30자 이상, percent-encoding된 중첩 query 이름(`%3Ftoken%3D…`·`%253F…`·`%3B`, 정본 키 목록 전부), IPv4 대역 표기(`x.y.z.0/nn`)는 다시 가리지 않는다. **출력이 바뀐다** — 따옴표 값 기대값을 고정한 앱 시험은 갱신한다. 규칙 JSON에 `post_text` 패턴(나눠 가린 뒤 전체 텍스트에 한 번 더)이 생겼다.
+- `pg_advisory`: 모든 잠금 함수에 `shared=True`(공유 advisory lock, Geo `cross_process_lock(shared=True)` 대체). `release_session_advisory_lock`은 잡을 때와 같은 `shared`를 받는다.
+- `ops.cursor.CursorCodec(..., max_lengths={종류: 상한})`와 `max_length(kind)`. 기본 2048·`ops.logs` 5120은 그대로이고, 상한을 정한 종류만 `encode`가 넘치면 `ValueError`. 상한은 64~8192.
+- DB 일시 장애 SQLSTATE 표를 `pg_errors` 하나로 모았다(`CONNECTION_LOSS_SQLSTATES`·`RETRYABLE_CONTENTION_SQLSTATES`·`is_transient_sqlstate`). `web.db_errors` 값은 그대로이고, `provider_errors.pg_verdict`는 `53300`(접속 수 초과)을 TRANSIENT로, `08P01`을 판정 없음(None)으로 바꿨다.
+- 고아 Dagster run 단일 닫기: code server heartbeat의 `reap_orphan_runs`와 `native_incarnation_recovery_sensor`가 `dagster_recovery.close_orphan_run`(결과까지 보려면 `close_orphan_run_outcome`) 하나로 닫는다 — run별 PostgreSQL advisory lock(기다리지 않음) + 다시 읽기로 같은 run에 실패 이벤트가 두 번 쌓이지 않는다. 다른 정산기가 잠금을 쥔 run이 있으면 reaper는 예외로 끝나 5분 뒤 다시 본다. [결정 기록](docs/architecture/dagster-orphan-runs.md)
+- Telegram: `TelegramAlerter`·`TelegramOutboxSender`에 `api_base`(자체 Bot API 서버·relay, 검사 `telegram_api_base` — 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 — 점 있는 공인 host의 http(`http://telegram.test` 같은 시험 base 포함)는 이제 거절된다; 잘못된 값은 생성자에서 `ValueError`, `telegram_request`·`telegram_send_message`에서는 오류 코드 `TELEGRAM_BAD_API_BASE`), 원장 없이 보내는 `TelegramAlerter.send_text`(UTF-16 4096 단위로 자름). httpx 요청 로그의 토큰 가림이 host와 무관하게 `/bot<id>:<토큰>`을 가린다.
+- `kortravelcommon.secret_scrub`(표준 라이브러리만, Manager 원천 PV-256): 환경·`.env`에 실제로 있는 비밀 값과 변형(SQL `''`·JSON escape·percent-encoding 대·소문자), 겹친 비밀의 합친 구간, URL userinfo 비밀번호(빈 사용자 이름 포함)를 가린다. 구조는 문자열 키·bytes·set도 본다. `.env` 읽기는 앱이 한다.
+- 도구: `redaction-check.yml` `changed-only`의 merge-base 비교 경로(정책 그대로면 바뀐 파일만, 정책이 바뀌면 전체, scope에 바뀐 파일이 없으면 통과)를 workflow 본문 그대로 실행하는 시험을 더했다. task 원장 템플릿 `templates/task-ledger/transport.toml`·`weather.toml`(굵게·backtick ID). 조각 도구 채택 시 필수 검사 이름 확인 절차를 [채택 절차](docs/runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)에 적었다.
+
+- `ops.store.store_patch_downgrade_sql(cfg)`: 1.7.0 `store_patch_sql` 단계(운영자 확정 열·제약·`ops_action_target_idx`·감사 보호 함수)를 되돌려 dev10~1.6 모양으로 돌린다 — 앱 migration downgrade용, 앱을 내린 뒤 실행한다. dev10 열(`resolved_by`·`resolved_request_id`)은 남긴다 — 이전 revision이 dev10~1.6 모양일 때만 정확한 역연산이고, dev8·dev9에서 한 번에 1.7.0으로 올린 앱은 dev10 열·정비 UPDATE 권한을 직접 걷어낸다. 운영자 확정 행(`resolved_by = 'operator'`)이 있으면 감사 기록을 잃으므로 `object_not_in_prerequisite_state`(55000)로 거절한다. 첫 문장이 `ops_action`을 잠그므로 한 트랜잭션에서 실행한다.
+
+### Python — 웹 계층(extra `web`·`geoip`)
+
+- Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
+- `web`에 공개 API 동시성 입장 제한, 여러 worker가 나누는 고정 창 요청 수 제한, 기본 보안 헤더, 신뢰 proxy 뒤 client IP와 대한민국 IP 게이트(새 extra `geoip`)를 더했다.
+- `web`에 내용 기반 ETag와 본문 읽기 전 304, worker thread 직렬화·gzip, `Server-Timing`과 느린 요청 로그, release로 키를 나누는 결과 캐시, 기동 warmup과 `/ready` 상태를 더했다.
+
+### Python — 실패 판정·재시도·회로·잠금·입장 제한·감시
+
+- provider·외부 HTTP 실패 판정(`provider_errors`): Map·PinVi·Concierge가 따로 두던 일시 오류·일일 한도·원천 형식 변경 판정을 앱이 provider 목록을 주입하는 정책 하나로 합친다. DB 오류는 `pg_verdict`가 SQLSTATE로 판정한다. 표준 라이브러리만으로 import된다(httpx는 있으면 쓴다).
+- `dagster_retry.fail_fast_on_terminal`·`terminal_failure`: 한도 소진·형식 변경을 `Failure(allow_retries=False)`로 바꿔 asset 재시도 정책을 건너뛴다.
+- 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
+- `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
+- [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
+- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 획득·본문이 실패·취소되거나 해제가 실패하면 연결을 폐기해(Map `connection_advisory_lock` 규칙) lock을 쥔 연결이 pool로 돌아가지 않게 한다. session은 연결에 묶인 것만 받는다.
+- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
+- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
+- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
+
+### Python — Dagster 운영 패턴·진단·수집 품질 게이트
+
+- Dagster 운영 패턴을 공유한다. 배포 pause 등으로 빠진 정규 tick만 다시 실행하는 보충 schedule, 살아 있는 앞 실행과 겹친 실행을 실패 대신 기록된 건너뜀으로 끝내는 경계, 짧은 작업 몫의 실행 슬롯을 남기는 tag, 프로세스 간 provider 동시성·메모리 예약, code location·소유 tag로 실행 조회를 좁히는 filter를 추가한다. [적용 가이드 §21](docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)
+- Dagster 진단 도구를 공유한다. 증명된 만료 compute log만 지우는 보존 sweep, 진척 신호 없이 멈춘 asyncio 블록의 task 스택 경고, 배포 세대가 run을 실제로 완주하는지 재는 게이트와 일하지 않는 탐침 job, 공용 plane의 location별 tick 정지 판정을 추가한다. [적용 가이드 §22](docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)
+- 수집 품질 게이트를 공유한다. 배치 필드 채움률을 직전 기준선과 비교해 전부 비거나 급감한 필드를 알리고, 원천 응답의 모든 행에서 사라진 필드를 형식 변경으로 판정해 비밀값 없이 기록하며, 지역 힌트와 확정 주소의 시도 불일치를 잡는다. [사용법](packages/py/kor-travel-common/README.md#수집-품질-게이트)
+
+### Breaking
+
+없음. 공개 함수·클래스를 지우거나 시그니처를 바꾸지 않았고 새 의존은 선택 extra(`secrets`)뿐이다. 다만 다음 동작은 바뀌므로 채택 PR에서 확인한다.
+
+- 가림 출력(`ops.redaction`): 위 UI와 같은 변화.
+- `provider_errors.pg_verdict`: `53300`은 TRANSIENT, `08P01`은 판정 없음(None).
+- Telegram `api_base` 검사: 점 있는 공인 host의 평문 http를 거절한다.
+
+## UI 1.6.0 · Python 1.8.0에 함께 들어가는 변경
+
+### 저장소 공용 도구
+
+- 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
+- task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
 
 ### Python — provider 비밀값 암호화(extra `secrets`)
 
@@ -49,11 +104,9 @@
 - `redaction.json`의 `phone_kr_mobile`·`phone_kr_landline`이 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다(`+82` 꼴은 앞이 숫자일 때만 제외). 예전에는 UUID 속 숫자 묶음(`…d068-5354-4051…`, `00000a02-1234-4123-…`)을 전화번호로 읽어 Dagster run_id·요청 ID 일부를 `[REDACTED:pii]`로 바꿨다(운영 동작 `effect`의 run_id 일부). 이제 UUID(대·소문자, 하이픈 유무)는 그대로 남는다. 한글·밑줄·기호·공백·JSON escape(`\n010-…`)·16진이 아닌 영문자(`Tel010-…`·`HP010…`·`…5678x`) 옆 전화번호는 예전처럼 가린다. 16진 글자에 붙은 번호(`ab02-123-4567`·`…5678ef`·URL 인코딩 `tel%3A010…`·`…5678ext`)는 식별자로 보고 남긴다 — 예전에는 가렸던 꼴이다. 전화번호 말고 숫자 패턴(주민등록번호·카드·사업자 번호)은 공용 규칙에 없다.
 - Python과 UI(`redactText`)를 함께 올린다. UUID가 가려진 결과를 시험으로 고정한 앱은 기대값을 갱신한다.
 
-### Python 1.8.1 · UI 1.6.1 후보 — #252에서 미룬 P3 후속
+### Python · UI — 가림 후속(리뷰)
 
-- Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 글자 묶음(결합 부호·ZWJ 이모지·국기·한글 조합형)이나 가림 표식(`[REDACTED]`·`[REDACTED:pii]`) 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 자른 결과는 다시 가려 바뀌지 않을 때까지 되풀이하므로 재검증해도 값이 같다. 64 KiB를 넘는 원문은 마지막 공백에서 끊어(공백이 없으면 값 전체를 `[REDACTED]`) 경계에 걸친 비밀 조각을 남기지 않는다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림 규칙을 거친다. 비밀이 없는 문장도 규칙에 걸리면 가려진다: `Basic`·`Token`·`session:` 뒤 낱말(`"Token refresh job"` → `"Token [REDACTED] job"`), URL의 `code=` 등 query 값, 공인 IPv4·전자우편(`[REDACTED:pii]`). 앱이 이미 가려 넣던 `detail`·`message`·`error_message`는 대체로 그대로이고, 코드 정의 설명을 가리지 않고 넣던 앱은 표시가 달라질 수 있다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
-- ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 타입은 호환되지만(선택 필드 추가) 거절된 리디렉션의 `status` 값이 3xx에서 502로 바뀐다 — `status`로 5xx를 세는 지표는 `rejected`가 있는 관측을 upstream 실패와 따로 센다.
-- ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 고쳤다. 초점이 있는 버튼은 끝에 닿아도 native `disabled` 대신 `aria-disabled`로 잠가 초점이 그 자리에 남고(누름은 무시), 초점이 떠나면 예전처럼 `disabled`가 된다. "처음"도 같다. 초점이 없는 끝 버튼은 예전과 같다.
+- 가림 후속(리뷰): 세션 규칙은 상태 단어(`closed`·`rollback`·`expired`·`none` 등)를 값으로 보지 않는다. OAuth `state`는 OAuth 경로이거나 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때만 가린다(`/api/redirect?state=FAILED`·`#state=running`은 보존). URL 밖 맨 `&code=`는 값이 1~10자리 숫자(행정 코드)면 남긴다 — 인가 코드·`key`·`sig`는 폼 본문에서도 가린다. Python·UI를 함께 올린다.
 
 ## UI · tokens · toast 1.5.0 후보
 
@@ -89,12 +142,6 @@
 - 동작 상태 저장소를 `sessionStorage`에 지속할 수 있다(`createOpsActionStateStore({ storage, namespace, owner })`, 로그아웃 때 `clearOpsActionStorage`) — 결과 미상 요청이 새로고침 뒤에도 같은 키·본문으로만 다시 간다. 입력 명세가 있는 동작의 미리보기는 실행 대화 안에서 같은 입력으로 하고, 결과 미상이면 버튼 옆에서 운영자 확인 처리(`OpsActionHandlers.resolve`)를 연다.
 - 새 화면 부품: `ActionHistory`(감사 이력·운영자 확정), `WorkItemList`·`WorkItemDetail`, `DatasetDetail`·`PolicyEditor`(revision 충돌 시 초안 유지·rebase), `OpsStatusPanels`. `ScheduleBoard`(cron override·tick 오류·행 선택), `DatasetFreshness`(차원 열·다음 실행·이슈·검색·상태 필터·요약·행 선택), `DagsterCatalog`(등록부 비교·Dagster 버전), `DependencyHealthList`(이름·지연), `ResourceBoard`(컨테이너 이미지·서비스)를 넓혔다. 상태 레지스트리에 `work_item`·`panel` domain, freshness `never_run`·`disabled`. **`OpsFreshnessState`·Python `FreshnessState`에 값 두 개가 늘어 앱의 전수 `switch`는 타입 검사에서 걸린다 — 채택 PR에서 두 값을 처리한다.**
 
-### Python — 웹 계층(extra `web`·`geoip`)
-
-- Python `web` extra를 추가했다. RFC 7807 problem의 `code`·`Retry-After`, 응답 시작 전 일시 DB 오류의 503 변환, handler 전체 상한과 요청 읽기 마감(문장 상한·pool 대기 축소)을 공유한다. [채택 가이드](docs/runbooks/web-layer-adoption.md)
-- `web`에 공개 API 동시성 입장 제한, 여러 worker가 나누는 고정 창 요청 수 제한, 기본 보안 헤더, 신뢰 proxy 뒤 client IP와 대한민국 IP 게이트(새 extra `geoip`)를 더했다.
-- `web`에 내용 기반 ETag와 본문 읽기 전 304, worker thread 직렬화·gzip, `Server-Timing`과 느린 요청 로그, release로 키를 나누는 결과 캐시, 기동 warmup과 `/ready` 상태를 더했다.
-
 ### Python · UI — DB 백업·복원과 outbox
 
 - Python `db_backup`·`db_restore_swap`: DB 하나 단위의 백업(manifest v1·SHA256SUMS)·검증(quick·toc·drill)·보존 정리와 복원 hot-swap(staging 복원 → DB 수준 속성 이월 → 쓰기 정지 → 한 transaction rename → 확인 → 자동 되돌림·latch 해소)을 추가한다. 표준 라이브러리만 써서 Manager가 SHA 고정 사본으로 쓸 수 있다. [설계](docs/architecture/backup-restore.md). 기존 API는 바뀌지 않는다.
@@ -118,29 +165,10 @@
 - 상대 URL 값은 `)]}`에서 끊지 않는다(꼬리 누출 방지). 이미 가린 `[REDACTED]`는 다시 가리지 않는다.
 - 이름 끝말 규칙(`*key`)은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 보호한다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다(UI에는 없다).
 - 가림 출력이 넓어진다. Python과 UI(`redactText`)는 같은 규칙으로 함께 올려야 한다. 가림 결과 문자열을 시험으로 고정한 앱은 기대값을 갱신한다.
-- 가림 후속(리뷰): 세션 규칙은 상태 단어(`closed`·`rollback`·`expired`·`none` 등)를 값으로 보지 않는다. OAuth `state`는 OAuth 경로이거나 같은 query·fragment에 `code`·`id_token`·`access_token`·`error`·`session_state`가 있을 때만 가린다(`/api/redirect?state=FAILED`·`#state=running`은 보존). URL 밖 맨 `&code=`는 값이 1~10자리 숫자(행정 코드)면 남긴다 — 인가 코드·`key`·`sig`는 폼 본문에서도 가린다. Python·UI를 함께 올린다.
-
-### Python — 실패 판정·재시도·회로·잠금·입장 제한·감시
-
-- provider·외부 HTTP 실패 판정(`provider_errors`): Map·PinVi·Concierge가 따로 두던 일시 오류·일일 한도·원천 형식 변경 판정을 앱이 provider 목록을 주입하는 정책 하나로 합친다. DB 오류는 `pg_verdict`가 SQLSTATE로 판정한다. 표준 라이브러리만으로 import된다(httpx는 있으면 쓴다).
-- `dagster_retry.fail_fast_on_terminal`·`terminal_failure`: 한도 소진·형식 변경을 `Failure(allow_retries=False)`로 바꿔 asset 재시도 정책을 건너뛴다.
-- 회로 차단기(`circuit.TransportCircuit`, PinVi 원천)와 HTTP 라이브러리와 무관한 유한 재시도(`retrying.call_with_retries`·`acall_with_retries`)를 추가한다.
-- `ops.calllog`의 `target`에 요청을 받는 함수를 줄 수 있다. `host_target(...)`은 요청 host로 대상 이름을 정한다(한 client로 여러 원천을 부르는 Concierge). 기존 문자열 인자는 그대로다.
-- [앱별 이관 기준](docs/evidence/ops-followup/provider-errors.md)
-- PostgreSQL advisory lock과 CLI mutex(`pg_advisory`): Map·Geo·Concierge의 helper를 합친다. 문자열 키는 Map과, namespace 키는 Geo와 같은 정수를 만든다. 획득·본문이 실패·취소되거나 해제가 실패하면 연결을 폐기해(Map `connection_advisory_lock` 규칙) lock을 쥔 연결이 pool로 돌아가지 않게 한다. session은 연결에 묶인 것만 받는다.
-- 나가는 호출 입장 제한(`outbound_rate`): Concierge Gemini 제한기를 키별 DB 행의 RPM·TPM·RPD 판정으로 일반화한다(`rate_state_ddl`, `PgRateLimiter`, 순수 판정 `admit`).
-- Linux 자식 프로세스 감시자(`process_guard`): Concierge 감시자를 옮겨 메모리·시간 상한과 부모 사망 시 process group 회수를 공유한다. 자식 환경 변수 이름은 `KT_PROCESS_GUARD_PID`다.
-- [앱별 이관 기준](docs/evidence/ops-followup/lock-rate-guard.md)
 
 ### Python — 작은 프리미티브 승격
 
 - 작은 프리미티브를 승격한다: 중복 키를 거부하는 YAML 로더(`yaml_strict`, extra `yaml`), 상태 파일 원자적 쓰기(`secure_state_file`), cron 주기 유도(`cron_period`), PostgreSQL 일별 파티션 보존과 시간 GUC(`pg_partitions`·`pg_guc`, extra `pg`), 감사 hash 사슬(`hash_chain`), 개인정보 가림(`pii_masking`). 기존 API는 바뀌지 않는다. [앱별 이관 기준](docs/evidence/ops-followup/py-primitives.md)
-
-### Python — Dagster 운영 패턴·진단·수집 품질 게이트
-
-- Dagster 운영 패턴을 공유한다. 배포 pause 등으로 빠진 정규 tick만 다시 실행하는 보충 schedule, 살아 있는 앞 실행과 겹친 실행을 실패 대신 기록된 건너뜀으로 끝내는 경계, 짧은 작업 몫의 실행 슬롯을 남기는 tag, 프로세스 간 provider 동시성·메모리 예약, code location·소유 tag로 실행 조회를 좁히는 filter를 추가한다. [적용 가이드 §21](docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)
-- Dagster 진단 도구를 공유한다. 증명된 만료 compute log만 지우는 보존 sweep, 진척 신호 없이 멈춘 asyncio 블록의 task 스택 경고, 배포 세대가 run을 실제로 완주하는지 재는 게이트와 일하지 않는 탐침 job, 공용 plane의 location별 tick 정지 판정을 추가한다. [적용 가이드 §22](docs/runbooks/dagster-adoption.md#22-compute-log-보존asyncio-정체-진단run-완주-게이트tick-정지-판정)
-- 수집 품질 게이트를 공유한다. 배치 필드 채움률을 직전 기준선과 비교해 전부 비거나 급감한 필드를 알리고, 원천 응답의 모든 행에서 사라진 필드를 형식 변경으로 판정해 비밀값 없이 기록하며, 지역 힌트와 확정 주소의 시도 불일치를 잡는다. [사용법](packages/py/kor-travel-common/README.md#수집-품질-게이트)
 
 ## 프런트엔드 1.4.0 후보
 
@@ -445,7 +473,6 @@ PinVi P1 채택(#873)에서 발견: 가림이 URL의 IP host를 `[REDACTED:pii]`
 #### 소비자 조치
 
 - 없음(추가만). 채택하는 앱은 조회 함수·교차 링크 주소·`log.tail` 구독을 주입한다. 목록 API는 최신순이어야 실시간 tail이 맞게 끼워진다.
-
 
 ## py 0.1.0.dev8 — 운영 콘솔 P0b(T-322): 동작 멱등 저장소·로그/요청 로그·RequestIdMiddleware — 2026-12-12
 
@@ -896,7 +923,6 @@ UI dev.8에 opt-in MapWorkspace·MapFilterPanel·MapStage와 상세 header/접�
 배분하도록 수정했다. 짧은 높이의 필터 접힘·긴 label 접근도 보강했다. 가로/200%의 물리적
 내용 부족은 통과로 세지 않으며 [검증 기록](docs/reports/2026-10-25-map-workspace.md)의 v2 절에 남겼다.
 
-
 ## 2026-10-24 — 공용 지도 작업면 후보
 
 - UI dev.7에 지도 종류 아이콘·필터·지도/목록 탭·건수와 실제 좌표/줌·상세 오버레이를 추가했다. Map/Transport/Weather가 공용 API와 스타일을 채택한다. [계약](docs/standards/map-controls.md).
@@ -957,7 +983,6 @@ UI dev.8에 opt-in MapWorkspace·MapFilterPanel·MapStage와 상세 header/접�
   권위 run상태·지원 coordinator/저장소·busy 재시도·운영 미검증 경계는
   [가이드](docs/runbooks/dagster-idempotent-launch.md)를 따른다.
 
-
 ### Python 주소 갱신 집계 보정
 
 - 최근 정상 확인 시각을 현재 원천·동일 좌표의 파생 결과에서만 집계한다.
@@ -969,7 +994,6 @@ UI dev.8에 opt-in MapWorkspace·MapFilterPanel·MapStage와 상세 header/접�
 - infrastructure_retry_sensor_for_jobs가 명시 job/policy의 기존 엄격 판정을 한 failure
   page·cursor·tick budget으로 공유한다. 기존 단일 API·Common34 정산과 native 설정은 유지한다.
 - [적용 가이드](docs/runbooks/dagster-multi-job-retry.md)의 센서 전이·pending·운영 미검증 경계를 따른다.
-
 
 ### Python 경량 HTTP 생존 점검
 
@@ -994,7 +1018,6 @@ UI dev.8에 opt-in MapWorkspace·MapFilterPanel·MapStage와 상세 header/접�
 - `http` extra와 `bounded_request`: plain 응답 크기·전체 읽기 deadline·별도 정리 예산을 제한한다.
 - Map·PinVi에서 재사용할 때 HTTPX 인증 중간 응답과 response hook의 body cap 우회를 차단한다.
 - 기존 core/Dagster API는 유지하며 HTTP 소비자는 `http` extra로 이관한다. 상세는 [적용 가이드](docs/runbooks/dagster-adoption.md#9-graphql상태-조회의-응답과-대기-상한)를 따른다.
-
 
 ### 실행 복구와 운영 UI 개발 후보
 
@@ -1026,7 +1049,6 @@ UI dev.8에 opt-in MapWorkspace·MapFilterPanel·MapStage와 상세 header/접�
   자세한 채택은 [Dagster 적용 가이드](docs/runbooks/dagster-adoption.md)의 운영 UI 절을 따른다.
 - `schedule.jobName`을 문자열 함수에 전달하던 소비자는 먼저 null 여부를 확인한다. API가 작업 정보를 제공하지 않으면
   null을 전달한다. 접힌 행은 `스케줄 · 이름`, 작업 상세는 `미확인`으로 표시하며 `jobLabel`에 스케줄 이름을 전달하지 않는다.
-
 
 - UI `0.1.0-dev.2`: transport 채택 시 필요한 5분/4시간/8시간 주기를 한국어로 표시한다.
   하루/시간 경계에서 균등하지 않거나 잘못된 cron은 추측하지 않고 원본을 유지한다.
