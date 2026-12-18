@@ -36,7 +36,13 @@ CLOSED_BY_LABELS = frozenset({
 GUARD_JOBS = ("kor-travel-node-exporter",)
 _ALERT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 _DURATION = re.compile(r"(?=\d)(?:\d+y)?(?:\d+w)?(?:\d+d)?(?:\d+h)?(?:\d+m(?!s))?(?:\d+s)?(?:\d+ms)?")
-_JOB_MATCHER = re.compile(r'\bjob\s*(=~|=)\s*"([^"]*)"')
+#: 모든 따옴표 꼴(`"`·`'`·백틱)과 부정(`!=`·`!~`)을 읽는다. 값은 따옴표 꼴별 그룹 셋 중 하나에 든다.
+_JOB_MATCHER = re.compile(
+    r"""\bjob\s*(!=|!~|=~|=)\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`)""")
+#: selector 본문(문자열은 공백으로 지워진 뒤)의 양(positive) job 선택자 `job=`·`job=~`.
+_POSITIVE_JOB = re.compile(r"\bjob\s*=~?\s*[\"'`]")
+#: selector 본문의 동등(`=`) 라벨 선택자 — `=~`·`!=`·`!~`는 제외한다.
+_EQUALITY_MATCHER = re.compile(r"(?<![\w!])([A-Za-z_][A-Za-z0-9_]*)\s*=(?![~=])")
 _LABEL_REF = re.compile(r"\$labels\.([A-Za-z_][A-Za-z0-9_]*)")
 _DAGSTER_RUN_FAILURE = re.compile(
     r"dagster\w*(?:fail|error)|\brun_failures?\b|\bruns?_failed\b|\bjob_failures?\b", re.IGNORECASE)
@@ -52,6 +58,9 @@ _CLAUSE = re.compile(r"(?<![\w:.])(by|without|on|ignoring|group_left|group_right
 _COUNTER_FUNCTION = re.compile(
     r"(?<![\w:.])(?:increase|rate|irate|delta|idelta)\s*\(\s*([A-Za-z_:][A-Za-z0-9_:]*)")
 _ABSENT = re.compile(r"(?<![\w:.])absent\s*\(\s*([A-Za-z_:][A-Za-z0-9_:]*)")
+#: `absent(...)`·`absent_over_time(...)`의 인자 선택자. 결과는 동등 matcher의 라벨만 가진다.
+_ABSENT_SELECTOR = re.compile(
+    r"(?<![\w:.])absent(?:_over_time)?\s*\(\s*[A-Za-z_:][A-Za-z0-9_:]*\s*(?:\{([^{}]*)\})?")
 
 
 # ── 설정 ─────────────────────────────────────────────────────────────────────
@@ -572,16 +581,23 @@ class ExprInfo:
     counter_arguments: list[str]
     absent_arguments: list[str]
     job_matchers: list[tuple[str, str]]
+    #: 결과 라벨이 동등 matcher 라벨뿐인 `absent(...)`가 있는가와 그 라벨 합집합.
+    has_absent: bool = False
+    absent_labels: set[str] = field(default_factory=set)
 
 
 def analyze_expr(expr: str) -> ExprInfo:
-    job_matchers = _JOB_MATCHER.findall(expr)
+    # 값 그룹은 따옴표 꼴마다 하나이고 그중 하나만 참여한다(`lastindex`).
+    job_matchers = [(match.group(1), match.group(match.lastindex or 1))
+                    for match in _JOB_MATCHER.finditer(expr)]
     clean = _blank_strings(expr)
     clean = re.sub(r"\[[^\]]*\]", "[]", clean)
     clean = re.sub(r"(?<![\w:.])offset\s+-?\d+[a-z]+(?:\d+[a-z]+)*", " ", clean)
     counter_arguments = _COUNTER_FUNCTION.findall(clean)
     absent_arguments = _ABSENT.findall(clean)
     has_aggregation = _AGGREGATION.search(clean) is not None
+    absent_selectors = [match.group(1) or "" for match in _ABSENT_SELECTOR.finditer(clean)]
+    absent_labels = {label for body in absent_selectors for label in _EQUALITY_MATCHER.findall(body)}
     clause_labels: dict[str, set[str]] = {}
     uses_without = False
 
@@ -617,7 +633,7 @@ def analyze_expr(expr: str) -> ExprInfo:
         metrics.append((name, selector))
     # `{...}`만 있는 선택자(이름 없음)의 job 검사는 job_matchers가 맡는다.
     return ExprInfo(metrics, clause_labels, has_aggregation, uses_without, counter_arguments,
-                    absent_arguments, job_matchers)
+                    absent_arguments, job_matchers, bool(absent_selectors), absent_labels)
 
 
 # ── 검사 ─────────────────────────────────────────────────────────────────────
@@ -705,12 +721,15 @@ def check_rules(document: object, config: Config, path: str) -> list[Problem]:
             continue
         expr = rule["expr"]
         used = {label for text in texts.values() for label in _LABEL_REF.findall(text)}
-        if info.has_aggregation and used:
+        if (info.has_aggregation or info.has_absent) and used:
             if info.uses_without:
                 add(line, "PRL006", f"{name}: `without()`는 살아남는 라벨을 증명할 수 없다 — by()를 쓴다")
             else:
-                alive = set().union(*(labels for kind, labels in info.clause_labels.items()
-                                      if kind != "without"))
+                # `ignoring(...)` 라벨은 결과에서 지워지는 쪽이므로 살아남는 라벨이 아니다.
+                # `absent(...)`는 인자의 동등 matcher 라벨만 남긴다.
+                alive = set(info.absent_labels).union(
+                    *(labels for kind, labels in info.clause_labels.items()
+                      if kind not in ("without", "ignoring")))
                 for label in sorted(used - alive):
                     add(line, "PRL006", f"{name}: description·summary의 $labels.{label}는 집계가 지운다 "
                                         "— by()에 넣거나 문구에서 뺀다")
@@ -721,6 +740,10 @@ def check_rules(document: object, config: Config, path: str) -> list[Problem]:
                                     "설정 by_labels에 선언하거나 뺀다")
         known_jobs = (*config.jobs, *GUARD_JOBS)
         for operator, value in info.job_matchers:
+            if operator in ("!=", "!~"):
+                add(line, "PRL008", f"{name}: job{operator}{value!r} 부정 선택자는 쓰지 않는다 — "
+                                    "설정 jobs를 `job=`·`job=~`로 고른다")
+                continue
             if operator == "=":
                 ok = value in known_jobs
             else:
@@ -731,8 +754,8 @@ def check_rules(document: object, config: Config, path: str) -> list[Problem]:
             if not ok:
                 add(line, "PRL008", f"{name}: job{operator}{value!r}가 설정 jobs {list(config.jobs)}와 맞지 않는다")
         for metric, selector in info.metrics:
-            if metric == "up" and (selector is None or not re.search(r"\bjob\b", selector)):
-                add(line, "PRL008", f"{name}: `up`은 job을 골라야 한다")
+            if metric == "up" and (selector is None or not _POSITIVE_JOB.search(selector)):
+                add(line, "PRL008", f"{name}: `up`은 `job=`·`job=~` 양(positive) 선택자로 job을 골라야 한다")
         declared = config.traffic_counters | config.preinitialized_counters
         for metric in info.counter_arguments:
             if metric.endswith("_total") and metric not in declared:
@@ -750,13 +773,51 @@ def check_rules(document: object, config: Config, path: str) -> list[Problem]:
     return problems
 
 
+def _tested_alerts(document: object) -> dict[str, bool] | None:
+    """promtool 시험 파일의 `alert_rule_test`를 읽어 {alertname: 울림을 기대하는 시험이 있는가}.
+
+    `exp_alerts`가 비었거나 없는 사례(`alertname: X` + `exp_alerts: []`)는 "안 울린다"는 음성
+    사례일 뿐이므로 그 규칙이 시험됐다는 증거가 아니다 — 규칙마다 `exp_alerts`가 한 개 이상인
+    사례가 하나는 있어야 한다. 구조가 다르면 None.
+    """
+    if not isinstance(document, Map) or not isinstance(document.get("tests"), Seq):
+        return None
+    tested: dict[str, bool] = {}
+    for case in document["tests"]:
+        if not isinstance(case, Map):
+            return None
+        entries = case.get("alert_rule_test")
+        if entries is None:
+            continue
+        if not isinstance(entries, Seq):
+            return None
+        for entry in entries:
+            if not isinstance(entry, Map):
+                return None
+            alertname = entry.get("alertname")
+            if not isinstance(alertname, str) or not alertname:
+                return None
+            expected = entry.get("exp_alerts")
+            fires = isinstance(expected, Seq) and len(expected) > 0
+            tested[alertname] = tested.get(alertname, False) or fires
+    return tested
+
+
 def check_tests(text: str, rule_names: list[str], rules_path: str, path: str) -> list[Problem]:
     problems: list[Problem] = []
-    tested = set(re.findall(r"^\s*(?:-\s*)?alertname:\s*[\"']?([A-Za-z0-9_]+)[\"']?\s*$", text, re.MULTILINE))
+    try:
+        tested = _tested_alerts(parse_yaml(text))
+    except YamlError as error:
+        return [Problem(path, error.line, "PRL011", f"시험 파일을 YAML 부분집합으로 읽지 못했다: {error.message}")]
+    if tested is None:
+        return [Problem(path, 1, "PRL011", "`tests[].alert_rule_test[]`에 문자열 `alertname`이 있는 promtool 시험 구조가 아니다")]
     for name in rule_names:
         if name not in tested:
             problems.append(Problem(path, 1, "PRL011", f"{name}: `alertname: {name}` 시험이 없다 (promtool test는 필수)"))
-    for name in sorted(tested - set(rule_names)):
+        elif not tested[name]:
+            problems.append(Problem(path, 1, "PRL011", f"{name}: 시험이 모두 `exp_alerts`가 비어 있다 — "
+                                                       "울리는 경우를 `exp_alerts`에 하나 이상 시험한다"))
+    for name in sorted(set(tested) - set(rule_names)):
         problems.append(Problem(path, 1, "PRL011", f"시험이 규칙에 없는 이름을 가리킨다: {name}"))
     expected = f"/etc/prometheus/{PurePosixPath(rules_path).name}"
     if not re.search(rf"^\s*-\s*[\"']?{re.escape(expected)}[\"']?\s*$", text, re.MULTILINE):
@@ -775,6 +836,8 @@ def lint(root: Path, config: Config) -> tuple[int, list[Problem]]:
     except UnicodeDecodeError:
         return 0, [Problem(config.rules, 1, "PRL001", "UTF-8이 아니다")]
     problems = check_rules(document, config, config.rules)
+    if not isinstance(document, Map):
+        return 0, problems  # 빈 파일(None)·최상위 목록 등: PRL001은 check_rules가 이미 냈다
     names = [rule.get("alert") for group in (document.get("groups") or [])
              if isinstance(group, Map) and isinstance(group.get("rules"), Seq)
              for rule in group["rules"] if isinstance(rule, Map) and isinstance(rule.get("alert"), str)]
