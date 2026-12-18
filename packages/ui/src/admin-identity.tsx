@@ -70,8 +70,25 @@ function orderRoles(roles: Iterable<string>): string[] {
   ];
 }
 
+/** `parseAdminRoles`가 만든 결과만 기억한다. 응답 본문처럼 모양만 같은 객체를 해석 결과로 믿지 않기 위해서다. */
+const PARSED = new WeakSet<object>();
+
+function parsedResult(result: ParsedAdminRoles): ParsedAdminRoles {
+  const frozen = Object.freeze({ ...result, roles: Object.freeze([...result.roles]), issues: Object.freeze([...result.issues]) });
+  PARSED.add(frozen);
+  return frozen;
+}
+
 function malformed(issue: AdminRolesIssue, dropped = 0): ParsedAdminRoles {
-  return { roles: [], status: "malformed", issues: [issue], dropped };
+  return parsedResult({ roles: [], status: "malformed", issues: [issue], dropped });
+}
+
+/** 구멍 없는 문자열 배열인지 본다(`every`는 빈 칸을 건너뛰므로 index로 돈다). */
+function isStringList(value: readonly unknown[]): boolean {
+  for (let index = 0; index < value.length; index++) {
+    if (!(index in value) || typeof value[index] !== "string") return false;
+  }
+  return true;
 }
 
 /**
@@ -84,12 +101,12 @@ export function parseAdminRoles(value: unknown, options: ParseAdminRolesOptions 
   if (value === undefined || value === null) return malformed("missing");
   if (!Array.isArray(value)) return malformed("not-array");
   if (value.length > ADMIN_ROLES_MAX) return malformed("too-many", value.length);
-  if (!value.every(role => typeof role === "string")) return malformed("invalid-entry", value.length);
-  const granted = (value as string[]).filter(role => known.has(role));
+  if (!isStringList(value)) return malformed("invalid-entry", value.length);
+  const granted = (value as readonly string[]).filter(role => known.has(role));
   const dropped = value.length - granted.length;
-  if (!dropped) return { roles: orderRoles(granted), status: "ok", issues: [], dropped: 0 };
+  if (!dropped) return parsedResult({ roles: orderRoles(granted), status: "ok", issues: [], dropped: 0 });
   return granted.length
-    ? { roles: orderRoles(granted), status: "partial", issues: ["unknown-role"], dropped }
+    ? parsedResult({ roles: orderRoles(granted), status: "partial", issues: ["unknown-role"], dropped })
     : malformed("unknown-role", dropped);
 }
 
@@ -113,33 +130,56 @@ export type AdminIdentityResult =
   | { kind: "identity"; body: unknown; roles: ParsedAdminRoles };
 
 /**
- * `fetch` 응답을 읽는다. 401 → `unauthenticated`, 403 → `forbidden`, 그 밖의 실패 → `error`.
- * 2xx인데 JSON이 아니거나 역할이 틀리면 `identity`의 `roles.status`가 `malformed`다(던지지 않는다).
+ * `fetch` 응답을 읽는다. 401 → `unauthenticated`, 403 → `forbidden`, 그 밖의 실패·본문 수신 실패 → `error`.
+ * 2xx인데 JSON이 아니거나(`body`는 `null`) 역할이 틀리면 `identity`의 `roles.status`가 `malformed`다(던지지 않는다).
  */
 export async function readAdminIdentityResponse(
   response: Pick<Response, "status" | "ok" | "text">,
-  options: ParseAdminRolesOptions = {},
+  options: ParseAdminRolesOptions & {
+    /** 응답 봉투를 벗긴다. 예: Map `{data: {actor, roles}}` → `body => (body as {data?: unknown} | null)?.data`. 던지면 형식 오류다. */
+    select?: (body: unknown) => unknown;
+  } = {},
 ): Promise<AdminIdentityResult> {
   if (response.status === 401) return { kind: "unauthenticated" };
   if (response.status === 403) return { kind: "forbidden" };
   if (!response.ok) return { kind: "error", status: response.status };
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    // 본문을 받는 중 끊겼으면 형식 오류가 아니라 실패다.
+    return { kind: "error", status: response.status };
+  }
   let body: unknown;
   try {
-    body = JSON.parse(await response.text()) as unknown;
+    body = JSON.parse(text) as unknown;
   } catch {
-    body = undefined;
+    // JSON이 아니면 `null`로 둔다. `undefined`는 `useAdminRoles`에서 로딩 중을 뜻하므로 쓰지 않는다.
+    body = null;
+  }
+  if (options.select && body !== null) {
+    try {
+      body = options.select(body);
+    } catch {
+      body = null;
+    }
+    if (body === undefined) body = null;
   }
   return { kind: "identity", body, roles: parseAdminIdentity(body, options) };
 }
 
-/** `parseAdminRoles` 결과 또는 역할 배열. 배열이 아니면 권한 없음이다. */
-export type AdminRolesInput = ParsedAdminRoles | readonly string[] | null | undefined;
+/**
+ * `parseAdminRoles` 결과 또는 역할 배열. 배열은 `parseAdminRoles`와 같은 형식 검사(문자열만·구멍 없음·64개 이하)를
+ * 통과해야 하며 하나라도 틀리면 통째로 권한 없음이다. 역할 이름 형식이 아닌 값은 버린다(대소문자·공백을 고치지 않는다).
+ * 객체는 `parseAdminRoles`·`parseAdminIdentity`·`useAdminRoles`가 만든 결과만 믿는다. 모양만 같은 객체(예: 응답 본문
+ * `{roles: [...]}`, `useAdminRoles`의 `pending`)는 권한 없음이다.
+ */
+export type AdminRolesInput = { readonly roles: readonly string[] } | readonly string[] | null | undefined;
 
-function grantedRoles(roles: AdminRolesInput | unknown): string[] {
-  const list = Array.isArray(roles) ? roles
-    : roles && typeof roles === "object" && Array.isArray((roles as { roles?: unknown }).roles) ? (roles as ParsedAdminRoles).roles
-      : [];
-  return (list as unknown[]).filter((role): role is string => typeof role === "string");
+function grantedRoles(roles: unknown): readonly string[] {
+  if (roles && typeof roles === "object" && PARSED.has(roles)) return (roles as ParsedAdminRoles).roles;
+  if (!Array.isArray(roles) || roles.length > ADMIN_ROLES_MAX || !isStringList(roles)) return [];
+  return (roles as readonly string[]).filter(role => ROLE_NAME.test(role));
 }
 
 /**
@@ -168,7 +208,8 @@ export function hasAdminRole(
 
 /**
  * 역할 키 목록을 표시용 `{key, label}`로 바꾼다. 기준 역할 순서 뒤에 앱 역할을 이름순으로 두고 라벨이 없으면 키를 쓴다.
- * `parseAdminRoles` 결과도 받는다. 배열이 아니거나 문자열이 아닌 값은 버린다(던지지 않는다).
+ * `parseAdminRoles` 결과도 받는다. 배열은 `hasAdminRole`과 같은 규칙으로 읽는다(형식이 틀리면 빈 목록, 던지지 않는다).
+ * 1.6.0까지는 앞뒤 공백을 지워 표시했지만, 권한 검사와 표시가 어긋나지 않게 이제 정확한 역할 이름만 표시한다.
  */
 export function adminIdentityRoles(keys: AdminRolesInput, extraLabels: Readonly<Record<string, string>> = {}): AdminIdentityRole[] {
   const labelOf = (key: string): string => {
@@ -178,7 +219,7 @@ export function adminIdentityRoles(keys: AdminRolesInput, extraLabels: Readonly<
     }
     return key;
   };
-  const ordered = orderRoles(grantedRoles(keys).map(key => key.trim()).filter(Boolean));
+  const ordered = orderRoles(grantedRoles(keys));
   return ordered.map(key => ({ key, label: labelOf(key) }));
 }
 
@@ -211,7 +252,7 @@ export function reportAdminRolesIssue(parsed: ParsedAdminRoles, onIssue?: (event
   }
 }
 
-/** 시험 전용: 한 번만 쓰는 경고 기록을 비운다. */
+/** @internal 시험 전용: 한 번만 쓰는 경고 기록을 비운다. 앱에서 쓰지 않는다. */
 export function resetAdminRolesWarningsForTest(): void {
   warned.clear();
 }

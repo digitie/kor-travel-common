@@ -296,12 +296,12 @@ common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-e
 
 ## 11. identity 응답 형식 오류 fail-closed 채택(UI 1.6.1 후보)
 
-`/v1/admin/me`에 `roles`가 없거나 틀리면 셸 전체가 깨지던 것을([AC-17](../standards/admin-console.md)) common UI가 막는다. `adminIdentityRoles`·`AdminIdentity`·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`은 이제 배열이 아닌 값에도 던지지 않으므로 올리기만 해도 크래시는 사라진다. 다만 권한 판단을 공용 parser로 옮기고 안내를 붙이는 일은 앱이 한다([사용법](shared-admin-settings.md#3-관리자-rail계정메뉴ui)).
+`/v1/admin/me`에 `roles`가 없거나 틀리면 셸 전체가 깨지던 것을([AC-17](../standards/admin-console.md)) common UI가 막는다. `adminIdentityRoles`·`AdminIdentity`·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`·`opsCapabilitiesKey`는 이제 배열이 아닌 값에도 던지지 않으므로 올리기만 해도 크래시는 사라진다. `adminIdentityRoles`는 앞뒤 공백이 있는 역할 이름을 더는 고쳐 표시하지 않는다(정상 응답에는 영향 없음). 다만 권한 판단을 공용 parser로 옮기고 안내를 붙이는 일은 앱이 한다([사용법](shared-admin-settings.md#3-관리자-rail계정메뉴ui)).
 
 | 소비자 | 할 일 |
 |---|---|
-| Map admin | `admin-shell.tsx`의 로딩 중 `[ADMIN_ROLE]` 표시를 없애고 `useAdminRoles(data)` + `AdminRolesNotice`로 바꾼다. `settings-client.tsx`의 `identity.data.data.roles.includes("admin")`을 `hasAdminRole(roles, "admin")`으로 바꾼다(이 줄이 `roles` 없는 응답에서 던졌다). mocked e2e에 `roles` 없는 `/v1/admin/me` 경우를 더한다. |
-| PinVi·Geo·Weather·Transport·Concierge·Manager | identity 응답에서 역할을 직접 읽는 곳(메뉴 필터·쓰기 버튼·설정 `canEdit`)을 `useAdminRoles`/`parseAdminRoles` + `hasAdminRole`로 바꾸고, 앱 고유 역할은 `appRoles`로 넘긴다(예: PinVi `cpo`, Geo `source_file_*`). 응답 대기 중 관리자 표시를 쓰는 앱은 걷어낸다. |
+| Map admin | `admin-shell.tsx`의 로딩 중 `[ADMIN_ROLE]` 표시를 없애고 봉투를 벗긴 `useAdminRoles(me.data?.data, {pending: me.isPending})` + `AdminRolesNotice`로 바꾼다(`me.data`를 그대로 넘기면 모든 응답이 형식 오류가 된다). `settings-client.tsx`의 `identity.data.data.roles.includes("admin")`을 `hasAdminRole(roles, "admin")`으로 바꾼다(이 줄이 `roles` 없는 응답에서 던졌다). mocked e2e에 `roles` 없는 `/v1/admin/me` 경우를 더한다. |
+| PinVi·Geo·Weather·Transport·Concierge·Manager | identity 응답에서 역할을 직접 읽는 곳(메뉴 필터·쓰기 버튼·설정 `canEdit`)을 `useAdminRoles`/`parseAdminRoles` + `hasAdminRole`로 바꾸고, 앱 고유 역할은 `implies` 키까지 모두 `appRoles`로 넘긴다(예: PinVi `cpo`, Geo `source_file_*`). 응답 본문을 `hasAdminRole`에 그대로 넘기면 권한 없음이다. 응답 대기 중 관리자 표시를 쓰는 앱은 걷어낸다. |
 | 모두(서버) | identity 응답 모델의 `roles`를 필수 필드로 둔다(없으면 응답 직렬화 단계에서 실패하게). 형식 오류 `onIssue`를 앱 지표로 보낸다. |
 
 - 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).

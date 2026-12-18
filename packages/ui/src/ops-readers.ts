@@ -67,5 +67,6 @@ export function createOpsLiveReaders(get: OpsGet, request: (path: string, init: 
 /** 권한 순서만 바뀌면 같은 화면을 유지하고, 동작 회수 시에는 열린 확인창도 폐기한다. */
 export function opsCapabilitiesKey(data: OpsCapabilities | null | undefined): string {
   return JSON.stringify([data?.capabilities, data?.topics, data?.actions]
-    .map(values => [...new Set(values ?? [])].sort()));
+    // 응답 형식이 틀려도(배열이 아님·문자열 아닌 값) 화면 키 계산에서 던지지 않는다(AC-17).
+    .map(values => [...new Set(Array.isArray(values) ? values.filter(value => typeof value === "string") : [])].sort()));
 }

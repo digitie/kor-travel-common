@@ -93,6 +93,23 @@ describe("hasAdminRole", () => {
     expect(hasAdminRole(["viewer"], "admin", { implies: { viewer: "admin" } as never })).toBe(false);
   });
 
+  it("응답 본문처럼 모양만 같은 객체·형식이 틀린 배열은 파서를 건너뛰어 권한을 주지 않는다", () => {
+    const body = { roles: ["admin", 5] };
+    expect(parseAdminIdentity(body).status).toBe("malformed");
+    expect(hasAdminRole(body as never, "admin")).toBe(false);
+    expect(hasAdminRole(body.roles as never, "admin")).toBe(false);
+    expect(hasAdminRole({ roles: ["admin"], status: "ok", issues: [], dropped: 0 }, "admin")).toBe(false);
+    expect(hasAdminRole(Array.from({ length: 65 }, () => "admin"), "admin")).toBe(false);
+    const sparse = ["admin"];
+    sparse.length = 2;
+    expect(hasAdminRole(sparse, "admin")).toBe(false);
+    expect(parseAdminRoles(sparse).issues).toEqual(["invalid-entry"]);
+    expect(hasAdminRole([" admin", "Admin"], "admin")).toBe(false);
+    expect(adminIdentityRoles([" admin", "Admin"])).toEqual([]);
+    // 파서 결과는 바꿀 수 없다.
+    expect(() => (parseAdminRoles(["viewer"]).roles as string[]).push("admin")).toThrow();
+  });
+
   it("배열이 아닌 값은 권한 없음이고 required 형식 오류는 던진다", () => {
     expect(hasAdminRole(undefined, "viewer")).toBe(false);
     expect(hasAdminRole("admin" as never, "admin")).toBe(false);
@@ -106,9 +123,11 @@ describe("adminIdentityRoles·AdminIdentity", () => {
     expect(adminIdentityRoles(undefined)).toEqual([]);
     expect(adminIdentityRoles(null)).toEqual([]);
     expect(adminIdentityRoles("admin" as never)).toEqual([]);
-    expect(adminIdentityRoles([1, null, "operator"] as never)).toEqual([{ key: "operator", label: "운영자" }]);
+    // 문자열 아닌 값이 섞인 배열은 hasAdminRole과 같이 통째로 버린다.
+    expect(adminIdentityRoles([1, null, "operator"] as never)).toEqual([]);
     // 프로토타입 키를 라벨로 읽지 않는다(예전에는 함수 라벨로 AdminIdentity가 깨졌다).
     expect(adminIdentityRoles(["constructor"])).toEqual([{ key: "constructor", label: "constructor" }]);
+    expect(adminIdentityRoles(["admin", "viewer"], { admin: "" })).toEqual([{ key: "viewer", label: "조회자" }, { key: "admin", label: "관리자" }]);
     expect(adminIdentityRoles(parseAdminRoles(["admin", "x"]))).toEqual([{ key: "admin", label: "관리자" }]);
   });
 
@@ -131,11 +150,23 @@ describe("readAdminIdentityResponse", () => {
     expect(await readAdminIdentityResponse(response(500, "x"))).toEqual({ kind: "error", status: 500 });
   });
 
+  it("본문 수신 실패는 error, 봉투는 select로 벗긴다", async () => {
+    const broken = { status: 200, ok: true, text: () => Promise.reject(new Error("reset")) };
+    expect(await readAdminIdentityResponse(broken)).toEqual({ kind: "error", status: 200 });
+    const select = (body: unknown) => (body as { data?: unknown }).data;
+    const enveloped = await readAdminIdentityResponse(response(200, '{"data":{"actor":"a","roles":["admin"]}}'), { select });
+    expect(enveloped).toMatchObject({ kind: "identity", body: { actor: "a" }, roles: { status: "ok", roles: ["admin"] } });
+    const noData = await readAdminIdentityResponse(response(200, '{"roles":["admin"]}'), { select });
+    expect(noData).toMatchObject({ kind: "identity", body: null, roles: { status: "malformed" } });
+    const throwing = await readAdminIdentityResponse(response(200, "{}"), { select: () => { throw new Error("x"); } });
+    expect(throwing).toMatchObject({ body: null, roles: { status: "malformed" } });
+  });
+
   it("2xx의 roles 없음·JSON 아님은 identity + malformed다", async () => {
     const missing = await readAdminIdentityResponse(response(200, '{"actor":"a"}'));
     expect(missing).toMatchObject({ kind: "identity", body: { actor: "a" }, roles: { status: "malformed", issues: ["missing"] } });
     const html = await readAdminIdentityResponse(response(200, "<html>"));
-    expect(html).toMatchObject({ kind: "identity", roles: { status: "malformed", roles: [] } });
+    expect(html).toMatchObject({ kind: "identity", body: null, roles: { status: "malformed", roles: [] } });
     const ok = await readAdminIdentityResponse(response(200, '{"roles":["operator"]}'));
     expect(ok).toMatchObject({ kind: "identity", roles: { status: "ok", roles: ["operator"] } });
   });
@@ -166,8 +197,28 @@ describe("관측", () => {
     rerender({ body: bad });
     expect(result.current).toMatchObject({ status: "malformed", roles: [] });
     expect(onIssue).toHaveBeenCalledTimes(1);
+    // 렌더마다 새 객체여도 해석 결과가 같으면 다시 알리지 않는다.
+    rerender({ body: { actor: "a" } });
+    rerender({ body: { actor: "b" } });
+    expect(onIssue).toHaveBeenCalledTimes(1);
     rerender({ body: { roles: ["cpo", "admin"] } });
     expect(result.current).toMatchObject({ status: "ok", roles: ["admin", "cpo"] });
+    expect(onIssue).toHaveBeenCalledTimes(1);
+    // 훅 결과를 그대로 권한 검사·표시에 넘긴다.
+    expect(hasAdminRole(result.current, "admin")).toBe(true);
+    expect(hasAdminRole(result.current, "cpo")).toBe(true);
+    expect(adminIdentityRoles(result.current, { cpo: "CPO" }).map(role => role.label)).toEqual(["관리자", "CPO"]);
+  });
+
+  it("pending 옵션이 있으면 null 본문도 로딩 중으로 본다", () => {
+    const onIssue = vi.fn();
+    const { result, rerender } = renderHook(({ body, pending }: { body: unknown; pending: boolean }) =>
+      useAdminRoles(body, { onIssue, pending }), { initialProps: { body: null as unknown, pending: true } });
+    expect(result.current.status).toBe("pending");
+    expect(hasAdminRole(result.current, "viewer")).toBe(false);
+    expect(adminIdentityRoles(result.current)).toEqual([]);
+    rerender({ body: null, pending: false });
+    expect(result.current.status).toBe("malformed");
     expect(onIssue).toHaveBeenCalledTimes(1);
   });
 });
@@ -192,6 +243,32 @@ describe("AdminRolesNotice", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "다시 시도" }));
     await user.keyboard("{Enter}");
     expect(onRetry).toHaveBeenCalledTimes(1);
+    // 다시 받았는데도 형식 오류면 polite로 따로 알린다.
+    expect(screen.queryByText("다시 확인했지만 권한 정보를 받지 못했습니다.")).toBeNull();
+    rerender(<AdminRolesNotice status="malformed" onRetry={onRetry} />);
+    expect(screen.getByText("다시 확인했지만 권한 정보를 받지 못했습니다.")).toBeTruthy();
+  });
+
+  it("다시 시도가 성공해 안내가 사라지면 초점을 본문으로 옮긴다", async () => {
+    const onRetry = vi.fn();
+    const Page = ({ status }: { status: "malformed" | "ok" }) => (
+      <div>
+        <AdminRolesNotice status={status} onRetry={onRetry} />
+        <main data-slot="admin-shell-main">본문</main>
+      </div>
+    );
+    const { rerender } = render(<Page status="malformed" />);
+    screen.getByRole("button", { name: "다시 시도" }).focus();
+    rerender(<Page status="ok" />);
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("안내 밖에 초점이 있었으면 옮기지 않는다", () => {
+    const { rerender } = render(<div><input aria-label="검색" /><AdminRolesNotice status="malformed" onRetry={() => undefined} /><main>본문</main></div>);
+    screen.getByRole("textbox").focus();
+    rerender(<div><input aria-label="검색" /><AdminRolesNotice status="ok" onRetry={() => undefined} /><main>본문</main></div>);
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 });
 
