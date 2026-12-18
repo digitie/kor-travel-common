@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-geo@fa8f1e7b src/kortravelgeo/infra/result_cache.py
 # Modified: 2026-12-17 — 직렬화·캐시 가능 판정·관측을 주입받고 release 포함 키 생성기를 더했다.
-# Modified: 2026-12-18 — 적재의 요청 계수(SQL·pool)를 적재를 맡은 요청에 넘기고 대기 요청에 대기 표시를 남긴다.
+# Modified: 2026-12-18 — 적재의 요청 계수(SQL·pool)를 적재를 맡은 요청에 넘기고
+#   대기 요청에 대기 표시를 남긴다.
 """release로 키를 나누는 프로세스 안 응답 캐시(바이트 예산 LRU + 같은 키 동시 적재 합치기).
 
 - **키에 serving release를 넣는다**(:func:`cache_key`). 데이터·코드 release가 바뀌면 옛 결과를
@@ -13,13 +14,14 @@
   취소한다. 동시 적재 수가 ``max_in_flight``를 넘으면 합치지 않고 바로 부른다(bypass).
 - **결과 격리**: 항목은 bytes로 두고 꺼낼 때마다 새로 decode한다. 처음 적재한 요청도 decode한 값을
   받는다(적중과 값 모양이 같다). 적재는 빈 문맥에서 돈다 — 요청 관측·읽기 마감을 물려받지 않는다.
-- **적재 비용 귀속**(``web.timing_context``): 적재를 시작한 요청이 관측 중이면 적재는 자기 전용
-  ``RequestTiming``으로 문장·SQL·pool을 센다. 적재가 끝나면(성공·예외 모두) 그 계수는 **한 요청에만**
-  더해진다 — 적재를 시작한 요청(owner), owner가 먼저 떠났으면 끝을 본 첫 대기 요청. 받은 요청은
-  ``cache_loads``·``cache_load_seconds``가 오르고, 나머지 합쳐진 요청은 SQL 없이 ``cache_waits``·
-  ``cache_wait_seconds``(기다린 시간)만 오른다. 모두 떠나 적재가 취소되면 마지막으로 떠난 요청이 그때까지
-  센 만큼을 받는다. owner가 관측 중이 아니었으면 적재는 세지 않고, 관측 중인 대기 요청은 대기 표시만
-  받는다. ``bypass``는 loader가 호출자 문맥에서 돌아 원래대로 호출자에 잡힌다.
+- **적재 비용 귀속**(``web.timing_context``): 적재를 시작한 요청이 관측 중이면 적재는 자기
+  전용 ``RequestTiming``으로 문장·SQL·pool을 센다. 적재가 끝나면(성공·예외 모두) 그 계수는
+  **한 요청에만** 더해진다 — 적재를 시작한 요청(owner), owner가 먼저 떠났으면 끝을 본 첫 대기
+  요청. 받은 요청은 ``cache_loads``·``cache_load_seconds``가 오르고, 나머지 합쳐진 요청은 SQL
+  없이 ``cache_waits``·``cache_wait_seconds``(기다린 시간)만 오른다. 모두 떠나 적재가 취소되면
+  마지막으로 떠난 요청이 그때까지 센 만큼을 받는다. owner가 관측 중이 아니었으면 적재는 세지
+  않고, 관측 중인 대기 요청은 대기 표시만 받는다. ``bypass``는 loader가 호출자 문맥에서 돌아
+  원래대로 호출자에 잡힌다.
 - 캐시를 쓰지 않는 경우(``max_bytes=0``·동시 적재 상한 초과 bypass)는 loader 값을 그대로 준다.
 - ``cacheable(value)``가 거짓인 결과(일시 장애로 줄어든 답 등)는 저장하지 않는다.
 - :meth:`ResultCache.clear`는 진행 중 적재 결과가 저장되지 않게 세대를 올린다.
@@ -91,7 +93,8 @@ class _Flight:
         if self.timing is not None and not self.credited and (
             (done and (owner or not self.owner_waiting)) or (not done and last)
         ):
-            # 끝난 적재는 맡은 요청이, 모두 떠나 취소될 적재는 마지막 요청이 그때까지 센 만큼을 받는다.
+            # 끝난 적재는 맡은 요청이, 모두 떠나 취소될 적재는 마지막 요청이
+            # 그때까지 센 만큼을 받는다.
             self.credited = True
             end = self.finished if self.finished is not None else perf_counter()
             credit_load(self.timing, end - self.started)

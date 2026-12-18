@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-transport@2a85eb67 backend/app/core/read_timing.py
 # Modified: 2026-12-17 — 앱별 계수를 이름으로 받고 임계·항상 기록 경로·완료 콜백을 주입받게 했다.
-# Modified: 2026-12-18 — 계수 문맥을 Starlette 없는 ``timing_context``로 옮기고 분리 적재 표시를 로그에 더했다.
+# Modified: 2026-12-18 — 계수 문맥을 Starlette 없는 ``timing_context``로 옮기고
+#   분리 적재 표시를 로그에 더했다.
 """요청 비용 관측: ``Server-Timing`` 헤더와 느린 요청 한 줄 로그.
 
 본문·질의·매개변수·실제 경로 값(ID·query)은 남기지 않는다. route template와 비용만 남긴다.
@@ -23,12 +24,12 @@ uvicorn은 앱 logger에 handler가 없어 WARNING 미만은 버려진다). ``on
 :func:`observe_engine`은 SQLAlchemy engine에 문장·pool 계수 listener를 건다. 요청 밖(수집·CLI)
 에서는 아무것도 세지 않는다.
 
-계수 문맥(:class:`RequestTiming`·:func:`count`·:func:`observe_engine` 등)은 Starlette 없이 import하는
-``web.timing_context``가 정본이고 이 모듈은 같은 객체를 다시 내보낸다. 미들웨어가 필요 없는 곳은
-``web.timing_context``를 쓴다. 결과 캐시처럼 요청 밖 task에서 도는 적재의 비용은 적재를 맡은 요청이
-넘겨받고(``cache_loads``·``cache_load_ms``), 그 적재를 기다리기만 한 요청은 ``cache_waits``·
-``cache_wait_ms``로 표시된다 — 로그 줄은 이 값이 0이 아닐 때만 끝에 붙인다. ``Server-Timing``
-헤더는 그대로다.
+계수 문맥(:class:`RequestTiming`·:func:`count`·:func:`observe_engine` 등)은 Starlette
+없이 import하는 ``web.timing_context``가 정본이고 이 모듈은 같은 객체를 다시 내보낸다.
+미들웨어가 필요 없는 곳은 ``web.timing_context``를 쓴다. 결과 캐시처럼 요청 밖 task에서 도는
+적재의 비용은 적재를 맡은 요청이 넘겨받고(``cache_loads``·``cache_load_ms``), 그 적재를
+기다리기만 한 요청은 ``cache_waits``·``cache_wait_ms``로 표시된다 — 로그 줄은 이 값이 0이
+아닐 때만 끝에 붙인다. ``Server-Timing`` 헤더는 그대로다.
 """
 
 from __future__ import annotations

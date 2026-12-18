@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-transport@2a85eb67 backend/app/core/read_timing.py
-# Modified: 2026-12-18 — ``web.timing``에서 Starlette 없는 계수 문맥만 떼고, 분리 적재 비용을 맡은 요청에 넘기는 API를 더했다.
+# Modified: 2026-12-18 — ``web.timing``에서 Starlette 없는 계수 문맥을 떼고
+#   분리 적재 비용을 맡은 요청에 넘기는 API를 더했다.
 """요청 비용 계수 문맥 — Starlette 없이 import한다.
 
 :class:`RequestTiming`·:func:`current_timing`·:func:`count`·:func:`observe_engine`·
@@ -122,7 +123,10 @@ def credit_load(load: RequestTiming, seconds: float) -> None:
 
 
 def record_load_wait(seconds: float) -> None:
-    """다른 요청이 비용을 받는 분리 적재를 기다렸음을 남긴다(``cache_waits`` +1). 요청 밖이면 no-op."""
+    """다른 요청이 비용을 받는 분리 적재를 기다렸음을 남긴다(``cache_waits`` +1).
+
+    요청 밖이면 no-op.
+    """
     timing = _CURRENT.get()
     if timing is not None:
         timing.cache_waits += 1
