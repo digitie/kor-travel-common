@@ -82,6 +82,16 @@ class RuleDefectTest(unittest.TestCase):
         self.assertIn("PRL001", Workspace(self).edit(RULES, "groups:", "group:").codes())
         self.assertIn("PRL001", Workspace(self).edit(RULES, "        for: 5m\n        labels:\n          severity: critical\n        annotations:\n          summary: \"Demo API metrics", "        for: 5m\n        bogus: 1\n        labels:\n          severity: critical\n        annotations:\n          summary: \"Demo API metrics").codes())
 
+    def test_prl001_non_mapping_documents_do_not_crash(self) -> None:
+        for body in ("", "# only a comment\n", "- alert: X\n- alert: Y\n", "just text\n"):
+            ws = Workspace(self)
+            (ws.dir / RULES).write_text(body, encoding="utf-8")
+            self.assertEqual(ws.codes(), ["PRL001"], repr(body))
+            count, problems = LINT.lint(ws.dir, LINT.load_config(ws.dir, CONFIG))
+            self.assertEqual(count, 0)
+            self.assertTrue(problems)
+            self.assertEqual(LINT.main(["--root", str(ws.dir), "--config", CONFIG]), 1)
+
     def test_prl001_unreadable_yaml_fails_closed(self) -> None:
         ws = Workspace(self).edit(RULES, "      - alert: KorTravelDemoScrapeDown", "      - alert: &a KorTravelDemoScrapeDown")
         self.assertEqual(ws.codes(), ["PRL001"])
@@ -130,6 +140,52 @@ class RuleDefectTest(unittest.TestCase):
         ws = Workspace(self).edit(RULES, 'demo_secret_unreadable{job="kor-travel-demo-api"}', 'demo_secret_unreadable{job=~"nope-.*"}')
         self.assertIn("PRL008", ws.codes())
 
+    def test_prl008_matcher_forms_cannot_slip_through(self) -> None:
+        up = 'up{job="kor-travel-demo-api"}'
+        # 모든 따옴표 꼴을 읽는다: 맞는 값은 통과하고 틀린 값은 어떤 꼴이든 실패한다.
+        for good in ("up{job='kor-travel-demo-api'}", "up{job=`kor-travel-demo-api`}"):
+            self.assertNotIn("PRL008", Workspace(self).edit(RULES, up, good).codes(), good)
+        for bad in ("up{job='kor-travel-other'}", "up{job=`kor-travel-other`}",
+                    "up{job=~'nope-.*'}", 'up{job=~`nope-.*`}'):
+            self.assertIn("PRL008", Workspace(self).edit(RULES, up, bad).codes(), bad)
+        # 부정 선택자는 조용히 통과하지 않는다. `up`은 양 선택자로 job을 골라야 한다.
+        for negated in ('up{job!="kor-travel-other"}', "up{job!~'x.*'}",
+                        'up{job!="x",host="odroid"}'):
+            ws = Workspace(self).edit(RULES, up, negated)
+            self.assertIn("PRL008", ws.codes(), negated)
+            self.assertTrue(any("up" in line or "부정" in line for line in ws.problems()))
+        # 부정 선택자가 다른 지표에 붙어도 같다.
+        ws = Workspace(self).edit(RULES, 'demo_secret_unreadable{job="kor-travel-demo-api"}',
+                                  'demo_secret_unreadable{job!="kor-travel-other"}')
+        self.assertTrue(any("부정" in line for line in ws.problems()))
+        info = LINT.analyze_expr('up{job!="a"} unless up{job=~\'b\'} or up{job=`c`}')
+        self.assertEqual(info.job_matchers, [("!=", "a"), ("=~", "b"), ("=", "c")])
+
+    def test_prl006_ignoring_labels_do_not_survive(self) -> None:
+        ws = Workspace(self).edit(RULES, "max by (code) (demo_secret_unreadable{job=\"kor-travel-demo-api\"}) == 1",
+                                  "max (demo_secret_unreadable{job=\"kor-travel-demo-api\"}) == ignoring(code) 1")
+        self.assertIn("PRL006", ws.codes())
+        # by()에 든 라벨은 ignoring()에도 들어 있어도 살아남는다.
+        ws = Workspace(self).edit(RULES, "max by (code) (demo_secret_unreadable{job=\"kor-travel-demo-api\"}) == 1",
+                                  "max by (code) (demo_secret_unreadable{job=\"kor-travel-demo-api\"}) == ignoring(code) 1")
+        self.assertNotIn("PRL006", ws.codes())
+
+    def test_prl006_absent_keeps_only_equality_matcher_labels(self) -> None:
+        old = "The API omits the freshness gauges"
+        # 동등 matcher 라벨(job)은 남는다.
+        ws = Workspace(self).edit(RULES, old, "{{ $labels.job }} omits the freshness gauges")
+        self.assertNotIn("PRL006", ws.codes())
+        # 선택자에 없는 라벨·정규식 matcher 라벨은 absent가 지운다.
+        ws = Workspace(self).edit(RULES, old, "{{ $labels.provider }} omits the freshness gauges")
+        self.assertIn("PRL006", ws.codes())
+        ws = Workspace(self).edit(RULES, old, "{{ $labels.job }} omits the freshness gauges")
+        ws.edit(RULES, 'absent(demo_sync_state_pairs{job="kor-travel-demo-api"})',
+                'absent(demo_sync_state_pairs{job=~"kor-travel-demo-api"})')
+        self.assertIn("PRL006", ws.codes())
+        info = LINT.analyze_expr('absent(m{a="1",b=~"2",c!="3",d!~"4"})')
+        self.assertTrue(info.has_absent)
+        self.assertEqual(info.absent_labels, {"a"})
+
     def test_prl009_computed_gauge_needs_keep_firing_and_companion(self) -> None:
         ws = Workspace(self).edit(RULES, "        for: 5m\n        keep_firing_for: 15m\n        labels:\n          severity: warning\n        annotations:\n          summary: \"Demo collection", "        for: 5m\n        labels:\n          severity: warning\n        annotations:\n          summary: \"Demo collection")
         self.assertIn("PRL009", ws.codes())
@@ -150,6 +206,34 @@ class RuleDefectTest(unittest.TestCase):
         self.assertIn("PRL011", ws.codes())
         ws = Workspace(self).edit(TESTS, "/etc/prometheus/alerts.yml", "/etc/prometheus/rules.yml")
         self.assertIn("PRL011", ws.codes())
+
+    def test_prl011_empty_exp_alerts_do_not_count_as_a_test(self) -> None:
+        fires = ('        exp_alerts:\n          - exp_labels: {severity: warning, job: kor-travel-demo-api}\n'
+                 '            exp_annotations:\n              summary: "Demo has not reported sync states"\n'
+                 '              description: "The API omits the freshness gauges when its read fails, '
+                 'which would silence KorTravelDemoCollectionStalled."\n')
+        ws = Workspace(self).edit(TESTS, fires, "        exp_alerts: []\n")
+        self.assertIn("PRL011", ws.codes())
+        self.assertTrue(any("KorTravelDemoSyncStateUnknown" in p and "exp_alerts" in p for p in ws.problems()))
+        # exp_alerts가 아예 없어도 같다. 같은 규칙의 다른 시험에 울림 사례가 있으면 통과한다.
+        ws = Workspace(self).edit(TESTS, fires, "")
+        self.assertIn("PRL011", ws.codes())
+        self.assertNotIn("PRL011", Workspace(self).codes())
+        names = ["A"]
+        rules = "alerts.yml"
+        only_empty = "rule_files:\n  - /etc/prometheus/alerts.yml\ntests:\n  - alert_rule_test:\n      - alertname: A\n        exp_alerts: []\n"
+        self.assertEqual([p.code for p in LINT.check_tests(only_empty, names, rules, "t.yml")], ["PRL011"])
+        with_alert = only_empty.replace("[]", "[{exp_labels: {severity: warning}}]")
+        self.assertEqual(LINT.check_tests(with_alert, names, rules, "t.yml"), [])
+        both = only_empty + "      - alertname: A\n        exp_alerts:\n          - exp_labels: {severity: warning}\n"
+        self.assertEqual(LINT.check_tests(both, names, rules, "t.yml"), [])
+
+    def test_prl011_unreadable_or_foreign_test_structure_fails_closed(self) -> None:
+        ws = Workspace(self).edit(TESTS, "evaluation_interval: 1m", "evaluation_interval: &a 1m")
+        self.assertEqual(ws.codes(), ["PRL011"])
+        ws = Workspace(self)
+        (ws.dir / TESTS).write_text("rule_files:\n  - /etc/prometheus/alerts.yml\n", encoding="utf-8")
+        self.assertEqual(ws.codes(), ["PRL011"])
 
     def test_prl012_dagster_run_failure_rules_are_banned(self) -> None:
         ws = Workspace(self).edit(RULES, "sum(demo_runs{state=\"pending\"})", "sum(dagster_run_failure_total)")
