@@ -126,18 +126,43 @@ export function phaseStatuses(run: RestoreRun | null | undefined, steps: readonl
   });
 }
 
+/** 원천·부가 파일 대조 요약(예: Geo source 인벤토리). `ok`가 `null`이면 대조하지 않았다(미검증). */
+export type BackupInventorySummary = {
+  ok: boolean | null;
+  /** 대조한 항목 수. */
+  total?: number | null;
+  /** 일치한 항목 수. */
+  present?: number | null;
+  /** 없거나 어긋난 항목 수. */
+  missing?: number | null;
+};
+
 /**
  * 이력 표가 읽는 최소 행. manifest v1 엔진의 `BackupRecord`가 이 모양을 만족하고, 다른 형식(예: Manager의 옛
- * manifest·파일 목록)도 이 필드만 채우면 같은 표를 쓴다. v1 전용 값(sha256·schema revision 등)은 없으면 `—`다.
+ * manifest·파일 목록, Geo artifact 카탈로그)도 이 필드만 채우면 같은 표를 쓴다. v1 전용 값(sha256·schema revision
+ * 등)은 없으면 `—`다. `state`·`retention`은 엔진 값 밖의 문자열도 받는다(Geo `creating`·`failed`, 앱 정의 보존 등급).
+ * `display_name`·`profile`·`expires_at`·`inventory`는 엔진이 내지 않는 앱 공급 값이다(manifest v1은 그대로).
  */
-export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id" | "state"> &
-  Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision">>;
+export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id"> & {
+  state: BackupRecord["state"] | (string & {});
+  retention?: BackupRecord["retention"] | (string & {});
+  /** 사람이 읽는 파일·artifact 이름. "파일" 열은 이것이 없으면 `backup_id`를 보인다. */
+  display_name?: string | null;
+  /** 백업 profile(예: Geo `serving-ready`·`lean-serving`·`forensic`). */
+  profile?: string | null;
+  /** 보존 만료 시각(ISO 8601). 없으면 만료 없음. */
+  expires_at?: string | null;
+  inventory?: BackupInventorySummary | null;
+} & Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision">>;
 
-/** 역할의 최신 백업 생성 시각(정렬 순서와 무관하게 최댓값). 읽을 수 없는 항목은 뺀다. */
+/** 복원·신선도 판정에 쓸 수 없는 상태(엔진 `unreadable`과 앱 카탈로그의 진행·실패·삭제·만료). */
+export const BACKUP_UNUSABLE_STATES: ReadonlySet<string> = new Set(["unreadable", "creating", "failed", "deleted", "expired"]);
+
+/** 역할의 최신 백업 생성 시각(정렬 순서와 무관하게 최댓값). 쓸 수 없는 상태(`BACKUP_UNUSABLE_STATES`)는 뺀다. */
 export function latestCreatedAt(items: readonly BackupHistoryRow[], role: string): string | null {
   let best: { at: number; iso: string } | null = null;
   for (const item of items) {
-    if (item.role !== role || item.state === "unreadable" || !item.created_at) continue;
+    if (item.role !== role || BACKUP_UNUSABLE_STATES.has(item.state) || !item.created_at) continue;
     const at = Date.parse(item.created_at);
     if (!Number.isNaN(at) && (best === null || at > best.at)) best = { at, iso: item.created_at };
   }

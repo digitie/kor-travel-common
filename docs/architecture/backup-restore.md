@@ -289,12 +289,32 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 | 컴포넌트 | 동작 |
 |---|---|
-| `BackupHistoryTable` | 열: 생성 시각, 역할, (선택) 백업 ID, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다). 행은 `BackupHistoryRow`(role·backup_id·state만 필수)라 v1 manifest가 아닌 목록도 같은 표를 쓴다(없는 값은 `—`). 역할 필터로 `items`를 줄이는 화면은 `freshnessItems`에 거르지 않은 목록을 준다(`null`이면 판정하지 않음). `showBackupId`·`sortable`(`aria-sort`, 값 없는 행은 끝)·`defaultSort`, 크기 단위 `sizeBase`(기본 1024, 천 단위 쉼표)·`formatSize`, `revisionLabel`(예: `alembic`) |
+| `BackupHistoryTable` | 열: 생성 시각, 역할, (선택) 백업 ID, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다). 행은 `BackupHistoryRow`(role·backup_id·state만 필수)라 v1 manifest가 아닌 목록도 같은 표를 쓴다(없는 값은 `—`). 역할 필터로 `items`를 줄이는 화면은 `freshnessItems`에 거르지 않은 목록을 준다(`null`이면 판정하지 않음). `showBackupId`·`sortable`(`aria-sort`, 값 없는 행은 끝)·`defaultSort`, 크기 단위 `sizeBase`(기본 1024, 천 단위 쉼표)·`formatSize`, `revisionLabel`(예: `alembic`). 열 순서·표준 선택 열·앱 전용 열·행 선택은 §8.1 |
 | `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
 | `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
 | `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |
 
 진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
+
+### 8.1 앱 목록을 대체하는 열 구성(UI 1.6.1 후보)
+
+앱이 자기 백업 목록 표를 지우고 `BackupHistoryTable` 하나로 옮길 수 있게 열을 고른다. 새 prop은 모두 선택이고 주지 않으면 예전 열·표시 그대로다.
+
+| 구분 | API | 내용 |
+|---|---|---|
+| 열 순서 | `columns` | 표준 열 `id`와 `extraColumns`의 `id`를 보일 순서로 적는다. 주면 `showBackupId`는 무시하고, 적지 않은 `extraColumns`는 뒤에 붙는다. 동작 열은 `renderActions`가 있으면 늘 마지막. 모르는 id·겹친 id는 빼고 개발·시험에서 `console.error`로 한 번 알린다(운영은 조용히 뺀다) |
+| 표준 열 | `BACKUP_STANDARD_COLUMNS` | 예전 `created_at`·`role`·`backup_id`·`size`·`revision`·`sha256`·`state`에 더해 `name`(`display_name`, 없으면 `backup_id` — 파일 이름형 목록), `profile`, `retention`(기본 표기 기본·정기·고정, 모르는 값은 그대로), `expires_at`(날짜), `inventory`(배지 검증됨·불일치·미검증 + `present/total`·`누락 n`, 천 단위 쉼표) |
+| 앱 전용 열 | `extraColumns: BackupExtraColumn<T>[]` | `id`·`header`·`headerLabel`(머리글이 글자가 아니면 필수 — 정렬 버튼·`th` 이름)·`cell(item)`·`sortValue(item)`(주면 정렬 가능)·`firstSortDirection`(기본 `asc`)·`align`(`start`·`center`·`end`)·`width`(CSS 길이)·`className`. `id`가 표준 열·`actions`와 겹치면 쓰지 않는다. 칸 안에 앱 testid가 필요한 열(PinVi `admin-backup-filename`)도 extra 열로 그린다 |
+| 머리글·표기 | `headerLabels`·`stateLabels`·`retentionLabels`·`profileLabels`·`inventoryLabels`·`placeholder`·`formatDate` | 머리글은 열마다 바꾼다(`revision`은 예전 `revisionLabel`보다 우선, `actions`를 주면 보이는 글자). 상태·보존 표기는 기본 표에 합친다. 상태는 엔진 값 밖의 `creating`(생성 중)·`failed`(실패)·`deleted`(삭제됨)·`expired`(만료됨)도 기본 표기가 있고 모르는 값은 그대로 neutral |
+| 행·선택자 | `onRowClick`·`isRowActive`·`getRowLabel`·`getRowTestId`·`caption`·`containerTestId`·`sortButtonTestId`·`loadingText` | 행 누름 또는 행 초점에서 Enter·Space로 상세를 고른다. 동작 칸(`data-slot="backup-history-actions"`) 안의 누름, 칸 안의 버튼·링크·입력 누름, portal(대화·메뉴)에서 올라온 누름, 글자를 끌어 고른 뒤의 누름은 행 선택이 아니다. 고른 행은 `aria-current="true"`·`data-active`이고, `getRowLabel`을 주면 행 초점의 이름이 된다(주지 않으면 칸 내용을 읽는다). `caption`은 화면 낭독기 표 이름이고 가로 스크롤 영역 이름에도 쓴다. 행 `data-testid` 기본은 `backup-row-<backup_id>`, 정렬 버튼·스크롤 영역 testid는 앱이 정한다 |
+| 정렬 | `sortable`·`defaultSort`·`sortBackupRows(items, sort, { extraColumns, stateLabels })` | 정렬 가능한 표준 열은 `created_at`·`role`·`name`·`backup_id`·`size`·`state`(보이는 이름)·`profile`·`retention`·`expires_at`. 머리글은 `aria-sort`를 갖는 `th` 안의 버튼이다. 값 없는 행은 방향과 무관하게 끝, 같은 값은 받은 순서 |
+| 신선도 | `freshnessDisplay` | `stale`(기본, 예전 한 줄 경고)·`all`(기대 간격이 있는 역할마다 `마지막 백업 N시간 전` 목록, 오래된 역할은 `data-stale`과 경고색·문구). `all`에서도 알림 영역(`role="status"`)에는 경고할 역할 한 줄만 두고, 매 렌더 바뀌는 경과 시간 목록은 알림 밖에 둔다. 판정 원본은 그대로 `freshnessItems`(거르지 않은 목록)이고, `BACKUP_UNUSABLE_STATES`(`unreadable`·`creating`·`failed`·`deleted`·`expired`)는 최신 백업으로 치지 않는다 |
+
+행 형식 `BackupHistoryRow`는 `state`·`retention`이 엔진 값 밖의 문자열도 받고, 선택 필드 `display_name`·`profile`·`expires_at`·`inventory`(`BackupInventorySummary`)가 생겼다. 이 넷은 엔진이 만들지 않는 **앱 공급 값**이다 — manifest v1 형식과 Python `BackupRecord.to_json()`은 바꾸지 않았다(manifest v2는 소유자 보류). 엔진을 쓰는 앱이 profile 같은 값을 남기려면 지금은 `labels`(앱 정의 사전)에 넣고 API가 행으로 옮긴다.
+
+`columns`·`extraColumns`는 컴포넌트 밖 상수나 `useMemo`로 둔다(렌더마다 새 배열이면 정렬을 다시 계산한다). 열 설정 실수 알림은 `process.env.NODE_ENV`가 `production`이면 끈다 — bundler가 이 값을 바꾸지 않는 브라우저 묶음에서는 알림이 한 번씩 남는다.
+
+앱별로 어느 열이 표준이고 어느 열이 `extraColumns`인지는 [소비자 §13](consumers.md#13-백업-이력-표로-앱-목록-대체ui-161-후보)에 있다.
 
 ## 9. 채택 경로
 
