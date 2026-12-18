@@ -198,8 +198,15 @@ class SecretScrubber:
         if isinstance(value, (list, tuple)):
             return [self.structure(item) for item in value]
         if isinstance(value, (set, frozenset)):
-            return type(value)(self.structure(item) for item in value)
+            # set 원소는 hash 가능해야 한다 — tuple은 tuple로 되돌린다.
+            return type(value)(_hashable(self.structure(item)) for item in value)
         return value
+
+
+def _hashable(value: object) -> object:
+    if isinstance(value, list):
+        return tuple(_hashable(item) for item in value)
+    return value
 
 
 def scrub_text(

@@ -70,6 +70,10 @@ def test_structure_keeps_shape():
     assert scrub_structure(value, ENV) == {"a": [REDACTED, 1, ["x", REDACTED]], "b": None}
 
 
+def test_set_of_tuples_stays_hashable():
+    assert scrub_structure({(VALUE, "y")}, ENV) == {(REDACTED, "y")}
+
+
 def test_longest_secret_wins_and_validation():
     scrubber = SecretScrubber([("A_TOKEN", "abcd"), ("B_TOKEN", "abcdefgh")])
     assert scrubber.text("abcdefgh abcd") == f"{REDACTED} {REDACTED}"
