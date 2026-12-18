@@ -1,0 +1,72 @@
+# T-511 관리 셸 rail 색 — 따뜻한 hue 정체성 붕괴·rail 위험 색 대비·AC-7 밝은 rail 예외([향후])
+
+- 상태: READY
+- 우선순위: P3
+- Gate: 문서 검증. 구현 PR은 `@kor-travel/ui`·`@kor-travel/tokens` 시험(대비 단위 시험 포함) + 소비자 채택 PR의 시각 증거
+- 선행: 없음
+- 외부 선행: 없음(기록). 앱별 적용은 각 저장소 `[향후]` PR 몫
+
+> **이 문서는 할 일을 기록만 한다.** 구현은 없다. 발견 경위: PinVi 수정(digitie/pinvi #922, 병합 `0a35a2bd`) 중 관측. 수치는 코드 읽기와 PinVi PR의 계산 기록에서 옮겼다 — common 쪽 브라우저 computed style 실측은 NOT_RUN.
+
+## 배경
+
+`AdminShell`의 `railTone="brand"`([공용 관리 설정](../architecture/shared-admin-settings.md), [AC-7](../standards/admin-console.md))는 앱이 `--kt-rail-*`를 비워 두면 `--kt-brand`의 **hue만** 가져와 어두운 rail을 만든다(`packages/ui/src/admin-shell.tsx`: `--kt-rail-bg` 기본 `oklch(from var(--kt-brand) 0.29 calc(c*0.6) h)`). rail 안 위험 색은 어두운 면 전제로 고정한다(`--kt-destructive: oklch(0.82 0.11 25)`).
+
+## 원인(관측)
+
+1. PinVi #916이 `railTone="brand"`를 켰다. PinVi는 `--kt-rail-*`를 비워 두어 cta(hue≈18.5)에서 rail이 파생됐다.
+2. Manager Ember(hue≈41)도 같은 파생을 거친다. 밝기 0.29·채도 0.6배로 누르면 두 hue는 사실상 같은 **어두운 적갈색**이 된다 → 따뜻한 색 앱끼리 정체성을 잃는다.
+3. PinVi #922는 `--kt-rail-*`를 d64c3fe1 시점 값(흰 면, cta 색 선택 표시)으로 명시해 고쳤다. 이 결과 PinVi rail은 AC-7의 "rail은 어두운 면" MUST와 어긋나는 **소유자 지시 예외**다.
+
+## 문제 A — hue만 쓰는 파생이 따뜻한 hue를 하나로 접는다
+
+제안(구현 PR에서 하나를 고르고 근거를 남긴다):
+
+- **A1 파생 확장**: hue 외에 앱 채도·밝기 오프셋(예: `--kt-rail-l`·`--kt-rail-c-scale` 입력, 또는 `c` 비례 대신 원 채도를 일부 보존)을 쓴다.
+- **A2 최소 지각 거리 검사**: 앱 팔레트 레지스트리(등록된 각 앱의 `--kt-brand`)에서 파생 rail 값을 계산해 모든 앱 쌍의 OKLCH ΔE(ΔEOK)가 임계값(초안 ≥0.08, 구현 PR에서 시각 확인으로 확정) 이상인지 시험한다. 미달 쌍은 명시 토큰을 요구한다.
+- **A3 명시 토큰 요구**: `railTone="brand"`를 켜는 앱은 `--kt-rail-*` 전체를 명시한다(파생은 fallback·예제용으로만).
+
+권고 초안: A2(검사) + 미달 시 A3. 파생 공식 변경(A1)은 기존 채택 앱 rail이 바뀌므로 CHANGELOG에 시각 변경으로 적는다.
+
+## 문제 B — rail 위험 색이 어두운 면에 고정
+
+흰 rail 위에서 고정 `--kt-destructive`(oklch 0.82) 대비는 **1.85:1**로 AA 실패다. 제안:
+
+- 새 입력 `--kt-rail-destructive`, `--kt-rail-destructive-foreground`, `--kt-rail-destructive-hover`, `--kt-rail-destructive-active`(기본값은 현행 어두운 면 값 유지 → Breaking 없음).
+- 시험: 각 rail tone·각 등록 앱 값에 대해 텍스트 ≥4.5:1, UI 요소(아이콘·테두리·포커스) ≥3:1.
+
+## 문제 C — 밝은 rail과 AC-7 MUST의 충돌
+
+AC-7은 "rail은 어두운 면"을 MUST로 둔다. PinVi 흰 rail은 소유자 지시 예외라 문서에 근거가 없다. 표준 문구 제안:
+
+- 허용 tone: **어두운 면(기본)**. **밝은 면은** 앱이 `--kt-rail-*` 전체(+문제 B의 destructive 입력)를 명시하고 아래 대비 시험을 통과할 때만 허용.
+- 예외 기록: 앱 저장소 ADR 또는 채택 PR에 "소유자 결정·날짜·근거"를 남기고 common [admin-console](../standards/admin-console.md) AC-7 예외 표에 한 줄 등록.
+- 어느 tone이든 대비를 강제하는 시험(아래)을 둔다 — "어두운 면" 문구는 대비 요구로 바꾸는 것을 검토한다.
+
+## 시험 계획
+
+1. **대비 단위 시험**: 토큰 쌍별(`rail-bg`↔`rail-fg`·`muted`·`active-fg`·`destructive`·`focus`·`border`·`disabled`) WCAG 대비. 기존 대비 검사기(T-103) 재사용.
+2. **시각 회귀/e2e 예**: 어두운 rail(Map 기본 파생), 밝은 rail(PinVi 명시 토큰), 따뜻한 hue 두 앱(PinVi·Manager) 나란히 스크린샷 예제.
+3. **lint 검사**: `railTone="brand"`를 쓰는 앱은 (a) 파생에 의존하되 A2 거리 검사를 통과하는 hue 대역이거나 (b) 명시 토큰을 둔다. 소비자 매니페스트 validator(T-011) 또는 별도 도구에 붙인다.
+
+## 앱별 적용(S)
+
+| 앱 | 오늘 상태 | 작업 |
+|---|---|---|
+| PinVi | `railTone="brand"` + `--kt-rail-*` 명시(흰 면, #922 `0a35a2bd`) | 예외 등록 + destructive 입력 추가 — S |
+| Manager | 감사 필요(Ember hue≈41, 파생이면 PinVi 이전 값과 충돌) | 감사 후 명시 또는 파생 확장 — S |
+| Map | 감사 필요 | S |
+| geo | 감사 필요 | S |
+| weather | 감사 필요 | S |
+| transport | 감사 필요 | S |
+| concierge | 감사 필요(어두운 rail의 원형) | S |
+
+"감사 필요"는 각 저장소 `origin/main`에서 `railTone`·`--kt-rail-` 사용을 읽어 채운다(이 문서 작성 시 미조사).
+
+## 수용 기준
+
+- [ ] 문제 A의 방식 결정과 구현(+필요 시 CHANGELOG 시각 변경 기록)
+- [ ] `--kt-rail-destructive*` 입력과 대비 시험
+- [ ] AC-7 문구 갱신·예외 표(PinVi 첫 행)
+- [ ] lint 검사와 7개 앱 감사 결과
+- [ ] 두 리뷰어 리뷰(코드 PR)
