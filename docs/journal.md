@@ -1,3 +1,7 @@
+## 2026-12-18 — 관리자 메뉴의 설계 용어 라벨 정리(ui 1.6.1 후보)
+
+Map 관리자 셸 사이드바에 `opsMenuGroups()` 앱 전용 링크 그룹 이름 "앱 확장 칸"(ops-console 설계 용어)이 그대로 보였다. 기본 이름을 `앱 메뉴`로 바꾸고 앱이 `extensionsLabel`로 정하게 했다. "이 앱"은 메뉴 제목으로 읽으면 지시 대상이 모호하고, 다른 그룹 이름(`모니터링`·`시스템`)처럼 명사구인 `앱 메뉴`가 낫다고 판단했다. 그룹 id `ops-extensions`·순서·빈 그룹 생략은 그대로다. 다른 내장 이름(`수집 파이프라인`·`모니터링`·`시스템`·시스템 항목, 메뉴 `aria-label` "운영 콘솔 화면")은 사용자 말이라 바꾸지 않았다. Python에는 메뉴 라벨이 없다. 1.8.1 묶음 PR #256에 합쳤다.
+
 ## 2026-12-18 — 지도 표시 불가 공용 오버레이(ui 1.6.0)
 
 `vworld-map-web` 1.1.0(maplibre-vworld-react #35)의 `errorFallback`·`loadingSkeleton`에 바로 넘기는 `MapStatusOverlay`·`mapStatusFallback`을 `@kor-travel/ui/map-engine`에 더했다. 엔진 의존 없이 코드 목록을 구조적으로 옮겼다. 1.8.0 / ui 1.6.0 발행의 마지막 막힘이며, 다음 한 작업은 발행 뒤 여섯 앱의 엔진 1.1.0·ui 1.6.0 채택이다. [사용](architecture/vworld-map-engine.md#지도를-표시할-수-없을-때--errorfallbackvworld-map-web-110-이상) · [채택](architecture/consumers.md#10-지도-표시-불가-오버레이-채택ui-160-2단계)
