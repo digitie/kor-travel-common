@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/lib/metrics.ts
 // Derived-From: kor-travel-geo-ui/app/api/metrics/route.ts, kor-travel-geo-ui/app/api/metrics/web-vitals/route.ts (같은 커밋)
+// Derived-From: kor-travel-geo@dc034937 kor-travel-geo-ui/lib/admin-roles-issue-metrics.ts, kor-travel-geo-ui/app/api/metrics/admin-roles-issues/route.ts (GPL-3.0-only, T-225)
 // Modified: 2026-12-17 — 지표 접두어와 Web Vitals 경로 허용 목록을 주입받고, 시계열 수 상한과 표준 Request/Response 처리기를 더했다.
+// Modified: 2026-12-18 — 역할 형식 오류 보고 처리기 `createAdminRolesIssueMetrics`를 더했다. Origin·세션 검사를 필수 옵션으로 받고 단조 시계·(세션, 종류) 중복 제거·모르는 값 항목 버리기·globalThis 고정 상태를 넣었다(T-225).
 
 /**
  * 서버 전용. Next 관리자 UI의 route handler 요청·BFF upstream 시간·브라우저 Web Vitals를
@@ -12,6 +14,9 @@
  * 브라우저가 보내는 값은 신뢰하지 않는다. 이름·평가는 닫힌 목록으로, 경로는 앱이 준
  * 허용 목록과 정규화로 줄이고, 지표마다 시계열 수 상한을 둔다.
  */
+
+import { readBoundedText } from "./admin-request.js";
+import { ADMIN_ROLES_ISSUES, isAdminRolesIssue, type AdminRolesIssue } from "./admin-roles-issues.js";
 
 type Labels = Record<string, string>;
 
@@ -374,4 +379,250 @@ export function createAdminUiMetrics({
     recordRequest, recordProxyUpstream, recordWebVital, render, metricsResponse, handleWebVitalBeacon,
     metrics: { uiRequests, uiRequestDuration, proxyUpstreamDuration, webVitalsTotal, webVitals },
   };
+}
+
+/** 보고 본문 상한(바이트). `{"issues":["unknown-role"]}` 꼴이면 100바이트도 안 된다. 선언 길이와 실제 바이트 모두에 건다. */
+export const ADMIN_ROLES_ISSUE_MAX_REPORT_BYTES = 512;
+/** 보고 한 건의 `issues` 항목 수 상한. 닫힌 어휘(5)보다 넉넉하게 두어 어휘가 늘어도 한 번에 보낼 수 있다. */
+export const ADMIN_ROLES_ISSUE_MAX_ENTRIES = 16;
+const ISSUE_TOKEN_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_SESSION_KEY_LENGTH = 256;
+
+export type ParsedAdminRolesIssueReport = {
+  /** 닫힌 어휘에 있는 종류(어휘 순서, 중복 없음). */
+  issues: AdminRolesIssue[];
+  /** 형식은 맞지만 어휘에 없는 항목 수(버전 skew — 항목만 버린다). */
+  unknown: number;
+};
+
+/**
+ * 보고 본문을 검사한다. `issues`가 형식이 맞는(`[a-z][a-z0-9-]{0,31}`) 문자열 1~16개가 아니면 null(전체 거절)이다.
+ * 형식은 맞지만 어휘에 없는 문자열은 전체를 거절하지 않고 `unknown`으로 센다 — UI가 서버보다 새 목록을 보내도 아는 항목은 센다.
+ * 다른 키는 무시한다.
+ */
+export function parseAdminRolesIssueReport(payload: unknown): ParsedAdminRolesIssueReport | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const list = (payload as { issues?: unknown }).issues;
+  if (!Array.isArray(list) || list.length === 0 || list.length > ADMIN_ROLES_ISSUE_MAX_ENTRIES) return null;
+  const known = new Set<string>();
+  let unknown = 0;
+  for (let index = 0; index < list.length; index++) {
+    const item: unknown = list[index];
+    if (typeof item !== "string" || !ISSUE_TOKEN_RE.test(item)) return null;
+    if (isAdminRolesIssue(item)) known.add(item);
+    else unknown += 1;
+  }
+  return { issues: ADMIN_ROLES_ISSUES.filter((issue) => known.has(issue)), unknown };
+}
+
+export type AdminRolesIssueRequestRecord = { method: string; route: string; statusCode: number; elapsedSeconds: number };
+
+export type AdminRolesIssueMetricsOptions = {
+  /** 지표 이름 접두어. 예: `ktg_ui` → `ktg_ui_admin_roles_issues_total`. `[a-zA-Z_:][a-zA-Z0-9_:]*`. */
+  prefix: string;
+  /**
+   * **필수.** 요청 Origin이 허용 목록인지. 같은 origin BFF라면 보통 `@kor-travel/ui/admin-request`의
+   * `isSameOriginRequest(request, { publicOrigins, trustForwardedHeaders })`다(Origin 없음은 기본 거절, `Sec-Fetch-Site: cross-site`도 거절).
+   * 던지면 거절(403)이다.
+   */
+  isAllowedOrigin: (request: Request) => boolean;
+  /**
+   * **필수.** 서버가 아는 **관리 가능 세션**일 때만 그 세션의 불투명 키를 돌려주고, 아니면 `null`(401 — 세지도 dropped도 않는다)이다.
+   * 키는 호출자가 이미 해시한 값이어야 한다(쿠키 원문 금지 — 이 처리기는 키를 창 동안 메모리에 둔다. 256자 이하). 던지면 401이다.
+   */
+  getSessionKey: (request: Request) => string | null | Promise<string | null>;
+  /** 자기 요청을 기록할 곳. 보통 `uiMetrics.recordRequest`. 던져도 응답에 영향이 없다. */
+  recordRequest?: (input: AdminRolesIssueRequestRecord) => void;
+  /** 기록할 때 쓰는 경로 라벨. 기본 `/api/metrics/admin-roles-issues`. */
+  route?: string;
+  /** 상한 창(밀리초). 기본 60000. */
+  windowMs?: number;
+  /** 창당 프로세스 전체 보고 수. 기본 30. */
+  maxReportsPerWindow?: number;
+  /** 창당 세션 하나의 보고 수. 기본 5. */
+  maxReportsPerSessionPerWindow?: number;
+  /** 창당 서로 다른 세션 수 상한(메모리 안전판). 기본 256. */
+  maxSessionsPerWindow?: number;
+  /** 같은 (세션, 종류)를 다시 세지 않는 시간(밀리초). 기본 3600000(1시간). */
+  dedupWindowMs?: number;
+  /** 중복 제거 표 크기 상한. 가득 차면 새 종류는 dropped로 센다. 기본 1024. */
+  maxDedupEntries?: number;
+  /** 단조 시계(밀리초). 기본 `performance.now()`. 시험에서만 바꾼다. */
+  now?: () => number;
+};
+
+type RolesIssueState = {
+  issues: CounterMetric;
+  dropped: CounterMetric;
+  windowStart: number;
+  accepted: number;
+  perSession: Map<string, number>;
+  dedup: Map<string, number>;
+};
+
+/** route 번들이 나뉘어 모듈이 두 번 적재돼도 prefix마다 카운터·상한 표를 한 벌만 쓴다. */
+const ROLES_ISSUE_STATE_KEY = Symbol.for("@kor-travel/ui/admin-roles-issue-metrics");
+
+function rolesIssueState(prefix: string): RolesIssueState {
+  const holder = globalThis as Record<symbol, unknown>;
+  let states = holder[ROLES_ISSUE_STATE_KEY] as Map<string, RolesIssueState> | undefined;
+  if (!(states instanceof Map)) {
+    states = new Map();
+    holder[ROLES_ISSUE_STATE_KEY] = states;
+  }
+  const existing = states.get(prefix);
+  if (existing) return existing;
+  const issues = new CounterMetric({
+    name: `${prefix}_admin_roles_issues_total`,
+    help:
+      "Admin UI documents that saw a session role format issue, by issue kind (first sighting per session and kind per dedup window, rate-limited). " +
+      "Should stay 0; non-zero means the server and client role lists disagree.",
+    labelNames: ["issue"],
+    maxSeries: ADMIN_ROLES_ISSUES.length,
+  });
+  const dropped = new CounterMetric({
+    name: `${prefix}_admin_roles_issue_reports_dropped_total`,
+    help: "Admin role issue reports or entries dropped by the rate limit, the dedup table limit, or an unknown issue value.",
+    labelNames: [],
+  });
+  // 0부터 내보내야 rate()·increase()가 첫 보고를 놓치지 않는다. 시계열은 이 다섯 개와 dropped 하나로 고정이다.
+  for (const issue of ADMIN_ROLES_ISSUES) issues.inc({ issue }, 0);
+  dropped.inc({}, 0);
+  const created: RolesIssueState = {
+    issues, dropped, windowStart: Number.NEGATIVE_INFINITY, accepted: 0, perSession: new Map(), dedup: new Map(),
+  };
+  states.set(prefix, created);
+  return created;
+}
+
+function positive(value: number | undefined, fallback: number, name: string): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`createAdminRolesIssueMetrics: ${name}은 0보다 큰 유한한 수여야 합니다`);
+  return value;
+}
+
+/**
+ * 관리 화면의 역할 형식 오류 보고(공용 `createAdminRolesIssueReporter`의 POST)를 받아 Prometheus 카운터로 센다. 서버 전용·같은 origin BFF 전용이다.
+ * 라벨은 `issue` 하나(닫힌 5값)이고 응답 본문·역할 값·사용자·토큰·URL은 지표에 남기지 않는다. CORS 헤더를 더하지 않는다.
+ *
+ * 검사 순서(고정): ① `isAllowedOrigin` → 403 ② `getSessionKey` → 401 ③ 본문 512바이트(선언·실제) → 400 ④ 형식 → 400 ⑤ 모르는 값은 그 항목만 dropped
+ * ⑥ (세션, 종류) 중복 제거 ⑦ 창 상한(세션 5·프로세스 30, 넘으면 204 + dropped) ⑧ 센다. ①②에서 거절한 요청은 세지도 dropped로 세지도 않는다.
+ * 상한은 프로세스마다 따로이고 시계는 단조 시계다. 같은 `prefix`로 여러 번 만들면 카운터·상한 표는 공유하고 옵션(Origin·세션 규칙)은 호출마다 적용한다.
+ *
+ * ```ts
+ * // lib/metrics.ts
+ * export const rolesIssues = createAdminRolesIssueMetrics({
+ *   prefix: "ktg_ui",
+ *   isAllowedOrigin: (request) => isSameOriginRequest(request, { publicOrigins, trustForwardedHeaders: true }),
+ *   getSessionKey: (request) => hashedSessionKeyOrNull(request), // 관리 가능 세션이 아니면 null
+ *   recordRequest: uiMetrics.recordRequest,
+ * });
+ * // app/api/metrics/admin-roles-issues/route.ts
+ * export const POST = (request: Request) => rolesIssues.handleReport(request);
+ * // GET /api/metrics 본문 뒤에: uiMetrics.render() + rolesIssues.render()
+ * ```
+ */
+export function createAdminRolesIssueMetrics({
+  prefix, isAllowedOrigin, getSessionKey, recordRequest, route = "/api/metrics/admin-roles-issues",
+  windowMs, maxReportsPerWindow, maxReportsPerSessionPerWindow, maxSessionsPerWindow, dedupWindowMs, maxDedupEntries,
+  now = () => performance.now(),
+}: AdminRolesIssueMetricsOptions) {
+  if (typeof isAllowedOrigin !== "function" || typeof getSessionKey !== "function") {
+    throw new Error("createAdminRolesIssueMetrics: isAllowedOrigin과 getSessionKey는 필수입니다");
+  }
+  const window = positive(windowMs, 60_000, "windowMs");
+  const maxWindow = positive(maxReportsPerWindow, 30, "maxReportsPerWindow");
+  const maxSession = positive(maxReportsPerSessionPerWindow, 5, "maxReportsPerSessionPerWindow");
+  const maxSessions = positive(maxSessionsPerWindow, 256, "maxSessionsPerWindow");
+  const dedupWindow = positive(dedupWindowMs, 3_600_000, "dedupWindowMs");
+  const maxDedup = positive(maxDedupEntries, 1024, "maxDedupEntries");
+  const state = rolesIssueState(prefix);
+
+  function purgeDedup(current: number) {
+    for (const [key, at] of state.dedup) {
+      if (current < at || current - at >= dedupWindow) state.dedup.delete(key);
+    }
+  }
+
+  /** 상한·중복 제거를 거쳐 셀 종류와 버린 수를 정한다. 동기 함수라 한 이벤트 루프 틱 안에서 원자적이다. */
+  function admit(session: string, kinds: readonly AdminRolesIssue[]): { accepted: AdminRolesIssue[]; dropped: number } {
+    const current = now();
+    if (current - state.windowStart >= window || current < state.windowStart) {
+      state.windowStart = current;
+      state.accepted = 0;
+      state.perSession = new Map();
+    }
+    // 시계가 거꾸로 가면 미래 시각으로 기록된 항목은 만료로 본다.
+    const candidates = kinds.filter((issue) => {
+      const at = state.dedup.get(`${session}\u0000${issue}`);
+      return at === undefined || current < at || current - at >= dedupWindow;
+    });
+    if (candidates.length === 0) return { accepted: [], dropped: 0 };
+    const used = state.perSession.get(session);
+    const sessionFull = used === undefined ? state.perSession.size >= maxSessions : used >= maxSession;
+    if (sessionFull || state.accepted >= maxWindow) return { accepted: [], dropped: 1 };
+    if (state.dedup.size + candidates.length > maxDedup) purgeDedup(current);
+    const room = Math.max(0, maxDedup - state.dedup.size);
+    const accepted = candidates.slice(0, room);
+    const overflow = candidates.length - accepted.length;
+    if (accepted.length === 0) return { accepted, dropped: overflow };
+    for (const issue of accepted) state.dedup.set(`${session}\u0000${issue}`, current);
+    state.perSession.set(session, (used ?? 0) + 1);
+    state.accepted += 1;
+    return { accepted, dropped: overflow };
+  }
+
+  async function process(request: Request): Promise<number> {
+    let allowed: boolean;
+    try {
+      allowed = isAllowedOrigin(request) === true;
+    } catch {
+      return 403;
+    }
+    if (!allowed) return 403;
+    let session: string | null;
+    try {
+      session = await getSessionKey(request);
+    } catch {
+      return 401;
+    }
+    if (typeof session !== "string" || session === "" || session.length > MAX_SESSION_KEY_LENGTH) return 401;
+    const raw = await readBoundedText(request, ADMIN_ROLES_ISSUE_MAX_REPORT_BYTES);
+    if (raw === null) return 400;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      return 400;
+    }
+    const parsed = parseAdminRolesIssueReport(payload);
+    if (!parsed) return 400;
+    // 모르는 값만 있는 보고는 상한을 쓰지 않는다(아는 항목이 없다).
+    const result = parsed.issues.length ? admit(session, parsed.issues) : { accepted: [], dropped: 0 };
+    for (const issue of result.accepted) state.issues.inc({ issue });
+    const dropped = result.dropped + parsed.unknown;
+    if (dropped > 0) state.dropped.inc({}, dropped);
+    return 204;
+  }
+
+  /** `POST` 처리기. 수용(상한 초과·모르는 값 포함) 204, 형식·크기 400, 세션 없음 401, Origin 거절 403. 응답 본문은 없다. */
+  async function handleReport(request: Request): Promise<Response> {
+    const startedAt = performance.now();
+    let status = 500;
+    try {
+      status = await process(request);
+    } catch {
+      status = 500;
+    } finally {
+      try {
+        recordRequest?.({ method: "POST", route, statusCode: status, elapsedSeconds: (performance.now() - startedAt) / 1000 });
+      } catch {
+        // 계측 실패가 응답을 바꾸지 않는다.
+      }
+    }
+    return new Response(null, { status, headers: { "cache-control": "no-store" } });
+  }
+
+  const metrics = [state.issues, state.dropped] as const;
+  return { handleReport, metrics, render: () => renderPrometheusText(metrics) };
 }

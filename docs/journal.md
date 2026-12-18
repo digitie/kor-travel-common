@@ -1,3 +1,7 @@
+## 2026-12-18 — 역할 형식 오류 보고기 공용화(T-225, UI 1.7.0 · Python 1.9.0 후보)
+
+geo(#707)와 PinVi(#919)가 같은 설계로 복제한 `onIssue` 보고기를 common으로 올렸다. 설계 리뷰 두 번에서 계약(닫힌 5값·512B·Origin 필수·세션 필수·5/60s·30/60s)은 건전하지만 스케치의 조합이 안전하지 않다는 판정이 나왔다 — 가입이 열린 PinVi의 일반 사용자가 Origin을 직접 써 경보를 울릴 수 있고, Next 팩토리가 Origin·세션 검사를 호출자에게 맡겼으며, Python 모듈이 `[web]` 규약을 깨고 Prometheus를 끌어오고 카운터 생성이 비멱등이었다. 그래서 Origin·세션 검사를 필수 옵션으로 올리고 검사 순서를 고정했으며, 어휘는 말단 모듈 두 개와 양방향 원문 일치 시험으로 묶고 모르는 형식 맞는 값은 그 항목만 버리게 했다(서버 먼저 배포). Python은 Prometheus 없는 핵심(라우터·상한기)과 카운터 도우미로 나눴다. 새 상한기를 둔 이유는 `web.rate_limit` 저장소에 메모리 상한이 없고 1시간 중복 제거가 따로 필요해서다. 시험: vitest 처리기·보고기·어휘, pytest 라우터·카운터·multiprocess, Next smoke(격리 설치본에서 POST → scrape). 로컬 도구 메모: 이 worktree는 Windows 경로로 만들어 WSL git이 안 되므로 git은 Git Bash에서, 검사(`scan_secrets`)는 `GIT_DIR`·`GIT_WORK_TREE`를 지정해 WSL에서 돌렸다.
+
 ## 2026-12-18 — Prometheus 경보 공용 도구와 앱별 인계(T-509, Python 1.9.0 후보)
 
 첫 판(조사 기록)을 독립 검토 둘에 맡겨 사실 오류(신선도 gauge 이름·Manager 사실·concierge 자기 계측·순서 근거·Map 작업량)와 규칙 결함(concierge `QueueStuck`이 빈 벡터라 영원히 안 울림, annotation 없음, 늦게 생기는 counter의 첫 사건 손실, 5xx 오류 수 하한, 계산 gauge 상태 불명 짝, ScrapeDown 폭풍)을 고쳤다. 그 결과를 [prometheus-alerting](standards/prometheus-alerting.md)(PA-n)과 T-509 인계 절로 고정하고, common 몫을 구현했다: `tools/prometheus_rules_lint.py`(표준 라이브러리 YAML 부분집합 파서 — weather 실제 규칙·시험 파일을 PyYAML과 같은 결과로 읽고, 모르는 구문은 실패)와 재사용 workflow, `testing.prometheus`(규칙이 고르는 지표·`le` 리터럴 노출 대조·pre-init 대조·운영 이미지 promtool), `sync_freshness_metrics`(weather 원본 코드를 실행한 oracle과 바이트 동일), `initialize_closed_labels`·`status_class`, `web.metrics_auth`.

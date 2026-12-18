@@ -433,6 +433,14 @@
       "types": "./dist/admin-metrics.d.ts",
       "import": "./dist/admin-metrics.js"
     },
+    "./admin-roles-issues": {
+      "types": "./dist/admin-roles-issues.d.ts",
+      "import": "./dist/admin-roles-issues.js"
+    },
+    "./admin-roles-issue-report": {
+      "types": "./dist/admin-roles-issue-report.d.ts",
+      "import": "./dist/admin-roles-issue-report.js"
+    },
     "./web-vitals-beacon": {
       "types": "./dist/web-vitals-beacon.d.ts",
       "import": "./dist/web-vitals-beacon.js"

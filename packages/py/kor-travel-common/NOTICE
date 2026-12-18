@@ -19,6 +19,8 @@ kortravelcommon/web/admission.py, client_ip.py, geoip.py는 kor-travel-geo의
 GPL-3.0-only 조건을 유지한다(PROVENANCE.md PV-245, PV-248, PV-249).
 kortravelcommon/web/result_cache.py는 kor-travel-geo의 GPL-3.0-only 조건을
 유지한다(PROVENANCE.md PV-253).
+kortravelcommon/web/admin_roles_issues.py와 admin_roles_issues_metrics.py는 PinVi의 GPL-3.0-or-later
+원천에서 가져왔다(PROVENANCE.md PV-262, PV-263).
 kortravelcommon/dagster_active.py, dagster_jobs.py, dagster_monitoring.py에는 Geo의
 GPL-3.0-only 조건이 적용된다. dagster_deadline.py의 추가 원천과 함께
 PROVENANCE.md의 PV-057부터 PV-062까지 기록했다. Concierge에서 가져온 부분의

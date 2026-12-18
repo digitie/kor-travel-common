@@ -56,6 +56,16 @@
 - **보이는 차이**: 캐시 miss를 일으킨 요청의 표본 `sql_count`·`sql_ms`·`pool_*`·앱 계수가 0에서 적재 값으로 바뀐다(합쳐진 요청은 0 그대로). 이 값으로 SQL 총량을 내는 대시보드는 이제 적재 SQL이 한 번 더해진다(예전엔 빠졌다). Geo는 `result_cache_load` 우회를 지울 수 있다([채택](docs/architecture/consumers.md#16-결과-캐시-적재-sql-귀속-채택python-182-후보)).
 - Breaking 없음(공개 export 제거·이름 변경·필수 인자 추가 없음).
 
+### 역할 형식 오류 보고기 공용화 — UI 1.7.0 · Python 1.9.0 후보
+
+[T-225](docs/tasks/T-225-ui-admin-roles-issue-reporter.md): `useAdminRoles`의 `onIssue`([AC-17](docs/standards/admin-console.md))를 운영 지표로 보내는 보고기를 geo(#707)·PinVi(#919)의 복제본에서 올렸다. 추가만 있다(새 하위 경로·새 모듈·새 상수, 기존 API 변화 없음).
+
+- ui 새 하위 경로 `@kor-travel/ui/admin-roles-issues`(닫힌 어휘 `ADMIN_ROLES_ISSUES`·`AdminRolesIssue`·`isAdminRolesIssue`, React 없음 — `admin-identity`가 같은 상수·타입을 다시 내보낸다)와 `@kor-travel/ui/admin-roles-issue-report`(브라우저 `createAdminRolesIssueReporter({ endpoint })`: beacon 우선·fetch 대체, 같은 origin은 `application/json`·다른 origin은 `text/plain`(CORS 사전 요청 없음), credentials는 URL 비교로 결정, 문서당 같은 묶음 1회, 거절은 재시도하지 않음).
+- ui `@kor-travel/ui/admin-metrics`에 서버 처리기 `createAdminRolesIssueMetrics({ prefix, isAllowedOrigin, getSessionKey, recordRequest? })`와 `parseAdminRolesIssueReport`를 더했다. **Origin·세션 검사는 필수 옵션**이다. 검사 순서는 Origin(403) → 세션 키(401) → 본문 512바이트(400) → 형식(400) → 모르는 값은 항목만 dropped → (세션, 종류) 1시간 중복 제거 → 창 상한(세션 5·프로세스 30) → 센다. 단조 시계, `node:crypto` 없음(Edge 안전), 같은 prefix는 `globalThis`에서 카운터·상한 표를 공유한다.
+- python `kortravelcommon.admin_roles.ADMIN_ROLES_ISSUES`(UI 어휘와 같음 — 양쪽 시험이 서로의 원문을 읽어 고정)와 새 모듈 `kortravelcommon.web.admin_roles_issues`(extra `web`, Prometheus 없음: `make_admin_roles_issue_router(path, operation_id, subject_guard, allowed_origins, on_report, on_dropped, render_error, …)`·`AdminRolesIssueLimiter`·`parse_admin_roles_issue_report`)·`web.admin_roles_issues_metrics`(extra `prometheus`: `admin_roles_issue_counters(prefix, registry=None)`, (registry, prefix)별 멱등·닫힌 5값 0 초기화). Origin은 허용 목록만 보고(`origins.normalize_origin` 양쪽 정규화, `Sec-Fetch-Site` 거절 없음) 라우트 처리기 앞에서 검사하므로 `subject_guard`의 인증·DB 조회는 허용되지 않은 Origin에서 실행되지 않는다. 본문은 원문 stream 512바이트, Pydantic 모델 없음, 요청 값은 로그에 남기지 않는다.
+- **서버 응답 코드가 복제본과 다르다**: 어휘에 없지만 형식이 맞는 `issues` 항목은 400이 아니라 그 항목만 버리고(dropped) 204다(버전 skew 허용 — 목록을 늘릴 때는 서버를 먼저 배포). 같은 (주체, 종류)는 1시간에 한 번만 센다 — 지표 이름·라벨·경보 식은 그대로지만 값의 뜻이 "문서 수"에서 "(주체, 종류)의 시간당 첫 관측 수"가 된다.
+- 소비자 교체 전에 알아 둘 것: PinVi는 `subject_guard`로 "서버에 `user` 밖의 역할이 있는 웹 세션"만 통과시켜야 한다(공개 가입 사용자가 경보를 울리지 못하게). weather·Manager는 신뢰 채널이 정해질 때까지 대상이 아니다. [채택](docs/architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보) · [사용법](docs/architecture/admin-parts.md) · [Python](docs/runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)
+
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
 #256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.

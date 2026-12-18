@@ -3,6 +3,7 @@
 // 관리자 rail 하단의 계정·권한 표시. 코드 복사 없이 PinVi 화면 동작(역할 표시·이메일 title)만 참고했다.
 import { UserRoundIcon } from "lucide-react";
 
+import { ADMIN_ROLES_ISSUES, type AdminRolesIssue } from "./admin-roles-issues.js";
 import { cn } from "./utils.js";
 
 export interface AdminIdentityRole {
@@ -37,7 +38,9 @@ export const ADMIN_ROLES_MAX = 64;
  *   너무 길거나(`too-many`) 모든 값이 모르는 역할이었다. 역할은 빈 집합(최소 권한)이다.
  */
 export type AdminRolesStatus = "ok" | "partial" | "malformed";
-export type AdminRolesIssue = "missing" | "not-array" | "invalid-entry" | "unknown-role" | "too-many";
+/** 닫힌 어휘는 말단 모듈 `admin-roles-issues`가 정본이다(서버 처리기·보고기가 React 없이 읽는다). */
+export { ADMIN_ROLES_ISSUES };
+export type { AdminRolesIssue };
 
 export interface ParsedAdminRoles {
   /** 부여된 역할(아는 역할만, 중복 없음, 기준 역할 순서 뒤에 앱 역할 이름순). */
