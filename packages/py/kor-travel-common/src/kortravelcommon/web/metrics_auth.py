@@ -3,8 +3,8 @@
 """Prometheus ``/metrics``용 Bearer 토큰 의존성(extra ``web``).
 
 Manager가 파생하는 수집 job은 **Bearer 하나**만 보낸다(``metrics_bearer_secret`` →
-``authorization.credentials_file``) — 앱 고유 header(``X-API-Key``·관리 쓰기 토큰·역할 header)는 실을
-수 없다(PA-5, ``docs/standards/prometheus-alerting.md``). 이 의존성은 지표 **전용** 토큰만
+``authorization.credentials_file``) — 앱 고유 header(``X-API-Key``·관리 쓰기 토큰·역할 header)는
+실을 수 없다(PA-5, ``docs/standards/prometheus-alerting.md``). 이 의존성은 지표 **전용** 토큰만
 받는다.
 
 - **fail-closed**: 설정한 토큰이 없거나 ``min_length``(기본 32)보다 짧거나 ASCII가 아니면 endpoint는
@@ -35,7 +35,9 @@ __all__ = [
 MIN_METRICS_TOKEN_LENGTH = 32
 
 
-def is_usable_metrics_token(token: str | None, *, min_length: int = MIN_METRICS_TOKEN_LENGTH) -> bool:
+def is_usable_metrics_token(
+    token: str | None, *, min_length: int = MIN_METRICS_TOKEN_LENGTH
+) -> bool:
     """토큰이 설정돼 있고 ``min_length`` 이상이며 ASCII인가(공백뿐인 값은 아니다)."""
     return (
         isinstance(token, str)
