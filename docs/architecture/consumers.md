@@ -293,3 +293,15 @@ common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-e
 - 기록이 필요하면 `createMapStatusFallback({ onFailure })`로 바꾼다. 키가 URL **경로**에 있어 `redactText`로는 가려지지 않으므로 알려진 키 값을 바꾸고 URL을 걷어낸 뒤 남기거나 `code`만 남긴다. 앱 e2e가 옛 문구·선택자를 보면 `data-slot="map-status-overlay"`·`data-code`로 바꾼다.
 - `createMapStatusFallback(...)`은 지도를 감싼 client component에서 호출한다(Server Component에서 만든 함수는 넘기지 못한다).
 - 검증 범위: common 단위 시험만 실행했다. 실제 WebGL 브라우저·앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 11. 앱 전용 메뉴 그룹 이름(ui 1.6.1, 2단계)
+
+ui 1.6.1부터 `opsMenuGroups()`의 앱 전용 링크 그룹(id `ops-extensions`) 기본 이름이 설계 용어 "앱 확장 칸"에서 `앱 메뉴`로 바뀐다. 각 앱은 2단계 채택 때 자기 화면 성격에 맞는 이름을 `extensionsLabel`로 넘길 수 있다. 그룹 id·순서·빈 그룹 생략은 그대로다([AC-2](../standards/admin-console.md)).
+
+```ts
+opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데이터" });
+```
+
+| 소비자 | 할 일 |
+|---|---|
+| Map·PinVi·Transport·Geo·Weather·Concierge | 원하면 `extensionsLabel`을 넘긴다(넘기지 않으면 `앱 메뉴`). 메뉴 라벨 `앱 확장 칸`을 기대하는 단위 시험·e2e 선택자를 고친다. 그룹을 찾을 때는 라벨 대신 id `ops-extensions`를 쓴다. |

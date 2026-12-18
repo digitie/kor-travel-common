@@ -22,7 +22,7 @@ export interface AdminMenuSections {
   home?: readonly AppMenuItem[];
   /** 앱 도메인 그룹. 앱이 정한 순서를 유지한다. */
   domains?: readonly AppMenuGroup[];
-  /** `opsMenuGroups()`의 결과. 수집 파이프라인 → 모니터링 → 앱 확장 칸 순으로 정렬한다. */
+  /** `opsMenuGroups()`의 결과. 수집 파이프라인 → 모니터링 → 앱 전용 링크(`ops-extensions`) 순으로 정렬한다. */
   ops?: readonly AppMenuGroup[];
   system?: Partial<Record<AdminSystemMenuKey, AdminSystemMenuItem>> & {
     /** 개발 전용 도구 등 표준 밖 항목. 시스템 그룹 맨 끝에 둔다. */
@@ -34,7 +34,7 @@ const OPS_ORDER = ["ops-pipeline", "ops-monitoring", "ops-extensions"];
 const RESERVED = new Set(["home", "system", ...OPS_ORDER]);
 
 /**
- * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
+ * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
  * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
  */
 export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} }: AdminMenuSections): AppMenuGroup[] {

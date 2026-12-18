@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
-import { OpsNavigation, opsNavLabel, activeOpsMenuId, opsMenuGroups, type OpsNavView } from "../src/ops-navigation";
+import { OpsNavigation, opsNavLabel, activeOpsMenuId, opsMenuGroups, OPS_EXTENSIONS_GROUP_LABEL, type OpsNavView } from "../src/ops-navigation";
 
 const path = (view: OpsNavView) => "/ops/" + view;
 
@@ -41,12 +41,29 @@ it("메뉴 순서와 이름을 고정하고 허용하지 않은 화면과 빈 �
     routes: { logs: "/logs", dagster: "/jobs", calls: "/calls", failures: "/alerts", overview: "/ops" },
     extensions: [{ id: "files", label: "원천 파일", href: "/files" }], failureCount: 3,
   });
-  expect(groups.map(g => g.label)).toEqual(["수집 파이프라인", "모니터링", "앱 확장 칸"]);
+  expect(groups.map(g => g.label)).toEqual(["수집 파이프라인", "모니터링", "앱 메뉴"]);
   expect(groups.flatMap(g => g.items.map(i => i.label))).toEqual([
     "운영 개요", "Dagster 카탈로그", "실패 알림", "로그·요청 타임라인", "원천 파일",
   ]);
   expect(groups[0]?.items[2]?.alertCount).toBe(3);
   expect(opsMenuGroups({ capabilities: [], routes: { overview: "/ops" } })).toEqual([]);
+});
+
+it("앱 전용 그룹 이름은 앱이 정하고, 기본은 중립 이름이며, 링크가 없으면 그룹이 없다", () => {
+  const base = { capabilities: ["overview"], routes: { overview: "/ops" } } as const;
+  const extensions = [{ id: "uploads", label: "오프라인 업로드", href: "/uploads" }];
+  const ext = (groups: ReturnType<typeof opsMenuGroups>) => groups.find(g => g.id === "ops-extensions");
+  expect(OPS_EXTENSIONS_GROUP_LABEL).toBe("앱 메뉴");
+  expect(ext(opsMenuGroups({ ...base, extensions }))?.label).toBe(OPS_EXTENSIONS_GROUP_LABEL);
+  expect(ext(opsMenuGroups({ ...base, extensions, extensionsLabel: "  지도 데이터 " }))).toMatchObject({
+    id: "ops-extensions", label: "지도 데이터",
+  });
+  expect(ext(opsMenuGroups({ ...base, extensions, extensionsLabel: " 	" }))?.label).toBe(OPS_EXTENSIONS_GROUP_LABEL);
+  expect(ext(opsMenuGroups({ ...base, extensionsLabel: "지도 데이터" }))).toBeUndefined();
+  expect(ext(opsMenuGroups({ ...base, extensions: [{ id: "ops-x", label: "예약", href: "/x" }], extensionsLabel: "지도 데이터" })))
+    .toBeUndefined();
+  const labels = opsMenuGroups({ ...base, extensions }).map(g => g.label ?? "");
+  expect(labels.some(label => label.includes("확장 칸"))).toBe(false);
 });
 
 it("경로와 쿼리로 한 항목만 선택하고 권한 없는 부모를 복원하지 않는다", () => {
