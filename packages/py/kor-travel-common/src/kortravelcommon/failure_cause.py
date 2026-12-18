@@ -593,9 +593,13 @@ class CauseLabeler:
             return None
         match = _PREFIX.match(error)
         if match is not None:
-            # 새 형식 태그는 원인 라벨일 때만 라벨이다(상태 라벨 등은 옛 해석으로 넘기지 않는다).
             label = match.group("label")
-            return label if label in self.causes else None
+            if label in self.causes:
+                return label
+            if label in STATE_LABELS:
+                # 상태 라벨 태그는 원인이 아니고, 옛 해석으로도 넘기지 않는다.
+                return None
+            # 그 밖의 소문자 태그(옛 서명 `[gaierror]` 등)는 옛 해석으로 넘긴다.
         if self.legacy_prefix is None:
             return None
         legacy = LEGACY_PREFIX_PATTERN.match(error)
@@ -762,7 +766,9 @@ def _builtin_label(exc: BaseException, depth: int = 0) -> str | None:
         # urllib `URLError`는 원인을 `reason`에 담는다(`__cause__`가 아니다).
         reason = _safe_getattr(exc, "reason")
         if isinstance(exc, urllib.error.URLError) and isinstance(reason, BaseException):
-            return _builtin_label(reason, depth + 1) if depth < 2 else None
+            if depth >= 2:
+                return None
+            return _status_signal(reason) or _builtin_label(reason, depth + 1)
         return None
     if isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
         return CAUSE_PARSE

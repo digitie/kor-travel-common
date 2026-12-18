@@ -676,6 +676,10 @@ def test_more_transport_shapes() -> None:
     second = urllib.error.URLError(first)
     first.reason = second  # type: ignore[attr-defined]
     assert _timed_label(second) == "unknown"
+    wrapped = urllib.error.URLError(
+        urllib.error.HTTPError("https://x", 503, "unavailable", {}, None)  # type: ignore[arg-type]
+    )
+    assert failure_cause_label(wrapped) == "http_5xx"
     # 표준 라이브러리 예외의 `code`는 원천 결과 코드가 아니다.
     stdlib_code = type("Err", (Exception,), {"__module__": "builtins"})("x")
     stdlib_code.code = "E1"  # type: ignore[attr-defined]
@@ -707,6 +711,8 @@ def test_legacy_prefix() -> None:
     always = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: "timeout")
     assert always.prefix_of("[none] m") is None
     assert always.prefix_of("[Old:x] m") == "timeout"
+    assert always.prefix_of("[gaierror] m") == "timeout"  # 소문자 옛 서명도 옛 해석으로
+    assert DEFAULT_LABELER.prefix_of("[gaierror] m") is None
     leaky = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: sig)
     assert leaky.prefix_of("[SomeSecret] x") is None  # 원인 라벨이 아닌 값은 버린다
     assert leaky.prefix_of("[timeout_x] x") is None
