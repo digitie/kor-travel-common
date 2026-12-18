@@ -33,9 +33,43 @@ export interface AdminMenuSections {
 const OPS_ORDER = ["ops-pipeline", "ops-monitoring", "ops-extensions"];
 const RESERVED = new Set(["home", "system", ...OPS_ORDER]);
 
+declare const process: { env: { NODE_ENV?: string } } | undefined;
+
+function isProductionBuild(): boolean {
+  // 번들러가 상수로 바꾼다. process가 없는 브라우저는 운영으로 본다(사용자 화면에서 throw하지 않는다).
+  return typeof process === "undefined" || process.env.NODE_ENV === "production";
+}
+
+const reportedLabels = new Set<string>();
+
+/**
+ * 겹치는 그룹 이름은 메뉴 목록의 접근 가능한 이름을 같게 만든다. 개발·시험에서는 던져 바로 고치게 하고,
+ * 운영에서는 이름표 실수로 관리 셸 전체를 멈추지 않는다 — 한 번 `console.error`로 알리고 뒤에 오는
+ * 그룹 이름에 그룹 id를 덧붙여(`이름 (id)`) 화면 낭독기가 구별하게 한 채 그린다.
+ */
+function distinctGroupLabels(groups: AppMenuGroup[], production = isProductionBuild()): AppMenuGroup[] {
+  const seen = new Set<string>();
+  return groups.map(group => {
+    const label = group.label?.trim();
+    if (!label) return group;
+    if (!seen.has(label)) {
+      seen.add(label);
+      return group;
+    }
+    const message = `buildAdminMenu: 그룹 이름 '${label}'이 겹칩니다. 메뉴 목록의 접근 가능한 이름이 같아집니다.`;
+    if (!production) throw new Error(message);
+    if (!reportedLabels.has(label)) {
+      reportedLabels.add(label);
+      console.error(`${message} 운영에서는 그룹 id를 덧붙여 그립니다(${group.id}).`);
+    }
+    return { ...group, label: `${label} (${group.id})` };
+  });
+}
+
 /**
  * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
- * 예약 id·중복 id·겹치는 그룹 이름·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
+ * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 겹치는 그룹 이름은 개발·시험(`NODE_ENV !== "production"`)에서만
+ * 던지고, 운영에서는 `console.error` 한 번과 함께 그룹 id를 덧붙여 그린다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
  */
 export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} }: AdminMenuSections): AppMenuGroup[] {
   const domainIds = new Set<string>();
@@ -60,10 +94,7 @@ export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} 
     ...orderedOps,
     { id: "system", label: ADMIN_SYSTEM_GROUP_LABEL, items: systemItems },
   ];
-  const result = groups.filter(group => group.items.length > 0);
-  const labels = result.flatMap(group => group.label?.trim() ? [group.label.trim()] : []);
-  const sameLabel = labels.find((label, index) => labels.indexOf(label) !== index);
-  if (sameLabel) throw new Error(`buildAdminMenu: 그룹 이름 '${sameLabel}'이 겹칩니다. 메뉴 목록의 접근 가능한 이름이 같아집니다.`);
+  const result = distinctGroupLabels(groups.filter(group => group.items.length > 0));
   const ids = result.flatMap(group => group.items.map(item => item.id));
   const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
   if (duplicate) throw new Error(`buildAdminMenu: 메뉴 항목 id '${duplicate}'가 중복됩니다.`);

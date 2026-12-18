@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles } from "../src/admin-identity.js";
 import { buildAdminMenu } from "../src/admin-menu.js";
 import { AdminShell } from "../src/admin-shell.js";
@@ -62,6 +62,30 @@ describe("buildAdminMenu", () => {
     expect(() => buildAdminMenu({
       home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
     })).toThrow(/중복/);
+  });
+});
+
+describe("buildAdminMenu 겹치는 그룹 이름 — 운영", () => {
+  it("운영에서는 던지지 않고 console.error 한 번, 뒤 그룹 이름에 id를 덧붙여 그린다", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const extensions = [{ id: "ext", href: "/ext", label: "원장" }];
+      const sections = {
+        domains: [{ id: "data", label: "지도 데이터", items: [{ id: "d", href: "/d", label: "데이터" }] }],
+        ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: "지도 데이터" }),
+      };
+      const groups = buildAdminMenu(sections);
+      expect(groups.map(group => group.label)).toEqual(["지도 데이터", "지도 데이터 (ops-extensions)"]);
+      buildAdminMenu(sections);
+      expect(error).toHaveBeenCalledOnce();
+      render(<AppMenu groups={groups} />);
+      expect(screen.getByRole("list", { name: "지도 데이터" })).toBeTruthy();
+      expect(screen.getByRole("list", { name: "지도 데이터 (ops-extensions)" })).toBeTruthy();
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });
 

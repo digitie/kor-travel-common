@@ -1,13 +1,27 @@
 ## Unreleased
 
-### Python 1.8.1 · UI 1.6.1 후보 — #252에서 미룬 P3 후속
+### Python 1.8.1 · UI 1.6.1 후보
+
+#### P3 후속(#252에서 미룬 것)
 
 - Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 글자 묶음(결합 부호·ZWJ 이모지·국기·한글 조합형)이나 가림 표식(`[REDACTED]`·`[REDACTED:pii]`) 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 자른 결과는 다시 가려 바뀌지 않을 때까지 되풀이하므로 재검증해도 값이 같다. 64 KiB를 넘는 원문은 마지막 공백에서 끊어(공백이 없으면 값 전체를 `[REDACTED]`) 경계에 걸친 비밀 조각을 남기지 않는다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림 규칙을 거친다. 명시적 할당(`session: …`·`token: …`·URL의 `code=` 등 query 값)과 공인 IPv4·전자우편(`[REDACTED:pii]`)은 설명 안에서도 가린다. 앱이 이미 가려 넣던 `detail`·`message`·`error_message`는 대체로 그대로이고, 코드 정의 설명을 가리지 않고 넣던 앱은 표시가 달라질 수 있다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
-- 가림 규칙(Python `ops.redaction`·UI `redactText` 공용 `redaction.json`): 인증 scheme 뒤 산문 낱말을 비밀로 가리던 오탐을 고쳤다. 흔한 영어 낱말인 `Basic`·`Token` 뒤 값은 자격 증명 꼴일 때만 가린다(따옴표 값, 16자 이상, 숫자·`_~+/=` 포함, 또는 소문자 뒤 대문자 — 새 규칙 `auth_scheme_word`). `Bearer`·`KakaoAK`는 예전처럼 짧은 값도 가리되 `token`·`auth`·`missing` 같은 산문 낱말은 남긴다. 이제 `"Token refresh job"`·`"token bucket"`·`"Basic profile loader"`·`"missing bearer token"`·한국어 문장 속 같은 낱말은 그대로이고, `Token abc123`·`Basic dXNlcjpwYXNz`·`Bearer abc`·`Authorization: Token …`·따옴표 값 할당·`token: abc`는 계속 가린다. 공용 시험 벡터에 산문 음성·양성 쌍을 더했다.
-- Python extra `secrets`: `cryptography` 범위를 `>=44,<48`에서 `>=44,<51`로 넓혔다. 공유 application 정책(`versions.json`)이 50.0.2로 고정해 앱이 `kor-travel-common[secrets]`를 설치하지 못했다(Concierge는 cryptography를 직접 선언해 우회). 개발 lock도 50.0.2로 올렸다. 저장소 시험 `tests/test_common_extras_policy.py`가 본 의존과 모든 extra의 범위가 정책 exact 버전을 품는지 검사한다 — daemon 전용 `daemon-pool`의 SQLAlchemy 2.0.54 고정만 근거와 함께 예외로 둔다.
 - ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 타입은 호환되지만(선택 필드 추가) 거절된 리디렉션의 `status` 값이 3xx에서 502로 바뀐다 — `status`로 5xx를 세는 지표는 `rejected`가 있는 관측을 upstream 실패와 따로 센다.
 - ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 고쳤다. 초점이 있는 버튼은 끝에 닿아도 native `disabled` 대신 `aria-disabled`로 잠가 초점이 그 자리에 남고(누름은 무시), 초점이 떠나면 예전처럼 `disabled`가 된다. "처음"도 같다. 초점이 없는 끝 버튼은 예전과 같다.
-- ui `opsMenuGroups`(`@kor-travel/ui/ops`): 앱 전용 링크 그룹(id `ops-extensions`)의 기본 표시 이름을 설계 용어 "앱 확장 칸"에서 `운영 도구`(`OPS_EXTENSIONS_GROUP_LABEL`)로 바꿨다. 앱은 새 선택 인자 `extensionsLabel`로 자기 이름을 정한다(비었거나 공백뿐이면 기본값, 앞뒤 공백은 걷는다). `buildAdminMenu`는 그룹 이름이 겹치면(도메인 그룹 포함, 앞뒤 공백 무시) 예외를 던진다 — 같은 이름의 목록 두 개는 화면 낭독기에서 구분되지 않는다. 그룹 id·순서·링크가 없으면 그룹을 만들지 않는 동작은 그대로다. **보이는 문구가 바뀐다** — 라벨 `앱 확장 칸`을 기대하는 앱 시험·e2e는 고치거나 id로 찾는다. 수집 파이프라인·모니터링·시스템 이름은 그대로다. [채택](docs/architecture/consumers.md#11-앱-전용-메뉴-그룹-이름ui-161-2단계)
+
+#### 가림 오탐 수정
+
+- 가림 규칙(Python `ops.redaction`·UI `redactText` 공용 `redaction.json`): 인증 scheme 뒤 산문 낱말을 비밀로 가리던 오탐을 고쳤다. 흔한 영어 낱말인 `Basic`·`Token` 뒤 값은 자격 증명 꼴일 때만 가린다(따옴표 값, 16자 이상, 숫자·`_~+/=` 포함, 또는 소문자 뒤 대문자 — 새 규칙 `auth_scheme_word`). `Bearer`·`KakaoAK`는 예전처럼 짧은 값도 가리되 `token`·`auth`·`missing` 같은 산문 낱말은 남긴다. 이제 `"Token refresh job"`·`"token bucket"`·`"Basic profile loader"`·`"missing bearer token"`·한국어 문장 속 같은 낱말은 그대로이고, `Token abc123`·`Basic dXNlcjpwYXNz`·`Bearer abc`·`Authorization: Token …`·따옴표 값 할당·`token: abc`는 계속 가린다. 공용 시험 벡터에 산문 음성·양성 쌍을 더했다.
+
+#### 관리자 메뉴 이름
+
+- ui `opsMenuGroups`(`@kor-travel/ui/ops`): 앱 전용 링크 그룹(id `ops-extensions`)의 기본 표시 이름을 설계 용어 "앱 확장 칸"에서 `운영 도구`(`OPS_EXTENSIONS_GROUP_LABEL`)로 바꿨다. 앱은 새 선택 인자 `extensionsLabel`로 자기 이름을 정한다(비었거나 공백뿐이면 기본값, 앞뒤 공백은 걷는다). `buildAdminMenu`는 그룹 이름이 겹치면(도메인 그룹 포함, 앞뒤 공백 무시) 개발·시험(`NODE_ENV !== "production"`)에서 예외를 던진다 — 같은 이름의 목록 두 개는 화면 낭독기에서 구분되지 않는다. 운영 빌드에서는 이름표 실수로 관리 셸을 멈추지 않도록 던지지 않고, `console.error`를 한 번 남긴 뒤 뒤에 오는 그룹 이름에 그룹 id를 덧붙여(`지도 데이터 (ops-extensions)`) 그린다. 그룹 id·순서·링크가 없으면 그룹을 만들지 않는 동작은 그대로다. **보이는 문구가 바뀐다** — 라벨 `앱 확장 칸`을 기대하는 앱 시험·e2e는 고치거나 id로 찾는다. 수집 파이프라인·모니터링·시스템 이름은 그대로다. [채택](docs/architecture/consumers.md#11-앱-전용-메뉴-그룹-이름ui-161-2단계)
+
+#### 의존 범위 — cryptography
+
+- Python extra `secrets`: `cryptography` 범위를 `>=44,<48`에서 `>=44,<51`로 넓혔다. 공유 application 정책(`versions.json`)이 50.0.2로 고정해 앱이 `kor-travel-common[secrets]`를 설치하지 못했다(Concierge는 cryptography를 직접 선언해 우회). 개발 lock도 50.0.2로 올렸다. 저장소 시험 `tests/test_common_extras_policy.py`가 본 의존과 모든 extra의 범위가 정책 exact 버전을 품는지 검사한다 — daemon 전용 `daemon-pool`의 SQLAlchemy 2.0.54 고정만 근거와 함께 예외로 둔다.
+
+#### 관리자 identity 역할 fail-closed
+
 - ui: identity 응답(`/v1/admin/me` 등)에 `roles`가 없거나 틀리면 관리자 셸 전체가 런타임에 깨지던 것을 고쳤다([AC-17](docs/standards/admin-console.md)). 새 `parseAdminRoles`·`parseAdminIdentity`·`hasAdminRole`·`readAdminIdentityResponse`·`reportAdminRolesIssue`(`./admin-identity`)와 `useAdminRoles`·`AdminRolesNotice`(새 진입점 `./admin-roles-notice`)를 더했다. 형식 오류(없음·`null`·배열 아님·문자열 아닌 값·모르는 역할뿐·64개 초과)는 빈 역할 집합(최소 권한)이고 관리자로 보지 않는다. 모르는 역할 문자열은 버리고 아는 역할만 준다. `AdminRolesNotice`가 `권한 정보를 받지 못했습니다…` 안내와 `다시 시도`를 보이고, `console.warn`(한 번)과 `onIssue` 훅으로 알린다(응답 내용은 남기지 않는다). 401·403은 그대로다. `hasAdminRole`은 파서가 만든 결과 또는 형식 검사를 통과한 배열만 믿는다(응답 본문을 그대로 넘기면 권한 없음). `adminIdentityRoles`·`AdminIdentity`(`rolesStatus` 추가, `권한 확인 불가`)·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`·`opsCapabilitiesKey`는 배열이 아닌 값에 던지지 않는다. **표시가 바뀐다** — `adminIdentityRoles`는 같은 규칙을 써서 앞뒤 공백이 있거나 역할 이름 형식이 아닌 값을 표시하지 않는다(1.6.0은 공백을 지워 표시했다). `adminIdentityRoles(["constructor"])`가 프로토타입 함수를 라벨로 읽던 것과 빈 라벨이 기본 라벨을 가리던 것도 고쳤다. 앱 채택은 [소비자 §11](docs/architecture/consumers.md#12-identity-응답-형식-오류-fail-closed-채택ui-161-후보).
 
 ## UI · tokens · toast 1.6.0 후보
