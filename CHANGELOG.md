@@ -21,19 +21,19 @@
     - `Bearer`·`KakaoAK` 바로 뒤 첫 토큰. RFC 6750대로 이름이 아니라 자격 증명으로 본다(`Bearer AbcDef: Unauthorized`).
     - 8자 이상 16진수(`Token deadbeefcafe`). `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`).
     - 산문 낱말 1~3개 뒤의 자격 증명 꼴 값(`token is not the abc123X`·`Bearer token is abc123`·`Basic auth: dXNl…`·`BasicAuth …`).
-    - 자격 증명 꼴이 아닌 이름의 `이름:값`·`이름=값` 쌍(`token key=abc123`·`Token AccessKey: abc123`).
+    - 비밀 이름 `이름=값` 쌍의 값(`token key=abc123`·`token api_key=…`·`token clientSecret=…`)과 자격 증명 꼴이 아닌 이름의 `이름: 값` 쌍의 값(`Token AccessKey: abc123`·`token kma_v2: Abc123`). 그 밖의 `이름=값` 쌍(`token pageSize=20`·`token requestId=req_123`)은 판정을 끝내 그대로 둔다.
     - 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`).
     - 단위 없는 5자리 이상 수. `token 482913`·`482913 번호` 같은 일회용 번호다.
     - 16자 이상 값(어미와 무관).
-    - 잘 알려진 공급자 접두 토큰. 앞 낱말과 무관하게 가리고 `foo_ghp_…`도 가린다(새 규칙 `provider_token_prefix`):
+    - 잘 알려진 공급자 접두 토큰. 앞 낱말과 무관하게 가리고 고유한 접두는 `foo_ghp_…`처럼 붙어 있어도 가린다(`sk-`·`npm_`·`hf_`는 `_`·`-` 뒤면 식별자 일부로 본다 — `pinvi-sk-region-…`, 새 규칙 `provider_token_prefix`):
       - GitHub `ghp_`·`github_pat_`, Slack `xox?-`(숫자 필요), AWS `AKIA`, Stripe `sk_`, Google `AIza`·`ya29.`
       - GitLab `glpat-`, OpenAI `sk-`, npm `npm_`, PyPI `pypi-`, Hugging Face `hf_`, SendGrid `SG.`
   - **새로 남긴다**
     - 수 꼴: `token 2개 남음`·`token 1.5`·`token v2`·`token 30ms`·`Basic 2FA`·`token 0x1F`·`token 2026-12-18`·`token limit 1000/min`, 단위가 바로 붙은 `token 12345개`.
     - 산문 금지어(`is`·`required`·`expired`·`refresh`·`bucket`·`rotation`·`exchange`·`endpoint`·`fallback`·`enabled` 등).
     - 영어 굴절·파생 어미로 끝나는 16자 미만 낱말(`token retrieved`·`token expiring`).
-    - 전치사 뒤 식별자: `token for user123`·`token for kma_ultra_srt_fcst`·`Bearer token for user42`. 전치사 뒤에서는 이름·값 쌍이거나 16자 이상 강한 꼴일 때만 가린다.
-    - 자리표시자(`Bearer <token>`·`Basic <base64>`·`[token]`).
+    - 전치사 뒤 식별자: `token for user123`·`token for kma_ultra_srt_fcst`·`Bearer token for user42`·`token for /v1/…`. 전치사 뒤에서는 이름·값 쌍이거나 16자 이상 강한 꼴일 때만 가린다(16진 UUID는 가린다).
+    - 자리표시자(`Bearer <token>`·`Basic <base64>`·`{API_KEY}`·`Bearer %s`·`Bearer -`·`Bearer N/A`), `Bearer Unauthorized`·`Bearer InvalidToken`.
     - `Bearer is required`·`Bearer JWT`·`Bearer 1234`, WWW-Authenticate 매개변수(`realm=`·`error=`).
     - `token ttl=3600`. `Basic` 뒤 소문자만 있는 낱말(`basic information`).
   - **재가림 안정성**
@@ -44,7 +44,7 @@
   - **알려진 한계(가리지 않음)**
     - 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값.
     - 4자리 이하 수(PIN), 비 ASCII 값, 줄바꿈 뒤 값, 키워드에 붙은 꼴(`token_abc123`).
-    - 한 가지 대소문자로만 된 괄호 속 낱말(`Token [abcdef1]`은 자리표시자로 본다).
+    - 괄호·backtick 안 숫자 없는 한 꼴 낱말(`Token [abcdef]`은 자리표시자로 본다), 비밀 아닌 이름 뒤에 `=`로 붙은 값(`Token abcdefghijkl=x1`).
   - **알려진 오탐(가림)**: 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 바로 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말.
   - **시험**
     - 공용 벡터에 양성·음성 쌍을 더했다(한국어 포함).

@@ -85,7 +85,9 @@ TOKEN_STOP = TOKEN_AUX + "|" + PREPOSITIONS
 #: `Bearer`·`KakaoAK` 뒤 산문 금지어(소문자 — 규칙이 첫 글자 대문자·전부 대문자도 받는다).
 BEARER_AUX = TOKEN_AUX + (
     "|tokens?|realm|jwt|jwts|access|id|opaque|api|http|https|oauth|oauth2|"
-    "credentials?|authenticate|challenge"
+    "credentials?|authenticate|challenge|unauthorized|forbidden|invalidtoken|invalid_token|"
+    "invalid-token|missing-token|missing_token|expired_token|expired-token|insufficient_scope|"
+    "InvalidToken|MissingToken|ExpiredToken|InvalidRequest|InsufficientScope"
 )
 BEARER_STOP = BEARER_AUX + "|" + PREPOSITIONS
 #: 영어 굴절·파생 어미 — 소문자만 또는 대문자만의 낱말이 이것으로 끝나면 산문으로 본다.
@@ -156,22 +158,40 @@ NUMERIC = (
     "[0-9]{1,7}/(?:[0-9]{1,4}|[A-Za-z]{1,4}))" + END
     + "|[0-9]{5,7}(?:" + KOREAN_UNITS + ")(?![" + HANGUL + "]))"
 )
-# 이름·값 쌍의 이름 — 자격 증명 꼴이 아닌 낱말만(`Bearer AbcDefGhiJkl: Unauthorized`의 앞은 값이다):
-# 금지어, 비밀 이름 조각(`key`·`secret`·`token`·`pass`·`auth`·`cred`·`id`·`name`·`user`)을 담은 낱말,
-# 7자 이하 소문자·첫 글자 대문자·대문자 낱말, 한글 낱말, 16자 미만 영어 어미 낱말.
-PAIR_NAME = (
-    "(?=(?:[A-Za-z" + HANGUL + "-]{0,24}(?:[Kk]ey|KEY|[Ss]ecret|SECRET|[Tt]oken|TOKEN|[Pp]ass|PASS|"
-    "[Aa]uth|AUTH|[Cc]red|CRED|[Ii][Dd]|[Nn]ame|NAME|[Uu]ser|USER)[A-Za-z]{0,8}"
-    "|[a-z][a-z-]{0,6}|[A-Z][a-z-]{0,6}|[A-Z]{1,7}|[" + HANGUL + "][A-Za-z" + HANGUL + "-]{0,31}"
-    "|[a-z]{2,11}(?:" + SUFFIX + "))" + SPACE_TAB + "{0,4}[=" + COLON_CHARS + "]"
-    # 8~24자 소문자 낱말은 `이름: 값`(콜론 뒤 공백) 꼴일 때만 이름이다(`endpoint: https…`).
-    "|[a-z]{8,24}" + SPACE_TAB + "{0,4}" + COLON + WS + ")"
-)
-# `이름=값`은 `=` 바로 뒤에 값 글자가 붙을 때만 쌍이다 — base64 패딩(`dXNlcjpwYXNzMQ= 확인`·
-# `…ZXQ=,`)은 쌍이 아니다. `token ttl=3600`을 한 토큰으로 읽지 않게 공백 갈래에서 쌍을 뺀다.
+# 이름·값 쌍. 두 꼴을 나눈다.
+# `이름=값`(`=` 바로 뒤에 값 글자) — 자격 증명은 `=` 다음에 값이 붙지 않으므로(base64 패딩 `…MQ= 확인`·
+# `…ZXQ=,`은 쌍이 아니다) 이름은 아무 식별자(`pageSize`·`base_date`·`api_key`)다. 이름이 비밀 조각
+# (`key`·`secret`·`token`·`pass`·`auth`·`cred`·`sig`·`session`·`cookie`·`pwd`)을 담을 때만 값을 판정해 가리고,
+# 그 밖의 쌍(`token requestId=req_123`·`job=kma_ultra_srt_fcst`)은 판정을 끝낸다(값도 이름도 남긴다).
+# `이름: 값` — 자격 증명 바로 뒤 `: Unauthorized`가 흔해 이름을 좁게 본다: 비밀·식별 조각으로 끝나는 한 꼴
+# 이름(`api_key`·`API_KEY`·`accessKey`·`clientId`), snake·kebab 이름(`kma_v2`·`run_id`), 7자 이하 낱말,
+# 한글 낱말, 16자 미만 어미 낱말, `이름: 값`(콜론 뒤 공백) 꼴 8~24자 소문자 낱말. 무작위 값
+# (`AbcDefGhIdXyz`)은 이 꼴이 아니다. 콜론 쌍의 값은 자격 증명 꼴이면 가린다(`token for svc: a1b2…`).
+NAME_PART = "key|secret|token|password|pass|auth|cred|credential|id|name|user"
+SECRET_PART = "key|secret|token|pass|passwd|password|pwd|auth|cred|credential|sig|signature|session|cookie"
 VALUE_START = "(?=[A-Za-z0-9._~+/" + BS + "[-])"  # `[`: 이미 가린 값(`key=[REDACTED]`)
-PAIR = PAIR_NAME + WORD + SPACE_TAB + "{0,4}(?:" + COLON + WS + "{0,16}|=" + VALUE_START + ")"
-NOT_PAIR = "(?!" + PAIR + ")"
+ID_NAME = "[A-Za-z" + HANGUL + "][A-Za-z0-9_" + HANGUL + "-]{0,31}"
+EQ_SEP = SPACE_TAB + "{0,4}=" + VALUE_START
+SECRET_EQ = ("(?=[A-Za-z0-9_-]{0,24}(?:" + SECRET_PART + "|" + SECRET_PART.upper() + "|"
+             + "|".join(w.capitalize() for w in SECRET_PART.split("|")) + ")s?" + EQ_SEP + ")"
+             + ID_NAME + EQ_SEP)
+OTHER_EQ = ID_NAME + EQ_SEP
+COLON_NAME = (
+    "(?=(?:"
+    "[a-z0-9]{0,24}[_-]?(?:" + NAME_PART + ")s?"
+    "|[A-Z0-9]{0,24}[_-]?(?:" + NAME_PART.upper() + ")S?"
+    "|(?:[A-Z]?[a-z]{1,12}){0,3}(?:" + "|".join(w.capitalize() for w in NAME_PART.split("|"))
+    + "|ID)s?"
+    "|[a-z][a-z0-9]{0,15}(?:[_-][a-z0-9]{1,15}){1,3}"
+    "|[a-z][a-z-]{0,6}|[A-Z][a-z-]{0,6}|[A-Z]{1,7}|[" + HANGUL + "][A-Za-z" + HANGUL + "-]{0,31}"
+    "|[a-z]{2,11}(?:" + SUFFIX + "))" + SPACE_TAB + "{0,4}" + COLON
+    + "|[a-z]{8,24}" + SPACE_TAB + "{0,4}" + COLON + WS + ")"
+)
+COLON_PAIR = COLON_NAME + ID_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}"
+#: 값을 판정하는 쌍(비밀 이름의 `=` 쌍, 콜론 쌍).
+PAIR = "(?:" + SECRET_EQ + "|" + COLON_PAIR + ")"
+#: 공백 갈래의 값이 쌍의 이름이 아니다(모든 쌍 제외 — 그 밖의 `=` 쌍은 판정을 끝낸다).
+NOT_PAIR = "(?!" + COLON_PAIR + "|" + OTHER_EQ + ")"
 
 # 자격 증명 꼴: 16자 이상 / 숫자·`_~+/=` 포함 / 첫 글자 뒤 대문자와 소문자가 섞임 / 8자 이상
 # 16진수 / 8자 이상 소문자 낱말(Token만).
@@ -182,8 +202,13 @@ HEX = "[0-9A-Fa-f]{8,4096}" + END
 LOW = "[a-z]{8,4096}" + END
 
 
-PLACEHOLDER = ("(?![<{" + BS + "[`](?:[a-z][a-z0-9_ -]{0,31}|[A-Z][A-Z0-9_ -]{0,31})[>}" + BS
-               + "]`])")
+#: 자리표시자 — 괄호·backtick 안 숫자 없는 한 꼴 낱말(`<token>`·`{API_KEY}`·`<your-token>`)과 `<base64>`,
+#: 형식 문자열(`%s`·`{}`), 영숫자 없는 값(`-`·`...`), `N/A`·`TBD`. 숫자가 섞인 괄호 값(`<abc123def456>`)은
+#: 값으로 판정한다.
+PLACEHOLDER = ("(?![<{" + BS + "[`](?:[a-z][a-z_ -]{0,31}|[A-Z][A-Z_ -]{0,31}|base64(?:url)?)[>}"
+               + BS + "]`])"
+               + "(?!%[sdvqrfx]" + END + "|" + BS + "{" + BS + "}|[._~+/=-]{1,16}(?![A-Za-z0-9._~+/=-])"
+               + "|(?:[Nn]/[Aa]|N/A|TBD|tbd|TBA|tba)" + END + ")")
 QUOTED_VALUE = "(?![\"']" + BS + "[REDACTED)(?:" + QUOTED + ")"
 
 
@@ -194,14 +219,16 @@ def shaped(shapes: list[str], stops: str | None) -> str:
 
 
 #: 전치사 뒤 쌍 없는 값은 16자 이상이고 숫자가 있거나 대소문자가 섞여야 자격 증명으로 본다
-#: (`token for kma_ultra_srt_fcst` 같은 식별자는 남긴다).
-STRONG = ("(?=" + V + "{16})(?=[A-Za-z._~+/=-]{0,4096}[0-9]|" + MIX + ")")
+#: (`token for kma_ultra_srt_fcst` 같은 식별자는 남긴다). 경로(`/v1/…`)와 g~z 글자가 있는 소문자 slug
+#: (`kma-ultra-srt-fcst-2024-12-18`)도 남긴다 — 16진 UUID 꼴 API 키는 slug로 보지 않는다.
+STRONG = ("(?!/)(?!(?=[a-z0-9-]{0,64}[g-z])[a-z0-9]{1,32}(?:-[a-z0-9]{1,32}){2,8}" + END + ")(?=" + V + "{16})"
+          "(?=[A-Za-z._~+/=-]{0,4096}[0-9]|" + MIX + ")")
 
 
 def after_preposition(aux: str) -> str:
     """전치사(+ 산문 낱말 0~1개) 뒤: `이름:`·`이름=` 쌍, 또는 (낱말 하나 건너) 강한 꼴 값일 때만."""
     return (trie(PREPOSITIONS, fold_first=True) + WS + "{1,16}" + skip(aux, 0, 1)
-            + "(?:" + PAIR + "|" + STRONG + "|" + WORD + WS + "{1,16}" + STRONG + ")")
+            + "(?:" + PAIR + "|" + NOT_PAIR + "(?:" + STRONG + "|" + WORD + WS + "{1,16}" + STRONG + "))")
 
 
 #: 전치사 뒤 값의 꼴(8자 이상 소문자 낱말은 산문일 수 있어 뺀다 — 금지어 목록 없이 판정).
@@ -261,15 +288,18 @@ def bearer_prose_rule() -> str:
 #: 잘 알려진 공급자 접두 토큰(앞 낱말과 무관 — `foo_ghp_…`·`a-ghp_…`도). 왼쪽 경계는 영숫자와 `]`
 #: (개인정보 표식 바로 뒤에서도 첫 가림과 재가림의 판정이 같다). Slack 꼴은 숫자를 요구한다.
 PREFIX = (
+    # 고유한 접두(앞에 `_`·`-`가 붙어도 가린다 — `foo_ghp_…`).
     "(?<![A-Za-z0-9" + BS + "]])(?:gh[pousr]_[A-Za-z0-9]{20,4096}|"
     "github_pat_[A-Za-z0-9_]{22,4096}|xox[abposre]-(?=[A-Za-z0-9-]{0,64}[0-9])[A-Za-z0-9-]{10,4096}|"
-    "xapp-[0-9]-(?=[A-Za-z0-9-]{0,64}[0-9])[A-Za-z0-9-]{10,4096}|(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[0-9A-Z]{16}(?![0-9A-Za-z])|"
+    "xapp-[0-9]-(?=[A-Za-z0-9-]{0,64}[0-9])[A-Za-z0-9-]{10,4096}|"
+    "(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[0-9A-Z]{16}(?![0-9A-Za-z])|"
     "[sr]k_(?:live|test)_[A-Za-z0-9]{10,4096}|whsec_[A-Za-z0-9]{20,4096}|"
     "AIza[0-9A-Za-z_-]{30,4096}|ya29" + BS + ".[A-Za-z0-9_-]{10,4096}|"
-    "glpat-[A-Za-z0-9_-]{20,4096}|"
-    "sk-(?:proj-|ant-|svcacct-|admin-)?(?=[A-Za-z0-9_-]{0,64}[0-9])[A-Za-z0-9_-]{20,4096}|"
-    "npm_[A-Za-z0-9]{36,4096}|pypi-[A-Za-z0-9_-]{50,4096}|hf_[A-Za-z0-9]{30,4096}|"
+    "glpat-[A-Za-z0-9_-]{20,4096}|pypi-[A-Za-z0-9_-]{50,4096}|"
     "SG" + BS + ".[A-Za-z0-9_-]{16,64}" + BS + ".[A-Za-z0-9_-]{16,128})"
+    # 흔한 접두(`sk-`·`npm_`·`hf_`)는 식별자 일부(`pinvi-sk-region-…`)일 수 있어 `_`·`-` 뒤는 남긴다.
+    "|(?<![A-Za-z0-9_" + BS + "]-])(?:sk-(?:proj-|ant-|svcacct-|admin-)?(?=[A-Za-z0-9_-]{0,64}[0-9])"
+    "[A-Za-z0-9_-]{20,4096}|npm_[A-Za-z0-9]{36,4096}|hf_[A-Za-z0-9]{30,4096})"
 )
 PREFIX_REQUIRES = [
     "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "xox", "xapp-", "AKIA", "ASIA",

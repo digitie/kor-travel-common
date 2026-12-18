@@ -1245,8 +1245,8 @@
       "expected": "Bearer [REDACTED]: Unauthorized 와 KakaoAK [REDACTED]: Forbidden"
     },
     {
-      "input": "Bearer AbcDefGhiJkl=x 와 Token abcdefghijkl=x1 와 Basic dXNlcjpwYXNz=Rejected",
-      "expected": "Bearer [REDACTED] 와 Token [REDACTED] 와 Basic [REDACTED]"
+      "input": "Bearer AbcDefGhiJkl=x 와 Bearer key=abc 와 Bearer ttl=3600",
+      "expected": "Bearer [REDACTED] 와 Bearer [REDACTED] 와 Bearer [REDACTED]"
     },
     {
       "input": "Basic dXNlcjpzZWNyZXQ=, (Basic YXBpOndlbGNvbWU=)",
@@ -1311,6 +1311,54 @@
     {
       "input": "token 12345개 남음",
       "expected": "token 12345개 남음"
+    },
+    {
+      "input": "Token AbcDefGhIdXyz: Unauthorized 와 Basic riQTNTSomIAiARMiDqRz: Forbidden",
+      "expected": "Token [REDACTED]: Unauthorized 와 Basic [REDACTED]: Forbidden"
+    },
+    {
+      "input": "token api_key=abc123x, token clientSecret=abc123, Token CLIENT_SECRET: abc123, token kma_v2: Abc123xyz, Basic hdr_1: dXNlcjpwYXNz",
+      "expected": "token api_key=[REDACTED], token clientSecret=[REDACTED], Token CLIENT_SECRET: [REDACTED], token kma_v2: [REDACTED], Basic hdr_1: [REDACTED]"
+    },
+    {
+      "input": "token `deadbeef12345678`, Token <abc123def456>, Bearer <sk9f8a7b6c5d>, Token [abc123def456]",
+      "expected": "token `[REDACTED]`, Token <[REDACTED]>, Bearer <[REDACTED]>, Token [[REDACTED]]"
+    },
+    {
+      "input": "Bearer {API_KEY}, Token <your-token>, Basic <base64url>",
+      "expected": "Bearer {API_KEY}, Token <your-token>, Basic <base64url>"
+    },
+    {
+      "input": "token pageSize=20 retryCount=3, token maxAge=3600, token cacheHit=true, token base_date=20261218",
+      "expected": "token pageSize=20 retryCount=3, token maxAge=3600, token cacheHit=true, token base_date=20261218"
+    },
+    {
+      "input": "token requestId=req_123, token traceId=abc123def, token job=kma_ultra_srt_fcst, token asset=kma/weather, token region=11B00000, token clientId=abc123",
+      "expected": "token requestId=req_123, token traceId=abc123def, token job=kma_ultra_srt_fcst, token asset=kma/weather, token region=11B00000, token clientId=abc123"
+    },
+    {
+      "input": "Bearer %s, Bearer -, Bearer ..., Bearer N/A, Bearer TBD, Bearer {}",
+      "expected": "Bearer %s, Bearer -, Bearer ..., Bearer N/A, Bearer TBD, Bearer {}"
+    },
+    {
+      "input": "Bearer Unauthorized, Bearer Forbidden, Bearer InvalidToken, Bearer invalid_token, Bearer missing-token",
+      "expected": "Bearer Unauthorized, Bearer Forbidden, Bearer InvalidToken, Bearer invalid_token, Bearer missing-token"
+    },
+    {
+      "input": "pinvi-sk-region-2024-batch-0001, my_sk-cache-layer-version-2024, x-hf_cachea1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "expected": "pinvi-sk-region-2024-batch-0001, my_sk-cache-layer-version-2024, x-hf_cachea1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    {
+      "input": "token for /v1/features/abc123def456, token for kma-ultra-srt-fcst-2024-12-18",
+      "expected": "token for /v1/features/abc123def456, token for kma-ultra-srt-fcst-2024-12-18"
+    },
+    {
+      "input": "token for run 6f1ed068-5354-4051-9a2b-0c3d4e5f6a7b",
+      "expected": "token for run [REDACTED]"
+    },
+    {
+      "input": "Bearer ++ImJSqiLgy8sOnkRI3vNT+Xq2apCIx457",
+      "expected": "Bearer [REDACTED]"
     }
   ],
   "values": [
