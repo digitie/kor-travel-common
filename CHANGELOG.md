@@ -1,41 +1,45 @@
-## Unreleased
+## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
-### Python 1.8.1 · UI 1.6.1 후보
+#256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.
 
-#### P3 후속(#252에서 미룬 것)
+### P3 후속(#252에서 미룬 것)
 
 - Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 글자 묶음(결합 부호·ZWJ 이모지·국기·한글 조합형)이나 가림 표식(`[REDACTED]`·`[REDACTED:pii]`) 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 자른 결과는 다시 가려 바뀌지 않을 때까지 되풀이하므로 재검증해도 값이 같다. 64 KiB를 넘는 원문은 마지막 공백에서 끊어(공백이 없으면 값 전체를 `[REDACTED]`) 경계에 걸친 비밀 조각을 남기지 않는다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림 규칙을 거친다. 명시적 할당(`session: …`·`token: …`·URL의 `code=` 등 query 값)과 공인 IPv4·전자우편(`[REDACTED:pii]`)은 설명 안에서도 가린다. 앱이 이미 가려 넣던 `detail`·`message`·`error_message`는 대체로 그대로이고, 코드 정의 설명을 가리지 않고 넣던 앱은 표시가 달라질 수 있다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
 - ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 타입은 호환되지만(선택 필드 추가) 거절된 리디렉션의 `status` 값이 3xx에서 502로 바뀐다 — `status`로 5xx를 세는 지표는 `rejected`가 있는 관측을 upstream 실패와 따로 센다.
 - ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 고쳤다. 초점이 있는 버튼은 끝에 닿아도 native `disabled` 대신 `aria-disabled`로 잠가 초점이 그 자리에 남고(누름은 무시), 초점이 떠나면 예전처럼 `disabled`가 된다. "처음"도 같다. 초점이 없는 끝 버튼은 예전과 같다.
 
-#### 백업 이력 표 — 앱 목록 대체
+### 백업 이력 표 — 앱 목록 대체
 
 - ui `BackupHistoryTable`(`@kor-travel/ui/backup-restore`): 각 앱의 지역 백업 목록 표를 지우고 옮길 수 있게 열을 고른다. 새 prop은 모두 선택이다 — `columns`(표준 열·앱 열 순서), 표준 선택 열 `name`(`display_name`, 없으면 `backup_id`)·`profile`·`retention`·`expires_at`·`inventory`(검증됨·불일치·미검증 배지와 `present/total`·`누락 n`), 앱 전용 열 `extraColumns`(`id`·`header`·`cell`·`sortValue`·`firstSortDirection`·`align`·`width`·`className` — 예: Geo 백업 시점 토큰), `headerLabels`(`actions`를 주면 보이는 머리글)·`stateLabels`·`retentionLabels`·`profileLabels`·`inventoryLabels`·`placeholder`·`formatDate`·`loadingText`, 행 선택 `onRowClick`(행 누름·Enter·Space — 동작 칸·portal·칸 안 버튼 누름과 글자 고르기는 제외)·`isRowActive`(`aria-current`)·`getRowLabel`, 선택자 `getRowTestId`·`sortButtonTestId`·`containerTestId`, 표 이름 `caption`, 역할별 경과 시간 목록 `freshnessDisplay="all"`(알림 영역에는 경고할 역할만). extra 열 머리글이 글자가 아니면 `headerLabel`로 이름을 준다. `sortBackupRows`는 셋째 인자 `{ extraColumns, stateLabels }`를 받는다. 새 export `BACKUP_STANDARD_COLUMNS`·`BACKUP_STATE_LABELS`·`BACKUP_RETENTION_LABELS`·`BACKUP_INVENTORY_LABELS`, 형 `BackupExtraColumn`·`BackupStandardColumnId`·`BackupStandardSortKey`·`BackupHeaderLabels`·`BackupStateLabel`·`BackupBadgeTone`·`BackupInventoryLabels`·`BackupSortOptions`. [설계 §8.1](docs/architecture/backup-restore.md#81-앱-목록을-대체하는-열-구성ui-161-후보) · [앱별 열 대응](docs/architecture/consumers.md#13-백업-이력-표로-앱-목록-대체ui-161-후보)
 - ui `backup-restore-model`: `BackupHistoryRow`의 `state`·`retention`이 엔진 값 밖의 문자열도 받고(Geo `creating`·`failed`·`deleted`·`expired`), 선택 필드 `display_name`·`profile`·`expires_at`·`inventory`(`BackupInventorySummary`)가 생겼다. 엔진이 만들지 않는 앱 공급 값이라 manifest v1과 Python `BackupRecord.to_json()`은 그대로다(manifest v2는 보류). 새 `BACKUP_UNUSABLE_STATES` — `latestCreatedAt`(신선도)은 `unreadable`에 더해 `creating`·`failed`·`deleted`·`expired`도 최신 백업으로 치지 않는다.
 - **보이는 차이**(새 prop 없이): `sortable` 표의 상태 머리글이 정렬 버튼이 된다(`aria-sort="none"`에서 시작, 보이는 이름 순). 본문 칸마다 `data-column`, 동작 칸에 `data-slot="backup-history-actions"`가 붙는다(DOM 스냅숏이 바뀐다). 모르는 상태 문자열이 `constructor` 같은 프로토타입 이름이어도 값 그대로 보인다(예전에는 객체 속성을 읽었다). 역할이 빈 문자열이면 `—`. `latestCreatedAt`이 `creating`·`failed`·`deleted`·`expired` 행을 건너뛰므로 그런 상태만 있는 역할은 `백업 없음`이 된다(엔진 행에는 이런 상태가 없다). 기본 열·순서·문구는 그대로다.
 - **형 호환**: 컴파일이 깨질 수 있는 경우 — `BackupHistoryRow["state"]`·`BackupSortKey`가 넓어져 `BackupRecord["state"]`에 대입하거나 `never`로 끝나는 망라 `switch`를 쓰는 앱 코드, 그리고 앱 행 형식이 새 선택 필드 이름(`display_name`·`profile`·`retention`·`expires_at`·`inventory`)을 다른 형으로 이미 쓰고 있으면 `T extends BackupHistoryRow`를 만족하지 않는다(필드 이름을 바꾸거나 행을 옮겨 담는다). 기본 `T = BackupRecord`는 그대로 만족한다.
 
-#### 가림 오탐 수정
+### 가림 오탐 수정
 
 - 가림 규칙(Python `ops.redaction`·UI `redactText` 공용 `redaction.json`): 인증 scheme 뒤 산문 낱말을 비밀로 가리던 오탐을 고쳤다. 흔한 영어 낱말인 `Basic`·`Token` 뒤 값은 자격 증명 꼴일 때만 가린다(따옴표 값, 16자 이상, 숫자·`_~+/=` 포함, 또는 소문자 뒤 대문자 — 새 규칙 `auth_scheme_word`). `Bearer`·`KakaoAK`는 예전처럼 짧은 값도 가리되 `token`·`auth`·`missing` 같은 산문 낱말은 남긴다. 이제 `"Token refresh job"`·`"token bucket"`·`"Basic profile loader"`·`"missing bearer token"`·한국어 문장 속 같은 낱말은 그대로이고, `Token abc123`·`Basic dXNlcjpwYXNz`·`Bearer abc`·`Authorization: Token …`·따옴표 값 할당·`token: abc`는 계속 가린다. 공용 시험 벡터에 산문 음성·양성 쌍을 더했다.
 
-#### 관리자 메뉴 이름
+### 관리자 메뉴 이름
 
 - ui `opsMenuGroups`(`@kor-travel/ui/ops`): 앱 전용 링크 그룹(id `ops-extensions`)의 기본 표시 이름을 설계 용어 "앱 확장 칸"에서 `운영 도구`(`OPS_EXTENSIONS_GROUP_LABEL`)로 바꿨다. 앱은 새 선택 인자 `extensionsLabel`로 자기 이름을 정한다(비었거나 공백뿐이면 기본값, 앞뒤 공백은 걷는다). `buildAdminMenu`는 그룹 이름이 겹치면(도메인 그룹 포함, 앞뒤 공백 무시) 개발·시험(`NODE_ENV !== "production"`)에서 예외를 던진다 — 같은 이름의 목록 두 개는 화면 낭독기에서 구분되지 않는다. 운영 빌드에서는 이름표 실수로 관리 셸을 멈추지 않도록 던지지 않고, `console.error`를 한 번 남긴 뒤 뒤에 오는 그룹 이름에 그룹 id를 덧붙여(`지도 데이터 (ops-extensions)`) 그린다. 그룹 id·순서·링크가 없으면 그룹을 만들지 않는 동작은 그대로다. **보이는 문구가 바뀐다** — 라벨 `앱 확장 칸`을 기대하는 앱 시험·e2e는 고치거나 id로 찾는다. 수집 파이프라인·모니터링·시스템 이름은 그대로다. [채택](docs/architecture/consumers.md#11-앱-전용-메뉴-그룹-이름ui-161-2단계)
 
-#### 의존 범위 — cryptography
+### 의존 범위 — cryptography
 
 - Python extra `secrets`: `cryptography` 범위를 `>=44,<48`에서 `>=44,<51`로 넓혔다. 공유 application 정책(`versions.json`)이 50.0.2로 고정해 앱이 `kor-travel-common[secrets]`를 설치하지 못했다(Concierge는 cryptography를 직접 선언해 우회). 개발 lock도 50.0.2로 올렸다. 저장소 시험 `tests/test_common_extras_policy.py`가 본 의존과 모든 extra의 범위가 정책 exact 버전을 품는지 검사한다 — daemon 전용 `daemon-pool`의 SQLAlchemy 2.0.54 고정만 근거와 함께 예외로 둔다.
 
-#### 관리자 identity 역할 fail-closed
+### 관리자 identity 역할 fail-closed
 
 - ui: identity 응답(`/v1/admin/me` 등)에 `roles`가 없거나 틀리면 관리자 셸 전체가 런타임에 깨지던 것을 고쳤다([AC-17](docs/standards/admin-console.md)). 새 `parseAdminRoles`·`parseAdminIdentity`·`hasAdminRole`·`readAdminIdentityResponse`·`reportAdminRolesIssue`(`./admin-identity`)와 `useAdminRoles`·`AdminRolesNotice`(새 진입점 `./admin-roles-notice`)를 더했다. 형식 오류(없음·`null`·배열 아님·문자열 아닌 값·모르는 역할뿐·64개 초과)는 빈 역할 집합(최소 권한)이고 관리자로 보지 않는다. 모르는 역할 문자열은 버리고 아는 역할만 준다. `AdminRolesNotice`가 `권한 정보를 받지 못했습니다…` 안내와 `다시 시도`를 보이고, `console.warn`(한 번)과 `onIssue` 훅으로 알린다(응답 내용은 남기지 않는다). 401·403은 그대로다. `hasAdminRole`은 파서가 만든 결과 또는 형식 검사를 통과한 배열만 믿는다(응답 본문을 그대로 넘기면 권한 없음). `adminIdentityRoles`·`AdminIdentity`(`rolesStatus` 추가, `권한 확인 불가`)·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`·`opsCapabilitiesKey`는 배열이 아닌 값에 던지지 않는다. **표시가 바뀐다** — `adminIdentityRoles`는 같은 규칙을 써서 앞뒤 공백이 있거나 역할 이름 형식이 아닌 값을 표시하지 않는다(1.6.0은 공백을 지워 표시했다). `adminIdentityRoles(["constructor"])`가 프로토타입 함수를 라벨로 읽던 것과 빈 라벨이 기본 라벨을 가리던 것도 고쳤다. 앱 채택은 [소비자 §11](docs/architecture/consumers.md#12-identity-응답-형식-오류-fail-closed-채택ui-161-후보).
 
-#### 실패 원인 라벨·수집 정지 판정
+### 실패 원인 라벨·수집 정지 판정
 
 - Python 새 모듈 `failure_cause`: 예외(사슬 포함)에서 **닫힌 어휘**의 원인 라벨을 만든다 — `timeout`·`network`·`rate_limited`·`quota`·`auth`·`invalid_request`·`http_4xx`·`http_5xx`·`upstream_error`·`upstream_empty`·`schema_drift`·`parse`·`config`·`db_transient`·`db_error`·`canceled`·`unknown`, 상태 gauge용 `none`·`partial`·`unclassified`. 예외 메시지·클래스 이름·lib 속성 값은 라벨에 들어가지 않으므로 Prometheus label 기수가 최대 36으로 닫힌다. 판정은 `provider_errors`(한도·형식 변경·HTTP 상태·`failure_kind`)·`pg_errors`(SQLSTATE)와 같은 신호를 쓰고, 무엇이 터져도 `unknown`이다. 취소가 가장 먼저이고, 한도 소진·형식 변경은 앱 선언보다 먼저라 부모 클래스 선언이 형식 변경을 가리지 않는다. 한 번의 판정은 예외를 최대 256개만 본다. 앱은 `CauseLabeler.extend`로 라벨(`[a-z0-9_]{1,32}`, 최대 16개)과 예외 형식·`failure_kind`·SQLSTATE 선언, 규칙 함수, 옛 저장 태그 해석(`legacy_prefix`)을 더한다(검증 실패는 ValueError). 저장 태그 `with_prefix`(`[라벨] 메시지`, 상태 라벨 불가)·`prefix_of`·`failing_cause`가 Weather의 `[서명] 메시지` 방식을 대신한다. `ops.signature`의 해시 서명(dedup 키)은 그대로다.
 - Python 새 모듈 `sync_freshness`: 정규 수집의 정지 임계(`StallPolicy` — 기본 최대 tick 간격 × 3, 최소 90분 — 와 `ScheduledDataset`·`from_cron`), 나이 기준 시각 `stalled_since`, 건너뛰는 중 이유 `skipping_reason`(등록 밖 이유는 `other`), 임계가 관측 창보다 짧은지 보는 `validate_stall_window`, 운영 콘솔 상태 `freshness_state`(공용 `FreshnessState` 일곱 값, 연속 실패·다음 예정 시각 선택 입력). Weather 원래 코드를 oracle로 둔 무작위 비교 시험에서 같은 입력에 같은 출력이다.
 - 새 기능만 더했다(기존 API 변화 없음). Weather는 `sync_failure.py`·`sync_freshness.py`를 지울 수 있다 — 이때 `ktw_sync_failing`의 cause 값이 `ForestParseError:envelope`꼴에서 `parse`꼴로 바뀌므로 경보 규칙 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 같은 배포에서 바꾸고, 배포 전 행은 `legacy_prefix`로 읽어 경보가 끊기지 않게 한다. [설계·어휘·앱별 대응](docs/architecture/failure-cause-labels.md), [채택](docs/architecture/consumers.md#14-실패-원인-라벨수집-정지-판정-채택python-181-후보)
+
+### Breaking
+
+없음. 공개 export 제거·이름 변경과 필수 인자 추가는 없다. 다만 위에 **굵게** 적은 출력·표시·형 변화(`ShortText` 가림·자르기, 메뉴 기본 이름 `운영 도구`, `adminIdentityRoles` 표시 규칙, BFF 리디렉션 관측 `status`, `BackupHistoryTable` 상태 머리글 정렬·`BackupHistoryRow` 형 확장)는 채택 PR에서 시험 기대값과 타입을 확인한다.
 
 ## UI · tokens · toast 1.6.0 후보
 
