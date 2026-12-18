@@ -169,7 +169,7 @@ const BADGE_TONE: Record<SecretStatusState, string> = { configured: "success", m
 export function SecretStatusBadge({ status, className }: { status: SecretStatus; className?: string }) {
   const state = secretStatusState(status);
   // 어댑터가 원문을 잘못 넘겨도 끝 4자만 보인다. 미설정이면 힌트를 보이지 않는다.
-  const hint = state !== "missing" ? status.hint?.trim().slice(-4) : undefined;
+  const hint = status.configured ? status.hint?.trim().slice(-4) : undefined;
   return (
     <Badge data-slot="secret-status-badge" data-state={state} tone={BADGE_TONE[state]} className={className}>
       {BADGE_TEXT[state]}

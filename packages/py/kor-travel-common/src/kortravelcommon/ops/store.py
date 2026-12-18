@@ -271,6 +271,9 @@ def store_patch_downgrade_sql(cfg: LedgerConfig) -> list[str]:
     함수를 dev10 정의로 바꾼다. dev10 단계(재조회 확정 열·정비 역할 UPDATE 권한)는 되돌리지
     않는다 — 그 열은 dev10 이전 migration이 만든 것이고 1.6 `ActionStore`가 읽는다. 앱을
     내린 **뒤에** 실행한다(1.7 `ActionStore`는 지운 열을 읽는다). 여러 번 실행해도 같다.
+    이전 revision이 이미 dev10~1.6 모양일 때만 정확한 역연산이다 — dev8·dev9 스키마에서 한
+    migration으로 1.7.0까지 올린 앱은 이것 뒤에 dev10 열(`resolved_by`·`resolved_request_id`)과
+    정비 역할 UPDATE 권한을 직접 걷어낸다.
 
     **데이터를 잃는 단계는 거절한다**: 운영자 확정 행(`resolved_by = 'operator'`)이 하나라도
     있으면 첫 문장이 `object_not_in_prerequisite_state`로 실패하고 아무것도 바꾸지 않는다

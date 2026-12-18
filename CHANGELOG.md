@@ -15,7 +15,7 @@
 - `kortravelcommon.secret_scrub`(표준 라이브러리만, Manager 원천 PV-256): 환경·`.env`에 실제로 있는 비밀 값과 변형(SQL `''`·JSON escape·percent-encoding 대·소문자), 겹친 비밀의 합친 구간, URL userinfo 비밀번호(빈 사용자 이름 포함)를 가린다. 구조는 문자열 키·bytes·set도 본다. `.env` 읽기는 앱이 한다.
 - 도구: `redaction-check.yml` `changed-only`의 merge-base 비교 경로(정책 그대로면 바뀐 파일만, 정책이 바뀌면 전체, scope에 바뀐 파일이 없으면 통과)를 workflow 본문 그대로 실행하는 시험을 더했다. task 원장 템플릿 `templates/task-ledger/transport.toml`·`weather.toml`(굵게·backtick ID). 조각 도구 채택 시 필수 검사 이름 확인 절차를 [채택 절차](docs/runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)에 적었다.
 
-- `ops.store.store_patch_downgrade_sql(cfg)`: 1.7.0 `store_patch_sql` 단계(운영자 확정 열·제약·`ops_action_target_idx`·감사 보호 함수)를 되돌려 dev10~1.6 모양으로 돌린다 — 앱 migration downgrade용, 앱을 내린 뒤 실행한다. dev10 열(`resolved_by`·`resolved_request_id`)은 남긴다. 운영자 확정 행(`resolved_by = 'operator'`)이 있으면 감사 기록을 잃으므로 `object_not_in_prerequisite_state`(55000)로 거절한다. 첫 문장이 `ops_action`을 잠그므로 한 트랜잭션에서 실행한다.
+- `ops.store.store_patch_downgrade_sql(cfg)`: 1.7.0 `store_patch_sql` 단계(운영자 확정 열·제약·`ops_action_target_idx`·감사 보호 함수)를 되돌려 dev10~1.6 모양으로 돌린다 — 앱 migration downgrade용, 앱을 내린 뒤 실행한다. dev10 열(`resolved_by`·`resolved_request_id`)은 남긴다 — 이전 revision이 dev10~1.6 모양일 때만 정확한 역연산이고, dev8·dev9에서 한 번에 1.7.0으로 올린 앱은 dev10 열·정비 UPDATE 권한을 직접 걷어낸다. 운영자 확정 행(`resolved_by = 'operator'`)이 있으면 감사 기록을 잃으므로 `object_not_in_prerequisite_state`(55000)로 거절한다. 첫 문장이 `ops_action`을 잠그므로 한 트랜잭션에서 실행한다.
 
 ### ui
 

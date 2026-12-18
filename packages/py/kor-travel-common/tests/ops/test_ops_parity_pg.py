@@ -13,7 +13,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from kortravelcommon.ops.action_store import OPERATOR_NOT_APPLIED, ActionStore
-from kortravelcommon.ops.store import store_patch_downgrade_sql, store_patch_sql
+from kortravelcommon.ops.store import (
+    _guard_function_sql,
+    store_patch_downgrade_sql,
+    store_patch_sql,
+)
 
 pytestmark = [pytest.mark.pg, pytest.mark.anyio]
 
@@ -269,6 +273,12 @@ async def _store_shape(led) -> dict:
         led, "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = '{s}' "
         "AND tablename = 'ops_action' ORDER BY indexname",
     )
+    grants = await _rows(
+        led,
+        "SELECT column_name, grantee, privilege_type FROM information_schema.column_privileges "
+        "WHERE table_schema = '{s}' AND table_name = 'ops_action' AND grantee LIKE 'kt%' "
+        "ORDER BY 1, 2, 3",
+    )
     function = await _rows(
         led, "SELECT prosrc FROM pg_proc WHERE oid = '{s}.ops_action_guard'::regproc"
     )
@@ -277,6 +287,7 @@ async def _store_shape(led) -> dict:
         "constraints": [tuple(r) for r in constraints],
         "indexes": [tuple(r) for r in indexes],
         "function": function[0][0],
+        "grants": [tuple(r) for r in grants],
     }
 
 
@@ -293,9 +304,17 @@ async def test_patch_downgrade_reverses_parity_and_patch_reapplies(led) -> None:
     assert "ops_action_target_idx" not in [name for name, _ in old["indexes"]]
     constraints = dict(old["constraints"])
     assert "ops_action_operator_resolution" not in constraints
-    assert "'requery'" in constraints["ops_action_resolved_by_check"]
-    assert "operator" not in constraints["ops_action_resolved_by_check"]
-    assert "resolution_actor" not in old["function"]
+    assert constraints["ops_action_resolved_by_check"] == (
+        "CHECK ((resolved_by = 'requery'::text))")
+    guard = _guard_function_sql(led.cfg, operator_resolution=False)
+    assert old["function"] == guard.split("$fn$")[1]  # 1.6 정의(바이트 고정은 test_sql_freeze)
+    assert {name for name, _ in old["indexes"]} == {
+        name for name, _ in current["indexes"]} - {"ops_action_target_idx"}
+    assert set(old["constraints"]) == set(current["constraints"]) - {
+        c for c in current["constraints"]
+        if c[0] in ("ops_action_operator_resolution", "ops_action_resolved_by_check")
+    } | {("ops_action_resolved_by_check", constraints["ops_action_resolved_by_check"])}
+    assert old["grants"] == [g for g in current["grants"] if not g[0].startswith("resolution_")]
     # dev10 모양에서 runtime 역할의 재조회 확정은 되고, 운영자 확정 값은 제약이 막는다.
     async with led.app.begin() as conn:
         await conn.execute(text(
