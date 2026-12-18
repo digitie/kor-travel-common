@@ -354,10 +354,10 @@ def test_errors_survive_pickle(error: SecretCipherError) -> None:
 def test_unreadable_status_after_wrong_key_has_no_material() -> None:
     from kortravelcommon.settings import SecretStatus
 
-    token = SecretCipher([SecretCipher.generate_key()]).encrypt("plain-value-0123456789")
+    sealed = SecretCipher([SecretCipher.generate_key()]).encrypt("plain-value-0123456789")
     other = SecretCipher([SecretCipher.generate_key()])
     with pytest.raises(SecretDecryptError) as exc:
-        other.decrypt(token)
+        other.decrypt(sealed)
     payload = SecretStatus.unreadable(exc.value, hint="6789").to_dict()
     assert payload == {"configured": True, "hint": "6789", "error": SECRET_DECRYPT_FAILED}
-    assert token not in repr(payload) and "plain-value" not in repr(payload)
+    assert sealed not in repr(payload) and "plain-value" not in repr(payload)

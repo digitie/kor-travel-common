@@ -66,11 +66,15 @@ def test_unreadable_secret_status_carries_only_the_error_and_stored_hint():
         "configured": True, "hint": "wxyz", "error": "SECRET_DECRYPT_FAILED"}
     assert SecretStatus.unreadable(SecretKeyMissing("APP_CREDENTIAL_ENCRYPTION_KEY")).error == (
         SECRET_KEY_MISSING)
-    # 힌트 자리에 원문이 잘못 들어와도 끝 4자만 남는다.
-    leaked = SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint=" plain-value-0123456789 ")
-    assert leaked.hint == "6789" and "plain" not in repr(leaked)
+    # 힌트 자리에 원문이 잘못 들어오면 값을 싣지 않고 거절한다.
+    with pytest.raises(ValueError) as leaked:
+        SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint=" plain-value-0123456789 ")
+    assert "plain" not in str(leaked.value)
+    with pytest.raises(ValueError):
+        SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="abcde")
+    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint=" wxyz ").hint == "wxyz"
     assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="   ").hint is None
-    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="abcdef", length=2).hint == "ef"
+    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="ef", length=2).hint == "ef"
 
 
 def test_secret_status_without_error_keeps_the_previous_shape():
@@ -83,8 +87,9 @@ def test_unreadable_rejects_unknown_errors_without_echoing_them(bad):
     with pytest.raises(ValueError) as exc:
         SecretStatus.unreadable(bad)
     assert "token-material" not in str(exc.value)
-    with pytest.raises(ValueError):
-        SecretStatus.unreadable(SECRET_KEY_MISSING, length=0)
+    for length in (0, 9):
+        with pytest.raises(ValueError):
+            SecretStatus.unreadable(SECRET_KEY_MISSING, length=length)
 
 
 def test_secret_status_error_requires_a_stored_value():

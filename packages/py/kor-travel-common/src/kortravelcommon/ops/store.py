@@ -277,12 +277,17 @@ def store_patch_downgrade_sql(cfg: LedgerConfig) -> list[str]:
     (같은 트랜잭션에서 실행할 때). 그 행의 확정 주체·사유는 dev10 스키마에 담을 곳이 없고,
     `'requery'`로 바꾸면 감사 기록을 위조하게 된다. 운영자가 보존(백업) 여부를 정해 직접 정리한
     뒤 다시 실행한다. 열 권한은 열과 함께 사라지므로 따로 회수하지 않는다.
+
+    **한 트랜잭션에서 실행한다**(alembic 기본). 첫 문장이 `ops_action`을 ACCESS EXCLUSIVE로
+    잠가 검사 뒤에 운영자 확정 행이 끼어들지 못하게 하며, 트랜잭션 밖(autocommit)이면 PostgreSQL이
+    `LOCK TABLE`을 거절해 반쯤 되돌린 상태로 남지 않는다.
     """
     overlap = set(cfg.runtime_roles) & set(cfg.maintenance_roles)
     if overlap:
         raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
     s = cfg.schema
     return [
+        f"LOCK TABLE {s}.ops_action IN ACCESS EXCLUSIVE MODE",
         f"""DO $guard$
 BEGIN
   IF EXISTS (SELECT 1 FROM {s}.ops_action WHERE resolved_by = 'operator') THEN

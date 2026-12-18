@@ -23,7 +23,7 @@ Map·Geo·Concierge의 관리 화면 "설정"에 있던 공개 API 키, 로그�
 core 의존만 쓴다(stdlib).
 
 - `SecretStatus(configured, hint=None, error=None)`, `SecretStatus.from_value(value)`, `.to_dict()` → `{configured, hint}`(`error`가 있을 때만 `error` 열쇠가 붙는다). 미설정이면 hint는 항상 `None`이다.
-- `SecretStatus.unreadable(error, *, hint=None, length=4)`: 저장한 값을 읽을 수 없는 상태(`configured=True`, `error`는 `SECRET_KEY_MISSING`·`SECRET_DECRYPT_FAILED` — 문자열 또는 `SecretKeyMissing`·`SecretDecryptError` 예외). `hint`는 저장할 때 따로 남긴 힌트만 넘기며 끝 `length`자만 남는다. 다른 값은 `ValueError`(메시지에 값을 싣지 않는다). [AC-16](../standards/admin-console.md#3-provider-비밀값-저장)
+- `SecretStatus.unreadable(error, *, hint=None, length=4)`: 저장한 값을 읽을 수 없는 상태(`configured=True`, `error`는 `SECRET_KEY_MISSING`·`SECRET_DECRYPT_FAILED` — 문자열 또는 `SecretKeyMissing`·`SecretDecryptError` 예외). `hint`는 저장할 때 따로 남긴 힌트만 넘긴다 — `length`(1~8, 기본 4)자보다 길면 원문으로 보고 `ValueError`다. 다른 값은 `ValueError`(메시지에 값을 싣지 않는다). [AC-16](../standards/admin-console.md#3-provider-비밀값-저장)
 - `secret_hint(value, *, length=4)`: 끝 4자. 값이 길이의 3배(12자)보다 짧거나 비어 있으면 `None`이다.
 - `redact_secrets(payload, secret_keys=())`: 감사 기록용 가린 사본. 운영 콘솔 가림 규칙(`ops/redaction.json`)이 정본이며 `secret_keys`는 키를 더하기만 한다. 명시한 키는 정본의 계약 허용 키(`signature` 등)보다 우선해 가린다. 키는 대소문자·`-`·`_`를 무시해 비교하고 값 문자열 안의 토큰·URL 자격 정보·개인정보 패턴도 가린다. 대체 문자열 `REDACTED`는 `[REDACTED]`다. `secret_keys`에 문자열 하나를 넘기면 `TypeError`다. JSON 호환 값만 순회하므로 dataclass·모델은 먼저 dict로 바꾼다.
 - `AuthEventRecord(id, at, type, outcome, username=None, reason=None, client=None)`: `id`는 비어 있지 않은 문자열, `at`은 시간대가 있는 datetime이어야 한다. `.to_dict()`가 UI `AuthEventRow`를 만든다. `reason`·`client`는 화면에 그대로 보이므로 비밀값을 넣지 않고 개인정보는 앱 정책대로 줄인다.

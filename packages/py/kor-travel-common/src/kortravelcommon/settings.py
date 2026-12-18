@@ -86,10 +86,11 @@ class SecretStatus:
 
         `error`는 상태 코드 문자열이나 `secrets`의 `SecretKeyMissing`·`SecretDecryptError`
         예외다. `hint`는 저장할 때 **따로** 남긴 힌트(`SecretStatus.from_value(...).hint`)만
-        넘긴다 — 평문·암호문을 넘기지 않는다. 잘못 넘겨도 끝 `length`자만 남는다.
+        넘긴다 — 평문·암호문을 넘기지 않는다. 앞뒤 공백을 뗀 힌트가 `length`자보다 길면
+        원문을 잘못 넘긴 것으로 보고 `ValueError`다(메시지에 값을 싣지 않는다).
         """
-        if length < 1:
-            raise ValueError("length는 1 이상이어야 합니다")
+        if not 1 <= length <= 8:
+            raise ValueError("length는 1~8이어야 합니다")
         code: str
         if isinstance(error, SecretKeyMissing):
             code = SECRET_KEY_MISSING
@@ -103,8 +104,11 @@ class SecretStatus:
                 "error는 SECRET_KEY_MISSING·SECRET_DECRYPT_FAILED 또는 "
                 "SecretKeyMissing·SecretDecryptError여야 합니다"
             )
-        kept = (hint or "").strip()[-length:] or None
-        return cls(True, kept, cast(SecretStatusError, code))
+        kept = (hint or "").strip()
+        if len(kept) > length:
+            del hint, kept  # 지역 변수를 수집하는 오류 보고기에 값이 실리지 않게
+            raise ValueError("hint는 저장할 때 따로 남긴 짧은 힌트여야 합니다(원문 금지)")
+        return cls(True, kept or None, cast(SecretStatusError, code))
 
     def to_dict(self) -> dict[str, Any]:
         """`error`가 없으면 열쇠를 넣지 않는다(이전 응답 모양 그대로)."""
