@@ -284,8 +284,7 @@ def test_directory_backup_layout_and_manifest_v2(env):
     # sha256sum -c 호환: 경로가 artifact 기준 상대 경로다.
     sums = (artifact / "SHA256SUMS").read_text().splitlines()
     assert any(line.endswith("  db.dir/toc.dat") for line in sums)
-    lines = "".join(line + "
-" for line in sums if "  db.dir/" in line)
+    lines = "".join(line + "\n" for line in sums if "  db.dir/" in line)
     assert hashlib.sha256(lines.encode()).hexdigest() == manifest.dump["sha256"]
     assert not list((target.root / "app").glob(".*.partial"))
     result = eng.verify_backup(tools, target.root, "app", manifest.backup_id, level="toc",

@@ -507,9 +507,8 @@ def test_verify_v2_detects_layout_tampering(tmp_path):
     nested = artifact / "db.dir" / "sub"
     nested.mkdir()
     (nested / "x").write_bytes(b"x")
-    ok, _ = verify()
-    assert not ok
-    assert eng.check_trust(root, "map_app", manifest.backup_id, eng.TrustPolicy.current_user())
+    ok, messages = verify()
+    assert not ok and any("일반 파일이 아닙니다" in m for m in messages)
     shutil.rmtree(nested)
     os.symlink(chunk, artifact / "db.dir" / "link.dat")
     assert not verify()[0]

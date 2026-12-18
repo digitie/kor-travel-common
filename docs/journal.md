@@ -1,3 +1,7 @@
+## 2026-12-18 — [향후] 백업 엔진 v2: manifest v2·directory 형식(Python 1.9.0 · UI 1.7.0 후보, draft)
+
+1.8.0·1.8.1에서 저장 형식·복원 절차 변경이라 보류한 엔진 v2를 draft PR [#266](https://github.com/digitie/kor-travel-common/pull/266)로 냈다(머지하지 않는다). manifest v2(`schema_version` 2·`engine_version`·파일별 checksum `files[]`·내용 digest·자기 일관성 검사), `pg_dump --format=directory --jobs N` 기본, v1 artifact 읽기·복원 유지, 원자적 쓰기(파일·디렉터리 fsync 뒤 rename), 두 형식 보존 정리(`.deleting` rename 뒤 삭제), 복원 확인 `RESTORE_INCOMPLETE`. 설계 [§12](architecture/backup-restore.md#12-manifest-v2와-directory-형식python-190-후보), 채택 [consumers §15](architecture/consumers.md#15-백업-엔진-v2--manifest-v2directory-형식-채택python-190--ui-170-후보). Manager 채택 draft PR(#729)이 이 head에 임시 고정한다.
+
 ## 2026-12-18 — 닫힌 어휘 실패 원인 라벨과 수집 정지 판정(Python 1.8.1 후보)
 
 Weather가 `sync_failure.py`·`sync_freshness.py`를 남긴 이유는 common `ops.signature`가 해시 서명(dedup 키)이라 Prometheus label(사람이 읽는 cause)로 쓸 수 없어서였다. 해시 서명은 그대로 두고 그 옆에 닫힌 어휘의 원인 라벨(`failure_cause`, 기본 17 + 상태 3 + 앱 확장 16 = 최대 36)과 정지·신선도 판정(`sync_freshness`)을 더했다. 판정 신호는 `provider_errors`·`pg_errors` 정본을 그대로 쓴다. `failure_kind` 표는 로컬 `python-*-api` 저장소에서 쓰는 값을 조사해 정했다. 여섯 앱(Map·Transport·Geo·Concierge·PinVi·Manager) origin/main을 조사해 확장 지점(SQLSTATE 선언·규칙 함수·연속 실패·다음 예정 시각·임계 여유)을 정했고, 메시지 문구로 판정하는 코드는 일부러 대상 밖에 두었다. Weather 원래 코드를 oracle로 둔 무작위 비교 시험이 정지 판정·건너뜀·임계·운영 콘솔 상태의 1:1 동작을 고정한다. cause 라벨 값만 바뀌므로 Weather는 같은 배포에서 schema drift 경보 정규식을 바꾼다. [설계·앱별 대응](architecture/failure-cause-labels.md)
