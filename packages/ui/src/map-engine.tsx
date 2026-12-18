@@ -353,17 +353,11 @@ export type MapStatusOverlayProps =
     className?: string;
   };
 
-/**
- * 지도를 보일 수 없을 때(로딩·실패) 지도 자리를 덮는 판. 부모는 `position: relative`와 높이를 가진다.
- * 로딩은 `status`, 실패는 `alert`로 알린다. 원본 오류·주소·키는 받지도 그리지도 않는다.
- * `data-slot="map-status-overlay"`·`data-state`(`loading`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다.
- * 스타일은 `@kor-travel/ui/map-engine.css`.
- */
-export function MapStatusOverlay(props: MapStatusOverlayProps) {
+/** 다시 시도 뒤 나타난 판이 초점을 받고, 초점을 가진 채 사라지면 지도 영역으로 넘긴다. */
+function useOverlayFocus(onShow?: () => void) {
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<HTMLElement>(null);
-  const showEvent = useEffectEvent(() => { if (props.state === "error") props.onShow?.(); });
-
+  const showEvent = useEffectEvent(() => onShow?.());
   useEffect(() => {
     const element = root.current;
     showEvent();
@@ -382,43 +376,59 @@ export function MapStatusOverlay(props: MapStatusOverlayProps) {
       element.parentElement?.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
     };
   }, []);
+  return { root, focusTarget };
+}
 
-  if (props.state === "loading") {
-    return <div ref={root} data-slot="map-status-overlay" data-state="loading" aria-busy="true"
-      className={props.className}>
-      <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="status" aria-live="polite" tabIndex={-1}>
-        <span data-slot="map-status-spinner" aria-hidden="true" />
-        <p data-slot="map-status-title">{props.message ?? LOADING_MESSAGE}</p>
-      </div>
-    </div>;
-  }
+type LoadingProps = Extract<MapStatusOverlayProps, { state: "loading" }>;
+type ErrorProps = Extract<MapStatusOverlayProps, { state: "error" }>;
 
-  const known = isMapStatusErrorCode(props.code) ? props.code : null;
-  // 알려진 코드는 표로 판정한다(키 없음·WebGL 미지원에는 `retryable`이 참이어도 버튼을 내지 않는다).
-  // 모르는 코드는 엔진의 `retryable`이 참일 때만 버튼을 보인다.
-  const canRetry = !!props.retry && (known !== null
-    ? isRetryableMapStatusCode(known) && props.retryable !== false
-    : props.retryable === true);
-  const fallback = ERROR_COPY[known ?? "default"];
-  const title = props.copy?.title ?? fallback.title;
-  const hint = props.copy?.hint ?? fallback.hint(canRetry);
-  const retry = props.retry;
-  return <div ref={root} data-slot="map-status-overlay" data-state="error" data-code={known ?? "unknown"}
-    className={props.className}>
-    <div data-slot="map-status-body">
-      <div ref={canRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-message"
-        role="alert" tabIndex={-1}>
-        <TriangleAlertIcon aria-hidden="true" size={20} />
-        <p data-slot="map-status-title">{title}</p>
-        {hint ? <p data-slot="map-status-hint">{hint}</p> : null}
-      </div>
-      {canRetry && retry ? <button ref={focusTarget as Ref<HTMLButtonElement>} type="button" data-slot="map-status-retry"
-        onClick={(event) => {
-          pendingRetryFocus.set(event.currentTarget.ownerDocument, Date.now());
-          retry();
-        }}>{props.copy?.retryLabel ?? RETRY_LABEL}</button> : null}
+function MapStatusLoading({ message, className }: LoadingProps) {
+  const { root, focusTarget } = useOverlayFocus();
+  return <div ref={root} data-slot="map-status-overlay" data-state="loading" aria-busy="true" className={className}>
+    <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="status" aria-live="polite" tabIndex={-1}>
+      <span data-slot="map-status-spinner" aria-hidden="true" />
+      <p data-slot="map-status-title">{message ?? LOADING_MESSAGE}</p>
     </div>
   </div>;
+}
+
+/** 알려진 코드는 표로 판정한다(키 없음·WebGL 미지원은 `retryable`이 참이어도 끈다). 모르는 코드는 엔진 값이 참일 때만. */
+function canRetryMapStatus(known: MapStatusErrorCode | null, retryable: boolean | undefined): boolean {
+  return known !== null ? isRetryableMapStatusCode(known) && retryable !== false : retryable === true;
+}
+
+function MapStatusError({ code, retry, retryable, copy, onShow, className }: ErrorProps) {
+  const { root, focusTarget } = useOverlayFocus(onShow);
+  const known = isMapStatusErrorCode(code) ? code : null;
+  const onRetry = retry && canRetryMapStatus(known, retryable) ? retry : null;
+  const fallback = ERROR_COPY[known ?? "default"];
+  const hint = copy?.hint ?? fallback.hint(onRetry !== null);
+  return <div ref={root} data-slot="map-status-overlay" data-state="error" data-code={known ?? "unknown"}
+    className={className}>
+    <div data-slot="map-status-body">
+      <div ref={onRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-message"
+        role="alert" tabIndex={-1}>
+        <TriangleAlertIcon aria-hidden="true" size={20} />
+        <p data-slot="map-status-title">{copy?.title ?? fallback.title}</p>
+        {hint ? <p data-slot="map-status-hint">{hint}</p> : null}
+      </div>
+      {onRetry ? <button ref={focusTarget as Ref<HTMLButtonElement>} type="button" data-slot="map-status-retry"
+        onClick={(event) => {
+          pendingRetryFocus.set(event.currentTarget.ownerDocument, Date.now());
+          onRetry();
+        }}>{copy?.retryLabel ?? RETRY_LABEL}</button> : null}
+    </div>
+  </div>;
+}
+
+/**
+ * 지도를 보일 수 없을 때(로딩·실패) 지도 자리를 덮는 판. 부모는 `position: relative`와 높이를 가진다.
+ * 로딩은 `status`, 실패는 `alert`로 알린다. 원본 오류·주소·키는 받지도 그리지도 않는다.
+ * `data-slot="map-status-overlay"`·`data-state`(`loading`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다.
+ * 스타일은 `@kor-travel/ui/map-engine.css`.
+ */
+export function MapStatusOverlay(props: MapStatusOverlayProps) {
+  return props.state === "loading" ? <MapStatusLoading {...props} /> : <MapStatusError {...props} />;
 }
 
 /** 엔진 `errorFallback` 인자와 구조가 같다. `vworld-map-web`의 `VWorldMapErrorState`를 그대로 받는다. */
