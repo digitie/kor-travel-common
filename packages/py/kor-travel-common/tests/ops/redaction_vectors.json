@@ -366,7 +366,7 @@
     },
     {
       "input": "token 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
-      "expected": "token [REDACTED]:[REDACTED]"
+      "expected": "token 123456789:[REDACTED]"
     },
     {
       "input": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789",
@@ -1433,8 +1433,8 @@
       "expected": "token HTTP2: enabled, token OAuth2: ok, token N150: up, token IPv4: 10.0.0.1, token HTTPStatus: 401, token X-RateLimit-Remaining: 59"
     },
     {
-      "input": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user=kimhong12, token build: 20261218a",
-      "expected": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user=kimhong12, token build: 20261218a"
+      "input": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user: kim01, token build: 20261218a",
+      "expected": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user: kim01, token build: 20261218a"
     },
     {
       "input": "token sortKey=asc, token jobKey: abc123, token cache_key=k1",
@@ -1443,6 +1443,34 @@
     {
       "input": "token 03:00 갱신, token XekW9Lct: 401",
       "expected": "token 03:00 갱신, token [REDACTED]: 401"
+    },
+    {
+      "input": "Token ABCD1234: 401, Token AB12CD34EF=1, Basic EA1PX6KS: Unauthorized",
+      "expected": "Token [REDACTED]: 401, Token [REDACTED], Basic [REDACTED]"
+    },
+    {
+      "input": "token id=abc123def, token user=hunter22, token sid=abc123def, token api=abc12345",
+      "expected": "token id=[REDACTED], token user=[REDACTED], token sid=[REDACTED], token api=[REDACTED]"
+    },
+    {
+      "input": "Basic: 번010-1234-5678",
+      "expected": "Basic: 번[REDACTED:pii]"
+    },
+    {
+      "input": "token localhost:12701, token redis:6379, token api.kma.go.kr:443, token user@host:22",
+      "expected": "token localhost:12701, token redis:6379, token api.kma.go.kr:443, token user@host:22"
+    },
+    {
+      "input": "token ns:pod, token job:kma_weather, token 상태:정상, token C:/Users/app.log, token fe80::1",
+      "expected": "token ns:pod, token job:kma_weather, token 상태:정상, token C:/Users/app.log, token fe80::1"
+    },
+    {
+      "input": "token HTTP:401, token TTL:3600, token ok:true, token docker.io/library/postgres:18",
+      "expected": "token HTTP:401, token TTL:3600, token ok:true, token docker.io/library/postgres:18"
+    },
+    {
+      "input": "token foo:Zx9kLmN0pqRs, token x_token:abc, token XekW9Lct:abc",
+      "expected": "token [REDACTED], token [REDACTED], token [REDACTED]"
     }
   ],
   "values": [

@@ -205,14 +205,17 @@ NUMERIC_SECRET_ENDING = secret_ending(NUMERIC_SECRET_PART)
 NAME_OK = (
     "(?:[a-z][a-z0-9]{0,15}(?:[_-][a-z0-9]{1,15}){1,3}"
     "|[A-Z][A-Z0-9]{0,15}(?:[_-][A-Z0-9]{1,15}){1,3}"
-    "|[a-z]{1,24}|[A-Z]{1,24}|[a-z][a-z0-9]{0,3}"
+    "|[a-z]{1,24}|[A-Z]{1,6}|[a-z][a-z0-9]{0,3}"
     "|[a-z]{2,12}(?:[A-Z][a-z]{2,12}){0,2}(?:[A-Z][a-z]{2,12}|Id|ID|In|At|By|Ms|Ok)"
     "|[A-Z][a-z]{2,12}(?:[A-Z][a-z]{2,12}){0,2}(?:[A-Z][a-z]{2,12}|Id|ID|In|At|By|Ms|Ok)?"
-    "|[A-Z][A-Za-z0-9]{0,15}(?:-[A-Z][A-Za-z0-9]{0,15}){1,3}"
-    # 약어로 시작하는 이름: 대문자 2자 이상(또는 대문자 하나 뒤 Pascal 마디·숫자)에 Pascal 마디·약어·
-    # 숫자·`v4` 꼴 마디. 무작위 값(`XekW9Lct`·`Q6ukY4Yu`)은 첫 두 글자나 마디가 맞지 않는다.
-    "|(?:[A-Z]{2,8}|[A-Z](?=[A-Z][a-z]|[0-9]))(?:[A-Z][a-z]{2,12}|[a-z][0-9]{1,2}|[0-9]{1,3}"
-    "|(?<=[0-9])[A-Z]{2,8}(?![a-z])){0,4}"
+    "|(?:[A-Z][a-z]{1,15}|[A-Z]{1,8})(?:-(?:(?:[A-Z][a-z]{1,15}){1,3}|[A-Z]{2,8})){1,3}"
+    # 약어로 시작하는 이름: 대문자 2자 이상(또는 대문자 하나 뒤 Pascal 마디·숫자)에 Pascal 마디, 그리고
+    # 숫자 묶음은 하나만(2자리 이하 — 끝 또는 Pascal 마디 앞: `HTTP2`·`OAuth2`·`S3Bucket`·`IPv4`).
+    # 대문자·숫자 섞인 자격 증명(`ABCD1234`·`AB12CD34EF`)은 이 꼴이 아니다.
+    "|(?:[A-Z]{2,8}(?![0-9])|[A-Z]{2,4}(?=[0-9])|[A-Z](?=[A-Z][a-z]|[0-9]))"
+    "(?:(?:[A-Z][a-z]{2,12}){1,3}(?:[a-z][0-9]{1,2}|[0-9]{1,2}(?:[A-Z][a-z]{2,12}){0,2})?"
+    "|[a-z][0-9]{1,2}|[0-9]{1,2}(?:[A-Z][a-z]{2,12}){0,2})"
+    "|[A-Z][A-Z0-9]{0,3}"
     "|[" + HANGUL + "][A-Za-z0-9_" + HANGUL + "-]{0,31})"
 )
 OTHER_PAIR = NAME_OK + "(?:" + EQ_SEP + "|" + COLON_SEP + ")"
@@ -229,11 +232,16 @@ SECRET_PAIR = ("(?=" + SECRET_ENDING + "(?:" + EQ_SEP + "|" + COLON_SEP + "))" +
 NUMERIC_SECRET_PAIR = ("(?=" + NUMERIC_SECRET_ENDING + "(?:" + EQ_SEP + "|" + COLON_SEP + "))"
                        + OTHER_PAIR)
 #: 이름 꼴이 아닌 `:` 앞 낱말(길이·`/` 무관, 공백·`:`·`=`·따옴표 전까지).
-LOOSE_NAME = "[^" + BS + "s:=\"'<>" + COLON_CHARS[1:] + "]{1,64}"
+LOOSE_NAME = "[^" + BS + "s:=\"'<>" + BS + "[" + BS + "]" + COLON_CHARS[1:] + "]{1,64}"
+#: 비밀 조각을 담은 `:` 앞 낱말(`APIKey`·`client/secret`·`x_token`) — 공백 없는 `:`에서도 이름·값을 함께 가린다.
+SECRETISH = ("(?=" + LOOSE_NAME[:-6] + "{0,40}(?:[Kk]ey|KEY|[Ss]ecret|SECRET|[Tt]oken|TOKEN|[Pp]ass|PASS|"
+             "[Aa]uth|AUTH|[Cc]red|CRED|[Pp]wd|PWD)" + LOOSE_NAME[:-6] + "{0,8}" + SPACE_TAB + "{0,4}" + COLON
+             + ")")
 #: 명시적 할당 값이 `:`를 담은 한 덩어리(`user:Pa55word`·`dXNlcjpw:YXNz`)면 상태 낱말 판정 없이 덩어리째
 #: 가린다(앞 조각만 보면 뒤가 샌다). 뒤에 `(?:` 갈래를 연다 — 쓰는 쪽이 `)`로 닫는다.
-COLON_RUN = ("(?:(?=[^" + BS + "s\"'<>,;]{1,4096}[" + COLON_CHARS + "])(?=[^" + BS + "s\"'<>,;]{0,4096}[A-Za-z])"
-             "[^" + BS + "s\"'<>,;]{1,4096}|")
+COLON_RUN = ("(?:(?=[^" + BS + "s\"'<>,;" + BS + "[" + BS + "]]{1,4096}[" + COLON_CHARS + "])"
+             "(?=[^" + BS + "s\"'<>,;" + BS + "[" + BS + "]]{0,4096}[A-Za-z])"
+             "[^" + BS + "s\"'<>,;" + BS + "[" + BS + "]]{1,4096}|")
 #: 값이 어떤 쌍의 이름도 아니다(공백 갈래가 `ttl=3600`·`pageSize: 20`을 한 토큰으로 읽지 않는다).
 NOT_PAIR = "(?!" + OTHER_PAIR + ")"
 #: 명시적 할당(`:` 구분자·비밀 이름 쌍) 값에서 남기는 상태 낱말.
@@ -318,16 +326,29 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
         # 이름 꼴이 아닌 낱말 뒤 `:`(`APIKey: …`·`AbcDefGhIdXyz: Unauthorized`): 낱말과 값을 함께 가린다
         # — 어느 쪽이 비밀인지 가를 수 없다.
         + "|" + NOT_PAIR + "(?!" + NAME_OK + SPACE_TAB + "{0,4}" + COLON + WS + ")" + NUMERIC
+        + "(?:(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + ")|" + SECRETISH + ")"
         + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + NOT_REDACTED + ")" + LOOSE_NAME
         + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?!" + stop_any_case(ASSIGN_STOP)[3:-1]
         + "|" + NUMERIC[3:-1] + ")" + PROSE + "(?:" + QUOTED_VALUE + "|[^" + BS + "s\"'<>,;]{1,4096}))?"
+        # 식별자 이름 쌍(`id`·`uid`·`user`·`username`·`login`·`account`·`sid`·`api`·`ref`): 6자 이상 글자·숫자
+        # 섞인 값(`user=hunter22`·`sid=abc123def`)과 강한 꼴을 가린다(`user: kim01`은 남는다).
+        + "|((?=(?:id|uid|user|username|userid|login|account|sid|api|ref|ID|UID|USER|SID|API|Id|User|Sid|Api)"
+        "(?:" + EQ_SEP + "|" + COLON_SEP + "))" + OTHER_PAIR + ")" + SEP_CHARS + NOT_REDACTED + NOT_PAIR
+        + "(?:" + QUOTED_VALUE + "|" + PLACEHOLDER + OPEN + NUMERIC + "(?=(?=[A-Za-z]{0,64}[0-9])"
+        "(?=[0-9]{0,64}[A-Za-z])[A-Za-z0-9]{6,4096}" + END + "|" + STRONG + "|" + MIX + "|" + LHEX + ")"
+        + V + "+)"
         # 맨 `code` 쌍: 5~8자리 수(일회용 번호·인가 코드)와 강한 꼴을 가린다(`code=200`은 상태 코드).
         + "|((?=(?:code|Code|CODE)(?:" + EQ_SEP + "|" + COLON_SEP + "))" + OTHER_PAIR + ")" + SEP_CHARS
         + NOT_REDACTED + NOT_PAIR + "(?:" + QUOTED_VALUE + "|" + PLACEHOLDER + OPEN
         + "(?=[0-9]{5,8}" + END + "|" + STRONG + "|" + MIX + "|" + LHEX + "|" + ALNUM + ")" + V + "+)"
         # 그 밖의 쌍: `pair_shapes` 꼴 값만 가린다(`pageSize=20`·`requestId: req_123`은 남는다).
         + "|(" + OTHER_PAIR + ")" + SEP_CHARS + NOT_REDACTED + NOT_PAIR + shaped(pair_shapes, None)
-        + "|(" + NOT_PAIR + ")" + SEP_CHARS + NOT_REDACTED + shaped(shapes, TOKEN_STOP) + "))"
+        # 공백 없는 `a:b` 덩어리: 이름이나 값이 자격 증명 꼴이면 덩어리째 가린다.
+        + "|" + NOT_PAIR + "(?=" + LOOSE_NAME + COLON + "[^" + BS + "s])(?:(?=" + MIX + "|" + ALNUM + "|"
+        + STRONG + ")|(?=" + LOOSE_NAME + COLON + "(?![/" + BS + BS + "])(?:" + MIX + "|" + ALNUM + "|"
+        + STRONG + "|" + LHEX + ")))[^" + BS + "s\"'<>,;]{1,4096}"
+        + "|(" + NOT_PAIR + "(?!" + LOOSE_NAME + COLON + "[^" + BS + "s]))" + SEP_CHARS + NOT_REDACTED
+        + shaped(shapes, TOKEN_STOP) + "))"
     )
 
 
@@ -384,7 +405,7 @@ PREFIX_REQUIRES = [
     "AGPA", "AIDA", "AROA", "ANPA", "k_live_", "k_test_", "whsec_", "AIza", "ya29.", "glpat-",
     "sk-", "npm_", "pypi-", "hf_", "SG.",
 ]
-WORD_REPLACE = "{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}[REDACTED]"
+WORD_REPLACE = "{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}[REDACTED]"
 GENERATED = ("auth_scheme", "auth_scheme_after_prose", "auth_scheme_word", "auth_scheme_basic",
              "provider_token_prefix")
 
