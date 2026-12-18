@@ -47,6 +47,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: 입력 확인
+        env:
+          COMMON_REF: ${{ inputs.common-ref }}
+          COMMON_REPOSITORY: ${{ inputs.common-repository }}
+          ROOT: ${{ inputs.root }}
+          IMAGE: ${{ inputs.promtool-image }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$COMMON_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$COMMON_REF" =~ ^[0-9a-f]{40}$ || "$COMMON_REF" =~ ^(ci-)?v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          # root는 호출 저장소 안의 상대 경로여야 한다(절대 경로·`..` 금지).
+          [[ "$ROOT" == "." || "$ROOT" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ ]]
+          [[ "$ROOT" != *..* ]]
+          # 공식 prometheus 이미지의 release tag만 받는다(이동 tag·다른 이미지 금지).
+          [[ "$IMAGE" =~ ^prom/prometheus:v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+
       - name: 호출 저장소 checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,23 +84,6 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-
-      - name: 입력 확인
-        env:
-          COMMON_REF: ${{ inputs.common-ref }}
-          COMMON_REPOSITORY: ${{ inputs.common-repository }}
-          ROOT: ${{ inputs.root }}
-          IMAGE: ${{ inputs.promtool-image }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$COMMON_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          [[ "$COMMON_REF" =~ ^[0-9a-f]{40}$ || "$COMMON_REF" =~ ^(ci-)?v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
-          # root는 호출 저장소 안의 상대 경로여야 한다(절대 경로·`..` 금지).
-          [[ "$ROOT" == "." || "$ROOT" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ ]]
-          [[ "$ROOT" != *..* ]]
-          # 공식 prometheus 이미지의 release tag만 받는다(이동 tag·다른 이미지 금지).
-          [[ "$IMAGE" =~ ^prom/prometheus:v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 
       - name: 규칙 파일 정적 검사
         env:
@@ -109,5 +109,5 @@ jobs:
           test -f "$base/$rules" && test -f "$base/$tests"
           rules_dir="$(cd "$(dirname "$base/$rules")" && pwd)"
           tests_dir="$(cd "$(dirname "$base/$tests")" && pwd)"
-          docker run --rm --entrypoint promtool -v "$rules_dir:/etc/prometheus:ro" "$IMAGE" check rules "/etc/prometheus/$(basename "$rules")"
-          docker run --rm --entrypoint promtool -v "$rules_dir:/etc/prometheus:ro" -v "$tests_dir:/tests:ro" "$IMAGE" test rules "/tests/$(basename "$tests")"
+          docker run --rm --network none --entrypoint promtool -v "$rules_dir:/etc/prometheus:ro" "$IMAGE" check rules "/etc/prometheus/$(basename "$rules")"
+          docker run --rm --network none --entrypoint promtool -v "$rules_dir:/etc/prometheus:ro" -v "$tests_dir:/tests:ro" "$IMAGE" test rules "/tests/$(basename "$tests")"
