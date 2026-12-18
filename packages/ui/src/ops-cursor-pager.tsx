@@ -87,7 +87,11 @@ function usePagesEndLock(mode: CursorPagerProps["mode"], hasPrev: boolean, nextC
       "aria-disabled": soft || undefined,
       className: soft ? "cursor-not-allowed opacity-50" : undefined,
       onFocus: () => setFocused(which),
-      onBlur: () => setFocused((current) => (current === which ? null : current)),
+      onBlur: () => {
+        // 창·탭을 떠나는 blur는 무시한다 — 돌아왔을 때 브라우저가 이 버튼으로 초점을 되돌릴 수 있게.
+        if (typeof document !== "undefined" && !document.hasFocus()) return;
+        setFocused((current) => (current === which ? null : current));
+      },
     };
   };
   return { firstProps: props("first", !hasPrev), nextProps: props("next", !nextCursor) };
