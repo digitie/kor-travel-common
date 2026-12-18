@@ -6,6 +6,7 @@
 
 import { CheckIcon, CopyIcon, KeyRoundIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { z } from "zod";
 
 import { AdminAlert, AdminButton, AlertActions, AlertDescription } from "./admin-feedback.js";
 import { AdminSectionCard } from "./admin-section-card.js";
@@ -124,21 +125,65 @@ export function SettingsSection({
   );
 }
 
-/** 저장된 비밀값의 상태. 값 자체는 절대 담지 않는다. */
+/** 저장한 값은 있는데 읽을 수 없는 이유. Python `kortravelcommon.settings.SecretStatus.error`와 같다. */
+export const SECRET_STATUS_ERRORS = ["SECRET_KEY_MISSING", "SECRET_DECRYPT_FAILED"] as const;
+export type SecretStatusError = (typeof SECRET_STATUS_ERRORS)[number];
+
+/** 저장된 비밀값의 상태. 값 자체는 절대 담지 않는다. `error`가 있으면 저장한 값을 읽을 수 없다(읽기 전용). */
 export interface SecretStatus {
   configured: boolean;
   hint?: string | null;
+  error?: SecretStatusError | null;
 }
 
+/** 설정 API 응답의 `SecretStatus` 검사. `error`가 없는 이전 응답도 그대로 통과한다. */
+export const secretStatusSchema = z.object({
+  configured: z.boolean(),
+  hint: z.string().nullish(),
+  error: z.enum(SECRET_STATUS_ERRORS).nullish(),
+});
+
+export type SecretStatusState = "configured" | "missing" | "error";
+
+/** `data-state` 값. 알 수 없는 `error` 문자열도 정상으로 보지 않고 `error`다. */
+export function secretStatusState(status: SecretStatus): SecretStatusState {
+  const error: unknown = status.error;
+  if (typeof error === "string" && error !== "") return "error";
+  return status.configured ? "configured" : "missing";
+}
+
+/** 읽을 수 없는 비밀값의 안내 문구. 서버 원문은 쓰지 않는다. */
+export function secretStatusErrorMessage(error: SecretStatusError | string | null | undefined): string {
+  if (error === "SECRET_KEY_MISSING") {
+    return "암호화 key가 설정되지 않아 저장된 값을 읽을 수 없습니다. key를 설정하기 전에는 변경할 수 없습니다.";
+  }
+  if (error === "SECRET_DECRYPT_FAILED") {
+    return "저장된 값을 현재 암호화 key로 복호화할 수 없습니다. key 목록을 확인하기 전에는 변경할 수 없습니다.";
+  }
+  return "저장된 값을 읽을 수 없습니다. 운영자에게 문의하세요.";
+}
+
+const BADGE_TEXT: Record<SecretStatusState, string> = { configured: "설정됨", missing: "미설정", error: "읽을 수 없음" };
+const BADGE_TONE: Record<SecretStatusState, string> = { configured: "success", missing: "neutral", error: "error" };
+
 export function SecretStatusBadge({ status, className }: { status: SecretStatus; className?: string }) {
-  // 어댑터가 원문을 잘못 넘겨도 끝 4자만 보인다.
+  const state = secretStatusState(status);
+  // 어댑터가 원문을 잘못 넘겨도 끝 4자만 보인다. 미설정이면 힌트를 보이지 않는다.
   const hint = status.configured ? status.hint?.trim().slice(-4) : undefined;
   return (
-    <Badge data-slot="secret-status-badge" data-state={status.configured ? "configured" : "missing"}
-      tone={status.configured ? "success" : "neutral"} className={className}>
-      {status.configured ? "설정됨" : "미설정"}
+    <Badge data-slot="secret-status-badge" data-state={state} tone={BADGE_TONE[state]} className={className}>
+      {BADGE_TEXT[state]}
       {hint ? <span className="font-mono">····{hint}</span> : null}
     </Badge>
+  );
+}
+
+function SecretErrorText({ status, id }: { status: SecretStatus; id?: string }) {
+  if (secretStatusState(status) !== "error") return null;
+  return (
+    <p id={id} data-slot="secret-field-error" className="text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">
+      {secretStatusErrorMessage(status.error)}
+    </p>
   );
 }
 
@@ -154,25 +199,31 @@ export interface SecretFieldProps {
   placeholder?: string;
 }
 
-/** 쓰기 전용 비밀값 입력. 비워 두면 현재 값을 유지하며 저장된 값을 표시하지 않는다. */
+/** 쓰기 전용 비밀값 입력. 비워 두면 현재 값을 유지하며 저장된 값을 표시하지 않는다.
+ * 저장한 값을 읽을 수 없으면(`status.error`) 입력을 막고 이유를 보인다. */
 export function SecretField({
   label, description, status, value, onChange, id, name, disabled = false, placeholder,
 }: SecretFieldProps) {
   const generated = useId();
   const inputId = id ?? generated + "-input";
-  const describedBy = [description ? generated + "-description" : null, generated + "-status"].filter(Boolean).join(" ");
+  const state = secretStatusState(status);
+  const unreadable = state === "error";
+  const describedBy = [
+    description ? generated + "-description" : null, generated + "-status", unreadable ? generated + "-error" : null,
+  ].filter(Boolean).join(" ");
   return (
-    <div data-slot="secret-field" data-state={status.configured ? "configured" : "missing"}
+    <div data-slot="secret-field" data-state={state}
       className="flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <label htmlFor={inputId} className="text-sm font-medium break-keep wrap-anywhere">{label}</label>
         <span id={generated + "-status"}><SecretStatusBadge status={status} /></span>
       </div>
-      <Input id={inputId} name={name} type="password" value={value} disabled={disabled}
-        autoComplete="new-password" spellCheck={false} autoCapitalize="off" autoCorrect="off"
+      <Input id={inputId} name={name} type="password" value={unreadable ? "" : value} disabled={disabled || unreadable}
+        readOnly={unreadable} autoComplete="new-password" spellCheck={false} autoCapitalize="off" autoCorrect="off"
         data-1p-ignore="true" data-lpignore="true" aria-describedby={describedBy}
-        placeholder={placeholder ?? (status.configured ? "변경할 때만 입력(비워 두면 유지)" : "값 입력")}
-        onChange={event => onChange(event.currentTarget.value)} />
+        placeholder={unreadable ? "변경할 수 없음" : placeholder ?? (status.configured ? "변경할 때만 입력(비워 두면 유지)" : "값 입력")}
+        onChange={event => { if (!unreadable) onChange(event.currentTarget.value); }} />
+      <SecretErrorText status={status} id={generated + "-error"} />
       {description ? (
         <p id={generated + "-description"} className="text-[length:var(--text-kt-xs)] text-muted-foreground break-keep wrap-anywhere">
           {description}
@@ -213,6 +264,8 @@ export function SecretSettingsForm({
   const pending = phase === "pending";
   const changed: Record<string, string> = {};
   for (const field of fields) {
+    // 읽을 수 없는 값은 읽기 전용이다(입력이 남아 있어도 보내지 않는다).
+    if (secretStatusState(field.status) === "error") continue;
     const value = values[field.key]?.trim();
     if (value) changed[field.key] = value;
   }
@@ -230,10 +283,13 @@ export function SecretSettingsForm({
           <p data-slot="settings-notice" data-tone="info" className="text-[length:var(--text-kt-xs)] text-muted-foreground">{readOnlyNotice}</p>
           <dl className="grid min-w-0 gap-2">
             {fields.map(field => (
-              <div key={field.key} data-slot="secret-field" data-state={field.status.configured ? "configured" : "missing"}
+              <div key={field.key} data-slot="secret-field" data-state={secretStatusState(field.status)}
                 className="flex min-w-0 flex-wrap items-center gap-2">
                 <dt className="text-sm font-medium break-keep wrap-anywhere">{field.label}</dt>
                 <dd className="m-0"><SecretStatusBadge status={field.status} /></dd>
+                {secretStatusState(field.status) === "error" ? (
+                  <dd className="m-0 basis-full"><SecretErrorText status={field.status} /></dd>
+                ) : null}
               </div>
             ))}
           </dl>

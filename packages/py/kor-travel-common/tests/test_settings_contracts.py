@@ -21,6 +21,13 @@ from kortravelcommon.admin_roles import (
     roles_header_name,
 )
 from kortravelcommon.ops.redaction import redact_value
+from kortravelcommon.secrets import (
+    SECRET_DECRYPT_FAILED,
+    SECRET_KEY_MISSING,
+    SecretDecryptError,
+    SecretKeyInvalid,
+    SecretKeyMissing,
+)
 from kortravelcommon.settings import (
     REDACTED,
     AuthEventRecord,
@@ -48,6 +55,49 @@ def test_secret_status_never_carries_the_value():
     assert "sk-live" not in repr(status)
     assert SecretStatus.from_value("").to_dict() == {"configured": False, "hint": None}
     assert SecretStatus(False, "leak").to_dict() == {"configured": False, "hint": None}
+
+
+def test_unreadable_secret_status_carries_only_the_error_and_stored_hint():
+    assert SECRET_DECRYPT_FAILED == "SECRET_DECRYPT_FAILED"
+    missing = SecretStatus.unreadable(SECRET_KEY_MISSING)
+    assert missing.to_dict() == {"configured": True, "hint": None, "error": "SECRET_KEY_MISSING"}
+    failed = SecretStatus.unreadable(SecretDecryptError(), hint="wxyz")
+    assert failed.to_dict() == {
+        "configured": True, "hint": "wxyz", "error": "SECRET_DECRYPT_FAILED"}
+    assert SecretStatus.unreadable(SecretKeyMissing("APP_CREDENTIAL_ENCRYPTION_KEY")).error == (
+        SECRET_KEY_MISSING)
+    # 힌트 자리에 원문이 잘못 들어오면 값을 싣지 않고 거절한다.
+    with pytest.raises(ValueError) as leaked:
+        SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint=" plain-value-0123456789 ")
+    assert "plain" not in str(leaked.value)
+    with pytest.raises(ValueError):
+        SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="abcde")
+    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint=" wxyz ").hint == "wxyz"
+    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="   ").hint is None
+    assert SecretStatus.unreadable(SECRET_DECRYPT_FAILED, hint="ef", length=2).hint == "ef"
+
+
+def test_secret_status_without_error_keeps_the_previous_shape():
+    assert "error" not in SecretStatus.from_value("value-0123456789").to_dict()
+    assert SecretStatus(True, "6789").error is None
+
+
+@pytest.mark.parametrize("bad", ["token-material-x", "", SecretKeyInvalid(), RuntimeError()])
+def test_unreadable_rejects_unknown_errors_without_echoing_them(bad):
+    with pytest.raises(ValueError) as exc:
+        SecretStatus.unreadable(bad)
+    assert "token-material" not in str(exc.value)
+    for length in (0, 9):
+        with pytest.raises(ValueError):
+            SecretStatus.unreadable(SECRET_KEY_MISSING, length=length)
+
+
+def test_secret_status_error_requires_a_stored_value():
+    with pytest.raises(ValueError):
+        SecretStatus(False, None, SECRET_KEY_MISSING)
+    with pytest.raises(ValueError) as exc:
+        SecretStatus(True, None, "raw-material")  # type: ignore[arg-type]
+    assert "raw-material" not in str(exc.value)
 
 
 def test_redact_secrets_uses_canonical_rules_and_normalized_extra_keys():

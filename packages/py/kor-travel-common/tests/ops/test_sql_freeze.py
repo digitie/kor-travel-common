@@ -3,6 +3,7 @@
 """운영 SQL 고정본은 DB 연결이나 생성 파일 import 없이 검사한다."""
 
 import ast
+import hashlib
 
 import pytest
 
@@ -61,3 +62,22 @@ def test_check_is_byte_exact_and_read_only(tmp_path, old):
     assert cli(target, render, []) == 0
     assert target.read_bytes() == render().encode()
     assert cli(target, render, ["--check"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("maintenance", "digest"),
+    [
+        ((), "a7300b1618b832368cf25d4d0a3fa9a54daf55002a4491371d293356535fd94a"),
+        (("kt_mt",), "c430a832119935e9a9950a589a3cc02d411812e9c17cf7a6e342663d9b2da593"),
+    ],
+)
+def test_patch_downgrade_restores_the_dev10_guard_bytes(maintenance, digest):
+    """`store_patch_downgrade_sql`의 감사 보호 함수는 1.6(`06d66c4^`) 정의와 바이트까지 같다."""
+    from kortravelcommon.ops.store import _guard_function_sql, store_patch_downgrade_sql
+
+    cfg = LedgerConfig(
+        namespace_key=1, schema="ops", runtime_roles=("kt_rt",), maintenance_roles=maintenance
+    )
+    guard = _guard_function_sql(cfg, operator_resolution=False)
+    assert hashlib.sha256(guard.encode()).hexdigest() == digest
+    assert guard in store_patch_downgrade_sql(cfg)

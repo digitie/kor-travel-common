@@ -15,6 +15,8 @@
 - `kortravelcommon.secret_scrub`(표준 라이브러리만, Manager 원천 PV-256): 환경·`.env`에 실제로 있는 비밀 값과 변형(SQL `''`·JSON escape·percent-encoding 대·소문자), 겹친 비밀의 합친 구간, URL userinfo 비밀번호(빈 사용자 이름 포함)를 가린다. 구조는 문자열 키·bytes·set도 본다. `.env` 읽기는 앱이 한다.
 - 도구: `redaction-check.yml` `changed-only`의 merge-base 비교 경로(정책 그대로면 바뀐 파일만, 정책이 바뀌면 전체, scope에 바뀐 파일이 없으면 통과)를 workflow 본문 그대로 실행하는 시험을 더했다. task 원장 템플릿 `templates/task-ledger/transport.toml`·`weather.toml`(굵게·backtick ID). 조각 도구 채택 시 필수 검사 이름 확인 절차를 [채택 절차](docs/runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)에 적었다.
 
+- `ops.store.store_patch_downgrade_sql(cfg)`: 1.7.0 `store_patch_sql` 단계(운영자 확정 열·제약·`ops_action_target_idx`·감사 보호 함수)를 되돌려 dev10~1.6 모양으로 돌린다 — 앱 migration downgrade용, 앱을 내린 뒤 실행한다. dev10 열(`resolved_by`·`resolved_request_id`)은 남긴다 — 이전 revision이 dev10~1.6 모양일 때만 정확한 역연산이고, dev8·dev9에서 한 번에 1.7.0으로 올린 앱은 dev10 열·정비 UPDATE 권한을 직접 걷어낸다. 운영자 확정 행(`resolved_by = 'operator'`)이 있으면 감사 기록을 잃으므로 `object_not_in_prerequisite_state`(55000)로 거절한다. 첫 문장이 `ops_action`을 잠그므로 한 트랜잭션에서 실행한다.
+
 ### ui
 
 - 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
@@ -39,6 +41,8 @@
 - `kortravelcommon.secrets`를 추가했다. 관리 화면에서 쓴 provider 비밀값을 Fernet으로 암호화해 저장한다([AC-16](docs/standards/admin-console.md#3-provider-비밀값-저장)). key 변수는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name`)이고 값은 쉼표로 구분한 key 목록이다 — 첫 key로 암호화하고 모든 key로 복호화한다(`MultiFernet`). `SecretCipher.from_env(prefix, required=…)`(프로세스 환경)·`SecretCipher.from_value(value, required=…)`(설정 모델 값)는 key가 없으면 `required=False`일 때 `None`, `True`일 때 `SecretKeyMissing`이고, 빈 항목·중복·형식이 틀린 key는 언제나 `SecretKeyInvalid`다. key 교체는 네 단계다(새 key를 뒤에 더해 배포 → 앞으로 옮겨 배포 → `rotate` → 옛 key 제거). `encrypt`·`decrypt`·`rotate`, 복호화 실패는 `SecretDecryptError`(공통 기반 `SecretCipherError`). 오류 메시지·`repr`에는 평문·암호문·key가 없다.
 - 설정 API 계약 상수 `SECRET_KEY_MISSING`(problem `code`)·`SECRET_KEY_MISSING_STATUS`(503)와 FastAPI용 `secret_key_missing_problem()`을 둔다. key가 없으면 쓰기만 503이고 읽기·상태는 응답한다.
 - `cryptography`는 새 선택 extra `secrets`로만 설치한다(core 의존 없음, import 시 읽지 않음). `admin_roles.env_prefix`(접두 검사)를 공개했다. Weather 원천(PV-255).
+- 저장한 값을 읽을 수 없는 상태(transport #422 채택에서 나온 빈틈): `settings.SecretStatus`에 선택 필드 `error`(`"SECRET_KEY_MISSING"`·`"SECRET_DECRYPT_FAILED"`), 상수 `secrets.SECRET_DECRYPT_FAILED`, 상태를 만드는 `SecretStatus.unreadable(error, *, hint=None)`(문자열 또는 `SecretKeyMissing`·`SecretDecryptError`; 값·암호문은 싣지 않고 따로 저장한 짧은 힌트만 — `length`(기본 4)보다 긴 힌트는 원문으로 보고 `ValueError`)을 더했다. `error`가 없으면 `to_dict()`는 예전과 같은 `{configured, hint}`다. 상태 응답은 500도 env 대체도 아닌 이 상태다([AC-16](docs/standards/admin-console.md#3-provider-비밀값-저장)).
+- UI `@kor-travel/ui/settings`: `SecretStatus.error`·`SecretStatusError`·`SECRET_STATUS_ERRORS`, 응답 검사 `secretStatusSchema`(zod, `error` 없는 이전 응답 통과), `secretStatusState`·`secretStatusErrorMessage`. `SecretStatusBadge`는 `읽을 수 없음`(`data-state=error`), `SecretField`·`SecretSettingsForm`은 그 필드를 읽기 전용으로 두고 이유(key 미설정·지금 key로 복호화 불가)를 보이며 저장에 넣지 않는다.
 
 ### Python · UI — 전화번호 가림이 UUID를 깨던 문제
 

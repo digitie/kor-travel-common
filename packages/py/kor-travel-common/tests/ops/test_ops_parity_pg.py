@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""parity §3.1 통합 시험(PostgreSQL 18): 대상별 감사 이력·운영자 확정·patch 멱등."""
+"""parity §3.1 통합 시험(PostgreSQL 18): 대상별 감사 이력·운영자 확정·patch 멱등·되돌리기."""
 
 from __future__ import annotations
 
@@ -13,7 +13,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from kortravelcommon.ops.action_store import OPERATOR_NOT_APPLIED, ActionStore
-from kortravelcommon.ops.store import store_patch_sql
+from kortravelcommon.ops.store import (
+    _guard_function_sql,
+    store_patch_downgrade_sql,
+    store_patch_sql,
+)
 
 pytestmark = [pytest.mark.pg, pytest.mark.anyio]
 
@@ -251,3 +255,105 @@ async def test_resolve_keys_by_actor_kind_and_skips_dry_run(led) -> None:
     )
     # dry-run은 세지 않는다
     assert await store.find_unresolved("schedule", "sync_hourly", actions=acts) is None
+
+
+async def _store_shape(led) -> dict:
+    """`ops_action`의 열·제약·색인·감사 보호 함수 정의(열 순서는 보지 않는다)."""
+    columns = await _rows(
+        led,
+        "SELECT attname FROM pg_attribute WHERE attrelid = '{s}.ops_action'::regclass "
+        "AND attnum > 0 AND NOT attisdropped ORDER BY attname",
+    )
+    constraints = await _rows(
+        led,
+        "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conrelid = '{s}.ops_action'::regclass ORDER BY conname",
+    )
+    indexes = await _rows(
+        led, "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = '{s}' "
+        "AND tablename = 'ops_action' ORDER BY indexname",
+    )
+    grants = await _rows(
+        led,
+        "SELECT column_name, grantee, privilege_type FROM information_schema.column_privileges "
+        "WHERE table_schema = '{s}' AND table_name = 'ops_action' AND grantee LIKE 'kt%' "
+        "ORDER BY 1, 2, 3",
+    )
+    function = await _rows(
+        led, "SELECT prosrc FROM pg_proc WHERE oid = '{s}.ops_action_guard'::regproc"
+    )
+    return {
+        "columns": [r[0] for r in columns],
+        "constraints": [tuple(r) for r in constraints],
+        "indexes": [tuple(r) for r in indexes],
+        "function": function[0][0],
+        "grants": [tuple(r) for r in grants],
+    }
+
+
+async def test_patch_downgrade_reverses_parity_and_patch_reapplies(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    await _done(store, "a", IDS[0], body(), "unknown")
+    await _done(store, "a", IDS[1], body(), "unknown")
+    current = await _store_shape(led)
+    down = store_patch_downgrade_sql(led.cfg)
+    await _exec_all(led.admin, down + down, role=led.owner)  # 여러 번 실행해도 같다
+    old = await _store_shape(led)
+    assert "resolution_actor" not in old["columns"] and "resolution_reason" not in old["columns"]
+    assert {"resolved_by", "resolved_request_id"} <= set(old["columns"])  # dev10 열은 남는다
+    assert "ops_action_target_idx" not in [name for name, _ in old["indexes"]]
+    constraints = dict(old["constraints"])
+    assert "ops_action_operator_resolution" not in constraints
+    assert constraints["ops_action_resolved_by_check"] == (
+        "CHECK ((resolved_by = 'requery'::text))")
+    guard = _guard_function_sql(led.cfg, operator_resolution=False)
+    assert old["function"] == guard.split("$fn$")[1]  # 1.6 정의(바이트 고정은 test_sql_freeze)
+    assert {name for name, _ in old["indexes"]} == {
+        name for name, _ in current["indexes"]} - {"ops_action_target_idx"}
+    assert set(old["constraints"]) == set(current["constraints"]) - {
+        c for c in current["constraints"]
+        if c[0] in ("ops_action_operator_resolution", "ops_action_resolved_by_check")
+    } | {("ops_action_resolved_by_check", constraints["ops_action_resolved_by_check"])}
+    assert old["grants"] == [g for g in current["grants"] if not g[0].startswith("resolution_")]
+    # dev10 모양에서 runtime 역할의 재조회 확정은 되고, 운영자 확정 값은 제약이 막는다.
+    async with led.app.begin() as conn:
+        await conn.execute(text(
+            f"UPDATE {led.schema}.ops_action SET result = 'accepted', http_status = 200, "
+            f"resolved_by = 'requery', resolved_request_id = 'req-q' WHERE action_id = '{IDS[0]}'"
+        ))
+    with pytest.raises(DBAPIError) as rejected:
+        async with led.app.begin() as conn:
+            await conn.execute(text(
+                f"INSERT INTO {led.schema}.ops_action (actor, action_id, action, target_kind, "
+                "target_id, tier, request_fingerprint, state, result, resolved_by) VALUES "
+                f"('a', '{IDS[2]}', 'schedule.set_cron', 'schedule', 'sync_hourly', 2, 'fp', "
+                "'done', 'accepted', 'operator')"
+            ))
+    assert rejected.value.orig.sqlstate == "23514"
+    # 다시 패치하면 열 순서만 빼고 원래 모양이다.
+    await _exec_all(led.admin, store_patch_sql(led.cfg), role=led.owner)
+    assert await _store_shape(led) == current
+    state, rec = await store.resolve_by_operator(
+        "a", IDS[1], resolver="op", resolution="applied", reason="확인했다",
+        targets={"schedule.set_cron": "schedule"},
+    )
+    assert state == "resolved" and rec is not None and rec.resolution_actor == "op"
+    kept = await store.get("a", IDS[0])
+    assert kept is not None and kept.resolved_by == "requery"
+
+
+async def test_patch_downgrade_refuses_to_drop_operator_resolutions(led) -> None:
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY)
+    await _done(store, "a", IDS[0], body(), "unknown")
+    state, _ = await store.resolve_by_operator(
+        "a", IDS[0], resolver="op", resolution="applied", reason="확인했다",
+        targets={"schedule.set_cron": "schedule"},
+    )
+    assert state == "resolved"
+    before = await _store_shape(led)
+    with pytest.raises(DBAPIError) as refused:
+        await _exec_all(led.admin, store_patch_downgrade_sql(led.cfg), role=led.owner)
+    assert refused.value.orig.sqlstate == "55000"
+    assert await _store_shape(led) == before
+    rec = await store.get("a", IDS[0])
+    assert rec is not None and rec.resolved_by == "operator" and rec.resolution_actor == "op"

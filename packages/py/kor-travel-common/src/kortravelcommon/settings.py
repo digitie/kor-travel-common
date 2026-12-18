@@ -11,9 +11,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from .ops.redaction import Redactor, _normalize_key, load_rules
+from .secrets import (
+    SECRET_DECRYPT_FAILED,
+    SECRET_KEY_MISSING,
+    SecretDecryptError,
+    SecretKeyMissing,
+)
 
 #: 비밀 키 값의 대체 문자열(운영 콘솔 가림 규칙과 같다).
 REDACTED: str = load_rules()["replacement"]
@@ -35,20 +41,84 @@ def secret_hint(value: str | None, *, length: int = 4) -> str | None:
     return text[-length:]
 
 
+#: 저장한 비밀값이 있지만 읽을 수 없는 이유(`SecretStatus.error`). 값은 `secrets`의 상수와 같다.
+SecretStatusError = Literal["SECRET_KEY_MISSING", "SECRET_DECRYPT_FAILED"]
+_STATUS_ERRORS: frozenset[str] = frozenset({SECRET_KEY_MISSING, SECRET_DECRYPT_FAILED})
+
+
 @dataclass(frozen=True, slots=True)
 class SecretStatus:
-    """비밀값 설정 여부와 짧은 힌트. 값 자체는 담지 않는다."""
+    """비밀값 설정 여부와 짧은 힌트. 값 자체는 담지 않는다.
+
+    `error`는 "저장한 값은 있는데 지금 읽을 수 없다"는 상태다(`unreadable`로 만든다).
+    `SECRET_KEY_MISSING`은 암호화 key가 없음, `SECRET_DECRYPT_FAILED`는 지금 key 목록으로
+    복호화하지 못함이다. 이때 `configured`는 늘 참이다(값이 저장돼 있다).
+    """
 
     configured: bool
     hint: str | None = None
+    error: SecretStatusError | None = None
+
+    def __post_init__(self) -> None:
+        if self.error is not None:
+            if self.error not in _STATUS_ERRORS:
+                # 값이 잘못 들어왔을 수 있어 repr을 싣지 않는다.
+                raise ValueError(
+                    "error는 SECRET_KEY_MISSING·SECRET_DECRYPT_FAILED 중 하나여야 합니다"
+                )
+            if not self.configured:
+                raise ValueError("error가 있는 상태는 configured=True여야 합니다(저장한 값이 있다)")
 
     @classmethod
     def from_value(cls, value: str | None, *, length: int = 4) -> SecretStatus:
         configured = bool((value or "").strip())
         return cls(configured, secret_hint(value, length=length) if configured else None)
 
+    @classmethod
+    def unreadable(
+        cls,
+        error: SecretStatusError | SecretKeyMissing | SecretDecryptError,
+        *,
+        hint: str | None = None,
+        length: int = 4,
+    ) -> SecretStatus:
+        """저장한 값을 읽을 수 없을 때의 상태(설정 API는 500 대신 이 상태로 응답한다).
+
+        `error`는 상태 코드 문자열이나 `secrets`의 `SecretKeyMissing`·`SecretDecryptError`
+        예외다. `hint`는 저장할 때 **따로** 남긴 힌트(`SecretStatus.from_value(...).hint`)만
+        넘긴다 — 평문·암호문을 넘기지 않는다. 앞뒤 공백을 뗀 힌트가 `length`자보다 길면
+        원문을 잘못 넘긴 것으로 보고 `ValueError`다(메시지에 값을 싣지 않는다).
+        """
+        if not 1 <= length <= 8:
+            raise ValueError("length는 1~8이어야 합니다")
+        code: str
+        if isinstance(error, SecretKeyMissing):
+            code = SECRET_KEY_MISSING
+        elif isinstance(error, SecretDecryptError):
+            code = SECRET_DECRYPT_FAILED
+        elif isinstance(error, str) and error in _STATUS_ERRORS:
+            code = error
+        else:
+            # 값이 섞인 예외·문자열일 수 있어 repr을 싣지 않는다.
+            raise ValueError(
+                "error는 SECRET_KEY_MISSING·SECRET_DECRYPT_FAILED 또는 "
+                "SecretKeyMissing·SecretDecryptError여야 합니다"
+            )
+        kept = (hint or "").strip()
+        if len(kept) > length:
+            del hint, kept  # 지역 변수를 수집하는 오류 보고기에 값이 실리지 않게
+            raise ValueError("hint는 저장할 때 따로 남긴 짧은 힌트여야 합니다(원문 금지)")
+        return cls(True, kept or None, cast(SecretStatusError, code))
+
     def to_dict(self) -> dict[str, Any]:
-        return {"configured": self.configured, "hint": self.hint if self.configured else None}
+        """`error`가 없으면 열쇠를 넣지 않는다(이전 응답 모양 그대로)."""
+        out: dict[str, Any] = {
+            "configured": self.configured,
+            "hint": self.hint if self.configured else None,
+        }
+        if self.error is not None:
+            out["error"] = self.error
+        return out
 
 
 def redact_secrets(payload: Any, secret_keys: Iterable[str] = ()) -> Any:

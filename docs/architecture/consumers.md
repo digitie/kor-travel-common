@@ -89,7 +89,7 @@ migration을 먼저 넣고, 같은 문서 §4의 이관 순서를 따른다. 옛
 | 소비자 | 할 일 |
 |---|---|
 | Weather | `repository.py`의 `_credential_fernet`·`read_secret_override` 복호화와 `settings.require_credential_encryption_key`를 `SecretCipher.from_value(settings.credential_encryption_key.get_secret_value() if settings.credential_encryption_key else None, required=False, env_name=credential_key_env_name("KOR_TRAVEL_WEATHER_"))`로 바꾼다 — Weather 설정은 `.env`를 대소문자 무시로 읽으므로 `from_env`(프로세스 환경만, 대소문자 구분)로 바꾸면 `.env`에만 key를 둔 개발 환경이 key 없음이 된다. 변수 이름 `KOR_TRAVEL_WEATHER_CREDENTIAL_ENCRYPTION_KEY`와 저장된 Fernet token은 그대로 읽힌다(단일 key = 목록 한 항목). key 없음 쓰기는 503 `SECRET_KEY_MISSING`으로 맞춘다(지금은 `RuntimeError`). |
-| Transport | 관리 화면 provider key 쓰기를 `SecretCipher`로 암호화해 저장한다. 변수는 `<접두>CREDENTIAL_ENCRYPTION_KEY`. |
+| Transport | 관리 화면 provider key 쓰기를 `SecretCipher`로 암호화해 저장한다. 변수는 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 저장한 값을 읽을 수 없을 때 #422가 임시로 둔 앱 고유 `error` 필드는 1.8.0 / ui 1.6.0의 `SecretStatus.error`(`SecretStatus.unreadable`, `SECRET_KEY_MISSING`·`SECRET_DECRYPT_FAILED`)와 UI `SecretStatus.error`로 바꾸고 지운다. |
 | Concierge | 같음. 평문 저장 경로가 있으면 `rotate` 없이 한 번 암호화해 옮기는 이관이 필요하다. |
 
 ### 반영 현황 — 2026-12-17(Unreleased — 가림 규칙 보강)
