@@ -6,6 +6,14 @@
 - 운영 콘솔 가림(Python `ops.redaction`·UI `redactText`, 공용 `redaction.json`)은 이 입력들을 이미 `scheme://redacted@host`로 가리므로 규칙·생성 파일은 바꾸지 않았다. 같은 입력과 비밀번호 없는 URL·전자우편 꼴·재가림을 공용 벡터(`tests/ops/redaction_vectors.json`)에 더해 Python·TS가 같은 결과임을 고정했다.
 - Manager는 이 버전의 `secret_scrub` 사본으로 갱신하면 `_LEGACY_URL_USERINFO` 보조 규칙을 지울 수 있다([채택](docs/architecture/consumers.md#15-url-비밀번호-가림-보강-채택python-182-후보)).
 
+### 결과 캐시 적재의 SQL을 적재를 맡은 요청에
+
+- Python `web.result_cache.ResultCache`: 합쳐진 적재는 빈 문맥 task에서 돌아 그 SQL 수·시간이 어느 요청 계수에도 잡히지 않았다 — 캐시 miss를 일으킨 요청의 느린 요청 표본이 `sql_count=0`이었다(Geo #705가 `result_cache_load` 표시로 우회). 이제 적재를 시작한 요청이 관측 중이면 적재가 자기 전용 계수로 세고, 끝나면(성공·예외 모두) 문장·SQL 시간·pool·앱 계수를 **한 요청에만** 더한다 — 적재를 시작한 요청, 그 요청이 먼저 떠났으면 끝을 본 첫 대기 요청. 합쳐진 나머지 요청은 SQL 없이 기다린 시간만 받는다. 모두 떠나 적재가 취소되면 마지막으로 떠난 요청이 그때까지 센 만큼을 받는다. 적재는 예전처럼 빈 문맥이다(읽기 마감·앱 `ContextVar`를 물려받지 않는다). 관측 중이 아닌 호출(요청 밖·미들웨어 없음)은 예전과 같이 아무것도 세지 않는다.
+- `RequestTiming`에 `cache_loads`·`cache_load_seconds`(넘겨받은 적재 수·벽시계)와 `cache_waits`·`cache_wait_seconds`(다른 요청 몫 적재를 기다린 수·시간) 필드와 `absorb(other)`를 더했다. `ServerTimingMiddleware`의 느린 요청 로그 줄은 이 값이 0이 아닐 때만 끝에 `cache_loads=`·`cache_load_ms=`·`cache_waits=`·`cache_wait_ms=`를 붙인다. `Server-Timing` 헤더는 그대로다.
+- 새 모듈 `web.timing_context`: 계수 문맥(`RequestTiming`·`current_timing`·`count`·`observe_engine`·`observe_native_statement`)을 Starlette 없이 import한다. `web.timing`은 같은 객체를 다시 내보내므로 기존 import는 그대로다. 다른 분리 적재(직접 만든 single-flight)용 공개 함수 `detached_context()`·`credit_load(load, seconds)`·`record_load_wait(seconds)`도 여기 있다. core 설치 시험이 `web.timing_context`·`web.result_cache` import 뒤 `starlette`·`fastapi`·`sqlalchemy`가 올라오지 않음을 확인한다.
+- **보이는 차이**: 캐시 miss를 일으킨 요청의 표본 `sql_count`·`sql_ms`·`pool_*`·앱 계수가 0에서 적재 값으로 바뀐다(합쳐진 요청은 0 그대로). 이 값으로 SQL 총량을 내는 대시보드는 이제 적재 SQL이 한 번 더해진다(예전엔 빠졌다). Geo는 `result_cache_load` 우회를 지울 수 있다([채택](docs/architecture/consumers.md#16-결과-캐시-적재-sql-귀속-채택python-182-후보)).
+- Breaking 없음(공개 export 제거·이름 변경·필수 인자 추가 없음).
+
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
 #256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.

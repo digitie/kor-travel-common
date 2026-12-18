@@ -1,3 +1,7 @@
+## 2026-12-18 — 결과 캐시 적재 SQL을 적재를 맡은 요청에 귀속(Python 1.8.2 후보)
+
+Geo #705(common 1.8.1 채택)에서 `ResultCache`의 합쳐진 적재가 빈 문맥 task에서 돌아 그 SQL이 어느 요청 계수에도 잡히지 않는 것이 드러났다 — miss를 일으킨 요청의 느린 요청 표본이 `sql_count=0`이었고 Geo는 `result_cache_load: 1` 표시로 우회했다. 빈 문맥(읽기 마감·앱 문맥을 물려받지 않음)은 유지하고, 시작한 요청이 관측 중일 때만 적재 전용 `RequestTiming`을 걸어 끝에 한 요청에만 넘기게 했다. 귀속 규칙은 owner → (owner가 떠났으면) 끝을 본 첫 대기 요청 → (모두 떠나 취소되면) 마지막으로 떠난 요청이고, 나머지는 `cache_waits`·`cache_wait_seconds`만 받는다. 같은 SQL을 여러 표본에 세면 합계가 부풀어서 대기 요청에는 SQL을 나누지 않았다. Geo가 Starlette 때문에 `web.timing`을 지연 import한 이유를 없애려 계수 문맥을 `web.timing_context`로 떼고 `web.timing`이 같은 객체를 다시 내보내게 했다. `Server-Timing` 헤더는 공개 client 노출·Transport 파서를 고려해 바꾸지 않았고 로그 줄은 값이 있을 때만 끝에 붙인다. 시험은 WSL uv 0.11.21·Python 3.13 venv(`--extra dev ops web prometheus pg`)에서 `wsl flock /tmp/kt-heavy.lock`으로 돌렸다.
+
 ## 2026-12-18 — 닫힌 어휘 실패 원인 라벨과 수집 정지 판정(Python 1.8.1 후보)
 
 Weather가 `sync_failure.py`·`sync_freshness.py`를 남긴 이유는 common `ops.signature`가 해시 서명(dedup 키)이라 Prometheus label(사람이 읽는 cause)로 쓸 수 없어서였다. 해시 서명은 그대로 두고 그 옆에 닫힌 어휘의 원인 라벨(`failure_cause`, 기본 17 + 상태 3 + 앱 확장 16 = 최대 36)과 정지·신선도 판정(`sync_freshness`)을 더했다. 판정 신호는 `provider_errors`·`pg_errors` 정본을 그대로 쓴다. `failure_kind` 표는 로컬 `python-*-api` 저장소에서 쓰는 값을 조사해 정했다. 여섯 앱(Map·Transport·Geo·Concierge·PinVi·Manager) origin/main을 조사해 확장 지점(SQLSTATE 선언·규칙 함수·연속 실패·다음 예정 시각·임계 여유)을 정했고, 메시지 문구로 판정하는 코드는 일부러 대상 밖에 두었다. Weather 원래 코드를 oracle로 둔 무작위 비교 시험이 정지 판정·건너뜀·임계·운영 콘솔 상태의 1:1 동작을 고정한다. cause 라벨 값만 바뀌므로 Weather는 같은 배포에서 schema drift 경보 정규식을 바꾼다. [설계·앱별 대응](architecture/failure-cause-labels.md)
