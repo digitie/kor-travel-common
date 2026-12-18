@@ -496,7 +496,7 @@ v1 artifact를 v2로 바꾸는 변환은 두지 않는다(덤프 bytes를 다시
 | 3 | 전환 순서 | **결정**: 읽는 쪽 먼저, 쓰기 기본값은 나중(§12.6) |
 | 4 | role별 writer 목록 | 미결: 역할마다 누가 백업을 쓰는지(Manager 실행자·앱 실행자·gc 실행자) 목록이 있어야 "읽는 쪽·gc 실행자가 모두 1.9.x"를 확인할 수 있다. Manager 채택 PR이 작성한다 |
 | 5 | 옛 리허설 코드 삭제 시점 | 미결: 소비자의 자체 복원 리허설 코드를 `drill_backup`으로 바꾸고 지울 시점. 엔진 drill이 채택 소비자에서 한 번 통과한 뒤로 하고, 각 채택 PR이 정한다 |
-| 6 | `toc.dat`만으로 `pg_restore --list` 가능한가 | 미결(문서 근거만): `pg_restore --list`는 `toc.dat`의 목차만 읽고 데이터 파일(`NNNN.dat.*`)은 복원 때 연다는 것이 PostgreSQL 소스 구조(`pg_backup_directory.c`)와 문서 설명에서 읽히지만, PG18에서 실행해 확인하지 않았다. 확인되면 off-box 사본의 목차만 받아 TOC 검증하는 길이 열린다. 확인은 CI 시험(`test_db_restore_swap_pg.py`: directory 덤프에서 `toc.dat`만 복사한 디렉터리를 `list_toc`로 나열해 `toc_sha256`과 비교)으로 넘긴다 |
+| 6 | `toc.dat`만으로 `pg_restore --list` 가능한가 | **확인(CI, PG18 도구)**: `toc.dat`만 복사한 디렉터리를 `list_toc`로 나열하면 원본과 같은 `toc_sha256`이 나온다(`test_toc_listing_from_toc_dat_alone` 통과, xfail 아님). `pg_restore --list`는 목차만 읽고 데이터 파일은 복원 때 연다. off-box 사본의 `toc.dat`만 받아 TOC 검증하는 길이 열려 있다 — 채택은 후속(manifest `files[]`에 `toc.dat` sha256이 있어 `toc.dat` 무결성은 따로 확인된다) |
 | 7 | 버전 번호 | 미결(릴리스 PR 몫): Python 1.9.0 · UI 1.7.0(minor)로 낼지. 이 PR은 버전을 올리지 않는다 |
 
 ### 12.9 리뷰 기록
