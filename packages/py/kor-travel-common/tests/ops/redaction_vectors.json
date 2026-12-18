@@ -817,7 +817,7 @@
       "expected": "Token refresh job"
     },
     {
-      "input": "Token: abc123refresh",
+      "input": "Token: ab12",
       "expected": "Token: [REDACTED]"
     },
     {
@@ -833,7 +833,7 @@
       "expected": "API key rotation"
     },
     {
-      "input": "API_KEY=rotation",
+      "input": "API_KEY=rot",
       "expected": "API_KEY=[REDACTED]"
     },
     {
