@@ -324,7 +324,7 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 | 소비자 | 할 일 |
 |---|---|
-| Weather | `sync_failure.py`·`sync_freshness.py`를 지운다 — 함수별 대응과 절차는 [§7](failure-cause-labels.md#7-weather-이관정확한-대응). 같은 배포에서 경보 `KorTravelWeatherProviderSchemaDrift`의 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 바꾼다. `ktw_sync_failing`의 cause 값이 바뀌어 실패 중인 pair는 한 번 다시 울린다. |
+| Weather | `sync_failure.py`·`sync_freshness.py`를 지운다 — 함수별 대응과 절차는 [§7](failure-cause-labels.md#7-weather-이관정확한-대응). 권장 판정기(krex 클래스·`UpstreamBlocked`·`DustPageEmpty` 선언)와 옛 행 해석(`legacy_prefix`)은 [§7.1·7.2](failure-cause-labels.md#71-weather-판정기권장-선언). 같은 배포에서 경보 `KorTravelWeatherProviderSchemaDrift`의 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 바꾼다. `ktw_sync_failing`의 cause 값이 한 번 바뀌어 실패 중인 pair는 한 번 다시 울린다. |
 | Map·Transport·Geo·Concierge | 원인 이름을 metric label·저장 태그로 쓰는 곳(Geo `ktg_api_db_errors_total{error_type}`, Transport `database_failure_reason`, Concierge `ktc_geocode_provider_errors{kind}`·`classify_error`)은 `CauseLabeler`(+ `sqlstate_labels`·`type_labels`)로 옮길 수 있다(MAY). 데이터셋 신선도는 `freshness_state`로 옮길 수 있다 — Transport `failing_after_failures=1`, Geo 백업 `failing_after_failures=2`·`sla_seconds=2×간격`, Map은 `stale`을 자기 계약 `overdue`로 옮겨 적는다. 남는 것과 이유는 [§6](failure-cause-labels.md#6-앱별-대체-가능성2026-12-18-조사). |
 | Manager | 정지 임계 식을 `StallPolicy`·`ScheduledDataset.from_cron(gap="min")`으로 바꿀 수 있다(값 같음). tick 기반 판정 자체는 그대로다. |
 

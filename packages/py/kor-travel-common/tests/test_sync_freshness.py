@@ -24,6 +24,7 @@ from kortravelcommon.sync_freshness import (
     scheduled_datasets,
     skipping_reason,
     stalled_since,
+    validate_stall_window,
 )
 
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
@@ -233,7 +234,8 @@ def test_state_values_match_the_ops_contract() -> None:
         (100, {"enabled": False, "failed": True}, "disabled"),
         (None, {"enabled": False, "ever_attempted": False}, "disabled"),
         (100, {"next_due_at": NOW - timedelta(seconds=1)}, "due"),
-        (100, {"next_due_at": NOW}, "fresh"),
+        (100, {"next_due_at": NOW}, "due"),  # 경계는 "이상"
+        (100, {"next_due_at": NOW + timedelta(seconds=1)}, "fresh"),
     ],
 )
 def test_freshness_state_table(age: float | None, flags: dict[str, object], expected: str) -> None:
@@ -328,7 +330,8 @@ def test_map_style_policy_sla() -> None:
 # ── 속성(property) 시험 ─────────────────────────────────────────────────
 
 _STATES = set(typing.get_args(FreshnessStateValue))
-_RANK = {"fresh": 0, "due": 1, "stale": 2, "failing": 2}
+#: 같은 근거에서 나이가 늘 때 상태는 이 순서로만 움직인다(`unknown`은 건너뛰는 중의 SLA 전).
+_RANK = {"fresh": 0, "unknown": 0, "due": 1, "stale": 2, "failing": 2}
 
 
 def _random_inputs(rng: random.Random) -> dict[str, object]:
@@ -352,15 +355,20 @@ def test_property_state_in_vocabulary_and_monotone_in_age(seed: int) -> None:
         sla = rng.choice([None, 2 * HOUR, 3 * HOUR, 36 * HOUR])
         failing_after = rng.choice([None, 1, 2, 3])
         has_success = rng.random() < 0.85
-        previous_rank = -1
+        previous: str | None = None
         for age in sorted(rng.uniform(0, 48 * HOUR) for _ in range(12)):
             state = _state(age if has_success else None, interval_seconds=interval,
                            sla_seconds=sla, failing_after_failures=failing_after, **flags)
             assert state in _STATES
-            if state in _RANK:
-                # 같은 근거에서 나이가 늘면 상태가 좋아지지 않는다
-                assert _RANK[state] >= previous_rank
-                previous_rank = _RANK[state]
+            if previous is not None:
+                if previous in {"disabled", "never_run"} or state in {"disabled", "never_run"}:
+                    assert state == previous  # 나이와 무관한 상태
+                else:
+                    # 같은 근거에서 나이가 늘면 상태가 좋아지지 않고, 한 번 낡으면 그대로다
+                    assert _RANK[state] >= _RANK[previous]
+                    if previous in {"stale", "failing"}:
+                        assert state == previous
+            previous = state
 
 
 @pytest.mark.parametrize("seed", range(4))
@@ -376,10 +384,50 @@ def test_property_stall_age_never_negative_and_since_bounded(seed: int) -> None:
                    run_after_skip_at=moment())
         observed = NOW - timedelta(seconds=rng.randint(0, 3 * 24 * HOUR))
         since = stalled_since(row, window_start=WINDOW_START, observed_since=observed)
-        # 기준 시각은 창 안의 생존 신호이거나, 관측 시작보다 늦지 않다
-        assert since >= WINDOW_START or since <= observed
+        alive = [m for m in (row.last_alive_at, row.last_skipped_at) if m is not None]
+        if alive and max(alive) >= WINDOW_START:
+            assert since == max(alive)
+        elif row.first_run_at is not None:
+            assert since == min(row.first_run_at, observed)
+        else:
+            assert since == observed
         assert last_alive_age_seconds(
             row, now=NOW, window_start=WINDOW_START, observed_since=observed
         ) >= 0
         reason = skipping_reason(row, reasons=REASONS)
         assert reason is None or reason in REASONS | {SKIP_OTHER}
+
+
+# ── 리뷰 회귀 ───────────────────────────────────────────────────────────
+
+
+def test_validate_stall_window() -> None:
+    weekly = ScheduledDataset.from_cron("p", "weekly", "0 3 * * 1")
+    monthly = ScheduledDataset.from_cron("p", "monthly", "0 3 1 * *")
+    hourly = ScheduledDataset.from_cron("p", "hourly", "0 * * * *")
+    validate_stall_window([hourly])
+    with pytest.raises(ValueError, match="weekly"):
+        validate_stall_window([hourly, weekly])
+    validate_stall_window([weekly], window_seconds=30 * 24 * HOUR)
+    with pytest.raises(ValueError, match="monthly"):
+        validate_stall_window([weekly, monthly], window_seconds=30 * 24 * HOUR)
+    with pytest.raises(ValueError):
+        validate_stall_window([hourly], window_seconds=0)
+
+
+def test_strict_collection_arguments() -> None:
+    row = _row(last_skipped_at=NOW, skip_reason="a")
+    with pytest.raises(ValueError):
+        skipping_reason(row, reasons="abc")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        scheduled_datasets([ScheduledDataset("a", "d", 60)], "a")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        ScheduledDataset("p", "d", 60, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        ScheduledDataset("p", "d", 10**400)
+    with pytest.raises(ValueError):
+        StallPolicy(multiplier=1e300).threshold_seconds(1e10)
+    with pytest.raises(ValueError):
+        FreshnessInputs(last_success_at=datetime(2026, 1, 1))
+    with pytest.raises(ValueError):
+        FreshnessInputs(last_success_at=None, next_due_at=datetime(2026, 1, 1))

@@ -9,6 +9,7 @@ import errno
 import json
 import random
 import string
+import time
 from typing import Any
 
 import httpx
@@ -323,7 +324,7 @@ def test_extension_limits_and_conflicts() -> None:
     with pytest.raises(ValueError):
         DEFAULT_LABELER.extend(kind_labels={"": "parse"})
     first = DEFAULT_LABELER.extend(type_labels={("m", "E"): "parse"})
-    assert first.extend(type_labels={("m", "E"): "parse"}) == first  # 같은 선언은 멱등
+    assert first.extend(type_labels={("m", "E"): "parse"}).declarations() == first.declarations()
     with pytest.raises(ValueError):
         first.extend(type_labels={("m", "E"): "timeout"})
     kinds = DEFAULT_LABELER.extend(kind_labels={"k": "parse"})
@@ -385,9 +386,20 @@ class _Hostile(Exception):
 
     def __getattribute__(self, name: str) -> Any:
         if name in {"failure_kind", "status_code", "code", "result_code", "sqlstate", "orig",
-                    "retryable", "response", "http_status", "pgcode"}:
+                    "retryable", "response", "http_status", "pgcode", "status", "reason",
+                    "__cause__", "exceptions"}:
             raise RuntimeError("boom")
         return super().__getattribute__(name)
+
+
+class _EvilStr(str):
+    """비교·hash를 속이는 str 하위 클래스 — 어휘 검사를 통과하면 자유 문구가 샌다."""
+
+    def __eq__(self, other: object) -> bool:
+        return True
+
+    def __hash__(self) -> int:
+        return hash("timeout")
 
 
 _KINDS = [*DEFAULT_KIND_LABELS, "mystery", "", " ", None, 3, "parse\x00", "Ｐａｒｓｅ"]
@@ -404,6 +416,7 @@ def _random_exception(rng: random.Random, depth: int = 0) -> BaseException:
     roll = rng.random()
     if depth < 3 and roll < 0.1:
         members = [_random_exception(rng, depth + 1) for _ in range(rng.randint(1, 4))]
+        members *= rng.choice([1, 1, 8])  # 같은 하위 예외를 여러 번(비용 상한)
         if all(isinstance(member, Exception) for member in members):
             return ExceptionGroup("g", members)  # type: ignore[arg-type]
         return BaseExceptionGroup("g", members)
@@ -439,10 +452,20 @@ def _random_exception(rng: random.Random, depth: int = 0) -> BaseException:
 def _random_labeler(rng: random.Random) -> CauseLabeler:
     extras = [f"app_{i}" for i in range(rng.randint(0, MAX_EXTRA_LABELS))]
     vocabulary = sorted(BUILTIN_CAUSE_LABELS | set(extras))
+    outputs = [*vocabulary, "none", "NOT ok", _EvilStr("leak"), None, 7]
+    picked = rng.choice(outputs)
+
+    def rule(exc: BaseException) -> Any:
+        if isinstance(exc, _Hostile):
+            raise RuntimeError("rule bug")
+        return picked
+
     return DEFAULT_LABELER.extend(
         labels=extras,
         type_labels={("pykma", "E"): rng.choice(vocabulary)} if rng.random() < 0.5 else None,
         kind_labels={"mystery": rng.choice(vocabulary)} if rng.random() < 0.5 else None,
+        sqlstate_labels={"23": rng.choice(vocabulary)} if rng.random() < 0.3 else None,
+        rules=[rule] if rng.random() < 0.3 else (),
     )
 
 
@@ -454,8 +477,11 @@ def test_property_label_always_in_vocabulary(seed: int) -> None:
     for _ in range(400):
         exc = _random_exception(rng)
         for labeler in labelers:
+            started = time.perf_counter()
             label = labeler.label(exc)
-            assert label in labeler.vocabulary
+            assert time.perf_counter() - started < 0.5
+            assert type(label) is str
+            assert label in labeler.causes
             assert label not in STATE_LABELS  # 예외에서는 상태 라벨이 나오지 않는다
             assert LABEL_PATTERN.fullmatch(label) and len(label) <= 32
             # 메시지와 무관하다: 같은 예외는 같은 라벨(결정적)
@@ -487,3 +513,210 @@ def test_property_stored_prefix_is_bounded(seed: int) -> None:
         found = labeler.prefix_of(text)
         assert found is None or found in labeler.vocabulary
         assert labeler.failing_cause(text) in labeler.vocabulary
+
+
+# ── 리뷰 회귀: 비용 상한·순서·적대적 입력 ───────────────────────────────
+
+
+def _timed_label(exc: BaseException, labeler: CauseLabeler = DEFAULT_LABELER) -> str:
+    started = time.perf_counter()
+    label = labeler.label(exc)
+    assert time.perf_counter() - started < 1.0, "판정이 예산 안에서 끝나야 한다"
+    return label
+
+
+def test_group_fan_out_and_cycles_are_bounded() -> None:
+    leaf = ValueError()
+    group: BaseException = leaf
+    for _ in range(8):
+        group = ExceptionGroup("g", [group] * 32)  # type: ignore[list-item]
+    assert _timed_label(group) == "unknown"
+    member = ValueError()
+    cyclic = ExceptionGroup("g", [member] * 8)
+    member.__cause__ = cyclic
+    assert _timed_label(cyclic) == "unknown"
+    wide = ExceptionGroup("g", [httpx.ReadTimeout(str(i)) for i in range(1000)])
+    assert _timed_label(wide) == "timeout"
+    labeler = DEFAULT_LABELER.extend(type_labels={("builtins", "ValueError"): "parse"})
+    assert _timed_label(group, labeler) == "parse"
+
+
+def test_cancellation_wins_over_context_quota() -> None:
+    for cancel in (asyncio.CancelledError(), KeyboardInterrupt(), SystemExit(1)):
+        cancel.__context__ = LibError(failure_kind="quota")
+        assert failure_cause_label(cancel) == "canceled"
+
+
+def test_drift_and_quota_beat_parent_declarations() -> None:
+    parse = _in_module("krex", "KrexParseError")
+    drift = type("KrexSchemaDriftError", (parse,), {"__module__": "krex.exceptions"})
+    labeler = DEFAULT_LABELER.extend(type_labels={("krex", "KrexParseError"): "parse"})
+    assert labeler.label(drift("d", code="SCHEMA_DRIFT")) == "schema_drift"
+    assert labeler.label(parse("p")) == "parse"
+    module = LibError.__module__.split(".", 1)[0]
+    quota_parent = DEFAULT_LABELER.extend(type_labels={(module, "LibError"): "parse"})
+    assert quota_parent.label(LibError(failure_kind="timeout")) == "parse"
+    assert quota_parent.label(LibError(failure_kind="quota")) == "quota"
+
+
+def test_outer_signal_beats_inner_declaration() -> None:
+    inner = _in_module("pykrex", "KrexError")
+    labeler = DEFAULT_LABELER.extend(type_labels={("pykrex", "KrexError"): "parse"})
+    assert labeler.label(_chained(httpx.ReadTimeout("t"), inner())) == "timeout"
+    assert labeler.label(_chained(RuntimeError("w"), inner())) == "parse"
+    # 같은 예외에서는 선언이 그 예외의 HTTP 상태보다 먼저다(UpstreamBlocked 403 ≠ 인증 실패).
+    blocked = _in_module("kortravelweather", "UpstreamBlocked", RuntimeError)
+    weather = DEFAULT_LABELER.extend(
+        labels=["upstream_blocked"],
+        type_labels={("kortravelweather", "UpstreamBlocked"): "upstream_blocked"},
+    )
+    exc = blocked("blocked")
+    exc.failure_kind, exc.http_status = "upstream_blocked", 403  # type: ignore[attr-defined]
+    assert weather.label(exc) == "upstream_blocked"
+    assert DEFAULT_LABELER.label(exc) == "auth"
+    # 그룹 안에서도 같은 규칙이다.
+    assert labeler.label(ExceptionGroup("g", [_chained(RuntimeError("w"), inner())])) == "parse"
+
+
+def test_one_bad_link_does_not_spoil_the_answer() -> None:
+    class BadCode(Exception):
+        @property
+        def result_code(self) -> object:
+            raise RuntimeError("boom")
+
+    outer = TimeoutError()
+    outer.__context__ = BadCode()
+    assert failure_cause_label(outer) == "timeout"
+    weird = type("Weird", (Exception,), {})
+    weird.__module__ = None  # type: ignore[assignment]
+    chained = _chained(TimeoutError(), weird())
+    labeler = DEFAULT_LABELER.extend(type_labels={("m", "E"): "parse"})
+    assert labeler.label(chained) == "timeout"
+    assert labeler.label(_chained(RuntimeError("w"), _chained(weird(), httpx.ReadTimeout("t")))) \
+        == "timeout"
+
+
+def test_rules() -> None:
+    labeler = DEFAULT_LABELER.extend(
+        labels=["maintenance"],
+        rules=[lambda exc: "maintenance" if "점검" in str(exc) else None],
+    )
+    assert labeler.label(RuntimeError("시스템 점검 중")) == "maintenance"
+    assert labeler.label(RuntimeError("x")) == "unknown"
+    bad = DEFAULT_LABELER.extend(rules=[lambda exc: "not_registered"])
+    assert bad.label(RuntimeError("x")) == "unknown"
+    state = DEFAULT_LABELER.extend(rules=[lambda exc: "none"])
+    assert state.label(RuntimeError("x")) == "unknown"  # 상태 라벨은 원인이 아니다
+    evil = DEFAULT_LABELER.extend(rules=[lambda exc: _EvilStr("SECRET https://x?key=abc")])
+    label = evil.label(RuntimeError("x"))
+    assert type(label) is str and label == "unknown" and "SECRET" not in label
+
+    def raising(exc: BaseException) -> str:
+        raise ValueError("rule bug")
+
+    def cancelling(exc: BaseException) -> str:
+        raise asyncio.CancelledError
+
+    assert DEFAULT_LABELER.extend(rules=[raising, cancelling]).label(TimeoutError()) == "timeout"
+
+    def interrupting(exc: BaseException) -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):  # 진짜 중단 신호는 삼키지 않는다
+        DEFAULT_LABELER.extend(rules=[interrupting]).label(TimeoutError())
+    assert labeler.extend(rules=labeler.rules).rules == labeler.rules  # 같은 함수는 멱등
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(rules=raising)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(rules=[1])  # type: ignore[list-item]
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(rules=[(lambda e: None) for _ in range(17)])
+
+
+def test_str_subclasses_are_rejected_in_declarations() -> None:
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(labels=[_EvilStr("leak")])
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(type_labels={("builtins", "ValueError"): _EvilStr("LEAKED")})
+    with pytest.raises(ValueError):
+        with_cause_prefix(_EvilStr("LEAK"), "m")
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(type_labels={("httpx.x", "Foo"): "parse"})  # 점 있는 모듈
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(type_labels={("m", "Foo Bar"): "parse"})
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(labels="timeout_x")  # 문자열 하나
+
+
+def test_more_transport_shapes() -> None:
+    import socket
+    import urllib.error
+
+    assert failure_cause_label(socket.gaierror(-2, "Name or service not known")) == "network"
+    assert failure_cause_label(OSError(errno.EHOSTDOWN, "down")) == "network"
+    assert failure_cause_label(
+        urllib.error.URLError(socket.gaierror(-2, "x"))
+    ) == "network"
+    http_error = urllib.error.HTTPError("https://x", 503, "unavailable", {}, None)  # type: ignore[arg-type]
+    assert failure_cause_label(http_error) == "http_5xx"
+    assert failure_cause_label(SystemExit(0)) == "canceled"
+    # 표준 라이브러리 예외의 `code`는 원천 결과 코드가 아니다.
+    stdlib_code = type("Err", (Exception,), {"__module__": "builtins"})("x")
+    stdlib_code.code = "E1"  # type: ignore[attr-defined]
+    assert failure_cause_label(stdlib_code) == "unknown"
+
+
+def test_state_labels_are_not_storage_labels() -> None:
+    for state in ("none", "partial", "unclassified"):
+        with pytest.raises(ValueError):
+            with_cause_prefix(state, "m")
+        assert cause_prefix_of(f"[{state}] m") is None
+        assert failing_cause(f"[{state}] m") == "unclassified"
+
+
+def test_legacy_prefix() -> None:
+    def legacy(signature: str) -> str | None:
+        name, _, kind = signature.partition(":")
+        if name.endswith("SchemaDriftError"):
+            return "schema_drift"
+        return {"envelope": "parse"}.get(kind)
+
+    labeler = DEFAULT_LABELER.extend(legacy_prefix=legacy)
+    assert labeler.prefix_of("[ForestSchemaDriftError:schema_drift] x") == "schema_drift"
+    assert labeler.prefix_of("[ForestParseError:envelope] x") == "parse"
+    assert labeler.prefix_of("[ValueError] x") is None
+    assert labeler.failing_cause("[ValueError] x") == "unclassified"
+    assert labeler.prefix_of("[timeout] x") == "timeout"  # 새 형식이 먼저
+    leaky = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: sig)
+    assert leaky.prefix_of("[SomeSecret] x") is None  # 원인 라벨이 아닌 값은 버린다
+    assert leaky.prefix_of("[timeout_x] x") is None
+    boom = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: 1 / 0)  # type: ignore[arg-type,return-value]
+    assert boom.prefix_of("[Old] x") is None
+    assert DEFAULT_LABELER.prefix_of("[ForestSchemaDriftError:schema_drift] x") is None
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(legacy_prefix="nope")  # type: ignore[arg-type]
+
+
+def test_labeler_identity_hash_and_pickle() -> None:
+    import pickle
+
+    labeler = DEFAULT_LABELER.extend(labels=["app_x"], type_labels={("m", "E"): "app_x"},
+                                     sqlstate_labels={"57014": "timeout"})
+    assert {labeler: 1}[labeler] == 1
+    restored = pickle.loads(pickle.dumps(labeler))
+    assert restored.declarations() == labeler.declarations()
+    assert restored.label(_Driver("57014")) == "timeout"
+
+
+def test_sqlstate_labels() -> None:
+    labeler = DEFAULT_LABELER.extend(
+        labels=["lock_timeout", "serialization"],
+        sqlstate_labels={"55P03": "lock_timeout", "40": "serialization", "40P01": "db_transient"},
+    )
+    assert labeler.label(_Driver("55P03")) == "lock_timeout"
+    assert labeler.label(_Driver("40001")) == "serialization"  # class 2자
+    assert labeler.label(_Driver("40P01")) == "db_transient"  # 5자가 2자보다 먼저
+    assert labeler.label(_Driver("23505")) == "db_error"
+    for bad in ("5", "5700", "57p01", "570141"):
+        with pytest.raises(ValueError):
+            DEFAULT_LABELER.extend(sqlstate_labels={bad: "timeout"})

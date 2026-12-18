@@ -232,7 +232,7 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 |---|---|---|
 | `provider_errors` | core(httpx 선택) | `ProviderErrorPolicy.classify(exc)` → `TRANSIENT`·`QUOTA`·`SCHEMA_DRIFT`·`DETERMINISTIC`, `retry_after(exc)`, DB용 `pg_verdict(exc)` |
 | `failure_cause` | core(httpx 선택) | `CauseLabeler.label(exc)` → 닫힌 어휘 원인 라벨(`timeout`·`http_5xx`·`schema_drift`…, Prometheus label용), 저장 태그 `with_prefix`·`prefix_of`·`failing_cause`, 앱 확장(`extend`) — [설계](../../../docs/architecture/failure-cause-labels.md) |
-| `sync_freshness` | core | 수집 정지 임계(`StallPolicy`·`ScheduledDataset`)·`stalled_since`·`skipping_reason`, 운영 콘솔 상태 `freshness_state` |
+| `sync_freshness` | core | 수집 정지 임계(`StallPolicy`·`ScheduledDataset`·`validate_stall_window`)·`stalled_since`·`skipping_reason`, 운영 콘솔 상태 `freshness_state` |
 | `retrying` | core | `call_with_retries`·`acall_with_retries` — 예외·결과 재시도, `Retry-After` 상한, 취소 |
 | `circuit` | core | `TransportCircuit` — 연속 실패로 열림, half-open 시험 하나, 세대가 다른 늦은 결과 무시 |
 | `dagster_retry.fail_fast_on_terminal` | `dagster` | 한도 소진·형식 변경을 재시도 없는 `Failure`로 |

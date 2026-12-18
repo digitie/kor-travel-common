@@ -51,6 +51,7 @@ __all__ = [
     "scheduled_datasets",
     "skipping_reason",
     "stalled_since",
+    "validate_stall_window",
 ]
 
 #: 공용 `kortravelcommon.ops.models.FreshnessState`와 같은 값(pydantic 없이 쓰려고 따로 적고,
@@ -63,6 +64,8 @@ FreshnessStateValue = Literal[
 FIRST_RUN_WINDOW_SECONDS: Final = 7 * 24 * 3600
 #: 등록되지 않은 건너뜀 이유를 metric label로 낼 때 쓰는 값.
 SKIP_OTHER: Final = "other"
+#: 간격 상한(1년). 그보다 성긴 수집은 정지 판정 대상이 아니다.
+_MAX_INTERVAL_SECONDS: Final = 366 * 24 * 3600
 
 
 def _aware(value: datetime, name: str) -> datetime:
@@ -115,9 +118,10 @@ class StallPolicy:
 
     def threshold_seconds(self, interval_seconds: float) -> int:
         interval = _positive_seconds(interval_seconds, "interval_seconds")
-        return math.ceil(
-            max(self.multiplier * interval + self.slack_seconds, self.min_seconds)
-        )
+        value = max(self.multiplier * interval + self.slack_seconds, self.min_seconds)
+        if not math.isfinite(value):
+            raise ValueError("임계가 유한한 초가 아닙니다(간격·배수가 너무 큽니다).")
+        return math.ceil(value)
 
 
 DEFAULT_STALL_POLICY: Final = StallPolicy()
@@ -143,7 +147,11 @@ class ScheduledDataset:
                 raise ValueError(f"{name}은 앞뒤 공백 없는 비어 있지 않은 문자열이어야 합니다.")
         if isinstance(self.interval_seconds, bool) or not isinstance(self.interval_seconds, int):
             raise ValueError("interval_seconds는 정수 초여야 합니다.")
-        _positive_seconds(self.interval_seconds, "interval_seconds")
+        if not 0 < self.interval_seconds <= _MAX_INTERVAL_SECONDS:
+            raise ValueError(f"interval_seconds는 1~{_MAX_INTERVAL_SECONDS}초여야 합니다.")
+        if not isinstance(self.policy, StallPolicy):
+            raise ValueError("policy는 StallPolicy여야 합니다.")
+        self.policy.threshold_seconds(self.interval_seconds)  # 유한한 임계인지 미리 본다
 
     @property
     def stall_threshold_seconds(self) -> int:
@@ -166,7 +174,8 @@ class ScheduledDataset:
         쓴다.
 
         `cron_period`는 시각대를 받지 않는다 — 일광 절약 시간이 있는 시각대의 전환일 간격은
-        반영하지 않는다(한국 시각대는 무관).
+        반영하지 않는다(한국 시각대는 무관). 주·월 단위 schedule은 임계가 기본 창(7일)을 넘을 수
+        있다 — `validate_stall_window`로 확인하고 창을 늘린다.
         """
         period = cron_period(cron)
         if period is None:
@@ -177,12 +186,39 @@ class ScheduledDataset:
         return cls(provider, dataset, max(1, math.ceil(seconds)), policy)
 
 
+def _string_set(values: Iterable[str], name: str) -> frozenset[str]:
+    if isinstance(values, (str, bytes)):
+        raise ValueError(f"{name}은 문자열의 모음이어야 합니다(문자열 하나가 아님).")
+    return frozenset(values)
+
+
 def scheduled_datasets(
     entries: Iterable[ScheduledDataset], enabled_providers: Iterable[str]
 ) -> tuple[ScheduledDataset, ...]:
     """켜진 provider의 수집만(순서 유지). 끈 provider는 run이 없어도 정지가 아니다."""
-    enabled = set(enabled_providers)
+    enabled = _string_set(enabled_providers, "enabled_providers")
     return tuple(entry for entry in entries if entry.provider in enabled)
+
+
+def validate_stall_window(
+    entries: Iterable[ScheduledDataset], *, window_seconds: float = FIRST_RUN_WINDOW_SECONDS
+) -> None:
+    """모든 임계가 창보다 짧은지 본다(아니면 ValueError). 앱 시작·시험에서 한 번 부른다.
+
+    살아 있던 때가 창(`window_start`)보다 오래되면 `stalled_since`는 "켠 시각"(창 안 첫 run·관측
+    시작)으로 넘어간다. 임계가 창 이상이면 정상 수집이 관측자 가동 시간만큼 늙어 보이거나(오경보),
+    재시작이 나이를 지워 멈춘 수집이 조용하다(놓침). 창은 가장 큰 임계보다 길어야 한다.
+    """
+    window = _positive_seconds(window_seconds, "window_seconds")
+    too_long = [
+        f"{entry.provider}/{entry.dataset}({entry.stall_threshold_seconds}초)"
+        for entry in entries
+        if entry.stall_threshold_seconds >= window
+    ]
+    if too_long:
+        raise ValueError(
+            f"정지 임계가 창({int(window)}초) 이상입니다: {', '.join(too_long)} — 창을 늘린다."
+        )
 
 
 class SyncFreshness(NamedTuple):
@@ -234,7 +270,7 @@ def skipping_reason(row: SyncFreshness | None, *, reasons: Iterable[str]) -> str
         return None
     if alive is not None and alive >= skipped:
         return None
-    allowed = frozenset(reasons)
+    allowed = _string_set(reasons, "reasons")
     return row.skip_reason if row.skip_reason in allowed else SKIP_OTHER
 
 
@@ -294,7 +330,8 @@ class FreshnessInputs:
     - `enabled`: 수집 정책이 꺼졌으면 False — 상태는 `disabled`이고 다른 근거는 보지 않는다.
     - `ever_attempted`: 시도(run·건너뜀)가 한 번이라도 있었나. False이고 성공·건너뜀도 없으면
       `never_run`. 모르면 None(그때는 `unknown`이 된다).
-    - `next_due_at`: 앱이 아는 다음 예정 시각. 지났으면 `due`(간격 대신 또는 간격과 함께).
+    - `next_due_at`: 앱이 아는 다음 예정 시각. 그 시각이 되면(`now >= next_due_at`) `due`(간격 대신
+      또는 간격과 함께).
     - `consecutive_failures`: 마지막 성공 뒤 이어진 실패 수(0 이상). `failing_after_failures`와
       함께 쓴다. `failed`인데 0이면 1로 본다.
     """
@@ -317,6 +354,8 @@ class FreshnessInputs:
                 raise ValueError(f"{name}은 bool이어야 합니다.")
         if self.ever_attempted is not None and not isinstance(self.ever_attempted, bool):
             raise ValueError("ever_attempted는 bool 또는 None이어야 합니다.")
+        _optional_aware(self.last_success_at, "last_success_at")
+        _optional_aware(self.next_due_at, "next_due_at")
 
 
 def freshness_state(
@@ -379,7 +418,7 @@ def freshness_state(
         return "stale"
     if (
         (interval is not None and age >= interval)
-        or (due_at is not None and due_at < current)
+        or (due_at is not None and current >= due_at)
         or inputs.partial
         or inputs.failed
     ):

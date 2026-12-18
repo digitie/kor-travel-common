@@ -28,8 +28,6 @@ from kortravelcommon.failure_cause import (
     CAUSE_NONE,
     DEFAULT_LABELER,
     failing_cause,
-    failure_cause_label,
-    with_cause_prefix,
 )
 from kortravelcommon.sync_freshness import (
     FreshnessInputs,
@@ -181,37 +179,7 @@ def test_ops_console_state_matches(seed: int) -> None:
         assert got == expected
 
 
-# ── 실패 상태 gauge ─────────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [("success", None), ("success", "[timeout] x"), ("partial", "x"), ("partial", None),
-     ("failed", None), ("failed", "legacy text"), ("failed", ""), ("running", "x")],
-)
-def test_state_labels_and_values_match(status: str, error: str | None) -> None:
-    old_cause, old_value = old_failing(status, error)
-    if status in _FAILING_STATUSES:
-        new = failing_cause(error, partial=status == "partial")
-        assert (new, 1) == (old_cause, old_value)
-    else:
-        assert (CAUSE_NONE, 0) == (old_cause, old_value)
-
-
-def test_new_prefix_replaces_the_old_signature() -> None:
-    exc = _lib("krforest.exceptions", "ForestParseError", failure_kind="envelope")
-    old = f"[{old_failure_signature(exc)}] totalCount=40"
-    new = with_cause_prefix(exc, "totalCount=40")
-    assert old == "[ForestParseError:envelope] totalCount=40"
-    assert new == "[parse] totalCount=40"
-    assert failing_cause(new) == "parse"
-    # 배포 전에 쓴 옛 행(창 48시간)은 다시 계산하지 않는다 — unclassified로 보인다.
-    assert failing_cause(old) == "unclassified"
-    # 메시지와 무관하다(옛 서명과 같은 성질)
-    assert with_cause_prefix(exc, "totalCount=41 page 2").startswith("[parse] ")
-
-
-# ── 대응표: Weather가 실제로 보는 예외 → 옛 서명 → 새 라벨 ─────────────
+# ── Weather 채택 판정기(설계 문서 §7의 권장 선언 그대로) ────────────────
 
 
 class _Lib(Exception):
@@ -221,57 +189,217 @@ class _Lib(Exception):
             setattr(self, key, value)
 
 
-def _lib(module: str, name: str, **attrs: object) -> BaseException:
-    return type(name, (_Lib,), {"__module__": module})("m", **attrs)
+def _cls(module: str, name: str, *bases: type) -> type:
+    return type(name, bases or (_Lib,), {"__module__": module})
 
 
-#: (예외, 옛 서명, 새 라벨). Weather 경보 규칙 갱신(`.*SchemaDriftError.*` → `schema_drift`)과
-#: 대시보드 라벨 변경의 근거다.
+# python-krex-api 계층(krex/exceptions.py, 같은 MRO). 속성은 실제 lib처럼 `code`·`http_status`.
+KrexError = _cls("krex.exceptions", "KrexError")
+KrexAuthError = _cls("krex.exceptions", "KrexAuthError", KrexError)
+KrexQuotaExceededError = _cls("krex.exceptions", "KrexQuotaExceededError", KrexError)
+KrexBadRequestError = _cls("krex.exceptions", "KrexBadRequestError", KrexError)
+KrexMissingParameterError = _cls("krex.exceptions", "KrexMissingParameterError",
+                                 KrexBadRequestError)
+KrexNotFoundError = _cls("krex.exceptions", "KrexNotFoundError", KrexError)
+KrexServerError = _cls("krex.exceptions", "KrexServerError", KrexError)
+KrexParseError = _cls("krex.exceptions", "KrexParseError", KrexError)
+KrexSchemaDriftError = _cls("krex.exceptions", "KrexSchemaDriftError", KrexParseError)
+KrexNetworkError = _cls("krex.exceptions", "KrexNetworkError", KrexError)
+KrexTimeoutError = _cls("krex.exceptions", "KrexTimeoutError", KrexNetworkError)
+KrexServiceUnavailableError = _cls("krex.exceptions", "KrexServiceUnavailableError",
+                                   KrexServerError, KrexTimeoutError)
+KrexConnectionError = _cls("krex.exceptions", "KrexConnectionError", KrexNetworkError)
+KrexConfigError = _cls("krex.exceptions", "KrexConfigError", KrexError)
+# python-krforest-api: 모든 예외가 `failure_kind`를 싣는다.
+ForestApiError = _cls("krforest.exceptions", "ForestApiError")
+ForestParseError = _cls("krforest.exceptions", "ForestParseError", ForestApiError)
+ForestSchemaDriftError = _cls("krforest.exceptions", "ForestSchemaDriftError", ForestParseError)
+ForestRateLimitError = _cls("krforest.exceptions", "ForestRateLimitError", ForestApiError)
+ForestServerError = _cls("krforest.exceptions", "ForestServerError", ForestApiError)
+# python-khoa-api
+KhoaError = _cls("khoa.exceptions", "KhoaError")
+KhoaNoDataError = _cls("khoa.exceptions", "KhoaNoDataError", KhoaError)
+KhoaAuthError = _cls("khoa.exceptions", "KhoaAuthError", KhoaError)
+# Weather 자체 예외(kortravelweather.providers.*)
+ProviderError = _cls("kortravelweather.providers.base", "ProviderError", RuntimeError)
+ProviderSchemaDriftError = _cls("kortravelweather.providers.base", "ProviderSchemaDriftError",
+                                ProviderError)
+UpstreamBlocked = _cls("kortravelweather.providers.krex", "UpstreamBlocked", RuntimeError)
+DustPageEmpty = type("DustPageEmpty", (RuntimeError,), {
+    "__module__": "kortravelweather.providers.krforest_dust", "failure_kind": "empty_page"})
+
+
+def _make(klass: type, **attrs: object) -> BaseException:
+    exc = klass("m")
+    for key, value in attrs.items():
+        setattr(exc, key, value)
+    return exc
+
+
+_LEGACY_KIND = {
+    "envelope": "parse", "parse": "parse", "empty_page": "upstream_empty",
+    "upstream_blocked": "upstream_blocked", "auth": "auth", "rate_limit": "quota",
+    "no_data": "upstream_empty", "server": "upstream_error", "request": "invalid_request",
+}
+_LEGACY_CLASS = {
+    "KrexQuotaExceededError": "quota", "KrexNotFoundError": "upstream_empty",
+    "KrexBadRequestError": "invalid_request", "KrexMissingParameterError": "invalid_request",
+    "KrexInvalidParameterError": "invalid_request", "KrexAuthError": "auth",
+    "KrexConfigError": "config", "KrexParseError": "parse", "KrexTimeoutError": "timeout",
+    "KrexNetworkError": "network", "KrexConnectionError": "network",
+    "KrexServerError": "upstream_error", "KrexServiceUnavailableError": "upstream_error",
+}
+
+
+def weather_legacy_cause(signature: str) -> str | None:
+    """옛 `[클래스:종류]` 서명 → 새 라벨(설계 문서 §7). 형식 변경은 경보 연속성의 핵심이다."""
+    name, _, kind = signature.partition(":")
+    if name.endswith("SchemaDriftError") or kind == "schema_drift":
+        return "schema_drift"
+    return _LEGACY_CLASS.get(name) or _LEGACY_KIND.get(kind)
+
+
+WEATHER_CAUSES = DEFAULT_LABELER.extend(
+    labels=["upstream_blocked"],
+    type_labels={
+        ("kortravelweather", "UpstreamBlocked"): "upstream_blocked",
+        ("krex", "KrexQuotaExceededError"): "quota",
+        ("krex", "KrexNotFoundError"): "upstream_empty",
+        ("krex", "KrexBadRequestError"): "invalid_request",
+        ("krex", "KrexAuthError"): "auth",
+        ("krex", "KrexConfigError"): "config",
+        ("krex", "KrexParseError"): "parse",
+        ("krex", "KrexServerError"): "upstream_error",
+        ("krex", "KrexTimeoutError"): "timeout",
+        ("krex", "KrexNetworkError"): "network",
+    },
+    kind_labels={"empty_page": "upstream_empty"},
+    legacy_prefix=weather_legacy_cause,
+)
+
+
+def new_failing(status: str, error: str | None) -> tuple[str, int]:
+    """권장 대체: `sync_failing_exposition`의 (cause, value) 선택."""
+    if status in _FAILING_STATUSES:
+        return WEATHER_CAUSES.failing_cause(error, partial=status == "partial"), 1
+    return CAUSE_NONE, 0
+
+
+# ── 실패 상태 gauge ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [("success", None), ("success", "[timeout] x"), ("partial", "x"), ("partial", None),
+     ("partial", "[ForestParseError:envelope] x"), ("failed", None), ("failed", "legacy text"),
+     ("failed", ""), ("running", "x"), ("canceled", "[timeout] x")],
+)
+def test_state_labels_and_values_match(status: str, error: str | None) -> None:
+    assert new_failing(status, error) == old_failing(status, error)
+
+
+def test_new_prefix_replaces_the_old_signature() -> None:
+    exc = _make(ForestParseError, failure_kind="envelope")
+    old = f"[{old_failure_signature(exc)}] totalCount=40"
+    new = WEATHER_CAUSES.with_prefix(exc, "totalCount=40")
+    assert old == "[ForestParseError:envelope] totalCount=40"
+    assert new == "[parse] totalCount=40"
+    assert new_failing("failed", new) == ("parse", 1)
+    # 배포 전에 쓴 옛 행은 legacy_prefix로 같은 라벨이 된다 — 배포 때 cause가 한 번만 바뀐다.
+    assert new_failing("failed", old) == ("parse", 1)
+    # 메시지와 무관하다(옛 서명과 같은 성질)
+    assert WEATHER_CAUSES.with_prefix(exc, "totalCount=41 page 2").startswith("[parse] ")
+    # 기본 판정기는 옛 형식을 모른다(legacy_prefix가 없으면 unclassified).
+    assert failing_cause(old) == "unclassified"
+
+
+# ── 대응표: Weather가 원인 태그를 붙이는 예외 → 옛 서명 → 새 라벨 ──────
+
+#: (예외, 옛 서명, 새 라벨). 원인 태그는 지역 원천(krforest·khoa·krex, `regional_sources`)만 붙인다.
+#: Weather 경보 규칙 갱신(`.*SchemaDriftError.*` → `schema_drift`)과 대시보드 라벨 변경의 근거다.
 MIGRATION_TABLE: list[tuple[BaseException, str, str]] = [
-    (_lib("krforest.exceptions", "ForestParseError", failure_kind="envelope"),
-     "ForestParseError:envelope", "parse"),
-    (_lib("krforest.exceptions", "ForestSchemaDriftError", failure_kind="schema_drift"),
+    (_make(ForestParseError, failure_kind="envelope"), "ForestParseError:envelope", "parse"),
+    (_make(ForestSchemaDriftError, failure_kind="schema_drift"),
      "ForestSchemaDriftError:schema_drift", "schema_drift"),
-    (_lib("krex.exceptions", "KrexSchemaDriftError", code="ENVELOPE_DRIFT"),
-     "KrexSchemaDriftError:ENVELOPE_DRIFT", "schema_drift"),
-    (_lib("krex.exceptions", "KrexTimeoutError"), "KrexTimeoutError", "unknown"),
-    (_lib("krex.exceptions", "KrexAuthError", code="AUTH"), "KrexAuthError:AUTH",
+    (_make(ForestRateLimitError, failure_kind="rate_limit"), "ForestRateLimitError:rate_limit",
+     "quota"),
+    (_make(ForestServerError, failure_kind="server"), "ForestServerError:server",
      "upstream_error"),
-    (_lib("kma.exceptions", "KmaServerError", failure_kind="server", retryable=True),
-     "KmaServerError:server", "upstream_error"),
-    (_lib("kma.exceptions", "KmaAuthError", failure_kind="auth"), "KmaAuthError:auth", "auth"),
-    (_lib("kma.exceptions", "KmaRequestError", failure_kind="request", status_code=404),
-     "KmaRequestError:request", "http_4xx"),
-    (_lib("kma.exceptions", "KmaParseError", failure_kind="parse"), "KmaParseError:parse",
-     "parse"),
-    (_lib("khoa.exceptions", "KhoaRateLimitError", failure_kind="rate_limit"),
-     "KhoaRateLimitError:rate_limit", "quota"),
-    (_lib("khoa.exceptions", "KhoaNoDataError", failure_kind="no_data"),
-     "KhoaNoDataError:no_data", "upstream_empty"),
-    (_lib("airkorea.exceptions", "AirKoreaNetworkError"), "AirKoreaNetworkError", "unknown"),
+    (_make(KhoaNoDataError, failure_kind="no_data"), "KhoaNoDataError:no_data", "upstream_empty"),
+    (_make(KhoaAuthError, failure_kind="auth"), "KhoaAuthError:auth", "auth"),
+    (_make(KrexSchemaDriftError, code="ENVELOPE_DRIFT"), "KrexSchemaDriftError:ENVELOPE_DRIFT",
+     "schema_drift"),
+    (_make(KrexSchemaDriftError, code="SCHEMA_DRIFT"), "KrexSchemaDriftError:SCHEMA_DRIFT",
+     "schema_drift"),
+    (_make(KrexQuotaExceededError, code="EXCEEDED_LIMIT"),
+     "KrexQuotaExceededError:EXCEEDED_LIMIT", "quota"),
+    (_make(KrexNotFoundError, code="NO_DATA"), "KrexNotFoundError:NO_DATA", "upstream_empty"),
+    (_make(KrexMissingParameterError, code="INVALID_REQUEST_PARAMETER"),
+     "KrexMissingParameterError:INVALID_REQUEST_PARAMETER", "invalid_request"),
+    (_make(KrexAuthError, code="SERVICE_KEY_IS_NOT_REGISTERED_ERROR", http_status=200),
+     "KrexAuthError:SERVICE_KEY_IS_NOT_REGISTERED_ERROR", "auth"),
+    (_make(KrexParseError), "KrexParseError", "parse"),
+    (_make(KrexServerError), "KrexServerError", "upstream_error"),
+    (_make(KrexServiceUnavailableError, http_status=503), "KrexServiceUnavailableError",
+     "upstream_error"),
+    (_make(KrexTimeoutError), "KrexTimeoutError", "timeout"),
+    (_make(KrexConnectionError), "KrexConnectionError", "network"),
+    (_make(KrexConfigError), "KrexConfigError", "config"),
+    (_make(UpstreamBlocked, failure_kind="upstream_blocked", http_status=403),
+     "UpstreamBlocked:upstream_blocked", "upstream_blocked"),
+    (_make(UpstreamBlocked, failure_kind="upstream_blocked", http_status=400),
+     "UpstreamBlocked:upstream_blocked", "upstream_blocked"),
+    (DustPageEmpty("m"), "DustPageEmpty:empty_page", "upstream_empty"),
+    (_make(ProviderSchemaDriftError, code="schema_drift"),
+     "ProviderSchemaDriftError:schema_drift", "schema_drift"),
     (TimeoutError("read"), "TimeoutError", "timeout"),
     (ConnectionResetError("reset"), "ConnectionResetError", "network"),
-    (ValueError("bad"), "ValueError", "unknown"),
 ]
 
 
 @pytest.mark.parametrize(("exc", "old", "new"), MIGRATION_TABLE)
 def test_migration_table(exc: BaseException, old: str, new: str) -> None:
     assert old_failure_signature(exc) == old
-    assert failure_cause_label(exc) == new
+    assert WEATHER_CAUSES.label(exc) == new
+    # 옛 행도 같은 라벨로 읽힌다(TimeoutError 같은 표준 예외 이름은 옛 행에서 unclassified).
+    legacy = WEATHER_CAUSES.prefix_of(f"[{old}] m")
+    assert legacy in {new, None}
 
 
-def test_weather_declarations_close_the_unknown_gaps() -> None:
-    """`failure_kind` 없이 클래스로만 원인을 말하는 lib(krex·airkorea)는 Weather가 형식을 선언."""
-    weather = DEFAULT_LABELER.extend(type_labels={
-        ("krex", "KrexTimeoutError"): "timeout",
-        ("krex", "KrexNetworkError"): "network",
-        ("krex", "KrexAuthError"): "auth",
-        ("airkorea", "AirKoreaNetworkError"): "network",
-    })
-    labels = {old: weather.label(exc) for exc, old, _ in MIGRATION_TABLE}
-    assert labels["KrexTimeoutError"] == "timeout"
-    assert labels["KrexAuthError:AUTH"] == "auth"
-    assert labels["AirKoreaNetworkError"] == "network"
-    # 형식 변경 판정은 선언보다 늦지만 선언이 없는 형식에는 그대로다
-    assert labels["KrexSchemaDriftError:ENVELOPE_DRIFT"] == "schema_drift"
+def test_no_meaningful_weather_cause_collapses_to_unknown() -> None:
+    """옛 서명이 서로 다른 원인을 말하던 실패가 `unknown`으로 뭉개지지 않는다."""
+    assert all(new != "unknown" for _, _, new in MIGRATION_TABLE)
+    assert all(WEATHER_CAUSES.label(exc) != "unknown" for exc, _, _ in MIGRATION_TABLE)
+
+
+def test_schema_drift_alert_is_continuous_across_the_deploy() -> None:
+    """옛 경보 `cause=~".*SchemaDriftError.*"`가 맞던 행은 새 경보 `cause="schema_drift"`도 맞는다."""
+    for exc, old, _ in MIGRATION_TABLE:
+        for status in ("failed", "partial"):
+            old_cause, _ = old_failing(status, f"[{old}] m")
+            new_cause, _ = new_failing(status, f"[{old}] m")
+            assert ("SchemaDriftError" in old_cause) == (new_cause == "schema_drift")
+            fresh, _ = new_failing(status, WEATHER_CAUSES.with_prefix(exc, "m"))
+            assert ("SchemaDriftError" in old_failure_signature(exc) and status == "failed") == (
+                fresh == "schema_drift"
+            )
+
+
+def test_parent_declarations_do_not_hide_schema_drift() -> None:
+    """`KrexParseError`를 parse로 선언해도 그 하위 `KrexSchemaDriftError`는 형식 변경이다."""
+    assert WEATHER_CAUSES.label(_make(KrexSchemaDriftError, code="X")) == "schema_drift"
+    wrapped = UpstreamBlocked("blocked")
+    wrapped.failure_kind = "upstream_blocked"  # type: ignore[attr-defined]
+    wrapped.__cause__ = _make(KrexServerError)
+    assert WEATHER_CAUSES.label(wrapped) == "upstream_blocked"
+
+
+def test_krex_errors_raised_from_none_keep_their_class_label() -> None:
+    """krex는 `raise … from None`으로 원인을 지운다 — 형식 선언이 그 빈칸을 메운다."""
+    try:
+        try:
+            raise ValueError("bad json")
+        except ValueError:
+            raise KrexParseError("parse") from None
+    except Exception as caught:  # noqa: BLE001
+        assert WEATHER_CAUSES.label(caught) == "parse"
