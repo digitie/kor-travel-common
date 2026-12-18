@@ -43,9 +43,10 @@ describe("로그·요청 타임라인", () => {
     expect(loadTimeline).toHaveBeenCalledWith(request_id, expect.any(AbortSignal));
   });
 
-  it("로그 상세와 복사본은 행의 요청 ID만 보존하고 메시지·상세의 같은 값은 가린다", async () => {
+  it("로그 상세와 복사본은 행의 요청 ID를 보존하고 메시지·상세의 개인정보·비밀은 가린다", async () => {
     const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
-    const entry = { ...row, request_id, message: request_id, detail: { request_id, pwd: "hidden" } };
+    const phone = `${request_id} 010-1234-5678`;
+    const entry = { ...row, request_id, message: phone, detail: { request_id: phone, pwd: "hidden" } };
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<OpsLogConsole loadLogs={async () => ({ data: { items: [entry] }, meta })}
@@ -53,7 +54,7 @@ describe("로그·요청 타임라인", () => {
     const panel = within(await screen.findByLabelText("선택 로그"));
     fireEvent.click(await panel.findByText("로그 상세"));
     const raw = panel.getByText(/^\{/).textContent!;
-    const masked = "00000a[REDACTED:pii]-8123-abcdefabcdef";
+    const masked = `${request_id} [REDACTED:pii]`;
     expect(JSON.parse(raw)).toMatchObject({ request_id, message: masked, detail: { request_id: masked, pwd: "[REDACTED]" } });
     fireEvent.click(panel.getByRole("button", { name: "로그 JSON 복사" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(raw));

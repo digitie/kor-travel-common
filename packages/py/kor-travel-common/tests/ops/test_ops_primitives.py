@@ -177,6 +177,29 @@ def test_cursor_roundtrip_tamper_and_rotation() -> None:
         old.decode(cur.split(".")[0] + ".서명", kind="logs", fingerprint=fp)
 
 
+def test_cursor_per_kind_max_lengths() -> None:
+    fp = query_fingerprint(["at:desc"], {})
+    codec = CursorCodec({"k1": "a" * 32}, "k1", max_lengths={"app.dagster": 4096})
+    assert codec.max_length("app.dagster") == 4096
+    assert codec.max_length("ops.logs") == 5120  # 내장 상한은 그대로
+    assert codec.max_length("runs") == 2048
+    long_key = "x" * 2500
+    cur = codec.encode(kind="app.dagster", fingerprint=fp, key=long_key)
+    assert 2048 < len(cur) <= 4096
+    assert codec.decode(cur, kind="app.dagster", fingerprint=fp) == long_key
+    # 상한을 정하지 않은 코덱은 같은 cursor를 거절한다(예전 동작).
+    plain = CursorCodec({"k1": "a" * 32}, "k1")
+    with pytest.raises(CursorTampered):
+        plain.decode(cur, kind="app.dagster", fingerprint=fp)
+    # 상한을 정하지 않은 종류의 encode는 예전처럼 길이를 보지 않는다.
+    assert len(plain.encode(kind="runs", fingerprint=fp, key=long_key)) > 2048
+    with pytest.raises(ValueError, match="cursor 크기 초과"):
+        codec.encode(kind="app.dagster", fingerprint=fp, key="x" * 4000)
+    for bad in ({"": 100}, {"k": 10}, {"k": 10**6}, {"k": True}, {"k": 100.0}):
+        with pytest.raises(ValueError):
+            CursorCodec({"k1": "a" * 32}, "k1", max_lengths=bad)  # type: ignore[arg-type]
+
+
 # 실패 서명 ----------------------------------------------------------------------
 def test_signature_fixed_vectors() -> None:
     components = signature.failure_components(
@@ -389,7 +412,7 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
     from kortravelcommon.ops.redaction import redact_observation
 
     rid = "00000a02-1234-4123-8123-abcdefabcdef"
-    assert redact_text(rid) != rid
+    assert redact_text(rid) == rid  # UUID 속 숫자 묶음은 전화번호가 아니다(영숫자 경계)
     for value in (rid, rid.replace("4123", "7123"), "00000002-1234-4123-8123-abcdefabcdef",
                   "01ARZ3NDEKTSV4RRFFQ69G5FAV"):
         assert redact_observation({"request_id": value})["request_id"] == value
@@ -400,8 +423,17 @@ def test_trusted_observation_ids_survive_only_in_structured_log_fields() -> None
     assert row["detail"] == {"request_id": rid}
     for other in ({"topic": "other"}, {"kind": "other"}):
         assert json.loads(_emit_params({**event, **other}, Redactor())["data"]) == redact_value(row)
-    for bad in ("02-1234-4123", rid + "\n", "x" + rid, rid.replace("4123", "3123")):
-        assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad) != bad
+    for bad in ("02-1234-4123", rid + "\n", "x" + rid, rid.replace("4123", "3123"),
+                rid + " 02-1234-4123"):
+        assert redact_observation({"request_id": bad})["request_id"] == redact_text(bad)
+    for bad in ("02-1234-4123", rid + " 02-1234-4123"):  # 형식이 틀린 값은 일반 가림을 거친다
+        assert redact_observation({"request_id": bad})["request_id"] != bad
+    # 앱 추가 패턴: 올바른 ID는 통째로, 형식이 틀린 값은 일반 가림(부분 치환)을 거친다(gate 구별).
+    marker = Redactor(extra_value_patterns=[("abcdef", "[MASK]")])
+    assert marker.redact_observation({"request_id": rid})["request_id"] == "[REDACTED]"
+    for bad in (rid + "\n", "x" + rid, rid.replace("4123", "3123")):
+        masked = marker.redact_observation({"request_id": bad})["request_id"]
+        assert masked == marker.redact_text(bad) and "[MASK]" in masked
     for guard in (Redactor(extra_key_exact=["request_id"]),
                   Redactor(extra_value_patterns=[("abcdef", "[MASK]")])):
         assert guard.redact_observation(row)["request_id"] == "[REDACTED]"
@@ -418,3 +450,14 @@ def test_observation_id_checks_field_and_format_together() -> None:
         assert not is_observation_id("ref", ref + "x")
     assert not is_observation_id("message", rid)
     assert not is_observation_id("run_id", None)
+
+
+def test_encoded_query_names_cover_the_canonical_name_lists() -> None:
+    """`encoded_query_param` 이름 목록이 정본 이름 목록과 어긋나지 않는다."""
+    rules = load_rules()
+    names = (
+        set(rules["query_param_exact"]) | set(rules["key_exact"]) | set(rules["key_substrings"])
+    )
+    for name in sorted(names):
+        text = f"next=%2Fv%3F{name}%3Dzz9val"
+        assert redact_text(text) == f"next=%2Fv%3F{name}%3D[REDACTED]", name

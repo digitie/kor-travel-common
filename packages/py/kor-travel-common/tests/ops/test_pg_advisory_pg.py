@@ -209,6 +209,36 @@ async def test_xact_locks_release_on_commit(admin_engine) -> None:
         assert await try_xact_advisory_lock(other, key) is True
 
 
+async def test_shared_locks_coexist_and_block_exclusive(admin_engine) -> None:
+    key = secrets.token_hex(8)
+    async with exclusive(admin_engine, key, shared=True):
+        # 공유끼리는 함께 잡힌다.
+        async with exclusive(admin_engine, key, shared=True):
+            pass
+        async with admin_engine.connect() as conn:
+            async with try_advisory_lock(conn, key, shared=True) as acquired:
+                assert acquired
+        # 배타는 막힌다.
+        with pytest.raises(LockBusy):
+            async with exclusive(admin_engine, key):
+                pass
+        assert await _held_elsewhere(admin_engine, key)
+    # 공유 잠금이 같은 모드로 풀렸다(배타 잠금이 잡힌다).
+    assert not await _held_elsewhere(admin_engine, key)
+    async with exclusive(admin_engine, key):
+        with pytest.raises(LockBusy):
+            async with exclusive(admin_engine, key, shared=True):
+                pass
+    async with admin_engine.connect() as conn:
+        async with conn.begin():
+            await xact_advisory_lock(conn, key, shared=True)
+            assert await _held_elsewhere(admin_engine, key)
+            async with admin_engine.connect() as other, other.begin():
+                assert await try_xact_advisory_lock(other, key, shared=True)
+                assert not await try_xact_advisory_lock(other, key)
+        assert not await _held_elsewhere(admin_engine, key)
+
+
 async def test_pg_rate_limiter(admin_engine) -> None:
     table = f"kt_rate_{secrets.token_hex(4)}"
     async with admin_engine.begin() as conn:

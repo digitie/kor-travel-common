@@ -728,8 +728,12 @@ async def telegram_send_message(
     import httpx
 
     from ..http import bounded_request
-    from .alert_delivery import _TELEGRAM_PATH_FILTER
+    from .alert_delivery import _TELEGRAM_PATH_FILTER, telegram_api_base
 
+    try:
+        api_base = telegram_api_base(api_base)
+    except ValueError:
+        return SendOutcome(error_code="TELEGRAM_BAD_API_BASE", permanent=True)
     if not _BOT_TOKEN.match(bot_key):
         return SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
     if any(client.event_hooks.get(name) for name in ("request", "response")):
@@ -788,7 +792,7 @@ class TelegramDestination:
 
 
 class TelegramOutboxSender:
-    """`resolve`가 메시지를 전송 대상으로 바꾼다.
+    """`resolve`가 메시지를 전송 대상으로 바꾼다. 자체 Bot API 서버·relay는 `api_base`로 준다.
 
     `resolve`는 `TelegramDestination`(보냄), `SendOutcome`(보내지 않고 그 결과로 기록 — 예
     `SendOutcome(skipped=True, error_code="SCHEDULE_EXPIRED")`), None(대상 없음 건너뜀) 중
@@ -802,10 +806,14 @@ class TelegramOutboxSender:
                           Awaitable[TelegramDestination | SendOutcome | None]],
         *,
         timeout: float = 8.0,
+        api_base: str = "https://api.telegram.org",
     ) -> None:
+        from .alert_delivery import telegram_api_base
+
         self._client = client
         self._resolve = resolve
         self._timeout = timeout
+        self._api_base = telegram_api_base(api_base)
 
     async def __call__(self, message: ClaimedMessage) -> SendOutcome:
         try:
@@ -820,4 +828,5 @@ class TelegramOutboxSender:
         return await telegram_send_message(
             self._client, bot_key=destination.bot_key, chat_id=destination.chat_id,
             text=destination.text, thread_id=destination.thread_id, timeout=self._timeout,
+            api_base=self._api_base,
         )

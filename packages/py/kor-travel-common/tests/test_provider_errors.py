@@ -169,7 +169,9 @@ def _sqlalchemy_like(name: str, orig: BaseException | None = None) -> BaseExcept
      ("55P03", (), Verdict.TRANSIENT), ("23505", (), Verdict.DETERMINISTIC),
      ("42P01", (), Verdict.DETERMINISTIC), ("57014", (), None),
      ("57014", ("57014",), Verdict.TRANSIENT), ("53300", ("53",), Verdict.TRANSIENT),
-     ("XX000", (), None), ("bogus", (), None)],
+     ("XX000", (), None), ("bogus", (), None),
+     # pg_errors 정본 표(web.db_errors와 같다): 접속 수 초과는 일시, protocol 위반은 판정 없음.
+     ("53300", (), Verdict.TRANSIENT), ("08P01", (), None), ("57P03", (), Verdict.TRANSIENT)],
 )
 def test_pg_verdict_sqlstate(code: str, extra: tuple, verdict: Verdict | None) -> None:
     error = _sqlalchemy_like("DBAPIError", PgDriverError(code))
@@ -225,3 +227,23 @@ def test_pg_verdict_pool_timeout_and_errno() -> None:
     pending = _sqlalchemy_like("PendingRollbackError")
     pending.__context__ = OSError(errno.ETIMEDOUT, "x")
     assert pg_verdict(pending) is Verdict.TRANSIENT
+
+
+def test_pg_sqlstate_tables_are_shared_with_web_db_errors() -> None:
+    from kortravelcommon import pg_errors, provider_errors
+
+    assert provider_errors.TRANSIENT_SQLSTATES == (
+        pg_errors.CONNECTION_LOSS_SQLSTATES | pg_errors.RETRYABLE_CONTENTION_SQLSTATES
+    )
+    assert pg_errors.is_transient_sqlstate("08006")
+    assert not pg_errors.is_transient_sqlstate("08P01")
+    assert not pg_errors.is_transient_sqlstate("57014")
+    assert pg_errors.is_transient_sqlstate("57014", statement_timeout=True)
+    assert not pg_errors.is_transient_sqlstate(None)
+    assert not pg_errors.is_transient_sqlstate("bogus")
+    try:
+        from kortravelcommon.web import db_errors
+    except ImportError:  # pragma: no cover - sqlalchemy 없음
+        return
+    assert db_errors.CONNECTION_LOSS_SQLSTATES is pg_errors.CONNECTION_LOSS_SQLSTATES
+    assert db_errors.CONTENTION_SQLSTATES == frozenset({"57014", "55P03", "40P01", "40001"})

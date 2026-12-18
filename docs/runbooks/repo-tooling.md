@@ -99,6 +99,8 @@ jobs:
 | geo·Manager | `geo.toml`·`docker-manager.toml` | 동일 규칙이다(resume 링크 교체 거절 포함). geo `verify_journal.py`는 이 도구 범위 밖이라 유지한다 |
 | concierge | `concierge.toml` | workflow가 PR마다 `policy`를 실행한다(기존은 `--check --base`일 때만). 접기는 가장 오래된 조각부터 연속이어야 한다(기존은 일부만 골라 접기 가능). 첫 줄 날짜의 유효성을 본다. 첫 줄 앞 빈 줄과 fence 안 `# `를 허용한다. 조각 끝 공백을 지우던 `.strip()` 대신 앞뒤 빈 줄만 지운다. archive 분리 예외가 글자 수 감소 대신 §2.1 조건(지운 줄 이동 확인)을 쓴다 |
 
+필수 검사 이름: 재사용 workflow의 check 이름은 호출 job의 `name` 입력이다(위 예시는 `fragments`). 옛 조각 검사 job(`journal`·`journal-fragments` 등)이 branch protection·ruleset의 필수 검사로 등록돼 있으면, 이름이 바뀌는 순간 그 검사가 영원히 "대기"로 남아 PR이 머지되지 않는다. 채택 PR에서 ① 옛 이름을 `name`에 그대로 주거나 ② ruleset의 필수 검사를 새 이름으로 바꾸고 그 사실을 PR 본문에 적는다(Manager 2단계에서 확인, 2026-12-18). 현재 필수 목록은 `gh api repos/<owner>/<repo>/rules/branches/main`으로 본다.
+
 채택 PR 순서: ① `docs/fragments.toml` 추가와 workflow 호출 → ② 같은 PR에서 기존 `scripts/assemble_fragments.py`·`check_fragment_policy.py`·시험·workflow 삭제 → ③ `docs/tasks-rule.md`(또는 journal-guide)의 명령 예시를 `python ../kor-travel-common/tools/fragments.py …`로 교체. 이 PR 자체는 `fragment_exempt` 밖이면 조각을 하나 더한다.
 
 ## 3. 운영 정보 가림 — `redaction-check.yml`

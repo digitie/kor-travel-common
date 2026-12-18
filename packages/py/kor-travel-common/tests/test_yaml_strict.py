@@ -87,3 +87,27 @@ def test_merge_can_be_disabled():
         load_strict(text, max_merged_pairs=0)
     with pytest.raises(ValueError):
         load_strict("a: 1\n", max_merged_pairs=-1)
+
+
+@pytest.mark.parametrize("tab", [False, True])
+def test_file_objects_are_read_once(tab):
+    import io
+
+    text = "a: 1\nb:\n  - x\n" + ("c: \"\t\"\n" if tab else "")
+    expected = {"a": 1, "b": ["x"]} | ({"c": "\t"} if tab else {})
+    assert load_strict(io.StringIO(text)) == expected
+    assert load_strict(io.BytesIO(text.encode())) == expected
+    with pytest.raises(yaml.constructor.ConstructorError):
+        load_strict(io.StringIO("a: 1\na: 2\n" + ("# \t\n" if tab else "")))
+
+
+def test_non_readable_source_rejected():
+    with pytest.raises(TypeError):
+        load_strict(123)  # type: ignore[arg-type]
+
+    class Weird:
+        def read(self):
+            return 5
+
+    with pytest.raises(TypeError):
+        load_strict(Weird())  # type: ignore[arg-type]

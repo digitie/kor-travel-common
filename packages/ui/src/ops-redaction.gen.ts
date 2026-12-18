@@ -3,7 +3,7 @@
 // 생성 파일 — 직접 고치지 않는다. scripts/gen-ops-redaction.mjs가
 // packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json에서 만든다.
 
-export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean; pre_url?: boolean };
+export type OpsRedactionPattern = { name: string; pattern: string; flags: string; replace?: string; requires?: readonly string[]; skip_infra_ipv4?: boolean; pre_url?: boolean; post_text?: boolean };
 
 export type OpsRedactionRules = {
   schema: string;
@@ -26,7 +26,7 @@ export type OpsRedactionRules = {
 
 export const OPS_REDACTION_RULES: OpsRedactionRules = {
   "schema": "kor-travel-common.ops-redaction.v1",
-  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지). `requires`가 있는 패턴은 그 문자열 중 하나가 텍스트에 있을 때만 적용한다(대소문자 무시 패턴은 소문자 비교). 반복은 모두 상한을 둔다(ReDoS 방지 — 64 KiB 입력 시험). URL은 따로 처리한다: 구조(scheme://authority)를 유지하고, userinfo는 `url_userinfo_placeholder`@로, 공인 IPv4 host는 `url_host_placeholder`로 바꾼다(괄호 텍스트를 넣지 않는다 — 가린 URL도 파싱된다). `infra_ipv4_cidrs`(사설·loopback·link-local·CGNAT)는 기반 시설 주소라 개인정보로 보지 않는다. `pre_url` 패턴은 URL을 나누기 전에 전체 텍스트에 먼저 적용한다(값이 URL인 `token=https://…`도 가린다). `relative_url_pattern`은 scheme 없는 경로+query(`/v1/x?key=…`)를 찾아 query 매개변수 가림을 적용한다(값은 공백·따옴표·`<>`·backtick에서만 끝난다 — `)]}`에서 끊으면 꼬리가 샌다). 상대 URL 패턴은 반복 상한의 예외다: 경로 부분은 앞 글자(lookbehind)와 같은 RFC 3986 경로 집합이라 시작점이 토큰 머리뿐이고 값 부분은 `?` 뒤에서 실패하지 않아 둘 다 선형이다 — 상한을 두면 긴 경로·긴 토큰의 꼬리가 샌다. 경로 없는 맨 query(`?key=…`·`a?key=…`)도 같은 매개변수 규칙으로 가리고(매개변수 꼴 `이름=값`이 아니면 그대로 둔다), 첫 `?` 앞에 `/`가 없고 뒤에 경로가 붙은 토큰(`what?/v1/x?key=…`)은 첫 `?` 뒤를 경로+query로 다시 읽는다. 이름 끝말(`*key`) 규칙은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 가리기 때문이다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다.",
+  "comment": "운영 콘솔 가림 규칙 정본(설계 ops-console.md §10). UI ops-redaction.gen.ts는 이 파일에서 생성한다. 앱은 규칙을 더할 수 있으나 뺄 수 없다. 정규식은 Python re와 JavaScript가 같은 뜻으로 읽는 부분 집합만 쓴다(\\b·\\d·\\w·인라인 flag 금지). `requires`가 있는 패턴은 그 문자열 중 하나가 텍스트에 있을 때만 적용한다(대소문자 무시 패턴은 소문자 비교). 반복은 모두 상한을 둔다(ReDoS 방지 — 64 KiB 입력 시험). URL은 따로 처리한다: 구조(scheme://authority)를 유지하고, userinfo는 `url_userinfo_placeholder`@로, 공인 IPv4 host는 `url_host_placeholder`로 바꾼다(괄호 텍스트를 넣지 않는다 — 가린 URL도 파싱된다). 전화번호 패턴은 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다 — UUID·hex 식별자 속 숫자 묶음(`…d068-5354-4051…`)을 가리지 않는다. 한글·밑줄·기호·escape(`\\n`)·16진이 아닌 영문자(`Tel`·`HP`·`x`) 옆은 그대로 가리고, 16진 글자에 붙은 번호(`ab02-…`·`…5678ef`·`%3A010…`·`…ext`)는 식별자로 보고 남긴다. `+82` 꼴은 앞 글자가 숫자일 때만 제외한다. `infra_ipv4_cidrs`(사설·loopback·link-local·CGNAT)는 기반 시설 주소라 개인정보로 보지 않는다. `pre_url` 패턴은 URL을 나누기 전에 전체 텍스트에 먼저 적용한다(값이 URL인 `token=https://…`도 가린다). `relative_url_pattern`은 scheme 없는 경로+query(`/v1/x?key=…`)를 찾아 query 매개변수 가림을 적용한다(값은 공백·따옴표·`<>`·backtick에서만 끝난다 — `)]}`에서 끊으면 꼬리가 샌다). 상대 URL 패턴은 반복 상한의 예외다: 경로 부분은 앞 글자(lookbehind)와 같은 RFC 3986 경로 집합이라 시작점이 토큰 머리뿐이고 값 부분은 `?` 뒤에서 실패하지 않아 둘 다 선형이다 — 상한을 두면 긴 경로·긴 토큰의 꼬리가 샌다. 경로 없는 맨 query(`?key=…`·`a?key=…`)도 같은 매개변수 규칙으로 가리고(매개변수 꼴 `이름=값`이 아니면 그대로 둔다), 첫 `?` 앞에 `/`가 없고 뒤에 경로가 붙은 토큰(`what?/v1/x?key=…`)은 첫 `?` 뒤를 경로+query로 다시 읽는다. 이름 끝말(`*key`) 규칙은 공용에 두지 않는다 — `target_key`·`job_key`·`sortKey`·`Idempotency-Key` 같은 비밀 아닌 식별자를 가리기 때문이다. 필요한 앱은 Python `Redactor(extra_query_suffixes=…)`로 더한다.",
   "replacement": "[REDACTED]",
   "pii_replacement": "[REDACTED:pii]",
   "key_substrings": [
@@ -87,7 +87,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "telegram_bot_token",
-      "pattern": "((?<![0-9])[0-9]{8,10}(?::|%3[Aa]|%253[Aa])(?=AA)|(?<![A-Za-z0-9])bot[0-9]{8,10}(?::|%3[Aa]|%253[Aa]))[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])",
+      "pattern": "((?<![0-9])[0-9]{6,12}(?::|%3[Aa]|%253[Aa])(?=AA)|(?<![A-Za-z0-9])bot[0-9]{6,12}(?::|%3[Aa]|%253[Aa]))[A-Za-z0-9_-]{30,256}(?![A-Za-z0-9_-])",
       "flags": "",
       "replace": "{1}[REDACTED]",
       "requires": [
@@ -124,7 +124,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "auth_scheme",
-      "pattern": "(Bearer|Basic|KakaoAK|Token)(:?[ \\t  - 　]{1,16})(?:\"[^\"\\r\\n]{0,4096}\"|'[^'\\r\\n]{0,4096}'|[A-Za-z0-9._~+/=-]+)",
+      "pattern": "(Bearer|Basic|KakaoAK|Token)(:?[ \\t  - 　]{1,16})(?![=:])(?:\"[^\"\\r\\n]{0,4096}\"|'[^'\\r\\n]{0,4096}'|[A-Za-z0-9._~+/=-]+)",
       "flags": "i",
       "replace": "{1}{2}[REDACTED]",
       "requires": [
@@ -201,7 +201,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "secret_assignment",
-      "pattern": "((?:(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key|auth[_-]?key|cert[_-]?key|access[_-]?key|app[_-]?key|crtfc[_-]?key|confm[_-]?key|subscription[_-]?key|license[_-]?key|client[_-]?key)[A-Za-z0-9_-]{0,40})\\\\?[\"']?[ \\t]*[=:][ \\t]*(?:\\\\\")?)(?!\\[REDACTED)(?:(?<=\\\\\")[^\"\\\\\\r\\n]+|\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s\"'&,;}\\])]+)",
+      "pattern": "((?:(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|service[_-]?key|private[_-]?key|auth[_-]?key|cert[_-]?key|access[_-]?key|app[_-]?key|crtfc[_-]?key|confm[_-]?key|subscription[_-]?key|license[_-]?key|client[_-]?key)[A-Za-z0-9_-]{0,40})\\\\?[\"']?[ \\t]*[=:][ \\t]*(?:\\\\\"|\"|\\\\'|')?)(?!\\[REDACTED)(?:(?<=\\\\\")(?:\\\\\\\\\\\\\"|[^\"\\\\\\r\\n])+|(?<=\\\\')(?:\\\\\\\\\\\\'|[^'\\\\\\r\\n])+|(?<=[^\\\\]\")(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])+(?=[\"\\r\\n]|$)|(?<=[^\\\\]')(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])+(?=['\\r\\n]|$)|(?:\"\"|'')(?:\\\\\\\\|\\\\(?![\"'])|[^\\s\"'&,;}\\])\\\\])+|(?:\\\\\\\\|\\\\(?![\"'])|[^\\s\"'&,;}\\])\\\\])+)",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [
@@ -214,6 +214,37 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
         "key"
       ],
       "pre_url": true
+    },
+    {
+      "name": "bare_key_assignment",
+      "pattern": "((?<![^\\s,\\[({:\"'])(?:key|sig)[ \\t]{0,16}=[ \\t]{0,16}(?:\\\\\"|\"|\\\\'|')?)(?!\\[REDACTED)(?:(?<=\\\\\")(?:\\\\\\\\\\\\\"|[^\"\\\\\\r\\n])+|(?<=\\\\')(?:\\\\\\\\\\\\'|[^'\\\\\\r\\n])+|(?<=[^\\\\]\")(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])+(?=[\"\\r\\n]|$)|(?<=[^\\\\]')(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])+(?=['\\r\\n]|$)|(?:\"\"|'')(?:\\\\\\\\|\\\\(?![\"'])|[^\\s\"'&,;}\\])\\\\])+|[A-Za-z0-9_+/=.%~-]{16,4096}(?=[\\s\"'&,;}\\])]|$))",
+      "flags": "i",
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "key",
+        "sig"
+      ],
+      "pre_url": true
+    },
+    {
+      "name": "encoded_query_param",
+      "pattern": "((?:%3[Ff]|%26|%3[Bb]|%253[Ff]|%2526|%253[Bb])(?:amp%3[Bb])?(?:[A-Za-z0-9_.~-]{0,40}(?:token|secret|passw(?:or)?d|passphrase|pwd|api[_-]?key|service[_-]?key|private[_-]?key|access[_-]?key|app[_-]?key|auth[_-]?key|cert[_-]?key|crtfc[_-]?key|confm[_-]?key|license[_-]?key|client[_-]?key|consumer[_-]?key|subscription[_-]?key|master[_-]?key|signing[_-]?key|encryption[_-]?key|signature|credential|authorization|session|ticket|cookie|dsn)[A-Za-z0-9_.~-]{0,40}|key|sig|code)(?:%3[Dd]|%253[Dd]))(?!\\[REDACTED)[^&\\s\"'<>#\\\\]+",
+      "flags": "i",
+      "replace": "{1}[REDACTED]",
+      "requires": [
+        "%3d",
+        "%253d"
+      ]
+    },
+    {
+      "name": "query_value_tab_tail",
+      "pattern": "((?:[?&;]|\\\\u0026)[^=&\\s\"'<>#?;]{1,64}=\\[REDACTED\\])(?:\\t{1,16}[^\\s\"'<>&#?:]{1,4096}){1,16}(?=&(?:amp;)?[^=&\\s\"'<>#?;]{1,64}=)",
+      "flags": "",
+      "replace": "{1}",
+      "requires": [
+        "=[REDACTED]\t"
+      ],
+      "post_text": true
     }
   ],
   "pii_patterns": [
@@ -227,17 +258,17 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "phone_kr_mobile",
-      "pattern": "(?<![0-9])(?:\\+82[ -]?|0)1[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9])",
+      "pattern": "(?:(?<![0-9])\\+82[ -]?|(?<![0-9A-Fa-f])0)1[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9A-Fa-f])",
       "flags": ""
     },
     {
       "name": "phone_kr_landline",
-      "pattern": "(?<![0-9])0[2-6][0-9]?[ -][0-9]{3,4}[ -][0-9]{4}(?![0-9])",
+      "pattern": "(?<![0-9A-Fa-f])0[2-6][0-9]?[ -][0-9]{3,4}[ -][0-9]{4}(?![0-9A-Fa-f])",
       "flags": ""
     },
     {
       "name": "ipv4",
-      "pattern": "(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?![0-9.])",
+      "pattern": "(?<![0-9.])(?!(?:[0-9]{1,3}\\.){3}0/[0-9])(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?![0-9.])",
       "flags": "",
       "skip_infra_ipv4": true
     }

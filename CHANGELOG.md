@@ -3,6 +3,18 @@
 - 저장소 공용 도구: 문서 조각 검사·접기(`tools/fragments.py`)와 common 모듈 사본 대조(`tools/check_vendored_copies.py`)를 추가하고, 운영 정보 가림까지 세 가지를 재사용 workflow로 제공한다. 일곱 소비자의 설정 템플릿과 [채택 절차](docs/runbooks/repo-tooling.md)를 함께 둔다.
 - task 원장 검사·archive 분리(`tools/task_ledger.py`), alembic 규약 검사(`tools/alembic_lint.py`), 소스 변경의 조각 요구 훅(`tools/check_journal_update.py`)을 추가하고 앞의 둘을 재사용 workflow로 제공한다.
 
+### Python·도구 — 공용화 2차 후속 gap(앱 이관에서 나온 것)
+
+- `yaml_strict.load_strict`가 파일 객체(text·binary)를 받는다. 예전에는 TAB 검사가 스트림을 끝까지 읽어 파서가 빈 문서(`None`)를 돌려줬다.
+- 가림(`ops.redaction` 규칙 JSON·Python, UI `redactText`는 같은 규칙으로 UI 다음 판에 함께 나간다): query 값 안 TAB 뒤 꼬리(`?key=AB<TAB>…&n=1`, 꼬리 바로 뒤에 `&이름=`이 올 때만 — TAB 구분 로그 열은 남긴다), 따옴표 값은 따옴표를 남기고 안만 가린다(JSON 비밀 키의 값이 `"[REDACTED]"` — 예전에는 따옴표까지 지워 JSON 줄이 깨졌다; `\'` escape·JSON-in-JSON·빈 따옴표 뒤 값 포함), 따옴표 없는 값이 JSON escape의 `\`를 삼키지 않는다, `token` 뒤 공백·`=` 할당(스킴 규칙이 `=`를 값으로 먹어 비밀이 새던 문제), 맨 `key=`·`sig=`(줄 머리·공백·`,[({:"'` 뒤의 따옴표 값 또는 16자 이상 불투명 토큰), Telegram bot token id 6~12자리·`bot` 접두 30자 이상, percent-encoding된 중첩 query 이름(`%3Ftoken%3D…`·`%253F…`·`%3B`, 정본 키 목록 전부), IPv4 대역 표기(`x.y.z.0/nn`)는 다시 가리지 않는다. **출력이 바뀐다** — 따옴표 값 기대값을 고정한 앱 시험은 갱신한다. 규칙 JSON에 `post_text` 패턴(나눠 가린 뒤 전체 텍스트에 한 번 더)이 생겼다.
+- `pg_advisory`: 모든 잠금 함수에 `shared=True`(공유 advisory lock, Geo `cross_process_lock(shared=True)` 대체). `release_session_advisory_lock`은 잡을 때와 같은 `shared`를 받는다.
+- `ops.cursor.CursorCodec(..., max_lengths={종류: 상한})`와 `max_length(kind)`. 기본 2048·`ops.logs` 5120은 그대로이고, 상한을 정한 종류만 `encode`가 넘치면 `ValueError`. 상한은 64~8192.
+- DB 일시 장애 SQLSTATE 표를 `pg_errors` 하나로 모았다(`CONNECTION_LOSS_SQLSTATES`·`RETRYABLE_CONTENTION_SQLSTATES`·`is_transient_sqlstate`). `web.db_errors` 값은 그대로이고, `provider_errors.pg_verdict`는 `53300`(접속 수 초과)을 TRANSIENT로, `08P01`을 판정 없음(None)으로 바꿨다.
+- 고아 Dagster run 단일 닫기: code server heartbeat의 `reap_orphan_runs`와 `native_incarnation_recovery_sensor`가 `dagster_recovery.close_orphan_run`(결과까지 보려면 `close_orphan_run_outcome`) 하나로 닫는다 — run별 PostgreSQL advisory lock(기다리지 않음) + 다시 읽기로 같은 run에 실패 이벤트가 두 번 쌓이지 않는다. 다른 정산기가 잠금을 쥔 run이 있으면 reaper는 예외로 끝나 5분 뒤 다시 본다. [결정 기록](docs/architecture/dagster-orphan-runs.md)
+- Telegram: `TelegramAlerter`·`TelegramOutboxSender`에 `api_base`(자체 Bot API 서버·relay, 검사 `telegram_api_base` — 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 — 점 있는 공인 host의 http(`http://telegram.test` 같은 시험 base 포함)는 이제 거절된다; 잘못된 값은 생성자에서 `ValueError`, `telegram_request`·`telegram_send_message`에서는 오류 코드 `TELEGRAM_BAD_API_BASE`), 원장 없이 보내는 `TelegramAlerter.send_text`(UTF-16 4096 단위로 자름). httpx 요청 로그의 토큰 가림이 host와 무관하게 `/bot<id>:<토큰>`을 가린다.
+- `kortravelcommon.secret_scrub`(표준 라이브러리만, Manager 원천 PV-256): 환경·`.env`에 실제로 있는 비밀 값과 변형(SQL `''`·JSON escape·percent-encoding 대·소문자), 겹친 비밀의 합친 구간, URL userinfo 비밀번호(빈 사용자 이름 포함)를 가린다. 구조는 문자열 키·bytes·set도 본다. `.env` 읽기는 앱이 한다.
+- 도구: `redaction-check.yml` `changed-only`의 merge-base 비교 경로(정책 그대로면 바뀐 파일만, 정책이 바뀌면 전체, scope에 바뀐 파일이 없으면 통과)를 workflow 본문 그대로 실행하는 시험을 더했다. task 원장 템플릿 `templates/task-ledger/transport.toml`·`weather.toml`(굵게·backtick ID). 조각 도구 채택 시 필수 검사 이름 확인 절차를 [채택 절차](docs/runbooks/repo-tooling.md#2-문서-조각--toolsfragmentspy)에 적었다.
+
 ### ui
 
 - 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)
@@ -20,6 +32,17 @@
   - `usePanelConfirm`: 연 패널에 묶인 확인(동시 요청 거부, `enabled` 거짓·unmount 때 대기 중 확인 취소).
   - `createBffHandler`: 경로별 `timeoutMs` 함수·`dispatchInit`(`dispatcher`·`keepalive`·`priority`만; 따라간 리디렉션·다른 origin 응답은 502), upstream 관측 `onUpstream`, 대상 거절 상태 `targetRejectedStatus`(403·404). 고정 `timeoutMs`가 0·음수·NaN·2^31 이상이면 생성 때 던진다(이전에는 0이 즉시 504).
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
+
+### Python — provider 비밀값 암호화(extra `secrets`)
+
+- `kortravelcommon.secrets`를 추가했다. 관리 화면에서 쓴 provider 비밀값을 Fernet으로 암호화해 저장한다([AC-16](docs/standards/admin-console.md#3-provider-비밀값-저장)). key 변수는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name`)이고 값은 쉼표로 구분한 key 목록이다 — 첫 key로 암호화하고 모든 key로 복호화한다(`MultiFernet`). `SecretCipher.from_env(prefix, required=…)`(프로세스 환경)·`SecretCipher.from_value(value, required=…)`(설정 모델 값)는 key가 없으면 `required=False`일 때 `None`, `True`일 때 `SecretKeyMissing`이고, 빈 항목·중복·형식이 틀린 key는 언제나 `SecretKeyInvalid`다. key 교체는 네 단계다(새 key를 뒤에 더해 배포 → 앞으로 옮겨 배포 → `rotate` → 옛 key 제거). `encrypt`·`decrypt`·`rotate`, 복호화 실패는 `SecretDecryptError`(공통 기반 `SecretCipherError`). 오류 메시지·`repr`에는 평문·암호문·key가 없다.
+- 설정 API 계약 상수 `SECRET_KEY_MISSING`(problem `code`)·`SECRET_KEY_MISSING_STATUS`(503)와 FastAPI용 `secret_key_missing_problem()`을 둔다. key가 없으면 쓰기만 503이고 읽기·상태는 응답한다.
+- `cryptography`는 새 선택 extra `secrets`로만 설치한다(core 의존 없음, import 시 읽지 않음). `admin_roles.env_prefix`(접두 검사)를 공개했다. Weather 원천(PV-255).
+
+### Python · UI — 전화번호 가림이 UUID를 깨던 문제
+
+- `redaction.json`의 `phone_kr_mobile`·`phone_kr_landline`이 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다(`+82` 꼴은 앞이 숫자일 때만 제외). 예전에는 UUID 속 숫자 묶음(`…d068-5354-4051…`, `00000a02-1234-4123-…`)을 전화번호로 읽어 Dagster run_id·요청 ID 일부를 `[REDACTED:pii]`로 바꿨다(운영 동작 `effect`의 run_id 일부). 이제 UUID(대·소문자, 하이픈 유무)는 그대로 남는다. 한글·밑줄·기호·공백·JSON escape(`\n010-…`)·16진이 아닌 영문자(`Tel010-…`·`HP010…`·`…5678x`) 옆 전화번호는 예전처럼 가린다. 16진 글자에 붙은 번호(`ab02-123-4567`·`…5678ef`·URL 인코딩 `tel%3A010…`·`…5678ext`)는 식별자로 보고 남긴다 — 예전에는 가렸던 꼴이다. 전화번호 말고 숫자 패턴(주민등록번호·카드·사업자 번호)은 공용 규칙에 없다.
+- Python과 UI(`redactText`)를 함께 올린다. UUID가 가려진 결과를 시험으로 고정한 앱은 기대값을 갱신한다.
 
 ## UI · tokens · toast 1.5.0 후보
 

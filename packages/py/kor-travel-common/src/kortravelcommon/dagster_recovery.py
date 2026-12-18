@@ -1,19 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""컨테이너 재시작으로 유실된 native 실행의 명시적 정산. health에서는 호출하지 않는다."""
+"""컨테이너 재시작으로 유실된 native 실행의 명시적 정산. health에서는 호출하지 않는다.
+
+고아 run을 닫는 곳은 둘이다 — code server heartbeat의 `reap_orphan_runs`(프로세스마다 한 번)와
+`native_incarnation_recovery_sensor`(60초마다). 둘 다 `close_orphan_run` 하나로 닫는다: run마다
+PostgreSQL advisory lock(`ORPHAN_CLOSE_LOCK_CLASS`, Dagster run storage 연결)을 기다리지 않고 잡고,
+잡은 뒤 run을 다시 읽어 아직 같은 시작 시각의 STARTED이고 호출자 판정을 통과할 때만
+`report_run_failed`를 부른다. 잠금을 못 잡으면(다른 쪽이 닫는 중) 건너뛴다 — 같은 run에 실패
+이벤트가 두 번 쌓이지 않는다(compare-and-set). 잠금은 run storage가 PostgreSQL일 때만 걸린다.
+SQLite·메모리 storage(개발·시험)는 다시 읽기만 한다.
+결정 기록: `docs/architecture/dagster-orphan-runs.md`.
+"""
 
 import ctypes
 import json
+import logging
 import math
 import os
 import stat
 import sys
 import time
 import uuid
+import zlib
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 _CLOCK_DRIFT_SECONDS = 1.0
+#: 고아 run 정산 advisory lock의 class 키('ktor'). 두 번째 키는 run id의 CRC32(int4).
+ORPHAN_CLOSE_LOCK_CLASS = 0x6B746F72
+_LOG = logging.getLogger("kortravelcommon.dagster_recovery")
+_WARNED_NO_LOCK = False
 
 
 @dataclass(frozen=True)
@@ -290,6 +307,91 @@ def _candidate(
     )
 
 
+def _orphan_lock_key(run_id):
+    value = zlib.crc32(run_id.encode("utf-8")) & 0xFFFF_FFFF
+    return value - 2**32 if value >= 2**31 else value
+
+
+@contextmanager
+def _orphan_close_lock(instance, run_id):
+    """run 하나의 정산 잠금. "held"(잡음)·"busy"(다른 쪽이 쥠)·"none"(PostgreSQL 아님)을 낸다."""
+    storage = getattr(instance, "run_storage", None)
+    connect = getattr(storage, "connect", None)
+    if not callable(connect):
+        _warn_no_lock(type(storage).__name__)
+        yield "none"
+        return
+    with connect() as conn:
+        dialect = getattr(getattr(conn, "dialect", None), "name", None)
+        if dialect != "postgresql":
+            if dialect != "sqlite":
+                _warn_no_lock(str(dialect))
+            yield "none"
+            return
+        from sqlalchemy import text
+
+        params = {"cls": ORPHAN_CLOSE_LOCK_CLASS, "key": _orphan_lock_key(run_id)}
+        acquired = conn.execute(
+            text("SELECT pg_try_advisory_lock(CAST(:cls AS int4), CAST(:key AS int4))"), params
+        ).scalar()
+        if acquired is not True:
+            yield "busy"
+            return
+        try:
+            yield "held"
+        finally:
+            conn.execute(
+                text("SELECT pg_advisory_unlock(CAST(:cls AS int4), CAST(:key AS int4))"), params
+            )
+
+
+def _warn_no_lock(kind):
+    global _WARNED_NO_LOCK
+    if not _WARNED_NO_LOCK:
+        _WARNED_NO_LOCK = True
+        _LOG.warning(
+            "고아 run 정산 잠금을 쓸 수 없는 run storage(%s) — 다시 읽기만으로 닫는다"
+            "(heartbeat reaper와 recovery sensor가 함께 돌면 실패 이벤트가 두 번 쌓일 수 있다)",
+            kind,
+        )
+
+
+def close_orphan_run(instance, run_id, *, start_time, still_orphan, message, failure_data=None):
+    return (
+        close_orphan_run_outcome(
+            instance, run_id, start_time=start_time, still_orphan=still_orphan,
+            message=message, failure_data=failure_data,
+        )
+        == "closed"
+    )
+
+
+def close_orphan_run_outcome(
+    instance, run_id, *, start_time, still_orphan, message, failure_data=None
+):
+    """고아 run 하나를 한 번만 실패로 닫는다(heartbeat reaper·recovery sensor 공용). 닫았으면 True.
+
+    run별 advisory lock을 기다리지 않고 잡은 뒤(못 잡으면 False — 다른 정산기가 닫는 중) run을
+    다시 읽는다. 시작 시각이 `start_time`과 같고 `still_orphan(record)`가 True일 때만
+    `report_run_failed`를 부른다. 이미 끝난 run(다른 쪽이 먼저 닫음·정상 종료)은 건드리지 않는다.
+    `still_orphan`은 상태(STARTED)를 포함해 호출자의 귀속 판정을 다시 한다.
+
+    `close_orphan_run`은 닫았는지(bool)만, `close_orphan_run_outcome`은 "closed"·"skipped"
+    (끝났거나 귀속이 바뀜)·"busy"(다른 정산기가 잠금을 쥠 — 나중에 다시 볼 것)를 돌려준다.
+    """
+    with _orphan_close_lock(instance, run_id) as lock:
+        if lock == "busy":
+            return "busy"
+        current = instance.get_run_record_by_id(run_id)
+        if current is None or current.start_time != start_time or not still_orphan(current):
+            return "skipped"
+        if failure_data is None:
+            instance.report_run_failed(current.dagster_run, message)
+        else:
+            instance.report_run_failed(current.dagster_run, message, failure_data)
+        return "closed"
+
+
 def native_incarnation_recovery_sensor(
     *,
     name,
@@ -378,29 +480,26 @@ def native_incarnation_recovery_sensor(
                         or abs(fresh_anchor.boot_epoch - anchor.boot_epoch) > _CLOCK_DRIFT_SECONDS
                     ):
                         raise RuntimeError("정산 직전 incarnation/clock이 변경됐습니다.")
-                    current = context.instance.get_run_record_by_id(record.dagster_run.run_id)
-                    if (
-                        current is not None
-                        and current.start_time == record.start_time
-                        and _candidate(
+                    if close_orphan_run(
+                        context.instance,
+                        record.dagster_run.run_id,
+                        start_time=record.start_time,
+                        still_orphan=lambda current, anchor=fresh_anchor: _candidate(
                             current,
-                            fresh_anchor,
+                            anchor,
                             grace_seconds,
                             project,
                             location_name,
                             repository_name,
                             repository_origin_id,
                             DagsterRunStatus.STARTED,
-                        )
+                        ),
+                        message="이전 컨테이너 init에 속한 run worker 유실을 확인했습니다.",
+                        failure_data=JobFailureData(
+                            error=None,
+                            failure_reason=RunFailureReason.RUN_WORKER_RESTART,
+                        ),
                     ):
-                        context.instance.report_run_failed(
-                            current.dagster_run,
-                            "이전 컨테이너 init에 속한 run worker 유실을 확인했습니다.",
-                            JobFailureData(
-                                error=None,
-                                failure_reason=RunFailureReason.RUN_WORKER_RESTART,
-                            ),
-                        )
                         recovered += 1
                 after = record.dagster_run.run_id
             if len(records) < page_size:

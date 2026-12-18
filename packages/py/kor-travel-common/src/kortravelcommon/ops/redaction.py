@@ -124,6 +124,7 @@ class _Pattern:
     fold: bool = False
     skip_infra_ipv4: bool = False
     pre_url: bool = False
+    post_text: bool = False
 
     def applies(self, text: str, lowered: str) -> bool:
         """싼 사전 검사: `requires` 문자열이 하나도 없으면 정규식을 돌리지 않는다."""
@@ -162,12 +163,18 @@ class Redactor:
         self._opaque = re.compile(r"[A-Za-z0-9+/=_%.-]+")
         self._url = re.compile(rules["url_pattern"])
         self._relative_url = re.compile(rules["relative_url_pattern"])
-        self._values = tuple(
+        compiled = tuple(
             _Pattern(_compile(p["pattern"], p["flags"]), p["replace"],
                      tuple(p.get("requires", ())), "i" in p["flags"],
-                     pre_url=bool(p.get("pre_url")))
+                     pre_url=bool(p.get("pre_url")), post_text=bool(p.get("post_text")))
             for p in rules["value_patterns"]
-        ) + tuple(_Pattern(re.compile(p), r) for p, r in extra_value_patterns)
+        )
+        self._values = tuple(p for p in compiled if not p.post_text) + tuple(
+            _Pattern(re.compile(p), r) for p, r in extra_value_patterns
+        )
+        # `post_text` 패턴은 URL·조각으로 나눠 가린 뒤 합친 전체 텍스트에 한 번 더 건다
+        # (URL 정규식이 TAB에서 끊겨 앞뒤가 다른 조각에 있는 query 값 꼬리).
+        self._post = tuple(p for p in compiled if p.post_text)
         self._pii = tuple(
             _Pattern(_compile(p["pattern"], p["flags"]), self.pii_replacement,
                      tuple(p.get("requires", ())), "i" in p["flags"],
@@ -337,6 +344,15 @@ class Redactor:
 
     def redact_text(self, text: str) -> str:
         """자유 텍스트: URL은 `redact_url`(구조 유지)로, 그 밖은 값 패턴 → 개인정보 순서로."""
+        return self._post_text(self._redact_text(text))
+
+    def _post_text(self, text: str) -> str:
+        for pattern in self._post:
+            if pattern.applies(text, text.lower()):
+                text = pattern.regex.sub(lambda m, p=pattern: _expand(p.replace, m), text)
+        return text
+
+    def _redact_text(self, text: str) -> str:
         if "://" not in text:
             return self._redact_segment(text)
         for pattern in self._values:  # 값이 URL인 할당(`token=https://…`)은 나누기 전에
@@ -411,7 +427,11 @@ class Redactor:
         return text
 
     def redact_observation(self, row: Mapping[str, Any]) -> dict[str, Any]:
-        """서버가 구성한 관측 행에만 쓴다. 최상위 식별자 속 숫자열은 전화번호가 아니다.
+        """서버가 구성한 관측 행에만 쓴다. 형식이 맞는 최상위 ID는 값 패턴으로 부분 치환하지 않는다.
+
+        기본 전화번호 규칙은 UUID에는 맞지 않고(16진 경계) ULID에는 사실상 맞지 않으므로,
+        이 예외는 앱이 더한 값 패턴이 ID 일부를 바꿔 검색·연결을 깨지 않게 하는 방어다
+        (맞으면 통째로 가린다).
 
         앱의 추가 키·값 가림은 그대로 적용한다. 메시지와 세부 JSON은 중첩된 키 이름과
         무관하게 일반 가림을 거치므로 임의 입력을 이 함수에 직접 넘기지 않는다.
