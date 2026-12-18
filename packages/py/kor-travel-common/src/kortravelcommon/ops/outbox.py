@@ -730,7 +730,10 @@ async def telegram_send_message(
     from ..http import bounded_request
     from .alert_delivery import _TELEGRAM_PATH_FILTER, telegram_api_base
 
-    api_base = telegram_api_base(api_base)
+    try:
+        api_base = telegram_api_base(api_base)
+    except ValueError:
+        return SendOutcome(error_code="TELEGRAM_BAD_API_BASE", permanent=True)
     if not _BOT_TOKEN.match(bot_key):
         return SendOutcome(error_code="TELEGRAM_BAD_TOKEN", permanent=True)
     if any(client.event_hooks.get(name) for name in ("request", "response")):

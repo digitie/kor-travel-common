@@ -441,3 +441,14 @@ def test_observation_id_checks_field_and_format_together() -> None:
         assert not is_observation_id("ref", ref + "x")
     assert not is_observation_id("message", rid)
     assert not is_observation_id("run_id", None)
+
+
+def test_encoded_query_names_cover_the_canonical_name_lists() -> None:
+    """`encoded_query_param` 이름 목록이 정본 이름 목록과 어긋나지 않는다."""
+    rules = load_rules()
+    names = (
+        set(rules["query_param_exact"]) | set(rules["key_exact"]) | set(rules["key_substrings"])
+    )
+    for name in sorted(names):
+        text = f"next=%2Fv%3F{name}%3Dzz9val"
+        assert redact_text(text) == f"next=%2Fv%3F{name}%3D[REDACTED]", name

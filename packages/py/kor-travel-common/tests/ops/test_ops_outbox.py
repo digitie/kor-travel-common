@@ -192,8 +192,8 @@ async def test_sender_api_base():
         return TelegramDestination(BOT, "-1", "hi")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        sender = TelegramOutboxSender(client, resolve, api_base="http://bot-api.example.test:8081")
+        sender = TelegramOutboxSender(client, resolve, api_base="http://bot-api:8081")
         assert await sender(_claimed()) == SendOutcome()
-    assert urls == [("bot-api.example.test", f"/bot{BOT}/sendMessage")]
+    assert urls == [("bot-api", f"/bot{BOT}/sendMessage")]
     with pytest.raises(ValueError):
         TelegramOutboxSender(httpx.AsyncClient(), resolve, api_base="https://x.test/?k=1")

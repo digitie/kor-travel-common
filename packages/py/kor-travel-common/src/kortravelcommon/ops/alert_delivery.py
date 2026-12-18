@@ -137,6 +137,7 @@ def telegram_api_base(value: str = TELEGRAM_API_BASE) -> str:
 
     http(s) scheme과 host가 있어야 하고 userinfo·query·fragment는 받지 않는다(토큰이 경로에
     붙으므로 주소에 비밀·추가 매개변수를 섞지 않는다). 경로 접두(`https://relay.test/tg`)는 받는다.
+    평문 `http`는 loopback·사설 IP·점 없는 서비스 이름(같은 compose 망의 자체 Bot API 서버)만.
     """
     from urllib.parse import urlsplit
 
@@ -153,7 +154,22 @@ def telegram_api_base(value: str = TELEGRAM_API_BASE) -> str:
         or "#" in value
     ):
         raise ValueError("Telegram api_base는 userinfo·query·fragment 없는 http(s) 주소다.")
+    if parts.scheme == "http" and not _local_host(parts.hostname):
+        # 토큰이 경로에 실린다 — 평문 http는 같은 호스트·사설망 relay에만 허용한다.
+        raise ValueError("Telegram api_base의 http는 loopback·사설 IP·서비스 이름에만 쓴다.")
     return value.rstrip("/")
+
+
+def _local_host(host: str) -> bool:
+    import ipaddress
+
+    if host == "localhost" or ("." not in host and ":" not in host):
+        return True  # 같은 compose 망의 서비스 이름(`bot-api`)
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
 
 
 class _TelegramPathFilter(logging.Filter):
@@ -216,7 +232,12 @@ class TelegramAlerter:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("보낼 문장이 비어 있습니다.")
         body = redact_text(text).strip()
-        return await self._post(f"[{self._app}] {body}"[:4096])
+        message = f"[{self._app}] {body}"
+        # Telegram 한도 4096은 UTF-16 code unit 기준이다(이모지·보조 평면 글자는 2).
+        units = message.encode("utf-16-le")
+        if len(units) > 8192:
+            message = units[:8192].decode("utf-16-le", errors="ignore")
+        return await self._post(message)
 
     async def _post(self, message: str) -> str | None:
         if not self.enabled:
@@ -263,7 +284,10 @@ async def telegram_request(
 
     from ..http import bounded_request
 
-    api_base = telegram_api_base(api_base)
+    try:
+        api_base = telegram_api_base(api_base)
+    except ValueError:
+        return "TELEGRAM_BAD_API_BASE"  # 예외 대신 오류 코드(호출 계약 유지)
     if any(client.event_hooks.get(name) for name in ("request", "response")):
         return "TELEGRAM_CLIENT_HOOKS"
     logging.getLogger("httpx").addFilter(_TELEGRAM_PATH_FILTER)

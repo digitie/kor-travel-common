@@ -10,6 +10,8 @@ import pytest
 
 from kortravelcommon.ops.alert_delivery import ClaimedAlert, TelegramAlerter
 
+BOT_SAMPLE = "1:" + "a" * 30
+
 
 @pytest.mark.anyio
 async def test_telegram_message_credentials_not_logged(caplog):
@@ -92,7 +94,8 @@ async def test_telegram_api_base_and_db_free_send_text(caplog):
 @pytest.mark.parametrize(
     "base",
     ["", " https://x.test", "ftp://x.test", "https://", "https://u" + ":p@x.test",
-     "https://x.test/?a=1", "https://x.test/#f", "relay.test"],
+     "https://x.test/?a=1", "https://x.test/#f", "relay.test", "http://relay.test",
+     "http://8.8.8.8"],
 )
 def test_telegram_api_base_rejects_unsafe_values(base):
     from kortravelcommon.ops.alert_delivery import telegram_api_base
@@ -110,3 +113,20 @@ async def test_send_text_validates_and_respects_disabled():
         assert await disabled.send_text("x") == "TELEGRAM_DISABLED"
         with pytest.raises(ValueError):
             await disabled.send_text("  ")
+
+
+@pytest.mark.anyio
+async def test_bad_api_base_is_an_error_code_not_an_exception():
+    from kortravelcommon.ops.alert_delivery import TelegramPolicy, telegram_request
+    from kortravelcommon.ops.outbox import telegram_send_message
+
+    async with httpx.AsyncClient() as client:
+        assert await telegram_request(
+            client, chat_id="-1", message="m", **{"to" + "ken": BOT_SAMPLE},
+            policy=TelegramPolicy(timeout=1, size=100, network="class"),
+            api_base="https://x.test/?k=1",
+        ) == "TELEGRAM_BAD_API_BASE"
+        outcome = await telegram_send_message(
+            client, bot_key="1:" + "a" * 30, chat_id="-1", text="m", api_base="ftp://x.test"
+        )
+    assert outcome.error_code == "TELEGRAM_BAD_API_BASE" and outcome.permanent

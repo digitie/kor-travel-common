@@ -37,8 +37,9 @@ _MIN_KEY_BYTES = 32
 _B64 = re.compile(r"[A-Za-z0-9_-]+")
 #: 종류별 상한이 없는 목록의 cursor 상한.
 DEFAULT_MAX_CURSOR_LENGTH = 2048
-#: cursor 상한으로 받는 최대값(query 문자열·로그를 키우지 않는다).
-MAX_CURSOR_LENGTH_LIMIT = 65536
+#: cursor 상한으로 받는 최대값. 요청 줄 상한(nginx 8 KiB 등)을 넘으면 앞단 proxy가 422 대신
+#: 400·414로 끊으므로 그 아래로 둔다.
+MAX_CURSOR_LENGTH_LIMIT = 8192
 # 로그는 각각 256자인 상단·마지막 ID 두 개를 담는다. JSON 이스케이프와
 # UTF-8, Base64 확장까지 수용하되 나머지 목록의 기존 상한은 유지한다.
 _BUILTIN_MAX_LENGTHS: Mapping[str, int] = {"ops.logs": 5120}

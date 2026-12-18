@@ -66,9 +66,13 @@ DEFAULT_SENSITIVE_KEY_PARTS: tuple[str, ...] = (
     "CREDENTIAL",
 )
 
+# scheme 머리는 앞 글자가 scheme 글자가 아닐 때만 시작한다(긴 글자 줄에서 시작점마다 끝까지 읽지 않게).
+# 사용자 이름은 비어도 되고(`redis://:pw@`), 비밀번호는 authority 안 마지막 `@`까지다(`#`·`@` 포함).
 _URL_USERINFO = re.compile(
-    r"(?P<head>[a-zA-Z][a-zA-Z0-9+.\-]*://[^:/?#@\s]+:)(?P<password>[^@/?#\s]+)@"
+    r"(?P<head>(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{0,31}://[^:/?#@\s]*:)"
+    r"(?P<password>[^/?\s]*)@"
 )
+_PERCENT = re.compile(r"%[0-9A-F]{2}")
 
 #: 가릴 원천. key 하나가 여러 값을 가질 수 있어 쌍의 목록도 받는다.
 SecretEnvironment: TypeAlias = Mapping[str, str | None] | Iterable[tuple[str, str | None]]
@@ -81,7 +85,11 @@ def is_sensitive_env_name(key: str, parts: Iterable[str] = DEFAULT_SENSITIVE_KEY
 
 
 def redact_url_password(value: str, replacement: str = REDACTED) -> str:
-    """값 안 URL userinfo의 비밀번호 구간만 가린다(`..._BASE_URL`은 읽을 수 있게 둔다)."""
+    """값 안 URL userinfo의 비밀번호 구간만 가린다(`..._BASE_URL`은 읽을 수 있게 둔다).
+
+    한계: 인코딩하지 않은 `/`·`?`가 든 비밀번호는 그 앞까지만 비밀번호로 본다."""
+    if "://" not in value:
+        return value
     return _URL_USERINFO.sub(lambda m: f"{m.group('head')}{replacement}@", value)
 
 
@@ -92,8 +100,9 @@ def _variants(value: str) -> set[str]:
     escaped = json.dumps(value, ensure_ascii=False)[1:-1]
     out.add(escaped)
     out.add(json.dumps(value)[1:-1])
-    out.add(quote(value, safe=""))
-    out.add(quote_plus(value, safe=""))
+    for encoded in (quote(value, safe=""), quote(value), quote_plus(value, safe="")):
+        out.add(encoded)
+        out.add(_PERCENT.sub(lambda m: m.group(0).lower(), encoded))
     return out
 
 
@@ -131,30 +140,65 @@ class SecretScrubber:
         variants = {v for v in variants if len(v) >= min_length and v != replacement}
         self._replacement = replacement
         self._count = len(values)
-        # 긴 값부터 — 다른 비밀의 일부인 짧은 비밀이 긴 비밀을 쪼개 꼬리를 남기지 않게 한다.
-        self._pattern = (
-            re.compile("|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True)))
-            if variants
-            else None
-        )
+        self._variants = tuple(sorted(variants, key=len, reverse=True))
 
     def __repr__(self) -> str:
         return f"SecretScrubber(values={self._count})"
 
     def text(self, text: str) -> str:
         """텍스트에서 알려진 비밀 값(변형 포함)과 URL userinfo 비밀번호를 가린다."""
-        if self._pattern is not None:
-            text = self._pattern.sub(self._replacement, text)
+        if self._variants:
+            text = self._mask(text)
         return redact_url_password(text, self._replacement)
 
+    def _mask(self, text: str) -> str:
+        # 모든 출현(겹침 포함)의 구간을 모아 합친 뒤 한 번에 바꾼다 — 겹친 두 비밀
+        # (`abcd1234`·`1234wxyz`)의 꼬리가 남지 않는다.
+        spans: list[tuple[int, int]] = []
+        for variant in self._variants:
+            start = text.find(variant)
+            while start >= 0:
+                spans.append((start, start + len(variant)))
+                start = text.find(variant, start + 1)
+        if not spans:
+            return text
+        spans.sort()
+        out: list[str] = []
+        last = 0
+        cur_start, cur_end = spans[0]
+        for start, end in spans[1:]:
+            if start <= cur_end:
+                cur_end = max(cur_end, end)
+                continue
+            out.append(text[last:cur_start])
+            out.append(self._replacement)
+            last = cur_end
+            cur_start, cur_end = start, end
+        out.append(text[last:cur_start])
+        out.append(self._replacement)
+        out.append(text[cur_end:])
+        return "".join(out)
+
     def structure(self, value: object) -> object:
-        """dict·list·tuple 안의 문자열 잎을 모두 가린다. 키와 중첩 모양은 그대로 둔다(tuple은 list)."""
+        """dict·list·tuple·set 안의 문자열·bytes 잎과 문자열 키를 가린다.
+
+        중첩 모양은 그대로 둔다(tuple은 list, set·frozenset은 같은 종류). bytes는 UTF-8
+        (`surrogateescape`)로 읽어 가린 뒤 다시 bytes로 만든다."""
         if isinstance(value, str):
             return self.text(value)
+        if isinstance(value, bytes):
+            return self.text(value.decode("utf-8", "surrogateescape")).encode(
+                "utf-8", "surrogateescape"
+            )
         if isinstance(value, Mapping):
-            return {key: self.structure(item) for key, item in value.items()}
+            return {
+                (self.text(key) if isinstance(key, str) else key): self.structure(item)
+                for key, item in value.items()
+            }
         if isinstance(value, (list, tuple)):
             return [self.structure(item) for item in value]
+        if isinstance(value, (set, frozenset)):
+            return type(value)(self.structure(item) for item in value)
         return value
 
 

@@ -14,6 +14,7 @@ SQLite·메모리 storage(개발·시험)는 다시 읽기만 한다.
 
 import ctypes
 import json
+import logging
 import math
 import os
 import stat
@@ -28,6 +29,8 @@ from pathlib import Path
 _CLOCK_DRIFT_SECONDS = 1.0
 #: 고아 run 정산 advisory lock의 class 키('ktor'). 두 번째 키는 run id의 CRC32(int4).
 ORPHAN_CLOSE_LOCK_CLASS = 0x6B746F72
+_LOG = logging.getLogger("kortravelcommon.dagster_recovery")
+_WARNED_NO_LOCK = False
 
 
 @dataclass(frozen=True)
@@ -315,44 +318,78 @@ def _orphan_close_lock(instance, run_id):
     storage = getattr(instance, "run_storage", None)
     connect = getattr(storage, "connect", None)
     if not callable(connect):
+        _warn_no_lock(type(storage).__name__)
         yield "none"
         return
     with connect() as conn:
-        if getattr(getattr(conn, "dialect", None), "name", None) != "postgresql":
+        dialect = getattr(getattr(conn, "dialect", None), "name", None)
+        if dialect != "postgresql":
+            if dialect != "sqlite":
+                _warn_no_lock(str(dialect))
             yield "none"
             return
         from sqlalchemy import text
 
         params = {"cls": ORPHAN_CLOSE_LOCK_CLASS, "key": _orphan_lock_key(run_id)}
-        acquired = conn.execute(text("SELECT pg_try_advisory_lock(:cls, :key)"), params).scalar()
+        acquired = conn.execute(
+            text("SELECT pg_try_advisory_lock(CAST(:cls AS int4), CAST(:key AS int4))"), params
+        ).scalar()
         if acquired is not True:
             yield "busy"
             return
         try:
             yield "held"
         finally:
-            conn.execute(text("SELECT pg_advisory_unlock(:cls, :key)"), params)
+            conn.execute(
+                text("SELECT pg_advisory_unlock(CAST(:cls AS int4), CAST(:key AS int4))"), params
+            )
+
+
+def _warn_no_lock(kind):
+    global _WARNED_NO_LOCK
+    if not _WARNED_NO_LOCK:
+        _WARNED_NO_LOCK = True
+        _LOG.warning(
+            "고아 run 정산 잠금을 쓸 수 없는 run storage(%s) — 다시 읽기만으로 닫는다"
+            "(heartbeat reaper와 recovery sensor가 함께 돌면 실패 이벤트가 두 번 쌓일 수 있다)",
+            kind,
+        )
 
 
 def close_orphan_run(instance, run_id, *, start_time, still_orphan, message, failure_data=None):
+    return (
+        close_orphan_run_outcome(
+            instance, run_id, start_time=start_time, still_orphan=still_orphan,
+            message=message, failure_data=failure_data,
+        )
+        == "closed"
+    )
+
+
+def close_orphan_run_outcome(
+    instance, run_id, *, start_time, still_orphan, message, failure_data=None
+):
     """고아 run 하나를 한 번만 실패로 닫는다(heartbeat reaper·recovery sensor 공용). 닫았으면 True.
 
     run별 advisory lock을 기다리지 않고 잡은 뒤(못 잡으면 False — 다른 정산기가 닫는 중) run을
     다시 읽는다. 시작 시각이 `start_time`과 같고 `still_orphan(record)`가 True일 때만
     `report_run_failed`를 부른다. 이미 끝난 run(다른 쪽이 먼저 닫음·정상 종료)은 건드리지 않는다.
     `still_orphan`은 상태(STARTED)를 포함해 호출자의 귀속 판정을 다시 한다.
+
+    `close_orphan_run`은 닫았는지(bool)만, `close_orphan_run_outcome`은 "closed"·"skipped"
+    (끝났거나 귀속이 바뀜)·"busy"(다른 정산기가 잠금을 쥠 — 나중에 다시 볼 것)를 돌려준다.
     """
     with _orphan_close_lock(instance, run_id) as lock:
         if lock == "busy":
-            return False
+            return "busy"
         current = instance.get_run_record_by_id(run_id)
         if current is None or current.start_time != start_time or not still_orphan(current):
-            return False
+            return "skipped"
         if failure_data is None:
             instance.report_run_failed(current.dagster_run, message)
         else:
             instance.report_run_failed(current.dagster_run, message, failure_data)
-        return True
+        return "closed"
 
 
 def native_incarnation_recovery_sensor(

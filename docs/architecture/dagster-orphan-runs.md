@@ -19,7 +19,7 @@ run worker가 사라진 STARTED run(컨테이너 재시작 등)을 닫는 곳이
 
 `close_orphan_run(instance, run_id, *, start_time, still_orphan, message, failure_data=None)`:
 
-1. Dagster run storage 연결(`instance.run_storage.connect()`)에서 run별 PostgreSQL advisory lock을 **기다리지 않고** 잡는다. 키는 `(ORPHAN_CLOSE_LOCK_CLASS = 0x6B746F72 'ktor', crc32(run_id))`.
+1. Dagster run storage 연결(`instance.run_storage.connect()`, dagster-postgres는 AUTOCOMMIT·NullPool)에서 run별 PostgreSQL advisory lock을 **기다리지 않고** 잡는다. 키는 int4 두 개 `(ORPHAN_CLOSE_LOCK_CLASS = 0x6B746F72 'ktor', crc32(run_id))`라 앱의 bigint 키 공간과 겹치지 않는다. CRC32가 겹친 두 run은 서로를 잠깐 막을 뿐(건너뛰고 다음 주기에 다시 본다) 잘못 닫지 않는다.
 2. 못 잡으면 건너뛴다 — 다른 정산기가 지금 이 run을 닫고 있다.
 3. 잡았으면 run을 다시 읽어 시작 시각이 목록에서 본 값과 같고 `still_orphan(record)`(상태 STARTED + 호출자의 귀속 판정)가 참일 때만 `report_run_failed`를 부른다. 이미 끝난 run(먼저 닫힘·정상 종료)은 건드리지 않는다.
 4. 잠금을 푼다.
@@ -36,7 +36,9 @@ run worker가 사라진 STARTED run(컨테이너 재시작 등)을 닫는 곳이
 
 - 잠금은 두 정산기 **사이**만 막는다. 운영자의 수동 terminal 쓰기·다른 도구의 `report_run_failed`는 잠금을 쓰지 않는다(다시 읽기로 대부분 건너뛰지만 원자적이지 않다).
 - run storage가 PostgreSQL이 아닌 배포에서 두 정산기가 함께 돌면 다시 읽기만 남는다(창이 밀리초로 줄지만 0은 아니다). 운영은 PostgreSQL이다.
-- `instance.run_storage.connect()`는 Dagster SQL storage의 공개 메서드지만 문서화된 사용자 API는 아니다. Dagster major 갱신 때 시험(`tests/test_dagster_orphan_close.py`)으로 확인한다.
+- `instance.run_storage.connect()`는 Dagster SQL storage의 공개 메서드지만 문서화된 사용자 API는 아니다. 실제 `PostgresRunStorage`(dagster-postgres)에서 연결·dialect·잠금 해제를 `tests/ops/test_orphan_close_pg.py`(PostgreSQL CI job)가, 정산기 연결을 `tests/test_dagster_orphan_close.py`가 본다. Dagster 갱신 때 두 시험으로 확인한다.
+- 잠금이 조용히 빠지는 경우: `storage:` 대신 옛 개별 storage 설정으로 `connect()`가 없는 run storage(LegacyRunStorage 등)를 쓰거나, run storage 연결이 transaction pooling pgbouncer를 거치면(session advisory lock이 연결과 함께 유지되지 않는다) 다시 읽기만 남는다. 첫 번째 경우는 한 번 경고 로그를 남긴다.
+- 잠금을 못 잡은 run(다른 정산기가 닫는 중)은 그쪽이 닫지 않을 수도 있다(판정이 다르거나 실패). heartbeat reaper는 그런 run이 하나라도 있으면 예외로 끝나 5분 뒤 다시 본다(이미 닫힌 run은 그때 건너뛴다). sensor는 60초 주기로 다시 본다.
 
 ## 앱이 할 일
 

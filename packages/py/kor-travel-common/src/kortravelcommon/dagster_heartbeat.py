@@ -175,9 +175,10 @@ def reap_orphan_runs(location: str, since: float) -> list[str]:
     from dagster import DagsterInstance
     from dagster._core.storage.dagster_run import DagsterRunStatus, RunsFilter
 
-    from .dagster_recovery import close_orphan_run
+    from .dagster_recovery import close_orphan_run_outcome
 
     failed = []
+    busy = 0
     with DagsterInstance.get() as instance:
         records = instance.get_run_records(
             filters=RunsFilter(
@@ -187,7 +188,7 @@ def reap_orphan_runs(location: str, since: float) -> list[str]:
         for record in records:
             if not _orphan_before(record, since, DagsterRunStatus.STARTED):
                 continue
-            if close_orphan_run(
+            outcome = close_orphan_run_outcome(
                 instance,
                 record.dagster_run.run_id,
                 start_time=record.start_time,
@@ -195,8 +196,17 @@ def reap_orphan_runs(location: str, since: float) -> list[str]:
                     current, since, DagsterRunStatus.STARTED
                 ),
                 message=_ORPHAN_MESSAGE,
-            ):
+            )
+            if outcome == "closed":
                 failed.append(record.dagster_run.run_id)
+            elif outcome == "busy":
+                busy += 1
+    if busy:
+        for run_id in failed:
+            _LOG.warning("orphan run failed: %s", run_id)
+        # 다른 정산기가 닫는 중이던 run은 그쪽이 닫지 않을 수도 있다(판정이 다름·실패).
+        # 예외로 알려 probe가 5분 뒤 다시 정리하게 한다(이미 닫은 run은 그때 건너뛴다).
+        raise RuntimeError(f"orphan reaper: {busy} run(s) locked by another closer; retry later")
     return failed
 
 

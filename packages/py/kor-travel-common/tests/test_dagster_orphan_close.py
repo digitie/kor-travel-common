@@ -69,7 +69,8 @@ def test_close_once_and_second_closer_sees_terminal():
     assert [r[0] for r in instance.reported] == ["r1"]
     locks = [sql for sql, _ in instance.sql if "advisory" in sql]
     assert locks == [
-        "SELECT pg_try_advisory_lock(:cls, :key)", "SELECT pg_advisory_unlock(:cls, :key)",
+        "SELECT pg_try_advisory_lock(CAST(:cls AS int4), CAST(:key AS int4))",
+        "SELECT pg_advisory_unlock(CAST(:cls AS int4), CAST(:key AS int4))",
     ] * 2
     cls = {params["cls"] for _, params in instance.sql}
     assert cls == {dagster_recovery.ORPHAN_CLOSE_LOCK_CLASS}
@@ -130,3 +131,21 @@ def test_heartbeat_reaper_uses_the_shared_close(monkeypatch):
     monkeypatch.setattr(dagster.DagsterInstance, "get", staticmethod(get))
     assert dagster_heartbeat.reap_orphan_runs("loc", since=100.0) == ["old"]
     assert [r[0] for r in instance.reported] == ["old"]
+
+
+def test_heartbeat_reaper_retries_when_another_closer_holds_the_lock(monkeypatch):
+    rows = {"old": _record("old", start=10.0)}
+    instance = _Instance(rows, acquired=False)
+    instance.get_run_records = lambda **_: [rows["old"]]
+
+    @contextmanager
+    def get():
+        yield instance
+
+    monkeypatch.setattr(dagster.DagsterInstance, "get", staticmethod(get))
+    with pytest.raises(RuntimeError, match="retry later"):
+        dagster_heartbeat.reap_orphan_runs("loc", since=100.0)
+    assert not instance.reported
+    assert dagster_recovery.close_orphan_run_outcome(
+        instance, "old", start_time=10.0, still_orphan=_started, message="m"
+    ) == "busy"
