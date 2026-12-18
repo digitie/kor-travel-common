@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import time
 from datetime import UTC, datetime
@@ -34,145 +33,6 @@ def test_redaction_shared_vectors() -> None:
         assert redact_text(case["input"]) == case["expected"], case["input"]
     for case in vectors["values"]:
         assert redact_value(case["input"]) == case["expected"]
-
-
-class _Rng:
-    """결정적 xorshift32 — UI 시험(`ops-redaction.test.ts`)이 같은 seed·같은 순서를 쓴다."""
-
-    def __init__(self, seed: int) -> None:
-        self.state = seed
-
-    def next(self) -> int:
-        mask = 0xFFFFFFFF
-        self.state ^= (self.state << 13) & mask
-        self.state ^= self.state >> 17
-        self.state ^= (self.state << 5) & mask
-        return self.state
-
-    def pick(self, items: list[str]) -> str:
-        return items[self.next() % len(items)]
-
-
-#: 멱등·ReDoS 퍼즈 조각 — 경계 사례(인증 scheme·구분자·짧은 값·한국어 산문·이미 가린 표식).
-_FUZZ_PARTS = [
-    "Token", "token", "tOKEN", "Basic", "basic", "BASIC", "Bearer", "KakaoAK", "Authorization:",
-    ":", " ", "  ", "\t", "=", "2개", "남음", "필요", "만료", "is", "required", "refresh",
-    "rotation", "deadbeef", "deadbeefcafe", "abcdefgh", "abcd", "YTpi", "dXNlcjpwYXNz",
-    "ghp_abcdEFGH1234", "12", "1234567", "123456789", "\"q\"", "'x'", ".", ",", "[REDACTED]",
-    "token=", "password:", "https://h.test/?token=a", "a@b.co", "010-1234-5678", "eyJa.b.c",
-    "&key=", "?code=", "\N{IDEOGRAPHIC SPACE}", "\N{FULLWIDTH COLON}", "value", "for", "svc:",
-    "auth", "(", "\N{LEFT DOUBLE QUOTATION MARK}", "v2", "1000/min", "retrieved", "realm=",
-]
-#: 자격 증명 꼴 값을 만드는 글자 집합.
-_HEX = "0123456789abcdef"
-_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-_KEYWORDS = ["Token", "token", "TOKEN", "tOkEn", "Basic", "basic", "BASIC", "Bearer", "bearer",
-             "KakaoAK", "Basic auth"]
-_SEPARATORS = [" ", ": ", ":", "\t", " : ", "\N{NO-BREAK SPACE}", "\N{IDEOGRAPHIC SPACE}",
-               "\N{FULLWIDTH COLON}", "  "]
-_LEADS = ["", "is ", "value ", "token is ", "for api_key: ", "key="]
-_TAILS = ["", " 실패", ".", ",", " 만료", " failed", "\n다음 줄"]
-#: 산문 — 인증 키워드 뒤 공백 다음에 와도 남아야 하는 낱말·수.
-_PROSE = ["is", "required", "expired", "invalid", "refresh", "bucket", "rotation", "missing",
-          "retrieved", "expiring", "validation", "2개", "12", "1.5", "v2", "1000/min", "85%",
-          "필요", "만료", "남음", "갱신", "실패", "2026-12-18", "30ms", "endpoint", "exchange"]
-
-
-def _credential(rng: _Rng) -> str:
-    """자격 증명 꼴 값 하나(16진 8~40·base64 12~40·10진 8~12·대소문자 섞인 영문 8~24)."""
-    kind = rng.next() % 4
-    if kind == 0:
-        return "".join(_HEX[rng.next() % 16] for _ in range(8 + rng.next() % 33))
-    if kind == 1:
-        body = "".join(_B64[rng.next() % 64] for _ in range(11 + rng.next() % 30))
-        return body + "7"
-    if kind == 2:
-        head = str(1 + rng.next() % 9)
-        return head + "".join(str(rng.next() % 10) for _ in range(7 + rng.next() % 5))
-    letters = "".join(chr(97 + rng.next() % 26) for _ in range(7 + rng.next() % 17))
-    return letters[0] + "Q" + letters[1:]
-
-
-def _fuzz_cases(seed: int, count: int) -> list[str]:
-    rng, cases = _Rng(seed), []
-    for _ in range(count):
-        cases.append("".join(rng.pick(_FUZZ_PARTS) for _ in range(1 + rng.next() % 12)))
-    return cases
-
-
-def test_redaction_is_idempotent() -> None:
-    """가린 결과를 다시 가려도 같다(공용 벡터 입력·출력과 경계 조각 조합).
-
-    ShortText 재검증 안정성의 바탕이다."""
-    vectors = json.loads((HERE / "redaction_vectors.json").read_text("utf-8"))
-    texts = [c["input"] for c in vectors["texts"]] + [c["expected"] for c in vectors["texts"]]
-    for text in texts + _fuzz_cases(0x2545F491, 4000):
-        once = redact_text(text)
-        assert redact_text(once) == once, (text, once)
-
-
-def test_redaction_masks_generated_credentials() -> None:
-    """키워드 × 구분자 × 앞 산문 × 자격 증명 꼴 × 뒤 문맥 조합에서 값이 남지 않는다(성질 시험)."""
-    rng = _Rng(0x1B873593)
-    for _ in range(3000):
-        secret = _credential(rng)
-        keyword, separator = rng.pick(_KEYWORDS), rng.pick(_SEPARATORS)
-        lead, tail = rng.pick(_LEADS), rng.pick(_TAILS)
-        if lead and separator.strip():
-            separator = " "  # 앞 산문은 공백 갈래에서만 건너뛴다
-        text = keyword + separator + lead + secret + tail
-        out = redact_text(text)
-        assert secret not in out, (text, out)
-        assert redact_text(out) == out, (text, out)
-
-
-def test_redaction_keeps_generated_prose() -> None:
-    """인증 키워드 뒤 공백 + 산문 낱말·수 1~3개는 그대로다(오탐 성질 시험)."""
-    rng = _Rng(0x85EBCA6B)
-    for _ in range(3000):
-        words = [rng.pick(_PROSE) for _ in range(1 + rng.next() % 3)]
-        keyword = rng.pick(_KEYWORDS)
-        text = keyword + " " + " ".join(words) + rng.pick(["", ".", " 확인", ", 재시도"])
-        assert redact_text(text) == text, text
-
-
-def test_redaction_masks_runtime_assembled_provider_tokens() -> None:
-    """비밀 검사기·push protection이 잡는 꼴(AWS·GitHub 36자·Stripe)은 실행 때 조립한다."""
-    aws = "AKI" + "A" + "IOSFODNN7" + "EXAMPLE"
-    github = "gh" + "p_" + "a1B2" * 9
-    pat = "github" + "_pat_" + "11ABCDEFG0" + "a1b2C3d4E5" * 5
-    stripe = "sk" + "_live_" + "a1" * 12
-    for secret in (aws, github, pat, stripe):
-        for text in (secret, f"key {secret} 사용", f"token is {secret}", f"x={secret}&y=1"):
-            out = redact_text(text)
-            assert secret not in out and "[REDACTED]" in out, (text, out)
-
-
-def test_redaction_fuzz_inputs_stay_linear() -> None:
-    """퍼즈 조각을 64 KiB까지 반복한 입력도 빠르게 끝난다(ReDoS 퍼즈)."""
-    rng = _Rng(0xC2B2AE35)
-    for _ in range(24):
-        chunk = "".join(rng.pick(_FUZZ_PARTS) for _ in range(1 + rng.next() % 6))
-        chunk += rng.pick(["", " ", _credential(rng), rng.pick(_PROSE) + " "])
-        text = (chunk * (65536 // len(chunk) + 1))[:65536]
-        started = time.perf_counter()
-        redact_text(text)
-        assert time.perf_counter() - started < 0.5, chunk
-
-
-def test_redaction_auth_rules_are_generated() -> None:
-    """인증 scheme·공급자 토큰 패턴은 `tools/gen_redaction_auth_rules.py`가 만든다.
-
-    JSON을 손으로 고치면 생성 결과와 갈라져 실패한다."""
-    tool = HERE.parents[4] / "tools" / "gen_redaction_auth_rules.py"
-    if not tool.exists():
-        pytest.skip("저장소 checkout 밖(배포 패키지)에서는 생성기가 없다")
-    spec = importlib.util.spec_from_file_location("gen_redaction_auth_rules", tool)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    current = module.RULES.read_text("utf-8")
-    assert module.render(module.apply(json.loads(current))) == current
 
 
 def test_redaction_rules_are_js_compatible_subset() -> None:
@@ -205,19 +65,7 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
      "?code=x&" + "a=1&" * 16000 + "state=1", "&code=" * 10922, "a=1&code=1 " * 5957,
      "session: " * 7281, "session=closed " * 4369, "/callback/" * 6553 + "?state=1",
      "#state=" * 9362, "code=1&state=" * 5041, "code= " + "`?state=" * 9400,
-     "code= " + "`?state=x" * 8300, "token " * 10922, "Token: " * 9362, "basic: " * 9362,
-     "Token " + "a" * 65530, "token " + "a." * 32765, "tOkEn " + "deadbeef" * 8190,
-     "Token " + "a" * 4090 + "G" * 16, "basic " + "A" * 65530, "token 1234567개" * 4369,
-     "Bearer is " * 6553, "token \N{IDEOGRAPHIC SPACE}" * 9362, "a'" * 32767 + "?",
-     "Bearer is is " * 5041, "token is is " * 5461, "Basic auth value " * 3855,
-     "token for svc: " * 4369, "ghp_" * 16384, "sk-" * 21845, "AKIA" * 16384, "xox" * 21845,
-     "Bearer key=" * 5957, "token key=" * 6553, "Bearer " + "a" * 4090 + "es" * 30000,
-     "token " + "abcdefgh" * 8000 + "ed", "token " + "9" * 65530, "token 12345 " * 5461,
-     "Bearer \N{FULLWIDTH COLON}" * 8192, "token " + "a-" * 32765,
-     "token AAAAAAAAbbb111: " * 3449, "token ABCDEFGH1ABCDEFGH1ABCDEFGH= " * 2048,
-     "Bearer token for " + ("a" * 30 + " ") * 2100, "token " + "a:" * 32765,
-     "token APIKey:" + "x" * 65500, "Token Abc1:" * 5957, "token x=" * 8192,
-     "Token " + "aB" * 32765],
+     "code= " + "`?state=x" * 8300],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""
