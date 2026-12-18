@@ -171,3 +171,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-506](tasks/T-506-quarterly-drift-audit.md) | BLOCKED | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
 | [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | BLOCKED | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 | T-005 |
 | [T-508](tasks/T-508-deferred-items-reevaluation.md) | BLOCKED | P3 | 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리) | T-213, T-310 |
+| [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | IN_PROGRESS | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 | 없음 |

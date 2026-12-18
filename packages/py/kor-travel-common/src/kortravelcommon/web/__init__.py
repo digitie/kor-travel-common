@@ -21,6 +21,7 @@
 | ``warmup`` | 기동 warmup·``/ready`` 상태 |
 | ``admin_roles_issues`` | 관리 셸 역할 형식 오류 보고 라우터·상한기(FastAPI, Prometheus 없음) |
 | ``admin_roles_issues_metrics`` | 위 보고의 Prometheus 카운터 도우미(extra ``prometheus`` 필요) |
+| ``metrics_auth`` | Prometheus ``/metrics``용 지표 전용 Bearer 의존성(fail-closed, 상수 시간) |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """
