@@ -1,11 +1,13 @@
-# T-510 전 프로젝트 컨테이너 베이스 이미지 통일 — 조사·제안·도입 순서([향후])
+# T-510 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서([향후])
 
 - 상태: READY
 - 우선순위: P3
-- Gate: 문서 검증, 착수 시 ADR 2인 리뷰·common 검사기 단위 시험, 앱별 PR의 amd64·arm64 이미지 빌드·기동 증거
+- Gate: 문서 검증. 앱별 PR은 각 저장소 gate + amd64·arm64 이미지 빌드·기동 증거
 - 선행: 없음
-- 외부 선행: 소유자 결정 O-1~O-4(아래 §결정 요청), 각 앱 저장소의 Dockerfile PR, kor-travel-docker-manager의 arm64 빌드·운반 절차 PR
+- 외부 선행: 없음(권장안). 적용은 각 앱 저장소의 `[향후]` draft PR과 kor-travel-docker-manager의 arm64 빌드·운반 절차 PR 몫
 
+> **지위: 권장안(2026-12-18 소유자 결정).** 정책 변경이 아니다 — common은 앱 Dockerfile을 검사하거나 막지 않고, 검사기·`enforce` 승격·`versions.json` 강제 축을 두지 않는다. 앱 팀용 요약은 [컨테이너 베이스 이미지 권장안](../standards/container-base-images.md)이다. ADR은 필요 없다 — 나중에 이 권장을 필수로 바꾸기로 할 때만 ADR을 쓴다.
+>
 > **이 문서는 할 일을 기록만 한다.** 구현은 없다. 조사는 각 저장소 `origin/main`을 코드로만 읽었다(이미지를 받거나 빌드하지 않음 — NOT_RUN(코드 읽기 조사)). digest가 가리키는 Python patch·Debian 릴리스처럼 코드에 적히지 않은 값은 **미확인**으로 표시했다.
 
 ## 목표
@@ -16,7 +18,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 1. 7개 저장소의 모든 운영 이미지 베이스를 한 표로 고정한다(§조사).
 2. geo API가 full `python:3.12-trixie`에서 slim으로 갈 수 있는지 판정한다(§geo API slim 판정).
-3. 소수의 정본 베이스를 common 한 곳(버전 정책)에 핀하고, 앱 Dockerfile이 그것을 쓰는지 검사하는 방안을 제안한다(§제안).
+3. 소수의 권장 베이스를 common 문서 한 곳([권장안](../standards/container-base-images.md))에 적는다(§제안). 앱 Dockerfile을 검사·강제하지 않는다.
 4. QEMU 빌드를 빠르게 하는 빌드 단계 규칙과 **arm64 빌드 전체가 buildx builder 하나를 쓰는** 캐시 공유 목표를 적는다.
 5. 앱별 작업량(S/M/L)·위험과 도입 순서를 고정한다.
 
@@ -33,7 +35,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 | kor-travel-docker-manager | `98327187` |
 | kor-travel-common(이 문서의 기준) | `ef50e97` |
 
-- **현행 common 정책**: `versions.json` `axes.python-image`는 `recommended: 3.12-slim`, `checked: false`, 비고 "Dockerfile 파싱은 도구 범위 밖"이다. `axes.node.image`는 `node:26.13.1-bookworm-slim`이며 [versions](../standards/versions.md) §2는 "Node Dockerfile은 정확 Node tag와 SHA256 digest를 핀한다. **배포판·libc는 앱별로 보존하며 중앙 레지스트리는 공통 digest 값을 강제하지 않는다**"고 적는다. 이 task의 제안은 그 문장을 뒤집으므로 **ADR이 필요하다**(§제안 P-0).
+- **현행 common 정책**: `versions.json` `axes.python-image`는 `recommended: 3.12-slim`, `checked: false`, 비고 "Dockerfile 파싱은 도구 범위 밖"이다. `axes.node.image`는 `node:26.13.1-bookworm-slim`이며 [versions](../standards/versions.md) §2는 "Node Dockerfile은 정확 Node tag와 SHA256 digest를 핀한다. **배포판·libc는 앱별로 보존하며 중앙 레지스트리는 공통 digest 값을 강제하지 않는다**"고 적는다. 이 task는 권장안이라 그 문장을 **바꾸지 않는다** — 강제하지 않고 기본 선택지만 알린다. 나중에 권장을 필수로 바꾸면 그때 ADR로 이 문장을 고친다(§제안 P-0).
 - [ci-deploy](../standards/ci-deploy.md) §7 CI-35는 `<image>:<tag>@sha256:<digest>` 병기를 요구한다. 형식만 규정하고 값은 앱이 고른다.
 - Node Dockerfile의 FROM(tag+digest)은 이미 `tools/check_node_toolchain.mjs`(재사용 workflow 입력 `node-dockerfiles`)가 정적으로 읽는다 — Python·nginx·uv 베이스는 읽는 도구가 없다.
 - 운영 박스 빌드 금지·레지스트리 없음: 이미지는 개발 PC에서 빌드해 tar로 옮기고 `docker load`한다(Manager `docs/prod-deployment.md` §2·ADR-67, dagster-host는 `scripts/dagster_host_image.py build --platform linux/arm64`). QEMU는 `tonistiigi/binfmt:qemu-v9.2.2 --install arm64`를 WSL 재시작마다 다시 건다. 자동 갱신 도구는 Renovate 없음, `templates/dependabot.yml`만 있다(ADR-005·ADR-008).
@@ -98,7 +100,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 | G-1 | API는 지금 **root**·editable(`pip install -e`) 단일 단계다. non-root·`--prefix` 설치로 바꾸면 `/app/data`(백업·원천·materialize 마운트) 쓰기 권한이 달라진다 | dagster의 `appuser` + `chown` 패턴을 따르고, Manager compose 마운트의 호스트 쪽 소유권을 같은 PR 쌍에서 맞춘다 |
 | G-2 | full 이미지에만 있던 런타임 공유 라이브러리(예: libgdal의 선택 드라이버가 끌어오는 것)를 slim에서 빠뜨린다 | `libgdal36`의 의존을 apt가 끌어오므로 빠질 일은 드물지만, `ldd`로 `_gdal*.so`·`_ogr*.so`의 `not found` 0건을 빌드 단계에서 검사한다 |
 | G-3 | QEMU arm64에서 GDAL 바인딩 컴파일이 OOM(2026-10-15 CPU2·2GiB, 659초 실패) | `parallel=1` 유지 + §제안 P-4의 사전 빌드 wheel로 앱 빌드에서 컴파일 자체를 없앤다 |
-| G-4 | API와 dagster가 다른 Python digest면 GDAL wheel cache(`geo-gdal-py312`)의 ABI 하위 경로가 갈린다 | 두 이미지를 같은 정본 digest로 묶는다(이 task의 목적 자체) |
+| G-4 | API와 dagster가 다른 Python digest면 GDAL wheel cache(`geo-gdal-py312`)의 ABI 하위 경로가 갈린다 | 두 이미지를 같은 권장 digest로 묶는다(이 task의 목적 자체) |
 | G-5 | 크기·빌드 시간 개선을 측정 없이 주장 | 전후 `docker image ls` 크기와 amd64·arm64 빌드 시간을 같은 builder·cold/warm 두 번씩 evidence로 남긴다 |
 
 검증(착수 때, geo PR 몫):
@@ -112,16 +114,16 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 ## 제안
 
-### P-0 결정 문서(ADR)
+### P-0 지위 — 권장안, ADR 없음
 
-[versions](../standards/versions.md) §2의 "배포판·libc는 앱별로 보존, 중앙은 digest를 강제하지 않는다"를 **"운영 이미지 베이스는 common 정본 집합 중 하나여야 한다"**로 바꾸는 ADR을 쓴다(번호는 작성 시점 `docs/adr/README.md`의 다음 번호). [ci-deploy](../standards/ci-deploy.md) CI-35는 형식 규칙으로 남기고, 값 규칙을 versions 쪽에 둔다.
+이 task는 [versions](../standards/versions.md) §2의 "배포판·libc는 앱별로 보존, 중앙은 digest를 강제하지 않는다"를 **바꾸지 않는다.** 권장 베이스는 [컨테이너 베이스 이미지 권장안](../standards/container-base-images.md)에 적고, 앱은 다음에 Dockerfile을 손볼 때 따른다. 검사기·`enforce` 승격·`versions.json` 강제 축은 만들지 않는다. **ADR은 나중에 권장을 필수(MUST)로 바꾸기로 할 때만** 쓴다(그때 versions §2와 ci-deploy §7을 함께 고친다).
 
-### P-1 정본 베이스 집합(작게)
+### P-1 권장 베이스 집합(작게)
 
-| 키 | 정본(제안) | 쓰는 곳 | 비고 |
+| 키 | 권장 | 쓰는 곳 | 비고 |
 |---|---|---|---|
 | `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | 모든 Python 이미지(builder·runtime 둘 다) | 3.13은 **전 저장소가 한 번에** 올릴 때만(공유 Dagster host·code server 줄, PinVi·Manager 해시 잠금, geo GDAL wheel ABI가 함께 움직인다) — 별도 task |
-| `node-runtime` | `node:26.13.1-trixie-slim@sha256:<index digest>` **또는** `node:26.13.1-alpine@sha256:<index digest>` — O-1 | 모든 Node 이미지 | 아래 O-1 |
+| `node-runtime` | `node:26.13.1-trixie-slim@sha256:<index digest>`(권장, 아래 O-1) | 모든 Node 이미지 | 아래 O-1 |
 | `nginx` | `nginx:<안정 줄>-alpine@sha256:<index digest>` + PinVi만 예외 `nginx:<같은 줄>-trixie@…`(geoip2 모듈) — O-3 | gateway 넷·Manager compose gateway | 1.27은 지난 mainline 줄 |
 | `uv` | `ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86a…` | 복사 전용 단계 | weather의 tag만 핀을 digest로 |
 
@@ -131,22 +133,26 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 - tag에 배포판을 적는다(`-slim-trixie`, `-trixie-slim`). 기본 tag(`3.12-slim`)는 다음 Debian 릴리스 때 뜻이 바뀐다.
 - 시험 전용 이미지(Playwright), DB 이미지(postgis·postgres·valkey), RustFS는 범위 밖이다(DB는 versions의 별도 트랙).
 
-**O-1 Node 배포판 — 권고 `trixie-slim`(glibc)**: Python과 같은 Debian 릴리스라 apt 이름·CVE 추적·curl 설치 스크립트가 하나로 줄고, glibc라 native npm 모듈(sharp·lightningcss·SWC) 호환 위험이 가장 낮다. 대가는 alpine 쪽 5개 이미지(geo UI·transport 셋·weather)의 이전과 약간 큰 이미지다. 반대로 alpine을 고르면 bookworm-slim 쪽 3개(Map·PinVi·concierge)가 musl로 옮긴다. 어느 쪽이든 **둘 중 하나로** 줄이는 것이 목적이다. `node:26.13.1-trixie-slim` tag의 존재와 arm64 포함은 착수 때 registry로 확인한다.
+**O-1 Node 배포판 — 권장 `trixie-slim`(glibc)**: Python과 같은 Debian 릴리스라 apt 이름·CVE 추적·curl 설치 스크립트가 하나로 줄고, glibc라 native npm 모듈(sharp·lightningcss·SWC) 호환 위험이 가장 낮다. 대가는 alpine 쪽 5개 이미지(geo UI·transport 셋·weather)의 이전과 약간 큰 이미지다. 반대로 alpine을 고르면 bookworm-slim 쪽 3개(Map·PinVi·concierge)가 musl로 옮긴다. 어느 쪽이든 **둘 중 하나로** 줄이는 것이 목적이다. `node:26.13.1-trixie-slim` tag의 존재와 arm64 포함은 착수 때 registry로 확인한다.
 
-### P-2 한 곳에 핀하고 검사한다
+### P-2 한 곳에 적고, 강제하지 않는다
 
-- `versions.json`에 `baseImages` 절(또는 `axes`의 `ecosystem: image` 항목 확장)을 둔다: 키마다 `image`(tag), `digest`, `platforms`(`linux/amd64`, `linux/arm64`), `updated`, `source`. 현행 `python-image` 축(`checked: false`)과 `node.image`는 이 절로 옮기고 지운다(정본 하나).
-- 검사기 `tools/check_base_images.py`(가칭): 앱 Dockerfile의 모든 `FROM`을 정적으로 읽어 (a) 외부 이미지면 정본 집합의 `image@digest`와 **글자 그대로** 일치, (b) 단계 별칭·`scratch`·`--platform=$BUILDPLATFORM`은 허용, (c) ARG 기본값은 `check_node_toolchain.mjs`와 같은 범위만 해석하고 못 읽으면 실패, (d) 매니페스트 예외(Map의 tag 없는 digest form 같은)는 사유와 만료일이 있어야 한다. Node FROM 해석은 기존 `check_node_toolchain.mjs`와 겹치므로 **파서 하나를 공유**하거나 Node 축 검사를 그쪽에 남기고 새 검사기는 Node 외 베이스만 본다 — 착수 때 하나로 정한다.
-- 재사용 workflow 입력 `dockerfiles`(JSON 배열)로 소비자 CI에서 돌리고, ADR-008 단계(report → 소비자별 green → `enforce: fail`, T-502와 같은 승격 절차)를 따른다.
-- 갱신 주기: 정본 digest는 **월 1회(또는 보안 공지 때) common PR 하나로 올리고**, 앱은 그 PR이 알려 주는 새 값을 같은 주에 반영한다. 갱신 PR은 registry에서 index digest·arm64 포함을 확인한 증거를 남긴다(`docker buildx imagetools inspect`). Renovate·dependabot docker 생태계 도입은 T-507 재평가로 넘긴다.
+- 권장 베이스는 [권장안](../standards/container-base-images.md) §2 한 곳에 적는다. `versions.json`의 `axes.python-image`(`checked: false`)·`axes.node.image`는 그대로 두며 이 task가 고치지 않는다(바꾸려면 별도 common PR).
+- **검사기·재사용 workflow 입력·`enforce` 승격은 만들지 않는다.** 앱이 권장과 다르게 남기면 Dockerfile 주석이나 PR 본문에 이유 한 줄이면 된다.
+- digest 값은 채택하는 앱이 채택 때 `docker buildx imagetools inspect`로 index digest·arm64 포함을 확인해 고른다. 같은 시기에 옮기는 앱끼리 같은 값을 쓰면 캐시를 공유하므로, 처음 채택한 앱이 고른 값을 이 문서 §최근 채택 digest에 한 줄 남겨 다음 앱이 따라간다.
+- Renovate·dependabot docker 생태계 도입은 T-507 재평가로 넘긴다.
+
+### 최근 채택 digest
+
+아직 없음(첫 채택 앱이 기록한다).
 
 ### P-3 공용 사전 빌드 베이스(선택)
 
-정본 digest를 맞추면 **베이스 레이어**는 공유되지만, 그 위의 `apt-get` 레이어는 RUN 문장이 저장소마다 달라 공유되지 않는다. 같은 문장이 반복되는 부분만 공용 이미지로 뺀다.
+권장 digest를 맞추면 **베이스 레이어**는 공유되지만, 그 위의 `apt-get` 레이어는 RUN 문장이 저장소마다 달라 공유되지 않는다. 같은 문장이 반복되는 부분만 공용 이미지로 뺀다.
 
 | 이미지(가칭) | 내용 | 쓰는 곳 |
 |---|---|---|
-| `kor-travel-python-base:<내용 해시>` | 정본 Python + `ca-certificates curl` + PGDG 키·`postgresql-client-18`·`zstd` + 시스템 사용자 `appuser` + `kortravelcommon.build_bytecode --stdlib` 결과 | geo 둘·transport·PinVi api(PG client 필요), 나머지는 정본 Python 직접 |
+| `kor-travel-python-base:<내용 해시>` | 권장 Python + `ca-certificates curl` + PGDG 키·`postgresql-client-18`·`zstd` + 시스템 사용자 `appuser` + `kortravelcommon.build_bytecode --stdlib` 결과 | geo 둘·transport·PinVi api(PG client 필요), 나머지는 권장 Python 직접 |
 | `kor-travel-geo-runtime-base:<내용 해시>` | 위 + `libgdal36`·`7zip` + 같은 digest·GDAL 버전으로 미리 빌드한 `GDAL` wheel(`/opt/wheels`) | geo API·dagster(transport가 GDAL을 계속 쓴다면 함께) |
 
 - 레지스트리가 없으므로(Manager ADR-58·67) 공용 베이스는 **개발 PC의 builder 안에만** 있으면 된다: 앱 빌드는 `--build-context base=docker-image://…` 또는 `oci-layout://` named context로 받고, 운영 박스에는 앱 이미지 tar가 그 레이어를 포함해 간다(`docker load`는 이미 있는 레이어를 다시 쓰지 않는다).
@@ -167,59 +173,67 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 - **transport backend의 GDAL**: `libgdal-dev g++` 설치 + `GDAL==$(gdal-config --version)` 컴파일이 있는데, `origin/main`의 `backend` 코드·`uv.lock`에 `osgeo`/`gdal` 사용이 **없다**(2026-10-24 #129 VadaHub 통합 때 추가). 실제로 안 쓰면 빼는 것만으로 transport arm64 빌드에서 가장 무거운 컴파일 단계가 사라진다 — transport가 확인한다.
 - **transport backend의 Playwright Chromium**(`--with-deps`): 실험 수집기용으로 운영 이미지에 상주한다. arm64 지원·크기를 확인하고, 필요하면 수집기 전용 target으로 분리한다.
 - **geo `[loaders]`의 미사용 넷**: §geo API slim 판정 4.
-- **concierge·weather·transport gateway의 tag만 핀**: CI-35 위반 — 정본 전환 때 함께 고친다.
+- **concierge·weather·transport gateway의 tag만 핀**: CI-35 위반 — 권장 베이스 전환 때 함께 고친다.
 
 ## 도입 순서와 작업량
 
 | 순서 | 대상 | 일 | 크기 | 위험 |
 |---|---|---|---|---|
-| 0 | common | ADR(P-0), `versions.json` 정본 절, 검사기·재사용 workflow 입력(report 모드), cache id·builder 규칙 문서 | M | 정본 절 이동이 `check_versions.py`·`check_node_toolchain.mjs` 기존 시험과 충돌 — 같은 PR에서 이전 |
-| 1 | kor-travel-docker-manager | builder 하나·binfmt·GC 절차 문서, dagster-host를 정본 Python digest로(내용 해시 tag가 바뀌어 공유 plane 재생성 필요) | S~M | dagster-host 교체는 plane 재기동 — 운반 순서(ADR-67) 그대로 |
+| 0 | common | [권장안](../standards/container-base-images.md) 문서(이 PR) | S | 없음 — 강제·검사 없음 |
+| 1 | kor-travel-docker-manager | builder 하나·binfmt·GC 절차 문서, dagster-host를 권장 Python digest로(내용 해시 tag가 바뀌어 공유 plane 재생성 필요) | S~M | dagster-host 교체는 plane 재기동 — 운반 순서(ADR-67) 그대로 |
 | 2 | weather | python digest 교체(현재 `f77ac9e4`), uv 이미지 digest 핀, web(O-1 결과에 따라) BUILDPLATFORM 빌드, gateway digest | S | uv cache id의 digest 앞자리도 바뀐다 |
 | 3 | geo dagster | digest 교체, (O-2면) geo-runtime-base 사용 | S | builder·runtime 같은 digest 시험(`test_image_constraints.py`) 갱신 |
-| 4 | **geo API** | full trixie → 정본 slim, builder→runtime 2단계, non-root, 런타임 apt 축소(§geo API slim 판정) | **M~L** | G-1~G-5 |
+| 4 | **geo API** | full trixie → 권장 slim, builder→runtime 2단계, non-root, 런타임 apt 축소(§geo API slim 판정) | **M~L** | G-1~G-5 |
 | 5 | geo UI | (O-1) 배포판 이전, BUILDPLATFORM `next build` | S | native 모듈 대상 arch 설치 확인 |
 | 6 | transport | backend digest 교체·builder 분리·GDAL 제거 확인(P-5)·Playwright 분리 검토, frontend·admin(O-1), gateway 둘 digest | **M** | 이미지 안 회귀 시험이 Dockerfile 문자열을 대조한다(`test_app_pip_cache_contract.py` 등) — 같은 PR에서 갱신 |
-| 7 | PinVi | api·etl digest 교체(`7a8b4750` → 정본), web(O-1), nginx(O-3) | S~M | 이미지 provenance 검증 스크립트·release export 절차 |
-| 8 | concierge | tag만 → 정본 digest, frontend(O-1) | S | ffmpeg 패키지 크기 — 그대로 |
-| 9 | Map | tag 없는 digest → 정본(형식은 매니페스트 예외 또는 tag 병기로), frontend(O-1) | **M** | application baseline provenance(베이스 reference·id label, Manager `map_application_candidate`)가 베이스를 고정값으로 대조한다 — 베이스 교체는 새 baseline 후보 절차 |
-| 10 | common | 소비자별 green 2회 뒤 검사기 `enforce: fail` 승격(T-502 절차) | S | — |
+| 7 | PinVi | api·etl digest 교체(`7a8b4750` → 권장), web(O-1), nginx(O-3) | S~M | 이미지 provenance 검증 스크립트·release export 절차 |
+| 8 | concierge | tag만 → 권장 digest, frontend(O-1) | S | ffmpeg 패키지 크기 — 그대로 |
+| 9 | Map | tag 없는 digest → 권장(형식은 매니페스트 예외 또는 tag 병기로), frontend(O-1) | **M** | application baseline provenance(베이스 reference·id label, Manager `map_application_candidate`)가 베이스를 고정값으로 대조한다 — 베이스 교체는 새 baseline 후보 절차 |
 
-순서 근거: odroid(arm64) 이미지가 QEMU 비용의 전부이므로 odroid 쪽(1~6)을 먼저 하고, n150 전용(7~9)은 뒤에 둔다. 2·3은 이미 같은 `f77ac9e4`라 새 정본으로 옮기는 비용이 가장 작다. geo API는 가장 큰 이득(빌드 도구·full 이미지 제거)이자 가장 큰 변경이라 같은 저장소의 dagster를 먼저 옮겨 GDAL wheel 경로를 검증한 뒤에 한다.
+순서 근거: odroid(arm64) 이미지가 QEMU 비용의 전부이므로 odroid 쪽(1~6)을 먼저 하고, n150 전용(7~9)은 뒤에 둔다. 2·3은 이미 같은 `f77ac9e4`라 새 권장 베이스으로 옮기는 비용이 가장 작다. geo API는 가장 큰 이득(빌드 도구·full 이미지 제거)이자 가장 큰 변경이라 같은 저장소의 dagster를 먼저 옮겨 GDAL wheel 경로를 검증한 뒤에 한다.
 
-## 결정 요청
+## 열린 선택(권장값과 함께)
 
-| ID | 질문 | 권고 |
+권장안이라 소유자 결정을 기다리지 않는다. 아래는 권장값이며 앱 PR이 다른 값을 고르면 이유를 적는다.
+
+| ID | 질문 | 권장 |
 |---|---|---|
-| O-1 | Node 정본 배포판: `trixie-slim`(glibc) vs `alpine`(musl) | `trixie-slim` — Python과 같은 Debian, native 모듈 위험 최소 |
-| O-2 | 공용 사전 빌드 베이스(P-3) 도입 | P-1·P-2 뒤 빌드 시간 측정 후 결정. geo-runtime-base는 GDAL 컴파일 제거 효과가 커서 우선 후보 |
+| O-1 | Node 권장 배포판: `trixie-slim`(glibc) vs `alpine`(musl) | `trixie-slim` — Python과 같은 Debian, native 모듈 위험 최소 |
+| O-2 | 공용 사전 빌드 베이스(P-3) 도입 | 선택. 권장 베이스 전환 뒤 빌드 시간 측정 후 결정. geo-runtime-base는 GDAL 컴파일 제거 효과가 커서 우선 후보 |
 | O-3 | nginx 줄과 배포판(PinVi geoip2 예외 포함) | 안정 줄 하나 + alpine, PinVi만 Debian 예외 |
 | O-4 | Python 3.13 상향 시점 | 이 task와 분리. 베이스 통일을 먼저 끝낸 뒤 전 저장소 동시 상향 |
 
 ## 구현 범위(이 PR)
 
-이 문서와 [tasks](../tasks.md) 요약 행만 추가한다. 코드·`versions.json`·표준 문서·ADR은 바꾸지 않는다.
+이 문서, [tasks](../tasks.md) 요약 행, 앱 팀용 [권장안](../standards/container-base-images.md)과 [standards 색인](../standards/README.md) 행만 추가한다. 코드·`versions.json`·ADR·기존 표준 문서의 규칙은 바꾸지 않는다.
+
+앱별 적용은 각 저장소의 `[향후]` draft PR에서 진행한다(map·pinvi·geo·weather·transport·concierge·docker-manager).
 
 ## 범위 밖
 
 - 앱 저장소 Dockerfile 수정(각 저장소 PR 몫 — common은 앱 저장소를 고치지 않는다).
 - DB·캐시·오브젝트 스토어 이미지(postgis·postgres·valkey·RustFS), 시험 전용 이미지(Playwright).
 - 레지스트리 도입(Manager ADR-58 재검토 조건 — 호스트 셋 이상).
+- 베이스 강제(검사기·`enforce`·versions §2 변경) — 필요해지면 ADR로 별도 결정.
 - Python 3.13 상향(O-4).
 
 ## 예상 변경 파일(착수 때)
 
-- common: `docs/adr/<다음 번호>-container-base-images.md`, `versions.json`, `docs/standards/versions.md` §2, `docs/standards/ci-deploy.md` §7, `tools/check_base_images.py`(가칭)와 시험·fixture, 재사용 workflow 입력, `docs/architecture/consumers.md` 채택 절.
+- common: 이 PR 뒤에는 §최근 채택 digest 한 줄 정도. 강제로 바꾸기로 하면 그때 ADR·`versions.json`·versions §2·검사기(별도 task).
 - 앱: 위 §조사 표의 Dockerfile과 그 Dockerfile 문자열을 대조하는 각 저장소 시험, Manager 운반 문서.
 
 ## 수용 기준
 
-1. ADR이 정본 집합·갱신 주기·예외 규칙을 정하고 2인 리뷰를 통과한다.
-2. `versions.json`에 정본 베이스가 **한 곳**에만 있고(기존 `python-image`·`node.image` 중복 제거), 각 digest가 index digest이며 `linux/amd64`·`linux/arm64`를 포함한다는 registry 확인 증거가 있다.
-3. 검사기가 §조사 표의 모든 운영 Dockerfile을 읽어 정본 일치·불일치·예외를 보고하고, fixture 시험이 단계 별칭·`scratch`·BUILDPLATFORM·ARG·tag 없는 digest·단일 platform digest를 다룬다.
-4. odroid 대상 이미지 전부(geo 셋·transport 넷·weather 셋·dagster-host)가 정본 베이스로 빌드되고, 이미지별 `docker image inspect` arch·베이스 label이 evidence에 있다.
-5. **캐시 공유 측정**: 같은 builder에서 arm64 전체 빌드(cold 1회·warm 1회)의 총 시간과 builder 디스크 사용량을 전환 전후로 기록한다. 개선이 없으면 P-3 도입 근거로 쓰지 않는다.
-6. geo API가 slim 정본으로 V-1~V-3·V-6를 통과한다.
+이 task(common, 권장안):
+
+1. [권장안](../standards/container-base-images.md)이 권장 베이스·핀 고르는 법·QEMU 팁·선택 사전 빌드 베이스를 적고 색인에 올라 있다.
+2. 강제 장치(검사기·`enforce`·versions 강제 축)를 만들지 않는다.
+
+앱 저장소 적용(각 `[향후]` PR의 기준, 참고):
+
+3. 바꾼 이미지가 권장 베이스(index digest, amd64·arm64 포함 확인)로 빌드되고 `docker image inspect` arch가 evidence에 있다.
+4. **캐시 공유 측정**: 같은 builder에서 arm64 빌드(cold 1회·warm 1회) 시간과 builder 디스크 사용량을 전환 전후로 기록한다. 개선이 없으면 P-3 도입 근거로 쓰지 않는다.
+5. geo API가 slim으로 V-1~V-3·V-6를 통과한다.
 
 ## 검증 명령
 
@@ -230,15 +244,15 @@ python tools/validate_plan.py
 python tools/validate_document_links.py
 ```
 
-착수 때(참고, 실행 증거 아님): `docker buildx imagetools inspect <image>@<digest>`(index·platform 확인), 검사기 단위 시험, 앱별 `docker buildx build --platform linux/amd64,linux/arm64 --builder kt-multiarch …`, §geo API slim 판정 V-1~V-6.
+앱 적용 때(참고, 실행 증거 아님): `docker buildx imagetools inspect <image>@<digest>`(index·platform 확인), 앱별 `docker buildx build --platform linux/amd64,linux/arm64 --builder kt-multiarch …`, §geo API slim 판정 V-1~V-6.
 
 ## Evidence
 
 - 이 판: 코드 읽기 조사만(§고정 사실의 커밋). 이미지 pull·빌드·registry 조회 NOT_RUN(코드 읽기 조사). digest가 가리키는 Python patch·Debian 릴리스 중 주석에 없는 값(`7a8b4750`·`5e2bdb1b`·`57cd7c3a`)은 미확인.
-- 착수 뒤: 위 수용 기준 2·4·5·6의 증거를 `docs/evidence/t510/`에 둔다.
+- 앱 적용 뒤: 수용 기준 3~5의 증거는 각 앱 PR에 둔다.
 
 ## Rollback
 
-- common: 정본 절·검사기는 report 모드로 시작하므로 되돌림은 PR revert다. `enforce: fail` 승격 뒤 문제가 생기면 매니페스트 예외로 해당 앱만 report로 내린다.
+- common: 문서만이므로 되돌림은 PR revert다.
 - 앱: 베이스 교체는 Dockerfile 한 줄(또는 단계 구조) 변경이라 앱 PR revert + 이전 이미지 tar 재적재로 되돌린다. geo API 2단계 전환은 이전 이미지를 운영 박스에 남겨 두고(`docker image ls`로 확인) canary 실패 시 compose 이미지 변수를 되돌린다.
-- 차단 조건: 정본 digest가 arm64를 포함하지 않음, geo API V-2(GDAL 일치·`ldd`) 실패, Map baseline provenance 절차 미완 — 이 중 하나면 해당 단계로 넘어가지 않는다.
+- 앱 PR 중단 조건: 권장 digest가 arm64를 포함하지 않음, geo API V-2(GDAL 일치·`ldd`) 실패, Map baseline provenance 절차 미완 — 이 중 하나면 해당 단계로 넘어가지 않는다.
