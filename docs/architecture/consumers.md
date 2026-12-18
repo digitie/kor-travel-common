@@ -304,4 +304,4 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 | 소비자 | 할 일 |
 |---|---|
-| Map·PinVi·Transport·Geo·Weather·Concierge | 가능하면(SHOULD) 화면 성격에 맞는 `extensionsLabel`을 넘긴다(넘기지 않으면 `운영 도구`). 다른 그룹 이름과 겹치면 `buildAdminMenu`가 던진다. 메뉴 라벨 `앱 확장 칸`을 기대하는 단위 시험·e2e 선택자를 고친다. 그룹을 찾을 때는 라벨 대신 id `ops-extensions`를 쓴다. |
+| Map·PinVi·Transport·Geo·Weather·Concierge | 가능하면(SHOULD) 화면 성격에 맞는 `extensionsLabel`을 넘긴다(넘기지 않으면 `운영 도구`). 다른 그룹 이름과 겹치면 `buildAdminMenu`가 개발·시험에서 던진다(운영 빌드는 `console.error` 한 번과 함께 그룹 id를 덧붙여 그린다). 메뉴 라벨 `앱 확장 칸`을 기대하는 단위 시험·e2e 선택자를 고친다. 그룹을 찾을 때는 라벨 대신 id `ops-extensions`를 쓴다. |
