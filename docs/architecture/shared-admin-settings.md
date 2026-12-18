@@ -35,7 +35,31 @@ T-306에서 계획한 앱 환경 설정 베이스(`BaseAppSettings`)는 이 모�
 - `AdminShell`의 `railTone="brand"`는 Concierge식 어두운 rail·drawer다. 1.5.0의 기본값은 1.4.0과 같은 `surface`이며 각 앱이 채택 PR에서 켠다([AC-7](../standards/admin-console.md)). `brand`는 `data-kt-surface`로 shadcn alias(`--background`·`--muted`·`--accent`·`--input`·`--ring` 등)도 rail 값으로 다시 계산하므로 rail 안 `Button` outline·ghost도 읽을 수 있다. rail 안에서 앱 고유 접두 토큰(`--text-primary` 등)을 쓰는 내용은 대비를 보장하지 않으므로 `kt-` 토큰으로 옮긴다. shadcn alias 재계산은 `@kor-travel/tokens/shadcn.css`를 불러온 앱에서만 일어난다. 각 앱 `--kt-brand`의 색상(hue)에서 밝기를 고정해 만들고, 앱은 다음 변수로 값을 바꿀 수 있다: `--kt-rail-bg`, `--kt-rail-fg`, `--kt-rail-muted`, `--kt-rail-hover`, `--kt-rail-press`, `--kt-rail-active-bg`, `--kt-rail-active-fg`, `--kt-rail-border`, `--kt-rail-focus`, `--kt-rail-disabled`. `railTone="surface"`는 1.4.0까지의 밝은 면이다. 클래스 묶음은 `ADMIN_RAIL_TONE_CLASS`로 공개한다.
 - 기본값(OKLCH, `h`·`c`는 `--kt-brand`): 배경 L0.29·c×0.6, 글자 L0.97·0.015, 보조 글자 L0.84·c×0.4, hover L0.36, 누름 L0.40, 선택 알약 L0.95·0.035와 글자 L0.30·c×0.7, 테두리 L0.38, 포커스 L0.86·c×0.6. hue 169·255·263·293·15·330·90·100(채도 0.01~0.22)에서 색역 보정과 채널 clip 두 방식으로 계산한 최솟값은 글자/배경 12.75, 보조/배경 8.58, 보조/hover 6.58, 선택 글자/알약 11.64, 포커스/배경 8.68, 위험 글자/배경 7.47이다([계산 기록](../evidence/t223/rail-contrast.md)). 앱별 실제 브랜드 값과 브라우저 실측은 `NOT_RUN(소비자 e2e 몫)`이다.
 - `AdminIdentity`(`./admin-identity`): `{name?, email?, roles: {key, label}[], collapsed?, testId?, className?}`. rail 하단(`railFooter`)에서 로그아웃 위에 둔다. 접힌 rail에서는 아이콘만 남기고 `title`과 sr-only로 `계정 · 권한: …`를 제공한다. 역할이 없으면 `권한 없음`이다. `adminIdentityRoles(keys, extraLabels?)`가 역할 키를 표시 라벨로 바꾸며 `ADMIN_ROLE_LABELS`(`viewer` 조회자, `operator` 운영자, `admin` 관리자)를 기본으로 쓴다. 역할 모델을 아직 넣지 않은 앱은 과도기에 `ADMIN_ROLE`을 넘긴다.
-- `buildAdminMenu({home, domains, ops, system})`(`./admin-menu`): [AC-1](../standards/admin-console.md) 순서의 `AppMenuGroup[]`을 만든다. `ops`에는 `opsMenuGroups()` 결과를 넣고, `system`은 `files`·`backup`·`settings`·`apiCheck` 항목(라벨은 `ADMIN_SYSTEM_MENU_LABELS`가 채움)과 맨 끝 `extra`를 받는다. 빈 그룹은 빼고 예약 그룹 id(`home`·`system`·`ops-*`) 재사용, 항목 id 중복, `opsMenuGroups()` 밖의 ops 그룹은 예외로 막는다.
+- 역할 응답 읽기([AC-17](../standards/admin-console.md)): `parseAdminRoles(value, {appRoles?})`·`parseAdminIdentity(body, {appRoles?})`(`./admin-identity`, 던지지 않음)는 바꿀 수 없는 `{roles, status: "ok"|"partial"|"malformed", issues, dropped}`를 돌려준다. 기준 역할과 `appRoles`에 있는 이름만 정확히 일치로 받고(대소문자·공백을 고치지 않는다) 나머지는 버린다. 목록은 64개(`ADMIN_ROLES_MAX`)까지다. `appRoles`에는 `implies`의 키를 포함한 앱 역할을 모두 넣는다 — 빠뜨리면 그 역할만 가진 계정이 형식 오류 안내를 본다.
+- `hasAdminRole(roles, required, {implies?})`는 Python `has_role`과 같은 위계 검사다. 객체는 파서·`useAdminRoles`가 만든 결과만 믿고(응답 본문 `{roles}`를 그대로 넘기면 권한 없음), 배열은 같은 형식 검사(문자열만·구멍 없음·64개 이하)를 통과해야 한다. `adminIdentityRoles`도 같은 규칙이라 표시와 권한 검사가 어긋나지 않는다(1.6.0까지 하던 앞뒤 공백 제거는 없앴다). 파서 결과의 표식은 모듈 안에만 있으므로 번들에 `@kor-travel/ui`가 두 벌 들어가면 다른 벌이 만든 결과는 권한 없음으로 읽힌다(닫힌 쪽으로 실패) — 앱은 한 벌만 둔다. 같은 이유로 해석 결과를 복사하거나(spread·`structuredClone`) Server Component에서 만들어 client에 prop으로 넘기면 권한 없음이다(`console.warn` 한 번) — 역할은 client에서 해석한다.
+- `readAdminIdentityResponse(response, {appRoles?, select?})`는 401 `unauthenticated`·403 `forbidden`·그 밖 실패와 본문 수신 실패 `error`·2xx `identity`로 나눈다. JSON이 아니면 `body`가 `null`이고 `roles.status`는 `malformed`다. 봉투가 있는 앱은 `select`로 벗긴다(예: Map `body => body.data`).
+- client component에서는 `useAdminRoles(body, {appRoles, onIssue, pending})`(`./admin-roles-notice`)와 `<AdminRolesNotice status onRetry retrying? returnFocusTo?/>`를 쓴다. `body`는 봉투를 벗긴 identity 객체다. 로딩 중은 `pending: true`(또는 `body`를 `undefined`로)로 알린다 — `data ?? null`을 넘기면 로딩 중에 형식 오류로 보인다. `pending`에는 `isPending`을 넘긴다 — `isFetching`을 넘기면 다시 받을 때마다 안내가 사라졌다 나타나고 초점이 본문으로 옮겨진다. 5xx·연결 실패는 이 훅에 넘기지 말고 앱의 오류 화면을 쓴다. `onIssue`는 해석 결과가 바뀔 때 한 번 불린다(개발 모드 StrictMode에서는 두 번). 안내는 다시 받은 뒤에도 형식 오류면 `다시 확인했지만 권한 정보를 받지 못했습니다.`를 polite로 알리고, 성공해 사라질 때 안내 안에 있던 초점을 본문(`AdminShell` main)으로 옮긴다. `AdminIdentity`는 `rolesStatus="malformed"`이면 `권한 확인 불가`로 표시한다.
+
+```tsx
+"use client";
+function AdminRailIdentity() {
+  const me = useQuery(adminMeQuery); // 401·403·5xx는 앱의 기존 처리
+  const roles = useAdminRoles(me.data?.data, {
+    pending: me.isPending,
+    appRoles: ["cpo"],
+    onIssue: event => recordUiEvent("admin_roles_malformed", event),
+  });
+  const canEdit = hasAdminRole(roles, "admin"); // 메뉴·쓰기 버튼·설정 구역 canEdit
+  return (
+    <>
+      <AdminRolesNotice status={roles.status} onRetry={() => void me.refetch()} retrying={me.isFetching} />
+      <AdminIdentity roles={adminIdentityRoles(roles, { cpo: "개인정보 보호책임자" })}
+        rolesStatus={roles.status === "pending" ? undefined : roles.status} />
+    </>
+  );
+}
+```
+- `buildAdminMenu({home, domains, ops, system})`(`./admin-menu`): [AC-1](../standards/admin-console.md) 순서의 `AppMenuGroup[]`을 만든다. `ops`에는 `opsMenuGroups()` 결과를 넣고(앱 전용 링크 그룹 이름은 `opsMenuGroups({ extensionsLabel })`, 기본 `운영 도구`), `system`은 `files`·`backup`·`settings`·`apiCheck` 항목(라벨은 `ADMIN_SYSTEM_MENU_LABELS`가 채움)과 맨 끝 `extra`를 받는다. 빈 그룹은 빼고 예약 그룹 id(`home`·`system`·`ops-*`) 재사용, 항목 id 중복, `opsMenuGroups()` 밖의 ops 그룹은 예외로 막는다.
 
 ## 4. 기준 역할(Python `kortravelcommon.admin_roles`)
 

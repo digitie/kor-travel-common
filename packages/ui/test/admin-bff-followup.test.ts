@@ -151,6 +151,67 @@ describe("BFF 후속 옵션", () => {
   });
 });
 
+describe("BFF 리디렉션 거절 관측", () => {
+  const route = ["v1", "jobs"];
+
+  it("거절한 3xx는 정상 응답이 아니라 502·rejected redirect로 한 번 관측한다", async () => {
+    const events: BffUpstreamEvent[] = [];
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 302, headers: { location: "http://evil.example/x" } }),
+    ) as unknown as typeof fetch;
+    const response = await handler(fetchMock, { onUpstream: (event) => { events.push(event); } })(
+      new Request("http://ui/x"), route);
+    expect(response.status).toBe(502);
+    expect((await response.json()).code).toBe("ADMIN_PROXY_UPSTREAM_REDIRECT");
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual(expect.objectContaining({
+      outcome: "response", status: 502, rejected: "redirect", upstreamStatus: 302,
+    }));
+  });
+
+  it("따라간 리디렉션·다른 origin 응답 거절도 rejected로 관측한다", async () => {
+    const events: BffUpstreamEvent[] = [];
+    const followed = vi.fn(async () => {
+      const response = new Response("secret body", { status: 200 });
+      Object.defineProperty(response, "redirected", { value: true });
+      return response;
+    }) as unknown as typeof fetch;
+    const elsewhere = vi.fn(async () => {
+      const response = new Response("{}", { status: 201 });
+      Object.defineProperty(response, "url", { value: "http://evil.example/v1/jobs" });
+      return response;
+    }) as unknown as typeof fetch;
+    const onUpstream = (event: BffUpstreamEvent) => { events.push(event); };
+    expect((await handler(followed, { onUpstream })(new Request("http://ui/x"), route)).status).toBe(502);
+    expect((await handler(elsewhere, { onUpstream })(new Request("http://ui/x"), route)).status).toBe(502);
+    expect(events.map((e) => [e.status, e.rejected, e.upstreamStatus])).toEqual([
+      [502, "redirect", 200],
+      [502, "redirect", 201],
+    ]);
+  });
+
+  it("허용한 리디렉션·304·정상 응답은 rejected 없이 upstream 상태 그대로다", async () => {
+    const events: BffUpstreamEvent[] = [];
+    const onUpstream = (event: BffUpstreamEvent) => { events.push(event); };
+    const redirect = vi.fn(async () =>
+      new Response(null, { status: 303, headers: { location: `${BASE}/v1/jobs/1` } }),
+    ) as unknown as typeof fetch;
+    const allowed = await handler(redirect, { onUpstream, allowRedirects: true, publicPathPrefix: "/api/proxy" })(
+      new Request("http://ui/x"), route);
+    expect(allowed.status).toBe(303);
+    expect(allowed.headers.get("location")).toBe("/api/proxy/v1/jobs/1");
+    const notModified = vi.fn(async () => new Response(null, { status: 304 })) as unknown as typeof fetch;
+    expect((await handler(notModified, { onUpstream })(new Request("http://ui/x"), route)).status).toBe(304);
+    const ok = vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch;
+    expect((await handler(ok, { onUpstream })(new Request("http://ui/x"), route)).status).toBe(200);
+    expect(events.map((e) => e.status)).toEqual([303, 304, 200]);
+    for (const event of events) {
+      expect(event).not.toHaveProperty("rejected");
+      expect(event).not.toHaveProperty("upstreamStatus");
+    }
+  });
+});
+
 describe("감사 sink 요청 ID 자리", () => {
   const event = { eventType: "login", outcome: "success", requestId: "req-1" } as const;
   async function sent(requestIdIn?: "body" | "header" | "omit") {

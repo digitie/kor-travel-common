@@ -77,6 +77,56 @@ describe("CursorPager 더 보기·전체 수", () => {
     expect(screen.getByRole("button", { name: "다음" })).not.toHaveAttribute("aria-disabled");
     expect(document.querySelector('[data-slot="ops-cursor-pager-count"]')).toBeNull();
   });
+
+  it("pages 모드: 다음으로 마지막 쪽에 닿아도 초점은 다음 버튼에 남고 aria-disabled로 잠긴다", () => {
+    const onNext = vi.fn();
+    const onFirst = vi.fn();
+    const { rerender } = render(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} />);
+    const nextButton = screen.getByRole("button", { name: "다음" });
+    nextButton.focus();
+    fireEvent.click(nextButton);
+    expect(onNext).toHaveBeenCalledWith("c2");
+    // 읽는 중(aria-disabled) — 같은 버튼에 초점이 남는다.
+    rerender(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} loading />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "다음" }));
+    // 마지막 쪽: native disabled로 초점이 body에 빠지지 않고, 반대 동작("처음")으로 옮기지도 않는다.
+    rerender(<CursorPager hasPrev nextCursor={null} onFirst={onFirst} onNext={onNext} />);
+    const held = screen.getByRole("button", { name: "다음" });
+    expect(document.activeElement).toBe(held);
+    expect(held).not.toBeDisabled();
+    expect(held).toHaveAttribute("aria-disabled", "true");
+    // Enter를 이어 눌러도 아무 일도 없다.
+    fireEvent.click(held);
+    expect(onNext).toHaveBeenCalledOnce();
+    expect(onFirst).not.toHaveBeenCalled();
+    // 초점이 떠나면 native disabled로 돌아가 Tab 순서에서 빠진다.
+    act(() => { screen.getByRole("button", { name: "처음" }).focus(); });
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    // "처음"도 같은 방식: 첫 쪽에 닿아도 초점이 남는다.
+    fireEvent.click(screen.getByRole("button", { name: "처음" }));
+    expect(onFirst).toHaveBeenCalledOnce();
+    rerender(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} />);
+    const firstHeld = screen.getByRole("button", { name: "처음" });
+    expect(document.activeElement).toBe(firstHeld);
+    expect(firstHeld).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(firstHeld);
+    expect(onFirst).toHaveBeenCalledOnce();
+  });
+
+  it("pages 모드: 초점이 없는 끝 버튼은 예전처럼 native disabled이고 pager는 초점을 받지 않는다", () => {
+    render(
+      <>
+        <button type="button">밖</button>
+        <CursorPager hasPrev={false} nextCursor={null} onFirst={vi.fn()} onNext={vi.fn()} />
+      </>,
+    );
+    screen.getByRole("button", { name: "밖" }).focus();
+    expect(screen.getByRole("button", { name: "처음" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "다음" })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("navigation", { name: "목록 쪽 이동" })).not.toHaveAttribute("tabindex");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "밖" }));
+  });
 });
 
 describe("FilterBar id·testid·초기화 숨김", () => {

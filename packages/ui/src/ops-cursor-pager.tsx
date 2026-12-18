@@ -49,42 +49,80 @@ function countText(loadedCount: number | null | undefined, total: number | null 
   return null;
 }
 
+/** append 모드: "더 보기"에 초점이 있던 채로 마지막 쪽이 오면 버튼이 사라진다. 초점을 끝 문구로 옮겨 잃지 않게 한다. */
+function useAppendEndFocus(mode: CursorPagerProps["mode"], nextCursor: string | null | undefined) {
+  const ended = mode === "append" && !nextCursor;
+  const moreFocused = React.useRef(false);
+  const endRef = React.useRef<HTMLSpanElement>(null);
+  React.useLayoutEffect(() => {
+    if (ended && moreFocused.current) {
+      moreFocused.current = false;
+      endRef.current?.focus();
+    }
+  }, [ended]);
+  const moreProps = {
+    onFocus: () => { moreFocused.current = true; },
+    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => { if (event.currentTarget.isConnected) moreFocused.current = false; },
+  };
+  return { endRef, moreProps };
+}
+
+type PagesButton = "first" | "next";
+
+/**
+ * pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 끝에 닿아 native `disabled`가 되면 초점이 body로 빠진다.
+ * 초점이 있는 버튼은 끝에 닿아도 `aria-disabled`로만 잠가 초점을 그 자리에 둔다(읽는 중 잠금과 같은 방식) —
+ * 반대 동작 버튼으로 옮기면 Enter를 이어 누르는 사용자가 엉뚱한 쪽으로 간다. 초점이 떠나면 native
+ * `disabled`로 돌아가 Tab 순서에서 빠진다. 누름은 `onFirst`·`onNext` 쪽에서 막는다.
+ */
+function usePagesEndLock(mode: CursorPagerProps["mode"], hasPrev: boolean, nextCursor: string | null | undefined,
+  loading: boolean) {
+  const pages = mode !== "append";
+  const [focused, setFocused] = React.useState<PagesButton | null>(null);
+  const props = (which: PagesButton, ended: boolean) => {
+    const held = pages && ended && focused === which;
+    const soft = loading || held;
+    return {
+      disabled: ended && !held,
+      "aria-disabled": soft || undefined,
+      className: soft ? "cursor-not-allowed opacity-50" : undefined,
+      onFocus: () => setFocused(which),
+      onBlur: () => {
+        // 창·탭을 떠나는 blur는 무시한다 — 돌아왔을 때 브라우저가 이 버튼으로 초점을 되돌릴 수 있게.
+        if (typeof document !== "undefined" && !document.hasFocus()) return;
+        setFocused((current) => (current === which ? null : current));
+      },
+    };
+  };
+  return { firstProps: props("first", !hasPrev), nextProps: props("next", !nextCursor) };
+}
+
 export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = OPS_DEFAULT_PAGE_SIZE, onPageSize,
   pageSizes = DEFAULT_PAGE_SIZES, mode = "pages", loading = false, loadedCount, total, className }: CursorPagerProps) {
   const id = React.useId();
   const sizes = pageSizes.filter((size) => Number.isInteger(size) && size > 0 && size <= OPS_MAX_PAGE_SIZE);
   const count = countText(loadedCount, total);
   const next = () => { if (nextCursor && !loading) onNext(nextCursor); };
-  const first = () => { if (!loading) onFirst(); };
+  const first = () => { if (!loading && hasPrev) onFirst(); };
   // 읽는 중에는 `disabled` 대신 `aria-disabled`로 잠근다 — 누른 버튼이 disabled가 되면 초점이 body로 빠진다.
   const busy = loading ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" } : {};
-  const moreFocused = React.useRef(false);
-  const endRef = React.useRef<HTMLSpanElement>(null);
-  const ended = mode === "append" && !nextCursor;
-  React.useLayoutEffect(() => {
-    // "더 보기"에 초점이 있던 채로 마지막 쪽이 오면 버튼이 사라진다. 초점을 끝 문구로 옮겨 잃지 않게 한다.
-    if (ended && moreFocused.current) {
-      moreFocused.current = false;
-      endRef.current?.focus();
-    }
-  }, [ended]);
+  const { endRef, moreProps } = useAppendEndFocus(mode, nextCursor);
+  const { firstProps, nextProps } = usePagesEndLock(mode, hasPrev, nextCursor, loading);
   return (
     <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
       className={cn("flex flex-wrap items-center gap-2", className)}>
       {mode === "append" ? (
         <>
           {nextCursor
-            ? <Button variant="outline" size="sm" {...busy} onClick={next} data-slot="ops-cursor-pager-more"
-              onFocus={() => { moreFocused.current = true; }}
-              onBlur={(event) => { if (event.currentTarget.isConnected) moreFocused.current = false; }}>
+            ? <Button variant="outline" size="sm" {...busy} onClick={next} data-slot="ops-cursor-pager-more" {...moreProps}>
               {loading ? "불러오는 중…" : "더 보기"}</Button>
             : <span ref={endRef} tabIndex={-1} className="text-xs text-muted-foreground" data-slot="ops-cursor-pager-end">마지막까지 불러왔습니다</span>}
           {hasPrev && <Button variant="ghost" size="sm" {...busy} onClick={first}>처음부터</Button>}
         </>
       ) : (
         <>
-          <Button variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first}>처음</Button>
-          <Button variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next}>다음</Button>
+          <Button variant="outline" size="sm" {...firstProps} onClick={first}>처음</Button>
+          <Button variant="outline" size="sm" {...nextProps} onClick={next}>다음</Button>
         </>
       )}
       {mode === "append"

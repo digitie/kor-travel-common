@@ -44,7 +44,7 @@ web = [
   "SQLAlchemy[asyncio]>=2.0,<3",
 ]
 geoip = ["maxminddb>=2.6,<3"]
-secrets = ["cryptography>=44,<48"]
+secrets = ["cryptography>=44,<51"]
 yaml = ["PyYAML>=6,<7"]
 pg = ["SQLAlchemy>=2.0,<3"]
 grpc-health = ["grpcio>=1.71,<2", "grpcio-health-checking>=1.71,<2", "protobuf>=5.29,<7"]

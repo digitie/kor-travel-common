@@ -14,8 +14,16 @@ export { AdminShell, AdminTopBar, AdminPageTitle, formatAdminTitle } from "./adm
 export type { AdminShellProps, AdminShellLabels, AdminShellSlotState, AdminTopBarProps, AdminPageTitleProps, AdminTitleContent } from "./admin-shell.js";
 export { ADMIN_RAIL_TONE_CLASS } from "./admin-shell.js";
 export type { AdminRailTone } from "./admin-shell.js";
-export { AdminIdentity, ADMIN_ROLE, ADMIN_BASELINE_ROLES, ADMIN_ROLE_LABELS, adminIdentityRoles } from "./admin-identity.js";
-export type { AdminIdentityProps, AdminIdentityRole, AdminBaselineRole } from "./admin-identity.js";
+export {
+  AdminIdentity, ADMIN_ROLE, ADMIN_BASELINE_ROLES, ADMIN_ROLE_LABELS, ADMIN_ROLES_MAX, adminIdentityRoles,
+  hasAdminRole, parseAdminIdentity, parseAdminRoles, readAdminIdentityResponse, reportAdminRolesIssue,
+} from "./admin-identity.js";
+export type {
+  AdminIdentityProps, AdminIdentityRole, AdminBaselineRole, AdminIdentityResult, AdminRolesInput, AdminRolesIssue,
+  AdminRolesIssueEvent, AdminRolesStatus, ParseAdminRolesOptions, ParsedAdminRoles,
+} from "./admin-identity.js";
+export { AdminRolesNotice, useAdminRoles } from "./admin-roles-notice.js";
+export type { AdminRolesNoticeProps, AdminRolesState, UseAdminRolesOptions } from "./admin-roles-notice.js";
 export { buildAdminMenu, ADMIN_SYSTEM_MENU_LABELS, ADMIN_SYSTEM_GROUP_LABEL } from "./admin-menu.js";
 export type { AdminMenuSections, AdminSystemMenuItem, AdminSystemMenuKey } from "./admin-menu.js";
 export { sanitizeLocalPath, getActiveMenuItemId } from "./navigation.js";

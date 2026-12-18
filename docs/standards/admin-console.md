@@ -1,14 +1,14 @@
 # 관리자 메뉴·역할 규칙
 
 - 정본 지위: 일곱 소비자 관리자 화면의 주 메뉴 구성·이름과 기준 역할·라우트 권한 규칙의 정본. 구현 위치와 소비자 이관은 [공용 설정·메뉴 구성](../architecture/shared-admin-settings.md)을 따른다.
-- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-16 provider 비밀값 암호화).
+- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-2 앱 전용 링크 그룹 이름, AC-17 identity 응답 형식 오류).
 
 ## 1. 주 메뉴 구성
 
 | ID | 수준 | 규칙 |
 |---|---|---|
-| AC-1 | MUST | 그룹 순서는 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템이다. `@kor-travel/ui/admin-menu`의 `buildAdminMenu`로 만든다. |
-| AC-2 | MUST | 수집 파이프라인·모니터링·앱 확장 칸 그룹은 `opsMenuGroups()`가 만든 그룹과 이름을 그대로 쓴다. |
+| AC-1 | MUST | 그룹 순서는 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 그룹(id `ops-extensions`) → 시스템이다. `@kor-travel/ui/admin-menu`의 `buildAdminMenu`로 만든다. |
+| AC-2 | MUST | 수집 파이프라인·모니터링·앱 전용 링크 그룹은 `opsMenuGroups()`가 만든 그룹을 그대로 쓴다. 수집 파이프라인·모니터링 이름은 바꾸지 않는다. 앱 전용 링크 그룹의 표시 이름은 앱이 `extensionsLabel`로 정할 수 있고(예: `지도 데이터`), 정하지 않으면 `운영 도구`(`OPS_EXTENSIONS_GROUP_LABEL`)다. 링크가 없으면 그룹을 그리지 않는다. 그룹 이름은 서로 겹치면 안 된다(목록의 접근 가능한 이름이 같아진다) — `buildAdminMenu`가 겹침을 예외로 막는다. 설계 용어("확장 칸"·"slot" 등)를 메뉴 라벨로 쓰지 않는다. |
 | AC-3 | MUST | 시스템 그룹의 표준 항목 이름은 `파일 관리`, `백업`, `설정`, `API 점검`이며 이 순서다. 앱에 없는 항목은 생략한다. 개발 전용 도구는 시스템 그룹 맨 끝(`extra`)에 둔다. |
 | AC-4 | MUST | 메뉴·그룹 라벨은 한국어다. 영어는 고유명사(Dagster, Grafana, POI, VWorld 등)와 제공자 원문에만 쓴다. |
 | AC-5 | SHOULD | 같은 개념은 앱 사이에 같은 이름을 쓴다(예: `대시보드`, `설정`). 앱 도메인 그룹 이름은 앱이 정하되 기존 그룹과 겹치지 않게 한다. |
@@ -25,6 +25,7 @@
 | AC-13 | MUST | 역할 환경 변수는 `<앱 접두>ADMIN_SESSION_ROLES`(쉼표 구분, 예: `KOR_TRAVEL_WEATHER_ADMIN_SESSION_ROLES`, `roles_env_name()`)이며 `parse_session_roles`로 읽는다. 값이 없으면 기존 단일 관리자와 호환되도록 `admin`이고, 빈 값은 역할 없음이다. 요청 헤더에는 이 함수를 쓰지 않는다. |
 | AC-14 | SHOULD | 신뢰 프록시가 역할·행위자를 백엔드로 넘길 때는 [OpenAPI M8.1](openapi.md) 형식 `X-<AppId>-Roles`(쉼표 구분)·`X-<AppId>-Actor`를 쓴다(`roles_header_name(app_id)`·`actor_header_name(app_id)`). 기존 헤더 이름은 유지할 수 있다. 신뢰 프록시 검증(T-308 C8)을 통과한 요청에서만 읽는다. |
 | AC-15 | MUST | 운영 환경에서 역할 헤더가 없거나 비어 있으면 fail-closed로 거부한다(`parse_roles_header`는 기본값 없이 빈 집합을 돌려준다). 형식이 틀린 값의 `ValueError`는 401/403으로 처리하고 500으로 내보내지 않는다. |
+| AC-17 | MUST | identity 응답(`GET /v1/admin/me` 등) 형식 오류 → **최소 권한 + 안내, 셸은 유지**. 역할(`roles`)이 없거나 `null`·배열이 아님·문자열 아닌 값 섞임·모르는 역할뿐이면 빈 역할 집합으로 보고 관리자로 보지 않는다. 모르는 역할 문자열은 버린다(일부만 알면 아는 역할만 준다). 이때도 셸·로그아웃·읽기 전용 홈은 그리고, 메뉴·쓰기 동작은 숨기며, 본문 위에 `AdminRolesNotice`(`권한 정보를 받지 못했습니다. 다시 로그인하거나 관리자에게 문의하세요.` + `다시 시도`, `role="alert"`)를 둔다. 401은 로그인 이동, 403은 접근 거부 화면 그대로이고 형식 오류와 섞지 않는다. 메뉴 필터·쓰기 버튼·설정 구역 `canEdit`·ops 화면 권한은 모두 `parseAdminRoles`/`useAdminRoles` 결과와 `hasAdminRole`로 정하고 응답의 `roles`를 직접 읽지 않는다. 응답을 기다리는 동안 관리자 역할(`ADMIN_ROLE`)을 미리 보이지 않는다. 형식 오류는 `console.warn`(페이지에서 한 번)과 앱 지표 훅(`onIssue`)으로 알리며 응답 내용은 남기지 않는다. 서버 응답 모델은 `roles`를 필수 필드로 둔다. |
 
 ## 3. provider 비밀값 저장
 

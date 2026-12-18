@@ -293,3 +293,27 @@ common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-e
 - 기록이 필요하면 `createMapStatusFallback({ onFailure })`로 바꾼다. 키가 URL **경로**에 있어 `redactText`로는 가려지지 않으므로 알려진 키 값을 바꾸고 URL을 걷어낸 뒤 남기거나 `code`만 남긴다. 앱 e2e가 옛 문구·선택자를 보면 `data-slot="map-status-overlay"`·`data-code`로 바꾼다.
 - `createMapStatusFallback(...)`은 지도를 감싼 client component에서 호출한다(Server Component에서 만든 함수는 넘기지 못한다).
 - 검증 범위: common 단위 시험만 실행했다. 실제 WebGL 브라우저·앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 11. 앱 전용 메뉴 그룹 이름(ui 1.6.1, 2단계)
+
+ui 1.6.1부터 `opsMenuGroups()`의 앱 전용 링크 그룹(id `ops-extensions`) 기본 이름이 설계 용어 "앱 확장 칸"에서 `운영 도구`로 바뀐다. 각 앱은 2단계 채택 때 자기 화면 성격에 맞는 이름을 `extensionsLabel`로 넘길 수 있다. 그룹 id·순서·빈 그룹 생략은 그대로다([AC-2](../standards/admin-console.md)).
+
+```ts
+opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데이터" });
+```
+
+| 소비자 | 할 일 |
+|---|---|
+| Map·PinVi·Transport·Geo·Weather·Concierge | 가능하면(SHOULD) 화면 성격에 맞는 `extensionsLabel`을 넘긴다(넘기지 않으면 `운영 도구`). 다른 그룹 이름과 겹치면 `buildAdminMenu`가 개발·시험에서 던진다(운영 빌드는 `console.error` 한 번과 함께 그룹 id를 덧붙여 그린다). 메뉴 라벨 `앱 확장 칸`을 기대하는 단위 시험·e2e 선택자를 고친다. 그룹을 찾을 때는 라벨 대신 id `ops-extensions`를 쓴다. |
+
+## 12. identity 응답 형식 오류 fail-closed 채택(UI 1.6.1 후보)
+
+`/v1/admin/me`에 `roles`가 없거나 틀리면 셸 전체가 깨지던 것을([AC-17](../standards/admin-console.md)) common UI가 막는다. `adminIdentityRoles`·`AdminIdentity`·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`·`opsCapabilitiesKey`는 이제 배열이 아닌 값에도 던지지 않으므로 올리기만 해도 크래시는 사라진다. `adminIdentityRoles`는 앞뒤 공백이 있는 역할 이름을 더는 고쳐 표시하지 않는다(정상 응답에는 영향 없음). 다만 권한 판단을 공용 parser로 옮기고 안내를 붙이는 일은 앱이 한다([사용법](shared-admin-settings.md#3-관리자-rail계정메뉴ui)).
+
+| 소비자 | 할 일 |
+|---|---|
+| Map admin | `admin-shell.tsx`의 로딩 중 `[ADMIN_ROLE]` 표시를 없애고 봉투를 벗긴 `useAdminRoles(me.data?.data, {pending: me.isPending})` + `AdminRolesNotice`로 바꾼다(`me.data`를 그대로 넘기면 모든 응답이 형식 오류가 된다). `settings-client.tsx`의 `identity.data.data.roles.includes("admin")`을 `hasAdminRole(roles, "admin")`으로 바꾼다(이 줄이 `roles` 없는 응답에서 던졌다). mocked e2e에 `roles` 없는 `/v1/admin/me` 경우를 더한다. |
+| PinVi·Geo·Weather·Transport·Concierge·Manager | identity 응답에서 역할을 직접 읽는 곳(메뉴 필터·쓰기 버튼·설정 `canEdit`)을 `useAdminRoles`/`parseAdminRoles` + `hasAdminRole`로 바꾸고, 앱 고유 역할은 `implies` 키까지 모두 `appRoles`로 넘긴다(예: PinVi `cpo`, Geo `source_file_*`). 응답 본문을 `hasAdminRole`에 그대로 넘기면 권한 없음이다. 응답 대기 중 관리자 표시를 쓰는 앱은 걷어낸다. |
+| 모두(서버) | identity 응답 모델의 `roles`를 필수 필드로 둔다(없으면 응답 직렬화 단계에서 실패하게). 형식 오류 `onIssue`를 앱 지표로 보낸다. |
+
+- 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
