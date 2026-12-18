@@ -53,7 +53,7 @@
 
 - Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 결합 부호·ZWJ 이모지·`[REDACTED]` 표식 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림을 거치므로 가릴 것이 있던 값은 달라진다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
 - ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 필드만 더했으므로 기존 콜백은 그대로 동작한다.
-- ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 "이전" 버튼으로 옮긴다(첫 쪽에서 "이전"이 비활성될 때는 "다음"으로).
+- ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 "처음" 버튼으로 옮긴다("처음"으로 첫 쪽에 돌아가 비활성될 때는 "다음"으로, 둘 다 비활성이면 pager `nav` 자체로 — `nav`에 `tabIndex=-1`이 붙는다). 초점이 pager 밖에 있으면 옮기지 않는다.
 
 ## UI · tokens · toast 1.5.0 후보
 

@@ -68,8 +68,32 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
       endRef.current?.focus();
     }
   }, [ended]);
+  // pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 disabled가 되면 초점이 body로 빠진다. 초점이 있던 버튼이
+  // 비활성되면 반대쪽 버튼으로, 둘 다 비활성이면 pager 자체로 옮긴다(append의 끝 문구와 같은 방식).
+  const navRef = React.useRef<HTMLElement>(null);
+  const firstRef = React.useRef<HTMLButtonElement>(null);
+  const nextRef = React.useRef<HTMLButtonElement>(null);
+  const pageFocus = React.useRef<"first" | "next" | null>(null);
+  const firstOff = mode === "pages" && !hasPrev;
+  const nextOff = mode === "pages" && !nextCursor;
+  React.useLayoutEffect(() => {
+    const was = pageFocus.current;
+    if (was === null) return;
+    if ((was === "next" && !nextOff) || (was === "first" && !firstOff)) return;
+    pageFocus.current = null;
+    const target = was === "next" ? (firstOff ? null : firstRef.current) : (nextOff ? null : nextRef.current);
+    (target ?? navRef.current)?.focus();
+  }, [firstOff, nextOff]);
+  const trackPageFocus = (which: "first" | "next") => ({
+    onFocus: () => { pageFocus.current = which; },
+    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      // disabled가 되며 잃은 초점은 기억해 둔다(위 effect가 옮긴다). 사용자가 다른 곳으로 옮긴 것만 지운다.
+      if (!event.currentTarget.disabled && pageFocus.current === which) pageFocus.current = null;
+    },
+  });
   return (
-    <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
+    <nav ref={navRef} tabIndex={mode === "pages" ? -1 : undefined}
+      aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
       className={cn("flex flex-wrap items-center gap-2", className)}>
       {mode === "append" ? (
         <>
@@ -83,8 +107,10 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
         </>
       ) : (
         <>
-          <Button variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first}>처음</Button>
-          <Button variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next}>다음</Button>
+          <Button ref={firstRef} variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first}
+            {...trackPageFocus("first")}>처음</Button>
+          <Button ref={nextRef} variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next}
+            {...trackPageFocus("next")}>다음</Button>
         </>
       )}
       {mode === "append"

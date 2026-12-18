@@ -180,12 +180,22 @@ export type BffRoute = { method: string; pathname: string };
 
 /** upstream 호출 한 번의 관측값. 질의·헤더·본문은 담지 않는다(비밀이 지표 label로 새지 않게). */
 export type BffUpstreamEvent = BffRoute & {
-  /** upstream 응답 상태. 응답을 받지 못했으면 null. */
+  /**
+   * upstream 응답 상태. 응답을 받지 못했으면 null. BFF가 응답을 거절했으면(`rejected`) 브라우저에 실제로 보낸
+   * 상태(502)이고, upstream 원 상태는 `upstreamStatus`에 있다 — 거절한 3xx가 정상 응답으로 집계되지 않게.
+   */
   status: number | null;
   /** `response`: 응답 헤더를 받음 · `timeout`: 시간 상한 · `aborted`: 브라우저 취소 · `unavailable`: 연결 실패. */
   outcome: "response" | "timeout" | "aborted" | "unavailable";
   /** 요청을 보낸 뒤 응답 헤더(또는 실패)까지 걸린 ms. */
   durationMs: number;
+  /**
+   * BFF가 받은 upstream 응답을 전달하지 않고 거절한 이유. `redirect`: 3xx·따라간 리디렉션·다른 origin 응답을
+   * 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 막았다. 거절하지 않았으면 없다.
+   */
+  rejected?: "redirect";
+  /** `rejected`일 때 upstream이 실제로 돌려준 상태(예: 302). */
+  upstreamStatus?: number;
 };
 
 /** setTimeout 상한(2^31−1 ms). 넘으면 런타임이 1ms로 바꿔 곧바로 504가 된다 — 경로 함수가 넘긴 값은 "상한 없음"으로 본다. */
@@ -354,10 +364,23 @@ export function createBffHandler(options: BffHandlerOptions) {
           }, routeTimeout)
         : undefined;
     const startedAt = performance.now();
-    const observe = (status: number | null, outcome: BffUpstreamEvent["outcome"]) => {
+    let observed = false;
+    let upstreamStatus: number | null = null;
+    const observe = (
+      status: number | null,
+      outcome: BffUpstreamEvent["outcome"],
+      extra?: Pick<BffUpstreamEvent, "rejected" | "upstreamStatus">,
+    ) => {
+      observed = true;
       if (!options.onUpstream) return;
       try {
-        const result: unknown = options.onUpstream({ ...route, status, outcome, durationMs: performance.now() - startedAt });
+        const result: unknown = options.onUpstream({
+          ...route,
+          status,
+          outcome,
+          durationMs: performance.now() - startedAt,
+          ...extra,
+        });
         if (result && typeof (result as { then?: unknown }).then === "function") Promise.resolve(result).catch(() => undefined);
       } catch {
         // 지표 기록 실패는 응답에 영향을 주지 않는다.
@@ -371,9 +394,13 @@ export function createBffHandler(options: BffHandlerOptions) {
         observe(null, request.signal?.aborted ? "aborted" : timedOut ? "timeout" : "unavailable");
         throw error;
       }
-      observe(upstream.status, "response");
+      upstreamStatus = upstream.status;
+      // 관측은 전달 여부를 정한 뒤 한 번 한다 — 거절한 리디렉션이 정상 3xx로 집계되지 않게.
+      const observeRedirectRejected = () =>
+        observe(502, "response", { rejected: "redirect", upstreamStatus: upstream.status });
       if (upstream.redirected || (upstream.url && !sameOrigin(upstream.url, target.origin))) {
         // 주입한 fetch가 리디렉션을 따라갔거나 다른 origin 응답을 돌려줬다(최선 노력 검사). 본문·헤더를 전달하지 않는다.
+        observeRedirectRejected();
         await upstream.body?.cancel().catch(() => undefined);
         return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
       }
@@ -382,15 +409,17 @@ export function createBffHandler(options: BffHandlerOptions) {
       // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.
       responseHeaders.delete("location");
       if (location) responseHeaders.set("location", location);
+      if (upstream.status >= 300 && upstream.status < 400 && upstream.status !== 304 && !(options.allowRedirects && location)) {
+        // 허용하지 않았거나 내부 origin 밖을 가리키는 리디렉션은 위치를 노출하지 않는다.
+        observeRedirectRejected();
+        await upstream.body?.cancel().catch(() => undefined);
+        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
+      }
+      observe(upstream.status, "response");
       if (upstream.status === 304) {
         // 조건부 요청의 정상 응답이다. 본문 없이 ETag·캐시 헤더만 전달한다.
         await upstream.body?.cancel().catch(() => undefined);
         return new Response(null, { status: 304, headers: responseHeaders });
-      }
-      if (upstream.status >= 300 && upstream.status < 400 && !(options.allowRedirects && location)) {
-        // 허용하지 않았거나 내부 origin 밖을 가리키는 리디렉션은 위치를 노출하지 않는다.
-        await upstream.body?.cancel().catch(() => undefined);
-        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
       }
       return new Response(upstream.body, {
         status: upstream.status,
@@ -398,6 +427,8 @@ export function createBffHandler(options: BffHandlerOptions) {
         headers: responseHeaders,
       });
     } catch {
+      // 응답은 받았는데 전달 준비 중에 실패했으면 받은 응답으로 한 번은 관측한다(이전과 같은 집계).
+      if (upstreamStatus !== null && !observed) observe(upstreamStatus, "response");
       if (request.signal?.aborted) return new Response(null, { status: 499 });
       if (timedOut) return bffProblem(504, "ADMIN_PROXY_UPSTREAM_TIMEOUT", "내부 API 응답 시간이 초과됐습니다.");
       return bffProblem(502, "ADMIN_PROXY_UPSTREAM_UNAVAILABLE", "내부 API에 연결할 수 없습니다.");

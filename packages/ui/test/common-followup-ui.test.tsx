@@ -77,6 +77,63 @@ describe("CursorPager 더 보기·전체 수", () => {
     expect(screen.getByRole("button", { name: "다음" })).not.toHaveAttribute("aria-disabled");
     expect(document.querySelector('[data-slot="ops-cursor-pager-count"]')).toBeNull();
   });
+
+  it("pages 모드: 다음으로 마지막 쪽에 닿아 버튼이 비활성되면 초점이 처음 버튼으로 간다", () => {
+    const onNext = vi.fn();
+    const onFirst = vi.fn();
+    const { rerender } = render(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} />);
+    const nextButton = screen.getByRole("button", { name: "다음" });
+    nextButton.focus();
+    fireEvent.keyDown(nextButton, { key: "Enter" });
+    fireEvent.click(nextButton);
+    expect(onNext).toHaveBeenCalledWith("c2");
+    // 읽는 중(aria-disabled) — 같은 버튼에 초점이 남는다.
+    rerender(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} loading />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "다음" }));
+    // 마지막 쪽: "다음"이 disabled가 되면 초점이 body로 빠지지 않고 "처음"으로 간다.
+    rerender(<CursorPager hasPrev nextCursor={null} onFirst={onFirst} onNext={onNext} />);
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "처음" }));
+    expect(document.activeElement).not.toBe(document.body);
+    // "처음"으로 첫 쪽에 돌아가 "처음"이 비활성되면 "다음"으로 간다.
+    fireEvent.click(screen.getByRole("button", { name: "처음" }));
+    expect(onFirst).toHaveBeenCalledOnce();
+    rerender(<CursorPager hasPrev={false} nextCursor="c2" onFirst={onFirst} onNext={onNext} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "다음" }));
+  });
+
+  it("pages 모드: 두 버튼이 모두 비활성되면 초점은 pager 자체로, 초점이 밖에 있으면 옮기지 않는다", () => {
+    const { rerender } = render(
+      <>
+        <button type="button">밖</button>
+        <CursorPager hasPrev={false} nextCursor="c2" onFirst={vi.fn()} onNext={vi.fn()} />
+      </>,
+    );
+    screen.getByRole("button", { name: "다음" }).focus();
+    rerender(
+      <>
+        <button type="button">밖</button>
+        <CursorPager hasPrev={false} nextCursor={null} onFirst={vi.fn()} onNext={vi.fn()} />
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("navigation", { name: "목록 쪽 이동" }));
+    // 사용자가 초점을 밖으로 옮긴 뒤 버튼 상태가 바뀌어도 초점을 빼앗지 않는다.
+    rerender(
+      <>
+        <button type="button">밖</button>
+        <CursorPager hasPrev={false} nextCursor="c3" onFirst={vi.fn()} onNext={vi.fn()} />
+      </>,
+    );
+    screen.getByRole("button", { name: "다음" }).focus();
+    screen.getByRole("button", { name: "밖" }).focus();
+    rerender(
+      <>
+        <button type="button">밖</button>
+        <CursorPager hasPrev nextCursor={null} onFirst={vi.fn()} onNext={vi.fn()} />
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "밖" }));
+  });
 });
 
 describe("FilterBar id·testid·초기화 숨김", () => {
