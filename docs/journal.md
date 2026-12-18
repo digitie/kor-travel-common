@@ -1,3 +1,7 @@
+## 2026-12-18 — 지도 표시 불가 공용 오버레이(ui 1.6.0)
+
+`vworld-map-web` 1.1.0(maplibre-vworld-react #35)의 `errorFallback`·`loadingSkeleton`에 바로 넘기는 `MapStatusOverlay`·`mapStatusFallback`을 `@kor-travel/ui/map-engine`에 더했다. 엔진 의존 없이 코드 목록을 구조적으로 옮겼다. 1.8.0 / ui 1.6.0 발행의 마지막 막힘이며, 다음 한 작업은 발행 뒤 여섯 앱의 엔진 1.1.0·ui 1.6.0 채택이다. [사용](architecture/vworld-map-engine.md#지도를-표시할-수-없을-때--errorfallbackvworld-map-web-110-이상) · [채택](architecture/consumers.md#10-지도-표시-불가-오버레이-채택ui-160-2단계)
+
 ## 2026-12-18 — UI 2차 후속 gap(앱 이관 1·2단계)
 
 앱 이관에서 나온 UI gap을 [PR #252](https://github.com/digitie/kor-travel-common/pull/252)에 모았다(배지 상태 variant·size, 쪽 넘김 더 보기·전체 수, 필터 id, 화면 오류 제목·상세, 막대 폭, 2진 바이트, 앱 상태 domain, 정적 로그, 자원 Docker 필드, 카탈로그 설명·시작 방식, 동작 확정·이력 adapter, 백업 표 정렬·ID·신선도, 패널 묶음 확인, BFF 경로별 설정·관측·거절 상태). 앞선 후속(실행 띠 24px·같은 이름 센서 범위·실패 원인 상세·서버 step 필터·상세 화면 h1·polling 전용)은 main에 이미 있었고 job 상세 소요 막대만 24px로 고쳤다. 지도 오버레이는 `vworld-map-web` 쪽 slot이 나온 뒤 별도 PR로 연결한다. 검증은 WSL Docker node:26.13.1 컨테이너에서 CI와 같은 명령으로 돌렸다.

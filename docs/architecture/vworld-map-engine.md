@@ -11,8 +11,8 @@ common은 엔진을 import하거나 복사하지 않고([AGENTS.md](../../AGENTS
 | 하위 경로 | 실행 위치 | 내용 |
 |---|---|---|
 | `@kor-travel/ui/vworld-key` | 서버·브라우저 | `parseVWorldBrowserKey`·`isVWorldApiKeyConfigured`·`readVWorldBrowserKey(env, name)`·`vworldBrowserKeyWarning`, 키 없는 배경 `keylessMapStyle()`·`keylessTransformRequest`·`NEUTRAL_TILE_DATA_URI` |
-| `@kor-travel/ui/map-engine` | 브라우저(`"use client"`) | `VWorldKeyProvider`·`useVWorldKey`·`useVWorldBrowserKey`, `createMapEngineLoader`·`useMapEngineModule`·`DEFAULT_MAPLIBRE_WORKER_URL`, `probeWebGL2`·`MapWebGLGuard`, `MapEngineState`·`MapLoadingState`·`useMapRetry`, `createMapCameraStore`, `syncMapSize`·`scheduleMapResize`·`useMapResizeOnShow`·`isMapUsable` |
-| `@kor-travel/ui/map-engine.css` | 브라우저 | `data-slot="map-engine-state"`·`map-engine-retry` 스타일 |
+| `@kor-travel/ui/map-engine` | 브라우저(`"use client"`) | `VWorldKeyProvider`·`useVWorldKey`·`useVWorldBrowserKey`, `createMapEngineLoader`·`useMapEngineModule`·`DEFAULT_MAPLIBRE_WORKER_URL`, `probeWebGL2`·`MapWebGLGuard`, `MapEngineState`·`MapLoadingState`·`useMapRetry`, 지도 표시 불가 오버레이 `MapStatusOverlay`·`mapStatusFallback`·`createMapStatusFallback`·`MAP_STATUS_ERROR_CODES`·`isMapStatusErrorCode`·`isRetryableMapStatusCode`(타입 `MapStatusErrorCode`·`MapStatusOverlayProps`·`MapStatusCopy`·`MapStatusFallbackState`·`MapStatusFallbackOptions`), `createMapCameraStore`, `syncMapSize`·`scheduleMapResize`·`useMapResizeOnShow`·`isMapUsable` |
+| `@kor-travel/ui/map-engine.css` | 브라우저 | `data-slot="map-engine-state"`·`map-engine-retry`, `map-status-overlay`·`map-status-retry` 스타일 |
 | `@kor-travel/ui/copy-maplibre-worker.mjs` | build(Node) | 앱의 maplibre-gl worker와 형제 파일을 `public/maplibre/`로 복사 |
 | `@kor-travel/ui/assert-no-baked-map-key.mjs` | build 뒤(Node) | `.next` 등 산출물에 지도 키가 박혔는지 검사. 종료 0 없음, 1 박힘, 2 사용 오류 |
 
@@ -77,6 +77,49 @@ export function AppMap() {
 - 엔진이 컨테이너 크기 변화를 따라간다. 숨겼던 탭을 다시 보일 때는 `useMapResizeOnShow(map, visible)`, fitBounds 직전에는 `syncMapSize(map)`을 호출한다.
 - 키 없는 배경은 두 방식 중 하나를 고른다. `mapStyle={keylessMapStyle()}`는 원격 source가 없는 배경이다. 엔진이 키 존재를 요구하는 경우 공개 표식 키와 `transformRequest={keylessTransformRequest}`로 모든 요청을 로컬 데이터 URI로 바꾼다.
 
+## 지도를 표시할 수 없을 때 — `errorFallback`(vworld-map-web 1.1.0 이상)
+
+`vworld-map-web` 1.1.0([maplibre-vworld-react #35](https://github.com/digitie/maplibre-vworld-react/pull/35))은 실패를 코드로만 분류하고 문구·디자인·접근성은 소비자에게 맡긴다.
+common은 그 자리에 바로 넘기는 판을 준다. 엔진을 import하지 않으므로 코드 목록(`MapStatusErrorCode`)과 재시도 판정은 엔진의 `VWorldMapErrorCode`·`isRetryableMapError`를 같은 값으로 옮겨 두었고, `mapStatusFallback`의 인자 타입은 엔진의 `VWorldMapErrorState`를 구조적으로 받는다(대입 가능성은 `packages/ui/test/map-status-overlay.test.tsx`가 엔진 타입 사본으로 고정하고, 이 파일은 `check:examples`의 `tsc`가 타입 검사한다).
+
+```tsx
+"use client";
+import "@kor-travel/ui/map-engine.css";
+import { MapStatusOverlay, mapStatusFallback } from "@kor-travel/ui/map-engine";
+import { VWorldMapView } from "vworld-map-web";
+
+export function AppMap({ apiKey }: { apiKey: string }) {
+  // 판은 position:absolute로 가장 가까운 위치 지정 조상(이 영역)을 덮는다. 범례·도구 막대는 이 영역 밖에 둔다.
+  // tabIndex={-1}이면 다시 시도 뒤 지도가 뜰 때 초점이 이 영역으로 돌아온다.
+  return <div role="region" aria-label="지도" tabIndex={-1} style={{ position: "relative", height: "100%" }}>
+    <VWorldMapView apiKey={apiKey} loadTimeoutMs={15_000}
+      loadingSkeleton={<MapStatusOverlay state="loading" />}
+      errorFallback={mapStatusFallback} />
+  </div>;
+}
+```
+
+| 코드 | 제목 / 안내 | 다시 시도 |
+|---|---|---|
+| (로딩) | "지도를 불러오는 중…" — `role="status"`, 회전 표시는 `prefers-reduced-motion`에서 멈춘다 | — |
+| (지연, `data-state="slow"`) | `slowAfterMs`(기본 20초) 뒤 "지도 응답이 지연되고 있습니다…" | `onRetry`를 주면 있음, 없으면 새로고침 안내 |
+| `missing-api-key` | "지도 키가 설정되지 않았습니다" / "관리자에게 문의해 주세요." 키 값은 받지도 보이지도 않는다 | 없음 |
+| `webgl-unsupported` | "이 브라우저에서는 지도를 표시할 수 없습니다" / 하드웨어(그래픽) 가속·다른 브라우저 안내 | 없음 |
+| `map-init-error` | "지도를 시작하지 못했습니다" | 있음 |
+| `style-load-failed` | "지도를 불러오지 못했습니다" / 네트워크 확인 | 있음 |
+| `load-timeout` | "지도 응답이 너무 늦어 불러오지 못했습니다" / 네트워크 확인 | 있음 |
+| 그 밖(엔진이 minor에서 더한 코드) | "지도를 표시할 수 없습니다" — 코드 문자열은 그리지 않고 `data-code="unknown"` | 엔진 `retryable`이 참일 때만 |
+
+- 실패는 `role="alert"`로 알린다. 원본 `error`·URL·키는 DOM에 쓰지 않는다. 기록이 필요하면 `createMapStatusFallback({ onFailure })`를 쓴다 — 판이 마운트된 뒤 effect에서 `{ code, error }`를 받는다(StrictMode 개발 모드에서는 두 번, 콜백이 던진 예외는 삼킨다).
+- **원본 오류를 그대로 남기지 않는다.** VWorld 타일·스타일 URL은 키를 query가 아니라 **경로 조각**(`/req/wmts/1.0.0/<키>/Base/…`)에 넣으므로 query 이름 가림(`redactText`)으로는 가려지지 않는다. `error.message`·`error.stack`에서 알려진 키 값을 바꾸고 URL을 걷어낸 뒤 남기거나, `code`만 남긴다.
+- 문구는 `createMapStatusFallback({ copy: { "load-timeout": { title, hint, retryLabel }, default: { … } } })`로 코드별로 바꾼다. 원본 오류 메시지를 문구에 넣지 않는다.
+- 다시 시도 버튼은 44px(또는 `--kt-control-h`) 이상이다. 누르면 엔진이 실패 판을 지우므로 바로 이어 나타나는 판(로딩 판, 또는 다시 실패한 판의 버튼·버튼이 없으면 alert 바깥 칸)이 초점을 받는다. 판이 초점을 가진 채 사라지면 `tabindex`가 있는 가장 가까운 조상(위 예의 지도 영역)으로 넘긴다. 넘겨주기는 같은 commit(버튼 클릭은 1초) 안에서만 유효해 지도가 뜬 뒤 나중에 나타난 무관한 판은 초점을 가져가지 않고, 사용자가 옮긴 초점도 빼앗지 않는다.
+- `data-slot="map-status-overlay"`·`data-state`(`loading`·`slow`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다. 엔진은 실패 판을 지도 컨테이너의 `className`/`style`과 `data-vworld-map-error`를 가진 `<div>`로 감싼다.
+- `VWorldMapView`는 client component에서 렌더한다. `createMapStatusFallback(...)`의 반환 함수는 Server Component에서 만들어 넘길 수 없으므로 지도를 감싼 client component에서 호출한다.
+- 키 없는 배경(`mapStyle={keylessMapStyle()}`)을 쓰는 앱에는 `missing-api-key`가 오지 않는다 — 엔진은 `mapStyle`이 있으면 키 없음을 실패로 보지 않는다. 키 없음 안내는 지금처럼 `MapEngineState kind="keyless"` 겹침 판으로 한다.
+- `errorFallback`을 쓰면 엔진이 WebGL2 사전 확인과 GPU 초기화 오류 분류를 하므로 `MapWebGLGuard`가 필요 없다. 다만 엔진은 검사 context 해제를 확인하지 않으므로(`unreleasable` 판정 없음) 그 보호가 필요한 앱은 Guard를 남긴다. 엔진 `loadTimeoutMs`는 스타일(`style.load`)까지만 재고 그 뒤 타일이 멈춰 `load`가 오지 않는 경우는 실패로 보지 않는다 — 로딩 판의 `slowAfterMs` 지연 안내가 이 경우를 맡는다(`MapLoadingState`와 같은 역할). 지연 안내에서 지도를 다시 만들려면 `onRetry={retry}`를 주고 `useMapRetry().attempt`를 `VWorldMapView`의 `key`로 쓴다.
+- `MapEngineState`·`MapLoadingState`·`MapWebGLGuard`는 1.0.x 엔진을 쓰는 앱을 위해 그대로 둔다.
+
 ### build 설정
 
 ```json
@@ -101,7 +144,7 @@ KTC_VWORLD_BROWSER_KEY=<검사용 값> node node_modules/@kor-travel/ui/assert-n
 
 | 보조 | 우회하는 결함 | 제거 조건 |
 |---|---|---|
-| `probeWebGL2`·`MapWebGLGuard` | MapLibre 6이 WebGL2 초기화에 실패해도 throw하지 않고 미완성 지도를 돌려줘 load·`fallback`이 모두 오지 않는다 | 엔진이 WebGL 초기화 실패를 `fallback`으로 확정 보고하는 판을 고정 산출물로 채택한 뒤 |
+| `probeWebGL2`·`MapWebGLGuard` | MapLibre 6이 WebGL2 초기화에 실패해도 throw하지 않고 미완성 지도를 돌려줘 load·`fallback`이 모두 오지 않는다 | `vworld-map-web` 1.1.0 `errorFallback`이 사전 확인·GPU 초기화 오류를 `webgl-unsupported`로 보고한다. 모든 소비자가 1.1.0 이상과 `errorFallback`으로 옮긴 뒤 지운다(해제 미확인 `unreleasable` 보호가 필요 없는지 함께 판단) |
 | `isMapUsable` | `remove()` 뒤 `getLayer`·`getSource`가 throw하므로 비공개 `_removed`·`style`로 판정한다 | 엔진이 공개 수명 상태(예: 제거 여부)를 제공하거나 MapLibre 주 버전 갱신 때 다시 확인 |
 
 ## 소비 앱 이관 메모

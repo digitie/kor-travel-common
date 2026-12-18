@@ -2,10 +2,11 @@
  * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
  * Origin: kor-travel-concierge@69444971f764e96e5f7c7ac2f2c2323694f97f40 frontend/src/components/VWorldMap.tsx (GPL-3.0-or-later)
  * Modified: 2026-12-17 — 앱 Tailwind 클래스를 공용 토큰과 data-slot 선택자로 옮겼다.
+ * Modified: 2026-12-18 — 지도 표시 불가 오버레이(map-status-overlay)를 같은 판 모양으로 더했다.
  */
 
 /* 지도 자리 전체를 덮는 상태 판. 부모는 position:relative와 높이를 가진다(map-controls의 MapStage 등). */
-[data-slot="map-engine-state"] {
+:is([data-slot="map-engine-state"], [data-slot="map-status-overlay"]) {
   position: absolute;
   inset: 0;
   display: grid;
@@ -24,14 +25,14 @@
   background: color-mix(in oklch, var(--kt-surface-muted) 70%, transparent);
   pointer-events: none;
 }
-[data-slot="map-engine-state-body"] {
+:is([data-slot="map-engine-state-body"], [data-slot="map-status-body"]) {
   display: grid;
   justify-items: center;
   gap: .75rem;
   max-inline-size: min(28rem, 100%);
 }
 [data-slot="map-engine-state-body"] > p { margin: 0; }
-[data-slot="map-engine-retry"] {
+:is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]) {
   box-sizing: border-box;
   min-block-size: max(44px, var(--kt-control-h));
   max-inline-size: 100%;
@@ -46,17 +47,47 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  [data-slot="map-engine-retry"]:hover { background: var(--kt-surface-subtle); }
+  :is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]):hover { background: var(--kt-surface-subtle); }
 }
-[data-slot="map-engine-retry"]:active {
+:is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]):active {
   background: var(--kt-brand-tint);
   border-color: var(--kt-brand);
 }
-[data-slot="map-engine-retry"]:focus-visible {
+:is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]):focus-visible {
   outline: 2px solid var(--kt-focus);
   outline-offset: 2px;
 }
+/* 지도 표시 불가 오버레이. 문구 칸과 버튼은 map-engine-state와 같은 모양이다. */
+[data-slot="map-status-body"]:focus-visible {
+  outline: 2px solid var(--kt-focus);
+  outline-offset: 4px;
+  border-radius: var(--kt-radius-control);
+}
+[data-slot="map-status-body"]:focus:not(:focus-visible) { outline: none; }
+[data-slot="map-status-message"] {
+  display: grid;
+  justify-items: center;
+  gap: .25rem;
+}
+[data-slot="map-status-message"] > svg { color: var(--kt-warning); }
+[data-slot="map-status-body"] p { margin: 0; }
+[data-slot="map-status-title"] { font-weight: 600; }
+[data-slot="map-status-hint"] { color: var(--kt-text-secondary); }
+[data-slot="map-status-spinner"] {
+  box-sizing: border-box;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 3px solid var(--kt-border);
+  border-block-start-color: var(--kt-brand);
+  border-radius: 50%;
+  animation: kt-map-status-spin .9s linear infinite;
+}
+@keyframes kt-map-status-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="map-status-spinner"] { animation: none; border-color: var(--kt-brand); }
+}
 @media (forced-colors: active) {
-  [data-slot="map-engine-state"] { border: 1px solid CanvasText; }
-  [data-slot="map-engine-retry"] { border-color: ButtonText; }
+  :is([data-slot="map-engine-state"], [data-slot="map-status-overlay"]) { border: 1px solid CanvasText; }
+  :is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]) { border-color: ButtonText; }
+  [data-slot="map-status-spinner"] { border-color: CanvasText; border-block-start-color: Highlight; }
 }

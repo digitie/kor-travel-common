@@ -34,6 +34,7 @@
   - `createHttpAuthAuditSink` `requestIdIn`(`body` 기본·`header`·`omit`) — 본문 모르는 키를 거부하는 수집 DTO(Geo)용.
   - `usePanelConfirm`: 연 패널에 묶인 확인(동시 요청 거부, `enabled` 거짓·unmount 때 대기 중 확인 취소).
   - `createBffHandler`: 경로별 `timeoutMs` 함수·`dispatchInit`(`dispatcher`·`keepalive`·`priority`만; dispatcher가 리디렉션·중계를 하지 않게 하는 것은 앱 책임이고, 보이는 리디렉션·다른 origin 응답을 502로 막는 검사는 최선 노력), upstream 관측 `onUpstream`, 대상 거절 상태 `targetRejectedStatus`(403·404). 고정 `timeoutMs`가 0·음수·NaN·2^31 이상이면 생성 때 던진다(이전에는 0이 즉시 504).
+- 지도 표시 불가 오버레이(`@kor-travel/ui/map-engine`): `MapStatusOverlay`(로딩 `status`·`slowAfterMs` 지연 안내·실패 `alert`, 키 없음·WebGL 미지원·시작 실패·스타일 실패·시간 초과·모르는 코드 문구, 다시 시도와 초점 잇기)와 `vworld-map-web` 1.1.0 `errorFallback`에 바로 넘기는 `mapStatusFallback`·`createMapStatusFallback`(코드별 문구·`onFailure` 기록), 코드 목록 `MAP_STATUS_ERROR_CODES`·`isMapStatusErrorCode`·`isRetryableMapStatusCode`. 엔진 의존은 더하지 않았고 원본 오류·URL·키는 그리지 않는다. 스타일은 `map-engine.css`(`map-status-*`). [사용](docs/architecture/vworld-map-engine.md#지도를-표시할-수-없을-때--errorfallbackvworld-map-web-110-이상) · [채택](docs/architecture/consumers.md#10-지도-표시-불가-오버레이-채택ui-160-2단계)
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
 
 ### Python — provider 비밀값 암호화(extra `secrets`)
