@@ -26,7 +26,7 @@
 | `quota` | 일일 한도 소진 | `provider_errors` 정책의 QUOTA(`failure_kind` `quota`·`rate_limit`, 선언 형식·data.go.kr 코드 22) |
 | `auth` | 자격 증명 거부 | HTTP 401·403·407, `failure_kind` `auth`·`agreement` |
 | `invalid_request` | 우리 요청이 잘못됨(HTTP 아님) | `failure_kind` `request`·`redirect`·`untrusted_host`·`unknown_operation`·`unknown_dataset`·`unsupported_kind` |
-| `http_4xx` | 그 밖의 4xx | HTTP 400~499(`status_code`·`http_status`·`status` 속성, httpx `HTTPStatusError`) |
+| `http_4xx` | 그 밖의 4xx | HTTP 400~499(`status_code`·`http_status` 속성 — `provider_errors`와 같은 속성 — httpx `HTTPStatusError`, urllib `HTTPError`의 `code`) |
 | `http_5xx` | 그 밖의 5xx | HTTP 500~599 |
 | `upstream_error` | 원천이 오류를 알림(결과 코드) | `failure_kind=server`, 분류 없는 `result_code`·`code`(표준 라이브러리 예외의 `code`는 제외) |
 | `upstream_empty` | 원천에 데이터가 없음 | `failure_kind` `no_data`·`not_found` |
@@ -48,14 +48,14 @@
 
 1. **바깥 예외가 취소**(`CancelledError`·`KeyboardInterrupt`·`SystemExit`·Dagster 중단) → `canceled`. 재시도 대기 중 취소된 run이 앞선 한도 오류(`__context__`) 때문에 `quota`로 세지지 않는다.
 2. **한도·형식 변경** — `quota`, `schema_drift`. `provider_errors.classify`와 같이 사슬 전체(`__context__`·ExceptionGroup 포함)를 보고, **앱 선언보다 먼저**다. 앱이 부모 클래스(예: `KrexParseError`)를 선언해도 그 하위의 형식 변경(`KrexSchemaDriftError`)이 가려지지 않는다. 대신 앱은 이 둘을 다른 라벨로 바꾸지 못한다(재시도 판정과 같게 둔다).
-3. **예외 하나씩**(바깥부터 `__cause__`만, 최대 8단계): 그 예외에 대한 앱 선언(형식 `type_labels`, MRO 전체 → 규칙 함수 `rules`)이 먼저이고, 없으면 그 예외의 신호 — 취소 → DB(SQLSTATE, 앱 `sqlstate_labels` 먼저; SQLSTATE 없는 DB driver·SQLAlchemy 예외) → HTTP 오류 상태(400~599만, `status_code=200` 본문 오류는 무시) → `failure_kind`(앱 `kind_labels` 먼저) → httpx·표준 예외 → 결과 코드 → ExceptionGroup(하위마다 같은 규칙, 모두 같은 라벨이면 그것, 다르면 신호 없음). 바깥 예외의 신호가 안쪽 예외의 선언보다 먼저다.
+3. **예외 하나씩**(바깥부터 `__cause__`만, 최대 8단계): 그 예외에 대한 앱 선언(형식 `type_labels`, MRO 전체 → 규칙 함수 `rules`)이 먼저이고, 없으면 그 예외의 신호 — 취소 → DB(SQLSTATE, 앱 `sqlstate_labels` 먼저; SQLSTATE 없는 DB driver·SQLAlchemy 예외) → HTTP 오류 상태(400~599만, `status_code=200` 본문 오류는 무시) → `failure_kind`(앱 `kind_labels` 먼저) → httpx·표준 예외 → 결과 코드 → ExceptionGroup(하위마다 같은 규칙, 모두 같은 라벨이면 그것, 다르면 신호 없음). 바깥 예외의 신호가 안쪽 예외의 선언보다 먼저다 — **앱이 lib 예외를 자기 예외로 감싸고 그 감싼 예외에 `code`·`status_code`를 싣으면 감싼 예외의 신호(`upstream_error` 등)가 이긴다.** 안쪽 lib 예외의 라벨을 원하면 감싼 예외 클래스를 선언하거나(규칙 함수로 `__cause__`를 보거나) 감싼 예외에 결과 코드를 싣지 않는다.
 4. 없으면 `unknown`.
 
-판정 비용: 한 번의 판정은 예외를 최대 `MAX_VISITS`(256)개까지, 같은 객체는 한 번만 본다(ExceptionGroup 하위 32개, 그룹 깊이 8). 같은 하위 예외를 수천 번 담은 그룹이나 그룹을 거치는 순환에서도 끝난다. 한도·형식 변경 탐색은 `provider_errors`의 64개 상한을 따른다.
+판정 비용: 한 번의 판정은 예외를 최대 `MAX_VISITS`(256)개까지, 같은 객체는 한 번만 본다(ExceptionGroup 하위 32개, 그룹 깊이 8). 같은 하위 예외를 수천 번 담은 그룹이나 그룹을 거치는 순환에서도 끝난다. 판정은 **처음 본 256개 안에서** 내린다 — 신호 없는 하위가 예산을 다 쓰면 뒤의 하위는 보지 않는다(그룹 판정도 본 하위들만으로 내린다). 한도·형식 변경 탐색은 `provider_errors`의 64개 상한을 따른다.
 
 판정 오류: 각 단계(속성 읽기·규칙 함수·정책)가 `Exception`이나 `asyncio.CancelledError`를 내면 그 단계만 "신호 없음"으로 보고 다음 단계로 간다. `KeyboardInterrupt`·`SystemExit` 같은 진짜 중단 신호는 삼키지 않는다(판정은 동기라 바깥에서 오는 `CancelledError`는 없다).
 
-`provider_errors.classify`(재시도 판정)와 같은 신호를 쓰므로 둘은 어긋나지 않는다: `quota` ↔ QUOTA, `schema_drift` ↔ SCHEMA_DRIFT, HTTP 상태가 `failure_kind`보다 먼저인 것도 같다. 그래서 `kind_labels`는 HTTP 상태가 실린 예외의 라벨을 바꾸지 못한다 — 그때는 `type_labels`를 쓴다.
+`provider_errors.classify`(재시도 판정)와 같은 신호를 쓴다: `quota` ↔ QUOTA, `schema_drift` ↔ SCHEMA_DRIFT, 같은 HTTP 상태 속성, HTTP 상태가 `failure_kind`보다 먼저인 것도 같다. 예외 하나: urllib `HTTPError`는 라벨이 상태(`http_5xx` 등)를 읽지만 `classify`는 상태를 모른다(재시도 판정에는 영향 없음). 그래서 `kind_labels`는 HTTP 상태가 실린 예외의 라벨을 바꾸지 못한다 — 그때는 `type_labels`를 쓴다.
 
 ## 4. API
 
@@ -80,10 +80,11 @@ LABELER.causes                           # 원인 라벨(기본 + 확장)
 LABELER.vocabulary                       # causes + 상태 라벨 — metric 문서·경보 규칙 시험에 쓴다
 ```
 
+- 판정 순서상 쓰일 수 없는 선언은 거부한다: `kind_labels`의 `quota`·`rate_limit`(늘 `quota`), `type_labels`의 `…SchemaDriftError` 클래스(늘 `schema_drift`).
 - 검증(생성 시 ValueError): 확장 라벨은 정확히 `str`(하위 클래스 불가)·형식·개수, 기본·상태 라벨과 겹침, 선언 값이 원인 라벨이 아님(상태 라벨 불가), 형식 키 모양(점 있는 모듈 불가), SQLSTATE 키 모양, 선언 합계 256개·규칙 16개 상한, 같은 키를 다른 라벨로 다시 선언, 문자열 하나를 모음 자리에 넘김. 같은 선언·같은 규칙 함수 반복은 멱등이다.
 - 규칙 함수가 원인 라벨이 아닌 값(상태 라벨·어휘 밖·`str` 하위 클래스)을 돌려주면 그 판정은 `unknown`(설정 실수가 보이게)이다. 메시지 문구로 판정하는 규칙은 문구가 바뀌면 조용히 틀어지므로 형식·속성 선언을 먼저 쓴다.
 - 저장 태그 `[라벨] 메시지`는 열을 더하지 않고 기존 오류 문자열 앞에 붙인다. 상태 라벨(`none`·`partial`·`unclassified`)은 저장 태그가 될 수 없다 — `[none] …`인 실패 행이 "실패 아님"으로 읽히지 않게. `prefix_of`는 원인 라벨만 돌려주므로 DB에 무엇이 있든 label 기수가 닫혀 있다.
-- `legacy_prefix`: 이관 전 저장 태그(`[A-Za-z0-9_.:-]{1,80}`)를 읽는 앱 함수. 새 형식이 아닌 태그에만 부르고, 결과가 원인 라벨이 아니면 버린다(기수 유지). 이관 창(예: 48시간)이 지나면 지워도 된다.
+- `legacy_prefix`: 이관 전 저장 태그(`[A-Za-z0-9_.:-]{1,80}`)를 읽는 앱 함수. 새 형식(`[소문자_라벨] `)이 아닌 태그에만 부르고(`[none] …`처럼 새 형식이지만 원인이 아닌 태그는 넘기지 않는다), 결과가 원인 라벨이 아니면 버린다(기수 유지). 이관 창(예: 48시간)이 지나면 지워도 된다.
 - 판정기는 불변이고 **동일성**으로 비교·hash한다(dict key로 쓸 수 있다). 선언이 같은지는 `declarations()`로 본다. pickle된다(규칙 함수도 pickle 가능하면).
 - 함수형 별칭 `failure_cause_label`·`with_cause_prefix`·`cause_prefix_of`·`failing_cause`는 `labeler=` 인자로 같은 일을 한다. **확장을 쓰는 앱은 `labeler=`를 꼭 넘긴다** — 기본 판정기는 확장 라벨을 모르므로 `unclassified`가 된다. 모듈 수준에 판정기 하나를 두고 메서드를 쓰는 편이 안전하다.
 
@@ -94,7 +95,7 @@ LABELER.vocabulary                       # causes + 상태 라벨 — metric 문
 | API | 하는 일 |
 |---|---|
 | `StallPolicy(multiplier=3, min_seconds=5400, slack_seconds=0)` | 임계 = `ceil(max(간격 × multiplier + slack, min))` |
-| `ScheduledDataset(provider, dataset, interval_seconds, policy=…)` | 정규 수집 단위. `.stall_threshold_seconds`. `from_cron(provider, dataset, cron, gap="max"\|"min")` |
+| `ScheduledDataset(provider, dataset, interval_seconds, policy=…)` | 정규 수집 단위. `.stall_threshold_seconds`. `from_cron(provider, dataset, cron, gap="max"\|"min", window_seconds=7일)` — 임계가 창 이상이면 ValueError(주·월 단위는 더 긴 창을 넘긴다) |
 | `scheduled_datasets(entries, enabled_providers)` | 켜진 provider만(순서 유지) |
 | `SyncFreshness`·`SyncStateSnapshot` | 앱이 DB에서 읽어 채우는 원천 행·scrape 묶음 |
 | `stalled_since(row, window_start=, observed_since=)` | 나이 기준 시각(창 안 생존 신호, 없으면 min(창 안 첫 run, 관측 시작)) |
@@ -148,7 +149,7 @@ WEATHER_CAUSES = DEFAULT_LABELER.extend(
     labels=["upstream_blocked"],
     type_labels={
         ("kortravelweather", "UpstreamBlocked"): "upstream_blocked",
-        ("krex", "KrexQuotaExceededError"): "quota",
+        ("krex", "KrexQuotaExceededError"): "quota",   # 429도 quota(옛 서명도 가르지 않았다)
         ("krex", "KrexNotFoundError"): "upstream_empty",
         ("krex", "KrexBadRequestError"): "invalid_request",
         ("krex", "KrexAuthError"): "auth",
@@ -170,14 +171,30 @@ WEATHER_CAUSES = DEFAULT_LABELER.extend(
 `ktw_sync_failing`은 48시간 창의 최근 run에서 계산한다. 배포 직후 그 창에는 옛 `[ForestSchemaDriftError:schema_drift] …` 꼴 행이 남아 있다. 옛 행을 `unclassified`로 읽으면 형식 변경 경보가 다음 실패 run(지역 원천은 최대 12시간 뒤)까지 풀렸다가 다시 울리고, `SyncFailed`의 cause도 두 번 바뀐다. 그래서 `legacy_prefix`로 옛 서명을 새 라벨로 읽는다:
 
 ```python
+LEGACY_CLASS = {   # 7.1 type_labels와 같은 대응 + 선언하지 않은 krex 클래스
+    "KrexError": "upstream_error", "KrexPartialParseError": "parse",
+    "UpstreamBlocked": "upstream_blocked",
+    "KrexQuotaExceededError": "quota", "KrexNotFoundError": "upstream_empty",
+    "KrexBadRequestError": "invalid_request", "KrexMissingParameterError": "invalid_request",
+    "KrexInvalidParameterError": "invalid_request", "KrexAuthError": "auth",
+    "KrexConfigError": "config", "KrexParseError": "parse", "KrexTimeoutError": "timeout",
+    "KrexNetworkError": "network", "KrexConnectionError": "network",
+    "KrexServerError": "upstream_error", "KrexServiceUnavailableError": "upstream_error",
+}
+
 def weather_legacy_cause(signature: str) -> str | None:
     name, _, kind = signature.partition(":")
     if name.endswith("SchemaDriftError") or kind == "schema_drift":
         return "schema_drift"
-    return LEGACY_CLASS.get(name) or LEGACY_KIND.get(kind)   # 7.1과 같은 대응
+    if name in LEGACY_CLASS:
+        return LEGACY_CLASS[name]
+    # failure_kind는 판정기와 같은 표로 읽는다(손으로 쓴 부분 표를 두지 않는다)
+    return WEATHER_CAUSES_BASE.kind_labels.get(kind) or DEFAULT_KIND_LABELS.get(kind)
+
+WEATHER_CAUSES = WEATHER_CAUSES_BASE.extend(legacy_prefix=weather_legacy_cause)
 ```
 
-이러면 옛 경보 `cause=~".*SchemaDriftError.*"`가 맞던 행은 새 경보 `cause="schema_drift"`도 맞고(시험 고정), 실패 중인 pair의 cause는 배포 때 한 번만 바뀐다(`ForestParseError:envelope` → `parse`). 48시간 창이 지나면 `legacy_prefix`를 지워도 된다.
+(`WEATHER_CAUSES_BASE`는 §7.1의 선언, 시험의 정본은 대응 시험의 같은 이름.) 이러면 옛 경보 `cause=~".*SchemaDriftError.*"`가 맞던 행은 새 경보 `cause="schema_drift"`도 맞고(시험 고정), 대부분의 실패 중 pair는 cause가 배포 때 한 번만 바뀐다(`ForestParseError:envelope` → `parse`). 예외: 옛 서명에 없던 HTTP 상태가 새 라벨을 정하는 경우(예: khoa `…:rate_limit` + 429 → 옛 행 `quota`, 새 run `rate_limited`; `…:server` + 500 → `upstream_error`, `http_5xx`)와 옛 서명에 원인 정보가 없는 경우(`CredentialError:credential_missing` 등 → `unclassified`)는 다음 run에서 한 번 더 바뀐다(pair당 `SyncFailed` 재알림 최대 1회, 형식 변경 경보 연속성에는 영향 없음). 48시간 창이 지나면 `legacy_prefix`를 지워도 된다.
 
 ### 7.3 형식 변경 판정의 차이
 

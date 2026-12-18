@@ -50,6 +50,7 @@ import math
 import re
 import socket
 import sys
+import urllib.error
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -58,6 +59,7 @@ from typing import Any, Final
 from .pg_errors import driver_sqlstate, is_transient_sqlstate
 from .provider_errors import (
     DEFAULT_POLICY,
+    QUOTA_FAILURE_KINDS,
     ProviderErrorPolicy,
     TypeKey,
     Verdict,
@@ -212,7 +214,7 @@ LegacyPrefixRule = Callable[[str], "str | None"]
 
 _PREFIX: Final = re.compile(r"\[(?P<label>[a-z0-9_]{1,32})\] ")
 _RESULT_CODE_ATTRIBUTES: Final = ("result_code", "code")
-_HTTP_STATUS_ATTRIBUTES: Final = ("status_code", "http_status", "status")
+_HTTP_STATUS_ATTRIBUTES: Final = ("status_code", "http_status")
 _DB_MODULES: Final = frozenset({"sqlalchemy", "asyncpg", "psycopg", "psycopg2"})
 _STDLIB_MODULES: Final = frozenset(sys.stdlib_module_names) | {"builtins"}
 _TIMEOUT_ERRNOS: Final = frozenset({errno.ETIMEDOUT})
@@ -372,10 +374,18 @@ class CauseLabeler:
                 raise ValueError(
                     f"예외 형식 {key!r}은 (점 없는 최상위 모듈, 클래스 이름) 쌍이어야 합니다."
                 )
+            if key[1].endswith("SchemaDriftError"):
+                raise ValueError(
+                    f"예외 형식 {key!r}은 형식 변경이라 늘 schema_drift다(앱 선언보다 먼저 판정)."
+                )
             _require_label(label, allowed, f"예외 형식 {key!r}")
         for kind, label in kinds.items():
             if type(kind) is not str or not kind or kind != kind.strip():
                 raise ValueError(f"failure_kind {kind!r}은 앞뒤 공백 없는 str이어야 합니다.")
+            if kind in QUOTA_FAILURE_KINDS:
+                raise ValueError(
+                    f"failure_kind {kind!r}은 한도 소진이라 늘 quota다(앱 선언보다 먼저 판정)."
+                )
             _require_label(label, allowed, f"failure_kind {kind!r}")
         for code, label in sqlstates.items():
             if type(code) is not str or not _SQLSTATE_KEY.fullmatch(code):
@@ -583,9 +593,9 @@ class CauseLabeler:
             return None
         match = _PREFIX.match(error)
         if match is not None:
+            # 새 형식 태그는 원인 라벨일 때만 라벨이다(상태 라벨 등은 옛 해석으로 넘기지 않는다).
             label = match.group("label")
-            if label in self.causes:
-                return label
+            return label if label in self.causes else None
         if self.legacy_prefix is None:
             return None
         legacy = LEGACY_PREFIX_PATTERN.match(error)
@@ -707,6 +717,8 @@ def _status_signal(exc: BaseException) -> str | None:
     status: object = None
     if _httpx is not None and isinstance(exc, _httpx.HTTPStatusError):
         status = _safe_getattr(_safe_getattr(exc, "response"), "status_code")
+    elif isinstance(exc, urllib.error.HTTPError):
+        status = _safe_getattr(exc, "code")
     else:
         for name in _HTTP_STATUS_ATTRIBUTES:
             candidate = _safe_getattr(exc, name)
@@ -727,7 +739,7 @@ def _status_signal(exc: BaseException) -> str | None:
     return CAUSE_HTTP_4XX if value < 500 else CAUSE_HTTP_5XX
 
 
-def _builtin_label(exc: BaseException) -> str | None:
+def _builtin_label(exc: BaseException, depth: int = 0) -> str | None:
     if _httpx is not None:
         if isinstance(exc, _httpx.TimeoutException):
             return CAUSE_TIMEOUT
@@ -749,8 +761,8 @@ def _builtin_label(exc: BaseException) -> str | None:
             return CAUSE_NETWORK
         # urllib `URLError`는 원인을 `reason`에 담는다(`__cause__`가 아니다).
         reason = _safe_getattr(exc, "reason")
-        if type(exc).__module__.startswith("urllib.") and isinstance(reason, BaseException):
-            return _builtin_label(reason) if not isinstance(reason, type(exc)) else None
+        if isinstance(exc, urllib.error.URLError) and isinstance(reason, BaseException):
+            return _builtin_label(reason, depth + 1) if depth < 2 else None
         return None
     if isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
         return CAUSE_PARSE

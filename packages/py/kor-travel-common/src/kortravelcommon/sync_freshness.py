@@ -166,6 +166,7 @@ class ScheduledDataset:
         *,
         policy: StallPolicy = DEFAULT_STALL_POLICY,
         gap: Literal["max", "min"] = "max",
+        window_seconds: float | None = FIRST_RUN_WINDOW_SECONDS,
     ) -> ScheduledDataset:
         """cron 식(목록 포함)의 tick 간격으로 만든다. 해석할 수 없으면 ValueError.
 
@@ -174,8 +175,10 @@ class ScheduledDataset:
         쓴다.
 
         `cron_period`는 시각대를 받지 않는다 — 일광 절약 시간이 있는 시각대의 전환일 간격은
-        반영하지 않는다(한국 시각대는 무관). 주·월 단위 schedule은 임계가 기본 창(7일)을 넘을 수
-        있다 — `validate_stall_window`로 확인하고 창을 늘린다.
+        반영하지 않는다(한국 시각대는 무관).
+
+        임계가 `window_seconds`(기본 7일 창) 이상이면 ValueError다 — 주·월 단위 schedule은 앱이 쓰는
+        더 긴 창을 넘긴다(`validate_stall_window` 설명). None이면 검사하지 않는다.
         """
         period = cron_period(cron)
         if period is None:
@@ -183,7 +186,10 @@ class ScheduledDataset:
         if gap not in ("max", "min"):
             raise ValueError("gap은 'max' 또는 'min'이어야 합니다.")
         seconds = period.max_gap_seconds if gap == "max" else period.min_gap_seconds
-        return cls(provider, dataset, max(1, math.ceil(seconds)), policy)
+        entry = cls(provider, dataset, max(1, math.ceil(seconds)), policy)
+        if window_seconds is not None:
+            validate_stall_window([entry], window_seconds=window_seconds)
+        return entry
 
 
 def _string_set(values: Iterable[str], name: str) -> frozenset[str]:
@@ -210,6 +216,9 @@ def validate_stall_window(
     재시작이 나이를 지워 멈춘 수집이 조용하다(놓침). 창은 가장 큰 임계보다 길어야 한다.
     """
     window = _positive_seconds(window_seconds, "window_seconds")
+    entries = tuple(entries)
+    if not all(isinstance(entry, ScheduledDataset) for entry in entries):
+        raise ValueError("entries는 ScheduledDataset의 모음이어야 합니다.")
     too_long = [
         f"{entry.provider}/{entry.dataset}({entry.stall_threshold_seconds}초)"
         for entry in entries

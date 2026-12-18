@@ -26,6 +26,7 @@ import pytest
 
 from kortravelcommon.failure_cause import (
     CAUSE_NONE,
+    DEFAULT_KIND_LABELS,
     DEFAULT_LABELER,
     failing_cause,
 )
@@ -236,12 +237,9 @@ def _make(klass: type, **attrs: object) -> BaseException:
     return exc
 
 
-_LEGACY_KIND = {
-    "envelope": "parse", "parse": "parse", "empty_page": "upstream_empty",
-    "upstream_blocked": "upstream_blocked", "auth": "auth", "rate_limit": "quota",
-    "no_data": "upstream_empty", "server": "upstream_error", "request": "invalid_request",
-}
 _LEGACY_CLASS = {
+    "KrexError": "upstream_error", "KrexPartialParseError": "parse",
+    "UpstreamBlocked": "upstream_blocked",
     "KrexQuotaExceededError": "quota", "KrexNotFoundError": "upstream_empty",
     "KrexBadRequestError": "invalid_request", "KrexMissingParameterError": "invalid_request",
     "KrexInvalidParameterError": "invalid_request", "KrexAuthError": "auth",
@@ -256,10 +254,13 @@ def weather_legacy_cause(signature: str) -> str | None:
     name, _, kind = signature.partition(":")
     if name.endswith("SchemaDriftError") or kind == "schema_drift":
         return "schema_drift"
-    return _LEGACY_CLASS.get(name) or _LEGACY_KIND.get(kind)
+    if name in _LEGACY_CLASS:
+        return _LEGACY_CLASS[name]
+    # failure_kind는 판정기와 같은 표로 읽는다(손으로 쓴 부분 표를 두지 않는다).
+    return WEATHER_CAUSES_BASE.kind_labels.get(kind) or DEFAULT_KIND_LABELS.get(kind)
 
 
-WEATHER_CAUSES = DEFAULT_LABELER.extend(
+WEATHER_CAUSES_BASE = DEFAULT_LABELER.extend(
     labels=["upstream_blocked"],
     type_labels={
         ("kortravelweather", "UpstreamBlocked"): "upstream_blocked",
@@ -274,8 +275,8 @@ WEATHER_CAUSES = DEFAULT_LABELER.extend(
         ("krex", "KrexNetworkError"): "network",
     },
     kind_labels={"empty_page": "upstream_empty"},
-    legacy_prefix=weather_legacy_cause,
 )
+WEATHER_CAUSES = WEATHER_CAUSES_BASE.extend(legacy_prefix=weather_legacy_cause)
 
 
 def new_failing(status: str, error: str | None) -> tuple[str, int]:

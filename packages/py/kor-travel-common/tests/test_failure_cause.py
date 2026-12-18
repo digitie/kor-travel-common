@@ -288,6 +288,15 @@ def test_type_labels_win_and_follow_mro() -> None:
     assert parse.label(child()) == "parse"
 
 
+def test_declarations_that_could_never_apply_are_rejected() -> None:
+    # 한도 소진·형식 변경은 앱 선언보다 먼저 판정되므로, 그 키를 다른 라벨로 선언할 수 없다.
+    for kind in ("rate_limit", "quota"):
+        with pytest.raises(ValueError):
+            DEFAULT_LABELER.extend(kind_labels={kind: "rate_limited"})
+    with pytest.raises(ValueError):
+        DEFAULT_LABELER.extend(type_labels={("krex", "KrexSchemaDriftError"): "parse"})
+
+
 def test_kind_labels_override_defaults() -> None:
     labeler = DEFAULT_LABELER.extend(
         labels=["maintenance"], kind_labels={"maintenance": "maintenance", "server": "http_5xx"}
@@ -660,6 +669,13 @@ def test_more_transport_shapes() -> None:
     http_error = urllib.error.HTTPError("https://x", 503, "unavailable", {}, None)  # type: ignore[arg-type]
     assert failure_cause_label(http_error) == "http_5xx"
     assert failure_cause_label(SystemExit(0)) == "canceled"
+    # `status` 속성은 HTTP 상태로 읽지 않는다(provider_errors와 같게) — urllib HTTPError만 `code`.
+    assert failure_cause_label(LibError(status=503)) == "unknown"
+    # URLError reason 순환은 깊이 상한에서 멈춘다.
+    first = urllib.error.URLError("a")
+    second = urllib.error.URLError(first)
+    first.reason = second  # type: ignore[attr-defined]
+    assert _timed_label(second) == "unknown"
     # 표준 라이브러리 예외의 `code`는 원천 결과 코드가 아니다.
     stdlib_code = type("Err", (Exception,), {"__module__": "builtins"})("x")
     stdlib_code.code = "E1"  # type: ignore[attr-defined]
@@ -687,6 +703,10 @@ def test_legacy_prefix() -> None:
     assert labeler.prefix_of("[ValueError] x") is None
     assert labeler.failing_cause("[ValueError] x") == "unclassified"
     assert labeler.prefix_of("[timeout] x") == "timeout"  # 새 형식이 먼저
+    # 새 형식 태그는 옛 해석으로 넘기지 않는다(상태 라벨이 원인으로 바뀌지 않게).
+    always = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: "timeout")
+    assert always.prefix_of("[none] m") is None
+    assert always.prefix_of("[Old:x] m") == "timeout"
     leaky = DEFAULT_LABELER.extend(legacy_prefix=lambda sig: sig)
     assert leaky.prefix_of("[SomeSecret] x") is None  # 원인 라벨이 아닌 값은 버린다
     assert leaky.prefix_of("[timeout_x] x") is None

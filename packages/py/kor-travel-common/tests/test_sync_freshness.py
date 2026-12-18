@@ -402,8 +402,11 @@ def test_property_stall_age_never_negative_and_since_bounded(seed: int) -> None:
 
 
 def test_validate_stall_window() -> None:
-    weekly = ScheduledDataset.from_cron("p", "weekly", "0 3 * * 1")
-    monthly = ScheduledDataset.from_cron("p", "monthly", "0 3 1 * *")
+    with pytest.raises(ValueError, match="weekly"):
+        ScheduledDataset.from_cron("p", "weekly", "0 3 * * 1")  # 기본 창(7일)보다 긴 임계
+    weekly = ScheduledDataset.from_cron("p", "weekly", "0 3 * * 1", window_seconds=None)
+    monthly = ScheduledDataset.from_cron("p", "monthly", "0 3 1 * *",
+                                         window_seconds=120 * 24 * HOUR)
     hourly = ScheduledDataset.from_cron("p", "hourly", "0 * * * *")
     validate_stall_window([hourly])
     with pytest.raises(ValueError, match="weekly"):
@@ -413,6 +416,8 @@ def test_validate_stall_window() -> None:
         validate_stall_window([weekly, monthly], window_seconds=30 * 24 * HOUR)
     with pytest.raises(ValueError):
         validate_stall_window([hourly], window_seconds=0)
+    with pytest.raises(ValueError):
+        validate_stall_window(["x"])  # type: ignore[list-item]
 
 
 def test_strict_collection_arguments() -> None:
