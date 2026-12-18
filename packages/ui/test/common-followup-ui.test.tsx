@@ -100,7 +100,7 @@ describe("CursorPager 더 보기·전체 수", () => {
     expect(onNext).toHaveBeenCalledOnce();
     expect(onFirst).not.toHaveBeenCalled();
     // 초점이 떠나면 native disabled로 돌아가 Tab 순서에서 빠진다.
-    screen.getByRole("button", { name: "처음" }).focus();
+    act(() => { screen.getByRole("button", { name: "처음" }).focus(); });
     expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
     // "처음"도 같은 방식: 첫 쪽에 닿아도 초점이 남는다.
     fireEvent.click(screen.getByRole("button", { name: "처음" }));
