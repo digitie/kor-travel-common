@@ -15,6 +15,7 @@ import { Label } from "./label.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
 import { Textarea } from "./textarea.js";
 import { pyStrip } from "./ops-redaction.js";
+import { cn } from "./utils.js";
 import {
   RESTORE_PHASE_LABELS, RESTORE_POLL_MS, RESTORE_REASON_MAX, RESTORE_REASON_MIN, RestoreRejectedError,
   formatBytes, isBackupStale, isRestoreReasonValid, latestCreatedAt, phaseStatuses,
@@ -22,12 +23,30 @@ import {
   type RestoreRun,
 } from "./backup-restore-model.js";
 
-type Tone = "ok" | "neutral" | "error";
-const STATE_LABEL: Record<string, { label: string; tone: Tone }> = {
+/** 상태 배지 색. `Badge`의 `tone`과 같다. */
+export type BackupBadgeTone = "ok" | "neutral" | "error" | "warn" | "info";
+export type BackupStateLabel = { label: string; tone: BackupBadgeTone };
+
+/** 기본 상태 표기. 엔진 값(`available`·`verified`·`unreadable`)과 앱 카탈로그의 진행·실패·삭제·만료. */
+export const BACKUP_STATE_LABELS: Readonly<Record<string, BackupStateLabel>> = {
   verified: { label: "검증됨", tone: "ok" },
   available: { label: "사용 가능", tone: "neutral" },
   unreadable: { label: "읽을 수 없음", tone: "error" },
+  creating: { label: "생성 중", tone: "info" },
+  failed: { label: "실패", tone: "error" },
+  deleted: { label: "삭제됨", tone: "neutral" },
+  expired: { label: "만료됨", tone: "neutral" },
 };
+
+/** 기본 보존 등급 표기(엔진 `retention`). 모르는 값은 그대로 보인다. */
+export const BACKUP_RETENTION_LABELS: Readonly<Record<string, string>> = {
+  default: "기본",
+  scheduled: "정기",
+  pinned: "고정",
+};
+
+export type BackupInventoryLabels = { ok: string; mismatch: string; unverified: string };
+export const BACKUP_INVENTORY_LABELS: BackupInventoryLabels = { ok: "검증됨", mismatch: "불일치", unverified: "미검증" };
 
 /**
  * 연속 조회 실패가 이 횟수를 넘으면 대화를 닫을 수 있게 한다(실행은 서버에서 계속된다). 조회는 계속하며
@@ -35,9 +54,44 @@ const STATE_LABEL: Record<string, { label: string; tone: Tone }> = {
  */
 export const RESTORE_POLL_FAILURE_UNLOCK = 5;
 
-/** 정렬할 수 있는 열. */
-export type BackupSortKey = "created_at" | "role" | "size" | "backup_id";
+/**
+ * 표준 열. `columns`에 적으면 그 순서로 보인다. 적지 않으면 예전 기본 열(`created_at`·`role`·(`showBackupId`면)
+ * `backup_id`·`size`·`revision`·`sha256`·`state`)만 보인다.
+ * - `name`: `display_name`, 없으면 `backup_id`(파일 이름형 목록 — PinVi·Manager·Geo).
+ * - `profile`·`retention`·`expires_at`·`inventory`: 앱 공급 값(`BackupHistoryRow` 선택 필드).
+ */
+export const BACKUP_STANDARD_COLUMNS = [
+  "created_at", "role", "name", "backup_id", "size", "revision", "sha256", "state",
+  "profile", "retention", "expires_at", "inventory",
+] as const;
+export type BackupStandardColumnId = (typeof BACKUP_STANDARD_COLUMNS)[number];
+
+/** 정렬할 수 있는 표준 열. `extraColumns`의 `sortValue`가 있는 열은 그 `id`로 정렬한다. */
+export type BackupStandardSortKey = "created_at" | "role" | "name" | "backup_id" | "size" | "state" | "profile" | "retention" | "expires_at";
+/** 정렬 키: 표준 정렬 열 또는 `extraColumns`의 `id`. */
+export type BackupSortKey = BackupStandardSortKey | (string & {});
 export type BackupSort = { key: BackupSortKey; direction: "asc" | "desc" };
+
+/** 앱 전용 열(예: Geo 백업 시점 토큰). 표준 열 `id`와 겹치면 쓰지 않는다. */
+export type BackupExtraColumn<T extends BackupHistoryRow = BackupRecord> = {
+  /** 열 식별자. `columns` 순서·정렬 키·`data-column`에 쓴다. 표준 열 이름·`actions`와 겹치면 안 된다. */
+  id: string;
+  /** 머리글. 정렬 버튼의 이름이 되므로 글자로 읽히는 내용을 넣는다. */
+  header: React.ReactNode;
+  cell: (item: T) => React.ReactNode;
+  /** 주면 `sortable` 표에서 이 열로 정렬한다. `null`·`undefined`·NaN은 방향과 무관하게 끝. */
+  sortValue?: (item: T) => number | string | null | undefined;
+  /** 처음 누를 때 방향. 기본 `asc`. */
+  firstSortDirection?: "asc" | "desc";
+  /** 칸 정렬. 기본 `start`. */
+  align?: "start" | "center" | "end";
+  /** 머리글 폭(CSS 길이, 예: `8rem`). */
+  width?: string;
+  /** 칸 class(예: `font-mono text-xs`). */
+  className?: string;
+};
+
+export type BackupHeaderLabels = Partial<Record<BackupStandardColumnId | "actions", string>>;
 
 export type BackupHistoryTableProps<T extends BackupHistoryRow = BackupRecord> = {
   /** 표에 보일 행(앱이 역할 등으로 거른 목록이어도 된다). */
@@ -50,17 +104,51 @@ export type BackupHistoryTableProps<T extends BackupHistoryRow = BackupRecord> =
   freshnessItems?: readonly BackupHistoryRow[] | null;
   /** 역할별 기대 백업 간격(시간). 최신 백업이 1.25배를 넘으면 신선도 경고. */
   expectedIntervalHours?: Record<string, number>;
+  /**
+   * 신선도 표시. `stale`(기본)은 경고할 역할만 한 줄로, `all`은 기대 간격이 있는 역할마다 마지막 백업 경과 시간을
+   * 목록으로 보이고 오래된 역할을 강조한다(Manager 패널).
+   */
+  freshnessDisplay?: "stale" | "all";
+  /**
+   * 보일 열과 순서(표준 열 `id`와 `extraColumns`의 `id`). 주면 `showBackupId`는 무시한다. 여기에 없는
+   * `extraColumns`는 뒤에 붙는다. 동작 열은 `renderActions`가 있으면 늘 마지막이다.
+   */
+  columns?: readonly (BackupStandardColumnId | (string & {}))[];
+  /** 앱 전용 열. */
+  extraColumns?: readonly BackupExtraColumn<T>[];
+  /** 표준 열 머리글 바꾸기(예: `{ revision: "alembic", name: "파일명", actions: "동작" }`). `actions`를 주면 보이는 글자가 된다. */
+  headerLabels?: BackupHeaderLabels;
+  /** 상태 표기 덧쓰기(기본 `BACKUP_STATE_LABELS`에 합친다). 모르는 상태는 값 그대로 neutral. */
+  stateLabels?: Readonly<Record<string, BackupStateLabel>>;
+  /** 보존 등급 표기 덧쓰기(기본 `BACKUP_RETENTION_LABELS`에 합친다). */
+  retentionLabels?: Readonly<Record<string, string>>;
+  /** profile 표기(값 → 이름). 없는 값은 그대로. */
+  profileLabels?: Readonly<Record<string, string>>;
+  /** 인벤토리 배지 문구. */
+  inventoryLabels?: Partial<BackupInventoryLabels>;
   /** 행 동작(복원·검증·삭제). 권한에 따라 앱이 넣는다. */
   renderActions?: (item: T) => React.ReactNode;
+  /** 행을 누르거나(동작 칸의 버튼·링크 제외) 행에 초점을 두고 Enter·Space를 누르면 부른다(상세 패널 선택). */
+  onRowClick?: (item: T) => void;
+  /** 선택된 행(`aria-current`·`data-active`). */
+  isRowActive?: (item: T) => boolean;
+  /** 행 `data-testid`. 기본 `backup-row-<backup_id>`. */
+  getRowTestId?: (item: T) => string;
+  /** 표 이름(화면 낭독기 caption). 가로 스크롤 영역 이름에도 쓴다. */
+  caption?: string;
   /** 시각 표시(기본 ko-KR 로컬). */
   formatTime?: (iso: string) => string;
+  /** 만료 시각 표시(기본 ko-KR 날짜). */
+  formatDate?: (iso: string) => string;
   /** 크기 단위. 기본 1024(KiB). */
   sizeBase?: 1000 | 1024;
   /** 크기 표기를 통째로 바꾼다(주면 `sizeBase`는 무시). */
   formatSize?: (bytes: number | null | undefined) => string;
-  /** 백업 ID 열을 보인다. 기본 거짓. */
+  /** 값이 없는 칸 표기. 기본 `—`. */
+  placeholder?: string;
+  /** 백업 ID 열을 보인다. 기본 거짓. `columns`를 주면 무시한다. */
   showBackupId?: boolean;
-  /** schema revision 열 머리글(예: Manager `alembic`). */
+  /** schema revision 열 머리글(예: Manager `alembic`). `headerLabels.revision`이 우선한다. */
   revisionLabel?: string;
   /** 열 머리글로 정렬한다. 기본 거짓(받은 순서 그대로). */
   sortable?: boolean;
@@ -78,22 +166,76 @@ function defaultTime(iso: string): string {
   return Number.isNaN(value) ? iso : new Date(value).toLocaleString("ko-KR", { hour12: false });
 }
 
-const DEFAULT_BACKUP_SORT: BackupSort = { key: "created_at", direction: "desc" };
-
-function sortValue(item: BackupHistoryRow, key: BackupSortKey): number | string | null {
-  if (key === "created_at") {
-    const at = item.created_at ? Date.parse(item.created_at) : Number.NaN;
-    return Number.isNaN(at) ? null : at;
-  }
-  if (key === "size") return typeof item.size_bytes === "number" && Number.isFinite(item.size_bytes) ? item.size_bytes : null;
-  return key === "role" ? item.role : item.backup_id;
+function defaultDate(iso: string): string {
+  const value = Date.parse(iso);
+  return Number.isNaN(value) ? iso : new Date(value).toLocaleDateString("ko-KR");
 }
 
-/** 값이 없는 행은 방향과 무관하게 끝에 둔다. 같은 값은 받은 순서를 지킨다. */
-export function sortBackupRows<T extends BackupHistoryRow>(items: readonly T[], sort: BackupSort): T[] {
+/** 천 단위 쉼표 정수(음수·NaN은 `null`). */
+function countText(value: number | null | undefined): string | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value).toLocaleString("en-US") : null;
+}
+
+const DEFAULT_BACKUP_SORT: BackupSort = { key: "created_at", direction: "desc" };
+const LEGACY_COLUMNS: readonly BackupStandardColumnId[] = ["created_at", "role", "size", "revision", "sha256", "state"];
+const STANDARD_SET: ReadonlySet<string> = new Set([...BACKUP_STANDARD_COLUMNS, "actions"]);
+const STANDARD_SORT_KEYS: ReadonlySet<string> = new Set<BackupStandardSortKey>([
+  "created_at", "role", "name", "backup_id", "size", "state", "profile", "retention", "expires_at",
+]);
+const DESC_FIRST: ReadonlySet<string> = new Set(["created_at", "size"]);
+
+function own<V>(table: Readonly<Record<string, V>> | undefined, key: string | null | undefined): V | undefined {
+  return table && typeof key === "string" && Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function timeValue(iso: string | null | undefined): number | null {
+  const at = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
+type SortValue = number | string | null;
+
+function standardSortValue(item: BackupHistoryRow, key: BackupStandardSortKey, stateLabels?: Readonly<Record<string, BackupStateLabel>>): SortValue {
+  switch (key) {
+    case "created_at": return timeValue(item.created_at);
+    case "expires_at": return timeValue(item.expires_at);
+    case "size": return typeof item.size_bytes === "number" && Number.isFinite(item.size_bytes) ? item.size_bytes : null;
+    case "role": return item.role;
+    case "backup_id": return item.backup_id;
+    case "name": return item.display_name || item.backup_id;
+    case "state": return (own(stateLabels, item.state) ?? own(BACKUP_STATE_LABELS, item.state))?.label ?? String(item.state);
+    case "profile": return item.profile ?? null;
+    case "retention": return item.retention ?? null;
+  }
+}
+
+function normalizeSortValue(value: unknown): SortValue {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  return typeof value === "string" ? value : null;
+}
+
+export type BackupSortOptions<T extends BackupHistoryRow> = {
+  /** 이 열들의 `sortValue`로도 정렬한다. */
+  extraColumns?: readonly BackupExtraColumn<T>[];
+  /** 상태는 보이는 이름으로 정렬한다(표의 `stateLabels`와 같은 덧쓰기). */
+  stateLabels?: Readonly<Record<string, BackupStateLabel>>;
+};
+
+/**
+ * 값이 없는 행은 방향과 무관하게 끝에 둔다. 같은 값은 받은 순서를 지킨다. 상태는 보이는 이름으로, 만료는 시각으로
+ * 정렬한다. 모르는 키(정렬 값이 없는 열 포함)는 받은 순서 그대로다.
+ */
+export function sortBackupRows<T extends BackupHistoryRow>(items: readonly T[], sort: BackupSort,
+  options: BackupSortOptions<T> = {}): T[] {
+  const { extraColumns = [], stateLabels } = options;
+  const extra = STANDARD_SORT_KEYS.has(sort.key) ? undefined : extraColumns.find((column) => column.id === sort.key);
+  if (!STANDARD_SORT_KEYS.has(sort.key) && !extra?.sortValue) return [...items];
+  const valueOf = (item: T): SortValue => extra?.sortValue
+    ? normalizeSortValue(extra.sortValue(item))
+    : standardSortValue(item, sort.key as BackupStandardSortKey, stateLabels);
   const sign = sort.direction === "asc" ? 1 : -1;
   return items
-    .map((item, index) => ({ item, index, value: sortValue(item, sort.key) }))
+    .map((item, index) => ({ item, index, value: valueOf(item) }))
     .sort((a, b) => {
       if (a.value === null || b.value === null) {
         return a.value === b.value ? a.index - b.index : a.value === null ? 1 : -1;
@@ -106,14 +248,18 @@ export function sortBackupRows<T extends BackupHistoryRow>(items: readonly T[], 
     .map(({ item }) => item);
 }
 
-function SortHead({ label, sortKey, sort, onSort, className }: {
-  label: string; sortKey: BackupSortKey; sort: BackupSort | null; onSort: ((key: BackupSortKey) => void) | null; className?: string;
+type Align = "start" | "center" | "end";
+const ALIGN_CLASS: Record<Align, string | undefined> = { start: undefined, center: "text-center", end: "text-right" };
+
+function SortHead({ label, sortKey, sort, onSort, className, style }: {
+  label: React.ReactNode; sortKey: string | null; sort: BackupSort | null; onSort: ((key: string) => void) | null;
+  className?: string; style?: React.CSSProperties;
 }) {
-  if (!onSort) return <TableHead className={className}>{label}</TableHead>;
+  if (!onSort || sortKey === null) return <TableHead className={className} style={style}>{label}</TableHead>;
   const active = sort?.key === sortKey;
   const ariaSort = active ? (sort.direction === "asc" ? "ascending" : "descending") : "none";
   return (
-    <TableHead className={className} aria-sort={ariaSort}>
+    <TableHead className={className} style={style} aria-sort={ariaSort}>
       <button type="button" data-slot="backup-history-sort" data-sort-key={sortKey}
         className="inline-flex min-h-6 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
         onClick={() => onSort(sortKey)}>
@@ -124,123 +270,299 @@ function SortHead({ label, sortKey, sort, onSort, className }: {
   );
 }
 
-function BackupRow<T extends BackupHistoryRow>({ item, formatTime, size, showBackupId, renderActions }: {
-  item: T;
+/** 칸을 그릴 때 쓰는 해석된 설정. */
+type CellContext = {
   formatTime: (iso: string) => string;
+  formatDate: (iso: string) => string;
   size: (bytes: number | null | undefined) => string;
-  showBackupId: boolean;
-  renderActions?: (item: T) => React.ReactNode;
-}) {
-  const state = STATE_LABEL[item.state] ?? { label: String(item.state), tone: "neutral" as const };
+  placeholder: string;
+  stateLabels?: Readonly<Record<string, BackupStateLabel>>;
+  retentionLabels?: Readonly<Record<string, string>>;
+  profileLabels?: Readonly<Record<string, string>>;
+  inventoryLabels: BackupInventoryLabels;
+};
+
+function InventoryCell({ inventory, ctx }: { inventory: BackupHistoryRow["inventory"]; ctx: CellContext }) {
+  if (inventory === undefined || inventory === null) return <>{ctx.placeholder}</>;
+  const { ok } = inventory;
+  const badge = ok === true
+    ? <Badge tone="ok">{ctx.inventoryLabels.ok}</Badge>
+    : ok === false ? <Badge tone="error">{ctx.inventoryLabels.mismatch}</Badge>
+      : <Badge tone="warn">{ctx.inventoryLabels.unverified}</Badge>;
+  const present = countText(inventory.present);
+  const total = countText(inventory.total);
+  const missing = countText(inventory.missing);
   return (
-    <TableRow data-state={item.state} data-testid={`backup-row-${item.backup_id}`}>
-      <TableCell className="whitespace-nowrap">{item.created_at ? formatTime(item.created_at) : "—"}</TableCell>
-      <TableCell>{item.role}</TableCell>
-      {showBackupId && (
-        <TableCell data-slot="backup-history-id" className="font-mono text-xs break-all select-text">{item.backup_id}</TableCell>
-      )}
-      <TableCell className="text-right tabular-nums">{size(item.size_bytes)}</TableCell>
-      <TableCell className="font-mono text-xs">{item.schema_revision ?? "—"}</TableCell>
-      <TableCell className="font-mono text-xs">
-        {item.sha256 ? (
-          <>
-            <span aria-hidden="true" title={item.sha256}>{item.sha256.slice(0, 12)}</span>
-            <span className="sr-only">{item.sha256}</span>
-          </>
-        ) : "—"}
-      </TableCell>
-      <TableCell>
-        <span className="inline-flex flex-wrap items-center gap-1">
-          <Badge tone={state.tone}>{state.label}</Badge>
-          {item.pinned && <Badge variant="outline">고정</Badge>}
-          {item.reason && <code className="text-xs text-muted-foreground">{item.reason}</code>}
-        </span>
-      </TableCell>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {badge}
+      {present !== null && total !== null && <span className="text-xs tabular-nums text-muted-foreground">{present}/{total}</span>}
+      {missing !== null && inventory.missing! > 0 && <span className="text-xs tabular-nums text-destructive">누락 {missing}</span>}
+    </span>
+  );
+}
+
+function standardCell(id: BackupStandardColumnId, item: BackupHistoryRow, ctx: CellContext): React.ReactNode {
+  const empty = ctx.placeholder;
+  switch (id) {
+    case "created_at":
+      return <TableCell key={id} data-column={id} className="whitespace-nowrap">{item.created_at ? ctx.formatTime(item.created_at) : empty}</TableCell>;
+    case "role":
+      return <TableCell key={id} data-column={id}>{item.role}</TableCell>;
+    case "name":
+      return <TableCell key={id} data-column={id} data-slot="backup-history-name" className="break-all select-text">{item.display_name || item.backup_id}</TableCell>;
+    case "backup_id":
+      return <TableCell key={id} data-column={id} data-slot="backup-history-id" className="font-mono text-xs break-all select-text">{item.backup_id}</TableCell>;
+    case "size":
+      return <TableCell key={id} data-column={id} className="text-right tabular-nums">{ctx.size(item.size_bytes)}</TableCell>;
+    case "revision":
+      return <TableCell key={id} data-column={id} className="font-mono text-xs">{item.schema_revision ?? empty}</TableCell>;
+    case "sha256":
+      return (
+        <TableCell key={id} data-column={id} className="font-mono text-xs">
+          {item.sha256 ? (
+            <>
+              <span aria-hidden="true" title={item.sha256}>{item.sha256.slice(0, 12)}</span>
+              <span className="sr-only">{item.sha256}</span>
+            </>
+          ) : empty}
+        </TableCell>
+      );
+    case "state": {
+      const state = own(ctx.stateLabels, item.state) ?? own(BACKUP_STATE_LABELS, item.state) ?? { label: String(item.state), tone: "neutral" as const };
+      return (
+        <TableCell key={id} data-column={id}>
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <Badge tone={state.tone}>{state.label}</Badge>
+            {item.pinned && <Badge variant="outline">고정</Badge>}
+            {item.reason && <code className="text-xs text-muted-foreground">{item.reason}</code>}
+          </span>
+        </TableCell>
+      );
+    }
+    case "profile":
+      return <TableCell key={id} data-column={id}>{item.profile ? own(ctx.profileLabels, item.profile) ?? item.profile : empty}</TableCell>;
+    case "retention":
+      return <TableCell key={id} data-column={id}>{item.retention
+        ? own(ctx.retentionLabels, item.retention) ?? own(BACKUP_RETENTION_LABELS, item.retention) ?? item.retention
+        : empty}</TableCell>;
+    case "expires_at":
+      return <TableCell key={id} data-column={id} className="whitespace-nowrap">{item.expires_at ? ctx.formatDate(item.expires_at) : empty}</TableCell>;
+    case "inventory":
+      return <TableCell key={id} data-column={id}><InventoryCell inventory={item.inventory} ctx={ctx} /></TableCell>;
+  }
+}
+
+/** 해석된 열 하나: 표준 열 또는 앱 전용 열. */
+type ResolvedColumn<T extends BackupHistoryRow> =
+  | { kind: "standard"; id: BackupStandardColumnId }
+  | { kind: "extra"; id: string; column: BackupExtraColumn<T> };
+
+const DEFAULT_HEADERS: Record<BackupStandardColumnId, string> = {
+  created_at: "생성 시각", role: "역할", name: "파일", backup_id: "백업 ID", size: "크기", revision: "schema revision",
+  sha256: "SHA-256", state: "상태", profile: "profile", retention: "보존", expires_at: "만료", inventory: "인벤토리",
+};
+
+declare const process: { env: { NODE_ENV?: string } } | undefined;
+const reportedColumnIssues = new Set<string>();
+
+/** 열 설정 실수는 운영에서 표를 멈추지 않고 그 열만 뺀다. 개발·시험에서는 같은 문구를 한 번 `console.error`로 알린다. */
+function reportColumnIssue(message: string): void {
+  if (typeof process !== "undefined" && process.env.NODE_ENV === "production") return;
+  if (reportedColumnIssues.has(message)) return;
+  reportedColumnIssues.add(message);
+  console.error(`BackupHistoryTable: ${message}`);
+}
+
+function resolveColumns<T extends BackupHistoryRow>(columns: readonly string[] | undefined, showBackupId: boolean,
+  extraColumns: readonly BackupExtraColumn<T>[]): ResolvedColumn<T>[] {
+  const extras = new Map<string, BackupExtraColumn<T>>();
+  for (const column of extraColumns) {
+    if (STANDARD_SET.has(column.id)) reportColumnIssue(`extraColumns id "${column.id}"가 표준 열과 겹쳐 쓰지 않습니다.`);
+    else if (extras.has(column.id)) reportColumnIssue(`extraColumns id "${column.id}"가 겹쳐 뒤의 것을 쓰지 않습니다.`);
+    else extras.set(column.id, column);
+  }
+  const order = columns ?? (showBackupId ? ["created_at", "role", "backup_id", ...LEGACY_COLUMNS.slice(2)] : LEGACY_COLUMNS);
+  const seen = new Set<string>();
+  const out: ResolvedColumn<T>[] = [];
+  for (const id of order) {
+    if (seen.has(id)) { reportColumnIssue(`columns에 "${id}"가 두 번 있습니다.`); continue; }
+    const extra = extras.get(id);
+    if (extra) out.push({ kind: "extra", id, column: extra });
+    else if (STANDARD_SET.has(id) && id !== "actions") out.push({ kind: "standard", id: id as BackupStandardColumnId });
+    else { reportColumnIssue(`columns의 "${id}"는 표준 열도 extraColumns도 아닙니다.`); continue; }
+    seen.add(id);
+  }
+  for (const [id, column] of extras) if (!seen.has(id)) out.push({ kind: "extra", id, column });
+  return out;
+}
+
+function interactiveTarget(event: React.SyntheticEvent<HTMLTableRowElement>): boolean {
+  const target = event.target as Element | null;
+  const hit = target?.closest?.("a,button,input,select,textarea,summary,label,[role=button],[role=link],[role=checkbox],[role=menuitem],[contenteditable=true]");
+  return !!hit && hit !== event.currentTarget && event.currentTarget.contains(hit);
+}
+
+function BackupRow<T extends BackupHistoryRow>({ item, columns, ctx, renderActions, onRowClick, active, testId }: {
+  item: T;
+  columns: ResolvedColumn<T>[];
+  ctx: CellContext;
+  renderActions?: (item: T) => React.ReactNode;
+  onRowClick?: (item: T) => void;
+  active: boolean;
+  testId: string;
+}) {
+  const clickable = !!onRowClick;
+  return (
+    <TableRow data-state={item.state} data-testid={testId}
+      data-active={active || undefined} aria-current={active ? "true" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      className={cn(clickable && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus",
+        active && "bg-muted")}
+      onClick={clickable ? (event) => { if (!interactiveTarget(event)) onRowClick(item); } : undefined}
+      onKeyDown={clickable ? (event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onRowClick(item);
+      } : undefined}>
+      {columns.map((column) => column.kind === "standard"
+        ? standardCell(column.id, item, ctx)
+        : (
+          <TableCell key={`x:${column.id}`} data-column={column.id}
+            className={cn(ALIGN_CLASS[column.column.align ?? "start"], column.column.className)}>
+            {column.column.cell(item)}
+          </TableCell>
+        ))}
       {renderActions && <TableCell className="text-right">{renderActions(item)}</TableCell>}
     </TableRow>
   );
 }
 
-/** 역할별 신선도 판정. 기대 간격을 넘었거나 백업이 없는 역할만 돌려준다. */
-function staleRoles(items: readonly BackupHistoryRow[], expected: Record<string, number>, now?: Date): { role: string; missing: boolean }[] {
-  return Object.entries(expected).flatMap(([role, hours]) => {
-    const verdict = isBackupStale(latestCreatedAt(items, role), hours, now);
-    return verdict === false ? [] : [{ role, missing: verdict === null }];
+/** 역할별 신선도 판정. 기대 간격이 있는 모든 역할의 최신 백업과 판정(`stale` 참·거짓, 백업 없음은 `missing`). */
+function roleFreshness(items: readonly BackupHistoryRow[], expected: Record<string, number>, now?: Date):
+  { role: string; latest: string | null; stale: boolean; missing: boolean }[] {
+  return Object.entries(expected).map(([role, hours]) => {
+    const latest = latestCreatedAt(items, role);
+    const verdict = isBackupStale(latest, hours, now);
+    return { role, latest, stale: verdict !== false, missing: verdict === null };
   });
 }
 
+function hoursAgo(iso: string, now?: Date): string {
+  const hours = Math.max(0, Math.floor(((now ?? new Date()).getTime() - Date.parse(iso)) / 3_600_000));
+  return `${hours.toLocaleString("en-US")}시간 전`;
+}
+
+function FreshnessNotice({ entries, display, now }: {
+  entries: ReturnType<typeof roleFreshness>; display: "stale" | "all"; now?: Date;
+}) {
+  if (display === "stale") {
+    const stale = entries.filter((entry) => entry.stale);
+    if (stale.length === 0) return null;
+    return (
+      <p role="status" data-slot="backup-history-stale" className="text-sm text-kt-warning">
+        {stale.map(({ role, missing }) => missing ? `${role}: 백업 없음` : `${role}: 최근 백업이 기대 간격보다 오래됨`).join(" · ")}
+      </p>
+    );
+  }
+  if (entries.length === 0) return null;
+  return (
+    <div role="status" data-slot="backup-history-freshness">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {entries.map(({ role, latest, stale, missing }) => (
+          <li key={role} data-role={role} data-stale={stale || undefined} className={stale ? "text-kt-warning" : "text-muted-foreground"}>
+            {missing || !latest
+              ? `${role}: 백업 없음`
+              : `${role}: 마지막 백업 ${hoursAgo(latest, now)}${stale ? " — 기대 간격보다 오래됨" : ""}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** 정렬 상태. `sortable`이 아니면 받은 순서 그대로이고 머리글 버튼도 없다. */
-function useBackupSort<T extends BackupHistoryRow>(items: T[], sortable: boolean, defaultSort: BackupSort) {
+function useBackupSort<T extends BackupHistoryRow>(items: T[], sortable: boolean, defaultSort: BackupSort,
+  extraColumns: readonly BackupExtraColumn<T>[], stateLabels?: Readonly<Record<string, BackupStateLabel>>) {
   const [sort, setSort] = React.useState<BackupSort>(defaultSort);
-  const onSort = React.useCallback((key: BackupSortKey) => {
+  const firstDirection = React.useCallback((key: string): "asc" | "desc" => {
+    if (STANDARD_SORT_KEYS.has(key)) return DESC_FIRST.has(key) ? "desc" : "asc";
+    return extraColumns.find((column) => column.id === key)?.firstSortDirection ?? "asc";
+  }, [extraColumns]);
+  const onSort = React.useCallback((key: string) => {
     setSort((prev) => prev.key === key
       ? { key, direction: prev.direction === "asc" ? "desc" : "asc" }
-      : { key, direction: key === "created_at" || key === "size" ? "desc" : "asc" });
-  }, []);
-  const rows = React.useMemo(() => sortable ? sortBackupRows(items, sort) : items, [items, sort, sortable]);
+      : { key, direction: firstDirection(key) });
+  }, [firstDirection]);
+  const rows = React.useMemo(() => sortable ? sortBackupRows(items, sort, { extraColumns, stateLabels }) : items,
+    [items, sort, sortable, extraColumns, stateLabels]);
   return { rows, sort: sortable ? sort : null, onSort: sortable ? onSort : null };
 }
 
-function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, error, isLoading, emptyText, ...row }: {
-  rows: T[];
-  columns: number;
-  error: React.ReactNode;
-  isLoading: boolean;
-  emptyText: string;
-  formatTime: (iso: string) => string;
-  size: (bytes: number | null | undefined) => string;
-  showBackupId: boolean;
-  renderActions?: (item: T) => React.ReactNode;
-}) {
-  let message: React.ReactNode = null;
-  if (error) message = <TableCell colSpan={columns}><span role="alert" className="text-destructive">{error}</span></TableCell>;
-  else if (isLoading) message = <TableCell colSpan={columns} className="text-muted-foreground">불러오는 중…</TableCell>;
-  else if (rows.length === 0) message = <TableCell colSpan={columns} className="text-muted-foreground">{emptyText}</TableCell>;
-  return (
-    <TableBody>
-      {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
-        <BackupRow key={key} item={item} {...row} />
-      ))}
-    </TableBody>
-  );
+function sortKeyOf<T extends BackupHistoryRow>(column: ResolvedColumn<T>): string | null {
+  if (column.kind === "extra") return column.column.sortValue ? column.id : null;
+  return STANDARD_SORT_KEYS.has(column.id) ? column.id : null;
 }
 
 /** 백업 이력 표. 역할마다 최신 백업 신선도를 표 위에 알린다. */
 export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(props: BackupHistoryTableProps<T>) {
-  const { items, freshnessItems, expectedIntervalHours = {}, renderActions, formatTime = defaultTime, sizeBase = 1024, formatSize,
-    showBackupId = false, revisionLabel = "schema revision", sortable = false, defaultSort = DEFAULT_BACKUP_SORT,
-    isLoading = false, error, emptyText = "백업이 없습니다.", now } = props;
-  const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort);
+  const { items, freshnessItems, expectedIntervalHours = {}, freshnessDisplay = "stale", columns: columnOrder,
+    extraColumns = EMPTY_EXTRAS, headerLabels, stateLabels, retentionLabels, profileLabels, inventoryLabels,
+    renderActions, onRowClick, isRowActive, getRowTestId, caption, formatTime = defaultTime, formatDate = defaultDate,
+    sizeBase = 1024, formatSize, placeholder = "—", showBackupId = false, revisionLabel, sortable = false,
+    defaultSort = DEFAULT_BACKUP_SORT, isLoading = false, error, emptyText = "백업이 없습니다.", now } = props;
+  const typedExtras = extraColumns as readonly BackupExtraColumn<T>[];
+  const columns = React.useMemo(() => resolveColumns(columnOrder, showBackupId, typedExtras), [columnOrder, showBackupId, typedExtras]);
+  const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort, typedExtras, stateLabels);
   const freshnessSource = freshnessItems === undefined ? items : freshnessItems;
-  const stale = !isLoading && !error && freshnessSource !== null ? staleRoles(freshnessSource, expectedIntervalHours, now) : [];
-  const size = formatSize ?? ((bytes: number | null | undefined) => formatBytes(bytes, { base: sizeBase }));
-  const columns = 6 + Number(showBackupId) + Number(!!renderActions);
+  const freshness = !isLoading && !error && freshnessSource !== null ? roleFreshness(freshnessSource, expectedIntervalHours, now) : [];
+  const ctx: CellContext = {
+    formatTime, formatDate, placeholder, stateLabels, retentionLabels, profileLabels,
+    // 앱 `formatSize`는 예전처럼 값이 없어도 부른다. 기본 표기만 `placeholder`를 쓴다.
+    size: formatSize ?? ((bytes: number | null | undefined) => bytes == null ? placeholder : formatBytes(bytes, { base: sizeBase })),
+    inventoryLabels: { ...BACKUP_INVENTORY_LABELS, ...inventoryLabels },
+  };
+  const headerOf = (id: BackupStandardColumnId): string =>
+    own(headerLabels, id) ?? (id === "revision" ? revisionLabel : undefined) ?? DEFAULT_HEADERS[id];
+  const actionsLabel = own(headerLabels, "actions");
+  const columnCount = columns.length + Number(!!renderActions);
+  let message: React.ReactNode = null;
+  if (error) message = <TableCell colSpan={columnCount}><span role="alert" className="text-destructive">{error}</span></TableCell>;
+  else if (isLoading) message = <TableCell colSpan={columnCount} className="text-muted-foreground">불러오는 중…</TableCell>;
+  else if (rows.length === 0) message = <TableCell colSpan={columnCount} className="text-muted-foreground">{emptyText}</TableCell>;
   return (
     <div data-slot="backup-history" className="grid gap-2">
-      {stale.length > 0 && (
-        <p role="status" data-slot="backup-history-stale" className="text-sm text-kt-warning">
-          {stale.map(({ role, missing }) => missing ? `${role}: 백업 없음` : `${role}: 최근 백업이 기대 간격보다 오래됨`).join(" · ")}
-        </p>
-      )}
-      <Table aria-busy={isLoading || undefined}>
+      <FreshnessNotice entries={freshness} display={freshnessDisplay} now={now} />
+      <Table aria-busy={isLoading || undefined} containerAriaLabel={caption ? `${caption} (가로 스크롤)` : undefined}>
+        {caption && <caption className="sr-only">{caption}</caption>}
         <TableHeader>
           <TableRow>
-            <SortHead label="생성 시각" sortKey="created_at" sort={sort} onSort={onSort} />
-            <SortHead label="역할" sortKey="role" sort={sort} onSort={onSort} />
-            {showBackupId && <SortHead label="백업 ID" sortKey="backup_id" sort={sort} onSort={onSort} />}
-            <SortHead label="크기" sortKey="size" sort={sort} onSort={onSort} className="text-right" />
-            <TableHead>{revisionLabel}</TableHead>
-            <TableHead>SHA-256</TableHead>
-            <TableHead>상태</TableHead>
-            {renderActions && <TableHead><span className="sr-only">동작</span></TableHead>}
+            {columns.map((column) => column.kind === "standard" ? (
+              <SortHead key={column.id} label={headerOf(column.id)} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
+                className={column.id === "size" ? "text-right" : undefined} />
+            ) : (
+              <SortHead key={`x:${column.id}`} label={column.column.header} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
+                className={ALIGN_CLASS[column.column.align ?? "start"]}
+                style={column.column.width ? { width: column.column.width } : undefined} />
+            ))}
+            {renderActions && (
+              <TableHead className={actionsLabel ? "text-right" : undefined}>
+                {actionsLabel ?? <span className="sr-only">동작</span>}
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
-        <BackupTableBody rows={rows} columns={columns} error={error} isLoading={isLoading} emptyText={emptyText}
-          formatTime={formatTime} size={size} showBackupId={showBackupId} renderActions={renderActions} />
+        <TableBody>
+          {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
+            <BackupRow key={key} item={item} columns={columns} ctx={ctx} renderActions={renderActions} onRowClick={onRowClick}
+              active={isRowActive?.(item) ?? false} testId={getRowTestId?.(item) ?? `backup-row-${item.backup_id}`} />
+          ))}
+        </TableBody>
       </Table>
     </div>
   );
 }
+
+const EMPTY_EXTRAS: readonly BackupExtraColumn<never>[] = [];
 
 /** 같은 값이 겹쳐도 React key가 유일하도록 값과 출현 순번으로 key를 만든다. */
 function keyed<T>(items: readonly T[], toKey: (item: T) => string): { key: string; item: T }[] {
