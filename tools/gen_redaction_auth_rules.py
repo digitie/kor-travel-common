@@ -323,13 +323,6 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
         # 비밀 이름의 쌍: 명시적 할당이라 상태 낱말·어미 낱말·수 꼴·자리표시자가 아닌 값은 모두 가린다.
         + "|(" + SECRET_PAIR + ")" + SEP_CHARS + NOT_REDACTED + "(?:" + QUOTED_VALUE + "|"
         + PLACEHOLDER + OPEN + COLON_RUN + stop_any_case(ASSIGN_STOP) + PROSE + NUMERIC + V + "+))"
-        # 이름 꼴이 아닌 낱말 뒤 `:`(`APIKey: …`·`AbcDefGhIdXyz: Unauthorized`): 낱말과 값을 함께 가린다
-        # — 어느 쪽이 비밀인지 가를 수 없다.
-        + "|" + NOT_PAIR + "(?!" + NAME_OK + SPACE_TAB + "{0,4}" + COLON + WS + ")" + NUMERIC
-        + "(?:(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + ")|" + SECRETISH + ")"
-        + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + NOT_REDACTED + ")" + LOOSE_NAME
-        + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?!" + stop_any_case(ASSIGN_STOP)[3:-1]
-        + "|" + NUMERIC[3:-1] + ")" + PROSE + "(?:" + QUOTED_VALUE + "|[^" + BS + "s\"'<>,;]{1,4096}))?"
         # 식별자 이름 쌍(`id`·`uid`·`user`·`username`·`login`·`account`·`sid`·`api`·`ref`): 6자 이상 글자·숫자
         # 섞인 값(`user=hunter22`·`sid=abc123def`)과 강한 꼴을 가린다(`user: kim01`은 남는다).
         + "|((?=(?:id|uid|user|username|userid|login|account|sid|api|ref|ID|UID|USER|SID|API|Id|User|Sid|Api)"
@@ -343,12 +336,20 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
         + "(?=[0-9]{5,8}" + END + "|" + STRONG + "|" + MIX + "|" + LHEX + "|" + ALNUM + ")" + V + "+)"
         # 그 밖의 쌍: `pair_shapes` 꼴 값만 가린다(`pageSize=20`·`requestId: req_123`은 남는다).
         + "|(" + OTHER_PAIR + ")" + SEP_CHARS + NOT_REDACTED + NOT_PAIR + shaped(pair_shapes, None)
-        # 공백 없는 `a:b` 덩어리: 이름이나 값이 자격 증명 꼴이면 덩어리째 가린다.
-        + "|" + NOT_PAIR + "(?=" + LOOSE_NAME + COLON + "[^" + BS + "s])(?:(?=" + MIX + "|" + ALNUM + "|"
+        # 쌍이 아닌 값: 이름 꼴이 아닌 낱말 뒤 `:`, 공백 없는 `a:b` 덩어리, 그 밖의 값(NOT_PAIR는 한 번만 본다).
+        + "|" + NOT_PAIR
+        # 이름 꼴이 아닌 낱말 뒤 `:`(`APIKey: …`·`AbcDefGhIdXyz: Unauthorized`): 낱말과 값을 함께 가린다
+        # — 어느 쪽이 비밀인지 가를 수 없다.
+        + "(?:(?!" + NAME_OK + SPACE_TAB + "{0,4}" + COLON + WS + ")" + NUMERIC
+        + "(?:(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + ")|" + SECRETISH + ")"
+        + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + NOT_REDACTED + ")" + LOOSE_NAME
+        + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?!" + stop_any_case(ASSIGN_STOP)[3:-1]
+        + "|" + NUMERIC[3:-1] + ")" + PROSE + "(?:" + QUOTED_VALUE + "|[^" + BS + "s\"'<>,;]{1,4096}))?"
+        + "|(?=" + LOOSE_NAME + COLON + "[^" + BS + "s])(?:(?=" + MIX + "|" + ALNUM + "|"
         + STRONG + ")|(?=" + LOOSE_NAME + COLON + "(?![/" + BS + BS + "])(?:" + MIX + "|" + ALNUM + "|"
         + STRONG + "|" + LHEX + ")))[^" + BS + "s\"'<>,;]{1,4096}"
-        + "|(" + NOT_PAIR + "(?!" + LOOSE_NAME + COLON + "[^" + BS + "s]))" + SEP_CHARS + NOT_REDACTED
-        + shaped(shapes, TOKEN_STOP) + "))"
+        + "|((?!" + LOOSE_NAME + COLON + "[^" + BS + "s]))" + SEP_CHARS + NOT_REDACTED
+        + shaped(shapes, TOKEN_STOP) + ")))"
     )
 
 
