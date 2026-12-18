@@ -334,3 +334,12 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 - 남는 표시 차이(의도, 채택 PR에서 시험 기대값을 고친다): sha256은 앞 12자에 `…`를 붙이지 않고 전체 값을 화면 낭독기 전용으로 둔다(Manager·PinVi). 기본 크기 표기는 2진 `KiB`·소수 한 자리·천 단위 쉼표 — PinVi·Manager(`KB` 이름의 1024 단위)와 Map(정수)은 지금 표기를 지키려면 `formatSize`를 준다. 첫 정렬 방향은 생성 시각·크기가 내림차순이고 나머지는 오름차순이다. 상태는 보이는 이름으로 정렬한다. 값 없는 칸은 방향과 무관하게 끝에 온다. Manager 신선도 문구는 `역할: 마지막 백업 N시간 전`이고 오래된 역할은 경고색(지금 빨강)이며, 표 위에 놓여 거른 목록을 읽는 중·실패면 숨는다. Geo·Map의 빈 칸 안내 설명(두 번째 줄)은 없다 — `emptyText` 한 줄.
 - 앱 행 형식은 `T = BackupHistoryRow & { raw: 원본 }`처럼 원본을 실어 `renderActions`·`onRowClick`이 원본을 받게 한다. `columns`·`extraColumns`는 컴포넌트 밖 상수나 `useMemo`로 둔다(렌더마다 새 배열이면 정렬을 다시 계산한다).
 - 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 14. 가림 경계 정밀화(Python 1.8.1 · UI 1.6.1 후보)
+
+`Token`·`Basic`·`Bearer`·`KakaoAK` 뒤 값과 공급자 접두 토큰의 가림 판정이 바뀌어 **가림 출력이 달라진다**(규칙 정본 `redaction.json` 주석, [CHANGELOG](../../CHANGELOG.md)). 새로 가리는 것: 아무 대소문자 키워드(`tOKEN …`), `:` 뒤 짧은 값(`Basic: abcd`), 8자 이상 16진수, `Token` 뒤 8자 이상 소문자 낱말, 산문 낱말 1~2개 뒤 자격 증명 꼴(`token is …`·`Bearer token is abc123`), `낱말=값` 쌍, 단위 없는 5자리 이상 수(`token 482913`), `ghp_`·`AKIA`·`sk_live_`·`AIza`·`xoxb-` 같은 공급자 토큰(앞 낱말과 무관). 새로 남기는 것: 수·버전·날짜·단위 꼴(`token 2개 남음`·`token v2`·`token 30ms`), 산문 금지어와 영어 어미 낱말(`token retrieved`), `Bearer is required`·`Bearer JWT`, WWW-Authenticate 매개변수(`realm=`·`error=`).
+
+| 소비자 | 할 일 |
+|---|---|
+| 가림을 쓰는 앱 전체 | Python `kor-travel-common`과 UI `@kor-travel/ui`를 **함께** 1.8.1·1.6.1로 올린다(한쪽만 올리면 서버·화면 가림이 갈린다). 가림 결과 문자열을 고정한 시험(`Token …`·`Basic …`·`Bearer …` 문구, 공급자 토큰 꼴 시험 값)이 있으면 기대값을 고친다. 앱 고유 산문이 `token` 뒤 8자 이상 영어 낱말로 가려지면 common 금지어 목록에 더하는 PR을 올린다(앱에서는 뺄 수 없다). |
+| 시험 값을 만드는 앱 | 시험 픽스처에 `ghp_…`·`AKIA…`·`sk-…` 꼴 가짜 토큰을 넣어 로그를 비교하던 시험은 이제 그 값이 `[REDACTED]`로 바뀐다. |

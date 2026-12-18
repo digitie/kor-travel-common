@@ -366,7 +366,7 @@
     },
     {
       "input": "token 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
-      "expected": "token [REDACTED]:[REDACTED]"
+      "expected": "token 123456789:[REDACTED]"
     },
     {
       "input": "trip:123456:0f8fad5b-d9cb-469f-a165-70867728950e at 13:26 build 20261217:abcdefghijklmnopqrstuvwxyz0123456789",
@@ -899,6 +899,590 @@
     {
       "input": "Token API 호출 한도와 Token Refresh 일정",
       "expected": "Token API 호출 한도와 Token Refresh 일정"
+    },
+    {
+      "input": "Basic: abcd",
+      "expected": "Basic: [REDACTED]"
+    },
+    {
+      "input": "basic:abcd and BASIC: x1",
+      "expected": "basic:[REDACTED] and BASIC: [REDACTED]"
+    },
+    {
+      "input": "tOKEN deadbeef12 and ToKen Abc1x",
+      "expected": "tOKEN [REDACTED] and ToKen [REDACTED]"
+    },
+    {
+      "input": "Token deadbeefcafe",
+      "expected": "Token [REDACTED]"
+    },
+    {
+      "input": "token abcdefgh",
+      "expected": "token [REDACTED]"
+    },
+    {
+      "input": "token abcdefgh.",
+      "expected": "token [REDACTED]"
+    },
+    {
+      "input": "Basic deadbeefcafe 와 basic DEADBEEF",
+      "expected": "Basic [REDACTED] 와 basic [REDACTED]"
+    },
+    {
+      "input": "tokEN qwertyuiop 로 재시도",
+      "expected": "tokEN [REDACTED] 로 재시도"
+    },
+    {
+      "input": "토큰 갱신 실패: Token deadbeef 만료",
+      "expected": "토큰 갱신 실패: Token [REDACTED] 만료"
+    },
+    {
+      "input": "Token 'refresh' 와 Basic \"abc\"",
+      "expected": "Token [REDACTED] 와 Basic [REDACTED]"
+    },
+    {
+      "input": "Bearer abc 와 Bearer a1",
+      "expected": "Bearer [REDACTED] 와 Bearer [REDACTED]"
+    },
+    {
+      "input": "token 2개 남음",
+      "expected": "token 2개 남음"
+    },
+    {
+      "input": "남은 token 3개, Token 12 remaining, token 100.",
+      "expected": "남은 token 3개, Token 12 remaining, token 100."
+    },
+    {
+      "input": "Bearer is required",
+      "expected": "Bearer is required"
+    },
+    {
+      "input": "Bearer token is missing and Bearer must be set.",
+      "expected": "Bearer token is missing and Bearer must be set."
+    },
+    {
+      "input": "WWW-Authenticate: Bearer realm",
+      "expected": "WWW-Authenticate: Bearer realm"
+    },
+    {
+      "input": "Token rotation required, token refresh expired, token bucket invalid",
+      "expected": "Token rotation required, token refresh expired, token bucket invalid"
+    },
+    {
+      "input": "token exchange 실패 후 token endpoint 재시도",
+      "expected": "token exchange 실패 후 token endpoint 재시도"
+    },
+    {
+      "input": "token 필요 / token 만료 / token 남음 / Basic 인증 필요",
+      "expected": "token 필요 / token 만료 / token 남음 / Basic 인증 필요"
+    },
+    {
+      "input": "basic information and Basic authentication settings",
+      "expected": "basic information and Basic authentication settings"
+    },
+    {
+      "input": "Basic: required",
+      "expected": "Basic: required"
+    },
+    {
+      "input": "토큰이 만료되어 token 재발급이 필요합니다",
+      "expected": "토큰이 만료되어 token 재발급이 필요합니다"
+    },
+    {
+      "input": "token is expired",
+      "expected": "token is expired"
+    },
+    {
+      "input": "Bearer: missing",
+      "expected": "Bearer: missing"
+    },
+    {
+      "input": "token 482913 로 로그인",
+      "expected": "token [REDACTED] 로 로그인"
+    },
+    {
+      "input": "OTP token 4829130",
+      "expected": "OTP token [REDACTED]"
+    },
+    {
+      "input": "token is ghp_abcdEFGH1234ijklMNOP5678",
+      "expected": "token is [REDACTED]"
+    },
+    {
+      "input": "Bearer token is abc123def",
+      "expected": "Bearer token is [REDACTED]"
+    },
+    {
+      "input": "Token value abc123def 와 Bearer value XyZ12",
+      "expected": "Token value [REDACTED] 와 Bearer value [REDACTED]"
+    },
+    {
+      "input": "token for svc: a1b2c3d4e5",
+      "expected": "token for svc: [REDACTED]"
+    },
+    {
+      "input": "Basic auth: dXNlcjpwYXNz 와 basic auth header YTpi",
+      "expected": "Basic auth: [REDACTED] 와 basic auth header [REDACTED]"
+    },
+    {
+      "input": "BasicAuth dXNlcjpwYXNz",
+      "expected": "BasicAuth [REDACTED]"
+    },
+    {
+      "input": "token key=abc123def",
+      "expected": "token key=[REDACTED]"
+    },
+    {
+      "input": "Token：abc123def",
+      "expected": "Token：[REDACTED]"
+    },
+    {
+      "input": "token : abc123",
+      "expected": "token : [REDACTED]"
+    },
+    {
+      "input": "Token　deadbeef",
+      "expected": "Token　[REDACTED]"
+    },
+    {
+      "input": "Token (abcdef12) 와 token “abc123”",
+      "expected": "Token ([REDACTED]) 와 token “[REDACTED]”"
+    },
+    {
+      "input": "Bearer \"abc123",
+      "expected": "Bearer \"[REDACTED]"
+    },
+    {
+      "input": "Token 0xDEADBEEF1234",
+      "expected": "Token [REDACTED]"
+    },
+    {
+      "input": "Token deadbeef 와 TOKEN DEADBEEF",
+      "expected": "Token [REDACTED] 와 TOKEN [REDACTED]"
+    },
+    {
+      "input": "KakaoAK 0123456789abcdef",
+      "expected": "KakaoAK [REDACTED]"
+    },
+    {
+      "input": "Bearer xyz",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "key ghp_a1B2a1B2a1B2a1B2a1B2a1B2a1B2",
+      "expected": "key [REDACTED]"
+    },
+    {
+      "input": "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "slack xoxb-1234567890-abcdefghij 실패",
+      "expected": "slack [REDACTED] 실패"
+    },
+    {
+      "input": "google AIzaSyA1234567890abcdefghijklmnopqrstu",
+      "expected": "google [REDACTED]"
+    },
+    {
+      "input": "oauth ya29.a0AfH6SMBxyz",
+      "expected": "oauth [REDACTED]"
+    },
+    {
+      "input": "gitlab glpat-x1Y2z3x1Y2z3x1Y2z3x1Y2z3",
+      "expected": "gitlab [REDACTED]"
+    },
+    {
+      "input": "openai sk-proj-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
+      "expected": "openai [REDACTED]"
+    },
+    {
+      "input": "npm_a1B2c3a1B2c3a1B2c3a1B2c3a1B2c3a1B2c3",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "hf_AbCdEf123AbCdEf123AbCdEf123AbCdEf123",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "SG.abcdefghij123456.ABCDEFGHIJ1234567890abcdef",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "token limit 1000/min, token 1.5, token v2 migration, token 30ms",
+      "expected": "token limit 1000/min, token 1.5, token v2 migration, token 30ms"
+    },
+    {
+      "input": "token 2026-12-18 만료, token 0x1F, Token 1e9, Basic 2FA, basic 2.0",
+      "expected": "token 2026-12-18 만료, token 0x1F, Token 1e9, Basic 2FA, basic 2.0"
+    },
+    {
+      "input": "token ttl=3600 와 token count: 3",
+      "expected": "token ttl=3600 와 token count: 3"
+    },
+    {
+      "input": "token 4829개, 토큰 token 12345개 남음, token 85%",
+      "expected": "token 4829개, 토큰 token 12345개 남음, token 85%"
+    },
+    {
+      "input": "token retrieved successfully, token expiring soon, token validity checked",
+      "expected": "token retrieved successfully, token expiring soon, token validity checked"
+    },
+    {
+      "input": "token fallback, token override, token threshold, token conflict, token attempts",
+      "expected": "token fallback, token override, token threshold, token conflict, token attempts"
+    },
+    {
+      "input": "Bearer unknown, Bearer JWT, Bearer 1234, Bearer retrieved",
+      "expected": "Bearer unknown, Bearer JWT, Bearer 1234, Bearer retrieved"
+    },
+    {
+      "input": "Bearer must be set.",
+      "expected": "Bearer must be set."
+    },
+    {
+      "input": "WWW-Authenticate: Bearer realm=\"api\", error=\"invalid_token\"",
+      "expected": "WWW-Authenticate: Bearer realm=\"api\", error=\"invalid_token\""
+    },
+    {
+      "input": "Bearer 토큰 필요, Basic 플랜, basic tier, Token usage 85%",
+      "expected": "Bearer 토큰 필요, Basic 플랜, basic tier, Token usage 85%"
+    },
+    {
+      "input": "OAuth token endpoint returned 401",
+      "expected": "OAuth token endpoint returned 401"
+    },
+    {
+      "input": "token rotation scheduled at 03:00",
+      "expected": "token rotation scheduled at 03:00"
+    },
+    {
+      "input": "토큰(token) 남은 수 2, 토큰 갱신이 필요합니다",
+      "expected": "토큰(token) 남은 수 2, 토큰 갱신이 필요합니다"
+    },
+    {
+      "input": "TOKEN REFRESHED, TOKEN ROTATION",
+      "expected": "TOKEN REFRESHED, TOKEN ROTATION"
+    },
+    {
+      "input": "task-abcdefghijklmnopqrstu1 와 desk-1234567890abcdefghij",
+      "expected": "task-abcdefghijklmnopqrstu1 와 desk-1234567890abcdefghij"
+    },
+    {
+      "input": "?code=ab'x'?code=c 와 /p?key=k1'?token=t2",
+      "expected": "?code=[REDACTED]'x'?code=[REDACTED] 와 /p?key=[REDACTED]'?token=[REDACTED]"
+    },
+    {
+      "input": "Bearer : abc123 와 KakaoAK: 0123abcd",
+      "expected": "Bearer : [REDACTED] 와 KakaoAK: [REDACTED]"
+    },
+    {
+      "input": "Basic dXNlcjpwYXNzMQ= 확인 와 Bearer dXNlcjpwYXNzMQ= next",
+      "expected": "Basic [REDACTED] 확인 와 Bearer [REDACTED] next"
+    },
+    {
+      "input": "bearer\tkey=yQvqrtdues failed",
+      "expected": "bearer\t[REDACTED] failed"
+    },
+    {
+      "input": "Bearer　is 7849e847",
+      "expected": "Bearer　is [REDACTED]"
+    },
+    {
+      "input": "BEARER REQUIRED, Bearer Required, BEARER JWT",
+      "expected": "BEARER REQUIRED, Bearer Required, BEARER JWT"
+    },
+    {
+      "input": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK",
+      "expected": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK"
+    },
+    {
+      "input": "${DB_URL:-postgres://u:pw@h}",
+      "expected": "${DB_URL:-postgres://redacted@h}"
+    },
+    {
+      "input": "-dpostgresql://u:pw@h/db",
+      "expected": "-dpostgresql://redacted@h/db"
+    },
+    {
+      "input": "x=mysql://u:pw@h",
+      "expected": "x=mysql://redacted@h"
+    },
+    {
+      "input": "\"postgres://u:pw@h/db\" 'redis://u:pw@h:6379' `amqp://u:pw@h`",
+      "expected": "\"postgres://redacted@h/db\" 'redis://redacted@h:6379' `amqp://redacted@h`"
+    },
+    {
+      "input": "(postgres://u:pw@h) [mongodb+srv://u:pw@h] {mysql://u:pw@h} <redis://u:pw@h>",
+      "expected": "(postgres://redacted@h) [mongodb+srv://redacted@h] {mysql://redacted@h} <redis://redacted@h>"
+    },
+    {
+      "input": "jdbc:postgresql://u:pw@h/db 와 url:postgres://u:pw@h 와 한글postgres://u:pw@h",
+      "expected": "jdbc:postgresql://redacted@h/db 와 url:postgres://redacted@h 와 한글postgres://redacted@h"
+    },
+    {
+      "input": "abc_postgres://u:pw@h 1redis://u:pw@h --url=amqp://u:pw@h",
+      "expected": "abc_postgres://redacted@h 1redis://redacted@h --url=amqp://redacted@h"
+    },
+    {
+      "input": "DATABASE_URL=\"postgres://u:p@ss@h/db\" DSN=postgresql+asyncpg://kt:s3cr3t@db:5432/m",
+      "expected": "DATABASE_URL=\"postgres://redacted@h/db\" DSN=postgresql+asyncpg://redacted@db:5432/m"
+    },
+    {
+      "input": "{\"dsn\": \"x=postgres://u:pa#ss@h/db\"}",
+      "expected": "{\"dsn\": \"x=postgres://redacted@h/db\"}"
+    },
+    {
+      "input": "${DB_URL:-postgres://h:5432/db} x=https://h.test/p (mysql://h/db)",
+      "expected": "${DB_URL:-postgres://h:5432/db} x=https://h.test/p (mysql://h/db)"
+    },
+    {
+      "input": "https://example.test/a@b 와 git@github.example.test",
+      "expected": "https://example.test/a@b 와 [REDACTED:pii]"
+    },
+    {
+      "input": "Bearer AbcDefGhiJkl: Unauthorized 와 KakaoAK AbcDefGhiJklMnop: Forbidden",
+      "expected": "Bearer [REDACTED]: Unauthorized 와 KakaoAK [REDACTED]: Forbidden"
+    },
+    {
+      "input": "Bearer AbcDefGhiJkl=x 와 Bearer key=abc 와 Bearer ttl=3600",
+      "expected": "Bearer [REDACTED] 와 Bearer [REDACTED] 와 Bearer [REDACTED]"
+    },
+    {
+      "input": "Basic dXNlcjpzZWNyZXQ=, (Basic YXBpOndlbGNvbWU=)",
+      "expected": "Basic [REDACTED], (Basic [REDACTED])"
+    },
+    {
+      "input": "OTP token 482913 일치하지 않음, token 482913 번호 확인, token 482913%",
+      "expected": "OTP token [REDACTED] 일치하지 않음, token [REDACTED] 번호 확인, token [REDACTED]%"
+    },
+    {
+      "input": "Token abcdefghijklmnopqrstuvwxyzed 와 Bearer abcdefghijklmnoped",
+      "expected": "Token [REDACTED] 와 Bearer [REDACTED]"
+    },
+    {
+      "input": "token is not the abc123XYZ",
+      "expected": "token is not the [REDACTED]"
+    },
+    {
+      "input": "foo_ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5 a-ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5",
+      "expected": "foo_[REDACTED] a-[REDACTED]"
+    },
+    {
+      "input": "token for svc: a1b2c3d4e5 와 token for user aB1aB1aB1aB1aB1aB1",
+      "expected": "token for svc: [REDACTED] 와 token for user [REDACTED]"
+    },
+    {
+      "input": "Token AccessKey: abc123 와 token password=hunter2x",
+      "expected": "Token AccessKey: [REDACTED] 와 token password=[REDACTED]"
+    },
+    {
+      "input": "token for user123, token for job_123 failed, token of user42, token for provider kma2 refreshed",
+      "expected": "token for user123, token for job_123 failed, token of user42, token for provider kma2 refreshed"
+    },
+    {
+      "input": "token for kma_ultra_srt_fcst, token for KMA_API, token for GeoService, token for OpenAI",
+      "expected": "token for kma_ultra_srt_fcst, token for KMA_API, token for GeoService, token for OpenAI"
+    },
+    {
+      "input": "token in header X-Api-Key, token at /var/run/token",
+      "expected": "token in header X-Api-Key, token at /var/run/token"
+    },
+    {
+      "input": "Bearer token for user42, Bearer token missing for user42",
+      "expected": "Bearer token for user42, Bearer token missing for user42"
+    },
+    {
+      "input": "헤더 형식은 Bearer <token> 이어야 한다",
+      "expected": "헤더 형식은 Bearer <token> 이어야 한다"
+    },
+    {
+      "input": "use Bearer <JWT>, Bearer [token], Bearer `token`, Bearer <access_token>, Basic <base64>",
+      "expected": "use Bearer <JWT>, Bearer [token], Bearer `token`, Bearer <access_token>, Basic <base64>"
+    },
+    {
+      "input": "Basic auth: enabled, Basic auth: disabled",
+      "expected": "Basic auth: enabled, Basic auth: disabled"
+    },
+    {
+      "input": "xoxb-config-loader 와 xapp-1-config-loader",
+      "expected": "xoxb-config-loader 와 xapp-1-config-loader"
+    },
+    {
+      "input": "token 12345개 남음",
+      "expected": "token 12345개 남음"
+    },
+    {
+      "input": "Token AbcDefGhIdXyz: Unauthorized 와 Basic riQTNTSomIAiARMiDqRz: Forbidden",
+      "expected": "Token [REDACTED] 와 Basic [REDACTED]"
+    },
+    {
+      "input": "token api_key=abc123x, token clientSecret=abc123, Token CLIENT_SECRET: abc123, token kma_v2: AbC123xyz, Basic hdr_1: dXNlcjpwYXNz",
+      "expected": "token api_key=[REDACTED], token clientSecret=[REDACTED], Token CLIENT_SECRET: [REDACTED], token kma_v2: [REDACTED], Basic hdr_1: [REDACTED]"
+    },
+    {
+      "input": "token `deadbeef12345678`, Token <abc123def456>, Bearer <sk9f8a7b6c5d>, Token [abc123def456]",
+      "expected": "token `[REDACTED]`, Token <[REDACTED]>, Bearer <[REDACTED]>, Token [[REDACTED]]"
+    },
+    {
+      "input": "Bearer {API_KEY}, Token <your-token>, Basic <base64url>",
+      "expected": "Bearer {API_KEY}, Token <your-token>, Basic <base64url>"
+    },
+    {
+      "input": "token pageSize=20 retryCount=3, token maxAge=3600, token cacheHit=true, token base_date=20261218",
+      "expected": "token pageSize=20 retryCount=3, token maxAge=3600, token cacheHit=true, token base_date=20261218"
+    },
+    {
+      "input": "token requestId=req_123, token job=kma_ultra_srt_fcst, token asset=kma/weather, token region=11B00000, token error=E401",
+      "expected": "token requestId=req_123, token job=kma_ultra_srt_fcst, token asset=kma/weather, token region=11B00000, token error=E401"
+    },
+    {
+      "input": "Bearer %s, Bearer -, Bearer ..., Bearer N/A, Bearer TBD, Bearer {}",
+      "expected": "Bearer %s, Bearer -, Bearer ..., Bearer N/A, Bearer TBD, Bearer {}"
+    },
+    {
+      "input": "Bearer Unauthorized, Bearer Forbidden, Bearer InvalidToken, Bearer invalid_token, Bearer missing-token",
+      "expected": "Bearer Unauthorized, Bearer Forbidden, Bearer InvalidToken, Bearer invalid_token, Bearer missing-token"
+    },
+    {
+      "input": "pinvi-sk-region-2024-batch-0001, my_sk-cache-layer-version-2024, x-hf_cachea1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "expected": "pinvi-sk-region-2024-batch-0001, my_sk-cache-layer-version-2024, x-hf_cachea1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    {
+      "input": "token for /v1/features/abc123def456, token for kma-ultra-srt-fcst-2024-12-18",
+      "expected": "token for /v1/features/abc123def456, token for kma-ultra-srt-fcst-2024-12-18"
+    },
+    {
+      "input": "token for run 6f1ed068-5354-4051-9a2b-0c3d4e5f6a7b",
+      "expected": "token for run [REDACTED]"
+    },
+    {
+      "input": "Bearer ++ImJSqiLgy8sOnkRI3vNT+Xq2apCIx457",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "token bearer=AbC123xYz789, token jwt=AbC123xYz789, token otp=482913, token pin=4829, token code=AbC123xYz789",
+      "expected": "token bearer=[REDACTED], token jwt=[REDACTED], token otp=[REDACTED], token pin=[REDACTED], token code=[REDACTED]"
+    },
+    {
+      "input": "token hash=deadbeef12345678, token id=AbC123xYz789AbC123, token value=AbC123xYz789AbC1",
+      "expected": "token hash=[REDACTED], token id=[REDACTED], token value=[REDACTED]"
+    },
+    {
+      "input": "Basic u=dXNlcjpwYXNz, Basic header=dXNlcjpwYXNz, Basic mode=strict, Basic page=2",
+      "expected": "Basic u=[REDACTED], Basic header=[REDACTED], Basic mode=strict, Basic page=2"
+    },
+    {
+      "input": "Bearer +/+/+/+/= 와 env_sk-proj-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
+      "expected": "Bearer [REDACTED] 와 env_[REDACTED]"
+    },
+    {
+      "input": "Token yUfQ17We=1, Basic wBzuK4Amckhu=1",
+      "expected": "Token [REDACTED], Basic [REDACTED]"
+    },
+    {
+      "input": "token XekW9Lct: Unauthorized, Basic Q6ukY4Yu: 401, Token ab12Cd34Ef56: failed",
+      "expected": "token [REDACTED], Basic [REDACTED]: 401, Token [REDACTED]: failed"
+    },
+    {
+      "input": "Basic dXNlcjpzZWNyZXQ=. Next",
+      "expected": "Basic [REDACTED] Next"
+    },
+    {
+      "input": "token value=abc123, Token id=a1b2C3d4e5F6, token traceId=4bf92f3577b34da6",
+      "expected": "token value=[REDACTED], Token id=[REDACTED], token traceId=[REDACTED]"
+    },
+    {
+      "input": "token APIKey: Zx9kLmN0pqRs, token X-API-Key: Zx9kLmN0pqRs, Basic APIKey: dXNlcjpwYXNzMQ",
+      "expected": "token APIKey: [REDACTED], token X-API-Key: [REDACTED], Basic APIKey: [REDACTED]"
+    },
+    {
+      "input": "token monkey: banana, token barcode: 8801234567890, token unicode: utf-8, token spin=3",
+      "expected": "token monkey: banana, token barcode: 8801234567890, token unicode: utf-8, token spin=3"
+    },
+    {
+      "input": "token status_code: 401, token error_code: E401, token region_code=11, token country_code: KR",
+      "expected": "token status_code: 401, token error_code: E401, token region_code=11, token country_code: KR"
+    },
+    {
+      "input": "token code: 200, token api: v2, token hash: sha256, token jwt: HS256, token signature: valid, token otp: sent",
+      "expected": "token code: 200, token api: v2, token hash: sha256, token jwt: HS256, token signature: valid, token otp: sent"
+    },
+    {
+      "input": "token refresh: 03:00, token access: granted",
+      "expected": "token refresh: 03:00, token access: granted"
+    },
+    {
+      "input": "token auth_code=AbC123xyz, token otp_code: 482913, token pin: 4829, token apiKey: abc",
+      "expected": "token auth_code=[REDACTED], token otp_code: [REDACTED], token pin: [REDACTED], token apiKey: [REDACTED]"
+    },
+    {
+      "input": "token code=482913, token code: AbC123xyz, token code=200",
+      "expected": "token code=[REDACTED], token code: [REDACTED], token code=200"
+    },
+    {
+      "input": "token dbpassword=hunter2, token clientsecret: abc, token compass: north",
+      "expected": "token dbpassword=[REDACTED], token clientsecret: [REDACTED], token compass: north"
+    },
+    {
+      "input": "token APIKey:Zx9kLmN0pqRs, token HTTPAuth: user:Pa55word, token client/secret: Zx9kLmN0pqRs",
+      "expected": "token [REDACTED], token HTTPAuth: [REDACTED], token [REDACTED]"
+    },
+    {
+      "input": "token HTTP2: enabled, token OAuth2: ok, token N150: up, token IPv4: 10.0.0.1, token HTTPStatus: 401, token X-RateLimit-Remaining: 59",
+      "expected": "token HTTP2: enabled, token OAuth2: ok, token N150: up, token IPv4: 10.0.0.1, token HTTPStatus: 401, token X-RateLimit-Remaining: 59"
+    },
+    {
+      "input": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user: kim01, token build: 20261218a",
+      "expected": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user: kim01, token build: 20261218a"
+    },
+    {
+      "input": "token sortKey=asc, token jobKey: abc123, token cache_key=k1",
+      "expected": "token sortKey=asc, token jobKey: abc123, token cache_key=k1"
+    },
+    {
+      "input": "token 03:00 갱신, token XekW9Lct: 401",
+      "expected": "token 03:00 갱신, token [REDACTED]: 401"
+    },
+    {
+      "input": "Token ABCD1234: 401, Token AB12CD34EF=1, Basic EA1PX6KS: Unauthorized",
+      "expected": "Token [REDACTED]: 401, Token [REDACTED], Basic [REDACTED]"
+    },
+    {
+      "input": "token id=abc123def, token user=hunter22, token sid=abc123def",
+      "expected": "token id=[REDACTED], token user=[REDACTED], token sid=[REDACTED]"
+    },
+    {
+      "input": "Basic: 번010-1234-5678",
+      "expected": "Basic: 번[REDACTED:pii]"
+    },
+    {
+      "input": "token localhost:12701, token redis:6379, token api.kma.go.kr:443, token user@host:22",
+      "expected": "token localhost:12701, token redis:6379, token api.kma.go.kr:443, token user@host:22"
+    },
+    {
+      "input": "token ns:pod, token job:kma_weather, token 상태:정상, token C:/Users/app.log, token fe80::1",
+      "expected": "token ns:pod, token job:kma_weather, token 상태:정상, token C:/Users/app.log, token fe80::1"
+    },
+    {
+      "input": "token HTTP:401, token TTL:3600, token ok:true, token docker.io/library/postgres:18",
+      "expected": "token HTTP:401, token TTL:3600, token ok:true, token docker.io/library/postgres:18"
+    },
+    {
+      "input": "token foo:Zx9kLmN0pqRs, token x_token:abc, token XekW9Lct:abc",
+      "expected": "token [REDACTED], token [REDACTED], token [REDACTED]:abc"
+    },
+    {
+      "input": "token MyService:started, token SHA256: match, token K8sNamespace: prod, token sha256:06b13b9a06b13b9a06b13b9a06b13b9a, token ref=release2026, token api=v2beta1",
+      "expected": "token [REDACTED]:started, token [REDACTED]: match, token [REDACTED]: prod, token sha256:06b13b9a06b13b9a06b13b9a06b13b9a, token ref=release2026, token api=v2beta1"
+    },
+    {
+      "input": "Basic admin:hunter2, Basic user:pass, token db:pa55word, token svc:Hunter22, token localhost:12701",
+      "expected": "Basic [REDACTED], Basic [REDACTED], token [REDACTED], token [REDACTED], token localhost:12701"
+    },
+    {
+      "input": "basic tier:free, Basic mode:on, basic check:passed, Basic 플랜:무료, Basic 12:30, token refresh: done",
+      "expected": "basic tier:free, Basic mode:on, basic check:passed, Basic 플랜:무료, Basic 12:30, token refresh: done"
     }
   ],
   "values": [
