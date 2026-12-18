@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""DB 백업 엔진 — manifest v2(v1 읽기 호환)·백업·검증·보존 정리. 설계 `docs/architecture/backup-restore.md`.
+"""DB 백업 엔진 — manifest v2(v1 읽기 호환)·백업·검증·보존 정리.
+
+설계는 `docs/architecture/backup-restore.md`.
 
 표준 라이브러리만 쓴다. Manager가 `services/_common/`에 같은 bytes로 두고 쓸 수 있어야 하므로
 `kortravelcommon`의 다른 모듈을 import하지 않는다(시험이 import 목록을 검사한다).

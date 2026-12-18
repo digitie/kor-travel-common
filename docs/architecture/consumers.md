@@ -347,7 +347,18 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 - 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
 
-## 15. 백업 엔진 v2 — manifest v2·directory 형식 채택(Python 1.9.0 · UI 1.7.0 후보)
+## 15. URL 비밀번호 가림 보강 채택(Python 1.8.2 후보)
+
+`secret_scrub.redact_url_password`가 scheme 앞에 글자가 붙은 URL(`${DB_URL:-postgres://u:<pw>@h}`·`-dpostgresql://…`·`1postgres://…`·32자 넘는 scheme 꼴 줄)의 비밀번호도 가린다. 출력 모양은 1.8.x와 같다(비밀번호 구간만 치환).
+
+| 소비자 | 할 일 |
+|---|---|
+| Manager | `services/_common/secret_scrub.py` 사본을 이 버전으로 갱신하고(Origin·Modified 머리 갱신), `services/secret_scrub.py`의 보조 규칙 `_LEGACY_URL_USERINFO`·`_redact_legacy_url_password`·`_ManagerScrubber`를 지운다(`redact_value_credentials`는 `redact_url_password`만 부른다). 회귀 시험 `test_url_password_is_redacted_even_when_glued_to_the_scheme`는 그대로 통과해야 한다. 차이: 예전 보조 규칙은 비밀번호에 `#`·`@`가 있으면 그 앞까지만 가렸고 common은 authority 안 마지막 `@`까지 가린다(더 넓다). |
+| 그 밖 | `ops.redaction`·UI `redactText` 출력은 바뀌지 않는다. |
+
+- 검증 범위: common 단위 시험(Python secret_scrub·공용 가림 벡터, UI 벡터)만 실행했다. Manager 채택 시험은 Manager PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 17. 백업 엔진 v2 — manifest v2·directory 형식 채택(Python 1.9.0 · UI 1.7.0 후보)
 
 새 백업은 manifest v2 + `pg_dump --format=directory --jobs N`이다([설계 §12](backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)). 엔진은 v1 artifact를 계속 읽고 복원한다. 옛 엔진 사본은 v2를 `unreadable`로 보이고 지우지 않는다.
 
