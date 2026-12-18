@@ -400,7 +400,7 @@ function resolveColumns<T extends BackupHistoryRow>(columns: readonly string[] |
     else if (extras.has(column.id)) reportColumnIssue(`extraColumns id "${column.id}"가 겹쳐 뒤의 것을 쓰지 않습니다.`);
     else {
       if (typeof column.header !== "string" && typeof column.header !== "number" && !column.headerLabel) {
-        reportColumnIssue(`extraColumns "${column.id}" 머리글이 글자가 아니면 headerLabel이 필요합니다.`);
+        reportColumnIssue(`extraColumns "${column.id}" 머리글이 문자열이 아닙니다 — 글자로 읽히지 않으면(아이콘 등) headerLabel을 주세요.`);
       }
       extras.set(column.id, column);
     }
