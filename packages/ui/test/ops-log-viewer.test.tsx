@@ -32,11 +32,11 @@ describe("LogExplorer", () => {
     const { container, feed } = setup();
     await waitFor(() => expect(messages(container)).toEqual(["msg a", "msg b"]));
     const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
-    act(() => feed.push(tail(log("live", { request_id, message: request_id }))));
+    act(() => feed.push(tail(log("live", { request_id, message: `${request_id} 010-1234-5678` }))));
     fireEvent.click(await screen.findByRole("button", { name: "로그 live JSON 보기" }));
     const dialog = await screen.findByRole("dialog");
     expect(JSON.parse(dialog.querySelector("pre")!.textContent!)).toMatchObject({
-      request_id, message: "00000a[REDACTED:pii]-8123-abcdefabcdef",
+      request_id, message: `${request_id} [REDACTED:pii]`,
     });
   });
 

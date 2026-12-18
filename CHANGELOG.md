@@ -22,6 +22,17 @@
 - VWorld 지도 연결부를 공유한다. `@kor-travel/ui/vworld-key`는 실행 시 키 판정과 키 없는 배경, `@kor-travel/ui/map-engine`은 키 공급·엔진 적재·WebGL 확인·로딩/실패 표시·카메라 목표·크기 동기화를 제공한다. 지도 엔진은 앱이 주입하며 common은 엔진에 의존하지 않는다. [사용과 앱 이관](docs/architecture/vworld-map-engine.md)
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.
 
+### Python — provider 비밀값 암호화(extra `secrets`)
+
+- `kortravelcommon.secrets`를 추가했다. 관리 화면에서 쓴 provider 비밀값을 Fernet으로 암호화해 저장한다([AC-16](docs/standards/admin-console.md#3-provider-비밀값-저장)). key 변수는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name`)이고 값은 쉼표로 구분한 key 목록이다 — 첫 key로 암호화하고 모든 key로 복호화한다(`MultiFernet`). `SecretCipher.from_env(prefix, required=…)`(프로세스 환경)·`SecretCipher.from_value(value, required=…)`(설정 모델 값)는 key가 없으면 `required=False`일 때 `None`, `True`일 때 `SecretKeyMissing`이고, 빈 항목·중복·형식이 틀린 key는 언제나 `SecretKeyInvalid`다. key 교체는 네 단계다(새 key를 뒤에 더해 배포 → 앞으로 옮겨 배포 → `rotate` → 옛 key 제거). `encrypt`·`decrypt`·`rotate`, 복호화 실패는 `SecretDecryptError`(공통 기반 `SecretCipherError`). 오류 메시지·`repr`에는 평문·암호문·key가 없다.
+- 설정 API 계약 상수 `SECRET_KEY_MISSING`(problem `code`)·`SECRET_KEY_MISSING_STATUS`(503)와 FastAPI용 `secret_key_missing_problem()`을 둔다. key가 없으면 쓰기만 503이고 읽기·상태는 응답한다.
+- `cryptography`는 새 선택 extra `secrets`로만 설치한다(core 의존 없음, import 시 읽지 않음). `admin_roles.env_prefix`(접두 검사)를 공개했다. Weather 원천(PV-255).
+
+### Python · UI — 전화번호 가림이 UUID를 깨던 문제
+
+- `redaction.json`의 `phone_kr_mobile`·`phone_kr_landline`이 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다(`+82` 꼴은 앞이 숫자일 때만 제외). 예전에는 UUID 속 숫자 묶음(`…d068-5354-4051…`, `00000a02-1234-4123-…`)을 전화번호로 읽어 Dagster run_id·요청 ID 일부를 `[REDACTED:pii]`로 바꿨다(운영 동작 `effect`의 run_id 일부). 이제 UUID(대·소문자, 하이픈 유무)는 그대로 남는다. 한글·밑줄·기호·공백·JSON escape(`\n010-…`)·16진이 아닌 영문자(`Tel010-…`·`HP010…`·`…5678x`) 옆 전화번호는 예전처럼 가린다. 16진 글자에 붙은 번호(`ab02-123-4567`·`…5678ef`·URL 인코딩 `tel%3A010…`·`…5678ext`)는 식별자로 보고 남긴다 — 예전에는 가렸던 꼴이다. 전화번호 말고 숫자 패턴(주민등록번호·카드·사업자 번호)은 공용 규칙에 없다.
+- Python과 UI(`redactText`)를 함께 올린다. UUID가 가려진 결과를 시험으로 고정한 앱은 기대값을 갱신한다.
+
 ## UI · tokens · toast 1.5.0 후보
 
 - `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.

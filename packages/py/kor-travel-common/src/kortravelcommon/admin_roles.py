@@ -29,11 +29,20 @@ _APP_ID = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
 _RANK = {role: index for index, role in enumerate(BASELINE_ROLES)}
 
 
+def env_prefix(prefix: str) -> str:
+    """앱 환경 변수 접두(`KOR_TRAVEL_WEATHER_` 등)를 검사해 그대로 돌려준다.
+
+    대문자로 시작하고 대문자·숫자·밑줄로 이루어지며 밑줄로 끝나야 한다. 소문자를 대문자로
+    바꾸거나 밑줄을 덧붙이지 않는다(틀린 접두는 ValueError).
+    """
+    if not isinstance(prefix, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*_", prefix):
+        raise ValueError("환경 변수 접두는 대문자와 밑줄로 끝나야 합니다")
+    return prefix
+
+
 def roles_env_name(prefix: str) -> str:
     """앱 환경 변수 접두(`KOR_TRAVEL_WEATHER_` 등)에 역할 변수 이름을 붙인다."""
-    if not re.fullmatch(r"[A-Z][A-Z0-9_]*_", prefix):
-        raise ValueError("환경 변수 접두는 대문자와 밑줄로 끝나야 합니다")
-    return prefix + ROLES_ENV_SUFFIX
+    return env_prefix(prefix) + ROLES_ENV_SUFFIX
 
 
 def roles_header_name(app_id: str) -> str:

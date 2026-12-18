@@ -7,12 +7,13 @@ import { JsonModal, JsonViewer } from "../src/ops-json";
 afterEach(() => vi.restoreAllMocks());
 
 describe("JSON 보기", () => {
-  it("일반 JSON은 최상위 요청 ID도 가린다", () => {
+  it("일반 JSON은 값 규칙으로 가리고 UUID 요청 ID는 전화번호로 읽지 않는다", () => {
     const request_id = "00000a02-1234-4123-8123-abcdefabcdef";
-    render(<JsonModal value={{ request_id, detail: { request_id }, pwd: request_id }} open onOpenChange={() => {}} />);
+    const phone = `${request_id} 010-1234-5678`;
+    render(<JsonModal value={{ request_id, detail: { request_id: phone }, pwd: request_id }} open onOpenChange={() => {}} />);
     const text = screen.getByRole("dialog").querySelector("pre")!.textContent!;
-    const masked = "00000a[REDACTED:pii]-8123-abcdefabcdef";
-    expect(JSON.parse(text)).toEqual({ request_id: masked, detail: { request_id: masked }, pwd: "[REDACTED]" });
+    const masked = `${request_id} [REDACTED:pii]`;
+    expect(JSON.parse(text)).toEqual({ request_id, detail: { request_id: masked }, pwd: "[REDACTED]" });
   });
 
   it("JsonViewer는 HTML을 해석하지 않고 텍스트로 보인다", () => {
