@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""DB 백업 엔진 — manifest v2(v1 읽기 호환)·백업·검증·보존 정리.
+"""DB 백업 엔진 — manifest v2·백업·검증·보존 정리.
 
 설계는 `docs/architecture/backup-restore.md`.
 
@@ -9,11 +9,13 @@
 
 DB 하나 = 백업 하나. artifact 배치(설계 §4.1):
 
-    <root>/<role>/<backup_id>/{db.dump, manifest.json, SHA256SUMS}    # v1(쓰기 기본)·v2 custom
-    <root>/<role>/<backup_id>/{db.dir/…, manifest.json, SHA256SUMS}   # v2 directory(opt-in)
+    <root>/<role>/<backup_id>/{db.dir/…, manifest.json, SHA256SUMS}   # directory(기본)
+    <root>/<role>/<backup_id>/{db.dump, manifest.json, SHA256SUMS}    # custom(명시 선택)
 
-읽기는 v1·v2 모두 지원하고 쓰기 기본값은 v1·custom 한 파일이다(1.9.0은 읽기 우선, 설계 §12).
-v2·directory는 `create_backup(dump_format="directory")`로 켠 때만 쓴다.
+형식은 manifest v2 하나다. 기본 출력은 directory(`pg_dump --jobs`)이고, custom 한 파일은
+`create_backup(dump_format="custom")`로 고른다(어댑터가 directory 출력 hook을 아직 못 줄 때).
+`schema_version`이 2가 아닌 artifact(옛 1·모르는 3 이상 등)는 `MANIFEST_UNSUPPORTED`로
+`unreadable`이고 보존 정리가 지우지 않는다(설계 §12).
 
 도구는 `PgTools`가 실행한다. 기본 `LocalPgTools`는 로컬 `pg_dump`·`pg_restore`·`psql`을 argv로
 실행하고(shell 없음) 비밀번호는 `PGPASSFILE`·`PGSERVICEFILE`로만 받는다.
@@ -84,9 +86,9 @@ __all__ = [
 ]
 
 MANIFEST_KIND = "kor-travel-db-backup"
-#: 새로 쓰는 manifest 판. 읽기는 `SUPPORTED_SCHEMA_VERSIONS` 전부.
+#: manifest 판. 읽기·쓰기 모두 이 판 하나다(그 밖은 `MANIFEST_UNSUPPORTED`).
 SCHEMA_VERSION = 2
-SUPPORTED_SCHEMA_VERSIONS = (1, 2)
+SUPPORTED_SCHEMA_VERSIONS = (SCHEMA_VERSION,)
 #: manifest v2 `engine_version`에 남는 작성 엔진 판(형식 판과 따로 센다).
 BACKUP_ENGINE_VERSION = "2"
 DUMP_NAME = "db.dump"
@@ -581,7 +583,7 @@ def missing_tables(tools: PgTools, database: str, tables: Sequence[tuple[str, st
 def content_digest(dump_format: str, files: Sequence[Mapping[str, Any]]) -> str:
     """덤프 내용 digest(manifest `dump.sha256`).
 
-    custom은 그 파일 하나의 sha256(v1과 같은 뜻), directory는 파일 목록을 경로순으로
+    custom은 그 파일 하나의 sha256, directory는 파일 목록을 경로순으로
     `<sha256>  <경로>\n`(sha256sum 출력 형식)으로 이어 붙인 sha256이다. 그래서
     `grep ' db.dir/' SHA256SUMS | sha256sum`으로 다시 만들 수 있다.
     """
@@ -627,7 +629,7 @@ def _check_source(source: Any) -> None:
 
 
 def _check_dump_common(dump: Any) -> None:
-    """v1·v2 공통 덤프 필드의 형(`owners`는 복원 계획이 집합 연산에 쓴다)."""
+    """덤프 필드의 형(`owners`는 복원 계획이 집합 연산에 쓴다)."""
     if not isinstance(dump, dict):
         raise BackupError("MANIFEST_INVALID", "dump")
     owners = dump.get("owners", [])
@@ -638,7 +640,7 @@ def _check_dump_common(dump: Any) -> None:
 
 
 def _check_requires(data: Mapping[str, Any]) -> tuple[str, ...]:
-    """v2 `requires`: 읽는 엔진이 모르는 기능이 있으면 `MANIFEST_UNSUPPORTED`(지우지 않음)."""
+    """`requires`: 읽는 엔진이 모르는 기능이 있으면 `MANIFEST_UNSUPPORTED`(지우지 않음)."""
     requires = data.get("requires", [])
     if not isinstance(requires, list) or not all(
             isinstance(r, str) and _FEATURE.match(r) for r in requires) or len(requires) > 32:
@@ -648,8 +650,8 @@ def _check_requires(data: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(requires)
 
 
-def _check_files_v2(dump: Mapping[str, Any], files: Any) -> tuple[dict[str, Any], ...]:
-    """v2 `files`: 덤프를 이루는 파일마다 경로·크기·sha256. dump 요약과 서로 맞아야 한다."""
+def _check_files(dump: Mapping[str, Any], files: Any) -> tuple[dict[str, Any], ...]:
+    """`files`: 덤프를 이루는 파일마다 경로·크기·sha256. dump 요약과 서로 맞아야 한다."""
     if not isinstance(files, list) or not files:
         raise BackupError("MANIFEST_INVALID", "files")
     if len(files) > MAX_DUMP_FILES:
@@ -685,10 +687,8 @@ def _check_files_v2(dump: Mapping[str, Any], files: Any) -> tuple[dict[str, Any]
 
 @dataclass(frozen=True)
 class Manifest:
-    """manifest(설계 §4.2). v1을 읽으면 `schema_version=1`이고 `files`는 비어 있다.
-
-    덤프 위치·형식·파일 목록은 판과 무관하게 `dump_relpath`·`dump_format`·`payload_files`로 읽는다.
-    """
+    """manifest(설계 §12.2). 덤프 위치·형식·파일 목록은 `dump_relpath`·`dump_format`·
+    `payload_files`로 읽는다."""
 
     backup_id: str
     role: str
@@ -716,14 +716,11 @@ class Manifest:
     @property
     def dump_relpath(self) -> str:
         """artifact 디렉터리 기준 덤프 경로(`db.dump` 또는 `db.dir`)."""
-        return DUMP_NAME if self.schema_version == 1 else str(self.dump["path"])
+        return str(self.dump["path"])
 
     @property
     def payload_files(self) -> tuple[dict[str, Any], ...]:
-        """덤프를 이루는 파일(경로·크기·sha256). v1은 `db.dump` 하나로 만든다."""
-        if self.schema_version == 1:
-            return ({"path": DUMP_NAME, "size_bytes": self.dump["size_bytes"],
-                     "sha256": self.dump["sha256"]},)
+        """덤프를 이루는 파일(경로·크기·sha256)."""
         return self.files
 
     def to_json(self) -> dict[str, Any]:
@@ -733,19 +730,17 @@ class Manifest:
             "duration_ms": self.duration_ms, "database": self.database, "source": self.source,
             "schema_revision": self.schema_revision, "dump": self.dump,
             "retention": self.retention, "labels": self.labels,
+            "engine_version": self.engine_version, "requires": list(self.requires),
+            "files": [dict(f) for f in self.files],
         }
-        if self.schema_version >= 2:
-            body["engine_version"] = self.engine_version
-            body["requires"] = list(self.requires)
-            body["files"] = [dict(f) for f in self.files]
         return body
 
     @classmethod
     def from_json(cls, data: Any) -> Manifest:
-        """v1·v2 필수 키를 검증한다. 판 안에서 모르는 키는 무시한다(설계 §4.2).
+        """필수 키를 검증한다. 판 안에서 모르는 키는 무시한다(설계 §12.2).
 
-        모르는 판(`schema_version` 3 이상 등)은 `MANIFEST_UNSUPPORTED` — 목록에서는
-        `unreadable`이고 보존 정리가 지우지 않는다.
+        `schema_version`이 2가 아닌 것(옛 1, 3 이상, 0, bool 등)은 `MANIFEST_UNSUPPORTED` —
+        목록에서는 `unreadable`이고 보존 정리가 지우지 않는다(fail-closed).
         """
         try:
             if data.get("kind") != MANIFEST_KIND:
@@ -753,7 +748,7 @@ class Manifest:
             version = data.get("schema_version")
             if type(version) is not int or version not in SUPPORTED_SCHEMA_VERSIONS:
                 raise BackupError("MANIFEST_UNSUPPORTED")
-            requires = _check_requires(data) if version == 2 else ()
+            requires = _check_requires(data)
             dump, database, source = data["dump"], data["database"], data["source"]
             if not (isinstance(data["backup_id"], str) and isinstance(data["role"], str)
                     and _BACKUP_ID.match(data["backup_id"]) and _ROLE.match(data["role"])):
@@ -765,30 +760,22 @@ class Manifest:
                 raise BackupError("MANIFEST_INVALID", "sha256")
             for key in ("size_bytes", "toc_entries", "pg_dump_major", "pg_restore_major"):
                 _nonneg_int(dump[key], key)
-            files: tuple[dict[str, Any], ...] = ()
-            engine_version = None
-            if version == 1:
-                if dump["filename"] != DUMP_NAME or dump["format"] != "custom":
-                    raise BackupError("MANIFEST_INVALID", "덤프 형식")
-            else:
-                expected_path = {"custom": DUMP_NAME, "directory": DUMP_DIR_NAME}.get(
-                    dump["format"])
-                if expected_path is None or dump["path"] != expected_path:
-                    raise BackupError("MANIFEST_INVALID", "덤프 형식")
-                if not (isinstance(dump["compression"], str)
-                        and _COMPRESSION.match(dump["compression"])):
-                    raise BackupError("MANIFEST_INVALID", "compression")
-                if type(dump["jobs"]) is not int or not 1 <= dump["jobs"] <= _MAX_JOBS:
-                    raise BackupError("MANIFEST_INVALID", "jobs")
-                _nonneg_int(dump["file_count"], "file_count")
-                if "table_count" in dump:
-                    _nonneg_int(dump["table_count"], "table_count")
-                if type(dump["no_owner"]) is not bool or "owners" not in dump:
-                    raise BackupError("MANIFEST_INVALID", "no_owner")
-                files = _check_files_v2(dump, data["files"])
-                engine_version = data.get("engine_version")
-                if engine_version is not None and not isinstance(engine_version, str):
-                    raise BackupError("MANIFEST_INVALID", "engine_version")
+            expected_path = {"custom": DUMP_NAME, "directory": DUMP_DIR_NAME}.get(dump["format"])
+            if expected_path is None or dump["path"] != expected_path:
+                raise BackupError("MANIFEST_INVALID", "덤프 형식")
+            if not (isinstance(dump["compression"], str)
+                    and _COMPRESSION.match(dump["compression"])):
+                raise BackupError("MANIFEST_INVALID", "compression")
+            if type(dump["jobs"]) is not int or not 1 <= dump["jobs"] <= _MAX_JOBS:
+                raise BackupError("MANIFEST_INVALID", "jobs")
+            _nonneg_int(dump["file_count"], "file_count")
+            _nonneg_int(dump["table_count"], "table_count")
+            if type(dump["no_owner"]) is not bool or "owners" not in dump:
+                raise BackupError("MANIFEST_INVALID", "no_owner")
+            files = _check_files(dump, data["files"])
+            engine_version = data.get("engine_version")
+            if engine_version is not None and not isinstance(engine_version, str):
+                raise BackupError("MANIFEST_INVALID", "engine_version")
             _check_database(database)
             datetime.strptime(data["created_at"], "%Y-%m-%dT%H:%M:%SZ")
             retention = data.get("retention", "default")
@@ -833,7 +820,7 @@ def _artifact_dir(root: Path, role: str, backup_id: str) -> Path:
 
 
 def dump_path(root: Path, manifest: Manifest) -> Path:
-    """manifest의 덤프 경로(v1 `db.dump`, v2 `db.dump` 또는 `db.dir`)."""
+    """manifest의 덤프 경로(`db.dump` 또는 `db.dir`)."""
     return _artifact_dir(root, manifest.role, manifest.backup_id) / manifest.dump_relpath
 
 
@@ -923,7 +910,7 @@ def check_trust(root: Path, role: str, backup_id: str, policy: TrustPolicy) -> l
         except OSError:
             entries.append((path.name, None))
     if artifact.is_dir() and not artifact.is_symlink():
-        # v2 directory 덤프(`db.dir/…`)까지 본다. symlink 디렉터리는 따라가지 않는다.
+        # directory 덤프(`db.dir/…`)까지 본다. symlink 디렉터리는 따라가지 않는다.
         try:
             entries += [(rel, st) for rel, _, st in _walk_entries(artifact)]
         except OSError:
@@ -1266,29 +1253,22 @@ def create_backup(
     compression: str = "zstd:3",
     maintenance_db: str = "postgres",
     modes: ArtifactModes = DEFAULT_MODES,
-    dump_format: Literal["directory", "custom"] = "custom",
+    dump_format: Literal["directory", "custom"] = "directory",
     jobs: int = 4,
-    manifest_version: Literal[1, 2] | None = None,
 ) -> Manifest:
     """DB 하나를 백업한다(설계 §4.3·§12.1). 실패하면 `.partial`을 지우고 `BackupError`.
 
-    **쓰기 기본값은 v1·custom 한 파일이다**(1.8.x와 같은 출력, 1.9.0은 읽기 우선). directory
-    형식(`pg_dump --jobs`)은 `dump_format="directory"`로 켜고 v2 manifest가 필요하다
-    (`manifest_version`을 주지 않으면 v2). `dump_format="custom", manifest_version=2`는 v2
-    manifest에 한 파일을 담는다(`jobs` 무시). 돌려주는 `Manifest`에 `manifest_sha256`·
+    manifest는 항상 v2다. 기본은 directory(`pg_dump --jobs`)이고, `dump_format="custom"`은 v2
+    manifest에 `db.dump` 한 파일을 담는다(`jobs` 무시 — directory 출력 hook을 아직 못 주는
+    어댑터, 예 Manager `docker exec`가 쓴다). 돌려주는 `Manifest`에 `manifest_sha256`·
     `sums_sha256`이 붙는다(감사 로그용, manifest는 인증되지 않는다).
     """
     _role(role)
     _ident(database, "DB")
     if retention not in _RETENTION or not _COMPRESSION.match(compression):
         raise BackupError("NAME_INVALID", "retention 또는 compression 값이 올바르지 않습니다")
-    if dump_format not in DUMP_FORMATS or (
-            manifest_version is not None and manifest_version not in SUPPORTED_SCHEMA_VERSIONS):
-        raise BackupError("FORMAT_UNSUPPORTED", "덤프 형식 또는 manifest 판이 올바르지 않습니다")
-    if manifest_version is None:
-        manifest_version = 2 if dump_format == "directory" else 1
-    if manifest_version == 1 and dump_format != "custom":
-        raise BackupError("FORMAT_UNSUPPORTED", "manifest v1은 custom 형식만 담습니다")
+    if dump_format not in DUMP_FORMATS:
+        raise BackupError("FORMAT_UNSUPPORTED", "덤프 형식이 올바르지 않습니다")
     if type(jobs) is not int or not 1 <= jobs <= _MAX_JOBS:
         raise BackupError("NAME_INVALID", f"jobs는 1~{_MAX_JOBS}여야 합니다")
     if dump_format == "custom":
@@ -1362,12 +1342,9 @@ def create_backup(
                 "toc_sha256": toc_sha, "toc_entries": toc_entries, "owners": owners,
                 "pg_dump_major": majors["pg_dump"],
                 "pg_restore_major": majors["pg_restore"], "no_owner": no_owner,
+                "path": rel, "jobs": jobs, "file_count": len(files),
+                "table_count": len(toc_tables(listing)),
             }
-            if manifest_version == 1:
-                dump_summary["filename"] = DUMP_NAME
-            else:
-                dump_summary.update(path=rel, jobs=jobs, file_count=len(files),
-                                    table_count=len(toc_tables(listing)))
             manifest = Manifest(
                 backup_id=backup_id, role=role,
                 created_at=started.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1385,9 +1362,8 @@ def create_backup(
                 schema_revision=schema_revision,
                 dump=dump_summary,
                 retention=retention, labels=dict(labels or {}),
-                schema_version=manifest_version,
-                files=tuple(files) if manifest_version >= 2 else (),
-                engine_version=BACKUP_ENGINE_VERSION if manifest_version >= 2 else None,
+                schema_version=SCHEMA_VERSION, files=tuple(files),
+                engine_version=BACKUP_ENGINE_VERSION,
             )
             # 쓴 manifest를 읽기 쪽 검증으로 한 번 돌려 자기모순(크기 합·digest)을 막는다.
             Manifest.from_json(json.loads(json.dumps(manifest.to_json())))
@@ -1435,7 +1411,7 @@ class VerifyResult:
 
 
 def _read_sums(path: Path) -> dict[str, str]:
-    """`sha256sum` 형식(`<hex>  <상대 경로>`). v2는 `db.dir/…`처럼 한 단계 하위 경로가 있다."""
+    """`sha256sum` 형식(`<hex>  <상대 경로>`). `db.dir/…`처럼 한 단계 하위 경로가 있다."""
     sums: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         digest, _, name = line.partition("  ")
@@ -1457,9 +1433,9 @@ def verify_backup(
 ) -> VerifyResult:
     """quick·toc 검증(설계 §4.4). 예외를 던지지 않는다. drill은 `db_restore_swap.drill_backup`.
 
-    v1·v2 모두 같은 규칙이다: 디스크의 파일 집합 = SHA256SUMS 목록(자기 자신 제외), 각 sha256 일치,
-    manifest 파일 목록(v1은 `db.dump` 하나)이 SHA256SUMS·디스크 크기와 같고 덤프 경로 아래에 다른
-    파일이 없다. `toc`는 덤프(파일 또는 디렉터리)를 `pg_restore --list`로 다시 읽어 대조한다.
+    디스크의 파일 집합 = SHA256SUMS 목록(자기 자신 제외), 각 sha256 일치, manifest 파일 목록이
+    SHA256SUMS·디스크 크기와 같고 덤프 경로 아래에 다른 파일이 없다. `toc`는 덤프(파일 또는
+    디렉터리)를 `pg_restore --list`로 다시 읽어 대조한다.
     """
     findings: list[Finding] = []
     trusted: bool | None = None
@@ -1546,7 +1522,7 @@ class GcResult:
 
 
 def _dir_bytes(path: Path) -> int:
-    """artifact 크기(v2 `db.dir/…` 포함). symlink는 따라가지도 세지도 않는다."""
+    """artifact 크기(`db.dir/…` 포함). symlink는 따라가지도 세지도 않는다."""
     total = 0
     for _, _, st in _walk_entries(path):
         if stat.S_ISREG(st.st_mode):
@@ -1597,8 +1573,8 @@ def gc_backups(
 ) -> GcResult:
     """파일 artifact 보존 정리(설계 §6·§12.5). DB(staging·이전 DB) 정리는 `db_restore_swap`.
 
-    v1·v2(custom·directory) artifact를 한 묶음으로 센다(같은 역할·같은 instance). 읽지 못하는
-    artifact(모르는 manifest 판 포함)는 지우지 않는다. 지울 때는 먼저 `.<id>.deleting`으로
+    custom·directory artifact를 한 묶음으로 센다(같은 역할·같은 instance). 읽지 못하는
+    artifact(옛 1·모르는 manifest 판 포함)는 지우지 않는다. 지울 때는 먼저 `.<id>.deleting`으로
     rename해 목록에서 한 번에 빼고 지운다 — 파일이 많은 directory 덤프를 지우다 멈춰도 반쯤 지운
     artifact가 `unreadable`로 남아 영영 정리되지 않는 일이 없다. 남은 `.deleting`은 다음 정리가
     지운다(역할 잠금 안에서만 생기므로 나이와 무관하다).
