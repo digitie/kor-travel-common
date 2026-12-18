@@ -9,8 +9,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import secrets
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -60,9 +63,11 @@ def _count(tools, db, where="v = 'before'"):
     return int(tools.sql(db, f"SELECT count(*) FROM t WHERE {where}")[0][0])
 
 
-def _backup(tools, target):
+def _backup(tools, target, **kwargs):
+    """기본은 manifest v2 + directory 형식(병렬 2)."""
+    kwargs.setdefault("jobs", 2)
     return eng.create_backup(tools, target.root, target.role, target.database,
-                             instance="test", schema_revision=None)
+                             instance="test", schema_revision=None, **kwargs)
 
 
 def _plan_and_run(tools, target, backup_id, **kwargs):
@@ -146,11 +151,12 @@ def test_plan_blocks_and_token_binding(env):
         swap.run_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id,
                               plan_digest=plan.plan_digest, confirm="RESTORE x",
                               executor="t", reason="문구 불일치 시험")
-    dump = target.root / "app" / manifest.backup_id / "db.dump"
-    dump.chmod(0o660)
+    # directory 덤프 안의 파일 하나만 group 쓰기여도 신뢰 검사가 막는다.
+    chunk = eng.dump_path(target.root, manifest) / "toc.dat"
+    chunk.chmod(0o660)
     blocked = swap.plan_restore_swap(tools, target, manifest.backup_id)
     assert "UNTRUSTED_ARTIFACT" in {f.code for f in blocked.findings if f.blocking}
-    dump.chmod(0o600)
+    chunk.chmod(0o600)
     tools.sql("postgres", f"CREATE DATABASE \"{plan.staging}\"")
     taken = swap.plan_restore_swap(tools, target, manifest.backup_id, run_id=plan.run_id)
     assert "NAME_TAKEN" in {f.code for f in taken.findings}
@@ -261,3 +267,97 @@ def test_writes_after_swap_are_not_rolled_back(env):
     plan, record = _plan_and_run(tools, target, manifest.backup_id, hooks=WriteThenFail())
     assert record["state"] == "failed_latched"
     assert _count(tools, target.database, "v = 'late'") == 1  # 쓰기는 서비스 DB에 남는다
+
+
+# --- manifest v2·directory 형식·v1 읽기 호환 -----------------------------------------------
+
+
+def test_directory_backup_layout_and_manifest_v2(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+    assert manifest.schema_version == 2 and manifest.dump_format == "directory"
+    assert manifest.dump["jobs"] == 2 and manifest.engine_version == eng.BACKUP_ENGINE_VERSION
+    artifact = target.root / "app" / manifest.backup_id
+    on_disk = eng.artifact_files(artifact)
+    assert set(on_disk) == {f["path"] for f in manifest.files} | {"manifest.json", "SHA256SUMS"}
+    assert "db.dir/toc.dat" in on_disk and len(manifest.files) == manifest.dump["file_count"] > 1
+    # sha256sum -c 호환: 경로가 artifact 기준 상대 경로다.
+    sums = (artifact / "SHA256SUMS").read_text().splitlines()
+    assert any(line.endswith("  db.dir/toc.dat") for line in sums)
+    lines = "".join(line + "
+" for line in sums if "  db.dir/" in line)
+    assert hashlib.sha256(lines.encode()).hexdigest() == manifest.dump["sha256"]
+    assert not list((target.root / "app").glob(".*.partial"))
+    result = eng.verify_backup(tools, target.root, "app", manifest.backup_id, level="toc",
+                               trust=eng.TrustPolicy.current_user(), block_untrusted=True)
+    assert result.ok and result.trusted, result.findings
+    # 데이터 파일 하나를 바꾸면 quick 검증이 잡는다.
+    data = sorted(p for p in on_disk if p.startswith("db.dir/") and p != "db.dir/toc.dat")[0]
+    with on_disk[data].open("ab") as handle:
+        handle.write(b"x")
+    tampered = eng.verify_backup(tools, target.root, "app", manifest.backup_id)
+    assert not tampered.ok and "CHECKSUM_MISMATCH" in {f.code for f in tampered.findings}
+
+
+@pytest.mark.parametrize("version,fmt", [(1, "custom"), (2, "custom")])
+def test_single_file_dumps_still_swap(env, version, fmt):
+    """v1(옛 엔진이 쓴 형식)·v2 custom 한 파일 덤프도 새 엔진으로 검증·교체한다."""
+    tools, target = env
+    manifest = _backup(tools, target, dump_format=fmt, manifest_version=version)
+    artifact = target.root / "app" / manifest.backup_id
+    raw = json.loads((artifact / "manifest.json").read_text())
+    assert raw["schema_version"] == version and (artifact / "db.dump").is_file()
+    if version == 1:
+        assert raw["dump"]["filename"] == "db.dump" and "files" not in raw
+    record = eng.list_backups(target.root, "app")[0]
+    assert record.state == "available" and record.to_json()["schema_version"] == version
+    assert eng.verify_backup(tools, target.root, "app", manifest.backup_id, level="toc").ok
+    tools.sql(target.database, "UPDATE t SET v = 'after'")
+    plan, done = _plan_and_run(tools, target, manifest.backup_id)
+    assert plan.to_json()["manifest_version"] == version
+    assert plan.to_json()["dump_format"] == "custom"
+    assert done["state"] == "done", done["phases"]
+    assert _count(tools, target.database) == 2000
+
+
+def test_drill_reports_missing_tables(env):
+    """복원 확인: TOC의 테이블이 복원본에 없으면 RESTORE_INCOMPLETE."""
+    tools, target = env
+    manifest = _backup(tools, target)
+
+    class LosingTools(eng.LocalPgTools):
+        def restore_from(self, host_path, database, *, jobs, application_name):
+            super().restore_from(host_path, database, jobs=jobs,
+                                 application_name=application_name)
+            self.sql(database, "DROP TABLE t", application_name=application_name)
+
+    losing = LosingTools(bin_dir=tools.bin_dir, backup_dir=tools.backup_dir)
+    result = swap.drill_backup(losing, target, manifest.backup_id)
+    assert not result.ok
+    assert "RESTORE_INCOMPLETE" in {f.code for f in result.findings}
+    # 같은 이유로 교체도 staging에서 멈추고 서비스 DB는 그대로다.
+    old_oid = eng.read_database_info(tools, target.database).oid
+    plan = swap.plan_restore_swap(losing, target, manifest.backup_id)
+    record = swap.run_restore_swap(
+        losing, target, manifest.backup_id, run_id=plan.run_id,
+        plan_digest=plan.plan_digest, confirm=plan.confirm_phrase, executor="t",
+        reason="복원 확인 시험")
+    assert record["state"] == "failed"
+    assert record["phases"][-1]["code"] == "RESTORE_INCOMPLETE"
+    assert eng.read_database_info(tools, target.database).oid == old_oid
+    assert eng.read_database_info(tools, plan.staging) is None
+
+
+def test_gc_mixes_formats(env):
+    tools, target = env
+    old = _backup(tools, target, dump_format="custom", manifest_version=1)
+    time.sleep(1.1)  # backup_id는 초 단위 시각이 앞이다(같은 초면 순서가 임의)
+    new = _backup(tools, target)
+    info = eng.read_database_info(tools, target.database)
+    result = eng.gc_backups(target.root, "app", eng.RetentionPolicy(keep_count=1),
+                            system_identifier=info.system_identifier, dry_run=False)
+    assert result.delete == (old.backup_id,) and result.kept == {new.backup_id: "keep_count"}
+    assert result.freed_bytes > old.dump["size_bytes"]
+    assert [r.backup_id for r in eng.list_backups(target.root, "app")] == [new.backup_id]
+    # 남은 directory 덤프를 쓰는 데 지장이 없다.
+    assert swap.drill_backup(tools, target, new.backup_id).ok

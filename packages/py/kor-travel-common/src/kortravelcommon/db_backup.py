@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""DB 백업 엔진 — manifest v1·백업·검증·보존 정리. 설계 `docs/architecture/backup-restore.md`.
+"""DB 백업 엔진 — manifest v2(v1 읽기 호환)·백업·검증·보존 정리. 설계 `docs/architecture/backup-restore.md`.
 
 표준 라이브러리만 쓴다. Manager가 `services/_common/`에 같은 bytes로 두고 쓸 수 있어야 하므로
 `kortravelcommon`의 다른 모듈을 import하지 않는다(시험이 import 목록을 검사한다).
 
-DB 하나 = 백업 하나. artifact 배치:
+DB 하나 = 백업 하나. artifact 배치(설계 §4.1):
 
-    <root>/<role>/<backup_id>/{db.dump, manifest.json, SHA256SUMS}
+    <root>/<role>/<backup_id>/{db.dir/…, manifest.json, SHA256SUMS}   # v2 directory(기본)
+    <root>/<role>/<backup_id>/{db.dump, manifest.json, SHA256SUMS}    # v2 custom·v1
+
+v1 artifact(`schema_version: 1`, custom 한 파일)는 계속 읽고 검증·복원·보존 정리한다.
 
 도구는 `PgTools`가 실행한다. 기본 `LocalPgTools`는 로컬 `pg_dump`·`pg_restore`·`psql`을 argv로
 실행하고(shell 없음) 비밀번호는 `PGPASSFILE`·`PGSERVICEFILE`로만 받는다.
@@ -34,7 +37,13 @@ from typing import Any, Literal, Protocol
 __all__ = [
     "ADVISORY_CLASS_INSTANCE",
     "ADVISORY_CLASS_ROLE",
+    "BACKUP_ENGINE_VERSION",
+    "DUMP_DIR_NAME",
+    "DUMP_FORMATS",
+    "DUMP_NAME",
     "MANIFEST_KIND",
+    "SCHEMA_VERSION",
+    "SUPPORTED_SCHEMA_VERSIONS",
     "BackupError",
     "ArtifactModes",
     "BackupRecord",
@@ -48,23 +57,34 @@ __all__ = [
     "RetentionPolicy",
     "TrustPolicy",
     "VerifyResult",
+    "artifact_files",
     "check_trust",
+    "content_digest",
     "create_backup",
+    "dump_path",
     "estimate_backup_bytes",
     "gc_backups",
     "list_backups",
     "load_manifest",
+    "missing_tables",
     "read_database_info",
     "redact",
     "role_advisory_key",
     "role_lock",
     "toc_digest",
+    "toc_tables",
     "verify_backup",
 ]
 
 MANIFEST_KIND = "kor-travel-db-backup"
-SCHEMA_VERSION = 1
+#: 새로 쓰는 manifest 판. 읽기는 `SUPPORTED_SCHEMA_VERSIONS` 전부.
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
+#: manifest v2 `engine_version`에 남는 작성 엔진 판(형식 판과 따로 센다).
+BACKUP_ENGINE_VERSION = "2"
 DUMP_NAME = "db.dump"
+DUMP_DIR_NAME = "db.dir"
+DUMP_FORMATS = ("directory", "custom")
 MANIFEST_NAME = "manifest.json"
 SUMS_NAME = "SHA256SUMS"
 ADVISORY_CLASS_ROLE = 0x6B746462  # 'ktdb'
@@ -78,6 +98,12 @@ _LABEL_KEY = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _RETENTION = ("default", "scheduled", "pinned")
 _COMPRESSION = re.compile(r"^(zstd|gzip|lz4):[0-9]{1,2}$|^none$")
+# artifact 안 상대 경로: 최상위 파일 또는 한 단계 하위 디렉터리의 파일. 점으로 시작하는 이름·
+# `..`·빈 조각·역슬래시는 없다.
+_NAME_PART = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
+_REL_PATH = re.compile(rf"^{_NAME_PART}(?:/{_NAME_PART})?$")
+_DIR_MEMBER = re.compile(rf"^{re.escape(DUMP_DIR_NAME)}/{_NAME_PART}$")
+_MAX_JOBS = 32
 
 
 class BackupError(Exception):
@@ -144,10 +170,19 @@ class PgSession(Protocol):
 
 
 class PgTools(Protocol):
-    """도구 실행 어댑터(설계 §3.1). 반환 행은 `psql -At`의 열 목록이다."""
+    """도구 실행 어댑터(설계 §3.1). 반환 행은 `psql -At`의 열 목록이다.
+
+    `dump_directory_to`는 directory 형식 백업에만 쓴다. `list_toc`·`restore_from`의
+    `host_path`는 custom 덤프 파일이거나 directory 덤프 디렉터리다.
+    선택 메서드 `adopt_output(host_path)`가 있으면 덤프 직후 부른다(컨테이너 uid가 쓴 파일의
+    소유자를 실행 uid로 바꾸는 어댑터용, 설계 §3.1).
+    """
 
     def dump_to(self, database: str, host_path: Path, *, compression: str,
                 no_owner: bool) -> None: ...
+
+    def dump_directory_to(self, database: str, host_path: Path, *, compression: str,
+                          jobs: int, no_owner: bool) -> None: ...
 
     def list_toc(self, host_path: Path) -> str: ...
 
@@ -304,7 +339,25 @@ class LocalPgTools:
             handle.flush()
             os.fsync(handle.fileno())
 
+    def dump_directory_to(self, database: str, host_path: Path, *, compression: str,
+                          jobs: int, no_owner: bool) -> None:
+        """`pg_dump --format=directory --jobs N`. 도구가 경로에 직접 쓰므로 `container_path`를
+        쓴다. 대상 디렉터리는 아직 없어야 한다(pg_dump가 만든다)."""
+        if type(jobs) is not int or not 1 <= jobs <= _MAX_JOBS:
+            raise BackupError("NAME_INVALID", f"jobs는 1~{_MAX_JOBS}여야 합니다")
+        argv = [*self._bin("pg_dump"), "--format=directory", f"--jobs={jobs}",
+                f"--compress={compression}", "--no-sync",
+                f"--file={self.container_path(host_path)}",
+                "--dbname", _conninfo(database, "ktdb")]
+        if no_owner:
+            argv += ["--no-owner", "--no-privileges"]
+        self._run(argv, "DUMP_FAILED", stdout=subprocess.DEVNULL)
+
     def list_toc(self, host_path: Path) -> str:
+        if host_path.is_dir():
+            # directory 덤프는 stdin으로 줄 수 없다(toc.dat와 데이터 파일이 따로 있다).
+            return self._run([*self._bin("pg_restore"), "--list",
+                              self.container_path(host_path)], "TOC_UNREADABLE").stdout.decode()
         with host_path.open("rb") as handle:
             return self._run([*self._bin("pg_restore"), "--list"], "TOC_UNREADABLE",
                              stdin=handle).stdout.decode()
@@ -317,6 +370,9 @@ class LocalPgTools:
 
     def restore_copy_bytes(self, host_path: Path) -> int:
         return 0
+
+    def adopt_output(self, host_path: Path) -> None:
+        """덤프 직후 엔진이 부른다. 로컬 실행은 실행 uid가 이미 소유자라 할 일이 없다."""
 
     def _psql_argv(self, database: str, variables: Mapping[str, str] | None,
                    application_name: str) -> list[str]:
@@ -457,8 +513,123 @@ def toc_digest(listing: str) -> tuple[str, int, list[str]]:
     return digest.hexdigest(), entries, sorted(owners)
 
 
+def toc_tables(listing: str) -> list[tuple[str, str]]:
+    """`pg_restore --list`의 `TABLE` 항목(스키마, 이름). 복원 뒤 빠진 테이블 확인(설계 §5.3)에 쓴다.
+
+    이름에 공백이 있으면 필드 경계를 알 수 없으므로 건너뛴다(확인이 느슨해질 뿐 틀리지 않는다).
+    `TABLE DATA`·`FOREIGN TABLE` 등은 대상이 아니다.
+    """
+    tables: list[tuple[str, str]] = []
+    for raw in listing.splitlines():
+        line = raw.rstrip("\r\n")
+        match = _TOC_LINE.match(line.lstrip())
+        if not match:
+            continue
+        fields = match.group(2).split()
+        if len(fields) < 3 or fields[0] != "TABLE" or fields[1] == "DATA":
+            continue
+        # 소유자가 없는 항목은 줄이 공백으로 끝난다(toc_digest와 같은 규칙).
+        if len(fields) == (3 if line.endswith(" ") else 4):
+            tables.append((fields[1], fields[2]))
+    return tables
+
+
+_MISSING_TABLES_SQL = (
+    "SELECT x->>0, x->>1 FROM pg_catalog.jsonb_array_elements(:'rels'::jsonb) x "
+    "WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n "
+    "ON n.oid = c.relnamespace WHERE n.nspname = x->>0 AND c.relname = x->>1)"
+)
+
+
+def missing_tables(tools: PgTools, database: str, tables: Sequence[tuple[str, str]], *,
+                   application_name: str = "ktdb") -> list[str]:
+    """`tables` 가운데 `database`에 없는 것(`스키마.이름`). 값은 JSON 한 변수로 넘긴다."""
+    missing: list[str] = []
+    for start in range(0, len(tables), 200):
+        chunk = json.dumps([list(t) for t in tables[start:start + 200]], ensure_ascii=True,
+                           separators=(",", ":"))
+        rows = tools.sql(database, _MISSING_TABLES_SQL, variables={"rels": chunk},
+                         application_name=application_name)
+        missing += [f"{row[0]}.{row[1]}" for row in rows]
+    return missing
+
+
+def content_digest(dump_format: str, files: Sequence[Mapping[str, Any]]) -> str:
+    """덤프 내용 digest(manifest `dump.sha256`).
+
+    custom은 그 파일 하나의 sha256(v1과 같은 뜻), directory는 파일 목록을 경로순으로
+    `<sha256>  <경로>\n`(sha256sum 출력 형식)으로 이어 붙인 sha256이다. 그래서
+    `grep ' db.dir/' SHA256SUMS | sha256sum`으로 다시 만들 수 있다.
+    """
+    if dump_format == "custom":
+        if len(files) != 1:
+            raise BackupError("MANIFEST_INVALID", "custom 덤프는 파일 하나입니다")
+        return str(files[0]["sha256"])
+    lines = "".join(f"{f['sha256']}  {f['path']}\n"
+                    for f in sorted(files, key=lambda f: str(f["path"]).encode()))
+    return hashlib.sha256(lines.encode()).hexdigest()
+
+
+_DATABASE_STR_KEYS = ("name", "owner", "encoding", "locale_provider", "collate", "ctype",
+                      "tablespace", "server_version")
+_DATABASE_INT_KEYS = ("oid", "size_bytes", "server_version_num")
+
+
+def _check_database(database: Any) -> None:
+    for key in _DATABASE_STR_KEYS:
+        if not isinstance(database[key], str):
+            raise BackupError("MANIFEST_INVALID", key)
+    for key in _DATABASE_INT_KEYS:
+        if type(database[key]) is not int:
+            raise BackupError("MANIFEST_INVALID", key)
+
+
+def _nonneg_int(value: Any, what: str) -> int:
+    if type(value) is not int or value < 0:
+        raise BackupError("MANIFEST_INVALID", what)
+    return value
+
+
+def _check_files_v2(dump: Mapping[str, Any], files: Any) -> tuple[dict[str, Any], ...]:
+    """v2 `files`: 덤프를 이루는 파일마다 경로·크기·sha256. dump 요약과 서로 맞아야 한다."""
+    if not isinstance(files, list) or not files:
+        raise BackupError("MANIFEST_INVALID", "files")
+    checked: list[dict[str, Any]] = []
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise BackupError("MANIFEST_INVALID", "files 항목")
+        path = entry["path"]
+        if not isinstance(path, str) or not _REL_PATH.match(path):
+            raise BackupError("MANIFEST_INVALID", "files 경로")
+        if not (isinstance(entry["sha256"], str) and _SHA.match(entry["sha256"])):
+            raise BackupError("MANIFEST_INVALID", "files sha256")
+        checked.append({"path": path, "size_bytes": _nonneg_int(entry["size_bytes"], "files 크기"),
+                        "sha256": entry["sha256"]})
+    checked.sort(key=lambda f: f["path"].encode())
+    paths = [f["path"] for f in checked]
+    if len(set(paths)) != len(paths):
+        raise BackupError("MANIFEST_INVALID", "files 경로 중복")
+    if dump["format"] == "custom":
+        if paths != [DUMP_NAME]:
+            raise BackupError("MANIFEST_INVALID", "custom 덤프 파일 목록")
+    elif not all(_DIR_MEMBER.match(p) for p in paths) or f"{DUMP_DIR_NAME}/toc.dat" not in paths:
+        raise BackupError("MANIFEST_INVALID", "directory 덤프 파일 목록")
+    if dump["file_count"] != len(checked):
+        raise BackupError("MANIFEST_INVALID", "file_count")
+    if dump["size_bytes"] != sum(f["size_bytes"] for f in checked):
+        raise BackupError("MANIFEST_INVALID", "size_bytes 합")
+    if dump["sha256"] != content_digest(dump["format"], checked):
+        raise BackupError("MANIFEST_INVALID", "dump sha256")
+    return tuple(checked)
+
+
 @dataclass(frozen=True)
 class Manifest:
+    """manifest(설계 §4.2). v1을 읽으면 `schema_version=1`이고 `files`는 비어 있다.
+
+    덤프 위치·형식·파일 목록은 판과 무관하게 `dump_relpath`·`dump_format`·`payload_files`로 읽는다.
+    """
+
     backup_id: str
     role: str
     created_at: str
@@ -469,39 +640,86 @@ class Manifest:
     dump: dict[str, Any]
     retention: str = "default"
     labels: dict[str, str] = field(default_factory=dict)
+    schema_version: int = SCHEMA_VERSION
+    files: tuple[dict[str, Any], ...] = ()
+    engine_version: str | None = None
+
+    @property
+    def dump_format(self) -> str:
+        return str(self.dump["format"])
+
+    @property
+    def dump_relpath(self) -> str:
+        """artifact 디렉터리 기준 덤프 경로(`db.dump` 또는 `db.dir`)."""
+        return DUMP_NAME if self.schema_version == 1 else str(self.dump["path"])
+
+    @property
+    def payload_files(self) -> tuple[dict[str, Any], ...]:
+        """덤프를 이루는 파일(경로·크기·sha256). v1은 `db.dump` 하나로 만든다."""
+        if self.schema_version == 1:
+            return ({"path": DUMP_NAME, "size_bytes": self.dump["size_bytes"],
+                     "sha256": self.dump["sha256"]},)
+        return self.files
 
     def to_json(self) -> dict[str, Any]:
-        return {
-            "kind": MANIFEST_KIND, "schema_version": SCHEMA_VERSION,
+        body: dict[str, Any] = {
+            "kind": MANIFEST_KIND, "schema_version": self.schema_version,
             "backup_id": self.backup_id, "role": self.role, "created_at": self.created_at,
             "duration_ms": self.duration_ms, "database": self.database, "source": self.source,
             "schema_revision": self.schema_revision, "dump": self.dump,
             "retention": self.retention, "labels": self.labels,
         }
+        if self.schema_version >= 2:
+            body["engine_version"] = self.engine_version
+            body["files"] = [dict(f) for f in self.files]
+        return body
 
     @classmethod
     def from_json(cls, data: Any) -> Manifest:
-        """v1 필수 키를 검증한다. v1 안에서 모르는 키는 무시한다."""
+        """v1·v2 필수 키를 검증한다. 판 안에서 모르는 키는 무시한다(설계 §4.2).
+
+        모르는 판(`schema_version` 3 이상 등)은 `MANIFEST_UNSUPPORTED` — 목록에서는
+        `unreadable`이고 보존 정리가 지우지 않는다.
+        """
         try:
-            if data.get("kind") != MANIFEST_KIND or data.get("schema_version") != SCHEMA_VERSION:
+            if data.get("kind") != MANIFEST_KIND:
+                raise BackupError("MANIFEST_UNSUPPORTED")
+            version = data.get("schema_version")
+            if type(version) is not int or version not in SUPPORTED_SCHEMA_VERSIONS:
                 raise BackupError("MANIFEST_UNSUPPORTED")
             dump, database, source = data["dump"], data["database"], data["source"]
             if not (_BACKUP_ID.match(data["backup_id"]) and _ROLE.match(data["role"])):
                 raise BackupError("MANIFEST_INVALID", "식별자")
             if not (_SHA.match(dump["sha256"]) and _SHA.match(dump["toc_sha256"])):
                 raise BackupError("MANIFEST_INVALID", "sha256")
-            if dump["filename"] != DUMP_NAME or dump["format"] != "custom":
-                raise BackupError("MANIFEST_INVALID", "덤프 형식")
             for key in ("size_bytes", "toc_entries", "pg_dump_major", "pg_restore_major"):
-                if type(dump[key]) is not int or dump[key] < 0:
-                    raise BackupError("MANIFEST_INVALID", key)
-            for key in ("name", "owner", "encoding", "locale_provider", "collate", "ctype",
-                        "tablespace", "server_version"):
-                if not isinstance(database[key], str):
-                    raise BackupError("MANIFEST_INVALID", key)
-            for key in ("oid", "size_bytes", "server_version_num"):
-                if type(database[key]) is not int:
-                    raise BackupError("MANIFEST_INVALID", key)
+                _nonneg_int(dump[key], key)
+            files: tuple[dict[str, Any], ...] = ()
+            engine_version = None
+            if version == 1:
+                if dump["filename"] != DUMP_NAME or dump["format"] != "custom":
+                    raise BackupError("MANIFEST_INVALID", "덤프 형식")
+            else:
+                expected_path = {"custom": DUMP_NAME, "directory": DUMP_DIR_NAME}.get(
+                    dump["format"])
+                if expected_path is None or dump["path"] != expected_path:
+                    raise BackupError("MANIFEST_INVALID", "덤프 형식")
+                if not (isinstance(dump["compression"], str)
+                        and _COMPRESSION.match(dump["compression"])):
+                    raise BackupError("MANIFEST_INVALID", "compression")
+                if type(dump["jobs"]) is not int or not 1 <= dump["jobs"] <= _MAX_JOBS:
+                    raise BackupError("MANIFEST_INVALID", "jobs")
+                _nonneg_int(dump["file_count"], "file_count")
+                if type(dump["no_owner"]) is not bool:
+                    raise BackupError("MANIFEST_INVALID", "no_owner")
+                owners = dump["owners"]
+                if not isinstance(owners, list) or not all(isinstance(o, str) for o in owners):
+                    raise BackupError("MANIFEST_INVALID", "owners")
+                files = _check_files_v2(dump, data["files"])
+                engine_version = data.get("engine_version")
+                if engine_version is not None and not isinstance(engine_version, str):
+                    raise BackupError("MANIFEST_INVALID", "engine_version")
+            _check_database(database)
             datetime.strptime(data["created_at"], "%Y-%m-%dT%H:%M:%SZ")
             retention = data.get("retention", "default")
             if retention not in _RETENTION:
@@ -515,7 +733,8 @@ class Manifest:
                 backup_id=data["backup_id"], role=data["role"], created_at=data["created_at"],
                 duration_ms=int(data.get("duration_ms", 0)), database=dict(database),
                 source=dict(source), schema_revision=revision, dump=dict(dump),
-                retention=retention, labels=dict(labels),
+                retention=retention, labels=dict(labels), schema_version=version,
+                files=files, engine_version=engine_version,
             )
         except BackupError:
             raise
@@ -541,6 +760,36 @@ def _artifact_dir(root: Path, role: str, backup_id: str) -> Path:
     if not _BACKUP_ID.match(backup_id):
         raise BackupError("NAME_INVALID", "backup_id 형식이 올바르지 않습니다")
     return root / role / backup_id
+
+
+def dump_path(root: Path, manifest: Manifest) -> Path:
+    """manifest의 덤프 경로(v1 `db.dump`, v2 `db.dump` 또는 `db.dir`)."""
+    return _artifact_dir(root, manifest.role, manifest.backup_id) / manifest.dump_relpath
+
+
+def _walk_entries(artifact: Path) -> Iterator[tuple[str, Path, os.stat_result]]:
+    """artifact 디렉터리 항목을 symlink를 따라가지 않고 한 단계 하위까지 돈다(경로순)."""
+    for entry in sorted(artifact.iterdir(), key=lambda p: p.name.encode()):
+        st = entry.lstat()
+        yield entry.name, entry, st
+        if stat.S_ISDIR(st.st_mode):
+            for sub in sorted(entry.iterdir(), key=lambda p: p.name.encode()):
+                yield f"{entry.name}/{sub.name}", sub, sub.lstat()
+
+
+def artifact_files(artifact: Path) -> dict[str, Path]:
+    """artifact 안 일반 파일(상대 경로 → 경로). symlink·특수 파일·두 단계 이상 하위 디렉터리·
+    형식 밖 이름은 `CHECKSUM_MISMATCH`다(SHA256SUMS가 덮을 수 없는 배치)."""
+    files: dict[str, Path] = {}
+    for rel, path, st in _walk_entries(artifact):
+        if stat.S_ISDIR(st.st_mode) and "/" not in rel:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            raise BackupError("CHECKSUM_MISMATCH", f"{rel}: 일반 파일이 아닙니다")
+        if not _REL_PATH.match(rel):
+            raise BackupError("CHECKSUM_MISMATCH", f"{rel}: 이름 형식")
+        files[rel] = path
+    return files
 
 
 def _sha256_file(path: Path) -> str:
@@ -571,26 +820,33 @@ def check_trust(root: Path, role: str, backup_id: str, policy: TrustPolicy) -> l
     """신뢰 위반 사유 목록(비면 신뢰). 경로마다 lstat로 symlink를 막는다."""
     problems: list[str] = []
     artifact = _artifact_dir(root, role, backup_id)
-    paths = [root, root / role, artifact]
-    if artifact.is_dir() and not artifact.is_symlink():
-        paths += sorted(artifact.iterdir())
-    for path in paths:
+    entries: list[tuple[str, os.stat_result | None]] = []
+    for path in (root, root / role, artifact):
         try:
-            st = path.lstat()
+            entries.append((path.name, path.lstat()))
         except OSError:
-            problems.append(f"{path.name}: 없음")
+            entries.append((path.name, None))
+    if artifact.is_dir() and not artifact.is_symlink():
+        # v2 directory 덤프(`db.dir/…`)까지 본다. symlink 디렉터리는 따라가지 않는다.
+        try:
+            entries += [(rel, st) for rel, _, st in _walk_entries(artifact)]
+        except OSError:
+            problems.append(f"{artifact.name}: 읽을 수 없음")
+    for name, st in entries:
+        if st is None:
+            problems.append(f"{name}: 없음")
             continue
         if stat.S_ISLNK(st.st_mode):
-            problems.append(f"{path.name}: symlink")
+            problems.append(f"{name}: symlink")
             continue
         if st.st_uid not in policy.trusted_uids:
-            problems.append(f"{path.name}: 신뢰하지 않는 소유자")
+            problems.append(f"{name}: 신뢰하지 않는 소유자")
         if st.st_mode & stat.S_IWOTH:
-            problems.append(f"{path.name}: other 쓰기 권한")
+            problems.append(f"{name}: other 쓰기 권한")
         if st.st_mode & stat.S_IWGRP:
             directory = stat.S_ISDIR(st.st_mode)
             if not directory or policy.trusted_gid is None or st.st_gid != policy.trusted_gid:
-                problems.append(f"{path.name}: group 쓰기 권한")
+                problems.append(f"{name}: group 쓰기 권한")
     return problems
 
 
@@ -697,6 +953,9 @@ class BackupRecord:
             "source_instance": m.source.get("instance") if m else None,
             "retention": m.retention if m else None,
             "labels": m.labels if m else {},
+            "schema_version": m.schema_version if m else None,
+            "dump_format": m.dump_format if m else None,
+            "file_count": len(m.payload_files) if m else None,
         }
 
 
@@ -784,6 +1043,53 @@ def new_backup_id(now: datetime | None = None) -> str:
     return f"{stamp}-{secrets.token_hex(4)}"
 
 
+def _settle_dump(path: Path, modes: ArtifactModes) -> list[dict[str, Any]]:
+    """덤프 출력의 배치·권한을 고정하고 fsync한 뒤 파일 목록(경로·크기·sha256)을 돌려준다.
+
+    directory 덤프 안에는 일반 파일만 있어야 한다(pg_dump는 하위 디렉터리·symlink를 만들지
+    않는다). 권한은 `modes`로 맞춘다 — 실행 uid가 소유자가 아니면 `ARTIFACT_MODE`(어댑터의
+    `adopt_output`이 소유자를 넘겨야 한다).
+    """
+    base = path.parent
+    try:
+        st = path.lstat()
+        if stat.S_ISREG(st.st_mode):
+            members = [path]
+        elif stat.S_ISDIR(st.st_mode):
+            os.chmod(path, modes.dir_mode)
+            members = sorted(path.iterdir(), key=lambda p: p.name.encode())
+            for member in members:
+                if not stat.S_ISREG(member.lstat().st_mode):
+                    raise BackupError("DUMP_FAILED", f"{member.name}: 일반 파일이 아닙니다")
+        else:
+            raise BackupError("DUMP_FAILED", "덤프 출력이 일반 파일·디렉터리가 아닙니다")
+        files = []
+        for member in members:
+            os.chmod(member, modes.file_mode)
+            fd = os.open(member, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            rel = member.relative_to(base).as_posix()
+            if not _REL_PATH.match(rel):
+                raise BackupError("DUMP_FAILED", f"{member.name}: 이름 형식")
+            files.append({"path": rel, "size_bytes": member.stat().st_size,
+                          "sha256": _sha256_file(member)})
+        if stat.S_ISDIR(st.st_mode):
+            _fsync_dir(path)
+    except PermissionError as exc:
+        raise BackupError("ARTIFACT_MODE", "덤프 파일 권한을 맞추지 못했습니다") from exc
+    return files
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def create_backup(
     tools: PgTools,
     root: Path,
@@ -798,12 +1104,28 @@ def create_backup(
     compression: str = "zstd:3",
     maintenance_db: str = "postgres",
     modes: ArtifactModes = DEFAULT_MODES,
+    dump_format: Literal["directory", "custom"] = "directory",
+    jobs: int = 4,
+    manifest_version: Literal[1, 2] = 2,
 ) -> Manifest:
-    """DB 하나를 백업한다(설계 §4.3). 실패하면 `.partial`을 지우고 `BackupError`."""
+    """DB 하나를 백업한다(설계 §4.3). 실패하면 `.partial`을 지우고 `BackupError`.
+
+    기본은 manifest v2 + directory 형식(`pg_dump --jobs`)이다. `dump_format="custom"`은 한
+    파일 덤프(v2 manifest), `manifest_version=1`은 v1 엔진만 읽는 소비자가 남아 있는 동안 쓰는
+    호환 출력이다(custom 형식만, `jobs` 무시).
+    """
     _role(role)
     _ident(database, "DB")
     if retention not in _RETENTION or not _COMPRESSION.match(compression):
         raise BackupError("NAME_INVALID", "retention 또는 compression 값이 올바르지 않습니다")
+    if dump_format not in DUMP_FORMATS or manifest_version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise BackupError("FORMAT_UNSUPPORTED", "덤프 형식 또는 manifest 판이 올바르지 않습니다")
+    if manifest_version == 1 and dump_format != "custom":
+        raise BackupError("FORMAT_UNSUPPORTED", "manifest v1은 custom 형식만 담습니다")
+    if type(jobs) is not int or not 1 <= jobs <= _MAX_JOBS:
+        raise BackupError("NAME_INVALID", f"jobs는 1~{_MAX_JOBS}여야 합니다")
+    if dump_format == "custom":
+        jobs = 1  # custom 형식 pg_dump는 병렬이 없다
     _check_labels(dict(labels or {}))
     started = datetime.now(UTC)
     with role_lock(root, role, modes), _role_advisory(tools, role, maintenance_db):
@@ -821,19 +1143,32 @@ def create_backup(
             raise BackupError("INSUFFICIENT_SPACE", "백업 디렉터리 공간이 부족합니다")
         backup_id = new_backup_id()
         partial = root / role / f".{backup_id}.partial"
+        final = _artifact_dir(root, role, backup_id)
         _mkdir(partial, modes)
         try:
-            dump = partial / DUMP_NAME
+            rel = DUMP_DIR_NAME if dump_format == "directory" else DUMP_NAME
+            dump = partial / rel
+
+            def run_dump(level: str) -> None:
+                if dump_format == "directory":
+                    tools.dump_directory_to(database, dump, compression=level, jobs=jobs,
+                                            no_owner=no_owner)
+                else:
+                    tools.dump_to(database, dump, compression=level, no_owner=no_owner)
+
             used = compression
             try:
-                tools.dump_to(database, dump, compression=compression, no_owner=no_owner)
+                run_dump(compression)
             except BackupError as exc:
                 if not compression.startswith("zstd") or "zstd" not in exc.message.lower():
                     raise
-                dump.unlink(missing_ok=True)
+                _remove(dump)
                 used = "gzip:6"
-                tools.dump_to(database, dump, compression=used, no_owner=no_owner)
-            os.chmod(dump, modes.file_mode)
+                run_dump(used)
+            adopt = getattr(tools, "adopt_output", None)
+            if adopt is not None:
+                adopt(dump)
+            files = _settle_dump(dump, modes)
             after = read_database_info(tools, database, maintenance_db=maintenance_db)
             if after is None or (after.oid, after.system_identifier) != (
                 info.oid, info.system_identifier
@@ -842,6 +1177,18 @@ def create_backup(
             toc_sha, toc_entries, owners = toc_digest(tools.list_toc(dump))
             if toc_entries == 0:
                 raise BackupError("TOC_UNREADABLE", "TOC가 비었습니다")
+            dump_summary: dict[str, Any] = {
+                "format": dump_format, "compression": used,
+                "size_bytes": sum(f["size_bytes"] for f in files),
+                "sha256": content_digest(dump_format, files),
+                "toc_sha256": toc_sha, "toc_entries": toc_entries, "owners": owners,
+                "pg_dump_major": majors["pg_dump"],
+                "pg_restore_major": majors["pg_restore"], "no_owner": no_owner,
+            }
+            if manifest_version == 1:
+                dump_summary["filename"] = DUMP_NAME
+            else:
+                dump_summary.update(path=rel, jobs=jobs, file_count=len(files))
             manifest = Manifest(
                 backup_id=backup_id, role=role,
                 created_at=started.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -857,24 +1204,25 @@ def create_backup(
                 },
                 source={"instance": instance, "system_identifier": info.system_identifier},
                 schema_revision=schema_revision,
-                dump={
-                    "format": "custom", "compression": used, "filename": DUMP_NAME,
-                    "size_bytes": dump.stat().st_size, "sha256": _sha256_file(dump),
-                    "toc_sha256": toc_sha, "toc_entries": toc_entries, "owners": owners,
-                    "pg_dump_major": majors["pg_dump"],
-                    "pg_restore_major": majors["pg_restore"], "no_owner": no_owner,
-                },
+                dump=dump_summary,
                 retention=retention, labels=dict(labels or {}),
+                schema_version=manifest_version,
+                files=tuple(files) if manifest_version >= 2 else (),
+                engine_version=BACKUP_ENGINE_VERSION if manifest_version >= 2 else None,
             )
+            # 쓴 manifest를 읽기 쪽 검증으로 한 번 돌려 자기모순(크기 합·digest)을 막는다.
+            Manifest.from_json(json.loads(json.dumps(manifest.to_json())))
             body = json.dumps(manifest.to_json(), ensure_ascii=False, indent=2, sort_keys=True)
             _write_file(partial / MANIFEST_NAME, body.encode() + b"\n", modes.file_mode)
-            sums = "".join(
-                f"{_sha256_file(partial / name)}  {name}\n"
-                for name in sorted(p.name for p in partial.iterdir())
-            )
+            digests = {f["path"]: f["sha256"] for f in files}
+            digests[MANIFEST_NAME] = _sha256_file(partial / MANIFEST_NAME)
+            sums = "".join(f"{digests[name]}  {name}\n"
+                           for name in sorted(digests, key=lambda n: n.encode()))
             _write_file(partial / SUMS_NAME, sums.encode(), modes.file_mode)
             _fsync_dir(partial)
-            final = _artifact_dir(root, role, backup_id)
+            # 공개는 디렉터리 rename 한 번이다. 같은 이름이 이미 있으면(있을 수 없지만) 덮지 않는다.
+            if final.exists() or final.is_symlink():
+                raise BackupError("NAME_TAKEN", "같은 backup_id가 이미 있습니다")
             os.rename(partial, final)
             _fsync_dir(final.parent)
             return manifest
@@ -899,10 +1247,11 @@ class VerifyResult:
 
 
 def _read_sums(path: Path) -> dict[str, str]:
-    sums = {}
+    """`sha256sum` 형식(`<hex>  <상대 경로>`). v2는 `db.dir/…`처럼 한 단계 하위 경로가 있다."""
+    sums: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         digest, _, name = line.partition("  ")
-        if not _SHA.match(digest) or "/" in name or name in ("", ".", ".."):
+        if not _SHA.match(digest) or not _REL_PATH.match(name) or name in sums:
             raise BackupError("CHECKSUM_MISMATCH", "SHA256SUMS 형식")
         sums[name] = digest
     return sums
@@ -918,7 +1267,12 @@ def verify_backup(
     trust: TrustPolicy | None = None,
     block_untrusted: bool = False,
 ) -> VerifyResult:
-    """quick·toc 검증(설계 §4.4). 예외를 던지지 않는다. drill은 `db_restore_swap.drill_backup`."""
+    """quick·toc 검증(설계 §4.4). 예외를 던지지 않는다. drill은 `db_restore_swap.drill_backup`.
+
+    v1·v2 모두 같은 규칙이다: 디스크의 파일 집합 = SHA256SUMS 목록(자기 자신 제외), 각 sha256 일치,
+    manifest 파일 목록(v1은 `db.dump` 하나)이 SHA256SUMS·디스크 크기와 같고 덤프 경로 아래에 다른
+    파일이 없다. `toc`는 덤프(파일 또는 디렉터리)를 `pg_restore --list`로 다시 읽어 대조한다.
+    """
     findings: list[Finding] = []
     trusted: bool | None = None
     try:
@@ -931,16 +1285,24 @@ def verify_backup(
                                         redact("; ".join(problems))))
         manifest = load_manifest(root, role, backup_id)
         sums = _read_sums(artifact / SUMS_NAME)
-        present = {p.name for p in artifact.iterdir()} - {SUMS_NAME}
-        if set(sums) != present:
+        present = artifact_files(artifact)
+        present.pop(SUMS_NAME, None)
+        if set(sums) != set(present):
             findings.append(Finding("CHECKSUM_MISMATCH", True, "SHA256SUMS 파일 목록이 다릅니다"))
         for name, digest in sorted(sums.items()):
-            path = artifact / name
-            if path.is_symlink() or not path.is_file() or _sha256_file(path) != digest:
+            path = present.get(name)
+            if path is None or _sha256_file(path) != digest:
                 findings.append(Finding("CHECKSUM_MISMATCH", True, f"{name} sha256이 다릅니다"))
-        dump = artifact / DUMP_NAME
-        if (sums.get(DUMP_NAME) != manifest.dump["sha256"]
-                or not dump.is_file() or dump.stat().st_size != manifest.dump["size_bytes"]):
+        rel = manifest.dump_relpath
+        expected = {f["path"]: f for f in manifest.payload_files}
+        under_dump = {name for name in sums if name == rel or name.startswith(rel + "/")}
+        mismatch = under_dump != set(expected)
+        for name, entry in expected.items():
+            path = present.get(name)
+            if (sums.get(name) != entry["sha256"] or path is None
+                    or path.stat().st_size != entry["size_bytes"]):
+                mismatch = True
+        if mismatch:
             findings.append(Finding("CHECKSUM_MISMATCH", True, "manifest와 덤프가 다릅니다"))
         if level == "toc" and not any(f.blocking for f in findings):
             if tools is None:
@@ -949,7 +1311,7 @@ def verify_backup(
             if major != manifest.dump["pg_restore_major"]:
                 findings.append(Finding("TOC_TOOL_CHANGED", False,
                                         "pg_restore major가 달라 TOC를 비교하지 않았습니다"))
-            elif toc_digest(tools.list_toc(dump))[0] != manifest.dump["toc_sha256"]:
+            elif toc_digest(tools.list_toc(artifact / rel))[0] != manifest.dump["toc_sha256"]:
                 findings.append(Finding("TOC_MISMATCH", True, "TOC가 manifest와 다릅니다"))
     except BackupError as exc:
         findings.append(Finding(exc.code, True, exc.message))
@@ -993,7 +1355,12 @@ class GcResult:
 
 
 def _dir_bytes(path: Path) -> int:
-    return sum(p.stat().st_size for p in path.iterdir() if p.is_file() and not p.is_symlink())
+    """artifact 크기(v2 `db.dir/…` 포함). symlink는 따라가지도 세지도 않는다."""
+    total = 0
+    for _, _, st in _walk_entries(path):
+        if stat.S_ISREG(st.st_mode):
+            total += st.st_size
+    return total
 
 
 def gc_backups(
@@ -1007,7 +1374,14 @@ def gc_backups(
     now: datetime | None = None,
     modes: ArtifactModes = DEFAULT_MODES,
 ) -> GcResult:
-    """파일 artifact 보존 정리(설계 §6). DB(staging·이전 DB) 정리는 `db_restore_swap`."""
+    """파일 artifact 보존 정리(설계 §6). DB(staging·이전 DB) 정리는 `db_restore_swap`.
+
+    v1·v2(custom·directory) artifact를 한 묶음으로 센다(같은 역할·같은 instance). 읽지 못하는
+    artifact(모르는 manifest 판 포함)는 지우지 않는다. 지울 때는 먼저 `.<id>.deleting`으로
+    rename해 목록에서 한 번에 빼고 지운다 — 파일이 많은 directory 덤프를 지우다 멈춰도 반쯤 지운
+    artifact가 `unreadable`로 남아 영영 정리되지 않는 일이 없다. 남은 `.deleting`은 다음 정리가
+    지운다(역할 잠금 안에서만 생기므로 나이와 무관하다).
+    """
     current = now or datetime.now(UTC)
     with role_lock(root, role, modes):
         records = list_backups(root, role)
@@ -1034,17 +1408,24 @@ def gc_backups(
         delete = tuple(r.backup_id for r in mine if r.backup_id not in kept)
         if not kept:
             delete = ()
-        partials = tuple(
+        partials = tuple(sorted(
             p.name for p in (root / role).iterdir()
-            if p.name.startswith(".") and p.name.endswith(".partial") and p.is_dir()
-            and current.timestamp() - p.stat().st_mtime > policy.stale_partial_after.total_seconds()
-        )
+            if p.name.startswith(".") and p.is_dir() and not p.is_symlink() and (
+                p.name.endswith(".deleting") or (
+                    p.name.endswith(".partial")
+                    and current.timestamp() - p.stat().st_mtime
+                    > policy.stale_partial_after.total_seconds()))
+        ))
         freed = sum(_dir_bytes(root / role / b) for b in delete)
         if not dry_run:
             for backup_id in delete:
                 path = _artifact_dir(root, role, backup_id)
-                if not path.is_symlink():
-                    shutil.rmtree(path)
+                if path.is_symlink():
+                    continue
+                tomb = root / role / f".{backup_id}.deleting"
+                os.rename(path, tomb)
+                _fsync_dir(root / role)
+                shutil.rmtree(tomb)
             for name in partials:
                 shutil.rmtree(root / role / name, ignore_errors=True)
         return GcResult(delete, kept, unreadable, other, partials, freed, dry_run)

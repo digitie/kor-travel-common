@@ -43,7 +43,16 @@ export type BackupRecord = {
   source_instance: string | null;
   retention: "default" | "scheduled" | "pinned" | null;
   labels: Record<string, string>;
+  /** manifest 판(엔진 1.9 후보부터). 1은 옛 custom 한 파일 형식이다. 옛 엔진 JSON에는 없다. */
+  schema_version?: 1 | 2 | (number & {}) | null;
+  /** 덤프 형식(`directory`·`custom`). 옛 엔진 JSON에는 없다. */
+  dump_format?: BackupDumpFormat | null;
+  /** 덤프를 이루는 파일 수(custom은 1). 옛 엔진 JSON에는 없다. */
+  file_count?: number | null;
 };
+
+/** 덤프 형식. 엔진은 `directory`(manifest v2 기본)와 `custom`을 낸다. 모르는 값도 그대로 받는다. */
+export type BackupDumpFormat = "directory" | "custom" | (string & {});
 
 export type RestoreFinding = { code: string; blocking: boolean; message: string };
 
@@ -61,6 +70,11 @@ export type RestorePlan = {
   can_run: boolean;
   current_oid: number | null;
   dump_sha256: string | null;
+  /** 덤프 manifest 판·형식·파일 수·복원 병렬 수(엔진 1.9 후보부터, 옛 엔진 JSON에는 없다). */
+  manifest_version?: number | null;
+  dump_format?: BackupDumpFormat | null;
+  dump_file_count?: number | null;
+  restore_jobs?: number | null;
 };
 
 export type RestorePhase = {
@@ -153,7 +167,37 @@ export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id"> & {
   /** 보존 만료 시각(ISO 8601). 없으면 만료 없음. */
   expires_at?: string | null;
   inventory?: BackupInventorySummary | null;
-} & Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision">>;
+} & Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision"
+  | "schema_version" | "dump_format" | "file_count">>;
+
+function countLabel(value: number | null | undefined): string | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value.toLocaleString("en-US") : null;
+}
+
+/**
+ * 형식 열 표기: `directory · 파일 1,204개`, `custom`, 옛 manifest는 끝에 `· v1`. 형식을 모르면 `null`(빈 칸 표기).
+ */
+export function backupFormatLabel(row: Pick<BackupHistoryRow, "dump_format" | "file_count" | "schema_version">): string | null {
+  if (!row.dump_format) return null;
+  const parts: string[] = [String(row.dump_format)];
+  const files = countLabel(row.file_count);
+  if (row.dump_format === "directory" && files !== null) parts.push(`파일 ${files}개`);
+  if (row.schema_version === 1) parts.push("v1");
+  return parts.join(" · ");
+}
+
+/** 계획의 덤프 요약: `directory · 파일 12개 · 병렬 복원 4 · manifest v2`. 옛 엔진 계획(형식 없음)이면 `null`. */
+export function restorePlanDumpLabel(plan: Pick<RestorePlan, "dump_format" | "dump_file_count" | "restore_jobs" | "manifest_version">): string | null {
+  if (!plan.dump_format) return null;
+  const parts: string[] = [String(plan.dump_format)];
+  const files = countLabel(plan.dump_file_count);
+  if (plan.dump_format === "directory" && files !== null) parts.push(`파일 ${files}개`);
+  const jobs = countLabel(plan.restore_jobs);
+  if (jobs !== null && plan.restore_jobs! > 0) parts.push(`병렬 복원 ${jobs}`);
+  const version = countLabel(plan.manifest_version);
+  if (version !== null) parts.push(plan.manifest_version === 1 ? "manifest v1(이전 형식)" : `manifest v${version}`);
+  return parts.join(" · ");
+}
 
 /** 복원·신선도 판정에 쓸 수 없는 상태(엔진 `unreadable`과 앱 카탈로그의 진행·실패·삭제·만료). */
 export const BACKUP_UNUSABLE_STATES: ReadonlySet<string> = new Set(["unreadable", "creating", "failed", "deleted", "expired"]);

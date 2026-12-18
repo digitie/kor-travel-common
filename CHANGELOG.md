@@ -1,3 +1,31 @@
+## Unreleased — Python 1.9.0 · UI 1.7.0 후보(백업 엔진 v2)
+
+1.8.0·1.8.1에서 저장 형식과 복원 절차가 바뀐다는 이유로 보류한 백업 엔진 v2다. 새 백업은 manifest v2 + directory 형식이고, 이미 쌓인 v1 백업(custom 한 파일)은 그대로 읽고 검증·복원·보존 정리한다. [설계 §12](docs/architecture/backup-restore.md#12-manifest-v2와-directory-형식python-190-후보) · [채택](docs/architecture/consumers.md#15-백업-엔진-v2--manifest-v2directory-형식-채택python-190--ui-170-후보)
+
+### 백업 엔진(`kortravelcommon.db_backup`·`db_restore_swap`)
+
+- **manifest v2**: `schema_version: 2`와 작성 엔진 `engine_version`, 덤프 파일마다 경로·크기·sha256을 담은 `files[]`, `dump.path`·`dump.jobs`·`dump.file_count`. `dump.sha256`은 내용 digest(custom은 파일 sha256, directory는 `files`를 sha256sum 형식으로 이은 sha256)다. 읽을 때 `file_count`·크기 합·digest의 자기 일관성을 검사한다. 판 1·2만 읽고 그 밖은 `MANIFEST_UNSUPPORTED`(목록 `unreadable`, 보존 정리가 지우지 않음).
+- **directory 형식**: `create_backup` 기본이 `dump_format="directory"`, `jobs=4`(`pg_dump --format=directory --jobs N`)다. `dump_format="custom"`은 v2 manifest에 한 파일을 담고, `manifest_version=1`은 v1 엔진만 읽는 소비자가 남은 동안 쓰는 호환 출력이다(custom만). 새 `PgTools.dump_directory_to`(directory에만 필요), 선택 `adopt_output`(컨테이너 uid가 쓴 출력의 소유자 넘기기). `LocalPgTools.list_toc`는 디렉터리를 경로로 읽는다.
+- **원자적 쓰기**: 덤프 파일마다 fsync·디렉터리 fsync 뒤 rename 한 번으로 공개하고, 덤프 출력의 권한을 `ArtifactModes`로 맞춘다(소유자가 아니면 `ARTIFACT_MODE`). 공개 직전 같은 이름이 있으면 덮지 않는다.
+- **검증**: SHA256SUMS가 `db.dir/…` 상대 경로를 담는다(`sha256sum -c` 호환). 디스크 파일 집합·SHA256SUMS·manifest `files`를 서로 대조하고, 덤프 경로 아래 목록 밖 파일(SHA256SUMS에 함께 올린 것 포함)·두 단계 하위·symlink를 막는다. 신뢰 검사가 `db.dir` 안 파일까지 본다.
+- **복원 확인**: 교체 `validating`과 drill이 덤프 TOC의 테이블이 복원본에 모두 있는지 본다 — 빠지면 `RESTORE_INCOMPLETE`(blocking, 서비스 DB 그대로). 복원은 manifest의 덤프 경로를 쓰므로 v1 `db.dump`의 복원 절차는 바뀌지 않는다.
+- **보존 정리**: v1·v2를 한 묶음으로 세고, 크기는 `db.dir` 안까지 센다. 지울 artifact는 `.<id>.deleting`으로 rename한 뒤 지우고 남은 흔적은 다음 정리가 지운다.
+- 계획 JSON에 `manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, 이력 행에 `schema_version`·`dump_format`·`file_count`(선택 필드). `ENGINE_VERSION` 1→2 — 옛 엔진이 낸 `plan_digest`로는 실행하지 않는다(`PLAN_CHANGED`, 다시 계획).
+- 새 export: `SCHEMA_VERSION`(이제 2)·`SUPPORTED_SCHEMA_VERSIONS`·`BACKUP_ENGINE_VERSION`·`DUMP_NAME`·`DUMP_DIR_NAME`·`DUMP_FORMATS`·`artifact_files`·`content_digest`·`dump_path`·`toc_tables`·`missing_tables`. `Manifest`에 `schema_version`·`files`·`engine_version` 필드와 `dump_format`·`dump_relpath`·`payload_files` 속성.
+
+### UI(`@kor-travel/ui/backup-restore`·`backup-restore-model`)
+
+- `BackupHistoryTable` 표준 열 `format`(머리글 `형식`, `directory · 파일 N개`, 옛 판은 `· v1`, 모르면 빈 칸 표기). 기본 열에는 넣지 않는다.
+- `RestorePlanView`가 계획에 형식이 있으면 "덤프" 줄(`directory · 파일 12개 · 병렬 복원 4 · manifest v2`)을 보인다.
+- 새 export `backupFormatLabel`·`restorePlanDumpLabel`·`BackupDumpFormat`. `BackupRecord`·`RestorePlan`·`BackupHistoryRow`에 선택 필드.
+
+### Breaking
+
+- **저장 형식**: 기본 출력이 v2 directory다. 1.8.x 엔진 사본(Manager `services/_common/` 등)은 v2 artifact를 `unreadable`로 보인다(지우지는 않는다). 읽는 쪽을 먼저 올리거나, 쓰는 쪽이 `manifest_version=1, dump_format="custom"`으로 v1을 쓴다.
+- `SCHEMA_VERSION` 상수 값이 1에서 2가 됐다(읽기 판정은 `SUPPORTED_SCHEMA_VERSIONS`).
+- `PgTools`를 직접 구현한 어댑터는 directory 형식을 쓰려면 `dump_directory_to`를 더해야 한다(custom만 쓰면 필요 없음). `LocalPgTools` 하위 클래스는 그대로다.
+- `BACKUP_STANDARD_COLUMNS`에 `format`이 더해져 앱 `extraColumns`의 id `format`은 표준 열과 겹쳐 쓰이지 않는다.
+
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
 #256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.

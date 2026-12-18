@@ -9,6 +9,9 @@
 교체는 staging DB 복원 → DB 수준 속성 이월 → 검증 → 쓰기 정지·세션 종료 → **한 transaction 안의
 재이월 + 두 rename + 연결 허용** → 확인 → 실패 시 자동 되돌림이다. 어떤 경로로 끝나든 `<db>` 이름의
 DB는 연결을 받는 상태로 남긴다(불변식). 실행자는 superuser여야 한다.
+
+덤프는 manifest v1(custom 한 파일)과 v2(custom 또는 directory)를 모두 받는다. 복원 뒤에는
+덤프 TOC의 테이블이 모두 생겼는지 확인한다(`RESTORE_INCOMPLETE`, 설계 §5.3).
 """
 
 from __future__ import annotations
@@ -29,7 +32,6 @@ from typing import Any, Protocol
 from .db_backup import (
     ADVISORY_CLASS_INSTANCE,
     DEFAULT_MODES,
-    DUMP_NAME,
     ArtifactModes,
     BackupError,
     DatabaseInfo,
@@ -45,11 +47,14 @@ from .db_backup import (
     _mkdir,
     _role,
     check_trust,
+    dump_path,
     load_manifest,
+    missing_tables,
     read_database_info,
     redact,
     role_advisory_key,
     role_lock,
+    toc_tables,
     verify_backup,
 )
 
@@ -78,7 +83,8 @@ __all__ = [
     "run_restore_swap",
 ]
 
-ENGINE_VERSION = "1"
+#: 계획 token(`plan_digest`)에 들어가는 엔진 판. 판이 바뀌면 옛 엔진이 낸 계획으로 실행할 수 없다.
+ENGINE_VERSION = "2"
 PHASES = ("preflight", "restoring", "carrying", "validating", "draining", "switching",
           "verifying", "done")
 RUN_STATES = ("running", "done", "failed", "rolled_back", "failed_latched")
@@ -513,6 +519,10 @@ class RestorePlan:
     notes: tuple[str, ...] = ()
     current_oid: int | None = None
     dump_sha256: str | None = None
+    manifest_version: int | None = None
+    dump_format: str | None = None
+    dump_file_count: int | None = None
+    restore_jobs: int | None = None
 
     @property
     def can_run(self) -> bool:
@@ -526,6 +536,8 @@ class RestorePlan:
             "findings": [f.to_json() for f in self.findings], "steps": list(self.steps),
             "notes": list(self.notes), "can_run": self.can_run,
             "current_oid": self.current_oid, "dump_sha256": self.dump_sha256,
+            "manifest_version": self.manifest_version, "dump_format": self.dump_format,
+            "dump_file_count": self.dump_file_count, "restore_jobs": self.restore_jobs,
         }
 
 
@@ -569,6 +581,7 @@ def plan_restore_swap(
              "수동 되돌림은 교체 뒤 쓰기를 이전 DB 쪽에 두고 떠납니다."]
     current_oid: int | None = None
     sha: str | None = None
+    summary: dict[str, Any] = {}
     try:
         _artifact_dir(target.root, target.role, backup_id)
         for problem in check_trust(target.root, target.role, backup_id, target.trust):
@@ -577,6 +590,9 @@ def plan_restore_swap(
         findings += [f for f in verified.findings if f.code != "UNTRUSTED_ARTIFACT"]
         manifest = load_manifest(target.root, target.role, backup_id)
         sha = manifest.dump["sha256"]
+        summary = {"manifest_version": manifest.schema_version,
+                   "dump_format": manifest.dump_format,
+                   "dump_file_count": len(manifest.payload_files), "restore_jobs": target.jobs}
         db = manifest.database
         if manifest.dump.get("no_owner"):
             findings.append(Finding("NO_OWNER_DUMP", True,
@@ -644,8 +660,7 @@ def plan_restore_swap(
                     findings.append(Finding("NAME_TAKEN", True, name))
             findings += _space_findings(tools, target, int(db["size_bytes"]),
                                         tools.restore_copy_bytes(
-                                            _artifact_dir(target.root, target.role, backup_id)
-                                            / DUMP_NAME))
+                                            dump_path(target.root, manifest)))
             current_revision = hooks.schema_revision(target.database)
             if (current_revision is not None and manifest.schema_revision is not None
                     and current_revision != manifest.schema_revision):
@@ -664,7 +679,7 @@ def plan_restore_swap(
         run_id=run_id, backup_id=backup_id, database=target.database, staging=staging,
         previous=previous, confirm_phrase=f"RESTORE {target.database} FROM {backup_id}",
         plan_digest=digest, findings=tuple(findings), notes=tuple(notes),
-        current_oid=current_oid, dump_sha256=sha,
+        current_oid=current_oid, dump_sha256=sha, **summary,
     )
 
 
@@ -842,11 +857,21 @@ def run_restore_swap(
                              previous={"name": plan.previous, "oid": None})
         record["database"]["oid"] = plan.current_oid
         run = _Run(target, record, on_phase)
-        return _execute(tools, target, run, manifest.to_json(), hooks, app)
+        return _execute(tools, target, run, manifest.to_json(),
+                        dump_path(target.root, manifest), hooks, app)
+
+
+def _check_restored(tools: PgTools, database: str, dump: Path, app: str) -> None:
+    """복원 확인(설계 §5.3): 덤프 TOC의 테이블이 모두 생겼는지. 빠지면 `RESTORE_INCOMPLETE`."""
+    missing = missing_tables(tools, database, toc_tables(tools.list_toc(dump)),
+                             application_name=app)
+    if missing:
+        raise BackupError("RESTORE_INCOMPLETE",
+                          f"복원에서 빠진 테이블 {len(missing)}개: {', '.join(missing[:5])}")
 
 
 def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, Any],
-             hooks: RestoreHooks, app: str) -> dict[str, Any]:
+             dump: Path, hooks: RestoreHooks, app: str) -> dict[str, Any]:
     staging, previous = run.record["staging"]["name"], run.record["previous"]["name"]
     db = manifest["database"]
     drained = False
@@ -863,8 +888,7 @@ def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, 
                       variables=_create_vars(staging, db), application_name=app)
             run.record["staging"]["oid"] = _oid_of(tools, target, staging)
             run.set()
-            tools.restore_from(_artifact_dir(target.root, target.role, manifest["backup_id"])
-                               / DUMP_NAME, staging, jobs=target.jobs, application_name=app)
+            tools.restore_from(dump, staging, jobs=target.jobs, application_name=app)
             run.phase(phase, "done")
 
             phase = "carrying"
@@ -877,6 +901,7 @@ def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, 
             _assert_locked(session, target)
             run.phase(phase, "running")
             tools.sql(staging, "ANALYZE", application_name=app)
+            _check_restored(tools, staging, dump, app)
             size = int(_scalar(_q(tools, target,
                                   "SELECT pg_catalog.pg_database_size(:'n')", app, n=staging)))
             if size < int(db["size_bytes"]) * 0.5:
@@ -1230,12 +1255,13 @@ def drill_backup(tools: PgTools, target: SwapTarget, backup_id: str, *,
     app = _app(run_id)
     name = drill_name(target.database, run_id)
     oid: int | None = None
-    dump = _artifact_dir(target.root, target.role, backup_id) / DUMP_NAME
     run = _Run(target, _new_record("drill", run_id, target, executor="drill", requester=None,
                                    reason="drill", backup_id=backup_id,
                                    staging={"name": name, "oid": None}), None)
     try:
-        manifest = load_manifest(target.root, target.role, backup_id).to_json()
+        loaded = load_manifest(target.root, target.role, backup_id)
+        dump = dump_path(target.root, loaded)
+        manifest = loaded.to_json()
         db = manifest["database"]
         with role_lock(target.root, target.role, target.modes), \
                 _locks(tools, target, run, app) as session:
@@ -1253,6 +1279,10 @@ def drill_backup(tools: PgTools, target: SwapTarget, backup_id: str, *,
                 run.set()
                 tools.restore_from(dump, name, jobs=target.jobs, application_name=app)
                 tools.sql(name, "ANALYZE", application_name=app)
+                try:
+                    _check_restored(tools, name, dump, app)
+                except BackupError as exc:
+                    findings.append(Finding(exc.code, True, exc.message))
                 size = int(_scalar(_q(tools, target, "SELECT pg_catalog.pg_database_size(:'n')",
                                       app, n=name)))
                 if size < int(db["size_bytes"]) * 0.5:

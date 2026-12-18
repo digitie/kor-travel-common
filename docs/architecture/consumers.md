@@ -346,3 +346,17 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | Manager | 정지 임계 식을 `StallPolicy`·`ScheduledDataset.from_cron(gap="min")`으로 바꿀 수 있다(값 같음). tick 기반 판정 자체는 그대로다. |
 
 - 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 15. 백업 엔진 v2 — manifest v2·directory 형식 채택(Python 1.9.0 · UI 1.7.0 후보)
+
+새 백업은 manifest v2 + `pg_dump --format=directory --jobs N`이다([설계 §12](backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)). 엔진은 v1 artifact를 계속 읽고 복원한다. 옛 엔진 사본은 v2를 `unreadable`로 보이고 지우지 않는다.
+
+| 소비자 | 할 일 |
+|---|---|
+| Manager | `services/_common/`의 `db_backup.py`·`db_restore_swap.py` 사본을 1.9.0 커밋으로 올린다. 공용 instance 백업은 `docker exec` 어댑터라 directory 출력이 컨테이너 postgres uid 소유다 — `adopt_output`에서 소유자를 넘기거나(root로 도는 `ktdctl`) 당분간 `dump_format="custom"`(v2 manifest)으로 쓴다. 읽는 쪽(Map·PinVi 앱 화면)이 1.9.0이 되기 전에는 `manifest_version=1` 호환 출력도 고를 수 있다. `offbox_backup_sync`가 `db.dir/` 하위 디렉터리를 옮기는지 확인. 복원 UI는 `RestoreSwapDialog`·`RestorePlanView`(계획의 "덤프" 줄)와 이력 표 `format` 열 |
+| Map | 엔진 사본·패키지를 쓰지 않고 Manager가 백업한다. 앱 관리 화면이 엔진 JSON을 그대로 그리면 UI 1.7.0의 `format` 열을 `columns`에 넣을 수 있다(선택). 할 일 없음 |
+| PinVi | 스키마 교체는 그대로(비목표). manifest·검증을 채택할 때 v2 reader(1.9.0)부터 쓴다 — 1.8.x로 v1만 읽게 채택하면 Manager가 v2로 바꾸는 날 목록이 `unreadable`이 된다 |
+| Geo | 자체 directory 형식(tar.zst)·`ops.artifacts` 카탈로그는 그대로 둘 수 있다. standalone instance에서 `LocalPgTools`로 엔진을 쓰면 directory가 기본이므로 Geo `-j4` 경로를 엔진으로 옮길 수 있다(`jobs=4`). 카탈로그 대응표는 v2 `files`로 1:1 |
+| 모두 | `RestorePlan`·`BackupRecord` JSON에 선택 필드가 붙는다(`manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, `schema_version`·`dump_format`·`file_count`). 엄격한 응답 모델(모르는 키 거부)을 쓰는 앱 API는 필드를 더하거나 무시하도록 바꾼다. 새 blocking 코드 `RESTORE_INCOMPLETE`, 백업 실패 코드 `FORMAT_UNSUPPORTED`·`ARTIFACT_MODE` |
+
+- 검증 범위: common 단위 시험과 PostgreSQL 18 왕복 시험(directory·v2 custom·v1 호환 출력의 교체·drill·보존 정리). 소비자 채택은 각 PR에서 한다.
