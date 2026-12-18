@@ -21,7 +21,8 @@
     - `Bearer`·`KakaoAK` 바로 뒤 첫 토큰. RFC 6750대로 이름이 아니라 자격 증명으로 본다(`Bearer AbcDef: Unauthorized`).
     - 8자 이상 16진수(`Token deadbeefcafe`). `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`).
     - 산문 낱말 1~3개 뒤의 자격 증명 꼴 값(`token is not the abc123X`·`Bearer token is abc123`·`Basic auth: dXNl…`·`BasicAuth …`).
-    - 비밀 이름(`key`·`secret`·`token`·`pass`·`auth`·`cred`·`sig`·`session`·`cookie`·`bearer`·`jwt`·`otp`·`pin`·`code`·`hash`·`nonce`·`csrf`·`sid`·`access`·`refresh`·`api` 등) 쌍의 값(`token key=abc123`·`token otp=482913`·`token pin=4829`·`Token AccessKey: abc123`). 그 밖의 쌍은 강한 꼴 값만 가린다(`Token` 뒤: 16자 이상 + 숫자 또는 대소문자 섞임, 대소문자 섞임, 10자 이상 소문자 16진수 / `Basic` 뒤: 자격 증명 꼴) — `token pageSize=20`·`token requestId: req_123`·`basic metrics: count=1234567`은 남는다. `이름: 값`의 이름은 식별자 꼴(snake·전부 대문자·camel·Pascal·Header, 한글)일 때만 이름으로 본다 — `Token AbcDefGhIdXyz: Unauthorized`의 앞은 값이라 가린다.
+    - 비밀 이름 쌍의 값(`token key=abc123`·`token otp=482913`·`token pin: 4829`·`token auth_code=…`·`Token AccessKey: abc123`). 비밀 조각(`key`·`secret`·`token`·`pass`·`auth`·`cred`·`sig`·`session`·`cookie`·`bearer`·`jwt`·`otp`·`pin`·`nonce`·`csrf`·`access`·`refresh`·`value` 등)은 이름 처음·`_`·`-`·camel 경계에서만 보고(`monkey`·`barcode`는 아니다), `code`·`api`·`hash`는 복합어(`auth_code`·`api_key`)로만 본다. 명시적 할당 값도 상태 낱말(`valid`·`sent`·`HS256`)·수 꼴은 남긴다(`pin`·`otp` 이름은 수도 가린다). 그 밖의 쌍은 강한 꼴 값만 가린다(`Token` 뒤: 16자 이상 + 숫자 또는 대소문자 섞임, 대소문자 섞임, 10자 이상 소문자 16진수, 소문자가 있고 숫자와 섞인 8자 이상 영숫자 / `Basic` 뒤: 자격 증명 꼴) — `token pageSize=20`·`token requestId=req_123`·`token error_code: E401`·`token hash: sha256`·`basic metrics: count=1234567`은 남는다.
+    - 이름은 자격 증명 꼴이 아닌 식별자만이다. 해당하는 꼴: `_`·`-` 이름(`kma_v2`·`API_KEY`), 글자만의 낱말·camel·Pascal(`pageSize`·`AccessKey`), Header-Case(`X-Request-Id`), 4자 이하 이름, 한글 낱말. 값 자체가 이름으로 읽혀 새지 않는다(`Token yUfQ17We=1`·`token XekW9Lct: Unauthorized` 가림). 이 꼴이 아닌 낱말 뒤 `: `(`token APIKey: …`·`Token AbcDefGhIdXyz: Unauthorized`)는 낱말과 값을 함께 가린다.
     - 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`).
     - 단위 없는 5자리 이상 수. `token 482913`·`482913 번호` 같은 일회용 번호다.
     - 16자 이상 값(어미와 무관).
@@ -45,8 +46,8 @@
   - **알려진 한계(가리지 않음)**
     - 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값.
     - 4자리 이하 수(PIN), 비 ASCII 값, 줄바꿈 뒤 값, 키워드에 붙은 꼴(`token_abc123`).
-    - 괄호·backtick 안 숫자 없는 한 꼴 낱말(`Token [abcdef]`은 자리표시자로 본다), 비밀 아닌 이름 뒤에 `=`로 붙은 값(`Token abcdefghijkl=x1`).
-  - **알려진 오탐(가림)**: 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 바로 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말.
+    - 괄호·backtick 안 숫자 없는 한 꼴 낱말(`Token [abcdef]`은 자리표시자로 본다), 글자만으로 camel·Pascal 꼴이 된 자격 증명 바로 뒤 `=`·`: `(`Token grHkaRui=1` — 무작위 8자 기준 약 1%).
+  - **알려진 오탐(가림)**: 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 바로 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말, 식별자 꼴이 아닌 이름 뒤 `: `의 값(`token HTTP2: enabled`).
   - **시험**
     - 공용 벡터에 양성·음성 쌍을 더했다(한국어 포함).
     - Python·UI가 같은 seed·같은 xorshift32 생성기로 성질 시험을 돈다: 다시 가려도 같다, 생성한 자격 증명이 남지 않는다, 산문이 남는다. 64 KiB ReDoS 퍼즈와 고정 입력도 돈다.
