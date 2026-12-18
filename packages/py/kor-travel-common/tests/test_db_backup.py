@@ -211,7 +211,7 @@ def test_gc_keeps_other_instance_pinned_unreadable_and_newest_verified(tmp_path)
     assert result.stale_partials == (partial.name,)
     assert (root / "map_app" / ids[2]).exists()
     eng.gc_backups(root, "map_app", policy, system_identifier="1",
-                   verified=frozenset({ids[1]}), dry_run=False)
+                   verified=frozenset({ids[1]}), dry_run=False, tools=FakeTools())
     assert not (root / "map_app" / ids[2]).exists() and not partial.exists()
     adopted = eng.RetentionPolicy(keep_count=2, adopt_instances=frozenset({"other"}))
     again = eng.gc_backups(root, "map_app", adopted, system_identifier="1")
@@ -324,26 +324,40 @@ def test_toc_tables_skips_data_foreign_and_ambiguous_names():
 
 
 class FakeSession:
+    """advisory 잠금 세션. `lost`면 공개 직전 재확인이 잠금 없음을 본다."""
+
+    def __init__(self, lost=False, busy=False, log=None):
+        self.lost, self.busy, self.log = lost, busy, log if log is not None else []
+
     def query(self, script):
-        return [["t"]]
+        self.log.append(script)
+        if "pg_locks" in script:
+            return [["0" if self.lost else "1"]]
+        return [["f" if self.busy else "t"]]
 
     def close(self):
-        pass
+        self.log.append("close")
 
 
 class FakeTools:
     """PostgreSQL 없이 create_backup 흐름을 돈다. 덤프는 가짜 파일이다."""
 
-    def __init__(self, *, zstd=True, toc_fails=False, symlink=False):
+    def __init__(self, *, zstd=True, toc_fails=False, symlink=False, lost=False, busy=False,
+                 timeout=None):
         self.zstd, self.toc_fails, self.symlink = zstd, toc_fails, symlink
+        self.lost, self.busy = lost, busy
+        if timeout is not None:
+            self.timeout = timeout
         self.calls: list[tuple] = []
         self.adopted: list[Path] = []
+        self.prepared: list[Path] = []
+        self.session_log: list[str] = []
 
     def tool_majors(self):
         return {"pg_dump": 18, "pg_restore": 18, "psql": 18}
 
     def session(self, database, *, application_name):
-        return FakeSession()
+        return FakeSession(self.lost, self.busy, self.session_log)
 
     def sql(self, database, script, *, variables=None, single_transaction=False,
             application_name="ktdb"):
@@ -375,8 +389,14 @@ class FakeTools:
         host_path.write_bytes(b"custom-dump")
         self._zstd(compression)
 
+    def prepare_output(self, partial):
+        self.prepared.append(partial)
+
     def adopt_output(self, host_path):
         self.adopted.append(host_path)
+
+    def restore_copy_bytes(self, host_path):
+        return 0
 
     def list_toc(self, host_path):
         if self.toc_fails:
@@ -395,14 +415,21 @@ def test_create_backup_directory_v2(tmp_path):
     root = _root(tmp_path)
     tools = FakeTools()
     manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
-                                 jobs=3, labels={"profile": "daily"})
+                                 dump_format="directory", jobs=3, labels={"profile": "daily"})
     assert tools.calls == [("directory", "zstd:3", 3, False)]
     artifact = root / "map_app" / manifest.backup_id
-    assert tools.adopted == [root / "map_app" / f".{manifest.backup_id}.partial" / "db.dir"]
+    partial = root / "map_app" / f".{manifest.backup_id}.partial"
+    assert tools.prepared == [partial] and tools.adopted == [partial / "db.dir"]
+    # 감사용 digest: 디스크 파일 bytes의 sha256이다(manifest는 인증되지 않는다).
+    assert manifest.manifest_sha256 == _sha((artifact / "manifest.json").read_bytes())
+    assert manifest.sums_sha256 == _sha((artifact / "SHA256SUMS").read_bytes())
+    assert eng.load_manifest(root, "map_app", manifest.backup_id).manifest_sha256 == (
+        manifest.manifest_sha256)
     raw = json.loads((artifact / "manifest.json").read_text())
     assert raw["schema_version"] == 2 and raw["engine_version"] == eng.BACKUP_ENGINE_VERSION
     assert raw["dump"]["format"] == "directory" and raw["dump"]["path"] == "db.dir"
     assert raw["dump"]["jobs"] == 3 and raw["dump"]["file_count"] == 3
+    assert raw["requires"] == [] and raw["dump"]["table_count"] == 1
     assert [f["path"] for f in raw["files"]] == [
         "db.dir/3001.dat.zst", "db.dir/3002.dat.zst", "db.dir/toc.dat"]
     assert raw["dump"]["size_bytes"] == len(b"toc") + len(b"rows") + len(b"more rows")
@@ -418,6 +445,7 @@ def test_create_backup_directory_v2(tmp_path):
     record = eng.list_backups(root, "map_app")[0].to_json()
     assert (record["schema_version"], record["dump_format"], record["file_count"]) == (
         2, "directory", 3)
+    assert record["sha256_kind"] == "content_digest"
     trust = eng.TrustPolicy.current_user()
     result = eng.verify_backup(tools, root, "map_app", manifest.backup_id, level="toc",
                                trust=trust, block_untrusted=True)
@@ -429,34 +457,46 @@ def test_create_backup_directory_v2(tmp_path):
 def test_create_backup_zstd_fallback_and_cleanup(tmp_path):
     root = _root(tmp_path)
     tools = FakeTools(zstd=False)
-    manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                 dump_format="directory")
     assert [c[1] for c in tools.calls] == ["zstd:3", "gzip:6"]
+    assert len(tools.adopted) == 2  # 다시 쓰기 전 지우기 전에도 소유자를 돌려받는다
     assert manifest.dump["compression"] == "gzip:6"
     assert {f["path"] for f in manifest.files} == {
         "db.dir/toc.dat", "db.dir/3001.dat.gz", "db.dir/3002.dat.gz"}
     for bad_tools in (FakeTools(toc_fails=True), FakeTools(symlink=True)):
         with pytest.raises(eng.BackupError) as exc:
-            eng.create_backup(bad_tools, root, "map_app", "kor_travel_map", instance="i")
+            eng.create_backup(bad_tools, root, "map_app", "kor_travel_map", instance="i",
+                              dump_format="directory")
         assert exc.value.code in {"TOC_UNREADABLE", "DUMP_FAILED"}
+        assert bad_tools.adopted, "실패 경로에서도 partial을 지우기 전에 adopt_output을 부른다"
         assert not list((root / "map_app").glob(".*.partial"))
     assert [r.backup_id for r in eng.list_backups(root, "map_app")] == [manifest.backup_id]
 
 
 @posix
-def test_create_backup_custom_and_v1_compat(tmp_path):
+def test_writer_default_is_v1_custom_and_v2_is_opt_in(tmp_path):
+    """1.9.0은 읽기 우선: 기본 출력은 1.8.x와 같은 v1·custom 한 파일이다."""
     root = _root(tmp_path)
     tools = FakeTools()
-    v1 = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
-                           dump_format="custom", manifest_version=1, jobs=8)
-    raw = json.loads((root / "map_app" / v1.backup_id / "manifest.json").read_text())
+    default = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    raw = json.loads((root / "map_app" / default.backup_id / "manifest.json").read_text())
     assert raw["schema_version"] == 1 and raw["dump"]["filename"] == "db.dump"
-    assert "files" not in raw and "engine_version" not in raw and "path" not in raw["dump"]
-    assert raw["dump"]["sha256"] == _sha(b"custom-dump")
-    assert eng.verify_backup(tools, root, "map_app", v1.backup_id, level="toc").ok
+    assert "files" not in raw and "engine_version" not in raw and "requires" not in raw
+    assert "table_count" not in raw["dump"] and "path" not in raw["dump"]
+    assert tools.calls == [("custom", "zstd:3", False)]
+    assert tools.prepared == [] and tools.adopted == []  # custom은 출력 hook이 필요 없다
+    assert default.dump["sha256"] == _sha(b"custom-dump")
+    assert eng.verify_backup(tools, root, "map_app", default.backup_id, level="toc").ok
+    assert eng.list_backups(root, "map_app")[0].to_json()["sha256_kind"] == "file"
+    # directory를 켜면 v2 manifest가 자동으로 따라오고, 명시한 v2 custom도 쓸 수 있다.
+    opted = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                              dump_format="directory", manifest_version=None)
+    assert opted.schema_version == 2 and opted.dump_format == "directory"
     v2 = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
-                           dump_format="custom")
-    assert v2.schema_version == 2 and v2.dump["jobs"] == 1
-    assert v2.dump["sha256"] == v1.dump["sha256"] == v2.files[0]["sha256"]
+                           dump_format="custom", manifest_version=2, jobs=8)
+    assert v2.schema_version == 2 and v2.dump["jobs"] == 1 and v2.dump["table_count"] == 1
+    assert v2.dump["sha256"] == default.dump["sha256"] == v2.files[0]["sha256"]
     assert eng.verify_backup(tools, root, "map_app", v2.backup_id).ok
     for kwargs in ({"dump_format": "directory", "manifest_version": 1},
                    {"dump_format": "tar"}, {"manifest_version": 3}):
@@ -471,7 +511,8 @@ def test_create_backup_custom_and_v1_compat(tmp_path):
 def test_verify_v2_detects_layout_tampering(tmp_path):
     root = _root(tmp_path)
     tools = FakeTools()
-    manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                 dump_format="directory")
     artifact = root / "map_app" / manifest.backup_id
     sums_path = artifact / "SHA256SUMS"
     original = sums_path.read_text()
@@ -528,12 +569,13 @@ def test_gc_mixes_v1_v2_and_keeps_unknown_versions(tmp_path, monkeypatch):
     tools = FakeTools()
     ids = iter(f"2026120{d}T000000Z-0000000{d}" for d in range(1, 10))
     monkeypatch.setattr(eng, "new_backup_id", lambda now=None: next(ids))
-    v1 = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
-                           dump_format="custom", manifest_version=1)
+    v1 = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
     custom = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
-                               dump_format="custom")
-    old_dir = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
-    new_dir = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+                               manifest_version=2)
+    old_dir = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                dump_format="directory")
+    new_dir = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                dump_format="directory")
     # 앞으로 나올 v3 artifact는 읽지 못해도 지우지 않는다.
     future = root / "map_app" / "20261209T000000Z-000000ff"
     future.mkdir(mode=0o700)
@@ -559,7 +601,7 @@ def test_gc_mixes_v1_v2_and_keeps_unknown_versions(tmp_path, monkeypatch):
                              system_identifier="7412", verified=frozenset({v1.backup_id}))
     assert kept_v1.kept[v1.backup_id] == "newest_verified"
     eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=2),
-                   system_identifier="7412", dry_run=False)
+                   system_identifier="7412", dry_run=False, tools=tools)
     left = sorted(p.name for p in (root / "map_app").iterdir() if not p.name.startswith("."))
     assert left == sorted([old_dir.backup_id, new_dir.backup_id, future.name])
     assert not leftover.exists()
@@ -579,5 +621,699 @@ def test_check_restored_reports_missing_tables(tmp_path):
             return [["app", "things"]]
 
     with pytest.raises(eng.BackupError) as exc:
-        swap._check_restored(Tools(), "db", tmp_path, "ktdb")
+        swap._check_restored(Tools(), "db", tmp_path, "ktdb", 1)
     assert exc.value.code == "RESTORE_INCOMPLETE" and "app.things" in exc.value.message
+
+
+def test_check_restored_fails_closed_when_toc_parser_reads_less(tmp_path):
+    """TOC 파서가 테이블을 덜 읽으면 확인이 비어 통과하지 않는다(R1-7·R2-8)."""
+    class Tools:
+        def __init__(self, listing):
+            self.listing, self.queried = listing, 0
+
+        def list_toc(self, host_path):
+            return self.listing
+
+        def sql(self, database, script, *, variables=None, single_transaction=False,
+                application_name="ktdb"):
+            self.queried += 1
+            return []
+
+    # v2: manifest는 테이블 2개를 기록했는데 TOC에서 1개만 읽힌다 → 막는다.
+    with pytest.raises(eng.BackupError) as exc:
+        swap._check_restored(Tools(LISTING), "db", tmp_path, "ktdb", 2)
+    assert exc.value.code == "RESTORE_INCOMPLETE" and "manifest" in exc.value.message
+    # v2: 같으면 통과, 0개 기록·0개 파싱도 통과(검사할 테이블이 없다).
+    assert swap._check_restored(Tools(LISTING), "db", tmp_path, "ktdb", 1) == []
+    schema_only = "3; 2615 16390 SCHEMA - app app_owner\n"
+    assert swap._check_restored(Tools(schema_only), "db", tmp_path, "ktdb", 0) == []
+    # v1(table_count 없음): 항목은 있는데 테이블이 0개로 읽히면 경고를 남긴다(실패하지는 않는다).
+    spaced = "211; 1259 16392 TABLE app my table app_owner\n"
+    warned = swap._check_restored(Tools(spaced), "db", tmp_path, "ktdb", None)
+    assert [(f.code, f.blocking) for f in warned] == [("RESTORE_CHECK_SKIPPED", False)]
+    assert swap._check_restored(Tools(LISTING), "db", tmp_path, "ktdb", None) == []
+
+
+# --- 설계 리뷰 반영(§12.9): 입력 검증·hook 계약·잠금·gc 견고성·token --------------------------
+
+
+def test_regexes_reject_trailing_newline():
+    """`$`는 끝의 줄바꿈 하나를 받는다 — 모든 형식 검사는 `\\Z`다(R1-8)."""
+    for bad in ("map_app\n", "kor_travel_map\n"):
+        with pytest.raises(eng.BackupError):
+            eng._role(bad)
+    with pytest.raises(eng.BackupError):
+        eng._ident("db\n", "DB")
+    assert not eng._BACKUP_ID.match("20261217T030000Z-1a2b3c4d\n")
+    assert not eng._SHA.match("a" * 64 + "\n")
+    assert not eng._REL_PATH.match("db.dir/toc.dat\n")
+    assert not eng._DIR_MEMBER.match("db.dir/toc.dat\n")
+    assert not eng._COMPRESSION.match("zstd:3\n") and not eng._COMPRESSION.match("none\n")
+    assert not eng._LABEL_KEY.match("key\n")
+    assert not swap._RUN_ID.match("20261217T030000Z-1a2b3c4d\n")
+    for bad in (_manifest(backup_id="20261217T030000Z-1a2b3c4d\n"), _manifest(role="map_app\n")):
+        with pytest.raises(eng.BackupError):
+            eng.Manifest.from_json(bad)
+    sha_bad = _manifest()
+    sha_bad["dump"]["sha256"] = "a" * 64 + "\n"
+    with pytest.raises(eng.BackupError):
+        eng.Manifest.from_json(sha_bad)
+    with pytest.raises(eng.BackupError):
+        eng._artifact_dir(Path("/x"), "map_app", "20261217T030000Z-1a2b3c4d\n")
+    files = _files(("db.dir/toc.dat\n", b"toc"))
+    with pytest.raises(eng.BackupError):
+        eng.Manifest.from_json(_manifest_v2(files))
+
+
+def test_requires_unknown_feature_is_unsupported_and_never_deleted(tmp_path):
+    data = _manifest_v2()
+    assert eng.Manifest.from_json({**data, "requires": []}).requires == ()
+    assert eng.Manifest.from_json(data).requires == ()  # 없으면 []
+    with pytest.raises(eng.BackupError) as exc:
+        eng.Manifest.from_json({**data, "requires": ["encrypted_dump"]})
+    assert exc.value.code == "MANIFEST_UNSUPPORTED"
+    # 모르는 기능이 요구하는 다른 모양의 필드가 있어도 검증 전에 판정한다.
+    odd = {**data, "requires": ["sidecar"], "files": "new-shape", "dump": {"format": "x"}}
+    with pytest.raises(eng.BackupError) as exc:
+        eng.Manifest.from_json(odd)
+    assert exc.value.code == "MANIFEST_UNSUPPORTED"
+    for bad in ("sidecar", [1], ["Bad Name"], [None], {"a": 1}):
+        with pytest.raises(eng.BackupError) as exc:
+            eng.Manifest.from_json({**data, "requires": bad})
+        assert exc.value.code == "MANIFEST_INVALID"
+    # 목록은 unreadable, 보존 정리는 지우지 않는다.
+    root = _root(tmp_path)
+    folder = root / "map_app" / "20261217T030000Z-1a2b3c4d"
+    folder.mkdir(parents=True, mode=0o700)
+    (folder / "manifest.json").write_text(json.dumps({**data, "requires": ["sidecar"]}))
+    record, = eng.list_backups(root, "map_app")
+    assert (record.state, record.reason) == ("unreadable", "MANIFEST_UNSUPPORTED")
+    # v1에는 requires가 없다.
+    assert "requires" not in eng.Manifest.from_json(_manifest()).to_json()
+    assert eng.Manifest.from_json(data).to_json()["requires"] == []
+
+
+@posix
+def test_manifest_field_types_v1_and_source(tmp_path):
+    """잘못된 형의 값이 보존 정리·복원 계획에서 raw 예외를 내지 않는다(R1-9·R1-10)."""
+    def invalid(body):
+        with pytest.raises(eng.BackupError) as exc:
+            eng.Manifest.from_json(body)
+        assert exc.value.code == "MANIFEST_INVALID"
+
+    for source in ({"instance": "i", "system_identifier": ["x"]},
+                   {"instance": "i", "system_identifier": {"a": 1}},
+                   {"instance": 3, "system_identifier": "1"}, "source", None):
+        invalid(_manifest(source=source))
+        invalid(_manifest_v2(source=source))
+    eng.Manifest.from_json(_manifest(source={"instance": "i", "system_identifier": None}))
+    for bad in ("o", [1], [["x"]], {"a": 1}):  # v1에도 owners 형 검사
+        body = _manifest()
+        body["dump"]["owners"] = bad
+        invalid(body)
+    for bad in ("no", 0, None):
+        body = _manifest()
+        body["dump"]["no_owner"] = bad
+        invalid(body)
+    body = _manifest()
+    body["dump"]["filename"] = "../db.dump"
+    invalid(body)  # 1.8.1과 같다: v1 파일 이름은 db.dump뿐
+    body = _manifest_v2()
+    body["dump"]["table_count"] = -1
+    invalid(body)
+    body["dump"]["table_count"] = "3"
+    invalid(body)
+    # 목록·보존 정리는 그 artifact만 unreadable로 두고 계속한다.
+    root = _root(tmp_path)
+    _artifact(root, "20261217T030000Z-00000001", created="2026-12-17T03:00:00Z")
+    bad = root / "map_app" / "20261217T040000Z-00000002"
+    bad.mkdir(mode=0o700)
+    (bad / "manifest.json").write_text(json.dumps(
+        _manifest(backup_id=bad.name, source={"instance": "i", "system_identifier": ["x"]})))
+    records = {r.backup_id: r for r in eng.list_backups(root, "map_app")}
+    assert records[bad.name].state == "unreadable"
+    result = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                            system_identifier="1")
+    assert result.unreadable == (bad.name,) and result.delete == ()
+
+
+@posix
+def test_unreadable_artifacts_never_raise_raw_errors(tmp_path):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    good = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                             dump_format="directory")
+    artifact = root / "map_app" / good.backup_id
+    # UTF-8이 아닌 파일 이름: 정렬 키가 UnicodeEncodeError를 내지 않고 배치 위반이 된다.
+    weird = os.fsdecode(b"bad\xff.dat")
+    (artifact / "db.dir" / weird).write_bytes(b"x")
+    result = eng.verify_backup(tools, root, "map_app", good.backup_id, level="toc")
+    assert not result.ok and "CHECKSUM_MISMATCH" in {f.code for f in result.findings}
+    assert isinstance(eng.check_trust(root, "map_app", good.backup_id,
+                                      eng.TrustPolicy.current_user()), list)  # 예외 없이
+    assert eng.list_backups(root, "map_app")[0].state == "available"
+    assert eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                          system_identifier="7412").delete == ()
+    (artifact / "db.dir" / weird).unlink()
+    if os.geteuid() == 0:
+        pytest.skip("root는 권한 오류를 만들 수 없다")
+    # 권한 오류도 BackupError/finding이다.
+    (artifact / "manifest.json").chmod(0)
+    assert eng.list_backups(root, "map_app")[0].state == "unreadable"
+    blocked = eng.verify_backup(tools, root, "map_app", good.backup_id)
+    assert not blocked.ok
+    (artifact / "manifest.json").chmod(0o600)
+    (root / "map_app").chmod(0)
+    try:
+        with pytest.raises(eng.BackupError) as exc:
+            eng.list_backups(root, "map_app")
+        assert exc.value.code == "ARTIFACT_UNREADABLE"
+    finally:
+        (root / "map_app").chmod(0o700)
+
+
+@posix
+def test_directory_preflight_and_output_hooks(tmp_path):
+    root = _root(tmp_path)
+
+    class CustomOnly:
+        """dump_directory_to가 없는 어댑터."""
+
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(CustomOnly(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "FORMAT_UNSUPPORTED"
+
+    class NeedsHooks(FakeTools):
+        needs_output_hooks = True
+        prepare_output = None
+
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(NeedsHooks(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "OUTPUT_HOOK_MISSING" and "prepare_output" in exc.value.message
+
+    class Typo(FakeTools):
+        adopt_output = None
+
+        def adopt_outputs(self, host_path):
+            raise AssertionError("이름이 틀려 불리지 않는다")
+
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(Typo(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "OUTPUT_HOOK_MISSING" and "adopt_outputs" in exc.value.message
+
+    class NoHooks(FakeTools):
+        """hook도 선언도 없는 로컬 어댑터는 그대로 쓴다."""
+        prepare_output = None
+        adopt_output = None
+
+    manifest = eng.create_backup(NoHooks(), root, "map_app", "kor_travel_map", instance="i",
+                                 dump_format="directory")
+    assert manifest.dump_format == "directory"
+
+    class PrepareFails(FakeTools):
+        def prepare_output(self, partial):
+            raise RuntimeError("chown failed: secret path")
+
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(PrepareFails(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "OUTPUT_HOOK_FAILED" and "secret" not in str(exc.value)
+
+    class AdoptFails(FakeTools):
+        def adopt_output(self, host_path):
+            raise ValueError("bad")
+
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(AdoptFails(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "OUTPUT_HOOK_FAILED"
+    assert not list((root / "map_app").glob(".*.partial"))
+
+    class Recorder(FakeTools):
+        def adopt_output(self, host_path):
+            self.adopted.append(host_path.exists())
+
+    failing = Recorder(toc_fails=True)
+    with pytest.raises(eng.BackupError):
+        eng.create_backup(failing, root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    # 덤프 직후 한 번, 실패 경로의 partial 삭제 직전에 한 번 — 모두 출력이 있을 때 불린다.
+    assert failing.adopted == [True, True]
+    assert not list((root / "map_app").glob(".*.partial"))
+
+
+@posix
+def test_artifact_mode_error_cleans_partial(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    real_chmod = os.chmod
+
+    def chmod(path, mode, **kwargs):
+        if Path(path).name == "3001.dat.zst":
+            raise PermissionError("not the owner")
+        real_chmod(path, mode, **kwargs)
+
+    monkeypatch.setattr(eng.os, "chmod", chmod)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(FakeTools(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "ARTIFACT_MODE"
+    monkeypatch.undo()
+    assert not list((root / "map_app").glob(".*.partial"))
+    assert eng.list_backups(root, "map_app") == []
+
+
+@posix
+def test_create_backup_rechecks_advisory_lock_before_publish(tmp_path):
+    root = _root(tmp_path)
+    lost = FakeTools(lost=True)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(lost, root, "map_app", "kor_travel_map", instance="i")
+    assert exc.value.code == "LOCK_LOST"
+    assert eng.list_backups(root, "map_app") == []
+    assert not list((root / "map_app").glob(".*.partial"))
+    assert any("pg_locks" in q for q in lost.session_log)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(FakeTools(busy=True), root, "map_app", "kor_travel_map", instance="i")
+    assert exc.value.code == "ROLE_BUSY"
+    ok = FakeTools()
+    eng.create_backup(ok, root, "map_app", "kor_travel_map", instance="i")
+    assert ok.session_log[-1] == "close"
+
+
+@posix
+def test_too_many_files_cap(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    good = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                             dump_format="directory")
+    monkeypatch.setattr(eng, "MAX_DUMP_FILES", 2)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "TOO_MANY_FILES"
+    assert not list((root / "map_app").glob(".*.partial"))
+    record, = eng.list_backups(root, "map_app")
+    assert (record.state, record.reason) == ("unreadable", "TOO_MANY_FILES")
+    result = eng.verify_backup(tools, root, "map_app", good.backup_id)
+    assert not result.ok and "TOO_MANY_FILES" in {f.code for f in result.findings}
+    # 읽지 못하는 artifact는 지우지 않는다.
+    assert eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                          system_identifier="7412").unreadable == (good.backup_id,)
+
+
+def test_dump_bytes_counts_the_tree(tmp_path):
+    folder = tmp_path / "db.dir"
+    folder.mkdir()
+    (folder / "toc.dat").write_bytes(b"x" * 10)
+    (folder / "3001.dat.zst").write_bytes(b"y" * 32)
+    if os.name == "posix":
+        os.symlink(folder / "toc.dat", folder / "link")
+    assert eng.dump_bytes(folder) == 42
+    assert eng.dump_bytes(folder / "toc.dat") == 10
+
+
+def _three_ids(monkeypatch):
+    ids = iter(f"2026120{d}T000000Z-0000000{d}" for d in range(1, 10))
+    monkeypatch.setattr(eng, "new_backup_id", lambda now=None: next(ids))
+
+
+@posix
+def test_gc_isolates_failures_and_reports_them(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    _three_ids(monkeypatch)
+    made = [eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                              dump_format="directory") for _ in range(4)]
+    first, second, keep_a, keep_b = (m.backup_id for m in made)
+    second_bytes = eng._dir_bytes(root / "map_app" / second)
+    policy = eng.RetentionPolicy(keep_count=2)
+    real_rmtree = eng.shutil.rmtree
+
+    def rmtree(path, *args, **kwargs):
+        if Path(path).name == f".{first}.deleting":
+            raise PermissionError("busy")
+        real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(eng.shutil, "rmtree", rmtree)
+    result = eng.gc_backups(root, "map_app", policy, system_identifier="7412",
+                            dry_run=False, tools=tools)
+    # 한 artifact의 실패가 나머지를 막지 않고, 지우지 못한 것은 freed에 세지 않는다.
+    assert result.delete_failed == (first,)
+    assert not (root / "map_app" / second).exists()
+    assert (root / "map_app" / f".{first}.deleting").exists()
+    assert result.freed_bytes == second_bytes
+    assert result.to_json()["delete_failed"] == [first]
+    monkeypatch.undo()
+    # 남은 흔적은 다음 정리가 지운다.
+    again = eng.gc_backups(root, "map_app", policy, system_identifier="7412",
+                           dry_run=False, tools=tools)
+    assert again.delete_failed == () and not (root / "map_app" / f".{first}.deleting").exists()
+    assert (root / "map_app" / keep_a).exists() and (root / "map_app" / keep_b).exists()
+
+
+@posix
+def test_gc_does_not_count_silent_rmtree_failure_or_rename_failure(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    _three_ids(monkeypatch)
+    made = [eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+            for _ in range(4)]
+    a, b, c, d = (m.backup_id for m in made)
+    monkeypatch.setattr(eng.shutil, "rmtree", lambda path, *args, **kw: None)
+    real_rename = os.rename
+
+    def rename(src, dst):
+        if Path(src).name == b:
+            raise PermissionError("no")
+        real_rename(src, dst)
+
+    monkeypatch.setattr(eng.os, "rename", rename)
+    result = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=2),
+                            system_identifier="7412", dry_run=False, tools=tools)
+    # rmtree가 조용히 끝났지만 남았다(a), 이름 바꾸기 실패(b): 둘 다 지운 것으로 세지 않는다.
+    assert set(result.delete_failed) == {a, b} and result.freed_bytes == 0
+    assert (root / "map_app" / b).exists() and (root / "map_app" / f".{a}.deleting").exists()
+    assert {c, d} <= {r.backup_id for r in eng.list_backups(root, "map_app")}
+
+
+@posix
+def test_gc_takes_advisory_role_lock_and_requires_tools_to_delete(tmp_path):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    policy = eng.RetentionPolicy(keep_count=1)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.gc_backups(root, "map_app", policy, system_identifier="7412", dry_run=False)
+    assert exc.value.code == "TOOL_MISSING"
+    eng.gc_backups(root, "map_app", policy, system_identifier="7412")  # 점검만은 tools 없이
+    gc_tools = FakeTools()
+    eng.gc_backups(root, "map_app", policy, system_identifier="7412", tools=gc_tools)
+    assert any("pg_try_advisory_lock" in q for q in gc_tools.session_log)
+    with pytest.raises(eng.BackupError) as busy:
+        eng.gc_backups(root, "map_app", policy, system_identifier="7412",
+                       tools=FakeTools(busy=True))
+    assert busy.value.code == "ROLE_BUSY"
+
+
+@posix
+def test_gc_partial_uses_newest_mtime_in_tree_and_tool_timeout(tmp_path):
+    root = _root(tmp_path)
+    (root / "map_app").mkdir(mode=0o700)
+    now = datetime.fromtimestamp(2_000_000_000, UTC)
+    partial = root / "map_app" / ".20261201T000000Z-00000001.partial"
+    (partial / "db.dir").mkdir(parents=True)
+    chunk = partial / "db.dir" / "3001.dat.zst"
+    chunk.write_bytes(b"x")
+
+    def age(path, hours):
+        stamp = now.timestamp() - hours * 3600
+        os.utime(path, (stamp, stamp))
+
+    policy = eng.RetentionPolicy(keep_count=1)
+
+    def stale(tools=None):
+        return eng.gc_backups(root, "map_app", policy, system_identifier="1", now=now,
+                              tools=tools).stale_partials
+
+    for path in (chunk, partial / "db.dir", partial):
+        age(path, 10)
+    assert stale() == (partial.name,)
+    # 하위 파일을 방금 썼으면(디렉터리 mtime은 그대로) 아직 쓰는 중이다.
+    age(chunk, 1)
+    assert stale() == ()
+    # 6.5시간 전: 기본 기준(6시간)은 지우지만 도구 제한 시간(6시간)+1시간이면 둔다.
+    age(chunk, 6.5)
+    assert stale() == (partial.name,)
+    assert stale(FakeTools(timeout=6 * 3600)) == ()
+    age(chunk, 8)
+    assert stale(FakeTools(timeout=6 * 3600)) == (partial.name,)
+
+
+# --- LocalPgTools 하위 클래스: argv 접두사·container_path·directory 계약 --------------------
+
+
+class _ContainerTools(eng.LocalPgTools):
+    """Manager 배치: 호스트 경로를 컨테이너 경로로 바꾸고 복사 크기는 트리로 센다."""
+
+    def container_path(self, host_path):
+        return f"/backups/{host_path.name}"
+
+    def restore_copy_bytes(self, host_path):
+        assert host_path.is_dir(), "directory 덤프는 디렉터리를 받는다"
+        return eng.dump_bytes(host_path)
+
+
+def test_local_tools_directory_argv_prefix_and_container_path(tmp_path, monkeypatch):
+    calls: list[tuple[list[str], dict]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((list(argv), kwargs))
+        return eng.subprocess.CompletedProcess(argv, 0, stdout=b"210; 1259 1 TABLE a b o\n",
+                                               stderr=b"")
+
+    monkeypatch.setattr(eng.subprocess, "run", fake_run)
+    prefix = ("docker", "exec", "-i", "--user", "postgres", "pg")
+    tools = _ContainerTools(argv_prefix=prefix)
+    host = tmp_path / "db.dir"
+    tools.dump_directory_to("kor_travel_map", host, compression="zstd:3", jobs=3,
+                            no_owner=False)
+    argv = calls[-1][0]
+    assert tuple(argv[:6]) == prefix and argv[6] == "pg_dump"
+    assert "--format=directory" in argv and "--jobs=3" in argv
+    assert "--file=/backups/db.dir" in argv and "--no-sync" in argv
+    assert argv[argv.index("--dbname") + 1] == "dbname=kor_travel_map application_name=ktdb"
+    host.mkdir()
+    assert tools.list_toc(host).startswith("210")
+    argv, kwargs = calls[-1]
+    assert argv[-3:] == ["pg_restore", "--list", "/backups/db.dir"] and kwargs["stdin"] is None
+    single = tmp_path / "db.dump"
+    single.write_bytes(b"x")
+    tools.list_toc(single)
+    assert calls[-1][0][-2:] == ["pg_restore", "--list"] and calls[-1][1]["stdin"] is not None
+    app = "ktdb:20261217T030000Z-1a2b3c4d"
+    tools.restore_from(host, "stg", jobs=2, application_name=app)
+    argv = calls[-1][0]
+    assert "--jobs=2" in argv and argv[-1] == "/backups/db.dir"
+    assert argv[argv.index("--dbname") + 1].endswith(f"application_name={app}")
+    (host / "toc.dat").write_bytes(b"1234")
+    assert tools.restore_copy_bytes(host) == 4
+    for jobs in (0, 33, True):
+        with pytest.raises(eng.BackupError):
+            tools.dump_directory_to("kor_travel_map", host, compression="zstd:3", jobs=jobs,
+                                    no_owner=False)
+
+
+# --- 복원 계획 token --------------------------------------------------------------------------
+
+
+class PlanTools(FakeTools):
+    """PostgreSQL 없이 `plan_restore_swap`을 돌리는 도구. 디렉터리 계약을 강제한다."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.copy_args: list[Path] = []
+
+    def restore_copy_bytes(self, host_path):
+        self.copy_args.append(host_path)
+        if host_path.name == "db.dir":
+            assert host_path.is_dir()
+        return eng.dump_bytes(host_path)
+
+    def list_toc(self, host_path):
+        if host_path.name == "db.dir":
+            assert host_path.is_dir(), "directory 덤프는 디렉터리를 받는다"
+        return super().list_toc(host_path)
+
+    def sql(self, database, script, *, variables=None, single_transaction=False,
+            application_name="ktdb"):
+        if "rolsuper" in script:
+            return [["t"]]
+        if "SELECT rolname FROM pg_catalog.pg_roles" in script:
+            return [["app_owner"], ["postgres"]]
+        if "pg_replication_slots" in script and "pg_subscription" in script:
+            return [["0", "0", "0", "0"]]
+        if "pg_size_bytes" in script:
+            return [["1073741824", "0", "f", "0"]]
+        if "FROM pg_catalog.pg_database WHERE datname" in script or "pg_locks" in script:
+            return []
+        return super().sql(database, script, variables=variables,
+                           single_transaction=single_transaction,
+                           application_name=application_name)
+
+
+RUN = "20261218T000000Z-0a0b0c0d"
+
+
+def _rewrite_manifest(artifact: Path, mutate) -> None:
+    """manifest.json을 같은 뜻의 다른 bytes로 바꾸고 SHA256SUMS를 맞춘다(검증은 통과한다)."""
+    path = artifact / "manifest.json"
+    body = json.loads(path.read_text())
+    mutate(body)
+    path.write_text(json.dumps(body, indent=4, sort_keys=True) + "\n")
+    lines = (artifact / "SHA256SUMS").read_text().splitlines()
+    out = [f"{_sha(path.read_bytes())}  manifest.json" if line.endswith("  manifest.json")
+           else line for line in lines]
+    (artifact / "SHA256SUMS").write_text("\n".join(out) + "\n")
+
+
+def _target(root, jobs=4):
+    return swap.SwapTarget(root, "map_app", "kor_travel_map", eng.TrustPolicy.current_user(),
+                           jobs=jobs)
+
+
+@posix
+def test_plan_token_binds_manifest_warnings_and_jobs(tmp_path):
+    root = _root(tmp_path)
+    tools = PlanTools()
+    made = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                             dump_format="directory", jobs=2)
+    target = _target(root, 2)
+    plan = swap.plan_restore_swap(tools, target, made.backup_id, run_id=RUN)
+    assert plan.can_run, plan.findings
+    assert {f.code for f in plan.findings if not f.blocking} == set()
+    assert plan.to_json()["dump_format"] == "directory" and plan.dump_file_count == 3
+    assert tools.copy_args and all(p.name == "db.dir" for p in tools.copy_args)
+    assert swap.plan_restore_swap(tools, target, made.backup_id,
+                                  run_id=RUN).plan_digest == plan.plan_digest
+    # 복원 병렬 수가 다르면 token이 다르다.
+    assert swap.plan_restore_swap(tools, _target(root, 3), made.backup_id,
+                                  run_id=RUN).plan_digest != plan.plan_digest
+    # manifest.json bytes가 바뀌면(해석은 같아도) token이 다르다.
+    _rewrite_manifest(root / "map_app" / made.backup_id, lambda body: None)
+    changed = swap.plan_restore_swap(tools, target, made.backup_id, run_id=RUN)
+    assert changed.can_run and changed.plan_digest != plan.plan_digest
+    # 경고(non-blocking) 코드가 달라져도 token이 다르다: table_count를 뺀 manifest는
+    # RESTORE_CHECK_LIMITED 경고가 생긴다.
+    _rewrite_manifest(root / "map_app" / made.backup_id,
+                      lambda body: body["dump"].pop("table_count"))
+    limited = swap.plan_restore_swap(tools, target, made.backup_id, run_id=RUN)
+    assert "RESTORE_CHECK_LIMITED" in {f.code for f in limited.findings if not f.blocking}
+    assert limited.plan_digest not in {plan.plan_digest, changed.plan_digest}
+
+
+@posix
+def test_v1_plan_warns_that_restore_check_is_limited(tmp_path):
+    root = _root(tmp_path)
+    tools = PlanTools()
+    made = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    plan = swap.plan_restore_swap(tools, _target(root), made.backup_id, run_id=RUN)
+    assert plan.can_run, plan.findings
+    assert [(f.code, f.blocking) for f in plan.findings] == [("RESTORE_CHECK_LIMITED", False)]
+    assert (plan.manifest_version, plan.dump_format) == (1, "custom")
+
+
+@posix
+def test_run_uses_the_plans_manifest_and_rejects_changed_manifest(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    tools = PlanTools()
+    made = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                             dump_format="directory")
+    target = _target(root)
+    plan = swap.plan_restore_swap(tools, target, made.backup_id, run_id=RUN)
+    seen: list[dict] = []
+    loads: list[str] = []
+    real_load = swap.load_manifest
+
+    def load(root_, role, backup_id):
+        loads.append(backup_id)
+        return real_load(root_, role, backup_id)
+
+    def execute(tools_, target_, run, manifest, dump, hooks, app):
+        seen.append(manifest)
+        return {"state": "done", "dump": str(dump)}
+
+    monkeypatch.setattr(swap, "load_manifest", load)
+    monkeypatch.setattr(swap, "_execute", execute)
+    done = swap.run_restore_swap(tools, target, made.backup_id, run_id=RUN,
+                                 plan_digest=plan.plan_digest, confirm=plan.confirm_phrase,
+                                 executor="t", reason="token 시험")
+    assert done["state"] == "done"
+    assert loads == [made.backup_id]  # 계획의 manifest를 다시 읽지 않는다
+    assert seen[0]["backup_id"] == made.backup_id and seen[0]["dump"]["format"] == "directory"
+    assert done["dump"].endswith("db.dir")
+    # 계획 뒤 manifest가 바뀌면 PLAN_CHANGED다.
+    _rewrite_manifest(root / "map_app" / made.backup_id, lambda body: None)
+    for path in (root / "map_app" / ".runs").glob("*.json"):
+        path.unlink()
+    with pytest.raises(eng.BackupError) as exc:
+        swap.run_restore_swap(tools, target, made.backup_id, run_id=RUN,
+                              plan_digest=plan.plan_digest, confirm=plan.confirm_phrase,
+                              executor="t", reason="token 시험")
+    assert exc.value.code == "PLAN_CHANGED"
+
+
+# --- 옛 엔진(1.8.1)과의 호환: 골든 시험 ------------------------------------------------------
+
+
+@pytest.fixture
+def old_engine():
+    """저장소에 고정한 1.8.1(커밋 1614759) 엔진 원본. 표준 라이브러리만 쓴다."""
+    import types
+
+    source = (Path(__file__).parent / "fixtures" / "db_backup_1_8_1.py.txt").read_text(
+        encoding="utf-8")
+    module = types.ModuleType("old_db_backup_1_8_1")
+    sys.modules[module.__name__] = module
+    try:
+        exec(compile(source, "db_backup_1_8_1.py", "exec"), module.__dict__)  # noqa: S102
+        yield module
+    finally:
+        sys.modules.pop(module.__name__, None)
+
+
+@posix
+def test_new_engine_reads_artifact_written_by_real_1_8_1(tmp_path, old_engine):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    golden = old_engine.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    raw = json.loads((root / "map_app" / golden.backup_id / "manifest.json").read_text())
+    assert raw["schema_version"] == 1 and raw["dump"]["filename"] == "db.dump"
+    record, = eng.list_backups(root, "map_app")
+    assert record.state == "available" and record.manifest.schema_version == 1
+    assert record.to_json()["dump_format"] == "custom"
+    assert eng.verify_backup(tools, root, "map_app", golden.backup_id, level="toc",
+                             trust=eng.TrustPolicy.current_user()).ok
+    # 새 엔진이 같은 역할에 쓰는 기본 출력(v1·custom)을 옛 엔진도 읽고 검증한다.
+    new = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    old_view = {r.backup_id: r for r in old_engine.list_backups(root, "map_app")}
+    assert old_view[new.backup_id].state == "available"
+    assert old_engine.verify_backup(tools, root, "map_app", new.backup_id, level="toc").ok
+    new_raw = json.loads((root / "map_app" / new.backup_id / "manifest.json").read_text())
+    assert new_raw.keys() == raw.keys() and new_raw["dump"].keys() == raw["dump"].keys()
+    # 계획은 옛 artifact(v1)도 받는다.
+    plan = swap.plan_restore_swap(PlanTools(), _target(root), golden.backup_id, run_id=RUN)
+    assert plan.can_run and plan.manifest_version == 1
+
+
+@posix
+def test_old_engine_marks_v2_unreadable_and_its_gc_never_deletes_it(tmp_path, monkeypatch,
+                                                                  old_engine):
+    root = _root(tmp_path)
+    tools = FakeTools()
+    _three_ids(monkeypatch)
+    v2_dir = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                               dump_format="directory")
+    v2_custom = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                  manifest_version=2)
+    v1_a = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    v1_b = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i")
+    records = {r.backup_id: r for r in old_engine.list_backups(root, "map_app")}
+    for made in (v2_dir, v2_custom):
+        assert (records[made.backup_id].state, records[made.backup_id].reason) == (
+            "unreadable", "MANIFEST_UNSUPPORTED")
+    assert not old_engine.verify_backup(tools, root, "map_app", v2_dir.backup_id).ok
+    policy = old_engine.RetentionPolicy(keep_count=1)
+    result = old_engine.gc_backups(root, "map_app", policy, system_identifier="7412",
+                                   dry_run=False)
+    assert set(result.delete) == {v1_a.backup_id}
+    assert set(result.unreadable) == {v2_dir.backup_id, v2_custom.backup_id}
+    left = {p.name for p in (root / "map_app").iterdir() if not p.name.startswith(".")}
+    assert left == {v2_dir.backup_id, v2_custom.backup_id, v1_b.backup_id}
+    # 새 엔진은 같은 역할을 v1·v2 묶음으로 센다.
+    both = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=2),
+                          system_identifier="7412")
+    assert set(both.kept) == {v1_b.backup_id, v2_custom.backup_id}
+    assert set(both.delete) == {v2_dir.backup_id}
