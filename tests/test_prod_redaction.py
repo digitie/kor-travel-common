@@ -165,8 +165,10 @@ class ChangedOnlyWorkflowTests(RepositoryCase):
     """`changed-only: true`의 merge-base 비교 경로(정책 그대로면 `--base`, 바뀌면 전체)."""
 
     def run_step(self, base, scope="."):
-        os.symlink(ROOT, self.root / ".kor-travel-common")
-        self.addCleanup((self.root / ".kor-travel-common").unlink)
+        link = self.root / ".kor-travel-common"
+        if not link.is_symlink():
+            os.symlink(ROOT, link)
+            self.addCleanup(link.unlink)
         summary = self.root.parent / f"{self.root.name}-summary.md"
         self.addCleanup(lambda: summary.unlink(missing_ok=True))
         env = dict(os.environ, PATTERNS=".prod-redaction-patterns", SCOPE=scope,
