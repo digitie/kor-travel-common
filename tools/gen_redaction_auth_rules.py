@@ -249,7 +249,8 @@ ASSIGN_STOP = ("none|null|nil|empty|unset|absent|present|ok|true|false|undefined
                "required|missing|invalid|expired|enabled|disabled|on|off|yes|no|placeholder|example|"
                "sample|dummy|test|demo|is|are|not|the|a|an|sent|granted|denied|valid|verified|"
                "hs256|hs384|hs512|rs256|rs384|rs512|es256|es384|ps256|eddsa|sha1|sha256|sha512|md5|"
-               "plain|basic|bearer|cookie|header|query|body")
+               "plain|basic|bearer|cookie|header|query|body|done|success|succeeded|pending|running|"
+               "active|passed|free|paid")
 
 # 자격 증명 꼴: 16자 이상 / 숫자·`_~+/=` 포함 / 첫 글자 뒤 대문자와 소문자가 섞임 / 8자 이상
 # 16진수 / 8자 이상 소문자 낱말(Token만).
@@ -324,9 +325,11 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str], plain_pai
     # 공백 없는 `a:b` 덩어리를 가리는 조건. `Basic` 바로 뒤 덩어리는 평문 `user:password`라 시각·수 꼴이
     # 아니면 늘 가린다(`plain_pair`). `Token` 뒤는 이름이나 값이 자격 증명 꼴일 때만(값은 글자·숫자 섞인
     # 6자 이상 포함 — `db:pa55word`·`svc:Hunter22`, `localhost:12701`은 남는다).
-    run_plain = "" if plain_pair else "(?!" + plain_value() + ")"
+    # `Basic` 뒤 평문 `user:password`의 값은 짧은 소문자 낱말도 비밀일 수 있어 상태 낱말·어미 낱말·한글만 뺀다.
+    run_plain = ("(?!" + stop_any_case(ASSIGN_STOP)[3:-1] + "|(?=[a-z]{4,15}" + END + ")[a-z]{2,13}(?:"
+                 + SUFFIX + ")" + END + "|[" + HANGUL + "]{1,32}(?![^" + BS + "s,;]))") if plain_pair         else "(?!" + plain_value() + ")"
     if plain_pair:
-        run_guard = NUMERIC
+        run_guard = NUMERIC + "(?=" + LOOSE_NAME + COLON + run_plain + ")"
     else:
         run_guard = ("(?:(?=" + MIX + "|" + ALNUM + "|" + STRONG + ")|(?!" + DIGEST_NAME + COLON + ")(?="
                      + LOOSE_NAME + COLON + "(?![/" + BS + BS + "])(?:" + MIX + "|" + ALNUM + "|" + STRONG

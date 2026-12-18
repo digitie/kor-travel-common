@@ -1479,6 +1479,10 @@
     {
       "input": "Basic admin:hunter2, Basic user:pass, token db:pa55word, token svc:Hunter22, token localhost:12701",
       "expected": "Basic [REDACTED], Basic [REDACTED], token [REDACTED], token [REDACTED], token localhost:12701"
+    },
+    {
+      "input": "basic tier:free, Basic mode:on, basic check:passed, Basic 플랜:무료, Basic 12:30, token refresh: done",
+      "expected": "basic tier:free, Basic mode:on, basic check:passed, Basic 플랜:무료, Basic 12:30, token refresh: done"
     }
   ],
   "values": [
