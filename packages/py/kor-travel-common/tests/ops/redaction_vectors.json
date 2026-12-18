@@ -102,7 +102,7 @@
     },
     {
       "input": "PASSWORD = 'hunter2' Api-Key: q",
-      "expected": "PASSWORD = [REDACTED] Api-Key: [REDACTED]"
+      "expected": "PASSWORD = '[REDACTED]' Api-Key: [REDACTED]"
     },
     {
       "input": "https://u:p@h.test/x?Key=1#k=v",
@@ -126,11 +126,11 @@
     },
     {
       "input": "secret: \"two words\" next",
-      "expected": "secret: [REDACTED] next"
+      "expected": "secret: \"[REDACTED]\" next"
     },
     {
       "input": "{\"password\": \"hunter2\", 'api_key': 'abc123'}",
-      "expected": "{\"password\": [REDACTED], 'api_key': [REDACTED]}"
+      "expected": "{\"password\": \"[REDACTED]\", 'api_key': '[REDACTED]'}"
     },
     {
       "input": "SECRET_KEY=django-insecure-x aws_secret_access_key = wJalrXUtnFEMI",
@@ -238,7 +238,7 @@
     },
     {
       "input": "password=\"https://h.test/p\" next",
-      "expected": "password=[REDACTED] next"
+      "expected": "password=\"[REDACTED]\" next"
     },
     {
       "input": "see http://203.0.113.5. next",
@@ -699,6 +699,118 @@
     {
       "input": "line1\\n010-1234-5678 a\\t02-123-4567 tel%3A01012345678 010-1234-5678ext12",
       "expected": "line1\\n[REDACTED:pii] a\\t[REDACTED:pii] tel%3A01012345678 010-1234-5678ext12"
+    },
+    {
+      "input": "/x?key=AB\tQQQQtailvalue9&n=1",
+      "expected": "/x?key=[REDACTED]&n=1"
+    },
+    {
+      "input": "GET https://h.test/x?key=AB\tQQQQtailvalue9\tmore&n=1 ok",
+      "expected": "GET https://h.test/x?key=[REDACTED]&n=1 ok"
+    },
+    {
+      "input": "GET /x?key=abc\t200\t35ms",
+      "expected": "GET /x?key=[REDACTED]\t200\t35ms"
+    },
+    {
+      "input": "{\"msg\": \"call failed password=abc\\\" more\", \"x\": 1}",
+      "expected": "{\"msg\": \"call failed password=[REDACTED]\\\" more\", \"x\": 1}"
+    },
+    {
+      "input": "{\"msg\": \"password=abc\\\\\", \"x\": 1}",
+      "expected": "{\"msg\": \"password=[REDACTED]\", \"x\": 1}"
+    },
+    {
+      "input": "{\"password\": \"x\\\"y\", \"api_key\": \"k\", \"n\": 1}",
+      "expected": "{\"password\": \"[REDACTED]\", \"api_key\": \"[REDACTED]\", \"n\": 1}"
+    },
+    {
+      "input": "password=\"\" token=''",
+      "expected": "password=\"\" token=''"
+    },
+    {
+      "input": "key=abc123 fetched sig='ab cd' (key=\"q r\") [sig=s1, key: x]",
+      "expected": "key=abc123 fetched sig='[REDACTED]' (key=\"[REDACTED]\") [sig=s1, key: x]"
+    },
+    {
+      "input": "monkey=1 obj.key=2 Idempotency-Key=3 sortKey=4 a=1;key=nightly",
+      "expected": "monkey=1 obj.key=2 Idempotency-Key=3 sortKey=4 a=1;key=nightly"
+    },
+    {
+      "input": "key=https://x.test/y?q=1 done",
+      "expected": "key=https://x.test/y?q=1 done"
+    },
+    {
+      "input": "redirect=https%3A%2F%2Fy%2Fq%3Ftoken%3Dabc%26x%3D1&n=2",
+      "expected": "redirect=https%3A%2F%2Fy%2Fq%3Ftoken%3D[REDACTED]&n=2"
+    },
+    {
+      "input": "https://h.test/login?next=%2Fv1%3Fa%3D1%26KEY%3Dzz&n=2",
+      "expected": "https://h.test/login?next=%2Fv1%3Fa%3D1%26KEY%3D[REDACTED]&n=2"
+    },
+    {
+      "input": "u=https%253A%252F%252Fy%253Fapi_key%253Dzz&b=1 tok%3Fmy_access_token%3Dq",
+      "expected": "u=https%253A%252F%252Fy%253Fapi_key%253D[REDACTED]&b=1 tok%3Fmy_access_token%3D[REDACTED]"
+    },
+    {
+      "input": "q%3Fmonkey%3D1%26region%3Dseoul",
+      "expected": "q%3Fmonkey%3D1%26region%3Dseoul"
+    },
+    {
+      "input": "chat 1234567:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0 sent bot123456789012:abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected": "chat 1234567:[REDACTED] sent bot123456789012:[REDACTED]"
+    },
+    {
+      "input": "client 203.0.113.0 and 203.0.113.7 and 198.51.100.0/24",
+      "expected": "client [REDACTED:pii] and [REDACTED:pii] and 198.51.100.0/24"
+    },
+    {
+      "input": "GET\t/x?key=abc\t200\thttps://ref.test/#top",
+      "expected": "GET\t/x?key=[REDACTED]\t200\thttps://ref.test/#top"
+    },
+    {
+      "input": "GET /a?token=x\t200\t12ms\tref=/b?c=1&d=2",
+      "expected": "GET /a?token=[REDACTED]\t200\t12ms\tref=/b?c=1&d=2"
+    },
+    {
+      "input": "partition key=2026-12-01 S3 put key=backups/x.dump cache key=feature:123",
+      "expected": "partition key=2026-12-01 S3 put key=backups/x.dump cache key=feature:123"
+    },
+    {
+      "input": "asset key=AssetKey(['a']) done",
+      "expected": "asset key=AssetKey(['a']) done"
+    },
+    {
+      "input": "key=Ab3Ab3Ab3Ab3Ab3Ab3 sig=Ab3Ab3Ab3Ab3Ab3Ab3&x=1",
+      "expected": "key=[REDACTED] sig=[REDACTED]&x=1"
+    },
+    {
+      "input": "password=\\'abc\\' x secret='it\\'s-hunter2' y",
+      "expected": "password=\\'[REDACTED]\\' x secret='[REDACTED]' y"
+    },
+    {
+      "input": "password=\"\"realsecret next",
+      "expected": "password=[REDACTED] next"
+    },
+    {
+      "input": "\"{\\\"password\\\":\\\"ab\\\\\\\"cd\\\"}\"",
+      "expected": "\"{\\\"password\\\":\\\"[REDACTED]\\\"}\""
+    },
+    {
+      "input": "token = \"hunter2\" x",
+      "expected": "token = \"[REDACTED]\" x"
+    },
+    {
+      "input": "https://h.test/x?next=%2Fv%3FlicenseKey%3Dabc123",
+      "expected": "https://h.test/x?next=%2Fv%3FlicenseKey%3D[REDACTED]"
+    },
+    {
+      "input": "q=%3Fa%3D1%3Btoken%3DSECRETVAL",
+      "expected": "q=%3Fa%3D1%3Btoken%3D[REDACTED]"
+    },
+    {
+      "input": "client 211.234.10.0 connected",
+      "expected": "client [REDACTED:pii] connected"
     }
   ],
   "values": [

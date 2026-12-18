@@ -5,6 +5,7 @@
 # ruff: noqa: E501
 # Derived-From: kor-travel-transport@2a85eb67 backend/app/core/problems.py
 # Modified: 2026-12-17 — 두 앱의 분류를 합치고 읽기 경합 포함 여부를 호출자 선택으로 바꿨다.
+#           2026-12-18 — SQLSTATE 표를 kortravelcommon.pg_errors 정본에서 가져온다(값 그대로).
 """DB 예외의 일시 장애 분류. 메시지·SQL 원문으로 응답을 만들지 않는다.
 
 두 층으로 나눈다.
@@ -30,7 +31,14 @@ from __future__ import annotations
 from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from kortravelcommon.pg_errors import explicit_pg_chain
+from kortravelcommon.pg_errors import (
+    CONNECTION_LOSS_SQLSTATES,
+    NON_TRANSIENT_CONNECTION_SQLSTATES,
+    RETRYABLE_CONTENTION_SQLSTATES,
+    STATEMENT_TIMEOUT_SQLSTATE,
+    explicit_pg_chain,
+    is_connection_loss_sqlstate,
+)
 
 __all__ = [
     "CONNECTION_LOSS_SQLSTATES",
@@ -45,12 +53,10 @@ __all__ = [
     "transient_cause",
 ]
 
-#: 서버 종료·재시작·기동 중, 접속 수 초과. class 08은 접두어로 따로 본다.
-CONNECTION_LOSS_SQLSTATES = frozenset({"57P01", "57P02", "57P03", "53300"})
-#: class 08이지만 결정적인 문제(driver·서버 버전 불일치)라 다시 불러도 같다.
-NON_TRANSIENT_CONNECTION_SQLSTATES = frozenset({"08P01"})
-#: 읽기 경합. 권한(28)·디스크(53100)·I/O(58)·결함(42 등)은 일시 장애가 아니다.
-CONTENTION_SQLSTATES = frozenset({"57014", "55P03", "40P01", "40001"})
+# 연결 불가 표(CONNECTION_LOSS_SQLSTATES·NON_TRANSIENT_CONNECTION_SQLSTATES)는 pg_errors 정본이다.
+#: 읽기 경합(pg_errors 경합 표 + statement timeout). 권한(28)·디스크(53100)·I/O(58)·결함(42 등)은
+#: 일시 장애가 아니다.
+CONTENTION_SQLSTATES = RETRYABLE_CONTENTION_SQLSTATES | {STATEMENT_TIMEOUT_SQLSTATE}
 #: SQLSTATE 없는 접속 실패 중 기다려도 같은 설정 오류의 서버·libpq 원문 조각(소문자).
 #: psycopg 3은 접속 실패를 SQLSTATE 없이 올린다. 서버 ``lc_messages``가 영어가 아니면 맞지
 #: 않아 일시 장애로 남는다(보수적으로 재시도 쪽).
@@ -110,7 +116,7 @@ def is_connection_loss(exc: BaseException) -> bool:
     if isinstance(exc, DBAPIError) and exc.connection_invalidated:
         return True
     if state is not None:
-        return state.startswith("08") or state in CONNECTION_LOSS_SQLSTATES
+        return is_connection_loss_sqlstate(state)
     return isinstance(exc, OperationalError) and not is_permanent_connect_failure(exc)
 
 

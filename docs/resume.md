@@ -1,3 +1,7 @@
+## 2026-12-18 — 공용화 2차 후속 gap(Python·도구, #253)
+
+앱 2단계 이관에서 나온 Python·도구 gap(가림 보강, 공유 advisory lock, cursor 종류별 상한, SQLSTATE 표 단일화, 고아 run 단일 닫기, Telegram `api_base`·DB 없는 발송, `secret_scrub`, 도구 selftest·원장 템플릿)을 1.8.0에 넣는다. UI 몫은 별도 PR. 다음 한 작업은 두 PR 병합 뒤 1.8.0 발행과 소비자 재고정이다. [결정: 고아 run](architecture/dagster-orphan-runs.md) · [소비자 할 일](architecture/consumers.md#9-공용화-2차-후속-채택python-180-2026-12-18)
+
 ## 2026-12-18 — UI 1.5.0 · Python 1.7.0 제작본 고정
 
 #248(`ddee232`)의 [제작 기록](evidence/releases/ops-console-ui-1.5.0-catalog.md)과 카탈로그·Python 핀을 고정한다. 다음 한 작업은 이 PR 병합 뒤 네 태그와 Release 발행, 그다음 일곱 소비자 채택 PR이다.

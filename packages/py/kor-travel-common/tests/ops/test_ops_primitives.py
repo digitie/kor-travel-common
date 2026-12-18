@@ -177,6 +177,29 @@ def test_cursor_roundtrip_tamper_and_rotation() -> None:
         old.decode(cur.split(".")[0] + ".서명", kind="logs", fingerprint=fp)
 
 
+def test_cursor_per_kind_max_lengths() -> None:
+    fp = query_fingerprint(["at:desc"], {})
+    codec = CursorCodec({"k1": "a" * 32}, "k1", max_lengths={"app.dagster": 4096})
+    assert codec.max_length("app.dagster") == 4096
+    assert codec.max_length("ops.logs") == 5120  # 내장 상한은 그대로
+    assert codec.max_length("runs") == 2048
+    long_key = "x" * 2500
+    cur = codec.encode(kind="app.dagster", fingerprint=fp, key=long_key)
+    assert 2048 < len(cur) <= 4096
+    assert codec.decode(cur, kind="app.dagster", fingerprint=fp) == long_key
+    # 상한을 정하지 않은 코덱은 같은 cursor를 거절한다(예전 동작).
+    plain = CursorCodec({"k1": "a" * 32}, "k1")
+    with pytest.raises(CursorTampered):
+        plain.decode(cur, kind="app.dagster", fingerprint=fp)
+    # 상한을 정하지 않은 종류의 encode는 예전처럼 길이를 보지 않는다.
+    assert len(plain.encode(kind="runs", fingerprint=fp, key=long_key)) > 2048
+    with pytest.raises(ValueError, match="cursor 크기 초과"):
+        codec.encode(kind="app.dagster", fingerprint=fp, key="x" * 4000)
+    for bad in ({"": 100}, {"k": 10}, {"k": 10**6}, {"k": True}, {"k": 100.0}):
+        with pytest.raises(ValueError):
+            CursorCodec({"k1": "a" * 32}, "k1", max_lengths=bad)  # type: ignore[arg-type]
+
+
 # 실패 서명 ----------------------------------------------------------------------
 def test_signature_fixed_vectors() -> None:
     components = signature.failure_components(
@@ -427,3 +450,14 @@ def test_observation_id_checks_field_and_format_together() -> None:
         assert not is_observation_id("ref", ref + "x")
     assert not is_observation_id("message", rid)
     assert not is_observation_id("run_id", None)
+
+
+def test_encoded_query_names_cover_the_canonical_name_lists() -> None:
+    """`encoded_query_param` 이름 목록이 정본 이름 목록과 어긋나지 않는다."""
+    rules = load_rules()
+    names = (
+        set(rules["query_param_exact"]) | set(rules["key_exact"]) | set(rules["key_substrings"])
+    )
+    for name in sorted(names):
+        text = f"next=%2Fv%3F{name}%3Dzz9val"
+        assert redact_text(text) == f"next=%2Fv%3F{name}%3D[REDACTED]", name
