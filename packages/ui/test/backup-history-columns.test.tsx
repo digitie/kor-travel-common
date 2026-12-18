@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 백업 이력 표 표준 선택 열·extraColumns·행 선택·신선도 목록(앱 목록 대체, 1.8.1 후보).
+// 백업 이력 표 표준 선택 열·extraColumns·행 선택·신선도 목록(앱 목록 대체, UI 1.6.1 후보).
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackupHistoryTable, sortBackupRows, type BackupExtraColumn } from "../src/backup-restore";

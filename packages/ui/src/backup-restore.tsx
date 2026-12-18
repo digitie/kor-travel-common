@@ -307,7 +307,7 @@ function standardCell(id: BackupStandardColumnId, item: BackupHistoryRow, ctx: C
     case "created_at":
       return <TableCell key={id} data-column={id} className="whitespace-nowrap">{item.created_at ? ctx.formatTime(item.created_at) : empty}</TableCell>;
     case "role":
-      return <TableCell key={id} data-column={id}>{item.role}</TableCell>;
+      return <TableCell key={id} data-column={id}>{item.role || empty}</TableCell>;
     case "name":
       return <TableCell key={id} data-column={id} data-slot="backup-history-name" className="break-all select-text">{item.display_name || item.backup_id}</TableCell>;
     case "backup_id":
@@ -503,65 +503,108 @@ function sortKeyOf<T extends BackupHistoryRow>(column: ResolvedColumn<T>): strin
   return STANDARD_SORT_KEYS.has(column.id) ? column.id : null;
 }
 
-/** 백업 이력 표. 역할마다 최신 백업 신선도를 표 위에 알린다. */
-export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(props: BackupHistoryTableProps<T>) {
-  const { items, freshnessItems, expectedIntervalHours = {}, freshnessDisplay = "stale", columns: columnOrder,
-    extraColumns = EMPTY_EXTRAS, headerLabels, stateLabels, retentionLabels, profileLabels, inventoryLabels,
-    renderActions, onRowClick, isRowActive, getRowTestId, caption, formatTime = defaultTime, formatDate = defaultDate,
-    sizeBase = 1024, formatSize, placeholder = "—", showBackupId = false, revisionLabel, sortable = false,
-    defaultSort = DEFAULT_BACKUP_SORT, isLoading = false, error, emptyText = "백업이 없습니다.", now } = props;
-  const typedExtras = extraColumns as readonly BackupExtraColumn<T>[];
-  const columns = React.useMemo(() => resolveColumns(columnOrder, showBackupId, typedExtras), [columnOrder, showBackupId, typedExtras]);
-  const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort, typedExtras, stateLabels);
-  const freshnessSource = freshnessItems === undefined ? items : freshnessItems;
-  const freshness = !isLoading && !error && freshnessSource !== null ? roleFreshness(freshnessSource, expectedIntervalHours, now) : [];
-  const ctx: CellContext = {
-    formatTime, formatDate, placeholder, stateLabels, retentionLabels, profileLabels,
-    // 앱 `formatSize`는 예전처럼 값이 없어도 부른다. 기본 표기만 `placeholder`를 쓴다.
-    size: formatSize ?? ((bytes: number | null | undefined) => bytes == null ? placeholder : formatBytes(bytes, { base: sizeBase })),
-    inventoryLabels: { ...BACKUP_INVENTORY_LABELS, ...inventoryLabels },
-  };
+function BackupTableHead<T extends BackupHistoryRow>({ columns, sort, onSort, headerLabels, revisionLabel, hasActions }: {
+  columns: ResolvedColumn<T>[];
+  sort: BackupSort | null;
+  onSort: ((key: string) => void) | null;
+  headerLabels?: BackupHeaderLabels;
+  revisionLabel?: string;
+  hasActions: boolean;
+}) {
   const headerOf = (id: BackupStandardColumnId): string =>
     own(headerLabels, id) ?? (id === "revision" ? revisionLabel : undefined) ?? DEFAULT_HEADERS[id];
   const actionsLabel = own(headerLabels, "actions");
-  const columnCount = columns.length + Number(!!renderActions);
+  return (
+    <TableHeader>
+      <TableRow>
+        {columns.map((column) => column.kind === "standard" ? (
+          <SortHead key={column.id} label={headerOf(column.id)} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
+            className={column.id === "size" ? "text-right" : undefined} />
+        ) : (
+          <SortHead key={`x:${column.id}`} label={column.column.header} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
+            className={ALIGN_CLASS[column.column.align ?? "start"]}
+            style={column.column.width ? { width: column.column.width } : undefined} />
+        ))}
+        {hasActions && (
+          <TableHead className={actionsLabel ? "text-right" : undefined}>
+            {actionsLabel ?? <span className="sr-only">동작</span>}
+          </TableHead>
+        )}
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, ctx, error, isLoading, emptyText, renderActions, onRowClick,
+  isRowActive, getRowTestId }: {
+  rows: T[];
+  columns: ResolvedColumn<T>[];
+  ctx: CellContext;
+  error: React.ReactNode;
+  isLoading: boolean;
+  emptyText: string;
+  renderActions?: (item: T) => React.ReactNode;
+  onRowClick?: (item: T) => void;
+  isRowActive?: (item: T) => boolean;
+  getRowTestId?: (item: T) => string;
+}) {
+  const span = columns.length + Number(!!renderActions);
   let message: React.ReactNode = null;
-  if (error) message = <TableCell colSpan={columnCount}><span role="alert" className="text-destructive">{error}</span></TableCell>;
-  else if (isLoading) message = <TableCell colSpan={columnCount} className="text-muted-foreground">불러오는 중…</TableCell>;
-  else if (rows.length === 0) message = <TableCell colSpan={columnCount} className="text-muted-foreground">{emptyText}</TableCell>;
+  if (error) message = <TableCell colSpan={span}><span role="alert" className="text-destructive">{error}</span></TableCell>;
+  else if (isLoading) message = <TableCell colSpan={span} className="text-muted-foreground">불러오는 중…</TableCell>;
+  else if (rows.length === 0) message = <TableCell colSpan={span} className="text-muted-foreground">{emptyText}</TableCell>;
+  return (
+    <TableBody>
+      {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
+        <BackupRow key={key} item={item} columns={columns} ctx={ctx} renderActions={renderActions} onRowClick={onRowClick}
+          active={isRowActive?.(item) ?? false} testId={getRowTestId?.(item) ?? `backup-row-${item.backup_id}`} />
+      ))}
+    </TableBody>
+  );
+}
+
+function cellContext<T extends BackupHistoryRow>(props: BackupHistoryTableProps<T>): CellContext {
+  const placeholder = props.placeholder ?? "—";
+  const { formatSize, sizeBase = 1024 } = props;
+  return {
+    formatTime: props.formatTime ?? defaultTime,
+    formatDate: props.formatDate ?? defaultDate,
+    placeholder,
+    stateLabels: props.stateLabels,
+    retentionLabels: props.retentionLabels,
+    profileLabels: props.profileLabels,
+    // 앱 `formatSize`는 예전처럼 값이 없어도 부른다. 기본 표기만 `placeholder`를 쓴다.
+    size: formatSize ?? ((bytes: number | null | undefined) => bytes == null ? placeholder : formatBytes(bytes, { base: sizeBase })),
+    inventoryLabels: { ...BACKUP_INVENTORY_LABELS, ...props.inventoryLabels },
+  };
+}
+
+/** 백업 이력 표. 역할마다 최신 백업 신선도를 표 위에 알린다. */
+export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(props: BackupHistoryTableProps<T>) {
+  const { items, freshnessItems, expectedIntervalHours = EMPTY_INTERVALS, freshnessDisplay = "stale", columns: columnOrder,
+    extraColumns = EMPTY_EXTRAS, showBackupId = false, sortable = false, defaultSort = DEFAULT_BACKUP_SORT,
+    isLoading = false, error, emptyText = "백업이 없습니다.", now, caption } = props;
+  const typedExtras = extraColumns as readonly BackupExtraColumn<T>[];
+  const columns = React.useMemo(() => resolveColumns(columnOrder, showBackupId, typedExtras), [columnOrder, showBackupId, typedExtras]);
+  const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort, typedExtras, props.stateLabels);
+  const freshnessSource = freshnessItems === undefined ? items : freshnessItems;
+  const freshness = !isLoading && !error && freshnessSource !== null ? roleFreshness(freshnessSource, expectedIntervalHours, now) : [];
   return (
     <div data-slot="backup-history" className="grid gap-2">
       <FreshnessNotice entries={freshness} display={freshnessDisplay} now={now} />
       <Table aria-busy={isLoading || undefined} containerAriaLabel={caption ? `${caption} (가로 스크롤)` : undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
-        <TableHeader>
-          <TableRow>
-            {columns.map((column) => column.kind === "standard" ? (
-              <SortHead key={column.id} label={headerOf(column.id)} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
-                className={column.id === "size" ? "text-right" : undefined} />
-            ) : (
-              <SortHead key={`x:${column.id}`} label={column.column.header} sortKey={sortKeyOf(column)} sort={sort} onSort={onSort}
-                className={ALIGN_CLASS[column.column.align ?? "start"]}
-                style={column.column.width ? { width: column.column.width } : undefined} />
-            ))}
-            {renderActions && (
-              <TableHead className={actionsLabel ? "text-right" : undefined}>
-                {actionsLabel ?? <span className="sr-only">동작</span>}
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
-            <BackupRow key={key} item={item} columns={columns} ctx={ctx} renderActions={renderActions} onRowClick={onRowClick}
-              active={isRowActive?.(item) ?? false} testId={getRowTestId?.(item) ?? `backup-row-${item.backup_id}`} />
-          ))}
-        </TableBody>
+        <BackupTableHead columns={columns} sort={sort} onSort={onSort} headerLabels={props.headerLabels}
+          revisionLabel={props.revisionLabel} hasActions={!!props.renderActions} />
+        <BackupTableBody rows={rows} columns={columns} ctx={cellContext(props)} error={error} isLoading={isLoading}
+          emptyText={emptyText} renderActions={props.renderActions} onRowClick={props.onRowClick}
+          isRowActive={props.isRowActive} getRowTestId={props.getRowTestId} />
       </Table>
     </div>
   );
 }
 
+const EMPTY_INTERVALS: Record<string, number> = {};
 const EMPTY_EXTRAS: readonly BackupExtraColumn<never>[] = [];
 
 /** 같은 값이 겹쳐도 React key가 유일하도록 값과 출현 순번으로 key를 만든다. */
