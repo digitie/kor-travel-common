@@ -66,6 +66,17 @@ class GoodFixtureTest(unittest.TestCase):
         self.assertEqual(LINT.main(["--root", str(ws.dir), "--config", CONFIG]), 1)
 
 
+    def test_print_paths_feeds_the_workflow(self) -> None:
+        import contextlib
+        import io
+
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = LINT.main(["--root", str(GOOD), "--config", CONFIG, "--print-paths"])
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue().splitlines(), [f"rules={RULES}", f"tests={TESTS}"])
+
+
 class RuleDefectTest(unittest.TestCase):
     def test_prl001_structure(self) -> None:
         self.assertIn("PRL001", Workspace(self).edit(RULES, "groups:", "group:").codes())

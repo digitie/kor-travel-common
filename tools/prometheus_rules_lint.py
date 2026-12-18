@@ -801,6 +801,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Prometheus 경보 규칙 파일 검사(PA-n)")
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--config", help=f"저장소 상대 TOML(기본 {DEFAULT_CONFIG}, 필수)")
+    parser.add_argument("--print-paths", action="store_true",
+                        help="검사하지 않고 설정의 규칙·시험 파일 경로를 `rules=`·`tests=` 줄로 출력(workflow가 promtool에 쓴다)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -808,6 +810,10 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as error:
         print(f"입력 오류: {error}", file=sys.stderr)
         return 2
+    if args.print_paths:
+        print(f"rules={config.rules}")
+        print(f"tests={config.tests}")
+        return 0
     count, problems = lint(root, config)
     for problem in problems:
         print(problem.render(), file=sys.stderr)

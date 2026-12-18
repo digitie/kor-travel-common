@@ -132,6 +132,16 @@ jobs:
       config: tests/fixtures/alembic/alembic-lint.toml
       require-path-literals: true
 
+  # 통과 fixture: 검사기와 운영 이미지 promtool(check·test rules)이 모두 통과해야 한다. 결함별 실패는
+  # tests/test_prometheus_rules_lint.py가 검증한다.
+  prometheus-rules-fixture:
+    uses: ./.github/workflows/prometheus-rules-check.yml
+    with:
+      name: prometheus rules (fixture)
+      common-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      common-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      root: tests/fixtures/prometheus/good
+
   # ADR-019·T-024: 고정 ref 81810cc는 main과 Node/npm 축(24.22.3/11.20.0)·zustand 정본이 다른
   # 시험 전용 커밋이다(selftest/t024-guard-ref-fixture 브랜치, 삭제 금지). main 값이 무엇이든
   # fixture는 자기 ref의 값으로 통과해야 하고, guard 자신의 Node·npm도 그 ref에서 골라야 한다.
