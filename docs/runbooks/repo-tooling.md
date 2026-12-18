@@ -158,6 +158,8 @@ workflow는 매니페스트의 `common_commit`을 받고 `common-repository`의 
 
 갱신 절차: ① common에서 원본을 고쳐 머지한다 → ② 소비자에서 bash로 `git -C ../kor-travel-common cat-file blob <새 commit>:<source> > <path>`를 실행해 바이트 그대로 복사한다(PowerShell 리디렉션은 인코딩·줄끝을 바꾼다) → ③ 매니페스트의 `common_commit`·`sha256`과 `referenced_by` 파일의 상수를 함께 바꾼다 → ④ 로컬에서 `python ../kor-travel-common/tools/check_vendored_copies.py --root . --common-root ../kor-travel-common --common-branch origin/main`.
 
+백업 엔진 `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있어 **한 쌍**이다. 매니페스트에 둘 다 있어야 하고(같은 `common_commit`) 사본은 한 디렉터리에 둔다. 한쪽만 있거나 디렉터리가 다르면 검사기가 실패한다.
+
 템플릿은 [templates/vendored](../../templates/vendored)에 있다(2026-12-17 common `51a7a81`과 세 저장소 origin/main의 사본이 모두 일치함을 확인). Manager는 backend가 common에 의존할 수 없으므로(`test_application_stack_install.py`) 이 방식이 유일한 공용화 경로다.
 
 ## 5. task 원장 — `tools/task_ledger.py`

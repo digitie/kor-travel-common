@@ -17,8 +17,8 @@ import { Textarea } from "./textarea.js";
 import { pyStrip } from "./ops-redaction.js";
 import { cn } from "./utils.js";
 import {
-  RESTORE_PHASE_LABELS, RESTORE_POLL_MS, RESTORE_REASON_MAX, RESTORE_REASON_MIN, RestoreRejectedError,
-  formatBytes, isBackupStale, isRestoreReasonValid, latestCreatedAt, phaseStatuses,
+  RESTORE_PHASE_LABELS, RESTORE_POLL_MS, RESTORE_REASON_MAX, RESTORE_REASON_MIN, RestoreRejectedError, backupFormatLabel,
+  formatBytes, isBackupStale, isRestoreReasonValid, latestCreatedAt, phaseStatuses, restorePlanDumpLabel,
   type BackupHistoryRow, type BackupRecord, type RestoreExecuteRequest, type RestorePhaseStatus, type RestorePlan,
   type RestoreRun,
 } from "./backup-restore-model.js";
@@ -59,10 +59,11 @@ export const RESTORE_POLL_FAILURE_UNLOCK = 5;
  * `backup_id`·`size`·`revision`·`sha256`·`state`)만 보인다.
  * - `name`: `display_name`, 없으면 `backup_id`(파일 이름형 목록 — PinVi·Manager·Geo).
  * - `profile`·`retention`·`expires_at`·`inventory`: 앱 공급 값(`BackupHistoryRow` 선택 필드).
+ * - `dump_format`: 엔진 `dump_format`·`file_count`·`schema_version`(`backupFormatLabel`). 옛 엔진 행은 빈 칸.
  */
 export const BACKUP_STANDARD_COLUMNS = [
   "created_at", "role", "name", "backup_id", "size", "revision", "sha256", "state",
-  "profile", "retention", "expires_at", "inventory",
+  "profile", "retention", "expires_at", "inventory", "dump_format",
 ] as const;
 export type BackupStandardColumnId = (typeof BACKUP_STANDARD_COLUMNS)[number];
 
@@ -368,6 +369,8 @@ function standardCell(id: BackupStandardColumnId, item: BackupHistoryRow, ctx: C
       return <TableCell key={id} data-column={id} className="whitespace-nowrap">{item.expires_at ? ctx.formatDate(item.expires_at) : empty}</TableCell>;
     case "inventory":
       return <TableCell key={id} data-column={id}><InventoryCell inventory={item.inventory} ctx={ctx} /></TableCell>;
+    case "dump_format":
+      return <TableCell key={id} data-column={id} data-slot="backup-history-format" className="whitespace-nowrap text-xs">{backupFormatLabel(item) ?? empty}</TableCell>;
   }
 }
 
@@ -379,6 +382,7 @@ type ResolvedColumn<T extends BackupHistoryRow> =
 const DEFAULT_HEADERS: Record<BackupStandardColumnId, string> = {
   created_at: "생성 시각", role: "역할", name: "파일", backup_id: "백업 ID", size: "크기", revision: "schema revision",
   sha256: "SHA-256", state: "상태", profile: "profile", retention: "보존", expires_at: "만료", inventory: "인벤토리",
+  dump_format: "형식",
 };
 
 declare const process: { env: { NODE_ENV?: string } } | undefined;
@@ -677,12 +681,16 @@ function FindingList({ findings, ...props }: { findings: RestorePlan["findings"]
 export function RestorePlanView({ plan }: { plan: RestorePlan }) {
   const blocking = plan.findings.filter((finding) => finding.blocking);
   const warnings = plan.findings.filter((finding) => !finding.blocking);
+  const dumpLabel = restorePlanDumpLabel(plan);
   return (
     <div data-slot="restore-plan" data-can-run={plan.can_run} className="grid gap-3 text-sm">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">대상 DB</dt><dd className="font-mono break-all">{plan.database}</dd>
         <dt className="text-muted-foreground">백업</dt><dd className="font-mono break-all">{plan.backup_id}</dd>
         <dt className="text-muted-foreground">이전 DB 보존 이름</dt><dd className="font-mono break-all">{plan.previous}</dd>
+        {dumpLabel !== null && (
+          <><dt className="text-muted-foreground">덤프</dt><dd data-slot="restore-plan-dump">{dumpLabel}</dd></>
+        )}
       </dl>
       {blocking.length > 0 && (
         <div role="alert" data-slot="restore-plan-blocking" className="grid gap-1 rounded-md border border-destructive/40 p-2">

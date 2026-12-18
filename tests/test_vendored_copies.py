@@ -132,6 +132,45 @@ class VendoredCase(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("CRLF", result.stderr)
 
+    def test_backup_engine_files_are_one_group(self):
+        """db_backup.py와 db_restore_swap.py는 한 커밋·한 디렉터리의 묶음이다(상대 import)."""
+        core = "packages/py/kor-travel-common/src/kortravelcommon/"
+        for name in ("db_backup.py", "db_restore_swap.py"):
+            (self.common / core).mkdir(parents=True, exist_ok=True)
+            (self.common / core / name).write_bytes(f"# {name}\n".encode())
+        git(self.common, "add", "-A")
+        git(self.common, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "e")
+        self.manifest["common_commit"] = git(self.common, "rev-parse", "HEAD")
+
+        def entry(name, folder):
+            body = f"# {name}\n".encode()
+            target = self.consumer / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+            return {"path": f"{folder}/{name}", "source": core + name,
+                    "sha256": hashlib.sha256(body).hexdigest()}
+
+        base = self.manifest["copies"][:1]
+        # 한쪽만 있으면 거절한다.
+        self.manifest["copies"] = base + [entry("db_backup.py", "svc/_common")]
+        self.save()
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("db_restore_swap.py", result.stderr)
+        self.assertIn("한 묶음", result.stderr)
+        # 서로 다른 디렉터리면 거절한다.
+        self.manifest["copies"] = base + [entry("db_backup.py", "svc/_common"),
+                                          entry("db_restore_swap.py", "svc/other")]
+        self.save()
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("한 디렉터리", result.stderr)
+        # 둘 다 같은 디렉터리·같은 커밋이면 통과한다.
+        self.manifest["copies"] = base + [entry("db_backup.py", "svc/_common"),
+                                          entry("db_restore_swap.py", "svc/_common")]
+        self.save()
+        self.assertEqual(self.run_tool().returncode, 0, self.run_tool().stderr)
+
     def test_print_commit(self):
         result = self.run_tool("--print-commit", common=False)
         self.assertEqual(result.stdout.strip(), self.commit)

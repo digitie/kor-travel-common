@@ -6,6 +6,10 @@
 - promtool 이미지는 운영 Manager `v2.53.1`로 고정했다(weather CI는 `v3.5.0`).
 - 보류: 표준 규칙 생성기(F) — 소유자가 코드 생성을 원하는지 먼저 정한다.
 
+## 2026-12-18 — [향후] 백업 엔진 v2: manifest v2·directory 형식(Python 1.9.0 · UI 1.7.0 후보, draft)
+
+1.8.0·1.8.1에서 저장 형식·복원 절차 변경이라 보류한 엔진 v2를 draft PR [#266](https://github.com/digitie/kor-travel-common/pull/266)로 냈다(머지하지 않는다). manifest v2(`schema_version` 2·`engine_version`·`requires`·파일별 checksum `files[]`·내용 digest·자기 일관성 검사), v1 artifact 읽기·복원 유지, 원자적 쓰기(파일·디렉터리 fsync 뒤 rename), 두 형식 보존 정리(`.deleting` rename 뒤 삭제), 복원 확인 `RESTORE_INCOMPLETE`. 독립 설계 리뷰 두 라운드 뒤 소유자가 **읽기 우선**으로 정했다: 1.9.0의 쓰기 기본값은 1.8.x와 같은 v1·custom이고 `pg_dump --format=directory --jobs N`·v2는 opt-in, 기본값 전환은 읽는 쪽이 모두 1.9.x가 된 뒤 후속 minor. 리뷰 반영(어댑터 hook 계약·gc 견고성·계획 token 결속·복원 확인 fail-open 차단 등)과 보류 항목은 설계 [§12](architecture/backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)(§12.8·§12.9), 채택 [consumers §17](architecture/consumers.md#17-백업-엔진-v2--manifest-v2directory-형식-채택python-190--ui-170-후보). Manager 채택 draft PR(#729)이 이 head에 임시 고정한다.
+
 ## 2026-12-18 — 결과 캐시 적재 SQL을 적재를 맡은 요청에 귀속(Python 1.8.2 후보)
 
 Geo #705(common 1.8.1 채택)에서 `ResultCache`의 합쳐진 적재가 빈 문맥 task에서 돌아 그 SQL이 어느 요청 계수에도 잡히지 않는 것이 드러났다 — miss를 일으킨 요청의 느린 요청 표본이 `sql_count=0`이었고 Geo는 `result_cache_load: 1` 표시로 우회했다. 빈 문맥(읽기 마감·앱 문맥을 물려받지 않음)은 유지하고, 시작한 요청이 관측 중일 때만 적재 전용 `RequestTiming`을 걸어 끝에 한 요청에만 넘기게 했다. 귀속 규칙은 owner → (owner가 떠났으면) 끝을 본 첫 대기 요청 → (모두 떠나 취소되면) 마지막으로 떠난 요청이고, 나머지는 `cache_waits`·`cache_wait_seconds`만 받는다. 같은 SQL을 여러 표본에 세면 합계가 부풀어서 대기 요청에는 SQL을 나누지 않았다. Geo가 Starlette 때문에 `web.timing`을 지연 import한 이유를 없애려 계수 문맥을 `web.timing_context`로 떼고 `web.timing`이 같은 객체를 다시 내보내게 했다. `Server-Timing` 헤더는 공개 client 노출·Transport 파서를 고려해 바꾸지 않았고 로그 줄은 값이 있을 때만 끝에 붙인다. 시험은 WSL uv 0.11.21·Python 3.13 venv(`--extra dev ops web prometheus pg`)에서 `wsl flock /tmp/kt-heavy.lock`으로 돌렸다.
