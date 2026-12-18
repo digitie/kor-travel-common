@@ -101,7 +101,10 @@ export function createHttpAuthAuditSink(options: HttpAuthAuditSinkOptions): Auth
     for (const [key, value] of Object.entries(extra ?? {})) headers.set(key, value);
     if (options.idempotencyKey !== false) headers.set("idempotency-key", crypto.randomUUID());
     const requestIdIn = options.requestIdIn ?? "body";
-    if (requestIdIn === "header" && event.requestId) headers.set("x-request-id", event.requestId);
+    // 헤더에 넣을 수 없는 값이면 그 감사 기록을 잃지 않도록 요청 ID만 뺀다.
+    if (requestIdIn === "header" && event.requestId && /^[!-~]{1,256}$/.test(event.requestId)) {
+      headers.set("x-request-id", event.requestId);
+    }
     const body: Record<string, string | null> = {
       attempted_username: event.attemptedUsername?.trim() || null,
       client_ip: event.clientIp ?? null,

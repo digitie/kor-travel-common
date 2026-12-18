@@ -169,4 +169,15 @@ describe("감사 sink 요청 ID 자리", () => {
     expect("request_id" in omit.body).toBe(false);
     expect(omit.headers.get("x-request-id")).toBeNull();
   });
+
+  it("헤더에 넣을 수 없는 요청 ID는 빼고 감사 기록은 보낸다", async () => {
+    let init: RequestInit = {};
+    const fetchMock = vi.fn(async (_url: URL | RequestInfo, given?: RequestInit) => { init = given!; return new Response(null, { status: 204 }); }) as unknown as typeof fetch;
+    await createHttpAuthAuditSink({ url: "http://api.example.test/a", fetch: fetchMock, requestIdIn: "header" })(
+      { eventType: "login", outcome: "success", requestId: "a
+x: y" } as never, new AbortController().signal);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(new Headers(init.headers).get("x-request-id")).toBeNull();
+    expect(new Headers(init.headers).get("x")).toBeNull();
+  });
 });
