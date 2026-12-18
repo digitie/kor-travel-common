@@ -8,9 +8,59 @@
 - ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 타입은 호환되지만(선택 필드 추가) 거절된 리디렉션의 `status` 값이 3xx에서 502로 바뀐다 — `status`로 5xx를 세는 지표는 `rejected`가 있는 관측을 upstream 실패와 따로 센다.
 - ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 고쳤다. 초점이 있는 버튼은 끝에 닿아도 native `disabled` 대신 `aria-disabled`로 잠가 초점이 그 자리에 남고(누름은 무시), 초점이 떠나면 예전처럼 `disabled`가 된다. "처음"도 같다. 초점이 없는 끝 버튼은 예전과 같다.
 
+#### 백업 이력 표 — 앱 목록 대체
+
+- ui `BackupHistoryTable`(`@kor-travel/ui/backup-restore`): 각 앱의 지역 백업 목록 표를 지우고 옮길 수 있게 열을 고른다. 새 prop은 모두 선택이다 — `columns`(표준 열·앱 열 순서), 표준 선택 열 `name`(`display_name`, 없으면 `backup_id`)·`profile`·`retention`·`expires_at`·`inventory`(검증됨·불일치·미검증 배지와 `present/total`·`누락 n`), 앱 전용 열 `extraColumns`(`id`·`header`·`cell`·`sortValue`·`firstSortDirection`·`align`·`width`·`className` — 예: Geo 백업 시점 토큰), `headerLabels`(`actions`를 주면 보이는 머리글)·`stateLabels`·`retentionLabels`·`profileLabels`·`inventoryLabels`·`placeholder`·`formatDate`·`loadingText`, 행 선택 `onRowClick`(행 누름·Enter·Space — 동작 칸·portal·칸 안 버튼 누름과 글자 고르기는 제외)·`isRowActive`(`aria-current`)·`getRowLabel`, 선택자 `getRowTestId`·`sortButtonTestId`·`containerTestId`, 표 이름 `caption`, 역할별 경과 시간 목록 `freshnessDisplay="all"`(알림 영역에는 경고할 역할만). extra 열 머리글이 글자가 아니면 `headerLabel`로 이름을 준다. `sortBackupRows`는 셋째 인자 `{ extraColumns, stateLabels }`를 받는다. 새 export `BACKUP_STANDARD_COLUMNS`·`BACKUP_STATE_LABELS`·`BACKUP_RETENTION_LABELS`·`BACKUP_INVENTORY_LABELS`, 형 `BackupExtraColumn`·`BackupStandardColumnId`·`BackupStandardSortKey`·`BackupHeaderLabels`·`BackupStateLabel`·`BackupBadgeTone`·`BackupInventoryLabels`·`BackupSortOptions`. [설계 §8.1](docs/architecture/backup-restore.md#81-앱-목록을-대체하는-열-구성ui-161-후보) · [앱별 열 대응](docs/architecture/consumers.md#13-백업-이력-표로-앱-목록-대체ui-161-후보)
+- ui `backup-restore-model`: `BackupHistoryRow`의 `state`·`retention`이 엔진 값 밖의 문자열도 받고(Geo `creating`·`failed`·`deleted`·`expired`), 선택 필드 `display_name`·`profile`·`expires_at`·`inventory`(`BackupInventorySummary`)가 생겼다. 엔진이 만들지 않는 앱 공급 값이라 manifest v1과 Python `BackupRecord.to_json()`은 그대로다(manifest v2는 보류). 새 `BACKUP_UNUSABLE_STATES` — `latestCreatedAt`(신선도)은 `unreadable`에 더해 `creating`·`failed`·`deleted`·`expired`도 최신 백업으로 치지 않는다.
+- **보이는 차이**(새 prop 없이): `sortable` 표의 상태 머리글이 정렬 버튼이 된다(`aria-sort="none"`에서 시작, 보이는 이름 순). 본문 칸마다 `data-column`, 동작 칸에 `data-slot="backup-history-actions"`가 붙는다(DOM 스냅숏이 바뀐다). 모르는 상태 문자열이 `constructor` 같은 프로토타입 이름이어도 값 그대로 보인다(예전에는 객체 속성을 읽었다). 역할이 빈 문자열이면 `—`. `latestCreatedAt`이 `creating`·`failed`·`deleted`·`expired` 행을 건너뛰므로 그런 상태만 있는 역할은 `백업 없음`이 된다(엔진 행에는 이런 상태가 없다). 기본 열·순서·문구는 그대로다.
+- **형 호환**: 컴파일이 깨질 수 있는 경우 — `BackupHistoryRow["state"]`·`BackupSortKey`가 넓어져 `BackupRecord["state"]`에 대입하거나 `never`로 끝나는 망라 `switch`를 쓰는 앱 코드, 그리고 앱 행 형식이 새 선택 필드 이름(`display_name`·`profile`·`retention`·`expires_at`·`inventory`)을 다른 형으로 이미 쓰고 있으면 `T extends BackupHistoryRow`를 만족하지 않는다(필드 이름을 바꾸거나 행을 옮겨 담는다). 기본 `T = BackupRecord`는 그대로 만족한다.
+
 #### 가림 오탐 수정
 
 - 가림 규칙(Python `ops.redaction`·UI `redactText` 공용 `redaction.json`): 인증 scheme 뒤 산문 낱말을 비밀로 가리던 오탐을 고쳤다. 흔한 영어 낱말인 `Basic`·`Token` 뒤 값은 자격 증명 꼴일 때만 가린다(따옴표 값, 16자 이상, 숫자·`_~+/=` 포함, 또는 소문자 뒤 대문자 — 새 규칙 `auth_scheme_word`). `Bearer`·`KakaoAK`는 예전처럼 짧은 값도 가리되 `token`·`auth`·`missing` 같은 산문 낱말은 남긴다. 이제 `"Token refresh job"`·`"token bucket"`·`"Basic profile loader"`·`"missing bearer token"`·한국어 문장 속 같은 낱말은 그대로이고, `Token abc123`·`Basic dXNlcjpwYXNz`·`Bearer abc`·`Authorization: Token …`·따옴표 값 할당·`token: abc`는 계속 가린다. 공용 시험 벡터에 산문 음성·양성 쌍을 더했다.
+
+#### 가림 경계 정밀화
+
+- 가림 규칙(공용 `redaction.json`, Python·UI 같음): 위 오탐 수정 뒤에 남은 경계를 고쳤다. **가림 출력이 바뀐다.** 판정 규칙 전체는 `redaction.json` 주석이 정본이다. 인증 scheme·공급자 토큰 패턴은 생성기 `tools/gen_redaction_auth_rules.py`가 만든다(손 편집 금지, drift 시험 있음).
+  - **새로 가린다**
+    - 아무 대소문자로 쓴 `Token`·`Basic`·`Bearer`·`KakaoAK` 키워드(`tOKEN …`).
+    - 키워드 바로 뒤 `:`의 짧은 값(`Basic: abcd`·`Bearer : abc`). 전각 `：`·작은 `﹕`도 같다.
+    - `Bearer`·`KakaoAK` 바로 뒤 첫 토큰. RFC 6750대로 이름이 아니라 자격 증명으로 본다(`Bearer AbcDef: Unauthorized`).
+    - 8자 이상 16진수(`Token deadbeefcafe`). `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`).
+    - 산문 낱말 1~3개 뒤의 자격 증명 꼴 값(`token is not the abc123X`·`Bearer token is abc123`·`Basic auth: dXNl…`·`BasicAuth …`).
+    - 비밀 이름 쌍의 값(`token key=abc123`·`token otp=482913`·`token pin: 4829`·`token auth_code=…`·`token dbpassword=…`·`Token AccessKey: abc123`). 비밀 조각(`key`·`secret`·`token`·`pass`·`auth`·`cred`·`sig`·`session`·`cookie`·`bearer`·`jwt`·`otp`·`pin`·`nonce`·`csrf`·`access`·`refresh`·`value` 등)은 이름 처음·`_`·`-`·camel 경계에서만 본다(`monkey`·`barcode`는 아니다, `password`·`secret`은 낱말 안에서도). `code`·`api`·`hash`는 복합어(`auth_code`·`api_key`)로만 보고, 맨 `code`는 5~8자리 수·강한 꼴만 가린다(`code=200`은 남는다). 정렬·작업·캐시 키(`sortKey`·`jobKey`·`cache_key`)는 비밀 이름이 아니다. 명시적 할당 값도 상태 낱말(`valid`·`sent`·`HS256`)·수 꼴은 남기되(`pin`·`otp` 이름은 수도 가린다) `:`가 든 덩어리(`user:Pa55word`)는 통째로 가린다. 그 밖의 쌍은 강한 꼴 값만 가린다(`Token` 뒤: 16자 이상 + 숫자 또는 대소문자 섞임, 대소문자 섞임, 10자 이상 소문자 16진수, 10자 이상 무작위 영숫자 / `Basic` 뒤: 자격 증명 꼴) — `token pageSize=20`·`token requestId=a1b2c3d4`·`token host: n150node1`·`token error_code: E401`·`basic metrics: count=1234567`은 남는다.
+    - 이름은 자격 증명 꼴이 아닌 식별자만이다. 해당하는 꼴: `_`·`-` 이름(`kma_v2`·`API_KEY`), 글자만의 낱말(대문자만은 6자 이하)·camel·Pascal(`pageSize`·`AccessKey`), 약어·숫자 이름(`HTTP2`·`OAuth2`·`IPv4`·`JWTConfig`·`S3Bucket` — 숫자 묶음은 하나, 2자리 이하), 글자 마디 Header-Case(`X-Request-ID`), 4자 이하 이름, 한글 낱말. 값 자체가 이름으로 읽혀 새지 않는다(`Token yUfQ17We=1`·`token XekW9Lct: Unauthorized`·`Token ABCD1234: 401` 가림). 이 꼴이 아닌 낱말 뒤 `: `(또는 비밀 조각을 담은 낱말 뒤 공백 없는 `:` — `token APIKey:…`·`token client/secret: …`)는 낱말과 값을 함께 가리고, 값이 상태 낱말·수면 낱말만 가린다(`token XekW9Lct: 401`). 공백 없는 그 밖의 `a:b` 덩어리(`localhost:12701`·`ns:pod`·`상태:정상`·`C:/Users/…`·`docker.io/library/postgres:18`·`sha256:…` 다이제스트)는 이름이나 값이 자격 증명 꼴일 때만 가린다(`foo:Zx9kLmN0pqRs`·`token db:pa55word`) — 값이 상태 낱말·수·짧은 소문자 낱말이면 이름만(`token MyService:started`). `Basic` 바로 뒤 `a:b`는 평문 `user:password`라 값이 상태 낱말·어미 낱말·한글·시각이 아니면 가린다(`Basic admin:hunter2`·`Basic user:pass` 가림, `basic tier:free`·`Basic mode:on` 남김). 식별자 이름(`id`·`uid`·`user`·`username`·`login`·`account`·`sid`)의 값은 6자 이상 글자·숫자 섞인 값도 가린다(`token user=hunter22`·`token sid=abc123def`, `user: kim01`·`ref=release2026`·`api=v2beta1`은 남는다).
+    - 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`).
+    - 단위 없는 5자리 이상 수. `token 482913`·`482913 번호` 같은 일회용 번호다.
+    - 16자 이상 값(어미와 무관).
+    - 잘 알려진 공급자 접두 토큰. 앞 낱말과 무관하게 가리고 고유한 접두는 `foo_ghp_…`처럼 붙어 있어도 가린다(`sk-`·`npm_`·`hf_`는 `_`·`-` 뒤면 식별자 일부로 본다 — `pinvi-sk-region-…`, 새 규칙 `provider_token_prefix`):
+      - GitHub `ghp_`·`github_pat_`, Slack `xox?-`(숫자 필요), AWS `AKIA`, Stripe `sk_`, Google `AIza`·`ya29.`
+      - GitLab `glpat-`, OpenAI `sk-`, npm `npm_`, PyPI `pypi-`, Hugging Face `hf_`, SendGrid `SG.`
+  - **새로 남긴다**
+    - 수 꼴: `token 2개 남음`·`token 1.5`·`token v2`·`token 30ms`·`Basic 2FA`·`token 0x1F`·`token 2026-12-18`·`token limit 1000/min`, 단위가 바로 붙은 `token 12345개`.
+    - 산문 금지어(`is`·`required`·`expired`·`refresh`·`bucket`·`rotation`·`exchange`·`endpoint`·`fallback`·`enabled` 등).
+    - 영어 굴절·파생 어미로 끝나는 16자 미만 낱말(`token retrieved`·`token expiring`).
+    - 전치사 뒤 식별자: `token for user123`·`token for kma_ultra_srt_fcst`·`Bearer token for user42`·`token for /v1/…`. 전치사 뒤에서는 이름·값 쌍이거나 16자 이상 강한 꼴일 때만 가린다(16진 UUID는 가린다).
+    - 자리표시자(`Bearer <token>`·`Basic <base64>`·`{API_KEY}`·`Bearer %s`·`Bearer -`·`Bearer N/A`), `Bearer Unauthorized`·`Bearer InvalidToken`.
+    - `Bearer is required`·`Bearer JWT`·`Bearer 1234`, WWW-Authenticate 매개변수(`realm=`·`error=`).
+    - `token ttl=3600`. `Basic` 뒤 소문자만 있는 낱말(`basic information`).
+  - **재가림 안정성**
+    - `?code=a'x'?code=b`처럼 `'` 뒤에 오는 두 번째 query를 첫 가림에서 함께 가린다(상대 URL 경로 글자에서 `'`를 뺐다).
+    - 개인정보 표식 바로 뒤에 붙은 접두 토큰도 첫 가림과 재가림의 판정이 같다.
+    - 4096자를 넘는 따옴표 값도 다시 가려 바뀌지 않는다.
+  - 치환 틀(`replace`)의 그룹 번호가 두 자리(`{10}`~`{99}`)까지 된다(Python·UI 같음). 앱이 `extra_value_patterns`에 글자 그대로의 `{10}` 같은 문자열을 쓰고 있었다면 이제 그룹으로 펼쳐진다.
+  - **URL 비밀번호**: 앞 텍스트에 붙은 URL의 userinfo를 가리는 동작을 공용 벡터로 고정했다(`${DB_URL:-postgres://u:pw@h}`·`-dpostgresql://u:pw@h/db`·`x=mysql://u:pw@h`, 따옴표·괄호·backtick·`<>` 안, `jdbc:`·한글·`_` 바로 뒤). 이 동작은 1.8.0에도 있었다. 앱 자체 fallback 규칙(Manager)은 1.8.1로 올린 뒤 걷어낸다.
+  - **알려진 한계(가리지 않음)**
+    - 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값.
+    - 4자리 이하 수(PIN), 비 ASCII 값, 줄바꿈 뒤 값, 키워드에 붙은 꼴(`token_abc123`).
+    - 괄호·backtick 안 숫자 없는 한 꼴 낱말(`Token [abcdef]`은 자리표시자로 본다), 글자만으로 camel·Pascal 꼴이 된 자격 증명 바로 뒤 `=`·`: `(`Token grHkaRui=1` — 무작위 8자 기준 약 1%).
+  - **알려진 오탐(가림)**: 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 바로 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말, 식별자 꼴이 아닌 이름 뒤 `: `의 값(`token HTTP2: enabled`).
+  - **시험**
+    - 공용 벡터에 양성·음성 쌍을 더했다(한국어 포함).
+    - Python·UI가 같은 seed·같은 xorshift32 생성기로 성질 시험을 돈다: 다시 가려도 같다, 생성한 자격 증명이 남지 않는다, 산문이 남는다. 64 KiB ReDoS 퍼즈와 고정 입력도 돈다.
+    - 비밀 검사기·push protection이 잡는 꼴(AWS·GitHub 36자·Stripe)은 실행 때 조립한다.
+    - `ShortText` 재검증 안정성 시험을 더했다.
+  - 규칙 파일이 약 14 KB에서 약 175 KB로 커졌다(`Token`·`Basic` 패턴 각 약 50 KB). 금지어를 접두 트리 정규식으로 펼치고 쌍 판정을 정규식으로 표현한 결과다. 정규식 첫 컴파일은 Python 약 0.25초, JS 패턴당 약 20 ms이고 프로세스·페이지당 한 번이다(64 KiB 최악 입력 Python 약 0.17초). 규칙을 코드로 옮겨 줄이는 일은 후속 과제다. [채택](docs/architecture/consumers.md#14-가림-경계-정밀화python-181--ui-161-후보)
 
 #### 관리자 메뉴 이름
 
@@ -28,7 +78,7 @@
 
 - Python 새 모듈 `failure_cause`: 예외(사슬 포함)에서 **닫힌 어휘**의 원인 라벨을 만든다 — `timeout`·`network`·`rate_limited`·`quota`·`auth`·`invalid_request`·`http_4xx`·`http_5xx`·`upstream_error`·`upstream_empty`·`schema_drift`·`parse`·`config`·`db_transient`·`db_error`·`canceled`·`unknown`, 상태 gauge용 `none`·`partial`·`unclassified`. 예외 메시지·클래스 이름·lib 속성 값은 라벨에 들어가지 않으므로 Prometheus label 기수가 최대 36으로 닫힌다. 판정은 `provider_errors`(한도·형식 변경·HTTP 상태·`failure_kind`)·`pg_errors`(SQLSTATE)와 같은 신호를 쓰고, 무엇이 터져도 `unknown`이다. 취소가 가장 먼저이고, 한도 소진·형식 변경은 앱 선언보다 먼저라 부모 클래스 선언이 형식 변경을 가리지 않는다. 한 번의 판정은 예외를 최대 256개만 본다. 앱은 `CauseLabeler.extend`로 라벨(`[a-z0-9_]{1,32}`, 최대 16개)과 예외 형식·`failure_kind`·SQLSTATE 선언, 규칙 함수, 옛 저장 태그 해석(`legacy_prefix`)을 더한다(검증 실패는 ValueError). 저장 태그 `with_prefix`(`[라벨] 메시지`, 상태 라벨 불가)·`prefix_of`·`failing_cause`가 Weather의 `[서명] 메시지` 방식을 대신한다. `ops.signature`의 해시 서명(dedup 키)은 그대로다.
 - Python 새 모듈 `sync_freshness`: 정규 수집의 정지 임계(`StallPolicy` — 기본 최대 tick 간격 × 3, 최소 90분 — 와 `ScheduledDataset`·`from_cron`), 나이 기준 시각 `stalled_since`, 건너뛰는 중 이유 `skipping_reason`(등록 밖 이유는 `other`), 임계가 관측 창보다 짧은지 보는 `validate_stall_window`, 운영 콘솔 상태 `freshness_state`(공용 `FreshnessState` 일곱 값, 연속 실패·다음 예정 시각 선택 입력). Weather 원래 코드를 oracle로 둔 무작위 비교 시험에서 같은 입력에 같은 출력이다.
-- 새 기능만 더했다(기존 API 변화 없음). Weather는 `sync_failure.py`·`sync_freshness.py`를 지울 수 있다 — 이때 `ktw_sync_failing`의 cause 값이 `ForestParseError:envelope`꼴에서 `parse`꼴로 바뀌므로 경보 규칙 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 같은 배포에서 바꾸고, 배포 전 행은 `legacy_prefix`로 읽어 경보가 끊기지 않게 한다. [설계·어휘·앱별 대응](docs/architecture/failure-cause-labels.md), [채택](docs/architecture/consumers.md#13-실패-원인-라벨수집-정지-판정-채택python-181-후보)
+- 새 기능만 더했다(기존 API 변화 없음). Weather는 `sync_failure.py`·`sync_freshness.py`를 지울 수 있다 — 이때 `ktw_sync_failing`의 cause 값이 `ForestParseError:envelope`꼴에서 `parse`꼴로 바뀌므로 경보 규칙 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 같은 배포에서 바꾸고, 배포 전 행은 `legacy_prefix`로 읽어 경보가 끊기지 않게 한다. [설계·어휘·앱별 대응](docs/architecture/failure-cause-labels.md), [채택](docs/architecture/consumers.md#15-실패-원인-라벨수집-정지-판정-채택python-181-후보)
 
 ## UI · tokens · toast 1.6.0 후보
 

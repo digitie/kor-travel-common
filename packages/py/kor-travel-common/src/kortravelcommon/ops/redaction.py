@@ -41,7 +41,7 @@ __all__ = [
 
 _ROW_ID = re.compile(r"[crl]_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 _ID_FIELDS = frozenset({"ref", "log_id", "request_log_id", "call_id", "run_id", "request_id"})
-_TEMPLATE_GROUP = re.compile(r"\{([0-9])\}")
+_TEMPLATE_GROUP = re.compile(r"\{([0-9]{1,2})\}")  # 치환 틀의 그룹 번호(0~99)
 #: query 이름 비교용 — 영숫자만 남긴다(`key%20`·`key%00`·`key[]`·`X-Amz-Credential`).
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
 #: URL 밖·인코딩된 구분자 뒤의 매개변수(`a b&key=…`·`&amp;code=…`·JSON `\u0026key=…`).
