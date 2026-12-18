@@ -174,8 +174,7 @@ describe("감사 sink 요청 ID 자리", () => {
     let init: RequestInit = {};
     const fetchMock = vi.fn(async (_url: URL | RequestInfo, given?: RequestInit) => { init = given!; return new Response(null, { status: 204 }); }) as unknown as typeof fetch;
     await createHttpAuthAuditSink({ url: "http://api.example.test/a", fetch: fetchMock, requestIdIn: "header" })(
-      { eventType: "login", outcome: "success", requestId: "a
-x: y" } as never, new AbortController().signal);
+      { eventType: "login", outcome: "success", requestId: `a${String.fromCharCode(13, 10)}x: y` } as never, new AbortController().signal);
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(new Headers(init.headers).get("x-request-id")).toBeNull();
     expect(new Headers(init.headers).get("x")).toBeNull();
