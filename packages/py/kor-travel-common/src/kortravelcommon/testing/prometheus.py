@@ -348,5 +348,3 @@ def run_promtool_test(
     rules, tests = Path(rules_path).resolve(), Path(tests_path).resolve()
     return _run(docker, ["run", "--rm", "--entrypoint", "promtool", "-v", f"{rules.parent}:/etc/prometheus:ro",
                          "-v", f"{tests.parent}:/tests:ro", image, "test", "rules", f"/tests/{tests.name}"], timeout)
-
-
