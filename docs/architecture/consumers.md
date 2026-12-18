@@ -358,6 +358,31 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 - 검증 범위: common 단위 시험(Python secret_scrub·공용 가림 벡터, UI 벡터)만 실행했다. Manager 채택 시험은 Manager PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
 
+## 16. 결과 캐시 적재 SQL 귀속 채택(Python 1.8.2 후보)
+
+`web.result_cache.ResultCache`의 합쳐진 적재가 쓴 SQL·pool 계수를 적재를 맡은 요청 하나에 넘기고, 합쳐진 나머지 요청에는 `cache_waits`·`cache_wait_seconds`(기다린 시간)만 남긴다. 계수 문맥은 Starlette 없는 `web.timing_context`로 옮겼고 `web.timing`이 같은 객체를 다시 내보낸다. 규칙은 [웹 계층 채택 §3](../runbooks/web-layer-adoption.md#3-조건부-응답-직렬화-offload-요청-관측-결과-캐시-warmup).
+
+| 소비자 | 할 일 |
+|---|---|
+| Geo | (1) `infra/result_cache.py`의 `DETACHED_LOAD_COUNTER = "result_cache_load"`와 `_record` 안의 지연 import `from kortravelcommon.web.timing import count`·`count(DETACHED_LOAD_COUNTER)`를 지운다(`_record`는 지표만 남는다). (2) `api/app.py` `_record_slow_request_sample`의 `if timing.counters.get(DETACHED_LOAD_COUNTER): cost["result_cache_load"] = 1`을 `cost["cache_loads"] = timing.cache_loads`·`cost["cache_load_ms"] = round(timing.cache_load_seconds * 1_000, 3)`·`cost["cache_waits"] = timing.cache_waits`·`cost["cache_wait_ms"] = round(timing.cache_wait_seconds * 1_000, 3)`(0이면 빼도 된다)로 바꾼다 — miss 표본의 `sql_count`·`sql_ms`·`pool_wait_ms`가 이제 적재 SQL을 담고, 합쳐진 표본은 `sql_count=0`과 `cache_waits=1`이 함께 온다. (3) 운영 콘솔·runbook에서 `result_cache_load`를 읽는 곳(표본 context 설명)을 `cache_waits`로 바꾼다. 옛 표본 행의 `result_cache_load`는 남겨 둔 채 읽는 쪽이 둘 다 인식하게 한 배포 동안 둔다. (4) 라이브러리 경로(Dagster resource·script)에서 계수 API가 필요하면 `kortravelcommon.web.timing_context`를 import한다(Starlette 불필요). `client._memory_response`의 `adopt_request_observability_context`(PG 표본 route)는 Geo 자체 문맥이라 그대로 둔다. |
+| Transport·Weather·Map | `ResultCache`를 쓰지 않으면 할 일 없음. 로그 줄 파서가 끝의 `이름=값`을 고정 목록으로 읽으면 `cache_*` 네 키를 허용한다. 직접 만든 single-flight가 있으면 `detached_context()`로 적재 task 문맥을 만들고 끝에서 `credit_load`/`record_load_wait`를 부른다. |
+
+- 검증 범위: common 단위 시험(owner 귀속·예외·owner 이탈·전원 이탈·대기 50개·관측 없음·요청 간 누수·미들웨어+SQLite 표본)만 실행했다. Geo 채택 PR의 표본·대시보드 확인은 Geo에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 17. 백업 엔진 v2 — manifest v2·directory 형식 채택(Python 1.9.0 · UI 1.7.0 후보)
+
+1.9.0은 **읽기 우선**이다. 모든 엔진 사본이 manifest v1·v2를 읽고 검증·복원·보존 정리하지만, `create_backup`의 **쓰기 기본값은 1.8.x와 같은 v1·custom 한 파일**이다. v2·directory(`pg_dump --format=directory --jobs N`)는 호출자가 `dump_format="directory"`(또는 `manifest_version=2`)로 켠 때만 쓴다([설계 §12](backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)). 기본값은 읽는 쪽 사본이 모두 1.9.x가 된 것을 확인한 뒤 후속 minor가 바꾼다. 옛 엔진 사본은 v2를 `unreadable`로 보이고 지우지 않는다.
+
+| 소비자 | 할 일 |
+|---|---|
+| Manager | `services/_common/`의 `db_backup.py`·`db_restore_swap.py` 사본을 1.9.0 커밋으로 올린다(**두 파일은 같은 commit의 한 묶음**, `check_vendored_copies`가 한쪽만 있거나 디렉터리가 다르면 실패). 쓰기는 기본값(v1·custom) 그대로 둔다 — 공용 instance 백업은 `docker exec` 어댑터라 directory 출력이 컨테이너 postgres uid 소유이고, `prepare_output`·`adopt_output`을 구현하기 전에는 directory를 켜지 않는다. `gc_backups`는 이제 지울 때 `tools=`가 필요하다(advisory 역할 잠금). 계획 token 구성이 바뀌어 배포 중 열린 복원 대화는 `PLAN_CHANGED`로 다시 계획한다. `offbox_backup_sync`가 `db.dir/` 하위 디렉터리를 옮기는지 확인(directory를 켤 때). 복원 UI는 `RestoreSwapDialog`·`RestorePlanView`(계획의 "덤프" 줄)와 이력 표 `dump_format` 열 |
+| Map | 엔진 사본·패키지를 쓰지 않고 Manager가 백업한다. 앱 관리 화면이 엔진 JSON을 그대로 그리면 UI 1.7.0의 `dump_format` 열을 `columns`에 넣을 수 있다(선택). 할 일 없음 |
+| PinVi | 스키마 교체는 그대로(비목표). manifest·검증을 채택할 때 v2 reader(1.9.0)부터 쓴다 — 1.8.x로 v1만 읽게 채택하면 누군가 v2를 켜는 날 목록이 `unreadable`이 되고 신선도 경보가 난다 |
+| Geo | 자체 directory 형식(tar.zst)·`ops.artifacts` 카탈로그는 그대로 둘 수 있다. standalone instance에서 `LocalPgTools`로 엔진을 쓰면 `dump_format="directory", jobs=4`로 Geo `-j4` 경로를 엔진으로 옮길 수 있다. 카탈로그 대응표는 v2 `files`로 1:1 |
+| 모두 | `RestorePlan`·`BackupRecord` JSON에 선택 필드가 붙는다(`manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, `schema_version`·`dump_format`·`file_count`·`sha256_kind`). 엄격한 응답 모델(모르는 키 거부)을 쓰는 앱 API는 필드를 더하거나 무시하도록 바꾼다. 이력의 `sha256` 뜻은 `sha256_kind`(`file`·`content_digest`)를 본다. UI에서 `BackupHistoryRow`를 확장하는 앱 행 타입은 `schema_version`·`dump_format`·`file_count`를 다른 형으로 쓰지 않는다(예약 이름). 새 blocking 코드 `RESTORE_INCOMPLETE`, 경고 `RESTORE_CHECK_LIMITED`·`RESTORE_CHECK_SKIPPED`, 백업·읽기 실패 코드 `FORMAT_UNSUPPORTED`·`ARTIFACT_MODE`·`OUTPUT_HOOK_MISSING`·`OUTPUT_HOOK_FAILED`·`TOO_MANY_FILES`·`ARTIFACT_UNREADABLE` |
+
+- 검증 범위: common 단위 시험과 PostgreSQL 18 왕복 시험(directory·v2 custom·v1 호환 출력의 교체·drill·보존 정리, 파티션·따옴표 이름·extension이 있는 복원 확인). 소비자 채택은 각 PR에서 한다.
+
 ## 18. 역할 형식 오류 보고기 채택(UI 1.7.0·Python 1.9.0 후보)
 
 `useAdminRoles`의 `onIssue`([AC-17](../standards/admin-console.md))를 운영 지표로 보내는 보고기를 공용으로 올린다. 설계·위협 모델·검사 순서는 [T-225](../tasks/T-225-ui-admin-roles-issue-reporter.md)가 정본이고, 사용법과 경보 규칙 조각은 [웹 계층 채택 가이드](../runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)에 있다. 추가만 있는 minor다(새 하위 경로·새 모듈·새 상수, 기존 API 변화 없음). 소비자 저장소는 common 릴리스 **뒤에** 바꾼다(이 저장소에서 수정하지 않는다).
