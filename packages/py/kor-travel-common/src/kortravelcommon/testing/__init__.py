@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
+"""앱 시험을 돕는 helper 모음. 운영 코드가 import하지 않는다.
+
+| 모듈 | 내용 |
+|---|---|
+| ``prometheus`` | 경보 규칙이 고르는 지표·``le`` 리터럴이 실제 ``/metrics`` 노출에 있는지, 닫힌 라벨 child가 0으로 있는지, 운영 이미지 promtool 실행(없으면 skip) |
+
+이 패키지 자체는 아무것도 import하지 않는다.
+"""

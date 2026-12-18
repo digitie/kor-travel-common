@@ -272,5 +272,17 @@ def _stringify(value):
     return str(value)
 
 
+class WorkflowWiringTest(unittest.TestCase):
+    def test_promtool_image_matches_the_python_helper_and_the_workflow(self) -> None:
+        helper = (ROOT / "packages/py/kor-travel-common/src/kortravelcommon/testing/prometheus.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/prometheus-rules-check.yml").read_text(encoding="utf-8")
+        from_helper = re.search(r'PROMTOOL_IMAGE\s*(?::\s*Final\s*)?=\s*"([^"]+)"', helper)
+        from_workflow = re.search(r"promtool-image:\s*\n(?:\s+.*\n)*?\s+default:\s*\"?([^\"\n]+)\"?", workflow)
+        self.assertIsNotNone(from_helper)
+        self.assertIsNotNone(from_workflow)
+        self.assertEqual(from_helper.group(1), from_workflow.group(1).strip())
+        self.assertRegex(from_helper.group(1), r"^prom/prometheus:v\d+\.\d+\.\d+$")
+
+
 if __name__ == "__main__":
     unittest.main()

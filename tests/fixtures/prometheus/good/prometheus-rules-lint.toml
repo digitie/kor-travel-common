@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # prometheus_rules_lint 통과 fixture 설정(재사용 workflow selftest가 쓴다).
 version = 1
 alert_prefix = "KorTravelDemo"

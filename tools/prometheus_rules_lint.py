@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: kor-travel-docker-manager@98327187ae3c3d880c94250c2ffb1524b31b196d backend/tests/test_prometheus_rules.py
-# Derived-From: _JOB_MATCHER(규칙이 고르는 job 정규식), _SOURCE(사본 머리 형식)
-# Modified: 2026-12-18 — pytest 시험을 설정 가능한 CLI로 바꾸고 PromQL 정규식 수준 검사(severity·annotation·
-#   라벨 생존·닫힌 by 목록·pre-init 선언·계산 gauge 짝·시험 존재)와 표준 라이브러리 YAML 부분집합 파서를 더했다.
 """앱 저장소 Prometheus 경보 규칙 파일(`deploy/prometheus/alerts.yml`)을 정적으로 검사한다.
 
 계약의 정본은 `docs/standards/prometheus-alerting.md`(PA-n), 채택 절차는 `docs/runbooks/repo-tooling.md` §8이다.
