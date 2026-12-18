@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7 src/kortravelweather/sync_failure.py
+# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7
+#   src/kortravelweather/sync_failure.py
 # Derived-From: failure_signature, error_with_signature, signature_of, UNCLASSIFIED
 # Modified: 2026-12-18 — 예외 클래스 이름·lib 속성 값을 그대로 싣던 서명을 닫힌 어휘의 원인 라벨로
 #   바꿨다(Prometheus label 기수 상한). 판정은 provider_errors·pg_errors 정본을 쓰고, 앱은 검증된
@@ -23,12 +24,14 @@
 
 판정 순서(위에서 처음 맞은 것):
 
-1. 앱이 선언한 예외 형식(`type_labels`) — 명시적 원인 사슬(`__cause__`)을 바깥부터.
+1. 앱 선언 — 예외 형식(`type_labels`), 그다음 규칙 함수(`rules`). 명시적 원인 사슬(`__cause__`)을
+   바깥부터 본다.
 2. 일일 한도 소진(`provider_errors` 정책의 QUOTA) → ``quota``, 원천 형식 변경 → ``schema_drift``.
    두 판정은 `provider_errors.classify`와 같이 사슬 전체(`__context__`·ExceptionGroup 포함)를 본다.
 3. 바깥 예외부터 명시적 원인(`__cause__`)만 따라가며 예외 하나씩 본 첫 신호:
-   취소 → DB(SQLSTATE·DB driver 예외) → HTTP 오류 상태 → lib `failure_kind`(+ 앱 `kind_labels`) →
-   httpx·표준 예외(timeout·연결·해석) → lib 결과 코드(`result_code`·`code`) → 하위 예외 묶음.
+   취소 → DB(SQLSTATE·DB driver 예외, 앱 `sqlstate_labels` 먼저) → HTTP 오류 상태 →
+   lib `failure_kind`(앱 `kind_labels` 먼저) → httpx·표준 예외(timeout·연결·해석) →
+   lib 결과 코드(`result_code`·`code`) → 하위 예외 묶음.
 4. 신호가 없으면 ``unknown``.
 
 자세한 표와 앱 채택 절차는 `docs/architecture/failure-cause-labels.md`가 정본이다.
@@ -40,10 +43,10 @@ import asyncio
 import errno
 import json
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final
 
 from .pg_errors import driver_sqlstate, is_transient_sqlstate
 from .provider_errors import (
@@ -88,7 +91,10 @@ __all__ = [
     "MAX_EXTRA_LABELS",
     "MAX_VOCABULARY",
     "STATE_LABELS",
+    "MAX_DECLARATIONS",
+    "MAX_RULES",
     "CauseLabeler",
+    "CauseRule",
     "cause_prefix_of",
     "failing_cause",
     "failure_cause_label",
@@ -148,8 +154,11 @@ LABEL_PATTERN: Final = re.compile(r"[a-z0-9_]{1,32}")
 MAX_EXTRA_LABELS: Final = 16
 #: 라벨 어휘의 최대 크기 — 원인 label 하나의 기수 상한.
 MAX_VOCABULARY: Final = len(BUILTIN_CAUSE_LABELS) + len(STATE_LABELS) + MAX_EXTRA_LABELS
-#: 확장 선언(`type_labels`·`kind_labels`) 항목 수 상한(오설정으로 거대한 표를 만들지 않게).
+#: 확장 선언(`type_labels`·`kind_labels`·`sqlstate_labels`) 항목 수 상한(오설정으로 거대한 표를
+#: 만들지 않게).
 MAX_DECLARATIONS: Final = 256
+#: 앱 규칙 함수 수 상한.
+MAX_RULES: Final = 16
 
 #: python-*-api `failure_kind` 관례 → 원인 라벨. 표에 없는 값은 다음 신호로 넘어간다.
 DEFAULT_KIND_LABELS: Final[Mapping[str, str]] = MappingProxyType(
@@ -202,10 +211,27 @@ _DAGSTER_INTERRUPTED: Final = frozenset({"DagsterExecutionInterruptedError"})
 _MAX_CAUSE_DEPTH: Final = 8
 _MAX_GROUP_MEMBERS: Final = 32
 _SQLSTATE: Final = re.compile(r"[0-9A-Z]{5}")
+_SQLSTATE_KEY: Final = re.compile(r"[0-9A-Z]{2}(?:[0-9A-Z]{3})?")
 
 
 def _valid_label(value: object) -> bool:
     return isinstance(value, str) and LABEL_PATTERN.fullmatch(value) is not None
+
+
+def _require_label(label: object, allowed: frozenset[str], subject: str) -> None:
+    if not isinstance(label, str) or label not in allowed:
+        raise ValueError(f"{subject}의 라벨 {label!r}은 기본 원인·확장 라벨이 아닙니다.")
+
+
+def _merge(
+    current: Mapping[Any, str], added: Mapping[Any, str] | None, subject: str
+) -> dict[Any, str]:
+    merged = dict(current)
+    for key, label in (added or {}).items():
+        if merged.get(key, label) != label:
+            raise ValueError(f"{subject} {key!r}은 이미 {merged[key]!r}로 선언됐습니다.")
+        merged[key] = label
+    return merged
 
 
 def _valid_type_key(value: object) -> bool:
@@ -216,6 +242,10 @@ def _valid_type_key(value: object) -> bool:
     )
 
 
+#: 앱 규칙 함수: 예외 하나를 보고 라벨(어휘 안 값) 또는 None(신호 없음)을 돌려준다.
+CauseRule = Callable[[BaseException], "str | None"]
+
+
 @dataclass(frozen=True)
 class CauseLabeler:
     """앱 하나의 원인 라벨 판정기. 확장은 `extend`로 만든 새 판정기에 담는다.
@@ -223,17 +253,28 @@ class CauseLabeler:
     - `policy`: 한도 소진 판정에 쓰는 `provider_errors` 정책(앱이 주입한 provider 선언).
     - `extra_labels`: 앱이 더한 라벨(형식 `[a-z0-9_]{1,32}`, 최대 `MAX_EXTRA_LABELS`개, 기본·상태
       라벨과 겹치면 안 된다).
-    - `type_labels`: `(top-level 모듈, 클래스 이름)` → 라벨. MRO 전체를 본다. 값은 기본 원인이나
-      확장 라벨이어야 한다.
+    - `type_labels`: `(top-level 모듈, 클래스 이름)` → 라벨. MRO 전체를 본다.
+    - `rules`: 앱 규칙 함수(최대 `MAX_RULES`개). 형식 선언 다음에 차례로 부른다. 어휘 밖 값을
+      돌려주면 그 판정은 `unknown`이 되고(설정 실수가 보이게), 예외를 내면 신호 없음으로 본다.
     - `kind_labels`: lib `failure_kind` 값 → 라벨. `DEFAULT_KIND_LABELS`보다 우선한다.
+    - `sqlstate_labels`: SQLSTATE(5자) 또는 class(2자) → 라벨. 기본 DB 판정(`db_transient`·
+      `db_error`)보다 우선한다. 5자가 2자보다 먼저다.
+
+    선언 값(라벨)은 늘 기본 원인 또는 `extra_labels`여야 한다 — 상태 라벨은 원인이 아니다.
     """
 
     policy: ProviderErrorPolicy = DEFAULT_POLICY
     extra_labels: frozenset[str] = frozenset()
     type_labels: Mapping[TypeKey, str] = field(default_factory=dict)
     kind_labels: Mapping[str, str] = field(default_factory=dict)
+    sqlstate_labels: Mapping[str, str] = field(default_factory=dict)
+    rules: tuple[CauseRule, ...] = ()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.policy, ProviderErrorPolicy):
+            raise ValueError("policy는 ProviderErrorPolicy여야 합니다.")
+        if isinstance(self.extra_labels, str):
+            raise ValueError("extra_labels는 라벨 문자열의 모음이어야 합니다(문자열 하나가 아님).")
         extras = frozenset(self.extra_labels)
         for label in extras:
             if not _valid_label(label):
@@ -245,21 +286,32 @@ class CauseLabeler:
         allowed = BUILTIN_CAUSE_LABELS | extras
         types = dict(self.type_labels)
         kinds = dict(self.kind_labels)
-        if len(types) + len(kinds) > MAX_DECLARATIONS:
+        sqlstates = dict(self.sqlstate_labels)
+        rules = tuple(self.rules)
+        if len(types) + len(kinds) + len(sqlstates) > MAX_DECLARATIONS:
             raise ValueError(f"원인 라벨 선언은 최대 {MAX_DECLARATIONS}개입니다.")
+        if len(rules) > MAX_RULES:
+            raise ValueError(f"원인 규칙 함수는 최대 {MAX_RULES}개입니다.")
         for key, label in types.items():
             if not _valid_type_key(key):
                 raise ValueError(f"예외 형식 {key!r}은 (모듈, 클래스 이름) 쌍이어야 합니다.")
-            if label not in allowed:
-                raise ValueError(f"{key!r}의 라벨 {label!r}은 어휘에 없습니다.")
+            _require_label(label, allowed, f"예외 형식 {key!r}")
         for kind, label in kinds.items():
-            if not isinstance(kind, str) or not kind:
-                raise ValueError(f"failure_kind {kind!r}은 비어 있지 않은 문자열이어야 합니다.")
-            if label not in allowed:
-                raise ValueError(f"failure_kind {kind!r}의 라벨 {label!r}은 어휘에 없습니다.")
+            if not isinstance(kind, str) or not kind or kind != kind.strip():
+                raise ValueError(f"failure_kind {kind!r}은 앞뒤 공백 없는 문자열이어야 합니다.")
+            _require_label(label, allowed, f"failure_kind {kind!r}")
+        for code, label in sqlstates.items():
+            if not isinstance(code, str) or not _SQLSTATE_KEY.fullmatch(code):
+                raise ValueError(f"SQLSTATE {code!r}은 5자 코드 또는 2자 class여야 합니다.")
+            _require_label(label, allowed, f"SQLSTATE {code!r}")
+        for rule in rules:
+            if not callable(rule):
+                raise ValueError("규칙은 호출할 수 있는 함수여야 합니다.")
         object.__setattr__(self, "extra_labels", extras)
         object.__setattr__(self, "type_labels", MappingProxyType(types))
         object.__setattr__(self, "kind_labels", MappingProxyType(kinds))
+        object.__setattr__(self, "sqlstate_labels", MappingProxyType(sqlstates))
+        object.__setattr__(self, "rules", rules)
 
     # ── 어휘 ──────────────────────────────────────────────────────────────
 
@@ -274,40 +326,39 @@ class CauseLabeler:
         labels: Iterable[str] = (),
         type_labels: Mapping[TypeKey, str] | None = None,
         kind_labels: Mapping[str, str] | None = None,
+        sqlstate_labels: Mapping[str, str] | None = None,
+        rules: Iterable[CauseRule] = (),
         policy: ProviderErrorPolicy | None = None,
     ) -> CauseLabeler:
-        """선언을 더한 새 판정기. 같은 형식·`failure_kind`를 다른 라벨로 다시 선언하면 거부한다."""
-        types = dict(self.type_labels)
-        for key, label in (type_labels or {}).items():
-            if types.get(key, label) != label:
-                raise ValueError(f"{key!r}은 이미 {types[key]!r}로 선언됐습니다.")
-            types[key] = label
-        kinds = dict(self.kind_labels)
-        for kind, label in (kind_labels or {}).items():
-            if kinds.get(kind, label) != label:
-                raise ValueError(f"failure_kind {kind!r}은 이미 {kinds[kind]!r}로 선언됐습니다.")
-            kinds[kind] = label
+        """선언을 더한 새 판정기(원래 판정기는 그대로).
+
+        같은 키를 같은 라벨로 다시 선언하는 것은 멱등이고, 다른 라벨로 다시 선언하면 ValueError다.
+        규칙 함수는 뒤에 붙는다. `policy`를 주면 바꾼다.
+        """
+        if isinstance(labels, str):
+            raise ValueError("labels는 라벨 문자열의 모음이어야 합니다(문자열 하나가 아님).")
         return CauseLabeler(
             policy=policy if policy is not None else self.policy,
             extra_labels=self.extra_labels | frozenset(labels),
-            type_labels=types,
-            kind_labels=kinds,
+            type_labels=_merge(self.type_labels, type_labels, "예외 형식"),
+            kind_labels=_merge(self.kind_labels, kind_labels, "failure_kind"),
+            sqlstate_labels=_merge(self.sqlstate_labels, sqlstate_labels, "SQLSTATE"),
+            rules=(*self.rules, *rules),
         )
 
     # ── 판정 ──────────────────────────────────────────────────────────────
 
     def label(self, exc: BaseException) -> str:
-        """예외 하나(와 그 사슬)의 원인 라벨. 늘 `vocabulary` 안의 값이고 예외를 내지 않는다."""
+        """예외 하나(와 그 사슬)의 원인 라벨. 늘 기본 원인 또는 확장 라벨이고 예외를 내지 않는다."""
         try:
             found = self._label(exc)
         except Exception:  # noqa: BLE001 - 판정 실패가 원래 실패 처리를 가리지 않는다
             return CAUSE_UNKNOWN
-        return found if found in BUILTIN_CAUSE_LABELS or found in self.extra_labels else (
-            CAUSE_UNKNOWN
-        )
+        allowed = found in BUILTIN_CAUSE_LABELS or found in self.extra_labels
+        return found if allowed else CAUSE_UNKNOWN
 
     def _label(self, exc: BaseException) -> str:
-        if self.type_labels:
+        if self.type_labels or self.rules:
             for current in _explicit_chain(exc):
                 declared = self._declared(current)
                 if declared is not None:
@@ -320,29 +371,45 @@ class CauseLabeler:
         if find_schema_drift(exc) is not None:
             return CAUSE_SCHEMA_DRIFT
         for current in _explicit_chain(exc):
-            try:
-                found = self._label_one(current, depth=0)
-            except Exception:  # noqa: BLE001 - 속성 접근이 터지는 예외는 "신호 없음"
-                found = None
+            found = self._label_one(current, depth=0)
             if found is not None:
                 return found
         return CAUSE_UNKNOWN
 
     def _declared(self, exc: BaseException) -> str | None:
-        for klass in type(exc).__mro__:
-            module = (getattr(klass, "__module__", "") or "").split(".", 1)[0]
-            label = self.type_labels.get((module, klass.__name__))
-            if label is not None:
-                return label
+        """앱 선언(형식·규칙)만 본 라벨. 규칙이 어휘 밖 값을 내면 `unknown`."""
+        if self.type_labels:
+            for klass in type(exc).__mro__:
+                module = (getattr(klass, "__module__", "") or "").split(".", 1)[0]
+                label = self.type_labels.get((module, klass.__name__))
+                if label is not None:
+                    return label
+        for rule in self.rules:
+            try:
+                found = rule(exc)
+            except Exception:  # noqa: BLE001 - 앱 규칙의 실패는 "신호 없음"
+                continue
+            if found is None:
+                continue
+            allowed = isinstance(found, str) and (
+                found in BUILTIN_CAUSE_LABELS or found in self.extra_labels
+            )
+            return found if allowed else CAUSE_UNKNOWN
         return None
 
     def _label_one(self, exc: BaseException, *, depth: int) -> str | None:
         """예외 하나만 보고 내린 라벨. 신호가 없으면 None(원인을 본다)."""
+        try:
+            return self._signal(exc, depth=depth)
+        except Exception:  # noqa: BLE001 - 속성 접근이 터지는 예외는 "신호 없음"
+            return None
+
+    def _signal(self, exc: BaseException, *, depth: int) -> str | None:
         if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt)) or (
             type(exc).__name__ in _DAGSTER_INTERRUPTED
         ):
             return CAUSE_CANCELED
-        db = _db_label(exc)
+        db = _db_label(exc, self.sqlstate_labels)
         if db is not None:
             return db
         status = _error_status(exc)
@@ -365,13 +432,16 @@ class CauseLabeler:
             return self._group_label(exc, depth=depth)
         return None
 
-    def _group_label(self, group: BaseExceptionGroup, *, depth: int) -> str | None:
-        """하위 예외가 모두 같은 신호면 그 라벨, 서로 다르면 None(→ 결국 `unknown`)."""
+    def _group_label(self, group: BaseExceptionGroup[BaseException], *, depth: int) -> str | None:
+        """하위 예외가 모두 같은 라벨이면 그 라벨, 서로 다르면 None(→ 결국 `unknown`).
+
+        신호가 없는 하위 예외는 세지 않는다. 앞 `_MAX_GROUP_MEMBERS`개만 본다.
+        """
         labels: set[str] = set()
         for member in group.exceptions[:_MAX_GROUP_MEMBERS]:
             found: str | None = None
             for current in _explicit_chain(member):
-                found = self._declared(current) if self.type_labels else None
+                found = self._declared(current) if (self.type_labels or self.rules) else None
                 if found is None:
                     found = self._label_one(current, depth=depth + 1)
                 if found is not None:
@@ -379,6 +449,7 @@ class CauseLabeler:
             if found is not None:
                 labels.add(found)
         return labels.pop() if len(labels) == 1 else None
+
 
     # ── 저장 태그 ─────────────────────────────────────────────────────────
 
@@ -403,7 +474,10 @@ class CauseLabeler:
         return label if label in self.vocabulary else None
 
     def failing_cause(self, error: str | None, *, partial: bool = False) -> str:
-        """실패 상태 gauge의 원인: 부분 성공이면 `partial`, 아니면 저장 라벨, 없으면 `unclassified`."""
+        """실패 상태 gauge의 원인.
+
+        부분 성공이면 `partial`, 아니면 저장 라벨, 라벨이 없거나 어휘 밖이면 `unclassified`.
+        """
         if partial:
             return CAUSE_PARTIAL
         return self.prefix_of(error) or CAUSE_UNCLASSIFIED
@@ -468,7 +542,7 @@ def _top_modules(exc: BaseException) -> set[str]:
     }
 
 
-def _db_label(exc: BaseException) -> str | None:
+def _db_label(exc: BaseException, declared: Mapping[str, str]) -> str | None:
     """DB 오류(SQLSTATE가 있거나 DB driver·SQLAlchemy 예외)면 `db_transient`·`db_error`."""
     # 이 예외와 그 driver 원본(`orig`)만 본다. 일반 `__cause__`는 바깥 사슬 순회가 따로 본다.
     orig = _safe_getattr(exc, "orig")
@@ -476,6 +550,10 @@ def _db_label(exc: BaseException) -> str | None:
     code = next((found for found in map(_sqlstate, candidates) if found is not None), None)
     if code is None and not any(_top_modules(item) & _DB_MODULES for item in candidates):
         return None
+    if code is not None:
+        mapped = declared.get(code) or declared.get(code[:2])
+        if mapped is not None:
+            return mapped
     if code is not None and is_transient_sqlstate(code, statement_timeout=True):
         return CAUSE_DB_TRANSIENT
     return CAUSE_DB_TRANSIENT if pg_verdict(exc) is Verdict.TRANSIENT else CAUSE_DB_ERROR
