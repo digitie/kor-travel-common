@@ -78,7 +78,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-217](tasks/T-217-login-hydration-readiness.md) | IN_PROGRESS | P1 | 로그인 폼 hydration 준비 경계 | T-215 |
 | [T-218](tasks/T-218-radix-library-unification.md) | IN_PROGRESS | P1 | Radix 공통 UI와 소비 앱 의존성 일치 | 없음 |
 | [T-224](tasks/T-224-ui-admin-server-session.md) | IN_PROGRESS | P1 | 관리 UI 서버 세션·로그인 제한·감사·BFF 공용 모듈 | 없음 |
-| [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | READY | P2 | 관리 셸 역할 형식 오류 보고기 공용화([향후]) | 없음 |
+| [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | IN_PROGRESS | P2 | 관리 셸 역할 형식 오류 보고기 공용화 | 없음 |
 | [T-201](tasks/T-201-ui-package-skeleton.md) | BLOCKED | P0 | packages/ui 골격(ESM·d.ts·subpath exports·`'use client'`/`'use no memo'` 보존·peer react ^19·인라인 아이콘·`cn` extendTailwindMerge·noUncheckedIndexedAccess) + base-ui 사실 확인 3건 기록 + pack 스모크(webpack/Turbopack) | T-109a |
 | [T-203](tasks/T-203-ui-small-components.md) | BLOCKED | P0 | ui 1차 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip) + 단위 테스트(vitest+RTL+jsdom) | T-201 |
 | [T-204](tasks/T-204-ui-contract-standard.md) | BLOCKED | P0 | docs/standards/ui-contract.md 확정(data-slot·testid·heading·sr-only·geo 셀렉터 대응·SemVer 0.x) | T-203 |

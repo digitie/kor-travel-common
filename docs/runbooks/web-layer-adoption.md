@@ -99,3 +99,47 @@
 | Map·PinVi | 큰 공개 응답·ETag가 필요한 경로부터 `web.offload`·`web.conditional` | — |
 
 검증: 304에 본문이 없고 ETag가 200과 같음, 304 경로가 본문 적재를 부르지 않음, `Server-Timing`에 실제 경로 값이 없음, warmup 중 `/ready` 503·완료 뒤 200을 앱 시험으로 확인한다. `prefill_pool`은 PostgreSQL에서만 동작하며 common 시험은 PostgreSQL 없이 돈다(NOT_RUN).
+
+## 4. 관리 셸 역할 형식 오류 보고
+
+공용 `useAdminRoles`의 `onIssue`([AC-17](../standards/admin-console.md))를 운영 지표로 보낸다. 설계·위협 모델·검사 순서의 정본은 [T-225](../tasks/T-225-ui-admin-roles-issue-reporter.md)이고 채택별 할 일은 [소비자 §18](../architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보)이다.
+
+| 모듈 | 제공 | 필요한 extra |
+|---|---|---|
+| `kortravelcommon.admin_roles.ADMIN_ROLES_ISSUES` | 닫힌 5값(`missing`·`not-array`·`invalid-entry`·`unknown-role`·`too-many`) | 없음 |
+| `web.admin_roles_issues` | `make_admin_roles_issue_router(*, path, operation_id, subject_guard, allowed_origins, on_report, on_dropped=None, render_error=None, tags=None, limiter=None)`·`parse_admin_roles_issue_report`·`AdminRolesIssueLimiter`·`MAX_REPORT_BYTES` | `web` |
+| `web.admin_roles_issues_metrics` | `admin_roles_issue_counters(prefix, registry=None)` → `.report(issues)`·`.dropped(count)` | `prometheus` |
+
+```python
+counters = admin_roles_issue_counters("pinvi_web")          # 모듈 import 때(fork 전) 한 번
+router = make_admin_roles_issue_router(
+    path="/auth/me/roles-issues", operation_id="report_admin_roles_issues",
+    subject_guard=staff_subject,                           # 서버 권한 정보로 관리 가능 주체만 통과, 아니면 401·403
+    allowed_origins=lambda: settings.cors_allowed_origins,
+    on_report=counters.report, on_dropped=counters.dropped,
+    render_error=lambda status, code, message: JSONResponse(build_error(code, message), status_code=status),
+)
+```
+
+계약(요약):
+
+- **검사 순서**: Origin → 주체 guard → 본문(512B, 선언·실제) → 형식(`issues` 1~16개, 형식이 맞는 문자열) → 알려진 값 선별(모르는 값은 항목만 dropped) → (주체, 종류) 1시간 중복 제거 → 창 상한(주체 5/60s·worker 30/60s·주체 256) → 센다. 응답은 204(수용·상한 초과·모르는 값만), 403(Origin), guard의 401·403, 400(형식·크기).
+- Origin은 **허용 목록만** 본다(요청 Origin·허용 항목을 모두 `origins.normalize_origin`으로 정규화, `null`·`*`·경로가 붙은 항목은 버림, `Sec-Fetch-Site` 거절 없음 — 다른 origin의 웹이 API를 부르는 것이 정상이다). Origin 검사는 라우트 처리기 앞이라 `subject_guard`(인증·DB)는 허용되지 않은 Origin에서 실행되지 않는다.
+- 본문은 원문 stream을 512B까지만 읽는다(Pydantic 모델 없음). 요청에서 온 값은 어떤 로그에도 남지 않는다. 상한기는 한 이벤트 루프 안에서 `await` 없이 갱신하고 락도 쥔다. **worker마다 따로**이므로 전체 상한은 `30 × worker 수`다.
+- 카운터: `{prefix}_admin_roles_issues_total{issue}`(5값을 0부터)와 `{prefix}_admin_roles_issue_reports_dropped_total`(상한 초과·모르는 항목·중복 표 가득 참). (registry, prefix)별 멱등이며 prefix는 `^[a-z][a-z0-9_]*$`. multiprocess는 master가 fork 전에 만든다.
+- 브라우저는 `@kor-travel/ui/admin-roles-issue-report`의 `createAdminRolesIssueReporter({ endpoint })`를 `useAdminRoles`의 `onIssue`에 **셸(layout) 한 곳에서** 연결한다. 성공(2xx) 응답일 때만 센다: `useAdminRoles(me.data?.data, { pending: !me.isSuccess, onIssue })`.
+- Next UI 서버는 `@kor-travel/ui/admin-metrics`의 `createAdminRolesIssueMetrics({ prefix, isAllowedOrigin, getSessionKey, recordRequest })`로 같은 규칙을 가진 POST 처리기를 만든다(같은 origin BFF 전용, CORS 헤더 없음). `getSessionKey`는 관리 가능 세션일 때만 **이미 해시한** 불투명 키를 돌려주고 아니면 `null`(401)이다.
+
+경보·운영(앱 저장소가 소유):
+
+```yaml
+# 앱 정본 규칙 파일(+ Manager config/prometheus/rules/<app>.yml 사본)
+- alert: <App>AdminRolesIssue
+  expr: increase(<prefix>_admin_roles_issues_total[1h]) > 0
+  labels: { severity: warning }
+- alert: <App>AdminRolesIssueRejected      # 보고가 거절되면 보고기는 모른다 — 라우트의 401·403 시계열을 따로 본다
+  expr: increase(<http_requests_total>{route="<경로>",status_code=~"401|403"}[1h]) > 0
+```
+
+- 소음이 크면 **앱 규칙에서** `for:`를 둔다(공용 규칙 파일은 없다). `<prefix>_admin_roles_issue_reports_dropped_total`이 오르면 상한 초과이거나 UI가 서버보다 새 목록을 보내는 것이다(서버 먼저 배포).
+- 소비자 e2e에 "로그인 → 일부러 형식이 틀린 identity 응답 → 보고 라우트가 204 → 지표 증가" 한 줄을 둔다.

@@ -357,3 +357,16 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | 그 밖 | `ops.redaction`·UI `redactText` 출력은 바뀌지 않는다. |
 
 - 검증 범위: common 단위 시험(Python secret_scrub·공용 가림 벡터, UI 벡터)만 실행했다. Manager 채택 시험은 Manager PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 18. 역할 형식 오류 보고기 채택(UI 1.7.0·Python 1.9.0 후보)
+
+`useAdminRoles`의 `onIssue`([AC-17](../standards/admin-console.md))를 운영 지표로 보내는 보고기를 공용으로 올린다. 설계·위협 모델·검사 순서는 [T-225](../tasks/T-225-ui-admin-roles-issue-reporter.md)가 정본이고, 사용법과 경보 규칙 조각은 [웹 계층 채택 가이드](../runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)에 있다. 추가만 있는 minor다(새 하위 경로·새 모듈·새 상수, 기존 API 변화 없음). 소비자 저장소는 common 릴리스 **뒤에** 바꾼다(이 저장소에서 수정하지 않는다).
+
+| 소비자 | 할 일 |
+|---|---|
+| Geo | `lib/admin-roles-issue-metrics.ts`(createAdminRolesIssueMetrics 사본)와 `lib/admin-roles-issue-report.ts`를 지우고 `@kor-travel/ui/admin-metrics`의 `createAdminRolesIssueMetrics({ prefix: "ktg_ui", isAllowedOrigin, getSessionKey, recordRequest: uiMetrics.recordRequest })`와 `@kor-travel/ui/admin-roles-issue-report`의 `createAdminRolesIssueReporter({ endpoint: "/api/metrics/admin-roles-issues" })`로 바꾼다. `isAllowedOrigin`은 `isSameOriginRequest`에 지금 코드에 박힌 `trustForwardedHeaders`·`publicOrigins`(`KTG_UI_PUBLIC_ORIGINS`)를 **앱이 직접** 넘겨 만든다. `getSessionKey`는 세션 쿠키 값의 해시 앞부분(지금 `sessionKey`)을 돌려주고 쿠키가 없거나 관리 가능 세션이 아니면 `null`을 돌려준다. 지표 이름·라벨·경보 식은 그대로다. `lib/rate-limited-log.ts`는 이 task 범위가 아니라 남긴다. 서버 응답이 달라지는 한 가지: 모르는 형식의 `issue` 값은 400이 아니라 204(+dropped)다. |
+| PinVi | #919가 main에 병합되기 전이면 사본을 거치지 않고 common을 직접 채택한다. `apps/api/app/core/admin_roles_issue_metrics.py`는 `admin_roles_issue_counters("pinvi_web")`로, `apps/api/app/api/v1/admin_roles_issues.py`는 `make_admin_roles_issue_router(path="/auth/me/roles-issues", operation_id=…, subject_guard=…, allowed_origins=lambda: settings.pinvi_cors_allowed_origins, on_report=counters.report, on_dropped=counters.dropped, render_error=<build_error 어댑터>)`로 바꾼다. **`subject_guard`가 핵심이다**: 웹 쿠키 세션 + 서버에 `user` 밖의 역할이 있는 계정만 통과시키고(지금 `_counts_as_staff`) 아니면 401·403을 던진다 — 공개 가입 일반 사용자가 Origin을 직접 써서 경보를 울리지 못해야 한다. 브라우저 쪽 `lib/admin-roles-issue-report.ts`는 `createAdminRolesIssueReporter({ endpoint: API_BASE_URL + "/auth/me/roles-issues" })`로 바꾼다(다른 origin이라 `credentials: include`와 `text/plain`은 보고기가 알아서 정한다). 지표 이름·경보 식은 그대로다. 같은 변경에서 `useAdminIdentity`는 성공 응답일 때만 `onIssue`를 연결한다(`pending: !query.isSuccess`). |
+| Weather·Manager | **지금은 채택 대상이 아니다.** Weather는 BFF가 API 카운터로 넘기는 신뢰 채널(BFF가 주체를 증명하는 방식), Manager는 관리 가능 주체 guard를 먼저 정해야 한다. Manager의 `require_frontend_origin`은 이 변경에서 공용 Origin 검사와 합치지 않는다. 결정이 서면 이 표에 행을 더한다. |
+| Map·Transport·Concierge | AC-17 채택([§12](#12-identity-응답-형식-오류-fail-closed-채택ui-161-후보))이 먼저다. |
+
+- 검증 범위: common 단위·smoke 시험만 실행했다. 소비자 e2e·경보 규칙 확인은 각 교체 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
