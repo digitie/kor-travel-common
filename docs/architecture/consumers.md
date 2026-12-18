@@ -294,7 +294,19 @@ common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-e
 - `createMapStatusFallback(...)`은 지도를 감싼 client component에서 호출한다(Server Component에서 만든 함수는 넘기지 못한다).
 - 검증 범위: common 단위 시험만 실행했다. 실제 WebGL 브라우저·앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
 
-## 11. identity 응답 형식 오류 fail-closed 채택(UI 1.6.1 후보)
+## 11. 앱 전용 메뉴 그룹 이름(ui 1.6.1, 2단계)
+
+ui 1.6.1부터 `opsMenuGroups()`의 앱 전용 링크 그룹(id `ops-extensions`) 기본 이름이 설계 용어 "앱 확장 칸"에서 `운영 도구`로 바뀐다. 각 앱은 2단계 채택 때 자기 화면 성격에 맞는 이름을 `extensionsLabel`로 넘길 수 있다. 그룹 id·순서·빈 그룹 생략은 그대로다([AC-2](../standards/admin-console.md)).
+
+```ts
+opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데이터" });
+```
+
+| 소비자 | 할 일 |
+|---|---|
+| Map·PinVi·Transport·Geo·Weather·Concierge | 가능하면(SHOULD) 화면 성격에 맞는 `extensionsLabel`을 넘긴다(넘기지 않으면 `운영 도구`). 다른 그룹 이름과 겹치면 `buildAdminMenu`가 던진다. 메뉴 라벨 `앱 확장 칸`을 기대하는 단위 시험·e2e 선택자를 고친다. 그룹을 찾을 때는 라벨 대신 id `ops-extensions`를 쓴다. |
+
+## 12. identity 응답 형식 오류 fail-closed 채택(UI 1.6.1 후보)
 
 `/v1/admin/me`에 `roles`가 없거나 틀리면 셸 전체가 깨지던 것을([AC-17](../standards/admin-console.md)) common UI가 막는다. `adminIdentityRoles`·`AdminIdentity`·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`·`opsCapabilitiesKey`는 이제 배열이 아닌 값에도 던지지 않으므로 올리기만 해도 크래시는 사라진다. `adminIdentityRoles`는 앞뒤 공백이 있는 역할 이름을 더는 고쳐 표시하지 않는다(정상 응답에는 영향 없음). 다만 권한 판단을 공용 parser로 옮기고 안내를 붙이는 일은 앱이 한다([사용법](shared-admin-settings.md#3-관리자-rail계정메뉴ui)).
 

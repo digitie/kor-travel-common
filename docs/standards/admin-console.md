@@ -1,14 +1,14 @@
 # 관리자 메뉴·역할 규칙
 
 - 정본 지위: 일곱 소비자 관리자 화면의 주 메뉴 구성·이름과 기준 역할·라우트 권한 규칙의 정본. 구현 위치와 소비자 이관은 [공용 설정·메뉴 구성](../architecture/shared-admin-settings.md)을 따른다.
-- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-16 provider 비밀값 암호화, AC-17 identity 응답 형식 오류).
+- 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-2 앱 전용 링크 그룹 이름, AC-17 identity 응답 형식 오류).
 
 ## 1. 주 메뉴 구성
 
 | ID | 수준 | 규칙 |
 |---|---|---|
-| AC-1 | MUST | 그룹 순서는 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템이다. `@kor-travel/ui/admin-menu`의 `buildAdminMenu`로 만든다. |
-| AC-2 | MUST | 수집 파이프라인·모니터링·앱 확장 칸 그룹은 `opsMenuGroups()`가 만든 그룹과 이름을 그대로 쓴다. |
+| AC-1 | MUST | 그룹 순서는 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 그룹(id `ops-extensions`) → 시스템이다. `@kor-travel/ui/admin-menu`의 `buildAdminMenu`로 만든다. |
+| AC-2 | MUST | 수집 파이프라인·모니터링·앱 전용 링크 그룹은 `opsMenuGroups()`가 만든 그룹을 그대로 쓴다. 수집 파이프라인·모니터링 이름은 바꾸지 않는다. 앱 전용 링크 그룹의 표시 이름은 앱이 `extensionsLabel`로 정할 수 있고(예: `지도 데이터`), 정하지 않으면 `운영 도구`(`OPS_EXTENSIONS_GROUP_LABEL`)다. 링크가 없으면 그룹을 그리지 않는다. 그룹 이름은 서로 겹치면 안 된다(목록의 접근 가능한 이름이 같아진다) — `buildAdminMenu`가 겹침을 예외로 막는다. 설계 용어("확장 칸"·"slot" 등)를 메뉴 라벨로 쓰지 않는다. |
 | AC-3 | MUST | 시스템 그룹의 표준 항목 이름은 `파일 관리`, `백업`, `설정`, `API 점검`이며 이 순서다. 앱에 없는 항목은 생략한다. 개발 전용 도구는 시스템 그룹 맨 끝(`extra`)에 둔다. |
 | AC-4 | MUST | 메뉴·그룹 라벨은 한국어다. 영어는 고유명사(Dagster, Grafana, POI, VWorld 등)와 제공자 원문에만 쓴다. |
 | AC-5 | SHOULD | 같은 개념은 앱 사이에 같은 이름을 쓴다(예: `대시보드`, `설정`). 앱 도메인 그룹 이름은 앱이 정하되 기존 그룹과 겹치지 않게 한다. |

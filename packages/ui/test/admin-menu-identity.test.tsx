@@ -32,11 +32,33 @@ describe("buildAdminMenu", () => {
     expect(groups.at(-1)?.items.map(item => item.label)).toEqual(["파일 관리", "설정", "개발 도구"]);
   });
 
+  it("앱이 정한 앱 전용 그룹 이름이 메뉴 목록의 접근 가능한 이름이 된다", () => {
+    const ops = opsMenuGroups({
+      capabilities: ["overview"], routes: { overview: "/ops" },
+      extensions: [{ id: "uploads", href: "/uploads", label: "오프라인 업로드" }], extensionsLabel: "지도 데이터",
+    });
+    render(<AppMenu groups={buildAdminMenu({ ops })} />);
+    expect(screen.getByRole("list", { name: "지도 데이터" })).toBeTruthy();
+    expect(screen.queryByText(/확장 칸/)).toBeNull();
+  });
+
   it("빈 그룹을 빼고 예약 id·중복 id·외부 ops 그룹을 거부한다", () => {
     expect(buildAdminMenu({})).toEqual([]);
     expect(() => buildAdminMenu({ domains: [{ id: "system", items: [] }] })).toThrow(/예약어/);
     expect(() => buildAdminMenu({ domains: [{ id: "d", items: [] }, { id: "d", items: [] }] })).toThrow(/그룹 id 'd'가 중복/);
     expect(() => buildAdminMenu({ ops: [{ id: "x", items: [] }] })).toThrow(/opsMenuGroups/);
+    const extensions = [{ id: "ext", href: "/ext", label: "원장" }];
+    expect(() => buildAdminMenu({
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: " 시스템 " }),
+      system: { settings: { id: "settings", href: "/settings" } },
+    })).toThrow(/그룹 이름 '시스템'/);
+    expect(() => buildAdminMenu({
+      domains: [{ id: "data", label: "지도 데이터", items: [{ id: "d", href: "/d", label: "데이터" }] }],
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: "지도 데이터" }),
+    })).toThrow(/겹칩니다/);
+    expect(buildAdminMenu({
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: "모니터링" }),
+    }).map(group => group.label)).toEqual(["모니터링"]);
     expect(() => buildAdminMenu({
       home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
     })).toThrow(/중복/);

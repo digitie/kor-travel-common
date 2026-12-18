@@ -71,6 +71,9 @@ export function OpsNavigation({ capabilities, active, hrefFor, extensions = [], 
 
 export type OpsMenuRoutes = Partial<Record<OpsNavView, string>>;
 
+/** 앱 전용 링크 그룹(`ops-extensions`)의 기본 표시 이름. 앱은 `opsMenuGroups({ extensionsLabel })`로 바꾼다. */
+export const OPS_EXTENSIONS_GROUP_LABEL = "운영 도구";
+
 function routeKey(href: string) {
   if (!href || sanitizeLocalPath(href) !== href) return null;
   const url = new URL(href, "https://local.invalid");
@@ -81,10 +84,16 @@ function routeKey(href: string) {
 }
 
 /** 권한과 경로가 모두 있는 화면만 표시한다. 확장 링크도 앱에서 권한을 확인한 뒤 넘긴다. */
-export function opsMenuGroups({ capabilities, routes, extensions = [], failureCount, icons }: {
+export function opsMenuGroups({ capabilities, routes, extensions = [], extensionsLabel, failureCount, icons }: {
   capabilities: readonly string[];
   routes: OpsMenuRoutes;
   extensions?: readonly AppMenuLinkItem[];
+  /**
+   * 앱 전용 링크 그룹의 표시 이름(예: "지도 데이터"). 비었거나 공백뿐이면 `OPS_EXTENSIONS_GROUP_LABEL`을 쓴다.
+   * 짧은 명사구(2~6자 권장)로 쓰고 다른 그룹 이름과 겹치지 않게 한다(`buildAdminMenu`가 겹침을 거부한다).
+   * 그룹 id `ops-extensions`는 바뀌지 않는다. 링크가 하나도 없으면 그룹 자체를 만들지 않는다.
+   */
+  extensionsLabel?: string;
   /** 조회 권한이 있는 미확인 실패 건수. 결측과 0은 배지를 붙이지 않는다. */
   failureCount?: number | null;
   icons?: Partial<Record<OpsNavView, ReactNode>>;
@@ -116,7 +125,7 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], failureCo
   return [
     { id: "ops-pipeline", label: COLLECTION_PIPELINE_TITLE, items: pipeline },
     { id: "ops-monitoring", label: "모니터링", items: monitoring },
-    { id: "ops-extensions", label: "앱 확장 칸", items: extra },
+    { id: "ops-extensions", label: extensionsLabel?.trim() || OPS_EXTENSIONS_GROUP_LABEL, items: extra },
   ].filter(group => group.items.length > 0);
 }
 

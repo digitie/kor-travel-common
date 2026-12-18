@@ -811,6 +811,94 @@
     {
       "input": "client 211.234.10.0 connected",
       "expected": "client [REDACTED:pii] connected"
+    },
+    {
+      "input": "Token refresh job",
+      "expected": "Token refresh job"
+    },
+    {
+      "input": "Token: ab12",
+      "expected": "Token: [REDACTED]"
+    },
+    {
+      "input": "token bucket 한도 초과",
+      "expected": "token bucket 한도 초과"
+    },
+    {
+      "input": "token ghp_abcdEFGH1234",
+      "expected": "token [REDACTED]"
+    },
+    {
+      "input": "API key rotation",
+      "expected": "API key rotation"
+    },
+    {
+      "input": "API_KEY=rot",
+      "expected": "API_KEY=[REDACTED]"
+    },
+    {
+      "input": "secret santa",
+      "expected": "secret santa"
+    },
+    {
+      "input": "secret: santa",
+      "expected": "secret: [REDACTED]"
+    },
+    {
+      "input": "Bearer 인증 실패",
+      "expected": "Bearer 인증 실패"
+    },
+    {
+      "input": "Bearer abc 인증 실패",
+      "expected": "Bearer [REDACTED] 인증 실패"
+    },
+    {
+      "input": "missing bearer token",
+      "expected": "missing bearer token"
+    },
+    {
+      "input": "Bearer tok",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "Basic profile loader",
+      "expected": "Basic profile loader"
+    },
+    {
+      "input": "Basic dXNlcjpwYXNz loader",
+      "expected": "Basic [REDACTED] loader"
+    },
+    {
+      "input": "토큰 갱신 job: Token refresh 실패, token bucket 재설정",
+      "expected": "토큰 갱신 job: Token refresh 실패, token bucket 재설정"
+    },
+    {
+      "input": "토큰 갱신 job: Token 7f3a9c2b 실패",
+      "expected": "토큰 갱신 job: Token [REDACTED] 실패"
+    },
+    {
+      "input": "API key 교체 일정과 secret santa 행사 안내",
+      "expected": "API key 교체 일정과 secret santa 행사 안내"
+    },
+    {
+      "input": "API key 교체: api_key=K9zz 적용",
+      "expected": "API key 교체: api_key=[REDACTED] 적용"
+    },
+    {
+      "input": "Authorization: Token abc123def456",
+      "expected": "Authorization: Token [REDACTED]"
+    },
+    {
+      "input": "TOKEN Abc1 and Token abcdefghijklmnopq",
+      "expected": "TOKEN [REDACTED] and Token [REDACTED]"
+    },
+    {
+      "input": "Basic YTpi and Token ABCdefgh",
+      "expected": "Basic [REDACTED] and Token [REDACTED]"
+    },
+    {
+      "input": "Token API 호출 한도와 Token Refresh 일정",
+      "expected": "Token API 호출 한도와 Token Refresh 일정"
     }
   ],
   "values": [
