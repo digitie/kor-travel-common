@@ -7,9 +7,14 @@
 // Derived-From: kor-travel-geo@fa8f1e7b3bed32cb0712266b2ccbb2f51b10a2f4 kor-travel-geo-ui/components/vworld/map-utils.ts (GPL-3.0-only)
 // Derived-From: pinvi@d64c3fe189415a18c0de53fef9e7026f999495bc apps/web/components/trips/TripMapView.tsx
 // Modified: 2026-12-17 — 지도 엔진을 주입받는 적재·WebGL 확인·상태 표시·카메라·크기 동기화로 분리했다.
+// Modified: 2026-12-18 — 엔진 errorFallback·loadingSkeleton에 넘기는 지도 표시 불가 오버레이를 더했다.
 "use client";
 
-import { createContext, use, useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  createContext, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
+  type ReactElement, type ReactNode, type Ref,
+} from "react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { parseVWorldBrowserKey } from "./vworld-key.js";
 
@@ -262,6 +267,193 @@ export function useMapRetry(): { attempt: number; retry: () => void } {
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   return { attempt, retry };
 }
+
+/* ───────────────────────── 지도 표시 불가 오버레이 ───────────────────────── */
+
+/**
+ * `vworld-map-web` 1.1.0 `VWorldMapErrorCode`와 같은 값. 엔진을 import하지 않으려고 여기서 다시 적는다.
+ * 엔진은 minor에서 코드를 더할 수 있으므로 받는 쪽은 `string`도 받고 모르는 코드는 일반 안내로 보인다.
+ */
+export type MapStatusErrorCode =
+  | "missing-api-key"
+  | "webgl-unsupported"
+  | "map-init-error"
+  | "style-load-failed"
+  | "load-timeout";
+
+/** 알려진 {@link MapStatusErrorCode} 전부. */
+export const MAP_STATUS_ERROR_CODES: readonly MapStatusErrorCode[] = Object.freeze([
+  "missing-api-key", "webgl-unsupported", "map-init-error", "style-load-failed", "load-timeout",
+]);
+
+export function isMapStatusErrorCode(value: unknown): value is MapStatusErrorCode {
+  return typeof value === "string" && (MAP_STATUS_ERROR_CODES as readonly string[]).includes(value);
+}
+
+/** 엔진 `isRetryableMapError`와 같다. 모르는 코드는 다시 시도를 내지 않는다(엔진의 `retryable`을 따로 넘긴다). */
+export function isRetryableMapStatusCode(code: string): boolean {
+  return code === "map-init-error" || code === "style-load-failed" || code === "load-timeout";
+}
+
+/** 문구 재정의. 원본 오류 메시지·URL·키를 넣지 않는다. */
+export type MapStatusCopy = { title?: ReactNode; hint?: ReactNode; retryLabel?: string };
+
+type DefaultCopy = { title: string; hint: (canRetry: boolean) => string };
+const NETWORK_HINT = (canRetry: boolean) => canRetry
+  ? "네트워크 연결을 확인한 뒤 다시 시도해 주세요."
+  : "네트워크 연결을 확인한 뒤 페이지를 새로고침해 주세요.";
+const ERROR_COPY: Record<MapStatusErrorCode | "default", DefaultCopy> = {
+  "missing-api-key": { title: "지도 키가 설정되지 않았습니다", hint: () => "관리자에게 문의해 주세요." },
+  "webgl-unsupported": {
+    title: "이 브라우저에서는 지도를 표시할 수 없습니다",
+    hint: () => "브라우저 설정에서 하드웨어 가속(그래픽 가속)을 켜거나 다른 브라우저로 접속해 주세요.",
+  },
+  "map-init-error": {
+    title: "지도를 시작하지 못했습니다",
+    hint: (canRetry) => canRetry ? "다시 시도해 주세요. 계속되면 페이지를 새로고침해 주세요." : "페이지를 새로고침해 주세요.",
+  },
+  "style-load-failed": { title: "지도를 불러오지 못했습니다", hint: NETWORK_HINT },
+  "load-timeout": { title: "지도 응답이 지연되고 있습니다", hint: NETWORK_HINT },
+  default: {
+    title: "지도를 표시할 수 없습니다",
+    hint: (canRetry) => canRetry ? "잠시 뒤 다시 시도해 주세요." : "페이지를 새로고침하거나 관리자에게 문의해 주세요.",
+  },
+};
+const LOADING_MESSAGE = "지도를 불러오는 중…";
+const RETRY_LABEL = "다시 시도";
+
+// 다시 시도 버튼은 누르는 즉시 사라진다. 같은 문서에 다음으로 나타나는 오버레이(로딩 또는 다시 실패)가 초점을 받는다.
+const RETRY_FOCUS_WINDOW_MS = 10_000;
+const pendingRetryFocus = new WeakMap<Document, number>();
+
+function takeRetryFocus(doc: Document): boolean {
+  const at = pendingRetryFocus.get(doc);
+  pendingRetryFocus.delete(doc);
+  return at !== undefined && Date.now() - at <= RETRY_FOCUS_WINDOW_MS;
+}
+
+export type MapStatusOverlayProps =
+  | {
+    state: "loading";
+    /** 기본 "지도를 불러오는 중…". */
+    message?: ReactNode;
+    className?: string;
+  }
+  | {
+    state: "error";
+    /** 엔진 오류 코드. 모르는 값은 일반 안내로 보이고 화면에 그대로 쓰지 않는다. */
+    code: MapStatusErrorCode | (string & {});
+    /** 엔진 `retry`. 다시 시도할 수 있을 때만 버튼을 보인다. */
+    retry?: () => void;
+    /** 엔진 `retryable`. 알려진 코드는 표가 우선하고(거짓이면 끈다), 모르는 코드는 참일 때만 버튼을 보인다. */
+    retryable?: boolean;
+    copy?: MapStatusCopy;
+    /** 표시된 뒤 한 번 호출한다(기록용). render 중 부수효과를 피하려고 effect에서 부른다. */
+    onShow?: () => void;
+    className?: string;
+  };
+
+/**
+ * 지도를 보일 수 없을 때(로딩·실패) 지도 자리를 덮는 판. 부모는 `position: relative`와 높이를 가진다.
+ * 로딩은 `status`, 실패는 `alert`로 알린다. 원본 오류·주소·키는 받지도 그리지도 않는다.
+ * `data-slot="map-status-overlay"`·`data-state`(`loading`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다.
+ * 스타일은 `@kor-travel/ui/map-engine.css`.
+ */
+export function MapStatusOverlay(props: MapStatusOverlayProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const focusTarget = useRef<HTMLElement>(null);
+  const showEvent = useEffectEvent(() => { if (props.state === "error") props.onShow?.(); });
+
+  useEffect(() => {
+    const element = root.current;
+    showEvent();
+    if (!element || !takeRetryFocus(element.ownerDocument)) return;
+    const active = element.ownerDocument.activeElement;
+    // 사용자가 그사이 다른 곳으로 옮긴 초점은 빼앗지 않는다.
+    if (!active || active.contains(element)) focusTarget.current?.focus({ preventScroll: true });
+  }, []);
+  useLayoutEffect(() => {
+    const element = root.current;
+    return () => {
+      // 초점을 가진 채 사라지면 body로 떨어지지 않게 초점 가능한 조상(지도 영역)으로 넘기고, 곧 다음 판(다시 실패 등)이
+      // 나타나면 그 판이 이어받게 한다.
+      if (!element?.contains(element.ownerDocument.activeElement)) return;
+      pendingRetryFocus.set(element.ownerDocument, Date.now());
+      element.parentElement?.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  if (props.state === "loading") {
+    return <div ref={root} data-slot="map-status-overlay" data-state="loading" aria-busy="true"
+      className={props.className}>
+      <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="status" aria-live="polite" tabIndex={-1}>
+        <span data-slot="map-status-spinner" aria-hidden="true" />
+        <p data-slot="map-status-title">{props.message ?? LOADING_MESSAGE}</p>
+      </div>
+    </div>;
+  }
+
+  const known = isMapStatusErrorCode(props.code) ? props.code : null;
+  // 알려진 코드는 표로 판정한다(키 없음·WebGL 미지원에는 `retryable`이 참이어도 버튼을 내지 않는다).
+  // 모르는 코드는 엔진의 `retryable`이 참일 때만 버튼을 보인다.
+  const canRetry = !!props.retry && (known !== null
+    ? isRetryableMapStatusCode(known) && props.retryable !== false
+    : props.retryable === true);
+  const fallback = ERROR_COPY[known ?? "default"];
+  const title = props.copy?.title ?? fallback.title;
+  const hint = props.copy?.hint ?? fallback.hint(canRetry);
+  const retry = props.retry;
+  return <div ref={root} data-slot="map-status-overlay" data-state="error" data-code={known ?? "unknown"}
+    className={props.className}>
+    <div data-slot="map-status-body">
+      <div ref={canRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-message"
+        role="alert" tabIndex={-1}>
+        <TriangleAlertIcon aria-hidden="true" size={20} />
+        <p data-slot="map-status-title">{title}</p>
+        {hint ? <p data-slot="map-status-hint">{hint}</p> : null}
+      </div>
+      {canRetry && retry ? <button ref={focusTarget as Ref<HTMLButtonElement>} type="button" data-slot="map-status-retry"
+        onClick={(event) => {
+          pendingRetryFocus.set(event.currentTarget.ownerDocument, Date.now());
+          retry();
+        }}>{props.copy?.retryLabel ?? RETRY_LABEL}</button> : null}
+    </div>
+  </div>;
+}
+
+/** 엔진 `errorFallback` 인자와 구조가 같다. `vworld-map-web`의 `VWorldMapErrorState`를 그대로 받는다. */
+export type MapStatusFallbackState = {
+  code: string;
+  /** 받기만 하고 그리지 않는다. `onFailure`로만 넘긴다. */
+  error?: unknown;
+  retryable?: boolean;
+  retry?: () => void;
+};
+
+export type MapStatusFallbackOptions = {
+  /** 코드별 문구 재정의. `default`는 모르는 코드에 쓴다. */
+  copy?: Partial<Record<MapStatusErrorCode | "default", MapStatusCopy>>;
+  className?: string;
+  /** 실패가 표시된 뒤 한 번 호출한다. 원본 오류를 기록할 때 앱이 가린 뒤 남긴다. */
+  onFailure?: (failure: { code: string; error: unknown }) => void;
+};
+
+/**
+ * 엔진 `errorFallback` render prop을 만든다. 예: `errorFallback={createMapStatusFallback({ onFailure })}`.
+ * React Server Component에서는 함수를 넘길 수 없으므로 지도를 감싼 client component에서 쓴다.
+ */
+export function createMapStatusFallback(options: MapStatusFallbackOptions = {}): (state: MapStatusFallbackState) => ReactElement {
+  const { copy, className, onFailure } = options;
+  return function mapStatusFallback({ code, error, retryable, retry }: MapStatusFallbackState) {
+    const known = isMapStatusErrorCode(code) ? code : "default";
+    return <MapStatusOverlay key={code} state="error" code={code} retry={retry} retryable={retryable}
+      copy={copy?.[known]} className={className}
+      onShow={onFailure ? () => onFailure({ code, error }) : undefined} />;
+  };
+}
+
+/** 기본 문구의 `errorFallback`. `<VWorldMapView errorFallback={mapStatusFallback} />`. */
+export const mapStatusFallback: (state: MapStatusFallbackState) => ReactElement = createMapStatusFallback();
 
 /* ───────────────────────── 카메라 ───────────────────────── */
 
