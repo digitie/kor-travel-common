@@ -18,6 +18,7 @@
 | ``conditional`` · ``offload`` | 내용 ETag·304, worker thread 직렬화·gzip |
 | ``timing`` · ``result_cache`` | Server-Timing·느린 요청 로그, release 키 결과 캐시 |
 | ``warmup`` | 기동 warmup·``/ready`` 상태 |
+| ``metrics_auth`` | Prometheus ``/metrics``용 지표 전용 Bearer 의존성(fail-closed, 상수 시간) |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
 """
