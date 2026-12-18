@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -64,7 +65,8 @@ def _count(tools, db, where="v = 'before'"):
 
 
 def _backup(tools, target, **kwargs):
-    """기본은 manifest v2 + directory 형식(병렬 2)."""
+    """이 시험은 v2·directory 형식(병렬 2)을 켜서 쓴다 — 엔진 기본값은 v1·custom이다."""
+    kwargs.setdefault("dump_format", "directory")
     kwargs.setdefault("jobs", 2)
     return eng.create_backup(tools, target.root, target.role, target.database,
                              instance="test", schema_revision=None, **kwargs)
@@ -349,14 +351,125 @@ def test_drill_reports_missing_tables(env):
 
 def test_gc_mixes_formats(env):
     tools, target = env
-    old = _backup(tools, target, dump_format="custom", manifest_version=1)
+    old = _backup(tools, target, dump_format="custom")  # 기본: v1·custom
+    assert old.schema_version == 1
     time.sleep(1.1)  # backup_id는 초 단위 시각이 앞이다(같은 초면 순서가 임의)
     new = _backup(tools, target)
     info = eng.read_database_info(tools, target.database)
     result = eng.gc_backups(target.root, "app", eng.RetentionPolicy(keep_count=1),
-                            system_identifier=info.system_identifier, dry_run=False)
+                            system_identifier=info.system_identifier, dry_run=False,
+                            tools=tools)
     assert result.delete == (old.backup_id,) and result.kept == {new.backup_id: "keep_count"}
     assert result.freed_bytes > old.dump["size_bytes"]
     assert [r.backup_id for r in eng.list_backups(target.root, "app")] == [new.backup_id]
     # 남은 directory 덤프를 쓰는 데 지장이 없다.
     assert swap.drill_backup(tools, target, new.backup_id).ok
+
+
+# --- 설계 리뷰 반영: 복원 확인(table_count)·실제 hook 경로·toc.dat만 나열 -----------------------
+
+
+def _rewrite_manifest(artifact: Path, mutate) -> None:
+    """manifest.json을 고치고 SHA256SUMS를 맞춘다(검증은 통과한다)."""
+    path = artifact / "manifest.json"
+    body = json.loads(path.read_text())
+    mutate(body)
+    path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    lines = [f"{digest}  manifest.json" if line.endswith("  manifest.json") else line
+             for line in (artifact / "SHA256SUMS").read_text().splitlines()]
+    (artifact / "SHA256SUMS").write_text("\n".join(lines) + "\n")
+
+
+def _extra_objects(tools, target):
+    owner = tools.sql("postgres", "SELECT pg_get_userbyid(datdba) FROM pg_database "
+                                  "WHERE datname = :'d'", variables={"d": target.database})[0][0]
+    tools.sql(target.database, f'''SET ROLE "{owner}";
+        CREATE TABLE ev (id int, d date) PARTITION BY RANGE (d);
+        CREATE TABLE ev_a PARTITION OF ev FOR VALUES FROM ('2026-01-01') TO ('2026-07-01');
+        CREATE TABLE ev_b PARTITION OF ev FOR VALUES FROM ('2026-07-01') TO ('2027-01-01');
+        CREATE TABLE "MixedCase" (id int);
+        CREATE TABLE "with space" (id int);
+        CREATE TABLE "quo""te" (id int)''')
+
+
+def test_restore_check_with_partitions_quoted_names_and_extension(env):
+    """파티션·대소문자·공백·따옴표 이름·extension이 있어도 table_count와 복원 확인이 맞는다."""
+    tools, target = env
+    _extra_objects(tools, target)
+    manifest = _backup(tools, target)
+    tables = eng.toc_tables(tools.list_toc(eng.dump_path(target.root, manifest)))
+    names = {name for _, name in tables}
+    assert {"t", "ev", "ev_a", "ev_b", "MixedCase"} <= names
+    assert "with" not in names  # 이름에 공백이 있으면 필드 경계를 알 수 없어 건너뛴다
+    assert manifest.dump["table_count"] == len(tables) >= 5
+    assert swap.drill_backup(tools, target, manifest.backup_id).ok
+    plan, record = _plan_and_run(tools, target, manifest.backup_id)
+    assert record["state"] == "done", record["phases"]
+    # 파티션 하나가 복원에서 빠지면 막는다.
+    class DropsPartition(eng.LocalPgTools):
+        def restore_from(self, host_path, database, *, jobs, application_name):
+            super().restore_from(host_path, database, jobs=jobs,
+                                 application_name=application_name)
+            self.sql(database, "DROP TABLE ev_a", application_name=application_name)
+
+    losing = DropsPartition(bin_dir=tools.bin_dir, backup_dir=tools.backup_dir)
+    result = swap.drill_backup(losing, target, manifest.backup_id)
+    assert not result.ok and "RESTORE_INCOMPLETE" in {f.code for f in result.findings}
+
+
+def test_table_count_mismatch_blocks_even_when_nothing_is_missing(env):
+    """TOC 파서가 manifest보다 적게 읽으면 확인이 비어 통과하지 않는다(fail-closed)."""
+    tools, target = env
+    manifest = _backup(tools, target)
+    artifact = target.root / "app" / manifest.backup_id
+    _rewrite_manifest(artifact, lambda body: body["dump"].update(
+        table_count=body["dump"]["table_count"] + 1))
+    result = swap.drill_backup(tools, target, manifest.backup_id)
+    assert not result.ok
+    blocking = {f.code: f.message for f in result.findings if f.blocking}
+    assert "RESTORE_INCOMPLETE" in blocking and "manifest" in blocking["RESTORE_INCOMPLETE"]
+
+
+def test_v1_drill_passes_with_limited_check_warning(env):
+    tools, target = env
+    old = _backup(tools, target, dump_format="custom")
+    assert "table_count" not in old.dump
+    plan = swap.plan_restore_swap(tools, target, old.backup_id)
+    assert plan.can_run and "RESTORE_CHECK_LIMITED" in {
+        f.code for f in plan.findings if not f.blocking}
+    assert swap.drill_backup(tools, target, old.backup_id).ok
+
+
+def test_real_output_hooks_are_called_for_directory_dumps(env):
+    tools, target = env
+
+    class Hooked(eng.LocalPgTools):
+        needs_output_hooks = True
+        calls: list = []
+
+        def prepare_output(self, partial):
+            self.calls.append(("prepare", partial.name.endswith(".partial")))
+
+        def adopt_output(self, host_path):
+            self.calls.append(("adopt", host_path.name, host_path.exists()))
+
+    hooked = Hooked(bin_dir=tools.bin_dir, backup_dir=tools.backup_dir)
+    manifest = _backup(hooked, target)
+    assert hooked.calls == [("prepare", True), ("adopt", "db.dir", True)]
+    assert manifest.dump_format == "directory"
+    assert eng.verify_backup(hooked, target.root, "app", manifest.backup_id, level="toc").ok
+
+
+def test_toc_listing_from_toc_dat_alone(env, tmp_path):
+    """미결 결정 6(설계 §12.8): `pg_restore --list`가 `toc.dat`만으로 나열되는지 관찰한다."""
+    tools, target = env
+    manifest = _backup(tools, target)
+    only = tmp_path / "toc_only" / "db.dir"
+    only.mkdir(parents=True)
+    shutil.copy(eng.dump_path(target.root, manifest) / "toc.dat", only / "toc.dat")
+    try:
+        listing = tools.list_toc(only)
+    except eng.BackupError as exc:
+        pytest.xfail(f"toc.dat만으로는 나열하지 못한다({exc.code}) — 설계 §12.8 결정 6")
+    assert eng.toc_digest(listing)[0] == manifest.dump["toc_sha256"]
