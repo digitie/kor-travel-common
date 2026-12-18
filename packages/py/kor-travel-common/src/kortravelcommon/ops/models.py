@@ -59,13 +59,18 @@ Seq = Annotated[
 SHORT_TEXT_MAX = 300
 """가린 한 줄 설명·오류 문구의 상한(글자 수)."""
 
-_SHORT_TEXT_PRECAP = 8192
-_ELLIPSIS = "…"
-_REDACTED_MARK = "[REDACTED]"
+# 가림 규칙은 64 KiB 입력까지 ReDoS 시험을 거쳤다(`redaction.json`). 그보다 긴 원문은 마지막
+# 공백에서 끊어 경계에 걸친 비밀 조각을 통째로 버린다 — 반쪽 비밀은 패턴에 안 걸릴 수 있다.
+_SHORT_TEXT_PRECAP = 65536
+_ELLIPSIS = "\u2026"
+_MARK_PREFIX = "[REDACTED"
+_MARK_MAX = 32
+_MAX_PASSES = 8
 
 
 def _joins_previous(ch: str) -> bool:
-    """앞 글자에 붙어 한 글자로 보이는 code point(결합 부호·ZWJ·이체자 선택자·피부색 수식자)."""
+    """앞 글자에 붙어 한 글자로 보이는 code point(결합 부호·ZWJ·이체자 선택자·피부색 수식자·
+    emoji tag·한글 조합형 중성/종성)."""
     cp = ord(ch)
     return (
         unicodedata.combining(ch) != 0
@@ -73,31 +78,69 @@ def _joins_previous(ch: str) -> bool:
         or cp == 0x200D
         or 0xFE00 <= cp <= 0xFE0F
         or 0xE0100 <= cp <= 0xE01EF
+        or 0xE0020 <= cp <= 0xE007F
         or 0x1F3FB <= cp <= 0x1F3FF
+        or 0x1160 <= cp <= 0x11FF
+        or 0xD7B0 <= cp <= 0xD7FF
     )
+
+
+def _is_regional_indicator(ch: str) -> bool:
+    return 0x1F1E6 <= ord(ch) <= 0x1F1FF
+
+
+def _safe_cut(text: str, cut: int) -> int:
+    """`text[:cut]`이 글자 묶음(grapheme)·가림 표식 가운데를 끊지 않게 `cut`을 앞으로 물린다."""
+    while cut > 0:
+        before = cut
+        # 결합 시퀀스 가운데면 시퀀스 앞까지(ZWJ로 이어진 이모지 전체 포함).
+        while cut > 0 and (_joins_previous(text[cut]) or text[cut - 1] == "\u200d"):
+            cut -= 1
+        # 국기(regional indicator 두 개)를 반쪽으로 남기지 않는다.
+        if cut > 0 and _is_regional_indicator(text[cut]) and _is_regional_indicator(text[cut - 1]):
+            run = 0
+            while cut - run - 1 >= 0 and _is_regional_indicator(text[cut - run - 1]):
+                run += 1
+            if run % 2:
+                cut -= 1
+        # `[REDACTED]`·`[REDACTED:pii]` 같은 표식을 걸쳐 자르면 표식 앞까지.
+        start = text.rfind("[", max(0, cut - _MARK_MAX), cut)
+        if start != -1 and "]" not in text[start:cut] and text.startswith(_MARK_PREFIX, start):
+            cut = start
+        if cut == before:
+            break
+    return cut
+
+
+def _truncate(text: str, limit: int) -> str:
+    cut = _safe_cut(text, limit - len(_ELLIPSIS))
+    return text[:cut].rstrip() + _ELLIPSIS
 
 
 def normalize_short_text(value: str, *, limit: int = SHORT_TEXT_MAX) -> str:
     """가린(`redact_text`) 뒤 `limit`자를 넘으면 안전한 경계에서 잘라 `…`를 붙인다.
 
     가림이 먼저다 — 자른 뒤 가리면 잘린 비밀 조각이 패턴에 걸리지 않고 남는다. 자를 때는
-    결합 부호·ZWJ 시퀀스 가운데나 `[REDACTED]` 표식 가운데를 끊지 않고, 끝 공백은 지운다.
-    결과는 항상 `limit`자 이하다. 이미 짧고 가릴 것이 없는 값은 그대로 돌려준다."""
-    if limit < 2:
-        raise ValueError("limit은 2 이상이어야 한다.")
-    # 아주 긴 원문은 가림 비용을 묶으려 먼저 넉넉히 줄인다(살아남는 앞 300자의 문맥은 충분).
-    text = redact_text(value[:_SHORT_TEXT_PRECAP])
-    if len(text) <= limit:
-        return text
-    cut = limit - len(_ELLIPSIS)
-    # 결합 시퀀스 가운데면 시퀀스 앞까지 물린다(ZWJ로 이어진 이모지 전체 포함).
-    while cut > 0 and (_joins_previous(text[cut]) or text[cut - 1] == "‍"):
-        cut -= 1
-    # `[REDACTED]` 표식을 걸쳐 자르면 표식 앞까지 물린다.
-    start = text.rfind("[", max(0, cut - len(_REDACTED_MARK) + 1), cut)
-    if start != -1 and text.startswith(_REDACTED_MARK, start) and start + len(_REDACTED_MARK) > cut:
-        cut = start
-    return text[:cut].rstrip() + _ELLIPSIS
+    글자 묶음(결합 부호·ZWJ 이모지·국기·한글 조합형)이나 가림 표식 가운데를 끊지 않고 끝 공백은
+    지운다. 자른 결과를 다시 가려 바뀌지 않을 때까지 되풀이한다 — 잘린 낱말이 가림 예외(예:
+    `invalid`)에서 벗어나 재검증 때 값이 바뀌는 일이 없다(멱등: `f(f(x)) == f(x)`).
+    수렴하지 않으면 값 전체를 `[REDACTED]`로 둔다. 결과는 항상 `limit`자 이하다."""
+    if limit < 16:
+        raise ValueError("limit은 16 이상이어야 한다.")
+    if len(value) > _SHORT_TEXT_PRECAP:
+        head = value[:_SHORT_TEXT_PRECAP]
+        space = max(head.rfind(ch) for ch in " \t\n\r")
+        if space <= 0:
+            return "[REDACTED]"
+        value = head[:space]
+    text = redact_text(value)
+    for _ in range(_MAX_PASSES):
+        out = text if len(text) <= limit else _truncate(text, limit)
+        again = redact_text(out)
+        if again == out:
+            return out
+        text = again
+    return "[REDACTED]"
 
 
 def _normalize_short_text_input(value: object) -> object:

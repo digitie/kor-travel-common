@@ -183,6 +183,8 @@ export type BffUpstreamEvent = BffRoute & {
   /**
    * upstream 응답 상태. 응답을 받지 못했으면 null. BFF가 응답을 거절했으면(`rejected`) 브라우저에 실제로 보낸
    * 상태(502)이고, upstream 원 상태는 `upstreamStatus`에 있다 — 거절한 3xx가 정상 응답으로 집계되지 않게.
+   * 예외: 응답을 받은 뒤 전달 준비 중에 예외가 나면(정상 경로에서는 일어나지 않는다) 받은 upstream 상태를
+   * `rejected` 없이 싣는다. 이때 브라우저에는 502·499·504가 간다.
    */
   status: number | null;
   /** `response`: 응답 헤더를 받음 · `timeout`: 시간 상한 · `aborted`: 브라우저 취소 · `unavailable`: 연결 실패. */
@@ -427,7 +429,8 @@ export function createBffHandler(options: BffHandlerOptions) {
         headers: responseHeaders,
       });
     } catch {
-      // 응답은 받았는데 전달 준비 중에 실패했으면 받은 응답으로 한 번은 관측한다(이전과 같은 집계).
+      // 응답은 받았는데 전달 준비 중에 실패했으면 받은 upstream 상태로 한 번은 관측한다(이전과 같은 집계,
+      // `status` JSDoc의 예외).
       if (upstreamStatus !== null && !observed) observe(upstreamStatus, "response");
       if (request.signal?.aborted) return new Response(null, { status: 499 });
       if (timedOut) return bffProblem(504, "ADMIN_PROXY_UPSTREAM_TIMEOUT", "내부 API 응답 시간이 초과됐습니다.");

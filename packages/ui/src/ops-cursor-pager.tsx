@@ -67,36 +67,30 @@ function useAppendEndFocus(mode: CursorPagerProps["mode"], nextCursor: string | 
   return { endRef, moreProps };
 }
 
+type PagesButton = "first" | "next";
+
 /**
- * pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 disabled가 되면 초점이 body로 빠진다. 초점이 있던 버튼이
- * 비활성되면 반대쪽 버튼으로, 둘 다 비활성이면 pager(`nav`) 자체로 옮긴다(append의 끝 문구와 같은 방식).
+ * pages 모드: 누른 "다음"(마지막 쪽)·"처음"(첫 쪽)이 끝에 닿아 native `disabled`가 되면 초점이 body로 빠진다.
+ * 초점이 있는 버튼은 끝에 닿아도 `aria-disabled`로만 잠가 초점을 그 자리에 둔다(읽는 중 잠금과 같은 방식) —
+ * 반대 동작 버튼으로 옮기면 Enter를 이어 누르는 사용자가 엉뚱한 쪽으로 간다. 초점이 떠나면 native
+ * `disabled`로 돌아가 Tab 순서에서 빠진다. 누름은 `onFirst`·`onNext` 쪽에서 막는다.
  */
-function usePagesFocusKeeper(mode: CursorPagerProps["mode"], hasPrev: boolean, nextCursor: string | null | undefined) {
+function usePagesEndLock(mode: CursorPagerProps["mode"], hasPrev: boolean, nextCursor: string | null | undefined,
+  loading: boolean) {
   const pages = mode !== "append";
-  const firstOff = pages && !hasPrev;
-  const nextOff = pages && !nextCursor;
-  const navRef = React.useRef<HTMLElement>(null);
-  const firstRef = React.useRef<HTMLButtonElement>(null);
-  const nextRef = React.useRef<HTMLButtonElement>(null);
-  const focused = React.useRef<"first" | "next" | null>(null);
-  React.useLayoutEffect(() => {
-    const was = focused.current;
-    if (was === null || (was === "next" ? !nextOff : !firstOff)) return;
-    focused.current = null;
-    const other = was === "next" ? (firstOff ? null : firstRef.current) : (nextOff ? null : nextRef.current);
-    (other ?? navRef.current)?.focus();
-  }, [firstOff, nextOff]);
-  const track = (which: "first" | "next", ref: React.RefObject<HTMLButtonElement | null>) => ({
-    ref,
-    onFocus: () => { focused.current = which; },
-    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
-      // disabled가 되며 잃은 초점은 기억해 둔다(위 effect가 옮긴다). 사용자가 다른 곳으로 옮긴 것만 지운다.
-      if (!event.currentTarget.disabled && focused.current === which) focused.current = null;
-    },
-  });
-  // 둘 다 비활성일 때 받을 곳 — 프로그램 초점만 받고 Tab 순서에는 들지 않는다.
-  const navProps = { ref: navRef, tabIndex: pages ? -1 : undefined };
-  return { navProps, firstProps: track("first", firstRef), nextProps: track("next", nextRef) };
+  const [focused, setFocused] = React.useState<PagesButton | null>(null);
+  const props = (which: PagesButton, ended: boolean) => {
+    const held = pages && ended && focused === which;
+    const soft = loading || held;
+    return {
+      disabled: ended && !held,
+      "aria-disabled": soft || undefined,
+      className: soft ? "cursor-not-allowed opacity-50" : undefined,
+      onFocus: () => setFocused(which),
+      onBlur: () => setFocused((current) => (current === which ? null : current)),
+    };
+  };
+  return { firstProps: props("first", !hasPrev), nextProps: props("next", !nextCursor) };
 }
 
 export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = OPS_DEFAULT_PAGE_SIZE, onPageSize,
@@ -105,14 +99,13 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
   const sizes = pageSizes.filter((size) => Number.isInteger(size) && size > 0 && size <= OPS_MAX_PAGE_SIZE);
   const count = countText(loadedCount, total);
   const next = () => { if (nextCursor && !loading) onNext(nextCursor); };
-  const first = () => { if (!loading) onFirst(); };
+  const first = () => { if (!loading && hasPrev) onFirst(); };
   // 읽는 중에는 `disabled` 대신 `aria-disabled`로 잠근다 — 누른 버튼이 disabled가 되면 초점이 body로 빠진다.
   const busy = loading ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" } : {};
   const { endRef, moreProps } = useAppendEndFocus(mode, nextCursor);
-  const { navProps, firstProps, nextProps } = usePagesFocusKeeper(mode, hasPrev, nextCursor);
+  const { firstProps, nextProps } = usePagesEndLock(mode, hasPrev, nextCursor, loading);
   return (
-    <nav {...navProps}
-      aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
+    <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
       className={cn("flex flex-wrap items-center gap-2", className)}>
       {mode === "append" ? (
         <>
@@ -124,8 +117,8 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
         </>
       ) : (
         <>
-          <Button variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first} {...firstProps}>처음</Button>
-          <Button variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next} {...nextProps}>다음</Button>
+          <Button variant="outline" size="sm" {...firstProps} onClick={first}>처음</Button>
+          <Button variant="outline" size="sm" {...nextProps} onClick={next}>다음</Button>
         </>
       )}
       {mode === "append"

@@ -145,3 +145,63 @@ def test_schema_keeps_max_length() -> None:
 def test_non_string_still_rejected() -> None:
     with pytest.raises(ValueError):
         m.OpsJobAsset(asset_key="a", description=123)  # type: ignore[arg-type]
+
+
+# 리뷰 B 반영 ---------------------------------------------------------------------------
+_STATUS_WORDS = ["invalid", "missing", "none", "expired", "closed", "unknown"]
+_STATUS_LINES = [
+    " authorization: {w} credentials ",
+    " session={w} now ",
+    " Authorization: {w} given ",
+    " token: {w} ",
+]
+
+
+@pytest.mark.parametrize("template", _STATUS_LINES)
+@pytest.mark.parametrize("word", _STATUS_WORDS)
+def test_normalize_is_idempotent_when_cut_lands_in_status_word(template: str, word: str) -> None:
+    line = template.format(w=word)
+    for pad in range(260, 300):
+        once = normalize_short_text("e" * pad + line + "f" * 300)
+        assert len(once) <= SHORT_TEXT_MAX
+        assert normalize_short_text(once) == once, (pad, once[-40:])
+        again = m.OpsWorkItemError.model_validate(
+            m.OpsWorkItemError(code=None, message=once).model_dump()
+        )
+        assert again.message == once
+
+
+def test_secret_straddling_precap_is_dropped_whole() -> None:
+    userinfo = "https://admin:" + "supersecretpw" + "@db.example.com/x"
+    for shift in range(0, 20):
+        # 큰 가림 대상이 앞을 줄여 경계 근처의 비밀이 앞 300자 안으로 들어오게 한다.
+        prefix = "authorization: " + "A" * (65536 - 40 - shift) + "\n" + "p" * 5 + " "
+        out = normalize_short_text(prefix + userinfo + " tail")
+        assert "supersec" not in out
+        assert "admin:" not in out or "[REDACTED]" in out
+    assert normalize_short_text("x" * 70000) == "[REDACTED]"
+
+
+def test_does_not_cut_inside_pii_marker() -> None:
+    for pad in range(270, 300):
+        out = normalize_short_text("a" * pad + " user@example.com " + "b" * 400)
+        body = out[:-1]
+        start = body.rfind("[")
+        if start != -1:
+            assert "]" in body[start:], out[-24:]
+
+
+_RIS = "".join(chr(c) for c in range(0x1F1E6, 0x1F200))
+
+
+def test_does_not_split_flags_or_hangul_jamo() -> None:
+    flag = "\U0001f1f0\U0001f1f7"  # 🇰🇷
+    for pad in range(285, 300):
+        body = normalize_short_text("a" * pad + flag * 20)[:-1]
+        ris = len(body) - len(body.rstrip(_RIS))
+        assert ris % 2 == 0, pad
+        assert body.count("\U0001f1f0") == body.count("\U0001f1f7")
+    han = "\u1112\u1161\u11ab"  # 조합형 '한'
+    for pad in range(290, 300):
+        body = normalize_short_text("a" * pad + han * 20)[:-1]
+        assert body.endswith("a") or body.endswith(han), repr(body[-4:])
