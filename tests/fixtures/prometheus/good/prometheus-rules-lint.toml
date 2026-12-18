@@ -1,0 +1,10 @@
+# prometheus_rules_lint 통과 fixture 설정(재사용 workflow selftest가 쓴다).
+version = 1
+alert_prefix = "KorTravelDemo"
+jobs = ["kor-travel-demo-api"]
+traffic_counters = ["demo_http_requests_total"]
+preinitialized_counters = ["demo_provider_schema_drift_total"]
+
+[computed_gauges]
+demo_sync_last_success_age_seconds = "demo_sync_state_pairs"
+demo_sync_stall_threshold_seconds = "demo_sync_state_pairs"

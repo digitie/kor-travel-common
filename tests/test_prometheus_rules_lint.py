@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""tools/prometheus_rules_lint.py — 표준 라이브러리만으로 도는 시험(PyYAML 대조는 있을 때만)."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("kor_travel_prometheus_rules_lint", ROOT / "tools/prometheus_rules_lint.py")
+assert SPEC is not None and SPEC.loader is not None
+LINT = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = LINT
+SPEC.loader.exec_module(LINT)
+
+GOOD = ROOT / "tests/fixtures/prometheus/good"
+RULES = "deploy/prometheus/alerts.yml"
+TESTS = "tests/prometheus/alerts_test.yml"
+CONFIG = "prometheus-rules-lint.toml"
+
+
+class Workspace:
+    """good fixture 사본에 문자열 치환을 가해 결함 하나를 만든다."""
+
+    def __init__(self, test: unittest.TestCase) -> None:
+        self.dir = Path(tempfile.mkdtemp())
+        test.addCleanup(shutil.rmtree, self.dir, True)
+        shutil.copytree(GOOD, self.dir, dirs_exist_ok=True)
+
+    def edit(self, relative: str, old: str, new: str) -> "Workspace":
+        path = self.dir / relative
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        return self
+
+    def codes(self, config: str = CONFIG) -> list[str]:
+        loaded = LINT.load_config(self.dir, config)
+        _count, problems = LINT.lint(self.dir, loaded)
+        return sorted({problem.code for problem in problems})
+
+    def problems(self) -> list[str]:
+        _count, problems = LINT.lint(self.dir, LINT.load_config(self.dir, CONFIG))
+        return [problem.render() for problem in problems]
+
+
+class GoodFixtureTest(unittest.TestCase):
+    def test_good_fixture_passes(self) -> None:
+        config = LINT.load_config(GOOD, CONFIG)
+        count, problems = LINT.lint(GOOD, config)
+        self.assertEqual([p.render() for p in problems], [])
+        self.assertEqual(count, 7)
+
+    def test_cli_exit_codes(self) -> None:
+        self.assertEqual(LINT.main(["--root", str(GOOD), "--config", CONFIG]), 0)
+        self.assertEqual(LINT.main(["--root", str(GOOD), "--config", "missing.toml"]), 2)
+        ws = Workspace(self)
+        ws.edit(RULES, "severity: warning", "severity: info")
+        self.assertEqual(LINT.main(["--root", str(ws.dir), "--config", CONFIG]), 1)
+
+
+class RuleDefectTest(unittest.TestCase):
+    def test_prl001_structure(self) -> None:
+        self.assertIn("PRL001", Workspace(self).edit(RULES, "groups:", "group:").codes())
+        self.assertIn("PRL001", Workspace(self).edit(RULES, "        for: 5m\n        labels:\n          severity: critical\n        annotations:\n          summary: \"Demo API metrics", "        for: 5m\n        bogus: 1\n        labels:\n          severity: critical\n        annotations:\n          summary: \"Demo API metrics").codes())
+
+    def test_prl001_unreadable_yaml_fails_closed(self) -> None:
+        ws = Workspace(self).edit(RULES, "      - alert: KorTravelDemoScrapeDown", "      - alert: &a KorTravelDemoScrapeDown")
+        self.assertEqual(ws.codes(), ["PRL001"])
+
+    def test_prl002_name_prefix_and_duplicates(self) -> None:
+        ws = Workspace(self).edit(RULES, "alert: KorTravelDemoScrapeDown", "alert: OtherScrapeDown")
+        self.assertIn("PRL002", ws.codes())
+        ws = Workspace(self).edit(RULES, "alert: KorTravelDemoQueueStuck", "alert: KorTravelDemoScrapeDown")
+        self.assertIn("PRL002", ws.codes())
+
+    def test_prl003_severity(self) -> None:
+        self.assertIn("PRL003", Workspace(self).edit(RULES, "severity: warning", "severity: page").codes())
+        ws = Workspace(self).edit(RULES, "          severity: warning\n        annotations:\n          summary: \"Demo has pending", "        annotations:\n          summary: \"Demo has pending")
+        self.assertIn("PRL003", ws.codes())
+
+    def test_prl004_annotations(self) -> None:
+        ws = Workspace(self).edit(RULES, 'summary: "Demo cannot read a stored secret"', 'summary: ""')
+        self.assertIn("PRL004", ws.codes())
+        ws = Workspace(self).edit(RULES, 'description: "Pending runs exist and none has been claimed for 30 minutes."\n', "")
+        self.assertIn("PRL004", ws.codes())
+
+    def test_prl005_durations(self) -> None:
+        self.assertIn("PRL005", Workspace(self).edit(RULES, "for: 30m", "for: 30min").codes())
+        self.assertIn("PRL005", Workspace(self).edit(RULES, "keep_firing_for: 15m\n        labels:\n          severity: critical", "keep_firing_for: soon\n        labels:\n          severity: critical").codes())
+        self.assertNotIn("PRL005", Workspace(self).edit(RULES, "for: 30m", "for: 1h30m").codes())
+
+    def test_prl006_labels_must_survive_aggregation(self) -> None:
+        ws = Workspace(self).edit(RULES, "max by (code) (demo_secret_unreadable", "max (demo_secret_unreadable")
+        self.assertIn("PRL006", ws.codes())
+        ws = Workspace(self).edit(RULES, "max by (code) (demo_secret_unreadable", "max without (instance) (demo_secret_unreadable")
+        self.assertIn("PRL006", ws.codes())
+        # 집계가 없는 규칙의 $labels는 통과한다(ScrapeDown).
+        self.assertNotIn("PRL006", Workspace(self).codes())
+
+    def test_prl007_closed_by_labels(self) -> None:
+        ws = Workspace(self).edit(RULES, "max by (code) (demo_secret_unreadable", "max by (code, route) (demo_secret_unreadable")
+        self.assertIn("PRL007", ws.codes())
+        ws.edit(CONFIG, "version = 1", 'version = 1\nby_labels = ["route"]')
+        self.assertNotIn("PRL007", ws.codes())
+
+    def test_prl008_jobs(self) -> None:
+        self.assertIn("PRL008", Workspace(self).edit(RULES, 'up{job="kor-travel-demo-api"}', 'up{job="kor-travel-other"}').codes())
+        self.assertIn("PRL008", Workspace(self).edit(RULES, 'up{job="kor-travel-demo-api"}', "up").codes())
+        ws = Workspace(self).edit(RULES, 'demo_secret_unreadable{job="kor-travel-demo-api"}', 'demo_secret_unreadable{job=~"kor-travel-demo-.*"}')
+        self.assertNotIn("PRL008", ws.codes())
+        ws = Workspace(self).edit(RULES, 'demo_secret_unreadable{job="kor-travel-demo-api"}', 'demo_secret_unreadable{job=~"nope-.*"}')
+        self.assertIn("PRL008", ws.codes())
+
+    def test_prl009_computed_gauge_needs_keep_firing_and_companion(self) -> None:
+        ws = Workspace(self).edit(RULES, "        for: 5m\n        keep_firing_for: 15m\n        labels:\n          severity: warning\n        annotations:\n          summary: \"Demo collection", "        for: 5m\n        labels:\n          severity: warning\n        annotations:\n          summary: \"Demo collection")
+        self.assertIn("PRL009", ws.codes())
+        ws = Workspace(self).edit(RULES, "absent(demo_sync_state_pairs", "absent(demo_other_pairs")
+        self.assertIn("PRL009", ws.codes())
+
+    def test_prl010_counter_first_event_policy_must_be_declared(self) -> None:
+        ws = Workspace(self).edit(CONFIG, 'preinitialized_counters = ["demo_provider_schema_drift_total"]', "preinitialized_counters = []")
+        self.assertIn("PRL010", ws.codes())
+        ws = Workspace(self).edit(CONFIG, 'traffic_counters = ["demo_http_requests_total"]', "traffic_counters = []")
+        self.assertIn("PRL010", ws.codes())
+
+    def test_prl011_tests_are_mandatory_and_name_every_rule(self) -> None:
+        ws = Workspace(self)
+        (ws.dir / TESTS).unlink()
+        self.assertIn("PRL011", ws.codes())
+        ws = Workspace(self).edit(TESTS, "alertname: KorTravelDemoQueueStuck", "alertname: KorTravelDemoQueueStuckX")
+        self.assertIn("PRL011", ws.codes())
+        ws = Workspace(self).edit(TESTS, "/etc/prometheus/alerts.yml", "/etc/prometheus/rules.yml")
+        self.assertIn("PRL011", ws.codes())
+
+    def test_prl012_dagster_run_failure_rules_are_banned(self) -> None:
+        ws = Workspace(self).edit(RULES, "sum(demo_runs{state=\"pending\"})", "sum(dagster_run_failure_total)")
+        self.assertIn("PRL012", ws.codes())
+
+    def test_config_errors(self) -> None:
+        for body in ('version = 2\nalert_prefix = "A"\njobs = ["j"]', 'version = 1\njobs = ["j"]',
+                     'version = 1\nalert_prefix = "A"\njobs = []', 'version = 1\nalert_prefix = "A"\njobs = ["j"]\nextra = 1',
+                     'version = 1\nalert_prefix = "A"\njobs = ["j"]\nrules = "../x.yml"'):
+            import tomllib
+
+            with self.assertRaises(LINT.ConfigError, msg=body):
+                LINT.parse_config(tomllib.loads(body))
+
+
+class ExprAnalysisTest(unittest.TestCase):
+    def test_metrics_exclude_functions_labels_clauses_and_durations(self) -> None:
+        info = LINT.analyze_expr(
+            '(sum by (a) (rate(foo_total{x="1",y=~"2"}[5m] offset 1h)) / clamp_min(bar, 1e-9)) > on(a) baz or vector(0)')
+        names = sorted(name for name, _ in info.metrics)
+        self.assertEqual(names, ["bar", "baz", "foo_total"])
+        self.assertTrue(info.has_aggregation)
+        self.assertEqual(info.clause_labels, {"by": {"a"}, "on": {"a"}})
+        self.assertEqual(info.counter_arguments, ["foo_total"])
+
+    def test_selectors_and_job_matchers(self) -> None:
+        info = LINT.analyze_expr('up{job="a"} == 0 unless on(host) up{job=~"b.*"} == 0')
+        self.assertEqual([(n, bool(s)) for n, s in info.metrics], [("up", True), ("up", True)])
+        self.assertEqual(info.job_matchers, [("=", "a"), ("=~", "b.*")])
+        self.assertFalse(info.has_aggregation)
+
+    def test_count_over_time_is_not_an_aggregation(self) -> None:
+        self.assertFalse(LINT.analyze_expr("count_over_time(m[1h]) > 0").has_aggregation)
+        self.assertTrue(LINT.analyze_expr("count by (x) (m) > 0").has_aggregation)
+
+    def test_strings_do_not_leak_identifiers(self) -> None:
+        info = LINT.analyze_expr('m{a="not_a_metric (sum by (z)"}')
+        self.assertEqual([n for n, _ in info.metrics], ["m"])
+        self.assertEqual(info.clause_labels, {})
+
+
+class YamlSubsetTest(unittest.TestCase):
+    def test_reads_the_constructs_rule_files_use(self) -> None:
+        text = (
+            "# comment\n"
+            "groups:\n"
+            "  - name: g   # trailing\n"
+            "    rules:\n"
+            "      - alert: A\n"
+            "        expr: |\n"
+            "          up == 0\n"
+            "\n"
+            "            and x\n"
+            "        for: 5m\n"
+            "        labels: {severity: warning, team: \"a b\"}\n"
+            "        annotations:\n"
+            "          summary: 'it''s'\n"
+            "          description: \"x \\\" y # not a comment\"\n"
+            "      - alert: B\n"
+            "        expr: >-\n"
+            "          a\n"
+            "          b\n"
+            "        keep_firing_for: 1h\n"
+        )
+        data = LINT.parse_yaml(text)
+        group = data["groups"][0]
+        self.assertEqual(group["name"], "g")
+        rule_a, rule_b = group["rules"]
+        self.assertEqual(rule_a["expr"], "up == 0\n\n  and x\n")
+        self.assertEqual(rule_a["labels"], {"severity": "warning", "team": "a b"})
+        self.assertEqual(rule_a["annotations"]["summary"], "it's")
+        self.assertEqual(rule_a["annotations"]["description"], 'x " y # not a comment')
+        self.assertEqual(rule_b["expr"], "a b")
+        self.assertEqual(rule_a.key_lines["expr"], 6)
+        self.assertEqual(group["rules"].item_lines, [5, 15])
+
+    def test_unreadable_constructs_fail_closed(self) -> None:
+        cases = {
+            "duplicate": "a: 1\na: 2\n",
+            "anchor": "a: &x 1\n",
+            "alias": "a: *x\n",
+            "tag": "a: !!str 1\n",
+            "tab": "a:\n\tb: 1\n",
+            "multiline plain": "a: one\n  two\n",
+            "multiline quoted": 'a: "one\n  two"\n',
+            "unclosed flow": "a: {b: 1\n",
+            "colon in plain": "a: b: c\n",
+            "documents": "a: 1\n---\nb: 2\n",
+            "bad indent": "a:\n  b: 1\n c: 2\n",
+        }
+        for label, text in cases.items():
+            with self.assertRaises(LINT.YamlError, msg=label):
+                LINT.parse_yaml(text)
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML이 없다")
+    def test_matches_pyyaml_on_fixtures(self) -> None:
+        import yaml
+
+        def plain(value):
+            if isinstance(value, dict):
+                return {k: plain(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [plain(v) for v in value]
+            return value
+
+        for path in sorted((ROOT / "tests/fixtures/prometheus").rglob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            ours = plain(LINT.parse_yaml(text))
+            theirs = yaml.safe_load(text)
+            self.assertEqual(_stringify(ours), _stringify(theirs), path.name)
+
+
+def _stringify(value):
+    if isinstance(value, dict):
+        return {str(k): _stringify(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_stringify(v) for v in value]
+    if value is None:
+        return None
+    return str(value)
+
+
+if __name__ == "__main__":
+    unittest.main()

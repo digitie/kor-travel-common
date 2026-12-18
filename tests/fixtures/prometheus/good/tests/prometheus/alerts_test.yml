@@ -1,0 +1,225 @@
+# promtool 시험(운영 Manager 이미지): 울림·경계·for·keep_firing_for·상태 불명·하한·빈 벡터.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ScrapeDown: 5분 뒤 울리고, 호스트 전체가 내려가면(node-exporter down) 울리지 않는다.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kor-travel-demo-api",host="odroid"}'
+        values: '1x5 0x20'
+      - series: 'up{job="kor-travel-node-exporter",host="odroid"}'
+        values: '1x25'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KorTravelDemoScrapeDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: kor-travel-demo-api, host: odroid}
+            exp_annotations:
+              summary: "Demo API metrics scrape target is down"
+              description: "kor-travel-demo-api on odroid has not been scraped for 5 minutes."
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kor-travel-demo-api",host="odroid"}'
+        values: '1x5 0x20'
+      - series: 'up{job="kor-travel-node-exporter",host="odroid"}'
+        values: '1x5 0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KorTravelDemoScrapeDown
+        exp_alerts: []
+
+  # 5xx 비율: 분당 60건 중 6건 실패(10%) 지속 → 울림. 분당 60건 중 2건(3%)은 안 울림.
+  - interval: 1m
+    input_series:
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="200"}'
+        values: '0+54x40'
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="500"}'
+        values: '0+6x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KorTravelDemoApi5xxRatio
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: KorTravelDemoApi5xxRatio
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Demo API is returning many server errors"
+              description: "More than 5% of non-health requests ended 5xx over 5 minutes, with at least 5 errors in 10 minutes."
+  - interval: 1m
+    input_series:
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="200"}'
+        values: '0+58x40'
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="500"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KorTravelDemoApi5xxRatio
+        exp_alerts: []
+  # 저트래픽: 100% 실패라도 요청이 분당 2건(0.033/s)이면 요율 하한 미달로 안 울린다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="500"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KorTravelDemoApi5xxRatio
+        exp_alerts: []
+  # health 경로의 5xx는 분모·분자에서 빠진다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/health",status="500"}'
+        values: '0+60x40'
+      - series: 'demo_http_requests_total{job="kor-travel-demo-api",path="/v1/x",status="200"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KorTravelDemoApi5xxRatio
+        exp_alerts: []
+
+  # QueueStuck: running series가 아예 없어도(빈 벡터) pending만 있으면 30분 뒤 울린다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_runs{state="pending"}'
+        values: '2x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KorTravelDemoQueueStuck
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: KorTravelDemoQueueStuck
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Demo has pending runs but none running"
+              description: "Pending runs exist and none has been claimed for 30 minutes."
+  # running이 있으면 안 울린다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_runs{state="pending"}'
+        values: '2x60'
+      - series: 'demo_runs{state="running"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: KorTravelDemoQueueStuck
+        exp_alerts: []
+
+  # SecretUnreadable: 0 → 1이 5분 이어지면 울리고, 풀려도 15분은 켜져 있다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_secret_unreadable{job="kor-travel-demo-api",code="SECRET_DECRYPT_FAILED"}'
+        values: '0x5 1x10 0x30'
+      - series: 'demo_secret_unreadable{job="kor-travel-demo-api",code="SECRET_KEY_MISSING"}'
+        values: '0x45'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KorTravelDemoSecretUnreadable
+        exp_alerts:
+          - exp_labels: {severity: critical, code: SECRET_DECRYPT_FAILED}
+            exp_annotations:
+              summary: "Demo cannot read a stored secret"
+              description: "Stored secrets are unreadable with code SECRET_DECRYPT_FAILED."
+      - eval_time: 25m
+        alertname: KorTravelDemoSecretUnreadable
+        exp_alerts:
+          - exp_labels: {severity: critical, code: SECRET_DECRYPT_FAILED}
+            exp_annotations:
+              summary: "Demo cannot read a stored secret"
+              description: "Stored secrets are unreadable with code SECRET_DECRYPT_FAILED."
+      - eval_time: 35m
+        alertname: KorTravelDemoSecretUnreadable
+        exp_alerts: []
+
+  # 첫 사건: pre-init으로 0에서 시작한 counter가 0 → 1이 되면 바로 보인다(child가 늦게 생기면 안 보인다).
+  - interval: 1m
+    input_series:
+      - series: 'demo_provider_schema_drift_total{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KorTravelDemoProviderSchemaDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, provider: p, dataset: d}
+            exp_annotations:
+              summary: "Demo provider response format changed"
+              description: "p/d returned responses whose fields vanished."
+  - interval: 1m
+    input_series:
+      - series: 'demo_provider_schema_drift_total{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '_x10 1x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KorTravelDemoProviderSchemaDrift
+        exp_alerts: []
+
+  # CollectionStalled: 나이 > 임계가 5분 이어지면 울리고, 풀려도 15분 유지, 경계(같음)에서는 안 울린다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_sync_last_success_age_seconds{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '100x5 7000x10 100x40'
+      - series: 'demo_sync_stall_threshold_seconds{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '5400x55'
+      - series: 'demo_sync_state_pairs{job="kor-travel-demo-api"}'
+        values: '1x55'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KorTravelDemoCollectionStalled
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KorTravelDemoCollectionStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, provider: p, dataset: d}
+            exp_annotations:
+              summary: "Demo collection has stalled past its threshold"
+              description: "p/d has had no sign of life for 1h 56m 40s."
+      - eval_time: 25m
+        alertname: KorTravelDemoCollectionStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, provider: p, dataset: d}
+            exp_annotations:
+              summary: "Demo collection has stalled past its threshold"
+              description: "p/d has had no sign of life for 1h 56m 40s."
+      - eval_time: 40m
+        alertname: KorTravelDemoCollectionStalled
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'demo_sync_last_success_age_seconds{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '5400x30'
+      - series: 'demo_sync_stall_threshold_seconds{job="kor-travel-demo-api",provider="p",dataset="d"}'
+        values: '5400x30'
+      - series: 'demo_sync_state_pairs{job="kor-travel-demo-api"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: KorTravelDemoCollectionStalled
+        exp_alerts: []
+
+  # SyncStateUnknown: 짝 gauge가 없으면 30분 뒤 울리고, 있으면 안 울린다.
+  - interval: 1m
+    input_series:
+      - series: 'demo_other{job="kor-travel-demo-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KorTravelDemoSyncStateUnknown
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: KorTravelDemoSyncStateUnknown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: kor-travel-demo-api}
+            exp_annotations:
+              summary: "Demo has not reported sync states"
+              description: "The API omits the freshness gauges when its read fails, which would silence KorTravelDemoCollectionStalled."
+  - interval: 1m
+    input_series:
+      - series: 'demo_sync_state_pairs{job="kor-travel-demo-api"}'
+        values: '3x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: KorTravelDemoSyncStateUnknown
+        exp_alerts: []

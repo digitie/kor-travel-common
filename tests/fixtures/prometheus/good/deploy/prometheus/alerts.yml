@@ -1,0 +1,91 @@
+# prometheus_rules_lint·promtool 통과 fixture — docs/standards/prometheus-alerting.md 계약의 축소 예시다.
+groups:
+  - name: kor-travel-demo
+    rules:
+      - alert: KorTravelDemoScrapeDown
+        expr: |
+          up{job="kor-travel-demo-api"} == 0
+          unless on(host) up{job="kor-travel-node-exporter"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Demo API metrics scrape target is down"
+          description: "{{ $labels.job }} on {{ $labels.host }} has not been scraped for 5 minutes."
+
+      # 세 조건: 비율 > 5%, 요청률 > 0.05/s, 10분 오류 5건 이상(PA-13). 건강 확인 경로는 뺀다(PA-14).
+      - alert: KorTravelDemoApi5xxRatio
+        expr: |
+          (
+            sum(rate(demo_http_requests_total{path!~"/health|/metrics",status=~"5.."}[5m]))
+            / sum(rate(demo_http_requests_total{path!~"/health|/metrics"}[5m]))
+          ) > 0.05
+          and on()
+          sum(rate(demo_http_requests_total{path!~"/health|/metrics"}[5m])) > 0.05
+          and on()
+          sum(increase(demo_http_requests_total{path!~"/health|/metrics",status=~"5.."}[10m])) >= 5
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Demo API is returning many server errors"
+          description: "More than 5% of non-health requests ended 5xx over 5 minutes, with at least 5 errors in 10 minutes."
+
+      # 빈 벡터가 정상인 비교는 `or vector(0)`(PA-21).
+      - alert: KorTravelDemoQueueStuck
+        expr: |
+          (sum(demo_runs{state="pending"}) or vector(0)) > 0
+          and on()
+          (sum(demo_runs{state="running"}) or vector(0)) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Demo has pending runs but none running"
+          description: "Pending runs exist and none has been claimed for 30 minutes."
+
+      - alert: KorTravelDemoSecretUnreadable
+        expr: |
+          max by (code) (demo_secret_unreadable{job="kor-travel-demo-api"}) == 1
+        for: 5m
+        keep_firing_for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Demo cannot read a stored secret"
+          description: "Stored secrets are unreadable with code {{ $labels.code }}."
+
+      # 닫힌 라벨 counter는 시작 시 0으로 만든다(PA-11).
+      - alert: KorTravelDemoProviderSchemaDrift
+        expr: |
+          sum by (provider, dataset) (increase(demo_provider_schema_drift_total[30m])) > 0
+        keep_firing_for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Demo provider response format changed"
+          description: "{{ $labels.provider }}/{{ $labels.dataset }} returned responses whose fields vanished."
+
+      - alert: KorTravelDemoCollectionStalled
+        expr: |
+          max by (provider, dataset) (demo_sync_last_success_age_seconds{job="kor-travel-demo-api"})
+          > on (provider, dataset)
+          max by (provider, dataset) (demo_sync_stall_threshold_seconds{job="kor-travel-demo-api"})
+        for: 5m
+        keep_firing_for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Demo collection has stalled past its threshold"
+          description: "{{ $labels.provider }}/{{ $labels.dataset }} has had no sign of life for {{ $value | humanizeDuration }}."
+
+      # 계산 gauge가 통째로 사라지면 위 규칙이 조용해진다 — 상태 불명 짝(PA-17).
+      - alert: KorTravelDemoSyncStateUnknown
+        expr: |
+          absent(demo_sync_state_pairs{job="kor-travel-demo-api"})
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Demo has not reported sync states"
+          description: "The API omits the freshness gauges when its read fails, which would silence KorTravelDemoCollectionStalled."
