@@ -371,17 +371,17 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 ## 17. 백업 엔진 v2 — manifest v2·directory 형식 채택(Python 1.9.0 · UI 1.7.0 후보)
 
-1.9.0은 **읽기 우선**이다. 모든 엔진 사본이 manifest v1·v2를 읽고 검증·복원·보존 정리하지만, `create_backup`의 **쓰기 기본값은 1.8.x와 같은 v1·custom 한 파일**이다. v2·directory(`pg_dump --format=directory --jobs N`)는 호출자가 `dump_format="directory"`(또는 `manifest_version=2`)로 켠 때만 쓴다([설계 §12](backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)). 기본값은 읽는 쪽 사본이 모두 1.9.x가 된 것을 확인한 뒤 후속 minor가 바꾼다. 옛 엔진 사본은 v2를 `unreadable`로 보이고 지우지 않는다.
+manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형식이자 기본값**이다([설계 §12](backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)). 소유자 결정(2026-12-18): 개발 중이고 만든 백업이 없어 v1 호환·읽기 우선 롤아웃을 두지 않는다. `create_backup`의 `dump_format` 기본은 `directory`이고 `manifest_version` 인자는 없다. custom 한 파일은 `dump_format="custom"`으로 고르는 명시 선택(v2 manifest에 `db.dump` 한 파일)이다. `schema_version`이 2가 아닌 artifact(옛 1·모르는 판)는 `unreadable`이고 보존 정리가 지우지 않는다.
 
 | 소비자 | 할 일 |
 |---|---|
-| Manager | `services/_common/`의 `db_backup.py`·`db_restore_swap.py` 사본을 1.9.0 커밋으로 올린다(**두 파일은 같은 commit의 한 묶음**, `check_vendored_copies`가 한쪽만 있거나 디렉터리가 다르면 실패). 쓰기는 기본값(v1·custom) 그대로 둔다 — 공용 instance 백업은 `docker exec` 어댑터라 directory 출력이 컨테이너 postgres uid 소유이고, `prepare_output`·`adopt_output`을 구현하기 전에는 directory를 켜지 않는다. `gc_backups`는 이제 지울 때 `tools=`가 필요하다(advisory 역할 잠금). 계획 token 구성이 바뀌어 배포 중 열린 복원 대화는 `PLAN_CHANGED`로 다시 계획한다. `offbox_backup_sync`가 `db.dir/` 하위 디렉터리를 옮기는지 확인(directory를 켤 때). 복원 UI는 `RestoreSwapDialog`·`RestorePlanView`(계획의 "덤프" 줄)와 이력 표 `dump_format` 열 |
+| Manager | `services/_common/`의 `db_backup.py`·`db_restore_swap.py` 사본을 1.9.0 커밋으로 올린다(**두 파일은 같은 commit의 한 묶음**, `check_vendored_copies`가 한쪽만 있거나 디렉터리가 다르면 실패). `create_backup(..., dump_format="custom")`을 **명시**한다(기본은 directory) — 공용 instance 백업은 `docker exec` 어댑터라 directory 출력이 컨테이너 postgres uid 소유이고, `prepare_output`·`adopt_output`을 구현하기 전에는 directory를 쓰지 않는다. 호출하는 쪽이 `dump_format`을 빼면 `FORMAT_UNSUPPORTED`(`dump_directory_to` 없음)나 `OUTPUT_HOOK_MISSING`으로 시작 전에 멈춘다. `manifest_version` 인자를 넘기던 코드는 지운다. `gc_backups`는 이제 지울 때 `tools=`가 필요하다(advisory 역할 잠금). 계획 token 구성이 바뀌어 배포 중 열린 복원 대화는 `PLAN_CHANGED`로 다시 계획한다. `offbox_backup_sync`가 `db.dir/` 하위 디렉터리를 옮기는지 확인(directory를 쓸 때). 복원 UI는 `RestoreSwapDialog`·`RestorePlanView`(계획의 "덤프" 줄)와 이력 표 `dump_format` 열 |
 | Map | 엔진 사본·패키지를 쓰지 않고 Manager가 백업한다. 앱 관리 화면이 엔진 JSON을 그대로 그리면 UI 1.7.0의 `dump_format` 열을 `columns`에 넣을 수 있다(선택). 할 일 없음 |
-| PinVi | 스키마 교체는 그대로(비목표). manifest·검증을 채택할 때 v2 reader(1.9.0)부터 쓴다 — 1.8.x로 v1만 읽게 채택하면 누군가 v2를 켜는 날 목록이 `unreadable`이 되고 신선도 경보가 난다 |
+| PinVi | 스키마 교체는 그대로(비목표). manifest·검증을 채택할 때 1.9.0 사본부터 쓴다(1.8.x의 v1 reader는 v2를 `unreadable`로 본다) |
 | Geo | 자체 directory 형식(tar.zst)·`ops.artifacts` 카탈로그는 그대로 둘 수 있다. standalone instance에서 `LocalPgTools`로 엔진을 쓰면 `dump_format="directory", jobs=4`로 Geo `-j4` 경로를 엔진으로 옮길 수 있다. 카탈로그 대응표는 v2 `files`로 1:1 |
-| 모두 | `RestorePlan`·`BackupRecord` JSON에 선택 필드가 붙는다(`manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, `schema_version`·`dump_format`·`file_count`·`sha256_kind`). 엄격한 응답 모델(모르는 키 거부)을 쓰는 앱 API는 필드를 더하거나 무시하도록 바꾼다. 이력의 `sha256` 뜻은 `sha256_kind`(`file`·`content_digest`)를 본다. UI에서 `BackupHistoryRow`를 확장하는 앱 행 타입은 `schema_version`·`dump_format`·`file_count`를 다른 형으로 쓰지 않는다(예약 이름). 새 blocking 코드 `RESTORE_INCOMPLETE`, 경고 `RESTORE_CHECK_LIMITED`·`RESTORE_CHECK_SKIPPED`, 백업·읽기 실패 코드 `FORMAT_UNSUPPORTED`·`ARTIFACT_MODE`·`OUTPUT_HOOK_MISSING`·`OUTPUT_HOOK_FAILED`·`TOO_MANY_FILES`·`ARTIFACT_UNREADABLE` |
+| 모두 | `RestorePlan`·`BackupRecord` JSON에 선택 필드가 붙는다(`manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, `schema_version`·`dump_format`·`file_count`·`sha256_kind`). 엄격한 응답 모델(모르는 키 거부)을 쓰는 앱 API는 필드를 더하거나 무시하도록 바꾼다. 이력의 `sha256` 뜻은 `sha256_kind`(`file`·`content_digest`)를 본다. UI에서 `BackupHistoryRow`를 확장하는 앱 행 타입은 `schema_version`·`dump_format`·`file_count`를 다른 형으로 쓰지 않는다(예약 이름). 새 blocking 코드 `RESTORE_INCOMPLETE`, 백업·읽기 실패 코드 `FORMAT_UNSUPPORTED`·`ARTIFACT_MODE`·`OUTPUT_HOOK_MISSING`·`OUTPUT_HOOK_FAILED`·`TOO_MANY_FILES`·`ARTIFACT_UNREADABLE` |
 
-- 검증 범위: common 단위 시험과 PostgreSQL 18 왕복 시험(directory·v2 custom·v1 호환 출력의 교체·drill·보존 정리, 파티션·따옴표 이름·extension이 있는 복원 확인). 소비자 채택은 각 PR에서 한다.
+- 검증 범위: common 단위 시험과 PostgreSQL 18 왕복 시험(directory·custom 출력의 교체·drill·보존 정리, 파티션·따옴표 이름·extension이 있는 복원 확인). 소비자 채택은 각 PR에서 한다.
 
 ## 18. 역할 형식 오류 보고기 채택(UI 1.7.0·Python 1.9.0 후보)
 
