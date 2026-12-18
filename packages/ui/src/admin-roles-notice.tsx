@@ -103,23 +103,26 @@ export function AdminRolesNotice({ status, onRetry, retrying = false, returnFocu
   }, [shown]);
   if (!shown) return null;
   return (
-    <AdminAlert variant="warning" role="alert" data-slot="admin-roles-notice" data-testid={testId} className={cn("text-kt-sm", className)}
-      onFocusCapture={() => { focusInside.current = true; }}
-      onBlurCapture={event => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusInside.current = false;
-      }}>
-      <AlertDescription data-slot="admin-roles-notice-message" className="break-keep text-kt-text-primary">
-        권한 정보를 받지 못했습니다. 다시 로그인하거나 관리자에게 문의하세요.
-      </AlertDescription>
-      <AlertActions>
-        <AdminButton type="button" variant="outline" size="lg" loading={retrying} onClick={onRetry}
-          data-slot="admin-roles-notice-retry">
-          다시 시도
-        </AdminButton>
-        <p data-slot="admin-roles-notice-status" aria-live="polite" className="m-0 text-kt-xs text-kt-text-secondary">
-          {failedAgain ? "다시 확인했지만 권한 정보를 받지 못했습니다." : ""}
-        </p>
-      </AlertActions>
-    </AdminAlert>
+    <>
+      <AdminAlert variant="warning" role="alert" data-slot="admin-roles-notice" data-testid={testId} className={cn("text-kt-sm", className)}
+        onFocusCapture={() => { focusInside.current = true; }}
+        onBlurCapture={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusInside.current = false;
+        }}>
+        <AlertDescription data-slot="admin-roles-notice-message" className="break-keep text-kt-text-primary">
+          권한 정보를 받지 못했습니다. 다시 로그인하거나 관리자에게 문의하세요.
+        </AlertDescription>
+        <AlertActions>
+          <AdminButton type="button" variant="outline" size="lg" loading={retrying} onClick={onRetry}
+            data-slot="admin-roles-notice-retry">
+            다시 시도
+          </AdminButton>
+        </AlertActions>
+      </AdminAlert>
+      {/* alert 밖에 두어 재시도 결과만 polite로 읽히게 한다(alert 전체를 다시 읽지 않게). */}
+      <p data-slot="admin-roles-notice-status" aria-live="polite" className="m-0 mt-1 text-kt-xs text-kt-text-secondary empty:hidden">
+        {failedAgain ? "다시 확인했지만 권한 정보를 받지 못했습니다." : ""}
+      </p>
+    </>
   );
 }

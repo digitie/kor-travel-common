@@ -106,6 +106,14 @@ describe("hasAdminRole", () => {
     expect(parseAdminRoles(sparse).issues).toEqual(["invalid-entry"]);
     expect(hasAdminRole([" admin", "Admin"], "admin")).toBe(false);
     expect(adminIdentityRoles([" admin", "Admin"])).toEqual([]);
+    // 복사한 해석 결과는 권한 없음이고 한 번 알린다(응답 내용은 남기지 않는다).
+    warn.mockClear();
+    resetAdminRolesWarningsForTest();
+    const copied = { ...parseAdminRoles(["admin"]) };
+    expect(hasAdminRole(copied, "admin")).toBe(false);
+    expect(hasAdminRole(structuredClone(parseAdminRoles(["admin"])), "admin")).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("파서가 만들지 않은");
     // 파서 결과는 바꿀 수 없다.
     expect(() => (parseAdminRoles(["viewer"]).roles as string[]).push("admin")).toThrow();
   });
@@ -246,7 +254,10 @@ describe("AdminRolesNotice", () => {
     // 다시 받았는데도 형식 오류면 polite로 따로 알린다.
     expect(screen.queryByText("다시 확인했지만 권한 정보를 받지 못했습니다.")).toBeNull();
     rerender(<AdminRolesNotice status="malformed" onRetry={onRetry} />);
-    expect(screen.getByText("다시 확인했지만 권한 정보를 받지 못했습니다.")).toBeTruthy();
+    const again = screen.getByText("다시 확인했지만 권한 정보를 받지 못했습니다.");
+    // alert 전체를 다시 읽지 않게 polite 안내는 alert 밖에 둔다.
+    expect(screen.getByRole("alert").contains(again)).toBe(false);
+    expect(again.getAttribute("aria-live")).toBe("polite");
   });
 
   it("다시 시도가 성공해 안내가 사라지면 초점을 본문으로 옮긴다", async () => {

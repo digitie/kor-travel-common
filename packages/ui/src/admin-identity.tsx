@@ -178,6 +178,11 @@ export type AdminRolesInput = { readonly roles: readonly string[] } | readonly s
 
 function grantedRoles(roles: unknown): readonly string[] {
   if (roles && typeof roles === "object" && PARSED.has(roles)) return (roles as ParsedAdminRoles).roles;
+  if (roles && typeof roles === "object" && !Array.isArray(roles) && Array.isArray((roles as { roles?: unknown }).roles)) {
+    // 복사한 해석 결과(spread·structuredClone·서버에서 넘긴 prop)나 응답 본문이다. 권한은 주지 않고 한 번 알린다.
+    warnOnce("unparsed", "[admin-identity] 파서가 만들지 않은 역할 객체를 받았습니다. 권한 없음으로 봅니다 — parseAdminRoles·useAdminRoles 결과를 그대로 넘기세요.");
+    return [];
+  }
   if (!Array.isArray(roles) || roles.length > ADMIN_ROLES_MAX || !isStringList(roles)) return [];
   return (roles as readonly string[]).filter(role => ROLE_NAME.test(role));
 }
@@ -225,6 +230,12 @@ export function adminIdentityRoles(keys: AdminRolesInput, extraLabels: Readonly<
 
 const warned = new Set<string>();
 
+function warnOnce(key: string, message: string): void {
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.warn(message);
+}
+
 /** 형식 오류·모르는 역할을 관측하는 앱 훅에 넘기는 값. 응답 내용(역할 문자열)은 담지 않는다. */
 export interface AdminRolesIssueEvent {
   status: Exclude<AdminRolesStatus, "ok">;
@@ -241,10 +252,7 @@ export function reportAdminRolesIssue(parsed: ParsedAdminRoles, onIssue?: (event
   if (parsed.status === "ok") return;
   const event: AdminRolesIssueEvent = { status: parsed.status, issues: [...parsed.issues], dropped: parsed.dropped };
   const key = `${event.status}:${event.issues.join(",")}`;
-  if (!warned.has(key)) {
-    warned.add(key);
-    console.warn(`[admin-identity] 권한 응답 형식 오류(${key}, 버린 값 ${event.dropped}개). 최소 권한으로 표시합니다.`);
-  }
+  warnOnce(key, `[admin-identity] 권한 응답 형식 오류(${key}, 버린 값 ${event.dropped}개). 최소 권한으로 표시합니다.`);
   try {
     onIssue?.(event);
   } catch {
