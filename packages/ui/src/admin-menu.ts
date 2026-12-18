@@ -35,7 +35,7 @@ const RESERVED = new Set(["home", "system", ...OPS_ORDER]);
 
 /**
  * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
- * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
+ * 예약 id·중복 id·겹치는 그룹 이름·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
  */
 export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} }: AdminMenuSections): AppMenuGroup[] {
   const domainIds = new Set<string>();
@@ -61,6 +61,9 @@ export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} 
     { id: "system", label: ADMIN_SYSTEM_GROUP_LABEL, items: systemItems },
   ];
   const result = groups.filter(group => group.items.length > 0);
+  const labels = result.flatMap(group => group.label?.trim() ? [group.label.trim()] : []);
+  const sameLabel = labels.find((label, index) => labels.indexOf(label) !== index);
+  if (sameLabel) throw new Error(`buildAdminMenu: 그룹 이름 '${sameLabel}'이 겹칩니다. 메뉴 목록의 접근 가능한 이름이 같아집니다.`);
   const ids = result.flatMap(group => group.items.map(item => item.id));
   const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
   if (duplicate) throw new Error(`buildAdminMenu: 메뉴 항목 id '${duplicate}'가 중복됩니다.`);

@@ -200,7 +200,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `AuthEventTable` / `settings` | `auth-event-table[data-state=loading\|error\|empty\|ready]`, 행 `auth-event-row[data-outcome]`, 오류 `auth-event-error`. 표 이름 기본 `로그인 기록`, 빈 문구 기본 `로그인 기록이 없습니다.`, 이벤트 `로그인`·`로그아웃`, 결과 `성공`·`실패`. |
 | `PublicApiKeyPanel` / `settings` | `public-api-key-panel`·`-form`·`-created`·`-value`·`-copy`·`-row[data-state=active\|revoked]`·`-revoke`·`-empty`·`-error`. 생성 버튼 기본 `랜덤 생성`(`createLabel`), 라벨 입력 `라벨`·placeholder 기본 `예: 운영 연동`(`labelPlaceholder`)·`labelMaxLength` 80, 권한 범위 `권한 범위`, 상태 `사용 중`·`폐기됨`, 폐기 버튼 이름 `{라벨} 키 폐기`, 확인창 `'{라벨}' 키를 폐기할까요?`·`취소`·`폐기`. 원문 키는 live region 밖. |
 | `AdminIdentity` / `admin-identity` | `admin-identity[data-collapsed]`·`admin-identity-name`·`admin-identity-roles`, testid는 `testId` prop. 역할 없음 `권한 없음`, 이름 없음 `관리자 계정`, 접힘 title `{이름} · 권한: {라벨}`. |
-| `buildAdminMenu` / `admin-menu` | 그룹 id `home`·도메인·`ops-pipeline`·`ops-monitoring`·`ops-extensions`·`system`, 시스템 라벨 `시스템`, 앱 전용 링크 그룹 기본 라벨 `앱 메뉴`(`opsMenuGroups({ extensionsLabel })`로 앱이 바꿈, id는 그대로), 항목 `파일 관리`·`백업`·`설정`·`API 점검`. |
+| `buildAdminMenu` / `admin-menu` | 그룹 id `home`·도메인·`ops-pipeline`·`ops-monitoring`·`ops-extensions`·`system`, 시스템 라벨 `시스템`, 앱 전용 링크 그룹 기본 라벨 `운영 도구`(`opsMenuGroups({ extensionsLabel })`로 앱이 바꿈, id는 그대로), 항목 `파일 관리`·`백업`·`설정`·`API 점검`. |
 | `AdminShell` `railTone` / `admin-shell` | 기본 `surface`. `brand`면 rail·drawer에 `data-tone=brand`·`data-kt-surface=rail`과 `--kt-rail-*` 재정의를 둔다. 기본값을 `brand`로 바꾸는 것은 파괴 항목이다. |
 
 ## 5. 문구 사전

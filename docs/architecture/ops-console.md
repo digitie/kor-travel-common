@@ -138,7 +138,7 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 
 ### 3.1 메뉴
 
-공용 셸([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md))에서 1~8은 **수집 파이프라인**, 9~10은 **모니터링**, 앱 전용 링크는 **앱 확장 칸**(그룹 id `ops-extensions`) 순으로 둔다. "앱 확장 칸"은 설계 용어이고 메뉴에 보이는 이름은 앱이 `extensionsLabel`로 정한다(기본 `앱 메뉴`). job·실행 상세는 메뉴를 추가하지 않고 Dagster 카탈로그를 선택한다. 앱이 제공하지 않는 화면은 메뉴에서 빠진다(`collectionPipelineItems`와 같은 capability 방식).
+공용 셸([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md))에서 1~8은 **수집 파이프라인**, 9~10은 **모니터링**, 앱 전용 링크는 **앱 확장 칸**(그룹 id `ops-extensions`) 순으로 둔다. "앱 확장 칸"은 설계 용어이고 메뉴에 보이는 이름은 앱이 `extensionsLabel`로 정한다(기본 `운영 도구`). job·실행 상세는 메뉴를 추가하지 않고 Dagster 카탈로그를 선택한다. 앱이 제공하지 않는 화면은 메뉴에서 빠진다(`collectionPipelineItems`와 같은 capability 방식).
 
 | # | 화면 | 경로(앱 관리자 기준, 권장) | capability |
 |---|---|---|---|
@@ -152,7 +152,7 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 | 8 | 자원·실시간 지표 | `/ops/resources` | `resources` |
 | 9 | API 호출 | `/ops/calls` | `calls` |
 | 10 | 로그·요청 타임라인 | `/ops/logs` | `logs` |
-| — | 앱 확장 칸(메뉴 이름은 앱이 정함, 기본 `앱 메뉴`) | `/ops/x/<app-section>` | 앱 소유 |
+| — | 앱 확장 칸(메뉴 이름은 앱이 정함, 기본 `운영 도구`) | `/ops/x/<app-section>` | 앱 소유 |
 
 ### 3.2 화면 → 데이터 대응
 
@@ -949,7 +949,7 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 11. (외부 선행: DB 관리자) Manager가 앱 DB마다 `ops_monitor` 스키마·모니터 역할 소유 `SECURITY DEFINER` 함수(`SET search_path = pg_catalog, pg_temp`)를 만들고 앱 runtime 역할에 EXECUTE만 준다. 앱 역할은 모니터 역할 구성원이 아니며 앱 migration은 존재만 확인한다(§7.1). 브리지 leader 전용 DB 세션은 pooler를 거치지 않는다.
 12. 공용 운영 Telegram bot token·chat id(Q4)를 비밀로 주입하고 실패 서명 경보 켜기.
 13. 보존 job에 `purge_older_than` 등록(정비 역할 엔진). `ops_action`은 lease가 끝난 오래된 `in_progress`를 먼저 `unknown`으로 확정하고(원장 이벤트 없음) 완료 행만 지운다 — dev8·dev9 DDL로 만든 스키마는 **앱 배포 전** `store_patch_sql(cfg)`를 migration에 더해 열·권한·감사 trigger를 맞춘다. 정비 역할은 runtime 역할과 겹치면 안 되고 trigger가 만료 확정만 허락한다.
-14. 공용 화면 연결, 앱 확장 칸 메뉴 등록, `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험. 목록 화면의 `listSources`(그 목록을 채우는 `meta.sources` 이름)를 넘긴다 — `DatasetFreshness`·`FailureInbox`는 기본이 빈 목록(앱 원장·레지스트리)이라 넘기지 않으면 원천 확인 불가 때도 빈 목록이 "없음"으로 보인다. 동작 `onResult`에서 `accepted`면 스냅샷을 다시 읽는다(반영 대기 해제 — `meta.generated_at`이 바뀌어야 풀린다).
+14. 공용 화면 연결, 앱 확장 칸 링크 등록(`opsMenuGroups({ extensions, extensionsLabel })`), `ops-status` 레지스트리 밖 enum 렌더가 없는지 시험. 목록 화면의 `listSources`(그 목록을 채우는 `meta.sources` 이름)를 넘긴다 — `DatasetFreshness`·`FailureInbox`는 기본이 빈 목록(앱 원장·레지스트리)이라 넘기지 않으면 원천 확인 불가 때도 빈 목록이 "없음"으로 보인다. 동작 `onResult`에서 `accepted`면 스냅샷을 다시 읽는다(반영 대기 해제 — `meta.generated_at`이 바뀌어야 풀린다).
 15. 라이브 e2e: 연결·재연결(서버 재시작 1012 포함)·since 재개·reset·polling 대체·tier 3 동작·`unknown` 복구·재조회 확정.
 16. 계약 모델은 `kortravelcommon.ops.models`의 `Ops*`만 쓴다(앱 OpenAPI에 그대로 넣어도 schema 이름이 부딪히지 않는다 — 내보내기 개명 금지). UI 타입은 `@kor-travel/ui/ops`(생성 타입)에서 가져오고 앱이 같은 모양을 다시 정의하지 않는다.
 17. run 상세의 `allowed_actions`는 `dagster_ops.run_allowed_actions(status, run_id=…, can_terminate=…, has_app_state=…)`로 만들고 역할로 거른다(정상 취소 tier 2 / 강제 종료는 끝나지 않은 run, tier 3 / 재실행). 동작 처리는 `execute_run_action`(`RunAction.CANCEL`·`FORCE_CANCEL`·`REEXECUTE`).

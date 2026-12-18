@@ -66,7 +66,7 @@ export function OpsNavigation({ capabilities, active, hrefFor, extensions = [], 
 export type OpsMenuRoutes = Partial<Record<OpsNavView, string>>;
 
 /** 앱 전용 링크 그룹(`ops-extensions`)의 기본 표시 이름. 앱은 `opsMenuGroups({ extensionsLabel })`로 바꾼다. */
-export const OPS_EXTENSIONS_GROUP_LABEL = "앱 메뉴";
+export const OPS_EXTENSIONS_GROUP_LABEL = "운영 도구";
 
 function routeKey(href: string) {
   if (!href || sanitizeLocalPath(href) !== href) return null;
@@ -84,6 +84,7 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
   extensions?: readonly AppMenuLinkItem[];
   /**
    * 앱 전용 링크 그룹의 표시 이름(예: "지도 데이터"). 비었거나 공백뿐이면 `OPS_EXTENSIONS_GROUP_LABEL`을 쓴다.
+   * 짧은 명사구(2~6자 권장)로 쓰고 다른 그룹 이름과 겹치지 않게 한다(`buildAdminMenu`가 겹침을 거부한다).
    * 그룹 id `ops-extensions`는 바뀌지 않는다. 링크가 하나도 없으면 그룹 자체를 만들지 않는다.
    */
   extensionsLabel?: string;

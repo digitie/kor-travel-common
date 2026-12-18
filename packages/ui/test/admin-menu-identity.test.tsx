@@ -47,6 +47,18 @@ describe("buildAdminMenu", () => {
     expect(() => buildAdminMenu({ domains: [{ id: "system", items: [] }] })).toThrow(/예약어/);
     expect(() => buildAdminMenu({ domains: [{ id: "d", items: [] }, { id: "d", items: [] }] })).toThrow(/그룹 id 'd'가 중복/);
     expect(() => buildAdminMenu({ ops: [{ id: "x", items: [] }] })).toThrow(/opsMenuGroups/);
+    const extensions = [{ id: "ext", href: "/ext", label: "원장" }];
+    expect(() => buildAdminMenu({
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: " 시스템 " }),
+      system: { settings: { id: "settings", href: "/settings" } },
+    })).toThrow(/그룹 이름 '시스템'/);
+    expect(() => buildAdminMenu({
+      domains: [{ id: "data", label: "지도 데이터", items: [{ id: "d", href: "/d", label: "데이터" }] }],
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: "지도 데이터" }),
+    })).toThrow(/겹칩니다/);
+    expect(buildAdminMenu({
+      ops: opsMenuGroups({ capabilities: [], routes: {}, extensions, extensionsLabel: "모니터링" }),
+    }).map(group => group.label)).toEqual(["모니터링"]);
     expect(() => buildAdminMenu({
       home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
     })).toThrow(/중복/);
