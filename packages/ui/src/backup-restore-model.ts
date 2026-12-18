@@ -49,7 +49,15 @@ export type BackupRecord = {
   dump_format?: BackupDumpFormat | null;
   /** 덤프를 이루는 파일 수(custom은 1). 옛 엔진 JSON에는 없다. */
   file_count?: number | null;
+  /**
+   * `sha256`의 뜻: `file`은 덤프 파일 하나의 sha256, `content_digest`는 directory 덤프의 파일 목록 digest
+   * (`SHA256SUMS`의 `db.dir/…` 줄을 `sha256sum`한 값). 옛 엔진 JSON에는 없다.
+   */
+  sha256_kind?: BackupSha256Kind | null;
 };
+
+/** `BackupRecord.sha256`의 뜻. 모르는 값도 그대로 받는다. */
+export type BackupSha256Kind = "file" | "content_digest" | (string & {});
 
 /** 덤프 형식. 엔진은 `directory`(manifest v2 기본)와 `custom`을 낸다. 모르는 값도 그대로 받는다. */
 export type BackupDumpFormat = "directory" | "custom" | (string & {});
@@ -168,7 +176,7 @@ export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id"> & {
   expires_at?: string | null;
   inventory?: BackupInventorySummary | null;
 } & Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision"
-  | "schema_version" | "dump_format" | "file_count">>;
+  | "schema_version" | "dump_format" | "file_count" | "sha256_kind">>;
 
 function countLabel(value: number | null | undefined): string | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value.toLocaleString("en-US") : null;

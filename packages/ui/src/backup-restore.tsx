@@ -59,11 +59,11 @@ export const RESTORE_POLL_FAILURE_UNLOCK = 5;
  * `backup_id`·`size`·`revision`·`sha256`·`state`)만 보인다.
  * - `name`: `display_name`, 없으면 `backup_id`(파일 이름형 목록 — PinVi·Manager·Geo).
  * - `profile`·`retention`·`expires_at`·`inventory`: 앱 공급 값(`BackupHistoryRow` 선택 필드).
- * - `format`: 엔진 `dump_format`·`file_count`·`schema_version`(`backupFormatLabel`). 옛 엔진 행은 빈 칸.
+ * - `dump_format`: 엔진 `dump_format`·`file_count`·`schema_version`(`backupFormatLabel`). 옛 엔진 행은 빈 칸.
  */
 export const BACKUP_STANDARD_COLUMNS = [
   "created_at", "role", "name", "backup_id", "size", "revision", "sha256", "state",
-  "profile", "retention", "expires_at", "inventory", "format",
+  "profile", "retention", "expires_at", "inventory", "dump_format",
 ] as const;
 export type BackupStandardColumnId = (typeof BACKUP_STANDARD_COLUMNS)[number];
 
@@ -369,7 +369,7 @@ function standardCell(id: BackupStandardColumnId, item: BackupHistoryRow, ctx: C
       return <TableCell key={id} data-column={id} className="whitespace-nowrap">{item.expires_at ? ctx.formatDate(item.expires_at) : empty}</TableCell>;
     case "inventory":
       return <TableCell key={id} data-column={id}><InventoryCell inventory={item.inventory} ctx={ctx} /></TableCell>;
-    case "format":
+    case "dump_format":
       return <TableCell key={id} data-column={id} data-slot="backup-history-format" className="whitespace-nowrap text-xs">{backupFormatLabel(item) ?? empty}</TableCell>;
   }
 }
@@ -382,7 +382,7 @@ type ResolvedColumn<T extends BackupHistoryRow> =
 const DEFAULT_HEADERS: Record<BackupStandardColumnId, string> = {
   created_at: "생성 시각", role: "역할", name: "파일", backup_id: "백업 ID", size: "크기", revision: "schema revision",
   sha256: "SHA-256", state: "상태", profile: "profile", retention: "보존", expires_at: "만료", inventory: "인벤토리",
-  format: "형식",
+  dump_format: "형식",
 };
 
 declare const process: { env: { NODE_ENV?: string } } | undefined;
