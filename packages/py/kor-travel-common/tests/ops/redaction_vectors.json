@@ -891,6 +891,14 @@
     {
       "input": "TOKEN Abc1 and Token abcdefghijklmnopq",
       "expected": "TOKEN [REDACTED] and Token [REDACTED]"
+    },
+    {
+      "input": "Basic YTpi and Token ABCdefgh",
+      "expected": "Basic [REDACTED] and Token [REDACTED]"
+    },
+    {
+      "input": "Token API 호출 한도와 Token Refresh 일정",
+      "expected": "Token API 호출 한도와 Token Refresh 일정"
     }
   ],
   "values": [
