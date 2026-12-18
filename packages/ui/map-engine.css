@@ -58,14 +58,12 @@
   outline-offset: 2px;
 }
 /* 지도 표시 불가 오버레이. 문구 칸과 버튼은 map-engine-state와 같은 모양이다. */
-[data-slot="map-status-body"]:focus-visible,
-[data-slot="map-status-message"]:focus-visible {
+[data-slot="map-status-body"]:focus-visible {
   outline: 2px solid var(--kt-focus);
   outline-offset: 4px;
   border-radius: var(--kt-radius-control);
 }
-[data-slot="map-status-body"]:focus:not(:focus-visible),
-[data-slot="map-status-message"]:focus:not(:focus-visible) { outline: none; }
+[data-slot="map-status-body"]:focus:not(:focus-visible) { outline: none; }
 [data-slot="map-status-message"] {
   display: grid;
   justify-items: center;

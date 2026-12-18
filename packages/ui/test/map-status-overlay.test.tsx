@@ -211,6 +211,7 @@ describe("다시 시도 초점", () => {
     render(<FakeMap outcome="fail" />);
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(loadingBody()).toHaveFocus();
+    expect(loadingBody()).toHaveAccessibleName("지도를 불러오는 중…");
     act(() => { screen.getByRole("button", { name: "끝내기" }).click(); });
     expect(screen.getByRole("button", { name: "다시 시도" })).toHaveFocus();
   });
@@ -262,6 +263,7 @@ describe("다시 시도 초점", () => {
     const body = screen.getByRole("alert").parentElement;
     expect(body).toHaveAttribute("data-slot", "map-status-body");
     expect(body).toHaveFocus();
+    expect(body).toHaveAccessibleName("이 브라우저에서는 지도를 표시할 수 없습니다");
     expect(screen.getByRole("alert")).not.toHaveAttribute("tabindex");
   });
 });

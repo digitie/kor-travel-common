@@ -12,7 +12,7 @@
 
 import { TriangleAlertIcon } from "lucide-react";
 import {
-  createContext, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
+  createContext, use, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState,
   type ReactElement, type ReactNode, type Ref,
 } from "react";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -405,6 +405,7 @@ type ErrorProps = Extract<MapStatusOverlayProps, { state: "error" }>;
 
 function MapStatusLoading({ message, slowAfterMs = DEFAULT_SLOW_AFTER_MS, slowMessage, onRetry, retryLabel, className }: LoadingProps) {
   const { root, focusTarget } = useOverlayFocus();
+  const titleId = useId();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!(slowAfterMs > 0) || !Number.isFinite(slowAfterMs)) return;
@@ -412,9 +413,10 @@ function MapStatusLoading({ message, slowAfterMs = DEFAULT_SLOW_AFTER_MS, slowMe
     return () => window.clearTimeout(timer);
   }, [slowAfterMs]);
   return <div ref={root} data-slot="map-status-overlay" data-state={slow ? "slow" : "loading"} className={className}>
-    <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" tabIndex={-1}>
+    <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="group" aria-labelledby={titleId}
+      tabIndex={-1}>
       {slow ? null : <span data-slot="map-status-spinner" aria-hidden="true" />}
-      <p data-slot="map-status-title" role="status">
+      <p id={titleId} data-slot="map-status-title" role="status">
         {slow ? slowMessage ?? (onRetry ? SLOW_MESSAGE : SLOW_MESSAGE_NO_RETRY) : message ?? LOADING_MESSAGE}
       </p>
       {slow && onRetry ? <RetryButton onRetry={onRetry} label={retryLabel} /> : null}
@@ -437,6 +439,7 @@ function canRetryMapStatus(known: MapStatusErrorCode | null, retryable: boolean 
 
 function MapStatusError({ code, retry, retryable, copy, onShow, className }: ErrorProps) {
   const { root, focusTarget } = useOverlayFocus(onShow);
+  const titleId = useId();
   const known = isMapStatusErrorCode(code) ? code : null;
   const onRetry = retry && canRetryMapStatus(known, retryable) ? retry : null;
   const fallback = ERROR_COPY[known ?? "default"];
@@ -444,10 +447,11 @@ function MapStatusError({ code, retry, retryable, copy, onShow, className }: Err
   return <div ref={root} data-slot="map-status-overlay" data-state="error" data-code={known ?? "unknown"}
     className={className}>
     {/* 버튼이 없을 때는 alert가 아닌 바깥 칸이 초점을 받아 같은 문구를 두 번 읽지 않게 한다. */}
-    <div ref={onRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" tabIndex={-1}>
+    <div ref={onRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="group"
+      aria-labelledby={titleId} tabIndex={-1}>
       <div data-slot="map-status-message" role="alert">
         <TriangleAlertIcon aria-hidden="true" size={20} />
-        <p data-slot="map-status-title">{copy?.title ?? fallback.title}</p>
+        <p id={titleId} data-slot="map-status-title">{copy?.title ?? fallback.title}</p>
         {hint ? <p data-slot="map-status-hint">{hint}</p> : null}
       </div>
       {onRetry ? <RetryButton ref={focusTarget as Ref<HTMLButtonElement>} onRetry={onRetry} label={copy?.retryLabel} /> : null}
