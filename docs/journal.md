@@ -1,3 +1,11 @@
+## 2026-12-18 — Prometheus 경보 공용 도구와 앱별 인계(T-509, Python 1.9.0 후보)
+
+첫 판(조사 기록)을 독립 검토 둘에 맡겨 사실 오류(신선도 gauge 이름·Manager 사실·concierge 자기 계측·순서 근거·Map 작업량)와 규칙 결함(concierge `QueueStuck`이 빈 벡터라 영원히 안 울림, annotation 없음, 늦게 생기는 counter의 첫 사건 손실, 5xx 오류 수 하한, 계산 gauge 상태 불명 짝, ScrapeDown 폭풍)을 고쳤다. 그 결과를 [prometheus-alerting](standards/prometheus-alerting.md)(PA-n)과 T-509 인계 절로 고정하고, common 몫을 구현했다: `tools/prometheus_rules_lint.py`(표준 라이브러리 YAML 부분집합 파서 — weather 실제 규칙·시험 파일을 PyYAML과 같은 결과로 읽고, 모르는 구문은 실패)와 재사용 workflow, `testing.prometheus`(규칙이 고르는 지표·`le` 리터럴 노출 대조·pre-init 대조·운영 이미지 promtool), `sync_freshness_metrics`(weather 원본 코드를 실행한 oracle과 바이트 동일), `initialize_closed_labels`·`status_class`, `web.metrics_auth`.
+
+- 검사기를 weather `origin/main` 규칙 파일에 소급해 보니 시험이 없는 규칙 다섯(`ScrapeDown`·`ApiErrors`·`ProviderErrors`·`ForwardPartitionsLow`·`ForwardPartitionsUnknown`)과 `ktw_provider_requests_total`의 첫 사건 방침 미선언이 나왔다(채택 때 앱 PR로 처리).
+- promtool 이미지는 운영 Manager `v2.53.1`로 고정했다(weather CI는 `v3.5.0`).
+- 보류: 표준 규칙 생성기(F) — 소유자가 코드 생성을 원하는지 먼저 정한다.
+
 ## 2026-12-18 — [향후] 백업 엔진 v2: manifest v2·directory 형식(Python 1.9.0 · UI 1.7.0 후보, draft)
 
 1.8.0·1.8.1에서 저장 형식·복원 절차 변경이라 보류한 엔진 v2를 draft PR [#266](https://github.com/digitie/kor-travel-common/pull/266)로 냈다(머지하지 않는다). manifest v2(`schema_version` 2·`engine_version`·`requires`·파일별 checksum `files[]`·내용 digest·자기 일관성 검사), v1 artifact 읽기·복원 유지, 원자적 쓰기(파일·디렉터리 fsync 뒤 rename), 두 형식 보존 정리(`.deleting` rename 뒤 삭제), 복원 확인 `RESTORE_INCOMPLETE`. 독립 설계 리뷰 두 라운드 뒤 소유자가 **읽기 우선**으로 정했다: 1.9.0의 쓰기 기본값은 1.8.x와 같은 v1·custom이고 `pg_dump --format=directory --jobs N`·v2는 opt-in, 기본값 전환은 읽는 쪽이 모두 1.9.x가 된 뒤 후속 minor. 리뷰 반영(어댑터 hook 계약·gc 견고성·계획 token 결속·복원 확인 fail-open 차단 등)과 보류 항목은 설계 [§12](architecture/backup-restore.md#12-manifest-v2와-directory-형식python-190-후보)(§12.8·§12.9), 채택 [consumers §17](architecture/consumers.md#17-백업-엔진-v2--manifest-v2directory-형식-채택python-190--ui-170-후보). Manager 채택 draft PR(#729)이 이 head에 임시 고정한다.

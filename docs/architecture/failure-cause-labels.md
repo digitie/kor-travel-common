@@ -108,6 +108,18 @@ LABELER.vocabulary                       # causes + 상태 라벨 — metric 문
 
 임계·표·건너뜀 이유는 앱 데이터다 — common은 판정만 갖는다. 시각은 생성 시점(`FreshnessInputs`)에도 timezone을 검사한다. 간격은 1초~1년 정수, 임계는 유한해야 한다.
 
+### 5.1 Prometheus 노출(`sync_freshness_metrics`, Python 1.9.0 후보)
+
+`kortravelcommon.sync_freshness_metrics`(extra `prometheus`)가 위 판정을 weather와 **바이트 동일한** 노출 텍스트로 만든다. 접두 `prefix`(weather `ktw`)만 인자다. 매 scrape마다 새 `CollectorRegistry`로 만들어 공유 registry·multiprocess 값 파일에 쓰지 않는다 — 계산하지 않은 프로세스가 gauge를 0으로 내는 일을 피한다(weather `forward_partition_days_exposition`과 같은 이유).
+
+| 함수 | 노출 | 비고 |
+|---|---|---|
+| `sync_freshness_exposition(prefix, scheduled, rows, now=, window_start=, observed_since=, skip_reasons=, include_timestamp=False)` | `{p}_sync_last_success_age_seconds{provider,dataset}`·`{p}_sync_stall_threshold_seconds{provider,dataset}`·`{p}_sync_skipped{provider,dataset,reason}`, 선택 `{p}_sync_last_alive_timestamp_seconds` | 나이 gauge는 DB에서 scrape 때 계산해야 한다. 값을 보존하는 갱신 루프를 쓰면 갱신이 멈춰도 나이가 오르지 않으므로 `include_timestamp=True`로 절대 시각을 내고 규칙에서 `time() - ts`를 계산한다 |
+| `sync_failing_exposition(prefix, states, labeler=)` | `{p}_sync_failing{provider,dataset,cause}`·`{p}_sync_state_pairs` | `state_pairs`가 "상태 불명" 경보(`absent()`)의 짝이다 |
+| `metrics_errors_counter(prefix, registry)` | `{p}_metrics_errors_total{operation}` | 읽기 실패로 gauge가 빠진 원인 표시 |
+
+규칙 계약은 [prometheus-alerting](../standards/prometheus-alerting.md) PA-17·18·30이다.
+
 ## 6. 앱별 대체 가능성(2026-12-18 조사)
 
 | 앱 | 지금 가진 로컬 코드 | 대체 | 남는 것(이유) |

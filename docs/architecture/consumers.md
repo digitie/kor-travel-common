@@ -382,3 +382,16 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | 모두 | `RestorePlan`·`BackupRecord` JSON에 선택 필드가 붙는다(`manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, `schema_version`·`dump_format`·`file_count`·`sha256_kind`). 엄격한 응답 모델(모르는 키 거부)을 쓰는 앱 API는 필드를 더하거나 무시하도록 바꾼다. 이력의 `sha256` 뜻은 `sha256_kind`(`file`·`content_digest`)를 본다. UI에서 `BackupHistoryRow`를 확장하는 앱 행 타입은 `schema_version`·`dump_format`·`file_count`를 다른 형으로 쓰지 않는다(예약 이름). 새 blocking 코드 `RESTORE_INCOMPLETE`, 경고 `RESTORE_CHECK_LIMITED`·`RESTORE_CHECK_SKIPPED`, 백업·읽기 실패 코드 `FORMAT_UNSUPPORTED`·`ARTIFACT_MODE`·`OUTPUT_HOOK_MISSING`·`OUTPUT_HOOK_FAILED`·`TOO_MANY_FILES`·`ARTIFACT_UNREADABLE` |
 
 - 검증 범위: common 단위 시험과 PostgreSQL 18 왕복 시험(directory·v2 custom·v1 호환 출력의 교체·drill·보존 정리, 파티션·따옴표 이름·extension이 있는 복원 확인). 소비자 채택은 각 PR에서 한다.
+
+## 19. Prometheus 경보 도구 채택(Python 1.9.0 후보)
+
+[T-509](../tasks/T-509-prometheus-alerts-map-transport-concierge.md)가 규칙 계약([prometheus-alerting](../standards/prometheus-alerting.md))과 도구를 더했다. 모두 추가형이다 — 채택 전 앱은 영향이 없다. 앱별 규칙 조각·지표 신설·Manager 쪽 일은 T-509의 인계 절이 정본이고 이 절에는 두지 않는다.
+
+| 소비자 | 할 일 |
+|---|---|
+| concierge·Map·transport | 규칙 정본 `deploy/prometheus/alerts.yml`·시험 `tests/prometheus/alerts_test.yml`을 만들고 `prometheus-rules-check.yml`을 호출한다(`prometheus-rules-lint.toml`). 앱 pytest에서 `testing.prometheus.assert_rules_metrics_exposed`·`assert_counter_preinitialized`를 부른다. 닫힌 라벨 counter는 `prometheus_http.initialize_closed_labels`로 시작 시 0으로 만든다. transport는 `web.metrics_auth.bearer_metrics_dependency`로 지표 전용 Bearer를 받는다 |
+| Weather | `metrics.py`의 `sync_freshness_exposition`·`sync_failing_exposition`을 `sync_freshness_metrics`(`prefix="ktw"`)로 바꿀 수 있다 — 출력은 바이트 동일하다(oracle 시험). `status_class`는 같은 정의다. `deploy/prometheus/alerts.yml`에 검사기를 소급하고 CI `promtool` job의 이미지를 `v3.5.0`에서 운영 Manager 이미지로 맞춘다 |
+| Geo | `deploy/prometheus/alerts.yml`에 검사기를 소급한다 |
+| Manager | 앱별 registry·사본·secret(T-509 H-K). `PROMETHEUS_IMAGE`가 오르면 common `PROMTOOL_IMAGE`와 재사용 workflow 기본값을 함께 올리도록 common에 알린다 |
+
+- 검증 범위: common 단위 시험·selftest fixture(`workflows-selftest`)만 실행했다. 앱 채택 PR의 시험·사본 sha·`up` 실측은 각 앱·Manager에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).

@@ -1,6 +1,6 @@
 # 저장소 공용 도구 채택
 
-소비 저장소가 각자 복사해 쓰던 문서 조각 도구, 운영 정보 가림 검사, common 모듈 사본 대조, task 원장·alembic 규약 검사를 common `tools/`와 재사용 workflow로 옮기는 절차다. 도구 목록은 [tools README](../../tools/README.md), 소비자 목록은 [consumers](../architecture/consumers.md) §8이 정본이다.
+소비 저장소가 각자 복사해 쓰던 문서 조각 도구, 운영 정보 가림 검사, common 모듈 사본 대조, task 원장·alembic 규약·Prometheus 경보 규칙 검사를 common `tools/`와 재사용 workflow로 옮기는 절차다. 도구 목록은 [tools README](../../tools/README.md), 소비자 목록은 [consumers](../architecture/consumers.md) §8이 정본이다.
 
 ## 1. 공통 원칙
 
@@ -238,3 +238,37 @@ workflow는 `alembic-check.yml`(입력 `config`, 기본 `alembic-lint.toml`, `re
   pass_filenames: false
   always_run: true
 ```
+
+## 8. Prometheus 경보 규칙 — `tools/prometheus_rules_lint.py`
+
+앱 저장소의 `deploy/prometheus/alerts.yml`을 [prometheus-alerting](../standards/prometheus-alerting.md) 계약(PA-n)에 비춰 DB·Prometheus 없이 정적으로 본다. 표준 라이브러리만 쓴다 — PyYAML 없이 규칙 파일이 쓰는 YAML 부분집합(블록 매핑·시퀀스, 따옴표·블록 스칼라, 한 줄 flow 매핑)만 읽고, 앵커·태그·탭·여러 줄 일반 스칼라 같은 모르는 구문은 **읽지 않고 실패**한다(fail-closed). YAML 의미 검증은 이어지는 `promtool`이 한다.
+
+| 코드 | 검사 | PA |
+|---|---|---|
+| PRL001 | 구조: 최상위 `groups`, 그룹 `name`·`rules`, 규칙 `alert`·`expr`. 같은 키 중복·모르는 구문 | PA-1 |
+| PRL002 | 규칙 이름이 `alert_prefix`로 시작하고 `[A-Za-z0-9]`뿐이며 파일에서 유일 | PA-3 |
+| PRL003 | `labels.severity`가 `warning`·`critical` | PA-6 |
+| PRL004 | `annotations.summary`·`description`이 비어 있지 않음 | PA-8 |
+| PRL005 | `for`·`keep_firing_for`가 Prometheus duration | PA-9 |
+| PRL006 | description·summary의 `$labels.x`가 `expr`에서 살아남는 라벨(집계가 있으면 `by`·`on`에 든 것만, `without`은 증명할 수 없어 실패) | PA-8 |
+| PRL007 | `by`·`on`·`group_*`의 라벨이 닫힌 목록(+`by_labels`)에 있음 | PA-24 |
+| PRL008 | `job="…"`·`job=~"…"`가 설정 `jobs`와 맞고 `up`은 `job`을 고름 | PA-4 |
+| PRL009 | `computed_gauges` 지표를 쓰는 규칙에 `keep_firing_for`가 있고, 그 지표의 짝 `absent(<짝>)` 규칙이 있음 | PA-9·17 |
+| PRL010 | `increase(X[…])`·`rate(X[…])`의 `*_total` 지표가 `preinitialized_counters`·`traffic_counters`에 선언됨 | PA-12 |
+| PRL011 | 시험 파일이 있고 모든 규칙 이름이 `alertname:`으로 시험됨 | PA-1·28 |
+| PRL012 | Dagster run 실패를 세는 규칙 금지(`dagster…(fail|error)`·`run_failure`) | PA-10 |
+
+```toml
+version = 1
+rules = "deploy/prometheus/alerts.yml"        # 기본값
+tests = "tests/prometheus/alerts_test.yml"    # 기본값
+alert_prefix = "KorTravelMap"
+jobs = ["kor-travel-map-api"]
+by_labels = []                                # 닫힌 목록에 더할 앱 라벨
+traffic_counters = ["kor_travel_map_http_requests_total"]
+preinitialized_counters = []
+
+[computed_gauges]                             # 계산 gauge = 그것이 사라졌음을 말하는 짝 지표
+```
+
+workflow는 `prometheus-rules-check.yml`(입력 `config`, 기본 `prometheus-rules-lint.toml`, `promtool-image`)이다. 같은 job에서 검사기 → 운영 이미지 `promtool check rules` → `promtool test rules`를 실행한다(docker 필요, `ubuntu-24.04`). 이미지 기본값은 Manager `PROMETHEUS_IMAGE`와 같은 `prom/prometheus:v2.53.1`이고 `kortravelcommon.testing.prometheus.PROMTOOL_IMAGE`와 같아야 한다(저장소 시험이 대조). 앱 pytest에서는 같은 모듈의 `run_promtool_check`·`run_promtool_test`(docker·이미지가 없으면 skip)와 `assert_rules_metrics_exposed`(규칙이 고르는 지표·`le` 리터럴이 실제 `/metrics`에 있음)를 쓴다.

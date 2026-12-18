@@ -26,6 +26,7 @@
 | [versions.md](versions.md) | 정렬 기준선(floor/recommended/exceptions)·핀 정책·판정 어휘·승격 권한 | 전 저장소 | `tools/check_versions.py` + `versions.json` | 문서 정의 | T-005 |
 | [agent-conventions.md](agent-conventions.md) | 소비 저장소에 배포하는 AGENTS 공통 절·리뷰 gate·task 원장 SHOULD | 7개 저장소 | 문서 검증 | 문서 정의 | T-007 |
 | [admin-console.md](admin-console.md) | 관리자 주 메뉴 그룹 순서·표준 이름, 기준 역할(viewer·operator·admin)·라우트 권한·역할 환경 변수·프록시 헤더 | 관리자 화면이 있는 7개 저장소 | `packages/ui`·`kortravelcommon.admin_roles` 단위 테스트, 2인 리뷰 | `AC-n` | T-223 |
+| [prometheus-alerting.md](prometheus-alerting.md) | 앱 저장소 Prometheus 경보 규칙 계약(ADR-70): 규칙·시험·사본 경로, severity·annotation, 5xx·계산 gauge·ScrapeDown 규칙 모양, pre-init, Dagster run 실패 규칙 금지, promtool 이미지 고정 | Prometheus 경보 규칙을 두는 앱(map·transport·concierge·weather·geo·pinvi) | `tools/prometheus_rules_lint.py`·`prometheus-rules-check.yml`·`kortravelcommon.testing.prometheus` | `PA-n` | T-509 |
 
 ## 3. 규칙 수준 어휘
 

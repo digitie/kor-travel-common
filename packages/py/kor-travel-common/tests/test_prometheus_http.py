@@ -114,3 +114,50 @@ def test_overdue_load_never_publishes_even_when_cancellation_is_suppressed():
         assert published == []
 
     asyncio.run(exercise())
+
+
+def test_status_class_buckets_http_codes():
+    from kortravelcommon.prometheus_http import status_class
+
+    assert [status_class(code) for code in (200, 204, 301, 404, 500, 503, 599)] == [
+        "2xx", "2xx", "3xx", "4xx", "5xx", "5xx", "5xx"
+    ]
+    assert [status_class(code) for code in (0, 99, 600, -1, True, "500")] == ["other"] * 6
+
+
+def test_initialize_closed_labels_creates_zero_children():
+    from prometheus_client import CollectorRegistry, Counter, generate_latest
+
+    from kortravelcommon.prometheus_http import initialize_closed_labels
+
+    registry = CollectorRegistry()
+    counter = Counter("app_issues_total", "issues", ("kind", "code"), registry=registry)
+    created = initialize_closed_labels(counter, {"kind": ["a", "b"], "code": ["X", "Y", "Z"]})
+    assert created == 6
+    text = generate_latest(registry).decode()
+    for kind in "ab":
+        for code in "XYZ":
+            assert f'app_issues_total{{code="{code}",kind="{kind}"}} 0.0' in text
+
+    single = Counter("single_total", "s", ("issue",), registry=registry)
+    assert initialize_closed_labels(single, ["one", "two"]) == 2
+    pair = Counter("pair_total", "p", ("a", "b"), registry=registry)
+    assert initialize_closed_labels(pair, [("x", "y"), {"a": "q", "b": "r"}]) == 2
+    text = generate_latest(registry).decode()
+    assert 'single_total{issue="two"} 0.0' in text
+    assert 'pair_total{a="x",b="y"} 0.0' in text
+    assert 'pair_total{a="q",b="r"} 0.0' in text
+
+
+def test_initialize_closed_labels_keeps_existing_values_and_rejects_bare_strings():
+    from prometheus_client import CollectorRegistry, Counter, generate_latest
+
+    from kortravelcommon.prometheus_http import initialize_closed_labels
+
+    registry = CollectorRegistry()
+    counter = Counter("seen_total", "s", ("issue",), registry=registry)
+    counter.labels("one").inc(3)
+    initialize_closed_labels(counter, ["one"])
+    assert 'seen_total{issue="one"} 3.0' in generate_latest(registry).decode()
+    with pytest.raises(ValueError):
+        initialize_closed_labels(counter, {"issue": "one"})
