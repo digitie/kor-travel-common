@@ -70,7 +70,7 @@ _KEYWORDS = ["Token", "token", "TOKEN", "tOkEn", "Basic", "basic", "BASIC", "Bea
              "KakaoAK", "Basic auth"]
 _SEPARATORS = [" ", ": ", ":", "\t", " : ", "\N{NO-BREAK SPACE}", "\N{IDEOGRAPHIC SPACE}",
                "\N{FULLWIDTH COLON}", "  "]
-_LEADS = ["", "is ", "value ", "token is ", "for svc: ", "key="]
+_LEADS = ["", "is ", "value ", "token is ", "for api_key: ", "key="]
 _TAILS = ["", " 실패", ".", ",", " 만료", " failed", "\n다음 줄"]
 #: 산문 — 인증 키워드 뒤 공백 다음에 와도 남아야 하는 낱말·수.
 _PROSE = ["is", "required", "expired", "invalid", "refresh", "bucket", "rotation", "missing",

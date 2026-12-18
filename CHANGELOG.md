@@ -21,7 +21,7 @@
     - `Bearer`·`KakaoAK` 바로 뒤 첫 토큰. RFC 6750대로 이름이 아니라 자격 증명으로 본다(`Bearer AbcDef: Unauthorized`).
     - 8자 이상 16진수(`Token deadbeefcafe`). `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`).
     - 산문 낱말 1~3개 뒤의 자격 증명 꼴 값(`token is not the abc123X`·`Bearer token is abc123`·`Basic auth: dXNl…`·`BasicAuth …`).
-    - 비밀 이름 `이름=값` 쌍의 값(`token key=abc123`·`token api_key=…`·`token clientSecret=…`)과 자격 증명 꼴이 아닌 이름의 `이름: 값` 쌍의 값(`Token AccessKey: abc123`·`token kma_v2: Abc123`). 그 밖의 `이름=값` 쌍(`token pageSize=20`·`token requestId=req_123`)은 판정을 끝내 그대로 둔다.
+    - 비밀 이름(`key`·`secret`·`token`·`pass`·`auth`·`cred`·`sig`·`session`·`cookie`·`bearer`·`jwt`·`otp`·`pin`·`code`·`hash`·`nonce`·`csrf`·`sid`·`access`·`refresh`·`api` 등) 쌍의 값(`token key=abc123`·`token otp=482913`·`token pin=4829`·`Token AccessKey: abc123`). 그 밖의 쌍은 강한 꼴 값만 가린다(`Token` 뒤: 16자 이상 + 숫자 또는 대소문자 섞임, 대소문자 섞임, 10자 이상 소문자 16진수 / `Basic` 뒤: 자격 증명 꼴) — `token pageSize=20`·`token requestId: req_123`·`basic metrics: count=1234567`은 남는다. `이름: 값`의 이름은 식별자 꼴(snake·전부 대문자·camel·Pascal·Header, 한글)일 때만 이름으로 본다 — `Token AbcDefGhIdXyz: Unauthorized`의 앞은 값이라 가린다.
     - 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`).
     - 단위 없는 5자리 이상 수. `token 482913`·`482913 번호` 같은 일회용 번호다.
     - 16자 이상 값(어미와 무관).
@@ -40,6 +40,7 @@
     - `?code=a'x'?code=b`처럼 `'` 뒤에 오는 두 번째 query를 첫 가림에서 함께 가린다(상대 URL 경로 글자에서 `'`를 뺐다).
     - 개인정보 표식 바로 뒤에 붙은 접두 토큰도 첫 가림과 재가림의 판정이 같다.
     - 4096자를 넘는 따옴표 값도 다시 가려 바뀌지 않는다.
+  - 치환 틀(`replace`)의 그룹 번호가 두 자리(`{10}`~`{99}`)까지 된다(Python·UI 같음). 앱이 `extra_value_patterns`에 글자 그대로의 `{10}` 같은 문자열을 쓰고 있었다면 이제 그룹으로 펼쳐진다.
   - **URL 비밀번호**: 앞 텍스트에 붙은 URL의 userinfo를 가리는 동작을 공용 벡터로 고정했다(`${DB_URL:-postgres://u:pw@h}`·`-dpostgresql://u:pw@h/db`·`x=mysql://u:pw@h`, 따옴표·괄호·backtick·`<>` 안, `jdbc:`·한글·`_` 바로 뒤). 이 동작은 1.8.0에도 있었다. 앱 자체 fallback 규칙(Manager)은 1.8.1로 올린 뒤 걷어낸다.
   - **알려진 한계(가리지 않음)**
     - 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값.

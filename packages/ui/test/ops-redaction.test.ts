@@ -56,7 +56,7 @@ const HEX = "0123456789abcdef";
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const KEYWORDS = ["Token", "token", "TOKEN", "tOkEn", "Basic", "basic", "BASIC", "Bearer", "bearer", "KakaoAK", "Basic auth"];
 const SEPARATORS = [" ", ": ", ":", "\t", " : ", NBSP, IDEOGRAPHIC_SPACE, FULLWIDTH_COLON, "  "];
-const LEADS = ["", "is ", "value ", "token is ", "for svc: ", "key="];
+const LEADS = ["", "is ", "value ", "token is ", "for api_key: ", "key="];
 const TAILS = ["", " 실패", ".", ",", " 만료", " failed", "\n다음 줄"];
 const PROSE = [
   "is", "required", "expired", "invalid", "refresh", "bucket", "rotation", "missing",

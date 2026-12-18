@@ -1317,7 +1317,7 @@
       "expected": "Token [REDACTED]: Unauthorized 와 Basic [REDACTED]: Forbidden"
     },
     {
-      "input": "token api_key=abc123x, token clientSecret=abc123, Token CLIENT_SECRET: abc123, token kma_v2: Abc123xyz, Basic hdr_1: dXNlcjpwYXNz",
+      "input": "token api_key=abc123x, token clientSecret=abc123, Token CLIENT_SECRET: abc123, token kma_v2: AbC123xyz, Basic hdr_1: dXNlcjpwYXNz",
       "expected": "token api_key=[REDACTED], token clientSecret=[REDACTED], Token CLIENT_SECRET: [REDACTED], token kma_v2: [REDACTED], Basic hdr_1: [REDACTED]"
     },
     {
@@ -1359,6 +1359,22 @@
     {
       "input": "Bearer ++ImJSqiLgy8sOnkRI3vNT+Xq2apCIx457",
       "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "token bearer=AbC123xYz789, token jwt=AbC123xYz789, token otp=482913, token pin=4829, token code=AbC123xYz789",
+      "expected": "token bearer=[REDACTED], token jwt=[REDACTED], token otp=[REDACTED], token pin=[REDACTED], token code=[REDACTED]"
+    },
+    {
+      "input": "token hash=deadbeef12345678, token id=AbC123xYz789AbC123, token value=AbC123xYz789AbC1",
+      "expected": "token hash=[REDACTED], token id=[REDACTED], token value=[REDACTED]"
+    },
+    {
+      "input": "Basic u=dXNlcjpwYXNz, Basic header=dXNlcjpwYXNz, Basic mode=strict, Basic page=2",
+      "expected": "Basic u=[REDACTED], Basic header=[REDACTED], Basic mode=strict, Basic page=2"
+    },
+    {
+      "input": "Bearer +/+/+/+/= 와 env_sk-proj-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
+      "expected": "Bearer [REDACTED] 와 env_[REDACTED]"
     }
   ],
   "values": [
