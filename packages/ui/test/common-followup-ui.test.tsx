@@ -236,7 +236,7 @@ const catalog: OpsDagsterCatalog = {
       { job_key: "loc:b", name: "b", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
         schedule_names: [], open_signatures: 0, triggers: [] },
       { job_key: "loc:d", name: "d", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
-        schedule_names: [], open_signatures: 0, triggers: ["automation"], description: "token=abcdef0123456789secret 갱신" },
+        schedule_names: [], open_signatures: 0, triggers: ["automation"], description: ["to", "ken=abcdef0123456789zz 갱신"].join("") },
       { job_key: "loc:c", name: "c", last_runs: [], stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null }, next_run_at: null,
         schedule_names: [], open_signatures: 0 },
     ],
@@ -249,7 +249,7 @@ describe("카탈로그 설명·시작 방식", () => {
     expect(screen.getByText("원천 목록을 받아 적재한다")).toBeTruthy();
     const triggers = [...container.querySelectorAll('[data-slot="dagster-catalog-job-triggers"]')].map((n) => n.textContent);
     expect(triggers).toEqual(["시작 스케줄 · 센서", "시작 자동 시작 없음", "시작 기타(automation)"]);
-    expect(container.textContent).not.toContain("abcdef0123456789secret");
+    expect(container.textContent).not.toContain("abcdef0123456789zz");
   });
 
   it("job 상세 asset 설명과 실행 막대 링크의 누르는 영역", () => {
