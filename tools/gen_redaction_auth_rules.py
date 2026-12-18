@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""가림 규칙 `redaction.json`의 인증 scheme·공급자 토큰 패턴을 만든다(생성기 정본).
+
+대상 규칙: `auth_scheme`(Bearer·KakaoAK 바로 뒤), `auth_scheme_after_prose`(산문 낱말 뒤),
+`auth_scheme_word`(Token), `auth_scheme_basic`(Basic), `provider_token_prefix`(공급자 접두 토큰).
+금지어·어미 목록을 접두 트리 정규식으로 펼치므로 JSON을 손으로 고치지 않는다 — 목록을 여기서
+고치고 `--write`로 다시 만든 뒤 `node packages/ui/scripts/gen-ops-redaction.mjs`로 UI 상수를
+다시 만든다. Python 시험(`test_redaction_auth_rules_are_generated`)이 drift를 잡는다.
+
+판정 규칙의 설명은 `redaction.json`의 `comment`가 정본이다. 정규식은 Python `re`와 JavaScript
+`u` flag가 같은 뜻으로 읽는 부분 집합만 쓴다(`\\b`·`\\d`·`\\w`·인라인 flag 금지). 비 ASCII 글자는
+`chr()`로 만든다.
+
+    python -B -X utf8 tools/gen_redaction_auth_rules.py --check
+    python -B -X utf8 tools/gen_redaction_auth_rules.py --write
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+RULES = (Path(__file__).resolve().parents[1] / "packages" / "py" / "kor-travel-common" / "src"
+         / "kortravelcommon" / "ops" / "redaction.json")
+
+BS = chr(92)
+TAB = BS + "t"
+
+# 구분 공백: 공백·TAB·NBSP·U+2000~200D(폭 없는 공백 포함)·줄/문단 구분자·좁은 NBSP·수학 공백·전각
+# 공백·BOM.
+WS = ("[ " + TAB + chr(0xA0) + chr(0x2000) + "-" + chr(0x200D) + chr(0x2028) + chr(0x2029)
+      + chr(0x202F) + chr(0x205F) + chr(0x3000) + chr(0xFEFF) + "]")
+COLON_CHARS = ":" + chr(0xFF1A) + chr(0xFE55)  # `:`·전각 `：`·작은 `﹕`
+COLON = "[" + COLON_CHARS + "]"
+V = "[A-Za-z0-9._~+/=-]"
+END = BS + ".?(?![A-Za-z0-9._~+/=-])"  # 토큰 끝(문장 마침표 하나는 허용)
+QUOTED = "\"[^\"" + BS + "r" + BS + "n]{0,4096}\"|'[^'" + BS + "r" + BS + "n]{0,4096}'"
+# 값 앞 여는 기호 — 그대로 남기고 뒤를 판정·가린다.
+OPEN = "([" + BS + "[(<`" + chr(0x201C) + chr(0x2018) + chr(0xAB) + "\"'$#@%*]?)"
+HANGUL = chr(0xAC00) + "-" + chr(0xD7A3)
+WORD = "[A-Za-z" + HANGUL + "][A-Za-z" + HANGUL + "-]{0,31}"
+SPACE_TAB = "[ " + TAB + "]"
+NOT_REDACTED = "(?!" + BS + "[REDACTED)"
+SEP_CHARS = "(?![=" + COLON_CHARS + "])"
+
+COMMON_STOP = (
+    "is|are|was|were|be|been|being|not|no|must|should|will|would|can|cannot|could|may|might|"
+    "has|have|had|does|did|do|and|or|but|if|then|else|the|a|an|for|with|without|in|on|of|to|"
+    "from|by|at|as|via|per|this|that|these|those|it|its|"
+    "none|null|nil|empty|unset|absent|present|ok|true|false|undefined|redacted|unknown|"
+    "auth|type|format|prefix|header|headers|value|values|string|based|only"
+)
+#: `Token`·`Basic` 뒤 산문 금지어(소문자). 새 오탐은 여기 더한다.
+TOKEN_STOP = COMMON_STOP + (
+    "|refresh|required|expired|expires|expiry|expiration|invalid|missing|rotation|bucket|buckets|"
+    "limit|limits|limiter|remaining|count|counts|usage|budget|quota|exchange|endpoint|endpoints|"
+    "lifetime|lifecycle|request|requests|response|responses|revocation|issuance|issuer|issuers|"
+    "validation|verification|introspection|introspect|generation|generator|authentication|"
+    "authorization|information|settings|configuration|permission|permissions|provider|"
+    "providers|scheme|schemes|management|manager|storage|signature|signing|mismatch|malformed|"
+    "unavailable|available|failure|error|errors|denied|timeout|timeouts|interval|schedule|"
+    "renewal|payload|payloads|metadata|ownership|transfer|transfers|standard|contract|balance|"
+    "holder|holders|cache|reuse|leak|leakage|exposure|fallback|fallbacks|override|overrides|"
+    "threshold|thresholds|conflict|conflicts|overflow|underflow|callback|callbacks|handshake|"
+    "workflow|workflows|database|keystore|keychain|vault|bootstrap|default|defaults|"
+    "optional|mandatory|throughput|precision|overview|summary|details|analysis|admission|"
+    "allowlist|denylist|whitelist|blacklist|readonly|writable|writeonly|obsolete|stale|"
+    "fresh|unused|inactive|counter|counters|windowing|sliding|redaction|masking|hidden|"
+    "duplicate|previous|original|replacement|approval|accounting|exception|exceptions|"
+    "warning|warnings|handler|handlers|insecure|sensitive|ratelimit|metering|attempt|attempts|"
+    "tokenizer|tokenizers|embedding|embeddings|context|window|input|output|prompt|prompts|"
+    "completion|completions|stream|streaming|account|accounts|holdings|supply|network|"
+    "address|wallet|platform|service|services|server|client|clients|upstream|downstream|"
+    "lookup|status|health|state|store|source|target|length|size|version|"
+    "rollover|rollback|cleanup|teardown|startup|shutdown|daemon|worker|workers|scheduler|"
+    "pipeline|pipelines|backend|frontend|gateway|proxy|router|registry|migration|migrations"
+)
+#: `Bearer`·`KakaoAK` 뒤 산문 금지어(소문자 — 규칙이 첫 글자 대문자·전부 대문자도 받는다).
+BEARER_STOP = TOKEN_STOP + (
+    "|tokens?|realm|jwt|jwts|access|id|opaque|api|http|https|oauth|oauth2|"
+    "credentials?|authenticate|challenge"
+)
+#: 영어 굴절·파생 어미 — 소문자만 또는 대문자만의 낱말이 이것으로 끝나면 산문으로 본다.
+SUFFIX = (
+    "ed|ing|ings|tion|tions|sion|sions|ity|ities|ly|ment|ments|ness|able|ible|ive|ives|al|als|"
+    "ous|ure|ures|ence|ences|ance|ances|ency|ancy|er|ers|or|ors|ic|ics|ism|isms|ist|ists|ize|"
+    "izes|ise|ises|ful|less|age|ages|ate|ates|ty|cy|ry|ery|ary|ory|ies|es|ship|hood|ward|wards"
+)
+#: 5~7자리 수 뒤에 오면 개수로 보는 단위: 개 건 회 번 명 자 원 초 분 시간 일 %.
+KOREAN_UNITS = "|".join([
+    chr(0xAC1C), chr(0xAC74), chr(0xD68C), chr(0xBC88), chr(0xBA85), chr(0xC790), chr(0xC6D0),
+    chr(0xCD08), chr(0xBD84), chr(0xC2DC) + chr(0xAC04), chr(0xC77C), "%",
+])
+
+
+def trie(words: str, *, fold_first: bool = False) -> str:
+    """`a|b|…` 낱말 목록 → 접두 트리 정규식(대안 수를 줄여 비용 상수를 낮춘다).
+
+    `fold_first`면 첫 글자만 대소문자 무관(`[aA]…`). `word?` 꼴은 두 낱말로 펼친다."""
+
+    def build(items: list[str], top: bool) -> str:
+        groups: dict[str, list[str]] = {}
+        ends = False
+        for item in items:
+            if item:
+                groups.setdefault(item[0], []).append(item[1:])
+            else:
+                ends = True
+        alts = [("[" + k + k.upper() + "]" if top and fold_first and k.isalpha() else k)
+                + build(rest, False) for k, rest in sorted(groups.items())]
+        if not alts:
+            return ""
+        body = alts[0] if len(alts) == 1 and len(alts[0]) == 1 else "(?:" + "|".join(alts) + ")"
+        return body + "?" if ends else body
+
+    items: set[str] = set()
+    for word in words.split("|"):
+        if word.endswith("?"):
+            items.update((word[:-2], word[:-1]))
+        else:
+            items.add(word)
+    return build(sorted(items), True)
+
+
+def stop(words: str) -> str:
+    return "(?!" + trie(words) + END + ")"
+
+
+def stop_any_case(words: str) -> str:
+    """소문자·첫 글자 대문자·전부 대문자 금지어(대소문자를 가리는 규칙에서)."""
+    upper = "|".join(w.upper() for w in words.split("|"))
+    return "(?!(?:" + trie(words, fold_first=True) + "|" + trie(upper) + ")" + END + ")"
+
+
+def skip(words: str, low: int, high: int) -> str:
+    """값 앞 산문 낱말 `low`~`high`개를 건너뛴다(첫 글자는 대소문자 무관)."""
+    return "(?:" + trie(words, fold_first=True) + WS + "{1,16}){" + f"{low},{high}" + "}"
+
+
+PROSE = ("(?![a-z]{2,4090}(?:" + SUFFIX + ")" + END + ")"
+         + "(?![A-Z]{2,4090}(?:" + SUFFIX.upper() + ")" + END + ")")
+# 수·버전·날짜·분수·비율·단위 붙은 수·짧은 16진 리터럴·지수는 자격 증명이 아니다. 5~7자리 수는 한국어
+# 단위·`%`가 뒤따를 때만 남긴다(`token 482913` 같은 일회용 번호는 가린다).
+NUMERIC = (
+    "(?!(?:v?[0-9]{1,4}(?:" + BS + ".[0-9]{1,4}){0,3}(?:ms|[smhdkKMGx])?|[0-9]{1,2}[A-Za-z]{1,3}|"
+    "0x[0-9A-Fa-f]{1,4}|[0-9]{1,2}e[0-9]{1,2}|[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2})?|"
+    "[0-9]{1,7}/(?:[0-9]{1,4}|[A-Za-z]{1,4}))" + END
+    + "|[0-9]{5,7}(?=" + SPACE_TAB + "{0,2}(?:" + KOREAN_UNITS + ")))"
+)
+# `낱말=값`(`=` 바로 뒤에 값이 붙음)은 이름·값 쌍이다 — `token ttl=3600`을 한 토큰으로 읽지 않는다.
+# base64 패딩(`dXNlcjpwYXNzMQ= 확인`)은 `=` 뒤가 공백·끝이라 쌍이 아니다.
+NOT_PAIR = "(?!" + WORD + SPACE_TAB + "{0,4}=[^=" + BS + "s])"
+PAIR_SEP = "(?:" + COLON + WS + "{0,16}|=(?=[^=" + BS + "s]))"
+
+# 자격 증명 꼴: 16자 이상 / 숫자·`_~+/=` 포함 / 첫 글자 뒤 대문자와 소문자가 섞임 / 8자 이상
+# 16진수 / 8자 이상 소문자 낱말(Token만).
+L16 = V + "{16}"
+DIG = "[A-Za-z.-]{0,4096}[0-9_~+/=]"
+MIX = "(?=" + V + "[a-z0-9._~+/=-]{0,4096}[A-Z])[A-Z0-9._~+/=-]{0,4096}[a-z]"
+HEX = "[0-9A-Fa-f]{8,4096}" + END
+LOW = "[a-z]{8,4096}" + END
+
+
+def shaped(shapes: list[str], stops: str) -> str:
+    guard = stop(stops) + PROSE + NUMERIC
+    return "(?:" + QUOTED + "|" + OPEN + guard + "(?=" + "|".join(shapes) + ")" + V + "+)"
+
+
+def word_rule(keyword: str, shapes: list[str]) -> str:
+    """`Token`·`Basic` 뒤 두 갈래(대소문자를 가리는 규칙 — 키워드는 글자별 문자 집합).
+
+    ① `:` 구분자(앞 공백 0~4): 금지어가 아닌 값은 모두 가린다.
+    ② 공백(+ 산문 낱말 0~2개, + `낱말:`·`낱말=`): 자격 증명 꼴만 가린다.
+    """
+    return (
+        "(" + keyword + ")(?:"
+        "(" + WS + "{0,4}" + COLON + WS + "{0,16})" + SEP_CHARS + NOT_REDACTED
+        + "(?:" + QUOTED + "|" + OPEN + stop(TOKEN_STOP) + V + "+)"
+        "|(" + WS + "{1,16}" + skip(TOKEN_STOP, 0, 2) + "(?:" + WORD + SPACE_TAB + "{0,4}"
+        + PAIR_SEP + "|" + NOT_PAIR + "))" + SEP_CHARS + NOT_REDACTED
+        + shaped(shapes, TOKEN_STOP) + ")"
+    )
+
+
+# 예전 대소문자 무시 규칙이 받던 글자(`ı`·`İ`·`ſ`·Kelvin `K`)를 Bearer 값·KakaoAK 키워드에 받는다.
+V_FOLD = "[A-Za-z0-9._~+/=" + chr(0x130) + chr(0x131) + chr(0x17F) + chr(0x212A) + "-]"
+K = "[Kk" + chr(0x212A) + "]"
+BEARER_KEYWORD = "[Bb][Ee][Aa][Rr][Ee][Rr]|" + K + "[Aa]" + K + "[Aa][Oo][Aa]" + K
+CHALLENGE = ("(?!(?:realm|error|error_description|error_uri|scope|charset)" + SPACE_TAB
+             + "{0,4}=)")
+
+
+def bearer_rule() -> str:
+    """Bearer·KakaoAK 바로 뒤: 금지어·영어 어미 낱말·수·WWW-Authenticate 매개변수가 아니면 짧은
+    값도 가린다(`:` 앞뒤 공백, `낱말:`·`낱말=` 뒤 값 포함)."""
+    return (
+        "(" + BEARER_KEYWORD + ")((?:" + WS + "{0,4}" + COLON + WS + "{0,16}|" + WS + "{1,16})"
+        + "(?:" + CHALLENGE + WORD + SPACE_TAB + "{0,4}(?:" + COLON + WS + "{1,16}|=(?=[^="
+        + BS + "s])))?)"
+        + SEP_CHARS + NOT_REDACTED + stop_any_case(BEARER_STOP) + PROSE + CHALLENGE + NOT_PAIR
+        + NUMERIC + "(?:" + QUOTED + "|" + OPEN + V_FOLD + "+)"
+    )
+
+
+def bearer_prose_rule() -> str:
+    """Bearer·KakaoAK 뒤 산문 낱말 1~2개(`Bearer token is …`)를 건너뛴 값: 자격 증명 꼴만 가린다."""
+    return (
+        "((?:" + BEARER_KEYWORD + ")" + WS + "{1,16}" + skip(BEARER_STOP, 1, 2) + "(?:" + WORD
+        + SPACE_TAB + "{0,4}" + PAIR_SEP + "|" + NOT_PAIR + "))" + SEP_CHARS + NOT_REDACTED
+        + shaped([L16, DIG, MIX, HEX], BEARER_STOP)
+    )
+
+
+#: 잘 알려진 공급자 접두 토큰(앞 낱말과 무관). 왼쪽 경계에 `]`를 넣어 개인정보 표식 바로 뒤에서도
+#: 첫 가림과 재가림의 판정이 같다.
+PREFIX = (
+    "(?<![A-Za-z0-9_" + BS + "]-])(?:gh[pousr]_[A-Za-z0-9]{20,4096}|"
+    "github_pat_[A-Za-z0-9_]{22,4096}|xox[abposre]-[A-Za-z0-9-]{10,4096}|"
+    "xapp-[0-9]-[A-Za-z0-9-]{10,4096}|(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[0-9A-Z]{16}(?![0-9A-Za-z])|"
+    "[sr]k_(?:live|test)_[A-Za-z0-9]{10,4096}|whsec_[A-Za-z0-9]{20,4096}|"
+    "AIza[0-9A-Za-z_-]{30,4096}|ya29" + BS + ".[A-Za-z0-9_-]{10,4096}|"
+    "glpat-[A-Za-z0-9_-]{20,4096}|"
+    "sk-(?:proj-|ant-|svcacct-|admin-)?(?=[A-Za-z0-9_-]{0,64}[0-9])[A-Za-z0-9_-]{20,4096}|"
+    "npm_[A-Za-z0-9]{36,4096}|pypi-[A-Za-z0-9_-]{50,4096}|hf_[A-Za-z0-9]{30,4096}|"
+    "SG" + BS + ".[A-Za-z0-9_-]{16,64}" + BS + ".[A-Za-z0-9_-]{16,128})"
+)
+PREFIX_REQUIRES = [
+    "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "xox", "xapp-", "AKIA", "ASIA",
+    "AGPA", "AIDA", "AROA", "ANPA", "k_live_", "k_test_", "whsec_", "AIza", "ya29.", "glpat-",
+    "sk-", "npm_", "pypi-", "hf_", "SG.",
+]
+WORD_REPLACE = "{1}{2}{3}{4}{5}[REDACTED]"
+GENERATED = ("auth_scheme", "auth_scheme_after_prose", "auth_scheme_word", "auth_scheme_basic",
+             "provider_token_prefix")
+
+
+def generated_patterns() -> dict[str, dict[str, Any]]:
+    return {
+        "auth_scheme": {"name": "auth_scheme", "pattern": bearer_rule(), "flags": "",
+                        "replace": "{1}{2}{3}[REDACTED]"},
+        "auth_scheme_after_prose": {"name": "auth_scheme_after_prose",
+                                    "pattern": bearer_prose_rule(), "flags": "",
+                                    "replace": "{1}{2}[REDACTED]"},
+        "auth_scheme_word": {"name": "auth_scheme_word",
+                             "pattern": word_rule("[Tt][Oo][Kk][Ee][Nn]", [L16, DIG, MIX, HEX, LOW]),
+                             "flags": "", "replace": WORD_REPLACE},
+        "auth_scheme_basic": {"name": "auth_scheme_basic",
+                              "pattern": word_rule("[Bb][Aa][Ss][Ii][Cc](?:[-_ ]?[Aa][Uu][Tt][Hh])?",
+                                                   [L16, DIG, MIX, HEX]),
+                              "flags": "", "replace": WORD_REPLACE},
+        "provider_token_prefix": {"name": "provider_token_prefix", "pattern": PREFIX, "flags": "",
+                                  "replace": "[REDACTED]", "requires": PREFIX_REQUIRES},
+    }
+
+
+def apply(rules: dict[str, Any]) -> dict[str, Any]:
+    """규칙의 생성 대상 패턴을 다시 만든 사본. 순서: Bearer 둘 → Token → Basic → (jwt 뒤) 접두 토큰."""
+    made = generated_patterns()
+    out: list[dict[str, Any]] = []
+    for pattern in rules["value_patterns"]:
+        name = pattern["name"]
+        if name in ("auth_scheme_after_prose", "auth_scheme_basic", "provider_token_prefix"):
+            continue
+        if name == "auth_scheme":
+            out += [made["auth_scheme"], made["auth_scheme_after_prose"]]
+        elif name == "auth_scheme_word":
+            out += [made["auth_scheme_word"], made["auth_scheme_basic"]]
+        else:
+            out.append(pattern)
+            if name == "jwt":
+                out.append(made["provider_token_prefix"])
+    return {**rules, "value_patterns": out}
+
+
+def render(rules: dict[str, Any]) -> str:
+    return json.dumps(rules, ensure_ascii=False, indent=2) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="규칙 파일이 생성 결과와 같은지 검사")
+    mode.add_argument("--write", action="store_true", help="규칙 파일을 다시 쓴다")
+    args = parser.parse_args(argv)
+    current = RULES.read_text("utf-8")
+    expected = render(apply(json.loads(current)))
+    if args.write:
+        RULES.write_bytes(expected.encode("utf-8"))
+        return 0
+    if current != expected:
+        print("redaction.json 인증 규칙이 생성기와 다르다 — --write로 다시 만든다", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

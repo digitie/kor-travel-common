@@ -995,6 +995,206 @@
     {
       "input": "Bearer: missing",
       "expected": "Bearer: missing"
+    },
+    {
+      "input": "token 482913 로 로그인",
+      "expected": "token [REDACTED] 로 로그인"
+    },
+    {
+      "input": "OTP token 4829130",
+      "expected": "OTP token [REDACTED]"
+    },
+    {
+      "input": "token is ghp_abcdEFGH1234ijklMNOP5678",
+      "expected": "token is [REDACTED]"
+    },
+    {
+      "input": "Bearer token is abc123def",
+      "expected": "Bearer token is [REDACTED]"
+    },
+    {
+      "input": "Token value abc123def 와 Bearer value XyZ12",
+      "expected": "Token value [REDACTED] 와 Bearer value [REDACTED]"
+    },
+    {
+      "input": "token for svc: a1b2c3d4e5",
+      "expected": "token for svc: [REDACTED]"
+    },
+    {
+      "input": "Basic auth: dXNlcjpwYXNz 와 basic auth header YTpi",
+      "expected": "Basic auth: [REDACTED] 와 basic auth header [REDACTED]"
+    },
+    {
+      "input": "BasicAuth dXNlcjpwYXNz",
+      "expected": "BasicAuth [REDACTED]"
+    },
+    {
+      "input": "token key=abc123def",
+      "expected": "token key=[REDACTED]"
+    },
+    {
+      "input": "Token：abc123def",
+      "expected": "Token：[REDACTED]"
+    },
+    {
+      "input": "token : abc123",
+      "expected": "token : [REDACTED]"
+    },
+    {
+      "input": "Token　deadbeef",
+      "expected": "Token　[REDACTED]"
+    },
+    {
+      "input": "Token (abcdef12) 와 token “abc123”",
+      "expected": "Token ([REDACTED]) 와 token “[REDACTED]”"
+    },
+    {
+      "input": "Bearer \"abc123",
+      "expected": "Bearer \"[REDACTED]"
+    },
+    {
+      "input": "Token 0xDEADBEEF1234",
+      "expected": "Token [REDACTED]"
+    },
+    {
+      "input": "Token deadbeef 와 TOKEN DEADBEEF",
+      "expected": "Token [REDACTED] 와 TOKEN [REDACTED]"
+    },
+    {
+      "input": "KakaoAK 0123456789abcdef",
+      "expected": "KakaoAK [REDACTED]"
+    },
+    {
+      "input": "Bearer xyz",
+      "expected": "Bearer [REDACTED]"
+    },
+    {
+      "input": "key ghp_a1B2a1B2a1B2a1B2a1B2a1B2a1B2",
+      "expected": "key [REDACTED]"
+    },
+    {
+      "input": "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "slack xoxb-1234567890-abcdefghij 실패",
+      "expected": "slack [REDACTED] 실패"
+    },
+    {
+      "input": "google AIzaSyA1234567890abcdefghijklmnopqrstu",
+      "expected": "google [REDACTED]"
+    },
+    {
+      "input": "oauth ya29.a0AfH6SMBxyz",
+      "expected": "oauth [REDACTED]"
+    },
+    {
+      "input": "gitlab glpat-x1Y2z3x1Y2z3x1Y2z3x1Y2z3",
+      "expected": "gitlab [REDACTED]"
+    },
+    {
+      "input": "openai sk-proj-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
+      "expected": "openai [REDACTED]"
+    },
+    {
+      "input": "npm_a1B2c3a1B2c3a1B2c3a1B2c3a1B2c3a1B2c3",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "hf_AbCdEf123AbCdEf123AbCdEf123AbCdEf123",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "SG.abcdefghij123456.ABCDEFGHIJ1234567890abcdef",
+      "expected": "[REDACTED]"
+    },
+    {
+      "input": "token limit 1000/min, token 1.5, token v2 migration, token 30ms",
+      "expected": "token limit 1000/min, token 1.5, token v2 migration, token 30ms"
+    },
+    {
+      "input": "token 2026-12-18 만료, token 0x1F, Token 1e9, Basic 2FA, basic 2.0",
+      "expected": "token 2026-12-18 만료, token 0x1F, Token 1e9, Basic 2FA, basic 2.0"
+    },
+    {
+      "input": "token ttl=3600 와 token count: 3",
+      "expected": "token ttl=3600 와 token count: 3"
+    },
+    {
+      "input": "token 4829개, 토큰 token 12345개 남음, token 85%",
+      "expected": "token 4829개, 토큰 token 12345개 남음, token 85%"
+    },
+    {
+      "input": "token retrieved successfully, token expiring soon, token validity checked",
+      "expected": "token retrieved successfully, token expiring soon, token validity checked"
+    },
+    {
+      "input": "token fallback, token override, token threshold, token conflict, token attempts",
+      "expected": "token fallback, token override, token threshold, token conflict, token attempts"
+    },
+    {
+      "input": "Bearer unknown, Bearer JWT, Bearer 1234, Bearer retrieved",
+      "expected": "Bearer unknown, Bearer JWT, Bearer 1234, Bearer retrieved"
+    },
+    {
+      "input": "Bearer must be set.",
+      "expected": "Bearer must be set."
+    },
+    {
+      "input": "WWW-Authenticate: Bearer realm=\"api\", error=\"invalid_token\"",
+      "expected": "WWW-Authenticate: Bearer realm=\"api\", error=\"invalid_token\""
+    },
+    {
+      "input": "Bearer 토큰 필요, Basic 플랜, basic tier, Token usage 85%",
+      "expected": "Bearer 토큰 필요, Basic 플랜, basic tier, Token usage 85%"
+    },
+    {
+      "input": "OAuth token endpoint returned 401",
+      "expected": "OAuth token endpoint returned 401"
+    },
+    {
+      "input": "token rotation scheduled at 03:00",
+      "expected": "token rotation scheduled at 03:00"
+    },
+    {
+      "input": "토큰(token) 남은 수 2, 토큰 갱신이 필요합니다",
+      "expected": "토큰(token) 남은 수 2, 토큰 갱신이 필요합니다"
+    },
+    {
+      "input": "TOKEN REFRESHED, TOKEN ROTATION",
+      "expected": "TOKEN REFRESHED, TOKEN ROTATION"
+    },
+    {
+      "input": "task-abcdefghijklmnopqrstu1 와 desk-1234567890abcdefghij",
+      "expected": "task-abcdefghijklmnopqrstu1 와 desk-1234567890abcdefghij"
+    },
+    {
+      "input": "?code=ab'x'?code=c 와 /p?key=k1'?token=t2",
+      "expected": "?code=[REDACTED]'x'?code=[REDACTED] 와 /p?key=[REDACTED]'?token=[REDACTED]"
+    },
+    {
+      "input": "Bearer : abc123 와 KakaoAK: 0123abcd",
+      "expected": "Bearer : [REDACTED] 와 KakaoAK: [REDACTED]"
+    },
+    {
+      "input": "Basic dXNlcjpwYXNzMQ= 확인 와 Bearer dXNlcjpwYXNzMQ= next",
+      "expected": "Basic [REDACTED] 확인 와 Bearer [REDACTED] next"
+    },
+    {
+      "input": "bearer\tkey=yQvqrtdues failed",
+      "expected": "bearer\tkey=[REDACTED] failed"
+    },
+    {
+      "input": "Bearer　is 7849e847",
+      "expected": "Bearer　is [REDACTED]"
+    },
+    {
+      "input": "BEARER REQUIRED, Bearer Required, BEARER JWT",
+      "expected": "BEARER REQUIRED, Bearer Required, BEARER JWT"
+    },
+    {
+      "input": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK",
+      "expected": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK"
     }
   ],
   "values": [

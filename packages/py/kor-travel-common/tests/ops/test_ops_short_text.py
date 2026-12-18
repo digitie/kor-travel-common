@@ -179,6 +179,11 @@ _BOUNDARY_LINES = [
     " token introspection failed ",
     " Basic: abcd ",
     " Token deadbeefcafe 만료 ",
+    " Bearer token is abc123def ",
+    " token key=abc123def ",
+    " ?code=ab'x'?code=c ",
+    " Basic dXNlcjpwYXNzMQ= 확인 ",
+    " token retrieved successfully ",
 ]
 
 
