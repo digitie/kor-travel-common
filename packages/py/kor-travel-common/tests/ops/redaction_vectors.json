@@ -899,6 +899,102 @@
     {
       "input": "Token API 호출 한도와 Token Refresh 일정",
       "expected": "Token API 호출 한도와 Token Refresh 일정"
+    },
+    {
+      "input": "Basic: abcd",
+      "expected": "Basic: [REDACTED]"
+    },
+    {
+      "input": "basic:abcd and BASIC: x1",
+      "expected": "basic:[REDACTED] and BASIC: [REDACTED]"
+    },
+    {
+      "input": "tOKEN deadbeef12 and ToKen Abc1x",
+      "expected": "tOKEN [REDACTED] and ToKen [REDACTED]"
+    },
+    {
+      "input": "Token deadbeefcafe",
+      "expected": "Token [REDACTED]"
+    },
+    {
+      "input": "token abcdefgh",
+      "expected": "token [REDACTED]"
+    },
+    {
+      "input": "token abcdefgh.",
+      "expected": "token [REDACTED]"
+    },
+    {
+      "input": "Basic deadbeefcafe 와 basic DEADBEEF",
+      "expected": "Basic [REDACTED] 와 basic [REDACTED]"
+    },
+    {
+      "input": "tokEN qwertyuiop 로 재시도",
+      "expected": "tokEN [REDACTED] 로 재시도"
+    },
+    {
+      "input": "토큰 갱신 실패: Token deadbeef 만료",
+      "expected": "토큰 갱신 실패: Token [REDACTED] 만료"
+    },
+    {
+      "input": "Token 'refresh' 와 Basic \"abc\"",
+      "expected": "Token [REDACTED] 와 Basic [REDACTED]"
+    },
+    {
+      "input": "Bearer abc 와 Bearer a1",
+      "expected": "Bearer [REDACTED] 와 Bearer [REDACTED]"
+    },
+    {
+      "input": "token 2개 남음",
+      "expected": "token 2개 남음"
+    },
+    {
+      "input": "남은 token 3개, Token 12 remaining, token 100.",
+      "expected": "남은 token 3개, Token 12 remaining, token 100."
+    },
+    {
+      "input": "Bearer is required",
+      "expected": "Bearer is required"
+    },
+    {
+      "input": "Bearer token is missing and Bearer must be set.",
+      "expected": "Bearer token is missing and Bearer must be set."
+    },
+    {
+      "input": "WWW-Authenticate: Bearer realm",
+      "expected": "WWW-Authenticate: Bearer realm"
+    },
+    {
+      "input": "Token rotation required, token refresh expired, token bucket invalid",
+      "expected": "Token rotation required, token refresh expired, token bucket invalid"
+    },
+    {
+      "input": "token exchange 실패 후 token endpoint 재시도",
+      "expected": "token exchange 실패 후 token endpoint 재시도"
+    },
+    {
+      "input": "token 필요 / token 만료 / token 남음 / Basic 인증 필요",
+      "expected": "token 필요 / token 만료 / token 남음 / Basic 인증 필요"
+    },
+    {
+      "input": "basic information and Basic authentication settings",
+      "expected": "basic information and Basic authentication settings"
+    },
+    {
+      "input": "Basic: required",
+      "expected": "Basic: required"
+    },
+    {
+      "input": "토큰이 만료되어 token 재발급이 필요합니다",
+      "expected": "토큰이 만료되어 token 재발급이 필요합니다"
+    },
+    {
+      "input": "token is expired",
+      "expected": "token is expired"
+    },
+    {
+      "input": "Bearer: missing",
+      "expected": "Bearer: missing"
     }
   ],
   "values": [

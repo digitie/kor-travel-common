@@ -171,6 +171,26 @@ def test_normalize_is_idempotent_when_cut_lands_in_status_word(template: str, wo
         assert again.message == once
 
 
+_BOUNDARY_LINES = [
+    " Token rotation required ",
+    " Bearer is required ",
+    " token 2개 남음 ",
+    " basic information ",
+    " token introspection failed ",
+    " Basic: abcd ",
+    " Token deadbeefcafe 만료 ",
+]
+
+
+@pytest.mark.parametrize("line", _BOUNDARY_LINES)
+def test_normalize_is_idempotent_when_cut_lands_in_auth_scheme_value(line: str) -> None:
+    """자른 낱말이 금지어에서 벗어나거나(`introspe…`) 짧아져도 재검증 값이 같다."""
+    for pad in range(250, 300):
+        once = normalize_short_text("e" * pad + line + "f" * 300)
+        assert len(once) <= SHORT_TEXT_MAX
+        assert normalize_short_text(once) == once, (pad, once[-40:])
+
+
 def test_secret_straddling_precap_is_dropped_whole() -> None:
     userinfo = "https://admin:" + "supersecretpw" + "@db.example.com/x"
     for shift in range(0, 20):

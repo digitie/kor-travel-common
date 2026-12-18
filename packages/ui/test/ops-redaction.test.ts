@@ -24,6 +24,46 @@ describe("가림 동등성(공용 벡터)", () => {
   });
 });
 
+// Python `test_redaction_is_idempotent`와 같은 조각·같은 xorshift32 순서.
+const IDEOGRAPHIC_SPACE = String.fromCharCode(0x3000);
+const idempotenceParts = [
+  "Token", "token", "tOKEN", "Basic", "basic", "BASIC", "Bearer", "KakaoAK", "Authorization:",
+  ":", " ", "  ", "\t", "=", "2개", "남음", "필요", "만료", "is", "required", "refresh",
+  "rotation", "deadbeef", "deadbeefcafe", "abcdefgh", "abcd", "YTpi", "dXNlcjpwYXNz",
+  "ghp_abcdEFGH1234", "12", "1234567", "123456789", "\"q\"", "'x'", ".", ",", "[REDACTED]",
+  "token=", "password:", "https://h.test/?token=a", "a@b.co", "010-1234-5678", "eyJa.b.c",
+  "&key=", "?code=", IDEOGRAPHIC_SPACE,
+];
+
+function idempotenceCases(count = 3000): string[] {
+  let state = 0x2545f491;
+  const next = (): number => {
+    state = (state ^ (state << 13)) >>> 0;
+    state = (state ^ (state >>> 17)) >>> 0;
+    state = (state ^ (state << 5)) >>> 0;
+    return state;
+  };
+  const cases: string[] = [];
+  for (let n = 0; n < count; n += 1) {
+    const parts: string[] = [];
+    for (let k = 1 + (next() % 12); k > 0; k -= 1) {
+      parts.push(idempotenceParts[next() % idempotenceParts.length] ?? "");
+    }
+    cases.push(parts.join(""));
+  }
+  return cases;
+}
+
+describe("가림 멱등(다시 가려도 같다)", () => {
+  it("공용 벡터 입력·출력과 경계 조각 조합", () => {
+    const texts = [...vectors.texts.map((v) => v.input), ...vectors.texts.map((v) => v.expected), ...idempotenceCases()];
+    for (const text of texts) {
+      const once = redactText(text);
+      expect(redactText(once), text).toBe(once);
+    }
+  });
+});
+
 describe("가림 세부 동작", () => {
   it("행에서도 잘못된 ID, 다른 키, 중첩 객체와 직렬화로 바뀐 ID는 예외가 아니다", () => {
     const id = "00000a02-1234-4123-8123-abcdefabcdef";
@@ -114,7 +154,10 @@ describe("ReDoS 방지(리뷰 N-1)", () => {
     "?code=x&" + "a=1&".repeat(16000) + "state=1", "&code=".repeat(10922), "a=1&code=1 ".repeat(5957),
     "session: ".repeat(7281), "session=closed ".repeat(4369), "/callback/".repeat(6553) + "?state=1",
     "#state=".repeat(9362), "code=1&state=".repeat(5041), "code= " + "`?state=".repeat(9400),
-    "code= " + "`?state=x".repeat(8300),
+    "code= " + "`?state=x".repeat(8300), "token ".repeat(10922), "Token: ".repeat(9362), "basic: ".repeat(9362),
+    "Token " + "a".repeat(65530), "token " + "a.".repeat(32765), "tOkEn " + "deadbeef".repeat(8190),
+    "Token " + "a".repeat(4090) + "G".repeat(16), "basic " + "A".repeat(65530), "token 1234567개".repeat(4369),
+    "Bearer is ".repeat(6553), ("token " + IDEOGRAPHIC_SPACE).repeat(9362),
   ];
   it.each(inputs.map((text, i) => [i, text] as const))("64 KiB 입력 %i도 빠르게 끝난다", (_i, text) => {
     const started = performance.now();

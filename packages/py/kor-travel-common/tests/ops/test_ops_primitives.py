@@ -35,6 +35,45 @@ def test_redaction_shared_vectors() -> None:
         assert redact_value(case["input"]) == case["expected"]
 
 
+#: 멱등 성질 시험의 조각 — 경계 사례(인증 scheme·구분자·짧은 값·한국어 산문·이미 가린 표식)를
+#: 섞는다. UI 시험(`ops-redaction.test.ts`)이 같은 조각과 같은 xorshift32 순서를 쓴다.
+_IDEMPOTENCE_PARTS = [
+    "Token", "token", "tOKEN", "Basic", "basic", "BASIC", "Bearer", "KakaoAK", "Authorization:",
+    ":", " ", "  ", "\t", "=", "2개", "남음", "필요", "만료", "is", "required", "refresh",
+    "rotation", "deadbeef", "deadbeefcafe", "abcdefgh", "abcd", "YTpi", "dXNlcjpwYXNz",
+    "ghp_abcdEFGH1234", "12", "1234567", "123456789", "\"q\"", "'x'", ".", ",", "[REDACTED]",
+    "token=", "password:", "https://h.test/?token=a", "a@b.co", "010-1234-5678", "eyJa.b.c",
+    "&key=", "?code=", "\N{IDEOGRAPHIC SPACE}",
+]
+
+
+def _idempotence_cases(count: int = 3000) -> list[str]:
+    state, mask, cases = 0x2545F491, 0xFFFFFFFF, []
+    for _ in range(count):
+        parts = []
+        state ^= (state << 13) & mask
+        state ^= state >> 17
+        state ^= (state << 5) & mask
+        for _ in range(1 + state % 12):
+            state ^= (state << 13) & mask
+            state ^= state >> 17
+            state ^= (state << 5) & mask
+            parts.append(_IDEMPOTENCE_PARTS[state % len(_IDEMPOTENCE_PARTS)])
+        cases.append("".join(parts))
+    return cases
+
+
+def test_redaction_is_idempotent() -> None:
+    """가린 결과를 다시 가려도 같다(공용 벡터 입력·출력과 경계 조각 조합).
+
+    ShortText 재검증 안정성의 바탕이다."""
+    vectors = json.loads((HERE / "redaction_vectors.json").read_text("utf-8"))
+    texts = [c["input"] for c in vectors["texts"]] + [c["expected"] for c in vectors["texts"]]
+    for text in texts + _idempotence_cases():
+        once = redact_text(text)
+        assert redact_text(once) == once, (text, once)
+
+
 def test_redaction_rules_are_js_compatible_subset() -> None:
     rules = load_rules()
     patterns = [rules["url_pattern"], rules["relative_url_pattern"]] + [
@@ -65,7 +104,10 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
      "?code=x&" + "a=1&" * 16000 + "state=1", "&code=" * 10922, "a=1&code=1 " * 5957,
      "session: " * 7281, "session=closed " * 4369, "/callback/" * 6553 + "?state=1",
      "#state=" * 9362, "code=1&state=" * 5041, "code= " + "`?state=" * 9400,
-     "code= " + "`?state=x" * 8300],
+     "code= " + "`?state=x" * 8300, "token " * 10922, "Token: " * 9362, "basic: " * 9362,
+     "Token " + "a" * 65530, "token " + "a." * 32765, "tOkEn " + "deadbeef" * 8190,
+     "Token " + "a" * 4090 + "G" * 16, "basic " + "A" * 65530, "token 1234567개" * 4369,
+     "Bearer is " * 6553, "token \N{IDEOGRAPHIC SPACE}" * 9362],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""

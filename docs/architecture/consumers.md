@@ -317,3 +317,11 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | 모두(서버) | identity 응답 모델의 `roles`를 필수 필드로 둔다(없으면 응답 직렬화 단계에서 실패하게). 형식 오류 `onIssue`를 앱 지표로 보낸다. |
 
 - 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 13. 가림 경계 정밀화(Python 1.8.1 · UI 1.6.1 후보)
+
+`Token`·`Basic`·`Bearer` 뒤 값의 가림 판정이 바뀌어 **가림 출력이 달라진다**(규칙 정본 `redaction.json` 주석, [CHANGELOG](../../CHANGELOG.md)). 새로 가리는 것: 대소문자 섞인 키워드(`tOKEN …`), `Basic: abcd`처럼 `:` 뒤 짧은 값, 8자 이상 16진수(`Token deadbeefcafe`), `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`). 새로 남기는 것: `token 2개 남음`·`Token 12 remaining`(7자리 이하 10진수), `Bearer is required`·`Bearer must be set`, 산문 금지어(`rotation`·`exchange`·`endpoint` 등) 뒤.
+
+| 소비자 | 할 일 |
+|---|---|
+| 가림을 쓰는 앱 전체 | Python `kor-travel-common`과 UI `@kor-travel/ui`를 **함께** 1.8.1·1.6.1로 올린다(한쪽만 올리면 서버·화면 가림이 갈린다). 가림 결과 문자열을 고정한 시험(`Token …`·`Basic …`·`Bearer …` 문구)이 있으면 기대값을 고친다. 앱 고유 산문이 `token` 뒤 8자 이상 영어 낱말로 가려지면 common 금지어 목록에 더하는 PR을 올린다(앱에서는 뺄 수 없다). |
