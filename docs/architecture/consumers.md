@@ -349,7 +349,7 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 ## 15. URL 비밀번호 가림 보강 채택(Python 1.8.2 후보)
 
-`secret_scrub.redact_url_password`가 scheme 앞에 글자가 붙은 URL(`${DB_URL:-postgres://u:pw@h}`·`-dpostgresql://…`·`1postgres://…`·32자 넘는 scheme 꼴 줄)의 비밀번호도 가린다. 출력 모양은 1.8.x와 같다(비밀번호 구간만 치환).
+`secret_scrub.redact_url_password`가 scheme 앞에 글자가 붙은 URL(`${DB_URL:-postgres://u:<pw>@h}`·`-dpostgresql://…`·`1postgres://…`·32자 넘는 scheme 꼴 줄)의 비밀번호도 가린다. 출력 모양은 1.8.x와 같다(비밀번호 구간만 치환).
 
 | 소비자 | 할 일 |
 |---|---|
