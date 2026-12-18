@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Generic, Literal, TypeVar
 
@@ -20,12 +21,15 @@ from pydantic import (
     AfterValidator,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
     StringConstraints,
 )
 from pydantic.json_schema import models_json_schema
+
+from .redaction import redact_text
 
 KST = timezone(timedelta(hours=9), "KST")
 OPS_CONTRACT_VERSION = 1
@@ -51,6 +55,60 @@ Seq = Annotated[
     str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,18})$"), AfterValidator(_seq_in_range)
 ]
 """원장 seq — 10진 bigint 문자열(JS 2^53 안전)."""
+
+SHORT_TEXT_MAX = 300
+"""가린 한 줄 설명·오류 문구의 상한(글자 수)."""
+
+_SHORT_TEXT_PRECAP = 8192
+_ELLIPSIS = "…"
+_REDACTED_MARK = "[REDACTED]"
+
+
+def _joins_previous(ch: str) -> bool:
+    """앞 글자에 붙어 한 글자로 보이는 code point(결합 부호·ZWJ·이체자 선택자·피부색 수식자)."""
+    cp = ord(ch)
+    return (
+        unicodedata.combining(ch) != 0
+        or unicodedata.category(ch) in ("Mn", "Me", "Mc")
+        or cp == 0x200D
+        or 0xFE00 <= cp <= 0xFE0F
+        or 0xE0100 <= cp <= 0xE01EF
+        or 0x1F3FB <= cp <= 0x1F3FF
+    )
+
+
+def normalize_short_text(value: str, *, limit: int = SHORT_TEXT_MAX) -> str:
+    """가린(`redact_text`) 뒤 `limit`자를 넘으면 안전한 경계에서 잘라 `…`를 붙인다.
+
+    가림이 먼저다 — 자른 뒤 가리면 잘린 비밀 조각이 패턴에 걸리지 않고 남는다. 자를 때는
+    결합 부호·ZWJ 시퀀스 가운데나 `[REDACTED]` 표식 가운데를 끊지 않고, 끝 공백은 지운다.
+    결과는 항상 `limit`자 이하다. 이미 짧고 가릴 것이 없는 값은 그대로 돌려준다."""
+    if limit < 2:
+        raise ValueError("limit은 2 이상이어야 한다.")
+    # 아주 긴 원문은 가림 비용을 묶으려 먼저 넉넉히 줄인다(살아남는 앞 300자의 문맥은 충분).
+    text = redact_text(value[:_SHORT_TEXT_PRECAP])
+    if len(text) <= limit:
+        return text
+    cut = limit - len(_ELLIPSIS)
+    # 결합 시퀀스 가운데면 시퀀스 앞까지 물린다(ZWJ로 이어진 이모지 전체 포함).
+    while cut > 0 and (_joins_previous(text[cut]) or text[cut - 1] == "‍"):
+        cut -= 1
+    # `[REDACTED]` 표식을 걸쳐 자르면 표식 앞까지 물린다.
+    start = text.rfind("[", max(0, cut - len(_REDACTED_MARK) + 1), cut)
+    if start != -1 and text.startswith(_REDACTED_MARK, start) and start + len(_REDACTED_MARK) > cut:
+        cut = start
+    return text[:cut].rstrip() + _ELLIPSIS
+
+
+def _normalize_short_text_input(value: object) -> object:
+    return normalize_short_text(value) if isinstance(value, str) else value
+
+
+ShortText = Annotated[
+    str, BeforeValidator(_normalize_short_text_input), Field(max_length=SHORT_TEXT_MAX)
+]
+"""서버가 가린 한 줄 설명·오류 문구. 모델이 가리고 300자로 자른다(넘으면 끝에 `…`) —
+앱이 미리 자르지 않아도 검증 오류가 나지 않는다. JSON Schema는 `maxLength: 300` 그대로다."""
 
 ErrorCode = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")]
 """오류·비활성 이유 분류 코드(UPPER_SNAKE)."""
@@ -533,7 +591,7 @@ class OpsDependencyStatus(OpsSourceStatus):
     label: str | None = None
     latency_ms: int | None = Field(default=None, ge=0)
     # 서버가 가린 한 줄 설명(예: "N개 container 수집"). 오류 원문은 싣지 않는다.
-    detail: str | None = Field(default=None, max_length=300)
+    detail: ShortText | None = None
 
 
 
@@ -589,8 +647,8 @@ class OpsCatalogJob(_Model):
     open_signatures: int = Field(ge=0)
     # 앱 등록부(코드가 선언한 job 목록)에 있는가. None은 등록부 미제공(parity G9).
     registered: bool | None = None
-    # 코드 정의의 job 설명(가린 값, 300자 상한 — 앱이 자른다). None은 원천 미제공.
-    description: str | None = Field(default=None, max_length=300)
+    # 코드 정의의 job 설명(모델이 가리고 300자로 자른다 — `ShortText`). None은 원천 미제공.
+    description: ShortText | None = None
     # job을 시작하는 방식(예: schedule·sensor·manual). 열린 목록이라 UI는 모르는 값을
     # "기타(값)"로 보인다. None은 원천 미제공, 빈 목록은 자동 시작 없음.
     triggers: list[TriggerKind] | None = Field(default=None, max_length=16)
@@ -701,7 +759,7 @@ class OpsFailureChainException(_Model):
 
     level: Literal["exception"]
     class_: str = Field(alias="class")
-    message: str | None = Field(default=None, max_length=300)
+    message: ShortText | None = None
     app_frame: str | None = None
     sqlstate: str | None = None
 
@@ -845,7 +903,7 @@ class OpsTickSummary(_Model):
     at: Instant | None
     run_id: str | None
     error_code: ErrorCode | None
-    error_message: str | None = Field(default=None, max_length=300)
+    error_message: ShortText | None = None
 
 
 class OpsScheduleFlags(_Model):
@@ -1059,8 +1117,8 @@ class OpsTriggerCount(_Model):
 class OpsJobAsset(_Model):
     asset_key: str
     stale: bool | None = None
-    # 코드 정의의 asset 설명(가린 값, 300자 상한 — 앱이 자른다). None은 원천 미제공.
-    description: str | None = Field(default=None, max_length=300)
+    # 코드 정의의 asset 설명(모델이 가리고 300자로 자른다 — `ShortText`). None은 원천 미제공.
+    description: ShortText | None = None
 
 
 class OpsJobDetail(_Model):
@@ -1308,7 +1366,7 @@ class OpsWorkItemRun(_Model):
 
 class OpsWorkItemError(_Model):
     code: ErrorCode | None
-    message: str | None = Field(default=None, max_length=300)
+    message: ShortText | None = None
 
 
 class OpsCancellation(_Model):

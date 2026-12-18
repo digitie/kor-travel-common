@@ -49,6 +49,12 @@
 - `redaction.json`의 `phone_kr_mobile`·`phone_kr_landline`이 앞뒤가 16진 글자(0-9·A-F·a-f)가 아닐 때만 맞는다(`+82` 꼴은 앞이 숫자일 때만 제외). 예전에는 UUID 속 숫자 묶음(`…d068-5354-4051…`, `00000a02-1234-4123-…`)을 전화번호로 읽어 Dagster run_id·요청 ID 일부를 `[REDACTED:pii]`로 바꿨다(운영 동작 `effect`의 run_id 일부). 이제 UUID(대·소문자, 하이픈 유무)는 그대로 남는다. 한글·밑줄·기호·공백·JSON escape(`\n010-…`)·16진이 아닌 영문자(`Tel010-…`·`HP010…`·`…5678x`) 옆 전화번호는 예전처럼 가린다. 16진 글자에 붙은 번호(`ab02-123-4567`·`…5678ef`·URL 인코딩 `tel%3A010…`·`…5678ext`)는 식별자로 보고 남긴다 — 예전에는 가렸던 꼴이다. 전화번호 말고 숫자 패턴(주민등록번호·카드·사업자 번호)은 공용 규칙에 없다.
 - Python과 UI(`redactText`)를 함께 올린다. UUID가 가려진 결과를 시험으로 고정한 앱은 기대값을 갱신한다.
 
+### 1.8.0 다음 판 — #252에서 미룬 P3 후속(1.8.0에는 넣지 않는다)
+
+- Python `ops.models`: 300자 상한 문구 필드(`OpsCatalogJob.description`·`OpsJobAsset.description`·`OpsDependencyStatus.detail`·`OpsFailureChainException.message`·`OpsTickSummary.error_message`·`OpsWorkItemError.message`)를 새 `ShortText` 형으로 묶었다. 모델이 먼저 가리고(`redact_text`) 300자를 넘으면 결합 부호·ZWJ 이모지·`[REDACTED]` 표식 가운데를 끊지 않는 경계에서 잘라 끝에 `…`를 붙인다. 예전에는 앱이 자르지 않은 긴 Dagster 설명이 검증 오류였다. **출력이 바뀐다** — 짧은 값도 가림을 거치므로 가릴 것이 있던 값은 달라진다. 계약 스냅샷(`maxLength: 300`)과 UI 타입은 그대로다. 함수 `normalize_short_text`도 공개한다.
+- ui `createBffHandler`: upstream 리디렉션을 502 `ADMIN_PROXY_UPSTREAM_REDIRECT`로 거절하면 `onUpstream` 관측에 `rejected: "redirect"`가 붙고 `status`는 실제로 보낸 502다(upstream 3xx 원값은 `upstreamStatus`). 예전에는 정상 3xx 응답으로 집계됐다. 필드만 더했으므로 기존 콜백은 그대로 동작한다.
+- ui `CursorPager`(page 모드): 키보드로 "다음"을 눌러 마지막 쪽에 닿아 버튼이 비활성되면 초점이 `body`로 떨어지던 것을 "이전" 버튼으로 옮긴다(첫 쪽에서 "이전"이 비활성될 때는 "다음"으로).
+
 ## UI · tokens · toast 1.5.0 후보
 
 - `@kor-travel/ui/settings`: 관리 화면 설정 구역(`SettingsSection`), 쓰기 전용 비밀값(`SecretStatusBadge`·`SecretField`·`SecretSettingsForm`), 로그인 기록(`AuthEventTable`), 공개 API 키 발급·폐기(`PublicApiKeyPanel`, 기본 문구 `랜덤 생성`)를 추가했다. 저장과 전송은 앱 어댑터가 맡는다.
