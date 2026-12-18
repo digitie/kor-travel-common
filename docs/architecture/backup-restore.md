@@ -473,9 +473,7 @@ v1 artifact를 v2로 바꾸는 변환은 두지 않는다(덤프 bytes를 다시
 
 ### 12.7 남은 결정(소유자)
 
-- 기본 `jobs=4`(directory를 켠 때): `pg_dump --jobs 4`는 서버 연결을 **최소 6개** 쓴다 — 역할 잠금 세션 1 + pg_dump 리더 1 + worker 4 + 확인용 질의(`read_database_info`·advisory 확인). 역할별로 낮출지.
-- off-box 동기화(`offbox_backup_sync`)가 하위 디렉터리를 옮기는지 — Manager 채택 PR에서 확인.
-- (해소) Manager `docker exec` 실행에서 directory 출력의 소유자: Manager는 `prepare_output`·`adopt_output`을 구현하기 전까지 `dump_format="custom"`을 쓴다(§12.1).
+소유자 결정과 미결은 §12.8 끝의 "결정 기록" 표에 모았다(초안 PR 본문에 있던 항목과 map 쪽 검토 메모를 옮겼다).
 
 ### 12.8 알려진 한계·후속
 
@@ -488,6 +486,18 @@ v1 artifact를 v2로 바꾸는 변환은 두지 않는다(덤프 bytes를 다시
 | `verify_backup`은 역할 잠금이 없다(R1-13) | 검증 도중 gc가 artifact를 지우면 `CHECKSUM_MISMATCH` 또는 파일 없음으로 보인다 | 읽기 전용 검사는 잠금을 쓰지 않는다. 결과를 신뢰하기 전에 같은 backup_id가 살아 있는지 다시 확인한다 |
 | 부가 파일 인자 | `create_backup`에 `extra_files`가 없어 앱이 같은 artifact에 증거 JSONL 등을 함께 묶을 수 없다 | 후속. 지금은 별도 역할·별도 artifact로 둔다(§9 Map) |
 | 활성 DB의 동시 DDL(R2-9) | 위 `--jobs` 항목과 같다 | 후속 |
+
+**결정 기록**(draft PR #266 본문의 "남은 결정"과 map 쪽 세션 메모. 상태는 2026-12-18 기준)
+
+| # | 결정 | 상태 |
+|---|---|---|
+| 1 | 기본 `jobs=4` | **결정**: directory를 켠 호출자만 쓰는 opt-in 값이다. 켜면 서버 연결을 최소 6개 쓴다(잠금 세션 1 + 리더 1 + worker 4 + 확인 질의). 역할별로 낮출지는 켜는 소비자가 정한다 |
+| 2 | Manager 생성 형식 | **결정**: `prepare_output`·`adopt_output`을 공급하기 전까지 `dump_format="custom"`(§12.1) |
+| 3 | 전환 순서 | **결정**: 읽는 쪽 먼저, 쓰기 기본값은 나중(§12.6) |
+| 4 | role별 writer 목록 | 미결: 역할마다 누가 백업을 쓰는지(Manager 실행자·앱 실행자·gc 실행자) 목록이 있어야 "읽는 쪽·gc 실행자가 모두 1.9.x"를 확인할 수 있다. Manager 채택 PR이 작성한다 |
+| 5 | 옛 리허설 코드 삭제 시점 | 미결: 소비자의 자체 복원 리허설 코드를 `drill_backup`으로 바꾸고 지울 시점. 엔진 drill이 채택 소비자에서 한 번 통과한 뒤로 하고, 각 채택 PR이 정한다 |
+| 6 | `toc.dat`만으로 `pg_restore --list` 가능한가 | 미결(문서 근거만): `pg_restore --list`는 `toc.dat`의 목차만 읽고 데이터 파일(`NNNN.dat.*`)은 복원 때 연다는 것이 PostgreSQL 소스 구조(`pg_backup_directory.c`)와 문서 설명에서 읽히지만, PG18에서 실행해 확인하지 않았다. 확인되면 off-box 사본의 목차만 받아 TOC 검증하는 길이 열린다. 확인은 CI 시험(`test_db_restore_swap_pg.py`: directory 덤프에서 `toc.dat`만 복사한 디렉터리를 `list_toc`로 나열해 `toc_sha256`과 비교)으로 넘긴다 |
+| 7 | 버전 번호 | 미결(릴리스 PR 몫): Python 1.9.0 · UI 1.7.0(minor)로 낼지. 이 PR은 버전을 올리지 않는다 |
 
 ### 12.9 리뷰 기록
 
