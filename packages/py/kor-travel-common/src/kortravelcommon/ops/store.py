@@ -21,6 +21,7 @@ __all__ = [
     "STORE_TABLES",
     "call_log_writer",
     "store_downgrade_sql",
+    "store_patch_downgrade_sql",
     "store_patch_sql",
     "store_upgrade_sql",
 ]
@@ -150,9 +151,28 @@ _TARGET_INDEX = (
 )
 
 
-def _guard_function_sql(cfg: LedgerConfig) -> str:
-    """감사 보호 trigger 함수(`CREATE OR REPLACE` — `store_patch_sql`도 같은 정의로 맞춘다)."""
+def _guard_function_sql(cfg: LedgerConfig, *, operator_resolution: bool = True) -> str:
+    """감사 보호 trigger 함수(`CREATE OR REPLACE` — `store_patch_sql`도 같은 정의로 맞춘다).
+
+    `operator_resolution=False`는 운영자 확정 열이 없던 dev10~1.6 정의다
+    (`store_patch_downgrade_sql`이 되돌릴 때만 쓴다).
+    """
     s = cfg.schema
+    if operator_resolution:
+        resolution_comment = "확정 표시(재조회·운영자)는"
+        resolution_changed = """NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
+      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id
+      OR NEW.resolution_actor IS DISTINCT FROM OLD.resolution_actor
+      OR NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason"""
+        resolution_allowed = """NEW.result IS DISTINCT FROM 'unknown'
+              AND NEW.resolved_by IN ('requery', 'operator')"""
+        resolution_message = "확정 표시는"
+    else:
+        resolution_comment = "재조회 확정 표시는"
+        resolution_changed = """NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
+      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id"""
+        resolution_allowed = "NEW.result IS DISTINCT FROM 'unknown' AND NEW.resolved_by = 'requery'"
+        resolution_message = "재조회 확정 표시는"
     maint_check = " OR ".join(
         f"pg_catalog.pg_has_role(current_user, '{role}', 'MEMBER')"
         for role in cfg.maintenance_roles
@@ -173,15 +193,11 @@ BEGIN
     RAISE EXCEPTION 'ops_action: 완료된 감사 행은 지울 수 없다'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  -- 확정 표시(재조회·운영자)는 unknown → 확정 전이에서만 붙는다(위조·떼기 금지).
-  IF (NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
-      OR NEW.resolved_request_id IS DISTINCT FROM OLD.resolved_request_id
-      OR NEW.resolution_actor IS DISTINCT FROM OLD.resolution_actor
-      OR NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason)
+  -- {resolution_comment} unknown → 확정 전이에서만 붙는다(위조·떼기 금지).
+  IF ({resolution_changed})
      AND NOT (OLD.state = 'done' AND OLD.result = 'unknown' AND NEW.state = 'done'
-              AND NEW.result IS DISTINCT FROM 'unknown'
-              AND NEW.resolved_by IN ('requery', 'operator')) THEN
-    RAISE EXCEPTION 'ops_action: 확정 표시는 unknown 확정에서만 바꿀 수 있다'
+              AND {resolution_allowed}) THEN
+    RAISE EXCEPTION 'ops_action: {resolution_message} unknown 확정에서만 바꿀 수 있다'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   -- 정비 역할(표 소유자 아님)은 purge 전 lease 만료 시도를 unknown(202)으로 확정하는 것만 한다.
@@ -245,6 +261,47 @@ def store_patch_sql(cfg: LedgerConfig) -> list[str]:
         _TARGET_INDEX.format(s=s, exists="IF NOT EXISTS "),
         _guard_function_sql(cfg),
     ] + _grants(cfg)
+
+
+def store_patch_downgrade_sql(cfg: LedgerConfig) -> list[str]:
+    """`store_patch_sql`의 1.7.0 단계(parity)를 되돌린다 — 앱 migration의 downgrade용.
+
+    되돌린 뒤 모양은 dev10~1.6이 쓰던 스키마다: `resolved_by`(`'requery'`만)·
+    `resolved_request_id`는 남기고, 운영자 확정 열·제약·대상별 이력 색인을 걷어내며 감사 보호
+    함수를 dev10 정의로 바꾼다. dev10 단계(재조회 확정 열·정비 역할 UPDATE 권한)는 되돌리지
+    않는다 — 그 열은 dev10 이전 migration이 만든 것이고 1.6 `ActionStore`가 읽는다. 앱을
+    내린 **뒤에** 실행한다(1.7 `ActionStore`는 지운 열을 읽는다). 여러 번 실행해도 같다.
+
+    **데이터를 잃는 단계는 거절한다**: 운영자 확정 행(`resolved_by = 'operator'`)이 하나라도
+    있으면 첫 문장이 `object_not_in_prerequisite_state`로 실패하고 아무것도 바꾸지 않는다
+    (같은 트랜잭션에서 실행할 때). 그 행의 확정 주체·사유는 dev10 스키마에 담을 곳이 없고,
+    `'requery'`로 바꾸면 감사 기록을 위조하게 된다. 운영자가 보존(백업) 여부를 정해 직접 정리한
+    뒤 다시 실행한다. 열 권한은 열과 함께 사라지므로 따로 회수하지 않는다.
+    """
+    overlap = set(cfg.runtime_roles) & set(cfg.maintenance_roles)
+    if overlap:
+        raise ValueError(f"runtime_roles와 maintenance_roles가 겹친다: {sorted(overlap)}")
+    s = cfg.schema
+    return [
+        f"""DO $guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM {s}.ops_action WHERE resolved_by = 'operator') THEN
+    RAISE EXCEPTION 'ops_action: 운영자 확정 행이 있어 1.7.0 패치를 되돌릴 수 없다(감사 기록 손실)'
+      USING ERRCODE = 'object_not_in_prerequisite_state',
+            HINT = '운영자 확정 행(resolved_by = operator)을 보존·정리한 뒤 다시 실행한다';
+  END IF;
+END
+$guard$""",
+        # 열을 지우기 전에 그 열을 읽지 않는 정의로 바꾼다.
+        _guard_function_sql(cfg, operator_resolution=False),
+        f"DROP INDEX IF EXISTS {s}.ops_action_target_idx",
+        f"ALTER TABLE {s}.ops_action DROP CONSTRAINT IF EXISTS ops_action_operator_resolution",
+        f"ALTER TABLE {s}.ops_action DROP CONSTRAINT IF EXISTS ops_action_resolved_by_check",
+        f"ALTER TABLE {s}.ops_action ADD CONSTRAINT ops_action_resolved_by_check "
+        "CHECK (resolved_by IN ('requery'))",
+        f"ALTER TABLE {s}.ops_action DROP COLUMN IF EXISTS resolution_reason",
+        f"ALTER TABLE {s}.ops_action DROP COLUMN IF EXISTS resolution_actor",
+    ]
 
 
 def _grants(cfg: LedgerConfig) -> list[str]:

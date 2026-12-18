@@ -63,7 +63,9 @@ class SecretStatus:
         if self.error is not None:
             if self.error not in _STATUS_ERRORS:
                 # 값이 잘못 들어왔을 수 있어 repr을 싣지 않는다.
-                raise ValueError("error는 SECRET_KEY_MISSING·SECRET_DECRYPT_FAILED 중 하나여야 합니다")
+                raise ValueError(
+                    "error는 SECRET_KEY_MISSING·SECRET_DECRYPT_FAILED 중 하나여야 합니다"
+                )
             if not self.configured:
                 raise ValueError("error가 있는 상태는 configured=True여야 합니다(저장한 값이 있다)")
 

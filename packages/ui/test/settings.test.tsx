@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   AuthEventTable, PublicApiKeyPanel, SecretSettingsForm, SecretStatusBadge, SettingsSection,
+  secretStatusSchema, secretStatusState,
   type PublicApiKeyRow,
 } from "../src/settings.js";
 
@@ -49,6 +50,53 @@ describe("SecretStatusBadge", () => {
     rerender(<SecretStatusBadge status={{ configured: false, hint: "leak" }} />);
     expect(screen.getByText("미설정")).toBeVisible();
     expect(screen.queryByText(/leak/)).toBeNull();
+  });
+});
+
+describe("SecretStatus 읽기 실패", () => {
+  it("error가 없는 이전 응답과 새 응답을 모두 검사한다", () => {
+    expect(secretStatusSchema.parse({ configured: true, hint: "6789" })).toEqual({ configured: true, hint: "6789" });
+    expect(secretStatusSchema.parse({ configured: false, hint: null })).toEqual({ configured: false, hint: null });
+    expect(secretStatusSchema.parse({ configured: true, hint: null, error: "SECRET_DECRYPT_FAILED" }).error).toBe("SECRET_DECRYPT_FAILED");
+    expect(secretStatusSchema.parse({ configured: true, error: null }).error).toBeNull();
+    expect(secretStatusSchema.safeParse({ configured: true, error: "OTHER" }).success).toBe(false);
+  });
+
+  it("배지는 읽을 수 없음을 오류 상태로 보인다", () => {
+    const { rerender } = render(<SecretStatusBadge status={{ configured: true, hint: "6789", error: "SECRET_KEY_MISSING" }} />);
+    expect(screen.getByText("읽을 수 없음").closest('[data-slot="secret-status-badge"]')).toHaveAttribute("data-state", "error");
+    expect(screen.getByText("····6789")).toBeVisible();
+    // 알 수 없는 오류 문자열도 정상으로 보지 않는다.
+    const unknown = { configured: true, error: "LATER_CODE" } as unknown as Parameters<typeof secretStatusState>[0];
+    expect(secretStatusState(unknown)).toBe("error");
+    rerender(<SecretStatusBadge status={unknown} />);
+    expect(screen.getByText("읽을 수 없음")).toBeVisible();
+  });
+
+  it("읽을 수 없는 값은 입력을 막고 이유를 안내하며 저장에 넣지 않는다", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => {});
+    render(<SecretSettingsForm title="Provider 키" onSave={onSave} fields={[
+      { key: "openai", label: "OpenAI", status: { configured: true, hint: "abcd", error: "SECRET_DECRYPT_FAILED" } },
+      { key: "kakao", label: "Kakao", status: { configured: true, error: "SECRET_KEY_MISSING" } },
+      { key: "naver", label: "Naver", status: { configured: false } },
+    ]} />);
+    const openai = screen.getByLabelText("OpenAI");
+    expect(openai).toBeDisabled();
+    expect(openai).toHaveAttribute("readonly");
+    expect(openai).toHaveAccessibleDescription(/현재 암호화 key로 복호화할 수 없습니다/);
+    expect(screen.getByLabelText("Kakao")).toHaveAccessibleDescription(/암호화 key가 설정되지 않아/);
+    expect(openai.closest('[data-slot="secret-field"]')).toHaveAttribute("data-state", "error");
+    await user.type(screen.getByLabelText("Naver"), "nv{Enter}");
+    expect(onSave).toHaveBeenCalledWith({ naver: "nv" });
+  });
+
+  it("읽기 전용 목록에도 이유를 보인다", () => {
+    render(<SecretSettingsForm title="Provider 키" onSave={vi.fn()} canEdit={false} fields={[
+      { key: "openai", label: "OpenAI", status: { configured: true, error: "SECRET_DECRYPT_FAILED" } },
+    ]} />);
+    expect(screen.getByText("OpenAI").closest('[data-slot="secret-field"]')).toHaveAttribute("data-state", "error");
+    expect(screen.getByText(/현재 암호화 key로 복호화할 수 없습니다/)).toBeVisible();
   });
 });
 
