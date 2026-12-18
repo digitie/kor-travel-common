@@ -1,3 +1,11 @@
+## Unreleased — Python 1.8.2 후보
+
+### 가림 — scheme 앞에 글자가 붙은 URL 비밀번호
+
+- Python `secret_scrub.redact_url_password`(`SecretScrubber.text`·`scrub_text`·`scrub_structure`도 같다): scheme 앞에 글자가 붙은 URL의 비밀번호를 남기던 것을 고쳤다 — compose 기본값 `${DB_URL:-postgres://u:pw@h}`, 붙여 쓴 인자 `psql -dpostgresql://u:pw@h/db`, `1postgres://u:pw@h`, 32자를 넘는 scheme 꼴 줄 `connection-string-for-primary-db-postgres://u:pw@h`(Manager #726 회귀 입력). 일치를 scheme 머리 대신 `://`에서 시작하고 바로 앞 한 글자만 scheme 글자(`[A-Za-z0-9+.-]`)인지 본다. **출력 모양은 그대로**다 — 비밀번호 구간만 `<redacted>`(또는 `replacement`)로 바꾸고 scheme·사용자·host·경로·따옴표는 남긴다. 비밀번호 없는 URL·`scheme://host`·`user@host`는 바뀌지 않고, 다시 가려도 같다. 시작점마다 읽는 구간이 겹치지 않아 선형이다(64 KiB 최악 입력 10종 수 ms). `://` 앞에 scheme 글자가 없는 꼴(`"://u:pw@h"`)은 예전처럼 가리지 않는다.
+- 운영 콘솔 가림(Python `ops.redaction`·UI `redactText`, 공용 `redaction.json`)은 이 입력들을 이미 `scheme://redacted@host`로 가리므로 규칙·생성 파일은 바꾸지 않았다. 같은 입력과 비밀번호 없는 URL·전자우편 꼴·재가림을 공용 벡터(`tests/ops/redaction_vectors.json`)에 더해 Python·TS가 같은 결과임을 고정했다.
+- Manager는 이 버전의 `secret_scrub` 사본으로 갱신하면 `_LEGACY_URL_USERINFO` 보조 규칙을 지울 수 있다([채택](docs/architecture/consumers.md#15-url-비밀번호-가림-보강-채택python-182-후보)).
+
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
 #256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.
