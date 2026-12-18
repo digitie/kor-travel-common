@@ -313,23 +313,34 @@ const ERROR_COPY: Record<MapStatusErrorCode | "default", DefaultCopy> = {
     hint: (canRetry) => canRetry ? "다시 시도해 주세요. 계속되면 페이지를 새로고침해 주세요." : "페이지를 새로고침해 주세요.",
   },
   "style-load-failed": { title: "지도를 불러오지 못했습니다", hint: NETWORK_HINT },
-  "load-timeout": { title: "지도 응답이 지연되고 있습니다", hint: NETWORK_HINT },
+  "load-timeout": { title: "지도 응답이 너무 늦어 불러오지 못했습니다", hint: NETWORK_HINT },
   default: {
     title: "지도를 표시할 수 없습니다",
     hint: (canRetry) => canRetry ? "잠시 뒤 다시 시도해 주세요." : "페이지를 새로고침하거나 관리자에게 문의해 주세요.",
   },
 };
 const LOADING_MESSAGE = "지도를 불러오는 중…";
+const SLOW_MESSAGE = "지도 응답이 지연되고 있습니다. 네트워크 연결을 확인해 주세요.";
+const SLOW_MESSAGE_NO_RETRY = "지도 응답이 지연되고 있습니다. 네트워크 연결을 확인하거나 페이지를 새로고침해 주세요.";
+const DEFAULT_SLOW_AFTER_MS = 20_000;
 const RETRY_LABEL = "다시 시도";
 
-// 다시 시도 버튼은 누르는 즉시 사라진다. 같은 문서에 다음으로 나타나는 오버레이(로딩 또는 다시 실패)가 초점을 받는다.
-const RETRY_FOCUS_WINDOW_MS = 10_000;
+// 다시 시도 버튼은 누르는 즉시 사라진다. 바로 다음에 나타나는 오버레이(로딩 또는 다시 실패)가 초점을 받는다.
+// 넘겨주기는 짧게만 산다: 버튼 클릭은 1초(클릭이 초점을 옮기지 않는 브라우저용), 초점을 가진 판이 사라질 때는
+// 같은 commit 안(microtask 전)까지만. 지도가 뜬 뒤 나중에 나타난 무관한 판은 초점을 가져가지 않는다.
+const RETRY_CLICK_WINDOW_MS = 1_000;
 const pendingRetryFocus = new WeakMap<Document, number>();
 
 function takeRetryFocus(doc: Document): boolean {
-  const at = pendingRetryFocus.get(doc);
+  const until = pendingRetryFocus.get(doc);
   pendingRetryFocus.delete(doc);
-  return at !== undefined && Date.now() - at <= RETRY_FOCUS_WINDOW_MS;
+  return until !== undefined && Date.now() <= until;
+}
+
+function handOffFocus(doc: Document) {
+  const until = Date.now() + RETRY_CLICK_WINDOW_MS;
+  pendingRetryFocus.set(doc, until);
+  queueMicrotask(() => { if (pendingRetryFocus.get(doc) === until) pendingRetryFocus.delete(doc); });
 }
 
 export type MapStatusOverlayProps =
@@ -337,6 +348,15 @@ export type MapStatusOverlayProps =
     state: "loading";
     /** 기본 "지도를 불러오는 중…". */
     message?: ReactNode;
+    /**
+     * 이 시간(ms)이 지나도 판이 남아 있으면 지연 안내로 바꾼다. 기본 20초, 0이면 끈다. 엔진 `loadTimeoutMs`는 스타일까지만
+     * 재므로 스타일 뒤 타일이 멈춰 `load`가 오지 않는 경우를 이것이 맡는다.
+     */
+    slowAfterMs?: number;
+    slowMessage?: ReactNode;
+    /** 지연 안내에 보일 다시 시도(예: `useMapRetry().retry`로 지도를 다시 마운트). 없으면 새로고침을 안내한다. */
+    onRetry?: () => void;
+    retryLabel?: string;
     className?: string;
   }
   | {
@@ -348,7 +368,7 @@ export type MapStatusOverlayProps =
     /** 엔진 `retryable`. 알려진 코드는 표가 우선하고(거짓이면 끈다), 모르는 코드는 참일 때만 버튼을 보인다. */
     retryable?: boolean;
     copy?: MapStatusCopy;
-    /** 표시된 뒤 한 번 호출한다(기록용). render 중 부수효과를 피하려고 effect에서 부른다. */
+    /** 판이 마운트된 뒤 effect에서 부른다(기록용). StrictMode 개발 모드에서는 두 번 불릴 수 있다. 던진 예외는 삼킨다. */
     onShow?: () => void;
     className?: string;
   };
@@ -357,22 +377,23 @@ export type MapStatusOverlayProps =
 function useOverlayFocus(onShow?: () => void) {
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<HTMLElement>(null);
-  const showEvent = useEffectEvent(() => onShow?.());
-  useEffect(() => {
-    const element = root.current;
-    showEvent();
-    if (!element || !takeRetryFocus(element.ownerDocument)) return;
-    const active = element.ownerDocument.activeElement;
-    // 사용자가 그사이 다른 곳으로 옮긴 초점은 빼앗지 않는다.
-    if (!active || active.contains(element)) focusTarget.current?.focus({ preventScroll: true });
-  }, []);
+  const showEvent = useEffectEvent(() => {
+    try { onShow?.(); } catch { /* 기록 실패가 지도 자리를 오류 경계 화면으로 바꾸지 않게 한다. */ }
+  });
+  useEffect(() => { showEvent(); }, []);
   useLayoutEffect(() => {
     const element = root.current;
+    // 같은 commit에서 사라진 판의 정리(아래)가 먼저 돈 뒤 실행되므로 넘겨준 초점을 바로 이어받는다.
+    if (element && takeRetryFocus(element.ownerDocument)) {
+      const active = element.ownerDocument.activeElement;
+      // 사용자가 그사이 다른 곳으로 옮긴 초점은 빼앗지 않는다.
+      if (!active || active.contains(element)) focusTarget.current?.focus({ preventScroll: true });
+    }
     return () => {
-      // 초점을 가진 채 사라지면 body로 떨어지지 않게 초점 가능한 조상(지도 영역)으로 넘기고, 곧 다음 판(다시 실패 등)이
-      // 나타나면 그 판이 이어받게 한다.
+      // 초점을 가진 채 사라지면 body로 떨어지지 않게 초점 가능한 조상(지도 영역)으로 넘기고, 같은 commit에서
+      // 다음 판(다시 실패 등)이 나타나면 그 판이 이어받게 한다.
       if (!element?.contains(element.ownerDocument.activeElement)) return;
-      pendingRetryFocus.set(element.ownerDocument, Date.now());
+      handOffFocus(element.ownerDocument);
       element.parentElement?.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
     };
   }, []);
@@ -382,14 +403,31 @@ function useOverlayFocus(onShow?: () => void) {
 type LoadingProps = Extract<MapStatusOverlayProps, { state: "loading" }>;
 type ErrorProps = Extract<MapStatusOverlayProps, { state: "error" }>;
 
-function MapStatusLoading({ message, className }: LoadingProps) {
+function MapStatusLoading({ message, slowAfterMs = DEFAULT_SLOW_AFTER_MS, slowMessage, onRetry, retryLabel, className }: LoadingProps) {
   const { root, focusTarget } = useOverlayFocus();
-  return <div ref={root} data-slot="map-status-overlay" data-state="loading" aria-busy="true" className={className}>
-    <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" role="status" aria-live="polite" tabIndex={-1}>
-      <span data-slot="map-status-spinner" aria-hidden="true" />
-      <p data-slot="map-status-title">{message ?? LOADING_MESSAGE}</p>
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!(slowAfterMs > 0) || !Number.isFinite(slowAfterMs)) return;
+    const timer = window.setTimeout(() => setSlow(true), slowAfterMs);
+    return () => window.clearTimeout(timer);
+  }, [slowAfterMs]);
+  return <div ref={root} data-slot="map-status-overlay" data-state={slow ? "slow" : "loading"} className={className}>
+    <div ref={focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" tabIndex={-1}>
+      {slow ? null : <span data-slot="map-status-spinner" aria-hidden="true" />}
+      <p data-slot="map-status-title" role="status">
+        {slow ? slowMessage ?? (onRetry ? SLOW_MESSAGE : SLOW_MESSAGE_NO_RETRY) : message ?? LOADING_MESSAGE}
+      </p>
+      {slow && onRetry ? <RetryButton onRetry={onRetry} label={retryLabel} /> : null}
     </div>
   </div>;
+}
+
+function RetryButton({ onRetry, label, ref }: { onRetry: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
+  return <button ref={ref} type="button" data-slot="map-status-retry"
+    onClick={(event) => {
+      pendingRetryFocus.set(event.currentTarget.ownerDocument, Date.now() + RETRY_CLICK_WINDOW_MS);
+      onRetry();
+    }}>{label ?? RETRY_LABEL}</button>;
 }
 
 /** 알려진 코드는 표로 판정한다(키 없음·WebGL 미지원은 `retryable`이 참이어도 끈다). 모르는 코드는 엔진 값이 참일 때만. */
@@ -405,26 +443,23 @@ function MapStatusError({ code, retry, retryable, copy, onShow, className }: Err
   const hint = copy?.hint ?? fallback.hint(onRetry !== null);
   return <div ref={root} data-slot="map-status-overlay" data-state="error" data-code={known ?? "unknown"}
     className={className}>
-    <div data-slot="map-status-body">
-      <div ref={onRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-message"
-        role="alert" tabIndex={-1}>
+    {/* 버튼이 없을 때는 alert가 아닌 바깥 칸이 초점을 받아 같은 문구를 두 번 읽지 않게 한다. */}
+    <div ref={onRetry ? undefined : focusTarget as Ref<HTMLDivElement>} data-slot="map-status-body" tabIndex={-1}>
+      <div data-slot="map-status-message" role="alert">
         <TriangleAlertIcon aria-hidden="true" size={20} />
         <p data-slot="map-status-title">{copy?.title ?? fallback.title}</p>
         {hint ? <p data-slot="map-status-hint">{hint}</p> : null}
       </div>
-      {onRetry ? <button ref={focusTarget as Ref<HTMLButtonElement>} type="button" data-slot="map-status-retry"
-        onClick={(event) => {
-          pendingRetryFocus.set(event.currentTarget.ownerDocument, Date.now());
-          onRetry();
-        }}>{copy?.retryLabel ?? RETRY_LABEL}</button> : null}
+      {onRetry ? <RetryButton ref={focusTarget as Ref<HTMLButtonElement>} onRetry={onRetry} label={copy?.retryLabel} /> : null}
     </div>
   </div>;
 }
 
 /**
- * 지도를 보일 수 없을 때(로딩·실패) 지도 자리를 덮는 판. 부모는 `position: relative`와 높이를 가진다.
+ * 지도를 보일 수 없을 때(로딩·실패) 지도 자리를 덮는 판. `position: absolute; inset: 0`이라 가장 가까운 위치 지정 조상을
+ * 덮는다 — 지도만 감싼 `position: relative` 영역 안에 둔다(범례·도구 막대가 같은 조상 안에 있으면 함께 가려진다).
  * 로딩은 `status`, 실패는 `alert`로 알린다. 원본 오류·주소·키는 받지도 그리지도 않는다.
- * `data-slot="map-status-overlay"`·`data-state`(`loading`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다.
+ * `data-slot="map-status-overlay"`·`data-state`(`loading`·`slow`·`error`)·`data-code`(알려진 코드 또는 `unknown`)가 계약이다.
  * 스타일은 `@kor-travel/ui/map-engine.css`.
  */
 export function MapStatusOverlay(props: MapStatusOverlayProps) {
@@ -450,7 +485,7 @@ export type MapStatusFallbackOptions = {
 
 /**
  * 엔진 `errorFallback` render prop을 만든다. 예: `errorFallback={createMapStatusFallback({ onFailure })}`.
- * React Server Component에서는 함수를 넘길 수 없으므로 지도를 감싼 client component에서 쓴다.
+ * 반환 함수는 Server Component에서 만들어 넘길 수 없으므로 지도를 감싼 client component에서 호출한다.
  */
 export function createMapStatusFallback(options: MapStatusFallbackOptions = {}): (state: MapStatusFallbackState) => ReactElement {
   const { copy, className, onFailure } = options;

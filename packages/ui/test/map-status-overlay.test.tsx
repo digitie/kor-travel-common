@@ -58,12 +58,43 @@ describe("지도 표시 불가 오버레이", () => {
     const { container } = render(<MapStatusOverlay state="loading" />);
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("지도를 불러오는 중…");
-    expect(status).toHaveAttribute("aria-live", "polite");
     const root = container.querySelector("[data-slot='map-status-overlay']");
     expect(root).toHaveAttribute("data-state", "loading");
-    expect(root).toHaveAttribute("aria-busy", "true");
+    expect(root).not.toHaveAttribute("aria-busy");
     expect(container.querySelector("[data-slot='map-status-spinner']")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("오래 남으면 지연 안내로 바꾸고, 다시 시도가 있으면 버튼을 보인다", () => {
+    vi.useFakeTimers();
+    try {
+      const onRetry = vi.fn();
+      const { container, rerender } = render(<MapStatusOverlay state="loading" slowAfterMs={1000} onRetry={onRetry} />);
+      act(() => { vi.advanceTimersByTime(999); });
+      expect(screen.queryByRole("button")).toBeNull();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(container.querySelector("[data-slot='map-status-overlay']")).toHaveAttribute("data-state", "slow");
+      expect(screen.getByRole("status")).toHaveTextContent("지연");
+      expect(container.querySelector("[data-slot='map-status-spinner']")).toBeNull();
+      act(() => { screen.getByRole("button", { name: "다시 시도" }).click(); });
+      expect(onRetry).toHaveBeenCalledOnce();
+      rerender(<MapStatusOverlay state="loading" slowAfterMs={1000} />);
+      expect(screen.getByRole("status")).toHaveTextContent("새로고침");
+      expect(screen.queryByRole("button")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("slowAfterMs 0이면 지연 안내를 끈다", () => {
+    vi.useFakeTimers();
+    try {
+      render(<MapStatusOverlay state="loading" slowAfterMs={0} />);
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(screen.getByRole("status")).toHaveTextContent("지도를 불러오는 중…");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["map-init-error", "style-load-failed", "load-timeout"] as const)(
@@ -103,6 +134,8 @@ describe("지도 표시 불가 오버레이", () => {
     expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
     // 엔진 retryable이 없으면 모르는 코드에 버튼을 내지 않는다.
     rerender(<MapStatusOverlay state="error" code="future-code" retry={retry} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<MapStatusOverlay state="error" code="future-code" retryable />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("새로고침");
   });
@@ -149,6 +182,12 @@ describe("지도 표시 불가 오버레이", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("알 수 없음");
     expect(onFailure).toHaveBeenCalledTimes(2);
   });
+
+  it("기록 콜백이 던져도 안내는 그대로 남는다", () => {
+    const fallback = createMapStatusFallback({ onFailure: () => { throw new Error("logger down"); } });
+    render(<>{fallback(libraryState("style-load-failed"))}</>);
+    expect(screen.getByRole("alert")).toHaveTextContent("지도를 불러오지 못했습니다");
+  });
 });
 
 describe("다시 시도 초점", () => {
@@ -166,10 +205,12 @@ describe("다시 시도 초점", () => {
     </div>;
   }
 
+  const loadingBody = () => document.querySelector("[data-state='loading'] [data-slot='map-status-body']");
+
   it("버튼이 사라지면 로딩 판이 초점을 받고, 다시 실패하면 새 다시 시도 버튼이 받는다", async () => {
     render(<FakeMap outcome="fail" />);
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-    expect(screen.getByRole("status")).toHaveFocus();
+    expect(loadingBody()).toHaveFocus();
     act(() => { screen.getByRole("button", { name: "끝내기" }).click(); });
     expect(screen.getByRole("button", { name: "다시 시도" })).toHaveFocus();
   });
@@ -186,15 +227,41 @@ describe("다시 시도 초점", () => {
   it("로딩 판이 초점을 가진 채 사라지면 초점 가능한 지도 영역으로 넘긴다", async () => {
     render(<FakeMap outcome="load" />);
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-    const status = screen.getByRole("status");
-    expect(status).toHaveFocus();
+    expect(loadingBody()).toHaveFocus();
     const finish = screen.getByRole("button", { name: "끝내기" });
     act(() => { finish.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     expect(screen.getByRole("region", { name: "지도" })).toHaveFocus();
   });
 
-  it("버튼을 누르지 않은 표시는 초점을 가져가지 않는다", () => {
-    render(<><input aria-label="검색" autoFocus /><MapStatusOverlay state="loading" /></>);
-    expect(screen.getByRole("textbox", { name: "검색" })).toHaveFocus();
+  it("버튼을 누르지 않은 표시는 초점을 가져가지 않는다", async () => {
+    await Promise.resolve();
+    render(<MapStatusOverlay state="loading" />);
+    expect(loadingBody()).not.toHaveFocus();
+  });
+
+  it("지도가 뜬 뒤 나중에 나타난 무관한 판은 초점을 가져가지 않는다", async () => {
+    const { unmount } = render(<FakeMap outcome="load" />);
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    act(() => { screen.getByRole("button", { name: "끝내기" }).click(); });
+    unmount();
+    await Promise.resolve();
+    render(<MapStatusOverlay state="loading" />);
+    expect(loadingBody()).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("다시 실패해 버튼이 없으면 alert가 아닌 바깥 칸이 초점을 받는다", async () => {
+    function Fails() {
+      const [failed, setFailed] = useState<"retryable" | "webgl">("retryable");
+      return <div tabIndex={-1}>{failed === "retryable"
+        ? mapStatusFallback({ code: "map-init-error", retryable: true, retry: () => setFailed("webgl") })
+        : mapStatusFallback({ code: "webgl-unsupported", retryable: false, retry: () => undefined })}</div>;
+    }
+    render(<Fails />);
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    const body = screen.getByRole("alert").parentElement;
+    expect(body).toHaveAttribute("data-slot", "map-status-body");
+    expect(body).toHaveFocus();
+    expect(screen.getByRole("alert")).not.toHaveAttribute("tabindex");
   });
 });

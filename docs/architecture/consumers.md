@@ -289,6 +289,7 @@ common ui 1.6.0의 `MapStatusOverlay`·`mapStatusFallback`(`@kor-travel/ui/map-e
 | Geo UI | `CoordinateMap` | 자체 실패 표시. 키 확인 중·미설정 안내는 `MapEngineState`로 남긴다 |
 | Concierge | `VWorldMap.tsx` | `MapLoadingSkeleton`·`MapFallback`·`MapRetryButton`, `errorFallback`으로 옮긴 뒤 `MapWebGLGuard` |
 
-- 기록이 필요하면 `createMapStatusFallback({ onFailure })`로 바꾸고 원본 오류는 앱 가림을 거쳐 남긴다. 앱 e2e가 옛 문구·선택자를 보면 `data-slot="map-status-overlay"`·`data-code`로 바꾼다.
-- `errorFallback`은 함수라 Server Component에서 넘기지 못한다. 지도를 감싼 client component에서 넘긴다.
+- 로딩 판은 `slowAfterMs`(기본 20초) 뒤 지연 안내를 보인다. 엔진 `loadTimeoutMs`는 스타일까지만 재므로 타일 정지는 이 안내가 맡는다 — 자체 지연 안내를 걷어낼 때 `onRetry`(지도 재마운트)를 넘긴다.
+- 기록이 필요하면 `createMapStatusFallback({ onFailure })`로 바꾼다. 키가 URL **경로**에 있어 `redactText`로는 가려지지 않으므로 알려진 키 값을 바꾸고 URL을 걷어낸 뒤 남기거나 `code`만 남긴다. 앱 e2e가 옛 문구·선택자를 보면 `data-slot="map-status-overlay"`·`data-code`로 바꾼다.
+- `createMapStatusFallback(...)`은 지도를 감싼 client component에서 호출한다(Server Component에서 만든 함수는 넘기지 못한다).
 - 검증 범위: common 단위 시험만 실행했다. 실제 WebGL 브라우저·앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
