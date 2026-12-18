@@ -364,6 +364,10 @@
       "types": "./dist/admin-identity.d.ts",
       "import": "./dist/admin-identity.js"
     },
+    "./admin-roles-notice": {
+      "types": "./dist/admin-roles-notice.d.ts",
+      "import": "./dist/admin-roles-notice.js"
+    },
     "./admin-menu": {
       "types": "./dist/admin-menu.d.ts",
       "import": "./dist/admin-menu.js"

@@ -1,3 +1,9 @@
+## Unreleased
+
+### Python 1.8.1 · UI 1.6.1 후보 — identity 응답 역할 fail-closed
+
+- ui: identity 응답(`/v1/admin/me` 등)에 `roles`가 없거나 틀리면 관리자 셸 전체가 런타임에 깨지던 것을 고쳤다([AC-17](docs/standards/admin-console.md)). 새 `parseAdminRoles`·`parseAdminIdentity`·`hasAdminRole`·`readAdminIdentityResponse`·`reportAdminRolesIssue`(`./admin-identity`)와 `useAdminRoles`·`AdminRolesNotice`(새 진입점 `./admin-roles-notice`)를 더했다. 형식 오류(없음·`null`·배열 아님·문자열 아닌 값·모르는 역할뿐·64개 초과)는 빈 역할 집합(최소 권한)이고 관리자로 보지 않는다. 모르는 역할 문자열은 버리고 아는 역할만 준다. `AdminRolesNotice`가 `권한 정보를 받지 못했습니다…` 안내와 `다시 시도`를 보이고, `console.warn`(한 번)과 `onIssue` 훅으로 알린다(응답 내용은 남기지 않는다). 401·403은 그대로다. `adminIdentityRoles`·`AdminIdentity`(`rolesStatus` 추가, `권한 확인 불가`)·`opsMenuGroups`·`OpsNavigation`·`useOpsRoleSession`은 배열이 아닌 값에 던지지 않는다. `adminIdentityRoles(["constructor"])`가 프로토타입 함수를 라벨로 읽던 것도 고쳤다. 앱 채택은 [소비자 §11](docs/architecture/consumers.md#11-identity-응답-형식-오류-fail-closed-채택ui-161-후보).
+
 ## UI · tokens · toast 1.6.0 후보
 
 - 관리 UI 서버 전용 모듈을 추가했다. `admin-session`(HMAC 세션 쿠키·폐기 저장소 계약), `admin-login-limit`(로그인 실패 제한·시도 가드), `admin-auth-audit`(대기 상한이 있는 감사 기록), `admin-request`(신뢰 프록시 IP·Origin/CSRF·본문 상한), `admin-bff`(BFF 프록시)다. 폐기·실패 제한 저장소와 내부 API 경로는 앱이 지정한다. Map·Geo·Weather·Concierge의 기존 세션 쿠키 형식을 유지하므로 같은 비밀·audience·version으로 이관하면 다시 로그인하지 않아도 된다(Transport는 형식이 달라 한 번 재로그인). [사용법과 앱별 이관](docs/architecture/admin-server-session.md)

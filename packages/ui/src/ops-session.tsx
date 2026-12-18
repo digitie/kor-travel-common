@@ -168,7 +168,9 @@ export function createOpsSessionEvents(name: string) {
 
 /** 역할 순서는 무시한다. 표시 중인 권한과 서버가 방금 확인한 권한이 일치해야 한다. */
 export function useOpsRoleSession(roles: readonly string[] | null, allowed: boolean, path = "/api/auth/session") {
-  const scopeKey = allowed && roles?.length ? JSON.stringify([...roles].sort()) : null;
+  // 응답을 그대로 넘겨도 문자열 하나를 글자로 펼치거나 형식이 틀린 값으로 세션을 열지 않는다(AC-17).
+  const valid = Array.isArray(roles) && roles.length > 0 && roles.every(role => typeof role === "string");
+  const scopeKey = allowed && valid ? JSON.stringify([...roles].sort()) : null;
   const verify = React.useCallback(async (signal: AbortSignal) => {
     if (!scopeKey || !/^\/(?!\/)/.test(path) || path.includes("\\")) return null;
     const response = await fetch(path, {
