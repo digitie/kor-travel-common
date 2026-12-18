@@ -1,0 +1,34 @@
+### freshness
+# HELP ktw_sync_last_success_age_seconds Seconds since a scheduled, enabled provider/dataset was last alive: the start of its latest success or partial sync run, or its latest intended skip (none within the window: since enable, approximated).
+# TYPE ktw_sync_last_success_age_seconds gauge
+ktw_sync_last_success_age_seconds{dataset="beach_index",provider="khoa_beach_index"} 7200.0
+ktw_sync_last_success_age_seconds{dataset="restarea",provider="krex_restarea_weather"} 3600.0
+ktw_sync_last_success_age_seconds{dataset="current",provider="open_meteo_current"} 10800.0
+ktw_sync_last_success_age_seconds{dataset="realtime",provider="tomorrow_io_realtime"} 18000.0
+ktw_sync_last_success_age_seconds{dataset="forecast",provider="weatherapi_forecast"} 1800.0
+# HELP ktw_sync_stall_threshold_seconds Collection stall threshold of a scheduled, enabled provider/dataset: 3x its longest regular schedule gap, at least 90 minutes.
+# TYPE ktw_sync_stall_threshold_seconds gauge
+ktw_sync_stall_threshold_seconds{dataset="beach_index",provider="khoa_beach_index"} 21600.0
+ktw_sync_stall_threshold_seconds{dataset="restarea",provider="krex_restarea_weather"} 21600.0
+ktw_sync_stall_threshold_seconds{dataset="current",provider="open_meteo_current"} 5400.0
+ktw_sync_stall_threshold_seconds{dataset="realtime",provider="tomorrow_io_realtime"} 5400.0
+ktw_sync_stall_threshold_seconds{dataset="forecast",provider="weatherapi_forecast"} 172800.0
+# HELP ktw_sync_skipped 1 while a scheduled, enabled provider/dataset's latest sign of life is an intended skip (no run: credential_missing, mid_targets_missing); 0 otherwise.
+# TYPE ktw_sync_skipped gauge
+ktw_sync_skipped{dataset="beach_index",provider="khoa_beach_index",reason="none"} 0.0
+ktw_sync_skipped{dataset="restarea",provider="krex_restarea_weather",reason="other"} 1.0
+ktw_sync_skipped{dataset="current",provider="open_meteo_current",reason="none"} 0.0
+ktw_sync_skipped{dataset="realtime",provider="tomorrow_io_realtime",reason="none"} 0.0
+ktw_sync_skipped{dataset="forecast",provider="weatherapi_forecast",reason="credential_missing"} 1.0
+### failing
+# HELP ktw_sync_failing 1 while the latest finished sync run of a provider/dataset failed or was partial, labelled with its failure cause label; 0 after a success.
+# TYPE ktw_sync_failing gauge
+ktw_sync_failing{cause="none",dataset="beach_index",provider="khoa_beach_index"} 0.0
+ktw_sync_failing{cause="partial",dataset="restarea",provider="krex_restarea_weather"} 1.0
+ktw_sync_failing{cause="timeout",dataset="current",provider="open_meteo_current"} 1.0
+ktw_sync_failing{cause="none",dataset="realtime",provider="tomorrow_io_realtime"} 0.0
+ktw_sync_failing{cause="timeout",dataset="realtime",provider="tomorrow_io_realtime"} 1.0
+ktw_sync_failing{cause="unclassified",dataset="forecast",provider="weatherapi_forecast"} 1.0
+# HELP ktw_sync_state_pairs Provider/dataset pairs read for ktw_sync_failing in this scrape.
+# TYPE ktw_sync_state_pairs gauge
+ktw_sync_state_pairs 7.0
