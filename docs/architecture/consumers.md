@@ -347,6 +347,17 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 
 - 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
 
+## 15. URL 비밀번호 가림 보강 채택(Python 1.8.2 후보)
+
+`secret_scrub.redact_url_password`가 scheme 앞에 글자가 붙은 URL(`${DB_URL:-postgres://u:<pw>@h}`·`-dpostgresql://…`·`1postgres://…`·32자 넘는 scheme 꼴 줄)의 비밀번호도 가린다. 출력 모양은 1.8.x와 같다(비밀번호 구간만 치환).
+
+| 소비자 | 할 일 |
+|---|---|
+| Manager | `services/_common/secret_scrub.py` 사본을 이 버전으로 갱신하고(Origin·Modified 머리 갱신), `services/secret_scrub.py`의 보조 규칙 `_LEGACY_URL_USERINFO`·`_redact_legacy_url_password`·`_ManagerScrubber`를 지운다(`redact_value_credentials`는 `redact_url_password`만 부른다). 회귀 시험 `test_url_password_is_redacted_even_when_glued_to_the_scheme`는 그대로 통과해야 한다. 차이: 예전 보조 규칙은 비밀번호에 `#`·`@`가 있으면 그 앞까지만 가렸고 common은 authority 안 마지막 `@`까지 가린다(더 넓다). |
+| 그 밖 | `ops.redaction`·UI `redactText` 출력은 바뀌지 않는다. |
+
+- 검증 범위: common 단위 시험(Python secret_scrub·공용 가림 벡터, UI 벡터)만 실행했다. Manager 채택 시험은 Manager PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
 ## 16. 결과 캐시 적재 SQL 귀속 채택(Python 1.8.2 후보)
 
 `web.result_cache.ResultCache`의 합쳐진 적재가 쓴 SQL·pool 계수를 적재를 맡은 요청 하나에 넘기고, 합쳐진 나머지 요청에는 `cache_waits`·`cache_wait_seconds`(기다린 시간)만 남긴다. 계수 문맥은 Starlette 없는 `web.timing_context`로 옮겼고 `web.timing`이 같은 객체를 다시 내보낸다. 규칙은 [웹 계층 채택 §3](../runbooks/web-layer-adoption.md#3-조건부-응답-직렬화-offload-요청-관측-결과-캐시-warmup).

@@ -1,5 +1,11 @@
 ## Unreleased — Python 1.8.2 후보
 
+### 가림 — scheme 앞에 글자가 붙은 URL 비밀번호
+
+- Python `secret_scrub.redact_url_password`(`SecretScrubber.text`·`scrub_text`·`scrub_structure`도 같다): scheme 앞에 글자가 붙은 URL의 비밀번호를 남기던 것을 고쳤다 — compose 기본값 `${DB_URL:-postgres://u:<pw>@h}`, 붙여 쓴 인자 `psql -dpostgresql://u:<pw>@h/db`, `1postgres://u:<pw>@h`, 32자를 넘는 scheme 꼴 줄 `connection-string-for-primary-db-postgres://u:<pw>@h`(Manager #726 회귀 입력). 일치를 scheme 머리 대신 `://`에서 시작하고 바로 앞 한 글자만 scheme 글자(`[A-Za-z0-9+.-]`)인지 본다. **출력 모양은 그대로**다 — 비밀번호 구간만 `<redacted>`(또는 `replacement`)로 바꾸고 scheme·사용자·host·경로·따옴표는 남긴다. 비밀번호 없는 URL·`scheme://host`·`user@host`는 바뀌지 않고, 다시 가려도 같다. 시작점마다 읽는 구간이 겹치지 않아 선형이다(64 KiB 최악 입력 10종 수 ms). `://` 앞에 scheme 글자가 없는 꼴(`"://u:<pw>@h"`)은 예전처럼 가리지 않는다.
+- 운영 콘솔 가림(Python `ops.redaction`·UI `redactText`, 공용 `redaction.json`)은 이 입력들을 이미 `scheme://redacted@host`로 가리므로 규칙·생성 파일은 바꾸지 않았다. 같은 입력과 비밀번호 없는 URL·전자우편 꼴·재가림을 공용 벡터(`tests/ops/redaction_vectors.json`)에 더해 Python·TS가 같은 결과임을 고정했다.
+- Manager는 이 버전의 `secret_scrub` 사본으로 갱신하면 `_LEGACY_URL_USERINFO` 보조 규칙을 지울 수 있다([채택](docs/architecture/consumers.md#15-url-비밀번호-가림-보강-채택python-182-후보)).
+
 ### 결과 캐시 적재의 SQL을 적재를 맡은 요청에
 
 - Python `web.result_cache.ResultCache`: 합쳐진 적재는 빈 문맥 task에서 돌아 그 SQL 수·시간이 어느 요청 계수에도 잡히지 않았다 — 캐시 miss를 일으킨 요청의 느린 요청 표본이 `sql_count=0`이었다(Geo #705가 `result_cache_load` 표시로 우회). 이제 적재를 시작한 요청이 관측 중이면 적재가 자기 전용 계수로 세고, 끝나면(성공·예외 모두) 문장·SQL 시간·pool·앱 계수를 **한 요청에만** 더한다 — 적재를 시작한 요청, 그 요청이 먼저 떠났으면 끝을 본 첫 대기 요청. 합쳐진 나머지 요청은 SQL 없이 기다린 시간만 받는다. 모두 떠나 적재가 취소되면 마지막으로 떠난 요청이 그때까지 센 만큼을 받는다. 적재는 예전처럼 빈 문맥이다(읽기 마감·앱 `ContextVar`를 물려받지 않는다). 관측 중이 아닌 호출(요청 밖·미들웨어 없음)은 예전과 같이 아무것도 세지 않는다.

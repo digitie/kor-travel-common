@@ -34,13 +34,13 @@ async def _request(cache: ResultCache[dict], key: str, loader: Loader,
                    timing: RequestTiming | None = None) -> tuple[RequestTiming, Any]:
     """관측 중인 요청 하나를 흉내 낸다(task마다 문맥이 따로라 서로 새지 않는다)."""
     timing = timing if timing is not None else RequestTiming()
-    token = _CURRENT.set(timing)
+    restore = _CURRENT.set(timing)
     try:
         return timing, await cache.get_or_load(key, loader)
     except Exception as exc:  # 적재 예외도 계수를 닫는지 본다
         return timing, exc
     finally:
-        _CURRENT.reset(token)
+        _CURRENT.reset(restore)
 
 
 def _sql_loader(gate: asyncio.Event, started: asyncio.Event, *, statements: int = 2,
@@ -254,7 +254,7 @@ def test_detached_context_and_absorb() -> None:
     context, load = detached_context()
     assert load is None and context.run(current_timing) is None
     owner = RequestTiming(pool_checkedout=2, counters={"a": 1})
-    token = _CURRENT.set(owner)
+    restore = _CURRENT.set(owner)
     try:
         context, load = detached_context()
         assert load is not None and load is not owner
@@ -268,7 +268,7 @@ def test_detached_context_and_absorb() -> None:
         credit_load(owner, 1.0)  # 자기 자신은 더하지 않는다
         record_load_wait(0.2)
     finally:
-        _CURRENT.reset(token)
+        _CURRENT.reset(restore)
     assert owner.statements == 3 and owner.sql_seconds == 0.5
     assert owner.pool_checkedout == 5 and owner.pool_checkouts == 1 and owner.pool_connects == 1
     assert owner.counters == {"a": 2, "b": 2}
