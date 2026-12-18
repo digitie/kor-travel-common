@@ -59,7 +59,7 @@ export const RESTORE_POLL_FAILURE_UNLOCK = 5;
  * `backup_id`·`size`·`revision`·`sha256`·`state`)만 보인다.
  * - `name`: `display_name`, 없으면 `backup_id`(파일 이름형 목록 — PinVi·Manager·Geo).
  * - `profile`·`retention`·`expires_at`·`inventory`: 앱 공급 값(`BackupHistoryRow` 선택 필드).
- * - `dump_format`: 엔진 `dump_format`·`file_count`·`schema_version`(`backupFormatLabel`). 옛 엔진 행은 빈 칸.
+ * - `dump_format`: 엔진 `dump_format`·`file_count`(`backupFormatLabel`). 형식이 없는 행은 빈 칸.
  */
 export const BACKUP_STANDARD_COLUMNS = [
   "created_at", "role", "name", "backup_id", "size", "revision", "sha256", "state",

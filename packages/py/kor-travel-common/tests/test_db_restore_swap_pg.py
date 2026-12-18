@@ -65,8 +65,7 @@ def _count(tools, db, where="v = 'before'"):
 
 
 def _backup(tools, target, **kwargs):
-    """이 시험은 v2·directory 형식(병렬 2)을 켜서 쓴다 — 엔진 기본값은 v1·custom이다."""
-    kwargs.setdefault("dump_format", "directory")
+    """엔진 기본값(v2·directory)에 병렬 2를 줘서 쓴다."""
     kwargs.setdefault("jobs", 2)
     return eng.create_backup(tools, target.root, target.role, target.database,
                              instance="test", schema_revision=None, **kwargs)
@@ -271,7 +270,7 @@ def test_writes_after_swap_are_not_rolled_back(env):
     assert _count(tools, target.database, "v = 'late'") == 1  # 쓰기는 서비스 DB에 남는다
 
 
-# --- manifest v2·directory 형식·v1 읽기 호환 -----------------------------------------------
+# --- manifest v2·directory 형식·custom 한 파일 -----------------------------------------------
 
 
 def test_directory_backup_layout_and_manifest_v2(env):
@@ -300,22 +299,20 @@ def test_directory_backup_layout_and_manifest_v2(env):
     assert not tampered.ok and "CHECKSUM_MISMATCH" in {f.code for f in tampered.findings}
 
 
-@pytest.mark.parametrize("version,fmt", [(1, "custom"), (2, "custom")])
-def test_single_file_dumps_still_swap(env, version, fmt):
-    """v1(옛 엔진이 쓴 형식)·v2 custom 한 파일 덤프도 새 엔진으로 검증·교체한다."""
+def test_custom_single_file_dump_still_swaps(env):
+    """`dump_format="custom"`(v2 manifest에 `db.dump` 한 파일)도 검증·교체한다."""
     tools, target = env
-    manifest = _backup(tools, target, dump_format=fmt, manifest_version=version)
+    manifest = _backup(tools, target, dump_format="custom")
     artifact = target.root / "app" / manifest.backup_id
     raw = json.loads((artifact / "manifest.json").read_text())
-    assert raw["schema_version"] == version and (artifact / "db.dump").is_file()
-    if version == 1:
-        assert raw["dump"]["filename"] == "db.dump" and "files" not in raw
+    assert raw["schema_version"] == 2 and (artifact / "db.dump").is_file()
+    assert raw["dump"]["path"] == "db.dump" and "filename" not in raw["dump"]
     record = eng.list_backups(target.root, "app")[0]
-    assert record.state == "available" and record.to_json()["schema_version"] == version
+    assert record.state == "available" and record.to_json()["schema_version"] == 2
     assert eng.verify_backup(tools, target.root, "app", manifest.backup_id, level="toc").ok
     tools.sql(target.database, "UPDATE t SET v = 'after'")
     plan, done = _plan_and_run(tools, target, manifest.backup_id)
-    assert plan.to_json()["manifest_version"] == version
+    assert plan.to_json()["manifest_version"] == 2
     assert plan.to_json()["dump_format"] == "custom"
     assert done["state"] == "done", done["phases"]
     assert _count(tools, target.database) == 2000
@@ -351,8 +348,8 @@ def test_drill_reports_missing_tables(env):
 
 def test_gc_mixes_formats(env):
     tools, target = env
-    old = _backup(tools, target, dump_format="custom")  # 기본: v1·custom
-    assert old.schema_version == 1
+    old = _backup(tools, target, dump_format="custom")
+    assert old.schema_version == 2 and old.dump_format == "custom"
     time.sleep(1.1)  # backup_id는 초 단위 시각이 앞이다(같은 초면 순서가 임의)
     new = _backup(tools, target)
     info = eng.read_database_info(tools, target.database)
@@ -431,14 +428,13 @@ def test_table_count_mismatch_blocks_even_when_nothing_is_missing(env):
     assert "RESTORE_INCOMPLETE" in blocking and "manifest" in blocking["RESTORE_INCOMPLETE"]
 
 
-def test_v1_drill_passes_with_limited_check_warning(env):
+def test_custom_plan_and_drill_have_no_warnings(env):
     tools, target = env
-    old = _backup(tools, target, dump_format="custom")
-    assert "table_count" not in old.dump
-    plan = swap.plan_restore_swap(tools, target, old.backup_id)
-    assert plan.can_run and "RESTORE_CHECK_LIMITED" in {
-        f.code for f in plan.findings if not f.blocking}
-    assert swap.drill_backup(tools, target, old.backup_id).ok
+    made = _backup(tools, target, dump_format="custom")
+    assert made.dump["table_count"] >= 1
+    plan = swap.plan_restore_swap(tools, target, made.backup_id)
+    assert plan.can_run and plan.findings == ()
+    assert swap.drill_backup(tools, target, made.backup_id).ok
 
 
 def test_real_output_hooks_are_called_for_directory_dumps(env):

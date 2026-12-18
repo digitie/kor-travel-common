@@ -2,6 +2,10 @@
 
 설계 리뷰 2회를 반영해 [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) 설계를 확정하고 구현한다(브라우저 보고기·Next 처리기·Python 라우터·카운터 도우미). 다음 한 작업은 구현 리뷰 2인과 PR 병합, 그다음 릴리스(버전 올림은 별도 단계)와 geo·PinVi 교체 PR이다. [채택](architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보)
 
+## 2026-12-18 — 백업 엔진 v2 단일 형식(Python 1.9.0 · UI 1.7.0 후보, v1 호환 없음)
+
+소유자 결정으로 v1 호환·opt-in 롤아웃을 버리고 manifest v2·directory를 유일한 형식이자 기본값으로 정리하는 PR(`claude/backup-v2-only`)을 낸다. custom 한 파일은 `dump_format="custom"` 명시 선택으로만 남는다(Manager `docker exec` 어댑터가 출력 hook을 줄 때까지). 다음 한 작업은 2인 리뷰·CI 통과 뒤 병합, 그다음 릴리스 PR(버전 올림)이다. 차단 조건은 없다. PostgreSQL 18 왕복 시험은 CI `db-backup-postgres`에서만 돌고 로컬에서는 NOT_RUN이다.
+
 ## 2026-12-18 — UI 1.6.1 · Python 1.8.1 제작본 고정
 
 #263(`ca529b5`)의 [제작 기록](evidence/releases/ops-console-ui-1.6.1-catalog.md)과 카탈로그·Python 핀을 고정한다. 다음 한 작업은 이 PR 병합 뒤 네 태그와 Release 발행, 그다음 소비자 채택 PR이다.
