@@ -10,7 +10,7 @@
 재이월 + 두 rename + 연결 허용** → 확인 → 실패 시 자동 되돌림이다. 어떤 경로로 끝나든 `<db>` 이름의
 DB는 연결을 받는 상태로 남긴다(불변식). 실행자는 superuser여야 한다.
 
-덤프는 manifest v1(custom 한 파일)과 v2(custom 또는 directory)를 모두 받는다. 복원 뒤에는
+덤프는 manifest v2(directory 또는 custom 한 파일)만 받는다. 복원 뒤에는
 덤프 TOC의 테이블이 모두 생겼는지 확인한다(`RESTORE_INCOMPLETE`, 설계 §5.3).
 """
 
@@ -55,7 +55,6 @@ from .db_backup import (
     redact,
     role_advisory_key,
     role_lock,
-    toc_digest,
     toc_tables,
     verify_backup,
 )
@@ -611,9 +610,6 @@ def _plan(
         manifest = loaded = load_manifest(target.root, target.role, backup_id)
         sha = manifest.dump["sha256"]
         manifest_sha = manifest.manifest_sha256
-        if "table_count" not in manifest.dump:
-            findings.append(Finding("RESTORE_CHECK_LIMITED", False,
-                                    "manifest에 테이블 수가 없어 복원 확인이 제한됩니다(v1)"))
         summary = {"manifest_version": manifest.schema_version,
                    "dump_format": manifest.dump_format,
                    "dump_file_count": len(manifest.payload_files), "restore_jobs": target.jobs}
@@ -892,27 +888,21 @@ def run_restore_swap(
 
 
 def _check_restored(tools: PgTools, database: str, dump: Path, app: str,
-                    table_count: int | None) -> list[Finding]:
+                    table_count: int) -> None:
     """복원 확인(설계 §5.3·§12.4): 덤프 TOC의 테이블이 모두 생겼는지. 빠지면 `RESTORE_INCOMPLETE`.
 
-    fail-open을 막는다: manifest가 `table_count`를 가지면(v2) 파싱한 테이블 수가 같아야 한다.
-    없는 v1은 같은 비교를 할 수 없어, 항목은 있는데 테이블이 0개로 파싱되면 경고를 돌려준다.
+    fail-open을 막는다: 파싱한 테이블 수가 manifest `table_count`와 같아야 한다.
     """
     listing = tools.list_toc(dump)
     tables = toc_tables(listing)
-    warnings: list[Finding] = []
-    if table_count is not None and len(tables) != table_count:
+    if len(tables) != table_count:
         raise BackupError("RESTORE_INCOMPLETE",
                           f"TOC에서 읽은 테이블 {len(tables)}개가 manifest의 {table_count}개와 "
                           "다릅니다")
-    if table_count is None and not tables and toc_digest(listing)[1] > 0:
-        warnings.append(Finding("RESTORE_CHECK_SKIPPED", False,
-                                "TOC에서 테이블을 읽지 못해 복원 확인을 건너뛰었습니다"))
     missing = missing_tables(tools, database, tables, application_name=app)
     if missing:
         raise BackupError("RESTORE_INCOMPLETE",
                           f"복원에서 빠진 테이블 {len(missing)}개: {', '.join(missing[:5])}")
-    return warnings
 
 
 def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, Any],
@@ -946,7 +936,7 @@ def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, 
             _assert_locked(session, target)
             run.phase(phase, "running")
             tools.sql(staging, "ANALYZE", application_name=app)
-            _check_restored(tools, staging, dump, app, manifest["dump"].get("table_count"))
+            _check_restored(tools, staging, dump, app, manifest["dump"]["table_count"])
             size = int(_scalar(_q(tools, target,
                                   "SELECT pg_catalog.pg_database_size(:'n')", app, n=staging)))
             if size < int(db["size_bytes"]) * 0.5:
@@ -1325,8 +1315,7 @@ def drill_backup(tools: PgTools, target: SwapTarget, backup_id: str, *,
                 tools.restore_from(dump, name, jobs=target.jobs, application_name=app)
                 tools.sql(name, "ANALYZE", application_name=app)
                 try:
-                    findings += _check_restored(tools, name, dump, app,
-                                                manifest["dump"].get("table_count"))
+                    _check_restored(tools, name, dump, app, manifest["dump"]["table_count"])
                 except BackupError as exc:
                     findings.append(Finding(exc.code, True, exc.message))
                 size = int(_scalar(_q(tools, target, "SELECT pg_catalog.pg_database_size(:'n')",

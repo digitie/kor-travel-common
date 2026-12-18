@@ -43,15 +43,15 @@ export type BackupRecord = {
   source_instance: string | null;
   retention: "default" | "scheduled" | "pinned" | null;
   labels: Record<string, string>;
-  /** manifest 판(엔진 1.9 후보부터). 1은 옛 custom 한 파일 형식이다. 옛 엔진 JSON에는 없다. */
-  schema_version?: 1 | 2 | (number & {}) | null;
-  /** 덤프 형식(`directory`·`custom`). 옛 엔진 JSON에는 없다. */
+  /** manifest 판. 엔진은 2만 쓴다(읽지 못하는 판의 `unreadable` 행에는 null). 엔진이 내지 않는 앱 행에는 없다. */
+  schema_version?: 2 | (number & {}) | null;
+  /** 덤프 형식(`directory`·`custom`). 엔진이 내지 않는 앱 행에는 없다. */
   dump_format?: BackupDumpFormat | null;
-  /** 덤프를 이루는 파일 수(custom은 1). 옛 엔진 JSON에는 없다. */
+  /** 덤프를 이루는 파일 수(custom은 1). 엔진이 내지 않는 앱 행에는 없다. */
   file_count?: number | null;
   /**
    * `sha256`의 뜻: `file`은 덤프 파일 하나의 sha256, `content_digest`는 directory 덤프의 파일 목록 digest
-   * (`SHA256SUMS`의 `db.dir/…` 줄을 `sha256sum`한 값). 옛 엔진 JSON에는 없다.
+   * (`SHA256SUMS`의 `db.dir/…` 줄을 `sha256sum`한 값). 엔진이 내지 않는 앱 행에는 없다.
    */
   sha256_kind?: BackupSha256Kind | null;
 };
@@ -78,7 +78,7 @@ export type RestorePlan = {
   can_run: boolean;
   current_oid: number | null;
   dump_sha256: string | null;
-  /** 덤프 manifest 판·형식·파일 수·복원 병렬 수(엔진 1.9 후보부터, 옛 엔진 JSON에는 없다). */
+  /** 덤프 manifest 판·형식·파일 수·복원 병렬 수(선택 필드 — 엔진이 내지 않는 계획에는 없다). */
   manifest_version?: number | null;
   dump_format?: BackupDumpFormat | null;
   dump_file_count?: number | null;
@@ -160,10 +160,10 @@ export type BackupInventorySummary = {
 };
 
 /**
- * 이력 표가 읽는 최소 행. manifest v1 엔진의 `BackupRecord`가 이 모양을 만족하고, 다른 형식(예: Manager의 옛
- * manifest·파일 목록, Geo artifact 카탈로그)도 이 필드만 채우면 같은 표를 쓴다. v1 전용 값(sha256·schema revision
+ * 이력 표가 읽는 최소 행. 엔진의 `BackupRecord`가 이 모양을 만족하고, 다른 형식(예: Manager의 옛
+ * manifest·파일 목록, Geo artifact 카탈로그)도 이 필드만 채우면 같은 표를 쓴다. 엔진 전용 값(sha256·schema revision
  * 등)은 없으면 `—`다. `state`·`retention`은 엔진 값 밖의 문자열도 받는다(Geo `creating`·`failed`, 앱 정의 보존 등급).
- * `display_name`·`profile`·`expires_at`·`inventory`는 엔진이 내지 않는 앱 공급 값이다(manifest v1은 그대로).
+ * `display_name`·`profile`·`expires_at`·`inventory`는 엔진이 내지 않는 앱 공급 값이다.
  */
 export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id"> & {
   state: BackupRecord["state"] | (string & {});
@@ -183,18 +183,17 @@ function countLabel(value: number | null | undefined): string | null {
 }
 
 /**
- * 형식 열 표기: `directory · 파일 1,204개`, `custom`, 옛 manifest는 끝에 `· v1`. 형식을 모르면 `null`(빈 칸 표기).
+ * 형식 열 표기: `directory · 파일 1,204개`, `custom`. 형식을 모르면 `null`(빈 칸 표기).
  */
-export function backupFormatLabel(row: Pick<BackupHistoryRow, "dump_format" | "file_count" | "schema_version">): string | null {
+export function backupFormatLabel(row: Pick<BackupHistoryRow, "dump_format" | "file_count">): string | null {
   if (!row.dump_format) return null;
   const parts: string[] = [String(row.dump_format)];
   const files = countLabel(row.file_count);
   if (row.dump_format === "directory" && files !== null) parts.push(`파일 ${files}개`);
-  if (row.schema_version === 1) parts.push("v1");
   return parts.join(" · ");
 }
 
-/** 계획의 덤프 요약: `directory · 파일 12개 · 병렬 복원 4 · manifest v2`. 옛 엔진 계획(형식 없음)이면 `null`. */
+/** 계획의 덤프 요약: `directory · 파일 12개 · 병렬 복원 4 · manifest v2`. 형식이 없는 계획이면 `null`. */
 export function restorePlanDumpLabel(plan: Pick<RestorePlan, "dump_format" | "dump_file_count" | "restore_jobs" | "manifest_version">): string | null {
   if (!plan.dump_format) return null;
   const parts: string[] = [String(plan.dump_format)];
@@ -203,7 +202,7 @@ export function restorePlanDumpLabel(plan: Pick<RestorePlan, "dump_format" | "du
   const jobs = countLabel(plan.restore_jobs);
   if (jobs !== null && plan.restore_jobs! > 0) parts.push(`병렬 복원 ${jobs}`);
   const version = countLabel(plan.manifest_version);
-  if (version !== null) parts.push(plan.manifest_version === 1 ? "manifest v1(이전 형식)" : `manifest v${version}`);
+  if (version !== null) parts.push(`manifest v${version}`);
   return parts.join(" · ");
 }
 
