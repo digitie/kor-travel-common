@@ -159,7 +159,13 @@
 
 ## Evidence
 
-구현 PR #268 — 실행 결과는 PR 설명과 이 절 갱신에 남긴다. 소비자 교체 PR 빌드와 e2e는 `NOT_RUN(common 릴리스 전 — 소비자 저장소)`.
+구현 PR #268(2026-12-18, WSL Node 26.13.1·npm 12.0.1·uv Python 3.13 비공개 환경):
+
+- UI: `npm run check:toolchain`·`check:policy`·`lint`·`check`·`build`·`check:examples`·`npm test`(tokens·ui·toast·toolchain)·`npm run doctor` 통과. 새 시험 `admin-roles-issues`(어휘 4)·`admin-roles-issue-report`(12)·`admin-roles-issue-metrics`(21) 통과.
+- Python: `ruff check src tests` 통과, `tests/web`·`tests/ops`·새 시험(라우터 시험·카운터·어휘·multiprocess 부분 프로세스) 713 통과(151 skip은 기존 PostgreSQL 필요 시험).
+- Next smoke(격리 설치 tarball, 로컬): 서버 처리기 번들 → POST 403(다른 Origin·Origin 없음)·401(세션 없음)·204·400 → scrape 증가, 브라우저 beacon 보고 1회. webpack 빌드(`build:webpack`)는 로컬 NOT_RUN — CI `docs` workflow에서 실행.
+- 문서·도구: `check_spdx`(오류 0)·`validate_document_links`·`validate_plan`·`scan_secrets --all`·`check_prod_redaction --all`.
+- 소비자 교체 PR 빌드와 e2e는 `NOT_RUN(common 릴리스 전 — 소비자 저장소)`. 구현 리뷰 2인은 별도 단계.
 
 ## 잔여 위험·메모
 

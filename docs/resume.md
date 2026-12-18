@@ -1,3 +1,7 @@
+## 2026-12-18 — T-225 역할 형식 오류 보고기 공용화(PR #268, UI 1.7.0 · Python 1.9.0 후보)
+
+설계 리뷰 2회를 반영해 [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) 설계를 확정하고 구현한다(브라우저 보고기·Next 처리기·Python 라우터·카운터 도우미). 다음 한 작업은 구현 리뷰 2인과 PR 병합, 그다음 릴리스(버전 올림은 별도 단계)와 geo·PinVi 교체 PR이다. [채택](architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보)
+
 ## 2026-12-18 — UI 1.6.1 · Python 1.8.1 제작본 고정
 
 #263(`ca529b5`)의 [제작 기록](evidence/releases/ops-console-ui-1.6.1-catalog.md)과 카탈로그·Python 핀을 고정한다. 다음 한 작업은 이 PR 병합 뒤 네 태그와 Release 발행, 그다음 소비자 채택 PR이다.
