@@ -66,6 +66,10 @@
 - **서버 응답 코드가 복제본과 다르다**: 어휘에 없지만 형식이 맞는 `issues` 항목은 400이 아니라 그 항목만 버리고(dropped) 204다(버전 skew 허용 — 목록을 늘릴 때는 서버를 먼저 배포). 같은 (주체, 종류)는 1시간에 한 번만 센다 — 지표 이름·라벨·경보 식은 그대로지만 값의 뜻이 "문서 수"에서 "(주체, 종류)의 시간당 첫 관측 수"가 된다.
 - 소비자 교체 전에 알아 둘 것: PinVi는 `subject_guard`로 "서버에 `user` 밖의 역할이 있는 웹 세션"만 통과시켜야 한다(공개 가입 사용자가 경보를 울리지 못하게). weather·Manager는 신뢰 채널이 정해질 때까지 대상이 아니다. [채택](docs/architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보) · [사용법](docs/architecture/admin-parts.md) · [Python](docs/runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)
 
+### 문서 — 컨테이너 베이스 이미지 권장안(T-510)
+
+- 새 표준 문서 [container-base-images](docs/standards/container-base-images.md): 권장 베이스(Python `3.12-slim-trixie`·Node `26.13.1-trixie-slim`·nginx 안정 줄 alpine·uv digest), digest 고정·갱신 절차, 다단계·non-root·런타임 최소 패키지 원칙, QEMU(arm64) 빌드 가이드, 앱별 현황·개선 항목·도입 순서. **권장안이며 강제하지 않는다**(검사기·`enforce` 없음, versions §2 그대로).
+
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
 #256(P3 후속·가림 오탐·메뉴 이름·cryptography 범위·identity 역할 fail-closed), #261(백업 이력 표 열), #260(실패 원인 라벨·수집 정지 판정)을 담은 patch다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.6.1로 올렸다. 값 변경은 없다.
