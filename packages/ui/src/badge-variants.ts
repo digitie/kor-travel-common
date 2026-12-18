@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/badge.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 서버 호출 가능한 순수 CVA 정의로 분리; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거)
+// Modified: 2026-11-11 — 서버 호출 가능한 순수 CVA 정의로 분리; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거); 2026-12-18 — 상태 variant(success·warning·info·neutral·destructive-tint, 불투명 tint)와 size(sm·md) 추가
 
 import { cva } from "class-variance-authority";
 
 export const badgeVariants = cva(
-  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,background-color,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent font-medium whitespace-nowrap transition-[color,background-color,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {
@@ -21,10 +21,24 @@ export const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // 상태 배지. 배경은 불투명 tint 토큰이라 지도·이미지 위에서도 대비가 바뀌지 않는다.
+        success: "bg-kt-success-tint text-kt-success [a]:hover:border-kt-success",
+        warning: "bg-kt-warning-tint text-kt-warning [a]:hover:border-kt-warning",
+        info: "bg-kt-info-tint text-kt-info [a]:hover:border-kt-info",
+        neutral: "bg-muted text-muted-foreground [a]:hover:bg-muted/80",
+        /** `destructive`의 불투명 tint판(반투명 배경을 쓸 수 없는 겹침 표면). */
+        "destructive-tint": "bg-kt-destructive-tint text-destructive [a]:hover:border-destructive",
+      },
+      size: {
+        /** 기본. 기존 `Badge`와 같은 20px 높이. */
+        sm: "h-5 px-2 py-0.5 text-xs",
+        /** 표 행·목록 밀도용 24px 높이(관리 화면 상태 열). */
+        md: "h-6 px-2 text-xs leading-none tabular-nums",
       },
     },
     defaultVariants: {
       variant: "default",
+      size: "sm",
     },
   }
 )

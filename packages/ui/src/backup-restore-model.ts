@@ -126,8 +126,15 @@ export function phaseStatuses(run: RestoreRun | null | undefined, steps: readonl
   });
 }
 
+/**
+ * 이력 표가 읽는 최소 행. manifest v1 엔진의 `BackupRecord`가 이 모양을 만족하고, 다른 형식(예: Manager의 옛
+ * manifest·파일 목록)도 이 필드만 채우면 같은 표를 쓴다. v1 전용 값(sha256·schema revision 등)은 없으면 `—`다.
+ */
+export type BackupHistoryRow = Pick<BackupRecord, "role" | "backup_id" | "state"> &
+  Partial<Pick<BackupRecord, "reason" | "pinned" | "created_at" | "size_bytes" | "sha256" | "schema_revision">>;
+
 /** 역할의 최신 백업 생성 시각(정렬 순서와 무관하게 최댓값). 읽을 수 없는 항목은 뺀다. */
-export function latestCreatedAt(items: readonly BackupRecord[], role: string): string | null {
+export function latestCreatedAt(items: readonly BackupHistoryRow[], role: string): string | null {
   let best: { at: number; iso: string } | null = null;
   for (const item of items) {
     if (item.role !== role || item.state === "unreadable" || !item.created_at) continue;
@@ -153,14 +160,27 @@ export function isBackupStale(latestCreatedAt: string | null | undefined, expect
   return now.getTime() - created > expectedIntervalHours * 1.25 * 3_600_000;
 }
 
-export function formatBytes(bytes: number | null | undefined): string {
+/**
+ * 백업 크기 표기. 기본 2진(`1.5 KiB`), `{ base: 1000 }`이면 10진(`1.5 KB`). 숫자가 1000 이상이면 천 단위
+ * 쉼표를 넣는다(`1,023.5 KiB`, `3,072.0 TiB`). 반올림해 다음 단위에 닿으면 올린다.
+ */
+export function formatBytes(bytes: number | null | undefined, options: { base?: 1000 | 1024 } = {}): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  const base = options.base === 1000 ? 1000 : 1024;
+  const units = base === 1024 ? ["B", "KiB", "MiB", "GiB", "TiB"] : ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= base && unit < units.length - 1) {
+    value /= base;
     unit += 1;
   }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+  // 반올림 뒤 기준값에 닿으면(999,999 B → 1,000.0 KB) 한 단위 올린다.
+  if (unit > 0 && unit < units.length - 1 && Number(value.toFixed(1)) >= base) {
+    value /= base;
+    unit += 1;
+  }
+  const text = unit === 0
+    ? Math.trunc(value).toLocaleString("en-US")
+    : value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${text} ${units[unit]}`;
 }

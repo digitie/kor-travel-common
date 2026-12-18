@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // keyset cursor 페이지 이동(설계 §2.2, openapi S2·S3). 쪽 번호·offset은 두지 않는다 — "처음"과 "다음"만.
+// `mode="append"`는 다음 쪽을 지금 목록 뒤에 붙이는 "더 보기"다(앱이 행을 누적한다).
 "use client";
 
 import * as React from "react";
@@ -24,17 +25,71 @@ export type CursorPagerProps = {
   onPageSize?: (size: number) => void;
   /** 고를 수 있는 쪽 크기. 200을 넘는 값은 버린다. */
   pageSizes?: readonly number[];
+  /**
+   * `pages`(기본): "처음"·"다음"으로 쪽을 바꾼다. `append`: "더 보기"가 `onNext`를 부르고 앱은 받은 행을
+   * 지금 목록 뒤에 붙인다. "처음"은 `hasPrev`일 때만 "처음부터"로 보인다(누적 목록을 비우고 다시 읽기).
+   */
+  mode?: "pages" | "append";
+  /** 다음 쪽을 읽는 중. 버튼을 잠가 같은 cursor를 두 번 보내지 않는다. */
+  loading?: boolean;
+  /** 지금 화면에 있는 행 수. `total`과 함께 "N / 전체 M건"으로 보인다. */
+  loadedCount?: number | null;
+  /** 서버가 아는 전체 행 수. 모르면(null·undefined) 전체를 쓰지 않는다 — 추정값을 확정처럼 보이지 않는다. */
+  total?: number | null;
   className?: string;
 };
 
+function countText(loadedCount: number | null | undefined, total: number | null | undefined): string | null {
+  const valid = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const loaded = valid(loadedCount) ? Math.trunc(loadedCount).toLocaleString("ko-KR") : null;
+  const all = valid(total) ? Math.trunc(total).toLocaleString("ko-KR") : null;
+  if (loaded !== null && all !== null) return `${loaded} / 전체 ${all}건`;
+  if (all !== null) return `전체 ${all}건`;
+  if (loaded !== null) return `${loaded}건 표시`;
+  return null;
+}
+
 export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = OPS_DEFAULT_PAGE_SIZE, onPageSize,
-  pageSizes = DEFAULT_PAGE_SIZES, className }: CursorPagerProps) {
+  pageSizes = DEFAULT_PAGE_SIZES, mode = "pages", loading = false, loadedCount, total, className }: CursorPagerProps) {
   const id = React.useId();
   const sizes = pageSizes.filter((size) => Number.isInteger(size) && size > 0 && size <= OPS_MAX_PAGE_SIZE);
+  const count = countText(loadedCount, total);
+  const next = () => { if (nextCursor && !loading) onNext(nextCursor); };
+  const first = () => { if (!loading) onFirst(); };
+  // 읽는 중에는 `disabled` 대신 `aria-disabled`로 잠근다 — 누른 버튼이 disabled가 되면 초점이 body로 빠진다.
+  const busy = loading ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" } : {};
+  const moreFocused = React.useRef(false);
+  const endRef = React.useRef<HTMLSpanElement>(null);
+  const ended = mode === "append" && !nextCursor;
+  React.useLayoutEffect(() => {
+    // "더 보기"에 초점이 있던 채로 마지막 쪽이 오면 버튼이 사라진다. 초점을 끝 문구로 옮겨 잃지 않게 한다.
+    if (ended && moreFocused.current) {
+      moreFocused.current = false;
+      endRef.current?.focus();
+    }
+  }, [ended]);
   return (
-    <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" className={cn("flex flex-wrap items-center gap-2", className)}>
-      <Button variant="outline" size="sm" disabled={!hasPrev} onClick={onFirst}>처음</Button>
-      <Button variant="outline" size="sm" disabled={!nextCursor} onClick={() => { if (nextCursor) onNext(nextCursor); }}>다음</Button>
+    <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
+      className={cn("flex flex-wrap items-center gap-2", className)}>
+      {mode === "append" ? (
+        <>
+          {nextCursor
+            ? <Button variant="outline" size="sm" {...busy} onClick={next} data-slot="ops-cursor-pager-more"
+              onFocus={() => { moreFocused.current = true; }}
+              onBlur={(event) => { if (event.currentTarget.isConnected) moreFocused.current = false; }}>
+              {loading ? "불러오는 중…" : "더 보기"}</Button>
+            : <span ref={endRef} tabIndex={-1} className="text-xs text-muted-foreground" data-slot="ops-cursor-pager-end">마지막까지 불러왔습니다</span>}
+          {hasPrev && <Button variant="ghost" size="sm" {...busy} onClick={first}>처음부터</Button>}
+        </>
+      ) : (
+        <>
+          <Button variant="outline" size="sm" disabled={!hasPrev} {...busy} onClick={first}>처음</Button>
+          <Button variant="outline" size="sm" disabled={!nextCursor} {...busy} onClick={next}>다음</Button>
+        </>
+      )}
+      {mode === "append"
+        ? <span className="text-xs text-muted-foreground tabular-nums" data-slot="ops-cursor-pager-count" aria-live="polite">{count}</span>
+        : count !== null && <span className="text-xs text-muted-foreground tabular-nums" data-slot="ops-cursor-pager-count">{count}</span>}
       {onPageSize && sizes.length > 0 && (
         <span className="ml-auto flex items-center gap-2">
           <Label htmlFor={id}>쪽 크기</Label>

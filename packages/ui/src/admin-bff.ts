@@ -4,6 +4,7 @@
 // Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/proxy.ts
 // Derived-From: kor-travel-concierge@6944497 frontend/src/app/api/v1/[...path]/route.ts
 // Modified: 2026-12-17 — 허용 경로·헤더·행위자 헤더를 옵션으로 받고 세션 확인·취소·시간 초과 처리를 한 handler로 묶는다.
+// Modified: 2026-12-18 — 경로별 시간 상한·dispatch 설정, upstream 관측 hook, 대상 거절 상태 코드(Geo 2단계 gap).
 
 /**
  * 서버 전용. 관리 UI의 BFF(브라우저 → same-origin Route Handler → 내부 API) 프록시.
@@ -174,6 +175,28 @@ export function bffProblem(status: number, code: string, detail: string, headers
   });
 }
 
+/** 경로별 설정을 고를 때 받는 요청 정보. `pathname`은 검증을 마친 내부 경로(질의 제외)다. */
+export type BffRoute = { method: string; pathname: string };
+
+/** upstream 호출 한 번의 관측값. 질의·헤더·본문은 담지 않는다(비밀이 지표 label로 새지 않게). */
+export type BffUpstreamEvent = BffRoute & {
+  /** upstream 응답 상태. 응답을 받지 못했으면 null. */
+  status: number | null;
+  /** `response`: 응답 헤더를 받음 · `timeout`: 시간 상한 · `aborted`: 브라우저 취소 · `unavailable`: 연결 실패. */
+  outcome: "response" | "timeout" | "aborted" | "unavailable";
+  /** 요청을 보낸 뒤 응답 헤더(또는 실패)까지 걸린 ms. */
+  durationMs: number;
+};
+
+/** setTimeout 상한(2^31−1 ms). 넘으면 런타임이 1ms로 바꿔 곧바로 504가 된다 — 경로 함수가 넘긴 값은 "상한 없음"으로 본다. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * `dispatchInit`이 더할 수 있는 요청 설정(허용 목록). 나머지(method·headers·body·signal·redirect·cache 등)는 버려
+ * 안전 장치(헤더 허용 목록·리디렉션 거부·취소 연결)를 우회하지 못하게 한다.
+ */
+const DISPATCH_INIT_KEYS: ReadonlySet<string> = new Set(["dispatcher", "keepalive", "priority"]);
+
 /** 인가 결과. `headers`는 내부 요청에 붙일 행위자·내부 비밀 헤더다. */
 export type BffAuthorization = { headers?: Record<string, string | null | undefined> } | Response;
 
@@ -186,8 +209,30 @@ export type BffHandlerOptions = BffTargetOptions & {
   responseHeaders?: readonly string[];
   /** 브라우저 값을 버리고 새로 발급할 요청 ID 헤더. 빈 문자열이면 붙이지 않는다. 기본 `x-request-id`. */
   requestIdHeader?: string;
-  /** 내부 요청 시간 상한(응답 헤더까지). 넘으면 504. 기본 없음. */
-  timeoutMs?: number;
+  /**
+   * 내부 요청 시간 상한(응답 헤더까지). 넘으면 504. 기본 없음. 함수면 경로마다 고른다(예: 장시간 원천 작업
+   * 경로만 길게). 함수가 undefined·0·음수·NaN·2^31−1 초과를 돌려주면 그 경로는 상한이 없다(같은 고정 값은 생성 때 던진다).
+   */
+  timeoutMs?: number | ((route: BffRoute) => number | undefined);
+  /**
+   * 경로별 추가 fetch 설정(예: 장시간 작업용 undici `dispatcher`). `dispatcher`·`keepalive`·`priority`만 쓰고 나머지
+   * 키는 무시한다. dispatcher는 리디렉션을 따라가거나 다른 origin으로 중계하면 안 된다(행위자·내부 비밀 헤더가
+   * 따라간다) — 이것은 앱의 책임이다. `redirected`·다른 origin 응답 URL을 502로 거절하는 검사는 최선 노력일 뿐이다
+   * (dispatcher 수준 리디렉션은 fetch에 보이지 않고, 보이더라도 헤더는 이미 나간 뒤다).
+   */
+  dispatchInit?: (route: BffRoute) => Record<string, unknown> | undefined;
+  /**
+   * upstream 호출 관측(지표). 내부 API로 요청을 실제로 보낸 경우에만 한 번 부른다. 던진 예외·거부된 Promise는
+   * 삼킨다 — 지표 실패가 응답을 바꾸지 않는다. `pathname`에는 경로 안의 ID가 그대로 있으니 지표 label로 쓰기 전에
+   * 앱이 경로 틀(`/v1/jobs/:id`)로 접는다.
+   */
+  onUpstream?: (event: BffUpstreamEvent) => void | Promise<void>;
+  /**
+   * 허용하지 않은 대상 경로의 응답 상태. 기본 400(`ADMIN_PROXY_TARGET_REJECTED`). 권한 거부로 표현하려면 403,
+   * 없는 경로처럼 보이려면 404. 대상 검사는 인가보다 먼저라 허용 목록 자체를 숨기지는 않는다. 내부 주소 설정
+   * 오류(502)에는 쓰지 않는다.
+   */
+  targetRejectedStatus?: 400 | 403 | 404;
   /**
    * 내부 API의 3xx를 그대로 전달한다. 위치가 내부 origin의 경로일 때만 상대 경로로 바꿔 전달하고
    * 그 밖은 502다. 기본 거짓(모든 3xx는 502, 304는 항상 전달).
@@ -220,6 +265,14 @@ export function bffLocation(value: string | null | undefined, internalOrigin: st
   }
 }
 
+function sameOrigin(url: string, origin: string): boolean {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /** 내부 경로를 브라우저 경로로 바꾼다. BFF로 다시 닿을 수 없는 경로면 null이다. */
 function publicLocation(internalPath: string | null, options: BffHandlerOptions): string | null {
   if (internalPath === null || options.publicPathPrefix === undefined) return null;
@@ -248,6 +301,10 @@ export function createBffHandler(options: BffHandlerOptions) {
     throw new Error("createBffHandler는 서버 전용입니다.");
   }
   const requestIdHeader = options.requestIdHeader ?? "x-request-id";
+  if (typeof options.timeoutMs === "number" && !(Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 && options.timeoutMs <= MAX_TIMER_MS)) {
+    // 0·음수·NaN(설정 누락)을 조용히 "상한 없음"으로 바꾸지 않는다.
+    throw new Error("createBffHandler: timeoutMs는 0보다 크고 2^31−1 이하인 ms여야 합니다.");
+  }
 
   return async function handle(request: Request, segments: readonly string[]): Promise<Response> {
     let target: URL;
@@ -255,9 +312,13 @@ export function createBffHandler(options: BffHandlerOptions) {
       const base = typeof options.internalBase === "function" ? options.internalBase() : options.internalBase;
       target = buildBffTarget(segments, new URL(request.url).search, base, options);
     } catch (error) {
-      if (error instanceof BffTargetError) return bffProblem(error.status, error.code, error.message);
+      if (error instanceof BffTargetError) {
+        const status = error.code === "ADMIN_PROXY_TARGET_REJECTED" ? (options.targetRejectedStatus ?? error.status) : error.status;
+        return bffProblem(status, error.code, error.message);
+      }
       throw error;
     }
+    const route: BffRoute = { method: request.method.toUpperCase(), pathname: target.pathname };
     let authorization: BffAuthorization;
     try {
       authorization = await options.authorize(request);
@@ -270,24 +331,52 @@ export function createBffHandler(options: BffHandlerOptions) {
     if (requestIdHeader) set[requestIdHeader] = crypto.randomUUID();
     const headers = forwardBffRequestHeaders(request.headers, { allow: options.requestHeaders, set });
 
+    // 경로별 설정을 먼저 고른다. 여기서 던지면 취소 연결·타이머를 만들기 전이라 남는 자원이 없다.
+    const routeTimeout = typeof options.timeoutMs === "function" ? options.timeoutMs(route) : options.timeoutMs;
+    const extra = options.dispatchInit?.(route);
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     request.signal?.addEventListener("abort", onAbort, { once: true });
     // 인가를 기다리는 동안 이미 취소된 요청은 내부 API로 보내지 않는다.
     if (request.signal?.aborted) return new Response(null, { status: 499 });
+    const init: BffRequestInit = buildBffRequestInit(request.method, headers, request.body, controller.signal);
+    if (extra) {
+      for (const key of Object.keys(extra)) {
+        if (DISPATCH_INIT_KEYS.has(key)) (init as Record<string, unknown>)[key] = extra[key];
+      }
+    }
     let timedOut = false;
     const timer =
-      options.timeoutMs !== undefined
+      routeTimeout !== undefined && Number.isFinite(routeTimeout) && routeTimeout > 0 && routeTimeout <= MAX_TIMER_MS
         ? setTimeout(() => {
             timedOut = true;
             controller.abort();
-          }, options.timeoutMs)
+          }, routeTimeout)
         : undefined;
+    const startedAt = performance.now();
+    const observe = (status: number | null, outcome: BffUpstreamEvent["outcome"]) => {
+      if (!options.onUpstream) return;
+      try {
+        const result: unknown = options.onUpstream({ ...route, status, outcome, durationMs: performance.now() - startedAt });
+        if (result && typeof (result as { then?: unknown }).then === "function") Promise.resolve(result).catch(() => undefined);
+      } catch {
+        // 지표 기록 실패는 응답에 영향을 주지 않는다.
+      }
+    };
     try {
-      const upstream = await (options.fetch ?? fetch)(
-        target,
-        buildBffRequestInit(request.method, headers, request.body, controller.signal),
-      );
+      let upstream: Response;
+      try {
+        upstream = await (options.fetch ?? fetch)(target, init);
+      } catch (error) {
+        observe(null, request.signal?.aborted ? "aborted" : timedOut ? "timeout" : "unavailable");
+        throw error;
+      }
+      observe(upstream.status, "response");
+      if (upstream.redirected || (upstream.url && !sameOrigin(upstream.url, target.origin))) {
+        // 주입한 fetch가 리디렉션을 따라갔거나 다른 origin 응답을 돌려줬다(최선 노력 검사). 본문·헤더를 전달하지 않는다.
+        await upstream.body?.cancel().catch(() => undefined);
+        return bffProblem(502, "ADMIN_PROXY_UPSTREAM_REDIRECT", "내부 API의 리디렉션은 전달하지 않습니다.");
+      }
       const responseHeaders = filterBffResponseHeaders(upstream.headers, { allow: options.responseHeaders });
       const location = publicLocation(bffLocation(upstream.headers.get("location"), target.origin), options);
       // 허용 목록에 location을 넣어도 원본 값은 전달하지 않는다. 검증한 상대 경로만 둔다.

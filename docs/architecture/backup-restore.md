@@ -289,7 +289,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 | 컴포넌트 | 동작 |
 |---|---|
-| `BackupHistoryTable` | 열: 생성 시각, 역할, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다) |
+| `BackupHistoryTable` | 열: 생성 시각, 역할, (선택) 백업 ID, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다). 행은 `BackupHistoryRow`(role·backup_id·state만 필수)라 v1 manifest가 아닌 목록도 같은 표를 쓴다(없는 값은 `—`). 역할 필터로 `items`를 줄이는 화면은 `freshnessItems`에 거르지 않은 목록을 준다(`null`이면 판정하지 않음). `showBackupId`·`sortable`(`aria-sort`, 값 없는 행은 끝)·`defaultSort`, 크기 단위 `sizeBase`(기본 1024, 천 단위 쉼표)·`formatSize`, `revisionLabel`(예: `alembic`) |
 | `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
 | `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
 | `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |

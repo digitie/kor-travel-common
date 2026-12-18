@@ -24,6 +24,7 @@ export * from "./ops-live.js";
 export * from "./ops-explorer-model.js";
 export * from "./ops-explorer-parts.js";
 export * from "./ops-log-viewer.js";
+export * from "./ops-static-log.js";
 export * from "./ops-log-console.js";
 export * from "./ops-log-adapter.js";
 export type { OpsLogQuery, OpsConsoleLogs, OpsConsoleTimeline, OpsLogConsoleProps } from "./ops-log-console-model.js";

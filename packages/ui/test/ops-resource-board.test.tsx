@@ -147,8 +147,8 @@ it("좁은 화면에서 사용량과 총량은 따로 접고 각 숫자와 단�
   expect(meter.getAttribute("value")).toBe("0.5375");
   expect(Array.from(capacity.querySelectorAll(".whitespace-nowrap"), (part) => part.textContent))
     .toEqual(["8.6 GB", "16.0 GB"]);
-  expect(screen.getByText("8000.0 TB").classList.contains("whitespace-nowrap")).toBe(true);
-  expect(screen.getByText("메모리 / 한도").nextElementSibling?.textContent).toBe("8000.0 TB / —");
+  expect(screen.getByText("8,000.0 TB").classList.contains("whitespace-nowrap")).toBe(true);
+  expect(screen.getByText("메모리 / 한도").nextElementSibling?.textContent).toBe("8,000.0 TB / —");
   expect(screen.queryByRole("meter", { name: "node worker 메모리" })).toBeNull();
   const board = meter.closest('[data-slot="resource-board"]')!;
   expect(board.classList.contains("@container/resource-board")).toBe(true);

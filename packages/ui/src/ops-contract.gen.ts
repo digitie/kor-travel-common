@@ -173,6 +173,7 @@ export type OpsCapabilities = {
 };
 
 export type OpsCatalogJob = {
+  description?: string | null;
   job_key: string;
   label?: string | null;
   last_runs: Array<OpsRunStripItem>;
@@ -182,6 +183,7 @@ export type OpsCatalogJob = {
   registered?: boolean | null;
   schedule_names: Array<string>;
   stats_7d: OpsJobStats7d;
+  triggers?: Array<string> | null;
 };
 
 /** 앱 등록부에는 있는데 Dagster에 적재되지 않은 정의(parity G9). */
@@ -489,6 +491,7 @@ export type OpsInboundRequestRecord = {
 
 export type OpsJobAsset = {
   asset_key: string;
+  description?: string | null;
   stale?: boolean | null;
 };
 

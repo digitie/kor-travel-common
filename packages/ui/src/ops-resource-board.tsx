@@ -89,7 +89,10 @@ function Containers({ containers }: { containers: OpsResources["containers"] }) 
                 {[item.container_id && `ID ${item.container_id.slice(0, 12)}`, item.service && `서비스 ${item.service}`, item.image && `이미지 ${item.image}`, item.status_text].filter(Boolean).join(" · ")}
               </p>
             )}
-            {item.sampled === false ? <p>최근 표본 없음</p> : <OpsFacts className="@max-[16rem]/resource-board:grid-cols-1" items={[
+            {item.sampled === false ? <>
+              <p>최근 표본 없음</p>
+              {(item.state || item.health) && <p data-slot="resource-container-state">상태 / 건강 검사 {(item.state ?? "—") + " / " + (item.health ?? "—")}</p>}
+            </> : <OpsFacts className="@max-[16rem]/resource-board:grid-cols-1" items={[
               ["CPU(코어 기준)", percent(item.cpu_pct)],
               ["메모리 / 한도", capacity(item.host + " " + item.name + " 메모리", item.mem_bytes, item.mem_limit_bytes)],
               ["수신 / 송신", item.shared_network ? "호스트 공유" : formatCount(item.net_rx_bps) + " / " + formatCount(item.net_tx_bps) + " bit/s"],
@@ -164,13 +167,23 @@ function SourceNotes({ meta }: { meta?: OpsMeta | null }) {
   </>;
 }
 
+/**
+ * Prometheus가 불가여도 컨테이너 목록(Docker socket 메타데이터)은 따로 올 수 있다. 그때는 목록과 메타데이터만
+ * 보이고 지표는 "최근 표본 없음"으로 둔다 — 불가한 원천의 수치를 현재 값처럼 보이지 않는다.
+ */
+function containersFor(data: OpsResources, metricsEnabled: boolean): OpsResources["containers"] {
+  if (metricsEnabled) return data.containers;
+  if (!data.containers?.length) return null;
+  return data.containers.map((item) => ({ ...item, sampled: false }));
+}
+
 function HostGroup({ data, enabled }: { data: OpsResources; enabled: boolean }) {
   const hosts = enabled ? data.hosts : null;
   return <>
     <div className={grid}>
       {hosts?.length ? hosts.map((host) => <Host key={host.host} host={host} />) : <p>호스트 확인 불가</p>}
     </div>
-    <Containers containers={enabled ? data.containers : null} />
+    <Containers containers={containersFor(data, enabled)} />
   </>;
 }
 

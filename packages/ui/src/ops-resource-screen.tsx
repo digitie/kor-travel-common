@@ -19,7 +19,7 @@ const pressure = z.object({
   io_some_pct_2m: metric.optional(), io_full_pct_2m: metric.optional(),
 });
 
-// 리소스 원천별 결측은 null로 보존한다. 화면에 쓰지 않는 서버 확장 필드는 버린다.
+// 리소스 원천별 결측은 null로 보존한다. 화면에 쓰지 않는 서버 확장 필드는 버린다(화면이 쓰는 선택 필드는 모두 둔다).
 export const opsResourcesSchema: z.ZodType<OpsResources> = z.object({
   hosts: z.array(z.object({
     host: z.string(), sampled_at: z.string(), cpu_pct: metric, load1: metric,
@@ -32,6 +32,8 @@ export const opsResourcesSchema: z.ZodType<OpsResources> = z.object({
     name: z.string(), host: z.string(), cpu_pct: metric, mem_bytes: metric, mem_limit_bytes: metric,
     net_rx_bps: metric, net_tx_bps: metric, state: text, health: text,
     sampled: z.boolean().optional(), shared_network: z.boolean().optional(),
+    // Docker socket 메타데이터(Prometheus 표본 밖 컨테이너 포함). 화면이 쓰므로 버리지 않는다.
+    container_id: text.optional(), image: text.optional(), service: text.optional(), status_text: text.optional(),
   })).nullable(),
   db: z.object({
     size_bytes: z.number(), lock_waits: z.number(),

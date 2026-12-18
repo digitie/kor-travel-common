@@ -1040,6 +1040,19 @@
     "OpsCatalogJob": {
       "additionalProperties": false,
       "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
         "job_key": {
           "title": "Job Key",
           "type": "string"
@@ -1104,6 +1117,24 @@
         },
         "stats_7d": {
           "$ref": "#/$defs/OpsJobStats7d"
+        },
+        "triggers": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Triggers"
         }
       },
       "required": [
@@ -2962,6 +2993,19 @@
         "asset_key": {
           "title": "Asset Key",
           "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
         },
         "stale": {
           "anyOf": [

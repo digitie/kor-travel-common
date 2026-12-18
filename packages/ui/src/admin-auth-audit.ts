@@ -80,6 +80,11 @@ export type HttpAuthAuditSinkOptions = {
   headers?: Record<string, string> | (() => Record<string, string>);
   /** 요청마다 새 `idempotency-key`를 붙인다. 기본 참. */
   idempotencyKey?: boolean;
+  /**
+   * 요청 ID를 보내는 자리. 기본 `body`(본문 `request_id`). 본문에 모르는 키를 거부하는 수집 DTO(예: Geo
+   * `extra="forbid"`)는 `header`(`x-request-id` 헤더로만) 또는 `omit`(보내지 않음)을 고른다.
+   */
+  requestIdIn?: "body" | "header" | "omit";
   fetch?: typeof fetch;
 };
 
@@ -95,22 +100,29 @@ export function createHttpAuthAuditSink(options: HttpAuthAuditSinkOptions): Auth
     const extra = typeof options.headers === "function" ? options.headers() : options.headers;
     for (const [key, value] of Object.entries(extra ?? {})) headers.set(key, value);
     if (options.idempotencyKey !== false) headers.set("idempotency-key", crypto.randomUUID());
+    const requestIdIn = options.requestIdIn ?? "body";
+    // 헤더에 넣을 수 없는 값이면 그 감사 기록을 잃지 않도록 요청 ID만 뺀다.
+    if (requestIdIn === "header" && event.requestId && /^[!-~]{1,256}$/.test(event.requestId)) {
+      headers.set("x-request-id", event.requestId);
+    }
+    const body: Record<string, string | null> = {
+      attempted_username: event.attemptedUsername?.trim() || null,
+      client_ip: event.clientIp ?? null,
+      event_type: event.eventType,
+      next_path: event.nextPath ?? null,
+      outcome: event.outcome,
+      reason: event.reason ?? null,
+      request_id: event.requestId ?? null,
+      user_agent: event.userAgent ?? null,
+    };
+    if (requestIdIn !== "body") delete body.request_id;
     const response = await (options.fetch ?? fetch)(url, {
       method: "POST",
       headers,
       cache: "no-store",
       redirect: "error",
       signal,
-      body: JSON.stringify({
-        attempted_username: event.attemptedUsername?.trim() || null,
-        client_ip: event.clientIp ?? null,
-        event_type: event.eventType,
-        next_path: event.nextPath ?? null,
-        outcome: event.outcome,
-        reason: event.reason ?? null,
-        request_id: event.requestId ?? null,
-        user_agent: event.userAgent ?? null,
-      }),
+      body: JSON.stringify(body),
     });
     await response.body?.cancel().catch(() => undefined);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

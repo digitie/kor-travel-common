@@ -18,7 +18,7 @@ import { pyStrip } from "./ops-redaction.js";
 import {
   RESTORE_PHASE_LABELS, RESTORE_POLL_MS, RESTORE_REASON_MAX, RESTORE_REASON_MIN, RestoreRejectedError,
   formatBytes, isBackupStale, isRestoreReasonValid, latestCreatedAt, phaseStatuses,
-  type BackupRecord, type RestoreExecuteRequest, type RestorePhaseStatus, type RestorePlan,
+  type BackupHistoryRow, type BackupRecord, type RestoreExecuteRequest, type RestorePhaseStatus, type RestorePlan,
   type RestoreRun,
 } from "./backup-restore-model.js";
 
@@ -35,14 +35,37 @@ const STATE_LABEL: Record<string, { label: string; tone: Tone }> = {
  */
 export const RESTORE_POLL_FAILURE_UNLOCK = 5;
 
-export type BackupHistoryTableProps = {
-  items: BackupRecord[];
+/** 정렬할 수 있는 열. */
+export type BackupSortKey = "created_at" | "role" | "size" | "backup_id";
+export type BackupSort = { key: BackupSortKey; direction: "asc" | "desc" };
+
+export type BackupHistoryTableProps<T extends BackupHistoryRow = BackupRecord> = {
+  /** 표에 보일 행(앱이 역할 등으로 거른 목록이어도 된다). */
+  items: T[];
+  /**
+   * 신선도 판정에 쓸 전체 목록(거르지 않은 목록). 주지 않으면 `items`로 판정한다. 역할 필터로 `items`를 줄이는
+   * 화면은 여기에 전체 목록을 줘야 다른 역할이 "백업 없음"으로 잘못 보이지 않는다. `null`이면 아직 읽지 못한
+   * 것이라 신선도를 판정하지 않는다.
+   */
+  freshnessItems?: readonly BackupHistoryRow[] | null;
   /** 역할별 기대 백업 간격(시간). 최신 백업이 1.25배를 넘으면 신선도 경고. */
   expectedIntervalHours?: Record<string, number>;
   /** 행 동작(복원·검증·삭제). 권한에 따라 앱이 넣는다. */
-  renderActions?: (item: BackupRecord) => React.ReactNode;
+  renderActions?: (item: T) => React.ReactNode;
   /** 시각 표시(기본 ko-KR 로컬). */
   formatTime?: (iso: string) => string;
+  /** 크기 단위. 기본 1024(KiB). */
+  sizeBase?: 1000 | 1024;
+  /** 크기 표기를 통째로 바꾼다(주면 `sizeBase`는 무시). */
+  formatSize?: (bytes: number | null | undefined) => string;
+  /** 백업 ID 열을 보인다. 기본 거짓. */
+  showBackupId?: boolean;
+  /** schema revision 열 머리글(예: Manager `alembic`). */
+  revisionLabel?: string;
+  /** 열 머리글로 정렬한다. 기본 거짓(받은 순서 그대로). */
+  sortable?: boolean;
+  /** 처음 정렬(마운트 때 한 번만 읽는다). `sortable`일 때만 쓴다. 기본 생성 시각 내림차순. */
+  defaultSort?: BackupSort;
   isLoading?: boolean;
   /** 목록 조회 실패. 빈 목록·신선도 판정을 보이지 않는다. */
   error?: React.ReactNode;
@@ -55,17 +78,143 @@ function defaultTime(iso: string): string {
   return Number.isNaN(value) ? iso : new Date(value).toLocaleString("ko-KR", { hour12: false });
 }
 
-/** 백업 이력 표. 역할마다 최신 백업 신선도를 표 위에 알린다. */
-export function BackupHistoryTable({
-  items, expectedIntervalHours = {}, renderActions, formatTime = defaultTime, isLoading = false,
-  error, emptyText = "백업이 없습니다.", now,
-}: BackupHistoryTableProps) {
-  const ready = !isLoading && !error;
-  const stale = ready ? Object.entries(expectedIntervalHours).flatMap(([role, hours]) => {
+const DEFAULT_BACKUP_SORT: BackupSort = { key: "created_at", direction: "desc" };
+
+function sortValue(item: BackupHistoryRow, key: BackupSortKey): number | string | null {
+  if (key === "created_at") {
+    const at = item.created_at ? Date.parse(item.created_at) : Number.NaN;
+    return Number.isNaN(at) ? null : at;
+  }
+  if (key === "size") return typeof item.size_bytes === "number" && Number.isFinite(item.size_bytes) ? item.size_bytes : null;
+  return key === "role" ? item.role : item.backup_id;
+}
+
+/** 값이 없는 행은 방향과 무관하게 끝에 둔다. 같은 값은 받은 순서를 지킨다. */
+export function sortBackupRows<T extends BackupHistoryRow>(items: readonly T[], sort: BackupSort): T[] {
+  const sign = sort.direction === "asc" ? 1 : -1;
+  return items
+    .map((item, index) => ({ item, index, value: sortValue(item, sort.key) }))
+    .sort((a, b) => {
+      if (a.value === null || b.value === null) {
+        return a.value === b.value ? a.index - b.index : a.value === null ? 1 : -1;
+      }
+      const order = typeof a.value === "number" && typeof b.value === "number"
+        ? a.value - b.value
+        : String(a.value).localeCompare(String(b.value), "ko-KR");
+      return order !== 0 ? order * sign : a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
+
+function SortHead({ label, sortKey, sort, onSort, className }: {
+  label: string; sortKey: BackupSortKey; sort: BackupSort | null; onSort: ((key: BackupSortKey) => void) | null; className?: string;
+}) {
+  if (!onSort) return <TableHead className={className}>{label}</TableHead>;
+  const active = sort?.key === sortKey;
+  const ariaSort = active ? (sort.direction === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <TableHead className={className} aria-sort={ariaSort}>
+      <button type="button" data-slot="backup-history-sort" data-sort-key={sortKey}
+        className="inline-flex min-h-6 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
+        onClick={() => onSort(sortKey)}>
+        {label}
+        <span aria-hidden="true" className="text-muted-foreground">{active ? (sort.direction === "asc" ? "▲" : "▼") : "↕"}</span>
+      </button>
+    </TableHead>
+  );
+}
+
+function BackupRow<T extends BackupHistoryRow>({ item, formatTime, size, showBackupId, renderActions }: {
+  item: T;
+  formatTime: (iso: string) => string;
+  size: (bytes: number | null | undefined) => string;
+  showBackupId: boolean;
+  renderActions?: (item: T) => React.ReactNode;
+}) {
+  const state = STATE_LABEL[item.state] ?? { label: String(item.state), tone: "neutral" as const };
+  return (
+    <TableRow data-state={item.state} data-testid={`backup-row-${item.backup_id}`}>
+      <TableCell className="whitespace-nowrap">{item.created_at ? formatTime(item.created_at) : "—"}</TableCell>
+      <TableCell>{item.role}</TableCell>
+      {showBackupId && (
+        <TableCell data-slot="backup-history-id" className="font-mono text-xs break-all select-text">{item.backup_id}</TableCell>
+      )}
+      <TableCell className="text-right tabular-nums">{size(item.size_bytes)}</TableCell>
+      <TableCell className="font-mono text-xs">{item.schema_revision ?? "—"}</TableCell>
+      <TableCell className="font-mono text-xs">
+        {item.sha256 ? (
+          <>
+            <span aria-hidden="true" title={item.sha256}>{item.sha256.slice(0, 12)}</span>
+            <span className="sr-only">{item.sha256}</span>
+          </>
+        ) : "—"}
+      </TableCell>
+      <TableCell>
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <Badge tone={state.tone}>{state.label}</Badge>
+          {item.pinned && <Badge variant="outline">고정</Badge>}
+          {item.reason && <code className="text-xs text-muted-foreground">{item.reason}</code>}
+        </span>
+      </TableCell>
+      {renderActions && <TableCell className="text-right">{renderActions(item)}</TableCell>}
+    </TableRow>
+  );
+}
+
+/** 역할별 신선도 판정. 기대 간격을 넘었거나 백업이 없는 역할만 돌려준다. */
+function staleRoles(items: readonly BackupHistoryRow[], expected: Record<string, number>, now?: Date): { role: string; missing: boolean }[] {
+  return Object.entries(expected).flatMap(([role, hours]) => {
     const verdict = isBackupStale(latestCreatedAt(items, role), hours, now);
     return verdict === false ? [] : [{ role, missing: verdict === null }];
-  }) : [];
-  const columns = renderActions ? 7 : 6;
+  });
+}
+
+/** 정렬 상태. `sortable`이 아니면 받은 순서 그대로이고 머리글 버튼도 없다. */
+function useBackupSort<T extends BackupHistoryRow>(items: T[], sortable: boolean, defaultSort: BackupSort) {
+  const [sort, setSort] = React.useState<BackupSort>(defaultSort);
+  const onSort = React.useCallback((key: BackupSortKey) => {
+    setSort((prev) => prev.key === key
+      ? { key, direction: prev.direction === "asc" ? "desc" : "asc" }
+      : { key, direction: key === "created_at" || key === "size" ? "desc" : "asc" });
+  }, []);
+  const rows = React.useMemo(() => sortable ? sortBackupRows(items, sort) : items, [items, sort, sortable]);
+  return { rows, sort: sortable ? sort : null, onSort: sortable ? onSort : null };
+}
+
+function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, error, isLoading, emptyText, ...row }: {
+  rows: T[];
+  columns: number;
+  error: React.ReactNode;
+  isLoading: boolean;
+  emptyText: string;
+  formatTime: (iso: string) => string;
+  size: (bytes: number | null | undefined) => string;
+  showBackupId: boolean;
+  renderActions?: (item: T) => React.ReactNode;
+}) {
+  let message: React.ReactNode = null;
+  if (error) message = <TableCell colSpan={columns}><span role="alert" className="text-destructive">{error}</span></TableCell>;
+  else if (isLoading) message = <TableCell colSpan={columns} className="text-muted-foreground">불러오는 중…</TableCell>;
+  else if (rows.length === 0) message = <TableCell colSpan={columns} className="text-muted-foreground">{emptyText}</TableCell>;
+  return (
+    <TableBody>
+      {message ? <TableRow>{message}</TableRow> : keyed(rows, (item) => `${item.role}/${item.backup_id}`).map(({ key, item }) => (
+        <BackupRow key={key} item={item} {...row} />
+      ))}
+    </TableBody>
+  );
+}
+
+/** 백업 이력 표. 역할마다 최신 백업 신선도를 표 위에 알린다. */
+export function BackupHistoryTable<T extends BackupHistoryRow = BackupRecord>(props: BackupHistoryTableProps<T>) {
+  const { items, freshnessItems, expectedIntervalHours = {}, renderActions, formatTime = defaultTime, sizeBase = 1024, formatSize,
+    showBackupId = false, revisionLabel = "schema revision", sortable = false, defaultSort = DEFAULT_BACKUP_SORT,
+    isLoading = false, error, emptyText = "백업이 없습니다.", now } = props;
+  const { rows, sort, onSort } = useBackupSort(items, sortable, defaultSort);
+  const freshnessSource = freshnessItems === undefined ? items : freshnessItems;
+  const stale = !isLoading && !error && freshnessSource !== null ? staleRoles(freshnessSource, expectedIntervalHours, now) : [];
+  const size = formatSize ?? ((bytes: number | null | undefined) => formatBytes(bytes, { base: sizeBase }));
+  const columns = 6 + Number(showBackupId) + Number(!!renderActions);
   return (
     <div data-slot="backup-history" className="grid gap-2">
       {stale.length > 0 && (
@@ -76,50 +225,18 @@ export function BackupHistoryTable({
       <Table aria-busy={isLoading || undefined}>
         <TableHeader>
           <TableRow>
-            <TableHead>생성 시각</TableHead>
-            <TableHead>역할</TableHead>
-            <TableHead className="text-right">크기</TableHead>
-            <TableHead>schema revision</TableHead>
+            <SortHead label="생성 시각" sortKey="created_at" sort={sort} onSort={onSort} />
+            <SortHead label="역할" sortKey="role" sort={sort} onSort={onSort} />
+            {showBackupId && <SortHead label="백업 ID" sortKey="backup_id" sort={sort} onSort={onSort} />}
+            <SortHead label="크기" sortKey="size" sort={sort} onSort={onSort} className="text-right" />
+            <TableHead>{revisionLabel}</TableHead>
             <TableHead>SHA-256</TableHead>
             <TableHead>상태</TableHead>
             {renderActions && <TableHead><span className="sr-only">동작</span></TableHead>}
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {error ? (
-            <TableRow><TableCell colSpan={columns}><span role="alert" className="text-destructive">{error}</span></TableCell></TableRow>
-          ) : isLoading ? (
-            <TableRow><TableCell colSpan={columns} className="text-muted-foreground">불러오는 중…</TableCell></TableRow>
-          ) : items.length === 0 ? (
-            <TableRow><TableCell colSpan={columns} className="text-muted-foreground">{emptyText}</TableCell></TableRow>
-          ) : items.map((item) => {
-            const state = STATE_LABEL[item.state] ?? { label: String(item.state), tone: "neutral" as const };
-            return (
-              <TableRow key={`${item.role}/${item.backup_id}`} data-state={item.state} data-testid={`backup-row-${item.backup_id}`}>
-                <TableCell className="whitespace-nowrap">{item.created_at ? formatTime(item.created_at) : "—"}</TableCell>
-                <TableCell>{item.role}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatBytes(item.size_bytes)}</TableCell>
-                <TableCell className="font-mono text-xs">{item.schema_revision ?? "—"}</TableCell>
-                <TableCell className="font-mono text-xs">
-                  {item.sha256 ? (
-                    <>
-                      <span aria-hidden="true" title={item.sha256}>{item.sha256.slice(0, 12)}</span>
-                      <span className="sr-only">{item.sha256}</span>
-                    </>
-                  ) : "—"}
-                </TableCell>
-                <TableCell>
-                  <span className="inline-flex flex-wrap items-center gap-1">
-                    <Badge tone={state.tone}>{state.label}</Badge>
-                    {item.pinned && <Badge variant="outline">고정</Badge>}
-                    {item.reason && <code className="text-xs text-muted-foreground">{item.reason}</code>}
-                  </span>
-                </TableCell>
-                {renderActions && <TableCell className="text-right">{renderActions(item)}</TableCell>}
-              </TableRow>
-            );
-          })}
-        </TableBody>
+        <BackupTableBody rows={rows} columns={columns} error={error} isLoading={isLoading} emptyText={emptyText}
+          formatTime={formatTime} size={size} showBackupId={showBackupId} renderActions={renderActions} />
       </Table>
     </div>
   );

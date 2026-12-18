@@ -1,3 +1,7 @@
+## 2026-12-18 — UI 2차 후속 gap(앱 이관 1·2단계)
+
+앱 이관에서 나온 UI gap을 [PR #252](https://github.com/digitie/kor-travel-common/pull/252)에 모았다(배지 상태 variant·size, 쪽 넘김 더 보기·전체 수, 필터 id, 화면 오류 제목·상세, 막대 폭, 2진 바이트, 앱 상태 domain, 정적 로그, 자원 Docker 필드, 카탈로그 설명·시작 방식, 동작 확정·이력 adapter, 백업 표 정렬·ID·신선도, 패널 묶음 확인, BFF 경로별 설정·관측·거절 상태). 앞선 후속(실행 띠 24px·같은 이름 센서 범위·실패 원인 상세·서버 step 필터·상세 화면 h1·polling 전용)은 main에 이미 있었고 job 상세 소요 막대만 24px로 고쳤다. 지도 오버레이는 `vworld-map-web` 쪽 slot이 나온 뒤 별도 PR로 연결한다. 검증은 WSL Docker node:26.13.1 컨테이너에서 CI와 같은 명령으로 돌렸다.
+
 ## 2026-12-17 — 공용 설정 구역·메뉴·역할(T-223)
 
 별도 worktree `claude/shared-settings-sections`에서 WSL Node 26.13.1·npm 12.0.1과 uv 0.11.21로 빌드·시험했다. Windows 경로로 만든 worktree라 WSL git은 쓸 수 없어 git 명령은 Git Bash에서 실행했다. tokens·toast는 내장 정책 파일 때문에 1.5.0으로 함께 올렸다. 브랜드 rail 대비는 OKLCH→sRGB 변환과 색역 보정 스크립트로 계산했고 브라우저 실측은 소비자 e2e 몫이다.
