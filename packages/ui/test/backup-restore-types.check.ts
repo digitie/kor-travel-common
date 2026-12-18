@@ -5,7 +5,7 @@
 import type { BackupHistoryRow, BackupRecord } from "../src/backup-restore-model";
 import { BackupHistoryTable } from "../src/backup-restore";
 
-// 1) 옛 엔진 JSON(새 필드 없음)과 새 엔진 JSON 모두 행으로 받는다.
+// 1) 형식 필드가 없는 행(앱 카탈로그 등)과 엔진 JSON 모두 행으로 받는다.
 export const legacyRow: BackupHistoryRow = { role: "map_app", backup_id: "20261217T030000Z-1a2b3c4d", state: "available" };
 export const v2Row: BackupHistoryRow = {
   ...legacyRow, schema_version: 2, dump_format: "directory", file_count: 7, sha256_kind: "content_digest",
@@ -21,6 +21,6 @@ compatible(okItems);
 // 3) 예약 필드를 다른 형으로 쓰는 앱 행 타입은 `T extends BackupHistoryRow` 제약에서 컴파일 오류다
 //    (CHANGELOG Breaking: UI 예약 필드). 아래 줄이 오류가 아니게 되면 예약이 풀린 것이다.
 type ConflictingRow = { role: string; backup_id: string; state: string; schema_version: string };
-export const conflicting: ConflictingRow[] = [{ role: "r", backup_id: "b", state: "s", schema_version: "v1" }];
+export const conflicting: ConflictingRow[] = [{ role: "r", backup_id: "b", state: "s", schema_version: "two" }];
 // @ts-expect-error schema_version이 문자열이면 BackupHistoryRow(숫자 또는 null)와 맞지 않는다.
 compatible(conflicting);

@@ -385,7 +385,7 @@ describe("백업 이력 표 후속", () => {
     expect(screen.getByRole("status").textContent).toContain("map_dagster: 백업 없음");
   });
 
-  it("v1 manifest 밖 행(sha256·revision 없음)과 크기 단위·머리글 이름", () => {
+  it("엔진 manifest 밖 행(sha256·revision 없음)과 크기 단위·머리글 이름", () => {
     render(<BackupHistoryTable items={[row({ backup_id: "legacy.dump", size_bytes: 1500 })]} sizeBase={1000} revisionLabel="alembic" />);
     expect(screen.getByText("1.5 KB")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "alembic" })).toBeTruthy();
