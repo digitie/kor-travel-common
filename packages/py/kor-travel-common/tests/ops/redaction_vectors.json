@@ -1382,19 +1382,19 @@
     },
     {
       "input": "token XekW9Lct: Unauthorized, Basic Q6ukY4Yu: 401, Token ab12Cd34Ef56: failed",
-      "expected": "token [REDACTED], Basic [REDACTED], Token [REDACTED]"
+      "expected": "token [REDACTED], Basic [REDACTED]: 401, Token [REDACTED]: failed"
     },
     {
       "input": "Basic dXNlcjpzZWNyZXQ=. Next",
       "expected": "Basic [REDACTED] Next"
     },
     {
-      "input": "token value=abc123, Token id=abc123def, token traceId=abc123def",
+      "input": "token value=abc123, Token id=a1b2C3d4e5F6, token traceId=4bf92f3577b34da6",
       "expected": "token value=[REDACTED], Token id=[REDACTED], token traceId=[REDACTED]"
     },
     {
       "input": "token APIKey: Zx9kLmN0pqRs, token X-API-Key: Zx9kLmN0pqRs, Basic APIKey: dXNlcjpwYXNzMQ",
-      "expected": "token [REDACTED], token [REDACTED], Basic [REDACTED]"
+      "expected": "token APIKey: [REDACTED], token X-API-Key: [REDACTED], Basic APIKey: [REDACTED]"
     },
     {
       "input": "token monkey: banana, token barcode: 8801234567890, token unicode: utf-8, token spin=3",
@@ -1415,6 +1415,34 @@
     {
       "input": "token auth_code=AbC123xyz, token otp_code: 482913, token pin: 4829, token apiKey: abc",
       "expected": "token auth_code=[REDACTED], token otp_code: [REDACTED], token pin: [REDACTED], token apiKey: [REDACTED]"
+    },
+    {
+      "input": "token code=482913, token code: AbC123xyz, token code=200",
+      "expected": "token code=[REDACTED], token code: [REDACTED], token code=200"
+    },
+    {
+      "input": "token dbpassword=hunter2, token clientsecret: abc, token compass: north",
+      "expected": "token dbpassword=[REDACTED], token clientsecret: [REDACTED], token compass: north"
+    },
+    {
+      "input": "token APIKey:Zx9kLmN0pqRs, token HTTPAuth: user:Pa55word, token client/secret: Zx9kLmN0pqRs",
+      "expected": "token [REDACTED], token HTTPAuth: [REDACTED], token [REDACTED]"
+    },
+    {
+      "input": "token HTTP2: enabled, token OAuth2: ok, token N150: up, token IPv4: 10.0.0.1, token HTTPStatus: 401, token X-RateLimit-Remaining: 59",
+      "expected": "token HTTP2: enabled, token OAuth2: ok, token N150: up, token IPv4: 10.0.0.1, token HTTPStatus: 401, token X-RateLimit-Remaining: 59"
+    },
+    {
+      "input": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user=kimhong12, token build: 20261218a",
+      "expected": "token requestId=a1b2c3d4, token commit: 06b13b9a, token host: n150node1, token user=kimhong12, token build: 20261218a"
+    },
+    {
+      "input": "token sortKey=asc, token jobKey: abc123, token cache_key=k1",
+      "expected": "token sortKey=asc, token jobKey: abc123, token cache_key=k1"
+    },
+    {
+      "input": "token 03:00 갱신, token XekW9Lct: 401",
+      "expected": "token 03:00 갱신, token [REDACTED]: 401"
     }
   ],
   "values": [

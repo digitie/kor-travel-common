@@ -213,7 +213,11 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
      "token for svc: " * 4369, "ghp_" * 16384, "sk-" * 21845, "AKIA" * 16384, "xox" * 21845,
      "Bearer key=" * 5957, "token key=" * 6553, "Bearer " + "a" * 4090 + "es" * 30000,
      "token " + "abcdefgh" * 8000 + "ed", "token " + "9" * 65530, "token 12345 " * 5461,
-     "Bearer \N{FULLWIDTH COLON}" * 8192, "token " + "a-" * 32765],
+     "Bearer \N{FULLWIDTH COLON}" * 8192, "token " + "a-" * 32765,
+     "token AAAAAAAAbbb111: " * 3449, "token ABCDEFGH1ABCDEFGH1ABCDEFGH= " * 2048,
+     "Bearer token for " + ("a" * 30 + " ") * 2100, "token " + "a:" * 32765,
+     "token APIKey:" + "x" * 65500, "Token Abc1:" * 5957, "token x=" * 8192,
+     "Token " + "aB" * 32765],
 )
 def test_redaction_is_linear_on_64kib_inputs(text) -> None:
     """리뷰 N-1(ReDoS): 64 KiB 입력도 빠르게 끝난다(반복 상한 + requires 사전 검사)."""

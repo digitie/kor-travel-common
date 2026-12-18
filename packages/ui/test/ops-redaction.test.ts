@@ -248,6 +248,9 @@ describe("ReDoS 방지(리뷰 N-1)", () => {
     "Bearer key=".repeat(5957), "token key=".repeat(6553), "Bearer " + "a".repeat(4090) + "es".repeat(30000),
     "token " + "abcdefgh".repeat(8000) + "ed", "token " + "9".repeat(65530), "token 12345 ".repeat(5461),
     ("Bearer " + FULLWIDTH_COLON).repeat(8192), "token " + "a-".repeat(32765),
+    "token AAAAAAAAbbb111: ".repeat(3449), "token ABCDEFGH1ABCDEFGH1ABCDEFGH= ".repeat(2048),
+    "Bearer token for " + ("a".repeat(30) + " ").repeat(2100), "token " + "a:".repeat(32765),
+    "token APIKey:" + "x".repeat(65500), "Token Abc1:".repeat(5957), "token x=".repeat(8192), "Token " + "aB".repeat(32765),
   ];
   it.each(inputs.map((text, i) => [i, text] as const))("64 KiB 입력 %i도 빠르게 끝난다", (_i, text) => {
     const started = performance.now();
