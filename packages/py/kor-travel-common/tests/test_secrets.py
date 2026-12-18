@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet, MultiFernet  # noqa: E402
 
 from kortravelcommon.secrets import (  # noqa: E402
     CREDENTIAL_KEY_ENV_SUFFIX,
+    SECRET_DECRYPT_FAILED,
     SECRET_KEY_MISSING,
     SECRET_KEY_MISSING_STATUS,
     SecretCipher,
@@ -348,3 +349,15 @@ def test_errors_survive_pickle(error: SecretCipherError) -> None:
     assert type(restored) is type(error) and str(restored) == str(error)
     assert getattr(restored, "env_name", None) == getattr(error, "env_name", None)
     assert getattr(restored, "position", None) == getattr(error, "position", None)
+
+
+def test_unreadable_status_after_wrong_key_has_no_material() -> None:
+    from kortravelcommon.settings import SecretStatus
+
+    token = SecretCipher([SecretCipher.generate_key()]).encrypt("plain-value-0123456789")
+    other = SecretCipher([SecretCipher.generate_key()])
+    with pytest.raises(SecretDecryptError) as exc:
+        other.decrypt(token)
+    payload = SecretStatus.unreadable(exc.value, hint="6789").to_dict()
+    assert payload == {"configured": True, "hint": "6789", "error": SECRET_DECRYPT_FAILED}
+    assert token not in repr(payload) and "plain-value" not in repr(payload)

@@ -22,6 +22,10 @@
   남긴 메타데이터로 그대로 응답한다. 암호화된 값이 이미 있는데 key가 없으면 그 값을 건너뛰지
   말고 :class:`SecretKeyMissing`으로 실패한다(env 자격 증명으로 조용히 넘어가지 않는다).
   ``required=True``면 바로 :class:`SecretKeyMissing`이다.
+- 저장한 값을 읽지 못할 때(key 없음·복호화 실패)의 **상태** 응답은
+  ``settings.SecretStatus.unreadable(error)``다: ``configured=True``에 ``error``
+  (:data:`SECRET_KEY_MISSING`·:data:`SECRET_DECRYPT_FAILED`)를 싣고, 값·암호문은 싣지 않는다.
+  상태 응답은 500이 아니고, env 자격 증명으로 조용히 넘어가지도 않는다.
 - key가 틀렸을 때(빈 항목·공백뿐인 항목·중복·Fernet 형식 아님): ``required``와 관계없이
   :class:`SecretKeyInvalid`다. 잘못된 설정을 "key 없음"으로 조용히 넘기지 않는다.
 - 오류 메시지·``repr``·``args``에는 환경 변수 이름과 항목 순번만 싣는다. 평문·암호문·key는
@@ -50,6 +54,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CREDENTIAL_KEY_ENV_SUFFIX",
+    "SECRET_DECRYPT_FAILED",
     "SECRET_KEY_MISSING",
     "SECRET_KEY_MISSING_STATUS",
     "SecretCipher",
@@ -67,6 +72,10 @@ CREDENTIAL_KEY_ENV_SUFFIX: Final = "CREDENTIAL_ENCRYPTION_KEY"
 #: 설정 API 계약: key가 없어 비밀값을 쓸 수 없을 때의 problem ``code``와 HTTP 상태.
 SECRET_KEY_MISSING: Final = "SECRET_KEY_MISSING"
 SECRET_KEY_MISSING_STATUS: Final = 503
+
+#: 설정 상태 계약: 저장한 암호문을 지금 key 목록으로 복호화하지 못했을 때의 상태 ``error``
+#: (``settings.SecretStatus.unreadable``). key가 아예 없으면 :data:`SECRET_KEY_MISSING`이다.
+SECRET_DECRYPT_FAILED: Final = "SECRET_DECRYPT_FAILED"
 
 _INSTALL_HINT = (
     "kortravelcommon.secrets에는 cryptography가 필요합니다: "
