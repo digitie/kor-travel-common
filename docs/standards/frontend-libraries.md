@@ -30,9 +30,9 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 |---|---|
 | @axe-core/playwright | 4.14.0 |
 | @hookform/resolvers | 7.0.5 |
-| @kor-travel/toast | 1.5.0 |
-| @kor-travel/tokens | 1.5.0 |
-| @kor-travel/ui | 1.5.0 |
+| @kor-travel/toast | 1.6.0 |
+| @kor-travel/tokens | 1.6.0 |
+| @kor-travel/ui | 1.6.0 |
 | @next/eslint-plugin-next | 16.4.6 |
 | @playwright/test | 1.65.0 |
 | @radix-ui/react-focus-scope | 1.3.1+kortravel.fix.2 |
@@ -91,9 +91,9 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 | vite | 8.3.8 |
 | vite-tsconfig-paths | 6.1.1 |
 | vitest | 5.1.0 |
-| vworld-map-core | 1.0.1 |
-| vworld-map-rn | 1.0.2 |
-| vworld-map-web | 1.0.4 |
+| vworld-map-core | 1.1.0 |
+| vworld-map-rn | 1.1.0 |
+| vworld-map-web | 1.1.0 |
 | zod | 4.6.7 |
 | zustand | 5.1.0 |
 

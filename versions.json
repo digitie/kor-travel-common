@@ -631,25 +631,25 @@
     "@kor-travel/ui": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.5.0",
+      "recommended": "1.6.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "@kor-travel/tokens": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.5.0",
+      "recommended": "1.6.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "vworld-map-core": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.0.1",
+      "recommended": "1.1.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "vworld-map-web": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.0.4",
+      "recommended": "1.1.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "nativewind": {
@@ -673,7 +673,7 @@
     "vworld-map-rn": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.0.2",
+      "recommended": "1.1.0",
       "source": "GitHub 원본의 라이선스·소스 동봉 패치"
     },
     "react-native": {
@@ -703,7 +703,7 @@
     "@kor-travel/toast": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.5.0",
+      "recommended": "1.6.0",
       "source": "Geo 알림용 선택형 공통 Radix Toast namespace; 원본 radix-ui1.8.1/React19.3.1 유지"
     },
     "pydantic-core": {
