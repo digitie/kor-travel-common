@@ -575,6 +575,9 @@ class OpsJobStats7d(_Model):
     p95_ms: DurationMs | None
 
 
+TriggerKind = Annotated[str, Field(min_length=1, max_length=64)]
+
+
 class OpsCatalogJob(_Model):
     job_key: JobKey
     name: str
@@ -588,9 +591,9 @@ class OpsCatalogJob(_Model):
     registered: bool | None = None
     # 코드 정의의 job 설명(가린 값, 300자 상한 — 앱이 자른다). None은 원천 미제공.
     description: str | None = Field(default=None, max_length=300)
-    # job을 시작하는 방식(예: schedule·sensor·manual — 열린 목록, UI는 모르는 값을 "기타(값)"로 보인다).
-    # None은 원천 미제공, 빈 목록은 자동 시작 없음.
-    triggers: list[Annotated[str, Field(min_length=1, max_length=64)]] | None = Field(default=None, max_length=16)
+    # job을 시작하는 방식(예: schedule·sensor·manual). 열린 목록이라 UI는 모르는 값을
+    # "기타(값)"로 보인다. None은 원천 미제공, 빈 목록은 자동 시작 없음.
+    triggers: list[TriggerKind] | None = Field(default=None, max_length=16)
 
 
 class OpsCatalogMissing(_Model):
