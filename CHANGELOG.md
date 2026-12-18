@@ -29,6 +29,7 @@
   - `createOpsActionAdapter`가 `resolve`(`POST {ops}/actions/{id}/resolve`)와 `history`(`GET {ops}/actions?target_kind=&target_id=`)를 준다 — `ActionHistory`에 그대로 연결한다.
   - job 상세 소요 시간 막대 링크의 누르는 영역을 24px 이상으로 넓혔다(WCAG 2.5.8).
   - `BackupHistoryTable`: 백업 ID 열(`showBackupId`)·머리글 정렬(`sortable`·`defaultSort`)·전체 목록 신선도(`freshnessItems`)·`sizeBase`·`formatSize`·`revisionLabel`, 행 형식 `BackupHistoryRow`(v1 manifest 전제 제거).
+  - `createHttpAuthAuditSink` `requestIdIn`(`body` 기본·`header`·`omit`) — 본문 모르는 키를 거부하는 수집 DTO(Geo)용.
   - `usePanelConfirm`: 연 패널에 묶인 확인(동시 요청 거부, `enabled` 거짓·unmount 때 대기 중 확인 취소).
   - `createBffHandler`: 경로별 `timeoutMs` 함수·`dispatchInit`(`dispatcher`·`keepalive`·`priority`만; 따라간 리디렉션·다른 origin 응답은 502), upstream 관측 `onUpstream`, 대상 거절 상태 `targetRejectedStatus`(403·404). 고정 `timeoutMs`가 0·음수·NaN·2^31 이상이면 생성 때 던진다(이전에는 0이 즉시 504).
 - build 보조 스크립트 `copy-maplibre-worker.mjs`와 산출물 지도 키 검사 `assert-no-baked-map-key.mjs`를 패키지에 포함한다. 기존 하위 경로와 CSS는 바뀌지 않는다.

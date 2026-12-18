@@ -64,7 +64,7 @@ export const adminSession = createAdminSession({
 3. `readBoundedJsonObject`로 본문을 상한(예: 4096바이트) 안에서 읽는다.
 4. `createLoginGuard({ stores }).attempt(bucket, verify)`로 확인 → 검증 → 실패 기록/성공 시 초기화를 한 번에 처리한다. 결과 `limited`는 429 + `retry-after`, `unavailable`은 503이다. 같은 버킷의 동시 시도는 기본 1개만 진행한다.
 5. 기존 유효 쿠키가 있으면 `revoke`하고(`unavailable`이면 503) `issue`로 새 쿠키를 만들어 `cookieOptions(request)`로 설정한다.
-6. 결과마다 `createAuthAuditRecorder`로 감사 기록을 남긴다. 기록은 예외를 던지지 않고 `timeoutMs`(기본 2초) 뒤에는 반환한다. `auditContextFromRequest`는 앞단 프록시가 `x-request-id`를 덮어쓴다고 `trustRequestId`로 명시할 때만 요청 ID를 채운다.
+6. 결과마다 `createAuthAuditRecorder`로 감사 기록을 남긴다. 기록은 예외를 던지지 않고 `timeoutMs`(기본 2초) 뒤에는 반환한다. `createHttpAuthAuditSink`는 요청 ID를 기본으로 본문 `request_id`에 담는다. 모르는 키를 거부하는 수집 DTO(Geo `extra="forbid"`)는 `requestIdIn: "header"`(`x-request-id`로만) 또는 `"omit"`을 쓴다. `auditContextFromRequest`는 앞단 프록시가 `x-request-id`를 덮어쓴다고 `trustRequestId`로 명시할 때만 요청 ID를 채운다.
 
 ```ts
 const guard = createLoginGuard({

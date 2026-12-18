@@ -4,6 +4,7 @@
 // BFF 2차 후속: 경로별 시간 상한·dispatch 설정, upstream 관측, 대상 거절 상태.
 import { describe, expect, it, vi } from "vitest";
 import { createBffHandler, type BffUpstreamEvent } from "../src/admin-bff.js";
+import { createHttpAuthAuditSink } from "../src/admin-auth-audit.js";
 
 const BASE = "http://api.example.test:8000";
 
@@ -147,5 +148,25 @@ describe("BFF 후속 옵션", () => {
     const proxy = handler(fetchMock, { dispatchInit: () => { throw new Error("설정 오류"); } });
     await expect(proxy(new Request("http://ui/x"), ["v1", "jobs"])).rejects.toThrow("설정 오류");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("감사 sink 요청 ID 자리", () => {
+  const event = { eventType: "login", outcome: "success", requestId: "req-1" } as const;
+  async function sent(requestIdIn?: "body" | "header" | "omit") {
+    let init: RequestInit = {};
+    const fetchMock = vi.fn(async (_url: URL | RequestInfo, given?: RequestInit) => { init = given!; return new Response(null, { status: 204 }); }) as unknown as typeof fetch;
+    await createHttpAuthAuditSink({ url: "http://api.example.test/v1/admin/auth-events", fetch: fetchMock, requestIdIn })(event as never, new AbortController().signal);
+    return { body: JSON.parse(String(init.body)) as Record<string, unknown>, headers: new Headers(init.headers) };
+  }
+
+  it("기본은 본문 request_id, header·omit이면 본문 키가 없다", async () => {
+    expect((await sent()).body.request_id).toBe("req-1");
+    const header = await sent("header");
+    expect("request_id" in header.body).toBe(false);
+    expect(header.headers.get("x-request-id")).toBe("req-1");
+    const omit = await sent("omit");
+    expect("request_id" in omit.body).toBe(false);
+    expect(omit.headers.get("x-request-id")).toBeNull();
   });
 });
