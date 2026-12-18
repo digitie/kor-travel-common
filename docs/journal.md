@@ -1,3 +1,7 @@
+## 2026-12-18 — 닫힌 어휘 실패 원인 라벨과 수집 정지 판정(Python 1.8.1 후보)
+
+Weather가 `sync_failure.py`·`sync_freshness.py`를 남긴 이유는 common `ops.signature`가 해시 서명(dedup 키)이라 Prometheus label(사람이 읽는 cause)로 쓸 수 없어서였다. 해시 서명은 그대로 두고 그 옆에 닫힌 어휘의 원인 라벨(`failure_cause`, 기본 17 + 상태 3 + 앱 확장 16 = 최대 36)과 정지·신선도 판정(`sync_freshness`)을 더했다. 판정 신호는 `provider_errors`·`pg_errors` 정본을 그대로 쓴다. `failure_kind` 표는 로컬 `python-*-api` 저장소에서 쓰는 값을 조사해 정했다. 여섯 앱(Map·Transport·Geo·Concierge·PinVi·Manager) origin/main을 조사해 확장 지점(SQLSTATE 선언·규칙 함수·연속 실패·다음 예정 시각·임계 여유)을 정했고, 메시지 문구로 판정하는 코드는 일부러 대상 밖에 두었다. Weather 원래 코드를 oracle로 둔 무작위 비교 시험이 정지 판정·건너뜀·임계·운영 콘솔 상태의 1:1 동작을 고정한다. cause 라벨 값만 바뀌므로 Weather는 같은 배포에서 schema drift 경보 정규식을 바꾼다. [설계·앱별 대응](architecture/failure-cause-labels.md)
+
 ## 2026-12-18 — 관리자 메뉴의 설계 용어 라벨 정리(ui 1.6.1 후보)
 
 Map 관리자 셸 사이드바에 `opsMenuGroups()` 앱 전용 링크 그룹 이름 "앱 확장 칸"(ops-console 설계 용어)이 그대로 보였다. 기본 이름을 `운영 도구`로 바꾸고 앱이 `extensionsLabel`로 정하게 했다. 이 그룹은 운영 구역(`/ops/x/*`)의 앱 고유 운영 화면(Map 오프라인 업로드·POI 캐시, Geo 원천 파일, PinVi import job, Concierge `crawl_runs`)이라 그 성격을 말하는 명사구를 골랐다. "이 앱"은 지시 대상이 모호하고, 처음 고른 "앱 메뉴"는 리뷰에서 "주 메뉴" 안의 "메뉴"로 낭독되고 앱 도메인 그룹과 헷갈린다는 지적을 받아 버렸다. 같은 리뷰로 `buildAdminMenu`가 겹치는 그룹 이름을 거부하게 했다(같은 이름의 목록은 화면 낭독기에서 구분되지 않는다). 그룹 id `ops-extensions`·순서·빈 그룹 생략은 그대로다. 다른 내장 이름(`수집 파이프라인`·`모니터링`·`시스템`·시스템 항목, 메뉴 `aria-label` "운영 콘솔 화면")은 사용자 말이라 바꾸지 않았다. Python에는 메뉴 라벨이 없다. 1.8.1 묶음 PR #256에 합쳤다.

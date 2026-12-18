@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7
-#   src/kortravelweather/sync_failure.py, src/kortravelweather/sync_freshness.py,
+# ruff: noqa: E501
+# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7 src/kortravelweather/sync_freshness.py
+# Derived-From: skipping_reason, stalled_since, ScheduledDataset.stall_threshold_seconds; 같은 커밋의
+#   src/kortravelweather/sync_failure.py(failure_signature, signature_of),
 #   src/kortravelweather/metrics.py(sync_failing_exposition의 cause 선택),
-#   packages/kor-travel-weather-api/src/kortravelweather_api/ops_query.py(상태 판정)
-# Derived-From: failure_signature, signature_of, skipping_reason, stalled_since,
-#   ScheduledDataset.stall_threshold_seconds — 시험 oracle로만 옮겼다(동작 비교용, 수정 없음)
+#   packages/kor-travel-weather-api/src/kortravelweather_api/ops_query.py(상태 판정) — 시험 oracle로만
 # Modified: 2026-12-18 — Weather 표·상수 의존을 걷어내고 oracle 함수로 묶었다.
 """Weather 대응 시험 — common이 Weather의 두 모듈을 1:1로 대신하는지 원래 코드(oracle)와 비교한다.
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7
-#   src/kortravelweather/sync_freshness.py
+# ruff: noqa: E501
+# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7 src/kortravelweather/sync_freshness.py
 # Derived-From: ScheduledDataset, SyncFreshness, SyncStateSnapshot, skipping_reason, stalled_since,
 #   scheduled_datasets; packages/kor-travel-weather-api/src/kortravelweather_api/ops_query.py
 #   의 데이터셋 상태 판정(`fresh`·`due`·`stale`·`failing`·`unknown`)

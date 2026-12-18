@@ -317,3 +317,15 @@ opsMenuGroups({ capabilities, routes, extensions, extensionsLabel: "지도 데�
 | 모두(서버) | identity 응답 모델의 `roles`를 필수 필드로 둔다(없으면 응답 직렬화 단계에서 실패하게). 형식 오류 `onIssue`를 앱 지표로 보낸다. |
 
 - 검증 범위: common 단위 시험만 실행했다. 앱 e2e는 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+## 13. 실패 원인 라벨·수집 정지 판정 채택(Python 1.8.1 후보)
+
+`kortravelcommon.failure_cause`(닫힌 어휘의 원인 라벨)와 `kortravelcommon.sync_freshness`(수집 정지·신선도 판정)를 더했다. 해시 서명(`ops.signature`)은 그대로다. 설계·어휘·앱별 대응은 [실패 원인 라벨과 수집 정지·신선도 판정](failure-cause-labels.md)이 정본이다.
+
+| 소비자 | 할 일 |
+|---|---|
+| Weather | `sync_failure.py`·`sync_freshness.py`를 지운다 — 함수별 대응과 절차는 [§7](failure-cause-labels.md#7-weather-이관정확한-대응). 같은 배포에서 경보 `KorTravelWeatherProviderSchemaDrift`의 `cause=~".*SchemaDriftError.*"`를 `cause="schema_drift"`로 바꾼다. `ktw_sync_failing`의 cause 값이 바뀌어 실패 중인 pair는 한 번 다시 울린다. |
+| Map·Transport·Geo·Concierge | 원인 이름을 metric label·저장 태그로 쓰는 곳(Geo `ktg_api_db_errors_total{error_type}`, Transport `database_failure_reason`, Concierge `ktc_geocode_provider_errors{kind}`·`classify_error`)은 `CauseLabeler`(+ `sqlstate_labels`·`type_labels`)로 옮길 수 있다(MAY). 데이터셋 신선도는 `freshness_state`로 옮길 수 있다 — Transport `failing_after_failures=1`, Geo 백업 `failing_after_failures=2`·`sla_seconds=2×간격`, Map은 `stale`을 자기 계약 `overdue`로 옮겨 적는다. 남는 것과 이유는 [§6](failure-cause-labels.md#6-앱별-대체-가능성2026-12-18-조사). |
+| Manager | 정지 임계 식을 `StallPolicy`·`ScheduledDataset.from_cron(gap="min")`으로 바꿀 수 있다(값 같음). tick 기반 판정 자체는 그대로다. |
+
+- 검증 범위: common 단위·속성 시험과 Weather 원래 코드를 oracle로 둔 대응 시험만 실행했다. 앱 채택 PR의 시험·경보 규칙 확인은 각 앱에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).

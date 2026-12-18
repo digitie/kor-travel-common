@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7
-#   src/kortravelweather/sync_failure.py
+# ruff: noqa: E501
+# Origin: kor-travel-weather@3f02ae459016251f844e708d341c2438999d8ae7 src/kortravelweather/sync_failure.py
 # Derived-From: failure_signature, error_with_signature, signature_of, UNCLASSIFIED
 # Modified: 2026-12-18 — 예외 클래스 이름·lib 속성 값을 그대로 싣던 서명을 닫힌 어휘의 원인 라벨로
 #   바꿨다(Prometheus label 기수 상한). 판정은 provider_errors·pg_errors 정본을 쓰고, 앱은 검증된

@@ -23,6 +23,7 @@
 | VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
 | 운영 콘솔 화면 동등성(Map·PinVi 옛 화면 대비 공백·보강·이관 할 일) | [ops console parity](ops-console-parity.md) |
 | 범용 메시지 outbox·전송 한도(설계 정본) | [ops outbox](ops-outbox.md) |
+| 실패 원인 라벨(닫힌 어휘)·수집 정지·신선도 판정과 앱 채택 | [failure cause labels](failure-cause-labels.md) |
 | 토큰 이름·역할·오버라이드 허용 목록·대비 규칙 | [design-tokens](../standards/design-tokens.md) |
 | 컴포넌트 마크업 계약(data-slot·testid·sr-only) | [ui-contract](../standards/ui-contract.md) |
 | UX 규칙·PC/Mobile 규약 | [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md) |
