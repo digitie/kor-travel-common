@@ -1182,7 +1182,7 @@
     },
     {
       "input": "bearer\tkey=yQvqrtdues failed",
-      "expected": "bearer\tkey=[REDACTED] failed"
+      "expected": "bearer\t[REDACTED] failed"
     },
     {
       "input": "Bearer　is 7849e847",
@@ -1195,6 +1195,122 @@
     {
       "input": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK",
       "expected": "[REDACTED:pii]ghp_abcdEFGH12341234567KakaoAK"
+    },
+    {
+      "input": "${DB_URL:-postgres://u:pw@h}",
+      "expected": "${DB_URL:-postgres://redacted@h}"
+    },
+    {
+      "input": "-dpostgresql://u:pw@h/db",
+      "expected": "-dpostgresql://redacted@h/db"
+    },
+    {
+      "input": "x=mysql://u:pw@h",
+      "expected": "x=mysql://redacted@h"
+    },
+    {
+      "input": "\"postgres://u:pw@h/db\" 'redis://u:pw@h:6379' `amqp://u:pw@h`",
+      "expected": "\"postgres://redacted@h/db\" 'redis://redacted@h:6379' `amqp://redacted@h`"
+    },
+    {
+      "input": "(postgres://u:pw@h) [mongodb+srv://u:pw@h] {mysql://u:pw@h} <redis://u:pw@h>",
+      "expected": "(postgres://redacted@h) [mongodb+srv://redacted@h] {mysql://redacted@h} <redis://redacted@h>"
+    },
+    {
+      "input": "jdbc:postgresql://u:pw@h/db 와 url:postgres://u:pw@h 와 한글postgres://u:pw@h",
+      "expected": "jdbc:postgresql://redacted@h/db 와 url:postgres://redacted@h 와 한글postgres://redacted@h"
+    },
+    {
+      "input": "abc_postgres://u:pw@h 1redis://u:pw@h --url=amqp://u:pw@h",
+      "expected": "abc_postgres://redacted@h 1redis://redacted@h --url=amqp://redacted@h"
+    },
+    {
+      "input": "DATABASE_URL=\"postgres://u:p@ss@h/db\" DSN=postgresql+asyncpg://kt:s3cr3t@db:5432/m",
+      "expected": "DATABASE_URL=\"postgres://redacted@h/db\" DSN=postgresql+asyncpg://redacted@db:5432/m"
+    },
+    {
+      "input": "{\"dsn\": \"x=postgres://u:pa#ss@h/db\"}",
+      "expected": "{\"dsn\": \"x=postgres://redacted@h/db\"}"
+    },
+    {
+      "input": "${DB_URL:-postgres://h:5432/db} x=https://h.test/p (mysql://h/db)",
+      "expected": "${DB_URL:-postgres://h:5432/db} x=https://h.test/p (mysql://h/db)"
+    },
+    {
+      "input": "https://example.test/a@b 와 git@github.example.test",
+      "expected": "https://example.test/a@b 와 [REDACTED:pii]"
+    },
+    {
+      "input": "Bearer AbcDefGhiJkl: Unauthorized 와 KakaoAK AbcDefGhiJklMnop: Forbidden",
+      "expected": "Bearer [REDACTED]: Unauthorized 와 KakaoAK [REDACTED]: Forbidden"
+    },
+    {
+      "input": "Bearer AbcDefGhiJkl=x 와 Token abcdefghijkl=x1 와 Basic dXNlcjpwYXNz=Rejected",
+      "expected": "Bearer [REDACTED] 와 Token [REDACTED] 와 Basic [REDACTED]"
+    },
+    {
+      "input": "Basic dXNlcjpzZWNyZXQ=, (Basic YXBpOndlbGNvbWU=)",
+      "expected": "Basic [REDACTED], (Basic [REDACTED])"
+    },
+    {
+      "input": "OTP token 482913 일치하지 않음, token 482913 번호 확인, token 482913%",
+      "expected": "OTP token [REDACTED] 일치하지 않음, token [REDACTED] 번호 확인, token [REDACTED]%"
+    },
+    {
+      "input": "Token abcdefghijklmnopqrstuvwxyzed 와 Bearer abcdefghijklmnoped",
+      "expected": "Token [REDACTED] 와 Bearer [REDACTED]"
+    },
+    {
+      "input": "token is not the abc123XYZ",
+      "expected": "token is not the [REDACTED]"
+    },
+    {
+      "input": "foo_ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5 a-ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5",
+      "expected": "foo_[REDACTED] a-[REDACTED]"
+    },
+    {
+      "input": "token for svc: a1b2c3d4e5 와 token for user aB1aB1aB1aB1aB1aB1",
+      "expected": "token for svc: [REDACTED] 와 token for user [REDACTED]"
+    },
+    {
+      "input": "Token AccessKey: abc123 와 token password=hunter2x",
+      "expected": "Token AccessKey: [REDACTED] 와 token password=[REDACTED]"
+    },
+    {
+      "input": "token for user123, token for job_123 failed, token of user42, token for provider kma2 refreshed",
+      "expected": "token for user123, token for job_123 failed, token of user42, token for provider kma2 refreshed"
+    },
+    {
+      "input": "token for kma_ultra_srt_fcst, token for KMA_API, token for GeoService, token for OpenAI",
+      "expected": "token for kma_ultra_srt_fcst, token for KMA_API, token for GeoService, token for OpenAI"
+    },
+    {
+      "input": "token in header X-Api-Key, token at /var/run/token",
+      "expected": "token in header X-Api-Key, token at /var/run/token"
+    },
+    {
+      "input": "Bearer token for user42, Bearer token missing for user42",
+      "expected": "Bearer token for user42, Bearer token missing for user42"
+    },
+    {
+      "input": "헤더 형식은 Bearer <token> 이어야 한다",
+      "expected": "헤더 형식은 Bearer <token> 이어야 한다"
+    },
+    {
+      "input": "use Bearer <JWT>, Bearer [token], Bearer `token`, Bearer <access_token>, Basic <base64>",
+      "expected": "use Bearer <JWT>, Bearer [token], Bearer `token`, Bearer <access_token>, Basic <base64>"
+    },
+    {
+      "input": "Basic auth: enabled, Basic auth: disabled",
+      "expected": "Basic auth: enabled, Basic auth: disabled"
+    },
+    {
+      "input": "xoxb-config-loader 와 xapp-1-config-loader",
+      "expected": "xoxb-config-loader 와 xapp-1-config-loader"
+    },
+    {
+      "input": "token 12345개 남음",
+      "expected": "token 12345개 남음"
     }
   ],
   "values": [

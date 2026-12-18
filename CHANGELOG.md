@@ -14,13 +14,44 @@
 
 #### 가림 경계 정밀화
 
-- 가림 규칙(공용 `redaction.json`, Python·UI 같음): 위 오탐 수정 뒤 남은 경계를 고쳤다. **가림 출력이 바뀐다.** 판정 규칙 전체는 `redaction.json` 주석이 정본이다.
-  - 새로 가린다: `Token`·`Basic`·`Bearer`·`KakaoAK` 키워드의 아무 대소문자(`tOKEN …`·`ToKen …`), 키워드 바로 뒤 `:`(전각 `：`·`﹕`, 앞뒤 공백 허용)는 명시적 구분자라 짧은 값도(`Basic: abcd`·`Bearer : abc`), 8자 이상 16진수(`Token deadbeefcafe`·`Basic DEADBEEF`), `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`), 산문 낱말 1~2개 뒤 자격 증명 꼴 값(`token is …`·`Token value abc123`·`Bearer token is abc123`·`token for svc: a1b2…`·`Basic auth: dXNl…`·`BasicAuth …`), `낱말=값` 쌍(`token key=abc123`), 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`·`Bearer "abc123`), 단위 없는 5자리 이상 수(`token 482913` 일회용 번호), 잘 알려진 공급자 접두 토큰(GitHub `ghp_`·`github_pat_`, Slack `xox?-`, AWS `AKIA`, Stripe `sk_live_`, Google `AIza`·`ya29.`, GitLab `glpat-`, OpenAI `sk-`, npm `npm_`, PyPI `pypi-`, Hugging Face `hf_`, SendGrid `SG.` — 앞 낱말과 무관, 새 규칙 `provider_token_prefix`).
-  - 새로 남긴다: 수 꼴(`token 2개 남음`·`Token 12 remaining`·`token 1.5`·`token v2 migration`·`token 30ms`·`Basic 2FA`·`token 0x1F`·`Token 1e9`·`token 2026-12-18`·`token limit 1000/min`·`token 12345개`), 산문 금지어(`is`·`required`·`expired`·`invalid`·`refresh`·`bucket`·`rotation`·`missing`·`exchange`·`endpoint`·`fallback`·`override` 등)와 영어 굴절·파생 어미로 끝나는 낱말(`token retrieved`·`token expiring`·`token validity`), `Bearer is required`·`Bearer must be set`·`Bearer JWT`·`Bearer 1234`·`Bearer unknown`, WWW-Authenticate 매개변수(`Bearer realm="api", error="invalid_token"`), `token ttl=3600`(쌍의 수 값). `Basic` 뒤 소문자만 있는 낱말은 base64 자격 증명이 아니므로 남긴다(`basic information`).
-  - 재가림 안정성: `?code=a'x'?code=b`처럼 `'` 뒤 두 번째 query가 첫 가림에서는 남고 두 번째 가림에서 가려지던 것을 고쳤다(상대 URL 경로 글자에서 `'`를 뺐다). 개인정보 표식 바로 뒤 접두 토큰도 같은 판정이 되게 했다.
-  - 알려진 한계(가리지 않음): 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값, 4자리 이하 수(PIN), 비 ASCII 값, 줄바꿈 뒤 값, 키워드에 붙은 꼴(`token_abc123`). 알려진 오탐(가림): 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말.
-  - 시험: 공용 벡터에 양성·음성 쌍(한국어 문장 포함)을 더했다. Python·UI가 같은 seed·같은 xorshift32 생성기로 성질 시험(다시 가려도 같다, 키워드 × 구분자 × 앞 산문 × 자격 증명 꼴 × 뒤 문맥에서 값이 남지 않는다, 산문 낱말·수는 그대로다)과 64 KiB ReDoS 퍼즈를 돈다. 고정 ReDoS 입력도 더했다. 비밀 검사기가 잡는 꼴(AWS·GitHub 36자)은 벡터 파일 대신 실행 때 조립한다. `ShortText`에 자른 낱말이 금지어에서 벗어나는 경우의 재검증 안정성 시험을 더했다.
-  - 금지어 목록은 접두 트리 정규식으로 만들어 규칙 파일이 약 14 KB에서 약 70 KB로 커졌다(정규식 첫 컴파일 Python 약 0.1초·JS 약 30 ms, 한 번). [채택](docs/architecture/consumers.md#13-가림-경계-정밀화python-181--ui-161-후보)
+- 가림 규칙(공용 `redaction.json`, Python·UI 같음): 위 오탐 수정 뒤에 남은 경계를 고쳤다. **가림 출력이 바뀐다.** 판정 규칙 전체는 `redaction.json` 주석이 정본이다. 인증 scheme·공급자 토큰 패턴은 생성기 `tools/gen_redaction_auth_rules.py`가 만든다(손 편집 금지, drift 시험 있음).
+  - **새로 가린다**
+    - 아무 대소문자로 쓴 `Token`·`Basic`·`Bearer`·`KakaoAK` 키워드(`tOKEN …`).
+    - 키워드 바로 뒤 `:`의 짧은 값(`Basic: abcd`·`Bearer : abc`). 전각 `：`·작은 `﹕`도 같다.
+    - `Bearer`·`KakaoAK` 바로 뒤 첫 토큰. RFC 6750대로 이름이 아니라 자격 증명으로 본다(`Bearer AbcDef: Unauthorized`).
+    - 8자 이상 16진수(`Token deadbeefcafe`). `Token` 뒤 8자 이상 소문자 낱말(`token abcdefgh`).
+    - 산문 낱말 1~3개 뒤의 자격 증명 꼴 값(`token is not the abc123X`·`Bearer token is abc123`·`Basic auth: dXNl…`·`BasicAuth …`).
+    - 자격 증명 꼴이 아닌 이름의 `이름:값`·`이름=값` 쌍(`token key=abc123`·`Token AccessKey: abc123`).
+    - 여는 기호 뒤 값(`Token (abc123)`·`token “abc123”`).
+    - 단위 없는 5자리 이상 수. `token 482913`·`482913 번호` 같은 일회용 번호다.
+    - 16자 이상 값(어미와 무관).
+    - 잘 알려진 공급자 접두 토큰. 앞 낱말과 무관하게 가리고 `foo_ghp_…`도 가린다(새 규칙 `provider_token_prefix`):
+      - GitHub `ghp_`·`github_pat_`, Slack `xox?-`(숫자 필요), AWS `AKIA`, Stripe `sk_`, Google `AIza`·`ya29.`
+      - GitLab `glpat-`, OpenAI `sk-`, npm `npm_`, PyPI `pypi-`, Hugging Face `hf_`, SendGrid `SG.`
+  - **새로 남긴다**
+    - 수 꼴: `token 2개 남음`·`token 1.5`·`token v2`·`token 30ms`·`Basic 2FA`·`token 0x1F`·`token 2026-12-18`·`token limit 1000/min`, 단위가 바로 붙은 `token 12345개`.
+    - 산문 금지어(`is`·`required`·`expired`·`refresh`·`bucket`·`rotation`·`exchange`·`endpoint`·`fallback`·`enabled` 등).
+    - 영어 굴절·파생 어미로 끝나는 16자 미만 낱말(`token retrieved`·`token expiring`).
+    - 전치사 뒤 식별자: `token for user123`·`token for kma_ultra_srt_fcst`·`Bearer token for user42`. 전치사 뒤에서는 이름·값 쌍이거나 16자 이상 강한 꼴일 때만 가린다.
+    - 자리표시자(`Bearer <token>`·`Basic <base64>`·`[token]`).
+    - `Bearer is required`·`Bearer JWT`·`Bearer 1234`, WWW-Authenticate 매개변수(`realm=`·`error=`).
+    - `token ttl=3600`. `Basic` 뒤 소문자만 있는 낱말(`basic information`).
+  - **재가림 안정성**
+    - `?code=a'x'?code=b`처럼 `'` 뒤에 오는 두 번째 query를 첫 가림에서 함께 가린다(상대 URL 경로 글자에서 `'`를 뺐다).
+    - 개인정보 표식 바로 뒤에 붙은 접두 토큰도 첫 가림과 재가림의 판정이 같다.
+    - 4096자를 넘는 따옴표 값도 다시 가려 바뀌지 않는다.
+  - **URL 비밀번호**: 앞 텍스트에 붙은 URL의 userinfo를 가리는 동작을 공용 벡터로 고정했다(`${DB_URL:-postgres://u:pw@h}`·`-dpostgresql://u:pw@h/db`·`x=mysql://u:pw@h`, 따옴표·괄호·backtick·`<>` 안, `jdbc:`·한글·`_` 바로 뒤). 이 동작은 1.8.0에도 있었다. 앱 자체 fallback 규칙(Manager)은 1.8.1로 올린 뒤 걷어낸다.
+  - **알려진 한계(가리지 않음)**
+    - 7자 이하 소문자·16진수, 대문자만 있는 낱말(`Token ABCDEFGH`), 소문자를 `-`·`.`로 이은 값.
+    - 4자리 이하 수(PIN), 비 ASCII 값, 줄바꿈 뒤 값, 키워드에 붙은 꼴(`token_abc123`).
+    - 한 가지 대소문자로만 된 괄호 속 낱말(`Token [abcdef1]`은 자리표시자로 본다).
+  - **알려진 오탐(가림)**: 금지어에 없고 영어 어미로 끝나지 않는 8자 이상 소문자 낱말이 `token` 바로 뒤에 올 때, camelCase 식별자, 8자 이상 16진 낱말.
+  - **시험**
+    - 공용 벡터에 양성·음성 쌍을 더했다(한국어 포함).
+    - Python·UI가 같은 seed·같은 xorshift32 생성기로 성질 시험을 돈다: 다시 가려도 같다, 생성한 자격 증명이 남지 않는다, 산문이 남는다. 64 KiB ReDoS 퍼즈와 고정 입력도 돈다.
+    - 비밀 검사기·push protection이 잡는 꼴(AWS·GitHub 36자·Stripe)은 실행 때 조립한다.
+    - `ShortText` 재검증 안정성 시험을 더했다.
+  - 규칙 파일이 약 14 KB에서 약 100 KB로 커졌다. 금지어를 접두 트리 정규식으로 펼친 결과다. 정규식 첫 컴파일은 Python 약 0.15초, JS 약 30 ms이고 프로세스당 한 번이다. [채택](docs/architecture/consumers.md#13-가림-경계-정밀화python-181--ui-161-후보)
 
 #### 관리자 메뉴 이름
 
