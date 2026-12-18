@@ -27,7 +27,7 @@
 | [agent-conventions.md](agent-conventions.md) | 소비 저장소에 배포하는 AGENTS 공통 절·리뷰 gate·task 원장 SHOULD | 7개 저장소 | 문서 검증 | 문서 정의 | T-007 |
 | [admin-console.md](admin-console.md) | 관리자 주 메뉴 그룹 순서·표준 이름, 기준 역할(viewer·operator·admin)·라우트 권한·역할 환경 변수·프록시 헤더 | 관리자 화면이 있는 7개 저장소 | `packages/ui`·`kortravelcommon.admin_roles` 단위 테스트, 2인 리뷰 | `AC-n` | T-223 |
 | [prometheus-alerting.md](prometheus-alerting.md) | 앱 저장소 Prometheus 경보 규칙 계약(ADR-70): 규칙·시험·사본 경로, severity·annotation, 5xx·계산 gauge·ScrapeDown 규칙 모양, pre-init, Dagster run 실패 규칙 금지, promtool 이미지 고정 | Prometheus 경보 규칙을 두는 앱(map·transport·concierge·weather·geo·pinvi) | `tools/prometheus_rules_lint.py`·`prometheus-rules-check.yml`·`kortravelcommon.testing.prometheus` | `PA-n` | T-509 |
-| [container-base-images.md](container-base-images.md) | 컨테이너 베이스 이미지 **권장안**(강제 없음): 권장 Python·Node·nginx·uv 베이스, digest·배포판 tag 고르는 법, QEMU(arm64) 빌드 팁, 선택 사전 빌드 베이스 | 운영 이미지를 빌드하는 저장소 | 없음(권장 — 검사기 없음) | 문서 정의 | T-510 |
+| [container-base-images.md](container-base-images.md) | 컨테이너 베이스 이미지 **권장안**(강제 없음): 권장 Python·Node·nginx·uv 베이스, digest 고정·갱신 절차, 배포판 선택 근거, 다단계·non-root·런타임 최소 패키지, QEMU(arm64) 빌드 가이드, 앱별 현황·개선 항목·도입 순서, 예외 기록·FAQ | 운영 이미지를 빌드하는 저장소 | 없음(권장 — 검사기 없음) | 문서 정의 | T-510 |
 
 ## 3. 규칙 수준 어휘
 
@@ -61,6 +61,7 @@
 | Tailwind v4 전환·프레임워크 업그레이드 | [frontend-stack.md](frontend-stack.md) → [versions.md](versions.md) → [통합 계획](../plan/integration-plan.md) |
 | 백엔드 계약·모듈 | [openapi.md](openapi.md) → [backend-stack.md](backend-stack.md) |
 | CI·릴리스·포트 | [ci-deploy.md](ci-deploy.md) → [release runbook](../runbooks/release.md) |
+| Dockerfile 베이스 이미지·arm64 빌드 | [container-base-images.md](container-base-images.md) → [ci-deploy.md](ci-deploy.md) §7 |
 | 코드 이식·고지 | [licensing.md](licensing.md) |
 
 ## 6. 변경 규칙
