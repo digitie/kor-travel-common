@@ -1449,8 +1449,8 @@
       "expected": "Token [REDACTED]: 401, Token [REDACTED], Basic [REDACTED]"
     },
     {
-      "input": "token id=abc123def, token user=hunter22, token sid=abc123def, token api=abc12345",
-      "expected": "token id=[REDACTED], token user=[REDACTED], token sid=[REDACTED], token api=[REDACTED]"
+      "input": "token id=abc123def, token user=hunter22, token sid=abc123def",
+      "expected": "token id=[REDACTED], token user=[REDACTED], token sid=[REDACTED]"
     },
     {
       "input": "Basic: 번010-1234-5678",
@@ -1470,7 +1470,15 @@
     },
     {
       "input": "token foo:Zx9kLmN0pqRs, token x_token:abc, token XekW9Lct:abc",
-      "expected": "token [REDACTED], token [REDACTED], token [REDACTED]"
+      "expected": "token [REDACTED], token [REDACTED], token [REDACTED]:abc"
+    },
+    {
+      "input": "token MyService:started, token SHA256: match, token K8sNamespace: prod, token sha256:06b13b9a06b13b9a06b13b9a06b13b9a, token ref=release2026, token api=v2beta1",
+      "expected": "token [REDACTED]:started, token [REDACTED]: match, token [REDACTED]: prod, token sha256:06b13b9a06b13b9a06b13b9a06b13b9a, token ref=release2026, token api=v2beta1"
+    },
+    {
+      "input": "Basic admin:hunter2, Basic user:pass, token db:pa55word, token svc:Hunter22, token localhost:12701",
+      "expected": "Basic [REDACTED], Basic [REDACTED], token [REDACTED], token [REDACTED], token localhost:12701"
     }
   ],
   "values": [

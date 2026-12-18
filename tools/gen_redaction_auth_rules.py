@@ -260,6 +260,17 @@ HEX = "[0-9A-Fa-f]{8,4096}" + END
 LOW = "[a-z]{8,4096}" + END
 #: 소문자 16진수 10자 이상(글자 하나 이상) — 대문자 행정 코드(`11B00000`)와 구분한다.
 LHEX = "(?=[0-9a-f]{0,64}[a-f])[0-9a-f]{10,4096}" + END
+def plain_value() -> str:
+    """`:` 뒤 값이 비밀이 아닌 꼴(상태 낱말·수·어미 낱말·12자 이하 소문자 낱말) — 이름만 가리는 판정용."""
+    return ("(?:" + stop_any_case(ASSIGN_STOP)[3:-1] + "|" + NUMERIC[3:-1] + "|[a-z]{2,12}" + END
+            + "|(?=[a-z]{4,15}" + END + ")[a-z]{2,13}(?:" + SUFFIX + ")" + END + ")")
+
+
+#: 다이제스트·추적 이름(값이 16진 식별자) — 공백 없는 덩어리에서 값 꼴로 가리지 않는다(`sha256:06b1…`).
+DIGEST_NAME = ("(?:[A-Za-z0-9._/@-]{0,64}[@/])?(?:sha1|sha224|sha256|sha384|sha512|md5|digest|trace|"
+               "span|commit|rev|etag)")
+#: 글자와 숫자가 섞인 6자 이상 영숫자(`pa55word`·`Hunter22`).
+WEAK6 = "(?=[A-Za-z]{0,64}[0-9])(?=[0-9]{0,64}[A-Za-z])[A-Za-z0-9]{6,4096}" + END
 #: 무작위 영숫자(10자 이상, 소문자 있음, 글자↔숫자 바뀜 3번 이상, 소문자 4자 연속 없음 — `a1b2c3d4e5f6`).
 #: 식별자(`kimhong12`·`n150worker01`·`20261218a`·`a1b2c3d4`)는 아니다.
 ALNUM = ("(?=[A-Z0-9]{0,64}[a-z])(?![A-Za-z0-9]{0,64}[a-z]{4})"
@@ -300,7 +311,7 @@ def after_preposition(aux: str) -> str:
 PREP_SHAPES = [L16, DIG, MIX, HEX]
 
 
-def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
+def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str], plain_pair: bool) -> str:
     """`Token`·`Basic` 뒤 세 갈래(대소문자를 가리는 규칙 — 키워드는 글자별 문자 집합).
 
     ① `:` 구분자(앞 공백 0~4): 금지어·영어 어미 낱말·자리표시자가 아닌 값은 모두 가린다.
@@ -310,6 +321,16 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
     ③ ②의 산문 낱말 뒤 전치사(+ 산문 낱말 0~1개): `이름:`·`이름=` 뒤 자격 증명 꼴, 또는 16자
        이상 값만 가린다(`token for user123`은 남는다).
     """
+    # 공백 없는 `a:b` 덩어리를 가리는 조건. `Basic` 바로 뒤 덩어리는 평문 `user:password`라 시각·수 꼴이
+    # 아니면 늘 가린다(`plain_pair`). `Token` 뒤는 이름이나 값이 자격 증명 꼴일 때만(값은 글자·숫자 섞인
+    # 6자 이상 포함 — `db:pa55word`·`svc:Hunter22`, `localhost:12701`은 남는다).
+    run_plain = "" if plain_pair else "(?!" + plain_value() + ")"
+    if plain_pair:
+        run_guard = NUMERIC
+    else:
+        run_guard = ("(?:(?=" + MIX + "|" + ALNUM + "|" + STRONG + ")|(?!" + DIGEST_NAME + COLON + ")(?="
+                     + LOOSE_NAME + COLON + "(?![/" + BS + BS + "])(?:" + MIX + "|" + ALNUM + "|" + STRONG
+                     + "|" + LHEX + "|" + WEAK6 + ")))")
     return (
         "(" + keyword + ")(?:"
         "(" + WS + "{0,4}" + COLON + WS + "{0,16})" + SEP_CHARS + NOT_REDACTED
@@ -325,7 +346,7 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
         + PLACEHOLDER + OPEN + COLON_RUN + stop_any_case(ASSIGN_STOP) + PROSE + NUMERIC + V + "+))"
         # 식별자 이름 쌍(`id`·`uid`·`user`·`username`·`login`·`account`·`sid`·`api`·`ref`): 6자 이상 글자·숫자
         # 섞인 값(`user=hunter22`·`sid=abc123def`)과 강한 꼴을 가린다(`user: kim01`은 남는다).
-        + "|((?=(?:id|uid|user|username|userid|login|account|sid|api|ref|ID|UID|USER|SID|API|Id|User|Sid|Api)"
+        + "|((?=(?:id|uid|user|username|userid|login|account|sid|ID|UID|USER|SID|Id|User|Sid)"
         "(?:" + EQ_SEP + "|" + COLON_SEP + "))" + OTHER_PAIR + ")" + SEP_CHARS + NOT_REDACTED + NOT_PAIR
         + "(?:" + QUOTED_VALUE + "|" + PLACEHOLDER + OPEN + NUMERIC + "(?=(?=[A-Za-z]{0,64}[0-9])"
         "(?=[0-9]{0,64}[A-Za-z])[A-Za-z0-9]{6,4096}" + END + "|" + STRONG + "|" + MIX + "|" + LHEX + ")"
@@ -341,13 +362,17 @@ def word_rule(keyword: str, shapes: list[str], pair_shapes: list[str]) -> str:
         # 이름 꼴이 아닌 낱말 뒤 `:`(`APIKey: …`·`AbcDefGhIdXyz: Unauthorized`): 낱말과 값을 함께 가린다
         # — 어느 쪽이 비밀인지 가를 수 없다.
         + "(?:(?!" + NAME_OK + SPACE_TAB + "{0,4}" + COLON + WS + ")" + NUMERIC
-        + "(?:(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + ")|" + SECRETISH + ")"
+        # 비밀 조각 이름(`x_token:abc`·`APIKey: hunter`)은 값을 늘 가린다.
+        + SECRETISH + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + NOT_REDACTED + ")"
+        + LOOSE_NAME + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?:" + QUOTED_VALUE + "|[^" + BS
+        + "s\"'<>,;]{1,4096}))?"
+        # 그 밖의 이름 꼴이 아닌 낱말 뒤 `: `: 값이 비밀 아닌 꼴이면 낱말만 가린다.
+        + "|" + NUMERIC + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + ")"
         + "(?=" + LOOSE_NAME + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + NOT_REDACTED + ")" + LOOSE_NAME
-        + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?!" + stop_any_case(ASSIGN_STOP)[3:-1]
-        + "|" + NUMERIC[3:-1] + ")" + PROSE + "(?:" + QUOTED_VALUE + "|[^" + BS + "s\"'<>,;]{1,4096}))?"
-        + "|(?=" + LOOSE_NAME + COLON + "[^" + BS + "s])(?:(?=" + MIX + "|" + ALNUM + "|"
-        + STRONG + ")|(?=" + LOOSE_NAME + COLON + "(?![/" + BS + BS + "])(?:" + MIX + "|" + ALNUM + "|"
-        + STRONG + "|" + LHEX + ")))[^" + BS + "s\"'<>,;]{1,4096}"
+        + "(?:" + SPACE_TAB + "{0,4}" + COLON + WS + "{0,16}" + "(?!" + plain_value() + ")"
+        + "(?:" + QUOTED_VALUE + "|[^" + BS + "s\"'<>,;]{1,4096}))?"
+        + "|(?=" + LOOSE_NAME + COLON + NOT_REDACTED + "[^" + BS + "s])" + run_guard + LOOSE_NAME
+        + "(?:" + COLON + run_plain + "[^" + BS + "s\"'<>,;]{1,4096})?"
         + "|((?!" + LOOSE_NAME + COLON + "[^" + BS + "s]))" + SEP_CHARS + NOT_REDACTED
         + shaped(shapes, TOKEN_STOP) + ")))"
     )
@@ -420,11 +445,11 @@ def generated_patterns() -> dict[str, dict[str, Any]]:
                                     "replace": "{1}{2}[REDACTED]"},
         "auth_scheme_word": {"name": "auth_scheme_word",
                              "pattern": word_rule("[Tt][Oo][Kk][Ee][Nn]", [L16, DIG, MIX, HEX, LOW],
-                                                  [STRONG, MIX, LHEX, ALNUM]),
+                                                  [STRONG, MIX, LHEX, ALNUM], False),
                              "flags": "", "replace": WORD_REPLACE},
         "auth_scheme_basic": {"name": "auth_scheme_basic",
                               "pattern": word_rule("[Bb][Aa][Ss][Ii][Cc](?:[-_ ]?[Aa][Uu][Tt][Hh])?",
-                                                   [L16, DIG, MIX, HEX], [L16, DIG, MIX, HEX]),
+                                                   [L16, DIG, MIX, HEX], [L16, DIG, MIX, HEX], True),
                               "flags": "", "replace": WORD_REPLACE},
         "provider_token_prefix": {"name": "provider_token_prefix", "pattern": PREFIX, "flags": "",
                                   "replace": "[REDACTED]", "requires": PREFIX_REQUIRES},
