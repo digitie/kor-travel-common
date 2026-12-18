@@ -11,6 +11,8 @@ common을 런타임 의존으로 둘 수 없는 소비자(독립 실행 스크�
 3. `--common-root`를 주면 그 checkout에서 `common_commit:source`가 같은 SHA-256이다.
    `--common-branch`를 함께 주면 `common_commit`이 그 브랜치(보통 main)의 조상이어야 한다
 4. `referenced_by` 파일에 SHA-256 리터럴이 실제로 적혀 있다(런타임 자기 검증 상수와 동기)
+5. 서로 상대 import로 묶인 원본(`COUPLED_SOURCES`, 백업 엔진 `db_backup.py`·`db_restore_swap.py`)은
+   한 매니페스트(= 같은 common 커밋)에 **둘 다** 있고 사본이 **같은 디렉터리**에 있다
 
     python tools/check_vendored_copies.py --root <consumer> \
         --manifest kor-travel-common.vendored.json --common-root <common checkout>
@@ -34,6 +36,9 @@ DEFAULT_MANIFEST = "kor-travel-common.vendored.json"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 MAX_BYTES = 8 * 1024 * 1024
+# 상대 import(`from .db_backup import …`)로 묶여 한 쌍으로만 동작하는 원본. 한쪽만 옛 커밋이면 깨진다.
+_CORE = "packages/py/kor-travel-common/src/kortravelcommon/"
+COUPLED_SOURCES = (_CORE + "db_backup.py", _CORE + "db_restore_swap.py")
 
 
 class InputError(ValueError):
@@ -112,6 +117,21 @@ def common_blob(common: Path, commit: str, source: str) -> bytes | None:
     return None if blob.returncode else blob.stdout
 
 
+def coupled_problems(copies: list[dict]) -> list[str]:
+    """묶음 원본(`COUPLED_SOURCES`)이 한 매니페스트에 모두 있고 같은 디렉터리인지."""
+    chosen = {copy["source"]: copy["path"] for copy in copies if copy["source"] in COUPLED_SOURCES}
+    if not chosen:
+        return []
+    names = ", ".join(PurePosixPath(source).name for source in COUPLED_SOURCES)
+    missing = [PurePosixPath(source).name for source in COUPLED_SOURCES if source not in chosen]
+    if missing:
+        return [f"{', '.join(missing)}: 사본이 없다 — {names}는 같은 common 커밋의 한 묶음이다"]
+    folders = {str(PurePosixPath(path).parent) for path in chosen.values()}
+    if len(folders) > 1:
+        return [f"{names}: 사본이 서로 다른 디렉터리에 있다 — 상대 import로 묶여 한 디렉터리여야 한다"]
+    return []
+
+
 def check(root: Path, manifest: dict, common: Path | None, branch: str | None = None) -> list[str]:
     commit = manifest["common_commit"]
     problems: list[str] = []
@@ -122,6 +142,7 @@ def check(root: Path, manifest: dict, common: Path | None, branch: str | None = 
             problems.append(f"common_commit {commit[:12]}이 {branch}에 머지된 커밋이 아니다")
         elif ancestor.returncode:
             raise InputError(f"common checkout에서 {branch}를 해석하지 못했다")
+    problems += coupled_problems(manifest["copies"])
     for copy in manifest["copies"]:
         path, expected = copy["path"], copy["sha256"]
         data = read_regular(root, path)

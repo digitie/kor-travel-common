@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {"rootDir": ".", "noEmit": true, "resolveJsonModule": true, "allowSyntheticDefaultImports": true},
-  "include": ["src", "examples/Preview.tsx", "examples/client.tsx", "test/setup.ts", "test/map-status-overlay.test.tsx"]
+  "include": ["src", "examples/Preview.tsx", "examples/client.tsx", "test/setup.ts", "test/map-status-overlay.test.tsx", "test/backup-restore-types.check.ts"]
 }
