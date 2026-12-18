@@ -207,7 +207,8 @@ FastAPI를 import하지 않는다. 채택 절차와 앱별 이관 메모는
 | `web.client_ip` · `web.geoip` | 신뢰 proxy 뒤 client IP, 대한민국 IP 게이트(HTTP·WebSocket, extra `geoip`의 maxminddb) |
 | `web.conditional` · `web.offload` | 내용 기반 약한 ETag·본문 읽기 전 304, worker thread 직렬화·gzip |
 | `web.timing` | `Server-Timing`·느린 요청 로그·SQL/pool 계수(`observe_engine`) |
-| `web.result_cache` | release 포함 키의 바이트 예산 LRU·동시 적재 합치기 |
+| `web.timing_context` | Starlette 없는 요청 계수 문맥과 분리 적재 비용 귀속(`detached_context`·`credit_load`·`record_load_wait`) |
+| `web.result_cache` | release 포함 키의 바이트 예산 LRU·동시 적재 합치기(적재 SQL은 적재를 맡은 요청에, 합쳐진 요청엔 대기 표시) |
 | `web.warmup` | 기동 warmup 단계 실행기·`/ready` 상태·pool 미리 채우기 |
 
 ## 운영 콘솔 프리미티브(extra `ops`)
