@@ -96,11 +96,11 @@ export function AppMenu({ groups, selection, pathname = "/", activeItemId, label
           const title = isCompact ? accessibleLabel : undefined;
           const children = isCompact
             ? <>{item.icon
-              ? <span aria-hidden="true" className="shrink-0">{item.icon}</span>
+              ? <span data-slot="app-menu-icon" aria-hidden="true" className="shrink-0">{item.icon}</span>
               : <span aria-hidden="true" data-slot="app-menu-initial" className="shrink-0 font-semibold">{Array.from(item.label.trim())[0] ?? ""}</span>}
               {alert ? <span aria-hidden="true" className="absolute top-0 right-0 rounded-full bg-kt-destructive-tint px-1 text-kt-2xs font-semibold text-kt-destructive">{alert > 99 ? "99+" : alert}</span> : null}
               <span className="sr-only">{item.label}</span></>
-            : <>{item.icon ? <span aria-hidden="true" className="shrink-0">{item.icon}</span> : null}<span className={classes.label}>{item.label}</span>
+            : <>{item.icon ? <span data-slot="app-menu-icon" aria-hidden="true" className="shrink-0">{item.icon}</span> : null}<span className={classes.label}>{item.label}</span>
               {alert ? <span aria-hidden="true" data-slot="app-menu-alert" className="ml-auto rounded-full bg-kt-destructive-tint px-2 py-0.5 text-kt-2xs font-semibold text-kt-destructive tabular-nums">{alert > 999 ? "999+" : alert}</span> : null}
               {item.hint ? <kbd aria-hidden="true" className="ml-auto text-kt-2xs">{item.hint}</kbd> : null}</>;
           return <li key={item.id} data-slot="app-menu-item">

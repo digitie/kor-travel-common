@@ -125,11 +125,20 @@ describe("AdminShell rail tone", () => {
     expect(rail()?.className).toContain("[--kt-surface-page:var(--_kt-rail-bg)]");
   });
 
-  it("drawer도 같은 색조를 쓴다", async () => {
-    render(<AdminShell menu={menu} railTone="brand">본문</AdminShell>);
-    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
-    const drawer = document.querySelector('[data-slot="admin-shell-drawer"]');
-    expect(drawer).toHaveAttribute("data-tone", "brand");
-    expect(drawer).toHaveAttribute("data-kt-surface", "rail");
+  it("명시한 surface는 서비스 색을 끈다", () => {
+    const { container } = render(<AdminShell menu={menu} railService="geo" railTone="surface">본문</AdminShell>);
+    expect(container.querySelector('[data-slot="admin-shell-rail"]')).not.toHaveAttribute("data-kt-service");
   });
+
+  it.each(["map", "pinvi-admin", "geo", "weather", "transport", "concierge", "manager"] as const)(
+    "%s rail과 포털 drawer가 같은 서비스 색조를 쓴다", async service => {
+      const { container } = render(<AdminShell menu={menu} railService={service}>본문</AdminShell>);
+      expect(container.querySelector('[data-kt-surface="rail"]')).toHaveAttribute("data-kt-service", service);
+      await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+      const drawer = document.querySelector('[data-slot="admin-shell-drawer"]');
+      expect(drawer).toHaveAttribute("data-kt-service", service);
+      expect(drawer).toHaveAttribute("data-tone", "brand");
+      expect(drawer).toHaveAttribute("data-kt-surface", "rail");
+    },
+  );
 });
