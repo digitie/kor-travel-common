@@ -177,6 +177,30 @@ describe("AuthEventTable", () => {
     expect(screen.getByText("로그인 기록이 없습니다.")).toBeVisible();
   });
 
+  it("좁은 구역용 항목명은 같은 표의 행에 두고 접근 가능한 열 이름을 중복하지 않는다", () => {
+    const username = "사용자LongName".repeat(20);
+    const client = "Browser".repeat(30);
+    const { container } = render(<AuthEventTable rows={[
+      { id: "1", at: "2026-12-17T00:00:00Z", type: "login", outcome: "success", username, client },
+    ]} />);
+    const table = screen.getByRole("table");
+    expect(container.querySelector('[data-slot="auth-event-table"]')).toHaveClass("@container/audit");
+    expect(table).toHaveClass("@max-[36rem]/audit:block");
+    const headers = within(table).getAllByRole("columnheader");
+    expect(headers).toHaveLength(6);
+    expect(headers.every(header => header.getAttribute("scope") === "col")).toBe(true);
+    expect(table.querySelectorAll('[data-slot="auth-event-row"]')).toHaveLength(1);
+    const cells = within(table).getAllByRole("cell");
+    expect(cells).toHaveLength(6);
+    for (const [i, cell] of cells.entries()) {
+      const label = cell.querySelector(':scope > [aria-hidden="true"]');
+      expect(label).toHaveClass("hidden", "@max-[36rem]/audit:block");
+      expect(label?.textContent).toBe(headers[i]?.textContent);
+    }
+    expect(cells[3]).toHaveAccessibleName(username);
+    expect(cells[5]).toHaveAccessibleName(client);
+  });
+
   it("행을 KST 시각과 한국어 라벨로 표시한다", () => {
     render(<AuthEventTable rows={[
       { id: "1", at: "2026-12-17T00:00:00Z", type: "login", outcome: "failure", username: "ops", reason: "잘못된 비밀번호", client: "client-a · curl" },

@@ -380,36 +380,49 @@ function ListError({ slot, error, fallback, loading, onRetry }: {
   );
 }
 
+const AUTH_COLUMNS = ["시각", "이벤트", "결과", "사용자", "사유", "클라이언트"] as const;
+
+function AuthCell({ label, children, className }: {
+  label: typeof AUTH_COLUMNS[number]; children: ReactNode; className?: string;
+}) {
+  return <TableCell role="cell" className={cn(className,
+    "@max-[36rem]/audit:grid @max-[36rem]/audit:grid-cols-[5rem_minmax(0,1fr)] @max-[36rem]/audit:items-start",
+    "@max-[36rem]/audit:min-w-0 @max-[36rem]/audit:gap-2 @max-[36rem]/audit:px-0 @max-[36rem]/audit:py-1",
+    "@max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:wrap-anywhere",
+  )}>
+    <span aria-hidden="true" className="hidden text-muted-foreground @max-[36rem]/audit:block">{label}</span>
+    {children}
+  </TableCell>;
+}
+
 function AuthEventRows({ rows, ariaLabel }: { rows: readonly AuthEventRow[]; ariaLabel: string }) {
+  // 좁은 구역도 같은 표를 쓴다. 표시 방식을 바꿔도 보조 기술에 행과 열 머리글을 유지한다.
   return (
-    <Table aria-label={ariaLabel}>
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">시각</TableHead>
-          <TableHead scope="col">이벤트</TableHead>
-          <TableHead scope="col">결과</TableHead>
-          <TableHead scope="col">사용자</TableHead>
-          <TableHead scope="col">사유</TableHead>
-          <TableHead scope="col">클라이언트</TableHead>
+    <Table aria-label={ariaLabel} role="table" className="@max-[36rem]/audit:block">
+      <TableHeader role="rowgroup" className="@max-[36rem]/audit:sr-only">
+        <TableRow role="row">
+          {AUTH_COLUMNS.map(label => <TableHead key={label} role="columnheader" scope="col">{label}</TableHead>)}
         </TableRow>
       </TableHeader>
-      <TableBody>
+      <TableBody role="rowgroup" className="@max-[36rem]/audit:block">
         {rows.map(row => (
-          <TableRow key={row.id} data-slot="auth-event-row" data-outcome={row.outcome}>
-            <TableCell><KstTimeText value={row.at} /></TableCell>
-            <TableCell>{AUTH_EVENT_LABELS[row.type] ?? row.type}</TableCell>
-            <TableCell>
-              <Badge tone={row.outcome === "success" ? "success" : "error"}>
+          <TableRow key={row.id} role="row" data-slot="auth-event-row" data-outcome={row.outcome}
+            className="@max-[36rem]/audit:block @max-[36rem]/audit:py-2">
+            <AuthCell label="시각" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={row.at} /></AuthCell>
+            <AuthCell label="이벤트">{AUTH_EVENT_LABELS[row.type] ?? row.type}</AuthCell>
+            <AuthCell label="결과">
+              <Badge tone={row.outcome === "success" ? "success" : "error"} className="@max-[36rem]/audit:justify-self-start">
                 {row.outcome === "success" ? "성공" : "실패"}
               </Badge>
-            </TableCell>
-            <TableCell className="break-all whitespace-normal">{row.username || NULL_GLYPH}</TableCell>
-            <TableCell className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</TableCell>
-            <TableCell>
-              <span className="block max-w-72 truncate text-xs text-muted-foreground" title={row.client ?? undefined}>
+            </AuthCell>
+            <AuthCell label="사용자" className="break-all whitespace-normal">{row.username || NULL_GLYPH}</AuthCell>
+            <AuthCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</AuthCell>
+            <AuthCell label="클라이언트">
+              <span className="block max-w-72 truncate text-xs text-muted-foreground @max-[36rem]/audit:max-w-none @max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:overflow-visible"
+                title={row.client ?? undefined}>
                 {row.client || NULL_GLYPH}
               </span>
-            </TableCell>
+            </AuthCell>
           </TableRow>
         ))}
       </TableBody>
@@ -431,7 +444,7 @@ export function AuthEventTable({
   const failed = hasError(error);
   const state = listState(failed, loading, items.length);
   return (
-    <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="min-w-0 space-y-3">
+    <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="@container/audit min-w-0 space-y-3">
       {failed ? <ListError slot="auth-event-error" error={error} fallback="로그인 기록을 불러오지 못했습니다." loading={loading} onRetry={onRetry} /> : null}
       {state === "loading" ? (
         <p role="status" data-slot="auth-event-loading" className="text-sm text-muted-foreground">로그인 기록을 불러오는 중입니다.</p>
