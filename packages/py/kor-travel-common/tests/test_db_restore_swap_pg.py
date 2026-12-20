@@ -14,6 +14,9 @@ import json
 import os
 import secrets
 import shutil
+import signal
+import subprocess
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -608,3 +611,115 @@ def test_rollback_response_lost_reconciles_real_oids(env, monkeypatch):
     assert done["state"] == "done"
     assert done["serving_oid"] == original["previous"]["oid"]
     assert swap.load_run(target, plan.run_id)["rolled_back_by"] == run_id
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_reopen_requires_catalog_proof_and_allows_retry(env, monkeypatch, rollback):
+    tools, target = env
+    manifest = _backup(tools, target)
+    if rollback:
+        plan, parent = _plan_and_run(tools, target, manifest.backup_id)
+    change = swap._set_connections
+    applied = False
+
+    def lose_response(tools, target, name, allow, app):
+        if allow and name == target.database:
+            if applied:
+                change(tools, target, name, allow, app)
+            raise eng.BackupError("CONNECTION_LOST", "연결 허용 응답 유실")
+        change(tools, target, name, allow, app)
+
+    monkeypatch.setattr(swap, "_set_connections", lose_response)
+    monkeypatch.setattr(swap, "_terminate_until_empty", lambda *args: False)
+    if rollback:
+        record = swap.rollback_restore_swap(
+            tools, target, plan.run_id, confirm=f"ROLLBACK {target.database} TO {plan.previous}",
+            executor="test", reason="연결 차단 뒤 실패")
+        expected = parent["staging"]["oid"]
+    else:
+        plan, record = _plan_and_run(tools, target, manifest.backup_id)
+        expected = plan.current_oid
+    run_id = record["run_id"]
+    assert record["state"] == "failed_latched"
+
+    def resolve():
+        return swap.resolve_latched_run(tools, target, run_id,
+                                        confirm=f"RESOLVE {run_id}", executor="test")
+
+    failed = resolve()
+    assert failed["state"] == "failed_latched" and not failed.get("resolution")
+    status = swap.check_serving(tools, target)
+    assert not status["allow_connections"] and status["latched_runs"] == [run_id]
+    applied = True
+    query = swap._q
+
+    def unavailable(tools, target, script, *args, **kwargs):
+        if "SELECT oid, datallowconn" in script:
+            raise eng.BackupError("CONNECTION_LOST", "카탈로그 조회 실패")
+        return query(tools, target, script, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swap, "_q", unavailable)
+        assert resolve()["state"] == "failed_latched"
+    assert swap.check_serving(tools, target)["allow_connections"]
+    resolved = resolve()
+    assert resolved["resolution"] == "not_swapped" and resolved["serving_oid"] == expected
+    assert swap.check_serving(tools, target)["ok"]
+    assert _count(tools, target.database) == 2000
+
+
+@pytest.mark.parametrize("latched", [False, True])
+def test_interrupted_rollback_protects_parent_until_resolved(env, latched):
+    tools, target = env
+    plan, parent = _plan_and_run(tools, target, _backup(tools, target).backup_id)
+    # 실제 자식 프로세스를 연결 차단 직후, rename 전에 종료한다.
+    script = """
+import os, signal, sys
+from pathlib import Path
+from kortravelcommon import db_backup as eng
+from kortravelcommon import db_restore_swap as swap
+root, db, run_id, previous = sys.argv[1:]
+target = swap.SwapTarget(root=Path(root), role="app", database=db,
+                         trust=eng.TrustPolicy.current_user())
+bin_dir = os.environ.get("KT_DBBACKUP_PGBIN")
+tools = eng.LocalPgTools(bin_dir=Path(bin_dir) if bin_dir else None, backup_dir=Path(root).parent)
+swap._swap_names = lambda *a, **kw: os.kill(os.getpid(), signal.SIGKILL)
+swap.rollback_restore_swap(tools, target, run_id, confirm=f"ROLLBACK {db} TO {previous}",
+                           executor="test", reason="강제 종료 시험")
+"""
+    result = subprocess.run([sys.executable, "-c", script, str(target.root), target.database,
+                             plan.run_id, plan.previous], check=False,
+                            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+    assert result.returncode == -signal.SIGKILL
+    child, = swap._latched(target)
+    assert not swap.check_serving(tools, target)["allow_connections"]
+    if latched:
+        record = swap.load_run(target, child)
+        swap._Run.resume(target, record).finish("failed_latched")
+    later = datetime.now(UTC) + timedelta(days=8)
+    report = swap.gc_databases(tools, target, eng.RetentionPolicy(), drop_databases=True, now=later)
+    assert [item["dropped"] for item in report] == [False]
+    assert not swap.drop_previous(tools, target, plan.run_id, confirm=f"DROP {plan.previous}",
+                                  executor="test")
+    assert swap._oid_of(tools, target, plan.previous) == parent["previous"]["oid"]
+    resolved = swap.resolve_latched_run(tools, target, child, confirm=f"RESOLVE {child}",
+                                        executor="test")
+    assert resolved["resolution"] == "not_swapped"
+    assert swap.check_serving(tools, target)["ok"]
+    assert swap.gc_databases(tools, target, eng.RetentionPolicy(), drop_databases=True,
+                             now=later)[0]["dropped"]
+
+
+def test_stale_rollback_does_not_latch_newer_restore(env):
+    tools, target = env
+    manifest = _backup(tools, target)
+    first, _ = _plan_and_run(tools, target, manifest.backup_id)
+    while swap.previous_name(target.database, swap.new_run_id()) == first.previous:
+        time.sleep(0.05)
+    _, latest = _plan_and_run(tools, target, manifest.backup_id)
+    failed = swap.rollback_restore_swap(
+        tools, target, first.run_id, confirm=f"ROLLBACK {target.database} TO {first.previous}",
+        executor="test", reason="이전 실행 되돌림 거부")
+    assert failed["state"] == "failed"
+    status = swap.check_serving(tools, target)
+    assert status["ok"] and status["oid"] == latest["staging"]["oid"]
