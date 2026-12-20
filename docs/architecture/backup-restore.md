@@ -274,10 +274,12 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 |---|---|
 | `BackupHistoryTable` | 열: 생성 시각, 역할, (선택) 백업 ID, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다). 행은 `BackupHistoryRow`(role·backup_id·state만 필수)라 엔진 manifest가 아닌 목록도 같은 표를 쓴다(없는 값은 `—`). 역할 필터로 `items`를 줄이는 화면은 `freshnessItems`에 거르지 않은 목록을 준다(`null`이면 판정하지 않음). `showBackupId`·`sortable`(`aria-sort`, 값 없는 행은 끝)·`defaultSort`, 크기 단위 `sizeBase`(기본 1024, 천 단위 쉼표)·`formatSize`, `revisionLabel`(예: `alembic`). 열 순서·표준 선택 열·앱 전용 열·행 선택은 §8.1 |
 | `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
-| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
+| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 진행 확인 중에는 아래 예외를 제외하고 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
 | `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |
 
-진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
+진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 실행 프로세스 부재를 확인해 `running`에 `abandoned: true`를 보내면 즉시 조회를 멈추고 실행 ID와 운영자 조치를 안내한다. `failed`라도 `resolution: kept_restored`이면 교체 후 복원본을 유지했다고 경고한다.
+
+연속 5회 조회 실패 시 닫기를 허용하고, 다시 진행이 확인되면 잠근다. 응답이 없거나 계속 `running`이면 최초 조회부터 5분 뒤 조회를 멈추고 닫기를 허용한다. 이때 서버 작업의 중단을 단정하거나 재실행하지 않는다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
 
 ### 8.1 앱 목록을 대체하는 열 구성(UI 1.6.1 후보)
 
@@ -316,7 +318,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 4. `draining` 뒤, `switching` commit 뒤 중단을 흉내 내면 다음 계획이 `RUN_LATCHED`이고 `resolve_latched_run`이 §5.6 표대로 서비스 상태를 복구한다.
 5. 보존 정리는 다른 instance·`unreadable`·`pinned`·최신 검증본을 지우지 않고, OID가 다른 DB를 지우지 않는다.
 6. 신뢰 검사는 신뢰 목록 밖 소유자·other 쓰기·파일 group 쓰기·symlink를 막고 Manager 공유 그룹 배치는 통과시킨다.
-7. UI는 blocking finding이 있거나 문구가 다르면 실행 버튼을 막고, 실행 중 닫기를 막고, 진행 조회 실패를 성공으로 표시하지 않는다.
+7. UI는 blocking finding이 있거나 문구가 다르면 실행 버튼을 막고, §8의 조회 상태에 따라 닫기를 제한하고, 진행 조회 실패를 성공으로 표시하지 않는다.
 
 ## 11. 설계 리뷰 반영
 
