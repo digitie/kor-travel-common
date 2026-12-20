@@ -10,6 +10,15 @@ import { AppMenu } from "../src/app-menu.js";
 import { opsMenuGroups } from "../src/ops-navigation.js";
 
 describe("buildAdminMenu", () => {
+  it("보안 메뉴는 제공한 경로만 표준 순서로 표시한다", () => {
+    const groups = buildAdminMenu({ security: {
+      mcp: { id: "tokens", href: "/tokens" }, audit: { id: "audit", href: "/audit" },
+    } });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.label).toBe("보안·감사");
+    expect(groups[0]?.items.map(i => i.label)).toEqual(["로그인·관리자 감사", "MCP 토큰"]);
+  });
+
   it("홈 → 도메인 → 파이프라인 → 모니터링 → 확장 → 시스템 순서와 표준 시스템 이름을 쓴다", () => {
     const ops = opsMenuGroups({
       capabilities: ["overview", "calls"],

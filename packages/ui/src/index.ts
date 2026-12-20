@@ -24,8 +24,8 @@ export type {
 } from "./admin-identity.js";
 export { AdminRolesNotice, useAdminRoles } from "./admin-roles-notice.js";
 export type { AdminRolesNoticeProps, AdminRolesState, UseAdminRolesOptions } from "./admin-roles-notice.js";
-export { buildAdminMenu, ADMIN_SYSTEM_MENU_LABELS, ADMIN_SYSTEM_GROUP_LABEL } from "./admin-menu.js";
-export type { AdminMenuSections, AdminSystemMenuItem, AdminSystemMenuKey } from "./admin-menu.js";
+export { buildAdminMenu, ADMIN_SECURITY_MENU_LABELS, ADMIN_SYSTEM_MENU_LABELS, ADMIN_SYSTEM_GROUP_LABEL } from "./admin-menu.js";
+export type { AdminMenuSections, AdminSecurityMenuKey, AdminSystemMenuItem, AdminSystemMenuKey } from "./admin-menu.js";
 export { sanitizeLocalPath, getActiveMenuItemId } from "./navigation.js";
 export type { MenuRoute } from "./navigation.js";
 export { getLoginErrorMessage } from "./login-messages.js";

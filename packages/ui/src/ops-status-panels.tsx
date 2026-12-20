@@ -5,6 +5,7 @@
 "use client";
 
 import * as React from "react";
+import { CircleCheckIcon, CircleHelpIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import type { OpsMeta, OpsPanelMetric, OpsStatusPanel } from "./ops-contract.gen.js";
 import { OpsStatusBadge } from "./ops-badges.js";
 import { JsonModal } from "./ops-json.js";
@@ -42,8 +43,34 @@ function formatMetric(metric: OpsPanelMetric): string {
   return metric.unit ? `${value} ${metric.unit}` : value;
 }
 
+const STATES = {
+  error: { order: 0, label: "장애", color: "text-destructive", Icon: CircleXIcon },
+  warning: { order: 1, label: "주의", color: "text-kt-warning", Icon: TriangleAlertIcon },
+  unknown: { order: 2, label: "확인 불가", color: "text-muted-foreground", Icon: CircleHelpIcon },
+  ok: { order: 3, label: "정상", color: "text-kt-success", Icon: CircleCheckIcon },
+} as const;
+
+function PanelSummary({ panels }: { panels: OpsStatusPanel[] }) {
+  const counts = { error: 0, warning: 0, unknown: 0, ok: 0 };
+  for (const panel of panels) counts[panel.state]++;
+  return (
+    <ul aria-label="상태별 서비스 수" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-kt-border bg-kt-border sm:grid-cols-4">
+      {(["error", "warning", "unknown", "ok"] as const).map(state => {
+        const { label, color, Icon } = STATES[state];
+        return <li key={state} className="flex items-center gap-2 bg-background px-3 py-3 md:px-4">
+          <Icon className={counts[state] ? color : "text-muted-foreground"} size={17} aria-hidden="true" />
+          <span className="text-sm font-medium">{label} <span className="sr-only">서비스</span></span>
+          <strong className="ml-auto text-xl tabular-nums">{formatCount(counts[state])}</strong>
+        </li>;
+      })}
+    </ul>
+  );
+}
+
 function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: number }) {
   const [open, setOpen] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(false);
+  const regionId = React.useId();
   const Heading = opsHeadingTag(headingLevel);
   const metrics = panel.metrics ?? [];
   const notes = panel.notes ?? [];
@@ -56,6 +83,14 @@ function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: n
           {panel.checked_at ? <>확인 <KstTime value={panel.checked_at} relative /></> : "확인 시각 없음"}
         </span>
       </div>
+      {Boolean(metrics.length || notes.length || panel.details) && (
+        <button type="button" className="flex min-h-10 items-center justify-between rounded-md text-left text-sm text-muted-foreground hover:text-foreground"
+          aria-label={[expanded ? "상세 접기" : "상세 보기", panel.label].join(" ")} aria-expanded={expanded} aria-controls={regionId} onClick={() => setExpanded(value => !value)}>
+          <span>{expanded ? "상세 접기" : "상세 보기"}</span>
+          <span className="text-lg" aria-hidden="true">{expanded ? "−" : "+"}</span>
+        </button>
+      )}
+      <div id={regionId} hidden={!expanded}>
       {metrics.length > 0 && (
         <dl className="grid grid-cols-[1fr_max-content] gap-x-4 gap-y-1 text-sm">
           {metrics.map((metric) => (
@@ -80,6 +115,7 @@ function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: n
           {open && <JsonModal value={panel.details} title={`${panel.label} JSON`} open onOpenChange={setOpen} />}
         </>
       )}
+      </div>
     </li>
   );
 }
@@ -96,9 +132,12 @@ export function OpsStatusPanels({ items, meta, headingLevel, loading, error, onR
       {items === null ? (
         <OpsScreenFallback slot="ops-status-panels" loading={loading} error={error} onRetry={onRetry} />
       ) : items.length ? (
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((panel) => <Panel key={panel.key} panel={panel} headingLevel={level} />)}
+        <>
+        <PanelSummary panels={items} />
+        <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {[...items].sort((a, b) => STATES[a.state].order - STATES[b.state].order).map((panel) => <Panel key={panel.key} panel={panel} headingLevel={level} />)}
         </ul>
+        </>
       ) : (
         <p className="text-sm text-muted-foreground">표시할 상태 패널이 없습니다.</p>
       )}
