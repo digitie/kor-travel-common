@@ -1,6 +1,6 @@
 # kor-travel-common ADR — Architecture Decision Records
 
-**다음 후보 번호는 ADR-025이다.**
+**다음 후보 번호는 ADR-026이다.**
 
 - 정본 지위: ADR의 단일 색인. 별도 `docs/decisions.md`는 두지 않는다(D-02·D-27, 이중 색인 금지). 확정 task: T-004(★이번 PR). 마지막 갱신: 2026-12-12(ADR-022·ADR-023 accepted, ADR-020 partially superseded).
 
@@ -50,3 +50,5 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 - [ADR-023: 운영 콘솔을 위해 요청 ID·로그 레코드·호출 로그를 공통화한다(ADR-020 #7 재개방)](023-ops-telemetry-commonization-reopens-adr-020.md) — accepted(소유자 2026-12-12)
 
 - [ADR-024: 관리자 기준 역할·메뉴 구성·설정 구역을 공통 기준으로 둔다](024-admin-baseline-roles-menu-and-settings-sections.md) — accepted(소유자 2026-12-17)
+
+- [ADR-025: 공간 파일은 WGS84 FeatureCollection으로 교환한다](025-geo-file-io.md) — proposed

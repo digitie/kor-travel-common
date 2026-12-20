@@ -263,3 +263,38 @@ provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.exte
 | `secrets` | `secrets`(cryptography) | 관리 화면에서 쓴 provider 비밀값의 저장 시 암호화 — `SecretCipher.from_env(prefix, required=…)`·`from_value(value, required=…)`(`<접두>CREDENTIAL_ENCRYPTION_KEY`, 쉼표 구분 Fernet key, 첫 key 암호화·전부 복호화), `encrypt`·`decrypt`·`rotate`, key 없음 503 `SECRET_KEY_MISSING`. 표준 라이브러리 `secrets`(난수)와 다른 모듈이다([AC-16](../../../docs/standards/admin-console.md#3-provider-비밀값-저장)) |
 
 원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.
+
+## 공간 파일 이관
+
+이 변경을 포함한 wheel에서 GPX·SHP가 필요하면 `kor-travel-common[geo]`를 설치한다. GeoJSON만 쓸 때는 기본 설치로 충분하다. [ADR-025](../../../docs/adr/025-geo-file-io.md)에 설계 근거가 있다.
+
+```python
+from kortravelcommon.geoio import read_gpx, write_geojson, read_shp
+
+def export_track(gpx_bytes: bytes) -> bytes:
+    return write_geojson(read_gpx(gpx_bytes))
+
+def shelter_points(zip_bytes: bytes) -> list[dict]:
+    return read_shp(zip_bytes)["features"]
+```
+
+- `read_geojson`, `read_gpx`, `read_shp`는 bytes를 받아 WGS84 FeatureCollection dict를 반환한다. `write_geojson`, `write_gpx`, `write_shp`는 Feature 또는 FeatureCollection을 bytes로 내보낸다. 파일당 16 MiB 이내로 입력을 제한한다. 데이터 오류는 `GeoIOError`로 처리하고 원본을 격리한다. 누락된 의존성은 `ImportError`로 구분한다.
+- GeoJSON은 UTF-8, properties 객체와 Point·LineString·Polygon 및 각 Multi 형식을 지원한다. 좌표는 유한한 [경도, 위도, 선택 고도] 배열이다. null 도형·별도 crs·빈 도형·열린 링은 거부한다.
+- GPX XML 한 건을 넘긴다. `properties.kind`가 wpt이면 Point, rte이면 LineString, trk이면 구간별 MultiLineString이다. `name`과 좌표에 대응하는 `times`(시각 원문 또는 null)를 보존한다. 시각 유효성은 호출자가 검사한다. 각 선에 점이 두 개 이상 필요하다. 내보낼 때 웨이포인트, 루트, 트랙 순으로 정렬하고 다른 속성과 확장은 생략한다. 종류가 없는 LineString은 루트가 된다.
+- SHP는 단일 레이어 ZIP(저장·Deflate, 최대 64개, 해제 합계 32 MiB)으로 주고받는다. 같은 경로·이름의 shp, dbf를 넣는다. shx는 읽을 때 불필요하다. prj가 없으면 검증한 `source_crs="EPSG:5179"` 등을 명시한다. 4326·5179·5181·5186만 지원하고 변환 전후 원점은 거부한다. 명시한 CRS와 encoding이 파일보다 우선한다. CPG는 UTF-8·CP949·EUC-KR로 제한하고 없으면 이 순서로 시도한다. 10바이트 경계에서 잘린 필드명의 미완성 문자는 제거하며 이름 충돌은 거부한다.
+- SHP 출력은 WGS84·UTF-8, 한 종류의 2D 도형과 동일한 필드 집합을 요구한다. 1~255개 필드의 이름은 영문 또는 밑줄로 시작하는 ASCII 영숫자·밑줄 10자 이내로 매핑한다. 열별로 bool, 정수, 소수점 이하 최대 8자리 수, 앞뒤 공백 없는 문자열(254바이트 이내)을 쓴다. null·중첩 속성은 먼저 변환한다. 단일 부분의 MultiLineString·MultiPolygon은 읽을 때 단일 도형이 될 수 있다.
+
+### 적용 순서와 확인
+
+1. KOMOUNT·두루누비에서는 기존 다운로드와 아카이브 한도를 유지하고 각 GPX 멤버를 읽는다. 출처 ID와 멤버 경로를 유지하고 구간별 점 수·순서·고도를 기존 결과와 대조한다. Map으로 넘길 때 구간 사이를 연결하지 않는다.
+2. KNPS·산림청은 단일 레이어부터 적용한다. 여러 레이어나 중첩 ZIP은 기존 SDK에서 선별한다. 속성 이름 매핑·건수·경위도 범위를 기존 경로와 병행 검증한 뒤 전환한다. 불일치하면 기존 경로를 유지한다.
+3. 패키지 폴더에서 `uv run --locked --extra dev --extra dagster --extra geo pytest -q tests/test_geoio.py`로 회귀 시험을 실행한다. Dagster는 공용 pytest fixture에만 필요하다.
+
+2026-12-20 Ubuntu-26.04 WSL ext4, CPython 3.13.14에서 wheel 기본 설치로 GeoJSON과 선택 의존성 부재를 확인했다. 추가 설치 후 공공데이터포털 fileDownload.do(fileDetailSn=1) 실자료로 검증했다.
+
+| 자료 | 확인 결과 |
+| --- | --- |
+| KOMOUNT 15098177 · FILE_000000002504862 | GPX 607건 모두 GPX·GeoJSON 재입력 결과가 정규화한 원본과 동일 |
+| KNPS FILE_000000003681543 | 실자료와 SDK 2023 fixture 바이트 일치. 22건 모두 경도 124~132·위도 33~39 이내, 전체 속성 GeoJSON 왕복, 속성을 정수 id로 매핑한 뒤 SHP ZIP 왕복 |
+
+소비 앱 배포·통합 전환은 NOT_RUN(별도 소비자 작업). 이 검증은 후보 wheel의 파일 입출력에 한정한다.

@@ -1,3 +1,7 @@
+## Unreleased
+
+- Python #278에서 [공간 파일 입출력](packages/py/kor-travel-common/README.md#공간-파일-이관)을 추가한다. GPX·SHP는 선택 extra `geo`를 사용한다.
+
 ## UI · tokens · toast 1.7.0 · Python 1.9.0 후보
 
 #265(URL 비밀번호 가림), #267(결과 캐시 적재 SQL 귀속), #266·#270(백업 엔진 v2 — #270이 v1 호환을 버려 manifest v2·directory가 유일한 형식), #268(T-225 역할 형식 오류 보고기), #269(T-509 Prometheus 경보 공용 도구)를 담은 minor다. 백업 엔진의 저장 형식·기본 출력이 바뀌므로 patch가 아니라 minor로 올린다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.7.0으로 올렸다. 값 변경은 없다.
