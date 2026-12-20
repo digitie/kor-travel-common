@@ -380,13 +380,17 @@ interface RailProps {
   service?: AdminRailService;
 }
 
+function railProfile(tone: AdminRailTone, service?: AdminRailService) {
+  return tone === "brand" ? { "data-kt-surface": "rail", "data-kt-service": service } : {};
+}
+
 function AdminShellRail({ brand, railFooter, menu, collapsible, collapsedStorageKey, defaultCollapsed, labels, className, tone, service }: RailProps) {
   const [storedCollapsed, toggle] = useRailCollapse(collapsedStorageKey, defaultCollapsed);
   const collapsed = collapsible && storedCollapsed;
   const state: AdminShellSlotState = { collapsed, inDrawer: false };
   const toggleLabel = collapsed ? labels.expandRail : labels.collapseRail;
   return <aside data-slot="admin-shell-rail" data-collapsed={collapsed ? "true" : undefined} data-tone={tone}
-    data-kt-surface={tone === "brand" ? "rail" : undefined} data-kt-service={tone === "brand" ? service : undefined}
+    {...railProfile(tone, service)}
     className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-kt-border bg-kt-surface-card lg:flex", tone === "brand" && ADMIN_RAIL_TONE_CLASS, collapsed ? "w-16" : "w-64", className)}>
     <div data-slot="admin-shell-brand" className={cn("flex min-h-12 shrink-0 items-center gap-1 border-b border-kt-border", collapsed ? "flex-col justify-center px-1 py-1" : "pr-1 pl-3")}>
       {/* 접힘 상태에서는 함수형 brand만 그린다(예: 아이콘 로고). 문자열·노드 brand는 숨긴다. */}
@@ -432,7 +436,7 @@ function AdminShellDrawer({ brand, railFooter, menu, labels, className, tone, se
   return <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay data-slot="admin-shell-drawer-overlay"
       className="fixed inset-0 z-kt-overlay bg-kt-overlay motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 lg:hidden" />
-    <DialogPrimitive.Content data-slot="admin-shell-drawer" data-tone={tone} data-kt-surface={tone === "brand" ? "rail" : undefined} data-kt-service={tone === "brand" ? service : undefined}
+    <DialogPrimitive.Content data-slot="admin-shell-drawer" data-tone={tone} {...railProfile(tone, service)}
       aria-describedby={undefined} onClick={closeOnNavigate}
       onCloseAutoFocus={onCloseAutoFocus}
       className={cn("fixed inset-y-0 left-0 z-kt-modal flex w-[min(280px,84vw)] flex-col border-r border-kt-border bg-kt-surface-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] font-kt-sans text-kt-text-primary shadow-[var(--kt-shadow-modal)] focus-visible:outline-0 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left lg:hidden", tone === "brand" && ADMIN_RAIL_TONE_CLASS, className)}>
