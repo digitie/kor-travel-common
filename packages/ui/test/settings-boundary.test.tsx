@@ -213,3 +213,40 @@ it("화면 전환이 보류돼도 세션 종료는 즉시 비밀번호 요청을
   expect(screen.queryByLabelText("현재 비밀번호")).toBeNull();
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+for (const transition of ["다른 계정", "같은 계정 재로그인", "조회 재허용", "검색 조건 복귀"]) {
+  it.each(["retry", "refresh"] as const)(`${transition} 뒤 이전 %s는 새 조회와 입력 초기화를 일으키지 않는다`, async control => {
+    const read = vi.fn(async () => "결과");
+    let retained!: () => void;
+    function Editor({ sessionKey, enabled = true, page = 1 }: {
+      sessionKey: string | null; enabled?: boolean; page?: number;
+    }) {
+      const query = useSettingsQuery({ sessionKey, enabled, queryKey: ["기록", page], read });
+      return <SettingsBoundary sessionKey={sessionKey} state={query.state}>
+        <input aria-label="초안" />
+        <button onClick={() => { retained = query[control]; }}>보관</button>
+        <button onClick={query[control]}>현재 조회</button>
+      </SettingsBoundary>;
+    }
+    const view = render(<Editor sessionKey="가" />);
+    fireEvent.click(await screen.findByText("보관"));
+    if (transition === "조회 재허용") view.rerender(<Editor sessionKey="가" enabled={false} />);
+    else if (transition === "검색 조건 복귀") view.rerender(<Editor sessionKey="가" page={2} />);
+    else view.rerender(<Editor sessionKey={null} />);
+    view.rerender(<Editor sessionKey={transition === "다른 계정" ? "나" : "가"} />);
+    const draft = await screen.findByRole("textbox");
+    fireEvent.change(draft, { target: { value: "작성 중" } });
+    const count = read.mock.calls.length;
+    await act(async () => retained());
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("textbox")).toBe(draft);
+    expect(draft).toHaveValue("작성 중");
+    expect(read).toHaveBeenCalledTimes(count);
+
+    fireEvent.click(screen.getByText("현재 조회"));
+    if (control === "retry") expect(screen.getByRole("status")).toHaveTextContent("불러오는 중");
+    else expect(screen.getByRole("textbox")).toHaveValue("작성 중");
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(count + 1));
+    await screen.findByRole("textbox");
+  });
+}
