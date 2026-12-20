@@ -4,9 +4,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChartTimeSelector, nextChartTime } from "./chart-time-selector.js";
-import { MapMarkerSkipLink, MapMarkerSkipTarget } from "./map-marker-skip.js";
-import { useImeSearch } from "./use-ime-search.js";
+import { ChartTimeSelector, nextChartTime } from "../src/chart-time-selector.js";
+import { MapMarkerSkipLink, MapMarkerSkipTarget } from "../src/map-marker-skip.js";
+import { useImeSearch } from "../src/use-ime-search.js";
 
 afterEach(() => vi.useRealTimers());
 

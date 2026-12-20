@@ -28,6 +28,18 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./use-ime-search": {
+      "types": "./dist/use-ime-search.d.ts",
+      "import": "./dist/use-ime-search.js"
+    },
+    "./chart-time-selector": {
+      "types": "./dist/chart-time-selector.d.ts",
+      "import": "./dist/chart-time-selector.js"
+    },
+    "./map-marker-skip": {
+      "types": "./dist/map-marker-skip.d.ts",
+      "import": "./dist/map-marker-skip.js"
+    },
     "./ai-search-settings": {
       "types": "./dist/ai-search-settings.d.ts",
       "import": "./dist/ai-search-settings.js"
