@@ -21,7 +21,11 @@ export interface SettingsQueryOptions<T> {
 /** 권한 판정과 응답 검증은 앱이 맡는다. 세션이 바뀌면 이전 결과와 진행 중인 조회를 폐기한다. */
 export function useSettingsQuery<T>({ sessionKey, queryKey, enabled = true, read }: SettingsQueryOptions<T>) {
   const allowed = enabled === true && validSettingsSession(sessionKey);
-  const query = useOpsQuery(["settings", allowed ? sessionKey : null, JSON.stringify(queryKey)], read, { enabled: allowed });
-  const state: SettingsState = !allowed ? "denied" : query.failed ? "error" : query.loading ? "loading" : "ready";
-  return { ...query, state };
+  // JSON 직렬화에서 NaN·무한대가 null과 같은 요청으로 취급되지 않게 한다.
+  const valid = typeof queryKey === "string" || queryKey.every(part => typeof part !== "number" || Number.isFinite(part));
+  const query = useOpsQuery(["settings", allowed ? sessionKey : null, valid ? JSON.stringify(queryKey) : null],
+    read, { enabled: allowed && valid });
+  const failed = query.failed || (allowed && !valid);
+  const state: SettingsState = !allowed ? "denied" : failed ? "error" : query.loading ? "loading" : "ready";
+  return { ...query, failed, state };
 }

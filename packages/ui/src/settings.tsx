@@ -762,14 +762,14 @@ export function SettingsBoundary({
   deniedFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{deniedMessage}</p>,
   errorFallback = <div role="alert" className="grid justify-items-start gap-2 text-sm">
     <p className="m-0">{errorMessage}</p>
-    {onRetry && <AdminButton type="button" variant="outline" size="sm" onClick={onRetry}>{retryLabel}</AdminButton>}
+    {validSettingsSession(sessionKey) && onRetry && <AdminButton type="button" variant="outline" size="sm" onClick={onRetry}>{retryLabel}</AdminButton>}
   </div>,
 }: SettingsBoundaryProps) {
   const ready = state === "ready" && validSettingsSession(sessionKey);
   const body = ready ? children : state === "loading" ? loadingFallback : state === "error" ? errorFallback : deniedFallback;
   if (!ready && body == null) return null;
   return <Fragment key={JSON.stringify([sessionKey, state])}>
-    {section ? <SettingsSection {...section} save={undefined} actions={ready ? section.actions : undefined}>{body}</SettingsSection> : body}
+    {ready && section ? <SettingsSection {...section} save={undefined}>{body}</SettingsSection> : body}
   </Fragment>;
 }
 
@@ -795,8 +795,18 @@ export function ApiCheckSection({
 
 /** 표의 기존 갱신·오류 표시와 앱별 추가 페이지 이동을 유지한다. */
 export function AuthEventSection({
-  sessionKey, rows, loading, error, onRetry, emptyMessage, tableAriaLabel, children, ...frame
-}: SettingsCardProps & Omit<AuthEventTableProps, "ariaLabel"> & { tableAriaLabel?: string; children?: ReactNode }) {
+  sessionKey, rowsSessionKey, rows, loading, error, onRetry, emptyMessage, tableAriaLabel, children, ...frame
+}: SettingsCardProps & Omit<AuthEventTableProps, "ariaLabel"> & {
+  /** 행과 추가 페이지를 조회하기 시작한 세대. 이전 결과에 현재 세대를 덧씌우지 않는다. */
+  rowsSessionKey: string | number | null;
+  tableAriaLabel?: string;
+  children?: ReactNode;
+}) {
+  if (!validSettingsSession(sessionKey)) return null;
+  if (sessionKey !== rowsSessionKey) {
+    // 이전 세대의 오류 문구·버튼·페이지도 재사용하지 않는다.
+    return <AuthEventTable loading={loading || !hasError(error)} error={hasError(error)} />;
+  }
   return <SettingsBoundary sessionKey={sessionKey} state="ready" section={frame} deniedFallback={null}>
     <AuthEventTable rows={rows} loading={loading} error={error} onRetry={onRetry}
       emptyMessage={emptyMessage} ariaLabel={tableAriaLabel} />

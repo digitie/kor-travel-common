@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { startTransition, Suspense, useState } from "react";
+import { OpsSessionBoundary } from "../src/ops-session.js";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -40,7 +42,8 @@ it("권한 상실과 세션 변경 때 입력을 폐기하고 같은 세션의 �
   expect(view.container.firstChild).toBe(input);
   fireEvent.change(input, { target: { value: "임시 입력" } });
   view.rerender(page(1));
-  expect(input).toHaveValue("임시 입력");
+  expect(screen.getByRole("textbox")).toBe(input);
+  expect(screen.getByRole("textbox")).toHaveValue("임시 입력");
   view.rerender(page("1"));
   expect(screen.getByRole("textbox")).toHaveValue("");
   view.rerender(page("1", "denied"));
@@ -97,7 +100,7 @@ it("카드 조합은 기존 안내·조회 동작을 유지하고 세션이 없�
   const cards = (sessionKey: string | null) => <>
     <AdminPasswordSection sessionKey={sessionKey} description="앱 안내" />
     <ApiCheckSection sessionKey={sessionKey} checks={[{ id: "db", label: "저장소" }]} run={run} />
-    <AuthEventSection sessionKey={sessionKey} title="감사" error onRetry={retry}>이전 기록</AuthEventSection>
+    <AuthEventSection sessionKey={sessionKey} rowsSessionKey={sessionKey} title="감사" error onRetry={retry}>이전 기록</AuthEventSection>
   </>;
   const view = render(cards(null));
   expect(view.container).toBeEmptyDOMElement();
@@ -113,4 +116,100 @@ it("카드 조합은 기존 안내·조회 동작을 유지하고 세션이 없�
   expect(await screen.findByText("정상 · 2 ms")).toBeInTheDocument();
   view.rerender(cards(null));
   expect(view.container).toBeEmptyDOMElement();
+});
+
+it("공개 안내 외에는 제목·설명·작업을 마운트하지 않고 무효 세션의 재시도도 막는다", () => {
+  const panel = (state: SettingsState) => <SettingsBoundary state={state} sessionKey={null} onRetry={vi.fn()}
+    section={{ title: "이전 계정", description: <button>설명 동작</button>, actions: <button>작업</button> }}>
+    본문
+  </SettingsBoundary>;
+  const view = render(panel("denied"));
+  for (const state of ["denied", "loading", "error", "ready"] as const) {
+    view.rerender(panel(state));
+    expect(screen.queryByText("이전 계정")).toBeNull();
+    expect(screen.queryByText("본문")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  }
+});
+
+it("숫자가 유한하지 않으면 null 필터의 결과를 재사용하거나 새로 요청하지 않는다", async () => {
+  const read = vi.fn(async () => "기존 결과");
+  function Filter({ value }: { value: number | null }) {
+    const query = useSettingsQuery({ queryKey: [value], sessionKey: 1, read });
+    return <p>{query.state}/{query.data}</p>;
+  }
+  const view = render(<Filter value={null} />);
+  await screen.findByText("ready/기존 결과");
+  for (const value of [NaN, Infinity, -Infinity]) {
+    view.rerender(<Filter value={value} />);
+    expect(view.container.textContent).toBe("error/");
+  }
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("감사 기록은 같은 세대 갱신에만 남고 이전 세대의 행·오류·페이지 동작은 함께 가린다", () => {
+  function audit(sessionKey: string, rowsSessionKey: string, loading = false, failed = false) {
+    return <AuthEventSection sessionKey={sessionKey} rowsSessionKey={rowsSessionKey}
+      rows={[{ id: "1", type: "login", outcome: "success", at: "2026-12-17T00:00:00Z", username: rowsSessionKey + " 사용자" }]}
+      loading={loading} error={failed && "이전 오류"} onRetry={vi.fn()}
+      title="감사" actions={<button>새로고침</button>}>
+      <button>이전 페이지</button>
+    </AuthEventSection>;
+  }
+  const view = render(audit("가", "가"));
+  expect(screen.getByText("가 사용자")).toBeVisible();
+  view.rerender(audit("가", "가", true));
+  expect(screen.getByText("가 사용자")).toBeVisible();
+  expect(screen.getByText("이전 페이지")).toBeVisible();
+  view.rerender(audit("나", "가", true));
+  expect(screen.getByRole("status")).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(audit("나", "가", false, true));
+  expect(screen.getByRole("alert")).not.toHaveTextContent("이전 오류");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(audit("나", "나"));
+  expect(screen.getByText("나 사용자")).toBeVisible();
+  view.rerender(audit("나", "가"));
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("화면 전환이 보류돼도 세션 종료는 즉시 비밀번호 요청을 취소하고 뒤늦은 충돌을 무시한다", async () => {
+  let logout!: () => void;
+  let finish!: (value: Response) => void;
+  const verify = async () => "세대";
+  const subscribe = (invalidate: () => void) => { logout = invalidate; return () => {}; };
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ version: 1 })).mockReturnValueOnce(pending);
+  vi.stubGlobal("fetch", request);
+  const blocked = new Promise<never>(() => {});
+  function Navigation() {
+    const [moving, move] = useState(false);
+    if (moving) throw blocked;
+    return <button onClick={() => startTransition(() => move(true))}>이동</button>;
+  }
+  render(<Suspense fallback="대기">
+    <Navigation />
+    <OpsSessionBoundary scopeKey="관리" verify={verify} subscribe={subscribe}>
+      <AdminPasswordSection sessionKey="세대" />
+    </OpsSessionBoundary>
+  </Suspense>);
+  const current = await screen.findByLabelText("현재 비밀번호");
+  fireEvent.change(current, { target: { value: "first" } });
+  for (const label of ["새 비밀번호", "새 비밀번호 확인"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "second-example" } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "비밀번호 변경" }));
+  expect(request).toHaveBeenCalledTimes(2);
+  const signal = request.mock.calls[1]![1].signal;
+  fireEvent.click(screen.getByText("이동"));
+  expect(current).toBeInTheDocument();
+  act(() => logout());
+  expect(current).not.toBeInTheDocument();
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish(new Response(null, { status: 409 })));
+  expect(screen.queryByLabelText("현재 비밀번호")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
 });
