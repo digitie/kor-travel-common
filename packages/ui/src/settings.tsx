@@ -5,7 +5,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon, KeyRoundIcon, SaveIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, type ComponentProps, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { z } from "zod";
 
 import { AdminAlert, AdminButton, AlertActions, AlertDescription } from "./admin-feedback.js";
@@ -19,9 +19,14 @@ import { Input } from "./input.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { formatKst } from "./ops-time-format.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
+import { AdminPasswordSettings, ApiCheckList } from "./settings-management.js";
+import { validSettingsSession, type SettingsState } from "./settings-query.js";
 import { cn } from "./utils.js";
 
 const NULL_GLYPH = "—";
+
+export { AdminPasswordSettings, ApiCheckList };
+export { useSettingsQuery, type SettingsQueryOptions, type SettingsState } from "./settings-query.js";
 
 export type SettingsNoticeTone = "success" | "error" | "info";
 
@@ -707,7 +712,7 @@ export function PublicApiKeyPanel({
 }
 
 export {
-  AdminPasswordSettings, ApiCheckList, SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
+  SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
 } from "./settings-management.js";
 
 export function IssuedMcpToken({ value, onDismiss, testId }: {
@@ -727,4 +732,74 @@ export function IssuedMcpToken({ value, onDismiss, testId }: {
     </div>
     {failed && <p role="alert">클립보드에 복사할 수 없습니다. 직접 선택해 복사하세요.</p>}
   </div>;
+}
+
+type SectionFrame = Omit<SettingsSectionProps, "save" | "children">;
+
+export interface SettingsBoundaryProps {
+  /** 계정·권한·로그인 세대가 바뀔 때 교체한다. 쿠키나 토큰은 넘기지 않는다. */
+  sessionKey: string | number | null;
+  state: SettingsState;
+  section?: SectionFrame;
+  loadingMessage?: string;
+  deniedMessage?: string;
+  errorMessage?: string;
+  retryLabel?: string;
+  onRetry?: () => void;
+  /** 기존 화면의 안내와 재시도 UI를 유지한다. null이면 안내도 숨긴다. */
+  loadingFallback?: ReactNode;
+  deniedFallback?: ReactNode;
+  errorFallback?: ReactNode;
+  children?: ReactNode;
+}
+
+/** 페이지 본문 또는 카드 한 구역을 보호한다. 권한이 없거나 확인 중이면 편집 동작도 마운트하지 않는다. */
+export function SettingsBoundary({
+  state, sessionKey, section, children, onRetry, retryLabel = "다시 시도",
+  loadingMessage = "설정을 불러오는 중입니다.", deniedMessage = "설정을 볼 권한이 없습니다.",
+  errorMessage = "설정을 불러오지 못했습니다.",
+  loadingFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{loadingMessage}</p>,
+  deniedFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{deniedMessage}</p>,
+  errorFallback = <div role="alert" className="grid justify-items-start gap-2 text-sm">
+    <p className="m-0">{errorMessage}</p>
+    {onRetry && <AdminButton type="button" variant="outline" size="sm" onClick={onRetry}>{retryLabel}</AdminButton>}
+  </div>,
+}: SettingsBoundaryProps) {
+  const ready = state === "ready" && validSettingsSession(sessionKey);
+  const body = ready ? children : state === "loading" ? loadingFallback : state === "error" ? errorFallback : deniedFallback;
+  if (!ready && body == null) return null;
+  return <Fragment key={JSON.stringify([sessionKey, state])}>
+    {section ? <SettingsSection {...section} save={undefined} actions={ready ? section.actions : undefined}>{body}</SettingsSection> : body}
+  </Fragment>;
+}
+
+type SettingsCardProps = SectionFrame & { sessionKey: string | number | null };
+
+export function AdminPasswordSection({
+  sessionKey, title = "관리자 비밀번호", description = "현재 비밀번호와 다른 12자 이상의 새 비밀번호를 입력하세요.", ...frame
+}: Omit<SettingsCardProps, "title"> & { title?: ReactNode }) {
+  if (!validSettingsSession(sessionKey)) return null;
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={{ ...frame, title, description }}>
+    <AdminPasswordSettings sessionKey={sessionKey} />
+  </SettingsBoundary>;
+}
+
+export function ApiCheckSection({
+  sessionKey, checks, run, title = "연결 점검", ...frame
+}: Omit<SettingsCardProps, "title"> & { title?: ReactNode } & Pick<ComponentProps<typeof ApiCheckList>, "checks" | "run">) {
+  if (!validSettingsSession(sessionKey)) return null;
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={{ ...frame, title }}>
+    <ApiCheckList sessionKey={sessionKey} checks={checks} run={run} />
+  </SettingsBoundary>;
+}
+
+/** 표의 기존 갱신·오류 표시와 앱별 추가 페이지 이동을 유지한다. */
+export function AuthEventSection({
+  sessionKey, rows, loading, error, onRetry, emptyMessage, tableAriaLabel, children, ...frame
+}: SettingsCardProps & Omit<AuthEventTableProps, "ariaLabel"> & { tableAriaLabel?: string; children?: ReactNode }) {
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={frame} deniedFallback={null}>
+    <AuthEventTable rows={rows} loading={loading} error={error} onRetry={onRetry}
+      emptyMessage={emptyMessage} ariaLabel={tableAriaLabel} />
+    {children}
+  </SettingsBoundary>;
 }
