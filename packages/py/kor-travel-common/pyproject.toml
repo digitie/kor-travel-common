@@ -43,6 +43,7 @@ web = [
   "pydantic>=2.11,<3",
   "SQLAlchemy[asyncio]>=2.0,<3",
 ]
+geo = ["defusedxml>=0.7.1,<1", "pyshp>=3,<4", "pyproj>=3.6,<4"]
 geoip = ["maxminddb>=2.6,<3"]
 secrets = ["cryptography>=44,<51"]
 yaml = ["PyYAML>=6,<7"]
