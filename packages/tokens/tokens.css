@@ -124,3 +124,81 @@
   --kt-font-sans: "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
   --kt-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
+
+/* 관리자 rail·포털 drawer 전용. 본문과 무관하게 같은 어두운 면을 쓴다. */
+[data-kt-surface="rail"][data-kt-service] {
+  color-scheme: dark;
+  --kt-rail-fg: #e2e8f0;
+  --kt-rail-muted: var(--kt-rail-fg);
+  --kt-rail-disabled: #cbd5e1;
+  --kt-rail-focus: #f8fafc;
+  --kt-rail-border: #94a3b8;
+  --kt-rail-destructive: #ffbaba;
+  --kt-rail-destructive-foreground: #410b12;
+  --kt-rail-destructive-hover: #ffa3a3;
+  --kt-rail-destructive-active: #ff9393;
+  --kt-rail-destructive-tint: #511923;
+}
+
+[data-kt-surface="rail"][data-kt-service="map"] {
+  --kt-rail-bg: #104424;
+  --kt-rail-hover: #17522e;
+  --kt-rail-press: #205936;
+  --kt-rail-icon: #86efac;
+  --kt-rail-active-bg: #dcfce7;
+  --kt-rail-active-fg: #14532d;
+}
+
+[data-kt-surface="rail"][data-kt-service="pinvi-admin"] {
+  --kt-rail-bg: #59132f;
+  --kt-rail-hover: #711e40;
+  --kt-rail-press: #812348;
+  --kt-rail-icon: #fda4af;
+  --kt-rail-active-bg: #ffe4e6;
+  --kt-rail-active-fg: #881337;
+}
+
+[data-kt-surface="rail"][data-kt-service="geo"] {
+  --kt-rail-bg: #102f65;
+  --kt-rail-hover: #183e77;
+  --kt-rail-press: #204985;
+  --kt-rail-icon: #93c5fd;
+  --kt-rail-active-bg: #dbeafe;
+  --kt-rail-active-fg: #1e3a8a;
+}
+
+[data-kt-surface="rail"][data-kt-service="weather"] {
+  --kt-rail-bg: #003236;
+  --kt-rail-hover: #08454b;
+  --kt-rail-press: #115259;
+  --kt-rail-icon: #5eead4;
+  --kt-rail-active-bg: #ccfbf1;
+  --kt-rail-active-fg: #134e4a;
+}
+
+[data-kt-surface="rail"][data-kt-service="transport"] {
+  --kt-rail-bg: #542e05;
+  --kt-rail-hover: #663a0a;
+  --kt-rail-press: #71400e;
+  --kt-rail-icon: #fcd34d;
+  --kt-rail-active-bg: #fef3c7;
+  --kt-rail-active-fg: #78350f;
+}
+
+[data-kt-surface="rail"][data-kt-service="concierge"] {
+  --kt-rail-bg: #3c125f;
+  --kt-rail-hover: #482782;
+  --kt-rail-press: #573190;
+  --kt-rail-icon: #c4b5fd;
+  --kt-rail-active-bg: #ede9fe;
+  --kt-rail-active-fg: #4c1d95;
+}
+
+[data-kt-surface="rail"][data-kt-service="manager"] {
+  --kt-rail-bg: #111824;
+  --kt-rail-hover: #293749;
+  --kt-rail-press: #364558;
+  --kt-rail-icon: #b6c8df;
+  --kt-rail-active-bg: #e2e8f0;
+  --kt-rail-active-fg: #1e293b;
+}

@@ -78,3 +78,8 @@
   --destructive-foreground: var(--kt-brand-foreground);
   --radius: var(--kt-radius-control);
 }
+
+:where([data-kt-surface="rail"]) {
+  --destructive-foreground: var(--kt-rail-destructive-foreground, var(--kt-surface-card));
+  --accent-foreground: var(--kt-rail-active-fg, var(--kt-brand));
+}
