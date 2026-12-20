@@ -20,6 +20,12 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-20 | FULL | [실행 이력 보호 재검토 #272](adversarial/2026-12-20-integration-272-post-fix-05.md) | A 운영·권한 / B 기능·계약 | 해당 범위 통과, 교차 검증에서 추가 수정 요청 |
+| 2026-12-20 | FULL | [읽기 실패와 잠금 #272](adversarial/2026-12-20-integration-272-post-fix-04.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |
+| 2026-12-20 | FULL | [복원 중단과 보존 #272](adversarial/2026-12-20-integration-272-post-fix-03.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |
+| 2026-12-20 | FULL | [변경 후 전체 검토 #272](adversarial/2026-12-20-integration-272-post-fix-02.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |
+| 2026-12-20 | FULL | [운영·화면·서비스 통합 #272](adversarial/2026-12-20-integration-272-post-fix.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |
+| 2026-12-20 | FULL | [기반 SDK 및 백업 #272](adversarial/2026-12-20-integration-272.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |
 | 2026-12-17 | 코드 FULL | [공용 설정·메뉴·역할](adversarial/2026-12-17-t223.md) → [재검토](adversarial/2026-12-17-t223-post-fix.md), 0528d9e → 0353cf4 → b5386b3 → 4040e2c | A 소비자 계약·프런트 / B 백엔드·릴리스·정본 | 최초 A·B BLOCK → 수정 후 A·B PASS |
 | 2026-12-17 | CI FULL | [공통 CI 속도 개선](adversarial/2026-12-17-ci-speed.md) → [재검토](adversarial/2026-12-17-ci-speed-post-fix.md), edbc1d5b → 2e953934 → 6c7aaf8c → c2841181 | A 워크플로 의미론 / B gate 정합 | 수정 후 GO |
 | 2026-12-14 | 코드 FULL | [개별 호출의 오류 표시](adversarial/2026-12-14-ops-call-first-error.md), 7a2a3ab2 | A 계약 / B 렌더링 | GO |
