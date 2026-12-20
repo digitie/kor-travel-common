@@ -605,4 +605,4 @@ export function isMapUsable(map: object | null | undefined): boolean {
   return !internals._removed && Boolean(internals.style);
 }
 
-export * from "./map-basemap.js";
+export { BASEMAP_LAYERS, BasemapPicker, BasemapNotice, useMapBasemap, type BasemapLayer, type BasemapStatus } from "./map-basemap.js";

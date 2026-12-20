@@ -26,14 +26,14 @@ function setup() {
   initializePasswordStore(path, actor);
   const options = { path, actor, bootstrapHash };
   const api = createPasswordRotation(options);
-  function post(password = current, replacement = next, version = 0) {
+  function post(current_password = current, new_password = next, version = 0) {
     return api.handle(
       new Request("https://example.org", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          current_password: password,
-          new_password: replacement,
+          current_password,
+          new_password,
           expected_version: version,
         }),
       }),

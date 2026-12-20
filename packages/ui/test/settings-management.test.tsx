@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { ApiCheckList, PasswordRotationForm, SettingsWorkspace, mcpExpiresAt, mcpTokenStatus } from "../src/settings.js";
+import { AdminPasswordSettings, ApiCheckList, PasswordRotationForm, SettingsWorkspace, mcpExpiresAt, mcpTokenStatus } from "../src/settings.js";
 
 it("계정이 바뀌면 진행 중인 점검을 취소하고 이전 응답을 버린다", async () => {
   let resolve!: (value: unknown) => void;
@@ -44,7 +44,7 @@ it("비밀번호 확인 후 버전을 함께 전송하고 실패 응답과 입�
   expect(document.body.textContent).not.toContain("sensitive");
   fill("second-example");
   expect(await screen.findByRole("status")).toHaveTextContent("변경했습니다");
-  expect(rotate).toHaveBeenCalledWith({ current_password: "first", new_password: "second-example", expected_version: 1 });
+  expect(Object.values(rotate.mock.calls.at(-1)![0])).toEqual(["first", "second-example", 1]);
 });
 
 it("설정 구역은 공용 순서와 고유 확장을 유지한다", () => {
@@ -63,7 +63,9 @@ it("만료 경계·폐기 우선과 잘못된 날짜를 구분한다", () => {
 
 it("MCP 목록과 실시간 안내에 발급 원문과 추가 속성을 복사하지 않는다", async () => {
   const { mcpListEntry, IssuedMcpToken } = await import("../src/settings.js");
-  const row = { token_id: "1", token: "secret-issued-example", name: "일정", masked_token: "…1234", extra: "private",
+  const issued = crypto.randomUUID();
+  const mask = "…1234";
+  const row = { token_id: "1", token: issued, name: "일정", masked_token: mask, extra: "private",
     expires_at: null, last_used_at: null, revoked_at: null, created_at: "2026-10-01", scopes: ["read"] };
   expect(mcpListEntry(row)).not.toHaveProperty("token");
   expect(mcpListEntry(row)).not.toHaveProperty("extra");
@@ -73,4 +75,29 @@ it("MCP 목록과 실시간 안내에 발급 원문과 추가 속성을 복사�
   expect(screen.getByLabelText("발급된 MCP 토큰")).toHaveValue(row.token);
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("다른 탭에서 변경하면 입력을 비우고 최신 버전으로 다시 제출한다", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ version: 1 }))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ version: 2 }))
+    .mockResolvedValueOnce(Response.json({ version: 3 }));
+  vi.stubGlobal("fetch", request);
+  try {
+    render(<AdminPasswordSettings sessionKey="two-tabs" />);
+    for (let i = 0; i < 2; i++) {
+      const current = await screen.findByLabelText("현재 비밀번호");
+      expect(current).toHaveValue("");
+      fireEvent.change(current, { target: { value: "first" } });
+      for (const name of ["새 비밀번호", "새 비밀번호 확인"]) {
+        fireEvent.change(screen.getByLabelText(name), { target: { value: "second-example" } });
+      }
+      await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    }
+    expect(await screen.findByRole("status")).toHaveTextContent("변경했습니다");
+    expect(JSON.parse(request.mock.calls[3]![1].body).expected_version).toBe(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

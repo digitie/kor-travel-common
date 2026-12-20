@@ -104,6 +104,7 @@ def change_password(
             raise RotationError("invalid_credentials")
         if (
             len(new) < 12
+            or not new.strip()
             or any(c in new for c in "\x00\r\n")
             or constant_time_equal(new.encode(), current.encode())
         ):

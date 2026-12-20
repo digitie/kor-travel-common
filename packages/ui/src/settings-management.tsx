@@ -84,6 +84,7 @@ export function ApiCheckList({ checks, run, sessionKey }: {
 const rotationVersion = z.object({ version: z.number().int().nonnegative() });
 type Rotation = { current_password: string; new_password: string; expected_version: number };
 type Rotate = (input: Rotation) => Promise<unknown>;
+class VersionConflict extends Error {}
 const INVALID = "새 비밀번호는 현재 값과 다른 12자 이상으로 입력해 주세요.";
 
 function newPasswordError(current: string, next: string, repeat: string) {
@@ -191,6 +192,7 @@ async function passwordRequest(input?: Rotation, signal?: AbortSignal) {
     headers: input ? { "content-type": "application/json" } : {},
     body: input ? JSON.stringify(input) : undefined, signal,
   });
+  if (response.status === 409) throw new VersionConflict();
   if (!response.ok) throw new Error("password request failed");
   return rotationVersion.parse(await response.json());
 }
@@ -202,5 +204,16 @@ export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | num
     <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
   </div>;
   if (!data) return <p role="status">변경 권한 확인 중</p>;
-  return <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={passwordRequest} />;
+  async function rotate(input: Rotation) {
+    try {
+      return await passwordRequest(input);
+    } catch (error) {
+      if (error instanceof VersionConflict) retry();
+      throw error;
+    }
+  }
+  return <div className="grid gap-3">
+    <p className="text-sm text-muted-foreground">다른 창에서 변경한 경우 최신 설정을 다시 읽습니다. 현재 비밀번호를 다시 입력하세요.</p>
+    <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={rotate} />
+  </div>;
 }

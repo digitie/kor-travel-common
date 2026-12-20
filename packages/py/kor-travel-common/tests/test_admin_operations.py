@@ -138,6 +138,7 @@ def test_password():
         lambda: change("wrong"),
         lambda: change(old, old),
         lambda: change(old, "short"),
+        lambda: change(old, " " * 12),
         lambda: change(old, new + "\n"),
         lambda: change(encoder=lambda _: "invalid"),
     ]:
@@ -155,7 +156,7 @@ def test_password():
     assert store.read().previous is None
     with pytest.raises(RotationError, match="conflict"):
         change()
-    assert [e.outcome for e in store.events] == ["failure"] * 7 + ["success", "failure"]
+    assert [e.outcome for e in store.events] == ["failure"] * 8 + ["success", "failure"]
     assert all(v not in repr(store.events) for v in (old, new, "first", "second"))
 
 
@@ -168,3 +169,17 @@ def test_failure_audit_unavailable():
     with pytest.raises(RotationError, match="audit_failed"):
         rotate_key(store, actor="admin", expected=1, new="invalid", validate=lambda _: False)
     assert store.value.version == 1
+
+
+def test_token_expiry_checked_on_every_authorization():
+    allowed = frozenset({"read"})
+    deadline = datetime.now(UTC) + timedelta(hours=1)
+    issued = issue_token(allowed, allowed=allowed, expires_at=deadline)
+    assert issued.record.expires_at == deadline
+    assert issued.record.authorize(issued.plaintext, required="read", allowed=allowed).last_used_at
+    for end in (datetime.now(UTC), deadline.replace(tzinfo=None)):
+        with pytest.raises(ValueError):
+            issue_token(allowed, allowed=allowed, expires_at=end)
+        expired = replace(issued.record, expires_at=end)
+        with pytest.raises(PermissionError):
+            expired.authorize(issued.plaintext, required="read", allowed=allowed)
