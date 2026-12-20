@@ -356,6 +356,10 @@
       "types": "./dist/map-presentation.d.ts",
       "import": "./dist/map-presentation.js"
     },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "import": "./dist/storage.js"
+    },
     "./settings": {
       "types": "./dist/settings.d.ts",
       "import": "./dist/settings.js"
