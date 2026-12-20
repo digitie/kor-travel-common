@@ -1,6 +1,6 @@
 ## 2026-12-21 — #281 관리자 설정 UI 1.7.1
 
-[두 검토자의 재검토](reviews/adversarial/2026-12-21-settings-280-post-fix-02.md)와 [제작본 대조](evidence/releases/ops-console-ui-1.7.1-catalog.md)를 마쳤다. 다음은 카탈로그 CI와 병합, 세 패키지 발행, 다운로드 대조 후 프로젝트 적용이다. Python은 그대로 둔다.
+[두 검토자의 재검토](reviews/adversarial/2026-12-21-settings-280-post-fix-02.md)와 [제작본 대조](evidence/releases/ops-console-ui-1.7.1-catalog.md)를 마쳤다. 소비자 재검토에서 창 복귀 중 이전 설정이 남는 문제를 발견해 민감한 화면에서 재인증 전에 기존 폼을 폐기한다. #280 제작본은 발행하지 않는다. #281 병합 후 새 제작본으로 카탈로그를 고정한다. Python은 그대로 둔다.
 
 ## 2026-12-20 — #279 제작본 대조와 카탈로그 고정
 

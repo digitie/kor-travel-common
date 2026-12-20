@@ -1,4 +1,6 @@
-# 관리자 설정 UI 1.7.1 제작 기록
+# 관리자 설정 UI 1.7.1 첫 후보 제작 기록
+
+이 후보는 배포하지 않는다. #281에서 설정 세션 보호를 추가해 다시 제작한다.
 
 [구현 #280](https://github.com/digitie/kor-travel-common/pull/280) 병합 커밋 `852195a7b6e47735e97c4107de35ca7ab0ad6338`의 [main 제작 실행](https://github.com/digitie/kor-travel-common/actions/runs/50685473872)을 사용했다. [배포 절차](frontend-artifact-update.md)에 따라 CI의 원본, ZIP, 세 파일의 SHA-256과 SRI를 확인했다. WSL ext4에서 별도로 제작한 후보와 바이트 단위로 같다. Python 1.9.0은 기존 제작본과 핀을 유지한다.
 
