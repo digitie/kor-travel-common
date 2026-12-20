@@ -1,6 +1,6 @@
 # kor-travel-common 컨테이너 베이스 이미지 권장안
 
-이 문서는 [규칙 문서 색인](README.md)에 속한 표준 문서로, 7개 소비 저장소의 **운영 컨테이너 이미지가 어떤 베이스에서 출발하고 어떻게 빌드하면 좋은지**를 정한다. 정본 지위: **권장안(SHOULD 이하, 강제 없음)**. 조사 원자료(저장소별 Dockerfile 판독·geo API slim 판정·위험·검증 항목)는 [T-510](../tasks/T-510-container-base-image-uniformity.md)이 갖고, 이 문서는 그 결론을 앱 팀이 바로 쓸 수 있는 형태로 정리한다. 확정 task: T-510. 마지막 갱신: 2026-12-18.
+이 문서는 [규칙 문서 색인](README.md)에 속한 표준 문서로, 7개 소비 저장소의 **운영 컨테이너 이미지가 어떤 베이스에서 출발하고 어떻게 빌드하면 좋은지**를 정한다. 정본 지위: **권장안(SHOULD 이하, 강제 없음)**. 조사 원자료(저장소별 Dockerfile 판독·geo API slim 판정·위험·검증 항목)는 [T-510](../tasks/T-510-container-base-image-uniformity.md)이 갖고, 이 문서는 그 결론을 앱 팀이 바로 쓸 수 있는 형태로 정리한다. 확정 task: T-510. 마지막 갱신: 2026-12-21.
 
 > **강제하지 않는다.** common은 앱 Dockerfile의 `FROM`을 검사하거나 막지 않으며, 검사 도구·`enforce` 승격·`versions.json` 강제 축을 두지 않는다. 앱은 다음에 Dockerfile을 손볼 때 이 권장을 기본값으로 삼고, 다르게 남길 때는 이유를 한 줄 적는다(§10).
 
@@ -60,7 +60,7 @@
 
 - Python **3.12**를 유지한다. 공유 Dagster host가 serve하는 code server 줄, PinVi·Manager 해시 잠금, geo GDAL 바인딩 ABI가 함께 움직이므로 3.13 상향은 **전 저장소가 한 번에** 하는 별도 작업이다.
 - Node **26.13.1**은 이미 전 저장소가 같다(ADR-018). 이 권장은 배포판만 하나로 모은다.
-- nginx는 현재 1.27(지난 mainline 줄)이다. 권장은 "안정 줄 하나"이며 구체 줄은 처음 옮기는 앱이 채택 때 고르고 §4.3 기록 표에 남긴다.
+- nginx 게이트웨이는 1.30-alpine을 채택했다. 안정 줄을 갱신할 때 §4.3의 표도 갱신한다.
 - digest 값 자체는 이 문서에 고정하지 않는다(§4).
 
 ## 4. digest 고정 방법과 갱신 절차
@@ -105,12 +105,12 @@
 - Python과 같은 Debian 릴리스라 apt 이름·CVE 추적·curl 설치 스크립트가 하나로 준다.
 - glibc라 native npm 모듈(sharp·lightningcss·SWC) 호환 위험이 가장 낮다.
 - 대가: alpine 쪽 5개 이미지(geo UI·transport 셋·weather web)의 이전과 약간 큰 이미지. bookworm-slim 쪽 3개(Map·PinVi·concierge)는 배포판만 한 단계 올린다.
-- `node:26.13.1-trixie-slim` tag의 존재와 arm64 포함은 처음 채택하는 앱이 §4.2로 확인한다. 아직 없으면 그 앱은 기존 배포판을 유지하고 §10으로 기록한다.
+- `node:26.13.1-trixie-slim` 핀은 §4.2로 양쪽 플랫폼을 확인했다. 새 핀에 필요한 플랫폼이 빠졌으면 기존 값을 유지하고 §10으로 기록한다.
 
 ### 5.3 nginx: 안정 줄 + alpine
 
 - gateway는 설정·인증서만 다루므로 musl의 단점이 거의 없고 이미지가 작다.
-- PinVi `infra/nginx`는 Debian 패키지 `libnginx-mod-http-geoip2` 때문에 Debian 계열이 필요하다 — 같은 nginx 줄의 Debian tag를 쓰는 예외로 둔다.
+- PinVi `infra/nginx`는 Debian 패키지 `libnginx-mod-http-geoip2` 때문에 Debian 계열이 필요하다 — nginx와 모듈을 같은 Debian 릴리스의 패키지로 설치해 ABI를 맞춘다.
 
 ## 6. 이미지 구성 원칙 — 다단계·non-root·런타임 최소 패키지
 
@@ -178,7 +178,7 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 - 모든 arm64(및 amd64) 빌드는 개발 PC의 **buildx builder 하나**(`docker-container` driver, 이름 예 `kt-multiarch`)를 쓴다. 저장소마다 builder를 새로 만들면 베이스·cache를 나눠 쓰지 못한다.
 - BuildKit GC 상한(`keepstorage`)을 정한다. 개발 PC 디스크가 주기적으로 차므로 상한 없이 두지 않는다.
 - binfmt는 WSL 재시작마다 다시 건다: `docker run --privileged --rm tonistiigi/binfmt:qemu-v9.2.2 --install arm64`.
-- builder 생성·binfmt·GC 설정의 절차 정본은 Manager 운반 문서(`docs/prod-deployment.md` §2)에 둔다(§9 순서 1).
+- builder 생성·binfmt·GC 설정의 절차 정본은 Manager 운반 문서(`docs/prod-deployment.md` §2)에 둔다.
 - 레지스트리가 없으므로 외부 cache export는 `type=local`(개발 PC 디렉터리)만 선택적으로 쓴다.
 
 ### 7.6 운반
@@ -220,27 +220,27 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 
 1. **소스와 입력.** 승인한 병합 커밋과 검토한 트리, Dockerfile 경로·target, 잠금 파일, 빌드 컨텍스트를 기록한다. manifest·lock·COPY·실제 vendor 파일의 버전과 무결성을 대조한다. UI 파일만 바뀌어도 UI를 포함하는 백엔드를 다시 검사한다.
 2. **플랫폼.** 로컬 Ubuntu-26.04 WSL2에서 소스·의존성·출력과 로컬 Docker 캐시가 ext4인지 확인한다. builder의 endpoint를 확인하고 N150용은 `linux/amd64`, Odroid용은 `linux/arm64`로 명시해 로컬에서 빌드한다. index의 해당 자식 manifest와 빌드 증거의 베이스를 대조한다. 베이스를 최종 이미지의 ID만으로 추론할 수 없다.
-3. **반출.** 단일 플랫폼으로 제작한 각 서비스의 이미지 ID(config digest), OS·CPU, 승인 커밋과 운반 파일 SHA-256을 한 기록에 묶는다. 대상에서 파일을 받자마자 대조하고 불일치하면 로드 전에 중단한다. 같은 태그가 이미 있어도 로드한 이미지 ID를 다시 읽는다.
-4. **전환.** 기존 이미지 ID·설정·예약 상태를 보존한다. 승인된 배포 도구로 전환한 뒤 실행 컨테이너의 `.Image`가 제작한 ID와 같은지 서비스마다 검사한다. 상태 점검과 실제 요청, 작업 서버 로드, 중단했던 예약 복구까지 기록한다. 일부만 바뀌면 다음 전환을 멈추고 데이터 호환성을 확인한 뒤 승인된 복구 절차를 따른다.
+3. **반출 전.** 서비스·대상별 승인 기록에서 예상 플랫폼과 소스, 빌드 결과 식별자를 읽는다. 실제 운반 tar의 manifest가 선택한 config와 레이어를 검증한다. config의 OS·CPU, 소스·내용 라벨과 순서가 있는 RootFS diff IDs를 해당 빌드 증거와 묶어 대조한다. 다른 태그나 이전 빌드가 섞여 결과가 모호하면 중단한다. 이 파일의 SHA-256을 승인 기록에 남긴다. 로컬 태그 조회만으로 tar 내용을 대신할 수 없다.
+4. **로드 전후.** 대상 호스트와 승인 플랫폼을 확인한다. 받은 파일의 SHA-256이 승인 기록과 일치할 때만 로드한다. 서비스 전환 전에 대상 엔진의 로드 결과를 대조한다. Manager의 Dagster host는 `scripts/dagster_host_image.py`의 검증 절차로 OS·CPU, 내용 라벨, 순서가 있는 RootFS diff IDs를 확인한다. 엔진 저장 방식에 따라 제작 장비와 대상의 ID 표기가 다를 수 있다. 검증한 결과와 연결된 **대상 로컬 ID**를 보존한다. 설명되지 않는 차이가 있으면 전환하지 않는다.
+5. **전환과 복구.** 기존 이미지 ID·설정·예약 상태를 보존한다. 승인된 도구로 전환하고 서비스별로 실행 중인 컨테이너의 `.Image`를 4단계의 대상 로컬 ID와 비교한다. 상태 점검과 실제 요청, 작업 서버 로드, 중단했던 예약 복구까지 기록한다. 일부만 바뀌면 다음 전환을 멈추고 데이터 호환성을 확인한 뒤 승인된 복구 절차를 따른다.
 
-아래는 단일 플랫폼 tar 운반 시 읽기 전용 대조 예다. `IMAGE`는 제작 시 고정한 로컬 이미지 참조, `ARCHIVE`는 실제 운반 파일이다. 대상 셸의 `EXPECTED_*` 값은 승인된 제작 기록에서 가져온다. `CONTAINER`는 대상에서 확인할 컨테이너 한 개다.
+아래 예시는 3~4단계를 통과한 **같은 대상 엔진**에서 마지막 두 검사를 수행한다. `HOST`와 `EXPECTED_PLATFORM`은 각각 확인한 배포 대상과 승인 계획에서, `LOADED_ID`는 검증한 로드 결과에서 가져온다. `CONTAINER`는 전환할 서비스에 대응하는 컨테이너다.
 
 ```bash
-# 제작 호스트
-docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$IMAGE"
-sha256sum "$ARCHIVE"
+# 전환 전
+case "${HOST:?}/${EXPECTED_PLATFORM:?}" in
+  n150/linux/amd64|odroid/linux/arm64) ;;
+  *) exit 1 ;;
+esac
+platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${LOADED_ID:?}") || exit 1
+test "$platform" = "$EXPECTED_PLATFORM" || exit 1
 
-# 대상 호스트에서 로드 전
-test "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "${EXPECTED_SHA256:?}" || exit 1
-
-# 전환 후, 실행 중인 서비스마다
-actual=$(docker container inspect --format '{{.Image}} {{.State.Running}}' "$CONTAINER") || exit 1
-test "$actual" = "${EXPECTED_ID:?} true" || exit 1
-platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$EXPECTED_ID") || exit 1
-test "$platform" = "${EXPECTED_PLATFORM:?}" || exit 1
+# 승인된 도구로 전환한 후, 실행 중인 서비스마다
+actual=$(docker container inspect --format '{{.Image}} {{.State.Running}}' "${CONTAINER:?}") || exit 1
+test "$actual" = "$LOADED_ID true" || exit 1
 ```
 
-베이스 index, 플랫폼 manifest, 최종 이미지 ID, tar 해시는 각각 다른 대상을 가리킨다. 같은 종류의 값끼리 비교한다. 예를 들어 N150과 Odroid에서 index가 같아도 자식 manifest가 다르면 정상이다. 같은 플랫폼의 제작 ID와 실행 ID가 다르면 태그가 같아도 미일치다. 증거에는 환경 변수나 전체 inspect 출력, 비밀값을 넣지 않는다.
+베이스 index, 플랫폼 manifest, 엔진의 이미지 ID, tar 해시는 각각 다른 대상을 가리킨다. 같은 종류의 값끼리 비교한다. N150과 Odroid에서 index가 같아도 자식 manifest가 다르면 정상이다. 같은 대상 엔진의 검증된 로컬 ID와 실행 ID가 다르면 태그가 같아도 미일치다. 증거에는 환경 변수나 전체 inspect 출력, 비밀값을 넣지 않는다.
 
 ## 9. 도입 순서
 
@@ -256,7 +256,8 @@ test "$platform" = "${EXPECTED_PLATFORM:?}" || exit 1
 
    ```dockerfile
    # base-image 권장 예외: libnginx-mod-http-geoip2가 Debian 패키지라 alpine 불가(common container-base-images §10)
-   FROM nginx:1.27-bookworm@sha256:<index>
+   FROM debian:trixie-slim@sha256:<index>
+   # nginx와 GeoIP2 모듈을 같은 배포판에서 설치하고 설정과 모듈 로드를 검증한다.
    ```
 
 2. PR 본문 — 일시적 보류(예: "trixie-slim tag에 arm64가 아직 없음, 다음 갱신 때 재확인").

@@ -145,7 +145,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 ### P-2 한 곳에 적고, 강제하지 않는다
 
-- 권장 베이스는 [권장안](../standards/container-base-images.md) §2 한 곳에 적는다. `versions.json`의 `axes.python-image`(`checked: false`)·`axes.node.image`는 그대로 두며 이 task가 고치지 않는다(바꾸려면 별도 common PR).
+- 권장 베이스는 [권장안](../standards/container-base-images.md) §3 한 곳에 적는다. `versions.json`의 `axes.python-image`(`checked: false`)·`axes.node.image`는 그대로 두며 이 task가 고치지 않는다(바꾸려면 별도 common PR).
 - **검사기·재사용 workflow 입력·`enforce` 승격은 만들지 않는다.** 앱이 권장과 다르게 남기면 Dockerfile 주석이나 PR 본문에 이유 한 줄이면 된다.
 - digest 값은 채택하는 앱이 채택 때 `docker buildx imagetools inspect`로 index digest·arm64 포함을 확인해 고른다. 같은 시기에 옮기는 앱끼리 같은 값을 쓰면 캐시를 공유하므로, 처음 채택한 앱이 고른 값을 이 문서 §최근 채택 digest에 한 줄 남겨 다음 앱이 따라간다.
 - Renovate·dependabot docker 생태계 도입은 T-507 재평가로 넘긴다.
@@ -157,7 +157,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 | 키 | tag | index digest | 확인 날짜 | 저장소 PR |
 |---|---|---|---|---|
 | debian | `debian:trixie-slim` | `sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747` | 2026-12-21 | Pinvi #923 선택 edge |
-| uv | `ghcr.io/astral-sh/uv:0.11.21` | `sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946` | 2026-12-21 | Weather #394·Transport #427·Pinvi #923 |
+| uv | `ghcr.io/astral-sh/uv:0.11.21` | `sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946` | 2026-12-21 | Weather #394·Transport #427(유지)·Pinvi #923(유지) |
 | nginx | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` | 2026-12-21 | Manager #732·Weather #394·Transport #427 |
 | node-runtime | `node:26.13.1-trixie-slim` | `sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5` | 2026-12-21 | §8의 앱 6곳 |
 | python-runtime | `python:3.12-slim-trixie` | `sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14` | 2026-12-21 | §8의 저장소 7곳 |
@@ -266,7 +266,7 @@ python tools/validate_document_links.py
 
 ## Evidence
 
-- 이 판: 코드 읽기 조사만(§고정 사실의 커밋). 이미지 pull·빌드·registry 조회 NOT_RUN(코드 읽기 조사). digest가 가리키는 Python patch·Debian 릴리스 중 주석에 없는 값(`7a8b4750`·`5e2bdb1b`·`57cd7c3a`)은 미확인.
+- 2026-12-18 초기 조사: 코드 읽기 조사만(§고정 사실의 커밋). 이미지 pull·빌드·registry 조회 NOT_RUN(코드 읽기 조사). digest가 가리키는 Python patch·Debian 릴리스 중 주석에 없는 값(`7a8b4750`·`5e2bdb1b`·`57cd7c3a`)은 미확인.
 - 앱 적용 뒤: 수용 기준 3~5의 증거는 각 앱 PR에 둔다.
 
 ## Rollback
