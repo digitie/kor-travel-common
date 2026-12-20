@@ -121,22 +121,77 @@ def test_backup_verify_swap_and_manual_rollback(env):
     assert eng.read_database_info(tools, target.database).oid == old_oid
 
 
-def test_smoke_failure_rolls_back_automatically(env):
+def test_smoke_failure_keeps_exposed_database_and_restarts_writers(env, monkeypatch):
     tools, target = env
     manifest = _backup(tools, target)
     old_oid = eng.read_database_info(tools, target.database).oid
+    calls = []
+    sample = swap._writes
 
     class FailingSmoke(swap.DbOnlyHooks):
         def smoke(self, database):
+            calls.append("smoke")
             return swap.HookResult(False, "SMOKE_TEST")
 
-    plan, record = _plan_and_run(tools, target, manifest.backup_id, hooks=FailingSmoke())
-    assert record["state"] == "rolled_back", record["phases"]
-    info = eng.read_database_info(tools, target.database)
-    assert info.oid == old_oid and info.allow_connections
-    kept = eng.read_database_info(tools, plan.staging)
-    assert kept is not None and not kept.allow_connections
+        def undrain(self):
+            calls.append("restart")
+            return swap.HookResult(True)
+
+    def late_commit(*args):
+        result = sample(*args)
+        if calls == ["smoke"]:
+            # 마지막 조회가 끝난 직후 별도 psql 연결에서 쓰고 종료한다.
+            tools.sql(target.database, "INSERT INTO t VALUES (99999, 'late')",
+                      application_name="ktdb:outside")
+        return result
+
+    monkeypatch.setattr(swap, "_writes", late_commit)
+    hooks = FailingSmoke()
+    plan, record = _plan_and_run(tools, target, manifest.backup_id, hooks=hooks)
+    assert record["state"] == "failed_latched", record["phases"]
+    assert calls == ["smoke", "restart"]
+    assert eng.read_database_info(tools, target.database).oid != old_oid
+    assert _count(tools, target.database, "v = 'late'") == 1
+    resolved = swap.resolve_latched_run(
+        tools, target, plan.run_id, confirm=f"RESOLVE {plan.run_id}", executor="test", hooks=hooks)
+    assert resolved["resolution"] == "kept_restored"
+    assert _count(tools, target.database, "v = 'late'") == 1
     assert swap.check_serving(tools, target)["ok"]
+
+
+@pytest.mark.parametrize("mode", ["swap", "rollback", "partial_drain", "smoke"])
+def test_restart_failure_latches(env, mode):
+    tools, target = env
+    manifest = _backup(tools, target)
+    calls = []
+
+    class FailedRestart(swap.DbOnlyHooks):
+        def drain(self):
+            return swap.HookResult(mode != "partial_drain")
+
+        def smoke(self, database):
+            return swap.HookResult(mode != "smoke")
+
+        def undrain(self):
+            calls.append("restart")
+            return swap.HookResult(False, "WRITER_START_FAILED:api", ("api",))
+
+    hooks = FailedRestart()
+    plan, record = _plan_and_run(tools, target, manifest.backup_id,
+                                 hooks=None if mode == "rollback" else hooks)
+    if mode == "rollback":
+        record = swap.rollback_restore_swap(
+            tools, target, plan.run_id, confirm=f"ROLLBACK {target.database} TO {plan.previous}",
+            executor="test", reason="재개 실패 시험", hooks=hooks)
+    assert calls == ["restart"]
+    assert record["state"] == "failed_latched"
+    saved = swap.load_run(target, record["run_id"])
+    assert saved["failed_writers"] == ["api"]
+    assert saved["phases"][-1]["code"] == "UNDRAIN_FAILED"
+    assert not swap.plan_restore_swap(tools, target, manifest.backup_id).can_run
+    status = swap.check_serving(tools, target)
+    assert status["allow_connections"] and not status["ok"]
+    assert status["latched_runs"] == [record["run_id"]]
 
 
 def test_plan_blocks_and_token_binding(env):
