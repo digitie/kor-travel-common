@@ -157,6 +157,15 @@ def test_smoke_failure_keeps_exposed_database_and_restarts_writers(env, monkeypa
     assert resolved["resolution"] == "kept_restored"
     assert _count(tools, target.database, "v = 'late'") == 1
     assert swap.check_serving(tools, target)["ok"]
+    with pytest.raises(eng.BackupError, match="완료된"):
+        swap.drop_previous(tools, target, plan.run_id,
+                           confirm=f"DROP {plan.previous}", executor="test")
+    rollback = swap.rollback_restore_swap(
+        tools, target, plan.run_id, confirm=f"ROLLBACK {target.database} TO {plan.previous}",
+        executor="test", reason="쓰기 대사 후 명시적 전환")
+    assert rollback["state"] == "done"
+    assert eng.read_database_info(tools, target.database).oid == old_oid
+    assert swap._oid_of(tools, target, plan.staging) == record["staging"]["oid"]
 
 
 @pytest.mark.parametrize("mode", ["swap", "rollback", "partial_drain", "smoke"])
@@ -166,6 +175,13 @@ def test_restart_failure_latches(env, mode):
     calls = []
 
     class FailedRestart(swap.DbOnlyHooks):
+        def drain_with_intent(self, persist):
+            persist(("api",))
+            path = target.root / target.role / ".runs"
+            assert any(json.loads(p.read_text()).get("writer_intent") == ["api"]
+                       for p in path.glob("*.json"))
+            return self.drain()
+
         def drain(self):
             return swap.HookResult(mode != "partial_drain")
 
@@ -186,12 +202,21 @@ def test_restart_failure_latches(env, mode):
     assert calls == ["restart"]
     assert record["state"] == "failed_latched"
     saved = swap.load_run(target, record["run_id"])
+    assert saved["writer_intent"] == ["api"]
     assert saved["failed_writers"] == ["api"]
     assert saved["phases"][-1]["code"] == "UNDRAIN_FAILED"
     assert not swap.plan_restore_swap(tools, target, manifest.backup_id).can_run
     status = swap.check_serving(tools, target)
     assert status["allow_connections"] and not status["ok"]
     assert status["latched_runs"] == [record["run_id"]]
+    if mode == "rollback":
+        run_id = record["run_id"]
+        resolved = swap.resolve_latched_run(
+            tools, target, run_id, confirm=f"RESOLVE {run_id}", executor="test")
+        assert resolved["state"] == "done"
+        assert resolved["resolution"] == "rollback_completed"
+        assert resolved["serving_oid"] == record["previous"]["oid"]
+        assert swap.load_run(target, plan.run_id)["rolled_back_by"] == run_id
 
 
 def test_plan_blocks_and_token_binding(env):
@@ -228,6 +253,7 @@ def test_latched_run_blocks_and_resolves(env):
                               reason="x", backup_id=manifest.backup_id,
                               staging={"name": plan.staging, "oid": None},
                               previous={"name": plan.previous, "oid": None})
+    record["database"]["oid"] = plan.current_oid
     swap._write_run(target, record)
     status = swap.check_serving(tools, target)
     assert not status["ok"] and status["latched_runs"] == [plan.run_id]
@@ -553,3 +579,32 @@ def test_run_record_directory_commit_and_failed_flush(env, monkeypatch):
         swap._write_run(target, record)
     assert json.loads(path.read_text()) == record
     assert list(folder.glob("*.tmp")) == []
+
+
+def test_rollback_response_lost_reconciles_real_oids(env, monkeypatch):
+    tools, target = env
+    manifest = _backup(tools, target)
+    plan, original = _plan_and_run(tools, target, manifest.backup_id)
+    rename = swap._swap_names
+
+    def lost(*args, **kwargs):
+        rename(*args, **kwargs)
+        raise eng.BackupError("CONNECTION_LOST", "commit 응답 유실")
+
+    monkeypatch.setattr(swap, "_swap_names", lost)
+    failed = swap.rollback_restore_swap(
+        tools, target, plan.run_id, confirm=f"ROLLBACK {target.database} TO {plan.previous}",
+        executor="test", reason="되돌림 응답 유실")
+    assert failed["state"] == "failed_latched"
+    run_id = failed["run_id"]
+    with monkeypatch.context() as patch:
+        patch.setattr(swap, "_oid_of", lambda *args: -1)
+        with pytest.raises(eng.BackupError, match="OID"):
+            swap.resolve_latched_run(tools, target, run_id,
+                                     confirm=f"RESOLVE {run_id}", executor="test")
+    assert swap.load_run(target, run_id)["state"] == "failed_latched"
+    done = swap.resolve_latched_run(tools, target, run_id,
+                                    confirm=f"RESOLVE {run_id}", executor="test")
+    assert done["state"] == "done"
+    assert done["serving_oid"] == original["previous"]["oid"]
+    assert swap.load_run(target, plan.run_id)["rolled_back_by"] == run_id
