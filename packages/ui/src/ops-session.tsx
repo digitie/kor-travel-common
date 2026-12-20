@@ -13,13 +13,15 @@ export type OpsSessionBoundaryProps = {
   verify: (signal: AbortSignal) => Promise<string | null>;
   /** 현재 탭과 다른 탭의 로그아웃·권한 무효화 알림을 연결하고 해제 함수를 반환한다. */
   subscribe?: (invalidate: () => void) => () => void;
+  /** 민감한 설정은 포커스 복귀 시 재인증이 끝날 때까지 기존 폼과 조회 결과를 폐기한다. */
+  clearOnFocus?: boolean;
   children: React.ReactNode;
 };
 
 type Snapshot = "pending" | "denied" | number;
 const initial = (): Snapshot => "pending";
 
-function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe: OpsSessionBoundaryProps["subscribe"]) {
+function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe: OpsSessionBoundaryProps["subscribe"], clearOnFocus: boolean) {
   let snapshot = initial();
   let generation = 0;
 
@@ -59,6 +61,11 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
       notify();
     }
 
+    function focus() {
+      if (clearOnFocus) clear("pending");
+      void refresh();
+    }
+
     function hide() {
       away = true;
       clear("pending");
@@ -85,7 +92,7 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
     }
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", show);
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", visibility);
     if (snapshot !== "denied") void refresh();
 
@@ -95,7 +102,7 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
       snapshot = initial();
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", show);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", visibility);
       unsubscribe?.();
     };
@@ -104,10 +111,10 @@ function createSessionStore(verify: OpsSessionBoundaryProps["verify"], subscribe
   return { listen, read: () => snapshot };
 }
 
-function SessionContent({ verify, subscribe, children }: OpsSessionBoundaryProps) {
+function SessionContent({ verify, subscribe, clearOnFocus = false, children }: OpsSessionBoundaryProps) {
   // 구독 등록 자체가 실패한 경우도 새 저장소에서 검증과 무효화 구독을 함께 시작한다.
   const [attempt, retry] = React.useReducer(n => n + 1, 0);
-  const store = React.useMemo(() => createSessionStore(verify, subscribe), [verify, subscribe, attempt]);
+  const store = React.useMemo(() => createSessionStore(verify, subscribe, clearOnFocus), [verify, subscribe, clearOnFocus, attempt]);
   const state = React.useSyncExternalStore(store.listen, store.read, initial);
   React.useEffect(() => {
     if (state === "denied") restoreSheetHistory();

@@ -1,3 +1,7 @@
+## 2026-12-21 — #281 관리자 설정 UI 1.7.1
+
+[두 검토자의 재검토](reviews/adversarial/2026-12-21-settings-280-post-fix-02.md)와 [제작본 대조](evidence/releases/ops-console-ui-1.7.1-catalog.md)를 마쳤다. 소비자 재검토에서 창 복귀 중 이전 설정이 남는 문제를 발견해 민감한 화면에서 재인증 전에 기존 폼을 폐기한다. #280 제작본은 발행하지 않는다. #281 병합 후 새 제작본으로 카탈로그를 고정한다. Python은 그대로 둔다.
+
 ## 2026-12-20 — #279 제작본 대조와 카탈로그 고정
 
 #272의 병합 커밋 `bb84a156bec1303ebc87a3ed6e4f478e58dcb6bb`과 Python 패키지 트리, UI·토큰·토스트 1.7.0과 Python 1.9.0 [다섯 파일](evidence/releases/ops-console-ui-1.7.0-catalog.md)을 대조했다. [설치본 재검토](reviews/adversarial/2026-12-20-integration-272-post-fix-07.md)에서 복원 후속을 확인했다. 다음은 카탈로그 검토와 CI, 병합, 네 태그와 자산 발행, 재다운로드 대조와 소비자 적용 안내다.

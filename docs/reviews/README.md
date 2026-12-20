@@ -20,6 +20,9 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-21 | FULL | [관리자 설정 #280 · 3차](adversarial/2026-12-21-settings-280-post-fix-02.md) | A 계약 / B 권한 | PASS |
+| 2026-12-21 | FULL | [관리자 설정 #280 · 2차](adversarial/2026-12-21-settings-280-post-fix.md) | A 계약 / B 권한 | BLOCK |
+| 2026-12-21 | FULL | [관리자 설정 #280 · 1차](adversarial/2026-12-21-settings-280.md) | A 계약 / B 권한 | BLOCK |
 | 2026-12-20 | FULL | [파일 보존과 상태 표시 #272](adversarial/2026-12-20-integration-272-post-fix-06.md) | A 운영 / B 기능 | 공용 변경 통과, 두 소비자 후속 |
 | 2026-12-20 | FULL | [실행 이력 보호 재검토 #272](adversarial/2026-12-20-integration-272-post-fix-05.md) | A 운영·권한 / B 기능·계약 | 해당 범위 통과, 교차 검증에서 추가 수정 요청 |
 | 2026-12-20 | FULL | [읽기 실패와 잠금 #272](adversarial/2026-12-20-integration-272-post-fix-04.md) | A 운영·권한 / B 기능·계약 | 수정 요청 |

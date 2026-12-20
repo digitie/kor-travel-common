@@ -109,6 +109,22 @@ describe("운영 화면의 세션 경계", () => {
     expect(input()).toHaveValue("");
   });
 
+  it("설정은 포커스 복귀 검증 중 이전 폼을 즉시 폐기하고 같은 계정도 빈 입력으로 연다", async () => {
+    const check = deferred();
+    const verify = vi.fn().mockResolvedValueOnce("가").mockReturnValueOnce(check.promise).mockResolvedValue(null);
+    render(<OpsSessionBoundary clearOnFocus scopeKey="관리" verify={verify}>{field}</OpsSessionBoundary>);
+    const before = await screen.findByRole("textbox");
+    fireEvent.change(before, { target: { value: "이전 입력" } });
+    fireEvent(window, new Event("focus"));
+    expect(before).not.toBeInTheDocument();
+    expect(input()).toBeNull();
+    await act(async () => check.resolve("가"));
+    expect(await screen.findByRole("textbox")).toHaveValue("");
+    fireEvent(window, new Event("focus"));
+    expect(input()).toBeNull();
+    expect(await screen.findByRole("alert")).toBeVisible();
+  });
+
   it("늦은 실패가 최신 성공을 덮지 않으며 새 오류의 원문도 노출하지 않는다", async () => {
     const late = deferred();
     const verify = vi.fn().mockReturnValueOnce(late.promise).mockResolvedValueOnce("가")
