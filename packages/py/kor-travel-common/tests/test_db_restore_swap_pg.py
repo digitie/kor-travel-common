@@ -772,3 +772,41 @@ def test_corrupt_history_blocks_changes_but_allows_partial_listing(env, content)
     with pytest.raises(eng.BackupError) as exc:
         swap._latched(target)
     assert exc.value.code == "RUN_MISSING"
+
+
+def test_gc_retains_source_until_interrupted_restore_is_resolved(env):
+    tools, target = env
+    first = _backup(tools, target)
+    time.sleep(1.1)
+    newest = _backup(tools, target)
+
+    class FailSmoke(swap.DbOnlyHooks):
+        def smoke(self, database):
+            return swap.HookResult(False, "SMOKE_TEST")
+
+    plan, record = _plan_and_run(tools, target, first.backup_id, hooks=FailSmoke())
+    assert record["state"] == "failed_latched"
+    info = eng.read_database_info(tools, target.database)
+
+    def gc(dry):
+        return eng.gc_backups(target.root, target.role, eng.RetentionPolicy(keep_count=1),
+                              system_identifier=info.system_identifier, dry_run=dry, tools=tools)
+
+    for state in ("running", "failed_latched"):
+        swap._write_run(target, {**record, "state": state})
+        for dry in (True, False):
+            with pytest.raises(eng.BackupError) as exc:
+                gc(dry)
+            assert exc.value.code == "RUN_LATCHED"
+            assert eng.load_manifest(target.root, target.role, first.backup_id) == first
+    path = swap._runs_dir(target) / (plan.run_id + ".json")
+    path.write_bytes(b"{")
+    with pytest.raises(eng.BackupError) as exc:
+        gc(False)
+    assert exc.value.code == "RUN_MISSING"
+    swap._write_run(target, record)
+    resolved = swap.resolve_latched_run(
+        tools, target, plan.run_id, confirm=f"RESOLVE {plan.run_id}", executor="test")
+    assert resolved["state"] == "done"
+    assert gc(False).delete == (first.backup_id,)
+    assert eng.load_manifest(target.root, target.role, newest.backup_id) == newest
