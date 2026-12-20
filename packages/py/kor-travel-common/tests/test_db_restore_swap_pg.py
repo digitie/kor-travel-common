@@ -669,7 +669,7 @@ def test_reopen_requires_catalog_proof_and_allows_retry(env, monkeypatch, rollba
 
 
 @pytest.mark.parametrize("latched", [False, True])
-def test_interrupted_rollback_protects_parent_until_resolved(env, latched):
+def test_interrupted_rollback_protects_parent_until_resolved(env, latched, monkeypatch):
     tools, target = env
     plan, parent = _plan_and_run(tools, target, _backup(tools, target).backup_id)
     # 실제 자식 프로세스를 연결 차단 직후, rename 전에 종료한다.
@@ -697,6 +697,33 @@ swap.rollback_restore_swap(tools, target, run_id, confirm=f"ROLLBACK {db} TO {pr
         record = swap.load_run(target, child)
         swap._Run.resume(target, record).finish("failed_latched")
     later = datetime.now(UTC) + timedelta(days=8)
+    # 잠금 안에서 자식 기록 하나만 열리지 않아도 삭제와 새 교체를 막는다.
+    real_open = os.open
+    for action, fail_at in (("gc", 2), ("drop", 1), ("latch", 1)):
+        reads = 0
+
+        def fail_child(path, *args, fail_at=fail_at, **kwargs):
+            nonlocal reads
+            if str(path).endswith(child + ".json"):
+                reads += 1
+                if reads == fail_at:
+                    raise OSError("I/O error")
+            return real_open(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "open", fail_child)
+            with pytest.raises(eng.BackupError) as exc:
+                if action == "gc":
+                    swap.gc_databases(tools, target, eng.RetentionPolicy(),
+                                      drop_databases=True, now=later)
+                elif action == "drop":
+                    swap.drop_previous(tools, target, plan.run_id, confirm=f"DROP {plan.previous}",
+                                       executor="test")
+                else:
+                    swap._latched(target)
+            assert exc.value.code == "RUN_MISSING"
+        assert swap._latched(target) == [child]
+        assert swap._oid_of(tools, target, plan.previous) == parent["previous"]["oid"]
     report = swap.gc_databases(tools, target, eng.RetentionPolicy(), drop_databases=True, now=later)
     assert [item["dropped"] for item in report] == [False]
     assert not swap.drop_previous(tools, target, plan.run_id, confirm=f"DROP {plan.previous}",
@@ -710,16 +737,38 @@ swap.rollback_restore_swap(tools, target, run_id, confirm=f"ROLLBACK {db} TO {pr
                              now=later)[0]["dropped"]
 
 
-def test_stale_rollback_does_not_latch_newer_restore(env):
+def test_stale_rollback_does_not_latch_newer_restore(env, monkeypatch):
     tools, target = env
     manifest = _backup(tools, target)
     first, _ = _plan_and_run(tools, target, manifest.backup_id)
     while swap.previous_name(target.database, swap.new_run_id()) == first.previous:
         time.sleep(0.05)
     _, latest = _plan_and_run(tools, target, manifest.backup_id)
+    def interrupt(*args, **kwargs):
+        raise SystemExit(137)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swap, "_locks", interrupt)
+        with pytest.raises(SystemExit):
+            swap.rollback_restore_swap(
+                tools, target, first.run_id,
+                confirm=f"ROLLBACK {target.database} TO {first.previous}",
+                executor="test", reason="사전 검사 중단")
+    assert not swap._latched(target)
     failed = swap.rollback_restore_swap(
         tools, target, first.run_id, confirm=f"ROLLBACK {target.database} TO {first.previous}",
         executor="test", reason="이전 실행 되돌림 거부")
     assert failed["state"] == "failed"
     status = swap.check_serving(tools, target)
     assert status["ok"] and status["oid"] == latest["staging"]["oid"]
+
+
+@pytest.mark.parametrize("content", [b"{", b"[]", b"{}", b'{"state":"bad"}'])
+def test_corrupt_history_blocks_changes_but_allows_partial_listing(env, content):
+    _, target = env
+    path = swap._runs_dir(target) / (swap.new_run_id() + ".json")
+    path.write_bytes(content)
+    assert swap.list_runs(target) == []
+    with pytest.raises(eng.BackupError) as exc:
+        swap._latched(target)
+    assert exc.value.code == "RUN_MISSING"
