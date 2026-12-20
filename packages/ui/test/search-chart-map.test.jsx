@@ -10,13 +10,14 @@ import { useImeSearch } from "../src/use-ime-search.js";
 
 afterEach(() => vi.useRealTimers());
 
-function Search({ immediate, ...options }) {
+function Search({ immediate, resetKey = 0, ...props }) {
+  const options = { resetKey, ...props };
   const [value, setValue] = useState("");
-  const { inputProps, cancel } = useImeSearch(immediate
+  const { inputProps, inputKey, cancel } = useImeSearch(immediate
     ? { ...options, value, onDraftChange: setValue }
     : options);
   return <>
-    <input aria-label="지역 검색" {...inputProps} />
+    <input key={inputKey} aria-label="지역 검색" {...inputProps} />
     <button onClick={cancel}>후보 선택</button>
     {immediate && <output>{value}</output>}
   </>;
@@ -70,13 +71,15 @@ it("동일 값 초기화·외부 필터·후보 선택·화면 이탈은 검색 
   const commit = vi.fn();
   const view = (value, resetKey) => <Search {...{ value, resetKey, onCommit: commit }} />;
   const { rerender, unmount } = render(view("", 1));
-  const input = screen.getByRole("textbox");
+  let input = screen.getByRole("textbox");
   type(input, "지역");
   rerender(view("", 2));
+  input = screen.getByRole("textbox");
   expect(input).toHaveValue("");
   wait();
   type(input, "서울");
-  rerender(view("제주", 2));
+  rerender(view("제주", 3));
+  input = screen.getByRole("textbox");
   expect(input).toHaveValue("제주");
   wait();
   type(input, "제주시");
@@ -168,12 +171,13 @@ it("초기화 뒤 제출 응답이 역순으로 도착해도 새 검색어를 �
   const commit = vi.fn();
   const view = (value, resetKey) => <Search {...{ value, resetKey, onCommit: commit }} />;
   const { rerender } = render(view("", 1));
-  const input = screen.getByRole("textbox");
+  let input = screen.getByRole("textbox");
   type(input, "A");
   wait();
   type(input, "AB");
   wait();
   rerender(view("", 2));
+  input = screen.getByRole("textbox");
   expect(input).toHaveValue("");
   type(input, "서울");
   rerender(view("AB", 2));
@@ -181,4 +185,36 @@ it("초기화 뒤 제출 응답이 역순으로 도착해도 새 검색어를 �
   expect(input).toHaveValue("서울");
   wait();
   expect(commit.mock.calls).toEqual([["A"], ["AB"], ["서울"]]);
+});
+
+it("같은 검색어를 여러 번 제출하고 응답이 섞여도 진행 중인 한글 조합을 보존한다", () => {
+  vi.useFakeTimers();
+  const commit = vi.fn();
+  const view = value => <Search value={value} onCommit={commit} />;
+  const { rerender } = render(view(""));
+  const input = screen.getByRole("textbox");
+  for (const text of ["A", "AB", "A"]) { type(input, text); wait(); }
+  fireEvent.compositionStart(input);
+  type(input, "서울");
+  for (const text of ["A", "AB", "A"]) rerender(view(text));
+  expect(input).toHaveValue("서울");
+  fireEvent.compositionEnd(input, { target: { value: "서울시" } });
+  wait();
+  expect(commit.mock.calls).toEqual([["A"], ["AB"], ["A"], ["서울시"]]);
+});
+
+it("다른 계정으로 전환하면 이전 입력의 조합 종료와 후속 입력을 격리한다", () => {
+  vi.useFakeTimers();
+  const commit = vi.fn();
+  const view = resetKey => <Search value="" resetKey={resetKey} onCommit={commit} />;
+  const { rerender } = render(view(1));
+  const old = screen.getByRole("textbox");
+  fireEvent.compositionStart(old);
+  type(old, "한");
+  rerender(view("1"));
+  fireEvent.compositionEnd(old);
+  type(old, "한글");
+  wait();
+  expect(screen.getByRole("textbox")).toHaveValue("");
+  expect(commit).not.toHaveBeenCalled();
 });
