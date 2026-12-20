@@ -1,3 +1,7 @@
+## 2026-12-18 — 컨테이너 베이스 이미지 권장안(T-510, 문서)
+
+7개 저장소 운영 이미지의 베이스를 코드로만 조사해 보니 Python은 전부 3.12인데 베이스가 다섯 갈래, Node는 전부 26.13.1인데 alpine·bookworm-slim 두 갈래였다 — odroid용 arm64 이미지를 개발 PC QEMU로 빌드하면서 캐시를 나눠 쓰지 못하는 원인이다. 첫 판은 ADR로 versions §2를 뒤집고 FROM 검사기를 `enforce`까지 올리는 제안이었으나, 소유자가 **강제 없는 권장안**으로 정했다. 그래서 검사기·`enforce`·`versions.json` 강제 축·ADR 요구를 걷어 내고 앱 팀용 정식 표준 문서 [container-base-images](standards/container-base-images.md)(권장 베이스·digest 고정과 갱신·배포판 근거·다단계/non-root/런타임 최소·QEMU 가이드·앱별 현황과 개선 항목·도입 순서·예외 기록·FAQ)를 썼다. T-510은 조사 원자료와 §최근 채택 digest 표로 남는다. ADR은 나중에 필수로 바꿀 때만 쓴다. 앱별 적용은 각 저장소 `[향후]` draft PR 몫이다.
+
 ## 2026-12-18 — 역할 형식 오류 보고기 공용화(T-225, UI 1.7.0 · Python 1.9.0 후보)
 
 geo(#707)와 PinVi(#919)가 같은 설계로 복제한 `onIssue` 보고기를 common으로 올렸다. 설계 리뷰 두 번에서 계약(닫힌 5값·512B·Origin 필수·세션 필수·5/60s·30/60s)은 건전하지만 스케치의 조합이 안전하지 않다는 판정이 나왔다 — 가입이 열린 PinVi의 일반 사용자가 Origin을 직접 써 경보를 울릴 수 있고, Next 팩토리가 Origin·세션 검사를 호출자에게 맡겼으며, Python 모듈이 `[web]` 규약을 깨고 Prometheus를 끌어오고 카운터 생성이 비멱등이었다. 그래서 Origin·세션 검사를 필수 옵션으로 올리고 검사 순서를 고정했으며, 어휘는 말단 모듈 두 개와 양방향 원문 일치 시험으로 묶고 모르는 형식 맞는 값은 그 항목만 버리게 했다(서버 먼저 배포). Python은 Prometheus 없는 핵심(라우터·상한기)과 카운터 도우미로 나눴다. 새 상한기를 둔 이유는 `web.rate_limit` 저장소에 메모리 상한이 없고 1시간 중복 제거가 따로 필요해서다. 시험: vitest 처리기·보고기·어휘, pytest 라우터·카운터·multiprocess, Next smoke(격리 설치본에서 POST → scrape). 로컬 도구 메모: 이 worktree는 Windows 경로로 만들어 WSL git이 안 되므로 git은 Git Bash에서, 검사(`scan_secrets`)는 `GIT_DIR`·`GIT_WORK_TREE`를 지정해 WSL에서 돌렸다.

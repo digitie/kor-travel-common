@@ -69,6 +69,10 @@
 - **UI 예약 필드**: `BackupHistoryRow`가 `schema_version`·`dump_format`·`file_count`를 예약한다 — 같은 이름을 다른 형으로 쓰는 앱 행 타입은 `T extends BackupHistoryRow` 제약에서 컴파일 오류가 난다. `BACKUP_STANDARD_COLUMNS`에 `dump_format`이 더해져 앱 `extraColumns`의 id `dump_format`은 표준 열과 겹쳐 쓰이지 않고 개발·시험에서 `console.error`(console 오류를 실패로 보는 시험 설정에서는 실패)가 난다.
 - **T-225 보고기 서버 응답이 복제본과 다르다**(새 API라 1.8.1 대비 깨짐은 아니고, geo·PinVi 복제본을 교체하는 앱에 해당): 어휘에 없지만 형식이 맞는 `issues` 항목은 400이 아니라 그 항목만 버리고(dropped) 204이며, 같은 (주체, 종류)는 1시간에 한 번만 센다 — 지표 이름·라벨·경보 식은 같지만 값의 뜻이 "문서 수"에서 "(주체, 종류)의 시간당 첫 관측 수"가 된다. 새 서버 처리기는 Origin·세션 검사가 필수 옵션이다.
 - **보이는 차이**(API 제거·이름 변경은 아니다): 결과 캐시 miss를 일으킨 요청의 느린 요청 표본 `sql_count`·`sql_ms`·`pool_*`·앱 계수가 0에서 적재 값으로 바뀐다(#267). `secret_scrub`은 scheme 앞에 글자가 붙은 URL의 비밀번호도 가린다(#265, 출력 모양은 그대로). Prometheus 경보 도구(#269)는 모두 추가형이다.
+ 
+### 문서 — 컨테이너 베이스 이미지 권장안(T-510)
+
+- 새 표준 문서 [container-base-images](docs/standards/container-base-images.md): 권장 베이스(Python `3.12-slim-trixie`·Node `26.13.1-trixie-slim`·nginx 안정 줄 alpine·uv digest), digest 고정·갱신 절차, 다단계·non-root·런타임 최소 패키지 원칙, QEMU(arm64) 빌드 가이드, 앱별 현황·개선 항목·도입 순서. **권장안이며 강제하지 않는다**(검사기·`enforce` 없음, versions §2 그대로).
 
 ## UI · tokens · toast 1.6.1 · Python 1.8.1 후보
 
