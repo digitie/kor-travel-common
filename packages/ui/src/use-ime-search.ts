@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
 
 export interface ImeSearchOptions {
   /** 최초 및 명시적 초기화에만 읽는다. 일반 검색 응답은 현재 편집에 영향을 주지 않는다. */
@@ -19,6 +19,7 @@ export interface ImeSearchOptions {
 /** 조합을 마친 검색어만 제출한다. 입력에 key={inputKey}를 적용해 초기화 전의 조합 이벤트를 격리한다. */
 export function useImeSearch(options: ImeSearchOptions) {
   const { value, resetKey, delayMs = 300 } = options;
+  if (typeof resetKey === "number" && !Number.isFinite(resetKey)) throw new RangeError("초기화 키는 유한한 수 또는 문자열이어야 합니다.");
   const inputKey = JSON.stringify([typeof resetKey, resetKey]);
   const [editState, setEditState] = useState({ inputKey, draft: value });
   if (editState.inputKey !== inputKey) setEditState({ inputKey, draft: value });
@@ -27,9 +28,11 @@ export function useImeSearch(options: ImeSearchOptions) {
   const composing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const submitted = useRef(value);
-  const revision = useRef(resetKey);
+  const generation = useMemo(() => ({ inputKey }), [inputKey]);
+  const active = useRef<typeof generation | null>(null);
+  const revision = useRef(inputKey);
 
-  const cancel = useCallback(() => {
+  const clearPending = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = undefined;
     composing.current = false;
@@ -38,14 +41,22 @@ export function useImeSearch(options: ImeSearchOptions) {
   useLayoutEffect(() => {
     latest.current = options;
   });
-  useLayoutEffect(() => () => clearTimeout(timer.current), []);
+  const cancel = useCallback(() => {
+    if (active.current === generation) clearPending();
+  }, [generation, clearPending]);
+  useLayoutEffect(() => {
+    active.current = generation;
+    return () => {
+      active.current = null;
+      clearPending();
+    };
+  }, [generation, clearPending]);
   useLayoutEffect(() => {
     // 제출 문자열은 응답 ID가 아니다. 같은 키로 돌아온 응답은 순서·횟수와 무관하게 무시한다.
-    if (revision.current === resetKey) return;
-    revision.current = resetKey;
-    cancel();
+    if (revision.current === inputKey) return;
+    revision.current = inputKey;
     submitted.current = input.current = value;
-  }, [value, resetKey, cancel]);
+  }, [value, inputKey]);
 
   function edit(next: string) {
     if (next === input.current) return;
@@ -55,8 +66,10 @@ export function useImeSearch(options: ImeSearchOptions) {
   }
 
   function schedule() {
+    if (active.current !== generation) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      if (active.current !== generation) return;
       timer.current = undefined;
       const { normalize, onCommit } = latest.current;
       const next = normalize ? normalize(input.current) : input.current;
@@ -72,19 +85,19 @@ export function useImeSearch(options: ImeSearchOptions) {
     inputProps: {
       value: editState.draft,
       onChange(event: ChangeEvent<HTMLInputElement>) {
-        if (revision.current !== resetKey) return;
+        if (active.current !== generation) return;
         const next = event.currentTarget.value;
         if (next === input.current) return;
         edit(next);
         if (!composing.current) schedule();
       },
       onCompositionStart() {
-        if (revision.current !== resetKey) return;
+        if (active.current !== generation) return;
         clearTimeout(timer.current);
         composing.current = true;
       },
       onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
-        if (revision.current !== resetKey) return;
+        if (active.current !== generation) return;
         if (!composing.current) return;
         composing.current = false;
         edit(event.currentTarget.value);

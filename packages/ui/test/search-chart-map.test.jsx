@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -217,4 +217,38 @@ it("다른 계정으로 전환하면 이전 입력의 조합 종료와 후속 �
   wait();
   expect(screen.getByRole("textbox")).toHaveValue("");
   expect(commit).not.toHaveBeenCalled();
+});
+
+it("이전 계정의 취소와 종료 뒤의 콜백은 현재 검색·조합에 개입할 수 없다", () => {
+  vi.useFakeTimers();
+  const commit = vi.fn();
+  const { result, rerender, unmount } = renderHook(
+    key => useImeSearch({ resetKey: key, value: "", onCommit: commit }),
+    { initialProps: 1 },
+  );
+  const old = result.current;
+  rerender(2);
+  const change = value => act(() => result.current.inputProps.onChange({ currentTarget: { value } }));
+  change("경기");
+  old.cancel();
+  wait();
+  expect(commit.mock.calls).toEqual([["경기"]]);
+  act(() => result.current.inputProps.onCompositionStart());
+  old.cancel();
+  change("경기도");
+  wait();
+  expect(commit).toHaveBeenCalledTimes(1);
+  act(() => result.current.inputProps.onCompositionEnd({ currentTarget: { value: "서울" } }));
+  wait();
+  expect(commit).toHaveBeenLastCalledWith("서울");
+  rerender(1);
+  change("부산");
+  old.cancel();
+  wait();
+  expect(commit).toHaveBeenLastCalledWith("부산");
+  const last = result.current;
+  unmount();
+  last.inputProps.onChange({ currentTarget: { value: "세종" } });
+  wait();
+  expect(commit).toHaveBeenCalledTimes(3);
 });
