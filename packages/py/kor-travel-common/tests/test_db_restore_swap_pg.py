@@ -524,3 +524,32 @@ def test_toc_listing_from_toc_dat_alone(env, tmp_path):
     except eng.BackupError as exc:
         pytest.xfail(f"toc.dat만으로는 나열하지 못한다({exc.code}) — 설계 §12.8 결정 6")
     assert eng.toc_digest(listing)[0] == manifest.dump["toc_sha256"]
+
+
+def test_run_record_directory_commit_and_failed_flush(env, monkeypatch):
+    _, target = env
+    synced = []
+    flush = swap._fsync_dir
+    record = {"run_id": "test", "phase": "start"}
+    folder = target.root / target.role / ".runs"
+    path = folder / "test.json"
+
+    def sync(directory):
+        assert json.loads(path.read_text()) == record
+        synced.append(directory)
+        flush(directory)
+
+    monkeypatch.setattr(swap, "_fsync_dir", sync)
+    swap._write_run(target, record)
+    assert synced == [folder, folder.parent, target.root]
+
+    def fail(directory):
+        assert directory == folder
+        raise OSError("directory sync failed")
+
+    monkeypatch.setattr(swap, "_fsync_dir", fail)
+    record["phase"] = "failed_latched"
+    with pytest.raises(OSError, match="directory sync failed"):
+        swap._write_run(target, record)
+    assert json.loads(path.read_text()) == record
+    assert list(folder.glob("*.tmp")) == []

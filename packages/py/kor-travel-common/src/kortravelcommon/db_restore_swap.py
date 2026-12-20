@@ -43,6 +43,7 @@ from .db_backup import (
     TrustPolicy,
     VerifyResult,
     _artifact_dir,
+    _fsync_dir,
     _ident,
     _margin,
     _mkdir,
@@ -248,12 +249,21 @@ def _write_run(target: SwapTarget, record: dict[str, Any]) -> None:
     path = _runs_dir(target) / f"{record['run_id']}.json"
     tmp = path.with_suffix(f".{secrets.token_hex(4)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    os.fchmod(fd, target.modes.file_mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), target.modes.file_mode)
+            json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    # 처음 쓰는 역할·.runs도 전원 장애 뒤에 다시 찾을 수 있게 부모까지 기록한다.
+    # 실패했을 때에는 교체된 실행 기록을 지우지 않고 호출자에게 알린다.
+    _fsync_dir(path.parent)
+    _fsync_dir(path.parent.parent)
+    _fsync_dir(target.root)
 
 
 def _read_run(target: SwapTarget, path: Path) -> dict[str, Any]:
