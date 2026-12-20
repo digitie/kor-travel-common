@@ -61,27 +61,31 @@ export function BasemapNotice({ copy, showNoticeLink, onRetry, onDismiss }: {
 export function useMapBasemap(options: BasemapOptions = {}) {
   const [layer, setLayer] = useState<BasemapLayer>(options.initialLayer ?? "Base");
   const [visible, setVisible] = useState(false);
+  const retired = useRef(new WeakSet<BasemapStatus["retry"]>());
   const outage = useRef<Pick<BasemapStatus, "since" | "retry"> | null>(null);
   const { onIssue, onLayerChange, layerType = layer } = options;
   const onBasemapStatus = useCallback(({ status, since, retry }: BasemapStatus) => {
+    if (retired.current.has(retry)) return;
     const previous = outage.current;
     if (status === "disposed") {
-      if (previous) {
+      retired.current.add(retry);
+      if (previous?.retry === retry) {
         outage.current = null;
         setVisible(false);
       }
       return;
     }
     if (status === "degraded") {
-      outage.current = { since: previous?.since ?? since, retry };
-      if (previous) return;
+      if (previous?.retry === retry) return;
+      if (previous) retired.current.add(previous.retry);
+      outage.current = { since, retry };
     } else {
-      if (!previous) return;
+      if (previous?.retry !== retry) return;
       outage.current = null;
     }
     setVisible(status === "degraded");
     try {
-      onIssue?.(previous
+      onIssue?.(status === "ok" && previous
         ? { kind: "basemap-recovered", durationMs: Math.max(0, since - previous.since) }
         : { kind: "basemap-degraded" });
     } catch { /* 선택형 계측의 오류가 지도와 엔진에 전파되지 않게 한다. */ }

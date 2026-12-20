@@ -68,12 +68,16 @@ it("지도 교체는 복구로 기록하지 않고 이전 재시도와 숨김을
   render(<Map />);
   const user = userEvent.setup();
   for (const dismiss of [false, true]) {
-    act(() => notify(event));
+    const current = { ...event, retry: dismiss ? vi.fn() : first };
+    act(() => notify(current));
     if (dismiss) await user.click(screen.getByRole("button", { name: "바탕지도 안내 닫기" }));
-    act(() => notify({ ...event, status: "disposed" }));
+    act(() => notify({ ...current, status: "disposed" }));
     expect(screen.queryByRole("status")).toBeNull();
   }
   act(() => notify({ ...event, retry: next }));
+  act(() => notify(event));
+  act(() => notify({ ...event, status: "ok" }));
+  act(() => notify({ ...event, status: "disposed" }));
   await user.click(screen.getByText("바탕지도 다시 불러오기"));
   expect(first).not.toHaveBeenCalled();
   expect(next).toHaveBeenCalledOnce();

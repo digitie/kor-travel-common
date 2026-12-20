@@ -156,9 +156,9 @@
     "vite": "8.3.8",
     "vite-tsconfig-paths": "6.1.1",
     "vitest": "5.1.0",
-    "vworld-map-core": "1.1.0",
-    "vworld-map-rn": "1.1.0",
-    "vworld-map-web": "1.1.0",
+    "vworld-map-core": "1.2.0",
+    "vworld-map-rn": "1.2.0",
+    "vworld-map-web": "1.2.0",
     "zod": "4.6.7",
     "zustand": "5.1.0",
     "@kor-travel/toast": "1.7.0"

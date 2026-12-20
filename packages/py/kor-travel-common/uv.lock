@@ -1157,7 +1157,7 @@ requires-dist = [
     { name = "pyproj", marker = "extra == 'geo'", specifier = ">=3.6,<4" },
     { name = "pyshp", marker = "extra == 'geo'", specifier = ">=3,<4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71" },
+    { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=f38411a5ef5e7ad72090d3bc74ef04d34f56cc20" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "sqlalchemy", marker = "extra == 'daemon-pool'", specifier = "==2.0.54" },
@@ -2163,7 +2163,7 @@ wheels = [
 [[package]]
 name = "python-vworld-api"
 version = "0.1.0"
-source = { git = "https://github.com/digitie/python-vworld-api?rev=3b174abea1a1e734c60a9c2522b2844474a1ec71#3b174abea1a1e734c60a9c2522b2844474a1ec71" }
+source = { git = "https://github.com/digitie/python-vworld-api?rev=f38411a5ef5e7ad72090d3bc74ef04d34f56cc20#f38411a5ef5e7ad72090d3bc74ef04d34f56cc20" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },

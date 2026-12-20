@@ -643,13 +643,13 @@
     "vworld-map-core": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.1.0",
+      "recommended": "1.2.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "vworld-map-web": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.1.0",
+      "recommended": "1.2.0",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "nativewind": {
@@ -673,7 +673,7 @@
     "vworld-map-rn": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.1.0",
+      "recommended": "1.2.0",
       "source": "GitHub 원본의 라이선스·소스 동봉 패치"
     },
     "react-native": {
@@ -2351,7 +2351,7 @@
       },
       "python-vworld-api": {
         "repo": "https://github.com/digitie/python-vworld-api",
-        "ref": "3b174abea1a1e734c60a9c2522b2844474a1ec71"
+        "ref": "f38411a5ef5e7ad72090d3bc74ef04d34f56cc20"
       },
       "kor-travel-common": {
         "repo": "https://github.com/digitie/kor-travel-common",
@@ -2360,7 +2360,7 @@
       },
       "python-krex-api": {
         "repo": "https://github.com/digitie/python-krex-api",
-        "ref": "c5b31609006bdd96fba7e84fdd5abf39dca41957"
+        "ref": "9ef46801ecff3009082bbddf4037130820a1ab94"
       }
     },
     "source": "vm §2.7; be §5.1"
