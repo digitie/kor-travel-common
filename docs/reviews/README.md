@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-21 | FULL | [창 복귀 시 재인증 #281](adversarial/2026-12-21-settings-281.md) | A 계약 / B 격리 | PASS |
 | 2026-12-21 | FULL | [관리자 설정 #280 · 3차](adversarial/2026-12-21-settings-280-post-fix-02.md) | A 계약 / B 권한 | PASS |
 | 2026-12-21 | FULL | [관리자 설정 #280 · 2차](adversarial/2026-12-21-settings-280-post-fix.md) | A 계약 / B 권한 | BLOCK |
 | 2026-12-21 | FULL | [관리자 설정 #280 · 1차](adversarial/2026-12-21-settings-280.md) | A 계약 / B 권한 | BLOCK |
