@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { z } from "zod";
+import { AdminButton } from "./admin-feedback.js";
+import { useOpsQuery } from "./ops-query.js";
+import { Input } from "./input.js";
+import { cn } from "./utils.js";
+
+const GROUPS = {
+  general: "일반 설정", providers: "연동 설정", storage: "파일 관리", backup: "백업",
+  retention: "보존 정책", credentials: "비밀번호·키", audit: "로그인·관리자 감사", mcp: "MCP 토큰",
+} as const;
+type SectionKey = keyof typeof GROUPS;
+
+/** 권한 확인을 마친 화면만 넘긴다. 앱 전용 영역은 마지막에 둔다. */
+export function SettingsWorkspace({ sections, children, className }: {
+  sections?: Partial<Record<SectionKey, ReactNode>>; children?: ReactNode; className?: string;
+}) {
+  return <div data-slot="settings-workspace" className={cn("grid min-w-0 gap-4", className)}>
+    {(Object.keys(GROUPS) as SectionKey[]).map(key => sections?.[key] ?
+      <section key={key} className="min-w-0" aria-label={GROUPS[key]} data-section={key}>{sections[key]}</section> : null)}
+    {children}
+  </div>;
+}
+
+const STATUS = { ok: "정상", failed: "실패", timeout: "시간 초과", unconfigured: "설정 필요" } as const;
+const checkResponse = z.object({
+  id: z.string(), status: z.enum(["ok", "failed", "timeout", "unconfigured"]),
+  elapsed_ms: z.number().nonnegative().finite(),
+});
+type Check = { id: string; label: string; description?: string };
+type Runner = (id: string, signal: AbortSignal) => Promise<unknown>;
+
+function CheckRow({ check, run }: { check: Check; run: Runner }) {
+  const flight = useRef<AbortController | null>(null);
+  const [state, setState] = useState("점검 전");
+  const pending = state === "점검 중";
+  useEffect(() => () => { flight.current?.abort(); flight.current = null; }, []);
+  async function start() {
+    if (flight.current) return;
+    const request = new AbortController();
+    flight.current = request;
+    setState("점검 중");
+    const timer = setTimeout(() => {
+      if (request !== flight.current) return;
+      flight.current = null;
+      request.abort();
+      setState(STATUS.timeout);
+    }, 15000);
+    try {
+      const data = checkResponse.parse(await run(check.id, request.signal));
+      if (data.id !== check.id) throw new Error();
+      if (request === flight.current) setState(STATUS[data.status] + " · " + Math.round(data.elapsed_ms) + " ms");
+    } catch {
+      if (request === flight.current) setState("점검 실패");
+    } finally {
+      clearTimeout(timer);
+      if (request === flight.current) {
+        flight.current = null;
+      }
+    }
+  }
+  return <li className="flex min-w-0 flex-wrap items-center gap-3 py-3">
+    <div className="min-w-32 flex-1"><div className="text-sm font-medium">{check.label}</div>
+      {check.description && <p className="text-xs text-muted-foreground">{check.description}</p>}</div>
+    <span role="status" className="text-sm tabular-nums">{state}</span>
+    <AdminButton type="button" variant="outline" loading={pending} aria-label={check.label + " 점검"}
+      onClick={() => void start()}>점검</AdminButton>
+  </li>;
+}
+
+/** 권한/계정 전환 시 진행 중인 작업과 이전 결과까지 버린다. */
+export function ApiCheckList({ checks, run, sessionKey }: {
+  checks: readonly Check[]; run: Runner; sessionKey: string | number;
+}) {
+  return <ul key={sessionKey} aria-label="API 점검" className="divide-y divide-kt-border">
+    {checks.map(check => <CheckRow key={check.id} check={check} run={run} />)}
+  </ul>;
+}
+
+const rotationVersion = z.object({ version: z.number().int().nonnegative() });
+type Rotation = { current_password: string; new_password: string; expected_version: number };
+type Rotate = (input: Rotation) => Promise<unknown>;
+const INVALID = "새 비밀번호는 현재 값과 다른 12자 이상으로 입력해 주세요.";
+
+function newPasswordError(current: string, next: string, repeat: string) {
+  if (!current || next === current || !next.trim() || Array.from(next).length < 12 ||
+    new TextEncoder().encode(next).length > 1024 || /[\r\n\0]/.test(next)) return INVALID;
+  if (repeat !== next) return "새 비밀번호가 일치하지 않습니다.";
+  return null;
+}
+
+function RotationFields({ initialVersion, rotate }: { initialVersion: number; rotate: Rotate }) {
+  const inFlight = useRef(false);
+  const version = useRef(initialVersion);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(form: HTMLFormElement) {
+    if (inFlight.current) return;
+    const data = new FormData(form);
+    const current = String(data.get("current") ?? "");
+    const next = String(data.get("next") ?? "");
+    const problem = newPasswordError(current, next, String(data.get("repeat") ?? ""));
+    if (problem) { setResult({ ok: false, text: problem }); return; }
+    inFlight.current = true;
+    setBusy(true);
+    setResult(null);
+    try {
+      const updated = rotationVersion.parse(await rotate({
+        current_password: current, new_password: next, expected_version: version.current,
+      }));
+      if (updated.version <= version.current) throw new Error();
+      version.current = updated.version;
+      setResult({ ok: true, text: "비밀번호를 변경했습니다." });
+    } catch {
+      setResult({ ok: false, text: "변경을 확인하지 못했습니다. 현재 비밀번호와 최신 설정을 확인해 주세요." });
+    } finally {
+      form.reset();
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return <form onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }} className="grid gap-3">
+    <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+      <legend className="sr-only">비밀번호 변경</legend>
+      <label className="grid gap-1 text-sm sm:col-span-2">현재 비밀번호
+        <Input required type="password" name="current" autoComplete="current-password" /></label>
+      <label className="grid gap-1 text-sm">새 비밀번호
+        <Input required type="password" name="next" autoComplete="new-password" /></label>
+      <label className="grid gap-1 text-sm">새 비밀번호 확인
+        <Input required type="password" name="repeat" autoComplete="new-password" /></label>
+    </fieldset>
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {result && <p role={result.ok ? "status" : "alert"} className="text-sm">{result.text}</p>}
+      <AdminButton type="submit" loading={busy}>비밀번호 변경</AdminButton>
+    </div>
+  </form>;
+}
+
+export function PasswordRotationForm({ version, sessionKey, rotate }: {
+  version: number; sessionKey: string | number; rotate: Rotate;
+}) {
+  return <RotationFields key={JSON.stringify([sessionKey, version])} initialVersion={version} rotate={rotate} />;
+}
+
+export const MCP_EXPIRY_OPTIONS = [
+  { value: "30", label: "30일" }, { value: "7", label: "7일" },
+  { value: "90", label: "90일" }, { value: "never", label: "무기한" },
+] as const;
+
+export function mcpExpiresAt(value: typeof MCP_EXPIRY_OPTIONS[number]["value"], now = Date.now()) {
+  if (!MCP_EXPIRY_OPTIONS.some(o => o.value === value)) throw new RangeError("invalid expiry");
+  return value === "never" ? null : new Date(now + Number(value) * 86400000).toISOString();
+}
+
+export function mcpTokenStatus(token: { revoked_at: string | null; expires_at: string | null }, now = Date.now()) {
+  if (token.revoked_at) return "revoked";
+  return token.expires_at === null || Date.parse(token.expires_at) > now ? "active" : "expired";
+}
+
+type McpRow = {
+  token_id: string; name: string; masked_token: string; scopes: readonly string[];
+  expires_at: string | null; last_used_at: string | null; revoked_at: string | null;
+};
+
+/** 발급 응답에 포함된 토큰 원문이나 앱 전용 속성을 목록 캐시에 복사하지 않는다. */
+export function mcpListEntry<S extends string>(row: McpRow & { scopes: S[]; created_at: string; user_id?: string | null }) {
+  const { token_id, name, masked_token, expires_at, last_used_at, revoked_at, created_at, user_id } = row;
+  return { token_id, name, masked_token, expires_at, last_used_at, revoked_at, created_at, user_id, scopes: [...row.scopes] };
+}
+
+export function McpTokenDetails({ token }: { token: McpRow }) {
+  const status = mcpTokenStatus(token);
+  const time = (value: string) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
+  return <div className="grid min-w-0 gap-1 text-sm">
+    <span className="font-mono break-all">{token.masked_token}</span>
+    <span>{({ active: "사용 중", revoked: "회수됨", expired: "만료됨" })[status]}
+      {" · 만료 "}{token.expires_at ? time(token.expires_at) : "무기한"}
+      {" · 마지막 사용 "}{token.last_used_at ? time(token.last_used_at) : "기록 없음"}</span>
+    {token.scopes.length > 0 && <span className="break-all">권한 범위 {token.scopes.join(", ")}</span>}
+  </div>;
+}
+
+/** 인증이 끝난 같은 출처의 관리자 전용 경로만 사용한다. 미구성 상태를 변경 가능으로 표시하지 않는다. */
+async function passwordRequest(input?: Rotation, signal?: AbortSignal) {
+  const response = await fetch("/api/auth/password", {
+    method: input ? "POST" : "GET", cache: "no-store", redirect: "error", credentials: "same-origin",
+    headers: input ? { "content-type": "application/json" } : {},
+    body: input ? JSON.stringify(input) : undefined, signal,
+  });
+  if (!response.ok) throw new Error("password request failed");
+  return rotationVersion.parse(await response.json());
+}
+
+export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | number }) {
+  const { data, failed, retry } = useOpsQuery(["password", sessionKey], signal => passwordRequest(undefined, signal));
+  if (failed) return <div className="flex flex-wrap items-center gap-3">
+    <p role="status" className="text-sm text-muted-foreground">비밀번호 변경을 사용할 수 없습니다. 관리자 권한과 저장소 설정을 확인해 주세요.</p>
+    <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
+  </div>;
+  if (!data) return <p role="status">변경 권한 확인 중</p>;
+  return <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={passwordRequest} />;
+}
