@@ -19,6 +19,10 @@
 - 계획 JSON에 `manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, 이력 행에 `schema_version`·`dump_format`·`file_count`·`sha256_kind`(선택 필드).
 - 새 export: `SCHEMA_VERSION`(이제 2)·`SUPPORTED_SCHEMA_VERSIONS`·`BACKUP_ENGINE_VERSION`·`MAX_DUMP_FILES`·`DUMP_NAME`·`DUMP_DIR_NAME`·`DUMP_FORMATS`·`artifact_files`·`content_digest`·`dump_bytes`·`dump_path`·`toc_tables`·`missing_tables`. `Manifest`에 `schema_version`·`files`·`engine_version`·`requires`·`manifest_sha256`·`sums_sha256` 필드와 `dump_format`·`dump_relpath`·`payload_files` 속성.
 
+### 관리자 사이드바 프로필(#275·#276)
+
+`AdminShell`에 `railService`와 `AdminRailService` 타입을 추가했다. 서비스 지정 시 rail·drawer가 같은 어두운 팔레트와 중립 메뉴 글자를 쓴다. 지정하지 않은 셸의 기본 색조와 브랜드 파생식은 유지한다. 브랜드 rail 안의 위험 버튼은 전용 전경·상태 색을 쓰며 메뉴 아이콘에 `data-slot="app-menu-icon"`을 추가했다. [서비스별 이관과 검사](docs/standards/admin-console.md#ac-7-이관)
+
 ### UI(`@kor-travel/ui/backup-restore`·`backup-restore-model`)
 
 - `BackupHistoryTable` 표준 열 `dump_format`(머리글 `형식`, `directory · 파일 N개`, 모르면 빈 칸 표기). 기본 열에는 넣지 않는다.

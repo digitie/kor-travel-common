@@ -13,7 +13,42 @@
 | AC-4 | MUST | 메뉴·그룹 라벨은 한국어다. 영어는 고유명사(Dagster, Grafana, POI, VWorld 등)와 제공자 원문에만 쓴다. |
 | AC-5 | SHOULD | 같은 개념은 앱 사이에 같은 이름을 쓴다(예: `대시보드`, `설정`). 앱 도메인 그룹 이름은 앱이 정하되 기존 그룹과 겹치지 않게 한다. |
 | AC-6 | MUST | rail 하단에는 `AdminIdentity`로 로그인 계정과 권한 라벨을 표시하고 그 아래에 로그아웃을 둔다. 역할 키 원문은 표시하지 않는다. |
-| AC-7 | MUST | 관리자 rail은 `AdminShell railTone="brand"`(Concierge식 브랜드 색 어두운 면)를 쓴다. UI 1.5.0의 기본값은 `surface`이므로 각 앱이 채택 PR에서 rail 안의 앱 고유 토큰 사용을 `kt-` 토큰으로 옮긴 뒤 켠다. 색 조정은 `--kt-rail-*`로만 하고 rail 요소의 `--kt-surface-card`를 직접 덮지 않는다. shadcn 계열 부품의 대비는 `@kor-travel/tokens/shadcn.css`(scoped alias 재계산)를 불러온 앱에서만 보장된다. |
+| AC-7 | MUST | 관리자 rail·drawer는 아래 서비스별 어두운 면과 중립 메뉴 글자를 쓴다. 서비스명과 도메인 아이콘을 함께 표시한다. 색 외에도 선택 표시와 `aria-current="page"`를 유지한다. 밝은 면은 아래 예외 절차를 따른다. |
+
+### AC-7 이관
+
+UI와 tokens를 함께 갱신한다. 전역에서 `@kor-travel/tokens/theme.css`(내부에 `tokens.css` 포함)와 `@kor-travel/tokens/shadcn.css`를 불러오고 Tailwind의 검사 경로에 UI 배포 코드를 넣는다. `AdminShell`에 다음과 같이 서비스 식별자를 지정한다.
+
+```tsx
+<AdminShell railTone="brand" railService="weather" brand={brand} menu={menu} railFooter={footer}>
+  {children}
+</AdminShell>
+```
+
+`@kor-travel/ui`의 `AdminRailService`가 허용하는 값은 아래 일곱 개다. 서비스만 지정하면 `brand`, 둘 다 생략하면 기존 `surface`다. 명시한 `surface`는 프로필을 끈다. 서비스 없는 `brand`는 이전 앱 호환용으로만 브랜드 색에서 파생한다. 두 속성은 데스크톱 rail과 포털 drawer에 직접 붙으므로 상위 요소에 서비스 속성을 두지 않는다.
+
+| 서비스와 조사 기준(origin/main) | 색조 | 선택자 |
+|---|---|---|
+| Map `b336830` | Forest Green | `[data-kt-surface="rail"][data-kt-service="map"]` |
+| Pinvi Admin `0a35a2b` | Deep Rose (Modern Rose) | `[data-kt-surface="rail"][data-kt-service="pinvi-admin"]` |
+| Geo `dc03493` | Trust Blue | `[data-kt-surface="rail"][data-kt-service="geo"]` |
+| Weather `9f27360` | Ocean Teal | `[data-kt-surface="rail"][data-kt-service="weather"]` |
+| Transport `3091321` | Warm Amber | `[data-kt-surface="rail"][data-kt-service="transport"]` |
+| Concierge `208602f` | Royal Violet | `[data-kt-surface="rail"][data-kt-service="concierge"]` |
+| Docker Manager `7c974d6` | Slate Gray | `[data-kt-surface="rail"][data-kt-service="manager"]` |
+
+조사 시점에는 일곱 앱 모두 `railTone="brand"`만 지정했고 Pinvi만 별도 팔레트를 선언했다. Pinvi의 밝은 면 재정의와 Transport의 `admin-polish.css` 배경 연장용 파생식을 제거한다. 다른 앱도 rail 안의 앱 전용 색을 공용 의미 토큰으로 바꾼다. `--kt-surface-card`를 직접 덮지 않는다. `AppMenu` 아이콘은 `currentColor`를 쓰고 활성 상태에서는 선택 글자색을 따른다.
+
+- [토큰 정본](../../packages/tokens/tokens.css)의 서비스별 명시 팔레트를 사용한다. 밝기와 채도를 고정하는 기존 파생식에서 가까워졌던 서비스 쌍을 구분하도록 21쌍의 배경 ΔEOK를 0.08 이상으로 유지한다. 배경·hover·누름 위 글자와 위험 문구, 선택 면 위 글자, 위험 배지와 위험 버튼의 글자는 4.5:1 이상, 아이콘·포커스·테두리·선택 면은 3:1 이상이어야 한다.
+- 공용 저장소에서 `python3 -m unittest tests.test_admin_rail`과 `node tools/check_admin_rail.mjs weather 경로/admin-shell.tsx`를 실행한다. 두 번째 명령은 해당 서비스와 실제 셸 파일로 바꾼다. 정적 검사는 직접 쓴 JSX 문자열을 확인한다. 동적 값이나 스프레드로 덮는 경우에는 렌더링 결과를 따로 확인한다. 채택 PR에서 데스크톱 펼침·접힘, 모바일 drawer, 키보드 포커스, 위험 상태와 본문 색 보존을 검증한다.
+
+### AC-7 밝은 면 예외
+
+소유자 결정·날짜·근거를 앱 ADR 또는 채택 PR과 아래 표에 기록한다. 밝은 면은 서비스 프로필 없이 `brand`를 쓰고 rail과 drawer 양쪽에 `--kt-rail-` 접두의 `bg`, `fg`, `muted`, `hover`, `press`, `icon`, `active-bg`, `active-fg`, `border`, `focus`, `disabled`, `destructive`, `destructive-tint`, `destructive-foreground`, `destructive-hover`, `destructive-active`를 모두 명시해 같은 대비 기준을 통과해야 한다. 위험 글자와 채운 버튼은 `destructive`를 공유하고 배지는 `destructive-tint`, 채운 버튼 글자는 `destructive-foreground`를 쓴다.
+
+| 앱 | 소유자 결정과 근거 | 종료 조건 |
+|---|---|---|
+| Pinvi | 2026-12-19 #922 `0a35a2bd`에서 Manager와 유사한 적갈색을 피해 밝은 면으로 복원했다. 기존 위험 색은 대비 미달이므로 이관 전 상태를 합격으로 보지 않는다. | #276의 `pinvi-admin` 채택 시 종료 |
 
 ## 2. 기준 역할
 
