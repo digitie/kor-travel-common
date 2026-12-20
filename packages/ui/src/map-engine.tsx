@@ -604,3 +604,5 @@ export function isMapUsable(map: object | null | undefined): boolean {
   const internals = map as { _removed?: unknown; style?: unknown };
   return !internals._removed && Boolean(internals.style);
 }
+
+export * from "./map-basemap.js";
