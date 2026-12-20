@@ -12,7 +12,8 @@ common을 런타임 의존으로 둘 수 없는 소비자(독립 실행 스크�
    `--common-branch`를 함께 주면 `common_commit`이 그 브랜치(보통 main)의 조상이어야 한다
 4. `referenced_by` 파일에 SHA-256 리터럴이 실제로 적혀 있다(런타임 자기 검증 상수와 동기)
 5. 서로 상대 import로 묶인 원본(`COUPLED_SOURCES`, 백업 엔진 `db_backup.py`·`db_restore_swap.py`)은
-   한 매니페스트(= 같은 common 커밋)에 **둘 다** 있고 사본이 **같은 디렉터리**에 있다
+   한 매니페스트(= 같은 common 커밋)에 **둘 다** 있고 사본이 **같은 디렉터리**에 있으며
+   원본과 **같은 파일 이름**(`db_backup.py`·`db_restore_swap.py`)을 쓴다(`from .db_backup import …`)
 
     python tools/check_vendored_copies.py --root <consumer> \
         --manifest kor-travel-common.vendored.json --common-root <common checkout>
@@ -118,11 +119,17 @@ def common_blob(common: Path, commit: str, source: str) -> bytes | None:
 
 
 def coupled_problems(copies: list[dict]) -> list[str]:
-    """묶음 원본(`COUPLED_SOURCES`)이 한 매니페스트에 모두 있고 같은 디렉터리인지."""
+    """묶음 원본(`COUPLED_SOURCES`)이 한 매니페스트에 모두 있고 같은 디렉터리·같은 이름인지."""
     chosen = {copy["source"]: copy["path"] for copy in copies if copy["source"] in COUPLED_SOURCES}
     if not chosen:
         return []
     names = ", ".join(PurePosixPath(source).name for source in COUPLED_SOURCES)
+    renamed = [f"{path}: 파일 이름이 원본({PurePosixPath(source).name})과 달라 상대 import가 깨진다 — "
+               "이름을 바꾸지 않는다"
+               for source, path in chosen.items()
+               if PurePosixPath(path).name != PurePosixPath(source).name]
+    if renamed:
+        return renamed
     missing = [PurePosixPath(source).name for source in COUPLED_SOURCES if source not in chosen]
     if missing:
         return [f"{', '.join(missing)}: 사본이 없다 — {names}는 같은 common 커밋의 한 묶음이다"]

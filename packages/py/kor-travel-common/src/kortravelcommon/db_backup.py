@@ -539,10 +539,16 @@ def toc_digest(listing: str) -> tuple[str, int, list[str]]:
     return digest.hexdigest(), entries, sorted(owners)
 
 
+# 필드 구분은 공백 하나다. 공백이 연속하거나 탭 등이 있으면 식별자 안의 공백과 구별할 수 없다.
+_AMBIGUOUS_TOC_SPACE = re.compile(r"\s\s|[^\S ]")
+
+
 def toc_tables(listing: str) -> list[tuple[str, str]]:
     """`pg_restore --list`의 `TABLE` 항목(스키마, 이름). 복원 뒤 빠진 테이블 확인(설계 §5.3)에 쓴다.
 
     이름에 공백이 있으면 필드 경계를 알 수 없으므로 건너뛴다(확인이 느슨해질 뿐 틀리지 않는다).
+    앞뒤에 공백이 붙은 식별자(`"trail "`)도 `split()`으로는 공백 없는 이름과 구별되지 않으므로
+    — 줄에 공백이 연속하거나 공백 아닌 공백 문자가 있으면 — 마찬가지로 건너뛴다.
     `TABLE DATA`·`FOREIGN TABLE` 등은 대상이 아니다.
     """
     tables: list[tuple[str, str]] = []
@@ -551,7 +557,10 @@ def toc_tables(listing: str) -> list[tuple[str, str]]:
         match = _TOC_LINE.match(line.lstrip())
         if not match:
             continue
-        fields = match.group(2).split()
+        rest = match.group(2)
+        if _AMBIGUOUS_TOC_SPACE.search(rest):
+            continue
+        fields = rest.split()
         if len(fields) < 3 or fields[0] != "TABLE" or fields[1] == "DATA":
             continue
         # 소유자가 없는 항목은 줄이 공백으로 끝난다(toc_digest와 같은 규칙).
@@ -760,6 +769,7 @@ class Manifest:
                 raise BackupError("MANIFEST_INVALID", "sha256")
             for key in ("size_bytes", "toc_entries", "pg_dump_major", "pg_restore_major"):
                 _nonneg_int(dump[key], key)
+            duration_ms = _nonneg_int(data.get("duration_ms", 0), "duration_ms")
             expected_path = {"custom": DUMP_NAME, "directory": DUMP_DIR_NAME}.get(dump["format"])
             if expected_path is None or dump["path"] != expected_path:
                 raise BackupError("MANIFEST_INVALID", "덤프 형식")
@@ -788,14 +798,15 @@ class Manifest:
                 raise BackupError("MANIFEST_INVALID", "schema_revision")
             return cls(
                 backup_id=data["backup_id"], role=data["role"], created_at=data["created_at"],
-                duration_ms=int(data.get("duration_ms", 0)), database=dict(database),
+                duration_ms=duration_ms, database=dict(database),
                 source=dict(source), schema_revision=revision, dump=dict(dump),
                 retention=retention, labels=dict(labels), schema_version=version,
                 files=files, engine_version=engine_version, requires=requires,
             )
         except BackupError:
             raise
-        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        except (KeyError, TypeError, AttributeError, ValueError, RecursionError,
+                OverflowError) as exc:
             raise BackupError("MANIFEST_INVALID", type(exc).__name__) from exc
 
 
@@ -1066,7 +1077,8 @@ def load_manifest(root: Path, role: str, backup_id: str) -> Manifest:
     try:
         raw = path.read_bytes()
         data = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError, OverflowError) as exc:
+        # 깊이 중첩(RecursionError)·거대한 정수(OverflowError)도 manifest 오류다.
         raise BackupError("MANIFEST_INVALID", type(exc).__name__) from exc
     manifest = Manifest.from_json(data)
     if manifest.role != role or manifest.backup_id != backup_id:
@@ -1099,7 +1111,8 @@ def list_backups(root: Path, role: str | None = None) -> list[BackupRecord]:
                                             load_manifest(root, name, entry.name)))
             except BackupError as exc:
                 records.append(BackupRecord(name, entry.name, "unreadable", reason=exc.code))
-            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            except (OSError, ValueError, TypeError, AttributeError, KeyError,
+                    RecursionError, OverflowError):
                 # 한 artifact의 읽기 실패(권한 등)가 목록 전체를 막지 않는다. 지우지도 않는다.
                 records.append(BackupRecord(name, entry.name, "unreadable",
                                             reason="ARTIFACT_UNREADABLE"))
@@ -1197,6 +1210,18 @@ def _settle_dump(path: Path, modes: ArtifactModes) -> list[dict[str, Any]]:
     except PermissionError as exc:
         raise BackupError("ARTIFACT_MODE", "덤프 파일 권한을 맞추지 못했습니다") from exc
     return files
+
+
+def _fix_partial_mode(partial: Path, modes: ArtifactModes) -> None:
+    """partial 디렉터리 자체의 권한을 다시 맞춘다.
+
+    `prepare_output`·`adopt_output`(컨테이너 어댑터)이 mode를 넓힐 수 있다. 그대로 rename하면
+    group/other 쓰기 가능한 artifact가 공개되므로 manifest를 쓰기 전에 `modes.dir_mode`로 돌린다.
+    """
+    try:
+        os.chmod(partial, modes.dir_mode)
+    except PermissionError as exc:
+        raise BackupError("ARTIFACT_MODE", "artifact 디렉터리 권한을 맞추지 못했습니다") from exc
 
 
 def _remove(path: Path) -> None:
@@ -1326,6 +1351,7 @@ def create_backup(
             if adopt is not None:
                 _call_hook(adopt, "adopt_output", dump)
             files = _settle_dump(dump, modes)
+            _fix_partial_mode(partial, modes)
             after = read_database_info(tools, database, maintenance_db=maintenance_db)
             if after is None or (after.oid, after.system_identifier) != (
                 info.oid, info.system_identifier
@@ -1507,6 +1533,8 @@ class GcResult:
     kept: dict[str, str]
     unreadable: tuple[str, ...]
     other_instance_kept: tuple[str, ...]
+    #: 정리 대상 흔적 이름: 오래된 `.partial` 디렉터리와 삭제 중이던 `.deleting` tombstone을
+    #: 모두 담는다(필드 이름은 호환을 위해 그대로다).
     stale_partials: tuple[str, ...]
     freed_bytes: int
     dry_run: bool

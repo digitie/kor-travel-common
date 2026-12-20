@@ -331,6 +331,19 @@ def test_toc_tables_skips_data_foreign_and_ambiguous_names():
     assert eng.toc_tables(no_owner) == [("app", "things")]
 
 
+def test_toc_tables_skips_leading_and_trailing_space_identifiers():
+    """`"trail "`·`" lead"` 식별자는 split()으로 공백 없는 이름과 구별되지 않으므로 건너뛴다."""
+    trailing = "211; 1259 16392 TABLE app trail  app_owner\n"
+    leading = "212; 1259 16393 TABLE app  lead app_owner\n"
+    no_owner_trailing = "213; 1259 16394 TABLE app trail  \n"
+    tabbed = "214; 1259 16395 TABLE app a\tb app_owner\n"
+    for line in (trailing, leading, no_owner_trailing, tabbed):
+        assert eng.toc_tables(line) == [], line
+    mixed = "210; 1259 16391 TABLE app things app_owner\n" + trailing + leading
+    # 백업(table_count)과 복원(확인)은 같은 함수를 쓰므로 어긋나지 않는다.
+    assert eng.toc_tables(mixed) == [("app", "things")]
+
+
 class FakeSession:
     """advisory 잠금 세션. `lost`면 공개 직전 재확인이 잠금 없음을 본다."""
 
@@ -804,6 +817,53 @@ def test_manifest_field_types_and_source(tmp_path):
     assert result.unreadable == (bad.name,) and result.delete == ()
 
 
+@pytest.mark.parametrize("duration", [
+    "Infinity", "-Infinity", "NaN", "1.5", "true", "false", "-1", '"3"', "1e400",
+])
+def test_manifest_duration_ms_must_be_a_plain_nonnegative_int(duration):
+    text = json.dumps(_manifest()).replace('"duration_ms": 1,', f'"duration_ms": {duration},')
+    assert f'"duration_ms": {duration},' in text
+    with pytest.raises(eng.BackupError) as exc:
+        eng.Manifest.from_json(json.loads(text))
+    assert exc.value.code == "MANIFEST_INVALID"
+
+
+@posix
+def test_corrupt_manifests_are_unreadable_and_never_raise_or_block_gc(tmp_path):
+    """깊은 중첩·Infinity·bool·거대한 정수 manifest는 raw 예외 없이 unreadable이다."""
+    root = _root(tmp_path)
+    good = _artifact(root, "20261217T030000Z-00000001", created="2026-12-17T03:00:00Z")
+    bodies = {
+        "20261217T040000Z-00000002": ("[" * 100000 + "]" * 100000).encode(),
+        "20261217T050000Z-00000003": json.dumps(_manifest(
+            backup_id="20261217T050000Z-00000003")).replace(
+                '"duration_ms": 1,', '"duration_ms": Infinity,').encode(),
+        "20261217T060000Z-00000004": json.dumps(_manifest(
+            backup_id="20261217T060000Z-00000004")).replace(
+                '"duration_ms": 1,', '"duration_ms": true,').encode(),
+        "20261217T070000Z-00000005": ('{"kind": "x", "n": ' + "9" * 5000 + "}").encode(),
+    }
+    for name, body in bodies.items():
+        folder = root / "map_app" / name
+        folder.mkdir(mode=0o700)
+        (folder / "manifest.json").write_bytes(body)
+        with pytest.raises(eng.BackupError) as exc:
+            eng.load_manifest(root, "map_app", name)
+        assert exc.value.code in {"MANIFEST_INVALID", "MANIFEST_UNSUPPORTED"}
+    records = {r.backup_id: r for r in eng.list_backups(root, "map_app")}
+    assert records[good.name].state == "available"
+    assert all(records[n].state == "unreadable" for n in bodies)
+    assert not eng.verify_backup(None, root, "map_app", "20261217T040000Z-00000002").ok
+    result = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                            system_identifier="1")
+    assert set(result.unreadable) == set(bodies) and not set(result.delete) & set(bodies)
+    for name in bodies:
+        assert (root / "map_app" / name).is_dir()
+    # 깨진 artifact 하나가 새 백업(create_backup의 목록 읽기)을 막지 않는다.
+    manifest = eng.create_backup(FakeTools(), root, "map_app", "kor_travel_map", instance="i")
+    assert manifest.backup_id
+
+
 @posix
 def test_unreadable_artifacts_never_raise_raw_errors(tmp_path):
     root = _root(tmp_path)
@@ -909,6 +969,57 @@ def test_directory_preflight_and_output_hooks(tmp_path):
                           dump_format="directory")
     # 덤프 직후 한 번, 실패 경로의 partial 삭제 직전에 한 번 — 모두 출력이 있을 때 불린다.
     assert failing.adopted == [True, True]
+    assert not list((root / "map_app").glob(".*.partial"))
+
+
+@posix
+@pytest.mark.parametrize("hook", ["prepare_output", "adopt_output"])
+def test_create_backup_resets_partial_dir_mode_after_hooks(tmp_path, hook):
+    """어댑터 hook이 partial 디렉터리 mode를 넓혀도 공개된 artifact는 신뢰 검사를 통과한다."""
+    root = _root(tmp_path)
+
+    class Widening(FakeTools):
+        def prepare_output(self, partial):
+            super().prepare_output(partial)
+            if hook == "prepare_output":
+                os.chmod(partial, 0o777)
+
+        def adopt_output(self, host_path):
+            super().adopt_output(host_path)
+            if hook == "adopt_output":
+                os.chmod(host_path.parent, 0o777)
+
+    tools = Widening()
+    manifest = eng.create_backup(tools, root, "map_app", "kor_travel_map", instance="i",
+                                 dump_format="directory")
+    artifact = root / "map_app" / manifest.backup_id
+    assert artifact.stat().st_mode & 0o777 == 0o700
+    trust = eng.TrustPolicy.current_user()
+    assert eng.check_trust(root, "map_app", manifest.backup_id, trust) == []
+    result = eng.verify_backup(tools, root, "map_app", manifest.backup_id, level="toc",
+                               trust=trust, block_untrusted=True)
+    assert result.ok and result.trusted, result.findings
+
+
+@posix
+def test_partial_dir_mode_failure_is_artifact_mode(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    real_chmod = os.chmod
+    seen: list[str] = []
+
+    def chmod(path, mode, **kwargs):
+        if Path(path).name.endswith(".partial"):
+            seen.append(Path(path).name)
+            if len(seen) > 1:  # 첫 번째는 만들 때, 두 번째가 hook 뒤 다시 맞추는 호출이다
+                raise PermissionError("not the owner")
+        real_chmod(path, mode, **kwargs)
+
+    monkeypatch.setattr(eng.os, "chmod", chmod)
+    with pytest.raises(eng.BackupError) as exc:
+        eng.create_backup(FakeTools(), root, "map_app", "kor_travel_map", instance="i",
+                          dump_format="directory")
+    assert exc.value.code == "ARTIFACT_MODE" and len(seen) == 2
+    monkeypatch.undo()
     assert not list((root / "map_app").glob(".*.partial"))
 
 
