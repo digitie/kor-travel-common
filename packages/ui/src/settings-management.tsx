@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { AdminButton } from "./admin-feedback.js";
 import { useOpsQuery } from "./ops-query.js";
@@ -198,6 +198,15 @@ async function passwordRequest(input?: Rotation, signal?: AbortSignal) {
 }
 
 export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | number }) {
+  const active = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    active.current = controller;
+    return () => {
+      active.current = null;
+      controller.abort();
+    };
+  }, [sessionKey]);
   const { data, failed, retry } = useOpsQuery(["password", sessionKey], signal => passwordRequest(undefined, signal));
   if (failed) return <div className="flex flex-wrap items-center gap-3">
     <p role="status" className="text-sm text-muted-foreground">비밀번호 변경을 사용할 수 없습니다. 관리자 권한과 저장소 설정을 확인해 주세요.</p>
@@ -205,10 +214,14 @@ export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | num
   </div>;
   if (!data) return <p role="status">변경 권한 확인 중</p>;
   async function rotate(input: Rotation) {
+    const request = active.current;
+    if (!request) throw new Error();
     try {
-      return await passwordRequest(input);
+      const result = await passwordRequest(input, request.signal);
+      request.signal.throwIfAborted();
+      return result;
     } catch (error) {
-      if (error instanceof VersionConflict) retry();
+      if (!request.signal.aborted && error instanceof VersionConflict) retry();
       throw error;
     }
   }

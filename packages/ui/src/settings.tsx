@@ -5,7 +5,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon, KeyRoundIcon, SaveIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, type ComponentProps, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { z } from "zod";
 
 import { AdminAlert, AdminButton, AlertActions, AlertDescription } from "./admin-feedback.js";
@@ -19,9 +19,14 @@ import { Input } from "./input.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { formatKst } from "./ops-time-format.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
+import { AdminPasswordSettings, ApiCheckList } from "./settings-management.js";
+import { validSettingsSession, type SettingsState } from "./settings-query.js";
 import { cn } from "./utils.js";
 
 const NULL_GLYPH = "—";
+
+export { AdminPasswordSettings, ApiCheckList };
+export { useSettingsQuery, type SettingsQueryOptions, type SettingsState } from "./settings-query.js";
 
 export type SettingsNoticeTone = "success" | "error" | "info";
 
@@ -375,36 +380,49 @@ function ListError({ slot, error, fallback, loading, onRetry }: {
   );
 }
 
+const AUTH_COLUMNS = ["시각", "이벤트", "결과", "사용자", "사유", "클라이언트"] as const;
+
+function AuthCell({ label, children, className }: {
+  label: typeof AUTH_COLUMNS[number]; children: ReactNode; className?: string;
+}) {
+  return <TableCell role="cell" className={cn(className,
+    "@max-[36rem]/audit:grid @max-[36rem]/audit:grid-cols-[5rem_minmax(0,1fr)] @max-[36rem]/audit:items-start",
+    "@max-[36rem]/audit:min-w-0 @max-[36rem]/audit:gap-2 @max-[36rem]/audit:px-0 @max-[36rem]/audit:py-1",
+    "@max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:wrap-anywhere",
+  )}>
+    <span aria-hidden="true" className="hidden text-muted-foreground @max-[36rem]/audit:block">{label}</span>
+    {children}
+  </TableCell>;
+}
+
 function AuthEventRows({ rows, ariaLabel }: { rows: readonly AuthEventRow[]; ariaLabel: string }) {
+  // 좁은 구역도 같은 표를 쓴다. 표시 방식을 바꿔도 보조 기술에 행과 열 머리글을 유지한다.
   return (
-    <Table aria-label={ariaLabel}>
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">시각</TableHead>
-          <TableHead scope="col">이벤트</TableHead>
-          <TableHead scope="col">결과</TableHead>
-          <TableHead scope="col">사용자</TableHead>
-          <TableHead scope="col">사유</TableHead>
-          <TableHead scope="col">클라이언트</TableHead>
+    <Table aria-label={ariaLabel} role="table" className="@max-[36rem]/audit:block">
+      <TableHeader role="rowgroup" className="@max-[36rem]/audit:sr-only">
+        <TableRow role="row">
+          {AUTH_COLUMNS.map(label => <TableHead key={label} role="columnheader" scope="col">{label}</TableHead>)}
         </TableRow>
       </TableHeader>
-      <TableBody>
+      <TableBody role="rowgroup" className="@max-[36rem]/audit:block">
         {rows.map(row => (
-          <TableRow key={row.id} data-slot="auth-event-row" data-outcome={row.outcome}>
-            <TableCell><KstTimeText value={row.at} /></TableCell>
-            <TableCell>{AUTH_EVENT_LABELS[row.type] ?? row.type}</TableCell>
-            <TableCell>
-              <Badge tone={row.outcome === "success" ? "success" : "error"}>
+          <TableRow key={row.id} role="row" data-slot="auth-event-row" data-outcome={row.outcome}
+            className="@max-[36rem]/audit:block @max-[36rem]/audit:py-2">
+            <AuthCell label="시각" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={row.at} /></AuthCell>
+            <AuthCell label="이벤트">{AUTH_EVENT_LABELS[row.type] ?? row.type}</AuthCell>
+            <AuthCell label="결과">
+              <Badge tone={row.outcome === "success" ? "success" : "error"} className="@max-[36rem]/audit:justify-self-start">
                 {row.outcome === "success" ? "성공" : "실패"}
               </Badge>
-            </TableCell>
-            <TableCell className="break-all whitespace-normal">{row.username || NULL_GLYPH}</TableCell>
-            <TableCell className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</TableCell>
-            <TableCell>
-              <span className="block max-w-72 truncate text-xs text-muted-foreground" title={row.client ?? undefined}>
+            </AuthCell>
+            <AuthCell label="사용자" className="break-all whitespace-normal">{row.username || NULL_GLYPH}</AuthCell>
+            <AuthCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</AuthCell>
+            <AuthCell label="클라이언트">
+              <span className="block max-w-72 truncate text-xs text-muted-foreground @max-[36rem]/audit:max-w-none @max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:overflow-visible"
+                title={row.client ?? undefined}>
                 {row.client || NULL_GLYPH}
               </span>
-            </TableCell>
+            </AuthCell>
           </TableRow>
         ))}
       </TableBody>
@@ -426,7 +444,7 @@ export function AuthEventTable({
   const failed = hasError(error);
   const state = listState(failed, loading, items.length);
   return (
-    <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="min-w-0 space-y-3">
+    <div data-slot="auth-event-table" data-state={state} aria-busy={loading || undefined} className="@container/audit min-w-0 space-y-3">
       {failed ? <ListError slot="auth-event-error" error={error} fallback="로그인 기록을 불러오지 못했습니다." loading={loading} onRetry={onRetry} /> : null}
       {state === "loading" ? (
         <p role="status" data-slot="auth-event-loading" className="text-sm text-muted-foreground">로그인 기록을 불러오는 중입니다.</p>
@@ -707,7 +725,7 @@ export function PublicApiKeyPanel({
 }
 
 export {
-  AdminPasswordSettings, ApiCheckList, SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
+  SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
 } from "./settings-management.js";
 
 export function IssuedMcpToken({ value, onDismiss, testId }: {
@@ -727,4 +745,84 @@ export function IssuedMcpToken({ value, onDismiss, testId }: {
     </div>
     {failed && <p role="alert">클립보드에 복사할 수 없습니다. 직접 선택해 복사하세요.</p>}
   </div>;
+}
+
+type SectionFrame = Omit<SettingsSectionProps, "save" | "children">;
+
+export interface SettingsBoundaryProps {
+  /** 계정·권한·로그인 세대가 바뀔 때 교체한다. 쿠키나 토큰은 넘기지 않는다. */
+  sessionKey: string | number | null;
+  state: SettingsState;
+  section?: SectionFrame;
+  loadingMessage?: string;
+  deniedMessage?: string;
+  errorMessage?: string;
+  retryLabel?: string;
+  onRetry?: () => void;
+  /** 기존 화면의 안내와 재시도 UI를 유지한다. null이면 안내도 숨긴다. */
+  loadingFallback?: ReactNode;
+  deniedFallback?: ReactNode;
+  errorFallback?: ReactNode;
+  children?: ReactNode;
+}
+
+/** 페이지 본문 또는 카드 한 구역을 보호한다. 권한이 없거나 확인 중이면 편집 동작도 마운트하지 않는다. */
+export function SettingsBoundary({
+  state, sessionKey, section, children, onRetry, retryLabel = "다시 시도",
+  loadingMessage = "설정을 불러오는 중입니다.", deniedMessage = "설정을 볼 권한이 없습니다.",
+  errorMessage = "설정을 불러오지 못했습니다.",
+  loadingFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{loadingMessage}</p>,
+  deniedFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{deniedMessage}</p>,
+  errorFallback = <div role="alert" className="grid justify-items-start gap-2 text-sm">
+    <p className="m-0">{errorMessage}</p>
+    {validSettingsSession(sessionKey) && onRetry && <AdminButton type="button" variant="outline" size="sm" onClick={onRetry}>{retryLabel}</AdminButton>}
+  </div>,
+}: SettingsBoundaryProps) {
+  const ready = state === "ready" && validSettingsSession(sessionKey);
+  const body = ready ? children : state === "loading" ? loadingFallback : state === "error" ? errorFallback : deniedFallback;
+  if (!ready && body == null) return null;
+  return <Fragment key={JSON.stringify([sessionKey, state])}>
+    {ready && section ? <SettingsSection {...section} save={undefined}>{body}</SettingsSection> : body}
+  </Fragment>;
+}
+
+type SettingsCardProps = SectionFrame & { sessionKey: string | number | null };
+
+export function AdminPasswordSection({
+  sessionKey, title = "관리자 비밀번호", description = "현재 비밀번호와 다른 12자 이상의 새 비밀번호를 입력하세요.", ...frame
+}: Omit<SettingsCardProps, "title"> & { title?: ReactNode }) {
+  if (!validSettingsSession(sessionKey)) return null;
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={{ ...frame, title, description }}>
+    <AdminPasswordSettings sessionKey={sessionKey} />
+  </SettingsBoundary>;
+}
+
+export function ApiCheckSection({
+  sessionKey, checks, run, title = "연결 점검", ...frame
+}: Omit<SettingsCardProps, "title"> & { title?: ReactNode } & Pick<ComponentProps<typeof ApiCheckList>, "checks" | "run">) {
+  if (!validSettingsSession(sessionKey)) return null;
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={{ ...frame, title }}>
+    <ApiCheckList sessionKey={sessionKey} checks={checks} run={run} />
+  </SettingsBoundary>;
+}
+
+/** 표의 기존 갱신·오류 표시와 앱별 추가 페이지 이동을 유지한다. */
+export function AuthEventSection({
+  sessionKey, rowsSessionKey, rows, loading, error, onRetry, emptyMessage, tableAriaLabel, children, ...frame
+}: SettingsCardProps & Omit<AuthEventTableProps, "ariaLabel"> & {
+  /** 행과 추가 페이지를 조회하기 시작한 세대. 이전 결과에 현재 세대를 덧씌우지 않는다. */
+  rowsSessionKey: string | number | null;
+  tableAriaLabel?: string;
+  children?: ReactNode;
+}) {
+  if (!validSettingsSession(sessionKey)) return null;
+  if (sessionKey !== rowsSessionKey) {
+    // 이전 세대의 오류 문구·버튼·페이지도 재사용하지 않는다.
+    return <AuthEventTable loading={loading || !hasError(error)} error={hasError(error)} />;
+  }
+  return <SettingsBoundary sessionKey={sessionKey} state="ready" section={frame} deniedFallback={null}>
+    <AuthEventTable rows={rows} loading={loading} error={error} onRetry={onRetry}
+      emptyMessage={emptyMessage} ariaLabel={tableAriaLabel} />
+    {children}
+  </SettingsBoundary>;
 }
