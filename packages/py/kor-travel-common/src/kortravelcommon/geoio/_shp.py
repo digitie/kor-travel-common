@@ -64,9 +64,16 @@ def _check_records(shp, dbf):
         and count * ((header - 33) // 32) <= 1000000,
         "Invalid DBF size",
     )
+    require(
+        unpack_from(">I", shp)[0] == 9994
+        and unpack_from(">I", shp, 24)[0] * 2 == len(shp)
+        and unpack_from("<I", shp, 28)[0] == 1000,
+        "Invalid SHP header",
+    )
     (shape_type,) = unpack_from("<I", shp, 32)
     require(shape_type in (1, 3, 5, 8), "Expected 2D SHP")
     offset = 100
+    complexity = 0
     for _ in range(count):
         (words,) = unpack_from(">I", shp, offset + 4)
         offset += 8
@@ -87,7 +94,8 @@ def _check_records(shp, dbf):
                 "Bad part offsets",
             )
             if kind == 5:
-                require(parts * points <= 10000000, "Polygon too complex")
+                complexity += parts * points
+                require(complexity <= 10000000, "Polygon too complex")
         require(size == words * 2, "Invalid SHP size")
         offset += size
     require(offset == len(shp), "SHP/DBF count mismatch")
@@ -99,7 +107,13 @@ def _transform(prj, source):
 
     if source is None:
         require(prj and len(prj) <= 16384, "Missing or invalid PRJ")
-        code = CRS.from_wkt(prj.decode("utf-8-sig")).to_epsg()
+        wkt = prj.decode("utf-8-sig").strip()
+        require(
+            re.match(r"(?:PROJCS|GEOGCS|PROJCRS|GEOGCRS|GEODCRS)\s*\[", wkt, re.I)
+            and wkt.count("[") <= 256,
+            "Invalid WKT",
+        )
+        code = CRS.from_wkt(wkt).to_epsg()
     else:
         code = int(str(source).upper().removeprefix("EPSG:"))
     require(code in (4326, 5179, 5181, 5186), "Unsupported CRS")
