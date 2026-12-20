@@ -1688,8 +1688,8 @@ def gc_backups(
         if newest_verified is not None and newest_verified not in kept:
             kept[newest_verified] = "newest_verified"
         delete = tuple(r.backup_id for r in mine if r.backup_id not in kept)
-        # 보존할 검증본이 없다면 삭제 전에 실제 파일을 대조한다. 마지막 복구본을 잃지 않는다.
-        if delete and kept and newest_verified is None:
+        # 이전 검증 ID는 추가 보존에만 쓴다. 보존본의 현재 무결성은 잠금 안에서 다시 확인한다.
+        if delete and kept:
             if not any(verify_backup(None, root, role, key).ok for key in kept):
                 delete = ()
         if not kept:

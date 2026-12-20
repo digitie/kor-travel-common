@@ -1465,3 +1465,18 @@ def test_duration_uses_elapsed_time(tmp_path, monkeypatch):
     monkeypatch.setattr(eng.time, "monotonic_ns", lambda: next(ticks))
     m = eng.create_backup(FakeTools(), _root(tmp_path), "map_app", "kor_travel_map", instance="i")
     assert m.duration_ms == 29
+
+
+@posix
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_retention_rechecks_previously_verified_copy(tmp_path, dry_run):
+    root = _root(tmp_path)
+    old, new = [_artifact(root, f"2026120{i}T000000Z-0000000{i}",
+                          created=f"2026-12-0{i}T00:00:00Z") for i in (1, 2)]
+    assert eng.verify_backup(None, root, "map_app", new.name).ok
+    (new / "db.dump").write_bytes(b"bad")
+    result = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                            system_identifier="1", verified=frozenset({new.name}),
+                            dry_run=dry_run, tools=FakeTools())
+    assert not result.delete and old.is_dir() and new.is_dir()
+    assert eng.verify_backup(None, root, "map_app", old.name).ok
