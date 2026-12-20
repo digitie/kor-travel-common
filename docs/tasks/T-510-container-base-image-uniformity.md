@@ -14,7 +14,7 @@
 
 ## 2026-12-20 채택
 
-[소비자 7개 PR](../plan/admin-adoption-272.md)에서 베이스 digest를 검증하고 빌드 호스트와 플랫폼을 분리했다. 실제 제작·배포 확인이 남았다. 아래 표는 초기 조사 기준이다.
+저장소별 채택 PR과 확인 커밋은 [권장안 §8](../standards/container-base-images.md#8-앱별-현황과-개선-항목)에 연결했다. 실제 제작·배포 확인은 별도다. 아래 표는 초기 조사 기준이다.
 
 > 조사는 각 저장소 `origin/main`을 코드로만 읽었다(이미지를 받거나 빌드하지 않음 — NOT_RUN(코드 읽기 조사)). digest가 가리키는 Python patch·Debian 릴리스처럼 코드에 적히지 않은 값은 **미확인**으로 표시했다.
 
@@ -132,7 +132,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 |---|---|---|---|
 | `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | 모든 Python 이미지(builder·runtime 둘 다) | 3.13은 **전 저장소가 한 번에** 올릴 때만(공유 Dagster host·code server 줄, PinVi·Manager 해시 잠금, geo GDAL wheel ABI가 함께 움직인다) — 별도 task |
 | `node-runtime` | `node:26.13.1-trixie-slim@sha256:<index digest>`(권장, 아래 O-1) | 모든 Node 이미지 | 아래 O-1 |
-| `nginx` | `nginx:<안정 줄>-alpine@sha256:<index digest>` + PinVi만 예외 `nginx:<같은 줄>-trixie@…`(geoip2 모듈) — O-3 | gateway 넷·Manager compose gateway | 1.27은 지난 mainline 줄 |
+| `nginx` | `nginx:<안정 줄>-alpine@sha256:<index digest>` + Pinvi 선택 edge는 `debian:trixie-slim@…`에서 nginx와 GeoIP2 모듈을 같은 Debian 패키지 저장소에서 설치([권장안](../standards/container-base-images.md) §5.3) — O-3 | gateway 넷·Manager compose gateway | 1.27은 지난 mainline 줄 |
 | `uv` | `ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86a…` | 복사 전용 단계 | weather의 tag만 핀을 digest로 |
 
 규칙:
