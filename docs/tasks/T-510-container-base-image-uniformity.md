@@ -8,6 +8,10 @@
 
 > **지위: 권장안(2026-12-18 소유자 결정).** 정책 변경이 아니다 — common은 앱 Dockerfile을 검사하거나 막지 않고, 검사기·`enforce` 승격·`versions.json` 강제 축을 두지 않는다. 앱 팀용 요약은 [컨테이너 베이스 이미지 권장안](../standards/container-base-images.md)이다. ADR은 필요 없다 — 나중에 이 권장을 필수로 바꾸기로 할 때만 ADR을 쓴다.
 >
+## 2026-12-21 재확인
+
+§최근 채택 digest에 7개 저장소에서 확인한 핀을 기록했다. 아래 초기 조사 중 Transport GDAL 제거 가설은 기각했다. 베이스 변경 후 실제 제작과 운영 판정은 서비스별 기록을 따른다.
+
 ## 2026-12-20 채택
 
 [소비자 7개 PR](../plan/admin-adoption-272.md)에서 베이스 digest를 검증하고 빌드 호스트와 플랫폼을 분리했다. 실제 제작·배포 확인이 남았다. 아래 표는 초기 조사 기준이다.
@@ -152,7 +156,13 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 | 키 | tag | index digest | 확인 날짜 | 저장소 PR |
 |---|---|---|---|---|
-| — | — | 아직 없음 | — | — |
+| debian | `debian:trixie-slim` | `sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747` | 2026-12-21 | Pinvi #923 선택 edge |
+| uv | `ghcr.io/astral-sh/uv:0.11.21` | `sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946` | 2026-12-21 | Weather #394·Transport #427·Pinvi #923 |
+| nginx | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` | 2026-12-21 | Manager #732·Weather #394·Transport #427 |
+| node-runtime | `node:26.13.1-trixie-slim` | `sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5` | 2026-12-21 | §8의 앱 6곳 |
+| python-runtime | `python:3.12-slim-trixie` | `sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14` | 2026-12-21 | §8의 저장소 7곳 |
+
+각 핀을 `docker buildx imagetools inspect "$REF" --raw`로 읽고 원문 SHA-256과 Linux amd64·arm64 자식 manifest의 존재를 확인했다. [저장소별 근거와 배포 검증](../standards/container-base-images.md) §8에 확인 커밋과 PR을 연결했다. 플랫폼 목록은 이미지 빌드·기동 성공을 증명하지 않는다.
 
 ### P-3 공용 사전 빌드 베이스(선택)
 
@@ -178,7 +188,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 ### P-5 정리 후보(조사 중 발견, 각 저장소 결정)
 
-- **transport backend의 GDAL**: `libgdal-dev g++` 설치 + `GDAL==$(gdal-config --version)` 컴파일이 있는데, `origin/main`의 `backend` 코드·`uv.lock`에 `osgeo`/`gdal` 사용이 **없다**(2026-10-24 #129 VadaHub 통합 때 추가). 실제로 안 쓰면 빼는 것만으로 transport arm64 빌드에서 가장 무거운 컴파일 단계가 사라진다 — transport가 확인한다.
+- **transport backend의 GDAL 유지**. VadaHub의 SHP 처리에서 osgeo를 지연 import한다. #427의 다단계 빌드와 #428의 ARM64 실행 보완을 보존한다.
 - **transport backend의 Playwright Chromium**(`--with-deps`): 실험 수집기용으로 운영 이미지에 상주한다. arm64 지원·크기를 확인하고, 필요하면 수집기 전용 target으로 분리한다.
 - **geo `[loaders]`의 미사용 넷**: §geo API slim 판정 4.
 - **concierge·weather·transport gateway의 tag만 핀**: CI-35 위반 — 권장 베이스 전환 때 함께 고친다.
@@ -193,7 +203,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 | 3 | geo dagster | digest 교체, (O-2면) geo-runtime-base 사용 | S | builder·runtime 같은 digest 시험(`test_image_constraints.py`) 갱신 |
 | 4 | **geo API** | full trixie → 권장 slim, builder→runtime 2단계, non-root, 런타임 apt 축소(§geo API slim 판정) | **M~L** | G-1~G-5 |
 | 5 | geo UI | (O-1) 배포판 이전, BUILDPLATFORM `next build` | S | native 모듈 대상 arch 설치 확인 |
-| 6 | transport | backend digest 교체·builder 분리·GDAL 제거 확인(P-5)·Playwright 분리 검토, frontend·admin(O-1), gateway 둘 digest | **M** | 이미지 안 회귀 시험이 Dockerfile 문자열을 대조한다(`test_app_pip_cache_contract.py` 등) — 같은 PR에서 갱신 |
+| 6 | transport | backend digest 교체·builder 분리·GDAL 유지(P-5)·Playwright 분리 검토, frontend·admin(O-1), gateway 둘 digest | **M** | 이미지 안 회귀 시험이 Dockerfile 문자열을 대조한다(`test_app_pip_cache_contract.py` 등) — 같은 PR에서 갱신 |
 | 7 | PinVi | api·etl digest 교체(`7a8b4750` → 권장), web(O-1), nginx(O-3) | S~M | 이미지 provenance 검증 스크립트·release export 절차 |
 | 8 | concierge | tag만 → 권장 digest, frontend(O-1) | S | ffmpeg 패키지 크기 — 그대로 |
 | 9 | Map | tag 없는 digest → 권장(형식은 매니페스트 예외 또는 tag 병기로), frontend(O-1) | **M** | application baseline provenance(베이스 reference·id label, Manager `map_application_candidate`)가 베이스를 고정값으로 대조한다 — 베이스 교체는 새 baseline 후보 절차 |
