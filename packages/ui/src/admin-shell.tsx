@@ -295,7 +295,7 @@ export const ADMIN_RAIL_TONE_CLASS = [
   "[--_kt-rail-danger-fg:var(--kt-rail-destructive-foreground,var(--_kt-rail-bg))]",
   "[&_[data-slot=button][data-variant=destructive]]:bg-kt-destructive-tint",
   "[&_[data-slot=button][data-variant=destructive-solid]]:text-(color:--_kt-rail-danger-fg)",
-  "[&_[data-slot=button][data-variant=destructive-solid]:hover]:bg-[var(--kt-rail-destructive-hover,var(--kt-destructive))]",
+  "[&_[data-slot=button][data-variant=destructive-solid]:hover:not(:active)]:bg-[var(--kt-rail-destructive-hover,var(--kt-destructive))]",
   "[&_[data-slot=button][data-variant=destructive-solid]:active]:bg-[var(--kt-rail-destructive-active,var(--kt-destructive))]",
   "[&_[data-slot=app-menu-icon]]:text-[color:var(--kt-rail-icon,currentColor)]",
   "[&_[aria-current=page]_[data-slot=app-menu-icon]]:text-inherit",
