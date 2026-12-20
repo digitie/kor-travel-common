@@ -15,7 +15,9 @@ def test_only_well_formed_tokens_can_match_or_change():
     assert compare_data_tokens(EXAMPLE_VERSION, EXAMPLE_VERSION[:-1] + "0") == "mismatch"
 
 
-@pytest.mark.parametrize("left,right", [(None, EXAMPLE_VERSION), (EXAMPLE_VERSION, None), (None, None)])
+@pytest.mark.parametrize(
+    "left,right", [(None, EXAMPLE_VERSION), (EXAMPLE_VERSION, None), (None, None)]
+)
 def test_missing_is_neither_match_nor_change(left, right):
     assert compare_data_tokens(left, right) == "missing"
 
