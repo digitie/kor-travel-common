@@ -79,7 +79,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-218](tasks/T-218-radix-library-unification.md) | IN_PROGRESS | P1 | Radix 공통 UI와 소비 앱 의존성 일치 | 없음 |
 | [T-224](tasks/T-224-ui-admin-server-session.md) | IN_PROGRESS | P1 | 관리 UI 서버 세션·로그인 제한·감사·BFF 공용 모듈 | 없음 |
 | [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | IN_PROGRESS | P2 | 관리 셸 역할 형식 오류 보고기 공용화 | 없음 |
-| [T-226](tasks/T-226-map-basemap-outage-notice.md) | READY | P2 | 바탕지도 타일 장애 안내 — 감지·비차단 배너·자동 복구([향후]) | 없음 |
+| [T-226](tasks/T-226-map-basemap-outage-notice.md) | IN_PROGRESS | P2 | 바탕지도 타일 장애 안내와 복구 | 없음 |
 | [T-201](tasks/T-201-ui-package-skeleton.md) | BLOCKED | P0 | packages/ui 골격(ESM·d.ts·subpath exports·`'use client'`/`'use no memo'` 보존·peer react ^19·인라인 아이콘·`cn` extendTailwindMerge·noUncheckedIndexedAccess) + base-ui 사실 확인 3건 기록 + pack 스모크(webpack/Turbopack) | T-109a |
 | [T-203](tasks/T-203-ui-small-components.md) | BLOCKED | P0 | ui 1차 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip) + 단위 테스트(vitest+RTL+jsdom) | T-201 |
 | [T-204](tasks/T-204-ui-contract-standard.md) | BLOCKED | P0 | docs/standards/ui-contract.md 확정(data-slot·testid·heading·sr-only·geo 셀렉터 대응·SemVer 0.x) | T-203 |
@@ -173,6 +173,6 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | BLOCKED | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 | T-005 |
 | [T-508](tasks/T-508-deferred-items-reevaluation.md) | BLOCKED | P3 | 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리) | T-213, T-310 |
 | [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | IN_PROGRESS | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 | 없음 |
-| [T-510](tasks/T-510-container-base-image-uniformity.md) | READY | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서([향후]) | 없음 |
-| [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | READY | P3 | 관리 셸 rail 색 — 따뜻한 hue 정체성 붕괴·rail 위험 색 대비·AC-7 밝은 rail 예외([향후]) | 없음 |
-| [T-512](tasks/T-512-admin-settings-unification.md) | READY | P2 | Admin 설정·점검·파일 관리 페이지 공용화와 메뉴 이름 일치화([향후]) | 없음 |
+| [T-510](tasks/T-510-container-base-image-uniformity.md) | IN_PROGRESS | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 | 없음 |
+| [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
+| [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |

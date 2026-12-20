@@ -76,7 +76,7 @@ function distinctGroupLabels(groups: AppMenuGroup[], production = isProductionBu
 }
 
 /**
- * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
+ * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 → 보안·감사 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
  * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 겹치는 그룹 이름은 개발·시험(`NODE_ENV !== "production"`)에서만
  * 던지고, 운영에서는 `console.error` 한 번과 함께 그룹 id를 덧붙여 그린다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
  */
