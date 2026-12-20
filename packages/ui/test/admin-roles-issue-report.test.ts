@@ -127,6 +127,8 @@ describe("createAdminRolesIssueReporter", () => {
   });
 
   it("endpoint는 경로 또는 http(s) URL만 받는다", () => {
+    expect(() => createAdminRolesIssueReporter({ endpoint: "//bad/?key=synthetic-marker" }))
+      .toThrow(/^((?!synthetic-marker).)*endpoint((?!synthetic-marker).)*$/);
     for (const bad of ["", " /a", "api/x", "//evil.example/x", "/a#b", "/a\\b", "javascript:alert(1)", "ftp://x/y", "https://u" + ":p@x/y", "https://x/y#z", "data:text/plain,1"]) {
       expect(() => createAdminRolesIssueReporter({ endpoint: bad }), bad).toThrow(/endpoint/);
     }

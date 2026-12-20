@@ -32,6 +32,7 @@ import secrets
 import shutil
 import stat
 import subprocess
+import time
 import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
@@ -96,6 +97,8 @@ DUMP_DIR_NAME = "db.dir"
 DUMP_FORMATS = ("directory", "custom")
 #: 한 덤프가 가질 수 있는 파일 수 상한(큰 객체가 많은 DB의 directory 출력 보호, 설계 §12.8).
 MAX_DUMP_FILES = 50_000
+# 최대 5만 개의 덤프 파일 목록과 서식을 수용하되 손상된 메타데이터는 제한한다.
+_MAX_METADATA_BYTES = 32 * 1024 * 1024
 #: 이 엔진이 이해하는 manifest v2 `requires` 기능 이름. 지금은 없다(`requires: []`만 쓴다).
 SUPPORTED_FEATURES: frozenset[str] = frozenset()
 MANIFEST_NAME = "manifest.json"
@@ -1070,12 +1073,42 @@ class BackupRecord:
         }
 
 
+def _read_metadata(path: Path) -> bytes:
+    """POSIX에서 루트부터 각 경로를 고정한다. 링크·FIFO·과대 파일을 읽지 않는다."""
+    if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with ExitStack() as stack:
+            parent = None
+            for directory in (path.parents[2], path.parents[1].name, path.parent.name):
+                parent = os.open(directory, flags | os.O_DIRECTORY, dir_fd=parent)
+                stack.callback(os.close, parent)
+            fd = os.open(path.name, flags, dir_fd=parent)
+    else:
+        for entry in (*path.parents[:3], path):
+            if entry.is_symlink():
+                raise ValueError("metadata link")
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError("metadata type")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_METADATA_BYTES:
+            raise ValueError("metadata size or type")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(_MAX_METADATA_BYTES + 1)
+        if len(data) > _MAX_METADATA_BYTES:
+            raise ValueError("metadata size")
+        return data
+    finally:
+        os.close(fd)
+
+
 def load_manifest(root: Path, role: str, backup_id: str) -> Manifest:
     """디스크의 manifest. `manifest_sha256`에 읽은 파일 bytes의 sha256이 들어 있다(같은 bytes로
     해석하므로 digest와 내용이 어긋나지 않는다)."""
     path = _artifact_dir(root, role, backup_id) / MANIFEST_NAME
     try:
-        raw = path.read_bytes()
+        raw = _read_metadata(path)
         data = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, RecursionError, OverflowError) as exc:
         # 깊이 중첩(RecursionError)·거대한 정수(OverflowError)도 manifest 오류다.
@@ -1307,6 +1340,7 @@ def create_backup(
         prepare, adopt = _output_hooks(tools)
     _check_labels(dict(labels or {}))
     started = datetime.now(UTC)
+    start_ns = time.monotonic_ns()
     with role_lock(root, role, modes), _role_advisory(tools, role, maintenance_db) as lock:
         majors = tools.tool_majors()
         info = read_database_info(tools, database, maintenance_db=maintenance_db)
@@ -1350,8 +1384,10 @@ def create_backup(
                 run_dump(used)
             if adopt is not None:
                 _call_hook(adopt, "adopt_output", dump)
-            files = _settle_dump(dump, modes)
             _fix_partial_mode(partial, modes)
+            if {p.name for p in partial.iterdir()} != {rel}:
+                raise BackupError("DUMP_FAILED", "어댑터가 덤프 외의 항목을 남겼습니다")
+            files = _settle_dump(dump, modes)
             after = read_database_info(tools, database, maintenance_db=maintenance_db)
             if after is None or (after.oid, after.system_identifier) != (
                 info.oid, info.system_identifier
@@ -1374,7 +1410,7 @@ def create_backup(
             manifest = Manifest(
                 backup_id=backup_id, role=role,
                 created_at=started.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                duration_ms=int((datetime.now(UTC) - started).total_seconds() * 1000),
+                duration_ms=(time.monotonic_ns() - start_ns) // 1_000_000,
                 database={
                     "name": info.name, "oid": info.oid, "owner": info.owner,
                     "server_version": info.server_version,
@@ -1395,12 +1431,19 @@ def create_backup(
             Manifest.from_json(json.loads(json.dumps(manifest.to_json())))
             body = (json.dumps(manifest.to_json(), ensure_ascii=False, indent=2, sort_keys=True)
                     .encode() + b"\n")
+            if len(body) > _MAX_METADATA_BYTES:
+                raise BackupError("MANIFEST_INVALID", "manifest 크기 초과")
             _write_file(partial / MANIFEST_NAME, body, modes.file_mode)
             digests = {f["path"]: f["sha256"] for f in files}
             digests[MANIFEST_NAME] = hashlib.sha256(body).hexdigest()
             sums = "".join(f"{digests[name]}  {name}\n"
                            for name in sorted(digests, key=lambda n: n.encode())).encode()
+            if len(sums) > _MAX_METADATA_BYTES:
+                raise BackupError("MANIFEST_INVALID", "SHA256SUMS 크기 초과")
             _write_file(partial / SUMS_NAME, sums, modes.file_mode)
+            if ({p.name for p in partial.iterdir()} != {rel, MANIFEST_NAME, SUMS_NAME}
+                    or set(artifact_files(partial)) != set(digests) | {SUMS_NAME}):
+                raise BackupError("DUMP_FAILED", "공개할 파일 목록이 일치하지 않습니다")
             _fsync_dir(partial)
             # 공개는 디렉터리 rename 한 번이다. 오래 걸린 덤프 사이 advisory 세션이 끊겼으면
             # 다른 실행이 같은 역할을 잡았을 수 있으므로 공개하지 않는다. 같은 이름이 이미
@@ -1439,7 +1482,7 @@ class VerifyResult:
 def _read_sums(path: Path) -> dict[str, str]:
     """`sha256sum` 형식(`<hex>  <상대 경로>`). `db.dir/…`처럼 한 단계 하위 경로가 있다."""
     sums: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _read_metadata(path).decode("utf-8").splitlines():
         digest, _, name = line.partition("  ")
         if not _SHA.match(digest) or not _REL_PATH.match(name) or name in sums:
             raise BackupError("CHECKSUM_MISMATCH", "SHA256SUMS 형식")
@@ -1645,6 +1688,10 @@ def gc_backups(
         if newest_verified is not None and newest_verified not in kept:
             kept[newest_verified] = "newest_verified"
         delete = tuple(r.backup_id for r in mine if r.backup_id not in kept)
+        # 보존할 검증본이 없다면 삭제 전에 실제 파일을 대조한다. 마지막 복구본을 잃지 않는다.
+        if delete and kept and newest_verified is None:
+            if not any(verify_backup(None, root, role, key).ok for key in kept):
+                delete = ()
         if not kept:
             delete = ()
         partials: list[str] = []

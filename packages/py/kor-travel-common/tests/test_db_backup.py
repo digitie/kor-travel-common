@@ -1410,3 +1410,58 @@ def test_run_uses_the_plans_manifest_and_rejects_changed_manifest(tmp_path, monk
                               plan_digest=plan.plan_digest, confirm=plan.confirm_phrase,
                               executor="t", reason="token 시험")
     assert exc.value.code == "PLAN_CHANGED"
+
+
+@posix
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "oversize", "checksum"])
+def test_retention_rejects_bad_metadata(tmp_path, kind, monkeypatch):
+    root = _root(tmp_path)
+    old, new = [_artifact(root, f"2026120{i}T000000Z-0000000{i}",
+                          created=f"2026-12-0{i}T00:00:00Z") for i in (1, 2)]
+    meta = new / "manifest.json"
+    if kind == "checksum":
+        (new / "db.dump").write_bytes(b"bad")
+    elif kind == "symlink":
+        target = meta.rename(tmp_path / "copy")
+        meta.symlink_to(target)
+    elif kind == "fifo":
+        meta.unlink()
+        os.mkfifo(meta)
+    else:
+        monkeypatch.setattr(eng, "_MAX_METADATA_BYTES", 4096)
+        meta.write_bytes(meta.read_bytes().ljust(4097))
+    result = eng.gc_backups(root, "map_app", eng.RetentionPolicy(keep_count=1),
+                            system_identifier="1", dry_run=False, tools=FakeTools())
+    assert old.is_dir() and not result.delete
+    if kind != "checksum":
+        assert new.name in result.unreadable
+
+
+@posix
+@pytest.mark.parametrize("hook", ["prepare_output", "adopt_output"])
+def test_no_publication_of_adapter_leftovers(tmp_path, hook):
+    root = _root(tmp_path)
+
+    class Extra(FakeTools):
+        def prepare_output(self, partial):
+            super().prepare_output(partial)
+            if hook == "prepare_output":
+                (partial / "adapter.log").touch()
+
+        def adopt_output(self, host_path):
+            super().adopt_output(host_path)
+            if hook == "adopt_output":
+                (host_path.parent / "leftover").mkdir(exist_ok=True)
+
+    with pytest.raises(eng.BackupError, match="어댑터"):
+        eng.create_backup(Extra(), root, "map_app", "kor_travel_map", instance="i")
+    assert not eng.list_backups(root, "map_app")
+    assert not list((root / "map_app").glob(".*.partial"))
+
+
+@posix
+def test_duration_uses_elapsed_time(tmp_path, monkeypatch):
+    ticks = iter((123_000_000, 152_000_000))
+    monkeypatch.setattr(eng.time, "monotonic_ns", lambda: next(ticks))
+    m = eng.create_backup(FakeTools(), _root(tmp_path), "map_app", "kor_travel_map", instance="i")
+    assert m.duration_ms == 29
