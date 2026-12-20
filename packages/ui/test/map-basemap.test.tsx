@@ -53,3 +53,29 @@ it("외부에서 제어하는 지도 종류는 선택을 상위로 알리고 상
   expect(change).toHaveBeenCalledWith("Satellite");
   expect(picker).toHaveValue("Base");
 });
+
+it("지도 교체는 복구로 기록하지 않고 이전 재시도와 숨김을 모두 폐기한다", async () => {
+  let notify!: (event: BasemapStatus) => void;
+  const issue = vi.fn();
+  const first = vi.fn();
+  const next = vi.fn();
+  const event: BasemapStatus = { status: "degraded", since: 1, failures: 8, retry: first };
+  function Map() {
+    const hook = useMapBasemap({ onIssue: issue });
+    notify = hook.onBasemapStatus;
+    return hook.notice;
+  }
+  render(<Map />);
+  const user = userEvent.setup();
+  for (const dismiss of [false, true]) {
+    act(() => notify(event));
+    if (dismiss) await user.click(screen.getByRole("button", { name: "바탕지도 안내 닫기" }));
+    act(() => notify({ ...event, status: "disposed" }));
+    expect(screen.queryByRole("status")).toBeNull();
+  }
+  act(() => notify({ ...event, retry: next }));
+  await user.click(screen.getByText("바탕지도 다시 불러오기"));
+  expect(first).not.toHaveBeenCalled();
+  expect(next).toHaveBeenCalledOnce();
+  expect(issue.mock.calls.flat().map(event => event.kind)).toEqual(Array(3).fill("basemap-degraded"));
+});

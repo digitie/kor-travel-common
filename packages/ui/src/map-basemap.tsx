@@ -10,7 +10,7 @@ export const BASEMAP_LAYERS = {
 } as const;
 export type BasemapLayer = keyof typeof BASEMAP_LAYERS;
 export interface BasemapStatus {
-  status: "degraded" | "ok";
+  status: "degraded" | "ok" | "disposed";
   since: number;
   failures: number;
   retry: () => void;
@@ -65,6 +65,13 @@ export function useMapBasemap(options: BasemapOptions = {}) {
   const { onIssue, onLayerChange, layerType = layer } = options;
   const onBasemapStatus = useCallback(({ status, since, retry }: BasemapStatus) => {
     const previous = outage.current;
+    if (status === "disposed") {
+      if (previous) {
+        outage.current = null;
+        setVisible(false);
+      }
+      return;
+    }
     if (status === "degraded") {
       outage.current = { since: previous?.since ?? since, retry };
       if (previous) return;
