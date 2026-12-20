@@ -31,11 +31,14 @@ function sentBundles(): Map<string, Set<string>> {
 
 function assertEndpoint(endpoint: string): void {
   const bad = (): never => {
-    throw new Error(`createAdminRolesIssueReporter: endpoint는 '/'로 시작하는 경로 또는 http(s) URL이어야 합니다: ${JSON.stringify(endpoint)}`);
+    throw new Error(`createAdminRolesIssueReporter: endpoint는 '/'로 시작하는 경로 또는 http(s) URL이어야 합니다.`);
   };
   if (typeof endpoint !== "string" || endpoint !== endpoint.trim() || endpoint === "") bad();
   // 탭·CR·LF 등 ASCII 제어·공백 문자는 URL 파서가 조용히 지워(`/\t/evil` → `//evil`) 검사를 우회한다.
-  if (/[\u0000- \u007f]/.test(endpoint)) bad();
+  for (const char of endpoint) {
+    const code = char.charCodeAt(0);
+    if (code <= 32 || code === 127) bad();
+  }
   if (endpoint.startsWith("/")) {
     if (endpoint.startsWith("//") || endpoint.includes("\\") || endpoint.includes("#")) bad();
     return;
