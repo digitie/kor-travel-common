@@ -3,6 +3,8 @@
 - 정본 지위: 이 문서는 `docs/standards/` 규칙 문서의 **색인**이며 규범 본문을 갖지 않는다. 각 규칙의 정본은 아래 표의 문서다. 상위 문서 지도는 [docs/README.md](../README.md), 결정 배경은 [ADR 색인](../adr/README.md), 확정 결정 레지스터는 [설계 브리프](../plan/design-brief.md)다.
 - 확정 task: 표의 확정 task 열. 마지막 갱신: 2026-09-08.
 
+[소비자 판단 가이드](consumer-decision-guide.md)는 수집·예약 실행·지도 확대에 쓰는 여섯 가지 권고와 프로젝트별 시험 예시를 제공한다.
+
 ## 1. 이 디렉터리의 역할
 
 `docs/standards/`는 소비 저장소 7곳(kor-travel-airport·concierge·docker-manager·geo·map·weather, pinvi)이 **공통으로 따라야 할 규칙**을 둔다([문서 유지보수 runbook](../runbooks/documentation-maintenance.md) §1). 특정 앱만의 예외는 각 규칙 문서가 지정한 예외 레지스트리 또는 소비자 매니페스트(`kor-travel-common.lock.json`, 브리프 D-19)에 두고, 조사 기록은 [`docs/survey/`](../survey/README.md)에 둔다. 조사는 근거이지 규칙이 아니다.

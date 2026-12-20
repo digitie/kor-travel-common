@@ -1055,7 +1055,7 @@ wheels = [
 
 [[package]]
 name = "kor-travel-common"
-version = "1.9.0"
+version = "1.9.1"
 source = { editable = "." }
 
 [package.optional-dependencies]

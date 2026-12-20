@@ -91,6 +91,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
 
+## 검색·차트·지도 접근성
+
+```tsx
+import { useImeSearch } from "@kor-travel/ui/use-ime-search";
+
+function Search({ initial, revision, submit }) {
+  const { inputProps, inputKey } = useImeSearch({
+    value: initial, resetKey: revision, onCommit: submit,
+  });
+  return <input key={inputKey} aria-label="장소 검색" {...inputProps} />;
+}
+```
+
+- 계정 변경, 초기화, 후보 선택처럼 초안을 교체할 때만 새 revision을 발급한다. 문자열 또는 유한한 정수로 만들고 재사용하지 않는다. 입력의 key에 inputKey를 연결해 종료 전 조합 이벤트를 격리한다. 일반 응답은 입력을 바꾸지 않는다. 검색 결과에는 요청 취소와 최신 요청 판정을 따로 적용한다.
+- `@kor-travel/ui/chart-time-selector`의 `ChartTimeSelector`에는 오름차순 times와 selected, onChange, label, renderValue를 전달한다. 실제 차트의 이미지 영역 밖에 두고 시각·단위·결측 여부를 읽도록 한다. 값이 사라지면 선택을 해제한다. 모달의 Escape 처리와 겹치면 clearOnEscape를 끈다.
+- `@kor-travel/ui/map-marker-skip`의 `MapMarkerSkipLink`와 `MapMarkerSkipTarget`을 실제 마커 목록 앞뒤에 둔다. 지도별로 고유한 ID를 targetId와 id에 각각 지정한다. 포털이 사용하는 DOM 순서와 키보드 탭 이동, 이동 전후 스크롤 위치를 확인한다.
+
 ## 예시·검증
 
 `DagsterOperations`는 weather에서 추출한 운영 표시 컴포넌트다. `snapshot`, `onRefresh`,

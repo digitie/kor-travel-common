@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -28,6 +28,18 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./use-ime-search": {
+      "types": "./dist/use-ime-search.d.ts",
+      "import": "./dist/use-ime-search.js"
+    },
+    "./chart-time-selector": {
+      "types": "./dist/chart-time-selector.d.ts",
+      "import": "./dist/chart-time-selector.js"
+    },
+    "./map-marker-skip": {
+      "types": "./dist/map-marker-skip.d.ts",
+      "import": "./dist/map-marker-skip.js"
+    },
     "./ai-search-settings": {
       "types": "./dist/ai-search-settings.d.ts",
       "import": "./dist/ai-search-settings.js"
@@ -479,7 +491,7 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.7.1",
+    "@kor-travel/tokens": "1.7.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "echarts": "6.1.0",
