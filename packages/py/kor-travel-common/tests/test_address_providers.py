@@ -168,7 +168,12 @@ def test_real_sdk_httpx_logs_never_include_provider_key_or_url(caplog, status_co
     from vworld import VworldClient
 
     canary = "fixture-canary-never-a-real-key"
-    body = {"response": {"status": "OK", "result": [{"type": "road", "text": "fixture road"}]}}
+    # 실제 SDK가 검사하는 both·zipcode=true 응답 키를 모의 전송에도 유지한다.
+    structure = dict.fromkeys(("detail", "level0", "level1", "level2", "level3", "level4A",
+                               "level4AC", "level4L", "level4LC", "level5"), "")
+    body = {"response": {"status": "OK", "result": [{
+        "type": "road", "text": "fixture road", "zipcode": "00000", "structure": structure,
+    }]}}
 
     def handler(request):
         # 같은 프로세스의 다른 thread가 보내는 HTTPX 로그는 그대로 남아야 한다.
