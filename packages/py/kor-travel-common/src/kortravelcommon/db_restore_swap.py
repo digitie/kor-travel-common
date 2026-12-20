@@ -7,7 +7,7 @@
 표준 라이브러리와 같은 디렉터리의 `db_backup`만 쓴다(Manager `services/_common/` 사본 호환).
 
 교체는 staging DB 복원 → DB 수준 속성 이월 → 검증 → 쓰기 정지·세션 종료 → **한 transaction 안의
-재이월 + 두 rename + 연결 허용** → 확인 → 실패 시 자동 되돌림이다. 어떤 경로로 끝나든 `<db>` 이름의
+재이월 + 두 rename + 연결 허용** → 확인 → 실패 시 수동 확인이다. 어떤 경로로 끝나든 `<db>` 이름의
 DB는 연결을 받는 상태로 남긴다(불변식). 실행자는 superuser여야 한다.
 
 덤프는 manifest v2(directory 또는 custom 한 파일)만 받는다. 복원 뒤에는
@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .db_backup import (
+    _RUN_STATES,
     ADVISORY_CLASS_INSTANCE,
     DEFAULT_MODES,
     ArtifactModes,
@@ -43,9 +44,11 @@ from .db_backup import (
     TrustPolicy,
     VerifyResult,
     _artifact_dir,
+    _fsync_dir,
     _ident,
     _margin,
     _mkdir,
+    _read_role_run,
     _role,
     check_trust,
     dump_path,
@@ -89,7 +92,7 @@ __all__ = [
 PLAN_TOKEN_VERSION = "2"
 PHASES = ("preflight", "restoring", "carrying", "validating", "draining", "switching",
           "verifying", "done")
-RUN_STATES = ("running", "done", "failed", "rolled_back", "failed_latched")
+RUN_STATES = _RUN_STATES
 _RUN_ID = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\Z")
 _LIST_GUC = re.compile(
     r'^(?:"(?:[^"]|"")*"|[A-Za-z0-9_$]+)(?:\s*,\s*(?:"(?:[^"]|"")*"|[A-Za-z0-9_$]+))*\Z'
@@ -100,6 +103,7 @@ _LIST_GUC = re.compile(
 class HookResult:
     ok: bool
     code: str | None = None
+    failed_writers: tuple[str, ...] = ()
 
 
 class RestoreHooks(Protocol):
@@ -123,7 +127,7 @@ class _SafeHooks:
     def __init__(self, inner: RestoreHooks) -> None:
         self._inner = inner
 
-    def _call(self, name: str, *args: str) -> Any:
+    def _call(self, name: str, *args: object) -> Any:
         try:
             return getattr(self._inner, name)(*args)
         except BackupError:
@@ -133,6 +137,15 @@ class _SafeHooks:
 
     def drain(self) -> HookResult:
         return self._call("drain")  # type: ignore[no-any-return]
+
+    def drain_recorded(self, run: _Run) -> HookResult:
+        if not hasattr(self._inner, "drain_with_intent"):
+            return self.drain()
+
+        def persist(names: tuple[str, ...]) -> None:
+            run.set(writer_intent=list(names))
+
+        return self._call("drain_with_intent", persist)  # type: ignore[no-any-return]
 
     def undrain(self) -> HookResult:
         try:
@@ -247,27 +260,28 @@ def _write_run(target: SwapTarget, record: dict[str, Any]) -> None:
     path = _runs_dir(target) / f"{record['run_id']}.json"
     tmp = path.with_suffix(f".{secrets.token_hex(4)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    os.fchmod(fd, target.modes.file_mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), target.modes.file_mode)
+            json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    # 처음 쓰는 역할·.runs도 전원 장애 뒤에 다시 찾을 수 있게 부모까지 기록한다.
+    # 실패했을 때에는 교체된 실행 기록을 지우지 않고 호출자에게 알린다.
+    _fsync_dir(path.parent)
+    _fsync_dir(path.parent.parent)
+    _fsync_dir(target.root)
 
 
 def _read_run(target: SwapTarget, path: Path) -> dict[str, Any]:
-    """symlink를 따르지 않고 읽고, 이 대상(역할·DB)의 기록인지 확인한다."""
-    try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-        with os.fdopen(fd, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError) as exc:
-        raise BackupError("RUN_MISSING", "실행 기록을 읽지 못했습니다") from exc
-    if (not isinstance(data, dict) or data.get("role") != target.role
-            or (data.get("database") or {}).get("name") != target.database
-            or data.get("run_id") != path.stem):
+    record = _read_role_run(target.role, path)
+    if record["database"]["name"] != target.database:
         raise BackupError("RUN_MISSING", "이 대상의 실행 기록이 아닙니다")
-    return dict(data)
+    return record
 
 
 def load_run(target: SwapTarget, run_id: str) -> dict[str, Any]:
@@ -275,19 +289,29 @@ def load_run(target: SwapTarget, run_id: str) -> dict[str, Any]:
 
 
 def list_runs(target: SwapTarget) -> list[dict[str, Any]]:
+    """화면 목록만 부분 결과를 허용한다. 변경·감시 경로는 전체 기록이 필요하다."""
+    return _scan_runs(target, strict=False)
+
+
+def _scan_runs(target: SwapTarget, *, strict: bool = True) -> list[dict[str, Any]]:
     runs = []
-    for path in sorted(_runs_dir(target).glob("*.json"), reverse=True):
-        if not _RUN_ID.match(path.stem):
+    try:
+        paths = sorted(_runs_dir(target).iterdir(), reverse=True)
+    except OSError as exc:
+        raise BackupError("RUN_MISSING", "실행 기록 목록을 확인하지 못했습니다") from exc
+    for path in paths:
+        if path.suffix != ".json" or not _RUN_ID.fullmatch(path.stem):
             continue
         try:
             runs.append(_read_run(target, path))
         except BackupError:
-            continue
+            if strict:
+                raise
     return runs
 
 
 def _latched(target: SwapTarget) -> list[str]:
-    return [r["run_id"] for r in list_runs(target)
+    return [r["run_id"] for r in _scan_runs(target)
             if r.get("kind") != "drill" and r.get("state") in ("running", "failed_latched")]
 
 
@@ -737,15 +761,14 @@ def _space_findings(tools: PgTools, target: SwapTarget, size: int,
 
 
 @contextmanager
-def _locks(tools: PgTools, target: SwapTarget, run: _Run | None, app: str,
-           *, role_key: bool = True) -> Iterator[PgSession]:
-    """인스턴스(+역할) advisory 잠금을 쥔 maintenance DB 세션."""
+def _locks(tools: PgTools, target: SwapTarget, run: _Run | None, app: str) -> Iterator[PgSession]:
+    """인스턴스·역할 advisory 잠금을 쥔 maintenance DB 세션."""
     session = tools.session(target.maintenance_db, application_name=app)
     try:
         cls, key = role_advisory_key(target.role)
         rows = session.query(
             f"SELECT pg_try_advisory_lock({ADVISORY_CLASS_INSTANCE}, 0), "
-            f"{'pg_try_advisory_lock(' + str(cls) + ', ' + str(key) + ')' if role_key else 'true'}"
+            f"pg_try_advisory_lock({cls}, {key})"
             ", pg_backend_pid(), (SELECT backend_start FROM pg_catalog.pg_stat_activity "
             "WHERE pid = pg_backend_pid())")
         if rows[0][0] != "t" or rows[0][1] != "t":
@@ -797,12 +820,28 @@ def _swap_names(tools: PgTools, target: SwapTarget, app: str, *, away: str, back
               application_name=app)
 
 
-def _ensure_serving(tools: PgTools, target: SwapTarget, app: str) -> None:
+def _ensure_serving(tools: PgTools, target: SwapTarget, app: str,
+                    record: dict[str, Any]) -> None:
     try:
-        if _oid_of(tools, target, target.database) is not None:
+        current = _oid_of(tools, target, target.database)
+        alternate = "previous" if record["kind"] == "rollback" else "staging"
+        if current is not None and current in (
+                record["database"]["oid"], (record.get(alternate) or {}).get("oid")):
             _set_connections(tools, target, target.database, True, app)
     except BackupError:
+        # ALTER 응답 유실과 미적용은 재개 후 카탈로그에서 구분한다.
         pass
+
+
+def _serving_matches(tools: PgTools, target: SwapTarget, app: str,
+                     expected: int | None) -> bool:
+    try:
+        rows = _q(tools, target,
+                  "SELECT oid, datallowconn FROM pg_catalog.pg_database WHERE datname = :'n'",
+                  app, n=target.database)
+    except BackupError:
+        return False
+    return expected is not None and rows == [[str(expected), "t"]]
 
 
 @contextmanager
@@ -862,11 +901,11 @@ def run_restore_swap(
     allow_postgis_mismatch: bool = False,
 ) -> dict[str, Any]:
     """계획을 다시 계산해 같은 token·문구일 때만 교체한다. 끝난 실행 기록을 돌려준다."""
-    hooks = _SafeHooks(hooks or DbOnlyHooks())
+    safe = _SafeHooks(hooks or DbOnlyHooks())
     reason = _check_reason(reason)
     app = _app(run_id)
     with role_lock(target.root, target.role, target.modes):
-        plan, manifest = _plan(tools, target, backup_id, run_id=run_id, hooks=hooks,
+        plan, manifest = _plan(tools, target, backup_id, run_id=run_id, hooks=safe,
                                allow_postgis_mismatch=allow_postgis_mismatch, check_busy=True)
         if plan.plan_digest != plan_digest:
             raise BackupError("PLAN_CHANGED", "계획이 바뀌었습니다. 다시 확인하세요")
@@ -884,7 +923,7 @@ def run_restore_swap(
         record["database"]["oid"] = plan.current_oid
         run = _Run(target, record, on_phase)
         return _execute(tools, target, run, manifest.to_json(),
-                        dump_path(target.root, manifest), hooks, app)
+                        dump_path(target.root, manifest), safe, app)
 
 
 def _check_restored(tools: PgTools, database: str, dump: Path, app: str,
@@ -906,7 +945,7 @@ def _check_restored(tools: PgTools, database: str, dump: Path, app: str,
 
 
 def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, Any],
-             dump: Path, hooks: RestoreHooks, app: str) -> dict[str, Any]:
+             dump: Path, hooks: _SafeHooks, app: str) -> dict[str, Any]:
     staging, previous = run.record["staging"]["name"], run.record["previous"]["name"]
     db = manifest["database"]
     drained = False
@@ -954,7 +993,7 @@ def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, 
             _assert_locked(session, target)
             run.phase(phase, "running")
             drained = True
-            result = hooks.drain()
+            result = hooks.drain_recorded(run)
             if not result.ok:
                 raise BackupError("DRAIN_FAILED", result.code or "drain hook")
             for name in (target.database, staging):
@@ -985,38 +1024,43 @@ def _execute(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, 
             phase = "verifying"
             run.phase(phase, "running")
             problem = _smoke(tools, target, run, manifest, hooks, app)
-            if problem is None:
-                hooks.undrain()
-                drained = False
-                run.phase(phase, "done")
-                run.phase("done", "done")
-                run.finish("done")
-                return run.record
-            after = _writes(tools, target, run.record["staging"]["oid"], app)
-            if after[0] != baseline[0] or seen_untagged or after[1] > 0:
-                run.phase(phase, "failed", "WRITES_AFTER_SWAP", problem)
-                hooks.undrain()
-                drained = False
+            if problem is not None:
+                # 연결을 허용한 뒤에는 마지막 통계 조회 직후에도 쓰기가 가능하다.
+                # 통계는 진단에만 쓰고, 서비스 DB를 자동으로 바꾸지 않는다.
+                after = _writes(tools, target, run.record["staging"]["oid"], app)
+                writes = after[0] != baseline[0] or seen_untagged or after[1] > 0
+                code = "WRITES_AFTER_SWAP" if writes else "SMOKE_FAILED"
+                run.phase(phase, "failed", code, problem)
+            else:
+                run.phase("verifying", "done")
+            drained = False
+            if (not _undrain(run, hooks) or problem is not None
+                    or not _serving_matches(tools, target, app, run.record["staging"]["oid"])):
                 run.finish("failed_latched")
                 return run.record
-            run.phase(phase, "failed", "SMOKE_FAILED", problem)
-            _auto_rollback(tools, target, run, app)
-            drained = False
+            run.phase("done", "done")
+            run.finish("done")
             return run.record
     except BackupError as exc:
         run.phase(phase, "failed", exc.code, exc.message)
-        _ensure_serving(tools, target, app)
-        if switched:
-            # 교체는 끝났다. 서비스 DB는 복원본이고 판단은 운영자 몫이다.
+        _ensure_serving(tools, target, app, run.record)
+        restart_ok = True
+        if drained:
+            drained = False
+            restart_ok = _undrain(run, hooks)
+        if (switched or phase == "switching"
+                or not _serving_matches(tools, target, app, run.record["database"]["oid"])):
+            # 교체 결과가 불확실할 때에도 실제 OID 대조 전에는 정리하지 않는다.
             run.finish("failed_latched")
             return run.record
         _cleanup_failed(tools, target, run, app)
-        run.finish("failed")
+        run.finish("failed" if restart_ok else "failed_latched")
         return run.record
     finally:
-        _ensure_serving(tools, target, app)
         if drained:
-            hooks.undrain()
+            _ensure_serving(tools, target, app, run.record)
+            if not _undrain(run, hooks):
+                run.finish("failed_latched")
 
 
 def _smoke(tools: PgTools, target: SwapTarget, run: _Run, manifest: dict[str, Any],
@@ -1051,20 +1095,14 @@ def _cleanup_failed(tools: PgTools, target: SwapTarget, run: _Run, app: str) -> 
         pass
 
 
-def _auto_rollback(tools: PgTools, target: SwapTarget, run: _Run, app: str) -> None:
-    staging, previous = run.record["staging"], run.record["previous"]
-    try:
-        _set_connections(tools, target, target.database, False, app)
-        if not _terminate_until_empty(tools, target, [target.database], app):
-            raise BackupError("DRAIN_TIMEOUT", "세션이 남아 있습니다")
-        _swap_names(tools, target, app, away=staging["name"], back=previous["name"])
-        _set_connections(tools, target, staging["name"], False, app)
-        run.phase("verifying", "rolled_back", "ROLLED_BACK")
-        run.finish("rolled_back")
-    except BackupError as exc:
-        _ensure_serving(tools, target, app)
-        run.phase("verifying", "failed", "ROLLBACK_FAILED", exc.message)
-        run.finish("failed_latched")
+def _undrain(run: _Run, hooks: RestoreHooks) -> bool:
+    """재개 실패는 원래 실패 단계와 별도로 남긴다."""
+    result = hooks.undrain()
+    if result.ok:
+        return True
+    run.set(failed_writers=list(result.failed_writers))
+    run.phase("undraining", "failed", "UNDRAIN_FAILED", result.code or "undrain hook")
+    return False
 
 
 # --- 수동 되돌림·latch 해소·삭제 -----------------------------------------------------------
@@ -1084,32 +1122,44 @@ def rollback_restore_swap(
     """완료된 교체를 되돌린다. 교체 뒤 쓰기는 지금 DB(복원본) 쪽에 남는다(UI가 경고한다)."""
     safe = _SafeHooks(hooks or DbOnlyHooks())
     reason = _check_reason(reason)
-    original = load_run(target, run_id)
-    previous, staging = original["previous"], original["staging"]
-    _confirm(confirm, f"ROLLBACK {target.database} TO {previous['name']}")
-    if original.get("state") != "done" or original.get("kind") != "restore_swap":
-        raise BackupError("RUN_STATE", "완료된 교체만 되돌릴 수 있습니다")
-    new_id = new_run_id()
-    app = _app(new_id)
     with role_lock(target.root, target.role, target.modes):
+        original = load_run(target, run_id)
+        previous, staging = original["previous"], original["staging"]
+        _confirm(confirm, f"ROLLBACK {target.database} TO {previous['name']}")
+        kept = original.get("state") == "failed" and original.get("resolution") == "kept_restored"
+        if (original.get("kind") != "restore_swap" or original.get("rolled_back_by")
+                or original.get("previous_dropped")
+                or (original.get("state") != "done" and not kept)):
+            raise BackupError("RUN_STATE", "완료되거나 복원본을 유지한 교체만 되돌릴 수 있습니다")
+        new_id = new_run_id()
+        app = _app(new_id)
+        if _latched(target):
+            raise BackupError("RUN_LATCHED", "해소되지 않은 실행 기록이 있습니다")
         record = _new_record("rollback", new_id, target, executor=executor,
                              requester=requester, reason=reason, parent_run_id=run_id,
                              staging={"name": staging["name"], "oid": staging["oid"]},
                              previous={"name": previous["name"], "oid": previous["oid"]})
         record["database"]["oid"] = staging["oid"]
-        run = _Run(target, record, None)
+        if (_runs_dir(target) / f"{new_id}.json").exists():
+            raise BackupError("RUN_EXISTS", "같은 run_id의 실행 기록이 이미 있습니다")
+        # 사전 검증 중 죽어도 오래된 부모로부터 해소 불가능한 실행이 생기지 않게 한다.
+        run = _Run.resume(target, record)
         drained = False
         try:
-            with _sigterm_raises(), _locks(tools, target, run, app) as session:
+            with _sigterm_raises(), _locks(tools, target, None, app) as session:
                 # 확인은 잠금 안에서 한다(확인과 rename 사이 경쟁 방지).
                 if (_oid_of(tools, target, previous["name"]) != previous["oid"]
                         or _oid_of(tools, target, target.database) != staging["oid"]):
                     raise BackupError("NAME_TAKEN", "이전 DB 또는 현재 DB가 실행 기록과 다릅니다")
                 if _oid_of(tools, target, staging["name"]) is not None:
                     raise BackupError("NAME_TAKEN", staging["name"])
+                owner = session.query(
+                    "SELECT pg_backend_pid(), backend_start FROM pg_catalog.pg_stat_activity "
+                    "WHERE pid = pg_backend_pid()")
+                record["lock_session"] = {"pid": int(owner[0][0]), "backend_start": owner[0][1]}
                 run.phase("draining", "running")
                 drained = True
-                result = safe.drain()
+                result = safe.drain_recorded(run)
                 if not result.ok:
                     raise BackupError("DRAIN_FAILED", result.code or "drain hook")
                 _set_connections(tools, target, target.database, False, app)
@@ -1124,26 +1174,44 @@ def rollback_restore_swap(
                 run.phase("verifying", "running")
                 ok = (_oid_of(tools, target, target.database) == previous["oid"]
                       and safe.smoke(target.database).ok)
-                safe.undrain()
-                drained = False
                 if not ok:
                     run.phase("verifying", "failed", "SMOKE_FAILED")
+                else:
+                    run.phase("verifying", "done")
+                drained = False
+                if (not _undrain(run, safe) or not ok
+                        or not _serving_matches(tools, target, app, previous["oid"])):
                     run.finish("failed_latched")
                     return run.record
-                run.phase("verifying", "done")
                 original["rolled_back_by"] = new_id
                 _write_run(target, original)
                 run.finish("done")
                 return run.record
         except BackupError as exc:
-            run.phase(run.record["phases"][-1]["name"] if run.record["phases"] else "preflight",
-                      "failed", exc.code, exc.message)
-            run.finish("failed")
+            if not run.record["phases"]:
+                # 실패한 사전 검사의 첫 영속 기록부터 종료 상태로 남긴다.
+                run.record.update(state="failed", finished_at=_now())
+                run.phase("preflight", "failed", exc.code, exc.message)
+                return run.record
+            run.phase(run.record["phases"][-1]["name"], "failed", exc.code, exc.message)
+            uncertain = any(p["name"] == "switching" for p in run.record["phases"])
+            if not drained and not uncertain:
+                # 아직 연결을 막지 않았다. 더 최근 교체의 서비스 DB는 건드리지 않는다.
+                run.finish("failed")
+                return run.record
+            _ensure_serving(tools, target, app, run.record)
+            restart_ok = True
+            if drained:
+                drained = False
+                restart_ok = _undrain(run, safe)
+            serving = _serving_matches(tools, target, app, staging["oid"])
+            run.finish("failed" if restart_ok and serving and not uncertain else "failed_latched")
             return run.record
         finally:
-            _ensure_serving(tools, target, app)
             if drained:
-                safe.undrain()
+                _ensure_serving(tools, target, app, run.record)
+                if not _undrain(run, safe):
+                    run.finish("failed_latched")
 
 
 def _terminate_run_backends(tools: PgTools, target: SwapTarget, record: dict[str, Any]) -> int:
@@ -1159,9 +1227,38 @@ def _terminate_run_backends(tools: PgTools, target: SwapTarget, record: dict[str
     return int(rows[0][0])
 
 
-def _had_writes(record: dict[str, Any]) -> bool:
-    return bool(record.get("ever_latched")) and any(
-        p.get("code") == "WRITES_AFTER_SWAP" for p in record.get("phases", []))
+def _resolve_rollback(tools: PgTools, target: SwapTarget, run: _Run, safe: RestoreHooks,
+                      executor: str, app: str, current: int | None) -> dict[str, Any]:
+    record = run.record
+    previous, staging = record["previous"], record["staging"]
+    parent = load_run(target, record["parent_run_id"])
+    if (parent.get("kind") != "restore_swap" or current is None
+            or parent.get("rolled_back_by") not in (None, record["run_id"])
+            or any(parent[key].get(field) != record[key].get(field)
+                   for key in ("previous", "staging") for field in ("name", "oid"))):
+        raise BackupError("RUN_STATE", "되돌림의 원본 실행을 확인할 수 없습니다")
+    switched = current == previous["oid"]
+    other, absent = (staging, previous) if switched else (previous, staging)
+    if ((not switched and current != staging["oid"]) or other["oid"] is None
+            or _oid_of(tools, target, other["name"]) != other["oid"]
+            or _oid_of(tools, target, absent["name"]) is not None):
+        raise BackupError("RUN_STATE", "되돌림 대상 DB의 이름과 OID가 다릅니다")
+    _set_connections(tools, target, other["name"], False, app)
+    _ensure_serving(tools, target, app, record)
+    if not safe.smoke(target.database).ok:
+        run.phase("verifying", "failed", "SMOKE_FAILED")
+        run.finish("failed_latched")
+        return record
+    if not _undrain(run, safe) or not _serving_matches(tools, target, app, current):
+        run.finish("failed_latched")
+        return record
+    if switched:
+        parent["rolled_back_by"] = record["run_id"]
+        _write_run(target, parent)
+    run.set(resolved_by=executor, resolved_at=_now(), ever_latched=True, serving_oid=current,
+            resolution="rollback_completed" if switched else "not_swapped")
+    run.finish("done" if switched else "failed")
+    return record
 
 
 def resolve_latched_run(
@@ -1180,41 +1277,48 @@ def resolve_latched_run(
     """
     safe = _SafeHooks(hooks or DbOnlyHooks())
     _confirm(confirm, f"RESOLVE {run_id}")
-    record = load_run(target, run_id)
-    if record.get("state") not in ("running", "failed_latched"):
-        raise BackupError("RUN_STATE", "latch된 실행이 아닙니다")
     app = _app(new_run_id())
     with role_lock(target.root, target.role, target.modes):
+        record = load_run(target, run_id)
+        if record.get("state") not in ("running", "failed_latched"):
+            raise BackupError("RUN_STATE", "latch된 실행이 아닙니다")
         _terminate_run_backends(tools, target, record)
         run = _Run.resume(target, record)
         with _sigterm_raises(), _locks(tools, target, None, app):
             staging = record.get("staging") or {}
             current = _oid_of(tools, target, target.database)
+            if record.get("kind") == "rollback":
+                return _resolve_rollback(tools, target, run, safe, executor, app, current)
             swapped = (record.get("kind") == "restore_swap" and staging.get("oid") is not None
                        and current == staging["oid"])
             if swapped:
+                previous = record["previous"]
+                expected = record["database"].get("oid")
+                if expected is None or _oid_of(tools, target, previous["name"]) != expected:
+                    raise BackupError("RUN_STATE", "이전 DB의 OID를 확인할 수 없습니다")
+                if previous.get("oid") is None:
+                    run.set(previous={**previous, "oid": expected})
+                elif previous["oid"] != expected:
+                    raise BackupError("RUN_STATE", "이전 DB의 OID가 기록과 다릅니다")
                 manifest = load_manifest(target.root, target.role, record["backup_id"]).to_json()
                 problem = _smoke(tools, target, run, manifest, safe, app)
-                writes = _had_writes(record) or _writes(tools, target, staging["oid"], app)[1] > 0
-                _ensure_serving(tools, target, app)
-                if problem is None or writes:
-                    safe.undrain()
-                    run.set(resolved_by=executor, resolved_at=_now(),
-                            resolution="kept_restored" if problem else "smoke_passed")
-                    run.finish("done" if problem is None else "failed")
-                    return run.record
-                _auto_rollback(tools, target, run, app)
-                safe.undrain()
-                run.set(resolved_by=executor, resolved_at=_now(), resolution="rolled_back")
-                if run.record["state"] == "failed_latched":
-                    run.finish("failed")
+            elif record.get("kind") == "restore_swap" and (
+                current is None or current != record["database"].get("oid")
+            ):
+                raise BackupError("RUN_STATE", "서비스 DB의 OID가 기록과 다릅니다")
+            _ensure_serving(tools, target, app, run.record)
+            if not _undrain(run, safe) or not _serving_matches(tools, target, app, current):
+                run.finish("failed_latched")
                 return run.record
-            _ensure_serving(tools, target, app)
-            safe.undrain()
+            if swapped:
+                run.set(resolved_by=executor, resolved_at=_now(), ever_latched=True,
+                        resolution="kept_restored" if problem else "smoke_passed")
+                run.finish("done" if problem is None else "failed")
+                return run.record
             if record.get("kind") == "restore_swap":
                 _cleanup_failed(tools, target, run, app)
             run.set(resolved_by=executor, resolved_at=_now(), resolution="not_swapped",
-                    serving_oid=_oid_of(tools, target, target.database))
+                    serving_oid=current)
             run.finish("failed")
             return run.record
 
@@ -1222,19 +1326,27 @@ def resolve_latched_run(
 def drop_previous(tools: PgTools, target: SwapTarget, run_id: str, *, confirm: str,
                   executor: str) -> bool:
     """실행 기록의 이전 DB를 OID 확인 뒤 지운다."""
-    record = load_run(target, run_id)
-    previous = record.get("previous") or {}
-    _confirm(confirm, f"DROP {previous.get('name')}")
-    kept = record.get("state") == "failed" and record.get("resolution") == "kept_restored"
-    if (record.get("state") not in ("done", "rolled_back") and not kept) or previous.get(
-            "oid") is None:
-        raise BackupError("RUN_STATE", "완료된 실행의 이전 DB만 지울 수 있습니다")
     app = _app(new_run_id())
-    with _locks(tools, target, None, app, role_key=False):
-        if not _closed(tools, target, previous["oid"], app):
-            return False
-        dropped = _drop_by_oid(tools, target, previous["name"], previous["oid"], app, run_id)
-    if dropped:
+    with role_lock(target.root, target.role, target.modes), _locks(tools, target, None, app):
+        record = load_run(target, run_id)
+        previous = record.get("previous") or {}
+        _confirm(confirm, f"DROP {previous.get('name')}")
+        if record.get("state") not in ("done", "rolled_back") or previous.get(
+                "oid") is None:
+            raise BackupError("RUN_STATE", "완료된 실행의 이전 DB만 지울 수 있습니다")
+        return _drop_candidate(tools, target, app, record, "previous", previous, executor)
+
+
+def _drop_candidate(tools: PgTools, target: SwapTarget, app: str, record: dict[str, Any],
+                    kind: str, entry: dict[str, Any], executor: str) -> bool:
+    """역할·인스턴스 잠금 안에서 미해결 되돌림의 양쪽 DB를 보존한다."""
+    run_id = record["run_id"]
+    if _latched(target):
+        return False
+    if kind != "drill" and not _closed(tools, target, entry["oid"], app):
+        return False
+    dropped = _drop_by_oid(tools, target, entry["name"], entry["oid"], app, run_id)
+    if dropped and kind == "previous":
         record["previous_dropped"] = {"by": executor, "at": _now()}
         _write_run(target, record)
     return dropped
@@ -1264,7 +1376,7 @@ def check_serving(tools: PgTools, target: SwapTarget) -> dict[str, Any]:
               "SELECT oid, datallowconn FROM pg_catalog.pg_database WHERE datname = :'n'",
               n=target.database)
     alive = _process_alive(target)
-    latched = [r["run_id"] for r in list_runs(target) if r.get("kind") != "drill" and (
+    latched = [r["run_id"] for r in _scan_runs(target) if r.get("kind") != "drill" and (
         r.get("state") == "failed_latched" or (r.get("state") == "running" and not alive))]
     exists = bool(rows)
     allow = exists and rows[0][1] == "t"
@@ -1361,7 +1473,7 @@ def gc_databases(tools: PgTools, target: SwapTarget, policy: RetentionPolicy, *,
     report = []
     app = _app(new_run_id())
     alive = _process_alive(target)
-    for record in list_runs(target):
+    for record in _scan_runs(target, strict=drop_databases):
         state = record.get("state")
         finished = record.get("finished_at") or record.get("started_at")
         try:
@@ -1391,12 +1503,11 @@ def gc_databases(tools: PgTools, target: SwapTarget, policy: RetentionPolicy, *,
             item = {"run_id": record["run_id"], "kind": kind, "name": entry["name"],
                     "oid": entry["oid"], "dropped": False}
             if drop_databases:
-                with _locks(tools, target, None, app, role_key=False):
-                    if kind == "drill" or _closed(tools, target, entry["oid"], app):
-                        item["dropped"] = _drop_by_oid(tools, target, entry["name"],
-                                                       entry["oid"], app, record["run_id"])
-                if item["dropped"] and kind == "previous":
-                    record["previous_dropped"] = {"by": "gc", "at": _now()}
-                    _write_run(target, record)
+                with role_lock(target.root, target.role, target.modes), \
+                        _locks(tools, target, None, app):
+                    # 보고용 목록을 읽은 뒤 실행 상태가 바뀌었다면 다음 정리로 미룬다.
+                    if load_run(target, record["run_id"]) == record:
+                        item["dropped"] = _drop_candidate(
+                            tools, target, app, record, kind, entry, "gc")
             report.append(item)
     return report

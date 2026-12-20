@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { lstatSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { verifyAdminPassword } from "./admin-password.js";
+
+type Options = { path: string | undefined; actor: string; bootstrapHash: string | undefined };
+type Snapshot = { version: number; hash: string };
+
+function database<T>(path: string, action: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(path, { timeout: 500 });
+  try {
+    db.exec("PRAGMA synchronous=FULL");
+    return action(db);
+  } finally {
+    db.close(); // 커밋되지 않은 트랜잭션은 자동 롤백
+  }
+}
+
+/** 앱별 로컬 영속 볼륨의 전용 디렉터리(0700)에 배포 전에 한 번만 생성한다. */
+export function initializePasswordStore(path: string, actor: string) {
+  if (!path.startsWith("/") || !actor.trim()) throw new Error("설정 오류");
+  writeFileSync(path, "", { flag: "wx", mode: 0o600 });
+  database(path, (db) => {
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE credential (
+        id INTEGER PRIMARY KEY CHECK(id=1), actor TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version>=0), hash TEXT,
+        CHECK((version=0)=(hash IS NULL))
+      ) STRICT;
+      CREATE TABLE audit (
+        id INTEGER PRIMARY KEY, actor TEXT NOT NULL, version INTEGER NOT NULL,
+        at INTEGER NOT NULL DEFAULT (unixepoch()), outcome TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX recent ON audit(at);`);
+    db.prepare("INSERT INTO credential VALUES(1,?,0,NULL)").run(actor);
+    db.exec("COMMIT");
+  });
+}
+
+const encoder = new TextEncoder();
+function encode(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
+
+async function derive(password: string, previous: string) {
+  const iterations = Math.max(600_000, Number(previous.split("$")[1]));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const digest = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    key,
+    256,
+  );
+  const hash = ["pbkdf2_sha256", iterations, encode(salt), encode(new Uint8Array(digest))].join("$");
+  if (!(await verifyAdminPassword(password, hash, 0xffff_ffff))) throw new Error("검증 실패");
+  return hash;
+}
+
+async function payload(request: Request) {
+  if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")
+    return;
+  const reader = request.body?.getReader();
+  if (!reader) return;
+  const bytes = new Uint8Array(16384);
+  let size = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      if (size + chunk.value.length > bytes.length) {
+        await reader.cancel();
+        return;
+      }
+      bytes.set(chunk.value, size);
+      size += chunk.value.length;
+    }
+    const data = JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes.subarray(0, size)));
+    if (
+      data &&
+      Object.keys(data).length === 3 &&
+      typeof data.current_password === "string" &&
+      typeof data.new_password === "string" &&
+      Number.isSafeInteger(data.expected_version) &&
+      data.expected_version >= 0
+    ) {
+      return {
+        current: String(data.current_password),
+        next: String(data.new_password),
+        version: Number(data.expected_version),
+      };
+    }
+  } catch {
+    return;
+  }
+}
+
+function reply(status: number, value: number | string) {
+  return Response.json(typeof value === "number" ? { version: value } : { error: value }, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+/** 단일 관리자 전용. 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다. */
+export function createPasswordRotation({ path, actor, bootstrapHash }: Options) {
+  function store<T>(action: (db: DatabaseSync) => T) {
+    if (!path?.startsWith("/")) throw new Error("저장소 미설정");
+    const stat = lstatSync(path);
+    if (!stat.isFile() || !stat.size || stat.mode & 0o077) throw new Error("저장소 오류");
+    return database(path, action);
+  }
+
+  function read(db: DatabaseSync): Snapshot {
+    const row = db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(actor);
+    const hash = row?.version === 0 ? bootstrapHash : row?.hash;
+    if (!row || typeof row.version !== "number" || typeof hash !== "string" || !hash) {
+      throw new Error("관리자 설정 오류");
+    }
+    return { version: row.version, hash };
+  }
+
+  async function verify(password: string) {
+    if (path === undefined)
+      return !!bootstrapHash && verifyAdminPassword(password, bootstrapHash, 0xffff_ffff);
+    const snapshot = store(read);
+    return (
+      (await verifyAdminPassword(password, snapshot.hash, 0xffff_ffff)) &&
+      store(read).version === snapshot.version
+    );
+  }
+
+  async function handle(
+    request: Request,
+    authenticated: boolean,
+    sameOrigin: boolean,
+  ): Promise<Response> {
+    if (!authenticated) return reply(401, "AUTH_REQUIRED");
+    if (request.method === "POST" && !sameOrigin) return reply(403, "INVALID_ORIGIN");
+    try {
+      if (request.method === "GET") return reply(200, store(read).version);
+      if (request.method !== "POST") return reply(405, "INVALID_REQUEST");
+      const data = await payload(request);
+      // 잠금 안에서 시도 슬롯만 선점한다. 느린 해시 계산 동안 DB 잠금을 유지하지 않는다.
+      const attempt = store((db) => {
+        db.exec("BEGIN IMMEDIATE");
+        const snapshot = read(db);
+        const record = (outcome: string) => {
+          const id = db
+            .prepare("INSERT INTO audit(actor,version,outcome) VALUES(?,?,?)")
+            .run(actor, snapshot.version, outcome).lastInsertRowid;
+          db.exec("COMMIT");
+          return id;
+        };
+        if (!data) {
+          record("invalid");
+          return reply(400, "INVALID_REQUEST");
+        }
+        if (snapshot.version !== data.version) {
+          record("conflict");
+          return reply(409, "VERSION_CONFLICT");
+        }
+        const recent = db
+          .prepare(
+            `SELECT count(*) AS n FROM audit WHERE at>unixepoch()-600
+          AND outcome IN ('pending','denied')`,
+          )
+          .get();
+        if (Number(recent?.n) >= 5) {
+          record("limited");
+          return reply(429, "RATE_LIMITED");
+        }
+        return { ...snapshot, ...data, id: record("pending") };
+      });
+      if (attempt instanceof Response) return attempt;
+      const { current, next, version, id } = attempt;
+      function finish(db: DatabaseSync, outcome: string, response: Response) {
+        if (
+          db.prepare("UPDATE audit SET outcome=? WHERE id=? AND outcome='pending'").run(outcome, id)
+            .changes !== 1
+        ) {
+          throw new Error("감사 기록 실패");
+        }
+        return response;
+      }
+      if (!(await verifyAdminPassword(current, attempt.hash, 0xffff_ffff))) {
+        return store((db) => finish(db, "denied", reply(403, "INVALID_CREDENTIALS")));
+      }
+      if (
+        !next.trim() ||
+        [...next].length < 12 ||
+        encoder.encode(next).length > 1024 ||
+        /[\r\n\0\uD800-\uDFFF]/u.test(next) ||
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(encoder.encode(current)) === next
+      ) {
+        return store((db) => finish(db, "policy", reply(400, "PASSWORD_POLICY")));
+      }
+      const replacement = await derive(next, attempt.hash);
+      return store((db) => {
+        db.exec("BEGIN IMMEDIATE");
+        const changed = db
+          .prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?")
+          .run(replacement, actor, version).changes;
+        const response = changed
+          ? finish(db, "changed", reply(200, version + 1))
+          : finish(db, "conflict", reply(409, "VERSION_CONFLICT"));
+        db.exec("COMMIT");
+        return response;
+      });
+    } catch {
+      return reply(503, "UNAVAILABLE");
+    }
+  }
+  return { verify, handle };
+}

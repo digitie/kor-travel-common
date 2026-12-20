@@ -751,13 +751,26 @@ export function RestorePhaseList({ run, steps, pollFailed = false }: RestorePhas
   );
 }
 
+const RESTORE_POLL_LIMIT_MS = 5 * 60_000;
+
 const RUN_RESULT: Record<RestoreRun["state"], { text: string; alert: boolean }> = {
   running: { text: "진행 중입니다.", alert: false },
   done: { text: "교체를 마쳤습니다. 복원본으로 서비스 중이며 이전 DB는 보존 기간 동안 남아 있습니다.", alert: false },
-  failed: { text: "교체 전 단계에서 중단했습니다. 원래 DB로 서비스 중인지 상태 화면에서 확인하세요.", alert: true },
+  failed: { text: "복원 교체에 실패했습니다. 상태 화면에서 서비스 중인 DB를 확인하세요.", alert: true },
   rolled_back: { text: "교체 확인에 실패해 원래 DB로 되돌렸습니다. 복원본은 조사용으로 남아 있습니다.", alert: true },
   failed_latched: { text: "운영자 확인이 필요합니다. 복원본으로 서비스 중일 수 있습니다. 해소 전까지 다음 복원은 막힙니다.", alert: true },
 };
+
+function restoreResult(run: RestoreRun, runId: string) {
+  if (run.state === "running" && run.abandoned === true) {
+    return { alert: true, text: `복원 작업이 중단되었습니다. 다시 실행하지 마세요. 운영자에게 실행 ID ${runId}를 전달해 서비스 중인 DB 확인과 잠금 해소를 요청하세요.` };
+  }
+  if (run.state === "failed" && run.resolution === "kept_restored") {
+    return { alert: true, text: "교체 후 확인에 실패했지만 복원본을 유지했습니다. 서비스 상태와 쓰기 재개 여부를 확인하세요." };
+  }
+  return Object.hasOwn(RUN_RESULT, run.state) ? RUN_RESULT[run.state]
+    : { alert: true, text: `결과를 확인할 수 없습니다. 다시 실행하지 말고 실행 ID ${runId}로 상태를 확인하세요.` };
+}
 
 export type RestoreSwapDialogProps = {
   open: boolean;
@@ -779,7 +792,7 @@ type DialogState =
   | { step: "loading" }
   | { step: "error"; message: string }
   | { step: "confirm"; plan: RestorePlan }
-  | { step: "running"; plan: RestorePlan; runId: string; run: RestoreRun | null; failures: number; polls: number };
+  | { step: "running"; plan: RestorePlan; runId: string; run: RestoreRun | null; failures: number; expired: boolean; polls: number };
 
 type ConfirmFormProps = {
   id: string; plan: RestorePlan; reason: string; typed: string; reasonOk: boolean; phraseOk: boolean;
@@ -822,14 +835,14 @@ type RunningViewProps = {
 };
 
 function RunningView({ run, plan, runId, pollFailed, giveUp, finished }: RunningViewProps) {
-  const result = finished && run ? RUN_RESULT[run.state] : null;
+  const result = finished && run ? restoreResult(run, runId) : null;
   return (
     <div className="grid gap-3">
-      <RestorePhaseList run={run} steps={plan.steps} pollFailed={pollFailed} />
+      <RestorePhaseList run={run} steps={plan.steps} pollFailed={pollFailed || finished} />
       {pollFailed && (
         <p className="text-sm text-kt-warning" role="status" data-slot="restore-poll-failed">
           {giveUp
-            ? `진행 상태를 확인하지 못했습니다. 요청이 서버에 닿지 않았거나 교체가 서버에서 계속되고 있을 수 있습니다. 실행 ID ${runId}로 상태를 확인하세요.`
+            ? `진행 상태를 확인할 수 없습니다. 서버에서 교체가 계속될 수 있습니다. 다시 실행하지 말고 실행 ID ${runId}로 상태를 확인하세요.`
             : "진행 상태를 확인하지 못했습니다. 다시 확인하는 중입니다."}
         </p>
       )}
@@ -849,14 +862,23 @@ function useRunPolling(
 ): boolean {
   const running = state.step === "running" ? state : null;
   const runId = running?.runId ?? null;
-  const finished = running !== null && running.run !== null && running.run.state !== "running";
+  const finished = running !== null && running.run !== null && (running.run.state !== "running" || running.run.abandoned === true);
+  const stopped = finished || running?.expired === true;
+  // 성공 응답이 반복되거나 응답이 오지 않아도 최초 조회부터 같은 기한을 적용한다.
+  React.useEffect(() => {
+    if (!open || !runId || stopped) return;
+    const deadline = setTimeout(() => {
+      setState((prev) => prev.step === "running" && prev.runId === runId ? { ...prev, expired: true } : prev);
+    }, RESTORE_POLL_LIMIT_MS);
+    return () => clearTimeout(deadline);
+  }, [open, runId, stopped, setState]);
   const polls = running?.polls ?? 0;
   React.useEffect(() => {
-    if (!open || !runId || finished) return;
+    if (!open || !runId || stopped) return;
     let alive = true;
     const settle = (patch: (prev: RunningState) => Partial<RunningState>) => {
       if (!alive) return;
-      setState((prev) => prev.step === "running" && prev.runId === runId ? { ...prev, ...patch(prev), polls: prev.polls + 1 } : prev);
+      setState((prev) => prev.step === "running" && prev.runId === runId && !prev.expired ? { ...prev, ...patch(prev), polls: prev.polls + 1 } : prev);
     };
     const timer = setTimeout(() => {
       loadRunRef.current(runId).then(
@@ -865,7 +887,7 @@ function useRunPolling(
       );
     }, polls === 0 ? 0 : RESTORE_POLL_MS);
     return () => { alive = false; clearTimeout(timer); };
-  }, [open, runId, finished, polls, setState, loadRunRef]);
+  }, [open, runId, stopped, polls, setState, loadRunRef]);
   return finished;
 }
 
@@ -932,7 +954,7 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
 
   const finished = useRunPolling(open, state, setState, loadRunRef);
   const failures = state.step === "running" ? state.failures : 0;
-  const giveUp = failures >= RESTORE_POLL_FAILURE_UNLOCK;
+  const giveUp = (state.step === "running" && state.expired && !finished) || failures >= RESTORE_POLL_FAILURE_UNLOCK;
   const locked = submitting || (state.step === "running" && !finished && !giveUp);
   const handleOpenChange = (next: boolean) => {
     if (!next && locked) return;
@@ -948,7 +970,7 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
     const mine = generation.current;
     setSubmitting(true);
     setSubmitError(null);
-    const toRunning = (id: string) => setState({ step: "running", plan, runId: id, run: null, failures: 0, polls: 0 });
+    const toRunning = (id: string) => setState({ step: "running", plan, runId: id, run: null, failures: 0, expired: false, polls: 0 });
     executeRef.current({ backup_id: plan.backup_id, run_id: plan.run_id, plan_digest: plan.plan_digest, confirm: typed, reason: pyStrip(reason) }).then(
       (result) => { if (generation.current === mine) { toRunning(result.run_id); setSubmitting(false); } },
       (error: unknown) => {
@@ -963,11 +985,11 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
   };
   return {
     state, reason, setReason, typed, setTyped, submitting, submitError, finished, giveUp, locked,
-    pollFailed: failures > 0, reasonOk, phraseOk, canSubmit, handleOpenChange, fetchPlan, submit,
+    pollFailed: giveUp || failures > 0, reasonOk, phraseOk, canSubmit, handleOpenChange, fetchPlan, submit,
   };
 }
 
-/** 복원 교체 대화: 계획 → 사유·정확 문구 → 단계 진행. 실행 중에는 닫히지 않는다. */
+/** 복원 교체 대화: 계획 → 사유·정확 문구 → 단계 진행. 진행 확인 중에는 닫기를 제한한다. */
 export function RestoreSwapDialog(props: RestoreSwapDialogProps) {
   const { open, title = "백업으로 복원 교체" } = props;
   const id = React.useId();
@@ -989,7 +1011,7 @@ export function RestoreSwapDialog(props: RestoreSwapDialogProps) {
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            staging DB에 복원하고 검증한 뒤 쓰기를 멈추고 이름을 바꿉니다. 실패하면 원래 DB를 유지하거나 되돌립니다.
+            staging DB에 복원하고 검증한 뒤 쓰기를 멈추고 이름을 바꿉니다. 교체 후에는 서비스 상태를 확인하세요.
           </DialogDescription>
         </DialogHeader>
         {state.step === "loading" && <p className="text-sm text-muted-foreground" role="status">계획을 확인하는 중…</p>}

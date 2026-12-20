@@ -124,6 +124,16 @@ describe("WorkItemDetail", () => {
 });
 
 describe("OpsStatusPanels", () => {
+  it("원본 목록을 바꾸지 않고 장애와 주의를 앞세우며 알 수 없는 응답을 정상으로 세지 않는다", () => {
+    const states = ["ok", "warning", "unknown", "error", "ok"] as const;
+    const items = states.map((state, i) => ({ key: String(i), state, checked_at: null, label: "항목" + i }));
+    const { container } = render(<OpsStatusPanels items={items} />);
+    const summary = screen.getByRole("list", { name: "상태별 서비스 수" });
+    expect([...summary.querySelectorAll("strong")].map(n => n.textContent)).toEqual(["1", "1", "1", "2"]);
+    expect([...container.querySelectorAll('[data-slot="ops-status-panel"]')].map(n => n.getAttribute("data-key"))).toEqual(["3", "1", "2", "0", "4"]);
+    expect(items.map(i => i.state)).toEqual(states);
+  });
+
   it("지표 값이 없으면 확인 불가, tone·메모·JSON 버튼", () => {
     const items: OpsStatusPanel[] = [{
       key: "email_outbox", label: "메일 outbox", state: "warning", checked_at: T("09:59"),
@@ -134,10 +144,12 @@ describe("OpsStatusPanels", () => {
       notes: ["15분 넘게 대기하면 정체로 셉니다."], details: { window_hours: 24 },
     }];
     const { container } = render(<OpsStatusPanels items={items} meta={meta} />);
+    expect(screen.queryByRole("button", { name: "JSON 보기" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /상세 보기 메일 outbox/ }));
     const metrics = [...container.querySelectorAll('[data-slot="ops-status-panel-metric"]')];
     expect(metrics.map((m) => m.textContent)).toEqual(["12 건", "확인 불가"]);
     expect(metrics[0]).toHaveAttribute("data-tone", "warning");
-    expect(screen.getByText("주의")).toBeTruthy();
+    expect(screen.getAllByText("주의").length).toBeGreaterThan(0);
     expect(screen.getByText("15분 넘게 대기하면 정체로 셉니다.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "JSON 보기" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "메일 outbox" })).toBeTruthy();

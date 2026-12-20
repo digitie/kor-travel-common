@@ -705,3 +705,26 @@ export function PublicApiKeyPanel({
     </div>
   );
 }
+
+export {
+  AdminPasswordSettings, ApiCheckList, SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
+} from "./settings-management.js";
+
+export function IssuedMcpToken({ value, onDismiss, testId }: {
+  value: string; onDismiss: () => void; testId?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const { copy, copied } = useClipboardCopy(value, { onFailure: () => setFailed(true) });
+  return <div className="grid gap-2">
+    <p role="status" className="text-sm">토큰은 지금 한 번만 표시됩니다. 안전한 곳에 보관하세요.</p>
+    <div className="flex min-w-0 flex-wrap items-end gap-2">
+      <label className="grid min-w-36 flex-1 gap-1 text-sm">발급된 MCP 토큰
+        <Input readOnly type="text" autoComplete="off" spellCheck={false} value={value}
+          data-testid={testId} className="font-mono" onFocus={event => event.target.select()} /></label>
+      <AdminButton type="button" variant="outline" aria-label="토큰 복사"
+        onClick={() => { setFailed(false); void copy(); }}>{copied ? "복사됨" : "복사"}</AdminButton>
+      <AdminButton type="button" variant="ghost" onClick={onDismiss}>닫기</AdminButton>
+    </div>
+    {failed && <p role="alert">클립보드에 복사할 수 없습니다. 직접 선택해 복사하세요.</p>}
+  </div>;
+}

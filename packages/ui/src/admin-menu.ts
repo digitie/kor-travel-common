@@ -5,12 +5,20 @@ import type { AppMenuGroup, AppMenuItem, AppMenuLinkItem } from "./app-menu.js";
 
 /** 시스템 그룹의 표준 항목 이름. 이 순서대로 놓는다. */
 export const ADMIN_SYSTEM_MENU_LABELS = {
+  status: "시스템 상태",
   files: "파일 관리",
   backup: "백업",
+  retention: "보존 정책",
   settings: "설정",
   apiCheck: "API 점검",
 } as const;
 
+export const ADMIN_SECURITY_MENU_LABELS = {
+  audit: "로그인·관리자 감사",
+  credentials: "비밀번호·키",
+  mcp: "MCP 토큰",
+} as const;
+export type AdminSecurityMenuKey = keyof typeof ADMIN_SECURITY_MENU_LABELS;
 export type AdminSystemMenuKey = keyof typeof ADMIN_SYSTEM_MENU_LABELS;
 export const ADMIN_SYSTEM_GROUP_LABEL = "시스템";
 
@@ -24,6 +32,7 @@ export interface AdminMenuSections {
   domains?: readonly AppMenuGroup[];
   /** `opsMenuGroups()`의 결과. 수집 파이프라인 → 모니터링 → 앱 전용 링크(`ops-extensions`) 순으로 정렬한다. */
   ops?: readonly AppMenuGroup[];
+  security?: Partial<Record<AdminSecurityMenuKey, AdminSystemMenuItem>>;
   system?: Partial<Record<AdminSystemMenuKey, AdminSystemMenuItem>> & {
     /** 개발 전용 도구 등 표준 밖 항목. 시스템 그룹 맨 끝에 둔다. */
     extra?: readonly AppMenuItem[];
@@ -31,7 +40,7 @@ export interface AdminMenuSections {
 }
 
 const OPS_ORDER = ["ops-pipeline", "ops-monitoring", "ops-extensions"];
-const RESERVED = new Set(["home", "system", ...OPS_ORDER]);
+const RESERVED = new Set(["home", "system", "admin-security", ...OPS_ORDER]);
 
 declare const process: { env: { NODE_ENV?: string } } | undefined;
 
@@ -67,11 +76,11 @@ function distinctGroupLabels(groups: AppMenuGroup[], production = isProductionBu
 }
 
 /**
- * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
+ * 홈 → 도메인 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 → 시스템 → 보안·감사 순의 메뉴 그룹을 만든다. 빈 그룹은 뺀다.
  * 예약 id·중복 id·외부 ops 그룹은 개발자 오류로 보고 예외를 던진다. 겹치는 그룹 이름은 개발·시험(`NODE_ENV !== "production"`)에서만
  * 던지고, 운영에서는 `console.error` 한 번과 함께 그룹 id를 덧붙여 그린다. 메뉴 정의는 모듈 상수나 시험에서 확인한다.
  */
-export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} }: AdminMenuSections): AppMenuGroup[] {
+export function buildAdminMenu({ home = [], domains = [], ops = [], system = {}, security = {} }: AdminMenuSections): AppMenuGroup[] {
   const domainIds = new Set<string>();
   for (const group of domains) {
     if (RESERVED.has(group.id)) throw new Error(`buildAdminMenu: 도메인 그룹 id '${group.id}'는 예약어입니다.`);
@@ -88,11 +97,16 @@ export function buildAdminMenu({ home = [], domains = [], ops = [], system = {} 
     if (item) systemItems.push({ ...item, label: ADMIN_SYSTEM_MENU_LABELS[key] });
   }
   systemItems.push(...extra);
+  const securityItems = (Object.keys(ADMIN_SECURITY_MENU_LABELS) as AdminSecurityMenuKey[]).flatMap(key => {
+    const item = security[key];
+    return item ? [{ ...item, label: ADMIN_SECURITY_MENU_LABELS[key] }] : [];
+  });
   const groups: AppMenuGroup[] = [
     { id: "home", items: home },
     ...domains,
     ...orderedOps,
     { id: "system", label: ADMIN_SYSTEM_GROUP_LABEL, items: systemItems },
+    { id: "admin-security", label: "보안·감사", items: securityItems },
   ];
   const result = distinctGroupLabels(groups.filter(group => group.items.length > 0));
   const ids = result.flatMap(group => group.items.map(item => item.id));

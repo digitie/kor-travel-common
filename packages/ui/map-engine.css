@@ -91,3 +91,60 @@
   :is([data-slot="map-engine-retry"], [data-slot="map-status-retry"]) { border-color: ButtonText; }
   [data-slot="map-status-spinner"] { border-color: CanvasText; border-block-start-color: Highlight; }
 }
+
+/* 상세 패널보다 낮게, 출처와 확대 컨트롤 바깥에 놓는다. */
+:is([data-slot="basemap-picker"], [data-slot="basemap-notice"]) {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  border: 1px solid var(--kt-control-line);
+  border-radius: var(--kt-radius-panel);
+  color: var(--kt-text-primary);
+  background: var(--kt-surface-card);
+  box-shadow: var(--kt-shadow-elevated);
+  font: 500 .875rem/1.45 var(--kt-font-sans,system-ui,sans-serif);
+}
+[data-slot="basemap-picker"] {
+  inset-block-start: var(--kt-basemap-top, .75rem);
+  inset-inline-end: var(--kt-basemap-end, 3.5rem);
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--kt-radius-control);
+}
+[data-slot="basemap-picker"] svg { position:absolute; pointer-events:none }
+[data-slot="basemap-picker"] svg:first-child { inset-inline-start:.75rem }
+[data-slot="basemap-picker"] svg:last-child { inset-inline-end:.625rem }
+[data-slot="basemap-picker"] select {
+  appearance:none; padding:0 2rem 0 2.25rem; min-block-size:44px; cursor:pointer;
+  font:inherit; color:inherit; background:inherit; border:0; border-radius:inherit;
+}
+[data-slot="basemap-notice"] {
+  display:grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap:.625rem;
+  inset-inline-start:.75rem;
+  inset-block-end:var(--kt-basemap-bottom, 2.5rem);
+  inline-size:min(26rem, calc(100% - 4.25rem));
+  padding:.875rem 0 0 .875rem;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+[data-slot="basemap-notice"] > svg { margin-block-start:.125rem; color:var(--kt-warning) }
+[data-slot="basemap-notice"] strong { display:block; font-weight:650 }
+[data-slot="basemap-notice"] span { display:block; margin-top:.2rem; font-size:.8125rem; font-weight:400 }
+[data-slot="basemap-notice"] :is(button,a) {
+  display:inline-flex; align-items:center; justify-content:center; min-block-size:44px;
+  padding:0; border:0; background:transparent; color:var(--kt-brand); cursor:pointer;
+  font:inherit; font-weight:600; border-radius:var(--kt-radius-control);
+}
+[data-slot="basemap-notice"] a { margin-inline-start:.75rem }
+[data-slot="basemap-notice"] > button { align-self:start; width:44px; margin-top:-.75rem; color:inherit }
+:is([data-slot="basemap-notice"], [data-slot="basemap-picker"]) :is(button,select,a):focus-visible {
+  outline:2px solid var(--kt-focus); outline-offset:2px;
+}
+@media (hover:hover) {
+  [data-slot="basemap-picker"]:hover { border-color:var(--kt-brand) }
+  [data-slot="basemap-notice"] button:hover { text-decoration:underline }
+}
+[data-slot="basemap-notice"] button:active { background:var(--kt-brand-tint) }
+@media (forced-colors:active) { [data-slot="basemap-picker"] select { appearance:auto } }

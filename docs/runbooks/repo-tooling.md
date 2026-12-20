@@ -250,12 +250,12 @@ workflow는 `alembic-check.yml`(입력 `config`, 기본 `alembic-lint.toml`, `re
 | PRL003 | `labels.severity`가 `warning`·`critical` | PA-6 |
 | PRL004 | `annotations.summary`·`description`이 비어 있지 않음 | PA-8 |
 | PRL005 | `for`·`keep_firing_for`가 Prometheus duration | PA-9 |
-| PRL006 | description·summary의 `$labels.x`가 `expr`에서 살아남는 라벨(집계가 있으면 `by`·`on`에 든 것만, `without`은 증명할 수 없어 실패) | PA-8 |
+| PRL006 | description·summary의 `$labels.x`가 `expr`에서 살아남는 라벨(집계가 있으면 `by`·`on`·`group_*`에 든 것만 — `ignoring`은 지우는 쪽이라 제외, `absent(...)`는 인자의 동등 matcher 라벨만 남김, `without`은 증명할 수 없어 실패) | PA-8 |
 | PRL007 | `by`·`on`·`group_*`의 라벨이 닫힌 목록(+`by_labels`)에 있음 | PA-24 |
-| PRL008 | `job="…"`·`job=~"…"`가 설정 `jobs`와 맞고 `up`은 `job`을 고름 | PA-4 |
+| PRL008 | `job="…"`·`job=~"…"`(`"`·`'`·백틱 모두)가 설정 `jobs`와 맞고, 부정(`job!=`·`job!~`)은 쓰지 않으며, `up`은 양(positive) `job` 선택자로 `job`을 고름 | PA-4 |
 | PRL009 | `computed_gauges` 지표를 쓰는 규칙에 `keep_firing_for`가 있고, 그 지표의 짝 `absent(<짝>)` 규칙이 있음 | PA-9·17 |
 | PRL010 | `increase(X[…])`·`rate(X[…])`의 `*_total` 지표가 `preinitialized_counters`·`traffic_counters`에 선언됨 | PA-12 |
-| PRL011 | 시험 파일이 있고 모든 규칙 이름이 `alertname:`으로 시험됨 | PA-1·28 |
+| PRL011 | 시험 파일이 YAML 부분집합으로 읽히고 모든 규칙 이름이 `alert_rule_test`의 `alertname:`으로 시험되며, 규칙마다 `exp_alerts`가 한 개 이상인(울리는) 사례가 하나는 있음(`exp_alerts: []`만으로는 시험이 아님) | PA-1·28 |
 | PRL012 | Dagster run 실패를 세는 규칙 금지(`dagster…(fail|error)`·`run_failure`) | PA-10 |
 
 ```toml

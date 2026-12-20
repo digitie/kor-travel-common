@@ -175,6 +175,61 @@ describe("복원 교체 대화", () => {
     expect(loadPlan).toHaveBeenCalledTimes(1);
   });
 
+  async function startPolling() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const dialog = await openDialog();
+    fireEvent.change(screen.getByLabelText(/사유/), { target: { value: "장애 복구 요청" } });
+    fireEvent.change(screen.getByLabelText("확인 문구"), { target: { value: PLAN.confirm_phrase } });
+    fireEvent.click(screen.getByRole("button", { name: "복원 교체 실행" }));
+    await waitFor(() => expect(dialog.loadRun).toHaveBeenCalled());
+    return dialog;
+  }
+
+  it("작업자가 사라지면 진행 단계를 미확인으로 두고 재실행 없이 닫는다", async () => {
+    const { execute, loadRun, onOpenChange, setRun } = await startPolling();
+    setRun({ ...run("running", [
+      { name: "switching", status: "running", started_at: null, finished_at: null, code: null, message: "" },
+    ]), abandoned: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(screen.getByRole("alert")).toHaveTextContent(PLAN.run_id);
+    expect(screen.getByText("확인 불가")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(loadRun).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("교체 확인 실패 후 복원본을 유지한 경우 교체 전 중단으로 표시하지 않는다", async () => {
+    const { setRun } = await startPolling();
+    setRun({ ...run("failed", []), resolution: "kept_restored" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(screen.getByRole("alert")).toHaveTextContent("복원본을 유지");
+    expect(screen.queryByText(/교체 전 단계/)).toBeNull();
+  });
+
+  it("알 수 없는 실행 상태는 성공으로 간주하지 않는다", async () => {
+    const { setRun } = await startPolling();
+    setRun(run("unexpected" as RestoreRun["state"], []));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(screen.getByRole("alert")).toHaveTextContent(PLAN.run_id);
+  });
+
+  it.each(["pending", "hung"])("%s 조회도 5분 뒤 멈추고 닫기를 허용한다", async (mode) => {
+    const { execute, loadRun, setRun } = await startPolling();
+    const pending = { ...run("running", []), pending: true };
+    setRun(pending);
+    if (mode === "hung") loadRun.mockImplementation(() => new Promise<RestoreRun>(() => {}));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300000); });
+    expect(screen.getByText(new RegExp(PLAN.run_id))).toBeTruthy();
+    for (const button of screen.getAllByRole("button", { name: "닫기" })) expect(button).toBeEnabled();
+    const calls = loadRun.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(loadRun).toHaveBeenCalledTimes(calls);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it("연속 조회 실패가 쌓이면 실행 ID를 알리고 닫을 수 있게 한다", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const loadRun = vi.fn(async () => { throw new Error("502"); });

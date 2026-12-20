@@ -32,6 +32,7 @@ import secrets
 import shutil
 import stat
 import subprocess
+import time
 import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
@@ -96,6 +97,8 @@ DUMP_DIR_NAME = "db.dir"
 DUMP_FORMATS = ("directory", "custom")
 #: 한 덤프가 가질 수 있는 파일 수 상한(큰 객체가 많은 DB의 directory 출력 보호, 설계 §12.8).
 MAX_DUMP_FILES = 50_000
+# 최대 5만 개의 덤프 파일 목록과 서식을 수용하되 손상된 메타데이터는 제한한다.
+_MAX_METADATA_BYTES = 32 * 1024 * 1024
 #: 이 엔진이 이해하는 manifest v2 `requires` 기능 이름. 지금은 없다(`requires: []`만 쓴다).
 SUPPORTED_FEATURES: frozenset[str] = frozenset()
 MANIFEST_NAME = "manifest.json"
@@ -539,10 +542,16 @@ def toc_digest(listing: str) -> tuple[str, int, list[str]]:
     return digest.hexdigest(), entries, sorted(owners)
 
 
+# 필드 구분은 공백 하나다. 공백이 연속하거나 탭 등이 있으면 식별자 안의 공백과 구별할 수 없다.
+_AMBIGUOUS_TOC_SPACE = re.compile(r"\s\s|[^\S ]")
+
+
 def toc_tables(listing: str) -> list[tuple[str, str]]:
     """`pg_restore --list`의 `TABLE` 항목(스키마, 이름). 복원 뒤 빠진 테이블 확인(설계 §5.3)에 쓴다.
 
     이름에 공백이 있으면 필드 경계를 알 수 없으므로 건너뛴다(확인이 느슨해질 뿐 틀리지 않는다).
+    앞뒤에 공백이 붙은 식별자(`"trail "`)도 `split()`으로는 공백 없는 이름과 구별되지 않으므로
+    — 줄에 공백이 연속하거나 공백 아닌 공백 문자가 있으면 — 마찬가지로 건너뛴다.
     `TABLE DATA`·`FOREIGN TABLE` 등은 대상이 아니다.
     """
     tables: list[tuple[str, str]] = []
@@ -551,7 +560,10 @@ def toc_tables(listing: str) -> list[tuple[str, str]]:
         match = _TOC_LINE.match(line.lstrip())
         if not match:
             continue
-        fields = match.group(2).split()
+        rest = match.group(2)
+        if _AMBIGUOUS_TOC_SPACE.search(rest):
+            continue
+        fields = rest.split()
         if len(fields) < 3 or fields[0] != "TABLE" or fields[1] == "DATA":
             continue
         # 소유자가 없는 항목은 줄이 공백으로 끝난다(toc_digest와 같은 규칙).
@@ -760,6 +772,7 @@ class Manifest:
                 raise BackupError("MANIFEST_INVALID", "sha256")
             for key in ("size_bytes", "toc_entries", "pg_dump_major", "pg_restore_major"):
                 _nonneg_int(dump[key], key)
+            duration_ms = _nonneg_int(data.get("duration_ms", 0), "duration_ms")
             expected_path = {"custom": DUMP_NAME, "directory": DUMP_DIR_NAME}.get(dump["format"])
             if expected_path is None or dump["path"] != expected_path:
                 raise BackupError("MANIFEST_INVALID", "덤프 형식")
@@ -788,14 +801,15 @@ class Manifest:
                 raise BackupError("MANIFEST_INVALID", "schema_revision")
             return cls(
                 backup_id=data["backup_id"], role=data["role"], created_at=data["created_at"],
-                duration_ms=int(data.get("duration_ms", 0)), database=dict(database),
+                duration_ms=duration_ms, database=dict(database),
                 source=dict(source), schema_revision=revision, dump=dict(dump),
                 retention=retention, labels=dict(labels), schema_version=version,
                 files=files, engine_version=engine_version, requires=requires,
             )
         except BackupError:
             raise
-        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        except (KeyError, TypeError, AttributeError, ValueError, RecursionError,
+                OverflowError) as exc:
             raise BackupError("MANIFEST_INVALID", type(exc).__name__) from exc
 
 
@@ -1059,14 +1073,45 @@ class BackupRecord:
         }
 
 
+def _read_metadata(path: Path) -> bytes:
+    """POSIX에서 루트부터 각 경로를 고정한다. 링크·FIFO·과대 파일을 읽지 않는다."""
+    if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with ExitStack() as stack:
+            parent = None
+            for directory in (path.parents[2], path.parents[1].name, path.parent.name):
+                parent = os.open(directory, flags | os.O_DIRECTORY, dir_fd=parent)
+                stack.callback(os.close, parent)
+            fd = os.open(path.name, flags, dir_fd=parent)
+    else:
+        for entry in (*path.parents[:3], path):
+            if entry.is_symlink():
+                raise ValueError("metadata link")
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError("metadata type")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_METADATA_BYTES:
+            raise ValueError("metadata size or type")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(_MAX_METADATA_BYTES + 1)
+        if len(data) > _MAX_METADATA_BYTES:
+            raise ValueError("metadata size")
+        return data
+    finally:
+        os.close(fd)
+
+
 def load_manifest(root: Path, role: str, backup_id: str) -> Manifest:
     """디스크의 manifest. `manifest_sha256`에 읽은 파일 bytes의 sha256이 들어 있다(같은 bytes로
     해석하므로 digest와 내용이 어긋나지 않는다)."""
     path = _artifact_dir(root, role, backup_id) / MANIFEST_NAME
     try:
-        raw = path.read_bytes()
+        raw = _read_metadata(path)
         data = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError, OverflowError) as exc:
+        # 깊이 중첩(RecursionError)·거대한 정수(OverflowError)도 manifest 오류다.
         raise BackupError("MANIFEST_INVALID", type(exc).__name__) from exc
     manifest = Manifest.from_json(data)
     if manifest.role != role or manifest.backup_id != backup_id:
@@ -1099,7 +1144,8 @@ def list_backups(root: Path, role: str | None = None) -> list[BackupRecord]:
                                             load_manifest(root, name, entry.name)))
             except BackupError as exc:
                 records.append(BackupRecord(name, entry.name, "unreadable", reason=exc.code))
-            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            except (OSError, ValueError, TypeError, AttributeError, KeyError,
+                    RecursionError, OverflowError):
                 # 한 artifact의 읽기 실패(권한 등)가 목록 전체를 막지 않는다. 지우지도 않는다.
                 records.append(BackupRecord(name, entry.name, "unreadable",
                                             reason="ARTIFACT_UNREADABLE"))
@@ -1199,6 +1245,18 @@ def _settle_dump(path: Path, modes: ArtifactModes) -> list[dict[str, Any]]:
     return files
 
 
+def _fix_partial_mode(partial: Path, modes: ArtifactModes) -> None:
+    """partial 디렉터리 자체의 권한을 다시 맞춘다.
+
+    `prepare_output`·`adopt_output`(컨테이너 어댑터)이 mode를 넓힐 수 있다. 그대로 rename하면
+    group/other 쓰기 가능한 artifact가 공개되므로 manifest를 쓰기 전에 `modes.dir_mode`로 돌린다.
+    """
+    try:
+        os.chmod(partial, modes.dir_mode)
+    except PermissionError as exc:
+        raise BackupError("ARTIFACT_MODE", "artifact 디렉터리 권한을 맞추지 못했습니다") from exc
+
+
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
@@ -1282,6 +1340,7 @@ def create_backup(
         prepare, adopt = _output_hooks(tools)
     _check_labels(dict(labels or {}))
     started = datetime.now(UTC)
+    start_ns = time.monotonic_ns()
     with role_lock(root, role, modes), _role_advisory(tools, role, maintenance_db) as lock:
         majors = tools.tool_majors()
         info = read_database_info(tools, database, maintenance_db=maintenance_db)
@@ -1325,6 +1384,9 @@ def create_backup(
                 run_dump(used)
             if adopt is not None:
                 _call_hook(adopt, "adopt_output", dump)
+            _fix_partial_mode(partial, modes)
+            if {p.name for p in partial.iterdir()} != {rel}:
+                raise BackupError("DUMP_FAILED", "어댑터가 덤프 외의 항목을 남겼습니다")
             files = _settle_dump(dump, modes)
             after = read_database_info(tools, database, maintenance_db=maintenance_db)
             if after is None or (after.oid, after.system_identifier) != (
@@ -1348,7 +1410,7 @@ def create_backup(
             manifest = Manifest(
                 backup_id=backup_id, role=role,
                 created_at=started.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                duration_ms=int((datetime.now(UTC) - started).total_seconds() * 1000),
+                duration_ms=(time.monotonic_ns() - start_ns) // 1_000_000,
                 database={
                     "name": info.name, "oid": info.oid, "owner": info.owner,
                     "server_version": info.server_version,
@@ -1369,12 +1431,19 @@ def create_backup(
             Manifest.from_json(json.loads(json.dumps(manifest.to_json())))
             body = (json.dumps(manifest.to_json(), ensure_ascii=False, indent=2, sort_keys=True)
                     .encode() + b"\n")
+            if len(body) > _MAX_METADATA_BYTES:
+                raise BackupError("MANIFEST_INVALID", "manifest 크기 초과")
             _write_file(partial / MANIFEST_NAME, body, modes.file_mode)
             digests = {f["path"]: f["sha256"] for f in files}
             digests[MANIFEST_NAME] = hashlib.sha256(body).hexdigest()
             sums = "".join(f"{digests[name]}  {name}\n"
                            for name in sorted(digests, key=lambda n: n.encode())).encode()
+            if len(sums) > _MAX_METADATA_BYTES:
+                raise BackupError("MANIFEST_INVALID", "SHA256SUMS 크기 초과")
             _write_file(partial / SUMS_NAME, sums, modes.file_mode)
+            if ({p.name for p in partial.iterdir()} != {rel, MANIFEST_NAME, SUMS_NAME}
+                    or set(artifact_files(partial)) != set(digests) | {SUMS_NAME}):
+                raise BackupError("DUMP_FAILED", "공개할 파일 목록이 일치하지 않습니다")
             _fsync_dir(partial)
             # 공개는 디렉터리 rename 한 번이다. 오래 걸린 덤프 사이 advisory 세션이 끊겼으면
             # 다른 실행이 같은 역할을 잡았을 수 있으므로 공개하지 않는다. 같은 이름이 이미
@@ -1413,7 +1482,7 @@ class VerifyResult:
 def _read_sums(path: Path) -> dict[str, str]:
     """`sha256sum` 형식(`<hex>  <상대 경로>`). `db.dir/…`처럼 한 단계 하위 경로가 있다."""
     sums: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _read_metadata(path).decode("utf-8").splitlines():
         digest, _, name = line.partition("  ")
         if not _SHA.match(digest) or not _REL_PATH.match(name) or name in sums:
             raise BackupError("CHECKSUM_MISMATCH", "SHA256SUMS 형식")
@@ -1507,6 +1576,8 @@ class GcResult:
     kept: dict[str, str]
     unreadable: tuple[str, ...]
     other_instance_kept: tuple[str, ...]
+    #: 정리 대상 흔적 이름: 오래된 `.partial` 디렉터리와 삭제 중이던 `.deleting` tombstone을
+    #: 모두 담는다(필드 이름은 호환을 위해 그대로다).
     stale_partials: tuple[str, ...]
     freed_bytes: int
     dry_run: bool
@@ -1558,6 +1629,55 @@ def _safe_bytes(path: Path) -> int:
         return 0
 
 
+_RUN_STATES = ("running", "done", "failed", "rolled_back", "failed_latched")
+
+
+def _read_role_run(role: str, path: Path) -> dict[str, Any]:
+    """symlink를 따르지 않고 읽고, 해당 역할의 기록인지 확인한다."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 4 * 1024 * 1024:
+                raise BackupError("RUN_MISSING", "실행 기록의 종류 또는 크기를 확인하세요")
+            data = json.load(handle)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise BackupError("RUN_MISSING", "실행 기록을 읽지 못했습니다") from exc
+    if (not isinstance(data, dict) or data.get("role") != role
+            or not isinstance(data.get("database"), dict)
+            or not isinstance(data["database"].get("name"), str)
+            or data.get("state") not in _RUN_STATES
+            or data.get("kind") not in ("drill", "restore_swap", "rollback")
+            or (data["kind"] == "rollback"
+                and not _BACKUP_ID.fullmatch(str(data.get("parent_run_id"))))
+            or data.get("run_id") != path.stem):
+        raise BackupError("RUN_MISSING", "이 대상의 실행 기록이 아닙니다")
+    return dict(data)
+
+
+def _assert_retention_safe(root: Path, role: str) -> None:
+    """복원 해소가 manifest를 다시 읽을 수 있도록 역할 잠금 안에서 확인한다."""
+    directory = root / role / ".runs"
+    try:
+        mode = directory.lstat().st_mode
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise BackupError("RUN_MISSING", "실행 기록 경로를 확인하지 못했습니다") from exc
+    if not stat.S_ISDIR(mode):
+        raise BackupError("RUN_MISSING", "실행 기록 디렉터리를 확인하세요")
+    try:
+        paths = list(directory.iterdir())
+    except OSError as exc:
+        raise BackupError("RUN_MISSING", "실행 기록 목록을 확인하지 못했습니다") from exc
+    for path in paths:
+        if path.suffix != ".json" or not _BACKUP_ID.fullmatch(path.stem):
+            continue
+        record = _read_role_run(role, path)
+        if record["kind"] != "drill" and record["state"] in ("running", "failed_latched"):
+            raise BackupError("RUN_LATCHED", "복원 실행을 해소한 뒤 보존 정리를 다시 시도하세요")
+
+
 def gc_backups(
     root: Path,
     role: str,
@@ -1595,6 +1715,7 @@ def gc_backups(
         stack.enter_context(role_lock(root, role, modes))
         lock = (stack.enter_context(_role_advisory(tools, role, maintenance_db))
                 if tools is not None else None)
+        _assert_retention_safe(root, role)
         records = list_backups(root, role)
         instances = {system_identifier, *policy.adopt_instances}
         mine = [r for r in records if r.manifest is not None
@@ -1617,6 +1738,10 @@ def gc_backups(
         if newest_verified is not None and newest_verified not in kept:
             kept[newest_verified] = "newest_verified"
         delete = tuple(r.backup_id for r in mine if r.backup_id not in kept)
+        # 이전 검증 ID는 추가 보존에만 쓴다. 보존본의 현재 무결성은 잠금 안에서 다시 확인한다.
+        if delete and kept:
+            if not any(verify_backup(None, root, role, key).ok for key in kept):
+                delete = ()
         if not kept:
             delete = ()
         partials: list[str] = []

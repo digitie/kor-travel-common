@@ -1,4 +1,18 @@
-## Unreleased — Python 1.9.0 · UI 1.7.0 후보(백업 엔진 v2)
+## UI · tokens · toast 1.7.0 · Python 1.9.0 후보
+
+### 관리 화면과 자료 처리
+
+- 서비스별 관리자 메뉴 색상, 보안·감사 그룹과 상태 요약을 추가했다. 지도 마커는 원래 색을 유지한다.
+- API 점검과 비밀번호 교체, MCP 토큰의 일회 표시와 만료를 공용화했다. 관리자 비밀번호의 영속 저장소 설정은 앱별로 확인한다.
+- 복원된 DB를 서비스에 연 뒤 확인에 실패한 경우와 쓰기 서비스가 재시작되지 않은 경우에는 수동 복구가 필요하다.
+
+- Python #278에서 [공간 파일 입출력](packages/py/kor-travel-common/README.md#공간-파일-이관)을 추가한다. GPX·SHP는 선택 extra `geo`를 사용한다.
+- UI에서 지도 종류 선택과 타일 장애 안내를 분리했다. 선택한 바탕지도를 바꿔도 업무 레이어와 카메라는 유지한다.
+- 백업은 공개 직전 어댑터 잔여물을 검사하고 manifest와 SHA256SUMS 파일을 각각 32 MiB로 제한한다. 정리 시 보존할 검증본이 없다면 보존 후보 중 하나의 파일 검증이 통과할 때까지 이전 백업을 지우지 않는다. 검증된 ID를 넘기지 않으면 디스크 읽기가 추가된다.
+
+#265(URL 비밀번호 가림), #267(결과 캐시 적재 SQL 귀속), #266·#270(백업 엔진 v2 — #270이 v1 호환을 버려 manifest v2·directory가 유일한 형식), #268(T-225 역할 형식 오류 보고기), #269(T-509 Prometheus 경보 공용 도구)를 담은 minor다. 백업 엔진의 저장 형식·기본 출력이 바뀌므로 patch가 아니라 minor로 올린다. tokens·toast는 UI 버전이 든 같은 의존성 정책 파일을 담으므로 함께 1.7.0으로 올렸다. 값 변경은 없다.
+
+### 백업 엔진 v2 — manifest v2·directory 형식(#266·#270)
 
 1.8.0·1.8.1에서 저장 형식과 복원 절차가 바뀐다는 이유로 보류한 백업 엔진 v2다. **manifest v2·directory가 유일한 형식이자 기본값이다** — 소유자 결정(2026-12-18): 개발 중이고 지금까지 만든 백업이 없어 v1 호환·읽기 우선 롤아웃을 두지 않는다. custom 한 파일은 `dump_format="custom"`으로 고르는 명시 선택이다(출력 hook이 없는 `docker exec` 어댑터용). [설계 §12](docs/architecture/backup-restore.md#12-manifest-v2와-directory-형식python-190-후보) · [채택](docs/architecture/consumers.md#17-백업-엔진-v2--manifest-v2directory-형식-채택python-190--ui-170-후보)
 
@@ -11,8 +25,13 @@
 - **복원 확인**: 교체 `validating`과 drill이 덤프 TOC의 테이블이 복원본에 모두 있는지 본다 — 빠지면 `RESTORE_INCOMPLETE`(blocking, 서비스 DB 그대로). v2는 파싱한 테이블 수가 `dump.table_count`와 달라도 같은 코드다(TOC 파서가 못 읽을 때 조용히 통과하지 않음). `table_count`는 manifest 필수 키라 확인이 제한되는 경고 경로는 없다.
 - **복원 계획 token**: `[dump.sha256, 현재 oid, staging, previous, backup_id, PLAN_TOKEN_VERSION, manifest.json sha256, 정렬한 non-blocking 코드, target.jobs]`. `run_restore_swap`은 token을 검증한 계획의 manifest 객체로 실행한다(다시 읽지 않음). 판 상수 이름 `ENGINE_VERSION`→`PLAN_TOKEN_VERSION`(`db_restore_swap`, 값 `"2"`), manifest의 작성 엔진 판 `BACKUP_ENGINE_VERSION`(`"2"`)과 구분한다.
 - **보존 정리**: custom·directory를 한 묶음으로 세고, 크기는 `db.dir` 안까지 센다. 지울 artifact는 `.<id>.deleting`으로 rename한 뒤 지우고 남은 흔적은 다음 정리가 지운다. 한 artifact의 rename·삭제 실패가 정리를 멈추지 않고 `delete_failed`로 보고된다(`freed_bytes`는 실제로 사라진 것만). 지우는 정리는 `tools=`(`PgTools`)로 advisory 역할 잠금도 쥔다. 오래된 `.partial`은 트리 전체 최신 mtime으로 판정하고 기준은 `max(stale_partial_after, 도구 timeout + 1시간)`이다.
+- **구현 리뷰 반영**: ① `create_backup`이 덤프 hook(`prepare_output`·`adopt_output`) 뒤 partial 디렉터리 자체의 권한을 `modes.dir_mode`로 다시 맞춘 뒤 manifest를 쓴다(어댑터가 mode를 넓혀도 group/other 쓰기 가능한 artifact가 공개되지 않음, 맞추지 못하면 `ARTIFACT_MODE`). ② `toc_tables`는 공백이 연속하거나 탭이 있는 줄(앞뒤 공백 식별자 `"trail "`)도 이름이 모호하므로 공백 이름처럼 건너뛴다(`table_count`와 복원 확인이 같은 함수라 어긋나지 않음). ③ manifest `duration_ms`는 `type(x) is int`·0 이상만 받고(float·`Infinity`·bool 거절), `json.loads`의 깊은 중첩(`RecursionError`)·거대한 정수(`OverflowError`)도 `MANIFEST_INVALID`로 바뀌어 `list_backups`·`verify_backup`·`gc_backups`가 raw 예외를 내지 않고 그 artifact는 `unreadable`로 보존된다(깨진 artifact 하나가 `create_backup`을 막지 않음). ④ `GcResult.stale_partials`는 오래된 `.partial`과 삭제 중이던 `.deleting` 흔적을 모두 담는다(필드 이름은 그대로, 문서만 명확히).
 - 계획 JSON에 `manifest_version`·`dump_format`·`dump_file_count`·`restore_jobs`, 이력 행에 `schema_version`·`dump_format`·`file_count`·`sha256_kind`(선택 필드).
 - 새 export: `SCHEMA_VERSION`(이제 2)·`SUPPORTED_SCHEMA_VERSIONS`·`BACKUP_ENGINE_VERSION`·`MAX_DUMP_FILES`·`DUMP_NAME`·`DUMP_DIR_NAME`·`DUMP_FORMATS`·`artifact_files`·`content_digest`·`dump_bytes`·`dump_path`·`toc_tables`·`missing_tables`. `Manifest`에 `schema_version`·`files`·`engine_version`·`requires`·`manifest_sha256`·`sums_sha256` 필드와 `dump_format`·`dump_relpath`·`payload_files` 속성.
+
+### 관리자 사이드바 프로필(#275·#276)
+
+`AdminShell`에 `railService`와 `AdminRailService` 타입을 추가했다. 서비스 지정 시 rail·drawer가 같은 어두운 팔레트와 중립 메뉴 글자를 쓴다. 지정하지 않은 셸의 기본 색조와 브랜드 파생식은 유지한다. 브랜드 rail 안의 위험 버튼은 전용 전경·상태 색을 쓰며 메뉴 아이콘에 `data-slot="app-menu-icon"`을 추가했다. [서비스별 이관과 검사](docs/standards/admin-console.md#ac-7-이관)
 
 ### UI(`@kor-travel/ui/backup-restore`·`backup-restore-model`)
 
@@ -20,27 +39,17 @@
 - `RestorePlanView`가 계획에 형식이 있으면 "덤프" 줄(`directory · 파일 12개 · 병렬 복원 4 · manifest v2`)을 보인다.
 - 새 export `backupFormatLabel`·`restorePlanDumpLabel`·`BackupDumpFormat`·`BackupSha256Kind`. `BackupRecord`·`RestorePlan`·`BackupHistoryRow`에 선택 필드(`sha256_kind` 포함).
 
-### Breaking
+### Prometheus 경보 공용 도구(추가형)
 
-- **기본 출력이 v2·directory가 됐다**: `create_backup`의 `dump_format` 기본은 `"directory"`이고 `manifest_version` 인자는 없다(판이 하나다). `docker exec` 어댑터처럼 출력 hook을 못 주는 호출자는 `dump_format="custom"`을 **명시**해야 한다(안 하면 `FORMAT_UNSUPPORTED`·`OUTPUT_HOOK_MISSING`).
-- **v1 호환을 버렸다**: v1 writer·reader·`dump.filename`·`table_count` 없는 manifest를 지웠고 `RESTORE_CHECK_LIMITED`·`RESTORE_CHECK_SKIPPED` 경고도 없다. `schema_version != 2`(옛 1 포함)는 `MANIFEST_UNSUPPORTED`로 `unreadable`이고 보존 정리가 지우지 않는다. `SCHEMA_VERSION`은 2, `SUPPORTED_SCHEMA_VERSIONS`는 `(2,)`다. v2의 `dump.sha256`은 형식에 따라 뜻이 다르므로 `BackupRecord.to_json()`에 `sha256_kind`가 생겼다. 모르는 `requires` 값이 있는 manifest는 `MANIFEST_UNSUPPORTED`다.
-- `db_restore_swap.ENGINE_VERSION`은 `PLAN_TOKEN_VERSION`으로 이름이 바뀌었다. 복원 계획 token 구성이 바뀌어 이전 엔진이 낸 `plan_digest`로는 실행할 수 없다(`PLAN_CHANGED`).
-- `gc_backups`는 지울 때(`dry_run=False`) `tools=`가 필요하다(`TOOL_MISSING`). `GcResult`·`to_json()`에 `delete_failed`가 더해졌다.
-- `PgTools`를 직접 구현한 어댑터는 directory 형식을 쓰려면 `dump_directory_to`를 더해야 한다(custom만 쓰면 필요 없음). `LocalPgTools` 하위 클래스는 그대로다. `restore_copy_bytes`·`list_toc`·`restore_from`은 directory에서 디렉터리를 받는다.
-- **UI 예약 필드**: `BackupHistoryRow`가 `schema_version`·`dump_format`·`file_count`를 예약한다 — 같은 이름을 다른 형으로 쓰는 앱 행 타입은 `T extends BackupHistoryRow` 제약에서 컴파일 오류가 난다. `BACKUP_STANDARD_COLUMNS`에 `dump_format`이 더해져 앱 `extraColumns`의 id `dump_format`은 표준 열과 겹쳐 쓰이지 않고 개발·시험에서 `console.error`(console 오류를 실패로 보는 시험 설정에서는 실패)가 난다.
-
-## Unreleased — Python 1.8.2 후보
-
-### Prometheus 경보 공용 도구 — Python 1.9.0 후보(추가형)
-
-[T-509](docs/tasks/T-509-prometheus-alerts-map-transport-concierge.md)의 common 몫이다. 모두 추가형이라 채택 전 앱은 영향이 없다(이 블록은 1.8.2 patch가 아니라 **1.9.0 minor 후보**로 나눈다). 계약은 [prometheus-alerting](docs/standards/prometheus-alerting.md)(PA-n), 앱별 인계는 T-509.
+[T-509](docs/tasks/T-509-prometheus-alerts-map-transport-concierge.md)의 common 몫이다. 모두 추가형이라 채택 전 앱은 영향이 없다. 계약은 [prometheus-alerting](docs/standards/prometheus-alerting.md)(PA-n), 앱별 인계는 T-509.
 
 - 도구 `tools/prometheus_rules_lint.py`와 재사용 workflow `prometheus-rules-check.yml`: 앱 `deploy/prometheus/alerts.yml`을 표준 라이브러리만으로 정적 검사(PRL001~012 — severity·annotation·duration·`$labels` 생존·닫힌 `by` 라벨·job·계산 gauge 짝·pre-init 선언·시험 존재·Dagster run 실패 규칙 금지)하고 운영 Manager 이미지(`prom/prometheus:v2.53.1`)로 `promtool check rules`·`test rules`를 실행한다. 모르는 YAML 구문은 읽지 않고 실패한다.
+- 구현 리뷰 반영: 빈 파일·최상위 목록 규칙 파일은 충돌 없이 PRL001로 보고한다. PRL008은 `"`·`'`·백틱 job 선택자를 모두 읽고 부정(`job!=`·`job!~`)을 막으며 `up`은 양(positive) `job=`·`job=~`로 job을 골라야 한다. PRL006은 `ignoring(...)` 라벨을 살아남는 라벨로 세지 않고 `absent(...)`는 인자의 동등 matcher 라벨만 남긴다. PRL011은 시험 파일을 YAML 부분집합으로 읽어(읽지 못하면 실패) 규칙마다 `exp_alerts`가 한 개 이상인 시험이 있어야 하며 `exp_alerts: []`만으로는 시험으로 보지 않는다. workflow는 입력 검증 단계를 checkout 앞으로 옮기고 `promtool` 컨테이너에 `--network none`을 준다.
 - Python `kortravelcommon.testing.prometheus`(extra `yaml`): `assert_rules_metrics_exposed`(규칙이 고르는 지표·라벨·`le="1.0"` 리터럴이 실제 `/metrics` 노출에 있는지), `assert_counter_preinitialized`, `run_promtool_check`·`run_promtool_test`(`PROMTOOL_IMAGE`, docker·이미지가 없으면 `SkipTest`).
 - Python `kortravelcommon.sync_freshness_metrics`(extra `prometheus`): weather의 `sync_freshness_exposition`·`sync_failing_exposition`·`ktw_metrics_errors_total`을 `prefix` 인자로 일반화했다. 기본 출력은 weather 원본 코드를 실행한 oracle과 바이트 동일하다. 선택 `include_timestamp`가 절대 시각 gauge를 더한다.
 - Python `prometheus_http.initialize_closed_labels`(닫힌 라벨 child를 시작 시 0으로 — 첫 사건에도 `increase()` 경보가 울리게)·`status_class`(weather와 같은 정의).
 - Python `web.metrics_auth.bearer_metrics_dependency`(extra `web`): 지표 전용 Bearer, 상수 시간 비교, 32자 미만·비ASCII·미설정은 404로 fail-closed.
-- 소비 방법은 [consumers §19](docs/architecture/consumers.md#19-prometheus-경보-도구-채택python-190-후보). 버전·카탈로그 핀은 올리지 않았다(릴리스는 별도 단계).
+- 소비 방법은 [consumers §19](docs/architecture/consumers.md#19-prometheus-경보-도구-채택python-190-후보).
 
 ### 가림 — scheme 앞에 글자가 붙은 URL 비밀번호
 
@@ -56,7 +65,7 @@
 - **보이는 차이**: 캐시 miss를 일으킨 요청의 표본 `sql_count`·`sql_ms`·`pool_*`·앱 계수가 0에서 적재 값으로 바뀐다(합쳐진 요청은 0 그대로). 이 값으로 SQL 총량을 내는 대시보드는 이제 적재 SQL이 한 번 더해진다(예전엔 빠졌다). Geo는 `result_cache_load` 우회를 지울 수 있다([채택](docs/architecture/consumers.md#16-결과-캐시-적재-sql-귀속-채택python-182-후보)).
 - Breaking 없음(공개 export 제거·이름 변경·필수 인자 추가 없음).
 
-### 역할 형식 오류 보고기 공용화 — UI 1.7.0 · Python 1.9.0 후보
+### 역할 형식 오류 보고기 공용화
 
 [T-225](docs/tasks/T-225-ui-admin-roles-issue-reporter.md): `useAdminRoles`의 `onIssue`([AC-17](docs/standards/admin-console.md))를 운영 지표로 보내는 보고기를 geo(#707)·PinVi(#919)의 복제본에서 올렸다. 추가만 있다(새 하위 경로·새 모듈·새 상수, 기존 API 변화 없음).
 
@@ -65,6 +74,20 @@
 - python `kortravelcommon.admin_roles.ADMIN_ROLES_ISSUES`(UI 어휘와 같음 — 양쪽 시험이 서로의 원문을 읽어 고정)와 새 모듈 `kortravelcommon.web.admin_roles_issues`(extra `web`, Prometheus 없음: `make_admin_roles_issue_router(path, operation_id, subject_guard, allowed_origins, on_report, on_dropped, render_error, …)`·`AdminRolesIssueLimiter`·`parse_admin_roles_issue_report`)·`web.admin_roles_issues_metrics`(extra `prometheus`: `admin_roles_issue_counters(prefix, registry=None)`, (registry, prefix)별 멱등·닫힌 5값 0 초기화). Origin은 허용 목록만 보고(`origins.normalize_origin` 양쪽 정규화, `Sec-Fetch-Site` 거절 없음) 라우트 처리기 앞에서 검사하므로 `subject_guard`의 인증·DB 조회는 허용되지 않은 Origin에서 실행되지 않는다. 본문은 원문 stream 512바이트, Pydantic 모델 없음, 요청 값은 로그에 남기지 않는다.
 - **서버 응답 코드가 복제본과 다르다**: 어휘에 없지만 형식이 맞는 `issues` 항목은 400이 아니라 그 항목만 버리고(dropped) 204다(버전 skew 허용 — 목록을 늘릴 때는 서버를 먼저 배포). 같은 (주체, 종류)는 1시간에 한 번만 센다 — 지표 이름·라벨·경보 식은 그대로지만 값의 뜻이 "문서 수"에서 "(주체, 종류)의 시간당 첫 관측 수"가 된다.
 - 소비자 교체 전에 알아 둘 것: PinVi는 `subject_guard`로 "서버에 `user` 밖의 역할이 있는 웹 세션"만 통과시켜야 한다(공개 가입 사용자가 경보를 울리지 못하게). weather·Manager는 신뢰 채널이 정해질 때까지 대상이 아니다. [채택](docs/architecture/consumers.md#18-역할-형식-오류-보고기-채택ui-170python-190-후보) · [사용법](docs/architecture/admin-parts.md) · [Python](docs/runbooks/web-layer-adoption.md#4-관리-셸-역할-형식-오류-보고)
+- 구현 리뷰 반영: `createAdminRolesIssueReporter`의 `endpoint`는 탭·CR·LF 등 ASCII 제어·공백 문자(`/[\u0000- \u007f]/`)를 어디에도 둘 수 없다 — URL 파서가 이 문자를 조용히 지워 `/\t/evil` 같은 값이 `//evil`로 바뀌는 우회를 막는다(throw).
+
+### Breaking
+
+- **기본 출력이 v2·directory가 됐다**: `create_backup`의 `dump_format` 기본은 `"directory"`이고 `manifest_version` 인자는 없다(판이 하나다). `docker exec` 어댑터처럼 출력 hook을 못 주는 호출자는 `dump_format="custom"`을 **명시**해야 한다(안 하면 `FORMAT_UNSUPPORTED`·`OUTPUT_HOOK_MISSING`).
+- **v1 호환을 버렸다**: v1 writer·reader·`table_count` 없는 manifest를 지웠고(manifest 키 `dump.filename`은 `dump.path`로 바뀌었다) `RESTORE_CHECK_LIMITED`·`RESTORE_CHECK_SKIPPED` 경고도 없다. `schema_version != 2`(옛 1 포함)는 `MANIFEST_UNSUPPORTED`로 `unreadable`이고 보존 정리가 지우지 않는다. `SCHEMA_VERSION`은 2, `SUPPORTED_SCHEMA_VERSIONS`는 `(2,)`다. v2의 `dump.sha256`은 형식에 따라 뜻이 다르므로 `BackupRecord.to_json()`에 `sha256_kind`가 생겼다. 모르는 `requires` 값이 있는 manifest는 `MANIFEST_UNSUPPORTED`다.
+- `db_restore_swap.ENGINE_VERSION`은 `PLAN_TOKEN_VERSION`으로 이름이 바뀌었다. 복원 계획 token 구성이 바뀌어 이전 엔진이 낸 `plan_digest`로는 실행할 수 없다(`PLAN_CHANGED`).
+- `gc_backups`는 지울 때(`dry_run=False`) `tools=`가 필요하다(`TOOL_MISSING`). `GcResult`·`to_json()`에 `delete_failed`가 더해졌다.
+- `PgTools`를 직접 구현한 어댑터는 directory 형식을 쓰려면 `dump_directory_to`를 더해야 한다(custom만 쓰면 필요 없음). `LocalPgTools` 하위 클래스는 그대로다. `restore_copy_bytes`·`list_toc`·`restore_from`은 directory에서 디렉터리를 받는다.
+- **`check_vendored_copies` 묶음 규칙**: 매니페스트가 `db_backup.py`·`db_restore_swap.py` 중 **한쪽만** 적거나 두 사본을 **서로 다른 디렉터리**에 두거나 사본의 **파일 이름을 바꾸면**(`from .db_backup import …`가 깨진다) 이제 실패한다(exit 1). 소비자 매니페스트가 한 묶음·한 디렉터리·원래 이름을 지키는지 확인한다.
+- **`check_trust`가 `TOO_MANY_FILES`를 던질 수 있다**: directory 덤프의 파일 수가 `MAX_DUMP_FILES`를 넘으면 `check_trust`가 `BackupError("TOO_MANY_FILES")`를 낸다(`verify_backup`·`list_backups`는 이를 finding·`unreadable`로 바꾼다). `check_trust`를 직접 부르는 호출자는 `BackupError`를 받아야 한다.
+- **UI 예약 필드**: `BackupHistoryRow`가 `schema_version`·`dump_format`·`file_count`·`sha256_kind`를 예약한다 — 같은 이름을 다른 형으로 쓰는 앱 행 타입은 `T extends BackupHistoryRow` 제약에서 컴파일 오류가 난다. `BACKUP_STANDARD_COLUMNS`에 `dump_format`이 더해져 앱 `extraColumns`의 id `dump_format`은 표준 열과 겹쳐 쓰이지 않고 개발·시험에서 `console.error`(console 오류를 실패로 보는 시험 설정에서는 실패)가 난다.
+- **T-225 보고기 서버 응답이 복제본과 다르다**(새 API라 1.8.1 대비 깨짐은 아니고, geo·PinVi 복제본을 교체하는 앱에 해당): 어휘에 없지만 형식이 맞는 `issues` 항목은 400이 아니라 그 항목만 버리고(dropped) 204이며, 같은 (주체, 종류)는 1시간에 한 번만 센다 — 지표 이름·라벨·경보 식은 같지만 값의 뜻이 "문서 수"에서 "(주체, 종류)의 시간당 첫 관측 수"가 된다. 새 서버 처리기는 Origin·세션 검사가 필수 옵션이다.
+- **보이는 차이**(API 제거·이름 변경은 아니다): 결과 캐시 miss를 일으킨 요청의 느린 요청 표본 `sql_count`·`sql_ms`·`pool_*`·앱 계수가 0에서 적재 값으로 바뀐다(#267). `secret_scrub`은 scheme 앞에 글자가 붙은 URL의 비밀번호도 가린다(#265, 출력 모양은 그대로). Prometheus 경보 도구(#269)는 모두 추가형이다.
 
 ### 문서 — 컨테이너 베이스 이미지 권장안(T-510)
 

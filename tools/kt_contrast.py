@@ -337,6 +337,12 @@ def _parse_blocks(text: str, parent_mode: str | None = None) -> Iterable[tuple[s
             if re.search(r"--kt-[\w-]+\s*:", _strip_css_strings(direct_body), re.ASCII):
                 if _COMMENT_GAP in selector:
                     raise ContrastError("지원하지 않는 토큰 선택자입니다")
+                # 서비스 rail은 전역 light/dark와 별도로 test_admin_rail에서 검사한다.
+                if re.fullmatch(r'\[data-kt-surface="rail"\]\[data-kt-service(?:="[a-z-]+")?\]', selector):
+                    if re.search(r"--kt-(?!rail-)[\w-]+\s*:", _strip_css_strings(direct_body)):
+                        raise ContrastError("서비스 rail에는 --kt-rail-* 토큰만 허용합니다")
+                    index = cursor
+                    continue
                 selector_parts = _split_selectors(selector)
                 if any(not raw_part.strip() for raw_part in selector_parts):
                     raise ContrastError("CSS selector 목록에 빈 항목이 있습니다")

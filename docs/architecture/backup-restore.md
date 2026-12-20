@@ -31,7 +31,7 @@
 목표:
 
 - DB 하나 = 백업 하나. 한 manifest(v2)로 백업·검증·보존 정리·복원 교체를 제공한다.
-- 복원 교체는 **staging DB 복원 → 검증 → 쓰기 정지·세션 종료 → 한 transaction 안의 이월+두 rename → 확인 → 실패 시 자동 되돌림**이다. 어떤 실패 경로에서도 `<db>` 이름의 DB가 연결을 받는 상태로 끝난다(§5.6 불변식).
+- 복원 교체는 staging DB 검증, 쓰기 서비스 중지, 한 트랜잭션 안의 이름 변경과 접속 허용, 서비스 확인 순으로 진행한다. 확인에 실패하면 DB를 보존하고 후속 교체를 차단한다.
 - 관리 UI는 이력 표와 복원 대화(사전 점검 → 사유·정확 문구 → 단계 진행)를 공유한다.
 - Manager가 Common에 의존하지 않고 쓸 수 있도록 엔진은 **표준 라이브러리만 쓰는 두 파일**로 둔다(`services/_common/` SHA 고정 사본 방식).
 
@@ -185,24 +185,25 @@ non-blocking: `PG_MAJOR_UPGRADE`, `TOC_TOOL_CHANGED`, `SCHEMA_REVISION_DIFFERS`(
 | `restoring` | `CREATE DATABASE staging OWNER <소유자> TEMPLATE template0 ENCODING … LOCALE_PROVIDER … LC_COLLATE … LC_CTYPE … TABLESPACE …` + provider별 절(`builtin`은 `BUILTIN_LOCALE`, `icu`는 `ICU_LOCALE`·있으면 `ICU_RULES`, `libc`는 없음), `restore_from(jobs=N)` | staging 삭제(OID 확인) |
 | `carrying` | 현재 DB의 DB 수준 속성(§5.5)을 staging에 맞춘다 | staging 삭제 |
 | `validating` | `ANALYZE`, 기본 확인(크기 ≥ manifest의 50%, `schema_revision` hook이 있으면 덤프 값과 같음), `validate(staging)` hook | staging 삭제 |
-| `draining` | `drain()` hook(Manager: writer 컨테이너 정지) → 두 DB `ALLOW_CONNECTIONS false` → `pg_terminate_backend` 반복(최대 `drain_timeout`, 기본 30초)으로 두 DB 세션 0 확인 | 현재 DB 연결 허용, staging 삭제, `undrain()` |
+| `draining` | `drain()` hook(Manager: writer 컨테이너 정지) → 두 DB `ALLOW_CONNECTIONS false` → `pg_terminate_backend` 반복(최대 `drain_timeout`, 기본 30초)으로 두 DB 세션 0 확인 | 현재 DB 연결 허용, `undrain()`, 서비스 OID와 연결 허용 확인 뒤 staging 삭제(§5.6) |
 | `switching` | **`sql(single_transaction=True)` 한 번**: DB 수준 속성 재이월(drain 사이 바뀐 ACL 반영), `ALTER DATABASE <db> RENAME TO <prev>`, `ALTER DATABASE <staging> RENAME TO <db>`, `ALTER DATABASE <db> ALLOW_CONNECTIONS true` | rollback = 원상태. 연결이 끊겨 commit 여부를 모르면 OID로 `pg_database`를 다시 읽어 판정한다. 현재 DB 연결 허용, `undrain()` |
-| `verifying` | writer가 멈춘 채 기본 smoke(새 `<db>` OID = staging OID, 연결, `schema_revision` — 모두 DB만 보는 `psql` 확인)와 `smoke(db)` hook. 통과하면 `undrain()` | 교체 뒤 쓰기가 없으면 **자동 되돌림**(§5.4), 있으면 `failed_latched` |
+| `verifying` | writer가 멈춘 채 기본 smoke(새 `<db>` OID = staging OID, 연결, `schema_revision` — 모두 DB만 보는 `psql` 확인)와 `smoke(db)` hook. 통과하면 `undrain()` | 복원본과 이전 DB를 모두 보존하고 `failed_latched`로 기록 |
 | `done` | 이전 DB는 `ALLOW_CONNECTIONS false`로 보존 | — |
 
 - PostgreSQL 18에서 `ALTER DATABASE … RENAME`과 `ALLOW_CONNECTIONS`는 transaction 안에서 실행된다(`SET TABLESPACE`·`CREATE`·`DROP DATABASE`만 불가). rename은 대상에 다른 세션이 있으면 실패하고, 엔진 자신은 maintenance DB(`postgres`)에 연결한다. 그래서 두 rename은 원자적이다.
 - `ALLOW_CONNECTIONS false`는 superuser를 포함해 새 연결을 막는다. 기존 세션은 옛 OID에 묶여 있으므로 종료해야 한다. `pg_signal_backend`만으로는 superuser 세션을 끝낼 수 없어 실행자는 superuser여야 한다.
-- smoke는 writer를 다시 켜기 전에 돌지만 `drain()`이 모르는 클라이언트(pooler·Dagster·cron)는 연결할 수 있다. 그래서 commit 직후와 되돌림 직전에 새 OID의 `pg_stat_database`(`tup_inserted`·`tup_updated`·`tup_deleted`)와 엔진 표시가 없는 backend(`pg_stat_activity`)를 비교한다. 통계는 읽기 전 `pg_stat_clear_snapshot()`으로 새로 읽고, 통계 반영이 늦을 수 있으므로 commit 뒤 새 DB에서 한 번이라도 본 엔진 표시 없는 세션은 쓰기로 간주한다. 변화가 있으면 자동으로 되돌리지 않고 `failed_latched`로 두고 경보한다(쓰기를 staging 쪽에 버리지 않는다). 수동 되돌림(§5.4)은 교체 뒤 쓰기를 이전 DB 쪽에 두고 떠나므로 문구와 UI가 이를 경고한다.
+- 등록된 쓰기 서비스가 멈춘 동안에도 다른 클라이언트가 접속할 수 있다. 통계 표본의 마지막 조회 직후 커밋이 가능하므로, 쓰기 횟수와 연결 통계는 진단에만 쓴다. 이미 접속을 연 DB는 자동으로 되돌리지 않는다.
 - 각 단계 전후로 실행 기록(§5.6)을 갱신하고 `on_phase(PhaseEvent)` callback을 부른다.
 
 ### 5.4 hook과 되돌림
 
 `RestoreHooks`는 `drain()`, `undrain()`, `validate(database)`, `smoke(database)`, `schema_revision(database)`를 가진다. 각 hook은 `HookResult(ok, code)`를 돌려주고 시간 상한을 가진다. 기본 구현은 DB만 보는 `psql` 확인이고 앱 명령은 선택이다. Manager는 앱 명령을 `drain()`으로 멈춘 컨테이너에 `docker exec`하지 않고, writer를 끈 환경 변수로 띄우는 일회성 컨테이너(`docker compose run --rm --no-deps <svc> <cmd>`, 종료 코드 0 = 통과, 시간 초과 = 실패)로 실행한다. 소비자별 hook 실행 위치는 채택 PR이 정한다. 앱 API 컨테이너가 `drain()`으로 멈추므로 진행 표시는 실행자(Manager)를 polling한다.
 
-- 자동 되돌림: `verifying` 실패이고 교체 뒤 쓰기가 없을 때(§5.3) → 두 DB 연결 차단·세션 종료 → 한 transaction에서 `<db>`→`<staging>`, `<prev>`→`<db>` rename과 `<db>` 연결 허용 → `undrain()`. 결과 `rolled_back`. 복원본은 조사용으로 `ALLOW_CONNECTIONS false`로 남긴다.
-- 되돌림 transaction이 실패하면 `<db>` 이름을 가진 DB(OID로 확인)의 연결을 허용하고 `undrain()`을 시도한 뒤 상태를 `failed_latched`로 두고 경보를 낸다. 두 DB가 모두 연결을 거부한 채 끝나지 않는다.
-- 수동 되돌림 `rollback_restore_swap(run_id, plan_digest, confirm="ROLLBACK <db> TO <prev>")`: 이전 DB가 실행 기록의 OID 그대로 남아 있을 때만 가능하다. 같은 단계(drain → 한 transaction rename → smoke → undrain)를 쓴다.
-- 이전 DB 삭제는 보존 정리(§6)의 `previous_keep`(기본 7일) 뒤, 또는 `drop_previous(run_id, confirm="DROP <prev>")`로만 한다. 이름→OID가 실행 기록과 같고, 이름이 `<db>`가 아니고, 실행 상태가 `done`·`rolled_back`일 때만 `DROP DATABASE … WITH (FORCE)`를 쓴다. `DROP DATABASE`는 transaction 안에서 실행할 수 없으므로 인스턴스 잠금을 쥔 채 삭제 직전에 OID를 다시 읽는다.
+- 확인 실패 시 `failed_latched`로 기록한다. 관리자는 양쪽 DB의 이름과 OID, 쓰기 서비스 재개 여부, 교체 뒤 거래 내역을 확인한다. 쓰기 서비스가 연동된 경우 `drain_with_intent`가 중지 직전 실행 중이던 서비스 이름을 `writer_intent`에 기록한다. 실행 기록과 상위 디렉터리 동기화가 끝나기 전에 서비스를 중지하지 않는다.
+- 되돌림 transaction이 실패하면 `<db>` 이름을 가진 DB(OID로 확인)의 연결을 허용하고 `undrain()`을 시도한 뒤 상태를 `failed_latched`로 두고 경보를 낸다. 연결을 다시 열 수 없으면 서비스 장애로 보고 §5.6에 따라 재시도한다.
+- 수동 되돌림은 정상 완료 또는 관리자가 복원본 유지를 선택한 `failed/kept_restored`의 경우에만 허용한다. 이전 DB 삭제는 후자에서 거부한다. 실제 서비스와 이전 DB의 OID를 대조하고, 교체 후 쓰기 내역을 별도 보전·대사한 뒤 관리자가 사유와 `ROLLBACK <db> TO <prev>`를 입력한다. 전환 후 복원본은 원래 staging 이름으로 닫아 둔다. 새 DB에 들어온 쓰기가 이전 DB로 자동 복사되지는 않는다.
+- 이전 DB 삭제는 보존 정리(§6)의 `previous_keep`(기본 7일) 뒤, 또는 `drop_previous(run_id, confirm="DROP <prev>")`로만 한다. 이름→OID가 실행 기록과 같고, 이름이 `<db>`가 아니고, 실행 상태가 `done`·`rolled_back`일 때만 `DROP DATABASE … WITH (FORCE)`를 쓴다. `DROP DATABASE`는 transaction 안에서 실행할 수 없으므로 역할·인스턴스 잠금을 쥔 채 삭제 직전에 OID를 다시 읽는다.
+- 명시 삭제와 `gc_databases(drop_databases=True)`는 같은 잠금 안에서 실행 기록을 다시 읽는다. 부모 실행을 참조하는 되돌림이 `running` 또는 `failed_latched`이면 기한과 확인 문구에 관계없이 양쪽 DB를 보존한다. 명시 삭제는 `False`, GC는 `dropped=False`를 반환한다. 자식 실행을 먼저 해소하고 보존 조건을 다시 확인한다.
 
 ### 5.5 DB 수준 속성 이월
 
@@ -216,7 +217,8 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 ### 5.6 실행 기록, 불변식, latch 해소
 
 - 실행 기록: `<root>/<role>/.runs/<run_id>.json` — `run_id`, `kind`(`restore_swap`·`rollback`·`drill`), `backup_id`, `plan_digest`, `database`(이름·OID), `staging`(이름·OID), `previous`(이름·OID), `state`(`running`·`done`·`failed`·`rolled_back`·`failed_latched`), `phases[{name, status, started_at, finished_at, code, message}]`, `executor`(인증된 실행 주체, 실행자가 채움), `requester`(요청자, 별도), `reason`(가린 사유), `started_at`, `finished_at`. 단계마다 임시 파일 + fsync + rename으로 갱신한다.
-- **불변식**: 실행이 어떤 경로로 끝나든(예외·SIGTERM 포함, `finally`) `<db>` 이름의 DB는 `ALLOW_CONNECTIONS true`다. 단, 교체 뒤 쓰기 때문에 되돌리지 않은 `failed_latched`는 새 DB가 연결을 받는 상태로 남는다. 프로세스가 강제 종료되면 불변식이 깨질 수 있으므로 `check_serving(db)`가 `datallowconn`·latch를 읽어 장애 여부를 돌려준다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
+- **서비스 확인** — 복원·되돌림 중 연결을 차단했다면 예외·SIGTERM에도 연결 허용을 시도한다. 정상 완료, 전환 전 실패 확정, `RESOLVE` 잠금 해소 전에 유지보수 DB에서 서비스 이름의 OID와 `datallowconn=true`를 한 번에 확인한다. `ALTER` 응답을 잃어도 이 확인과 쓰기 재개가 성공하면 아래 표를 따른다. 연결 거부 또는 최종 조회 실패·불일치 시 `failed_latched`를 유지한다. OID 대조 단계에서 실행 대상을 식별하지 못하면 기록을 닫지 않고 오류를 반환한다.
+- 강제 종료나 연결 복구 실패 후 `check_serving(db)`로 연결 허용 여부와 미해결 실행을 확인한다. 장애 원인을 해소하고 쓰기 서비스 상태를 확인한 뒤 같은 실행 ID로 `RESOLVE`를 재시도한다. 공용 instance에서는 Manager 감시가, 독립 instance에서는 실행한 앱 도구가 시작할 때와 주기적으로 이를 부른다.
 - `state`가 `running`·`failed_latched`인 기록이 있으면 다음 계획은 `RUN_LATCHED`다.
 - 엔진이 띄우는 모든 `psql`·`pg_restore`·잠금 세션은 `application_name=ktdb:<run_id>`를 쓰고, 잠금 세션의 pid·`backend_start`를 `preflight`에서 실행 기록에 남긴다.
 - `resolve_latched_run(run_id, confirm="RESOLVE <run_id>")`는 `ktdb:<run_id>` 표시가 있는 backend와, 실행 기록의 pid·`backend_start`가 같은 잠금 세션(그 실행의 역할 키·인스턴스 키만 대상, 다른 역할의 잠금은 건드리지 않는다)(`docker exec`가 죽어도 서버 쪽 `pg_restore`·`psql`이 살아 있을 수 있다)를 찾아 확인 문구 뒤 `pg_terminate_backend`로 끝낸다. 앱의 일반 세션은 막지 않는다. 그 뒤 아래 표대로 복구하고 기록을 닫는다.
@@ -226,8 +228,8 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 | `preflight`·`restoring`·`carrying`·`validating` | `<db>` = 원래 OID, staging 있음 | staging 삭제(OID 확인) | `failed` |
 | `draining` | `<db>` = 원래 OID, 연결 거부일 수 있음 | `<db>` 연결 허용, `undrain()`, staging 삭제 | `failed` |
 | `switching`(commit 전) | 위와 같음 | 위와 같음 | `failed` |
-| `switching`(commit 후)·`verifying` | `<db>` = staging OID | 기본 smoke 실행. 통과 → 연결 허용, `undrain()` / 실패 → 자동 되돌림 절차 | `done` 또는 `rolled_back` |
-| 되돌림 중 | `<db>` = 어느 쪽이든 | `<db>` 연결 허용, `undrain()`, 운영자에게 어느 OID가 서비스 중인지 보고 | `failed_latched` 해제 |
+| `switching`(commit 후)·`verifying` | 현재 DB = staging OID | 이전 DB의 OID도 대조하고 확인 시험과 쓰기 재개를 검증한다. 재개 실패 시 잠금을 유지한다. | `done` 또는 명시적 복원본 유지 `failed/kept_restored` |
+| 수동 되돌림 중 | 현재 DB = 이전 OID 또는 복원 OID | 양쪽 이름과 OID를 대조한다. 불명확하거나 확인 시험·재개가 실패하면 잠금을 유지한다. | 전환 시 부모 기록에도 `rolled_back_by`를 저장하고 `rollback_completed`로 마친다. 전환 전 중단은 `not_swapped`다. |
 
 ## 6. 보존 정리(`gc_backups`)
 
@@ -272,10 +274,12 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 |---|---|
 | `BackupHistoryTable` | 열: 생성 시각, 역할, (선택) 백업 ID, 크기, schema revision, sha256 앞 12자, 상태 배지(검증됨·사용 가능·읽을 수 없음·고정). 역할별 `expectedIntervalHours`를 주면 최신 백업이 1.25배를 넘을 때 신선도 경고. 행 동작은 `renderActions`로 앱이 넣는다(권한은 서버가 정한다). 행은 `BackupHistoryRow`(role·backup_id·state만 필수)라 엔진 manifest가 아닌 목록도 같은 표를 쓴다(없는 값은 `—`). 역할 필터로 `items`를 줄이는 화면은 `freshnessItems`에 거르지 않은 목록을 준다(`null`이면 판정하지 않음). `showBackupId`·`sortable`(`aria-sort`, 값 없는 행은 끝)·`defaultSort`, 크기 단위 `sizeBase`(기본 1024, 천 단위 쉼표)·`formatSize`, `revisionLabel`(예: `alembic`). 열 순서·표준 선택 열·앱 전용 열·행 선택은 §8.1 |
 | `RestorePlanView` | 계획의 단계·finding(blocking 강조)·공간·이전 DB 보존 안내. 앱의 읽기 전용 계획 화면도 이것을 쓴다 |
-| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 실행 중에는 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
+| `RestoreSwapDialog` | 1) `RestorePlanView`, 2) 사유(5자 이상)와 정확 문구 입력(복사·자동 채움 없음, 일치 여부 aria-live), blocking이 있거나 문구가 다르면 실행 불가, 3) 실행 중 `RestorePhaseList`. 진행 확인 중에는 아래 예외를 제외하고 Escape·바깥 클릭으로 닫히지 않는다. 계획 조회·실행(`plan_digest` 동봉)·진행 조회는 callback으로 받는다 |
 | `RestorePhaseList` | 단계별 상태(대기·진행·완료·실패·되돌림)와 코드·메시지. 진행 조회가 실패하면 `switching`·`verifying` 중에는 "확인 불가"로 표시하고 성공으로 표시하지 않는다 |
 
-진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
+진행 조회 계약: 실행 응답은 `run_id`를 즉시 돌려주고(비동기), UI는 `RestoreRun`을 2초 간격으로 조회해 `state`가 `running`이 아니면 멈춘다. 서버가 실행 프로세스 부재를 확인해 `running`에 `abandoned: true`를 보내면 즉시 조회를 멈추고 실행 ID와 운영자 조치를 안내한다. `failed`라도 `resolution: kept_restored`이면 교체 후 복원본을 유지했다고 경고한다.
+
+연속 5회 조회 실패 시 닫기를 허용하고, 다시 진행이 확인되면 잠근다. 응답이 없거나 계속 `running`이면 최초 조회부터 5분 뒤 조회를 멈추고 닫기를 허용한다. 이때 서버 작업의 중단을 단정하거나 재실행하지 않는다. 서버가 같은 판정(문구·token·권한)을 다시 한다. UI 확인은 편의다.
 
 ### 8.1 앱 목록을 대체하는 열 구성(UI 1.6.1 후보)
 
@@ -310,11 +314,11 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 1. 엔진 두 파일은 표준 라이브러리와 같은 디렉터리 상대 import 외에는 import가 없다(시험).
 2. 실제 PostgreSQL 18에서: 백업 → `toc` 검증 → 복원 교체 → 새 DB에 덤프 데이터, 이전 DB에 교체 직전 데이터 → 수동 되돌림까지 왕복한다. DB ACL·두 종류의 DB 단위 설정·주석이 이월된다.
-3. `smoke` 실패 시 자동 되돌림으로 원래 OID가 `<db>` 이름과 연결 허용으로 돌아오고 staging이 남는다.
+3. 확인 실패 뒤 수동 판단 전까지 잠금을 유지한다. 명시적으로 되돌린 뒤에는 두 DB의 OID와 부모 실행의 연결을 확인한다.
 4. `draining` 뒤, `switching` commit 뒤 중단을 흉내 내면 다음 계획이 `RUN_LATCHED`이고 `resolve_latched_run`이 §5.6 표대로 서비스 상태를 복구한다.
 5. 보존 정리는 다른 instance·`unreadable`·`pinned`·최신 검증본을 지우지 않고, OID가 다른 DB를 지우지 않는다.
 6. 신뢰 검사는 신뢰 목록 밖 소유자·other 쓰기·파일 group 쓰기·symlink를 막고 Manager 공유 그룹 배치는 통과시킨다.
-7. UI는 blocking finding이 있거나 문구가 다르면 실행 버튼을 막고, 실행 중 닫기를 막고, 진행 조회 실패를 성공으로 표시하지 않는다.
+7. UI는 blocking finding이 있거나 문구가 다르면 실행 버튼을 막고, §8의 조회 상태에 따라 닫기를 제한하고, 진행 조회 실패를 성공으로 표시하지 않는다.
 
 ## 11. 설계 리뷰 반영
 
@@ -341,7 +345,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 | stderr 개인정보, 실행 주체 위조 | §7.1-4·5 |
 | 계획과 실행의 결속, polling 계약 | §5.2 `plan_digest`, §8 |
 | 2차: 공유 그룹 배치와 신뢰 검사, 멈춘 컨테이너 hook, 앱의 quick 검증 | §4.1 `TrustPolicy`·blocking 범위, §5.4 일회성 컨테이너·DB 전용 기본 smoke |
-| 2차: 교체 뒤 쓰기와 자동 되돌림 | §5.3 통계·backend 비교, `failed_latched` |
+| 2차: 교체 뒤 쓰기 확인과 수동 복구 | §5.3 통계·backend 비교, `failed_latched` |
 | 2차: latch 해소의 정상 세션, 남은 잠금 보유자 | §5.6 `application_name` 표시, 잠금 보유 backend 종료 |
 | 2차: WAL 보존 위험, 잠금 classid, `postgres` 고정, 삭제 경쟁, grantor, provider별 구문 | §4.5, §7.2, §5.4, §5.5, §5.3 |
 | `db_restore_swap`·복원 대화의 소비자 수 | 소유자 지시(2026-12-17 공용화 프로그램 B7: "제안한 것도 모두 반영", 엔진에 restore-swap 단계 포함)로 교체 단계를 공용 엔진에 둔다. 실행자는 Manager(공용 instance)와 독립 instance의 앱 도구(Geo standalone·개발, Geo 채택은 선택) 둘이고, 복원 대화는 Manager UI와 독립 instance 앱이 쓴다. 독립 instance 실행자가 생기지 않으면 배치를 다시 검토한다 |
@@ -435,7 +439,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 
 v1은 데이터를 내보낸 적이 없다(소유자 결정 2026-12-18: 개발 중이라 만든 백업이 없다). 그래서 v1을 읽는 코드, 읽기 호환 경고, 판 섞임·신선도 경보 절차, 기본값 전환 단계가 없다. `schema_version`이 2가 아닌 artifact — 옛 1, 앞으로 나올 3 이상, 0, bool·문자열 — 와 `requires`에 모르는 기능이 있는 artifact는 `MANIFEST_UNSUPPORTED`로 목록 `unreadable`이고 **보존 정리가 지우지 않는다**(fail-closed). 어딘가 남은 옛 디렉터리가 조용히 사라지지 않고, 새 판을 쓰는 앞으로의 엔진과 사본이 섞여도 서로의 artifact를 지우지 않는다. 계획 token의 판은 `PLAN_TOKEN_VERSION`(값 `"2"`)이라 이전 엔진이 낸 token으로는 실행할 수 없다(다시 계획한다).
 
-**사본 묶음**: `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있다. 소비자가 사본을 고정할 때(`templates/vendored/*.json`) 두 파일은 **같은 manifest·같은 디렉터리·같은 common commit**의 한 묶음이어야 하고, `tools/check_vendored_copies.py`가 한쪽만 있거나 디렉터리가 다르면 실패한다.
+**사본 묶음**: `db_backup.py`와 `db_restore_swap.py`는 상대 import로 묶여 있다. 소비자가 사본을 고정할 때(`templates/vendored/*.json`) 두 파일은 **같은 manifest·같은 디렉터리·같은 common commit**의 한 묶음이어야 하고, `tools/check_vendored_copies.py`가 한쪽만 있거나 디렉터리가 다르거나 파일 이름을 바꾸면 실패한다.
 
 ### 12.7 남은 결정(소유자)
 
@@ -490,3 +494,11 @@ v1은 데이터를 내보낸 적이 없다(소유자 결정 2026-12-18: 개발 �
 | R2-10 시험 | 반영: 1.8.1 골든·hook·`LocalPgTools` 하위 클래스·`ARTIFACT_MODE`·정렬 시험 |
 | R2-11 `dump.filename`·상수 이름 | 반영: CHANGELOG에 `filename`→`path`, `ENGINE_VERSION`→`PLAN_TOKEN_VERSION` |
 | 문서 오류(§12.1 fsync 순서, §12.6 경보·gc, §12.7 연결 수, §12.3 부가 파일) | 반영 |
+
+### 실행 이력의 완전성
+
+목록 화면은 읽을 수 있는 행을 보여준다. 서비스 상태 확인, 새 교체·되돌림, 이전 DB 삭제와 실제 정리는 전체 실행 기록을 읽어야 한다.
+목록 열거 실패나 유효한 실행 파일의 열기·해석 오류는 RUN_MISSING으로 전달한다. 운영자는 저장소 상태와 해당 기록을 확인한 후 재시도한다.
+미완료 교체·되돌림이 남아 있는 동안 DB 삭제는 보류한다. 되돌림은 두 잠금 아래 이름과 OID를 대조한 다음 첫 진행 상태를 기록한다.
+
+파일 보존 정리도 역할 잠금 안에서 실행 이력을 확인한다. 미해결 교체나 되돌림이 있으면 정리 예정 조회와 실제 정리 모두 RUN_LATCHED로 멈춘다. 해소 과정에서 원본 manifest를 다시 읽으므로 정상 복구를 확인한 다음 보존 정리를 재시도한다.

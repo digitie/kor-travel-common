@@ -165,6 +165,16 @@ class VendoredCase(unittest.TestCase):
         result = self.run_tool()
         self.assertEqual(result.returncode, 1)
         self.assertIn("한 디렉터리", result.stderr)
+        # 사본 이름을 바꾸면(상대 import `from .db_backup import …`가 깨진다) 거절한다.
+        renamed = entry("db_restore_swap.py", "svc/_common")
+        renamed["path"] = "svc/_common/restore_swap_copy.py"
+        (self.consumer / "svc/_common/restore_swap_copy.py").write_bytes(b"# db_restore_swap.py\n")
+        self.manifest["copies"] = base + [entry("db_backup.py", "svc/_common"), renamed]
+        self.save()
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("파일 이름이 원본", result.stderr)
+        self.assertIn("restore_swap_copy.py", result.stderr)
         # 둘 다 같은 디렉터리·같은 커밋이면 통과한다.
         self.manifest["copies"] = base + [entry("db_backup.py", "svc/_common"),
                                           entry("db_restore_swap.py", "svc/_common")]

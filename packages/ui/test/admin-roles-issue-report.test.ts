@@ -127,12 +127,22 @@ describe("createAdminRolesIssueReporter", () => {
   });
 
   it("endpoint는 경로 또는 http(s) URL만 받는다", () => {
+    expect(() => createAdminRolesIssueReporter({ endpoint: "//bad/?key=synthetic-marker" }))
+      .toThrow(/^((?!synthetic-marker).)*endpoint((?!synthetic-marker).)*$/);
     for (const bad of ["", " /a", "api/x", "//evil.example/x", "/a#b", "/a\\b", "javascript:alert(1)", "ftp://x/y", "https://u" + ":p@x/y", "https://x/y#z", "data:text/plain,1"]) {
       expect(() => createAdminRolesIssueReporter({ endpoint: bad }), bad).toThrow(/endpoint/);
     }
     for (const good of ["/a", "/a/b?x=1", "http://localhost:3000/r", "https://api.example.test/r"]) {
       expect(() => createAdminRolesIssueReporter({ endpoint: good }), good).not.toThrow();
     }
+  });
+
+  it("endpoint는 탭·CR·LF 등 ASCII 제어·공백 문자를 어디에도 두지 않는다", () => {
+    for (const bad of ["/a\tb", "/\t/evil.example/x", "/a\nb", "/a\rb", "/a b", "https://api.example.test/\tr",
+      "https://api.example.test/r\u0000", "/a\u007fb", "/a\u000bb", "/a\u000cb", "\t/a"]) {
+      expect(() => createAdminRolesIssueReporter({ endpoint: bad }), JSON.stringify(bad)).toThrow(/endpoint/);
+    }
+    expect(() => createAdminRolesIssueReporter({ endpoint: "/한글/경로" })).not.toThrow();
   });
 
   it("상태는 globalThis에 있어 모듈이 두 번 적재돼도 한 번만 보낸다", async () => {

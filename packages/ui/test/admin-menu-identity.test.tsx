@@ -10,6 +10,15 @@ import { AppMenu } from "../src/app-menu.js";
 import { opsMenuGroups } from "../src/ops-navigation.js";
 
 describe("buildAdminMenu", () => {
+  it("보안 메뉴는 제공한 경로만 표준 순서로 표시한다", () => {
+    const groups = buildAdminMenu({ security: {
+      mcp: { id: "tokens", href: "/tokens" }, audit: { id: "audit", href: "/audit" },
+    } });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.label).toBe("보안·감사");
+    expect(groups[0]?.items.map(i => i.label)).toEqual(["로그인·관리자 감사", "MCP 토큰"]);
+  });
+
   it("홈 → 도메인 → 파이프라인 → 모니터링 → 확장 → 시스템 순서와 표준 시스템 이름을 쓴다", () => {
     const ops = opsMenuGroups({
       capabilities: ["overview", "calls"],
@@ -125,11 +134,20 @@ describe("AdminShell rail tone", () => {
     expect(rail()?.className).toContain("[--kt-surface-page:var(--_kt-rail-bg)]");
   });
 
-  it("drawer도 같은 색조를 쓴다", async () => {
-    render(<AdminShell menu={menu} railTone="brand">본문</AdminShell>);
-    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
-    const drawer = document.querySelector('[data-slot="admin-shell-drawer"]');
-    expect(drawer).toHaveAttribute("data-tone", "brand");
-    expect(drawer).toHaveAttribute("data-kt-surface", "rail");
+  it("명시한 surface는 서비스 색을 끈다", () => {
+    const { container } = render(<AdminShell menu={menu} railService="geo" railTone="surface">본문</AdminShell>);
+    expect(container.querySelector('[data-slot="admin-shell-rail"]')).not.toHaveAttribute("data-kt-service");
   });
+
+  it.each(["map", "pinvi-admin", "geo", "weather", "transport", "concierge", "manager"] as const)(
+    "%s rail과 포털 drawer가 같은 서비스 색조를 쓴다", async service => {
+      const { container } = render(<AdminShell menu={menu} railService={service}>본문</AdminShell>);
+      expect(container.querySelector('[data-kt-surface="rail"]')).toHaveAttribute("data-kt-service", service);
+      await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+      const drawer = document.querySelector('[data-slot="admin-shell-drawer"]');
+      expect(drawer).toHaveAttribute("data-kt-service", service);
+      expect(drawer).toHaveAttribute("data-tone", "brand");
+      expect(drawer).toHaveAttribute("data-kt-surface", "rail");
+    },
+  );
 });

@@ -103,6 +103,8 @@ export type RestoreRun = {
   staging?: { name: string; oid: number | null };
   previous?: { name: string; oid: number | null };
   state: RestoreRunState;
+  /** 서버가 실행 프로세스 부재를 확인한 경우에만 참이다. */
+  abandoned?: boolean;
   phases: RestorePhase[];
   executor: string;
   requester: string | null;

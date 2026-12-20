@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kor-travel-common"
-version = "1.8.1"
+version = "1.9.0"
 description = "kor-travel 공용 실행 복구 프리미티브"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
@@ -20,7 +20,7 @@ kor-travel-dagster-daemon = "kortravelcommon.daemon_pool:main"
 reverse-address = [
   "SQLAlchemy>=2.0,<3",
   "httpx>=0.27,<1",
-  "python-vworld-api @ git+https://github.com/digitie/python-vworld-api@3b174abea1a1e734c60a9c2522b2844474a1ec71",
+  "python-vworld-api @ git+https://github.com/digitie/python-vworld-api@f38411a5ef5e7ad72090d3bc74ef04d34f56cc20",
 ]
 dagster = ["dagster>=1.9,<2"]
 prometheus = ["prometheus-client>=0.20,<1"]
@@ -43,6 +43,7 @@ web = [
   "pydantic>=2.11,<3",
   "SQLAlchemy[asyncio]>=2.0,<3",
 ]
+geo = ["defusedxml>=0.7.1,<1", "pyshp>=3,<4", "pyproj>=3.6,<4"]
 geoip = ["maxminddb>=2.6,<3"]
 secrets = ["cryptography>=44,<51"]
 yaml = ["PyYAML>=6,<7"]
