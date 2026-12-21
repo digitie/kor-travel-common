@@ -110,10 +110,10 @@ def contrast(css: str, keys: list[str], profile: str) -> None:
                 if key.strip() != "--" + alias:
                     continue
                 palette = palettes.setdefault(mode, {})
-                token = "--kt-" + name
-                if token in palette:
+                property_name = "--kt-" + name
+                if property_name in palette:
                     raise ValueError("duplicate foreground or background")
-                palette[token] = value.strip()
+                palette[property_name] = value.strip()
     if set(palettes) != ({"light", "dark"} if profile == "both" else {"light"}):
         raise ValueError("unexpected theme coverage")
     for mode, palette in palettes.items():

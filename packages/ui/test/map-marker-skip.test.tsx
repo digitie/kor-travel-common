@@ -123,3 +123,21 @@ it("키보드 확대 시 기존 캔버스 초점 계약을 유지하고 검색�
   expect(screen.getByRole("textbox")).toHaveFocus();
   expect(status).toHaveTextContent("묶음 2개가 보입니다.");
 });
+
+it("이동 전 같은 범위의 캐시를 교체하면 최종 표시 결과만 읽는다", async () => {
+  const { select, status } = setup();
+  const failed = await select();
+  act(() => {
+    failed.displayed("same", counts);
+    failed.displayed("same", null);
+    failed.moved("same");
+  });
+  expect(status).toBeEmptyDOMElement();
+  const updated = await select();
+  act(() => {
+    updated.displayed("same", counts);
+    updated.displayed("same", { points: 1, clusters: 0 });
+    updated.moved("same");
+  });
+  expect(status).toHaveTextContent("지점 1개가 보입니다.");
+});

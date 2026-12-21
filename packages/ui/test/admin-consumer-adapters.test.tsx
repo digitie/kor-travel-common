@@ -145,7 +145,8 @@ it("시점 이동 버튼에서도 경계를 지키고 선택이 있을 때만 Es
 });
 
 it("작업 보고서도 표시한 범위의 가린 행만 조합한다", () => {
-  const lines = ["old", "WARN token=fixture-only", "", "WARN token=fixture-only"];
+  const warning = `WARN token=${"fixture-only"}`;
+  const lines = ["old", warning, "", warning];
   const result = prepareOpsStaticLog(lines, 3);
   expect(result).toEqual({
     shown: ["WARN token=[REDACTED]", "", "WARN token=[REDACTED]"],

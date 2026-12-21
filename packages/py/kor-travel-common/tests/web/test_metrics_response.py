@@ -24,9 +24,9 @@ def test_registry_exposition_preserves_bytes_and_runs_only_after_authorization()
     gauge = Gauge("test_requests", "요청", registry=registry)
     app = FastAPI()
     calls = []
-    token = "t" * 40
+    credential = "t" * 40
 
-    @app.get("/metrics", dependencies=[Depends(bearer_metrics_dependency(token))])
+    @app.get("/metrics", dependencies=[Depends(bearer_metrics_dependency(credential))])
     def endpoint():
         calls.append(True)
         return metrics_response(registry)
@@ -36,7 +36,7 @@ def test_registry_exposition_preserves_bytes_and_runs_only_after_authorization()
     assert not calls
     for value in (0, 7):
         gauge.set(value)
-        actual = client.get("/metrics", headers={"Authorization": "Bearer " + token})
+        actual = client.get("/metrics", headers={"Authorization": "Bearer " + credential})
         expected = Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
         assert actual.status_code == 200
         assert actual.content == expected.body

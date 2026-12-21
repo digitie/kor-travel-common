@@ -85,7 +85,7 @@ export function useClusterZoomAnnouncement(scopeKey: string) {
       /** 캐시도 화면에 반영된 뒤 호출한다. 실패는 null이며 오류 안내는 앱이 맡는다. */
       displayed(range: string, result: VisibleMapMarkers | null) {
         if (!active() || !range.trim() || (destination !== undefined && destination !== range)) return;
-        if (displayed.has(range)) return;
+        // 이동이 끝나기 전에는 같은 범위의 최신 표시 결과가 캐시를 대체한다.
         displayed.set(range, result === null ? null : resultText(result));
         announce();
       },
