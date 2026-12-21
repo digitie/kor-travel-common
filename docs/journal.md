@@ -1,3 +1,7 @@
+## 2026-12-21 — Python 1.10.0 정책 고정
+
+[T-514](tasks/T-514-feature-contract.md)의 [제작 기록](evidence/releases/py-1.10.0.md)에 따라 버전 정책의 Python 소스와 트리를 갱신했다. 다음에는 공개 파일과 소비자 고정 커밋을 대조한다.
+
 ## 2026-12-21 — #291 Feature 계약
 
 [T-514](tasks/T-514-feature-contract.md)에서 Map의 식별자와 좌표, 종류별 상세 모델, 카테고리와 표시 규칙을 Python 1.10.0 후보로 옮겼다. Concierge의 144개 코드는 Map의 149개에 모두 포함되며 표시명이 같다. 기존 저장 참조와 새 UUID 생성을 구분해 시험한다.
