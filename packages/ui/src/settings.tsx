@@ -385,8 +385,10 @@ function ListError({ slot, error, fallback, loading, onRetry }: {
 
 const AUTH_COLUMNS = ["시각", "이벤트", "결과", "사용자", "사유", "클라이언트"] as const;
 
-function AuthCell({ label, children, className }: {
-  label: typeof AUTH_COLUMNS[number]; children: ReactNode; className?: string;
+const KEY_COLUMNS = ["라벨", "힌트", "권한 범위", "상태", "생성", "폐기", "작업"] as const;
+
+function SettingsCell({ label, children, className }: {
+  label: typeof AUTH_COLUMNS[number] | typeof KEY_COLUMNS[number]; children: ReactNode; className?: string;
 }) {
   return <TableCell role="cell" className={cn(className,
     "@max-[36rem]/audit:grid @max-[36rem]/audit:grid-cols-[5rem_minmax(0,1fr)] @max-[36rem]/audit:items-start",
@@ -411,21 +413,21 @@ function AuthEventRows({ rows, ariaLabel }: { rows: readonly AuthEventRow[]; ari
         {rows.map(row => (
           <TableRow key={row.id} role="row" data-slot="auth-event-row" data-outcome={row.outcome}
             className="@max-[36rem]/audit:block @max-[36rem]/audit:py-2">
-            <AuthCell label="시각" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={row.at} /></AuthCell>
-            <AuthCell label="이벤트">{AUTH_EVENT_LABELS[row.type] ?? row.type}</AuthCell>
-            <AuthCell label="결과">
+            <SettingsCell label="시각" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={row.at} /></SettingsCell>
+            <SettingsCell label="이벤트">{AUTH_EVENT_LABELS[row.type] ?? row.type}</SettingsCell>
+            <SettingsCell label="결과">
               <Badge tone={row.outcome === "success" ? "success" : "error"} className="@max-[36rem]/audit:justify-self-start">
                 {row.outcome === "success" ? "성공" : "실패"}
               </Badge>
-            </AuthCell>
-            <AuthCell label="사용자" className="break-all whitespace-normal">{row.username || NULL_GLYPH}</AuthCell>
-            <AuthCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</AuthCell>
-            <AuthCell label="클라이언트">
+            </SettingsCell>
+            <SettingsCell label="사용자" className="break-all whitespace-normal">{row.username || NULL_GLYPH}</SettingsCell>
+            <SettingsCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</SettingsCell>
+            <SettingsCell label="클라이언트">
               <span className="block max-w-72 truncate text-xs text-muted-foreground @max-[36rem]/audit:max-w-none @max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:overflow-visible"
                 title={row.client ?? undefined}>
                 {row.client || NULL_GLYPH}
               </span>
-            </AuthCell>
+            </SettingsCell>
           </TableRow>
         ))}
       </TableBody>
@@ -560,39 +562,34 @@ function PublicApiKeyTable({ items, loading, scopes, canEdit, busy, revoking, on
   const showScope = scopes.length > 0 || items.some(item => item.scope);
   const scopeLabel = (value?: string | null) => scopes.find(option => option.value === value)?.label ?? value ?? NULL_GLYPH;
   return (
-    <div aria-busy={loading || undefined}>
-      <Table aria-label="공개 API 키 목록">
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">라벨</TableHead>
-            <TableHead scope="col">힌트</TableHead>
-            {showScope ? <TableHead scope="col">권한 범위</TableHead> : null}
-            <TableHead scope="col">상태</TableHead>
-            <TableHead scope="col">생성</TableHead>
-            <TableHead scope="col">폐기</TableHead>
-            <TableHead scope="col" className="text-right">작업</TableHead>
+    <div aria-busy={loading || undefined} className="@container/audit min-w-0">
+      <Table aria-label="공개 API 키 목록" role="table" className="@max-[36rem]/audit:block">
+        <TableHeader role="rowgroup" className="@max-[36rem]/audit:sr-only">
+          <TableRow role="row">
+            {KEY_COLUMNS.map(label => label !== "권한 범위" || showScope
+              ? <TableHead key={label} role="columnheader" scope="col">{label}</TableHead> : null)}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody role="rowgroup" className="@max-[36rem]/audit:block">
           {items.map(item => {
             const name = item.label?.trim() || "이름 없음";
             const active = item.state === "active";
             return (
-              <TableRow key={item.id} data-slot="public-api-key-row" data-state={item.state}>
-                <TableCell className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium">{name}</TableCell>
-                <TableCell><span className="font-mono text-xs">…{item.keyHint}</span></TableCell>
-                {showScope ? <TableCell>{scopeLabel(item.scope)}</TableCell> : null}
-                <TableCell>
+              <TableRow key={item.id} role="row" className="@max-[36rem]/audit:block @max-[36rem]/audit:py-2" data-slot="public-api-key-row" data-state={item.state}>
+                <SettingsCell label="라벨" className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium">{name}</SettingsCell>
+                <SettingsCell label="힌트"><span className="font-mono text-xs">…{item.keyHint}</span></SettingsCell>
+                {showScope ? <SettingsCell label="권한 범위">{scopeLabel(item.scope)}</SettingsCell> : null}
+                <SettingsCell label="상태">
                   <Badge tone={active ? "success" : "neutral"}>{active ? "사용 중" : "폐기됨"}</Badge>
-                </TableCell>
-                <TableCell><KstTimeText value={item.createdAt} /></TableCell>
-                <TableCell><KstTimeText value={item.revokedAt} /></TableCell>
-                <TableCell className="text-right">
+                </SettingsCell>
+                <SettingsCell label="생성" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={item.createdAt} /></SettingsCell>
+                <SettingsCell label="폐기" className="@max-[36rem]/audit:[&_time]:whitespace-normal"><KstTimeText value={item.revokedAt} /></SettingsCell>
+                <SettingsCell label="작업" className="text-right @max-[36rem]/audit:text-left @max-[36rem]/audit:[&_button]:justify-self-start">
                   {active && canEdit ? (
                     <RevokeKeyButton name={name} loading={revoking === item.id}
                       disabled={busy && revoking !== item.id} onConfirm={() => onRevoke(item.id)} />
-                  ) : null}
-                </TableCell>
+                  ) : NULL_GLYPH}
+                </SettingsCell>
               </TableRow>
             );
           })}
