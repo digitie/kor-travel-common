@@ -59,7 +59,7 @@ export function SettingsWorkspace({ sections, children, className }: {
       <nav data-slot="settings-jump" aria-label="설정 구역 이동" className="col-span-full flex min-w-0 flex-wrap gap-2">
         {visible.map(key => (
           <AdminButton key={key} type="button" variant="outline" aria-controls={prefix + key}
-            className="h-auto min-h-10 max-w-full whitespace-normal break-keep px-3 py-2"
+            className="h-auto min-h-10 max-md:min-h-[44px] max-w-full whitespace-normal break-keep px-3 py-2"
             onClick={() => jump(key)}>
             {GROUPS[key]}
           </AdminButton>
