@@ -176,3 +176,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-510](tasks/T-510-container-base-image-uniformity.md) | IN_PROGRESS | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 | 없음 |
 | [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
+| [T-513](tasks/T-513-consumer-followups.md) | IN_PROGRESS | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
