@@ -1,0 +1,79 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feature 1.10.0 적용 기록</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1080px;padding:4vw 4vw 12vh;background:#f5f7f8;color:#172d39;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}h1{font-size:clamp(1.7rem,4vw,2.6rem);letter-spacing:-.055em;line-height:1.25}h2{margin:2.5em 0 .25em;letter-spacing:-.035em}h3{font-size:1rem;margin:2em 0 .5em}p{max-width:66ch;margin:.4em 0 1em}a{color:#075d62;text-underline-offset:4px}nav{display:flex;flex-wrap:wrap;gap:.7rem 1.3rem;padding:1rem 0;border-block:1px solid #c8d4d9}dl{margin:0}dt,dd{padding:.8rem 0;margin:0}dt{font-weight:700}dd{border-bottom:1px solid #c8d4d9}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0;min-width:0;background:white;border:1px solid #d7dfe2;border-radius:12px;overflow:hidden}figcaption{font-size:.9rem;padding:.6rem 1rem;font-weight:600;background:#e7edf1}figure+figure figcaption{background:#d2eee6;color:#125649}img{display:block;max-width:100%;height:auto;margin:auto}a:focus-visible{outline:3px solid #ae4f14;outline-offset:-3px}figure a{display:block}@media(min-width:760px){dl{display:grid;grid-template-columns:185px 1fr}dt{border-bottom:1px solid #c8d4d9}}@media(max-width:759px){.pair{grid-template-columns:1fr}dt{padding-bottom:0}dd{padding-top:.25em}}
+</style><main>
+<h1>Feature 1.10.0 적용 기록</h1><p>장소 분류 149개와 저장 식별자, 마커 표시 규칙을 한 패키지에서 관리한다. 좌표별 날씨는 Weather가, 교통 시설 상태는 Transport가 제공한다.</p><p>합성 데이터로 만든 14쌍의 화면이다. 각 이미지를 열면 원본 크기로 볼 수 있다. 배포 여부와 실제 서비스 시험 결과는 이 표에 포함하지 않는다.</p><nav><a href="#g0">Transport 관리자</a><a href="#g1">공개 충전소 지도</a><a href="#g2">Pinvi 웹</a><a href="#g3">Pinvi 모바일</a></nav><h2>프로젝트별 변경 범위</h2><dl>
+<dt><a href="https://github.com/digitie/kor-travel-map/pull/1707">Map #1707</a></dt><dd>교통 적재 6종과 조회 중계를 종료하고 기존 저장 장소를 보존한다.</dd>
+<dt><a href="https://github.com/digitie/kor-travel-map/pull/1708">Map #1708</a></dt><dd>기존 가져오기 경로와 저장 키를 유지하면서 모델과 분류를 Common에서 읽는다.</dd>
+<dt><a href="https://github.com/digitie/kor-travel-weather/pull/416">Weather #416</a></dt><dd>저장된 좌표로 날씨를 일괄 조회하고 관측 지점의 식별자와 표시 필드를 공용 계약에서 읽는다.</dd>
+<dt><a href="https://github.com/digitie/kor-travel-transport/pull/453">Transport #453</a></dt><dd>주유소·휴게소·돌발·공항 등의 상태를 직접 제공한다. Fuel과 EV는 전용 캐시를 사용한다.</dd>
+<dt><a href="https://github.com/digitie/pinvi/pull/946">Pinvi #946</a></dt><dd>기본 날씨와 상세를 Weather에서 조회한다. 날씨 인증 오류가 여행 조회를 막지 않게 분리했다.</dd>
+<dt><a href="https://github.com/digitie/pinvi/pull/947">Pinvi #947</a></dt><dd>교통 검색과 상태·상세를 Transport로 연결하고 저장된 장소 식별자를 보존한다.</dd>
+<dt><a href="https://github.com/digitie/kor-travel-concierge/pull/362">Concierge #362</a></dt><dd>조사에 쓰는 분류 사본을 없앴다. 기존 마이그레이션은 보존한다.</dd>
+<dt><a href="https://github.com/digitie/kor-travel-docker-manager/pull/751">Manager #751</a></dt><dd>Transport API 전용 캐시와 Pinvi 조회 게이트웨이의 설정·복구 경로를 추가한다.</dd>
+</dl>
+<section id="g0"><h2>Transport 관리자</h2><p>충전소 검색과 충전기별 상태</p>
+<h3>1440 px</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-ev-1440-before.png"><img alt="Transport 관리자 1440 px 변경 전" loading="lazy" width="1440" height="960" src="screens/transport-ev-1440-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-ev-1440-after.png"><img alt="Transport 관리자 1440 px 변경 후" loading="lazy" width="1440" height="960" src="screens/transport-ev-1440-after.png"></a></figure>
+</div>
+<h3>390 px</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-ev-390-before.png"><img alt="Transport 관리자 390 px 변경 전" loading="lazy" width="390" height="844" src="screens/transport-ev-390-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-ev-390-after.png"><img alt="Transport 관리자 390 px 변경 후" loading="lazy" width="390" height="844" src="screens/transport-ev-390-after.png"></a></figure>
+</div>
+</section>
+<section id="g1"><h2>공개 충전소 지도</h2><p>가로 화면에서 충전소 상세와 검색 결과가 없을 때의 화면</p>
+<h3>667 × 375 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-public-ev-667x375-detail-before.png"><img alt="공개 충전소 지도 667 × 375 px · 상세 변경 전" loading="lazy" width="667" height="375" src="screens/transport-public-ev-667x375-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-public-ev-667x375-detail-after.png"><img alt="공개 충전소 지도 667 × 375 px · 상세 변경 후" loading="lazy" width="667" height="375" src="screens/transport-public-ev-667x375-detail-after.png"></a></figure>
+</div>
+<h3>667 × 375 px · 검색 결과 없음</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-public-ev-667x375-empty-before.png"><img alt="공개 충전소 지도 667 × 375 px · 검색 결과 없음 변경 전" loading="lazy" width="667" height="375" src="screens/transport-public-ev-667x375-empty-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-public-ev-667x375-empty-after.png"><img alt="공개 충전소 지도 667 × 375 px · 검색 결과 없음 변경 후" loading="lazy" width="667" height="375" src="screens/transport-public-ev-667x375-empty-after.png"></a></figure>
+</div>
+<h3>334 × 188 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-public-ev-334x188-detail-before.png"><img alt="공개 충전소 지도 334 × 188 px · 상세 변경 전" loading="lazy" width="334" height="188" src="screens/transport-public-ev-334x188-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-public-ev-334x188-detail-after.png"><img alt="공개 충전소 지도 334 × 188 px · 상세 변경 후" loading="lazy" width="334" height="188" src="screens/transport-public-ev-334x188-detail-after.png"></a></figure>
+</div>
+<h3>334 × 188 px · 검색 결과 없음</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/transport-public-ev-334x188-empty-before.png"><img alt="공개 충전소 지도 334 × 188 px · 검색 결과 없음 변경 전" loading="lazy" width="334" height="188" src="screens/transport-public-ev-334x188-empty-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/transport-public-ev-334x188-empty-after.png"><img alt="공개 충전소 지도 334 × 188 px · 검색 결과 없음 변경 후" loading="lazy" width="334" height="188" src="screens/transport-public-ev-334x188-empty-after.png"></a></figure>
+</div>
+</section>
+<section id="g2"><h2>Pinvi 웹</h2><p>지도 위에서 목록과 상세 사이를 이동하는 과정</p>
+<h3>1440 px · 목록</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-1440-before.png"><img alt="Pinvi 웹 1440 px · 목록 변경 전" loading="lazy" width="1440" height="844" src="screens/pinvi-mobility-web-1440-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-1440-after.png"><img alt="Pinvi 웹 1440 px · 목록 변경 후" loading="lazy" width="1440" height="844" src="screens/pinvi-mobility-web-1440-after.png"></a></figure>
+</div>
+<h3>1440 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-1440-detail-before.png"><img alt="Pinvi 웹 1440 px · 상세 변경 전" loading="lazy" width="1440" height="844" src="screens/pinvi-mobility-web-1440-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-1440-detail-after.png"><img alt="Pinvi 웹 1440 px · 상세 변경 후" loading="lazy" width="1440" height="844" src="screens/pinvi-mobility-web-1440-detail-after.png"></a></figure>
+</div>
+<h3>390 px · 목록</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-390-before.png"><img alt="Pinvi 웹 390 px · 목록 변경 전" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-web-390-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-390-after.png"><img alt="Pinvi 웹 390 px · 목록 변경 후" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-web-390-after.png"></a></figure>
+</div>
+<h3>390 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-390-detail-before.png"><img alt="Pinvi 웹 390 px · 상세 변경 전" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-web-390-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-390-detail-after.png"><img alt="Pinvi 웹 390 px · 상세 변경 후" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-web-390-detail-after.png"></a></figure>
+</div>
+<h3>320 px · 목록</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-320-before.png"><img alt="Pinvi 웹 320 px · 목록 변경 전" loading="lazy" width="320" height="844" src="screens/pinvi-mobility-web-320-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-320-after.png"><img alt="Pinvi 웹 320 px · 목록 변경 후" loading="lazy" width="320" height="844" src="screens/pinvi-mobility-web-320-after.png"></a></figure>
+</div>
+<h3>320 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-web-320-detail-before.png"><img alt="Pinvi 웹 320 px · 상세 변경 전" loading="lazy" width="320" height="844" src="screens/pinvi-mobility-web-320-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-web-320-detail-after.png"><img alt="Pinvi 웹 320 px · 상세 변경 후" loading="lazy" width="320" height="844" src="screens/pinvi-mobility-web-320-detail-after.png"></a></figure>
+</div>
+</section>
+<section id="g3"><h2>Pinvi 모바일</h2><p>모바일 컴포넌트의 목록과 상세 예시</p>
+<h3>390 px · 목록</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-mobile-390-before.png"><img alt="Pinvi 모바일 390 px · 목록 변경 전" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-mobile-390-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-mobile-390-after.png"><img alt="Pinvi 모바일 390 px · 목록 변경 후" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-mobile-390-after.png"></a></figure>
+</div>
+<h3>390 px · 상세</h3><div class="pair">
+<figure><figcaption>변경 전</figcaption><a href="screens/pinvi-mobility-mobile-390-detail-before.png"><img alt="Pinvi 모바일 390 px · 상세 변경 전" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-mobile-390-detail-before.png"></a></figure>
+<figure><figcaption>변경 후</figcaption><a href="screens/pinvi-mobility-mobile-390-detail-after.png"><img alt="Pinvi 모바일 390 px · 상세 변경 후" loading="lazy" width="390" height="844" src="screens/pinvi-mobility-mobile-390-detail-after.png"></a></figure>
+</div>
+</section>
+</main></html>
