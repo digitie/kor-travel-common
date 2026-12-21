@@ -22,3 +22,8 @@ Map·Pinvi·Transport·Weather가 장소·시설·관측 위치를 주고받을 
 Concierge는 `kortravelcommon.feature.category.iter_categories`에서 장소 분류 제안 목록을 구성한다. 모델의 자유 응답과 저장 허용 여부는 앱이 관리한다. 관측소나 운송 시설의 외부 식별자는 기존 도메인을 따른다.
 
 [Feature 모델](feature-model.md)과 [장소 분류 149개](category.md)를 함께 참조한다.
+
+## 별칭 이관
+
+Map과 Pinvi는 `kortravelcommon.feature.alias_map`의 `FeatureAliasMapRowV1`과 `feature_alias_map_merkle_root`로 저장된 별칭 목록을 대조한다. 행은 NFC 별칭과 소문자 하이픈 UUID, `legacy_feature_id` 종류로 구성한다. 중복은 거부한다. 기존 세대와 새 UUID가 섞여 있어도 정렬 순서와 결과가 일정하다.
+[고정 예제](../../packages/py/kor-travel-common/tests/fixtures/feature-alias-map-v1-golden.json)는 Map의 4cbf0770 커밋을 기준으로 하며 앱별 시험에서도 기존 예제를 유지한다.

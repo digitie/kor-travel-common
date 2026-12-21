@@ -220,6 +220,8 @@
 | PV-284 | `packages/py/kor-travel-common/tests/test_feature_category.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `tests/unit/test_category.py` | GPL-3.0-or-later | Feature 공통 모듈 구조와 검증 계약에 맞춰 이관 | [T-514](docs/tasks/T-514-feature-contract.md) |
 | PV-285 | `packages/py/kor-travel-common/tests/test_feature_category_presentation.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `tests/unit/test_category_presentation.py` | GPL-3.0-or-later | Feature 공통 모듈 구조와 검증 계약에 맞춰 이관 | [T-514](docs/tasks/T-514-feature-contract.md) |
 | PV-286 | `packages/py/kor-travel-common/tests/test_feature_dto_feature.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `tests/unit/test_dto_feature.py` | GPL-3.0-or-later | Feature 공통 모듈 구조와 검증 계약에 맞춰 이관 | [T-514](docs/tasks/T-514-feature-contract.md) |
+| PV-287 | `packages/py/kor-travel-common/src/kortravelcommon/feature/alias_map.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `src/kortravelmap/core/feature_alias_map.py` | GPL-3.0-or-later | Feature alias-map v1. Map과 Pinvi의 공통 행 검증과 일관성 확인. | [T-514](docs/tasks/T-514-feature-contract.md) |
+| PV-288 | `packages/py/kor-travel-common/tests/test_feature_alias_map.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `tests/unit/test_feature_alias_map.py` | GPL-3.0-or-later | Map에서 고정한 기존·신규 세대의 별칭과 정렬 및 중복 검증. | [T-514](docs/tasks/T-514-feature-contract.md) |
 
 ### 2026-09-07 출처 대조 정정
 
