@@ -6,11 +6,11 @@ Python 1.9.2 · UI, 토큰, 토스트 1.7.3
 
 ## 프로젝트별 진행
 
-집계 기준 2026-12-21 18:07:26 KST
+집계 기준 2026-12-21 20:05:47 KST
 
-앱 7개 중 병합 7개 · 배포와 UI 모두 통과 5개 · 부분 확인 0개
+앱 7개 중 병합 7개 · 배포와 UI 모두 통과 7개 · 부분 확인 0개
 
-앱별 배포 대상 8건 중 배포 통과 6건 · PC 통과 6건 · 모바일 통과 6건
+앱별 배포 대상 8건 중 배포 통과 8건 · PC 통과 8건 · 모바일 통과 8건
 
 Manager #738 두 대상 중 배포 통과 2/2 · PC 통과 2/2 · 모바일 통과 2/2 · 전체 통과 2/2
 
@@ -26,10 +26,10 @@ Manager는 #738 인수 당시의 결과를 집계한다. 후속 변경은 별도
 |[Weather #400](https://github.com/digitie/kor-travel-weather/pull/400)|설정과 시각 선택, 동기화 진단|병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과|
 |[Transport #434](https://github.com/digitie/kor-travel-transport/pull/434)|설정, 지도와 수집 진단, 배편 원천 오류 분류|병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과|
 |[Concierge #354](https://github.com/digitie/kor-travel-concierge/pull/354)|설정, 로그 가림과 인증 계약|병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과|
-|[Map #1695](https://github.com/digitie/kor-travel-map/pull/1695)|설정, 지도 확대 안내와 작업 상태|병합 / 배포 미확인 · PC 미확인 · 모바일 미확인|
-|[Pinvi #928](https://github.com/digitie/pinvi/pull/928)|관리 설정 7개 화면과 여행·탐색 지도|병합 / 배포 미확인 · PC 미확인 · 모바일 미확인|
+|[Map #1695](https://github.com/digitie/kor-travel-map/pull/1695)|설정, 지도 확대 안내와 작업 상태|병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과|
+|[Pinvi #928](https://github.com/digitie/pinvi/pull/928)|관리 설정 7개 화면과 여행·탐색 지도|병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과|
 |[Manager #738](https://github.com/digitie/kor-travel-docker-manager/pull/738)|설정, 차트, 전환 직전 조건과 운영 진단|병합 · 배포·UI 검증 완료 · 전체 통과 2/2 / 대상 1 배포 통과 · PC 통과 · 모바일 통과 / 대상 2 배포 통과 · PC 통과 · 모바일 통과|
-|[Manager #747](https://github.com/digitie/kor-travel-docker-manager/pull/747)|후속 변경 · 중앙 수집과 경보 규칙|병합 · 운영 미확인 · 대상 통과 0/2 / 대상 1 배포 미확인 · PC 미확인 · 모바일 미확인 / 대상 2 배포 미확인 · PC 미확인 · 모바일 미확인 / 중앙 최종 검증 미확인|
+|[Manager #747](https://github.com/digitie/kor-travel-docker-manager/pull/747)|후속 변경 · 중앙 수집과 경보 규칙|병합 · 운영 검증 완료 · 대상 통과 2/2 / 대상 1 배포 통과 · PC 통과 · 모바일 통과 / 대상 2 배포 통과 · PC 통과 · 모바일 통과 / 중앙 최종 검증 통과|
 
 ## 공통 적용과 수정 이력
 
