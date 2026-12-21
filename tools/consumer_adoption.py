@@ -28,7 +28,29 @@ def unique(items):
     return result
 
 
-def dependencies(root, common, repo_name, app, expected):
+def verify_packages(packages, workspace, declared, required, versions, manifest):
+    """선언, workspace lock, 상위로 해석된 설치본과 고정 Common을 대조한다."""
+    runtime = packages[workspace].get("dependencies", {})
+    for key in ("tokens", "ui", "toast"):
+        name = "@kor-travel/" + key
+        if key not in required and name not in runtime and name not in declared:
+            continue
+        spec = declared.get(name)
+        version = versions[name]
+        if not isinstance(spec, str) or not spec or runtime.get(name) != spec:
+            raise ValueError("direct dependency missing or inconsistent")
+        _, entry = cv.npm_entry(packages, workspace, name)
+        if not version or entry.get("version") != version or entry.get("link"):
+            raise ValueError("Common installation does not match the pinned release")
+        if key != "toast" and manifest[key]["version"] != version:
+            raise ValueError("Common manifest version mismatch")
+        if spec != version and not (
+            spec.startswith("file:") and Path(spec[5:]).name == f"kor-travel-{key}-{version}.tgz"
+        ):
+            raise ValueError("unexpected Common dependency reference")
+
+
+def dependencies(root, common, repo_name, app, expected, tokens_only=(), tools_only=()):
     if not expected or len(set(expected)) != len(expected):
         raise ValueError("missing or duplicate scope")
     registry = cv.Registry.load(common / 'versions.json')
@@ -49,6 +71,12 @@ def dependencies(root, common, repo_name, app, expected):
 
     # 의존성 선언 범위만 검사한다. 워크플로 검사는 check_versions CLI의 별도 범위다.
     dependencies = [s for s in scopes if s.kind in ('npm', 'python')]
+    versions = json.loads((common / "frontend-dependencies.json").read_bytes())["versions"]
+    profiles = {name: ("tokens",) for name in tokens_only}
+    profiles.update({name: () for name in tools_only})
+    if len(profiles) != len(tokens_only) + len(tools_only) or app in profiles:
+        raise ValueError("duplicate or invalid dependency profile")
+    seen_main = False
     for scope, (kind, filename, label) in zip(dependencies, expected, strict=True):
         lock = root / filename
         if not lock.is_file() or lock.resolve() != lock or not scope.manifest:
@@ -58,15 +86,15 @@ def dependencies(root, common, repo_name, app, expected):
         if kind == 'uv' and scope.manifest != lock.parent / 'pyproject.toml':
             raise SystemExit('Unexpected uv declaration path')
         if kind == 'npm':
-            packages = json.loads(lock.read_bytes())['packages']
-            if scope.workspace not in packages:
-                raise SystemExit('Missing workspace in npm lock')
-            runtime = packages[scope.workspace].get('dependencies', {})
-            for key in ('ui', 'tokens'):
-                if scope.manifest.parent == root / data['app'] or '@kor-travel/' + key in runtime:
-                    _, entry = cv.npm_entry(packages, scope.workspace, '@kor-travel/' + key)
-                    if not entry.get('version') or entry['version'] != data[key]['version']:
-                        raise SystemExit('Common npm version mismatch')
+            if scope.manifest.resolve() != scope.manifest:
+                raise ValueError("linked package manifest")
+            directory = scope.manifest.parent.relative_to(root).as_posix()
+            seen_main |= directory == app
+            required = profiles.pop(directory, ("tokens", "ui"))
+            declared = json.loads(scope.manifest.read_bytes(), object_pairs_hook=unique)
+            packages = json.loads(lock.read_bytes(), object_pairs_hook=unique)["packages"]
+            verify_packages(packages, scope.workspace, declared.get("dependencies", {}),
+                            required, versions, data)
         checker = cv.Checker(registry, repo, date.today())
         checker.run([scope])
         results = checker.findings
@@ -81,7 +109,11 @@ def dependencies(root, common, repo_name, app, expected):
         if cv.exit_code(mode, results):
             raise SystemExit('Dependency policy failed')
 
-def local(root: Path, name: str) -> Path:
+    if profiles or not seen_main:
+        raise ValueError("missing workspace for declared profile")
+
+
+def checked_path(root: Path, name: str) -> Path:
     path = root / name
     if not name or Path(name).is_absolute() or path.resolve(strict=True) != path or path == root:
         raise ValueError("expected relative path without symlinks")
@@ -129,17 +161,19 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--app", required=True)
     parser.add_argument("--lock", action="append", nargs=3, required=True)
+    parser.add_argument("--tokens-only", action="append", default=[])
+    parser.add_argument("--tools-only", action="append", default=[])
     parser.add_argument("--palette", action="append", nargs=5, required=True)
     parser.add_argument("--ux", action="append", required=True)
     args = parser.parse_args()
     root = Path.cwd()
     base = _scan.git(root, "merge-base", _scan.commit(root, args.base), "HEAD").decode().strip()
     consumer_docs.check(COMMON, base)
-    dependencies(root, COMMON, args.repo, args.app, [tuple(row) for row in args.lock])
+    dependencies(root, COMMON, args.repo, args.app, [tuple(row) for row in args.lock], args.tokens_only, args.tools_only)
     for path, mode, *names in args.palette:
-        contrast(local(root, path).read_text(encoding="utf-8"), names, mode)
+        contrast(checked_path(root, path).read_text(encoding="utf-8"), names, mode)
     for ui in args.ux:
-        if not local(root, ui).is_dir() or ux_lint.main(["--root", ui, "--base", base]):
+        if not checked_path(root, ui).is_dir() or ux_lint.main(["--root", ui, "--base", base]):
             return 1
     return 0
 

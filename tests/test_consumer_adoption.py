@@ -32,10 +32,10 @@ class ConsumerChecks(unittest.TestCase):
             ui = root / "frontend"
             ui.mkdir()
             (root / "alias").symlink_to(ui, target_is_directory=True)
-            self.assertEqual(ca.local(root, "frontend"), ui)
+            self.assertEqual(ca.checked_path(root, "frontend"), ui)
             for name in ("", ".", "..", "alias", str(ui)):
                 with self.assertRaises(ValueError):
-                    ca.local(root, name)
+                    ca.checked_path(root, name)
             with self.assertRaises(ValueError):
                 ca.unique([("key", 1), ("key", 1)])
             with self.assertRaises(ValueError):
@@ -59,3 +59,23 @@ class ConsumerChecks(unittest.TestCase):
             self.assertTrue(ca.consumer_docs.route_group(root, error))
             doc.write_text(doc.read_text() + " [없음](app/(admin)/none.ts)")
             self.assertFalse(ca.consumer_docs.route_group(root, error))
+
+    def test_direct_packages_are_required_even_when_hoisted(self):
+        name = "@kor-travel/tokens"
+        workspace = "apps/mobile"
+        spec = "file:../web/vendor/kor-travel-tokens-1.7.3.tgz"
+        versions = {name: "1.7.3"}
+        required = ("tokens",)
+        for declared, locked, installed in [
+            ({}, {}, "1.7.3"), ({name: spec}, {}, "1.7.3"),
+            ({name: spec}, {name: "latest"}, "1.7.3"), ({name: spec}, {name: spec}, "1.0.0"),
+            ({name: "latest"}, {name: "latest"}, "1.7.3"),
+        ]:
+            with self.subTest(installed=installed), self.assertRaises(ValueError):
+                ca.verify_packages({
+                    workspace: {"dependencies": locked}, "node_modules/" + name: {"version": installed},
+                }, workspace, declared, required, versions, {"tokens": {"version": installed}})
+        installed = {name: spec}
+        ca.verify_packages({
+            workspace: {"dependencies": installed}, "node_modules/" + name: {"version": "1.7.3"},
+        }, workspace, installed, required, versions, {"tokens": {"version": "1.7.3"}})

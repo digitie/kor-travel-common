@@ -10,18 +10,24 @@ from urllib.parse import unquote, urlsplit
 
 
 def folded(root: Path, error: str) -> bool:
-    # journal.d에서 접은 뒤 링크의 기준은 docs/journal.md이다.
+    """개별 경로 대조용이다. 전체 검사는 validate에서 처음부터 접은 위치를 쓴다."""
+    import validate_document_links as links
+
     source, _, target = error.partition(" -> ")
-    if Path(source).parent != Path("docs/journal.d") or not source.endswith(".md"):
+    document = root / source
+    parent = links.link_parent(root, document)
+    if parent == document.parent or not source.endswith(".md"):
         return False
     path = Path(unquote(urlsplit(target).path))
     if path.is_absolute() or "\\" in target or not (root / source).is_file():
         return False
-    resolved = (root / "docs" / path).resolve()
+    resolved = (parent / path).resolve()
     return resolved.is_relative_to(root) and resolved.exists()
 
 
 def route_group(root: Path, error: str) -> bool:
+    import validate_document_links as links
+
     # Common은 Next.js 경로 안의 첫 닫는 괄호에서 멈춘다. 같은 접두의 모든 링크를 확인한다.
     source, _, prefix = error.partition(" -> ")
     if not re.search(r"/\([\w-]+$", prefix):
@@ -29,12 +35,13 @@ def route_group(root: Path, error: str) -> bool:
     document = root / source
     if not document.resolve().is_relative_to(root) or not document.is_file():
         return False
+    parent = links.link_parent(root, document)
     parts = document.read_text(encoding="utf-8").split("](" + prefix)
     for tail in parts[1:]:
         end = re.match(r"\)(/[^()\s]+)\)", tail)
         if not end:
             return False
-        target = (document.parent / (prefix + ")" + end[1])).resolve()
+        target = (parent / (prefix + ")" + end[1])).resolve()
         if not target.is_relative_to(root) or not target.is_file():
             return False
     return len(parts) > 1
@@ -48,11 +55,9 @@ def check(common: Path, ref: str) -> None:
     if any(p.resolve() != p for p in links.collect_documents(root)):
         raise SystemExit("문서 심볼릭 링크를 확인하세요.")
     errors, files, targets = links.validate(root)
-    pending = [item for item in errors if not folded(root, item)]
-    missing = sum(not route_group(root, item) for item in pending)
+    missing = sum(not route_group(root, item) for item in errors)
     print(
-        f"문서 {files}, 링크 {targets}, 접은 일지 {len(errors) - len(pending)}, "
-        f"경로 그룹 {len(pending) - missing}, 오류 {missing}"
+        f"문서 {files}, 링크 {targets}, 경로 그룹 {len(errors) - missing}, 오류 {missing}"
     )
     if not files or not targets or missing:
         raise SystemExit("문서 링크 검증 실패")

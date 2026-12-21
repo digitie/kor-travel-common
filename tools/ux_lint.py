@@ -76,7 +76,10 @@ def _read_text_preserving_newlines(path: Path) -> str:
     """소스의 CR/LF/Unicode 줄 종결자를 변환하지 않고 읽는다."""
 
     with path.open("r", encoding="utf-8", newline="") as stream:
-        return stream.read()
+        source = stream.read()
+    if "\x00" in source:
+        raise UxLintError("검사 소스에 NUL 문자가 있습니다")
+    return source
 
 
 def _find_backtick_run_end(text: str, start: int, run_length: int) -> int:
@@ -363,7 +366,7 @@ def resolve_base(root: Path, base: str) -> str:
 def _is_tracked(root: Path, relative: str) -> bool:
     try:
         completed = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "--error-unmatch", "--", relative],
+            ["git", "-C", str(root), "--literal-pathspecs", "ls-files", "--error-unmatch", "--", relative],
             check=False,
             capture_output=True,
         )
@@ -387,7 +390,11 @@ def added_lines(root: Path, base: str, files: Mapping[str, Path]) -> dict[str, s
                 raise UxLintError("검사 파일을 읽을 수 없습니다") from error
             result[relative].update(range(1, line_count + 1))
             continue
-        output = _git_output(root, ["diff", "--no-ext-diff", "--unified=0", base, "--", relative])
+        # -diff 속성이나 textconv로 실제 추가 행이 숨겨지지 않게 원문을 비교한다.
+        output = _git_output(root, [
+            "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--text",
+            "--no-color", "--unified=0", base, "--", relative,
+        ])
         current_line: int | None = None
         for raw_line in output.split("\n"):
             if raw_line.startswith("@@"):

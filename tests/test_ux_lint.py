@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1087,6 +1088,40 @@ window.confirm('확인');
             result = self.run_tool(root, "--root", root, "--json=REVIEW_INPUT_MARKER")
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("REVIEW_INPUT_MARKER", result.stderr)
+
+    def test_nul_in_comment_is_an_input_error(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "fixture.tsx").write_bytes(b'// \x00\nconst cls = "text-[13px]";\n')
+            result = self.run_tool(root, "--root", root, "--base", "HEAD", "--json")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("NUL", result.stderr)
+            self.assertNotIn("text-[13px]", result.stderr + result.stdout)
+
+    def test_binary_attribute_cannot_hide_added_line(self):
+        from tools import ux_lint
+
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            attrs = root / ".gitattributes"
+            attrs.write_text("*.tsx -diff\n", encoding="utf-8")
+            (root / "before.tsx").write_bytes(b"// base\n")
+            fixture = root / "after.tsx"
+            fixture.write_bytes(b'// base\nconst cls = "text-[13px]";\n')
+
+            def compare(cwd, args):
+                # 임시 저장소나 커밋 없이 같은 Git 옵션으로 두 파일을 비교한다.
+                index = args.index("diff") + 1
+                command = ["git", "-c", f"core.attributesFile={attrs}", *args[:index], "--no-index",
+                           *args[index:-3], "--", "before.tsx", fixture.name]
+                result = subprocess.run(command, cwd=cwd, capture_output=True, check=False)
+                self.assertEqual(result.returncode, 1)
+                return result.stdout.decode("utf-8")
+
+            with patch.object(ux_lint, "_is_tracked", return_value=True), \
+                    patch.object(ux_lint, "_git_output", side_effect=compare):
+                added = ux_lint.added_lines(root, "HEAD", {fixture.name: fixture})
+            self.assertEqual(added[fixture.name], {2})
 
     def test_diff_added_line_starting_with_triple_plus_is_checked(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:

@@ -28,11 +28,19 @@ def collect_documents(root: Path) -> list[Path]:
     return sorted({f for f in files if not (set(f.relative_to(root).parts) & SKIP_PARTS)})
 
 
+def link_parent(root: Path, document: Path) -> Path:
+    """조각은 접힌 뒤의 docs/journal.md 기준, 안내 파일은 원래 위치 기준이다."""
+    if document.parent == root / "docs/journal.d" and document.name != "README.md":
+        return root / "docs"
+    return document.parent
+
+
 def validate(root: Path) -> tuple[list[str], int, int]:
     errors: list[str] = []
     count = 0
     files = collect_documents(root)
     for path in files:
+        parent = link_parent(root, path)
         body = re.sub(r'```.*?```', '', path.read_text(encoding='utf-8'), flags=re.S)
         body = re.sub(r'(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)', '', body, flags=re.S)
         for target in re.findall(r'!?\[[^\]\n]*\]\(([^)\n]+)\)', body):
@@ -48,8 +56,12 @@ def validate(root: Path) -> tuple[list[str], int, int]:
             if parsed.scheme or not parsed.path or target.startswith('//'):
                 continue
             count += 1
-            resolved = (path.parent / unquote(parsed.path)).resolve()
-            if not resolved.exists():
+            decoded = unquote(parsed.path)
+            resolved = (parent / decoded).resolve()
+            unsafe = parent != path.parent and (
+                ABSOLUTE_RE.match(decoded) or "\\" in decoded or not resolved.is_relative_to(root.resolve())
+            )
+            if unsafe or not resolved.exists():
                 errors.append(f'{path.relative_to(root)} -> {target}')
     return errors, len(files), count
 
