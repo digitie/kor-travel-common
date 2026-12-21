@@ -22,15 +22,34 @@ export function SettingsWorkspace({ sections, children, className }: {
   const prefix = useId();
   const targets = useRef<Partial<Record<SectionKey, HTMLElement>>>({});
   const visible = (Object.keys(GROUPS) as SectionKey[]).filter(key => Boolean(sections?.[key]));
+  const workspace = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLElement | null>(null);
+  // 구역이나 이동 메뉴가 제거될 때만 복구한다. 입력이나 바깥 화면이 받은 초점은 유지한다.
+  useLayoutEffect(() => {
+    const root = workspace.current;
+    const prior = previous.current;
+    if (!root || !prior || prior.isConnected) return;
+    previous.current = null;
+    const doc = root.ownerDocument;
+    if (doc.activeElement !== doc.body && doc.activeElement !== null) return;
+    const first = visible[0];
+    (first && targets.current[first] || root).focus();
+  }, [visible]);
   function jump(key: SectionKey) {
     const target = targets.current[key];
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "start", inline: "nearest" });
   }
-  return <div data-slot="settings-workspace" className={cn("grid min-w-0 gap-4", className)}>
+  return <div data-slot="settings-workspace" ref={workspace} tabIndex={-1}
+    onFocusCapture={event => {
+      const node = event.target;
+      previous.current = event.currentTarget.contains(node) && node.closest("[data-section], [data-slot=settings-jump]") ? node : null;
+    }}
+    onBlurCapture={event => { if (event.target.isConnected) previous.current = null; }}
+    className={cn("grid min-w-0 gap-4", className)}>
     {visible.length > 1 && (
-      <nav aria-label="설정 구역 이동" className="col-span-full flex min-w-0 flex-wrap gap-2">
+      <nav data-slot="settings-jump" aria-label="설정 구역 이동" className="col-span-full flex min-w-0 flex-wrap gap-2">
         {visible.map(key => (
           <AdminButton key={key} type="button" variant="outline" aria-controls={prefix + key}
             className="h-auto min-h-10 max-w-full whitespace-normal break-keep px-3 py-2"

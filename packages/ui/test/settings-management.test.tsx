@@ -130,3 +130,27 @@ it("설정 창이 두 개일 때 자기 창 안으로만 초점을 이동한다"
   fireEvent.click(screen.getAllByRole("button", { name: "연결 검사" })[1]!);
   expect(lists[1]).toHaveFocus();
 });
+
+it.each(["menu", "section"])("설정 %s 제거 때 남은 구역으로만 초점을 복구한다", mode => {
+  const view = (show: boolean) => <SettingsWorkspace sections={{
+    general: <input aria-label="제목" />, checks: show && "점검",
+  }} />;
+  const { rerender } = render(view(true));
+  const jump = screen.getByRole("button", { name: "연결 검사" });
+  jump.focus();
+  if (mode === "section") fireEvent.click(jump);
+  rerender(view(false));
+  expect(screen.getByRole("region", { name: "일반 설정" })).toHaveFocus();
+});
+
+it("구역을 숨길 때 바깥 초점을 가로채지 않는다", () => {
+  const view = (show: boolean) => <>
+    <input aria-label="다른 화면" />
+    <SettingsWorkspace sections={{ general: "일반", checks: show && "점검" }} />
+  </>;
+  const { rerender } = render(view(true));
+  fireEvent.click(screen.getByRole("button", { name: "연결 검사" }));
+  screen.getByRole("textbox").focus();
+  rerender(view(false));
+  expect(screen.getByRole("textbox")).toHaveFocus();
+});
