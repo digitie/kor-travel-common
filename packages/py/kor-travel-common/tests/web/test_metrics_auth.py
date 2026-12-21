@@ -97,3 +97,40 @@ def test_startup_validation_never_echoes_the_value():
         require_usable_metrics_token("secret-but-short", name="TRANSPORT_METRICS_TOKEN")
     assert "secret-but-short" not in str(raised.value)
     assert "TRANSPORT_METRICS_TOKEN" in str(raised.value)
+
+
+@pytest.mark.parametrize("other", ["Bearer wrong", f"Bearer {GOOD}"])
+def test_duplicate_authorization_never_chooses_the_first_value(other):
+    client = _client(GOOD)
+    for values in [(f"Bearer {GOOD}", other), (other, f"Bearer {GOOD}")]:
+        response = client.get("/metrics", headers=[("Authorization", v) for v in values])
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert GOOD not in response.text
+
+
+def test_bearer_comparison_does_not_choose_fallback_or_normalize_control_characters():
+    from starlette.requests import Request
+
+    def matches(value):
+        headers = [(b"authorization", value), (b"x-metrics-token", GOOD.encode())]
+        return metrics_auth.matches_metrics_bearer(Request({"type": "http", "headers": headers}), GOOD)
+
+    assert matches(b"bEaReR  " + GOOD.encode() + b"\t")
+    assert not matches(b"Basic " + GOOD.encode())
+    for suffix in (b"\xa0", b"\n", b"\r", b"\x00", b",Bearer invalid"):
+        assert not matches(b"Bearer " + GOOD.encode() + suffix)
+
+
+def test_configurable_length_does_not_enable_empty_credentials():
+    assert not is_usable_metrics_token("", min_length=0)
+    assert not is_usable_metrics_token("", min_length=-1)
+
+
+def test_direct_comparison_and_dependency_share_configured_minimum():
+    from starlette.requests import Request
+
+    request = Request({"type": "http", "headers": [(b"authorization", b"Bearer short")]})
+    assert not metrics_auth.matches_metrics_bearer(request, None)
+    assert not metrics_auth.matches_metrics_bearer(request, "short")
+    assert metrics_auth.matches_metrics_bearer(request, "short", min_length=5)

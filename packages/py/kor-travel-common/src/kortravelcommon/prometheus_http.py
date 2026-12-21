@@ -16,6 +16,7 @@ from typing import Any, Protocol, TypeVar
 
 __all__ = [
     "HttpObservation",
+    "escape_label_value",
     "gauge_refresh_loop",
     "initialize_closed_labels",
     "instrument_http",
@@ -26,6 +27,15 @@ __all__ = [
 
 _LOG = logging.getLogger(__name__)
 _METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+
+
+def escape_label_value(value: str) -> str:
+    """Prometheus 텍스트의 따옴표 안에 넣을 원본 라벨 값을 한 번만 이스케이프한다.
+
+    수동 렌더러용이다. 라벨의 허용 범위는 앱이 정하고 클라이언트 라이브러리에
+    넘기는 값에는 사용하지 않는다.
+    """
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 def metric_method(method: str) -> str:

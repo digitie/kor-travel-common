@@ -35,6 +35,21 @@ class DocumentLinkValidation(unittest.TestCase):
         self.assertEqual(documents, 2)
         self.assertEqual(count, 2)
 
+    def test_journal_fragment_links_only_use_final_location(self) -> None:
+        (self.root / "docs/journal.d").mkdir()
+        self.write("journal.md", "# 일지\n")
+        self.write("journal.d/entry.md", "[정상](target.md#절) [오류](../journal.md)\n")
+        errors, _, count = MODULE.validate(self.root)
+        self.assertEqual(count, 2)
+        self.assertEqual(errors, [f"{Path('docs/journal.d/entry.md')} -> ../journal.md"])
+
+    def test_journal_readme_keeps_its_own_location(self) -> None:
+        (self.root / "docs/journal.d").mkdir()
+        self.write("journal.d/README.md", "[정상](../target.md) [오류](target.md)\n")
+        errors, _, count = MODULE.validate(self.root)
+        self.assertEqual(count, 2)
+        self.assertEqual(errors, [f"{Path('docs/journal.d/README.md')} -> target.md"])
+
     def test_missing_target_fails(self) -> None:
         self.write("a.md", "[t](missing.md)\n")
         errors, _, _ = MODULE.validate(self.root)

@@ -154,8 +154,7 @@ def test_promtool_helpers_skip_without_docker(monkeypatch):
 @pytest.mark.skipif(not HAS_REPO, reason="저장소 fixture가 없다(sdist)")
 def test_promtool_runs_the_pinned_image_on_the_fixture():
     # docker·이미지가 없으면 SkipTest(NOT_RUN) — 있으면 운영 이미지로 실제 실행한다.
-    kt.run_promtool_check(RULES).assert_ok()
-    kt.run_promtool_test(RULES, GOOD / "tests/prometheus/alerts_test.yml").assert_ok()
+    kt.assert_promtool_rules(RULES, GOOD / "tests/prometheus/alerts_test.yml")
 
 
 @pytest.mark.skipif(not HAS_REPO, reason="저장소 fixture가 없다(sdist)")
@@ -171,3 +170,30 @@ def test_scanner_agrees_with_the_repo_lint_tool_on_metric_names():
               for group in document["groups"] for rule in group["rules"]
               for name, _ in lint.analyze_expr(rule["expr"]).metrics}
     assert ours == theirs
+
+
+def test_promtool_pair_checks_before_testing_and_propagates_failure(monkeypatch):
+    calls = []
+
+    def run(*paths, image, pull):
+        calls.append((paths, image, pull))
+        return kt.PromtoolResult(int(len(paths) == 2), "", "fixture")
+
+    monkeypatch.setattr(kt, "run_promtool_check", run)
+    monkeypatch.setattr(kt, "run_promtool_test", run)
+    with pytest.raises(AssertionError, match="fixture"):
+        kt.assert_promtool_rules(RULES, "tests.yml", image="pinned", pull=False)
+    assert calls == [((RULES,), "pinned", False), ((RULES, "tests.yml"), "pinned", False)]
+
+
+def test_promtool_pair_stops_on_invalid_rules(monkeypatch):
+    monkeypatch.setattr(kt, "run_promtool_test", lambda *a, **kw: pytest.fail("시험 순서 오류"))
+    monkeypatch.setattr(kt, "run_promtool_check", lambda *a, **kw: kt.PromtoolResult(1, "", "bad"))
+    with pytest.raises(AssertionError, match="bad"):
+        kt.assert_promtool_rules(RULES, "tests.yml")
+
+
+def test_promtool_pair_propagates_missing_tool(monkeypatch):
+    monkeypatch.setattr(kt.shutil, "which", lambda _: None)
+    with pytest.raises(SkipTest):
+        kt.assert_promtool_rules(RULES, "tests.yml")

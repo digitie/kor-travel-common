@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "./button.js";
 
 type TimeKey = string | number;
@@ -29,11 +29,13 @@ export interface ChartTimeSelectorProps<T extends TimeKey> {
   renderValue: (time: T) => ReactNode;
   clearOnEscape?: boolean;
   toggleOnClick?: boolean;
+  /** 터치 환경에서도 임의 시각까지 이동할 수 있게 한다. 기본은 기존 단일 버튼이다. */
+  stepButtons?: boolean;
 }
 
 /** 차트의 이미지 역할 영역 바깥에 놓는다. 시점이 사라지면 다른 값으로 이동하지 않고 해제한다. */
 export function ChartTimeSelector<T extends TimeKey>({
-  label, times, selected, onChange, renderValue, clearOnEscape, toggleOnClick,
+  label, times, selected, onChange, renderValue, clearOnEscape, toggleOnClick, stepButtons,
 }: ChartTimeSelectorProps<T>) {
   const hintId = useId();
   const missing = selected !== null && !times.includes(selected);
@@ -46,6 +48,23 @@ export function ChartTimeSelector<T extends TimeKey>({
     if (next !== active) onChange(next);
   }
 
+  function move(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const key = event.key;
+    if (key === "Escape" && clearOnEscape && active !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      select(null);
+    } else if (key === "ArrowLeft" || key === "ArrowRight" || key === "Home" || key === "End") {
+      event.preventDefault();
+      select(nextChartTime(times, active, key));
+    }
+  }
+
+  // 경계에 도착해도 포커스가 사라지지 않게 한다. 같은 시각을 다시 선택하면 select가 무시한다.
+  const previous = stepButtons ? nextChartTime(times, active, "ArrowLeft") : null;
+  const next = stepButtons ? nextChartTime(times, active, "ArrowRight") : null;
+
   return (
     <div data-slot="chart-time-selector" className="flex flex-wrap items-center gap-2 text-kt-sm">
       <Button
@@ -53,21 +72,24 @@ export function ChartTimeSelector<T extends TimeKey>({
         aria-describedby={hintId}
         aria-pressed={toggleOnClick ? active !== null : undefined}
         onClick={() => select(toggleOnClick && active !== null ? null : nextChartTime(times, active, "End"))}
-        onKeyDown={(event) => {
-          if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-          const key = event.key;
-          if (key === "Escape" && clearOnEscape && active !== null) {
-            event.preventDefault();
-            event.stopPropagation();
-            select(null);
-          } else if (key === "ArrowLeft" || key === "ArrowRight" || key === "Home" || key === "End") {
-            event.preventDefault();
-            select(nextChartTime(times, active, key));
-          }
-        }}
+        onKeyDown={move}
       >
         {label}
       </Button>
+      {stepButtons && (
+        <>
+          <Button type="button" variant="outline" size="sm" disabled={!times.length}
+            aria-label={label + " 이전 시점"} aria-disabled={previous === active}
+            onKeyDown={move} onClick={() => select(previous)}>
+            이전
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={!times.length}
+            aria-label={label + " 다음 시점"} aria-disabled={next === active}
+            onKeyDown={move} onClick={() => select(next)}>
+            다음
+          </Button>
+        </>
+      )}
       <span id={hintId} className="text-kt-xs text-kt-text-secondary">
         {times.length ? "← → 이동 · Home 처음 · End 최신" : "선택할 시점 없음"}
         {clearOnEscape && times.length > 0 && " · Esc 해제"}
@@ -76,5 +98,37 @@ export function ChartTimeSelector<T extends TimeKey>({
         {active !== null && renderValue(active)}
       </div>
     </div>
+  );
+}
+
+export interface ChartRowTimeSelectorProps<Row, T extends TimeKey>
+  extends Pick<ChartTimeSelectorProps<T>, "label" | "clearOnEscape" | "toggleOnClick" | "stepButtons"> {
+  /** 오래된 시각부터 정렬된 차트 행. 결측값을 가진 행도 포함한다. */
+  rows: readonly Row[];
+  /** 축 라벨 대신 원시 시각을 반환한다. 시각을 모르는 행은 null로 제외한다. */
+  timeOf: (row: Row, index: number) => T | null;
+  /** 같은 시각의 모든 행을 입력 순서대로 받는다. 단위와 결측 표현은 앱이 정한다. */
+  renderValue: (time: T, rows: readonly Row[]) => ReactNode;
+}
+
+/** 차트 바깥의 독립 선택기. 관측 대상이 바뀌면 앱이 React key로 선택을 초기화한다. */
+export function ChartRowTimeSelector<Row, T extends TimeKey>({
+  rows, timeOf, renderValue, ...options
+}: ChartRowTimeSelectorProps<Row, T>) {
+  const [selected, setSelected] = useState<T | null>(null);
+  const groups = useMemo(() => {
+    const byTime = new Map<T, Row[]>();
+    rows.forEach((row, index) => {
+      const time = timeOf(row, index);
+      if (time === null || (typeof time === "number" ? !Number.isFinite(time) : !time.trim())) return;
+      const group = byTime.get(time);
+      if (group) group.push(row);
+      else byTime.set(time, [row]);
+    });
+    return byTime;
+  }, [rows, timeOf]);
+  return (
+    <ChartTimeSelector {...options} times={[...groups.keys()]} selected={selected} onChange={setSelected}
+      renderValue={time => renderValue(time, groups.get(time)!)} />
   );
 }

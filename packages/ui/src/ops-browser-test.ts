@@ -30,6 +30,11 @@ export async function captureLogSearchPosition(page: Page, scrollY: number) {
   };
 }
 
+// UI와 시험이 다른 workspace에 있으면 루트의 playwright-core와 호출자의 버전이 다를 수 있다.
+// 반환한 Locator는 호출자의 expect가 인식하는 Page에서 추론한다.
+type PageLocator<P extends Page> = ReturnType<P["getByRole"]>;
+
+export function expectMobileLogDetail<P extends Page>(page: P): Promise<PageLocator<P>>;
 export async function expectMobileLogDetail(page: Page) {
   const detail = page.getByRole("dialog", { name: "선택 로그 상세" });
   await expect(detail).toBeVisible();
@@ -60,14 +65,17 @@ export async function expectCallJson(page: Page, button: import("@playwright/tes
   await expect(button).toBeFocused();
 }
 
-/** 한 요청 행의 링크와 JSON이 작은 화면에서도 같은 공개 요청을 가리키는지 확인한다. */
-export async function expectInboundCall(page: Page, options: {
+type InboundCallOptions = {
   requestId: string;
   href: string;
   expected: string;
   forbidden: RegExp;
   root?: import("@playwright/test").Locator;
-}) {
+};
+
+/** 한 요청 행의 링크와 JSON이 작은 화면에서도 같은 공개 요청을 가리키는지 확인한다. */
+export function expectInboundCall<P extends Page>(page: P, options: InboundCallOptions): Promise<PageLocator<P>>;
+export async function expectInboundCall(page: Page, options: InboundCallOptions) {
   const table = (options.root ?? page).getByRole("table", { name: "인바운드 요청", exact: true });
   const link = table.getByRole("link", { name: options.requestId, exact: true });
   const button = table.getByRole("button", { name: "요청 " + options.requestId + " JSON 보기", exact: true });

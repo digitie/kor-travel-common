@@ -1084,6 +1084,72 @@ class CheckVersionsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("workflow 입력 구조 오류", result.stdout)
 
+    def test_workflow_manifest_blocks_keep_dependency_checks_and_lines(self):
+        directory = self.repo / ".github" / "workflows"
+        directory.mkdir(parents=True)
+        manifest = self.repo / "kor-travel-common.lock.json"
+        manifest.write_text(json.dumps({"schema": CV.MANIFEST_SCHEMA, "repo": "app-fail",
+                                        "lockfiles": []}), encoding="utf-8")
+        workflow = """permissions: {}
+jobs:
+  build:
+    steps:
+      - run: | # 본문 안의 YAML 모양은 선언이 아니다.
+          echo 'PRIVATE_BODY'
+          uses: example/hidden@main
+          # 주석
+          echo "a: b"
+      - uses: actions/setup-node@v4
+        with:
+          cache-dependency-path: |
+            package-lock.json
+          node-version: '18.0.0'
+      - run: >
+          echo ok
+      - uses: actions/checkout@main
+  reusable:
+    uses: example/repo/.github/workflows/guard.yml@v1
+    with:
+      frontends: >-
+        ["frontend",
+         "apps/web"]
+"""
+        (directory / "ci.yml").write_text(workflow, encoding="utf-8")
+        findings = self.run_checker(manifest=manifest)
+        self.assertEqual(self.verdicts(findings, "uses"), ["OK", "FLOATING_REF", "OK"])
+        self.assertEqual(self.verdicts(findings, "node"), ["BELOW_FLOOR"])
+        self.assertEqual([f.scope.rsplit(":", 1)[1] for f in findings if f.key == "uses"],
+                         ["10", "17", "19"])
+        result = self.cli("--manifest", str(manifest))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("BELOW_FLOOR", result.stdout)
+        self.assertIn("FLOATING_REF", result.stdout)
+        self.assertNotIn("PRIVATE_BODY", result.stdout + result.stderr)
+
+    def test_workflow_block_boundaries_and_unsupported_fields_fail_closed(self):
+        directory = self.repo / ".github" / "workflows"
+        directory.mkdir(parents=True)
+        prefix = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"
+        for suffix in (
+            "      - run: |\n",
+            "      - run: |\n        shell: bash\n",
+            "      - run: |\n            first\n          PRIVATE_BODY\n",
+            "      - run: |\n          PRIVATE_BODY\n        uses: example/action@main\n",
+            "      - uses: >-\n          example/action@main\n",
+            "      - uses: actions/setup-node@v4\n        with:\n          node-version: |\n            18\n",
+            "      - run: |2\n          PRIVATE_BODY\n",
+            "      - run: {}\n",
+            "      - run: |\n          PRIVATE_BODY\n        run: echo other\n",
+        ):
+            with self.subTest(suffix=suffix):
+                (directory / "ci.yml").write_text(prefix + suffix, encoding="utf-8")
+                result = self.cli(str(self.repo), "--repo", "app-fail")
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertNotIn("PRIVATE_BODY", result.stdout + result.stderr)
+        for invalid in ("name: |\n  PRIVATE_BODY\n", "permissions: {contents: read}\n"):
+            with self.assertRaises(ValueError):
+                CV._WorkflowYamlParser(invalid + prefix).parse()
+
     def test_workflow_bad_indentation_and_tabs_are_not_normalized(self):
         workflow_dir = self.repo / ".github" / "workflows"
         workflow_dir.mkdir(parents=True)

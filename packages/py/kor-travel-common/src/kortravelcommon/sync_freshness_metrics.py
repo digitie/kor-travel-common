@@ -33,9 +33,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, TypeVar
 
 from .failure_cause import CAUSE_NONE, DEFAULT_LABELER, CauseLabeler
 from .sync_freshness import (
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from prometheus_client import CollectorRegistry, Counter
 
 __all__ = [
+    "collect_scrape_group",
     "metrics_errors_counter",
     "sync_failing_exposition",
     "sync_freshness_exposition",
@@ -57,6 +58,25 @@ __all__ = [
 
 _PREFIX = re.compile(r"[a-z][a-z0-9_]*")
 _FAILING_STATUSES: Final = frozenset({"failed", "partial"})
+
+
+_Samples = TypeVar("_Samples", bytes, list[str])
+
+
+async def collect_scrape_group(
+    collect: Callable[[], Awaitable[_Samples]], *, on_error: Callable[[], None]
+) -> _Samples | None:
+    """한 scrape의 선택 지표 묶음만 읽는다. 실패한 묶음은 노출에서 통째로 뺀다.
+
+    조회와 렌더링을 한 함수 안에서 끝낸다. 성공한 빈 결과와 달리 실패는
+    None이다. 오류 횟수는 앱이 미리 정한 operation으로 한 번만 올린다.
+    취소와 오류 기록기 자체의 실패는 전파한다. 인증·기본 지표에는 쓰지 않는다.
+    """
+    try:
+        return await collect()
+    except Exception:
+        on_error()
+        return None
 
 
 def _identity(value: object) -> str:

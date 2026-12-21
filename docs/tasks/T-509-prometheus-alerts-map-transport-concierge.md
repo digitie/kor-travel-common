@@ -2,17 +2,36 @@
 
 - 상태: IN_PROGRESS
 - 우선순위: P2
-- Gate: 문서 검증·2인 리뷰(완료, 아래 리뷰 기록)·common 단위 시험·재사용 workflow selftest, 앱·Manager PR별 promtool·규칙 시험
+- Gate: 문서 검증·독립 리뷰·Common 단위 시험·재사용 workflow, 앱별 promtool·실제 수집 확인·Manager 사본 검증
 - 선행: 없음
-- 외부 선행: 각 앱 저장소(지표·규칙 정본 파일) PR, kor-travel-docker-manager(수집 job·규칙 사본) PR
-
-> 이 문서는 두 갈래다. **common 산출물**(§common 산출물 A~G, 이 PR이 구현)과 **앱별 인계**(§앱별 인계, 각 저장소 PR 몫 — common은 앱 저장소를 고치지 않는다).
-> 조사는 각 저장소 `origin/main`을 코드로만 읽었다(실행하지 않음 — NOT_RUN(코드 읽기 조사)). 첫 판(2026-12-18)에 독립 검토 두 번이 사실 오류와 규칙 결함을 찾았고 이 판이 반영했다(§리뷰 기록).
-> 규칙 계약의 정본은 [prometheus-alerting](../standards/prometheus-alerting.md)(PA-n)이다. 이 문서는 그 계약을 앱에 적용한 인계서이고 계약 문장을 복제하지 않는다.
+- 외부 선행: 앱 배포 및 수집 승인, Manager의 단계별 활성화·배포 SHA 사본 반입
 
 ## 목표
 
-중앙 경보(n150 Prometheus가 `/etc/prometheus/rules/*.yml`을 평가 → Manager 수집 경보 `prometheus_alerts`가 Telegram으로 보냄, Manager ADR-70)에 아직 들어오지 않은 세 앱(Map·transport·concierge)이 **어떤 경보를 가져야 하는지** 앱별로 정하고, 수집 job → 지표 → 앱 저장소 규칙 정본 → Manager 사본의 순서와 작업량을 고정한다. common은 경보 규칙을 만들지 않고 **규칙을 안전하게 쓰게 하는 도구**만 낸다(규칙·임계는 앱 데이터).
+앱은 지표·경보 정본과 임계를 소유하고 Manager가 중앙 수집과 규칙 평가를 맡는다. Common은 [경보 계약](../standards/prometheus-alerting.md)과 공용 도구를 제공한다. 아래 상태는 로컬 소스와 오프라인 시험에 근거한다. 운영 확인 전까지 진행 중이다.
+
+## 현재 진행 상황 (Common #286 검토 기준)
+
+일곱 저장소 모두 경보 정본·시험과 공용 workflow 호출이 있다. 정본은 각 저장소의 `deploy/prometheus/alerts.yml`이며 Pinvi만 `infra/prometheus/alerts.yml`이다. 아래 커밋은 검사 대상이며 실제 배포 SHA는 별도로 확인해야 한다.
+
+| 앱 | 검토 커밋 | 규칙 수 | 소스에서 확인한 내용 |
+|---|---|---:|---|
+| Concierge | `9b538eb6` | 6 | 상태 확인·수집 요청 계측 제외, 갱신 정체·대기열·저장 키 경보. Manager 수집 비활성 |
+| Map | `2b750abc` | 7 | Bearer, 풀 대기·초과·계열 누락 경보. Manager 수집 비활성 |
+| Transport | `0d9bb202` | 8 | 전용 Bearer, 유가 신선도·저장 키 상태와 조회 불명 경보. Manager 수집 비활성 |
+| Geo | `f84f1564` | 4 | UI 및 API 수집 장애와 API 오류 경보. 기존 중앙 사본 있음 |
+| Weather | `dc3b845a` | 15 | API·수집기 job 분리, 공용 신선도 노출. 기존 중앙 사본 있음 |
+| Pinvi | `e3b02138` | 3 | 역할 형식·API 수집 장애·오류 경보. 중앙 사본 없음 |
+| Manager | `f0f752c6` | 6 | 노드·수집 대상 누락·Docker·수집 정체 경보. 자체 중앙 사본 없음 |
+
+- 검증: 위 49개 규칙과 일곱 시험 파일에 promtool 2.53.1의 `check rules`와 `test rules` 모두 통과했다. 컨테이너의 정본 경로만 로컬 메모리 파일로 연결했다. 원격 CI·운영 수집은 NOT_RUN(오프라인 검토).
+- Common #286 추가분은 수동 텍스트 라벨 이스케이프, 기본·전용 레지스트리 응답, 단일 Bearer 비교, 선택 신선도 묶음의 실패 격리와 경보 시험 연속 실행이다. 기존 의존성도 중복 인증 헤더를 거부한다. 새 함수의 앱 전환은 별도 인계다. 풀 관측은 기존 `read_pool_status`를 유지하며 관측 실패·음수 처리와 신선도 기준은 앱에 둔다.
+- Manager의 `config/docker-targets.yml`에는 세 신규 대상이 `metrics_enabled: false`로 등록됐다. `services/prometheus_stage.py`의 `enable_scrape`로 승인한 앱만 한 곳씩 활성화한다. 먼저 Concierge 접근 정책, Map C6c 설정과 전용 토큰, Transport의 기존 backend 환경 보존 및 전용 토큰을 각각 확인한다. Transport는 설정 파일을 바꿔도 기존 실행 환경이 보존될 수 있다.
+- 다음 단계는 실제 인증 성공·거절과 수집기에서 연속 `up == 1` 및 필수 계열 확인이다. 이후 `rule_copy`로 실제 배포 SHA의 정본만 반입한다. Geo·Weather도 기존 사본의 SHA와 본문을 다시 대조한다. 중앙 설정·규칙 검사와 반영 뒤 평가 오류 및 알림 경로까지 확인한다. 현재 소스만으로 운영 활성화나 최신 사본 일치를 확정할 수 없다.
+
+## 최초 설계와 인계 기록
+
+이하 본문에서 ‘오늘’, ‘이 PR’, 미구현 표기와 YAML 예시는 #269 당시의 조사·제안이다. 현재 규칙을 복사할 때는 위 표의 앱별 정본 경로와 실제 배포 커밋을 사용한다.
 
 ## 고정 사실(2026-12-18, Manager `origin/main` 98327187 = #730)
 

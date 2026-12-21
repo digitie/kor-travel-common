@@ -26,6 +26,8 @@ const PENDING: AdminRolesState = { roles: [], status: "pending", issues: [], dro
 export interface UseAdminRolesOptions extends ParseAdminRolesOptions {
   /** 형식 오류·모르는 역할을 앱 지표·이벤트로 보내는 훅. 해석 결과가 바뀔 때 한 번 부른다. 응답 내용은 받지 않는다. */
   onIssue?: (event: AdminRolesIssueEvent) => void;
+  /** 성공 응답에서만 보고할 때 사용한다. false여도 역할 해석·안내·콘솔 경고는 그대로다. */
+  reportEnabled?: boolean;
   /**
    * 응답을 아직 받지 못했는지(react-query `isPending` 등). 넘기면 이 값으로 `pending`을 정한다. 넘기지 않으면 본문이
    * `undefined`일 때만 `pending`이다 — `data ?? null`처럼 로딩 중에 `null`을 넘기면 형식 오류로 보인다.
@@ -40,7 +42,7 @@ export interface UseAdminRolesOptions extends ParseAdminRolesOptions {
  * StrictMode에서는 effect가 두 번 돌아 `onIssue`도 두 번 불릴 수 있다.
  */
 export function useAdminRoles(body: unknown, options: UseAdminRolesOptions = {}): AdminRolesState {
-  const { appRoles, onIssue, pending } = options;
+  const { appRoles, onIssue, pending, reportEnabled = true } = options;
   const appKey = appRoles ? JSON.stringify(appRoles) : "";
   const waiting = pending ?? body === undefined;
   // appRoles 배열은 렌더마다 새로 만들어도 내용이 같으면 다시 해석하지 않는다.
@@ -49,13 +51,14 @@ export function useAdminRoles(body: unknown, options: UseAdminRolesOptions = {})
     [waiting, body, appKey],
   );
   const report = React.useEffectEvent(() => {
-    if (parsed.status !== "pending" && parsed.status !== "ok") reportAdminRolesIssue(parsed, onIssue);
+    if (parsed.status !== "pending" && parsed.status !== "ok") reportAdminRolesIssue(parsed, reportEnabled ? onIssue : undefined);
   });
   // 본문 객체를 렌더마다 새로 만들어도(`data ?? {}`) 해석 결과가 같으면 다시 알리지 않는다.
   const signature = `${parsed.status}:${parsed.issues.join(",")}:${parsed.dropped}`;
+  // 실패 뒤 성공 본문도 같은 형식 오류일 수 있으므로 허용 전환을 별도로 관찰한다.
   React.useEffect(() => {
     report();
-  }, [signature]);
+  }, [signature, reportEnabled]);
   return parsed;
 }
 
