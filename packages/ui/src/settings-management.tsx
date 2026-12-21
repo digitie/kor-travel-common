@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { AdminButton } from "./admin-feedback.js";
 import { useOpsQuery } from "./ops-query.js";
@@ -11,17 +11,43 @@ import { cn } from "./utils.js";
 
 const GROUPS = {
   general: "일반 설정", providers: "연동 설정", storage: "파일 관리", backup: "백업",
-  retention: "보존 정책", credentials: "비밀번호·키", audit: "로그인·관리자 감사", mcp: "MCP 토큰",
+  retention: "보존 정책", credentials: "비밀번호·키", audit: "로그인·관리자 감사", mcp: "MCP 토큰", checks: "연결 검사",
 } as const;
 type SectionKey = keyof typeof GROUPS;
 
-/** 권한 확인을 마친 화면만 넘긴다. 앱 전용 영역은 마지막에 둔다. */
+/** 이미 권한을 확인한 구역만 전달한다. 앱 전용 확장은 마지막에 표시한다. */
 export function SettingsWorkspace({ sections, children, className }: {
   sections?: Partial<Record<SectionKey, ReactNode>>; children?: ReactNode; className?: string;
 }) {
+  const prefix = useId();
+  const targets = useRef<Partial<Record<SectionKey, HTMLElement>>>({});
+  const visible = (Object.keys(GROUPS) as SectionKey[]).filter(key => Boolean(sections?.[key]));
+  function jump(key: SectionKey) {
+    const target = targets.current[key];
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }
   return <div data-slot="settings-workspace" className={cn("grid min-w-0 gap-4", className)}>
-    {(Object.keys(GROUPS) as SectionKey[]).map(key => sections?.[key] ?
-      <section key={key} className="min-w-0" aria-label={GROUPS[key]} data-section={key}>{sections[key]}</section> : null)}
+    {visible.length > 1 && (
+      <nav aria-label="설정 구역 이동" className="col-span-full flex min-w-0 flex-wrap gap-2">
+        {visible.map(key => (
+          <AdminButton key={key} type="button" variant="outline" aria-controls={prefix + key}
+            className="h-auto min-h-10 max-w-full whitespace-normal break-keep px-3 py-2"
+            onClick={() => jump(key)}>
+            {GROUPS[key]}
+          </AdminButton>
+        ))}
+      </nav>
+    )}
+    {visible.map(key => (
+      <section key={key} id={prefix + key} data-section={key} aria-label={GROUPS[key]}
+        ref={node => { if (node) targets.current[key] = node; else delete targets.current[key]; }}
+        tabIndex={-1}
+        className="grid min-w-0 scroll-mt-20 content-start gap-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        {sections?.[key]}
+      </section>
+    ))}
     {children}
   </div>;
 }
