@@ -161,3 +161,11 @@ def test_initialize_closed_labels_keeps_existing_values_and_rejects_bare_strings
     assert 'seen_total{issue="one"} 3.0' in generate_latest(registry).decode()
     with pytest.raises(ValueError):
         initialize_closed_labels(counter, {"issue": "one"})
+
+
+def test_manual_labels_escape_once_without_adding_another_sample():
+    from kortravelcommon.prometheus_http import escape_label_value
+
+    raw = '한글\\n"\nother_metric 1\\'
+    assert escape_label_value(raw) == '한글\\\\n\\"\\nother_metric 1\\\\'
+    assert escape_label_value("/items/{id}") == "/items/{id}"

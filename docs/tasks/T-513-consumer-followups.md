@@ -18,8 +18,28 @@
 
 - 7개 앱의 채택 선언과 설정 검사에서 워크플로 문법에 따라 검사가 중단되는 사례를 재현하고, 다른 검사와 파싱 실패 차단을 유지한다.
 - Map #1695의 분리 설치된 Playwright 타입에서 모바일 로그 상세 검증 결과를 재사용하는 시험을 추가한다. 기존 헬퍼 API의 호출자 호환성을 지킨다.
-- UI 변경은 1.7.3 후보로 검증한다. Python 패키지는 실제 배포 코드가 변경될 때만 후속 버전을 정한다. 외부 API 라이브러리는 범위에서 제외한다.
+- UI·tokens·toast 1.7.3과 Python Common 1.9.2의 패치 후보를 함께 검증한다. 외부 API 라이브러리는 범위에서 제외한다.
 
 ## 완료 기준
 
 수정 전 실패와 수정 후 성공, 앱별 미연결 근거, 남은 운영 검증을 구분한다. 후보와 발행본을 구분하고 저장소별 배포 상태를 과장하지 않는다.
+
+## 소비자 연결과 검사
+
+| 저장소 | 이번 적용 PR | 점검 항목 |
+|---|---|---|
+| Geo | [#714](https://github.com/digitie/kor-travel-geo/pull/714) | 로그·세션 변경, 역할 오류 집계, API 경보 |
+| Map | [#1695](https://github.com/digitie/kor-travel-map/pull/1695) | 관리자 권한 재확인, 지도 표식 탐색, DB 풀 누락 |
+| Pinvi | [#928](https://github.com/digitie/pinvi/pull/928) | 한글 검색, 여행 지도, 알림 원장, API 계약 |
+| Transport | [#434](https://github.com/digitie/kor-travel-transport/pull/434) | 공용 요청 계측, 수집 예산과 진단, 키보드 탐색 |
+| Weather | [#400](https://github.com/digitie/kor-travel-weather/pull/400) | 회수 미점검과 정체 판정, 지도 탐색, 신선도 |
+| Concierge | [#354](https://github.com/digitie/kor-travel-concierge/pull/354) | 관리자 전용 API 계약, 큐 정체와 관측 누락 |
+| Docker Manager | [#738](https://github.com/digitie/kor-travel-docker-manager/pull/738) | 조건부 전환, 입력 오류 보호와 중앙 수집 설정 검사 |
+
+### 검사 재현
+
+소비자 루트에서 고정한 Common의 `tools/consumer_adoption.py`를 Python 3.11 이상으로 실행한다. `--base`는 비교할 Git 커밋, `--repo`와 `--app`은 소비자 이름과 주 웹 앱 경로다. `--lock 종류 경로 범위`를 선언 순서대로 반복한다. 매니페스트에서 범위를 자동으로 복사하면 의도하지 않은 검사 누락을 발견할 수 없다.
+
+`--palette 경로 모드 본문색 보조색 배경색`에는 CSS 변수의 앞 두 하이픈을 제외한 이름을 적는다. 모드는 light, both, theme 중 하나다. 직접 선언한 색만 지원한다. 브라우저의 실제 배경, 반투명, 고대비나 포커스는 별도 검증한다. `--ux 경로`를 앱별로 반복한다. 이전 UX 위반은 보고하고 변경 중 새로 도입한 위반은 차단한다.
+
+문서에서 접힌 일지의 상대 경로와 Next.js 경로 그룹을 확인한다. 가림 검사는 새로 생긴 민감한 값을 출력하지 않는다. 의존성의 Python report는 예외 승인이 아니다. 워크플로 전체 점검에는 별도 `tools/check_versions.py --manifest`를 사용한다.

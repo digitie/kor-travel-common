@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # ruff: noqa: E501
+import asyncio
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from sync_metrics_oracle_inputs import (  # noqa: E402
 )
 
 from kortravelcommon.sync_freshness_metrics import (  # noqa: E402
+    collect_scrape_group,
     metrics_errors_counter,
     sync_failing_exposition,
     sync_freshness_exposition,
@@ -117,3 +119,42 @@ def test_metrics_errors_counter_matches_the_weather_metric():
     text = generate_latest(registry).decode()
     assert "# TYPE ktw_metrics_errors_total counter" in text
     assert 'ktw_metrics_errors_total{operation="sync_state"} 1.0' in text
+
+
+@pytest.mark.parametrize("payload", [b"", [], b"state_pairs 0\n", ["fuel_state_pairs 0"]])
+def test_scrape_group_preserves_success_and_omits_only_failed_reads(payload):
+    errors = []
+
+    async def execute():
+        async def read():
+            return payload
+
+        async def failed():
+            await read()
+            raise TimeoutError("private")
+
+        def observe():
+            errors.append("read")
+
+        assert await collect_scrape_group(read, on_error=observe) == payload
+        assert await collect_scrape_group(failed, on_error=observe) is None
+        assert await collect_scrape_group(read, on_error=observe) == payload
+
+    asyncio.run(execute())
+    assert errors == ["read"]
+
+
+def test_scrape_group_never_counts_cancellation_or_swallows_callback_failures():
+    async def cancelled():
+        raise asyncio.CancelledError
+
+    async def bad_read():
+        raise ValueError
+
+    def failed():
+        raise RuntimeError("기록 실패")
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(collect_scrape_group(cancelled, on_error=failed))
+    with pytest.raises(RuntimeError, match="기록 실패"):
+        asyncio.run(collect_scrape_group(bad_read, on_error=failed))

@@ -36,6 +36,7 @@ __all__ = [
     "PromtoolResult",
     "Selector",
     "assert_counter_preinitialized",
+    "assert_promtool_rules",
     "assert_rules_metrics_exposed",
     "parse_exposition",
     "rule_selectors",
@@ -348,3 +349,15 @@ def run_promtool_test(
     rules, tests = Path(rules_path).resolve(), Path(tests_path).resolve()
     return _run(docker, ["run", "--rm", "--entrypoint", "promtool", "-v", f"{rules.parent}:/etc/prometheus:ro",
                          "-v", f"{tests.parent}:/tests:ro", image, "test", "rules", f"/tests/{tests.name}"], timeout)
+
+
+def assert_promtool_rules(
+    rules_path: str | os.PathLike[str],
+    tests_path: str | os.PathLike[str],
+    *,
+    image: str = PROMTOOL_IMAGE,
+    pull: bool | None = None,
+) -> None:
+    """같은 이미지로 규칙 확인 후 경보 시나리오를 시험한다. 실패와 SkipTest는 전파한다."""
+    run_promtool_check(rules_path, image=image, pull=pull).assert_ok()
+    run_promtool_test(rules_path, tests_path, image=image, pull=pull).assert_ok()

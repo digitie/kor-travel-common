@@ -26,7 +26,10 @@ import { cn } from "./utils.js";
 const NULL_GLYPH = "—";
 
 export { AdminPasswordSettings, ApiCheckList };
-export { useSettingsQuery, type SettingsQueryOptions, type SettingsState } from "./settings-query.js";
+export {
+  useSettingsQuery, useSettingsSessionGuard,
+  type SettingsQueryOptions, type SettingsSessionGuardOptions, type SettingsState,
+} from "./settings-query.js";
 
 export type SettingsNoticeTone = "success" | "error" | "info";
 

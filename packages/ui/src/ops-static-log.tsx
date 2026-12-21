@@ -40,19 +40,24 @@ function toLines(lines: OpsStaticLogProps["lines"]): string[] {
   return list;
 }
 
+/** 사용자 정의 로그와 작업 보고서도 같은 범위의 가린 행만 표시·복사하도록 한다. */
+export function prepareOpsStaticLog(lines: OpsStaticLogProps["lines"], maxLines = OPS_STATIC_LOG_MAX_LINES) {
+  const limit = Number.isInteger(maxLines) && maxLines > 0 ? maxLines : OPS_STATIC_LOG_MAX_LINES;
+  const all = toLines(lines);
+  const omitted = Math.max(0, all.length - limit);
+  const shown = all.slice(omitted).map((line) => redactText(line));
+  return { shown, omitted, firstNumber: omitted + 1, text: shown.join("\n") };
+}
+
 /**
  * 읽기 전용 로그 줄 목록과 "전체 복사". 줄은 React text로만 그리고(HTML 해석 없음) 비밀처럼 보이는 조각은
  * `redactText`로 한 번 더 가린다 — 서버가 이미 가렸다는 가정에 기대지 않는다. 복사 값도 가린 값이다.
  */
 export function OpsStaticLog({ lines, label, maxLines = OPS_STATIC_LOG_MAX_LINES, lineNumbers = true,
   emptyText = "로그가 없습니다.", heightClassName = "max-h-96", className, testId }: OpsStaticLogProps) {
-  const limit = Number.isInteger(maxLines) && maxLines > 0 ? maxLines : OPS_STATIC_LOG_MAX_LINES;
-  const { shown, omitted, firstNumber } = React.useMemo(() => {
-    const all = toLines(lines);
-    const cut = Math.max(0, all.length - limit);
-    return { shown: all.slice(cut).map((line) => redactText(line)), omitted: cut, firstNumber: cut + 1 };
-  }, [lines, limit]);
-  const text = React.useMemo(() => shown.join("\n"), [shown]);
+  const { shown, omitted, firstNumber, text } = React.useMemo(
+    () => prepareOpsStaticLog(lines, maxLines), [lines, maxLines],
+  );
   const [failure, setFailure] = React.useState<"unsupported" | "error" | null>(null);
   const { copied, copy } = useClipboardCopy(text, { onFailure: setFailure });
   const empty = shown.length === 0;

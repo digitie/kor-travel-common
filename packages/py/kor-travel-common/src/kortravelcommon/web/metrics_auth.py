@@ -27,6 +27,7 @@ from ..auth import constant_time_equal
 __all__ = [
     "MIN_METRICS_TOKEN_LENGTH",
     "bearer_metrics_dependency",
+    "matches_metrics_bearer",
     "is_usable_metrics_token",
     "require_usable_metrics_token",
 ]
@@ -41,6 +42,7 @@ def is_usable_metrics_token(
     """토큰이 설정돼 있고 ``min_length`` 이상이며 ASCII인가(공백뿐인 값은 아니다)."""
     return (
         isinstance(token, str)
+        and token != ""
         and token == token.strip()
         and len(token) >= min_length
         and token.isascii()
@@ -57,6 +59,34 @@ def require_usable_metrics_token(
         raise ValueError(f"{name}은 공백 없는 ASCII {min_length}자 이상이어야 합니다.")
     assert token is not None
     return token
+
+
+def matches_metrics_bearer(
+    request: Request, expected: str | None, *, min_length: int = MIN_METRICS_TOKEN_LENGTH
+) -> bool:
+    """지표 토큰의 기본 요건과 단일 Bearer 일치를 확인한다. 추가 정책은 앱이 결정한다.
+
+    중복 헤더와 비ASCII 공백을 포함한 모호한 입력은 거부한다. 실패 시 다른
+    권한으로 전환하지 않도록 인증 수단 선택은 비교 전에 마친다.
+    """
+    if not is_usable_metrics_token(expected, min_length=min_length):
+        return False
+    assert expected is not None
+    return _matches_header(request, expected)
+
+
+def _matches_header(request: Request, expected: str) -> bool:
+    headers = request.headers.getlist("authorization")
+    if len(headers) != 1 or not headers[0].isascii():
+        return False
+    scheme, _, value = headers[0].partition(" ")
+    credential = value.strip(" \t")
+    return (
+        scheme.lower() == "bearer"
+        and credential.isprintable()
+        and " " not in credential
+        and constant_time_equal(credential, expected)
+    )
 
 
 def bearer_metrics_dependency(
@@ -76,9 +106,8 @@ def bearer_metrics_dependency(
         expected = read()
         if not is_usable_metrics_token(expected, min_length=min_length):
             raise HTTPException(status_code=disabled_status, detail="Not Found")
-        scheme, _, value = request.headers.get("authorization", "").partition(" ")
         assert expected is not None
-        if scheme.lower() != "bearer" or not constant_time_equal(value.strip(), expected):
+        if not _matches_header(request, expected):
             raise HTTPException(
                 status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"}
             )

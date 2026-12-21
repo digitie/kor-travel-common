@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { useOpsQuery } from "./ops-query.js";
 
 export type SettingsState = "loading" | "error" | "denied" | "ready";
@@ -48,4 +48,58 @@ export function useSettingsQuery<T>({ sessionKey, queryKey, enabled = true, read
   const failed = query.failed || (allowed && !valid);
   const state: SettingsState = !allowed ? "denied" : failed ? "error" : query.loading ? "loading" : "ready";
   return { ...query, failed, state, retry: retryCurrent, refresh: refreshCurrent };
+}
+
+export interface SettingsSessionGuardOptions {
+  /** 조회 중·실패·거부는 null. 같은 계정도 재확인 완료 후에는 새 세대 키를 전달한다. */
+  sessionKey: string | number | null;
+  /** 앱의 로그아웃·세션 폐기 구독. 폐기 후에는 새 로그인 경계에서 다시 마운트한다. */
+  subscribe: (expire: () => void) => () => void;
+  /** 기존 콜백을 무효화한 뒤 호출한다. 조회와 실패 처리는 앱이 맡는다. */
+  recheck: () => void;
+}
+
+/**
+ * 설정의 지연 동작과 캡처 단계 제출을 보호한다. 권한 부여나 서버 검증을 대신하지 않는다.
+ * 포커스 복귀와 뒤로 가기 캐시 복원 시 다음 렌더 전에 이전 세대를 폐기한다.
+ */
+export function useSettingsSessionGuard({ sessionKey, subscribe, recheck }: SettingsSessionGuardOptions) {
+  const [expired, setExpired] = useState(false);
+  const revoked = useRef(false);
+  const generation = useMemo(() => validSettingsSession(sessionKey) ? { sessionKey } : null, [sessionKey]);
+  const active = useRef<typeof generation>(null);
+  useLayoutEffect(() => {
+    if (!revoked.current) active.current = generation;
+    return () => { active.current = null; };
+  }, [generation]);
+
+  const verify = useEffectEvent(() => {
+    if (revoked.current) return;
+    active.current = null;
+    recheck();
+  });
+  useLayoutEffect(() => {
+    const focus = () => verify();
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) verify(); };
+    const unsubscribe = subscribe(() => {
+      revoked.current = true;
+      active.current = null;
+      setExpired(true);
+    });
+    window.addEventListener("focus", focus);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pageshow", restore);
+      unsubscribe();
+    };
+  }, [subscribe]);
+
+  const isCurrent = useCallback(() => generation !== null && active.current === generation, [generation]);
+  function guardPasswordSubmit(event: SyntheticEvent) {
+    if (isCurrent()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  return { expired, isCurrent, guardPasswordSubmit };
 }
