@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 src/kortravelmap/dto/visitor_info.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """``PlaceVisitorInfo`` — place 방문 안내(이용시간·휴무·주차·요금·이미지·무장애).
 
 원천마다 이름이 다른 방문 안내 필드를 **한 typed 모델**로 모은다(ADR-018 — 자유 dict 금지).

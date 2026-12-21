@@ -67,3 +67,9 @@ def test_legacy_alias_fixture() -> None:
     for bad in ["", " abc", "abc ", "x" * 257]:
         with pytest.raises(FeatureIdentityRefError):
             validate_feature_ref(bad)
+
+
+def test_inverted_decimal_bounds() -> None:
+    point = GeoPoint(lon=127, lat=37)
+    assert not point.in_bounds(west=Decimal("127.000000000000001"), east=127, south=37, north=37)
+    assert not point.in_bounds(west=127, east=127, south=Decimal("37.000000000000001"), north=37)

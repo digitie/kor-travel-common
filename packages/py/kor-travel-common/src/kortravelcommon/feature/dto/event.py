@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 src/kortravelmap/dto/event.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """``EventDetail`` — Feature.kind='event'의 detail (축제/공연/전시)."""
 
 from __future__ import annotations

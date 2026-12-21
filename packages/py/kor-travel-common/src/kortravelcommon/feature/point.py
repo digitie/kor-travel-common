@@ -30,11 +30,23 @@ class GeoPoint:
         object.__setattr__(self, "lon", _degrees(lon, 180))
         object.__setattr__(self, "lat", _degrees(lat, 90))
 
-    def in_bounds(self, *, west: float, south: float, east: float, north: float) -> bool:
+    def in_bounds(
+        self,
+        *,
+        west: float | Decimal,
+        south: float | Decimal,
+        east: float | Decimal,
+        north: float | Decimal,
+    ) -> bool:
         """Inclusive ordinary bounding box. Reversed or invalid bounds never match."""
         try:
-            return _degrees(west, 180) <= self.lon <= _degrees(east, 180) and _degrees(
-                south, 90
-            ) <= self.lat <= _degrees(north, 90)
+            left, right = _degrees(west, 180), _degrees(east, 180)
+            bottom, top = _degrees(south, 90), _degrees(north, 90)
+            return (
+                west <= east
+                and south <= north
+                and left <= self.lon <= right
+                and bottom <= self.lat <= top
+            )
         except ValueError:
             return False

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 src/kortravelmap/core/ids.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """Map-compatible aliases and UUIDs. Never derive identity from a mutable alias."""
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def make_feature_id(
     ...     source_type="krex_rest_area",
     ...     source_natural_key="RA00012",
     ... )
-    'f_1168010100_p_3c0c2820e96d28d3'
+    'f_1168010100_p_5e5e9954c7b19d9e'
 
     >>> # 같은 입력 → 같은 ID (idempotent)
     >>> a = make_feature_id(bjd_code=None, kind="event", category="EVENT_FESTIVAL",

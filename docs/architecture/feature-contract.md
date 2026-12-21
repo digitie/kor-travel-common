@@ -20,3 +20,5 @@ Map·Pinvi·Transport·Weather가 장소·시설·관측 위치를 주고받을 
 `GeoPoint(lon=127.1, lat=43)`는 세계 좌표의 유효성을 검사한다. 한국 장소용 Decimal 좌표인 `dto.Coordinate`와 적용 범위가 다르다. `GeoPoint.in_bounds`에는 날짜 변경선을 넘지 않는 사각형을 전달한다.
 
 Concierge는 `kortravelcommon.feature.category.iter_categories`에서 장소 분류 제안 목록을 구성한다. 모델의 자유 응답과 저장 허용 여부는 앱이 관리한다. 관측소나 운송 시설의 외부 식별자는 기존 도메인을 따른다.
+
+[Feature 모델](feature-model.md)과 [장소 분류 149개](category.md)를 함께 참조한다.

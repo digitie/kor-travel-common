@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 tests/unit/test_category.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """``kortravelcommon.feature.category`` 단위 테스트 (PR#18 - ADR-023 이전 + ADR-027 적용).
 
 검증 항목:

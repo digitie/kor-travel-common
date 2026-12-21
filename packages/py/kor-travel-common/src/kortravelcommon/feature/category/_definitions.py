@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 src/kortravelmap/category/_definitions.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """장소 카테고리 체계 (``kortravelcommon.feature.category`` 내부 데이터).
 
 이 모듈은 장소 카테고리 코드 체계를 Python enum/dataclass로 반영한다.

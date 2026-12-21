@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 src/kortravelmap/dto/coordinate.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """``Coordinate`` — WGS84 좌표 + 한국 경계 검증.
 
 ADR 참조
@@ -19,10 +20,10 @@ __all__ = ["Coordinate"]
 
 # 한국 본토 + 제주 + 부속 도서 (대마도 제외).
 # `docs/architecture/feature-model.md §4.1 검증 룰` + v1 spec 정합.
-_KOREA_LON_MIN: float = 124.0
-_KOREA_LON_MAX: float = 132.0
-_KOREA_LAT_MIN: float = 33.0
-_KOREA_LAT_MAX: float = 39.5
+_KOREA_LON_MIN = Decimal("124.0")
+_KOREA_LON_MAX = Decimal("132.0")
+_KOREA_LAT_MIN = Decimal("33.0")
+_KOREA_LAT_MAX = Decimal("39.5")
 
 
 class Coordinate(BaseModel):
@@ -48,14 +49,14 @@ class Coordinate(BaseModel):
 
     @model_validator(mode="after")
     def _check_korea_bounds(self) -> Coordinate:
-        lon_f = float(self.lon)
-        lat_f = float(self.lat)
-        if not (_KOREA_LON_MIN <= lon_f <= _KOREA_LON_MAX):
+        longitude = self.lon
+        latitude = self.lat
+        if not (_KOREA_LON_MIN <= longitude <= _KOREA_LON_MAX):
             raise ValueError(
-                f"lon {lon_f} 한국 경계 밖 (허용 범위 [{_KOREA_LON_MIN}, {_KOREA_LON_MAX}])."
+                f"lon {longitude} 한국 경계 밖 (허용 범위 [{_KOREA_LON_MIN}, {_KOREA_LON_MAX}])."
             )
-        if not (_KOREA_LAT_MIN <= lat_f <= _KOREA_LAT_MAX):
+        if not (_KOREA_LAT_MIN <= latitude <= _KOREA_LAT_MAX):
             raise ValueError(
-                f"lat {lat_f} 한국 경계 밖 (허용 범위 [{_KOREA_LAT_MIN}, {_KOREA_LAT_MAX}])."
+                f"lat {latitude} 한국 경계 밖 (허용 범위 [{_KOREA_LAT_MIN}, {_KOREA_LAT_MAX}])."
             )
         return self

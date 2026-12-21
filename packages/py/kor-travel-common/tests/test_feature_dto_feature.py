@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # Origin: kor-travel-map@4cbf0770 tests/unit/test_dto_feature.py
+# Modified: 2026-12-21 Common Feature 모듈로 분리하고 의존 경로와 계약을 정리함
 """``Feature`` DTO + Coordinate + detail discriminator (ADR-018/019)."""
 
 from __future__ import annotations
@@ -302,3 +303,30 @@ def test_kst_now_returns_aware() -> None:
     offset = now.utcoffset()
     assert offset is not None
     assert offset.total_seconds() == 9 * 3600
+
+
+@pytest.mark.parametrize(
+    "lon,lat",
+    [
+        ("123.999999999999999", "37"),
+        ("132.000000000000001", "37"),
+        ("127", "32.999999999999999"),
+        ("127", "39.500000000000001"),
+    ],
+)
+def test_decimal_outside_korea(lon: str, lat: str) -> None:
+    with pytest.raises(ValidationError):
+        Coordinate.model_validate({"lon": lon, "lat": lat})
+
+
+def test_decimal_bounds_and_retired_routes() -> None:
+    from kortravelcommon.feature.dto.transport_ref import (
+        FuelStationTransportRef,
+        RestAreaTransportRef,
+    )
+
+    for lon, lat in [("124.0", "33.0"), ("132.0", "39.5")]:
+        wire = {"lon": lon, "lat": lat}
+        assert Coordinate.model_validate(wire).model_dump(mode="json") == wire
+    for model in [FuelStationTransportRef, RestAreaTransportRef]:
+        assert "/v1/service/transport/" not in str(model.model_json_schema())
