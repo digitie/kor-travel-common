@@ -102,6 +102,16 @@ it("다른 탭에서 변경하면 입력을 비우고 최신 버전으로 다시
   }
 });
 
+it("구역 이동 버튼은 48rem 미만에서 최소 44px를 확보하고 줄바꿈을 허용한다", () => {
+  render(<SettingsWorkspace sections={{ general: "일반", providers: "연동", credentials: "키", audit: "기록" }} />);
+  expect(screen.getByRole("navigation", { name: "설정 구역 이동" })).toHaveClass("flex-wrap");
+  const buttons = screen.getAllByRole("button");
+  expect(buttons).toHaveLength(4);
+  for (const button of buttons) {
+    expect(button).toHaveClass("h-auto", "min-h-10", "max-md:min-h-[44px]", "max-w-full", "whitespace-normal", "break-keep");
+  }
+});
+
 it("허용한 설정만 표준 순서로 이동하고 제출이나 URL 변경을 일으키지 않는다", () => {
   const submit = vi.fn();
   const before = window.location.href;

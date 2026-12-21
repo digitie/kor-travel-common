@@ -1,3 +1,9 @@
+## 2026-12-21 — #289 설정 구역 이동 버튼 높이
+
+Concierge #354에서 [설정 구역 이동 버튼 네 개](tasks/T-513-consumer-followups.md)가 320px와 390px 화면에서 높이 40px로 표시됐다. SettingsWorkspace의 해당 버튼에만 48rem 미만에서 최소 높이 44px를 지정했다.
+
+packages/ui에서 `vitest run --no-cache --maxWorkers=2 test/settings*.test.tsx`로 확인했다. 추가한 시험은 수정 전에 실패했고 수정 후 설정 시험 51건과 변경 파일 ESLint가 통과했다. 합성 Chromium 화면에서 320·390·767px는 44px, 768·1280px는 40px였다. 320·390px에서 두 줄로 배치됐고 모든 폭에서 가로 넘침 없이 Enter로 각 구역에 초점이 이동했다. 소비자 저장소는 수정하지 않았고 Concierge CI는 재실행하지 않았다.
+
 ## 2026-12-21 — #287 제작본 확인
 
 [1.7.3과 1.9.2 제작 기록](evidence/releases/ops-console-ui-1.7.3-catalog.md)에 소스와 배포 파일 다섯 개를 대조한 결과를 남겼다. 다음은 카탈로그 병합, 발행 후 원격 검증, 적용 안내 게시다.
