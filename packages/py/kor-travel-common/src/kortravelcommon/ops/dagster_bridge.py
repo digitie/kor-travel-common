@@ -38,6 +38,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from ..backoff import bridge_backoff
+from ..dagster_diagnostics import TERMINAL_RUN_STATUSES
 from ..dagster_run_scope import matches_run, matches_run_events
 from .events import LedgerConfig, emit_events
 from .models import to_kst_iso
@@ -64,7 +65,7 @@ __all__ = [
 logger = logging.getLogger("kortravelcommon.ops.dagster_bridge")
 
 CODE_LOCATION_TAG = "dagster/code_location"
-TERMINAL_STATUSES = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
+TERMINAL_STATUSES = TERMINAL_RUN_STATUSES
 STEP_EVENT_STATUS = {
     "STEP_START": "RUNNING",
     "STEP_RESTARTED": "RUNNING",

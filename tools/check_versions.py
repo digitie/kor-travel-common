@@ -1556,18 +1556,35 @@ def _strip_yaml_comment(line: str) -> str:
 class _WorkflowYamlParser:
     """GitHub workflow에서 필요한 block map/list만 읽는 YAML 부분 파서.
 
-    flow mapping, anchor/alias, block scalar, 태그와 document stream은
+    실행문과 일부 부가 입력의 블록 본문은 내용 대신 경계만 확인한다.
+    빈 permissions 외 flow mapping, anchor/alias, 태그와 document stream은
     지원하지 않는다. 단순 flow sequence 외 지원하지 않는 문법을 문자열이나 빈 값으로 바꾸지 않고
     입력 오류로 닫아야 정적 보고가 정상 판정을 만들지 않는다.
     """
 
     def __init__(self, text: str):
         self.lines: list[_WorkflowLine] = []
+        block_parent: int | None = None
+        body_indent: int | None = None
         for number, raw in enumerate(text.splitlines(), 1):
             if number == 1 and raw.startswith("\ufeff"):
                 raw = raw[1:]
             if "\t" in raw or "\x00" in raw:
                 raise _workflow_input_error()
+            if block_parent is not None:
+                # 본문은 YAML 인용·주석 문법을 따르지 않는다. 첫 내용 행이 들여쓰기를 정한다.
+                if not raw.strip(" "):
+                    continue
+                depth = len(raw) - len(raw.lstrip(" "))
+                if depth > block_parent:
+                    if body_indent is None:
+                        body_indent = depth
+                    if depth < body_indent:
+                        raise _workflow_input_error()
+                    continue
+                if body_indent is None:
+                    raise _workflow_input_error()
+                block_parent = None
             clean = _strip_yaml_comment(raw)
             if not clean.strip():
                 continue
@@ -1575,7 +1592,18 @@ class _WorkflowYamlParser:
             content = clean[indent:]
             if content in {"---", "..."} or content.startswith("%"):
                 raise _workflow_input_error()
+            # 버전 판정 대상(uses, node-version 등)은 블록으로 허용하지 않는다.
+            block = re.fullmatch(
+                r"(- )?(run|script|options|cache-dependency-path|restore-keys|frontends|"
+                r"node-dockerfiles|toolchain-manifests): +(?:\||>-?)", content)
+            if block:
+                block_parent = indent + (2 if block[1] else 0)
+                body_indent = None
+                # 검사기는 이 필드의 비어 있지 않은 문자열 여부만 사용한다.
+                content = content.split(":", 1)[0] + ": block"
             self.lines.append(_WorkflowLine(indent, content, number))
+        if block_parent is not None and body_indent is None:
+            raise _workflow_input_error()
 
     @staticmethod
     def _split_pair(content: str) -> tuple[str, str] | None:
@@ -1751,6 +1779,8 @@ class _WorkflowYamlParser:
 
     def _parse_value(self, raw: str, line: _WorkflowLine, index: int,
                      parent_indent: int) -> tuple[_WorkflowNode, int]:
+        if raw == "{}" and line.content.startswith("permissions:"):
+            return _WorkflowNode({}, line.line), index
         if raw:
             return _WorkflowNode(self._scalar(raw), line.line), index
         if index < len(self.lines) and self.lines[index].indent > parent_indent:

@@ -10,6 +10,8 @@ from enum import StrEnum
 from typing import Any, TypedDict
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from .dagster_diagnostics import ACTIVE_RUN_STATUSES
+
 GraphQL = Callable[[str, dict[str, object]], Awaitable[dict[str, Any]]]
 
 DAEMON_HEALTH_FIELDS = """
@@ -115,7 +117,7 @@ OPS_RUN_ACTION_NAMES: dict[RunAction, str] = {
 """운영 콘솔 동작 이름(설계 §4.9) — tier는 `ops.actions.DEFAULT_ACTION_TIERS`."""
 
 _CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})
-_IN_PROGRESS = frozenset({"QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING"})
+_IN_PROGRESS = ACTIVE_RUN_STATUSES
 
 
 class RunControlError(RuntimeError):
