@@ -576,9 +576,9 @@ function PublicApiKeyTable({ items, loading, scopes, canEdit, busy, revoking, on
             const active = item.state === "active";
             return (
               <TableRow key={item.id} role="row" className="@max-[36rem]/audit:block @max-[36rem]/audit:py-2" data-slot="public-api-key-row" data-state={item.state}>
-                <SettingsCell label="라벨" className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium">{name}</SettingsCell>
+                <SettingsCell label="라벨" className="min-w-32 whitespace-normal break-keep wrap-anywhere font-medium"><span>{name}</span></SettingsCell>
                 <SettingsCell label="힌트"><span className="font-mono text-xs">…{item.keyHint}</span></SettingsCell>
-                {showScope ? <SettingsCell label="권한 범위">{scopeLabel(item.scope)}</SettingsCell> : null}
+                {showScope ? <SettingsCell label="권한 범위"><span>{scopeLabel(item.scope)}</span></SettingsCell> : null}
                 <SettingsCell label="상태">
                   <Badge tone={active ? "success" : "neutral"}>{active ? "사용 중" : "폐기됨"}</Badge>
                 </SettingsCell>
