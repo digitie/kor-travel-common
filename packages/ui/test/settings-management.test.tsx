@@ -101,3 +101,68 @@ it("다른 탭에서 변경하면 입력을 비우고 최신 버전으로 다시
     vi.unstubAllGlobals();
   }
 });
+
+it("허용한 설정만 표준 순서로 이동하고 제출이나 URL 변경을 일으키지 않는다", () => {
+  const submit = vi.fn();
+  const before = window.location.href;
+  const { rerender } = render(<form onSubmit={submit}>
+    <SettingsWorkspace sections={{ checks: "점검", credentials: false, audit: "로그인", storage: "이미지" }} />
+  </form>);
+  expect(screen.getByRole("navigation", { name: "설정 구역 이동" })).toBeInTheDocument();
+  const buttons = screen.getAllByRole("button");
+  expect(buttons.map(node => node.textContent)).toEqual(["파일 관리", "로그인·관리자 감사", "연결 검사"]);
+  const target = screen.getByRole("region", { name: "연결 검사" });
+  expect(buttons[2]).toHaveAttribute("aria-controls", target.id);
+  fireEvent.click(buttons[2]!);
+  expect(target).toHaveFocus();
+  expect(submit).not.toHaveBeenCalled();
+  expect(window.location.href).toBe(before);
+  rerender(<SettingsWorkspace sections={{ audit: "기록", checks: null }} />);
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(screen.queryByText("점검")).toBeNull();
+});
+
+it("설정 창이 두 개일 때 자기 창 안으로만 초점을 이동한다", () => {
+  const sections = { credentials: "변경", checks: "점검" };
+  render(<><SettingsWorkspace sections={sections} /><SettingsWorkspace sections={sections} /></>);
+  const lists = screen.getAllByRole("region", { name: "연결 검사" });
+  expect(lists[0]!.id).not.toBe(lists[1]!.id);
+  fireEvent.click(screen.getAllByRole("button", { name: "연결 검사" })[1]!);
+  expect(lists[1]).toHaveFocus();
+});
+
+it.each(["menu", "section"])("설정 %s 제거 때 남은 구역으로만 초점을 복구한다", mode => {
+  const view = (show: boolean) => <SettingsWorkspace sections={{
+    general: <input aria-label="제목" />, checks: show && "점검",
+  }} />;
+  const { rerender } = render(view(true));
+  const jump = screen.getByRole("button", { name: "연결 검사" });
+  jump.focus();
+  if (mode === "section") fireEvent.click(jump);
+  rerender(view(false));
+  expect(screen.getByRole("region", { name: "일반 설정" })).toHaveFocus();
+});
+
+it("구역을 숨길 때 바깥 초점을 가로채지 않는다", () => {
+  const view = (show: boolean) => <>
+    <input aria-label="다른 화면" />
+    <SettingsWorkspace sections={{ general: "일반", checks: show && "점검" }} />
+  </>;
+  const { rerender } = render(view(true));
+  fireEvent.click(screen.getByRole("button", { name: "연결 검사" }));
+  screen.getByRole("textbox").focus();
+  rerender(view(false));
+  expect(screen.getByRole("textbox")).toHaveFocus();
+});
+
+it("감사 재조회 버튼만 사라지면 같은 감사 구역에 머문다", () => {
+  const view = (failed: boolean) => <SettingsWorkspace sections={{
+    general: "일반", audit: failed ? <button type="button">다시 시도</button> : "조회 완료",
+  }} />;
+  const { rerender } = render(view(true));
+  const audit = screen.getByRole("region", { name: "로그인·관리자 감사" });
+  screen.getByRole("button", { name: "다시 시도" }).focus();
+  rerender(view(false));
+  expect(audit).toHaveFocus();
+  expect(audit).toHaveTextContent("조회 완료");
+});
