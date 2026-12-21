@@ -223,6 +223,23 @@ describe("PublicApiKeyPanel", () => {
     { id: "k2", label: null, keyHint: "zzzzzz", state: "revoked", createdAt: "2026-11-01T00:00:00+09:00", revokedAt: "2026-11-02T00:00:00+09:00" },
   ];
 
+  it("좁은 키 목록은 같은 표의 열 이름과 작업을 각 행에 한 번씩 표시한다", () => {
+    const { rerender } = render(<PublicApiKeyPanel keys={keys} onCreate={vi.fn()} onRevoke={vi.fn()} />);
+    const table = screen.getByRole("table", { name: "공개 API 키 목록" });
+    expect(table.closest(".\\@container\\/audit")).not.toBeNull();
+    expect(table).toHaveClass("@max-[36rem]/audit:block");
+    const header = within(table).getAllByRole("columnheader").map(item => item.textContent);
+    expect(header).toEqual(["라벨", "힌트", "권한 범위", "상태", "생성", "폐기", "작업"]);
+    for (const row of within(table).getAllByRole("row").slice(1)) {
+      const cells = within(row).getAllByRole("cell");
+      expect(cells.map(cell => cell.querySelector("span[aria-hidden=true]")?.textContent)).toEqual(header);
+    }
+    expect(within(table).getAllByRole("button", { name: /키 폐기$/ })).toHaveLength(1);
+    rerender(<PublicApiKeyPanel keys={[keys[1]!]} canEdit={false} onCreate={vi.fn()} onRevoke={vi.fn()} />);
+    expect(within(table).queryByRole("columnheader", { name: "권한 범위" })).toBeNull();
+    expect(within(table).queryByRole("button")).toBeNull();
+  });
+
   it("기본 생성 문구는 랜덤 생성이고 발급 키를 한 번만 보여 준다", async () => {
     const user = userEvent.setup();
     const pending = deferred<{ key: string }>();
