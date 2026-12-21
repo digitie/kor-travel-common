@@ -1,6 +1,6 @@
 # kor-travel-common 컨테이너 베이스 이미지 권장안
 
-이 문서는 [규칙 문서 색인](README.md)에 속한 표준 문서로, 7개 소비 저장소의 **운영 컨테이너 이미지가 어떤 베이스에서 출발하고 어떻게 빌드하면 좋은지**를 정한다. 정본 지위: **권장안(SHOULD 이하, 강제 없음)**. 조사 원자료(저장소별 Dockerfile 판독·geo API slim 판정·위험·검증 항목)는 [T-510](../tasks/T-510-container-base-image-uniformity.md)이 갖고, 이 문서는 그 결론을 앱 팀이 바로 쓸 수 있는 형태로 정리한다. 확정 task: T-510. 마지막 갱신: 2026-12-18.
+이 문서는 [규칙 문서 색인](README.md)에 속한 표준 문서로, 7개 소비 저장소의 **운영 컨테이너 이미지가 어떤 베이스에서 출발하고 어떻게 빌드하면 좋은지**를 정한다. 정본 지위: **권장안(SHOULD 이하, 강제 없음)**. 조사 원자료(저장소별 Dockerfile 판독·geo API slim 판정·위험·검증 항목)는 [T-510](../tasks/T-510-container-base-image-uniformity.md)이 갖고, 이 문서는 그 결론을 앱 팀이 바로 쓸 수 있는 형태로 정리한다. 확정 task: T-510. 마지막 갱신: 2026-12-21.
 
 > **강제하지 않는다.** common은 앱 Dockerfile의 `FROM`을 검사하거나 막지 않으며, 검사 도구·`enforce` 승격·`versions.json` 강제 축을 두지 않는다. 앱은 다음에 Dockerfile을 손볼 때 이 권장을 기본값으로 삼고, 다르게 남길 때는 이유를 한 줄 적는다(§10).
 
@@ -55,12 +55,12 @@
 |---|---|---|---|
 | `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | Python 이미지의 builder·runtime **둘 다** | slim + 다단계로 full 이미지를 대신한다. trixie는 GDAL 3.10(geo `gdal>=3.8` 충족) |
 | `node-runtime` | `node:26.13.1-trixie-slim@sha256:<multi-arch index digest>` | Node 이미지 전 단계 | Python과 같은 Debian 릴리스·glibc. native npm 모듈 호환 위험이 가장 낮다 |
-| `nginx` | `nginx:<안정 줄>-alpine@sha256:<multi-arch index digest>` | gateway | Debian 패키지 모듈이 필요한 곳(PinVi geoip2)만 같은 줄의 Debian tag(§10 예외 기록) |
+| `nginx` | `nginx:<안정 줄>-alpine@sha256:<multi-arch index digest>` | gateway | Debian 패키지 모듈이 필요한 곳(PinVi geoip2)만 Debian 패키지 조합(§10 예외 기록) |
 | `uv` | `ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86a…` | 복사 전용 단계 | PinVi·transport가 이미 쓰는 digest. tag만 쓰지 않는다 |
 
 - Python **3.12**를 유지한다. 공유 Dagster host가 serve하는 code server 줄, PinVi·Manager 해시 잠금, geo GDAL 바인딩 ABI가 함께 움직이므로 3.13 상향은 **전 저장소가 한 번에** 하는 별도 작업이다.
 - Node **26.13.1**은 이미 전 저장소가 같다(ADR-018). 이 권장은 배포판만 하나로 모은다.
-- nginx는 현재 1.27(지난 mainline 줄)이다. 권장은 "안정 줄 하나"이며 구체 줄은 처음 옮기는 앱이 채택 때 고르고 §4.3 기록 표에 남긴다.
+- nginx 게이트웨이는 1.30-alpine을 채택했다. 안정 줄을 갱신할 때 §4.3의 표도 갱신한다.
 - digest 값 자체는 이 문서에 고정하지 않는다(§4).
 
 ## 4. digest 고정 방법과 갱신 절차
@@ -105,12 +105,12 @@
 - Python과 같은 Debian 릴리스라 apt 이름·CVE 추적·curl 설치 스크립트가 하나로 준다.
 - glibc라 native npm 모듈(sharp·lightningcss·SWC) 호환 위험이 가장 낮다.
 - 대가: alpine 쪽 5개 이미지(geo UI·transport 셋·weather web)의 이전과 약간 큰 이미지. bookworm-slim 쪽 3개(Map·PinVi·concierge)는 배포판만 한 단계 올린다.
-- `node:26.13.1-trixie-slim` tag의 존재와 arm64 포함은 처음 채택하는 앱이 §4.2로 확인한다. 아직 없으면 그 앱은 기존 배포판을 유지하고 §10으로 기록한다.
+- `node:26.13.1-trixie-slim` 핀은 §4.2로 양쪽 플랫폼을 확인했다. 새 핀에 필요한 플랫폼이 빠졌으면 기존 값을 유지하고 §10으로 기록한다.
 
 ### 5.3 nginx: 안정 줄 + alpine
 
 - gateway는 설정·인증서만 다루므로 musl의 단점이 거의 없고 이미지가 작다.
-- PinVi `infra/nginx`는 Debian 패키지 `libnginx-mod-http-geoip2` 때문에 Debian 계열이 필요하다 — 같은 nginx 줄의 Debian tag를 쓰는 예외로 둔다.
+- PinVi `infra/nginx`는 Debian 패키지 `libnginx-mod-http-geoip2` 때문에 Debian 계열이 필요하다 — nginx와 모듈을 같은 Debian 릴리스의 패키지로 설치해 ABI를 맞춘다.
 
 ## 6. 이미지 구성 원칙 — 다단계·non-root·런타임 최소 패키지
 
@@ -161,7 +161,7 @@ FROM node:26.13.1-trixie-slim@sha256:<index> AS runner
 
 - `--only-binary=:all:`를 기본으로 하고 소스 빌드가 필요한 패키지만 목록으로 예외를 둔다. 남기려는 패키지의 aarch64 wheel이 핀 버전에 있는지 `pip download --only-binary=:all: --platform manylinux_2_28_aarch64 <pkg>==<ver>`로 확인한다.
 - 컴파일이 불가피한 패키지(PyPI `GDAL`은 sdist만 있다)는 arch·Python digest·라이브러리 버전별로 한 번만 빌드해 cache mount의 wheelhouse나 §7.7 사전 빌드 베이스에 둔다.
-- **쓰지 않는 컴파일 의존부터 지운다** — 가장 큰 절감이다(§8 transport GDAL, geo `[loaders]`).
+- 컴파일 도구는 builder에 두고 지연 import와 원천 파일 읽기를 시험한 뒤 런타임 의존성을 정리한다(§8 Transport).
 
 ### 7.3 cache mount의 `id`
 
@@ -178,7 +178,7 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 - 모든 arm64(및 amd64) 빌드는 개발 PC의 **buildx builder 하나**(`docker-container` driver, 이름 예 `kt-multiarch`)를 쓴다. 저장소마다 builder를 새로 만들면 베이스·cache를 나눠 쓰지 못한다.
 - BuildKit GC 상한(`keepstorage`)을 정한다. 개발 PC 디스크가 주기적으로 차므로 상한 없이 두지 않는다.
 - binfmt는 WSL 재시작마다 다시 건다: `docker run --privileged --rm tonistiigi/binfmt:qemu-v9.2.2 --install arm64`.
-- builder 생성·binfmt·GC 설정의 절차 정본은 Manager 운반 문서(`docs/prod-deployment.md` §2)에 둔다(§9 순서 1).
+- builder 생성·binfmt·GC 설정의 절차 정본은 Manager 운반 문서(`docs/prod-deployment.md` §2)에 둔다.
 - 레지스트리가 없으므로 외부 cache export는 `type=local`(개발 PC 디렉터리)만 선택적으로 쓴다.
 
 ### 7.6 운반
@@ -200,82 +200,51 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 
 ## 8. 앱별 현황과 개선 항목
 
-조사 기준: 각 저장소 `origin/main`(2026-12-18, 커밋은 T-510 §고정 사실). 코드 읽기 조사이며 이미지를 받거나 빌드하지 않았다. 자세한 판독은 T-510 §조사.
-
 ### 8.1 현황표
 
-| 저장소 · 이미지 | 현재 베이스 | 핀 | 단계 | 사용자 | arch |
-|---|---|---|---|---|---|
-| geo · API | `python:3.12-trixie`(**full**) | tag만 | 단일 | root | amd64·arm64 |
-| geo · dagster | `python:3.12-slim@f77ac9e4…` | digest | builder→runtime | `appuser` | amd64·arm64 |
-| geo · UI | `node:26.13.1-alpine@6bd9ab43…` | digest | 3단계(전부 대상 arch) | `node` | amd64·arm64 |
-| transport · backend | `python:3.12-slim@5e2bdb1b…` | digest | 단일(+BUILDPLATFORM UI) | root | amd64·arm64 |
-| transport · frontend·admin | `node:26.13.1-alpine@6bd9ab43…` | digest | BUILDPLATFORM builder(선례) | `node` | amd64·arm64 |
-| transport · gateway 둘 | `nginx:1.27-alpine` | digest 하나·tag만 하나 | — | — | amd64·arm64 |
-| weather · python | `python:3.12-slim@f77ac9e4…` | digest | 단일 | root | amd64·arm64 |
-| weather · web | `node:26.13.1-alpine@6bd9ab43…` | digest | 전부 대상 arch | `node` | amd64·arm64 |
-| weather · gateway | `nginx:1.27-alpine` | tag만 | — | — | amd64·arm64 |
-| weather · uv 단계 | `ghcr.io/astral-sh/uv:0.11.21` | tag만 | 복사 전용 | — | — |
-| Map · api·dagster | `python@sha256:57cd7c3a…` | tag 없는 digest | builder→runtime | `appuser` | amd64 |
-| Map · frontend | `node:26.13.1-bookworm-slim@5df79989…` | digest | — | `node` | amd64 |
-| PinVi · api·etl | `python:3.12-slim@7a8b4750…` | digest | 단일 | root | amd64 |
-| PinVi · web | `node:26.13.1-bookworm-slim@5df79989…` | digest | — | `node` | amd64 |
-| PinVi · nginx | `nginx:1.27-bookworm@6784fb08…` | digest | — | — | amd64 |
-| concierge · python(api·mcp·dagster) | `python:3.12-slim` | tag만 | runtime→target | dagster만 uid 10001, api root | amd64 |
-| concierge · frontend | `node:26.13.1-bookworm-slim@5df79989…` | digest | — | `node` | amd64 |
-| Manager · dagster-host | `python:3.12-slim@7a8b4750…` | digest | 단일(해시 잠금 wheel) | `dagster`(uid 10001) | amd64·arm64 |
-| Manager · compose gateway | `nginx:1.27-alpine@65645c7b…` | digest | — | — | — |
+2026-12-21에 아래 main의 운영 Dockerfile과 Manager의 gateway 선언을 대조했다. 7개 저장소가 Python 베이스를 공유한다. Node를 쓰는 6곳도 같은 베이스를 고정했다. [채택한 digest](../tasks/T-510-container-base-image-uniformity.md)에 전체 값과 플랫폼 확인 결과가 있다. 이전 조사와 초기 작업 순서는 [T-510](../tasks/T-510-container-base-image-uniformity.md)에 보존한다.
+
+| 저장소와 확인 커밋 | 채택 PR | 확인한 범위 | 다음 변경에서 지킬 점 |
+|---|---|---|---|
+| Manager `9482b5cdf859` | [#732](https://github.com/digitie/kor-travel-docker-manager/pull/732) | Dagster host Python, compose nginx | 두 호스트의 플랫폼별 이미지 ID와 공유 daemon·webserver의 조합을 확인한다. |
+| Weather `daf79149df65` | [#394](https://github.com/digitie/kor-travel-weather/pull/394) | Python·uv·Node·nginx | API·작업 서버·웹을 함께 대조하고 기존 수집 예약 상태를 복구한다. |
+| Geo `f55ee82996c2` | [#709](https://github.com/digitie/kor-travel-geo/pull/709) | API와 Dagster의 Python, UI Node | GDAL 바인딩과 공유 라이브러리의 조합, 데이터 경로 쓰기 권한을 확인한다. |
+| Transport `5a30851624e7` | [#427](https://github.com/digitie/kor-travel-transport/pull/427) · [#428](https://github.com/digitie/kor-travel-transport/pull/428) | Python·uv·Node·nginx | VadaHub가 SHP를 읽을 때 GDAL을 지연 로드한다. 런타임 바인딩과 libgdal36을 유지한다. ARM64에서 Chromium과 libatomic1, Fuel UI의 COPY 원본도 확인한다. |
+| Pinvi `cf2a4f9f8aa7` | [#923](https://github.com/digitie/pinvi/pull/923) | Python·uv·Node, 선택형 Debian edge | nginx와 GeoIP2 모듈의 ABI를 맞춰 같은 Debian에서 설치한다. API·ETL 실행 UID와 웹의 플랫폼별 네이티브 의존성은 별도로 확인한다. |
+| Concierge `e49f36d0ceeb` | [#348](https://github.com/digitie/kor-travel-concierge/pull/348) | Python·Node | API·MCP·작업 서버가 공유하는 단계와 최종 실행 사용자를 각각 확인한다. |
+| Map `6aaf839ad5b8` | [#1691](https://github.com/digitie/kor-travel-map/pull/1691) | API·Dagster의 Python, 웹 Node | 후보 라벨의 베이스 참조를 Manager가 승인한 기준과 대조한다. 다른 아키텍처로 옮길 때 standalone에 포함된 네이티브 파일을 점검한다. |
 
 ### 8.2 저장소별 개선 항목
 
-각 저장소의 `[향후]` draft PR이 아래 항목을 함께 다룬다. "확인"은 그 저장소가 결정한다.
+**판정은 베이스 채택, 제작 성공, 운영 일치로 나눈다.** 위 표는 첫 단계의 근거다. 같은 베이스를 쓰더라도 앱, 소스, 플랫폼에 따라 최종 이미지가 달라진다. 완료된 PR을 옛 초안에 다시 합치기 전에 현재 main에서 적용 커밋과 빠진 시험을 먼저 찾는다.
 
-**kor-travel-geo**
-- API: full `python:3.12-trixie` 단일 단계·root·빌드 도구가 런타임에 남음 → `3.12-slim-trixie` builder→runtime. GDAL 바인딩 컴파일은 builder에만, runtime은 `libgdal36`(또는 `gdal-bin`)·`7zip`·`curl`·PGDG `postgresql-client-18`·`zstd`. non-root 전환 시 `/app/data` 권한 계획(dagster `appuser` 패턴 + Manager compose 마운트 소유권).
-- `[loaders]`의 `geopandas`·`shapely`·`fiona`·`pyogrio`는 import 0건 → 제거 확인. fiona·pyogrio는 자체 libgdal을 묶어 GDAL이 두 벌 들어가고 QEMU에서 느린 설치를 부른다(geo API arm64 빌드 약 40분).
-- trixie 유지(GDAL ≥ 3.8). QEMU OOM 이력 — `parallel=1` 유지, 사전 빌드 wheel 후보.
-- dagster: digest를 권장 값으로. UI: trixie-slim + BUILDPLATFORM `next build`.
+1. **소스와 입력.** 승인한 병합 커밋과 검토한 트리, Dockerfile 경로·target, 잠금 파일, 빌드 컨텍스트를 기록한다. manifest·lock·COPY·실제 vendor 파일의 버전과 무결성을 대조한다. UI 파일만 바뀌어도 UI를 포함하는 백엔드를 다시 검사한다.
+2. **플랫폼.** 로컬 Ubuntu-26.04 WSL2에서 소스·의존성·출력과 로컬 Docker 캐시가 ext4인지 확인한다. builder의 endpoint를 확인하고 N150용은 `linux/amd64`, Odroid용은 `linux/arm64`로 명시해 로컬에서 빌드한다. index의 해당 자식 manifest와 빌드 증거의 베이스를 대조한다. 베이스를 최종 이미지의 ID만으로 추론할 수 없다.
+3. **반출 전.** 서비스·대상별 승인 기록에서 예상 플랫폼과 소스, 빌드 결과 식별자를 읽는다. 실제 운반 tar의 manifest가 선택한 config와 레이어를 검증한다. config의 OS·CPU, 소스·내용 라벨과 순서가 있는 RootFS diff IDs를 해당 빌드 증거와 묶어 대조한다. 다른 태그나 이전 빌드가 섞여 결과가 모호하면 중단한다. 이 파일의 SHA-256을 승인 기록에 남긴다. 로컬 태그 조회만으로 tar 내용을 대신할 수 없다.
+4. **로드 전후.** 대상 호스트와 승인 플랫폼을 확인한다. 받은 파일의 SHA-256이 승인 기록과 일치할 때만 로드한다. 서비스 전환 전에 대상 엔진의 로드 결과를 대조한다. Manager의 Dagster host는 `scripts/dagster_host_image.py`의 검증 절차로 OS·CPU, 내용 라벨, 순서가 있는 RootFS diff IDs를 확인한다. 엔진 저장 방식에 따라 제작 장비와 대상의 ID 표기가 다를 수 있다. 검증한 결과와 연결된 **대상 로컬 ID**를 보존한다. 설명되지 않는 차이가 있으면 전환하지 않는다.
+5. **전환과 복구.** 기존 이미지 ID·설정·예약 상태를 보존한다. 승인된 도구로 전환하고 서비스별로 실행 중인 컨테이너의 `.Image`를 4단계의 대상 로컬 ID와 비교한다. 상태 점검과 실제 요청, 작업 서버 로드, 중단했던 예약 복구까지 기록한다. 일부만 바뀌면 다음 전환을 멈추고 데이터 호환성을 확인한 뒤 승인된 복구 절차를 따른다.
 
-**kor-travel-transport**
-- backend: `libgdal-dev g++` + GDAL 바인딩 컴파일이 있는데 `backend` 코드·`uv.lock`에 `osgeo`/`gdal` 사용이 없다 → 확인 후 제거(arm64 빌드에서 가장 무거운 단계).
-- backend: root → non-root. Playwright Chromium(`--with-deps`, 실험 수집기)이 운영 이미지에 상주 → 필요 여부 확인, 필요하면 별도 target.
-- backend digest를 권장 값으로 맞추고 builder 분리. frontend·admin은 trixie-slim(BUILDPLATFORM 구조는 이미 선례). gateway 둘 digest 병기.
+아래 예시는 3~4단계를 통과한 **같은 대상 엔진**에서 마지막 두 검사를 수행한다. `HOST`와 `EXPECTED_PLATFORM`은 각각 확인한 배포 대상과 승인 계획에서, `LOADED_ID`는 검증한 로드 결과에서 가져온다. `CONTAINER`는 전환할 서비스에 대응하는 컨테이너다.
 
-**kor-travel-weather**
-- python: 이미 slim `f77ac9e4` — 권장 digest로 교체(uv cache id의 digest 앞자리도 함께). root → non-root 검토.
-- uv 이미지 tag만 → digest 병기. web: alpine → trixie-slim + BUILDPLATFORM `next build`. gateway digest 병기.
+```bash
+# 전환 전
+case "${HOST:?}/${EXPECTED_PLATFORM:?}" in
+  n150/linux/amd64|odroid/linux/arm64) ;;
+  *) exit 1 ;;
+esac
+platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${LOADED_ID:?}") || exit 1
+test "$platform" = "$EXPECTED_PLATFORM" || exit 1
 
-**kor-travel-map**
-- api·dagster: tag 없는 `python@sha256:57cd7c3a…`(application baseline provenance — tag 재해석 금지가 이유) → `python:3.12-slim-trixie@sha256:…` 형식. 베이스 교체는 새 baseline 후보 절차(베이스 reference·id label, Manager `map_application_candidate`)로.
-- frontend: bookworm-slim → trixie-slim, BUILDPLATFORM `next build`.
+# 승인된 도구로 전환한 후, 실행 중인 서비스마다
+actual=$(docker container inspect --format '{{.Image}} {{.State.Running}}' "${CONTAINER:?}") || exit 1
+test "$actual" = "$LOADED_ID true" || exit 1
+```
 
-**pinvi**
-- api·etl: slim `7a8b4750` → 권장 digest. root → non-root 검토.
-- web: bookworm-slim → trixie-slim. nginx: `1.27-bookworm`은 `libnginx-mod-http-geoip2` 때문 — Debian 유지 사유를 기록하고 줄만 권장 줄로.
-
-**kor-travel-concierge**
-- python: `python:3.12-slim` tag만 → `3.12-slim-trixie@sha256:…`. `ffmpeg`(대표 프레임)는 필요. api target root → non-root 검토.
-- frontend: bookworm-slim → trixie-slim.
-
-**kor-travel-docker-manager**
-- dagster-host: slim `7a8b4750`(해시 잠금·multi-arch) → 권장 digest(내용 해시 tag가 바뀌어 공유 plane 재생성).
-- compose gateway nginx 줄·digest 정리. builder 하나·binfmt·GC 절차를 운반 문서에.
+베이스 index, 플랫폼 manifest, 엔진의 이미지 ID, tar 해시는 각각 다른 대상을 가리킨다. 같은 종류의 값끼리 비교한다. N150과 Odroid에서 index가 같아도 자식 manifest가 다르면 정상이다. 같은 대상 엔진의 검증된 로컬 ID와 실행 ID가 다르면 태그가 같아도 미일치다. 증거에는 환경 변수나 전체 inspect 출력, 비밀값을 넣지 않는다.
 
 ## 9. 도입 순서
 
-| 순서 | 저장소 | 할 일 | 크기 |
-|---|---|---|---|
-| 1 | kor-travel-docker-manager | builder 하나·binfmt·GC 절차 문서, dagster-host 권장 digest | S~M |
-| 2 | kor-travel-weather | python digest·uv digest·web 배포판·gateway digest | S |
-| 3 | kor-travel-geo(dagster) | digest 교체 | S |
-| 4 | kor-travel-geo(API) | full → slim 다단계·non-root·런타임 축소 | M~L |
-| 5 | kor-travel-geo(UI) | 배포판·BUILDPLATFORM | S |
-| 6 | kor-travel-transport | backend digest·builder 분리·GDAL 제거 확인·Playwright 분리 검토, web 배포판, gateway digest | M |
-| 7 | pinvi | api·etl digest, web 배포판, nginx 줄 | S~M |
-| 8 | kor-travel-concierge | tag → digest, frontend 배포판 | S |
-| 9 | kor-travel-map | tag 없는 digest → 권장 형식(baseline 절차), frontend 배포판 | M |
-
-근거: QEMU 비용은 odroid(arm64) 이미지에서만 생기므로 odroid 쪽(1~6)을 먼저, n150 전용(7~9)을 뒤에 둔다. weather·geo dagster는 이미 같은 `f77ac9e4`라 옮기는 비용이 가장 작다. geo API는 같은 저장소 dagster로 GDAL wheel 경로를 확인한 뒤 한다. 순서는 권장이며 저장소 사정에 따라 바꿔도 된다.
+공유 호스트와 앱의 호환성을 확인한 뒤 대상별로 제작한다. 한 번에 전환해야 하는 서비스는 묶고, 별개 서비스는 첫 전환의 상태와 예약 복구를 확인한 뒤 다음으로 넘어간다. 시험하지 않은 플랫폼이나 기동 경로는 미검증으로 기록한다.
 
 **측정 항목(각 PR 증거)**: 두 arch 빌드 성공(`docker image inspect` arch), 전후 이미지 크기, 같은 builder에서 cold 1회·warm 1회 빌드 시간, (odroid 쪽 전부 옮긴 뒤) arm64 전체 빌드 총 시간과 builder 디스크 사용량.
 
@@ -287,7 +256,8 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 
    ```dockerfile
    # base-image 권장 예외: libnginx-mod-http-geoip2가 Debian 패키지라 alpine 불가(common container-base-images §10)
-   FROM nginx:1.27-bookworm@sha256:<index>
+   FROM debian:trixie-slim@sha256:<index>
+   # nginx와 GeoIP2 모듈을 같은 배포판에서 설치하고 설정과 모듈 로드를 검증한다.
    ```
 
 2. PR 본문 — 일시적 보류(예: "trixie-slim tag에 arm64가 아직 없음, 다음 갱신 때 재확인").
@@ -297,7 +267,7 @@ common 쪽 예외 레지스트리·만료일은 두지 않는다(강제가 아�
 ## 11. FAQ
 
 **Q. 지금 Dockerfile을 바로 고쳐야 하나?**
-아니다. 다음에 그 Dockerfile을 손볼 때, 또는 각 저장소의 `[향후]` draft PR에서 옮긴다.
+아니다. §8에 기록한 채택 범위를 확인하고 다음 갱신 때 차이를 점검한다.
 
 **Q. CI가 실패하나?**
 아니다. common은 `FROM`을 검사하지 않는다. CI-35(tag+digest 병기)는 원래대로이며 이 문서와 무관하다.
