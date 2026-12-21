@@ -1,3 +1,7 @@
+## 2026-12-21 — #290 소비자 적용 확인
+
+[T-513](tasks/T-513-consumer-followups.md)의 7개 앱 병합 결과와 [화면 비교 및 검증 현황](evidence/common-286/README.md)을 연결했다. 다음에는 #289를 포함한 UI 수정본을 Concierge에 적용할 때 임시 하한 제거와 320px·390px 버튼 높이를 함께 확인한다.
+
 ## 2026-12-21 — #289 설정 구역 이동 버튼 높이
 
 [T-513](tasks/T-513-consumer-followups.md)의 좁은 화면 버튼 하한을 SettingsWorkspace에 반영했다. 기존 1.7.3과 1.9.2 발행본은 유지한다. 다음 수정본을 Concierge에 적용할 때 앱의 임시 하한을 함께 제거하고 320px와 390px에서 네 버튼 모두 44px 이상인지 설정 화면 회귀 시험으로 확인한다.
