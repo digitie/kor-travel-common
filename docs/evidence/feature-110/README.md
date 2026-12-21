@@ -4,7 +4,34 @@
 
 [공용 계약](../../architecture/feature-contract.md) · [제작 기록](../releases/py-1.10.0.md) · [이전 적용 보고서](../common-286/README.md) · [화면 비교 HTML](index.html)
 
-합성 데이터로 만든 14쌍의 화면이다. 각 이미지를 열면 원본 크기로 볼 수 있다. 배포 여부와 실제 서비스 시험 결과는 이 표에 포함하지 않는다.
+## 병합 후 로컬 검증
+
+2026년 12월 21일에 병합본을 고정하고 Ubuntu 26.04 WSL에서 시험했다. 항목별 선별 결과이며 전체 프로젝트 시험의 합계로 계산하지 않았다.
+
+| 프로젝트 | 병합 커밋 | 확인한 범위 |
+|---|---|---|
+| Common | [dae61aeb84](https://github.com/digitie/kor-travel-common/commit/dae61aeb842829ba0107a42c097574122fa2cfeb) | Python 1.10.0 배포 파일을 다시 빌드해 해시를 대조했다. 설치한 패키지로 126건을 통과했다. |
+| Weather | [5944422b1e](https://github.com/digitie/kor-travel-weather/commit/5944422b1ec64668cddb6601e46cc8dec32a9979) | 날씨 상세, 위치 해석, 서비스 상태 등 56건을 통과했다. |
+| Transport | [bc721730a8](https://github.com/digitie/kor-travel-transport/commit/bc721730a8fed32053fe32f21ac202d7f5503222) | 시설 조회와 캐시 등 160건, 충전소 화면 단위 시험 58건과 브라우저 시험 15건을 통과했다. |
+| Map | [d2e269f3e1](https://github.com/digitie/kor-travel-map/commit/d2e269f3e13b37d306bff9ac3eb52669a7f8d942) | 선별 시험 299건과 DB 통합 시험 54건을 통과했다. 기존 저장 키와 대기 작업이 있을 때 이관을 차단하는 동작을 확인했다. |
+| Pinvi | [a8b78799ac](https://github.com/digitie/pinvi/commit/a8b78799ac6b2ea78c7acba18e115a93624d4268) | 단위 시험 1,245건과 DB 통합 시험 182건, 브라우저 시험 22건과 지도 캔버스 시험 90건을 통과했다. |
+| Concierge | [44405f8087](https://github.com/digitie/kor-travel-concierge/commit/44405f8087a0c2f01f67ba84a8c20b1dcd25eebe) | 분류 제안과 장소 수집 등 28건을 통과했다. |
+| Manager | [fe935c41a5](https://github.com/digitie/kor-travel-docker-manager/commit/fe935c41a573f7ec8304743b874be35c7a53f60a) | 후보 검증, 동시 실행 차단, Transport 설정 등 319건을 통과했다. |
+
+로컬 서버와 PostgreSQL, Valkey를 연결해 Pinvi가 Transport 12개 경로와 Weather 4개 경로를 직접 호출하는지 확인했다. Map 중계 요청은 0건이었다. 잘못된 인증 거부, 공간 인덱스 유실 시 DB 조회와 캐시 복구도 확인했다.
+
+처음에는 합성 휴게소에 연결 주유소 코드와 시설 목록이 빠져 영역 조회에 실패했다. 두 값을 보완해 재시험하고 각각을 다시 뺐을 때 실패하는지도 확인했다. 브라우저 시험에는 합성 여행과 모의 응답을 사용했다.
+
+
+## 운영 확인
+
+2026년 12월 22일 00시 21분 KST 기준이다. Transport와 Manager, Map, Pinvi는 운영 검증이 남아 있다.
+
+- **Concierge** N150에서 새 컨테이너 4개를 확인했다. 전체 예약 85개 중 기존 71개가 다시 활성화됐다. PC와 모바일에서 관리자 설정과 바탕지도 전환을 확인했다.
+- **Weather** Odroid에서 세 컨테이너를 확인했다. 인증 거부와 날씨 조회, 내부와 외부 웹 자산 14개의 일치, PC와 모바일의 행정구역 경계를 확인했다. 전체 예약 65개 중 기존 60개가 다시 활성화됐다.
+- **확인한 제약** 두 서비스의 기존 비밀번호 변경 기능은 저장소 미구성으로 HTTP 503을 반환했다. 로그인과 조회는 통과했다.
+
+아래 화면 14쌍은 합성 데이터로 만들었다. 이미지를 열면 원본 크기로 볼 수 있다.
 
 ## 프로젝트별 변경 범위
 
