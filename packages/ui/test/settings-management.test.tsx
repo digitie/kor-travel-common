@@ -154,3 +154,15 @@ it("구역을 숨길 때 바깥 초점을 가로채지 않는다", () => {
   rerender(view(false));
   expect(screen.getByRole("textbox")).toHaveFocus();
 });
+
+it("감사 재조회 버튼만 사라지면 같은 감사 구역에 머문다", () => {
+  const view = (failed: boolean) => <SettingsWorkspace sections={{
+    general: "일반", audit: failed ? <button type="button">다시 시도</button> : "조회 완료",
+  }} />;
+  const { rerender } = render(view(true));
+  const audit = screen.getByRole("region", { name: "로그인·관리자 감사" });
+  screen.getByRole("button", { name: "다시 시도" }).focus();
+  rerender(view(false));
+  expect(audit).toHaveFocus();
+  expect(audit).toHaveTextContent("조회 완료");
+});

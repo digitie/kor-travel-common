@@ -23,17 +23,21 @@ export function SettingsWorkspace({ sections, children, className }: {
   const targets = useRef<Partial<Record<SectionKey, HTMLElement>>>({});
   const visible = (Object.keys(GROUPS) as SectionKey[]).filter(key => Boolean(sections?.[key]));
   const workspace = useRef<HTMLDivElement>(null);
-  const previous = useRef<HTMLElement | null>(null);
+  const previous = useRef<{ node: HTMLElement; section: HTMLElement | null } | null>(null);
   // 구역이나 이동 메뉴가 제거될 때만 복구한다. 입력이나 바깥 화면이 받은 초점은 유지한다.
   useLayoutEffect(() => {
     const root = workspace.current;
     const prior = previous.current;
-    if (!root || !prior || prior.isConnected) return;
+    if (!root || !prior || prior.node.isConnected) return;
     previous.current = null;
     const doc = root.ownerDocument;
     if (doc.activeElement !== doc.body && doc.activeElement !== null) return;
+    if (prior.section && root.contains(prior.section)) {
+      prior.section.focus({ preventScroll: true });
+      return;
+    }
     const first = visible[0];
-    (first && targets.current[first] || root).focus();
+    (first ? targets.current[first] ?? root : root).focus();
   }, [visible]);
   function jump(key: SectionKey) {
     const target = targets.current[key];
@@ -44,7 +48,10 @@ export function SettingsWorkspace({ sections, children, className }: {
   return <div data-slot="settings-workspace" ref={workspace} tabIndex={-1}
     onFocusCapture={event => {
       const node = event.target;
-      previous.current = event.currentTarget.contains(node) && node.closest("[data-section], [data-slot=settings-jump]") ? node : null;
+      const root = event.currentTarget;
+      const section = Object.values(targets.current).find(item => item?.contains(node)) ?? null;
+      previous.current = root.contains(node) && (section || node.closest("[data-slot=settings-jump]"))
+        ? { node, section } : null;
     }}
     onBlurCapture={event => { if (event.target.isConnected) previous.current = null; }}
     className={cn("grid min-w-0 gap-4", className)}>
