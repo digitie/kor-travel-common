@@ -1,22 +1,23 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Common #286 적용과 운영 검증</title>
 <style>*{box-sizing:border-box}body{margin:0 auto;padding:32px 4vw 80px;max-width:1180px;background:#f7f9fa;color:#172f39;font:16px/1.67 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}a{color:#006056}h1{font-size:clamp(1.65rem,4vw,2.7rem);line-height:1.28}h2{margin:2.4rem 0 1rem}h3{margin:.5rem 0}p{max-width:72ch}article{padding:16px 0;display:grid;gap:12px;grid-template-columns:150px 1fr minmax(0,43%);border-bottom:1px solid #cad6d8}strong{color:#09594f}summary{padding:14px 0;font-weight:650;cursor:pointer}details{border-top:1px solid #cedadc}.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}figure{min-width:0;margin:0}img{display:block;max-width:100%;max-height:780px;margin:12px auto 24px;border:1px solid #d5dde1;border-radius:8px}figcaption{font-weight:650;text-align:center}@media(max-width:660px){.pair{grid-template-columns:1fr}article{grid-template-columns:1fr}}</style><main>
 <strong>Python 1.9.2 · UI, 토큰, 토스트 1.7.3</strong><h1>Common #286 적용과 운영 검증</h1><p>구역이 둘 이상일 때만 이동 버튼을 제공한다. 메뉴와 주소, 화면별 권한은 앱에서 유지한다. 전후 화면은 합성 데이터로 구성한 격리 예시이며 실서비스의 배포 전후 캡처가 아니다.</p><h2>프로젝트별 진행</h2>
-<p>집계 기준 2026-12-21 16:10:51 KST</p>
-<p>앱 7개 중 병합 7개 · 배포와 UI 모두 통과 3개 · 부분 확인 0개</p>
-<p>앱별 배포 대상 8건 중 배포 통과 4건 · PC 통과 4건 · 모바일 통과 4건</p>
-<p>Manager 두 대상 중 배포 통과 2/2 · PC 통과 2/2 · 모바일 통과 2/2 · 전체 통과 2/2</p>
-<p>Manager는 두 호스트를 따로 집계한다. 모든 대상에서 배포와 PC·모바일 UI를 통과해야 앱 검증이 완료된다. 미확인은 해당 병합본의 판정 자료가 없다는 뜻이다.</p>
+<p>집계 기준 2026-12-21 18:07:26 KST</p>
+<p>앱 7개 중 병합 7개 · 배포와 UI 모두 통과 5개 · 부분 확인 0개</p>
+<p>앱별 배포 대상 8건 중 배포 통과 6건 · PC 통과 6건 · 모바일 통과 6건</p>
+<p>Manager #738 두 대상 중 배포 통과 2/2 · PC 통과 2/2 · 모바일 통과 2/2 · 전체 통과 2/2</p>
+<p>Manager는 #738 인수 당시의 결과를 집계한다. 후속 변경은 별도로 표시하며 위 집계에 더하지 않는다. 모든 대상에서 배포와 PC·모바일 UI를 통과해야 앱 검증이 완료된다. 미확인은 해당 병합본의 판정 자료가 없다는 뜻이다.</p>
 <article><a href="https://github.com/digitie/kor-travel-common/pull/286">Common #286</a><span>설정 세션, 지도·차트와 로그, Dagster 진단, 계측, 소비자 가이드 검사</span><strong>병합</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-common/pull/288">Common #288</a><span>관리자 설정 구역과 초점 복구, 작은 화면의 공개 키 목록</span><strong>병합</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-common/pull/289">Common #289</a><span>모바일 설정 구역 이동 버튼 높이 보완 · 1.9.2 발행 후</span><strong>병합</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-common/pull/287">Common #287</a><span>UI·토큰·토스트 1.7.3 및 Python 1.9.2 배포 파일 대조</span><strong>발행 검증</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-geo/pull/714">Geo #714</a><span>설정과 로그, 권한 확인과 계측</span><strong>병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과</strong></article>
-<article><a href="https://github.com/digitie/kor-travel-weather/pull/400">Weather #400</a><span>설정과 시각 선택, 동기화 진단</span><strong>병합 / 배포 미확인 · PC 미확인 · 모바일 미확인</strong></article>
-<article><a href="https://github.com/digitie/kor-travel-transport/pull/434">Transport #434</a><span>설정, 지도와 수집 진단, 배편 원천 오류 분류</span><strong>병합 / 배포 미확인 · PC 미확인 · 모바일 미확인</strong></article>
+<article><a href="https://github.com/digitie/kor-travel-weather/pull/400">Weather #400</a><span>설정과 시각 선택, 동기화 진단</span><strong>병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과</strong></article>
+<article><a href="https://github.com/digitie/kor-travel-transport/pull/434">Transport #434</a><span>설정, 지도와 수집 진단, 배편 원천 오류 분류</span><strong>병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-concierge/pull/354">Concierge #354</a><span>설정, 로그 가림과 인증 계약</span><strong>병합 · 배포·UI 검증 완료 / 배포 통과 · PC 통과 · 모바일 통과</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-map/pull/1695">Map #1695</a><span>설정, 지도 확대 안내와 작업 상태</span><strong>병합 / 배포 미확인 · PC 미확인 · 모바일 미확인</strong></article>
 <article><a href="https://github.com/digitie/pinvi/pull/928">Pinvi #928</a><span>관리 설정 7개 화면과 여행·탐색 지도</span><strong>병합 / 배포 미확인 · PC 미확인 · 모바일 미확인</strong></article>
 <article><a href="https://github.com/digitie/kor-travel-docker-manager/pull/738">Manager #738</a><span>설정, 차트, 전환 직전 조건과 운영 진단</span><strong>병합 · 배포·UI 검증 완료 · 전체 통과 2/2 / 대상 1 배포 통과 · PC 통과 · 모바일 통과 / 대상 2 배포 통과 · PC 통과 · 모바일 통과</strong></article>
+<article><a href="https://github.com/digitie/kor-travel-docker-manager/pull/747">Manager #747</a><span>후속 변경 · 중앙 수집과 경보 규칙</span><strong>병합 · 운영 미확인 · 대상 통과 0/2 / 대상 1 배포 미확인 · PC 미확인 · 모바일 미확인 / 대상 2 배포 미확인 · PC 미확인 · 모바일 미확인 / 중앙 최종 검증 미확인</strong></article>
 <h2>공통 적용과 수정 이력</h2>
 <p>첫 조사에서 공통 설정 배치를 사용한 프로젝트는 5개였다. Pinvi와 Manager는 응답 구조가 다르다는 이유로 조사 대상에서 빠졌다. 두 앱에 공통 구역을 연결한 뒤 7개 앱을 재검토했다.</p>
 <p>권한이 바뀌어 선택한 구역이 사라지면 남은 구역으로 초점을 복구한다. 재조회 버튼만 사라질 때에는 해당 영역에 머물고 화면 밖의 초점은 옮기지 않는다.</p>
