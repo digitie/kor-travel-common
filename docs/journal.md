@@ -1,3 +1,7 @@
+## 2026-12-22 — Feature 배포 검증
+
+[T-514](tasks/T-514-feature-contract.md)의 [운영 결과와 제한 사항](evidence/feature-110/README.md)을 기록했다. Python 1.10.0 파일과 병합본을 대조하고 WSL에서 직접 호출, 캐시 장애와 복구를 시험했다. 운영에서 Pinvi의 저장 여행과 교통 화면을 PC와 모바일로 검증했다. 최초 전환 검증 누락은 별도 실측으로 확인했으며 원래 표본을 복원할 수 없었다. 양조장은 실패 뒤 중단했다. 관련 개선안을 별도 Draft로 기록했다.
+
 ## 2026-12-21 — Feature 소비자 변경 기록
 
 [T-514](tasks/T-514-feature-contract.md)의 [소비자 변경과 합성 화면 14쌍](evidence/feature-110/README.md)을 정리했다. Python 1.10.0 게시 파일 대조를 마쳤다. 다음에는 소비자 병합본의 로컬 시험과 배포 후 결과를 분리해 기록한다.

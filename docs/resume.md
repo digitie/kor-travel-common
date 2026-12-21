@@ -1,3 +1,7 @@
+## 2026-12-22 — Feature 배포 검증
+
+[T-514](tasks/T-514-feature-contract.md)의 [운영 결과와 제한 사항](evidence/feature-110/README.md)을 기록했다. 공용 계약 적용과 운영 검증을 마쳤다. 후속 수집 변경은 Map #1709의 명단 권한 문제와 재개 범위를 먼저 확인한다. 양조장은 재개 요청 전까지 수동 실행과 자동 등록을 중지한다. 문서 상태는 `python3 -B -X utf8 tools/validate_plan.py`로 확인한다.
+
 ## 2026-12-21 — Feature 소비자 변경 기록
 
 [T-514](tasks/T-514-feature-contract.md)의 [소비자 변경과 합성 화면 14쌍](evidence/feature-110/README.md)을 정리했다. Python 1.10.0 게시 파일 대조를 마쳤다. 다음에는 소비자 병합본의 로컬 시험과 배포 후 결과를 분리해 기록한다.
