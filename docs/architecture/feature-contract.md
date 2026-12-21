@@ -11,4 +11,12 @@ Map·Pinvi·Transport·Weather가 장소·시설·관측 위치를 주고받을 
 
 ## 인수 기준
 
-기존 Map의 고정 예제와 저장된 참조의 호환성을 검증하고, 네 서비스에서 동일한 Common 릴리스로 시험한다. 경계 좌표·누락·잘못된 입력·중복·주소와 종류별 상세·직렬화·문서와 생성 타입 일치를 확인한다. 검증 전에는 기존 경로를 제거하지 않는다.
+기존 Map의 고정 예제와 저장된 참조의 호환성을 검증하고, 네 서비스와 Concierge에서 동일한 Common 릴리스로 시험한다. 경계 좌표·누락·잘못된 입력·중복·주소와 종류별 상세·직렬화·문서와 생성 타입 일치를 확인한다. 검증 전에는 기존 경로를 제거하지 않는다.
+
+## Python 1.10.0 소비 방법
+
+`kortravelcommon.feature`에서 `validate_feature_ref`로 입력을 검사한다. 허용 길이는 1~256자이고 양끝 공백을 허용하지 않는다. UUID와 기존 문자열을 모두 원형대로 반환한다. 식별자 해석은 소유 서비스에서 수행한다. 새 식별자는 `make_feature_uuid`로 발급한다. `feature_uuid_from_legacy`는 과거 변환을 재현하는 용도로만 쓴다.
+
+`GeoPoint(lon=127.1, lat=43)`는 세계 좌표의 유효성을 검사한다. 한국 장소용 Decimal 좌표인 `dto.Coordinate`와 적용 범위가 다르다. `GeoPoint.in_bounds`에는 날짜 변경선을 넘지 않는 사각형을 전달한다.
+
+Concierge는 `kortravelcommon.feature.category.iter_categories`에서 장소 분류 제안 목록을 구성한다. 모델의 자유 응답과 저장 허용 여부는 앱이 관리한다. 관측소나 운송 시설의 외부 식별자는 기존 도메인을 따른다.

@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kor-travel-common"
-version = "1.9.2"
+version = "1.10.0"
 description = "kor-travel 공용 실행 복구 프리미티브"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
@@ -31,6 +31,7 @@ dagster-webserver = [
   "dagster-postgres>=0.29.24,<=0.29.25",
 ]
 http = ["httpx>=0.27,<1.0"]
+feature = ["pydantic>=2.11,<3"]
 opening-hours = ["pydantic>=2.11,<3"]
 ops = [
   "fastapi>=0.115,<1",

@@ -1055,7 +1055,7 @@ wheels = [
 
 [[package]]
 name = "kor-travel-common"
-version = "1.9.2"
+version = "1.10.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -1078,6 +1078,9 @@ dev = [
     { name = "httpx" },
     { name = "pytest" },
     { name = "ruff" },
+]
+feature = [
+    { name = "pydantic" },
 ]
 geo = [
     { name = "defusedxml" },
@@ -1151,6 +1154,7 @@ requires-dist = [
     { name = "maxminddb", marker = "extra == 'geoip'", specifier = ">=2.6,<3" },
     { name = "prometheus-client", marker = "extra == 'prometheus'", specifier = ">=0.20,<1" },
     { name = "protobuf", marker = "extra == 'grpc-health'", specifier = ">=5.29,<7" },
+    { name = "pydantic", marker = "extra == 'feature'", specifier = ">=2.11,<3" },
     { name = "pydantic", marker = "extra == 'opening-hours'", specifier = ">=2.11,<3" },
     { name = "pydantic", marker = "extra == 'ops'", specifier = ">=2.11,<3" },
     { name = "pydantic", marker = "extra == 'web'", specifier = ">=2.11,<3" },
@@ -1166,7 +1170,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'ops'", specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'web'", specifier = ">=2.0,<3" },
 ]
-provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "opening-hours", "ops", "web", "geo", "geoip", "secrets", "yaml", "pg", "grpc-health", "dev"]
+provides-extras = ["reverse-address", "dagster", "prometheus", "daemon-pool", "dagster-webserver", "http", "feature", "opening-hours", "ops", "web", "geo", "geoip", "secrets", "yaml", "pg", "grpc-health", "dev"]
 
 [[package]]
 name = "mako"
