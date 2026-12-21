@@ -1,4 +1,4 @@
-## Python 1.10.0 후보
+## Python 1.10.0
 
 - Weather 관측 지점과 Transport 시설·돌발 정보에 같은 마커 필드와 ID 규칙을 적용한다.
 

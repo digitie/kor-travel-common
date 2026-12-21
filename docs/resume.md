@@ -1,3 +1,7 @@
+## 2026-12-21 — Python 1.10.0 정책 고정
+
+[T-514](tasks/T-514-feature-contract.md)의 [제작 기록](evidence/releases/py-1.10.0.md)에 따라 버전 정책의 Python 소스와 트리를 갱신했다. 다음에는 공개 파일과 소비자 고정 커밋을 대조한다.
+
 ## 2026-12-21 — #291 Feature와 분류
 
 [T-514](tasks/T-514-feature-contract.md)의 Python 1.10.0 후보를 적용해 기존 Map 응답과 소비자를 비교한다. Map에서 데이터 경로를 제거하기 전에 Weather·Transport 직접 응답과 Pinvi의 저장된 장소를 검증한다.
