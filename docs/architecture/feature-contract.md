@@ -27,3 +27,22 @@ Concierge는 `kortravelcommon.feature.category.iter_categories`에서 장소 분
 
 Map과 Pinvi는 `kortravelcommon.feature.alias_map`의 `FeatureAliasMapRowV1`과 `feature_alias_map_merkle_root`로 저장된 별칭 목록을 대조한다. 행은 NFC 별칭과 소문자 하이픈 UUID, `legacy_feature_id` 종류로 구성한다. 중복은 거부한다. 기존 세대와 새 UUID가 섞여 있어도 정렬 순서와 결과가 일정하다.
 [고정 예제](../../packages/py/kor-travel-common/tests/fixtures/feature-alias-map-v1-golden.json)는 Map의 4cbf0770 커밋을 기준으로 하며 앱별 시험에서도 기존 예제를 유지한다.
+
+## Weather와 Transport의 직접 조회
+
+`kortravelcommon.feature.markers`에서 각 원천 키로 같은 Feature 식별자와 표시 필드를 만든다. 공급자와 데이터셋 이름은 [Map의 기상 규칙](https://github.com/digitie/kor-travel-map/blob/4cbf0770fea21b97e71168590ce1fda810d7402e/src/kortravelmap/providers/kor_travel_weather_state.py)과 [교통 규칙](https://github.com/digitie/kor-travel-map/blob/4cbf0770fea21b97e71168590ce1fda810d7402e/src/kortravelmap/providers/kor_travel_transport_state.py)을 따른다.
+주소·좌표가 바뀌어도 같은 원천 키에 대한 상태 ID는 유지한다. 원천 키와 일반 장소의 UUID는 별도로 보존한다.
+
+| 정의 | 종류 | 분류 | 아이콘 | 색상 |
+| --- | --- | --- | --- | --- |
+| WEATHER_LOCATION | weather | 99000000 | weather | P-01 |
+| FUEL_STATION | place | 06020000 | fuel | P-08 |
+| REST_AREA | place | 06040101 | fast-food | P-06 |
+| REST_AREA_FUEL_PRICE | price | 06040101 | fuel | P-08 |
+| AIRPORT | place | 06050000 | airport | P-10 |
+| HIGHWAY_INCIDENT | notice | 99000000 | roadblock | P-13 |
+
+99000000은 관측 지점과 돌발 안내를 표시하는 특수 값이다. 장소 분류 149개에 추가하지 않는다.
+Weather는 `WeatherFeatureFields`를 마커 응답에 포함하고 `WEATHER_LOCATION.fields(location_id)`로 필드를 생성한다.
+Pinvi는 `WEATHER_LOCATION.matches(location_id, row)`로 다섯 필드를 함께 대조한다. 이 검사는 관측값이나 접근 권한을 판정하지 않는다.
+교통 가격처럼 ID만 필요한 경로에는 `REST_AREA_FUEL_PRICE.feature_id(key)`를 쓴다.
