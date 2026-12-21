@@ -1,3 +1,7 @@
+## 2026-12-21 — #291 Feature와 분류
+
+[T-514](tasks/T-514-feature-contract.md)의 Python 1.10.0 후보를 적용해 기존 Map 응답과 소비자를 비교한다. Map에서 데이터 경로를 제거하기 전에 Weather·Transport 직접 응답과 Pinvi의 저장된 장소를 검증한다.
+
 ## 2026-12-21 — #290 소비자 적용 확인
 
 [T-513](tasks/T-513-consumer-followups.md)의 7개 앱 병합 결과와 [화면 비교 및 검증 현황](evidence/common-286/README.md)을 연결했다. 다음에는 #289를 포함한 UI 수정본을 Concierge에 적용할 때 임시 하한 제거와 320px·390px 버튼 높이를 함께 확인한다.
