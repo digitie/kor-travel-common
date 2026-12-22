@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@7e6d4bd0a7cdcc69d0c2787eebe66670a1590250 packages/kor-travel-weather-admin/frontend/components/confirm-dialog.tsx (GPL-3.0-or-later)
 // Derived-From: ConfirmDialogProvider, useConfirm
-// Modified: 2026-12-14 — 동사 검증·대기 중 약속의 취소와 트리거 확인창을 분리한다; 2026-12-18 — 패널 묶음 확인(usePanelConfirm)
+// Modified: 2026-12-14 — 동사 검증·대기 중 약속의 취소와 트리거 확인창을 분리한다; 2026-12-18 — 패널 묶음 확인(usePanelConfirm); 2026-12-22 — 뒤로 가기 닫기 opt-in
 "use client";
 
 import * as React from "react";
@@ -115,7 +115,7 @@ export function createConfirmDialog(
    * 첫 포커스는 `취소`(안전한 기본값); Escape / backdrop은 `false`로 settle된다. 실행 중 loading은
    * dialog가 아니라 호출한 트리거(`Button loading`)가 보인다 — 여기서는 즉시 닫힌다.
    */
-  function ConfirmDialogProvider({ children }: { children: React.ReactNode }) {
+  function ConfirmDialogProvider({ children, backDismiss }: { children: React.ReactNode; backDismiss?: boolean }) {
     // 열림 여부와 내용을 분리한다: settle 은 `open` 만 내리고 `view` 는 그대로 두므로
     // 닫힘 트랜지션(180ms) 동안 제목/설명/버튼 라벨이 빈칸으로 깜빡이지 않는다(P2-3).
     const [view, setView] = React.useState<ConfirmView | null>(null);
@@ -149,7 +149,7 @@ export function createConfirmDialog(
     return (
       <ConfirmContext value={confirm}>
         {children}
-        <ControlledConfirm open={open} onCancel={() => settle(false)}>
+        <ControlledConfirm open={open} backDismiss={backDismiss} onCancel={() => settle(false)}>
           <AlertDialogTitle>{view?.title}</AlertDialogTitle>
           {view?.description ? (
             <AlertDialogDescription>{view.description}</AlertDialogDescription>
@@ -193,6 +193,8 @@ export type PanelConfirmOptions = {
   production?: boolean;
   /** 닫힌 뒤 초점을 돌려줄 곳이 사라졌을 때의 대체 대상(예: 패널 제목). */
   fallbackFocus?: () => HTMLElement | null;
+  /** 뒤로 가기를 취소로 처리한다. 기본은 끔이고 마운트한 뒤 바꾸지 않는다. */
+  backDismiss?: boolean;
 };
 
 /**
@@ -213,7 +215,7 @@ function isProductionBuild(): boolean {
   return typeof process === "undefined" || process.env.NODE_ENV === "production";
 }
 
-export function usePanelConfirm({ enabled = true, production = isProductionBuild(), fallbackFocus }: PanelConfirmOptions = {}): {
+export function usePanelConfirm({ enabled = true, production = isProductionBuild(), fallbackFocus, backDismiss }: PanelConfirmOptions = {}): {
   confirm: ConfirmFn;
   confirmation: React.ReactNode;
   pending: boolean;
@@ -257,7 +259,7 @@ export function usePanelConfirm({ enabled = true, production = isProductionBuild
     });
   }, [production]);
   const confirmation = (
-    <ControlledConfirm open={open} onCancel={() => finish(false)} {...focus}>
+    <ControlledConfirm open={open} backDismiss={backDismiss} onCancel={() => finish(false)} {...focus}>
       <AlertDialogTitle>{view?.title}</AlertDialogTitle>
       {view?.description ? <AlertDialogDescription>{view.description}</AlertDialogDescription> : null}
       <AlertDialogFooter>
@@ -315,17 +317,21 @@ export type { ConfirmFn, ConfirmOptions, ConfirmVerbLabel };
 export function ControlledConfirm({
   open,
   busy = false,
+  backDismiss,
   onCancel,
   children,
   ...content
 }: React.ComponentProps<typeof AlertDialogContent> & {
   open: boolean;
   busy?: boolean;
+  /** 뒤로 가기를 취소로 처리한다. 처리 중에는 닫지 않는다. 기본은 끔이고 마운트한 뒤 바꾸지 않는다. */
+  backDismiss?: boolean;
   onCancel: () => void;
 }) {
   return (
     <AlertDialog
       open={open}
+      backDismiss={backDismiss}
       onOpenChange={(next) => {
         if (!next && !busy) onCancel();
       }}

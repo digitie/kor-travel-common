@@ -9,13 +9,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from kortravelcommon.stall_watchdog import (
     ActivityMarker,
-    process_io_bytes,
     stall_watchdog,
     track_sqlalchemy_statements,
 )
@@ -117,11 +120,47 @@ def test_db_statements_mark_activity() -> None:
     assert once == 1 and marker.snapshot() == 2
 
 
+_PROC_IO_PROBE = """
+import json
+import os
+import threading
+
+from kortravelcommon.stall_watchdog import process_io_bytes
+
+idle = [process_io_bytes() for _ in range(6)]
+fd = os.open("/dev/zero", os.O_RDONLY)
+os.read(fd, 4096)
+os.close(fd)
+seen = {"idle": idle, "after_read": process_io_bytes(), "threads": threading.active_count()}
+print(json.dumps(seen))
+"""
+
+
 def test_reading_proc_io_does_not_count_as_progress() -> None:
-    first = process_io_bytes()
-    if first is None:
+    """관측이 관측값을 움직이면 감시는 영원히 울리지 않는다.
+
+    스레드가 하나뿐인 하위 프로세스에서 잰다. ``/proc/self/io``는 프로세스 전체를 세는데, pytest-xdist
+    worker에서는 수신 스레드가 다음 시험 묶음을 파이프로 읽으며 ``rchar``를 늘린다.
+    """
+    # 건너뛸지는 제품 함수와 따로 정한다. 읽을 수 있는데 None이면 관측이 깨진 것이라 실패해야 한다.
+    try:
+        Path("/proc/self/io").read_bytes()
+    except OSError:
         pytest.skip("/proc/self/io 없음")
-    assert [process_io_bytes() for _ in range(5)] == [first] * 5
+    probe = subprocess.run(
+        [sys.executable, "-c", _PROC_IO_PROBE],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    seen = json.loads(probe.stdout)
+    first = seen["idle"][0]
+    assert first is not None
+    assert seen["threads"] == 1
+    assert seen["idle"] == [first] * 6
+    # 상수를 돌려줘도 통과하지 않게, 실제로 읽은 만큼만 움직이는지도 본다.
+    assert seen["after_read"] == first + 4096
 
 
 def test_log_failure_does_not_fail_the_block() -> None:

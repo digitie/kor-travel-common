@@ -2330,6 +2330,13 @@
       "aliases": [
         "transport"
       ]
+    },
+    "kor-travel-forest": {
+      "enforce": "report",
+      "aliases": [
+        "forest"
+      ],
+      "note": "kor-travel-transport bc721730을 복사해 시작했다(T-515). 배포 전이다."
     }
   },
   "providers": {

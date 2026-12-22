@@ -134,9 +134,14 @@ export function ApiCheckList({ checks, run, sessionKey }: {
 }
 
 const rotationVersion = z.object({ version: z.number().int().nonnegative() });
+const rotationReadiness = z.union([
+  z.object({ state: z.literal("unconfigured") }),
+  rotationVersion.extend({ state: z.literal("read_only").optional() }),
+]);
 type Rotation = { current_password: string; new_password: string; expected_version: number };
 type Rotate = (input: Rotation) => Promise<unknown>;
-class VersionConflict extends Error {}
+/** 화면이 읽은 상태와 서버의 상태가 다르다. 다시 읽으면 이유가 보인다. */
+class StaleReadiness extends Error {}
 const INVALID = "새 비밀번호는 현재 값과 다른 12자 이상으로 입력해 주세요.";
 
 function newPasswordError(current: string, next: string, repeat: string) {
@@ -238,15 +243,17 @@ export function McpTokenDetails({ token }: { token: McpRow }) {
 }
 
 /** 인증이 끝난 같은 출처의 관리자 전용 경로만 사용한다. 미구성 상태를 변경 가능으로 표시하지 않는다. */
-async function passwordRequest(input?: Rotation, signal?: AbortSignal) {
+async function passwordRequest(signal: AbortSignal, input?: Rotation): Promise<unknown> {
   const response = await fetch("/api/auth/password", {
     method: input ? "POST" : "GET", cache: "no-store", redirect: "error", credentials: "same-origin",
     headers: input ? { "content-type": "application/json" } : {},
     body: input ? JSON.stringify(input) : undefined, signal,
   });
-  if (response.status === 409) throw new VersionConflict();
-  if (!response.ok) throw new Error("password request failed");
-  return rotationVersion.parse(await response.json());
+  if (response.status === 409) throw new StaleReadiness();
+  const body: unknown = await response.json();
+  if (response.ok) return body;
+  const { error } = z.object({ error: z.string() }).parse(body);
+  throw error === "UNCONFIGURED" || error === "READ_ONLY" ? new StaleReadiness() : new Error("password request failed");
 }
 
 export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | number }) {
@@ -259,21 +266,26 @@ export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | num
       controller.abort();
     };
   }, [sessionKey]);
-  const { data, failed, retry } = useOpsQuery(["password", sessionKey], signal => passwordRequest(undefined, signal));
+  const { data, failed, retry } = useOpsQuery(["password", sessionKey], async signal => rotationReadiness.parse(await passwordRequest(signal)));
   if (failed) return <div className="flex flex-wrap items-center gap-3">
     <p role="status" className="text-sm text-muted-foreground">비밀번호 변경을 사용할 수 없습니다. 관리자 권한과 저장소 설정을 확인해 주세요.</p>
     <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
   </div>;
   if (!data) return <p role="status">변경 권한 확인 중</p>;
+  if (data.state === "unconfigured") return <p role="status" className="text-sm text-muted-foreground">이 앱에서는 비밀번호 변경이 꺼져 있습니다. 전에 켰다면 저장소 설정을 확인해 주세요.</p>;
+  if (data.state === "read_only") return <div className="flex flex-wrap items-center gap-3">
+    <p role="status" className="text-sm text-muted-foreground">비밀번호 저장소가 읽기 전용이라 변경할 수 없습니다. 로그인은 그대로 사용할 수 있습니다. 저장소의 쓰기 권한을 확인해 주세요.</p>
+    <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
+  </div>;
   async function rotate(input: Rotation) {
     const request = active.current;
     if (!request) throw new Error();
     try {
-      const result = await passwordRequest(input, request.signal);
+      const result = await passwordRequest(request.signal, input);
       request.signal.throwIfAborted();
       return result;
     } catch (error) {
-      if (!request.signal.aborted && error instanceof VersionConflict) retry();
+      if (!request.signal.aborted && error instanceof StaleReadiness) retry();
       throw error;
     }
   }

@@ -12,6 +12,23 @@
 
 [소비자별 조사와 적용 기준](../plan/admin-adoption-272.md)을 따른다. 검증은 루트에서 `npm run build`, `npm run lint`, `npm run doctor` 및 해당 패키지 시험으로 진행한다. 실배포와 계정별 검증 전에는 완료로 옮기지 않는다. 아래 초기 조사와 제안은 구현 전 기록이다.
 
+## 비밀번호 변경의 준비 상태 구분
+
+2026-12-22, #295. 변경 기능을 켜지 않은 앱과 저장소가 고장 난 앱이 똑같이 503 `UNAVAILABLE`로 답해 구분할 수 없었다. 읽기 전용 볼륨은 조회가 200인데 변경만 503이었다. [응답 계약](../standards/ui-contract.md#49-설정-구역계정-표시메뉴-구성t-223-ui-150)대로 네 상태를 나눴다. 꺼진 상태는 기본값이고 고장이 아니므로 조회는 200으로 답한다.
+
+켰던 앱의 배포 설정에서 경로가 빠져도 200 `unconfigured`다. 모듈에는 두 경우가 같은 값으로 들어온다. 기능을 켠 앱의 배포 뒤 점검은 200인지가 아니라 본문에 `version`이 있고 `state`가 없는지로 판정한다.
+
+새 UI 판을 채택할 때 함께 고칠 곳은 다음과 같다. 로그인 시험의 503은 바뀌지 않는다.
+
+| 앱 | 고칠 곳 |
+|---|---|
+| Map, Weather, Transport, Concierge, Forest | `api/auth/password/route.test.ts`의 저장소 미설정 조회 기대값(503 → 200과 `state`), `docs/admin-password-rotation.md` 첫 단락 |
+| Geo | `kor-travel-geo-ui/tests/unit/password-route.test.ts`의 같은 기대값 |
+| Manager | 병합 전인 #753의 `docs/ui-password.md` 인수 조건 표와 그 아래 문단(미설정과 고장이 같은 503이라는 설명), `ui_password_rotation.py` 첫 주석. 판정에 앱 응답을 쓰지 않으므로 동작은 바뀌지 않는다. Manager 자체의 비밀번호 변경 API는 별도 구현이다. |
+| Pinvi | 이 기능을 쓰지 않는다 |
+
+앱 화면은 공용 `AdminPasswordSection`이 새 안내를 그리므로 따로 고칠 것이 없다.
+
 ## 목표
 
 운영 콘솔을 쓰는 모든 프로젝트(geo·weather·transport·map·pinvi·concierge·Manager)의 관리 화면을 같은 구조로 맞춘다. 같은 기능은 같은 이름·같은 메뉴 위치·같은 컴포넌트와 로직을 쓰고, 앱은 필요한 구역만 조합한다.

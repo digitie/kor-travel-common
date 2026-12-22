@@ -1,6 +1,6 @@
 # kor-travel-common
 
-kor-travel 제품군(kor-travel-airport·concierge·docker-manager·geo·map·weather·pinvi)의 UI·백엔드 공통 코드와 공통 규칙을 정의하는 GPL-3.0-or-later 저장소다. 디자인 토큰(`--kt-*`)·React 19 UI 컴포넌트·Python 인프라 모듈을 패키지로 배포하고, 색상 톤·UX·PC/Mobile Web·OpenAPI·라이브러리/플랫폼 버전 일치 규칙을 `docs/standards/`에 두며, `versions.json`과 검사 도구로 7개 소비 저장소의 정렬 상태를 보고한다. 확정 task: T-001 · 마지막 갱신: 2026-09-06 · 결정 근거: [설계 브리프](docs/plan/design-brief.md).
+kor-travel 제품군(kor-travel-transport·concierge·docker-manager·geo·map·weather·forest·pinvi)의 UI·백엔드 공통 코드와 공통 규칙을 정의하는 GPL-3.0-or-later 저장소다. 디자인 토큰(`--kt-*`)·React 19 UI 컴포넌트·Python 인프라 모듈을 패키지로 배포하고, 색상 톤·UX·PC/Mobile Web·OpenAPI·라이브러리/플랫폼 버전 일치 규칙을 `docs/standards/`에 두며, `versions.json`과 검사 도구로 8개 소비 저장소의 정렬 상태를 보고한다. 확정 task: T-001 · 마지막 갱신: 2026-09-06 · 결정 근거: [설계 브리프](docs/plan/design-brief.md).
 
 ## 배포 단위
 
@@ -22,7 +22,7 @@ kor-travel 제품군(kor-travel-airport·concierge·docker-manager·geo·map·we
 | kor-travel-map | map | admin UI·API·Dagster | tokens·ui·py 1차 | — |
 | kor-travel-weather | wx | admin(Tailwind 미도입)·API | tokens 1차(별칭 shim)·py 1차 | — |
 | pinvi | pinvi | admin(PinVi Admin)·사용자 웹·모바일(규칙만) | tokens·ui 1차(admin) | L6 라이선스 선언(O-1) |
-| kor-travel-airport | kta | 무인증 백업·collector 패널(Admin)·API | tokens·소형 ui·py 1차 | WIP 병합(O-9) |
+| kor-travel-airport | kta | 백업·collector 패널(Admin)·API | tokens·소형 ui·py 1차 | WIP 병합(O-9) |
 | kor-travel-geo | geo | React 18 admin·API | tokens → React 19 후 ui, py 2차 | React 19 승인(O-25) |
 | kor-travel-concierge | ktc | frontend·API | 규칙·`tokens.json` 참조 → L8 후 코드 | L8 GPL 정렬(O-2), CI 신설 |
 | kor-travel-docker-manager | ktdm | Next 14 frontend·API | 업그레이드 후 tokens, L8 후 ui·py | L8 GPL 정렬(O-2) |

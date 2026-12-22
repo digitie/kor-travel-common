@@ -1,6 +1,6 @@
 # 관리자 메뉴·역할 규칙
 
-- 정본 지위: 일곱 소비자 관리자 화면의 주 메뉴 구성·이름과 기준 역할·라우트 권한 규칙의 정본. 구현 위치와 소비자 이관은 [공용 설정·메뉴 구성](../architecture/shared-admin-settings.md)을 따른다.
+- 정본 지위: 여덟 소비자 관리자 화면의 주 메뉴 구성·이름과 기준 역할·라우트 권한 규칙의 정본. 구현 위치와 소비자 이관은 [공용 설정·메뉴 구성](../architecture/shared-admin-settings.md)을 따른다.
 - 확정 task: [T-223](../tasks/T-223-shared-settings-sections.md). 결정 근거: [ADR-024](../adr/024-admin-baseline-roles-menu-and-settings-sections.md). 마지막 갱신: 2026-12-18(AC-2 앱 전용 링크 그룹 이름, AC-17 identity 응답 형식 오류).
 
 ## 1. 주 메뉴 구성
@@ -25,7 +25,7 @@ UI와 tokens를 함께 갱신한다. 전역에서 `@kor-travel/tokens/theme.css`
 </AdminShell>
 ```
 
-`@kor-travel/ui`의 `AdminRailService`가 허용하는 값은 아래 일곱 개다. 서비스만 지정하면 `brand`, 둘 다 생략하면 기존 `surface`다. 명시한 `surface`는 프로필을 끈다. 서비스 없는 `brand`는 이전 앱 호환용으로만 브랜드 색에서 파생한다. 두 속성은 데스크톱 rail과 포털 drawer에 직접 붙으므로 상위 요소에 서비스 속성을 두지 않는다.
+`@kor-travel/ui`의 `AdminRailService`가 허용하는 값은 아래 여덟 개다. 서비스만 지정하면 `brand`, 둘 다 생략하면 기존 `surface`다. 명시한 `surface`는 프로필을 끈다. 서비스 없는 `brand`는 이전 앱 호환용으로만 브랜드 색에서 파생한다. 두 속성은 데스크톱 rail과 포털 drawer에 직접 붙으므로 상위 요소에 서비스 속성을 두지 않는다.
 
 | 서비스와 조사 기준(origin/main) | 색조 | 선택자 |
 |---|---|---|
@@ -34,12 +34,13 @@ UI와 tokens를 함께 갱신한다. 전역에서 `@kor-travel/tokens/theme.css`
 | Geo `dc03493` | Trust Blue | `[data-kt-surface="rail"][data-kt-service="geo"]` |
 | Weather `9f27360` | Ocean Teal | `[data-kt-surface="rail"][data-kt-service="weather"]` |
 | Transport `3091321` | Warm Amber | `[data-kt-surface="rail"][data-kt-service="transport"]` |
+| Forest `3f7cd9d`(미채택, 지금은 `transport`를 빌려 씀) | Azalea Plum | `[data-kt-surface="rail"][data-kt-service="forest"]` |
 | Concierge `208602f` | Royal Violet | `[data-kt-surface="rail"][data-kt-service="concierge"]` |
 | Docker Manager `7c974d6` | Slate Gray | `[data-kt-surface="rail"][data-kt-service="manager"]` |
 
-조사 시점에는 일곱 앱 모두 `railTone="brand"`만 지정했고 Pinvi만 별도 팔레트를 선언했다. Pinvi의 밝은 면 재정의와 Transport의 `admin-polish.css` 배경 연장용 파생식을 제거한다. 다른 앱도 rail 안의 앱 전용 색을 공용 의미 토큰으로 바꾼다. `--kt-surface-card`를 직접 덮지 않는다. `AppMenu` 아이콘은 `currentColor`를 쓰고 활성 상태에서는 선택 글자색을 따른다.
+T-511 조사 시점에는 일곱 앱 모두 `railTone="brand"`만 지정했고 Pinvi만 별도 팔레트를 선언했다. Pinvi의 밝은 면 재정의와 Transport의 `admin-polish.css` 배경 연장용 파생식을 제거한다. 다른 앱도 rail 안의 앱 전용 색을 공용 의미 토큰으로 바꾼다. `--kt-surface-card`를 직접 덮지 않는다. `AppMenu` 아이콘은 `currentColor`를 쓰고 활성 상태에서는 선택 글자색을 따른다.
 
-- [토큰 정본](../../packages/tokens/tokens.css)의 서비스별 명시 팔레트를 사용한다. 밝기와 채도를 고정하는 기존 파생식에서 가까워졌던 서비스 쌍을 구분하도록 21쌍의 배경 ΔEOK를 0.08 이상으로 유지한다. 배경·hover·누름 위 글자와 위험 문구, 선택 면 위 글자, 위험 배지와 위험 버튼의 글자는 4.5:1 이상, 아이콘·포커스·테두리·선택 면은 3:1 이상이어야 한다.
+- [토큰 정본](../../packages/tokens/tokens.css)의 서비스별 명시 팔레트를 사용한다. 밝기와 채도를 고정하는 기존 파생식에서 가까워졌던 서비스 쌍을 구분하도록 28쌍의 배경 ΔEOK를 0.08 이상으로 유지한다. 배경·hover·누름 위 글자와 위험 문구, 선택 면 위 글자, 위험 배지와 위험 버튼의 글자는 4.5:1 이상, 아이콘·포커스·테두리·선택 면은 3:1 이상이어야 한다.
 - 공용 저장소에서 `python3 -m unittest tests.test_admin_rail`과 `node tools/check_admin_rail.mjs weather 경로/admin-shell.tsx`를 실행한다. 두 번째 명령은 해당 서비스와 실제 셸 파일로 바꾼다. 정적 검사는 직접 쓴 JSX 문자열을 확인한다. 동적 값이나 스프레드로 덮는 경우에는 렌더링 결과를 따로 확인한다. 채택 PR에서 데스크톱 펼침·접힘, 모바일 drawer, 키보드 포커스, 위험 상태와 본문 색 보존을 검증한다.
 
 ### AC-7 밝은 면 예외

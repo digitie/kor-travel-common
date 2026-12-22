@@ -25,6 +25,7 @@ CONSUMERS = (
     "digitie/kor-travel-map",
     "digitie/kor-travel-weather",
     "digitie/kor-travel-transport",
+    "digitie/kor-travel-forest",
     "digitie/kor-travel-docker-manager",
     "digitie/kor-travel-geo",
     "digitie/kor-travel-concierge",

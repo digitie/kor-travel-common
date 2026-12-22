@@ -64,7 +64,7 @@
 | 용어 | 의미 |
 |---|---|
 | common | 이 저장소 `kor-travel-common` |
-| 소비자 | kor-travel-airport(kta)·kor-travel-concierge(ktc)·kor-travel-docker-manager(ktdm)·kor-travel-geo(geo)·kor-travel-map(map)·kor-travel-weather(wx)·pinvi 7개 저장소. pinvi는 admin/사용자 웹/모바일 세 표면 |
+| 소비자 | kor-travel-transport(옛 airport)·kor-travel-concierge(ktc)·kor-travel-docker-manager(ktdm)·kor-travel-geo(geo)·kor-travel-map(map)·kor-travel-weather(wx)·kor-travel-forest(forest)·pinvi 8개 저장소. pinvi는 admin/사용자 웹/모바일 세 표면 |
 | 배포 단위 | tokens·ui·py 3 코드 패키지 + `docs/standards/*` + `templates/*` + `versions.json`·`tools/*.py` |
 | `--kt-*` / `kt-` | 공통 semantic 토큰 변수 접두와 Tailwind 유틸리티 접두(`bg-kt-surface-page`, `h-kt-control`). 전 저장소 0회 사용이라 충돌 없음(열림 O-4, 기본값) |
 | 토큰 정본 | `packages/tokens/tokens.css`. `tokens.json`(DTCG)·`tokens.ts`·`tailwind-preset.cjs`는 생성물(빌드 diff 검사) |
@@ -74,7 +74,7 @@
 | 소비자 필수 2줄 | `@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"` |
 | 별칭 shim | `aliases/map-vocabulary.css` — map·weather·geo 공통 레거시 이름 → `--kt-*`(선택 파일) |
 | `base.scoped.css` | `[data-kt-surface]` 스코프 변형. pinvi admin처럼 한 앱에 두 표면이 있을 때 사용 |
-| 마크업 계약 | `data-slot`·testid·heading 구조·sr-only 문구. 변경은 0.x minor(이관 절 필수)/1.x major |
+| 마크업 계약 | `data-slot`·testid·heading 구조·sr-only 문구. 변경은 minor(이관 절 필수) |
 | OpenAPI 3계층 | M(MUST) / S(SHOULD) / N(MUST NOT). 즉시 MUST는 M2·M4·M9·N6·N7, 나머지는 신규 표면 MUST·기존 표면 SHOULD + 예외 등록 |
 | problem+json | RFC 7807 에러 본문 + 확장 멤버 `code`(UPPER_SNAKE)·`request_id`·`errors[]` |
 | `X-Request-ID` | UUID v4/v7 또는 ULID, ≤128자 ASCII. 검증 실패 시 서버 발급 |

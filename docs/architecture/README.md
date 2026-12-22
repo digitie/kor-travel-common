@@ -40,7 +40,7 @@
 
 ## 1. 범위
 
-kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공통 규칙(색상 톤·UX·OpenAPI·PC/Mobile Web·라이브러리/플랫폼 버전 일치)을 정의하는 GPL-3.0-or-later 라이브러리다. 소비자는 7개 저장소(kor-travel-airport·kor-travel-concierge·kor-travel-docker-manager·kor-travel-geo·kor-travel-map·kor-travel-weather·pinvi)이며 pinvi는 admin·사용자 웹·모바일 세 표면으로 나뉜다. kor-travel-airport Admin(현 실체는 무인증 백업·collector-status 패널, D-20)과 PinVi Admin은 소비자에 포함한다.
+kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공통 규칙(색상 톤·UX·OpenAPI·PC/Mobile Web·라이브러리/플랫폼 버전 일치)을 정의하는 GPL-3.0-or-later 라이브러리다. 소비자는 8개 저장소(kor-travel-transport(옛 airport)·kor-travel-concierge·kor-travel-docker-manager·kor-travel-geo·kor-travel-map·kor-travel-weather·kor-travel-forest·pinvi)이며 pinvi는 admin·사용자 웹·모바일 세 표면으로 나뉜다. kor-travel-airport Admin(백업·collector-status 패널, D-20)과 PinVi Admin은 소비자에 포함한다.
 
 배포 단위는 다음 여섯 가지다(D-01).
 
@@ -116,7 +116,7 @@ kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공�
 |---|---|---|---|
 | 0.x patch | 비파괴(additive)만 | 패키지 CI(`packages`·`python-package`) green | 소비자 범위 `~0.N` 안에서 채택 |
 | 0.x minor | 파괴 허용 | `-rc.N` 태그 → 소비자 PR 검증 → 정식; `CHANGELOG.md` `### Breaking` + 이관 절 필수 | 소비자 PR 필요(이관 절 따라) |
-| 1.0 | GPL 소비자 3곳(map·weather·airport 또는 geo) 채택 후 | 릴리스 runbook 1회 완주(T-501) | 1.x major에서만 파괴 |
+| 1.0 | GPL 소비자 3곳(map·weather·airport 또는 geo) 채택 후 | 릴리스 runbook 1회 완주(T-501) | 파괴 변경은 minor + 이관 절([규칙](packages.md#22-공개-계약semver-대상)) |
 
 파괴 항목(D-31): 토큰 이름/의미, data-slot·testid, prop 기본값(예: DataTable `manualSorting`), 정렬 모드, CSS 파일 경로. 토큰 이름 폐기는 1 minor 동안 alias를 유지한다. tokens·ui·py는 독립 버전이며 ui는 tokens의 호환 minor 하나를 peer로 요구한다.
 

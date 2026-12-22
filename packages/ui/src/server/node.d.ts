@@ -15,4 +15,9 @@ declare module "node:sqlite" {
 declare module "node:fs" {
   export function writeFileSync(path: string, data: string, options: { flag: "wx"; mode: number }): void;
   export function lstatSync(path: string): { isFile(): boolean; mode: number; size: number };
+  export function accessSync(path: string, mode: number): void;
+  export const constants: { W_OK: number; X_OK: number };
+}
+declare module "node:path" {
+  export function dirname(path: string): string;
 }

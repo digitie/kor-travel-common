@@ -42,7 +42,9 @@ common 후보 보존은 T-109a(tokens)·T-212a(UI 0.1)·T-213a(UI 0.2)·T-310a(P
 
 ### 2.2 공개 계약(SemVer 대상)
 
-| 항목 | 파괴(0.x minor / 1.x major) | 비파괴(patch) |
+1.x에서도 파괴 변경을 minor로 낸다. 소비자가 버전 범위가 아니라 정확한 파일과 integrity를 고정하므로 저절로 올라가지 않는다. 대신 CHANGELOG의 해당 판에 `### Breaking`과 이관 절을 반드시 둔다. patch에는 파괴 변경을 넣지 않는다. 이 규칙은 UI와 toast에도 적용한다.
+
+| 항목 | 파괴(minor + 이관 절) | 비파괴(patch) |
 |---|---|---|
 | 토큰 이름·의미(`--kt-*` 역할 목록: surface 4·text 4(+strong)·icon·border·control-line·brand 4·focus·status 4+tint·overlay·radius 2·control 높이 2·rail·duration 2·ease 2·shadow 2·z 5·font 스택) | 이름 변경·삭제·의미 변경(폐기 시 1 minor alias 유지) | 이름 추가 |
 | `kt-` 유틸리티 이름(`theme.css`가 정의하는 `--color-kt-*` 등) | 변경·삭제 | 추가 |
@@ -75,7 +77,7 @@ T-215는 사용자 요청에 따라 로그인·메뉴 native 부품만 먼저 �
 
 | 항목 | 내용 | 파괴 판정 |
 |---|---|---|
-| 마크업 계약 | data-slot·testid·heading 구조·sr-only 문구·geo e2e 셀렉터 대응 — 정본 [ui-contract](../standards/ui-contract.md) | 변경은 0.x minor(이관 절 필수) / 1.x major |
+| 마크업 계약 | data-slot·testid·heading 구조·sr-only 문구·geo e2e 셀렉터 대응 — 정본 [ui-contract](../standards/ui-contract.md) | 변경은 minor(이관 절 필수) |
 | prop 기본값 | Button `type="button"`; DataTable `manualSorting` 기본 `true`(map 호출부 무변경; pinvi `AdminTable` 어댑터가 `false` 명시), `enableSortingRemoval`·`initialSorting`·`rowTestId`·`containerTestId`·`stickyHeader`·`rowSelectionLabel`; Dialog `hasUnsavedInput`·`viewportProps` | 기본값 변경 = 파괴 |
 | 정렬 모드·4상태 | DataTable loading/empty/error/data 계약, sr-only 로딩 문구 | 파괴 |
 | variant·size 이름 | Button variant 7종(default/outline/secondary/ghost/destructive/destructive-solid/link), size 8종(default/sm/xs/lg/icon/icon-sm/icon-xs/icon-lg; xs·lg·icon-xs·icon-lg는 deprecated alias) | 삭제·의미 변경 = 파괴; deprecated alias는 1 minor 유지 |

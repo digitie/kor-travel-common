@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 import * as React from "react";
-import { closeSheet, openSheet, restoreSheetHistory } from "./ops-sheet-history.js";
+import { useBackDismiss } from "./back-dismiss.js";
 import {
   Search,
   Clock3,
@@ -88,32 +88,15 @@ function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolea
   );
 }
 
-function Sheet({ children, close }: { children: (dismiss: () => void) => React.ReactNode; close: () => void }) {
-  const dismissed = React.useRef(false);
-  function dismiss() {
-    dismissed.current = true;
-    close();
-  }
+function Sheet({ children, close }: { children: React.ReactNode; close: () => void }) {
   const ref = React.useRef<HTMLDialogElement>(null);
-  const exit = React.useEffectEvent(close);
+  useBackDismiss({ open: true, onDismiss: close });
   React.useLayoutEffect(() => {
     const dialog = ref.current!;
     const opener = document.activeElement;
     dialog.showModal();
-    const key = crypto.randomUUID?.() ?? String(performance.now());
-    let mounted = true;
-    queueMicrotask(() => {
-      if (mounted) openSheet(key);
-    });
-    function back() {
-      exit();
-    }
-    window.addEventListener("popstate", back);
     return () => {
-      mounted = false;
-      window.removeEventListener("popstate", back);
       dialog.close();
-      closeSheet(key, dismissed.current);
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
@@ -123,10 +106,10 @@ function Sheet({ children, close }: { children: (dismiss: () => void) => React.R
       aria-label="선택 로그 상세"
       onCancel={(e) => {
         e.preventDefault();
-        dismiss();
+        close();
       }}
     >
-      {children(dismiss)}
+      {children}
     </dialog>
   );
 }
@@ -160,9 +143,6 @@ export function OpsLogConsole({
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
-  React.useEffect(() => {
-    if (!opened) restoreSheetHistory();
-  }, [opened]);
   function applyFilters(next: OpsLogQuery) {
     show(false);
     // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록
@@ -244,7 +224,7 @@ export function OpsLogConsole({
           turn={turn}
         />
         {narrow ? (
-          opened && <Sheet close={() => show(false)}>{inspect}</Sheet>
+          opened && <Sheet close={() => show(false)}>{inspect(() => show(false))}</Sheet>
         ) : (
           <section className="card inspector" aria-label="선택 로그">
             {inspect()}

@@ -2,19 +2,28 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/alert-dialog.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 공통 경로·아이콘 연결; 2026-11-12 — viewport 스크롤·overlay 전달·표현 opt-in; 2026-11-24 — grid 칸을 minmax(0,1fr)로 묶어 넓은 자식이 모달을 넓히지 않게
+// Modified: 2026-11-11 — 공통 경로·아이콘 연결; 2026-11-12 — viewport 스크롤·overlay 전달·표현 opt-in; 2026-11-24 — grid 칸을 minmax(0,1fr)로 묶어 넓은 자식이 모달을 넓히지 않게; 2026-12-22 — 뒤로 가기 닫기 opt-in
 "use client";
 
 import * as React from "react"
 import { cn } from "./utils.js"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
+import { useBackDismissRoot } from "./back-dismiss-root.js"
 import { Button } from "./button.js"
 
+type AlertDialogRootProps = React.ComponentProps<typeof AlertDialogPrimitive.Root>
+
+function BackDismissAlertDialog(props: AlertDialogRootProps) {
+  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...useBackDismissRoot(props)} />
+}
+
+/** `backDismiss`를 켜면 뒤로 가기를 취소로 처리한다. 기본은 끔이고 마운트한 뒤 바꾸지 않는다. */
 function AlertDialog({
+  backDismiss = false,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+}: AlertDialogRootProps & { backDismiss?: boolean }) {
+  return backDismiss ? <BackDismissAlertDialog {...props} /> : <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
 }
 
 function AlertDialogTrigger({

@@ -4,6 +4,8 @@
 
 [ADR-017](../adr/017-shadcn-radix-shared-components.md)과 [T-218](../tasks/T-218-radix-library-unification.md)의 사용자 지시로 Geo·Map·Weather·Concierge·Docker Manager·Pinvi·Transport를 실제 공통 라이브러리 소비 대상으로 승인했다. 웹8개 표면은 UI/tokens, Pinvi 모바일은 tokens·NativeWind5 RC·대응 네이티브 라이브러리를 사용한다. 필요한 목록은 [라이브러리 규약](../standards/frontend-libraries.md), 버전 정본은 [versions.json](../../versions.json), 배포물 bytes는 [중앙 원장](../../frontend-artifacts.json)이다. 실제 검증·머지·배포 수용은 T-218에서 별도 정산한다.
 
+[kor-travel-forest](https://github.com/digitie/kor-travel-forest)는 2026-12-22에 여덟 번째 소비자로 등록했다. Transport를 복사해 시작했고 관리 화면과 MCP 화면이 UI·tokens 1.7.3을, 백엔드가 Python 1.10.0을 쓴다. 아직 배포 전이며 숲·산 데이터 수집은 예정이다. 이름 전환 순서는 [T-515](../tasks/T-515-forest-consumer.md)에 있다.
+
 아래 §1~7의 표·선행 조건은 2026-09 조사와 단계 계획의 이력이다. 당시 Pinvi 사용자 표면·모바일과 Transport 이전 이름의 범위를 현재 프론트 승인·배포 상태와 구분해서 읽는다.
 
 
@@ -191,7 +193,7 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 
 | 약칭 | 저장소 | 기준 커밋 | 라이선스 | Admin 표면 | 프론트(설치 기준) | 백엔드 | 근거 |
 |---|---|---|---|---|---|---|---|
-| kta | kor-travel-airport | `2bb1111`(main); WIP `99b3f98` `codex/shadcn-ui-foundation` | GPL-3.0 원문 674행(버전 미지정) | 무인증 백업·collector-status 패널 + `/v1/admin/*`(ADR-003 무인증 의도, D-20) | main: 순수 CSS 1,844행, Next 16.3.2, React 19, TS 7.0.2, ESLint 없음; WIP: Tailwind 4.3.3 + shadcn `base-nova` + base-ui 1.8 | FastAPI, RFC7807(`code`·`request_id` 없음, 스펙 422 불일치), export만·CI drift 없음, `uv.lock` CI만(Docker pip) | [kor-travel-airport §8](../survey/inventory/kor-travel-airport.md#8-공통화-후보)·[§9](../survey/inventory/kor-travel-airport.md#9-이-저장소-고유-차이주의점) §1·§3.2·§9, `vm` §6 |
+| kta | kor-travel-airport | `2bb1111`(main); WIP `99b3f98` `codex/shadcn-ui-foundation` | GPL-3.0 원문 674행(버전 미지정) | 백업·collector-status 패널 + `/v1/admin/*`(D-20) | main: 순수 CSS 1,844행, Next 16.3.2, React 19, TS 7.0.2, ESLint 없음; WIP: Tailwind 4.3.3 + shadcn `base-nova` + base-ui 1.8 | FastAPI, RFC7807(`code`·`request_id` 없음, 스펙 422 불일치), export만·CI drift 없음, `uv.lock` CI만(Docker pip) | [kor-travel-airport §8](../survey/inventory/kor-travel-airport.md#8-공통화-후보)·[§9](../survey/inventory/kor-travel-airport.md#9-이-저장소-고유-차이주의점) §1·§3.2·§9, `vm` §6 |
 | ktc | kor-travel-concierge(TripMate) | `7945305` | MIT(정렬 대상 L8) | admin | Next 16.2.7, base-ui 1.5 `base-nova` 18종(map 계보 부분집합), `--ktc-*` 125회, `@config`, maplibre-gl 6.0 | FastAPI, `/api/v1`, `{detail}`, `requirements.txt` 4벌 하한만(`mcp<2` 사고 2026-09-04), CI 없음, 라우터 단일 파일 3,759줄 | [kor-travel-concierge §8](../survey/inventory/kor-travel-concierge.md#8-공통화-후보)·[§9](../survey/inventory/kor-travel-concierge.md#9-이-저장소-고유-차이주의점), `vm` §5.2 |
 | ktdm | kor-travel-docker-manager(ktdctl) | `862562d` | MIT(L8) | admin | Next 14.2.35, React 18.3.1, ESLint 8, Tailwind 4.3.1 `@theme` OKLCH, `ops-*` CSS, shadcn 미도입, Node 20 CI | FastAPI, `/api/v1`, `{detail}`, SQLite, Poetry(lock 미커밋), systemd+venv(컨테이너 아님), 포트 정본 `docs/ports.md` | [kor-travel-docker-manager §8](../survey/inventory/kor-travel-docker-manager.md#8-공통화-후보)·[§9](../survey/inventory/kor-travel-docker-manager.md#9-이-저장소-고유-차이주의점) §2·§6 |
 | geo | kor-travel-geo(+kor-travel-geo-ui) | `1d9d74d` | GPL-3.0-only(O-20) | admin ui | Next 16.2.12, React 18.3.1(ADR-019), radix-ui 1.6 `radix-nova`, `@config` 잔존, Tailwind 4.3.1, openapi-typescript 7.13, Node 20 CI | FastAPI, `/v1/healthz`·`/v1/readyz`, envelope 3종(VWorld/v2/legacy), 검증 400, ruff+mypy strict+import-linter, Python lock 없음 | [kor-travel-geo §8](../survey/inventory/kor-travel-geo.md#8-공통화-후보)·[§9](../survey/inventory/kor-travel-geo.md#9-이-저장소-고유-차이주의점) §3.1·§9 |

@@ -1,3 +1,21 @@
+## UI · tokens · toast 1.8.0 후보
+
+- 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
+- 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다. 앱의 패널이 왼쪽에 있으면 그 옆에서 시작하게 할 수 있고, 접고 펴도 내용의 스크롤과 초점이 그대로다.
+- 관리 메뉴 색과 `AdminRailService`에 `forest`를 추가한다. 다른 서비스의 색은 바뀌지 않는다.
+- 소비자 등록부에 `kor-travel-forest`를 추가한다. 검사는 보고만 한다.
+
+### Breaking
+
+- 관리자 비밀번호 변경을 켜지 않은 앱은 준비 상태 조회에 503 대신 200과 `state: "unconfigured"`로 답한다. 저장소에 쓸 수 없으면 `version`과 함께 `state: "read_only"`를 준다. 변경 요청의 오류 코드에 `UNCONFIGURED`와 `READ_ONLY`가 생긴다. 로그인과 정상 응답은 그대로다.
+- 운영 콘솔 로그 상세의 방문 기록 표시가 `history.state.opsLogSheet`에서 `history.state.ktBack`으로 바뀐다. 이 화면이 열리면 `history.pushState`·`replaceState`를 감싸고, 창을 닫은 뒤 약 20ms에 `history.go`로 기록을 치우며, 창을 닫는 `popstate`를 앱의 처리기에 전달하지 않는다.
+
+### 1.7.4에서 이관
+
+- 비밀번호 변경: 미설정 조회를 503으로 기대하는 경로 시험을 200과 `state`로 바꾼다. 기능을 켠 앱의 배포 뒤 점검은 상태 코드가 아니라 본문에 `version`이 있고 `state`가 없는지로 한다. 경로 설정이 빠진 고장도 `unconfigured`로 보인다. [앱별 목록](docs/tasks/T-512-admin-settings-unification.md#비밀번호-변경의-준비-상태-구분)
+- 로그 상세 시험: `Boolean(history.state?.opsLogSheet)`는 이제 늘 `false`라 아무것도 확인하지 못한다. `(history.state?.ktBack?.above ?? 0) === 0`을 기다리게 바꾸고, `history.back`을 가로채던 시험은 `history.go`를 가로챈다. [앱별 목록](docs/tasks/T-227-back-dismiss-detail-sheet.md#180으로-올릴-때-고칠-곳)
+- Navigation API로 이탈을 막는 화면이 있으면 [사용법의 한계](packages/ui/README.md#뒤로-가기로-창-닫기)를 먼저 확인한다.
+
 ## UI · tokens · toast 1.7.4 후보
 
 - Next.js 보안 수정판을 기준으로 삼는다. `next`, `eslint-config-next`, `@next/eslint-plugin-next`는 16.5.3, Next가 요구하는 `sharp`는 0.35.6이다. `next` 하한은 16.5.2이며 취약한 16.0.0~16.5.1은 `blocked`로 막는다. 만료 전인 Map의 Next 예외는 이미 해소돼 지웠다.
