@@ -79,19 +79,7 @@ function Screens() {
 }
 const opened = () => screen.queryAllByRole("group").map(element => element.getAttribute("aria-label"));
 
-it("라우터가 먼저 기록을 고쳐도 뒤로 가기가 창을 하나씩 닫는다", async () => {
-  render(<Screens />);
-  await click("상세 열기");
-  await click("날씨 열기");
-  await back();
-  expect(opened()).toEqual(["상세"]);
-  await back();
-  expect(opened()).toEqual([]);
-  expect(shown).toBe("/map");
-  await back();
-  expect(shown).toBe("/previous");
-});
-
+// 라우터가 먼저라는 것을 이동을 겪기 전에 아는지 보므로 맨 앞에 둔다.
 it("닫은 뒤에는 스스로 이동하지 않아 진행 중인 이동을 끊지 않고, 새 페이지가 남은 기록을 쓴다", async () => {
   render(<Screens />);
   await click("상세 열기");
@@ -107,6 +95,19 @@ it("닫은 뒤에는 스스로 이동하지 않아 진행 중인 이동을 끊�
   expect(history.length).toBe(length);
   expect(history.state).toEqual({ __NA: true });
   await back();
+  expect(shown).toBe("/map");
+  await back();
+  expect(shown).toBe("/previous");
+});
+
+it("라우터가 먼저 기록을 고쳐도 뒤로 가기가 창을 하나씩 닫는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  await click("날씨 열기");
+  await back();
+  expect(opened()).toEqual(["상세"]);
+  await back();
+  expect(opened()).toEqual([]);
   expect(shown).toBe("/map");
   await back();
   expect(shown).toBe("/previous");

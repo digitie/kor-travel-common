@@ -90,6 +90,15 @@ const count = (mark: Mark | undefined) => layers.filter(({ group }) => group && 
 /** Navigation API가 없으면 비어 있어 갈 자리가 있는지 알 수 없다. */
 const reach = () => (window as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
 
+/**
+ * 창이 사라진 뒤에 기록을 치우므로 컴포넌트가 없어져도 취소하지 않는다. 시험 환경(jsdom)이 먼저 끝나 window가 없으면 그만둔다.
+ */
+function later(run: () => void, ms = 0) {
+  return setTimeout(() => {
+    if (typeof window !== "undefined") run();
+  }, ms);
+}
+
 function schedule() {
   if (scheduled) return;
   scheduled = true;
@@ -101,10 +110,10 @@ function schedule() {
 
 function move(delta: number) {
   // 창을 닫고 바로 새 문서로 가는 화면이 있다. go()가 그 이동을 지우므로 조금 기다리고, 그 사이 이동이 시작되면 그만둔다.
-  const timer = setTimeout(() => {
+  const timer = later(() => {
     moving!.started = true;
     // 갈 자리가 없으면 popstate가 오지 않는다. 그때는 지금 자리를 원래 페이지로 보고 계속한다.
-    moving!.timer = setTimeout(() => {
+    moving!.timer = later(() => {
       for (const layer of layers) if (layer.group === here.mark!.id) layer.group = undefined;
       write({ ...here.mark!, above: 0 });
       resume();
@@ -129,7 +138,7 @@ function settle() {
   if (moving || leaving || document.visibilityState === "hidden") return;
   if (passed()) {
     // popstate는 같은 차례에 이어서 온다. 오지 않으면 우리를 거치지 않은 기록 변경이므로 지금 자리에서 다시 맞춘다.
-    setTimeout(() => {
+    later(() => {
       if (!passed()) return;
       here = entry();
       gone = 0;
@@ -205,7 +214,7 @@ function onPopState(event: PopStateEvent) {
   if (moving && !moving.started) return;
   // Safari는 popstate가 끝난 뒤 스크롤을 되돌리므로 그다음에 원래 방식으로 바꾼다.
   const { scroll } = mark;
-  if (scroll) setTimeout(() => {
+  if (scroll) later(() => {
     const now = entry().mark;
     if (now?.id === mark.id && now.above === mark.above) history.scrollRestoration = scroll;
   });
