@@ -25,7 +25,7 @@ type Mark = {
 };
 type Entry = { mark?: Mark; state: unknown; href: string };
 /** `group`은 이 창의 기록이 있는 묶음이다. 없으면 아직 기록하지 않았다. */
-type Layer = { order: number; dismiss: () => void; group?: number };
+type Layer = { order: number; dismiss: () => void; group?: number; closed?: boolean };
 type Move = {
   /** 도착할 자리(above). 더 아래에 닿으면 그만큼은 그 사이 사용자가 누른 뒤로 가기다. */
   target: number;
@@ -177,7 +177,7 @@ function onPopState(event: PopStateEvent) {
     if (!top) break;
     flushSync(top.dismiss);
     // 앱이 닫지 않았다(저장하지 않은 내용, 저장 중). settle이 방금 지나온 기록으로 되돌린다.
-    if (layers.includes(top)) return schedule();
+    if (!top.closed) return schedule();
   }
   // 치우지 못한 기록(닫으면서 연 전화 앱 등)에서 눌렀다. 헛돌지 않게 그만큼 더 간다.
   const stale = Math.min(steps, expected - open);
@@ -259,6 +259,7 @@ export function useBackDismiss({ open, onDismiss }: BackDismissOptions) {
     layers.sort((a, b) => a.order - b.order);
     schedule();
     return () => {
+      layer.closed = true;
       layers.splice(layers.indexOf(layer), 1);
       schedule();
     };
