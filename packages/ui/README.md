@@ -128,6 +128,12 @@ useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false)
 - `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
 - 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다.
 - 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다.
+- 한계: `navigation`의 `navigate` 이벤트에서 뒤로 가기를 막는 화면(저장하지 않은 내용 확인 등)과 부딪친다. 창을 닫거나 기록을 정리하는 이동에도 이탈 확인이 뜨고, 그 이동을 막으면 기록이 어긋난다. 이런 앱은 아래처럼 창의 기록 안에서 뒤로 가는 이동을 제외한 뒤 켠다. 닫기를 거절했을 때는 한 칸 앞으로 되돌아가므로 그 이동도 제외되는지 앱에서 시험한다.
+
+  ```ts
+  const steps = navigation.currentEntry.index - event.destination.index;
+  if (steps > 0 && steps <= (history.state?.ktBack?.above ?? 0)) return; // 창을 닫는 이동
+  ```
 - 한계: 거절 직후 수 ms 안에 들어온 뒤로 가기는 브라우저가 버릴 수 있다. Firefox와 Safari는 창을 닫은 뒤 기록을 정리하는 짧은 동안(느린 기기에서는 100ms를 넘는다) 온 뒤로 가기를 합쳐 한 번이 헛돌 수 있다. 창을 연 채 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다. React Native는 대상이 아니다.
 
 ## 지도 상세 틀
@@ -162,7 +168,7 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
   // 넓은 화면의 지도 왼쪽 여백 = 앱 패널의 폭 + width
   <DetailSheet ref={measure} style={{ "--kt-detail-left": `${panelWidth}px` } as CSSProperties} …>
   ```
-- 상세 안의 한 위치(예: 날씨)로 스크롤했다가 요약 위치로 돌아오는 것도 한 단계로 받는다. `DetailSheet` 안의 컴포넌트에서 `useBackDismiss({ open: atWeather, onDismiss: toSummary })`를 부르면 뒤로 가기와 Escape가 상세보다 먼저 이 단계를 닫는다. X도 같게 하려면 `DetailSheetClose`의 `onClick`에서 `event.preventDefault()` 뒤 `toSummary()`를 부른다. 스크롤과 초점 이동은 앱이 한다.
+- 상세 안의 한 위치(예: 날씨)로 스크롤했다가 요약 위치로 돌아오는 것도 한 단계로 받는다. `DetailSheet` 안의 컴포넌트에서 `useBackDismiss({ open: atWeather, onDismiss: toSummary })`를 부르면 뒤로 가기와 Escape가 상세보다 먼저 이 단계를 닫는다. X도 같게 하려면 `DetailSheetClose`의 `onClick`에서 `event.preventDefault()` 뒤 `toSummary()`를 부른다. 스크롤과 초점 이동은 앱이 한다. 스크롤 상자는 `DetailSheetBody`의 `ref`로 얻는다.
 - 상세 안의 다른 화면(날씨 등)은 패널 안에서 내용을 바꾸고 `useBackDismiss`로 뒤로 가기를 받는다. 날씨 버튼으로 전체 높이를 열려면 `expanded`와 `onExpandedChange`를 쓴다.
 - 닫으면 연 요소로 초점이 돌아간다. 마커처럼 초점을 받지 않는 곳에서 열면 `finalFocus`로 지정한다. Safari는 마우스로 누른 버튼에 초점을 주지 않는다.
 - 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.

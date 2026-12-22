@@ -20,6 +20,21 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 - 상세 안의 위치 이동은 `useBackDismiss`를 한 번 더 불러 한 단계로 만든다. 상세 틀은 본문의 위치를 알지 않는다.
 - 색과 여백은 정하지 않는다. PinVi 소유자가 시안을 확인하는 중이다.
 
+## 1.8.0으로 올릴 때 고칠 곳
+
+로그 상세의 방문 기록 표시가 `history.state.opsLogSheet`에서 `history.state.ktBack`으로 바뀌었다. 옛 표시를 읽는 시험은 실패하지 않고 늘 통과해 아무것도 확인하지 못한다.
+
+| 앱 | 시험 | 바꿀 내용 |
+|---|---|---|
+| Weather | `e2e/ops-console.spec.ts`의 좁은 화면 로그 상세 | `Boolean(history.state?.opsLogSheet)`가 `false`인지 → `(history.state?.ktBack?.above ?? 0) === 0`인지 |
+| Geo | `tests/e2e/ops-logs.spec.ts`의 모바일 상세 두 시험 | 위와 같다. 탭 이탈 시험은 `history.back` 대신 `history.go`를 가로채고, 한 프레임이 아니라 정리 시간(약 20ms)보다 오래 기다린다. |
+
+앱 코드에서 달라지는 점은 다음과 같다. `useBackDismiss`를 쓰는 화면이 한 번이라도 열리면 적용된다.
+
+- `history.pushState`와 `history.replaceState`를 감싼다. 정리하는 동안 부른 `pushState`는 정리가 끝난 뒤 실행된다.
+- 창을 닫으면 약 20ms 뒤 `history.go`로 기록을 치운다. 닫은 직후 `history.state`나 뒤로 가기를 확인하는 시험은 위 조건을 기다린다.
+- 창을 닫는 `popstate`는 앱과 라우터의 처리기에 가지 않는다.
+
 ## 수용 기준
 
 - [x] 뒤로 가기는 마지막에 연 것만 닫고, 버튼·Escape·바깥 누르기로 닫아도 기록이 남지 않는다.

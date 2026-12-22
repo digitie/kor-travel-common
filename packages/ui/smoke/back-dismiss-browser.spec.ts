@@ -16,6 +16,10 @@ async function open(page: Page) {
   await expect(sheet(page)).toBeFocused();
 }
 /** 문서를 새로 읽은 뒤에는 스크립트가 준비돼야 닫힌 창의 기록을 건너뛴다. 그전의 뒤로 가기는 그 기록에서 멈춘다. */
+/** 등장 효과와 높이 변화가 끝날 때까지 기다린다. */
+async function expectStill(page: Page) {
+  await sheet(page).evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+}
 const expectSettled = (page: Page) => expectSettledAt(page, 0);
 /** 열린 단계의 수와 방문 기록의 수가 같아질 때까지 기다린다. */
 async function expectSettledAt(page: Page, count: number) {
@@ -144,6 +148,26 @@ test("일정 패널을 접고 펴도 상세는 그 옆에 붙고 스크롤과 �
   await expectNoTrace(page);
 });
 
+for (const width of [390, 1440]) test(`본문 끝에 초점을 줘도 본문만 스크롤된다(${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await open(page);
+  const outside = () => page.evaluate(() => {
+    const all = [document.scrollingElement!, ...document.querySelectorAll('[data-testid="map"], [data-slot="detail-sheet"]')];
+    return all.map(node => [node.scrollTop, node.scrollHeight - node.clientHeight]);
+  });
+  await expectStill(page);
+  const before = await outside();
+  const title = page.getByRole("heading", { name: "첫 장소" });
+  const top = (await title.boundingBox())!.y;
+  for (const target of [page.getByRole("checkbox", { name: "알림 받기" }), button(page, "맨 끝버튼")]) {
+    await target.evaluate((node: HTMLElement) => { node.focus(); node.scrollIntoView({ block: "center" }); });
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+    expect(await outside()).toEqual(before);
+    expect((await title.boundingBox())!.y).toBeCloseTo(top, 0);
+  }
+});
+
 for (const width of [390, 1440]) test(`상세 안의 위치에서 요약 위치로, 그다음 닫힘으로 두 단계를 간다(${width}px)`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await open(page);
@@ -263,7 +287,7 @@ test.describe("끌기", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   async function drag(page: Page, distance: number) {
     // 패널이 움직이는 중에 누르면 머리글이 아니라 본문의 이동 버튼이 눌릴 수 있다.
-    await sheet(page).evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+    await expectStill(page);
     const box = (await page.locator('[data-slot="detail-sheet-title"]').boundingBox())!;
     const x = box.x + 20;
     const y = box.y + box.height / 2;

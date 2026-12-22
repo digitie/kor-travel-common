@@ -183,7 +183,7 @@ it("꺼진 기능은 오류가 아닌 안내로, 읽기 전용과 고장은 다�
   try {
     request.mockResolvedValueOnce(Response.json({ state: "unconfigured" }));
     const { rerender } = render(<AdminPasswordSettings sessionKey="off" />);
-    expect(await screen.findByText("이 앱에서는 비밀번호 변경이 꺼져 있습니다.")).toHaveAttribute("role", "status");
+    expect(await screen.findByText("이 앱에서는 비밀번호 변경이 꺼져 있습니다. 전에 켰다면 저장소 설정을 확인해 주세요.")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("button")).toBeNull();
     request.mockResolvedValueOnce(Response.json({ version: 3, state: "read_only" }));
     rerender(<AdminPasswordSettings sessionKey="read-only" />);

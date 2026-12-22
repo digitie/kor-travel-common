@@ -74,7 +74,7 @@
 | 소비자 필수 2줄 | `@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"` |
 | 별칭 shim | `aliases/map-vocabulary.css` — map·weather·geo 공통 레거시 이름 → `--kt-*`(선택 파일) |
 | `base.scoped.css` | `[data-kt-surface]` 스코프 변형. pinvi admin처럼 한 앱에 두 표면이 있을 때 사용 |
-| 마크업 계약 | `data-slot`·testid·heading 구조·sr-only 문구. 변경은 0.x minor(이관 절 필수)/1.x major |
+| 마크업 계약 | `data-slot`·testid·heading 구조·sr-only 문구. 변경은 minor(이관 절 필수) |
 | OpenAPI 3계층 | M(MUST) / S(SHOULD) / N(MUST NOT). 즉시 MUST는 M2·M4·M9·N6·N7, 나머지는 신규 표면 MUST·기존 표면 SHOULD + 예외 등록 |
 | problem+json | RFC 7807 에러 본문 + 확장 멤버 `code`(UPPER_SNAKE)·`request_id`·`errors[]` |
 | `X-Request-ID` | UUID v4/v7 또는 ULID, ≤128자 ASCII. 검증 실패 시 서버 발급 |

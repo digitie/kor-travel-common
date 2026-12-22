@@ -5,7 +5,7 @@
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
   createContext, use, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore,
-  type ComponentProps, type MouseEvent, type PointerEvent, type RefObject,
+  type ComponentProps, type MouseEvent, type PointerEvent, type Ref, type RefObject,
 } from "react";
 import { dismissTopLayer, useBackDismiss } from "./back-dismiss.js";
 import { useDialogFocusReturn } from "./dialog-focus-return.js";
@@ -36,6 +36,16 @@ function useMedia(query: string) {
     return () => media?.removeEventListener("change", notify);
   }, [query]);
   return useSyncExternalStore(subscribe, () => Boolean(window.matchMedia?.(query).matches), () => false);
+}
+
+/** 앱이 넘긴 ref와 함께 쓴다. 폭을 재는 콜백 ref가 렌더할 때마다 떨어졌다 붙지 않게 한다. */
+function useSharedRef<T>(own: RefObject<T | null>, ref: Ref<T> | undefined) {
+  return useCallback((node: T | null) => {
+    own.current = node;
+    if (typeof ref === "function") return ref(node);
+    if (ref) ref.current = node;
+    return undefined;
+  }, [own, ref]);
 }
 
 export interface DetailSheetProps extends ComponentProps<"section"> {
@@ -78,13 +88,7 @@ function OpenSheet({
     onExpandedChange?.(next);
   };
   useBackDismiss({ open: expanded && !docked, onDismiss: () => setExpanded(false) });
-  // 폭을 재는 앱의 콜백 ref가 렌더할 때마다 떨어졌다 붙지 않게 한다.
-  const attach = useCallback((node: HTMLElement | null) => {
-    panel.current = node;
-    if (typeof ref === "function") return ref(node);
-    if (ref) ref.current = node;
-    return undefined;
-  }, [ref]);
+  const attach = useSharedRef(panel, ref);
   usePanelFocus(panel, contentKey, initialFocus, finalFocus);
   usePanelEscape(panel);
   return (
@@ -240,10 +244,10 @@ export function DetailSheetClose({ className, children, onClick, ...props }: Com
   );
 }
 
-/** 넘치는 내용은 이 안에서만 스크롤한다. */
-export function DetailSheetBody({ className, ...props }: ComponentProps<"div">) {
+/** 넘치는 내용은 이 안에서만 스크롤한다. 본문 안의 위치로 옮기려면 `ref`로 이 요소를 스크롤한다. */
+export function DetailSheetBody({ className, ref, ...props }: ComponentProps<"div">) {
   const { bodyId, contentKey } = useDetailSheet();
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [contentKey]);
-  return <div data-slot="detail-sheet-body" {...props} ref={body} id={bodyId} className={cn("kt-detail-sheet-body", className)} />;
+  return <div data-slot="detail-sheet-body" {...props} ref={useSharedRef(body, ref)} id={bodyId} className={cn("kt-detail-sheet-body", className)} />;
 }

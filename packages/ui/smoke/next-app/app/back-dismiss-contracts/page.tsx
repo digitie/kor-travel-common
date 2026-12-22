@@ -81,6 +81,8 @@ function Contracts() {
             <h3 ref={forecast}>예보</h3>
             <textarea aria-label="메모" />
             <div className="h-[600px]">긴 내용</div>
+            <label><input type="checkbox" className="sr-only" />알림 받기</label>
+            <button type="button"><span className="sr-only">맨 끝</span>버튼</button>
           </>}
         </DetailSheetBody>
       </DetailSheet>

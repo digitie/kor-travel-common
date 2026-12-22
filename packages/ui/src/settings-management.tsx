@@ -272,7 +272,7 @@ export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | num
     <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
   </div>;
   if (!data) return <p role="status">변경 권한 확인 중</p>;
-  if (data.state === "unconfigured") return <p role="status" className="text-sm text-muted-foreground">이 앱에서는 비밀번호 변경이 꺼져 있습니다.</p>;
+  if (data.state === "unconfigured") return <p role="status" className="text-sm text-muted-foreground">이 앱에서는 비밀번호 변경이 꺼져 있습니다. 전에 켰다면 저장소 설정을 확인해 주세요.</p>;
   if (data.state === "read_only") return <div className="flex flex-wrap items-center gap-3">
     <p role="status" className="text-sm text-muted-foreground">비밀번호 저장소가 읽기 전용이라 변경할 수 없습니다. 로그인은 그대로 사용할 수 있습니다. 저장소의 쓰기 권한을 확인해 주세요.</p>
     <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>

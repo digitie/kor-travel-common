@@ -22,7 +22,7 @@ kor-travel 제품군(kor-travel-transport·concierge·docker-manager·geo·map·
 | kor-travel-map | map | admin UI·API·Dagster | tokens·ui·py 1차 | — |
 | kor-travel-weather | wx | admin(Tailwind 미도입)·API | tokens 1차(별칭 shim)·py 1차 | — |
 | pinvi | pinvi | admin(PinVi Admin)·사용자 웹·모바일(규칙만) | tokens·ui 1차(admin) | L6 라이선스 선언(O-1) |
-| kor-travel-airport | kta | 무인증 백업·collector 패널(Admin)·API | tokens·소형 ui·py 1차 | WIP 병합(O-9) |
+| kor-travel-airport | kta | 백업·collector 패널(Admin)·API | tokens·소형 ui·py 1차 | WIP 병합(O-9) |
 | kor-travel-geo | geo | React 18 admin·API | tokens → React 19 후 ui, py 2차 | React 19 승인(O-25) |
 | kor-travel-concierge | ktc | frontend·API | 규칙·`tokens.json` 참조 → L8 후 코드 | L8 GPL 정렬(O-2), CI 신설 |
 | kor-travel-docker-manager | ktdm | Next 14 frontend·API | 업그레이드 후 tokens, L8 후 ui·py | L8 GPL 정렬(O-2) |

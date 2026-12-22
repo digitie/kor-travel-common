@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode, useRef, useState, type CSSProperties } from "react";
+import { createRef, StrictMode, useRef, useState, type CSSProperties } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle, type DetailSheetProps,
@@ -177,4 +177,19 @@ it("시작 위치나 내용이 다시 그려져도 앱의 콜백 ref는 떨어�
   expect(attach).toHaveBeenCalledTimes(1);
   unmount();
   expect(detach).toHaveBeenCalledTimes(1);
+});
+
+it("본문에 앱이 넘긴 ref를 함께 쓰고 대상이 바뀌면 맨 위로 올린다", () => {
+  media(true);
+  const body = createRef<HTMLDivElement>();
+  const view = (key: string) => <DetailSheet open contentKey={key} aria-label={key} onClose={() => {}}><DetailSheetBody ref={body}>내용</DetailSheetBody></DetailSheet>;
+  const { rerender, unmount } = render(view("서울역"));
+  expect(body.current).toHaveAttribute("data-slot", "detail-sheet-body");
+  body.current!.scrollTop = 80;
+  rerender(view("서울역"));
+  expect(body.current!.scrollTop).toBe(80);
+  rerender(view("부산역"));
+  expect(body.current!.scrollTop).toBe(0);
+  unmount();
+  expect(body.current).toBeNull();
 });

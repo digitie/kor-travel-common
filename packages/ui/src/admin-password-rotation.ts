@@ -125,7 +125,8 @@ function writable(path: string) {
  * 단일 관리자 전용. 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다.
  *
  * `path`가 `undefined`면 변경 기능을 켜지 않은 것이다. 고장이 아니므로 조회는 200과 `state: "unconfigured"`로 답한다.
- * 빈 문자열이나 상대 경로는 잘못된 설정이라 고장(503 `UNAVAILABLE`)으로 본다.
+ * 켰던 앱의 배포 설정에서 경로가 빠진 고장도 같은 값이라 여기서는 구분할 수 없다. 켠 앱의 점검은 `version`이 있고 `state`가
+ * 없는지로 판정한다. 빈 문자열이나 상대 경로는 잘못된 설정이라 고장(503 `UNAVAILABLE`)으로 본다.
  */
 export function createPasswordRotation({ path, actor, bootstrapHash }: Options) {
   function store<T>(action: (db: DatabaseSync) => T) {
