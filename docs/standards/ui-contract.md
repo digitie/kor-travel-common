@@ -204,6 +204,20 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `buildAdminMenu` / `admin-menu` | 그룹 id `home`·도메인·`ops-pipeline`·`ops-monitoring`·`ops-extensions`·`system`, 시스템 라벨 `시스템`, 앱 전용 링크 그룹 기본 라벨 `운영 도구`(`opsMenuGroups({ extensionsLabel })`로 앱이 바꿈, id는 그대로), 항목 `파일 관리`·`백업`·`설정`·`API 점검`. |
 | `AdminShell` `railTone` / `admin-shell` | 기본 `surface`. `brand`면 rail·drawer에 `data-tone=brand`·`data-kt-surface=rail`과 `--kt-rail-*` 재정의를 둔다. 기본값을 `brand`로 바꾸는 것은 파괴 항목이다. |
 
+### 4.10 뒤로 가기와 지도 상세 틀(T-227, 미발행)
+
+사용법은 [UI README](../../packages/ui/README.md#뒤로-가기로-창-닫기)가 설명하고, 아래가 계약이다.
+
+| export/subpath | 공개 계약 |
+|---|---|
+| `useBackDismiss`·`BackDismissRoot`·`dismissTopLayer` / `back-dismiss` | `{open, onDismiss}`. 열린 창마다 같은 주소의 방문 기록을 하나 두고 `history.state.ktBack`에 표시한다. 뒤로 가기는 마지막 창 하나에만 전달하고, 창이 어떤 방법으로 닫혀도 기록을 회수한다. `onDismiss` 뒤에도 `open`이면 기록을 되돌린다. 이 이동의 `popstate`는 다른 처리기에 전달하지 않는다. |
+| `backDismiss` / `dialog`·`alert-dialog`·`confirm-dialog` | 기본 `false`. 켜면 뒤로 가기가 `onOpenChange(false)`(확인 창은 취소)를 부른다. 처리 중(`pending`)인 확인 창은 닫히지 않는다. 기본값을 바꾸는 것은 파괴 항목이다. |
+| `DetailSheet` / `detail-sheet` | `section[role=dialog][data-slot=detail-sheet]`, `aria-modal` 없음, `data-docked`·`data-expanded`(`true`\|`false`), 끄는 동안 `data-dragging`. `dockedQuery` 기본 `(min-width: 64rem)`. 이름은 `DetailSheetTitle`(`h2`)이나 `aria-label`로 준다. 패널 밖 입력칸과 다른 창의 Escape는 무시한다. |
+| `DetailSheetHandle`·`Header`·`Title`·`Close`·`Body` / `detail-sheet` | `detail-sheet-*`. 손잡이는 `상세 크게 보기`·`상세 줄이기` 버튼(`aria-expanded`·`aria-controls`)이며 넓은 화면에서는 그리지 않는다. 닫기 기본 이름 `닫기`. |
+| `detail-sheet.css` | `@layer components`에 배치만 둔다. 공개 변수는 `--kt-detail-peek`·`-full`·`-width`·`-left`·`-z`다. |
+
+관리 화면 지도의 오른쪽 상세는 계속 [`MapDetailOverlay`](map-controls.md)를 쓴다. `DetailSheet`는 사용자 지도처럼 모바일 높이 단계와 뒤로 가기가 필요한 화면에 쓴다.
+
 ## 5. 문구 사전
 
 **UC-4 (MUST)** 아래 문자열은 계약이며 변경은 파괴 항목이다. 소비자 e2e는 이 문구를 그대로 단언할 수 있다.

@@ -20,14 +20,14 @@
 | [responsive-web.md](responsive-web.md) | 표면 분류·breakpoint·검사 폭·터치·타이포 하한·안전영역·overflow·다크 기본·모바일 셸 | 전 앱(웹); 모바일 앱은 터치·안전영역만 | 6폭 시각 기준선(`templates/playwright.baseline.ts`), e2e 320px 게이트 | `RW-n` | T-106 |
 | [frontend-stack.md](frontend-stack.md) | Next/React/TS/Tailwind/shadcn/base-ui/ESLint/Vitest/Playwright 표준 구성 파일·품질 게이트·`kt-`·`cn`·금지 사항 | 프론트엔드 앱 전부 | `tools/check_versions.py`, 재사용 워크플로 `node-quality.yml`, consumer-smoke | `FS-n` | T-107 |
 | [ui-contract.md](ui-contract.md) | `@kor-travel/ui` 공개 계약: data-slot·testid·heading·sr-only·prop 기본값·geo/pinvi 대응·SemVer 0.x | ui 소비 앱(React 19) | `packages/ui` 단위 테스트, consumer-smoke, `tools/ui_drift.py` | `UC-n` | T-204(선행 T-203) |
-| [openapi.md](openapi.md) | OpenAPI/REST 규약 3계층(MUST/SHOULD/MUST NOT)·헤더·`X-Request-ID`·health·export | 7개 FastAPI 백엔드 | `openapi-drift.yml`·`typegen-drift.yml`, 예외 레지스트리 | `M-n`/`S-n`/`N-n` | T-301 |
+| [openapi.md](openapi.md) | OpenAPI/REST 규약 3계층(MUST/SHOULD/MUST NOT)·헤더·`X-Request-ID`·health·export | 8개 FastAPI 백엔드 | `openapi-drift.yml`·`typegen-drift.yml`, 예외 레지스트리 | `M-n`/`S-n`/`N-n` | T-301 |
 | [openapi-exceptions.yaml](openapi-exceptions.yaml) | OpenAPI 규약 예외 레지스트리(`{app, rule, surface, reason, sunset, review, owner}`) | 예외 보유 앱 | drift 워크플로가 읽음 | — | T-301 |
-| [backend-stack.md](backend-stack.md) | Python 공통 패키지 구조·extras·3.11 호환·품질 도구 베이스·메트릭 접두 | 7개 백엔드 | `python-quality.yml`, `python-package` job | 문서 정의 | T-302 |
+| [backend-stack.md](backend-stack.md) | Python 공통 패키지 구조·extras·3.11 호환·품질 도구 베이스·메트릭 접두 | 8개 백엔드 | `python-quality.yml`, `python-package` job | 문서 정의 | T-302 |
 | [ci-deploy.md](ci-deploy.md) | common CI job·재사용 워크플로·릴리스·포트·명명·Dockerfile/compose 규약 | 전 저장소 | selftest·consumer-smoke | 문서 정의 | T-009·T-010 |
 | [licensing.md](licensing.md) | GPL-3.0-or-later·고지 파일·SPDX 헤더·추출 gate | common + 이식 파일 전부 | `tools/check_spdx.py` | 문서 정의 | T-003 |
 | [versions.md](versions.md) | 정렬 기준선(floor/recommended/exceptions)·핀 정책·판정 어휘·승격 권한 | 전 저장소 | `tools/check_versions.py` + `versions.json` | 문서 정의 | T-005 |
-| [agent-conventions.md](agent-conventions.md) | 소비 저장소에 배포하는 AGENTS 공통 절·리뷰 gate·task 원장 SHOULD | 7개 저장소 | 문서 검증 | 문서 정의 | T-007 |
-| [admin-console.md](admin-console.md) | 관리자 주 메뉴 그룹 순서·표준 이름, 기준 역할(viewer·operator·admin)·라우트 권한·역할 환경 변수·프록시 헤더 | 관리자 화면이 있는 7개 저장소 | `packages/ui`·`kortravelcommon.admin_roles` 단위 테스트, 2인 리뷰 | `AC-n` | T-223 |
+| [agent-conventions.md](agent-conventions.md) | 소비 저장소에 배포하는 AGENTS 공통 절·리뷰 gate·task 원장 SHOULD | 8개 저장소 | 문서 검증 | 문서 정의 | T-007 |
+| [admin-console.md](admin-console.md) | 관리자 주 메뉴 그룹 순서·표준 이름, 기준 역할(viewer·operator·admin)·라우트 권한·역할 환경 변수·프록시 헤더 | 관리자 화면이 있는 8개 저장소 | `packages/ui`·`kortravelcommon.admin_roles` 단위 테스트, 2인 리뷰 | `AC-n` | T-223 |
 | [prometheus-alerting.md](prometheus-alerting.md) | 앱 저장소 Prometheus 경보 규칙 계약(ADR-70): 규칙·시험·사본 경로, severity·annotation, 5xx·계산 gauge·ScrapeDown 규칙 모양, pre-init, Dagster run 실패 규칙 금지, promtool 이미지 고정 | Prometheus 경보 규칙을 두는 앱(map·transport·concierge·weather·geo·pinvi) | `tools/prometheus_rules_lint.py`·`prometheus-rules-check.yml`·`kortravelcommon.testing.prometheus` | `PA-n` | T-509 |
 | [container-base-images.md](container-base-images.md) | 컨테이너 베이스 이미지 **권장안**(강제 없음): 권장 Python·Node·nginx·uv 베이스, digest 고정·갱신 절차, 배포판 선택 근거, 다단계·non-root·런타임 최소 패키지, QEMU(arm64) 빌드 가이드, 앱별 현황·개선 항목·도입 순서, 예외 기록·FAQ | 운영 이미지를 빌드하는 저장소 | 없음(권장 — 검사기 없음) | 문서 정의 | T-510 |
 

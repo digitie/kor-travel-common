@@ -1,6 +1,6 @@
 # kor-travel-common
 
-kor-travel 제품군(kor-travel-airport·concierge·docker-manager·geo·map·weather·pinvi)의 UI·백엔드 공통 코드와 공통 규칙을 정의하는 GPL-3.0-or-later 저장소다. 디자인 토큰(`--kt-*`)·React 19 UI 컴포넌트·Python 인프라 모듈을 패키지로 배포하고, 색상 톤·UX·PC/Mobile Web·OpenAPI·라이브러리/플랫폼 버전 일치 규칙을 `docs/standards/`에 두며, `versions.json`과 검사 도구로 7개 소비 저장소의 정렬 상태를 보고한다. 확정 task: T-001 · 마지막 갱신: 2026-09-06 · 결정 근거: [설계 브리프](docs/plan/design-brief.md).
+kor-travel 제품군(kor-travel-transport·concierge·docker-manager·geo·map·weather·forest·pinvi)의 UI·백엔드 공통 코드와 공통 규칙을 정의하는 GPL-3.0-or-later 저장소다. 디자인 토큰(`--kt-*`)·React 19 UI 컴포넌트·Python 인프라 모듈을 패키지로 배포하고, 색상 톤·UX·PC/Mobile Web·OpenAPI·라이브러리/플랫폼 버전 일치 규칙을 `docs/standards/`에 두며, `versions.json`과 검사 도구로 8개 소비 저장소의 정렬 상태를 보고한다. 확정 task: T-001 · 마지막 갱신: 2026-09-06 · 결정 근거: [설계 브리프](docs/plan/design-brief.md).
 
 ## 배포 단위
 

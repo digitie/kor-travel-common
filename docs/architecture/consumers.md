@@ -4,6 +4,8 @@
 
 [ADR-017](../adr/017-shadcn-radix-shared-components.md)과 [T-218](../tasks/T-218-radix-library-unification.md)의 사용자 지시로 Geo·Map·Weather·Concierge·Docker Manager·Pinvi·Transport를 실제 공통 라이브러리 소비 대상으로 승인했다. 웹8개 표면은 UI/tokens, Pinvi 모바일은 tokens·NativeWind5 RC·대응 네이티브 라이브러리를 사용한다. 필요한 목록은 [라이브러리 규약](../standards/frontend-libraries.md), 버전 정본은 [versions.json](../../versions.json), 배포물 bytes는 [중앙 원장](../../frontend-artifacts.json)이다. 실제 검증·머지·배포 수용은 T-218에서 별도 정산한다.
 
+[kor-travel-forest](https://github.com/digitie/kor-travel-forest)는 2026-12-22에 여덟 번째 소비자로 등록했다. Transport를 복사해 시작했고 관리 화면과 MCP 화면이 UI·tokens 1.7.3을, 백엔드가 Python 1.10.0을 쓴다. 아직 배포 전이며 숲·산 데이터 수집은 예정이다. 이름 전환 순서는 [T-515](../tasks/T-515-forest-consumer.md)에 있다.
+
 아래 §1~7의 표·선행 조건은 2026-09 조사와 단계 계획의 이력이다. 당시 Pinvi 사용자 표면·모바일과 Transport 이전 이름의 범위를 현재 프론트 승인·배포 상태와 구분해서 읽는다.
 
 

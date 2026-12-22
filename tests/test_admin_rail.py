@@ -13,7 +13,7 @@ from tools.kt_contrast import ContrastError, contrast_ratio, parse_color, parse_
 
 
 CSS = (Path(__file__).resolve().parents[1] / "packages/tokens/tokens.css").read_text()
-SERVICES = {"map", "pinvi-admin", "geo", "weather", "transport", "concierge", "manager"}
+SERVICES = {"map", "pinvi-admin", "geo", "weather", "transport", "forest", "concierge", "manager"}
 
 
 def palette(service):

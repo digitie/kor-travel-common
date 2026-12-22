@@ -7,7 +7,7 @@
 
 ## 1. 목적과 범위
 
-사용자 지시 (2) "라이브러리/플랫폼 버전 일치"를 **레지스트리 + 대조 도구 + 단계적 강제**로 구현한다. 7개 소비 저장소(airport·concierge·docker-manager·geo·map·weather·pinvi)의 프론트엔드·백엔드·런타임 축을 하나의 기준선(2026-09)에 맞추되, 정렬은 "선언"이 아니라 **lockfile에 기록된 설치본**으로 판정한다. 조사에서 선언 하한과 설치본이 크게 어긋난 사례(dm react-query `^5.28` ↔ 설치 5.101, concierge rhf `^7.51.5` ↔ 7.77 — [version-matrix](../survey/cross/version-matrix.md) §7.1)가 다수였기 때문이다.
+사용자 지시 (2) "라이브러리/플랫폼 버전 일치"를 **레지스트리 + 대조 도구 + 단계적 강제**로 구현한다. 8개 소비 저장소(transport·concierge·docker-manager·geo·map·weather·pinvi·forest)의 프론트엔드·백엔드·런타임 축을 하나의 기준선(2026-09)에 맞추되, 정렬은 "선언"이 아니라 **lockfile에 기록된 설치본**으로 판정한다. 조사에서 선언 하한과 설치본이 크게 어긋난 사례(dm react-query `^5.28` ↔ 설치 5.101, concierge rhf `^7.51.5` ↔ 7.77 — [version-matrix](../survey/cross/version-matrix.md) §7.1)가 다수였기 때문이다.
 
 범위 밖: PostgreSQL/PostGIS major(별도 트랙, `vm` §5.1), 공유 라이브러리(`maplibre-vworld-*`, `python-*-api`)의 배포·정렬 주체(보고만, O-16), Docker 이미지 digest 값 자체(형식 규칙만 [ci-deploy](ci-deploy.md)).
 
@@ -205,7 +205,7 @@ Common private tool의 공식 ini·shell-quote 두 parser dependency만 root gra
 | `actions` | `consumer_policy`·`common{}`·`checked: false` | 현재 미검사. 정적 참조 보고는 T-005c가 소유하며 SHA의 액션 major 실측과 구분한다 |
 | `exceptions[]` | `repo`(consumers 키)·`key`(axes 키)·`installed`(접두)·`reason`·`until`(ISO)·`review` — 6개 모두 필수 | 숫자 접두 일치 시에만 적용; 같은 저장소·축의 중첩 접두는 거부; 다른 설치본이면 무효 |
 | `blocked[]` | `ecosystem`·`name`·`range`·`reason`(필수)·`since`·`source` | `range`는 `>=`·`<`·`==`·`,` 조합 |
-| `consumers.<repo>` | `enforce`(`report`/`warn`/`fail`)·`clean_runs`·`aliases[]`·`note` | 7개 고정. 신규 소비자는 common PR |
+| `consumers.<repo>` | `enforce`(`report`/`warn`/`fail`)·`clean_runs`·`aliases[]`·`note` | 앱 8개와 옛 이름 `kor-travel-airport`. 신규 소비자는 common PR |
 | `providers` | `policy: "report"`·`packages{name:{repo,ref?}}`·`note` | 기본은 보고 전용. application 모드의 canonical SDK는 full SHA 대조. Common Python은 `packageTree`도 검사 |
 
 형식은 dm 런타임 핀 레지스트리(`schema`·`blocked_pinsets`·"값은 파일이, 계약은 코드가 소유")를 라이브러리 축으로 옮긴 것이다(`vm` §7.3). 소비자 매니페스트(`consumer-manifest.v1`, T-011)는 별도 파일이며 이 레지스트리에 소비자 값을 복제하지 않는다.

@@ -139,7 +139,7 @@ describe("AdminShell rail tone", () => {
     expect(container.querySelector('[data-slot="admin-shell-rail"]')).not.toHaveAttribute("data-kt-service");
   });
 
-  it.each(["map", "pinvi-admin", "geo", "weather", "transport", "concierge", "manager"] as const)(
+  it.each(["map", "pinvi-admin", "geo", "weather", "transport", "forest", "concierge", "manager"] as const)(
     "%s rail과 포털 drawer가 같은 서비스 색조를 쓴다", async service => {
       const { container } = render(<AdminShell menu={menu} railService={service}>본문</AdminShell>);
       expect(container.querySelector('[data-kt-surface="rail"]')).toHaveAttribute("data-kt-service", service);

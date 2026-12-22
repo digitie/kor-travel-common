@@ -56,13 +56,18 @@ for (const { name, viewport, docked } of [
 
     test("닫기 버튼과 Escape 뒤에도 기록이 남지 않고 연 곳으로 초점이 돌아간다", async ({ page }) => {
       await open(page);
+      await page.goBack();
+      await expect(sheet(page)).toHaveCount(0);
+      // Safari는 마우스로 누른 버튼에 초점을 주지 않으므로 키보드로 연다.
+      await button(page, "첫 장소").press("Enter");
+      await expect(sheet(page)).toBeFocused();
       await button(page, "날씨 보기").click();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog", { name: "첫 장소" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(sheet(page)).toHaveCount(0);
       await expect(button(page, "첫 장소")).toBeFocused();
-      await button(page, "둘째 장소").click();
+      await button(page, "둘째 장소").press("Enter");
       await page.evaluate(() => window.scrollTo(0, 300));
       await page.getByRole("button", { name: "닫기", exact: true }).click();
       await expect(sheet(page)).toHaveCount(0);
@@ -86,10 +91,11 @@ for (const { name, viewport, docked } of [
   });
 }
 
-test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page }) => {
+test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page, browserName }) => {
   await open(page);
   await button(page, "날씨 보기").click();
-  await page.evaluate(() => { history.back(); history.back(); });
+  // WebKit은 같은 차례에 부른 back()을 하나로 합치므로 짧은 간격을 둔다.
+  await page.evaluate(gap => { history.back(); if (gap) setTimeout(() => history.back(), gap); else history.back(); }, browserName === "webkit" ? 30 : 0);
   await expectNoTrace(page);
 });
 

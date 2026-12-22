@@ -249,6 +249,31 @@ it("문서를 떠나는 중에는 기록을 움직이지 않고 돌아오면 치
   await expectNoTrace();
 });
 
+it("닫자마자 뒤로 가면 이전 페이지로 간다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+  await back();
+  expect(location.pathname).toBe("/previous");
+});
+
+it("닫으면서 시작한 새 문서로의 이동은 기록 정리가 끊지 않는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  const go = vi.spyOn(history, "go");
+  fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+  await act(async () => {});
+  window.dispatchEvent(new Event("beforeunload"));
+  await settle();
+  expect(go).not.toHaveBeenCalled();
+  // 이전 화면 캐시에서 돌아온 경우.
+  window.dispatchEvent(new Event("pageshow"));
+  await settle();
+  expect(go).toHaveBeenCalledTimes(1);
+  go.mockRestore();
+  await expectNoTrace();
+});
+
 it("Dialog와 AlertDialog는 켠 것만 뒤로 가기로 닫고, 기본값은 기록을 더하지 않는다", async () => {
   const change = vi.fn();
   const view = render(<Dialog defaultOpen onOpenChange={change}><DialogContent aria-describedby={undefined}><DialogTitle>기본</DialogTitle></DialogContent></Dialog>);

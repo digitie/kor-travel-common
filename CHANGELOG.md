@@ -1,3 +1,11 @@
+## UI · tokens · toast 다음 판(1.8.0 제안, 미발행)
+
+- 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
+- 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다.
+- 운영 콘솔 로그 상세도 같은 뒤로 가기 처리를 쓴다.
+- 관리 메뉴 색과 `AdminRailService`에 `forest`를 추가한다. 다른 서비스의 색은 바뀌지 않는다.
+- 소비자 등록부에 `kor-travel-forest`를 추가한다. 검사는 보고만 한다.
+
 ## Python 1.10.0
 
 - Weather 관측 지점과 Transport 시설·돌발 정보에 같은 마커 필드와 ID 규칙을 적용한다.

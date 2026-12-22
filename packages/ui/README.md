@@ -108,6 +108,52 @@ function Search({ initial, revision, submit }) {
 - `@kor-travel/ui/chart-time-selector`의 `ChartTimeSelector`에는 오름차순 times와 selected, onChange, label, renderValue를 전달한다. 실제 차트의 이미지 영역 밖에 두고 시각·단위·결측 여부를 읽도록 한다. 값이 사라지면 선택을 해제한다. 모달의 Escape 처리와 겹치면 clearOnEscape를 끈다.
 - `@kor-travel/ui/map-marker-skip`의 `MapMarkerSkipLink`와 `MapMarkerSkipTarget`을 실제 마커 목록 앞뒤에 둔다. 지도별로 고유한 ID를 targetId와 id에 각각 지정한다. 포털이 사용하는 DOM 순서와 키보드 탭 이동, 이동 전후 스크롤 위치를 확인한다.
 
+## 뒤로 가기로 창 닫기
+
+휴대전화·브라우저의 뒤로 가기가 페이지를 벗어나는 대신 마지막에 연 창 하나를 닫는다. 닫기 버튼, Escape, 바깥 누르기로 닫아도 방문 기록은 남지 않는다.
+
+```tsx
+// app/layout.tsx: 새로 고침이나 링크 이동 뒤 남은 기록을 모든 화면에서 정리한다.
+import { BackDismissRoot } from "@kor-travel/ui/back-dismiss";
+<body><BackDismissRoot />{children}</body>
+
+// 공통 창은 속성만 켠다.
+<Dialog open={open} onOpenChange={setOpen} backDismiss>…</Dialog>
+
+// 직접 만든 패널과 메뉴
+useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false) });
+```
+
+- 저장하지 않은 내용이 있으면 `onDismiss`(또는 `onOpenChange`)에서 닫지 않고 확인 창을 연다. 창이 열린 채면 방문 기록도 되돌아간다. 확인 창에도 `backDismiss`를 켜면 다음 뒤로 가기는 확인 창만 닫는다.
+- `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
+- 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다.
+- 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다.
+- 한계: 거절 직후 수 ms 안에 들어온 뒤로 가기는 브라우저가 버릴 수 있다. React Native는 대상이 아니다.
+
+## 지도 상세 틀
+
+`DetailSheet`는 지도를 막지 않는 상세 패널의 동작만 맡는다. 64rem 미만에서는 아래에서 요약 높이로 열리고, 그 이상에서는 지도 왼쪽에 위아래로 붙는다. 색, 여백, 그림자와 등장 효과는 앱이 `className`으로 정한다.
+
+```tsx
+import "@kor-travel/ui/detail-sheet.css"; // 전역 CSS에서 Tailwind 다음에 불러온다.
+import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle } from "@kor-travel/ui/detail-sheet";
+
+<div className="relative">{/* 지도 영역 */}
+  <DetailSheet open={place != null} contentKey={place?.id} onClose={() => setPlace(null)}>
+    <DetailSheetHandle />
+    <DetailSheetHeader><DetailSheetTitle>{place?.name}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
+    <DetailSheetBody>…</DetailSheetBody>
+  </DetailSheet>
+</div>
+```
+
+- 뒤로 가기, Escape, 아래로 끌기는 전체 높이를 요약 높이로, 요약 높이를 닫힘으로 한 단계씩 바꾼다. 넓은 화면에서는 뒤로 가기와 Escape가 바로 닫는다. 닫기 버튼은 어느 높이에서나 닫는다.
+- 다른 장소를 고르면 `contentKey`만 바꾼다. 패널을 다시 열지 않고 본문을 맨 위로 올린 뒤 초점을 패널로 옮긴다.
+- 상세 안의 다른 화면(날씨 등)은 패널 안에서 내용을 바꾸고 `useBackDismiss`로 뒤로 가기를 받는다. 날씨 버튼으로 전체 높이를 열려면 `expanded`와 `onExpandedChange`를 쓴다.
+- 닫으면 연 요소로 초점이 돌아간다. 마커처럼 초점을 받지 않는 곳에서 열면 `finalFocus`로 지정한다. Safari는 마우스로 누른 버튼에 초점을 주지 않는다.
+- 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.
+- 고른 장소를 가려지지 않은 영역의 가운데로 옮기는 일은 지도를 가진 앱이 한다.
+
 ## 예시·검증
 
 `DagsterOperations`는 weather에서 추출한 운영 표시 컴포넌트다. `snapshot`, `onRefresh`,

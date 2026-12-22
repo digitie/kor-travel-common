@@ -305,7 +305,7 @@ export const ADMIN_RAIL_TONE_CLASS = [
   "[&_[data-slot=app-menu-link][aria-current=page]]:bg-(--_kt-rail-active-bg) [&_[data-slot=app-menu-link][aria-current=page]]:text-(--_kt-rail-active-fg) [&_[data-slot=app-menu-link][aria-current=page]]:before:hidden",
 ].join(" ");
 
-export type AdminRailService = "map" | "pinvi-admin" | "geo" | "weather" | "transport" | "concierge" | "manager";
+export type AdminRailService = "map" | "pinvi-admin" | "geo" | "weather" | "transport" | "forest" | "concierge" | "manager";
 
 /**
  * `surface`(기본): 1.4.0까지의 밝은 카드 면. `brand`: 브랜드 색 어두운 rail(AC-7, 소비자 채택 PR에서 켠다).

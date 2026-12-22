@@ -43,7 +43,7 @@ AGENTS.md                     모든 작업의 규칙·금지선
 |---|---|
 | 배포 단위·의존 방향·경계·자체 툴체인 | [packages](architecture/packages.md) |
 | 토큰·CSS·UI 패키지가 소비자에 닿는 방식(npm·`@source`·scoped) | [style delivery](architecture/style-delivery.md) |
-| 소비자 7개·표면·첫 소비자 순서·외부 선행 | [consumers](architecture/consumers.md) |
+| 소비자 8개·표면·첫 소비자 순서·외부 선행 | [consumers](architecture/consumers.md) |
 | 소비자별 채택 gate 추적표 | [adoption readiness](architecture/adoption-readiness.md) |
 | canview 항목별 채택·변형·제외 대조 | [canview checklist](architecture/canview-checklist.md) |
 | 공용 운영 콘솔·WS 실시간 채널(설계 정본, ADR-022·023 accepted) | [ops console](architecture/ops-console.md) |

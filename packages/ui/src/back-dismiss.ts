@@ -35,7 +35,7 @@ let replace: History["replaceState"];
 /** 마지막으로 확인한 자리. 뒤로 가기가 온 뒤에는 떠난 자리를 읽을 수 없어 따로 기억한다. */
 let here: Entry;
 /** 우리가 요청한 이동. 끝날 때까지 다른 코드의 기록 추가는 미룬다. */
-let moving: { calls: HistoryCall[]; timer: ReturnType<typeof setTimeout> } | undefined;
+let moving: { calls: HistoryCall[]; timer: ReturnType<typeof setTimeout>; started: boolean } | undefined;
 let scheduled = false;
 let leaving = false;
 
@@ -65,14 +65,18 @@ function schedule() {
 }
 
 function move(delta: number) {
-  // 갈 자리가 없으면 popstate가 오지 않는다. 그때는 지금 자리를 원래 페이지로 보고 계속한다.
+  // 창을 닫고 바로 새 문서로 가는 화면이 있다. go()가 그 이동을 지우므로 조금 기다리고, 그 사이 이동이 시작되면 그만둔다.
   const timer = setTimeout(() => {
-    write({ ...here.mark!, layers: layers.length, above: 0 });
-    resume();
-    schedule();
-  }, 1000);
-  moving = { calls: [], timer };
-  history.go(delta);
+    moving!.started = true;
+    // 갈 자리가 없으면 popstate가 오지 않는다. 그때는 지금 자리를 원래 페이지로 보고 계속한다.
+    moving!.timer = setTimeout(() => {
+      write({ ...here.mark!, layers: layers.length, above: 0 });
+      resume();
+      schedule();
+    }, 1000);
+    history.go(delta);
+  }, delta < 0 ? 20 : 0);
+  moving = { calls: [], timer, started: false };
 }
 
 function resume() {
@@ -90,10 +94,13 @@ function settle() {
   let { mark } = entry();
   const missing = mark?.above ? layers.length - mark.layers : layers.filter(layer => !layer.recorded).length;
   if (missing < 0) return move(Math.max(missing, -mark!.above));
+  // 이 이벤트를 듣는 페이지를 뒤로 가기 캐시에서 빼는 브라우저가 있어 창이나 남은 기록이 있는 동안만 듣는다.
+  if (layers.length) window.addEventListener("beforeunload", onBeforeUnload);
+  else window.removeEventListener("beforeunload", onBeforeUnload);
   if (missing > 0 && !mark?.above) mark = { id: crypto.randomUUID?.() ?? String(Math.random()), layers: layers.length - missing, above: 0 };
   for (let n = 0; n < missing; n++) {
     // 같은 페이지의 기록을 오갈 때 브라우저가 옛 스크롤 위치로 되돌리지 않게 한다.
-    const scroll = history.scrollRestoration;
+    const scroll = mark!.scroll ?? history.scrollRestoration;
     write({ ...mark!, scroll });
     history.scrollRestoration = "manual";
     mark = { id: mark!.id, layers: mark!.layers + 1, above: mark!.above + 1 };
@@ -116,8 +123,15 @@ function onPopState(event: PopStateEvent) {
   }
   // 같은 페이지의 기록이다. 라우터가 이동으로 보고 진행 중인 이동을 취소하거나 화면을 되돌리지 않게 한다.
   event.stopImmediatePropagation();
+  // 기다리는 사이에 온 뒤로 가기는 이미 닫힌 창 다음의 요청이다. 예정한 이동을 그대로 더하면 원래 갈 곳에 닿는다.
+  if (moving && !moving.started) return;
   if (from.mark.changed) write({ ...mark, changed: true }, from);
-  if (mark.scroll) history.scrollRestoration = mark.scroll;
+  // Safari는 popstate가 끝난 뒤 스크롤을 되돌리므로 그다음에 원래 방식으로 바꾼다.
+  const { scroll } = mark;
+  if (scroll) setTimeout(() => {
+    const now = entry().mark;
+    if (now?.id === mark.id && now.above === mark.above) history.scrollRestoration = scroll;
+  });
   resume();
   // 앞으로 가기로 닫힌 창의 기록에 왔다. 그 앞에 다른 페이지가 있으면 거기까지 간다.
   const navigation = (window as { navigation?: { canGoForward: boolean } }).navigation;
@@ -137,6 +151,7 @@ function onPopState(event: PopStateEvent) {
 function onBeforeUnload() {
   leaving = true;
   setTimeout(() => { leaving = false; });
+  if (!moving?.started) resume();
 }
 
 /** 이 훅을 쓰는 화면에서만 한 번 연결한다. */
@@ -158,7 +173,14 @@ function connect() {
   };
   window.addEventListener("popstate", onPopState, true);
   window.addEventListener("pagehide", () => { leaving = true; }, true);
-  window.addEventListener("pageshow", () => { leaving = false; schedule(); }, true);
+  window.addEventListener("pageshow", () => {
+    leaving = false;
+    // 떠나면서 끊긴 이동은 popstate가 오지 않는다. 돌아온 자리에서 다시 맞춘다.
+    clearTimeout(moving?.timer);
+    moving = undefined;
+    here = entry();
+    schedule();
+  }, true);
   document.addEventListener("visibilitychange", schedule);
   schedule();
 }
@@ -183,12 +205,9 @@ export function useBackDismiss({ open, onDismiss }: BackDismissOptions) {
     const layer: Layer = { order, dismiss: () => dismiss(), recorded: false };
     layers.push(layer);
     layers.sort((a, b) => a.order - b.order);
-    // 이 이벤트를 듣는 페이지를 뒤로 가기 캐시에서 빼는 브라우저가 있어 창이 열린 동안만 듣는다.
-    window.addEventListener("beforeunload", onBeforeUnload);
     schedule();
     return () => {
       layers.splice(layers.indexOf(layer), 1);
-      if (!layers.length) window.removeEventListener("beforeunload", onBeforeUnload);
       schedule();
     };
   }, [order]);

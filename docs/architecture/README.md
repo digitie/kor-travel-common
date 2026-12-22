@@ -40,7 +40,7 @@
 
 ## 1. 범위
 
-kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공통 규칙(색상 톤·UX·OpenAPI·PC/Mobile Web·라이브러리/플랫폼 버전 일치)을 정의하는 GPL-3.0-or-later 라이브러리다. 소비자는 7개 저장소(kor-travel-airport·kor-travel-concierge·kor-travel-docker-manager·kor-travel-geo·kor-travel-map·kor-travel-weather·pinvi)이며 pinvi는 admin·사용자 웹·모바일 세 표면으로 나뉜다. kor-travel-airport Admin(현 실체는 무인증 백업·collector-status 패널, D-20)과 PinVi Admin은 소비자에 포함한다.
+kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공통 규칙(색상 톤·UX·OpenAPI·PC/Mobile Web·라이브러리/플랫폼 버전 일치)을 정의하는 GPL-3.0-or-later 라이브러리다. 소비자는 8개 저장소(kor-travel-transport(옛 airport)·kor-travel-concierge·kor-travel-docker-manager·kor-travel-geo·kor-travel-map·kor-travel-weather·kor-travel-forest·pinvi)이며 pinvi는 admin·사용자 웹·모바일 세 표면으로 나뉜다. kor-travel-airport Admin(현 실체는 무인증 백업·collector-status 패널, D-20)과 PinVi Admin은 소비자에 포함한다.
 
 배포 단위는 다음 여섯 가지다(D-01).
 

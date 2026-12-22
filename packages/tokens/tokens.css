@@ -185,6 +185,15 @@
   --kt-rail-active-fg: #78350f;
 }
 
+[data-kt-surface="rail"][data-kt-service="forest"] {
+  --kt-rail-bg: #64155f;
+  --kt-rail-hover: #732270;
+  --kt-rail-press: #7d2a79;
+  --kt-rail-icon: #f0abfc;
+  --kt-rail-active-bg: #fae8ff;
+  --kt-rail-active-fg: #701a75;
+}
+
 [data-kt-surface="rail"][data-kt-service="concierge"] {
   --kt-rail-bg: #3c125f;
   --kt-rail-hover: #482782;

@@ -41,6 +41,16 @@
 | pinvi | apps/mobile | `9af25e5` | — (O-8 대기) | — | — | consumer 프로필 | 없음 | 없음 | report |
 | pinvi | apps/api·apps/etl | `9af25e5` | — | — | 미채택(L6 대기) | 참조 가능 | 없음 | 없음 | report |
 
+2026-12-22에 추가한 소비자. 위 초기판과 달리 `digitie/kor-travel-forest` main의 선언을 읽은 값이다.
+
+| 저장소 | 앱·표면 | 기준 커밋 | tokens | ui | python | 규칙 문서 | 매니페스트 | 재사용 워크플로 | enforce |
+|---|---|---|---|---|---|---|---|---|---|
+| kor-travel-forest | 관리 화면·공개 유가 웹 | `3f7cd9d8` | 1.7.3 | 1.7.3 | — | 참조 가능 | 있음(`repo`는 transport를 빌려 씀) | guard·docs·alembic·fragments·task-ledger·vendored·prometheus `b9239dac` | report |
+| kor-travel-forest | MCP 화면 | `3f7cd9d8` | 1.7.3 | 1.7.3 | — | 참조 가능 | 위와 같음 | 위와 같음 | report |
+| kor-travel-forest | api·dagster | `3f7cd9d8` | — | — | 1.10.0 | 참조 가능 | 위와 같음 | 위와 같음 | report |
+
+Forest의 역할은 숲·산 데이터(예정)의 수집과 제공이다. 지금 코드는 Transport에서 복사한 교통 기능이고 배포 전이다. Map·Pinvi가 Forest를 호출하는 연결은 예정이며 아직 없다.
+
 범례: `미채택` = 매니페스트 없음 또는 해당 버전 필드 없음 · `—` = 해당 배포 단위가 이 표면에 적용되지 않음 · `참조 가능` = 코드 링크 없이 규칙 문서를 따를 수 있음(라이선스 gate 면제) · `없음` = 파일·호출 미확인.
 
 ## 3. 열림
