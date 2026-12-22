@@ -19,7 +19,7 @@
 | [ux-guide.md](ux-guide.md) | UX 규칙 G0~G9(셸·목록·상세·피드백·상태·위험 작업·로그인·도움말·접근성), 충돌 결정 C1~C22, 금지 패턴, 위반 baseline | admin 표면 전부 + 사용자 표면 장 | `tools/ux_lint.py`(전체 report + `--base <sha>` diff fail), 2인 리뷰 | `UX-Gn.m` | T-105 |
 | [responsive-web.md](responsive-web.md) | 표면 분류·breakpoint·검사 폭·터치·타이포 하한·안전영역·overflow·다크 기본·모바일 셸 | 전 앱(웹); 모바일 앱은 터치·안전영역만 | 6폭 시각 기준선(`templates/playwright.baseline.ts`), e2e 320px 게이트 | `RW-n` | T-106 |
 | [frontend-stack.md](frontend-stack.md) | Next/React/TS/Tailwind/shadcn/base-ui/ESLint/Vitest/Playwright 표준 구성 파일·품질 게이트·`kt-`·`cn`·금지 사항 | 프론트엔드 앱 전부 | `tools/check_versions.py`, 재사용 워크플로 `node-quality.yml`, consumer-smoke | `FS-n` | T-107 |
-| [ui-contract.md](ui-contract.md) | `@kor-travel/ui` 공개 계약: data-slot·testid·heading·sr-only·prop 기본값·geo/pinvi 대응·SemVer 0.x | ui 소비 앱(React 19) | `packages/ui` 단위 테스트, consumer-smoke, `tools/ui_drift.py` | `UC-n` | T-204(선행 T-203) |
+| [ui-contract.md](ui-contract.md) | `@kor-travel/ui` 공개 계약: data-slot·testid·heading·sr-only·prop 기본값·geo/pinvi 대응·버전 규칙 | ui 소비 앱(React 19) | `packages/ui` 단위 테스트, consumer-smoke, `tools/ui_drift.py` | `UC-n` | T-204(선행 T-203) |
 | [openapi.md](openapi.md) | OpenAPI/REST 규약 3계층(MUST/SHOULD/MUST NOT)·헤더·`X-Request-ID`·health·export | 8개 FastAPI 백엔드 | `openapi-drift.yml`·`typegen-drift.yml`, 예외 레지스트리 | `M-n`/`S-n`/`N-n` | T-301 |
 | [openapi-exceptions.yaml](openapi-exceptions.yaml) | OpenAPI 규약 예외 레지스트리(`{app, rule, surface, reason, sunset, review, owner}`) | 예외 보유 앱 | drift 워크플로가 읽음 | — | T-301 |
 | [backend-stack.md](backend-stack.md) | Python 공통 패키지 구조·extras·3.11 호환·품질 도구 베이스·메트릭 접두 | 8개 백엔드 | `python-quality.yml`, `python-package` job | 문서 정의 | T-302 |
@@ -70,7 +70,7 @@
 
 - `docs/standards/*`는 리뷰 gate **비면제** 대상이다(브리프 D-04). 오탈자·동의 링크 수정만 면제이며 작성자가 아닌 merge 담당이 승인한다.
 - 규칙이 바뀌면 같은 PR에서 `CHANGELOG.md`, 관련 [consumer adoption runbook](../runbooks/consumer-adoption.md) 절, 영향받는 ADR 상태를 갱신한다([문서 유지보수 runbook](../runbooks/documentation-maintenance.md) §2).
-- 패키지 공개 계약(토큰 이름·의미, data-slot·testid, prop 기본값, CSS 파일 경로)을 바꾸는 규칙 변경은 [ui-contract.md](ui-contract.md) §9의 SemVer 0.x 파괴 항목 절차(rc → 소비자 PR 검증 → `### Breaking` + 이관 절)를 따른다.
+- 패키지 공개 계약(토큰 이름·의미, data-slot·testid, prop 기본값, CSS 파일 경로)을 바꾸는 규칙 변경은 [ui-contract.md](ui-contract.md) §9의 파괴 항목 절차(minor, `### Breaking` + 이관 절, 발행 전 앱 하나에서 시험)를 따른다.
 - 같은 규범을 두 문서에 복제하지 않는다. 상위 문서는 한두 문장 요약 + 정본 링크만 둔다.
 - 조사 문서(`docs/survey/`)의 오기 정정 값은 [survey README](../survey/README.md) §6.2를 따른다. 규칙 문서는 정정된 값을 인용한다.
 

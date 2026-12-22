@@ -312,7 +312,7 @@ admin 화면 8개, 로그인 1개, 사용자(비운영자) 화면 0개. `docs/ar
 | python-airkorea-api | 의존(벤더) | 저장소 내 snapshot path 의존(0.4.0, 원 커밋 `9b00dd65…`) | `[tool.uv.sources]`, `README.md` |
 | maplibre-vworld-react | **미의존** | npm 패키지 부재를 이유로 `components/vworld-map-view.tsx`·`lib/vworld-style.ts`에 로컬 재구현; CSS도 "WeatherMarker primitive from digitie/maplibre-vworld-react" 호환 형태 유지 | `vworld-map-view.tsx` 30~35행, `globals.css` 2203행 |
 | vworld-map-* 벤더 tgz | 없음 | `package.json`에 file:/tgz 의존 없음 | `package.json` |
-| ServiceToken / 서비스 간 인증 | 없음 | admin `x-admin-token` 단일 토큰; 공개 read는 무인증 | `auth.py` |
+| ServiceToken / 서비스 간 인증 | 없음 | admin `x-admin-token` 단일 토큰; 공개 read는 키가 필요 없다 | `auth.py` |
 | Concierge, docker-manager 런타임 호출 | 없음 | — | grep 결과 없음 |
 
 ## 8. 공통화 후보

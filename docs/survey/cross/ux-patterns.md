@@ -46,7 +46,7 @@
 | skip link / `<main tabIndex=-1>` | 있음 (`#main-content`) | 있음 | 있음(`.skip-link`) | 있음 | 있음(`.skip-link`) | 있음(`AdminSkipLink`, `#admin-main-content`) | 없음(미확인: grep에서 skip-link 없음) |
 | 본문 패딩 | `px-6 py-6` | `px-4 py-5 lg:px-6 lg:py-6` | `.content` (모바일 `18px 16px 40px`) | `.content` | `.main` | `px-4 py-6 sm:px-6 lg:px-8 lg:py-8` | 페이지 셸 폭 제한 |
 | 우측 inspector rail | `--rail: 22rem`, `xl:grid-cols-[minmax(0,1fr)_var(--rail)]` | 미확인(토큰 `--spacing-rail` 미발견) | 없음(패널 그리드 `.grid.two/.three`) | 없음(모달 중심) | design.md "right inspector"(weather 페이지), 폭 미확인 | `AdminRailGrid` (`--spacing-rail: 22rem`, xl 2열) | 없음 |
-| 인증 게이트 위치 | 없음(ADR-005/035, intranet) — `layout.tsx` 주석 | 프록시/`proxy.ts`(미확인 세부) | `session-guard.ts`(미확인 세부), 로그인은 셸 밖 | `LoginScreen` 컴포넌트 분기(단일 라우트) | `middleware.ts`(미확인 세부), 로그인은 셸 밖 | 클라이언트 `AdminGuard`: `me()` 쿼리 + roles `admin/operator/cpo`, pending 시 "권한 확인 중…" 텍스트 | 없음(무인증, design.md "no-auth internal backup/restore tool") |
+| 인증 게이트 위치 | 없음(ADR-005/035, intranet) — `layout.tsx` 주석 | 프록시/`proxy.ts`(미확인 세부) | `session-guard.ts`(미확인 세부), 로그인은 셸 밖 | `LoginScreen` 컴포넌트 분기(단일 라우트) | `middleware.ts`(미확인 세부), 로그인은 셸 밖 | 클라이언트 `AdminGuard`: `me()` 쿼리 + roles `admin/operator/cpo`, pending 시 "권한 확인 중…" 텍스트 | 앱 범위 밖(design.md) |
 
 사실: map·ktc·ktdm·weather·pinvi-admin의 좁은 화면 셸은 모두 "상단 가로 strip"이고 geo만 drawer다. geo는 drawer의 `inert`/focus 순서 문제를 단위 테스트(`tests/unit/app-shell-drawer.test.tsx`)로 고정한다.
 
@@ -123,7 +123,7 @@
 | pinvi-admin | 백업 스냅샷 복원(hot-swap) | `RestoreHotswapDialog`(base-ui Dialog) | 5단계 phase 목록(`preparing/restoring/validating/draining/switching`) 아이콘 상태 | 기능 플래그 `NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED='1'` |
 | ktdm | 컨테이너 start/stop/restart, 그룹 재시작, target 재생성(`compose up --build`), 설정 원복, 백업 복원 | `window.confirm` — 문구에 **영향 대상 수와 이름**(`대상 N개: …`), PostgreSQL 포함 시 스키마·권한 스크립트 경고, 백업은 `durationWarning(role)` | 인라인 `ensureState`/`InlineError`(요청 ID), 토스트 | target 재생성 버튼은 `NODE_ENV !== 'production'`에서만 노출(주석: "유일한 방어선", 서버 미차단 T-044) ; CLI 전용 작업은 `CopyableCommand`로 명령 원형 제시 |
 | map | 백업 | `backups-client.tsx`에 `Alert variant="destructive"`(사실); 확인 메커니즘 미확인 | 미확인 | 없음(intranet) |
-| kta | PostgreSQL dump 생성/다운로드/복원 | `window.confirm("현재 PostgreSQL 데이터를 덮어씁니다. 복원 전에 자동 백업을 만든 뒤 계속할까요?")`; `.dump`만 허용, 내부망 경고 문구(design.md) | `backup-panel-message`(`aria-live`), `role=alert` | **무인증** |
+| kta | PostgreSQL dump 생성/다운로드/복원 | `window.confirm("현재 PostgreSQL 데이터를 덮어씁니다. 복원 전에 자동 백업을 만든 뒤 계속할까요?")`; `.dump`만 허용, 내부망 경고 문구(design.md) | `backup-panel-message`(`aria-live`), `role=alert` | 앱 범위 밖(ADR-003) |
 | weather | API 키 삭제 | `window.confirm` | 인라인 | 세션 로그인 |
 | ktc | 검수 bulk ignore/delete/reopen | `ReviewBulkPanel` AlertDialog + 진행 요약 + undo | 스낵바 | 세션 로그인 |
 
@@ -210,7 +210,7 @@
 | ktdm | `DESIGN.md`(139줄) | editorial-utilitarian / Rail-Workbench, 테마 Ember | 1(tokens.css) | `.hallmark/log.json`, 감사 2026-08-13 언급 | 반응형 표(320/375/414/768/1024), 상호작용 8상태 표, DTCG/shadcn 매핑 |
 | geo | `design.md`(54줄) + `kor-travel-geo-ui/docs/DESIGN-RULES.md`(73줄, StyleSeed 해석) | editorial-utilitarian / Workbench(drawer) | 1 | `.hallmark/log.json`, `preflight.json` | 청색 팔레트 유지, `Panel/Card/PageHeader/DocumentNavLink`가 계약 중심 |
 | weather | `frontend/design.md`(45줄, 영문) | map 셸·컴포넌트 계약 준수 선언 | 2 | 없음 | 문서와 코드 불일치 2건(§1.1, §1.11) |
-| kta | `design.md`(38줄, 영문) | modern-minimal workbench(대시보드) | 0(스탬프 형식이 `Hallmark stamp: parking-radar / token layer`로 다름, 사실) | `.hallmark/log.json`, `preflight.json`, `docs/reports/hallmark-audit-2026-08-22.md` | 무인증 백업 도구, 320px 가독성 게이트 |
+| kta | `design.md`(38줄, 영문) | modern-minimal workbench(대시보드) | 0(스탬프 형식이 `Hallmark stamp: parking-radar / token layer`로 다름, 사실) | `.hallmark/log.json`, `preflight.json`, `docs/reports/hallmark-audit-2026-08-22.md` | 백업 도구, 320px 가독성 게이트 |
 | pinvi | `DESIGN.md`(451줄, Airbnb 참조 + "Hallmark 잠금 시스템") + `docs/design/styleseed-rules.md` | modern-minimal / Narrative Workflow(`/`)·Workbench(app)·Long Document(법무·공유·오류) — **`(admin)`은 잠금에서 제외**(밀도 규칙이 다름) | 38 | `.hallmark/log.json`, `preflight.json` | admin은 KTM 구조 규약만 이식(T-356), 색은 pinvi 팔레트 |
 | canview(참조) | `docs/ui/design.md`(LVGL, 320×480) | 임베디드 운전자 UI | — | — | 문서 라우팅 구조(AGENTS.md → docs/README → resume → tasks)만 참조 가치. UI 규약은 웹과 무관 |
 
@@ -226,7 +226,7 @@
 | §7.2 AppShell은 "구조 일부만 후보" | pinvi는 실제로 skip link·헤더 밴드·rail 그리드만 뽑았고 nav·접힘·RBAC는 자체 유지(`admin-shell-parts.tsx` 주석) | 사실로 뒷받침 |
 | §3.5 토큰 공유 시 제품 정체성 유지 | ktc·geo·ktdm·weather·pinvi-admin 모두 "구조는 map, 색은 자기 팔레트"를 문서로 선언 | 사실로 뒷받침 |
 | §1 Pinvi 사용자 웹·모바일은 첫 이관 대상 제외 | 사용자 표면은 44/48px·16px·하단 탭바·centered EmptyState(mobile) 등 규칙이 admin과 다름. 다만 상태 UI 4종·reduced-motion·focus ring·확인 다이얼로그 원칙은 문서 수준에서 admin과 같다 | 코드 공유 제외에는 동의, **규칙 문서 공유는 가능**(후보) |
-| kta·ktdm UX | 선행 보고서 범위 밖 | 이번 조사에서 추가: kta는 admin 셸·인증이 없고(사실), ktdm은 `window.confirm`·자체 모달·명령 팔레트가 있음 |
+| kta·ktdm UX | 선행 보고서 범위 밖 | 이번 조사에서 추가: kta는 별도 admin 셸이 없고(사실), ktdm은 `window.confirm`·자체 모달·명령 팔레트가 있음 |
 
 ## 2. 공통 UX 가이드 초안 — 목차와 규칙별 근거
 
@@ -417,7 +417,7 @@
 2. dirty 이탈 경고(`beforeunload`)를 규약에 넣을지: 8표면 모두 없다. 넣는다면 어느 폼(설정·큐레이션 편집)이 대상인지 앱별 목록이 필요하다.
 3. pinvi-admin의 44px 예외 2페이지(`feature-requests`, `feature-reference-reconciliations`)를 "터치 검토 화면" 변형으로 규약화할지, 36px로 되돌릴지.
 4. weather 문서-코드 불일치(rail 17rem·접힘 없음·평면 nav·36px nav 행)를 문서 수정으로 닫을지, common 셸 이관으로 닫을지.
-5. kta는 admin 셸·인증이 없다. 사용자 전제 (3) "kor-travel-airport Admin"이 가리키는 표면이 현재의 무인증 백업 패널(design.md "no-auth internal backup/restore tool")인지, 신설할 admin인지 확인이 필요하다.
+5. kta에는 별도 admin 셸이 없다. 사용자 전제 (3) "kor-travel-airport Admin"이 가리키는 표면이 현재의 백업 패널(design.md)인지, 신설할 admin인지 확인이 필요하다.
 6. 토스트 엔진을 common이 제공할지(sonner 채택 시 pinvi·ktc·weather는 신규 의존성), 정책만 제공할지.
 7. `Hallmark ·` 스탬프를 common 배포 파일에 어떤 형식으로 남길지, 소비 앱이 이식 시 제거하는 관행(pinvi)을 유지할지.
 8. pinvi `DESIGN.md`의 Airbnb 참조 breakpoint(744/1128/1440)는 코드에 반영되지 않았다(사실: Tailwind 기본 사용). 사용자 웹 규약을 Tailwind 기본으로 확정할지.

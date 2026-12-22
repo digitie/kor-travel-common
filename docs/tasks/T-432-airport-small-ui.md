@@ -7,7 +7,7 @@
 
 ## 목표
 
-airport "Admin"의 실체인 무인증 백업 패널과 collector-status 패널에서 자체 마크업을 `@kor-travel/ui` v0.1 소형 부품(Alert·StatStrip·SectionCard·EmptyState)으로 교체한다. Button은 0.2까지 로컬 구현을 유지한다. 셸·로그인·`AdminPageHeader`는 이 task 범위 밖이다. T-035 병합 사실과 현재 경로는 [인계 재확인](../plan/handoff-verification.md)을 출발점으로 착수 시 갱신한다. L6가 T-2xx 착수까지 미결이면 이 task가 ui 1차 검증의 pinvi 대체 경로가 된다(D-16).
+airport "Admin"의 실체인 백업 패널과 collector-status 패널에서 자체 마크업을 `@kor-travel/ui` v0.1 소형 부품(Alert·StatStrip·SectionCard·EmptyState)으로 교체한다. Button은 0.2까지 로컬 구현을 유지한다. 셸·로그인·`AdminPageHeader`는 이 task 범위 밖이다. T-035 병합 사실과 현재 경로는 [인계 재확인](../plan/handoff-verification.md)을 출발점으로 착수 시 갱신한다. L6가 T-2xx 착수까지 미결이면 이 task가 ui 1차 검증의 pinvi 대체 경로가 된다(D-16).
 
 ## 고정 결정
 

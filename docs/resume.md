@@ -1,3 +1,7 @@
+## 2026-12-22 — UI·tokens·toast 1.7.4 발행과 1.8.0 준비
+
+1.7.4를 [발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.7.4-catalog.md#발행). 버전 표기를 1.8.0으로 올리고 1.x의 파괴 변경 규칙을 [ADR-026](adr/026-breaking-changes-ship-as-minor-in-1x.md)으로 정했다. 1.8.0은 아직 발행하지 않았다. 다음은 병합본으로 배포 파일 제작·대조와 카탈로그 갱신, PinVi 적용 PR에서의 시험, 태그와 Release다.
+
 ## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
 
 [1.7.4 제작 기록](evidence/releases/ops-console-ui-1.7.4-catalog.md)에 파일 세 개를 독립 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 다음은 카탈로그 병합, 발행 후 원격 검증, 앱별 Next.js 16.5.3 적용이다. `mcp >=2` 차단 해제는 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)의 다음 기준 갱신에서 처리한다.

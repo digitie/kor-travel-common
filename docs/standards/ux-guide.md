@@ -151,7 +151,7 @@ C9 부속 결정: ktdm `ok/warn/danger`는 이름 alias(ok=success, warn=warning
 | UX-G4.8 모달 계약 | `useModalDialog`(inert·trap·복원) — 계약 동일, admin base-ui와 스택 혼용 금지 | — | — | MUST |
 | UX-G5 상태 | 상태 UI 4종(empty/loading/error/success)·색 단독 금지 동일 | 중립 배지 1종(색 의미 없음) | 도메인 5단계 → tone 매핑표 | SHOULD |
 | UX-G6 위험 작업 | 해당 없음(사용자 표면에 파괴 작업 없음) | — | 복원은 admin 규칙(UX-G6.2) 적용 | — |
-| UX-G7 로그인 | `(auth)/login` 세부 미확인 — 규칙 적용 보류 | — | 무인증 | 미확인 |
+| UX-G7 로그인 | `(auth)/login` 세부 미확인 — 규칙 적용 보류 | — | 로그인 화면 대상 아님 | 미확인 |
 | UX-G8.1 툴팁 | hover 800ms/focus 0ms 동일, 히트 44px | — | — | SHOULD |
 | UX-G9.1·9.3 focus·모션 | `.focus-ring` 동일 레시피, reduced-motion 전역 | reduced-motion 전역 | 동일 | MUST |
 | UX-G9.6 타이포 | 본문 16px(입력 포함, iOS 확대 방지), 12px 이하 금지(배지 예외) | 16 / 14 / 12 | 12.8px~, 11px 1건은 정렬 대상 | MUST(하한) |

@@ -16,7 +16,7 @@ airport main(`2bb1111`, Tailwind 없음, 순수 CSS 1,844행)에 WIP 브랜치 `
 
 ## 고정 결정
 
-- [design-brief](../plan/design-brief.md) D-08 ①(WIP 병합: 값 16/10·alpha line 유지, `cn`→clsx+tailwind-merge, shadcn/postcss devDependencies)·D-09(Button `type="button"` 기본·`loading` 계약·variant 7·size 8)·D-20(airport Admin = 무인증 백업 패널 + collector-status 패널)·O-9(WIP 값 유지 병합).
+- [design-brief](../plan/design-brief.md) D-08 ①(WIP 병합: 값 16/10·alpha line 유지, `cn`→clsx+tailwind-merge, shadcn/postcss devDependencies)·D-09(Button `type="button"` 기본·`loading` 계약·variant 7·size 8)·D-20(airport Admin = 백업 패널 + collector-status 패널)·O-9(WIP 값 유지 병합).
 - ADR-007·ADR-012 — [ADR 색인](../adr/README.md). 정본: [frontend-stack](../standards/frontend-stack.md), [ui-contract](../standards/ui-contract.md).
 - 사실: WIP 단일 커밋 61 files(+17,157/−1,999), `tokens.css` 무변경, `--muted`/`--accent`/`--radius` 충돌을 재명명(약 30곳), `frontend/src/lib/utils.ts`가 npm `cn` 0.2.5 재수출, `button.tsx`는 JSX 미사용, `shadcn`·`postcss`·`@tailwindcss/postcss`가 dependencies, `agentRules: false`, PR 개설 여부 미확인 — [inv/kta §3.2·§9](../survey/inventory/kor-travel-airport.md), [vm §5.2](../survey/cross/version-matrix.md), [dt §5-5](../survey/cross/design-tokens.md).
 - PR 순서: [judge-migration-feasibility §3.1 airport #0·#1](../plan/design-panel/judge-migration-feasibility.md).

@@ -6,13 +6,13 @@
 
 ## 컨텍스트
 
-소비자 7개는 라이선스(pinvi 미결, ktc·ktdm MIT)·React 세대(geo·ktdm 18)·lockfile·CI 폭이 달라 한 번에 채택할 수 없다. map admin은 UI 정본이고 weather는 map 값을 그대로 복사한 순수 CSS라 값 무변경 토큰 교체가 가능하다(`inv/kor-travel-weather` §8-1). pinvi admin은 map 이식본이라 ui 채택 가치가 가장 크지만 L6 전에는 추출·소비 모두 막힌다(B1). airport Admin은 무인증 백업 패널이고 WIP 브랜치가 병합 전이다. 시각 회귀 기준선은 어느 앱에도 없고, common에서 소비자 빌드·e2e를 실행할 수 없다.
+소비자 7개는 라이선스(pinvi 미결, ktc·ktdm MIT)·React 세대(geo·ktdm 18)·lockfile·CI 폭이 달라 한 번에 채택할 수 없다. map admin은 UI 정본이고 weather는 map 값을 그대로 복사한 순수 CSS라 값 무변경 토큰 교체가 가능하다(`inv/kor-travel-weather` §8-1). pinvi admin은 map 이식본이라 ui 채택 가치가 가장 크지만 L6 전에는 추출·소비 모두 막힌다(B1). airport Admin은 백업 패널이고 WIP 브랜치가 병합 전이다. 시각 회귀 기준선은 어느 앱에도 없고, common에서 소비자 빌드·e2e를 실행할 수 없다.
 
 ## 결정
 
 1. 첫 소비자·순서(D-16): L6 결정은 common T-020에서 완료하고, 실제 LICENSE 반영 확인(T-420)을 Phase 0 외부 gate로 둔다. tokens 1차 = map + weather(즉시) + pinvi admin(L6 완료 조건) + airport(WIP 병합 후). ui 1차 = map + pinvi admin(L6); L6가 T-2xx 착수까지 미결이면 airport 소형 부품으로 대체. Python 1차 = map-api·weather-api·airport, 2차 geo, 3차 pinvi·concierge·ktdm(L8 후, breaking 묶음). concierge·ktdm은 L8 전에는 규칙 문서·`tokens.json` 참조까지만.
 2. 소비자 매니페스트(D-19): 각 소비 저장소(모노레포는 앱 디렉터리)에 `kor-travel-common.lock.json`(schema `kor-travel-common.consumer-manifest.v1`): `repo`·`app`·`tokens{version,override}`·`ui{version}`·`python{version}`·`lockfiles[]{kind,path,scope}`·`contrast{baseline,dark}`·`ux_gate{baseline}`·`openapi{exceptions}`·`exceptions[]`. `enforce`는 두지 않는다(common `versions.json` 소유). `lockfiles.path`는 소비자 저장소 루트 기준이고 `scope`는 보고 label 겸 npm workspace 선택자이며, 검사 도구는 manifest 경로와 저장소 루트를 함께 받아 루트 workflow를 포함한다(T-011). `docs/integration-map.md`는 `tools/collect_manifests.py`가 `consumers.pins.json`에서 생성한다(수기 편집 금지).
-3. airport Admin 정의(D-20): 현 실체 = 무인증 백업 패널 + collector-status 패널 + `/v1/admin/*`. 1차 = tokens + 소형 부품. 셸·로그인 소비는 T-035 라우트 분리 후(O-9).
+3. airport Admin 정의(D-20): 현 실체 = 백업 패널 + collector-status 패널 + `/v1/admin/*`. 1차 = tokens + 소형 부품. 셸·로그인 소비는 T-035 라우트 분리 후(O-9).
 4. 시각 회귀 기준선(D-21): 토큰·스타일·셸을 바꾸는 소비자 PR은 착수 전 6폭(320/375/414/768/1024/1440) 스크린샷 기준선 + 완료 diff를 **PR evidence**로 남긴다(저장소 파일 아님). Playwright 없는 앱(wx·ktdm)은 `templates/playwright.baseline.ts`.
 5. 이관 PR 규격(D-24): 한 PR = 한 산출물, 프레임워크 업그레이드 PR과 분리, `git revert` 1회로 원복, lock 동반 커밋, 본문에 검사 결과·스크린샷·되돌리기 명령, 파일 상한(tokens 10·ui 30·py 10, 초과 시 분할). `templates/consumer-pr.md`.
 6. NOT_RUN(D-25): common에서 실행 못 한 검증은 evidence에 `NOT_RUN(사유)`로 남기고 DONE 전 `외부 선행`으로 승격한다. 0 test·skip을 pass로 집계하지 않고, 명령을 적은 것은 실행 증거가 아니다.

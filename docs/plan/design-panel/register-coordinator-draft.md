@@ -146,7 +146,7 @@
 
 ## F. 인벤토리에서 추가 확인된 사실과 보정(coordinator 메모)
 
-- airport "Admin"의 실체: 별도 admin 앱·로그인 없음. 운영 UI = 대시보드 안 무인증 백업 패널 + `/v1/admin/*`(ADR-003 무인증 의도). → D-16 보정: airport 1차 채택 범위는 tokens + 소형 컴포넌트(StatStrip·SectionCard·EmptyState·Alert)이며 AdminShell/LoginForm 소비는 T-035 라우트 분리 이후로. 사용자 확인 필요(열림).
+- airport "Admin"의 실체: 별도 admin 앱·로그인 없음. 운영 UI = 대시보드 안 백업 패널 + `/v1/admin/*`(ADR-003). → D-16 보정: airport 1차 채택 범위는 tokens + 소형 컴포넌트(StatStrip·SectionCard·EmptyState·Alert)이며 AdminShell/LoginForm 소비는 T-035 라우트 분리 이후로. 사용자 확인 필요(열림).
 - map은 `next 16.2.12` exact + npm 12.0.1 exact + Node 22.23.1 + `tests/unit/test_frontend_dependency_security.py`가 Dockerfile/CI 명령 순서·overrides를 잠금. → 기준선 상향 PR은 map의 lock 갱신·테스트 상수 갱신을 동반해야 함(T-41x에 명시).
 - 헤더 명명: map `X-Kor-Travel-Map-*`(풀네임) vs geo `X-KTG-*`(약어). → D-14 보정: 헤더 접두는 앱 식별자로 두되 **형식 규칙**(`X-<AppId>-Api-Key|Service-Token|Actor|Admin-Proxy-Secret|Ops-Token`)만 공통, AppId는 저장소 identity 표 소유. 메트릭 접두는 `kt<x>_`(ktc/ktdm/ktg/ktw 선례) 권장, map `kor_travel_map_`·pinvi `pinvi_api_`는 대시보드 영향 평가 후 이관(P2).
 - concierge: `.github` 없음, pyproject/lock 없음, ruff/mypy 설정 없음, `ReviewWorkspace.tsx` 4,386줄. → T-45x는 (1) uv/pyproject 도입 (2) CI 신설 (3) 공통 quality 프리셋 도입(위반은 baseline 허용 목록으로 시작) 순서.

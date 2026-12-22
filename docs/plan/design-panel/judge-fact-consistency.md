@@ -55,7 +55,7 @@
 | ID(병합) | 출처 | 최종 권고 | 심각도 |
 |---|---|---|---|
 | M-19 pinvi 사용자·모바일 취급 | risk D-19 / vel D-22·O21 | 사용자 웹·모바일은 코드 소비 대상 아님. `consumer` 프로필은 규칙 + `tokens.json` 의미 이름만, 값은 pinvi. 모바일은 `exceptions`(Tailwind 3, RN 정확 핀, NativeWind 5 GA 재평가) | P2 |
-| M-20 airport Admin 정의 | risk D-20 = vel D-21 | 현 실체 = 무인증 백업 패널 + collector 패널 + `/v1/admin/*`(ADR-003). 1차 = tokens + 소형 부품. AdminPageHeader/skip-link/셸 소비는 airport T-035 이후 BLOCKED. 사용자 확인(O15) | P2 |
+| M-20 airport Admin 정의 | risk D-20 = vel D-21 | 현 실체 = 백업 패널 + collector 패널 + `/v1/admin/*`(ADR-003). 1차 = tokens + 소형 부품. AdminPageHeader/skip-link/셸 소비는 airport T-035 이후 BLOCKED. 사용자 확인(O15) | P2 |
 | M-21 시각 회귀 기준선 의무 | risk D-21 / vel D-23 | 토큰·스타일·셸 변경 소비자 PR은 6폭(320/375/414/768/1024/1440) 스크린샷 기준선 → diff evidence. Playwright 없는 weather·ktdm은 `templates/playwright.baseline.ts` | P1 |
 | M-22 헤더·메트릭 접두 | risk D-22 / vel D-15 | 형식 규칙만 공통(`X-<AppId>-…`), AppId 앱 소유. 메트릭 신규 `kt<x>_`, 기존 예외 등록 + `review` 날짜 | P2 |
 | M-23 공유 라이브러리 배포 정책 | risk D-23 = vel D-22/T-506 | common 범위 밖. `versions.json` `providers` 절은 보고만. T-5xx로 `maplibre-vworld-react` npm·`vworld-style.ts` 중복·airkorea 이중 경로·kma/kasi SHA 정렬 요청 | P3 |

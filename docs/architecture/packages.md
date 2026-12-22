@@ -42,7 +42,7 @@ common 후보 보존은 T-109a(tokens)·T-212a(UI 0.1)·T-213a(UI 0.2)·T-310a(P
 
 ### 2.2 공개 계약(SemVer 대상)
 
-1.x에서도 파괴 변경을 minor로 낸다. 소비자가 버전 범위가 아니라 정확한 파일과 integrity를 고정하므로 저절로 올라가지 않는다. 대신 CHANGELOG의 해당 판에 `### Breaking`과 이관 절을 반드시 둔다. patch에는 파괴 변경을 넣지 않는다. 이 규칙은 UI와 toast에도 적용한다.
+1.x에서도 파괴 변경을 minor로 낸다. 소비자가 버전 범위가 아니라 정확한 파일과 integrity를 고정하므로 저절로 올라가지 않는다. 대신 CHANGELOG의 해당 판에 `### Breaking`과 이관 절을 반드시 둔다. patch에는 파괴 변경을 넣지 않는다. rc 대신 발행 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)). 이 규칙은 UI와 toast에도 적용한다.
 
 | 항목 | 파괴(minor + 이관 절) | 비파괴(patch) |
 |---|---|---|

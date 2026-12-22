@@ -14,6 +14,10 @@
 
 1.7.3과 파일 목록이 같다. 세 패키지는 `package.json`과 `dependency-policy.json`이 바뀌었고, UI는 설정 구역 이동 버튼을 고친 `dist/settings-management.js`도 바뀌었다.
 
+## 발행
+
+2026-12-22에 제작 커밋 `1a4bfbd039c3fd303aab3b0d7e829a5da65887d1`에 annotated tag [`tokens-v1.7.4`](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.7.4), [`toast-v1.7.4`](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.7.4), [`ui-v1.7.4`](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.7.4)를 달고 위 CI 제작본을 그대로 올렸다. 공개한 뒤 빈 폴더에 다시 받은 파일 세 개가 제작본과 바이트까지 같고, `SHA256SUMS`와 카탈로그의 SRI도 일치한다. 원격 태그가 가리키는 커밋도 같다.
+
 ## 적용 전 확인
 
 - 앱의 `next`와 `@next/*`를 16.5.3으로 맞추고 [프런트엔드 기준](../../standards/frontend-stack.md)의 Next 16.5 변경 사항을 확인한다.

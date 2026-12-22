@@ -1,6 +1,6 @@
 # kor-travel-common ADR — Architecture Decision Records
 
-**다음 후보 번호는 ADR-026이다.**
+**다음 후보 번호는 ADR-027이다.**
 
 - 정본 지위: ADR의 단일 색인. 별도 `docs/decisions.md`는 두지 않는다(D-02·D-27, 이중 색인 금지). 확정 task: T-004(★이번 PR). 마지막 갱신: 2026-12-12(ADR-022·ADR-023 accepted, ADR-020 partially superseded).
 
@@ -22,9 +22,9 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 | [ADR-002](002-canview-layered-docs-and-review-archive.md) | canview 계층형 문서 정보구조와 누적 독립 리뷰 아카이브 채택 | accepted |
 | [ADR-003](003-linux-wsl-canonical-env-windows-tier2-worktree.md) | 개발 환경 정본(Linux/WSL)·Windows Tier 2·임시 worktree | partially superseded by ADR-016; 결정 2 CI 배치 개정(2026-12-17) |
 | [ADR-004](004-gpl-3-0-or-later-and-provenance-gate.md) | 라이선스 GPL-3.0-or-later와 출처 고지·추출 gate | accepted |
-| [ADR-005](005-release-channel-immutable-tags-semver-0x.md) | 배포 채널(GitHub Release tarball·git 태그·wheel)·태그 불변·SemVer 0.x | partially superseded by ADR-013, ADR-014 |
+| [ADR-005](005-release-channel-immutable-tags-semver-0x.md) | 배포 채널(GitHub Release tarball·git 태그·wheel)·태그 불변·SemVer 0.x | partially superseded by ADR-013, ADR-014, ADR-026 |
 | [ADR-006](006-design-token-contract.md) | 디자인 토큰 계약(`--kt-*`·`kt-` 네임스페이스·계층·프로필·다크·대비·정본 CSS) | accepted — O-4(네임스페이스)·O-11(다크)·O-13(마커 정본)은 기본값으로 진행 |
-| [ADR-007](007-react-ui-package-delivery.md) | React UI 패키지 배포 방식(npm 1차·React 19 전용·overlay base-ui/비-overlay native·마크업 계약·레지스트리 2차) | partially superseded by ADR-013 |
+| [ADR-007](007-react-ui-package-delivery.md) | React UI 패키지 배포 방식(npm 1차·React 19 전용·overlay base-ui/비-overlay native·마크업 계약·레지스트리 2차) | partially superseded by ADR-013, ADR-026 |
 | [ADR-008](008-version-alignment-policy.md) | 라이브러리·플랫폼 버전 일치 정책(floor/recommended/exceptions·lockfile 의무·판정 어휘·승격 권한) | accepted — O-6·O-7·O-10·O-17·O-18은 기본값으로 진행 |
 | [ADR-009](009-openapi-rest-conventions.md) | OpenAPI/REST 규약 3계층과 예외 레지스트리·health 경로 | accepted — O-14(429 코드명·geo v2 시점·pinvi Zod)는 기본값으로 진행 |
 | [ADR-010](010-consumer-adoption-model.md) | 소비자 채택 모델(매니페스트·첫 소비자 순서·라이선스 gate·채택 PR 규격·시각 기준선·NOT_RUN) | partially superseded by ADR-013 |
@@ -52,3 +52,5 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 - [ADR-024: 관리자 기준 역할·메뉴 구성·설정 구역을 공통 기준으로 둔다](024-admin-baseline-roles-menu-and-settings-sections.md) — accepted(소유자 2026-12-17)
 
 - [ADR-025: 공간 파일은 WGS84 FeatureCollection으로 교환한다](025-geo-file-io.md) — proposed
+
+- [ADR-026: 1.x의 파괴 변경은 rc 없이 minor로 낸다](026-breaking-changes-ship-as-minor-in-1x.md) — accepted

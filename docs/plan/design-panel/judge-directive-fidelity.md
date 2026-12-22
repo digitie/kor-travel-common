@@ -162,7 +162,7 @@
 | ID | 출처 | 최종 권고 | 심각도 |
 |---|---|---|---|
 | D-19 소비자 매니페스트 | velocity D-19 | 각 소비 저장소(모노레포는 앱 디렉터리)에 `kor-travel-common.lock.json`(`consumer-manifest.v1`): `tokens{version,override}`, `ui{version}`, `python{version}`, `lockfiles[]{kind,path,scope}`, `contrast{baseline}`, `ux_gate{baseline}`, `exceptions[]`. `enforce` 필드는 두지 않고 `versions.json` `consumers`가 소유(D-07). `docs/integration-map.md`는 매니페스트에서 생성 | P2 |
-| D-20 airport Admin 정의 | risk D-20 / velocity D-21 | 현 실체 = 무인증 백업 패널 + collector 패널 + `/v1/admin/*`. 1차 tokens + 소형 부품; AdminPageHeader/skip-link는 airport T-035 후 `T-431a`; 로그인·셸은 대상 아님 | P2(열림 O9) |
+| D-20 airport Admin 정의 | risk D-20 / velocity D-21 | 현 실체 = 백업 패널 + collector 패널 + `/v1/admin/*`. 1차 tokens + 소형 부품; AdminPageHeader/skip-link는 airport T-035 후 `T-431a`; 로그인·셸은 대상 아님 | P2(열림 O9) |
 | D-21 시각 회귀 기준선 | risk D-21 | 토큰·스타일·셸 변경 PR은 6폭 스크린샷 기준선 + diff evidence 필수; Playwright 없는 앱은 `templates/playwright.baseline.ts` | P2 |
 | D-22 헤더·메트릭 접두 | risk D-22 | 형식 규칙만 공통, AppId 앱 소유; 메트릭 신규 `kt<x>_`, 기존 기한부 예외 | P3 |
 | D-23 공유 라이브러리 정책 | risk D-23 / velocity D-22 | common 범위 밖; `versions.json` `providers` 보고만; T-505/T-506 결정 요청 | P3(열림 O16) |
