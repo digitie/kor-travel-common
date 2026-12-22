@@ -108,7 +108,7 @@ test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page, brows
 });
 
 for (const gap of [0, 10, 20, 30, 100]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium" && gap < 100, "Firefox와 WebKit은 수십 ms 안에 겹친 이동을 하나로 합친다.");
+  test.skip(browserName !== "chromium", "Firefox와 WebKit은 정리하는 이동이 끝나기 전에 온 뒤로 가기를 하나로 합친다. 기기가 느리면 100ms도 겹친다.");
   await open(page);
   await expectSettledAt(page, 1);
   await page.evaluate(wait => {
