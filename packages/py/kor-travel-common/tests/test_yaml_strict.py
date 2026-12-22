@@ -103,6 +103,13 @@ def test_repeated_merge_key_is_rejected():
     assert load_strict("a: &a {x: 1}\nb: &b {y: 2}\nc: {<<: [*a, *b]}\n")["c"] == {"x": 1, "y": 2}
 
 
+def test_only_the_same_mapping_may_be_merged_again():
+    assert load_strict("a: &a {x: 1}\nc: {<<: [*a, *a]}\n")["c"] == {"x": 1}
+    for value in (1, 2):
+        with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+            load_strict(f"a: &a {{x: 1}}\nb: &b {{x: {value}}}\nc: {{<<: [*a, *b]}}\n")
+
+
 def test_merge_can_be_disabled():
     text = "base: &b {k: 1}\nchild:\n  <<: *b\n  j: 2\n"
     with pytest.raises(yaml.constructor.ConstructorError, match="merge keys expanded"):

@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 발행
+
+[1.8.1을 발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.8.1-catalog.md#발행). PinVi의 병합 전 PR에서 브라우저 시험이 통과한 것을 확인한 뒤 태그를 달았다. 1.8.0은 [이유](evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)를 남기고 발행하지 않았다.
+
 ## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
 
 [1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 발행은 PinVi 시험 뒤로 미뤘다.

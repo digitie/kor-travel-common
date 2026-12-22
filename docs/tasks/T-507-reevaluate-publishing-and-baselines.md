@@ -44,6 +44,11 @@ Phase 0에서 의도적으로 보류한 7개 항목을 정해진 시점(airport 
 
 - PyPI의 GDAL은 소스만 배포한다. 배포판의 libgdal과 같은 판을 3.14로 다시 빌드해야 한다(geo, transport).
 - 공유 Dagster host와 앱 code server는 같은 Python으로 함께 옮긴다.
+- `test_build_bytecode.py` 두 건이 3.14에서 실패한다. 원인을 보고 고친다.
+
+### Dagster의 새 상태 `SUSPENDED`
+
+Dagster 1.13.35에 실행 상태 `SUSPENDED`가 생겼다. 공용 `RunStatus`(`ops/models.py`), `ACTIVE_STATUSES`(`dagster.py`)와 UI는 이 값을 모른다. 지금은 쓰는 앱이 없다. 쓰기 전에 활성 실행으로 볼지 정하고 셋을 함께 고친다.
 
 ## 범위 밖
 

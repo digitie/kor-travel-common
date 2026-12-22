@@ -12,7 +12,7 @@
 
 - Python 패키지는 3.12 이상에서만 설치된다.
 - `daemon-pool`과 `dagster-webserver` extra는 Dagster 1.13.35(dagster-postgres 0.29.35, SQLAlchemy 2.0.59)만 받는다. `grpc-health`는 1.13.24, 1.13.25, 1.13.35를 받는다.
-- 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다.
+- 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다. 같은 매핑을 거듭 병합하는 것(`<<: [*a, *a]`)은 이제 통과한다. 병합한 매핑끼리 같은 키가 겹치면 전처럼 거절한다.
 - UI의 peer가 새 정확 버전으로 바뀐다. major가 오르는 것은 선택 peer인 `motion` 15뿐이다. 공용 기준에서는 TypeScript 6, `@testing-library/jest-dom` 8, `@types/node` 26도 major가 오른다.
 - 재사용 workflow의 Python이 3.12, Node가 26.15.1, npm이 12.2.3이 된다.
 
@@ -27,7 +27,7 @@
 - `openapi-typescript` 7.13은 peer가 TypeScript 5라 앱의 `overrides`로 맞춘다.
 - uv 0.14로 `uv.lock`을 다시 만든다. 옛 common 커밋의 검사기는 새 형식을 거부하므로 common 고정과 같은 PR에서 바꾼다.
 
-## UI · tokens · toast 1.8.1 후보
+## UI · tokens · toast 1.8.1
 
 - `BackDismissRoot`가 없거나 늦게 연결된 앱에서도 뒤로 가기가 앱의 상태로 여닫는 창을 닫는다. **열림을 주소로 정하는 창은 여전히 루트가 있어야 닫힌다.** 1.8.0은 Chromium에서 라우터가 `popstate`를 먼저 받으면 창을 닫지 못했고, 창을 닫으면서 시작한 `router.push`가 취소되기도 했다. 폭 1099px 이하의 운영 콘솔 로그 상세도 해당한다.
 - 루트가 없을 때 남는 차이는 [사용법](packages/ui/README.md#뒤로-가기로-창-닫기)에 적었다. 루트를 둔 앱의 창 닫기와 기록 정리는 1.8.0과 같다. 다만 첫 화면의 hydration이 실패하면 Chromium에서 닫힌 창의 기록이 다음 이동까지 남는다.
@@ -39,6 +39,8 @@
 1.8.0에서 올릴 때는 UI·tokens·toast 세 패키지를 함께 바꾼다. `BackDismissRoot`를 이미 둔 앱은 코드를 고칠 것이 없다. 1.8.0을 건너뛰고 1.7.4에서 올리는 앱은 [1.7.4에서 이관](#174에서-이관)을 따른다.
 
 ## UI · tokens · toast 1.8.0
+
+태그와 Release 없이 1.8.1로 건너뛰었다([이유](docs/evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)).
 
 - 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
 - 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다. 앱의 패널이 왼쪽에 있으면 그 옆에서 시작하게 할 수 있고, 접고 펴도 내용의 스크롤과 초점이 그대로다.

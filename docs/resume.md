@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 발행
+
+[1.8.1을 발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.8.1-catalog.md#발행). 1.8.0은 건너뛰었다. 다음은 PinVi와 forest의 병합, Weather·Geo·Map·Concierge·Transport·Manager의 적용이다.
+
 ## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
 
 [1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 다음은 PinVi에서의 시험이며, 통과하면 제작 커밋에 태그와 Release를 만든다. 다른 앱은 이 카탈로그로 1.8.1을 적용한다.
