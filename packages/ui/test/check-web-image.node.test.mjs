@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -30,7 +30,7 @@ function image(t, extra = {}) {
     writeFileSync(join(root, name), body);
   }
   const check = (args = [], actual = runtime) =>
-    inspect(parse(["--root", root, "--server", "app/server.js", ...args]), actual).problems;
+    inspect(parse(["--root", root, "--server", "app/server.js", ...args]), { managerDir: root, ...actual }).problems;
   return Object.assign(check, { root });
 }
 function elf(machine) {
@@ -80,6 +80,65 @@ test("비밀번호 모듈이 빠지면 실패하고 공개 웹은 건너뛴다",
     assert.match(check().join(), /비밀번호 모듈을 쓸 수 없다\(\w*Error/, missing);
     assert.deepEqual(check(["--public-web", "--require", "public/maplibre"]), []);
   }
+});
+
+test("검사하는 폴더 위에 node_modules가 있으면 실패한다", (t) => {
+  const { root } = image(t, { "node_modules/typescript/package.json": "{}" });
+  const run = (cwd) => spawnSync(process.execPath, ["-", "--public-web", "--server", cwd === root ? "app/server.js" : "server.js"], {
+    cwd, input: readFileSync(script), encoding: "utf8",
+  });
+  const narrow = run(join(root, "app"));
+  assert.equal(narrow.status, 1, narrow.stderr);
+  assert.match(narrow.stderr, /너무 좁다/);
+  const whole = run(root);
+  assert.match(whole.stderr, /node_modules\/typescript/);
+  assert.doesNotMatch(whole.stderr, /너무 좁다/);
+  assert.equal(run("/").status, 2);
+});
+
+test("비밀번호 모듈은 이미지의 WORKDIR이 아니라 Manager가 쓰는 폴더에서 확인한다", (t) => {
+  const elsewhere = mkdtempSync(join(tmpdir(), "manager-"));
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  assert.match(image(t)([], { ...runtime, managerDir: elsewhere }).join(), /비밀번호 모듈을 쓸 수 없다/);
+});
+
+test("임시 폴더에 쓰지 못한 것을 빠진 모듈로 알리지 않는다", (t) => {
+  const check = image(t);
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = join(check.root, "missing");
+  try {
+    const problems = check();
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /--tmpfs \/tmp/);
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+  }
+});
+
+test("링크로 들어온 패키지와 확장자가 다른 네이티브 파일을 찾는다", (t) => {
+  const check = image(t, { "node_modules/x/lib.so.1": elf(0x3e), "node_modules/x/bin/tool": elf(0x3e), "vendor/ts/package.json": "{}" });
+  const outside = mkdtempSync(join(tmpdir(), "outside-"));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  mkdirSync(join(outside, "eslint"));
+  writeFileSync(join(outside, "eslint/package.json"), "{}");
+  mkdirSync(join(check.root, "node_modules/y/node_modules"), { recursive: true });
+  symlinkSync(join(outside, "eslint"), join(check.root, "node_modules/eslint"));
+  symlinkSync("../../../vendor/ts", join(check.root, "node_modules/y/node_modules/typescript"));
+  symlinkSync("..", join(check.root, "node_modules/loop"));
+  const problems = check();
+  assert.equal(problems.length, 4, problems.join("\n"));
+  for (const name of ["x/lib.so.1", "x/bin/tool", "eslint", "y/node_modules/typescript"]) {
+    assert.ok(problems.some((line) => line.endsWith(`: node_modules/${name}`)), name);
+  }
+});
+
+test("깨진 링크가 있어도 나머지를 끝까지 확인한다", (t) => {
+  const check = image(t, { "node_modules/typescript/package.json": "{}" });
+  symlinkSync("missing.node", join(check.root, "node_modules/broken.node"));
+  const problems = check().join("\n");
+  assert.match(problems, /읽을 수 없다\(ENOENT\): node_modules\/broken\.node/);
+  assert.match(problems, /빌드에만 쓰는 패키지가 있다: node_modules\/typescript/);
 });
 
 test("표준 입력으로 실행하고 종료 코드를 구분한다", (t) => {

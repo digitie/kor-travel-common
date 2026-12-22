@@ -1,8 +1,8 @@
 ## UI · tokens · toast 1.9.0 · Python 1.11.0 후보
 
 - 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.
-- Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다.
-- 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
+- Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다. Manager만 서버의 시스템 Python인 3.14를 쓴다.
+- 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지의 `/app`에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
 - `secrets`의 암호화 키는 표준 base64와 URL용 base64를 모두 받는다. cryptography 51은 표준 base64의 `+`와 `/`를 거절하므로 바꿔서 넘긴다. 저장된 암호문은 그대로 읽힌다.
 - `secrets` extra는 cryptography 51까지, `grpc-health`는 protobuf 7까지 받는다.
 - `mcp` 2.x 차단을 지운다. 버전 검사기는 uv 0.14가 쓰는 lock revision 5를 읽는다.
@@ -19,7 +19,8 @@
 ### 이관
 
 - 앱의 `requires-python`과 CI를 3.12로 맞춘 뒤 새 SHA를 고정한다. Node와 npm 핀(`.nvmrc`, `packageManager`, `engines`, Dockerfile)도 함께 올린다.
-- 공유 Dagster host를 먼저 1.13.35로 올리고 앱 code server를 나중에 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
+- 앱의 정확 버전도 같은 PR에서 새 기준으로 올린다. 대상은 `uv.lock`이고, Manager와 concierge는 constraints 파일이다. 올리지 않으면 엄격한 버전 검사(`--strict-python-application`)가 실패한다.
+- 공유 Dagster host를 먼저 1.13.35로 올려 두 서버에 배포한 뒤 앱 code server를 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
 - 앱이 `Fernet`을 직접 쓰면 키 형식을 먼저 확인한다. 공용 `secrets`를 쓰면 바꿀 것이 없다.
 - TypeScript 6은 `tsconfig`에 `types`를 적지 않으면 Node 타입을 자동으로 넣지 않는다. `"types": ["node"]`를 적고 `baseUrl`은 지운다.
 - jsdom 31.1부터 `matchMedia`가 창 폭 1024px로 답해 `OpsLogConsole`이 좁은 화면으로 그려진다. 넓은 화면을 보는 단위 시험은 `matchMedia`를 직접 정한다.

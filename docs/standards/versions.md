@@ -267,7 +267,7 @@ python3 -B "$COMMON/tools/check_versions.py" "$CONSUMER" --repo kor-travel-conci
 |---|---|---|
 | O-5 | 패키지 식별자 | [ADR-014](../adr/014-common-implementation-without-registry-publishing.md)로 확정. 공개 registry 이름 확보 제외 |
 | O-6 | TS 기준선·airport 7.0.2 | 5.9.3 + airport 예외(`until` 2026-12-31, T-433) |
-| O-7 | Python 앱 floor 3.12 시점 | 2026-12-22 결정: 전 저장소를 3.12로 맞춘 뒤 3.14로 함께 옮긴다 |
+| O-7 | Python 앱 floor 3.12 시점 | 2026-12-22 결정: 전 저장소를 3.12로 맞춘 뒤 3.14로 함께 옮긴다. Manager만 서버의 시스템 Python을 써서 지금부터 3.14다 |
 | O-8 | pinvi mobile | 승인된 NativeWind5 RC·Tailwind4/C11 사용. 과거 Tailwind3 예외 후보는 현행 예외가 아님 |
 | O-10 | Node/npm | [ADR-018](../adr/018-exact-node-npm-build-toolchain.md)로 확정. 권고 exact patch를 private 빌드·테스트 선택으로 강제하며 일반 floor는 별도 유지 |
 | O-16 | 공유 라이브러리·provider SHA | 기본 `providers` 보고 유지; 선택 application 모드는 아래 canonical Git source 검사 |
