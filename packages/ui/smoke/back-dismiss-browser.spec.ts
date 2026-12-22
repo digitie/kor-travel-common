@@ -6,10 +6,10 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const sheet = (page: Page) => page.locator('[data-slot="detail-sheet"]');
 
 // Chromium은 window의 capture 등록을 앞세우지 않고 등록한 순서대로 부른다. 루트가 없거나 링크로 옮긴 뒤 연결되면 라우터가 popstate를 먼저 받는다.
-for (const { name, path, previous, late } of [
-  { name: "루트 있음", path: "/back-dismiss-contracts", previous: "/radix-contracts", late: false },
-  { name: "루트 없음", path: "/back-dismiss-rootless", previous: "/radix-contracts", late: false },
-  { name: "루트가 늦게 연결", path: "/back-dismiss-contracts", previous: "/back-dismiss-rootless/start", late: true },
+for (const { name, path, previous, late, rooted } of [
+  { name: "루트 있음", path: "/back-dismiss-contracts", previous: "/radix-contracts", late: false, rooted: true },
+  { name: "루트 없음", path: "/back-dismiss-rootless", previous: "/radix-contracts", late: false, rooted: false },
+  { name: "루트가 늦게 연결", path: "/back-dismiss-contracts", previous: "/back-dismiss-rootless/start", late: true, rooted: false },
 ]) test.describe(name, () => {
   /** 이전 페이지를 하나 두고 지도 화면으로 간다. */
   async function enter(page: Page) {
@@ -31,9 +31,14 @@ for (const { name, path, previous, late } of [
   }
   /** 문서를 새로 읽은 뒤에는 스크립트가 준비돼야 닫힌 창의 기록을 건너뛴다. 그전의 뒤로 가기는 그 기록에서 멈춘다. */
   const expectSettled = (page: Page) => expectSettledAt(page, 0);
-  /** 열린 단계의 수와 방문 기록의 수가 같아질 때까지 기다린다. */
+  /**
+   * 열린 단계의 수와 방문 기록의 수가 같아질 때까지 기다린다. 라우터가 popstate를 먼저 받는 화면은 닫힌 창의 기록을
+   * 다음 이동까지 남겨 두므로 모자라지 않는지만 본다.
+   */
   async function expectSettledAt(page: Page, count: number) {
-    await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(count);
+    const above = () => page.evaluate(() => history.state?.ktBack?.above ?? 0);
+    if (rooted || page.context().browser()!.browserType().name() !== "chromium") await expect.poll(above).toBe(count);
+    else await expect.poll(above).toBeGreaterThanOrEqual(count);
   }
   /** 열린 창이 없고 뒤로 한 번이면 이전 페이지다. */
   async function expectNoTrace(page: Page) {

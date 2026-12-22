@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useEffectEvent, useLayoutEffect, useMemo } from "react";
+import { useEffectEvent, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 // react-doctor-disable-next-line react-doctor/no-flush-sync -- 앱이 닫았는지 거절했는지 같은 이벤트 안에서 알아야 다음 뒤로 가기가 페이지를 벗어나지 않는다.
 import { flushSync } from "react-dom";
 
@@ -48,6 +48,14 @@ let scheduled = false;
 let leaving = false;
 /** 방문 기록을 이동한 뒤 아직 사용자 조작이 없다. */
 let untouched = false;
+/**
+ * 라우터보다 먼저 popstate를 받는가. Firefox와 WebKit은 capture 등록을 앞세우지만, Chromium은 window에서 등록한 순서대로
+ * 부르므로 `BackDismissRoot`가 첫 화면과 함께 연결됐을 때만 먼저다. 나중이면 라우터가 우리의 정리 이동까지 사용자의 이동으로 보고
+ * 진행 중인 이동을 끊는다. 그때는 닫힌 창의 기록을 바로 치우지 않고, 다음 이동이 그 자리를 쓰거나 건너뛰게 한다.
+ */
+let first = false;
+/** 라우터에 고친 주소를 알리려고 우리가 보낸 popstate다. */
+let telling = false;
 
 function entry(): Entry {
   const state: unknown = history.state;
@@ -67,6 +75,18 @@ function write(mark: Mark, from = entry()) {
 
 /** 이 페이지에서 뒤로 가기로 닫을 창. 다른 페이지에 기록한 창은 그 페이지로 돌아갔을 때 닫는다. */
 const closable = (mark: Mark | undefined) => layers.filter(({ group }) => !group || group === mark?.id);
+
+/** 자리가 바뀌었는데 아직 popstate를 받지 못했다. 먼저 받은 라우터가 화면을 그리고 기록을 고치는 중이다. */
+function passed() {
+  const { mark } = entry();
+  return mark?.id !== here.mark?.id || mark?.above !== here.mark?.above;
+}
+
+/** 이 자리에 기록한 열린 창의 수. */
+const count = (mark: Mark | undefined) => layers.filter(({ group }) => group && group === mark?.id).length;
+
+/** Navigation API가 없으면 알 수 없다. */
+const canGoForward = () => (window as { navigation?: { canGoForward: boolean } }).navigation?.canGoForward;
 
 function schedule() {
   if (scheduled) return;
@@ -105,6 +125,15 @@ function resume() {
 function settle() {
   // 문서를 떠나는 중에 기록을 움직이면 그 이동이 취소된다. 돌아왔을 때 맞춘다.
   if (moving || leaving || document.visibilityState === "hidden") return;
+  if (passed()) {
+    // popstate는 같은 차례에 이어서 온다. 오지 않으면 우리를 거치지 않은 기록 변경이므로 지금 자리에서 다시 맞춘다.
+    setTimeout(() => {
+      if (!passed()) return;
+      here = entry();
+      schedule();
+    });
+    return;
+  }
   here = entry();
   let { mark } = here;
   const above = mark?.above ?? 0;
@@ -123,7 +152,7 @@ function settle() {
     waiting.shift()!.group = mark!.id;
     recorded++;
   }
-  if (recorded < above) return move(recorded - above);
+  if (recorded < above && first) return move(recorded - above);
   // 이 이벤트를 듣는 페이지를 뒤로 가기 캐시에서 빼는 브라우저가 있어 창이나 남은 기록이 있는 동안만 듣는다.
   if (layers.length) window.addEventListener("beforeunload", onBeforeUnload);
   else window.removeEventListener("beforeunload", onBeforeUnload);
@@ -145,6 +174,7 @@ function settle() {
 }
 
 function onPopState(event: PopStateEvent) {
+  if (telling) return;
   const from = here;
   here = entry();
   untouched = true;
@@ -156,7 +186,15 @@ function onPopState(event: PopStateEvent) {
   }
   // 같은 페이지의 기록이다. 라우터가 이동으로 보고 진행 중인 이동을 취소하거나 화면을 되돌리지 않게 한다.
   event.stopImmediatePropagation();
-  if (from.mark.changed) write({ ...mark, changed: true }, from);
+  if (from.mark.changed) {
+    write({ ...mark, changed: true }, from);
+    // 먼저 받은 라우터는 이 자리의 옛 주소로 돌아갔다. 고친 주소를 다시 읽게 한다.
+    if (!first) {
+      telling = true;
+      window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      telling = false;
+    }
+  }
   // 기다리는 사이에 온 뒤로 가기는 이미 닫힌 창 다음의 요청이다. 예정한 이동을 그대로 더하면 원래 갈 곳에 닿는다.
   if (moving && !moving.started) return;
   // Safari는 popstate가 끝난 뒤 스크롤을 되돌리므로 그다음에 원래 방식으로 바꾼다.
@@ -169,8 +207,7 @@ function onPopState(event: PopStateEvent) {
   resume();
   const open = closable(mark).length;
   // 앞으로 가기로 닫힌 창의 기록에 왔다. 그 앞에 다른 페이지가 있으면 거기까지 간다.
-  const navigation = (window as { navigation?: { canGoForward: boolean } }).navigation;
-  if (mark.above > expected && mark.above > open && navigation?.canGoForward) return move(1);
+  if (mark.above > expected && mark.above > open && canGoForward()) return move(1);
   let steps = expected - mark.above;
   for (; steps > 0; steps--) {
     const top = closable(mark).at(-1);
@@ -201,16 +238,31 @@ function onInput(event: Event) {
   if (layers.length) schedule();
 }
 
+/** window의 capture 등록을 먼저 부르는 브라우저인가. */
+function capturesFirst() {
+  let captured = false;
+  let result = false;
+  const type = "kt-back-order";
+  window.addEventListener(type, () => { result = captured; }, { once: true });
+  window.addEventListener(type, () => { captured = true; }, { once: true, capture: true });
+  window.dispatchEvent(new Event(type));
+  return result;
+}
+
 /** 이 훅을 쓰는 화면에서만 한 번 연결한다. */
 function connect() {
   if (push) return schedule();
   push = history.pushState.bind(history);
   replace = history.replaceState.bind(history);
   here = entry();
+  first = capturesFirst();
   history.pushState = (...call) => {
     if (moving) return void moving.calls.push(() => history.pushState(...call));
     const [state, title, url] = call;
-    push!(marked(state, undefined), title, url);
+    const { mark } = entry();
+    // 닫힌 창의 기록이 맨 끝에 남아 있으면 새 페이지가 그 자리를 쓴다.
+    const reuse = !first && mark && mark.above > count(mark) && canGoForward() === false;
+    (reuse ? replace : push!)(marked(state, undefined), title, url);
     here = entry();
   };
   history.replaceState = (...call) => {
@@ -218,6 +270,11 @@ function connect() {
     if (moving?.calls.length) return void moving.calls.push(() => history.replaceState(...call));
     const [state, title, url] = call;
     const { mark } = entry();
+    if (passed()) {
+      // 라우터가 우리보다 먼저 popstate를 받아 도착한 자리를 고친다. 떠난 자리는 우리 차례까지 기억한다.
+      first = false;
+      return replace(marked(state, mark), title, url);
+    }
     replace(marked(state, mark && { ...mark, changed: true }), title, url);
     here = entry();
   };
@@ -266,9 +323,19 @@ export function useBackDismiss({ open, onDismiss }: BackDismissOptions) {
   }, [order]);
 }
 
-/** 루트 레이아웃에 한 번 둔다. 창이 없는 화면에서도 새로 고침이나 링크 이동 뒤 남은 기록을 건너뛴다. */
+const subscribe = () => () => {};
+
+/**
+ * 루트 레이아웃의 `<body>` 바로 아래에 한 번 둔다. 라우터보다 먼저 연결돼 창을 닫는 이동을 라우터에 보이지 않게 하고,
+ * 창이 없는 화면에서도 새로 고침이나 링크 이동 뒤 남은 기록을 치운다.
+ */
 export function BackDismissRoot() {
-  useLayoutEffect(connect, []);
+  // 서버가 그린 첫 화면과 함께 연결되면 라우터의 effect보다 먼저 등록된다. 링크로 옮긴 뒤 나타나면 이미 늦었다.
+  const hydrating = useSyncExternalStore(subscribe, () => false, () => true);
+  useLayoutEffect(() => {
+    connect();
+    if (hydrating) first = true;
+  }, []);
   return null;
 }
 
