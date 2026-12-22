@@ -8,7 +8,7 @@ T-003에서 2026-09-07 확보했다. 원문을 번역·수정하지 않았으며
 - 사본과 원본의 바이트는 동일하다. 재확보 시 원천 URL과 digest를 함께 갱신하고 실제 채택 버전과 일치하는지 리뷰한다. 검증된 과거 버전 고지를 미래 버전에 자동 재사용하지 않는다.
 - 일부 원문에 후행 공백이 있어 `.gitattributes`·`.editorconfig`는 이 디렉터리의 txt 사본만 공백 정리를 제외한다. 원문의 바이트와 digest를 보존하기 위한 예외이며 다른 파일의 공백 검사는 유지한다.
 
-로컬 사본 무결성 확인(Python 3.11+, 저장소 루트):
+로컬 사본 무결성 확인(Python 3.12+, 저장소 루트):
 
 ```bash
 python3 -B -X utf8 -c 'import hashlib,json,pathlib; rows=json.loads(pathlib.Path("LICENSES/sources.json").read_text())["files"]; assert rows; bad=[r["file"] for r in rows if hashlib.sha256(pathlib.Path(r["file"]).read_bytes()).hexdigest()!=r["sha256"]]; print("사본",len(rows),"불일치",bad); raise SystemExit(bool(bad))'

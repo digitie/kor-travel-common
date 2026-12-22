@@ -168,6 +168,23 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
   expect(await dialog.getByRole("button", { name: "다시 조회" }).evaluate(fits)).toBeTruthy();
 });
 
+test("BackDismissRoot가 없는 앱에서도 뒤로 가기가 로그 상세만 닫는다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto("/radix-contracts");
+  await page.goto("/ops-dashboard?view=logs");
+  const row = page.locator('[data-slot="ops-log-row"]').nth(1);
+  for (let turn = 0; turn < 2; turn++) {
+    await row.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above)).toBe(1);
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(/view=logs/);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/radix-contracts/);
+});
+
 for (const example of ["no-counts", "long-counts"]) {
   test(`로그 원천과 검색 입력의 클릭 영역과 집계 표시 · ${example}`, async ({ page }) => {
     await page.goto("/ops-dashboard?view=logs&example=" + example);

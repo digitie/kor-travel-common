@@ -615,8 +615,8 @@ Manager의 effective Compose override나 소비자 이미지는 바뀌지 않는
 선택 설치는 pip install 'kor-travel-common[grpc-health]'이다. 기본 core와 기존
 dagster/http extra를 바꾸지 않는다. liveness에는 Dagster 설치가 필요 없다.
 readiness는 소비자에 이미 설치된 Dagster distribution의 생성 protobuf 파일을 직접
-읽으며 Dagster 본체·SQLAlchemy·앱을 import하지 않는다. 초기 지원1.13.24/1.13.25의
-생성 wire bytes가 같음을 로컬 설치본으로 대조했다. 미지원 버전·metadata·빈/손상 응답,
+읽으며 Dagster 본체·SQLAlchemy·앱을 import하지 않는다. 지원 버전은 1.13.24, 1.13.25, 1.13.35다.
+공유 host를 먼저 올리고 앱 code server를 나중에 올리는 동안에도 두 버전을 모두 판정한다. 미지원 버전·metadata·빈/손상 응답,
 누락·중복 repository/pointer·구조화 load error는 실패다. 오류명 substring으로
 정상/실패를 정하지 않는다. source 근거는 Dagster 각 버전의
 _grpc/__generated__/dagster_api_pb2.py, _grpc/server.py, _grpc/types.py다.
@@ -857,7 +857,7 @@ cold prime과 warm 반복, 동일 bytecode가 다음 layer에도 남는지, 계�
 
 `kor-travel-common[daemon-pool]`의 `kor-travel-dagster-daemon`은 명시적 opt-in이다.
 기존 `dagster-daemon` 명령과 다른 서비스의 storage 기본값은 바꾸지 않는다.
-지원 설치 조합은 Dagster1.13.24 / dagster-postgres0.29.24 / SQLAlchemy2.0.54다.
+지원 설치 조합은 Dagster 1.13.35 / dagster-postgres 0.29.35 / SQLAlchemy 2.0.59다.
 소비자는 원 requirements의 나머지 버전·hash를 유지하고 이 조합을 별도 검증한다.
 버전이 다르면 이 진입점은 거절한다.
 
@@ -993,7 +993,7 @@ primary 세 QueuePool 보존·임시 세 NullPool 반복 생성/성공·오류 �
 ### native webserver와 같은 wheel에 포함할 때
 
 daemon-pool과 dagster-webserver extra는 합집합으로 설치할 수 있다. daemon extra의
-검증 profile(Dagster1.13.24/PG0.29.24/SQLAlchemy2.0.54)이 전체 resolve에도 적용된다.
+검증 profile(Dagster 1.13.35 / dagster-postgres 0.29.35 / SQLAlchemy 2.0.59)이 전체 resolve에도 적용된다.
 두 console entrypoint와 SQLAlchemy plugin이 같은 whole wheel에 들어가며,
 webserver는 [native 멱등 제출 가이드](dagster-idempotent-launch.md)의 별도 process에서
 실행한다. daemon 전용 DSN/plugin을 webserver에 활성화하지 않는다. 이 소스 정합은
@@ -1077,7 +1077,7 @@ DB schema·트랜잭션·도메인 SQL과 경보 정책 값은 계속 소비자 
 
 ## 20. daemon workspace metadata 갱신 주기
 
-공유 daemon은 수집 worker가 없어도 workspace를 갱신한다. 지원 SDK 1.13.24는 기본
+공유 daemon은 수집 worker가 없어도 workspace를 갱신한다. 지원 SDK(1.13.35, 측정 당시 1.13.24)는 기본
 60초마다 모든 code location의 job metadata를 읽고 JobSnap을 역직렬화·지문 계산한다.
 실제 공유 plane의 30초 GIL 표본86개 중44개에서 이 갱신의 JSON/serdes 경로가 관찰됐다.
 이는 CPU 시간 비율이 아니며, 별도 호스트 30초 표본의 포화나 전체 수집 비용을 이 경로만으로

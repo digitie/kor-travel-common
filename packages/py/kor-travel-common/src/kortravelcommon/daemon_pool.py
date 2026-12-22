@@ -18,9 +18,9 @@ POOL_SIZE_ENV = "KOR_TRAVEL_DAGSTER_DAEMON_POOL_SIZE"
 POOL_MAX_OVERFLOW_ENV = "KOR_TRAVEL_DAGSTER_DAEMON_POOL_MAX_OVERFLOW"
 POOL_TIMEOUT_ENV = "KOR_TRAVEL_DAGSTER_DAEMON_POOL_TIMEOUT_SECONDS"
 EXPECTED_VERSIONS = {
-    "dagster": "1.13.24",
-    "dagster-postgres": "0.29.24",
-    "SQLAlchemy": "2.0.54",
+    "dagster": "1.13.35",
+    "dagster-postgres": "0.29.35",
+    "SQLAlchemy": "2.0.59",
 }
 
 

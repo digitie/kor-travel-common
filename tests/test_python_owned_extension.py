@@ -49,31 +49,31 @@ class OwnedExtensionTests(unittest.TestCase):
                 self.assertEqual(self.cli(*args).returncode, 1)
 
     def test_build_tools_are_explicit_and_do_not_force_absent_setuptools_or_wheel(self):
-        self.lock({"httpx": "0.28.1"})
+        self.lock({"httpx": "0.29.0"})
         observed = self.root / "actual.json"
-        observed.write_text(json.dumps({"python": "3.12.13", "packages": {"httpx": "0.28.1", "pip": "24.0"}}))
+        observed.write_text(json.dumps({"python": "3.12.13", "packages": {"httpx": "0.29.0", "pip": "24.0"}}))
         self.assertEqual(self.cli("--installed-versions", str(observed)).returncode, 0)
-        (self.repo / "build.txt").write_text("pip==26.3\n")
+        (self.repo / "build.txt").write_text("pip==26.3.1\n")
         self.assertEqual(self.cli("--python-build-tools", "--constraints", "build.txt",
                                   "--installed-versions", str(observed)).returncode, 1)
-        observed.write_text(json.dumps({"python": "3.12.13", "packages": {"httpx": "0.28.1", "pip": "26.3"}}))
+        observed.write_text(json.dumps({"python": "3.12.13", "packages": {"httpx": "0.29.0", "pip": "26.3.1"}}))
         # installer의 pip를 앱 lock에 추가하지 않고 실제 소비 constraints에 묶는다.
         self.assertEqual(self.cli("--python-build-tools", "--constraints", "build.txt",
                                   "--installed-versions", str(observed)).returncode, 0)
-        self.lock({"httpx": "0.28.1", "pip": "24.0"})
+        self.lock({"httpx": "0.29.0", "pip": "24.0"})
         self.assertEqual(self.cli("--python-build-tools", "--constraints", "build.txt",
                                   "--installed-versions", str(observed)).returncode, 1)
 
     def test_dormant_mcp_constraint_does_not_force_mcp_companion_into_lock(self):
-        self.lock({"httpx": "0.28.1"})
-        (self.repo / "app.txt").write_text("mcp==2.3.0\nmcp-types==2.3.0\n")
+        self.lock({"httpx": "0.29.0"})
+        (self.repo / "app.txt").write_text("mcp==2.4.0\nmcp-types==2.4.0\n")
         self.assertEqual(self.cli("--constraints", "app.txt").returncode, 0)
 
     def test_mcp2_requires_matching_actual_companion(self):
-        for rows, expected in [({"mcp": "2.3.0"}, 1),
-                               ({"mcp": "2.3.0", "mcp-types": "2.2.0"}, 1),
-                               ({"mcp": "1.30.0", "mcp-types": "2.3.0"}, 1),
-                               ({"mcp": "2.3.0", "mcp-types": "2.3.0"}, 0)]:
+        for rows, expected in [({"mcp": "2.4.0"}, 1),
+                               ({"mcp": "2.4.0", "mcp-types": "2.2.0"}, 1),
+                               ({"mcp": "1.30.0", "mcp-types": "2.4.0"}, 1),
+                               ({"mcp": "2.4.0", "mcp-types": "2.4.0"}, 0)]:
             self.lock(rows)
             self.assertEqual(self.cli().returncode, expected)
 
@@ -86,7 +86,7 @@ class OwnedExtensionTests(unittest.TestCase):
 
     def test_httpx2_and_core2_old_equal_pins_are_both_rejected(self):
         for name in ["httpx2", "httpcore2"]:
-            self.lock({"httpx2": "2.16.2", "httpcore2": "2.16.2", name: "2.16.0"})
+            self.lock({"httpx2": "2.18.1", "httpcore2": "2.18.1", name: "2.16.0"})
             self.assertEqual(self.cli().returncode, 1)
 
     def test_build_profile_requires_application_mode_and_valid_class(self):
@@ -101,16 +101,16 @@ class OwnedExtensionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CV.Registry.load(registry)
 
-    def test_new_python312_role_does_not_get_legacy_google_protobuf_pin(self):
+    def test_every_role_python_uses_the_single_catalog_pin(self):
         checker = CV.Checker(self.registry, "kor-travel-concierge", None)
-        for python, protobuf, health in [("3.11.18", "5.29.6", "1.71.2"),
-                                         ("3.12.13", "6.33.6", "1.81.2")]:
+        for python in ("3.11.18", "3.12.13"):
             checker.application_python = python
-            self.assertEqual(checker.application_target(self.registry.axes["protobuf"])[0], protobuf)
-            self.assertEqual(checker.application_target(self.registry.axes["grpcio-health-checking"])[0], health)
+            for name in ("protobuf", "grpcio-health-checking"):
+                axis = self.registry.axes[name]
+                self.assertEqual(checker.application_target(axis)[0], axis["exact"])
 
     def test_latest_aws_patch_pair_does_not_accept_previous_core(self):
-        self.lock({"boto3": "1.44.7", "botocore": "1.44.6"})
+        self.lock({"boto3": "1.45.6", "botocore": "1.44.6"})
         self.assertEqual(self.cli().returncode, 1)
-        self.lock({"boto3": "1.44.7", "botocore": "1.44.7"})
+        self.lock({"boto3": "1.45.6", "botocore": "1.45.6"})
         self.assertEqual(self.cli().returncode, 0)

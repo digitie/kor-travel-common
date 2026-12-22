@@ -25,7 +25,7 @@ forest의 가져오기(#1)와 정리(#3) PR은 2026-12-22에 병합됐다. 등�
 forest `3f7cd9d8`을 기준으로 했다.
 
 - [x] `versions.json`에 `kor-travel-forest`를 `enforce: report`, 별칭 `forest`로 등록했다.
-- [x] 관리 메뉴 색은 진달래 자주(`#64155f`)로 했다. 다른 일곱 색과의 배경 ΔEOK는 최소 0.086이고 글자·아이콘 대비가 [T-511](T-511-admin-rail-tone-identity-contrast.md) 기준을 통과한다. 초록은 Map, 갈색은 Transport와 가깝다. 소유자가 색을 확인하면 확정한다.
+- [x] 관리 메뉴 색은 소유자가 정한 숲 초록(`#2d5a08`)이다(2026-12-22, UI·tokens 1.8.1). 가장 가까운 Map(`#104424`)과의 배경 ΔEOK는 0.090, 그다음 Transport와는 0.143이고 글자·아이콘·테두리 대비가 [T-511](T-511-admin-rail-tone-identity-contrast.md) 기준을 통과한다. 배경이 다른 앱보다 밝아 hover(`#254c05`)와 누름(`#204404`)은 어두워지는 쪽으로 정했다. 밝히면 공통 테두리·비활성·위험 색이 기준에 못 미친다. 1.8.0에는 처음 제안한 자주색이 들어 있다.
 - [x] `templates/fragments`, `templates/task-ledger`, `templates/vendored`에 forest용 파일을 만들지 않았다. forest는 transport 것을 이미 복사해 쓰며 규칙이 같고 주석의 앱 이름만 다르다. `vendored`는 forest 저장소의 `kor-travel-common.vendored.json`이 직접 갖는다.
 - [x] `tools/frontend_guard_lag_report.py`의 저장소 목록에 추가했다.
 - [x] 숲·산 제공자 라이브러리는 `providers`에 등록하지 않았다. `python-*-api` 이름은 목록에 없어도 보고되고, forest는 아직 이 라이브러리를 쓰지 않는다. 고정 커밋을 맞출 소비자가 둘 이상이 되면 등록한다.

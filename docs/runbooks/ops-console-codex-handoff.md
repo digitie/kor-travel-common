@@ -31,7 +31,7 @@ Claude 세션 한도 때문에 통합 운영 콘솔(ops console) 작업 전체�
   WSL 재시작 뒤 `docker0`가 사라지면 데몬 재시작 대신 `sudo ip link add docker0 type bridge; sudo ip addr add
   <docker 기본 bridge gateway>/16 dev docker0; sudo ip link set docker0 up`(다른 세션 컨테이너 보호). gateway 주소는
   `/etc/docker/daemon.json`의 `bip` 또는 Docker 기본값을 쓴다 — 저장소에 사설 주소를 적지 않는다.
-- `uv.lock`은 uv 0.11.21로 만든다(0.13은 lock revision 5라 common 정책 검사가 거부).
+- `uv.lock`은 uv 0.14.0으로 만든다(revision 5). 옛 common 커밋의 정책 검사는 revision 5를 거부하므로 common 고정과 함께 올린다.
 - `git worktree prune` 금지(WSL/Windows 공유 저장소). PinVi는 `F:\dev\pinvi` 작업 트리를 건드리지 말고 worktree만.
 - Map에서 `ruff format` 금지. 비밀값은 어디에도 출력하지 않는다(길이만).
 

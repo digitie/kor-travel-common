@@ -6,7 +6,7 @@ import sys
 import time
 
 _MAX_REPLY_BYTES = 4 * 1024 * 1024
-_READY_VERSIONS = frozenset({"1.13.24", "1.13.25"})
+_READY_VERSIONS = frozenset({"1.13.24", "1.13.25", "1.13.35"})
 
 
 def _repository_loaded(raw: bytes, expected: str) -> bool:

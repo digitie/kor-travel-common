@@ -1,3 +1,19 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 발행
+
+[1.8.1을 발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.8.1-catalog.md#발행). PinVi의 병합 전 PR에서 브라우저 시험이 통과한 것을 확인한 뒤 태그를 달았다. 1.8.0은 [이유](evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)를 남기고 발행하지 않았다.
+
+## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
+
+[1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 발행은 PinVi 시험 뒤로 미뤘다.
+
+## 2026-12-22 — 공용 의존성 기준 최신화와 Python 3.12 통일
+
+린트 도구의 `minimatch` 취약점은 ESLint와 typescript-eslint를 함께 올려야 풀려서 전체 기준을 한 번에 갱신했다. 시험에서 cryptography 51이 표준 base64 키를 거절하는 것과 PyYAML 6.0.5가 두 번째 `<<`만 남기는 것을 찾아 공용 코드에서 처리했다. `radix-ui` 1.9.1은 공용 focus-scope 수정본을 옮긴 뒤로 미뤘다. 웹 이미지에 개발 도구가 들어가는 것을 막는 검사를 UI 패키지에 넣었다.
+
+## 2026-12-22 — UI·tokens·toast 1.8.1 준비
+
+forest에 1.8.0을 넣다가 나온 결함이다. Chromium이 `window`의 capture를 앞세우지 않는다는 것을 세 브라우저에서 재고, 루트가 없는 Next 화면을 시험에 더해 옛 코드에서 실패하는 것을 먼저 확인했다. 결정은 [T-227](tasks/T-227-back-dismiss-detail-sheet.md#결정)에 있다. forest 관리 메뉴 색은 소유자가 숲 초록으로 정했다.
+
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 
 9개 저장소의 실행 기록 16,005개로 PR 대기 시간, 대기열, 중복 실행을 재고 [보고서](reports/2026-12-22-ci-survey.md)와 할 일 [T-518](tasks/T-518-ci-speed-and-uniformity.md)을 만들었다. 바쁜 시간에는 시험보다 대기열이 길었다. 다시 잴 수 있게 `tools/ci_timing.py`를 더했다. 다른 저장소의 CI는 고치지 않았다. 소유자가 개선 순서를 승인해 필수 검사 방식을 [ADR-027](adr/027-single-gate-required-check.md)로, 나머지를 CI 규약에 적었다.

@@ -11,10 +11,10 @@
 |---|---|---|---|---|---|
 | tokens | `@kor-travel/tokens` | `packages/tokens` | GitHub Release `tokens-vX.Y.Z`, 자산 `kor-travel-tokens-X.Y.Z.tgz` + `SHA256SUMS` | 없음(`theme.css`는 소비자 Tailwind ≥4.3.0 빌드 컨텍스트 필요) | map·weather → pinvi admin(L6)·airport(WIP 병합 후) |
 | ui | `@kor-travel/ui` | `packages/ui` | `ui-vX.Y.Z`, 자산 `kor-travel-ui-X.Y.Z.tgz` + `SHA256SUMS` | React/DOM19.3.1·tokens0.1.1 peer, Radix와 TanStack9/Virtual3 정확 버전은 [정본](../../versions.json) | map·pinvi admin(L6) 또는 airport 소형 부품 |
-| py | Python 배포 이름 `kor-travel-common`, import `kortravelcommon` | `packages/py/kor-travel-common` | git 태그 `py-vX.Y.Z` + wheel 자산; 소비자는 `git+https://github.com/digitie/kor-travel-common.git@py-vX.Y.Z#subdirectory=packages/py/kor-travel-common`(lock sha) | `requires-python >=3.11`; core는 pydantic만, 나머지는 extras | map-api·weather-api·airport → geo → pinvi·concierge·ktdm(L8 후) |
+| py | Python 배포 이름 `kor-travel-common`, import `kortravelcommon` | `packages/py/kor-travel-common` | git 태그 `py-vX.Y.Z` + wheel 자산; 소비자는 `git+https://github.com/digitie/kor-travel-common.git@py-vX.Y.Z#subdirectory=packages/py/kor-travel-common`(lock sha) | `requires-python >=3.12`; core는 pydantic만, 나머지는 extras | map-api·weather-api·airport → geo → pinvi·concierge·ktdm(L8 후) |
 | 규칙 문서 | `docs/standards/*` | `docs/standards` | common 태그와 동반(문서 자체는 버전 없음, 규칙 ID 불변) | — | 전 소비자 |
 | 템플릿 | `templates/*` | `templates` | 복사 시점의 common 커밋을 앱이 기록 | — | 전 소비자 |
-| 레지스트리·도구 | `versions.json`, `tools/*.py`, `.github/workflows/*.yml`(재사용) | 루트·`tools`·`.github/workflows` | 소비자 CI가 태그/SHA로 호출(`@main` 금지) | Python 3.11+ stdlib(Windows Tier 2) | 전 소비자 |
+| 레지스트리·도구 | `versions.json`, `tools/*.py`, `.github/workflows/*.yml`(재사용) | 루트·`tools`·`.github/workflows` | 소비자 CI가 태그/SHA로 호출(`@main` 금지) | Python 3.12+ stdlib(Windows Tier 2) | 전 소비자 |
 
 npm/PyPI에는 게시하지 않는다. 위 이름은 파일 배포·import 식별자이며 공개 registry 소유권 확보를 뜻하지 않는다([ADR-014](../adr/014-common-implementation-without-registry-publishing.md)). 로컬 설치도 common이 만든 tarball/wheel 경로를 명시한다. Renovate 재평가는 T-507에 남는다.
 
@@ -98,7 +98,7 @@ common CI `packages` job: build → `npm pack` → tarball 설치 → webpack·T
 
 | 항목 | 값 |
 |---|---|
-| 빌드 | hatchling, `requires-python >=3.11`(3.11 문법; PEP 695 미사용), `uv.lock` 커밋, CI `--locked` |
+| 빌드 | hatchling, `requires-python >=3.12`(3.12 문법), `uv.lock` 커밋, CI `--locked` |
 | core 의존 | stdlib + pydantic(C1 settings 도입 시 pydantic-settings 포함 여부는 T-302 확정). geo·map import-linter 계약과 정합 |
 | extras | `[api]`(fastapi·starlette·prometheus-client; starlette 범위 미선언 + CI 0.4x/1.6 매트릭스), `[db]`(sqlalchemy; asyncpg/psycopg는 앱 선택), `[http]`(httpx·tenacity), `[dagster]`, `[testing]`(testcontainers·pytest 플러그인) |
 | 모듈 우선순위 | 1차 C12 openapi·C4 health·C13 time·C20 quality → 2차 C1 settings·C9 db·C7 public_api_key·C2 request_id·C3 metrics → 3차 C5 errors/problem·C16 security_headers·C17 cors·C8 trusted_proxy·C11 testing·C10 alembic·C15 http·C18 dagster → 보류 C6 pagination·C14 geo_primitives·C19 cli.mutex·C21 백업 규약(D-15) |
@@ -119,7 +119,7 @@ common CI `packages` job: build → `npm pack` → tarball 설치 → webpack·T
 
 ### 4.3 검증·동봉
 
-common CI `python-package` 워크플로: Python 3.11·3.13 `recovery`(pytest → `uv build` → wheel 설치 import 스모크)와 PostgreSQL 18 `ops-postgres`([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)). 릴리스는 wheel 자산과 git 태그를 병행하며 소비자는 lock sha로 고정한다(Docker 빌드 스테이지에 `git` 필요 — `be` §5.2 A 전제).
+common CI `python-package` 워크플로: Python 3.12 `recovery`(pytest → `uv build` → wheel 설치 import 스모크)와 PostgreSQL 18 `ops-postgres`([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)). 릴리스는 wheel 자산과 git 태그를 병행하며 소비자는 lock sha로 고정한다(Docker 빌드 스테이지에 `git` 필요 — `be` §5.2 A 전제).
 
 ### 4.4 Python 공개 import와 릴리스 경계
 
@@ -155,4 +155,4 @@ common CI `python-package` 워크플로: Python 3.11·3.13 `recovery`(pytest →
 | 도구 | `tools/check_versions.py`·`kt_contrast.py`·`ux_lint.py`·`validate_manifest.py`·`collect_manifests.py`·`check_spdx.py`·`ui_drift.py` | 재사용 워크플로 또는 체크아웃 fallback | common |
 | 재사용 워크플로 | Phase 1 `versions-check`·`contrast-check`·`docs-check` → Phase 3 `openapi-drift`·`typegen-drift` → Phase 4 `node-quality`·`python-quality` | `uses: digitie/kor-travel-common/.github/workflows/<name>.yml@<tag|sha>` | common; job `name:` 입력 개방 |
 
-도구는 Python 3.11+ stdlib에서 Windows에서도 동작해야 하며 Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다(D-03, [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)).
+도구는 Python 3.12+ stdlib에서 Windows에서도 동작해야 하며 Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다(D-03, [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)).

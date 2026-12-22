@@ -14,6 +14,6 @@ GitHub에서 같은 커밋을 새로 받아 별도 컨테이너에서 빌드한 
 
 1.7.4와 비교하면 UI에 `detail-sheet.css`와 `back-dismiss`, `back-dismiss-root`, `detail-sheet` 모듈이 생겼고, 공개한 적 없는 내부 파일 `dist/ops-sheet-history`가 없어졌다. tokens는 `tokens.css`에 forest 색이 들어갔다. toast는 `package.json`과 `dependency-policy.json`만 바뀌었다.
 
-## 발행 전 확인
+## 발행하지 않은 이유
 
-태그와 Release는 아직 만들지 않았다. [ADR-026](../../adr/026-breaking-changes-ship-as-minor-in-1x.md)에 따라 PinVi 적용 PR([pinvi #948](https://github.com/digitie/pinvi/pull/948))에서 이 제작본을 시험한 뒤 발행한다. 앱은 [변경 기록의 이관 절](../../../CHANGELOG.md#174에서-이관)을 따른다.
+1.8.0은 태그와 Release를 만들지 않고 1.8.1로 건너뛰었다. forest에 적용하다가 `BackDismissRoot`가 없거나 늦게 연결되면 Chrome과 Edge에서 뒤로 가기로 창이 닫히지 않는 결함을 찾았고, 이 제작본을 쓰던 PinVi와 forest가 모두 1.8.1로 올리기 때문이다. 변경 내용은 모두 [1.8.1](ops-console-ui-1.8.1-catalog.md)에 들어 있다.

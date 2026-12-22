@@ -156,6 +156,8 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 | 키 | tag | index digest | 확인 날짜 | 저장소 PR |
 |---|---|---|---|---|
+| node-runtime | `node:26.15.1-trixie-slim` | `sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e` | 2026-12-22 | common #308(다음 앱 PR이 쓸 값) |
+| uv | `ghcr.io/astral-sh/uv:0.14.0` | `sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f` | 2026-12-22 | common #308(다음 앱 PR이 쓸 값) |
 | debian | `debian:trixie-slim` | `sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747` | 2026-12-21 | Pinvi #923 선택 edge |
 | uv | `ghcr.io/astral-sh/uv:0.11.21` | `sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946` | 2026-12-21 | Weather #394·Transport #427(유지)·Pinvi #923(유지) |
 | nginx | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` | 2026-12-21 | Manager #732·Weather #394·Transport #427 |

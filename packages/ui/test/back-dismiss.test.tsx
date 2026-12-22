@@ -267,6 +267,26 @@ it("닫자마자 뒤로 가면 이전 페이지로 간다", async () => {
   expect(location.pathname).toBe("/previous");
 });
 
+it("기록을 치우기 전에 시험 환경이 끝나도 오류가 나지 않는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+    await Promise.resolve();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    vi.stubGlobal("window", undefined);
+    vi.stubGlobal("history", undefined);
+    expect(() => vi.runAllTimers()).not.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+  show(true);
+  await settle();
+  await expectNoTrace();
+});
+
 it("닫으면서 시작한 새 문서로의 이동은 기록 정리가 끊지 않는다", async () => {
   render(<Screens />);
   await click("상세 열기");
