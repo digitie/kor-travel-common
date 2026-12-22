@@ -415,7 +415,7 @@ custom format 덤프는 `--create` 없이 DB 수준 속성을 담지 않는다. 
 2. manifest 덤프 파일 목록이 SHA256SUMS 값·디스크 크기와 같고, **덤프 경로 아래에 목록 밖 파일이 없다**(SHA256SUMS에 함께 올려 심은 파일도 막는다). 덤프 밖 파일은 SHA256SUMS에 있으면 받는다.
 3. `toc`는 덤프(파일 또는 디렉터리)를 다시 나열해 `toc_sha256`과 대조(도구 major가 다르면 `TOC_TOOL_CHANGED`).
 4. 신뢰 검사(§4.1)는 `db.dir` 안 파일까지 lstat로 본다(파일 하나의 group 쓰기·symlink도 `UNTRUSTED_ARTIFACT`).
-5. 한 artifact의 어떤 읽기 실패(권한, UTF-8이 아닌 파일 이름, 모양이 틀린 manifest 값)도 호출 전체를 중단하지 않고 그 artifact를 `unreadable`(목록) 또는 blocking finding(검증)으로 만든다. 예외 대신 `BackupError` 코드(`ARTIFACT_UNREADABLE`·`MANIFEST_INVALID`·`TOO_MANY_FILES`)다.
+5. 한 artifact의 어떤 읽기 실패(권한, UTF-8이 아닌 파일 이름, 모양이 틀린 manifest 값)도 호출 전체를 중단하지 않고 그 artifact를 `unreadable`(목록) 또는 blocking finding(검증)으로 만든다. 예외 대신 `BackupError` 코드(`ARTIFACT_UNREADABLE`·`MANIFEST_INVALID`·`TOO_MANY_FILES`)다. 다만 root나 역할 폴더 자체를 읽거나 확인할 수 없으면 목록 호출 전체가 `BackupError("ARTIFACT_UNREADABLE")`다. 빈 목록은 폴더가 없거나 비었을 때만 돌려준다.
 
 **부가 파일**: 엔진은 공개 뒤 artifact를 바꾸지 않는다. 검증은 SHA256SUMS에 이미 올라 있는 덤프 밖 파일을 받지만, 그런 파일을 `create_backup`에 넘기는 인자는 아직 없다(`extra_files`, §12.8). 앱은 공개된 artifact 디렉터리에 파일을 더하지 않는다 — 더하면 SHA256SUMS와 어긋나 `CHECKSUM_MISMATCH`다.
 

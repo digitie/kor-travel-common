@@ -148,6 +148,9 @@ test("표준 입력으로 실행하고 종료 코드를 구분한다", (t) => {
   const failed = run("--root", root, "--public-web");
   assert.equal(failed.status, 1, failed.stderr);
   assert.match(failed.stderr, /서버 파일이 없다/);
+  // 관리 화면 이미지에 --public-web을 잘못 줘도 CI 기록에서 보이게 한다.
+  assert.match(failed.stdout, /비밀번호 모듈은 확인하지 않음/);
+  assert.doesNotMatch(run("--root", root).stdout, /확인하지 않음/);
   assert.equal(run("--unknown", "x").status, 2);
   assert.equal(run("--server").status, 2);
 });

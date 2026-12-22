@@ -21,7 +21,7 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 ## 구현 범위
 
 - [x] 조사 결과와 다시 재는 도구 `tools/ci_timing.py`
-- [ ] 1. Python 3.12 통일(앱별 `claude/python-312` PR, common은 #308)
+- [x] 1. Python 3.12 통일(앱별 `claude/python-312` PR, common은 #308)
 - [ ] 2. 정책 검사를 job 하나로 묶은 재사용 workflow. 소비자 검사에서 common 자체 회귀를 뺀다.
 - [ ] 3. 2와 같은 검사를 push 전에 돌리는 한 명령
 - [ ] 4. 늘 끝나는 집계 `gate`와 그 시험, pinvi workflow 통합
