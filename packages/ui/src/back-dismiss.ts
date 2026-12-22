@@ -6,6 +6,8 @@ import { useEffectEvent, useLayoutEffect, useMemo, useSyncExternalStore } from "
 // react-doctor-disable-next-line react-doctor/no-flush-sync -- 앱이 닫았는지 거절했는지 같은 이벤트 안에서 알아야 다음 뒤로 가기가 페이지를 벗어나지 않는다.
 import { flushSync } from "react-dom";
 
+declare const process: { env: { NODE_ENV?: string } } | undefined;
+
 /**
  * 열린 창마다 같은 주소의 방문 기록을 하나 두고, 뒤로 가기가 오면 마지막에 연 창만 닫는다.
  *

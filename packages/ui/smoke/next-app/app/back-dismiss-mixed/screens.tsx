@@ -4,7 +4,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { StrictMode, Suspense, useState } from "react";
+import { StrictMode, Suspense, useRef, useState } from "react";
 import { useBackDismiss } from "@kor-travel/ui/back-dismiss";
 
 const names = ["A", "B", "C"];
@@ -20,8 +20,8 @@ function Mixed() {
   const path = usePathname();
   const search = useSearchParams();
   const [open, setOpen] = useState<string[]>([]);
-  const [view, setView] = useState(1);
-  const change = (replace: (url: string) => void) => { setView(view + 1); replace(`${path}?v=${view}`); };
+  const view = useRef(0);
+  const change = (replace: (url: string) => void) => replace(`${path}?v=${++view.current}`);
   return <main>
     <h1>지도</h1>
     <output>{search.toString()}</output>
