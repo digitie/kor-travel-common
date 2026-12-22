@@ -338,7 +338,7 @@
 
 ### D-20 "kor-travel-airport Admin"의 정의
 - 실패 시나리오: 존재하지 않는 admin 앱을 전제로 AdminShell/LoginForm 소비 task를 만들면 착수 불가.
-- 결정: 현 시점의 airport Admin = 무인증 백업 패널 + collector 상태 패널 + `/v1/admin/*`(ADR-003 의도, `inv/airport` §1-4 사실). 1차 채택 범위는 tokens + 소형 부품. 라우트 분리(T-035)·인증 도입은 airport 결정이며 common은 셸 소비 task를 그 이후 BLOCKED로 둔다. 근거: `inv/airport` §1·§9·§11-9; `ux` Q5. 열림: §F-9.
+- 결정: 현 시점의 airport Admin = 백업 패널 + collector 상태 패널 + `/v1/admin/*`(ADR-003 의도, `inv/airport` §1-4 사실). 1차 채택 범위는 tokens + 소형 부품. 라우트 분리(T-035)·인증 도입은 airport 결정이며 common은 셸 소비 task를 그 이후 BLOCKED로 둔다. 근거: `inv/airport` §1·§9·§11-9; `ux` Q5. 열림: §F-9.
 
 ### D-21 시각 회귀 기준선 의무
 - 실패 시나리오: Tailwind 전환·토큰 교체 후 "픽셀 동일" 주장이 재현 불가(airport WIP 커밋 메시지, `inv/airport` §3.2 미확인).

@@ -9,7 +9,7 @@
 
 `kor-travel-common`(GPL-3.0, Tailwind v4 + shadcn/ui + React + Next.js, FastAPI)은 kor-travel 제품군의 UI·백엔드 공통 코드와 공통 규칙(색상 톤·UX 가이드·OpenAPI·PC/Mobile Web·라이브러리/플랫폼 버전 일치)을 정의한다. 이 조사는 그 설계에 앞서 7개 소비 저장소의 현행 코드·문서를 **기준 커밋 단위로 고정**해 읽고, (1) 무엇이 이미 수렴했는지, (2) 무엇이 갈라져 있는지, (3) 공통화 시 어떤 계약 변경·라이선스·버전 격차가 생기는지를 근거 경로와 함께 남긴다.
 
-설계 전제(사용자 지시)는 네 가지다: (1) Tailwind v4가 아닌 앱은 v4로 전환, (2) common 정책에 개별 시스템의 라이브러리/플랫폼 버전 일치화 포함, (3) kor-travel-airport Admin과 PinVi Admin 포함, (4) 코드뿐 아니라 규칙도 common의 산출물. 각 횡단 문서는 이 전제를 사실로 검증하거나 조건을 붙였다(예: 전제 (1)의 실제 대상은 "v3→v4"가 아니라 대부분 "미도입→도입"이다 — `cross/version-matrix.md` §1.2; 전제 (3)의 "airport Admin"은 별도 앱이 아니라 무인증 백업 패널이다 — `inventory/kor-travel-airport.md` §1·§9).
+설계 전제(사용자 지시)는 네 가지다: (1) Tailwind v4가 아닌 앱은 v4로 전환, (2) common 정책에 개별 시스템의 라이브러리/플랫폼 버전 일치화 포함, (3) kor-travel-airport Admin과 PinVi Admin 포함, (4) 코드뿐 아니라 규칙도 common의 산출물. 각 횡단 문서는 이 전제를 사실로 검증하거나 조건을 붙였다(예: 전제 (1)의 실제 대상은 "v3→v4"가 아니라 대부분 "미도입→도입"이다 — `cross/version-matrix.md` §1.2; 전제 (3)의 "airport Admin"은 별도 앱이 아니라 백업 패널이다 — `inventory/kor-travel-airport.md` §1·§9).
 
 ## 2. 조사 기준
 
@@ -51,7 +51,7 @@
 
 | 문서 | 한 줄 설명 |
 |---|---|
-| [inventory/kor-travel-airport.md](inventory/kor-travel-airport.md) | 순수 CSS·무인증 대시보드(main)와 Tailwind v4+shadcn `base-nova` 도입 WIP(`99b3f98`)를 함께 기록. 선행 보고서에 없던 최초 인벤토리. RFC7807·`/v1`·OpenAPI export를 map에서 이식했으나 CI drift·lint·lock 소비가 빠져 있음 |
+| [inventory/kor-travel-airport.md](inventory/kor-travel-airport.md) | 순수 CSS 대시보드(main)와 Tailwind v4+shadcn `base-nova` 도입 WIP(`99b3f98`)를 함께 기록. 선행 보고서에 없던 최초 인벤토리. RFC7807·`/v1`·OpenAPI export를 map에서 이식했으나 CI drift·lint·lock 소비가 빠져 있음 |
 | [inventory/kor-travel-concierge.md](inventory/kor-travel-concierge.md) | Base UI `base-nova` 18종 프리미티브(map 계보 부분집합), `--ktc-*` 3단 토큰, Next `proxy.ts` 세션+BFF, keyset cursor 목록 계약. MIT, CI·lockfile 없음, 라우터 단일 파일 3,759줄 |
 | [inventory/kor-travel-docker-manager.md](inventory/kor-travel-docker-manager.md) | Next 14/React 18, shadcn 미도입(`ops-*` CSS), `@theme` OKLCH 토큰, 포트 정본 `docs/ports.md`, runtime pin registry, `bindings.md`(중복 선언 결박) — 버전 일치 정책의 선행 사례 |
 | [inventory/kor-travel-geo.md](inventory/kor-travel-geo.md) | React 18 + Radix `radix-nova`, `@config` 잔존 혼합 Tailwind v4, VirtualTable(클라이언트 정렬), openapi-typescript 파이프라인, `KTG_` settings·`ktg_` 메트릭·`/v1/healthz`·`/v1/readyz`, GPL-3.0-only |

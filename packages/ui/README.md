@@ -89,6 +89,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - `ConfirmAction`(tier 0~3)·`ActionButton`(`OpsAllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
+- 로그 상세(`OpsLogConsole`)는 좁은 화면에서 [뒤로 가기 훅](#뒤로-가기로-창-닫기)을 쓴다. 1.7.4에서 올릴 때 고칠 시험은 [이관 절](../../CHANGELOG.md#174에서-이관)에 있다.
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
 
 ## 검색·차트·지도 접근성
@@ -203,3 +204,5 @@ npm pack -w packages/ui
 `@kor-travel/ui/settings`의 `SettingsWorkspace`에 권한을 확인한 구역만 `sections`로 전달한다. 순서는 일반 설정, 연동 설정, 파일 관리, 백업, 보존 정책, 비밀번호·키, 로그인·관리자 감사, MCP 토큰, 연결 검사다. 연결 검사는 `checks`를 쓴다. 앱 고유 내용은 자식 요소로 마지막에 둔다.
 
 허용한 구역이 둘 이상이면 이동 버튼이 나타난다. 버튼은 같은 화면의 구역으로 초점을 옮기고 주소와 입력값을 유지한다. 한 구역만 표시하는 별도 경로에는 추가 탐색을 만들지 않는다. 화면이 없는 구역은 호출자가 제외한다. 내부에서 빈 화면을 반환할 수 있는 컴포넌트는 전달 전에 표시 여부를 결정한다. 세션 변경과 저장 권한 검사는 기존 경계에서 수행한다.
+
+비밀번호 변경 API의 응답(`version`, `state`)과 점검 방법은 [공개 계약](../../docs/standards/ui-contract.md)을 따른다. 1.7.4까지는 미설정 조회가 503이었다. 바뀐 응답과 화면 문구는 [이관 절](../../CHANGELOG.md#174에서-이관)에서 확인한다.

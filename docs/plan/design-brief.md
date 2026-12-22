@@ -98,7 +98,7 @@
 | ID | 결정 |
 |---|---|
 | D-19 소비자 매니페스트 | 각 소비 저장소(모노레포는 앱 디렉터리)에 `kor-travel-common.lock.json`(`consumer-manifest.v1`): `repo`·`app`·`tokens{version,override}`·`ui{version}`·`python{version}`·`lockfiles[]{kind,path,scope}`·`contrast{baseline,dark}`·`ux_gate{baseline}`·`openapi{exceptions}`·`exceptions[]`. `enforce`는 두지 않음(common `versions.json` 소유). `docs/integration-map.md`는 `tools/collect_manifests.py`가 `consumers.pins.json`에서 생성(수기 편집 금지). |
-| D-20 airport Admin 정의 | 현 실체 = 무인증 백업 패널 + collector-status 패널 + `/v1/admin/*`(ADR-003 무인증 의도). 1차 = tokens + 소형 부품. AdminPageHeader/skip-link/셸·로그인 소비는 airport T-035 라우트 분리 후(O-9). |
+| D-20 airport Admin 정의 | 현 실체 = 백업 패널 + collector-status 패널 + `/v1/admin/*`(ADR-003). 1차 = tokens + 소형 부품. AdminPageHeader/skip-link/셸·로그인 소비는 airport T-035 라우트 분리 후(O-9). |
 | D-21 시각 회귀 기준선 | 토큰·스타일·셸을 바꾸는 소비자 PR은 착수 전 6폭(320/375/414/768/1024/1440) 스크린샷 기준선 + 완료 diff를 **PR evidence**로(저장소 파일 아님). Playwright 없는 앱(wx·ktdm)은 `templates/playwright.baseline.ts`. |
 | D-22 헤더·메트릭 접두 | 형식 규칙만 공통, AppId·메트릭 접두는 앱 소유; 신규 `kt<x>_`; 기존 기한부 예외. |
 | D-23 공유 라이브러리 정책 | common 범위 밖. `versions.json` `providers` 절은 보고만. `maplibre-vworld-react` npm 게시·`license` 필드, `vworld-style.ts` 중복(map·wx), `python-airkorea-api` 이중 경로, `python-kma-api`·`python-kasi-api` SHA 정렬, 마커 팔레트 hex 정본(map) 확정 요청은 T-505 문서로. |

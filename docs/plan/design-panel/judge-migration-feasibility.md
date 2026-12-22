@@ -324,7 +324,7 @@ DAG 검증 포인트: (1) 사이클 없음 — 소비자 task는 common 릴리�
 | M-08 | React Compiler·strict tsconfig 호환 | map은 `"use no memo"` 2곳(DataTable/VirtualizedTable, `inv/map` §3.1); pinvi는 `noUncheckedIndexedAccess`로 map 원문이 타입 오류(`ui` §3.3) | common CI 타입 검사는 `noUncheckedIndexedAccess: true`; 빌드는 React Compiler 미적용 + `'use client'`·`'use no memo'` 지시문 보존을 pack 스모크에서 단언 |
 | M-09 | Windows 개발자 지원 수준 | 현 사용자 환경이 Windows(cwd `F:\dev`, PowerShell)이고 common 사본 `.py`가 CRLF였다(`cv` §1.2) | `tools/*.py`는 Windows Python 동작 필수(pathlib·`-X utf8`, `/tmp` 금지), CI `tools` job windows 매트릭스; 패키지 빌드·pack 스모크는 ubuntu만; runbook은 bash 표기 + "Git Bash에서 동일" 1줄 |
 | M-10 | `docs/tasks-rule.md` §2.1 대역 보정 | Python 소비 task(앱당 2~3개)를 T-480~489 10슬롯에 담을 수 없어 두 레지스터가 앱 대역에 흩어 놓음 | 앱 대역에는 "버전 정렬·lock·CI·토큰·UI"만, Python 모듈 채택은 `T-48x` + `a~z` 접미(앱당 1 ID) — tasks-rule §2.1 한 줄 추가 |
-| M-11 | 저장소 공개 여부 전제 | Release tarball 무인증 설치·raw URL·cross-repo 재사용 워크플로(`ci` §2.3 미확인) 모두 공개 전제 | common은 공개 GPL(기본); 비공개면 채널을 wheel/tarball + 토큰으로 재설계 |
+| M-11 | 저장소 공개 여부 전제 | Release tarball의 토큰 없는 설치·raw URL·cross-repo 재사용 워크플로(`ci` §2.3 미확인) 모두 공개 전제 | common은 공개 GPL(기본); 비공개면 채널을 wheel/tarball + 토큰으로 재설계 |
 | M-12 | 소비자 `engines` 선언 | 5앱이 `engines` 미선언(`vm` §1.1) → floor 검증 대상이 lock뿐 | `check_versions`가 `NO_ENGINES` report; 강제 없음, 채택 PR에서 선언 권고 |
 | M-13 | common ui 테스트 하네스·showcase | risk "showcase 없음", velocity 13005 프리뷰 — 미결 | vitest + RTL + jsdom, axe는 opt-in; showcase는 1.0 전 없음(consumer-smoke가 대체) |
 | M-14 | 담당 역할(공통 API·릴리스 vs 소비자 통합) | `prior` §8이 역할 명시를 권고; 세 안 모두 없음 | 단독 유지자 전제로 두 역할 겸임을 `AGENTS.md` 로컬 절에 명시, 긴급 패치 경로(앱 임시 복사 + 종료 조건) 기록 |

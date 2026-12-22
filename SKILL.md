@@ -93,6 +93,7 @@
 | 열림(O-n) | 사용자 확인 대기 결정. 기본값으로 진행하며 문서에는 "열림(사용자 확인 필요)"와 기본값을 함께 적음 |
 | 릴리스 태그 | `tokens-vX.Y.Z`·`ui-vX.Y.Z`·`py-vX.Y.Z`, `-rc.N` 선행. 태그 불변, 같은 버전 재발행 금지, `@main` 참조 금지 |
 | SemVer 0.x | minor = 파괴 허용(rc + 소비자 PR 검증 + `### Breaking` + 이관 절), patch = additive. 1.0은 GPL 소비자 3곳 채택 후 |
+| UI·tokens·toast 1.x | minor = 파괴 허용(`### Breaking` + 이관 절, rc 없이 병합 전 앱 하나에서 시험), patch = additive |
 
 ## 5. 종료 경로
 

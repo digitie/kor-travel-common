@@ -116,7 +116,9 @@ kor-travel-common은 kor-travel 제품군의 UI·백엔드 공통 코드와 공�
 |---|---|---|---|
 | 0.x patch | 비파괴(additive)만 | 패키지 CI(`packages`·`python-package`) green | 소비자 범위 `~0.N` 안에서 채택 |
 | 0.x minor | 파괴 허용 | `-rc.N` 태그 → 소비자 PR 검증 → 정식; `CHANGELOG.md` `### Breaking` + 이관 절 필수 | 소비자 PR 필요(이관 절 따라) |
-| 1.0 | GPL 소비자 3곳(map·weather·airport 또는 geo) 채택 후 | 릴리스 runbook 1회 완주(T-501) | 파괴 변경은 minor + 이관 절([규칙](packages.md#22-공개-계약semver-대상)) |
+| 1.0 | GPL 소비자 3곳(map·weather·airport 또는 geo) 채택 후 | 릴리스 runbook 1회 완주(T-501) | — |
+| 1.x patch | 비파괴(additive)만 | 패키지 CI green | 정확한 파일 고정을 바꾸는 PR |
+| 1.x minor(UI·tokens·toast) | 파괴 허용 | 파괴 변경은 병합 전에 앱 하나에서 시험. rc 없음. `### Breaking` + 이관 절([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)) | 이관 절에 따라 앱마다 PR |
 
 파괴 항목(D-31): 토큰 이름/의미, data-slot·testid, prop 기본값(예: DataTable `manualSorting`), 정렬 모드, CSS 파일 경로. 토큰 이름 폐기는 1 minor 동안 alias를 유지한다. tokens·ui·py는 독립 버전이며 ui는 tokens의 호환 minor 하나를 peer로 요구한다.
 

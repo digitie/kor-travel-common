@@ -15,7 +15,7 @@
 1. 저장소 식별자는 `kor-travel-airport`이지만 배포되는 웹앱의 브랜드/화면 표시 이름은 계속 `parking-radar`다. 2026-09-06 ADR-007로 저장소·패키지·n150 운영 식별자만 개명했고, Next.js `metadata.title`, 백엔드 `Settings.app_name`, 백업 파일명 접두어(`parking-radar-<ts>.dump`), 쿠키/localStorage 키(`parking-radar-selection`, `parking-radar:dashboard-selection:v1`)는 그대로다 (`README.md` 1~7행, `CLAUDE.md` §1, `docs/adr/007-repo-rename-kor-travel-airport.md`, `frontend/src/app/layout.tsx`, `backend/app/core/config.py`, `frontend/src/lib/dashboard-preferences.ts`).
 2. 제품 정체성: 국내 공항 주차장의 현재 잔여 주차면과 최근 7일 흐름, 요일×시간 패턴, 임계치 이벤트, 비행편 오버레이, 주차요금 계산을 제공하는 **반응형 사용자용 대시보드**다. 로그인/회원 기능은 범위 밖으로 명시돼 있다 (`docs/project-brief.md` "제외" 절, `README.md` "핵심 기능").
 3. 사용자: 자가용으로 공항에 가는 여행객, 주차 혼잡 패턴을 보는 운영/기획 사용자 (`docs/project-brief.md` "목표 사용자").
-4. **별도 admin 앱은 없다.** 운영 표면은 같은 단일 페이지 안의 백업/복원 패널(`frontend/src/components/backup-panel.tsx`)과 `/v1/admin/*` 엔드포인트(수집 상태, 백업 목록/생성/다운로드/복원)이며, 앱 레벨 인증 없이 내부망/게이트웨이 보호를 전제로 한다 (`docs/adr/003-unauthenticated-backup-network-restriction.md`, `backend/app/main.py` 692~880행). 사용자 지시의 "kor-travel-airport Admin"은 이 패널·엔드포인트 묶음으로 해석해야 한다(§9 참고).
+4. **별도 admin 앱은 없다.** 운영 표면은 같은 단일 페이지 안의 백업/복원 패널(`frontend/src/components/backup-panel.tsx`)과 `/v1/admin/*` 엔드포인트(수집 상태, 백업 목록/생성/다운로드/복원)이며, 접근 제한은 앱 앞단이 맡는다 (`docs/adr/003-unauthenticated-backup-network-restriction.md`, `backend/app/main.py` 692~880행). 사용자 지시의 "kor-travel-airport Admin"은 이 패널·엔드포인트 묶음으로 해석해야 한다(§9 참고).
 5. 스택: FastAPI + SQLAlchemy 2(async) + PostgreSQL 16 + Alembic / Next.js App Router + React + TypeScript / pytest + Vitest + Playwright / Docker Compose (`README.md` "기술 스택", `docs/architecture/architecture.md`).
 6. 형제 프로젝트 연동은 **코드 호출이 아니라 라이브러리 소비와 규약 이식**이다. 백엔드는 `python-krairport-api`(krairport)와 `python-kasi-api`(kasi)를 git 커밋 고정으로 소비하고(ADR-004/006), 문서 구조·OpenAPI export·`/v1` 버저닝은 `kor-travel-map`에서, DB 분리 compose 패턴은 `kor-travel-docker-manager`에서 가져왔다 (`backend/pyproject.toml`, `docs/adr/004-*.md`, `docs/adr/005-*.md`, `docs/tasks-done.md` T-028/T-032). geo/weather/concierge/pinvi 서비스에 대한 HTTP 호출은 없다(§7).
 7. 운영: n150(`<prod-address>`)에서만 Docker/PostgreSQL을 실행하고, 13번(`<prod-address>`)은 읽기 전용 legacy다. 공개 포트는 DB `14000`(loopback), API `14001`, web `14002`, 외부 도메인 `https://<prod-host>` / `https://<prod-host>` (`README.md` "<prod-address> 운영 배포", `docs/runbooks/deployment.md`).
@@ -90,7 +90,7 @@
 | `dashboard-screen.tsx` | 750 | 상태 헤더·컨트롤 밴드·현황 표/카드·분석 패널·`mobile-disclosure` | 없음 |
 | `history-chart.tsx` | 480 | 최근 7일 SVG 계단형 차트, 터치/hover 툴팁 | 없음 |
 | `daily-flight-overlay-chart.tsx` | 439 | 0~24시 7일 겹침 + 비행편 마커 SVG 차트 | 없음 |
-| `backup-panel.tsx` | 193 | 백업 목록/생성/다운로드/복원(무인증, 내부망 경고) | 없음 |
+| `backup-panel.tsx` | 193 | 백업 목록/생성/다운로드/복원(안내 문구 포함) | 없음 |
 | `fee-calculator.tsx` | 164 | 주차요금 계산 폼 | 없음 |
 
 - 앱 레벨 공유 부품(admin-shell, filter-bar, pagination-bar, status-badge, data-table, empty-state, section-card, stat-strip, copy-button, json-viewer, login-form, confirm-dialog, help-tip, vworld map view): **모두 해당 없음**. 상태 배지는 `.tone-*` CSS 클래스(`globals.css` 310~335행)로만 존재한다.
@@ -105,7 +105,7 @@
 
 **인증 경계**
 
-- 앱 레벨 인증 없음(ADR-003). 세션/CSRF/신원 전달 없음.
+- 접근 제한은 앱 앞단이 맡는다(ADR-003). 앱에는 세션/CSRF/신원 전달 코드가 없다.
 - Next route handler `frontend/src/app/api/backend/[...path]/route.ts`가 same-origin `/api/backend/*`를 `BACKEND_INTERNAL_URL`로 프록시한다. 특징: 메서드·경로 allowlist(`isAllowedBackendRequest`, 41~84행; `admin/collect` POST는 의도적으로 제외), 요청 헤더는 `accept`/`content-type`만 전달 + `x-forwarded-host`/`x-forwarded-proto` 세팅, 응답 헤더 allowlist, 항상 `cache-control: no-store`, 요청 타임아웃(`BACKEND_PROXY_TIMEOUT_MS` 10s / 백업은 900s)과 본문 읽기 타임아웃 스트림 래퍼, 502/504 시 `{detail, code}` JSON.
 - `frontend/next.config.ts`: 보안 헤더 5종(`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`)을 전 경로에, `/`와 `/api/backend/*`에는 `Cache-Control: no-store` 추가. `middleware.ts` 없음.
 
@@ -355,7 +355,7 @@
 | 영역 | 내용 | 공통화 시 영향 |
 |---|---|---|
 | Tailwind 부재(main) | main은 Tailwind/PostCSS 자체가 없고 순수 CSS 1,844행. 사용자 전제(1) "v4가 아닌 앱은 v4로 전환"의 대상이며, WIP가 이미 v4.3.3 CSS-first로 전환 중 | common의 Tailwind 소스 배포는 main에서 무의미하고 WIP 머지 이후에만 소비 가능. 선행 보고서 §7.3 "사전 빌드 CSS + CSS 변수 우선"이 이 저장소에는 여전히 유효 |
-| "Admin"의 실체 | 별도 admin 앱·라우트·로그인이 없다. 운영 UI = 대시보드 안의 무인증 백업 패널 + `/v1/admin/*` | 전제(3)의 "kor-travel-airport Admin"은 admin-shell/login-form 소비처가 아니라 백업 패널·collector-status 패널 정도. T-035 라우트 분리 후에야 AppShell 소비 가능 |
+| "Admin"의 실체 | 별도 admin 앱·라우트·로그인이 없다. 운영 UI = 대시보드 안의 백업 패널 + `/v1/admin/*` | 전제(3)의 "kor-travel-airport Admin"은 admin-shell/login-form 소비처가 아니라 백업 패널·collector-status 패널 정도. T-035 라우트 분리 후에야 AppShell 소비 가능 |
 | 토큰 별칭 충돌 | `--muted`/`--accent`/`--radius`가 shadcn 의미와 충돌해 WIP에서 재명명 | common 토큰 네이밍은 shadcn 예약 이름과 앱 별칭을 분리하는 규칙이 필요 |
 | 다크 모드 방식 | `prefers-color-scheme` 전용, 클래스 토글·`next-themes` 없음 | common이 `.dark`/`@custom-variant dark`를 요구하면 추가 작업 |
 | 폰트 | Pretendard 선언만 있고 로딩 없음 | common 폰트 규칙(next/font 또는 self-host) 결정 시 이 앱은 실제 렌더가 바뀜 |
@@ -365,7 +365,7 @@
 | 패키지 매니저 | npm(`package-lock.json`), `engines`/`packageManager` 미선언 | 일치화 정책에서 선언 추가 필요 |
 | 백엔드 구조 | 라우트 전부 `main.py` 1,150행 단일 파일, 서비스는 `app.state`에 부착, `api_prefix` 설정 미사용 | common 라우터/의존성 규약을 적용하려면 분리 리팩터링 선행 |
 | 빌드 도구 혼용 | uv.lock(CI) vs pip -e(Docker) vs setuptools | common의 python 빌드 정책(uv 단일화 등) 적용 시 Dockerfile 변경 필요 |
-| 인증 없음 | ADR-003으로 무인증이 "의도된 설계". CORS `allow_credentials=False` | common 인증 부품은 이 앱의 소비 대상이 아님. 선행 보고서 §3.6 결론과 정합 |
+| 인증 | 앱이 아니라 앞단에서 접근을 제한하는 설계(ADR-003). CORS `allow_credentials=False` | common 인증 부품은 이 앱의 소비 대상이 아님. 선행 보고서 §3.6 결론과 정합 |
 | 성공 응답 envelope 없음 | `{data, meta}`·pagination을 명시적으로 미룸(ADR-005) | common OpenAPI 규칙이 envelope를 요구하면 23개 라우트·types.ts·api.ts 전면 변경 |
 | OpenAPI 메타 | tags 없음, operationId 자동, `info.version` 하드코딩 | common의 태그/operationId 규약 적용 시 프론트 생성기 도입과 함께 재작업 |
 | 문서 링크 | Windows 절대 경로 링크 다수 | common 문서 템플릿은 상대 경로 규칙 필요 |

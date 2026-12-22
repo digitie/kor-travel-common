@@ -430,7 +430,7 @@
 
 ### D-21 "kor-travel-airport Admin"의 정의
 
-- 결정(후보): 현재 실체(무인증 백업 패널 + collector-status + `/v1/admin/*`)를 대상으로 하되, 첫 채택 범위는 **tokens + 소형 아이템(StatStrip·SectionCard·EmptyState·Alert·Badge)**이며 AdminPageHeader/skip-link는 airport T-035 라우트 분리 이후(T-431a). 로그인·AdminShell은 대상 아님(ADR-003 무인증 의도).
+- 결정(후보): 현재 실체(백업 패널 + collector-status + `/v1/admin/*`)를 대상으로 하되, 첫 채택 범위는 **tokens + 소형 아이템(StatStrip·SectionCard·EmptyState·Alert·Badge)**이며 AdminPageHeader/skip-link는 airport T-035 라우트 분리 이후(T-431a). 로그인·AdminShell은 대상 아님(ADR-003).
 - 대안(기각): airport에 admin 앱 신설을 common 계획에 포함 — 제품 결정이며 범위 밖.
 - 근거: `inv/kor-travel-airport` §1-4, §9, §11-9, `ux` §5-5.
 - 실패 시나리오: 사용자가 "Admin"을 신설 앱으로 의도 → T-431a를 확장하고 AppShell 아이템 소비를 추가(계획 변경만).

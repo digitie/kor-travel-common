@@ -1,3 +1,7 @@
+## 2026-12-22 — UI·tokens·toast 1.7.4 발행과 1.8.0 준비
+
+1.7.4 태그 세 개와 Release를 만들고 다시 받은 파일을 제작본과 대조했다. 1.8.0 버전 올림에서는 리뷰에서 미룬 문서 정리를 함께 했다. 1.x의 파괴 변경은 rc 없이 minor로 내고 병합 전에 앱 하나에서 시험하는 것으로 정했다([ADR-026](adr/026-breaking-changes-ship-as-minor-in-1x.md)). 과거 조사와 계획 문서에서 앱의 접근 제한을 적은 표현은 결정 내용을 바꾸지 않고 중립적으로 고쳤다.
+
 ## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
 
 [1.7.4 제작 기록](evidence/releases/ops-console-ui-1.7.4-catalog.md)에 파일 세 개를 독립 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. `mcp >=2` 차단을 해제 대상으로 보는 이유는 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 적었다.

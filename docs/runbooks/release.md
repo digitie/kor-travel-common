@@ -6,14 +6,25 @@
 
 ## 운영 콘솔 1.0.0 발행
 
-UI·Tokens·Toast 및 Python을 같은 전환 창에서 검증한다. 다음 절차는 이번 1.0.0에 적용한다. 아래 0.x 표와 예제는 이전 버전 계열을 위한 것이다.
+UI·Tokens·Toast 및 Python을 같은 전환 창에서 검증한다. 다음 절차는 이번 1.0.0에 적용한다. 0.x 예제는 이전 버전 계열을 위한 것이다.
 
 1. [소비자 연결 기록](../evidence/releases/ops-console-1.0-verification.md)에서 여섯 앱의 회귀·권한·계약 검사와 Manager 공용 호스트 검증을 대조한다. 기존 원장과 발송 주체를 유지한다. T-330 완료, 독립 리뷰와 최종 PR 병합을 확인한다.
 2. [제작 기록](../evidence/releases/ops-console-ui-1.0.0-catalog.md)에서 네 패키지의 소스와 해시를 확인한다. Python 제작 커밋과 프런트 제작 커밋의 Python 트리가 같아야 한다. 카탈로그 커밋은 정책 확인에 쓴다.
 3. 각 패키지의 제작 커밋에 표의 정식 annotated tag를 만든다. GitHub Releases에 패키지별 파일과 SHA256SUMS를 올린다. 원격 태그가 가리키는 커밋을 대조하고, 빈 디렉터리에 자산을 다시 받아 최초 제작본과 바이트 단위로 대조한다.
 4. 소비자는 [갱신 절차](../evidence/releases/frontend-artifact-update.md)에 따라 동일한 tarball을 vendor에 보관한다. 설치 잠금 파일의 경로와 무결성, 공유 앱과 별도 checkout을 대조한다. 최종 PR에 태그와 검증 결과, 적용 안내를 기록한다.
 
-## 1. 버전 규칙(SemVer 0.x, D-31)
+## 1. 버전 규칙
+
+UI·tokens·toast 1.x의 규칙은 다음과 같다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)).
+
+| 항목 | 규칙 |
+|---|---|
+| minor(1.N.0) | 파괴 변경을 담을 수 있다. rc는 만들지 않는다. 파괴 변경이 있으면 CHANGELOG에 `### Breaking`과 이관 절을 둔다. |
+| 병합 전 시험 | 파괴 변경이 있으면 앱 하나에 `npm pack` 파일을 설치해 바뀐 화면과 기존 시험을 돌리고 결과를 common PR에 적는다. 1.8.0은 PinVi가 맡는다. |
+| patch(1.N.M) | 비파괴(additive)만. 기능 추가·버그 수정·정책 파일 갱신 |
+| 소비자 고정 | 정확한 파일과 integrity. 범위(`~`, `^`)를 쓰지 않는다. |
+
+0.x 계열과 아직 바꾸지 않은 항목(파괴 항목, 폐기, 규칙 문서)은 아래 표를 따른다(D-31).
 
 | 항목 | 규칙 |
 |---|---|

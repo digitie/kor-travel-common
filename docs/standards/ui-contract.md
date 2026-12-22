@@ -1,4 +1,4 @@
-# `@kor-travel/ui` 공개 계약 — data-slot·testid·heading·sr-only·prop 기본값·SemVer 0.x
+# `@kor-travel/ui` 공개 계약 — data-slot·testid·heading·sr-only·prop 기본값·버전 규칙
 
 - 정본 지위: 이 문서는 `@kor-travel/ui`의 **공개 계약**(export 이름·prop 기본값·마크업 훅·문구·버전 규칙)의 정본 **초안**이다. 이 문서에 없는 마크업은 계약이 아니며 자유롭게 바뀔 수 있다.
 - 확정 task: **T-204** — 실물 패키지(T-201 골격·T-203 소형 13종·T-205~T-210)와 대조해 확정하는 task가 남아 있다. "후보"로 표기한 값은 실물에서 확정될 때까지 소비자 코드가 의존하지 않는다. 마지막 갱신: 2026-09-06.
@@ -217,7 +217,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 쓰기 가능 여부는 파일과 디렉터리의 권한만 물어 판정한다. 디스크가 가득 찬 상태는 조회로 알 수 없고 변경이 503 `UNAVAILABLE`로 끝난다.
 
-### 4.10 뒤로 가기와 지도 상세 틀(T-227, ui 1.8.0 후보)
+### 4.10 뒤로 가기와 지도 상세 틀(T-227, ui 1.8.0)
 
 사용법은 [UI README](../../packages/ui/README.md#뒤로-가기로-창-닫기)가 설명하고, 아래가 계약이다.
 
@@ -309,17 +309,16 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | Checkbox native + `forwardRef` | native는 흡수, `forwardRef`는 React 19 ref prop으로 대체 | §4.3 |
 | 사용자 UI(`ui/Button`, `ui/Dialog`, `ui/ConfirmDialog`) | 소비 대상 아님 | D-29 |
 
-## 9. SemVer 0.x 파괴 항목
+## 9. 버전 규칙과 파괴 항목
 
-**UC-8 (MUST)** D-31 결정의 적용이다. 릴리스 절차는 [release runbook](../runbooks/release.md), 버전 레지스트리는 [versions.md](versions.md).
+**UC-8 (MUST)** D-31과 ADR-026 결정의 적용이다. 릴리스 절차는 [release runbook](../runbooks/release.md), 버전 레지스트리는 [versions.md](versions.md).
 
 | 구분 | 항목 | 버전 |
 |---|---|---|
-| 파괴(minor, 0.x) | 토큰 이름·의미 변경, `data-slot` 이름 변경·삭제, testid prop 이름 변경, §5 문구 변경, prop 기본값 변경(예: `manualSorting`·`type`·`headingLevel`·`emptyMessage`), 정렬 모드 의미 변경, export 이름 변경·삭제, CSS 파일 경로 변경, peer 범위 축소, deprecated alias 제거, heading 레벨 변경 | `0.N+1.0` + `-rc.N` → 소비자 PR 검증 → 정식. CHANGELOG `### Breaking` + 이관 절 필수 |
-| 비파괴(patch) | 선택 prop 추가, 새 컴포넌트·subpath 추가, 슬롯 **추가**, variant 추가, 내부 클래스·DOM 깊이 변경, 버그 수정(계약 유지) | `0.N.M+1`(additive) |
+| 파괴(minor) | 토큰 이름·의미 변경, `data-slot` 이름 변경·삭제, testid prop 이름 변경, §5 문구 변경, prop 기본값 변경(예: `manualSorting`·`type`·`headingLevel`·`emptyMessage`), 정렬 모드 의미 변경, export 이름 변경·삭제, CSS 파일 경로 변경, peer 범위 축소, deprecated alias 제거, heading 레벨 변경 | `1.N+1.0`. CHANGELOG `### Breaking` + 이관 절 필수. rc 대신 병합 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)) |
+| 비파괴(patch 이상) | 선택 prop 추가, 새 컴포넌트·subpath 추가, 슬롯 **추가**, variant 추가, 내부 클래스·DOM 깊이 변경, 버그 수정(계약 유지) | `1.N.M+1`(additive). 파괴 변경과 함께면 minor |
 | 폐기 | 토큰 이름·prop 폐기는 1 minor 동안 alias·경고 유지 후 다음 minor에서 제거 | 예고 → 제거 |
 | 독립 버전 | tokens·ui·py는 독립 버전. ui는 `@kor-travel/tokens`의 호환 minor 하나를 peer | 구체적 호환 조합은 [packages](../architecture/packages.md) UI 절·ADR-013 |
-| 1.0 | GPL 소비자 3곳 채택 후 | — |
 
 파괴 항목 여부가 애매하면 파괴로 본다. 소비자 e2e·계약 테스트가 먼저 깨지도록 계약 테스트(§11)를 유지한다.
 

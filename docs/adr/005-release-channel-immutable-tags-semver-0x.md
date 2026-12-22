@@ -1,6 +1,6 @@
 # ADR-005: 배포 채널(GitHub Release tarball·git 태그·wheel)·태그 불변·SemVer 0.x
 
-- 상태: partially superseded by ADR-013, ADR-014
+- 상태: partially superseded by ADR-013, ADR-014, ADR-026(4항의 1.x 부분)
 - 날짜: 2026-09-06
 - 근거 문서: `docs/plan/design-brief.md` D-11·D-31·D-33·O-5·O-15·O-18, `docs/survey/cross/backend.md` §5.1·§5.2, `docs/survey/cross/version-matrix.md` §7.1·§7.4, `docs/survey/cross/licensing.md` §3.3·§3.5, 선행 보고서(geo `docs/kor-travel-common-library-review.md`) §8
 

@@ -8,15 +8,19 @@
 ### Breaking
 
 - 관리자 비밀번호 변경을 켜지 않은 앱은 준비 상태 조회에 503 대신 200과 `state: "unconfigured"`로 답한다. 저장소에 쓸 수 없으면 `version`과 함께 `state: "read_only"`를 준다. 변경 요청의 오류 코드에 `UNCONFIGURED`와 `READ_ONLY`가 생긴다. 로그인과 정상 응답은 그대로다.
-- 운영 콘솔 로그 상세의 방문 기록 표시가 `history.state.opsLogSheet`에서 `history.state.ktBack`으로 바뀐다. 이 화면이 열리면 `history.pushState`·`replaceState`를 감싸고, 창을 닫은 뒤 약 20ms에 `history.go`로 기록을 치우며, 창을 닫는 `popstate`를 앱의 처리기에 전달하지 않는다.
+- 설정 화면의 비밀번호 변경 자리에 나오는 문구가 바뀐다. 미설정이면 "이 앱에서는 비밀번호 변경이 꺼져 있습니다. 전에 켰다면 저장소 설정을 확인해 주세요."를, 읽기 전용이면 "비밀번호 저장소가 읽기 전용이라 변경할 수 없습니다. 로그인은 그대로 사용할 수 있습니다. 저장소의 쓰기 권한을 확인해 주세요."를 보인다. 고장은 전과 같은 문구다.
+- 운영 콘솔 로그 상세의 방문 기록 표시가 `history.state.opsLogSheet`에서 `history.state.ktBack`으로 바뀐다. 이 화면이 열리면 `history.pushState`·`replaceState`를 감싸고, 창을 닫은 뒤 약 20ms에 `history.go`로 기록을 치우며, 창을 닫는 `popstate`를 앱의 처리기에 전달하지 않는다. 기록을 치우는 동안 부른 `pushState`와 그 뒤의 `replaceState`는 치운 다음 순서대로 실행된다. `backDismiss`나 `useBackDismiss`를 쓰는 화면도 같다.
 
 ### 1.7.4에서 이관
 
 - 비밀번호 변경: 미설정 조회를 503으로 기대하는 경로 시험을 200과 `state`로 바꾼다. 기능을 켠 앱의 배포 뒤 점검은 상태 코드가 아니라 본문에 `version`이 있고 `state`가 없는지로 한다. 경로 설정이 빠진 고장도 `unconfigured`로 보인다. [앱별 목록](docs/tasks/T-512-admin-settings-unification.md#비밀번호-변경의-준비-상태-구분)
 - 로그 상세 시험: `Boolean(history.state?.opsLogSheet)`는 이제 늘 `false`라 아무것도 확인하지 못한다. `(history.state?.ktBack?.above ?? 0) === 0`을 기다리게 바꾸고, `history.back`을 가로채던 시험은 `history.go`를 가로챈다. [앱별 목록](docs/tasks/T-227-back-dismiss-detail-sheet.md#180으로-올릴-때-고칠-곳)
+- 설정 화면 시험이 "비밀번호 변경을 사용할 수 없습니다"를 찾으면 미설정과 읽기 전용의 새 문구로 나눈다.
+- `router.push`나 `history.pushState` 직후에 주소를 바로 읽는 코드는 이동이 끝난 뒤 읽게 바꾼다. 창을 닫으면서 옮길 때만 늦어지며 보통 수십 ms다.
+- `Dialog`, `AlertDialog`, 확인 창을 쓰는 앱은 뒤로 가기 코드가 함께 들어가 묶음이 조금 커진다(gzip 약 1.5KB). `backDismiss`를 켜지 않아도 같다.
 - Navigation API로 이탈을 막는 화면이 있으면 [사용법의 한계](packages/ui/README.md#뒤로-가기로-창-닫기)를 먼저 확인한다.
 
-## UI · tokens · toast 1.7.4 후보
+## UI · tokens · toast 1.7.4
 
 - Next.js 보안 수정판을 기준으로 삼는다. `next`, `eslint-config-next`, `@next/eslint-plugin-next`는 16.5.3, Next가 요구하는 `sharp`는 0.35.6이다. `next` 하한은 16.5.2이며 취약한 16.0.0~16.5.1은 `blocked`로 막는다. 만료 전인 Map의 Next 예외는 이미 해소돼 지웠다.
 - 패키지에 들어 있는 의존성 정책이 바뀌어 세 패키지의 버전을 올린다. UI에는 #289의 설정 구역 이동 버튼 높이도 포함된다. toast와 tokens의 코드는 그대로다.
