@@ -54,12 +54,12 @@
 | 키 | 권장 이미지 | 쓰는 단계 | 근거 요약 |
 |---|---|---|---|
 | `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | Python 이미지의 builder·runtime **둘 다** | slim + 다단계로 full 이미지를 대신한다. trixie는 GDAL 3.10(geo `gdal>=3.8` 충족) |
-| `node-runtime` | `node:26.13.1-trixie-slim@sha256:<multi-arch index digest>` | Node 이미지 전 단계 | Python과 같은 Debian 릴리스·glibc. native npm 모듈 호환 위험이 가장 낮다 |
+| `node-runtime` | `node:26.15.1-trixie-slim@sha256:<multi-arch index digest>` | Node 이미지 전 단계 | Python과 같은 Debian 릴리스·glibc. native npm 모듈 호환 위험이 가장 낮다 |
 | `nginx` | `nginx:<안정 줄>-alpine@sha256:<multi-arch index digest>` | gateway | Debian 패키지 모듈이 필요한 곳(PinVi geoip2)만 Debian 패키지 조합(§10 예외 기록) |
-| `uv` | `ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86a…` | 복사 전용 단계 | PinVi·transport가 이미 쓰는 digest. tag만 쓰지 않는다 |
+| `uv` | `ghcr.io/astral-sh/uv:0.14.0@sha256:63f07325…` | 복사 전용 단계 | 전체 값은 [T-510](../tasks/T-510-container-base-image-uniformity.md)에 있다. tag만 쓰지 않는다 |
 
-- Python **3.12**를 유지한다. 공유 Dagster host가 serve하는 code server 줄, PinVi·Manager 해시 잠금, geo GDAL 바인딩 ABI가 함께 움직이므로 3.13 상향은 **전 저장소가 한 번에** 하는 별도 작업이다.
-- Node **26.13.1**은 이미 전 저장소가 같다(ADR-018). 이 권장은 배포판만 하나로 모은다.
+- Python은 전 저장소가 **3.12**로 맞춘 뒤 3.14로 함께 옮긴다(소유자 결정 2026-12-22). 공유 Dagster host가 serve하는 code server 줄, PinVi·Manager 해시 잠금, geo GDAL 바인딩 ABI가 함께 움직인다. 옮기기 전에 확인할 것은 [T-507](../tasks/T-507-reevaluate-publishing-and-baselines.md)에 있다.
+- Node는 전 저장소가 같은 정확 버전을 쓴다(ADR-018). 값의 정본은 `versions.json`이다.
 - nginx 게이트웨이는 1.30-alpine을 채택했다. 안정 줄을 갱신할 때 §4.3의 표도 갱신한다.
 - digest 값 자체는 이 문서에 고정하지 않는다(§4).
 
@@ -68,7 +68,7 @@
 ### 4.1 핀 형식
 
 - `FROM <image>:<tag>@sha256:<digest>` — tag와 digest를 함께 적는다(CI-35). tag 없는 digest(`python@sha256:…`)는 어떤 줄을 의도했는지 읽을 수 없어 권장하지 않는다.
-- tag에 **배포판을 적는다**: `3.12-slim-trixie`, `26.13.1-trixie-slim`. 기본 tag(`3.12-slim`)는 다음 Debian 릴리스(forky) 때 뜻이 바뀐다. digest가 이미 고정하지만, 갱신 때 사람이 고르는 tag도 고정해 두면 실수로 배포판을 건너뛰지 않는다.
+- tag에 **배포판을 적는다**: `3.12-slim-trixie`, `26.15.1-trixie-slim`. 기본 tag(`3.12-slim`)는 다음 Debian 릴리스(forky) 때 뜻이 바뀐다. digest가 이미 고정하지만, 갱신 때 사람이 고르는 tag도 고정해 두면 실수로 배포판을 건너뛰지 않는다.
 - 한 Dockerfile의 builder·runtime 단계는 **같은 digest**를 쓴다(geo dagster `tests/test_image_constraints.py`가 선례). 같은 저장소의 여러 이미지도 같은 digest를 쓰면 레이어를 공유한다.
 - ARG로 베이스를 넘기는 경우에도 기본값에 전체 `tag@digest`를 둔다.
 
@@ -105,7 +105,7 @@
 - Python과 같은 Debian 릴리스라 apt 이름·CVE 추적·curl 설치 스크립트가 하나로 준다.
 - glibc라 native npm 모듈(sharp·lightningcss·SWC) 호환 위험이 가장 낮다.
 - 대가: alpine 쪽 5개 이미지(geo UI·transport 셋·weather web)의 이전과 약간 큰 이미지. bookworm-slim 쪽 3개(Map·PinVi·concierge)는 배포판만 한 단계 올린다.
-- `node:26.13.1-trixie-slim` 핀은 §4.2로 양쪽 플랫폼을 확인했다. 새 핀에 필요한 플랫폼이 빠졌으면 기존 값을 유지하고 §10으로 기록한다.
+- `node:26.15.1-trixie-slim` 핀은 §4.2로 양쪽 플랫폼을 확인했다. 새 핀에 필요한 플랫폼이 빠졌으면 기존 값을 유지하고 §10으로 기록한다.
 
 ### 5.3 nginx: 안정 줄 + alpine
 
@@ -133,7 +133,50 @@
 - 쓰지 않는 Python 의존(특히 자체 native 라이브러리를 묶는 wheel)은 extra에서 뺀다 — 이미지 크기와 QEMU 설치 시간이 함께 준다.
 - 운영 이미지에 실험·시험 도구(브라우저 등)를 상주시키지 않는다. 필요하면 별도 target으로 나눈다.
 
-### 6.4 검증
+### 6.4 웹 이미지는 실행에 필요한 파일만 담는다
+
+Next.js 앱은 `output: "standalone"`으로 빌드하고 최종 단계에는 세 폴더만 복사한다. `node_modules` 전체를 복사하면 eslint와 typescript 같은 개발 도구까지 들어가 이미지가 900MB를 넘는다. standalone은 쓰는 파일만 골라 담는다(Map은 `node_modules`가 35MB).
+
+```ts
+// next.config.ts
+const nextConfig: NextConfig = {
+  output: "standalone",
+  // npm workspaces면 잠금 파일이 있는 저장소 루트를 준다. 서버 파일은 그 아래 앱 경로에 생긴다.
+  outputFileTracingRoot: path.join(__dirname, "../.."),
+  // 이미지 최적화를 쓰지 않는 앱만 넣는다. /_next/image가 닫히고 CPU별 sharp도 담기지 않는다.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: { "/*": ["node_modules/sharp/**/*", "node_modules/@img/**/*"] },
+};
+```
+
+```dockerfile
+FROM node:26.15.1-trixie-slim@sha256:<index> AS runner
+WORKDIR /app
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=12405
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+USER node
+CMD ["node", "server.js"]
+```
+
+- **`public`과 `.next/static`은 따로 복사한다.** standalone에 들어 있지 않다. 빠지면 글꼴, 지도 worker, CSS가 404가 된다.
+- **포트와 주소는 `PORT`와 `HOSTNAME`으로 준다.** standalone 서버는 `next start`의 `--port`를 받지 않는다. Docker는 `HOSTNAME`에 컨테이너 ID를 넣으므로 반드시 지정한다.
+- **설정은 빌드할 때 굳는다.** `next.config.ts`는 실행할 때 다시 읽지 않는다. 실행 중에 바꿀 값은 route handler나 서버 컴포넌트에서 `process.env`로 읽는다.
+- **코드가 문자열 경로로 읽는 파일은 추적되지 않는다.** `outputFileTracingIncludes`에 적는다.
+- **native 모듈이 남으면 대상 CPU에서 설치한 것으로 바꾼다.** builder를 `$BUILDPLATFORM`에서 돌리면 builder의 CPU용 파일이 들어온다.
+
+이미지를 만드는 CI에서 아래 검사를 돌린다. eslint, typescript, vite, vitest, playwright 등이 들어 있거나, 다른 CPU의 `.node` 파일이 있거나, root로 실행하거나, 서버·정적 파일이 빠졌으면 실패한다. 이미지에 파일을 더하지 않고 표준 입력으로 실행한다.
+
+```bash
+docker run --rm -i --network none --entrypoint node "$IMAGE" - \
+  --server server.js --require public/maplibre \
+  < node_modules/@kor-travel/ui/check-web-image.cjs
+```
+
+`--forbid <패키지>`로 금지 목록을 더하고 `--require <경로>`로 앱이 꼭 필요로 하는 파일을 더한다. 이 검사는 화면 동작을 보장하지 않는다. 바꾸는 PR에서는 이미지를 띄워 로그인과 주요 화면, 지도를 확인하고 앞뒤 크기를 적는다.
+
+### 6.5 검증
 
 - 이미지 안에서 native 확장 모듈의 `ldd` "not found" 0건, 주요 CLI 버전, `id -u` ≠ 0을 빌드 단계나 시험으로 확인한다.
 - 전후 `docker image ls` 크기를 PR에 남긴다.
@@ -145,13 +188,13 @@
 `next build` 결과(`.next/standalone`의 JS)는 arch와 무관하다. 빌드 단계는 `FROM --platform=$BUILDPLATFORM`으로 호스트 CPU에서 돌리고, 런타임 node_modules(native 모듈)만 대상 arch로 설치한다.
 
 ```dockerfile
-FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:<index> AS builder
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim@sha256:<index> AS builder
 # npm ci + next build (호스트 CPU)
 
-FROM node:26.13.1-trixie-slim@sha256:<index> AS target-dependencies
+FROM node:26.15.1-trixie-slim@sha256:<index> AS target-dependencies
 # 대상 arch로 런타임 의존만 설치
 
-FROM node:26.13.1-trixie-slim@sha256:<index> AS runner
+FROM node:26.15.1-trixie-slim@sha256:<index> AS runner
 # builder의 .next/standalone·static + target-dependencies의 node_modules 복사
 ```
 

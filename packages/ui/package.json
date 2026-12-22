@@ -23,6 +23,7 @@
     "THIRD_PARTY_NOTICES.md",
     "dependency-policy.json",
     "check-dependencies.mjs",
+    "check-web-image.cjs",
     "consumer-checks.mjs",
     "assert-no-baked-map-key.mjs",
     "copy-maplibre-worker.mjs",
@@ -254,6 +255,7 @@
     },
     "./consumer-checks": "./consumer-checks.mjs",
     "./check-dependencies.mjs": "./check-dependencies.mjs",
+    "./check-web-image.cjs": "./check-web-image.cjs",
     "./collection-pipeline": {
       "types": "./dist/collection-pipeline.d.ts",
       "import": "./dist/collection-pipeline.js"
@@ -531,7 +533,7 @@
   "scripts": {
     "build": "node scripts/sync-policy.mjs && tsc -p tsconfig.json && node scripts/check-package.mjs",
     "check": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run && node --test test/dependency-policy.node.test.mjs test/native-css-policy.node.test.mjs test/assert-no-baked-map-key.node.test.mjs test/copy-maplibre-worker.node.test.mjs",
+    "test": "vitest run && node --test test/dependency-policy.node.test.mjs test/native-css-policy.node.test.mjs test/assert-no-baked-map-key.node.test.mjs test/copy-maplibre-worker.node.test.mjs test/check-web-image.node.test.mjs",
     "prepack": "npm run build",
     "check:examples": "tsc -p tsconfig.examples.json",
     "pretest": "npm run build",

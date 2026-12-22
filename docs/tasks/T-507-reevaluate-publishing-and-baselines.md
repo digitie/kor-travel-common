@@ -28,57 +28,22 @@ Phase 0에서 의도적으로 보류한 7개 항목을 정해진 시점(airport 
 
 ## 다음 기준 갱신에서 볼 버전
 
-2026-12-22에 닫기로 한 정기 Dependabot PR의 제안을 저장소 사이 중복 없이 모았다. 제안 당시 버전이므로 갱신할 때 최신 값과 릴리스 노트를 다시 확인한다. Next.js 계열과 common 재사용 workflow 고정값은 따로 처리하므로 뺐다. "전체"는 8개 앱을 뜻한다.
+2026-12-22 갱신(#308)에서 npm과 Python 기준을 모두 최신으로 올렸고, 아래만 남겼다. 올린 값은 `versions.json`과 [CHANGELOG](../../CHANGELOG.md)에 있다.
 
-| 대상 | 현재 | 제안 | 제안된 앱 | 확인할 점 |
-|---|---|---|---|---|
-| Node 이미지 | 26.13.1 | 26.15.0 | concierge, forest, geo, Map, weather | 실행환경 축과 private anchor를 함께 바꾼다 |
-| Playwright(`@playwright/test`와 이미지) | 1.65.0 | 1.66.1 | concierge를 뺀 전체 | npm과 이미지를 같은 버전으로 |
-| nginx 이미지 | 1.30-alpine | 1.31-alpine | transport | **주의**: 1.30은 stable, 1.31은 mainline 계열 |
-| uv(이미지·CI) | 0.11.21 | 0.14.0 | forest, transport, weather, PinVi | **호환성 위험**: 0.x 세 단계 상향. lock 형식·revision과 `check_versions.py` 허용 범위를 먼저 확인 |
-| `@types/node` | 22.20.5 | 26.6.12 | geo, weather | **major**: 실제 실행 Node에 맞춰 판단 |
-| `@babel/core` | 7.29.7 | 8.1.8 | PinVi | **major**: Expo·Metro 지원 확인 |
-| `eslint` | 10.14.0 | 10.17.0 | 전체 | |
-| `typescript-eslint` | 8.72.2 | 8.76.0 | 전체 | TypeScript peer 상한 확인 |
-| `eslint-plugin-import-x` | 4.18.1 | 4.20.3 | concierge, geo, Map, weather, PinVi | |
-| `eslint-import-resolver-typescript` | 4.4.5 | 4.4.6 | concierge, geo, Map, weather | |
-| `eslint-plugin-jsx-a11y-x` | 0.2.0 | 0.2.1 | 전체 | |
-| `eslint-plugin-react-dom`·`eslint-plugin-react-x` | 5.30.1 | 5.30.9 | Manager, geo, Map, weather | |
-| `jsdom` | 31.0.0 | 31.3.0 | weather를 뺀 전체 | |
-| `@testing-library/user-event` | 14.6.9 | 14.6.15 | concierge, Manager, transport, PinVi | |
-| `@types/react` | 19.3.0 | 19.3.4 | 전체 | |
-| `vite` | 8.3.8 | 8.4.4 | forest | MCP UI 빌드 |
-| `@tanstack/react-query` | 5.107.1 | 5.108.8 | concierge, Manager, geo, Map, weather, PinVi | |
-| `@tanstack/react-virtual` | 3.14.26 | 3.15.3 | geo, Map, PinVi | |
-| `react-hook-form` | 7.92.0 | 7.94.0 | 전체 | 앱에 따라 7.93.0까지 제안됨 |
-| `@hookform/resolvers` | 7.0.5 | 7.0.22 | concierge, geo, Map, weather, PinVi | |
-| `tailwind-merge` | 3.7.0 | 3.7.3 | Manager를 뺀 전체 | |
-| `tw-animate-css` | 1.4.0 | 1.5.0 | concierge, Map | |
-| `lucide-react` | 1.72.0 | 1.94.0 | Manager | 아이콘 이름 변경 확인 |
-| `react-day-picker` | 10.0.2 | 10.0.3 | transport | |
-| `fastapi` | 0.165.0 | 0.168.3 | forest, transport, weather | 0.x: OpenAPI 생성물 비교 |
-| `uvicorn[standard]` | 0.54.0 | 0.58.0 | forest, transport, weather | 0.x |
-| `httpx` | 0.28.1 | 0.29.0 | forest, transport, weather | **주의**: 0.x minor, 테스트 클라이언트 영향 |
-| `httpcore2` | 2.16.0 | 2.18.1 | transport | |
-| `pydantic-settings` | 2.16.3 | 2.16.4 | forest, transport, weather | |
-| `sqlalchemy` | 2.1.9 | 2.1.10 | forest, transport, weather | |
-| `psycopg[binary]` | 3.3.9 | 3.3.10 | weather | |
-| `prometheus-client` | 0.26.0 | 0.27.0 | weather | |
-| `python-multipart` | 0.0.34 | 0.0.37 | forest, transport | |
-| `mcp-types` | 2.3.0 | 2.4.0 | forest | |
-| `cryptography` | 50.0.2 | 51.0.1 | forest, transport | **major**: common `secrets` extra의 `<51`과 충돌 |
-| `mypy` | 2.4.1 | 2.5.0 | weather | |
-| `ruff` | 0.17.6 | 0.17.8 | weather | |
-| `tomlkit` | 0.15.2 | 0.15.3 | PinVi | |
-| `pip` | 26.3 | 26.3.1 | PinVi | |
-| `packaging` | 26.3 | 26.4 | PinVi | |
-| `actions/checkout` | 4.2.2 | 4.4.0 | Manager | common은 v7 사용 |
-| `actions/setup-python` | 7.0.0 | 7.1.0 | concierge | |
-| `astral-sh/setup-uv` | 10.3.2 | 10.4.2 | PinVi | |
+| 대상 | 현재 | 최신 | 남긴 이유와 다음에 할 일 |
+|---|---|---|---|
+| `radix-ui` | 1.8.1 | 1.9.1 | 1.9.1은 focus-scope 1.3.5를 정확히 요구한다. 공용 수정본(1.3.1+kortravel.fix.2)에서 1.3.5에 들어간 것은 한글 조합 중 키 무시뿐이다. 나머지 두 수정을 1.3.5로 옮기고 세 브라우저에서 시험한 뒤 올린다 |
+| TypeScript | 6.0.3 | 7.x | typescript-eslint와 Next lint 설정의 peer가 `<6.1.0`이다 |
+| `graphql-core`·`gql`·`graphql-relay` | 3.2.14·4.0.0 등 | 상위 판 | Dagster가 쓰는 graphene의 상한 |
+| `python-dateutil`·`watchdog`·`coloredlogs` | 고정 | 상위 판 | botocore와 Dagster의 상한 |
+| nginx | 1.30-alpine | 1.31 | 1.31은 개발판이다. 안정판을 유지한다 |
 
-`mcp`의 `>=2` 차단은 해제 대상으로 본다. `versions.json`은 `FastMCP`가 `MCPServer`로 바뀐 비호환 때문에 2.x를 막지만, 공용 정확 버전은 이미 2.3.0이다. concierge도 `mcp>=2.3,<3`에 `MCPServer`를 쓰고 transport와 forest의 `uv.lock`도 2.3.0이다(2026-12-22 확인). 갱신할 때 차단을 지우고 [versions 규칙](../standards/versions.md)의 관련 설명과 `tests/test_check_versions.py`의 `mcp` 예시를 함께 고친다.
+### Python 3.14로 옮기기 전에
 
-`minimatch` 11.0.8 이상은 알려진 취약점을 고쳤지만 ESLint 10.14.0과 typescript-eslint 8.72.2가 `^10`을 요구한다. 두 도구를 올릴 때 함께 해소되는지 확인한다.
+전 저장소가 3.12로 맞춰진 뒤 함께 옮긴다. 공용 정확 버전 150개는 uv 0.14로 3.14(amd64, arm64)에서도 소스 빌드 없이 같은 조합으로 풀리는 것을 2026-12-22에 확인했다. 설치와 실행은 시험하지 않았다.
+
+- PyPI의 GDAL은 소스만 배포한다. 배포판의 libgdal과 같은 판을 3.14로 다시 빌드해야 한다(geo, transport).
+- 공유 Dagster host와 앱 code server는 같은 Python으로 함께 옮긴다.
 
 ## 범위 밖
 

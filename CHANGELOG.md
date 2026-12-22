@@ -1,3 +1,30 @@
+## UI · tokens · toast 1.9.0 · Python 1.11.0 후보
+
+- 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.
+- Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다.
+- 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
+- `secrets`의 암호화 키는 표준 base64와 URL용 base64를 모두 받는다. cryptography 51은 표준 base64의 `+`와 `/`를 거절하므로 바꿔서 넘긴다. 저장된 암호문은 그대로 읽힌다.
+- `secrets` extra는 cryptography 51까지, `grpc-health`는 protobuf 7까지 받는다.
+- `mcp` 2.x 차단을 지운다. 버전 검사기는 uv 0.14가 쓰는 lock revision 5를 읽는다.
+- `radix-ui`는 1.8.1로 둔다. 이유와 다음 할 일은 [T-507](docs/tasks/T-507-reevaluate-publishing-and-baselines.md#다음-기준-갱신에서-볼-버전)에 있다.
+
+### Breaking
+
+- Python 패키지는 3.12 이상에서만 설치된다.
+- `daemon-pool`과 `dagster-webserver` extra는 Dagster 1.13.35(dagster-postgres 0.29.35, SQLAlchemy 2.0.59)만 받는다. `grpc-health`는 1.13.24, 1.13.25, 1.13.35를 받는다.
+- 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다.
+- UI의 peer가 새 정확 버전으로 바뀐다. major가 오르는 것은 선택 peer인 `motion` 15뿐이다. 공용 기준에서는 TypeScript 6, `@testing-library/jest-dom` 8, `@types/node` 26도 major가 오른다.
+- 재사용 workflow의 Python이 3.12, Node가 26.15.1, npm이 12.2.3이 된다.
+
+### 이관
+
+- 앱의 `requires-python`과 CI를 3.12로 맞춘 뒤 새 SHA를 고정한다. Node와 npm 핀(`.nvmrc`, `packageManager`, `engines`, Dockerfile)도 함께 올린다.
+- 공유 Dagster host를 먼저 1.13.35로 올리고 앱 code server를 나중에 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
+- 앱이 `Fernet`을 직접 쓰면 키 형식을 먼저 확인한다. 공용 `secrets`를 쓰면 바꿀 것이 없다.
+- TypeScript 6은 `tsconfig`에 `types`를 적지 않으면 Node 타입을 자동으로 넣지 않는다. `"types": ["node"]`를 적고 `baseUrl`은 지운다.
+- `openapi-typescript` 7.13은 peer가 TypeScript 5라 앱의 `overrides`로 맞춘다.
+- uv 0.14로 `uv.lock`을 다시 만든다. 옛 common 커밋의 검사기는 새 형식을 거부하므로 common 고정과 같은 PR에서 바꾼다.
+
 ## UI · tokens · toast 1.8.1 후보
 
 - `BackDismissRoot`가 없거나 늦게 연결된 앱에서도 뒤로 가기가 창을 닫는다. 1.8.0은 Chromium에서 라우터가 `popstate`를 먼저 받으면 창을 닫지 못했고, 창을 닫으면서 시작한 `router.push`가 취소되기도 했다. 폭 1099px 이하의 운영 콘솔 로그 상세도 해당한다.

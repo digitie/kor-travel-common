@@ -1,3 +1,7 @@
+## 2026-12-22 — 공용 의존성 기준 최신화와 Python 3.12 통일
+
+npm과 Python 기준을 최신으로 올리고 Python을 3.12로 맞췄다(UI·tokens·toast 1.9.0, Python 1.11.0 후보). 남긴 항목은 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 있다. 다음은 독립 리뷰와 병합, 배포 파일 제작과 카탈로그 갱신, 공유 Dagster host 1.13.35, 그다음 앱마다 PR 하나로 반영하는 일이다.
+
 ## 2026-12-22 — UI·tokens·toast 1.8.1 준비
 
 루트가 없는 앱에서 뒤로 가기가 창을 닫지 못하던 결함을 고치고([T-227](tasks/T-227-back-dismiss-detail-sheet.md)) forest 관리 메뉴를 숲 초록으로 바꿨다([T-515](tasks/T-515-forest-consumer.md)). 다음은 독립 리뷰 두 건, 병합, 배포 파일 제작과 카탈로그 갱신이다. 1.8.0은 PinVi와 forest만 쓰고 Weather·Geo·Map·Concierge·Transport는 1.8.1부터 올린다.

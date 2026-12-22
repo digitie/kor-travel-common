@@ -239,7 +239,7 @@ python3 -B -X utf8 tools/check_versions.py /path/to/app --repo wx --today 2027-0
 - 인자: 위치 인자 = 저장소 루트(여러 개 가능), `--manifest`, `--registry`(기본 common 루트 `versions.json`), `--repo`(consumers 키 또는 별칭; 기본 매니페스트 `repo` → 디렉터리 이름), `--mode`(로컬 override), `--today`, `--json`, `--markdown`, `--no-step-summary`, `--quiet`, `--self-check`(형식·순서·예외 만료). T-011 strict 호출은 저장소 루트와 `--manifest`를 함께 준다.
 - 출력: 표준 출력에 Markdown 표(범위·축·생태계·선언·설치·판정·비고) + GitHub annotation(`::error::`/`::warning::`) + 요약 1줄. `--json`은 `kor-travel-common.version-report.v1`. `GITHUB_STEP_SUMMARY`가 있으면 표를 덧붙인다.
 - exit: 0(report·warn), 1(fail 모드 실패 후보 존재 또는 `--self-check` 예외 만료), 2(레지스트리·매니페스트·경로 오류). 자체 검사는 소비자 report 모드와 별개로 만료를 실패 처리한다.
-- 읽는 것: `package.json`·`package-lock.json`(v3)·`pyproject.toml`(PEP 621·Poetry 선언)·`uv.lock`·`poetry.lock`·`requirements*.txt`(재귀 선언)·`.github/workflows/*.yml|*.yaml`(제한된 정적 YAML). 쓰는 것: `--json`·`--markdown` 출력 파일뿐. 네트워크 없음. Python 3.11+ 표준 라이브러리(`tomllib`)만 쓰며 Windows에서 동작한다(D-03 Tier 2; 회귀 시험 `tests/test_check_versions.py`).
+- 읽는 것: `package.json`·`package-lock.json`(v3)·`pyproject.toml`(PEP 621·Poetry 선언)·`uv.lock`·`poetry.lock`·`requirements*.txt`(재귀 선언)·`.github/workflows/*.yml|*.yaml`(제한된 정적 YAML). 쓰는 것: `--json`·`--markdown` 출력 파일뿐. 네트워크 없음. Python 3.12+ 표준 라이브러리(`tomllib`)만 쓰며 Windows에서 동작한다(D-03 Tier 2; 회귀 시험 `tests/test_check_versions.py`).
 - 한계(사실): Poetry lock은 제한된 package/version·metadata·git source만 읽고 requirements 설치본은 정확 핀 후보와 차단 범위만 보고하며 두 입력 모두 uv lock을 대신하지 않는다. workflow는 §3.8의 제한된 YAML과 `uses`·setup-node 정적 선언만 읽고 실제 실행 버전·액션 major·Docker digest의 이미지 내용을 확인하지 않는다. 지원 밖 YAML·빈 대조 범위·root 밖 symlink는 exit 2, 동적 Node 값은 `NO_ENGINES`, 이동 ref와 기본 구조가 잘못된 Docker/remote target은 `FLOATING_REF`이며 `actions.checked`를 활성화하지 않는다. 실제 실행 버전·Docker 파서는 범위 밖이고 git 고정 판정은 §3.8 휴리스틱이다. 지원 범위는 전체 Poetry resolver·전체 PEP 440 해석기가 아니며 lock과 선언의 만족 여부는 소비자의 `npm ci`·`uv sync --locked` gate가 검증한다. npm 사전 배포 버전·별칭·로컬 링크는 안정 원 패키지와 비교하지 않고 `NO_LOCK`으로 보고한다. npm 설치본은 `major.minor.patch`와 선택적 build metadata만 지원한다. 런타임/정책 숫자 접두와 이미지 `-slim`은 별도 허용한다. 런타임 하한은 단일 숫자와 제한된 비교·compatible·wildcard·교집합·`||` 대안을 지원하며 해석할 수 없는 범위는 안전한 정상 판정으로 축소하지 않는다.
 - CI 연동: common `check-versions(report)` job(T-009)과 재사용 워크플로 `versions-check.yml`(T-010). 소비자는 기존 워크플로에 job을 추가하는 방식으로 호출하며 required check 이름은 입력으로 개방한다([ci-deploy](ci-deploy.md)).
 
@@ -267,7 +267,7 @@ python3 -B "$COMMON/tools/check_versions.py" "$CONSUMER" --repo kor-travel-conci
 |---|---|---|
 | O-5 | 패키지 식별자 | [ADR-014](../adr/014-common-implementation-without-registry-publishing.md)로 확정. 공개 registry 이름 확보 제외 |
 | O-6 | TS 기준선·airport 7.0.2 | 5.9.3 + airport 예외(`until` 2026-12-31, T-433) |
-| O-7 | Python 앱 floor 3.12 시점 | common 3.11 호환 유지; 앱 상향은 Phase 4 |
+| O-7 | Python 앱 floor 3.12 시점 | 2026-12-22 결정: 전 저장소를 3.12로 맞춘 뒤 3.14로 함께 옮긴다 |
 | O-8 | pinvi mobile | 승인된 NativeWind5 RC·Tailwind4/C11 사용. 과거 Tailwind3 예외 후보는 현행 예외가 아님 |
 | O-10 | Node/npm | [ADR-018](../adr/018-exact-node-npm-build-toolchain.md)로 확정. 권고 exact patch를 private 빌드·테스트 선택으로 강제하며 일반 floor는 별도 유지 |
 | O-16 | 공유 라이브러리·provider SHA | 기본 `providers` 보고 유지; 선택 application 모드는 아래 canonical Git source 검사 |
@@ -305,7 +305,7 @@ python common/tools/check_versions.py consumer --repo kor-travel-weather \
 
 # requirements 이미지의 실제 소비 constraints + 별도 실제 설치 관측
 python common/tools/check_versions.py consumer --repo kor-travel-concierge \
-  --strict-python-application --python-version 3.11 \
+  --strict-python-application --python-version 3.12 \
   --constraints constraints-application.txt \
   --installed-versions native-installed-versions.json --json application-native.json
 ```
@@ -330,8 +330,8 @@ MCP 실제 사용 시 `requires_dist`의 정확 동반 배포 `mcp-types`도 loc
 
 - 현재 Dagster family와 host>=CS 계약을 유지한다. 그 family가 요구하는 coloredlogs·watchdog·grpcio-health-checking 및 protobuf 상한을 함께 따른다. 외부 host family를 이 작업으로 올리지 않는다.
 - Graphene/GraphQLRelay의 graphql-core 상한 때문에 gql의 호환 판을 선택한다. botocore/Graphene의 python-dateutil 상한도 지킨다. 이 호환값은 미조사 최신이라고 표시하지 않는다.
-- 기존 Concierge Python 3.11/legacy Google SDK의 protobuf 상한과 pyproj 상한은 catalog `compatible`에 repo/역할 Python별로 좁게 명시한다. 새 Python 3.12 REST-only 후보는 미사용 legacy SDK를 제거하고 기본 protobuf/health 선택을 사용하며, 이 source 변경이 운영 반영됐다고 간주하지 않는다. 해당 repo/역할 Python이 일치할 때만 적용한다. `--python-version`은 실제 Dockerfile/native Python과 묶고 소스 최소 지원 metadata를 덮어쓰지 않는다.
-- pyproj의 선택판이 Python 3.12 이상을 요구하는 앱은 자체 `requires-python`도 맞춰야 한다. 실제 normal runtime이 이미 3.12/3.13인 앱의 metadata 상향은 runtime 교체와 구분한다. 공유 앱 lock을 쓰는 workspace SDK는 그 앱 lock의 Python 경계로 검사하며, SDK 자체나 Common SDK의 최소 Python을 함께 올리지 않는다.
+- `compatible`은 특정 저장소가 기본 정확 버전을 쓸 수 없을 때만 저장소와 역할을 좁혀 적는다. Python이 3.12로 통일되면서 Concierge의 Python 3.11과 옛 Google SDK용 항목은 지웠다. 옛 SDK를 아직 쓰면 앱 PR에서 먼저 제거한다.
+- 앱과 공통 패키지의 `requires-python`은 모두 `>=3.12`다. `--python-version`은 실제 Dockerfile의 Python과 맞춘다.
 
 ### Git 전용 SDK
 
