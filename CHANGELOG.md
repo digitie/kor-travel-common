@@ -1,4 +1,4 @@
-## UI · tokens · toast 1.9.0 · Python 1.11.0 후보
+## UI · tokens · toast 1.9.0 · Python 1.11.0
 
 - 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.
 - Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다. Manager만 서버의 시스템 Python인 3.14를 쓴다.
