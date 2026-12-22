@@ -1,6 +1,6 @@
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 
-9개 저장소의 실행 기록 16,005개로 PR 대기 시간, 대기열, 중복 실행을 재고 [보고서](reports/2026-12-22-ci-survey.md)와 할 일 [T-518](tasks/T-518-ci-speed-and-uniformity.md)을 만들었다. 바쁜 시간에는 시험보다 대기열이 길었다. 다시 잴 수 있게 `tools/ci_timing.py`를 더했다. 다른 저장소의 CI는 고치지 않았다.
+9개 저장소의 실행 기록 16,005개로 PR 대기 시간, 대기열, 중복 실행을 재고 [보고서](reports/2026-12-22-ci-survey.md)와 할 일 [T-518](tasks/T-518-ci-speed-and-uniformity.md)을 만들었다. 바쁜 시간에는 시험보다 대기열이 길었다. 다시 잴 수 있게 `tools/ci_timing.py`를 더했다. 다른 저장소의 CI는 고치지 않았다. 소유자가 개선 순서를 승인해 필수 검사 방식을 [ADR-027](adr/027-single-gate-required-check.md)로, 나머지를 CI 규약에 적었다.
 
 ## 2026-12-22 — UI·tokens·toast 1.8.0 제작본 확인
 
