@@ -1,3 +1,7 @@
+## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
+
+[1.7.4 제작 기록](evidence/releases/ops-console-ui-1.7.4-catalog.md)에 파일 세 개를 독립 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. `mcp >=2` 차단을 해제 대상으로 보는 이유는 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 적었다.
+
 ## 2026-12-22 — Next.js 16.5.3 보안 기준
 
 Next.js 공지의 취약점 8건이 16.5.2에서 고쳐져 기준을 16.5.3으로 올렸다. 정기 Dependabot PR을 끄는 결정과 다음에 볼 버전은 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 기록했다. GitHub 취약점 목록에 늦게 올라온 사례라 제작사 공지 확인을 [versions §3.9](standards/versions.md)에 넣었다.
