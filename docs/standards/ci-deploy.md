@@ -53,6 +53,9 @@
 | Phase 4 | `node-quality.yml` | `node-version`(22), `npm-version`, `working-directory`, `workspaces`(bool), `lockfile-integrity`(bool), `audit-level`(`high`), `ignore-scripts`(bool), `lint-max-warnings`(0), `typegen-check-command`, `test`(bool), `build-env`(JSON), `pre-lint-command`, `job-name` | checkout → setup-node(cache) → npm 핀(조건) → lockfile integrity(설치 전) → `npm ci` → `npm audit --audit-level=high --omit=dev`(차단) + dev 포함(비차단) → typegen(조건) → pre-lint 훅 → lint → type-check → test → build | T-401 |
 | Phase 4 | `python-quality.yml` | `python-version`(3.12), `working-directory`, `installer`(`uv`), `install-args`, `pre-install`, `ruff-format`(bool), `mypy-targets`, `import-linter`(bool), `alembic`(bool), `pytest-args`, `coverage-fail-under`, `db-image`, `db-env`, `post-test-command`, `job-name` | checkout → setup-python → setup-uv(조건) → pre-install → install(`--locked`) → `ruff check` → `ruff format --check`(조건) → mypy(조건) → lint-imports(조건) → alembic `upgrade head` + `check`(조건) → pytest → post-test | T-401(concierge CI 신설 T-451 선행) |
 | Phase 4 | `prometheus-rules-check.yml` | `name`, `common-ref`, `common-repository`(기본 common), `config`(기본 `prometheus-rules-lint.toml`), `promtool-image`(기본 Manager `PROMETHEUS_IMAGE`와 같은 `prom/prometheus:v2.53.1`) | caller/common 고정 checkout → immutable ref 확인 → `tools/prometheus_rules_lint.py`(규칙 파일 정적 검사) → 운영 이미지 `promtool check rules`·`promtool test rules`(시험 파일 필수) | T-509 |
+| 2026-12 | `policy-check.yml` | `config`(기본 `kor-travel-common.policy.toml`) | 앱과 이 workflow의 커밋을 checkout → `tools/policy.py`가 설정에 적은 검사를 모두 돌리고 실패한 이름을 모아 보인다. common 커밋을 입력으로 받지 않는다(CI-48) | T-518 |
+
+composite action은 `gate`(ADR-027), `setup-python-app`, `setup-node-app`이다. 옮기는 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다. 정책 검사별 재사용 workflow는 모든 앱이 `policy-check.yml`로 옮긴 뒤 지운다.
 
 `docker-build.yml`·`aggregate-gate.yml`·`secret-scan.yml`은 `ci` §2.1 후보이며 Phase 4 이후 수요가 확인될 때 추가한다(T-508 재평가 대상 아님, T-401 범위 판단).
 
@@ -116,18 +119,18 @@ jobs:
 | ID | 기본값 | 선례 |
 |---|---|---|
 | CI-7 | `permissions: contents: read`를 워크플로 최상위에 두고 쓰기 권한은 job 단위로만 연다 | ktdm·weather top-level, pinvi `permissions: {}` + job write(`ci` §1.3) |
-| CI-8 | `concurrency: { group: <name>-${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }` | map 5개·pinvi 전부 |
+| CI-8 | PR이나 push로 직접 시작하는 workflow에 `concurrency`를 둔다: `group: <name>-${{ github.event.pull_request.number \|\| github.sha }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. `<name>`에는 그 파일만의 이름을 적고 **`github.workflow`를 쓰지 않는다.** `workflow_call`로 불리면 부른 쪽 이름이 되어 서로 취소할 수 있다. 불리기만 하는 workflow에는 두지 않아도 된다. 부른 쪽이 취소되면 함께 취소된다 | [T-518](../tasks/T-518-ci-speed-and-uniformity.md) |
 | CI-9 | 모든 job에 `timeout-minutes`(기본 30; docker 60·postgis 30 허용) | pinvi 전 job 10~45 |
 | CI-10 | `runs-on: ubuntu-24.04` 고정(`ubuntu-latest` 금지 — 러너 이미지 갱신에 무방비). common `tools` job은 `windows-2025`에서 실행(D-03 Tier 2, Linux 쪽은 §9의 `docs` 등) | ktdm; 6곳 `ubuntu-latest` |
 | CI-11 | PR에서는 `ref: ${{ github.event.pull_request.head.sha \|\| github.sha }}`로 head SHA를 체크아웃한다(merge ref 아님) | pinvi web/etl/api |
 | CI-12 | 액션 참조는 `owner/repo@<40자 SHA> # vX.Y.Z` 형식으로 SHA 핀 + 주석 버전. common 내부 기준은 `actions/checkout` v7·`actions/setup-node` v7·`actions/setup-python` v7·`astral-sh/setup-uv` v10(값은 `versions.json` `actions` 절). 소비자는 현행 major 유지 + SHA 핀 권고(D-06) | ktdm SHA 핀; 최신값 `vm` §4.4 |
 | CI-13 | `secrets.*`는 원칙적으로 0개다. CI 더미값(DB 접속 문자열·`NEXT_PUBLIC_*`)은 평문 허용하되 실제 운영값과 달라야 하고 redaction guard 대상이다 | pinvi repository secret 0개 문서화(`ci` §1.3·§1.11) |
-| CI-14 | 캐시는 `setup-node` npm cache·`setup-uv` `enable-cache`만 쓰고 `node_modules`·`.venv` 자체를 캐시하지 않는다 | `ci` §1.3 |
+| CI-14 | 캐시는 `setup-node` npm cache, `setup-uv` `enable-cache`, common의 `setup-python-app`·`setup-node-app`만 쓴다. common action은 main에서만 저장하려고(CI-51) 안에서 `actions/cache`로 npm과 pip의 내려받기 폴더를 다룬다. `node_modules`·`.venv` 자체는 캐시하지 않는다 | `ci` §1.3 |
 | CI-15 | 설치 명령은 lock을 소비한다: `npm ci --no-audit --no-fund`(선택 `--ignore-scripts`), `uv sync --locked`. `npm install`·`pip install -e`는 CI에서 금지 | weather `--ignore-scripts`·`--locked`(`ci` §1.1·§1.5); [backend-stack](backend-stack.md) BE-2 |
 
 ### 4.1 골격 예시
 
-재사용 워크플로와 common 자체 워크플로가 공유하는 머리 부분이다(`<sha>`는 자리이며 실제 값은 `versions.json` `actions` 절에서 가져온다).
+재사용 워크플로의 머리 부분이다. 불리기만 하므로 `concurrency`가 없다(CI-8). `<sha>`는 자리이며 실제 값은 `versions.json` `actions` 절에서 가져온다.
 
 ```yaml
 name: python-quality
@@ -138,9 +141,6 @@ on:
       python-version: { type: string, default: "3.12" }
 permissions:
   contents: read
-concurrency:
-  group: python-quality-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   quality:
     name: ${{ inputs.job-name }}
@@ -264,19 +264,20 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 |---|---|---|---|---|
 | `docs` | PR, push `main`·`codex/release-*` | `git diff --check` → Node 도구 검사 → 별칭·SPDX → `validate_document_links.py` → `validate_plan.py` → `unittest discover -s tests -p "test_*.py"` → redaction 전체 트리(CI-40) | ubuntu-24.04 | T-002·T-009 |
 | `tools` | PR, push `main`·`codex/release-*` | Windows Tier 2(D-03): 별칭·check_versions 자체 검사·SPDX → secret/redaction(PR은 `--base` 변경 파일, push는 `--all`) → Node 도구 검사 → validator·unittest. 같은 Linux 검사는 `docs`·`secret-scan`·`check-versions`가 맡는다 | windows-2025 | T-009 |
-| `workflows-selftest` | PR(`.github/**`) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
+| `gate` | PR | 다른 job의 결과를 모은 필수 검사 | ubuntu-24.04 | T-518 |
+| `workflows-selftest` | PR(`changes`가 정함), push `main`(경로 필터) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
 | `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.2.3` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
-| `python-package` | PR(경로 필터), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.12): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
-| `common frontend` | PR(경로 필터), push `main`, `workflow_dispatch` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
+| `python-package` | PR(`changes`가 정함), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.12): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
+| `common frontend` | PR(`changes`가 정함), push `main`, `workflow_dispatch` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
 | `consumer-smoke` | `workflow_dispatch`; 주간은 T-010a 검증 뒤 활성화 | `consumers.pins.json`(role·url·revision, ktdm runtime pin 형식) 패키지별 승인 소비자의 pinned SHA 체크아웃 → tarball 설치 → type-check + `next build` | ubuntu-24.04 | 실행기 T-010, 외부 dispatch T-010a |
 | `secret-scan` | PR, push `main`·`codex/release-*` | CI-42 패턴 | ubuntu-24.04 | T-009 |
 | `check-versions` | PR, push `main`·`codex/release-*` | `tools/check_versions.py` report 모드(`FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 `::error::`); workflow 입력 repo·lockfiles는 별도 fail-close | ubuntu-24.04 | T-005·T-009 |
 
 **릴리스 후보에도 필요한 실행 경로(ADR-014)**: `docs`·`tools`·`secret-scan`·`check-versions` 및 존재하는 `packages`·`python-package`는 PR 외에 `main`과 `codex/release-*` push에서도 실행한다. release push에서는 path filter나 PR 전용 조건으로 필수 job을 생략하지 않고 `github.sha`의 실제 merge commit을 checkout한다. run의 head SHA와 build/artifact source SHA가 릴리스 evidence의 `RELEASE_SHA`와 같아야 한다. PR head 성공은 다른 merge SHA의 실행으로 세지 않는다. 아래 구현 task가 이를 적용하고, 후보 보존 전에 실행 경로를 확인해야 과거 후보에서 분기한 release branch에서도 사용할 수 있다. 현재 packages/python-package의 미구현은 NOT_RUN이며 해당 발행을 차단한다. `python-package.yml`은 `codex/release-*` push 트리거가 없으므로 release push의 python-package는 `NOT_RUN(트리거 없음)`이며 해당 Python 발행을 차단한다(2026-12-17 확인, 트리거 추가는 별도 변경). T-009의 기반 job은 실제 PR·release push run으로 검증한다.
 
-**PR 경로 필터**: `python-package`·`common frontend` 워크플로는 PR에서 결과에 영향이 없다고 확인한 경로만 바뀌면 실행하지 않는다. 필터는 각 워크플로의 `on.pull_request.paths`가 정본이며 기본은 실행이다(`'**'` 뒤 제외, 교차 입력은 재포함). 실행하지 않은 워크플로는 통과가 아니라 `NOT_RUN(경로 무관)`이며, PR에 check가 나타나지 않는다. `docs.yml`과 main push에는 경로 필터를 두지 않는다. 필터 밖 파일이 해당 결과에 영향을 주게 되면 같은 PR에서 재포함 경로를 추가한다. GitHub 경로 필터는 diff의 처음 300개 파일만 평가하므로 변경 파일이 300개를 넘는 PR은 두 워크플로를 `workflow_dispatch`로 PR branch에서 직접 실행하고 run URL을 PR 본문 검증 칸에 적는다. dispatch는 merge commit이 아니라 branch head를 검사한다. fork PR은 유지자가 base 저장소 branch로 옮겨 실행한다. PR 본문 검증 칸에는 실행하지 않은 워크플로를 `NOT_RUN(경로 무관: <workflow>)`으로 적으며 이는 merge 차단 사유가 아니다.
+**PR의 검사와 `gate`**: PR에서는 [ci.yml](../../.github/workflows/ci.yml)이 `docs`·`frontend`·`python-package`·`workflows selftest`를 부르고 필수 검사 `gate` 하나로 모은다([ADR-027](../adr/027-single-gate-required-check.md)). 무엇이 필요한지는 `changes` job의 [ci_changes.py](../../tools/ci_changes.py)가 정한다. 기본은 실행이고, 결과에 영향이 없다고 확인한 경로만 바뀌면 건너뛴다. `docs`는 늘 돈다. 건너뛴 검사는 PR에 `skipped`로 보이며 통과로 적지 않는다. 다른 파일이 결과에 영향을 주게 되면 같은 PR에서 그 규칙과 시험을 고친다. main과 `codex/release-*` push는 각 workflow가 직접 돌고 경로를 가리지 않는다. `workflows selftest`의 main push만 경로 필터가 있다.
 
-**동시 실행**: `docs`·`python-package`·`common frontend`·`workflows selftest`는 같은 PR의 이전 실행을 취소한다. `docs`(main·`codex/release-*`)와 `python-package`·`common frontend`의 push는 commit별 group이라 push 실행을 취소하거나 대기 중에 교체하지 않는다. `workflows selftest`가 호출하는 재사용 워크플로(`versions-check`·`docs-check`·`contrast-check`)는 ref별 취소 group을 가지므로 main 연속 push에서 앞 run의 내부 job이 취소될 수 있다(재사용 동작은 소비자 영향 때문에 바꾸지 않는다). 계정 러너가 포화일 때 지연 대부분은 job queue이므로 shard로 job 수를 늘리지 않는다.
+**동시 실행**: PR은 `ci.yml`이 이전 실행을 통째로 취소한다. `docs`·`python-package`·`common frontend`·`workflows selftest`는 같은 PR의 이전 실행을 취소한다. `docs`(main·`codex/release-*`)와 `python-package`·`common frontend`의 push는 commit별 group이라 push 실행을 취소하거나 대기 중에 교체하지 않는다. `workflows selftest`가 호출하는 재사용 워크플로(`versions-check`·`docs-check`·`contrast-check`)는 ref별 취소 group을 가지므로 main 연속 push에서 앞 run의 내부 job이 취소될 수 있다(재사용 동작은 소비자 영향 때문에 바꾸지 않는다). 계정 러너가 포화일 때 지연 대부분은 job queue이므로 shard로 job 수를 늘리지 않는다.
 
 **Windows 비밀·운영 정보 검사 범위**: 전체 트리 검사는 PR마다 Linux `secret-scan`·`docs`가 수행한다. `tools (windows-2025)`는 PR에서 변경 파일(`--base`)만, main·release push에서 전체 트리(`--all`)를 검사한다. 추가·수정 파일이 없는 PR은 notice와 step summary에 `NOT_RUN(추가·수정 파일 없음)`을 남긴다. Windows에서만 나는 `--all` 회귀(symlink·junction·미추적 파일 처리)는 merge 뒤 main push에서 드러날 수 있다. 이를 막는 것은 [release](../runbooks/release.md) 준비의 필수 CI(`docs`·`tools` 등) green 수동 확인이다. `tools/prepare_frontend_release.py`는 같은 run의 `packages` job만 확인하므로 프런트 제작본을 쓰는 사람은 같은 run의 `tools (windows-2025)` 성공도 확인한다.
 

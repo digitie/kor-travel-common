@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# 필수 검사 `gate`의 판정(ADR-027). gate job은 `if: ${{ !cancelled() }}`와 다른 job 전부의 `needs`를 가져야 한다.
+# 그 모양은 policy의 "gate 구성" 검사가 확인한다.
+name: common gate
+description: 앞 job의 결과를 모아 필수 검사 하나로 판정한다
+inputs:
+  needs:
+    description: "toJSON(needs)"
+    required: true
+  skippable:
+    description: "건너뛸 수 있는 job과 changes 출력. 한 줄에 `job: 출력` 하나"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        SKIPPABLE: ${{ inputs.skippable }}
+      run: python3 -IB -X utf8 "$GITHUB_ACTION_PATH/../../../tools/gate.py"

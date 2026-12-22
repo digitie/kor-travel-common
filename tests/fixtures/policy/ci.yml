@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# 표준 모양의 예(CI-46). GitHub가 실행하는 파일이 아니다.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+    steps:
+      - id: scope
+        run: echo "backend=true" >> "$GITHUB_OUTPUT"
+  policy:
+    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@0000000000000000000000000000000000000000
+  backend-tests:
+    name: backend (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - run: "true"
+  live-e2e:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - run: "true"
+  gate:
+    needs: [changes, policy, backend-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: digitie/kor-travel-common/.github/actions/gate@0000000000000000000000000000000000000000
+        with:
+          needs: ${{ toJSON(needs) }}
+          skippable: |
+            backend-tests: backend

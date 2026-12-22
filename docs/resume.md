@@ -22,6 +22,10 @@ npm과 Python 기준을 최신으로 올리고 Python을 3.12로 맞췄다(UI·t
 
 루트가 없는 앱에서 뒤로 가기가 창을 닫지 못하던 결함을 고치고([T-227](tasks/T-227-back-dismiss-detail-sheet.md)) forest 관리 메뉴를 숲 초록으로 바꿨다([T-515](tasks/T-515-forest-consumer.md)). 다음은 독립 리뷰 두 건, 병합, 배포 파일 제작과 카탈로그 갱신이다. 1.8.0은 PinVi와 forest만 쓰고 Weather·Geo·Map·Concierge·Transport·Manager는 1.8.1부터 올린다. 1.8.1 태그와 Release는 PinVi 시험이 통과한 뒤 만든다.
 
+## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
+
+공용 부분을 만들었다. common PR은 `gate`로 모았다. 다음은 앱에 [gate](runbooks/ci-gate.md)를 하나씩 넣는 것이다. policy는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다.
+
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 
 [보고서](reports/2026-12-22-ci-survey.md)와 [T-518](tasks/T-518-ci-speed-and-uniformity.md)에 측정값과 개선 순서를 정리했다. Python 3.12 통일은 끝났다. 다음은 정책 검사를 job 하나로 묶는 재사용 workflow를 만드는 것이다. 필수 검사는 `gate` 하나로 정했다([ADR-027](adr/027-single-gate-required-check.md)).

@@ -3,21 +3,26 @@
 name: workflows selftest
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/**'
-      - 'tools/**'
-      - 'tests/fixtures/**'
-      - 'consumers.pins.json'
-      - 'tests/test_consumer_pins.py'
+  # PR에서 돌지는 tools/ci_changes.py가 정한다. 아래 경로는 그 selftest 규칙과 같아야 한다(시험이 확인한다).
+  workflow_call:
   push:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'tools/**'
       - 'tests/fixtures/**'
       - 'consumers.pins.json'
       - 'tests/test_consumer_pins.py'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'versions.json'
+      - '.prod-redaction-patterns'
+      - 'packages/tokens/tokens.css'
+      - 'packages/py/kor-travel-common/pyproject.toml'
+      - 'packages/py/kor-travel-common/uv.lock'
 
 permissions:
   contents: read
@@ -25,7 +30,8 @@ permissions:
 concurrency:
   # PR은 같은 PR의 이전 실행을 취소한다. 바깥 group은 push commit별이지만 호출하는 재사용 워크플로가
   # ref별 취소 group을 가지므로 main 연속 push에서는 앞 run의 내부 job이 취소될 수 있다.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  # PR에서는 ci.yml이 부른다. github.workflow는 부른 쪽의 이름이라 group에 쓰지 않는다.
+  group: workflows-selftest-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -214,3 +220,111 @@ jobs:
           expect_fail "산출물 원장 버전" "@kor-travel/tokens: 산출물 원장 버전 불일치"
           prepare
           expect_fail "기준 디렉터리 탈출" "기준 디렉터리 밖" "../outside"
+
+  # 정책 검사 한 job의 배선. 판정 로직은 tests/test_policy.py가 본다.
+  policy-fixture:
+    uses: ./.github/workflows/policy-check.yml
+    with:
+      config: tests/fixtures/policy/policy.toml
+
+  setup-fixture:
+    name: setup actions (fixture)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-app
+        with:
+          python-version-file: tests/fixtures/policy/python-version
+          uv-version: 0.14.0
+          dependency-files: packages/py/kor-travel-common/uv.lock
+          working-directory: packages/py/kor-travel-common
+          install: uv sync --locked --extra dev
+      - uses: ./.github/actions/setup-node-app
+        with:
+          install: npm ci --ignore-scripts --no-audit --no-fund --workspaces=false --engine-strict
+      # 조각 검사를 실제 pytest로 본다. 두 조각의 합은 통과하고, 한 조각에서 시험을 빼면 실패해야 한다.
+      - name: 시험 조각의 합
+        env:
+          REC: ${{ runner.temp }}/records
+          PYTHONPATH: ${{ github.workspace }}/tools
+          PY: ${{ github.workspace }}/packages/py/kor-travel-common/.venv/bin/python
+        run: |
+          test "$(cat tests/fixtures/policy/python-version)" = "$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          mkdir -p "$RUNNER_TEMP/suite/t"
+          cd "$RUNNER_TEMP/suite"
+          printf 'import pytest\n\n@pytest.mark.parametrize("v", ["a b", "가", "x::y"])\ndef test_one(v):\n    pass\n' > t/test_a.py
+          printf 'def test_two():\n    pass\n\ndef test_three():\n    pass\n' | tee t/test_b.py > t/test_c.py
+          for shard in 1 2; do
+            mkdir -p "$REC/shard-$shard"
+            "$PY" -m pytest t --collect-only -q > "$REC/shard-$shard/collected.txt"
+            "$PY" "$KT_COMMON_TOOLS/shard_tests.py" plan --collected "$REC/shard-$shard/collected.txt" --durations none.json \
+              --shards 2 --shard "$shard" --out files.txt
+            KT_SHARD_RECORD="$REC/shard-$shard/record.json" "$PY" -m pytest -q -p shard_tests $(cat files.txt)
+          done
+          "$PY" "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2
+          jq '.executed |= .[1:]' "$REC/shard-2/record.json" > less.json
+          mv less.json "$REC/shard-2/record.json"
+          if "$PY" "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2; then echo "::error::빠진 시험을 찾지 못했습니다"; exit 1; fi
+
+  gate-scope:
+    name: gate 시험용 범위 판정
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.scope.outputs.heavy }}
+    steps:
+      - id: scope
+        run: echo "heavy=false" >> "$GITHUB_OUTPUT"
+
+  gate-skipped:
+    name: gate 시험용 건너뛴 job
+    needs: gate-scope
+    if: needs.gate-scope.outputs.heavy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+
+  # GitHub가 실제로 주는 needs로 gate를 돌린다. 모든 경우의 판정은 tests/test_gate.py가 본다.
+  gate-fixture:
+    name: gate (fixture)
+    needs: [gate-scope, gate-skipped]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          renamed="$(jq -c '{changes: ."gate-scope", heavy: ."gate-skipped"}' <<<"$NEEDS")"
+          test "$(jq -r '.heavy.result' <<<"$renamed")" = skipped
+          echo "json=$renamed" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ steps.needs.outputs.json }}
+          skippable: |
+            heavy: heavy
+      # action이 실패를 삼키면(`|| true` 등) 모든 PR이 통과한다. 막혀야 하는 입력으로 action을 그대로 부른다.
+      - id: undeclared-skip
+        continue-on-error: true
+        uses: ./.github/actions/gate
+        with:
+          needs: ${{ steps.needs.outputs.json }}
+      - id: failed
+        continue-on-error: true
+        uses: ./.github/actions/gate
+        with:
+          needs: '{"changes": {"result": "success", "outputs": {}}, "backend": {"result": "failure", "outputs": {}}}'
+      - name: 두 입력을 모두 막았는지 확인
+        env:
+          OUTCOMES: ${{ steps.undeclared-skip.outcome }} ${{ steps.failed.outcome }}
+        run: |
+          echo "$OUTCOMES"
+          test "$OUTCOMES" = "failure failure"

@@ -5,13 +5,14 @@ name: docs
 on:
   push:
     branches: [main, 'codex/release-*']
-  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 concurrency:
   # main·release push 결과는 commit별 release evidence다. 뒤따르는 push가 앞선 검증을 취소하지 않게 한다.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  # PR에서는 ci.yml이 부른다. github.workflow는 부른 쪽의 이름이라 group에 쓰지 않는다.
+  group: docs-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: true
 env:
   SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
