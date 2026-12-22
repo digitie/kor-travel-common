@@ -5,7 +5,7 @@
 ## 1. 공통 원칙
 
 - workflow는 `common-ref`에 40자 commit SHA 또는 semver release tag만 받는다. 브랜치 이름은 거절한다.
-- 도구는 Python 3.11+ 표준 라이브러리와 `git`만 쓴다. 소비자 의존성을 설치하지 않는다.
+- 도구는 Python 3.12+ 표준 라이브러리와 `git`만 쓴다. 소비자 의존성을 설치하지 않는다.
 - 로컬 실행은 형제 checkout(`F:\dev\kor-travel-common`, WSL `~/dev/kor-travel-common`)의 같은 ref를 쓴다. 예: `python ../kor-travel-common/tools/fragments.py --root . check`.
 - 채택 PR은 소비자 저장소의 기존 스크립트·시험을 지우고 workflow 호출로 바꾼다. common 작업 중에는 소비자 저장소를 고치지 않는다.
 

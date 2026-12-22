@@ -27,8 +27,8 @@ PRE_PING_ENV = "KOR_TRAVEL_DAGSTER_WEBSERVER_POOL_PRE_PING"
 def _check_versions() -> None:
     """검증한 SDK 조합만 선택 진입점에서 허용한다."""
     versions = [version(name) for name in ("dagster", "dagster-graphql", "dagster-webserver")]
-    if len(set(versions)) != 1 or versions[0] not in {"1.13.24", "1.13.25"}:
-        raise RuntimeError("같은 버전의 Dagster 1.13.24 또는 1.13.25가 필요합니다")
+    if set(versions) != {"1.13.35"}:
+        raise RuntimeError("Dagster 1.13.35가 필요합니다")
 
 
 def _conflict(field: str):
@@ -224,8 +224,7 @@ def _submission_lock(instance, run_id: str):
 
     if type(storage) is not PostgresRunStorage:
         raise RuntimeError("지원하는 native run 저장소가 아닙니다")
-    expected = {"1.13.24": "0.29.24", "1.13.25": "0.29.25"}[version("dagster")]
-    if version("dagster-postgres") != expected or storage._token_provider is not None:
+    if version("dagster-postgres") != "0.29.35" or storage._token_provider is not None:
         raise RuntimeError("검증한 버전의 URL 기반 native PostgreSQL 저장소가 필요합니다")
     key = int.from_bytes(
         hashlib.sha256(("kortravel/native-submit/" + run_id).encode()).digest()[:8],

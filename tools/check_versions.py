@@ -4,7 +4,7 @@
 
 규칙 정본은 docs/standards/versions.md, 값 정본은 versions.json이다. 이 도구는
 파일을 쓰지 않고(`--json`·`--markdown`으로 지정한 출력 파일 제외), 네트워크를 쓰지
-않으며, 표준 라이브러리만 사용한다(`tomllib`은 Python 3.11+). Windows Python에서도
+않으며, 표준 라이브러리만 사용한다(`tomllib` 때문에 3.11 이상, 지원 기준은 3.12). Windows Python에서도
 동작해야 한다.
 
 읽는 파일: package.json / package-lock.json(lockfileVersion 3) / pyproject.toml /
@@ -1007,7 +1007,7 @@ UV_PACKAGE_FIELDS = frozenset({
     "dev-dependencies", "resolution-markers", "metadata", "sdist", "wheels",
 })
 UV_SOURCE_FIELDS = frozenset({"registry", "git", "editable", "directory", "virtual"})
-UV_SUPPORTED_REVISION = 4
+UV_SUPPORTED_REVISION = 5
 DEPENDENCY_GROUP_NAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
 
@@ -1043,7 +1043,7 @@ def uv_source_kind(source: object, path: Path, package_name: str) -> str:
 
 
 def read_uv_lock(path: Path) -> dict:
-    """uv v1 revision 0~4의 검사 대상 필드만 허용하는 오프라인 파서."""
+    """uv v1 revision 0~5의 검사 대상 필드만 허용하는 오프라인 파서."""
     try:
         data = read_toml(path)
     except (tomllib.TOMLDecodeError, UnicodeError) as exc:
@@ -3160,7 +3160,7 @@ class Checker:
             return
         if requires_python is None:
             self.add(label, "python", "runtime", "", "", "NO_ENGINES",
-                     "`requires-python` 미선언(D-06: floor 3.11)")
+                     "`requires-python` 미선언(floor 3.12)")
         else:
             self.record_range("python", label, "runtime", str(requires_python))
 

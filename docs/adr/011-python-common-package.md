@@ -6,6 +6,8 @@
 - 모듈 순서 가운데 C1·C2(로깅 설정)·C3·C4·C5·C9·C10·C15·C16·C17·C18·C20은 [ADR-020](020-python-ui-scope-after-resurvey.md)이 철회하고, C12·C13·C2(request-id)는 보류로 내린다(2026-11-17).
 - 근거 문서: `docs/plan/design-brief.md` D-15·D-22·O-7·O-12, `docs/survey/cross/backend.md` §2.1~§2.19·§3·§4·§5.3·§7, `docs/survey/cross/openapi.md` §5, `docs/survey/commonality-matrix.md` §1.4·§2.4, `docs/survey/README.md` §6.2(common Python floor 3.11)
 
+> 2026-12-22 개정: Python 최소 버전을 3.12로 올렸다(소유자 결정). 모든 앱과 서버가 3.12 이상을 쓰므로 아래의 3.11 호환 결정은 더 적용하지 않는다. 나머지 결정은 그대로다.
+
 ## 컨텍스트
 
 7개 백엔드는 settings·logging·metrics·health·DB·alembic·에러·시간·테스트·품질·export 19개 항목에서 같은 골격을 각자 유지한다(`be` §2.19). 공개 API 키 함수는 4곳 동일, health 4형·에러 7종·요청 ID 4형이 갈렸고, OpenAPI export는 geo·map만 `--check`가 있다. Python 하한은 3.11(map·weather·ktdm)과 3.12(airport·geo·pinvi)로 갈리고 geo·map은 import-linter로 계층 계약을 강제한다. 메트릭 접두는 `ktc_`·`ktdm_`·`ktg_`·`ktw_` 대 map `kor_travel_map_`·pinvi `pinvi_api_`다. 선행 보고서 §3.6은 인증 경계를 첫 범위에서 제외했고 조사도 동의했다(`be` §6).

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Literal
 
 from pydantic import PlainSerializer, ValidationError
 
@@ -34,7 +34,7 @@ __all__ = [
 ]
 
 # 구형 다섯 필드에는 확장 기본값을 덧붙이지 않고, 확장형은 저장 시 잘리지 않게 한다.
-StoredHours: TypeAlias = Annotated[
+StoredHours = Annotated[
     FeatureOpeningHours | OpeningHours, PlainSerializer(encode_hours, when_used="json")
 ]
 
