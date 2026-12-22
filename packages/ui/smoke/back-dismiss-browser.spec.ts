@@ -176,6 +176,16 @@ test("저장하지 않은 내용은 먼저 묻고, 계속 쓰면 기록이 원�
   await expectNoTrace(page);
 });
 
+test("바깥을 눌러 닫아도 기록이 남지 않는다", async ({ page }) => {
+  await page.goto("/radix-contracts");
+  await page.goto(path);
+  await button(page, "입력 창 열기").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectNoTrace(page);
+});
+
 test.describe("끌기", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   async function drag(page: Page, distance: number) {
