@@ -89,7 +89,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - `ConfirmAction`(tier 0~3)·`ActionButton`(`OpsAllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
-- 로그 상세(`OpsLogConsole`)는 좁은 화면에서 [뒤로 가기 훅](#뒤로-가기로-창-닫기)을 쓴다. 1.7.4에서 올릴 때 고칠 시험은 [이관 절](../../CHANGELOG.md#174에서-이관)에 있다.
+- 로그 상세(`OpsLogWorkspace`와 그 안의 `OpsLogConsole`)는 좁은 화면에서 [뒤로 가기 훅](#뒤로-가기로-창-닫기)을 쓴다. 1.7.4에서 올릴 때 고칠 시험은 [이관 절](../../CHANGELOG.md#174에서-이관)에 있다.
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
 
 ## 검색·차트·지도 접근성
@@ -125,15 +125,16 @@ import { BackDismissRoot } from "@kor-travel/ui/back-dismiss";
 useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false) });
 ```
 
-- `BackDismissRoot`는 `backDismiss`나 `useBackDismiss`를 쓰는 앱과 운영 콘솔 로그 상세(`OpsLogConsole`), `DetailSheet`를 쓰는 앱에 둔다. Chromium은 `popstate` 처리기를 등록한 순서대로 부르므로, 첫 화면과 함께 연결해야 앱 라우터보다 먼저 받는다. 라우터가 먼저 받으면 창을 닫는 이동을 화면 이동으로 처리한다.
+- `BackDismissRoot`는 `backDismiss`나 `useBackDismiss`를 쓰는 앱과 운영 콘솔 로그 화면(`OpsLogWorkspace`, `OpsLogConsole`), `DetailSheet`를 쓰는 앱에 둔다. Chromium은 `popstate` 처리기를 등록한 순서대로 부르므로, 첫 화면과 함께 연결해야 앱 라우터보다 먼저 받는다. 라우터가 먼저 받으면 창을 닫는 이동을 화면 이동으로 처리한다.
 - 루트가 없거나 늦게 연결돼도(1.8.1부터) 뒤로 가기는 창을 하나씩 닫고, 닫으면서 시작한 이동도 취소되지 않는다. 다만 Chromium에서 다음이 다르다. Firefox와 Safari는 루트가 있을 때와 같다.
   - 닫힌 창의 기록이 다음 이동까지 남는다. 뒤로 가기는 남은 기록을 건너뛰므로 보통 한 번이면 된다. `history.state.ktBack.above`가 0이 되기를 기다리는 시험은 통과하지 않는다.
   - 새 탭에서 처음 연 화면처럼 돌아갈 페이지가 없으면 창을 닫은 뒤의 첫 뒤로 가기는 화면을 바꾸지 않는다. 외부 앱에서 연 탭을 뒤로 가기로 닫으려면 한 번 더 눌러야 한다.
   - 남은 기록에서 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기도 한 번 더 필요하다.
+  - 창을 닫는 `popstate`가 먼저 등록된 라우터와 앱의 처리기에도 온다. 앱의 처리기는 이 이동으로 화면을 바꾸거나 지도 위치를 되돌리지 않아야 한다.
 - 저장하지 않은 내용이 있으면 `onDismiss`(또는 `onOpenChange`)에서 닫지 않고 확인 창을 연다. 창이 열린 채면 방문 기록도 되돌아간다. 확인 창에도 `backDismiss`를 켜면 다음 뒤로 가기는 확인 창만 닫는다.
 - `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
 - 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다. 옮긴 화면이 바로 `router.replace`해도 순서대로 반영된다.
-- 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다.
+- 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다. 루트가 없거나 늦은 Chromium은 위의 차이를 따른다.
 - 한계: `navigation`의 `navigate` 이벤트에서 뒤로 가기를 막는 화면(저장하지 않은 내용 확인 등)과 부딪친다. 창을 닫거나 기록을 정리하는 이동에도 이탈 확인이 뜨고, 그 이동을 막으면 기록이 어긋난다. 이런 앱은 아래처럼 창의 기록 안에서 뒤로 가는 이동을 제외한 뒤 켠다. 닫기를 거절했을 때는 한 칸 앞으로 되돌아가므로 그 이동도 제외되는지 앱에서 시험한다.
 
   ```ts

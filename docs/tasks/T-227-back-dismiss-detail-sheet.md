@@ -35,13 +35,13 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 | Weather | `e2e/ops-console.spec.ts`의 좁은 화면 로그 상세 | `Boolean(history.state?.opsLogSheet)`가 `false`인지 → `(history.state?.ktBack?.above ?? 0) === 0`인지 |
 | Geo | `tests/e2e/ops-logs.spec.ts`의 모바일 상세 두 시험 | 위와 같다. 탭 이탈 시험은 `history.back` 대신 `history.go`를 가로채고, 한 프레임이 아니라 정리 시간(약 20ms)보다 오래 기다린다. |
 
-두 시험 모두 최상위 레이아웃에 `BackDismissRoot`를 둔 뒤 바꾼다. 없으면 Chromium에서 `above`가 0이 되지 않는다. 이 두 앱과 Map·Concierge·Transport는 1.8.0을 건너뛰고 1.8.1로 올린다.
+두 시험 모두 최상위 레이아웃에 `BackDismissRoot`를 둔 뒤 바꾼다. 없으면 Chromium에서 `above`가 0이 되지 않는다. 이 두 앱과 Map·Concierge·Transport·Manager는 1.8.0을 건너뛰고 1.8.1로 올린다. Manager는 로그 화면을 쓰지 않아 버전만 올린다.
 
 앱 코드에서 달라지는 점은 다음과 같다. `useBackDismiss`를 쓰는 화면이 한 번이라도 열리면 적용된다.
 
 - `history.pushState`와 `history.replaceState`를 감싼다. 정리하는 동안 부른 `pushState`와 그 뒤의 `replaceState`는 정리가 끝난 뒤 순서대로 실행된다.
 - 창을 닫으면 약 20ms 뒤 `history.go`로 기록을 치운다. 닫은 직후 `history.state`나 뒤로 가기를 확인하는 시험은 위 조건을 기다린다.
-- 창을 닫는 `popstate`는 앱과 라우터의 처리기에 가지 않는다.
+- 창을 닫는 `popstate`는 앱과 라우터의 처리기에 가지 않는다. 루트가 없거나 늦게 연결된 앱은 Chromium에서 이 이동도 받는다(1.8.1).
 
 ## 수용 기준
 
@@ -62,7 +62,9 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 
 ## 다음 버전에서 할 일
 
-#295 화면 동작 리뷰에서 미룬 항목이다. 모두 낮음이며 줄 번호는 병합본 `71dfd64` 기준이다.
+- [ ] Firefox와 WebKit의 뒤로 가기 시험을 CI에서 돌린다. 지금 CI는 Chromium만 돌리고 두 브라우저는 릴리스 전에 손으로 돌린다.
+
+아래는 #295 화면 동작 리뷰에서 미룬 항목이다. 모두 낮음이며 줄 번호는 병합본 `71dfd64` 기준이다.
 
 - [ ] 창을 닫으면서 다른 화면으로 옮긴 직후 뒤로 가기를 누르면 지도가 아니라 그 앞 페이지까지 간다(`back-dismiss.ts:152-155`, `161`).
 - [x] (1.8.1, Navigation API가 있는 브라우저) 앞 페이지가 없는 새 탭에서 창을 닫으며 `tel:` 링크를 연 뒤 뒤로 가기를 누르면 갈 곳이 없어 1초를 기다린다(`back-dismiss.ts:80-94`).
