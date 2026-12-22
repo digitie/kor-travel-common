@@ -134,7 +134,7 @@ async def read_dagster(
     return pools, queue
 
 
-async def _source(name: str, request: Awaitable[_T]) -> tuple[_T | None, OpsSourceStatus]:
+async def _source[T](name: str, request: Awaitable[_T]) -> tuple[_T | None, OpsSourceStatus]:
     try:
         result = await asyncio.wait_for(request, timeout=4.5)
     except Exception:  # noqa: BLE001 - 원천의 오류 원문과 내부 주소는 응답에 싣지 않는다.

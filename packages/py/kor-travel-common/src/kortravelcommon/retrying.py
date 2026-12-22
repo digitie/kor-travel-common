@@ -141,7 +141,7 @@ def _loop(
     )
 
 
-def call_with_retries(
+def call_with_retries[T](
     attempt: Callable[[int], T],
     *,
     policy: RetryPolicy | None = None,
@@ -178,7 +178,7 @@ def call_with_retries(
         number += 1
 
 
-async def acall_with_retries(
+async def acall_with_retries[T](
     attempt: Callable[[int], Awaitable[T]],
     *,
     policy: RetryPolicy | None = None,

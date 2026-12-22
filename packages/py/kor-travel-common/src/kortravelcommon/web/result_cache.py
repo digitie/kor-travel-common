@@ -40,7 +40,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Literal, TypeVar
 
 from .timing_context import RequestTiming, credit_load, detached_context, record_load_wait
 
@@ -103,7 +103,7 @@ class _Flight:
             record_load_wait(waited)
 
 
-class ResultCache(Generic[T]):
+class ResultCache[T]:
     def __init__(
         self,
         max_bytes: int,

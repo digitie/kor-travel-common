@@ -23,7 +23,7 @@
     "./check-dependencies.mjs": "./check-dependencies.mjs"
   },
   "dependencies": {
-    "radix-ui": "1.9.1"
+    "radix-ui": "1.8.1"
   },
   "peerDependencies": {
     "react": "19.3.1",

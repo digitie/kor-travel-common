@@ -93,7 +93,7 @@ class DeliveryResult:
         return retry_delay(attempt)
 
 
-async def deliver_claimed(
+async def deliver_claimed[T](
     engine: AsyncEngine,
     batch: Sequence[T],
     send: Callable[[T], Awaitable[str | None]],
@@ -113,7 +113,7 @@ async def deliver_claimed(
     return completed
 
 
-async def process_alerts(
+async def process_alerts[T](
     engine: AsyncEngine,
     claim: Callable[[AsyncConnection], Awaitable[Sequence[T]]],
     send: Callable[[T], Awaitable[str | None]],

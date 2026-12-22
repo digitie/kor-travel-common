@@ -34,7 +34,8 @@ __all__ = [
 ]
 
 # 구형 다섯 필드에는 확장 기본값을 덧붙이지 않고, 확장형은 저장 시 잘리지 않게 한다.
-StoredHours: TypeAlias = Annotated[
+# `type` 문으로 바꾸면 OpenAPI에 StoredHours라는 새 스키마가 생겨 앱 계약이 달라진다.
+StoredHours: TypeAlias = Annotated[  # noqa: UP040
     FeatureOpeningHours | OpeningHours, PlainSerializer(encode_hours, when_used="json")
 ]
 

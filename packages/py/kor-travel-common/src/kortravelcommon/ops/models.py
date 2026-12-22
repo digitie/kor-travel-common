@@ -15,7 +15,7 @@ import json
 import sys
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -209,7 +209,7 @@ class OpsMeta(_Model):
     sources: list[OpsSourceStatus] | None = None
 
 
-class OpsEnvelope(_Model, Generic[T]):
+class OpsEnvelope[T](_Model):
     data: T
     meta: OpsMeta
 

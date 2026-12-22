@@ -135,7 +135,7 @@ class HttpObservation:
     exception_type: str | None
 
 
-async def instrument_http(
+async def instrument_http[R: _Response](
     method: str,
     call: Callable[[], Awaitable[_R]],
     observe: Callable[[HttpObservation, _R | None], None],
@@ -176,7 +176,7 @@ async def instrument_http(
 
 
 @asynccontextmanager
-async def gauge_refresh_loop(
+async def gauge_refresh_loop[Snapshot](
     load: Callable[[], Awaitable[_Snapshot]],
     publish: Callable[[_Snapshot], None],
     *,

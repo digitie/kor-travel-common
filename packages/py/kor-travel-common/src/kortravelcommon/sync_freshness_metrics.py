@@ -63,7 +63,7 @@ _FAILING_STATUSES: Final = frozenset({"failed", "partial"})
 _Samples = TypeVar("_Samples", bytes, list[str])
 
 
-async def collect_scrape_group(
+async def collect_scrape_group[Samples: (bytes, list[str])](
     collect: Callable[[], Awaitable[_Samples]], *, on_error: Callable[[], None]
 ) -> _Samples | None:
     """한 scrape의 선택 지표 묶음만 읽는다. 실패한 묶음은 노출에서 통째로 뺀다.

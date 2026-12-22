@@ -278,8 +278,8 @@ common 쪽 예외 레지스트리·만료일은 두지 않는다(강제가 아�
 **Q. 왜 alpine이 아니라 trixie-slim인가?**
 Python과 같은 Debian·glibc라 native 모듈 호환 위험과 apt·CVE 추적이 하나로 준다(§5.2). gateway nginx는 alpine을 권장한다(§5.3).
 
-**Q. Python 3.13으로 같이 올리나?**
-아니다. 공유 Dagster host·해시 잠금·GDAL ABI가 함께 움직여 전 저장소 동시 상향이 필요한 별도 작업이다.
+**Q. Python 3.14로 같이 올리나?**
+아니다. 먼저 전 저장소를 3.12로 맞춘 뒤 함께 옮긴다(소유자 결정, 2026-12-22). 공유 Dagster host·해시 잠금·GDAL ABI가 함께 움직여 전 저장소 동시 상향이 필요한 별도 작업이다.
 
 **Q. n150 전용 앱(Map·PinVi·concierge)도 할 이유가 있나?**
 QEMU 이득은 없지만 Debian 릴리스·CVE 추적 통일, tag 없는 digest·tag만 핀 정리, non-root·런타임 축소 이득이 있다. 순서상 뒤에 둔다.

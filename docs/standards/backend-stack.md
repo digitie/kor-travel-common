@@ -30,7 +30,7 @@ REST/OpenAPI 계약(에러 본문·health 경로·요청 ID·헤더 이름)은 [
 
 | ID | 규칙 | 현행 근거 | 정합 task |
 |---|---|---|---|
-| BE-1 | 공통 패키지는 `requires-python = ">=3.11"`이며 3.11 문법으로 쓴다(PEP 695 제네릭 등 3.12 전용 문법 금지; CI가 3.11 인터프리터로 컴파일 검사). 앱 `requires-python`은 앱 소유이고 3.12 상향은 Phase 4 앱별 결정(O-7). 컨테이너 이미지는 `python:3.12-slim` digest 핀 권장, 3.13 허용, 3.11-slim이 floor | map·weather·ktdm 3.11 / airport·geo·pinvi 3.12; geo `cli/main.py:92` PEP 695(`be` §2.1); floor 정정값은 [survey README](../survey/README.md) §6.2 | T-302(3.11 문법 검사) |
+| BE-1 | 공통 패키지와 앱은 모두 Python 3.12를 쓴다(`requires-python = ">=3.12"`, ruff `target-version = "py312"`). CI와 이미지도 3.12 하나만 쓰고 버전 반복은 두지 않는다. 이미지는 `python:3.12-slim-trixie` digest를 고정한다. 3.14는 전 저장소가 3.12로 맞춰진 뒤 함께 옮긴다 | map·weather·ktdm 3.11 / airport·geo·pinvi 3.12; geo `cli/main.py:92` PEP 695(`be` §2.1); floor 정정값은 [survey README](../survey/README.md) §6.2 | `python-package` CI |
 | BE-2 | `pyproject.toml` + `uv.lock`이 의무다. CI와 Docker는 모두 `uv sync --locked`로 설치하고 lock을 소비하지 않는 `pip install -e`는 금지한다. `requirements.txt`(concierge)와 Poetry 매니페스트(ktdm)는 uv로 전환한다. uv 버전은 `versions.json` | weather만 CI·Docker 일관(`be` §2.1); airport Docker pip, pinvi CI·Docker pip; concierge `mcp<2` 사고(`vm` §7.3) | concierge T-450, ktdm T-471, airport T-482, pinvi T-484, geo T-440 |
 | BE-3 | 공통 패키지 `[api]` extra의 FastAPI·Starlette 범위: `fastapi>=0.115`, starlette 범위는 선언하지 않고 CI에서 0.4x/1.6 매트릭스로 호환을 보증한다. map `starlette>=0.40,<1.0` 상한은 T-480 재검증 전까지 예외 | airport·weather·pinvi lock starlette 1.6.0 + httpx 0.28.1, map 상한 주석(`be` §2.1; `oa` Q7) | T-302(매트릭스), T-480 |
 | BE-4 | provider 라이브러리(`python-*-api`)는 `git+https://…@<sha>` 또는 불변 태그로만 핀한다. `@main` 등 이동 참조는 금지한다. SHA 정렬 주체는 각 저장소이며 common `versions.json` `providers` 절은 보고만 한다(O-16). 같은 라이브러리의 두 배포 경로(weather vendored path vs map git+sha)는 T-505 정리 요청 대상 | pinvi etl `python-kasi-api@main`, kma SHA 불일치(`be` §5.1) | pinvi T-484, T-505 |
@@ -226,7 +226,7 @@ geo·map은 import-linter로 라이브러리 계층의 `fastapi/starlette` impor
 
 | gate | 명령 | 실패 조건 |
 |---|---|---|
-| 3.11 문법 | 3.11 인터프리터 `python3 -m compileall packages/py/kor-travel-common/src` + 단위 테스트 | 3.12 전용 문법·API |
+| 3.12 문법 | 3.12 인터프리터 `python3 -m compileall packages/py/kor-travel-common/src` + 단위 테스트 | 3.13 이상 전용 문법·API |
 | import 계약 | `lint-imports`(common 자체 계약) | core가 fastapi/starlette import |
 | starlette 매트릭스 | `uv run --with "starlette<1.0" pytest` / `--with "starlette>=1.6"` | 어느 쪽에서든 실패 |
 | 패키지 | `uv build` → 임시 venv에 wheel 설치 → `python3 -c "import kortravelcommon"` | 빌드·설치·import 실패, LICENSE 동봉 누락 |
@@ -237,7 +237,7 @@ geo·map은 import-linter로 라이브러리 계층의 `fastapi/starlette` impor
 
 | # | 항목 | 기본값 | 상태 |
 |---|---|---|---|
-| O-7 | 앱 Python floor 3.12 시점 | Phase 4 앱별; common 3.11 호환 | 열림(사용자 확인 필요) |
+| O-7 | 앱 Python 최소 버전 | 3.12로 통일한 뒤 3.14로 함께 이동 | 소유자 결정(2026-12-22) |
 | O-12 | 메트릭 접두 map·pinvi | 기한부 예외(review 2026-12) | 열림(사용자 확인 필요) |
 | O-14 | 429 코드명 등 | [openapi](openapi.md) §8 | 열림(사용자 확인 필요) |
 | O-16 | provider SHA 정렬 주체 | 저장소 소유, common은 보고 | 열림(사용자 확인 필요) |

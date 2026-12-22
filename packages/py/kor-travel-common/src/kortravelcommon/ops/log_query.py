@@ -87,7 +87,7 @@ async def read_log_rows(
     return list(rows[:page_size]), len(rows) > page_size
 
 
-def merge_timeline(items: Iterable[_T], *, limit: int | None = None) -> list[_T]:
+def merge_timeline[T](items: Iterable[_T], *, limit: int | None = None) -> list[_T]:
     """로컬·원격 원천을 같은 시각의 앱·종류·참조 순으로 합친 뒤 상한을 적용한다."""
     if limit is not None and limit < 1:
         raise ValueError("타임라인 한도는 양수여야 합니다.")
@@ -169,7 +169,7 @@ def _matches(item: OpsLogRecord, q: str, normalize: Callable[[str], str]) -> boo
     )
 
 
-async def scan_log_rows(
+async def scan_log_rows[T](
     rows: AsyncIterator[Any],
     project: Callable[[Any], _T | None],
     *,

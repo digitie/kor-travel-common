@@ -164,19 +164,20 @@
     },
     "python": {
       "ecosystem": "runtime",
-      "floor": "3.11",
+      "floor": "3.12",
       "recommended": null,
       "check": "requires-python",
-      "note": "common 패키지는 3.11 호환. 앱 floor 3.12 상향은 Phase 4 앱 결정(O-7).",
+      "note": "common과 앱 모두 3.12로 통일한다. 3.14는 통일이 끝난 뒤 함께 옮긴다(소유자 결정, 2026-12-22).",
       "source": "be §2.1·§5.3"
     },
     "python-image": {
       "ecosystem": "image",
-      "floor": "3.11-slim",
+      "floor": "3.12-slim",
       "recommended": "3.12-slim",
       "checked": false,
-      "note": "3.13-slim 허용. Dockerfile 파싱은 도구 범위 밖.",
-      "source": "vm §3.3"
+      "note": "Dockerfile 파싱은 도구 범위 밖.",
+      "source": "vm §3.3",
+      "image": "python:3.12-slim-trixie"
     },
     "uv": {
       "ecosystem": "tool",
@@ -190,8 +191,8 @@
       "ecosystem": "pypi",
       "floor": "0.115",
       "recommended": "0.141",
-      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/fastapi/0.165.0/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/fastapi/0.165.0/json (2026-11-20)",
-      "exact": "0.165.0",
+      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/fastapi/0.165.0/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/fastapi/0.165.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "0.168.4",
       "note": "application 선택 profile의 정확 축; 기존 floor/recommended 판정과 분리.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
       "application": true,
       "requiresPython": ">=3.11"
@@ -201,8 +202,8 @@
       "floor": null,
       "recommended": "1.6",
       "note": "map `starlette<1.0` 상한은 T-480 재검증 전까지 예외.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
-      "source": "vm §2.2; application shared 정본: https://pypi.org/pypi/starlette/1.10.0/json (2026-11-20)",
-      "exact": "1.10.0",
+      "source": "vm §2.2; application shared 정본: https://pypi.org/pypi/starlette/1.10.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "1.11.2",
       "application": true,
       "requiresPython": ">=3.11"
     },
@@ -210,8 +211,8 @@
       "ecosystem": "pypi",
       "floor": "0.30",
       "recommended": "0.52",
-      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/uvicorn/0.54.0/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/uvicorn/0.54.0/json (2026-11-20)",
-      "exact": "0.54.0",
+      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/uvicorn/0.54.0/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/uvicorn/0.54.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "0.58.0",
       "note": "application 선택 profile의 정확 축; 기존 floor/recommended 판정과 분리.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
       "application": true,
       "requiresPython": ">=3.10"
@@ -230,8 +231,8 @@
       "ecosystem": "pypi",
       "floor": "2.5",
       "recommended": "2.15",
-      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/pydantic-settings/2.16.3/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/pydantic-settings/2.16.3/json (2026-11-20)",
-      "exact": "2.16.3",
+      "source": "vm §2.2; PyPI JSON https://pypi.org/pypi/pydantic-settings/2.16.3/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/pydantic-settings/2.16.3/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "2.16.4",
       "note": "application 선택 profile의 정확 축; 기존 floor/recommended 판정과 분리.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
       "application": true,
       "requiresPython": ">=3.11"
@@ -240,8 +241,8 @@
       "ecosystem": "pypi",
       "floor": "2.0.35",
       "recommended": "2.0.52",
-      "source": "vm §2.3; PyPI JSON https://pypi.org/pypi/SQLAlchemy/2.1.9/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/sqlalchemy/2.1.9/json (2026-11-20)",
-      "exact": "2.1.9",
+      "source": "vm §2.3; PyPI JSON https://pypi.org/pypi/SQLAlchemy/2.1.9/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/sqlalchemy/2.1.9/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "2.1.10",
       "note": "application 선택 profile의 정확 축; 기존 floor/recommended 판정과 분리.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
       "application": true,
       "requiresPython": ">=3.11"
@@ -270,8 +271,8 @@
       "ecosystem": "pypi",
       "floor": "3.2",
       "recommended": "3.3",
-      "source": "기존 vm §2.3; https://www.psycopg.org/psycopg3/docs/news.html#psycopg-3-3-9",
-      "exact": "3.3.9",
+      "source": "기존 vm §2.3; https://www.psycopg.org/psycopg3/docs/news.html#psycopg-3-3-9; 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "3.3.10",
       "note": "선택한 psycopg 3 binary 소비자는 --strict-psycopg로 정확 pin·binary extra·lock/constraints 짝을 검사한다. 기본 floor/recommended survey와 실제 설치·pq.__impl__ 증거는 구분한다.",
       "application": true,
       "requiresPython": ">=3.10"
@@ -280,8 +281,8 @@
       "ecosystem": "pypi",
       "floor": "0.27",
       "recommended": "0.28",
-      "source": "vm §2.4; PyPI JSON https://pypi.org/pypi/httpx/0.28.1/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/httpx/0.28.1/json (2026-11-20)",
-      "exact": "0.28.1",
+      "source": "vm §2.4; PyPI JSON https://pypi.org/pypi/httpx/0.28.1/json 2026-11-19 확인; application shared 정본: https://pypi.org/pypi/httpx/0.28.1/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "0.29.0",
       "note": "application 선택 profile의 정확 축; 기존 floor/recommended 판정과 분리.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
       "application": true,
       "requiresPython": ">=3.8"
@@ -310,8 +311,8 @@
       "ecosystem": "pypi",
       "floor": "0.20",
       "recommended": "0.26",
-      "source": "vm §2.4; application shared 정본: https://pypi.org/pypi/prometheus-client/0.26.0/json (2026-11-20)",
-      "exact": "0.26.0",
+      "source": "vm §2.4; application shared 정본: https://pypi.org/pypi/prometheus-client/0.26.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "0.27.0",
       "application": true,
       "requiresPython": ">=3.9",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
@@ -330,8 +331,8 @@
       ],
       "floor": "1.9",
       "recommended": "1.13",
-      "source": "vm §2.5; application shared 정본: https://pypi.org/pypi/dagster/1.13.24/json (2026-11-20); application shared 정본: https://pypi.org/pypi/dagster-webserver/1.13.24/json (2026-11-20)",
-      "exact": "1.13.24",
+      "source": "vm §2.5; application shared 정본: https://pypi.org/pypi/dagster/1.13.24/json (2026-11-20); application shared 정본: https://pypi.org/pypi/dagster-webserver/1.13.24/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "1.13.35",
       "application": true,
       "requiresPython": "<3.15,>=3.10",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음."
@@ -360,8 +361,8 @@
       "ecosystem": "pypi",
       "floor": "0.9",
       "recommended": "0.16",
-      "source": "vm §2.6; application shared 정본: https://pypi.org/pypi/ruff/0.17.6/json (2026-11-20)",
-      "exact": "0.17.6",
+      "source": "vm §2.6; application shared 정본: https://pypi.org/pypi/ruff/0.17.6/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "0.17.8",
       "application": true,
       "requiresPython": ">=3.7",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
@@ -370,8 +371,8 @@
       "ecosystem": "pypi",
       "floor": "1.13",
       "recommended": "2.3",
-      "source": "vm §2.6; application shared 정본: https://pypi.org/pypi/mypy/2.4.1/json (2026-11-20)",
-      "exact": "2.4.1",
+      "source": "vm §2.6; application shared 정본: https://pypi.org/pypi/mypy/2.4.1/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "exact": "2.5.0",
       "application": true,
       "requiresPython": ">=3.10",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
@@ -787,10 +788,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.44.7",
+      "exact": "1.45.6",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "https://pypi.org/pypi/boto3/json (2026-11-20 final primary cut; matched SDK/core patch)",
+      "source": "https://pypi.org/pypi/boto3/json (2026-11-20 final primary cut; matched SDK/core patch); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "botocore": {
@@ -798,10 +799,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.44.7",
+      "exact": "1.45.6",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "https://pypi.org/pypi/botocore/json (2026-11-20 final primary cut; matched SDK/core patch)",
+      "source": "https://pypi.org/pypi/botocore/json (2026-11-20 final primary cut; matched SDK/core patch); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "certifi": {
@@ -809,10 +810,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2026.10.23",
+      "exact": "2026.11.20",
       "application": true,
       "requiresPython": ">=3.7",
-      "source": "; application shared 정본: https://pypi.org/pypi/certifi/2026.10.23/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/certifi/2026.10.23/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "cffi": {
@@ -831,10 +832,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "3.5.2",
+      "exact": "3.5.3",
       "application": true,
       "requiresPython": ">=3.7",
-      "source": "; application shared 정본: https://pypi.org/pypi/charset-normalizer/3.5.2/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/charset-normalizer/3.5.2/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "click": {
@@ -875,10 +876,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "50.0.2",
+      "exact": "51.0.1",
       "application": true,
       "requiresPython": "!=3.9.0,!=3.9.1,>=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/cryptography/50.0.2/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/cryptography/50.0.2/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "dagster-graphql": {
@@ -886,10 +887,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.13.24",
+      "exact": "1.13.35",
       "application": true,
       "requiresPython": "<3.15,>=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/dagster-graphql/1.13.24/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/dagster-graphql/1.13.24/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음."
     },
     "dagster-pipes": {
@@ -897,10 +898,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.13.24",
+      "exact": "1.13.35",
       "application": true,
       "requiresPython": "<3.15,>=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/dagster-pipes/1.13.24/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/dagster-pipes/1.13.24/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음."
     },
     "dagster-postgres": {
@@ -908,10 +909,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.29.24",
+      "exact": "0.29.35",
       "application": true,
       "requiresPython": "<3.15,>=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/dagster-postgres/0.29.24/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/dagster-postgres/0.29.24/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음."
     },
     "dagster-shared": {
@@ -919,10 +920,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.13.24",
+      "exact": "1.13.35",
       "application": true,
       "requiresPython": "<3.15,>=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/dagster-shared/1.13.24/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/dagster-shared/1.13.24/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: 현재 공용 host1.13.24 >= CS version 계약. 외부 daemon/Map를 이 변경에서 올리지 않음."
     },
     "docstring-parser": {
@@ -941,10 +942,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.3.3",
+      "exact": "4.7.0",
       "application": true,
       "requiresPython": ">=3.11",
-      "source": "; application shared 정본: https://pypi.org/pypi/filelock/4.3.3/json (2026-12-22; 4.3.0에서 GHSA 다수 수정)",
+      "source": "; application shared 정본: https://pypi.org/pypi/filelock/4.3.3/json (2026-12-22; 4.3.0에서 GHSA 다수 수정); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "fsspec": {
@@ -1017,10 +1018,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.85.3",
+      "exact": "1.86.1",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/grpcio/1.85.3/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/grpcio/1.85.3/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "grpcio-health-checking": {
@@ -1028,20 +1029,11 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.81.2",
+      "exact": "1.86.1",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/grpcio-health-checking/1.81.2/json (2026-11-20)",
-      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: Dagster1.13.24 requires<1.82",
-      "compatible": [
-        {
-          "repo": "kor-travel-concierge",
-          "exact": "1.71.2",
-          "requiresPython": ">=3.9",
-          "note": "현재 Google SDK protobuf5와 currentDagster1.13.24의 동시 호환. 미사용 API 이미지에 health package를 설치하지 않음. 기존3.11/legacy SDK profile 한정; 새3.12 REST-only 역할은 기본 catalog.",
-          "python": "3.11"
-        }
-      ]
+      "source": "; application shared 정본: https://pypi.org/pypi/grpcio-health-checking/1.81.2/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "h11": {
       "ecosystem": "pypi",
@@ -1081,10 +1073,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "10.0",
+      "exact": "10.1",
       "application": true,
       "requiresPython": ">=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*",
-      "source": "; application shared 정본: https://pypi.org/pypi/humanfriendly/10.0/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/humanfriendly/10.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "idna": {
@@ -1092,10 +1084,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "3.20",
+      "exact": "3.22",
       "application": true,
       "requiresPython": ">=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/idna/3.20/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/idna/3.20/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "iniconfig": {
@@ -1158,10 +1150,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.3.0",
+      "exact": "4.4.0",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/markdown-it-py/4.3.0/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/markdown-it-py/4.3.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "markupsafe": {
@@ -1191,10 +1183,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "7.2.1",
+      "exact": "7.3.0",
       "application": true,
       "requiresPython": ">=3.11",
-      "source": "; application shared 정본: https://pypi.org/pypi/multidict/7.2.1/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/multidict/7.2.1/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "mypy-extensions": {
@@ -1213,10 +1205,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.45.2",
+      "exact": "1.46.2",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/opentelemetry-api/1.45.2/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/opentelemetry-api/1.45.2/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "packaging": {
@@ -1224,10 +1216,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "26.3",
+      "exact": "26.4",
       "application": true,
       "requiresPython": ">=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/packaging/26.3/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/packaging/26.3/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "pathlib-abc": {
@@ -1257,10 +1249,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.14.7",
+      "exact": "4.16.0",
       "application": true,
       "requiresPython": ">=3.11",
-      "source": "; application shared 정본: https://pypi.org/pypi/platformdirs/4.14.7/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/platformdirs/4.14.7/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "pluggy": {
@@ -1290,20 +1282,11 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "6.33.6",
+      "exact": "7.37.1",
       "application": true,
       "requiresPython": ">=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/protobuf/6.33.6/json (2026-11-20)",
-      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.; 최신값 대신 고른 호환 근거: Dagster1.13.24 and canonical Common grpc-health require<7",
-      "compatible": [
-        {
-          "repo": "kor-travel-concierge",
-          "exact": "5.29.6",
-          "requiresPython": ">=3.8",
-          "note": "현재 사용 google-ai-generativelanguage0.6.15의 protobuf<6 상한. Common grpc-health/Dagster 범위와 교집합. 기존3.11/legacy SDK profile 한정; 새3.12 REST-only 역할은 기본 catalog.",
-          "python": "3.11"
-        }
-      ]
+      "source": "; application shared 정본: https://pypi.org/pypi/protobuf/6.33.6/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "psutil": {
       "ecosystem": "pypi",
@@ -1358,16 +1341,7 @@
       "application": true,
       "requiresPython": ">=3.12",
       "source": "; application shared 정본: https://pypi.org/pypi/pyproj/3.8.0/json (2026-11-20)",
-      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음.",
-      "compatible": [
-        {
-          "repo": "kor-travel-concierge",
-          "python": "3.11",
-          "exact": "3.7.2",
-          "requiresPython": ">=3.10",
-          "note": "실제 normal Docker runtime3.11; pyproj3.8은 Python>=3.12. 다른 소유 앱의3.12 metadata 상향을 막는 예외가 아님."
-        }
-      ]
+      "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "pyreadline3": {
       "ecosystem": "pypi",
@@ -1407,10 +1381,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.0.34",
+      "exact": "0.0.37",
       "application": true,
       "requiresPython": ">=3.11",
-      "source": "; application shared 정본: https://pypi.org/pypi/python-multipart/0.0.34/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/python-multipart/0.0.34/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "pytz": {
@@ -1439,10 +1413,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "6.0.3",
+      "exact": "6.0.5",
       "application": true,
       "requiresPython": ">=3.8",
-      "source": "; application shared 정본: https://pypi.org/pypi/pyyaml/6.0.3/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/pyyaml/6.0.3/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "requests": {
@@ -1483,10 +1457,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.19.3",
+      "exact": "0.19.5",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/s3transfer/0.19.3/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/s3transfer/0.19.3/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "six": {
@@ -1527,10 +1501,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.15.2",
+      "exact": "0.15.3",
       "application": true,
       "requiresPython": ">=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/tomlkit/0.15.2/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/tomlkit/0.15.2/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "toposort": {
@@ -1548,10 +1522,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.70.1",
+      "exact": "4.70.2",
       "application": true,
       "requiresPython": ">=3.8",
-      "source": "; application shared 정본: https://pypi.org/pypi/tqdm/4.70.1/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/tqdm/4.70.1/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "typing-extensions": {
@@ -1592,10 +1566,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.3.10",
+      "exact": "0.3.11",
       "application": true,
       "requiresPython": ">=3.9",
-      "source": "; application shared 정본: https://pypi.org/pypi/universal-pathlib/0.3.10/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/universal-pathlib/0.3.10/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "urllib3": {
@@ -1603,10 +1577,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.8.0",
+      "exact": "2.8.1",
       "application": true,
       "requiresPython": ">=3.10",
-      "source": "; application shared 정본: https://pypi.org/pypi/urllib3/2.8.0/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/urllib3/2.8.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "uvloop": {
@@ -1614,10 +1588,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "0.23.0",
+      "exact": "0.24.0",
       "application": true,
       "requiresPython": ">=3.8.1",
-      "source": "; application shared 정본: https://pypi.org/pypi/uvloop/0.23.0/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/uvloop/0.23.0/json (2026-11-20); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "watchdog": {
@@ -1680,10 +1654,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.16.2",
+      "exact": "2.18.1",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/httpcore2/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/httpcore2/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.11"
     },
     "httpx2": {
@@ -1691,10 +1665,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.16.2",
+      "exact": "2.18.1",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/httpx2/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/httpx2/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.11"
     },
     "jsonschema": {
@@ -1724,10 +1698,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.3.0",
+      "exact": "2.4.0",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/mcp/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/mcp/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10"
     },
     "pyjwt": {
@@ -1768,10 +1742,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "3.7.0",
+      "exact": "4.0.1",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/sse-starlette/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/sse-starlette/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.11"
     },
     "truststore": {
@@ -1823,10 +1797,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "26.3",
+      "exact": "26.3.1",
       "buildTool": true,
       "note": "실제 사용하는 installer/build 환경의 명시적 선택 전용. application 설치 대상이 아님.",
-      "source": "https://pypi.org/pypi/pip/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/pip/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10"
     },
     "setuptools": {
@@ -1845,10 +1819,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "19.0.2",
+      "exact": "19.1.0",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/av/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/av/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.12"
     },
     "apscheduler": {
@@ -1856,10 +1830,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "3.11.3",
+      "exact": "3.11.4",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/apscheduler/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/apscheduler/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.8"
     },
     "flatbuffers": {
@@ -1867,10 +1841,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "25.12.19",
+      "exact": "26.12.11",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/flatbuffers/json (2026-11-20 primary metadata)"
+      "source": "https://pypi.org/pypi/flatbuffers/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석"
     },
     "google-generativeai": {
       "ecosystem": "pypi",
@@ -1888,30 +1862,21 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.85.3",
+      "exact": "1.86.1",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/grpcio-status/json (2026-11-20 primary metadata)",
-      "requiresPython": ">=3.10",
-      "compatible": [
-        {
-          "repo": "kor-travel-concierge",
-          "python": "3.11",
-          "exact": "1.71.2",
-          "requiresPython": ">=3.9",
-          "note": "기존3.11 legacy Google protobuf5 교집합; 새3.12는 기본 catalog."
-        }
-      ]
+      "source": "https://pypi.org/pypi/grpcio-status/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
+      "requiresPython": ">=3.10"
     },
     "google-api-python-client": {
       "ecosystem": "pypi",
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.202.0",
+      "exact": "2.204.1",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/google-api-python-client/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/google-api-python-client/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10"
     },
     "numpy": {
@@ -1967,26 +1932,17 @@
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
       "source": "https://pypi.org/pypi/google-ai-generativelanguage/json (2026-11-20 primary metadata)",
-      "requiresPython": ">=3.10",
-      "compatible": [
-        {
-          "repo": "kor-travel-concierge",
-          "python": "3.11",
-          "exact": "0.6.15",
-          "requiresPython": ">=3.7",
-          "note": "기존3.11 google-generativeai0.8.6 exact 종속. 새3.12 REST-only source는 미사용 SDK를 설치하지 않음."
-        }
-      ]
+      "requiresPython": ">=3.10"
     },
     "youtube-transcript-api": {
       "ecosystem": "pypi",
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.2.5",
+      "exact": "1.2.6",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/youtube-transcript-api/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/youtube-transcript-api/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": "<3.16,>=3.8"
     },
     "onnxruntime": {
@@ -2016,10 +1972,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.4.0",
+      "exact": "2.8.0",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/huggingface-hub/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/huggingface-hub/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10.0"
     },
     "faster-whisper": {
@@ -2038,10 +1994,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.62.2",
+      "exact": "2.63.7",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/google-auth/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/google-auth/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10"
     },
     "googleapis-common-protos": {
@@ -2081,10 +2037,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.44.0",
+      "exact": "2.46.2",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/google-api-core/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/google-api-core/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.10"
     },
     "hf-xet": {
@@ -2092,10 +2048,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "1.8.0",
+      "exact": "1.8.2",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/hf-xet/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/hf-xet/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.8"
     },
     "future": {
@@ -2114,10 +2070,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.9.0",
+      "exact": "4.9.4",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/ctranslate2/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/ctranslate2/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.9"
     },
     "proto-plus": {
@@ -2158,10 +2114,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2026.10.26",
+      "exact": "2026.12.12",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/yt-dlp/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/yt-dlp/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.11"
     },
     "pyparsing": {
@@ -2169,10 +2125,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "3.3.3",
+      "exact": "3.3.4",
       "application": true,
       "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/pyparsing/json (2026-11-20 primary metadata)",
+      "source": "https://pypi.org/pypi/pyparsing/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
       "requiresPython": ">=3.9"
     },
     "defusedxml": {
@@ -2202,11 +2158,11 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "2.3.0",
+      "exact": "2.4.0",
       "application": true,
       "requiresPython": ">=3.10",
       "note": "MCP requires_dist의 정확 동반 배포. MCP 실제 사용 시 lock/constraints 짝 확인.",
-      "source": "https://pypi.org/pypi/mcp/json (2026-11-20 mcp-types==2.3.0 exact 종속/설치 metadata)"
+      "source": "https://pypi.org/pypi/mcp/json (2026-11-20 mcp-types==2.3.0 exact 종속/설치 metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석"
     }
   },
   "actions": {
@@ -2247,14 +2203,6 @@
     }
   ],
   "blocked": [
-    {
-      "ecosystem": "pypi",
-      "name": "mcp",
-      "range": ">=2",
-      "reason": "FastMCP→MCPServer API 변경으로 concierge `ktc/mcp_server/server.py` v1 API와 비호환. 2026-09-04 배포에서 전이 의존성으로 2.1.1이 설치돼 깨짐.",
-      "since": "2026-09-04",
-      "source": "inv/ktc §4.1; vm §7.3"
-    },
     {
       "ecosystem": "npm",
       "name": "next",

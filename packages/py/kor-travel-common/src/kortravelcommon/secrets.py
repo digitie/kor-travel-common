@@ -198,7 +198,8 @@ class SecretCipher:
         if position is not None:
             del keys  # 지역 변수를 수집하는 오류 보고기에 key가 실리지 않게
             raise SecretKeyInvalid(env_name, position)
-        built = [fernet.Fernet(key.encode("ascii")) for key in keys]
+        # cryptography 51부터 Fernet은 표준 base64의 `+`·`/`를 거절한다. 같은 32바이트로 바꿔 넘긴다.
+        built = [fernet.Fernet(key.replace("+", "-").replace("/", "_").encode()) for key in keys]
         self._fernet = fernet.MultiFernet(built)
         self._key_count = len(built)
 

@@ -27,7 +27,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any, TypeVar
 
 __all__ = [
     "GENESIS_HASH",
@@ -78,7 +78,7 @@ def sha256_hex(value: str) -> str:
 
 
 @dataclass(frozen=True)
-class ChainVerification(Generic[_Key]):
+class ChainVerification[Key]:
     """검증 결과. `broken_at`은 처음 어긋난 행의 key(없으면 None).
 
     `rows_checked`는 **실제로 검사한 행 수**다 — 어긋난 행에서 멈추므로 그 행까지 센다. PinVi
@@ -91,7 +91,7 @@ class ChainVerification(Generic[_Key]):
     rows_checked: int
 
 
-def verify_chain(
+def verify_chain[Row, Key](
     rows: Iterable[_Row],
     *,
     key: Callable[[_Row], _Key],
@@ -123,7 +123,7 @@ def verify_chain(
     return ChainVerification(True, None, checked)
 
 
-def verify_window(
+def verify_window[Row, Key](
     rows: Iterable[_Row],
     *,
     anchor_prev: str,
