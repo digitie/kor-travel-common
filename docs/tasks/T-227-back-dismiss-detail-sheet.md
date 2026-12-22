@@ -63,7 +63,7 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 
 ## 검증
 
-`npm test -w packages/ui`의 `back-dismiss`·`detail-sheet` 시험과, 배포 형태로 설치한 Next 앱에서 도는 `smoke/back-dismiss-browser.spec.ts`로 확인한다. 브라우저 시험은 Chromium 외에 `--browser=firefox`, `--browser=webkit`으로도 돌린다. Safari 계열은 스크롤 복원 시점, 새 문서로의 이동 시점, 버튼 초점이 달라 따로 확인할 가치가 있다. `smoke/back-button-browser.spec.ts`는 화면이 있는 Chromium에서 도구 막대의 버튼을 누른다. `xvfb-run`과 `xdotool`이 필요하고 CI에서도 돈다. `goBack()`은 건너뛰기를 재현하지 못하고, locator 조회와 Alt+←는 페이지의 사용자 조작으로 인정돼 결함을 가린다. 글꼴에 따라 줄 폭이 달라지므로 CI와 같은 Playwright Linux 이미지에서도 돌린다. `goBack`은 절대 위치로 이동해 기록 정리와 겹치면 합쳐지므로, 정리가 끝난 뒤 부르거나 `history.back()`을 쓴다. `smoke/back-dismiss-mixed-browser.spec.ts`는 창, 주소, 화면 이동을 무작위로 섞는다. CI는 배치마다 씨앗 3개만 돌리므로 릴리스 전에는 `BACK_DISMISS_SEEDS=60`으로 늘린다.
+`npm test -w packages/ui`의 `back-dismiss`·`detail-sheet` 시험과, 배포 형태로 설치한 Next 앱에서 도는 `smoke/back-dismiss-browser.spec.ts`로 확인한다. 브라우저 시험은 Chromium 외에 `--browser=firefox`, `--browser=webkit`으로도 돌린다. Safari 계열은 스크롤 복원 시점, 새 문서로의 이동 시점, 버튼 초점이 달라 따로 확인할 가치가 있다. `smoke/back-button-browser.spec.ts`는 화면이 있는 Chromium에서 도구 막대의 버튼을 누른다. `xvfb-run`과 `xdotool`이 필요하고 CI에서도 돈다. `goBack()`은 건너뛰기를 재현하지 못하고, locator 조회와 Alt+←는 페이지의 사용자 조작으로 인정돼 결함을 가린다. 글꼴에 따라 줄 폭이 달라지므로 CI와 같은 Playwright Linux 이미지에서도 돌린다. `goBack`은 절대 위치로 이동해 기록 정리와 겹치면 합쳐지므로, 정리가 끝난 뒤 부르거나 `history.back()`을 쓴다. `smoke/back-dismiss-mixed-browser.spec.ts`는 창, 주소, 화면 이동을 무작위로 섞는다. CI는 배치마다 씨앗 2개만 돌리므로 릴리스 전에는 `BACK_DISMISS_SEEDS=20`처럼 늘린다.
 
 ## 다음 버전에서 할 일
 

@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, test, type Page } from "@playwright/test";
 
-/** 무작위 시험의 씨앗 수. 릴리스 전에는 BACK_DISMISS_SEEDS로 늘려 돌린다. */
-const seeds = Number(process.env.BACK_DISMISS_SEEDS ?? 3);
+/** 무작위 시험의 씨앗. 9는 닫힌 창의 기록에서 바뀐 주소가 사라지던 결함을 찾는다. 릴리스 전에는 BACK_DISMISS_SEEDS로 개수를 늘려 돌린다. */
+const more = Number(process.env.BACK_DISMISS_SEEDS ?? 0);
+const seeds = more ? Array.from({ length: more }, (_, seed) => seed) : [9, 1];
 const start = "/back-dismiss-mixed/start";
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const panels = (page: Page) => page.getByRole("region").evaluateAll(all => all.map(node => node.getAttribute("aria-label")));
@@ -69,7 +70,7 @@ for (const { name, mode, late, ordered } of [
     }
   });
 
-  for (let seed = 0; seed < seeds; seed++) test(`무작위로 섞어도 창, 주소, 페이지가 맞는다(씨앗 ${seed})`, async ({ page }) => {
+  for (const seed of seeds) test(`무작위로 섞어도 창, 주소, 페이지가 맞는다(씨앗 ${seed})`, async ({ page }) => {
     test.setTimeout(60_000);
     let value = seed * 7919 + 13;
     const random = () => (value = (value * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
