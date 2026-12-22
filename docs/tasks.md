@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약·선행 관계를 관리한다. 수용 기준·외부 선행·검증·evidence는 상세 파일, 현재 다음 한 작업은 [resume](resume.md), 실행 선택과 단계별 출구는 [통합 계획](plan/integration-plan.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 169개의 상세 작업이 있다. 완료 44개는 완료 원장에 보존하고 열린 125개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
+총 170개의 상세 작업이 있다. 완료 44개는 완료 원장에 보존하고 열린 126개는 아래 표에서 관리한다. 패키지 실물·소비자 검증이 필요한 task는 해당 gate를 닫기 전 DONE으로 옮기지 않는다.
 
 ## 실행 대기열
 
@@ -179,3 +179,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
 | [T-513](tasks/T-513-consumer-followups.md) | IN_PROGRESS | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
 | [T-515](tasks/T-515-forest-consumer.md) | IN_PROGRESS | P2 | kor-travel-forest를 공통 소비자로 등록 | 없음 |
+| [T-516](tasks/T-516-version-freshness-report.md) | READY | P3 | 고정한 버전과 최신 버전을 비교하는 읽기 전용 도구 | 없음 |

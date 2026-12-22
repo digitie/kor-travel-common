@@ -4,7 +4,12 @@
 # 소비 저장소 경로: .github/dependabot.yml
 # Renovate는 설치 미확인(O-18)이라 dependabot을 기본으로 둔다(D-07·T-507).
 # 수정 규칙: `directory`/`directories`만 앱 구조에 맞게 바꾼다. 그룹·ignore는 common versions.json과 함께 바뀌므로
-# 로컬에서 바꾸지 않고 common PR로 제안한다. 봇 PR도 lockfile 동반·check_versions report 통과 후 머지한다.
+# 로컬에서 바꾸지 않고 common PR로 제안한다. 보안 PR도 lockfile 동반·check_versions report 통과 후 머지한다.
+# 정기 버전 PR은 받지 않는다(open-pull-requests-limit: 0, 소유자 결정 2026-12-22). 새 버전은 common versions.json에서 기준을
+# 올린 뒤 앱마다 PR 하나로 묶어 맞춘다. npm·Python 보안 수정 PR은 이 값과 상관없이 Dependabot security updates가 올린다.
+# Docker 이미지와 SHA로 고정한 Actions는 보안 PR이 오지 않으므로 매달 직접 확인한다.
+# ignore에는 `update-types`만 쓴다. `versions`나 이름만 적은 조건은 보안 PR도 막을 수 있다(versions.md §3.9).
+# 저장소 설정에서 Dependabot alerts와 security updates를 켜야 한다. 이 파일만으로는 켜지지 않는다.
 version: 2
 updates:
   # ---------------------------------------------------------------- npm (프론트엔드; 워크스페이스 루트 기준)
@@ -16,7 +21,7 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "chore(deps)"
     labels: ["dependencies", "kor-travel-common:versions"]
@@ -62,15 +67,15 @@ updates:
           - "@types/*"
         update-types: ["minor", "patch"]
     ignore:
-      # 승인되지 않은 major(versions.json max·T-507 재평가 대상)는 봇이 올리지 않는다.
+      # 정기 PR의 major 갱신만 막는다. `versions` 조건은 보안 PR까지 막으므로 쓰지 않는다.
       - dependency-name: "typescript"
-        versions: [">=6.1"]
+        update-types: ["version-update:semver-major"]
       - dependency-name: "maplibre-gl"
-        versions: [">=6"]
+        update-types: ["version-update:semver-major"]
       - dependency-name: "@tanstack/react-table"
-        versions: [">=9"]
+        update-types: ["version-update:semver-major"]
       - dependency-name: "vitest"
-        versions: [">=5"]
+        update-types: ["version-update:semver-major"]
       - dependency-name: "next"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react"
@@ -91,7 +96,7 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "chore(deps)"
     labels: ["dependencies", "kor-travel-common:versions"]
@@ -128,8 +133,8 @@ updates:
           - "dagster-*"
         update-types: ["minor", "patch"]
     ignore:
-      - dependency-name: "mcp"        # versions.json blocked: >=2 (concierge 2026-09-04 사고)
-        versions: [">=2"]
+      - dependency-name: "mcp"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "sqlalchemy"
         update-types: ["version-update:semver-major"]
       - dependency-name: "pydantic"
@@ -145,7 +150,7 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "chore(ci)"
     labels: ["dependencies", "ci"]
@@ -163,7 +168,7 @@ updates:
     schedule:
       interval: "monthly"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "chore(docker)"
     ignore:

@@ -1,6 +1,10 @@
+## 2026-12-22 — Next.js 16.5.3 보안 기준
+
+Next.js 공지의 취약점 8건이 16.5.2에서 고쳐져 기준을 16.5.3으로 올렸다. 정기 Dependabot PR을 끄는 결정과 다음에 볼 버전은 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 기록했다. 다음은 병합본으로 UI·tokens·toast 1.7.4 배포 파일을 제작·대조하고 카탈로그를 갱신한 뒤, 앱마다 PR 하나로 반영하는 일이다.
+
 ## 2026-12-22 — #295 뒤로 가기, 지도 상세 틀, forest 등록
 
-[T-227](tasks/T-227-back-dismiss-detail-sheet.md)의 훅과 상세 틀, [T-515](tasks/T-515-forest-consumer.md)의 등록을 구현했다. 패키지 버전은 1.7.3 그대로이며 발행하지 않았다. 다음은 독립 리뷰와 UI·tokens·toast 1.8.0 발행 결정, 그다음 PinVi 채택과 forest의 이름 전환이다. forest 관리 메뉴 색은 소유자 확인을 기다린다.
+[T-227](tasks/T-227-back-dismiss-detail-sheet.md)의 훅과 상세 틀, [T-515](tasks/T-515-forest-consumer.md)의 등록을 구현했다. 패키지 버전은 1.7.4 그대로이며 발행하지 않았다. 다음은 독립 리뷰와 UI·tokens·toast 1.8.0 발행 결정, 그다음 PinVi 채택과 forest의 이름 전환이다. forest 관리 메뉴 색은 소유자 확인을 기다린다.
 
 ## 2026-12-22 — Feature 배포 검증
 

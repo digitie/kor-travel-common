@@ -1,3 +1,7 @@
+## 2026-12-22 — Next.js 16.5.3 보안 기준
+
+Next.js 공지의 취약점 8건이 16.5.2에서 고쳐져 기준을 16.5.3으로 올렸다. 정기 Dependabot PR을 끄는 결정과 다음에 볼 버전은 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 기록했다. GitHub 취약점 목록에 늦게 올라온 사례라 제작사 공지 확인을 [versions §3.9](standards/versions.md)에 넣었다.
+
 ## 2026-12-22 — #295 뒤로 가기, 지도 상세 틀, forest 등록
 
 [T-227](tasks/T-227-back-dismiss-detail-sheet.md)에서 뒤로 가기 처리를 한 곳으로 모으고 로그 상세의 별도 처리를 지웠다. 배포 형태로 설치한 Next 앱의 브라우저 시험에서 단위 시험이 놓친 결함을 찾아 고쳤다. 창을 닫으며 새 문서로 이동하면 기록 정리가 그 이동을 취소했고, 마우스로 머리글을 빠르게 끌면 높이가 따라오지 않았다. WebKit에서는 창을 닫을 때 스크롤이 맨 위로 튀었다.

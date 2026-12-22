@@ -180,6 +180,18 @@ class CheckVersionsTests(unittest.TestCase):
             self.registry_path.write_text(json.dumps(data), encoding="utf-8")
             self.assertEqual(self.cli("--self-check").returncode, 2)
 
+    def test_repo_registry_blocks_vulnerable_next(self):
+        registry = CV.Registry.load(SCRIPT.parents[1] / "versions.json")
+        for version, blocked in (((16, 0, 0), True), ((16, 4, 6), True), ((16, 5, 1), True),
+                                 ((16, 5, 2), False), ((16, 5, 3), False), ((15, 5, 31), False)):
+            with self.subTest(version=version):
+                self.assertEqual(registry.blocked("npm", "next", version) is not None, blocked)
+        axes = json.loads((SCRIPT.parents[1] / "versions.json").read_text(encoding="utf-8"))["axes"]
+        self.assertEqual(axes["next"]["floor"], "16.5.2")
+        self.assertEqual({axes[name]["recommended"] for name in
+                          ("next", "eslint-config-next", "@next/eslint-plugin-next")},
+                         {axes["next"]["recommended"]})
+
     def test_npm_name_identity_is_not_pypi_identity(self):
         data = json.loads(json.dumps(REGISTRY))
         data["blocked"].append({"ecosystem": "npm", "name": "bad-name", "range": ">=1", "reason": "시험"})
