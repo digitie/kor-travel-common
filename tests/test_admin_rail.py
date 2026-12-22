@@ -53,6 +53,15 @@ class AdminRailTest(unittest.TestCase):
             with self.subTest(a=a, b=b):
                 self.assertGreaterEqual(math.dist(oklab(palette(a)["bg"]), oklab(palette(b)["bg"])), 0.08)
 
+    def test_states(self):
+        # hover와 누름은 밝히든 어둡게 하든 같은 방향으로 한 단계씩 눈에 띄게 바뀐다.
+        for service in sorted(SERVICES):
+            with self.subTest(service=service):
+                bg, hover, press = (oklab(palette(service)[name])[0] for name in ("bg", "hover", "press"))
+                self.assertGreaterEqual(abs(hover - bg), 0.04)
+                self.assertGreaterEqual(abs(press - bg), abs(hover - bg) + 0.02)
+                self.assertGreater((hover - bg) * (press - hover), 0)
+
     def test_contrast(self):
         for service in sorted(SERVICES):
             colors = palette(service)

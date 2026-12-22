@@ -34,7 +34,7 @@ UI와 tokens를 함께 갱신한다. 전역에서 `@kor-travel/tokens/theme.css`
 | Geo `dc03493` | Trust Blue | `[data-kt-surface="rail"][data-kt-service="geo"]` |
 | Weather `9f27360` | Ocean Teal | `[data-kt-surface="rail"][data-kt-service="weather"]` |
 | Transport `3091321` | Warm Amber | `[data-kt-surface="rail"][data-kt-service="transport"]` |
-| Forest `3f7cd9d`(미채택, 지금은 `transport`를 빌려 씀) | Azalea Plum | `[data-kt-surface="rail"][data-kt-service="forest"]` |
+| Forest `3f7cd9d`(미채택, 지금은 `transport`를 빌려 씀) | Moss Green | `[data-kt-surface="rail"][data-kt-service="forest"]` |
 | Concierge `208602f` | Royal Violet | `[data-kt-surface="rail"][data-kt-service="concierge"]` |
 | Docker Manager `7c974d6` | Slate Gray | `[data-kt-surface="rail"][data-kt-service="manager"]` |
 
