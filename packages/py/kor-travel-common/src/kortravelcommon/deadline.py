@@ -10,9 +10,7 @@
 import math
 import threading
 from collections.abc import Callable
-from typing import TypeVar
 
-T = TypeVar("T")
 _CALL_SLOTS = threading.BoundedSemaphore(4)
 
 

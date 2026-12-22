@@ -37,15 +37,13 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any
 
 from .backoff import backoff_seconds
 from .provider_errors import is_transient, parse_retry_after
 from .provider_errors import retry_after as _retry_after_from_exception
 
 __all__ = ["RetryCancelled", "RetryPolicy", "acall_with_retries", "call_with_retries"]
-
-T = TypeVar("T")
 
 
 class RetryCancelled(RuntimeError):

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../check-web-image.cjs", import.meta.url));
 const { inspect, parse } = createRequire(import.meta.url)(script);
+const PASSWORD_FILES = ["package.json", "dist/admin-password.js", "dist/admin-password-rotation.js"];
 const runtime = { uid: 1000, arch: "arm64" };
 
 function image(t, extra = {}) {
@@ -20,12 +21,17 @@ function image(t, extra = {}) {
     "app/server.js": "", "app/.next/BUILD_ID": "x", "app/.next/static/a.js": "",
     "app/public/maplibre/worker.js": "", "node_modules/next/package.json": "{}", ...extra,
   };
+  // 문서가 이미지에 남기라고 적은 세 파일이면 충분한지 실제 빌드 결과로 확인한다.
+  for (const name of PASSWORD_FILES) {
+    cpSync(new URL(`../${name}`, import.meta.url), join(root, "node_modules/@kor-travel/ui", name));
+  }
   for (const [name, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), body);
   }
-  return (args = [], actual = runtime) =>
+  const check = (args = [], actual = runtime) =>
     inspect(parse(["--root", root, "--server", "app/server.js", ...args]), actual).problems;
+  return Object.assign(check, { root });
 }
 function elf(machine) {
   const head = Buffer.alloc(64);
@@ -66,11 +72,21 @@ test("root 실행과 빠진 정적 파일을 알린다", (t) => {
   assert.equal(check(["--server", "missing/server.js"]).length, 3);
 });
 
+test("비밀번호 모듈이 빠지면 실패하고 공개 웹은 건너뛴다", (t) => {
+  for (const missing of PASSWORD_FILES) {
+    const check = image(t);
+    const { root } = check;
+    rmSync(join(root, "node_modules/@kor-travel/ui", missing));
+    assert.match(check().join(), /비밀번호 모듈을 쓸 수 없다\(\w*Error/, missing);
+    assert.deepEqual(check(["--public-web", "--require", "public/maplibre"]), []);
+  }
+});
+
 test("표준 입력으로 실행하고 종료 코드를 구분한다", (t) => {
   const root = mkdtempSync(join(tmpdir(), "web-image-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const run = (...args) => spawnSync(process.execPath, ["-", ...args], { input: readFileSync(script), encoding: "utf8" });
-  const failed = run("--root", root);
+  const failed = run("--root", root, "--public-web");
   assert.equal(failed.status, 1, failed.stderr);
   assert.match(failed.stderr, /서버 파일이 없다/);
   assert.equal(run("--unknown", "x").status, 2);

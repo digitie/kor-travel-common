@@ -7,7 +7,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable
 from datetime import UTC, datetime
-from typing import TypeVar
 
 import httpx
 from sqlalchemy import text
@@ -23,8 +22,6 @@ from .models import (
 )
 from .redaction import redact_text
 from .resources import ROOT_MOUNTS, Targets, read_prometheus
-
-_T = TypeVar("_T")
 
 _QUERY = """
 query KtOpsResources {
@@ -134,7 +131,7 @@ async def read_dagster(
     return pools, queue
 
 
-async def _source[T](name: str, request: Awaitable[_T]) -> tuple[_T | None, OpsSourceStatus]:
+async def _source[T](name: str, request: Awaitable[T]) -> tuple[T | None, OpsSourceStatus]:
     try:
         result = await asyncio.wait_for(request, timeout=4.5)
     except Exception:  # noqa: BLE001 - 원천의 오류 원문과 내부 주소는 응답에 싣지 않는다.

@@ -7,7 +7,9 @@
  *     --server server.js --require public/maplibre < node_modules/@kor-travel/ui/check-web-image.cjs
  *
  * 표준 입력으로 받아 이미지 안의 Node로 실행하므로 이미지에 파일을 더하지 않는다. Node 내장 모듈만 쓴다.
+ * 관리 화면이 없는 공개 웹에는 --public-web을 준다.
  */
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -15,14 +17,41 @@ const BUILD_ONLY = [
   "eslint", "typescript", "typescript-eslint", "vite", "vitest", "jsdom",
   "playwright", "playwright-core", "@playwright/test", "react-doctor",
 ];
+// 배포 도구(Manager)는 앱 이미지의 node를 앱 폴더에서 `--input-type=module -e`로 불러 비밀번호 저장소를 만들고
+// 해시를 확인한다. standalone은 화면이 쓰지 않는 파일을 빼므로 같은 방법으로 실제로 돌려 본다.
+const PASSWORD_MODULES = `
+import { pbkdf2Sync } from "node:crypto";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const { initializePasswordStore } = await import("@kor-travel/ui/admin-password-rotation");
+const { verifyAdminPassword } = await import("@kor-travel/ui/admin-password");
+process.umask(0o077);
+const directory = mkdtempSync(join(tmpdir(), "password-"));
+try {
+  initializePasswordStore(join(directory, "new.sqlite"), "check");
+  if (!statSync(join(directory, "new.sqlite")).size) throw new Error("빈 저장소");
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}
+const salt = Buffer.alloc(16, 1);
+const digest = pbkdf2Sync("check", salt, 100000, 32, "sha256").toString("base64url");
+const hash = ["pbkdf2_sha256", 100000, salt.toString("base64url"), digest].join("$");
+if (!(await verifyAdminPassword("check", hash)) || (await verifyAdminPassword("other", hash))) throw new Error("해시 확인");
+`;
 const ELF_MACHINE = { 0x3e: "x64", 0xb7: "arm64" };
 
 function parse(argv) {
-  const options = { root: process.cwd(), server: "server.js", require: [], forbid: [...BUILD_ONLY] };
+  const options = { root: process.cwd(), server: "server.js", require: [], forbid: [...BUILD_ONLY], publicWeb: false };
   for (let i = 0; i < argv.length; i += 2) {
+    if (argv[i] === "--public-web") {
+      options.publicWeb = true;
+      i -= 1;
+      continue;
+    }
     const name = argv[i].replace(/^--/, "");
     const value = argv[i + 1];
-    if (!Object.hasOwn(options, name) || !argv[i].startsWith("--") || !value) {
+    if (!["root", "server", "require", "forbid"].includes(name) || !argv[i].startsWith("--") || !value) {
       throw new Error(`알 수 없거나 값이 없는 인자: ${argv[i]}`);
     }
     if (Array.isArray(options[name])) options[name].push(value);
@@ -66,6 +95,13 @@ function inspect(options, { uid, arch }) {
   if (!exists(statics) || fs.readdirSync(statics).length === 0) problems.push("서버 옆에 .next/static이 없다.");
   for (const file of options.require) {
     if (!exists(path.join(app, file))) problems.push(`필요한 파일이 없다: ${file}`);
+  }
+  if (!options.publicWeb) {
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", PASSWORD_MODULES], { cwd: root, encoding: "utf8" });
+    if (child.status !== 0) {
+      const reason = /^\w*Error.*$/m.exec(child.stderr ?? "")?.[0] ?? `종료 코드 ${child.status}`;
+      problems.push(`@kor-travel/ui 비밀번호 모듈을 쓸 수 없다(${reason}). outputFileTracingIncludes에 넣는다. 공개 웹이면 --public-web을 준다.`);
+    }
   }
   const forbidden = new Set(options.forbid);
   let bytes = 0;

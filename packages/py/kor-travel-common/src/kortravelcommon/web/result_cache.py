@@ -40,13 +40,12 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal
 
 from .timing_context import RequestTiming, credit_load, detached_context, record_load_wait
 
 __all__ = ["CacheOutcome", "ResultCache", "cache_key"]
 
-T = TypeVar("T")
 CacheOutcome = Literal["hit", "miss", "coalesced", "bypass"]
 _ENTRY_OVERHEAD_BYTES = 256
 

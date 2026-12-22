@@ -9,9 +9,6 @@ import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import TypeVar
-
-_T = TypeVar("_T")
 
 
 def liveness(*, service: str | None = None) -> dict[str, str]:
@@ -29,7 +26,7 @@ def readiness_status_code(ready: bool) -> int:
 
 @dataclass(frozen=True, slots=True)
 class ProbeSuccess[T]:
-    value: _T
+    value: T
     latency_ms: float
 
 
@@ -40,8 +37,8 @@ class ProbeFailure:
 
 
 async def bounded_probe[T](
-    check: Callable[[], Awaitable[_T]], *, timeout_seconds: float = 2.0
-) -> ProbeSuccess[_T] | ProbeFailure:
+    check: Callable[[], Awaitable[T]], *, timeout_seconds: float = 2.0
+) -> ProbeSuccess[T] | ProbeFailure:
     """취소에 협조하는 점검을 한 번 실행한다. 외부 취소는 호출자에게 전파한다.
 
     실패 시 예외 원문·인자·트레이스백은 보관하지 않는다. 성공 값은 앱에서

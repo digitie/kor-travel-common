@@ -145,6 +145,12 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "../.."),
   // 이미지 최적화를 쓰지 않는 앱만 넣는다. /_next/image가 닫히고 CPU별 sharp도 담기지 않는다.
   images: { unoptimized: true },
+  // 배포 도구가 앱 이미지 안에서 비밀번호 저장소를 만들 때 쓴다. 관리 화면이 있는 앱은 꼭 넣는다.
+  outputFileTracingIncludes: {
+    "/*": ["package.json", "dist/admin-password.js", "dist/admin-password-rotation.js"].map(
+      (file) => `node_modules/@kor-travel/ui/${file}`,
+    ),
+  },
   outputFileTracingExcludes: { "/*": ["node_modules/sharp/**/*", "node_modules/@img/**/*"] },
 };
 ```
@@ -160,13 +166,14 @@ USER node
 CMD ["node", "server.js"]
 ```
 
+- **npm workspaces면 추적 경로도 위로 올린다.** `node_modules`가 저장소 루트에 있으면 `../../node_modules/@kor-travel/ui/…`처럼 앱 폴더 기준으로 적는다. 이미지의 `/app`에서 이 패키지를 불러올 수 있어야 한다.
 - **`public`과 `.next/static`은 따로 복사한다.** standalone에 들어 있지 않다. 빠지면 글꼴, 지도 worker, CSS가 404가 된다.
 - **포트와 주소는 `PORT`와 `HOSTNAME`으로 준다.** standalone 서버는 `next start`의 `--port`를 받지 않는다. Docker는 `HOSTNAME`에 컨테이너 ID를 넣으므로 반드시 지정한다.
 - **설정은 빌드할 때 굳는다.** `next.config.ts`는 실행할 때 다시 읽지 않는다. 실행 중에 바꿀 값은 route handler나 서버 컴포넌트에서 `process.env`로 읽는다.
 - **코드가 문자열 경로로 읽는 파일은 추적되지 않는다.** `outputFileTracingIncludes`에 적는다.
 - **native 모듈이 남으면 대상 CPU에서 설치한 것으로 바꾼다.** builder를 `$BUILDPLATFORM`에서 돌리면 builder의 CPU용 파일이 들어온다.
 
-이미지를 만드는 CI에서 아래 검사를 돌린다. eslint, typescript, vite, vitest, playwright 등이 들어 있거나, 다른 CPU의 `.node` 파일이 있거나, root로 실행하거나, 서버·정적 파일이 빠졌으면 실패한다. 이미지에 파일을 더하지 않고 표준 입력으로 실행한다.
+이미지를 만드는 CI에서 아래 검사를 돌린다. eslint, typescript, vite, vitest, playwright 등이 들어 있거나, 다른 CPU의 `.node` 파일이 있거나, root로 실행하거나, 서버·정적 파일이 빠졌으면 실패한다. 관리 화면의 비밀번호 모듈은 배포 도구와 같은 방법으로 불러 저장소를 만들고 해시를 확인한다. 이미지에 파일을 더하지 않고 표준 입력으로 실행한다.
 
 ```bash
 docker run --rm -i --network none --entrypoint node "$IMAGE" - \
@@ -174,7 +181,7 @@ docker run --rm -i --network none --entrypoint node "$IMAGE" - \
   < node_modules/@kor-travel/ui/check-web-image.cjs
 ```
 
-`--forbid <패키지>`로 금지 목록을 더하고 `--require <경로>`로 앱이 꼭 필요로 하는 파일을 더한다. 이 검사는 화면 동작을 보장하지 않는다. 바꾸는 PR에서는 이미지를 띄워 로그인과 주요 화면, 지도를 확인하고 앞뒤 크기를 적는다.
+관리 화면이 없는 공개 웹에는 `--public-web`을 더한다. `--forbid <패키지>`로 금지 목록을 더하고 `--require <경로>`로 앱이 꼭 필요로 하는 파일을 더한다. 이 검사는 화면 동작을 보장하지 않는다. 바꾸는 PR에서는 이미지를 띄워 로그인과 주요 화면, 지도를 확인하고 앞뒤 크기를 적는다.
 
 ### 6.5 검증
 

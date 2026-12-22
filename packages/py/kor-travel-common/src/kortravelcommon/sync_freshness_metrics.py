@@ -35,7 +35,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, TypeVar
+from typing import TYPE_CHECKING, Final
 
 from .failure_cause import CAUSE_NONE, DEFAULT_LABELER, CauseLabeler
 from .sync_freshness import (
@@ -60,12 +60,9 @@ _PREFIX = re.compile(r"[a-z][a-z0-9_]*")
 _FAILING_STATUSES: Final = frozenset({"failed", "partial"})
 
 
-_Samples = TypeVar("_Samples", bytes, list[str])
-
-
 async def collect_scrape_group[Samples: (bytes, list[str])](
-    collect: Callable[[], Awaitable[_Samples]], *, on_error: Callable[[], None]
-) -> _Samples | None:
+    collect: Callable[[], Awaitable[Samples]], *, on_error: Callable[[], None]
+) -> Samples | None:
     """한 scrape의 선택 지표 묶음만 읽는다. 실패한 묶음은 노출에서 통째로 뺀다.
 
     조회와 렌더링을 한 함수 안에서 끝낸다. 성공한 빈 결과와 달리 실패는
