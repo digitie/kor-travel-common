@@ -315,7 +315,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 | 구분 | 항목 | 버전 |
 |---|---|---|
-| 파괴(minor) | 토큰 이름·의미 변경, `data-slot` 이름 변경·삭제, testid prop 이름 변경, §5 문구 변경, prop 기본값 변경(예: `manualSorting`·`type`·`headingLevel`·`emptyMessage`), 정렬 모드 의미 변경, export 이름 변경·삭제, CSS 파일 경로 변경, peer 범위 축소, deprecated alias 제거, heading 레벨 변경 | `1.N+1.0`. CHANGELOG `### Breaking` + 이관 절 필수. rc 대신 병합 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)) |
+| 파괴(minor) | 토큰 이름·의미 변경, `data-slot` 이름 변경·삭제, testid prop 이름 변경, §5 문구 변경, prop 기본값 변경(예: `manualSorting`·`type`·`headingLevel`·`emptyMessage`), 정렬 모드 의미 변경, export 이름 변경·삭제, CSS 파일 경로 변경, peer 범위 축소, deprecated alias 제거, heading 레벨 변경 | `1.N+1.0`. CHANGELOG `### Breaking` + 이관 절 필수. rc 대신 발행 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)) |
 | 비파괴(patch 이상) | 선택 prop 추가, 새 컴포넌트·subpath 추가, 슬롯 **추가**, variant 추가, 내부 클래스·DOM 깊이 변경, 버그 수정(계약 유지) | `1.N.M+1`(additive). 파괴 변경과 함께면 minor |
 | 폐기 | 토큰 이름·prop 폐기는 1 minor 동안 alias·경고 유지 후 다음 minor에서 제거 | 예고 → 제거 |
 | 독립 버전 | tokens·ui·py는 독립 버전. ui는 `@kor-travel/tokens`의 호환 minor 하나를 peer | 구체적 호환 조합은 [packages](../architecture/packages.md) UI 절·ADR-013 |

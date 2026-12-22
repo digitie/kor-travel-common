@@ -70,7 +70,7 @@
 
 - `docs/standards/*`는 리뷰 gate **비면제** 대상이다(브리프 D-04). 오탈자·동의 링크 수정만 면제이며 작성자가 아닌 merge 담당이 승인한다.
 - 규칙이 바뀌면 같은 PR에서 `CHANGELOG.md`, 관련 [consumer adoption runbook](../runbooks/consumer-adoption.md) 절, 영향받는 ADR 상태를 갱신한다([문서 유지보수 runbook](../runbooks/documentation-maintenance.md) §2).
-- 패키지 공개 계약(토큰 이름·의미, data-slot·testid, prop 기본값, CSS 파일 경로)을 바꾸는 규칙 변경은 [ui-contract.md](ui-contract.md) §9의 파괴 항목 절차(minor, `### Breaking` + 이관 절, 병합 전 앱 하나에서 시험)를 따른다.
+- 패키지 공개 계약(토큰 이름·의미, data-slot·testid, prop 기본값, CSS 파일 경로)을 바꾸는 규칙 변경은 [ui-contract.md](ui-contract.md) §9의 파괴 항목 절차(minor, `### Breaking` + 이관 절, 발행 전 앱 하나에서 시험)를 따른다.
 - 같은 규범을 두 문서에 복제하지 않는다. 상위 문서는 한두 문장 요약 + 정본 링크만 둔다.
 - 조사 문서(`docs/survey/`)의 오기 정정 값은 [survey README](../survey/README.md) §6.2를 따른다. 규칙 문서는 정정된 값을 인용한다.
 

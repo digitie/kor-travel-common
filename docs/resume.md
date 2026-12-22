@@ -1,6 +1,6 @@
 ## 2026-12-22 — UI·tokens·toast 1.7.4 발행과 1.8.0 준비
 
-1.7.4를 [발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.7.4-catalog.md#발행). 버전 표기를 1.8.0으로 올리고 1.x의 파괴 변경 규칙을 [ADR-026](adr/026-breaking-changes-ship-as-minor-in-1x.md)으로 정했다. 1.8.0은 아직 발행하지 않았다. 다음은 PinVi의 병합 전 시험, 이 변경의 병합, 병합본으로 배포 파일 제작·대조와 카탈로그 갱신, 태그와 Release다.
+1.7.4를 [발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.7.4-catalog.md#발행). 버전 표기를 1.8.0으로 올리고 1.x의 파괴 변경 규칙을 [ADR-026](adr/026-breaking-changes-ship-as-minor-in-1x.md)으로 정했다. 1.8.0은 아직 발행하지 않았다. 다음은 병합본으로 배포 파일 제작·대조와 카탈로그 갱신, PinVi 적용 PR에서의 시험, 태그와 Release다.
 
 ## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
 
