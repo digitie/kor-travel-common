@@ -1,3 +1,7 @@
+## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
+
+[보고서](reports/2026-12-22-ci-survey.md)와 [T-518](tasks/T-518-ci-speed-and-uniformity.md)에 측정값과 개선 순서를 정리했다. 다음은 앱별 Python 3.12 통일을 마치고, 정책 검사를 job 하나로 묶는 재사용 workflow를 만드는 것이다. 필수 검사 방식과 draft PR의 실행 범위는 소유자 결정이 필요하다.
+
 ## 2026-12-22 — UI·tokens·toast 1.8.0 제작본 확인
 
 [1.8.0 제작 기록](evidence/releases/ops-console-ui-1.8.0-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 다음은 PinVi 적용 PR에서의 시험이며, 통과하면 제작 커밋에 태그와 Release를 만든다.

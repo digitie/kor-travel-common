@@ -1,0 +1,63 @@
+# T-518 프로젝트별 CI 대기 시간 줄이기와 구성 통일
+
+- 상태: IN_PROGRESS
+- 우선순위: P2
+- Gate: 저장소별 CI와 개선 전후 측정
+- 선행: 없음
+
+## 목표
+
+PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소에서 중앙값 10분, p90 20분 이하로 줄이고 구성을 맞춘다. 근거는 [2026-12-22 조사](../reports/2026-12-22-ci-survey.md)에 있다.
+
+## 고정 결정
+
+- 시험을 빼거나 약하게 하지 않는다. 같은 시험의 중복만 없애고 나머지는 나누거나 병렬로 돌린다.
+- Python은 모든 저장소를 먼저 3.12로 통일하고, 끝나면 3.14로 옮긴다(소유자, 2026-12-22).
+- 필수 검사 이름에 언어나 데이터베이스 버전을 넣지 않는다.
+- 자체 runner는 쓰지 않는다. 대상 저장소가 모두 공개다.
+
+## 구현 범위
+
+- [x] 조사 결과와 다시 재는 도구 `tools/ci_timing.py`
+- [ ] 1. Python 3.12 통일(앱별 `claude/python-312` PR). common 패키지·도구·재사용 workflow도 3.12로 시험한다.
+- [ ] 2. 정책 검사를 job 하나로 묶은 재사용 workflow. 소비자 검사에서 common 자체 회귀를 뺀다.
+- [ ] 3. 2와 같은 검사를 push 전에 돌리는 한 명령
+- [ ] 4. 늘 끝나는 집계 `gate`와 그 시험, pinvi workflow 통합
+- [ ] 5. Map 통합·단위 시험 나누기
+- [ ] 6. transport, weather, pinvi 백엔드 시험의 병렬 실행과 조각 균형
+- [ ] 7. main에서만 캐시 저장
+- [ ] 8. 남은 중복 제거
+- [ ] 9. 공용 composite action과 빠진 검사 채우기. [T-401](T-401-reusable-workflows-quality.md), [T-403](T-403-consumer-ci-alignment.md)과 범위를 합칠지 먼저 정한다.
+
+## 범위 밖
+
+앱의 시험 내용 변경, 배포 자동화, 요금제 변경, 저장소 ruleset의 실제 변경(소유자 승인 뒤 따로 한다).
+
+## 예상 변경 파일
+
+- common: `.github/workflows/`의 재사용 workflow, `.github/actions/`, `tools/`, `docs/standards/ci-deploy.md`, `docs/runbooks/branch-protection.md`
+- 앱: `.github/workflows/`, `.python-version`, 시험 병렬화에 필요한 `conftest.py`
+
+## 수용 기준
+
+- [ ] 변경 전후에 모은 시험 개수가 같다. 나눈 조각의 합이 전체 목록과 같다.
+- [ ] `gate`가 앞 job의 실패, 취소, 예상하지 않은 건너뜀에서 실패하는 것을 시험으로 고정한다.
+- [ ] 단계마다 `tools/ci_timing.py`로 다시 재고 표본 수와 함께 남긴다.
+- [ ] 순서 1~5가 끝난 뒤 저장소별 중앙값과 p90을 목표와 비교한다.
+
+## 검증 명령
+
+```bash
+python -B -X utf8 -m unittest tests.test_ci_timing
+python tools/ci_timing.py collect --out <폴더> --since <날짜> --until <날짜>
+python tools/ci_timing.py report --data <폴더>
+```
+
+## evidence
+
+- 조사: [2026-12-22 보고서](../reports/2026-12-22-ci-survey.md), [job별 시간](../evidence/ci-2026-12/job-times.csv), [모의 계산](../evidence/ci-2026-12/whatif.py)
+- 순서 6의 병렬 실행 효과: `NOT_RUN(가정값만 있음)`
+
+## rollback
+
+저장소마다 PR 하나로 나눠 되돌린다. 필수 검사를 `gate`로 바꾼 뒤 되돌릴 때는 옛 이름의 검사가 main에서 도는지 먼저 확인하고 ruleset을 바꾼다.

@@ -1,0 +1,331 @@
+저장소,이벤트,workflow,job,표본,실행_중앙값_초,실행_p90_초,실행_최대_초,대기열_중앙값_초,대기열_p90_초
+common,pull_request,docs.yml,check-versions,25,10,15,15,3,52
+common,pull_request,docs.yml,docs,25,248,329,345,3,27
+common,pull_request,docs.yml,packages,25,316,365,372,3,16
+common,pull_request,docs.yml,secret-scan,25,86,113,119,3,55
+common,pull_request,docs.yml,tools (windows-2025),25,365,475,513,3,46
+common,pull_request,frontend.yml,frontend,15,140,173,227,3,44
+common,pull_request,python-package.yml,db-backup-postgres,14,56,73,79,3,32
+common,pull_request,python-package.yml,ops-postgres,14,82,86,88,3,111
+common,pull_request,python-package.yml,recovery (3.11),14,238,249,260,3,165
+common,pull_request,python-package.yml,recovery (3.13),14,238,252,254,3,180
+common,pull_request,workflows-selftest.yml,alembic-fixture / alembic (fixture),4,12,15,15,23,138
+common,pull_request,workflows-selftest.yml,contrast-node / contrast (node fixture),4,12,13,13,6,139
+common,pull_request,workflows-selftest.yml,contrast-python / contrast (python fixture),4,10,11,12,3,151
+common,pull_request,workflows-selftest.yml,docs-node / docs (node fixture),4,26,29,30,17,164
+common,pull_request,workflows-selftest.yml,docs-python / docs (python fixture),4,28,30,31,9,133
+common,pull_request,workflows-selftest.yml,fragments-fixture / fragments (fixture),4,12,13,14,16,74
+common,pull_request,workflows-selftest.yml,frontend guard (자기 ref와 어긋나면 실패),4,66,67,67,3,81
+common,pull_request,workflows-selftest.yml,"frontend-guard-pinned-ref / guard (package.json, package-lock.json, mobile)",4,70,80,81,6,37
+common,pull_request,workflows-selftest.yml,prometheus-rules-fixture / prometheus rules (fixture),3,16,18,19,22,178
+common,pull_request,workflows-selftest.yml,redaction-changed / redaction (changed fixture),4,10,11,12,15,17
+common,pull_request,workflows-selftest.yml,task-ledger-fixture / task ledger (fixture),4,9,10,10,15,24
+common,pull_request,workflows-selftest.yml,vendored-fixture / vendored copies (fixture),4,12,14,14,2,3
+common,pull_request,workflows-selftest.yml,versions-node / versions (node fixture),4,12,14,15,2,143
+common,pull_request,workflows-selftest.yml,versions-python / versions (python fixture),4,12,15,15,3,107
+common,push,docs.yml,check-versions,8,10,11,13,3,131
+common,push,docs.yml,docs,8,226,320,330,3,57
+common,push,docs.yml,packages,8,311,370,371,3,47
+common,push,docs.yml,secret-scan,8,82,96,111,3,203
+common,push,docs.yml,tools (windows-2025),8,653,743,764,4,144
+common,push,frontend.yml,frontend,8,135,181,201,3,78
+common,push,python-package.yml,db-backup-postgres,8,60,78,91,3,94
+common,push,python-package.yml,ops-postgres,8,81,87,89,3,207
+common,push,python-package.yml,recovery (3.11),8,228,250,250,3,104
+common,push,python-package.yml,recovery (3.13),8,211,230,248,3,196
+common,push,workflows-selftest.yml,alembic-fixture / alembic (fixture),1,11,11,11,39,39
+common,push,workflows-selftest.yml,contrast-node / contrast (node fixture),1,12,12,12,3,3
+common,push,workflows-selftest.yml,contrast-python / contrast (python fixture),1,12,12,12,3,3
+common,push,workflows-selftest.yml,docs-node / docs (node fixture),1,27,27,27,18,18
+common,push,workflows-selftest.yml,docs-python / docs (python fixture),1,26,26,26,36,36
+common,push,workflows-selftest.yml,fragments-fixture / fragments (fixture),1,13,13,13,2,2
+common,push,workflows-selftest.yml,frontend guard (자기 ref와 어긋나면 실패),1,54,54,54,14,14
+common,push,workflows-selftest.yml,"frontend-guard-pinned-ref / guard (package.json, package-lock.json, mobile)",1,70,70,70,3,3
+common,push,workflows-selftest.yml,prometheus-rules-fixture / prometheus rules (fixture),1,13,13,13,35,35
+common,push,workflows-selftest.yml,redaction-changed / redaction (changed fixture),1,29,29,29,3,3
+common,push,workflows-selftest.yml,task-ledger-fixture / task ledger (fixture),1,15,15,15,18,18
+common,push,workflows-selftest.yml,vendored-fixture / vendored copies (fixture),1,18,18,18,3,3
+common,push,workflows-selftest.yml,versions-node / versions (node fixture),1,9,9,9,24,24
+common,push,workflows-selftest.yml,versions-python / versions (python fixture),1,10,10,10,34,34
+concierge,pull_request,backend.yml,backend pytest,21,204,230,233,75,338
+concierge,pull_request,common-adoption.yml,dependencies,10,11,14,14,134,439
+concierge,pull_request,common-adoption.yml,docs / documentation-policy,9,11,16,16,278,601
+concierge,pull_request,common-adoption.yml,ledger / task-history,10,10,14,14,154,620
+concierge,pull_request,common-adoption.yml,migrations / migration-contract,10,12,15,15,145,363
+concierge,pull_request,common-frontend-policy.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",12,32,75,81,64,310
+concierge,pull_request,frontend.yml,check,16,288,344,430,67,363
+concierge,pull_request,journal.yml,journal / journal,21,11,16,19,45,369
+concierge,pull_request,prometheus-rules.yml,alerts / concierge-alerts,20,14,19,20,32,401
+concierge,pull_request,psycopg-policy.yml,Psycopg source policy,17,12,17,18,108,483
+concierge,push,backend.yml,backend pytest,6,194,242,263,76,317
+concierge,push,common-adoption.yml,dependencies,3,11,13,14,581,672
+concierge,push,common-adoption.yml,docs / documentation-policy,3,12,13,13,680,762
+concierge,push,common-adoption.yml,ledger / task-history,3,10,12,13,281,560
+concierge,push,common-adoption.yml,migrations / migration-contract,3,11,13,14,491,725
+concierge,push,common-frontend-policy.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",8,67,79,79,108,400
+concierge,push,frontend.yml,check,6,256,286,304,76,261
+concierge,push,prometheus-rules.yml,alerts / concierge-alerts,6,16,18,20,173,716
+concierge,push,psycopg-policy.yml,Psycopg source policy,8,10,14,17,129,559
+forest,pull_request,ci.yml,backend,18,6,9,10,21,199
+forest,pull_request,ci.yml,backend-tests (1/4),14,74,222,271,64,241
+forest,pull_request,ci.yml,backend-tests (2/4),14,84,266,281,167,343
+forest,pull_request,ci.yml,backend-tests (3/4),14,88,221,233,68,307
+forest,pull_request,ci.yml,backend-tests (4/4),14,78,279,285,70,366
+forest,pull_request,ci.yml,changes,18,6,8,8,48,350
+forest,pull_request,ci.yml,"common-policy / guard (packages/kor-travel-forest-admin/frontend/package.json, packages/kor-travel-forest-admin/f...",18,30,45,80,32,541
+forest,pull_request,ci.yml,forest-admin,18,79,124,150,16,212
+forest,pull_request,ci.yml,forest-mcp-ui,6,82,114,138,34,549
+forest,pull_request,ci.yml,gateway-probe,18,16,72,92,24,351
+forest,pull_request,common-adoption.yml,dependencies,18,10,14,16,24,482
+forest,pull_request,common-adoption.yml,docs / documentation-policy,18,11,15,17,36,407
+forest,pull_request,common-adoption.yml,migrations / migration-contract,18,10,14,15,35,223
+forest,pull_request,forest-admin-isolated-e2e.yml,e2e-changes,1,4,4,4,2,2
+forest,pull_request,forest-admin-isolated-e2e.yml,isolated-e2e,1,3,3,3,84,84
+forest,pull_request,forest-admin-isolated-e2e.yml,isolated-e2e (1/2),12,146,601,625,8,174
+forest,pull_request,forest-admin-isolated-e2e.yml,isolated-e2e (2/2),12,114,304,348,9,225
+forest,pull_request,journal.yml,fragments / journal,18,10,14,16,26,300
+forest,pull_request,journal.yml,task-ledger / task ledger,18,11,16,17,38,364
+forest,pull_request,journal.yml,vendored / common copies,18,12,17,18,44,428
+forest,pull_request,prometheus-rules.yml,rules / Forest alert rules,18,16,19,21,58,425
+forest,push,ci.yml,backend,8,7,8,9,15,154
+forest,push,ci.yml,backend-tests (1/4),8,76,220,266,103,614
+forest,push,ci.yml,backend-tests (2/4),8,76,251,252,89,640
+forest,push,ci.yml,backend-tests (3/4),8,86,233,258,42,143
+forest,push,ci.yml,backend-tests (4/4),8,81,225,257,63,545
+forest,push,ci.yml,changes,8,5,6,7,40,715
+forest,push,ci.yml,"common-policy / guard (packages/kor-travel-forest-admin/frontend/package.json, packages/kor-travel-forest-admin/f...",8,27,43,71,20,1138
+forest,push,ci.yml,forest-admin,8,78,104,137,59,214
+forest,push,ci.yml,forest-mcp-ui,2,93,99,101,773,1066
+forest,push,ci.yml,gateway-probe,8,16,68,69,32,626
+forest,push,common-adoption.yml,dependencies,8,10,12,13,18,289
+forest,push,common-adoption.yml,docs / documentation-policy,8,10,14,14,30,700
+forest,push,common-adoption.yml,migrations / migration-contract,8,9,10,11,46,501
+forest,push,forest-admin-isolated-e2e.yml,isolated-e2e (1/2),3,178,541,632,3,1691
+forest,push,forest-admin-isolated-e2e.yml,isolated-e2e (2/2),3,146,330,376,3,1590
+forest,push,journal.yml,fragments / journal,8,10,12,13,28,465
+forest,push,journal.yml,task-ledger / task ledger,8,11,14,15,70,676
+forest,push,journal.yml,vendored / common copies,8,12,15,16,48,800
+forest,push,prometheus-rules.yml,rules / Forest alert rules,8,14,21,22,39,753
+geo,pull_request,ci.yml,backend,22,152,173,180,42,197
+geo,pull_request,ci.yml,"common-policy / guard (kor-travel-geo-ui/package.json, kor-travel-geo-ui/package-lock.json, web)",22,50,79,88,24,134
+geo,pull_request,ci.yml,dagster,22,174,209,456,86,232
+geo,pull_request,ci.yml,frontend,22,207,238,267,77,242
+geo,pull_request,ci.yml,integration-postgis,22,155,191,283,52,277
+geo,pull_request,ci.yml,journal,22,9,12,16,38,164
+geo,pull_request,ci.yml,prometheus-rules,15,12,17,17,124,315
+geo,pull_request,ci.yml,psycopg-policy,22,10,14,14,98,341
+geo,pull_request,common-adoption.yml,dependencies,7,12,16,18,27,614
+geo,pull_request,common-adoption.yml,docs / documentation-policy,7,13,17,18,41,474
+geo,pull_request,common-adoption.yml,fragments / journal-contract,7,13,15,17,129,676
+geo,pull_request,common-adoption.yml,ledger / task-history,7,10,15,17,42,631
+geo,pull_request,common-adoption.yml,migrations / migration-contract,7,12,16,18,30,719
+geo,pull_request,prometheus-rules.yml,rules / Geo alert rules,7,18,22,22,28,520
+geo,push,ci.yml,backend,8,148,159,167,98,416
+geo,push,ci.yml,"common-policy / guard (kor-travel-geo-ui/package.json, kor-travel-geo-ui/package-lock.json, web)",8,66,81,87,66,259
+geo,push,ci.yml,dagster,8,183,202,206,191,417
+geo,push,ci.yml,frontend,8,206,281,329,176,466
+geo,push,ci.yml,integration-postgis,8,147,175,178,96,452
+geo,push,ci.yml,journal,8,11,13,14,163,473
+geo,push,ci.yml,prometheus-rules,6,11,16,16,266,313
+geo,push,ci.yml,psycopg-policy,8,11,12,13,70,180
+geo,push,common-adoption.yml,dependencies,2,13,13,13,59,100
+geo,push,common-adoption.yml,docs / documentation-policy,2,12,12,12,60,76
+geo,push,common-adoption.yml,fragments / journal-contract,2,12,14,15,199,234
+geo,push,common-adoption.yml,ledger / task-history,2,12,12,12,372,558
+geo,push,common-adoption.yml,migrations / migration-contract,2,11,12,12,118,125
+geo,push,prometheus-rules.yml,rules / Geo alert rules,2,15,16,16,134,192
+manager,pull_request,ci.yml,Prometheus 설정 검사,25,11,14,16,71,337
+manager,pull_request,ci.yml,fragments / 작업 기록 조각,25,12,17,20,46,266
+manager,pull_request,ci.yml,vendored-backup / Common 백업 사본 동기화,20,12,16,17,66,381
+manager,pull_request,ci.yml,vendored-copies / Common 사본 동기화,25,12,17,18,56,356
+manager,pull_request,ci.yml,공통 backend 애플리케이션 정책,25,9,12,14,49,241
+manager,pull_request,ci.yml,백엔드 검사,25,186,234,380,56,330
+manager,pull_request,ci.yml,프론트엔드 검사,25,12,218,232,63,300
+manager,pull_request,common-adoption.yml,dependencies,16,12,14,15,28,396
+manager,pull_request,common-adoption.yml,docs / documentation-policy,15,12,17,19,81,373
+manager,pull_request,common-adoption.yml,ledger / task-history,16,14,16,19,76,386
+manager,pull_request,common-frontend-policy.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",9,39,79,82,46,133
+manager,pull_request,prometheus-rules.yml,rules / Manager alert rules,16,16,22,22,51,255
+manager,push,ci.yml,Prometheus 설정 검사,8,11,14,14,156,790
+manager,push,ci.yml,fragments / 작업 기록 조각,8,11,14,15,64,980
+manager,push,ci.yml,vendored-backup / Common 백업 사본 동기화,5,13,18,19,157,299
+manager,push,ci.yml,vendored-copies / Common 사본 동기화,8,12,15,16,160,721
+manager,push,ci.yml,공통 backend 애플리케이션 정책,8,10,10,10,160,277
+manager,push,ci.yml,백엔드 검사,8,225,232,234,112,1005
+manager,push,ci.yml,프론트엔드 검사,8,181,202,205,98,715
+manager,push,common-adoption.yml,dependencies,3,9,15,16,460,858
+manager,push,common-adoption.yml,docs / documentation-policy,3,10,12,13,837,934
+manager,push,common-adoption.yml,ledger / task-history,3,14,15,15,403,1132
+manager,push,common-frontend-policy.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",8,48,73,75,45,841
+manager,push,prometheus-rules.yml,rules / Manager alert rules,3,16,18,18,342,889
+map,pull_request,ci.yml,pytest (Python 3.11),24,920,1256,1304,152,716
+map,pull_request,ci.yml,pytest (Python 3.12),24,1089,1343,1450,176,752
+map,pull_request,ci.yml,pytest (Python 3.13),24,790,1060,1207,176,669
+map,pull_request,ci.yml,pytest fixture replay,24,50,57,61,88,573
+map,pull_request,ci.yml,"pytest integration (PostGIS, pg18)",24,44,53,56,15,93
+map,pull_request,ci.yml,"pytest integration run (PostGIS, pg18)",18,861,1154,1181,49,222
+map,pull_request,ci.yml,통합 시험 범위 판정,24,8,11,12,155,713
+map,pull_request,common-adoption.yml,dependencies,16,17,19,20,76,224
+map,pull_request,common-frontend-policy.yml,"common-policy / guard (packages/kor-travel-map-admin/frontend/package.json, package-lock.json, packages/kor-trave...",25,67,82,89,24,297
+map,pull_request,common-repo-tooling.yml,alembic / alembic,22,14,18,27,55,310
+map,pull_request,common-repo-tooling.yml,fragments / fragments,22,18,21,21,90,406
+map,pull_request,common-repo-tooling.yml,redaction / redaction,22,19,23,24,24,298
+map,pull_request,common-repo-tooling.yml,task-ledger / task ledger,22,16,19,22,62,394
+map,pull_request,docker-images.yml,production Dockerfiles build,24,303,321,369,30,287
+map,pull_request,frontend.yml,admin mocked e2e,23,7,9,11,53,290
+map,pull_request,frontend.yml,admin mocked e2e run,11,356,381,393,124,308
+map,pull_request,frontend.yml,mocked e2e 범위 판정,23,8,11,12,74,720
+map,pull_request,frontend.yml,type-check + next build (Node 20),24,182,227,236,36,288
+map,pull_request,lint.yml,lint,24,76,90,95,28,482
+map,pull_request,openapi.yml,openapi-drift,24,48,55,57,66,437
+map,pull_request,prometheus-rules.yml,alerts / map-alerts,19,16,22,23,47,295
+map,push,ci.yml,pytest (Python 3.11),8,1076,1264,1280,352,434
+map,push,ci.yml,pytest (Python 3.12),8,906,1271,1293,316,524
+map,push,ci.yml,pytest (Python 3.13),8,1030,1166,1197,242,390
+map,push,ci.yml,pytest fixture replay,8,48,53,56,242,535
+map,push,ci.yml,"pytest integration (PostGIS, pg18)",8,46,53,54,7,47
+map,push,ci.yml,"pytest integration run (PostGIS, pg18)",8,917,1054,1198,97,656
+map,push,ci.yml,통합 시험 범위 판정,8,8,10,10,252,569
+map,push,common-adoption.yml,dependencies,4,20,21,21,68,321
+map,push,common-frontend-policy.yml,"common-policy / guard (packages/kor-travel-map-admin/frontend/package.json, package-lock.json, packages/kor-trave...",8,72,82,83,132,365
+map,push,common-repo-tooling.yml,alembic / alembic,6,12,14,15,184,526
+map,push,common-repo-tooling.yml,fragments / fragments,6,18,20,21,120,178
+map,push,common-repo-tooling.yml,redaction / redaction,6,16,20,20,144,446
+map,push,common-repo-tooling.yml,task-ledger / task ledger,6,15,18,19,46,274
+map,push,docker-images.yml,production Dockerfiles build,8,314,329,339,112,348
+map,push,frontend.yml,admin mocked e2e,6,6,8,8,61,834
+map,push,frontend.yml,admin mocked e2e run,6,343,374,377,48,622
+map,push,frontend.yml,mocked e2e 범위 판정,6,8,10,11,82,207
+map,push,frontend.yml,type-check + next build (Node 20),8,186,230,237,120,333
+map,push,lint.yml,lint,8,74,85,103,102,385
+map,push,openapi.yml,openapi-drift,8,47,58,66,40,198
+map,push,prometheus-rules.yml,alerts / map-alerts,5,15,20,22,46,239
+pinvi,pull_request,aggregate-ci.yml,Aggregate CI gate,12,158,947,1019,33,350
+pinvi,pull_request,api.yml,contract-pin-consistency,12,21,26,29,100,345
+pinvi,pull_request,api.yml,docker-provenance-image,12,60,67,71,109,333
+pinvi,pull_request,api.yml,integration-test (1),12,324,378,386,160,378
+pinvi,pull_request,api.yml,integration-test (2),12,308,341,356,123,343
+pinvi,pull_request,api.yml,integration-test (3),12,272,309,319,182,409
+pinvi,pull_request,api.yml,integration-test (4),12,278,319,342,166,352
+pinvi,pull_request,api.yml,lint-typecheck-test,12,220,244,260,98,350
+pinvi,pull_request,codex-pr-review.yml,Post MCP review reminder,12,8,10,10,22,364
+pinvi,pull_request,common-adoption.yml,common-adoption-locks,13,16,20,21,12,479
+pinvi,pull_request,common-adoption.yml,docs / documentation-policy,13,17,22,22,67,580
+pinvi,pull_request,common-adoption.yml,ledger / task-history,13,13,19,20,94,606
+pinvi,pull_request,common-adoption.yml,migrations / migration-contract,13,12,15,16,82,704
+pinvi,pull_request,common-frontend-policy.yml,"common-policy-mobile / guard (apps/mobile/package.json, package-lock.json, apps/mobile, mobile)",8,30,72,78,156,415
+pinvi,pull_request,common-frontend-policy.yml,"common-policy-web / guard (apps/web/package.json, package-lock.json, apps/web, web)",8,33,69,80,118,361
+pinvi,pull_request,doc-fragments.yml,doc-fragments,1,19,19,19,15,15
+pinvi,pull_request,doc-fragments.yml,doc-fragments / doc-fragments,24,14,18,21,49,293
+pinvi,pull_request,etl.yml,docker-image,5,62,69,70,68,317
+pinvi,pull_request,etl.yml,sanity,5,50,62,65,276,395
+pinvi,pull_request,mobile.yml,mobile-doctor,6,42,49,52,234,464
+pinvi,pull_request,mobile.yml,mobile-export,6,218,236,241,117,392
+pinvi,pull_request,mobile.yml,mobile-lint,6,34,58,76,176,368
+pinvi,pull_request,mobile.yml,mobile-typecheck,6,56,63,67,158,538
+pinvi,pull_request,mobile.yml,mobile-wasm-macos,6,125,160,173,214,464
+pinvi,pull_request,prometheus-rules.yml,prometheus-rules,3,3,5,5,138,212
+pinvi,pull_request,prometheus-rules.yml,rules / pinvi-alerts,3,15,22,24,230,406
+pinvi,pull_request,web.yml,docker-image,7,233,254,258,137,282
+pinvi,pull_request,web.yml,e2e (canvas),7,284,347,349,169,449
+pinvi,pull_request,web.yml,e2e (mocked),7,379,387,391,75,638
+pinvi,pull_request,web.yml,frontend-static,7,108,134,140,112,539
+pinvi,pull_request,web.yml,lint-typecheck-build,7,178,223,227,52,261
+pinvi,push,api.yml,contract-pin-consistency,7,20,22,23,7,91
+pinvi,push,api.yml,docker-provenance-image,7,58,66,72,8,106
+pinvi,push,api.yml,integration-test (1),7,306,337,344,6,147
+pinvi,push,api.yml,integration-test (2),7,324,358,359,23,146
+pinvi,push,api.yml,integration-test (3),7,268,309,313,21,94
+pinvi,push,api.yml,integration-test (4),7,286,327,328,8,61
+pinvi,push,api.yml,lint-typecheck-test,7,207,223,233,19,49
+pinvi,push,common-adoption.yml,common-adoption-locks,2,14,14,14,146,239
+pinvi,push,common-adoption.yml,docs / documentation-policy,2,16,20,21,75,99
+pinvi,push,common-adoption.yml,ledger / task-history,2,16,18,19,261,467
+pinvi,push,common-adoption.yml,migrations / migration-contract,2,16,18,18,20,34
+pinvi,push,common-frontend-policy.yml,"common-policy-mobile / guard (apps/mobile/package.json, package-lock.json, apps/mobile, mobile)",8,68,81,81,27,74
+pinvi,push,common-frontend-policy.yml,"common-policy-web / guard (apps/web/package.json, package-lock.json, apps/web, web)",8,67,76,80,5,212
+pinvi,push,etl.yml,docker-image,2,62,63,63,7,7
+pinvi,push,etl.yml,sanity,2,52,53,53,14,20
+pinvi,push,mobile.yml,mobile-doctor,5,42,48,52,8,177
+pinvi,push,mobile.yml,mobile-export,5,236,246,251,7,139
+pinvi,push,mobile.yml,mobile-lint,5,37,47,51,7,66
+pinvi,push,mobile.yml,mobile-typecheck,5,66,69,70,32,56
+pinvi,push,mobile.yml,mobile-wasm-macos,5,123,142,154,15,379
+pinvi,push,web.yml,docker-image,5,234,251,255,21,138
+pinvi,push,web.yml,e2e (canvas),5,334,357,362,20,145
+pinvi,push,web.yml,e2e (mocked),5,293,379,396,25,197
+pinvi,push,web.yml,frontend-static,5,93,112,124,7,195
+pinvi,push,web.yml,lint-typecheck-build,5,180,232,246,8,182
+transport,pull_request,ci.yml,backend,25,9,11,12,11,128
+transport,pull_request,ci.yml,backend-tests (1/4),21,783,942,954,32,182
+transport,pull_request,ci.yml,backend-tests (2/4),21,899,1055,1190,17,367
+transport,pull_request,ci.yml,backend-tests (3/4),21,819,1063,1110,61,333
+transport,pull_request,ci.yml,backend-tests (4/4),21,671,930,972,42,320
+transport,pull_request,ci.yml,changes,25,6,8,11,14,409
+transport,pull_request,ci.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",25,33,79,82,12,1182
+transport,pull_request,ci.yml,"common-policy / guard (packages/kor-travel-transport-admin/frontend/package.json, packages/kor-travel-transport-a...",25,40,83,87,4,1106
+transport,pull_request,ci.yml,frontend,25,86,110,122,9,156
+transport,pull_request,ci.yml,fuel-mcp-ui,25,101,139,143,13,326
+transport,pull_request,ci.yml,gateway-probe,25,70,73,76,13,627
+transport,pull_request,ci.yml,transport-admin,25,128,165,191,21,290
+transport,pull_request,common-adoption.yml,dependencies,14,12,17,19,34,509
+transport,pull_request,common-adoption.yml,docs / documentation-policy,14,12,17,20,86,1059
+transport,pull_request,common-adoption.yml,migrations / migration-contract,14,10,16,17,24,1071
+transport,pull_request,journal.yml,fragments / journal,24,14,17,20,10,483
+transport,pull_request,journal.yml,journal,1,8,8,8,6,6
+transport,pull_request,journal.yml,task-ledger / task ledger,24,11,16,17,4,838
+transport,pull_request,journal.yml,vendored / common copies,24,14,17,18,6,471
+transport,pull_request,prometheus-rules.yml,rules / Transport alert rules,17,16,18,23,20,685
+transport,pull_request,transport-admin-isolated-e2e.yml,isolated-e2e (1/2),13,542,653,664,19,487
+transport,pull_request,transport-admin-isolated-e2e.yml,isolated-e2e (2/2),13,347,411,425,6,465
+transport,pull_request,transport-admin-isolated-e2e.yml,parking-admin (chromium·firefox),13,368,403,474,9,457
+transport,push,ci.yml,backend,8,8,11,12,16,132
+transport,push,ci.yml,backend-tests (1/4),8,668,818,967,27,330
+transport,push,ci.yml,backend-tests (2/4),8,759,926,1078,22,232
+transport,push,ci.yml,backend-tests (3/4),8,786,962,1047,14,206
+transport,push,ci.yml,backend-tests (4/4),8,802,930,932,7,92
+transport,push,ci.yml,changes,8,6,7,7,22,101
+transport,push,ci.yml,"common-policy / guard (frontend/package.json, frontend/package-lock.json, web)",8,46,83,85,10,200
+transport,push,ci.yml,"common-policy / guard (packages/kor-travel-transport-admin/frontend/package.json, packages/kor-travel-transport-a...",8,56,80,83,3,77
+transport,push,ci.yml,frontend,8,97,116,120,14,460
+transport,push,ci.yml,fuel-mcp-ui,8,110,128,136,26,111
+transport,push,ci.yml,gateway-probe,8,69,73,78,11,138
+transport,push,ci.yml,transport-admin,8,156,181,187,18,540
+transport,push,common-adoption.yml,dependencies,3,15,16,16,120,134
+transport,push,common-adoption.yml,docs / documentation-policy,3,11,11,11,161,215
+transport,push,common-adoption.yml,migrations / migration-contract,3,9,11,12,36,284
+transport,push,journal.yml,fragments / journal,8,12,16,18,3,189
+transport,push,journal.yml,task-ledger / task ledger,8,14,16,17,4,198
+transport,push,journal.yml,vendored / common copies,8,14,16,16,10,220
+transport,push,prometheus-rules.yml,rules / Transport alert rules,5,18,19,19,20,349
+transport,push,transport-admin-isolated-e2e.yml,isolated-e2e (1/2),5,598,664,668,8,308
+transport,push,transport-admin-isolated-e2e.yml,isolated-e2e (2/2),5,365,417,421,8,246
+transport,push,transport-admin-isolated-e2e.yml,parking-admin (chromium·firefox),5,372,467,467,15,288
+weather,pull_request,ci.yml,backend-dependency-policy,21,9,11,12,124,368
+weather,pull_request,ci.yml,"common-policy / guard (packages/kor-travel-weather-admin/frontend/package.json, packages/kor-travel-weather-admin...",21,34,78,82,35,192
+weather,pull_request,ci.yml,frontend,21,270,351,357,142,284
+weather,pull_request,ci.yml,python-static,21,79,87,94,55,360
+weather,pull_request,ci.yml,python-test (1/3),21,435,510,511,166,333
+weather,pull_request,ci.yml,python-test (2/3),21,380,413,422,163,402
+weather,pull_request,ci.yml,python-test (3/3),21,395,467,488,102,379
+weather,pull_request,common-adoption.yml,dependencies,7,9,10,11,66,451
+weather,pull_request,common-adoption.yml,docs / documentation-policy,7,12,15,16,68,708
+weather,pull_request,common-adoption.yml,migrations / migration-contract,7,9,12,13,98,675
+weather,pull_request,common-copies.yml,vendored / common copies,21,13,15,22,31,218
+weather,pull_request,journal.yml,journal / journal,21,12,15,18,28,127
+weather,pull_request,prometheus-rules.yml,rules / Weather alert rules,7,24,25,25,114,623
+weather,pull_request,task-ledger.yml,task-ledger / task ledger,21,11,14,15,20,207
+weather,push,ci.yml,backend-dependency-policy,8,10,10,11,50,217
+weather,push,ci.yml,"common-policy / guard (packages/kor-travel-weather-admin/frontend/package.json, packages/kor-travel-weather-admin...",8,65,79,84,16,108
+weather,push,ci.yml,frontend,8,327,364,364,42,253
+weather,push,ci.yml,python-static,8,76,86,89,49,295
+weather,push,ci.yml,python-test (1/3),8,444,504,521,74,269
+weather,push,ci.yml,python-test (2/3),8,368,414,426,70,248
+weather,push,ci.yml,python-test (3/3),8,366,426,468,80,187
+weather,push,common-adoption.yml,dependencies,2,14,16,16,82,108
+weather,push,common-adoption.yml,docs / documentation-policy,2,11,13,13,85,145
+weather,push,common-adoption.yml,migrations / migration-contract,2,8,9,9,50,51
+weather,push,common-copies.yml,vendored / common copies,4,12,14,15,48,169
+weather,push,journal.yml,journal / journal,8,11,14,16,52,97
+weather,push,prometheus-rules.yml,rules / Weather alert rules,2,26,27,27,90,120
+weather,push,task-ledger.yml,task-ledger / task ledger,5,10,12,14,51,81
