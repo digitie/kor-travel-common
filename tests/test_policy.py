@@ -227,6 +227,20 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.call()[0], 1)
         self.assertEqual(self.call("--event", "push", "--base", "0" * 40)[0], 0)
 
+    def test_renamed_file_is_still_checked_for_production_values(self):
+        (self.app / "docs").mkdir()
+        (self.app / ".prod-redaction-patterns").write_text("x\n", encoding="utf-8")
+        (self.app / "docs/a.md").write_text("줄\n" * 20, encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "a")
+        self.git("mv", "docs/a.md", "docs/b.md")
+        self.git("commit", "-q", "-m", "b")
+        tables = {"redaction": [{"scope": "docs", "changed-only": True}]}
+        for base, commands in (("HEAD^1", 1), ("HEAD", 0)):
+            with self.subTest(base):
+                checks = policy.build(self.app, "x", tables, base, pull_request=True, ci=True, config=policy.CONFIG)
+                self.assertEqual(len(checks[0].commands), commands)
+
     def test_bad_settings_fail(self):
         for text in (HEAD + "[typo]\n", "= ", HEAD + own("같음", "pass") * 2):
             self.commit(text)
