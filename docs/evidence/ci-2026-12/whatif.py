@@ -14,6 +14,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tools import ci_timing as ci  # noqa: E402
 
+# common #310에서 changes는 9초, gate는 7초 걸렸다.
+SHORT_JOB = 10
 WINDOW = ("2026-12-21T01:30", "2026-12-21T08:00")
 SMALL = re.compile(r"policy|guard|journal|fragments|ledger|vendored|copies|alert|rules|redaction|alembic|migration|"
                    r"dependencies|adoption|documentation|조각|동기화|정책|Prometheus|Psycopg|contract-pin", re.I)
@@ -83,13 +85,60 @@ def half_backend(plan):
                 job["length"] = 60 + (job["length"] - 60) / 2
 
 
+def one_workflow(plan):
+    """PR의 workflow를 하나로 모으고 앞에 changes를 넣는다. 정책이 아닌 job은 changes가 끝난 뒤 시작한다."""
+    before = {}
+    found = ci.batches([item["run"] for item in plan.values() if item["jobs"]], "pull_request")
+    for batch in sorted(found, key=lambda batch: batch[0]["created_at"]):
+        repo, branch = batch[0]["repo"], batch[0]["head_branch"]
+        items = [plan.pop(str(run["id"])) for run in batch]
+        states = {item["run"]["conclusion"] for item in items}
+        state = "success" if states == {"success"} else "cancelled" if "cancelled" in states else "failure"
+        born, jobs = min(item["created"] for item in items), []
+        for number, item in enumerate(items):
+            for job in item["jobs"]:
+                after = f"{number} {job['after']}" if job["after"] else None
+                if not after and not SMALL.search(job["name"]) and not job["name"].startswith("changes"):
+                    after = "changes"
+                jobs.append({**job, "name": f"{number} {job['name']}", "after": after})
+        jobs.append({"name": "changes", "created": born + 2, "length": SHORT_JOB, "finish": 0, "kept": True, "after": None, "lag": 0.0})
+        key = str(batch[0]["id"])
+        plan[key] = {"run": {**items[0]["run"], "conclusion": state}, "created": born, "jobs": jobs}
+        # 앞 push가 취소됐으면 그 실행이 완전히 끝나야 새 실행이 시작된다(cancel-in-progress).
+        if (earlier := before.get((repo, branch))) and plan[earlier]["run"]["conclusion"] == "cancelled":
+            plan[key]["behind"] = earlier
+        before[repo, branch] = key
+
+
+def add_gate(plan, on_cancel):
+    """나머지가 모두 끝난 뒤 도는 gate. `always()`면 취소된 실행에서도 runner를 기다린다(on_cancel)."""
+    for item in plan.values():
+        if item["run"]["event"] == "pull_request" and item["jobs"] and (on_cancel or item["run"]["conclusion"] != "cancelled"):
+            item["jobs"].append({"name": "gate", "created": 0, "length": SHORT_JOB, "finish": 0, "kept": True,
+                                 "after": ci.ALL, "lag": 2.0})
+
+
+def gate_always(plan):
+    one_workflow(plan)
+    add_gate(plan, True)
+
+
+def gate_unless_cancelled(plan):
+    one_workflow(plan)
+    add_gate(plan, False)
+
+
 def main():
     runs, jobs = ci.load(Path(sys.argv[1]))
     base = ci.replay_jobs(runs, jobs, *WINDOW)
     basic = [one_python, merge_small, no_waiting_job]
     cases = [("현재", []), ("Map Python 하나", [one_python]), ("짧은 검사 묶기", [merge_small]),
              ("기다리기만 하는 job 없애기", [no_waiting_job]), ("위 셋", basic), ("위 셋 + Map 분할", [*basic, split_map]),
-             ("위 넷 + 백엔드 병렬(가정)", [*basic, split_map, half_backend])]
+             ("위 넷 + 백엔드 병렬(가정)", [*basic, split_map, half_backend]),
+             ("위 셋 + changes·gate(always)", [*basic, gate_always]),
+             ("위 셋 + changes·gate(!cancelled)", [*basic, gate_unless_cancelled]),
+             ("모두 + changes·gate(always)", [*basic, split_map, half_backend, gate_always]),
+             ("모두 + changes·gate(!cancelled)", [*basic, split_map, half_backend, gate_unless_cancelled])]
     print("| 경우 | 대기열 중앙값 | 대기열 p90 | PR 중앙값 | PR p90 | job 수 | runner 분 |\n|---|---|---|---|---|---|---|")
     for name, changes in cases:
         plan = copy.deepcopy(base)

@@ -27,10 +27,11 @@ REPOS = {
     "transport": "kor-travel-transport", "weather": "kor-travel-weather",
     "concierge": "kor-travel-concierge", "forest": "kor-travel-forest",
 }
-RUN_KEYS = ("id", "path", "event", "status", "conclusion", "head_sha", "created_at",
+RUN_KEYS = ("id", "path", "event", "status", "conclusion", "head_sha", "head_branch", "created_at",
             "run_started_at", "updated_at", "run_attempt")
 JOB_KEYS = ("name", "conclusion", "created_at", "started_at", "completed_at", "labels", "steps")
 FAILED = {"failure", "timed_out", "startup_failure"}
+ALL = "*"
 BATCH_SECONDS = 120
 
 
@@ -216,28 +217,57 @@ def replay_jobs(runs: list[dict], jobs: dict[str, list[dict]], start: str, end: 
 
 
 def replay(plan: dict[str, dict], slots: int, gap: float = 5.0) -> tuple[list[float], dict[str, float]]:
-    """job을 만든 순서대로 `slots`개 자리에 넣는다. 대기 시간 목록과 실행별 끝난 시각을 돌려준다."""
+    """job을 만든 순서대로 `slots`개 자리에 넣는다. 대기 시간 목록과 실행별 끝난 시각을 돌려준다.
+
+    `after`가 `ALL`인 job은 그 실행의 나머지가 모두 끝난 뒤 시작한다. 실행의 `behind`는 먼저 끝나야 하는 앞 실행이다.
+    """
     arrivals: list = []
     ready: list = []
     busy: list = []
     order = 0
+    left = {key: len(item["jobs"]) for key, item in plan.items()}
+    held = defaultdict(list)
     for key, item in plan.items():
-        names = {job["name"] for job in item["jobs"]}
+        names = {job["name"] for job in item["jobs"]} | {ALL}
         for job in item["jobs"]:
-            if job["after"] not in names:
+            if job["after"] in names:
+                continue
+            if left.get(item.get("behind")):
+                held[item["behind"]].append((key, job))
+            else:
                 heapq.heappush(arrivals, (job["created"], order, key, job))
                 order += 1
     waited, ends = [], {}
+
+    def leave(key: str, job: dict, now: float, done: bool) -> None:
+        """끝났거나 시작하지 못하고 취소된 job을 세고, 그것을 기다리던 job을 내놓는다."""
+        nonlocal order
+        children = [child for child in plan[key]["jobs"] if child["after"] == job["name"]]
+        left[key] -= 1
+        if done:
+            for child in children:
+                heapq.heappush(arrivals, (now + child["lag"], order, key, child))
+                order += 1
+        else:
+            for child in children:
+                leave(key, child, now, False)
+        final = [child for child in plan[key]["jobs"] if child["after"] == ALL]
+        if final and job not in final and left[key] == len(final):
+            for child in final:
+                heapq.heappush(arrivals, (now + child["lag"], order, key, child))
+                order += 1
+        if not left[key]:
+            for other, first in held.pop(key, []):
+                heapq.heappush(arrivals, (max(now, first["created"]), order, other, first))
+                order += 1
+
     while arrivals or busy:
         now = min(queue[0][0] for queue in (arrivals, busy) if queue)
         while busy and busy[0][0] <= now:
             _, _, key, job = heapq.heappop(busy)
             slots += 1
             ends[key] = max(ends.get(key, 0), now)
-            for child in plan[key]["jobs"]:
-                if child["after"] == job["name"]:
-                    heapq.heappush(arrivals, (now + child["lag"], order, key, child))
-                    order += 1
+            leave(key, job, now, True)
         while arrivals and arrivals[0][0] <= now:
             created, _, key, job = heapq.heappop(arrivals)
             heapq.heappush(ready, (created, order, key, job))
@@ -247,6 +277,7 @@ def replay(plan: dict[str, dict], slots: int, gap: float = 5.0) -> tuple[list[fl
             length = job["length"]
             if not job["kept"]:
                 if now >= job["finish"]:
+                    leave(key, job, now, False)
                     continue
                 length = max(1, min(length, job["finish"] - now))
             waited.append(now - created)

@@ -65,6 +65,21 @@ class CiTimingTests(unittest.TestCase):
         self.assertEqual(waited, [0])
         self.assertEqual(list(ends), ["1"])
 
+    def test_replay_runs_the_gate_last_and_holds_the_next_run_until_the_cancelled_one_ends(self):
+        def item(number, name, created, length, after=None, kept=True, finish=0):
+            return {"name": f"{number}{name}", "created": created, "length": length, "finish": finish, "kept": kept,
+                    "after": after, "lag": 0.0}
+
+        def plan(gate):
+            old = [item(1, "test", 0, 60, kept=False, finish=60), item(1, "late", 0, 30, "1test", False, 60)]
+            return {"other": {"jobs": [item(3, "long", 0, 100)]},
+                    "old": {"jobs": old + ([item(1, "gate", 0, 10, ci.ALL)] if gate else [])},
+                    "new": {"behind": "old", "jobs": [item(2, "test", 50, 20), item(2, "gate", 0, 10, ci.ALL)]}}
+
+        # 자리가 둘이면 옛 실행의 gate가 끝난 70초에야 새 실행이 시작한다. gate가 없으면 60초다.
+        self.assertEqual(ci.replay(plan(True), 2, gap=0)[1], {"old": 70, "new": 100, "other": 100})
+        self.assertEqual(ci.replay(plan(False), 2, gap=0)[1], {"old": 60, "new": 90, "other": 100})
+
 
 if __name__ == "__main__":
     unittest.main()
