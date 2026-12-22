@@ -107,8 +107,8 @@ test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page, brows
   await expectNoTrace(page);
 });
 
-for (const gap of [0, 10, 20, 30]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "WebKit은 수십 ms 안에 겹친 이동을 하나로 합친다. 사람이 누르는 간격은 다른 시험이 본다.");
+for (const gap of [0, 10, 20, 30, 100]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium" && gap < 100, "Firefox와 WebKit은 수십 ms 안에 겹친 이동을 하나로 합친다.");
   await open(page);
   await expectSettledAt(page, 1);
   await page.evaluate(wait => {
@@ -262,6 +262,8 @@ test("바깥을 눌러 닫아도 기록이 남지 않는다", async ({ page }) =
 test.describe("끌기", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   async function drag(page: Page, distance: number) {
+    // 패널이 움직이는 중에 누르면 머리글이 아니라 본문의 이동 버튼이 눌릴 수 있다.
+    await sheet(page).evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
     const box = (await page.locator('[data-slot="detail-sheet-title"]').boundingBox())!;
     const x = box.x + 20;
     const y = box.y + box.height / 2;
