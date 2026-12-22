@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
+
+[1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 다음은 PinVi에서의 시험이며, 통과하면 제작 커밋에 태그와 Release를 만든다. 다른 앱은 이 카탈로그로 1.8.1을 적용한다.
+
 ## 2026-12-22 — UI·tokens·toast 1.8.1 준비
 
 루트가 없는 앱에서 뒤로 가기가 창을 닫지 못하던 결함을 고치고([T-227](tasks/T-227-back-dismiss-detail-sheet.md)) forest 관리 메뉴를 숲 초록으로 바꿨다([T-515](tasks/T-515-forest-consumer.md)). 다음은 독립 리뷰 두 건, 병합, 배포 파일 제작과 카탈로그 갱신이다. 1.8.0은 PinVi와 forest만 쓰고 Weather·Geo·Map·Concierge·Transport·Manager는 1.8.1부터 올린다. 1.8.1 태그와 Release는 PinVi 시험이 통과한 뒤 만든다.
