@@ -268,6 +268,18 @@ for (const { name, path, previous, late, rooted } of [
     await expectNoTrace(page);
   });
 
+  test("다른 사이트에서 왔으면 창을 닫은 뒤 뒤로 한 번에 그 사이트로 돌아간다", async ({ page }) => {
+    test.skip(late, "링크로 옮긴 화면의 앞은 늘 같은 사이트다.");
+    await page.goto("http://localhost:13010/radix-contracts");
+    await page.goto(path);
+    await button(page, "첫 장소").click();
+    await button(page, "닫기").click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expectSettled(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/localhost/);
+  });
+
   test("창을 연 채 링크로 이동하면 돌아올 때 닫힌 창의 기록을 건너뛴다", async ({ page }) => {
     await open(page);
     await page.getByRole("link", { name: "다음 페이지로" }).click();

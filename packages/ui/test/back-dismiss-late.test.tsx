@@ -109,6 +109,20 @@ it.each(["상세 열기", "날씨 열기"])("닫힌 창의 기록이 남아도 �
   expect(shown).toBe("/previous");
 });
 
+it("새 탭의 첫 화면에서는 갈 곳을 기다리지 않고 바로 다음 이동을 받는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  await click("상세 닫기");
+  vi.stubGlobal("navigation", { canGoBack: false, canGoForward: true });
+  const leave = vi.spyOn(history, "go").mockImplementation(() => {});
+  await back();
+  expect(leave.mock.calls).toEqual([[-1]]);
+  leave.mockRestore();
+  go("/trips/1");
+  expect(location.pathname).toBe("/trips/1");
+  vi.unstubAllGlobals();
+});
+
 it("남은 기록은 다음에 연 창이 이어서 쓴다", async () => {
   render(<Screens />);
   await click("상세 열기");

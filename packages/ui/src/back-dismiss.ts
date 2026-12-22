@@ -85,8 +85,8 @@ function passed() {
 /** 이 자리에 기록한 열린 창의 수. */
 const count = (mark: Mark | undefined) => layers.filter(({ group }) => group && group === mark?.id).length;
 
-/** Navigation API가 없으면 알 수 없다. */
-const canGoForward = () => (window as { navigation?: { canGoForward: boolean } }).navigation?.canGoForward;
+/** Navigation API가 없으면 비어 있어 갈 자리가 있는지 알 수 없다. */
+const reach = () => (window as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
 
 function schedule() {
   if (scheduled) return;
@@ -207,7 +207,7 @@ function onPopState(event: PopStateEvent) {
   resume();
   const open = closable(mark).length;
   // 앞으로 가기로 닫힌 창의 기록에 왔다. 그 앞에 다른 페이지가 있으면 거기까지 간다.
-  if (mark.above > expected && mark.above > open && canGoForward()) return move(1);
+  if (mark.above > expected && mark.above > open && reach()?.canGoForward) return move(1);
   let steps = expected - mark.above;
   for (; steps > 0; steps--) {
     const top = closable(mark).at(-1);
@@ -218,7 +218,11 @@ function onPopState(event: PopStateEvent) {
   }
   // 치우지 못한 기록(닫으면서 연 전화 앱 등)에서 눌렀다. 헛돌지 않게 그만큼 더 간다.
   const stale = Math.min(steps, expected - open);
-  if (stale > 0) return move(-mark.above - stale);
+  if (stale > 0) {
+    // 앞에 이 사이트의 페이지가 없다. 다른 사이트면 문서를 떠나고, 새 탭이면 아무 일도 없으므로 도착을 기다리지 않는다.
+    if (!mark.above && reach()?.canGoBack === false) return history.go(-stale);
+    return move(-mark.above - stale);
+  }
   schedule();
 }
 
@@ -261,7 +265,7 @@ function connect() {
     const [state, title, url] = call;
     const { mark } = entry();
     // 닫힌 창의 기록이 맨 끝에 남아 있으면 새 페이지가 그 자리를 쓴다.
-    const reuse = !first && mark && mark.above > count(mark) && canGoForward() === false;
+    const reuse = !first && mark && mark.above > count(mark) && reach()?.canGoForward === false;
     (reuse ? replace : push!)(marked(state, undefined), title, url);
     here = entry();
   };
