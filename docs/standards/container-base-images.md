@@ -151,7 +151,8 @@ const nextConfig: NextConfig = {
       (file) => `node_modules/@kor-travel/ui/${file}`,
     ),
   },
-  outputFileTracingExcludes: { "/*": ["node_modules/sharp/**/*", "node_modules/@img/**/*"] },
+  // 서버 추적(next-server)에는 "/*"가 맞지 않는다. "*"로 쓴다.
+  outputFileTracingExcludes: { "*": ["node_modules/sharp/**/*", "node_modules/@img/**/*"] },
 };
 ```
 
