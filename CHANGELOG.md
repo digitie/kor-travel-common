@@ -1,8 +1,8 @@
 ## UI · tokens · toast 1.9.0 · Python 1.11.0 후보
 
 - 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.
-- Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다.
-- 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
+- Python을 3.12로 통일한다. 공통 패키지, 도구, 재사용 workflow가 모두 3.12를 쓴다. Manager만 서버의 시스템 Python인 3.14를 쓴다.
+- 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지의 `/app`에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
 - `secrets`의 암호화 키는 표준 base64와 URL용 base64를 모두 받는다. cryptography 51은 표준 base64의 `+`와 `/`를 거절하므로 바꿔서 넘긴다. 저장된 암호문은 그대로 읽힌다.
 - `secrets` extra는 cryptography 51까지, `grpc-health`는 protobuf 7까지 받는다.
 - `db_backup.list_backups`는 백업 폴더를 읽거나 확인할 수 없으면 3.12와 3.14 모두 `BackupError("ARTIFACT_UNREADABLE")`를 낸다. 3.14에서는 `Path.is_dir()`이 권한 오류를 숨겨 빈 목록이 됐다. 3.12에서도 오류 종류가 바뀌므로 아래 Breaking을 본다.
@@ -13,7 +13,7 @@
 
 - Python 패키지는 3.12 이상에서만 설치된다.
 - `daemon-pool`과 `dagster-webserver` extra는 Dagster 1.13.35(dagster-postgres 0.29.35, SQLAlchemy 2.0.59)만 받는다. `grpc-health`는 1.13.24, 1.13.25, 1.13.35를 받는다.
-- 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다.
+- 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다. 같은 매핑을 거듭 병합하는 것(`<<: [*a, *a]`)은 이제 통과한다. 병합한 매핑끼리 같은 키가 겹치면 전처럼 거절한다.
 - UI의 peer가 새 정확 버전으로 바뀐다. major가 오르는 것은 선택 peer인 `motion` 15뿐이다. 공용 기준에서는 TypeScript 6, `@testing-library/jest-dom` 8, `@types/node` 26도 major가 오른다.
 - 재사용 workflow의 Python이 3.12, Node가 26.15.1, npm이 12.2.3이 된다.
 - `db_backup.list_backups`가 내는 오류 종류가 3.12에서도 바뀐다. 역할을 지정했을 때 root를 확인할 수 없으면 전에는 `PermissionError`(`OSError`)였고 이제는 `BackupError`다. 지정한 root나 역할이 순환 링크이면 전에는 빈 목록이었고 이제는 같은 오류다.
@@ -21,7 +21,8 @@
 ### 이관
 
 - 앱의 `requires-python`과 CI를 3.12로 맞춘 뒤 새 SHA를 고정한다. Node와 npm 핀(`.nvmrc`, `packageManager`, `engines`, Dockerfile)도 함께 올린다.
-- 공유 Dagster host를 먼저 1.13.35로 올리고 앱 code server를 나중에 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
+- 앱의 정확 버전도 같은 PR에서 새 기준으로 올린다. 대상은 `uv.lock`이고, Manager와 concierge는 constraints 파일이다. 올리지 않으면 엄격한 버전 검사(`--strict-python-application`)가 실패한다.
+- 공유 Dagster host를 먼저 1.13.35로 올려 두 서버에 배포한 뒤 앱 code server를 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
 - 앱이 `Fernet`을 직접 쓰면 키 형식을 먼저 확인한다. 공용 `secrets`를 쓰면 바꿀 것이 없다.
 - TypeScript 6은 `tsconfig`에 `types`를 적지 않으면 Node 타입을 자동으로 넣지 않는다. `"types": ["node"]`를 적고 `baseUrl`은 지운다.
 - jsdom 31.1부터 `matchMedia`가 창 폭 1024px로 답해 `OpsLogConsole`이 좁은 화면으로 그려진다. 넓은 화면을 보는 단위 시험은 `matchMedia`를 직접 정한다.
@@ -31,17 +32,20 @@
   - Map은 common을 올리는 PR에서 `src/kortravelmap/infra/backup.py`의 `list_db_backups`를 함께 고친다. 앞의 `is_dir()` 확인도 지워 엔진이 판단하게 한다.
   - Manager는 `_common_backup`의 `db_backup.py`와 `db_restore_swap.py` 사본을 같은 commit으로 함께 올린다. `list_engine_backups`는 `BackupError`이면 그 메시지를 쓰고, `legacy-candidates` API는 이 오류를 응답으로 바꾼다. 사본 시험은 Manager가 쓰는 Python 3.14에서 돌린다.
 
-## UI · tokens · toast 1.8.1 후보
+## UI · tokens · toast 1.8.1
 
-- `BackDismissRoot`가 없거나 늦게 연결된 앱에서도 뒤로 가기가 창을 닫는다. 1.8.0은 Chromium에서 라우터가 `popstate`를 먼저 받으면 창을 닫지 못했고, 창을 닫으면서 시작한 `router.push`가 취소되기도 했다. 폭 1099px 이하의 운영 콘솔 로그 상세도 해당한다.
-- 루트가 없을 때 남는 차이는 [사용법](packages/ui/README.md#뒤로-가기로-창-닫기)에 적었다. 루트를 둔 앱의 창 닫기와 기록 정리는 1.8.0과 같다.
+- `BackDismissRoot`가 없거나 늦게 연결된 앱에서도 뒤로 가기가 앱의 상태로 여닫는 창을 닫는다. **열림을 주소로 정하는 창은 여전히 루트가 있어야 닫힌다.** 1.8.0은 Chromium에서 라우터가 `popstate`를 먼저 받으면 창을 닫지 못했고, 창을 닫으면서 시작한 `router.push`가 취소되기도 했다. 폭 1099px 이하의 운영 콘솔 로그 상세도 해당한다.
+- 루트가 없을 때 남는 차이는 [사용법](packages/ui/README.md#뒤로-가기로-창-닫기)에 적었다. 루트를 둔 앱의 창 닫기와 기록 정리는 1.8.0과 같다. 다만 첫 화면의 hydration이 실패하면 Chromium에서 닫힌 창의 기록이 다음 이동까지 남는다.
+- 개발 모드에서 루트 없이 창을 열면 콘솔에 한 번 알린다.
 - 돌아갈 페이지가 없는 새 탭에서 남은 기록을 지나 뒤로 가면 1초 동안 앱의 화면 이동이 미뤄지던 문제를 고친다. Navigation API가 있는 브라우저에 적용된다.
 - 창을 닫은 직후 jsdom 시험 환경이 끝나면 `history is not defined`가 나던 문제를 고친다.
 - forest 관리 메뉴 색을 숲 초록(`#2d5a08`)으로 바꾼다. 다른 서비스의 색은 그대로다. toast는 정책 파일만 바뀐다.
 
-1.8.0을 건너뛰고 1.7.4에서 올리는 앱은 [1.7.4에서 이관](#174에서-이관)을 따른다.
+1.8.0에서 올릴 때는 UI·tokens·toast 세 패키지를 함께 바꾼다. `BackDismissRoot`를 이미 둔 앱은 코드를 고칠 것이 없다. 1.8.0을 건너뛰고 1.7.4에서 올리는 앱은 [1.7.4에서 이관](#174에서-이관)을 따른다.
 
 ## UI · tokens · toast 1.8.0
+
+태그와 Release 없이 1.8.1로 건너뛰었다([이유](docs/evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)).
 
 - 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
 - 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다. 앱의 패널이 왼쪽에 있으면 그 옆에서 시작하게 할 수 있고, 접고 펴도 내용의 스크롤과 초점이 그대로다.
@@ -56,7 +60,7 @@
 
 ### 1.7.4에서 이관
 
-- `OpsLogConsole`, `backDismiss`, `useBackDismiss`, `DetailSheet` 가운데 하나라도 쓰면 최상위 `app/layout.tsx`의 `<body>` 바로 아래에 `<BackDismissRoot />`를 한 번 둔다. 라우터보다 먼저 `popstate`를 받아야 창을 닫는 이동이 화면 이동으로 처리되지 않는다. Suspense, `loading.tsx`가 감싸는 자리, 일부 메뉴의 `layout.tsx`에 두면 늦게 연결된다. **1.8.0은 루트가 없으면 Chromium에서 뒤로 가기로 창이 닫히지 않으므로 반드시 둔다.** 1.8.1은 루트 없이도 닫히지만 [차이](packages/ui/README.md#뒤로-가기로-창-닫기)가 있다.
+- 로그 화면(`OpsLogWorkspace`, `OpsLogConsole`), `backDismiss`, `useBackDismiss`, `DetailSheet` 가운데 하나라도 쓰면 최상위 `app/layout.tsx`의 `<body>` 바로 아래에 `<BackDismissRoot />`를 한 번 둔다. 라우터보다 먼저 `popstate`를 받아야 창을 닫는 이동이 화면 이동으로 처리되지 않는다. Suspense, `loading.tsx`가 감싸는 자리, 일부 메뉴의 `layout.tsx`에 두면 늦게 연결된다. **1.8.0은 루트가 없으면 Chromium에서 뒤로 가기로 창이 닫히지 않으므로 반드시 둔다.** 1.8.1은 앱의 상태로 여닫는 창이면 루트 없이도 닫히지만, 주소로 여닫는 창에는 반드시 두어야 하고 그 밖의 [차이](packages/ui/README.md#뒤로-가기로-창-닫기)가 있다.
 - 비밀번호 변경: 미설정 조회를 503으로 기대하는 경로 시험을 200과 `state`로 바꾼다. 기능을 켠 앱의 배포 뒤 점검은 상태 코드가 아니라 본문에 `version`이 있고 `state`가 없는지로 한다. 경로 설정이 빠진 고장도 `unconfigured`로 보인다. [앱별 목록](docs/tasks/T-512-admin-settings-unification.md#비밀번호-변경의-준비-상태-구분)
 - 로그 상세 시험: `Boolean(history.state?.opsLogSheet)`는 이제 늘 `false`라 아무것도 확인하지 못한다. `(history.state?.ktBack?.above ?? 0) === 0`을 기다리게 바꾸고, `history.back`을 가로채던 시험은 `history.go`를 가로챈다. [앱별 목록](docs/tasks/T-227-back-dismiss-detail-sheet.md#180으로-올릴-때-고칠-곳)
 - 설정 화면 시험이 "비밀번호 변경을 사용할 수 없습니다"를 찾으면 미설정과 읽기 전용의 새 문구로 나눈다.

@@ -174,13 +174,15 @@ CMD ["node", "server.js"]
 - **코드가 문자열 경로로 읽는 파일은 추적되지 않는다.** `outputFileTracingIncludes`에 적는다.
 - **native 모듈이 남으면 대상 CPU에서 설치한 것으로 바꾼다.** builder를 `$BUILDPLATFORM`에서 돌리면 builder의 CPU용 파일이 들어온다.
 
-이미지를 만드는 CI에서 아래 검사를 돌린다. eslint, typescript, vite, vitest, playwright 등이 들어 있거나, 다른 CPU의 `.node` 파일이 있거나, root로 실행하거나, 서버·정적 파일이 빠졌으면 실패한다. 관리 화면의 비밀번호 모듈은 배포 도구와 같은 방법으로 불러 저장소를 만들고 해시를 확인한다. 이미지에 파일을 더하지 않고 표준 입력으로 실행한다.
+이미지를 만드는 CI에서 아래 검사를 돌린다. eslint, typescript, vite, vitest, playwright 등이 들어 있거나, 다른 CPU의 실행 파일이나 라이브러리가 있거나, root로 실행하거나, 서버·정적 파일이 빠졌으면 실패한다. 관리 화면의 비밀번호 모듈은 배포 도구와 같은 폴더(`/app`)에서 같은 방법으로 불러 저장소를 만들고 해시를 확인한다. 이미지에 파일을 더하지 않고 표준 입력으로 실행한다.
 
 ```bash
-docker run --rm -i --network none --entrypoint node "$IMAGE" - \
+docker run --rm -i --network none --workdir /app --entrypoint node "$IMAGE" - \
   --server server.js --require public/maplibre \
   < node_modules/@kor-travel/ui/check-web-image.cjs
 ```
+
+`--workdir /app`은 꼭 준다. 이미지의 `WORKDIR`이 앱 하위 폴더이면 상위 `node_modules`를 보지 못하므로 검사가 실패한다. 서버가 하위 폴더에 있으면 `--server apps/web/server.js`처럼 `/app` 기준으로 적는다. `--read-only`로 돌리면 비밀번호 저장소를 만들어 볼 `--tmpfs /tmp`도 준다.
 
 관리 화면이 없는 공개 웹에는 `--public-web`을 더한다. `--forbid <패키지>`로 금지 목록을 더하고 `--require <경로>`로 앱이 꼭 필요로 하는 파일을 더한다. 이 검사는 화면 동작을 보장하지 않는다. 바꾸는 PR에서는 이미지를 띄워 로그인과 주요 화면, 지도를 확인하고 앞뒤 크기를 적는다.
 
