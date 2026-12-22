@@ -54,6 +54,9 @@ let untouched = false;
  * 진행 중인 이동을 끊는다. 그때는 닫힌 창의 기록을 바로 치우지 않고, 다음 이동이 그 자리를 쓰거나 건너뛰게 한다.
  */
 let first = false;
+/** `BackDismissRoot`가 첫 화면과 함께 연결됐다. 없어도 `first`인 브라우저가 있어 경고에는 따로 쓴다. */
+let rooted = false;
+let warned = false;
 /** 라우터에 고친 주소를 알리려고 우리가 보낸 popstate다. */
 let telling = false;
 /** 라우터가 popstate를 먼저 받아 그린 화면에서 줄어든 창의 수. 이 창들은 이번 뒤로 가기가 이미 닫았다. */
@@ -73,6 +76,13 @@ function marked(state: unknown, mark: Mark | undefined) {
 function write(mark: Mark, from = entry()) {
   replace(marked(from.state, mark), "", from.href);
   here = entry();
+}
+
+/** 개발 모드에서 루트 없이 창을 열면 한 번 알린다. 번들러가 `process.env.NODE_ENV`를 상수로 바꿔 운영 빌드에는 남지 않는다. */
+function warnWithoutRoot() {
+  if (typeof process === "undefined" || process.env.NODE_ENV !== "development" || rooted || warned) return;
+  warned = true;
+  console.warn("[back-dismiss] BackDismissRoot가 첫 화면과 함께 연결되지 않았습니다. 최상위 app/layout.tsx의 <body> 바로 아래에 두세요. 없으면 주소로 여닫는 창이 뒤로 가기로 닫히지 않을 수 있습니다. 이미 두었다면 Suspense 안에 있는지, 첫 화면의 hydration 오류가 있는지 확인하세요.");
 }
 
 /** 이 페이지에서 뒤로 가기로 닫을 창. 다른 페이지에 기록한 창은 그 페이지로 돌아갔을 때 닫는다. */
@@ -168,6 +178,7 @@ function settle() {
   // 이 이벤트를 듣는 페이지를 뒤로 가기 캐시에서 빼는 브라우저가 있어 창이나 남은 기록이 있는 동안만 듣는다.
   if (layers.length) window.addEventListener("beforeunload", onBeforeUnload);
   else window.removeEventListener("beforeunload", onBeforeUnload);
+  if (layers.length) warnWithoutRoot();
   // Chrome의 뒤로 가기 버튼은 사용자 조작 없이 더한 기록과 그 아래를 건너뛴다. 아래 창의 기록까지 잃지 않게 다음 조작을 기다린다.
   // 그 전에 온 뒤로 가기는 아래 창의 기록을 쓰고, 이 창만 닫은 뒤 되돌린다.
   if (!waiting.length || (untouched && above)) return;
@@ -279,8 +290,8 @@ function connect() {
     if (moving) return void moving.calls.push(() => history.pushState(...call));
     const [state, title, url] = call;
     const { mark } = entry();
-    // 닫힌 창의 기록이 맨 끝에 남아 있으면 새 페이지가 그 자리를 쓴다.
-    const reuse = !first && mark && mark.above > count(mark) && reach()?.canGoForward === false;
+    // 닫힌 창의 기록이 맨 끝에 남아 있으면 새 페이지가 그 자리를 쓴다. 바뀐 주소가 이 자리에만 있으면 돌아올 때 필요하므로 남긴다.
+    const reuse = !first && mark && !mark.changed && mark.above > count(mark) && reach()?.canGoForward === false;
     (reuse ? replace : push!)(marked(state, undefined), title, url);
     here = entry();
   };
@@ -292,6 +303,7 @@ function connect() {
     if (passed()) {
       // 라우터가 우리보다 먼저 popstate를 받아 도착한 자리를 고친다. 떠난 자리는 우리 차례까지 기억한다.
       first = false;
+      rooted = false;
       return replace(marked(state, mark), title, url);
     }
     replace(marked(state, mark && { ...mark, changed: true }), title, url);
@@ -355,7 +367,7 @@ export function BackDismissRoot() {
   const hydrating = useSyncExternalStore(subscribe, () => false, () => true);
   useLayoutEffect(() => {
     connect();
-    if (hydrating) first = true;
+    if (hydrating) first = rooted = true;
   }, [hydrating]);
   return null;
 }

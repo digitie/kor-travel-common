@@ -229,6 +229,22 @@ it("링크로 옮긴 뒤 연결된 루트는 라우터보다 늦은 것으로 �
   expect(traversals).toBe(0);
 });
 
+it("루트 없이 창을 열면 개발 모드에서만 한 번 알린다", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  render(<Screens />);
+  vi.stubEnv("NODE_ENV", "production");
+  await click("상세 열기");
+  await click("상세 닫기");
+  expect(warn).not.toHaveBeenCalled();
+  vi.stubEnv("NODE_ENV", "development");
+  await click("상세 열기");
+  await click("날씨 열기");
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn.mock.calls[0]![0]).toContain("BackDismissRoot");
+  vi.unstubAllEnvs();
+  warn.mockRestore();
+});
+
 // 먼저 연결됐다는 표시는 문서가 끝날 때까지 남으므로 마지막에 둔다.
 it("첫 화면과 함께 연결된 루트가 있으면 닫을 때 바로 치운다", async () => {
   const app = () => <><hook.BackDismissRoot /><Screens /></>;
