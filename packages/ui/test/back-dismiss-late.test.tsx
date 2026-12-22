@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 /**
  * Chromium처럼 window의 처리기를 등록한 순서대로 부르고, 라우터가 훅보다 먼저 등록한 앱을 흉내 낸다.
- * 라우터는 popstate를 받으면 그 자리의 주소로 화면을 그리고 이어지는 microtask에서 자기 상태를 다시 적는다.
+ * 라우터는 popstate를 받으면 그 자리의 주소로 화면을 그리고 이어지는 microtask에서 자기 상태를 다시 적는다. 브라우저는
+ * 처리기 사이에 microtask를 실행하지만 jsdom은 하지 않으므로 훅의 처리기를 그만큼 늦게 부른다.
  */
 let hook: typeof import("../src/back-dismiss");
 /** 라우터가 화면에 그린 주소. */
@@ -15,16 +17,25 @@ let shown = "";
 /** 아직 끝나지 않은 이동. popstate가 오면 취소된다. */
 let pending: string | undefined;
 let traversals = 0;
+/** 라우터가 popstate를 받아 화면을 그릴 때 함께 바뀌는 앱의 상태. */
+let onRoute: (() => void) | undefined;
 
 beforeAll(async () => {
   const add = window.addEventListener.bind(window);
-  vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: never, options?: boolean | AddEventListenerOptions) =>
-    add(type, listener, typeof options === "object" ? { ...options, capture: false } : false));
+  let running = false;
+  vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: (event: never) => void, options?: boolean | AddEventListenerOptions) => {
+    const run = (event: Event) => { running = true; listener(event as never); running = false; };
+    const late = (event: Event) => (running ? listener(event as never) : queueMicrotask(() => queueMicrotask(() => run(event))));
+    add(type, type === "popstate" && options === true ? late : listener as never, typeof options === "object" ? { ...options, capture: false } : false);
+  });
   window.addEventListener("popstate", () => {
     traversals++;
     pending = undefined;
     shown = location.pathname + location.search;
-    queueMicrotask(() => history.replaceState({ ...history.state, __NA: true }, "", shown));
+    queueMicrotask(() => {
+      history.replaceState({ ...history.state, __NA: true }, "", shown);
+      onRoute?.();
+    });
   });
   hook = await import("../src/back-dismiss");
 });
@@ -47,6 +58,7 @@ beforeEach(() => {
   go("/previous");
   go("/map");
   traversals = 0;
+  onRoute = undefined;
 });
 afterEach(async () => {
   cleanup();
@@ -144,6 +156,43 @@ it("창이 열린 동안 바뀐 주소를 라우터에도 다시 알린다", asy
   expect(opened()).toEqual([]);
   expect(location.search).toBe("?zoom=9");
   expect(shown).toBe("/map?zoom=9");
+});
+
+it("라우터가 먼저 그린 화면에서 이미 닫힌 창은 한 번으로 센다", async () => {
+  let set!: (open: boolean) => void;
+  function Panel() {
+    const [open, setOpen] = useState(true);
+    set = setOpen;
+    return open ? <Layer name="주소로 연 창" onClose={() => setOpen(false)} /> : null;
+  }
+  render(<Panel />);
+  await settle();
+  history.replaceState({ __NA: true }, "", "/map?place=1");
+  onRoute = () => flushSync(() => set(location.search !== ""));
+  await back();
+  expect(opened()).toEqual([]);
+  expect(shown).toBe("/map");
+  expect(location.pathname + location.search).toBe("/map");
+  await back();
+  expect(shown).toBe("/previous");
+});
+
+it("라우터가 화면을 새로 만들어 창이 다시 떠도 한 번에 닫힌다", async () => {
+  let remake!: () => void;
+  function Panel() {
+    const [key, setKey] = useState(0);
+    const [open, setOpen] = useState(true);
+    remake = () => setKey(key + 1);
+    return open ? <Layer key={key} name="상세" onClose={() => setOpen(false)} /> : null;
+  }
+  render(<Panel />);
+  await settle();
+  onRoute = () => { onRoute = undefined; flushSync(remake); };
+  await back();
+  expect(opened()).toEqual([]);
+  expect(shown).toBe("/map");
+  await back();
+  expect(shown).toBe("/previous");
 });
 
 it("우리를 거치지 않고 기록이 바뀌어도 멈추지 않는다", async () => {
