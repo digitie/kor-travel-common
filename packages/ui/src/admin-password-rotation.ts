@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { lstatSync, writeFileSync } from "node:fs";
+import { accessSync, constants, lstatSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { verifyAdminPassword } from "./admin-password.js";
 
@@ -100,14 +101,32 @@ async function payload(request: Request) {
   }
 }
 
-function reply(status: number, value: number | string) {
-  return Response.json(typeof value === "number" ? { version: value } : { error: value }, {
+type Readiness = { version: number; state?: "read_only" } | { state: "unconfigured" };
+
+function reply(status: number, value: Readiness | string) {
+  return Response.json(typeof value === "string" ? { error: value } : value, {
     status,
     headers: { "Cache-Control": "no-store" },
   });
 }
 
-/** 단일 관리자 전용. 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다. */
+/** 저장소에 쓰지 않고 권한만 묻는다. SQLite는 같은 디렉터리에 저널을 만들어야 하므로 디렉터리도 본다. */
+function writable(path: string) {
+  try {
+    accessSync(path, constants.W_OK);
+    accessSync(dirname(path), constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 단일 관리자 전용. 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다.
+ *
+ * `path`가 `undefined`면 변경 기능을 켜지 않은 것이다. 고장이 아니므로 조회는 200과 `state: "unconfigured"`로 답한다.
+ * 빈 문자열이나 상대 경로는 잘못된 설정이라 고장(503 `UNAVAILABLE`)으로 본다.
+ */
 export function createPasswordRotation({ path, actor, bootstrapHash }: Options) {
   function store<T>(action: (db: DatabaseSync) => T) {
     if (!path?.startsWith("/")) throw new Error("저장소 미설정");
@@ -142,9 +161,17 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
   ): Promise<Response> {
     if (!authenticated) return reply(401, "AUTH_REQUIRED");
     if (request.method === "POST" && !sameOrigin) return reply(403, "INVALID_ORIGIN");
+    const reading = request.method === "GET";
+    if (!reading && request.method !== "POST") return reply(405, "INVALID_REQUEST");
+    if (path === undefined) return reading ? reply(200, { state: "unconfigured" }) : reply(503, "UNCONFIGURED");
     try {
-      if (request.method === "GET") return reply(200, store(read).version);
-      if (request.method !== "POST") return reply(405, "INVALID_REQUEST");
+      const { version: stored } = store((db) => {
+        // 감사 표가 없으면 변경도 실패하므로 조회에서 함께 드러낸다.
+        db.prepare("SELECT outcome FROM audit LIMIT 1").get();
+        return read(db);
+      });
+      if (!writable(path)) return reading ? reply(200, { version: stored, state: "read_only" }) : reply(503, "READ_ONLY");
+      if (reading) return reply(200, { version: stored });
       const data = await payload(request);
       // 잠금 안에서 시도 슬롯만 선점한다. 느린 해시 계산 동안 DB 잠금을 유지하지 않는다.
       const attempt = store((db) => {
@@ -207,7 +234,7 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
           .prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?")
           .run(replacement, actor, version).changes;
         const response = changed
-          ? finish(db, "changed", reply(200, version + 1))
+          ? finish(db, "changed", reply(200, { version: version + 1 }))
           : finish(db, "conflict", reply(409, "VERSION_CONFLICT"));
         db.exec("COMMIT");
         return response;

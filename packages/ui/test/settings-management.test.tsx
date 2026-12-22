@@ -176,3 +176,44 @@ it("감사 재조회 버튼만 사라지면 같은 감사 구역에 머문다", 
   expect(audit).toHaveFocus();
   expect(audit).toHaveTextContent("조회 완료");
 });
+
+it("꺼진 기능은 오류가 아닌 안내로, 읽기 전용과 고장은 다시 확인할 수 있게 보인다", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  try {
+    request.mockResolvedValueOnce(Response.json({ state: "unconfigured" }));
+    const { rerender } = render(<AdminPasswordSettings sessionKey="off" />);
+    expect(await screen.findByText("이 앱에서는 비밀번호 변경이 꺼져 있습니다.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("button")).toBeNull();
+    request.mockResolvedValueOnce(Response.json({ version: 3, state: "read_only" }));
+    rerender(<AdminPasswordSettings sessionKey="read-only" />);
+    expect(await screen.findByText(/읽기 전용/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("현재 비밀번호")).toBeNull();
+    request.mockResolvedValueOnce(Response.json({ error: "UNAVAILABLE" }, { status: 503 }));
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    expect(await screen.findByText(/비밀번호 변경을 사용할 수 없습니다/)).toBeInTheDocument();
+    request.mockResolvedValueOnce(Response.json({ version: 3 }));
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    expect(await screen.findByLabelText("현재 비밀번호")).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("화면을 연 뒤 저장소가 읽기 전용이 되면 제출할 때 이유를 다시 읽는다", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ version: 1 }))
+    .mockResolvedValueOnce(Response.json({ error: "READ_ONLY" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ version: 1, state: "read_only" })));
+  try {
+    render(<AdminPasswordSettings sessionKey="changed" />);
+    fireEvent.change(await screen.findByLabelText("현재 비밀번호"), { target: { value: "first" } });
+    for (const name of ["새 비밀번호", "새 비밀번호 확인"]) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: "second-example" } });
+    }
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText(/읽기 전용/)).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

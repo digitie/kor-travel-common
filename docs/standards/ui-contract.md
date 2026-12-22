@@ -204,6 +204,17 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `buildAdminMenu` / `admin-menu` | 그룹 id `home`·도메인·`ops-pipeline`·`ops-monitoring`·`ops-extensions`·`system`, 시스템 라벨 `시스템`, 앱 전용 링크 그룹 기본 라벨 `운영 도구`(`opsMenuGroups({ extensionsLabel })`로 앱이 바꿈, id는 그대로), 항목 `파일 관리`·`백업`·`설정`·`API 점검`. |
 | `AdminShell` `railTone` / `admin-shell` | 기본 `surface`. `brand`면 rail·drawer에 `data-tone=brand`·`data-kt-surface=rail`과 `--kt-rail-*` 재정의를 둔다. 기본값을 `brand`로 바꾸는 것은 파괴 항목이다. |
 
+**비밀번호 변경 API**(`createPasswordRotation().handle` / `admin-password-rotation`). 인증과 Origin 거절이 아래보다 먼저다. 응답에는 비밀번호, 해시, 경로를 넣지 않는다.
+
+| 저장소 상태 | `GET` | `POST` |
+|---|---|---|
+| 켜지 않음(`path`가 `undefined`) | 200 `{"state":"unconfigured"}` | 503 `UNCONFIGURED` |
+| 읽기 전용 | 200 `{"version":n,"state":"read_only"}` | 503 `READ_ONLY`(시도 횟수와 감사에 남지 않는다) |
+| 정상 | 200 `{"version":n}` | 200 `{"version":n+1}`, 거절은 400·403·409·429 |
+| 없음·손상·잘못된 경로(빈 문자열 포함) | 503 `UNAVAILABLE` | 503 `UNAVAILABLE` |
+
+쓰기 가능 여부는 파일과 디렉터리의 권한만 물어 판정한다. 디스크가 가득 찬 상태는 조회로 알 수 없고 변경이 503 `UNAVAILABLE`로 끝난다.
+
 ### 4.10 뒤로 가기와 지도 상세 틀(T-227, 미발행)
 
 사용법은 [UI README](../../packages/ui/README.md#뒤로-가기로-창-닫기)가 설명하고, 아래가 계약이다.

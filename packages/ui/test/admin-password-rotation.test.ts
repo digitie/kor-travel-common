@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // @vitest-environment node
 import { pbkdf2Sync, randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, unlinkSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createPasswordRotation, initializePasswordStore } from "../src/admin-password-rotation.js";
 
 const actor = "operator";
@@ -18,8 +18,13 @@ const bootstrapHash = [
   pbkdf2Sync(current, salt, 100000, 32, "sha256").toString("base64url"),
 ].join("$");
 
-let dir: string;
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+let dir = "";
+afterEach(() => {
+  if (!dir) return;
+  chmodSync(dir, 0o700);
+  rmSync(dir, { recursive: true, force: true });
+  dir = "";
+});
 function setup() {
   dir = mkdtempSync(process.cwd() + "/.rotation-");
   const path = dir + "/db";
@@ -91,4 +96,68 @@ it("정책 위반과 잘못된 본문을 거부하며 병렬 추측을 제한해
   const results = await Promise.all(Array.from({ length: 6 }, () => post("wrong")));
   expect(results.map((r) => r.status).sort()).toEqual([403, 403, 403, 403, 403, 429]);
   expect(await api.verify(current)).toBe(true);
+});
+
+type Api = ReturnType<typeof createPasswordRotation>;
+const answer = async (response: Response) => [response.status, await response.json()];
+const inspect = async (api: Api) => answer(await api.handle(new Request("https://example.org"), true, false));
+/** 조회가 저장소를 바꾸지 않았는지 내용과 파일 목록으로 비교한다. */
+const contents = () => readdirSync(dir).map((name) => [name, readFileSync(dir + "/" + name).toString("base64")]);
+
+it("켜지 않은 기능은 고장과 구분하고 로그인은 초기 해시로 계속한다", async () => {
+  const api = createPasswordRotation({ path: undefined, actor, bootstrapHash });
+  expect(await inspect(api)).toEqual([200, { state: "unconfigured" }]);
+  const post = (origin: boolean) => api.handle(new Request("https://example.org", { method: "POST" }), true, origin);
+  expect(await answer(await post(true))).toEqual([503, { error: "UNCONFIGURED" }]);
+  expect((await post(false)).status).toBe(403);
+  expect((await api.handle(new Request("https://example.org"), false, false)).status).toBe(401);
+  expect(await api.verify(current)).toBe(true);
+  // 빈 경로는 끈 것이 아니라 잘못 설정한 것이다. 로그인도 기존처럼 막는다.
+  const blank = createPasswordRotation({ path: "", actor, bootstrapHash });
+  expect(await inspect(blank)).toEqual([503, { error: "UNAVAILABLE" }]);
+  await expect(blank.verify(current)).rejects.toThrow();
+});
+
+it("정상 저장소의 조회는 버전만 알리고 저장소를 바꾸지 않는다", async () => {
+  const { api, post } = setup();
+  const before = contents();
+  expect(await inspect(api)).toEqual([200, { version: 0 }]);
+  expect(contents()).toEqual(before);
+  expect(await answer(await post())).toEqual([200, { version: 1 }]);
+  expect(await inspect(api)).toEqual([200, { version: 1 }]);
+});
+
+// root는 권한 비트를 무시한다.
+it.skipIf(process.getuid?.() === 0).each([
+  ["파일", 0o400, 0o700],
+  ["디렉터리", 0o600, 0o500],
+])("%s에 쓸 수 없으면 조회에서 알리고 변경은 시도 전에 거절한다", async (_, file, folder) => {
+  const { api, path, post } = setup();
+  chmodSync(path, file);
+  chmodSync(dir, folder);
+  const before = contents();
+  expect(await inspect(api)).toEqual([200, { version: 0, state: "read_only" }]);
+  expect(await answer(await post())).toEqual([503, { error: "READ_ONLY" }]);
+  expect(await api.verify(current)).toBe(true);
+  expect(contents()).toEqual(before);
+});
+
+it.each([
+  ["내용이 깨진 파일", (path: string) => writeFileSync(path, "damaged".repeat(200))],
+  ["없는 파일", (path: string) => unlinkSync(path)],
+  ["감사 표가 없는 파일", (path: string) => {
+    const db = new DatabaseSync(path);
+    db.exec("DROP TABLE audit");
+    db.close();
+  }],
+])("%s은 조회와 변경 모두 고장으로 답하고 원문을 남기지 않는다", async (_, damage) => {
+  const log = [vi.spyOn(console, "error"), vi.spyOn(console, "warn"), vi.spyOn(console, "log")];
+  const { api, path, post } = setup();
+  damage(path);
+  const before = contents();
+  expect(await inspect(api)).toEqual([503, { error: "UNAVAILABLE" }]);
+  expect(await answer(await post())).toEqual([503, { error: "UNAVAILABLE" }]);
+  expect(contents()).toEqual(before);
+  for (const spy of log) expect(spy).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
 });
