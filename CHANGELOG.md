@@ -1,7 +1,7 @@
 ## UI · tokens · toast 다음 판(1.8.0 제안, 미발행)
 
 - 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
-- 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다.
+- 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다. 앱의 패널이 왼쪽에 있으면 그 옆에서 시작하게 할 수 있고, 접고 펴도 내용의 스크롤과 초점이 그대로다.
 - 운영 콘솔 로그 상세도 같은 뒤로 가기 처리를 쓴다.
 - 관리 메뉴 색과 `AdminRailService`에 `forest`를 추가한다. 다른 서비스의 색은 바뀌지 않는다.
 - **파괴 변경** 관리자 비밀번호 변경을 켜지 않은 앱은 준비 상태 조회에 503 대신 200과 `state: "unconfigured"`로 답한다. 화면은 오류 대신 "이 앱에서는 비밀번호 변경이 꺼져 있습니다."로 안내한다. 저장소에 쓸 수 없으면 조회가 `state: "read_only"`로 알린다. 로그인과 정상 응답은 그대로다. 503을 기대하는 앱 시험은 [함께 고칠 곳](docs/tasks/T-512-admin-settings-unification.md#비밀번호-변경의-준비-상태-구분)을 따른다.

@@ -16,6 +16,8 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 - 기존 `Dialog` 사용처는 그대로 둔다. `backDismiss`를 켠 창만 기록을 더한다.
 - Next App Router는 자기 것이 아닌 `popstate`에도 진행 중인 이동을 버린다. 그래서 창을 닫는 이동은 라우터에 전달하지 않고, 정리하는 동안 들어온 `pushState`는 뒤로 미룬다.
 - 상세 틀은 Radix `Dialog`를 쓰지 않는다. 비모달로 열어도 패널 밖 입력칸의 Escape를 가로채 지도 검색과 부딪친다.
+- 왼쪽 시작 위치와 폭은 CSS 변수로 받고 앱 이름이나 앱 패널의 폭은 두지 않는다. 차지하는 폭은 별도 콜백 없이 `ref`로 잰다.
+- 상세 안의 위치 이동은 `useBackDismiss`를 한 번 더 불러 한 단계로 만든다. 상세 틀은 본문의 위치를 알지 않는다.
 - 색과 여백은 정하지 않는다. PinVi 소유자가 시안을 확인하는 중이다.
 
 ## 수용 기준
@@ -24,16 +26,18 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 - [x] 앱이 닫기를 거절하면 창과 기록이 그대로다.
 - [x] Next App Router와 Strict Mode에서 겹친 창, 링크 이동, 새 문서로의 이동, 새로 고침, 앞으로 가기를 시험한다.
 - [x] 상세 틀의 높이, 끌기, 초점, Escape, 접근성 상태를 시험한다.
+- [x] 왼쪽 시작 위치가 바뀌어도 상세의 스크롤·초점·입력이 유지되고, "상세 → 안쪽 위치" 두 단계가 X·Escape·뒤로 가기로 하나씩 닫힌다.
 - [ ] 독립 적대 리뷰 두 건
 - [ ] 실제 iPhone·Android 기기에서 가장자리 밀기와 끌기 확인
 - [ ] 패키지 발행 후 PinVi 채택
 
 ## 검증
 
-`npm test -w packages/ui`의 `back-dismiss`·`detail-sheet` 시험과, 배포 형태로 설치한 Next 앱에서 도는 `smoke/back-dismiss-browser.spec.ts`로 확인한다. 브라우저 시험은 Chromium 외에 `--browser=firefox`, `--browser=webkit`으로도 돌린다. Safari 계열은 스크롤 복원 시점, 새 문서로의 이동 시점, 버튼 초점이 달라 따로 확인할 가치가 있다.
+`npm test -w packages/ui`의 `back-dismiss`·`detail-sheet` 시험과, 배포 형태로 설치한 Next 앱에서 도는 `smoke/back-dismiss-browser.spec.ts`로 확인한다. 브라우저 시험은 Chromium 외에 `--browser=firefox`, `--browser=webkit`으로도 돌린다. Safari 계열은 스크롤 복원 시점, 새 문서로의 이동 시점, 버튼 초점이 달라 따로 확인할 가치가 있다. 글꼴에 따라 줄 폭이 달라지므로 CI와 같은 Playwright Linux 이미지에서도 돌린다. `goBack`은 절대 위치로 이동해 기록 정리와 겹치면 합쳐지므로, 정리가 끝난 뒤 부르거나 `history.back()`을 쓴다.
 
 ## 남은 한계
 
 - 닫기를 거절한 직후 수 ms 안에 들어온 뒤로 가기는 브라우저가 버릴 수 있다.
+- 새로 고친 직후나 새 문서에서 돌아온 직후, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다.
 - 상세 틀에는 사라지는 효과가 없다. React Native 화면은 대상이 아니다.
 - 고른 장소를 가려지지 않은 영역으로 옮기는 일은 지도를 가진 앱이 한다.

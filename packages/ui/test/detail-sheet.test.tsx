@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode, useRef, useState } from "react";
+import { StrictMode, useRef, useState, type CSSProperties } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle, type DetailSheetProps,
@@ -162,4 +162,19 @@ it("끌기는 한 단계씩 바꾸고, 조금 끌거나 취소하면 높이를 �
   expect(sheet()).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "대전역" }), { detail: 0 });
   expect(sheet()).toHaveAccessibleName("대전역");
+});
+
+it("시작 위치나 내용이 다시 그려져도 앱의 콜백 ref는 떨어지지 않는다", () => {
+  media(true);
+  const detach = vi.fn();
+  const attach = vi.fn(() => detach);
+  const view = (left: string) => <DetailSheet open ref={attach} style={{ "--kt-detail-left": left } as CSSProperties} onClose={() => {}}><DetailSheetTitle>서울역</DetailSheetTitle></DetailSheet>;
+  const { rerender, unmount } = render(view("0px"));
+  const node = sheet();
+  rerender(view("20rem"));
+  expect(sheet()).toBe(node);
+  expect(node?.style.getPropertyValue("--kt-detail-left")).toBe("20rem");
+  expect(attach).toHaveBeenCalledTimes(1);
+  unmount();
+  expect(detach).toHaveBeenCalledTimes(1);
 });

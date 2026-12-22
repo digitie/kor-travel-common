@@ -15,10 +15,18 @@ async function open(page: Page) {
   // 지도에서 고르면 초점이 상세로 온다.
   await expect(sheet(page)).toBeFocused();
 }
+/** 문서를 새로 읽은 뒤에는 스크립트가 준비돼야 닫힌 창의 기록을 건너뛴다. 그전의 뒤로 가기는 그 기록에서 멈춘다. */
+const expectSettled = (page: Page) => expectSettledAt(page, 0);
+/** 열린 단계의 수와 방문 기록의 수가 같아질 때까지 기다린다. */
+async function expectSettledAt(page: Page, count: number) {
+  await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(count);
+}
 /** 열린 창이 없고 뒤로 한 번이면 이전 페이지다. */
 async function expectNoTrace(page: Page) {
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(path));
+  // Playwright의 goBack은 한 칸 뒤가 아니라 미리 읽은 자리로 가므로 정리하는 이동과 겹치면 하나로 합쳐진다.
+  await expectSettled(page);
   await page.goBack();
   await expect(page).toHaveURL(/radix-contracts/);
 }
@@ -99,6 +107,65 @@ test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page, brows
   await expectNoTrace(page);
 });
 
+for (const gap of [0, 10, 20, 30]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page }) => {
+  await open(page);
+  await expectSettledAt(page, 1);
+  await page.evaluate(wait => {
+    document.querySelector<HTMLElement>('[data-slot="detail-sheet-close"]')!.click();
+    setTimeout(() => history.back(), wait);
+  }, gap);
+  await expect(page).toHaveURL(/radix-contracts/);
+});
+
+test("일정 패널을 접고 펴도 상세는 그 옆에 붙고 스크롤과 초점을 지킨다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const left = async () => (await sheet(page).boundingBox())!.x - (await page.getByTestId("map").boundingBox())!.x;
+  expect(await left()).toBe(0);
+  await expect(page.getByTestId("covered")).toHaveText("360");
+  const memo = page.getByRole("textbox", { name: "메모" });
+  await memo.fill("창가 자리");
+  const scroll = () => page.locator('[data-slot="detail-sheet-body"]').evaluate(node => node.scrollTop);
+  const before = await scroll();
+  expect(before).toBeGreaterThan(0);
+  for (const [name, start] of [["일정 펼치기", 240], ["일정 접기", 0]] as const) {
+    // 초점을 옮기지 않고 누른다. 앱이 단축키나 화면 폭에 따라 접는 경우와 같다.
+    await button(page, name).evaluate((node: HTMLElement) => node.click());
+    await expect.poll(left).toBe(start);
+    await expect(page.getByTestId("covered")).toHaveText(String(start + 360));
+    await expect(memo).toBeFocused();
+    await expect(memo).toHaveValue("창가 자리");
+    expect(await scroll()).toBe(before);
+  }
+  await page.goBack();
+  await expectNoTrace(page);
+});
+
+for (const width of [390, 1440]) test(`상세 안의 위치에서 요약 위치로, 그다음 닫힘으로 두 단계를 간다(${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await open(page);
+  const spot = async () => {
+    await button(page, "예보 위치로").click();
+    await expect(page.getByRole("heading", { name: "예보" })).toBeInViewport();
+  };
+  const summary = async () => {
+    await expect(button(page, "닫기")).toBeVisible();
+    await expect(button(page, "예보 위치로")).toBeInViewport();
+    await expectSettledAt(page, 1);
+  };
+  await spot();
+  await button(page, "요약으로").click();
+  await summary();
+  await spot();
+  await page.keyboard.press("Escape");
+  await summary();
+  await spot();
+  await page.goBack();
+  await summary();
+  await page.goBack();
+  await expectNoTrace(page);
+});
+
 test("닫자마자 이동해도 취소되지 않고, 돌아온 뒤 뒤로 한 번이면 나간다", async ({ page }) => {
   await open(page);
   await button(page, "닫고 이동").click();
@@ -129,6 +196,8 @@ for (const name of ["닫고 새 문서로", "닫고 조금 뒤 새 문서로"]) 
   await button(page, name).click();
   await expect(page).toHaveURL(/full=1/);
   await page.goBack();
+  await expect(page.getByRole("heading", { name: "뒤로 가기 계약" })).toBeVisible();
+  await expectSettled(page);
   await expectNoTrace(page);
 });
 
@@ -136,7 +205,7 @@ test("새로 고침 뒤 남은 기록이 헛돌지 않는다", async ({ page }) 
   await open(page);
   await page.reload();
   await expect(page.getByRole("heading", { name: "뒤로 가기 계약" })).toBeVisible();
-  await page.waitForTimeout(300);
+  await expectSettled(page);
   await expectNoTrace(page);
 });
 

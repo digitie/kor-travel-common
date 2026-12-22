@@ -78,6 +78,13 @@ function OpenSheet({
     onExpandedChange?.(next);
   };
   useBackDismiss({ open: expanded && !docked, onDismiss: () => setExpanded(false) });
+  // 폭을 재는 앱의 콜백 ref가 렌더할 때마다 떨어졌다 붙지 않게 한다.
+  const attach = useCallback((node: HTMLElement | null) => {
+    panel.current = node;
+    if (typeof ref === "function") return ref(node);
+    if (ref) ref.current = node;
+    return undefined;
+  }, [ref]);
   usePanelFocus(panel, contentKey, initialFocus, finalFocus);
   usePanelEscape(panel);
   return (
@@ -92,12 +99,7 @@ function OpenSheet({
         {...props}
         data-docked={docked}
         data-expanded={docked || expanded}
-        ref={(node) => {
-          panel.current = node;
-          if (typeof ref === "function") return ref(node);
-          if (ref) ref.current = node;
-          return undefined;
-        }}
+        ref={attach}
         className={cn("kt-detail-sheet", className)}
       >
         {children}
