@@ -134,7 +134,7 @@ useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false)
   const steps = navigation.currentEntry.index - event.destination.index;
   if (steps > 0 && steps <= (history.state?.ktBack?.above ?? 0)) return; // 창을 닫는 이동
   ```
-- 한계: 거절 직후 수 ms 안에 들어온 뒤로 가기는 브라우저가 버릴 수 있다. Firefox와 Safari는 창을 닫은 뒤 기록을 정리하는 짧은 동안(느린 기기에서는 100ms를 넘는다) 온 뒤로 가기를 합쳐 한 번이 헛돌 수 있다. 창을 연 채 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다. React Native는 대상이 아니다.
+- 한계: 닫기를 거절해 기록을 되돌리는 짧은 동안 온 뒤로 가기는 브라우저가 버릴 수 있다. Firefox와 Safari는 창을 닫은 뒤 기록을 정리하는 동안 온 뒤로 가기도 합쳐 한 번이 헛돌 수 있다. 느린 기기에서는 이 시간이 100ms를 넘는다. 창을 연 채 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다. React Native는 대상이 아니다.
 
 ## 지도 상세 틀
 

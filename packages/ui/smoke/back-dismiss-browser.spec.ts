@@ -159,10 +159,12 @@ for (const width of [390, 1440]) test(`본문 끝에 초점을 줘도 본문만 
   const before = await outside();
   const title = page.getByRole("heading", { name: "첫 장소" });
   const top = (await title.boundingBox())!.y;
-  for (const target of [page.getByRole("checkbox", { name: "알림 받기" }), button(page, "맨 끝버튼")]) {
-    await target.evaluate((node: HTMLElement) => { node.focus(); node.scrollIntoView({ block: "center" }); });
+  const scroller = page.locator('[data-slot="detail-sheet-body"]');
+  for (const target of [page.getByRole("checkbox", { name: "알림 받기" }), page.getByRole("button", { name: /^맨 끝/ })]) {
+    await scroller.evaluate(node => { node.scrollTop = 0; });
+    await target.evaluate((node: HTMLElement) => node.focus());
     await expect(target).toBeFocused();
-    await expect(target).toBeInViewport();
+    expect(await scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     expect(await outside()).toEqual(before);
     expect((await title.boundingBox())!.y).toBeCloseTo(top, 0);
   }
@@ -258,8 +260,8 @@ test("저장하지 않은 내용은 먼저 묻고, 계속 쓰면 기록이 원�
   await page.getByRole("textbox", { name: "이름" }).fill("부산");
   await page.goBack();
   await expect(page.getByRole("alertdialog")).toBeVisible();
-  // 사람이 다시 누르는 간격. 되돌리는 이동(수 ms)과 겹친 뒤로 가기는 브라우저가 버린다.
-  await page.waitForTimeout(100);
+  // 되돌리는 이동과 겹친 뒤로 가기는 브라우저가 버린다. 입력 창과 확인 창의 기록이 모두 놓일 때까지 기다린다.
+  await expectSettledAt(page, 2);
   await page.goBack();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("부산");
