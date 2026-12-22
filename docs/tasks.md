@@ -178,3 +178,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
 | [T-513](tasks/T-513-consumer-followups.md) | IN_PROGRESS | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
 | [T-516](tasks/T-516-version-freshness-report.md) | READY | P3 | 고정한 버전과 최신 버전을 비교하는 읽기 전용 도구 | 없음 |
+| [T-517](tasks/T-517-admin-port-access.md) | BLOCKED | P2 | 관리 화면의 접속 경로와 로그인 실패 제한 통일 | 소유자의 시작 승인 |

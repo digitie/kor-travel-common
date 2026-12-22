@@ -1,3 +1,7 @@
+## 2026-12-22 — 관리 화면 접속 경로 계획
+
+[T-517](tasks/T-517-admin-port-access.md)에 할 일과 수용 기준을 적었다. 소유자가 시작을 승인하기 전에는 진행하지 않는다.
+
 ## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
 
 [1.7.4 제작 기록](evidence/releases/ops-console-ui-1.7.4-catalog.md)에 파일 세 개를 독립 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 다음은 카탈로그 병합, 발행 후 원격 검증, 앱별 Next.js 16.5.3 적용이다. `mcp >=2` 차단 해제는 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)의 다음 기준 갱신에서 처리한다.
