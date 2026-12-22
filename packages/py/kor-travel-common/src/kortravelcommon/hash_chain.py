@@ -27,7 +27,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 __all__ = [
     "GENESIS_HASH",
@@ -40,9 +40,6 @@ __all__ = [
 ]
 
 GENESIS_HASH = "0" * 64
-
-_Row = TypeVar("_Row")
-_Key = TypeVar("_Key")
 
 
 def canonical_json(payload: Mapping[str, Any]) -> str:
@@ -78,7 +75,7 @@ def sha256_hex(value: str) -> str:
 
 
 @dataclass(frozen=True)
-class ChainVerification(Generic[_Key]):
+class ChainVerification[Key]:
     """검증 결과. `broken_at`은 처음 어긋난 행의 key(없으면 None).
 
     `rows_checked`는 **실제로 검사한 행 수**다 — 어긋난 행에서 멈추므로 그 행까지 센다. PinVi
@@ -87,19 +84,19 @@ class ChainVerification(Generic[_Key]):
     """
 
     valid: bool
-    broken_at: _Key | None
+    broken_at: Key | None
     rows_checked: int
 
 
-def verify_chain(
-    rows: Iterable[_Row],
+def verify_chain[Row, Key](
+    rows: Iterable[Row],
     *,
-    key: Callable[[_Row], _Key],
-    prev_hash: Callable[[_Row], str],
-    content_hash: Callable[[_Row], str],
-    payload: Callable[[_Row], Mapping[str, Any]],
+    key: Callable[[Row], Key],
+    prev_hash: Callable[[Row], str],
+    content_hash: Callable[[Row], str],
+    payload: Callable[[Row], Mapping[str, Any]],
     anchor: str = GENESIS_HASH,
-) -> ChainVerification[_Key]:
+) -> ChainVerification[Key]:
     """원장 순서대로 정렬된 **연속** 행의 사슬을 검증한다. 처음 어긋난 행에서 멈춘다.
 
     각 행은 `prev_hash == 직전 content_hash`(첫 행은 `anchor`)이고
@@ -123,15 +120,15 @@ def verify_chain(
     return ChainVerification(True, None, checked)
 
 
-def verify_window(
-    rows: Iterable[_Row],
+def verify_window[Row, Key](
+    rows: Iterable[Row],
     *,
     anchor_prev: str,
-    key: Callable[[_Row], _Key],
-    prev_hash: Callable[[_Row], str],
-    content_hash: Callable[[_Row], str],
-    payload: Callable[[_Row], Mapping[str, Any]],
-) -> ChainVerification[_Key]:
+    key: Callable[[Row], Key],
+    prev_hash: Callable[[Row], str],
+    content_hash: Callable[[Row], str],
+    payload: Callable[[Row], Mapping[str, Any]],
+) -> ChainVerification[Key]:
     """필터로 골라 **비연속일 수 있는** 행 묶음을 검증한다(원장 순서로 정렬해 넘긴다).
 
     - 첫 행의 `prev_hash`가 `anchor_prev`(원장에서 그 행 바로 앞 행의 `content_hash`, 없으면

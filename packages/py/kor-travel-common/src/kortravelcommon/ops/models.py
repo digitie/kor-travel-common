@@ -15,7 +15,7 @@ import json
 import sys
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -172,8 +172,6 @@ LiveErrorCode = Literal[
     "UNAVAILABLE",
 ]
 
-T = TypeVar("T")
-
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -209,7 +207,7 @@ class OpsMeta(_Model):
     sources: list[OpsSourceStatus] | None = None
 
 
-class OpsEnvelope(_Model, Generic[T]):
+class OpsEnvelope[T](_Model):
     data: T
     meta: OpsMeta
 
@@ -635,7 +633,6 @@ class OpsDependencyStatus(OpsSourceStatus):
     latency_ms: int | None = Field(default=None, ge=0)
     # 서버가 가린 한 줄 설명(예: "N개 container 수집"). 오류 원문은 싣지 않는다.
     detail: ShortText | None = None
-
 
 
 # 파이프라인 화면(설계 §4.4~§4.8a·§3.2) -----------------------------------------------

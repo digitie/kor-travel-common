@@ -16,7 +16,7 @@ Common의 선택 extra인 dagster-webserver를 설치한 native webserver 환경
 
 upstream CLI 인자를 그대로 전달하고 같은 프로세스의 native app에 schema subclass만 연결한다.
 SDK/vendor 파일·CLI 본문을 복사하거나 별도 앱 서버·프로세스·DB/schema를 추가하지 않는다.
-Dagster·dagster-graphql·dagster-webserver가 모두 1.13.24 또는 모두 1.13.25여야 한다.
+Dagster·dagster-graphql·dagster-webserver가 모두 1.13.35여야 한다.
 기본 import에는 SDK가 필요 없고 기존 native CLI를 선택하면 새 field가 생기지 않는다.
 
 ## GraphQL 계약

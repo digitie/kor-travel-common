@@ -18,7 +18,7 @@
 
 ## 2. Branch와 임시 worktree
 
-정본 개발환경은 Linux/WSL bash이며 CI는 `ubuntu-24.04`다(D-03). Windows는 Tier 2로, `tools/*.py`는 Windows Python 3.11+에서도 동작해야 하지만 패키지 빌드·consumer-smoke는 ubuntu에서만 판정한다. 일반적인 단일 작업은 기본 checkout `F:/dev/kor-travel-common`(WSL `/mnt/f/dev/kor-travel-common`)에서 새 branch를 만들어 수행한다. branch 이름은 `agent/<agent>-<task>`이고 `origin/main`에서 분기한다. `main`에 직접 push하지 않는다.
+정본 개발환경은 Linux/WSL bash이며 CI는 `ubuntu-24.04`다(D-03). Windows는 Tier 2로, `tools/*.py`는 Windows Python 3.12+에서도 동작해야 하지만 패키지 빌드·consumer-smoke는 ubuntu에서만 판정한다. 일반적인 단일 작업은 기본 checkout `F:/dev/kor-travel-common`(WSL `/mnt/f/dev/kor-travel-common`)에서 새 branch를 만들어 수행한다. branch 이름은 `agent/<agent>-<task>`이고 `origin/main`에서 분기한다. `main`에 직접 push하지 않는다.
 
 ```bash
 cd /mnt/f/dev/kor-travel-common
@@ -147,7 +147,7 @@ git -C /mnt/f/dev/kor-travel-common-wt/review-<id> status --porcelain=v1
 | A | 소비자 계약·프런트: 토큰 이름·값·계층, Tailwind 클래스 탐지(`@source`), 마크업 계약(`data-slot`·`data-testid`·heading·sr-only), React 19 peer·ref, 접근성, 시각 회귀 | 값 diff, `@source` 누락으로 인한 클래스 미탐지, 별칭·접두 충돌(`--kt-*` vs 앱 접두), e2e 셀렉터 파손, 대비 미달·다크 값 누락, prop 기본값·정렬 모드 변경, alias 없는 토큰 폐기 |
 | B | 백엔드·배포·정합: OpenAPI 계약(RFC7807·health 경로·`X-Request-ID`), 버전 레지스트리·판정 어휘, lockfile·태그·자산, CI 워크플로 하드닝, 라이선스 고지·출처, 문서 정본 관계 | 산출물 drift, 같은 버전 재발행·`@main` 참조, lock `integrity` 누락, 액션 핀 해제, SPDX·NOTICE·PROVENANCE 누락, 정본 충돌(브리프 ↔ ADR ↔ standards), 검증 누락·`NOT_RUN` 은폐 |
 
-문서 구조 변경이라면 A는 정보 정본·링크·agent 실행 가능성(읽기 순서대로 따라갔을 때 막히는 곳), B는 규칙 충돌·검사기 문법(`validate_plan.py` 5열·ID)·회귀 검증처럼 영역을 다시 배정한다. Python 전용 변경이라면 A는 계약(pydantic 모델·problem+json·export 결정성·3.11 문법), B는 패키징(extras·`uv.lock`·starlette 매트릭스·wheel 자산)을 맡는다. 두 reviewer 모두 정상 경로 확인에 그치지 않고 숨은 가정, 경계값, 고장 주입, 복구 불가 상태와 다른 소비자의 부작용을 찾는다.
+문서 구조 변경이라면 A는 정보 정본·링크·agent 실행 가능성(읽기 순서대로 따라갔을 때 막히는 곳), B는 규칙 충돌·검사기 문법(`validate_plan.py` 5열·ID)·회귀 검증처럼 영역을 다시 배정한다. Python 전용 변경이라면 A는 계약(pydantic 모델·problem+json·export 결정성·3.12 문법), B는 패키징(extras·`uv.lock`·starlette 매트릭스·wheel 자산)을 맡는다. 두 reviewer 모두 정상 경로 확인에 그치지 않고 숨은 가정, 경계값, 고장 주입, 복구 불가 상태와 다른 소비자의 부작용을 찾는다.
 
 ### 5.3 독립 산출물과 심각도
 

@@ -12,11 +12,10 @@ test.skip(({ browserName }) => browserName !== "chromium", "Chromium의 도구 �
 test.skip(!process.env.DISPLAY && !process.env.CI, "화면이 필요하다. xvfb-run과 xdotool로 실행한다.");
 test.use({ headless: false, viewport: { width: 1280, height: 800 } });
 
-const path = "/back-dismiss-contracts";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const xdotool = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8" }).trim();
 
-async function start(page: Page) {
+async function start(page: Page, path: string) {
   await page.goto("/radix-contracts");
   await page.goto(path);
   const cdp = await page.context().newCDPSession(page);
@@ -39,31 +38,53 @@ async function look(cdp: CDPSession) {
   return result.value as { path: string; open: string[] };
 }
 
-test("뒤로 가기만 거듭 눌러도 저장하지 않은 내용을 두고 페이지를 떠나지 않는다", async ({ page }) => {
-  const { back, look } = await start(page);
-  await button(page, "입력 창 열기").click();
-  await page.getByRole("textbox", { name: "이름" }).pressSequentially("busan");
-  for (let turn = 0; turn < 3; turn++) {
+for (const [name, path] of [["루트 있음", "/back-dismiss-contracts"], ["루트 없음", "/back-dismiss-rootless"]] as const) test.describe(name, () => {
+  test("뒤로 가기만 거듭 눌러도 저장하지 않은 내용을 두고 페이지를 떠나지 않는다", async ({ page }) => {
+    const { back, look } = await start(page, path);
+    await button(page, "입력 창 열기").click();
+    await page.getByRole("textbox", { name: "이름" }).pressSequentially("busan");
+    for (let turn = 0; turn < 3; turn++) {
+      await back();
+      expect(await look()).toEqual({ path, open: ["dialog", "alertdialog"] });
+      await back();
+      expect(await look()).toEqual({ path, open: ["dialog"] });
+    }
+    await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("busan");
     await back();
-    expect(await look()).toEqual({ path, open: ["dialog", "alertdialog"] });
+    await button(page, "버리기").click();
+    await back();
+    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+  });
+
+  test("단계를 하나씩 닫고 나간다", async ({ page }) => {
+    const { back, look } = await start(page, path);
+    await button(page, "첫 장소").click();
+    await button(page, "날씨 보기").click();
     await back();
     expect(await look()).toEqual({ path, open: ["dialog"] });
-  }
-  await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("busan");
-  await back();
-  await button(page, "버리기").click();
-  await back();
-  expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
-});
+    await back();
+    expect(await look()).toEqual({ path, open: [] });
+    await back();
+    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+  });
 
-test("단계를 하나씩 닫고 나간다", async ({ page }) => {
-  const { back, look } = await start(page);
-  await button(page, "첫 장소").click();
-  await button(page, "날씨 보기").click();
-  await back();
-  expect(await look()).toEqual({ path, open: ["dialog"] });
-  await back();
-  expect(await look()).toEqual({ path, open: [] });
-  await back();
-  expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+  test("닫으면서 옮긴 페이지에서 지도로, 지도에서 이전 페이지로 간다", async ({ page }) => {
+    const { back, look } = await start(page, path);
+    await button(page, "첫 장소").click();
+    await button(page, "닫고 이동").click();
+    await expect(page.getByRole("heading", { name: "다음 페이지" })).toBeVisible();
+    await back();
+    expect(await look()).toEqual({ path, open: [] });
+    await back();
+    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+  });
+
+  test("닫기 버튼으로 두 단계를 닫은 뒤 한 번에 나간다", async ({ page }) => {
+    const { back, look } = await start(page, path);
+    await button(page, "첫 장소").click();
+    await button(page, "날씨 보기").click();
+    await button(page, "닫기").click();
+    await back();
+    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+  });
 });

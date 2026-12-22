@@ -1,6 +1,22 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 발행
+
+[1.8.1을 발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.8.1-catalog.md#발행). PinVi의 병합 전 PR에서 브라우저 시험이 통과한 것을 확인한 뒤 태그를 달았다. 1.8.0은 [이유](evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)를 남기고 발행하지 않았다.
+
+## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
+
+[1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 발행은 PinVi 시험 뒤로 미뤘다.
+
+## 2026-12-22 — 공용 의존성 기준 최신화와 Python 3.12 통일
+
+린트 도구의 `minimatch` 취약점은 ESLint와 typescript-eslint를 함께 올려야 풀려서 전체 기준을 한 번에 갱신했다. 시험에서 cryptography 51이 표준 base64 키를 거절하는 것과 PyYAML 6.0.5가 두 번째 `<<`만 남기는 것을 찾아 공용 코드에서 처리했다. `radix-ui` 1.9.1은 공용 focus-scope 수정본을 옮긴 뒤로 미뤘다. 웹 이미지에 개발 도구가 들어가는 것을 막는 검사를 UI 패키지에 넣었다.
+
+## 2026-12-22 — UI·tokens·toast 1.8.1 준비
+
+forest에 1.8.0을 넣다가 나온 결함이다. Chromium이 `window`의 capture를 앞세우지 않는다는 것을 세 브라우저에서 재고, 루트가 없는 Next 화면을 시험에 더해 옛 코드에서 실패하는 것을 먼저 확인했다. 결정은 [T-227](tasks/T-227-back-dismiss-detail-sheet.md#결정)에 있다. forest 관리 메뉴 색은 소유자가 숲 초록으로 정했다.
+
 ## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
 
-정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. 앱 8곳의 지금 main에 설정을 넣어 로컬에서 모두 통과하는 것을 확인했다. geo의 PR 규칙은 비교할 변경이 없어 제외했다. common PR의 검사도 `ci.yml` 하나로 모으고 경로 필터를 `changes` job으로 옮겼다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
+정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. 앱 8곳의 지금 main에 설정을 넣어 로컬에서 모두 통과하는 것을 확인했다. geo의 PR 규칙은 비교할 변경이 없어 제외했다. common PR의 검사도 `ci.yml` 하나로 모으고 경로 필터를 `changes` job으로 옮겼다. 옮기면서 시험이 읽는데도 필터에서 빠져 있던 파일(UI와 Python이 서로 읽는 역할 오류 목록, Prometheus fixture와 검사 도구)을 더하고, 시험이 새 파일을 읽으면 규칙에도 넣게 하는 시험을 만들었다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
 
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 

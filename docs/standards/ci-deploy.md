@@ -247,7 +247,7 @@ jobs:
 
 ### 8.1 검사 범위와 실패 처리
 
-두 CLI는 Python 3.11 표준 라이브러리와 Git만 사용한다. 기본/`--all`은 추적 파일 및 ignore되지 않은 새 파일의 현재 내용, `--staged`는 변경 파일의 index blob, `--base <commit>`은 해당 commit과 HEAD 사이 변경 파일의 HEAD blob을 검사한다. 변경 파일 전체를 읽으며 삭제된 파일과 삭제된 행은 성공 근거로 세지 않는다. 빈 변경 범위는 exit 2·NOT_RUN이다.
+두 CLI는 Python 3.12 표준 라이브러리와 Git만 사용한다. 기본/`--all`은 추적 파일 및 ignore되지 않은 새 파일의 현재 내용, `--staged`는 변경 파일의 index blob, `--base <commit>`은 해당 commit과 HEAD 사이 변경 파일의 HEAD blob을 검사한다. 변경 파일 전체를 읽으며 삭제된 파일과 삭제된 행은 성공 근거로 세지 않는다. 빈 변경 범위는 exit 2·NOT_RUN이다.
 
 정책 파일도 같은 스냅샷에서 읽는다. unstaged 수정으로 staged 비밀이나 정책을 가리는 것을 막는다. `--patterns`는 저장소 상대 경로이며 기본 파일을 바꿀 때는 정책 diff도 두 독립 리뷰 대상이다. Git 추적 밖의 무시된 로컬 파일·과거 commit 전체는 검사 범위가 아니다.
 
@@ -269,8 +269,8 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 | `tools` | PR, push `main`·`codex/release-*` | Windows Tier 2(D-03): 별칭·check_versions 자체 검사·SPDX → secret/redaction(PR은 `--base` 변경 파일, push는 `--all`) → Node 도구 검사 → validator·unittest. 같은 Linux 검사는 `docs`·`secret-scan`·`check-versions`가 맡는다 | windows-2025 | T-009 |
 | `gate` | PR | 다른 job의 결과를 모은 필수 검사 | ubuntu-24.04 | T-518 |
 | `workflows-selftest` | PR(`changes`가 정함), push `main`(경로 필터) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
-| `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.0.1` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
-| `python-package` | PR(`changes`가 정함), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.11·3.13): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
+| `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.2.3` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
+| `python-package` | PR(`changes`가 정함), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.12): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
 | `common frontend` | PR(`changes`가 정함), push `main`, `workflow_dispatch` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
 | `consumer-smoke` | `workflow_dispatch`; 주간은 T-010a 검증 뒤 활성화 | `consumers.pins.json`(role·url·revision, ktdm runtime pin 형식) 패키지별 승인 소비자의 pinned SHA 체크아웃 → tarball 설치 → type-check + `next build` | ubuntu-24.04 | 실행기 T-010, 외부 dispatch T-010a |
 | `secret-scan` | PR, push `main`·`codex/release-*` | CI-42 패턴 | ubuntu-24.04 | T-009 |

@@ -63,6 +63,13 @@ def test_alias_and_loader_class():
         yaml.load("a: 1\na: 1\n", Loader=UniqueKeySafeLoader)
 
 
+def _merge_chain(levels):
+    """단계마다 새 키를 하나 더해 앞 단계를 병합한다. 어느 PyYAML에서도 쌍이 levels²/2개로 는다."""
+    lines = ["a0: &a0 {k0: 1}"]
+    lines += [f"a{i}: &a{i} {{<<: *a{i - 1}, k{i}: 1}}" for i in range(1, levels)]
+    return "\n".join(lines) + "\n"
+
+
 def _merge_bomb(levels):
     inner = "&a0 {k: 1}"
     for i in range(1, levels):
@@ -74,11 +81,33 @@ def _merge_bomb(levels):
 def test_merge_expansion_is_bounded(tab):
     import time
 
-    doc = _merge_bomb(26) + ("t: \"\t\"\n" if tab else "")
+    tail = "t: \"\t\"\n" if tab else ""
     started = time.monotonic()
     with pytest.raises(yaml.constructor.ConstructorError, match="merge keys expanded"):
-        load_strict(doc)
+        load_strict(_merge_chain(160) + tail)
     assert time.monotonic() - started < 2
+    assert load_strict(_merge_chain(20) + tail)["a19"]["k0"] == 1
+    # 같은 쌍을 두 배씩 겹치는 문서는 상한에서 멈추거나(6.0.3 이하) 한 번만 펼친다(6.0.4 이상).
+    started = time.monotonic()
+    try:
+        assert load_strict(_merge_bomb(26) + tail)["x"] == {"k": 1}
+    except yaml.constructor.ConstructorError as exc:
+        assert "merge keys expanded" in str(exc) or "duplicate key" in str(exc)
+    assert time.monotonic() - started < 2
+
+
+def test_repeated_merge_key_is_rejected():
+    text = "a: &a {x: 1}\nb: &b {y: 2}\nc:\n  <<: *a\n  <<: *b\n"
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        load_strict(text)
+    assert load_strict("a: &a {x: 1}\nb: &b {y: 2}\nc: {<<: [*a, *b]}\n")["c"] == {"x": 1, "y": 2}
+
+
+def test_only_the_same_mapping_may_be_merged_again():
+    assert load_strict("a: &a {x: 1}\nc: {<<: [*a, *a]}\n")["c"] == {"x": 1}
+    for value in (1, 2):
+        with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+            load_strict(f"a: &a {{x: 1}}\nb: &b {{x: {value}}}\nc: {{<<: [*a, *b]}}\n")
 
 
 def test_merge_can_be_disabled():

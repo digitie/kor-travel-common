@@ -101,7 +101,7 @@ common 토큰을 도입한 앱은 `@config tailwind.config.ts`를 두지 않고 
 | 실행 | `python3 -B -X utf8 tools/kt_contrast.py <brand.css> [--baseline contrast-baseline.json] [--dark]`(인자는 T-103 확정). 소비자 CI는 `contrast-check.yml` 재사용 워크플로로 호출 |
 | 현재 상태 | map만 수치 검증됨; geo·concierge·ktdm·airport는 미달 쌍이 있어 초기 baseline 등록이 필요(`dt` §3.4.2, `docs/survey/commonality-matrix.md` §2.1) |
 
-Windows Python 3.11+ stdlib에서 동작해야 하며(D-03) 결과는 Markdown 표 + JSON + `$GITHUB_STEP_SUMMARY`로 낸다.
+Windows Python 3.12+ stdlib에서 동작해야 하며(D-03) 결과는 Markdown 표 + JSON + `$GITHUB_STEP_SUMMARY`로 낸다.
 
 ## 10. 검증 계층과 실패 시 조치
 

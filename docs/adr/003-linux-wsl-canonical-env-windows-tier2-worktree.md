@@ -11,7 +11,7 @@ canview ADR-003은 Windows PowerShell을 정본 환경으로 삼고 임시 workt
 ## 결정
 
 1. common 정본 환경은 Linux/WSL bash이며 CI는 `ubuntu-24.04`다. 저장소 경로 표기는 `/mnt/f/dev/kor-travel-common`(WSL)이고 Windows 체크아웃 `F:/dev/kor-travel-common`은 같은 트리의 보조 표기다.
-2. Windows는 Tier 2다: `tools/*.py`(validator·`check_versions`·`kt_contrast`·`ux_lint`·`check_spdx` 등)는 Windows Python 3.11+ stdlib에서 동작해야 하며 CI `tools` job이 ubuntu+windows 매트릭스로 보증한다. 패키지 빌드·`consumer-smoke`는 ubuntu만 검증한다.
+2. Windows는 Tier 2다: `tools/*.py`(validator·`check_versions`·`kt_contrast`·`ux_lint`·`check_spdx` 등)는 Windows Python 3.12+(2026-12-22 상향) stdlib에서 동작해야 하며 CI `tools` job이 ubuntu+windows 매트릭스로 보증한다. 패키지 빌드·`consumer-smoke`는 ubuntu만 검증한다.
    - 2026-12-17 개정(job 배치만 변경, Tier 2 보증 범위 불변): Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다. 근거는 [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)다.
 3. runbook 명령은 bash 표기 1벌(`python3 -B -X utf8 …`, `uv run …`, `npm …`) + "Git Bash에서 동일" 1줄만 둔다. Windows 절(`py -3 -B -X utf8`, nvm-windows, `.gitattributes` LF, `core.autocrlf=false`)은 `docs/dev-environment.md`에만 둔다.
 4. worktree는 임시 프로필이다: 기본은 메인 체크아웃의 작업 브랜치이며, 병렬·격리·독립 리뷰 때만 `<repo>-wt/<agent>-<task>`(리뷰용 `<repo>-wt/review-<id>`)를 만들고 종료 후 `git worktree remove` + `git worktree prune`한다. 같은 브랜치 이중 checkout은 금지하고 리뷰 기준선은 `--detach`로만 만든다.

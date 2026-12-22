@@ -36,7 +36,7 @@ class ApplicationProfileTests(unittest.TestCase):
 
     def test_actual_cli_accepts_current_lock_and_keeps_consumer_readonly(self):
         python_fixture(self.repo, requires=">=3.11", deps=["sqlalchemy>=2.0,<3"],
-                       locked={"sqlalchemy": "2.1.9"})
+                       locked={"sqlalchemy": "2.1.10"})
         before = snapshot(self.repo)
         output = self.root / "report.json"
         result = self.cli("--json", str(output))
@@ -48,10 +48,10 @@ class ApplicationProfileTests(unittest.TestCase):
 
     def test_old_lock_conflicting_range_and_direct_url_fail_closed(self):
         for spec, locked in [("sqlalchemy>=2.0,<3", "2.0.52"),
-                             ("sqlalchemy>=2.0,<2.1", "2.1.9"),
-                             ("sqlalchemy!=2.1.*", "2.1.9"),
-                             ("sqlalchemy<=2.1", "2.1.9"),
-                             ("sqlalchemy @ https://example.invalid/wheel.whl", "2.1.9")]:
+                             ("sqlalchemy>=2.0,<2.1", "2.1.10"),
+                             ("sqlalchemy!=2.1.*", "2.1.10"),
+                             ("sqlalchemy<=2.1", "2.1.10"),
+                             ("sqlalchemy @ https://example.invalid/wheel.whl", "2.1.10")]:
             with self.subTest(spec=spec, locked=locked):
                 python_fixture(self.repo, requires=">=3.11", deps=[spec],
                                locked={"sqlalchemy": locked})
@@ -59,12 +59,12 @@ class ApplicationProfileTests(unittest.TestCase):
 
     def test_pydantic_core_pair_is_selected_without_new_direct_core_dependency(self):
         python_fixture(self.repo, requires=">=3.11", deps=["fastapi>=0.115"],
-                       locked={"fastapi": "0.165.0", "pydantic": "2.14.4",
+                       locked={"fastapi": "0.168.4", "pydantic": "2.14.4",
                                "pydantic-core": "2.50.5"})
         self.assertEqual(self.cli().returncode, 0)
         for version in [None, "2.46.5"]:
             with self.subTest(core=version):
-                packages = {"fastapi": "0.165.0", "pydantic": "2.14.4"}
+                packages = {"fastapi": "0.168.4", "pydantic": "2.14.4"}
                 if version:
                     packages["pydantic-core"] = version
                 python_fixture(self.repo, requires=">=3.11", deps=["fastapi>=0.115"], locked=packages)
@@ -72,7 +72,7 @@ class ApplicationProfileTests(unittest.TestCase):
 
     def test_old_transitive_gap_is_rejected_without_forcing_unused_driver(self):
         python_fixture(self.repo, requires=">=3.11", deps=["httpx>=0.27"],
-                       locked={"httpx": "0.28.1", "sqlalchemy": "2.0.54",
+                       locked={"httpx": "0.29.0", "sqlalchemy": "2.0.54",
                                "psycopg2-binary": "2.9.13", "asyncpg": "0.31.0"})
         result = self.cli()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -83,16 +83,16 @@ class ApplicationProfileTests(unittest.TestCase):
         (self.repo / "requirements.txt").write_text("sqlalchemy>=2.0,<3\n")
         self.assertEqual(self.cli().returncode, 1)
         constraints = self.repo / "image-constraints.txt"
-        constraints.write_text("sqlalchemy==2.1.9\n")
+        constraints.write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli("--constraints", "image-constraints.txt").returncode, 0)
         constraints.write_text("sqlalchemy==2.0.54\n")
         self.assertEqual(self.cli("--constraints", "image-constraints.txt").returncode, 1)
-        (self.repo / "requirements.txt").write_text("sqlalchemy==2.1.9\n")
+        (self.repo / "requirements.txt").write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli().returncode, 0)
 
     def test_constraints_do_not_bypass_a_conflicting_manifest_or_second_old_constraint(self):
         python_fixture(self.repo, requires=">=3.11", deps=["sqlalchemy<2.1"], locked=None)
-        (self.repo / "api.txt").write_text("sqlalchemy==2.1.9\n")
+        (self.repo / "api.txt").write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli("--constraints", "api.txt").returncode, 1)
         python_fixture(self.repo, requires=">=3.11", deps=["sqlalchemy>=2.0"], locked=None)
         (self.repo / "cs.txt").write_text("sqlalchemy==2.0.54\n")
@@ -101,13 +101,13 @@ class ApplicationProfileTests(unittest.TestCase):
     def test_requirements_include_and_nested_constraint_are_reused(self):
         (self.repo / "requirements.txt").write_text("-r dependencies.txt\n-c image.txt\n")
         (self.repo / "dependencies.txt").write_text("sqlalchemy>=2.0\n")
-        (self.repo / "image.txt").write_text("sqlalchemy==2.1.9\n")
+        (self.repo / "image.txt").write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli().returncode, 0)
 
     def test_profile_fails_when_used_catalog_exact_is_missing(self):
         self.data["axes"]["sqlalchemy"].pop("exact", None)
         self.registry.write_text(json.dumps(self.data))
-        python_fixture(self.repo, requires=">=3.11", deps=["sqlalchemy==2.1.9"], locked=None)
+        python_fixture(self.repo, requires=">=3.11", deps=["sqlalchemy==2.1.10"], locked=None)
         self.assertEqual(self.cli().returncode, 2)
 
     def test_failure_json_markdown_and_annotation_match_exit(self):
@@ -124,16 +124,16 @@ class ApplicationProfileTests(unittest.TestCase):
         (self.repo / "requirements.txt").write_text("sqlalchemy==2.0.54\n")
         self.assertEqual(self.cli().returncode, 1)
         source = (SCRIPT.parents[1] / "packages/py/kor-travel-common/pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('"SQLAlchemy==2.0.54"', source)
+        self.assertIn('"SQLAlchemy==2.0.59"', source)
 
     def test_poetry_source_pin_without_lock_and_caret_conflict(self):
         manifest = self.repo / "pyproject.toml"
         manifest.write_text('[tool.poetry]\nname="test"\nversion="0.1.0"\n'
-                            '[tool.poetry.dependencies]\npython="^3.11"\nsqlalchemy="2.1.9"\n')
+                            '[tool.poetry.dependencies]\npython="^3.11"\nsqlalchemy="2.1.10"\n')
         self.assertEqual(self.cli().returncode, 0)
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace('sqlalchemy="2.1.9"', 'sqlalchemy="^2.0"'))
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('sqlalchemy="2.1.10"', 'sqlalchemy="^2.0"'))
         self.assertEqual(self.cli().returncode, 1)
-        (self.repo / "image.txt").write_text("sqlalchemy==2.1.9\n")
+        (self.repo / "image.txt").write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli("--constraints", "image.txt").returncode, 0)
 
     def test_common_immutable_ref_and_lock_must_bind_current_package_tree(self):
@@ -218,21 +218,21 @@ class ApplicationProfileTests(unittest.TestCase):
         (self.repo / "uv.lock").unlink()
         (self.repo / "pyproject.toml").write_text('[tool.poetry]\nname="test"\nversion="0.1.0"\n'
             '[tool.poetry.dependencies]\npython="^3.11"\nsqlalchemy="^2.0"\n')
-        (self.repo / "poetry.lock").write_text('[[package]]\nname="sqlalchemy"\nversion="2.1.9"\n'
+        (self.repo / "poetry.lock").write_text('[[package]]\nname="sqlalchemy"\nversion="2.1.10"\n'
             'description="fixture"\noptional=false\npython-versions=">=3.11"\nfiles=[]\n'
             '[metadata]\nlock-version="2.1"\npython-versions="^3.11"\ncontent-hash="fixture"\n')
         self.assertEqual(self.cli().returncode, 0)
         lock = self.repo / "poetry.lock"
-        lock.write_text(lock.read_text(encoding="utf-8").replace('version="2.1.9"', 'version="2.0.54"'))
+        lock.write_text(lock.read_text(encoding="utf-8").replace('version="2.1.10"', 'version="2.0.54"'))
         self.assertEqual(self.cli().returncode, 1)
 
     def test_dormant_constraints_validate_pins_without_requiring_installs(self):
-        (self.repo / "requirements.txt").write_text("httpx==0.28.1\n")
+        (self.repo / "requirements.txt").write_text("httpx==0.29.0\n")
         (self.repo / "image.txt").write_text("sqlalchemy==2.0.54\nasyncpg==0.31.0\npsycopg==3.3.6\n")
         self.assertEqual(self.cli("--constraints", "image.txt").returncode, 1)
-        (self.repo / "image.txt").write_text("sqlalchemy==2.1.9\nasyncpg==0.32.0\npsycopg==3.3.9\n")
+        (self.repo / "image.txt").write_text("sqlalchemy==2.1.10\nasyncpg==0.32.0\npsycopg==3.3.10\n")
         installed = self.root / "native.json"
-        installed.write_text(json.dumps({"python": "3.12.1", "packages": {"httpx": "0.28.1"}}))
+        installed.write_text(json.dumps({"python": "3.12.1", "packages": {"httpx": "0.29.0"}}))
         self.assertEqual(self.cli("--constraints", "image.txt", "--installed-versions", str(installed)).returncode, 0)
 
     def test_application_does_not_silently_select_the_external_daemon_extra(self):
@@ -240,12 +240,12 @@ class ApplicationProfileTests(unittest.TestCase):
         url = (f"git+{provider['repo']}.git@{provider['ref']}"
                "#subdirectory=packages/py/kor-travel-common")
         python_fixture(self.repo, requires=">=3.11",
-                       deps=[f"kor-travel-common[daemon-pool] @ {url}", "sqlalchemy==2.1.9"], locked=None)
+                       deps=[f"kor-travel-common[daemon-pool] @ {url}", "sqlalchemy==2.1.10"], locked=None)
         self.assertEqual(self.cli().returncode, 1)
 
     def test_constraint_escape_and_cycle_fail_closed(self):
         (self.repo / "requirements.txt").write_text("sqlalchemy>=2.0\n")
-        (self.root / "outside.txt").write_text("sqlalchemy==2.1.9\n")
+        (self.root / "outside.txt").write_text("sqlalchemy==2.1.10\n")
         self.assertEqual(self.cli("--constraints", "../outside.txt").returncode, 2)
         (self.repo / "a.txt").write_text("-c b.txt\n")
         (self.repo / "b.txt").write_text("-c a.txt\n")

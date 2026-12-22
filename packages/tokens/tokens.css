@@ -186,12 +186,13 @@
 }
 
 [data-kt-surface="rail"][data-kt-service="forest"] {
-  --kt-rail-bg: #64155f;
-  --kt-rail-hover: #732270;
-  --kt-rail-press: #7d2a79;
-  --kt-rail-icon: #f0abfc;
-  --kt-rail-active-bg: #fae8ff;
-  --kt-rail-active-fg: #701a75;
+  /* 배경이 다른 앱의 누름 색만큼 밝다. 더 밝히면 공통 테두리·비활성·위험 색의 대비가 모자라 hover와 누름은 어둡게 간다. */
+  --kt-rail-bg: #2d5a08;
+  --kt-rail-hover: #254c05;
+  --kt-rail-press: #204404;
+  --kt-rail-icon: #bef264;
+  --kt-rail-active-bg: #ecfccb;
+  --kt-rail-active-fg: #365314;
 }
 
 [data-kt-surface="rail"][data-kt-service="concierge"] {

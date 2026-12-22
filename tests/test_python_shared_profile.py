@@ -96,10 +96,10 @@ class SharedProfileTests(unittest.TestCase):
         self.assertEqual(self.cli("--python-version", "3.12").returncode, 0)
 
     def test_python_excluded_minor_keeps_valid_minimum_and_installed_observation(self):
-        python_fixture(self.repo, requires=">=3.12,!=3.13.*", deps=["httpx==0.28.1"],
+        python_fixture(self.repo, requires=">=3.12,!=3.13.*", deps=["httpx==0.29.0"],
                        locked=None)
         observed = self.root / "native.json"
-        observed.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.28.1"}}))
+        observed.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.29.0"}}))
         for args in [(), ("--python-version", "3.12.7"), ("--installed-versions", str(observed))]:
             with self.subTest(args=args):
                 result = self.cli(*args)
@@ -107,9 +107,9 @@ class SharedProfileTests(unittest.TestCase):
 
     def test_python_exclusion_does_not_bypass_source_minimum_or_actual_python(self):
         cases = [
-            (">=3.12,!=3.13.*", "httpx", "0.28.1", "3.13.7"),
+            (">=3.12,!=3.13.*", "httpx", "0.29.0", "3.13.7"),
             (">=3.11,!=3.13.*", "pyproj", "3.8.0", "3.12.7"),
-            ("*", "httpx", "0.28.1", "3.12.7"),
+            ("*", "httpx", "0.29.0", "3.12.7"),
         ]
         for requires, name, version, actual in cases:
             with self.subTest(requires=requires, package=name, actual=actual):
@@ -131,10 +131,10 @@ class SharedProfileTests(unittest.TestCase):
         self.assertEqual(snapshot(self.repo), before)
 
     def test_constraints_and_actual_installed_intersection_do_not_force_unused_packages(self):
-        (self.repo / "requirements.txt").write_text("httpx==0.28.1\n")
-        (self.repo / "image.txt").write_text("starlette==1.10.0\nanyio==4.16.0\n")
+        (self.repo / "requirements.txt").write_text("httpx==0.29.0\n")
+        (self.repo / "image.txt").write_text("starlette==1.11.2\nanyio==4.16.0\n")
         observed = self.root / "native.json"
-        observed.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.28.1"}}))
+        observed.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.29.0"}}))
         output = self.root / "report.json"
         result = self.cli("--constraints", "image.txt", "--installed-versions", str(observed),
                           "--json", str(output))
@@ -148,12 +148,12 @@ class SharedProfileTests(unittest.TestCase):
         self.assertEqual(self.cli("--constraints", "image.txt", "--installed-versions", str(observed)).returncode, 1)
 
     def test_installed_metadata_errors_are_private_and_not_empty_success(self):
-        (self.repo / "requirements.txt").write_text("httpx==0.28.1\n")
+        (self.repo / "requirements.txt").write_text("httpx==0.29.0\n")
         path = self.root / "native.json"
         cases = [
-            {"python": "3.12", "packages": {"HTTPX": "0.28.1", "httpx": "0.28.1"}},
+            {"python": "3.12", "packages": {"HTTPX": "0.29.0", "httpx": "0.29.0"}},
             {"python": "3.12", "packages": {"httpx": "SECRET_SENTINEL"}},
-            {"python": "SECRET_SENTINEL", "packages": {"httpx": "0.28.1"}},
+            {"python": "SECRET_SENTINEL", "packages": {"httpx": "0.29.0"}},
             {"python": "3.12", "packages": {"unrelated": "1.0"}},
         ]
         for data in cases:
@@ -164,18 +164,19 @@ class SharedProfileTests(unittest.TestCase):
                 self.assertNotIn("SECRET_SENTINEL", result.stdout + result.stderr)
 
     def test_role_python_cannot_disagree_with_actual_observation(self):
-        (self.repo / "requirements.txt").write_text("httpx==0.28.1\n")
+        (self.repo / "requirements.txt").write_text("httpx==0.29.0\n")
         path = self.root / "native.json"
-        path.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.28.1"}}))
+        path.write_text(json.dumps({"python": "3.12.7", "packages": {"httpx": "0.29.0"}}))
         self.assertEqual(self.cli("--python-version", "3.11", "--installed-versions", str(path)).returncode, 2)
 
-    def test_concierge_real_python311_compatibility_is_not_global_exception(self):
+    def test_old_concierge_python311_pins_are_no_longer_exempt(self):
         (self.repo / "requirements.txt").write_text("pyproj>=3.6\nprotobuf>=4\n")
         (self.repo / "image.txt").write_text("pyproj==3.7.2\nprotobuf==5.29.6\n")
-        result = self.cli("--python-version", "3.11", "--constraints", "image.txt", repo="kor-travel-concierge")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.cli("--python-version", "3.11", "--constraints", "image.txt").returncode, 1)
-        self.assertEqual(self.cli("--python-version", "3.12", "--constraints", "image.txt", repo="kor-travel-concierge").returncode, 1)
+        for python in ("3.11", "3.12"):
+            with self.subTest(python=python):
+                result = self.cli("--python-version", python, "--constraints", "image.txt",
+                                  repo="kor-travel-concierge")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
     def test_compatible_postrelease_exact_and_ordering(self):
         python_fixture(self.repo, requires=">=3.12", deps=["python-dateutil>=2.8,<3"],

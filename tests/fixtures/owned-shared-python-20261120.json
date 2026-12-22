@@ -4,11 +4,11 @@
     "class": "application"
   },
   "httpcore2": {
-    "exact": "2.16.2",
+    "exact": "2.18.1",
     "class": "application"
   },
   "httpx2": {
-    "exact": "2.16.2",
+    "exact": "2.18.1",
     "class": "application"
   },
   "jsonschema": {
@@ -20,7 +20,7 @@
     "class": "application"
   },
   "mcp": {
-    "exact": "2.3.0",
+    "exact": "2.4.0",
     "class": "application"
   },
   "pyjwt": {
@@ -36,7 +36,7 @@
     "class": "application"
   },
   "sse-starlette": {
-    "exact": "3.7.0",
+    "exact": "4.0.1",
     "class": "application"
   },
   "truststore": {
@@ -64,7 +64,7 @@
     "class": "build-tool"
   },
   "pip": {
-    "exact": "26.3",
+    "exact": "26.3.1",
     "class": "build-tool"
   },
   "setuptools": {
@@ -72,15 +72,15 @@
     "class": "build-tool"
   },
   "av": {
-    "exact": "19.0.2",
+    "exact": "19.1.0",
     "class": "application"
   },
   "apscheduler": {
-    "exact": "3.11.3",
+    "exact": "3.11.4",
     "class": "application"
   },
   "flatbuffers": {
-    "exact": "25.12.19",
+    "exact": "26.12.11",
     "class": "application"
   },
   "google-generativeai": {
@@ -88,11 +88,11 @@
     "class": "application"
   },
   "grpcio-status": {
-    "exact": "1.85.3",
+    "exact": "1.86.1",
     "class": "application"
   },
   "google-api-python-client": {
-    "exact": "2.202.0",
+    "exact": "2.204.1",
     "class": "application"
   },
   "numpy": {
@@ -116,7 +116,7 @@
     "class": "application"
   },
   "youtube-transcript-api": {
-    "exact": "1.2.5",
+    "exact": "1.2.6",
     "class": "application"
   },
   "onnxruntime": {
@@ -128,7 +128,7 @@
     "class": "application"
   },
   "huggingface-hub": {
-    "exact": "2.4.0",
+    "exact": "2.8.0",
     "class": "application"
   },
   "faster-whisper": {
@@ -136,7 +136,7 @@
     "class": "application"
   },
   "google-auth": {
-    "exact": "2.62.2",
+    "exact": "2.63.7",
     "class": "application"
   },
   "googleapis-common-protos": {
@@ -152,11 +152,11 @@
     "class": "application"
   },
   "google-api-core": {
-    "exact": "2.44.0",
+    "exact": "2.46.2",
     "class": "application"
   },
   "hf-xet": {
-    "exact": "1.8.0",
+    "exact": "1.8.2",
     "class": "application"
   },
   "future": {
@@ -164,7 +164,7 @@
     "class": "application"
   },
   "ctranslate2": {
-    "exact": "4.9.0",
+    "exact": "4.9.4",
     "class": "application"
   },
   "proto-plus": {
@@ -180,11 +180,11 @@
     "class": "application"
   },
   "yt-dlp": {
-    "exact": "2026.10.26",
+    "exact": "2026.12.12",
     "class": "application"
   },
   "pyparsing": {
-    "exact": "3.3.3",
+    "exact": "3.3.4",
     "class": "application"
   },
   "defusedxml": {

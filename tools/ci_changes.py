@@ -16,17 +16,20 @@ import re
 import subprocess
 
 RULES = {
-    # sync_frontend_policy.mjs는 docs/standards를, UI ops 시험과 생성기는 Python ops 자료를 읽는다.
+    # sync_frontend_policy.mjs는 docs/standards를, UI 시험과 생성기는 Python의 ops 자료와 admin_roles.py를 읽는다.
     "frontend": (
         "**", "!docs/**", "docs/standards/**", "!*.md", "!packages/py/**",
         "packages/py/kor-travel-common/src/kortravelcommon/ops/**", "packages/py/kor-travel-common/tests/ops/**",
+        "packages/py/kor-travel-common/src/kortravelcommon/admin_roles.py",
         "!tools/*.py", "!tests/*.py", ".*", ".github/**",
     ),
-    # tests/ops/test_ops_primitives.py는 UI의 ops 계약을 읽는다.
+    # 패키지 밖에서 읽는 파일은 다시 넣는다: UI 계약 둘(test_ops_primitives, test_admin_roles_issues_vocab), Prometheus
+    # fixture와 검사 도구(test_testing_prometheus). versions.json은 ops-postgres가 SQLAlchemy 기준으로 읽어 빼지 않는다.
     "python": (
-        "**", "!docs/**", "!*.md", "!packages/ui/**", "packages/ui/src/ops-contract.schema.json", "!packages/tokens/**",
-        "!packages/toast/**", "!tools/**", "!tests/**", "!vendor/**", "!package.json", "!package-lock.json",
-        "!frontend-dependencies.json", "!frontend-artifacts.json", "!versions.json", "!consumers.pins.json", ".*",
+        "**", "!docs/**", "!*.md", "!packages/ui/**", "packages/ui/src/ops-contract.schema.json",
+        "packages/ui/src/admin-roles-issues.ts", "!packages/tokens/**", "!packages/toast/**", "!tools/**",
+        "tools/prometheus_rules_lint.py", "!tests/**", "tests/fixtures/prometheus/**", "!vendor/**", "!package.json",
+        "!package-lock.json", "!frontend-dependencies.json", "!frontend-artifacts.json", "!consumers.pins.json", ".*",
         ".github/**",
     ),
     # 재사용 workflow와 action이 읽는 것. 도구의 단위 시험은 docs가 늘 돌린다.
