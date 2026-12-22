@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+name: ci
+
+# PR 검사를 한곳에서 부르고 필수 검사 gate로 모은다(ADR-027). main과 release push는 각 workflow가 직접 돈다.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.scope.outputs.frontend }}
+      python: ${{ steps.scope.outputs.python }}
+      selftest: ${{ steps.scope.outputs.selftest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 병합 commit과 그 첫 부모(base)만 있으면 된다.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        run: python3 -IB -X utf8 tools/ci_changes.py --base HEAD^1
+
+  docs:
+    uses: ./.github/workflows/docs.yml
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend.yml
+
+  python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    uses: ./.github/workflows/python-package.yml
+
+  selftest:
+    needs: changes
+    if: needs.changes.outputs.selftest == 'true'
+    uses: ./.github/workflows/workflows-selftest.yml
+
+  gate:
+    needs: [changes, docs, frontend, python, selftest]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}
+          skippable: |
+            frontend: frontend
+            python: python
+            selftest: selftest

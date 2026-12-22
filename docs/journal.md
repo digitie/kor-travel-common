@@ -1,6 +1,6 @@
 ## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
 
-정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. 앱 8곳의 지금 main에 설정을 넣어 로컬에서 모두 통과하는 것을 확인했다. geo의 PR 규칙은 비교할 변경이 없어 제외했다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
+정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. 앱 8곳의 지금 main에 설정을 넣어 로컬에서 모두 통과하는 것을 확인했다. geo의 PR 규칙은 비교할 변경이 없어 제외했다. common PR의 검사도 `ci.yml` 하나로 모으고 경로 필터를 `changes` job으로 옮겼다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
 
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 

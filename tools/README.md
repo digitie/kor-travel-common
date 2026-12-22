@@ -19,6 +19,7 @@
 | `policy.py` | 앱의 공통 정책 검사를 한 번에 돌린다. 하나가 실패해도 모두 돌린다. push 전에도 같은 명령을 쓴다([절차](../docs/runbooks/ci-gate.md)) | 앱 저장소에서 `python ../kor-travel-common/tools/policy.py` |
 | `gate.py` | 필수 검사 `gate`의 판정. `.github/actions/gate`가 부른다 | 직접 실행하지 않는다 |
 | `shard_tests.py` | pytest를 파일별 시간으로 나누고 조각의 합이 전체와 같은지 확인한다 | 파일 머리말 |
+| `ci_changes.py` | common PR에서 돌릴 검사를 바뀐 경로로 정한다 | `ci.yml`이 부른다 |
 | `ci_timing.py` | 여러 저장소의 PR 대기 시간과 대기열을 실행 기록으로 잰다 | 파일 머리말 |
 | `check_journal_update.py` | 소스·시험 변경에 journal 조각이 함께 있는지(pre-commit `--staged`, PR `--base`) | `python3 -B -X utf8 tools/check_journal_update.py --root <repo> --staged` |
 | `check_aliases.py` | `packages/tokens/aliases`의 `--kt-*` 참조·Tailwind namespace·shadcn 중복·root/dark 완전성·재귀 import와 package/symlink 경계를 검사 | `python3 -B -X utf8 tools/check_aliases.py packages/tokens/aliases` |

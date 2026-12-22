@@ -236,7 +236,7 @@ PR 본문에는 [PR 템플릿](../../.github/pull_request_template.md)의 6항�
 - evidence 위치와 digest(tarball·wheel·SHA256SUMS·스크린샷)
 - rollback 방법
 
-CI(`docs`·`tools`·`packages`·`python-package`·`common frontend`·`secret-scan`·`check-versions`; 경로 필터로 실행되지 않은 워크플로는 [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)의 `NOT_RUN(경로 무관)`), 필수 reviewer gate와 미해결 `P0`/`P1` 확인이 끝나기 전 merge하지 않는다. 릴리스 태그는 PR merge 뒤 [release](release.md) 절차로만 만든다.
+CI의 `gate`([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)), 필수 reviewer gate와 미해결 `P0`/`P1` 확인이 끝나기 전 merge하지 않는다. 릴리스 태그는 PR merge 뒤 [release](release.md) 절차로만 만든다.
 
 ## 8. Merge 또는 abandon 뒤 정리
 

@@ -56,6 +56,19 @@ class GateShapeTests(unittest.TestCase):
                 self.assertTrue(self.problems(old, new))
         self.assertEqual(policy.check_gate("on:\n  pull_request:\njobs:\n  a:\n    runs-on: x\n", []), ["gate job이 없다"])
 
+    def test_called_workflows_are_checked_too(self):
+        with TemporaryDirectory() as folder:
+            flows = Path(folder) / ".github/workflows"
+            flows.mkdir(parents=True)
+            (flows / "ci.yml").write_text(CI.replace("  policy:\n", "  tests:\n    uses: ./.github/workflows/tests.yml\n  policy:\n")
+                                          .replace("[changes, policy,", "[changes, tests, policy,"), encoding="utf-8")
+            for body, code in (("jobs:\n  a:\n    continue-on-error: false\n", 0),
+                               ("jobs:\n  a:\n    continue-on-error: true\n", 1),
+                               ("concurrency:\n  group: ${{ github.workflow }}-x\n", 1)):
+                (flows / "tests.yml").write_text(body, encoding="utf-8")
+                with self.subTest(body), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(policy.gate_check(Path(folder), {"outside": ["live-e2e"]}), code)
+
     def test_unreadable_layout_is_an_error_not_a_pass(self):
         for text in ("on: push\n", "jobs:\n    a:\n      runs-on: x\n   b:\n", "jobs:\n  ? a\n", "jobs:\n\ta:\n"):
             with self.subTest(text), self.assertRaises(policy.ConfigError):

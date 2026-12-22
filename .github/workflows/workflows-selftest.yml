@@ -3,14 +3,8 @@
 name: workflows selftest
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - 'tools/**'
-      - 'tests/fixtures/**'
-      - 'consumers.pins.json'
-      - 'tests/test_consumer_pins.py'
+  # PR에서 돌지는 tools/ci_changes.py가 정한다.
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -27,7 +21,8 @@ permissions:
 concurrency:
   # PR은 같은 PR의 이전 실행을 취소한다. 바깥 group은 push commit별이지만 호출하는 재사용 워크플로가
   # ref별 취소 group을 가지므로 main 연속 push에서는 앞 run의 내부 job이 취소될 수 있다.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  # PR에서는 ci.yml이 부른다. github.workflow는 부른 쪽의 이름이라 group에 쓰지 않는다.
+  group: workflows-selftest-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

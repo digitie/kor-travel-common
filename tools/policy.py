@@ -196,7 +196,14 @@ def check_gate(text: str, outside: list[str]) -> list[str]:
 
 def gate_check(root: Path, row: dict) -> int:
     path = inside(root, row.get("workflow", ".github/workflows/ci.yml"), "[gate] workflow")
-    problems = check_gate((root / path).read_text(encoding="utf-8"), row.get("outside", []))
+    text = (root / path).read_text(encoding="utf-8")
+    problems = check_gate(text, row.get("outside", []))
+    for called in sorted(set(re.findall(r"^    uses: \./(\.github/workflows/[\w.-]+)", text, re.M))):
+        body = (root / inside(root, called, "uses")).read_text(encoding="utf-8")
+        if re.search(r"^\s+(?:- )?continue-on-error:\s*(?!false\b)\S", body, re.M):
+            problems.append(f"{called}: continue-on-error는 실패를 성공으로 보이게 한다")
+        if re.search(r"^\s+group:.*github\.workflow\b", body, re.M):
+            problems.append(f"{called}: concurrency group의 github.workflow는 부른 쪽 이름이라 서로 취소한다")
     for problem in problems:
         print(f"{path}: {problem}")
     if not problems:
