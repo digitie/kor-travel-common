@@ -18,7 +18,10 @@
 - [ ] SHOULD `docs/README.md`(문서 지도)·`docs/dev-environment.md`(OS·worktree 프로필 선언)·`docs/adr/README.md`(다음 번호 명시)가 있다.
 - [ ] SHOULD task 원장은 ID 재번호 금지·완료 시 evidence 보존·요약에 acceptance 복제 금지·비단순 task는 상세 파일 4원칙을 따른다(체크박스 원장 허용, 상태 대응표 §4).
 - [ ] SHOULD 에이전트 설정 파일은 경로 비의존 형식(`templates/agent-config/`)이며 절대 경로는 로컬 override다.
-- [ ] SHOULD `.github/dependabot.yml`을 `templates/dependabot.yml` 기준으로 둔다(디렉터리만 수정).
+- [ ] SHOULD `.github/dependabot.yml`을 `templates/dependabot.yml` 기준으로 둔다(디렉터리만 수정). 정기 PR은 받지 않으므로 `open-pull-requests-limit: 0`을 유지한다. `ignore`에는 `versions` 대신 `update-types`를 쓴다(`versions`는 보안 PR도 막는다).
+- [ ] SHOULD Docker 기반 이미지와 SHA로 고정한 Actions는 자동 보안 PR이 없으므로 매달 직접 확인한다(versions.md §3.9).
+- [ ] SHOULD Next.js 설정에 `agentRules: false`와 `experimental: { agentUpgrade: false }`를 함께 넣는다. 둘은 별개이며, 빠지면 `next dev`가 `AGENTS.md`에 내용을 써넣는다.
+- [ ] SHOULD 저장소 설정에서 Dependabot alerts와 security updates를 켰다.
 
 ## 2. 매니페스트·시각 기준선
 

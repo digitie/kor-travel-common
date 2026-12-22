@@ -1,3 +1,7 @@
+## 2026-12-22 — Next.js 16.5.3 보안 기준
+
+Next.js 공지의 취약점 8건이 16.5.2에서 고쳐져 기준을 16.5.3으로 올렸다. 정기 Dependabot PR을 끄는 결정과 다음에 볼 버전은 [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md)에 기록했다. GitHub 취약점 목록에 늦게 올라온 사례라 제작사 공지 확인을 [versions §3.9](standards/versions.md)에 넣었다.
+
 ## 2026-12-22 — Feature 배포 검증
 
 [T-514](tasks/T-514-feature-contract.md)의 [운영 결과와 제한 사항](evidence/feature-110/README.md)을 기록했다. Python 1.10.0 파일과 병합본을 대조하고 WSL에서 직접 호출, 캐시 장애와 복구를 시험했다. 운영에서 Pinvi의 저장 여행과 교통 화면을 PC와 모바일로 검증했다. 최초 전환 검증 누락은 별도 실측으로 확인했으며 원래 표본을 복원할 수 없었다. 양조장은 실패 뒤 중단했다. 관련 개선안을 별도 Draft로 기록했다.

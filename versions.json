@@ -1,7 +1,7 @@
 {
   "schema": "kor-travel-common.version-registry.v1",
   "baseline": "2026-09",
-  "updated": "2026-12-02",
+  "updated": "2026-12-22",
   "next_review": "2026-12",
   "policy": "docs/standards/versions.md",
   "source": "docs/adr/017-shadcn-radix-shared-components.md; 기존 런타임·백엔드 축은 원 source 절을 따른다. Node/npm 빌드 선택은 docs/adr/018-exact-node-npm-build-toolchain.md.",
@@ -32,10 +32,10 @@
     },
     "next": {
       "ecosystem": "npm",
-      "floor": "16.2",
-      "recommended": "16.4.6",
-      "note": "웹의 Next와 대응 lint 설정을 정확히 일치시킨다.",
-      "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
+      "floor": "16.5.2",
+      "recommended": "16.5.3",
+      "note": "웹의 Next와 대응 lint 설정을 정확히 일치시킨다. floor는 보안 하한이며 취약한 16.0.0~16.5.1은 blocked로도 막는다.",
+      "source": "ADR-017; GHSA-8887-pcm3-cj28 외 7건(16.5.2에서 수정); 2026-12-22 npm registry/peer·릴리스 노트 확인"
     },
     "react": {
       "ecosystem": "npm",
@@ -409,8 +409,8 @@
     "@next/eslint-plugin-next": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "16.4.6",
-      "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
+      "recommended": "16.5.3",
+      "source": "ADR-017; next 16.5.3과 같은 버전; 2026-12-22 npm registry/peer 검증"
     },
     "@testing-library/dom": {
       "ecosystem": "npm",
@@ -481,8 +481,8 @@
     "eslint-config-next": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "16.4.6",
-      "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
+      "recommended": "16.5.3",
+      "source": "ADR-017; next 16.5.3과 같은 버전; 2026-12-22 npm registry/peer 검증"
     },
     "eslint-import-resolver-typescript": {
       "ecosystem": "npm",
@@ -625,19 +625,19 @@
     "sharp": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "0.35.5",
-      "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
+      "recommended": "0.35.6",
+      "source": "ADR-017; next 16.5.3의 optional `sharp ^0.35.6`과 일치; 2026-12-22 npm registry 확인"
     },
     "@kor-travel/ui": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.7.3",
+      "recommended": "1.7.4",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "@kor-travel/tokens": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.7.3",
+      "recommended": "1.7.4",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "vworld-map-core": {
@@ -703,7 +703,7 @@
     "@kor-travel/toast": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.7.3",
+      "recommended": "1.7.4",
       "source": "Geo 알림용 선택형 공통 Radix Toast namespace; 원본 radix-ui1.8.1/React19.3.1 유지"
     },
     "pydantic-core": {
@@ -940,10 +940,10 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "4.2.12",
+      "exact": "4.3.3",
       "application": true,
       "requiresPython": ">=3.11",
-      "source": "; application shared 정본: https://pypi.org/pypi/filelock/4.2.12/json (2026-11-20)",
+      "source": "; application shared 정본: https://pypi.org/pypi/filelock/4.3.3/json (2026-12-22; 4.3.0에서 GHSA 다수 수정)",
       "note": "; 사용 runtime/전이/dev 교집합 exact; 미사용 package 설치를 요구하지 않음."
     },
     "fsspec": {
@@ -2222,14 +2222,6 @@
   "exceptions": [
     {
       "repo": "kor-travel-map",
-      "key": "next",
-      "installed": "16.2.12",
-      "reason": "exact 핀 + `scripts/verify-next-sharp.mjs` 상수. 상향은 스크립트·sharp·이미지 동반 PR.",
-      "until": "2026-12-31",
-      "review": "T-413; inv/map §9"
-    },
-    {
-      "repo": "kor-travel-map",
       "key": "@playwright/test",
       "installed": "1.60",
       "reason": "1.60.0 exact 핀 + `mcr.microsoft.com/playwright:v1.60.0-noble` 이미지 동반.",
@@ -2261,6 +2253,14 @@
       "reason": "FastMCP→MCPServer API 변경으로 concierge `ktc/mcp_server/server.py` v1 API와 비호환. 2026-09-04 배포에서 전이 의존성으로 2.1.1이 설치돼 깨짐.",
       "since": "2026-09-04",
       "source": "inv/ktc §4.1; vm §7.3"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "next",
+      "range": ">=16.0.0,<16.5.2",
+      "reason": "보안 권고 8건(`/_next/image` 메모리 고갈 2건, 스트리밍 Route Handler의 HEAD, distDir 노출, Link prefetch XSS, 미들웨어 query 조건 우회 등)이 16.5.2에서 수정됨. 15.x는 floor로 거른다.",
+      "since": "2026-12-22",
+      "source": "https://github.com/vercel/next.js/releases/tag/v16.5.2; GHSA-7v27-pfr2-q832, GHSA-8887-pcm3-cj28, GHSA-88fg-wmqf-r2vf, GHSA-rq6j-fh97-5944, GHSA-4f2j-f7g9-g3gf, GHSA-v7pf-f7p7-pj9g, GHSA-v3w4-h9c5-whmh, GHSA-ccxq-p9j9-rxm5"
     }
   ],
   "consumers": {

@@ -155,6 +155,17 @@ Common private tool의 공식 ini·shell-quote 두 parser dependency만 root gra
 
 - 값 변경(`axes`·`blocked`·`exceptions`·`consumers.enforce`)은 common PR + 2인 리뷰 비면제(D-04) + `CHANGELOG.md` 기록.
 - 분기마다(T-506) 최신 안정 버전을 재조회해 `recommended`를 올리고 `floor`는 EOL·보안 floor·peer 제약이 있을 때만 올린다. Node 24/26·Vitest 5·react-table 9·lucide 1.x·mypy 2·TS 7 재평가는 T-507.
+- 앱은 정기 버전 PR을 받지 않는다(소유자 결정 2026-12-22). common에서 새 버전을 확인해 기준을 올린 뒤 앱마다 PR 하나로 반영한다.
+- GitHub Dependabot security updates가 자동으로 여는 보안 PR은 npm과 Python 의존성만 대상이다. Docker 기반 이미지(Node·nginx·Python 등)는 보안 PR이 없고, SHA로 고정한 Actions는 취약점 알림이 오지 않는다([지원 범위](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories), [Actions 고정](https://docs.github.com/en/actions/reference/security/secure-use)). 이 두 영역은 한 달에 한 번 [T-507](../tasks/T-507-reevaluate-publishing-and-baselines.md)의 새 버전 확인과 함께 사람이 확인한다.
+- 보안 PR은 기준을 올리라는 신호로 쓴다. common이 버전을 정하는 패키지는 기준이 먼저 올라야 앱 검사를 통과하므로 보안 PR을 그대로 머지하지 않는다. 순서는 다음과 같다.
+  1. common PR에서 `versions.json`과 생성 파일을 올린다. 패키지 안의 `dependency-policy.json`이 바뀌면 그 패키지 버전도 올린다.
+  2. 병합본으로 배포 파일을 제작하고 대조한 뒤 카탈로그 PR을 병합한다([release](../runbooks/release.md)).
+  3. 앱마다 PR 하나로 카탈로그 PR의 병합 커밋을 고정하고 버전과 lockfile을 함께 올린다.
+  4. 대체된 보안 PR을 닫는다.
+- common이 정하지 않는 전이 의존성은 앱 PR에서 바로 올린다.
+- Dependabot의 `ignore`에서 `update-types`는 정기 PR에만, `versions`는 보안 PR에도 적용된다([dependabot-core](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/config/ignore_condition.rb)). 그래서 `.github/dependabot.yml`에는 `versions`를 쓰지 않는다. 기준에 맞지 않는 버전은 `check_versions`와 `blocked`가 막는다.
+- GitHub 취약점 목록에는 늦게 올라오는 취약점이 있다. Next.js 같은 핵심 라이브러리는 제작사의 릴리스 노트와 보안 공지도 함께 확인한다. 예를 들어 Next.js는 `gh api repos/vercel/next.js/security-advisories`로 조회한다.
+- 보안 수정으로 `floor`를 올릴 때 취약한 구간이 분명하면 `blocked`에도 넣는다. `blocked`는 report 모드에서도 오류로 표시된다.
 - 기준선을 올리면 `baseline`을 `YYYY-MM`으로 바꾸고 변경 이유와 영향받는 축을 CHANGELOG에 기록한다. 과거 기준선은 CHANGELOG에 남기고 레지스트리에 이력을 쌓지 않는다.
 
 ## 4. 기준선 값과 축
@@ -260,7 +271,7 @@ python3 -B "$COMMON/tools/check_versions.py" "$CONSUMER" --repo kor-travel-conci
 | O-8 | pinvi mobile | 승인된 NativeWind5 RC·Tailwind4/C11 사용. 과거 Tailwind3 예외 후보는 현행 예외가 아님 |
 | O-10 | Node/npm | [ADR-018](../adr/018-exact-node-npm-build-toolchain.md)로 확정. 권고 exact patch를 private 빌드·테스트 선택으로 강제하며 일반 floor는 별도 유지 |
 | O-16 | 공유 라이브러리·provider SHA | 기본 `providers` 보고 유지; 선택 application 모드는 아래 canonical Git source 검사 |
-| O-18 | Renovate | 미설치 전제, [`templates/dependabot.yml`](../../templates/dependabot.yml) |
+| O-18 | Renovate | 미설치 전제, [`templates/dependabot.yml`](../../templates/dependabot.yml). 정기 PR은 받지 않는다(§3.9) |
 
 ## 10. 근거
 
