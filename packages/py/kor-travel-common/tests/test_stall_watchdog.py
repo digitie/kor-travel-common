@@ -12,6 +12,7 @@ import asyncio
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -141,6 +142,11 @@ def test_reading_proc_io_does_not_count_as_progress() -> None:
     스레드가 하나뿐인 하위 프로세스에서 잰다. ``/proc/self/io``는 프로세스 전체를 세는데, pytest-xdist
     worker에서는 수신 스레드가 다음 시험 묶음을 파이프로 읽으며 ``rchar``를 늘린다.
     """
+    # 건너뛸지는 제품 함수와 따로 정한다. 읽을 수 있는데 None이면 관측이 깨진 것이라 실패해야 한다.
+    try:
+        Path("/proc/self/io").read_bytes()
+    except OSError:
+        pytest.skip("/proc/self/io 없음")
     probe = subprocess.run(
         [sys.executable, "-c", _PROC_IO_PROBE],
         capture_output=True,
@@ -150,8 +156,7 @@ def test_reading_proc_io_does_not_count_as_progress() -> None:
     )
     seen = json.loads(probe.stdout)
     first = seen["idle"][0]
-    if first is None:
-        pytest.skip("/proc/self/io 없음")
+    assert first is not None
     assert seen["threads"] == 1
     assert seen["idle"] == [first] * 6
     # 상수를 돌려줘도 통과하지 않게, 실제로 읽은 만큼만 움직이는지도 본다.
