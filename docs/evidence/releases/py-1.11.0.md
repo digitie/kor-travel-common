@@ -16,8 +16,8 @@ uv 0.14.0과 Python 3.12 컨테이너에서 이 커밋을 두 폴더에 따로 �
 
 ## 발행
 
-아직 태그와 Release를 만들지 않았다(NOT_RUN).
+2026-12-23에 제작 커밋에 annotated tag [`py-v1.11.0`](https://github.com/digitie/kor-travel-common/releases/tag/py-v1.11.0)을 달고 위 두 파일을 그대로 올렸다. 공개한 뒤 빈 폴더에 다시 받은 두 파일이 표의 SHA-256, 바이트 수와 같다. 원격 태그가 가리키는 커밋도 같다.
 
 ## 소비자 적용
 
-서비스는 제작 커밋에 Python 패키지를 고정하고, 이 문서가 든 정책 커밋으로 CI 검사를 한다. 이관은 [변경 기록](../../../CHANGELOG.md)의 1.11.0 절을 따른다.
+서비스는 제작 커밋에 Python 패키지를 고정하고, 정책 커밋 `f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1`로 CI 검사를 한다. 이관은 [변경 기록](../../../CHANGELOG.md)의 1.11.0 절을 따른다.

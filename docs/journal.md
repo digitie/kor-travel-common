@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
+
+[UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 제작본 확인
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md)과 [Python 1.11.0](evidence/releases/py-1.11.0.md)의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. forest의 병합하지 않는 PR에서 화면과 백엔드를 시험했고, 새 FastAPI로 OpenAPI가 달라지는 것을 찾아 이관 안내에 더했다.
