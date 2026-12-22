@@ -1120,7 +1120,7 @@ def load_manifest(root: Path, role: str, backup_id: str) -> Manifest:
 
 
 def _is_dir(path: Path) -> bool:
-    """없으면 False, 확인할 수 없으면 OSError. Python 3.14의 `Path.is_dir()`은 권한 오류도 False다."""
+    """없으면 False, 확인할 수 없으면 OSError. 3.14의 `Path.is_dir()`은 권한 오류도 False다."""
     try:
         return stat.S_ISDIR(path.stat().st_mode)
     except (FileNotFoundError, NotADirectoryError):
