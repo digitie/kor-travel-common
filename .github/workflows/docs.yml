@@ -296,7 +296,9 @@ jobs:
           npm ci --prefix "$smoke_app" --no-audit --no-fund --engine-strict
           npm run build:webpack --prefix "$smoke_app"
           npm run build --prefix "$smoke_app"
-          SMOKE_APP="$smoke_app" npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts
+          # 도구 막대의 뒤로 가기 버튼을 누르는 시험은 화면이 있는 Chromium과 실제 마우스 입력이 필요하다.
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends xdotool
+          SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts
           npm ci --prefix packages/ui/examples/next-app --no-audit --no-fund --engine-strict
           npm run build --prefix packages/ui/examples/next-app
       # 위 smoke가 설치·검증한 같은 ui/tokens pack과 toast pack을 검사 source별로 보관한다. 소비자 vendor와

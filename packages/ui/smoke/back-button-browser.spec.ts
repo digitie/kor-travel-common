@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { execFileSync } from "node:child_process";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
+
+/**
+ * 도구 막대의 뒤로 가기 버튼을 실제로 누른다. Chrome은 사용자 조작 없이 더한 기록을 이 버튼에서만 건너뛰고
+ * page.goBack()이나 history.back()에서는 건너뛰지 않는다. Alt+←는 키 입력이 페이지의 조작으로 인정돼 드러나지 않는다.
+ * locator와 page.evaluate도 사용자 조작으로 실행되므로 누르는 사이에는 조작 표시가 없는 look()으로만 읽는다.
+ */
+test.skip(({ browserName }) => browserName !== "chromium", "Chromium의 도구 막대를 누른다.");
+test.skip(!process.env.DISPLAY && !process.env.CI, "화면이 필요하다. xvfb-run과 xdotool로 실행한다.");
+test.use({ headless: false, viewport: { width: 1280, height: 800 } });
+
+const path = "/back-dismiss-contracts";
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const xdotool = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8" }).trim();
+
+async function start(page: Page) {
+  await page.goto("/radix-contracts");
+  await page.goto(path);
+  const cdp = await page.context().newCDPSession(page);
+  const id = xdotool("search", "--onlyvisible", "--class", "chrom").split("\n").at(-1)!;
+  return {
+    async back() {
+      // 앞선 이동이 끝난 뒤 누른다. 아래 조회도 이동이 끝난 뒤의 상태를 읽는다.
+      await page.waitForTimeout(500);
+      xdotool("mousemove", "--window", id, "22", "60", "click", "1");
+      await page.waitForTimeout(500);
+    },
+    look: () => look(cdp),
+  };
+}
+async function look(cdp: CDPSession) {
+  const { result } = await cdp.send("Runtime.evaluate", {
+    returnByValue: true,
+    expression: `({ path: location.pathname, open: [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].map(node => node.getAttribute("role")) })`,
+  });
+  return result.value as { path: string; open: string[] };
+}
+
+test("뒤로 가기만 거듭 눌러도 저장하지 않은 내용을 두고 페이지를 떠나지 않는다", async ({ page }) => {
+  const { back, look } = await start(page);
+  await button(page, "입력 창 열기").click();
+  await page.getByRole("textbox", { name: "이름" }).pressSequentially("busan");
+  for (let turn = 0; turn < 3; turn++) {
+    await back();
+    expect(await look()).toEqual({ path, open: ["dialog", "alertdialog"] });
+    await back();
+    expect(await look()).toEqual({ path, open: ["dialog"] });
+  }
+  await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("busan");
+  await back();
+  await button(page, "버리기").click();
+  await back();
+  expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+});
+
+test("단계를 하나씩 닫고 나간다", async ({ page }) => {
+  const { back, look } = await start(page);
+  await button(page, "첫 장소").click();
+  await button(page, "날씨 보기").click();
+  await back();
+  expect(await look()).toEqual({ path, open: ["dialog"] });
+  await back();
+  expect(await look()).toEqual({ path, open: [] });
+  await back();
+  expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+});

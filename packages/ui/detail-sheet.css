@@ -5,6 +5,8 @@
  * 앱이 정하는 변수: --kt-detail-peek(요약 높이) --kt-detail-full(전체 높이) --kt-detail-width(넓은 화면 폭)
  *   --kt-detail-left(넓은 화면에서 왼쪽 일정 패널의 폭) --kt-detail-z(쌓임 순서)
  */
+/* 단위 없는 0도 길이로 받는다. 등록하지 않으면 아래 폭 계산(100% - 0)이 무효가 된다. */
+@property --kt-detail-left { syntax: "<length-percentage>"; inherits: true; initial-value: 0px; }
 @layer components {
   .kt-detail-sheet {
     position: fixed; inset: auto 0 0; z-index: var(--kt-detail-z, var(--kt-z-panel));

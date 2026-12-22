@@ -54,7 +54,7 @@ function Contracts() {
     <button type="button" onClick={() => setTrip(!trip)}>일정 {trip ? "접기" : "펼치기"}</button>
     <p>지도 왼쪽 여백 <output data-testid="covered">{(trip ? 240 : 0) + width}</output></p>
     <div data-testid="map" className="relative h-[600px] overflow-hidden bg-kt-surface-subtle"
-      style={{ "--kt-detail-left": trip ? "240px" : "0px" } as CSSProperties}>
+      style={{ "--kt-detail-left": trip ? "240px" : 0 } as CSSProperties}>
       {trip ? <aside aria-label="일정" className="absolute inset-y-0 left-0 w-[240px] bg-kt-surface-card">일정</aside> : null}
       <div className="absolute inset-x-2 top-2 flex flex-wrap justify-end gap-2">
         {places.map(name => <button type="button" key={name} onClick={() => pick(name)}>{name}</button>)}
@@ -72,6 +72,8 @@ function Contracts() {
           {weather ? <Weather onClose={() => setWeather(false)} /> : <>
             <Link href="/back-dismiss-contracts/next">다음 페이지로</Link>
             <button type="button" onClick={() => { setPlace(undefined); router.push("/back-dismiss-contracts/next"); }}>닫고 이동</button>
+            <button type="button" onClick={() => { setPlace(undefined); router.push("/back-dismiss-contracts/next?day="); }}>닫고 날짜로 이동</button>
+            <a href="tel:0212345678" onClick={() => setPlace(undefined)}>닫고 전화</a>
             <button type="button" onClick={() => { setPlace(undefined); window.location.assign("/back-dismiss-contracts/next?full=1"); }}>닫고 새 문서로</button>
             <button type="button" onClick={() => { setPlace(undefined); setTimeout(() => window.location.assign("/back-dismiss-contracts/next?full=1")); }}>닫고 조금 뒤 새 문서로</button>
             <button type="button" onClick={() => router.replace("/back-dismiss-contracts?zoom=9", { scroll: false })}>확대 9</button>

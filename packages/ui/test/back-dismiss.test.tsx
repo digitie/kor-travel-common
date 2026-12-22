@@ -21,6 +21,8 @@ async function settle() {
 }
 const back = async () => { history.back(); await settle(); };
 const forward = async () => { history.forward(); await settle(); };
+/** 이전 화면 캐시에서 돌아온 경우만 persisted다. */
+const show = (persisted: boolean) => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));
 const router = vi.fn();
 let start = 0;
 
@@ -142,6 +144,11 @@ it("앱이 닫지 않으면 기록을 되돌리고, 나중에 닫혀도 남기�
   await settle();
   await back();
   expect(screen.getByRole("alertdialog")).toBeVisible();
+  // 조작 전에 더한 기록은 Chrome이 건너뛰므로 확인 창의 기록은 아직 없다. 뒤로 가기 키는 조작이 아니다.
+  expect(history.state.ktBack.above).toBe(1);
+  fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true });
+  await settle();
+  expect(history.state.ktBack.above).toBe(1);
   // 확인 창에서 뒤로 가기는 취소다. 입력 창은 남는다.
   await back();
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -149,6 +156,9 @@ it("앱이 닫지 않으면 기록을 되돌리고, 나중에 닫혀도 남기�
   expect(location.pathname).toBe("/map");
   await back();
   expect(asked).toHaveBeenCalledTimes(2);
+  fireEvent.pointerUp(document.body);
+  await settle();
+  expect(history.state.ktBack.above).toBe(2);
   fireEvent.click(screen.getByRole("button", { name: "버리기" }));
   await settle();
   expect(screen.queryByText("쓰던 내용")).toBeNull();
@@ -205,8 +215,8 @@ it("창이 열린 동안 바뀐 주소는 닫은 뒤에도 유지한다", async 
 /** 이전 문서가 남긴 기록에서 새 문서가 시작한 것처럼 만든다. */
 function reloadOnRecord() {
   const native = History.prototype;
-  native.replaceState.call(history, { ...history.state, ktBack: { id: "old", layers: 0, above: 0 } }, "");
-  native.pushState.call(history, { ...history.state, ktBack: { id: "old", layers: 1, above: 1 } }, "");
+  native.replaceState.call(history, { ...history.state, ktBack: { id: 1, above: 0 } }, "");
+  native.pushState.call(history, { ...history.state, ktBack: { id: 1, above: 1 } }, "");
   window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
   router.mockClear();
 }
@@ -244,7 +254,7 @@ it("문서를 떠나는 중에는 기록을 움직이지 않고 돌아오면 치
   fireEvent(window, new Event("pagehide"));
   await click("상세 닫기");
   expect(history.state.ktBack.above).toBe(1);
-  fireEvent(window, new Event("pageshow"));
+  show(true);
   await settle();
   await expectNoTrace();
 });
@@ -267,7 +277,7 @@ it("닫으면서 시작한 새 문서로의 이동은 기록 정리가 끊지 �
   await settle();
   expect(go).not.toHaveBeenCalled();
   // 이전 화면 캐시에서 돌아온 경우.
-  window.dispatchEvent(new Event("pageshow"));
+  show(true);
   await settle();
   expect(go).toHaveBeenCalledTimes(1);
   go.mockRestore();
@@ -307,4 +317,109 @@ it("처리 중인 확인 창은 뒤로 가기로 닫히지 않는다", async () 
   rerender(view(false));
   await back();
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("닫으면서 옮긴 페이지가 바로 주소를 바꿔도 순서대로 반영한다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+  await Promise.resolve();
+  history.pushState({ __NA: true, tree: "trip" }, "", "/trips/1");
+  history.replaceState({ __NA: true, tree: "trip-day" }, "", "/trips/1?day=1");
+  await settle();
+  expect(location.pathname + location.search).toBe("/trips/1?day=1");
+  expect(history.state).toEqual({ __NA: true, tree: "trip-day" });
+  await back();
+  expect(location.pathname + location.search).toBe("/map?zoom=7");
+  expect(history.state.tree).toBe("map");
+  await back();
+  expect(location.pathname).toBe("/previous");
+});
+
+it("위 창을 닫자마자 누른 뒤로 가기는 남은 창을 닫는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  await click("날씨 열기");
+  fireEvent.click(screen.getByRole("button", { name: "날씨 닫기" }));
+  await back();
+  expect(opened()).toEqual([]);
+  await expectNoTrace();
+});
+
+it("닫자마자 누른 뒤로 가기를 앱이 거절해도 남은 창의 기록이 돌아온다", async () => {
+  render(<Screens initial={["상세", "날씨"]} keep="상세" />);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "날씨 닫기" }));
+  await back();
+  expect(opened()).toEqual(["상세"]);
+  expect(history.state.ktBack.above).toBe(1);
+  await back();
+  expect(location.pathname).toBe("/map");
+});
+
+it("문서를 처음 읽을 때 늦게 온 pageshow는 정리를 두 번 하지 않는다", async () => {
+  reloadOnRecord();
+  const native = history.go.bind(history);
+  const go = vi.spyOn(history, "go").mockImplementation(delta => { native(delta); show(false); });
+  render(<BackDismissRoot />);
+  await settle();
+  expect(go).toHaveBeenCalledTimes(1);
+  go.mockRestore();
+  await expectNoTrace();
+});
+
+it("정리하는 중에 떠났다 돌아와도 미룬 이동을 버리지 않는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  const go = vi.spyOn(history, "go").mockImplementation(() => {});
+  await click("상세 닫기");
+  history.pushState({ __NA: true, tree: "trip" }, "", "/trips/1");
+  fireEvent(window, new Event("pagehide"));
+  go.mockRestore();
+  show(true);
+  await settle();
+  expect(location.pathname).toBe("/trips/1");
+  await back();
+  await expectNoTraceAfterRoute();
+});
+
+it("주소가 바뀐 뒤에도 남은 창을 먼저 닫아도 새 창의 기록은 남는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  history.pushState({ __NA: true, tree: "trip" }, "", "/trips/1");
+  await click("날씨 열기");
+  await click("상세 닫기");
+  expect(history.state.ktBack.above).toBe(1);
+  await back();
+  expect(opened()).toEqual([]);
+  expect(location.pathname).toBe("/trips/1");
+  await back();
+  await expectNoTraceAfterRoute();
+});
+
+it("뒤 페이지에서 연 창이 앞 페이지까지 남아도 뒤로 가기로 닫힌다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  history.pushState({ __NA: true, tree: "trip" }, "", "/trips/1");
+  await click("날씨 열기");
+  history.go(-2);
+  await settle();
+  expect(location.pathname).toBe("/map");
+  await back();
+  expect(opened()).toEqual(["상세"]);
+  await back();
+  expect(opened()).toEqual([]);
+  expect(location.pathname).toBe("/map");
+});
+
+it("닫으면서 전화 앱을 열어 정리하지 못한 기록에서 뒤로 가기가 헛돌지 않는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+  await act(async () => {});
+  window.dispatchEvent(new Event("beforeunload"));
+  await settle();
+  expect(history.state.ktBack.above).toBe(1);
+  await back();
+  expect(location.pathname).toBe("/previous");
 });

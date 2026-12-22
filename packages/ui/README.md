@@ -126,7 +126,7 @@ useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false)
 
 - 저장하지 않은 내용이 있으면 `onDismiss`(또는 `onOpenChange`)에서 닫지 않고 확인 창을 연다. 창이 열린 채면 방문 기록도 되돌아간다. 확인 창에도 `backDismiss`를 켜면 다음 뒤로 가기는 확인 창만 닫는다.
 - `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
-- 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다.
+- 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다. 옮긴 화면이 바로 `router.replace`해도 순서대로 반영된다.
 - 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다.
 - 한계: `navigation`의 `navigate` 이벤트에서 뒤로 가기를 막는 화면(저장하지 않은 내용 확인 등)과 부딪친다. 창을 닫거나 기록을 정리하는 이동에도 이탈 확인이 뜨고, 그 이동을 막으면 기록이 어긋난다. 이런 앱은 아래처럼 창의 기록 안에서 뒤로 가는 이동을 제외한 뒤 켠다. 닫기를 거절했을 때는 한 칸 앞으로 되돌아가므로 그 이동도 제외되는지 앱에서 시험한다.
 
@@ -134,7 +134,11 @@ useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false)
   const steps = navigation.currentEntry.index - event.destination.index;
   if (steps > 0 && steps <= (history.state?.ktBack?.above ?? 0)) return; // 창을 닫는 이동
   ```
-- 한계: 닫기를 거절해 기록을 되돌리는 짧은 동안 온 뒤로 가기는 브라우저가 버릴 수 있다. Firefox와 Safari는 창을 닫은 뒤 기록을 정리하는 동안 온 뒤로 가기도 합쳐 한 번이 헛돌 수 있다. 느린 기기에서는 이 시간이 100ms를 넘는다. 창을 연 채 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다. React Native는 대상이 아니다.
+- Chrome의 뒤로 가기 버튼은 사용자 조작 없이 더한 기록을 건너뛴다. 그래서 뒤로 가기 뒤에 새로 열린 창(확인 창 등)은 다음 클릭이나 키 입력 때 기록을 더한다. 그 전의 뒤로 가기도 그 창 하나만 닫는다.
+- 한계: 다음 경우에는 Chrome에서 뒤로 가기가 창을 닫지 않고 페이지를 떠날 수 있다. 잃으면 안 되는 입력은 이 기능에만 맡기지 말고 임시 저장하거나 `beforeunload`로 한 번 더 묻는다. `beforeunload`는 앱 안의 화면 이동에서는 불리지 않으므로 임시 저장을 권한다.
+  - `?place=` 같은 주소로 들어와 상세가 바로 열렸고 아직 한 번도 누르지 않았을 때
+  - 닫기를 거절해 기록을 되돌리는 이동이 끝나기 전에 뒤로 가기를 또 눌렀을 때. 보통 수십 ms이고 느린 기기에서는 더 길다.
+- 한계: Firefox와 Safari는 창을 닫은 뒤 기록을 정리하는 동안 온 뒤로 가기를 합쳐 한 번이 헛돌 수 있다. 느린 기기에서는 이 시간이 100ms를 넘는다. 창을 연 채 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기 한 번은 화면이 바뀌지 않을 수 있다. React Native는 대상이 아니다.
 
 ## 지도 상세 틀
 
@@ -171,7 +175,7 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
 - 상세 안의 한 위치(예: 날씨)로 스크롤했다가 요약 위치로 돌아오는 것도 한 단계로 받는다. `DetailSheet` 안의 컴포넌트에서 `useBackDismiss({ open: atWeather, onDismiss: toSummary })`를 부르면 뒤로 가기와 Escape가 상세보다 먼저 이 단계를 닫는다. X도 같게 하려면 `DetailSheetClose`의 `onClick`에서 `event.preventDefault()` 뒤 `toSummary()`를 부른다. 스크롤과 초점 이동은 앱이 한다. 스크롤 상자는 `DetailSheetBody`의 `ref`로 얻는다.
 - 상세 안의 다른 화면(날씨 등)은 패널 안에서 내용을 바꾸고 `useBackDismiss`로 뒤로 가기를 받는다. 날씨 버튼으로 전체 높이를 열려면 `expanded`와 `onExpandedChange`를 쓴다.
 - 닫으면 연 요소로 초점이 돌아간다. 마커처럼 초점을 받지 않는 곳에서 열면 `finalFocus`로 지정한다. Safari는 마우스로 누른 버튼에 초점을 주지 않는다.
-- 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.
+- 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0px), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.
 - 고른 장소를 가려지지 않은 영역의 가운데로 옮기는 일은 지도를 가진 앱이 한다.
 
 ## 예시·검증

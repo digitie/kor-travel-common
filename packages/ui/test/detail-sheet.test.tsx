@@ -71,6 +71,18 @@ it("넓은 화면은 손잡이 없이 전체 내용을 보이고 폭이 바뀌�
   expect(sheet()).toBeNull();
 });
 
+it("넓은 화면에서 전체 높이로 열어도 뒤로 가기 한 번에 닫힌다", async () => {
+  media(true);
+  render(<Map defaultExpanded />);
+  press("서울역");
+  await pause();
+  expect(history.state.ktBack.above).toBe(1);
+  act(() => history.back());
+  await pause();
+  expect(sheet()).toBeNull();
+  await pause();
+});
+
 it("초점은 연 곳으로 돌아가고, 안에서 대상을 바꿔도 처음 연 곳을 기억한다", async () => {
   media(true);
   render(<StrictMode><Map /></StrictMode>);

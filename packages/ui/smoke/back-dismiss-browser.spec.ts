@@ -15,11 +15,11 @@ async function open(page: Page) {
   // 지도에서 고르면 초점이 상세로 온다.
   await expect(sheet(page)).toBeFocused();
 }
-/** 문서를 새로 읽은 뒤에는 스크립트가 준비돼야 닫힌 창의 기록을 건너뛴다. 그전의 뒤로 가기는 그 기록에서 멈춘다. */
 /** 등장 효과와 높이 변화가 끝날 때까지 기다린다. */
 async function expectStill(page: Page) {
   await sheet(page).evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
 }
+/** 문서를 새로 읽은 뒤에는 스크립트가 준비돼야 닫힌 창의 기록을 건너뛴다. 그전의 뒤로 가기는 그 기록에서 멈춘다. */
 const expectSettled = (page: Page) => expectSettledAt(page, 0);
 /** 열린 단계의 수와 방문 기록의 수가 같아질 때까지 기다린다. */
 async function expectSettledAt(page: Page, count: number) {
@@ -205,6 +205,44 @@ test("닫자마자 이동해도 취소되지 않고, 돌아온 뒤 뒤로 한 �
   await expectNoTrace(page);
 });
 
+for (let turn = 1; turn <= 4; turn++) test(`닫으면서 옮긴 페이지가 바로 주소를 바꿔도 지도 기록이 남는다(${turn}/4)`, async ({ page }) => {
+  await open(page);
+  await button(page, "닫고 날짜로 이동").click();
+  await expect(page.getByText("1일차")).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/next\?day=1$/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "뒤로 가기 계약" })).toBeVisible();
+  await expectNoTrace(page);
+});
+
+test("닫으면서 전화 링크를 눌러도 뒤로 한 번이면 나간다", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "닫고 전화" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/radix-contracts/);
+});
+
+for (const wait of [0, 10, 60]) test(`위 창을 닫고 ${wait}ms 뒤에 누른 뒤로 가기는 남은 창을 닫거나 기록을 지킨다`, async ({ page }) => {
+  await open(page);
+  await button(page, "날씨 보기").click();
+  await expectSettledAt(page, 2);
+  await page.evaluate(gap => {
+    [...document.querySelectorAll("button")].find(node => node.textContent === "상세로")!.click();
+    setTimeout(() => history.back(), gap);
+  }, wait);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(new RegExp(path));
+  // 브라우저가 두 이동을 하나로 합쳤으면 상세가 남는다. 그때도 다음 뒤로 가기가 상세를 닫아야 한다.
+  if (await sheet(page).count()) {
+    await expectSettledAt(page, 1);
+    await page.goBack();
+  }
+  await expectNoTrace(page);
+});
+
 test("창을 연 채 링크로 이동하면 돌아올 때 닫힌 창의 기록을 건너뛴다", async ({ page }) => {
   await open(page);
   await page.getByRole("link", { name: "다음 페이지로" }).click();
@@ -260,14 +298,16 @@ test("저장하지 않은 내용은 먼저 묻고, 계속 쓰면 기록이 원�
   await page.getByRole("textbox", { name: "이름" }).fill("부산");
   await page.goBack();
   await expect(page.getByRole("alertdialog")).toBeVisible();
-  // 되돌리는 이동과 겹친 뒤로 가기는 브라우저가 버린다. 입력 창과 확인 창의 기록이 모두 놓일 때까지 기다린다.
-  await expectSettledAt(page, 2);
+  // 되돌리는 이동과 겹친 뒤로 가기는 브라우저가 버린다. 입력 창의 기록이 돌아올 때까지 기다린다.
+  await expectSettledAt(page, 1);
   await page.goBack();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("부산");
+  await expectSettledAt(page, 1);
   await page.goBack();
   await button(page, "계속 쓰기").click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expectSettledAt(page, 1);
   await page.goBack();
   await button(page, "버리기").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
