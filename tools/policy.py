@@ -82,6 +82,7 @@ def inside(root: Path, value: object, label: str) -> str:
     if text != "." and (not text or "\\" in text or Path(text).is_absolute() or text.startswith("/")
                         or any(part in ("", ".", "..") for part in text.split("/"))):
         raise ConfigError(f"{label}: 저장소 안의 상대 경로가 아닙니다: {value!r}")
+    root = root.resolve()
     target = (root / text).resolve()
     if target != root and root not in target.parents:
         raise ConfigError(f"{label}: 저장소 밖을 가리킵니다: {value!r}")

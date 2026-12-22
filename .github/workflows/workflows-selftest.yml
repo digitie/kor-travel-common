@@ -238,22 +238,27 @@ jobs:
           install: npm ci --ignore-scripts --no-audit --no-fund --workspaces=false --engine-strict
       # 조각 검사를 실제 pytest로 본다. 두 조각의 합은 통과하고, 한 조각에서 시험을 빼면 실패해야 한다.
       - name: 시험 조각의 합
-        working-directory: packages/py/kor-travel-common
         env:
           REC: ${{ runner.temp }}/records
           PYTHONPATH: ${{ github.workspace }}/tools
+          PY: ${{ github.workspace }}/packages/py/kor-travel-common/.venv/bin/python
         run: |
-          test "$(cat ../../../tests/fixtures/policy/python-version)" = "$(uv run --no-sync python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          test "$(cat tests/fixtures/policy/python-version)" = "$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          mkdir -p "$RUNNER_TEMP/suite/t"
+          cd "$RUNNER_TEMP/suite"
+          printf 'import pytest\n\n@pytest.mark.parametrize("v", ["a b", "가", "x::y"])\ndef test_one(v):\n    pass\n' > t/test_a.py
+          printf 'def test_two():\n    pass\n\ndef test_three():\n    pass\n' | tee t/test_b.py > t/test_c.py
           for shard in 1 2; do
             mkdir -p "$REC/shard-$shard"
-            uv run --no-sync pytest tests/test_heartbeat.py tests/test_circuit.py tests/test_dagster_deadline.py --collect-only -q -p no:cacheprovider > "$REC/shard-$shard/collected.txt"
-            python "$KT_COMMON_TOOLS/shard_tests.py" plan --collected "$REC/shard-$shard/collected.txt" --durations none.json \
-              --shards 2 --shard "$shard" --out "$RUNNER_TEMP/files.txt"
-            KT_SHARD_RECORD="$REC/shard-$shard/record.json" uv run --no-sync pytest -q -p shard_tests $(cat "$RUNNER_TEMP/files.txt")
+            "$PY" -m pytest t --collect-only -q > "$REC/shard-$shard/collected.txt"
+            "$PY" "$KT_COMMON_TOOLS/shard_tests.py" plan --collected "$REC/shard-$shard/collected.txt" --durations none.json \
+              --shards 2 --shard "$shard" --out files.txt
+            KT_SHARD_RECORD="$REC/shard-$shard/record.json" "$PY" -m pytest -q -p shard_tests $(cat files.txt)
           done
-          python "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2
-          jq '.executed |= .[1:]' "$REC/shard-2/record.json" > "$RUNNER_TEMP/less.json" && mv "$RUNNER_TEMP/less.json" "$REC/shard-2/record.json"
-          if python "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2; then echo "::error::빠진 시험을 찾지 못했습니다"; exit 1; fi
+          "$PY" "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2
+          jq '.executed |= .[1:]' "$REC/shard-2/record.json" > less.json
+          mv less.json "$REC/shard-2/record.json"
+          if "$PY" "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2; then echo "::error::빠진 시험을 찾지 못했습니다"; exit 1; fi
 
   gate-scope:
     name: gate 시험용 범위 판정
