@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# 짧은 정책 검사를 job 하나에서 모두 돌린다(CI-48). 무엇을 볼지는 앱의 kor-travel-common.policy.toml이 정한다.
+# 검사기는 앱이 `uses`에 고정한 이 workflow의 커밋에서 읽는다. common 커밋을 입력으로 다시 적지 않는다.
+name: common policy check
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: "정책 설정 파일(호출 저장소 루트 기준)"
+        required: false
+        default: kor-travel-common.policy.toml
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 검사기 판 확인
+        env:
+          SHA: ${{ job.workflow_sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::이 workflow의 커밋을 읽을 수 없습니다"; exit 1; }
+          echo "common $SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: common
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - id: need
+        name: 프런트엔드 검사 여부
+        env:
+          CONFIG: ${{ inputs.config }}
+        run: if grep -qE '^\[+frontend\]' "app/$CONFIG"; then echo "node=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.need.outputs.node == 'true'
+        uses: ./common/.github/actions/setup-node-app
+        with:
+          node-version-file: common/.nvmrc
+          working-directory: common
+          install: npm ci --ignore-scripts --no-audit --no-fund --workspaces=false --engine-strict
+      - name: 정책 검사
+        env:
+          CONFIG: ${{ inputs.config }}
+          EVENT: ${{ github.event_name == 'pull_request' && 'pull_request' || 'push' }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python -B common/tools/policy.py --root app --config "$CONFIG" --event "$EVENT" --base "$BASE"

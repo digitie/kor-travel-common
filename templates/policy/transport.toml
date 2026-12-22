@@ -1,0 +1,54 @@
+# kor-travel-transport의 공통 정책 검사. 앱 루트에 kor-travel-common.policy.toml로 둔다.
+schema = "kor-travel-common.policy.v1"
+repo = "kor-travel-transport"
+
+# ci.yml에 gate job을 넣는 PR에서 아래 주석을 푼다.
+# [gate]
+# workflow = ".github/workflows/ci.yml"
+# 배포한 뒤 손으로 돌리는 운영 시험
+# outside = ["live-e2e"]
+
+[adoption]
+app = "frontend"
+lock = [
+  ["npm", "frontend/package-lock.json", "root"],
+  ["npm", "packages/kor-travel-transport-admin/frontend/package-lock.json", "root"],
+  ["npm", "packages/kor-travel-fuel-mcp-ui/package-lock.json", "root"],
+  ["uv", "backend/uv.lock", "backend"],
+]
+palette = [
+  ["frontend/src/app/tokens.css", "both", "text-primary", "text-secondary", "surface-page"],
+  ["packages/kor-travel-transport-admin/frontend/app/transport-palette.css", "light", "text-primary", "text-secondary", "surface-page"],
+]
+ux = ["frontend", "packages/kor-travel-transport-admin/frontend", "packages/kor-travel-fuel-mcp-ui"]
+
+[[python]]
+root = "backend"
+
+[[frontend]]
+package = "frontend/package.json"
+lock = "frontend/package-lock.json"
+node-dockerfiles = ["frontend/Dockerfile", "packages/kor-travel-transport-admin/frontend/Dockerfile"]
+
+[[frontend]]
+package = "packages/kor-travel-transport-admin/frontend/package.json"
+lock = "packages/kor-travel-transport-admin/frontend/package-lock.json"
+node-dockerfiles = ["frontend/Dockerfile", "packages/kor-travel-transport-admin/frontend/Dockerfile"]
+
+[migrations]
+config = "alembic-lint.toml"
+
+[fragments]
+config = "docs/fragments.toml"
+
+[ledger]
+config = "docs/task-ledger.toml"
+
+[vendored]
+manifest = "kor-travel-common.vendored.json"
+
+[redaction]
+scope = "docs"
+
+[alerts]
+config = "prometheus-rules-lint.toml"

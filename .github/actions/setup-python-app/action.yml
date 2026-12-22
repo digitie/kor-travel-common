@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# 앱의 Python 준비. 버전은 .python-version 한 곳에서 읽고(CI-49), 캐시는 PR에서 읽기만 한다(CI-51).
+name: common setup python app
+description: Python과 의존성을 준비한다
+inputs:
+  python-version-file:
+    description: "버전 파일(저장소 상대)"
+    required: false
+    default: .python-version
+  installer:
+    description: "uv 또는 pip"
+    required: false
+    default: uv
+  uv-version:
+    description: "uv의 정확한 버전. installer가 uv이면 필수"
+    required: false
+    default: ""
+  dependency-files:
+    description: "캐시 키로 쓸 lock·constraints 경로. 한 줄에 하나"
+    required: true
+  working-directory:
+    description: "install을 실행할 폴더"
+    required: false
+    default: .
+  install:
+    description: "설치 명령. lock을 그대로 써야 한다(CI-15)"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 입력 확인
+      shell: bash
+      env:
+        INSTALLER: ${{ inputs.installer }}
+        UV_EXACT: ${{ inputs.uv-version }}
+        HASH: ${{ hashFiles(inputs.dependency-files) }}
+      run: |
+        [[ "$INSTALLER" == pip || ( "$INSTALLER" == uv && "$UV_EXACT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ) ]] \
+          || { echo "::error::installer는 pip이거나, uv이면 uv-version이 정확한 세 자리여야 합니다"; exit 1; }
+        [[ -n "$HASH" ]] || { echo "::error::dependency-files에 맞는 파일이 없습니다"; exit 1; }
+        echo "KT_COMMON_TOOLS=$(cd "$GITHUB_ACTION_PATH/../../../tools" && pwd)" >> "$GITHUB_ENV"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: ${{ inputs.python-version-file }}
+    - if: inputs.installer == 'uv'
+      uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      with:
+        version: ${{ inputs.uv-version }}
+        enable-cache: true
+        save-cache: ${{ github.event_name != 'pull_request' }}
+        cache-dependency-glob: ${{ inputs.dependency-files }}
+    - if: inputs.installer == 'pip' && github.event_name == 'pull_request'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/pip
+        key: kt-pip-${{ runner.os }}-${{ hashFiles(inputs.python-version-file) }}-${{ hashFiles(inputs.dependency-files) }}
+        restore-keys: kt-pip-${{ runner.os }}-${{ hashFiles(inputs.python-version-file) }}-
+    - if: inputs.installer == 'pip' && github.event_name != 'pull_request'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/pip
+        key: kt-pip-${{ runner.os }}-${{ hashFiles(inputs.python-version-file) }}-${{ hashFiles(inputs.dependency-files) }}
+        restore-keys: kt-pip-${{ runner.os }}-${{ hashFiles(inputs.python-version-file) }}-
+    - name: 의존성 설치
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        UV_PYTHON_DOWNLOADS: never
+      run: ${{ inputs.install }}

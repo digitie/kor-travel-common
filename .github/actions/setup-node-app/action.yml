@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# 앱의 Node 준비. Node는 .nvmrc, npm은 package.json의 packageManager에서 읽는다(CI-49). 캐시는 PR에서 읽기만 한다(CI-51).
+name: common setup node app
+description: Node, npm과 의존성을 준비한다
+inputs:
+  node-version-file:
+    description: "버전 파일(저장소 상대)"
+    required: false
+    default: .nvmrc
+  working-directory:
+    description: "package.json과 package-lock.json이 있는 폴더"
+    required: false
+    default: .
+  install:
+    description: "설치 명령"
+    required: false
+    default: npm ci --no-audit --no-fund
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: ${{ inputs.node-version-file }}
+        package-manager-cache: false
+    - name: npm 버전 맞추기
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        npm_version="$(jq -r '.packageManager // "" | sub("[+].*"; "")' package.json)"
+        [[ "$npm_version" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+          || { echo "::error::packageManager가 npm@x.y.z가 아닙니다"; exit 1; }
+        [[ "npm@$(npm --version)" == "$npm_version" ]] || npm install --global "$npm_version"
+    - if: github.event_name == 'pull_request'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: kt-npm-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: kt-npm-${{ runner.os }}-
+    - if: github.event_name != 'pull_request'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: kt-npm-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: kt-npm-${{ runner.os }}-
+    - name: 의존성 설치
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: ${{ inputs.install }}
