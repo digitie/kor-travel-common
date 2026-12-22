@@ -114,7 +114,7 @@ function Search({ initial, revision, submit }) {
 휴대전화·브라우저의 뒤로 가기가 페이지를 벗어나는 대신 마지막에 연 창 하나를 닫는다. 닫기 버튼, Escape, 바깥 누르기로 닫아도 방문 기록은 남지 않는다.
 
 ```tsx
-// app/layout.tsx: 새로 고침이나 링크 이동 뒤 남은 기록을 모든 화면에서 정리한다.
+// app/layout.tsx: <body> 바로 아래 한 번. Suspense나 특정 메뉴의 layout.tsx 안에는 두지 않는다.
 import { BackDismissRoot } from "@kor-travel/ui/back-dismiss";
 <body><BackDismissRoot />{children}</body>
 
@@ -125,6 +125,11 @@ import { BackDismissRoot } from "@kor-travel/ui/back-dismiss";
 useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false) });
 ```
 
+- `BackDismissRoot`는 `backDismiss`나 `useBackDismiss`를 쓰는 앱과 운영 콘솔 로그 상세(`OpsLogConsole`), `DetailSheet`를 쓰는 앱에 둔다. Chromium은 `popstate` 처리기를 등록한 순서대로 부르므로, 첫 화면과 함께 연결해야 앱 라우터보다 먼저 받는다. 라우터가 먼저 받으면 창을 닫는 이동을 화면 이동으로 처리한다.
+- 루트가 없거나 늦게 연결돼도(1.8.1부터) 뒤로 가기는 창을 하나씩 닫고, 닫으면서 시작한 이동도 취소되지 않는다. 다만 Chromium에서 다음이 다르다. Firefox와 Safari는 루트가 있을 때와 같다.
+  - 닫힌 창의 기록이 다음 이동까지 남는다. 뒤로 가기는 남은 기록을 건너뛰므로 보통 한 번이면 된다. `history.state.ktBack.above`가 0이 되기를 기다리는 시험은 통과하지 않는다.
+  - 새 탭에서 처음 연 화면처럼 돌아갈 페이지가 없으면 창을 닫은 뒤의 첫 뒤로 가기는 화면을 바꾸지 않는다. 외부 앱에서 연 탭을 뒤로 가기로 닫으려면 한 번 더 눌러야 한다.
+  - 남은 기록에서 새로 고치거나 새 문서에 갔다가 돌아온 뒤, 스크립트가 준비되기 전에 누른 뒤로 가기도 한 번 더 필요하다.
 - 저장하지 않은 내용이 있으면 `onDismiss`(또는 `onOpenChange`)에서 닫지 않고 확인 창을 연다. 창이 열린 채면 방문 기록도 되돌아간다. 확인 창에도 `backDismiss`를 켜면 다음 뒤로 가기는 확인 창만 닫는다.
 - `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
 - 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다. 옮긴 화면이 바로 `router.replace`해도 순서대로 반영된다.

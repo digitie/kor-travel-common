@@ -16,4 +16,10 @@ GitHub에서 같은 커밋을 새로 받아 별도 컨테이너에서 빌드한 
 
 ## 발행 전 확인
 
-태그와 Release는 아직 만들지 않았다. [ADR-026](../../adr/026-breaking-changes-ship-as-minor-in-1x.md)에 따라 PinVi 적용 PR([pinvi #948](https://github.com/digitie/pinvi/pull/948))에서 이 제작본을 시험한 뒤 발행한다. 앱은 [변경 기록의 이관 절](../../../CHANGELOG.md#174에서-이관)을 따른다.
+태그와 Release는 아직 만들지 않았다. [ADR-026](../../adr/026-breaking-changes-ship-as-minor-in-1x.md)에 따라 PinVi 적용 PR([pinvi #948](https://github.com/digitie/pinvi/pull/948))에서 이 제작본을 시험한 뒤 발행한다.
+
+1.8.0 Release 설명에는 다음 제한을 적는다.
+
+> 최상위 `app/layout.tsx`의 `<body>` 바로 아래에 `<BackDismissRoot />`가 있어야 합니다. 없거나 늦게 연결되면 Chrome과 Edge에서 뒤로 가기로 창(폭 1099px 이하의 운영 콘솔 로그 상세 포함)이 닫히지 않고, 창을 닫으면서 시작한 화면 이동이 취소될 수 있습니다. 1.8.1에서 고칩니다. PinVi와 forest 외의 앱은 1.8.1부터 올립니다.
+
+forest 관리 메뉴 색도 1.8.1에서 자주색에서 초록으로 바뀐다. 앱은 [변경 기록의 이관 절](../../../CHANGELOG.md#174에서-이관)을 따른다.

@@ -1,4 +1,13 @@
-## UI · tokens · toast 1.8.0 후보
+## UI · tokens · toast 1.8.1 후보
+
+- `BackDismissRoot`가 없거나 늦게 연결된 앱에서도 뒤로 가기가 창을 닫는다. 1.8.0은 Chromium에서 라우터가 `popstate`를 먼저 받으면 창을 닫지 못했고, 창을 닫으면서 시작한 `router.push`가 취소되기도 했다. 폭 1099px 이하의 운영 콘솔 로그 상세도 해당한다.
+- 루트가 없을 때 남는 차이는 [사용법](packages/ui/README.md#뒤로-가기로-창-닫기)에 적었다. 루트를 둔 앱의 창 닫기와 기록 정리는 1.8.0과 같다.
+- 돌아갈 페이지가 없는 새 탭에서 남은 기록을 지나 뒤로 가면 1초 동안 앱의 화면 이동이 미뤄지던 문제를 고친다. Navigation API가 있는 브라우저에 적용된다.
+- forest 관리 메뉴 색을 숲 초록(`#2d5a08`)으로 바꾼다. 다른 서비스의 색은 그대로다. toast는 정책 파일만 바뀐다.
+
+1.8.0을 건너뛰고 1.7.4에서 올리는 앱은 [1.7.4에서 이관](#174에서-이관)을 따른다.
+
+## UI · tokens · toast 1.8.0
 
 - 뒤로 가기를 누르면 마지막에 연 창 하나만 닫을 수 있다. `Dialog`, `AlertDialog`, `ControlledConfirm`, `ConfirmDialogProvider`, `usePanelConfirm`에는 `backDismiss`를, 직접 만든 패널에는 `useBackDismiss`를 쓴다. 켜지 않은 창의 동작은 그대로다.
 - 지도 상세 틀 `DetailSheet`를 추가한다. 좁은 화면은 아래에서 요약·전체 높이로, 넓은 화면은 왼쪽 고정 폭으로 열리며 지도를 막지 않는다. 앱의 패널이 왼쪽에 있으면 그 옆에서 시작하게 할 수 있고, 접고 펴도 내용의 스크롤과 초점이 그대로다.
@@ -13,6 +22,7 @@
 
 ### 1.7.4에서 이관
 
+- `OpsLogConsole`, `backDismiss`, `useBackDismiss`, `DetailSheet` 가운데 하나라도 쓰면 최상위 `app/layout.tsx`의 `<body>` 바로 아래에 `<BackDismissRoot />`를 한 번 둔다. 라우터보다 먼저 `popstate`를 받아야 창을 닫는 이동이 화면 이동으로 처리되지 않는다. Suspense, `loading.tsx`가 감싸는 자리, 일부 메뉴의 `layout.tsx`에 두면 늦게 연결된다. **1.8.0은 루트가 없으면 Chromium에서 뒤로 가기로 창이 닫히지 않으므로 반드시 둔다.** 1.8.1은 루트 없이도 닫히지만 [차이](packages/ui/README.md#뒤로-가기로-창-닫기)가 있다.
 - 비밀번호 변경: 미설정 조회를 503으로 기대하는 경로 시험을 200과 `state`로 바꾼다. 기능을 켠 앱의 배포 뒤 점검은 상태 코드가 아니라 본문에 `version`이 있고 `state`가 없는지로 한다. 경로 설정이 빠진 고장도 `unconfigured`로 보인다. [앱별 목록](docs/tasks/T-512-admin-settings-unification.md#비밀번호-변경의-준비-상태-구분)
 - 로그 상세 시험: `Boolean(history.state?.opsLogSheet)`는 이제 늘 `false`라 아무것도 확인하지 못한다. `(history.state?.ktBack?.above ?? 0) === 0`을 기다리게 바꾸고, `history.back`을 가로채던 시험은 `history.go`를 가로챈다. [앱별 목록](docs/tasks/T-227-back-dismiss-detail-sheet.md#180으로-올릴-때-고칠-곳)
 - 설정 화면 시험이 "비밀번호 변경을 사용할 수 없습니다"를 찾으면 미설정과 읽기 전용의 새 문구로 나눈다.
