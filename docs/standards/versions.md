@@ -155,6 +155,9 @@ Common private tool의 공식 ini·shell-quote 두 parser dependency만 root gra
 
 - 값 변경(`axes`·`blocked`·`exceptions`·`consumers.enforce`)은 common PR + 2인 리뷰 비면제(D-04) + `CHANGELOG.md` 기록.
 - 분기마다(T-506) 최신 안정 버전을 재조회해 `recommended`를 올리고 `floor`는 EOL·보안 floor·peer 제약이 있을 때만 올린다. Node 24/26·Vitest 5·react-table 9·lucide 1.x·mypy 2·TS 7 재평가는 T-507.
+- 앱은 정기 버전 PR을 받지 않는다(소유자 결정 2026-12-22). common에서 새 버전을 확인해 기준을 올린 뒤 앱마다 PR 하나로 반영한다. 보안 수정 PR만 GitHub Dependabot security updates가 자동으로 올린다.
+- GitHub 취약점 목록에는 늦게 올라오는 취약점이 있다. Next.js 같은 핵심 라이브러리는 제작사의 릴리스 노트와 보안 공지도 함께 확인한다. 예를 들어 Next.js는 `gh api repos/vercel/next.js/security-advisories`로 조회한다.
+- 보안 수정으로 `floor`를 올릴 때 취약한 구간이 분명하면 `blocked`에도 넣는다. `blocked`는 report 모드에서도 오류로 표시된다.
 - 기준선을 올리면 `baseline`을 `YYYY-MM`으로 바꾸고 변경 이유와 영향받는 축을 CHANGELOG에 기록한다. 과거 기준선은 CHANGELOG에 남기고 레지스트리에 이력을 쌓지 않는다.
 
 ## 4. 기준선 값과 축
@@ -260,7 +263,7 @@ python3 -B "$COMMON/tools/check_versions.py" "$CONSUMER" --repo kor-travel-conci
 | O-8 | pinvi mobile | 승인된 NativeWind5 RC·Tailwind4/C11 사용. 과거 Tailwind3 예외 후보는 현행 예외가 아님 |
 | O-10 | Node/npm | [ADR-018](../adr/018-exact-node-npm-build-toolchain.md)로 확정. 권고 exact patch를 private 빌드·테스트 선택으로 강제하며 일반 floor는 별도 유지 |
 | O-16 | 공유 라이브러리·provider SHA | 기본 `providers` 보고 유지; 선택 application 모드는 아래 canonical Git source 검사 |
-| O-18 | Renovate | 미설치 전제, [`templates/dependabot.yml`](../../templates/dependabot.yml) |
+| O-18 | Renovate | 미설치 전제, [`templates/dependabot.yml`](../../templates/dependabot.yml). 정기 PR은 받지 않는다(§3.9) |
 
 ## 10. 근거
 

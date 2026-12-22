@@ -1,3 +1,10 @@
+## UI · tokens · toast 1.7.4 후보
+
+- Next.js 보안 수정판을 기준으로 삼는다. `next`, `eslint-config-next`, `@next/eslint-plugin-next`는 16.5.3, Next가 요구하는 `sharp`는 0.35.6이다. `next` 하한은 16.5.2이며 취약한 16.0.0~16.5.1은 `blocked`로 막는다. 만료 전인 Map의 Next 예외는 이미 해소돼 지웠다.
+- 패키지에 들어 있는 의존성 정책이 바뀌어 세 패키지의 버전을 올린다. UI에는 #289의 설정 구역 이동 버튼 높이도 포함된다. toast와 tokens의 코드는 그대로다.
+- Python 공통 정확 버전에서 `filelock`을 4.3.3으로 올린다. common 개발 lock의 `certifi`는 기존 기준 2026.10.23, `cross-spawn`은 7.1.2, 예제의 `source-map-js`는 1.3.0으로 맞춘다. Python 배포 파일의 내용과 버전은 바뀌지 않는다.
+- 앱은 정기 Dependabot PR을 받지 않는다. common에서 기준을 올린 뒤 앱마다 PR 하나로 반영하고 보안 수정만 자동으로 받는다.
+
 ## Python 1.10.0
 
 - Weather 관측 지점과 Transport 시설·돌발 정보에 같은 마커 필드와 ID 규칙을 적용한다.

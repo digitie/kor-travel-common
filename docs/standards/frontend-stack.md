@@ -208,7 +208,7 @@ lockfile은 의무(`package-lock.json` v3, D-07)이며 `check_versions.py`가 �
 
 | 앱 | 규약과의 차이(사실) | 조치 task |
 |---|---|---|
-| map | ESLint 10 `next-strict`, Next 16.2.12 exact + `verify-next-sharp`, Playwright 1.60 exact, npm 12.0.1 | 예외 등록, 상향은 T-413 별도 PR |
+| map | ESLint 10 `next-strict`, Next exact + `verify-next-sharp`(Next·sharp와 함께 갱신), Playwright 1.60 exact, npm 12.0.1 | Playwright는 예외 등록, 상향은 T-413 별도 PR |
 | pinvi web | `components.json` 없음, `@config` v3 preset, `tsconfig.base` 규약과 일치 | T-421·T-422 |
 | geo | React 18, radix `radix-nova`, `@config` + raw hex config, `asChild` 17곳 | T-440·T-441·T-443·T-444 |
 | concierge | base-ui 1.5, `@config`, hex fallback 블록, autoprefixer 잔존, CI 없음 | T-450·T-451·T-453·T-454 |

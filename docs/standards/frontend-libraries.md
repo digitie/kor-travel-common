@@ -30,10 +30,10 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 |---|---|
 | @axe-core/playwright | 4.14.0 |
 | @hookform/resolvers | 7.0.5 |
-| @kor-travel/toast | 1.7.3 |
-| @kor-travel/tokens | 1.7.3 |
-| @kor-travel/ui | 1.7.3 |
-| @next/eslint-plugin-next | 16.4.6 |
+| @kor-travel/toast | 1.7.4 |
+| @kor-travel/tokens | 1.7.4 |
+| @kor-travel/ui | 1.7.4 |
+| @next/eslint-plugin-next | 16.5.3 |
 | @playwright/test | 1.65.0 |
 | @radix-ui/react-focus-scope | 1.3.1+kortravel.fix.2 |
 | @tailwindcss/postcss | 4.3.5 |
@@ -53,7 +53,7 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 | clsx | 2.1.1 |
 | echarts | 6.1.0 |
 | eslint | 10.14.0 |
-| eslint-config-next | 16.4.6 |
+| eslint-config-next | 16.5.3 |
 | eslint-import-resolver-typescript | 4.4.5 |
 | eslint-plugin-import-x | 4.18.1 |
 | eslint-plugin-jsx-a11y-x | 0.2.0 |
@@ -66,7 +66,7 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 | maplibre-gl | 6.17.0 |
 | motion | 14.13.0 |
 | nativewind | 5.0.0-rc.1 |
-| next | 16.4.6 |
+| next | 16.5.3 |
 | next-intl | 4.15.0 |
 | openapi-typescript | 7.13.0 |
 | postcss | 8.5.32 |
@@ -80,7 +80,7 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 | react-native-css | 3.1.0-rc.1 |
 | recharts | 3.10.1 |
 | shadcn | 4.23.0 |
-| sharp | 0.35.5 |
+| sharp | 0.35.6 |
 | sonner | 2.0.8 |
 | tailwind-merge | 3.7.0 |
 | tailwindcss | 4.3.5 |
