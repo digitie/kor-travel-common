@@ -8,10 +8,10 @@ repo = "pinvi"
 # [gate]
 # workflow = ".github/workflows/aggregate-ci.yml"
 # exceptions = [
-#   ["api.yml", "lint-typecheck-test", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
-#   ["api.yml", "integration-test", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
-#   ["api.yml", "docker-provenance-image", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
-#   ["api.yml", "contract-staleness", "Map main과의 차이를 매일 알리는 신호다. PR의 통과 조건이 아니다"],
+#   ["api.yml", "lint-typecheck-test", "if", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
+#   ["api.yml", "integration-test", "if", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
+#   ["api.yml", "docker-provenance-image", "if", "매일 도는 실행에서만 건너뛴다. PR에서는 늘 돈다"],
+#   ["api.yml", "contract-staleness", "if", "Map main과의 차이를 매일 알리는 신호다. PR의 통과 조건이 아니다"],
 # ]
 
 [adoption]

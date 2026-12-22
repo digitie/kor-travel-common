@@ -15,10 +15,10 @@ CHANGES = "changes"
 
 
 def parse_skippable(text: str) -> dict[str, list[str]]:
-    """`job: 출력` 또는 `job: 출력, 출력` 줄을 읽는다."""
+    """`job: 출력` 또는 `job: 출력, 출력` 줄을 읽는다. `#` 뒤는 주석이다."""
     found: dict[str, list[str]] = {}
     for raw in text.splitlines():
-        line = raw.strip()
+        line = raw.partition("#")[0].strip()
         if not line:
             continue
         job, separator, names = line.partition(":")

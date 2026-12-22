@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import tomllib
@@ -58,7 +59,13 @@ class GateShapeTests(unittest.TestCase):
                          ("      - run: \"true\"", "      - {run: \"true\", continue-on-error: true}"),
                          ("      - run: \"true\"", "      - {run: \"true\", \"continue-on-error\": yes}"),
                          ("      - run: \"true\"", "      - run: \"true\"\n        continue-on-error:\n          true"),
-                         ("  policy:\n", "  other:\n    name: gate\n    runs-on: x\n  policy:\n")):
+                         ("      - run: \"true\"", "      - {name: \"a # b\", run: \"true\", continue-on-error: true}"),
+                         ("  policy:\n", "  other:\n    name: gate\n    runs-on: x\n  policy:\n"),
+                         ("  policy:\n", "  other:\n    name: \"${{ 'gate' }}\"\n    runs-on: x\n  policy:\n"),
+                         ("  pull_request:\n", "  pull_request_target:\n"), ("  pull_request:\n", "  push: # pull_request\n"),
+                         ("  pull_request:\n", "  pull_request:\n    \"paths\" : [src]\n"),
+                         ("jobs:\n", "env:\n  BASH_ENV: x.sh\njobs:\n"), ("jobs:\n", "defaults: {run: {shell: 'true {0}'}}\njobs:\n"),
+                         ("            backend-tests: backend\n", "            backend-tests: backend # 이유\n      - run: exit 0\n")):
             with self.subTest(new=new):
                 self.assertTrue(self.problems(old, new))
         self.assertEqual(self.problems("      - run: \"true\"", "      - {run: \"true\", continue-on-error: false} # 막는다"), [])
@@ -67,6 +74,8 @@ class GateShapeTests(unittest.TestCase):
     def test_gate_step_must_be_exactly_the_standard_one(self):
         action = "digitie/kor-travel-common/.github/actions/gate@" + "0" * 40
         self.assertEqual(self.problems(action, action + " # main"), [])
+        self.assertEqual(self.problems("            backend-tests: backend\n",
+                                       "            # 이유\n            backend-tests: backend # 뒤 주석\n"), [])
         self.assertEqual(self.problems("          skippable: |\n            backend-tests: backend\n", ""), [])
         for old, new in (
                 (action, "someone/kor-travel-common/.github/actions/gate@" + "0" * 40),
@@ -125,13 +134,37 @@ class GateShapeTests(unittest.TestCase):
                 with self.subTest(body):
                     self.assertEqual(check(body)[0], code)
             skipped = job + "    if: github.event_name == 'schedule'\n"
-            reason = [["tests.yml", "a", "매일 도는 시험"]]
+            reason = [["tests.yml", "a", "if", "매일 도는 시험"]]
             self.assertEqual(check(skipped, exceptions=reason)[0], 0)
-            self.assertIn("쓰이지 않는 항목: tests.yml a", check(job, exceptions=reason)[1])
-            for bad in ([["tests.yml", "a"]], [["tests.yml", "a", " "]], ["tests.yml"]):
+            self.assertIn("쓰이지 않는 항목: tests.yml a if", check(job, exceptions=reason)[1])
+            # if의 예외가 같은 job의 continue-on-error까지 허용하지 않는다.
+            both = check(skipped + "    continue-on-error: true\n", exceptions=reason)
+            self.assertEqual(both[0], 1)
+            self.assertNotIn("changes로 옮긴다", both[1])
+            for bad in ([["tests.yml", "a", "if"]], [["tests.yml", "a", "if", " "]], [["tests.yml", "a", "x", "이유"]], ["tests.yml"]):
                 with self.subTest(bad), self.assertRaises(policy.ConfigError):
                     check(skipped, exceptions=bad)
-            for other in ("jobs:\n  gate:\n    runs-on: x\n", "jobs:\n  a:\n    name: 'gate' # 같은 이름\n"):
+            # 표준 모양이 아니면 읽지 못한 채 넘기지 않고 거절한다.
+            for text in (*(job + line for line in (
+                             "    \"if\": false\n", "    'if': false\n", "    if : false\n", "    ? if\n    : false\n",
+                             "    <<: *skip\n", "    if:\tfalse\n", "    if: ${{ !cancelled() }}\n    if: false\n", "    }\n")),
+                         "jobs:\n  a:\n     if: false\n     runs-on: x\n", "jobs:\n  a:\n      if: false\n      runs-on: x\n",
+                         "jobs:\n  a:\n    {if: false, runs-on: x}\n", "jobs:\n  a: {if: false, runs-on: x}\n",
+                         "jobs:\n  a: &x\n    runs-on: x\n", "jobs:\n  'a':\n    runs-on: x\n", "jobs: {a: {if: false}}\n",
+                         job + "jobs :\n  b:\n    if: false\n", job + "'jobs':\n  b:\n    if: false\n", "--- {jobs: 1}\n" + job,
+                         *(f"jobs:\n  a:\n{line}" for line in (
+                             "    \"uses\": ./.github/workflows/deep.yml\n", "    uses : ./.github/workflows/deep.yml\n",
+                             "    uses: >-\n      ./.github/workflows/deep.yml\n", "      uses: ./.github/workflows/deep.yml\n",
+                             "    uses:\n      ./.github/workflows/deep.yml\n      x\n", "    uses: *deep\n",
+                             "    uses: \"./.github/workflows/d\\u0065ep.yml\"\n", "    uses: ./.github/../.github/workflows/deep.yml\n"))):
+                with self.subTest(text), self.assertRaises(policy.ConfigError):
+                    check(text)
+            for uses in ("'./.github/workflows/deep.yml'", '"./.github/workflows/deep.yml" # 주석', "\n      ./.github/workflows/deep.yml"):
+                with self.subTest(uses):
+                    self.assertIn("deep.yml: z", check(f"jobs:\n  a:\n    uses: {uses}\n")[1])
+            self.assertEqual(check("jobs:\n  a:\n    uses: someone/x/.github/workflows/y.yml@v1\n")[0], 0)
+            for other in ("jobs:\n  gate:\n    runs-on: x\n", "jobs:\n  a:\n    name: 'gate' # 같은 이름\n",
+                          "jobs:\n  a:\n    name: ${{ 'gate' }}\n"):
                 (flows / "other.yml").write_text(other, encoding="utf-8")
                 with self.subTest(other):
                     self.assertIn("other.yml: 이름이 gate인 job이 또 있다", check(job)[1])
@@ -236,9 +269,10 @@ class RunTests(unittest.TestCase):
         self.git("mv", "docs/a.md", "docs/b.md")
         self.git("commit", "-q", "-m", "b")
         tables = {"redaction": [{"scope": "docs", "changed-only": True}]}
-        for base, commands in (("HEAD^1", 1), ("HEAD", 0)):
-            with self.subTest(base):
-                checks = policy.build(self.app, "x", tables, base, pull_request=True, ci=True, config=policy.CONFIG)
+        # 쌓은 PR은 base와 차이가 없어도 main과 비교한다.
+        for base, stacked, commands in (("HEAD^1", False, 1), ("HEAD", False, 0), ("HEAD", True, 1)):
+            with self.subTest(base, stacked=stacked):
+                checks = policy.build(self.app, "x", tables, base, pull_request=True, ci=True, config=policy.CONFIG, stacked=stacked)
                 self.assertEqual(len(checks[0].commands), commands)
 
     def test_bad_settings_fail(self):
@@ -292,6 +326,34 @@ class WiringTests(unittest.TestCase):
         text = (ROOT / ".github/workflows/policy-check.yml").read_text(encoding="utf-8")
         self.assertIn("ref: ${{ job.workflow_sha }}", text)
         self.assertNotIn("concurrency:", text)
+        self.assertIn("STACKED: ${{ github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch"
+                      " && '--stacked' || '' }}\n", text)
+        self.assertIn('--base "$BASE" $STACKED\n', text)
+
+    def test_gate_workflow_outside_the_workflow_folder_is_only_for_the_fixture(self):
+        row = {"workflow": "tests/fixtures/policy/ci.yml", "outside": ["live-e2e"]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(policy.gate_check(ROOT, row, policy.FIXTURE), 0)
+        with self.assertRaises(policy.ConfigError):
+            policy.gate_check(ROOT, row, "x")
+
+    def test_a_skipped_job_in_a_real_called_workflow_is_found(self):
+        with TemporaryDirectory() as folder:
+            flows = Path(folder) / ".github/workflows"
+            shutil.copytree(ROOT / ".github/workflows", flows)
+            exceptions = [["workflows-selftest.yml", "gate-skipped", "if", "x"],
+                          ["workflows-selftest.yml", "gate-fixture", "continue-on-error", "x"]]
+            text = (flows / "docs.yml").read_text(encoding="utf-8")
+
+            def code():
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return policy.gate_check(Path(folder), {"exceptions": exceptions}, own=True)
+            self.assertEqual(code(), 0)
+            (flows / "docs.yml").write_text(text.replace("\n  docs:\n", "\n  docs:\n    if: false\n", 1), encoding="utf-8")
+            self.assertEqual(code(), 1)
+            (flows / "docs.yml").write_text(text.replace("\n  docs:\n", "\n  docs:\n    \"if\": false\n", 1), encoding="utf-8")
+            with self.assertRaises(policy.ConfigError):
+                code()
 
     def test_promtool_matches_the_reusable_workflow(self):
         text = (ROOT / ".github/workflows/prometheus-rules-check.yml").read_text(encoding="utf-8")

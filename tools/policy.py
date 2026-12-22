@@ -33,6 +33,8 @@ PIN = re.compile(r"digitie/kor-travel-common/\.github/(?:workflows/policy-check\
 CHECKOUT = re.compile(r"^( +)repository:\s*['\"]?digitie/kor-travel-common['\"]?\s*(?:#.*)?$")
 PROMTOOL = "prom/prometheus:v2.53.1"
 TIMEOUT = 600
+# common의 selftest만 .github/workflows 밖의 예시를 검사한다.
+FIXTURE = "common-ci-report-fixture"
 # 표 이름 → (필수 키, 선택 키). 모르는 표와 키는 오타로 보고 거절한다.
 TABLES = {
     "gate": ((), ("workflow", "outside", "exceptions")),
@@ -119,30 +121,46 @@ def read_config(text: str) -> tuple[str, dict[str, list[dict]]]:
 
 
 def job_blocks(text: str) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """workflow를 최상위 키와 job별 줄로 나눈다. 표준 라이브러리만 쓰므로 두 칸 들여쓰기만 받는다."""
+    """workflow를 최상위 키와 job별 줄로 나눈다.
+
+    의존성 없이 돌아야 해서 YAML을 다 읽지 않는다. 대신 **표준 모양이 아니면 거절한다.** 최상위 키는 들여쓰지 않고, job 이름은
+    두 칸, job의 설정은 네 칸이며 `키: 값`으로 적는다. job의 설정에는 따옴표, 콜론 앞 공백, 한 줄 표기를 쓰지 않는다. 읽지 못한
+    줄을 넘기면 건너뛰는 조건이나 부르는 파일을 놓친다.
+    """
     top: dict[str, list[str]] = {}
     jobs: dict[str, list[str]] = {}
     current: list[str] | None = None
-    section = ""
+    section, keys = "", set()
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
-        if raw.startswith("\t"):
-            raise ConfigError(f"workflow {number}행: 탭 들여쓰기는 읽지 못합니다")
-        key = re.fullmatch(r"( *)(['\"]?)([A-Za-z_][\w-]*)\2:(.*)", raw)
-        if key and not key[1]:
-            section = key[3]
-            current = top.setdefault(section, [])
-            current.append(key[4])
-        elif section == "jobs" and re.match(r" {2}\S", raw):
-            if not key or re.sub(r"\s+#.*$", "", key[4]).strip():
-                raise ConfigError(f"workflow {number}행: job 이름을 읽지 못합니다. 한 줄 표기는 쓰지 않습니다")
-            if key[3] in jobs:
-                raise ConfigError(f"workflow {number}행: job {key[3]}가 두 번 있습니다")
-            current = jobs[key[3]] = []
-        elif section == "jobs" and re.match(r" {1,3}\S", raw):
-            raise ConfigError(f"workflow {number}행: jobs는 두 칸씩 들여씁니다")
-        elif current is not None:
+        where = f"workflow {number}행"
+        indent = len(raw) - len(raw.lstrip(" "))
+        if raw[indent] == "\t":
+            raise ConfigError(f"{where}: 탭 들여쓰기는 읽지 못합니다")
+        if indent == 0:
+            key = re.fullmatch(r"(['\"]?)([A-Za-z][\w-]*)\1:( .*)?", raw)
+            if not key or key[2] in top:
+                raise ConfigError(f"{where}: 최상위 키를 읽지 못하거나 두 번 있습니다")
+            section = key[2]
+            current = top[section] = [key[3] or ""]
+        elif section == "jobs" and indent < 4:
+            key = re.fullmatch(r"  ([A-Za-z_][\w-]*):(?:\s+#.*)?", raw)
+            if not key or key[1] in jobs:
+                raise ConfigError(f"{where}: job은 두 칸 들여쓰고 `이름:`만 적습니다. 같은 이름은 한 번만 씁니다")
+            current, keys = jobs.setdefault(key[1], []), set()
+        elif section == "jobs":
+            if current is None or current is top["jobs"]:
+                raise ConfigError(f"{where}: job 이름이 없습니다")
+            key = re.fullmatch(r"    ([a-z][a-z-]*):( .*)?", raw)
+            if indent == 4 and (not key or key[1] in keys) or not keys and not key:
+                raise ConfigError(f"{where}: job의 설정은 네 칸 들여쓰고 `키: 값`으로 적습니다. 따옴표를 쓰거나 두 번 적지 않습니다")
+            if key:
+                keys.add(key[1])
+            current.append(raw)
+        elif current is None:
+            raise ConfigError(f"{where}: 최상위 키가 없습니다")
+        else:
             current.append(raw)
     if not jobs:
         raise ConfigError("workflow에서 job을 찾지 못했습니다")
@@ -175,19 +193,20 @@ OWN_ACTION = (r"actions/checkout@[0-9a-f]{40}\n        with:\n          persist-
 NOT_CANCELLED = re.compile(r"(['\"]?)\$\{\{\s*!cancelled\(\)\s*\}\}\1")
 
 
-def plain(lines: list[str]) -> list[str]:
-    """줄 끝 주석을 뺀다."""
-    return [re.sub(r"\s+#.*$", "", line).rstrip() for line in lines]
-
-
 def hides_failure(lines: list[str]) -> bool:
-    """continue-on-error가 false가 아니면 참. 따옴표나 한 줄 표기도 본다."""
-    return any(re.search(r"continue-on-error(?!['\"]?\s*:\s*false\s*(?:[,}]|$))", line) for line in plain(lines))
+    """continue-on-error가 false가 아니면 참. 따옴표나 한 줄 표기도 본다. 주석과 문자열을 가리지 않고 찾는다."""
+    return any(re.search(r"continue-on-error(?!['\"]?\s*:\s*false\s*(?:[,}]|\s#|$))", line) for line in lines)
+
+
+def named_gate(lines: list[str]) -> bool:
+    """이름이 gate가 되는 job인지. `"gate"`나 `${{ 'gate' }}`도 같다."""
+    return re.sub(r"[\s'\"${}]", "", job_value(lines, "name") or "") == "gate"
 
 
 def gate_steps(lines: list[str], action: str) -> dict[str, list[str]] | None:
     """gate job의 step이 표준 모양과 똑같으면 skippable을, 다르면 None을 돌려준다."""
-    text = "\n".join(plain(lines))
+    # 표준 모양에는 따옴표가 없어 공백 뒤의 `#`은 늘 주석이다.
+    text = "\n".join(re.sub(r"\s+#.*$", "", line).rstrip() for line in lines)
     start = text.find("    steps:\n")
     found = re.fullmatch(GATE_STEP.replace("{action}", action), text[start:]) if start >= 0 else None
     if not found:
@@ -214,7 +233,7 @@ def check_gate(text: str, outside: list[str], *, own: bool = False) -> list[str]
     if not NOT_CANCELLED.fullmatch(job_value(gate, "if") or ""):
         problems.append("gate에는 `if: ${{ !cancelled() }}`가 있어야 한다. 없으면 건너뛴 gate를 GitHub가 성공으로 치고, "
                         "always()면 취소된 실행의 gate가 새 실행을 늦춘다")
-    keys = {found[1] for line in gate if (found := re.match(r" {4}['\"]?([\w-]+)['\"]?\s*:", line))}
+    keys = {found[1] for line in gate if (found := re.match(r" {4}([a-z-]+):", line))}
     if odd := sorted(keys - {"name", "needs", "if", "runs-on", "timeout-minutes", "permissions", "steps"}):
         problems.append(f"gate job에 쓰지 않는 설정이 있다: {', '.join(odd)}")
     if job_value(gate, "name") not in (None, "gate"):
@@ -229,57 +248,83 @@ def check_gate(text: str, outside: list[str], *, own: bool = False) -> list[str]
             problems.append(f"{job}: `if`가 보는 changes 출력({', '.join(sorted(used)) or '없음'})과 "
                             f"skippable({', '.join(outputs)})이 다르다")
     for name, lines in jobs.items():
-        if name != "gate" and job_value(lines, "name") in ("gate", "'gate'", '"gate"'):
+        if name != "gate" and named_gate(lines):
             problems.append(f"{name}: 이름이 gate인 다른 job이 있다")
         if hides_failure(lines):
             problems.append(f"{name}: continue-on-error는 실패를 성공으로 보이게 한다")
-    triggers = "\n".join(top.get("on", []))
-    if "pull_request" not in triggers:
+    if odd := sorted(set(top) - {"name", "run-name", "on", "permissions", "concurrency", "jobs"}):
+        problems.append(f"gate가 있는 workflow의 최상위에 쓰지 않는 설정이 있다: {', '.join(odd)}. "
+                        "BASH_ENV 같은 값은 gate의 판정까지 바꾼다. 쓰는 job으로 옮긴다")
+    triggers = "\n".join(re.sub(r"\s+#.*$", "", line) for line in top.get("on", []))
+    if not re.search(r"\bpull_request\b", triggers):
         problems.append("pull_request에서 돌지 않는다")
-    if re.search(r"\bpaths(-ignore)?['\"]?:", triggers):
+    if re.search(r"\bpaths(-ignore)?\b", triggers):
         problems.append("경로 필터가 있으면 gate가 생기지 않는 PR이 있다. changes job으로 판정한다")
     return problems
 
 
-def local_calls(text: str) -> set[str]:
-    return set(re.findall(r"^    uses:\s*['\"]?\./(\.github/workflows/[\w.-]+)", text, re.M))
+def local_calls(jobs: dict[str, list[str]]) -> set[str]:
+    """이 저장소의 workflow를 부르는 job의 파일. 읽지 못하는 표기는 거절한다."""
+    found = set()
+    for name, lines in jobs.items():
+        value = job_value(lines, "uses")
+        if value is None:
+            continue
+        if not (path := re.fullmatch(r"(['\"]?)([\w./@-]+)\1", value)):
+            raise ConfigError(f"{name}: uses는 한 줄에 경로만 적습니다: {value!r}")
+        if path[2].startswith("."):
+            if not re.fullmatch(r"\./\.github/workflows/[\w.-]+", path[2]):
+                raise ConfigError(f"{name}: 부를 수 없는 경로입니다: {path[2]}")
+            found.add(path[2].removeprefix("./"))
+    return found
 
 
-def gate_check(root: Path, row: dict, *, own: bool = False) -> int:
+def gate_check(root: Path, row: dict, repo: str = "", *, own: bool = False) -> int:
     path = inside(root, row.get("workflow", ".github/workflows/ci.yml"), "[gate] workflow")
-    text = (root / path).read_text(encoding="utf-8")
-    problems = [f"{path}: {problem}" for problem in check_gate(text, row.get("outside", []), own=own)]
-    exceptions = {}
+    if not path.startswith(".github/workflows/") and repo != FIXTURE:
+        raise ConfigError(f"[gate] workflow는 .github/workflows 아래에 있어야 합니다: {path}")
+    allowed: dict[tuple[str, str, str], bool] = {}
     for entry in row.get("exceptions", []):
-        if not isinstance(entry, list) or len(entry) != 3 or not all(isinstance(part, str) and part.strip() for part in entry):
-            raise ConfigError("[gate] exceptions는 [파일, job, 이유]의 목록이어야 합니다")
-        exceptions[entry[0], entry[1]] = False
-    waiting, seen = local_calls(text), set()
+        if not isinstance(entry, list) or len(entry) != 4 or not all(isinstance(part, str) and part.strip() for part in entry) \
+                or entry[2] not in ("if", "continue-on-error"):
+            raise ConfigError("[gate] exceptions는 [파일, job, if 또는 continue-on-error, 이유]의 목록이어야 합니다")
+        allowed[entry[0], entry[1], entry[2]] = False
+
+    def read(name: str) -> tuple[str, dict[str, list[str]]]:
+        text = (root / inside(root, name, "workflow")).read_text(encoding="utf-8")
+        try:
+            return text, job_blocks(text)[1]
+        except ConfigError as error:
+            raise ConfigError(f"{name}: {error}") from None
+
+    text, jobs = read(path)
+    problems = [f"{path}: {problem}" for problem in check_gate(text, row.get("outside", []), own=own)]
+    waiting, seen = local_calls(jobs), set()
     while waiting - seen:
         called = min(waiting - seen)
         seen.add(called)
-        body = (root / inside(root, called, "uses")).read_text(encoding="utf-8")
-        waiting |= local_calls(body)
+        body, jobs = read(called)
+        waiting |= local_calls(jobs)
         if re.search(r"^\s+group:.*github\.workflow\b", body, re.M):
             problems.append(f"{called}: concurrency group의 github.workflow는 부른 쪽 이름이라 서로 취소할 수 있다. "
                             "파일마다 다른 이름을 적거나 concurrency를 지운다(CI-8)")
-        for name, lines in job_blocks(body)[1].items():
+        for name, lines in jobs.items():
             condition = job_value(lines, "if")
             found = []
             if condition is not None and not NOT_CANCELLED.fullmatch(condition):
-                found.append("불린 workflow 안에서 건너뛴 job은 gate에 성공으로 보인다. `if`를 부르는 쪽의 changes로 옮긴다")
+                found.append(("if", "불린 workflow 안에서 건너뛴 job은 gate에 성공으로 보인다. `if`를 부르는 쪽의 changes로 옮긴다"))
             if hides_failure(lines):
-                found.append("continue-on-error는 실패를 성공으로 보이게 한다")
-            key = Path(called).name, name
-            if found and key in exceptions:
-                exceptions[key] = True
-            else:
-                problems += [f"{called}: {name}: {problem}" for problem in found]
-    problems += [f"[gate] exceptions에 쓰이지 않는 항목: {file} {name}" for (file, name), used in exceptions.items() if not used]
-    for other in sorted((root / ".github/workflows").glob("*.y*ml")):
+                found.append(("continue-on-error", "continue-on-error는 실패를 성공으로 보이게 한다"))
+            for kind, problem in found:
+                if (key := (Path(called).name, name, kind)) in allowed:
+                    allowed[key] = True
+                else:
+                    problems.append(f"{called}: {name}: {problem}")
+    problems += [f"[gate] exceptions에 쓰이지 않는 항목: {' '.join(key)}" for key, used in allowed.items() if not used]
+    for other in sorted((root / path).parent.glob("*.y*ml")):
         name = other.relative_to(root).as_posix()
-        body = other.read_text(encoding="utf-8")
-        if name != path and re.search(r"^ {2,4}(?:['\"]?gate['\"]?:\s*(?:#.*)?|name:\s*['\"]?gate['\"]?\s*(?:#.*)?)$", body, re.M):
+        if name != path and any(job == "gate" and job_value(lines, "name") is None or named_gate(lines)
+                                for job, lines in read(name)[1].items()):
             problems.append(f"{name}: 이름이 gate인 job이 또 있다. GitHub는 필수 검사를 이름으로 찾는다")
     for problem in problems:
         print(problem)
@@ -297,8 +342,10 @@ def numbered(name: str, rows: list[dict], label: str) -> str:
 
 
 def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pull_request: bool, ci: bool,
-          config: str) -> list[Check]:
+          config: str, stacked: bool = False) -> list[Check]:
     checks: list[Check] = []
+    # 다른 branch에 쌓은 PR은 바뀐 파일을 main과 비교한다. base를 main으로 바꿔도 검사가 다시 돌지 않는다.
+    since = git(root, "rev-parse", "origin/main") if stacked else base
 
     def add(name: str, *commands: list[str], cwd: Path = root, needs: tuple[str, ...] = (), **env: str) -> None:
         checks.append(Check(name, list(commands), cwd, env, needs))
@@ -306,7 +353,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     if "gate" in tables:
         add("gate 구성", tool("policy.py", "--root", str(root), "--config", config, "--gate-only"))
     for row in tables.get("adoption", []):
-        args = ["--base", base, "--repo", repo, "--app", row["app"]]
+        args = ["--base", since, "--repo", repo, "--app", row["app"]]
         for key in ("lock", "palette"):
             for entry in row[key]:
                 args += [f"--{key}", *entry]
@@ -368,7 +415,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
         patterns = inside(root, row.get("patterns", ".prod-redaction-patterns"), "[redaction] patterns")
         mode = ["--all"]
         if row.get("changed-only") and pull_request:
-            start = git(root, "merge-base", base, "HEAD")
+            start = git(root, "merge-base", since, "HEAD")
             changed = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=ACMT", start, "HEAD", "--", scope)
             if not git(root, "diff", "--name-only", "--no-renames", start, "HEAD", "--", patterns):
                 mode = ["--base", start] if changed else []
@@ -534,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=CONFIG)
     parser.add_argument("--base", help="비교 기준(기본: origin/main)")
     parser.add_argument("--event", choices=("pull_request", "push"), default="pull_request")
+    parser.add_argument("--stacked", action="store_true", help="base가 기본 branch가 아닌 PR. 바뀐 파일을 main과 비교한다")
     parser.add_argument("--this-common", action="store_true", help="고정한 판 대신 이 checkout의 검사기를 쓴다")
     parser.add_argument("--gate-only", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -545,12 +593,13 @@ def main(argv: list[str] | None = None) -> int:
         config = root / inside(root, args.config, "--config")
         repo, tables = read_config(config.read_text(encoding="utf-8"))
         if args.gate_only:
-            return gate_check(root, tables.get("gate", [{}])[0])
+            return gate_check(root, tables.get("gate", [{}])[0], repo)
         commit = pinned(root)
         if not ci and not args.this_common:
             if commit and commit != git(COMMON, "rev-parse", "HEAD"):
                 again = [sys.executable, str(checkout(commit) / "tools/policy.py"), "--root", str(root), "--this-common",
-                         "--config", args.config, "--event", args.event, *(["--base", args.base] if args.base else [])]
+                         "--config", args.config, "--event", args.event, *(["--base", args.base] if args.base else []),
+                         *(["--stacked"] if args.stacked else [])]
                 return subprocess.run(again).returncode
         # push의 첫 커밋처럼 앞 커밋이 없으면 main과 비교한다.
         base = args.base if args.base and set(args.base) != {"0"} else "origin/main"
@@ -559,7 +608,8 @@ def main(argv: list[str] | None = None) -> int:
         if not ci and git(root, "status", "--porcelain"):
             print("커밋하지 않은 변경이 있다. 일부 검사는 커밋한 내용만 본다.")
         prepare(tables)
-        checks = build(root, repo, tables, base, pull_request=pull_request, ci=ci, config=args.config)
+        checks = build(root, repo, tables, base, pull_request=pull_request, ci=ci, config=args.config,
+                       stacked=args.stacked)
         if "gate" not in tables:
             print(f"{'::warning title=gate::' if ci else ''}[gate]가 없다. gate job의 구성은 확인하지 않는다")
         before = subprocess.run(["git", "-C", str(root), "show", f"{base}:{args.config}"], capture_output=True)

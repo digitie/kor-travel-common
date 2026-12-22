@@ -100,8 +100,8 @@ class ChangesTests(unittest.TestCase):
 
     def test_common_ci_has_the_standard_shape(self):
         # selftest는 gate가 막는지 보려고 일부러 건너뛰고 실패한다. 결과는 같은 job의 다음 step이 확인한다.
-        exceptions = [["workflows-selftest.yml", "gate-skipped", "건너뛴 job을 만드는 fixture"],
-                      ["workflows-selftest.yml", "gate-fixture", "막히는지 보려고 실패를 받아 확인한다"]]
+        exceptions = [["workflows-selftest.yml", "gate-skipped", "if", "건너뛴 job을 만드는 fixture"],
+                      ["workflows-selftest.yml", "gate-fixture", "continue-on-error", "막히는지 보려고 실패를 받아 확인한다"]]
         self.assertEqual(policy.gate_check(ROOT, {"exceptions": exceptions}, own=True), 0)
         text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         for name in ci_changes.RULES:

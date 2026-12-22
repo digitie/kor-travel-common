@@ -67,7 +67,7 @@ class GateTests(unittest.TestCase):
         for text in ("backend", "backend:", ": backend", "backend: a,", "backend: a\nbackend: b", "changes: a"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 gate.parse_skippable(text)
-        self.assertEqual(gate.parse_skippable("\n  e2e: e2e \nimage: backend, frontend\n"),
+        self.assertEqual(gate.parse_skippable("\n  # 이유\n  e2e: e2e # 뒤\nimage: backend, frontend\n"),
                          {"e2e": ["e2e"], "image": ["backend", "frontend"]})
 
     def test_action_does_not_swallow_the_exit_code(self):
