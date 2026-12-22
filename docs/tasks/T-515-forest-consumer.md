@@ -35,7 +35,7 @@ forest `3f7cd9d8`을 기준으로 했다.
 - [ ] UI·tokens·toast를 발행한다.
 - [ ] forest가 새 버전을 고정하면서 위 표의 이름을 바꾼다(forest 저장소 PR).
 
-forest를 임시로 복제해 `--repo kor-travel-forest`와 매니페스트 `repo`만 바꾸고 이 브랜치의 `tools/consumer_adoption.py`를 돌리면 통과한다. `check_versions.py`는 보고 모드로 통과하지만 `backend`의 `mcp` 2.3.0을 `BLOCKED`로 알린다. transport에서 이어받은 상태이며 `enforce`를 올리기 전에 판단해야 한다.
+forest를 임시로 복제해 `--repo kor-travel-forest`와 매니페스트 `repo`만 바꾸고 이 브랜치의 `tools/consumer_adoption.py`를 돌리면 통과한다. `check_versions.py`는 보고 모드로 통과하지만 `backend`의 `mcp` 2.3.0을 `BLOCKED`로 알린다. transport에서 이어받은 상태다. forest #2가 MCP 화면을 지우는 중이므로, 병합된 뒤 `mcp` 의존성이 남는지 보고 `enforce`를 올릴지 정한다.
 
 ## 순서
 
