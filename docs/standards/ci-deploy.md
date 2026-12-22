@@ -158,6 +158,21 @@ jobs:
           enable-cache: true
 ```
 
+### 4.2 PR 검사의 모양 (2026-12-22)
+
+근거는 [CI 조사](../reports/2026-12-22-ci-survey.md)와 [ADR-027](../adr/027-single-gate-required-check.md)이다. 새로 만들거나 고치는 workflow부터 따르고, 옮기는 순서는 [T-518](../tasks/T-518-ci-speed-and-uniformity.md)이 정한다.
+
+| ID | 규칙 |
+|---|---|
+| CI-46 | PR 검사는 `ci.yml` 하나에 모으고 필수 검사는 `gate` 하나로 한다. job 이름에 언어나 데이터베이스 버전을 넣지 않는다. 표준 이름은 `changes`, `policy`, `lint`, `backend`, `frontend`, `e2e`, `image`, `gate`다 |
+| CI-47 | 경로로 범위를 줄일 때는 workflow의 `paths`가 아니라 `changes` job이 정한다. 모르는 경로는 모두 돌린다. main push에서는 줄이지 않는다. **base가 기본 branch가 아닌 PR에서도 줄이지 않는다**(base를 바꿔도 검사가 다시 돌지 않는다). 범위나 통과를 정하는 도구가 바뀌면 모두 돌린다. 불린 workflow 안에는 job의 `if`를 두지 않고 `ci.yml`로 옮긴다. 안에서 건너뛴 job은 `gate`에 성공으로 보인다([ADR-027](../adr/027-single-gate-required-check.md)) |
+| CI-48 | 공통 버전, 작업 기록, 문서, 사본, migration 같은 짧은 정책 검사는 `policy` job 하나에서 돌린다. 하나가 실패해도 나머지를 마저 돌리고 실패한 검사의 이름을 모두 보인다. push 전에 같은 검사를 한 명령으로 돌릴 수 있어야 한다 |
+| CI-49 | 앱은 운영과 같은 언어 버전 하나로 시험한다. 라이브러리는 지원하는 가장 낮은 버전과 앱이 쓰는 버전으로 시험한다. 버전은 `.python-version`과 `.nvmrc`에 한 번만 적는다 |
+| CI-50 | 시험을 나누면 조각의 합이 전체 목록과 같고 겹치지 않는지 확인한다. 가장 긴 조각이 평균의 1.2배를 넘으면 다시 나눈다. 준비 시간이 시험 시간의 3분의 1을 넘으면 더 나누지 않는다 |
+| CI-51 | 의존성 캐시는 main에서만 저장하고 PR은 읽기만 한다 |
+| CI-52 | 다른 workflow가 끝나기를 기다리는 job을 두지 않는다 |
+| CI-53 | 흔들리는 시험을 재시도로 가리지 않는다. 자체 runner는 공개 저장소에 쓰지 않는다 |
+
 ## 5. 포트 규칙
 
 | ID | 규칙 | 근거 |
