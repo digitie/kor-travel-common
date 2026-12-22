@@ -44,7 +44,7 @@ TABLES = {
     "redaction": ((), ("scope", "patterns", "changed-only")),
     "links": ((), ()),
     "alerts": ((), ("root", "config", "promtool-image")),
-    "own": (("name", "run"), ()),
+    "own": (("name", "run"), ("pull-request-only",)),
 }
 
 
@@ -213,14 +213,14 @@ def numbered(name: str, rows: list[dict], label: str) -> str:
 
 
 def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pull_request: bool, ci: bool,
-          config: Path) -> list[Check]:
+          config: str) -> list[Check]:
     checks: list[Check] = []
 
     def add(name: str, *commands: list[str], cwd: Path = root, needs: tuple[str, ...] = (), **env: str) -> None:
         checks.append(Check(name, list(commands), cwd, env, needs))
 
     if "gate" in tables:
-        add("gate 구성", tool("policy.py", "--root", str(root), "--config", str(config), "--gate-only"))
+        add("gate 구성", tool("policy.py", "--root", str(root), "--config", config, "--gate-only"))
     for row in tables.get("adoption", []):
         args = ["--base", base, "--repo", repo, "--app", row["app"]]
         for key in ("lock", "palette"):
@@ -315,6 +315,8 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
         add(name, lint, [*run, image, "check", "rules", f"/etc/prometheus/{rules.name}"],
             [*run, "-v", f"{tests.parent}:/tests:ro", image, "test", "rules", f"/tests/{tests.name}"], needs=("docker",))
     for row in tables.get("own", []):
+        if row.get("pull-request-only") and not pull_request:
+            continue
         command = row["run"]
         if not isinstance(command, list) or not command or not all(isinstance(part, str) for part in command):
             raise ConfigError("[own] run은 비어 있지 않은 문자열 목록이어야 합니다")
@@ -340,7 +342,7 @@ def run(check: Check, ci: bool) -> Result:
     for command in check.commands:
         try:
             done = subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=check.cwd,
-                                  env={**os.environ, **check.env}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  env={**os.environ, "PYTHONUTF8": "1", **check.env}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, timeout=TIMEOUT)
             output.append(done.stdout.decode("utf-8", "replace").rstrip())
             failed = done.returncode != 0
@@ -354,13 +356,14 @@ def run(check: Check, ci: bool) -> Result:
 
 def prepare(tables: dict[str, list[dict]]) -> None:
     """검사기가 읽을 common 쪽 자료를 준비한다. 여러 검사가 함께 쓰므로 먼저 한 번만 한다."""
-    if "frontend" in tables and shutil.which("npm") and not (COMMON / "node_modules").is_dir():
+    if "frontend" in tables and shutil.which("npm") and not (COMMON / "node_modules/.package-lock.json").is_file():
         # 검사기가 쓰는 패키지는 root에 있다. UI 패키지의 의존성은 필요 없다.
         done = subprocess.run([shutil.which("npm"), "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false",
                                *([] if os.environ.get("GITHUB_ACTIONS") else ["--engine-strict=false"])],
                               cwd=COMMON, capture_output=True, text=True, encoding="utf-8")
         if done.returncode:
-            raise ConfigError(f"검사기 설치 실패: {done.stderr.strip()[-1000:]}")
+            lines = [line for line in done.stderr.splitlines() if line.startswith(("npm error", "npm ERR!"))]
+            raise ConfigError("검사기 설치 실패\n" + "\n".join(lines[:10]))
     if "vendored" in tables:
         # 사본의 고정 커밋이 common main에 병합된 것인지 보려면 이력이 필요하다.
         shallow = ["--unshallow"] if git(COMMON, "rev-parse", "--is-shallow-repository") == "true" else []
@@ -452,14 +455,14 @@ def main(argv: list[str] | None = None) -> int:
         if not ci and git(root, "status", "--porcelain"):
             print("커밋하지 않은 변경이 있다. 일부 검사는 커밋한 내용만 본다.")
         prepare(tables)
-        checks = build(root, repo, tables, base, pull_request=pull_request, ci=ci, config=Path(args.config))
+        checks = build(root, repo, tables, base, pull_request=pull_request, ci=ci, config=args.config)
         if "gate" not in tables:
             print(f"{'::warning title=gate::' if ci else ''}[gate]가 없다. gate job의 구성은 확인하지 않는다")
         before = subprocess.run(["git", "-C", str(root), "show", f"{base}:{args.config}"], capture_output=True)
         if before.returncode == 0:
             try:
-                gone = {(key, json.dumps(row, sort_keys=True)) for key, rows in read_config(before.stdout.decode("utf-8"))[1].items()
-                        for row in rows} - {(key, json.dumps(row, sort_keys=True)) for key, rows in tables.items() for row in rows}
+                gone = {(key, json.dumps(row, sort_keys=True, ensure_ascii=False)) for key, rows in read_config(before.stdout.decode("utf-8"))[1].items()
+                        for row in rows} - {(key, json.dumps(row, sort_keys=True, ensure_ascii=False)) for key, rows in tables.items() for row in rows}
             except (ConfigError, tomllib.TOMLDecodeError, UnicodeDecodeError):
                 gone = set()
             for key, row in sorted(gone):

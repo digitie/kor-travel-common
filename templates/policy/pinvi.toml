@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 # pinvi의 공통 정책 검사. 앱 루트에 kor-travel-common.policy.toml로 둔다.
 schema = "kor-travel-common.policy.v1"
 repo = "pinvi"

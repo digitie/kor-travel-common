@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'tools/**'
       - 'tests/fixtures/**'
       - 'consumers.pins.json'
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'tools/**'
       - 'tests/fixtures/**'
       - 'consumers.pins.json'
@@ -214,3 +216,93 @@ jobs:
           expect_fail "산출물 원장 버전" "@kor-travel/tokens: 산출물 원장 버전 불일치"
           prepare
           expect_fail "기준 디렉터리 탈출" "기준 디렉터리 밖" "../outside"
+
+  # 정책 검사 한 job의 배선. 판정 로직은 tests/test_policy.py가 본다.
+  policy-fixture:
+    uses: ./.github/workflows/policy-check.yml
+    with:
+      config: tests/fixtures/policy/policy.toml
+
+  setup-fixture:
+    name: setup actions (fixture)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-app
+        with:
+          python-version-file: tests/fixtures/policy/python-version
+          uv-version: 0.11.21
+          dependency-files: packages/py/kor-travel-common/uv.lock
+          working-directory: packages/py/kor-travel-common
+          install: uv sync --locked --extra dev
+      - uses: ./.github/actions/setup-node-app
+        with:
+          install: npm ci --ignore-scripts --no-audit --no-fund --workspaces=false --engine-strict
+      # 조각 검사를 실제 pytest로 본다. 두 조각의 합은 통과하고, 한 조각에서 시험을 빼면 실패해야 한다.
+      - name: 시험 조각의 합
+        working-directory: packages/py/kor-travel-common
+        env:
+          REC: ${{ runner.temp }}/records
+          PYTHONPATH: ${{ github.workspace }}/tools
+        run: |
+          test "$(cat ../../../tests/fixtures/policy/python-version)" = "$(uv run --no-sync python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          for shard in 1 2; do
+            mkdir -p "$REC/shard-$shard"
+            uv run --no-sync pytest tests/test_heartbeat.py tests/test_circuit.py tests/test_dagster_deadline.py --collect-only -q -p no:cacheprovider > "$REC/shard-$shard/collected.txt"
+            python "$KT_COMMON_TOOLS/shard_tests.py" plan --collected "$REC/shard-$shard/collected.txt" --durations none.json \
+              --shards 2 --shard "$shard" --out "$RUNNER_TEMP/files.txt"
+            KT_SHARD_RECORD="$REC/shard-$shard/record.json" uv run --no-sync pytest -q -p shard_tests $(cat "$RUNNER_TEMP/files.txt")
+          done
+          python "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2
+          jq '.executed |= .[1:]' "$REC/shard-2/record.json" > "$RUNNER_TEMP/less.json" && mv "$RUNNER_TEMP/less.json" "$REC/shard-2/record.json"
+          if python "$KT_COMMON_TOOLS/shard_tests.py" verify --records "$REC" --shards 2; then echo "::error::빠진 시험을 찾지 못했습니다"; exit 1; fi
+
+  gate-scope:
+    name: gate 시험용 범위 판정
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.scope.outputs.heavy }}
+    steps:
+      - id: scope
+        run: echo "heavy=false" >> "$GITHUB_OUTPUT"
+
+  gate-skipped:
+    name: gate 시험용 건너뛴 job
+    needs: gate-scope
+    if: needs.gate-scope.outputs.heavy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+
+  # GitHub가 실제로 주는 needs로 gate를 돌린다. 모든 경우의 판정은 tests/test_gate.py가 본다.
+  gate-fixture:
+    name: gate (fixture)
+    needs: [gate-scope, gate-skipped]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          renamed="$(jq -c '{changes: ."gate-scope", heavy: ."gate-skipped"}' <<<"$NEEDS")"
+          test "$(jq -r '.heavy.result' <<<"$renamed")" = skipped
+          echo "json=$renamed" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ steps.needs.outputs.json }}
+          skippable: |
+            heavy: heavy
+      - name: 이유 없는 건너뜀은 막는다
+        env:
+          NEEDS: ${{ steps.needs.outputs.json }}
+        run: if python3 -IB -X utf8 tools/gate.py; then echo "::error::막지 못했습니다"; exit 1; fi

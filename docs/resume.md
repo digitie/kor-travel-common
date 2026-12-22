@@ -1,3 +1,7 @@
+## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
+
+공용 부분을 만들었다. 다음은 #308의 버전 기준을 반영하고, common 자체 검사를 `gate`로 모으고, 앱의 common 갱신 PR에 [policy](runbooks/ci-gate.md)를 얹는 것이다.
+
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 
 [보고서](reports/2026-12-22-ci-survey.md)와 [T-518](tasks/T-518-ci-speed-and-uniformity.md)에 측정값과 개선 순서를 정리했다. 다음은 앱별 Python 3.12 통일을 마치고, 정책 검사를 job 하나로 묶는 재사용 workflow를 만드는 것이다. 필수 검사는 `gate` 하나로 정했다([ADR-027](adr/027-single-gate-required-check.md)).

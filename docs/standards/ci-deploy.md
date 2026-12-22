@@ -53,6 +53,9 @@
 | Phase 4 | `node-quality.yml` | `node-version`(22), `npm-version`, `working-directory`, `workspaces`(bool), `lockfile-integrity`(bool), `audit-level`(`high`), `ignore-scripts`(bool), `lint-max-warnings`(0), `typegen-check-command`, `test`(bool), `build-env`(JSON), `pre-lint-command`, `job-name` | checkout → setup-node(cache) → npm 핀(조건) → lockfile integrity(설치 전) → `npm ci` → `npm audit --audit-level=high --omit=dev`(차단) + dev 포함(비차단) → typegen(조건) → pre-lint 훅 → lint → type-check → test → build | T-401 |
 | Phase 4 | `python-quality.yml` | `python-version`(3.12), `working-directory`, `installer`(`uv`), `install-args`, `pre-install`, `ruff-format`(bool), `mypy-targets`, `import-linter`(bool), `alembic`(bool), `pytest-args`, `coverage-fail-under`, `db-image`, `db-env`, `post-test-command`, `job-name` | checkout → setup-python → setup-uv(조건) → pre-install → install(`--locked`) → `ruff check` → `ruff format --check`(조건) → mypy(조건) → lint-imports(조건) → alembic `upgrade head` + `check`(조건) → pytest → post-test | T-401(concierge CI 신설 T-451 선행) |
 | Phase 4 | `prometheus-rules-check.yml` | `name`, `common-ref`, `common-repository`(기본 common), `config`(기본 `prometheus-rules-lint.toml`), `promtool-image`(기본 Manager `PROMETHEUS_IMAGE`와 같은 `prom/prometheus:v2.53.1`) | caller/common 고정 checkout → immutable ref 확인 → `tools/prometheus_rules_lint.py`(규칙 파일 정적 검사) → 운영 이미지 `promtool check rules`·`promtool test rules`(시험 파일 필수) | T-509 |
+| 2026-12 | `policy-check.yml` | `config`(기본 `kor-travel-common.policy.toml`) | 앱과 이 workflow의 커밋을 checkout → `tools/policy.py`가 설정에 적은 검사를 모두 돌리고 실패한 이름을 모아 보인다. common 커밋을 입력으로 받지 않는다(CI-48) | T-518 |
+
+composite action은 `gate`(ADR-027), `setup-python-app`, `setup-node-app`이다. 옮기는 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다. 정책 검사별 재사용 workflow는 모든 앱이 `policy-check.yml`로 옮긴 뒤 지운다.
 
 `docker-build.yml`·`aggregate-gate.yml`·`secret-scan.yml`은 `ci` §2.1 후보이며 Phase 4 이후 수요가 확인될 때 추가한다(T-508 재평가 대상 아님, T-401 범위 판단).
 

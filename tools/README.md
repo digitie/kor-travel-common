@@ -16,6 +16,10 @@
 | `task_ledger.py` | 소비자 task 원장의 malformed 체크박스·활성 마커, 조용한 삭제(완료 원장 이관·감시 원장 근거), fence를 넘지 않는 절 archive 분리 | `python3 -B -X utf8 tools/task_ledger.py --root <repo> {lint,deletions,report,archive}` |
 | `alembic_lint.py` | alembic revision 선언·폭·체인·head와 소스의 alembic 파일 경로 리터럴 | `python3 -B -X utf8 tools/alembic_lint.py --root <repo> [--config alembic-lint.toml]` |
 | `prometheus_rules_lint.py` | 앱 저장소 Prometheus 경보 규칙 파일(`deploy/prometheus/alerts.yml`)의 구조·severity·annotation·duration·`$labels` 생존·`by` 라벨 닫힌 목록·job·계산 gauge 짝·pre-init 선언·시험 존재·Dagster run 실패 규칙 금지(PRL001~012). 표준 라이브러리 YAML 부분집합 파서, 모르는 구문은 실패. 규칙: [prometheus-alerting](../docs/standards/prometheus-alerting.md) | `python3 -B -X utf8 tools/prometheus_rules_lint.py --root <repo> [--config prometheus-rules-lint.toml]` |
+| `policy.py` | 앱의 공통 정책 검사를 한 번에 돌린다. 하나가 실패해도 모두 돌린다. push 전에도 같은 명령을 쓴다([절차](../docs/runbooks/ci-gate.md)) | 앱 저장소에서 `python ../kor-travel-common/tools/policy.py` |
+| `gate.py` | 필수 검사 `gate`의 판정. `.github/actions/gate`가 부른다 | 직접 실행하지 않는다 |
+| `shard_tests.py` | pytest를 파일별 시간으로 나누고 조각의 합이 전체와 같은지 확인한다 | 파일 머리말 |
+| `ci_timing.py` | 여러 저장소의 PR 대기 시간과 대기열을 실행 기록으로 잰다 | 파일 머리말 |
 | `check_journal_update.py` | 소스·시험 변경에 journal 조각이 함께 있는지(pre-commit `--staged`, PR `--base`) | `python3 -B -X utf8 tools/check_journal_update.py --root <repo> --staged` |
 | `check_aliases.py` | `packages/tokens/aliases`의 `--kt-*` 참조·Tailwind namespace·shadcn 중복·root/dark 완전성·재귀 import와 package/symlink 경계를 검사 | `python3 -B -X utf8 tools/check_aliases.py packages/tokens/aliases` |
 | `kt_contrast.py` | canonical `tokens.css`와 순서가 있는 오버라이드의 TK-8 대비 쌍(OKLCH·hex·`var()`·sRGB alpha 합성)을 light/dark로 계산하고 baseline `until`·신규 미달을 판정. `--read-surface muted`로 앱별 추가 읽기 표면을 선언 | `python3 -B -X utf8 tools/kt_contrast.py packages/tokens/tokens.css [override.css ...] [--read-surface muted] [--baseline contrast-baseline.json --fail-new]` |

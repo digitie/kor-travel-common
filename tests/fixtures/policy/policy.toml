@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# policy-check의 배선 시험. common 저장소를 앱으로 보고 돌린다.
+schema = "kor-travel-common.policy.v1"
+repo = "common-ci-report-fixture"
+
+[gate]
+workflow = "tests/fixtures/policy/ci.yml"
+outside = ["live-e2e"]
+
+[migrations]
+config = "tests/fixtures/alembic/alembic-lint.toml"
+require-path-literals = true
+
+[fragments]
+config = "tests/fixtures/fragments/fragments.toml"
+
+[ledger]
+config = "tests/fixtures/ledger/task-ledger.toml"
+
+[vendored]
+manifest = "tests/fixtures/vendored/kor-travel-common.vendored.json"
+
+[redaction]
+scope = "tests/fixtures/node-app"
+changed-only = true
+
+[alerts]
+root = "tests/fixtures/prometheus/good"
+
+[[own]]
+name = "앱 자체 검사"
+run = ["python3", "-c", "import os, sys; sys.exit(not os.environ['KT_POLICY_BASE'])"]
