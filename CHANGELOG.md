@@ -22,6 +22,7 @@
 - 공유 Dagster host를 먼저 1.13.35로 올리고 앱 code server를 나중에 올린다. run 상태를 목록으로 다루는 앱은 새 값 `SUSPENDED`를 받을 수 있게 한다.
 - 앱이 `Fernet`을 직접 쓰면 키 형식을 먼저 확인한다. 공용 `secrets`를 쓰면 바꿀 것이 없다.
 - TypeScript 6은 `tsconfig`에 `types`를 적지 않으면 Node 타입을 자동으로 넣지 않는다. `"types": ["node"]`를 적고 `baseUrl`은 지운다.
+- jsdom 31.1부터 `matchMedia`가 창 폭 1024px로 답해 `OpsLogConsole`이 좁은 화면으로 그려진다. 넓은 화면을 보는 단위 시험은 `matchMedia`를 직접 정한다.
 - `openapi-typescript` 7.13은 peer가 TypeScript 5라 앱의 `overrides`로 맞춘다.
 - uv 0.14로 `uv.lock`을 다시 만든다. 옛 common 커밋의 검사기는 새 형식을 거부하므로 common 고정과 같은 PR에서 바꾼다.
 
