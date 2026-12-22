@@ -246,7 +246,8 @@ for (const { name, path, previous, late, rooted } of [
     await page.getByRole("link", { name: "닫고 전화" }).click();
     await expect(sheet(page)).toHaveCount(0);
     await page.waitForTimeout(300);
-    await page.evaluate(() => history.back());
+    // 문서를 떠나는 이동이 evaluate를 끊지 않게 값을 돌려준 뒤 누른다.
+    await page.evaluate(() => { setTimeout(() => history.back()); });
     await expect(page).toHaveURL(new RegExp(previous));
   });
 
@@ -354,7 +355,9 @@ for (const { name, path, previous, late, rooted } of [
   test("바깥을 눌러 닫아도 기록이 남지 않는다", async ({ page }) => {
     await enter(page);
     await button(page, "입력 창 열기").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    // Radix는 창을 그린 다음 차례(setTimeout)부터 바깥 누르기를 듣는다. 초점이 창으로 온 뒤 그 차례가 지나기를 기다린다.
+    await expect(page.getByRole("textbox", { name: "이름" })).toBeFocused();
+    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve)));
     await page.mouse.click(5, 5);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectNoTrace(page);

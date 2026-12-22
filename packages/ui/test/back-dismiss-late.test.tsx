@@ -100,6 +100,22 @@ it("닫은 뒤에는 스스로 이동하지 않아 진행 중인 이동을 끊�
   expect(shown).toBe("/previous");
 });
 
+it.each(["닫기 전", "닫은 뒤"])("%s에 바뀐 주소는 다른 화면에 다녀와도 남는다", async when => {
+  const change = () => { history.replaceState({ __NA: true }, "", "/map?zoom=9"); shown = "/map?zoom=9"; };
+  render(<Screens />);
+  await click("상세 열기");
+  if (when === "닫기 전") change();
+  await click("상세 닫기");
+  if (when === "닫은 뒤") change();
+  vi.stubGlobal("navigation", { canGoForward: false });
+  go("/trips/1");
+  vi.unstubAllGlobals();
+  await back();
+  expect(shown).toBe("/map?zoom=9");
+  await back();
+  expect(shown).toBe("/previous");
+});
+
 it("라우터가 먼저 기록을 고쳐도 뒤로 가기가 창을 하나씩 닫는다", async () => {
   render(<Screens />);
   await click("상세 열기");
@@ -211,6 +227,22 @@ it("링크로 옮긴 뒤 연결된 루트는 라우터보다 늦은 것으로 �
   await click("상세 닫기");
   expect(history.state.ktBack.above).toBe(1);
   expect(traversals).toBe(0);
+});
+
+it("루트 없이 창을 열면 개발 모드에서만 한 번 알린다", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  render(<Screens />);
+  vi.stubEnv("NODE_ENV", "production");
+  await click("상세 열기");
+  await click("상세 닫기");
+  expect(warn).not.toHaveBeenCalled();
+  vi.stubEnv("NODE_ENV", "development");
+  await click("상세 열기");
+  await click("날씨 열기");
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn.mock.calls[0]![0]).toContain("BackDismissRoot");
+  vi.unstubAllEnvs();
+  warn.mockRestore();
 });
 
 // 먼저 연결됐다는 표시는 문서가 끝날 때까지 남으므로 마지막에 둔다.

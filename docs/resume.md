@@ -4,7 +4,7 @@ npm과 Python 기준을 최신으로 올리고 Python을 3.12로 맞췄다(UI·t
 
 ## 2026-12-22 — UI·tokens·toast 1.8.1 준비
 
-루트가 없는 앱에서 뒤로 가기가 창을 닫지 못하던 결함을 고치고([T-227](tasks/T-227-back-dismiss-detail-sheet.md)) forest 관리 메뉴를 숲 초록으로 바꿨다([T-515](tasks/T-515-forest-consumer.md)). 다음은 독립 리뷰 두 건, 병합, 배포 파일 제작과 카탈로그 갱신이다. 1.8.0은 PinVi와 forest만 쓰고 Weather·Geo·Map·Concierge·Transport는 1.8.1부터 올린다.
+루트가 없는 앱에서 뒤로 가기가 창을 닫지 못하던 결함을 고치고([T-227](tasks/T-227-back-dismiss-detail-sheet.md)) forest 관리 메뉴를 숲 초록으로 바꿨다([T-515](tasks/T-515-forest-consumer.md)). 다음은 독립 리뷰 두 건, 병합, 배포 파일 제작과 카탈로그 갱신이다. 1.8.0은 PinVi와 forest만 쓰고 Weather·Geo·Map·Concierge·Transport·Manager는 1.8.1부터 올린다. 1.8.1 태그와 Release는 PinVi 시험이 통과한 뒤 만든다.
 
 ## 2026-12-22 — UI·tokens·toast 1.8.0 제작본 확인
 
