@@ -100,6 +100,22 @@ it("닫은 뒤에는 스스로 이동하지 않아 진행 중인 이동을 끊�
   expect(shown).toBe("/previous");
 });
 
+it.each(["닫기 전", "닫은 뒤"])("%s에 바뀐 주소는 다른 화면에 다녀와도 남는다", async when => {
+  const change = () => { history.replaceState({ __NA: true }, "", "/map?zoom=9"); shown = "/map?zoom=9"; };
+  render(<Screens />);
+  await click("상세 열기");
+  if (when === "닫기 전") change();
+  await click("상세 닫기");
+  if (when === "닫은 뒤") change();
+  vi.stubGlobal("navigation", { canGoForward: false });
+  go("/trips/1");
+  vi.unstubAllGlobals();
+  await back();
+  expect(shown).toBe("/map?zoom=9");
+  await back();
+  expect(shown).toBe("/previous");
+});
+
 it("라우터가 먼저 기록을 고쳐도 뒤로 가기가 창을 하나씩 닫는다", async () => {
   render(<Screens />);
   await click("상세 열기");
