@@ -216,7 +216,8 @@ for (let turn = 1; turn <= 4; turn++) test(`닫으면서 옮긴 페이지가 바
   await expectNoTrace(page);
 });
 
-test("닫으면서 전화 링크를 눌러도 뒤로 한 번이면 나간다", async ({ page }) => {
+test("닫으면서 전화 링크를 눌러도 뒤로 한 번이면 나간다", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit은 tel: 링크와 같은 문서의 이동이 겹치면 다음 뒤로 가기에 페이지를 한 번 새로 읽는다. 훅이 없는 페이지에서도 같다.");
   await open(page);
   await page.getByRole("link", { name: "닫고 전화" }).click();
   await expect(sheet(page)).toHaveCount(0);
