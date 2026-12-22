@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // @vitest-environment node
 import { pbkdf2Sync, randomUUID } from "node:crypto";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPasswordRotation, initializePasswordStore } from "../src/admin-password-rotation.js";
@@ -18,6 +18,10 @@ const bootstrapHash = [
   pbkdf2Sync(current, salt, 100000, 32, "sha256").toString("base64url"),
 ].join("$");
 
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, accessSync: vi.fn(fs.accessSync) };
+});
 let dir = "";
 afterEach(() => {
   if (!dir) return;
@@ -125,6 +129,21 @@ it("정상 저장소의 조회는 버전만 알리고 저장소를 바꾸지 않
   expect(contents()).toEqual(before);
   expect(await answer(await post())).toEqual([200, { version: 1 }]);
   expect(await inspect(api)).toEqual([200, { version: 1 }]);
+});
+
+it("읽기 전용 볼륨은 root에게도 읽기 전용으로 알린다", async () => {
+  const { api, post } = setup();
+  const before = contents();
+  // 읽기 전용 볼륨은 root의 쓰기 권한 조회에도 EROFS를 준다. CI는 root라 권한 비트로는 만들 수 없다.
+  vi.mocked(accessSync).mockImplementation(() => { throw new Error("EROFS"); });
+  try {
+    expect(await inspect(api)).toEqual([200, { version: 0, state: "read_only" }]);
+    expect(await answer(await post())).toEqual([503, { error: "READ_ONLY" }]);
+  } finally {
+    vi.mocked(accessSync).mockReset();
+  }
+  expect(await inspect(api)).toEqual([200, { version: 0 }]);
+  expect(contents()).toEqual(before);
 });
 
 // root는 권한 비트를 무시한다.

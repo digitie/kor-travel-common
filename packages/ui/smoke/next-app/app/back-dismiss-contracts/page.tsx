@@ -34,7 +34,7 @@ function Contracts() {
     <p>확대 <output data-testid="zoom">{zoom}</output></p>
     <button type="button" onClick={() => setForm(true)}>입력 창 열기</button>
     <div data-testid="map" className="relative h-[600px] overflow-hidden bg-kt-surface-subtle">
-      <div className="absolute top-2 right-2 flex gap-2">
+      <div className="absolute inset-x-2 top-2 flex flex-wrap justify-end gap-2">
         {places.map(name => <button type="button" key={name} onClick={() => pick(name)}>{name}</button>)}
         <button type="button" onClick={() => setTaps(taps + 1)}>지도 {taps}</button>
         <input aria-label="지도 검색" />
