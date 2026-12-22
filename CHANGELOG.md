@@ -5,7 +5,7 @@
 - 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
 - `secrets`의 암호화 키는 표준 base64와 URL용 base64를 모두 받는다. cryptography 51은 표준 base64의 `+`와 `/`를 거절하므로 바꿔서 넘긴다. 저장된 암호문은 그대로 읽힌다.
 - `secrets` extra는 cryptography 51까지, `grpc-health`는 protobuf 7까지 받는다.
-- `db_backup.list_backups`는 백업 폴더를 읽거나 확인할 수 없으면 Python 3.14에서도 `ARTIFACT_UNREADABLE`을 낸다. 3.14의 `Path.is_dir()`은 권한 오류를 숨겨 빈 목록이 됐다.
+- `db_backup.list_backups`는 백업 폴더를 읽거나 확인할 수 없으면 3.12와 3.14 모두 `BackupError("ARTIFACT_UNREADABLE")`를 낸다. 3.14에서는 `Path.is_dir()`이 권한 오류를 숨겨 빈 목록이 됐다. 3.12에서도 오류 종류가 바뀌므로 아래 Breaking을 본다.
 - `mcp` 2.x 차단을 지운다. 버전 검사기는 uv 0.14가 쓰는 lock revision 5를 읽는다.
 - `radix-ui`는 1.8.1로 둔다. 이유와 다음 할 일은 [T-507](docs/tasks/T-507-reevaluate-publishing-and-baselines.md#다음-기준-갱신에서-볼-버전)에 있다.
 
@@ -16,6 +16,7 @@
 - 엄격한 YAML 로더는 한 매핑에 병합 키 `<<`가 두 번 있으면 거절한다. PyYAML 6.0.5는 앞의 것을 말없이 버린다.
 - UI의 peer가 새 정확 버전으로 바뀐다. major가 오르는 것은 선택 peer인 `motion` 15뿐이다. 공용 기준에서는 TypeScript 6, `@testing-library/jest-dom` 8, `@types/node` 26도 major가 오른다.
 - 재사용 workflow의 Python이 3.12, Node가 26.15.1, npm이 12.2.3이 된다.
+- `db_backup.list_backups`가 내는 오류 종류가 3.12에서도 바뀐다. 역할을 지정했을 때 root를 확인할 수 없으면 전에는 `PermissionError`(`OSError`)였고 이제는 `BackupError`다. 지정한 root나 역할이 순환 링크이면 전에는 빈 목록이었고 이제는 같은 오류다.
 
 ### 이관
 
@@ -26,6 +27,9 @@
 - jsdom 31.1부터 `matchMedia`가 창 폭 1024px로 답해 `OpsLogConsole`이 좁은 화면으로 그려진다. 넓은 화면을 보는 단위 시험은 `matchMedia`를 직접 정한다.
 - `openapi-typescript` 7.13은 peer가 TypeScript 5라 앱의 `overrides`로 맞춘다.
 - uv 0.14로 `uv.lock`을 다시 만든다. 옛 common 커밋의 검사기는 새 형식을 거부하므로 common 고정과 같은 PR에서 바꾼다.
+- `list_backups`를 부르며 `OSError`만 잡는 앱은 `BackupError`도 잡는다.
+  - Map은 common을 올리는 PR에서 `src/kortravelmap/infra/backup.py`의 `list_db_backups`를 함께 고친다. 앞의 `is_dir()` 확인도 지워 엔진이 판단하게 한다.
+  - Manager는 `_common_backup`의 `db_backup.py`와 `db_restore_swap.py` 사본을 같은 commit으로 함께 올린다. `list_engine_backups`는 `BackupError`이면 그 메시지를 쓰고, `legacy-candidates` API는 이 오류를 응답으로 바꾼다. 사본 시험은 Manager가 쓰는 Python 3.14에서 돌린다.
 
 ## UI · tokens · toast 1.8.1 후보
 
