@@ -56,6 +56,8 @@ let untouched = false;
 let first = false;
 /** 라우터에 고친 주소를 알리려고 우리가 보낸 popstate다. */
 let telling = false;
+/** 라우터가 popstate를 먼저 받아 그린 화면에서 줄어든 창의 수. 이 창들은 이번 뒤로 가기가 이미 닫았다. */
+let gone = 0;
 
 function entry(): Entry {
   const state: unknown = history.state;
@@ -88,6 +90,15 @@ const count = (mark: Mark | undefined) => layers.filter(({ group }) => group && 
 /** Navigation API가 없으면 비어 있어 갈 자리가 있는지 알 수 없다. */
 const reach = () => (window as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
 
+/**
+ * 창이 사라진 뒤에 기록을 치우므로 컴포넌트가 없어져도 취소하지 않는다. 시험 환경(jsdom)이 먼저 끝나 window가 없으면 그만둔다.
+ */
+function later(run: () => void, ms = 0) {
+  return setTimeout(() => {
+    if (typeof window !== "undefined") run();
+  }, ms);
+}
+
 function schedule() {
   if (scheduled) return;
   scheduled = true;
@@ -99,10 +110,10 @@ function schedule() {
 
 function move(delta: number) {
   // 창을 닫고 바로 새 문서로 가는 화면이 있다. go()가 그 이동을 지우므로 조금 기다리고, 그 사이 이동이 시작되면 그만둔다.
-  const timer = setTimeout(() => {
+  const timer = later(() => {
     moving!.started = true;
     // 갈 자리가 없으면 popstate가 오지 않는다. 그때는 지금 자리를 원래 페이지로 보고 계속한다.
-    moving!.timer = setTimeout(() => {
+    moving!.timer = later(() => {
       for (const layer of layers) if (layer.group === here.mark!.id) layer.group = undefined;
       write({ ...here.mark!, above: 0 });
       resume();
@@ -127,9 +138,10 @@ function settle() {
   if (moving || leaving || document.visibilityState === "hidden") return;
   if (passed()) {
     // popstate는 같은 차례에 이어서 온다. 오지 않으면 우리를 거치지 않은 기록 변경이므로 지금 자리에서 다시 맞춘다.
-    setTimeout(() => {
+    later(() => {
       if (!passed()) return;
       here = entry();
+      gone = 0;
       schedule();
     });
     return;
@@ -176,6 +188,8 @@ function settle() {
 function onPopState(event: PopStateEvent) {
   if (telling) return;
   const from = here;
+  const closed = Math.max(gone, 0);
+  gone = 0;
   here = entry();
   untouched = true;
   const { mark } = here;
@@ -186,7 +200,8 @@ function onPopState(event: PopStateEvent) {
   }
   // 같은 페이지의 기록이다. 라우터가 이동으로 보고 진행 중인 이동을 취소하거나 화면을 되돌리지 않게 한다.
   event.stopImmediatePropagation();
-  if (from.mark.changed) {
+  // 라우터가 이 자리의 주소로 창을 닫았으면 그 주소가 맞다. 열린 동안의 주소를 되살리지 않는다.
+  if (from.mark.changed && !closed) {
     write({ ...mark, changed: true }, from);
     // 먼저 받은 라우터는 이 자리의 옛 주소로 돌아갔다. 고친 주소를 다시 읽게 한다.
     if (!first) {
@@ -199,7 +214,7 @@ function onPopState(event: PopStateEvent) {
   if (moving && !moving.started) return;
   // Safari는 popstate가 끝난 뒤 스크롤을 되돌리므로 그다음에 원래 방식으로 바꾼다.
   const { scroll } = mark;
-  if (scroll) setTimeout(() => {
+  if (scroll) later(() => {
     const now = entry().mark;
     if (now?.id === mark.id && now.above === mark.above) history.scrollRestoration = scroll;
   });
@@ -208,7 +223,7 @@ function onPopState(event: PopStateEvent) {
   const open = closable(mark).length;
   // 앞으로 가기로 닫힌 창의 기록에 왔다. 그 앞에 다른 페이지가 있으면 거기까지 간다.
   if (mark.above > expected && mark.above > open && reach()?.canGoForward) return move(1);
-  let steps = expected - mark.above;
+  let steps = expected - mark.above - closed;
   for (; steps > 0; steps--) {
     const top = closable(mark).at(-1);
     if (!top) break;
@@ -318,10 +333,12 @@ export function useBackDismiss({ open, onDismiss }: BackDismissOptions) {
     const layer: Layer = { order, dismiss: () => dismiss() };
     layers.push(layer);
     layers.sort((a, b) => a.order - b.order);
+    if (passed()) gone--;
     schedule();
     return () => {
       layer.closed = true;
       layers.splice(layers.indexOf(layer), 1);
+      if (passed()) gone++;
       schedule();
     };
   }, [order]);
@@ -339,7 +356,7 @@ export function BackDismissRoot() {
   useLayoutEffect(() => {
     connect();
     if (hydrating) first = true;
-  }, []);
+  }, [hydrating]);
   return null;
 }
 
