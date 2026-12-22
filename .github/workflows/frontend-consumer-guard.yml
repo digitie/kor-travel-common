@@ -71,7 +71,7 @@ jobs:
           elif [ "$WORKFLOW_SHA" != "$COMMON_REF" ]; then
             echo "::error::호출 SHA($WORKFLOW_SHA)와 common-ref($COMMON_REF)는 같은 40자리 값이어야 합니다"; exit 1
           fi
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: common/.nvmrc
           # 중앙 검사 환경의 npm ci 내려받기를 호출 저장소 범위로 캐시한다(설치는 lockfile integrity로 검증).
