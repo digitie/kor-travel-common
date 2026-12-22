@@ -5,6 +5,7 @@
 - 웹 이미지 검사 `check-web-image.cjs`를 UI 패키지에 더한다. 이미지에 eslint나 typescript 같은 빌드 도구, 다른 CPU용 파일이 있거나 정적 파일이 빠졌으면 실패한다. 만드는 법은 [기반 이미지 §6.4](docs/standards/container-base-images.md)에 있다.
 - `secrets`의 암호화 키는 표준 base64와 URL용 base64를 모두 받는다. cryptography 51은 표준 base64의 `+`와 `/`를 거절하므로 바꿔서 넘긴다. 저장된 암호문은 그대로 읽힌다.
 - `secrets` extra는 cryptography 51까지, `grpc-health`는 protobuf 7까지 받는다.
+- `db_backup.list_backups`는 백업 폴더를 읽거나 확인할 수 없으면 Python 3.14에서도 `ARTIFACT_UNREADABLE`을 낸다. 3.14의 `Path.is_dir()`은 권한 오류를 숨겨 빈 목록이 됐다.
 - `mcp` 2.x 차단을 지운다. 버전 검사기는 uv 0.14가 쓰는 lock revision 5를 읽는다.
 - `radix-ui`는 1.8.1로 둔다. 이유와 다음 할 일은 [T-507](docs/tasks/T-507-reevaluate-publishing-and-baselines.md#다음-기준-갱신에서-볼-버전)에 있다.
 

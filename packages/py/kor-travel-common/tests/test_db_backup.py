@@ -900,6 +900,41 @@ def test_unreadable_artifacts_never_raise_raw_errors(tmp_path):
 
 
 @posix
+@pytest.mark.parametrize("role", [None, "map_app"])
+@pytest.mark.parametrize("locked, mode", [
+    (".", 0), ("root", 0), ("root", 0o400), ("root", 0o100), ("root/map_app", 0),
+], ids=["parent", "root", "root-list-only", "root-enter-only", "role"])
+def test_unreadable_directory_is_an_error_not_an_empty_list(tmp_path, role, locked, mode):
+    """Python 3.12와 3.14 모두 `ARTIFACT_UNREADABLE`이다. 3.14의 `is_dir()`은 권한 오류를 숨긴다."""
+    if os.geteuid() == 0:
+        pytest.skip("root는 권한 오류를 만들 수 없다")
+    root = tmp_path / "base" / "root"
+    (root / "map_app").mkdir(parents=True)
+    target = tmp_path / "base" / locked
+    target.chmod(mode)
+    try:
+        if role and mode == 0o100:  # 들어갈 수만 있어도 역할을 지정하면 그 디렉터리는 읽힌다.
+            assert eng.list_backups(root, role) == []
+            return
+        with pytest.raises(eng.BackupError) as exc:
+            eng.list_backups(root, role)
+        assert exc.value.code == "ARTIFACT_UNREADABLE"
+    finally:
+        target.chmod(0o700)
+
+
+@posix
+def test_missing_or_non_directory_backup_path_is_an_empty_list(tmp_path):
+    root = tmp_path / "root"
+    assert eng.list_backups(root) == eng.list_backups(root, "map_app") == []
+    root.mkdir()
+    (root / "map_app").write_text("x")
+    (root / "geo").symlink_to(tmp_path / "gone")
+    assert eng.list_backups(root) == eng.list_backups(root, "map_app") == []
+    assert eng.list_backups(root / "map_app", "geo") == []
+
+
+@posix
 def test_directory_preflight_and_output_hooks(tmp_path):
     root = _root(tmp_path)
 

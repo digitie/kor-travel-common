@@ -1119,21 +1119,35 @@ def load_manifest(root: Path, role: str, backup_id: str) -> Manifest:
     return replace(manifest, manifest_sha256=hashlib.sha256(raw).hexdigest())
 
 
-def list_backups(root: Path, role: str | None = None) -> list[BackupRecord]:
-    """최신순. 깨진 artifact는 목록을 실패시키지 않고 `unreadable`로 보인다."""
+def _is_dir(path: Path) -> bool:
+    """없으면 False, 확인할 수 없으면 OSError. Python 3.14의 `Path.is_dir()`은 권한 오류도 False다."""
     try:
-        roles = [_role(role)] if role else sorted(
-            p.name for p in root.iterdir() if p.is_dir() and _ROLE.match(p.name)
-        ) if root.is_dir() else []
-    except OSError as exc:
-        raise BackupError("ARTIFACT_UNREADABLE", type(exc).__name__) from exc
+        return stat.S_ISDIR(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def _entries(directory: Path) -> list[Path]:
+    """디렉터리 항목. 없거나 디렉터리가 아니면 빈 목록, 읽을 수 없으면 OSError."""
+    return list(directory.iterdir()) if _is_dir(directory) else []
+
+
+def list_backups(root: Path, role: str | None = None) -> list[BackupRecord]:
+    """최신순. 깨진 artifact는 목록을 실패시키지 않고 `unreadable`로 보인다.
+
+    root나 역할 디렉터리가 없으면 빈 목록이고, 읽거나 확인할 수 없으면 `ARTIFACT_UNREADABLE`이다.
+    """
+    if role:
+        roles = [_role(role)]
+    else:
+        try:
+            roles = sorted(p.name for p in _entries(root) if _ROLE.match(p.name) and _is_dir(p))
+        except OSError as exc:
+            raise BackupError("ARTIFACT_UNREADABLE", type(exc).__name__) from exc
     records = []
     for name in roles:
-        directory = root / name
-        if not directory.is_dir():
-            continue
         try:
-            entries = list(directory.iterdir())
+            entries = _entries(root / name)
         except OSError as exc:
             raise BackupError("ARTIFACT_UNREADABLE", type(exc).__name__) from exc
         for entry in entries:
