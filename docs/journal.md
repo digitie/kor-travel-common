@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.8.1 제작본 확인
+
+[1.8.1 제작 기록](evidence/releases/ops-console-ui-1.8.1-catalog.md)에 파일 세 개를 별도 빌드와 대조한 결과를 남기고 카탈로그를 갱신했다. 발행은 PinVi 시험 뒤로 미뤘다.
+
 ## 2026-12-22 — UI·tokens·toast 1.8.1 준비
 
 forest에 1.8.0을 넣다가 나온 결함이다. Chromium이 `window`의 capture를 앞세우지 않는다는 것을 세 브라우저에서 재고, 루트가 없는 Next 화면을 시험에 더해 옛 코드에서 실패하는 것을 먼저 확인했다. 결정은 [T-227](tasks/T-227-back-dismiss-detail-sheet.md#결정)에 있다. forest 관리 메뉴 색은 소유자가 숲 초록으로 정했다.
