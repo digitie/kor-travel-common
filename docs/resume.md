@@ -20,7 +20,7 @@ npm과 Python 기준을 최신으로 올리고 Python을 3.12로 맞췄다(UI·t
 
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 
-[보고서](reports/2026-12-22-ci-survey.md)와 [T-518](tasks/T-518-ci-speed-and-uniformity.md)에 측정값과 개선 순서를 정리했다. 다음은 앱별 Python 3.12 통일을 마치고, 정책 검사를 job 하나로 묶는 재사용 workflow를 만드는 것이다. 필수 검사는 `gate` 하나로 정했다([ADR-027](adr/027-single-gate-required-check.md)).
+[보고서](reports/2026-12-22-ci-survey.md)와 [T-518](tasks/T-518-ci-speed-and-uniformity.md)에 측정값과 개선 순서를 정리했다. Python 3.12 통일은 끝났다. 다음은 정책 검사를 job 하나로 묶는 재사용 workflow를 만드는 것이다. 필수 검사는 `gate` 하나로 정했다([ADR-027](adr/027-single-gate-required-check.md)).
 
 ## 2026-12-22 — UI·tokens·toast 1.8.0 제작본 확인
 
