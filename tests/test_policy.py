@@ -53,10 +53,52 @@ class GateShapeTests(unittest.TestCase):
                          ("  pull_request:\n", ""), ("    needs: changes\n", "    needs: changes\n    continue-on-error: true\n"),
                          ("      - run: \"true\"", "      - run: \"true\"\n        continue-on-error: ${{ true }}"),
                          ("  gate:\n", "  gate:\n    name: other\n"), ("/.github/actions/gate@", "/.github/actions/other@"),
-                         ("[changes, policy, backend-tests]", "[changes, policy, backend-tests, nope]")):
+                         ("[changes, policy, backend-tests]", "[changes, policy, backend-tests, nope]"),
+                         ("      - run: \"true\"", "      - run: \"true\"\n        'continue-on-error': true"),
+                         ("      - run: \"true\"", "      - {run: \"true\", continue-on-error: true}"),
+                         ("      - run: \"true\"", "      - {run: \"true\", \"continue-on-error\": yes}"),
+                         ("      - run: \"true\"", "      - run: \"true\"\n        continue-on-error:\n          true"),
+                         ("  policy:\n", "  other:\n    name: gate\n    runs-on: x\n  policy:\n")):
             with self.subTest(new=new):
                 self.assertTrue(self.problems(old, new))
+        self.assertEqual(self.problems("      - run: \"true\"", "      - {run: \"true\", continue-on-error: false} # 막는다"), [])
         self.assertEqual(policy.check_gate("on:\n  pull_request:\njobs:\n  a:\n    runs-on: x\n", []), ["gate job이 없다"])
+
+    def test_gate_step_must_be_exactly_the_standard_one(self):
+        action = "digitie/kor-travel-common/.github/actions/gate@" + "0" * 40
+        self.assertEqual(self.problems(action, action + " # main"), [])
+        self.assertEqual(self.problems("          skippable: |\n            backend-tests: backend\n", ""), [])
+        for old, new in (
+                (action, "someone/kor-travel-common/.github/actions/gate@" + "0" * 40),
+                (action, "digitie/kor-travel-common/.github/actions/gate@main"),
+                (action, action + "0"), (action, "./.github/actions/gate"),
+                (f"      - uses: {action}\n", f"      - uses: {action}\n        if: false\n"),
+                (f"      - uses: {action}\n", f"      - if: false\n        uses: {action}\n"),
+                (f"      - uses: {action}\n", f"      - uses: {action}\n        continue-on-error: true\n"),
+                (f"      - uses: {action}\n", f"      - run: exit 0\n      - uses: {action}\n"),
+                ("          needs: ${{ toJSON(needs) }}\n", "          needs: '{\"a\": {\"result\": \"success\"}}'\n"),
+                ("          needs: ${{ toJSON(needs) }}\n", "          needs: ${{ toJSON(needs.changes) }}\n"),
+                ("          needs: ${{ toJSON(needs) }}\n", ""),
+                ("            backend-tests: backend\n", "            backend-tests: ${{ 'backend' }}\n"),
+                ("            backend-tests: backend\n", "            backend-tests: backend\n      - run: exit 0\n"),
+                ("    timeout-minutes: 5\n    steps:\n      - uses: " + action, "    env: {A: b}\n    steps:\n      - uses: " + action),
+                ("    if: ${{ !cancelled() }}\n", "    if: ${{ !cancelled() }}\n    defaults: {run: {shell: 'true'}}\n"),
+                ("    if: ${{ !cancelled() }}\n", "    if: ${{ !cancelled() }}\n    strategy:\n      matrix: {a: [1]}\n")):
+            with self.subTest(new=new):
+                self.assertTrue(self.problems(old, new))
+
+    def test_skippable_names_the_output_the_job_looks_at(self):
+        for old, new in (("            backend-tests: backend\n", "            backend-tests: backend, image\n"),
+                         ("            backend-tests: backend\n", "            backend-tests: image\n"),
+                         ("            backend-tests: backend\n", "            policy: backend\n"),
+                         ("    if: needs.changes.outputs.backend == 'true'\n", "    if: needs.changes.outputs.bakcend == 'true'\n")):
+            with self.subTest(new=new):
+                self.assertIn("skippable", "".join(self.problems(old, new)))
+
+    def test_one_line_and_repeated_jobs_are_errors(self):
+        for new in ("  extra: {runs-on: x, continue-on-error: true}\n  gate:\n", "  gate:\n    runs-on: x\n  gate:\n"):
+            with self.subTest(new), self.assertRaises(policy.ConfigError):
+                self.problems("  gate:\n", new)
 
     def test_called_workflows_are_checked_too(self):
         with TemporaryDirectory() as folder:
@@ -64,12 +106,35 @@ class GateShapeTests(unittest.TestCase):
             flows.mkdir(parents=True)
             (flows / "ci.yml").write_text(CI.replace("  policy:\n", "  tests:\n    uses: ./.github/workflows/tests.yml\n  policy:\n")
                                           .replace("[changes, policy,", "[changes, tests, policy,"), encoding="utf-8")
-            for body, code in (("jobs:\n  a:\n    continue-on-error: false\n", 0),
-                               ("jobs:\n  a:\n    continue-on-error: true\n", 1),
-                               ("concurrency:\n  group: ${{ github.workflow }}-x\n", 1)):
+            (flows / "deep.yml").write_text("jobs:\n  z:\n    if: false\n    runs-on: x\n", encoding="utf-8")
+            (flows / "unrelated.yml").write_text("jobs:\n  a:\n    if: false\n    steps:\n      - name: gate\n", encoding="utf-8")
+
+            def check(body, **row):
                 (flows / "tests.yml").write_text(body, encoding="utf-8")
-                with self.subTest(body), contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(policy.gate_check(Path(folder), {"outside": ["live-e2e"]}), code)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    code = policy.gate_check(Path(folder), {"outside": ["live-e2e"], **row})
+                return code, out.getvalue()
+
+            job = "jobs:\n  a:\n    runs-on: x\n"
+            for body, code in ((job, 0), (job + "    continue-on-error: false\n", 0), (job + "    if: ${{ !cancelled() }}\n", 0),
+                               (job + "    continue-on-error: true\n", 1), (job + "    if: github.event_name != 'schedule'\n", 1),
+                               (job + "    if: false\n", 1), (job + "    if: always()\n", 1),
+                               ("concurrency:\n  group: ${{ github.workflow }}-x\n" + job, 1),
+                               (job + "  b:\n    uses: ./.github/workflows/deep.yml\n", 1)):
+                with self.subTest(body):
+                    self.assertEqual(check(body)[0], code)
+            skipped = job + "    if: github.event_name == 'schedule'\n"
+            reason = [["tests.yml", "a", "매일 도는 시험"]]
+            self.assertEqual(check(skipped, exceptions=reason)[0], 0)
+            self.assertIn("쓰이지 않는 항목: tests.yml a", check(job, exceptions=reason)[1])
+            for bad in ([["tests.yml", "a"]], [["tests.yml", "a", " "]], ["tests.yml"]):
+                with self.subTest(bad), self.assertRaises(policy.ConfigError):
+                    check(skipped, exceptions=bad)
+            for other in ("jobs:\n  gate:\n    runs-on: x\n", "jobs:\n  a:\n    name: 'gate' # 같은 이름\n"):
+                (flows / "other.yml").write_text(other, encoding="utf-8")
+                with self.subTest(other):
+                    self.assertIn("other.yml: 이름이 gate인 job이 또 있다", check(job)[1])
 
     def test_unreadable_layout_is_an_error_not_a_pass(self):
         for text in ("on: push\n", "jobs:\n    a:\n      runs-on: x\n   b:\n", "jobs:\n  ? a\n", "jobs:\n\ta:\n"):
@@ -86,7 +151,7 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(name):
                 policy.read_config(text)
                 # gate를 넣을 때 푸는 주석도 읽을 수 있어야 한다.
-                opened = re.sub(r"^# (\[gate\]|workflow = |outside = )", r"\1", text, flags=re.M)
+                opened = re.sub(r"^# (\[gate\]|workflow = |outside = |exceptions = |  \[|\]$)", r"\1", text, flags=re.M)
                 self.assertIn("gate", policy.read_config(opened)[1])
 
     def test_typos_are_rejected(self):

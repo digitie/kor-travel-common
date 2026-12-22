@@ -1,6 +1,6 @@
 # 앱의 PR 검사를 policy와 gate로 옮기기
 
-앱의 짧은 정책 검사를 job 하나로 묶고, 필수 검사를 `gate` 하나로 바꾸는 절차다. 규칙은 [CI 규약 §4.2](../standards/ci-deploy.md), 이유는 [ADR-027](../adr/027-single-gate-required-check.md)에 있다. 두 단계는 다른 PR로 해도 된다. **필수 검사가 이미 있는 저장소는 2단계(gate)를 먼저 한다.** 정책 검사를 묶으면서 필수 이름의 job이 사라지면 모든 PR이 막힌다.
+앱의 짧은 정책 검사를 job 하나로 묶고, 필수 검사를 `gate` 하나로 바꾸는 절차다. 규칙은 [CI 규약 §4.2](../standards/ci-deploy.md), 이유는 [ADR-027](../adr/027-single-gate-required-check.md)에 있다. 두 단계는 다른 PR로 해도 된다. `gate`를 더하는 PR은 먼저 병합해도 되지만, **저장소 설정의 필수 검사는 그 앱의 `policy`가 통과한 뒤에 바꾼다.** 그 앞에 필요한 일(발행, 공용 Dagster host)은 [CI 조사 §6](../reports/2026-12-22-ci-survey.md#필수-검사를-gate로-바꾸는-순서)에 순서대로 있다.
 
 ## 1단계: policy
 
@@ -28,7 +28,17 @@
 ## 2단계: gate
 
 1. PR에서 도는 job을 `ci.yml`에 모은다. 큰 workflow는 `on: workflow_call`로 바꾸고 `ci.yml`에서 `uses: ./.github/workflows/<파일>`로 부르면 내용을 옮기지 않아도 된다. 이때 **부르는 쪽과 불리는 쪽의 `concurrency` group이 같으면 서로 취소한다.** `github.workflow`는 불린 파일에서도 부른 workflow의 이름이다. 불리는 파일의 `concurrency`는 지우거나 파일마다 다른 이름을 적는다(CI-8).
-2. `on.pull_request.paths`를 지우고 `changes` job이 정하게 한다. 출력은 `true`나 `false`다. 비교할 수 없거나 모르는 경로면 `true`다.
+2. `on.pull_request.paths`를 지우고 `changes` job이 정하게 한다. 출력은 `true`나 `false`다. 비교할 수 없거나 모르는 경로면 `true`다. 범위나 통과를 정하는 스크립트가 바뀌어도 모두 `true`다.
+
+   **범위는 base가 기본 branch일 때만 줄인다.** 아니면 `BASE`를 비워 모두 돌린다. 다른 branch에 쌓은 PR에서 건너뛴 결과는 base를 main으로 바꾼 뒤에도 성공으로 남는다.
+
+   ```yaml
+   env:
+     BASE: ${{ github.base_ref == github.event.repository.default_branch && 'HEAD^1' || '' }}
+   run: python3 <범위 스크립트> --base "$BASE"
+   ```
+
+   **불린 파일 안의 job `if`는 `ci.yml`의 `changes`로 옮긴다.** 안에서 건너뛴 job은 `gate`에 성공으로 보인다. 매일 도는 시험처럼 PR과 관계없는 job만 정책 파일의 `exceptions`에 `[파일, job, 이유]`로 적는다. step의 `if`는 검사하지 않으므로 직접 본다.
 3. 마지막에 `gate`를 더한다. 다른 job을 모두 `needs`에 적는다.
 
    ```yaml
@@ -49,11 +59,11 @@
    `skippable`의 왼쪽은 job, 오른쪽은 `changes`의 출력이다. 출력이 `false`일 때만 건너뛴 것을 인정한다. 출력을 여러 개 적으면 모두 `false`여야 한다. 적지 않은 job이 건너뛰어지면 막는다.
 
    `if`는 꼭 `!cancelled()`로 쓴다. 앞 job이 실패하거나, 하나만 취소되거나(시간 초과 등), 건너뛰어져도 `gate`는 돌고 그 결과로 막는다. 새 push로 실행 전체가 취소됐을 때만 돌지 않는다. 그때 `gate`는 `cancelled`로 남아 필수 검사를 통과시키지 않는다. `always()`를 쓰면 취소된 실행의 `gate`가 runner를 기다려 새 실행을 늦춘다. 확인한 기록은 [ADR-027](../adr/027-single-gate-required-check.md#always를-쓰지-않는-이유)에 있다.
-4. 정책 파일의 `[gate]` 주석을 푼다. 그때부터 `policy`가 다음을 확인한다: `gate`가 모든 job을 기다리는지, `if: ${{ !cancelled() }}`인지, 경로 필터나 `continue-on-error`가 없는지. PR과 관계없이 손으로 돌리는 job은 `outside`에 적는다.
+4. 정책 파일의 `[gate]` 주석을 푼다. 그때부터 `policy`가 다음을 확인한다: `gate`가 모든 job을 기다리는지, `if: ${{ !cancelled() }}`인지, `gate`의 step이 위 모양과 똑같은지, `skippable`과 그 job의 `if`가 같은 출력을 보는지, 경로 필터나 `continue-on-error`가 없는지, 불린 파일에 job `if`가 없는지, 이름이 `gate`인 다른 job이 없는지. PR과 관계없이 손으로 돌리는 job은 `outside`에 적는다.
 5. 필수 검사를 바꾼다. 순서가 어긋나면 PR이 모두 막힌다.
    1. 옛 이름의 job을 그대로 둔 채 `gate`를 더한 PR을 main에 병합한다.
    2. 그 main을 반영한 다른 PR에서 `gate`가 성공하는지 보고 유지자에게 알린다.
-   3. 유지자가 저장소 설정에서 `gate`를 넣고 옛 이름을 뺀다.
+   3. `policy`가 통과한 뒤 유지자가 저장소 설정에서 `gate`를 넣고 옛 이름을 뺀다. 출처는 **GitHub Actions**로 고른다. 그래야 다른 앱이나 토큰이 올린 같은 이름의 결과를 받지 않는다.
    4. 열린 PR에 main을 반영해 새로 push한다. 그래야 `gate`가 생긴다.
    5. 다른 PR에서 옛 job을 지운다.
 

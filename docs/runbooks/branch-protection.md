@@ -6,7 +6,7 @@
 
 `main`과 `codex/release-*`에 PR 필수, linear history, force push·삭제 금지를 적용한다. bypass 허용 계정과 긴급 변경 절차는 설정을 실제 적용하는 PR에서 유지자가 명시한다. 현재 설정 여부는 GitHub의 실제 ruleset에서 확인하며 문서만으로 적용 완료를 판단하지 않는다.
 
-PR의 필수 status check는 `gate` 하나다([ADR-027](../adr/027-single-gate-required-check.md)). `gate`는 [ci.yml](../../.github/workflows/ci.yml)의 다른 job이 모두 끝난 뒤 판정하므로, 안쪽 이름(`docs / docs`, `docs / tools (windows-2025)` 등)이 바뀌어도 설정을 고치지 않는다. 안쪽 이름은 필수로 등록하지 않는다. `changes`가 필요 없다고 하면 생기지 않는 것이 있다.
+PR의 필수 status check는 `gate` 하나이고 출처는 GitHub Actions로 지정한다([ADR-027](../adr/027-single-gate-required-check.md)). `gate`는 [ci.yml](../../.github/workflows/ci.yml)의 다른 job이 모두 끝난 뒤 판정하므로, 안쪽 이름(`docs / docs`, `docs / tools (windows-2025)` 등)이 바뀌어도 설정을 고치지 않는다. 안쪽 이름은 필수로 등록하지 않는다. `changes`가 필요 없다고 하면 생기지 않는 것이 있다.
 
 `gate`는 PR에서만 돈다. main과 `codex/release-*` push의 증거는 `docs` workflow의 `docs`·`tools (windows-2025)`·`secret-scan`·`check-versions`·`packages`로 확인한다.
 

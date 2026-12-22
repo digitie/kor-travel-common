@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+from pathlib import Path
 import unittest
 from unittest import mock
 
@@ -68,6 +69,18 @@ class GateTests(unittest.TestCase):
                 gate.parse_skippable(text)
         self.assertEqual(gate.parse_skippable("\n  e2e: e2e \nimage: backend, frontend\n"),
                          {"e2e": ["e2e"], "image": ["backend", "frontend"]})
+
+    def test_action_does_not_swallow_the_exit_code(self):
+        text = (Path(__file__).resolve().parents[1] / ".github/actions/gate/action.yml").read_text(encoding="utf-8")
+        self.assertTrue(text.endswith("""runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        SKIPPABLE: ${{ inputs.skippable }}
+      run: python3 -IB -X utf8 "$GITHUB_ACTION_PATH/../../../tools/gate.py"
+"""))
 
     def test_exit_code_and_annotations(self):
         def call(**env):

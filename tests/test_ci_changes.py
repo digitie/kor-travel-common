@@ -2,11 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """common PR의 검사 범위. 필요한 검사를 건너뛰면 gate가 성공으로 본다."""
 
+import contextlib
+import io
+import os
 from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 from tools import ci_changes, policy
 
@@ -22,7 +26,9 @@ class ChangesTests(unittest.TestCase):
             "packages/py/kor-travel-common/src/kortravelcommon/web/x.py": "python",
             "packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json": "frontend python",
             "packages/py/kor-travel-common/src/kortravelcommon/admin_roles.py": "frontend python",
-            "tools/policy.py": "selftest", "tools/check_node_toolchain.mjs": "frontend selftest", "tests/test_gate.py": "",
+            "tools/policy.py": "frontend python selftest", "tools/ci_changes.py": "frontend python selftest",
+            "tools/gate.py": "frontend python selftest", ".github/actions/gate/action.yml": "frontend python selftest",
+            "tools/shard_tests.py": "selftest", "packages/tokens/tokens.css": "frontend selftest", "docs/줄\n바꿈.md": "", "tools/check_node_toolchain.mjs": "frontend selftest", "tests/test_gate.py": "",
             "tests/fixtures/policy/policy.toml": "frontend selftest", ".nvmrc": "frontend python selftest",
             ".github/workflows/docs.yml": "frontend python selftest", "package-lock.json": "frontend selftest",
             "versions.json": "frontend python selftest", "packages/ui/src/admin-roles-issues.ts": "frontend python",
@@ -93,12 +99,54 @@ class ChangesTests(unittest.TestCase):
                 ci_changes.changed("no-such-ref", root)
 
     def test_common_ci_has_the_standard_shape(self):
-        self.assertEqual(policy.gate_check(ROOT, {}), 0)
+        # selftest는 gate가 막는지 보려고 일부러 건너뛰고 실패한다. 결과는 같은 job의 다음 step이 확인한다.
+        exceptions = [["workflows-selftest.yml", "gate-skipped", "건너뛴 job을 만드는 fixture"],
+                      ["workflows-selftest.yml", "gate-fixture", "막히는지 보려고 실패를 받아 확인한다"]]
+        self.assertEqual(policy.gate_check(ROOT, {"exceptions": exceptions}, own=True), 0)
         text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         for name in ci_changes.RULES:
             self.assertIn(f"{name}: ${{{{ steps.scope.outputs.{name} }}}}", text)
             self.assertIn(f"if: needs.changes.outputs.{name} == 'true'", text)
             self.assertIn(f"            {name}: {name}\n", text)
+
+    def test_scope_is_narrowed_only_against_the_default_branch(self):
+        """base를 바꿔도 검사가 다시 돌지 않는다. 다른 branch에 쌓은 PR에서 건너뛰면 main으로 옮긴 뒤에도 성공으로 남는다."""
+        _, jobs = policy.job_blocks((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        steps = "\n".join(jobs["changes"]).split("    steps:\n")[1]
+        self.assertRegex(steps, r"""\A      - uses: actions/checkout@[0-9a-f]{40} # v[\d.]+
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: \$\{\{ github\.base_ref == github\.event\.repository\.default_branch && 'HEAD\^1' \|\| '' \}\}
+        run: python3 -IB -X utf8 tools/ci_changes\.py --base "\$BASE"\Z""")
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}), contextlib.redirect_stdout(io.StringIO()) as out, \
+                mock.patch.object(ci_changes, "changed", side_effect=AssertionError):
+            self.assertEqual(ci_changes.main(["--base", ""]), 0)
+        self.assertNotIn("false", out.getvalue())
+
+    def test_only_documents_and_tool_tests_run_nothing(self):
+        """규칙을 잘못 좁히면 여기서 드러난다. 저장소의 모든 파일을 본다."""
+        tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, encoding="utf-8").stdout
+        for path in filter(None, tracked.split("\0")):
+            result = ci_changes.decide([path])
+            document = path.startswith("docs/") or ("/" not in path and path.endswith(".md"))
+            with self.subTest(path):
+                self.assertTrue(any(result.values()) or document or re.fullmatch(r"tests/\w+\.py", path))
+                if path.startswith((".github/workflows/", ".github/actions/")):
+                    self.assertTrue(all(result.values()))
+                if path.startswith(("packages/ui/", "packages/tokens/", "packages/toast/")):
+                    self.assertTrue(result["frontend"])
+                if path.startswith("packages/py/"):
+                    self.assertTrue(result["python"])
+                if path.startswith(("tools/", "tests/fixtures/")):
+                    self.assertTrue(result["selftest"])
+
+    def test_push_to_main_uses_the_same_selftest_paths(self):
+        text = (ROOT / ".github/workflows/workflows-selftest.yml").read_text(encoding="utf-8")
+        listed = re.findall(r"^      - '([^']+)'$", text.split("\npermissions:")[0], re.M)
+        self.assertEqual(sorted(listed), sorted(ci_changes.RULES["selftest"]))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@
 기본은 실행이다. 결과에 영향이 없다고 확인한 경로만 바뀌었을 때 false를 낸다. 규칙은 GitHub 경로 필터와 같다:
 위에서 아래로 보고 마지막에 맞은 줄이 이긴다. 비교할 수 없으면 실패하고, 그러면 gate도 막는다.
 
+범위는 base가 기본 branch일 때만 줄인다. 다른 branch에 쌓은 PR은 `--base`를 비워 모두 돌린다. PR의 base를 바꿔도 검사가
+다시 돌지 않아, 옛 base와 비교해 건너뛴 결과가 그대로 남기 때문이다.
+
     python3 tools/ci_changes.py --base HEAD^1
 """
 from __future__ import annotations
@@ -35,15 +38,19 @@ RULES = {
     # 재사용 workflow와 action이 읽는 것. 도구의 단위 시험은 docs가 늘 돌린다.
     "selftest": (
         ".github/workflows/**", ".github/actions/**", "tools/**", "tests/fixtures/**", "consumers.pins.json",
-        "tests/test_consumer_pins.py", ".nvmrc", "package.json", "package-lock.json", "versions.json",
+        "tests/test_consumer_pins.py", ".nvmrc", ".npmrc", "package.json", "package-lock.json", "versions.json",
+        ".prod-redaction-patterns", "packages/tokens/tokens.css", "packages/py/kor-travel-common/pyproject.toml",
+        "packages/py/kor-travel-common/uv.lock",
     ),
 }
+# 범위와 통과를 정하는 도구. 바뀌면 그 판정을 믿지 않고 모두 돌린다.
+JUDGES = {"tools/ci_changes.py", "tools/gate.py", "tools/policy.py"}
 
 
 def matches(pattern: str, path: str) -> bool:
     regex = "".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
                     for part in re.split(r"(\*\*|\*)", pattern))
-    return re.fullmatch(regex, path) is not None
+    return re.fullmatch(regex, path, re.DOTALL) is not None
 
 
 def needed(rules: tuple[str, ...], path: str) -> bool:
@@ -55,7 +62,7 @@ def needed(rules: tuple[str, ...], path: str) -> bool:
 
 
 def decide(paths: list[str]) -> dict[str, bool]:
-    if not paths:
+    if not paths or JUDGES & set(paths):
         return dict.fromkeys(RULES, True)
     return {name: any(needed(rules, path) for path in paths) for name, rules in RULES.items()}
 
