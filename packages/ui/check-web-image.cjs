@@ -144,7 +144,7 @@ function inspect(options, { uid, arch, managerDir = MANAGER_DIR }) {
     const actual = regular ? elfArch(file) : null;
     if (actual && actual !== arch) problems.push(`다른 CPU의 네이티브 파일이 있다(${actual}): ${relative}`);
   }, (file, error) => problems.push(`읽을 수 없다(${error.code ?? error.message}): ${name(file) || "."}`));
-  return { problems: [...new Set(problems)], bytes };
+  return { problems: [...new Set(problems)], bytes, publicWeb: options.publicWeb };
 }
 
 function main(argv) {
@@ -156,6 +156,7 @@ function main(argv) {
     return 2;
   }
   for (const problem of result.problems) console.error(`- ${problem}`);
+  if (result.publicWeb) console.log("비밀번호 모듈은 확인하지 않음(--public-web)");
   console.log(`node_modules ${(result.bytes / 1024 / 1024).toFixed(1)}MB, 문제 ${result.problems.length}건`);
   return result.problems.length ? 1 : 0;
 }
