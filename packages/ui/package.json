@@ -14,6 +14,7 @@
     "dagster.css",
     "ops-log-console.css",
     "ops-call-explorer.css",
+    "detail-sheet.css",
     "map-controls.css",
     "map-presentation.css",
     "map-engine.css",
@@ -28,6 +29,15 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./back-dismiss": {
+      "types": "./dist/back-dismiss.d.ts",
+      "import": "./dist/back-dismiss.js"
+    },
+    "./detail-sheet": {
+      "types": "./dist/detail-sheet.d.ts",
+      "import": "./dist/detail-sheet.js"
+    },
+    "./detail-sheet.css": "./detail-sheet.css",
     "./use-ime-search": {
       "types": "./dist/use-ime-search.d.ts",
       "import": "./dist/use-ime-search.js"

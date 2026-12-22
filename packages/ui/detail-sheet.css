@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+ *
+ * 자리와 높이만 정한다. 색·여백·모양은 토큰 기본값이고 앱의 Tailwind 유틸리티가 이긴다(components 레이어).
+ * 앱이 정하는 변수: --kt-detail-peek(요약 높이) --kt-detail-full(전체 높이) --kt-detail-width(넓은 화면 폭)
+ *   --kt-detail-left(넓은 화면에서 왼쪽 일정 패널의 폭) --kt-detail-z(쌓임 순서)
+ */
+@layer components {
+  .kt-detail-sheet {
+    position: fixed; inset: auto 0 0; z-index: var(--kt-detail-z, var(--kt-z-panel));
+    display: flex; flex-direction: column; box-sizing: border-box; min-width: 0;
+    height: var(--kt-detail-drag, var(--kt-detail-peek, 45dvh)); max-height: var(--kt-detail-full, calc(100dvh - 3.5rem));
+    padding-bottom: env(safe-area-inset-bottom, 0px); overflow: hidden;
+    border: 1px solid var(--kt-border); border-radius: var(--kt-radius-panel) var(--kt-radius-panel) 0 0;
+    background: var(--kt-surface-card); color: var(--kt-text-primary); box-shadow: var(--kt-shadow-elevated); outline: none;
+    transition: height var(--kt-duration-base) var(--kt-ease-out), translate var(--kt-duration-base) var(--kt-ease-out);
+  }
+  .kt-detail-sheet[data-expanded="true"] { height: var(--kt-detail-drag, var(--kt-detail-full, calc(100dvh - 3.5rem))); }
+  .kt-detail-sheet[data-dragging] { transition: none; user-select: none; }
+  /* 넓은 화면은 가장 가까운 배치 기준(지도 영역)의 왼쪽에 위아래로 붙는다. */
+  .kt-detail-sheet[data-docked="true"] {
+    position: absolute; inset: 0 auto 0 var(--kt-detail-left, 0px);
+    width: min(var(--kt-detail-width, 360px), 100% - var(--kt-detail-left, 0px)); height: auto; max-height: none;
+    padding-bottom: 0; border-width: 0 1px 0 0; border-radius: 0; transition: none;
+  }
+  @starting-style { .kt-detail-sheet[data-docked="false"] { translate: 0 100%; } }
+  .kt-detail-sheet-handle {
+    display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0;
+    border: 0; background: transparent; color: var(--kt-icon); cursor: pointer; touch-action: none;
+  }
+  .kt-detail-sheet-header { display: flex; flex: 0 0 auto; align-items: center; gap: .5rem; min-width: 0; padding: 0 1rem .5rem; }
+  .kt-detail-sheet[data-docked="false"] .kt-detail-sheet-header { touch-action: none; }
+  .kt-detail-sheet[data-docked="true"] .kt-detail-sheet-header { padding-top: .5rem; }
+  .kt-detail-sheet-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--text-kt-lg, 1.125rem)/1.5 var(--kt-font-sans); }
+  .kt-detail-sheet-close {
+    display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -.75rem; padding: 0;
+    border: 0; border-radius: var(--kt-radius-control); background: transparent; color: var(--kt-text-secondary); cursor: pointer;
+  }
+  .kt-detail-sheet-body { flex: 1 1 auto; min-height: 0; padding: 0 1rem 1rem; overflow: auto; overscroll-behavior: contain; }
+  .kt-detail-sheet-handle svg, .kt-detail-sheet-close svg { width: 1.25rem; height: 1.25rem; }
+  .kt-detail-sheet :where(.kt-detail-sheet-handle, .kt-detail-sheet-close):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }
+  @media (prefers-reduced-motion: reduce) { .kt-detail-sheet { transition: none; } }
+}

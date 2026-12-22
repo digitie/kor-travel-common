@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"use client";
+
+import { useEffectEvent, useLayoutEffect, useMemo } from "react";
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- 앱이 닫았는지 거절했는지 같은 이벤트 안에서 알아야 다음 뒤로 가기가 페이지를 벗어나지 않는다.
+import { flushSync } from "react-dom";
+
+/**
+ * 열린 창마다 같은 주소의 방문 기록을 하나 두고, 뒤로 가기가 오면 마지막에 연 창만 닫는다.
+ *
+ * 기록에는 "이 자리에서 열려 있는 창의 수"를 적는다. 창이 열리고 닫힐 때마다 지금 자리와 실제 창 수를
+ * 맞추므로(settle) 어떤 방법으로 닫아도, 두 개를 함께 닫아도, 바로 다른 창을 열어도 남는 기록이 없다.
+ */
+const KEY = "ktBack";
+type Mark = {
+  /** 같은 페이지 자리에서 이어서 더한 기록의 묶음. */
+  id: string;
+  layers: number;
+  /** 묶음의 첫 자리(원래 페이지)에서 몇 칸 위인가. */
+  above: number;
+  /** 창이 열린 동안 주소나 라우터 상태가 바뀌었다. 옆 칸으로 옮길 때 함께 가져간다. */
+  changed?: boolean;
+  /** 위에 기록을 더하기 전의 스크롤 복원 방식. */
+  scroll?: ScrollRestoration;
+};
+type Entry = { mark?: Mark; state: unknown; href: string };
+type Layer = { order: number; dismiss: () => void; recorded: boolean };
+type HistoryCall = Parameters<History["pushState"]>;
+
+const layers: Layer[] = [];
+let sequence = 0;
+let push: History["pushState"] | undefined;
+let replace: History["replaceState"];
+/** 마지막으로 확인한 자리. 뒤로 가기가 온 뒤에는 떠난 자리를 읽을 수 없어 따로 기억한다. */
+let here: Entry;
+/** 우리가 요청한 이동. 끝날 때까지 다른 코드의 기록 추가는 미룬다. */
+let moving: { calls: HistoryCall[]; timer: ReturnType<typeof setTimeout> } | undefined;
+let scheduled = false;
+let leaving = false;
+
+function entry(): Entry {
+  const state: unknown = history.state;
+  const mark = state && typeof state === "object" && KEY in state ? (state[KEY] as Mark) : undefined;
+  return { mark, state, href: location.href };
+}
+
+function marked(state: unknown, mark: Mark | undefined) {
+  const { [KEY]: _old, ...rest } = (state && typeof state === "object" ? state : {}) as Record<string, unknown>;
+  return mark ? { ...rest, [KEY]: mark } : state && typeof state === "object" ? rest : state;
+}
+
+function write(mark: Mark, from = entry()) {
+  replace(marked(from.state, mark), "", from.href);
+  here = entry();
+}
+
+function schedule() {
+  if (scheduled) return;
+  scheduled = true;
+  queueMicrotask(() => {
+    scheduled = false;
+    settle();
+  });
+}
+
+function move(delta: number) {
+  // 갈 자리가 없으면 popstate가 오지 않는다. 그때는 지금 자리를 원래 페이지로 보고 계속한다.
+  const timer = setTimeout(() => {
+    write({ ...here.mark!, layers: layers.length, above: 0 });
+    resume();
+    schedule();
+  }, 1000);
+  moving = { calls: [], timer };
+  history.go(delta);
+}
+
+function resume() {
+  if (!moving) return;
+  const { calls, timer } = moving;
+  moving = undefined;
+  clearTimeout(timer);
+  for (const call of calls) history.pushState(...call);
+}
+
+/** 지금 자리의 기록 수를 열린 창의 수에 맞춘다. */
+function settle() {
+  // 문서를 떠나는 중에 기록을 움직이면 그 이동이 취소된다. 돌아왔을 때 맞춘다.
+  if (moving || leaving || document.visibilityState === "hidden") return;
+  let { mark } = entry();
+  const missing = mark?.above ? layers.length - mark.layers : layers.filter(layer => !layer.recorded).length;
+  if (missing < 0) return move(Math.max(missing, -mark!.above));
+  if (missing > 0 && !mark?.above) mark = { id: crypto.randomUUID?.() ?? String(Math.random()), layers: layers.length - missing, above: 0 };
+  for (let n = 0; n < missing; n++) {
+    // 같은 페이지의 기록을 오갈 때 브라우저가 옛 스크롤 위치로 되돌리지 않게 한다.
+    const scroll = history.scrollRestoration;
+    write({ ...mark!, scroll });
+    history.scrollRestoration = "manual";
+    mark = { id: mark!.id, layers: mark!.layers + 1, above: mark!.above + 1 };
+    push!(marked(history.state, mark), "");
+    history.scrollRestoration = scroll;
+    here = entry();
+  }
+  for (const layer of layers) layer.recorded = true;
+}
+
+function onPopState(event: PopStateEvent) {
+  const from = here;
+  const own = Boolean(moving);
+  here = entry();
+  const { mark } = here;
+  if (!mark || mark.id !== from.mark?.id) {
+    // 다른 페이지로 갔거나 다른 페이지에서 돌아왔다. 라우터가 처리한 뒤 닫힌 창의 기록만 건너뛴다.
+    resume();
+    return schedule();
+  }
+  // 같은 페이지의 기록이다. 라우터가 이동으로 보고 진행 중인 이동을 취소하거나 화면을 되돌리지 않게 한다.
+  event.stopImmediatePropagation();
+  if (from.mark.changed) write({ ...mark, changed: true }, from);
+  if (mark.scroll) history.scrollRestoration = mark.scroll;
+  resume();
+  // 앞으로 가기로 닫힌 창의 기록에 왔다. 그 앞에 다른 페이지가 있으면 거기까지 간다.
+  const navigation = (window as { navigation?: { canGoForward: boolean } }).navigation;
+  if (mark.above > from.mark.above && mark.layers > layers.length && navigation?.canGoForward) return move(1);
+  if (own) return schedule();
+  while (layers.length > mark.layers) {
+    const top = layers.at(-1)!;
+    flushSync(top.dismiss);
+    const kept = layers.indexOf(top);
+    // 앱이 닫지 않았다(저장하지 않은 내용, 저장 중). 방금 지나온 기록으로 돌아간다.
+    if (kept >= 0) return move(kept + 1 - mark.layers);
+  }
+  schedule();
+}
+
+/** 창을 닫으면서 새 문서로 이동할 때, 바로 이어지는 기록 정리가 그 이동을 취소하지 않게 한 번 건너뛴다. */
+function onBeforeUnload() {
+  leaving = true;
+  setTimeout(() => { leaving = false; });
+}
+
+/** 이 훅을 쓰는 화면에서만 한 번 연결한다. */
+function connect() {
+  if (push) return schedule();
+  push = history.pushState.bind(history);
+  replace = history.replaceState.bind(history);
+  here = entry();
+  history.pushState = (...call) => {
+    if (moving) return void moving.calls.push(call);
+    const [state, title, url] = call;
+    push!(marked(state, undefined), title, url);
+    here = entry();
+  };
+  history.replaceState = (state, title, url) => {
+    const { mark } = entry();
+    replace(marked(state, mark && { ...mark, changed: true }), title, url);
+    here = entry();
+  };
+  window.addEventListener("popstate", onPopState, true);
+  window.addEventListener("pagehide", () => { leaving = true; }, true);
+  window.addEventListener("pageshow", () => { leaving = false; schedule(); }, true);
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+}
+
+export interface BackDismissOptions {
+  open: boolean;
+  /**
+   * 뒤로 가기로 닫기를 요청한다. 닫기 버튼과 같은 함수를 준다. 닫지 않으면(저장하지 않은 내용을 묻거나 저장 중이면)
+   * `open`을 그대로 둔다. 방문 기록은 원래대로 돌아오고, 나중에 닫혀도 남지 않는다.
+   */
+  onDismiss: () => void;
+}
+
+/** 뒤로 가기로 마지막에 연 창 하나만 닫는다. 열려 있지 않을 때도 호출해 두면 새로 고침 뒤 남은 기록을 치운다. */
+export function useBackDismiss({ open, onDismiss }: BackDismissOptions) {
+  const dismiss = useEffectEvent(onDismiss);
+  // effect는 자식이 먼저 실행된다. 함께 열린 부모와 자식도 바깥 창이 아래에 오도록 렌더 순서를 쓴다.
+  const order = useMemo(() => (open ? ++sequence : 0), [open]);
+  useLayoutEffect(connect, []);
+  useLayoutEffect(() => {
+    if (!order) return;
+    const layer: Layer = { order, dismiss: () => dismiss(), recorded: false };
+    layers.push(layer);
+    layers.sort((a, b) => a.order - b.order);
+    // 이 이벤트를 듣는 페이지를 뒤로 가기 캐시에서 빼는 브라우저가 있어 창이 열린 동안만 듣는다.
+    window.addEventListener("beforeunload", onBeforeUnload);
+    schedule();
+    return () => {
+      layers.splice(layers.indexOf(layer), 1);
+      if (!layers.length) window.removeEventListener("beforeunload", onBeforeUnload);
+      schedule();
+    };
+  }, [order]);
+}
+
+/** 루트 레이아웃에 한 번 둔다. 창이 없는 화면에서도 새로 고침이나 링크 이동 뒤 남은 기록을 건너뛴다. */
+export function BackDismissRoot() {
+  useLayoutEffect(connect, []);
+  return null;
+}
+
+/** 뒤로 가기와 같은 순서로 마지막 창에 닫기를 요청한다. Escape를 직접 처리하는 화면에 쓴다. */
+export function dismissTopLayer() {
+  layers.at(-1)?.dismiss();
+}
