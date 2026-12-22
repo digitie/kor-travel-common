@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 제작본 확인
+
+[UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md)과 [Python 1.11.0](evidence/releases/py-1.11.0.md)의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. forest의 병합하지 않는 PR에서 화면과 백엔드를 시험했고, 새 FastAPI로 OpenAPI가 달라지는 것을 찾아 이관 안내에 더했다.
+
 ## 2026-12-23 — UI·tokens·toast 1.8.1 발행
 
 [1.8.1을 발행하고 다시 받아 대조했다](evidence/releases/ops-console-ui-1.8.1-catalog.md#발행). PinVi의 병합 전 PR에서 브라우저 시험이 통과한 것을 확인한 뒤 태그를 달았다. 1.8.0은 [이유](evidence/releases/ops-console-ui-1.8.0-catalog.md#발행하지-않은-이유)를 남기고 발행하지 않았다.
