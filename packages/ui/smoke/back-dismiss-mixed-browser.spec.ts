@@ -7,11 +7,12 @@ const more = Number(process.env.BACK_DISMISS_SEEDS ?? 0);
 const seeds = more ? Array.from({ length: more }, (_, seed) => seed) : [9, 1];
 const start = "/back-dismiss-mixed/start";
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
-const panels = (page: Page) => page.getByRole("region").evaluateAll(all => all.map(node => node.getAttribute("aria-label")));
 /** 기록을 정리하는 이동까지 끝난 뒤 다음 조작을 한다. */
 const still = (page: Page) => page.waitForTimeout(350);
+/** 문서를 떠나는 이동이 evaluate를 끊지 않게 값을 돌려준 뒤 누른다. */
+const travel = (page: Page, delta: number) => page.evaluate(step => { setTimeout(() => history.go(step)); }, delta);
 async function back(page: Page) {
-  await page.evaluate(() => history.back());
+  await travel(page, -1);
   await still(page);
 }
 
@@ -31,12 +32,10 @@ for (const { name, mode, late, ordered } of [
     await still(page);
   }
   async function expectAt(page: Page, title: string, query = "", open: string[] = []) {
-    await expect.poll(async () => ({
-      title: await page.locator("h1").textContent(),
-      query: new URL(page.url()).search.slice(1),
-      shown: title === "지도" ? await page.locator("output").textContent() : query,
-      open: await panels(page),
-    })).toEqual({ title, query, shown: query, open });
+    await expect(page.locator("h1")).toHaveText(title);
+    await expect(page).toHaveURL(url => url.search === (query && `?${query}`));
+    if (title === "지도") await expect(page.locator("output")).toHaveText(query);
+    await expect(page.getByRole("region").getByRole("button")).toHaveText(open.map(item => `${item} 닫기`));
   }
 
   for (const steps of [["A 열기", "주소 바꾸기", "A 닫기"], ["A 열기", "A 닫기", "주소 바꾸기"]]) {
@@ -62,7 +61,7 @@ for (const { name, mode, late, ordered } of [
     await still(page);
     await back(page);
     // 라우터가 popstate를 먼저 받으면 닫는 이동이 취소될 수 있다. 그때도 닫기 버튼은 닫는다.
-    if (!ordered && browserName === "chromium" && (await panels(page)).length) await press(page, "주소 창 닫기");
+    if (!ordered && browserName === "chromium" && await page.getByRole("region").count()) await press(page, "주소 창 닫기");
     await expectAt(page, "지도");
     if (ordered || browserName !== "chromium") {
       await back(page);
@@ -96,11 +95,11 @@ for (const { name, mode, late, ordered } of [
       if (choice === "닫기") choice = `${open[Math.floor(random() * open.length)]} 닫기`;
       log.push(choice);
       if (choice === "뒤로") {
-        await page.evaluate(() => history.back());
+        await travel(page, -1);
         if (open.length) open.pop();
         else { at--; view = 0; }
       } else if (choice === "앞으로") {
-        await page.evaluate(() => history.forward());
+        await travel(page, 1);
         if (at < pages.length - 1) { at++; view = 0; }
       } else {
         if (choice === "다음 링크" || choice === "지도로") await page.getByRole("link", { name: choice }).click();
