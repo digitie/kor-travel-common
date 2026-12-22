@@ -177,4 +177,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
 | [T-513](tasks/T-513-consumer-followups.md) | IN_PROGRESS | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
-| [T-515](tasks/T-515-forest-consumer.md) | BLOCKED | P2 | kor-travel-forest를 공통 소비자로 등록 | 없음 |
+| [T-515](tasks/T-515-forest-consumer.md) | READY | P2 | kor-travel-forest를 공통 소비자로 등록 | 없음 |

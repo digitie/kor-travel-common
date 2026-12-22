@@ -1,6 +1,6 @@
 # T-515 kor-travel-forest를 공통 소비자로 등록
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P2
 - Gate: 등록부 검사, forest CI, 다른 7개 소비자 회귀 없음
 - 선행: 없음
@@ -9,7 +9,7 @@
 
 [kor-travel-forest](https://github.com/digitie/kor-travel-forest)는 숲·산 데이터를 맡을 새 앱이다. transport(`bc721730`)를 복사해 시작했으므로 Common 1.9.2·UI 1.7.3을 이미 쓰지만, Common에는 forest가 등록되어 있지 않다. 그래서 forest는 임시로 transport의 이름을 빌려 검사를 통과하고 있다.
 
-외부 선행: forest의 가져오기 PR(#1)과 정리 PR(주차·EV 삭제)이 병합되어야 한다. 병합 전에는 등록할 최종 패키지 경로와 웹 앱 목록이 정해지지 않는다.
+forest의 가져오기(#1)와 정리(#3) PR은 2026-12-22에 병합됐다. 등록할 웹 앱은 관리 화면(`packages/kor-travel-forest-admin/frontend`)과 MCP 화면(`packages/kor-travel-forest-mcp-ui`) 두 개이고, `frontend/`는 없어졌다.
 
 ## 지금 빌려 쓰는 이름
 
