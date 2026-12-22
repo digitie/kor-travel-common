@@ -42,7 +42,7 @@ jobs:
       - run: "true"
   gate:
     needs: [changes, policy, backend-tests]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

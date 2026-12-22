@@ -16,7 +16,7 @@ npm과 Python 기준을 최신으로 올리고 Python을 3.12로 맞췄다(UI·t
 
 ## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
 
-공용 부분을 만들었다. common PR은 `gate`로 모았다. 다음은 앱의 common 갱신 PR에 [policy](runbooks/ci-gate.md)를 얹는 것이다.
+공용 부분을 만들었다. common PR은 `gate`로 모았다. 다음은 앱에 [gate](runbooks/ci-gate.md)를 하나씩 넣는 것이다. policy는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다.
 
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 

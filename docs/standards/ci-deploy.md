@@ -119,18 +119,18 @@ jobs:
 | ID | 기본값 | 선례 |
 |---|---|---|
 | CI-7 | `permissions: contents: read`를 워크플로 최상위에 두고 쓰기 권한은 job 단위로만 연다 | ktdm·weather top-level, pinvi `permissions: {}` + job write(`ci` §1.3) |
-| CI-8 | `concurrency: { group: <name>-${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }` | map 5개·pinvi 전부 |
+| CI-8 | PR이나 push로 직접 시작하는 workflow에 `concurrency`를 둔다: `group: <name>-${{ github.event.pull_request.number \|\| github.sha }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. `<name>`에는 그 파일만의 이름을 적고 **`github.workflow`를 쓰지 않는다.** `workflow_call`로 불리면 부른 쪽 이름이 되어 서로 취소할 수 있다. 불리기만 하는 workflow에는 두지 않아도 된다. 부른 쪽이 취소되면 함께 취소된다 | [T-518](../tasks/T-518-ci-speed-and-uniformity.md) |
 | CI-9 | 모든 job에 `timeout-minutes`(기본 30; docker 60·postgis 30 허용) | pinvi 전 job 10~45 |
 | CI-10 | `runs-on: ubuntu-24.04` 고정(`ubuntu-latest` 금지 — 러너 이미지 갱신에 무방비). common `tools` job은 `windows-2025`에서 실행(D-03 Tier 2, Linux 쪽은 §9의 `docs` 등) | ktdm; 6곳 `ubuntu-latest` |
 | CI-11 | PR에서는 `ref: ${{ github.event.pull_request.head.sha \|\| github.sha }}`로 head SHA를 체크아웃한다(merge ref 아님) | pinvi web/etl/api |
 | CI-12 | 액션 참조는 `owner/repo@<40자 SHA> # vX.Y.Z` 형식으로 SHA 핀 + 주석 버전. common 내부 기준은 `actions/checkout` v7·`actions/setup-node` v7·`actions/setup-python` v7·`astral-sh/setup-uv` v10(값은 `versions.json` `actions` 절). 소비자는 현행 major 유지 + SHA 핀 권고(D-06) | ktdm SHA 핀; 최신값 `vm` §4.4 |
 | CI-13 | `secrets.*`는 원칙적으로 0개다. CI 더미값(DB 접속 문자열·`NEXT_PUBLIC_*`)은 평문 허용하되 실제 운영값과 달라야 하고 redaction guard 대상이다 | pinvi repository secret 0개 문서화(`ci` §1.3·§1.11) |
-| CI-14 | 캐시는 `setup-node` npm cache·`setup-uv` `enable-cache`만 쓰고 `node_modules`·`.venv` 자체를 캐시하지 않는다 | `ci` §1.3 |
+| CI-14 | 캐시는 `setup-node` npm cache, `setup-uv` `enable-cache`, common의 `setup-python-app`·`setup-node-app`만 쓴다. common action은 main에서만 저장하려고(CI-51) 안에서 `actions/cache`로 npm과 pip의 내려받기 폴더를 다룬다. `node_modules`·`.venv` 자체는 캐시하지 않는다 | `ci` §1.3 |
 | CI-15 | 설치 명령은 lock을 소비한다: `npm ci --no-audit --no-fund`(선택 `--ignore-scripts`), `uv sync --locked`. `npm install`·`pip install -e`는 CI에서 금지 | weather `--ignore-scripts`·`--locked`(`ci` §1.1·§1.5); [backend-stack](backend-stack.md) BE-2 |
 
 ### 4.1 골격 예시
 
-재사용 워크플로와 common 자체 워크플로가 공유하는 머리 부분이다(`<sha>`는 자리이며 실제 값은 `versions.json` `actions` 절에서 가져온다).
+재사용 워크플로의 머리 부분이다. 불리기만 하므로 `concurrency`가 없다(CI-8). `<sha>`는 자리이며 실제 값은 `versions.json` `actions` 절에서 가져온다.
 
 ```yaml
 name: python-quality
@@ -141,9 +141,6 @@ on:
       python-version: { type: string, default: "3.12" }
 permissions:
   contents: read
-concurrency:
-  group: python-quality-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   quality:
     name: ${{ inputs.job-name }}

@@ -28,7 +28,9 @@ COMMON = Path(__file__).resolve().parents[1]
 CONFIG = "kor-travel-common.policy.toml"
 SCHEMA = "kor-travel-common.policy.v1"
 SOURCE = "https://github.com/digitie/kor-travel-common"
-PIN = re.compile(r"digitie/kor-travel-common/\.github/workflows/policy-check\.yml@([0-9a-f]{40})\b")
+# 한 커밋이어야 하는 참조: policy, common의 action, 도구를 쓰려고 받는 common checkout.
+PIN = re.compile(r"digitie/kor-travel-common/\.github/(?:workflows/policy-check\.yml|actions/[\w-]+)@([0-9a-f]{40})\b")
+CHECKOUT = re.compile(r"^( +)repository:\s*['\"]?digitie/kor-travel-common['\"]?\s*(?:#.*)?$")
 PROMTOOL = "prom/prometheus:v2.53.1"
 TIMEOUT = 600
 # 표 이름 → (필수 키, 선택 키). 모르는 표와 키는 오타로 보고 거절한다.
@@ -176,8 +178,9 @@ def check_gate(text: str, outside: list[str]) -> list[str]:
         problems.append(f"outside에 적은 job을 gate가 기다린다: {', '.join(extra)}")
     if unknown := sorted((needs | set(outside)) - set(jobs)):
         problems.append(f"없는 job 이름: {', '.join(unknown)}")
-    if re.sub(r"[\s${}]", "", job_value(gate, "if") or "") != "always()":
-        problems.append("gate에는 `if: always()`가 있어야 한다. 없으면 건너뛴 gate를 GitHub가 성공으로 친다")
+    if not re.fullmatch(r"(['\"]?)\$\{\{\s*!cancelled\(\)\s*\}\}\1", job_value(gate, "if") or ""):
+        problems.append("gate에는 `if: ${{ !cancelled() }}`가 있어야 한다. 없으면 건너뛴 gate를 GitHub가 성공으로 치고, "
+                        "always()면 취소된 실행의 gate가 새 실행을 늦춘다")
     if job_value(gate, "name") not in (None, "gate"):
         problems.append("gate의 이름은 gate여야 한다")
     if job_value(gate, "strategy") is not None:
@@ -204,7 +207,8 @@ def gate_check(root: Path, row: dict) -> int:
         if re.search(r"^\s+(?:- )?continue-on-error:\s*(?!false\b)\S", body, re.M):
             problems.append(f"{called}: continue-on-error는 실패를 성공으로 보이게 한다")
         if re.search(r"^\s+group:.*github\.workflow\b", body, re.M):
-            problems.append(f"{called}: concurrency group의 github.workflow는 부른 쪽 이름이라 서로 취소한다")
+            problems.append(f"{called}: concurrency group의 github.workflow는 부른 쪽 이름이라 서로 취소할 수 있다. "
+                            "파일마다 다른 이름을 적거나 concurrency를 지운다(CI-8)")
     for problem in problems:
         print(f"{path}: {problem}")
     if not problems:
@@ -379,12 +383,32 @@ def prepare(tables: dict[str, list[dict]]) -> None:
             "+refs/heads/main:refs/remotes/origin/main")
 
 
+def checkout_refs(text: str) -> list[str]:
+    """common을 checkout하는 step의 ref. repository와 같은 들여쓰기의 이웃 줄에서 찾는다."""
+    lines, found = text.splitlines(), []
+    for index, line in enumerate(lines):
+        if not (start := CHECKOUT.match(line)):
+            continue
+        for step in (-1, 1):
+            near = index + step
+            while 0 <= near < len(lines) and (not lines[near].strip() or lines[near].startswith(start[1])):
+                if ref := re.fullmatch(rf"{start[1]}ref:\s*['\"]?([0-9a-f]{{40}})['\"]?\s*(?:#.*)?", lines[near]):
+                    found.append(ref[1])
+                near += step
+    return found
+
+
 def pinned(root: Path) -> str | None:
-    found = {match for path in (root / ".github/workflows").glob("*.y*ml")
-             for match in PIN.findall(path.read_text(encoding="utf-8"))}
+    """workflow가 고정한 common 커밋. 여러 곳에 적은 값이 다르면 판정과 도구가 서로 다른 판이 되므로 거절한다."""
+    found: dict[str, set[str]] = {}
+    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        for commit in [*PIN.findall(text), *checkout_refs(text)]:
+            found.setdefault(commit, set()).add(path.name)
     if len(found) > 1:
-        raise ConfigError("workflow가 서로 다른 common 커밋을 고정했습니다")
-    return found.pop() if found else None
+        where = "; ".join(f"{commit[:8]}({', '.join(sorted(names))})" for commit, names in sorted(found.items()))
+        raise ConfigError(f"workflow가 서로 다른 common 커밋을 고정했습니다: {where}")
+    return next(iter(found), None)
 
 
 def checkout(commit: str) -> Path:
@@ -450,8 +474,8 @@ def main(argv: list[str] | None = None) -> int:
         repo, tables = read_config(config.read_text(encoding="utf-8"))
         if args.gate_only:
             return gate_check(root, tables.get("gate", [{}])[0])
+        commit = pinned(root)
         if not ci and not args.this_common:
-            commit = pinned(root)
             if commit and commit != git(COMMON, "rev-parse", "HEAD"):
                 again = [sys.executable, str(checkout(commit) / "tools/policy.py"), "--root", str(root), "--this-common",
                          "--config", args.config, "--event", args.event, *(["--base", args.base] if args.base else [])]

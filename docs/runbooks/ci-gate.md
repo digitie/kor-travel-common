@@ -1,13 +1,13 @@
 # 앱의 PR 검사를 policy와 gate로 옮기기
 
-앱의 짧은 정책 검사를 job 하나로 묶고, 필수 검사를 `gate` 하나로 바꾸는 절차다. 규칙은 [CI 규약 §4.2](../standards/ci-deploy.md), 이유는 [ADR-027](../adr/027-single-gate-required-check.md)에 있다. 두 단계는 다른 PR로 해도 된다.
+앱의 짧은 정책 검사를 job 하나로 묶고, 필수 검사를 `gate` 하나로 바꾸는 절차다. 규칙은 [CI 규약 §4.2](../standards/ci-deploy.md), 이유는 [ADR-027](../adr/027-single-gate-required-check.md)에 있다. 두 단계는 다른 PR로 해도 된다. **필수 검사가 이미 있는 저장소는 2단계(gate)를 먼저 한다.** 정책 검사를 묶으면서 필수 이름의 job이 사라지면 모든 PR이 막힌다.
 
 ## 1단계: policy
 
-이미 common 커밋을 올리는 PR에 얹기 좋다. 아래 `<커밋>`은 이 문서가 들어 있는 common main 커밋이다.
+`policy`는 앱의 의존성이 common의 지금 기준과 맞아야 통과한다. 그래서 common Python 1.11.0이 발행된 뒤 **의존성 기준을 맞추는 PR에서 함께 켠다.** `gate`와 시험 나누기는 기다리지 않고 먼저 쓸 수 있다. 아래 `<커밋>`은 이 문서가 들어 있는 common main 커밋이다.
 
 1. [templates/policy](../../templates/policy/)의 앱 파일을 앱 루트에 `kor-travel-common.policy.toml`로 복사한다. 지금 workflow의 경로와 색 이름을 옮겨 둔 것이다. 그 뒤 바뀐 경로가 있으면 고친다.
-2. `ci.yml`에 job을 더한다. 커밋은 여기 한 번만 적는다.
+2. `ci.yml`에 job을 더한다. common 커밋을 적는 다른 곳(`gate`, 준비 action, 도구를 쓰려고 받는 checkout)과 같은 값이어야 한다. 다르면 `policy`가 실패한다.
 
    ```yaml
    policy:
@@ -23,18 +23,18 @@
 
    workflow에 적은 커밋의 검사기를 내려받아 쓰므로 CI와 결과가 같다. docker나 Node가 없으면 그 검사만 "못 돌림"으로 알리고 CI에 맡긴다. 아직 병합하지 않은 common을 시험할 때만 `--this-common`을 준다.
 
-지운 이름이 필수 검사라면 저장소 설정을 바꾸기 전까지 병합이 막힌다. 병합 전에 유지자에게 이름을 알린다.
+지우려는 이름이 아직 필수 검사라면 지우지 않는다. 2단계로 필수 검사를 `gate`로 바꾼 뒤에 지운다.
 
 ## 2단계: gate
 
-1. PR에서 도는 job을 `ci.yml`에 모은다. 큰 workflow는 `on: workflow_call`로 바꾸고 `ci.yml`에서 `uses: ./.github/workflows/<파일>`로 부르면 내용을 옮기지 않아도 된다. 이때 **부르는 쪽과 불리는 쪽의 `concurrency` group이 같으면 서로 취소한다.** `github.workflow`는 불린 파일에서도 부른 workflow의 이름이다. 불리는 파일의 `concurrency`는 지운다.
+1. PR에서 도는 job을 `ci.yml`에 모은다. 큰 workflow는 `on: workflow_call`로 바꾸고 `ci.yml`에서 `uses: ./.github/workflows/<파일>`로 부르면 내용을 옮기지 않아도 된다. 이때 **부르는 쪽과 불리는 쪽의 `concurrency` group이 같으면 서로 취소한다.** `github.workflow`는 불린 파일에서도 부른 workflow의 이름이다. 불리는 파일의 `concurrency`는 지우거나 파일마다 다른 이름을 적는다(CI-8).
 2. `on.pull_request.paths`를 지우고 `changes` job이 정하게 한다. 출력은 `true`나 `false`다. 비교할 수 없거나 모르는 경로면 `true`다.
 3. 마지막에 `gate`를 더한다. 다른 job을 모두 `needs`에 적는다.
 
    ```yaml
    gate:
      needs: [changes, policy, backend, frontend]
-     if: always()
+     if: ${{ !cancelled() }}
      runs-on: ubuntu-24.04
      timeout-minutes: 5
      steps:
@@ -47,8 +47,15 @@
    ```
 
    `skippable`의 왼쪽은 job, 오른쪽은 `changes`의 출력이다. 출력이 `false`일 때만 건너뛴 것을 인정한다. 출력을 여러 개 적으면 모두 `false`여야 한다. 적지 않은 job이 건너뛰어지면 막는다.
-4. 정책 파일의 `[gate]` 주석을 푼다. 그때부터 `policy`가 다음을 확인한다: `gate`가 모든 job을 기다리는지, `if: always()`인지, 경로 필터나 `continue-on-error`가 없는지. PR과 관계없이 손으로 돌리는 job은 `outside`에 적는다.
-5. PR에서 `gate`가 성공하면 유지자에게 알린다. 유지자가 필수 검사에 `gate`를 더하고 옛 이름을 뺀다. 그 뒤 옛 집계 job을 지운다.
+
+   `if`는 꼭 `!cancelled()`로 쓴다. 앞 job이 실패하거나, 하나만 취소되거나(시간 초과 등), 건너뛰어져도 `gate`는 돌고 그 결과로 막는다. 새 push로 실행 전체가 취소됐을 때만 돌지 않는다. 그때 `gate`는 `cancelled`로 남아 필수 검사를 통과시키지 않는다. `always()`를 쓰면 취소된 실행의 `gate`가 runner를 기다려 새 실행을 늦춘다. 확인한 기록은 [ADR-027](../adr/027-single-gate-required-check.md#always를-쓰지-않는-이유)에 있다.
+4. 정책 파일의 `[gate]` 주석을 푼다. 그때부터 `policy`가 다음을 확인한다: `gate`가 모든 job을 기다리는지, `if: ${{ !cancelled() }}`인지, 경로 필터나 `continue-on-error`가 없는지. PR과 관계없이 손으로 돌리는 job은 `outside`에 적는다.
+5. 필수 검사를 바꾼다. 순서가 어긋나면 PR이 모두 막힌다.
+   1. 옛 이름의 job을 그대로 둔 채 `gate`를 더한 PR을 main에 병합한다.
+   2. 그 main을 반영한 다른 PR에서 `gate`가 성공하는지 보고 유지자에게 알린다.
+   3. 유지자가 저장소 설정에서 `gate`를 넣고 옛 이름을 뺀다.
+   4. 열린 PR에 main을 반영해 새로 push한다. 그래야 `gate`가 생긴다.
+   5. 다른 PR에서 옛 job을 지운다.
 
 ## 시험 나누기
 
@@ -68,8 +75,12 @@
     working-directory: frontend
 ```
 
-버전은 `.python-version`, `.nvmrc`, `packageManager`에서 읽는다. 캐시는 main에서만 저장한다. 처음 적용한 PR은 캐시가 없어 한 번 느리다.
+버전은 `.python-version`, `.nvmrc`, `packageManager`에서 읽는다. `.python-version`이 없는 저장소는 같은 PR에서 저장소 루트에 만들고 운영 이미지와 같은 버전 한 줄(예: `3.12`)만 적는다. 다른 곳에 두면 `python-version-file`로 경로를 준다. 캐시는 main에서만 저장한다. 처음 적용한 PR은 캐시가 없어 한 번 느리다.
 
 ## 되돌리기
 
-1단계는 PR을 되돌리면 된다. 2단계는 필수 검사에 옛 이름을 다시 넣은 뒤 되돌린다. 순서가 바뀌면 모든 PR이 막힌다.
+1단계는 PR을 되돌리면 된다. 2단계는 다음 순서로 한다.
+
+1. `gate`를 둔 채 옛 job을 되살리는 PR을 병합한다.
+2. 유지자가 저장소 설정을 옛 이름으로 바꾼다.
+3. `gate`를 지운다.

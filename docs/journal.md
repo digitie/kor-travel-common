@@ -16,7 +16,7 @@ forest에 1.8.0을 넣다가 나온 결함이다. Chromium이 `window`의 captur
 
 ## 2026-12-22 — 앱의 정책 검사 묶음과 필수 검사 gate
 
-정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. 앱 8곳의 지금 main에 설정을 넣어 로컬에서 모두 통과하는 것을 확인했다. geo의 PR 규칙은 비교할 변경이 없어 제외했다. common PR의 검사도 `ci.yml` 하나로 모으고 경로 필터를 `changes` job으로 옮겼다. 옮기면서 시험이 읽는데도 필터에서 빠져 있던 파일(UI와 Python이 서로 읽는 역할 오류 목록, Prometheus fixture와 검사 도구)을 더하고, 시험이 새 파일을 읽으면 규칙에도 넣게 하는 시험을 만들었다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
+정책 검사를 job 하나로 묶는 `policy-check.yml`, push 전에 같은 검사를 돌리는 `tools/policy.py`, `gate` 판정, 시험 조각 검사, Python·Node 준비 action을 만들었다. `policy`는 의존성이 common의 지금 기준과 맞아야 통과하므로, 앱에는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다. `gate`는 `!cancelled()`로 돌게 해 취소된 실행이 새 실행을 늦추지 않게 했다. common PR의 검사도 `ci.yml` 하나로 모으고 경로 필터를 `changes` job으로 옮겼다. 옮기면서 시험이 읽는데도 필터에서 빠져 있던 파일(UI와 Python이 서로 읽는 역할 오류 목록, Prometheus fixture와 검사 도구)을 더하고, 시험이 새 파일을 읽으면 규칙에도 넣게 하는 시험을 만들었다. 옮기는 절차는 [CI policy와 gate](runbooks/ci-gate.md)에 있다.
 
 ## 2026-12-22 — 프로젝트별 CI 시간과 구성 조사
 

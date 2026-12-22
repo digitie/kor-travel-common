@@ -37,15 +37,17 @@ class GateShapeTests(unittest.TestCase):
                      "    needs:\n      [\n        changes,\n        policy,\n        backend-tests,\n      ]\n"):
             with self.subTest(text):
                 self.assertEqual(self.problems(line, text), [])
-        self.assertEqual(self.problems("    if: always()", "    if: ${{ always() }}"), [])
+        self.assertEqual(self.problems("    if: ${{ !cancelled() }}", "    if: \"${{!cancelled()}}\""), [])
 
     def test_job_missing_from_needs_is_found(self):
         self.assertIn("policy", self.problems("[changes, policy, backend-tests]", "[changes, backend-tests]")[0])
         self.assertIn("live-e2e", self.problems(outside=())[0])
 
     def test_shapes_that_hide_failures_are_rejected(self):
-        for old, new in (("    if: always()\n", ""), ("    if: always()", "    if: ${{ !cancelled() }}"),
-                         ("    if: always()", "    if: always() && github.actor != 'x'"),
+        for old, new in (("    if: ${{ !cancelled() }}\n", ""), ("    if: ${{ !cancelled() }}", "    if: always()"),
+                         ("    if: ${{ !cancelled() }}", "    if: !cancelled()"),
+                         ("    if: ${{ !cancelled() }}", "    if: ${{ cancelled() }}"),
+                         ("    if: ${{ !cancelled() }}", "    if: ${{ !cancelled() && github.actor != 'x' }}"),
                          ("  pull_request:\n", "  pull_request:\n    paths: ['src/**']\n"),
                          ("  pull_request:\n", "  pull_request:\n    paths-ignore: ['docs/**']\n"),
                          ("  pull_request:\n", ""), ("    needs: changes\n", "    needs: changes\n    continue-on-error: true\n"),
@@ -179,9 +181,31 @@ class RunTests(unittest.TestCase):
             self.assertEqual(self.call(ci=False)[0], 7)
         checkout.assert_called_once_with("a" * 40)
         self.assertIn("--this-common", started.call_args.args[0])
-        (flows / "other.yml").write_text(line.format("c" * 40), encoding="utf-8")
-        with self.assertRaises(policy.ConfigError):
-            policy.pinned(self.app)
+
+    def test_every_common_reference_must_be_the_same_commit(self):
+        flows = self.app / ".github/workflows"
+        flows.mkdir(parents=True)
+        same, other = "a" * 40, "c" * 40
+        (flows / "ci.yml").write_text(
+            f"    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@{same}\n"
+            f"      - uses: digitie/kor-travel-common/.github/actions/gate@{same}\n", encoding="utf-8")
+        checkout = "      - uses: actions/checkout@{0}\n        with:\n          {1}\n          path: x\n          {2}\n"
+        repository, ref = "repository: digitie/kor-travel-common", "ref: '{}' # main"
+        for text, bad in (("    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@{}\n", True),
+                          ("      - uses: digitie/kor-travel-common/.github/actions/setup-python-app@{} # x\n", True),
+                          (checkout.format("d" * 40, repository, ref), True), (checkout.format("d" * 40, ref, repository), True),
+                          (checkout.format("d" * 40, "repository: digitie/other", ref), False),
+                          (checkout.format("d" * 40, repository, "ref: v1") + checkout.format("d" * 40, "repository: x/y", ref), False)):
+            with self.subTest(text):
+                (flows / "other.yml").write_text(text.replace("{}", same), encoding="utf-8")
+                self.assertEqual(policy.pinned(self.app), same)
+                (flows / "other.yml").write_text(text.replace("{}", other), encoding="utf-8")
+                if not bad:
+                    self.assertEqual(policy.pinned(self.app), same)
+                    continue
+                code, out = self.call()
+                self.assertEqual(code, 1)
+                self.assertIn("aaaaaaaa(ci.yml); cccccccc(other.yml)", out)
 
 
 class WiringTests(unittest.TestCase):

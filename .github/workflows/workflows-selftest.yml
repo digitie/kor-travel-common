@@ -283,7 +283,7 @@ jobs:
   gate-fixture:
     name: gate (fixture)
     needs: [gate-scope, gate-skipped]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

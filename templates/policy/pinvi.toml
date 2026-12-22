@@ -4,9 +4,9 @@
 schema = "kor-travel-common.policy.v1"
 repo = "pinvi"
 
-# ci.yml에 gate job을 넣는 PR에서 아래 주석을 푼다.
+# aggregate-ci.yml에 gate job을 넣는 PR에서 아래 주석을 푼다.
 # [gate]
-# workflow = ".github/workflows/ci.yml"
+# workflow = ".github/workflows/aggregate-ci.yml"
 
 [adoption]
 app = "apps/web"

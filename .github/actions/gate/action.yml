@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# 필수 검사 `gate`의 판정(ADR-027). gate job은 `if: always()`와 다른 job 전부의 `needs`를 가져야 한다.
+# 필수 검사 `gate`의 판정(ADR-027). gate job은 `if: ${{ !cancelled() }}`와 다른 job 전부의 `needs`를 가져야 한다.
 # 그 모양은 policy의 "gate 구성" 검사가 확인한다.
 name: common gate
 description: 앞 job의 결과를 모아 필수 검사 하나로 판정한다

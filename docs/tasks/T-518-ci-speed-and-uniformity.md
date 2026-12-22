@@ -22,7 +22,7 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 
 - [x] 조사 결과와 다시 재는 도구 `tools/ci_timing.py`
 - [x] 1. Python 3.12 통일(앱별 `claude/python-312` PR, common은 #308)
-- [ ] 2. 정책 검사를 job 하나로 묶기. 공용 부분(`policy-check.yml`)은 만들었고 앱 적용이 남았다. common 자체 회귀는 소비자 쪽에서 돌리지 않는다.
+- [ ] 2. 정책 검사를 job 하나로 묶기. 공용 부분(`policy-check.yml`)은 만들었다. 앱에는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다. common 자체 회귀는 소비자 쪽에서 돌리지 않는다.
 - [ ] 3. 2와 같은 검사를 push 전에 돌리는 `tools/policy.py`. 앱 적용이 남았다.
 - [ ] 4. 늘 끝나는 집계 `gate`. 판정과 시험을 만들고 common PR에 적용했다. 앱 적용과 pinvi workflow 통합이 남았다. 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다.
 - [ ] 5. Map 통합·단위 시험 나누기
