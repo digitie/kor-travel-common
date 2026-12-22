@@ -27,6 +27,7 @@
 - TypeScript 6은 `tsconfig`에 `types`를 적지 않으면 Node 타입을 자동으로 넣지 않는다. `"types": ["node"]`를 적고 `baseUrl`은 지운다.
 - jsdom 31.1부터 `matchMedia`가 창 폭 1024px로 답해 `OpsLogConsole`이 좁은 화면으로 그려진다. 넓은 화면을 보는 단위 시험은 `matchMedia`를 직접 정한다.
 - `openapi-typescript` 7.13은 peer가 TypeScript 5라 앱의 `overrides`로 맞춘다.
+- 새 FastAPI는 파일을 올리는 요청의 OpenAPI에 `format: binary`를 붙인다. 저장소에 OpenAPI를 커밋한 앱은 의존성을 올린 뒤 다시 만들고, 그것으로 만든 타입도 갱신한다. 경로와 값은 바뀌지 않는다.
 - uv 0.14로 `uv.lock`을 다시 만든다. 옛 common 커밋의 검사기는 새 형식을 거부하므로 common 고정과 같은 PR에서 바꾼다.
 - `list_backups`를 부르며 `OSError`만 잡는 앱은 `BackupError`도 잡는다.
   - Map은 common을 올리는 PR에서 `src/kortravelmap/infra/backup.py`의 `list_db_backups`를 함께 고친다. 앞의 `is_dir()` 확인도 지워 엔진이 판단하게 한다.
