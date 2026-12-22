@@ -26,6 +26,7 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 - [ ] 2. 정책 검사를 job 하나로 묶기. 공용 부분(`policy-check.yml`)은 만들었다. 앱에는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다. common 자체 회귀는 소비자 쪽에서 돌리지 않는다.
 - [ ] 3. 2와 같은 검사를 push 전에 돌리는 `tools/policy.py`. 앱 적용이 남았다.
 - [ ] 4. 늘 끝나는 집계 `gate`. 판정과 시험을 만들고 common PR에 적용했다. 앱 적용과 pinvi workflow 통합이 남았다. 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다.
+  - [x] 다른 PR 위에 쌓은 PR의 조각 검사와 앱 자체 검사를 PR의 base와 main 둘 다와 비교하기. 손으로 돌린 `gate`는 필수 검사로 쓰이지 않는 것을 확인했다.
   - [ ] 앱이 범위를 줄일 때 base가 기본 branch인지 가리는 것을 `policy`가 확인하기. 지금은 앱마다 시험으로 고정한다.
 - [ ] 5. Map 통합·단위 시험 나누기
 - [ ] 6. transport, weather, pinvi 백엔드 시험의 병렬 실행과 조각 균형

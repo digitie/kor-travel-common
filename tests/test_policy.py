@@ -275,6 +275,45 @@ class RunTests(unittest.TestCase):
                 checks = policy.build(self.app, "x", tables, base, pull_request=True, ci=True, config=policy.CONFIG, stacked=stacked)
                 self.assertEqual(len(checks[0].commands), commands)
 
+    def test_stacked_pull_request_is_compared_with_main_too(self):
+        # main ← 아래 PR(base) ← 쌓은 PR(HEAD). 아래 PR의 위반은 main과 비교해야 보인다.
+        def sha(ref):
+            return subprocess.run(["git", "-C", str(self.app), "rev-parse", ref], check=True, capture_output=True, text=True).stdout.strip()
+        text = (HEAD + "[redaction]\nscope = 'docs'\nchanged-only = true\n"
+                + '[[own]]\nname = "인자"\nrun = ["python3", "-c", "import sys; print(\'인자\', sys.argv[1])", "{base}"]\n'
+                + '[[own]]\nname = "환경"\nrun = ["python3", "-c", "import os; print(\'환경\', os.environ[\'KT_POLICY_BASE\'])"]\n')
+        (self.app / "docs").mkdir()
+        (self.app / ".prod-redaction-patterns").write_text("forbidden-value\n", encoding="utf-8")
+        (self.app / "docs/a.md").write_text("처음\n", encoding="utf-8")
+        self.git("add", ".")
+        self.commit(text)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.app / "docs/a.md").write_text("forbidden-value\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "아래 PR")
+        (self.app / "b.md").write_text("b\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "쌓은 PR")
+        below, main = sha("HEAD^1"), sha("origin/main")
+        code, out = self.call("--base", below)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(re.findall(r"(?:인자|환경) \w{40}", out), [f"인자 {below}", f"환경 {below}"])
+        code, out = self.call("--base", below, "--stacked")
+        self.assertIn("실패 1개: 운영 정보", out)
+        self.assertEqual(code, 1)
+        self.assertEqual(re.findall(r"(?:인자|환경) \w{40}", out), [f"인자 {below}", f"인자 {main}", f"환경 {main}"])
+
+    def test_stacked_checks_that_take_a_base(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "아래 PR")
+        base, main = (subprocess.run(["git", "-C", str(self.app), "rev-parse", ref], check=True, capture_output=True,
+                                     text=True).stdout.strip() for ref in ("HEAD", "origin/main"))
+        tables = {"adoption": [{"app": "a", "lock": [], "palette": [], "ux": []}], "fragments": [{}]}
+
+        def bases(stacked):
+            checks = policy.build(self.app, "x", tables, base, pull_request=True, ci=True, config=policy.CONFIG, stacked=stacked)
+            return {check.name: [line[line.index("--base") + 1] for line in check.commands if "--base" in line] for check in checks}
+        self.assertEqual(bases(False), {"공통 적용": [base], "작업 기록 조각": [base]})
+        self.assertEqual(bases(True), {"공통 적용": [main], "작업 기록 조각": [base, main]})
+
     def test_bad_settings_fail(self):
         for text in (HEAD + "[typo]\n", "= ", HEAD + own("같음", "pass") * 2):
             self.commit(text)
@@ -288,12 +327,14 @@ class RunTests(unittest.TestCase):
         flows.mkdir(parents=True)
         line = "    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@{}\n"
         (flows / "ci.yml").write_text(line.format("a" * 40), encoding="utf-8")
-        with mock.patch.object(policy, "checkout", return_value=Path("/pinned")) as checkout, \
-                mock.patch.object(policy, "git", side_effect=lambda root, *args: "b" * 40), \
-                mock.patch.object(policy.subprocess, "run", return_value=mock.Mock(returncode=7)) as started:
-            self.assertEqual(self.call(ci=False)[0], 7)
-        checkout.assert_called_once_with("a" * 40)
-        self.assertIn("--this-common", started.call_args.args[0])
+        for extra in ([], ["--stacked"]):
+            with self.subTest(extra), mock.patch.object(policy, "checkout", return_value=Path("/pinned")) as checkout, \
+                    mock.patch.object(policy, "git", side_effect=lambda root, *args: "b" * 40), \
+                    mock.patch.object(policy.subprocess, "run", return_value=mock.Mock(returncode=7)) as started:
+                self.assertEqual(self.call(*extra, ci=False)[0], 7)
+                checkout.assert_called_once_with("a" * 40)
+                self.assertIn("--this-common", started.call_args.args[0])
+                self.assertEqual("--stacked" in started.call_args.args[0], bool(extra))
 
     def test_every_common_reference_must_be_the_same_commit(self):
         flows = self.app / ".github/workflows"

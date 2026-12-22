@@ -59,6 +59,6 @@ jobs:
           CONFIG: ${{ inputs.config }}
           EVENT: ${{ github.event_name == 'pull_request' && 'pull_request' || 'push' }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          # base를 바꿔도 검사가 다시 돌지 않는다. 쌓은 PR은 바뀐 파일을 main과 비교한다.
+          # base를 바꿔도 검사가 다시 돌지 않는다. 쌓은 PR은 main과도 비교한다.
           STACKED: ${{ github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch && '--stacked' || '' }}
         run: python -B common/tools/policy.py --root app --config "$CONFIG" --event "$EVENT" --base "$BASE" $STACKED
