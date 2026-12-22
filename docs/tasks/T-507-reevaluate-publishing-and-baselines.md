@@ -14,7 +14,7 @@ Phase 0에서 의도적으로 보류한 7개 항목을 정해진 시점(airport 
 
 - 2026-09 기준선과 보류 항목: Node 24/26 승격은 Phase 5(T-507), react-table 9는 breaking 미조사, lucide 0.363~1.41 혼재(ui는 인라인 SVG로 peer 회피), Vitest 4.1 floor, mypy 1.13 floor: 브리프 D-06·D-01, [versions 규칙](../standards/versions.md), ADR-008([ADR 색인](../adr/README.md)).
 - TS 기준선 5.9.3 + airport 7.0.2 예외(`until`: typescript-eslint peer 확장 또는 2026-12 재판정): 브리프 O-6.
-- 앱은 정기 버전 PR을 받지 않는다(소유자 결정 2026-12-22). common에서 새 버전을 확인해 기준을 올린 뒤 앱마다 PR 하나로 반영하고, 보안 수정만 자동으로 받는다. 절차는 [versions §3.9](../standards/versions.md)에 있다.
+- 앱은 정기 버전 PR을 받지 않는다(소유자 결정 2026-12-22). common에서 새 버전을 확인해 기준을 올린 뒤 앱마다 PR 하나로 반영한다. npm·Python 보안 수정만 자동 PR로 받으며, 기반 이미지와 Actions는 한 달에 한 번 새 버전과 함께 확인한다. 절차는 [versions §3.9](../standards/versions.md)에 있고 확인을 돕는 도구는 [T-516](T-516-version-freshness-report.md)에서 다룬다.
 - Renovate는 Phase 5(T-507)에서 재평가한다. 미확인 상태에서는 `templates/dependabot.yml`을 유지한다(브리프 D-07·O-18). npm/PyPI 미게시·이름 확정은 [ADR-014](../adr/014-common-implementation-without-registry-publishing.md)를 따른다.
 - `versions.json`은 2인 리뷰 비면제(D-04); 태그 불변·같은 버전 재발행 금지(D-11)는 유지한다.
 - 근거: `docs/survey/cross/version-matrix.md` §4.2~4.4(2026-09-06 최신값: Node 26.8.1/24.20.0/22.23.2, vitest 5.0.0 engines `^22.12`, typescript-eslint peer `<6.1.0`, react-table 9.2.4, lucide 1.41.0, mypy 2.3.1, npm 12.0.2), §7.4·열린 질문 12·13(Renovate 미확인, breaking 미조회), `docs/survey/cross/backend.md` §5.2(배포 채널 후보 A~D), 선행 보고서 §8(GitHub Packages 인증 제약; `docs/survey/README.md` §2.2 참조).
@@ -35,7 +35,7 @@ Phase 0에서 의도적으로 보류한 7개 항목을 정해진 시점(airport 
 | Node 이미지 | 26.13.1 | 26.15.0 | concierge, forest, geo, Map, weather | 실행환경 축과 private anchor를 함께 바꾼다 |
 | Playwright(`@playwright/test`와 이미지) | 1.65.0 | 1.66.1 | concierge를 뺀 전체 | npm과 이미지를 같은 버전으로 |
 | nginx 이미지 | 1.30-alpine | 1.31-alpine | transport | **주의**: 1.30은 stable, 1.31은 mainline 계열 |
-| uv(이미지·CI) | 0.11.21 | 0.14.0 | forest, transport, weather, PinVi | **호환성 위험**: 0.x 두 단계 상향. lock 형식·revision과 `check_versions.py` 허용 범위를 먼저 확인 |
+| uv(이미지·CI) | 0.11.21 | 0.14.0 | forest, transport, weather, PinVi | **호환성 위험**: 0.x 세 단계 상향. lock 형식·revision과 `check_versions.py` 허용 범위를 먼저 확인 |
 | `@types/node` | 22.20.5 | 26.6.12 | geo, weather | **major**: 실제 실행 Node에 맞춰 판단 |
 | `@babel/core` | 7.29.7 | 8.1.8 | PinVi | **major**: Expo·Metro 지원 확인 |
 | `eslint` | 10.14.0 | 10.17.0 | 전체 | |

@@ -23,7 +23,7 @@
 | [geo 라이선스 원문](../LICENSES/upstream/kor-travel-geo-LICENSE.txt) | `LICENSES/kor-travel-geo-LICENSE.txt` | 설정 채택 시 필수 | 〃 | 원본 바이트 유지 |
 | [`consumer-pr.md`](consumer-pr.md) | PR 본문 | MUST(채택·이관 PR) | agent-conventions §10, [design-brief D-24](../docs/plan/design-brief.md) | 6항목 + 되돌리기 명령 + 6폭 시각 diff 표 |
 | [`consumer-adoption-checklist.md`](consumer-adoption-checklist.md) | 상세 task 또는 채택 PR 첨부 | MUST(첫 채택) | [consumer adoption runbook](../docs/runbooks/consumer-adoption.md), [versions](../docs/standards/versions.md) §3 | MUST/SHOULD 표기 |
-| [`dependabot.yml`](dependabot.yml) | `.github/dependabot.yml` | SHOULD | versions §3.9, O-18 | `directory`만 앱 구조에 맞게 수정. 그룹·ignore는 common 소유. 정기 버전 PR은 받지 않고 보안 수정만 받는다 |
+| [`dependabot.yml`](dependabot.yml) | `.github/dependabot.yml` | SHOULD | versions §3.9, O-18 | `directory`만 앱 구조에 맞게 수정. 그룹·ignore는 common 소유. 정기 버전 PR은 받지 않고 npm·Python 보안 수정만 받는다 |
 | [`kor-travel-common.lock.schema.json`](kor-travel-common.lock.schema.json) | 소비 저장소 `kor-travel-common.lock.json` | MUST | [D-19](../docs/plan/design-brief.md)·T-011 | draft 2020-12 strict schema. `enforce` 금지 |
 | [`kor-travel-common.lock.example.json`](kor-travel-common.lock.example.json) | 소비 저장소 매니페스트 작성 참고 | 참고 | T-011 | 실제 소비자 채택·설치 성공을 의미하지 않는 예시 |
 | [`manifests/*.lock.json`](manifests) | 소비 저장소별 초기 초안 | 참고 | T-011 | 10개 앱 표면 대응. 소비자 저장소에 자동 복사하지 않음 |
