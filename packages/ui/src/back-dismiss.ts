@@ -339,7 +339,7 @@ export function BackDismissRoot() {
   useLayoutEffect(() => {
     connect();
     if (hydrating) first = true;
-  }, []);
+  }, [hydrating]);
   return null;
 }
 
