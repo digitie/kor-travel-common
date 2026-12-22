@@ -76,6 +76,8 @@ Phase 0에서 의도적으로 보류한 7개 항목을 정해진 시점(airport 
 | `actions/setup-python` | 7.0.0 | 7.1.0 | concierge | |
 | `astral-sh/setup-uv` | 10.3.2 | 10.4.2 | PinVi | |
 
+`mcp`의 `>=2` 차단은 해제 대상으로 본다. `versions.json`은 `FastMCP`가 `MCPServer`로 바뀐 비호환 때문에 2.x를 막지만, 공용 정확 버전은 이미 2.3.0이다. concierge도 `mcp>=2.3,<3`에 `MCPServer`를 쓰고 transport와 forest의 `uv.lock`도 2.3.0이다(2026-12-22 확인). 갱신할 때 차단을 지우고 [versions 규칙](../standards/versions.md)의 관련 설명과 `tests/test_check_versions.py`의 `mcp` 예시를 함께 고친다.
+
 `minimatch` 11.0.8 이상은 알려진 취약점을 고쳤지만 ESLint 10.14.0과 typescript-eslint 8.72.2가 `^10`을 요구한다. 두 도구를 올릴 때 함께 해소되는지 확인한다.
 
 ## 범위 밖
