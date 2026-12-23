@@ -7,6 +7,7 @@ import {
   createAdminLogoutHandler,
   createAdminPageGate,
   createAdminPasswordHandler,
+  PasswordMisconfiguredError,
   type AdminAuthOptions,
 } from "../src/admin-auth.js";
 import { OTHER_USERNAME, type AuthAuditEvent } from "../src/admin-auth-audit.js";
@@ -31,7 +32,7 @@ function setup(options: {
   session?: Partial<AdminSessionOptions>;
   limit?: Partial<AdminLoginLimitOptions>;
   username?: string;
-  verifyPassword?: (password: string) => Promise<boolean | "misconfigured">;
+  verifyPassword?: (password: string) => Promise<boolean>;
   hops?: string;
 } = {}) {
   const key = `admin-auth-test-${(sequence += 1)}`;
@@ -138,13 +139,22 @@ describe("관리 화면 로그인", () => {
     const cases = [
       setup({ session: { secret: WEAK } }),
       setup({ username: " " }),
-      setup({ verifyPassword: async () => "misconfigured" }),
+      setup({ verifyPassword: async () => { throw new PasswordMisconfiguredError(); } }),
+      setup({ verifyPassword: async () => { throw Object.assign(new Error("다른 묶음의 같은 오류"), { name: "PasswordMisconfiguredError" }); } }),
     ];
     for (const app of cases) {
       const response = await app.login(attempt());
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({ error: "AUTH_MISCONFIGURED" });
       expect(app.events[0]).toMatchObject({ outcome: "failed", reason: "misconfigured" });
+    }
+  });
+
+  it("검증 함수가 참이 아닌 값을 돌려주면 로그인시키지 않는다", async () => {
+    // 타입을 지키지 않는 앱에서도 옛 `"misconfigured"` 같은 값이 성공으로 읽히면 안 된다.
+    for (const value of ["misconfigured", { ok: false }, 1]) {
+      const app = setup({ verifyPassword: async () => value as unknown as boolean });
+      expect((await app.login(attempt())).status).toBe(401);
     }
   });
 
@@ -282,6 +292,30 @@ describe("비밀번호 변경", () => {
     status = 200;
     const renewed = cookieOf(await change());
     expect([await statusOf(renewed), await statusOf(here), await statusOf(there)]).toEqual(["valid", "invalid", "invalid"]);
+  });
+
+  it("세션에 validFrom이 없으면 개발 중에 한 번 알린다", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const ask = async (validFrom?: () => null) => {
+      const app = setup({ session: validFrom ? { validFrom } : {} });
+      const handler = createAdminPasswordHandler({ ...app.base, isAdmin: () => true, rotation: () => ({ handle: async () => Response.json({}) }) });
+      await handler(post("/api/auth/password", {}));
+      await handler(post("/api/auth/password", {}));
+    };
+    try {
+      await ask(() => null);
+      expect(warn).not.toHaveBeenCalled();
+      await ask();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.lastCall![0]).toContain("validFrom");
+      vi.stubEnv("NODE_ENV", "production");
+      await ask();
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("바꾼 때를 읽지 못하면 세션을 허용하지 않는다", async () => {

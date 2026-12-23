@@ -32,7 +32,8 @@ UNSAFE = [
     "45 */ * * *", "*/ 3 * * *", "0 3 */ * *", "5/ 3 * * *", "7-7 * * * *", "0 3-3 * * *",
     "0 3 1-1 * *", "0 3 * 1-1 *", "0 3 * * 1-1", "0 3 * * 7-7", "7-7/5 * * * *", "0 23/1 * * *",
     "59/1 * * * *", "59/30 3 * * *", "0 3 31/1 * *", "0 3 * 12/1 *", "0 3 * * 7/1",
-    "0 3,5-5 * * *", "0 3 30 2 *", "0 3 l * *", "0 3 * * 1#2", "0 3 ? * *", "0 0 3 * * *",
+    "0 3,5-5 * * *", "0 3 30 2 *", "* 9 31 feb 7", "0 9 30 2 1-5",
+    "0 9 31,31 2 0", "0 3 l * *", "0 3 * * 1#2", "0 3 ? * *", "0 0 3 * * *",
     "h 3 * * *", "0 3 * * l5", "0 5-3 * * *", "60 3 * * *", "0 24 * * *", "0 3 0 * *",
 ]
 SAFE = [
@@ -95,6 +96,27 @@ def test_accepted_crons_run_exactly_when_dagster_runs_them(interpreter: str) -> 
         assert ours == theirs, cron
     # 거의 다 거절해서 통과하는 일이 없게 한다.
     assert accepted > 500
+
+
+def test_both_interpreters_give_the_same_answer() -> None:
+    """Dagster가 없는 API도 Dagster와 같은 식을 받고 같은 식을 거절한다."""
+    pytest.importorskip("dagster")
+    pytest.importorskip("croniter")
+    rng = random.Random(31)
+    february = [
+        f"{minute} 9 {day} {month} {weekday}"
+        for minute in ("*", "0") for month in ("2", "feb", "2,3")
+        for day in ("28", "29", "30", "31", "30,31", "29-31") for weekday in ("*", "7", "1-5")
+    ]
+
+    def answer(build: str, cron: str) -> object:
+        try:
+            return BUILDERS[build]()(cron)[0]
+        except ValueError:
+            return None
+
+    for cron in [*SAFE, *UNSAFE, *february, *(_cron(rng) for _ in range(4000))]:
+        assert answer("croniter", cron) == answer("dagster", cron), cron
 
 
 def test_daily_runs_by_multiplication_match_listing_every_run() -> None:

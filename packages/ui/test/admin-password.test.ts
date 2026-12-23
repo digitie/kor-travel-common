@@ -3,7 +3,7 @@
 // @vitest-environment node
 import { pbkdf2Sync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { verifyConfiguredPassword } from "../src/admin-auth.js";
+import { PasswordMisconfiguredError, verifyConfiguredPassword } from "../src/admin-auth.js";
 import { hashAdminPassword, verifyAdminPassword } from "../src/admin-password.js";
 
 // 각 앱 발급 형식을 Node의 독립 구현으로 재현한다. 저장소에 인증 문자열은 두지 않는다.
@@ -87,7 +87,7 @@ describe("설정한 비밀번호", () => {
     expect(await verifyConfiguredPassword("secret-value", "secret-value")).toBe(true);
     expect(await verifyConfiguredPassword("secret-valuf", "secret-value")).toBe(false);
     expect(await verifyConfiguredPassword("", "secret-value")).toBe(false);
-    expect(await verifyConfiguredPassword("", "")).toBe("misconfigured");
+    await expect(verifyConfiguredPassword("", "")).rejects.toThrow(PasswordMisconfiguredError);
   });
 
   it("해시처럼 보이는데 읽을 수 없으면 설정 오류다", async () => {
@@ -96,8 +96,8 @@ describe("설정한 비밀번호", () => {
       `"${encoded}"`, `'${encoded}'`, ` ${encoded}`, `${encoded}\n`, encoded.slice(0, -1), "pbkdf2_sha256$broken",
       encoded.replace("sha256", "sha512"), encoded.replace("$100000$", "$1$"), "$2b$12$abc", "$argon2id$v=19$abc",
     ];
-    for (const value of broken) expect(await verifyConfiguredPassword(value, value), value.slice(0, 12)).toBe("misconfigured");
-    expect(await verifyConfiguredPassword("secret-value", encoded, 99_999)).toBe("misconfigured");
+    for (const value of broken) await expect(verifyConfiguredPassword(value, value), value.slice(0, 12)).rejects.toThrow(PasswordMisconfiguredError);
+    await expect(verifyConfiguredPassword("secret-value", encoded, 99_999)).rejects.toThrow(PasswordMisconfiguredError);
   });
 
   it("원문의 따옴표, 공백, 기호는 비밀번호의 일부다", async () => {

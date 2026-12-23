@@ -582,6 +582,8 @@ export function createAdminSession(options: AdminSessionOptions) {
   return {
     cookieName: options.cookieName,
     ttlSeconds,
+    /** `validFrom`이 있어 비밀번호를 바꾸면 먼저 발급한 세션이 끝난다. */
+    endsOlderSessions: options.validFrom !== undefined,
     issue,
     verify,
     verifyRequest,

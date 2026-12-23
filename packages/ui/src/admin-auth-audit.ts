@@ -67,7 +67,18 @@ export type AuthAuditFailureLimit = {
   totalPerMinute?: number;
 };
 
-/** 상한 때문에 남기지 않은 건수를 알리는 기록의 사유. 뒤에 건수가 붙는다(예: `records_dropped:37`). */
+/**
+ * 공용 로그인이 남기는 사유. 수집 API가 `^[a-z0-9_.-]+$`만 받는 앱이 있어 이 글자로만 짓는다. 다른 글자를 쓰면 기록이
+ * 거절된다.
+ */
+export const AUTH_AUDIT_REASONS = [
+  "authenticated", "invalid_credentials", "rate_limited", "misconfigured", "rate_limit_unavailable",
+  "password_state_unavailable", "session_state_unavailable", "invalid_origin", "invalid_json", "body_too_large",
+  "user_logout",
+] as const;
+export type AuthAuditReason = (typeof AUTH_AUDIT_REASONS)[number];
+
+/** 상한 때문에 남기지 않은 건수를 알리는 기록의 사유. 뒤에 건수가 붙는다(예: `records_dropped.37`). */
 export const DROPPED_REASON = "records_dropped";
 const WINDOW_MS = 60_000;
 
@@ -110,7 +121,7 @@ export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
     counts.clear();
     kept = 0;
     dropped = null;
-    if (last) void deliver({ eventType: last.eventType, outcome: "denied", reason: `${DROPPED_REASON}:${last.count}` });
+    if (last) void deliver({ eventType: last.eventType, outcome: "denied", reason: `${DROPPED_REASON}.${last.count}` });
   }
 
   function suppressed(event: AuthAuditEvent): boolean {
