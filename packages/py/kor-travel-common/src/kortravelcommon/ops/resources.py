@@ -21,6 +21,8 @@ _HOST_QUERIES = {
     "cpu": "100 * (1 - avg by(host)(rate(node_cpu_seconds_total"
     '{job="kor-travel-node-exporter",mode="idle"}[2m])))',
     "load": f"node_load1{_NODE}",
+    "cpu_count": "count by(host)(node_cpu_seconds_total"
+    '{job="kor-travel-node-exporter",mode="idle"})',
     "memory": f"node_memory_MemTotal_bytes{_NODE}",
     "available": f"node_memory_MemAvailable_bytes{_NODE}",
     "cpu_wait": f"100 * rate(node_pressure_cpu_waiting_seconds_total{_NODE}[2m])",
@@ -127,6 +129,7 @@ def _host(host: str, row: Sample, disks: list[OpsDisk], *, psi_supported: bool) 
         sampled_at=datetime.fromtimestamp(row["sample"], UTC),
         cpu_pct=row.get("cpu"),
         load1=row.get("load"),
+        cpu_count=_integer(row, "cpu_count"),
         mem_used_bytes=_used(row, "memory", "available"),
         mem_total_bytes=_integer(row, "memory"),
         psi=OpsPressure(
@@ -331,3 +334,40 @@ async def read_prometheus(
             reason=None if complete else "INCOMPLETE_SAMPLES",
         ),
     )
+
+
+async def read_available_memory(
+    client: httpx.AsyncClient, url: str, host: str, *, days: int = 7
+) -> list[tuple[datetime, int]]:
+    """지난 며칠의 10분마다 가장 적었던 여유 메모리. 겹침 화면의 메모리 경고에 쓴다.
+
+    읽지 못하면 빈 목록이다. 기록이 모자라면 경고하지 않으므로 오류로 다루지 않는다.
+    """
+    if host not in _HOSTS or not 1 <= days <= 30:
+        raise ValueError("호스트와 기간을 확인하세요.")
+    now = datetime.now(UTC)
+    selector = '{job="kor-travel-node-exporter",host="' + host + '"}'
+    form = urlencode({
+        "query": f"min by(host)(min_over_time(node_memory_MemAvailable_bytes{selector}[10m]))",
+        "start": int(now.timestamp()) - days * 86400, "end": int(now.timestamp()),
+        "step": "600", "timeout": "5s",
+    }).encode("ascii")
+    try:
+        origin = httpx.URL(url)
+        response = await bounded_request(
+            client, "POST", str(origin.copy_with(path="/api/v1/query_range")), content=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            total_timeout_seconds=6, max_response_bytes=512 * 1024,
+        )
+        response.raise_for_status()
+        series = response.json()["data"]["result"]
+        values = series[0]["values"] if len(series) == 1 else []
+        return [
+            (datetime.fromtimestamp(at, UTC), int(float(value)))
+            for at, value in values if math.isfinite(float(value))
+        ]
+    except (
+        httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError, TypeError, KeyError,
+        IndexError, OverflowError,
+    ):
+        return []

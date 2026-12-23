@@ -5,8 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   AuthEventTable, PublicApiKeyPanel, SecretSettingsForm, SecretStatusBadge, SettingsSection,
-  secretStatusSchema, secretStatusState,
-  type PublicApiKeyRow,
+  providerKeyField, secretStatusSchema, secretStatusState,
+  type ProviderKeyItem, type PublicApiKeyRow, type SecretFieldSpec,
 } from "../src/settings.js";
 
 function deferred<T = void>() {
@@ -84,8 +84,8 @@ describe("SecretStatus 읽기 실패", () => {
     const openai = screen.getByLabelText("OpenAI");
     expect(openai).toBeDisabled();
     expect(openai).toHaveAttribute("readonly");
-    expect(openai).toHaveAccessibleDescription(/현재 암호화 key로 복호화할 수 없습니다/);
-    expect(screen.getByLabelText("Kakao")).toHaveAccessibleDescription(/암호화 key가 설정되지 않아/);
+    expect(openai).toHaveAccessibleDescription(/현재 암호화 키로 복호화할 수 없습니다/);
+    expect(screen.getByLabelText("Kakao")).toHaveAccessibleDescription(/암호화 키가 설정되지 않아/);
     expect(openai.closest('[data-slot="secret-field"]')).toHaveAttribute("data-state", "error");
     await user.type(screen.getByLabelText("Naver"), "nv{Enter}");
     expect(onSave).toHaveBeenCalledWith({ naver: "nv" });
@@ -96,7 +96,117 @@ describe("SecretStatus 읽기 실패", () => {
       { key: "openai", label: "OpenAI", status: { configured: true, error: "SECRET_DECRYPT_FAILED" } },
     ]} />);
     expect(screen.getByText("OpenAI").closest('[data-slot="secret-field"]')).toHaveAttribute("data-state", "error");
-    expect(screen.getByText(/현재 암호화 key로 복호화할 수 없습니다/)).toBeVisible();
+    expect(screen.getByText(/현재 암호화 키로 복호화할 수 없습니다/)).toBeVisible();
+  });
+});
+
+describe("SecretSettingsForm 출처와 지우기", () => {
+  const saved: SecretFieldSpec = {
+    key: "vworld", label: "VWorld", description: "환경 변수 APP_VWORLD_API_KEY", status: { configured: true, hint: "0001" },
+    source: "db", updatedAt: "2026-12-23T01:02:03Z", updatedBy: "admin",
+  };
+  const fromEnv: SecretFieldSpec = { key: "juso", label: "Juso", status: { configured: true, hint: "0002" }, source: "env" };
+  const broken: SecretFieldSpec = { ...saved, status: { configured: true, hint: "0001", error: "SECRET_DECRYPT_FAILED" } };
+  const row = (name: string) => within(screen.getByText(name).closest<HTMLElement>('[data-slot="secret-field"]')!);
+
+  it("출처, 저장한 때(KST), 사람을 보이고 넘기지 않으면 그리지 않는다", () => {
+    render(<SecretSettingsForm title="키" onSave={vi.fn()} fields={[
+      saved, { ...fromEnv, updatedAt: "2026-12-23T01:02:03Z", updatedBy: "admin" },
+      { key: "old", label: "Old", status: { configured: true } }, { key: "none", label: "None", status: { configured: false }, source: "none" },
+    ]} />);
+    expect(row("VWorld").getByText(/관리 화면에서 저장/)).toHaveTextContent("관리 화면에서 저장 · 2026-12-23 10:02:03 · admin");
+    expect(screen.getByLabelText("VWorld")).toHaveAccessibleDescription(/관리 화면에서 저장/);
+    // 환경 설정의 값에는 저장한 때와 사람이 없다.
+    expect(row("Juso").getByText("환경 설정의 값 사용")).toBeVisible();
+    for (const name of ["Old", "None"]) {
+      expect(screen.getByText(name).closest('[data-slot="secret-field"]')!.querySelector('[data-slot="secret-field-origin"]')).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: /지우기/ })).toBeNull();
+  });
+
+  it("상태 글자는 앱이 정하지만 읽을 수 없는 상태는 가리지 못한다", () => {
+    render(<SecretSettingsForm title="키" onSave={vi.fn()} fields={[
+      { ...fromEnv, status: { configured: false }, statusLabel: "저장 안 함" }, { ...broken, statusLabel: "정상" },
+    ]} />);
+    expect(row("Juso").getByText("저장 안 함")).toBeVisible();
+    expect(row("VWorld").getByText("읽을 수 없음")).toBeVisible();
+    expect(screen.queryByText("정상")).toBeNull();
+  });
+
+  it("확인한 뒤 저장한 값만 지우고 초점을 결과로 옮긴다", async () => {
+    const user = userEvent.setup();
+    const onClear = vi.fn(async () => {});
+    const onSave = vi.fn(async () => {});
+    render(<SecretSettingsForm title="키" onSave={onSave} onClear={onClear} fields={[saved, fromEnv]} />);
+    expect(screen.queryByRole("button", { name: "Juso 저장한 값 지우기" })).toBeNull();
+    await user.type(screen.getByLabelText("Juso"), "typed-value");
+    await user.click(screen.getByRole("button", { name: "VWorld 저장한 값 지우기" }));
+    await user.click(await screen.findByRole("button", { name: "취소" }));
+    expect(onClear).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "VWorld 저장한 값 지우기" }));
+    await user.click(await screen.findByRole("button", { name: "지우기" }));
+    expect(onClear).toHaveBeenCalledExactlyOnceWith("vworld");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("저장한 값을 지웠습니다."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+    // 다른 칸에 적던 값은 남고, 저장은 누르기 전까지 하지 않는다.
+    expect(screen.getByLabelText("Juso")).toHaveValue("typed-value");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("읽을 수 없는 값은 지워서 다시 넣을 수 있고, 암호화 키가 없어도 지울 수 있다", async () => {
+    const user = userEvent.setup();
+    const onClear = vi.fn(async () => {});
+    const { rerender } = render(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} fields={[broken]} />);
+    expect(screen.getByLabelText("VWorld")).toBeDisabled();
+    expect(screen.getByLabelText("VWorld")).toHaveAccessibleDescription(/저장한 값을 지우고 새로 입력하세요/);
+    rerender(<SecretSettingsForm title="키" onSave={vi.fn()} fields={[broken]} />);
+    expect(screen.getByLabelText("VWorld")).not.toHaveAccessibleDescription(/지우고/);
+    rerender(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} canEdit={false} readOnlyNotice="암호화 키가 없습니다." fields={[broken]} />);
+    expect(screen.queryByLabelText("VWorld")).toBeNull();
+    // 암호화 키가 없으면 지워도 새로 넣을 수 없으므로 그렇게 안내하지 않는다.
+    rerender(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} canEdit={false} readOnlyNotice="암호화 키가 없습니다."
+      fields={[{ ...broken, status: { configured: true, error: "SECRET_KEY_MISSING" } }]} />);
+    expect(screen.queryByText(/새로 입력/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "VWorld 저장한 값 지우기" }));
+    await user.click(await screen.findByRole("button", { name: "지우기" }));
+    expect(onClear).toHaveBeenCalledWith("vworld");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("저장한 값을 지웠습니다."));
+  });
+
+  it("지우는 동안 저장을 막고, 거절한 이유는 앱이 바꾼 문구만 보인다", async () => {
+    const user = userEvent.setup();
+    const pending = deferred();
+    const onSave = vi.fn(async () => { throw new Error("raw-secret-in-error"); });
+    const errorMessage = vi.fn((error: unknown) => (error as Error).message === "BUSY" ? "다른 요청이 키를 바꾸고 있습니다." : null);
+    render(<SecretSettingsForm title="키" onSave={onSave} onClear={() => pending.promise} errorMessage={errorMessage} fields={[saved, fromEnv]} />);
+    await user.type(screen.getByLabelText("Juso"), "typed-value");
+    await user.click(screen.getByRole("button", { name: "VWorld 저장한 값 지우기" }));
+    await user.click(await screen.findByRole("button", { name: "지우기" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "저장" })).toBeDisabled());
+    pending.reject(new Error("BUSY"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("다른 요청이 키를 바꾸고 있습니다.");
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("저장하지 못했습니다. 다시 시도해 주세요."));
+    expect(document.body.textContent).not.toContain("raw-secret");
+    expect(screen.getByLabelText("Juso")).toHaveValue("typed-value");
+  });
+
+  it("읽기 전용 목록에도 설명과 출처를 보인다", () => {
+    render(<SecretSettingsForm title="키" onSave={vi.fn()} canEdit={false} fields={[saved, fromEnv]} />);
+    expect(row("VWorld").getByText("환경 변수 APP_VWORLD_API_KEY")).toBeVisible();
+    expect(row("VWorld").getByText(/· admin/)).toBeVisible();
+    expect(row("Juso").getByText("환경 설정의 값 사용")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("공용 관리 API의 한 줄을 필드로 바꾼다", () => {
+    const item: ProviderKeyItem = {
+      key: "vworld", label: "VWorld", env_var: "APP_VWORLD_API_KEY", env_visible: false, source: "none", status: { configured: false },
+    };
+    expect(providerKeyField(item)).toMatchObject({ description: "환경 변수 APP_VWORLD_API_KEY", statusLabel: "저장 안 함", source: "none" });
+    expect(providerKeyField({ ...item, env_visible: true }).statusLabel).toBeUndefined();
+    expect(providerKeyField({ ...item, source: "db", status: { configured: true, hint: "0001" }, updated_at: "2026-12-23T01:02:03Z", updated_by: "admin" }))
+      .toMatchObject({ statusLabel: undefined, source: "db", updatedAt: "2026-12-23T01:02:03Z", updatedBy: "admin" });
   });
 });
 

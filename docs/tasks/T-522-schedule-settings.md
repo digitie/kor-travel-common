@@ -1,0 +1,73 @@
+# T-522 관리 화면에서 Dagster 수집 주기 바꾸기
+
+- 상태: IN_PROGRESS
+- 우선순위: P3
+- Gate: 공용 시험, 독립 리뷰 두 건, 앱 채택 승인
+- 선행: 없음
+- 외부 선행: 앱 채택은 진행 중인 앱 배포 완료와 소유자 승인
+
+## 목표
+
+관리 화면에서 정기 수집의 간격과 시각을 바꾸고, 겹침과 부하를 미리 보고, 수집마다의 설명을 읽는 공용 기능을 만든다. 설계의 정본은 [schedule-settings](../architecture/schedule-settings.md)이고, 앱이 할 일은 [적용 가이드 §23](../runbooks/dagster-adoption.md#23-수집-화면-채택)이다.
+
+## 고정 결정
+
+- 백업 주기, 지하철 편의시설 6개월, 도시철도 시간표 1주일, 도시철도 노선 3개월, 산사태 예보(5~10월 1시간, 나머지 4시간), forest 수집 월 1회, 선박 제원 하루 두 척은 화면과 서버에서 모두 바꿀 수 없다.
+- 화면은 소유자가 승인한 시안(2026-12-23)을 따른다. 다른 앱의 수집은 이름, 시작, 걸린 시간만 보인다.
+- 겹침은 경고만 하고, 최소 간격과 호출 한도 위반은 서버가 막는다.
+- Map의 숲·산 수집은 forest 이관이 끝날 때까지 켤 수 없다.
+- 표는 앱마다 둔다.
+- 앱 채택과 운영 적용은 소유자 승인 뒤에 한다.
+
+## 구현 범위
+
+[적용 순서](../architecture/schedule-settings.md#12-적용-순서와-시험)를 따른다. 앱마다 PR 하나로 한다.
+
+## 범위 밖
+
+- 간격과 시각의 추천값(T-521)
+- 센서의 확인 간격, Concierge의 수집 대상별 간격
+- 화면에서 허용 범위를 넓히는 기능
+
+## 예상 변경 파일
+
+- `packages/py/kor-travel-common/src/kortravelcommon/`: `collection_*.py`, `schedule_*.py`, `dagster_schedule_settings.py`, `cron_*.py`, `ops/collection_console.py`, `ops/models.py`, `ops/read_router.py`, `ops/resources.py`
+- `packages/ui/src/`: `ops-collection*.ts(x)`, 생성되는 계약 타입
+- 앱: [적용 가이드 §23](../runbooks/dagster-adoption.md#23-수집-화면-채택)의 1~6
+
+## 수용 기준
+
+공용:
+
+- [x] 설계 §2의 사실을 Dagster 1.13.35의 실제 code server에서 확인한다.
+- [x] 잠긴 수집, 최소 간격과 호출 한도 위반, 꺼 둔 자료는 화면을 거치지 않아도 저장할 수 없다.
+- [x] 잘못된 값 하나나 DB 장애로 코드 위치 전체가 멈추지 않는다.
+- [x] 수집 설명이 빠지거나 주소 형식이 틀리면 CI 명령이 실패한다.
+- [x] 390px와 1440px에서 네 화면의 글자가 넘치거나 겹치지 않는다.
+- [ ] 전체 시험이 최종 head에서 통과하고 독립 리뷰 두 건이 승인한다.
+
+앱:
+
+- [ ] Map의 저장된 값이 옮긴 뒤에도 같고, 자체 저장·읽기 코드가 남지 않는다.
+- [ ] 주기를 바꾼 직후 지연 경보가 잘못 울리지 않는다.
+- [ ] 갱신 정책으로 꺼 둔 자료를 어느 경로로도 켤 수 없다.
+- [ ] Manager의 공용 host 감시가 읽어 둔 cron을 쓴다. Map보다 먼저 한다.
+- [ ] Map과 Transport가 채택하고, 부하 측정이 수집을 느리게 하지 않는지 운영에서 본다.
+
+## 검증 명령
+
+```bash
+python3 -B -X utf8 tools/validate_plan.py
+python3 -B -X utf8 tools/validate_document_links.py
+git diff --check
+```
+
+## evidence
+
+- 2026-12-23: 설계. 공용과 일곱 앱의 main, Dagster 1.13.35 소스를 읽었다.
+- 2026-12-23: 화면 시안 네 개(1440px, 390px)를 소유자가 승인했다. 구현한 화면을 같은 크기로 그려 넘침과 겹침이 없는 것을 확인했다. 가짜 값으로 그린 것이고 실제 앱에서는 NOT_RUN이다.
+- 2026-12-23: 모듈별 시험을 PostgreSQL 18, 실제 Dagster code server, 실제 Linux 프로세스에서 통과했다. 전체 시험은 최종 head에서 한다.
+
+## rollback
+
+공용은 PR을 되돌리면 된다. 앱은 앱 PR을 되돌리고 새 표는 남겨 둔다. 저장한 값이 있는 DB에서 옛 이미지로 돌아가는 시험을 배포 전에 한다.

@@ -63,6 +63,13 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
 
 ## 1.9.0 다음 패치에서 할 일
 
+- [ ] **막힌 이유 `POLICY_DISABLED`의 문구:** `ops-status.ts`의 `OPS_DISABLED_REASON_LABELS`에 "갱신 정책이 꺼져 있습니다. 데이터셋 정책을 확인하세요."를 더한다. Map의 데이터셋 화면과 일정 화면이 함께 쓴다. Map API는 `TARGETED_POLICY_DISABLED`도 보내며 이 코드도 표에 없다. 어느 정책을 가리키는지 Map에서 확인하고 문구를 함께 정한다.
+- [ ] **Dagster의 `SUSPENDED` 실행:** Dagster 1.13.35는 외부 작업을 기다리며 멈춘 실행을 `SUSPENDED`로 두고 끝나지 않은 상태로 센다. Common의 상태 목록에는 이 값이 없어 그런 실행이 "실행 중" 목록에서 빠진다. `dagster.yaml`의 `suspended_runs.enabled`를 켜야 생기고 기본값은 꺼짐이라 급하지 않다. **이 설정을 켜기 전에 끝낸다.** 2026-12-23에 코드와 배포된 패키지를 읽어 확인했고 실제 실행으로 재현하지는 않았다.
+  - **분류 목록:** `dagster_diagnostics.ACTIVE_RUN_STATUSES`, `dagster.ACTIVE_STATUSES`, `dagster_ops`의 재실행 중복 확인과 취소 가능 목록, `address_dagster`의 중복 실행 확인, `ops.models.RunStatus`와 여기서 만든 UI 계약, UI의 `ops-run-detail.tsx`, `ops-run-events.ts`, `ops-status.ts`, `dagster-model.ts`, `address-refresh.tsx`를 함께 본다. 중복 확인에서 빠지면 멈춘 실행이 있는데 같은 작업을 또 시작할 수 있다.
+  - **그대로 둘 것:** `ops.resource_snapshot`의 `active` 수. Dagster도 `SUSPENDED`를 실행 자리를 차지하지 않는 상태로 센다. `dagster_run_completion`의 시간 초과 기준은 멈춘 실행에 맞는지 따로 정한다.
+  - **조회 조건:** Dagster 1.13.24의 GraphQL `RunStatus`에는 `SUSPENDED`가 없다. 조건에 넣어 보내면 조회 전체가 거절된다. 분류 목록과 조회 조건을 나누고, 조회 조건에는 host가 이 값을 알 때만 넣는다. 두 버전의 host로 시험한다.
+  - **앱:** Geo, Transport, forest는 `ACTIVE_RUN_STATUSES`를, Concierge의 일부는 `ACTIVE_STATUSES`를 가져다 쓴다. PinVi, Weather, Map과 Concierge의 운영 조회에는 자체 목록이 있어 따로 고친다. Manager는 `dagster_diagnostics.py`의 사본과 자체 목록을 둘 다 쓰므로 새 사본을 받고 자체 목록도 고친다. Manager의 할 일은 [`docs/tasks.md`](https://github.com/digitie/kor-travel-docker-manager/blob/main/docs/tasks.md)의 `T-DAGSTER-SUSPENDED-20261223`이다([#778](https://github.com/digitie/kor-travel-docker-manager/pull/778)). Geo처럼 모르는 상태를 `NOT_STARTED`로 바꾸는 곳은 멈춘 실행을 "대기"로 보인다.
+- [ ] **cryptography 51 이음 기준 지우기:** 앱이 다음 버전 PR에서 고정을 main의 커밋으로 옮기면 지운다. `bridge/py-1.11-crypto-51`은 forest, `bridge/py-1.11-crypto-51-ui-1.7.4`는 Transport와 Geo, `bridge/crypto-51-py-1.10`은 PinVi를 본다. 해당 앱의 main과 열린 PR에 그 커밋이 남아 있지 않은 것을 확인한 뒤 브랜치와 태그를 함께 지운다. 먼저 지우면 앱의 CI가 기준을 내려받지 못한다. 커밋은 [작업 기록](../journal.md)에 있다.
 - [ ] **쓰던 내용이 있는 창:** 확인 창이 뜬 직후(약 30~180ms) 뒤로 가기를 한 번 더 누르면 묻지 않고 나갈 수 있다. UI 1.8.0부터 있던 한계다. 되돌리기가 끝날 때까지 두 번째 이동도 되돌리거나 입력을 임시 저장하는 방법을 검토한다.
 - [ ] **창을 닫은 직후의 뒤로 가기:** 닫은 창의 방문 기록을 지우는 약 20ms 동안 뒤로 가기가 오면 한 단계 덜 돌아갈 수 있다. PinVi의 CI에서 한 번 보았고 아직 재현하지 않았다. 위 항목과 함께 확인한다. 브라우저 시험은 기록이 정리된 뒤 뒤로 가야 한다.
 - [ ] **서버 중계의 경로 검증:** 앱마다 쓰는 ID 형식을 먼저 확인하고 공용 규칙을 맞춘다.

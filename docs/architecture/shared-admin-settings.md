@@ -7,13 +7,16 @@ Map·Geo·Concierge의 관리 화면 "설정"에 있던 공개 API 키, 로그�
 | export | 역할 | 주요 props | 마크업 계약(`data-slot`) |
 |---|---|---|---|
 | `SettingsSection` | 제목·설명·본문 카드와 선택적 저장 막대 | `title`, `description?`, `actions?`, `headingLevel?`(2), `ariaLabel?`, `save?: {onSave, label?("저장"), disabled?, disabledReason?, pending?, notice?: {tone: "success"\|"error"\|"info", message}, formId?}` | `settings-section`, `settings-save-bar`, `settings-notice`(항상 있는 `role=status`, 오류는 따로 그리는 `role=alert`) |
-| `SecretStatusBadge` | 비밀값 설정 상태 | `status: {configured, hint?, error?}` | `secret-status-badge`(`data-state=configured\|missing\|error`) |
-| `SecretField` | 쓰기 전용 password 입력. 저장된 값은 표시하지 않고 비워 두면 유지 | `label`, `status`, `value`, `onChange`, `description?`, `disabled?`, `name?`, `placeholder?` | `secret-field` |
-| `SecretSettingsForm` | 여러 비밀값 + 저장 한 번(Enter 제출) | `title`, `fields: {key, label, description?, status}[]`, `onSave(changed)`, `canEdit?`(true; false면 입력 없이 상태만), `readOnlyNotice?`("관리자만 변경할 수 있습니다."), `saveLabel?` | `secret-settings-form`(`data-readonly`) |
+| `SecretStatusBadge` | 비밀값 설정 상태 | `status: {configured, hint?, error?}`, `label?`(상태 글자. 읽을 수 없는 상태는 바꾸지 않는다) | `secret-status-badge`(`data-state=configured\|missing\|error`) |
+| `SecretField` | 쓰기 전용 password 입력. 저장된 값은 표시하지 않고 비워 두면 유지 | `label`, `status`, `value`, `onChange`, `description?`, `statusLabel?`, `origin?`, `action?`, `disabled?`, `name?`, `placeholder?` | `secret-field`, `secret-field-origin`(`data-source=db\|env`) |
+| `SecretSettingsForm` | 여러 비밀값 + 저장 한 번(Enter 제출) | `title`, `fields: {key, label, description?, status, statusLabel?, source?, updatedAt?, updatedBy?}[]`, `onSave(changed)`, `onClear?(key)`, `clearDescription?`, `errorMessage?(error)`, `canEdit?`(true; false면 입력 없이 상태만), `readOnlyNotice?`("관리자만 변경할 수 있습니다."), `saveLabel?` | `secret-settings-form`(`data-readonly`), `secret-field-clear` |
+| `providerKeyField` | 공용 관리 API의 한 줄을 `SecretSettingsForm`의 필드로 바꾸는 함수 | `ProviderKeyItem` | 없음 |
 | `AuthEventTable` | 로그인·로그아웃 기록(읽기 전용) | `rows?: AuthEventRow[]`, `loading?`, `error?`(true면 기본 문구), `onRetry?`, `ariaLabel?`("로그인 기록"), `emptyMessage?` | `auth-event-table`(`data-state=loading\|error\|empty\|ready`), `auth-event-row`, `auth-event-error` |
 | `PublicApiKeyPanel` | 공개 API 키 발급·목록·폐기 | `keys?`, `onCreate({label, scope?}) => {key}`, `onRevoke(id)`, `scopeOptions?`, `defaultScope?`, `labelMaxLength?`(80), `labelPlaceholder?`("예: 운영 연동"), `loading?`, `error?`, `onRetry?`, `canEdit?`(true), `createLabel?`("랜덤 생성"), `title?`, `description?` | `public-api-key-panel`, `public-api-key-form`, `public-api-key-created`, `public-api-key-value`, `public-api-key-copy`, `public-api-key-row`(`data-state`), `public-api-key-revoke` |
 
-- `SecretSettingsForm`은 앞뒤 공백을 제거한 비어 있지 않은 입력만 `onSave`에 넘긴다. 성공하면 입력을 비우고, 실패하면 입력을 남긴 채 일반 오류 문구만 보인다. 예외 원문은 비밀값이 섞일 수 있어 표시하지 않는다.
+- `SecretSettingsForm`은 앞뒤 공백을 제거한 비어 있지 않은 입력만 `onSave`에 넘긴다. 성공하면 입력을 비우고, 실패하면 입력을 남긴 채 일반 오류 문구만 보인다. 예외 원문은 비밀값이 섞일 수 있어 표시하지 않는다. 앱이 아는 오류 코드의 문구는 `errorMessage`로 넘긴다.
+- `onClear`를 넘기면 `source`가 `db`인 필드에 "저장한 값 지우기"가 생긴다. 확인창을 거치고, 끝나면 결과 안내로 초점을 옮긴다. 암호화 키가 없어도 지울 수 있으므로 `canEdit`가 false여도 보인다. 권한이 없는 사용자에게는 앱이 넘기지 않는다.
+- 출처 줄은 `관리 화면에서 저장 · 시각(KST) · 사람` 또는 `환경 설정의 값 사용`이다. 읽기 전용 목록도 설명과 출처를 보인다.
 - `AuthEventRow`는 `{id, at, type: "login"|"logout", outcome: "success"|"failure", username?, reason?, client?}`다. `at`은 오프셋이 있는 ISO 8601이며 KST로 표시한다. 해석할 수 없으면 `—`다.
 - `PublicApiKeyRow`는 `{id, label?, keyHint, state: "active"|"revoked", createdAt, revokedAt?, scope?}`다. 발급 원문 키는 한 번만 표시하고 패널 밖에 보관하지 않으며 live region 밖에 두어 자동 낭독하지 않는다. 폐기는 `TriggerConfirm` 확인창을 거치고 성공하면 결과 안내로 포커스를 옮긴다. `scopeOptions`가 없으면 `defaultScope`는 쓰지 않는다. `SecretStatusBadge`는 hint를 끝 4자로 자른다.
 - 패키지는 `data-testid`를 하드코딩하지 않는다([UC-3.2](../standards/ui-contract.md)). e2e는 위 `data-slot`, 역할, 문구로 요소를 찾는다.
@@ -27,6 +30,8 @@ core 의존만 쓴다(stdlib).
 - `secret_hint(value, *, length=4)`: 끝 4자. 값이 길이의 3배(12자)보다 짧거나 비어 있으면 `None`이다.
 - `redact_secrets(payload, secret_keys=())`: 감사 기록용 가린 사본. 운영 콘솔 가림 규칙(`ops/redaction.json`)이 정본이며 `secret_keys`는 키를 더하기만 한다. 명시한 키는 정본의 계약 허용 키(`signature` 등)보다 우선해 가린다. 키는 대소문자·`-`·`_`를 무시해 비교하고 값 문자열 안의 토큰·URL 자격 정보·개인정보 패턴도 가린다. 대체 문자열 `REDACTED`는 `[REDACTED]`다. `secret_keys`에 문자열 하나를 넘기면 `TypeError`다. JSON 호환 값만 순회하므로 dataclass·모델은 먼저 dict로 바꾼다.
 - `AuthEventRecord(id, at, type, outcome, username=None, reason=None, client=None)`: `id`는 비어 있지 않은 문자열, `at`은 시간대가 있는 datetime이어야 한다. `.to_dict()`가 UI `AuthEventRow`를 만든다. `reason`·`client`는 화면에 그대로 보이므로 비밀값을 넣지 않고 개인정보는 앱 정책대로 줄인다.
+
+외부 API 키의 저장과 읽기는 `kortravelcommon.provider_keys`가 맡는다. 표 선언, 동기·비동기 저장소, 관리 API 모델, 교체 명령, 지표, 계약 시험이 있다. 쓰는 법은 [채택 안내](../runbooks/provider-keys-adoption.md)를 본다.
 
 T-306에서 계획한 앱 환경 설정 베이스(`BaseAppSettings`)는 이 모듈과 다르다. T-306을 구현할 때는 다른 모듈 이름(예: `app_settings`)을 쓴다.
 

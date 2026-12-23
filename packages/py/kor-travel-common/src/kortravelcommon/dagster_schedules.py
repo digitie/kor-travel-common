@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """위치마다 중복 실행 방지와 시간대·기본 상태를 한 번만 정한다."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from dagster import DefaultScheduleStatus, ScheduleDefinition
@@ -21,7 +21,9 @@ def schedule_factory(
     if not project.strip() or not location_name.strip() or not timezone.strip():
         raise ValueError("프로젝트, 코드 위치, 시간대가 필요합니다.")
 
-    def schedule(*, job: Any, cron_schedule: str, **kwargs: Any) -> ScheduleDefinition:
+    def schedule(
+        *, job: Any, cron_schedule: str | Sequence[str], **kwargs: Any
+    ) -> ScheduleDefinition:
         return coalescing_schedule(
             job=job, cron_schedule=cron_schedule, project=project, location_name=location_name,
             execution_timezone=timezone, default_status=default_status, **kwargs,

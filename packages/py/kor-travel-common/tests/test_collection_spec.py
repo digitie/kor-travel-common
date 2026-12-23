@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""수집 설명의 형식, 검사, 주소 점검 시험."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from kortravelcommon import collection_links, collection_spec
+from kortravelcommon.collection_spec import (
+    INTERNAL,
+    NOT_REQUIRED,
+    TO_CONFIRM,
+    Cadence,
+    CollectionCatalog,
+    CollectionSpec,
+    EditRule,
+    Quota,
+    Recommendation,
+    check_collections,
+    collections_markdown,
+    cron_view,
+    spec_payload,
+    url_problem,
+)
+from kortravelcommon.cron_period import cron_fires, cron_for_month, cron_period, max_daily_runs
+from kortravelcommon.cron_text import describe_cron
+
+FERRY = CollectionSpec(
+    schedule="ferry_timetable",
+    label="여객선 시간표",
+    kind="timetable",
+    provides="항로와 출발 시각",
+    source="보기용 기관",
+    source_update="하루 한 번",
+    terms="출처 표시",
+    quota=Quota(daily_limit=lambda: 1000, daily_share=300),
+    apply_url="https://www.data.go.kr/data/15000001/openapi.do",
+    docs_url="https://www.data.go.kr/data/15000001/openapi.do",
+    recommended=Recommendation(cron="45 2-22/4 * * *", reason="하루 한 번 바뀌고 12분 걸린다"),
+    edit=EditRule(
+        editable=frozenset({"interval", "time"}),
+        min_interval=timedelta(hours=4), max_interval=timedelta(days=1),
+        calls_per_run=30, budget_group="ferry",
+    ),
+)
+PURGE = CollectionSpec(
+    schedule="purge", label="오래된 기록 정리", kind=INTERNAL,
+    provides="보존 기간이 지난 기록 삭제",
+    recommended=Recommendation(cron="20 4 * * *", reason="수집이 적은 때"),
+    edit=EditRule(locked_reason="운영 작업"),
+)
+CATALOG = CollectionCatalog(
+    (FERRY, PURGE), {"ferry_timetable": "45 */4 * * *", "purge": "20 4 * * *"}
+)
+
+
+def _fields(spec: CollectionSpec, **catalog: object) -> set[str]:
+    found = check_collections(replace(CATALOG, specs=(spec, PURGE), **catalog))
+    return {problem.field for problem in found}
+
+
+def test_complete_catalog_passes() -> None:
+    assert check_collections(CATALOG) == []
+
+
+def test_every_schedule_needs_exactly_one_spec() -> None:
+    missing = check_collections(replace(CATALOG, specs=(FERRY,)))
+    assert [(p.schedule, p.message) for p in missing] == [("purge", "설명이 없습니다.")]
+    twice = check_collections(replace(CATALOG, specs=(FERRY, FERRY, PURGE)))
+    assert [p.message for p in twice] == ["설명이 두 개입니다."]
+    gone = check_collections(replace(CATALOG, schedules={"purge": "20 4 * * *"}))
+    assert [p.message for p in gone] == ["코드에 없는 일정입니다."]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["label", "provides", "source", "source_update", "terms", "quota", "apply_url", "docs_url"],
+)
+def test_empty_field_fails(name: str) -> None:
+    empty = " " if name in {"label", "provides", "source"} else None
+    assert _fields(replace(FERRY, **{name: empty})) == {name}
+
+
+def test_apply_page_may_be_not_required_but_docs_page_may_not() -> None:
+    assert _fields(replace(FERRY, apply_url=NOT_REQUIRED)) == set()
+    assert _fields(replace(FERRY, docs_url=NOT_REQUIRED)) == {"docs_url"}
+    assert _fields(replace(FERRY, quota=Quota(daily_limit=NOT_REQUIRED))) == set()
+
+
+def test_to_confirm_list_only_shrinks() -> None:
+    unknown = replace(FERRY, docs_url=TO_CONFIRM, quota=Quota(daily_limit=TO_CONFIRM))
+    listed = frozenset({("ferry_timetable", "docs_url"), ("ferry_timetable", "quota")})
+    assert _fields(unknown) == {"docs_url", "quota"}
+    assert _fields(unknown, to_confirm=listed) == set()
+    assert _fields(FERRY, to_confirm=listed) == {"docs_url", "quota"}
+
+
+def test_internal_job_has_no_source_and_cannot_be_edited() -> None:
+    wrong = replace(PURGE, source="x", edit=EditRule(editable=frozenset({"switch"})))
+    found = {p.field for p in check_collections(replace(CATALOG, specs=(FERRY, wrong)))}
+    assert found == {"source", "edit"}
+
+
+def test_edit_rule_and_recommendation() -> None:
+    owner = replace(FERRY, recommended=replace(FERRY.recommended, decided_by_owner=True))
+    assert _fields(owner) == {"edit"}
+    assert _fields(replace(FERRY, edit=EditRule())) == {"edit"}
+    assert _fields(replace(FERRY, edit=replace(FERRY.edit, max_interval=None))) == {"edit"}
+    often = replace(FERRY, recommended=Recommendation(cron="0 * * * *", reason="x"))
+    assert _fields(often) == {"recommended"}
+    broken = replace(FERRY, recommended=Recommendation(cron="0 25 * * *", reason=" "))
+    assert _fields(broken) == {"recommended"}
+    retry = Recommendation(cron="0,15 0,8 * * *", reason="x")
+    locked = replace(FERRY, recommended=retry, edit=EditRule(locked_reason="재시도 시각"))
+    assert _fields(locked) == {"recommended"}
+    said = replace(locked, recommended=replace(retry, text="하루 2번, 실패하면 15분 뒤 다시"))
+    assert _fields(said) == set()
+    assert collection_spec.cron_text(said, "0,15 0,8 * * *") == "하루 2번, 실패하면 15분 뒤 다시"
+    assert collection_spec.cron_text(said, "0 8 * * *") == "매일 08:00"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.data.go.kr/data/15044967/fileData.do",
+        "https://data.kric.go.kr/rips/M_01_02/detail.do?id=182&service=trainUseInfo",
+    ],
+)
+def test_public_urls_pass(url: str) -> None:
+    assert url_problem(url) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://www.data.go.kr/x",
+        "https://someone@www.data.go.kr/x",
+        "https://www.data.go.kr:8443/x",
+        "https://203.0.113.7/x",
+        "https://localhost/x",
+        "https://www.data.go.kr/x?serviceKey=abc",
+        "https://www.data.go.kr/x?a=" + "A1" * 20,
+        "https://www.data.go.kr/x#access_token=abc",
+        "https://www.data.go.kr/x y",
+        "https://www.data.go.kr/가",
+        "https://[broken",
+        "",
+    ],
+)
+def test_unsafe_urls_fail(url: str) -> None:
+    assert url_problem(url) is not None
+
+
+def test_payload_reads_the_quota_setting_and_marks_links() -> None:
+    body = spec_payload(replace(FERRY, apply_url=NOT_REQUIRED))
+    assert body["quota"] == {"state": "known", "daily_limit": 1000, "daily_share": 300}
+    assert body["apply"] == {"state": "not_required", "url": None}
+    assert body["docs"] == {"state": "url", "url": FERRY.docs_url}
+    assert spec_payload(PURGE)["quota"]["state"] == "none"  # type: ignore[index]
+
+
+LANDSLIDE = ("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11-12 *")
+
+
+def test_seasonal_schedule_shows_the_current_season_first() -> None:
+    spec = replace(FERRY, edit=EditRule(), recommended=Recommendation(
+        cron=LANDSLIDE, reason="여름에는 한 시간 안에 받는다", decided_by_owner=True))
+    assert _fields(spec) == set()
+    winter = cron_view(spec, LANDSLIDE, today=date(2026, 12, 23))
+    assert winter["text"] == "11~4월 1시부터 4시간마다, 20분"
+    assert winter["notes"] == ["5~10월 매시 20분"]
+    summer = cron_view(spec, str(list(LANDSLIDE)), today=date(2027, 7, 1))
+    assert summer["text"] == "5~10월 매시 20분"
+    assert summer["cron"] == winter["cron"]
+    raw = str(winter["cron"])
+    assert cron_period(cron_for_month(raw, 7)).max_gap_seconds == 3600  # type: ignore[union-attr]
+    assert cron_period(raw).max_gap_seconds == 4 * 3600  # type: ignore[union-attr]
+    # 달이 겹치면 계절별 주기가 아니다.
+    assert describe_cron('["0 1 * * *", "0 2 * * *"]').startswith("cron")
+
+
+@pytest.mark.parametrize(
+    ("cadence", "cron", "note"),
+    [
+        (Cadence(every="6개월에 한 번", mode="retry"), "20 4 2-8 1,7 *",
+         "해마다 1월·7월 2~8일 04:20, 받으면 남은 날은 건너뜀"),
+        (Cadence(every="역마다 7일에 한 번", mode="check"), "0 * * * *",
+         "매시 정각, 확인해 때가 된 것만 받음"),
+    ],
+)
+def test_cadence_is_what_the_screen_shows_first(cadence: Cadence, cron: str, note: str) -> None:
+    spec = replace(FERRY, cadence=cadence, edit=EditRule(),
+                   recommended=Recommendation(cron=cron, reason="x", decided_by_owner=True))
+    assert _fields(spec) == set()
+    assert cron_view(spec, cron) == {"cron": cron, "text": cadence.every, "notes": [note]}
+    assert _fields(replace(spec, cadence=replace(cadence, mode="x"))) == {"cadence"}
+
+
+def test_markdown_has_no_quota_numbers() -> None:
+    table = collections_markdown(CATALOG)
+    assert "여객선 시간표" in table and "[설명](https://www.data.go.kr" in table
+    assert "1000" not in table and "300" not in table
+
+
+def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    target = f"{__name__}:CATALOG"
+    monkeypatch.setitem(__import__("sys").modules, __name__, __import__("types").SimpleNamespace(
+        CATALOG=CATALOG, BROKEN=replace(CATALOG, specs=(FERRY,)), OTHER=1,
+    ))
+    assert collection_spec.main([target]) == 0
+    assert collection_spec.main([target, "--markdown"]) == 0
+    assert "| 수집 |" in capsys.readouterr().out
+    assert collection_spec.main([f"{__name__}:BROKEN"]) == 1
+    assert "purge: schedule" in capsys.readouterr().err
+    assert collection_spec.main([]) == 2
+    with pytest.raises(SystemExit):
+        collection_spec.main([f"{__name__}:OTHER"])
+
+
+def test_link_check_opens_each_url_once_and_never_fails() -> None:
+    opened: list[str] = []
+
+    def fetch(url: str) -> int | None:
+        opened.append(url)
+        return None
+
+    results = collection_links.check_links(CATALOG, fetch=fetch, sleep=lambda _: None)
+    assert opened == [FERRY.docs_url]
+    assert not results[0].ok and results[0].schedules == ("ferry_timetable",)
+
+
+@pytest.mark.parametrize(
+    ("cron", "text"),
+    [
+        ("0 * * * *", "매시 정각"),
+        ("10 * * * *", "매시 10분"),
+        ("*/5 * * * *", "5분마다"),
+        ("1-59/5 * * * *", "5분마다, 1분부터"),
+        ("30 3 * * *", "매일 03:30"),
+        ("0 0,8,16 * * *", "하루 3번, 0시·8시·16시"),
+        ("45 2-22/4 * * *", "2시부터 4시간마다, 45분"),
+        ("10 22 * * 0", "매주 일요일 22:10"),
+        ("0 4 * * 1,7", "매주 월·일요일 04:00"),
+        ("25 2 7 * *", "매월 7일 02:25"),
+        ("10 2 9-15 * *", "매월 9~15일 02:10"),
+        ("0 3 */3 * *", "매월 1일부터 3일 간격 03:00"),
+        ("20 4 2-8 1,7 *", "해마다 1월·7월 2~8일 04:20"),
+        ("0,15 0,1,3 * * *", "cron 0,15 0,1,3 * * *"),
+        ("0 3 1 * 1", "cron 0 3 1 * 1"),
+        ("nope", "cron nope"),
+    ],
+)
+def test_describe_cron(cron: str, text: str) -> None:
+    assert describe_cron(cron) == text
+
+
+def test_cron_fires_and_daily_runs() -> None:
+    start = datetime(2026, 12, 23, 8, 45)
+    assert cron_fires("45 */4 * * *", start, datetime(2026, 12, 23, 17)) == [
+        start, datetime(2026, 12, 23, 12, 45), datetime(2026, 12, 23, 16, 45),
+    ]
+    assert cron_fires('["0 9 * * *", "0 9,10 * * *"]', start, datetime(2026, 12, 23, 12)) == [
+        datetime(2026, 12, 23, 9), datetime(2026, 12, 23, 10),
+    ]
+    assert cron_fires("0 0 * * *", start, start) == []
+    assert (max_daily_runs("*/5 * * * *"), max_daily_runs("0 3 31 4 *")) == (288, 0)
+    assert max_daily_runs("0 1,2 1 * *") == 2
+    for bad in ("x", "", "0 25 * * *"):
+        with pytest.raises(ValueError):
+            cron_fires(bad, start, start + timedelta(days=1))
+    with pytest.raises(ValueError):
+        cron_fires("0 0 * * *", start, start + timedelta(days=500))

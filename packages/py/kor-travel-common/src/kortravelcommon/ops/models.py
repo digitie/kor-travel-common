@@ -1235,6 +1235,7 @@ class OpsHost(_Model):
     host: str
     cpu_pct: Metric | None
     load1: Metric | None
+    cpu_count: Count | None = None
     mem_used_bytes: Count | None
     mem_total_bytes: Count | None
     psi: OpsPressure | None
@@ -1517,6 +1518,256 @@ class OpsStatusPanelList(_Model):
 OpsDatasetDetail.model_rebuild()
 
 
+# 수집 화면(`docs/architecture/schedule-settings.md` §10) -------------------------
+class OpsCronView(_Model):
+    """화면에 보일 주기. `text`를 크게, `notes`(다른 계절, 실제 실행 시각)를 아래 줄에 적는다."""
+
+    cron: str
+    text: str
+    notes: list[str]
+
+
+class OpsRecommendedCron(OpsCronView):
+    reason: str
+    decided_by_owner: bool
+
+
+CollectionLinkState = Literal["url", "not_required", "to_confirm", "none"]
+
+
+class OpsCollectionLink(_Model):
+    state: CollectionLinkState
+    url: str | None
+
+
+class OpsCollectionQuota(_Model):
+    state: Literal["known", "not_required", "to_confirm", "none"]
+    daily_limit: int | None
+    daily_share: int | None
+
+
+class OpsCollectionAbout(_Model):
+    """수집 설명. 정본은 앱의 `CollectionSpec`이다."""
+
+    source: str | None
+    source_update: str | None
+    terms: str | None
+    to_confirm: list[str]
+    apply: OpsCollectionLink
+    docs: OpsCollectionLink
+    quota: OpsCollectionQuota
+
+
+class OpsCollectionEdit(_Model):
+    editable: list[Literal["interval", "time", "switch"]]
+    locked_reason: str | None
+    min_interval_seconds: int | None
+    max_interval_seconds: int | None
+
+
+class OpsCollectionRun(_Model):
+    run_id: str
+    status: str
+    started_at: Instant | None
+    seconds: float | None
+
+
+class OpsCollectionLoad(_Model):
+    """실행 하나가 쓴 자원. DB 값은 이 실행의 연결만 센 추정이다."""
+
+    run_id: str
+    started_at: Instant
+    seconds: float
+    cpu_seconds: float
+    peak_rss_bytes: int
+    read_bytes: int
+    write_bytes: int
+    db_active_seconds: float
+    db_lock_seconds: float
+    db_read_bytes: int
+    db_wal_bytes: int
+    unusual: list[str]
+    """평소보다 큰 칸의 이름."""
+    together: int | None = None
+    """같은 때 함께 돈 모든 앱의 수집 수(자신 포함). 상세의 최근 15번에만 있다."""
+
+
+class OpsCollectionUsual(_Model):
+    field: str
+    typical: float
+    high: float
+
+
+CollectionCadence = Literal["retry", "resume", "check"]
+
+
+class OpsCollection(_Model):
+    schedule: str
+    label: str
+    kind: str
+    kind_label: str
+    provides: str
+    current: OpsCronView
+    default: OpsCronView
+    recommended: OpsRecommendedCron
+    matches_recommended: bool
+    seasonal: bool
+    cadence: CollectionCadence | None
+    enabled: bool | None
+    """일정이 켜져 있는지. Dagster를 읽지 못하면 null이다."""
+    next_run_at: Instant | None
+    next_run_may_skip: bool
+    last_run: OpsCollectionRun | None
+    last_load: OpsCollectionLoad | None
+    crowded_runs: int | None
+    """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
+    edit: OpsCollectionEdit
+    revision: int
+    applied: bool
+    """저장한 주기가 실제 일정에 반영됐는지."""
+    problem: str | None
+    """갱신 정책이 막았거나 저장한 값을 쓸 수 없는 이유."""
+    allowed_actions: list[OpsAllowedAction]
+
+
+class OpsCollectionList(_Model):
+    """`GET {ops}/collections`의 `data`."""
+
+    items: list[OpsCollection]
+
+
+class OpsCollectionChange(_Model):
+    at: Instant
+    actor: str
+    reason: str | None
+    before: str | None
+    after: str | None
+    applied: bool | None
+
+
+class OpsCollectionDetail(_Model):
+    """`GET {ops}/collections/{schedule}`의 `data`."""
+
+    collection: OpsCollection
+    about: OpsCollectionAbout
+    calls_yesterday: int | None
+    recommended_crowded_runs: int | None
+    loads: list[OpsCollectionLoad]
+    usual: list[OpsCollectionUsual]
+    changes: list[OpsCollectionChange]
+
+
+class OpsTimelineRun(_Model):
+    start: Instant
+    may_skip: bool
+    """이미 받았으면 건너뛰는 회차."""
+
+
+class OpsTimelineRow(_Model):
+    app: str
+    own: bool
+    schedule: str
+    label: str
+    seasonal: bool
+    cadence: CollectionCadence | None
+    typical_seconds: float
+    long_seconds: float
+    runs: list[OpsTimelineRun]
+    next_run_at: Instant | None
+    """그날 실행이 없을 때의 다음 실행."""
+
+
+class OpsTimelineCount(_Model):
+    start: Instant
+    end: Instant
+    count: int
+
+
+class OpsCollectionTimeline(_Model):
+    """`GET {ops}/collections/timeline`의 `data`. 하루(00~24시)다."""
+
+    start: Instant
+    end: Instant
+    now: Instant
+    crowd_limit: int
+    rows: list[OpsTimelineRow]
+    counts: list[OpsTimelineCount]
+    missing: list[str]
+    """시간대가 달라 넣지 못한 일정."""
+
+
+class OpsScheduleIssue(_Model):
+    code: ErrorCode
+    message: str
+
+
+class OpsPreviewSide(_Model):
+    view: OpsCronView
+    runs_per_day: int
+    calls_per_day: int | None
+    crowded: list[str]
+    """많이 겹치는 회차의 시작 시각(`HH:MM`)."""
+    next_run_at: Instant | None
+
+
+class OpsCollectionPreview(_Model):
+    """`GET {ops}/collections/{schedule}/preview`의 `data`. 아무것도 바꾸지 않는다."""
+
+    before: OpsPreviewSide
+    after: OpsPreviewSide | None
+    """주기를 해석할 수 없으면 null이다."""
+    daily_share: int | None
+    blockers: list[OpsScheduleIssue]
+    warnings: list[OpsScheduleIssue]
+    timeline: OpsCollectionTimeline | None
+    timeline_before: OpsTimelineRow | None
+    revision: int
+
+
+class OpsLiveRunLoad(_Model):
+    cpu_cores: float
+    rss_bytes: int
+    read_per_second: float
+    write_per_second: float
+    db_sessions: int
+    db_active: int
+    db_waiting: int
+
+
+class OpsLiveRun(_Model):
+    run_id: str
+    app: str
+    own: bool
+    schedule: str | None
+    label: str
+    started_at: Instant | None
+    typical_seconds: float | None
+    long_seconds: float | None
+    load: OpsLiveRunLoad | None
+    """다른 앱의 실행이거나 아직 재지 못했으면 null이다."""
+
+
+class OpsLiveServer(_Model):
+    cpu_pct: Metric | None
+    cpu_count: Count | None
+    mem_used_bytes: Count | None
+    mem_total_bytes: Count | None
+    io_wait_pct: Metric | None
+
+
+class OpsLiveDatabase(_Model):
+    active: int
+    waiting: int
+
+
+class OpsCollectionLive(_Model):
+    """`GET {ops}/collections/live`의 `data`. `server`는 서버 전체, `db`는 이 앱의 DB다."""
+
+    server: OpsLiveServer | None
+    db: OpsLiveDatabase | None
+    runs: list[OpsLiveRun]
+
+
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsSourceStatus,
     OpsPageMeta,
@@ -1574,6 +1825,11 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     OpsWorkItemDetail,
     OpsWorkItemEvents,
     OpsStatusPanelList,
+    OpsCollectionList,
+    OpsCollectionDetail,
+    OpsCollectionTimeline,
+    OpsCollectionPreview,
+    OpsCollectionLive,
 )
 
 

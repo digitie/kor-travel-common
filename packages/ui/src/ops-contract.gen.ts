@@ -206,6 +206,145 @@ export type OpsCodeLocation = {
   updated_at: string | null;
 };
 
+export type OpsCollection = {
+  allowed_actions: Array<OpsAllowedAction>;
+  applied: boolean;
+  cadence: "retry" | "resume" | "check" | null;
+  crowded_runs: number | null;
+  current: OpsCronView;
+  default: OpsCronView;
+  edit: OpsCollectionEdit;
+  enabled: boolean | null;
+  kind: string;
+  kind_label: string;
+  label: string;
+  last_load: OpsCollectionLoad | null;
+  last_run: OpsCollectionRun | null;
+  matches_recommended: boolean;
+  next_run_at: string | null;
+  next_run_may_skip: boolean;
+  problem: string | null;
+  provides: string;
+  recommended: OpsRecommendedCron;
+  revision: number;
+  schedule: string;
+  seasonal: boolean;
+};
+
+/** 수집 설명. 정본은 앱의 `CollectionSpec`이다. */
+export type OpsCollectionAbout = {
+  apply: OpsCollectionLink;
+  docs: OpsCollectionLink;
+  quota: OpsCollectionQuota;
+  source: string | null;
+  source_update: string | null;
+  terms: string | null;
+  to_confirm: Array<string>;
+};
+
+export type OpsCollectionChange = {
+  actor: string;
+  after: string | null;
+  applied: boolean | null;
+  at: string;
+  before: string | null;
+  reason: string | null;
+};
+
+/** `GET {ops}/collections/{schedule}`의 `data`. */
+export type OpsCollectionDetail = {
+  about: OpsCollectionAbout;
+  calls_yesterday: number | null;
+  changes: Array<OpsCollectionChange>;
+  collection: OpsCollection;
+  loads: Array<OpsCollectionLoad>;
+  recommended_crowded_runs: number | null;
+  usual: Array<OpsCollectionUsual>;
+};
+
+export type OpsCollectionEdit = {
+  editable: Array<"interval" | "time" | "switch">;
+  locked_reason: string | null;
+  max_interval_seconds: number | null;
+  min_interval_seconds: number | null;
+};
+
+export type OpsCollectionLink = {
+  state: "url" | "not_required" | "to_confirm" | "none";
+  url: string | null;
+};
+
+/** `GET {ops}/collections`의 `data`. */
+export type OpsCollectionList = {
+  items: Array<OpsCollection>;
+};
+
+/** `GET {ops}/collections/live`의 `data`. `server`는 서버 전체, `db`는 이 앱의 DB다. */
+export type OpsCollectionLive = {
+  db: OpsLiveDatabase | null;
+  runs: Array<OpsLiveRun>;
+  server: OpsLiveServer | null;
+};
+
+/** 실행 하나가 쓴 자원. DB 값은 이 실행의 연결만 센 추정이다. */
+export type OpsCollectionLoad = {
+  cpu_seconds: number;
+  db_active_seconds: number;
+  db_lock_seconds: number;
+  db_read_bytes: number;
+  db_wal_bytes: number;
+  peak_rss_bytes: number;
+  read_bytes: number;
+  run_id: string;
+  seconds: number;
+  started_at: string;
+  together?: number | null;
+  unusual: Array<string>;
+  write_bytes: number;
+};
+
+/** `GET {ops}/collections/{schedule}/preview`의 `data`. 아무것도 바꾸지 않는다. */
+export type OpsCollectionPreview = {
+  after: OpsPreviewSide | null;
+  before: OpsPreviewSide;
+  blockers: Array<OpsScheduleIssue>;
+  daily_share: number | null;
+  revision: number;
+  timeline: OpsCollectionTimeline | null;
+  timeline_before: OpsTimelineRow | null;
+  warnings: Array<OpsScheduleIssue>;
+};
+
+export type OpsCollectionQuota = {
+  daily_limit: number | null;
+  daily_share: number | null;
+  state: "known" | "not_required" | "to_confirm" | "none";
+};
+
+export type OpsCollectionRun = {
+  run_id: string;
+  seconds: number | null;
+  started_at: string | null;
+  status: string;
+};
+
+/** `GET {ops}/collections/timeline`의 `data`. 하루(00~24시)다. */
+export type OpsCollectionTimeline = {
+  counts: Array<OpsTimelineCount>;
+  crowd_limit: number;
+  end: string;
+  missing: Array<string>;
+  now: string;
+  rows: Array<OpsTimelineRow>;
+  start: string;
+};
+
+export type OpsCollectionUsual = {
+  field: string;
+  high: number;
+  typical: number;
+};
+
 export type OpsConcurrency = {
   active: number;
   key: string;
@@ -231,6 +370,13 @@ export type OpsContainer = {
   shared_network?: boolean;
   state: string | null;
   status_text?: string | null;
+};
+
+/** 화면에 보일 주기. `text`를 크게, `notes`(다른 계절, 실제 실행 시각)를 아래 줄에 적는다. */
+export type OpsCronView = {
+  cron: string;
+  notes: Array<string>;
+  text: string;
 };
 
 /** `GET {ops}/dagster/catalog`의 `data`. */
@@ -459,6 +605,7 @@ export type OpsHelloMessage = {
 };
 
 export type OpsHost = {
+  cpu_count?: number | null;
   cpu_pct: number | null;
   disks: Array<OpsDisk> | null;
   host: string;
@@ -573,6 +720,11 @@ export type OpsJobStats7d = {
   success_rate: number | null;
 };
 
+export type OpsLiveDatabase = {
+  active: number;
+  waiting: number;
+};
+
 export type OpsLiveErrorMessage = {
   code: "UNKNOWN_TOPIC" | "SCOPE_DENIED" | "BAD_FILTER" | "TOO_MANY_SUBSCRIPTIONS" | "RATE_LIMITED" | "SINCE_REQUIRED" | "SUB_ID_REUSED" | "BAD_MESSAGE" | "UNAVAILABLE";
   id?: string | null;
@@ -604,6 +756,36 @@ export type OpsLivePollData = {
 export type OpsLiveResetItem = {
   reason: "window_exceeded" | "backpressure";
   sub_id: string;
+};
+
+export type OpsLiveRun = {
+  app: string;
+  label: string;
+  load: OpsLiveRunLoad | null;
+  long_seconds: number | null;
+  own: boolean;
+  run_id: string;
+  schedule: string | null;
+  started_at: string | null;
+  typical_seconds: number | null;
+};
+
+export type OpsLiveRunLoad = {
+  cpu_cores: number;
+  db_active: number;
+  db_sessions: number;
+  db_waiting: number;
+  read_per_second: number;
+  rss_bytes: number;
+  write_per_second: number;
+};
+
+export type OpsLiveServer = {
+  cpu_count: number | null;
+  cpu_pct: number | null;
+  io_wait_pct: number | null;
+  mem_total_bytes: number | null;
+  mem_used_bytes: number | null;
 };
 
 /** `POST {ops}/live/ticket` 응답 `data`. */
@@ -804,6 +986,14 @@ export type OpsPressure = {
   mem_some_pct_2m?: number | null;
 };
 
+export type OpsPreviewSide = {
+  calls_per_day: number | null;
+  crowded: Array<string>;
+  next_run_at: string | null;
+  runs_per_day: number;
+  view: OpsCronView;
+};
+
 /** M3 problem+json + 운영 확장 멤버 `result`·`action_id`(§4.9). */
 export type OpsProblem = {
   action_id?: string | null;
@@ -832,6 +1022,14 @@ export type OpsQuotaUsage = {
   limit: number;
   resets_at?: string | null;
   used: number;
+};
+
+export type OpsRecommendedCron = {
+  cron: string;
+  decided_by_owner: boolean;
+  notes: Array<string>;
+  reason: string;
+  text: string;
 };
 
 export type OpsReplayInfo = {
@@ -965,6 +1163,11 @@ export type OpsScheduleHold = {
   since: string | null;
   source: string;
   until: string | null;
+};
+
+export type OpsScheduleIssue = {
+  code: string;
+  message: string;
 };
 
 /**
@@ -1105,6 +1308,12 @@ export type OpsTickSummary = {
   status: string;
 };
 
+export type OpsTimelineCount = {
+  count: number;
+  end: string;
+  start: string;
+};
+
 /**
  * `GET {ops}/timeline/{request_id}` 응답 `data`. 시각순(오름차순).
  *
@@ -1128,6 +1337,24 @@ export type OpsTimelineItem = {
   level?: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL" | null;
   ref: string;
   summary: string;
+};
+
+export type OpsTimelineRow = {
+  app: string;
+  cadence: "retry" | "resume" | "check" | null;
+  label: string;
+  long_seconds: number;
+  next_run_at: string | null;
+  own: boolean;
+  runs: Array<OpsTimelineRun>;
+  schedule: string;
+  seasonal: boolean;
+  typical_seconds: number;
+};
+
+export type OpsTimelineRun = {
+  may_skip: boolean;
+  start: string;
 };
 
 export type OpsTransaction = {

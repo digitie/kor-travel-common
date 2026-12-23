@@ -29,6 +29,11 @@ from pydantic import BaseModel
 
 from .cursor import CursorTampered
 from .models import (
+    OpsCollectionDetail,
+    OpsCollectionList,
+    OpsCollectionLive,
+    OpsCollectionPreview,
+    OpsCollectionTimeline,
     OpsDagsterCatalog,
     OpsDatasetDetail,
     OpsDatasetList,
@@ -137,6 +142,11 @@ class OpsReaders:
     work_item_events: Reader | None = None
     panels: Reader | None = None
     dependencies: Reader | None = None
+    collections: Reader | None = None
+    collection_timeline: Reader | None = None
+    collection_live: Reader | None = None
+    collection: Reader | None = None
+    collection_preview: Reader | None = None
 
 
 # (reader 이름, 경로, 응답 모델, 목록 여부, 요약)
@@ -159,6 +169,13 @@ _ROUTES: tuple[tuple[str, str, type[BaseModel], bool, str], ...] = (
      "작업 이벤트"),
     ("panels", "/panels", OpsStatusPanelList, False, "앱 상태 패널"),
     ("dependencies", "/dependencies", OpsDependencyList, False, "의존 서비스 상태"),
+    ("collections", "/collections", OpsCollectionList, False, "수집 목록"),
+    # 고정 경로를 일정 이름 경로보다 먼저 등록한다.
+    ("collection_timeline", "/collections/timeline", OpsCollectionTimeline, False, "하루 시간표"),
+    ("collection_live", "/collections/live", OpsCollectionLive, False, "지금 도는 수집"),
+    ("collection", "/collections/{schedule}", OpsCollectionDetail, False, "수집 상세"),
+    ("collection_preview", "/collections/{schedule}/preview", OpsCollectionPreview, False,
+     "주기를 바꾸기 전 확인"),
 )
 
 _PATH_LIMIT = 256

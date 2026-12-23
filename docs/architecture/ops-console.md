@@ -771,6 +771,8 @@ close code: `4000` 재인증(lease)·클라이언트 stale · `4401` 인증 실�
 
 `DefaultRunLauncher`라 run은 code-server 컨테이너의 자식 프로세스다. 컨테이너 단위 지표로는 run을 구별하지 못한다.
 
+**2026-12-23:** 정기 수집의 부하는 아래의 Unix socket 수집기 대신 [수집 화면](schedule-settings.md#7-겹침-부하-기록-실시간)의 방식으로 잰다. 코드 위치 안의 스레드가 재서 앱 DB에 적는다. in-flight 호출은 아직 다루지 않는다.
+
 - **대응 키**: run worker 시작 시(앱 Dagster 자원 초기화 훅) 프로세스 제목·환경에 `run_id`를 두고, DB 연결 `application_name`을 `dagster-run:<run_id 앞 8자>`로 둔다(앱 채택 체크리스트). 이것으로 `pg_stat_activity`의 세션을 run에 대응한다.
 - **프로세스 표본**: code-server 컨테이너 안의 작은 수집기(`kortravelcommon.ops.procstat`)가 `/proc`에서 run worker(`DAGSTER_RUN_JOB_NAME`·argv의 run_id)를 찾아 CPU 시간·RSS·read/write bytes를 돌려준다. 앱 API leader가 `metrics.run` 구독자가 있을 때만 5초마다 부른다. 네트워크는 프로세스 단위 계수가 없으므로 `/proc/<pid>/net/dev`(컨테이너 네임스페이스 전체)를 쓰고 "컨테이너 전체" 라벨을 붙인다(정확하지 않은 값을 run 값처럼 보이지 않는다).
   - 노출: TCP 포트가 아니라 **컨테이너와 API가 함께 마운트한 Unix socket**(파일 권한으로 API 사용자만) 또는 그것이 불가능하면 앱 비밀 헤더가 필요한 내부 포트. 출력은 허용 목록 필드(`pid`·`run_id`·CPU 시간·RSS·read/write bytes·in-flight 호출 수와 가장 오래된 호출의 target·경과)뿐이며 `/proc/<pid>/environ`·argv 원문은 읽어서 내보내지 않는다(비밀 유출).

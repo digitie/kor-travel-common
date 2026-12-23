@@ -4,9 +4,10 @@
 # Origin: kor-travel-docker-manager@917126a backend/src/kor_travel_docker_manager/services/cron_period.py
 # Derived-From: CronPeriod, cron_period
 # Modified: 2026-12-17 — 앱 설명을 걷어내고 입력 길이·식 개수 상한을 더했다.
-"""cron 식에서 "연속 실행 사이 간격"의 최소·최대만 유도한다(표준 라이브러리만).
+# Modified: 2026-12-23 — 기간 안의 실행 시각(`cron_fires`)과 하루 최대 실행 수를 더했다.
+"""cron 식에서 연속 실행 사이 간격, 기간 안의 실행 시각, 하루 최대 실행 수를 구한다(표준 라이브러리만).
 
-다음 실행 시각 계산기가 아니다. 정체 감시(`kortravelcommon.stall`, "k주기 동안 성공이 없다",
+`cron_period`는 정체 감시(`kortravelcommon.stall`, "k주기 동안 성공이 없다",
 "N분간 tick이 없다")가 주기의 길이만 필요할 때 쓴다. 시각대는 받지 않는다 — 일광 절약 시간이 없는
 시각대(한국)에서는 간격이 시각대와 무관하다. DST가 있는 시각대의 전환일 간격은 반영하지 않는다.
 
@@ -23,10 +24,13 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-__all__ = ["CronPeriod", "cron_period"]
+__all__ = [
+    "CronPeriod", "cron_expressions", "cron_fires", "cron_for_month", "cron_key", "cron_period",
+    "max_daily_runs",
+]
 
 _ALIASES = {
     "@yearly": "0 0 1 1 *",
@@ -101,7 +105,9 @@ def _parse_field(field: str, low: int, high: int, names: dict[str, int] | None =
     return values
 
 
-def _fires(expression: str) -> Iterable[_dt.datetime]:
+def _fires(
+    expression: str, start: _dt.datetime = _REFERENCE, days_ahead: int = _HORIZON_DAYS,
+) -> Iterable[_dt.datetime]:
     text = _ALIASES.get(expression.strip().lower(), expression.strip())
     fields = text.split()
     if len(fields) != 5:
@@ -113,8 +119,8 @@ def _fires(expression: str) -> Iterable[_dt.datetime]:
     weekdays = {value % 7 for value in _parse_field(fields[4], 0, 7, _DOW_NAMES)}
     day_restricted = fields[2] != "*"
     weekday_restricted = fields[4] != "*"
-    for offset in range(_HORIZON_DAYS):
-        day = _REFERENCE + _dt.timedelta(days=offset)
+    for offset in range(days_ahead):
+        day = start + _dt.timedelta(days=offset)
         if day.month not in months:
             continue
         by_day = day.day in days
@@ -149,6 +155,42 @@ def _expressions(raw: str) -> list[str]:
     return [text]
 
 
+def cron_key(cron: str | Sequence[str]) -> str:
+    """cron 하나 또는 여럿을 비교하고 저장할 문자열 하나로 바꾼다. 여럿이면 JSON 목록이다.
+
+    계절마다 주기가 다른 일정은 cron이 여럿이다. Dagster GraphQL이 목록을 Python 표기
+    (``['a', 'b']``)로 돌려주는 것도 같은 모양으로 맞춘다.
+    """
+    if not isinstance(cron, str):
+        parts = [" ".join(part.split()) for part in cron]
+        return parts[0] if len(parts) == 1 else json.dumps(parts)
+    text = cron.strip()
+    if text.startswith("['") and text.endswith("']"):
+        return cron_key(text[2:-2].split("', '"))
+    if text.startswith("["):
+        return cron_key(_expressions(text))
+    return " ".join(text.split())
+
+
+def cron_expressions(raw: str) -> list[str]:
+    """`cron_key` 문자열을 cron 하나씩으로 나눈다."""
+    return _expressions(raw)
+
+
+def cron_for_month(raw: str, month: int) -> str:
+    """계절마다 주기가 다른 일정에서 그달에 도는 cron만 남긴다. 그달에 돌지 않으면 그대로다.
+
+    지연 판정은 가장 긴 간격을 쓴다. 이 함수로 거르지 않으면 여름의 1시간 주기도 겨울의
+    4시간 기준으로 본다.
+    """
+    active = [
+        part for part in _expressions(raw)
+        if len(fields := part.split()) != 5
+        or month in _parse_field(fields[3], 1, 12, _MONTH_NAMES)
+    ]
+    return cron_key(active or _expressions(raw))
+
+
 def cron_period(raw: str | None) -> CronPeriod | None:
     """연속 실행 간격의 최소·최대(초). 해석할 수 없거나 실행이 둘 미만이면 ``None``."""
 
@@ -177,3 +219,34 @@ def cron_period(raw: str | None) -> CronPeriod | None:
         for earlier, later in zip(ordered, ordered[1:], strict=False)
     ]
     return CronPeriod(min_gap_seconds=min(gaps), max_gap_seconds=max(gaps))
+
+
+def cron_fires(raw: str, start: _dt.datetime, end: _dt.datetime) -> list[_dt.datetime]:
+    """``start`` 이상 ``end`` 미만의 실행 시각을 이른 순으로 돌려준다.
+
+    두 시각은 시간대가 없는 그 일정의 현지 시각이다. 한국처럼 일광 절약 시간이 없는 곳에만 쓴다.
+    해석할 수 없는 식과 400일을 넘는 기간은 ``ValueError``다.
+    """
+    if start.tzinfo is not None or end.tzinfo is not None:
+        raise ValueError("시간대가 없는 현지 시각을 받습니다.")
+    if end - start > _dt.timedelta(days=_HORIZON_DAYS):
+        raise ValueError(f"기간은 {_HORIZON_DAYS}일 이하여야 합니다.")
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > _MAX_RAW_CHARS:
+        raise ValueError("cron 식이 비었거나 너무 깁니다.")
+    if end <= start:
+        return []
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    days = (end - midnight).days + 1
+    moments: set[_dt.datetime] = set()
+    for expression in _expressions(raw):
+        moments.update(m for m in _fires(expression, midnight, days) if start <= m < end)
+    return sorted(moments)
+
+
+def max_daily_runs(raw: str) -> int:
+    """하루에 가장 많이 실행되는 날의 실행 수. 400일 안에 한 번도 실행되지 않으면 0이다."""
+    counts: dict[_dt.date, int] = {}
+    fires = cron_fires(raw, _REFERENCE, _REFERENCE + _dt.timedelta(days=_HORIZON_DAYS))
+    for moment in fires:
+        counts[moment.date()] = counts.get(moment.date(), 0) + 1
+    return max(counts.values(), default=0)

@@ -272,6 +272,10 @@
       "types": "./dist/ops.d.ts",
       "import": "./dist/ops.js"
     },
+    "./ops-collections": {
+      "types": "./dist/ops-collections.d.ts",
+      "import": "./dist/ops-collections.js"
+    },
     "./ops-ticket": {
       "types": "./dist/ops-ticket.d.ts",
       "import": "./dist/ops-ticket.js"
