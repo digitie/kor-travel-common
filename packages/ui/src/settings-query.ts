@@ -116,6 +116,7 @@ export interface AdminSettingsSessionOptions {
   roles: AdminRolesState;
   /** 계정 조회가 진행 중인가. 다시 받는 동안도 참이어야 한다. */
   loading: boolean;
+  /** 계정 조회가 실패했는가. 역할 조회의 실패도 `failed`에 넣는다. 넣지 않으면 계속 기다린다. */
   failed: boolean;
   /** 계정을 다시 조회한다. 부르면 `loading`이 바로 참이 되어야 한다. */
   refetch: () => unknown;

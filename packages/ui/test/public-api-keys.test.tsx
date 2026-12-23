@@ -51,7 +51,7 @@ it("시각과 상태를 한국 시각으로 센다", () => {
   expect(lastUsedText(key(), NOW)).toBe("12분 전");
   expect(lastUsedText(key({ last_used_at: "2026-10-02T01:00:00+09:00" }), NOW)).toBe("10월 2일");
   expect(lastUsedText(key({ last_used_at: null }), NOW)).toBe("기록 없음");
-  expect([key(), browser, legacy].map(placeText)).toEqual(["헤더", "브라우저 · map.example", "제한 없음 (예전 키)"]);
+  expect([key(), browser, legacy].map((item) => placeText(item, ["server", "browser"]))).toEqual(["헤더", "브라우저 · map.example", "제한 없음 (예전 키)"]);
   expect([limitText(browser), limitText(legacy)]).toEqual(["1분 300회, 하루 20,000회", "한도 없음"]);
 });
 
@@ -133,6 +133,16 @@ it("주소로 받지 않는 앱은 쓰는 곳을 묻지 않는다", () => {
   show({ places: ["server"] });
   fireEvent.click(screen.getByRole("button", { name: "키 발급" }));
   expect(screen.queryByRole("radio")).toBeNull();
+});
+
+it.each([[["server"], "헤더 (예전 키)"], [undefined, "제한 없음 (예전 키)"]] as const)("받는 방법이 %s인 앱의 예전 키를 “%s”로 적는다", async (places, text) => {
+  show({ keys: [legacy], places });
+  expect(table().getByText(text, { exact: false })).toBeTruthy();
+  fireEvent.click(table().getByRole("button", { name: /키 바꾸기$/ }));
+  expect(within(screen.getByRole("dialog")).getByText(text)).toBeTruthy();
+  press("취소");
+  fireEvent.click(table().getByRole("button", { name: /키 사용량$/ }));
+  expect(await screen.findByText(text, { exact: false })).toBeTruthy();
 });
 
 it("발급에 실패하면 원문이 든 예외를 보이지 않고 창을 남긴다", async () => {

@@ -17,7 +17,7 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import {
-  expiryFromChoice, expiryText, formatCount, keyName, keyState, lastUsedText, limitText, parseLimit, parseSites, placeText,
+  expiryFromChoice, expiryText, formatCount, keyName, keyState, lastUsedText, limitText, parseLimit, parseSites,
   type ExpiryChoice, type ExternalKey, type ExternalKeyChanges, type ExternalKeyIssue, type ExternalKeyIssued, type ExternalKeyLimits,
   type ExternalKeyPlace,
 } from "./public-api-key-model.js";
@@ -219,8 +219,8 @@ function changesOf(item: ExternalKey, next: Pick<ExternalKeyIssue, "per_minute" 
   return changes;
 }
 
-export function ChangeKeyDialog({ item, scopeText, now, onChange, onClose, dialogClassName }: DialogClass & {
-  item: ExternalKey; scopeText: string; now: number; onChange: (changes: ExternalKeyChanges) => Promise<void>; onClose: () => void;
+export function ChangeKeyDialog({ item, scopeText, place, now, onChange, onClose, dialogClassName }: DialogClass & {
+  item: ExternalKey; scopeText: string; place: string; now: number; onChange: (changes: ExternalKeyChanges) => Promise<void>; onClose: () => void;
 }) {
   const browser = !!item.sites?.length;
   const [site, setSite] = useState(() => item.sites?.join(", ") ?? "");
@@ -237,7 +237,7 @@ export function ChangeKeyDialog({ item, scopeText, now, onChange, onClose, dialo
       <dl className={DETAILS}>
         <dt>키</dt><dd className="font-mono">…{item.key_hint}</dd>
         <dt>권한</dt><dd>{scopeText}</dd>
-        <dt>쓰는 곳</dt><dd>{browser ? "브라우저 지도" : item.sites === null ? placeText(item) : "서버나 앱"}</dd>
+        <dt>쓰는 곳</dt><dd>{browser ? "브라우저 지도" : item.sites === null ? place : "서버나 앱"}</dd>
         <dt>지금 만료</dt><dd>{expiryText(item, now)}</dd>
       </dl>
       {browser && <SitesField value={site} sites={sites ?? undefined} onChange={setSite} disabled={task.busy} />}

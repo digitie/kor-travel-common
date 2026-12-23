@@ -130,7 +130,7 @@ LABELER.vocabulary                       # causes + 상태 라벨 — metric 문
 | Geo | `responses._classify_operational_error`(DB `error_type` label), `_datasets`(백업) | DB `error_type`은 `sqlstate_labels` + 확장 라벨(`statement_timeout`·`lock_timeout`·`too_many_connections`…), 백업 상태는 `freshness_state(failing_after_failures=2, sla_seconds=2×간격)` | `mv_not_populated`처럼 메시지로만 아는 것은 규칙 함수가 필요(문구 의존). 지표 이름·label 이름은 앱 계약이라 그대로 |
 | Concierge | `telemetry.classify_error`(저장 문구 키워드), `_provider_error_kind`, transcript 분류 | `_provider_error_kind`는 `type_labels`로 그대로. `classify_error`는 쓰는 시점에 `with_prefix`로 저장하면 scrape의 키워드 판정을 없앨 수 있다(옛 행은 `unclassified`) | transcript 결과 코드(`no_captions`·`blocked`…)는 실패 원인이 아니라 도메인 결과라 대상 밖 |
 | PinVi | `error_class`(클래스·`HTTP<상태>`, 로그·회로·outbox) | metric이 아니므로 필요 없음. 쓰고 싶으면 `label()` | 데이터셋 신선도 없음(Map 미러) |
-| Manager | location 정지 `max(30분, 3 × 최소 간격)`, 무성공 창 `3 × 최대 간격 + 30분` | 임계 식은 `StallPolicy(min_seconds=1800)` + `from_cron(gap="min")`, `StallPolicy(slack_seconds=1800, min_seconds=0)`로 같은 값을 만든다 | 판정 원천이 run이 아니라 Dagster tick이라 `stalled_since`의 run·건너뜀 의미와 다르다 — 임계 계산만 쓴다 |
+| Manager | location 정지 `max(30분, 3 × 최소 간격)`, 무성공 창 `3 × 최대 간격 + 30분` | 임계 식은 `StallPolicy(min_seconds=1800)` + `from_cron(gap="min")`, `StallPolicy(slack_seconds=1800, min_seconds=0)`로 같은 값을 만든다. 계절마다 다르거나 쉬는 달이 있는 일정은 `cron_season`의 간격을 쓴다([지연 판정](schedule-settings.md#지연-판정과-경보)) | 판정 원천이 run이 아니라 Dagster tick이라 `stalled_since`의 run·건너뜀 의미와 다르다 — 임계 계산만 쓴다 |
 
 남는 것은 모두 메시지 문구 판정이거나 앱 고유 도메인 결과다. 메시지 문구 판정은 일부러 기본 판정에 넣지 않았다(문구는 계약이 아니다).
 

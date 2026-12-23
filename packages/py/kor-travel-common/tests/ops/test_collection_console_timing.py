@@ -24,9 +24,12 @@ SEASONAL = cron_key(("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11,12 *"))
         ("20 2,6,10,14,18,22 * * *", datetime(2027, 1, 5, 11, 0), False),
         ("20 4,8,12,16,20,0 * * *", datetime(2027, 1, 5, 12, 30), True),
         ("20 */4 * * *", datetime(2027, 7, 5, 12, 30), True),
+        # 달이 바뀌기 직전에는 다음 회차가 든 달의 간격으로 본다.
+        ("20 2,6,10,14,18,22 * * *", datetime(2027, 10, 31, 23, 30), False),
+        ("20 1,5,9,13,17,21 * * *", datetime(2027, 4, 30, 23, 30), True),
     ],
 )
-def test_skipped_run_is_judged_by_the_interval_of_this_month(
+def test_skipped_run_is_judged_by_the_interval_of_the_month_of_the_next_run(
     after: str, now: datetime, skips: bool,
 ) -> None:
     codes = [issue.code for issue in _timing_warnings(SEASONAL, after, now)]
