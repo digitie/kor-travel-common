@@ -64,6 +64,16 @@
 
    앱의 범위 스크립트가 base를 제대로 가리는지는 확인하지 못한다. 앱의 시험으로 고정한다.
 
+   **쌓은 PR은 main과도 비교하므로 아래 PR의 잘못으로도 막힌다.** 예를 들어 아래 PR에 작업 기록 조각이 없으면 위 PR도 실패한다. 아래 PR을 고친 뒤 위 PR에 반영한다. base가 기본 branch가 아니면 `codex/release-*`로 보내는 PR도 쌓은 PR로 본다. 시험을 모두 돌릴 뿐, 그 이유만으로 막지는 않는다.
+
+   **`[own]` 검사가 비교 기준을 쓰면 명령에 `{base}`를 적는다.** 쌓은 PR에서 바로 아래 branch와 main에 대해 한 번씩 돈다. 환경 변수 `KT_POLICY_BASE`에는 main만 들어 있어, 그것만 읽으면 이 PR이 빠뜨린 것을 놓칠 수 있다.
+
+   ```toml
+   [[own]]
+   name = "조각 규칙"
+   run = ["python3", "scripts/check_fragment_policy.py", "{base}"]
+   ```
+
    **`.github/`나 정책 파일을 바꾼 PR은 사람이 확인한다.** PR은 자기가 바꾼 workflow와 정책 파일로 검사받는다. 표를 지우거나 `outside`, `exceptions`를 늘려도 그 PR에서는 통과할 수 있다. `policy`는 바뀌거나 빠진 설정을 경고로만 알린다.
 
    **`ci.yml`의 `push`는 기본 branch만 둔다.** `push` 실행의 `gate`도 같은 커밋을 head로 하는 PR의 필수 검사로 쓰이는데, 그 실행은 PR에서만 도는 검사를 하지 않는다. 손으로 돌린 실행(`workflow_dispatch`)의 `gate`는 필수 검사로 쓰이지 않으므로 이름을 바꿀 필요가 없다. GitHub가 [그렇게 정했고](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks), 2026-12-23에 앱 PR 3건에서 같은 head의 수동 실행이 PR의 검사 목록에 없는 것을 확인했다.

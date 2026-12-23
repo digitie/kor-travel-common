@@ -293,6 +293,26 @@ def test_standard_base64_keys_are_accepted() -> None:
     assert SecretCipher.from_value(standard, required=True).decrypt(sealed) == PLAIN
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "+//+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",  # openssl rand -base64 32 모양
+        "-__-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",  # 같은 32바이트의 url-safe 모양
+    ],
+)
+def test_value_sealed_by_cryptography_50_is_still_readable(key: str) -> None:
+    """cryptography 50.0.2의 ``Fernet``이 만든 고정 값. 51의 ``Fernet``은 첫 key를 거절한다.
+
+    실행할 때 만든 값은 같은 버전으로 쓰고 읽으므로 버전 사이의 호환을 보지 못한다.
+    key는 시험용이다.
+    """
+    sealed = (
+        "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAJ-gndoNssKi0oV0NUH9ayzMxWcU3a8zARZzIOEQ6vcQ"
+        "gKcaQJyReJWne6m4ErZUPGmvpfAe-lbVY68siTRk74o="
+    )
+    assert SecretCipher.from_value(key, required=True).decrypt(sealed) == "시험용-provider-키"
+
+
 def test_missing_extra_import_error_carries_no_key_locals(monkeypatch: pytest.MonkeyPatch) -> None:
     import traceback as tb
 
