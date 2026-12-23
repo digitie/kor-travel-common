@@ -8,7 +8,7 @@
 
 | 기능 | 새 표 | 환경변수 | 의존성 | 안내 |
 |---|---|---|---|---|
-| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
+| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` 6.1.0과 `motion` 15.0.3 peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기). **Forest와 Transport는 `proxy.ts`의 화면 진입 검사를 `createAdminPageGate`로 바꾼다** |
 | 여러 관리자 계정 | 앱 DB에는 없음. 비밀번호 저장소에 표를 자동으로 더한다 | 새 것은 없음. **처음 비밀번호는 해시여야 한다. 원문으로 둔 환경은 로그인이 503이므로 먼저 해시로 바꾼다.** `<접두>UI_PASSWORD_DB`를 켠 앱만 계정을 더할 수 있다 | 없음 | [관리자 계정 §10](docs/architecture/admin-accounts.md#10-공용-코드) |
@@ -36,7 +36,8 @@
 - `trustedClientIp`가 주소의 표기를 하나로 맞춘다. 포트, 대괄호, zone을 떼고 `::ffff:` 주소는 IPv4로 바꾸며, 주소로 읽을 수 없으면 null이다. Python의 `web.client_ip`도 같은 규칙이다.
 - `createLoginGuard`는 검증 함수가 예외를 던지면 `misconfigured` 대신 `unavailable`을 돌려주고 실패로 세지 않는다. 틀린 비밀번호를 예외로 알리는 앱은 `"invalid"`를 돌려주게 고친다.
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
-- `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
+- `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 가장 긴 간격은 두 해 전체에서 구한다. 여름에만 도는 일정은 전에는 1시간으로 나왔고 이제 쉬는 겨울까지 센다.
+- 공용 부품의 테두리가 색을 직접 정한다(`border-border`). 전역 테두리 색이 없는 앱에서 창 하단, 표, 카드, 안내의 줄이 글자색으로 나오던 것이다. 전역 색이 `--border`와 같은 앱은 바뀌지 않는다. **전역 색을 다르게 정한 앱은 공용 부품의 줄 색이 달라지는지 확인한다.**
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
 - 요청 ID 미들웨어가 요청을 받을 때 `actor_var`를 비우고, 끝나면 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. **`RequestIdMiddleware`보다 바깥에서 `actor_var`를 정하는 앱은 안쪽으로 옮긴다.** `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
@@ -48,6 +49,8 @@
 - 소유자가 정한 주기, 최소 간격, 하루 호출 한도, 꺼 둔 자료는 서버가 저장을 거절한다. Dagster가 거절하거나 우리 계산과 다르게 읽는 cron도 저장하지 않는다. 다른 수집과 겹치거나 메모리가 모자랄 것 같으면 경고한다.
 - `collection_spec`이 수집마다의 설명과 추천 시각을 일정 정의 옆에 두게 한다. `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 CI에 넣으면 빠진 칸을 잡는다.
 - `collection_load`가 실행마다 CPU, 메모리, 디스크, DB 사용을 잰다.
+- `cron_for_month`가 계절마다 주기가 다른 일정에서 그달의 간격을 재는 cron을 준다. `cron_period(cron_for_month(cron, 달))`로 쓴다. 돌지 않는 달이 있는 일정은 쉬는 기간까지 센다.
+- `OpsCollectionsScreen`, `ExternalKeysScreen`, `AdminAccountsSection`이 스스로 여는 창에 앱의 class를 더하려면 `dialogClassName`을 준다.
 
 ### 외부 API 키 저장
 

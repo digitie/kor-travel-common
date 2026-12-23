@@ -255,3 +255,19 @@ it("사용량과 목록을 읽지 못하면 다시 시도하게 한다", async (
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   expect(onRetry).toHaveBeenCalled();
 });
+
+it("이 화면이 여는 창마다 앱이 준 class를 더한다", async () => {
+  show({ dialogClassName: "app-dialog" });
+  fireEvent.click(screen.getByRole("button", { name: "키 발급" }));
+  expect(screen.getByRole("dialog")).toHaveClass("app-dialog", "max-w-lg");
+  type("이름", "여행 지도");
+  press("발급");
+  await screen.findByRole("heading", { name: "키를 발급했습니다" });
+  expect(screen.getByRole("dialog")).toHaveClass("app-dialog", "max-w-lg");
+  fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "닫기" })[0]!);
+  fireEvent.click(table().getByRole("button", { name: "일정 앱 키 바꾸기" }));
+  expect(screen.getByRole("dialog")).toHaveClass("app-dialog", "max-w-lg");
+  press("취소");
+  fireEvent.click(table().getByRole("button", { name: "일정 앱 키 폐기" }));
+  expect(screen.getByRole("alertdialog")).toHaveClass("app-dialog");
+});

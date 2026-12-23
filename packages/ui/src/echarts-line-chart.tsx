@@ -510,7 +510,7 @@ export function EChartsLineChart<TData extends Record<string, unknown>>({
               initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="text-primary bg-background flex items-center justify-center gap-2 rounded-md border px-2 py-0.5 text-sm"
+              className="text-primary bg-background flex items-center justify-center gap-2 rounded-md border border-border px-2 py-0.5 text-sm"
             >
               <div className="border-border border-t-primary h-3 w-3 animate-spin rounded-full border" />
               <span>불러오는 중</span>

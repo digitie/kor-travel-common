@@ -54,6 +54,8 @@ _DOW_NAMES = {
 _REFERENCE = _dt.datetime(2026, 1, 1)
 #: 연 1회 미만 식(2월 29일 등)은 간격을 정할 수 없다 — 지평 안에서 실행이 둘 미만이면 None이다.
 _HORIZON_DAYS = 400
+#: 간격은 두 해를 본다. 한 해 남짓이면 여름에만 도는 일정의 겨울(10월 말~다음 해 5월)이 빠진다.
+_GAP_DAYS = 740
 _DAY_MINUTES = 24 * 60
 
 
@@ -200,24 +202,43 @@ def cron_expressions(raw: str) -> list[str]:
     return _expressions(raw)
 
 
+def _months(expression: str) -> set[int]:
+    """그 cron이 도는 달. 다섯 칸이 아니면 모든 달로 본다."""
+    text = _ALIASES.get(expression.strip().lower(), expression)
+    fields = text.split()
+    return _parse_field(fields[3] if len(fields) == 5 else "*", 1, 12, _MONTH_NAMES)
+
+
 def cron_for_month(raw: str, month: int) -> str:
-    """계절마다 주기가 다른 일정에서 그달에 도는 cron만 남긴다. 그달에 돌지 않으면 그대로다.
+    """그달의 실행 간격을 재는 데 쓸 cron. ``cron_period(cron_for_month(cron, 달))``로 쓴다.
 
-    지연 판정은 가장 긴 간격을 쓴다. 이 함수로 거르지 않으면 여름의 1시간 주기도 겨울의
-    4시간 기준으로 본다.
+    일 년 내내 돌지만 계절마다 주기가 다른 일정(여름 1시간, 겨울 4시간)은 그달에 도는 cron만 골라
+    달을 ``*``로 바꾼다. 달을 남기면 쉬는 여섯 달이 가장 긴 간격이 되어, 겨울에 멈춰도 반년 동안
+    모른다. 고르지 않으면 여름에 멈춘 것도 겨울의 4시간 기준으로 본다.
+
+    **돌지 않는 달이 있는 일정**(1·4·7·10월만, 여름만)은 달을 남긴다. 가장 긴 간격이 쉬는 기간까지
+    세므로 쉬는 달에 거짓 경보가 나지 않는다. 대신 도는 달에 멈춘 것은 이 간격으로 알 수 없다.
+    그것까지 보려면 `cron_fires`로 지난 회차의 시각을 구해 그 뒤에 성공했는지 본다.
+
+    **달이 바뀐 직후**에는 마지막 성공이 지난달일 수 있다. 마지막 성공이 든 달과 지금 달의 간격 가운데
+    긴 쪽을 쓴다. 5월 1일 0시 10분의 마지막 겨울 회차는 이미 두 시간 넘게 지났다.
+
+    실행 시각이나 하루 실행 수, 화면의 글에는 쓰지 않는다. 그때는 원래 cron을 쓴다.
     """
-    active = [
-        part for part in _expressions(raw)
-        if len(fields := part.split()) != 5
-        or month in _parse_field(fields[3], 1, 12, _MONTH_NAMES)
-    ]
-    return cron_key(active or _expressions(raw))
+    parts = _expressions(raw)
+    active = [part for part in parts if month in _months(part)]
+    if active and set().union(*map(_months, parts)) == set(range(1, 13)):
+        fields = [_ALIASES.get(part.strip().lower(), part).split() for part in active]
+        return cron_key([" ".join([*f[:3], "*", f[4]] if len(f) == 5 else f) for f in fields])
+    return cron_key(active or parts)
 
 
-def _days(parts: Sequence[CronFields]) -> Iterable[tuple[int, tuple[int, ...]]]:
+def _days(
+    parts: Sequence[CronFields], days: int = _HORIZON_DAYS,
+) -> Iterable[tuple[int, tuple[int, ...]]]:
     """도는 날마다 (며칠째, 그날 도는 분). 날마다 같은 식이 돌면 같은 목록을 다시 쓴다."""
     minutes: dict[tuple[int, ...], tuple[int, ...]] = {(): ()}
-    for offset in range(_HORIZON_DAYS):
+    for offset in range(days):
         day = _REFERENCE + _dt.timedelta(days=offset)
         active = tuple(index for index, part in enumerate(parts) if part.on(day))
         if active not in minutes:
@@ -242,7 +263,7 @@ def cron_period(raw: str | None) -> CronPeriod | None:
     gaps: set[int] = set()
     inside: set[tuple[int, ...]] = set()
     previous: int | None = None
-    for offset, minutes in _days(parts):
+    for offset, minutes in _days(parts, _GAP_DAYS):
         if minutes not in inside:
             inside.add(minutes)
             gaps.update(b - a for a, b in zip(minutes, minutes[1:], strict=False))

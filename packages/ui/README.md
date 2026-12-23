@@ -79,6 +79,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - drawer 움직임은 `@kor-travel/tokens/radix.css`(tw-animate·`data-open` variant)를 불러온 앱에서만 보인다. 없어도 동작은 같다.
 - 저장된 접힘 상태는 hydration 뒤 적용되므로 첫 화면에서 rail 폭이 한 번 바뀔 수 있다.
 
+## 선택 peer
+
+아래 진입점을 쓰는 앱만 `echarts`와 `motion`을 정확한 버전으로 **둘 다** 설치한다. 하나라도 없으면 `next build`가 `Can't resolve`로 실패한다. 표에 없는 진입점에는 필요 없다. 표가 실제 import와 다르면 시험(`test/source-contract.test.ts`)이 실패한다.
+
+| 진입점 | 필요한 peer |
+|---|---|
+| `@kor-travel/ui/echarts-line-chart` | `echarts 6.1.0`, `motion 15.0.3` |
+| `@kor-travel/ui/ops-collections` | `echarts 6.1.0`, `motion 15.0.3` |
+
 ## 운영 콘솔(`ops`)
 
 `@kor-travel/ui/ops`는 운영 콘솔 공용 프리미티브다. 계약·동작 규칙의 정본은
@@ -90,7 +99,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
 - 로그 상세(`OpsLogWorkspace`와 그 안의 `OpsLogConsole`)는 좁은 화면에서 [뒤로 가기 훅](#뒤로-가기로-창-닫기)을 쓴다. 1.7.4에서 올릴 때 고칠 시험은 [이관 절](../../CHANGELOG.md#174에서-이관)에 있다.
-- 수집 일정, 주기 바꾸기, 부하, 수집 설명 화면은 `@kor-travel/ui/ops-collections`의 `OpsCollectionsScreen`이다. 차트를 쓰므로 `echarts` peer가 필요하다. 붙이는 법은 [적용 가이드 §23](../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)에 있다.
+- 수집 일정, 주기 바꾸기, 부하, 수집 설명 화면은 `@kor-travel/ui/ops-collections`의 `OpsCollectionsScreen`이다. 차트를 쓰므로 `echarts`와 `motion` [peer](#선택-peer)가 필요하다. 붙이는 법은 [적용 가이드 §23](../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)에 있다.
 - 외부에 발급한 키의 목록, 발급, 바꾸기, 폐기, 사용량 화면은 `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`이다. 응답 모양은 Python `kortravelcommon.external_keys.api`와 같다. 차트 라이브러리는 필요 없다. 헤더로만 받는 앱은 `places={["server"]}`를 준다. 붙이는 법은 [채택 안내](../../docs/runbooks/api-callers.md#관리-화면)에 있다.
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
 

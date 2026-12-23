@@ -1207,6 +1207,8 @@ SETTINGS = schedule_settings_table(metadata, schema="ops")   # dagster_schedule_
 LOADS = collection_load_tables(metadata, schema="ops")       # collection_run_load, collection_run_load_watch
 ```
 
+앱의 `MetaData`에 CHECK 이름 규칙(`naming_convention`)이 있으면 `collection_run_load_watch`의 CHECK 이름이 PostgreSQL의 63자를 넘을 수 있다. migration에는 `op.f("짧은 이름")`으로 직접 적는다.
+
 API와 수집의 DB 역할에 세 표의 `SELECT`, `INSERT`, `UPDATE`를 주고, 정리 작업의 역할에 `collection_run_load`의 `DELETE`를 준다. 새 환경변수는 없다.
 
 Map은 이미 있는 `dagster_schedule_overrides`를 이 모양으로 바꾼다. 저장된 cron을 그대로 옮기고 옛 저장·읽기 코드와 API의 기본 cron 표를 지운다.
@@ -1302,7 +1304,7 @@ import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
 />
 ```
 
-부하 화면이 차트를 쓰므로 `echarts` peer가 필요하다. 그래서 `ops`와 진입점을 나눴다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
+부하 화면이 차트를 쓰므로 `echarts` 6.1.0과 `motion` 15.0.3 [peer](../../packages/ui/README.md#선택-peer)가 모두 필요하다. 그래서 `ops`와 진입점을 나눴다. 바꾸기 창에 앱의 class를 더하려면 `dialogClassName`을 준다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
 
 ### 7. 확인한다
 

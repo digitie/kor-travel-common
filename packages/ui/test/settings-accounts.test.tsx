@@ -227,3 +227,24 @@ it("임시 비밀번호로 로그인하면 새 비밀번호를 정한 뒤 앱으
   fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" })));
 });
+
+it("이 구역이 여는 창마다 앱이 준 class를 더한다", async () => {
+  answer.body = { ok: true, temporary: TEMPORARY };
+  render(<AdminAccountsSection session={SESSION} dialogClassName="app-dialog sm:max-w-lg" />);
+  const opened = () => {
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("app-dialog", "sm:max-w-lg");
+    expect(dialog).not.toHaveClass("sm:max-w-md");
+  };
+  await manage("ops-kim");
+  opened();
+  fireEvent.click(screen.getByRole("button", { name: "사용 중지" }));
+  opened();
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  fireEvent.click(screen.getByRole("button", { name: "계정 추가" }));
+  opened();
+  fireEvent.change(screen.getByLabelText(/아이디/), { target: { value: "ops-choi" } });
+  confirm("계정 추가");
+  await screen.findByLabelText("임시 비밀번호");
+  opened();
+});

@@ -304,3 +304,13 @@ it("직접 쓰는 cron은 다섯 칸이 차고 손을 멈춘 뒤 한 번만 묻�
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   expect(asked()).toBe(before + 1);
 });
+
+it("바꾸기 창에 앱이 준 class를 더한다", async () => {
+  render(<OpsCollectionsScreen {...props({ dialogClassName: "app-dialog" })} />);
+  fireEvent.click((await screen.findAllByRole("button", { name: "여객선 시간표 주기 바꾸기" }))[0]!);
+  expect(await screen.findByRole("dialog")).toHaveClass("app-dialog", "max-sm:h-dvh");
+  cleanup();
+  render(<OpsCollectionsScreen {...props({ dialogClassName: "app-dialog", view: { name: "detail", schedule: "ferry" } })} />);
+  fireEvent.click(await screen.findByRole("button", { name: /추천대로 바꾸기/ }));
+  expect(await screen.findByRole("dialog")).toHaveClass("app-dialog");
+});

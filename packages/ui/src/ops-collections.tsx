@@ -33,6 +33,8 @@ export type OpsCollectionsScreenProps = {
   links: { list: string; load: string; detail: (schedule: string) => string };
   /** 목록 위에 더할 안내. */
   notice?: ReactNode;
+  /** 이 화면이 여는 창(주기 바꾸기)에 더할 class. */
+  dialogClassName?: string;
 };
 
 type Edit = { item: OpsCollection; cron?: string };
@@ -109,7 +111,7 @@ function summary(items: readonly OpsCollection[]): string {
 const detailPath = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
 
 /** 바꾸기 창과 저장 뒤 알림. `refresh`는 저장이 확정된 뒤 화면을 다시 읽는다. */
-function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "actions">, refresh: () => void) {
+function useEditor({ read, actions, dialogClassName }: Pick<OpsCollectionsScreenProps, "read" | "actions" | "dialogClassName">, refresh: () => void) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   return {
@@ -118,7 +120,7 @@ function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "
     node: (
       <>
         <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
-        {edit && actions && <CollectionEditor key={edit.item.schedule} item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
+        {edit && actions && <CollectionEditor key={edit.item.schedule} item={edit.item} initialCron={edit.cron} actions={actions} dialogClassName={dialogClassName} onClose={() => setEdit(null)}
           loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${detailPath(schedule)}/preview`, { cron })).data}
           onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
       </>
@@ -132,10 +134,10 @@ function useCollections(read: OpsCollectionsScreenProps["read"]) {
 
 type ViewProps = Omit<OpsCollectionsScreenProps, "view" | "notice">;
 
-function ListView({ read, actions, links }: ViewProps) {
+function ListView({ read, actions, links, dialogClassName }: ViewProps) {
   const list = useCollections(read);
   const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
-  const editor = useEditor({ read, actions }, () => { list.refresh(); timeline.refresh(); });
+  const editor = useEditor({ read, actions, dialogClassName }, () => { list.refresh(); timeline.refresh(); });
   useVisibleInterval(list.refresh, 60_000, !editor.editing);
   useVisibleInterval(timeline.refresh, 60_000, !editor.editing);
   return (
@@ -159,9 +161,9 @@ function LoadView({ read, schedule }: Pick<ViewProps, "read"> & { schedule?: str
     loadDetail={async (name, signal) => (await read<OpsCollectionDetail>(signal, detailPath(name))).data} />;
 }
 
-function DetailView({ read, actions, schedule }: Pick<ViewProps, "read" | "actions"> & { schedule: string }) {
+function DetailView({ read, actions, schedule, dialogClassName }: Pick<ViewProps, "read" | "actions" | "dialogClassName"> & { schedule: string }) {
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
-  const { open, node } = useEditor({ read, actions }, detail.refresh);
+  const { open, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
   if (!detail.data || !data) return <OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} />;
   return (
@@ -172,13 +174,13 @@ function DetailView({ read, actions, schedule }: Pick<ViewProps, "read" | "actio
   );
 }
 
-export function OpsCollectionsScreen({ read, actions, view, links, notice }: OpsCollectionsScreenProps) {
+export function OpsCollectionsScreen({ read, actions, view, links, notice, dialogClassName }: OpsCollectionsScreenProps) {
   return (
     <div data-slot="ops-collections" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       {(view.name !== "detail" || notice) && <div className="flex flex-wrap items-center justify-between gap-3">{view.name !== "detail" && <Tabs active={view.name} links={links} />}{notice}</div>}
-      {view.name === "list" && <ListView read={read} actions={actions} links={links} />}
+      {view.name === "list" && <ListView read={read} actions={actions} links={links} dialogClassName={dialogClassName} />}
       {view.name === "load" && <LoadView read={read} schedule={view.schedule} />}
-      {view.name === "detail" && <DetailView key={view.schedule} read={read} actions={actions} schedule={view.schedule} />}
+      {view.name === "detail" && <DetailView key={view.schedule} read={read} actions={actions} schedule={view.schedule} dialogClassName={dialogClassName} />}
     </div>
   );
 }

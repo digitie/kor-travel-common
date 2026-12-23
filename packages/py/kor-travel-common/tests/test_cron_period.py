@@ -3,11 +3,19 @@
 """cron 식의 실행 간격."""
 
 import json
+from datetime import datetime, timedelta
 
 import pytest
 
-from kortravelcommon.cron_period import CronPeriod, cron_period
+from kortravelcommon.cron_period import (
+    CronPeriod,
+    cron_fires,
+    cron_for_month,
+    cron_key,
+    cron_period,
+)
 from kortravelcommon.scheduling import staggered_cron
+from kortravelcommon.sync_freshness import ScheduledDataset
 
 
 @pytest.mark.parametrize(
@@ -69,3 +77,51 @@ def test_staggered_cron_round_trip():
 )
 def test_unparseable_is_none(raw):
     assert cron_period(raw) is None
+
+
+SEASONAL = cron_key(("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11,12 *"))
+
+
+def _gap(raw: str, month: int) -> float:
+    period = cron_period(cron_for_month(raw, month))
+    assert period is not None
+    return period.max_gap_seconds
+
+
+def test_month_gap_of_a_schedule_that_runs_all_year() -> None:
+    summer = set(range(5, 11))
+    assert {month: _gap(SEASONAL, month) for month in range(1, 13)} == {
+        month: 3600 if month in summer else 14400 for month in range(1, 13)
+    }
+    # 달을 이름으로 적거나 cron 하나에 모든 달을 적어도 같다. 요일과 날짜는 그대로 둔다.
+    assert _gap('["0 * * JAN-JUN *", "0 0 * * *"]', 3) == 3600
+    assert cron_for_month('["0 3 1 1-6 *", "0 4 * 7-12 1"]', 2) == "0 3 1 * *"
+    assert cron_for_month('["0 3 1 1-6 *", "0 4 * 7-12 1"]', 8) == "0 4 * * 1"
+    assert cron_for_month("5 */4 * * *", 1) == "5 */4 * * *"
+    assert cron_for_month("@hourly", 1) == "0 * * * *"
+
+
+@pytest.mark.parametrize("cron", ["0 4 * 1,4,7,10 *", "20 4 2-8 1,7 *", "20 * * 5-10 *", "@yearly"])
+def test_rest_months_stay_in_the_gap_of_a_schedule_that_skips_months(cron: str) -> None:
+    # 쉬는 달에 거짓 경보가 나지 않게, 어느 달에 재도 쉬는 기간이 가장 긴 간격이다.
+    assert {_gap(cron, month) for month in range(1, 13)} == {_gap(cron, 1)}
+    assert _gap(cron, 1) > 60 * 86400
+    assert cron_for_month(cron, 1) == cron_for_month(cron, 2) == cron
+
+
+def test_gap_across_the_month_change_fits_the_longer_of_the_two_months() -> None:
+    for year in (2026, 2027):
+        for month in range(1, 13):
+            first = datetime(year, month, 1)
+            fires = cron_fires(SEASONAL, first - timedelta(days=1), first + timedelta(days=1))
+            longest = max(b - a for a, b in zip(fires, fires[1:], strict=False)).total_seconds()
+            assert longest <= max(_gap(SEASONAL, month), _gap(SEASONAL, (month - 2) % 12 + 1))
+    # 5월 1일 0시 10분의 마지막 회차는 전날 21시 20분이다. 5월의 간격만 보면 늦은 것으로 보인다.
+    now = datetime(2027, 5, 1, 0, 10)
+    waited = (now - cron_fires(SEASONAL, now - timedelta(days=1), now)[-1]).total_seconds()
+    assert _gap(SEASONAL, 5) < waited < _gap(SEASONAL, 4)
+
+
+def test_stall_threshold_of_a_winter_month() -> None:
+    dataset = ScheduledDataset.from_cron("forest", "landslide", cron_for_month(SEASONAL, 1))
+    assert dataset.interval_seconds == 14400

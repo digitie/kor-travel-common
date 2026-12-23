@@ -56,6 +56,8 @@ export type ExternalKeysScreenProps = {
   /** 사용량을 볼 키. 주소로 관리하면 둘을 함께 준다. 없으면 화면이 기억한다. */
   usageKeyId?: string | null;
   onUsageKeyChange?: (id: string | null) => void;
+  /** 이 화면이 여는 모든 창에 더할 class. */
+  dialogClassName?: string;
   /** 시험과 화면 캡처에서 시각을 고정한다. */
   now?: number;
 };
@@ -177,6 +179,7 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
   open: Open | null; setOpen: (open: Open | null) => void; props: ExternalKeysScreenProps; scopes: readonly ScopeOption[];
   scopeText: (item: ExternalKey) => string; now: number; say: (text: string, focus?: boolean) => void;
 }) {
+  const { dialogClassName } = props;
   const close = () => setOpen(null);
   // 목록을 읽지 못한 것이 요청의 실패로 보이지 않게 따로 부른다. 응답을 받지 못했어도 서버에서는 바뀌었을 수 있어 늘 부른다.
   const send = async <T,>(request: Promise<T>) => {
@@ -187,20 +190,20 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
     }
   };
   if (open?.kind === "issue") return (
-    <IssueKeyDialog scopes={scopes} places={props.places ?? DEFAULT_PLACES} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close}
+    <IssueKeyDialog scopes={scopes} places={props.places ?? DEFAULT_PLACES} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close} dialogClassName={dialogClassName}
       onIssue={async (input) => {
         const issued = await send(props.onIssue(input));
         if (typeof issued?.api_key !== "string" || !issued.api_key) throw new Error("발급 응답에 키가 없습니다");
         setOpen({ kind: "issued", issued });
       }} />
   );
-  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
+  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} dialogClassName={dialogClassName} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
   if (open?.kind === "change") return (
-    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} now={now} onClose={close}
+    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} now={now} onClose={close} dialogClassName={dialogClassName}
       onChange={async (changes) => { await send(props.onChange(open.item.id, changes)); close(); say(`‘${keyName(open.item)}’ 키를 바꿨습니다. 몇 초 안에 적용됩니다.`); }} />
   );
   if (open?.kind === "revoke") return (
-    <RevokeKeyDialog item={open.item} now={now} onClose={close}
+    <RevokeKeyDialog item={open.item} now={now} onClose={close} dialogClassName={dialogClassName}
       onRevoke={async () => { await send(props.onRevoke(open.item.id)); close(); say(`‘${keyName(open.item)}’ 키를 폐기했습니다.`, true); }} />
   );
   return null;

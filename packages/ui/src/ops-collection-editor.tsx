@@ -38,6 +38,7 @@ export type CollectionEditorProps = {
   onClose: () => void;
   /** 저장이 확정된 뒤. `applied`가 거짓이면 저장만 되고 아직 반영되지 않았다. */
   onSaved: (message: string) => void;
+  dialogClassName?: string;
 };
 
 const TITLES: Readonly<Record<string, string>> = {
@@ -319,7 +320,7 @@ function IntervalHint({ item, preview }: { item: OpsCollection; preview: OpsColl
   return <p className={cn("text-xs", issue ? "text-kt-destructive" : "text-kt-text-secondary")}>{issue?.message ?? intervalHint(item)}</p>;
 }
 
-export function CollectionEditor({ item, initialCron, loadPreview, actions, onClose, onSaved }: CollectionEditorProps) {
+export function CollectionEditor({ item, initialCron, loadPreview, actions, onClose, onSaved, dialogClassName }: CollectionEditorProps) {
   const id = useId();
   const [choice, setChoice] = useState(() => choiceFromCron(initialCron ?? item.current.cron));
   const [reason, setReason] = useState("");
@@ -341,7 +342,7 @@ export function CollectionEditor({ item, initialCron, loadPreview, actions, onCl
   return (
     <Dialog open backDismiss onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent size="xl" {...focus}
-        className="max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none">
+        className={cn("max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none", dialogClassName)}>
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1} className="text-kt-lg font-semibold outline-none">{item.label} 주기 바꾸기</DialogTitle>
           <DialogDescription>지금 {[current.text, ...current.notes.slice(0, 1)].join(", ")}</DialogDescription>

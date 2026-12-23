@@ -38,7 +38,7 @@ export function DependencyHealthList({ items, staleAfterMs, now, className }: De
     <ul data-slot="ops-dependency-health" aria-label="의존 서비스 상태" className={cn("grid gap-2", className)}>
       {rows.map(({ item, state }) => (
         <li key={item.name} data-slot="ops-dependency" data-name={item.name} data-status={state}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-2 text-sm">
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-2 text-sm">
           <span className="font-medium">{item.label || item.name}</span>
           <OpsStatusBadge domain="source" value={state} />
           {item.detail && <span data-slot="ops-dependency-detail" className="basis-full break-words text-xs text-muted-foreground">{item.detail}</span>}
