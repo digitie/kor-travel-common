@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-transport@da17d77fb857def4430e476983ec271418eb0658 backend/app/core/http_metrics.py
 # Derived-From: _secret_gauges
 # Modified: 2026-12-23 — 접두를 인자로 받고 "아직 읽지 못함"을 더했다. scrape 때 DB를 읽지 않는다.

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-forest@a66dff2a0ac5b7657015092ca15aa02a1b035d6c backend/app/services/runtime_settings.py
 # Derived-From: normalize_update, update_provider_keys, rotate_provider_keys, load_overrides
 # Modified: 2026-12-23 — 앱의 설정 모델과 표 모델을 걷어내고, 동기·비동기가 함께 쓰는 SQL 함수와

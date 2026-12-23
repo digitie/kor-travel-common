@@ -197,8 +197,9 @@ function SecretErrorText({ status, id, clearable = false }: { status: SecretStat
   if (secretStatusState(status) !== "error") return null;
   return (
     <p id={id} data-slot="secret-field-error" className="text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">
-      {secretStatusErrorMessage(status.error)}
-      {clearable ? " 저장한 값을 지우면 새로 입력할 수 있습니다." : null}
+      {clearable && status.error === "SECRET_DECRYPT_FAILED"
+        ? "저장된 값을 현재 암호화 키로 복호화할 수 없습니다. 암호화 키 목록을 확인하거나, 저장한 값을 지우고 새로 입력하세요."
+        : secretStatusErrorMessage(status.error)}
     </p>
   );
 }
@@ -212,7 +213,7 @@ export interface SecretOrigin {
   updatedBy?: string | null;
 }
 
-const SOURCE_TEXT = { db: "관리 화면에서 저장", env: "환경 설정" } as const;
+const SOURCE_TEXT = { db: "관리 화면에서 저장", env: "환경 설정의 값 사용" } as const;
 
 /** 출처, 저장한 때, 저장한 사람을 한 줄로 보인다. 보일 것이 없으면 그리지 않는다. */
 function SecretOriginText({ origin, id }: { origin: SecretOrigin; id?: string }) {

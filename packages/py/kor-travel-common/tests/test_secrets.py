@@ -99,12 +99,12 @@ def test_order_matches_multifernet_first_key_encrypts() -> None:
 
 def test_uses_first_key_tells_what_still_needs_rotation() -> None:
     old, new = SecretCipher.generate_key(), SecretCipher.generate_key()
-    token = SecretCipher([old]).encrypt("fake-provider-key-0001")
+    sealed = SecretCipher([old]).encrypt("fake-provider-key-0001")
     both = SecretCipher([new, old])
-    assert not both.uses_first_key(token) and SecretCipher([old]).uses_first_key(token)
-    assert both.uses_first_key(both.rotate(token))
+    assert not both.uses_first_key(sealed) and SecretCipher([old]).uses_first_key(sealed)
+    assert both.uses_first_key(both.rotate(sealed))
     # 풀리지 않는 값도 거짓이라 "교체가 끝났다"로 잘못 읽히지 않는다.
-    assert not SecretCipher([new]).uses_first_key(token) and not both.uses_first_key("broken")
+    assert not SecretCipher([new]).uses_first_key(sealed) and not both.uses_first_key("broken")
 
 
 def test_rotate_on_current_key_and_wrong_key() -> None:

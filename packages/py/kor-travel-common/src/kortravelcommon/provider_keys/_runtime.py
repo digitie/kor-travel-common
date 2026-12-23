@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
 # Origin: kor-travel-forest@a66dff2a0ac5b7657015092ca15aa02a1b035d6c backend/app/services/runtime_settings.py
 # Derived-From: _State, apply_overrides, refresh, fail_closed, secret_values, provider_key_statuses
 # Modified: 2026-12-23 — 앱의 설정 객체를 고치지 않고 이름으로 값을 준다. 동기·비동기 두 벌과

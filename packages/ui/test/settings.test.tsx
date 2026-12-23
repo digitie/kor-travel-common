@@ -117,7 +117,7 @@ describe("SecretSettingsForm 출처와 지우기", () => {
     expect(row("VWorld").getByText(/관리 화면에서 저장/)).toHaveTextContent("관리 화면에서 저장 · 2026-12-23 10:02:03 · admin");
     expect(screen.getByLabelText("VWorld")).toHaveAccessibleDescription(/관리 화면에서 저장/);
     // 환경 설정의 값에는 저장한 때와 사람이 없다.
-    expect(row("Juso").getByText("환경 설정")).toBeVisible();
+    expect(row("Juso").getByText("환경 설정의 값 사용")).toBeVisible();
     for (const name of ["Old", "None"]) {
       expect(screen.getByText(name).closest('[data-slot="secret-field"]')!.querySelector('[data-slot="secret-field-origin"]')).toBeNull();
     }
@@ -158,11 +158,15 @@ describe("SecretSettingsForm 출처와 지우기", () => {
     const onClear = vi.fn(async () => {});
     const { rerender } = render(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} fields={[broken]} />);
     expect(screen.getByLabelText("VWorld")).toBeDisabled();
-    expect(screen.getByLabelText("VWorld")).toHaveAccessibleDescription(/지우면 새로 입력할 수 있습니다/);
+    expect(screen.getByLabelText("VWorld")).toHaveAccessibleDescription(/저장한 값을 지우고 새로 입력하세요/);
     rerender(<SecretSettingsForm title="키" onSave={vi.fn()} fields={[broken]} />);
-    expect(screen.getByLabelText("VWorld")).not.toHaveAccessibleDescription(/지우면/);
+    expect(screen.getByLabelText("VWorld")).not.toHaveAccessibleDescription(/지우고/);
     rerender(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} canEdit={false} readOnlyNotice="암호화 키가 없습니다." fields={[broken]} />);
     expect(screen.queryByLabelText("VWorld")).toBeNull();
+    // 암호화 키가 없으면 지워도 새로 넣을 수 없으므로 그렇게 안내하지 않는다.
+    rerender(<SecretSettingsForm title="키" onSave={vi.fn()} onClear={onClear} canEdit={false} readOnlyNotice="암호화 키가 없습니다."
+      fields={[{ ...broken, status: { configured: true, error: "SECRET_KEY_MISSING" } }]} />);
+    expect(screen.queryByText(/새로 입력/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "VWorld 저장한 값 지우기" }));
     await user.click(await screen.findByRole("button", { name: "지우기" }));
     expect(onClear).toHaveBeenCalledWith("vworld");
@@ -191,7 +195,7 @@ describe("SecretSettingsForm 출처와 지우기", () => {
     render(<SecretSettingsForm title="키" onSave={vi.fn()} canEdit={false} fields={[saved, fromEnv]} />);
     expect(row("VWorld").getByText("환경 변수 APP_VWORLD_API_KEY")).toBeVisible();
     expect(row("VWorld").getByText(/· admin/)).toBeVisible();
-    expect(row("Juso").getByText("환경 설정")).toBeVisible();
+    expect(row("Juso").getByText("환경 설정의 값 사용")).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
