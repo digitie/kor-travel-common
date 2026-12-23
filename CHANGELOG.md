@@ -8,7 +8,7 @@
 
 | 기능 | 새 표 | 환경변수 | 의존성 | 안내 |
 |---|---|---|---|---|
-| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API에서 주기를 바꾸면 `cron` extra | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
+| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기) |
 | 서버끼리의 키 | 없음 | 지금 이름과 값은 그대로. 키를 바꿀 때만 `<이름>_NEXT`를 채운다 | `web` extra | [앱마다 바꿀 곳](docs/runbooks/api-callers.md#앱마다-바꿀-곳) |
@@ -22,7 +22,7 @@
 - **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다.
 - **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다.
 - **forest, Transport:** 키 표는 그대로 두고 자체 저장·읽기 코드를 지운다.
-- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다.
+- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다. API에 `cron` extra를 더한다.
 - **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다.
 - **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다.
 - **Manager:** 로그인 규칙만 맞춘다.
