@@ -11,7 +11,7 @@ import { cn } from "./utils.js";
 
 const GROUPS = {
   general: "일반 설정", providers: "연동 설정", storage: "파일 관리", backup: "백업",
-  retention: "보존 정책", credentials: "비밀번호·키", audit: "로그인·관리자 감사", mcp: "MCP 토큰", checks: "연결 검사",
+  retention: "보존 정책", accounts: "관리자 계정", credentials: "비밀번호·키", audit: "로그인·관리자 감사", mcp: "MCP 토큰", checks: "연결 검사",
 } as const;
 type SectionKey = keyof typeof GROUPS;
 
@@ -151,7 +151,13 @@ function newPasswordError(current: string, next: string, repeat: string) {
   return null;
 }
 
-function RotationFields({ initialVersion, rotate }: { initialVersion: number; rotate: Rotate }) {
+type RotationExtras = {
+  /** 임시 비밀번호를 처음 바꾸는 화면이다. */
+  first?: boolean;
+  onChanged?: () => void;
+};
+
+function RotationFields({ initialVersion, rotate, first, onChanged }: { initialVersion: number; rotate: Rotate } & RotationExtras) {
   const inFlight = useRef(false);
   const version = useRef(initialVersion);
   const [busy, setBusy] = useState(false);
@@ -173,6 +179,7 @@ function RotationFields({ initialVersion, rotate }: { initialVersion: number; ro
       if (updated.version <= version.current) throw new Error();
       version.current = updated.version;
       setResult({ ok: true, text: "비밀번호를 변경했습니다." });
+      onChanged?.();
     } catch {
       setResult({ ok: false, text: "변경을 확인하지 못했습니다. 현재 비밀번호와 최신 설정을 확인해 주세요." });
     } finally {
@@ -184,7 +191,7 @@ function RotationFields({ initialVersion, rotate }: { initialVersion: number; ro
   return <form onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }} className="grid gap-3">
     <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">비밀번호 변경</legend>
-      <label className="grid gap-1 text-sm sm:col-span-2">현재 비밀번호
+      <label className="grid gap-1 text-sm sm:col-span-2">{first ? "임시 비밀번호" : "현재 비밀번호"}
         <Input required type="password" name="current" autoComplete="current-password" /></label>
       <label className="grid gap-1 text-sm">새 비밀번호
         <Input required type="password" name="next" autoComplete="new-password" /></label>
@@ -198,10 +205,10 @@ function RotationFields({ initialVersion, rotate }: { initialVersion: number; ro
   </form>;
 }
 
-export function PasswordRotationForm({ version, sessionKey, rotate }: {
+export function PasswordRotationForm({ version, sessionKey, rotate, ...extras }: {
   version: number; sessionKey: string | number; rotate: Rotate;
-}) {
-  return <RotationFields key={JSON.stringify([sessionKey, version])} initialVersion={version} rotate={rotate} />;
+} & RotationExtras) {
+  return <RotationFields key={JSON.stringify([sessionKey, version])} initialVersion={version} rotate={rotate} {...extras} />;
 }
 
 export const MCP_EXPIRY_OPTIONS = [
@@ -256,7 +263,7 @@ async function passwordRequest(signal: AbortSignal, input?: Rotation): Promise<u
   throw error === "UNCONFIGURED" || error === "READ_ONLY" ? new StaleReadiness() : new Error("password request failed");
 }
 
-export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | number }) {
+export function AdminPasswordSettings({ sessionKey, first, onChanged }: { sessionKey: string | number } & RotationExtras) {
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -290,7 +297,7 @@ export function AdminPasswordSettings({ sessionKey }: { sessionKey: string | num
     }
   }
   return <div className="grid gap-3">
-    <p className="text-sm text-muted-foreground">다른 창에서 변경한 경우 최신 설정을 다시 읽습니다. 현재 비밀번호를 다시 입력하세요.</p>
-    <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={rotate} />
+    {first ? null : <p className="text-sm text-muted-foreground">다른 창에서 변경한 경우 최신 설정을 다시 읽습니다. 현재 비밀번호를 다시 입력하세요.</p>}
+    <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={rotate} first={first} onChanged={onChanged} />
   </div>;
 }

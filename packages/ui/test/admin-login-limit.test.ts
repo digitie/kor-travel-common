@@ -223,6 +223,26 @@ describe("관리 화면 실패 제한", () => {
     expect(seen[2]).toMatch(/^client:3:[0-9a-f]{64}$/);
   });
 
+  it("계정이 여럿이면 주소와 아이디의 짝마다 세고, 주소 전체는 성공해도 지우지 않는다", async () => {
+    const windows = { client: { limit: 2, windowSeconds: 60 }, network: { limit: 4, windowSeconds: 60 } };
+    const limit = createAdminLoginLimit({ key: "admin-limit-pairs", perAccount: true, now: () => 0, ...windows });
+    const run = async (name: string, result: "ok" | "invalid", ip = "203.0.113.7") =>
+      (await limit.attempt(ip, async () => result, name)).outcome;
+    expect([await run("kim", "invalid"), await run("lee", "ok"), await run("kim", "invalid"), await run("lee", "ok")])
+      .toEqual(["invalid", "ok", "invalid", "ok"]);
+    // 대소문자와 공백을 바꿔도 같은 아이디다. 막힌 시도는 주소 전체에 세지 않는다.
+    expect([await run("kim", "ok"), await run(" KIM ", "ok"), await run("lee", "ok")]).toEqual(["limited", "limited", "ok"]);
+    expect([await run("a", "invalid"), await run("b", "invalid"), await run("c", "ok")]).toEqual(["invalid", "invalid", "limited"]);
+    expect(await run("kim", "ok", "203.0.113.8")).toBe("ok");
+  });
+
+  it("계정이 여럿이고 주소를 모르면 함께 세며 성공해도 지우지 않는다", async () => {
+    const limit = createAdminLoginLimit({ key: "admin-limit-pairs-shared", perAccount: true, now: () => 0, shared: { limit: 2, windowSeconds: 60 } });
+    const outcomes = [];
+    for (const result of ["invalid", "ok", "invalid", "ok"] as const) outcomes.push((await limit.attempt(null, async () => result, "kim")).outcome);
+    expect(outcomes).toEqual(["invalid", "ok", "invalid", "limited"]);
+  });
+
   it("거절로 두면 검증하지 않고, 잘못된 값으로는 만들 수 없다", async () => {
     const verify = vi.fn(wrong);
     const limit = createAdminLoginLimit({ key: "admin-limit-reject", shared: "reject" });

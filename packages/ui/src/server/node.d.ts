@@ -7,10 +7,19 @@ declare module "node:sqlite" {
     exec(sql: string): void;
     close(): void;
     prepare(sql: string): {
+      all(...params: (string | number)[]): Record<string, unknown>[];
       get(...params: (string | number)[]): Record<string, unknown> | undefined;
-      run(...params: (string | number)[]): { changes: number; lastInsertRowid: number };
+      run(...params: (string | number | null)[]): { changes: number; lastInsertRowid: number };
     };
   }
+}
+declare module "node:crypto" {
+  export function pbkdf2(
+    password: string, salt: string, iterations: number, keylen: number, digest: string, callback: (error: Error | null) => void,
+  ): void;
+  export function randomBytes(size: number): { toString(encoding: "base64url"): string };
+  export function randomInt(max: number): number;
+  export function randomUUID(): string;
 }
 declare module "node:fs" {
   export function writeFileSync(path: string, data: string, options: { flag: "wx"; mode: number }): void;

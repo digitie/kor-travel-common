@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.10.0 · Python 1.12.0
 
-관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인을 더한다. 우리 API를 부르는 키의 확인과 외부 키 관리 화면도 더한다. 여러 관리자 계정으로 로그인하는 기능이 별도 PR로 이 버전에 더 들어간다. 태그와 Release는 그 PR까지 병합하고 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
+관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인, 여러 관리자 계정을 더한다. 우리 API를 부르는 키의 확인과 외부 키 관리 화면도 더한다. 태그와 Release는 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
 
 ### 이관: 앱이 바꿀 것
 
@@ -10,7 +10,8 @@
 |---|---|---|---|---|
 | 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
-| 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기) |
+| 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기). **Forest와 Transport는 `proxy.ts`의 화면 진입 검사를 `createAdminPageGate`로 바꾼다** |
+| 여러 관리자 계정 | 앱 DB에는 없음. 비밀번호 저장소에 표를 자동으로 더한다 | 새 것은 없음. **처음 비밀번호는 해시여야 한다. 원문으로 둔 환경은 로그인이 503이므로 먼저 해시로 바꾼다.** `<접두>UI_PASSWORD_DB`를 켠 앱만 계정을 더할 수 있다 | 없음 | [관리자 계정 §10](docs/architecture/admin-accounts.md#10-공용-코드) |
 | 서버끼리의 키 | 없음 | 지금 이름과 값은 그대로. 키를 바꿀 때만 `<이름>_NEXT`를 채운다 | `web` extra | [앱마다 바꿀 곳](docs/runbooks/api-callers.md#앱마다-바꿀-곳) |
 | 외부에 발급하는 키 | 키 표에 열 다섯 개, `<키 표>_counters`, `<키 표>_usage` | 없음 | `web`과 `pg` 또는 `ops` | [외부 키 채택](docs/runbooks/api-callers.md#채택) |
 | 수집 시각 | 없음 | 없음 | 없음 | [T-521의 앱별 할 일](docs/tasks/T-521-collection-schedule-spread.md) |
@@ -19,20 +20,13 @@
 
 앱마다 다른 점은 다음과 같다.
 
-- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다.
-- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다.
-- **forest, Transport:** 키 표는 그대로 두고 자체 저장·읽기 코드를 지운다.
-- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다. API에 `cron` extra를 더한다.
-- **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다.
-- **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다.
+- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다. 용도별 권한은 공용 함수로, 공개 API 키는 공용 저장소로 옮긴다.
+- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다. 공개 API 키를 공용 저장소로 옮긴다. VWorld 호환 `?key=`는 그대로다.
+- **forest, Transport:** 외부 API 키의 표는 그대로 두고 자체 저장·읽기 코드를 지운다. 서버끼리의 키는 공용 함수로 확인하고 `_NEXT` 설정을 더한다. Transport는 페이지 표시의 서명도 두 키로 확인한다.
+- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다. API에 `cron` extra를 더한다. 서버끼리의 키는 공용 함수로 확인하고 `_NEXT` 설정을 더한다.
+- **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다. 외부에 발급한 키를 공용 저장소로 옮긴다. 공개 읽기가 아닌 사용 중인 키가 있으면 migration이 멈춘다.
+- **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다. 우리 API를 부르는 키는 바꿀 것이 없고 받는 앱과 함께 배포하지 않아도 된다.
 - **Manager:** 로그인 규칙만 맞춘다.
-
-우리 API를 부르는 키는 다음과 같다. 부르는 앱(PinVi)은 바꿀 것이 없고 함께 배포하지 않아도 된다.
-
-- **forest, Transport, Weather:** 접근 키 확인을 공용 함수로 바꾸고 `_NEXT` 설정을 더한다. 헤더 이름과 응답은 그대로다. Transport는 페이지 표시의 서명도 두 키로 확인한다.
-- **Map:** 용도별 권한을 공용 함수로 옮기고, 공개 API 키를 공용 저장소로 옮긴다.
-- **Geo:** 공개 API 키를 공용 저장소로 옮긴다. VWorld 호환 `?key=`는 그대로다.
-- **Concierge:** 공개 API 키를 옮긴다. 공개 읽기가 아닌 사용 중인 키가 있으면 migration이 멈춘다.
 
 ### Breaking
 
@@ -44,6 +38,7 @@
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
 - `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
+- 요청 ID와 요청 기록 미들웨어가 요청이 끝나면 `actor_var`를 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. `RequestIdMiddleware`를 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
 
 ### 수집 주기와 부하
@@ -65,7 +60,6 @@
 - `service_tokens`와 `web.service_tokens`가 서버끼리의 키를 확인한다. 지금 키와 다음 키를 함께 받아 멈추지 않고 바꾸며, 용도별 권한을 나눈다. 키가 없거나 쓸 수 없는 값이면 막는다. 어느 키로 들어왔는지 값 없이 센다.
 - `external_keys`가 외부에 발급하는 키의 표, 발급, 바꾸기, 폐기, 사용량을 맡고 `web.external_keys`가 요청을 확인한다. 권한, 만료, 1분과 하루 한도, 허용한 사이트가 있다. 요청은 DB를 기다리지 않고, 폐기와 바꾼 값은 5초 안에 닿는다. 이미 발급한 키는 그대로 된다. 키 값을 만드는 `public_api_keys`는 바뀌지 않는다.
 - 두 방식 모두 `Caller`를 돌려주고 요청 기록에 남는다. 외부 키는 내부 권한을 가질 수 없고, `testing.api_callers`가 앱의 내부 경로를 모두 확인한다.
-- 요청 ID와 요청 기록 미들웨어가 요청이 끝나면 `actor_var`를 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. `RequestIdMiddleware`를 `RequestLogMiddleware`보다 바깥에 둔다.
 - `web.access_log`가 접근 로그의 `key=` 값을 가린다.
 - `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`이 외부 키의 목록, 발급, 바꾸기, 폐기, 사용량을 그린다. 기존 `PublicApiKeyPanel`은 그대로 있다.
 
@@ -75,9 +69,20 @@
 - `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. IPv6는 `/64`를 한 접속자로 본다. 같은 묶음을 `admin-request`의 `clientIpBucket`으로 얻는다.
 - `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
 - `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값이나 빈 설정은 `PasswordMisconfiguredError`를 던진다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
-- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
+- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 바꾼 그 초에 받은 세션과 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
 - `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
+
+### 여러 관리자 계정
+
+- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다.
+- 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
+- 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
+- `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.
+- `admin-login-limit`에 `perAccount`, `createLoginGuard`의 `clearOnSuccess`, `attempt`의 세 번째 인자(입력한 아이디)를 더한다. 계정이 하나인 앱의 제한은 그대로다.
+- `admin-password-rotation`에서 `openPasswordStore`와 `passwordStoreWritable`을 내보낸다. 형식이 틀린 요청의 기록은 최근 것만 둔다. 틀린 비밀번호와 변경 기록은 지우지 않는다.
+- `useAdminSettingsSession`이 `account`를 함께 준다. 창에 돌아와 다시 확인하는 동안에도 유지된다.
+- `admin-auth`에 `onLogin`, `passwordPath`, `loginPath`를 더한다. 계정은 실패 제한을 통과한 뒤에 찾는다. `createAdminPasswordHandler`의 권한 확인은 `canChangePassword`다.
 
 ### 수집 시각 문서
 

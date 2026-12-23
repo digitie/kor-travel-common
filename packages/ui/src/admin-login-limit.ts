@@ -239,6 +239,8 @@ export type LoginGuardOptions = {
    * 확인을 함께 통과하는 우회를 막는다. 초과한 요청은 1초 뒤 재시도를 안내한다.
    */
   maxConcurrentPerBucket?: number;
+  /** 성공하면 버킷을 비운다. 기본 참이다. 여러 계정이 함께 쓰는 버킷은 거짓으로 둔다. */
+  clearOnSuccess?: boolean;
 };
 
 /**
@@ -285,7 +287,7 @@ export function createLoginGuard(options: LoginGuardOptions) {
       }
       try {
         if (result === "ok") {
-          await Promise.all(options.stores.map((store) => store.clear(bucket)));
+          if (options.clearOnSuccess !== false) await Promise.all(options.stores.map((store) => store.clear(bucket)));
           return { outcome: "ok" };
         }
         await Promise.all(options.stores.map((store) => store.recordFailure(bucket)));
@@ -313,20 +315,31 @@ export type LoginLimitWindow = {
 
 /** 접속 주소를 알 때의 기본값. 주소마다 따로 센다. */
 const CLIENT_WINDOW: LoginLimitWindow = { limit: 5, windowSeconds: 600 };
+/** 계정이 여럿일 때 한 주소의 모든 계정을 합친 기본값. 성공해도 지우지 않는다. */
+const NETWORK_WINDOW: LoginLimitWindow = { limit: 20, windowSeconds: 600 };
 /** 접속 주소를 모를 때의 기본값. 모두 함께 세므로 남이 채운 한도가 빨리 풀리게 창을 짧게 둔다. */
 const SHARED_WINDOW: LoginLimitWindow = { limit: 20, windowSeconds: 60 };
+
+export type LoginLimitScope = "client" | "network" | "shared";
 
 export type AdminLoginLimitOptions = {
   /** 같은 프로세스의 번들 층이 실패 수를 공유할 이름(권장: 세션 audience). */
   key: string;
   client?: LoginLimitWindow;
+  /**
+   * 계정이 여럿인 앱에서 켠다. `client`를 주소와 아이디의 짝마다 세고, 성공하면 그 짝만 지운다. 주소 전체는 `network`로
+   * 따로 세고 성공해도 지우지 않는다. 자기 계정으로 로그인해 다른 계정의 실패 수를 지우지 못하게 한다.
+   */
+  perAccount?: boolean;
+  network?: LoginLimitWindow;
   /** 접속 주소를 모를 때. `"reject"`면 세지 않고 로그인을 거절한다. */
   shared?: LoginLimitWindow | "reject";
   /**
    * 메모리와 함께 볼 저장소(내부 API, 감사 기록 등). 묶음마다 한 번 불러 같은 횟수와 창을 넘긴다. 저장소에 가는
-   * 버킷은 `ip:<clientIpBucket의 값>` 또는 `shared`이고 `hashBuckets`면 그 SHA-256이다.
+   * 버킷은 `ip:<clientIpBucket의 값>` 또는 `shared`이고 `hashBuckets`면 그 SHA-256이다. `perAccount`면 `client`의
+   * 버킷 뒤에 아이디의 SHA-256이 붙고, 주소만 세는 `network`가 더해진다.
    */
-  stores?: (scope: "client" | "shared", window: LoginLimitWindow) => readonly LoginRateLimitStore[];
+  stores?: (scope: LoginLimitScope, window: LoginLimitWindow) => readonly LoginRateLimitStore[];
   hashBuckets?: boolean;
   now?: () => number;
 };
@@ -336,23 +349,45 @@ export type AdminLoginLimitOptions = {
  * `trustedClientIp`로 정하고, 믿을 수 없으면 null을 준다. 주소로 읽을 수 없는 값은 null과 같다.
  */
 export function createAdminLoginLimit(options: AdminLoginLimitOptions) {
-  function guard(scope: "client" | "shared", window: LoginLimitWindow): LoginGuard {
+  const perAccount = options.perAccount === true;
+  function guard(scope: LoginLimitScope, window: LoginLimitWindow): LoginGuard {
     for (const value of [window.limit, window.windowSeconds]) {
       if (!Number.isSafeInteger(value) || value <= 0) throw new Error("로그인 제한의 횟수와 창은 양의 정수여야 합니다.");
     }
     const memory = createMemoryLoginRateLimitStore({ key: `${options.key}:${scope}`, now: options.now, ...window });
-    return createLoginGuard({ stores: [memory, ...(options.stores?.(scope, window) ?? [])] });
+    return createLoginGuard({
+      stores: [memory, ...(options.stores?.(scope, window) ?? [])],
+      clearOnSuccess: !perAccount || scope === "client",
+    });
   }
   const client = guard("client", options.client ?? CLIENT_WINDOW);
+  const network = perAccount ? guard("network", options.network ?? NETWORK_WINDOW) : null;
   const shared = options.shared === "reject" ? null : guard("shared", options.shared ?? SHARED_WINDOW);
 
   return {
-    async attempt(clientIp: string | null, verify: () => Promise<LoginVerificationResult>): Promise<LoginAttemptResult> {
-      const network = clientIpBucket(clientIp);
-      const selected = network ? client : shared;
+    perAccount,
+    /** `username`은 입력한 아이디다. 있는 계정인지 확인하지 않고 세며 `perAccount`일 때만 쓴다. */
+    async attempt(
+      clientIp: string | null,
+      verify: () => Promise<LoginVerificationResult>,
+      username = "",
+    ): Promise<LoginAttemptResult> {
+      const address = clientIpBucket(clientIp);
+      const selected = address ? client : shared;
       if (!selected) return { outcome: "unavailable" };
-      const bucket = network ? `ip:${network}` : "shared";
-      return selected.attempt(options.hashBuckets ? await hashLoginBucket(bucket) : bucket, verify);
+      const named = async (value: string) => (options.hashBuckets ? await hashLoginBucket(value) : value);
+      const bucket = address ? `ip:${address}` : "shared";
+      if (!network || !address) return selected.attempt(await named(bucket), verify);
+      const account = await hashLoginBucket(username.trim().toLowerCase());
+      const [whole, pair] = [await named(bucket), await named(`${bucket}|${account}`)];
+      let inner: LoginAttemptResult | undefined;
+      const outer = await network.attempt(whole, async () => {
+        inner = await selected.attempt(pair, verify);
+        // 판정이 나오지 않은 시도는 주소 전체에도 세지 않는다.
+        if (inner.outcome === "limited" || inner.outcome === "unavailable") throw new Error(inner.outcome);
+        return inner.outcome;
+      });
+      return outer.outcome === "unavailable" && inner?.outcome === "limited" ? inner : outer;
     },
   };
 }
