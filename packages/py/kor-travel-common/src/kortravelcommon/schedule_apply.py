@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from statistics import median
 from typing import Any
 
-from .cron_period import cron_key
+from .cron_period import cron_fires, cron_key
 from .dagster_ops import GraphQL, GraphQLShapeError, graphql_data
 from .dagster_schedule_settings import (
     CADENCE_KEY,
@@ -98,10 +100,25 @@ class LoadedSchedule:
     only_checks: bool = False
     """일정은 때만 확인하고 ``job_name``은 다른 길로 뜬다."""
 
+    unreadable: frozenset[str] = frozenset()
+    """해석하지 못한 칸(``cron``, ``regular_cron``). 다른 앱이 잘못 적어도 이 앱의 화면은 나온다."""
+
     @property
     def uncounted(self) -> bool:
         """언제 돌지 미리 알 수 없어 겹침 예상에서 뺀다."""
         return self.conditional or (self.only_checks and self.regular_cron is None)
+
+
+def _readable(raw: str | None) -> str | None:
+    """해석되는 cron만. 다른 앱의 값이라 틀려도 오류를 내지 않는다."""
+    if raw is None:
+        return None
+    try:
+        key = cron_key(raw)
+        cron_fires(key, datetime(2027, 1, 1), datetime(2027, 1, 2))
+    except (ValueError, RecursionError):
+        return None
+    return key
 
 
 async def read_schedules(
@@ -126,27 +143,33 @@ async def read_schedules(
         for schedule in repository["schedules"]:
             name = schedule["name"]
             meta = {e["label"]: e.get("text") for e in schedule["metadataEntries"]}
-            revision = meta.get(REVISION_KEY)
+            revision = meta.get(REVISION_KEY) or ""
             location = repository["location"]["name"]
+            cron = _readable(schedule["cronSchedule"])
+            regular = _readable(meta.get(REGULAR_CRON_KEY))
             job = (work_jobs or {}).get((location, name)) or meta.get(WORK_JOB_KEY)
             items.append(LoadedSchedule(
                 location=location,
                 repository=repository["name"],
                 name=name,
                 job_name=job or schedule["pipelineName"],
-                cron=cron_key(schedule["cronSchedule"]),
+                cron=cron or " ".join(schedule["cronSchedule"].split()),
                 timezone=schedule["executionTimezone"],
                 running=schedule["scheduleState"]["status"] == "RUNNING",
                 default_cron=meta.get(DEFAULT_CRON_KEY),
                 source=meta.get(SOURCE_KEY),
-                revision=int(revision) if revision and revision.isdigit() else None,
+                revision=int(revision) if re.fullmatch(r"[0-9]{1,18}", revision) else None,
                 label=meta.get(LABEL_KEY),
                 cadence=meta.get(CADENCE_KEY),
-                regular_cron=meta.get(REGULAR_CRON_KEY),
+                regular_cron=regular,
                 conditional=name.endswith(_CATCH_UP)
                 and jobs.get(name.removesuffix(_CATCH_UP)) == schedule["pipelineName"],
                 run_tags=tags.get(job or schedule["pipelineName"], {}),
                 only_checks=job is not None,
+                unreadable=frozenset(name for name, bad in (
+                    ("cron", cron is None),
+                    ("regular_cron", regular is None and meta.get(REGULAR_CRON_KEY) is not None),
+                ) if bad),
             ))
     return sorted(items, key=lambda item: (item.location, item.name))
 
@@ -420,7 +443,8 @@ async def read_run_limits(graphql: GraphQL) -> RunLimits:
         value = item.get("value")
         each = isinstance(value, dict) and value.get("applyLimitPerUniqueValue") is True
         tags.append((item["key"], value if isinstance(value, str) else None, each, item["limit"]))
-    # op 단위 pool은 실행이 시작한 뒤에 기다리므로 실행을 줄 세우지 않는다.
+    # op 단위 pool은 세지 않는다. Dagster는 처음 도는 op가 모두 꽉 찬 pool을 쓰면 실행도 줄
+    # 세우지만, 이 응답만으로는 어느 op가 처음 도는지 모른다.
     by_run = pool.get("poolGranularity") == "run"
     return RunLimits(
         total=None if total is None or total < 0 else total,
@@ -440,7 +464,7 @@ def server_jobs(
     limits: RunLimits | None = None,
     timezone: str = "Asia/Seoul",
 ) -> tuple[list[PlannedJob], list[LoadedSchedule]]:
-    """겹침 계산에 넣을 켜진 일정과, 시간대가 달라 넣지 못한 일정.
+    """겹침 계산에 넣을 켜진 일정과, 시간대가 다르거나 cron을 해석하지 못해 넣지 못한 일정.
 
     정기로 도는 시각만 넣고 보충 일정은 뺀다. 걸린 시간을 모르는 일정은 같은 앱의 중앙값으로,
     그것도 없으면 5분으로 둔다.
@@ -449,7 +473,7 @@ def server_jobs(
     for item in schedules:
         if not item.running:
             continue
-        if (item.timezone or "UTC") != timezone:
+        if (item.timezone or "UTC") != timezone or "cron" in item.unreadable:
             skipped.append(item)
             continue
         if not item.uncounted:
@@ -468,7 +492,7 @@ def planned_job(
         app=item.location, name=item.name, cron=item.regular_cron or item.cron,
         seconds=known.typical, long_seconds=known.long,
         slots=limits.slots(tags, known.pools) if limits else (),
-        priority=int(priority) if priority.lstrip("-").isdigit() else 0,
+        priority=int(priority) if re.fullmatch(r"-?[0-9]{1,18}", priority) else 0,
     )
 
 

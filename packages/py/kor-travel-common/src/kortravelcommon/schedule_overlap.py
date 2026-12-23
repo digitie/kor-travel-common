@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import heapq
 import math
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -95,7 +96,8 @@ def plan_runs(
     jobs: Iterable[PlannedJob], start: datetime, end: datetime, *,
     total: int | None = None, slow: tuple[str, str] | None = None,
 ) -> list[PlannedRun]:
-    """기간과 겹치는 회차. 기간 전에 시작해 아직 도는 것도 넣는다.
+    """기간과 겹치는 회차. 기간 전에 시작해 아직 도는 것과, 기간의 마지막 회차가 도는 동안 뒤따라
+    시작하는 것도 넣는다. 그래서 ``end`` 뒤의 회차도 나온다. 기간의 회차만 볼 때는 거른다.
 
     ``total``은 한 번에 돌 수 있는 수집의 수다. 같은 수집은 앞 회차가 끝나기 전에 다시 시작하지
     않는다(`coalescing_schedule`과 같다). ``slow`` 수집만 오래 걸릴 때의 시간으로 센다. 모든 수집이
@@ -108,10 +110,11 @@ def plan_runs(
         ))
         for job in items
     }
-    since = start - max([_WARM_UP, *lengths.values()])
+    margin = max([_WARM_UP, *lengths.values()])
+    since, until = start - margin, end + margin
     fires = sorted(
         ((fire, -job.priority, job.key, job) for job in items
-         for fire in _fires(job.cron, since, end)),
+         for fire in _fires(job.cron, since, until)),
         key=lambda item: item[:3],
     )
     runs: list[PlannedRun] = []
@@ -155,7 +158,10 @@ def plan_runs(
             if finish > start:
                 runs.append(PlannedRun(job, fire, now, finish, waited))
         waiting = left
-    return sorted(runs, key=lambda run: (run.fire, run.job.key))
+    last = max((run.end for run in runs if run.fire < end), default=end)
+    return sorted(
+        (run for run in runs if run.start < last), key=lambda run: (run.fire, run.job.key)
+    )
 
 
 def busy_periods(
@@ -219,23 +225,24 @@ def crowded_runs(
     )
     found = []
     for run in mine:
-        during = [period for period in periods if period[0] < run.end and period[1] > run.start]
-        left, _, together = max(during, key=lambda period: period[2])
-        moment = max(left, run.start)
+        first = bisect_right(periods, run.start, key=lambda period: period[1])
+        last = bisect_left(periods, run.end, key=lambda period: period[0])
+        left, _, together = max(periods[first:last], key=lambda period: period[2])
         reserve = spare(run.start, run.end)
         need = run.job.memory_bytes
-        item = CrowdedRun(
+        crowded = limit is not None and together >= limit
+        short = reserve is not None and need is not None and need > reserve
+        if not crowded and not short:
+            continue
+        moment = max(left, run.start)
+        found.append(CrowdedRun(
             fire=run.fire,
             together=together,
             others=tuple(sorted(
                 r.job.key for r in runs if r.start <= moment < r.end and r is not run
             )),
-            crowded=limit is not None and together >= limit,
-            spare_bytes=reserve,
-            short_of_memory=reserve is not None and need is not None and need > reserve,
-        )
-        if item.crowded or item.short_of_memory:
-            found.append(item)
+            crowded=crowded, spare_bytes=reserve, short_of_memory=short,
+        ))
     return found
 
 

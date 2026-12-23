@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -118,6 +119,7 @@ __all__ = ["COLLECTION_ACTIONS", "CollectionConsole"]
 
 _LOG = logging.getLogger(__name__)
 _DAY = timedelta(days=1)
+_WEEK = timedelta(days=7)
 _DEFAULT_CROWD_LIMIT = 4
 """Dagster에 전체 동시 실행 제한이 없을 때의 겹침 기준."""
 _HISTORY_DAYS = 3
@@ -217,10 +219,11 @@ class _Server:
         return max(2, self.limits.total or _DEFAULT_CROWD_LIMIT)
 
     def plan_with(
-        self, jobs: Sequence[PlannedJob], day: datetime, slow: tuple[str, str] | None
+        self, jobs: Sequence[PlannedJob], day: datetime, slow: tuple[str, str] | None,
+        span: timedelta = _DAY,
     ) -> list[PlannedRun]:
         total = self.limits.total if self.limits else None
-        return plan_runs(jobs, day, day + _DAY, total=total, slow=slow)
+        return plan_runs(jobs, day, day + span, total=total, slow=slow)
 
     def plan(self, day: datetime, slow: tuple[str, str] | None = None) -> list[PlannedRun]:
         """그날의 회차. ``slow``는 오래 걸릴 때로 셀 수집 하나다."""
@@ -283,9 +286,41 @@ def _hhmm(value: datetime) -> str:
     return f"{value:%H:%M}"
 
 
-def _hours(runs: Sequence[CrowdedRun]) -> str:
-    text = ", ".join(_hhmm(run.fire) for run in runs[:6])
-    return text + (" 등" if len(runs) > 6 else "")
+def _dated(value: datetime) -> str:
+    return f"{value.month}월 {value.day}일({'월화수목금토일'[value.weekday()]}) {value:%H:%M}"
+
+
+def _own(
+    runs: Sequence[PlannedRun], key: tuple[str, str], day: datetime, span: timedelta = _WEEK
+) -> list[PlannedRun]:
+    return [run for run in runs if run.job.key == key and day <= run.fire < day + span]
+
+
+def _moments(
+    some: Sequence[CrowdedRun | PlannedRun], every: Sequence[PlannedRun]
+) -> list[tuple[str, datetime]]:
+    """문제가 있는 회차를 부르는 말과 첫 회차. 그 시각에 돌 때마다 그러면 시각만, 어떤 날만 그러면
+    날짜와 요일도 적는다."""
+    total = Counter(_hhmm(run.fire) for run in every)
+    hit = Counter(_hhmm(run.fire) for run in some)
+    found: dict[str, datetime] = {}
+    for run in sorted(some, key=lambda run: run.fire):
+        time = _hhmm(run.fire)
+        always = total[time] > 1 and hit[time] == total[time]
+        found.setdefault(time if always else _dated(run.fire), run.fire)
+    return sorted(found.items(), key=lambda item: item[1])
+
+
+def _moment(
+    run: CrowdedRun | PlannedRun, some: Sequence[CrowdedRun | PlannedRun],
+    every: Sequence[PlannedRun],
+) -> str:
+    names = dict(_moments(some, every))
+    return _hhmm(run.fire) if _hhmm(run.fire) in names else _dated(run.fire)
+
+
+def _listed(moments: Sequence[tuple[str, datetime]]) -> str:
+    return ", ".join(text for text, _ in moments[:6]) + (" 등" if len(moments) > 6 else "")
 
 
 def _names(labels: Sequence[str]) -> str:
@@ -397,9 +432,7 @@ class CollectionConsole:
         return cron
 
     async def _server(self) -> _Server:
-        schedules = await self._schedules.get(
-            lambda: read_schedules(self._graphql, work_jobs=self._work_jobs)
-        )
+        schedules = await self._schedules.get(self._read_schedules)
         schedules = [self._with_regular(schedule) for schedule in schedules]
         # 아래 값은 겹침 계산에만 쓴다. 읽지 못해도 일정과 실행 기록은 보인다.
         seconds, limits, together = await asyncio.gather(
@@ -416,6 +449,9 @@ class CollectionConsole:
             self._planned = _Server(schedules, seconds, limits, together)
         assert self._planned is not None
         return self._planned
+
+    async def _read_schedules(self) -> list[LoadedSchedule]:
+        return await read_schedules(self._graphql, work_jobs=self._work_jobs)
 
     async def _read_together(self) -> Mapping[tuple[str, str], int]:
         since = datetime.now(KST) - timedelta(days=_HISTORY_DAYS)
@@ -552,13 +588,14 @@ class CollectionConsole:
     def _crowded(
         self, server: _Server, name: str, day: datetime, runs: Sequence[PlannedRun] | None = None,
         spare: Callable[[datetime, datetime], int | None] | None = None,
+        span: timedelta = _DAY,
     ) -> list[CrowdedRun]:
         key = (self._location, name)
         found = crowded_runs(
             server.plan(day, key) if runs is None else runs, key,
             limit=server.limit, **({} if spare is None else {"spare": spare}),
         )
-        return [run for run in found if run.fire >= day]
+        return [run for run in found if day <= run.fire < day + span]
 
     def _crowd(self, server: _Server, runs: Sequence[CrowdedRun]) -> OpsCollectionCrowd:
         worst = max(runs, key=lambda run: run.together)
@@ -690,12 +727,15 @@ class CollectionConsole:
         regular = self._regular(spec, cron) if spec else schedule.regular_cron
         if schedule.only_checks and regular is not None:
             cron, regular = regular, None
+        label = (spec.label if spec else schedule.label) or schedule.name
+        if spec is None and "regular_cron" in schedule.unreadable:
+            label += " (정기 시각을 읽지 못함)"
         fires = cron_fires(cron, day, day + _DAY)
         following = None if fires else _next_fire(cron, max(day, now))
         return OpsTimelineRow(
             app=self._labels.get(schedule.location, schedule.location), own=own,
             schedule=schedule.name,
-            label=(spec.label if spec else schedule.label) or schedule.name,
+            label=label,
             seasonal=bool(describe_seasons(cron)), cadence=mode,
             typical_seconds=usual.typical, long_seconds=usual.long,
             runs=[
@@ -822,31 +862,37 @@ class CollectionConsole:
             cron=counted(before), memory_bytes=int(peak.high) if peak else None,
         )
         jobs = [*(job for job in server.jobs if job.key != key), mine]
+        # 요일이나 날짜가 정해진 수집과의 겹침도 보이게 한 주를 본다.
         old_day, day = _run_day(counted(before), now), _run_day(counted(after), now)
-        old_runs = server.plan_with(jobs, old_day, key)
-        runs = server.plan_with(with_cron(jobs, key, counted(after)), day, key)
-        usual = plan_runs([mine], day, day + _DAY) if loaded.running else []
-        old = [r for r in self._crowded(server, name, old_day, old_runs) if r.crowded]
-        new = self._crowded(server, name, day, runs, spare_memory(history, usual))
-        result.before = self._side(spec, before, now, old)
-        result.after = self._side(spec, after, now, [run for run in new if run.crowded])
+        old_runs = server.plan_with(jobs, old_day, key, _WEEK)
+        runs = server.plan_with(with_cron(jobs, key, counted(after)), day, key, _WEEK)
+        old_mine, new_mine = _own(old_runs, key, old_day), _own(runs, key, day)
+        usual = plan_runs([mine], day, day + _WEEK) if loaded.running else []
+        old = [r for r in self._crowded(server, name, old_day, old_runs, span=_WEEK) if r.crowded]
+        new = self._crowded(server, name, day, runs, spare_memory(history, usual), _WEEK)
+        busy = [run for run in new if run.crowded]
+        result.before = self._side(spec, before, now, _moments(old, old_mine))
+        result.after = self._side(spec, after, now, _moments(busy, new_mine))
         result.warnings = [
-            *self._load_warnings(server, new, [r for r in runs if r.job.key == key], day),
-            *self._wait_warnings(server, old_runs, runs, key),
+            *self._load_warnings(server, new, new_mine),
+            *self._wait_warnings(server, old_mine, new_mine),
             *result.warnings,
         ]
-        near = self._nearby(server, runs, key)
+        # 그림은 하루다. 겹치는 날이 있으면 그날을 보인다.
+        shown = _midnight(busy[0].fire) if busy else day
+        near = self._nearby(server, runs, _own(runs, key, shown, _DAY))
         result.timeline = self._timeline(
             server, runs,
-            [self._row(server, loaded, after, day, now),
-             *(self._row(server, item, item.cron, day, now) for item in near)],
-            day, now,
+            [self._row(server, loaded, after, shown, now),
+             *(self._row(server, item, item.cron, shown, now) for item in near)],
+            shown, now,
         )
-        result.timeline_before = self._row(server, loaded, before, day, now)
+        result.timeline_before = self._row(server, loaded, before, shown, now)
         return result
 
     def _side(
-        self, spec: CollectionSpec, cron: str, now: datetime, crowded: Sequence[CrowdedRun]
+        self, spec: CollectionSpec, cron: str, now: datetime,
+        crowded: Sequence[tuple[str, datetime]],
     ) -> OpsPreviewSide:
         daily, calls = max_daily_runs(cron), spec.edit.calls_per_run
         regular = max_daily_runs(self._regular(spec, cron) or cron)
@@ -854,69 +900,71 @@ class CollectionConsole:
         return OpsPreviewSide(
             view=OpsCronView.model_validate(cron_view(spec, cron, today=now.date())),
             runs_per_day=regular, calls_per_day=None if calls is None else calls * daily,
-            crowded=[_hhmm(run.fire) for run in crowded],
+            crowded=[text for text, _ in crowded],
             next_run_at=_aware(following) if following else None,
         )
 
     def _load_warnings(
         self, server: _Server, crowded: Sequence[CrowdedRun], mine: Sequence[PlannedRun],
-        day: datetime,
     ) -> list[OpsScheduleIssue]:
         found = []
         if busy := [run for run in crowded if run.crowded]:
             crowd = self._crowd(server, busy)
             worst = max(busy, key=lambda run: run.together)
-            total = sum(1 for run in mine if run.fire >= day)
-            often = f" 하루 {total}번 가운데 {len(busy)}번({_hours(busy)})이 이렇습니다." if (
-                total > 1
-            ) else ""
+            times = _listed(_moments(busy, mine))
+            often = ""
+            if len(busy) < len(mine):
+                often = f" 7일 동안 {len(mine)}번 가운데 {len(busy)}번({times})이 이렇습니다."
+            elif len(mine) > 1:
+                often = f" 7일 동안 {len(mine)}번 모두 이렇습니다."
             real = ""
             if server.together:
                 real = (f" 최근 {_HISTORY_DAYS}일에 이 서버에서 실제로 함께 돈 수집은 가장 많을 때 "
                         f"{max(server.together.values())}개였습니다.")
             found.append(OpsScheduleIssue(
                 code="OVERLAP",
-                message=f"{_hhmm(worst.fire)} 회차에는 모두 {crowd.together}개가 함께 돕니다"
-                f"({_names(crowd.others)}). 기준은 {server.limit}개입니다.{often}{real} "
-                "그래도 저장할 수 있습니다.",
+                message=f"{_moment(worst, busy, mine)} 회차에는 모두 "
+                f"{crowd.together}개가 함께 돕니다({_names(crowd.others)}). "
+                f"기준은 {server.limit}개입니다.{often}{real} 그래도 저장할 수 있습니다.",
             ))
         if short := [run for run in crowded if run.short_of_memory]:
             low = min(short, key=lambda run: run.spare_bytes or 0)
             found.append(OpsScheduleIssue(
                 code="MEMORY_SHORT",
-                message=f"{_hours(short)} 회차에는 메모리가 모자랄 수 있습니다. 지난 며칠 같은 "
-                f"시각에 서버에 남은 메모리가 {_gigabytes(low.spare_bytes or 0)}까지 줄었습니다.",
+                message=f"{_listed(_moments(short, mine))} 회차에는 메모리가 모자랄 수 있습니다. "
+                f"지난 며칠 같은 시각에 서버에 남은 메모리가 "
+                f"{_gigabytes(low.spare_bytes or 0)}까지 줄었습니다.",
             ))
         return found
 
     def _wait_warnings(
         self, server: _Server, before: Sequence[PlannedRun], after: Sequence[PlannedRun],
-        key: tuple[str, str],
     ) -> list[OpsScheduleIssue]:
         """함께 돌 수 없는 수집 뒤에 서서 전보다 늦게 시작하는 회차."""
 
-        def longest(runs: Sequence[PlannedRun]) -> PlannedRun | None:
-            mine = [run for run in runs if run.job.key == key]
-            return max(mine, key=lambda run: run.start - run.fire, default=None)
+        def wait(run: PlannedRun) -> timedelta:
+            return run.start - run.fire
 
-        old, new = longest(before), longest(after)
-        if server.limits is None or new is None:
+        usual = max(map(wait, before), default=timedelta())
+        late = [run for run in after if wait(run) >= _LONG_WAIT and wait(run) > usual]
+        if server.limits is None or not late:
             return []
-        wait = new.start - new.fire
-        if wait < _LONG_WAIT or (old is not None and wait <= old.start - old.fire):
-            return []
+        new = max(late, key=wait)
         names = _names([self._label(server, other) for other in new.behind])
         return [OpsScheduleIssue(
             code="WAITS",
-            message=f"{_hhmm(new.fire)} 회차는 {names} 뒤에 줄을 서서 약 "
-            f"{round(wait.total_seconds() / 60)}분 늦게 시작합니다. 그래도 저장할 수 있습니다.",
+            message=f"{_moment(new, late, after)} 회차는 {names} 뒤에 줄을 서서 약 "
+            f"{round(wait(new).total_seconds() / 60)}분 늦게 시작합니다. "
+            "그래도 저장할 수 있습니다.",
         )]
 
     def _nearby(
-        self, server: _Server, runs: Sequence[PlannedRun], key: tuple[str, str]
+        self, server: _Server, runs: Sequence[PlannedRun], mine: Sequence[PlannedRun]
     ) -> list[LoadedSchedule]:
-        """이 수집과 겹치는 일정을 많이 겹치는 순서로 여섯 개까지."""
-        mine = [run for run in runs if run.job.key == key]
+        """``mine``과 겹치는 일정을 많이 겹치는 순서로 여섯 개까지."""
+        if not mine:
+            return []
+        key = mine[0].job.key
         counts: dict[tuple[str, str], int] = {}
         for run in runs:
             if run.job.key != key and any(
@@ -1078,20 +1126,18 @@ class CollectionConsole:
                 expected_revision=req.params["expected_revision"], actor=caller.actor,
                 reason=req.reason or "",
             ))
-        effect: dict[str, Any] = {
-            **({"actor_name": caller.actor_name} if caller.actor_name else {}),
-            "before": cron_said(spec, before),
-            "after": cron_said(spec, wanted or default),
-            "before_cron": now.cron if now and now.cron else before,
-            "after_cron": wanted or default,
-            "revision": saved.revision, "applied": await self._apply(name, force=not ready),
-        }
+        effect = self._effect(
+            spec, now.cron if now and now.cron else before, wanted or default,
+            revision=saved.revision, applied=await self._apply(name, force=not ready),
+        )
+        if caller.actor_name:
+            effect["actor_name"] = caller.actor_name
         return ActionDecision("accepted", effect=effect, asynchronous=not effect["applied"])
 
     async def _running_cron(self, name: str) -> str | None:
         """목록과 미리 보기가 "지금"으로 보이는 주기. 반영 전이면 저장한 값과 다르다."""
         try:
-            schedules = await self._schedules.get(lambda: read_schedules(self._graphql))
+            schedules = await self._schedules.get(self._read_schedules)
         except Exception:  # noqa: BLE001 - 읽지 못하면 화면도 저장한 값을 보인다.
             return None
         return next(
@@ -1116,9 +1162,26 @@ class CollectionConsole:
         found = (await self._settings()).get(record.target_id)
         if found is None or found.updated_at < record.created_at:
             return None
-        if found.updated_by == record.actor:
-            return ActionDecision("accepted", effect={"revision": found.revision})
-        return ActionDecision("unknown")
+        spec, params = self._specs.get(record.target_id), record.params
+        wanted = cron_key(params["cron"]) if record.action == "schedule.set_cron" else None
+        if (
+            spec is None or found.updated_by != record.actor or found.cron != wanted
+            or found.revision != params["expected_revision"] + 1
+        ):
+            return ActionDecision("unknown")
+        return ActionDecision("accepted", effect=self._effect(
+            spec, cron_key(params["expected_cron"]), wanted or found.base_cron,
+            revision=found.revision, applied=found.applied,
+        ))
+
+    def _effect(
+        self, spec: CollectionSpec, before: str, after: str, *, revision: int, applied: bool
+    ) -> dict[str, Any]:
+        """변경 기록에 남길 전과 뒤. 누가 바꿨는지는 router가 이름을 더한다."""
+        return {
+            "before": cron_said(spec, before), "after": cron_said(spec, after),
+            "before_cron": before, "after_cron": after, "revision": revision, "applied": applied,
+        }
 
 
 def _lock(conn: Connection, table: Table) -> None:

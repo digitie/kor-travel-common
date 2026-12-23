@@ -37,6 +37,7 @@ from kortravelcommon.dagster_ops import GraphQLShapeError
 from kortravelcommon.dagster_schedule_settings import (
     DEFAULT_CRON_KEY,
     LABEL_KEY,
+    REGULAR_CRON_KEY,
     REVISION_KEY,
     SOURCE_KEY,
 )
@@ -117,6 +118,7 @@ class World:
     """동시 실행 제한을 읽는 데 걸리는 시간."""
     history: list[dict[str, Any]] = field(default_factory=list)
     active: list[dict[str, Any]] | None = None
+    others: list[dict[str, Any]] = field(default_factory=list)
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         if "OpsRunLimits" in query:
@@ -162,6 +164,7 @@ class World:
                 _schedule("forecast", "40 */4 * * *", {LABEL_KEY: "단기예보"}),
                 _schedule("air", "35 0,8,16 * * *", {}),
                 _schedule("overseas", "0 5 * * *", {}, timezone="UTC"),
+                *self.others,
             ]},
         ]}}
 
@@ -339,6 +342,38 @@ async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
     assert {"rest 수집", "단기예보"} <= set(crowd["others"])
     assert items["ferry"]["recent_together"] == 3 and items["purge"]["recent_together"] is None
     assert (await _get(console, "/collections/timeline"))["recent_max"] == 3
+
+
+async def test_wrong_metadata_of_another_app_marks_only_that_row(world: World) -> None:
+    world.others = [
+        _schedule("broken", "0 9 * * *", {LABEL_KEY: "틀린 앱", REGULAR_CRON_KEY: "x"}),
+        _schedule("unread", "0 9 * *", {LABEL_KEY: "모르는 주기"}),
+    ]
+    console = world.console()
+    for path in ("", "/ferry", "/ferry/preview?cron=30 */4 * * *", "/live"):
+        await _get(console, f"/collections{path}")
+    data = await _get(console, "/collections/timeline")
+    labels = {row["schedule"]: row["label"] for row in data["rows"]}
+    assert labels["broken"] == "틀린 앱 (정기 시각을 읽지 못함)" and "unread" not in labels
+    assert "모르는 주기" in data["missing"]
+
+
+async def test_preview_looks_a_week_ahead_and_names_the_day(world: World) -> None:
+    """오늘은 수요일이다. 월요일에만 도는 수집과의 겹침도 날짜와 함께 알린다."""
+    world.others = [
+        _schedule(name, "10 13 * * 1", {LABEL_KEY: name}) for name in ("월요일 하나", "월요일 둘")
+    ]
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 3, "tagConcurrencyLimitsYaml": None,
+    }}
+    console = world.console()
+    data = await _get(console, "/collections/ferry/preview?cron=0 13 * * *")
+    [warning] = [w for w in data["warnings"] if w["code"] == "OVERLAP"]
+    assert warning["message"].startswith("12월 28일(월) 13:00 회차에는 모두 3개가")
+    assert "7일 동안 7번 가운데 1번(12월 28일(월) 13:00)" in warning["message"]
+    assert data["after"]["crowded"] == ["12월 28일(월) 13:00"]
+    assert data["timeline"]["start"].startswith("2026-12-28T00:00")
+    assert "월요일 하나" in {row["label"] for row in data["timeline"]["rows"]}
 
 
 async def test_runs_that_cannot_run_together_wait_in_line(world: World) -> None:
@@ -733,11 +768,24 @@ async def test_validate_and_observe(world: World) -> None:
     assert console.validate(without) == "BAD_PARAMS"
     assert console.validate(_request("ferry", "5 3 * * *", -1)) == "BAD_PARAMS"
     before = datetime.now(UTC) - timedelta(seconds=5)
-    record: Any = type("R", (), {"target_id": "ferry", "actor": "kim", "created_at": before})
+    request = _request("ferry", "5 3 * * *")
+    record: Any = SimpleNamespace(
+        target_id="ferry", actor="kim", created_at=before, action=request.action,
+        params=dict(request.params),
+    )
     assert await console.observe(record) is None
     await console.execute(ACCESS, _request("ferry", "5 3 * * *"))
     found = await console.observe(record)
-    assert found is not None and found.result == "accepted"
+    assert found is not None and found.result == "accepted" and found.effect is not None
+    # 나중에 확인한 저장도 바로 확인한 저장과 같은 전후 값을 남긴다.
+    assert found.effect == {
+        "before": "0시부터 4시간마다, 45분", "after": "매일 03:05", "before_cron": "45 */4 * * *",
+        "after_cron": "5 3 * * *", "revision": 1, "applied": True,
+    }
+    record.params["expected_revision"] = 1  # 그 뒤에 다른 저장이 있으면 이 요청의 결과를 모른다.
+    found = await console.observe(record)
+    assert found is not None and found.result == "unknown"
+    record.params["expected_revision"] = 0
     record.actor = "lee"
     found = await console.observe(record)
     assert found is not None and found.result == "unknown"

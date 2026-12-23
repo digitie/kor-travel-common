@@ -280,6 +280,10 @@ def cron_season(raw: str, at: _dt.datetime) -> CronSeason | None:
     ``starts_at``부터 세므로 쉬는 달이나 앞 철이 섞이지 않는다. 철이 바뀐 직후에 거짓 경보가 나지
     않고, 새 철의 첫 회차를 놓치면 한 간격 뒤에 안다.
 
+    **몇 달에 한 번 도는 일정에는 쓰지 않는다.** 분기 첫 달에만 도는 일정은 놓쳐도 다음 달이면
+    ``None``이 되어 잊는다. `cron_fires`로 지난 회차를 구해 그 뒤에 성공했는지 본다
+    (`docs/architecture/schedule-settings.md`의 "지연 판정과 경보").
+
     ``at``은 `cron_fires`처럼 시간대가 없는 현지 시각이다. 해석할 수 없는 식은 ``ValueError``다.
     """
     if at.tzinfo is not None:

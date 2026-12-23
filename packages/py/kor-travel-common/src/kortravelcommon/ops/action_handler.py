@@ -250,12 +250,16 @@ def build_action_router(
                 observed = ActionDecision("unknown")
             if observed is not None:
                 if observed.result in {"accepted", "unchanged"}:
+                    # 자기 요청만 다시 확인하므로 지금 이름이 그때 이름이다.
+                    named = observed.effect and caller.actor_name
                     resolved = await store.resolve_unknown(
                         caller.actor, key, result=observed.result,
                         http_status=result_http_status(
                             observed.result, asynchronous=observed.asynchronous,
                         ),
-                        effect=observed.effect, request_id=current_request_id(),
+                        effect={**observed.effect, "actor_name": caller.actor_name}
+                        if named else observed.effect,
+                        request_id=current_request_id(),
                     )
                     latest = resolved or await read_action(caller, key, frozenset({record.action}))
                     if latest is None:

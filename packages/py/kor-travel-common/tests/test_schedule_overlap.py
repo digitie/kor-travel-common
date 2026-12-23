@@ -88,8 +88,9 @@ JOBS = [
 ]
 QUIET = [job for job, row in zip(JOBS, SERVER, strict=True) if not row[-1]]
 DAYS = [datetime(2026, 12, 20) + timedelta(days=i) for i in range(3)]
-# 평소에는 아무것도 몰려 있지 않은 시각.
-RUSH = "2 13 * * *"
+# 평소에는 아무것도 몰려 있지 않은 시각과 자정 앞뒤.
+RUSHES = ("2 13 * * *", "45 23 * * *", "58 23 * * *", "2 0 * * *")
+RUSH = RUSHES[0]
 
 
 def _plan(jobs: list[PlannedJob], day: datetime, key: tuple[str, str]) -> list[PlannedRun]:
@@ -97,11 +98,14 @@ def _plan(jobs: list[PlannedJob], day: datetime, key: tuple[str, str]) -> list[P
 
 
 def _crowded(jobs: list[PlannedJob], day: datetime, key: tuple[str, str]) -> list[CrowdedRun]:
-    return [r for r in crowded_runs(_plan(jobs, day, key), key, limit=LIMIT) if r.fire >= day]
+    found = crowded_runs(_plan(jobs, day, key), key, limit=LIMIT)
+    return [run for run in found if day <= run.fire < day + timedelta(days=1)]
 
 
 def _wait(jobs: list[PlannedJob], key: tuple[str, str]) -> timedelta:
-    runs = [r for r in _plan(jobs, DAYS[0], key) if r.job.key == key and r.fire >= DAYS[0]]
+    runs = [
+        r for r in _plan(jobs, DAYS[0], key) if r.job.key == key and DAYS[0] <= r.fire < DAYS[1]
+    ]
     return max((run.start - run.fire for run in runs), default=timedelta())
 
 
@@ -110,18 +114,40 @@ def test_no_warning_where_the_real_days_stayed_under_the_limit(job: PlannedJob) 
     assert [_crowded(JOBS, day, job.key) for day in DAYS] == [[], [], []]
 
 
+@pytest.mark.parametrize("moment", RUSHES)
 @pytest.mark.parametrize("job", JOBS, ids=lambda job: job.name)
-def test_crowding_one_moment_always_warns(job: PlannedJob) -> None:
+def test_crowding_one_moment_always_warns(job: PlannedJob, moment: str) -> None:
     """오래 걸리는 수집이 몰린 시각으로 옮기면 함께 돌거나 줄을 선다."""
     rush = [
-        replace(other, cron=RUSH) if other.app == "beta" and other.seconds >= 250 else other
+        replace(other, cron=moment) if other.seconds >= 250 else other
         for other in JOBS
     ]
-    moved = with_cron(rush, job.key, RUSH)
+    moved = with_cron(rush, job.key, moment)
     found = _crowded(moved, DAYS[0], job.key)
     assert found or _wait(moved, job.key) >= timedelta(minutes=3)
     if found:
         assert found[-1].together == LIMIT and len(found[-1].others) == LIMIT - 1
+
+
+@pytest.mark.parametrize("moment", RUSHES[1:3])
+@pytest.mark.parametrize(
+    "job", [job for job in JOBS if (job.long_seconds or 0) >= 1200], ids=lambda job: job.name
+)
+def test_a_crowd_just_after_midnight_warns_the_run_before_it(job: PlannedJob, moment: str) -> None:
+    """자정 전에 시작해 도는 동안 0시 2분에 수집이 몰린다."""
+    rush = [replace(o, cron=RUSHES[3]) if o.seconds >= 250 else o for o in JOBS]
+    found = _crowded(with_cron(rush, job.key, moment), DAYS[0], job.key)
+    assert [run.together for run in found] == [LIMIT]
+
+
+def test_a_run_past_midnight_meets_the_next_day() -> None:
+    jobs = [PlannedJob("a", "x", "50 23 * * *", 7200), PlannedJob("b", "y", "10 0 * * *", 3600)]
+    for key in (("a", "x"), ("b", "y")):
+        [found] = [
+            run for run in crowded_runs(plan_runs(jobs, DAYS[0], DAYS[1]), key, limit=2)
+            if DAYS[0] <= run.fire < DAYS[1]
+        ]
+        assert found.together == 2 and len(found.others) == 1
 
 
 def test_a_group_that_runs_one_at_a_time_waits_instead_of_overlapping() -> None:

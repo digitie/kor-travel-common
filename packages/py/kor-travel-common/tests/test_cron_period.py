@@ -3,8 +3,10 @@
 """cron 식의 실행 간격."""
 
 import json
+import textwrap
 from bisect import bisect_right
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -167,3 +169,35 @@ def test_stall_window_of_a_summer_schedule() -> None:
     season = cron_season(SUMMER, datetime(2027, 7, 1))
     assert season is not None
     assert ScheduledDataset("forest", "slide", int(season.max_gap_seconds)).interval_seconds == 3600
+
+
+@pytest.mark.parametrize(
+    ("cron", "since", "now", "late"),
+    [
+        # 분기 첫 달 1일. 1월 회차를 놓치면 2월에도 3월에도 늦음이다.
+        ("0 3 1 1,4,7,10 *", datetime(2026, 10, 1, 4), datetime(2027, 1, 1, 4), False),
+        ("0 3 1 1,4,7,10 *", datetime(2026, 10, 1, 4), datetime(2027, 1, 2), True),
+        ("0 3 1 1,4,7,10 *", datetime(2026, 10, 1, 4), datetime(2027, 3, 20), True),
+        ("0 3 1 1,4,7,10 *", datetime(2027, 1, 1, 4), datetime(2027, 3, 20), False),
+        ("0 3 1 */2 *", datetime(2027, 1, 1, 4), datetime(2027, 4, 15), True),
+        ("0 3 1 3 *", datetime(2026, 3, 1, 4), datetime(2027, 2, 20), False),
+        ("0 3 1 3 *", datetime(2026, 3, 1, 4), datetime(2028, 2, 20), True),
+        # 반년마다 2~8일에 다시 시도한다. 하루만 성공하면 되고, 기간 안에는 아직 늦지 않았다.
+        ("20 4 2-8 1,7 *", datetime(2027, 1, 2, 5), datetime(2027, 5, 1), False),
+        ("20 4 2-8 1,7 *", datetime(2026, 7, 2, 5), datetime(2027, 1, 5), False),
+        ("20 4 2-8 1,7 *", datetime(2026, 7, 2, 5), datetime(2027, 1, 9), True),
+        ("20 4 2-8 1,7 *", datetime(2026, 7, 2, 5), datetime(2027, 6, 1), True),
+    ],
+)
+def test_documented_check_for_schedules_months_apart(
+    cron: str, since: datetime, now: datetime, late: bool
+) -> None:
+    """`schedule-settings.md`의 지연 판정에 적은 코드를 그대로 돌린다."""
+    text = (Path(__file__).parents[4] / "docs/architecture/schedule-settings.md").read_text("utf-8")
+    code = text.split("  ```python\n  groups:", 1)[1].split("  ```", 1)[0]
+    names = {
+        "cron_fires": cron_fires, "timedelta": timedelta, "datetime": datetime, "cron": cron,
+        "since": since, "now": now, "grace": timedelta(hours=6),
+    }
+    exec(textwrap.dedent("  groups:" + code), names)  # noqa: S102 - 저장소의 문서다.
+    assert names["late"] is late

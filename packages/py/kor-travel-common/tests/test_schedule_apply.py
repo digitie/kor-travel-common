@@ -192,6 +192,35 @@ def test_cron_list_from_graphql() -> None:
 
 
 @pytest.mark.anyio
+async def test_values_another_app_wrote_wrong_do_not_break_the_list() -> None:
+    def node(name: str, cron: str, **meta: str) -> dict[str, object]:
+        return _node("theirs", name, cron, {f"kortravel/{k}": v for k, v in meta.items()})
+
+    nodes = [
+        node("regular", "0 * * * *", regular_cron="99 * * * *", revision="²", cadence="?"),
+        node("listed", "0 * * * *", regular_cron="[broken"),
+        node("cron", "['0 0 31 2 1', broken"), node("fine", "5 * * * *", regular_cron="5 0 * * *"),
+    ]
+
+    async def graphql(_query: str, _variables: dict[str, object]) -> dict[str, object]:
+        return {"data": {"repositoriesOrError": {
+            "__typename": "RepositoryConnection", "nodes": nodes,
+        }}}
+
+    found = {item.name: item for item in await read_schedules(graphql)}
+    assert {name: set(item.unreadable) for name, item in found.items()} == {
+        "regular": {"regular_cron"}, "listed": {"regular_cron"}, "cron": {"cron"}, "fine": set(),
+    }
+    assert found["regular"].revision is None
+    jobs, skipped = server_jobs(list(found.values()), {})
+    # 정기 시각을 모르면 모든 회차를 세고, cron을 모르면 계산에서 뺀다.
+    assert {job.name: job.cron for job in jobs} == {
+        "regular": "0 * * * *", "listed": "0 * * * *", "fine": "5 0 * * *",
+    }
+    assert [item.name for item in skipped] == ["cron"]
+
+
+@pytest.mark.anyio
 async def test_queries_match_the_installed_dagster_schema() -> None:
     pytest.importorskip("dagster_graphql")
     from dagster_graphql.schema import create_schema

@@ -1712,7 +1712,7 @@ class OpsCollectionTimeline(_Model):
     rows: list[OpsTimelineRow]
     counts: list[OpsTimelineCount]
     missing: list[str]
-    """시간대가 달라 넣지 못한 일정."""
+    """시간대가 다르거나 주기를 읽지 못해 넣지 못한 일정."""
 
 
 class OpsScheduleIssue(_Model):
@@ -1726,7 +1726,7 @@ class OpsPreviewSide(_Model):
     """정기로 도는 회차. 조건이 맞을 때만 도는 회차는 세지 않는다."""
     calls_per_day: int | None
     crowded: list[str]
-    """많이 겹치는 회차의 시작 시각(`HH:MM`)."""
+    """7일 안에 많이 겹치는 회차. 돌 때마다 그러면 `HH:MM`, 아니면 `12월 28일(월) HH:MM`."""
     next_run_at: Instant | None
 
 

@@ -132,7 +132,7 @@ function Choices({ value, onChange, timeOnly, disabled }: {
 function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number }) {
   const { before, after } = preview;
   if (!after) return null;
-  const crowded = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.join(", ") : "없음");
+  const crowded = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.slice(0, 6).join(", ") + (side.crowded.length > 6 ? ` 외 ${side.crowded.length - 6}개` : "") : "없음");
   const calls = (side: OpsPreviewSide) => (side.calls_per_day === null ? "모름" : `최대 ${side.calls_per_day.toLocaleString("ko-KR")}번`);
   const over = preview.blockers.some((issue) => issue.code === "DAILY_BUDGET_EXCEEDED");
   const all: [string, ReactNode, ReactNode, boolean?, boolean?][] = [

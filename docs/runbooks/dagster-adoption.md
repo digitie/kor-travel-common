@@ -1313,12 +1313,13 @@ import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
 
 부하 화면이 차트를 쓰므로 `echarts` 6.1.0과 `motion` 15.0.3 [peer](../../packages/ui/README.md#선택-peer)가 모두 필요하다. 그래서 `ops`와 진입점을 나눴다. 바꾸기 창에 앱의 class를 더하려면 `dialogClassName`을 준다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
 
-메뉴는 `opsMenuGroups({ …, collections: "/ops/collections" })`로 넣는다. "스케줄·센서" 다음에 "수집 일정"으로 보이고, 화면 제목에도 `OPS_COLLECTIONS_LABEL`을 쓴다. 볼 권한이 있을 때만 경로를 넘긴다. 전에 `extensions`에 넣은 항목은 지운다. 지우지 않아도 같은 경로면 하나만 보인다.
+메뉴는 `opsMenuGroups({ …, collections: "/ops/collections" })`로 넣는다. "스케줄·센서" 다음에 "수집 일정"으로 보이고, 화면 제목에도 `OPS_COLLECTIONS_LABEL`을 쓴다. 볼 권한이 있을 때만 경로를 넘긴다. 전에 `extensions`에 넣은 "수집 일정"은 지운다. 경로가 다르면 메뉴에 두 번 나온다.
 
 ### 7. 확인한다
 
 - 잠긴 수집에 `schedule.set_cron`을 직접 보내면 409와 `SCHEDULE_LOCKED`가 온다. 최소 간격보다 짧으면 `INTERVAL_OUT_OF_RANGE`다.
 - 시험 환경에서 주기 하나를 바꾸면 1분 안에 Dagster 화면의 다음 실행 시각이 바뀐다. 되돌리면 기본값으로 돌아온다. 켜짐 상태는 그대로다.
+- 저장 요청은 반영을 25초까지 기다린다. 코드 위치를 다시 읽는 데 그보다 오래 걸리면 "아직 반영하지 못했습니다"로 나왔다가 곧 풀린다. 주기는 이미 저장됐으므로 다시 저장하지 않는다.
 - 앱 DB를 끊고 code server를 다시 띄우면 잠긴 일정은 돌고, 바꿀 수 있는 일정은 그 회차를 건너뛴다.
 - 수집을 하나 돌린 뒤 부하 화면에 그 실행이 보인다.
 - 옛 이미지로 되돌려도 뜬다. 새 표는 남겨 둔다. Map은 옛 코드가 새 모양의 표를 읽지 못하므로 되돌리는 순서를 PR에 적는다.
