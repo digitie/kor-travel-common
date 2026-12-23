@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from itertools import product
 from time import perf_counter
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol
 
 __all__ = [
     "HttpObservation",
@@ -123,10 +123,6 @@ class _Response(Protocol):
     def status_code(self) -> int: ...
 
 
-_R = TypeVar("_R", bound=_Response)
-_Snapshot = TypeVar("_Snapshot")
-
-
 @dataclass(frozen=True, slots=True)
 class HttpObservation:
     method: str
@@ -135,13 +131,13 @@ class HttpObservation:
     exception_type: str | None
 
 
-async def instrument_http(
+async def instrument_http[R: _Response](
     method: str,
-    call: Callable[[], Awaitable[_R]],
-    observe: Callable[[HttpObservation, _R | None], None],
+    call: Callable[[], Awaitable[R]],
+    observe: Callable[[HttpObservation, R | None], None],
     *,
     in_progress: Callable[[str, int], None] | None = None,
-) -> _R:
+) -> R:
     """라우팅 뒤 한 번 기록한다. 계측 오류가 응답·예외·취소를 바꾸지 않는다."""
     method = metric_method(method)
     start = perf_counter()
@@ -176,9 +172,9 @@ async def instrument_http(
 
 
 @asynccontextmanager
-async def gauge_refresh_loop(
-    load: Callable[[], Awaitable[_Snapshot]],
-    publish: Callable[[_Snapshot], None],
+async def gauge_refresh_loop[Snapshot](
+    load: Callable[[], Awaitable[Snapshot]],
+    publish: Callable[[Snapshot], None],
     *,
     interval_seconds: float,
     timeout_seconds: float,

@@ -12,7 +12,7 @@ from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from operator import attrgetter
-from typing import Any, Literal, TypeVar, get_args
+from typing import Any, Literal, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -43,8 +43,6 @@ __all__ = [
     "scan_log_rows",
     "timeline_source",
 ]
-
-_T = TypeVar("_T")
 
 
 def log_keyset(
@@ -87,7 +85,7 @@ async def read_log_rows(
     return list(rows[:page_size]), len(rows) > page_size
 
 
-def merge_timeline(items: Iterable[_T], *, limit: int | None = None) -> list[_T]:
+def merge_timeline[T](items: Iterable[T], *, limit: int | None = None) -> list[T]:
     """로컬·원격 원천을 같은 시각의 앱·종류·참조 순으로 합친 뒤 상한을 적용한다."""
     if limit is not None and limit < 1:
         raise ValueError("타임라인 한도는 양수여야 합니다.")
@@ -169,14 +167,14 @@ def _matches(item: OpsLogRecord, q: str, normalize: Callable[[str], str]) -> boo
     )
 
 
-async def scan_log_rows(
+async def scan_log_rows[T](
     rows: AsyncIterator[Any],
-    project: Callable[[Any], _T | None],
+    project: Callable[[Any], T | None],
     *,
     page_size: int,
     window: int,
     batch_size: int = 1,
-) -> tuple[list[_T], bool]:
+) -> tuple[list[T], bool]:
     """표시값으로 선별한 행을 한 건 더 읽는다. 검사 한도를 실제로 넘겼는지도 반환한다.
 
     project는 불일치 시 None을 반환한다. 묶음 처리 시에도 DB 접근은 이벤트 루프에
@@ -184,7 +182,7 @@ async def scan_log_rows(
     """
     if min(page_size, window, batch_size) < 1:
         raise ValueError("페이지와 검사 한도는 양수여야 합니다.")
-    items: list[_T] = []
+    items: list[T] = []
     scanned = 0
     while scanned < window:
         batch = []
