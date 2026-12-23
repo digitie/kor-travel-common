@@ -392,6 +392,10 @@
       "types": "./dist/storage.d.ts",
       "import": "./dist/storage.js"
     },
+    "./settings-accounts": {
+      "types": "./dist/settings-accounts.d.ts",
+      "import": "./dist/settings-accounts.js"
+    },
     "./settings": {
       "types": "./dist/settings.d.ts",
       "import": "./dist/settings.js"

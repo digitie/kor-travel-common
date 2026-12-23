@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 관리자 계정 구역과 첫 로그인 비밀번호 화면. `admin-accounts`의 `/api/auth/accounts`를 쓴다.
+"use client";
+
+import { KeyRoundIcon, LogOutIcon, MonitorXIcon, PlusIcon, PowerIcon } from "lucide-react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { z } from "zod";
+
+import { AdminButton } from "./admin-feedback.js";
+import { Badge } from "./badge.js";
+import { Checkbox } from "./checkbox.js";
+import { useClipboardCopy } from "./copy-button.js";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog.js";
+import { Input } from "./input.js";
+import { formatKst } from "./ops-time-format.js";
+import { useOpsQuery } from "./ops-query.js";
+import { AdminPasswordSection, SettingsSection } from "./settings.js";
+import { AdminPasswordSettings } from "./settings-management.js";
+import { validSettingsSession } from "./settings-query.js";
+import { cn } from "./utils.js";
+
+const ACCOUNTS_PATH = "/api/auth/accounts";
+
+export type AdminRoleOption = { id: string; label: string; description: string };
+
+/** 권한을 나누지 않은 앱의 권한. 서버의 `DEFAULT_ACCOUNT_ROLES`와 같다. */
+export const DEFAULT_ROLE_OPTIONS: readonly AdminRoleOption[] = [
+  { id: "admin", label: "관리자", description: "모든 화면과 계정 관리" },
+  { id: "operator", label: "운영자", description: "계정 관리를 뺀 모든 화면" },
+];
+
+const accountSchema = z.object({
+  username: z.string(), roles: z.array(z.string()), state: z.enum(["active", "password_change", "disabled"]),
+  temporary_expires_at: z.number().nullable(), last_login_at: z.number().nullable(),
+  failures_24h: z.number(), self: z.boolean(),
+});
+const listSchema = z.object({
+  state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
+  events: z.array(z.object({ at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
+});
+const changeSchema = z.object({ temporary_password: z.string().optional(), synced: z.boolean().optional() });
+type Account = z.infer<typeof accountSchema>;
+type Action = "create" | "enable" | "disable" | "reset_password" | "set_roles" | "revoke_sessions";
+type Change = { action: Action; username: string; roles?: string[] };
+
+const ERRORS: Record<string, string> = {
+  INVALID_CREDENTIALS: "내 비밀번호가 맞지 않습니다.",
+  RATE_LIMITED: "비밀번호를 여러 번 틀렸습니다. 잠시 뒤에 다시 시도해 주세요.",
+  USERNAME_TAKEN: "이미 있는 아이디입니다. 사용 중지한 계정의 아이디도 다시 쓸 수 없습니다.",
+  LAST_ADMIN: "관리자가 한 명은 남아 있어야 합니다.",
+  SELF_CHANGE: "내 계정에서는 할 수 없습니다. 다른 관리자에게 요청해 주세요.",
+  STATE_CHANGED: "다른 곳에서 계정을 바꿨습니다. 창을 닫고 목록을 확인해 주세요.",
+  NOT_FOUND: "계정을 찾을 수 없습니다. 창을 닫고 목록을 확인해 주세요.",
+  FORBIDDEN: "계정을 관리할 권한이 없습니다.",
+  AUTH_REQUIRED: "로그인이 끝났습니다. 다시 로그인해 주세요.",
+  INVALID_REQUEST: "입력한 값을 확인해 주세요.",
+  READ_ONLY: "계정 저장소가 읽기 전용이라 바꿀 수 없습니다.",
+};
+const UNKNOWN_ERROR = "바꾸지 못했습니다. 잠시 뒤에 다시 시도해 주세요.";
+
+const EVENTS: Record<string, string> = {
+  create: "계정을 추가", enable: "계정을 다시 켬", disable: "계정을 사용 중지", reset_password: "비밀번호를 초기화",
+  set_roles: "권한을 변경", revoke_sessions: "세션을 끊음",
+};
+
+const CONFIRM: Record<Exclude<Action, "create">, { title: (name: string) => string; text: string; button: string }> = {
+  enable: { title: name => `${name} 계정을 다시 켤까요?`, text: "임시 비밀번호를 새로 만들어 한 번 보여 줍니다.", button: "다시 켜기" },
+  disable: {
+    title: name => `${name} 계정을 사용 중지할까요?`,
+    text: "모든 기기에서 바로 로그아웃되고 비밀번호가 지워집니다. 작업 기록은 남습니다. 다시 켜면 임시 비밀번호를 새로 만듭니다.",
+    button: "사용 중지",
+  },
+  reset_password: {
+    title: name => `${name} 계정의 비밀번호를 초기화할까요?`,
+    text: "모든 기기에서 바로 로그아웃됩니다. 임시 비밀번호를 새로 만들어 한 번 보여 줍니다.", button: "초기화",
+  },
+  set_roles: { title: name => `${name} 계정의 권한을 바꿀까요?`, text: "다음 요청부터 바뀐 권한을 씁니다.", button: "권한 저장" },
+  revoke_sessions: { title: name => `${name} 계정의 세션을 끊을까요?`, text: "모든 기기에서 바로 로그아웃됩니다.", button: "세션 끊기" },
+};
+
+const at = (seconds: number) => formatKst(seconds * 1000)?.slice(0, 16) ?? "";
+
+async function request(init: RequestInit): Promise<unknown> {
+  const response = await fetch(ACCOUNTS_PATH, { cache: "no-store", redirect: "error", credentials: "same-origin", ...init });
+  const body: unknown = await response.json();
+  if (response.ok) return body;
+  throw new Error(z.object({ error: z.string() }).parse(body).error);
+}
+
+function StateBadge({ account }: { account: Account }) {
+  if (account.state === "disabled") return <Badge variant="neutral">사용 중지</Badge>;
+  if (account.state === "active") return <Badge variant="success">사용 중</Badge>;
+  const expired = (account.temporary_expires_at ?? 0) * 1000 <= Date.now();
+  return <Badge variant="warning">{expired ? "임시 비밀번호 만료" : "비밀번호 변경 대기"}</Badge>;
+}
+
+const COLUMNS = "lg:grid lg:grid-cols-[minmax(9rem,1.1fr)_minmax(12rem,1.7fr)_9.5rem_9rem_6rem_4.5rem] lg:items-center lg:gap-x-4";
+
+function AccountRow({ account, label, onManage }: { account: Account; label: (role: string) => string; onManage?: () => void }) {
+  return <li className={cn("relative grid gap-1.5 border-b border-kt-border py-3 last:border-0", COLUMNS)}>
+    <span className={cn("min-w-0 pr-20 font-medium wrap-anywhere lg:pr-0", account.state === "disabled" && "text-kt-text-secondary")}>
+      {account.username}{account.self ? <span className="ml-1.5 text-xs font-normal text-kt-text-secondary">나</span> : null}
+    </span>
+    <span>{account.roles.map(label).join(", ")}</span>
+    <span><StateBadge account={account} /></span>
+    <span className="text-kt-text-secondary tabular-nums">
+      {account.last_login_at === null ? "로그인한 적 없음" : <><span className="lg:hidden">마지막 로그인 </span>{at(account.last_login_at)}</>}
+    </span>
+    <span className={cn("tabular-nums", account.failures_24h ? "text-kt-warning" : "hidden text-kt-text-secondary lg:inline")}>
+      <span className="lg:hidden">24시간 실패 </span>{account.failures_24h}회
+    </span>
+    {onManage ? <span className="absolute top-3 right-0 lg:static lg:text-right">
+      <AdminButton type="button" variant="outline" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
+    </span> : null}
+  </li>;
+}
+
+function RoleFields({ options, value, onChange, locked }: {
+  options: readonly AdminRoleOption[]; value: string[]; onChange: (roles: string[]) => void; locked?: boolean;
+}) {
+  return <fieldset className="grid gap-2 text-sm"><legend className="mb-1 font-medium">권한</legend>
+    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 items-start gap-2.5">
+      <Checkbox className="mt-0.5" aria-label={label} checked={value.includes(id)} disabled={locked && id === "admin"}
+        onCheckedChange={checked => onChange(options.map(option => option.id).filter(role => (role === id ? checked === true : value.includes(role))))} />
+      <span className="grid"><span>{label}</span><span className="text-xs text-kt-text-secondary">{description}</span></span>
+    </label>)}
+  </fieldset>;
+}
+
+/** 자기 비밀번호를 받아 바꾸는 창. 오류가 나도 닫지 않고 비밀번호만 비운다. */
+function ChangeDialog({ title, description, button, destructive, disabled, children, submit, onClose }: {
+  title: string; description: string; button: string; destructive?: boolean; disabled?: boolean; children?: ReactNode;
+  submit: (password: string, form: FormData) => Promise<void>; onClose: () => void;
+}) {
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current || disabled) return;
+    const form = event.currentTarget;
+    const field = form.elements.namedItem("current-password") as HTMLInputElement;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await submit(field.value, new FormData(form));
+    } catch (cause) {
+      setError((cause instanceof Error && ERRORS[cause.message]) || UNKNOWN_ERROR);
+    } finally {
+      field.value = "";
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="sm:max-w-md">
+    <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+    <form className="grid gap-4" onSubmit={event => void run(event)}>
+      {children}
+      <label className="grid gap-1 text-sm">내 비밀번호
+        <Input required type="password" name="current-password" autoComplete="current-password" readOnly={busy} />
+        <span className="text-xs text-kt-text-secondary">계정을 바꾸려면 내 비밀번호가 필요합니다.</span>
+      </label>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <DialogFooter>
+        <AdminButton type="button" variant="outline" disabled={busy} onClick={onClose}>취소</AdminButton>
+        <AdminButton type="submit" variant={destructive ? "destructive-solid" : "default"} loading={busy} disabled={disabled}>{button}</AdminButton>
+      </DialogFooter>
+    </form>
+  </DialogContent></Dialog>;
+}
+
+function CreateDialog({ options, change, onClose }: {
+  options: readonly AdminRoleOption[]; change: (input: Change, password: string) => Promise<void>; onClose: () => void;
+}) {
+  const [roles, setRoles] = useState<string[]>(options.some(option => option.id === "operator") ? ["operator"] : []);
+  return <ChangeDialog title="계정 추가" description="임시 비밀번호를 만들어 한 번 보여 줍니다." button="계정 추가"
+    disabled={!roles.length} onClose={onClose}
+    submit={(password, form) => change({ action: "create", username: String(form.get("username")).trim(), roles }, password)}>
+    <label className="grid gap-1 text-sm">아이디
+      <Input required name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        pattern="[a-z0-9][a-z0-9\-]{1,30}[a-z0-9]" title="영문 소문자, 숫자, 하이픈으로 3~32자" />
+      <span className="text-xs text-kt-text-secondary">만든 뒤에는 바꿀 수 없습니다. 영문 소문자, 숫자, 하이픈을 씁니다.</span>
+    </label>
+    <RoleFields options={options} value={roles} onChange={setRoles} />
+  </ChangeDialog>;
+}
+
+function TemporaryDialog({ username, password, onClose }: { username: string; password: string; onClose: () => void }) {
+  const [failed, setFailed] = useState(false);
+  const { copy, copied } = useClipboardCopy(password, { onFailure: () => setFailed(true) });
+  // 바깥을 눌러 닫으면 비밀번호를 다시 볼 수 없으므로 버튼으로만 닫는다.
+  return <Dialog open><DialogContent className="sm:max-w-md" showCloseButton={false}>
+    <DialogHeader><DialogTitle>{username}의 임시 비밀번호</DialogTitle><DialogDescription>이 창을 닫으면 다시 볼 수 없습니다.</DialogDescription></DialogHeader>
+    <div className="grid gap-3">
+      <div className="flex items-center gap-2">
+        <Input readOnly className="font-mono" value={password} aria-label="임시 비밀번호" autoComplete="off" onFocus={event => event.target.select()} />
+        <AdminButton type="button" variant="outline" onClick={() => { setFailed(false); void copy(); }}>{copied ? "복사됨" : "복사"}</AdminButton>
+      </div>
+      {failed ? <p role="alert" className="text-sm">복사하지 못했습니다. 직접 선택해 복사하세요.</p> : null}
+      <p className="text-sm text-kt-text-secondary">3일 안에 로그인해야 합니다. 처음 로그인하면 새 비밀번호로 바꾸게 합니다.</p>
+    </div>
+    <DialogFooter><AdminButton type="button" onClick={onClose}>전달했습니다</AdminButton></DialogFooter>
+  </DialogContent></Dialog>;
+}
+
+function ManageRow({ icon: Icon, title, text, button, destructive, onClick }: {
+  icon: typeof KeyRoundIcon; title: string; text: string; button: string; destructive?: boolean; onClick: () => void;
+}) {
+  return <div className="flex items-center gap-3 border-t border-kt-border py-3">
+    <Icon size={16} aria-hidden="true" className="shrink-0 text-kt-icon" />
+    <span className="grid min-w-0 flex-1 text-sm"><span>{title}</span><span className="text-xs text-kt-text-secondary">{text}</span></span>
+    <AdminButton type="button" variant={destructive ? "destructive" : "outline"} onClick={onClick}>{button}</AdminButton>
+  </div>;
+}
+
+function ManageDialog({ account, options, onPick, onClose }: {
+  account: Account; options: readonly AdminRoleOption[]; onPick: (input: Change) => void; onClose: () => void;
+}) {
+  const { username, self } = account;
+  const [roles, setRoles] = useState(account.roles);
+  const changed = roles.join() !== options.map(option => option.id).filter(role => account.roles.includes(role)).join();
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="sm:max-w-md">
+    <DialogHeader><DialogTitle>{username}</DialogTitle><DialogDescription>
+      {account.last_login_at === null ? "로그인한 적 없음" : `마지막 로그인 ${at(account.last_login_at)}`}
+    </DialogDescription></DialogHeader>
+    {account.state === "disabled" ? <ManageRow icon={PowerIcon} title="다시 켜기" text="임시 비밀번호를 새로 만듭니다." button="켜기"
+      onClick={() => onPick({ action: "enable", username })} /> : <div>
+      <RoleFields options={options} value={roles} onChange={setRoles} locked={self} />
+      {self ? <p className="mt-2 text-xs text-kt-text-secondary">내 계정에서는 관리자 권한을 빼거나 사용을 중지할 수 없습니다.</p> : null}
+      <div className="mt-3 flex justify-end pb-4">
+        <AdminButton type="button" disabled={!changed || !roles.length} onClick={() => onPick({ action: "set_roles", username, roles })}>권한 저장</AdminButton>
+      </div>
+      {self ? null : <ManageRow icon={KeyRoundIcon} title="비밀번호 초기화" text="임시 비밀번호를 새로 만듭니다." button="초기화"
+        onClick={() => onPick({ action: "reset_password", username })} />}
+      <ManageRow icon={MonitorXIcon} title="세션 끊기" text="모든 기기에서 로그아웃합니다." button="끊기"
+        onClick={() => onPick({ action: "revoke_sessions", username })} />
+      {self ? null : <ManageRow icon={PowerIcon} title="사용 중지" text="로그인을 막습니다. 기록은 남습니다." button="사용 중지" destructive
+        onClick={() => onPick({ action: "disable", username })} />}
+    </div>}
+  </DialogContent></Dialog>;
+}
+
+type Open =
+  | { kind: "create" } | { kind: "manage"; account: Account } | { kind: "confirm"; input: Change & { action: Exclude<Action, "create"> } }
+  | { kind: "temporary"; username: string; password: string } | null;
+
+const TITLE = "관리자 계정";
+const DESCRIPTION = "사람마다 계정을 하나씩 만드세요. 작업 기록에 계정 이름이 남습니다.";
+const UNAVAILABLE = {
+  read_only: "계정 저장소가 읽기 전용이라 바꿀 수 없습니다. 로그인은 그대로 사용할 수 있습니다.",
+  unconfigured: "이 앱에서는 계정을 추가할 수 없습니다. 비밀번호 저장소를 켜면 쓸 수 있습니다.",
+};
+
+function Accounts({ sessionKey, options }: { sessionKey: string | number; options: readonly AdminRoleOption[] }) {
+  const { data, failed, retry, refresh } = useOpsQuery(["accounts", sessionKey], async signal => listSchema.parse(await request({ signal })));
+  const [open, setOpen] = useState<Open>(null);
+  const [unsynced, setUnsynced] = useState(false);
+  const close = () => setOpen(null);
+  const label = (role: string) => options.find(option => option.id === role)?.label ?? role;
+
+  async function change(input: Change, password: string) {
+    const result = changeSchema.parse(await request({
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, current_password: password }),
+    }));
+    // 내 세션을 끊었으면 이 화면도 끝난다. 다시 열면 로그인 화면으로 간다.
+    if (input.action === "revoke_sessions" && data?.accounts.some(account => account.self && account.username === input.username)) {
+      window.location.reload();
+      return;
+    }
+    setUnsynced(result.synced === false);
+    setOpen(result.temporary_password ? { kind: "temporary", username: input.username, password: result.temporary_password } : null);
+    refresh();
+  }
+
+  if (!data) return <SettingsSection title={TITLE} description={DESCRIPTION}>
+    {failed ? <div role="alert" className="grid justify-items-start gap-2 text-sm">
+      <p>계정 목록을 불러오지 못했습니다.</p>
+      <AdminButton type="button" variant="outline" onClick={retry}>다시 시도</AdminButton>
+    </div> : <p role="status" className="text-sm text-kt-text-secondary">계정을 불러오는 중입니다.</p>}
+  </SettingsSection>;
+
+  const ready = data.state === "ready";
+  return <>
+    <SettingsSection title={TITLE} description={DESCRIPTION} actions={ready
+      ? <AdminButton type="button" onClick={() => setOpen({ kind: "create" })}><PlusIcon aria-hidden="true" />계정 추가</AdminButton> : undefined}>
+      <div className="text-sm">
+        {data.state === "ready" ? null : <p role="status" className="pb-3 text-kt-text-secondary">{UNAVAILABLE[data.state]}</p>}
+        {unsynced ? <p role="alert" className="pb-3">계정은 바꿨지만 앱에 알리지 못했습니다. 다시 로그인하면 반영됩니다.</p> : null}
+        <div aria-hidden="true" className={cn("hidden border-b border-kt-border pb-2 text-xs text-kt-text-secondary", COLUMNS)}>
+          <span>아이디</span><span>권한</span><span>상태</span><span>마지막 로그인</span><span>실패(24시간)</span><span />
+        </div>
+        <ul aria-label="관리자 계정 목록">
+          {data.accounts.map(account => <AccountRow key={account.username} account={account} label={label}
+            onManage={ready ? () => setOpen({ kind: "manage", account }) : undefined} />)}
+        </ul>
+      </div>
+    </SettingsSection>
+    <AdminPasswordSection sessionKey={sessionKey} title="내 비밀번호" description="바꾸면 다른 기기에서는 로그아웃됩니다." />
+    {data.events.length ? <SettingsSection title="최근 계정 변경"><ul className="grid gap-2 text-sm">
+      {data.events.map((event, index) => <li key={`${event.at}-${index}`} className="flex flex-wrap gap-x-4">
+        <span className="text-kt-text-secondary tabular-nums">{at(event.at)}</span>
+        <span>{event.actor}: {event.target} {EVENTS[event.action] ?? event.action}</span>
+      </li>)}
+    </ul></SettingsSection> : null}
+    {open?.kind === "create" ? <CreateDialog options={options} change={change} onClose={close} /> : null}
+    {open?.kind === "manage" ? <ManageDialog account={open.account} options={options} onClose={close}
+      onPick={input => setOpen({ kind: "confirm", input: input as Change & { action: Exclude<Action, "create"> } })} /> : null}
+    {open?.kind === "confirm" ? <ChangeDialog title={CONFIRM[open.input.action].title(open.input.username)}
+      description={CONFIRM[open.input.action].text} button={CONFIRM[open.input.action].button}
+      destructive={open.input.action === "disable"} submit={password => change(open.input, password)} onClose={close} /> : null}
+    {open?.kind === "temporary" ? <TemporaryDialog username={open.username} password={open.password} onClose={close} /> : null}
+  </>;
+}
+
+/**
+ * 계정 목록, 내 비밀번호, 최근 변경. `admin` 권한이 있을 때만 그린다. 없으면 `AdminPasswordSection`을 쓴다.
+ * `roles`는 서버에 준 권한과 같은 순서로 준다.
+ */
+export function AdminAccountsSection({ sessionKey, roles = DEFAULT_ROLE_OPTIONS }: {
+  sessionKey: string | number | null; roles?: readonly AdminRoleOption[];
+}) {
+  if (!validSettingsSession(sessionKey)) return null;
+  return <div data-slot="admin-accounts" className="grid min-w-0 gap-4">
+    <Accounts key={JSON.stringify(sessionKey)} sessionKey={sessionKey} options={roles} />
+  </div>;
+}
+
+/** 임시 비밀번호로 로그인한 계정이 먼저 가는 화면. 앱의 `/password`에 둔다. */
+export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login" }: { homePath?: string; loginPath?: string }) {
+  const [leaving, setLeaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) throw new Error();
+      window.location.replace(loginPath);
+    } catch {
+      setLeaving(false);
+      setFailed(true);
+    }
+  }
+  return <main data-slot="admin-first-password" data-kt-surface=""
+    className="flex min-h-dvh flex-col justify-center bg-kt-surface-page px-4 py-8 text-kt-text-primary">
+    <div className="mx-auto grid w-full max-w-md gap-4">
+      <SettingsSection headingLevel={1} title="새 비밀번호를 정하세요"
+        description="임시 비밀번호로 로그인했습니다. 12자 이상의 새 비밀번호로 바꾸면 계속할 수 있습니다.">
+        <AdminPasswordSettings sessionKey="first" first onChanged={() => window.location.replace(homePath)} />
+      </SettingsSection>
+      <div className="grid justify-items-center gap-2">
+        <AdminButton type="button" variant="ghost" loading={leaving} onClick={() => void logout()}><LogOutIcon aria-hidden="true" />로그아웃</AdminButton>
+        {failed ? <p role="alert" className="text-sm">로그아웃하지 못했습니다. 다시 시도해 주세요.</p> : null}
+      </div>
+    </div>
+  </main>;
+}
