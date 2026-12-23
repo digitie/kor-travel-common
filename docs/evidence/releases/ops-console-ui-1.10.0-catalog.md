@@ -21,7 +21,7 @@ main `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`([#322](https://github.com/digiti
 | 앱 | 채택 PR | 결과 |
 |---|---|---|
 | PinVi | [#968](https://github.com/digitie/pinvi/pull/968) | 통과 |
-| Map | [#1728](https://github.com/digitie/kor-travel-map/pull/1728) | 통과 |
+| Map | [#1728](https://github.com/digitie/kor-travel-map/pull/1728) | PR의 CI 통과. 병합 전 로컬 전체 시험은 남은 수정을 넣은 뒤 한 번 더 한다(NOT_RUN) |
 | Geo | [#733](https://github.com/digitie/kor-travel-geo/pull/733) | 통과 |
 | Weather | [#427](https://github.com/digitie/kor-travel-weather/pull/427) | 통과 |
 | Transport | [#476](https://github.com/digitie/kor-travel-transport/pull/476) | 통과 |
@@ -32,7 +32,7 @@ main `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`([#322](https://github.com/digiti
 
 ## 발행
 
-시험이 끝나 이 제작본을 정식 버전으로 발행한다. 제작 커밋 `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`에 annotated tag `tokens-v1.10.0`, `toast-v1.10.0`, `ui-v1.10.0`을 달고 위 CI 제작본을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다. 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
+2026-12-24에 제작 커밋 `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`에 annotated tag [`tokens-v1.10.0`](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.10.0), [`toast-v1.10.0`](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.10.0), [`ui-v1.10.0`](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.10.0)을 달고 위 CI 제작본을 그대로 올렸다. 카탈로그 #325는 그 앞에 `2ed23977e61e9ce56e4a39439c7b05c8b951f985`로 병합했다. 공개한 뒤 빈 폴더에 다시 받은 세 파일이 표의 SHA-256, 바이트 수, 카탈로그의 SRI와 같다. 원격 태그가 가리키는 커밋도 같다.
 
 ## 적용 전 확인
 

@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 기록
+
+제작 커밋 `921bb02bf8ca`에 태그 네 개를 달고 Release를 만들었다. 공개한 파일을 다시 받아 [UI](evidence/releases/ops-console-ui-1.10.0-catalog.md)와 [Python](evidence/releases/py-1.12.0.md) 제작 기록의 해시와 대조했고 모두 같다. Map의 시험 결과는 PR의 CI까지만 끝난 것으로 고쳐 적었다.
+
 ## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 준비
 
 앱 일곱 개의 채택 PR에서 시험이 끝나 [UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md)을 정식 버전으로 발행하기로 했다. 제작 기록에 시험 결과를 적고 변경 기록을 실제 내용과 대조했다. 제작 커밋과 카탈로그 커밋은 그대로라 앱의 고정값은 바뀌지 않는다.

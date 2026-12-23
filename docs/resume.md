@@ -1,6 +1,6 @@
-## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 준비
+## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 기록
 
-앱 시험이 끝났다. 다음은 카탈로그 #325를 merge commit으로 병합하고, 제작 커밋 `921bb02bf8ca`에 태그 네 개를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.10.0-catalog.md)와 [Python](evidence/releases/py-1.12.0.md) 제작 기록에 적는다.
+[UI·tokens·toast 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md)을 발행하고 공개한 파일까지 대조했다. 다음은 앱의 채택 PR을 병합하고 앱마다 배포하는 것이다. 운영 서버에서는 아직 확인하지 않았다(NOT_RUN).
 
 ## 2026-12-23 — 우리 API를 부르는 키의 확인 공용화
 
