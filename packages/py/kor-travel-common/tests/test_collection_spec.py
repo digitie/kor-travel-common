@@ -4,8 +4,11 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -26,7 +29,7 @@ from kortravelcommon.collection_spec import (
     spec_payload,
     url_problem,
 )
-from kortravelcommon.cron_period import cron_fires, cron_for_month, cron_period, max_daily_runs
+from kortravelcommon.cron_period import cron_fires, cron_period, cron_season, max_daily_runs
 from kortravelcommon.cron_text import describe_cron
 
 FERRY = CollectionSpec(
@@ -56,6 +59,14 @@ PURGE = CollectionSpec(
 CATALOG = CollectionCatalog(
     (FERRY, PURGE), {"ferry_timetable": "45 */4 * * *", "purge": "20 4 * * *"}
 )
+
+
+def _broken() -> CollectionCatalog:
+    return replace(CATALOG, specs=(FERRY,))
+
+
+def _without_links() -> CollectionCatalog:
+    return replace(CATALOG, specs=(PURGE,), schedules={"purge": "20 4 * * *"})
 
 
 def _fields(spec: CollectionSpec, **catalog: object) -> set[str]:
@@ -105,6 +116,20 @@ def test_internal_job_has_no_source_and_cannot_be_edited() -> None:
     assert found == {"source", "edit"}
 
 
+def test_regular_times_are_part_of_the_code_cron() -> None:
+    def fields(regular: object, default: str = "0,15 0,8,16 * * *") -> set[str]:
+        spec = replace(FERRY, regular_cron=regular)
+        schedules = {**CATALOG.schedules, FERRY.schedule: default}
+        catalog = replace(CATALOG, specs=(spec, PURGE), schedules=schedules)
+        return {problem.field for problem in check_collections(catalog)}
+
+    assert fields("0 0,8,16 * * *") == set()
+    assert fields("5 0 * * *") == {"regular_cron"}
+    assert fields("0 25 * * *") == {"regular_cron"}
+    # 모두 정기면 적을 필요가 없다.
+    assert fields("0,15 0,8,16 * * *") == {"regular_cron"}
+
+
 def test_edit_rule_and_recommendation() -> None:
     owner = replace(FERRY, recommended=replace(FERRY.recommended, decided_by_owner=True))
     assert _fields(owner) == {"edit"}
@@ -114,12 +139,12 @@ def test_edit_rule_and_recommendation() -> None:
     assert _fields(often) == {"recommended"}
     broken = replace(FERRY, recommended=Recommendation(cron="0 25 * * *", reason=" "))
     assert _fields(broken) == {"recommended"}
-    retry = Recommendation(cron="0,15 0,8 * * *", reason="x")
+    retry = Recommendation(cron="0 8 1 * 1", reason="x")
     locked = replace(FERRY, recommended=retry, edit=EditRule(locked_reason="재시도 시각"))
     assert _fields(locked) == {"recommended"}
     said = replace(locked, recommended=replace(retry, text="하루 2번, 실패하면 15분 뒤 다시"))
     assert _fields(said) == set()
-    assert collection_spec.cron_text(said, "0,15 0,8 * * *") == "하루 2번, 실패하면 15분 뒤 다시"
+    assert collection_spec.cron_text(said, "0 8 1 * 1") == "하루 2번, 실패하면 15분 뒤 다시"
     assert collection_spec.cron_text(said, "0 8 * * *") == "매일 08:00"
 
 
@@ -177,7 +202,7 @@ def test_seasonal_schedule_shows_the_current_season_first() -> None:
     assert summer["text"] == "5~10월 매시 20분"
     assert summer["cron"] == winter["cron"]
     raw = str(winter["cron"])
-    assert cron_period(cron_for_month(raw, 7)).max_gap_seconds == 3600  # type: ignore[union-attr]
+    assert cron_season(raw, datetime(2027, 7, 1)).max_gap_seconds == 3600  # type: ignore[union-attr]
     assert cron_period(raw).max_gap_seconds == 4 * 3600  # type: ignore[union-attr]
     # 달이 겹치면 계절별 주기가 아니다.
     assert describe_cron('["0 1 * * *", "0 2 * * *"]').startswith("cron")
@@ -206,6 +231,15 @@ def test_markdown_has_no_quota_numbers() -> None:
     assert "1000" not in table and "300" not in table
 
 
+def test_work_job_must_exist() -> None:
+    spec = replace(PURGE, work_job="purge_work", cadence=Cadence(every="달마다", mode="check"))
+    catalog = replace(CATALOG, specs=(FERRY, spec))
+    assert [(p.schedule, p.field) for p in check_collections(catalog)] == [("purge", "work_job")]
+    assert check_collections(replace(catalog, jobs=frozenset({"purge_work"}))) == []
+    # 밖에서 받지 않는 작업은 "받음"이라고 하지 않는다.
+    assert cron_view(spec, "20 4 * * *")["notes"] == ["매일 04:20, 확인해 때가 되면 함"]
+
+
 def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     target = f"{__name__}:CATALOG"
     monkeypatch.setitem(__import__("sys").modules, __name__, __import__("types").SimpleNamespace(
@@ -219,6 +253,34 @@ def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.Mo
     assert collection_spec.main([]) == 2
     with pytest.raises(SystemExit):
         collection_spec.main([f"{__name__}:OTHER"])
+
+
+def _run(module: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """앱의 CI처럼 새 프로세스에서 `python -m`으로 실행한다."""
+    return subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", f"kortravelcommon.{module}", *args],
+        cwd=Path(__file__).parent, capture_output=True, text=True, encoding="utf-8",
+        check=False, timeout=60,
+    )
+
+
+def test_python_m_reads_the_catalog_an_app_made() -> None:
+    good = _run("collection_spec", "test_collection_spec:CATALOG")
+    assert (good.returncode, good.stderr) == (0, "")
+    assert good.stdout.startswith("수집 설명 2개")
+    broken = _run("collection_spec", "test_collection_spec:_broken")
+    assert (broken.returncode, broken.stdout) == (1, "")
+    assert "purge: schedule: 설명이 없습니다." in broken.stderr
+    other = _run("collection_spec", "test_collection_spec:INTERNAL")
+    assert (other.returncode, other.stderr.strip()) == (1, "대상이 CollectionCatalog가 아닙니다.")
+    assert _run("collection_spec").returncode == 2
+
+
+def test_python_m_link_check_reads_the_catalog_an_app_made() -> None:
+    checked = _run("collection_links", "test_collection_spec:_without_links")
+    assert (checked.returncode, checked.stderr) == (0, "")
+    assert checked.stdout.startswith("주소 0개")
+    assert _run("collection_links", "test_collection_spec:INTERNAL").returncode == 1
 
 
 def test_link_check_opens_each_url_once_and_never_fails() -> None:
@@ -249,7 +311,15 @@ def test_link_check_opens_each_url_once_and_never_fails() -> None:
         ("10 2 9-15 * *", "매월 9~15일 02:10"),
         ("0 3 */3 * *", "매월 1일부터 3일 간격 03:00"),
         ("20 4 2-8 1,7 *", "해마다 1월·7월 2~8일 04:20"),
-        ("0,15 0,1,3 * * *", "cron 0,15 0,1,3 * * *"),
+        ("2,17 0,8,16 * * *", "매일 0시, 8시, 16시의 2분과 17분"),
+        ("0,15 0,1,3 * * *", "매일 0시, 1시, 3시의 정각과 15분"),
+        ("0,20,45 7 * * *", "매일 7시의 정각, 20분, 45분"),
+        ("*/10 8-20 * * *", "매일 8~20시에 10분마다"),
+        ("0,30 8,9 1 * *", "매월 1일 8시, 9시의 정각과 30분"),
+        ("2-59/5,59 * * * *", "5분마다, 2분부터, 59분에 한 번 더"),
+        ("0 4 * * 1-5", "매주 월·화·수·목·금요일 04:00"),
+        ("20 * * 5-10 *", "5~10월 매시 20분"),
+        ("0 3 * 11,12,1 *", "11~1월 매일 03:00"),
         ("0 3 1 * 1", "cron 0 3 1 * 1"),
         ("nope", "cron nope"),
     ],

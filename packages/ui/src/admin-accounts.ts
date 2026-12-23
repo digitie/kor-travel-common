@@ -129,7 +129,8 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
           ) STRICT;
           CREATE UNIQUE INDEX account_first ON account(first) WHERE first=1;
           CREATE TABLE account_event (
-            id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL
+            id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL,
+            roles_before TEXT, roles_after TEXT
           ) STRICT;
           CREATE TABLE login_failure (
             account TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(account,hour)
@@ -157,11 +158,14 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     };
   }
 
-  function rolesOf(value: unknown): string[] {
+  function savedRoles(value: unknown): string[] {
     const stored: unknown = JSON.parse(String(value));
     if (!texts(stored)) throw new Error("저장된 권한을 읽을 수 없습니다.");
-    return stored.filter((role) => known.has(role));
+    return stored;
   }
+
+  /** 앱이 지금 쓰는 권한만. */
+  const rolesOf = (value: unknown) => savedRoles(value).filter((role) => known.has(role));
 
   function rows(db: DatabaseSync): Row[] {
     const credential = firstCredential(db);
@@ -298,10 +302,15 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       if (!hasTable(db)) return [new Map<string, number>(), []] as const;
       const counted = db.prepare("SELECT account,sum(count) AS n FROM login_failure WHERE hour>? GROUP BY account")
         .all(Math.floor(at / 3600) - FAILURE_HOURS);
-      const recent = db.prepare("SELECT id,at,actor,target,action FROM account_event ORDER BY id DESC LIMIT ?").all(EVENT_LIMIT);
+      const recent = db.prepare("SELECT id,at,actor,target,action,roles_before,roles_after FROM account_event ORDER BY id DESC LIMIT ?").all(EVENT_LIMIT);
       return [
         new Map(counted.map((row) => [String(row.account), Number(row.n)])),
-        recent.map((row) => ({ id: Number(row.id), at: Number(row.at), actor: String(row.actor), target: String(row.target), action: String(row.action) })),
+        recent.map((row) => ({
+          id: Number(row.id), at: Number(row.at), actor: String(row.actor), target: String(row.target), action: String(row.action),
+          // 권한을 주거나 바꾼 일에만 있다. 앱이 더는 쓰지 않는 권한도 그때 준 그대로 보인다.
+          roles_before: row.roles_before === null ? null : (JSON.parse(String(row.roles_before)) as string[]),
+          roles_after: row.roles_after === null ? null : (JSON.parse(String(row.roles_after)) as string[]),
+        })),
       ] as const;
     });
     return {
@@ -329,6 +338,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       const by = find(before, actor);
       if (!by?.active || by.mustChange || by.version !== version || !by.roles.includes(ACCOUNT_ADMIN)) throw new AccountError(403, "FORBIDDEN");
       const at = seconds();
+      let had: string[] = [];
       if (action === "create") {
         if (before.some((row) => row.username.toLowerCase() === username)) throw new AccountError(409, "USERNAME_TAKEN");
         db.prepare(`INSERT INTO account(id,username,roles,active,first,version,hash,temporary_version,temporary_until,valid_from,created_at)
@@ -336,6 +346,8 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       } else {
         const target = find(before, username);
         if (!target) throw new AccountError(404, "NOT_FOUND");
+        // 기록에는 앱이 더는 쓰지 않는 권한도 저장된 그대로 남긴다.
+        had = savedRoles(db.prepare("SELECT roles FROM account WHERE username=?").get(username)?.roles);
         const self = username === actor;
         if (self && (action === "disable" || action === "reset" || (action === "set_roles" && !wanted.includes(ACCOUNT_ADMIN)))) {
           throw new AccountError(409, "SELF_CHANGE");
@@ -351,7 +363,9 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
         if (action !== "set_roles") endSessions(db, username);
       }
       if (!rows(db).some((row) => row.active && row.roles.includes(ACCOUNT_ADMIN))) throw new AccountError(409, "LAST_ADMIN");
-      db.prepare("INSERT INTO account_event(at,actor,target,action) VALUES(?,?,?,?)").run(at, actor, username, action);
+      const granted = action === "create" || action === "set_roles";
+      db.prepare("INSERT INTO account_event(at,actor,target,action,roles_before,roles_after) VALUES(?,?,?,?,?,?)")
+        .run(at, actor, username, action, granted ? JSON.stringify(had) : null, granted ? JSON.stringify(wanted) : null);
       db.exec("COMMIT");
     });
   }

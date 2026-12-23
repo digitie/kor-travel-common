@@ -8,7 +8,7 @@
 
 | 기능 | 새 표 | 환경변수 | 의존성 | 안내 |
 |---|---|---|---|---|
-| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
+| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` 6.1.0과 `motion` 15.0.3 peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기). **Forest와 Transport는 `proxy.ts`의 화면 진입 검사를 `createAdminPageGate`로 바꾼다** |
 | 여러 관리자 계정 | 앱 DB에는 없음. 비밀번호 저장소에 표를 자동으로 더한다 | 새 것은 없음. **처음 비밀번호는 해시여야 한다. 원문으로 둔 환경은 로그인이 503이므로 먼저 해시로 바꾼다.** `<접두>UI_PASSWORD_DB`를 켠 앱만 계정을 더할 수 있다 | 없음 | [관리자 계정 §10](docs/architecture/admin-accounts.md#10-공용-코드) |
@@ -36,7 +36,9 @@
 - `trustedClientIp`가 주소의 표기를 하나로 맞춘다. 포트, 대괄호, zone을 떼고 `::ffff:` 주소는 IPv4로 바꾸며, 주소로 읽을 수 없으면 null이다. Python의 `web.client_ip`도 같은 규칙이다.
 - `createLoginGuard`는 검증 함수가 예외를 던지면 `misconfigured` 대신 `unavailable`을 돌려주고 실패로 세지 않는다. 틀린 비밀번호를 예외로 알리는 앱은 `"invalid"`를 돌려주게 고친다.
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
-- `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
+- `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 가장 긴 간격은 두 해 전체에서 구한다. 여름에만 도는 일정은 전에는 1시간으로 나왔고 이제 쉬는 겨울까지 센다. **이런 일정을 `ScheduledDataset.from_cron`에 그대로 넘기면 `ValueError`가 난다.** 관찰 창(`window_seconds`)을 늘리면 도는 달에 멈춘 것을 모른다. 창은 그대로 두고 `cron_season`의 간격으로 `ScheduledDataset`을 만들며, 쉬는 달에는 목록에서 뺀다([지연 판정](docs/architecture/schedule-settings.md#지연-판정과-경보)).
+- 공용 부품의 테두리가 색을 직접 정한다(`border-border`). 전역 테두리 색이 없는 앱에서 창 하단, 표, 카드, 안내의 줄이 글자색으로 나오던 것이다. 전역 색이 `--border`와 같은 앱은 바뀌지 않는다. **전역 색을 다르게 정한 앱은 공용 부품의 줄 색이 달라지는지 확인한다.** 성공, 정보, 경고, 오류 안내의 테두리는 모든 앱에서 회색 대신 그 종류의 색이다.
+- 768px 미만에서 `AdminSectionCard`의 동작 버튼과 링크는 44px 이상이다. 오류 상세, 백업 이력의 정렬, 상태 패널, 실행 띠, 권한 고르기, 호출 표도 같다. 전에는 28px나 24px를 고정해 앱의 44px 규칙을 덮었다. 768px부터는 그대로다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
 - 요청 ID 미들웨어가 요청을 받을 때 `actor_var`를 비우고, 끝나면 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. **`RequestIdMiddleware`보다 바깥에서 `actor_var`를 정하는 앱은 안쪽으로 옮긴다.** `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
@@ -47,7 +49,14 @@
 - 바꾼 주기는 `schedule_settings`의 표에 저장하고 `schedule_apply`가 그 앱의 코드 위치만 다시 읽어 반영한다. "기본값으로 되돌리기"가 있다. code server가 `dagster code-server start`로 떠야 한다.
 - 소유자가 정한 주기, 최소 간격, 하루 호출 한도, 꺼 둔 자료는 서버가 저장을 거절한다. Dagster가 거절하거나 우리 계산과 다르게 읽는 cron도 저장하지 않는다. 다른 수집과 겹치거나 메모리가 모자랄 것 같으면 경고한다.
 - `collection_spec`이 수집마다의 설명과 추천 시각을 일정 정의 옆에 두게 한다. `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 CI에 넣으면 빠진 칸을 잡는다.
+- 겹침은 Dagster의 동시 실행 제한대로 줄을 세워 계산하고, 1분 넘게 기준에 닿을 때만 경고한다. 주기를 바꿀 때는 7일을 본다. 경고에는 언제, 무엇과, 몇 개인지와 최근 사흘에 실제로 가장 많이 함께 돈 수를 적는다. cron에 조건이 맞을 때만 도는 시각이 섞인 일정은 `CollectionSpec.regular_cron`에 정기 시각을 적는다. 때만 확인하고 실제 일은 다른 job이 하는 일정은 `work_job`에 그 job을 적으면 최근 실행과 부하를 그 job으로 보인다. 앱이 하루에 여러 시와 분을 고른 cron도 말로 보인다.
+- **`dagster_ops.GraphQL`은 응답 본문 전체를 돌려주는 함수로 하나로 맞춘다.** `ScheduleApplier`와 `CollectionConsole`도 `data` 안쪽이 아니라 본문 전체를 받는다. 1.12.0 후보로 먼저 붙인 앱은 연결부에서 `data`를 꺼내던 것을 지운다. 안쪽만 넘기면 `GraphQLShapeError`, 일부라도 실패한 응답은 `GraphQLResponseError`다.
+- `opsMenuGroups({ collections })`에 수집 화면의 경로를 넘기면 "스케줄·센서" 다음에 "수집 일정"으로 보인다. 넘기지 않은 앱은 그대로다.
+- `ops` extra에 PyYAML이 들어간다. Dagster의 묶음별 제한을 읽는 데 쓴다.
+- `ActionAccess.actor_name`을 주면 바꾼 기록에 해시 대신 계정 이름이 보인다.
 - `collection_load`가 실행마다 CPU, 메모리, 디스크, DB 사용을 잰다.
+- 새 `cron_season(cron, 지금)`이 지금 달의 실행 간격을 준다. 여름 1시간, 겨울 4시간인 일정은 7월에 1시간, 1월에 4시간이다. 쉬는 달에는 `None`이다. 늦었는지와 멈췄는지는 이것으로 보고, 한 해 전체의 간격은 `cron_period`로 본다. 몇 달에 한 번 도는 일정은 `cron_fires`로 지난 회차를 구해 본다([지연 판정](docs/architecture/schedule-settings.md#지연-판정과-경보)). 후보에 있던 `cron_for_month`는 이것으로 바뀌어 없어졌다.
+- `OpsCollectionsScreen`, `ExternalKeysScreen`, `AdminAccountsSection`이 스스로 여는 창에 앱의 class를 더하려면 `dialogClassName`을 준다.
 
 ### 외부 API 키 저장
 
@@ -71,11 +80,13 @@
 - `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값이나 빈 설정은 `PasswordMisconfiguredError`를 던진다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
 - 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 바꾼 그 초에 받은 세션과 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
 - `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
-- `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
+- 로그인 기록 표가 사유를 한국어로 보인다. 모르는 사유는 코드를 그대로 보인다. 앱은 API가 준 코드를 그대로 넘긴다. 이름만 필요하면 `settings`의 `authAuditReasonLabel`을 쓴다.
+- 화면 진입 검사가 로그인 상태를 확인하지 못하면 브라우저에 안내 화면을 준다. API에는 전과 같이 JSON으로 답한다.
+- `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다. `useAdminRoles`의 결과를 그대로 받고, 역할이 아직 `pending`이면 불러오는 중으로 본다.
 
 ### 여러 관리자 계정
 
-- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다.
+- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다. 계정을 더하거나 권한을 바꾼 기록에는 전과 뒤의 권한도 남는다. **이전 후보로 만든 개발용 비밀번호 저장소는 지우고 다시 만든다.**
 - 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
 - 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
 - `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.
@@ -87,6 +98,10 @@
 ### 수집 시각 문서
 
 - 앱 일곱 개의 정기 작업 시각을 조사하고 [추천안](docs/reports/2026-12-23-collection-schedule.md)을 정리했다.
+
+### Dagster와 외부 호출
+
+- **`bounded_request`는 본문을 다 받았으면 연결 정리가 50ms를 넘거나 실패해도 응답을 돌려준다.** 전에는 바쁜 서버에서 다 받은 응답도 `BoundedResponseError`("응답 정리를 완료하지 못했습니다.")가 되고 풀의 자리도 비지 않았다. 이제 정리가 늦은 연결만 버리고 자리를 비운다. 크기를 넘겨 거절한 요청도 자리를 비운다. 실패하거나 취소된 요청의 결과, 크기와 시간 제한은 그대로다. 앱이 바꿀 것은 없다.
 
 ## UI · tokens · toast 1.9.0 · Python 1.11.0
 

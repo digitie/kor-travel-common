@@ -547,6 +547,14 @@ def plan(args) -> dict:
     canonical = catalog(common, args.catalog_sha)
     package_path = app / "package.json"
     lock_path = lock_root / "package-lock.json"
+    if not lock_path.exists():
+        # lock이 위에 있으면(npm workspace) 앱 경로를 --frontend에 준 것이다. 맞는 인자를 알려 준다.
+        for parent in lock_root.parents:
+            if not parent.is_relative_to(root):
+                break
+            if (parent / "package-lock.json").is_file():
+                raise ValueError(f"package-lock.json이 상위 폴더에 있습니다. --frontend {parent.relative_to(root).as_posix()} "
+                                 f"--workspace {app.relative_to(parent).as_posix()}로 지정하세요")
     ledger_path = app / "common-artifacts.json"
     originals = {p: read(p) for p in (package_path, lock_path, ledger_path)}
     package, lock, old = (parse(data) for data in originals.values())
@@ -673,8 +681,8 @@ def main(argv=None) -> int:
     parser.add_argument("--catalog-sha", required=True, help="카탈로그가 들어 있는 Common HEAD 40자리")
     parser.add_argument("--packs", required=True, type=Path, help="미리 받은 CI 제작본 디렉터리")
     parser.add_argument("--consumer", required=True, type=Path, help="소비자 저장소 루트")
-    parser.add_argument("--frontend", default=".", help="소비자 기준 package-lock.json 디렉터리")
-    parser.add_argument("--workspace", default=".", help="lock 디렉터리 기준 앱 상대 경로")
+    parser.add_argument("--frontend", default=".", help="소비자 기준 package-lock.json 디렉터리 (앱 폴더가 아니라 lock이 있는 폴더)")
+    parser.add_argument("--workspace", default=".", help="lock 디렉터리 기준 앱 상대 경로. package-lock.json이 저장소 루트에 있으면 앱 경로를 여기에 준다")
     parser.add_argument("--local-package", action="append", default=[],
                         help="소비자 기준 복사 설치한 로컬 패키지 경로 (반복 가능)")
     parser.add_argument("--shared-workspace", action="append", default=[], help="같은 vendor 사용 앱과 루트 원장")

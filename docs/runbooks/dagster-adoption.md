@@ -1193,6 +1193,8 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 - 수집의 DB 연결 이름이 `dagster-run:<실행 번호 앞 8자>`이고, 컨테이너의 `/tmp`에 쓸 수 있다.
 - 서버 값을 보이려면 [자원 화면](../architecture/ops-console.md)의 `ResourceReader`와 `ops_monitor.db_activity()`가 이미 있어야 한다. 없어도 나머지는 동작하고 그 칸만 비어 있다.
 - 주기를 바꾸는 앱에서 API 이미지에 Dagster가 없으면 `kor-travel-common[cron]`을 더한다. Map과 Weather의 API가 그렇다. `dagster`와 `croniter`가 둘 다 없으면 API가 뜰 때 실패한다.
+- 앱이 Dagster에 보내는 요청의 제한 시간이 code server를 다시 읽는 데 걸리는 시간보다 길다. 짧으면 주기는 저장되지만 "아직 반영하지 못했습니다"로 끝난다. 코드 위치를 한 번 다시 읽어 시간을 재고, 30초를 권한다.
+- code server가 지표 포트를 여는 앱은 포트를 열지 못하면 잠시 뒤 다시 시도해야 한다. 다시 읽을 때 옛 프로세스는 돌던 실행이 끝날 때까지 포트를 쥐고 있어 새 프로세스가 바로 열지 못한다. 한 번만 시도하면 주기를 바꾼 뒤 지표가 끊긴다. 5초마다 다시 시도하면 된다.
 - Map은 저장된 주기가 있는지 `SELECT`로 먼저 본다. 있으면 새 기본값보다 그 값이 이긴다.
 
 ### 1. 표를 만든다
@@ -1206,6 +1208,8 @@ from kortravelcommon.schedule_settings import schedule_settings_table
 SETTINGS = schedule_settings_table(metadata, schema="ops")   # dagster_schedule_settings
 LOADS = collection_load_tables(metadata, schema="ops")       # collection_run_load, collection_run_load_watch
 ```
+
+앱의 `MetaData`에 CHECK 이름 규칙(`naming_convention`)이 있으면 `collection_run_load_watch`의 CHECK 이름이 PostgreSQL의 63자를 넘을 수 있다. migration에는 `op.f("짧은 이름")`으로 직접 적는다.
 
 API와 수집의 DB 역할에 세 표의 `SELECT`, `INSERT`, `UPDATE`를 주고, 정리 작업의 역할에 `collection_run_load`의 `DELETE`를 준다. 새 환경변수는 없다.
 
@@ -1238,6 +1242,8 @@ CATALOG = CollectionCatalog(
 ```
 
 - 소유자가 정한 주기는 `decided_by_owner=True`로 적는다. 대상은 [설계의 목록](../architecture/schedule-settings.md#바꿀-수-없는-일정)이다.
+- cron에 앞 회차가 실패했을 때만 도는 시각이 섞여 있으면 정기로 도는 시각을 `regular_cron`에 적는다. 예: cron이 `0,15 0,1,8,9 * * *`이고 정기 실행은 0시와 8시뿐이면 `regular_cron="0 0,8 * * *"`. 적지 않으면 모든 시각을 실행으로 세어 겹침 경고가 지나치게 뜬다. `dagster_catch_up`의 보충 일정에는 적지 않는다.
+- 일정은 때가 됐는지만 확인하고 실제 일은 다른 job이 하면(예: 15분마다 확인해 때가 되면 띄우는 백업) 그 job의 이름을 `work_job`에 적고, `CollectionCatalog(jobs=…)`에 코드 위치의 job 이름을 넣는다. 최근 실행, 걸린 시간, 메모리, 겹침, 실시간 화면이 그 job의 값으로 나온다. 이름이 `jobs`에 없으면 `python -m kortravelcommon.collection_spec`이 실패한다. 그 job에도 부하 측정을 붙여야 메모리가 나온다. 일하는 시각이 정해져 있으면 `regular_cron`도 적는다. 적지 않으면 언제 일할지 알 수 없어 겹침 예상에서 빠진다.
 - 정리, 백업, 점검은 `kind=INTERNAL`과 `EditRule(locked_reason="운영 작업")`이다.
 - 호출 한도의 실제 값은 앱 설정에 두고 읽는 함수를 준다. 코드와 문서에 숫자를 적지 않는다.
 - CI에 `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 넣는다. 빠지거나 틀린 칸이 있으면 실패한다.
@@ -1284,6 +1290,9 @@ OpsReaders(**console.readers(), …)
 build_action_router(store, targets={**targets, **COLLECTION_ACTIONS}, execute=…, validate=…, observe=…)
 ```
 
+- **`graphql`은 Dagster 응답 본문 전체(`{"data": …, "errors": …}`)를 돌려준다.** `dagster_ops`와 `ops.dagster_actions`에 넘기는 것과 같은 함수다. `data`를 꺼내거나 `errors`를 거르지 않는다. 공용 코드가 일부만 성공한 응답을 가려낸다. `data` 안쪽만 돌려주면 `GraphQLShapeError`가 난다.
+- `ActionAccess.actor`에 이름 대신 해시를 넣는 앱은 `actor_name`에 계정 이름을 준다. 주지 않으면 바꾼 기록에 해시가 보인다. 이름은 동작 기록의 `effect`에 저장된다.
+- 겹침 계산은 동시 실행 제한과 최근 사흘의 실행을 Dagster에서 읽는다. 읽지 못해도 일정과 실행 기록은 보이고 겹침만 비어 있다.
 - 앱의 `execute`, `validate`, `observe`는 `req.action`(`observe`는 `record.action`)이 `COLLECTION_ACTIONS`에 있으면 `console`의 같은 이름 함수로 넘긴다.
 - 앱마다 하나만 도는 [브리지 루프](../architecture/ops-console.md#61-dagster-브리지앱마다-leader-하나)에서 1분마다 `applier.reconcile()`을 부른다. 저장했지만 반영되지 않은 주기를 다시 반영한다.
 - 기존 `schedule.start`와 `schedule.reset`에도 갱신 정책 검사를 넣는다. 꺼 둔 자료를 이 길로 켤 수 없어야 한다.
@@ -1302,12 +1311,15 @@ import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
 />
 ```
 
-부하 화면이 차트를 쓰므로 `echarts` peer가 필요하다. 그래서 `ops`와 진입점을 나눴다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
+부하 화면이 차트를 쓰므로 `echarts` 6.1.0과 `motion` 15.0.3 [peer](../../packages/ui/README.md#선택-peer)가 모두 필요하다. 그래서 `ops`와 진입점을 나눴다. 바꾸기 창에 앱의 class를 더하려면 `dialogClassName`을 준다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
+
+메뉴는 `opsMenuGroups({ …, collections: "/ops/collections" })`로 넣는다. "스케줄·센서" 다음에 "수집 일정"으로 보이고, 화면 제목에도 `OPS_COLLECTIONS_LABEL`을 쓴다. 볼 권한이 있을 때만 경로를 넘긴다. 전에 `extensions`에 넣은 "수집 일정"은 지운다. 경로가 다르면 메뉴에 두 번 나온다.
 
 ### 7. 확인한다
 
 - 잠긴 수집에 `schedule.set_cron`을 직접 보내면 409와 `SCHEDULE_LOCKED`가 온다. 최소 간격보다 짧으면 `INTERVAL_OUT_OF_RANGE`다.
 - 시험 환경에서 주기 하나를 바꾸면 1분 안에 Dagster 화면의 다음 실행 시각이 바뀐다. 되돌리면 기본값으로 돌아온다. 켜짐 상태는 그대로다.
+- 저장 요청은 반영을 25초까지 기다린다. 코드 위치를 다시 읽는 데 그보다 오래 걸리면 "아직 반영하지 못했습니다"로 나왔다가 곧 풀린다. 주기는 이미 저장됐으므로 다시 저장하지 않는다.
 - 앱 DB를 끊고 code server를 다시 띄우면 잠긴 일정은 돌고, 바꿀 수 있는 일정은 그 회차를 건너뛴다.
 - 수집을 하나 돌린 뒤 부하 화면에 그 실행이 보인다.
 - 옛 이미지로 되돌려도 뜬다. 새 표는 남겨 둔다. Map은 옛 코드가 새 모양의 표를 읽지 못하므로 되돌리는 순서를 PR에 적는다.

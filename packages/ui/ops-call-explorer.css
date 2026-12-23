@@ -132,6 +132,10 @@
       text-decoration: underline;
       text-underline-offset: 3px;
     }
+    @media (width < 48rem) {
+      & :is(a, button) { min-height: 44px; }
+      & a[data-slot="ops-ref"] { padding-block: 12px; }
+    }
     & [data-slot="ops-json-button"] {
       padding: 0 10px;
       border: 1px solid var(--kt-border);

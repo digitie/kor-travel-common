@@ -40,6 +40,7 @@ ops = [
   "pydantic>=2.11,<3",
   "httpx>=0.27,<1.0",
   "SQLAlchemy[asyncio]>=2.0,<3",
+  "PyYAML>=6,<7",
 ]
 web = [
   "fastapi>=0.115,<1",

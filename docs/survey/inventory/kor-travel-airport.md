@@ -163,7 +163,7 @@
 | 수정 | `frontend/src/app/globals.css` | 1,844 → 1,932행. 아래 상세 |
 | 수정 | `frontend/next.config.ts` | `agentRules: false` 추가(Next 16 자동 생성 `frontend/AGENTS.md`/`CLAUDE.md` 억제 — 루트 2파일만 entry로 두는 정책 유지) |
 | 수정 | `.gitignore` | `.playwright-mcp/` 추가 |
-| 수정 | `docs/tasks.md` | T-033~T-038 initiative 등록(계획 파일은 사용자 로컬 `C:\Users\digit\.claude\plans\iridescent-finding-parasol.md`를 가리킴 — 저장소 밖) |
+| 수정 | `docs/tasks.md` | T-033~T-038 initiative 등록(계획 파일은 사용자 로컬 `~\.claude\plans\iridescent-finding-parasol.md`를 가리킴 — 저장소 밖) |
 | 신규 벤더링 | `.agents/skills/shadcn/*`(15), `.agents/skills/migrate-radix-to-base/*`(10), 동일 사본 `.claude/skills/*`(25) | shadcn/ui 공식 skill(`npx skills add shadcn/ui`). `skills-lock.json`이 source·hash 기록 |
 | 변경 없음 | `frontend/src/app/tokens.css` | `git diff --stat main..HEAD -- tokens.css` 출력 없음 — OKLCH 토큰 정본 유지 |
 

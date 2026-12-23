@@ -151,6 +151,47 @@ function reply(status: number, body: Record<string, unknown>, headers: Record<st
 
 const unavailable = () => reply(503, { error: "AUTH_UNAVAILABLE" }, { "retry-after": String(RETRY_AFTER_SECONDS) });
 
+const UNAVAILABLE_PAGE = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>로그인 상태를 확인할 수 없습니다</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 1rem/1.6 system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 32rem; padding: 1.5rem; word-break: keep-all; }
+h1 { margin: 0; font-size: 1.25rem; line-height: 1.4; }
+a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>지금 로그인 상태를 확인할 수 없습니다.</h1>
+<p>잠시 뒤 다시 열어 주세요.</p>
+<a href="">다시 열기</a>
+</main>
+</body>
+</html>
+`;
+
+/** 브라우저가 화면으로 열려는 요청인지. 화면 안의 조회(`fetch`, Next.js의 부분 요청)는 HTML을 요구하지 않는다. */
+const opensPage = (request: Request) =>
+  (request.method === "GET" || request.method === "HEAD") && /\btext\/html\b/i.test(request.headers.get("accept") ?? "");
+
+/** 상태를 확인하지 못했을 때의 화면. 원인은 적지 않는다. 앱의 화면은 같은 이유로 열 수 없어 혼자 그려지는 문서다. */
+function unavailablePage(request: Request): Response {
+  return new Response(request.method === "HEAD" ? null : UNAVAILABLE_PAGE, {
+    status: 503,
+    headers: {
+      "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": String(RETRY_AFTER_SECONDS), vary: "accept",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
 function setCookie(response: Response, name: string, value: string, options: SessionCookieOptions): Response {
   const parts = [`${name}=${value}`, `Path=${options.path}`, `Max-Age=${options.maxAge}`];
   if (options.maxAge <= 0) parts.push("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
@@ -340,8 +381,8 @@ function redirect(request: Request, target: string): Response {
 
 /**
  * 화면 진입 검사. 통과면 null이고, 아니면 그대로 돌려줄 응답이다. 공개 경로는 부르기 전에 앱이 거른다. `/login`은
- * 유효한 세션이면 원래 가려던 화면으로 보내고, 아니면 통과시킨다. `/api/`는 화면 이동 대신 401로 답한다. 임시 비밀번호로
- * 로그인한 계정은 비밀번호 변경 화면과 API, 로그아웃만 통과시킨다.
+ * 유효한 세션이면 원래 가려던 화면으로 보내고, 아니면 통과시킨다. `/api/`는 화면 이동 대신 401로 답한다. 폐기 저장소를
+ * 확인하지 못하면 503이며, 브라우저가 화면을 열 때는 안내 화면을, 그 밖에는 JSON을 준다. 임시 비밀번호로 로그인한 계정은 비밀번호 변경 화면과 API, 로그아웃만 통과시킨다.
  */
 export function createAdminPageGate(options: AdminPageGateOptions) {
   return async function gate(request: Request): Promise<Response | null> {
@@ -355,7 +396,7 @@ export function createAdminPageGate(options: AdminPageGateOptions) {
     const session = sessionOf(options.session);
     // 쿠키가 없으면 폐기 저장소와 비밀을 확인할 것도 없다.
     const { status }: SessionVerification = session.readCookie(request) ? await session.verifyRequest(request) : { status: "invalid" };
-    if (status === "unavailable") return unavailable();
+    if (status === "unavailable") return !api && opensPage(request) ? unavailablePage(request) : unavailable();
     if (status === "password_change") {
       const passwordPath = options.passwordPath ?? PASSWORD_PATH;
       if (url.pathname === passwordPath || PASSWORD_CHANGE_APIS.has(url.pathname)) return null;

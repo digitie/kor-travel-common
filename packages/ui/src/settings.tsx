@@ -19,13 +19,14 @@ import { Input } from "./input.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { formatKst } from "./ops-time-format.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
+import { authAuditReasonLabel } from "./admin-auth-reasons.js";
 import { AdminPasswordSettings, ApiCheckList } from "./settings-management.js";
 import { validSettingsSession, type SettingsState } from "./settings-query.js";
 import { cn } from "./utils.js";
 
 const NULL_GLYPH = "—";
 
-export { AdminPasswordSettings, ApiCheckList };
+export { AdminPasswordSettings, ApiCheckList, authAuditReasonLabel };
 export {
   useAdminSettingsSession, useSettingsQuery, useSettingsSessionGuard,
   type AdminSettingsAccount, type AdminSettingsSessionOptions, type SettingsQueryOptions, type SettingsSessionGuardOptions, type SettingsState,
@@ -536,6 +537,7 @@ export interface AuthEventRow {
   type: AuthEventType;
   outcome: AuthEventOutcome;
   username?: string | null;
+  /** 기록의 사유 코드. 표가 `authAuditReasonLabel`로 바꿔 보인다. 모르는 값은 그대로 보인다. */
   reason?: string | null;
   client?: string | null;
 }
@@ -606,7 +608,7 @@ function AuthEventRows({ rows, ariaLabel }: { rows: readonly AuthEventRow[]; ari
               </Badge>
             </SettingsCell>
             <SettingsCell label="사용자" className="break-all whitespace-normal">{row.username || NULL_GLYPH}</SettingsCell>
-            <SettingsCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason || NULL_GLYPH}</SettingsCell>
+            <SettingsCell label="사유" className="min-w-40 whitespace-normal break-keep wrap-anywhere">{row.reason ? authAuditReasonLabel(row.reason) : NULL_GLYPH}</SettingsCell>
             <SettingsCell label="클라이언트">
               <span className="block max-w-72 truncate text-xs text-muted-foreground @max-[36rem]/audit:max-w-none @max-[36rem]/audit:whitespace-normal @max-[36rem]/audit:overflow-visible"
                 title={row.client ?? undefined}>

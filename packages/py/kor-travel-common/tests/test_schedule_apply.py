@@ -12,13 +12,23 @@ pytest.importorskip("pydantic")
 
 from kortravelcommon import schedule_apply
 from kortravelcommon.cron_period import cron_key
-from kortravelcommon.dagster_schedule_settings import DEFAULT_CRON_KEY, REVISION_KEY, SOURCE_KEY
+from kortravelcommon.dagster_ops import GraphQLResponseError, GraphQLShapeError
+from kortravelcommon.dagster_schedule_settings import (
+    DEFAULT_CRON_KEY,
+    REGULAR_CRON_KEY,
+    REVISION_KEY,
+    SOURCE_KEY,
+)
 from kortravelcommon.schedule_apply import (
+    RunLimits,
     RunSeconds,
     ScheduleApplier,
     ScheduleReloadError,
     differences,
+    most_together,
     read_last_runs,
+    read_run_history,
+    read_run_limits,
     read_run_seconds,
     read_schedules,
     read_together,
@@ -51,6 +61,9 @@ class FakeDagster:
         self.marks: list[tuple[str, int, str]] = []
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        return {"data": await self._data(query, variables)}
+
+    async def _data(self, query: str, variables: dict[str, object]) -> dict[str, object]:
         if "reloadRepositoryLocation" in query:
             assert variables == {"name": "ours"}
             self.reloads += 1
@@ -165,9 +178,9 @@ async def test_server_jobs_include_other_apps() -> None:
     loaded = await read_schedules(dagster.graphql)
     seconds = await read_run_seconds(dagster.graphql, loaded)
     assert seconds == {("ours", "ferry_job"): RunSeconds(60.0, 600.0)}
-    jobs, skipped = server_jobs(loaded, seconds, memory={"ferry_job": 7}, location="ours")
-    assert {(j.app, j.seconds, j.memory_bytes) for j in jobs} == {
-        ("ours", 600.0, 7), ("theirs", 300.0, None),
+    jobs, skipped = server_jobs(loaded, seconds)
+    assert {(j.app, j.seconds, j.long_seconds) for j in jobs} == {
+        ("ours", 60.0, 600.0), ("theirs", 300.0, 300.0),
     }
     assert skipped == []
     assert len(server_jobs(loaded, seconds, timezone="UTC")[1]) == 2
@@ -176,6 +189,35 @@ async def test_server_jobs_include_other_apps() -> None:
 def test_cron_list_from_graphql() -> None:
     assert cron_key("['0 1 * * *', '0 2 * * *']") == '["0 1 * * *", "0 2 * * *"]'
     assert cron_key(["0 1 * * *"]) == cron_key(" 0 1  * * *") == "0 1 * * *"
+
+
+@pytest.mark.anyio
+async def test_values_another_app_wrote_wrong_do_not_break_the_list() -> None:
+    def node(name: str, cron: str, **meta: str) -> dict[str, object]:
+        return _node("theirs", name, cron, {f"kortravel/{k}": v for k, v in meta.items()})
+
+    nodes = [
+        node("regular", "0 * * * *", regular_cron="99 * * * *", revision="²", cadence="?"),
+        node("listed", "0 * * * *", regular_cron="[broken"),
+        node("cron", "['0 0 31 2 1', broken"), node("fine", "5 * * * *", regular_cron="5 0 * * *"),
+    ]
+
+    async def graphql(_query: str, _variables: dict[str, object]) -> dict[str, object]:
+        return {"data": {"repositoriesOrError": {
+            "__typename": "RepositoryConnection", "nodes": nodes,
+        }}}
+
+    found = {item.name: item for item in await read_schedules(graphql)}
+    assert {name: set(item.unreadable) for name, item in found.items()} == {
+        "regular": {"regular_cron"}, "listed": {"regular_cron"}, "cron": {"cron"}, "fine": set(),
+    }
+    assert found["regular"].revision is None
+    jobs, skipped = server_jobs(list(found.values()), {})
+    # 정기 시각을 모르면 모든 회차를 세고, cron을 모르면 계산에서 뺀다.
+    assert {job.name: job.cron for job in jobs} == {
+        "regular": "0 * * * *", "listed": "0 * * * *", "fine": "5 0 * * *",
+    }
+    assert [item.name for item in skipped] == ["cron"]
 
 
 @pytest.mark.anyio
@@ -189,12 +231,21 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
 
     async def capture(query: str, _variables: dict[str, object]) -> dict[str, object]:
         seen.append(query)
-        return {}
+        return {"data": answers.get(query, {})}
+
+    answers = {
+        schedule_apply._LIMITS: {"instance": {
+            "runQueueConfig": None, "poolConfig": None, "concurrencyLimits": [],
+        }},
+        schedule_apply._HISTORY: {"runs": {"__typename": "Runs", "results": []}},
+    }
 
     loaded = await read_schedules(FakeDagster().graphql)
     await read_run_seconds(capture, loaded)
     await read_last_runs(capture, loaded, location="ours")
     await read_together(capture, {"a": (1.0, 2.0)})
+    assert await read_run_limits(capture) == RunLimits()
+    assert await read_run_history(capture, since=0.0) == []
     for query in (*seen, schedule_apply._SCHEDULES, schedule_apply._ACTIVE, schedule_apply._RELOAD):
         assert validate(schema, parse(query)) == []
 
@@ -206,13 +257,115 @@ async def test_together_counts_long_runs_and_hides_what_it_could_not_read() -> N
 
     async def graphql(_query: str, variables: dict[str, object]) -> dict[str, object]:
         assert variables["f0"] == {"updatedAfter": 100.0, "createdBefore": 200.0}
-        return {
+        return {"data": {
             # 며칠 전에 시작해 아직 도는 실행도 센다.
             "active": {"results": [run("long", -500_000.0, None)]},
             "f0": {"results": [run("a", 100.0, 200.0), run("b", 150.0, 160.0),
                                run("c", 170.0, 300.0), run("before", 0.0, 90.0)]},
             "f1": {"results": [run(str(i), 100.0, 200.0) for i in range(5)]},
-        }
+        }}
 
     found = await read_together(graphql, {"a": (100.0, 200.0), "crowd": (100.0, 200.0)}, limit=5)
     assert found == {"a": 3}
+
+
+@pytest.mark.anyio
+async def test_limits_become_slots_of_the_jobs_they_hold() -> None:
+    answer = {"instance": {
+        "runQueueConfig": {"maxConcurrentRuns": 5, "tagConcurrencyLimitsYaml": """
+- {key: dagster/code_location, limit: 2, value: ours}
+- {key: group, limit: 1, value: slow}
+- key: tenant
+  limit: 1
+  value: {applyLimitPerUniqueValue: true}
+- {key: heavy, limit: 3}
+"""},
+        "poolConfig": {"poolGranularity": "run", "defaultPoolLimit": 1},
+        "concurrencyLimits": [{"concurrencyKey": "db", "limit": 2}],
+    }}
+
+    async def graphql(_query: str, _variables: dict[str, object]) -> dict[str, object]:
+        return {"data": answer}
+
+    limits = await read_run_limits(graphql)
+    assert limits.total == 5
+    tags = {"dagster/code_location": "ours", "group": "slow", "tenant": "a", "heavy": "yes"}
+    assert dict(limits.slots(tags, ["db", "other"])) == {
+        "dagster/code_location=ours": 2, "group=slow": 1, "tenant=a": 1, "heavy": 3,
+        "pool db": 2, "pool other": 1,
+    }
+    assert limits.slots({"dagster/code_location": "theirs", "group": "fast"}, []) == ()
+
+    # op 단위 pool은 실행이 시작한 뒤에 기다린다. -1은 제한이 없다는 뜻이다.
+    answer["instance"]["poolConfig"]["poolGranularity"] = "op"
+    answer["instance"]["runQueueConfig"]["maxConcurrentRuns"] = -1
+    limits = await read_run_limits(graphql)
+    assert limits.total is None and limits.slots({}, ["db"]) == ()
+
+
+@pytest.mark.anyio
+async def test_only_regular_times_are_planned() -> None:
+    nodes = [
+        _node("ours", "fuel", "0,15 0,8,16 * * *", {REGULAR_CRON_KEY: "0 0,8,16 * * *"}),
+        _node("ours", "short", "15 2 * * *", {}),
+        _node("ours", "short_catch_up", "15 3,4 * * *", {}),
+        _node("ours", "alone_catch_up", "15 5 * * *", {}),
+    ]
+    for schedule in nodes[2]["schedules"]:
+        schedule["pipelineName"] = "short_job"
+
+    async def graphql(_query: str, _variables: dict[str, object]) -> dict[str, object]:
+        merged = {**nodes[0], "schedules": [s for node in nodes for s in node["schedules"]]}
+        return {"data": {"repositoriesOrError": {
+            "__typename": "RepositoryConnection", "nodes": [merged],
+        }}}
+
+    jobs, _ = server_jobs(await read_schedules(graphql), {})
+    assert {job.name: job.cron for job in jobs} == {
+        "fuel": "0 0,8,16 * * *", "short": "15 2 * * *", "alone_catch_up": "15 5 * * *",
+    }
+
+
+@pytest.mark.anyio
+async def test_history_is_read_page_by_page() -> None:
+    rows = [
+        {"runId": str(i), "pipelineName": f"job{i % 3}", "startTime": float(i),
+         "endTime": None if i == 6 else i + 2.5,
+         "repositoryOrigin": {"repositoryLocationName": "ours"}}
+        for i in range(7)
+    ]
+
+    async def graphql(_query: str, variables: dict[str, object]) -> dict[str, object]:
+        start = 0 if variables["cursor"] is None else int(str(variables["cursor"])) + 1
+        return {"data": {"runs": {"__typename": "Runs", "results": rows[start:start + 3]}}}
+
+    runs = await read_run_history(graphql, since=0.0, page=3)
+    assert len(runs) == 6
+    # 3초 간격이 아니라 1초마다 시작해 2.5초씩 도니 셋이 함께 돈다.
+    assert most_together(runs) == {("ours", f"job{i}"): 3 for i in range(3)}
+    with pytest.raises(ValueError, match="너무 많아"):
+        await read_run_history(graphql, since=0.0, page=3, pages=1)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"repositoriesOrError": {"__typename": "RepositoryConnection", "nodes": []}},
+         GraphQLShapeError),
+        ({"data": {"repositoriesOrError": {"__typename": "RepositoryConnection", "nodes": []}},
+          "errors": [{"message": "일부 실패"}]}, GraphQLResponseError),
+        ({"data": None, "errors": [{"message": "실패"}]}, GraphQLResponseError),
+        ({"data": None}, GraphQLResponseError),
+    ],
+)
+async def test_wrong_and_partial_responses_are_errors(
+    body: dict[str, object], error: type[Exception]
+) -> None:
+    async def graphql(_query: str, _variables: dict[str, object]) -> dict[str, object]:
+        return body
+
+    with pytest.raises(error) as caught:
+        await read_schedules(graphql)
+    if error is GraphQLShapeError:
+        assert "data 안쪽만" in str(caught.value)

@@ -94,8 +94,8 @@ class UpdateTests(unittest.TestCase):
         return self.committed
 
     def build(self, workspace="", names=(TOKENS, UI, TOAST), nested=False, change=None, extra=None,
-              target="1.0.1", previous="1.0.0", previous_change=None):
-        root = self.consumer / "web"
+              target="1.0.1", previous="1.0.0", previous_change=None, at="web"):
+        root = self.consumer / at
         self.app = root / workspace
         self.vendor = self.app / "vendor"
         self.vendor.mkdir(parents=True, exist_ok=True)
@@ -486,6 +486,21 @@ class UpdateTests(unittest.TestCase):
                 ledger = json.loads(self.ledger.read_bytes())
                 self.assertEqual(ledger["packages"][TOAST]["version"], "1.0.0")
                 self.assertEqual(ledger["sources"]["kor-travel-toast"], OLD)
+
+    def test_repository_root_lock(self):
+        """package-lock.json이 저장소 루트에 있는 앱(Map)은 --workspace만 준다."""
+        self.args = self.args[:-2]
+        app = "packages/admin/frontend"
+        self.build(app, (UI, TOKENS), at="")
+        before = contents(self.consumer.parent)
+        message = self.invoke("--frontend", app, fail=True)
+        self.assertIn(f"--frontend . --workspace {app}로 지정하세요", message)
+        self.assertEqual(contents(self.consumer.parent), before)
+        self.invoke("--workspace", app, "--apply")
+        lock = json.loads(self.lock.read_bytes())["packages"]
+        self.assertEqual(lock["node_modules/" + UI]["resolved"],
+                         f"file:{app}/vendor/kor-travel-ui-1.0.1.tgz")
+        self.assertIn("변경 없음", self.invoke("--workspace", app, "--apply"))
 
     def test_preserve_formatting_and_only_direct_tokens(self):
         self.build("mobile", (TOKENS,))

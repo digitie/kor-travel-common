@@ -19,6 +19,7 @@ from kortravelcommon.collection_spec import CollectionSpec, EditRule, Recommenda
 from kortravelcommon.dagster_schedule_settings import (
     DEFAULT_CRON_KEY,
     LABEL_KEY,
+    REGULAR_CRON_KEY,
     REVISION_KEY,
     SOURCE_KEY,
     load_schedule_settings,
@@ -144,6 +145,19 @@ def test_saved_value_is_loaded_with_metadata() -> None:
     assert load.should_execute("ferry", lambda _: False)(CONTEXT) is False
 
 
+def test_regular_times_are_told_only_for_the_code_cron() -> None:
+    def load(stored: str | None):  # noqa: ANN202
+        found = load_schedule_settings(
+            lambda: {"ferry": _setting(stored)}, [replace(_spec(), regular_cron="0 3 * * *")],
+            is_code_server=lambda: True, sleep=lambda _: None,
+        )
+        found.cron("ferry", "0,15 3 * * *")
+        return found.metadata("ferry")
+
+    assert load(None)[REGULAR_CRON_KEY] == "0 3 * * *"
+    assert REGULAR_CRON_KEY not in load("5 3 * * *")
+
+
 def test_reset_missing_and_invalid_values_use_the_default() -> None:
     assert _load(lambda: {"ferry": _setting(None)}).cron("ferry", DEFAULT) == DEFAULT
     assert _load(dict).cron("ferry", DEFAULT) == DEFAULT
@@ -217,7 +231,7 @@ def test_crowded_runs_count_other_apps_and_change_moves_them() -> None:
         _job("forecast", "5 8 * * *", 20, app="b"),
     ]
     found = crowded_runs(plan_runs(jobs, DAY, NEXT), ("a", "ferry"), limit=3)
-    assert [(r.start.hour, r.together) for r in found] == [(8, 3)]
+    assert [(r.fire.hour, r.together) for r in found] == [(8, 3)]
     assert found[0].others == (("a", "fuel"), ("b", "forecast"))
     assert found[0].crowded and not found[0].short_of_memory
     moved = with_cron(jobs, ("a", "ferry"), "0 2-22/4 * * *")
