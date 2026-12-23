@@ -3,7 +3,7 @@
 import { accessSync, constants, lstatSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { verifyAdminPassword } from "./admin-password.js";
+import { hashAdminPassword, verifyAdminPassword } from "./admin-password.js";
 
 type Options = { path: string | undefined; actor: string; bootstrapHash: string | undefined };
 type Snapshot = { version: number; hash: string };
@@ -40,25 +40,10 @@ export function initializePasswordStore(path: string, actor: string) {
 }
 
 const encoder = new TextEncoder();
-function encode(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
 
 async function derive(password: string, previous: string) {
   const iterations = Math.max(600_000, Number(previous.split("$")[1]));
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  const digest = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
-  const hash = ["pbkdf2_sha256", iterations, encode(salt), encode(new Uint8Array(digest))].join("$");
+  const hash = await hashAdminPassword(password, iterations);
   if (!(await verifyAdminPassword(password, hash, 0xffff_ffff))) throw new Error("검증 실패");
   return hash;
 }

@@ -26,20 +26,95 @@ export type AuthAuditEvent = {
   userAgent?: string | null;
 };
 
+/** 설정된 관리자 이름과 다른 아이디로 시도했을 때 남기는 값. 입력한 글자는 저장하지 않는다. */
+export const OTHER_USERNAME = "다른 아이디";
+
+/**
+ * 기록에 남길 아이디. 설정된 이름과 같을 때만 그 이름을 쓴다. 아이디 칸에 비밀번호를 잘못 넣어도 기록에 남지
+ * 않는다. 빈 입력은 null이다.
+ */
+export function auditUsername(attempted: string | null | undefined, configured: string | null | undefined): string | null {
+  const value = attempted?.trim();
+  if (!value) return null;
+  const name = configured?.trim();
+  return name && value === name ? name : OTHER_USERNAME;
+}
+
+/** 여섯 앱의 수집 API가 모두 받는 길이. 넘는 값 때문에 기록 전체가 거절되지 않게 자른다. */
+const FIELD_LIMITS = { attemptedUsername: 64, reason: 64, clientIp: 64, nextPath: 500, userAgent: 500, requestId: 128 } as const;
+
+function bounded(value: string | null | undefined, max: number): string | null {
+  if (typeof value !== "string") return null;
+  // 자른 자리에 남은 짝 없는 서러게이트는 저장소의 UTF-8 변환을 깨뜨린다.
+  const text = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
+  return text || null;
+}
+
+function normalizeEvent(event: AuthAuditEvent): AuthAuditEvent {
+  const result: AuthAuditEvent = { eventType: event.eventType, outcome: event.outcome };
+  for (const [key, max] of Object.entries(FIELD_LIMITS) as [keyof typeof FIELD_LIMITS, number][]) {
+    if (event[key] !== undefined) result[key] = bounded(event[key], max);
+  }
+  return result;
+}
+
+export type AuthAuditFailureLimit = {
+  /** 같은 사유의 실패를 1분에 몇 건까지 남길지. 기본 20. */
+  perMinute?: number;
+  /** 사유마다 다른 상한. 기본은 `{ rate_limited: 1 }`이고 준 값이 덮어쓴다. */
+  reasons?: Readonly<Record<string, number>>;
+};
+
 export type AuthAuditSend = (event: AuthAuditEvent, signal: AbortSignal) => Promise<unknown>;
 
 export type AuthAuditRecorderOptions = {
   send: AuthAuditSend;
   /** 호출자가 기다리는 최대 시간. 기본 2000ms. */
   timeoutMs?: number;
-  /** 기록 실패 알림. 원인은 `timeout`·`HTTP 503`·오류 이름 같은 분류만 담는다. */
+  /**
+   * 실패 기록의 상한. 로그인 실패는 인증 없이 누구나 만들 수 있으므로 기록이 시도 수만큼 늘지 않게 한다. 성공은
+   * 늘 남긴다. 기록을 세어 로그인을 제한하는 앱은 그 사유의 상한을 제한 횟수보다 크게 둔다. `false`면 끈다.
+   */
+  failureLimit?: AuthAuditFailureLimit | false;
+  now?: () => number;
+  /**
+   * 기록하지 못했을 때의 알림. 원인은 `timeout`·`HTTP 503`·오류 이름 같은 분류만 담는다. 상한 때문에 남기지 않은
+   * 것은 사유마다 1분에 한 번 `suppressed`로 알린다.
+   */
   onFailure?: (event: Pick<AuthAuditEvent, "eventType" | "outcome">, cause: string) => void;
 };
 
 /** 실패해도 예외를 던지지 않는 감사 기록 함수를 만든다. */
 export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
   const timeoutMs = options.timeoutMs ?? 2000;
-  return async function record(event: AuthAuditEvent): Promise<void> {
+  const now = options.now ?? Date.now;
+  const limits: Record<string, number> = { rate_limited: 1, ...(options.failureLimit || {}).reasons };
+  const perMinute = (options.failureLimit || {}).perMinute ?? 20;
+  const failures = new Map<string, { startedAt: number; count: number }>();
+
+  function notify(event: AuthAuditEvent, cause: string) {
+    try {
+      options.onFailure?.({ eventType: event.eventType, outcome: event.outcome }, cause);
+    } catch {
+      // 알림 실패도 로그인 응답을 바꾸지 않는다.
+    }
+  }
+
+  function suppressed(event: AuthAuditEvent): boolean {
+    if (options.failureLimit === false || event.outcome === "succeeded") return false;
+    const reason = event.reason ?? "";
+    const limit = Object.hasOwn(limits, reason) ? limits[reason]! : perMinute;
+    const at = now();
+    let current = failures.get(reason);
+    if (!current || at - current.startedAt >= 60_000) failures.set(reason, (current = { startedAt: at, count: 0 }));
+    current.count += 1;
+    if (current.count === limit + 1) notify(event, "suppressed");
+    return current.count > limit;
+  }
+
+  return async function record(input: AuthAuditEvent): Promise<void> {
+    const event = normalizeEvent(input);
+    if (suppressed(event)) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<"timeout">((resolve) => {
@@ -61,13 +136,7 @@ export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
     } finally {
       clearTimeout(timer);
     }
-    if (cause !== null) {
-      try {
-        options.onFailure?.({ eventType: event.eventType, outcome: event.outcome }, cause);
-      } catch {
-        // 알림 실패도 로그인 응답을 바꾸지 않는다.
-      }
-    }
+    if (cause !== null) notify(event, cause);
   };
 }
 
@@ -85,11 +154,17 @@ export type HttpAuthAuditSinkOptions = {
    * `extra="forbid"`)는 `header`(`x-request-id` 헤더로만) 또는 `omit`(보내지 않음)을 고른다.
    */
   requestIdIn?: "body" | "header" | "omit";
+  /**
+   * 수집 API의 본문 모양. 기본 `event`는 Map·Geo·Concierge, `record`는 `AuthEventRecord`와 같은 Weather·Transport·
+   * Forest의 `{type, outcome: success|failure, username, reason, client}`다. `record`는 이동 경로·User-Agent·요청 ID를
+   * 보내지 않고 성공의 사유는 비운다.
+   */
+  format?: "event" | "record";
   fetch?: typeof fetch;
 };
 
 /**
- * Map·Geo·Concierge 내부 API의 감사 수집 본문(snake_case)으로 POST한다. 응답 본문은 읽지 않고 닫는다.
+ * 내부 API의 감사 수집 본문으로 POST한다(`format` 참고). 응답 본문은 읽지 않고 닫는다.
  * 2xx가 아니면 `HTTP <status>` 오류를 던진다(기록 함수가 받아 분류만 남긴다).
  */
 export function createHttpAuthAuditSink(options: HttpAuthAuditSinkOptions): AuthAuditSend {
@@ -105,7 +180,14 @@ export function createHttpAuthAuditSink(options: HttpAuthAuditSinkOptions): Auth
     if (requestIdIn === "header" && event.requestId && /^[!-~]{1,256}$/.test(event.requestId)) {
       headers.set("x-request-id", event.requestId);
     }
-    const body: Record<string, string | null> = {
+    const succeeded = event.outcome === "succeeded";
+    const body: Record<string, string | null> = options.format === "record" ? {
+      type: event.eventType,
+      outcome: succeeded ? "success" : "failure",
+      username: event.attemptedUsername?.trim() || null,
+      reason: succeeded ? null : event.reason ?? null,
+      client: event.clientIp && /^[0-9A-Za-z:._-]+$/.test(event.clientIp) ? event.clientIp : null,
+    } : {
       attempted_username: event.attemptedUsername?.trim() || null,
       client_ip: event.clientIp ?? null,
       event_type: event.eventType,

@@ -68,3 +68,16 @@ T-511 조사 시점에는 일곱 앱 모두 `railTone="brand"`만 지정했고 P
 | ID | 수준 | 규칙 |
 |---|---|---|
 | AC-16 | MUST | 관리 화면에서 쓴 provider 비밀값(API key·인증 키 등)은 Python `kortravelcommon.secrets.SecretCipher`(extra `secrets`)로 암호화해 저장한다. 평문·복호화한 값은 DB·로그·응답·감사 기록에 남기지 않는다. key는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name()`, 쉼표로 구분한 Fernet key 목록 — 첫 key로 암호화, 모든 key로 복호화)이며 `SecretCipher.from_env(prefix, required=False)`로 읽는다(설정 모델·`.env`로 값을 받는 앱은 같은 규칙의 `SecretCipher.from_value(value, required=False, env_name=…)`). key가 없으면 비밀값 **쓰기**는 503 problem `code` `SECRET_KEY_MISSING`(`SECRET_KEY_MISSING`·`SECRET_KEY_MISSING_STATUS`, FastAPI 앱은 `secret_key_missing_problem()`)으로 거절하고, 설정 여부·힌트 같은 **읽기·상태** 응답은 그대로 돌려준다 — 상태는 복호화하지 않고 저장할 때 남긴 메타데이터(`SecretStatus.from_value`로 만든 설정 여부·힌트)로 만든다. 암호화된 값이 저장돼 있는데 key가 없으면 그 값을 건너뛰고 env 자격 증명으로 넘어가지 않고 `SecretKeyMissing`으로 실패한다. key 목록이 틀리면(`SecretKeyInvalid`) 기동 또는 첫 사용에서 실패시키고 "key 없음"으로 넘기지 않는다. **저장한 값을 읽을 수 없으면**(key 없음 `SecretKeyMissing`·지금 key로 복호화 실패 `SecretDecryptError`) 설정 **상태** 응답은 500이 아니라 `SecretStatus.unreadable(error, hint=<저장할 때 따로 남긴 힌트>)` — `{configured: true, hint, error: "SECRET_KEY_MISSING"|"SECRET_DECRYPT_FAILED"}`(`SECRET_DECRYPT_FAILED`는 `kortravelcommon.secrets` 상수)로 돌려주고, env 자격 증명으로 조용히 넘어가지 않으며, 값·암호문은 상태에 싣지 않는다. provider 호출 경로도 같다 — `SecretDecryptError`에서도 env 자격 증명으로 넘어가지 말고 실패한다(key 교체 실수가 쓰이는 자격 증명을 몰래 바꾸지 않게). UI `SecretSettingsForm`·`SecretField`는 이 상태를 이유 문구와 함께 읽기 전용으로 보인다(`data-state=error`). 앱 고유 `error` 필드를 따로 두지 않는다. key 교체는 ① 새 key를 맨 **뒤**에 더해 모든 프로세스에 배포(복호화만) → ② 새 key를 맨 앞으로 옮겨 배포 → ③ `rotate`로 저장값 재암호화 → ④ 옛 key 제거 순서다(①을 건너뛰면 아직 옛 설정인 프로세스가 새 key 암호문을 읽지 못한다). 행 간 암호문 바꿔치기 방지(연관 데이터)는 범위 밖이다. |
+
+## 4. 로그인
+
+Map, Geo, Concierge, Transport, Weather, Forest는 `@kor-travel/ui/admin-auth`를 쓴다. 사용법은 [관리 UI 서버 세션](../architecture/admin-server-session.md#로그인)에 있다. PinVi 관리자와 Manager는 자기 서버 코드로 같은 규칙을 지킨다.
+
+| ID | 수준 | 규칙 |
+|---|---|---|
+| AC-18 | MUST | 접속 주소는 `parseTrustedProxyHops`와 `trustedClientIp`로만 정한다. 앱에서 전달 헤더를 직접 읽지 않는다. 설정은 `<앱 접두>UI_TRUSTED_PROXY_HOPS`(정수, 기본 0)다. 관리 화면에 프록시로만 접속할 수 있는지 확인하기 전에는 0보다 크게 두지 않는다. |
+| AC-19 | MUST | 로그인 실패는 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 `createAdminLoginLimit`의 기본값을 쓴다. 제한에 걸리면 429와 `Retry-After`로 답한다. 성공하면 그 묶음의 횟수를 지운다. PinVi는 계정별 제한을 유지한다. |
+| AC-20 | MUST | 로그인 기록의 아이디는 설정된 관리자 이름과 같을 때만 그 이름을 적고, 다르면 고정 값 `다른 아이디`를 적는다. 입력한 글자, 비밀번호, 세션 값은 기록과 로그에 남기지 않는다. |
+| AC-21 | MUST | 로그인 성공, 실패, 거절과 로그아웃을 기록한다. 기록의 실패가 로그인 결과를 바꾸지 않는다. 실패 기록은 사유마다 건수를 제한한다. 사유는 `authenticated`, `invalid_credentials`, `rate_limited`, `misconfigured`, `rate_limit_unavailable`, `session_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `user_logout`을 쓴다. |
+| AC-22 | MUST | 다시 로그인하면 이전 세션을 폐기한다. 비밀번호 변경은 유효한 세션, `admin` 역할, 같은 출처를 모두 확인한다. 화면 진입 검사는 쿠키의 유무가 아니라 세션을 검증한다. |
+| AC-23 | MUST | PinVi는 비밀번호나 소셜 인증을 통과한 계정에 관리자 화면의 역할이 있을 때만 관리자 로그인으로 기록하고, 들어온 방법(웹, 앱, 소셜)을 함께 적는다. 일반 회원의 로그인, 기록, 응답은 바꾸지 않는다. 계정에 관리자 역할이 있는지를 응답의 내용이나 시간으로 드러내지 않는다. |

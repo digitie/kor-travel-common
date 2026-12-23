@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// Origin: kor-travel-concierge@ca0d6e56d06e frontend/src/app/api/auth/login/route.ts (GPL-3.0-or-later)
+// Modified: 2026-12-23 — 앱의 환경 변수와 Next.js 의존을 빼고 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사를 옵션으로 받는다.
+
+/**
+ * 서버 전용. 관리 화면의 로그인 흐름. 세션, 실패 제한, 기록, Origin 판정은 기존 `admin-*` 모듈을 쓰고 여기서는
+ * 순서와 응답만 정한다. 쿠키와 저장된 비밀번호의 형식은 바꾸지 않는다.
+ *
+ * Next.js와 `node:` 모듈을 import하지 않는다. 표준 `Request`를 받아 `Response`를 돌려주므로 Route Handler에서
+ * 그대로 내보내고, 화면 진입 검사는 미들웨어에서도 쓴다.
+ */
+
+import { auditContextFromRequest, auditUsername, type AuthAuditEvent, type AuthAuditRecorder } from "./admin-auth-audit.js";
+import type { AdminLoginLimit, LoginVerificationResult } from "./admin-login-limit.js";
+import {
+  isSameOriginRequest,
+  isStateChangingMethod,
+  parseTrustedProxyHops,
+  readBoundedJsonObject,
+  type SameOriginOptions,
+} from "./admin-request.js";
+import { constantTimeEqual, type AdminSession, type SessionCookieOptions } from "./admin-session.js";
+
+const LOGIN_BODY_MAX_BYTES = 16_384;
+const RETRY_AFTER_SECONDS = 5;
+
+type SessionSource = AdminSession | (() => AdminSession);
+
+/** 로그인과 로그아웃이 함께 쓰는 앱 설정. 함수는 요청마다 부른다. */
+export type AdminAuthOptions = {
+  session: SessionSource;
+  /** 설정된 관리자 이름. 비어 있으면 로그인은 설정 오류다. */
+  username: () => string | undefined;
+  /** 공개 origin 등 Origin 판정 옵션. */
+  origin: () => SameOriginOptions;
+  /**
+   * 신뢰하는 앞단 프록시의 단 수. 환경 변수 원문을 그대로 넘긴다(`parseTrustedProxyHops`가 읽는다). 비었거나 읽을 수
+   * 없으면 0이고 전달 헤더를 믿지 않는다. 관리 화면에 프록시로만 접속할 수 있을 때만 0보다 크게 둔다.
+   */
+  trustedProxyHops: () => string | undefined;
+  /** `createAuthAuditRecorder`의 결과. */
+  record: AuthAuditRecorder;
+  /** 기록에 남길 요청 ID. 기본은 남기지 않는다. */
+  requestId?: (request: Request) => string | null;
+};
+
+export type AdminLoginOptions = AdminAuthOptions & {
+  limit: AdminLoginLimit;
+  /** 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `"misconfigured"`를 돌려준다. */
+  verifyPassword: (password: string) => Promise<boolean | "misconfigured">;
+  /** `createLoginPathSanitizer`의 결과. */
+  sanitizeNext: (next: string | null) => string;
+};
+
+export type AdminLogoutOptions = AdminAuthOptions & {
+  /** 기본 `json`(200 `{ok: true}`). `redirect`는 303으로 로그인 화면에 보낸다. */
+  respond?: "json" | "redirect";
+};
+
+export type AdminPasswordHandlerOptions = Pick<AdminAuthOptions, "session" | "origin"> & {
+  /** 이 세션에 관리자 역할이 있는가. */
+  isAdmin: () => boolean;
+  /** `createPasswordRotation(...)`. */
+  rotation: () => { handle(request: Request, authenticated: boolean, sameOrigin: boolean): Promise<Response> };
+};
+
+export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> & Pick<AdminLoginOptions, "sanitizeNext">;
+
+function sessionOf(source: SessionSource): AdminSession {
+  return typeof source === "function" ? source() : source;
+}
+
+function reply(status: number, body: Record<string, unknown>, headers: Record<string, string> = {}): Response {
+  return Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+}
+
+const unavailable = () => reply(503, { error: "AUTH_UNAVAILABLE" }, { "retry-after": String(RETRY_AFTER_SECONDS) });
+
+function setCookie(response: Response, name: string, value: string, options: SessionCookieOptions): Response {
+  const parts = [`${name}=${value}`, `Path=${options.path}`, `Max-Age=${options.maxAge}`];
+  if (options.maxAge <= 0) parts.push("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+  parts.push("HttpOnly", "SameSite=Strict");
+  if (options.secure) parts.push("Secure");
+  response.headers.append("set-cookie", parts.join("; "));
+  return response;
+}
+
+function auditor(options: AdminAuthOptions, request: Request, eventType: AuthAuditEvent["eventType"]) {
+  const context = {
+    ...auditContextFromRequest(request, { trustedProxyHops: parseTrustedProxyHops(options.trustedProxyHops()) }),
+    requestId: options.requestId?.(request) ?? null,
+  };
+  const record = (
+    outcome: AuthAuditEvent["outcome"],
+    reason: string,
+    extra: Pick<AuthAuditEvent, "attemptedUsername" | "nextPath"> = {},
+  ) => options.record({ ...context, ...extra, eventType, outcome, reason });
+  return { clientIp: context.clientIp ?? null, record };
+}
+
+/** `POST /api/auth/login`. 본문은 `{username, password, next?}`, 성공은 `{ok: true, next}`와 세션 쿠키다. */
+export function createAdminLoginHandler(options: AdminLoginOptions) {
+  return async function login(request: Request): Promise<Response> {
+    const audit = auditor(options, request, "login");
+    if (!isSameOriginRequest(request, options.origin())) {
+      await audit.record("denied", "invalid_origin");
+      return reply(403, { error: "INVALID_ORIGIN" });
+    }
+    const body = await readBoundedJsonObject(request, LOGIN_BODY_MAX_BYTES);
+    if (!body.ok) {
+      const tooLarge = body.reason === "too-large";
+      await audit.record("denied", tooLarge ? "body_too_large" : "invalid_json");
+      return tooLarge ? reply(413, { error: "PAYLOAD_TOO_LARGE" }) : reply(400, { error: "INVALID_JSON" });
+    }
+    const text = (key: string) => (typeof body.value[key] === "string" ? body.value[key] : "");
+    const session = sessionOf(options.session);
+    const configured = options.username()?.trim() ?? "";
+    const attempted = text("username");
+    const nextPath = options.sanitizeNext(text("next") || null);
+    const about = { attemptedUsername: auditUsername(attempted, configured), nextPath };
+
+    async function verify(): Promise<LoginVerificationResult> {
+      // 쿠키 없이 물으면 비밀 설정만 확인한다.
+      if (!configured || (await session.verify(undefined)).status === "misconfigured") return "misconfigured";
+      // 아이디가 틀려도 비밀번호를 계산한다. 바로 답하면 응답 시간으로 아이디가 드러난다.
+      const password = await options.verifyPassword(text("password"));
+      if (password === "misconfigured") return "misconfigured";
+      return constantTimeEqual(attempted.trim(), configured) && password ? "ok" : "invalid";
+    }
+
+    const attempt = await options.limit.attempt(audit.clientIp, verify);
+    switch (attempt.outcome) {
+      case "limited":
+        await audit.record("denied", "rate_limited", about);
+        return reply(429, { error: "RATE_LIMITED" }, { "retry-after": String(attempt.retryAfterSeconds) });
+      case "unavailable":
+        await audit.record("failed", "rate_limit_unavailable", about);
+        return unavailable();
+      case "misconfigured":
+        await audit.record("failed", "misconfigured", about);
+        return reply(503, { error: "AUTH_MISCONFIGURED" });
+      case "invalid":
+        await audit.record("denied", "invalid_credentials", about);
+        return reply(401, { error: "INVALID_CREDENTIALS" });
+      case "ok":
+        break;
+    }
+
+    let token: string;
+    try {
+      token = await session.issue(configured, request);
+      // 새 쿠키가 이전 쿠키를 덮어쓰므로 이전 세션을 폐기한다. 폐기하지 못하면 복사된 쿠키가 남으니 로그인도 멈춘다.
+      if ((await session.revoke(session.readCookie(request), request)) === "unavailable") throw new Error("폐기 실패");
+    } catch {
+      await audit.record("failed", "session_state_unavailable", about);
+      return unavailable();
+    }
+    await audit.record("succeeded", "authenticated", about);
+    return setCookie(reply(200, { ok: true, next: nextPath }), session.cookieName, token, session.cookieOptions(request));
+  };
+}
+
+/** `POST /api/auth/logout`. 이 앱이 발급한 세션이면 폐기하고 기록한다. 아니면 쿠키만 지운다. */
+export function createAdminLogoutHandler(options: AdminLogoutOptions) {
+  return async function logout(request: Request): Promise<Response> {
+    const audit = auditor(options, request, "logout");
+    if (!isSameOriginRequest(request, options.origin())) {
+      await audit.record("denied", "invalid_origin");
+      return reply(403, { error: "INVALID_ORIGIN" });
+    }
+    const session = sessionOf(options.session);
+    const about = { attemptedUsername: options.username()?.trim() ?? null };
+    const revoked = await session.revoke(session.readCookie(request), request);
+    if (revoked === "unavailable") {
+      // 폐기되지 않은 세션의 쿠키를 지우면 사용자가 다시 시도할 수 없다.
+      await audit.record("failed", "session_state_unavailable", about);
+      return unavailable();
+    }
+    if (revoked === "revoked") await audit.record("succeeded", "user_logout", about);
+    // 앞단에서 TLS를 끝내므로 요청 URL로 절대 주소를 만들지 않는다.
+    const response = options.respond === "redirect"
+      ? new Response(null, { status: 303, headers: { location: "/login", "cache-control": "no-store" } })
+      : reply(200, { ok: true });
+    return setCookie(response, session.cookieName, "", session.expiredCookieOptions(request));
+  };
+}
+
+/** `GET`·`POST /api/auth/password`. 세션과 관리자 역할을 확인한 뒤 비밀번호 저장소에 넘긴다. */
+export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions) {
+  return async function password(request: Request): Promise<Response> {
+    const session = sessionOf(options.session);
+    const { status } = await session.verify(session.readCookie(request), request, { fresh: true });
+    if (status === "unavailable" || status === "misconfigured") return reply(503, { error: "UNAVAILABLE" });
+    const authenticated = status === "valid";
+    if (authenticated && !options.isAdmin()) return reply(403, { error: "FORBIDDEN" });
+    // 비밀번호 변경은 앱이 Origin 없는 요청을 허용해도 Origin을 요구한다.
+    const sameOrigin = isSameOriginRequest(request, { ...options.origin(), allowMissingOrigin: false });
+    return options.rotation().handle(request, authenticated, sameOrigin);
+  };
+}
+
+function redirect(request: Request, target: string): Response {
+  const location = new URL(target, request.url).toString();
+  return new Response(null, { status: 307, headers: { location, "cache-control": "no-store" } });
+}
+
+/**
+ * 화면 진입 검사. 통과면 null이고, 아니면 그대로 돌려줄 응답이다. 공개 경로는 부르기 전에 앱이 거른다. `/login`은
+ * 유효한 세션이면 원래 가려던 화면으로 보내고, 아니면 통과시킨다. `/api/`는 화면 이동 대신 401로 답한다.
+ */
+export function createAdminPageGate(options: AdminPageGateOptions) {
+  return async function gate(request: Request): Promise<Response | null> {
+    const url = new URL(request.url);
+    const api = url.pathname.startsWith("/api/");
+    const loginPage = url.pathname === "/login";
+    if (isStateChangingMethod(request.method) && !isSameOriginRequest(request, options.origin())) {
+      return reply(403, { error: "INVALID_ORIGIN" });
+    }
+    const session = sessionOf(options.session);
+    // 쿠키가 없으면 폐기 저장소와 비밀을 확인할 것도 없다.
+    const status = session.readCookie(request) ? (await session.verifyRequest(request)).status : "invalid";
+    if (status === "unavailable") return unavailable();
+    if (status === "valid") return loginPage ? redirect(request, options.sanitizeNext(url.searchParams.get("next"))) : null;
+    if (loginPage) return null;
+    if (api) return status === "misconfigured" ? unavailable() : reply(401, { error: "AUTH_REQUIRED" });
+    // 설정 오류는 다시 시도해도 풀리지 않는다. 로그인 화면으로 보내 그 화면의 안내를 보게 한다.
+    return redirect(request, `/login?${new URLSearchParams({ next: `${url.pathname}${url.search}` })}`);
+  };
+}

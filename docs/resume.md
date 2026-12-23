@@ -1,3 +1,7 @@
+## 2026-12-23 — 관리 화면 로그인 공용화
+
+공용 로그인 코드와 규칙을 만들었다([T-224](tasks/T-224-ui-admin-server-session.md), [관리자 표준 §4](standards/admin-console.md#4-로그인)). 다음은 #322에 합쳐 다음 UI 버전으로 내고, 앱마다 그 버전을 적용하는 PR에서 로컬 로그인 코드를 지우는 것이다. [T-517](tasks/T-517-admin-port-access.md)의 접속 제한은 설계를 확인한 뒤 서버에 적용한다. 앱의 프록시 단 수는 그 뒤에 켠다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다. 다음은 앱별 채택 PR이다. 정책 기준은 `f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1`이며, 앱의 code server보다 공용 Dagster host를 먼저 올린다.

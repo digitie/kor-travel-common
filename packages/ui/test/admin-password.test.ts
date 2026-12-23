@@ -3,7 +3,7 @@
 // @vitest-environment node
 import { pbkdf2Sync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { verifyAdminPassword } from "../src/admin-password.js";
+import { hashAdminPassword, verifyAdminPassword, verifyConfiguredPassword } from "../src/admin-password.js";
 
 // 각 앱 발급 형식을 Node의 독립 구현으로 재현한다. 저장소에 인증 문자열은 두지 않는다.
 function fixture(app: string, iterations: number) {
@@ -68,5 +68,24 @@ describe("서버 관리자 비밀번호", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("설정한 비밀번호", () => {
+  it("새 해시를 만들어 그대로 읽고, salt는 매번 다르다", async () => {
+    const [first, second] = await Promise.all([hashAdminPassword("시험🔑", 100_000), hashAdminPassword("시험🔑", 100_000)]);
+    expect(first).not.toBe(second);
+    expect(await verifyAdminPassword("시험🔑", first)).toBe(true);
+    await expect(hashAdminPassword("x", 1)).rejects.toThrow();
+  });
+
+  it("해시와 원문 설정을 모두 받되 손상된 해시를 원문으로 보지 않는다", async () => {
+    const encoded = await hashAdminPassword("secret-value", 100_000);
+    expect(await verifyConfiguredPassword("secret-value", encoded)).toBe(true);
+    expect(await verifyConfiguredPassword(encoded, encoded)).toBe(false);
+    expect(await verifyConfiguredPassword("secret-value", "secret-value")).toBe(true);
+    expect(await verifyConfiguredPassword("secret-valuf", "secret-value")).toBe(false);
+    expect(await verifyConfiguredPassword("pbkdf2_sha256$broken", "pbkdf2_sha256$broken")).toBe(false);
+    expect(await verifyConfiguredPassword("", "")).toBe(false);
   });
 });
