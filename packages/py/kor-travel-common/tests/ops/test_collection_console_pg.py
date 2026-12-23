@@ -422,9 +422,9 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
 
 async def test_schedule_that_only_checks_shows_the_job_that_works(world: World) -> None:
     """백업처럼 일정은 15분마다 때만 보고 실제 일은 다른 job이 하는 경우."""
-    def console(**changes: Any) -> CollectionConsole:
+    def console() -> CollectionConsole:
         specs = tuple(
-            replace(spec, work_job="backup", cadence=Cadence(every="달마다", mode="check"), **changes)
+            replace(spec, work_job="backup", cadence=Cadence(every="달마다", mode="check"))
             if spec.schedule == "purge" else spec for spec in CATALOG.specs
         )
         return world.console(catalog=replace(CATALOG, specs=specs, jobs=frozenset({"backup"})))
