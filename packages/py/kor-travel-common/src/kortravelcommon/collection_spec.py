@@ -1,0 +1,426 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""수집 설명의 형식과 검사. 앱의 일정 정의 옆에 두는 정본이며 화면과 문서가 이것을 읽는다.
+
+일정 하나에 `CollectionSpec` 하나를 둔다. 화면용 사본을 따로 만들지 않는다. 앱의 CI는
+`check_collections`로 빠진 일정, 빈 칸, 잘못된 주소를 막는다::
+
+    python -m kortravelcommon.collection_spec app.dagster.collections:catalog
+    python -m kortravelcommon.collection_spec app.dagster.collections:catalog --markdown
+
+모르는 값은 비우지 않고 `TO_CONFIRM`으로 적는다. 그 목록(`CollectionCatalog.to_confirm`)에 없는
+항목이 확인 필요면 CI가 실패하고, 확인이 끝났는데 목록에 남아 있어도 실패한다. 그래서 목록은
+줄어들기만 한다. 주소가 살아 있는지는 `kortravelcommon.collection_links`가 따로 본다.
+"""
+
+from __future__ import annotations
+
+import enum
+import importlib
+import ipaddress
+import re
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import timedelta
+from urllib.parse import parse_qsl, urlsplit
+
+from .cron_period import cron_period
+from .cron_text import describe_cron
+
+__all__ = [
+    "INTERNAL",
+    "KINDS",
+    "NOT_REQUIRED",
+    "TO_CONFIRM",
+    "CollectionCatalog",
+    "CollectionSpec",
+    "EditRule",
+    "Marker",
+    "Quota",
+    "Recommendation",
+    "SpecProblem",
+    "check_collections",
+    "collections_markdown",
+    "cron_text",
+    "main",
+    "spec_payload",
+    "url_problem",
+]
+
+
+class Marker(enum.Enum):
+    """값 대신 적는 표시."""
+
+    NOT_REQUIRED = "not_required"
+    TO_CONFIRM = "to_confirm"
+
+
+NOT_REQUIRED = Marker.NOT_REQUIRED
+"""필요 없음. 이용 신청 없이 받는 자료와 호출 한도가 없는 자료에 쓴다."""
+TO_CONFIRM = Marker.TO_CONFIRM
+"""확인 필요. 추측한 값을 적지 않는다."""
+
+INTERNAL = "internal"
+KINDS: Mapping[str, str] = {
+    "realtime": "실시간",
+    "timetable": "시간표",
+    "price": "가격",
+    "weather": "날씨",
+    "place": "장소",
+    "event": "행사",
+    "reference": "기준정보",
+    "forecast": "예측",
+    INTERNAL: "운영 작업",
+}
+"""종류와 화면 이름. 정리, 백업, 점검처럼 밖에서 받지 않는 일정은 `internal`이다."""
+
+EDITS = frozenset({"interval", "time", "switch"})
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Quota:
+    """원천의 하루 호출 한도와 이 수집이 쓰기로 한 몫.
+
+    한도를 이미 앱 설정에 두었으면 숫자를 옮겨 적지 말고 그 설정을 읽는 함수를 준다.
+    """
+
+    daily_limit: int | Callable[[], int | None] | Marker
+    daily_share: int | Callable[[], int | None] | None = None
+
+    def limit_value(self) -> int | None:
+        value = self.daily_limit
+        return None if isinstance(value, Marker) else value() if callable(value) else value
+
+    def share_value(self) -> int | None:
+        return self.daily_share() if callable(self.daily_share) else self.daily_share
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Recommendation:
+    """추천 간격과 시각. ``reason``은 갱신 주기, 호출 한도, 걸리는 시간에서 온 한 줄 근거다."""
+
+    cron: str
+    reason: str
+    text: str | None = None
+    """화면에 보일 말. `describe_cron`이 풀어 쓰지 못하는 cron에만 적는다."""
+    decided_by_owner: bool = False
+    """소유자가 정한 간격이면 참이다. 이런 일정은 화면에서 간격을 바꿀 수 없다."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EditRule:
+    """화면에서 바꿀 수 있는 범위. 기본은 아무것도 바꿀 수 없다."""
+
+    editable: frozenset[str] = frozenset()
+    """``interval``, ``time``, ``switch`` 가운데 허용하는 것."""
+    locked_reason: str | None = None
+    min_interval: timedelta | None = None
+    max_interval: timedelta | None = None
+    calls_per_run: int | None = None
+    """한 번 실행할 때 쓰는 호출 수의 상한. 모르면 비우며, 그러면 더 자주 돌릴 수 없다."""
+    budget_group: str | None = None
+    """하루 호출 한도를 함께 쓰는 일정의 묶음."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CollectionSpec:
+    schedule: str
+    label: str
+    kind: str
+    provides: str
+    """무엇을 받거나 하는지."""
+    recommended: Recommendation
+    source: str | Marker | None = None
+    source_update: str | Marker | None = None
+    terms: str | Marker | None = None
+    quota: Quota | None = None
+    apply_url: str | Marker | None = None
+    docs_url: str | Marker | None = None
+    edit: EditRule = field(default_factory=EditRule)
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionCatalog:
+    """앱이 CI와 화면에 넘기는 묶음. ``schedules``는 코드에 적힌 일정 이름과 기본 cron이다."""
+
+    specs: tuple[CollectionSpec, ...]
+    schedules: Mapping[str, str]
+    to_confirm: frozenset[tuple[str, str]] = frozenset()
+    """아직 확인하지 못한 (일정 이름, 칸 이름)."""
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class SpecProblem:
+    schedule: str
+    field: str
+    message: str
+
+
+_SECRET_NAME = re.compile(
+    r"(?i)(key|token|secret|passw|credential|auth|session|signature|applyno|reqno)"
+)
+_SECRET_VALUE = re.compile(r"[A-Za-z0-9+/=_-]{32,}")
+_HOST = re.compile(r"(?=.{4,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
+
+
+def url_problem(url: str) -> str | None:
+    """공개해도 되는 https 주소인지 본다. 문제가 있으면 이유를 돌려준다.
+
+    공식 페이지인지, 그 자료의 페이지인지는 사람이 열어 확인한다.
+    """
+    if not url.isascii() or any(c.isspace() or ord(c) < 33 for c in url) or len(url) > 500:
+        return "주소에 빈칸이나 쓸 수 없는 글자가 있거나 너무 깁니다."
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return "주소 형식이 틀렸습니다."
+    if parts.scheme != "https":
+        return "https 주소만 받습니다."
+    if parts.username is not None or parts.password is not None or port is not None:
+        return "주소에 사용자 정보나 포트를 넣을 수 없습니다."
+    host = parts.hostname or ""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return "IP 주소는 받지 않습니다."
+    if not _HOST.fullmatch(host):
+        return "공개 도메인 주소가 아닙니다."
+    for name, value in (*parse_qsl(parts.query), *parse_qsl(parts.fragment)):
+        if _SECRET_NAME.search(name) or _SECRET_VALUE.fullmatch(value):
+            return "주소에 키나 신청 번호로 보이는 값이 있습니다."
+    return None
+
+
+_TEXT_FIELDS = ("source", "source_update", "terms")
+_EXTERNAL_FIELDS = (*_TEXT_FIELDS, "quota", "apply_url", "docs_url")
+
+
+def _check_external(spec: CollectionSpec) -> list[tuple[str, str]]:
+    found = []
+    for name in _TEXT_FIELDS:
+        value = getattr(spec, name)
+        if value is NOT_REQUIRED or not (value is TO_CONFIRM or (value or "").strip()):
+            found.append((name, "비어 있습니다. 모르면 확인 필요로 적습니다."))
+    if spec.quota is None:
+        found.append(("quota", "호출 한도가 없습니다. 한도가 없는 자료면 필요 없음으로 적습니다."))
+    for name in ("apply_url", "docs_url"):
+        value = getattr(spec, name)
+        if value is None:
+            found.append((name, "비어 있습니다. 모르면 확인 필요로 적습니다."))
+        elif value is NOT_REQUIRED and name == "docs_url":
+            found.append((name, "설명 주소는 필요 없음으로 둘 수 없습니다."))
+        elif isinstance(value, str) and (problem := url_problem(value)):
+            found.append((name, problem))
+    return found
+
+
+def _check_edit(spec: CollectionSpec) -> list[tuple[str, str]]:
+    rule, found = spec.edit, []
+    if unknown := rule.editable - EDITS:
+        found.append(("edit", f"모르는 허용 항목입니다: {sorted(unknown)}"))
+    if not rule.editable & {"interval", "time"} and not (rule.locked_reason or "").strip():
+        found.append(("edit", "주기를 바꿀 수 없는 일정에는 이유를 적습니다."))
+    if "interval" in rule.editable:
+        if spec.recommended.decided_by_owner:
+            found.append(("edit", "소유자가 정한 간격은 바꿀 수 있게 둘 수 없습니다."))
+        if rule.min_interval is None or rule.max_interval is None:
+            found.append(("edit", "간격을 바꾸려면 최소와 최대 간격이 필요합니다."))
+        elif not timedelta(0) < rule.min_interval <= rule.max_interval:
+            found.append(("edit", "최소 간격은 0보다 크고 최대 간격 이하여야 합니다."))
+    if rule.calls_per_run is not None and rule.calls_per_run < 0:
+        found.append(("edit", "호출 수는 0 이상이어야 합니다."))
+    period = cron_period(spec.recommended.cron)
+    if period is None:
+        found.append(("recommended", "추천 cron을 해석할 수 없습니다."))
+    if period and "interval" in rule.editable and rule.min_interval and rule.max_interval:
+        low, high = rule.min_interval.total_seconds(), rule.max_interval.total_seconds()
+        if period.min_gap_seconds < low or period.max_gap_seconds > high:
+            found.append(("recommended", "추천 간격이 허용 범위를 벗어납니다."))
+    said = spec.recommended.text or describe_cron(spec.recommended.cron)
+    if period and said.startswith("cron"):
+        found.append(("recommended", "말로 풀 수 없는 주기입니다. 화면에 보일 말을 적습니다."))
+    if not spec.recommended.reason.strip():
+        found.append(("recommended", "추천 근거가 없습니다."))
+    return found
+
+
+def _unconfirmed(spec: CollectionSpec) -> set[str]:
+    found = {name for name in _EXTERNAL_FIELDS if getattr(spec, name) is TO_CONFIRM}
+    if spec.quota is not None and spec.quota.daily_limit is TO_CONFIRM:
+        found.add("quota")
+    return found
+
+
+def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
+    """문제를 모두 모아 돌려준다. 비어 있으면 통과다."""
+    problems: set[SpecProblem] = set()
+    seen: set[str] = set()
+    pending: set[tuple[str, str]] = set()
+    for spec in catalog.specs:
+        def add(name: str, message: str, schedule: str = spec.schedule) -> None:
+            problems.add(SpecProblem(schedule, name, message))
+
+        if spec.schedule in seen:
+            add("schedule", "설명이 두 개입니다.")
+        seen.add(spec.schedule)
+        if spec.schedule not in catalog.schedules:
+            add("schedule", "코드에 없는 일정입니다.")
+        for name in ("label", "provides"):
+            if not getattr(spec, name).strip():
+                add(name, "비어 있습니다.")
+        if spec.kind not in KINDS:
+            add("kind", f"모르는 종류입니다. {', '.join(KINDS)} 가운데 고릅니다.")
+        if spec.kind == INTERNAL:
+            for name in _EXTERNAL_FIELDS:
+                if getattr(spec, name) is not None:
+                    add(name, "운영 작업에는 적지 않습니다.")
+            if spec.edit.editable:
+                add("edit", "운영 작업은 화면에서 바꿀 수 없습니다.")
+        else:
+            for name, message in _check_external(spec):
+                add(name, message)
+        for name, message in _check_edit(spec):
+            add(name, message)
+        pending |= {(spec.schedule, name) for name in _unconfirmed(spec)}
+    for name in catalog.schedules.keys() - seen:
+        problems.add(SpecProblem(name, "schedule", "설명이 없습니다."))
+    for schedule, name in pending - catalog.to_confirm:
+        problems.add(SpecProblem(schedule, name, "확인 필요로 새로 적은 칸입니다."))
+    for schedule, name in catalog.to_confirm - pending:
+        problems.add(SpecProblem(schedule, name, "확인이 끝났으니 확인 필요 목록에서 지웁니다."))
+    return sorted(problems)
+
+
+def cron_text(spec: CollectionSpec, cron: str) -> str:
+    """이 수집의 cron을 화면에 보일 말로 바꾼다."""
+    recommended = spec.recommended
+    if recommended.text is not None and cron.split() == recommended.cron.split():
+        return recommended.text
+    return describe_cron(cron)
+
+
+def spec_payload(spec: CollectionSpec, *, default_cron: str) -> dict[str, object]:
+    """관리 API가 화면에 보낼 모양."""
+
+    def text(value: str | Marker | None) -> str | None:
+        return value if isinstance(value, str) else None
+
+    def link(value: str | Marker | None) -> dict[str, str | None]:
+        if isinstance(value, str):
+            return {"state": "url", "url": value}
+        return {"state": "none" if value is None else value.value, "url": None}
+
+    quota = spec.quota
+    limit_state = "none"
+    if quota is not None:
+        limit = quota.daily_limit
+        limit_state = limit.value if isinstance(limit, Marker) else "known"
+        if limit_state == "known" and quota.limit_value() is None:
+            limit_state = "to_confirm"
+    rule = spec.edit
+    return {
+        "schedule": spec.schedule,
+        "label": spec.label,
+        "kind": spec.kind,
+        "kind_label": KINDS[spec.kind],
+        "provides": spec.provides,
+        "source": text(spec.source),
+        "source_update": text(spec.source_update),
+        "terms": text(spec.terms),
+        "to_confirm": sorted(_unconfirmed(spec)),
+        "apply": link(spec.apply_url),
+        "docs": link(spec.docs_url),
+        "quota": {
+            "state": limit_state,
+            "daily_limit": quota.limit_value() if quota else None,
+            "daily_share": quota.share_value() if quota else None,
+        },
+        "default": {"cron": default_cron, "text": cron_text(spec, default_cron)},
+        "recommended": {
+            "cron": spec.recommended.cron,
+            "text": cron_text(spec, spec.recommended.cron),
+            "reason": spec.recommended.reason,
+            "decided_by_owner": spec.recommended.decided_by_owner,
+        },
+        "edit": {
+            "editable": sorted(rule.editable),
+            "locked_reason": rule.locked_reason,
+            "min_interval_seconds": _seconds(rule.min_interval),
+            "max_interval_seconds": _seconds(rule.max_interval),
+        },
+    }
+
+
+def _seconds(value: timedelta | None) -> int | None:
+    return None if value is None else int(value.total_seconds())
+
+
+def _cell(value: str | Marker | None) -> str:
+    if value is TO_CONFIRM:
+        return "확인 필요"
+    if value is NOT_REQUIRED:
+        return "필요 없음"
+    return (value or "-").replace("|", "\\|").replace("\n", " ")
+
+
+def collections_markdown(catalog: CollectionCatalog) -> str:
+    """문서에 넣을 표. 호출 한도의 숫자는 싣지 않는다."""
+    rows = [
+        "| 수집 | 종류 | 출처 | 원천 갱신 | 이용 조건 | 기본 주기 | 추천 주기 | 근거 | 이용 신청 "
+        "| 자료 설명 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+
+    def link(value: str | Marker | None, name: str) -> str:
+        return f"[{name}]({value})" if isinstance(value, str) else _cell(value)
+
+    for spec in sorted(catalog.specs, key=lambda s: (s.kind == INTERNAL, s.kind, s.schedule)):
+        rows.append(
+            f"| {_cell(spec.label)}<br>`{spec.schedule}` | {KINDS[spec.kind]} "
+            f"| {_cell(spec.source)} | {_cell(spec.source_update)} | {_cell(spec.terms)} "
+            f"| {_cell(cron_text(spec, catalog.schedules[spec.schedule]))} "
+            f"| {_cell(cron_text(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
+            f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
+        )
+    return "\n".join(rows) + "\n"
+
+
+def load_catalog(target: str) -> CollectionCatalog:
+    """``module:attr``. attr는 `CollectionCatalog`이거나 그것을 돌려주는 함수다."""
+    module, sep, name = target.partition(":")
+    if not sep or not name:
+        raise SystemExit("대상은 module:이름 형식입니다.")
+    value = getattr(importlib.import_module(module), name)
+    value = value() if callable(value) else value
+    if not isinstance(value, CollectionCatalog):
+        raise SystemExit("대상이 CollectionCatalog가 아닙니다.")
+    return value
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    markdown = "--markdown" in args
+    targets = [a for a in args if a != "--markdown"]
+    if len(targets) != 1 or targets[0].startswith("-"):
+        print("사용법: python -m kortravelcommon.collection_spec module:이름 [--markdown]",
+              file=sys.stderr)
+        return 2
+    catalog = load_catalog(targets[0])
+    problems = check_collections(catalog)
+    for problem in problems:
+        print(f"{problem.schedule}: {problem.field}: {problem.message}", file=sys.stderr)
+    if problems:
+        return 1
+    if markdown:
+        print(collections_markdown(catalog), end="")
+    else:
+        print(f"수집 설명 {len(catalog.specs)}개, 확인 필요 {len(catalog.to_confirm)}칸")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
