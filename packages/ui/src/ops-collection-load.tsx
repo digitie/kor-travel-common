@@ -32,22 +32,29 @@ function Meter({ label, value, sub, ratio, warn }: { label: string; value: strin
 
 const percent = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${Math.round(value)}%`);
 
-function ServerNow({ live }: { live: OpsCollectionLive }) {
-  const { server, db } = live;
-  const cores = server?.cpu_count ?? null;
-  const cpu = server?.cpu_pct ?? null;
-  const total = server?.mem_total_bytes ?? null;
-  const used = server?.mem_used_bytes ?? null;
-  const memory = total && used !== null ? used / total : null;
+function CpuMeter({ cpu, cores }: { cpu: number | null; cores: number | null }) {
+  return <Meter label="CPU" value={percent(cpu)} ratio={cpu === null ? null : cpu / 100} warn={cpu !== null && cpu >= 90}
+    sub={cpu !== null && cores ? `${cores}코어 중 ${((cpu / 100) * cores).toFixed(1)}코어` : "최근 2분 평균"} />;
+}
+
+function MemoryMeter({ used, total }: { used: number | null; total: number | null }) {
+  if (used === null || !total) return <Meter label="메모리" value={formatSize(used)} ratio={null} sub="읽지 못함" />;
+  return <Meter label="메모리" value={formatSize(used)} ratio={used / total} warn={used / total >= 0.8} sub={`${formatSize(total)} 중, 여유 ${formatSize(total - used)}`} />;
+}
+
+function DatabaseMeter({ db }: { db: OpsCollectionLive["db"] }) {
+  if (!db) return <Meter label="이 앱의 DB" value="—" ratio={null} sub="읽지 못함" />;
+  return <Meter label="이 앱의 DB" value={`쿼리 ${db.active}개`} ratio={db.active / 20} warn={db.waiting > 0} sub={db.waiting ? `잠금 대기 ${db.waiting}개` : "잠금 대기 없음"} />;
+}
+
+function ServerNow({ live: { server, db } }: { live: OpsCollectionLive }) {
+  const wait = server?.io_wait_pct ?? null;
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
-      <Meter label="CPU" value={percent(cpu)} ratio={cpu === null ? null : cpu / 100} warn={cpu !== null && cpu >= 90}
-        sub={cpu !== null && cores ? `${cores}코어 중 ${((cpu / 100) * cores).toFixed(1)}코어` : "최근 2분 평균"} />
-      <Meter label="메모리" value={formatSize(used)} ratio={memory} warn={memory !== null && memory >= 0.8}
-        sub={total && used !== null ? `${formatSize(total)} 중, 여유 ${formatSize(total - used)}` : "읽지 못함"} />
-      <Meter label="디스크 대기" value={percent(server?.io_wait_pct)} ratio={server?.io_wait_pct == null ? null : server.io_wait_pct / 100} sub="최근 2분 평균" />
-      <Meter label="이 앱의 DB" value={db ? `쿼리 ${db.active}개` : "—"} ratio={db ? db.active / 20 : null} warn={!!db?.waiting}
-        sub={db ? (db.waiting ? `잠금 대기 ${db.waiting}개` : "잠금 대기 없음") : "읽지 못함"} />
+      <CpuMeter cpu={server?.cpu_pct ?? null} cores={server?.cpu_count ?? null} />
+      <MemoryMeter used={server?.mem_used_bytes ?? null} total={server?.mem_total_bytes ?? null} />
+      <Meter label="디스크 대기" value={percent(wait)} ratio={wait === null ? null : wait / 100} sub="최근 2분 평균" />
+      <DatabaseMeter db={db} />
     </div>
   );
 }

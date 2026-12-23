@@ -106,45 +106,79 @@ function summary(items: readonly OpsCollection[]): string {
   return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개`;
 }
 
-export function OpsCollectionsScreen({ read, actions, view, links, notice }: OpsCollectionsScreenProps) {
+const detailPath = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
+
+/** 바꾸기 창과 저장 뒤 알림. `refresh`는 저장이 확정된 뒤 화면을 다시 읽는다. */
+function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "actions">, refresh: () => void) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const path = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
-  const isDetail = view.name === "detail";
-  const list = useOpsQuery("collections", async (signal) => ({
-    items: (await read<OpsCollectionList>(signal, "/collections")).data.items, at: Date.now(),
-  }), { enabled: !isDetail });
-  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data, { enabled: view.name === "list" });
-  const detail = useOpsQuery(["collection", isDetail ? view.schedule : ""], async (signal) => ({
-    data: (await read<OpsCollectionDetail>(signal, path(isDetail ? view.schedule : ""))).data, at: Date.now(),
-  }), { enabled: isDetail });
-  const refresh = () => { list.refresh(); timeline.refresh(); detail.refresh(); };
-  useVisibleInterval(list.refresh, 60_000, view.name === "list" && !edit);
-  useVisibleInterval(timeline.refresh, 60_000, view.name === "list" && !edit);
-  const open = actions ? setEdit : undefined;
+  return {
+    open: actions ? setEdit : undefined,
+    editing: edit !== null,
+    node: (
+      <>
+        <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
+        {edit && actions && <CollectionEditor item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
+          loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${detailPath(schedule)}/preview`, { cron })).data}
+          onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
+      </>
+    ),
+  };
+}
 
+function useCollections(read: OpsCollectionsScreenProps["read"]) {
+  return useOpsQuery("collections", async (signal) => ({ items: (await read<OpsCollectionList>(signal, "/collections")).data.items, at: Date.now() }));
+}
+
+type ViewProps = Omit<OpsCollectionsScreenProps, "view" | "notice">;
+
+function ListView({ read, actions, links }: ViewProps) {
+  const list = useCollections(read);
+  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
+  const editor = useEditor({ read, actions }, () => { list.refresh(); timeline.refresh(); });
+  useVisibleInterval(list.refresh, 60_000, !editor.editing);
+  useVisibleInterval(timeline.refresh, 60_000, !editor.editing);
+  return (
+    <>
+      {editor.node}
+      <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
+        {timeline.data ? <CollectionTimeline data={timeline.data} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
+      </AdminSectionCard>
+      <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
+        {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={editor.open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}
+      </AdminSectionCard>
+    </>
+  );
+}
+
+function LoadView({ read, schedule }: Pick<ViewProps, "read"> & { schedule?: string }) {
+  const list = useCollections(read);
+  if (!list.data) return <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />;
+  return <CollectionLoadView key={schedule} initial={schedule} collections={list.data.items}
+    loadLive={async (signal) => (await read<OpsCollectionLive>(signal, "/collections/live")).data}
+    loadDetail={async (name, signal) => (await read<OpsCollectionDetail>(signal, detailPath(name))).data} />;
+}
+
+function DetailView({ read, actions, schedule }: Pick<ViewProps, "read" | "actions"> & { schedule: string }) {
+  const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
+  const { open, node } = useEditor({ read, actions }, detail.refresh);
+  const data = detail.data?.data;
+  if (!detail.data || !data) return <OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} />;
+  return (
+    <>
+      {node}
+      <CollectionDetailView detail={data} now={detail.data.at} onEdit={open && canEdit(data.collection) ? (cron) => open({ item: data.collection, cron }) : undefined} />
+    </>
+  );
+}
+
+export function OpsCollectionsScreen({ read, actions, view, links, notice }: OpsCollectionsScreenProps) {
   return (
     <div data-slot="ops-collections" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-      {(!isDetail || notice) && <div className="flex flex-wrap items-center justify-between gap-3">{!isDetail && <Tabs active={view.name} links={links} />}{notice}</div>}
-      <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
-      {view.name === "list" && <>
-        <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
-          {timeline.data ? <CollectionTimeline data={timeline.data} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
-        </AdminSectionCard>
-        <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
-          {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}
-        </AdminSectionCard>
-      </>}
-      {view.name === "load" && (list.data ? <CollectionLoadView key={view.schedule} initial={view.schedule} collections={list.data.items}
-        loadLive={async (signal) => (await read<OpsCollectionLive>(signal, "/collections/live")).data}
-        loadDetail={async (schedule, signal) => (await read<OpsCollectionDetail>(signal, path(schedule))).data} />
-        : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />)}
-      {isDetail && (detail.data ? <CollectionDetailView detail={detail.data.data} now={detail.data.at}
-        onEdit={open && canEdit(detail.data.data.collection) ? (cron) => open({ item: detail.data!.data.collection, cron }) : undefined} />
-        : <OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} />)}
-      {edit && actions && <CollectionEditor item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
-        loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${path(schedule)}/preview`, { cron })).data}
-        onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
+      {(view.name !== "detail" || notice) && <div className="flex flex-wrap items-center justify-between gap-3">{view.name !== "detail" && <Tabs active={view.name} links={links} />}{notice}</div>}
+      {view.name === "list" && <ListView read={read} actions={actions} links={links} />}
+      {view.name === "load" && <LoadView read={read} schedule={view.schedule} />}
+      {view.name === "detail" && <DetailView key={view.schedule} read={read} actions={actions} schedule={view.schedule} />}
     </div>
   );
 }

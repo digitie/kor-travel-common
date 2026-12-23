@@ -4,8 +4,8 @@
 subtransaction 수, RR fallback 비용, tail·재전송 조회 비용.
 
 수치는 실행한 장비의 값이다(n150급 실측이 아니다). `KT_OPS_MEASURE_OUT`에 경로를 주면 JSON으로
-남기고, 항상 `OPS-MEASURE` 줄로 출력한다(`pytest -s`). 판정 단언은 정확성(빈틈·중복·xid 수)만
-하고 시간 상한은 단언하지 않는다(장비 의존 — 실측 기록이 수용 기준이다).
+남기고, 항상 `OPS-MEASURE` 줄로 출력한다(`pytest -s`). 판정 단언은 정확성(빈틈·중복·
+subtransaction 수)만 하고 시간 상한은 단언하지 않는다(장비 의존 — 실측 기록이 수용 기준이다).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from datetime import datetime
 
 import pytest
 from fakedagster import FakeDagster
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.pool import NullPool
 
 from kortravelcommon.ops.dagster_bridge import DagsterBridge
@@ -49,10 +49,14 @@ def _summary(values_ms: list[float]) -> dict[str, float]:
             "max_ms": round(max(values_ms), 3), "mean_ms": round(statistics.mean(values_ms), 3)}
 
 
-async def _xid_next(admin) -> int:
-    async with admin.connect() as conn:  # xid를 할당하지 않는 조회
-        return int((await conn.execute(text(
-            "SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint"))).scalar())
+# 이 연결이 만든 하위 트랜잭션만 센다. 서버의 다음 xid로 세면 autovacuum의 것이 섞인다.
+# commit 때 도는 trigger를 먼저 돌린 뒤 읽는다. 64개까지만 세고 넘으면 두 번째 값이 참이다.
+_APPLY_NOW = "SET CONSTRAINTS ALL IMMEDIATE"
+_SUBXACTS = (
+    "SELECT s.subxact_count, s.subxact_overflowed "
+    "FROM pg_stat_get_backend_idset() AS b(id), pg_stat_get_backend_subxact(b.id) AS s "
+    "WHERE pg_stat_get_backend_pid(b.id) = pg_backend_pid()"
+)
 
 
 async def _wal_io(admin) -> dict[str, float] | None:
@@ -138,7 +142,6 @@ async def test_measure_ledger_lock_and_wal(ledger) -> None:
 
 def _bridge(led, fake) -> DagsterBridge:
     from opspg import DSN
-    from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
 
     leader_engine = create_async_engine(DSN, poolclass=NullPool)
@@ -155,42 +158,46 @@ def _bridge(led, fake) -> DagsterBridge:
 
 
 async def test_measure_bridge_catch_up_500_events(ledger) -> None:
-    """xid 수는 클러스터 전역 카운터라 다른 활동이 끼면 커질 뿐 작아지지 않는다 → 3회 최솟값."""
     fake = FakeDagster()
     bridge = _bridge(ledger, fake)
     samples = []
+    subxacts: list[tuple[int, bool]] = []
+
+    def before_commit(conn) -> None:  # noqa: ANN001
+        conn.exec_driver_sql(_APPLY_NOW)
+        subxacts.append(tuple(conn.exec_driver_sql(_SUBXACTS).one()))
+
     try:
         assert await bridge.ensure_leader()
+        event.listen(ledger.app.sync_engine, "commit", before_commit)
         for n in range(3):
             fake.add_run(f"r{n}", location="loc", job="j", status="SUCCESS", t=time.time())
             for i in range(250):
                 fake.add_event(f"r{n}", "STEP_START", f"s{i}", 1_000 + i)
                 fake.add_event(f"r{n}", "STEP_SUCCESS", f"s{i}", 2_000 + i)
-            x0 = await _xid_next(ledger.admin)
             stats = await bridge.poll_once()
-            x1 = await _xid_next(ledger.admin)
             assert stats is not None and stats.step_events == 500
-            samples.append((x1 - x0, stats.commit_seconds))
+            samples.append(stats.commit_seconds)
         async with ledger.admin.connect() as conn:
             row = (await conn.execute(text(
                 f"SELECT count(*), extract(epoch FROM max(created_at) - min(created_at)) * 1000 "
                 f"FROM {ledger.schema}.ops_event WHERE key LIKE 'r0%' OR data->>'run_id' = 'r0'"
             ))).one()
         assert row[0] == 501
-        xids = min(x for x, _ in samples)
         _record("bridge_catch_up_500", {
-            "events": int(row[0]), "assigned_xids_min_of_3": xids, "subtransactions": xids - 1,
+            "events": int(row[0]), "subtransactions": max(count for count, _ in subxacts),
             "apply_insert_span_ms": round(float(row[1]), 3),
-            "fenced_tx_seconds": [round(t, 4) for _, t in samples]})
-        assert xids == 1, "RC 경로는 subtransaction을 만들지 않아야 한다"
+            "fenced_tx_seconds": [round(t, 4) for t in samples]})
+        assert len(subxacts) >= 3
+        assert set(subxacts) == {(0, False)}, "RC 경로는 subtransaction을 만들지 않아야 한다"
     finally:
+        if event.contains(ledger.app.sync_engine, "commit", before_commit):
+            event.remove(ledger.app.sync_engine, "commit", before_commit)
         await bridge.step_down()
         await bridge.leader_engine.dispose()
 
 
 async def test_measure_rr_dedupe_fallback_subtransactions(ledger) -> None:
-    """이 연결이 만든 하위 트랜잭션만 센다. 서버의 다음 xid로 세면 autovacuum의 것이 섞인다."""
-
     async def rr_round(conflict: bool) -> tuple[int, bool, float]:
         tag = f"{conflict}-{time.monotonic_ns()}"
         async with ledger.app.connect() as rr:
@@ -205,12 +212,8 @@ async def test_measure_rr_dedupe_fallback_subtransactions(ledger) -> None:
                 await emit_event(rr, ledger.schema, topic="t", key=str(i), kind="k", data={},
                                  dedupe_key=f"{tag}-{i}")
             t0 = time.perf_counter()
-            # commit 때 도는 trigger를 먼저 돌려, 끝나기 전에 하위 트랜잭션 수를 읽는다.
-            await rr.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
-            count, overflowed = (await rr.execute(text(
-                "SELECT s.subxact_count, s.subxact_overflowed "
-                "FROM pg_stat_get_backend_idset() AS b(id), pg_stat_get_backend_subxact(b.id) AS s "
-                "WHERE pg_stat_get_backend_pid(b.id) = pg_backend_pid()"))).one()
+            await rr.execute(text(_APPLY_NOW))
+            count, overflowed = (await rr.execute(text(_SUBXACTS))).one()
             await tx.commit()
             return count, overflowed, (time.perf_counter() - t0) * 1000
 
