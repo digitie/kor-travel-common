@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from .collection_spec import CollectionSpec, locked_reason
 from .cron_period import cron_period, max_daily_runs
+from .dagster_cron import CronInterpreterMissing, reads_like_dagster
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy import Connection, MetaData, Table
@@ -107,6 +108,12 @@ def stored_cron_problem(spec: CollectionSpec, cron: str, *, default_cron: str) -
     period = cron_period(cron) if len(fields) == 5 and "[" not in cron else None
     if period is None:
         return Blocker(INVALID_CRON, "실행 시각을 정할 수 없는 주기입니다.")
+    try:
+        same = reads_like_dagster(cron)
+    except CronInterpreterMissing:  # 보기만 하는 앱의 미리 보기. 바꾸는 앱은 뜰 때 실패한다.
+        return Blocker(INVALID_CRON, "이 앱에는 주기를 확인하는 해석기가 없습니다.")
+    if not same:
+        return Blocker(INVALID_CRON, "Dagster가 받지 않거나 다르게 읽는 주기입니다.")
     if "interval" in rule.editable:
         if rule.min_interval is not None and (
             period.min_gap_seconds < rule.min_interval.total_seconds()

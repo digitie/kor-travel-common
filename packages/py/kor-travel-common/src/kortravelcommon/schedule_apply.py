@@ -220,33 +220,44 @@ async def read_active_runs(graphql: GraphQL) -> list[ActiveRun]:
 
 
 async def read_together(
-    graphql: GraphQL, runs: Mapping[str, tuple[float, float]], *, before_seconds: float = 6 * 3600
+    graphql: GraphQL, runs: Mapping[str, tuple[float, float]], *, limit: int = 500
 ) -> dict[str, int]:
     """실행마다 같은 때 함께 돈 수집의 최대 수. 자신도 센다. 모든 앱의 실행을 본다.
 
-    ``runs``는 실행 번호마다 (시작, 끝) 시각이고 20개까지 받는다. 시작하기 6시간보다 전에
-    만들어진 실행은 찾지 않는다.
+    ``runs``는 실행 번호마다 (시작, 끝) 시각이고 20개까지 받는다. 그때 겹친 실행이 ``limit``개를
+    넘어 다 읽지 못하면 적게 세지 않도록 결과에서 뺀다.
     """
     if len(runs) > _PER_REQUEST:
         raise ValueError(f"한 번에 {_PER_REQUEST}개까지 읽습니다.")
     if not runs:
         return {}
     items = list(runs.items())
-    names = ", ".join(f"$f{i}: RunsFilter!" for i in range(len(items)))
+    # 끝난 실행은 마지막 변경이 끝난 시각이라 시작 뒤에 바뀐 것만 읽으면 된다. 도는 실행은 마지막
+    # 변경이 시작할 때라 따로 읽는다.
+    filters: dict[str, object] = {"active": {"statuses": ["STARTING", "STARTED", "CANCELING"]}}
+    for i, (_, (start, end)) in enumerate(items):
+        filters[f"f{i}"] = {"updatedAfter": start, "createdBefore": end}
+    names = ", ".join(f"${name}: RunsFilter!" for name in filters)
     body = "\n".join(
-        f"r{i}: runsOrError(filter: $f{i}, limit: 200) "
+        f"{name}: runsOrError(filter: ${name}, limit: {int(limit)}) "
         "{ __typename ... on Runs { results { runId startTime endTime } } }"
-        for i in range(len(items))
+        for name in filters
     )
-    data = await graphql(f"query OpsTogether({names}) {{\n{body}\n}}", {
-        f"f{i}": {"createdAfter": start - before_seconds, "createdBefore": end}
-        for i, (_, (start, end)) in enumerate(items)
-    })
+    data = await graphql(f"query OpsTogether({names}) {{\n{body}\n}}", filters)
+
+    def results(name: str) -> list[dict[str, Any]]:
+        return list((data.get(name) or {}).get("results", ()))
+
+    active = results("active")
     found = {}
     for i, (run_id, (start, end)) in enumerate(items):
+        ended = results(f"f{i}")
+        if max(len(active), len(ended)) >= limit:
+            continue
+        seen = {run["runId"]: run for run in (*active, *ended)}
         others = [
             (run["startTime"], run["endTime"] or math.inf)
-            for run in (data.get(f"r{i}") or {}).get("results", ())
+            for run in seen.values()
             if run["runId"] != run_id and run["startTime"] is not None
             and run["startTime"] < end and (run["endTime"] or math.inf) > start
         ]

@@ -37,6 +37,7 @@ from ..collection_spec import (
 )
 from ..cron_period import cron_fires, cron_key, cron_period, max_daily_runs
 from ..cron_text import describe_seasons
+from ..dagster_cron import cron_interpreter
 from ..dagster_ops import GraphQL
 from ..schedule_apply import (
     LoadedSchedule,
@@ -66,6 +67,7 @@ from ..schedule_settings import (
     effective_cron,
     read_settings,
     save_setting,
+    stored_cron_problem,
 )
 from .action_handler import ActionAccess, ActionDecision
 from .models import (
@@ -173,6 +175,14 @@ def _midnight(value: datetime) -> datetime:
     return value.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def _asked_cron(value: str) -> str | None:
+    """요청에 온 cron. 목록 모양이 깨졌거나 비었으면 ``None``이다."""
+    try:
+        return cron_key(value) or None
+    except (ValueError, RecursionError):
+        return None
+
+
 def _next_fire(cron: str, after: datetime) -> datetime | None:
     for days in (1, 32, 400):
         if found := cron_fires(cron, after + timedelta(seconds=1), after + timedelta(days=days)):
@@ -253,6 +263,8 @@ class CollectionConsole:
         ``policy_blocks``는 갱신 정책이 막은 일정과 이유, ``budgets``는 묶음마다 앱이 쓰기로 한
         하루 호출 수, ``app_labels``는 코드 위치마다 화면에 보일 앱 이름이다.
         """
+        if applier is not None:
+            cron_interpreter()  # 없으면 뜰 때 알린다. 저장할 때 Dagster와 같은 해석기로 확인한다.
         self._catalog, self._location, self._graphql = catalog, location, graphql
         self._specs = {spec.schedule: spec for spec in catalog.specs}
         self._defaults = {name: cron_key(cron) for name, cron in catalog.schedules.items()}
@@ -287,7 +299,14 @@ class CollectionConsole:
         return await self._db(lambda conn: read_settings(conn, self._table))
 
     def _cron(self, name: str, settings: Mapping[str, ScheduleSetting]) -> str:
-        return effective_cron(settings.get(name), self._defaults[name])
+        """코드 위치를 다시 읽으면 도는 주기. 저장한 값을 쓸 수 없으면 실을 때처럼 기본값이다."""
+        default = self._defaults[name]
+        cron, spec = effective_cron(settings.get(name), default), self._specs.get(name)
+        if cron == default:
+            return default
+        if spec is None or stored_cron_problem(spec, cron, default_cron=default) is not None:
+            return default
+        return cron
 
     async def _server(self, memory: Mapping[str, int] | None = None) -> _Server:
         schedules = await self._schedules.get(lambda: read_schedules(self._graphql))
@@ -360,7 +379,9 @@ class CollectionConsole:
         if self._applier is not None:
             actions = caller.allowed("schedule.set_cron", reason)
             if setting is not None and setting.cron is not None:
-                actions = [*actions, *caller.allowed("schedule.clear_cron")]
+                # 되돌리기는 잠근 일정에도 되지만, 꺼 둔 자료는 저장할 때와 같이 막는다.
+                off = "COLLECTION_POLICY_OFF" if name in blocks else None
+                actions = [*actions, *caller.allowed("schedule.clear_cron", off)]
         return OpsCollection(
             schedule=name, label=spec.label, kind=spec.kind, kind_label=KINDS[spec.kind],
             provides=spec.provides,
@@ -415,12 +436,15 @@ class CollectionConsole:
             except Exception as error:  # noqa: BLE001 - 최근 실행만 비운다.
                 _LOG.warning("최근 실행을 읽지 못했습니다(%s).", type(error).__name__)
         now = self._now()
-        items = [
-            self._item(spec, caller=caller, settings=settings, server=server, last=last,
-                       loads=loads, blocks=blocks, now=now)
-            for spec in specs
-        ]
-        return items, server, settings
+
+        def build() -> list[OpsCollection]:
+            return [
+                self._item(spec, caller=caller, settings=settings, server=server, last=last,
+                           loads=loads, blocks=blocks, now=now)
+                for spec in specs
+            ]
+
+        return await asyncio.to_thread(build), server, settings
 
     async def read_list(self, query: OpsReadQuery) -> OpsReadResult:
         specs = [spec for spec in self._catalog.specs if spec.schedule in self._defaults]
@@ -445,12 +469,7 @@ class CollectionConsole:
                 usual.append(OpsCollectionUsual(field=name, typical=found.typical, high=found.high))
         recommended = None
         if server is not None and loaded is not None and loaded.running:
-            cron, now = cron_key(spec.recommended.cron), self._now()
-            day = _run_day(cron, now)
-            jobs = with_cron(server.jobs, (self._location, spec.schedule), cron)
-            recommended = len(self._crowded(
-                server, spec.schedule, day, plan_runs(jobs, day, day + _DAY)
-            ))
+            recommended = await asyncio.to_thread(self._recommended_crowd, server, spec)
         together: Mapping[str, int] = {}
         try:
             together = await read_together(self._graphql, {
@@ -471,6 +490,12 @@ class CollectionConsole:
             ],
             usual=usual, changes=await self._changes(spec.schedule),
         ))
+
+    def _recommended_crowd(self, server: _Server, spec: CollectionSpec) -> int:
+        cron = cron_key(spec.recommended.cron)
+        day = _run_day(cron, self._now())
+        jobs = with_cron(server.jobs, (self._location, spec.schedule), cron)
+        return len(self._crowded(server, spec.schedule, day, plan_runs(jobs, day, day + _DAY)))
 
     async def _changes(self, schedule: str) -> list[OpsCollectionChange]:
         if self._audit is None:
@@ -547,53 +572,74 @@ class CollectionConsole:
                 order.get(s.name, len(order)) if s.location == self._location else 0, s.name,
             ),
         )
-        rows = [self._row(server, s, s.cron, day, now) for s in shown]
-        # 다른 앱의 수집은 겹침을 보려고 넣으므로 오늘 도는 것만 둔다.
-        rows = [row for row in rows if row.own or row.runs]
-        return OpsReadResult(self._timeline(server, server.plan(day), rows, day, now))
+
+        def build() -> OpsCollectionTimeline:
+            rows = [self._row(server, s, s.cron, day, now) for s in shown]
+            # 다른 앱의 수집은 겹침을 보려고 넣으므로 오늘 도는 것만 둔다.
+            rows = [row for row in rows if row.own or row.runs]
+            return self._timeline(server, server.plan(day), rows, day, now)
+
+        return OpsReadResult(await asyncio.to_thread(build))
 
     # 미리 보기 --------------------------------------------------------------------
-    async def _checked(
+    def _checked(
         self, spec: CollectionSpec, cron: str, settings: Mapping[str, ScheduleSetting],
-        blocks: Mapping[str, str],
+        blocks: Mapping[str, str], budgets: Mapping[str, int],
     ) -> list[OpsScheduleIssue]:
         current = {name: self._cron(name, settings) for name in self._defaults}
         found = check_change(
             spec, cron, default_cron=self._defaults[spec.schedule], current=current,
-            specs=self._catalog.specs, budgets=self._budgets(),
+            specs=self._catalog.specs, budgets=budgets,
             policy_block=blocks.get(spec.schedule),
         )
         return [OpsScheduleIssue(code=item.code, message=item.message) for item in found]
 
     async def read_preview(self, query: OpsReadQuery) -> OpsReadResult:
         spec = self._spec(query.path["schedule"])
-        name, default = spec.schedule, self._defaults[spec.schedule]
+        default = self._defaults[spec.schedule]
         asked = query.query.get("cron", [])
         if len(asked) > 1 or query.query.keys() - {"cron"} or any(len(c) > 500 for c in asked):
             raise OpsReadError(422, "INVALID_QUERY")
-        after = cron_key(asked[0]) if asked else default
+        after = _asked_cron(asked[0]) if asked else default
+        if after is None:
+            raise OpsReadError(422, "PARAM_INVALID_CRON")
         settings, blocks, loads, server = await asyncio.gather(
             self._settings(), self._blocks(),
             self._db(lambda conn: recent_loads_by_job(conn, self._loads)), self._server_or_none(),
         )
-        blockers = await self._checked(spec, after, settings, blocks)
+        history, budgets = await self._memory_history(), self._budgets()
+        return OpsReadResult(await asyncio.to_thread(
+            self._preview, spec, after, settings, blocks, budgets, loads, server, history,
+        ))
+
+    def _preview(
+        self, spec: CollectionSpec, after: str, settings: Mapping[str, ScheduleSetting],
+        blocks: Mapping[str, str], budgets: Mapping[str, int],
+        loads: Mapping[str, Sequence[Mapping[str, Any]]], server: _Server | None,
+        history: Sequence[tuple[datetime, int]],
+    ) -> OpsCollectionPreview:
+        """event loop 밖에서 돈다. 저장할 수 없는 주기는 겹침을 계산하지 않는다."""
+        name = spec.schedule
+        blockers = self._checked(spec, after, settings, blocks, budgets)
         now, setting = self._now(), settings.get(name)
         loaded = server.find(self._location, name) if server else None
         before = loaded.cron if loaded else self._cron(name, settings)
         share = None
         if spec.edit.budget_group is not None:
-            share = self._budgets().get(spec.edit.budget_group)
+            share = budgets.get(spec.edit.budget_group)
         result = OpsCollectionPreview(
             before=self._side(spec, before, now, []), after=None, daily_share=share,
             blockers=blockers, warnings=[], timeline=None, timeline_before=None,
             revision=setting.revision if setting else 0,
         )
         if cron_period(after) is None:
-            return OpsReadResult(result)
+            return result
         result.after = self._side(spec, after, now, [])
+        if blockers:
+            return result
         result.warnings = _timing_warnings(before, after, now)
         if server is None or loaded is None:
-            return OpsReadResult(result)
+            return result
 
         # 꺼 둔 일정도 켰을 때를 보여 준다.
         key = (self._location, name)
@@ -610,7 +656,6 @@ class CollectionConsole:
         old_runs = plan_runs([*others, mine], old_day, old_day + _DAY)
         jobs = with_cron([*others, mine], key, after)
         runs = plan_runs(jobs, day, day + _DAY)
-        history = await self._memory_history()
         usual = [r for r in plan_runs([mine], day, day + _DAY)] if loaded.running else []
         old = [r for r in self._crowded(server, name, old_day, old_runs) if r.crowded]
         new = self._crowded(server, name, day, runs, spare_memory(history, usual))
@@ -627,7 +672,7 @@ class CollectionConsole:
             day, now,
         )
         result.timeline_before = self._row(server, loaded, before, day, now)
-        return OpsReadResult(result)
+        return result
 
     def _side(
         self, spec: CollectionSpec, cron: str, now: datetime, crowded: Sequence[CrowdedRun]
@@ -735,7 +780,9 @@ class CollectionConsole:
     # 저장 -------------------------------------------------------------------------
     def validate(self, req: OpsActionRequest) -> str | None:
         """동작 router의 ``validate``."""
-        expected = {"expected_revision"} | ({"cron"} if req.action.endswith("set_cron") else set())
+        expected = {"expected_revision", "expected_cron"}
+        if req.action == "schedule.set_cron":
+            expected.add("cron")
         if req.target.kind != "schedule" or req.action not in COLLECTION_ACTIONS:
             return "UNKNOWN_ACTION"
         if req.params.keys() != expected:
@@ -743,9 +790,13 @@ class CollectionConsole:
         revision = req.params["expected_revision"]
         if type(revision) is not int or not 0 <= revision < 2**31:
             return "BAD_PARAMS"
-        cron = req.params.get("cron", "")
-        if not isinstance(cron, str) or len(cron) > 120:
-            return "PARAM_INVALID_CRON"
+        shown = req.params["expected_cron"]
+        if not isinstance(shown, str) or len(shown) > 500 or not _asked_cron(shown):
+            return "BAD_PARAMS"
+        if req.action == "schedule.set_cron":
+            cron = req.params["cron"]
+            if not isinstance(cron, str) or len(cron) > 120 or not _asked_cron(cron):
+                return "PARAM_INVALID_CRON"
         return None
 
     async def execute(self, caller: ActionAccess, req: OpsActionRequest) -> ActionDecision:
@@ -758,22 +809,35 @@ class CollectionConsole:
         name, default = spec.schedule, self._defaults[spec.schedule]
         wanted = cron_key(req.params["cron"]) if req.action == "schedule.set_cron" else None
         blocks = await self._blocks()
-        if not await self._applier.ready():
+        running = await self._running_cron(name)
+        try:
+            ready = await self._applier.ready()
+        except Exception as error:  # noqa: BLE001 - 저장하기 전이라 결과를 모르는 상태가 아니다.
+            _LOG.warning("코드 위치를 확인하지 못했습니다(%s).", type(error).__name__)
+            ready = False
+        # 저장한 값 때문에 코드 위치가 실리지 않을 수 있어 되돌리기는 막지 않는다.
+        if not ready and wanted is not None:
             return ActionDecision("blocked", "LOCATION_LOAD_FAILED")
+        budgets = self._budgets()
 
         async with self._engine().begin() as conn:
             # 하루 호출 수는 여러 일정의 합이라 두 일정을 동시에 바꾸면 각자 검사를 통과할 수 있다.
             await conn.run_sync(lambda c: _lock(c, self._table))
             settings = await conn.run_sync(lambda c: read_settings(c, self._table))
             now = settings.get(name)
-            if (now.revision if now else 0) != req.params["expected_revision"]:
+            before = self._cron(name, settings)
+            # 번호만 보면 저장한 적 없는 수집끼리 섞이거나 코드의 기본값이 바뀐 것을 모른다.
+            if (now.revision if now else 0) != req.params["expected_revision"] or (
+                cron_key(req.params["expected_cron"]) not in (before, running)
+            ):
                 return ActionDecision("blocked", RevisionConflict.code)
             if (now.cron if now else None) == wanted:
                 return ActionDecision("unchanged")
-            issues = await self._checked(spec, wanted or default, settings, blocks)
+            issues = await asyncio.to_thread(
+                self._checked, spec, wanted or default, settings, blocks, budgets
+            )
             if issues:
                 return ActionDecision("blocked", issues[0].code)
-            before = self._cron(name, settings)
             saved = await conn.run_sync(lambda c: save_setting(
                 c, self._table, schedule=name, cron=wanted, base_cron=default,
                 expected_revision=req.params["expected_revision"], actor=caller.actor,
@@ -783,15 +847,28 @@ class CollectionConsole:
         effect = {
             "before": cron_view(spec, before, today=today)["text"],
             "after": cron_view(spec, wanted or default, today=today)["text"],
-            "before_cron": before, "after_cron": wanted or default,
-            "revision": saved.revision, "applied": await self._apply(name),
+            "before_cron": now.cron if now and now.cron else before,
+            "after_cron": wanted or default,
+            "revision": saved.revision, "applied": await self._apply(name, force=not ready),
         }
         return ActionDecision("accepted", effect=effect, asynchronous=not effect["applied"])
 
-    async def _apply(self, name: str) -> bool:
-        assert self._applier is not None
+    async def _running_cron(self, name: str) -> str | None:
+        """목록과 미리 보기가 "지금"으로 보이는 주기. 반영 전이면 저장한 값과 다르다."""
         try:
-            waiting = await asyncio.wait_for(self._applier.apply(), self._apply_seconds)
+            schedules = await self._schedules.get(lambda: read_schedules(self._graphql))
+        except Exception:  # noqa: BLE001 - 읽지 못하면 화면도 저장한 값을 보인다.
+            return None
+        return next(
+            (s.cron for s in schedules if (s.location, s.name) == (self._location, name)), None
+        )
+
+    async def _apply(self, name: str, *, force: bool) -> bool:
+        """``force``는 코드 위치가 실리지 않은 상태에서 되돌릴 때다. 바로 다시 읽는다."""
+        assert self._applier is not None
+        work = self._applier.reload if force else self._applier.apply
+        try:
+            waiting = await asyncio.wait_for(work(), self._apply_seconds)
         except Exception as error:  # noqa: BLE001 - 저장은 됐다. 1분마다 도는 대조가 다시 시도한다.
             _LOG.warning("저장한 주기를 아직 반영하지 못했습니다(%s).", type(error).__name__)
             return False

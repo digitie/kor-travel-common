@@ -263,6 +263,7 @@ provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.exte
 | `yaml_strict` | `yaml` | 중복 매핑 키를 거부하는 `load_strict` |
 | `secure_state_file` | core | 임시 파일 → fsync → `os.replace` → 디렉터리 fsync(`atomic_write_bytes`·`atomic_write_json`) |
 | `cron_period` | core | cron 식의 최소·최대 실행 간격(`cron_period`) — 정체 감시용 |
+| `dagster_cron` | core(`dagster`나 extra `cron`) | cron을 Dagster의 해석기로 다시 읽어 우리 계산과 같은지 확인(`reads_like_dagster`) |
 | `pg_partitions` · `pg_guc` | `pg` | 일별 range 파티션 생성·보존·DEFAULT 하한, 시간 GUC 읽기와 `SET LOCAL` 상한 |
 | `hash_chain` | core | 감사 원장 content hash 사슬 계산·전체/구간 검증 |
 | `pii_masking` | core | 이메일·IP 가림, 접근 로그 IP 가림 필터 |

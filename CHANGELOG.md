@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.10.0 · Python 1.12.0
 
-관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인을 더한다. 태그와 Release는 앱에서 시험한 뒤 만든다. 그 전에는 main 제작본으로 시험한다.
+관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인을 더한다. 여러 관리자 계정으로 로그인하는 기능이 별도 PR로 이 버전에 더 들어간다. 태그와 Release는 그 PR까지 병합하고 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
 
 ### 이관: 앱이 바꿀 것
 
@@ -8,7 +8,7 @@
 
 | 기능 | 새 표 | 환경변수 | 의존성 | 안내 |
 |---|---|---|---|---|
-| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
+| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API에서 주기를 바꾸면 `cron` extra | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기) |
 | 수집 시각 | 없음 | 없음 | 없음 | [T-521의 앱별 할 일](docs/tasks/T-521-collection-schedule-spread.md) |
@@ -17,7 +17,7 @@
 
 앱마다 다른 점은 다음과 같다.
 
-- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다.
+- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다.
 - **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다.
 - **forest, Transport:** 키 표는 그대로 두고 자체 저장·읽기 코드를 지운다.
 - **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다.
@@ -32,6 +32,8 @@
 - `createAuthAuditRecorder`가 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 남기지 않은 것이 있으면 `records_dropped:<건수>` 한 줄을 남긴다. 이미 쓰는 앱에도 적용된다. **기록을 세어 로그인을 제한하는 앱(Geo)은 버전을 올리는 PR에서 `failureLimit: false`를 준다.**
 - `trustedClientIp`가 주소의 표기를 하나로 맞춘다. 포트, 대괄호, zone을 떼고 `::ffff:` 주소는 IPv4로 바꾸며, 주소로 읽을 수 없으면 null이다. Python의 `web.client_ip`도 같은 규칙이다.
 - `createLoginGuard`는 검증 함수가 예외를 던지면 `misconfigured` 대신 `unavailable`을 돌려주고 실패로 세지 않는다. 틀린 비밀번호를 예외로 알리는 앱은 `"invalid"`를 돌려주게 고친다.
+- 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
+- `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
 
@@ -39,7 +41,7 @@
 
 - `@kor-travel/ui/ops-collections`의 `OpsCollectionsScreen`이 수집 목록, 하루 시간표, 상세와 주기 바꾸기, 부하 화면을 그린다.
 - 바꾼 주기는 `schedule_settings`의 표에 저장하고 `schedule_apply`가 그 앱의 코드 위치만 다시 읽어 반영한다. "기본값으로 되돌리기"가 있다. code server가 `dagster code-server start`로 떠야 한다.
-- 소유자가 정한 주기, 최소 간격, 하루 호출 한도, 꺼 둔 자료는 서버가 저장을 거절한다. 다른 수집과 겹치거나 메모리가 모자랄 것 같으면 경고한다.
+- 소유자가 정한 주기, 최소 간격, 하루 호출 한도, 꺼 둔 자료는 서버가 저장을 거절한다. Dagster가 거절하거나 우리 계산과 다르게 읽는 cron도 저장하지 않는다. 다른 수집과 겹치거나 메모리가 모자랄 것 같으면 경고한다.
 - `collection_spec`이 수집마다의 설명과 추천 시각을 일정 정의 옆에 두게 한다. `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 CI에 넣으면 빠진 칸을 잡는다.
 - `collection_load`가 실행마다 CPU, 메모리, 디스크, DB 사용을 잰다.
 

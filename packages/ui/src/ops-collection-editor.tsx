@@ -5,11 +5,12 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
-import type { OpsCollection, OpsCollectionPreview, OpsPreviewSide } from "./ops-contract.js";
+import { useId, useRef, useState, type ReactNode } from "react";
+import type { OpsCollection, OpsCollectionPreview, OpsCronView, OpsPreviewSide } from "./ops-contract.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog.js";
+import { useDialogFocusReturn } from "./dialog-focus-return.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
@@ -178,7 +179,7 @@ function Suggestions({ item, cron, disabled, onApply }: { item: OpsCollection; c
     <>
       <Suggestion label="추천" text={[recommended.text, ...recommended.notes].join(", ")} note={recommended.reason} action="추천대로 바꾸기" disabled={disabled} onApply={apply(recommended.cron)} />
       {base.cron !== recommended.cron && base.cron !== item.current.cron
-        && <Suggestion label="기본값" text={base.text} action="기본값으로 되돌리기" disabled={disabled} onApply={apply(base.cron)} />}
+        && <Suggestion label="기본값" text={base.text} action="기본값으로 되돌리기" disabled={disabled || !!clearAction(item)?.disabled_reason} onApply={apply(base.cron)} />}
     </>
   );
 }
@@ -216,13 +217,17 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
 }
 
 /** 고른 cron의 미리 보기. 새 결과가 올 때까지 앞 결과(`shown`)를 흐리게 남겨 화면이 출렁이지 않게 한다. */
-function usePreview(schedule: string, cron: string | null, load: CollectionEditorProps["loadPreview"]) {
+function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEditorProps["loadPreview"]) {
+  const cron = cronFromChoice(choice);
+  // 직접 쓰는 동안에는 칸 다섯 개가 다 찬 뒤, 손을 멈추고 나서 묻는다.
+  const raw = choice.every === "raw";
+  const complete = cron !== null && (!raw || cron.startsWith("[") || /^\S+( \S+){4}$/.test(cron));
   const query = useOpsQuery(["collection-preview", schedule, cron], async (signal) => ({
     preview: await load(schedule, cron ?? "", signal), at: Date.now(),
-  }), { enabled: cron !== null, delayMs: 300 });
+  }), { enabled: complete, delayMs: raw ? 800 : 300 });
   const [last, setLast] = useState(query.data);
   if (query.data && query.data !== last) setLast(query.data);
-  return { ...query, shown: query.data ?? last };
+  return { ...query, complete, shown: query.data ?? last };
 }
 
 function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePreview>; same: boolean; empty: boolean }) {
@@ -240,8 +245,22 @@ function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePrevi
 
 const UNKNOWN = "저장됐는지 확인하지 못했습니다. 다시 확인해 주세요.";
 
+type Shown = { revision: number; view: OpsCronView };
+
+/** 화면이 "지금"이라고 보이는 주기. 저장할 때 함께 보내 그 사이 바뀐 것을 서버가 거절하게 한다.
+ * 거절되면 `renew`로 비우고, 다시 읽은 값으로 바꾼 뒤에만 저장할 수 있다. */
+function useShown(item: OpsCollection, preview: OpsCollectionPreview | undefined) {
+  const [shown, setShown] = useState<Shown | null>({ revision: item.revision, view: item.current });
+  if (!shown && preview) setShown({ revision: preview.revision, view: preview.before.view });
+  return { shown, renew: () => setShown(null) };
+}
+
+const clearAction = (item: OpsCollection) => item.allowed_actions.find((action) => action.action === "schedule.clear_cron");
+/** 저장한 값이 있어 지울 수 있다. 저장한 값을 쓸 수 없어 이미 기본값으로 돌 때도 지워야 한다. */
+const canReset = (item: OpsCollection) => { const action = clearAction(item); return action !== undefined && !action.disabled_reason; };
+
 /** 저장 요청. 결과를 모르면 `unconfirmed`에 남기고, 그동안은 같은 키와 본문으로만 다시 보낸다. */
-function useSave({ item, actions, onSaved, retry }: Pick<CollectionEditorProps, "item" | "actions" | "onSaved"> & { retry: () => void }) {
+function useSave({ item, actions, onSaved, onRejected }: Pick<CollectionEditorProps, "item" | "actions" | "onSaved"> & { onRejected: (code: string | null | undefined) => void }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<OpsScreenActionRequest | null>(null);
@@ -263,18 +282,18 @@ function useSave({ item, actions, onSaved, retry }: Pick<CollectionEditorProps, 
     if (!settled) return setNotice(UNKNOWN);
     if (settled.result === "accepted" || settled.result === "unchanged") return onSaved(savedMessage(item.label, settled.effect));
     setNotice(disabledReasonLabel(settled.reason_code) || "저장하지 못했습니다.");
-    retry();
+    onRejected(settled.reason_code);
   }
 
   return { busy, notice, unconfirmed, send };
 }
 
-function saveRequest(item: OpsCollection, cron: string, reason: string, revision: number): OpsScreenActionRequest {
-  const reset = cron === item.default.cron && item.allowed_actions.some((action) => action.action === "schedule.clear_cron" && !action.disabled_reason);
+function saveRequest(item: OpsCollection, cron: string, reason: string, shown: Shown): OpsScreenActionRequest {
+  const reset = cron === item.default.cron && canReset(item);
   return {
     action: reset ? "schedule.clear_cron" : "schedule.set_cron", actionId: newActionId(),
     target: { kind: "schedule", id: item.schedule }, reason: reason.trim(),
-    params: { expected_revision: revision, ...(reset ? {} : { cron }) },
+    params: { expected_revision: shown.revision, expected_cron: shown.view.cron, ...(reset ? {} : { cron }) },
   };
 }
 
@@ -290,43 +309,59 @@ function saveLabel(busy: boolean, preview: OpsCollectionPreview | undefined, sam
   return crowded ? "겹쳐도 저장" : "저장";
 }
 
+/** 지금 도는 주기와 같아 저장할 것이 없는지. 저장한 값을 지우는 일은 주기가 같아도 할 수 있다. */
+function isUnchanged(item: OpsCollection, current: OpsCronView, cron: string | null): boolean {
+  return cron === current.cron && item.applied && !(cron === item.default.cron && canReset(item));
+}
+
+function IntervalHint({ item, preview }: { item: OpsCollection; preview: OpsCollectionPreview | undefined }) {
+  const issue = preview?.blockers.find((one) => one.code === "INTERVAL_OUT_OF_RANGE");
+  return <p className={cn("text-xs", issue ? "text-kt-destructive" : "text-kt-text-secondary")}>{issue?.message ?? intervalHint(item)}</p>;
+}
+
 export function CollectionEditor({ item, initialCron, loadPreview, actions, onClose, onSaved }: CollectionEditorProps) {
   const id = useId();
   const [choice, setChoice] = useState(() => choiceFromCron(initialCron ?? item.current.cron));
   const [reason, setReason] = useState("");
   const cron = cronFromChoice(choice);
-  const same = cron === item.current.cron && item.applied;
-  const query = usePreview(item.schedule, cron, loadPreview);
-  const { busy, notice, unconfirmed, send } = useSave({ item, actions, onSaved, retry: query.retry });
+  const query = usePreview(item.schedule, choice, loadPreview);
+  const { shown, renew } = useShown(item, query.data?.preview);
+  const current = shown?.view ?? item.current;
+  const same = isUnchanged(item, current, cron);
+  const { busy, notice, unconfirmed, send } = useSave({ item, actions, onSaved, onRejected: (code) => {
+    if (code === "REVISION_CONFLICT") renew();
+    query.retry();
+  } });
+  const title = useRef<HTMLHeadingElement>(null);
+  const focus = useDialogFocusReturn({ initialFocus: title });
   const preview = query.shown?.preview;
-  const interval = preview?.blockers.find((issue) => issue.code === "INTERVAL_OUT_OF_RANGE");
   const locked = busy || unconfirmed !== null;
-  const ready = query.data && !same && query.data.preview.blockers.length === 0 && isReasonValid(reason);
+  const ready = shown && query.data && !same && query.data.preview.blockers.length === 0 && isReasonValid(reason);
 
   return (
     <Dialog open backDismiss onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent size="xl" onOpenAutoFocus={(event) => event.preventDefault()}
+      <DialogContent size="xl" {...focus}
         className="max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none">
         <DialogHeader>
-          <DialogTitle className="text-kt-lg font-semibold">{item.label} 주기 바꾸기</DialogTitle>
-          <DialogDescription>지금 {[item.current.text, ...item.current.notes.slice(0, 1)].join(", ")}</DialogDescription>
+          <DialogTitle ref={title} tabIndex={-1} className="text-kt-lg font-semibold outline-none">{item.label} 주기 바꾸기</DialogTitle>
+          <DialogDescription>지금 {[current.text, ...current.notes.slice(0, 1)].join(", ")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
           <div className="grid content-start gap-4">
             <Choices value={choice} onChange={setChoice} timeOnly={!item.edit.editable.includes("interval")} disabled={locked} />
-            <p className={cn("text-xs", interval ? "text-kt-destructive" : "text-kt-text-secondary")}>{interval?.message ?? intervalHint(item)}</p>
+            <IntervalHint item={item} preview={preview} />
             <Suggestions item={item} cron={cron} disabled={locked} onApply={(value) => setChoice(choiceFromCron(value))} />
             <Field label="바꾸는 이유" id={`${id}why`}>
               <Input id={`${id}why`} value={reason} placeholder="5자 이상" maxLength={500} disabled={locked} onChange={(event) => setReason(event.target.value)} />
             </Field>
           </div>
-          <PreviewPane query={query} same={same} empty={cron === null} />
+          <PreviewPane query={query} same={same} empty={!query.complete} />
         </div>
         <DialogFooter className="max-sm:sticky max-sm:-bottom-4 max-sm:z-20 max-sm:-mb-4 max-sm:rounded-none max-sm:bg-kt-surface-subtle">
           {notice && <p role="alert" className="text-sm text-kt-destructive sm:mr-auto sm:self-center">{notice}</p>}
           <Button variant="outline" disabled={busy} onClick={onClose}>{unconfirmed ? "닫기" : "취소"}</Button>
           {unconfirmed ? <Button disabled={busy} onClick={() => void send(unconfirmed, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
-            : <Button disabled={busy || !ready} onClick={() => { if (query.data && cron !== null) void send(saveRequest(item, cron, reason, query.data.preview.revision), false); }}>
+            : <Button disabled={busy || !ready} onClick={() => { if (shown && cron !== null) void send(saveRequest(item, cron, reason, shown), false); }}>
               {saveLabel(busy, preview, same)}</Button>}
         </DialogFooter>
       </DialogContent>

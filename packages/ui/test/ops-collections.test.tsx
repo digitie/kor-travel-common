@@ -43,14 +43,14 @@ const preview = (cron: string, part: Partial<OpsCollectionPreview> = {}): OpsCol
   return { revision: 7, daily_share: 300, before: side, after: side, blockers: [], warnings: [], timeline: timeline([row({})]), timeline_before: row({}), ...part };
 };
 
-const answers = { preview: (cron: string) => preview(cron) };
+const answers = { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" };
 const read = vi.fn(async (_signal: AbortSignal, path: string, params?: Record<string, string>) => {
-  const data = path === "/collections" ? { items: [item(), locked] }
+  const data = path === "/collections" ? { items: answers.items }
     : path === "/collections/timeline" ? timeline([row({})])
       : path === "/collections/live" ? { server: { cpu_count: 4, cpu_pct: 50, io_wait_pct: null, mem_total_bytes: 8e9, mem_used_bytes: 7e9 }, db: null, runs: [
         { run_id: "o", app: "날씨", own: false, label: "대기질", schedule: null, started_at: at("11:35"), typical_seconds: 60, long_seconds: 90, load: null }] }
         : path.endsWith("/preview") ? answers.preview(params?.cron ?? "")
-          : { collection: item(), about: { source: null, source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "url", url: "https://www.example.go.kr/a" }, quota: { state: "known", daily_limit: 1000, daily_share: 300 }, to_confirm: [] },
+          : { collection: answers.detail, about: { source: null, source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "url", url: answers.docs }, quota: { state: "known", daily_limit: 1000, daily_share: 300 }, to_confirm: [] },
             calls_yesterday: null, changes: [], loads: [], usual: [], recommended_crowded_runs: 1 };
   return { data, meta: {} };
 });
@@ -72,7 +72,7 @@ const saveButton = async (dialog: HTMLElement, name = "저장") => {
 };
 
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); answers.preview = (cron) => preview(cron); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); Object.assign(answers, { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" }); });
 
 it.each([
   "*/15 * * * *", "7-59/15 * * * *", "5 * * * *", "45 */4 * * *", "45 2-23/4 * * *", "0 3 * * *", "0 3 * * 1", "12 4 22 * *",
@@ -134,7 +134,7 @@ it("동작 처리기가 없으면 보기만 한다", async () => {
   expect(screen.queryByRole("button", { name: /주기 바꾸기/ })).toBeNull();
 });
 
-it("미리 본 번호와 사유로 저장하고 저장 뒤 목록을 다시 읽는다", async () => {
+it("화면에 보인 번호와 주기, 사유로 저장하고 저장 뒤 목록을 다시 읽는다", async () => {
   run.mockResolvedValue({ result: "accepted", effect: { applied: false } });
   const dialog = await openEditor();
   change(dialog, "시작 분", "10");
@@ -143,7 +143,7 @@ it("미리 본 번호와 사유로 저장하고 저장 뒤 목록을 다시 읽�
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(run).toHaveBeenCalledTimes(1);
   expect(run.mock.calls[0]![0]).toMatchObject({
-    action: "schedule.set_cron", target: { kind: "schedule", id: "ferry" }, reason: "첫 배 전에 받기", params: { cron: "10 */4 * * *", expected_revision: 7 },
+    action: "schedule.set_cron", target: { kind: "schedule", id: "ferry" }, reason: "첫 배 전에 받기", params: { cron: "10 */4 * * *", expected_revision: 3, expected_cron: "45 */4 * * *" },
   });
   expect(screen.getByText(/아직 반영하지 못해/)).toBeTruthy();
   await waitFor(() => expect(read.mock.calls.filter(([, path]) => path === "/collections")).toHaveLength(2));
@@ -180,9 +180,10 @@ it("결과를 모르면 같은 요청만 다시 보낸다", async () => {
   expect(run.mock.calls[1]![0]).toEqual(run.mock.calls[0]![0]);
 });
 
-it("그 사이 바뀌었으면 알리고 새 번호로 다시 저장한다", async () => {
+it("그 사이 바뀌었으면 알리고, 새로 읽은 번호와 주기로만 다시 저장한다", async () => {
   let revision = 7;
-  answers.preview = (cron) => preview(cron, { revision });
+  const before = { ...preview("0 5 * * *").before, view: view("0 5 * * *", "매일 5시") };
+  answers.preview = (cron) => preview(cron, { revision, before });
   run.mockImplementationOnce(async () => { revision = 8; return { result: "blocked", reason_code: "REVISION_CONFLICT" }; }).mockResolvedValueOnce({ result: "accepted", effect: {} });
   const dialog = await openEditor();
   change(dialog, "시작 분", "10");
@@ -191,7 +192,10 @@ it("그 사이 바뀌었으면 알리고 새 번호로 다시 저장한다", asy
   expect(await within(dialog).findByText(/그 사이 다른 변경/)).toBeTruthy();
   fireEvent.click(await saveButton(dialog));
   await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
-  expect(run.mock.calls[1]![0].params.expected_revision).toBe(8);
+  // 창을 연 뒤 미리 보기가 새 번호(7)를 돌려줘도, 화면에 보인 적 없는 값으로는 저장하지 않는다.
+  expect(run.mock.calls[0]![0].params).toMatchObject({ expected_revision: 3, expected_cron: "45 */4 * * *" });
+  expect(within(dialog).getByText("지금 매일 5시")).toBeTruthy();
+  expect(run.mock.calls[1]![0].params).toMatchObject({ expected_revision: 8, expected_cron: "0 5 * * *" });
   expect(run.mock.calls[1]![0].actionId).not.toBe(run.mock.calls[0]![0].actionId);
 });
 
@@ -227,4 +231,76 @@ it("설명 화면은 링크를 새 창으로 열고, 추천대로 바꾸기는 �
   fireEvent.click(screen.getByRole("button", { name: "추천대로 바꾸기" }));
   const dialog = await screen.findByRole("dialog");
   expect((within(dialog).getByLabelText("첫 회차") as HTMLSelectElement).value).toBe("2");
+});
+
+const clear = (disabled: string | null = null) => ({ action: "schedule.clear_cron", disabled_reason: disabled, tier: 1 }) as unknown as OpsCollection["allowed_actions"][number];
+
+it("창을 열면 초점이 제목으로 가고, 뒤의 화면은 막고, 닫으면 누른 단추로 돌아온다", async () => {
+  render(<OpsCollectionsScreen {...props()} />);
+  const opener = (await screen.findAllByRole("button", { name: "여객선 시간표 주기 바꾸기" }))[0]!;
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("heading", { name: "여객선 시간표 주기 바꾸기" })));
+  // 뒤의 단추는 보조 기술과 초점에서 빠지고, 누를 수도 없다.
+  expect(screen.queryAllByRole("button", { name: "여객선 시간표 주기 바꾸기" })).toHaveLength(0);
+  expect(document.body.style.pointerEvents).toBe("none");
+  fireEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+it("다른 수집의 창으로 바뀌면 고르던 값을 버리고 새로 시작한다", async () => {
+  answers.items = [item(), item({ schedule: "air", label: "대기질", revision: 5, current: view("5 * * * *", "1시간마다, 5분") })];
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  // 화면은 막지만, 막지 못하는 경로로 대상이 바뀌어도 앞 수집의 값이 남으면 안 된다.
+  fireEvent.click(screen.getAllByRole("button", { name: "대기질 주기 바꾸기", hidden: true })[0]!);
+  const next = await screen.findByRole("dialog", { name: "대기질 주기 바꾸기" });
+  expect((within(next).getByLabelText("시작 분") as HTMLSelectElement).value).toBe("5");
+  expect((within(next).getByLabelText("간격") as HTMLSelectElement).value).toBe("h1");
+  expect((within(next).getByLabelText("바꾸는 이유") as HTMLInputElement).value).toBe("");
+});
+
+it.each(["http://www.example.go.kr/a", "/docs", "//www.example.go.kr/a", "javascript:alert(1)"])("https가 아닌 주소 %s에는 링크를 걸지 않는다", async (url) => {
+  answers.docs = url;
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  await screen.findByText("신청 필요 없음");
+  expect(screen.queryByRole("link", { name: /기관의 설명 페이지/ })).toBeNull();
+});
+
+it("저장한 값을 쓸 수 없어 기본값으로 돌 때도 되돌려 지울 수 있다", async () => {
+  run.mockResolvedValue({ result: "accepted", effect: { applied: true } });
+  const broken = item({ problem: "저장한 주기를 쓸 수 없어 기본값으로 돌고 있습니다." });
+  answers.items = [{ ...broken, allowed_actions: [...broken.allowed_actions, clear()] }];
+  const dialog = await openEditor();
+  change(dialog, "바꾸는 이유", "잘못된 값 지우기");
+  fireEvent.click(await saveButton(dialog));
+  await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+  expect(run.mock.calls[0]![0]).toMatchObject({ action: "schedule.clear_cron", params: { expected_revision: 3 } });
+  expect(run.mock.calls[0]![0].params).not.toHaveProperty("cron");
+});
+
+it("되돌리기를 막은 수집은 단추를 누를 수 없다", async () => {
+  const changed = item({ current: view("0 */6 * * *", "6시간마다") });
+  answers.items = [{ ...changed, allowed_actions: [...changed.allowed_actions, clear("COLLECTION_POLICY_OFF")] }];
+  const dialog = await openEditor();
+  expect((within(dialog).getByRole("button", { name: "기본값으로 되돌리기" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("직접 쓰는 cron은 다섯 칸이 차고 손을 멈춘 뒤 한 번만 묻는다", async () => {
+  const dialog = await openEditor();
+  change(dialog, "간격", "raw");
+  vi.useFakeTimers();
+  const asked = () => read.mock.calls.filter(([, path]) => path.endsWith("/preview")).length;
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  const before = asked();
+  for (const cron of ["0", "0 5", "0 5 *", "0 5 * *", "0 5 * * 1", "0 5 * * 1,", "0 5 * * 1,3"]) {
+    change(dialog, "cron", cron);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+  }
+  expect(asked()).toBe(before);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(asked()).toBe(before + 1);
 });
