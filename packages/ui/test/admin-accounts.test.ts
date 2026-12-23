@@ -32,9 +32,9 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   dir = mkdtempSync(`${process.cwd()}/.accounts-`);
   const path = `${dir}/db`;
   initializePasswordStore(path, "admin");
-  // 저장소의 변경 기록은 실제 시각을 쓴다. 시험의 시각도 거기서 시작한다.
-  const clock = { at: Math.floor(Date.now() / 1000) * 1000 };
-  const now = () => clock.at;
+  // 저장소의 변경 기록은 실제 시각을 쓴다. 시험의 시각은 거기서 앞으로만 옮긴다.
+  const clock = { ahead: 0 };
+  const now = () => Date.now() + clock.ahead;
   const bootstrapHash = await bootstrap;
   const accounts = createAdminAccounts({ path, username: "admin", bootstrapHash, now, ...extra });
   const key = `accounts-${(sequence += 1)}`;
@@ -90,7 +90,7 @@ describe("첫 계정", () => {
     expect(app.accounts.current("admin")).toMatchObject({ username: "admin", roles: ["admin", "operator"], active: true });
     expect(app.accounts.current("admin")!.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(await older.verify(OWNER)).toBe(true);
-    app.clock.at += 60_000;
+    app.clock.ahead += 60_000;
     expect((await app.change(cookie, OWNER, NEXT, 0)).status).toBe(200);
     expect([await older.verify(NEXT), await older.verify(OWNER)]).toEqual([true, false]);
     expect((await app.signin("admin", NEXT)).status).toBe(200);
@@ -152,7 +152,7 @@ describe("임시 비밀번호", () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
     const { temporary_password: temporary } = await (await app.act(owner, { action: "create", username: "kim", roles: ["operator"] })).json();
-    app.clock.at += 3 * 24 * 3_600_000;
+    app.clock.ahead += 3 * 24 * 3_600_000;
     const [late, wrong] = [await app.signin("kim", temporary), await app.signin("kim", WRONG)];
     expect([late.status, await late.text()]).toEqual([wrong.status, await wrong.text()]);
   });
@@ -166,18 +166,18 @@ describe("계정 바꾸기", () => {
     for (const action of ["revoke_sessions", "reset_password", "disable"]) {
       const kim = await app.ready(owner, `kim-${action.replace("_", "-")}`, ["operator"], NEXT);
       expect(await app.valid(kim)).toBe("valid");
-      app.clock.at += 1000;
+      app.clock.ahead += 1000;
       const response = await app.act(owner, { action, username: `kim-${action.replace("_", "-")}` });
       expect(response.status).toBe(200);
       expect("temporary_password" in (await response.json())).toBe(action === "reset_password");
       expect(await app.valid(kim)).toBe("invalid");
     }
     expect([await app.valid(owner), await app.valid(lee)]).toEqual(["valid", "valid"]);
-    app.clock.at += 5000;
+    app.clock.ahead += 5000;
     expect((await app.signin("kim-revoke-sessions", NEXT)).status).toBe(200);
     expect((await app.signin("kim-disable", NEXT)).status).toBe(401);
     const enabled = await (await app.act(owner, { action: "enable", username: "kim-disable" })).json();
-    app.clock.at += 2000;
+    app.clock.ahead += 2000;
     expect((await app.signin("kim-disable", enabled.temporary_password)).status).toBe(200);
   });
 
@@ -191,7 +191,7 @@ describe("계정 바꾸기", () => {
     // 두 관리자가 서로를 끈다. 먼저 끝난 쪽만 된다.
     const results = await Promise.all([
       app.act(owner, { action: "disable", username: "kim" }),
-      app.act(kim, { action: "disable", username: "admin", current_password: NEXT }),
+      app.act(kim, { action: "disable", username: "admin", current_password: NEXT }, "203.0.113.8"),
     ]);
     expect(results.map((response) => response.status).sort()).toEqual([200, 403]);
     expect(app.accounts.accounts().filter((account) => account.active)).toHaveLength(1);
@@ -236,11 +236,11 @@ describe("계정 바꾸기", () => {
     const { accounts, events, state } = await app.listed(owner);
     expect(state).toBe("ready");
     expect(accounts).toEqual([
-      expect.objectContaining({ username: "admin", state: "active", self: true, last_login_at: app.clock.at / 1000, failures_24h: 0 }),
+      expect.objectContaining({ username: "admin", state: "active", self: true, last_login_at: expect.any(Number), failures_24h: 0 }),
       expect.objectContaining({ username: "kim", state: "password_change", self: false, last_login_at: null, failures_24h: 1 }),
     ]);
-    expect(events).toEqual([{ at: app.clock.at / 1000, actor: "admin", target: "kim", action: "create" }]);
-    app.clock.at += 25 * 3_600_000;
+    expect(events).toEqual([{ at: expect.any(Number), actor: "admin", target: "kim", action: "create" }]);
+    app.clock.ahead += 25 * 3_600_000;
     expect(app.accounts.list("admin").accounts[1]!.failures_24h).toBe(0);
   });
 
@@ -271,7 +271,7 @@ describe("실패 제한", () => {
     }
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
     // 다른 주소에서는 들어갈 수 있다. 계정을 잠그지 않는다.
-    app.clock.at += 2000;
+    app.clock.ahead += 2000;
     expect((await app.signin("kim", NEXT, "203.0.113.8")).status).toBe(200);
   });
 

@@ -51,10 +51,15 @@ def _from_croniter() -> _Expand:
     croniter = importlib.import_module("croniter").croniter
 
     def expand(cron: str) -> tuple[Any, ...]:
-        # Dagster의 is_valid_cron_string과 같은 순서다. 없는 날짜(2월 30일)는 아래에서 걸러진다.
+        # Dagster의 is_valid_cron_string과 같은 검사다. 2월 30일이나 31일만 적은 식은 요일을 함께
+        # 적어 도는 날이 있어도 Dagster가 거절하고, croniter는 받는다.
         if not croniter.is_valid(cron):
             raise ValueError(cron)
-        return croniter.expand(cron)
+        expanded = croniter.expand(cron)
+        parts = expanded[0]
+        if len(parts) != 5 or (parts[3] == [2] and parts[2] in ([30], [31])):
+            raise ValueError(cron)
+        return expanded
 
     return expand
 

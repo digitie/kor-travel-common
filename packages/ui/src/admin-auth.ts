@@ -11,7 +11,7 @@
  * 그대로 내보내고, 화면 진입 검사는 미들웨어에서도 쓴다.
  */
 
-import { auditContextFromRequest, auditUsername, type AuthAuditEvent, type AuthAuditRecorder } from "./admin-auth-audit.js";
+import { auditContextFromRequest, auditUsername, type AuthAuditEvent, type AuthAuditReason, type AuthAuditRecorder } from "./admin-auth-audit.js";
 import type { AdminLoginLimit, LoginVerificationResult } from "./admin-login-limit.js";
 import { isAdminPasswordHash, verifyAdminPassword } from "./admin-password.js";
 import {
@@ -21,7 +21,9 @@ import {
   readBoundedJsonObject,
   type SameOriginOptions,
 } from "./admin-request.js";
-import { constantTimeEqual, type AdminSession, type SessionCookieOptions } from "./admin-session.js";
+import { constantTimeEqual, type AdminSession, type SessionCookieOptions, type SessionVerification } from "./admin-session.js";
+
+declare const process: { env: { NODE_ENV?: string } } | undefined;
 
 const LOGIN_BODY_MAX_BYTES = 16_384;
 const RETRY_AFTER_SECONDS = 5;
@@ -55,13 +57,13 @@ export type AdminLoginOptions = AdminAuthOptions & {
   /** 계정이 여럿이다. `limit`이 `perAccount`로 만들어지지 않았으면 만들 때 예외를 던진다. */
   multipleAccounts?: boolean;
   /**
-   * 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `"misconfigured"`를 돌려준다. 저장소를 읽지
-   * 못하면 예외를 던진다. 그러면 503이고 실패 횟수에 넣지 않는다. 틀린 비밀번호를 예외로 알리지 않는다.
+   * 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `PasswordMisconfiguredError`를, 저장소를 읽지
+   * 못하면 다른 예외를 던진다. 둘 다 503이고 실패 횟수에 넣지 않는다. 틀린 비밀번호를 예외로 알리지 않는다.
    *
    * `username`은 위의 `username`이 돌려준 값이다. 계정이 없어 null이면 응답 시간으로 드러나지 않게 같은 비용의 해시를
    * 계산하고 false를 돌려준다.
    */
-  verifyPassword: (password: string, username: string | null) => Promise<boolean | "misconfigured">;
+  verifyPassword: (password: string, username: string | null) => Promise<boolean>;
   /** `createLoginPathSanitizer`의 결과. */
   sanitizeNext: (next: string | null) => string;
   /** 비밀번호가 맞은 뒤, 세션을 주기 전에 부른다. 예외를 던지면 로그인은 503이다. */
@@ -95,18 +97,29 @@ export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> 
 const HASH_LIKE_RE = /^["'`\s]*(?:pbkdf2[_:$-]|\$(?:2[abxy]|argon2(?:id|i|d)|scrypt|[56])\$)/i;
 
 /**
+ * 비밀번호 설정이 없거나 읽을 수 없다. 돌려주는 값이 아니라 예외인 것은, 앱이 `if (await verify…)`로 써도 설정 오류가
+ * 로그인 성공이 되지 않게 하려는 것이다.
+ */
+export class PasswordMisconfiguredError extends Error {
+  constructor() {
+    super("비밀번호 설정이 없거나 읽을 수 없습니다.");
+    this.name = "PasswordMisconfiguredError";
+  }
+}
+
+/**
  * 설정한 비밀번호와 맞는지 본다. 설정이 해시면 해시로, 아니면 원문 그대로 비교한다. 비었거나, 해시처럼 보이는데
- * 읽을 수 없으면(따옴표나 공백이 붙음, 잘림, 모르는 형식, 상한을 넘는 반복 횟수) `"misconfigured"`다. 원문의
- * 따옴표와 공백은 비밀번호의 일부로 본다.
+ * 읽을 수 없으면(따옴표나 공백이 붙음, 잘림, 모르는 형식, 상한을 넘는 반복 횟수) `PasswordMisconfiguredError`를
+ * 던진다. 원문의 따옴표와 공백은 비밀번호의 일부로 본다.
  */
 export async function verifyConfiguredPassword(
   password: string,
   configured: string,
   maxIterations?: number,
-): Promise<boolean | "misconfigured"> {
-  if (!configured) return "misconfigured";
+): Promise<boolean> {
+  if (!configured) throw new PasswordMisconfiguredError();
   if (isAdminPasswordHash(configured, maxIterations)) return verifyAdminPassword(password, configured, maxIterations);
-  if (HASH_LIKE_RE.test(configured)) return "misconfigured";
+  if (HASH_LIKE_RE.test(configured)) throw new PasswordMisconfiguredError();
   return password !== "" && constantTimeEqual(password, configured);
 }
 
@@ -136,7 +149,7 @@ function auditor(options: AdminAuthOptions, request: Request, eventType: AuthAud
   };
   const record = (
     outcome: AuthAuditEvent["outcome"],
-    reason: string,
+    reason: AuthAuditReason,
     extra: Pick<AuthAuditEvent, "attemptedUsername" | "nextPath"> = {},
   ) => options.record({ ...context, ...extra, eventType, outcome, reason });
   return { clientIp: context.clientIp ?? null, record };
@@ -178,12 +191,18 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
       // 쿠키 없이 물으면 비밀 설정만 확인한다.
       if (account === "" || (await session.verify(undefined)).status === "misconfigured") return "misconfigured";
       // 아이디가 틀려도 비밀번호를 계산한다. 바로 답하면 응답 시간으로 아이디가 드러난다.
-      const password = await options.verifyPassword(text("password"), account);
-      if (password === "misconfigured") return "misconfigured";
-      return account !== null && constantTimeEqual(attempted, account) && password ? "ok" : "invalid";
+      let matched: boolean;
+      try {
+        matched = await options.verifyPassword(text("password"), account);
+      } catch (error) {
+        // 묶음이 나뉘어 클래스가 둘이 되어도 알아보도록 이름으로 본다.
+        if (error instanceof Error && error.name === "PasswordMisconfiguredError") return "misconfigured";
+        throw error;
+      }
+      return account !== null && constantTimeEqual(attempted, account) && matched === true ? "ok" : "invalid";
     }
 
-    let unavailableReason = "rate_limit_unavailable";
+    let unavailableReason: AuthAuditReason = "rate_limit_unavailable";
     const attempt = await options.limit.attempt(audit.clientIp, () => verify().catch((error: unknown) => {
       unavailableReason = "password_state_unavailable";
       throw error;
@@ -255,8 +274,13 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
  * 세션을 준다. 다른 기기의 세션은 `createAdminSession`의 `validFrom`을 준 앱에서 끝난다.
  */
 export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions) {
+  let warned = false;
   return async function password(request: Request): Promise<Response> {
     const session = sessionOf(options.session);
+    if (!session.endsOlderSessions && !warned && typeof process !== "undefined" && process.env.NODE_ENV === "development") {
+      warned = true;
+      console.warn("[admin-auth] 세션에 validFrom이 없어 비밀번호를 바꿔도 다른 기기의 로그인이 끝나지 않습니다. createAdminSession에 validFrom을 주세요.");
+    }
     const cookie = session.readCookie(request);
     const verified = await session.verify(cookie, request, { fresh: true });
     const { status } = verified;

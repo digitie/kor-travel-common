@@ -10,8 +10,7 @@
 
 import { pbkdf2, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { promisify } from "node:util";
-import type { AdminAuthOptions } from "./admin-auth.js";
+import { PasswordMisconfiguredError, type AdminAuthOptions } from "./admin-auth.js";
 import type { AdminLoginLimit } from "./admin-login-limit.js";
 import { hashAdminPassword, isAdminPasswordHash, verifyAdminPassword } from "./admin-password.js";
 import { createPasswordRotation, openPasswordStore, passwordStoreWritable } from "./admin-password-rotation.js";
@@ -28,7 +27,12 @@ const BODY_MAX_BYTES = 16_384;
 const TEMPORARY_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz";
 const USERNAME_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 const ACCOUNT_ADMIN = "admin";
-const derive = promisify(pbkdf2);
+
+function derive(password: string, iterations: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    pbkdf2(password, "0123456789abcdef", iterations, 32, "sha256", (error) => (error ? reject(error) : resolve()));
+  });
+}
 
 /** 계정이 여럿이지만 권한을 나누지 않은 앱의 권한. 계정 관리만 `admin`이 한다. */
 export const DEFAULT_ACCOUNT_ROLES = ["admin", "operator"] as const;
@@ -219,26 +223,21 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     }
   }
 
-  async function check(password: string, username: string | null): Promise<{ ok: boolean; row?: Row } | "misconfigured"> {
+  async function check(password: string, username: string | null): Promise<{ ok: boolean; row?: Row }> {
     const list = load();
     const row = find(list, username);
-    if (row?.active && !row.hash) return "misconfigured";
+    if (row?.active && !row.hash) throw new PasswordMisconfiguredError();
     const expired = row?.mustChange === true && (row.temporaryUntil ?? 0) <= seconds();
     const usable = row?.active === true && !expired;
     // 계정마다 반복 횟수가 달라도 같은 만큼 계산한다. 없는 계정도 같다.
     const most = Math.max(DEFAULT_ITERATIONS, ...list.map((item) => iterationsOf(item.hash)));
     const own = iterationsOf(row?.hash);
     const matched = own > 0 && (await verifyAdminPassword(password, row!.hash!, MAX_ITERATIONS));
-    if (most > own) await derive(password, "0123456789abcdef", most - own, 32, "sha256");
+    if (most > own) await derive(password, most - own);
     const latest = find(load(), username);
     const ok = matched && usable && latest?.active === true && latest.version === row?.version;
     if (!ok) countFailure(row?.id ?? "");
     return { ok, row };
-  }
-
-  async function verifyPassword(password: string, username: string | null): Promise<boolean | "misconfigured"> {
-    const result = await check(password, username);
-    return result === "misconfigured" ? result : result.ok;
   }
 
   function startOf(username: string, allowPending: boolean): number | null {
@@ -357,7 +356,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     login: {
       multipleAccounts: true as const,
       username: (attempted: string) => find(load(), attempted)?.username ?? null,
-      verifyPassword,
+      verifyPassword: async (password: string, username: string | null) => (await check(password, username)).ok,
       nextPath,
       async onLogin(username: string) {
         if (writable()) store((db) => void db.prepare("UPDATE account SET last_login_at=? WHERE username=?").run(seconds(), username));
@@ -414,7 +413,6 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
       const clientIp = trustedClientIp(request, { trustedProxyHops: parseTrustedProxyHops(options.trustedProxyHops()) });
       const confirmed = await options.limit.attempt(clientIp, async () => {
         const result = await accounts.check(password, subject);
-        if (result === "misconfigured") return result;
         version = result.row?.version ?? 0;
         return result.ok ? "ok" : "invalid";
       }, subject);

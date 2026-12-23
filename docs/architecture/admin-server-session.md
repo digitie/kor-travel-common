@@ -92,7 +92,10 @@ export const POST = createAdminLoginHandler({
   ...adminAuth,
   sanitizeNext,
   limit: createAdminLoginLimit({ key: SESSION_AUDIENCE }),
-  verifyPassword: async (password) => (passwordConfigured() ? adminPasswordRotation().verify(password) : "misconfigured"),
+  verifyPassword: async (password) => {
+    if (!passwordConfigured()) throw new PasswordMisconfiguredError();
+    return adminPasswordRotation().verify(password);
+  },
 });
 
 // app/api/auth/logout/route.ts
@@ -119,13 +122,13 @@ export { handle as GET, handle as POST };
 앱마다 다르게 정하는 값:
 
 - **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `canChangePassword`, `rotation`, `validFrom`도 계정 이름을 받는다.
-- **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 해시처럼 보이는데 읽을 수 없는 값은 설정 오류고, 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
+- **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 설정이 없거나 해시처럼 보이는데 읽을 수 없는 값은 `PasswordMisconfiguredError` 예외다. 값으로 돌려주면 `if (await …)`에서 참으로 읽혀 로그인이 통과할 수 있기 때문이다. 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
 - **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
 - **기록 형식:** 수집 API가 `AuthEventRecord` 모양이면 `createHttpAuthAuditSink`에 `format: "record"`를 준다. 모르는 키를 거부하는 수집 DTO는 `requestIdIn: "header"` 또는 `"omit"`을 쓴다.
 - **로그아웃:** 폼을 바로 보내는 화면이면 `respond: "redirect"`로 `/login`에 보낸다. 기본은 JSON이다.
 - **요청 ID:** 앞단 프록시가 `x-request-id`를 덮어쓸 때만 `requestId`로 넘긴다.
 
-`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped:<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
+`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped.<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
 
 비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
 
@@ -203,11 +206,11 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 3. 설정 화면의 세션 훅을 `useAdminSettingsSession`으로 바꾼다.
 4. 해시를 만드는 앱의 함수를 `hashAdminPassword`로 바꾼다.
 5. 프록시 단 수 설정을 [T-517의 이름](../tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 이 PR에서 값은 바꾸지 않는다.
-6. 세션에 `validFrom`을 준다. 기록을 세어 제한하는 앱은 `failureLimit: false`를 준다.
+6. 세션에 `validFrom`을 준다([보기](#로그인)). **주지 않으면 비밀번호를 바꿔도 다른 기기의 로그인이 끝나지 않는다.** 오류가 나지 않으므로, 기기 두 대로 로그인해 한쪽에서 비밀번호를 바꾸면 다른 쪽이 끊기는 것을 확인한다. 빠지면 개발 서버에서 비밀번호 화면을 열 때 콘솔에 경고가 나온다. 일부러 쓰지 않으면 `validFrom: () => null`로 적는다. 기록을 세어 제한하는 앱은 `failureLimit: false`를 준다.
 
 쿠키 이름, `audience`, `version`, 세션 비밀, `bindUserAgent`는 지금 값을 그대로 쓴다. 하나라도 바꾸면 모든 사용자가 다시 로그인해야 한다. 채택 PR에서는 이전 버전으로 만든 쿠키와 저장된 비밀번호로 로그인이 유지되는지 확인한다.
 
-응답 본문이 `{error: 코드}`로 바뀐다. 공용 로그인 화면은 상태 코드만 보므로 고칠 것이 없다. 앱 시험이 옛 문구를 보면 함께 고친다. 로그인 기록의 새 사유(`misconfigured`, `session_state_unavailable`, `rate_limit_unavailable`, `password_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `records_dropped:<건수>`)에 화면 표시 이름을 더한다. 저장된 옛 사유의 이름은 지우지 않는다.
+응답 본문이 `{error: 코드}`로 바뀐다. 공용 로그인 화면은 상태 코드만 보므로 고칠 것이 없다. 앱 시험이 옛 문구를 보면 함께 고친다. 로그인 기록의 새 사유(`misconfigured`, `session_state_unavailable`, `rate_limit_unavailable`, `password_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `records_dropped.<건수>`)에 화면 표시 이름을 더한다. 저장된 옛 사유의 이름은 지우지 않는다.
 
 PinVi는 관리자 계정을 일반 사용자와 나누면서 이 로그인을 쓴다. Manager는 세션을 DB에 두므로 서버 코드를 옮기지 않고 [관리자 표준 §4](../standards/admin-console.md#4-로그인)의 규칙만 맞춘다.
 
