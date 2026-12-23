@@ -80,7 +80,7 @@ jobs:
           KT_OPS_MEASURE_IO_TIMING: '1'
           KT_OPS_MEASURE_OUT: ${{ runner.temp }}/ops-measure.json
         run: |
-          uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --extra pg --python 3.12
+          uv sync --locked --extra dev --extra dagster --extra dagster-webserver --extra ops --extra pg --extra secrets --python 3.12
           uv run --no-sync pytest -q -s -m pg tests/ops
           cat "$KT_OPS_MEASURE_OUT" >> "$GITHUB_STEP_SUMMARY"
       # daemon-pool extra 때문에 lock은 SQLAlchemy 2.0이다. 앱 기준(versions.json)인 2.1에서도 확인한다.

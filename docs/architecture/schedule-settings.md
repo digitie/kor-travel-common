@@ -189,7 +189,7 @@ Map이 이 방식을 쓰는 이유는 코드에 적혀 있다. cron은 코드 �
 | 배포와 재시작 | 값이 앱 DB에 있어 유지된다. 켜짐 상태는 Dagster DB에 있고 §2의 표를 따른다 |
 | 앱 DB를 백업에서 되살림 | 옛 값이 돌아온다. 맞춤 확인이 번호 차이를 보고 다시 읽는다 |
 
-DB를 읽지 못할 때 Map은 지금 코드 위치 전체를 실패시킨다. 저장한 값을 조용히 무시하지 않으려는 선택이다. 제안은 같은 목적을 지키면서 멈추는 범위를 줄인다. [T-520의 PR #320](https://github.com/digitie/kor-travel-common/pull/320)에서 "풀 수 없는 키를 쓰는 작업만 멈춘다"고 정한 것과 같은 원칙이다.
+DB를 읽지 못할 때 Map은 지금 코드 위치 전체를 실패시킨다. 저장한 값을 조용히 무시하지 않으려는 선택이다. 제안은 같은 목적을 지키면서 멈추는 범위를 줄인다. [T-520](../tasks/T-520-provider-key-store.md)에서 "풀 수 없는 키를 쓰는 작업만 멈춘다"고 정한 것과 같은 원칙이다.
 
 DB는 code server 프로세스에서만 읽는다. 작업을 실행하는 프로세스도 정의를 읽지만 cron은 필요 없다. 기존 `process_role.is_code_server_process`로 가른다.
 
@@ -350,7 +350,7 @@ DB는 code server 프로세스에서만 읽는다. 작업을 실행하는 프로
 | `collection_load`, `collection_sampler`: 측정, 표 선언, 평소 범위, 보관 정리 | 측정 스레드 켜기, 실행 표시 한 줄, 정비 작업에서 정리 부르기 |
 | API 모델과 화면 | 경로, 인증, 응답 봉투, 자료와 일정의 대응 |
 
-`ops.collection_console`의 `CollectionConsole`이 위의 조회와 저장을 한데 묶는다. 앱은 이것을 만들어 읽기 router와 동작 router에 넘긴다. 표와 저장소는 [T-520의 PR #320](https://github.com/digitie/kor-travel-common/pull/320)과 같은 모양이다. 열은 모든 앱이 같고, 표 이름은 앱이 정하며, 동기와 비동기 앱이 같은 SQL을 쓴다. 다른 점은 하나다. API 키는 30초마다 다시 읽어 바꾸지만, 주기는 저장할 때 코드 위치를 다시 읽는다. Dagster가 주기를 그때만 받기 때문이다. 다시 읽은 값은 Dagster가 보통 60초 안에 쓴다.
+`ops.collection_console`의 `CollectionConsole`이 위의 조회와 저장을 한데 묶는다. 앱은 이것을 만들어 읽기 router와 동작 router에 넘긴다. 표와 저장소는 [T-520](../tasks/T-520-provider-key-store.md)과 같은 모양이다. 열은 모든 앱이 같고, 표 이름은 앱이 정하며, 동기와 비동기 앱이 같은 SQL을 쓴다. 다른 점은 하나다. API 키는 30초마다 다시 읽어 바꾸지만, 주기는 저장할 때 코드 위치를 다시 읽는다. Dagster가 주기를 그때만 받기 때문이다. 다시 읽은 값은 Dagster가 보통 60초 안에 쓴다.
 
 지금 주기 변경을 끝까지 갖춘 앱은 Map 하나다. 두 번째 앱에 적용해 본 뒤 공용 API를 확정한다.
 
