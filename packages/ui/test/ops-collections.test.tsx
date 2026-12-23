@@ -9,7 +9,7 @@ import { OpsCollectionsScreen, type OpsCollectionsScreenProps } from "../src/ops
 
 vi.mock("../src/echarts-line-chart", () => {
   const Chart = () => <div data-testid="chart" />;
-  return { EChartsLineChart: Object.assign(Chart, { Grid: Chart, XAxis: Chart, YAxis: Chart, Tooltip: Chart, Line: Chart }) };
+  return { EChartsLineChart: Object.assign(Chart, { Grid: Chart, XAxis: Chart, YAxis: Chart, Tooltip: Chart, Line: Chart, Dot: Chart }) };
 });
 
 const NOW = Date.parse("2026-12-22T11:38:00+09:00");
@@ -20,7 +20,7 @@ const row = (part: Partial<OpsTimelineRow>): OpsTimelineRow => ({
   typical_seconds: 600, long_seconds: 1200, next_run_at: null, runs: [{ start: at("08:45"), may_skip: false }], ...part,
 });
 const timeline = (rows: OpsTimelineRow[], now = at("11:38")): OpsCollectionTimeline => ({
-  start: at("00:00"), end: "2026-12-23T00:00:00+09:00", now, crowd_limit: 2, missing: [], rows,
+  start: at("00:00"), end: "2026-12-23T00:00:00+09:00", now, crowd_limit: 2, recent_max: null, missing: [], rows,
   counts: [{ start: at("08:50"), end: at("09:01"), count: 2 }],
 });
 const item = (part: Partial<OpsCollection> = {}): OpsCollection => ({
@@ -28,7 +28,7 @@ const item = (part: Partial<OpsCollection> = {}): OpsCollection => ({
   current: view("45 */4 * * *", "0시부터 4시간마다, 45분"), default: view("45 */4 * * *", "0시부터 4시간마다, 45분"),
   recommended: { ...view("45 2-23/4 * * *", "2시부터 4시간마다, 45분"), reason: "겹치지 않습니다.", decided_by_owner: false },
   matches_recommended: false, enabled: true, seasonal: false, cadence: null, next_run_at: at("12:45"), next_run_may_skip: false,
-  crowded_runs: 2, last_run: { run_id: "r", started_at: at("08:45"), seconds: 1440, status: "SUCCESS" }, last_load: null,
+  crowded_runs: 2, crowd: { at: ["08:45", "16:45"], together: 6, others: ["유가", "단기예보", "대기질"] }, recent_together: 5, last_run: { run_id: "r", started_at: at("08:45"), seconds: 1440, status: "SUCCESS" }, last_load: null,
   edit: { editable: ["interval", "time"], locked_reason: null, min_interval_seconds: 14400, max_interval_seconds: 86400 },
   allowed_actions: [{ action: "schedule.set_cron", disabled_reason: null, confirm: "reason", required_role: "admin" }] as OpsCollection["allowed_actions"],
   ...part,
@@ -102,6 +102,7 @@ it("15분 칸마다 가장 많이 겹친 수를 구하고 이어진 칸을 묶�
   const bins = timelineBins(timeline([]));
   expect(bins.map((count, index) => (count ? index : -1)).filter((index) => index >= 0)).toEqual([35, 36]);
   expect(crowdedBands(bins, 2)).toEqual([[35, 2]]);
+  expect(crowdedBands(bins, null)).toEqual([]);
 });
 
 it("바꾸기 창에는 많이 겹치는 회차와 함께 도는 줄만 남긴다", () => {
@@ -313,4 +314,44 @@ it("바꾸기 창에 앱이 준 class를 더한다", async () => {
   render(<OpsCollectionsScreen {...props({ dialogClassName: "app-dialog", view: { name: "detail", schedule: "ferry" } })} />);
   fireEvent.click(await screen.findByRole("button", { name: /추천대로 바꾸기/ }));
   expect(await screen.findByRole("dialog")).toHaveClass("app-dialog");
+});
+
+it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 돈 수를 보인다", async () => {
+  answers.items = [item(), item({ schedule: "air", label: "대기질", crowded_runs: 0, crowd: null, recent_together: 3 }), item({ schedule: "x", label: "모름", crowded_runs: null, crowd: null, recent_together: null })];
+  render(<OpsCollectionsScreen {...props()} />);
+  const [, first, second, third] = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row");
+  expect(first!.textContent).toContain("하루 2번08:45, 16:45, 최대 6개유가, 단기예보 외 1개와 함께최근 3일 실제 최대 5개");
+  expect(second!.textContent).toContain("없음최근 3일 실제 최대 3개");
+  expect(third!.textContent).not.toContain("실제 최대");
+});
+
+it("동시 실행 기준을 읽지 못하면 그렇다고 알리고 경고하지 않는다", () => {
+  const { container } = render(<CollectionTimeline data={{ ...timeline([row({})]), crowd_limit: null, recent_max: 5 }} />);
+  expect(screen.getByText(/동시 실행 기준을 읽지 못했습니다/)).toBeTruthy();
+  expect(screen.getByText(/최근 3일 실제 최대 5개/)).toBeTruthy();
+  expect(container.querySelector(".bg-kt-warning, .bg-kt-warning-tint")).toBeNull();
+});
+
+it("좁은 화면에서는 수집별 시간표를 접어 두고 목록을 먼저 보인다", async () => {
+  render(<OpsCollectionsScreen {...props()} />);
+  const button = await screen.findByRole("button", { name: "수집별 시간표 보기 (1개)" });
+  const list = document.getElementById(button.getAttribute("aria-controls")!)!;
+  expect(button).toHaveClass("md:hidden");
+  expect([button.getAttribute("aria-expanded"), list.classList.contains("max-md:hidden")]).toEqual(["false", true]);
+  fireEvent.click(button);
+  expect([button.getAttribute("aria-expanded"), list.classList.contains("max-md:hidden")]).toEqual(["true", false]);
+});
+
+it("좁은 화면의 잠금 이유는 이름과 다른 줄에 있다", async () => {
+  render(<OpsCollectionsScreen {...props()} />);
+  const card = within(await screen.findByRole("list", { name: "수집" })).getAllByRole("listitem")[1]!;
+  const reason = within(card).getByText("소유자가 정한 주기");
+  expect(reason.parentElement).toBe(card);
+  expect(within(card).getByRole("link", { name: "산사태 예보" }).closest("div")!.contains(reason)).toBe(false);
+});
+
+it("설명 화면에는 수집 이름과 목록으로 돌아가는 링크가 있다", async () => {
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  expect(await screen.findByRole("heading", { level: 2, name: "여객선 시간표" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "수집 목록으로" }).getAttribute("href")).toBe("/l");
 });

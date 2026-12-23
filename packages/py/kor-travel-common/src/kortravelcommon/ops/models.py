@@ -1601,6 +1601,17 @@ class OpsCollectionUsual(_Model):
 CollectionCadence = Literal["retry", "resume", "check"]
 
 
+class OpsCollectionCrowd(_Model):
+    """많이 겹치는 회차. 가장 많이 겹치는 회차의 수와 상대를 적는다."""
+
+    at: list[str]
+    """회차의 시각(`HH:MM`)."""
+    together: int
+    """가장 많을 때 함께 도는 수집 수(자신 포함)."""
+    others: list[str]
+    """그때 함께 도는 수집의 이름."""
+
+
 class OpsCollection(_Model):
     schedule: str
     label: str
@@ -1621,6 +1632,10 @@ class OpsCollection(_Model):
     last_load: OpsCollectionLoad | None
     crowded_runs: int | None
     """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
+    crowd: OpsCollectionCrowd | None
+    """많이 겹치는 회차가 없거나 계산할 수 없으면 null이다."""
+    recent_together: int | None
+    """최근 사흘에 실제로 가장 많이 함께 돈 수(자신 포함). 아직 모르면 null이다."""
     edit: OpsCollectionEdit
     revision: int
     applied: bool
@@ -1639,6 +1654,7 @@ class OpsCollectionList(_Model):
 class OpsCollectionChange(_Model):
     at: Instant
     actor: str
+    """바꾼 사람의 계정 이름. 이름을 남기지 않은 옛 기록은 동작 기록의 주체다."""
     reason: str | None
     before: str | None
     after: str | None
@@ -1660,7 +1676,7 @@ class OpsCollectionDetail(_Model):
 class OpsTimelineRun(_Model):
     start: Instant
     may_skip: bool
-    """이미 받았으면 건너뛰는 회차."""
+    """이미 받았거나 조건이 맞지 않으면 건너뛰는 회차."""
 
 
 class OpsTimelineRow(_Model):
@@ -1689,7 +1705,10 @@ class OpsCollectionTimeline(_Model):
     start: Instant
     end: Instant
     now: Instant
-    crowd_limit: int
+    crowd_limit: int | None
+    """이 수 이상이 1분 넘게 함께 돌면 많이 겹치는 것이다. 읽지 못하면 null이다."""
+    recent_max: int | None
+    """최근 사흘에 실제로 가장 많이 함께 돈 수. 아직 모르면 null이다."""
     rows: list[OpsTimelineRow]
     counts: list[OpsTimelineCount]
     missing: list[str]
@@ -1704,6 +1723,7 @@ class OpsScheduleIssue(_Model):
 class OpsPreviewSide(_Model):
     view: OpsCronView
     runs_per_day: int
+    """정기로 도는 회차. 조건이 맞을 때만 도는 회차는 세지 않는다."""
     calls_per_day: int | None
     crowded: list[str]
     """많이 겹치는 회차의 시작 시각(`HH:MM`)."""

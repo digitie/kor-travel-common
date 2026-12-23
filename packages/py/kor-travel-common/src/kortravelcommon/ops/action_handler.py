@@ -70,6 +70,7 @@ def UNRESOLVED_SAME_SCHEDULE(req: OpsActionRequest) -> frozenset[str] | None:  #
 @dataclass(frozen=True)
 class ActionAccess:
     actor: str
+    """동작 기록의 주체. 앱이 이름 대신 해시를 쓰기도 한다."""
     scopes: frozenset[str]
     actions: frozenset[str]
     # 동작 → tier. 확장 동작을 쓰는 앱은 `action_tiers(extra)`로 만든 표를 넘긴다.
@@ -77,6 +78,8 @@ class ActionAccess:
     tiers: Mapping[str, int] = field(
         default_factory=lambda: _STANDARD_TIERS, compare=False, hash=False,
     )
+    actor_name: str | None = field(default=None, compare=False)
+    """화면에 보일 계정 이름. ``actor``가 해시인 앱은 이 값을 준다."""
 
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions

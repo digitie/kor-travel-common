@@ -22,10 +22,10 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
-from .cron_period import cron_key, cron_period
+from .cron_period import cron_fires, cron_key, cron_period
 from .cron_text import describe_cron, describe_seasons
 
 __all__ = [
@@ -43,6 +43,7 @@ __all__ = [
     "SpecProblem",
     "check_collections",
     "collections_markdown",
+    "cron_said",
     "cron_text",
     "cron_view",
     "locked_reason",
@@ -153,6 +154,10 @@ class CollectionSpec:
     apply_url: str | Marker | None = None
     docs_url: str | Marker | None = None
     cadence: Cadence | None = None
+    regular_cron: str | Sequence[str] | None = None
+    """정기로 도는 시각이 기본 cron의 일부일 때 적는다. 예: cron은 하루 18번이고, 정기는 3번이며
+    나머지는 앞 회차가 실패했을 때만 받는다. 겹침은 정기 시각만 센다. 화면에서 주기를 바꾸면
+    기본 cron이 아니므로 쓰지 않는다."""
     edit: EditRule = field(default_factory=EditRule)
 
 
@@ -290,6 +295,21 @@ def _check_edit(spec: CollectionSpec) -> list[tuple[str, str]]:
     return found
 
 
+def _check_regular(spec: CollectionSpec, default: str | Sequence[str]) -> str | None:
+    if spec.regular_cron is None:
+        return None
+    start = datetime(2027, 1, 1)
+    end = start + timedelta(days=366)
+    try:
+        regular = set(cron_fires(cron_key(spec.regular_cron), start, end))
+        every = set(cron_fires(cron_key(default), start, end))
+    except ValueError:
+        return "정기 실행 cron을 해석할 수 없습니다."
+    if not regular or not regular < every:
+        return "정기 실행 시각은 코드의 기본 cron에 있는 시각의 일부여야 합니다."
+    return None
+
+
 def _unconfirmed(spec: CollectionSpec) -> set[str]:
     found = {name for name in _EXTERNAL_FIELDS if getattr(spec, name) is TO_CONFIRM}
     if spec.quota is not None and spec.quota.daily_limit is TO_CONFIRM:
@@ -327,6 +347,9 @@ def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
                 add(name, message)
         for name, message in _check_edit(spec):
             add(name, message)
+        if spec.schedule in catalog.schedules:
+            if problem := _check_regular(spec, catalog.schedules[spec.schedule]):
+                add("regular_cron", problem)
         pending |= {(spec.schedule, name) for name in _unconfirmed(spec)}
     for name in catalog.schedules.keys() - seen:
         problems.add(SpecProblem(name, "schedule", "설명이 없습니다."))
@@ -343,6 +366,12 @@ def cron_text(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
     if recommended.text is not None and key == cron_key(recommended.cron):
         return recommended.text
     return describe_cron(key)
+
+
+def cron_said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
+    """주기와 시각을 한 줄로 적는다. 받는 주기가 따로 있으면 실제 시각을 괄호에 넣는다."""
+    text = cron_text(spec, cron)
+    return text if spec.cadence is None else f"{spec.cadence.every} ({text})"
 
 
 def cron_view(
@@ -415,9 +444,6 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
 
-    def said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
-        text = cron_text(spec, cron)
-        return text if spec.cadence is None else f"{spec.cadence.every} ({text})"
 
     def link(value: str | Marker | None, name: str) -> str:
         return f"[{name}]({value})" if isinstance(value, str) else _cell(value)
@@ -426,8 +452,8 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         rows.append(
             f"| {_cell(spec.label)}<br>`{spec.schedule}` | {KINDS[spec.kind]} "
             f"| {_cell(spec.source)} | {_cell(spec.source_update)} | {_cell(spec.terms)} "
-            f"| {_cell(said(spec, catalog.schedules[spec.schedule]))} "
-            f"| {_cell(said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
+            f"| {_cell(cron_said(spec, catalog.schedules[spec.schedule]))} "
+            f"| {_cell(cron_said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
     return "\n".join(rows) + "\n"

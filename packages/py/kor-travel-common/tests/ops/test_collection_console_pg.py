@@ -7,9 +7,10 @@ from __future__ import annotations
 import asyncio
 import secrets
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote
 
@@ -32,6 +33,7 @@ from kortravelcommon.collection_spec import (
     check_collections,
 )
 from kortravelcommon.cron_period import cron_key
+from kortravelcommon.dagster_ops import GraphQLShapeError
 from kortravelcommon.dagster_schedule_settings import (
     DEFAULT_CRON_KEY,
     LABEL_KEY,
@@ -106,8 +108,27 @@ class World:
     missing: bool = False
     """코드 위치가 실리지 않아 일정이 하나도 보이지 않는 상태. 다시 읽으면 풀린다."""
     crons: dict[str, tuple[str, int]] | None = None
+    limits: Any = field(default_factory=lambda: {
+        "runQueueConfig": {"maxConcurrentRuns": 4, "tagConcurrencyLimitsYaml": None},
+        "poolConfig": None, "concurrencyLimits": [],
+    })
+    """동시 실행 제한. 예외를 넣으면 읽지 못한다."""
+    slow: float = 0
+    """동시 실행 제한을 읽는 데 걸리는 시간."""
+    history: list[dict[str, Any]] = field(default_factory=list)
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunLimits" in query:
+            await asyncio.sleep(self.slow)
+            if isinstance(self.limits, Exception):
+                raise self.limits
+        return {"data": await self._data(query, variables)}
+
+    async def _data(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunLimits" in query:
+            return {"instance": self.limits}
+        if "OpsRunHistory" in query:
+            return {"runs": {"__typename": "Runs", "results": self.history}}
         if "reloadRepositoryLocation" in query:
             if self.broken:
                 return {"change": {"locationOrLoadError": {"__typename": "PythonError"}}}
@@ -297,6 +318,129 @@ async def test_preview_warns_about_overlap_and_blocks_limits(world: World) -> No
     assert "RUNS_NOW" in {w["code"] for w in just["warnings"]}
     await _get(console, "/collections/nothing/preview", 404)
     await _get(console, "/collections/ferry/preview?x=1", 422)
+
+
+async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
+    world.history = [
+        {"runId": str(i), "pipelineName": "ferry_job", "startTime": 100.0 + i, "endTime": 900.0,
+         "repositoryOrigin": {"repositoryLocationName": place}}
+        for i, place in enumerate(("ours", "weather", "weather"))
+    ]
+    console = world.console()
+    data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
+    [warning] = data["warnings"]
+    assert "00:30 회차는" in warning["message"] and "모두 4개" in warning["message"]
+    assert "rest 수집" in warning["message"] and "단기예보" in warning["message"]
+    assert "실제로 함께 돈 수집은 가장 많을 때 3개" in warning["message"]
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    crowd = items["ferry"]["crowd"]
+    assert crowd["at"] == ["00:45", "04:45", "08:45", "16:45"] and crowd["together"] == 4
+    assert {"rest 수집", "단기예보"} <= set(crowd["others"])
+    assert items["ferry"]["recent_together"] == 3 and items["purge"]["recent_together"] is None
+    assert (await _get(console, "/collections/timeline"))["recent_max"] == 3
+
+
+@pytest.mark.parametrize("slow", [0, 30])
+async def test_unreadable_limit_hides_only_the_overlap(world: World, slow: float) -> None:
+    """기준을 읽지 못하거나 늦어도 일정과 실행 기록은 그대로다. 기준을 지어내지 않는다."""
+    world.limits, world.slow = TimeoutError(), slow
+    console = world.console()
+    began = monotonic()
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    assert monotonic() - began < 4
+    ferry = items["ferry"]
+    assert ferry["enabled"] and ferry["next_run_at"] and ferry["last_run"]
+    assert ferry["crowded_runs"] is None and ferry["crowd"] is None
+    timeline = await _get(console, "/collections/timeline")
+    assert timeline["crowd_limit"] is None and timeline["rows"] and timeline["counts"]
+    preview = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
+    assert preview["warnings"] == [] and preview["after"]["crowded"] == []
+    detail = await _get(console, "/collections/ferry")
+    assert detail["recommended_crowded_runs"] is None
+
+
+async def test_last_known_limit_is_kept(world: World) -> None:
+    console = world.console()
+    assert (await _get(console, "/collections/timeline"))["crowd_limit"] == 4
+    world.limits, world.slow = TimeoutError(), 30
+    console._limits._due = 0.0
+    began = monotonic()
+    assert (await _get(console, "/collections/timeline"))["crowd_limit"] == 4
+    assert monotonic() - began < 2
+
+
+async def test_slow_resources_hide_only_the_server_box(world: World) -> None:
+    class Slow:
+        async def read(self) -> Any:
+            await asyncio.sleep(30)
+
+    console = world.console(resources=Slow(), host="h")
+    began = monotonic()
+    live = await _get(console, "/collections/live")
+    assert monotonic() - began < 4
+    assert live["server"] is None and len(live["runs"]) == 2
+    assert (await _get(console, "/collections/timeline"))["crowd_limit"] == 4
+
+
+async def test_graphql_without_the_envelope_is_reported(world: World) -> None:
+    async def inner(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        return (await world.graphql(query, variables))["data"]
+
+    with pytest.raises(GraphQLShapeError, match="data 안쪽만"):
+        await _get(world.console(graphql=inner), "/collections")
+
+
+async def test_only_declared_regular_times_are_counted(world: World) -> None:
+    """유가처럼 cron의 대부분이 조건부인 일정은 정기 시각만 겹침으로 센다."""
+    catalog = replace(CATALOG, specs=tuple(
+        replace(spec, regular_cron="45 0,12 * * *") if spec.schedule == "ferry" else spec
+        for spec in CATALOG.specs
+    ))
+    console = world.console(catalog=catalog)
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    assert items["ferry"]["crowd"]["at"] == ["00:45"]
+    assert items["ferry"]["next_run_may_skip"] is False
+    rows = {r["schedule"]: r for r in (await _get(console, "/collections/timeline"))["rows"]}
+    assert [run["may_skip"] for run in rows["ferry"]["runs"]] == [
+        False, True, True, False, True, True,
+    ]
+    data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
+    assert (data["before"]["runs_per_day"], data["after"]["runs_per_day"]) == (2, 6)
+
+
+async def test_change_record_shows_the_time_and_the_account_name(world: World) -> None:
+    """받는 주기가 같으면 시각이 없이는 전과 뒤가 똑같이 보인다."""
+    catalog = replace(CATALOG, specs=tuple(
+        replace(spec, cadence=Cadence(every="2일에 한 번", mode="check"))
+        if spec.schedule == "ferry" else spec
+        for spec in CATALOG.specs
+    ))
+    records: list[Any] = []
+
+    class Audit:
+        async def list_for_target(self, *_args: Any, **_kwargs: Any) -> tuple[list[Any], None]:
+            return records, None
+
+    console = world.console(catalog=catalog, audit=Audit())
+    caller = replace(ACCESS, actor="u_0123", actor_name="kim")
+    done = await console.execute(caller, _request("ferry", "50 3 * * *"))
+    records.append(SimpleNamespace(
+        created_at=datetime.now(UTC), actor="u_0123", reason="새 시간표", result="accepted",
+        effect=done.effect,
+    ))
+    # 문구만 남긴 옛 기록도 저장된 cron으로 다시 적는다.
+    old = {"before": "2일에 한 번", "after": "2일에 한 번",
+           "before_cron": "0 3 * * *", "after_cron": "20 5 * * *"}
+    records.append(SimpleNamespace(
+        created_at=datetime.now(UTC), actor="u_0123", reason=None, result="accepted", effect=old,
+    ))
+    new, past = (await _get(console, "/collections/ferry"))["changes"]
+    assert new["actor"] == "kim" and past["actor"] == "u_0123"
+    assert new["before"] == "2일에 한 번 (0시부터 4시간마다, 45분)"
+    assert new["after"] == "2일에 한 번 (매일 03:50)"
+    assert (past["before"], past["after"]) == (
+        "2일에 한 번 (매일 03:00)", "2일에 한 번 (매일 05:20)",
+    )
 
 
 async def test_preview_compares_memory_with_past_days(world: World) -> None:

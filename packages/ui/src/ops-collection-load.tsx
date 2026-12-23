@@ -118,12 +118,13 @@ function Trend({ title, unit, loads, field, scale, high, now }: {
     ...(high === undefined ? {} : { high: Math.round((high / scale) * 10) / 10 }),
   }));
   return (
-    <figure className="m-0 grid min-w-0 gap-1">
+    <figure className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
       <figcaption className="text-sm font-medium">{title} <span className="text-xs font-normal text-kt-text-secondary">{unit}</span></figcaption>
       <EChartsLineChart data={data} config={TREND} xDataKey="at" animation={false} renderer="svg" className="h-44 w-full">
         <EChartsLineChart.Grid /><EChartsLineChart.XAxis dataKey="at" /><EChartsLineChart.YAxis /><EChartsLineChart.Tooltip />
         {high !== undefined && <EChartsLineChart.Line dataKey="high" strokeVariant="dashed" strokeWidth={1.5} />}
-        <EChartsLineChart.Line dataKey="value" strokeWidth={2} />
+        {/* 기록이 하나면 선이 없어 점으로 보인다. */}
+        <EChartsLineChart.Line dataKey="value" strokeWidth={2}>{data.length === 1 && <EChartsLineChart.Dot />}</EChartsLineChart.Line>
       </EChartsLineChart>
     </figure>
   );
@@ -137,7 +138,7 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
 function LoadHistory({ detail, now }: { detail: OpsCollectionDetail; now: number }) {
   const { loads, usual } = detail;
   const latest = loads[0];
-  if (!latest) return <p className="text-sm text-kt-text-secondary">아직 잰 실행이 없습니다. 다음 실행부터 기록합니다.</p>;
+  if (!latest) return <p className="text-sm text-kt-text-secondary">아직 잰 실행이 없습니다. 다음 실행부터 기록합니다. 몇 초 만에 끝난 실행은 재지 못합니다.</p>;
   const high = (field: string) => usual.find((item) => item.field === field)?.high;
   const cell = (load: OpsCollectionLoad, field: string, text: string) => load.unusual.includes(field) ? <span className="font-medium text-kt-warning">{text}</span> : text;
   return (

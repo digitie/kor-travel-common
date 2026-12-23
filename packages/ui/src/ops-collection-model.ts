@@ -146,8 +146,9 @@ export function timelineBins({ start, counts }: Pick<OpsCollectionTimeline, "sta
 }
 
 /** 기준 이상 겹친 칸을 이어 붙인 구간([첫 칸, 칸 수]). */
-export function crowdedBands(bins: readonly number[], limit: number): (readonly [start: number, length: number])[] {
+export function crowdedBands(bins: readonly number[], limit: number | null): (readonly [start: number, length: number])[] {
   const bands: [number, number][] = [];
+  if (limit === null) return bands;
   bins.forEach((count, index) => {
     if (count < limit) return;
     const last = bands.at(-1);
@@ -165,7 +166,7 @@ export function overlappingRows({ rows, counts, crowd_limit }: OpsCollectionTime
     const start = Date.parse(run.start);
     return [start, start + row.long_seconds * 1000] as const;
   });
-  const hot = counts.filter((part) => part.count >= crowd_limit).map((part) => [Date.parse(part.start), Date.parse(part.end)] as const);
+  const hot = counts.filter((part) => crowd_limit !== null && part.count >= crowd_limit).map((part) => [Date.parse(part.start), Date.parse(part.end)] as const);
   const meets = (a: readonly [number, number], b: readonly [number, number]) => a[0] < b[1] && a[1] > b[0];
   const own = spans(first);
   const crowded = own.filter((span) => hot.some((part) => meets(span, part)));
