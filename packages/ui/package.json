@@ -408,6 +408,10 @@
       "types": "./dist/admin-menu.d.ts",
       "import": "./dist/admin-menu.js"
     },
+    "./admin-accounts": {
+      "types": "./dist/admin-accounts.d.ts",
+      "import": "./dist/admin-accounts.js"
+    },
     "./admin-password-rotation": {
       "types": "./dist/admin-password-rotation.d.ts",
       "import": "./dist/admin-password-rotation.js"

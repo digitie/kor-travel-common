@@ -7,6 +7,12 @@ import { hashAdminPassword, verifyAdminPassword } from "./admin-password.js";
 
 type Options = { path: string | undefined; actor: string; bootstrapHash: string | undefined };
 type Snapshot = { version: number; hash: string };
+/** 비밀번호를 두는 자리. 기본은 `credential` 표다. */
+type CredentialSource = {
+  read(db: DatabaseSync): { version: unknown; hash: unknown } | undefined;
+  /** 버전이 그대로일 때만 바꾸고, 바꾼 줄 수를 돌려준다. */
+  write(db: DatabaseSync, hash: string, version: number): number | bigint;
+};
 
 function database<T>(path: string, action: (db: DatabaseSync) => T): T {
   const db = new DatabaseSync(path, { timeout: 500 });
@@ -16,6 +22,14 @@ function database<T>(path: string, action: (db: DatabaseSync) => T): T {
   } finally {
     db.close(); // 커밋되지 않은 트랜잭션은 자동 롤백
   }
+}
+
+/** 저장소 파일을 연다. 없거나, 비었거나, 다른 사용자가 읽을 수 있으면 예외다. `admin-accounts`가 함께 쓴다. */
+export function openPasswordStore<T>(path: string | undefined, action: (db: DatabaseSync) => T): T {
+  if (!path?.startsWith("/")) throw new Error("저장소 미설정");
+  const stat = lstatSync(path);
+  if (!stat.isFile() || !stat.size || stat.mode & 0o077) throw new Error("저장소 오류");
+  return database(path, action);
 }
 
 /** 앱별 로컬 영속 볼륨의 전용 디렉터리(0700)에 배포 전에 한 번만 생성한다. */
@@ -96,7 +110,7 @@ function reply(status: number, value: Readiness | string) {
 }
 
 /** 저장소에 쓰지 않고 권한만 묻는다. SQLite는 같은 디렉터리에 저널을 만들어야 하므로 디렉터리도 본다. */
-function writable(path: string) {
+export function passwordStoreWritable(path: string) {
   try {
     accessSync(path, constants.W_OK);
     accessSync(dirname(path), constants.W_OK | constants.X_OK);
@@ -107,22 +121,25 @@ function writable(path: string) {
 }
 
 /**
- * 단일 관리자 전용. 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다.
+ * 관리자 계정 하나의 비밀번호. 계정이 여럿이면 `admin-accounts`가 계정마다 만든다(`source`). 호출 앱이 서버에서 세션 주체와 폐기 여부, POST Origin을 확인한다.
  *
  * `path`가 `undefined`면 변경 기능을 켜지 않은 것이다. 고장이 아니므로 조회는 200과 `state: "unconfigured"`로 답한다.
  * 켰던 앱의 배포 설정에서 경로가 빠진 고장도 같은 값이라 여기서는 구분할 수 없다. 켠 앱의 점검은 `version`이 있고 `state`가
  * 없는지로 판정한다. 빈 문자열이나 상대 경로는 잘못된 설정이라 고장(503 `UNAVAILABLE`)으로 본다.
  */
-export function createPasswordRotation({ path, actor, bootstrapHash }: Options) {
-  function store<T>(action: (db: DatabaseSync) => T) {
-    if (!path?.startsWith("/")) throw new Error("저장소 미설정");
-    const stat = lstatSync(path);
-    if (!stat.isFile() || !stat.size || stat.mode & 0o077) throw new Error("저장소 오류");
-    return database(path, action);
-  }
+export function createPasswordRotation(
+  { path, actor, bootstrapHash }: Options,
+  source: CredentialSource = {
+    read: (db) => db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(actor) as ReturnType<CredentialSource["read"]>,
+    write: (db, hash, version) => db
+      .prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?")
+      .run(hash, actor, version).changes,
+  },
+) {
+  const store = <T>(action: (db: DatabaseSync) => T) => openPasswordStore(path, action);
 
   function read(db: DatabaseSync): Snapshot {
-    const row = db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(actor);
+    const row = source.read(db);
     const hash = row?.version === 0 ? bootstrapHash : row?.hash;
     if (!row || typeof row.version !== "number" || typeof hash !== "string" || !hash) {
       throw new Error("관리자 설정 오류");
@@ -145,7 +162,7 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
     if (path === undefined) return null;
     return store((db) => {
       if (read(db).version === 0) return null;
-      const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' ORDER BY at DESC LIMIT 1").get();
+      const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(actor);
       return typeof row?.at === "number" ? row.at : null;
     });
   }
@@ -166,7 +183,7 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
         db.prepare("SELECT outcome FROM audit LIMIT 1").get();
         return read(db);
       });
-      if (!writable(path)) return reading ? reply(200, { version: stored, state: "read_only" }) : reply(503, "READ_ONLY");
+      if (!passwordStoreWritable(path)) return reading ? reply(200, { version: stored, state: "read_only" }) : reply(503, "READ_ONLY");
       if (reading) return reply(200, { version: stored });
       const data = await payload(request);
       // 잠금 안에서 시도 슬롯만 선점한다. 느린 해시 계산 동안 DB 잠금을 유지하지 않는다.
@@ -191,9 +208,9 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
         const recent = db
           .prepare(
             `SELECT count(*) AS n FROM audit WHERE at>unixepoch()-600
-          AND outcome IN ('pending','denied')`,
+          AND outcome IN ('pending','denied') AND actor=?`,
           )
-          .get();
+          .get(actor);
         if (Number(recent?.n) >= 5) {
           record("limited");
           return reply(429, "RATE_LIMITED");
@@ -227,9 +244,7 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
       const replacement = await derive(next, attempt.hash);
       return store((db) => {
         db.exec("BEGIN IMMEDIATE");
-        const changed = db
-          .prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?")
-          .run(replacement, actor, version).changes;
+        const changed = source.write(db, replacement, version);
         const response = changed
           ? finish(db, "changed", reply(200, { version: version + 1 }))
           : finish(db, "conflict", reply(409, "VERSION_CONFLICT"));
