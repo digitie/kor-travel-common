@@ -64,7 +64,7 @@ export const adminSession = createAdminSession({
 // lib/admin-auth.ts (서버 전용)
 import type { AdminAuthOptions } from "@kor-travel/ui/admin-auth";
 import { createAuthAuditRecorder, createHttpAuthAuditSink } from "@kor-travel/ui/admin-auth-audit";
-import { parseOriginList } from "@kor-travel/ui/admin-request";
+import { parseOriginList, trustedProxyHopsSetting } from "@kor-travel/ui/admin-request";
 import { createLoginPathSanitizer } from "@kor-travel/ui/navigation";
 
 export const adminUsername = () => process.env.APP_UI_USER?.trim() || "admin";
@@ -75,7 +75,7 @@ export const adminAuth: AdminAuthOptions = {
   username: adminUsername,
   origin: () => ({ publicOrigins: parseOriginList(process.env.APP_UI_PUBLIC_ORIGINS) }),
   // 새 이름이 비었을 때만 옛 이름을 읽는다. 새 이름이 "0"이면 0이다.
-  trustedProxyHops: () => process.env.APP_UI_TRUSTED_PROXY_HOPS || process.env.APP_UI_TRUST_PROXY,
+  trustedProxyHops: () => trustedProxyHopsSetting(process.env.APP_UI_TRUSTED_PROXY_HOPS, process.env.APP_UI_TRUST_PROXY),
   record: createAuthAuditRecorder({
     send: createHttpAuthAuditSink({
       url: () => new URL("/v1/admin/auth-events", process.env.APP_API_INTERNAL_URL),
@@ -113,18 +113,27 @@ export { handle as GET, handle as POST };
 | 401 `INVALID_CREDENTIALS` | 아이디나 비밀번호가 틀림. 어느 쪽인지 알리지 않는다 |
 | 403 `INVALID_ORIGIN` | 다른 출처의 요청 |
 | 429 `RATE_LIMITED` | 실패 제한. `Retry-After`에 남은 초가 있다 |
-| 503 `AUTH_MISCONFIGURED` | 아이디, 비밀번호, 세션 비밀의 설정이 없거나 비밀번호 저장소가 고장 남 |
-| 503 `AUTH_UNAVAILABLE` | 제한이나 세션 저장소를 확인하지 못함 |
+| 503 `AUTH_MISCONFIGURED` | 아이디, 비밀번호, 세션 비밀의 설정이 없거나 읽을 수 없음 |
+| 503 `AUTH_UNAVAILABLE` | 제한, 비밀번호, 세션 저장소를 확인하지 못함. 실패 횟수에 넣지 않는다 |
 
 앱마다 다르게 정하는 값:
 
-- **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다.
-- **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
+- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `isAdmin`, `rotation`, `validFrom`도 계정 이름을 받는다.
+- **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 해시처럼 보이는데 읽을 수 없는 값은 설정 오류고, 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
+- **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
 - **기록 형식:** 수집 API가 `AuthEventRecord` 모양이면 `createHttpAuthAuditSink`에 `format: "record"`를 준다. 모르는 키를 거부하는 수집 DTO는 `requestIdIn: "header"` 또는 `"omit"`을 쓴다.
 - **로그아웃:** 폼을 바로 보내는 화면이면 `respond: "redirect"`로 `/login`에 보낸다. 기본은 JSON이다.
 - **요청 ID:** 앞단 프록시가 `x-request-id`를 덮어쓸 때만 `requestId`로 넘긴다.
 
-기록을 세어 로그인을 제한하는 앱은 `createAuthAuditRecorder`의 `failureLimit.reasons`에서 그 사유의 상한을 제한 횟수보다 크게 둔다.
+`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped:<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
+
+비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
+
+```ts
+validFrom: () => adminPasswordRotation().changedAt(),
+```
+
+`admin-password-rotation`은 Node에서만 돌아간다. Edge 미들웨어에서 세션을 검증하는 앱은 미들웨어용 세션에는 이 옵션을 빼고, Node에서 도는 화면과 API의 세션에 넣는다.
 
 내부 API 어댑터의 응답 계약은 Weather를 따른다. `POST {pathPrefix}/check|failure|success`에 `{bucket_hash}`(64자리 hex)를 보내고 `{allowed, retry_after}`·`{cleared: true}`를 받는다. 응답이 다르면 저장소 장애로 보고 로그인을 막는다. 실패 알림(`onUnavailable`)에는 동작·원인 분류·상태 코드·경과 시간만 넘긴다. 메모리 저장소는 버킷 4096개를 넘으면 가장 먼저 풀리는 버킷부터 버린다.
 
@@ -193,13 +202,14 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 2. 미들웨어의 세션 판정을 `createAdminPageGate`로 바꾼다. 앱 고유의 공개 경로와 전달 헤더는 남긴다.
 3. 설정 화면의 세션 훅을 `useAdminSettingsSession`으로 바꾼다.
 4. 해시를 만드는 앱의 함수를 `hashAdminPassword`로 바꾼다.
-5. 프록시 단 수 설정을 [T-517의 이름](../tasks/T-517-admin-port-access.md#범위)으로 바꾼다. **이 PR에서 값을 켜지 않는다.** 서버의 접속 제한을 적용하고 확인한 뒤에 켠다.
+5. 프록시 단 수 설정을 [T-517의 이름](../tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 이 PR에서 값은 바꾸지 않는다.
+6. 세션에 `validFrom`을 준다. 기록을 세어 제한하는 앱은 `failureLimit: false`를 준다.
 
 쿠키 이름, `audience`, `version`, 세션 비밀, `bindUserAgent`는 지금 값을 그대로 쓴다. 하나라도 바꾸면 모든 사용자가 다시 로그인해야 한다. 채택 PR에서는 이전 버전으로 만든 쿠키와 저장된 비밀번호로 로그인이 유지되는지 확인한다.
 
-응답 본문이 `{error: 코드}`로 바뀐다. 공용 로그인 화면은 상태 코드만 보므로 고칠 것이 없다. 앱 시험이 옛 문구를 보면 함께 고친다. 로그인 기록의 새 사유(`misconfigured`, `session_state_unavailable`, `rate_limit_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`)에 화면 표시 이름을 더한다. 저장된 옛 사유의 이름은 지우지 않는다.
+응답 본문이 `{error: 코드}`로 바뀐다. 공용 로그인 화면은 상태 코드만 보므로 고칠 것이 없다. 앱 시험이 옛 문구를 보면 함께 고친다. 로그인 기록의 새 사유(`misconfigured`, `session_state_unavailable`, `rate_limit_unavailable`, `password_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `records_dropped:<건수>`)에 화면 표시 이름을 더한다. 저장된 옛 사유의 이름은 지우지 않는다.
 
-PinVi와 Manager는 서버 코드를 옮기지 않는다. PinVi는 일반 사용자와 같은 로그인을 쓰고 Manager는 세션을 DB에 두기 때문이다. 두 앱은 [관리자 표준 §4](../standards/admin-console.md#4-로그인)의 규칙만 맞춘다.
+PinVi는 관리자 계정을 일반 사용자와 나누면서 이 로그인을 쓴다. Manager는 세션을 DB에 두므로 서버 코드를 옮기지 않고 [관리자 표준 §4](../standards/admin-console.md#4-로그인)의 규칙만 맞춘다.
 
 ## 서버 세션 모듈의 이관 노트
 

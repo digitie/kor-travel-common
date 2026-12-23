@@ -12,7 +12,7 @@
  * 넘기지 않는다.
  */
 
-import { trustedClientIp, type HeaderReader } from "./admin-request.js";
+import { clientIpBucket, trustedClientIp, type HeaderReader } from "./admin-request.js";
 
 export type AuthAuditEvent = {
   eventType: "login" | "logout";
@@ -59,11 +59,17 @@ function normalizeEvent(event: AuthAuditEvent): AuthAuditEvent {
 }
 
 export type AuthAuditFailureLimit = {
-  /** 같은 사유의 실패를 1분에 몇 건까지 남길지. 기본 20. */
+  /** 한 접속자(`clientIpBucket`)의 같은 사유를 1분에 몇 건까지 남길지. 기본 20. 주소를 모르면 한 접속자로 본다. */
   perMinute?: number;
   /** 사유마다 다른 상한. 기본은 `{ rate_limited: 1 }`이고 준 값이 덮어쓴다. */
   reasons?: Readonly<Record<string, number>>;
+  /** 모든 접속자와 사유를 합쳐 1분에 몇 건까지 남길지. 기본 600. */
+  totalPerMinute?: number;
 };
+
+/** 상한 때문에 남기지 않은 건수를 알리는 기록의 사유. 뒤에 건수가 붙는다(예: `records_dropped:37`). */
+export const DROPPED_REASON = "records_dropped";
+const WINDOW_MS = 60_000;
 
 export type AuthAuditSend = (event: AuthAuditEvent, signal: AbortSignal) => Promise<unknown>;
 
@@ -73,24 +79,23 @@ export type AuthAuditRecorderOptions = {
   timeoutMs?: number;
   /**
    * 실패 기록의 상한. 로그인 실패는 인증 없이 누구나 만들 수 있으므로 기록이 시도 수만큼 늘지 않게 한다. 성공은
-   * 늘 남긴다. 기록을 세어 로그인을 제한하는 앱은 그 사유의 상한을 제한 횟수보다 크게 둔다. `false`면 끈다.
+   * 늘 남긴다. 남기지 않은 것이 있으면 1분이 끝날 때 건수를 한 줄로 남긴다(`DROPPED_REASON`). 기록을 세어 로그인을
+   * 제한하는 앱은 `false`로 끈다.
    */
   failureLimit?: AuthAuditFailureLimit | false;
-  now?: () => number;
-  /**
-   * 기록하지 못했을 때의 알림. 원인은 `timeout`·`HTTP 503`·오류 이름 같은 분류만 담는다. 상한 때문에 남기지 않은
-   * 것은 사유마다 1분에 한 번 `suppressed`로 알린다.
-   */
+  /** 기록하지 못했을 때의 알림. 원인은 `timeout`·`HTTP 503`·오류 이름 같은 분류만 담는다. */
   onFailure?: (event: Pick<AuthAuditEvent, "eventType" | "outcome">, cause: string) => void;
 };
 
 /** 실패해도 예외를 던지지 않는 감사 기록 함수를 만든다. */
 export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
   const timeoutMs = options.timeoutMs ?? 2000;
-  const now = options.now ?? Date.now;
-  const limits: Record<string, number> = { rate_limited: 1, ...(options.failureLimit || {}).reasons };
-  const perMinute = (options.failureLimit || {}).perMinute ?? 20;
-  const failures = new Map<string, { startedAt: number; count: number }>();
+  const { perMinute = 20, totalPerMinute = 600, reasons } = options.failureLimit || {};
+  const limits: Record<string, number> = { rate_limited: 1, ...reasons };
+  const counts = new Map<string, number>();
+  let windowEnd = 0;
+  let kept = 0;
+  let dropped: { eventType: AuthAuditEvent["eventType"]; count: number } | null = null;
 
   function notify(event: AuthAuditEvent, cause: string) {
     try {
@@ -100,21 +105,44 @@ export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
     }
   }
 
-  function suppressed(event: AuthAuditEvent): boolean {
-    if (options.failureLimit === false || event.outcome === "succeeded") return false;
-    const reason = event.reason ?? "";
-    const limit = Object.hasOwn(limits, reason) ? limits[reason]! : perMinute;
-    const at = now();
-    let current = failures.get(reason);
-    if (!current || at - current.startedAt >= 60_000) failures.set(reason, (current = { startedAt: at, count: 0 }));
-    current.count += 1;
-    if (current.count === limit + 1) notify(event, "suppressed");
-    return current.count > limit;
+  function closeWindow() {
+    const last = dropped;
+    counts.clear();
+    kept = 0;
+    dropped = null;
+    if (last) void deliver({ eventType: last.eventType, outcome: "denied", reason: `${DROPPED_REASON}:${last.count}` });
   }
 
-  return async function record(input: AuthAuditEvent): Promise<void> {
-    const event = normalizeEvent(input);
-    if (suppressed(event)) return;
+  function suppressed(event: AuthAuditEvent): boolean {
+    if (options.failureLimit === false || event.outcome === "succeeded") return false;
+    const at = Date.now();
+    if (at >= windowEnd) {
+      closeWindow();
+      windowEnd = at + WINDOW_MS;
+    }
+    const reason = event.reason ?? "";
+    const limit = Object.hasOwn(limits, reason) ? limits[reason]! : perMinute;
+    const key = `${reason}|${clientIpBucket(event.clientIp) ?? ""}`;
+    const count = counts.get(key) ?? 0;
+    if (count < limit && kept < totalPerMinute) {
+      counts.set(key, count + 1);
+      kept += 1;
+      return false;
+    }
+    if (!dropped) {
+      dropped = { eventType: event.eventType, count: 0 };
+      // 뒤이은 실패가 없어도 1분이 끝나면 남긴다. 이 타이머가 프로세스 종료를 붙잡지는 않는다.
+      const end = windowEnd;
+      const timer: unknown = setTimeout(() => {
+        if (windowEnd === end) closeWindow();
+      }, end - at);
+      (timer as { unref?: () => void }).unref?.();
+    }
+    dropped.count += 1;
+    return true;
+  }
+
+  async function deliver(event: AuthAuditEvent): Promise<void> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<"timeout">((resolve) => {
@@ -137,6 +165,11 @@ export function createAuthAuditRecorder(options: AuthAuditRecorderOptions) {
       clearTimeout(timer);
     }
     if (cause !== null) notify(event, cause);
+  }
+
+  return async function record(input: AuthAuditEvent): Promise<void> {
+    const event = normalizeEvent(input);
+    if (!suppressed(event)) await deliver(event);
   };
 }
 

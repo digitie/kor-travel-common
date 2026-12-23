@@ -13,7 +13,7 @@
 
 import { auditContextFromRequest, auditUsername, type AuthAuditEvent, type AuthAuditRecorder } from "./admin-auth-audit.js";
 import type { AdminLoginLimit, LoginVerificationResult } from "./admin-login-limit.js";
-import { verifyAdminPassword } from "./admin-password.js";
+import { isAdminPasswordHash, verifyAdminPassword } from "./admin-password.js";
 import {
   isSameOriginRequest,
   isStateChangingMethod,
@@ -31,13 +31,17 @@ type SessionSource = AdminSession | (() => AdminSession);
 /** 로그인과 로그아웃이 함께 쓰는 앱 설정. 함수는 요청마다 부른다. */
 export type AdminAuthOptions = {
   session: SessionSource;
-  /** 설정된 관리자 이름. 비어 있으면 로그인은 설정 오류다. */
-  username: () => string | undefined;
+  /**
+   * 로그인할 관리자 이름. 계정이 하나면 설정된 이름을 돌려준다. 여럿이면 입력한 이름의 계정을 찾아 그 이름을, 없으면
+   * null을 돌려준다. 비어 있으면 로그인은 설정 오류다. 예외를 던지면 503이다.
+   */
+  username: (attempted: string) => string | null | undefined | Promise<string | null | undefined>;
   /** 공개 origin 등 Origin 판정 옵션. */
   origin: () => SameOriginOptions;
   /**
-   * 신뢰하는 앞단 프록시의 단 수. 환경 변수 원문을 그대로 넘긴다(`parseTrustedProxyHops`가 읽는다). 비었거나 읽을 수
-   * 없으면 0이고 전달 헤더를 믿지 않는다. 관리 화면에 프록시로만 접속할 수 있을 때만 0보다 크게 둔다.
+   * 신뢰하는 앞단 프록시의 단 수. 환경 변수 원문을 그대로 넘긴다(`parseTrustedProxyHops`가 읽는다). 옛 이름도 읽는
+   * 앱은 `trustedProxyHopsSetting(새 값, 옛 값)`으로 고른다. 비었거나 읽을 수 없으면 0이고 전달 헤더를 믿지
+   * 않는다. 관리 화면에 프록시로만 접속할 수 있을 때만 0보다 크게 둔다.
    */
   trustedProxyHops: () => string | undefined;
   /** `createAuthAuditRecorder`의 결과. */
@@ -48,8 +52,14 @@ export type AdminAuthOptions = {
 
 export type AdminLoginOptions = AdminAuthOptions & {
   limit: AdminLoginLimit;
-  /** 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `"misconfigured"`를 돌려준다. */
-  verifyPassword: (password: string) => Promise<boolean | "misconfigured">;
+  /**
+   * 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `"misconfigured"`를 돌려준다. 저장소를 읽지
+   * 못하면 예외를 던진다. 그러면 503이고 실패 횟수에 넣지 않는다. 틀린 비밀번호를 예외로 알리지 않는다.
+   *
+   * `username`은 위의 `username`이 돌려준 값이다. 계정이 없어 null이면 응답 시간으로 드러나지 않게 같은 비용의 해시를
+   * 계산하고 false를 돌려준다.
+   */
+  verifyPassword: (password: string, username: string | null) => Promise<boolean | "misconfigured">;
   /** `createLoginPathSanitizer`의 결과. */
   sanitizeNext: (next: string | null) => string;
 };
@@ -60,23 +70,31 @@ export type AdminLogoutOptions = AdminAuthOptions & {
 };
 
 export type AdminPasswordHandlerOptions = Pick<AdminAuthOptions, "session" | "origin"> & {
-  /** 이 세션에 관리자 역할이 있는가. */
-  isAdmin: () => boolean;
-  /** `createPasswordRotation(...)`. */
-  rotation: () => { handle(request: Request, authenticated: boolean, sameOrigin: boolean): Promise<Response> };
+  /** 이 세션(계정 이름)이 자기 비밀번호를 바꿀 수 있는가. */
+  isAdmin: (subject: string) => boolean | Promise<boolean>;
+  /** `createPasswordRotation(...)` 또는 같은 계약의 저장소. 세션이 없으면 `subject`는 빈 글자다. */
+  rotation: (subject: string) => { handle(request: Request, authenticated: boolean, sameOrigin: boolean): Promise<Response> };
 };
 
 export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> & Pick<AdminLoginOptions, "sanitizeNext">;
 
+/** 비밀번호 해시의 머리말. 앞에 붙은 따옴표와 공백은 건너뛴다. */
+const HASH_LIKE_RE = /^["'`\s]*(?:pbkdf2[_:$-]|\$(?:2[abxy]|argon2(?:id|i|d)|scrypt|[56])\$)/i;
+
 /**
- * 설정한 비밀번호와 맞는지 본다. 설정이 해시면 해시로, 아니면 원문으로 비교한다. 손상된 해시를 원문으로
- * 받아들이지 않는다. 빈 설정은 늘 틀리다.
+ * 설정한 비밀번호와 맞는지 본다. 설정이 해시면 해시로, 아니면 원문 그대로 비교한다. 비었거나, 해시처럼 보이는데
+ * 읽을 수 없으면(따옴표나 공백이 붙음, 잘림, 모르는 형식, 상한을 넘는 반복 횟수) `"misconfigured"`다. 원문의
+ * 따옴표와 공백은 비밀번호의 일부로 본다.
  */
-export async function verifyConfiguredPassword(password: string, configured: string, maxIterations?: number): Promise<boolean> {
-  if (!password || !configured) return false;
-  return configured.startsWith("pbkdf2_sha256$")
-    ? verifyAdminPassword(password, configured, maxIterations)
-    : constantTimeEqual(password, configured);
+export async function verifyConfiguredPassword(
+  password: string,
+  configured: string,
+  maxIterations?: number,
+): Promise<boolean | "misconfigured"> {
+  if (!configured) return "misconfigured";
+  if (isAdminPasswordHash(configured, maxIterations)) return verifyAdminPassword(password, configured, maxIterations);
+  if (HASH_LIKE_RE.test(configured)) return "misconfigured";
+  return password !== "" && constantTimeEqual(password, configured);
 }
 
 function sessionOf(source: SessionSource): AdminSession {
@@ -127,27 +145,39 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
     }
     const text = (key: string) => (typeof body.value[key] === "string" ? body.value[key] : "");
     const session = sessionOf(options.session);
-    const configured = options.username()?.trim() ?? "";
-    const attempted = text("username");
+    const attempted = text("username").trim();
+    let account: string | null = null;
+    let lookupError: unknown;
+    try {
+      const found = await options.username(attempted);
+      account = found === null ? null : found?.trim() ?? "";
+    } catch (error) {
+      lookupError = error ?? new Error("계정 조회 실패");
+    }
     const nextPath = options.sanitizeNext(text("next") || null);
-    const about = { attemptedUsername: auditUsername(attempted, configured), nextPath };
+    const about = { attemptedUsername: auditUsername(attempted, account), nextPath };
 
     async function verify(): Promise<LoginVerificationResult> {
+      if (lookupError) throw lookupError;
       // 쿠키 없이 물으면 비밀 설정만 확인한다.
-      if (!configured || (await session.verify(undefined)).status === "misconfigured") return "misconfigured";
+      if (account === "" || (await session.verify(undefined)).status === "misconfigured") return "misconfigured";
       // 아이디가 틀려도 비밀번호를 계산한다. 바로 답하면 응답 시간으로 아이디가 드러난다.
-      const password = await options.verifyPassword(text("password"));
+      const password = await options.verifyPassword(text("password"), account);
       if (password === "misconfigured") return "misconfigured";
-      return constantTimeEqual(attempted.trim(), configured) && password ? "ok" : "invalid";
+      return account !== null && constantTimeEqual(attempted, account) && password ? "ok" : "invalid";
     }
 
-    const attempt = await options.limit.attempt(audit.clientIp, verify);
+    let unavailableReason = "rate_limit_unavailable";
+    const attempt = await options.limit.attempt(audit.clientIp, () => verify().catch((error: unknown) => {
+      unavailableReason = "password_state_unavailable";
+      throw error;
+    }));
     switch (attempt.outcome) {
       case "limited":
         await audit.record("denied", "rate_limited", about);
         return reply(429, { error: "RATE_LIMITED" }, { "retry-after": String(attempt.retryAfterSeconds) });
       case "unavailable":
-        await audit.record("failed", "rate_limit_unavailable", about);
+        await audit.record("failed", unavailableReason, about);
         return unavailable();
       case "misconfigured":
         await audit.record("failed", "misconfigured", about);
@@ -161,7 +191,7 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
 
     let token: string;
     try {
-      token = await session.issue(configured, request);
+      token = await session.issue(attempted, request);
       // 새 쿠키가 이전 쿠키를 덮어쓰므로 이전 세션을 폐기한다. 폐기하지 못하면 복사된 쿠키가 남으니 로그인도 멈춘다.
       if ((await session.revoke(session.readCookie(request), request)) === "unavailable") throw new Error("폐기 실패");
     } catch {
@@ -182,8 +212,10 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
       return reply(403, { error: "INVALID_ORIGIN" });
     }
     const session = sessionOf(options.session);
-    const about = { attemptedUsername: options.username()?.trim() ?? null };
-    const revoked = await session.revoke(session.readCookie(request), request);
+    const cookie = session.readCookie(request);
+    const verified = await session.verify(cookie, request);
+    const about = { attemptedUsername: verified.status === "valid" ? verified.subject : null };
+    const revoked = await session.revoke(cookie, request);
     if (revoked === "unavailable") {
       // 폐기되지 않은 세션의 쿠키를 지우면 사용자가 다시 시도할 수 없다.
       await audit.record("failed", "session_state_unavailable", about);
@@ -198,17 +230,32 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
   };
 }
 
-/** `GET`·`POST /api/auth/password`. 세션과 관리자 역할을 확인한 뒤 비밀번호 저장소에 넘긴다. */
+/**
+ * `GET`·`POST /api/auth/password`. 세션과 관리자 역할을 확인한 뒤 비밀번호 저장소에 넘긴다. 바꾸면 지금 기기에는 새
+ * 세션을 준다. 다른 기기의 세션은 `createAdminSession`의 `validFrom`을 준 앱에서 끝난다.
+ */
 export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions) {
   return async function password(request: Request): Promise<Response> {
     const session = sessionOf(options.session);
-    const { status } = await session.verify(session.readCookie(request), request, { fresh: true });
+    const cookie = session.readCookie(request);
+    const verified = await session.verify(cookie, request, { fresh: true });
+    const { status } = verified;
     if (status === "unavailable" || status === "misconfigured") return reply(503, { error: "UNAVAILABLE" });
     const authenticated = status === "valid";
-    if (authenticated && !options.isAdmin()) return reply(403, { error: "FORBIDDEN" });
+    const subject = verified.status === "valid" ? verified.subject : "";
+    if (authenticated && !(await options.isAdmin(subject))) return reply(403, { error: "FORBIDDEN" });
     // 비밀번호 변경은 앱이 Origin 없는 요청을 허용해도 Origin을 요구한다.
     const sameOrigin = isSameOriginRequest(request, { ...options.origin(), allowMissingOrigin: false });
-    return options.rotation().handle(request, authenticated, sameOrigin);
+    const response = await options.rotation(subject).handle(request, authenticated, sameOrigin);
+    if (request.method !== "POST" || !response.ok || !authenticated) return response;
+    try {
+      const token = await session.issue(subject, request);
+      await session.revoke(cookie, request);
+      return setCookie(response, session.cookieName, token, session.cookieOptions(request));
+    } catch {
+      // 비밀번호는 이미 바뀌었다. 새 세션을 주지 못하면 다시 로그인하면 된다.
+      return response;
+    }
   };
 }
 

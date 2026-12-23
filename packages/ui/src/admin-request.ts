@@ -15,7 +15,14 @@ export type RequestHeadersLike = { headers: HeaderReader; url?: string };
 
 const MAX_IP_LENGTH = 64;
 const MAX_TRUSTED_HOPS = 16;
-const IP_TOKEN_RE = /^[0-9A-Za-z:._%[\]-]+$/;
+
+/**
+ * 단 수 설정의 원문을 고른다. 새 이름의 값이 비었을 때만 옛 이름의 값을 쓴다. 새 이름이 `"0"`이면 0이다. 결과는
+ * `parseTrustedProxyHops`나 `admin-auth`의 `trustedProxyHops`에 넘긴다.
+ */
+export function trustedProxyHopsSetting(current: string | undefined, legacy: string | undefined): string | undefined {
+  return current?.trim() ? current : legacy;
+}
 
 /**
  * 신뢰하는 리버스 프록시 단 수를 해석한다. 빈 값·해석 불가 값은 0(헤더 불신)이다.
@@ -28,6 +35,49 @@ export function parseTrustedProxyHops(raw: string | null | undefined): number {
   if (!/^[0-9]{1,2}$/.test(value)) return 0;
   const hops = Number(value);
   return hops <= MAX_TRUSTED_HOPS ? hops : 0;
+}
+
+const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?!$)|$)){4}$/;
+
+/** 16비트 여덟 묶음. IPv6가 아니면 null이다. */
+function ipv6Groups(value: string): number[] | null {
+  if (!/^[0-9a-f:.]+$/i.test(value) || !value.includes(":")) return null;
+  let host: string;
+  try {
+    host = new URL(`http://[${value}]/`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+  const [head, tail] = host.split("::").map((part) => part.split(":").filter(Boolean).map((group) => parseInt(group, 16)));
+  return tail ? [...head!, ...Array<number>(8 - head!.length - tail.length).fill(0), ...tail] : head!;
+}
+
+/**
+ * 주소를 한 가지 표기로 맞춘다. 포트, 대괄호, zone을 떼고 IPv4가 든 IPv6(`::ffff:`)는 IPv4로 바꾼다. 주소로 읽을 수
+ * 없으면 null이다. Python의 `kortravelcommon.web.client_ip.parse_ip`와 같은 규칙이다.
+ */
+export function normalizeClientIp(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value || value.length > MAX_IP_LENGTH) return null;
+  const v4 = /^([0-9.]+)(?::[0-9]{1,5})?$/.exec(value);
+  if (v4) return IPV4_RE.test(v4[1]!) ? v4[1]! : null;
+  const inner = /^\[([^[\]]+)\](?::[0-9]{1,5})?$/.exec(value)?.[1] ?? value;
+  const groups = ipv6Groups(inner.replace(/%[0-9A-Za-z._~-]+$/, ""));
+  if (!groups) return null;
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return groups.slice(6).flatMap((group) => [group >> 8, group & 0xff]).join(".");
+  }
+  return new URL(`http://[${groups.map((group) => group.toString(16)).join(":")}]/`).hostname.slice(1, -1);
+}
+
+/**
+ * 한 접속자로 셀 묶음. IPv4는 주소 하나, IPv6는 한 회선이 받는 `/64`다. 주소로 읽을 수 없으면 null이다. 앱의
+ * 저장소가 직접 묶음을 만들 때도 이 함수를 쓴다.
+ */
+export function clientIpBucket(raw: string | null | undefined): string | null {
+  const ip = normalizeClientIp(raw);
+  if (!ip?.includes(":")) return ip;
+  return `${ipv6Groups(ip)!.slice(0, 4).map((group) => group.toString(16)).join(":")}::/64`;
 }
 
 export type TrustedClientIpOptions = {
@@ -43,7 +93,7 @@ export type TrustedClientIpOptions = {
 /**
  * 위조할 수 없는 클라이언트 IP를 고른다. 각 프록시가 직전 peer를 XFF 끝에 덧붙인다고 보고
  * 오른쪽에서 N번째 값을 쓴다. 클라이언트가 왼쪽에 값을 끼워 넣어도 결과가 바뀌지 않는다.
- * 신뢰할 값이 없으면 null이다.
+ * 결과는 `normalizeClientIp`로 맞춘 표기이고, 신뢰할 값이 없거나 주소로 읽을 수 없으면 null이다.
  */
 export function trustedClientIp(
   request: RequestHeadersLike,
@@ -61,8 +111,7 @@ export function trustedClientIp(
   } else if (options.realIpHeader) {
     candidate = request.headers.get(options.realIpHeader)?.trim();
   }
-  if (!candidate || candidate.length > MAX_IP_LENGTH || !IP_TOKEN_RE.test(candidate)) return null;
-  return candidate;
+  return normalizeClientIp(candidate);
 }
 
 /**

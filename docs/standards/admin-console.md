@@ -92,13 +92,13 @@ PLAIN_ASCII = "test-provider-key-0001"
 
 ## 4. 로그인
 
-Map, Geo, Concierge, Transport, Weather, Forest는 `@kor-travel/ui/admin-auth`를 쓴다. 사용법은 [관리 UI 서버 세션](../architecture/admin-server-session.md#로그인)에 있다. PinVi 관리자와 Manager는 자기 서버 코드로 같은 규칙을 지킨다.
+Map, Geo, Concierge, Transport, Weather, Forest는 `@kor-travel/ui/admin-auth`를 쓴다. 사용법은 [관리 UI 서버 세션](../architecture/admin-server-session.md#로그인)에 있다. PinVi는 관리자 계정을 일반 사용자와 나누면서 같은 코드를 쓴다. Manager는 자기 서버 코드로 같은 규칙을 지킨다.
 
 | ID | 수준 | 규칙 |
 |---|---|---|
-| AC-18 | MUST | 접속 주소는 `parseTrustedProxyHops`와 `trustedClientIp`로만 정한다. 앱에서 전달 헤더를 직접 읽지 않는다. 설정은 `<앱 접두>UI_TRUSTED_PROXY_HOPS`(정수, 기본 0)다. 관리 화면에 프록시로만 접속할 수 있는지 확인하기 전에는 0보다 크게 두지 않는다. |
-| AC-19 | MUST | 로그인 실패는 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 `createAdminLoginLimit`의 기본값을 쓴다. 제한에 걸리면 429와 `Retry-After`로 답한다. 성공하면 그 묶음의 횟수를 지운다. PinVi는 계정별 제한을 유지한다. |
+| AC-18 | MUST | 접속 주소는 `parseTrustedProxyHops`와 `trustedClientIp`로만 정한다. 앱에서 전달 헤더를 직접 읽지 않는다. 주소로 읽을 수 없는 값은 주소를 모르는 것으로 본다. 설정은 `<앱 접두>UI_TRUSTED_PROXY_HOPS`(정수, 기본 0)다. 관리 화면에 프록시로만 접속할 수 있는지 확인하기 전에는 0보다 크게 두지 않는다. |
+| AC-19 | MUST | 로그인 실패는 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 같은 접속자인지는 `clientIpBucket`으로 정한다. 횟수와 창은 `createAdminLoginLimit`의 기본값을 쓴다. 제한에 걸리면 429와 `Retry-After`로 답한다. 성공하면 그 묶음의 횟수를 지운다. 저장소를 읽지 못해 답할 수 없으면 실패로 세지 않고 503으로 답한다. |
 | AC-20 | MUST | 로그인 기록의 아이디는 설정된 관리자 이름과 같을 때만 그 이름을 적고, 다르면 고정 값 `다른 아이디`를 적는다. 입력한 글자, 비밀번호, 세션 값은 기록과 로그에 남기지 않는다. |
-| AC-21 | MUST | 로그인 성공, 실패, 거절과 로그아웃을 기록한다. 기록의 실패가 로그인 결과를 바꾸지 않는다. 실패 기록은 사유마다 건수를 제한한다. 사유는 `authenticated`, `invalid_credentials`, `rate_limited`, `misconfigured`, `rate_limit_unavailable`, `session_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `user_logout`을 쓴다. |
-| AC-22 | MUST | 다시 로그인하면 이전 세션을 폐기한다. 비밀번호 변경은 유효한 세션, `admin` 역할, 같은 출처를 모두 확인한다. 화면 진입 검사는 쿠키의 유무가 아니라 세션을 검증한다. |
-| AC-23 | MUST | PinVi는 비밀번호나 소셜 인증을 통과한 계정에 관리자 화면의 역할이 있을 때만 관리자 로그인으로 기록하고, 들어온 방법(웹, 앱, 소셜)을 함께 적는다. 일반 회원의 로그인, 기록, 응답은 바꾸지 않는다. 계정에 관리자 역할이 있는지를 응답의 내용이나 시간으로 드러내지 않는다. |
+| AC-21 | MUST | 로그인 성공, 실패, 거절과 로그아웃을 기록한다. 기록의 실패가 로그인 결과를 바꾸지 않는다. 실패 기록은 접속자와 사유마다 건수를 제한하고 버린 건수를 남긴다. 기록을 세어 로그인을 제한하는 앱은 이 상한을 끈다. 사유는 `authenticated`, `invalid_credentials`, `rate_limited`, `misconfigured`, `rate_limit_unavailable`, `password_state_unavailable`, `session_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `user_logout`, `records_dropped:<건수>`를 쓴다. |
+| AC-22 | MUST | 다시 로그인하면 이전 세션을 폐기한다. 비밀번호 변경은 유효한 세션, `admin` 역할, 같은 출처를 모두 확인한다. 비밀번호를 바꾸면 다른 기기의 세션을 끝낸다. 화면 진입 검사는 쿠키의 유무가 아니라 세션을 검증한다. |
+| AC-23 | MUST | 일반 사용자가 있는 앱(PinVi)은 관리자 계정, 비밀번호, 쿠키, 세션을 일반 사용자와 나눈다. 일반 세션으로 관리 화면과 관리 API를 열 수 없고, 관리자 세션으로 일반 사용자의 API를 열 수 없다. |
