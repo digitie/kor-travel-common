@@ -3,7 +3,8 @@
 // @vitest-environment node
 import { pbkdf2Sync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { hashAdminPassword, verifyAdminPassword, verifyConfiguredPassword } from "../src/admin-password.js";
+import { verifyConfiguredPassword } from "../src/admin-auth.js";
+import { hashAdminPassword, verifyAdminPassword } from "../src/admin-password.js";
 
 // 각 앱 발급 형식을 Node의 독립 구현으로 재현한다. 저장소에 인증 문자열은 두지 않는다.
 function fixture(app: string, iterations: number) {

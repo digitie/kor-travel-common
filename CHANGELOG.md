@@ -3,7 +3,7 @@
 - 새 `@kor-travel/ui/admin-auth`가 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 순서와 응답을 맡는다. 쿠키와 저장된 비밀번호의 형식은 그대로다. 규칙은 [관리자 표준 §4](docs/standards/admin-console.md#4-로그인), 옮기는 법은 [관리 UI 서버 세션](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기)에 있다.
 - `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다.
 - `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
-- `admin-password`에 `hashAdminPassword`와 `verifyConfiguredPassword`를 더한다.
+- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
 
 ### 동작 변경

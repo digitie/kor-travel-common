@@ -13,6 +13,7 @@
 
 import { auditContextFromRequest, auditUsername, type AuthAuditEvent, type AuthAuditRecorder } from "./admin-auth-audit.js";
 import type { AdminLoginLimit, LoginVerificationResult } from "./admin-login-limit.js";
+import { verifyAdminPassword } from "./admin-password.js";
 import {
   isSameOriginRequest,
   isStateChangingMethod,
@@ -66,6 +67,17 @@ export type AdminPasswordHandlerOptions = Pick<AdminAuthOptions, "session" | "or
 };
 
 export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> & Pick<AdminLoginOptions, "sanitizeNext">;
+
+/**
+ * 설정한 비밀번호와 맞는지 본다. 설정이 해시면 해시로, 아니면 원문으로 비교한다. 손상된 해시를 원문으로
+ * 받아들이지 않는다. 빈 설정은 늘 틀리다.
+ */
+export async function verifyConfiguredPassword(password: string, configured: string, maxIterations?: number): Promise<boolean> {
+  if (!password || !configured) return false;
+  return configured.startsWith("pbkdf2_sha256$")
+    ? verifyAdminPassword(password, configured, maxIterations)
+    : constantTimeEqual(password, configured);
+}
 
 function sessionOf(source: SessionSource): AdminSession {
   return typeof source === "function" ? source() : source;
