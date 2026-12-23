@@ -27,13 +27,14 @@ RULES = {
         "!tools/*.py", "!tests/*.py", ".*", ".github/**",
     ),
     # 패키지 밖에서 읽는 파일은 다시 넣는다: UI 계약 둘(test_ops_primitives, test_admin_roles_issues_vocab), Prometheus
-    # fixture와 검사 도구(test_testing_prometheus). versions.json은 ops-postgres가 SQLAlchemy 기준으로 읽어 빼지 않는다.
+    # fixture와 검사 도구(test_testing_prometheus), 지연 판정 문서의 코드(test_cron_period).
+    # versions.json은 ops-postgres가 SQLAlchemy 기준으로 읽어 빼지 않는다.
     "python": (
-        "**", "!docs/**", "!*.md", "!packages/ui/**", "packages/ui/src/ops-contract.schema.json",
-        "packages/ui/src/admin-roles-issues.ts", "!packages/tokens/**", "!packages/toast/**", "!tools/**",
-        "tools/prometheus_rules_lint.py", "!tests/**", "tests/fixtures/prometheus/**", "!vendor/**", "!package.json",
-        "!package-lock.json", "!frontend-dependencies.json", "!frontend-artifacts.json", "!consumers.pins.json", ".*",
-        ".github/**",
+        "**", "!docs/**", "docs/architecture/schedule-settings.md", "!*.md", "!packages/ui/**",
+        "packages/ui/src/ops-contract.schema.json", "packages/ui/src/admin-roles-issues.ts",
+        "!packages/tokens/**", "!packages/toast/**", "!tools/**", "tools/prometheus_rules_lint.py",
+        "!tests/**", "tests/fixtures/prometheus/**", "!vendor/**", "!package.json", "!package-lock.json",
+        "!frontend-dependencies.json", "!frontend-artifacts.json", "!consumers.pins.json", ".*", ".github/**",
     ),
     # 재사용 workflow와 action이 읽는 것. 도구의 단위 시험은 docs가 늘 돌린다.
     "selftest": (
