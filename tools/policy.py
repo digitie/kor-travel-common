@@ -346,6 +346,8 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     checks: list[Check] = []
     # 다른 branch에 쌓은 PR은 바뀐 파일을 main과 비교한다. base를 main으로 바꿔도 검사가 다시 돌지 않는다.
     since = git(root, "rev-parse", "origin/main") if stacked else base
+    # PR 하나의 규칙(조각, 앱의 검사)은 둘 다와 비교한다. base만 보면 아래 PR의 잘못을, main만 보면 이 PR이 빠뜨린 것을 놓친다.
+    bases = list(dict.fromkeys([base, since]))
 
     def add(name: str, *commands: list[str], cwd: Path = root, needs: tuple[str, ...] = (), **env: str) -> None:
         checks.append(Check(name, list(commands), cwd, env, needs))
@@ -395,7 +397,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     for row in rows:
         setting = row.get("config", "docs/fragments.toml")
         head = tool("fragments.py", "--root", str(root), "--config", setting)
-        commands = [[*head, "check"]] + ([[*head, "policy", "--base", base]] if pull_request else [])
+        commands = [[*head, "check"]] + ([[*head, "policy", "--base", one] for one in bases] if pull_request else [])
         add(numbered("작업 기록 조각", rows, setting), *commands)
     rows = tables.get("ledger", [])
     for row in rows:
@@ -453,9 +455,9 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
             raise ConfigError("[own] run은 비어 있지 않은 문자열 목록이어야 합니다")
         if command[0] in ("python", "python3"):
             command = [sys.executable, *command[1:]]
-        # 자리표는 {base} 하나다.
-        command = [part.replace("{base}", base) for part in command]
-        add(row["name"], command, KT_POLICY_BASE=base, KT_COMMON_ROOT=str(COMMON))
+        # 자리표는 {base} 하나다. 쓰지 않는 명령은 한 번만 돈다.
+        commands = [list(one) for one in dict.fromkeys(tuple(part.replace("{base}", value) for part in command) for value in bases)]
+        add(row["name"], *commands, KT_POLICY_BASE=since, KT_COMMON_ROOT=str(COMMON))
     names = [check.name for check in checks]
     if len(set(names)) != len(names):
         raise ConfigError("같은 이름의 검사가 있습니다")
@@ -581,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=CONFIG)
     parser.add_argument("--base", help="비교 기준(기본: origin/main)")
     parser.add_argument("--event", choices=("pull_request", "push"), default="pull_request")
-    parser.add_argument("--stacked", action="store_true", help="base가 기본 branch가 아닌 PR. 바뀐 파일을 main과 비교한다")
+    parser.add_argument("--stacked", action="store_true", help="base가 기본 branch가 아닌 PR. main과도 비교한다")
     parser.add_argument("--this-common", action="store_true", help="고정한 판 대신 이 checkout의 검사기를 쓴다")
     parser.add_argument("--gate-only", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)

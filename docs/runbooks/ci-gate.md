@@ -60,9 +60,13 @@
 
    `if`는 꼭 `!cancelled()`로 쓴다. 앞 job이 실패하거나, 하나만 취소되거나(시간 초과 등), 건너뛰어져도 `gate`는 돌고 그 결과로 막는다. 새 push로 실행 전체가 취소됐을 때만 돌지 않는다. 그때 `gate`는 `cancelled`로 남아 필수 검사를 통과시키지 않는다. `always()`를 쓰면 취소된 실행의 `gate`가 runner를 기다려 새 실행을 늦춘다. 확인한 기록은 [ADR-027](../adr/027-single-gate-required-check.md#always를-쓰지-않는-이유)에 있다.
 4. 정책 파일의 `[gate]` 주석을 푼다. 그때부터 `policy`가 다음을 확인한다: `gate`가 모든 job을 기다리는지, `if: ${{ !cancelled() }}`인지, `gate`의 step이 위 모양과 똑같은지, `skippable`과 그 job의 `if`가 같은 출력을 보는지, 경로 필터나 `continue-on-error`가 없는지, 불린 파일에 job `if`가 없는지, 이름이 `gate`인 다른 job이 없는지, `gate`가 있는 파일의 최상위에 `env`나 `defaults`가 없는지. PR과 관계없이 손으로 돌리는 job은 `outside`에 적는다.
-   **표준 모양이 아니면 거절한다.** 검사기는 의존성 없이 돌아야 해서 YAML을 다 읽지 않는다. 최상위 키는 들여쓰지 않고, job 이름은 두 칸, job의 설정은 네 칸이며 `키: 값`으로 적는다. job의 설정에 따옴표, 콜론 앞 공백, 한 줄 표기를 쓰면 실패한다. 2026-12-23의 앱 8곳 workflow에는 그런 표기가 없었다.
+   **표준 모양이 아니면 거절한다.** 검사기는 의존성 없이 돌아야 해서 YAML을 다 읽지 않는다. 최상위 키는 들여쓰지 않고, job 이름은 두 칸, job의 설정은 네 칸이며 `키: 값`으로 적는다. job의 설정에 따옴표, 콜론 앞 공백, 한 줄 표기를 쓰면 실패한다. 2026-12-23의 앱 8곳 workflow에는 그런 표기가 없었다. `needs`나 `steps`의 목록을 키와 같은 네 칸에 두는 표기(여섯 칸으로 쓴다), 첫 줄의 `---`, BOM이 붙은 파일도 거절한다.
 
    앱의 범위 스크립트가 base를 제대로 가리는지는 확인하지 못한다. 앱의 시험으로 고정한다.
+
+   **`.github/`나 정책 파일을 바꾼 PR은 사람이 확인한다.** PR은 자기가 바꾼 workflow와 정책 파일로 검사받는다. 표를 지우거나 `outside`, `exceptions`를 늘려도 그 PR에서는 통과할 수 있다. `policy`는 바뀌거나 빠진 설정을 경고로만 알린다.
+
+   **`ci.yml`의 `push`는 기본 branch만 둔다.** `push` 실행의 `gate`도 같은 커밋을 head로 하는 PR의 필수 검사로 쓰이는데, 그 실행은 PR에서만 도는 검사를 하지 않는다. 손으로 돌린 실행(`workflow_dispatch`)의 `gate`는 필수 검사로 쓰이지 않으므로 이름을 바꿀 필요가 없다. GitHub가 [그렇게 정했고](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks), 2026-12-23에 앱 PR 3건에서 같은 head의 수동 실행이 PR의 검사 목록에 없는 것을 확인했다.
 5. 필수 검사를 바꾼다. 순서가 어긋나면 PR이 모두 막힌다.
    1. 옛 이름의 job을 그대로 둔 채 `gate`를 더한 PR을 main에 병합한다.
    2. 그 main을 반영한 다른 PR에서 `gate`가 성공하는지 보고 유지자에게 알린다.
