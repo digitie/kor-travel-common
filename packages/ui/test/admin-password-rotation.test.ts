@@ -72,7 +72,7 @@ it("동시 쓰기는 하나만 커밋하고 재개방 후에도 초기 해시를
   expect((await post()).status).toBe(503);
 });
 
-it("비밀번호를 마지막으로 저장한 때를 알려 준다", async () => {
+it("비밀번호를 마지막으로 저장한 다음 초를 알려 준다", async () => {
   const { api, post, path, options } = setup();
   expect(api.changedAt()).toBeNull();
   expect(createPasswordRotation({ ...options, path: undefined }).changedAt()).toBeNull();
@@ -80,10 +80,29 @@ it("비밀번호를 마지막으로 저장한 때를 알려 준다", async () =>
   expect(api.changedAt()).toBeNull();
   const before = Math.floor(Date.now() / 1000);
   expect((await post()).status).toBe(200);
-  expect(api.changedAt()).toBeGreaterThanOrEqual(before);
-  expect(api.changedAt()).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  const first = api.changedAt()!;
+  expect(first).toBeGreaterThan(before);
+  expect(first).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 1);
+  // 같은 초에 다시 바꿔도 값이 커진다. 앞의 변경으로 받은 세션도 끝난다.
+  const db = new DatabaseSync(path);
+  db.exec("UPDATE audit SET at=at+60 WHERE outcome='changed'");
+  db.close();
+  expect((await post(next, current, 1)).status).toBe(200);
+  expect(api.changedAt()).toBe(first + 61);
   unlinkSync(path);
   expect(() => api.changedAt()).toThrow();
+});
+
+it("형식이 틀린 요청의 기록은 최근 것만 두고 실패와 변경 기록은 지우지 않는다", async () => {
+  const { api, path, post } = setup();
+  expect((await post(randomUUID())).status).toBe(403);
+  expect((await post()).status).toBe(200);
+  const db = new DatabaseSync(path);
+  db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1500) INSERT INTO audit(actor,version,outcome) SELECT 'x',1,'invalid' FROM n");
+  expect((await api.handle(new Request("https://example.org", { method: "POST" }), true, true)).status).toBe(400);
+  const counts = db.prepare("SELECT outcome,count(*) AS n FROM audit GROUP BY outcome ORDER BY outcome").all();
+  db.close();
+  expect(counts.map((row) => [row.outcome, row.n])).toEqual([["changed", 1], ["denied", 1], ["invalid", 1000]]);
 });
 
 it("감사 갱신 실패 시 해시 변경도 롤백한다", async () => {

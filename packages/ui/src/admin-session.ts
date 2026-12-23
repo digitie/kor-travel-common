@@ -341,11 +341,16 @@ export type AdminSessionOptions = {
    */
   revocations: SessionRevocationStore;
   /**
-   * 이 시각(초)보다 먼저 발급한 세션을 끝낸다. 비밀번호를 바꾼 때를 주면(`createPasswordRotation`의 `changedAt`) 다른
-   * 기기의 세션이 끊긴다. 계정이 여럿이면 `subject`로 고르고, 없어졌거나 멈춘 계정은 `Infinity`를 준다. null이면 보지
+   * 이 시각(초)보다 먼저 발급한 세션을 끝낸다. `createPasswordRotation`의 `changedAt`을 주면 비밀번호를 바꿀 때 다른
+   * 기기의 세션이 끊긴다. 비밀번호나 계정 상태를 바꿀 때마다 커져야 한다. 새 세션의 발급 시각은 이 값 이상으로 맞춘다. 계정이 여럿이면 `subject`로 고르고, 없어졌거나 멈춘 계정은 `Infinity`를 준다. null이면 보지
    * 않고, 예외를 던지면 `unavailable`이다.
    */
   validFrom?: (subject: string) => number | null | Promise<number | null>;
+  /**
+   * 이 계정이 임시 비밀번호를 먼저 바꿔야 하는가. 참이면 `valid`가 아니라 `password_change`로 판정한다. `valid`만 받는
+   * 앱의 검사는 고치지 않아도 막는다. 예외를 던지면 `unavailable`이다.
+   */
+  passwordChangeRequired?: (subject: string) => boolean | Promise<boolean>;
   /** `Secure` 판정. 운영에서는 `forceSecure: true`를 준다. 기본은 신뢰 프록시 헤더·요청 URL. */
   https?: HttpsRequestOptions;
   now?: () => number;
@@ -353,6 +358,8 @@ export type AdminSessionOptions = {
 
 export type SessionVerification =
   | { status: "valid"; subject: string; sid: string; issuedAt: number; expiresAt: number }
+  /** 임시 비밀번호로 로그인했다. 비밀번호 변경과 로그아웃만 허용하고 나머지는 403으로 응답한다. */
+  | { status: "password_change"; subject: string; sid: string; issuedAt: number; expiresAt: number }
   | { status: "invalid" }
   /** 비밀이 없거나 약하다. 503으로 응답한다. */
   | { status: "misconfigured" }
@@ -445,17 +452,35 @@ export function createAdminSession(options: AdminSessionOptions) {
     );
   }
 
-  /** 새 세션 쿠키 값을 만든다. 비밀이 약하면 예외를 던진다. */
-  async function issue(subject: string, source: SessionSource = null): Promise<string> {
+  /** 이 시각(초)보다 먼저 발급한 세션은 끝났다. 정하지 않았으면 null이다. */
+  const validFrom = async (subject: string): Promise<number | null> => (await options.validFrom?.(subject)) ?? null;
+
+  /**
+   * 새 세션 쿠키 값을 만든다. 비밀이 약하면 예외를 던진다.
+   *
+   * 로그인은 비밀번호를 확인하기 **전에** 읽은 `validFrom(subject)`을 함께 준다. 그 뒤에 비밀번호가 바뀌었거나 계정이
+   * 멈췄으면 값이 달라지므로 예외를 던지고 세션을 주지 않는다.
+   */
+  async function issue(
+    subject: string, source: SessionSource = null, issueOptions: { validFrom?: number | null } = {},
+  ): Promise<string> {
     const secret = await readSecret();
     if (!secret) throw new Error("세션 비밀이 설정되지 않았거나 너무 약합니다.");
     const sub = subject.trim();
     if (!sub || sub.length > MAX_SUBJECT_LENGTH) throw new Error("세션 subject가 올바르지 않습니다.");
-    const issuedAt = Math.floor(now() / 1000);
+    const fp = await fingerprint(source, secret);
+    // 시각을 먼저 읽는다. 아래에서 값을 읽은 뒤에 일어난 변경은 이 시각보다 뒤라 이 세션도 끝난다.
+    const at = Math.floor(now() / 1000);
+    const from = await validFrom(sub);
+    if (issueOptions.validFrom !== undefined && issueOptions.validFrom !== from) {
+      throw new Error("확인하는 동안 비밀번호나 계정 상태가 바뀌었습니다.");
+    }
+    const issuedAt = Math.max(at, from ?? 0);
+    if (issuedAt > at + skew) throw new Error("멈춘 계정이거나 서버 시계가 마지막 변경보다 늦습니다.");
     const payload: SessionPayload = {
       aud: options.audience,
       exp: issuedAt + ttlSeconds,
-      fp: await fingerprint(source, secret),
+      fp,
       iat: issuedAt,
       sid: base64UrlEncode(randomBytes(SESSION_ID_BYTES)),
       sub,
@@ -501,9 +526,12 @@ export function createAdminSession(options: AdminSessionOptions) {
       const signed = await verifySignature(token, source);
       if (signed.status !== "signed") return signed;
       const { payload } = signed;
+      let status: "valid" | "password_change" = "valid";
       try {
-        const validFrom = (await options.validFrom?.(payload.sub)) ?? null;
-        if (validFrom !== null && payload.iat < validFrom) return { status: "invalid" };
+        // `validFrom`보다 먼저 읽는다. 나중에 읽으면 그 사이에 비밀번호를 바꿨을 때, 끝난 임시 비밀번호 세션이 `valid`가 된다.
+        if (await options.passwordChangeRequired?.(payload.sub)) status = "password_change";
+        const from = await validFrom(payload.sub);
+        if (from !== null && payload.iat < from) return { status: "invalid" };
         const ref = { sid: payload.sid, exp: payload.exp, token: token! };
         if (await revocations.isRevoked(ref, { fresh: verifyOptions.fresh === true })) {
           return { status: "invalid" };
@@ -512,7 +540,7 @@ export function createAdminSession(options: AdminSessionOptions) {
         return { status: "unavailable" };
       }
       return {
-        status: "valid",
+        status,
         subject: payload.sub,
         sid: payload.sid,
         issuedAt: payload.iat,
@@ -584,6 +612,9 @@ export function createAdminSession(options: AdminSessionOptions) {
     ttlSeconds,
     /** `validFrom`이 있어 비밀번호를 바꾸면 먼저 발급한 세션이 끝난다. */
     endsOlderSessions: options.validFrom !== undefined,
+    /** 계정이 여럿인 앱의 세션이다. 멈춘 계정과 임시 비밀번호 계정을 가려낸다. 없으면 여러 계정의 처리기가 거절한다. */
+    checksAccounts: options.validFrom !== undefined && options.passwordChangeRequired !== undefined,
+    validFrom,
     issue,
     verify,
     verifyRequest,

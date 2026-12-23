@@ -21,12 +21,15 @@ import {
   readBoundedJsonObject,
   type SameOriginOptions,
 } from "./admin-request.js";
-import { constantTimeEqual, type AdminSession, type SessionCookieOptions } from "./admin-session.js";
+import { constantTimeEqual, type AdminSession, type SessionCookieOptions, type SessionVerification } from "./admin-session.js";
 
 declare const process: { env: { NODE_ENV?: string } } | undefined;
 
 const LOGIN_BODY_MAX_BYTES = 16_384;
 const RETRY_AFTER_SECONDS = 5;
+const PASSWORD_PATH = "/password";
+/** 임시 비밀번호로 로그인한 계정도 쓰는 API. 공용 화면이 부르는 경로다. */
+const PASSWORD_CHANGE_APIS = new Set(["/api/auth/password", "/api/auth/logout"]);
 
 type SessionSource = AdminSession | (() => AdminSession);
 
@@ -54,6 +57,8 @@ export type AdminAuthOptions = {
 
 export type AdminLoginOptions = AdminAuthOptions & {
   limit: AdminLoginLimit;
+  /** 계정이 여럿이다. `limit`이 `perAccount`로 만들어지지 않았으면 만들 때 예외를 던진다. */
+  multipleAccounts?: boolean;
   /**
    * 비밀번호만 확인한다. 아이디가 달라도 부른다. 비밀번호 설정이 없으면 `PasswordMisconfiguredError`를, 저장소를 읽지
    * 못하면 다른 예외를 던진다. 둘 다 503이고 실패 횟수에 넣지 않는다. 틀린 비밀번호를 예외로 알리지 않는다.
@@ -64,21 +69,32 @@ export type AdminLoginOptions = AdminAuthOptions & {
   verifyPassword: (password: string, username: string | null) => Promise<boolean>;
   /** `createLoginPathSanitizer`의 결과. */
   sanitizeNext: (next: string | null) => string;
+  /** 비밀번호가 맞은 뒤, 세션을 주기 전에 부른다. 예외를 던지면 로그인은 503이다. */
+  onLogin?: (subject: string) => void | Promise<void>;
+  /** 임시 비밀번호를 바꾸는 화면. 기본 `/password`. */
+  passwordPath?: string;
 };
 
 export type AdminLogoutOptions = AdminAuthOptions & {
   /** 기본 `json`(200 `{ok: true}`). `redirect`는 303으로 로그인 화면에 보낸다. */
   respond?: "json" | "redirect";
+  /** 로그인 화면의 경로. 기본 `/login`. */
+  loginPath?: string;
 };
 
 export type AdminPasswordHandlerOptions = Pick<AdminAuthOptions, "session" | "origin"> & {
   /** 이 세션(계정 이름)이 자기 비밀번호를 바꿀 수 있는가. */
-  isAdmin: (subject: string) => boolean | Promise<boolean>;
+  canChangePassword: (subject: string) => boolean | Promise<boolean>;
   /** `createPasswordRotation(...)` 또는 같은 계약의 저장소. 세션이 없으면 `subject`는 빈 글자다. */
   rotation: (subject: string) => { handle(request: Request, authenticated: boolean, sameOrigin: boolean): Promise<Response> };
 };
 
-export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> & Pick<AdminLoginOptions, "sanitizeNext">;
+export type AdminPageGateOptions = Pick<AdminAuthOptions, "session" | "origin"> & Pick<AdminLoginOptions, "sanitizeNext"> & {
+  /** 로그인 화면의 경로. 기본 `/login`. */
+  loginPath?: string;
+  /** 임시 비밀번호를 바꾸는 화면. 기본 `/password`. */
+  passwordPath?: string;
+};
 
 /** 비밀번호 해시의 머리말. 앞에 붙은 따옴표와 공백은 건너뛴다. */
 const HASH_LIKE_RE = /^["'`\s]*(?:pbkdf2[_:$-]|\$(?:2[abxy]|argon2(?:id|i|d)|scrypt|[56])\$)/i;
@@ -114,6 +130,21 @@ function sessionOf(source: SessionSource): AdminSession {
   return typeof source === "function" ? source() : source;
 }
 
+/** 로그인한 계정의 이름. 임시 비밀번호를 아직 바꾸지 않은 계정도 돌려준다. */
+function signedIn(verified: SessionVerification): string | null {
+  return verified.status === "valid" || verified.status === "password_change" ? verified.subject : null;
+}
+
+/**
+ * 계정이 여럿인데 세션에 계정 상태를 보는 옵션이 없으면 이유를 남기고 거짓을 준다. 그대로 두면 멈춘 계정의 세션이 계속
+ * 유효하다. 세션을 늦게 만드는 앱이 있어 요청 때 본다.
+ */
+export function sessionChecksAccounts(session: AdminSession): boolean {
+  if (session.checksAccounts) return true;
+  console.error("[admin-auth] 계정이 여럿인데 세션이 계정 상태를 확인하지 않습니다. createAdminSession에 ...accounts.session을 주세요.");
+  return false;
+}
+
 function reply(status: number, body: Record<string, unknown>, headers: Record<string, string> = {}): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 }
@@ -144,11 +175,19 @@ function auditor(options: AdminAuthOptions, request: Request, eventType: AuthAud
 
 /** `POST /api/auth/login`. 본문은 `{username, password, next?}`, 성공은 `{ok: true, next}`와 세션 쿠키다. */
 export function createAdminLoginHandler(options: AdminLoginOptions) {
+  if (options.multipleAccounts && !options.limit.perAccount) {
+    throw new Error("계정이 여럿이면 createAdminLoginLimit에 perAccount: true를 줘야 합니다.");
+  }
   return async function login(request: Request): Promise<Response> {
     const audit = auditor(options, request, "login");
     if (!isSameOriginRequest(request, options.origin())) {
       await audit.record("denied", "invalid_origin");
       return reply(403, { error: "INVALID_ORIGIN" });
+    }
+    const session = sessionOf(options.session);
+    if (options.multipleAccounts && !sessionChecksAccounts(session)) {
+      await audit.record("failed", "misconfigured");
+      return reply(503, { error: "AUTH_MISCONFIGURED" });
     }
     const body = await readBoundedJsonObject(request, LOGIN_BODY_MAX_BYTES);
     if (!body.ok) {
@@ -157,23 +196,25 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
       return tooLarge ? reply(413, { error: "PAYLOAD_TOO_LARGE" }) : reply(400, { error: "INVALID_JSON" });
     }
     const text = (key: string) => (typeof body.value[key] === "string" ? body.value[key] : "");
-    const session = sessionOf(options.session);
     const attempted = text("username").trim();
     let account: string | null = null;
-    let lookupError: unknown;
-    try {
+    let validFrom: number | null = null;
+    let nextPath = options.sanitizeNext(text("next") || null);
+    const about: Pick<AuthAuditEvent, "attemptedUsername" | "nextPath"> = { attemptedUsername: null, nextPath };
+
+    async function findAccount() {
       const found = await options.username(attempted);
       account = found === null ? null : found?.trim() ?? "";
-    } catch (error) {
-      lookupError = error ?? new Error("계정 조회 실패");
+      about.attemptedUsername = auditUsername(attempted, account);
     }
-    const nextPath = options.sanitizeNext(text("next") || null);
-    const about = { attemptedUsername: auditUsername(attempted, account), nextPath };
 
+    // 계정은 실패 제한을 통과한 뒤에 찾는다. 막힌 요청은 저장소를 읽지 않는다.
     async function verify(): Promise<LoginVerificationResult> {
-      if (lookupError) throw lookupError;
+      await findAccount();
       // 쿠키 없이 물으면 비밀 설정만 확인한다.
       if (account === "" || (await session.verify(undefined)).status === "misconfigured") return "misconfigured";
+      // 비밀번호를 확인하기 전에 읽는다. 세션을 주기 직전에 달라졌으면 그 사이에 비밀번호나 계정이 바뀐 것이다.
+      validFrom = await session.validFrom(attempted);
       // 아이디가 틀려도 비밀번호를 계산한다. 바로 답하면 응답 시간으로 아이디가 드러난다.
       let matched: boolean;
       try {
@@ -190,7 +231,9 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
     const attempt = await options.limit.attempt(audit.clientIp, () => verify().catch((error: unknown) => {
       unavailableReason = "password_state_unavailable";
       throw error;
-    }));
+    }), attempted);
+    // 계정이 하나면 이름은 설정값이라, 비밀번호를 보기 전에 끝난 요청의 기록에도 남긴다.
+    if (!options.multipleAccounts && about.attemptedUsername === null) await findAccount().catch(() => undefined);
     switch (attempt.outcome) {
       case "limited":
         await audit.record("denied", "rate_limited", about);
@@ -210,7 +253,11 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
 
     let token: string;
     try {
-      token = await session.issue(attempted, request);
+      await options.onLogin?.(attempted);
+      token = await session.issue(attempted, request, { validFrom });
+      if (options.multipleAccounts && (await session.verify(token, request)).status === "password_change") {
+        nextPath = options.passwordPath ?? PASSWORD_PATH;
+      }
       // 새 쿠키가 이전 쿠키를 덮어쓰므로 이전 세션을 폐기한다. 폐기하지 못하면 복사된 쿠키가 남으니 로그인도 멈춘다.
       if ((await session.revoke(session.readCookie(request), request)) === "unavailable") throw new Error("폐기 실패");
     } catch {
@@ -233,7 +280,7 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
     const session = sessionOf(options.session);
     const cookie = session.readCookie(request);
     const verified = await session.verify(cookie, request);
-    const about = { attemptedUsername: verified.status === "valid" ? verified.subject : null };
+    const about = { attemptedUsername: signedIn(verified) };
     const revoked = await session.revoke(cookie, request);
     if (revoked === "unavailable") {
       // 폐기되지 않은 세션의 쿠키를 지우면 사용자가 다시 시도할 수 없다.
@@ -243,14 +290,14 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
     if (revoked === "revoked") await audit.record("succeeded", "user_logout", about);
     // 앞단에서 TLS를 끝내므로 요청 URL로 절대 주소를 만들지 않는다.
     const response = options.respond === "redirect"
-      ? new Response(null, { status: 303, headers: { location: "/login", "cache-control": "no-store" } })
+      ? new Response(null, { status: 303, headers: { location: options.loginPath ?? "/login", "cache-control": "no-store" } })
       : reply(200, { ok: true });
     return setCookie(response, session.cookieName, "", session.expiredCookieOptions(request));
   };
 }
 
 /**
- * `GET`·`POST /api/auth/password`. 세션과 관리자 역할을 확인한 뒤 비밀번호 저장소에 넘긴다. 바꾸면 지금 기기에는 새
+ * `GET`·`POST /api/auth/password`. 세션과 `canChangePassword`를 확인한 뒤 비밀번호 저장소에 넘긴다. 바꾸면 지금 기기에는 새
  * 세션을 준다. 다른 기기의 세션은 `createAdminSession`의 `validFrom`을 준 앱에서 끝난다.
  */
 export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions) {
@@ -265,9 +312,9 @@ export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions)
     const verified = await session.verify(cookie, request, { fresh: true });
     const { status } = verified;
     if (status === "unavailable" || status === "misconfigured") return reply(503, { error: "UNAVAILABLE" });
-    const authenticated = status === "valid";
-    const subject = verified.status === "valid" ? verified.subject : "";
-    if (authenticated && !(await options.isAdmin(subject))) return reply(403, { error: "FORBIDDEN" });
+    const subject = signedIn(verified) ?? "";
+    const authenticated = subject !== "";
+    if (authenticated && !(await options.canChangePassword(subject))) return reply(403, { error: "FORBIDDEN" });
     // 비밀번호 변경은 앱이 Origin 없는 요청을 허용해도 Origin을 요구한다.
     const sameOrigin = isSameOriginRequest(request, { ...options.origin(), allowMissingOrigin: false });
     const response = await options.rotation(subject).handle(request, authenticated, sameOrigin);
@@ -293,26 +340,33 @@ function redirect(request: Request, target: string): Response {
 
 /**
  * 화면 진입 검사. 통과면 null이고, 아니면 그대로 돌려줄 응답이다. 공개 경로는 부르기 전에 앱이 거른다. `/login`은
- * 유효한 세션이면 원래 가려던 화면으로 보내고, 아니면 통과시킨다. `/api/`는 화면 이동 대신 401로 답한다.
+ * 유효한 세션이면 원래 가려던 화면으로 보내고, 아니면 통과시킨다. `/api/`는 화면 이동 대신 401로 답한다. 임시 비밀번호로
+ * 로그인한 계정은 비밀번호 변경 화면과 API, 로그아웃만 통과시킨다.
  */
 export function createAdminPageGate(options: AdminPageGateOptions) {
   return async function gate(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
     const api = url.pathname.startsWith("/api/");
-    const loginPage = url.pathname === "/login";
+    const loginPath = options.loginPath ?? "/login";
+    const loginPage = url.pathname === loginPath;
     if (isStateChangingMethod(request.method) && !isSameOriginRequest(request, options.origin())) {
       return reply(403, { error: "INVALID_ORIGIN" });
     }
     const session = sessionOf(options.session);
     // 쿠키가 없으면 폐기 저장소와 비밀을 확인할 것도 없다.
-    const status = session.readCookie(request) ? (await session.verifyRequest(request)).status : "invalid";
+    const { status }: SessionVerification = session.readCookie(request) ? await session.verifyRequest(request) : { status: "invalid" };
     if (status === "unavailable") return unavailable();
+    if (status === "password_change") {
+      const passwordPath = options.passwordPath ?? PASSWORD_PATH;
+      if (url.pathname === passwordPath || PASSWORD_CHANGE_APIS.has(url.pathname)) return null;
+      return api ? reply(403, { error: "PASSWORD_CHANGE_REQUIRED" }) : redirect(request, passwordPath);
+    }
     if (status === "valid" && !loginPage) return null;
     // react-doctor-disable-next-line react-doctor/clickjacking-redirect-risk -- `sanitizeNext`를 거치고 `redirect`가 같은 출처인지 다시 확인한다.
     if (status === "valid") return redirect(request, options.sanitizeNext(url.searchParams.get("next")));
     if (loginPage) return null;
     if (api) return status === "misconfigured" ? unavailable() : reply(401, { error: "AUTH_REQUIRED" });
     // 설정 오류는 다시 시도해도 풀리지 않는다. 로그인 화면으로 보내 그 화면의 안내를 보게 한다.
-    return redirect(request, `/login?${new URLSearchParams({ next: `${url.pathname}${url.search}` })}`);
+    return redirect(request, `${loginPath}?${new URLSearchParams({ next: `${url.pathname}${url.search}` })}`);
   };
 }

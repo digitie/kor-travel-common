@@ -392,6 +392,10 @@
       "types": "./dist/storage.d.ts",
       "import": "./dist/storage.js"
     },
+    "./settings-accounts": {
+      "types": "./dist/settings-accounts.d.ts",
+      "import": "./dist/settings-accounts.js"
+    },
     "./settings": {
       "types": "./dist/settings.d.ts",
       "import": "./dist/settings.js"
@@ -407,6 +411,10 @@
     "./admin-menu": {
       "types": "./dist/admin-menu.d.ts",
       "import": "./dist/admin-menu.js"
+    },
+    "./admin-accounts": {
+      "types": "./dist/admin-accounts.d.ts",
+      "import": "./dist/admin-accounts.js"
     },
     "./admin-password-rotation": {
       "types": "./dist/admin-password-rotation.d.ts",
