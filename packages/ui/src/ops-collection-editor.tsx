@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 간격과 시각 바꾸기. 고칠 때마다 서버의 미리 보기(`GET {ops}/collections/{schedule}/preview`)로 막는 이유와 경고를
+// 받는다. 막는 판정은 저장할 때 서버가 다시 한다. 결과를 모르는 요청은 같은 키와 본문으로만 다시 보낸다.
+"use client";
+
+import { AlertTriangle } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import type { OpsCollection, OpsCollectionPreview, OpsPreviewSide } from "./ops-contract.js";
+import { Alert, AlertDescription, AlertTitle } from "./alert.js";
+import { Button } from "./button.js";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog.js";
+import { Input } from "./input.js";
+import { Label } from "./label.js";
+import { NativeSelect, NativeSelectOption } from "./native-select.js";
+import { newActionId } from "./ops-action-button.js";
+import {
+  SCHEDULE_INTERVALS, WEEKDAY_NAMES, choiceFromCron, choiceStep, cronFromChoice, formatDay, formatSpan, formatWhen,
+  type ScheduleChoice,
+} from "./ops-collection-model.js";
+import { CollectionTimeline } from "./ops-collection-timeline.js";
+import { CronText } from "./ops-collection-parts.js";
+import { isReasonValid } from "./ops-confirm.js";
+import { useOpsQuery } from "./ops-query.js";
+import type { OpsActionHandlers, OpsScreenActionRequest } from "./ops-screen-parts.js";
+import { disabledReasonLabel } from "./ops-status.js";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
+import { cn } from "./utils.js";
+
+export type CollectionEditorProps = {
+  item: OpsCollection;
+  /** 열 때 채울 주기. "추천대로 바꾸기"면 추천 cron이다. */
+  initialCron?: string;
+  loadPreview: (schedule: string, cron: string, signal: AbortSignal) => Promise<OpsCollectionPreview>;
+  actions: Pick<OpsActionHandlers, "run" | "checkStatus">;
+  onClose: () => void;
+  /** 저장이 확정된 뒤. `applied`가 거짓이면 저장만 되고 아직 반영되지 않았다. */
+  onSaved: (message: string) => void;
+};
+
+const TITLES: Readonly<Record<string, string>> = {
+  OVERLAP: "다른 수집과 많이 겹칩니다",
+  MEMORY_SHORT: "메모리가 모자랄 수 있습니다",
+  RUNS_NOW: "저장하자마자 한 번 돌 수 있습니다",
+  SKIPS_RUN: "다음 실행이 늦어집니다",
+};
+const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
+const spansText = (seconds: number | null) => (seconds === null ? null : formatSpan(seconds));
+
+function Field({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+  return <div className="grid min-w-0 content-start gap-1.5"><Label htmlFor={id}>{label}</Label>{children}</div>;
+}
+
+function Choices({ value, onChange, timeOnly, disabled }: {
+  value: ScheduleChoice; onChange: (next: ScheduleChoice) => void; timeOnly: boolean; disabled: boolean;
+}) {
+  const id = useId();
+  const set = (part: Partial<ScheduleChoice>) => onChange({ ...value, ...part });
+  const step = choiceStep(value.every);
+  const minutes = value.every.startsWith("m") && step > 0;
+  const hours = value.every.startsWith("h") && step > 0;
+  return (
+    <>
+      <Field label="간격" id={`${id}every`}>
+        <NativeSelect id={`${id}every`} className="w-full" value={value.every} disabled={disabled || timeOnly}
+          onChange={(event) => set({ every: event.target.value, raw: cronFromChoice(value) ?? value.raw })}>
+          {SCHEDULE_INTERVALS.map(([key, label]) => <NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
+      {value.every === "raw" ? (
+        <Field label="cron" id={`${id}raw`}>
+          <Input id={`${id}raw`} className="font-mono" value={value.raw} disabled={disabled} maxLength={120} autoComplete="off" spellCheck={false}
+            onChange={(event) => set({ raw: event.target.value })} />
+        </Field>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          {value.every === "week" && (
+            <Field label="요일" id={`${id}week`}>
+              <NativeSelect id={`${id}week`} className="w-full" value={value.weekday} disabled={disabled} onChange={(event) => set({ weekday: Number(event.target.value) })}>
+                {WEEKDAY_NAMES.map((name, index) => <NativeSelectOption key={name} value={index}>{name}요일</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {value.every === "month" && (
+            <Field label="날짜" id={`${id}day`}>
+              <NativeSelect id={`${id}day`} className="w-full" value={value.day} disabled={disabled} onChange={(event) => set({ day: Number(event.target.value) })}>
+                {range(28, 1).map((day) => <NativeSelectOption key={day} value={day}>{day}일</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {!minutes && !(hours && step === 1) && (
+            <Field label={hours ? "첫 회차" : "시"} id={`${id}hour`}>
+              <NativeSelect id={`${id}hour`} className="w-full" value={hours ? value.hour % step : value.hour} disabled={disabled} onChange={(event) => set({ hour: Number(event.target.value) })}>
+                {range(hours ? step : 24).map((hour) => <NativeSelectOption key={hour} value={hour}>{hour}시</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+          )}
+          <Field label="시작 분" id={`${id}minute`}>
+            <NativeSelect id={`${id}minute`} className="w-full" value={minutes ? value.minute % step : value.minute} disabled={disabled} onChange={(event) => set({ minute: Number(event.target.value) })}>
+              {range(minutes ? step : 60).map((minute) => <NativeSelectOption key={minute} value={minute}>{String(minute).padStart(2, "0")}분</NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number }) {
+  const { before, after } = preview;
+  if (!after) return null;
+  const crowded = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.join(", ") : "없음");
+  const calls = (side: OpsPreviewSide) => (side.calls_per_day === null ? "모름" : `최대 ${side.calls_per_day.toLocaleString("ko-KR")}번`);
+  const over = preview.blockers.some((issue) => issue.code === "DAILY_BUDGET_EXCEEDED");
+  const rows: [string, ReactNode, ReactNode, boolean?][] = [
+    ["간격과 시각", <CronText key="a" view={before.view} />, <CronText key="b" view={after.view} />],
+    ["하루 실행", `${before.runs_per_day}번`, `${after.runs_per_day}번`],
+    ["하루 호출", calls(before), <>{calls(after)}{preview.daily_share !== null && ` (정한 몫 ${preview.daily_share.toLocaleString("ko-KR")}번)`}</>, over],
+    ["많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0],
+    ["다음 실행", formatWhen(before.next_run_at, now), formatWhen(after.next_run_at, now)],
+  ];
+  return (
+    <Table aria-label="바꾸기 전과 뒤">
+      <TableHeader><TableRow><TableHead className="w-28"><span className="sr-only">항목</span></TableHead><TableHead>지금</TableHead><TableHead>바꾼 뒤</TableHead></TableRow></TableHeader>
+      <TableBody>{rows.map(([name, old, next, warn]) => (
+        <TableRow key={name}>
+          <TableCell className="whitespace-normal">{name}</TableCell>
+          <TableCell className="whitespace-normal text-kt-text-secondary">{old}</TableCell>
+          <TableCell className={cn("whitespace-normal", warn && "font-medium text-kt-warning")}>{next}</TableCell>
+        </TableRow>
+      ))}</TableBody>
+    </Table>
+  );
+}
+
+function savedMessage(label: string, effect: Record<string, unknown> | null | undefined): string {
+  return effect?.applied === false ? `${label} 주기를 저장했습니다. 아직 반영하지 못해 몇 분 안에 다시 시도합니다.` : `${label} 주기를 바꿨습니다.`;
+}
+
+export function CollectionEditor({ item, initialCron, loadPreview, actions, onClose, onSaved }: CollectionEditorProps) {
+  const id = useId();
+  const [choice, setChoice] = useState(() => choiceFromCron(initialCron ?? item.current.cron));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // 결과를 모르는 요청. 확정될 때까지 값을 고칠 수 없다.
+  const [pending, setPending] = useState<OpsScreenActionRequest | null>(null);
+  const alive = useRef(true);
+  const cron = cronFromChoice(choice);
+  const same = cron === item.current.cron && item.applied;
+  const { data, failed, loading, retry } = useOpsQuery(["collection-preview", item.schedule, cron], async (signal) => ({
+    cron, preview: await loadPreview(item.schedule, cron ?? "", signal), at: Date.now(),
+  }), { enabled: cron !== null, delayMs: 300 });
+  // 새 결과가 올 때까지 앞 결과를 흐리게 남겨 화면이 출렁이지 않게 한다.
+  const [last, setLast] = useState(data);
+  if (data && data !== last) setLast(data);
+  const shown = data ?? last;
+  const preview = shown?.preview;
+  const blockers = preview?.blockers ?? [];
+  const warnings = preview?.warnings ?? [];
+  const crowded = blockers.length === 0 && warnings.some((issue) => issue.code === "OVERLAP" || issue.code === "MEMORY_SHORT");
+  const interval = blockers.find((issue) => issue.code === "INTERVAL_OUT_OF_RANGE");
+  const timeOnly = !item.edit.editable.includes("interval");
+  const limits = [["가장 짧게", spansText(item.edit.min_interval_seconds)], ["가장 길게", spansText(item.edit.max_interval_seconds)]]
+    .filter(([, text]) => text).map((parts) => parts.join(" ")).join(", ");
+  const locked = busy || pending !== null;
+
+  async function send(request: OpsScreenActionRequest, check: boolean) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      let response = check ? await actions.checkStatus(request.actionId).catch(() => null) : null;
+      response ??= await actions.run(request);
+      if (!alive.current) return;
+      if (response.result === "unknown") {
+        setPending(request);
+        setNotice("저장됐는지 확인하지 못했습니다. 다시 확인해 주세요.");
+      } else {
+        setPending(null);
+        if (response.result === "accepted" || response.result === "unchanged") {
+          alive.current = false;
+          onSaved(savedMessage(item.label, response.effect));
+        } else {
+          setNotice(disabledReasonLabel(response.reason_code) || "저장하지 못했습니다.");
+          retry();
+        }
+      }
+    } catch {
+      if (!alive.current) return;
+      setPending(request);
+      setNotice("저장됐는지 확인하지 못했습니다. 다시 확인해 주세요.");
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  function save() {
+    if (cron === null || !data) return;
+    const reset = cron === item.default.cron && item.allowed_actions.some((action) => action.action === "schedule.clear_cron" && !action.disabled_reason);
+    void send({
+      action: reset ? "schedule.clear_cron" : "schedule.set_cron", actionId: newActionId(),
+      target: { kind: "schedule", id: item.schedule }, reason: reason.trim(),
+      params: { expected_revision: data.preview.revision, ...(reset ? {} : { cron }) },
+    }, false);
+  }
+
+  const suggest = (label: string, text: string, value: string, note?: string) => (
+    <div className="grid gap-2 rounded-kt-control bg-kt-info-tint p-3 text-sm">
+      <p><strong className="font-semibold">{label}:</strong> {text}</p>
+      {note && <p className="text-xs text-kt-text-secondary">{note}</p>}
+      {value !== cron && <Button variant="outline" size="sm" className="w-fit" disabled={locked} onClick={() => setChoice(choiceFromCron(value))}>{label === "추천" ? "추천대로 바꾸기" : "기본값으로 되돌리기"}</Button>}
+    </div>
+  );
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) { alive.current = false; onClose(); } }}>
+      <DialogContent size="xl" onOpenAutoFocus={(event) => event.preventDefault()}
+        className="max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none">
+        <DialogHeader>
+          <DialogTitle className="text-kt-lg font-semibold">{item.label} 주기 바꾸기</DialogTitle>
+          <DialogDescription>지금 {[item.current.text, ...item.current.notes.slice(0, 1)].join(", ")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+          <div className="grid content-start gap-4">
+            <Choices value={choice} onChange={setChoice} timeOnly={timeOnly} disabled={locked} />
+            {interval ? <p className="text-xs text-kt-destructive">{interval.message}</p>
+              : <p className="text-xs text-kt-text-secondary">{timeOnly ? "이 수집은 시각만 바꿀 수 있습니다." : limits}</p>}
+            {suggest("추천", [item.recommended.text, ...item.recommended.notes].join(", "), item.recommended.cron, item.recommended.reason)}
+            {item.default.cron !== item.recommended.cron && item.default.cron !== item.current.cron && suggest("기본값", item.default.text, item.default.cron)}
+            <Field label="바꾸는 이유" id={`${id}why`}>
+              <Input id={`${id}why`} value={reason} placeholder="5자 이상" maxLength={500} disabled={locked} onChange={(event) => setReason(event.target.value)} />
+            </Field>
+          </div>
+          <div aria-busy={loading || undefined} className={cn("grid min-w-0 content-start gap-4", loading && shown && "opacity-60")}>
+            {cron === null && <p className="text-sm text-kt-text-secondary">간격과 시각을 정해 주세요.</p>}
+            {failed && <Alert><AlertTriangle aria-hidden="true" /><AlertTitle>겹치는지 확인하지 못했습니다</AlertTitle><AlertDescription><Button variant="outline" size="sm" onClick={retry}>다시 확인</Button></AlertDescription></Alert>}
+            {!shown && loading && <p role="status" className="text-sm text-kt-text-secondary">겹치는지 확인하고 있습니다…</p>}
+            <div role="status" className="grid gap-4 empty:hidden">
+              {blockers.length > 0 && (
+                <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
+                  <AlertDescription>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
+              )}
+              {!same && blockers.length === 0 && warnings.map((issue) => (
+                <Alert key={issue.code} className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
+                  <AlertTitle>{TITLES[issue.code] ?? "확인해 주세요"}</AlertTitle><AlertDescription className="text-kt-text-primary">{issue.message}</AlertDescription></Alert>
+              ))}
+            </div>
+            {preview && blockers.length === 0 && preview.timeline && (() => {
+              const day = formatDay(preview.timeline.start);
+              const today = day === formatDay(preview.timeline.now);
+              return <div className="grid gap-2">
+                {!today && <p className="text-xs text-kt-text-secondary">오늘은 돌지 않아 {day} 하루를 보입니다.</p>}
+                <CollectionTimeline data={preview.timeline} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
+              </div>;
+            })()}
+            {preview && <Compare preview={preview} now={shown.at} />}
+          </div>
+        </div>
+        <DialogFooter className="max-sm:sticky max-sm:-bottom-4 max-sm:z-20 max-sm:-mb-4 max-sm:rounded-none max-sm:bg-kt-surface-subtle">
+          {notice && <p role="alert" className="text-sm text-kt-destructive sm:mr-auto sm:self-center">{notice}</p>}
+          <Button variant="outline" disabled={busy} onClick={() => { alive.current = false; onClose(); }}>{pending ? "닫기" : "취소"}</Button>
+          {pending ? <Button disabled={busy} onClick={() => void send(pending, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
+            : <Button disabled={busy || same || !data || blockers.length > 0 || !isReasonValid(reason)} onClick={save}>
+              {busy ? "저장하고 반영하는 중…" : crowded && !same ? "겹쳐도 저장" : "저장"}</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

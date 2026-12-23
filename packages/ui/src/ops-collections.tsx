@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 수집 일정·부하·설명 화면(설계 docs/architecture/schedule-settings.md §11). 앱은 인증을 포함한 GET 하나와 동작 처리기를 준다.
+"use client";
+
+import { useState, type ReactNode } from "react";
+import type {
+  OpsCollection, OpsCollectionDetail, OpsCollectionList, OpsCollectionLive, OpsCollectionPreview, OpsCollectionTimeline, OpsEnvelope,
+} from "./ops-contract.js";
+import { AdminSectionCard } from "./admin-section-card.js";
+import { Button } from "./button.js";
+import { CollectionDetailView } from "./ops-collection-detail.js";
+import { CollectionEditor } from "./ops-collection-editor.js";
+import { CollectionLoadView } from "./ops-collection-load.js";
+import { CollectionInterval, CrowdedRuns, LastRun, LockedReason, NextRun, PeakMemory, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
+import { CollectionTimeline } from "./ops-collection-timeline.js";
+import { useOpsQuery } from "./ops-query.js";
+import { OpsLink, OpsScreenFallback, type OpsActionHandlers } from "./ops-screen-parts.js";
+import { disabledReasonLabel } from "./ops-status.js";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
+import { cn } from "./utils.js";
+
+export { CollectionTimeline } from "./ops-collection-timeline.js";
+
+export type OpsCollectionsView = { name: "list" } | { name: "load"; schedule?: string } | { name: "detail"; schedule: string };
+
+export type OpsCollectionsScreenProps = {
+  /** 운영 API 접두어와 인증을 붙인 GET. `createOpsReaders(...).read`와 같은 순서다. */
+  read: <T>(signal: AbortSignal, path: string, params?: Record<string, string>) => Promise<OpsEnvelope<T>>;
+  /** 없으면 보기만 한다. */
+  actions?: Pick<OpsActionHandlers, "run" | "checkStatus">;
+  view: OpsCollectionsView;
+  links: { list: string; load: string; detail: (schedule: string) => string };
+  /** 목록 위에 더할 안내. */
+  notice?: ReactNode;
+};
+
+type Edit = { item: OpsCollection; cron?: string };
+
+function canEdit(item: OpsCollection): boolean {
+  return item.allowed_actions.some((action) => action.action === "schedule.set_cron" && !action.disabled_reason);
+}
+
+function Tabs({ active, links }: { active: "list" | "load"; links: OpsCollectionsScreenProps["links"] }) {
+  return (
+    <nav aria-label="수집 화면" className="inline-flex w-fit items-center rounded-lg bg-muted p-[3px] text-sm">
+      {([["list", "일정", links.list], ["load", "부하", links.load]] as const).map(([name, label, href]) => (
+        <a key={name} href={href} aria-current={name === active ? "page" : undefined}
+          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-sm:min-h-11 max-sm:content-center max-sm:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
+      ))}
+    </nav>
+  );
+}
+
+function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
+  if (item.edit.locked_reason) return <LockedReason reason={item.edit.locked_reason} />;
+  const blocked = item.allowed_actions.find((action) => action.action === "schedule.set_cron")?.disabled_reason;
+  if (blocked) return <LockedReason reason={disabledReasonLabel(blocked)} />;
+  if (!onEdit || !canEdit(item)) return null;
+  return <Button variant="outline" size="sm" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
+}
+
+function CollectionTable({ items, now, links, onEdit }: {
+  items: readonly OpsCollection[]; now: number; links: OpsCollectionsScreenProps["links"]; onEdit?: (edit: Edit) => void;
+}) {
+  return (
+    <>
+      <div className="hidden lg:block">
+        <Table aria-label="수집">
+          <TableHeader><TableRow>{["수집", "간격과 시각", "다음 실행", "최근 실행", "최대 메모리", "겹침"].map((name) => <TableHead key={name}>{name}</TableHead>)}<TableHead><span className="sr-only">바꾸기</span></TableHead></TableRow></TableHeader>
+          <TableBody>{items.map((item) => (
+            <TableRow key={item.schedule} className="tabular-nums">
+              <TableCell className="whitespace-normal"><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink><span className="block text-xs text-kt-text-secondary">{item.kind_label}</span></TableCell>
+              <TableCell className="whitespace-normal"><CollectionInterval item={item} /></TableCell>
+              <TableCell className="whitespace-normal"><NextRun item={item} now={now} /></TableCell>
+              <TableCell className="whitespace-normal"><LastRun run={item.last_run} now={now} /></TableCell>
+              <TableCell><PeakMemory load={item.last_load} /></TableCell>
+              <TableCell><CrowdedRuns count={item.crowded_runs} /></TableCell>
+              <TableCell className="text-right"><ChangeButton item={item} onEdit={onEdit} /></TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+      </div>
+      <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
+        <li key={item.schedule} className="grid gap-2 py-3 text-sm first:pt-0">
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
+            <span className="shrink-0"><ChangeButton item={item} onEdit={onEdit} /></span>
+          </div>
+          <CollectionInterval item={item} />
+          <dl className={cn(SMALL_LIST, "tabular-nums")}>
+            <dt>다음 실행</dt><dd><NextRun item={item} now={now} /></dd>
+            <dt>최근 실행</dt><dd><LastRun run={item.last_run} now={now} /></dd>
+            <dt>최대 메모리</dt><dd><PeakMemory load={item.last_load} inline /></dd>
+            <dt>겹침</dt><dd><CrowdedRuns count={item.crowded_runs} /></dd>
+          </dl>
+        </li>
+      ))}</ul>
+    </>
+  );
+}
+
+function summary(items: readonly OpsCollection[]): string {
+  const different = items.filter((item) => !item.matches_recommended).length;
+  const crowded = items.filter((item) => item.crowded_runs).length;
+  return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개`;
+}
+
+export function OpsCollectionsScreen({ read, actions, view, links, notice }: OpsCollectionsScreenProps) {
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const path = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
+  const isDetail = view.name === "detail";
+  const list = useOpsQuery("collections", async (signal) => ({
+    items: (await read<OpsCollectionList>(signal, "/collections")).data.items, at: Date.now(),
+  }), { enabled: !isDetail });
+  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data, { enabled: view.name === "list" });
+  const detail = useOpsQuery(["collection", isDetail ? view.schedule : ""], async (signal) => ({
+    data: (await read<OpsCollectionDetail>(signal, path(isDetail ? view.schedule : ""))).data, at: Date.now(),
+  }), { enabled: isDetail });
+  const refresh = () => { list.refresh(); timeline.refresh(); detail.refresh(); };
+  useVisibleInterval(list.refresh, 60_000, view.name === "list" && !edit);
+  useVisibleInterval(timeline.refresh, 60_000, view.name === "list" && !edit);
+  const open = actions ? setEdit : undefined;
+
+  return (
+    <div data-slot="ops-collections" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+      {(!isDetail || notice) && <div className="flex flex-wrap items-center justify-between gap-3">{!isDetail && <Tabs active={view.name} links={links} />}{notice}</div>}
+      <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
+      {view.name === "list" && <>
+        <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
+          {timeline.data ? <CollectionTimeline data={timeline.data} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
+        </AdminSectionCard>
+        <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
+          {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}
+        </AdminSectionCard>
+      </>}
+      {view.name === "load" && (list.data ? <CollectionLoadView key={view.schedule} initial={view.schedule} collections={list.data.items}
+        loadLive={async (signal) => (await read<OpsCollectionLive>(signal, "/collections/live")).data}
+        loadDetail={async (schedule, signal) => (await read<OpsCollectionDetail>(signal, path(schedule))).data} />
+        : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />)}
+      {isDetail && (detail.data ? <CollectionDetailView detail={detail.data.data} now={detail.data.at}
+        onEdit={open && canEdit(detail.data.data.collection) ? (cron) => open({ item: detail.data!.data.collection, cron }) : undefined} />
+        : <OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} />)}
+      {edit && actions && <CollectionEditor item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
+        loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${path(schedule)}/preview`, { cron })).data}
+        onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
+    </div>
+  );
+}

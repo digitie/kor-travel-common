@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+// 수집 화면의 순수 함수: 고른 간격과 시각 ↔ cron, 시각·크기 표기, 시간표 칸 계산.
+// cron의 뜻과 허용 여부는 서버가 판정한다. 여기서는 화면에서 고른 값을 식으로 옮기기만 한다.
+import type { OpsCollectionTimeline } from "./ops-contract.js";
+import { formatKst, toKstDate } from "./ops-time-format.js";
+
+export type ScheduleChoice = {
+  /** `m15`(분), `h4`(시간), `day`, `week`, `month`, `raw`(직접 입력). */
+  every: string;
+  hour: number;
+  minute: number;
+  weekday: number;
+  day: number;
+  raw: string;
+};
+
+export const SCHEDULE_INTERVALS: readonly (readonly [value: string, label: string])[] = [
+  ["m5", "5분마다"], ["m10", "10분마다"], ["m15", "15분마다"], ["m20", "20분마다"], ["m30", "30분마다"],
+  ["h1", "1시간마다"], ["h2", "2시간마다"], ["h3", "3시간마다"], ["h4", "4시간마다"], ["h6", "6시간마다"],
+  ["h8", "8시간마다"], ["h12", "12시간마다"], ["day", "매일"], ["week", "매주"], ["month", "매월"], ["raw", "직접 입력(cron)"],
+];
+export const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+const number = (text: string) => (/^\d{1,2}$/.test(text) ? Number(text) : null);
+
+/** 분·시 칸이 같은 간격으로 하루(한 시간)를 채우면 [첫 값, 간격]. */
+function steps(field: string, size: number): [first: number, step: number] | null {
+  if (field === "*") return [0, 1];
+  const match = /^(\*|\d{1,2})(?:-(\d{1,2}))?\/(\d{1,2})$/.exec(field);
+  if (match) {
+    const first = match[1] === "*" ? 0 : Number(match[1]);
+    const step = Number(match[3]);
+    const last = match[2] === undefined ? size - 1 : Number(match[2]);
+    return step > 0 && size % step === 0 && first < step && last + step >= size + first ? [first, step] : null;
+  }
+  const values = field.split(",").map(number);
+  const first = values[0];
+  if (values.length < 2 || first === null || first === undefined || size % values.length !== 0) return null;
+  const step = size / values.length;
+  return first < step && values.every((value, index) => value === first + index * step) ? [first, step] : null;
+}
+
+/** cron → 화면에서 고르는 값. 고를 수 없는 모양이면 직접 입력으로 연다. */
+export function choiceFromCron(cron: string): ScheduleChoice {
+  const base: ScheduleChoice = { every: "raw", hour: 0, minute: 0, weekday: 1, day: 1, raw: cron };
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5 || cron.startsWith("[")) return base;
+  const [minuteText, hourText, dayText, month, weekText] = parts as [string, string, string, string, string];
+  if (month !== "*") return base;
+  const minute = number(minuteText);
+  const hour = number(hourText);
+  const daily = dayText === "*" && weekText === "*";
+  if (minute === null) {
+    const found = daily && hourText === "*" ? steps(minuteText, 60) : null;
+    return found && SCHEDULE_INTERVALS.some(([value]) => value === `m${found[1]}`) ? { ...base, every: `m${found[1]}`, minute: found[0] } : base;
+  }
+  if (hour === null) {
+    const found = daily ? steps(hourText, 24) : null;
+    return found && SCHEDULE_INTERVALS.some(([value]) => value === `h${found[1]}`) ? { ...base, every: `h${found[1]}`, minute, hour: found[0] } : base;
+  }
+  if (daily) return { ...base, every: "day", minute, hour };
+  const weekday = number(weekText);
+  if (dayText === "*" && weekday !== null) return { ...base, every: "week", minute, hour, weekday: weekday % 7 };
+  const day = number(dayText);
+  // 29~31일은 없는 달이 있어 고를 수 없다.
+  return weekText === "*" && day !== null && day <= 28 ? { ...base, every: "month", minute, hour, day } : base;
+}
+
+export function choiceStep(every: string): number {
+  return /^[mh]\d+$/.test(every) ? Number(every.slice(1)) : 0;
+}
+
+/** 고른 값 → cron. 시작 분이 비었거나 범위를 벗어나면 null. */
+export function cronFromChoice(choice: ScheduleChoice): string | null {
+  const { every, hour, minute, weekday, day } = choice;
+  if (every === "raw") return choice.raw.trim().split(/\s+/).join(" ") || null;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+  const step = choiceStep(every);
+  if (every.startsWith("m") && step) {
+    const first = minute % step;
+    return `${first ? `${first}-59` : "*"}/${step} * * * *`;
+  }
+  if (every.startsWith("h") && step) {
+    const first = hour % step;
+    return `${minute} ${step === 1 ? "*" : first ? `${first}-23/${step}` : `*/${step}`} * * *`;
+  }
+  if (every === "week") return `${minute} ${hour} * * ${weekday}`;
+  if (every === "month") return `${minute} ${hour} ${day} * *`;
+  return `${minute} ${hour} * * *`;
+}
+
+const DAY_MS = 86_400_000;
+const kstDay = (date: Date) => Math.floor((date.getTime() + 9 * 3_600_000) / DAY_MS);
+
+/** "오늘 16:00"·"내일 03:30"·"1월 2일 04:20"(KST). 값이 없으면 `—`. */
+export function formatWhen(value: string | null | undefined, now: number): string {
+  const date = toKstDate(value);
+  const text = formatKst(date);
+  if (!date || !text) return "—";
+  const time = text.slice(11, 16);
+  const days = kstDay(date) - kstDay(new Date(now));
+  if (days === 0) return `오늘 ${time}`;
+  if (days === 1) return `내일 ${time}`;
+  if (days === -1) return `어제 ${time}`;
+  const year = Math.abs(days) > 300 ? `${text.slice(0, 4)}년 ` : "";
+  return `${year}${Number(text.slice(5, 7))}월 ${Number(text.slice(8, 10))}일 ${time}`;
+}
+
+export function formatDay(value: string): string {
+  const text = formatKst(value);
+  return text ? `${Number(text.slice(5, 7))}월 ${Number(text.slice(8, 10))}일` : "—";
+}
+
+/** 걸린 시간. 1분이 넘으면 분까지만 적는다. */
+export function formatSpan(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "—";
+  if (seconds < 60) return `${Math.round(seconds)}초`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}분`;
+  if (minutes < 1440) return minutes % 60 ? `${Math.floor(minutes / 60)}시간 ${minutes % 60}분` : `${minutes / 60}시간`;
+  const hours = Math.round((minutes % 1440) / 60);
+  return `${Math.floor(minutes / 1440)}일${hours ? ` ${hours}시간` : ""}`;
+}
+
+/** 10진 단위(MB·GB). 0보다 작거나 없으면 `—`. */
+export function formatSize(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)}GB`;
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)}MB`;
+  return bytes < 1000 ? "0MB" : `${(bytes / 1e6).toFixed(1)}MB`;
+}
+
+export const TIMELINE_BINS = 96;
+
+/** 15분 칸마다 함께 도는 수집의 최대 수. */
+export function timelineBins({ start, counts }: Pick<OpsCollectionTimeline, "start" | "counts">): number[] {
+  const origin = Date.parse(start);
+  const bins = new Array<number>(TIMELINE_BINS).fill(0);
+  for (const { start: from, end, count } of counts) {
+    const first = Math.max(0, Math.floor((Date.parse(from) - origin) / 900_000));
+    const last = Math.min(TIMELINE_BINS, Math.ceil((Date.parse(end) - origin) / 900_000));
+    for (let index = first; index < last; index++) bins[index] = Math.max(bins[index] ?? 0, count);
+  }
+  return bins;
+}
+
+/** 기준 이상 겹친 칸을 이어 붙인 구간([첫 칸, 칸 수]). */
+export function crowdedBands(bins: readonly number[], limit: number): (readonly [start: number, length: number])[] {
+  const bands: [number, number][] = [];
+  bins.forEach((count, index) => {
+    if (count < limit) return;
+    const last = bands.at(-1);
+    if (last && last[0] + last[1] === index) last[1] += 1;
+    else bands.push([index, 1]);
+  });
+  return bands;
+}
