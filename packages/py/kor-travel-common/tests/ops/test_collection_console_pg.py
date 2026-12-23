@@ -347,7 +347,8 @@ async def test_runs_that_cannot_run_together_wait_in_line(world: World) -> None:
     }}
     data = await _get(world.console(), "/collections/ferry/preview?cron=30 */4 * * *")
     assert [warning["code"] for warning in data["warnings"]] == ["WAITS"]
-    assert "rest 수집 뒤에 줄을 서서 약 25분 늦게" in data["warnings"][0]["message"]
+    # 04:20 정리와 04:25 휴게소가 30분씩 돌고 난 05:20에 시작한다.
+    assert "04:30 회차는 정리 뒤에 줄을 서서 약 50분 늦게" in data["warnings"][0]["message"]
 
 
 @pytest.mark.parametrize("slow", [0, 30])
