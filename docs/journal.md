@@ -1,3 +1,15 @@
+## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 준비
+
+앱 일곱 개의 채택 PR에서 시험이 끝나 [UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md)을 정식 버전으로 발행하기로 했다. 제작 기록에 시험 결과를 적고 변경 기록을 실제 내용과 대조했다. 제작 커밋과 카탈로그 커밋은 그대로라 앱의 고정값은 바뀌지 않는다.
+
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 두 번째 후보 카탈로그
+
+[UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md) 후보를 #326까지 병합한 `921bb02bf8ca`에서 다시 만들고 카탈로그와 Python 핀을 바꿨다. 버전 번호는 그대로이고 내용만 다르다. 첫 후보는 버렸다. 앱은 첫 후보의 묶음을 되돌린 뒤 이 묶음을 넣는다. 태그와 Release는 만들지 않았다.
+
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 후보 카탈로그
+
+[UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앱은 이 커밋을 정책 기준으로 고정하고 시험한다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-23 — 우리 API를 부르는 키의 확인 공용화
 
 앱마다 따로 있던 서버끼리의 키 확인과 외부 키 발급을 공용으로 만들었다([T-524](tasks/T-524-service-tokens.md)). 두 방식은 저장하는 곳과 권한 이름을 나누고 같은 모양의 호출자를 돌려준다. 외부 키의 사용량과 한도는 요청마다 DB에 쓰지 않고 5초마다 모아 쓴다. 요청은 DB를 기다리지 않는다. 한도는 서버 보호용이며 정확한 계산에 쓰지 않는다. 화면은 소유자가 승인한 시안대로 만들고, 발급한 뒤 한도와 만료일을 바꾸는 창을 더했다.

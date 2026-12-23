@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.10.0 · Python 1.12.0
 
-관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인, 여러 관리자 계정을 더한다. 우리 API를 부르는 키의 확인과 외부 키 관리 화면도 더한다. 태그와 Release는 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
+관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인, 여러 관리자 계정을 더한다. 우리 API를 부르는 키의 확인과 외부 키 관리 화면도 더한다. 앱 일곱 개의 채택 PR에서 시험하고 발행한다([제작 기록](docs/evidence/releases/ops-console-ui-1.10.0-catalog.md)). 패키지는 제작 커밋 `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`에, 정책과 gate는 `a2cb7f65fe8bec251cd8af3b0dd67daa044c970c`에 고정한다.
 
 ### 이관: 앱이 바꿀 것
 
@@ -50,12 +50,12 @@
 - 소유자가 정한 주기, 최소 간격, 하루 호출 한도, 꺼 둔 자료는 서버가 저장을 거절한다. Dagster가 거절하거나 우리 계산과 다르게 읽는 cron도 저장하지 않는다. 다른 수집과 겹치거나 메모리가 모자랄 것 같으면 경고한다.
 - `collection_spec`이 수집마다의 설명과 추천 시각을 일정 정의 옆에 두게 한다. `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 CI에 넣으면 빠진 칸을 잡는다.
 - 겹침은 Dagster의 동시 실행 제한대로 줄을 세워 계산하고, 1분 넘게 기준에 닿을 때만 경고한다. 주기를 바꿀 때는 7일을 본다. 경고에는 언제, 무엇과, 몇 개인지와 최근 사흘에 실제로 가장 많이 함께 돈 수를 적는다. cron에 조건이 맞을 때만 도는 시각이 섞인 일정은 `CollectionSpec.regular_cron`에 정기 시각을 적는다. 때만 확인하고 실제 일은 다른 job이 하는 일정은 `work_job`에 그 job을 적으면 최근 실행과 부하를 그 job으로 보인다. 앱이 하루에 여러 시와 분을 고른 cron도 말로 보인다.
-- **`dagster_ops.GraphQL`은 응답 본문 전체를 돌려주는 함수로 하나로 맞춘다.** `ScheduleApplier`와 `CollectionConsole`도 `data` 안쪽이 아니라 본문 전체를 받는다. 1.12.0 후보로 먼저 붙인 앱은 연결부에서 `data`를 꺼내던 것을 지운다. 안쪽만 넘기면 `GraphQLShapeError`, 일부라도 실패한 응답은 `GraphQLResponseError`다.
+- **`dagster_ops.GraphQL`은 응답 본문 전체를 돌려주는 함수로 하나로 맞춘다.** `ScheduleApplier`와 `CollectionConsole`도 `data` 안쪽이 아니라 본문 전체를 받는다. 안쪽만 넘기면 `GraphQLShapeError`, 일부라도 실패한 응답은 `GraphQLResponseError`다.
 - `opsMenuGroups({ collections })`에 수집 화면의 경로를 넘기면 "스케줄·센서" 다음에 "수집 일정"으로 보인다. 넘기지 않은 앱은 그대로다.
 - `ops` extra에 PyYAML이 들어간다. Dagster의 묶음별 제한을 읽는 데 쓴다.
 - `ActionAccess.actor_name`을 주면 바꾼 기록에 해시 대신 계정 이름이 보인다.
 - `collection_load`가 실행마다 CPU, 메모리, 디스크, DB 사용을 잰다.
-- 새 `cron_season(cron, 지금)`이 지금 달의 실행 간격을 준다. 여름 1시간, 겨울 4시간인 일정은 7월에 1시간, 1월에 4시간이다. 쉬는 달에는 `None`이다. 늦었는지와 멈췄는지는 이것으로 보고, 한 해 전체의 간격은 `cron_period`로 본다. 몇 달에 한 번 도는 일정은 `cron_fires`로 지난 회차를 구해 본다([지연 판정](docs/architecture/schedule-settings.md#지연-판정과-경보)). 후보에 있던 `cron_for_month`는 이것으로 바뀌어 없어졌다.
+- 새 `cron_season(cron, 지금)`이 지금 달의 실행 간격을 준다. 여름 1시간, 겨울 4시간인 일정은 7월에 1시간, 1월에 4시간이다. 쉬는 달에는 `None`이다. 늦었는지와 멈췄는지는 이것으로 보고, 한 해 전체의 간격은 `cron_period`로 본다. 몇 달에 한 번 도는 일정은 `cron_fires`로 지난 회차를 구해 본다([지연 판정](docs/architecture/schedule-settings.md#지연-판정과-경보)).
 - `OpsCollectionsScreen`, `ExternalKeysScreen`, `AdminAccountsSection`이 스스로 여는 창에 앱의 class를 더하려면 `dialogClassName`을 준다.
 
 ### 외부 API 키 저장
@@ -69,7 +69,7 @@
 - `service_tokens`와 `web.service_tokens`가 서버끼리의 키를 확인한다. 지금 키와 다음 키를 함께 받아 멈추지 않고 바꾸며, 용도별 권한을 나눈다. 키가 없거나 쓸 수 없는 값이면 막는다. 어느 키로 들어왔는지 값 없이 센다.
 - `external_keys`가 외부에 발급하는 키의 표, 발급, 바꾸기, 폐기, 사용량을 맡고 `web.external_keys`가 요청을 확인한다. 권한, 만료, 1분과 하루 한도, 허용한 사이트가 있다. 요청은 DB를 기다리지 않고, 폐기와 바꾼 값은 5초 안에 닿는다. 이미 발급한 키는 그대로 된다. 키 값을 만드는 `public_api_keys`는 바뀌지 않는다.
 - 두 방식 모두 `Caller`를 돌려주고 요청 기록에 남는다. 외부 키는 내부 권한을 가질 수 없고, `testing.api_callers`가 앱의 내부 경로마다 처리기가 실행되지 않는지 확인한다. 우리 앱끼리 쓰는 외부 키는 한도와 만료 없이 발급한다.
-- `web.access_log`가 접근 로그의 `key=` 값을 가린다.
+- `web.access_log`의 `install_access_log_redaction`을 앱을 만드는 함수에서 부르면 접근 로그와 오류 로그의 주소에 붙은 키 값을 가린다. 위치나 검색어처럼 앱이 더 가릴 값은 `Redactor(extra_query_params=...)`로 정한다.
 - `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`이 외부 키의 목록, 발급, 바꾸기, 폐기, 사용량을 그린다. 기존 `PublicApiKeyPanel`은 그대로 있다.
 
 ### 관리자 로그인
@@ -86,7 +86,7 @@
 
 ### 여러 관리자 계정
 
-- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다. 계정을 더하거나 권한을 바꾼 기록에는 전과 뒤의 권한도 남는다. **이전 후보로 만든 개발용 비밀번호 저장소는 지우고 다시 만든다.**
+- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다. 계정을 더하거나 권한을 바꾼 기록에는 전과 뒤의 권한도 남는다.
 - 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
 - 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
 - `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.
@@ -102,6 +102,10 @@
 ### Dagster와 외부 호출
 
 - **`bounded_request`는 본문을 다 받았으면 연결 정리가 50ms를 넘거나 실패해도 응답을 돌려준다.** 전에는 바쁜 서버에서 다 받은 응답도 `BoundedResponseError`("응답 정리를 완료하지 못했습니다.")가 되고 풀의 자리도 비지 않았다. 이제 정리가 늦은 연결만 버리고 자리를 비운다. 크기를 넘겨 거절한 요청도 자리를 비운다. 실패하거나 취소된 요청의 결과, 크기와 시간 제한은 그대로다. 앱이 바꿀 것은 없다.
+
+### 저장소 검사
+
+- PR의 짧은 정책 검사를 job 하나에서 모두 돌리는 재사용 workflow `policy-check.yml`과, 필수 검사를 하나로 모으는 composite action `gate`를 더한다. push 전에 `tools/policy.py`로 같은 검사를 돌릴 수 있다. 옮기는 방법은 [CI policy와 gate](docs/runbooks/ci-gate.md)에, 규칙은 [CI 규약 §4.2](docs/standards/ci-deploy.md)에 있다.
 
 ## UI · tokens · toast 1.9.0 · Python 1.11.0
 
