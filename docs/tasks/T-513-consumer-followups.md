@@ -63,6 +63,7 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
 
 ## 1.9.0 다음 패치에서 할 일
 
+- [ ] **막힌 이유 `POLICY_DISABLED`의 문구:** `ops-status.ts`의 `OPS_DISABLED_REASON_LABELS`에 "갱신 정책이 꺼져 있습니다. 데이터셋 정책을 확인하세요."를 더한다. Map의 데이터셋 화면과 일정 화면이 함께 쓴다. Map API는 `TARGETED_POLICY_DISABLED`도 보내며 이 코드도 표에 없다. 어느 정책을 가리키는지 Map에서 확인하고 문구를 함께 정한다.
 - [ ] **Dagster의 `SUSPENDED` 실행:** Dagster 1.13.35는 외부 작업을 기다리며 멈춘 실행을 `SUSPENDED`로 두고 끝나지 않은 상태로 센다. Common의 상태 목록에는 이 값이 없어 그런 실행이 "실행 중" 목록에서 빠진다. `dagster.yaml`의 `suspended_runs.enabled`를 켜야 생기고 기본값은 꺼짐이라 급하지 않다. **이 설정을 켜기 전에 끝낸다.** 2026-12-23에 코드와 배포된 패키지를 읽어 확인했고 실제 실행으로 재현하지는 않았다.
   - **분류 목록:** `dagster_diagnostics.ACTIVE_RUN_STATUSES`, `dagster.ACTIVE_STATUSES`, `dagster_ops`의 재실행 중복 확인과 취소 가능 목록, `address_dagster`의 중복 실행 확인, `ops.models.RunStatus`와 여기서 만든 UI 계약, UI의 `ops-run-detail.tsx`, `ops-run-events.ts`, `ops-status.ts`, `dagster-model.ts`, `address-refresh.tsx`를 함께 본다. 중복 확인에서 빠지면 멈춘 실행이 있는데 같은 작업을 또 시작할 수 있다.
   - **그대로 둘 것:** `ops.resource_snapshot`의 `active` 수. Dagster도 `SUSPENDED`를 실행 자리를 차지하지 않는 상태로 센다. `dagster_run_completion`의 시간 초과 기준은 멈춘 실행에 맞는지 따로 정한다.
