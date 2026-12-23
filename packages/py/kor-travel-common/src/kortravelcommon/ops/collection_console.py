@@ -544,6 +544,8 @@ class CollectionConsole:
             ),
         )
         rows = [self._row(server, s, s.cron, day, now) for s in shown]
+        # 다른 앱의 수집은 겹침을 보려고 넣으므로 오늘 도는 것만 둔다.
+        rows = [row for row in rows if row.own or row.runs]
         return OpsReadResult(self._timeline(server, server.plan(day), rows, day, now))
 
     # 미리 보기 --------------------------------------------------------------------

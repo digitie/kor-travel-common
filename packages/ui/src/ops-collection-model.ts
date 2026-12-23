@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 수집 화면의 순수 함수: 고른 간격과 시각 ↔ cron, 시각·크기 표기, 시간표 칸 계산.
 // cron의 뜻과 허용 여부는 서버가 판정한다. 여기서는 화면에서 고른 값을 식으로 옮기기만 한다.
-import type { OpsCollectionTimeline } from "./ops-contract.js";
+import type { OpsCollectionTimeline, OpsTimelineRow } from "./ops-contract.js";
 import { formatKst, toKstDate } from "./ops-time-format.js";
 
 export type ScheduleChoice = {
@@ -155,4 +155,20 @@ export function crowdedBands(bins: readonly number[], limit: number): (readonly 
     else bands.push([index, 1]);
   });
   return bands;
+}
+
+/** 첫 줄(바꾸는 수집)과 같은 때 도는 줄만 남긴다. 많이 겹치는 회차가 있으면 그 회차와 겹치는 줄만 본다. */
+export function overlappingRows({ rows, counts, crowd_limit }: OpsCollectionTimeline): OpsTimelineRow[] {
+  const [first, ...others] = rows;
+  if (!first) return [];
+  const spans = (row: OpsTimelineRow) => row.runs.map((run) => {
+    const start = Date.parse(run.start);
+    return [start, start + row.long_seconds * 1000] as const;
+  });
+  const hot = counts.filter((part) => part.count >= crowd_limit).map((part) => [Date.parse(part.start), Date.parse(part.end)] as const);
+  const meets = (a: readonly [number, number], b: readonly [number, number]) => a[0] < b[1] && a[1] > b[0];
+  const own = spans(first);
+  const crowded = own.filter((span) => hot.some((part) => meets(span, part)));
+  const targets = crowded.length ? crowded : own;
+  return [first, ...others.filter((row) => spans(row).some((span) => targets.some((target) => meets(span, target))))];
 }

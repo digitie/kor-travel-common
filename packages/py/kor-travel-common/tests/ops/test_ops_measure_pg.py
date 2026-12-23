@@ -189,9 +189,10 @@ async def test_measure_bridge_catch_up_500_events(ledger) -> None:
 
 
 async def test_measure_rr_dedupe_fallback_subtransactions(ledger) -> None:
-    async def rr_round(conflict: bool) -> tuple[int, float]:
+    """이 연결이 만든 하위 트랜잭션만 센다. 서버의 다음 xid로 세면 autovacuum의 것이 섞인다."""
+
+    async def rr_round(conflict: bool) -> tuple[int, bool, float]:
         tag = f"{conflict}-{time.monotonic_ns()}"
-        x0 = await _xid_next(ledger.admin)
         async with ledger.app.connect() as rr:
             rr = await rr.execution_options(isolation_level="REPEATABLE READ")
             tx = await rr.begin()
@@ -204,23 +205,23 @@ async def test_measure_rr_dedupe_fallback_subtransactions(ledger) -> None:
                 await emit_event(rr, ledger.schema, topic="t", key=str(i), kind="k", data={},
                                  dedupe_key=f"{tag}-{i}")
             t0 = time.perf_counter()
+            # commit 때 도는 trigger를 먼저 돌려, 끝나기 전에 하위 트랜잭션 수를 읽는다.
+            await rr.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+            count, overflowed = (await rr.execute(text(
+                "SELECT s.subxact_count, s.subxact_overflowed "
+                "FROM pg_stat_get_backend_idset() AS b(id), pg_stat_get_backend_subxact(b.id) AS s "
+                "WHERE pg_stat_get_backend_pid(b.id) = pg_backend_pid()"))).one()
             await tx.commit()
-            elapsed = (time.perf_counter() - t0) * 1000
-        x1 = await _xid_next(ledger.admin)
-        return x1 - x0 - (1 if conflict else 0), elapsed
+            return count, overflowed, (time.perf_counter() - t0) * 1000
 
-    clean = [await rr_round(False) for _ in range(3)]
-    conflict = [await rr_round(True) for _ in range(3)]
-    clean_xids, clean_ms = min(clean)
-    conflict_xids, conflict_ms = min(conflict)
+    clean = await rr_round(False)
+    conflict = await rr_round(True)
     _record("rr_500_events", {
-        "no_conflict": {"assigned_xids_min_of_3": clean_xids, "subtransactions": clean_xids - 1,
-                        "commit_ms": round(clean_ms, 3)},
-        "one_conflict_fallback": {"assigned_xids_min_of_3": conflict_xids,
-                                  "subtransactions": conflict_xids - 1,
-                                  "commit_ms": round(conflict_ms, 3)}})
-    assert clean_xids <= 2  # 최상위 + 시도 블록 하나
-    assert conflict_xids > 64  # fallback은 행마다 subxact — 드문 경로여야 하는 이유
+        name: {"subtransactions": count, "over_64": overflowed, "commit_ms": round(ms, 3)}
+        for name, (count, overflowed, ms) in
+        (("no_conflict", clean), ("one_conflict_fallback", conflict))})
+    assert clean[:2] == (1, False)  # 시도 블록 하나
+    assert conflict[1]  # fallback은 행마다 subxact라 64개를 넘는다 — 드문 경로여야 하는 이유
 
 
 async def test_measure_tail_and_replay_query_cost(ledger) -> None:

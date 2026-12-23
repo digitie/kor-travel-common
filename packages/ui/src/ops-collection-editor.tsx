@@ -16,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { newActionId } from "./ops-action-button.js";
 import {
   SCHEDULE_INTERVALS, WEEKDAY_NAMES, choiceFromCron, choiceStep, cronFromChoice, formatDay, formatSpan, formatWhen,
-  type ScheduleChoice,
+  overlappingRows, type ScheduleChoice,
 } from "./ops-collection-model.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
 import { CronText } from "./ops-collection-parts.js";
@@ -44,6 +44,7 @@ const TITLES: Readonly<Record<string, string>> = {
   RUNS_NOW: "저장하자마자 한 번 돌 수 있습니다",
   SKIPS_RUN: "다음 실행이 늦어집니다",
 };
+const TIGHT = "[&_p:not(:last-child)]:mb-1";
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
 const spansText = (seconds: number | null) => (seconds === null ? null : formatSpan(seconds));
 
@@ -238,19 +239,20 @@ export function CollectionEditor({ item, initialCron, loadPreview, actions, onCl
             <div role="status" className="grid gap-4 empty:hidden">
               {blockers.length > 0 && (
                 <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
-                  <AlertDescription>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
+                  <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
               )}
-              {!same && blockers.length === 0 && warnings.map((issue) => (
-                <Alert key={issue.code} className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
-                  <AlertTitle>{TITLES[issue.code] ?? "확인해 주세요"}</AlertTitle><AlertDescription className="text-kt-text-primary">{issue.message}</AlertDescription></Alert>
-              ))}
+              {!same && blockers.length === 0 && warnings[0] && (
+                <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
+                  <AlertTitle>{TITLES[warnings[0].code] ?? "확인해 주세요"}</AlertTitle>
+                  <AlertDescription className={cn("text-kt-text-primary", TIGHT)}>{warnings.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
+              )}
             </div>
             {preview && blockers.length === 0 && preview.timeline && (() => {
               const day = formatDay(preview.timeline.start);
               const today = day === formatDay(preview.timeline.now);
               return <div className="grid gap-2">
                 {!today && <p className="text-xs text-kt-text-secondary">오늘은 돌지 않아 {day} 하루를 보입니다.</p>}
-                <CollectionTimeline data={preview.timeline} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
+                <CollectionTimeline data={{ ...preview.timeline, rows: overlappingRows(preview.timeline) }} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
               </div>;
             })()}
             {preview && <Compare preview={preview} now={shown.at} />}
