@@ -306,6 +306,19 @@ describe("계정 바꾸기", () => {
     ]);
   });
 
+  it("앱이 더는 쓰지 않는 권한도 변경 전 권한에 그대로 남긴다", async () => {
+    const app = await setup();
+    const owner = app.cookieOf(await app.signin("admin", OWNER));
+    await app.act(owner, { action: "create", username: "kim", roles: ["operator"] });
+    const db = new DatabaseSync(app.path);
+    db.prepare("UPDATE account SET roles=? WHERE username='kim'").run(JSON.stringify(["operator", "retired"]));
+    db.close();
+    expect((await app.act(owner, { action: "set_roles", username: "kim", roles: ["admin"] })).status).toBe(200);
+    const { accounts, events } = await app.listed(owner);
+    expect(events[0]).toMatchObject({ action: "set_roles", roles_before: ["operator", "retired"], roles_after: ["admin"] });
+    expect(accounts[1].roles).toEqual(["admin"]);
+  });
+
   it("목록에 상태, 마지막 로그인, 실패 수, 최근 변경을 보인다", async () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));

@@ -217,9 +217,16 @@ class Server:
         body = str(self.opened).encode()
         while True:
             try:
-                await reader.readuntil(b"\r\n\r\n")
+                head = await reader.readuntil(b"\r\n\r\n")
             except (asyncio.IncompleteReadError, ConnectionError):
                 break
+            if b"/chunked" in head:
+                writer.write(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n14\r\n")
+                writer.write(b"x" * 20 + b"\r\n")
+                continue
+            if b"/declared" in head or b"/hang" in head:
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n")
+                continue
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
         self.closed += 1
         writer.close()
@@ -269,6 +276,29 @@ def test_connection_with_late_cleanup_is_dropped_and_frees_its_place(monkeypatch
         result, opened, closed = runner.run(_with_pool(_six))
     assert sorted(result) == ["1", "2", "3", "4", "5", "6"]
     assert opened == 6 and closed >= 5
+
+
+@pytest.mark.parametrize("path", ["declared", "chunked", "hang", "cancel"])
+def test_failed_request_with_late_cleanup_frees_its_place(monkeypatch, path):
+    """거절, 시간 초과, 취소의 결과는 그대로이고 다음 요청이 새 연결로 간다."""
+    _slow_close(monkeypatch, 0.12)
+
+    async def scenario(client, url):
+        if path == "cancel":
+            task = asyncio.create_task(bounded_request(client, "GET", f"{url}hang"))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        elif path == "hang":
+            with pytest.raises(httpx.ReadTimeout, match="전체 대기"):
+                await bounded_request(client, "GET", f"{url}hang", total_timeout_seconds=0.05)
+        else:
+            with pytest.raises(BoundedResponseError, match="크기 상한"):
+                await bounded_request(client, "GET", f"{url}{path}", max_response_bytes=10)
+        return (await bounded_request(client, "GET", url)).text
+
+    assert asyncio.run(_with_pool(scenario)) == ("2", 2, 1)
 
 
 def test_connection_with_timely_cleanup_is_reused(monkeypatch):

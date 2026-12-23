@@ -124,7 +124,6 @@ async def _bounded_request(
     request = client.build_request(method, url, headers=headers, **kwargs)
     released = _watch_release(request)
     response: httpx.Response | None = None
-    completed = False
     try:
         async with asyncio.timeout(total_timeout_seconds):
             # 기본 DigestAuth 등은 중간 401 body를 cap 이전에 materialize한다.
@@ -152,7 +151,6 @@ async def _bounded_request(
                 if len(content) + len(chunk) > max_response_bytes:
                     raise BoundedResponseError("응답이 크기 상한을 초과했습니다.", request=request)
                 content.extend(chunk)
-            completed = True
             return httpx.Response(
                 response.status_code,
                 headers=response.headers,
@@ -162,17 +160,8 @@ async def _bounded_request(
     except TimeoutError as exc:
         raise httpx.ReadTimeout("응답 전체 대기 상한을 초과했습니다.", request=request) from exc
     finally:
-        if response is not None and completed:
+        if response is not None:
             await _finish(response, released)
-        elif response is not None:
-            # 읽기 예산과 별도로 정리에 최대 50ms를 허용한다. 소비자는 표준 HTTPX
-            # transport 또는 취소에 협조하는 transport를 사용하고 client 수명을 관리한다.
-            try:
-                await asyncio.wait_for(response.aclose(), timeout=_CLEANUP_SECONDS)
-            except Exception:
-                # 본문 실패/외부 취소는 원래 예외를 보존한다. 소비자는 RequestError 뒤
-                # client를 폐기하므로 이 경로를 정상 응답·재사용 가능 상태로 해석하지 않는다.
-                pass
 
 
 def _watch_release(request: httpx.Request) -> asyncio.Event:
@@ -191,7 +180,7 @@ def _watch_release(request: httpx.Request) -> asyncio.Event:
 
 
 async def _finish(response: httpx.Response, released: asyncio.Event) -> None:
-    """다 받은 응답의 연결을 정리한다. 늦거나 실패하면 그 연결을 버린다."""
+    """연결을 정리한다. 늦거나 실패하면 그 연결을 버리며, 요청의 결과는 바꾸지 않는다."""
     # 정리를 취소하면 httpcore가 풀의 자리를 비우지 못한다. 기다리기만 그만두고 끝까지 돌게 둔다.
     task = asyncio.create_task(response.aclose())
     _late_cleanups.add(task)
