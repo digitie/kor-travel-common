@@ -192,8 +192,8 @@ describe("관리 화면 로그인", () => {
     expect(answers[0]).toEqual(answers[1]);
     expect(verifyPassword).toHaveBeenLastCalledWith(RIGHT, null);
     expect(app.events.map(event => event.attemptedUsername)).toEqual(["kim", "kim", OTHER_USERNAME]);
-    const stopped = cookieOf(await login(attempt({ username: "stopped" })));
-    expect((await app.session.verifyRequest(page("/", stopped))).status).toBe("invalid");
+    const stopped = await login(attempt({ username: "stopped" }));
+    expect([stopped.status, stopped.headers.get("set-cookie")]).toEqual([503, null]);
     username.mockRejectedValueOnce(new Error("down"));
     expect((await login(attempt({ username: "kim" }))).status).toBe(503);
   });
@@ -277,13 +277,15 @@ describe("비밀번호 변경", () => {
     let at = 1_800_000_000_000;
     let changed: number | null = null;
     const app = setup({ session: { now: () => at, validFrom: () => changed } });
-    const [here, there] = [cookieOf(await app.login(attempt())), cookieOf(await app.login(attempt()))];
+    const here = cookieOf(await app.login(attempt()));
     at += 60_000;
+    // 비밀번호를 바꾸는 그 초에 받은 세션도 끝나야 한다.
+    const there = cookieOf(await app.login(attempt()));
     let status = 403;
     const handler = createAdminPasswordHandler({
       ...app.base,
       canChangePassword: () => true,
-      rotation: () => ({ handle: async () => { if (status === 200) changed = at / 1000; return Response.json({}, { status }); } }),
+      rotation: () => ({ handle: async () => { if (status === 200) changed = at / 1000 + 1; return Response.json({}, { status }); } }),
     });
     const change = () => handler(post("/api/auth/password", {}, { cookie: here }));
     const statusOf = async (cookie: string) => (await app.session.verifyRequest(page("/", cookie))).status;
@@ -292,6 +294,16 @@ describe("비밀번호 변경", () => {
     status = 200;
     const renewed = cookieOf(await change());
     expect([await statusOf(renewed), await statusOf(here), await statusOf(there)]).toEqual(["valid", "invalid", "invalid"]);
+  });
+
+  it("비밀번호를 확인하는 동안 바뀌었으면 세션을 주지 않는다", async () => {
+    let changed: number | null = null;
+    const app = setup({
+      session: { validFrom: () => changed },
+      verifyPassword: async () => { changed = Math.floor(Date.now() / 1000) + 1; return true; },
+    });
+    const response = await app.login(attempt());
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([503, null]);
   });
 
   it("세션에 validFrom이 없으면 개발 중에 한 번 알린다", async () => {
@@ -319,8 +331,11 @@ describe("비밀번호 변경", () => {
   });
 
   it("바꾼 때를 읽지 못하면 세션을 허용하지 않는다", async () => {
-    const app = setup({ session: { validFrom: () => { throw new Error("down"); } } });
+    let down = false;
+    const app = setup({ session: { validFrom: () => { if (down) throw new Error("down"); return null; } } });
     const cookie = cookieOf(await app.login(attempt()));
+    down = true;
+    expect((await app.login(attempt())).status).toBe(503);
     expect((await app.session.verifyRequest(page("/", cookie))).status).toBe("unavailable");
   });
 });

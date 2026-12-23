@@ -23,6 +23,7 @@ const TEMPORARY_SECONDS = 3 * 24 * 60 * 60;
 const FAILURE_HOURS = 24;
 const EVENT_LIMIT = 20;
 const BODY_MAX_BYTES = 16_384;
+const NOTIFY_TIMEOUT_MS = 5000;
 /** 헷갈리는 글자(0·O, 1·I·L)를 뺀 32자. */
 const TEMPORARY_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz";
 const USERNAME_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
@@ -46,16 +47,15 @@ export type AdminAccountsOptions = {
   path: string | undefined;
   /** 첫 계정의 이름. 저장소를 만들 때 준 이름과 같아야 한다. */
   username: string;
-  /** 첫 계정의 처음 해시. 비밀번호를 바꾼 뒤에는 쓰지 않는다. */
+  /** 첫 계정의 처음 해시. 원문은 받지 않는다(503). 비밀번호를 바꾼 뒤에는 쓰지 않는다. */
   bootstrapHash: string | undefined;
-  /** 앱의 권한. `admin`이 있어야 한다. 첫 계정은 모두 가진다. */
+  /** 앱의 권한. `admin`이 있어야 한다. 첫 계정은 저장소를 처음 열 때의 권한을 모두 가진다. */
   roles?: readonly string[];
-  /** 비밀번호를 바꿔야 하는 계정을 보낼 화면. 기본 `/password`. */
-  passwordPath?: string;
   /**
-   * 계정을 알아야 하는 API에 목록 전체를 알린다. 로그인할 때와 계정을 바꾼 뒤에 부른다. 로그인할 때 예외를 던지면 503이다.
+   * 계정을 알아야 하는 API에 목록 전체를 알린다. 로그인할 때와 계정을 바꾼 뒤에 부른다. 로그인할 때 예외를 던지거나 5초 안에
+   * 끝나지 않으면 503이다. 저장소가 없거나 읽기 전용이라 계정 ID가 없으면 부르지 않고 같은 실패로 본다.
    */
-  onChange?: (accounts: AdminAccount[]) => void | Promise<void>;
+  onChange?: (accounts: AdminAccount[], signal: AbortSignal) => void | Promise<void>;
   now?: () => number;
 };
 
@@ -90,7 +90,12 @@ function reply(status: number, body: Record<string, unknown>, headers: Record<st
   return Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 }
 
-/** 앱마다 한 번 만든다. 파일은 부를 때마다 열고 닫는다. */
+/**
+ * 앱마다 한 번 만든다. 파일은 부를 때마다 열고 닫는다.
+ *
+ * `path`가 없으면 설정한 계정 하나로 동작하고 목록의 `state`가 `unconfigured`다. 켰던 앱의 배포에서 경로가 빠진 고장도 같은
+ * 값이고, 그때는 멈춘 첫 계정이 처음 비밀번호로 들어온다. 켠 앱의 배포 점검은 `ready`가 아니면 실패로 본다.
+ */
 export function createAdminAccounts(options: AdminAccountsOptions) {
   const { path, bootstrapHash } = options;
   const first = options.username.trim();
@@ -98,7 +103,6 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   const known = new Set(roles);
   if (!first) throw new Error("첫 계정의 이름이 필요합니다.");
   if (!roles.includes(ACCOUNT_ADMIN)) throw new Error("권한에 admin이 있어야 합니다.");
-  const passwordPath = options.passwordPath ?? "/password";
   const seconds = () => Math.floor((options.now ?? Date.now)() / 1000);
 
   function hasTable(db: DatabaseSync) {
@@ -111,14 +115,17 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     db.exec("BEGIN IMMEDIATE");
     try {
       if (!hasTable(db)) {
+        // 이름이 다르면 여기서 멈추고 되돌린다. 잘못 쓴 설정이 첫 계정으로 남지 않는다.
+        firstCredential(db);
         db.exec(`
           CREATE TABLE account (
             id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, roles TEXT NOT NULL,
             active INTEGER NOT NULL CHECK(active IN (0,1)), first INTEGER NOT NULL CHECK(first IN (0,1)),
             version INTEGER, hash TEXT,
-            must_change INTEGER NOT NULL DEFAULT 0 CHECK(must_change IN (0,1)), temporary_until INTEGER,
+            temporary_version INTEGER, temporary_until INTEGER,
             valid_from INTEGER NOT NULL DEFAULT 0, last_login_at INTEGER, created_at INTEGER NOT NULL,
-            CHECK((first=1)=(hash IS NULL)), CHECK((hash IS NULL)=(version IS NULL))
+            CHECK((first=1)=(hash IS NULL)), CHECK((hash IS NULL)=(version IS NULL)),
+            CHECK((temporary_version IS NULL)=(temporary_until IS NULL))
           ) STRICT;
           CREATE UNIQUE INDEX account_first ON account(first) WHERE first=1;
           CREATE TABLE account_event (
@@ -160,18 +167,22 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     const credential = firstCredential(db);
     // 읽기 전용 저장소에는 표를 더할 수 없다. 첫 계정만 있는 것으로 본다.
     if (!hasTable(db)) return [single(credential)];
-    return db.prepare("SELECT * FROM account ORDER BY first DESC, username").all().map((row) => ({
-      id: String(row.id),
-      username: String(row.username),
-      roles: rolesOf(row.roles),
-      active: row.active === 1,
-      first: row.first === 1,
-      ...(row.first === 1 ? credential : { version: Number(row.version), hash: String(row.hash) }),
-      mustChange: row.must_change === 1,
-      temporaryUntil: row.temporary_until === null ? null : Number(row.temporary_until),
-      validFrom: Number(row.valid_from),
-      lastLoginAt: row.last_login_at === null ? null : Number(row.last_login_at),
-    }));
+    return db.prepare("SELECT * FROM account ORDER BY first DESC, username").all().map((row) => {
+      const current = row.first === 1 ? credential : { version: Number(row.version), hash: String(row.hash) };
+      return {
+        id: String(row.id),
+        username: String(row.username),
+        roles: rolesOf(row.roles),
+        active: row.active === 1,
+        first: row.first === 1,
+        ...current,
+        // 버전이 달라졌으면 임시 비밀번호를 바꾼 것이다. 되돌린 이전 버전에서 바꿔도 같다.
+        mustChange: row.temporary_version === current.version,
+        temporaryUntil: row.temporary_until === null ? null : Number(row.temporary_until),
+        validFrom: Number(row.valid_from),
+        lastLoginAt: row.last_login_at === null ? null : Number(row.last_login_at),
+      };
+    });
   }
 
   const writable = () => path !== undefined && passwordStoreWritable(path);
@@ -191,27 +202,28 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   const find = (list: Row[], username: string | null) => list.find((row) => row.username === username);
   const publicAccount = ({ id, username, roles: own, active }: Row): AdminAccount => ({ id, username, roles: own, active });
 
+  function writeHash(db: DatabaseSync, username: string, hash: string, version: number) {
+    return username === first
+      ? db.prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?").run(hash, first, version).changes
+      : db.prepare("UPDATE account SET hash=?,version=version+1 WHERE username=? AND first=0 AND version=?").run(hash, username, version).changes;
+  }
+
+  /** 지금까지 발급한 세션을 끝낸다. 같은 초에 발급한 것까지 끝나고, 같은 초에 두 번 불러도 값이 커진다. */
+  function endSessions(db: DatabaseSync, username: string) {
+    db.prepare("UPDATE account SET valid_from=max(valid_from,?)+1 WHERE username=?").run(seconds(), username);
+  }
+
   function rotationFor(username: string) {
-    const target = { path, actor: username, bootstrapHash: username === first ? bootstrapHash : undefined };
-    const settle = (db: DatabaseSync) => {
-      if (hasTable(db)) db.prepare("UPDATE account SET must_change=0,temporary_until=NULL WHERE username=?").run(username);
-    };
-    if (username === first) {
-      return createPasswordRotation(target, {
-        read: (db) => db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(first) as { version: unknown; hash: unknown } | undefined,
-        write: (db, hash, version) => {
-          const { changes } = db.prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=? AND version=?").run(hash, first, version);
-          if (changes) settle(db);
-          return changes;
-        },
-      });
-    }
-    return createPasswordRotation(target, {
-      read: (db) => db.prepare("SELECT version,hash FROM account WHERE username=? AND first=0").get(username) as { version: unknown; hash: unknown } | undefined,
-      write: (db, hash, version) => {
-        const { changes } = db.prepare("UPDATE account SET hash=?,version=version+1 WHERE username=? AND first=0 AND version=?").run(hash, username, version);
-        if (changes) settle(db);
-        return changes;
+    const own = username === first;
+    return createPasswordRotation({ path, actor: username, bootstrapHash: own ? bootstrapHash : undefined }, {
+      read: (db) => (own
+        ? db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(first)
+        : db.prepare("SELECT version,hash FROM account WHERE username=? AND first=0").get(username)
+      ) as { version: unknown; hash: unknown } | undefined,
+      write(db, hash, version) {
+        const changed = writeHash(db, username, hash, version);
+        if (changed) endSessions(db, username);
+        return changed;
       },
     });
   }
@@ -232,12 +244,14 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     }
   }
 
+  /** 임시 비밀번호의 기한이 지났다. 로그인할 수 없고 남아 있던 세션도 끝난다. */
+  const expired = (row: Row) => row.mustChange && (row.temporaryUntil ?? 0) <= seconds();
+
   async function check(password: string, username: string | null): Promise<{ ok: boolean; row?: Row }> {
     const list = load();
     const row = find(list, username);
-    if (row?.active && !row.hash) throw new PasswordMisconfiguredError();
-    const expired = row?.mustChange === true && (row.temporaryUntil ?? 0) <= seconds();
-    const usable = row?.active === true && !expired;
+    if (row?.active && !iterationsOf(row.hash)) throw new PasswordMisconfiguredError();
+    const usable = row?.active === true && !expired(row);
     // 계정마다 반복 횟수가 달라도 같은 만큼 계산한다. 없는 계정도 같다.
     const most = Math.max(DEFAULT_ITERATIONS, ...list.map((item) => iterationsOf(item.hash)));
     const own = iterationsOf(row?.hash);
@@ -249,15 +263,28 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     return { ok, row };
   }
 
-  function startOf(username: string, allowPending: boolean): number | null {
+  function validFrom(username: string): number | null {
     const row = find(load(), username);
-    if (!row?.active || (row.mustChange && !allowPending)) return Number.POSITIVE_INFINITY;
+    if (!row?.active || expired(row)) return Number.POSITIVE_INFINITY;
     const from = Math.max(row.validFrom, rotationFor(username).changedAt() ?? 0);
     return from > 0 ? from : null;
   }
 
   const accounts = () => load().map(publicAccount);
-  const nextPath = (username: string) => (find(load(), username)?.mustChange ? passwordPath : null);
+
+  async function notify() {
+    if (!options.onChange) return;
+    const current = accounts();
+    if (current.some((account) => !account.id)) {
+      console.error("[admin-accounts] 비밀번호 저장소가 없거나 읽기 전용이라 계정 ID가 없습니다. 계정 목록을 알리지 않습니다.");
+      throw new Error("계정 ID 없음");
+    }
+    const signal = AbortSignal.timeout(NOTIFY_TIMEOUT_MS);
+    await Promise.race([
+      options.onChange(current, signal),
+      new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("시간 초과")), { once: true })),
+    ]);
+  }
 
   function current(username: string): AdminAccount | null {
     const row = find(load(), username);
@@ -304,7 +331,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       const at = seconds();
       if (action === "create") {
         if (before.some((row) => row.username.toLowerCase() === username)) throw new AccountError(409, "USERNAME_TAKEN");
-        db.prepare(`INSERT INTO account(id,username,roles,active,first,version,hash,must_change,temporary_until,valid_from,created_at)
+        db.prepare(`INSERT INTO account(id,username,roles,active,first,version,hash,temporary_version,temporary_until,valid_from,created_at)
           VALUES(?,?,?,1,0,1,?,1,?,?,?)`).run(randomUUID(), username, JSON.stringify(wanted), hash, at + TEMPORARY_SECONDS, at, at);
       } else {
         const target = find(before, username);
@@ -315,16 +342,13 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
         }
         if (action === "enable" ? target.active : !target.active) throw new AccountError(409, "STATE_CHANGED");
         if (action === "set_roles") db.prepare("UPDATE account SET roles=? WHERE username=?").run(JSON.stringify(wanted), username);
-        if (hash) {
-          if (target.first) db.prepare("UPDATE credential SET hash=?,version=version+1 WHERE actor=?").run(hash, first);
-          else db.prepare("UPDATE account SET hash=?,version=version+1 WHERE username=?").run(hash, username);
-        }
-        if (action === "disable") db.prepare("UPDATE account SET active=0,must_change=0,temporary_until=NULL WHERE username=?").run(username);
+        if (hash) writeHash(db, username, hash, target.version);
+        if (action === "disable") db.prepare("UPDATE account SET active=0,temporary_version=NULL,temporary_until=NULL WHERE username=?").run(username);
         if (action === "enable" || action === "reset") {
-          db.prepare("UPDATE account SET active=1,must_change=1,temporary_until=? WHERE username=?").run(at + TEMPORARY_SECONDS, username);
+          db.prepare("UPDATE account SET active=1,temporary_version=?,temporary_until=? WHERE username=?")
+            .run(target.version + 1, at + TEMPORARY_SECONDS, username);
         }
-        // 같은 초에 발급한 세션까지 끝낸다.
-        if (action !== "set_roles") db.prepare("UPDATE account SET valid_from=? WHERE username=?").run(at + 1, username);
+        if (action !== "set_roles") endSessions(db, username);
       }
       if (!rows(db).some((row) => row.active && row.roles.includes(ACCOUNT_ADMIN))) throw new AccountError(409, "LAST_ADMIN");
       db.prepare("INSERT INTO account_event(at,actor,target,action) VALUES(?,?,?,?)").run(at, actor, username, action);
@@ -342,7 +366,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     apply(actor, version, input.action, input.username, input.roles, hash);
     let synced = true;
     try {
-      await options.onChange?.(accounts());
+      await notify();
     } catch {
       synced = false;
     }
@@ -357,20 +381,20 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     list,
     check,
     change,
-    nextPath,
-    /** 화면과 API의 세션에 준다. 비밀번호를 바꿔야 하는 계정의 세션은 끝난 것으로 본다. */
-    validFrom: (username: string) => startOf(username, false),
-    /** 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 세션에만 준다. 비밀번호를 바꿔야 하는 계정도 받는다. */
-    signInValidFrom: (username: string) => startOf(username, true),
+    /** `createAdminSession`에 펼쳐 넣는다. 임시 비밀번호를 바꾸지 않은 계정은 `password_change`가 된다. */
+    session: { validFrom, passwordChangeRequired: (username: string) => find(load(), username)?.mustChange === true },
     /** `createAdminLoginHandler`에 펼쳐 넣는다. `limit`은 `perAccount: true`로 만든다. */
     login: {
       multipleAccounts: true as const,
       username: (attempted: string) => find(load(), attempted)?.username ?? null,
       verifyPassword: async (password: string, username: string | null) => (await check(password, username)).ok,
-      nextPath,
       async onLogin(username: string) {
-        if (writable()) store((db) => void db.prepare("UPDATE account SET last_login_at=? WHERE username=?").run(seconds(), username));
-        await options.onChange?.(accounts());
+        try {
+          if (writable()) store((db) => void db.prepare("UPDATE account SET last_login_at=? WHERE username=?").run(seconds(), username));
+        } catch {
+          // 마지막 로그인은 화면에 보이기만 한다. 남기지 못해도 로그인은 된다.
+        }
+        await notify();
       },
     },
     /** `createAdminPasswordHandler`에 펼쳐 넣는다. */
@@ -397,6 +421,7 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
     const session = typeof options.session === "function" ? options.session() : options.session;
     const verified = await session.verify(session.readCookie(request), request, { fresh: true });
     if (verified.status === "invalid") return reply(401, { error: "AUTH_REQUIRED" });
+    if (verified.status === "password_change") return reply(403, { error: "PASSWORD_CHANGE_REQUIRED" });
     if (verified.status !== "valid") return reply(503, { error: "UNAVAILABLE" });
     const { subject } = verified;
     try {

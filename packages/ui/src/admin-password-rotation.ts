@@ -54,6 +54,7 @@ export function initializePasswordStore(path: string, actor: string) {
 }
 
 const encoder = new TextEncoder();
+const AUDIT_NOISE_ROWS = 1000;
 
 async function derive(password: string, previous: string) {
   const iterations = Math.max(600_000, Number(previous.split("$")[1]));
@@ -157,13 +158,16 @@ export function createPasswordRotation(
     );
   }
 
-  /** 비밀번호를 마지막으로 바꾼 때(초). 바꾼 적이 없거나 변경 기능을 켜지 않았으면 null이다. */
+  /**
+   * 비밀번호를 마지막으로 바꾼 때의 다음 초. 이때부터 발급한 세션만 유효하다. 바꾼 그 초에 옛 비밀번호로 받은 세션도
+   * 끝내려는 것이다. 바꾼 적이 없거나 변경 기능을 켜지 않았으면 null이다.
+   */
   function changedAt(): number | null {
     if (path === undefined) return null;
     return store((db) => {
       if (read(db).version === 0) return null;
       const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(actor);
-      return typeof row?.at === "number" ? row.at : null;
+      return typeof row?.at === "number" ? row.at + 1 : null;
     });
   }
 
@@ -194,6 +198,8 @@ export function createPasswordRotation(
           const id = db
             .prepare("INSERT INTO audit(actor,version,outcome) VALUES(?,?,?)")
             .run(actor, snapshot.version, outcome).lastInsertRowid;
+          // 형식이 틀린 요청 등은 제한 없이 쌓일 수 있어 최근 것만 둔다. 실패(`denied`)와 변경 기록은 지우지 않는다.
+          db.prepare("DELETE FROM audit WHERE id<=? AND outcome IN ('invalid','conflict','limited','policy')").run(Number(id) - AUDIT_NOISE_ROWS);
           db.exec("COMMIT");
           return id;
         };
@@ -220,10 +226,11 @@ export function createPasswordRotation(
       if (attempt instanceof Response) return attempt;
       const { current, next, version, id } = attempt;
       function finish(db: DatabaseSync, outcome: string, response: Response) {
-        // 바꾼 기록의 시각은 요청을 받은 때가 아니라 새 비밀번호를 저장한 때다(`changedAt`).
+        // 바꾼 기록의 시각은 요청을 받은 때가 아니라 새 비밀번호를 저장한 때다(`changedAt`). 같은 초에 다시 바꿔도 커진다.
         if (
-          db.prepare(`UPDATE audit SET outcome=?1, at=iif(?1='changed',unixepoch(),at)
-            WHERE id=?2 AND outcome='pending'`).run(outcome, id).changes !== 1
+          db.prepare(`UPDATE audit SET outcome=?1, at=iif(?1='changed',max(unixepoch(),
+              coalesce((SELECT max(at)+1 FROM audit WHERE outcome='changed' AND actor=?3),0)),at)
+            WHERE id=?2 AND outcome='pending'`).run(outcome, id, actor).changes !== 1
         ) {
           throw new Error("감사 기록 실패");
         }

@@ -118,7 +118,7 @@ export { handle as GET, handle as POST };
 | 403 `INVALID_ORIGIN` | 다른 출처의 요청 |
 | 429 `RATE_LIMITED` | 실패 제한. `Retry-After`에 남은 초가 있다 |
 | 503 `AUTH_MISCONFIGURED` | 아이디, 비밀번호, 세션 비밀의 설정이 없거나 읽을 수 없음 |
-| 503 `AUTH_UNAVAILABLE` | 제한, 비밀번호, 세션 저장소를 확인하지 못함. 실패 횟수에 넣지 않는다 |
+| 503 `AUTH_UNAVAILABLE` | 제한, 비밀번호, 세션 저장소를 확인하지 못함. 로그인하는 동안 비밀번호가 바뀐 때도 같다. 실패 횟수에 넣지 않는다 |
 
 앱마다 다르게 정하는 값:
 
@@ -131,11 +131,13 @@ export { handle as GET, handle as POST };
 
 `createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped.<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
 
-비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
+비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 바꾼 그 초에 받은 세션과, 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 이를 위해 `changedAt()`은 바꾼 때의 **다음 초**를 주고, 새 세션의 발급 시각은 그 값에 맞춘다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
 
 ```ts
 validFrom: () => adminPasswordRotation().changedAt(),
 ```
+
+서버 시계가 앞섰을 때 비밀번호를 바꾸고 시계가 제자리로 돌아오면, 그 시각이 될 때까지 로그인이 503으로 끝난다. 서버 로그에 이유가 남지 않으므로 시계를 먼저 확인한다. 기다리거나 비밀번호 저장소의 재설정 명령으로 푼다.
 
 `admin-password-rotation`은 Node에서만 돌아간다. Edge 미들웨어에서 세션을 검증하는 앱은 미들웨어용 세션에는 이 옵션을 빼고, Node에서 도는 화면과 API의 세션에 넣는다.
 

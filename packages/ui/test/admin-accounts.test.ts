@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAdminAccounts, createAdminAccountsHandler, type AdminAccount, type AdminAccountsOptions } from "../src/admin-accounts.js";
-import { createAdminLoginHandler, createAdminPageGate, createAdminPasswordHandler, type AdminAuthOptions } from "../src/admin-auth.js";
+import { createAdminLoginHandler, createAdminLogoutHandler, createAdminPageGate, createAdminPasswordHandler, type AdminAuthOptions } from "../src/admin-auth.js";
 import { OTHER_USERNAME, type AuthAuditEvent } from "../src/admin-auth-audit.js";
 import { createAdminLoginLimit } from "../src/admin-login-limit.js";
 import { hashAdminPassword } from "../src/admin-password.js";
@@ -40,14 +40,12 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const accounts = createAdminAccounts({ path, username: "admin", bootstrapHash, now, ...extra });
   const key = `accounts-${(sequence += 1)}`;
   const events: AuthAuditEvent[] = [];
-  const common = {
+  const session = createAdminSession({
     audience: key, cookieName: "s", secret: SIGNER,
-    revocations: createMemoryRevocationStore({ key, now }), https: { forceSecure: true }, now,
-  };
-  const session = createAdminSession({ ...common, validFrom: accounts.validFrom });
-  const signIn = createAdminSession({ ...common, validFrom: accounts.signInValidFrom });
+    revocations: createMemoryRevocationStore({ key, now }), https: { forceSecure: true }, now, ...accounts.session,
+  });
   const auth: AdminAuthOptions = {
-    session: signIn, username: accounts.login.username, origin: () => ({ publicOrigins: [ORIGIN] }),
+    session, username: accounts.login.username, origin: () => ({ publicOrigins: [ORIGIN] }),
     trustedProxyHops: () => "1", record: async (event) => void events.push(event),
   };
   const sanitizeNext = createLoginPathSanitizer();
@@ -55,7 +53,8 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const login = createAdminLoginHandler({ ...auth, ...accounts.login, sanitizeNext, limit });
   const manage = createAdminAccountsHandler({ ...auth, accounts, limit });
   const rotate = createAdminPasswordHandler({ ...auth, ...accounts.password });
-  const gate = createAdminPageGate({ ...auth, sanitizeNext, nextPath: accounts.nextPath });
+  const logout = createAdminLogoutHandler(auth);
+  const gate = createAdminPageGate({ ...auth, sanitizeNext });
   const send = (target: string, body: unknown, cookie = "", ip = "203.0.113.7", origin = ORIGIN) =>
     new Request(ORIGIN + target, {
       method: body === undefined ? "GET" : "POST",
@@ -67,7 +66,7 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const act = (cookie: string, body: Record<string, unknown>, ip?: string) =>
     manage(send("/api/auth/accounts", { current_password: OWNER, ...body }, cookie, ip));
   const listed = async (cookie: string) => (await manage(send("/api/auth/accounts", undefined, cookie))).json();
-  const valid = async (cookie: string, which = session) => (await which.verifyRequest(send("/", undefined, cookie))).status;
+  const valid = async (cookie: string) => (await session.verifyRequest(send("/", undefined, cookie))).status;
   const change = (cookie: string, current: string, next: string, version: number) =>
     rotate(send("/api/auth/password", { current_password: current, new_password: next, expected_version: version }, cookie));
   /** 계정을 만들고 임시 비밀번호를 바꿔 쓸 수 있게 한다. */
@@ -76,7 +75,7 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
     const cookie = cookieOf(await signin(username, created.temporary));
     return cookieOf(await change(cookie, created.temporary, secret, 1));
   }
-  return { path, clock, accounts, events, session, signIn, login, manage, gate, send, signin, cookieOf, act, listed, valid, change, ready, bootstrapHash };
+  return { path, clock, accounts, events, session, manage, logout, gate, send, signin, cookieOf, act, listed, valid, change, ready, bootstrapHash };
 }
 const codeOf = async (response: Response) => [response.status, (await response.json()).error];
 
@@ -106,9 +105,35 @@ describe("첫 계정", () => {
     expect(await codeOf(await app.act(cookie, { action: "create", username: "kim", roles: ["operator"] }))).toEqual([503, "UNCONFIGURED"]);
   });
 
-  it("설정한 이름이 저장소와 다르면 로그인을 받지 않는다", async () => {
+  it("설정한 이름이 저장소와 다르면 로그인을 받지 않고, 설정을 고치면 들어간다", async () => {
     const app = await setup({ username: "renamed" });
     expect((await app.signin("renamed", OWNER)).status).toBe(503);
+    const fixed = createAdminAccounts({ path: app.path, username: "admin", bootstrapHash: app.bootstrapHash });
+    expect(await fixed.login.verifyPassword(OWNER, fixed.login.username("admin"))).toBe(true);
+    expect(fixed.accounts().map((account) => account.username)).toEqual(["admin"]);
+  });
+
+  it("처음 비밀번호가 해시가 아니면 틀린 비밀번호가 아니라 설정 오류로 답한다", async () => {
+    for (const bootstrapHash of [OWNER, `"${await bootstrap}"`, ""]) {
+      const app = await setup({ path: undefined, bootstrapHash });
+      expect((await app.signin("admin", OWNER)).status).toBe(503);
+      rmSync(dir, { recursive: true, force: true });
+      dir = "";
+    }
+  });
+
+  it("이전 버전으로 되돌린 동안 임시 비밀번호를 바꿨으면 다시 올려도 그대로 쓴다", async () => {
+    const app = await setup();
+    const owner = app.cookieOf(await app.signin("admin", OWNER));
+    const kim = await app.ready(owner, "kim", ["admin"], NEXT);
+    const { temporary: issued } = await (await app.act(kim, { action: "reset", username: "admin", current_password: NEXT })).json();
+    const older = createPasswordRotation({ path: app.path, actor: "admin", bootstrapHash: app.bootstrapHash });
+    const body = { current_password: issued, new_password: OWNER, expected_version: 1 };
+    expect((await older.handle(app.send("/", body), true, true)).status).toBe(200);
+    app.clock.ahead += 4 * 24 * 3_600_000;
+    const response = await app.signin("admin", OWNER);
+    expect([response.status, (await response.clone().json()).next]).toEqual([200, "/"]);
+    expect(await app.valid(app.cookieOf(response))).toBe("valid");
   });
 
   it("권한에 admin이 없거나 제한을 계정마다 나누지 않으면 만들 수 없다", async () => {
@@ -135,13 +160,20 @@ describe("임시 비밀번호", () => {
     const first = await app.signin("kim", temporary);
     expect((await first.clone().json()).next).toBe("/password");
     const cookie = app.cookieOf(first);
-    expect([await app.valid(cookie), await app.valid(cookie, app.signIn)]).toEqual(["invalid", "valid"]);
+    expect(await app.valid(cookie)).toBe("password_change");
     expect(app.accounts.current("kim")).toBeNull();
     const moved = await app.gate(app.send("/ops", undefined, cookie));
     expect([moved!.status, moved!.headers.get("location")]).toEqual([307, `${ORIGIN}/password`]);
     expect(await app.gate(app.send("/password", undefined, cookie))).toBeNull();
     expect(await codeOf((await app.gate(app.send("/api/ops", undefined, cookie)))!)).toEqual([403, "PASSWORD_CHANGE_REQUIRED"]);
-    expect((await app.manage(app.send("/api/auth/accounts", undefined, cookie))).status).toBe(403);
+    expect(await codeOf(await app.manage(app.send("/api/auth/accounts", undefined, cookie)))).toEqual([403, "PASSWORD_CHANGE_REQUIRED"]);
+    // 비밀번호 변경과 로그아웃은 화면 진입 검사가 스스로 통과시킨다.
+    for (const [target, body] of [["/api/auth/password", undefined], ["/api/auth/password", {}], ["/api/auth/logout", {}]] as const) {
+      expect(await app.gate(app.send(target, body, cookie))).toBeNull();
+    }
+    const other = app.cookieOf(await app.signin("kim", temporary));
+    expect((await app.logout(app.send("/api/auth/logout", {}, other))).status).toBe(200);
+    expect(await app.valid(other)).toBe("invalid");
 
     const changed = await app.change(cookie, temporary, NEXT, 1);
     expect(changed.status).toBe(200);
@@ -149,11 +181,16 @@ describe("임시 비밀번호", () => {
     expect([(await app.signin("kim", temporary)).status, (await app.signin("kim", NEXT)).status]).toEqual([401, 200]);
   });
 
-  it("3일이 지나면 틀린 비밀번호와 같은 답을 준다", async () => {
+  it("3일이 지나면 틀린 비밀번호와 같은 답을 주고, 로그인해 둔 세션으로도 바꾸지 못한다", async () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
     const { temporary } = await (await app.act(owner, { action: "create", username: "kim", roles: ["operator"] })).json();
-    app.clock.ahead += 3 * 24 * 3_600_000;
+    const early = app.cookieOf(await app.signin("kim", temporary));
+    app.clock.ahead += 3 * 24 * 3_600_000 - 2000;
+    const cookie = app.cookieOf(await app.signin("kim", temporary));
+    app.clock.ahead += 3000;
+    expect([await app.valid(early), await app.valid(cookie)]).toEqual(["invalid", "invalid"]);
+    expect((await app.change(cookie, temporary, NEXT, 1)).status).toBe(401);
     const [late, wrong] = [await app.signin("kim", temporary), await app.signin("kim", WRONG)];
     expect([late.status, await late.text()]).toEqual([wrong.status, await wrong.text()]);
   });
@@ -245,6 +282,32 @@ describe("계정 바꾸기", () => {
     expect(app.accounts.list("admin").accounts[1]!.failures_24h).toBe(0);
   });
 
+  it("마지막 로그인을 남기지 못해도 들어간다", async () => {
+    const app = await setup();
+    await app.signin("admin", OWNER);
+    const db = new DatabaseSync(app.path);
+    db.exec("CREATE TRIGGER no_write BEFORE UPDATE OF last_login_at ON account BEGIN SELECT RAISE(ABORT,'full'); END");
+    db.close();
+    expect((await app.signin("admin", OWNER)).status).toBe(200);
+  });
+
+  it("계정 ID가 없으면 알리지 않고 실패로 끝낸다", async () => {
+    const onChange = vi.fn();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = await setup({ path: undefined, onChange });
+    expect((await app.signin("admin", OWNER)).status).toBe(503);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("계정 ID가 없습니다"));
+    error.mockRestore();
+  });
+
+  it("알림이 5초 안에 끝나지 않으면 기다리지 않는다", async () => {
+    let given: AbortSignal | undefined;
+    const app = await setup({ onChange: (_, signal) => { given = signal; return new Promise(() => {}); } });
+    expect((await app.signin("admin", OWNER)).status).toBe(503);
+    expect(given!.aborted).toBe(true);
+  });
+
   it("목록을 받는 API에 알리고, 로그인할 때 실패하면 503이다", async () => {
     let down = false;
     const seen: AdminAccount[][] = [];
@@ -256,6 +319,58 @@ describe("계정 바꾸기", () => {
     down = true;
     expect(await (await app.act(owner, { action: "disable", username: "kim" })).json()).toMatchObject({ ok: true, synced: false });
     expect((await app.signin("admin", OWNER)).status).toBe(503);
+  });
+});
+
+describe("바꾸는 동안의 로그인", () => {
+  it("옛 비밀번호로 계속 로그인해도 바꾼 뒤에는 옛 세션이 남지 않는다", async () => {
+    const app = await setup();
+    const secrets = [OWNER, NEXT, "third battery staple", "fourth battery staple"];
+    let cookie = app.cookieOf(await app.signin("admin", OWNER));
+    for (let round = 0; round + 1 < secrets.length; round += 1) {
+      const stolen: string[] = [];
+      let changing = true;
+      const attack = Array.from({ length: 6 }, async (_, index) => {
+        while (changing) {
+          const response = await app.signin("admin", secrets[round]!, `203.0.113.${20 + index}`);
+          if (response.status === 200) stolen.push(app.cookieOf(response));
+        }
+      });
+      const response = await app.change(cookie, secrets[round]!, secrets[round + 1]!, round);
+      changing = false;
+      await Promise.all(attack);
+      expect(response.status).toBe(200);
+      cookie = app.cookieOf(response);
+      expect(stolen.length).toBeGreaterThan(0);
+      expect((await Promise.all(stolen.map((item) => app.valid(item)))).filter((status) => status !== "invalid")).toEqual([]);
+      expect(await app.valid(cookie)).toBe("valid");
+      // 바꾼 그 초에 새 비밀번호로 로그인해도 쓸 수 있다.
+      expect(await app.valid(app.cookieOf(await app.signin("admin", secrets[round + 1]!)))).toBe("valid");
+    }
+  });
+
+  it("앱에 알리는 동안 비밀번호가 바뀌거나 계정이 멈추면 세션을 주지 않는다", async () => {
+    let hold: Promise<void> | undefined;
+    let entered = () => {};
+    const app = await setup({ onChange: async () => { entered(); await hold; } });
+    const owner = app.cookieOf(await app.signin("admin", OWNER));
+    const kim = await app.ready(owner, "kim", ["operator"], NEXT);
+    const during = async (username: string, secret: string, action: () => Promise<unknown>) => {
+      let release = () => {};
+      const waiting = new Promise<void>((resolve) => { entered = resolve; });
+      hold = new Promise((resolve) => { release = resolve; });
+      const login = app.signin(username, secret, "203.0.113.9");
+      await waiting;
+      const acting = action();
+      // 계정을 바꾸는 쪽도 알리기를 기다리므로, 저장이 끝났는지를 세션으로 확인한 뒤 놓는다.
+      await vi.waitFor(async () => expect(await app.valid(username === "kim" ? kim : owner)).toBe("invalid"), { timeout: 20_000 });
+      release();
+      await acting;
+      return login;
+    };
+    expect((await during("kim", NEXT, () => app.act(owner, { action: "disable", username: "kim" }))).headers.get("set-cookie")).toBeNull();
+    const response = await during("admin", OWNER, () => app.change(owner, OWNER, NEXT, 0));
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([503, null]);
   });
 });
 
@@ -284,7 +399,7 @@ describe("실패 제한", () => {
     const username = vi.fn(app.accounts.login.username);
     const limit = createAdminLoginLimit({ key: "blocked", perAccount: true, client: { limit: 1, windowSeconds: 60 } });
     const login = createAdminLoginHandler({
-      session: app.signIn, origin: () => ({ publicOrigins: [ORIGIN] }), trustedProxyHops: () => "1", record: async (event) => void app.events.push(event),
+      session: app.session, origin: () => ({ publicOrigins: [ORIGIN] }), trustedProxyHops: () => "1", record: async (event) => void app.events.push(event),
       ...app.accounts.login, username, sanitizeNext: () => "/", limit,
     });
     const bad = () => login(app.send("/api/auth/login", { username: "admin", password: WRONG }));

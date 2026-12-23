@@ -31,12 +31,13 @@ credential(id=1, actor, version, hash)
 
 -- 더하는 표
 account(
-  id TEXT PRIMARY KEY,                       -- UUID. 바뀌지 않는다
+  id TEXT PRIMARY KEY,                       -- UUID. 이 저장소 파일 안에서만 유지된다
   username TEXT UNIQUE COLLATE NOCASE,       -- 바꾸지 않고, 다른 사람에게 다시 쓰지 않는다
   roles TEXT,                                -- 권한 이름의 JSON 배열
   active INTEGER,
   version INTEGER, hash TEXT,                -- 첫 계정은 비워 두고 credential을 읽는다
-  must_change INTEGER, temporary_until INTEGER,
+  temporary_version INTEGER,                 -- 임시 비밀번호를 만든 때의 version. 달라졌으면 바꾼 것이다
+  temporary_until INTEGER,
   valid_from INTEGER,                        -- 이보다 먼저 발급한 세션은 끝난 것으로 본다
   last_login_at INTEGER, created_at INTEGER
 )
@@ -45,7 +46,10 @@ account_event(at, actor, target, action)     -- 계정 관리 기록
 
 - `login_failure(account, hour, count)`는 목록에 보일 24시간 실패 수를 센다. 로그인을 막는 데는 쓰지 않는다.
 - 새 버전이 저장소를 처음 열 때 표를 만들고 첫 계정을 넣는다. 손으로 할 일은 없다. 표는 한 트랜잭션에서 만들므로 중간에 끊기면 다음에 다시 만든다.
-- 저장소를 켜지 않은 앱은 지금처럼 설정된 계정 하나로 로그인한다. 계정 관리 화면은 저장소를 켜야 한다고 안내한다.
+- 설정한 첫 계정의 이름이 저장소와 다르면 표를 만들지 않고 로그인은 503이다. 설정을 고치면 그대로 들어간다.
+- 저장소를 켜지 않은 앱은 지금처럼 설정된 계정 하나로 로그인한다. 계정 관리 화면은 저장소를 켜야 한다고 안내한다. 처음 비밀번호는 해시만 받는다. 원문이나 읽을 수 없는 해시면 로그인은 503이다.
+- 켰던 앱의 배포에서 경로가 빠져도 같은 상태(`unconfigured`)로 보인다. 끈 첫 계정이 처음 비밀번호로 들어올 수 있으므로, **켠 앱의 배포 점검은 `state`가 `ready`가 아니면 실패로 본다.**
+- **계정 ID는 저장소 파일 하나 안에서만 유지된다.** 저장소를 새로 만들거나, 표를 더하기 전의 백업을 복원하면 같은 이름의 계정도 새 ID를 받는다. ID를 받아 두는 앱은 §8의 규칙을 따른다.
 - 저장소가 읽기 전용이면 로그인은 되고 계정은 바꾸지 못한다. 마지막 로그인 시각도 남지 않는다.
 - 비밀번호 형식과 규칙은 지금 것을 쓴다. 바꾸지 않는다.
 
@@ -57,6 +61,8 @@ account_event(at, actor, target, action)     -- 계정 관리 기록
 | 이전 버전으로 되돌림 | 첫 계정만 로그인된다. 새 버전에서 바꾼 비밀번호도 통한다. 더한 계정은 로그인하지 못하지만 지워지지 않는다 |
 | 되돌린 동안 첫 계정의 비밀번호를 바꿈 | 다시 올리면 바꾼 비밀번호가 통한다. 두 버전이 같은 자리를 읽고 쓴다 |
 | 첫 계정을 끈 뒤 되돌림 | 로그인할 수 없다. 끌 때 비밀번호를 아무도 모르는 값으로 바꾸기 때문이다. Manager의 비밀번호 재설정 명령으로 복구한다 |
+| 임시 비밀번호를 받은 첫 계정이 되돌린 동안 비밀번호를 바꿈 | 다시 올리면 그 비밀번호를 그대로 쓴다. 다시 바꾸지 않아도 된다 |
+| 재설정 명령으로 저장소를 새로 만듦 | 첫 계정만 남는다. **더한 계정은 모두 사라지고** 첫 계정의 ID도 바뀐다. 사라진 아이디를 다른 사람에게 주지 않는다 |
 
 첫 계정을 끄려고 하면 화면이 이전 버전으로 되돌렸을 때의 영향을 알린다.
 
@@ -65,8 +71,9 @@ account_event(at, actor, target, action)     -- 계정 관리 기록
 - `sub`에는 지금처럼 계정 이름을 넣는다. 이름을 바꾸거나 다시 쓰지 않으므로 이름만으로 계정이 정해진다.
 - 요청마다 저장소에서 계정이 켜져 있는지, `valid_from`, 권한을 읽는다. 쿠키에는 권한을 넣지 않는다. 권한을 바꾸면 다음 요청부터 적용된다.
 - **Edge 미들웨어:** SQLite를 읽을 수 없다. Map은 Next.js 16의 `proxy.ts`(Node에서 실행)로 옮겨 다른 앱과 같은 검사를 한다. 옮기기 전에는 미들웨어가 서명과 만료만 보고, Node에서 도는 화면과 API가 계정을 확인한다.
-- **임시 비밀번호로 로그인하면** 비밀번호 변경 화면만 열린다. 다른 화면은 그리로 보내고, API는 403 `PASSWORD_CHANGE_REQUIRED`로 답한다. 비밀번호 변경과 로그아웃은 된다.
-- 비밀번호를 바꾸면 그 계정의 다른 세션이 끝나고 지금 기기는 유지된다.
+- **임시 비밀번호로 로그인하면** 비밀번호 변경 화면만 열린다. 다른 화면은 그리로 보내고, API는 403 `PASSWORD_CHANGE_REQUIRED`로 답한다. 비밀번호 변경과 로그아웃은 된다. 세션의 상태가 `valid`가 아니라 `password_change`이므로, `valid`만 받는 앱의 검사는 고치지 않아도 막는다.
+- 임시 비밀번호의 기한이 지나면 로그인할 수 없고, 그 비밀번호로 로그인해 둔 세션도 끝난다.
+- 비밀번호를 바꾸면 그 계정의 다른 세션이 끝나고 지금 기기는 유지된다. 바꾼 그 초에 받은 세션도 끝난다. 로그인은 비밀번호를 확인하기 전과 세션을 주기 직전의 `valid_from`을 비교해, 그 사이에 비밀번호가 바뀌었거나 계정이 멈췄으면 세션을 주지 않는다.
 
 ## 5. 계정 관리
 
@@ -113,7 +120,16 @@ PinVi의 API는 작업 기록과 예약 작업에서 관리자가 누구인지 �
 
 - 보내는 때는 로그인할 때와 계정을 바꾼 뒤다. 늘 목록 전체를 보내므로 한 번 놓쳐도 다음에 맞는다.
 - 로그인할 때 보내지 못하면 로그인을 503으로 끝낸다. 계정을 바꾼 뒤 보내지 못하면 바꾼 것은 유지하고 화면에 알린다. 다음 로그인 때 다시 보낸다. 웹이 먼저 막으므로 끈 계정이 관리 API를 쓰지는 못한다.
-- 공용 코드에는 `onChange(accounts)` 하나만 둔다. 다른 앱은 쓰지 않는다.
+- 공용 코드에는 `onChange(accounts, signal)` 하나만 둔다. 5초 안에 끝나지 않으면 실패로 본다. 다른 앱은 쓰지 않는다.
+- 저장소가 없거나 읽기 전용이라 ID가 없으면 `onChange`를 부르지 않고 실패로 끝낸다. 서버 로그에 이유를 남긴다.
+
+**받는 쪽의 규칙:**
+
+- 처음 보는 ID는 새 줄로 넣는다. 이름이 같은 줄이 있어도 그 줄을 고치지 않는다.
+- 목록에 없는 줄은 지우지 않고 끈다. 작업 기록이 가리키고 있다.
+- 이름에 유일 제약을 걸지 않는다. 저장소를 새로 만들면 같은 이름이 다른 ID로 온다.
+
+`admin`은 자기 계정에 다른 권한(`cpo`)을 줄 수 있다. 나눌지는 PinVi의 설계에서 정한다.
 
 나머지는 PinVi 저장소의 `docs/architecture/admin-login.md`에 적는다.
 
@@ -135,25 +151,25 @@ const accounts = createAdminAccounts({
   // roles: ["admin", "operator", "cpo"],    // 기본은 admin·operator
 });
 
-// 세션 두 개를 만든다. 쿠키, 비밀, 폐기 저장소는 같고 validFrom만 다르다. expectedSubject는 뺀다.
-export const adminSession = createAdminSession({ ...options, validFrom: accounts.validFrom });
-const signInSession = createAdminSession({ ...options, validFrom: accounts.signInValidFrom });
+// 지금 쓰는 세션에 accounts.session을 더하고 expectedSubject를 뺀다.
+export const adminSession = createAdminSession({ ...options, ...accounts.session });
 
-const auth = { ...adminAuth, session: signInSession, username: accounts.login.username };
+const auth = { ...adminAuth, session: adminSession, username: accounts.login.username };
 const limit = createAdminLoginLimit({ key: SESSION_AUDIENCE, perAccount: true });
 
 createAdminLoginHandler({ ...auth, ...accounts.login, sanitizeNext, limit });
 createAdminLogoutHandler(auth);
 createAdminPasswordHandler({ ...auth, ...accounts.password });
-createAdminPageGate({ ...auth, sanitizeNext, nextPath: accounts.nextPath });
-createAdminAccountsHandler({ ...auth, session: adminSession, accounts, limit });   // GET·POST /api/auth/accounts
+createAdminPageGate({ ...auth, sanitizeNext });
+createAdminAccountsHandler({ ...auth, accounts, limit });   // GET·POST /api/auth/accounts
 ```
 
-- **BFF와 API route에는 `adminSession`을 쓴다.** 임시 비밀번호를 아직 바꾸지 않은 계정과 끈 계정의 세션을 받지 않는다. `signInSession`은 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사에만 쓴다.
+- 세션의 상태는 `valid`, `password_change`, `invalid`, `misconfigured`, `unavailable`이다. **BFF와 API route는 `valid`만 받는다.** 임시 비밀번호를 아직 바꾸지 않은 계정은 `password_change`, 끈 계정은 `invalid`다. `password_change`를 받는 것은 공용 처리기와 화면 진입 검사뿐이다.
 - BFF의 `authorize`는 세션의 `subject`를 작업자 이름으로 보낸다. 권한이 필요하면 `accounts.current(subject)`로 읽는다.
 - `limit`은 하나를 만들어 로그인과 계정 관리가 함께 쓴다. `perAccount` 없이 만들면 두 처리기가 만들 때 예외를 던진다.
-- `/password`에 `AdminFirstPasswordPage`를 둔다. 공개 경로에 넣지 않는다. 경로를 바꾸면 `passwordPath`로 알린다.
+- `/password`에 `AdminFirstPasswordPage`를 둔다. 공개 경로에 넣지 않는다. 경로를 바꾸면 로그인과 화면 진입 검사에 `passwordPath`로 알린다. `/api/auth/password`와 `/api/auth/logout`은 화면 진입 검사가 스스로 통과시킨다.
 - 설정 화면은 `accounts.current(subject)`의 권한에 `admin`이 있으면 `AdminAccountsSection`을, 없으면 `AdminPasswordSection`을 그린다. 앞의 것에는 "내 비밀번호"가 들어 있다.
+- `AdminAccountsSection`에는 `useAdminSettingsSession`의 결과를 `session`으로 그대로 준다. 창에 돌아올 때마다 바뀌는 `sessionKey`로 감싸거나 조건을 걸지 않는다. 다시 그리면 열린 임시 비밀번호 창이 사라진다. `roles`는 서버에 준 권한과 같아야 하며, 다르면 화면이 저장을 막는다.
 - 로그인 화면이 `/login`이 아니면 `createAdminPageGate`와 `createAdminLogoutHandler`에 `loginPath`를 준다.
 
 ## 11. 적용 순서

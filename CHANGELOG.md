@@ -58,7 +58,7 @@
 - `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. IPv6는 `/64`를 한 접속자로 본다. 같은 묶음을 `admin-request`의 `clientIpBucket`으로 얻는다.
 - `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
 - `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값이나 빈 설정은 `PasswordMisconfiguredError`를 던진다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
-- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
+- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 바꾼 그 초에 받은 세션과 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
 - `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
 
@@ -66,9 +66,12 @@
 
 - 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다.
 - 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
-- 앱이 할 일: 세션을 두 개로 나누고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **Geo처럼** 기록을 세어 제한하는 앱은 `stores`의 새 범위 `network`(주소 전체)를 받는다.
-- `admin-login-limit`에 `perAccount`를 더한다. 계정이 하나인 앱의 제한은 그대로다.
-- `admin-auth`에 `onLogin`, `nextPath`, `loginPath`를 더한다. 계정은 실패 제한을 통과한 뒤에 찾는다. `createAdminPasswordHandler`의 권한 확인은 `canChangePassword`다.
+- 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
+- `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.
+- `admin-login-limit`에 `perAccount`, `createLoginGuard`의 `clearOnSuccess`, `attempt`의 세 번째 인자(입력한 아이디)를 더한다. 계정이 하나인 앱의 제한은 그대로다.
+- `admin-password-rotation`에서 `openPasswordStore`와 `passwordStoreWritable`을 내보낸다. 형식이 틀린 요청의 기록은 최근 것만 둔다. 틀린 비밀번호와 변경 기록은 지우지 않는다.
+- `useAdminSettingsSession`이 `account`를 함께 준다. 창에 돌아와 다시 확인하는 동안에도 유지된다.
+- `admin-auth`에 `onLogin`, `passwordPath`, `loginPath`를 더한다. 계정은 실패 제한을 통과한 뒤에 찾는다. `createAdminPasswordHandler`의 권한 확인은 `canChangePassword`다.
 
 ### 수집 시각 문서
 

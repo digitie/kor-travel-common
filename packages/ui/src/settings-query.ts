@@ -119,7 +119,10 @@ export interface AdminSettingsSessionOptions {
   subscribe: SettingsSessionGuardOptions["subscribe"];
 }
 
-/** 설정 화면의 세션 상태. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 준다. */
+/** 지금 로그인한 계정. 창에 돌아와 다시 확인하는 동안에도 그대로 있고, 다른 계정이 되거나 로그아웃하면 바뀐다. */
+export type AdminSettingsAccount = { username: string; isAdmin: boolean };
+
+/** 설정 화면의 세션 상태. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 준다. `account`는 돌아와도 유지된다. */
 export function useAdminSettingsSession({ actor, roles, loading, failed, refetch, subscribe }: AdminSettingsSessionOptions) {
   const [revision, setRevision] = useState(0);
   const status: SettingsState = failed ? "error" : loading ? "loading" : actor?.trim() ? "ready" : "denied";
@@ -134,9 +137,14 @@ export function useAdminSettingsSession({ actor, roles, loading, failed, refetch
   });
   const sessionKey = expired ? null : readyKey;
   const state: SettingsState = expired ? "denied" : status;
+  const isAdmin = sessionKey !== null && hasAdminRole(roles, "admin");
+  const [held, setHeld] = useState<AdminSettingsAccount | null>(null);
+  let account = held;
+  if (state === "denied") account = null;
+  else if (state === "ready" && actor && (held?.username !== actor || held.isAdmin !== isAdmin)) account = { username: actor, isAdmin };
+  if (account !== held) setHeld(account);
   return {
-    sessionKey, state, retry: refetch,
-    isAdmin: sessionKey !== null && hasAdminRole(roles, "admin"),
+    sessionKey, state, retry: refetch, account, isAdmin,
     isCurrent, guardPasswordSubmit,
   };
 }
