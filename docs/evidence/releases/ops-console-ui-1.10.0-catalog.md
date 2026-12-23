@@ -4,7 +4,7 @@ main `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`([#322](https://github.com/digiti
 
 두 번째 후보다. 첫 후보 `077057c7506e`는 앱 시험에서 고칠 것이 나와 버렸고 어디에도 발행하지 않았다. 버전 번호는 같고 내용이 다르므로, 첫 후보를 넣은 앱은 그 묶음을 되돌린 뒤 이 묶음을 넣는다.
 
-CI와 같은 이미지에서 이 커밋을 새로 받아 만든 세 파일이다. [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/51338295980)과의 대조는 그 실행이 끝난 뒤 적는다(NOT_RUN).
+[CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/51338295980/artifacts/17666456129)이다. ZIP SHA-256은 `6add7c9180d1d82fbe17b297c75b66dbea9f77cab4d00e9655c0d79c1789a952`이고, 같은 이미지에서 이 커밋을 새로 받아 만든 세 파일과 바이트까지 같다.
 
 | 파일 | 바이트 | SHA-256 |
 |---|---:|---|
