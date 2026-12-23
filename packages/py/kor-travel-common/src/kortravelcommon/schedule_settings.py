@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from .collection_spec import CollectionSpec
+from .collection_spec import CollectionSpec, locked_reason
 from .cron_period import cron_period, max_daily_runs
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -101,8 +101,8 @@ def _interval_text(seconds: float) -> str:
 def stored_cron_problem(spec: CollectionSpec, cron: str, *, default_cron: str) -> Blocker | None:
     """한 일정만 보고 판단할 수 있는 검사. 저장할 때와 코드 위치를 읽을 때 함께 쓴다."""
     rule = spec.edit
-    if not rule.editable & {"interval", "time"}:
-        return Blocker(SCHEDULE_LOCKED, rule.locked_reason or "바꿀 수 없는 일정입니다.")
+    if (locked := locked_reason(spec)) is not None:
+        return Blocker(SCHEDULE_LOCKED, f"화면에서 주기를 바꿀 수 없습니다: {locked}")
     fields = cron.split() if isinstance(cron, str) and len(cron) <= _MAX_CRON else []
     period = cron_period(cron) if len(fields) == 5 and "[" not in cron else None
     if period is None:
@@ -219,9 +219,10 @@ def schedule_settings_table(
         metadata,
         Column("schedule_name", String(200), primary_key=True),
         Column("cron", String(_MAX_CRON)),
-        Column("base_cron", String(_MAX_CRON), nullable=False),
+        # 기본값은 계절별로 cron이 여럿일 수 있어 길다.
+        Column("base_cron", String(500), nullable=False),
         Column("revision", Integer, nullable=False),
-        Column("applied_cron", String(_MAX_CRON)),
+        Column("applied_cron", String(500)),
         Column("applied_revision", Integer),
         Column("applied_at", DateTime(timezone=True)),
         Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),

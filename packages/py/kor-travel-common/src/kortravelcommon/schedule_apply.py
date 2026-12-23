@@ -9,24 +9,36 @@ GraphQL 호출 함수는 앱이 준다(`kortravelcommon.dagster_ops.GraphQL`). �
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import median
+from typing import Any
 
+from .cron_period import cron_key
 from .dagster_ops import GraphQL
-from .dagster_schedule_settings import DEFAULT_CRON_KEY, REVISION_KEY, SOURCE_KEY
+from .dagster_schedule_settings import (
+    CADENCE_KEY,
+    DEFAULT_CRON_KEY,
+    LABEL_KEY,
+    REVISION_KEY,
+    SOURCE_KEY,
+)
 from .ops.dagster_actions import _RELOAD
 from .schedule_overlap import PlannedJob
 from .schedule_settings import ScheduleSetting, effective_cron
 
 __all__ = [
+    "ActiveRun",
     "LoadedSchedule",
+    "RunSeconds",
     "ScheduleApplier",
     "ScheduleReloadError",
     "differences",
+    "read_active_runs",
+    "read_together",
+    "read_last_runs",
     "read_run_seconds",
     "read_schedules",
     "server_jobs",
@@ -61,6 +73,8 @@ class LoadedSchedule:
     default_cron: str | None
     source: str | None
     revision: int | None
+    label: str | None = None
+    cadence: str | None = None
 
 
 async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
@@ -79,12 +93,14 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
                 repository=repository["name"],
                 name=schedule["name"],
                 job_name=schedule["pipelineName"],
-                cron=schedule["cronSchedule"],
+                cron=cron_key(schedule["cronSchedule"]),
                 timezone=schedule["executionTimezone"],
                 running=schedule["scheduleState"]["status"] == "RUNNING",
                 default_cron=meta.get(DEFAULT_CRON_KEY),
                 source=meta.get(SOURCE_KEY),
                 revision=int(revision) if revision and revision.isdigit() else None,
+                label=meta.get(LABEL_KEY),
+                cadence=meta.get(CADENCE_KEY),
             ))
     return sorted(items, key=lambda item: (item.location, item.name))
 
@@ -92,45 +108,157 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
 _PER_REQUEST = 20
 
 
-async def read_run_seconds(
-    graphql: GraphQL, schedules: Sequence[LoadedSchedule], *, runs: int = 20
-) -> dict[tuple[str, str], float]:
-    """(코드 위치, 작업)마다 최근 성공한 실행이 걸린 시간의 긴 쪽(90%).
+@dataclass(frozen=True, slots=True)
+class RunSeconds:
+    """성공한 실행이 걸린 시간. ``long``은 긴 쪽(90%)이다."""
 
-    작업마다 조회하므로 결과를 10분쯤 다시 쓴다. 기록이 없는 작업은 결과에서 빠진다.
-    """
-    jobs = sorted({(item.location, item.job_name) for item in schedules})
-    found: dict[tuple[str, str], float] = {}
+    typical: float
+    long: float
+
+
+async def _by_job(
+    graphql: GraphQL,
+    jobs: Sequence[tuple[str, str]],
+    *,
+    operation: str,
+    limit: int,
+    fields: str,
+    statuses: Sequence[str] | None = None,
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """(코드 위치, 작업)마다 최근 실행을 묶어서 읽는다."""
+    found: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for offset in range(0, len(jobs), _PER_REQUEST):
         part = jobs[offset : offset + _PER_REQUEST]
         names = ", ".join(f"$f{i}: RunsFilter!" for i in range(len(part)))
         body = "\n".join(
-            f"r{i}: runsOrError(filter: $f{i}, limit: {int(runs)}) "
-            "{ __typename ... on Runs { results { startTime endTime } } }"
+            f"r{i}: runsOrError(filter: $f{i}, limit: {int(limit)}) "
+            f"{{ __typename ... on Runs {{ results {{ {fields} }} }} }}"
             for i in range(len(part))
         )
         variables: dict[str, object] = {
             f"f{i}": {
-                "pipelineName": job, "statuses": ["SUCCESS"],
+                "pipelineName": job,
                 "tags": [{"key": _LOCATION_TAG, "value": location}],
+                **({} if statuses is None else {"statuses": list(statuses)}),
             }
             for i, (location, job) in enumerate(part)
         }
-        data = await graphql(f"query OpsRunSeconds({names}) {{\n{body}\n}}", variables)
+        data = await graphql(f"query {operation}({names}) {{\n{body}\n}}", variables)
         for i, key in enumerate(part):
-            seconds = sorted(
-                run["endTime"] - run["startTime"]
-                for run in (data.get(f"r{i}") or {}).get("results", ())
-                if run["startTime"] is not None and run["endTime"] is not None
+            found[key] = list((data.get(f"r{i}") or {}).get("results", ()))
+    return found
+
+
+async def read_run_seconds(
+    graphql: GraphQL, schedules: Sequence[LoadedSchedule], *, runs: int = 20
+) -> dict[tuple[str, str], RunSeconds]:
+    """(코드 위치, 작업)마다 최근 성공한 실행이 걸린 시간.
+
+    작업마다 조회하므로 결과를 10분쯤 다시 쓴다. 기록이 없는 작업은 결과에서 빠진다.
+    """
+    jobs = sorted({(item.location, item.job_name) for item in schedules})
+    rows = await _by_job(
+        graphql, jobs, operation="OpsRunSeconds", limit=runs,
+        fields="startTime endTime", statuses=("SUCCESS",),
+    )
+    found = {}
+    for key, results in rows.items():
+        seconds = sorted(
+            float(run["endTime"] - run["startTime"]) for run in results
+            if run["startTime"] is not None and run["endTime"] is not None
+        )
+        if seconds:
+            found[key] = RunSeconds(
+                median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1]
             )
-            if seconds:
-                found[key] = float(seconds[math.ceil(len(seconds) * 0.9) - 1])
+    return found
+
+
+async def read_last_runs(
+    graphql: GraphQL, schedules: Sequence[LoadedSchedule], *, location: str
+) -> dict[str, dict[str, Any]]:
+    """이 앱의 작업마다 마지막 실행 하나. 작업 이름으로 찾는다."""
+    jobs = sorted({(s.location, s.job_name) for s in schedules if s.location == location})
+    rows = await _by_job(
+        graphql, jobs, operation="OpsLastRuns", limit=1,
+        fields="runId status startTime endTime",
+    )
+    return {job: results[0] for (_, job), results in rows.items() if results}
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveRun:
+    run_id: str
+    location: str
+    job_name: str
+    schedule: str | None
+    started: float | None
+
+
+_ACTIVE = """query OpsActiveRuns {
+  runs: runsOrError(filter: {statuses: [STARTING, STARTED, CANCELING]}, limit: 100) {
+    __typename
+    ... on Runs { results { runId pipelineName startTime tags { key value } } }
+  }
+}"""
+
+
+async def read_active_runs(graphql: GraphQL) -> list[ActiveRun]:
+    """공유 Dagster에서 지금 도는 모든 앱의 실행. 이름과 시작 시각만 읽는다."""
+    data = await graphql(_ACTIVE, {})
+    found = data.get("runs") or {}
+    if found.get("__typename") != "Runs":
+        raise ValueError("도는 실행을 읽지 못했습니다.")
+    items = []
+    for run in found["results"]:
+        tags = {tag["key"]: tag["value"] for tag in run["tags"]}
+        items.append(ActiveRun(
+            run["runId"], tags.get(_LOCATION_TAG, ""), run["pipelineName"],
+            tags.get("dagster/schedule_name"), run["startTime"],
+        ))
+    return sorted(items, key=lambda run: (run.started is None, run.started or 0.0))
+
+
+async def read_together(
+    graphql: GraphQL, runs: Mapping[str, tuple[float, float]], *, before_seconds: float = 6 * 3600
+) -> dict[str, int]:
+    """실행마다 같은 때 함께 돈 수집의 최대 수. 자신도 센다. 모든 앱의 실행을 본다.
+
+    ``runs``는 실행 번호마다 (시작, 끝) 시각이고 20개까지 받는다. 시작하기 6시간보다 전에
+    만들어진 실행은 찾지 않는다.
+    """
+    if len(runs) > _PER_REQUEST:
+        raise ValueError(f"한 번에 {_PER_REQUEST}개까지 읽습니다.")
+    if not runs:
+        return {}
+    items = list(runs.items())
+    names = ", ".join(f"$f{i}: RunsFilter!" for i in range(len(items)))
+    body = "\n".join(
+        f"r{i}: runsOrError(filter: $f{i}, limit: 200) "
+        "{ __typename ... on Runs { results { runId startTime endTime } } }"
+        for i in range(len(items))
+    )
+    data = await graphql(f"query OpsTogether({names}) {{\n{body}\n}}", {
+        f"f{i}": {"createdAfter": start - before_seconds, "createdBefore": end}
+        for i, (_, (start, end)) in enumerate(items)
+    })
+    found = {}
+    for i, (run_id, (start, end)) in enumerate(items):
+        others = [
+            (run["startTime"], run["endTime"] or math.inf)
+            for run in (data.get(f"r{i}") or {}).get("results", ())
+            if run["runId"] != run_id and run["startTime"] is not None
+            and run["startTime"] < end and (run["endTime"] or math.inf) > start
+        ]
+        # 함께 도는 수는 어떤 실행이 시작할 때만 늘어난다.
+        moments = [start, *(at for at, _ in others if at > start)]
+        found[run_id] = 1 + max(sum(a <= at < b for a, b in others) for at in moments)
     return found
 
 
 def server_jobs(
     schedules: Sequence[LoadedSchedule],
-    seconds: Mapping[tuple[str, str], float],
+    seconds: Mapping[tuple[str, str], RunSeconds],
     *,
     memory: Mapping[str, int] | None = None,
     location: str | None = None,
@@ -148,21 +276,16 @@ def server_jobs(
         if (item.timezone or "UTC") != timezone:
             skipped.append(item)
             continue
-        same_app = [value for (name, _), value in seconds.items() if name == item.location]
+        same_app = [value.long for (name, _), value in seconds.items() if name == item.location]
         fallback = median(same_app) if same_app else 300.0
         jobs.append(PlannedJob(
-            app=item.location, name=item.name, cron=_plain(item.cron),
-            seconds=seconds.get((item.location, item.job_name), fallback),
+            app=item.location, name=item.name, cron=item.cron,
+            seconds=(
+                known.long if (known := seconds.get((item.location, item.job_name))) else fallback
+            ),
             memory_bytes=(memory or {}).get(item.job_name) if item.location == location else None,
         ))
     return jobs, skipped
-
-
-def _plain(cron: str) -> str:
-    """cron이 여럿이면 GraphQL은 목록을 Python 표기로 돌려준다. JSON 목록으로 맞춘다."""
-    if cron.startswith("[") and "'" in cron:
-        return json.dumps([part.strip(" '\"") for part in cron.strip("[]").split("', '")])
-    return cron
 
 
 def differences(

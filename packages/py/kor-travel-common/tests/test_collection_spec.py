@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -14,6 +14,7 @@ from kortravelcommon.collection_spec import (
     INTERNAL,
     NOT_REQUIRED,
     TO_CONFIRM,
+    Cadence,
     CollectionCatalog,
     CollectionSpec,
     EditRule,
@@ -21,10 +22,11 @@ from kortravelcommon.collection_spec import (
     Recommendation,
     check_collections,
     collections_markdown,
+    cron_view,
     spec_payload,
     url_problem,
 )
-from kortravelcommon.cron_period import cron_fires, max_daily_runs
+from kortravelcommon.cron_period import cron_fires, cron_for_month, cron_period, max_daily_runs
 from kortravelcommon.cron_text import describe_cron
 
 FERRY = CollectionSpec(
@@ -154,13 +156,48 @@ def test_unsafe_urls_fail(url: str) -> None:
 
 
 def test_payload_reads_the_quota_setting_and_marks_links() -> None:
-    body = spec_payload(replace(FERRY, apply_url=NOT_REQUIRED), default_cron="45 */4 * * *")
+    body = spec_payload(replace(FERRY, apply_url=NOT_REQUIRED))
     assert body["quota"] == {"state": "known", "daily_limit": 1000, "daily_share": 300}
     assert body["apply"] == {"state": "not_required", "url": None}
     assert body["docs"] == {"state": "url", "url": FERRY.docs_url}
-    assert body["default"] == {"cron": "45 */4 * * *", "text": "0시부터 4시간마다, 45분"}
-    assert body["recommended"]["text"] == "2시부터 4시간마다, 45분"  # type: ignore[index]
-    assert spec_payload(PURGE, default_cron="20 4 * * *")["quota"]["state"] == "none"  # type: ignore[index]
+    assert spec_payload(PURGE)["quota"]["state"] == "none"  # type: ignore[index]
+
+
+LANDSLIDE = ("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11-12 *")
+
+
+def test_seasonal_schedule_shows_the_current_season_first() -> None:
+    spec = replace(FERRY, edit=EditRule(), recommended=Recommendation(
+        cron=LANDSLIDE, reason="여름에는 한 시간 안에 받는다", decided_by_owner=True))
+    assert _fields(spec) == set()
+    winter = cron_view(spec, LANDSLIDE, today=date(2026, 12, 23))
+    assert winter["text"] == "11~4월 1시부터 4시간마다, 20분"
+    assert winter["notes"] == ["5~10월 매시 20분"]
+    summer = cron_view(spec, str(list(LANDSLIDE)), today=date(2027, 7, 1))
+    assert summer["text"] == "5~10월 매시 20분"
+    assert summer["cron"] == winter["cron"]
+    raw = str(winter["cron"])
+    assert cron_period(cron_for_month(raw, 7)).max_gap_seconds == 3600  # type: ignore[union-attr]
+    assert cron_period(raw).max_gap_seconds == 4 * 3600  # type: ignore[union-attr]
+    # 달이 겹치면 계절별 주기가 아니다.
+    assert describe_cron('["0 1 * * *", "0 2 * * *"]').startswith("cron")
+
+
+@pytest.mark.parametrize(
+    ("cadence", "cron", "note"),
+    [
+        (Cadence(every="6개월에 한 번", mode="retry"), "20 4 2-8 1,7 *",
+         "해마다 1월·7월 2~8일 04:20, 받으면 남은 날은 건너뜀"),
+        (Cadence(every="역마다 7일에 한 번", mode="check"), "0 * * * *",
+         "매시 정각, 확인해 때가 된 것만 받음"),
+    ],
+)
+def test_cadence_is_what_the_screen_shows_first(cadence: Cadence, cron: str, note: str) -> None:
+    spec = replace(FERRY, cadence=cadence, edit=EditRule(),
+                   recommended=Recommendation(cron=cron, reason="x", decided_by_owner=True))
+    assert _fields(spec) == set()
+    assert cron_view(spec, cron) == {"cron": cron, "text": cadence.every, "notes": [note]}
+    assert _fields(replace(spec, cadence=replace(cadence, mode="x"))) == {"cadence"}
 
 
 def test_markdown_has_no_quota_numbers() -> None:

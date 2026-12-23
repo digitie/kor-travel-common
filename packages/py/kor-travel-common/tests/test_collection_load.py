@@ -29,11 +29,11 @@ def test_usual_range_ignores_one_spike_and_small_noise() -> None:
 
 
 def test_unusual_fields_need_history_and_a_meaningful_size() -> None:
-    history = [{"wall_seconds": 700.0, "cpu_seconds": 1.0} for _ in range(6)]
-    latest = {"wall_seconds": 1440.0, "cpu_seconds": 30.0}
-    assert list(unusual_fields(latest, history)) == ["wall_seconds"]
+    history = [{"seconds": 700.0, "cpu_seconds": 1.0} for _ in range(6)]
+    latest = {"seconds": 1440.0, "cpu_seconds": 30.0}
+    assert list(unusual_fields(latest, history)) == ["seconds"]
     assert unusual_fields(latest, history[:3]) == {}
-    assert unusual_fields({"wall_seconds": 720.0}, history) == {}
+    assert unusual_fields({"seconds": 720.0}, history) == {}
 
 
 class Recorder(CollectionSampler):

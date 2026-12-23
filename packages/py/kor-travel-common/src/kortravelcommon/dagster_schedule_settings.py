@@ -27,12 +27,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .collection_spec import CollectionSpec
+from .collection_spec import CollectionSpec, locked_reason
+from .cron_period import cron_expressions, cron_key
 from .process_role import is_code_server_process
 from .schedule_settings import ScheduleSetting, effective_cron, stored_cron_problem
 
 __all__ = [
+    "CADENCE_KEY",
     "DEFAULT_CRON_KEY",
+    "LABEL_KEY",
     "REVISION_KEY",
     "SOURCE_KEY",
     "ScheduleSettingsLoad",
@@ -44,6 +47,9 @@ _LOG = logging.getLogger(__name__)
 DEFAULT_CRON_KEY = "kortravel/default_cron"
 SOURCE_KEY = "kortravel/cron_source"
 REVISION_KEY = "kortravel/cron_revision"
+LABEL_KEY = "kortravel/label"
+CADENCE_KEY = "kortravel/cadence"
+"""이름과 받는 방식. 같은 서버의 다른 앱 화면이 시간표에 쓴다."""
 
 DEFAULT = "default"
 SETTING = "setting"
@@ -64,12 +70,13 @@ class ScheduleSettingsLoad:
     collection_block: Callable[[str], str | None] | None = None
     _loaded: dict[str, tuple[str, str, str]] = field(default_factory=dict)
 
-    def cron(self, schedule: str, default_cron: str) -> str:
+    def cron(self, schedule: str, default_cron: str | Sequence[str]) -> str | list[str]:
         """이 일정에 실을 cron. ``metadata``와 ``should_execute``보다 먼저 부른다."""
         spec = self.specs.get(schedule)
+        default_cron = cron_key(default_cron)
         value, source = default_cron, DEFAULT
         if self.settings is None:
-            if spec is not None and spec.edit.editable & {"interval", "time"}:
+            if spec is not None and locked_reason(spec) is None:
                 source = UNVERIFIED
         elif (setting := self.settings.get(schedule)) is not None and setting.cron is not None:
             problem = (
@@ -82,7 +89,8 @@ class ScheduleSettingsLoad:
                 source = INVALID
                 _LOG.error("저장한 수집 주기를 쓸 수 없어 기본값을 씁니다: %s", schedule)
         self._loaded[schedule] = (value, default_cron, source)
-        return value
+        parts = cron_expressions(value)
+        return value if len(parts) == 1 else parts
 
     def metadata(self, schedule: str) -> dict[str, str]:
         """API가 실린 값과 저장한 값을 견줄 수 있게 일정에 단다."""
@@ -91,6 +99,10 @@ class ScheduleSettingsLoad:
         if self.settings is not None:
             setting = self.settings.get(schedule)
             found[REVISION_KEY] = str(0 if setting is None else setting.revision)
+        if (spec := self.specs.get(schedule)) is not None:
+            found[LABEL_KEY] = spec.label
+            if spec.cadence is not None:
+                found[CADENCE_KEY] = spec.cadence.mode
         return found
 
     def should_execute(

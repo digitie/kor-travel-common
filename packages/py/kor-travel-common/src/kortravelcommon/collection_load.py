@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""수집 실행마다 쓴 자원의 기록과 평소 범위(설계 `docs/architecture/schedule-settings.md` §8).
+"""수집 실행마다 쓴 자원의 기록과 평소 범위(설계 `docs/architecture/schedule-settings.md` §7).
 
 측정은 코드 위치의 `kortravelcommon.collection_sampler`가 하고, 이 모듈은 앱 DB의 표와 판정을
 맡는다. 표는 앱마다 두고 migration은 앱이 소유한다.
@@ -32,6 +32,7 @@ __all__ = [
     "delete_old_loads",
     "keep_watching",
     "recent_loads",
+    "recent_loads_by_job",
     "running_loads",
     "save_samples",
     "unusual_fields",
@@ -191,6 +192,27 @@ def recent_loads(
     return [dict(row) for row in rows]
 
 
+def recent_loads_by_job(
+    conn: Connection, tables: tuple[Table, Table], *, limit: int = 30
+) -> dict[str, list[Mapping[str, Any]]]:
+    """모든 작업의 끝까지 잰 최근 실행을 한 번에 읽는다. 작업마다 새것부터다."""
+    from sqlalchemy import func, select
+
+    loads = tables[0]
+    ranked = (
+        select(loads, func.row_number().over(
+            partition_by=loads.c.job_name, order_by=loads.c.started_at.desc()
+        ).label("position"))
+        .where(loads.c.finished.is_(True))
+        .subquery()
+    )
+    query = select(ranked).where(ranked.c.position <= limit)
+    found: dict[str, list[Mapping[str, Any]]] = {}
+    for row in conn.execute(query.order_by(ranked.c.job_name, ranked.c.position)).mappings():
+        found.setdefault(row["job_name"], []).append(dict(row))
+    return found
+
+
 def delete_old_loads(
     conn: Connection,
     tables: tuple[Table, Table],
@@ -250,7 +272,7 @@ def usual_range(values: Sequence[float]) -> UsualRange | None:
 
 #: 평소보다 커도 알리지 않는 작은 값. 1초 걸리던 수집이 2초 걸린 것은 볼 일이 아니다.
 _FLOOR = {
-    "wall_seconds": 60.0,
+    "seconds": 60.0,
     "cpu_seconds": 60.0,
     "peak_rss_bytes": 100 * 1024**2,
     "read_bytes": 100 * 1024**2,

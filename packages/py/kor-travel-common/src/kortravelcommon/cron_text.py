@@ -7,9 +7,9 @@
 
 from __future__ import annotations
 
-from .cron_period import _parse_field, cron_period
+from .cron_period import _MONTH_NAMES, _parse_field, cron_expressions, cron_period
 
-__all__ = ["describe_cron"]
+__all__ = ["describe_cron", "describe_seasons"]
 
 _WEEKDAYS = ("일", "월", "화", "수", "목", "금", "토")
 
@@ -37,8 +37,41 @@ def _times(minutes: list[int], hours: list[int]) -> str:
     return f"하루 {len(hours)}번, " + "·".join(f"{h}시" for h in hours) + tail
 
 
+def _month_text(months: set[int]) -> str:
+    """이어진 달은 ``5~10월``, 해를 넘기면 ``11~4월``로 적는다."""
+    ordered = sorted(months)
+    starts = [m for m in ordered if (m - 2) % 12 + 1 not in months]
+    if len(starts) != 1:
+        return "·".join(f"{m}월" for m in ordered)
+    last = (starts[0] + len(ordered) - 2) % 12 + 1
+    return f"{starts[0]}월" if len(ordered) == 1 else f"{starts[0]}~{last}월"
+
+
+def describe_seasons(cron: str) -> list[tuple[frozenset[int], str]]:
+    """달을 나눠 주기가 다른 일정이면 (달, 말) 목록을, 아니면 빈 목록을 돌려준다.
+
+    달이 겹치는 목록은 계절별 주기가 아니므로 빈 목록이다.
+    """
+    if cron_period(cron) is None or len(parts := cron_expressions(cron)) < 2:
+        return []
+    found, seen = [], set()
+    for part in parts:
+        fields = part.split()
+        if len(fields) != 5:
+            return []
+        months = _parse_field(fields[3], 1, 12, _MONTH_NAMES)
+        said = describe_cron(" ".join([*fields[:3], "*", fields[4]]))
+        if months & seen or said.startswith("cron"):
+            return []
+        seen |= months
+        found.append((frozenset(months), f"{_month_text(months)} {said}"))
+    return found
+
+
 def describe_cron(cron: str) -> str:
     """예: ``45 2-22/4 * * *`` → ``2시부터 4시간마다, 45분``."""
+    if seasons := describe_seasons(cron):
+        return ", ".join(text for _, text in seasons)
     if cron_period(cron) is None or cron.strip().startswith(("[", "@")):
         return f"cron {cron}"
     minute, hour, day, month, weekday = cron.split()

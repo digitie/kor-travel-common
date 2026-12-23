@@ -11,13 +11,17 @@ import pytest
 pytest.importorskip("pydantic")
 
 from kortravelcommon import schedule_apply
+from kortravelcommon.cron_period import cron_key
 from kortravelcommon.dagster_schedule_settings import DEFAULT_CRON_KEY, REVISION_KEY, SOURCE_KEY
 from kortravelcommon.schedule_apply import (
+    RunSeconds,
     ScheduleApplier,
     ScheduleReloadError,
     differences,
+    read_last_runs,
     read_run_seconds,
     read_schedules,
+    read_together,
     server_jobs,
 )
 from kortravelcommon.schedule_settings import ScheduleSetting
@@ -160,7 +164,7 @@ async def test_server_jobs_include_other_apps() -> None:
     dagster = FakeDagster()
     loaded = await read_schedules(dagster.graphql)
     seconds = await read_run_seconds(dagster.graphql, loaded)
-    assert seconds == {("ours", "ferry_job"): 600.0}
+    assert seconds == {("ours", "ferry_job"): RunSeconds(60.0, 600.0)}
     jobs, skipped = server_jobs(loaded, seconds, memory={"ferry_job": 7}, location="ours")
     assert {(j.app, j.seconds, j.memory_bytes) for j in jobs} == {
         ("ours", 600.0, 7), ("theirs", 300.0, None),
@@ -170,8 +174,8 @@ async def test_server_jobs_include_other_apps() -> None:
 
 
 def test_cron_list_from_graphql() -> None:
-    assert schedule_apply._plain("['0 1 * * *', '0 2 * * *']") == '["0 1 * * *", "0 2 * * *"]'
-    assert schedule_apply._plain("0 1 * * *") == "0 1 * * *"
+    assert cron_key("['0 1 * * *', '0 2 * * *']") == '["0 1 * * *", "0 2 * * *"]'
+    assert cron_key(["0 1 * * *"]) == cron_key(" 0 1  * * *") == "0 1 * * *"
 
 
 @pytest.mark.anyio
@@ -189,5 +193,7 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
 
     loaded = await read_schedules(FakeDagster().graphql)
     await read_run_seconds(capture, loaded)
-    for query in (*seen, schedule_apply._SCHEDULES, schedule_apply._RELOAD):
+    await read_last_runs(capture, loaded, location="ours")
+    await read_together(capture, {"a": (1.0, 2.0)})
+    for query in (*seen, schedule_apply._SCHEDULES, schedule_apply._ACTIVE, schedule_apply._RELOAD):
         assert validate(schema, parse(query)) == []

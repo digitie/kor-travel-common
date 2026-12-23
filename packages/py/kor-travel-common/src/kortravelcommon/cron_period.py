@@ -24,10 +24,13 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-__all__ = ["CronPeriod", "cron_fires", "cron_period", "max_daily_runs"]
+__all__ = [
+    "CronPeriod", "cron_expressions", "cron_fires", "cron_for_month", "cron_key", "cron_period",
+    "max_daily_runs",
+]
 
 _ALIASES = {
     "@yearly": "0 0 1 1 *",
@@ -150,6 +153,42 @@ def _expressions(raw: str) -> list[str]:
             raise ValueError(raw)
         return decoded
     return [text]
+
+
+def cron_key(cron: str | Sequence[str]) -> str:
+    """cron 하나 또는 여럿을 비교하고 저장할 문자열 하나로 바꾼다. 여럿이면 JSON 목록이다.
+
+    계절마다 주기가 다른 일정은 cron이 여럿이다. Dagster GraphQL이 목록을 Python 표기
+    (``['a', 'b']``)로 돌려주는 것도 같은 모양으로 맞춘다.
+    """
+    if not isinstance(cron, str):
+        parts = [" ".join(part.split()) for part in cron]
+        return parts[0] if len(parts) == 1 else json.dumps(parts)
+    text = cron.strip()
+    if text.startswith("['") and text.endswith("']"):
+        return cron_key(text[2:-2].split("', '"))
+    if text.startswith("["):
+        return cron_key(_expressions(text))
+    return " ".join(text.split())
+
+
+def cron_expressions(raw: str) -> list[str]:
+    """`cron_key` 문자열을 cron 하나씩으로 나눈다."""
+    return _expressions(raw)
+
+
+def cron_for_month(raw: str, month: int) -> str:
+    """계절마다 주기가 다른 일정에서 그달에 도는 cron만 남긴다. 그달에 돌지 않으면 그대로다.
+
+    지연 판정은 가장 긴 간격을 쓴다. 이 함수로 거르지 않으면 여름의 1시간 주기도 겨울의
+    4시간 기준으로 본다.
+    """
+    active = [
+        part for part in _expressions(raw)
+        if len(fields := part.split()) != 5
+        or month in _parse_field(fields[3], 1, 12, _MONTH_NAMES)
+    ]
+    return cron_key(active or _expressions(raw))
 
 
 def cron_period(raw: str | None) -> CronPeriod | None:

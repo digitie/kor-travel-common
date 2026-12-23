@@ -8,6 +8,7 @@ import logging
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ import pytest
 from kortravelcommon.collection_spec import CollectionSpec, EditRule, Recommendation
 from kortravelcommon.dagster_schedule_settings import (
     DEFAULT_CRON_KEY,
+    LABEL_KEY,
     REVISION_KEY,
     SOURCE_KEY,
     load_schedule_settings,
@@ -29,7 +31,12 @@ from kortravelcommon.schedule_overlap import (
     spare_memory,
     with_cron,
 )
-from kortravelcommon.schedule_settings import ScheduleSetting, check_change, daily_calls
+from kortravelcommon.schedule_settings import (
+    ScheduleSetting,
+    check_change,
+    daily_calls,
+    stored_cron_problem,
+)
 
 DEFAULT = "45 */4 * * *"
 
@@ -131,6 +138,7 @@ def test_saved_value_is_loaded_with_metadata() -> None:
     assert load.cron("ferry", DEFAULT) == "5 3 * * *"
     assert load.metadata("ferry") == {
         DEFAULT_CRON_KEY: DEFAULT, SOURCE_KEY: "setting", REVISION_KEY: "3",
+        LABEL_KEY: "ferry",
     }
     assert load.should_execute("ferry")(CONTEXT) is True
     assert load.should_execute("ferry", lambda _: False)(CONTEXT) is False
@@ -256,3 +264,10 @@ def test_core_modules_import_without_extras() -> None:
     subprocess.run(
         [sys.executable, "-c", code], check=True, timeout=60, env={**os.environ, "PYTHONPATH": path}
     )
+
+
+def test_owner_decided_schedule_is_locked_even_if_the_rule_allows_it() -> None:
+    owner = replace(_spec(), recommended=replace(_spec().recommended, decided_by_owner=True))
+    problem = stored_cron_problem(owner, "45 */8 * * *", default_cron="45 */4 * * *")
+    assert problem is not None and problem.code == "SCHEDULE_LOCKED"
+    assert "소유자가 정한 주기" in problem.message

@@ -22,17 +22,18 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
-from .cron_period import cron_period
-from .cron_text import describe_cron
+from .cron_period import cron_key, cron_period
+from .cron_text import describe_cron, describe_seasons
 
 __all__ = [
     "INTERNAL",
     "KINDS",
     "NOT_REQUIRED",
     "TO_CONFIRM",
+    "Cadence",
     "CollectionCatalog",
     "CollectionSpec",
     "EditRule",
@@ -43,6 +44,8 @@ __all__ = [
     "check_collections",
     "collections_markdown",
     "cron_text",
+    "cron_view",
+    "locked_reason",
     "main",
     "spec_payload",
     "url_problem",
@@ -100,12 +103,24 @@ class Quota:
 class Recommendation:
     """추천 간격과 시각. ``reason``은 갱신 주기, 호출 한도, 걸리는 시간에서 온 한 줄 근거다."""
 
-    cron: str
+    cron: str | Sequence[str]
+    """계절마다 주기가 다르면 cron을 여러 개 준다."""
     reason: str
     text: str | None = None
     """화면에 보일 말. `describe_cron`이 풀어 쓰지 못하는 cron에만 적는다."""
     decided_by_owner: bool = False
-    """소유자가 정한 간격이면 참이다. 이런 일정은 화면에서 간격을 바꿀 수 없다."""
+    """소유자가 정한 주기면 참이다. 화면과 API가 모두 바꾸지 못하게 막는다."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Cadence:
+    """실제로 받는 주기가 cron과 다를 때 적는다. cron이 며칠에 걸쳐도 받는 것은 한 번일 수 있다."""
+
+    every: str
+    """받는 주기. 예: ``6개월에 한 번``, ``역마다 7일에 한 번``."""
+    mode: str
+    """``retry``: 받으면 남은 날은 건너뛴다. ``resume``: 며칠에 나눠 받고 다 받으면 건너뛴다.
+    ``check``: 회차마다 확인해 때가 된 것만 받는다."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,15 +152,17 @@ class CollectionSpec:
     quota: Quota | None = None
     apply_url: str | Marker | None = None
     docs_url: str | Marker | None = None
+    cadence: Cadence | None = None
     edit: EditRule = field(default_factory=EditRule)
 
 
 @dataclass(frozen=True, slots=True)
 class CollectionCatalog:
-    """앱이 CI와 화면에 넘기는 묶음. ``schedules``는 코드에 적힌 일정 이름과 기본 cron이다."""
+    """앱이 CI와 화면에 넘기는 묶음. ``schedules``는 코드에 적힌 일정 이름과 기본 cron이다.
+    cron이 여럿인 일정은 목록을 준다."""
 
     specs: tuple[CollectionSpec, ...]
-    schedules: Mapping[str, str]
+    schedules: Mapping[str, str | Sequence[str]]
     to_confirm: frozenset[tuple[str, str]] = frozenset()
     """아직 확인하지 못한 (일정 이름, 칸 이름)."""
 
@@ -218,29 +235,54 @@ def _check_external(spec: CollectionSpec) -> list[tuple[str, str]]:
     return found
 
 
+CADENCES: Mapping[str, str] = {
+    "retry": "받으면 남은 날은 건너뜀",
+    "resume": "나눠 받고, 다 받으면 건너뜀",
+    "check": "확인해 때가 된 것만 받음",
+}
+_LOCK_BY_OWNER = "소유자가 정한 주기"
+
+
+def locked_reason(spec: CollectionSpec) -> str | None:
+    """주기를 바꿀 수 없으면 그 이유. 화면 표시와 저장할 때의 검사가 함께 쓴다."""
+    if spec.recommended.decided_by_owner:
+        return spec.edit.locked_reason or _LOCK_BY_OWNER
+    if spec.edit.editable & {"interval", "time"}:
+        return None
+    return spec.edit.locked_reason or "바꿀 수 없는 일정"
+
+
 def _check_edit(spec: CollectionSpec) -> list[tuple[str, str]]:
     rule, found = spec.edit, []
+    decided = spec.recommended.decided_by_owner
+    recommended = cron_key(spec.recommended.cron)
+    if decided and rule.editable & {"interval", "time"}:
+        found.append(("edit", "소유자가 정한 주기는 바꿀 수 있게 둘 수 없습니다."))
+    if spec.cadence is not None and (
+        spec.cadence.mode not in CADENCES or not spec.cadence.every.strip()
+    ):
+        found.append(("cadence", f"받는 주기와 {', '.join(CADENCES)} 가운데 하나를 적습니다."))
     if unknown := rule.editable - EDITS:
         found.append(("edit", f"모르는 허용 항목입니다: {sorted(unknown)}"))
-    if not rule.editable & {"interval", "time"} and not (rule.locked_reason or "").strip():
+    if not decided and not rule.editable & {"interval", "time"} and (
+        not (rule.locked_reason or "").strip()
+    ):
         found.append(("edit", "주기를 바꿀 수 없는 일정에는 이유를 적습니다."))
     if "interval" in rule.editable:
-        if spec.recommended.decided_by_owner:
-            found.append(("edit", "소유자가 정한 간격은 바꿀 수 있게 둘 수 없습니다."))
         if rule.min_interval is None or rule.max_interval is None:
             found.append(("edit", "간격을 바꾸려면 최소와 최대 간격이 필요합니다."))
         elif not timedelta(0) < rule.min_interval <= rule.max_interval:
             found.append(("edit", "최소 간격은 0보다 크고 최대 간격 이하여야 합니다."))
     if rule.calls_per_run is not None and rule.calls_per_run < 0:
         found.append(("edit", "호출 수는 0 이상이어야 합니다."))
-    period = cron_period(spec.recommended.cron)
+    period = cron_period(recommended)
     if period is None:
         found.append(("recommended", "추천 cron을 해석할 수 없습니다."))
     if period and "interval" in rule.editable and rule.min_interval and rule.max_interval:
         low, high = rule.min_interval.total_seconds(), rule.max_interval.total_seconds()
         if period.min_gap_seconds < low or period.max_gap_seconds > high:
             found.append(("recommended", "추천 간격이 허용 범위를 벗어납니다."))
-    said = spec.recommended.text or describe_cron(spec.recommended.cron)
+    said = spec.recommended.text or describe_cron(recommended)
     if period and said.startswith("cron"):
         found.append(("recommended", "말로 풀 수 없는 주기입니다. 화면에 보일 말을 적습니다."))
     if not spec.recommended.reason.strip():
@@ -295,16 +337,37 @@ def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
     return sorted(problems)
 
 
-def cron_text(spec: CollectionSpec, cron: str) -> str:
-    """이 수집의 cron을 화면에 보일 말로 바꾼다."""
-    recommended = spec.recommended
-    if recommended.text is not None and cron.split() == recommended.cron.split():
+def cron_text(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
+    """이 수집의 cron을 말로 바꾼다. 여러 주기는 쉼표로 잇는다."""
+    recommended, key = spec.recommended, cron_key(cron)
+    if recommended.text is not None and key == cron_key(recommended.cron):
         return recommended.text
-    return describe_cron(cron)
+    return describe_cron(key)
 
 
-def spec_payload(spec: CollectionSpec, *, default_cron: str) -> dict[str, object]:
-    """관리 API가 화면에 보낼 모양."""
+def cron_view(
+    spec: CollectionSpec, cron: str | Sequence[str], *, today: date | None = None
+) -> dict[str, object]:
+    """화면에 보일 주기. ``text``를 크게, ``notes``를 아래 줄에 적는다.
+
+    계절별 주기는 ``today``가 든 계절이 ``text``다. 받는 주기가 따로 있으면 그것이 ``text``이고
+    실제 실행 시각은 아래 줄로 간다.
+    """
+    key = cron_key(cron)
+    text, notes = cron_text(spec, key), []
+    seasons = describe_seasons(key)
+    if seasons and today is not None:
+        now = [said for months, said in seasons if today.month in months]
+        text = now[0] if now else "이번 달에는 돌지 않음"
+        notes = [said for months, said in seasons if today.month not in months]
+    if spec.cadence is not None:
+        notes = [f"{text}, {CADENCES[spec.cadence.mode]}", *notes]
+        text = spec.cadence.every
+    return {"cron": key, "text": text, "notes": notes}
+
+
+def spec_payload(spec: CollectionSpec) -> dict[str, object]:
+    """관리 API가 수집 설명으로 보낼 모양(`ops.models.OpsCollectionAbout`)."""
 
     def text(value: str | Marker | None) -> str | None:
         return value if isinstance(value, str) else None
@@ -321,13 +384,7 @@ def spec_payload(spec: CollectionSpec, *, default_cron: str) -> dict[str, object
         limit_state = limit.value if isinstance(limit, Marker) else "known"
         if limit_state == "known" and quota.limit_value() is None:
             limit_state = "to_confirm"
-    rule = spec.edit
     return {
-        "schedule": spec.schedule,
-        "label": spec.label,
-        "kind": spec.kind,
-        "kind_label": KINDS[spec.kind],
-        "provides": spec.provides,
         "source": text(spec.source),
         "source_update": text(spec.source_update),
         "terms": text(spec.terms),
@@ -339,24 +396,7 @@ def spec_payload(spec: CollectionSpec, *, default_cron: str) -> dict[str, object
             "daily_limit": quota.limit_value() if quota else None,
             "daily_share": quota.share_value() if quota else None,
         },
-        "default": {"cron": default_cron, "text": cron_text(spec, default_cron)},
-        "recommended": {
-            "cron": spec.recommended.cron,
-            "text": cron_text(spec, spec.recommended.cron),
-            "reason": spec.recommended.reason,
-            "decided_by_owner": spec.recommended.decided_by_owner,
-        },
-        "edit": {
-            "editable": sorted(rule.editable),
-            "locked_reason": rule.locked_reason,
-            "min_interval_seconds": _seconds(rule.min_interval),
-            "max_interval_seconds": _seconds(rule.max_interval),
-        },
     }
-
-
-def _seconds(value: timedelta | None) -> int | None:
-    return None if value is None else int(value.total_seconds())
 
 
 def _cell(value: str | Marker | None) -> str:
@@ -375,6 +415,10 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
 
+    def said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
+        text = cron_text(spec, cron)
+        return text if spec.cadence is None else f"{spec.cadence.every} ({text})"
+
     def link(value: str | Marker | None, name: str) -> str:
         return f"[{name}]({value})" if isinstance(value, str) else _cell(value)
 
@@ -382,8 +426,8 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         rows.append(
             f"| {_cell(spec.label)}<br>`{spec.schedule}` | {KINDS[spec.kind]} "
             f"| {_cell(spec.source)} | {_cell(spec.source_update)} | {_cell(spec.terms)} "
-            f"| {_cell(cron_text(spec, catalog.schedules[spec.schedule]))} "
-            f"| {_cell(cron_text(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
+            f"| {_cell(said(spec, catalog.schedules[spec.schedule]))} "
+            f"| {_cell(said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
     return "\n".join(rows) + "\n"
