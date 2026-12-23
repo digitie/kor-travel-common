@@ -152,7 +152,7 @@ class World:
             ))
 
     def console(self, **changes: Any) -> CollectionConsole:
-        return CollectionConsole(CATALOG, **({
+        return CollectionConsole(changes.pop("catalog", CATALOG), **({
             "location": "ours", "graphql": self.graphql, "engine": lambda: self.engine,
             "settings_table": self.table, "load_tables": self.loads,
             "applier": ScheduleApplier(
@@ -336,6 +336,18 @@ async def test_save_applies_and_reset_returns_to_default(world: World) -> None:
     assert reset.result == "accepted"
     row = (await world.read())["ferry"]
     assert row.cron is None and row.revision == 2 and row.applied
+
+
+async def test_list_tells_when_the_code_default_changed_after_a_save(world: World) -> None:
+    await world.console().execute(ACCESS, _request("ferry", "45 2-22/4 * * *"))
+    changed = CollectionCatalog(
+        CATALOG.specs, {**CATALOG.schedules, "ferry": "45 1-21/4 * * *"}
+    )
+    items = (await _get(world.console(catalog=changed), "/collections"))["items"]
+    problems = {item["schedule"]: item["problem"] for item in items if item["problem"]}
+    assert problems == {
+        "ferry": "주기를 바꾼 뒤 코드의 기본값이 바뀌었습니다: 1시부터 4시간마다, 45분"
+    }
 
 
 async def test_server_blocks_what_the_screen_would_hide(world: World) -> None:

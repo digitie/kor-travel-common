@@ -167,6 +167,12 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 짧은 job 몫의 예약 슬롯 tag(`dagster_capacity`, core), 프로세스 간 provider 슬롯·메모리 예약
 (`process_slots`, core·POSIX), code location·소유 tag로 좁힌 run 조회(`dagster_run_scope`)는
 [적용 가이드 §21](../../../docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)을 따른다.
+## 수집 주기·부하·설명
+
+수집 설명과 CI 검사(`collection_spec`, core), 바꾼 주기의 저장(`schedule_settings`, SQLAlchemy)과 싣기(`dagster_schedule_settings`, core),
+반영과 대조(`schedule_apply`), 겹침 계산(`schedule_overlap`, core), 실행별 부하(`collection_load`·`collection_sampler`),
+관리 화면의 조회와 저장(`ops.collection_console`)은 [적용 가이드 §23](../../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)을 따른다.
+
 ## Dagster 진단
 
 compute log 보존 sweep(`dagster_compute_log_retention`, `[dagster]`), asyncio 정체 진단(`stall_watchdog`, core),

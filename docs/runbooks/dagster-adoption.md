@@ -1182,6 +1182,135 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 게이트 실행·Manager 사본 교체·소비자 채택은 NOT_RUN이다.
 
 
+## 23. 수집 화면 채택
+
+관리 화면에서 수집 주기를 바꾸고, 겹침과 부하, 수집 설명을 보는 기능이다. 왜 이렇게 했는지는 [설계](../architecture/schedule-settings.md)에 있다. 앱마다 PR 하나로 한다. Geo, PinVi, Concierge는 1~4와 6을 하고, 5에서 `applier`를 주지 않아 보기만 한다.
+
+### 시작하기 전에 확인할 것
+
+- code server가 `dagster code-server start`로 뜬다. `dagster api grpc`로 뜨면 다시 읽기를 무시하므로 바꾼 주기가 반영되지 않는다.
+- 측정하는 DB 역할과 수집이 쓰는 DB 역할이 같다. 다르면 DB 값이 비어 있다.
+- 수집의 DB 연결 이름이 `dagster-run:<실행 번호 앞 8자>`이고, 컨테이너의 `/tmp`에 쓸 수 있다.
+- 서버 값을 보이려면 [자원 화면](../architecture/ops-console.md)의 `ResourceReader`와 `ops_monitor.db_activity()`가 이미 있어야 한다. 없어도 나머지는 동작하고 그 칸만 비어 있다.
+- Map은 저장된 주기가 있는지 `SELECT`로 먼저 본다. 있으면 새 기본값보다 그 값이 이긴다.
+
+### 1. 표를 만든다
+
+표 세 개를 앱의 migration에 넣는다. 이름은 바꿀 수 있고 열은 바꾸지 않는다.
+
+```python
+from kortravelcommon.collection_load import collection_load_tables
+from kortravelcommon.schedule_settings import schedule_settings_table
+
+SETTINGS = schedule_settings_table(metadata, schema="ops")   # dagster_schedule_settings
+LOADS = collection_load_tables(metadata, schema="ops")       # collection_run_load, collection_run_load_watch
+```
+
+API와 수집의 DB 역할에 세 표의 `SELECT`, `INSERT`, `UPDATE`를 주고, 정리 작업의 역할에 `collection_run_load`의 `DELETE`를 준다. 새 환경변수는 없다.
+
+Map은 이미 있는 `dagster_schedule_overrides`를 이 모양으로 바꾼다. 저장된 cron을 그대로 옮기고 옛 저장·읽기 코드와 API의 기본 cron 표를 지운다.
+
+### 2. 수집 설명을 적는다
+
+일정 정의 옆에 일정마다 하나씩 적는다. 값은 [수집 98개 표](../evidence/schedule-2026-12/collections.csv)에서 가져온다. 모르면 `TO_CONFIRM`으로 적고 `to_confirm` 목록에 넣는다.
+
+```python
+CATALOG = CollectionCatalog(
+    specs=(
+        CollectionSpec(
+            schedule="ferry_schedule", label="여객선 시간표", kind="timetable",
+            provides="항로, 출발 시각, 배 이름", source="기관 이름", source_update="하루 한 번",
+            terms="출처 표시", quota=Quota(daily_limit=read_limit, daily_share=read_share),
+            apply_url="https://…", docs_url="https://…",
+            recommended=Recommendation(cron="45 2-22/4 * * *", reason="한 줄 근거"),
+            edit=EditRule(editable=frozenset({"interval", "time"}), min_interval=timedelta(hours=4),
+                          max_interval=timedelta(days=1), calls_per_run=30, budget_group="…"),
+        ),
+        CollectionSpec(
+            schedule="amenity_schedule", …,
+            cadence=Cadence(every="6개월에 한 번", mode="retry"),
+            recommended=Recommendation(cron="20 4 2-8 1,7 *", reason="…", decided_by_owner=True),
+        ),
+    ),
+    schedules=DEFAULT_CRONS,   # 코드의 일정 이름과 기본 cron. 계절별이면 cron 목록
+)
+```
+
+- 소유자가 정한 주기는 `decided_by_owner=True`로 적는다. 대상은 [설계의 목록](../architecture/schedule-settings.md#바꿀-수-없는-일정)이다.
+- 정리, 백업, 점검은 `kind=INTERNAL`과 `EditRule(locked_reason="운영 작업")`이다.
+- 호출 한도의 실제 값은 앱 설정에 두고 읽는 함수를 준다. 코드와 문서에 숫자를 적지 않는다.
+- CI에 `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 넣는다. 빠지거나 틀린 칸이 있으면 실패한다.
+
+### 3. 일정에 싣는다
+
+```python
+settings = load_schedule_settings(read_saved, CATALOG.specs, collection_block=policy_reason)
+
+coalescing_schedule(
+    job=job, name=name,
+    cron_schedule=settings.cron(name, DEFAULT_CRONS[name]),   # 먼저 부른다
+    metadata=settings.metadata(name),
+    should_execute=settings.should_execute(name, also=existing_condition), …
+)
+```
+
+- `read_saved`는 `read_settings`로 앱 DB를 읽는 동기 함수다. 연결과 문장에 몇 초의 제한을 둔다.
+- `collection_block`은 갱신 정책으로 꺼 둔 자료면 이유를, 아니면 `None`을 돌려준다. 정책이 없는 앱은 주지 않는다.
+- 일정을 모두 이렇게 바꾼다. 빠진 일정은 화면에 기본값과 이름이 나오지 않는다.
+- 지연 판정이 고정 간격을 쓰면 저장된 `applied_cron`을 읽게 바꾼다. 마지막 성공과 `applied_at` 중 늦은 쪽부터 센다.
+
+### 4. 부하를 잰다
+
+```python
+start_collection_sampler(sync_engine, LOADS)            # 코드 위치 모듈에서 한 번
+mark_current_run(context.run_id, context.job_name)      # 실행의 DB 자원을 만드는 곳에서 한 번
+```
+
+매일 도는 정리 작업에서 `delete_old_loads`를 부른다.
+
+### 5. API를 붙인다
+
+```python
+console = CollectionConsole(
+    CATALOG, location="…", graphql=graphql, engine=get_engine,
+    settings_table=SETTINGS, load_tables=LOADS, resources=resource_reader, host="…",
+    applier=ScheduleApplier(graphql, location="…", read=read_saved_async, mark=mark, on_failure=alert),
+    audit=action_store, budgets=read_budgets, policy_blocks=read_policy_blocks,
+    app_labels={"코드 위치": "앱 이름"},
+    memory_history=lambda: read_available_memory(client, prometheus_url, "…"),
+)
+OpsReaders(**console.readers(), …)
+build_action_router(store, targets={**targets, **COLLECTION_ACTIONS}, execute=…, validate=…, observe=…)
+```
+
+- 앱의 `execute`, `validate`, `observe`는 `req.action`(`observe`는 `record.action`)이 `COLLECTION_ACTIONS`에 있으면 `console`의 같은 이름 함수로 넘긴다.
+- 앱마다 하나만 도는 [브리지 루프](../architecture/ops-console.md#61-dagster-브리지앱마다-leader-하나)에서 1분마다 `applier.reconcile()`을 부른다. 저장했지만 반영되지 않은 주기를 다시 반영한다.
+- 기존 `schedule.start`와 `schedule.reset`에도 갱신 정책 검사를 넣는다. 꺼 둔 자료를 이 길로 켤 수 없어야 한다.
+- `applier`를 주지 않으면 주기 바꾸기 동작이 나오지 않는다.
+
+### 6. 화면을 붙인다
+
+```tsx
+import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
+
+<OpsCollectionsScreen
+  read={readers.read}            // createOpsReaders(...)
+  actions={actions}              // createOpsActionAdapter(...). 보기만 하는 앱은 뺀다
+  view={{ name: "list" }}        // "list" | "load" | { name: "detail", schedule }
+  links={{ list: "/ops/collections", load: "/ops/collections/load", detail: (name) => `/ops/collections/${encodeURIComponent(name)}` }}
+/>
+```
+
+부하 화면이 차트를 쓰므로 `echarts` peer가 필요하다. 그래서 `ops`와 진입점을 나눴다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
+
+### 7. 확인한다
+
+- 잠긴 수집에 `schedule.set_cron`을 직접 보내면 409와 `SCHEDULE_LOCKED`가 온다. 최소 간격보다 짧으면 `INTERVAL_OUT_OF_RANGE`다.
+- 시험 환경에서 주기 하나를 바꾸면 1분 안에 Dagster 화면의 다음 실행 시각이 바뀐다. 되돌리면 기본값으로 돌아온다. 켜짐 상태는 그대로다.
+- 앱 DB를 끊고 code server를 다시 띄우면 잠긴 일정은 돌고, 바꿀 수 있는 일정은 그 회차를 건너뛴다.
+- 수집을 하나 돌린 뒤 부하 화면에 그 실행이 보인다.
+- 옛 이미지로 되돌려도 뜬다. 새 표는 남겨 둔다. Map은 옛 코드가 새 모양의 표를 읽지 못하므로 되돌리는 순서를 PR에 적는다.
+
 ## 운영 콘솔에서 종료 기록이 비어 있을 때
 
 2026-12-13 Odroid의 Transport에서 실행 목록은 정상인데 종료 요약이 비었다. 동일한 완료 run에

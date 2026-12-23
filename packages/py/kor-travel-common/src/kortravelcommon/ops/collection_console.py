@@ -346,6 +346,10 @@ class CollectionConsole:
         problem = blocks.get(name)
         if problem is None and loaded is not None and loaded.source == "invalid":
             problem = "저장한 주기를 쓸 수 없어 기본값으로 돌고 있습니다."
+        if problem is None and setting is not None and setting.cron is not None:
+            if setting.base_cron != default:
+                now_default = cron_view(spec, default, today=today)["text"]
+                problem = f"주기를 바꾼 뒤 코드의 기본값이 바뀌었습니다: {now_default}"
         crowded = None
         if server is not None and enabled:
             crowded = len(self._crowded(server, name, _run_day(cron, now)))
