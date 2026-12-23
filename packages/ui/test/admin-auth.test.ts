@@ -376,4 +376,29 @@ describe("화면 진입 검사", () => {
     expect((await weak.gate(page("/api/private", cookie)))!.status).toBe(503);
     expect((await app.gate(post("/ops", undefined, { origin: "https://evil.example", cookie })))!.status).toBe(403);
   });
+
+  it("저장소 장애 때 브라우저가 연 화면에는 안내를, API와 화면 안의 조회에는 JSON을 준다", async () => {
+    const down: SessionRevocationStore = { isRevoked: async () => { throw new Error("db-host down"); }, revoke: async () => undefined };
+    const app = setup({ session: { revocations: down } });
+    const cookie = cookieOf(await app.login(attempt()));
+    const open = (path: string, accept: string | null, method = "GET") =>
+      app.gate(new Request(`${ORIGIN}${path}`, { method, headers: { cookie, "user-agent": "vitest", ...(accept ? { accept } : {}) } })) as Promise<Response>;
+    const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    for (const path of ["/ops?name=%3Cscript%3E", "/login"]) {
+      const shown = await open(path, browser);
+      expect([shown.status, shown.headers.get("content-type"), shown.headers.get("cache-control")]).toEqual([503, "text/html; charset=utf-8", "no-store"]);
+      expect(shown.headers.get("retry-after")).toBeTruthy();
+      const html = await shown.text();
+      expect(html).toContain("지금 로그인 상태를 확인할 수 없습니다.");
+      expect(html).toContain("잠시 뒤 다시 열어 주세요.");
+      // 원인과 요청의 값은 화면에 없다.
+      expect(html).not.toMatch(/<script|db-host|UNAVAILABLE|저장소/);
+    }
+    const head = await open("/ops", browser, "HEAD");
+    expect([head.status, await head.text()]).toEqual([503, ""]);
+    for (const [path, accept] of [["/api/private", browser], ["/api/private", "application/json"], ["/ops", "*/*"], ["/ops", null]] as const) {
+      const answered = await open(path, accept);
+      expect([answered.status, await answered.json()]).toEqual([503, { error: "AUTH_UNAVAILABLE" }]);
+    }
+  });
 });

@@ -9,7 +9,7 @@ import type { OpsCollectionDetail, OpsCollectionLink, OpsCronView } from "./ops-
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
 import { formatSize, formatSpan, formatWhen } from "./ops-collection-model.js";
-import { CollectionRecords, CronText, LastRun, LockedReason, NextRun } from "./ops-collection-parts.js";
+import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, NextRun } from "./ops-collection-parts.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
 
@@ -24,7 +24,7 @@ function External({ link, label, none }: { link: OpsCollectionLink; label: strin
   // 밖으로 나가는 주소라 https만 연다. 서버도 같은 규칙으로 막는다.
   const href = /^https:\/\//i.test(link.url ?? "") ? opsSafeHref(link.url) : null;
   if (link.state !== "url" || !href) return muted(link.state === "not_required" ? none : "확인 필요");
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-kt-brand underline underline-offset-4">{label}<ExternalLink aria-label="새 창" className="size-3.5 shrink-0" /></a>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-kt-brand max-md:min-h-11 underline underline-offset-4">{label}<ExternalLink aria-label="새 창" className="size-3.5 shrink-0" /></a>;
 }
 
 type Section = { detail: OpsCollectionDetail; now: number };
@@ -42,7 +42,7 @@ function IntervalBox({ name, view, best, children }: { name: string; view: OpsCr
 function RecommendedBox({ detail, onEdit }: Omit<Section, "now"> & { onEdit?: (cron: string) => void }) {
   const { collection: item, recommended_crowded_runs: after } = detail;
   const note = item.matches_recommended ? "지금과 같음"
-    : item.crowded_runs === null || after === null ? null : `많이 겹치는 회차 하루 ${item.crowded_runs}번 → ${after}번`;
+    : item.crowded_runs === null || after === null || (!item.crowded_runs && !after) ? null : `많이 겹치는 회차 하루 ${item.crowded_runs}번 → ${after}번`;
   return (
     <IntervalBox name="추천" view={item.recommended} best>
       {note && <span className="text-xs text-kt-text-secondary">{note}</span>}
@@ -113,6 +113,7 @@ function UsageSection({ detail, now }: Section) {
         {item.edit.min_interval_seconds !== null && <Item name="가장 짧은 간격">{formatSpan(item.edit.min_interval_seconds)}</Item>}
         <Item name="평소 걸리는 시간">{seconds ? `${formatSpan(seconds.typical)}, 길면 ${formatSpan(seconds.high)}` : muted("기록이 모자람")}</Item>
         <Item name="평소 최대 메모리">{memory ? formatSize(memory.typical) : muted("기록이 모자람")}</Item>
+        <Item name="겹침"><CrowdedRuns item={item} /></Item>
         <Item name="최근 실행"><LastRun run={item.last_run} now={now} unusual={!!item.last_load?.unusual.length} /></Item>
       </dl>
     </AdminSectionCard>

@@ -33,6 +33,8 @@ export type OpsCollectionsScreenProps = {
   links: { list: string; load: string; detail: (schedule: string) => string };
   /** 목록 위에 더할 안내. */
   notice?: ReactNode;
+  /** 이 화면이 여는 창(주기 바꾸기)에 더할 class. */
+  dialogClassName?: string;
 };
 
 type Edit = { item: OpsCollection; cron?: string };
@@ -46,23 +48,27 @@ function Tabs({ active, links }: { active: "list" | "load"; links: OpsCollection
     <nav aria-label="수집 화면" className="inline-flex w-fit items-center rounded-lg bg-muted p-[3px] text-sm">
       {([["list", "일정", links.list], ["load", "부하", links.load]] as const).map(([name, label, href]) => (
         <a key={name} href={href} aria-current={name === active ? "page" : undefined}
-          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-sm:min-h-11 max-sm:content-center max-sm:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
+          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-md:min-h-11 max-md:content-center max-md:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
       ))}
     </nav>
   );
 }
 
-function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
-  if (item.edit.locked_reason) return <LockedReason reason={item.edit.locked_reason} />;
+function lockedText(item: OpsCollection): string | null {
+  if (item.edit.locked_reason) return item.edit.locked_reason;
   const blocked = item.allowed_actions.find((action) => action.action === "schedule.set_cron")?.disabled_reason;
-  if (blocked) return <LockedReason reason={disabledReasonLabel(blocked)} />;
-  if (!onEdit || !canEdit(item)) return null;
+  return blocked ? disabledReasonLabel(blocked) : null;
+}
+
+function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
+  if (!onEdit || lockedText(item) || !canEdit(item)) return null;
   return <Button variant="outline" size="sm" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
 }
 
 function CollectionTable({ items, now, links, onEdit }: {
   items: readonly OpsCollection[]; now: number; links: OpsCollectionsScreenProps["links"]; onEdit?: (edit: Edit) => void;
 }) {
+  const locked = (item: OpsCollection) => { const reason = lockedText(item); return reason && <LockedReason reason={reason} />; };
   return (
     <>
       <div className="hidden lg:block">
@@ -75,8 +81,8 @@ function CollectionTable({ items, now, links, onEdit }: {
               <TableCell className="whitespace-normal"><NextRun item={item} now={now} /></TableCell>
               <TableCell className="whitespace-normal"><LastRun run={item.last_run} now={now} /></TableCell>
               <TableCell><PeakMemory load={item.last_load} /></TableCell>
-              <TableCell><CrowdedRuns count={item.crowded_runs} /></TableCell>
-              <TableCell className="text-right"><ChangeButton item={item} onEdit={onEdit} /></TableCell>
+              <TableCell className="whitespace-normal"><CrowdedRuns item={item} /></TableCell>
+              <TableCell className="text-right whitespace-normal">{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>
@@ -84,15 +90,16 @@ function CollectionTable({ items, now, links, onEdit }: {
       <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
         <li key={item.schedule} className="grid gap-2 py-3 text-sm first:pt-0">
           <div className="flex items-start justify-between gap-3">
-            <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
+            <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
             <span className="shrink-0"><ChangeButton item={item} onEdit={onEdit} /></span>
           </div>
+          {locked(item)}
           <CollectionInterval item={item} />
           <dl className={cn(SMALL_LIST, "tabular-nums")}>
             <dt>다음 실행</dt><dd><NextRun item={item} now={now} /></dd>
             <dt>최근 실행</dt><dd><LastRun run={item.last_run} now={now} /></dd>
             <dt>최대 메모리</dt><dd><PeakMemory load={item.last_load} inline /></dd>
-            <dt>겹침</dt><dd><CrowdedRuns count={item.crowded_runs} /></dd>
+            <dt>겹침</dt><dd><CrowdedRuns item={item} /></dd>
           </dl>
         </li>
       ))}</ul>
@@ -103,13 +110,14 @@ function CollectionTable({ items, now, links, onEdit }: {
 function summary(items: readonly OpsCollection[]): string {
   const different = items.filter((item) => !item.matches_recommended).length;
   const crowded = items.filter((item) => item.crowded_runs).length;
+  if (items.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개. 겹침은 지금 계산할 수 없습니다.`;
   return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개`;
 }
 
 const detailPath = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
 
 /** 바꾸기 창과 저장 뒤 알림. `refresh`는 저장이 확정된 뒤 화면을 다시 읽는다. */
-function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "actions">, refresh: () => void) {
+function useEditor({ read, actions, dialogClassName }: Pick<OpsCollectionsScreenProps, "read" | "actions" | "dialogClassName">, refresh: () => void) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   return {
@@ -118,7 +126,7 @@ function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "
     node: (
       <>
         <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
-        {edit && actions && <CollectionEditor key={edit.item.schedule} item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
+        {edit && actions && <CollectionEditor key={edit.item.schedule} item={edit.item} initialCron={edit.cron} actions={actions} dialogClassName={dialogClassName} onClose={() => setEdit(null)}
           loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${detailPath(schedule)}/preview`, { cron })).data}
           onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
       </>
@@ -132,17 +140,17 @@ function useCollections(read: OpsCollectionsScreenProps["read"]) {
 
 type ViewProps = Omit<OpsCollectionsScreenProps, "view" | "notice">;
 
-function ListView({ read, actions, links }: ViewProps) {
+function ListView({ read, actions, links, dialogClassName }: ViewProps) {
   const list = useCollections(read);
   const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
-  const editor = useEditor({ read, actions }, () => { list.refresh(); timeline.refresh(); });
+  const editor = useEditor({ read, actions, dialogClassName }, () => { list.refresh(); timeline.refresh(); });
   useVisibleInterval(list.refresh, 60_000, !editor.editing);
   useVisibleInterval(timeline.refresh, 60_000, !editor.editing);
   return (
     <>
       {editor.node}
       <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
-        {timeline.data ? <CollectionTimeline data={timeline.data} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
+        {timeline.data ? <CollectionTimeline data={timeline.data} folded /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
       </AdminSectionCard>
       <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
         {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={editor.open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}
@@ -159,26 +167,28 @@ function LoadView({ read, schedule }: Pick<ViewProps, "read"> & { schedule?: str
     loadDetail={async (name, signal) => (await read<OpsCollectionDetail>(signal, detailPath(name))).data} />;
 }
 
-function DetailView({ read, actions, schedule }: Pick<ViewProps, "read" | "actions"> & { schedule: string }) {
+function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<ViewProps, "read" | "actions" | "links" | "dialogClassName"> & { schedule: string }) {
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
-  const { open, node } = useEditor({ read, actions }, detail.refresh);
+  const { open, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
-  if (!detail.data || !data) return <OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} />;
+  const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
+  if (!detail.data || !data) return <>{back}<OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} /></>;
   return (
     <>
+      <div className="grid gap-1">{back}<h2 className="text-kt-lg font-semibold break-keep wrap-anywhere">{data.collection.label}</h2></div>
       {node}
       <CollectionDetailView detail={data} now={detail.data.at} onEdit={open && canEdit(data.collection) ? (cron) => open({ item: data.collection, cron }) : undefined} />
     </>
   );
 }
 
-export function OpsCollectionsScreen({ read, actions, view, links, notice }: OpsCollectionsScreenProps) {
+export function OpsCollectionsScreen({ read, actions, view, links, notice, dialogClassName }: OpsCollectionsScreenProps) {
   return (
     <div data-slot="ops-collections" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       {(view.name !== "detail" || notice) && <div className="flex flex-wrap items-center justify-between gap-3">{view.name !== "detail" && <Tabs active={view.name} links={links} />}{notice}</div>}
-      {view.name === "list" && <ListView read={read} actions={actions} links={links} />}
+      {view.name === "list" && <ListView read={read} actions={actions} links={links} dialogClassName={dialogClassName} />}
       {view.name === "load" && <LoadView read={read} schedule={view.schedule} />}
-      {view.name === "detail" && <DetailView key={view.schedule} read={read} actions={actions} schedule={view.schedule} />}
+      {view.name === "detail" && <DetailView key={view.schedule} read={read} actions={actions} links={links} schedule={view.schedule} dialogClassName={dialogClassName} />}
     </div>
   );
 }

@@ -129,7 +129,7 @@ export function DagsterServiceStatus({ daemons, links = [] }: {
 }) {
   if (!daemons.length && !links.length) return null;
   return (
-    <section className="grid min-w-0 gap-3 rounded-md border p-4" aria-label="Dagster 서비스">
+    <section className="grid min-w-0 gap-3 rounded-md border border-border p-4" aria-label="Dagster 서비스">
       <h3 className="text-sm font-semibold">Dagster 서비스</h3>
       {daemons.length ? (
         <ul className="grid gap-2 text-sm">

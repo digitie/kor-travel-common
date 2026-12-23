@@ -56,6 +56,8 @@ export type ExternalKeysScreenProps = {
   /** 사용량을 볼 키. 주소로 관리하면 둘을 함께 준다. 없으면 화면이 기억한다. */
   usageKeyId?: string | null;
   onUsageKeyChange?: (id: string | null) => void;
+  /** 이 화면이 여는 모든 창에 더할 class. */
+  dialogClassName?: string;
   /** 시험과 화면 캡처에서 시각을 고정한다. */
   now?: number;
 };
@@ -74,11 +76,11 @@ function KeyBadge({ item, now }: RowProps) {
   return <Badge variant={variant}>{label}</Badge>;
 }
 
-function KeyTitle({ item }: { item: ExternalKey }) {
+function KeyTitle({ item, place }: { item: ExternalKey; place: string }) {
   return (
     <div className="min-w-0 wrap-anywhere">
       <div className="font-medium">{keyName(item)}</div>
-      <div className="text-xs text-kt-text-secondary"><span className="font-mono">…{item.key_hint}</span> · {placeText(item)}</div>
+      <div className="text-xs text-kt-text-secondary"><span className="font-mono">…{item.key_hint}</span> · {place}</div>
     </div>
   );
 }
@@ -113,8 +115,8 @@ function EditActions({ item, now, onOpen }: RowProps & { onOpen?: (open: Open) =
 
 const HEAD = ["이름", "권한", "상태", "만료", "마지막 사용", "오늘 사용량"];
 
-function KeyList({ items, now, scopeText, onUsage, onOpen }: {
-  items: readonly ExternalKey[]; now: number; scopeText: (item: ExternalKey) => string; onUsage: (id: string) => void; onOpen?: (open: Open) => void;
+function KeyList({ items, now, scopeText, place, onUsage, onOpen }: {
+  items: readonly ExternalKey[]; now: number; scopeText: (item: ExternalKey) => string; place: (item: ExternalKey) => string; onUsage: (id: string) => void; onOpen?: (open: Open) => void;
 }) {
   const actions = (item: ExternalKey) => (
     <div className="flex flex-wrap gap-2 lg:flex-nowrap lg:justify-end">
@@ -129,7 +131,7 @@ function KeyList({ items, now, scopeText, onUsage, onOpen }: {
           <TableHeader><TableRow>{HEAD.map((name) => <TableHead key={name}>{name}</TableHead>)}<TableHead><span className="sr-only">작업</span></TableHead></TableRow></TableHeader>
           <TableBody>{items.map((item) => (
             <TableRow key={item.id} data-state-name={keyState(item, now)} className={cn("[&>td]:whitespace-normal", !isLive(item, now) && "text-kt-text-secondary")}>
-              <TableCell className="min-w-40"><KeyTitle item={item} /></TableCell>
+              <TableCell className="min-w-40"><KeyTitle item={item} place={place(item)} /></TableCell>
               <TableCell>{scopeText(item)}</TableCell>
               <TableCell><KeyBadge item={item} now={now} /></TableCell>
               <TableCell>{expiryText(item, now)}</TableCell>
@@ -142,7 +144,7 @@ function KeyList({ items, now, scopeText, onUsage, onOpen }: {
       </div>
       <ul aria-label="외부에 발급한 키" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
         <li key={item.id} className="grid gap-2 py-4 first:pt-0">
-          <div className="flex items-start justify-between gap-2"><KeyTitle item={item} /><span className="shrink-0"><KeyBadge item={item} now={now} /></span></div>
+          <div className="flex items-start justify-between gap-2"><KeyTitle item={item} place={place(item)} /><span className="shrink-0"><KeyBadge item={item} now={now} /></span></div>
           <dl className={cn(SMALL_LIST, "gap-y-1.5 text-sm")}>
             <dt>권한</dt><dd>{scopeText(item)}</dd>
             <dt>만료</dt><dd>{expiryText(item, now)}</dd>
@@ -177,6 +179,7 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
   open: Open | null; setOpen: (open: Open | null) => void; props: ExternalKeysScreenProps; scopes: readonly ScopeOption[];
   scopeText: (item: ExternalKey) => string; now: number; say: (text: string, focus?: boolean) => void;
 }) {
+  const { dialogClassName, places = DEFAULT_PLACES } = props;
   const close = () => setOpen(null);
   // 목록을 읽지 못한 것이 요청의 실패로 보이지 않게 따로 부른다. 응답을 받지 못했어도 서버에서는 바뀌었을 수 있어 늘 부른다.
   const send = async <T,>(request: Promise<T>) => {
@@ -187,20 +190,20 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
     }
   };
   if (open?.kind === "issue") return (
-    <IssueKeyDialog scopes={scopes} places={props.places ?? DEFAULT_PLACES} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close}
+    <IssueKeyDialog scopes={scopes} places={places} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close} dialogClassName={dialogClassName}
       onIssue={async (input) => {
         const issued = await send(props.onIssue(input));
         if (typeof issued?.api_key !== "string" || !issued.api_key) throw new Error("발급 응답에 키가 없습니다");
         setOpen({ kind: "issued", issued });
       }} />
   );
-  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
+  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} dialogClassName={dialogClassName} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
   if (open?.kind === "change") return (
-    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} now={now} onClose={close}
+    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} place={placeText(open.item, places)} now={now} onClose={close} dialogClassName={dialogClassName}
       onChange={async (changes) => { await send(props.onChange(open.item.id, changes)); close(); say(`‘${keyName(open.item)}’ 키를 바꿨습니다. 몇 초 안에 적용됩니다.`); }} />
   );
   if (open?.kind === "revoke") return (
-    <RevokeKeyDialog item={open.item} now={now} onClose={close}
+    <RevokeKeyDialog item={open.item} now={now} onClose={close} dialogClassName={dialogClassName}
       onRevoke={async () => { await send(props.onRevoke(open.item.id)); close(); say(`‘${keyName(open.item)}’ 키를 폐기했습니다.`, true); }} />
   );
   return null;
@@ -224,7 +227,7 @@ function ListCard({ keys, loading = false, error, onRetry, children, action }: P
 
 /** 외부 키 화면. 목록에서 "사용량"을 누르면 그 키의 사용량으로 바뀐다. */
 export function ExternalKeysScreen(props: ExternalKeysScreenProps) {
-  const { keys, canEdit = true, scopes = DEFAULT_SCOPES } = props;
+  const { keys, canEdit = true, scopes = DEFAULT_SCOPES, places = DEFAULT_PLACES } = props;
   const now = useNow(props.now, keys);
   const [own, setOwn] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
@@ -232,17 +235,18 @@ export function ExternalKeysScreen(props: ExternalKeysScreenProps) {
   const usageId = props.usageKeyId === undefined ? own : props.usageKeyId;
   const show = (id: string | null) => { clear(); setOwn(id); props.onUsageKeyChange?.(id); };
   const scopeText = (item: ExternalKey) => item.scopes.map((value) => scopes.find((option) => option.value === value)?.label ?? value).join(", ");
+  const place = (item: ExternalKey) => placeText(item, places);
   const edit = canEdit ? setOpen : undefined;
   const current = keys?.find((item) => item.id === usageId);
   return (
     <div data-slot="external-keys" className="grid min-w-0 gap-4">
       {node}
       {usageId !== null && current ? (
-        <KeyUsage key={current.id} item={current} scopeText={scopeText(current)} load={props.loadUsage} now={now}
+        <KeyUsage key={current.id} item={current} scopeText={scopeText(current)} place={place(current)} load={props.loadUsage} now={now}
           actions={<div className="inline-flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => show(null)}>목록으로</Button><EditActions item={current} now={now} onOpen={edit} /></div>} />
       ) : (
         <ListCard {...props} action={canEdit ? <Button type="button" size="sm" onClick={() => { clear(); setOpen({ kind: "issue" }); }}><KeyRound aria-hidden="true" />키 발급</Button> : undefined}>
-          {keys && keys.length > 0 && <KeyList items={keys} now={now} scopeText={scopeText} onUsage={show} onOpen={edit} />}
+          {keys && keys.length > 0 && <KeyList items={keys} now={now} scopeText={scopeText} place={place} onUsage={show} onOpen={edit} />}
         </ListCard>
       )}
       <Dialogs open={open} setOpen={setOpen} props={props} scopes={scopes} scopeText={scopeText} now={now} say={say} />

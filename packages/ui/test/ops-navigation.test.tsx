@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
-import { OpsNavigation, opsNavLabel, activeOpsMenuId, opsMenuGroups, OPS_EXTENSIONS_GROUP_LABEL, type OpsNavView } from "../src/ops-navigation";
+import { OpsNavigation, opsNavLabel, activeOpsMenuId, opsMenuGroups, OPS_COLLECTIONS_LABEL, OPS_EXTENSIONS_GROUP_LABEL, type OpsNavView } from "../src/ops-navigation";
 
 const path = (view: OpsNavView) => "/ops/" + view;
 
@@ -93,4 +93,18 @@ it("같은 주소·예약 ID·모호한 쿼리와 숨겨진 부모를 선택하�
   expect(activeOpsMenuId(groups, "/ops?a=1&b=2&a=2")).toBeNull();
   expect(activeOpsMenuId(groups, "/ops?a=1&b=2")).toBe("ops-logs");
   expect(activeOpsMenuId(groups, "/run/1", { dagster: ["/run"] })).toBeNull();
+});
+
+it("수집 일정은 경로를 넘긴 앱에만 스케줄·센서 다음에 보이고, 같은 경로의 앱 전용 링크를 대신한다", () => {
+  const base = { capabilities: ["dagster", "datasets"], routes: { dagster: "/ops/dagster", schedules: "/ops/schedules", datasets: "/ops/datasets" } };
+  const extensions = [{ id: "schedules", label: "수집 시각", href: "/ops/x/schedules" }, { id: "files", label: "원천 파일", href: "/files" }];
+  const labels = (groups: ReturnType<typeof opsMenuGroups>) => groups.map(g => g.items.map(i => i.label));
+  // 아직 앱 전용 링크로 둔 앱은 그대로다.
+  expect(labels(opsMenuGroups({ ...base, extensions }))).toEqual([["Dagster 카탈로그", "스케줄·센서", "데이터셋 신선도"], ["수집 시각", "원천 파일"]]);
+  const groups = opsMenuGroups({ ...base, extensions, collections: "/ops/x/schedules", icons: {} });
+  expect(labels(groups)).toEqual([["Dagster 카탈로그", "스케줄·센서", OPS_COLLECTIONS_LABEL, "데이터셋 신선도"], ["원천 파일"]]);
+  expect(groups[0]?.items[2]?.icon).toBeTruthy();
+  expect(activeOpsMenuId(groups, "/ops/x/schedules/load?schedule=a")).toBe("ops-collections");
+  expect(labels(opsMenuGroups({ capabilities: [], routes: {}, collections: "/c" }))).toEqual([[OPS_COLLECTIONS_LABEL]]);
+  expect(opsMenuGroups({ capabilities: [], routes: {}, collections: "https://example.com/c" })).toEqual([]);
 });

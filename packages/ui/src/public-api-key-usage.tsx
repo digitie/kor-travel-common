@@ -9,7 +9,7 @@ import { AdminSectionCard } from "./admin-section-card.js";
 import { useOpsQuery } from "./ops-query.js";
 import { OpsScreenFallback } from "./ops-screen-parts.js";
 import {
-  USAGE_DAYS, chartScale, dayText, expiryText, formatCount, keyName, lastUsedText, limitText, placeText, usageByDay, usageByRoute,
+  USAGE_DAYS, chartScale, dayText, expiryText, formatCount, keyName, lastUsedText, limitText, usageByDay, usageByRoute,
   type ExternalKey, type ExternalKeyUsage, type UsageDay,
 } from "./public-api-key-model.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
@@ -95,8 +95,8 @@ function Routes({ rows, since }: { rows: readonly ExternalKeyUsage[]; since: str
   );
 }
 
-export function KeyUsage({ item, scopeText, actions, load, now }: {
-  item: ExternalKey; scopeText: string; actions: ReactNode; load: (id: string, signal: AbortSignal) => Promise<readonly ExternalKeyUsage[]>; now: number;
+export function KeyUsage({ item, scopeText, place, actions, load, now }: {
+  item: ExternalKey; scopeText: string; place: string; actions: ReactNode; load: (id: string, signal: AbortSignal) => Promise<readonly ExternalKeyUsage[]>; now: number;
 }) {
   const query = useOpsQuery(["external-key-usage", item.id, item.today_requests, item.today_limited], (signal) => load(item.id, signal));
   const [kept, setKept] = useState(query.data);
@@ -112,7 +112,7 @@ export function KeyUsage({ item, scopeText, actions, load, now }: {
   return (
     <div className="grid min-w-0 gap-4">
       <AdminSectionCard title={keyName(item)} actions={actions}
-        description={<><span className="font-mono">…{item.key_hint}</span> · {placeText(item)} · {scopeText} · 만료 {expiryText(item, now)} · {limitText(item)}</>}>
+        description={<><span className="font-mono">…{item.key_hint}</span> · {place} · {scopeText} · 만료 {expiryText(item, now)} · {limitText(item)}</>}>
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {stats.map(([name, value]) => <div key={name} className="grid content-start gap-0.5"><dt className="text-xs text-kt-text-secondary">{name}</dt><dd className="text-base font-semibold tabular-nums">{value}</dd></div>)}
         </dl>

@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """가짜 원장과 Dagster로 운영 동작의 권한·멱등·저장 경계를 확인한다."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call
 
@@ -288,6 +289,27 @@ def test_requery_race_looks_up_only_the_observed_action(missing):
         call(ADMIN.actor, KEY, allowed_actions=ADMIN.actions),
         call(ADMIN.actor, KEY, allowed_actions=frozenset({"run.cancel"})),
     ]
+
+
+def test_requery_keeps_the_account_name():
+    store = AsyncMock()
+    store.get.return_value = record("unknown", tier=2)
+    store.resolve_unknown.return_value = record()
+    app = FastAPI()
+
+    async def auth():
+        return replace(ADMIN, actor_name="kim")
+
+    app.include_router(build_action_router(
+        store, authenticate=auth, targets=DAGSTER_TARGETS, execute=AsyncMock(),
+        validate=validate_dagster_action,
+        observe=AsyncMock(return_value=ActionDecision("accepted", effect={"revision": 1})),
+    ))
+    with TestClient(app) as client:
+        assert client.get(f"/actions/{KEY}").status_code == 200
+    assert store.resolve_unknown.await_args.kwargs["effect"] == {
+        "revision": 1, "actor_name": "kim",
+    }
 
 
 @pytest.mark.parametrize("field", ["actor", "action_id", "action"])

@@ -17,13 +17,14 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import {
-  expiryFromChoice, expiryText, formatCount, keyName, keyState, lastUsedText, limitText, parseLimit, parseSites, placeText,
+  expiryFromChoice, expiryText, formatCount, keyName, keyState, lastUsedText, limitText, parseLimit, parseSites,
   type ExpiryChoice, type ExternalKey, type ExternalKeyChanges, type ExternalKeyIssue, type ExternalKeyIssued, type ExternalKeyLimits,
   type ExternalKeyPlace,
 } from "./public-api-key-model.js";
 import { cn } from "./utils.js";
 
 export type ScopeOption = { value: string; label: string };
+type DialogClass = { dialogClassName?: string };
 const HELP = "text-xs text-kt-text-secondary break-keep";
 const DETAILS = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm [&_dd]:wrap-anywhere [&_dt]:text-kt-text-secondary";
 
@@ -155,7 +156,7 @@ function ScopeField({ options, value, onChange, disabled }: { options: readonly 
   );
 }
 
-function FormDialog({ title, description, submit, ready, task, onSubmit, onClose, children }: {
+function FormDialog({ title, description, submit, ready, task, onSubmit, onClose, children, dialogClassName }: DialogClass & {
   title: string; description: string; submit: string; ready: boolean; task: Pick<ReturnType<typeof useKeyTask>, "busy" | "error">;
   onSubmit: () => void; onClose: () => void; children: ReactNode;
 }) {
@@ -163,7 +164,7 @@ function FormDialog({ title, description, submit, ready, task, onSubmit, onClose
   const close = () => { if (!task.busy) onClose(); };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent className="max-w-lg" {...focus}>
+      <DialogContent className={cn("max-w-lg", dialogClassName)} {...focus}>
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
         <form className="contents" noValidate onSubmit={(event) => { event.preventDefault(); if (ready && !task.busy) onSubmit(); }}>
           <div className="grid gap-4">{children}</div>
@@ -178,7 +179,7 @@ function FormDialog({ title, description, submit, ready, task, onSubmit, onClose
   );
 }
 
-export function IssueKeyDialog({ scopes, places, limits, now, labelMaxLength = 80, onIssue, onClose }: {
+export function IssueKeyDialog({ scopes, places, limits, now, labelMaxLength = 80, onIssue, onClose, dialogClassName }: DialogClass & {
   scopes: readonly ScopeOption[]; places: readonly ExternalKeyPlace[]; limits: Readonly<Record<ExternalKeyPlace, ExternalKeyLimits>>;
   now: number; labelMaxLength?: number; onIssue: (input: ExternalKeyIssue) => Promise<void>; onClose: () => void;
 }) {
@@ -195,7 +196,7 @@ export function IssueKeyDialog({ scopes, places, limits, now, labelMaxLength = 8
   const name = label.trim();
   const input = ready && name && sites && (place === "server" || sites.length) ? { label: name, scopes: [scope], sites, ...ready } : null;
   return (
-    <FormDialog title="키 발급" description="값은 발급한 뒤 한 번만 보입니다." submit="발급" ready={input !== null} task={task} onClose={onClose}
+    <FormDialog title="키 발급" description="값은 발급한 뒤 한 번만 보입니다." submit="발급" ready={input !== null} task={task} onClose={onClose} dialogClassName={dialogClassName}
       onSubmit={() => { if (input) void task.run(() => onIssue(input)); }}>
       <Field label="이름" id={id} help="누가 어디에 쓰는지 알아볼 수 있게 적습니다.">
         <Input id={id} value={label} maxLength={labelMaxLength} autoComplete="off" disabled={task.busy} aria-describedby={`${id}-help`} onChange={(event) => setLabel(event.target.value)} />
@@ -218,25 +219,25 @@ function changesOf(item: ExternalKey, next: Pick<ExternalKeyIssue, "per_minute" 
   return changes;
 }
 
-export function ChangeKeyDialog({ item, scopeText, now, onChange, onClose }: {
-  item: ExternalKey; scopeText: string; now: number; onChange: (changes: ExternalKeyChanges) => Promise<void>; onClose: () => void;
+export function ChangeKeyDialog({ item, scopeText, place, now, onChange, onClose, dialogClassName }: DialogClass & {
+  item: ExternalKey; scopeText: string; place: string; now: number; onChange: (changes: ExternalKeyChanges) => Promise<void>; onClose: () => void;
 }) {
   const browser = !!item.sites?.length;
   const [site, setSite] = useState(() => item.sites?.join(", ") ?? "");
   const [draft, setDraft] = useState<LimitDraft>({ expiry: "keep", date: "", ...limitDraft({ perMinute: item.per_minute, perDay: item.per_day }) });
-  const task = useKeyTask("바꾸지 못했습니다. 목록을 새로 읽고 다시 시도해 주세요.");
+  const task = useKeyTask("바꾸지 못했습니다. 창을 닫고 목록을 확인해 주세요.");
   const { values, ready } = readLimits(draft, item.expires_at, now);
   const sites = browser ? parseSites(site) : null;
   const changes = ready && sites !== undefined && (!browser || sites?.length) ? changesOf(item, ready, sites) : null;
   const stops = changes?.per_day != null && item.today_requests >= changes.per_day;
   return (
     <FormDialog title={`‘${keyName(item)}’ 키 바꾸기`} description="키의 값, 권한, 쓰는 곳은 바꿀 수 없습니다. 바꾸려면 새로 발급하세요." submit="저장"
-      ready={changes !== null && Object.keys(changes).length > 0} task={task} onClose={onClose}
+      ready={changes !== null && Object.keys(changes).length > 0} task={task} onClose={onClose} dialogClassName={dialogClassName}
       onSubmit={() => { if (changes) void task.run(() => onChange(changes)); }}>
       <dl className={DETAILS}>
         <dt>키</dt><dd className="font-mono">…{item.key_hint}</dd>
         <dt>권한</dt><dd>{scopeText}</dd>
-        <dt>쓰는 곳</dt><dd>{browser ? "브라우저 지도" : item.sites === null ? placeText(item) : "서버나 앱"}</dd>
+        <dt>쓰는 곳</dt><dd>{browser ? "브라우저 지도" : item.sites === null ? place : "서버나 앱"}</dd>
         <dt>지금 만료</dt><dd>{expiryText(item, now)}</dd>
       </dl>
       {browser && <SitesField value={site} sites={sites ?? undefined} onChange={setSite} disabled={task.busy} />}
@@ -248,7 +249,7 @@ export function ChangeKeyDialog({ item, scopeText, now, onChange, onClose }: {
 
 const COPY_FAILED = { unsupported: "자동 복사를 쓸 수 없습니다. 키를 직접 골라 복사하세요.", error: "복사하지 못했습니다. 키를 직접 골라 복사하세요." };
 
-export function IssuedKeyDialog({ issued: { api_key: value, item }, now, onClose }: { issued: ExternalKeyIssued; now: number; onClose: () => void }) {
+export function IssuedKeyDialog({ issued: { api_key: value, item }, now, onClose, dialogClassName }: DialogClass & { issued: ExternalKeyIssued; now: number; onClose: () => void }) {
   const [failure, setFailure] = useState<keyof typeof COPY_FAILED | null>(null);
   const { copied, copy } = useClipboardCopy(value, { onFailure: setFailure });
   const button = useRef<HTMLButtonElement>(null);
@@ -256,7 +257,7 @@ export function IssuedKeyDialog({ issued: { api_key: value, item }, now, onClose
   return (
     // 바깥을 눌러 실수로 닫으면 값을 다시 볼 수 없다.
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg" {...focus} onInteractOutside={(event) => event.preventDefault()}>
+      <DialogContent className={cn("max-w-lg", dialogClassName)} {...focus} onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader><DialogTitle>키를 발급했습니다</DialogTitle><DialogDescription>지금 한 번만 보입니다. 닫으면 다시 볼 수 없으니 먼저 복사하세요.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <code data-slot="external-key-value" className="rounded-lg border border-kt-border bg-kt-surface-subtle p-3 font-mono text-sm break-all select-all">{value}</code>
@@ -276,7 +277,7 @@ export function IssuedKeyDialog({ issued: { api_key: value, item }, now, onClose
   );
 }
 
-export function RevokeKeyDialog({ item, now, onRevoke, onClose }: { item: ExternalKey; now: number; onRevoke: () => Promise<void>; onClose: () => void }) {
+export function RevokeKeyDialog({ item, now, onRevoke, onClose, dialogClassName }: DialogClass & { item: ExternalKey; now: number; onRevoke: () => Promise<void>; onClose: () => void }) {
   const task = useKeyTask("폐기하지 못했습니다. 다시 시도해 주세요.");
   const focus = useDialogFocusReturn();
   const used = item.last_used_at === null ? "아직 쓰인 기록이 없습니다." : `마지막 사용은 ${lastUsedText(item, now)}이고 오늘 ${formatCount(item.today_requests)}회 불렀습니다.`;
@@ -285,7 +286,7 @@ export function RevokeKeyDialog({ item, now, onRevoke, onClose }: { item: Extern
     : `몇 초 안에 이 키의 요청을 모두 거절합니다. 되돌릴 수 없고, 다시 쓰려면 새로 발급해야 합니다. ${used}`;
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !task.busy) onClose(); }}>
-      <AlertDialogContent {...focus}>
+      <AlertDialogContent className={dialogClassName} {...focus}>
         <AlertDialogHeader>
           <AlertDialogTitle>‘{keyName(item)}’ 키를 폐기할까요?</AlertDialogTitle>
           <AlertDialogDescription>{effect}</AlertDialogDescription>

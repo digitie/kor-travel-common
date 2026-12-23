@@ -21,6 +21,7 @@ class ChangesTests(unittest.TestCase):
     def test_scope_by_path(self):
         cases = {
             "docs/journal.md": "", "README.md": "", "docs/standards/frontend-libraries.md": "frontend",
+            "docs/architecture/schedule-settings.md": "python", "docs/architecture/architecture.md": "",
             "packages/ui/src/index.ts": "frontend", "packages/ui/README.md": "frontend",
             "packages/ui/src/ops-contract.schema.json": "frontend python",
             "packages/py/kor-travel-common/src/kortravelcommon/web/x.py": "python",

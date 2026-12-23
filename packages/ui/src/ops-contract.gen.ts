@@ -210,6 +210,7 @@ export type OpsCollection = {
   allowed_actions: Array<OpsAllowedAction>;
   applied: boolean;
   cadence: "retry" | "resume" | "check" | null;
+  crowd: OpsCollectionCrowd | null;
   crowded_runs: number | null;
   current: OpsCronView;
   default: OpsCronView;
@@ -225,6 +226,7 @@ export type OpsCollection = {
   next_run_may_skip: boolean;
   problem: string | null;
   provides: string;
+  recent_together: number | null;
   recommended: OpsRecommendedCron;
   revision: number;
   schedule: string;
@@ -249,6 +251,13 @@ export type OpsCollectionChange = {
   at: string;
   before: string | null;
   reason: string | null;
+};
+
+/** 많이 겹치는 회차. 가장 많이 겹치는 회차의 수와 상대를 적는다. */
+export type OpsCollectionCrowd = {
+  at: Array<string>;
+  others: Array<string>;
+  together: number;
 };
 
 /** `GET {ops}/collections/{schedule}`의 `data`. */
@@ -331,10 +340,11 @@ export type OpsCollectionRun = {
 /** `GET {ops}/collections/timeline`의 `data`. 하루(00~24시)다. */
 export type OpsCollectionTimeline = {
   counts: Array<OpsTimelineCount>;
-  crowd_limit: number;
+  crowd_limit: number | null;
   end: string;
   missing: Array<string>;
   now: string;
+  recent_max: number | null;
   rows: Array<OpsTimelineRow>;
   start: string;
 };

@@ -15,9 +15,11 @@ from uuid import UUID
 from ..dagster_ops import (
     OPS_RUN_ACTION_NAMES,
     GraphQL,
+    GraphQLShapeError,
     RunAction,
     RunControlError,
     execute_run_action,
+    graphql_body,
     run_allowed_actions,
     supports_full_reexecution,
 )
@@ -206,7 +208,7 @@ class DagsterActions:
             nonlocal sent
             if document.lstrip().startswith("mutation "):
                 sent = True
-            return await graphql(document, variables)
+            return graphql_body(await graphql(document, variables))
 
         try:
             if req.action in _SWITCHES:
@@ -231,6 +233,8 @@ class DagsterActions:
                 return ActionDecision("rejected", "RUN_NOT_FOUND", rejected_status=404)
             if exc.code == "action_unavailable":
                 return ActionDecision("blocked", "ACTION_UNAVAILABLE")
+        except GraphQLShapeError:
+            raise
         except Exception:
             # 네트워크 오류와 잘못된 GraphQL 응답 모두 전송 전후를 구분한다.
             pass

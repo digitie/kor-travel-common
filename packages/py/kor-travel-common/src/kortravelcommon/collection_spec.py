@@ -22,10 +22,10 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
-from .cron_period import cron_key, cron_period
+from .cron_period import cron_fires, cron_key, cron_period
 from .cron_text import describe_cron, describe_seasons
 
 __all__ = [
@@ -43,6 +43,7 @@ __all__ = [
     "SpecProblem",
     "check_collections",
     "collections_markdown",
+    "cron_said",
     "cron_text",
     "cron_view",
     "locked_reason",
@@ -153,6 +154,14 @@ class CollectionSpec:
     apply_url: str | Marker | None = None
     docs_url: str | Marker | None = None
     cadence: Cadence | None = None
+    regular_cron: str | Sequence[str] | None = None
+    """정기로 도는 시각이 기본 cron의 일부일 때 적는다. 예: cron은 하루 18번이고, 정기는 3번이며
+    나머지는 앞 회차가 실패했을 때만 받는다. 겹침은 정기 시각만 센다. 화면에서 주기를 바꾸면
+    기본 cron이 아니므로 쓰지 않는다."""
+    work_job: str | None = None
+    """일정은 때만 확인하고 실제 일은 다른 job이 할 때 그 job의 이름. 최근 실행, 부하, 겹침,
+    실시간을 이 job으로 본다. 실제로 일하는 시각이 정해져 있으면 ``regular_cron``에 적는다. 적지
+    않으면 언제 일할지 모르므로 겹침 예상에서 뺀다."""
     edit: EditRule = field(default_factory=EditRule)
 
 
@@ -165,6 +174,8 @@ class CollectionCatalog:
     schedules: Mapping[str, str | Sequence[str]]
     to_confirm: frozenset[tuple[str, str]] = frozenset()
     """아직 확인하지 못한 (일정 이름, 칸 이름)."""
+    jobs: frozenset[str] = frozenset()
+    """코드 위치에 있는 job 이름. ``work_job``을 적은 수집이 있을 때만 필요하다."""
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -240,6 +251,11 @@ CADENCES: Mapping[str, str] = {
     "resume": "나눠 받고, 다 받으면 건너뜀",
     "check": "확인해 때가 된 것만 받음",
 }
+_INTERNAL_CADENCES: Mapping[str, str] = {
+    "retry": "하면 남은 날은 건너뜀",
+    "resume": "나눠 하고, 다 하면 건너뜀",
+    "check": "확인해 때가 되면 함",
+}
 _LOCK_BY_OWNER = "소유자가 정한 주기"
 
 
@@ -290,6 +306,21 @@ def _check_edit(spec: CollectionSpec) -> list[tuple[str, str]]:
     return found
 
 
+def _check_regular(spec: CollectionSpec, default: str | Sequence[str]) -> str | None:
+    if spec.regular_cron is None:
+        return None
+    start = datetime(2027, 1, 1)
+    end = start + timedelta(days=366)
+    try:
+        regular = set(cron_fires(cron_key(spec.regular_cron), start, end))
+        every = set(cron_fires(cron_key(default), start, end))
+    except ValueError:
+        return "정기 실행 cron을 해석할 수 없습니다."
+    if not regular or not regular < every:
+        return "정기 실행 시각은 코드의 기본 cron에 있는 시각의 일부여야 합니다."
+    return None
+
+
 def _unconfirmed(spec: CollectionSpec) -> set[str]:
     found = {name for name in _EXTERNAL_FIELDS if getattr(spec, name) is TO_CONFIRM}
     if spec.quota is not None and spec.quota.daily_limit is TO_CONFIRM:
@@ -327,6 +358,11 @@ def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
                 add(name, message)
         for name, message in _check_edit(spec):
             add(name, message)
+        if spec.schedule in catalog.schedules:
+            if problem := _check_regular(spec, catalog.schedules[spec.schedule]):
+                add("regular_cron", problem)
+        if spec.work_job is not None and spec.work_job not in catalog.jobs:
+            add("work_job", "코드 위치에 없는 job입니다. 이름과 CollectionCatalog.jobs를 봅니다.")
         pending |= {(spec.schedule, name) for name in _unconfirmed(spec)}
     for name in catalog.schedules.keys() - seen:
         problems.add(SpecProblem(name, "schedule", "설명이 없습니다."))
@@ -345,6 +381,12 @@ def cron_text(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
     return describe_cron(key)
 
 
+def cron_said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
+    """주기와 시각을 한 줄로 적는다. 받는 주기가 따로 있으면 실제 시각을 괄호에 넣는다."""
+    text = cron_text(spec, cron)
+    return text if spec.cadence is None else f"{spec.cadence.every} ({text})"
+
+
 def cron_view(
     spec: CollectionSpec, cron: str | Sequence[str], *, today: date | None = None
 ) -> dict[str, object]:
@@ -361,7 +403,8 @@ def cron_view(
         text = now[0] if now else "이번 달에는 돌지 않음"
         notes = [said for months, said in seasons if today.month not in months]
     if spec.cadence is not None:
-        notes = [f"{text}, {CADENCES[spec.cadence.mode]}", *notes]
+        modes = _INTERNAL_CADENCES if spec.kind == INTERNAL else CADENCES
+        notes = [f"{text}, {modes[spec.cadence.mode]}", *notes]
         text = spec.cadence.every
     return {"cron": key, "text": text, "notes": notes}
 
@@ -415,9 +458,6 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
 
-    def said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
-        text = cron_text(spec, cron)
-        return text if spec.cadence is None else f"{spec.cadence.every} ({text})"
 
     def link(value: str | Marker | None, name: str) -> str:
         return f"[{name}]({value})" if isinstance(value, str) else _cell(value)
@@ -426,8 +466,8 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
         rows.append(
             f"| {_cell(spec.label)}<br>`{spec.schedule}` | {KINDS[spec.kind]} "
             f"| {_cell(spec.source)} | {_cell(spec.source_update)} | {_cell(spec.terms)} "
-            f"| {_cell(said(spec, catalog.schedules[spec.schedule]))} "
-            f"| {_cell(said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
+            f"| {_cell(cron_said(spec, catalog.schedules[spec.schedule]))} "
+            f"| {_cell(cron_said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
     return "\n".join(rows) + "\n"
@@ -467,4 +507,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    # `python -m`은 이 파일을 `__main__`으로 읽는다. 앱의 카탈로그는 정식 이름의 클래스이므로
+    # 여기 있는 `main`을 부르면 언제나 "CollectionCatalog가 아닙니다"가 된다.
+    from kortravelcommon import collection_spec
+
+    raise SystemExit(collection_spec.main())

@@ -56,7 +56,7 @@ def work(context):
             return
         time.sleep(0.2)
 
-@job
+@job(tags={"group": "slow"})
 def ferry_job():
     work()
 
@@ -129,6 +129,8 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
     from kortravelcommon.schedule_apply import (
         ScheduleApplier,
         ScheduleReloadError,
+        read_run_history,
+        read_run_limits,
         read_schedules,
     )
     from kortravelcommon.schedule_settings import ScheduleSetting
@@ -161,7 +163,7 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
             result = await schema.execute_async(query, variables=variables, context_value=context)
             assert result.errors is None, result.errors
             assert result.data is not None
-            return result.data
+            return {"data": result.data}
 
         async def current():  # noqa: ANN202
             return next(iter(await read_schedules(graphql)), None)
@@ -171,6 +173,12 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
         assert first is not None and (first.cron, first.running, first.source) == (
             "0 3 * * *", False, "default"
         )
+        # `tags`만 준 job의 실행 tag는 GraphQL의 `runTags`에 나오지 않는다.
+        assert first.run_tags["group"] == "slow"
+        # 동시 실행 제한과 실행 기록도 실제 Dagster에서 그대로 읽힌다.
+        limits = await read_run_limits(graphql)
+        assert (limits.total, limits.slots({}, [])) == (None, ())
+        assert await read_run_history(graphql, since=0.0) == []
         selector = {
             "repositoryLocationName": "ours", "repositoryName": first.repository,
             "scheduleName": "ferry",
@@ -189,7 +197,7 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
                 "repositoryLocationName": "ours", "repositoryName": first.repository,
                 "jobName": "ferry_job"}, "runConfigData": {}}},
         )
-        run_id = launched["launchRun"]["run"]["runId"]  # type: ignore[index]
+        run_id = launched["data"]["launchRun"]["run"]["runId"]  # type: ignore[index]
         found: dict[int, str] = {}
         for _ in range(150):
             found = {

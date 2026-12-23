@@ -38,7 +38,8 @@ const accountSchema = z.object({
 });
 const listSchema = z.object({
   state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
-  events: z.array(z.object({ id: z.number(), at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
+  events: z.array(z.object({ id: z.number(), at: z.number(), actor: z.string(), target: z.string(), action: z.string(),
+    roles_before: z.array(z.string()).nullable(), roles_after: z.array(z.string()).nullable() })),
 });
 const changeSchema = z.object({ temporary: z.string().optional(), synced: z.boolean().optional() });
 type Account = z.infer<typeof accountSchema>;
@@ -139,7 +140,7 @@ function RoleFields({ options, value, onChange, locked }: {
   options: readonly AdminRoleOption[]; value: ReadonlySet<string>; onChange: (roles: ReadonlySet<string>) => void; locked?: boolean;
 }) {
   return <fieldset className="grid gap-2 text-sm"><legend className="mb-1 font-medium">권한</legend>
-    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 items-start gap-2.5">
+    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 max-md:min-h-11 items-start gap-2.5">
       <Checkbox className="mt-0.5" aria-label={label} checked={value.has(id)} disabled={locked && id === "admin"}
         onCheckedChange={checked => {
           const next = new Set(value);
@@ -152,9 +153,10 @@ function RoleFields({ options, value, onChange, locked }: {
 }
 
 type Trigger = RefObject<HTMLElement | null>;
+type DialogClass = { dialogClassName?: string };
 
 /** 자기 비밀번호를 받아 바꾸는 창. 오류가 나도 닫지 않고 비밀번호만 비운다. */
-function ChangeDialog({ title, description, button, destructive, disabled, children, submit, onClose, trigger }: {
+function ChangeDialog({ title, description, button, destructive, disabled, children, submit, onClose, trigger, dialogClassName }: DialogClass & {
   title: string; description: string; button: string; destructive?: boolean; disabled?: boolean; children?: ReactNode;
   submit: (password: string, form: FormData) => Promise<void>; onClose: () => void; trigger: Trigger;
 }) {
@@ -180,7 +182,7 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
       setBusy(false);
     }
   }
-  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="sm:max-w-md" {...focus}>
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className={cn("sm:max-w-md", dialogClassName)} {...focus}>
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
     <form className="grid gap-4" onSubmit={event => void run(event)}>
       {children}
@@ -197,12 +199,12 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
   </DialogContent></Dialog>;
 }
 
-function CreateDialog({ options, change, onClose, trigger }: {
+function CreateDialog({ options, change, onClose, trigger, dialogClassName }: DialogClass & {
   options: readonly AdminRoleOption[]; change: (input: Change, password: string) => Promise<void>; onClose: () => void; trigger: Trigger;
 }) {
   const [roles, setRoles] = useState<ReadonlySet<string>>(() => new Set(options.some(option => option.id === "operator") ? ["operator"] : []));
   return <ChangeDialog title="계정 추가" description="임시 비밀번호를 만들어 한 번 보여 줍니다." button="계정 추가"
-    disabled={!roles.size} onClose={onClose} trigger={trigger}
+    disabled={!roles.size} onClose={onClose} trigger={trigger} dialogClassName={dialogClassName}
     submit={(password, form) => change({ action: "create", username: String(form.get("username")).trim(), roles: ordered(options, roles) }, password)}>
     <label className="grid gap-1 text-sm">아이디
       <Input required name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -213,12 +215,12 @@ function CreateDialog({ options, change, onClose, trigger }: {
   </ChangeDialog>;
 }
 
-function TemporaryDialog({ username, value, onClose, trigger }: { username: string; value: string; onClose: () => void; trigger: Trigger }) {
+function TemporaryDialog({ username, value, onClose, trigger, dialogClassName }: DialogClass & { username: string; value: string; onClose: () => void; trigger: Trigger }) {
   const focus = useDialogFocusReturn({ finalFocus: trigger });
   const [failed, setFailed] = useState(false);
   const { copy, copied } = useClipboardCopy(value, { onFailure: () => setFailed(true) });
   // 바깥을 눌러 닫으면 비밀번호를 다시 볼 수 없으므로 버튼으로만 닫는다.
-  return <Dialog open><DialogContent className="sm:max-w-md" showCloseButton={false} {...focus}>
+  return <Dialog open><DialogContent className={cn("sm:max-w-md", dialogClassName)} showCloseButton={false} {...focus}>
     <DialogHeader><DialogTitle>{username}의 임시 비밀번호</DialogTitle><DialogDescription>이 창을 닫으면 다시 볼 수 없습니다.</DialogDescription></DialogHeader>
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
@@ -242,7 +244,7 @@ function ManageRow({ icon: Icon, title, text, button, destructive, onClick }: {
   </div>;
 }
 
-function ManageDialog({ account, options, locked, onPick, onClose, trigger }: {
+function ManageDialog({ account, options, locked, onPick, onClose, trigger, dialogClassName }: DialogClass & {
   account: Account; options: readonly AdminRoleOption[]; locked: boolean;
   onPick: (input: Confirmed) => void; onClose: () => void; trigger: Trigger;
 }) {
@@ -250,7 +252,7 @@ function ManageDialog({ account, options, locked, onPick, onClose, trigger }: {
   const { username, self } = account;
   const [roles, setRoles] = useState<ReadonlySet<string>>(() => new Set(account.roles));
   const changed = ordered(options, roles).join() !== ordered(options, new Set(account.roles)).join();
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="sm:max-w-md" {...focus}>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className={cn("sm:max-w-md", dialogClassName)} {...focus}>
     <DialogHeader><DialogTitle>{username}</DialogTitle><DialogDescription>
       {account.last_login_at === null ? "로그인한 적 없음" : `마지막 로그인 ${at(account.last_login_at)}`}
     </DialogDescription></DialogHeader>
@@ -283,23 +285,23 @@ const UNAVAILABLE = {
 };
 
 /** 열린 창 하나를 그린다. */
-function AccountDialogs({ open, setOpen, options, locked, change, trigger }: {
+function AccountDialogs({ open, setOpen, options, locked, change, trigger, dialogClassName }: DialogClass & {
   open: Open; setOpen: (next: Open) => void; options: readonly AdminRoleOption[]; locked: boolean;
   change: (input: Change, password: string) => Promise<void>; trigger: Trigger;
 }) {
   const close = () => setOpen(null);
   if (!open) return null;
-  if (open.kind === "create") return <CreateDialog options={options} change={change} onClose={close} trigger={trigger} />;
-  if (open.kind === "temporary") return <TemporaryDialog username={open.username} value={open.value} onClose={close} trigger={trigger} />;
-  if (open.kind === "manage") return <ManageDialog account={open.account} options={options} locked={locked} onClose={close} trigger={trigger}
+  if (open.kind === "create") return <CreateDialog options={options} change={change} onClose={close} trigger={trigger} dialogClassName={dialogClassName} />;
+  if (open.kind === "temporary") return <TemporaryDialog username={open.username} value={open.value} onClose={close} trigger={trigger} dialogClassName={dialogClassName} />;
+  if (open.kind === "manage") return <ManageDialog account={open.account} options={options} locked={locked} onClose={close} trigger={trigger} dialogClassName={dialogClassName}
     onPick={input => setOpen({ kind: "confirm", input, first: open.account.first })} />;
   const { action, username } = open.input;
   return <ChangeDialog title={CONFIRM[action].title(username)} description={CONFIRM[action].text + (open.first && action === "disable" ? FIRST_ACCOUNT : "")}
     button={CONFIRM[action].button} destructive={action === "disable"}
-    submit={password => change(open.input, password)} onClose={close} trigger={trigger} />;
+    submit={password => change(open.input, password)} onClose={close} trigger={trigger} dialogClassName={dialogClassName} />;
 }
 
-function Accounts({ username, sessionKey, options }: {
+function Accounts({ username, sessionKey, options, dialogClassName }: DialogClass & {
   username: string; sessionKey: string | number | null; options: readonly AdminRoleOption[];
 }) {
   const { data: loaded, failed, retry, refresh } = useOpsQuery(
@@ -312,6 +314,9 @@ function Accounts({ username, sessionKey, options }: {
   const [unsynced, setUnsynced] = useState(false);
   const trigger = useRef<HTMLElement>(null);
   const label = (role: string) => options.find(option => option.id === role)?.label ?? role;
+  /** 준 권한. 바꿨으면 전과 뒤를 함께 보인다. */
+  const granted = (before: string[] | null, after: string[] | null) => after === null ? ""
+    : ` (${[before, after].filter(roles => roles?.length).map(roles => roles!.map(label).join(", ")).join(" → ")})`;
 
   function start(event: MouseEvent<HTMLElement>, next: Open) {
     trigger.current = event.currentTarget;
@@ -367,10 +372,10 @@ function Accounts({ username, sessionKey, options }: {
     {data.events.length ? <SettingsSection title="최근 계정 변경"><ul className="grid gap-2 text-sm">
       {data.events.map(event => <li key={event.id} className="flex flex-wrap gap-x-4">
         <span className="text-kt-text-secondary tabular-nums">{at(event.at)}</span>
-        <span>{subject(event.actor)} {event.target}{EVENTS[event.action] ?? ` ${event.action}`}</span>
+        <span>{subject(event.actor)} {event.target}{EVENTS[event.action] ?? ` ${event.action}`}{granted(event.roles_before, event.roles_after)}</span>
       </li>)}
     </ul></SettingsSection> : null}
-    <AccountDialogs open={open} setOpen={setOpen} options={options} locked={mismatch} change={change} trigger={trigger} />
+    <AccountDialogs open={open} setOpen={setOpen} options={options} locked={mismatch} change={change} trigger={trigger} dialogClassName={dialogClassName} />
   </>;
 }
 
@@ -380,13 +385,15 @@ function Accounts({ username, sessionKey, options }: {
  * 창에 돌아올 때마다 `sessionKey`가 바뀌므로 그것으로 감싸거나 조건을 걸지 않는다. 다시 그리면 열린 임시 비밀번호 창이
  * 사라진다. 이 구역은 계정이 바뀌거나 로그아웃할 때만 비운다. `roles`는 서버에 준 권한과 같아야 한다.
  */
-export function AdminAccountsSection({ session, roles = DEFAULT_ROLE_OPTIONS }: {
+export function AdminAccountsSection({ session, roles = DEFAULT_ROLE_OPTIONS, dialogClassName }: {
   session: Pick<ReturnType<typeof useAdminSettingsSession>, "sessionKey" | "account">; roles?: readonly AdminRoleOption[];
+  /** 이 구역이 여는 모든 창에 더할 class. */
+  dialogClassName?: string;
 }) {
   if (!session.account?.isAdmin) return null;
   const { username } = session.account;
   return <div data-slot="admin-accounts" className="grid min-w-0 gap-4">
-    <Accounts key={username} username={username} sessionKey={session.sessionKey} options={roles} />
+    <Accounts key={username} username={username} sessionKey={session.sessionKey} options={roles} dialogClassName={dialogClassName} />
   </div>;
 }
 

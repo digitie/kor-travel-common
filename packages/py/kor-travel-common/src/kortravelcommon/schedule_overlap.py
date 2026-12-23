@@ -2,20 +2,27 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """수집이 겹치는 때를 앞으로의 실행 시각과 지난 실행 시간으로 계산한다(표준 라이브러리만).
 
-같은 서버의 다른 앱 일정도 함께 넣는다. 결과는 경고용이고 저장을 막지 않는다. 실행 시간은 지난
-기록에서 온 값이라 실제와 다를 수 있고, 대기열에서 기다린 시간은 반영하지 않는다.
+같은 서버의 다른 앱 일정도 함께 넣는다. 결과는 경고용이고 저장을 막지 않는다. Dagster 대기열처럼
+동시 실행 제한에 걸린 회차는 자리가 날 때까지 줄을 세운다. 실행 시간은 지난 기록에서 온 값이라
+실제와 다를 수 있다.
 """
 
 from __future__ import annotations
 
+import heapq
 import math
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from functools import lru_cache
+from itertools import groupby
 
 from .cron_period import cron_fires
 
 __all__ = [
+    "SHORTEST_CROWD",
     "CrowdedRun",
     "PlannedJob",
     "PlannedRun",
@@ -27,16 +34,28 @@ __all__ = [
 ]
 
 
+SHORTEST_CROWD = timedelta(minutes=1)
+"""이보다 짧게 겹친 것은 세지 않는다. 몇 초 만에 끝나는 점검이 정각에 몰리는 일은 늘 있다."""
+_WARM_UP = timedelta(hours=6)
+
+
 @dataclass(frozen=True, slots=True)
 class PlannedJob:
-    """``app``과 ``name``이 함께 이름이다. ``seconds``는 평소보다 오래 걸릴 때의 시간을 권한다."""
+    """``app``과 ``name``이 함께 이름이다. ``cron``은 정기로 도는 시각이다."""
 
     app: str
     name: str
     cron: str
     seconds: float
+    """평소 걸리는 시간."""
     memory_bytes: int | None = None
     """최대 메모리. 다른 앱의 수집처럼 모르면 비운다."""
+    long_seconds: float | None = None
+    """오래 걸릴 때의 시간. 살펴보는 수집 하나에만 쓴다(``plan_runs``의 ``slow``)."""
+    slots: tuple[tuple[str, int], ...] = ()
+    """이 수집이 자리를 하나씩 쓰는 동시 실행 묶음의 이름과 자리 수."""
+    priority: int = 0
+    """대기열에서 큰 것이 먼저 돈다."""
 
     @property
     def key(self) -> tuple[str, str]:
@@ -46,15 +65,19 @@ class PlannedJob:
 @dataclass(frozen=True, slots=True)
 class PlannedRun:
     job: PlannedJob
+    fire: datetime
+    """일정의 시각. 줄을 서면 ``start``가 이보다 늦다."""
     start: datetime
     end: datetime
+    behind: tuple[tuple[str, str], ...] = ()
+    """줄을 섰다면 그때 자리를 쓰고 있던 수집. 늦게 끝나는 것이 앞이다."""
 
 
 @dataclass(frozen=True, slots=True)
 class CrowdedRun:
     """한 회차가 도는 동안 가장 많이 겹친 순간과 메모리 여유."""
 
-    start: datetime
+    fire: datetime
     together: int
     """그 순간 도는 수집 수. 자신을 포함한다."""
     others: tuple[tuple[str, str], ...]
@@ -64,61 +87,162 @@ class CrowdedRun:
     short_of_memory: bool
 
 
-def plan_runs(jobs: Iterable[PlannedJob], start: datetime, end: datetime) -> list[PlannedRun]:
-    """기간과 겹치는 회차. 기간 전에 시작해 아직 도는 것도 넣는다.
+@lru_cache(maxsize=1024)
+def _fires(cron: str, start: datetime, end: datetime) -> tuple[datetime, ...]:
+    return tuple(cron_fires(cron, start, end))
 
-    같은 수집은 앞 회차가 끝나기 전에 다시 시작하지 않는다(`coalescing_schedule`과 같다).
+
+def plan_runs(
+    jobs: Iterable[PlannedJob], start: datetime, end: datetime, *,
+    total: int | None = None, slow: tuple[str, str] | None = None,
+) -> list[PlannedRun]:
+    """기간과 겹치는 회차. 기간 전에 시작해 아직 도는 것과, 기간의 마지막 회차가 도는 동안 뒤따라
+    시작하는 것도 넣는다. 그래서 ``end`` 뒤의 회차도 나온다. 기간의 회차만 볼 때는 거른다.
+
+    ``total``은 한 번에 돌 수 있는 수집의 수다. 같은 수집은 앞 회차가 끝나기 전에 다시 시작하지
+    않는다(`coalescing_schedule`과 같다). ``slow`` 수집만 오래 걸릴 때의 시간으로 센다. 모든 수집이
+    한꺼번에 오래 걸리는 날은 거의 없어, 모두 그렇게 세면 실제보다 훨씬 많이 겹친다.
     """
+    items = list(jobs)
+    lengths = {
+        job.key: timedelta(seconds=max(
+            job.long_seconds if job.key == slow and job.long_seconds else job.seconds, 1.0
+        ))
+        for job in items
+    }
+    margin = max([_WARM_UP, *lengths.values()])
+    since, until = start - margin, end + margin
+    fires = sorted(
+        ((fire, -job.priority, job.key, job) for job in items
+         for fire in _fires(job.cron, since, until)),
+        key=lambda item: item[:3],
+    )
     runs: list[PlannedRun] = []
-    for job in jobs:
-        length = timedelta(seconds=max(job.seconds, 1.0))
-        busy_until: datetime | None = None
-        for fire in cron_fires(job.cron, start - length, end):
-            if busy_until is not None and fire < busy_until:
+    waiting: list[tuple[int, datetime, tuple[str, str], PlannedJob]] = []
+    running: list[tuple[datetime, tuple[str, str], PlannedJob]] = []
+    active: set[tuple[str, str]] = set()
+    used: Counter[str] = Counter()
+    behind: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+    index = 0
+    while index < len(fires) or running:
+        upcoming = [fires[index][0]] if index < len(fires) else []
+        now = min(upcoming + [run[0] for run in running[:1]])
+        while running and running[0][0] <= now:
+            _, key, job = heapq.heappop(running)
+            active.discard(key)
+            used.subtract(name for name, _ in job.slots)
+        while index < len(fires) and fires[index][0] <= now:
+            fire, order, key, job = fires[index]
+            index += 1
+            if key not in active:
+                active.add(key)
+                waiting.append((order, fire, key, job))
+        waiting.sort(key=lambda item: item[:3])
+        left = []
+        for item in waiting:
+            _, fire, key, job = item
+            full = {name for name, size in job.slots if used[name] >= size}
+            if full or (total is not None and len(running) >= total):
+                if key not in behind:
+                    behind[key] = tuple(
+                        other.key for _, _, other in sorted(
+                            running, key=lambda run: run[0], reverse=True
+                        ) if not full or full & {name for name, _ in other.slots}
+                    )
+                left.append(item)
                 continue
-            busy_until = fire + length
-            if busy_until > start:
-                runs.append(PlannedRun(job, fire, busy_until))
-    return sorted(runs, key=lambda run: (run.start, run.job.key))
+            used.update(name for name, _ in job.slots)
+            finish = now + lengths[key]
+            heapq.heappush(running, (finish, key, job))
+            waited = behind.pop(key, ())
+            if finish > start:
+                runs.append(PlannedRun(job, fire, now, finish, waited))
+        waiting = left
+    last = max((run.end for run in runs if run.fire < end), default=end)
+    return sorted(
+        (run for run in runs if run.start < last), key=lambda run: (run.fire, run.job.key)
+    )
 
 
-def _at(runs: Sequence[PlannedRun], moment: datetime) -> list[PlannedRun]:
-    return [run for run in runs if run.start <= moment < run.end]
+def busy_periods(
+    runs: Sequence[PlannedRun], start: datetime, end: datetime, *, limit: int | None = None
+) -> list[tuple[datetime, datetime, int]]:
+    """기간을 겹친 수가 같은 구간으로 나눈다. 하루 시간표 그림과 겹침 판정이 함께 쓴다.
+
+    ``limit``을 주면 그 수에 `SHORTEST_CROWD`보다 짧게 닿은 구간을 ``limit - 1``로 낮춘다.
+    """
+    changes: Counter[datetime] = Counter({start: 0, end: 0})
+    for run in runs:
+        if run.start < end and run.end > start:
+            changes[max(run.start, start)] += 1
+            changes[min(run.end, end)] -= 1
+    edges = sorted(changes)
+    count, periods = 0, []
+    for left, right in zip(edges, edges[1:], strict=False):
+        count += changes[left]
+        periods.append((left, right, count))
+    if limit is not None:
+        periods = _without_brief_crowds(periods, limit)
+    merged: list[tuple[datetime, datetime, int]] = []
+    for left, right, count in periods:
+        if merged and merged[-1][2] == count:
+            merged[-1] = (merged[-1][0], right, count)
+        else:
+            merged.append((left, right, count))
+    return merged
+
+
+def _without_brief_crowds(
+    periods: Sequence[tuple[datetime, datetime, int]], limit: int
+) -> list[tuple[datetime, datetime, int]]:
+    found: list[tuple[datetime, datetime, int]] = []
+    for over, group in groupby(periods, key=lambda period: period[2] >= limit):
+        part = list(group)
+        brief = over and part[-1][1] - part[0][0] < SHORTEST_CROWD
+        found += [(a, b, limit - 1) for a, b, _ in part] if brief else part
+    return found
 
 
 def crowded_runs(
     runs: Sequence[PlannedRun],
     key: tuple[str, str],
     *,
-    limit: int,
+    limit: int | None,
     spare: Callable[[datetime, datetime], int | None] = lambda _start, _end: None,
 ) -> list[CrowdedRun]:
     """``key`` 수집의 회차 가운데 ``limit``개 이상 겹치거나 메모리가 모자랄 수 있는 것.
 
-    ``spare``는 그 기간에 이 수집을 빼고 남는 메모리다(`spare_memory`).
+    ``limit``을 모르면(``None``) 겹침은 판정하지 않는다. ``spare``는 그 기간에 이 수집을 빼고 남는
+    메모리다(`spare_memory`).
     """
-    if limit < 2:
+    if limit is not None and limit < 2:
         raise ValueError("겹침 기준은 2 이상이어야 합니다.")
+    mine = [run for run in runs if run.job.key == key]
+    if not mine:
+        return []
+    periods = busy_periods(
+        runs, min(run.start for run in runs), max(run.end for run in runs), limit=limit
+    )
     found = []
-    for run in runs:
-        if run.job.key != key:
-            continue
-        near = [r for r in runs if r.start < run.end and r.end > run.start]
-        # 겹친 수는 어떤 회차가 시작할 때만 늘어나므로 시작 시각만 보면 가장 많은 순간을 찾는다.
-        moments = sorted({run.start, *(r.start for r in near if r.start >= run.start)})
-        worst = max((_at(near, moment) for moment in moments), key=len)
-        left = spare(run.start, run.end)
+    for run in mine:
+        first = bisect_right(periods, run.start, key=lambda period: period[1])
+        last = bisect_left(periods, run.end, key=lambda period: period[0])
+        left, _, together = max(periods[first:last], key=lambda period: period[2])
+        reserve = spare(run.start, run.end)
         need = run.job.memory_bytes
-        item = CrowdedRun(
-            start=run.start,
-            together=len(worst),
-            others=tuple(sorted(r.job.key for r in worst if r is not run)),
-            crowded=len(worst) >= limit,
-            spare_bytes=left,
-            short_of_memory=left is not None and need is not None and need > left,
-        )
-        if item.crowded or item.short_of_memory:
-            found.append(item)
+        crowded = limit is not None and together >= limit
+        short = reserve is not None and need is not None and need > reserve
+        if not crowded and not short:
+            continue
+        moment = max(left, run.start)
+        found.append(CrowdedRun(
+            fire=run.fire,
+            together=together,
+            others=tuple(sorted(
+                r.job.key for r in runs if r.start <= moment < r.end and r is not run
+            )),
+            crowded=crowded, spare_bytes=reserve, short_of_memory=short,
+        ))
     return found
 
 
@@ -167,24 +291,6 @@ def _steps(start: datetime, end: datetime, minutes: int) -> list[datetime]:
     end = min(end, start + timedelta(days=1))
     count = max(1, math.ceil((end - first) / timedelta(minutes=minutes)))
     return [first + timedelta(minutes=minutes * index) for index in range(count)]
-
-
-def busy_periods(
-    runs: Sequence[PlannedRun], start: datetime, end: datetime
-) -> list[tuple[datetime, datetime, int]]:
-    """기간을 겹친 수가 같은 구간으로 나눈다. 하루 시간표 그림에 쓴다."""
-    edges = {start, end}
-    for run in runs:
-        edges.update(edge for edge in (run.start, run.end) if start < edge < end)
-    ordered = sorted(edges)
-    periods: list[tuple[datetime, datetime, int]] = []
-    for left, right in zip(ordered, ordered[1:], strict=False):
-        count = len(_at(runs, left))
-        if periods and periods[-1][2] == count:
-            periods[-1] = (periods[-1][0], right, count)
-        else:
-            periods.append((left, right, count))
-    return periods
 
 
 def with_cron(

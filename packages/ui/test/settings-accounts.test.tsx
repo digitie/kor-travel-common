@@ -27,7 +27,11 @@ const fetcher = vi.fn(async (path: string, init: RequestInit = {}) => {
   return Response.json(answer.body, { status: answer.status });
 });
 beforeEach(() => {
-  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [{ id: 1, at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable" }] };
+  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [
+    { id: 3, at: 1_766_000_200, actor: "admin", target: "admin", action: "set_roles", roles_before: ["admin"], roles_after: ["admin", "operator"] },
+    { id: 2, at: 1_766_000_100, actor: "admin", target: "kim", action: "create", roles_before: [], roles_after: ["operator"] },
+    { id: 1, at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable", roles_before: null, roles_after: null },
+  ] };
   answer = { status: 200, body: { ok: true } };
   posts.length = 0;
   fetcher.mockClear();
@@ -51,6 +55,8 @@ it("계정의 상태와 실패 수, 최근 변경을 보인다", async () => {
     expect.stringMatching(/ops-lee.*임시 비밀번호 만료로그인한 적 없음/), expect.stringMatching(/ops-park.*사용 중지/),
   ]);
   expect(screen.getByText("admin이 ops-park 계정을 사용 중지")).toBeInTheDocument();
+  expect(screen.getByText("admin이 kim 계정을 추가 (운영자)")).toBeInTheDocument();
+  expect(screen.getByText("admin이 admin의 권한을 변경 (관리자 → 관리자, 운영자)")).toBeInTheDocument();
   expect(screen.getAllByText(/^2025년 12월 18일 04:33$/)).not.toHaveLength(0);
   expect(await screen.findByText("내 비밀번호")).toBeInTheDocument();
 });
@@ -226,4 +232,25 @@ it("임시 비밀번호로 로그인하면 새 비밀번호를 정한 뒤 앱으
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
   fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" })));
+});
+
+it("이 구역이 여는 창마다 앱이 준 class를 더한다", async () => {
+  answer.body = { ok: true, temporary: TEMPORARY };
+  render(<AdminAccountsSection session={SESSION} dialogClassName="app-dialog sm:max-w-lg" />);
+  const opened = () => {
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("app-dialog", "sm:max-w-lg");
+    expect(dialog).not.toHaveClass("sm:max-w-md");
+  };
+  await manage("ops-kim");
+  opened();
+  fireEvent.click(screen.getByRole("button", { name: "사용 중지" }));
+  opened();
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  fireEvent.click(screen.getByRole("button", { name: "계정 추가" }));
+  opened();
+  fireEvent.change(screen.getByLabelText(/아이디/), { target: { value: "ops-choi" } });
+  confirm("계정 추가");
+  await screen.findByLabelText("임시 비밀번호");
+  opened();
 });
