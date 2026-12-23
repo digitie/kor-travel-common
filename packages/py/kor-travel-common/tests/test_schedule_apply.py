@@ -197,3 +197,22 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
     await read_together(capture, {"a": (1.0, 2.0)})
     for query in (*seen, schedule_apply._SCHEDULES, schedule_apply._ACTIVE, schedule_apply._RELOAD):
         assert validate(schema, parse(query)) == []
+
+
+@pytest.mark.anyio
+async def test_together_counts_long_runs_and_hides_what_it_could_not_read() -> None:
+    def run(name: str, start: float, end: float | None) -> dict[str, object]:
+        return {"runId": name, "startTime": start, "endTime": end}
+
+    async def graphql(_query: str, variables: dict[str, object]) -> dict[str, object]:
+        assert variables["f0"] == {"updatedAfter": 100.0, "createdBefore": 200.0}
+        return {
+            # 며칠 전에 시작해 아직 도는 실행도 센다.
+            "active": {"results": [run("long", -500_000.0, None)]},
+            "f0": {"results": [run("a", 100.0, 200.0), run("b", 150.0, 160.0),
+                               run("c", 170.0, 300.0), run("before", 0.0, 90.0)]},
+            "f1": {"results": [run(str(i), 100.0, 200.0) for i in range(5)]},
+        }
+
+    found = await read_together(graphql, {"a": (100.0, 200.0), "crowd": (100.0, 200.0)}, limit=5)
+    assert found == {"a": 3}

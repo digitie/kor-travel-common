@@ -118,7 +118,7 @@ function useEditor({ read, actions }: Pick<OpsCollectionsScreenProps, "read" | "
     node: (
       <>
         <p role="status" className="rounded-kt-control border border-kt-border bg-kt-info-tint px-3 py-2 text-sm empty:hidden">{message}</p>
-        {edit && actions && <CollectionEditor item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
+        {edit && actions && <CollectionEditor key={edit.item.schedule} item={edit.item} initialCron={edit.cron} actions={actions} onClose={() => setEdit(null)}
           loadPreview={async (schedule, cron, signal) => (await read<OpsCollectionPreview>(signal, `${detailPath(schedule)}/preview`, { cron })).data}
           onSaved={(text) => { setEdit(null); setMessage(text); refresh(); }} />}
       </>

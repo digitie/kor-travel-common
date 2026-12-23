@@ -318,7 +318,7 @@ DB는 code server 프로세스에서만 읽는다. 작업을 실행하는 프로
 - **권한:** 주기를 바꾸고 되돌리는 것은 `admin`이다. 설정 쓰기이기 때문이다([AC-12](../standards/admin-console.md)). 켜기와 끄기는 지금처럼 `operator`부터다. 조회는 `viewer`부터다.
 - **재확인:** 주기 변경은 사유를 5자 이상 받는다. 이미 정한 2단계 확인이다. 미리 보기를 확인 창 안에 함께 보인다.
 - **기록:** `ops_action`에 사람, 시각, 사유, 일정, 전 값, 새 값, 번호, 반영 결과를 남긴다. 기록을 먼저 남기고 저장하므로, 저장했는데 기록이 없는 경우는 없다. 결과를 적기 전에 서버가 멈추면 기록이 "모름"으로 남고, 조회할 때 저장된 값을 보고 확정한다. 따로 이력 표를 두지 않는다. Map의 기존 감사 표는 [이미 정한 대로](ops-console-parity.md#map) `ops_action`으로 옮긴다.
-- **동시 수정:** 화면은 읽은 `revision`을 `expected_revision`으로 보낸다. 다르면 409 `REVISION_CONFLICT`이고 새 값을 보여 준 뒤 다시 정하게 한다. 같은 단추를 두 번 누르거나 응답을 잃은 경우는 기존 멱등 키가 막는다.
+- **동시 수정:** 화면은 창에 "지금"으로 보인 주기와 그 번호를 `expected_cron`과 `expected_revision`으로 보낸다. 번호만 보면 저장한 적 없는 수집의 기본값이 배포로 바뀐 것을 모른다. 둘 중 하나라도 다르면 409 `REVISION_CONFLICT`이고 새 값을 보여 준 뒤 다시 정하게 한다. 같은 단추를 두 번 누르거나 응답을 잃은 경우는 기존 멱등 키가 막는다.
 
 ## 10. API와 공용·앱의 경계
 
@@ -333,10 +333,19 @@ DB는 code server 프로세스에서만 읽는다. 작업을 실행하는 프로
 | `GET /collections/timeline` | 오늘 하루의 실행 막대, 함께 도는 수의 변화, 겹침 기준. 다른 앱의 수집은 오늘 도는 것만 넣는다 |
 | `GET /collections/{schedule}/preview?cron=…` | 저장을 막는 이유, 경고, 바꾸기 전과 뒤의 비교, 시간표. 아무것도 바꾸지 않는다. `cron`이 없으면 기본값으로 본다 |
 | `GET /collections/live` | 서버 전체 상태와 지금 도는 실행, 잰 시각 |
-| `POST /actions`의 `schedule.set_cron` | `params`에 `cron`과 `expected_revision`. 사유가 필요하다 |
-| `POST /actions`의 `schedule.clear_cron` | `params`에 `expected_revision`. 주기를 기본값으로 되돌린다 |
+| `POST /actions`의 `schedule.set_cron` | `params`에 `cron`, `expected_cron`, `expected_revision`. 사유가 필요하다 |
+| `POST /actions`의 `schedule.clear_cron` | `params`에 `expected_cron`과 `expected_revision`. 주기를 기본값으로 되돌린다 |
 
-저장을 막는 코드는 `SCHEDULE_LOCKED`, `PARAM_INVALID_CRON`, `INTERVAL_OUT_OF_RANGE`, `DAILY_BUDGET_EXCEEDED`, `DAILY_BUDGET_UNKNOWN`, `COLLECTION_POLICY_OFF`, `REVISION_CONFLICT`다. 저장할 때 미리 보기와 같은 검사를 다시 한다. 경고는 `OVERLAP`, `MEMORY_SHORT`, `RUNS_NOW`, `SKIPS_RUN`이고 저장을 막지 않는다.
+저장을 막는 코드는 `SCHEDULE_LOCKED`, `PARAM_INVALID_CRON`, `INTERVAL_OUT_OF_RANGE`, `DAILY_BUDGET_EXCEEDED`, `DAILY_BUDGET_UNKNOWN`, `COLLECTION_POLICY_OFF`, `REVISION_CONFLICT`다. 저장할 때 미리 보기와 같은 검사를 다시 한다. 코드 위치가 오류 상태면 새 주기는 `LOCATION_LOAD_FAILED`로 막고, 기본값으로 되돌리기는 받는다. 저장한 값 때문에 생긴 오류를 화면에서 풀 수 있어야 하기 때문이다. 경고는 `OVERLAP`, `MEMORY_SHORT`, `RUNS_NOW`, `SKIPS_RUN`이고 저장을 막지 않는다.
+
+### cron을 읽는 방법
+
+검사한 것과 실제 실행이 다르면 최소 간격과 호출 한도를 지킬 수 없다. Dagster는 `7-7`이나 `23/1`을 값 하나가 아니라 전체 범위로 읽고, `*/`처럼 간격이 빈 식은 거절해 코드 위치 전체가 실리지 않는다.
+
+- 공용 계산(`cron_period`)은 이런 꼴을 해석하지 않는다. 저장하면 `PARAM_INVALID_CRON`이다.
+- 저장할 때와 코드 위치를 읽을 때, Dagster와 같은 해석기로 한 번 더 읽어 도는 분·시·날짜가 우리 계산과 같은지 본다(`dagster_cron`). 다르면 저장하지 않고, 이미 저장된 값이면 그 일정만 기본값으로 돌고 화면에 알린다.
+- API에 Dagster가 없으면 Dagster가 안에 담아 쓰는 것과 같은 `croniter`를 쓴다. 둘 다 없으면 주기를 바꾸는 API는 뜰 때 실패한다.
+- 시험은 cron 수천 개를 만들어, 받아들인 것의 실행 시각이 Dagster의 실제 실행 시각과 같은지 견준다.
 
 ### 나눔
 

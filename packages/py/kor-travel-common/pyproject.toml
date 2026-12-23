@@ -23,6 +23,8 @@ reverse-address = [
   "python-vworld-api @ git+https://github.com/digitie/python-vworld-api@f38411a5ef5e7ad72090d3bc74ef04d34f56cc20",
 ]
 dagster = ["dagster>=1.9,<2"]
+# Dagster 1.13이 안에 담아 쓰는 cron 해석기. Dagster가 없는 API에서 수집 주기를 바꿀 때 쓴다.
+cron = ["croniter>=6,<7"]
 prometheus = ["prometheus-client>=0.20,<1"]
 daemon-pool = ["dagster==1.13.35", "dagster-postgres==0.29.35", "SQLAlchemy==2.0.59"]
 dagster-webserver = [
@@ -50,7 +52,7 @@ secrets = ["cryptography>=44,<52"]
 yaml = ["PyYAML>=6,<7"]
 pg = ["SQLAlchemy>=2.0,<3"]
 grpc-health = ["grpcio>=1.71,<2", "grpcio-health-checking>=1.71,<2", "protobuf>=5.29,<8"]
-dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27,<1.0", "asyncpg>=0.30,<1", "aiosqlite>=0.20,<1"]
+dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27,<1.0", "asyncpg>=0.30,<1", "aiosqlite>=0.20,<1", "croniter>=6,<7"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kortravelcommon"]

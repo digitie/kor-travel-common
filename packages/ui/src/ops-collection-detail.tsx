@@ -21,7 +21,8 @@ function Item({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function External({ link, label, none }: { link: OpsCollectionLink; label: string; none: string }) {
-  const href = opsSafeHref(link.url);
+  // 밖으로 나가는 주소라 https만 연다. 서버도 같은 규칙으로 막는다.
+  const href = /^https:\/\//i.test(link.url ?? "") ? opsSafeHref(link.url) : null;
   if (link.state !== "url" || !href) return muted(link.state === "not_required" ? none : "확인 필요");
   return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-kt-brand underline underline-offset-4">{label}<ExternalLink aria-label="새 창" className="size-3.5 shrink-0" /></a>;
 }
