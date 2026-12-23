@@ -38,7 +38,7 @@
 
 ## 예상 변경 파일
 
-- common: 이 문서와 보고서
+- common: 이 문서와 보고서, `docs/evidence/schedule-2026-12/collections.csv`
 - Map: `packages/kor-travel-map-dagster/src/kortravelmap/dagster/schedules.py`, `mois_source_sync.py`, `packages/kor-travel-map-api/src/kortravelmap/api/dagster_graphql.py`와 시험
 - transport: `backend/app/dagster/definitions.py`와 시험
 - weather: `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/definitions.py`와 시험
@@ -67,6 +67,7 @@ git diff --check
 ## evidence
 
 - 조사: [2026-12-23 보고서](../reports/2026-12-23-collection-schedule.md)
+- 수집 일정 98개의 현재값, 추천값, 근거, 공식 주소: [collections.csv](../evidence/schedule-2026-12/collections.csv)
 - 추천 후의 겹침: 모의 계산만 있다. 실측은 `NOT_RUN(적용 전)`
 
 ## rollback
