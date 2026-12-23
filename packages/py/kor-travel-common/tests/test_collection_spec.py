@@ -139,12 +139,12 @@ def test_edit_rule_and_recommendation() -> None:
     assert _fields(often) == {"recommended"}
     broken = replace(FERRY, recommended=Recommendation(cron="0 25 * * *", reason=" "))
     assert _fields(broken) == {"recommended"}
-    retry = Recommendation(cron="0,15 0,8 * * *", reason="x")
+    retry = Recommendation(cron="0 8 1 * 1", reason="x")
     locked = replace(FERRY, recommended=retry, edit=EditRule(locked_reason="재시도 시각"))
     assert _fields(locked) == {"recommended"}
     said = replace(locked, recommended=replace(retry, text="하루 2번, 실패하면 15분 뒤 다시"))
     assert _fields(said) == set()
-    assert collection_spec.cron_text(said, "0,15 0,8 * * *") == "하루 2번, 실패하면 15분 뒤 다시"
+    assert collection_spec.cron_text(said, "0 8 1 * 1") == "하루 2번, 실패하면 15분 뒤 다시"
     assert collection_spec.cron_text(said, "0 8 * * *") == "매일 08:00"
 
 
@@ -302,7 +302,15 @@ def test_link_check_opens_each_url_once_and_never_fails() -> None:
         ("10 2 9-15 * *", "매월 9~15일 02:10"),
         ("0 3 */3 * *", "매월 1일부터 3일 간격 03:00"),
         ("20 4 2-8 1,7 *", "해마다 1월·7월 2~8일 04:20"),
-        ("0,15 0,1,3 * * *", "cron 0,15 0,1,3 * * *"),
+        ("2,17 0,8,16 * * *", "매일 0시, 8시, 16시의 2분과 17분"),
+        ("0,15 0,1,3 * * *", "매일 0시, 1시, 3시의 정각과 15분"),
+        ("0,20,45 7 * * *", "매일 7시의 정각, 20분, 45분"),
+        ("*/10 8-20 * * *", "매일 8~20시에 10분마다"),
+        ("0,30 8,9 1 * *", "매월 1일 8시, 9시의 정각과 30분"),
+        ("2-59/5,59 * * * *", "5분마다, 2분부터, 59분에 한 번 더"),
+        ("0 4 * * 1-5", "매주 월·화·수·목·금요일 04:00"),
+        ("20 * * 5-10 *", "5~10월 매시 20분"),
+        ("0 3 * 11,12,1 *", "11~1월 매일 03:00"),
         ("0 3 1 * 1", "cron 0 3 1 * 1"),
         ("nope", "cron nope"),
     ],

@@ -14,17 +14,44 @@ __all__ = ["describe_cron", "describe_seasons"]
 _WEEKDAYS = ("일", "월", "화", "수", "목", "금", "토")
 
 
+def _every(minutes: list[int]) -> str:
+    """한 시간을 고르게 나누면 ``5분마다``. 아니면 빈 글자다."""
+    steps = {b - a for a, b in zip(minutes, minutes[1:], strict=False)}
+    if len(steps) != 1 or 60 % (step := steps.pop()) or len(minutes) != 60 // step:
+        return ""
+    return f"{step}분마다" + (f", {minutes[0]}분부터" if minutes[0] else "")
+
+
+def _hours(hours: list[int]) -> str:
+    """셋 이상 이어진 시는 ``8~20시``로 줄인다."""
+    runs: list[list[int]] = []
+    for hour in hours:
+        if runs and hour == runs[-1][-1] + 1:
+            runs[-1].append(hour)
+        else:
+            runs.append([hour])
+    return ", ".join(
+        f"{run[0]}~{run[-1]}시" if len(run) > 2 else ", ".join(f"{h}시" for h in run)
+        for run in runs
+    )
+
+
 def _times(minutes: list[int], hours: list[int]) -> str:
     if len(hours) == 24:
         if len(minutes) == 1:
             return "매시 정각" if minutes[0] == 0 else f"매시 {minutes[0]}분"
-        steps = {b - a for a, b in zip(minutes, minutes[1:], strict=False)}
-        if len(steps) == 1 and 60 % (step := steps.pop()) == 0 and len(minutes) == 60 // step:
-            start = f", {minutes[0]}분부터" if minutes[0] else ""
-            return f"{step}분마다{start}"
+        if every := _every(minutes):
+            return every
+        if len(minutes) > 3 and (every := _every(minutes[:-1])):
+            return f"{every}, {minutes[-1]}분에 한 번 더"
         return "매시 " + "·".join(f"{m}분" for m in minutes)
     if len(minutes) != 1:
-        return ""
+        if len(minutes) > 2 and (every := _every(minutes)):
+            return f"{_hours(hours)}에 {every}"
+        names = ["정각" if m == 0 else f"{m}분" for m in minutes]
+        if len(names) == 2:
+            return f"{_hours(hours)}의 {names[0]}과 {names[1]}"
+        return f"{_hours(hours)}의 {', '.join(names)}"
     minute = minutes[0]
     if len(hours) == 1:
         return f"{hours[0]:02d}:{minute:02d}"
@@ -75,15 +102,19 @@ def describe_cron(cron: str) -> str:
     if cron_period(cron) is None or cron.strip().startswith(("[", "@")):
         return f"cron {cron}"
     minute, hour, day, month, weekday = cron.split()
-    times = _times(sorted(_parse_field(minute, 0, 59)), sorted(_parse_field(hour, 0, 23)))
-    if not times:
-        return f"cron {cron}"
-    if day == month == weekday == "*":
-        return f"매일 {times}" if ":" in times else times
+    minutes, hours = sorted(_parse_field(minute, 0, 59)), sorted(_parse_field(hour, 0, 23))
+    times = _times(minutes, hours)
+    if day == weekday == "*":
+        said = f"매일 {times}" if len(hours) < 24 and (
+            len(hours) == 1 or len(minutes) > 1
+        ) else times
+        if month == "*":
+            return said
+        return f"{_month_text(_parse_field(month, 1, 12, _MONTH_NAMES))} {said}"
     if day == month == "*":
-        if not all(part.isdigit() for part in weekday.split(",")):
+        if not weekday.replace("-", ",").replace(",", "").isdigit():
             return f"cron {cron}"
-        names = sorted({int(part) % 7 for part in weekday.split(",")}, key=lambda d: (d or 7))
+        names = sorted({part % 7 for part in _parse_field(weekday, 0, 7)}, key=lambda d: d or 7)
         return f"매주 {'·'.join(_WEEKDAYS[d] for d in names)}요일 {times}"
     if weekday != "*":
         return f"cron {cron}"
