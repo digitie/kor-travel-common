@@ -196,6 +196,9 @@ async def test_limits_expiry_and_sites_change_without_a_new_key(db):
     result = await change(db, issued.record.id, per_day=3)
     assert result.changed == {"per_day": {"before": 2, "after": 3}}
     await here.flush()
+    async with db.app.connect() as conn:
+        shown = next(r for r in await list_public_api_keys(conn, db.tables) if r.id == issued.record.id)
+    assert (shown.today_requests, shown.today_limited) == (2, 1)
     for keys in (here, other):  # 다음 읽기에 닿고, 그날 센 수는 이어진다
         await keys.refresh()
     here.authenticate(issued.value)

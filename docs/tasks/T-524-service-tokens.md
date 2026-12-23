@@ -56,7 +56,7 @@ Map의 권한마다 키와 닿는 곳은 [채택 안내의 표](../runbooks/api-
 - `web.access_log`: 접근 로그에서 주소의 키 가림.
 - `testing.api_callers`: 외부 키가 내부 경로에 들어갈 수 없는지 앱이 확인하는 시험.
 - `@kor-travel/ui/public-api-keys`: 목록, 발급, 바꾸기, 폐기, 사용량 화면. 소유자가 2026-12-23에 승인한 시안대로 만든다.
-- [자료의 재배포 조건 조사](../reports/2026-12-23-data-redistribution.md)와 채택 안내.
+- 채택 안내. 내보낼 자료의 이용 조건은 따로 조사했고, 외부에 열기 전에 다시 확인한다.
 
 ## 범위 밖
 
@@ -69,7 +69,7 @@ Map의 권한마다 키와 닿는 곳은 [채택 안내의 표](../runbooks/api-
 ## 예상 변경 파일
 
 - `packages/py/kor-travel-common/src/kortravelcommon/`의 `callers.py`, `service_tokens.py`, `public_api_keys/`, `web/`, `testing/`, `ops/request_log.py`와 시험
-- `docs/runbooks/api-callers.md`, `docs/reports/2026-12-23-data-redistribution.md`, `CHANGELOG.md`
+- `docs/runbooks/api-callers.md`, `CHANGELOG.md`
 - `packages/ui/src/public-api-keys.tsx`와 시험
 
 ## 수용 기준

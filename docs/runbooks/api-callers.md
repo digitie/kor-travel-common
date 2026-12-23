@@ -185,4 +185,4 @@ forest와 Transport는 `on_reject=hidden_rejection`과 `networks`를, Weather는
 | Concierge | `public_api_keys`에 같은 열, 새 표 두 개. 지금의 `scope` 열은 남긴다 | `services/public_api_key_service.py`, `core/security.py`, `api/routes.py`, `frontend/src/components/SettingsPanel.tsx` | migration 맨 앞에 `public_api_key_admin_guard_sql(TABLES)`를 넣는다. 공개 읽기가 아닌 사용 중인 키가 있으면 아무것도 바꾸지 않고 멈춘다. 발급 화면과 API에서 관리자 권한을 뺀다. 고정 키 목록은 서버 키로 만든다. 새로 발급하는 키의 이름은 80자까지다 |
 | forest, Transport, Weather, PinVi | 없음 | 없음 | 외부에 열기로 정한 뒤 같은 순서로 새로 만든다 |
 
-채택 전후로 이미 발급한 키 하나로 헤더와 주소의 답이 같은지 확인한다. 실제로 외부에 열거나 키를 발급하는 것은 소유자가 정하며, 그 전에 [자료의 재배포 조건](../reports/2026-12-23-data-redistribution.md)을 확인한다.
+채택 전후로 이미 발급한 키 하나로 헤더와 주소의 답이 같은지 확인한다. 실제로 외부에 열거나 키를 발급하는 것은 소유자가 정하며, 그 전에 내보낼 자료마다 출처의 이용 조건을 확인한다. 한 장소에 여러 출처의 값이 섞이면 칸마다 확인한다.

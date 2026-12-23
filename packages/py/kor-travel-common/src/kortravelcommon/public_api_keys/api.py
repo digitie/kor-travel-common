@@ -97,6 +97,7 @@ class PublicApiKeyItem(BaseModel):
     sites: list[str] | None
     last_used_at: datetime | None
     today_requests: int
+    today_limited: int
 
 
 class PublicApiKeyIssued(BaseModel):
@@ -121,6 +122,7 @@ def key_item(record: PublicApiKeyRecord, *, now: datetime | None = None) -> Publ
         per_minute=record.per_minute, per_day=record.per_day,
         sites=None if record.sites is None else list(record.sites),
         last_used_at=record.last_used_at, today_requests=record.today_requests,
+        today_limited=record.today_limited,
     )
 
 

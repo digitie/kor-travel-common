@@ -37,6 +37,7 @@ from sqlalchemy import (
     Uuid,
     and_,
     delete,
+    func,
     select,
     update,
 )
@@ -265,6 +266,7 @@ class PublicApiKeyRecord:
     sites: tuple[str, ...] | None
     last_used_at: datetime | None = None
     today_requests: int = 0
+    today_limited: int = 0
 
     def status(self, now: datetime) -> str:
         """``active``, ``expired``, ``revoked``."""
@@ -356,6 +358,7 @@ def _record(tables: PublicApiKeyTables, row: Mapping[str, Any]) -> PublicApiKeyR
         expires_at=row["expires_at"], revoked_at=row["revoked_at"], revoked_by=row["revoked_by"],
         per_minute=row["per_minute"], per_day=row["per_day"], sites=None if sites is None else tuple(sites),
         last_used_at=row.get("last_used_at"), today_requests=int(row.get("today_requests") or 0),
+        today_limited=int(row.get("today_limited") or 0),
     )
 
 
@@ -460,9 +463,13 @@ async def list_public_api_keys(
 ) -> list[PublicApiKeyRecord]:
     """최근에 만든 순서의 목록. 마지막 사용과 오늘 호출 수는 몇 초 늦을 수 있다."""
     today = (now or datetime.now(UTC)).astimezone(KST).date()
-    counters = tables.counters.c
+    counters, usage = tables.counters.c, tables.usage.c
+    limited = (
+        select(func.sum(usage.limited)).where(usage.key_id == tables.id, usage.day == today).scalar_subquery()
+    )
     result = await conn.execute(
-        select(*_columns(tables), counters.last_used_at, counters.day, counters.day_count)
+        select(*_columns(tables), counters.last_used_at, counters.day, counters.day_count,
+               limited.label("today_limited"))
         .select_from(tables.keys.outerjoin(tables.counters, counters.key_id == tables.id))
         .order_by(tables.keys.c.created_at.desc(), tables.id.desc()).limit(limit)
     )
