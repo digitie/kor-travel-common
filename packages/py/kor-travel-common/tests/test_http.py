@@ -157,25 +157,149 @@ def test_slow_cooperative_cleanup_has_separate_bounded_budget():
     assert time.monotonic() - start < 0.25
 
 
-def test_cleanup_failure_never_returns_healthy_response():
+def test_complete_response_is_returned_even_if_cleanup_is_late():
+    import time
+
     class SlowClose(Chunks):
         async def aclose(self):
             await asyncio.sleep(1)
             self.closed = True
 
     stream = SlowClose([b"{}"])
-    with pytest.raises(BoundedResponseError, match="정리"):
-        run(stream)
+    start = time.monotonic()
+    assert run(stream).json() == {}
+    assert time.monotonic() - start < 0.5
     assert not stream.closed
 
 
 @pytest.mark.parametrize("body_delay", [0, 0.02])
-def test_raw_cleanup_exception_is_normalized_or_preserves_body_failure(body_delay):
+def test_raw_cleanup_exception_keeps_the_result_of_the_request(body_delay):
     class BrokenClose(Chunks):
         async def aclose(self):
             raise OSError("synthetic transport cleanup failure")
 
     stream = BrokenClose([b"{}"], delay=body_delay)
-    expected = BoundedResponseError if body_delay == 0 else httpx.ReadTimeout
-    with pytest.raises(expected):
-        run(stream, total_timeout_seconds=0.01)
+    if body_delay:
+        with pytest.raises(httpx.ReadTimeout):
+            run(stream, total_timeout_seconds=0.01)
+    else:
+        assert run(stream, total_timeout_seconds=1).content == b"{}"
+
+
+def test_cancel_during_cleanup_is_not_swallowed():
+    class SlowClose(Chunks):
+        async def aclose(self):
+            closing.set()
+            await asyncio.sleep(1)
+
+    async def scenario():
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=SlowClose([b"{}"])))
+        async with httpx.AsyncClient(transport=transport) as client:
+            task = asyncio.create_task(bounded_request(client, "GET", "http://example.test"))
+            await closing.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    closing = asyncio.Event()
+    asyncio.run(scenario())
+
+
+class Server:
+    """연결을 유지하는 서버. 요청마다 몇 번째 연결인지 답하고 끊긴 연결을 센다."""
+
+    def __init__(self):
+        self.opened = 0
+        self.closed = 0
+
+    async def __call__(self, reader, writer):
+        self.opened += 1
+        body = str(self.opened).encode()
+        while True:
+            try:
+                await reader.readuntil(b"\r\n\r\n")
+            except (asyncio.IncompleteReadError, ConnectionError):
+                break
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+        self.closed += 1
+        writer.close()
+
+
+async def _with_pool(scenario):
+    server = Server()
+    async with await asyncio.start_server(server, "127.0.0.1", 0) as listening:
+        url = f"http://127.0.0.1:{listening.sockets[0].getsockname()[1]}/"
+        limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
+        async with httpx.AsyncClient(limits=limits, timeout=2, trust_env=False) as client:
+            result = await scenario(client, url)
+            for _ in range(100):
+                if server.closed >= server.opened - 1:
+                    break
+                await asyncio.sleep(0.01)
+            return result, server.opened, server.closed
+
+
+def _slow_close(monkeypatch, seconds):
+    from httpcore._async.http11 import AsyncHTTP11Connection
+
+    original = AsyncHTTP11Connection._response_closed
+
+    async def slow(self):
+        await asyncio.sleep(seconds)
+        await original(self)
+
+    monkeypatch.setattr(AsyncHTTP11Connection, "_response_closed", slow)
+
+
+async def _six(client, url):
+    async def one():
+        return (await bounded_request(client, "GET", url)).text
+
+    one_by_one = [await one() for _ in range(3)]
+    return one_by_one + await asyncio.gather(one(), one(), one())
+
+
+@pytest.mark.parametrize("loop", ["asyncio", "uvloop"])
+def test_connection_with_late_cleanup_is_dropped_and_frees_its_place(monkeypatch, loop):
+    # 자리가 하나뿐인 풀이다. 버린 연결이 자리를 붙잡으면 다음 요청이 PoolTimeout이다.
+    # 그 연결을 다시 쓰면 번호가 같다.
+    _slow_close(monkeypatch, 0.12)
+    factory = pytest.importorskip("uvloop").new_event_loop if loop == "uvloop" else None
+    with asyncio.Runner(loop_factory=factory) as runner:
+        result, opened, closed = runner.run(_with_pool(_six))
+    assert sorted(result) == ["1", "2", "3", "4", "5", "6"]
+    assert opened == 6 and closed >= 5
+
+
+def test_connection_with_timely_cleanup_is_reused(monkeypatch):
+    _slow_close(monkeypatch, 0)
+    result, opened, _ = asyncio.run(_with_pool(_six))
+    assert result == ["1"] * 6 and opened == 1
+
+
+def test_connection_already_given_to_the_next_request_is_not_dropped(monkeypatch):
+    # 연결은 이미 풀려 다음 요청이 쓸 수 있고 풀의 나머지 정리만 늦은 때다.
+    from httpcore import AsyncConnectionPool
+
+    original = AsyncConnectionPool._close_connections
+
+    async def slow(self, closing):
+        await asyncio.sleep(0.12)
+        await original(self, closing)
+
+    monkeypatch.setattr(AsyncConnectionPool, "_close_connections", slow)
+    result, opened, _ = asyncio.run(_with_pool(_six))
+    assert result == ["1"] * 6 and opened == 1
+
+
+def test_trace_given_by_the_caller_still_runs():
+    seen = []
+
+    async def trace(name, info):
+        seen.append(name)
+
+    async def scenario(client, url):
+        return await bounded_request(client, "GET", url, extensions={"trace": trace})
+
+    asyncio.run(_with_pool(scenario))
+    assert "http11.response_closed.complete" in seen

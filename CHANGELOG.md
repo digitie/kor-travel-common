@@ -99,6 +99,10 @@
 
 - 앱 일곱 개의 정기 작업 시각을 조사하고 [추천안](docs/reports/2026-12-23-collection-schedule.md)을 정리했다.
 
+### Dagster와 외부 호출
+
+- **`bounded_request`는 본문을 다 받았으면 연결 정리가 50ms를 넘거나 실패해도 응답을 돌려준다.** 전에는 바쁜 서버에서 다 받은 응답도 `BoundedResponseError`("응답 정리를 완료하지 못했습니다.")가 되고 풀의 자리도 비지 않았다. 이제 정리가 늦은 연결만 버리고 자리를 비운다. 실패하거나 취소된 요청, 크기와 시간 제한은 그대로다. 앱이 바꿀 것은 없다.
+
 ## UI · tokens · toast 1.9.0 · Python 1.11.0
 
 - 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.
