@@ -58,7 +58,7 @@ _SCHEDULES = """query OpsServerSchedules {
     __typename
     ... on RepositoryConnection { nodes {
       name location { name }
-      jobs { name runTags { key value } }
+      jobs { name tags { key value } runTags { key value } }
       schedules {
         name cronSchedule executionTimezone pipelineName scheduleState { status }
         metadataEntries { label ... on TextMetadataEntry { text } }
@@ -103,8 +103,9 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
         raise ValueError("Dagster 일정 목록을 읽지 못했습니다.")
     items = []
     for repository in found["nodes"]:
+        # job이 `run_tags`를 따로 주지 않으면 `tags`가 실행에도 붙지만 `runTags`에는 나오지 않는다.
         tags = {
-            job["name"]: {tag["key"]: tag["value"] for tag in job["runTags"]}
+            job["name"]: {tag["key"]: tag["value"] for tag in job["runTags"] or job["tags"]}
             for job in repository.get("jobs", ())
         }
         jobs = {schedule["name"]: schedule["pipelineName"] for schedule in repository["schedules"]}

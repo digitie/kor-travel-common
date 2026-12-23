@@ -121,7 +121,7 @@ _DAY = timedelta(days=1)
 _DEFAULT_CROWD_LIMIT = 4
 """Dagster에 전체 동시 실행 제한이 없을 때의 겹침 기준."""
 _HISTORY_DAYS = 3
-_LONG_WAIT = timedelta(minutes=10)
+_LONG_WAIT = timedelta(minutes=3)
 
 COLLECTION_ACTIONS: Mapping[str, str] = {
     "schedule.set_cron": "schedule",
@@ -855,8 +855,8 @@ class CollectionConsole:
                         f"{max(server.together.values())}개였습니다.")
             found.append(OpsScheduleIssue(
                 code="OVERLAP",
-                message=f"{_hhmm(worst.fire)} 회차는 {_names(crowd.others)}와 함께 돌아 모두 "
-                f"{crowd.together}개가 됩니다. 기준은 {server.limit}개입니다.{often}{real} "
+                message=f"{_hhmm(worst.fire)} 회차에는 모두 {crowd.together}개가 함께 돕니다"
+                f"({_names(crowd.others)}). 기준은 {server.limit}개입니다.{often}{real} "
                 "그래도 저장할 수 있습니다.",
             ))
         if short := [run for run in crowded if run.short_of_memory]:
@@ -887,8 +887,8 @@ class CollectionConsole:
         names = _names([self._label(server, other) for other in new.behind])
         return [OpsScheduleIssue(
             code="WAITS",
-            message=f"{_hhmm(new.fire)} 회차는 함께 돌 수 없는 {names} 뒤에 줄을 서서 약 "
-            f"{round(wait.total_seconds() / 60)}분 늦게 시작합니다.",
+            message=f"{_hhmm(new.fire)} 회차는 {names} 뒤에 줄을 서서 약 "
+            f"{round(wait.total_seconds() / 60)}분 늦게 시작합니다. 그래도 저장할 수 있습니다.",
         )]
 
     def _nearby(

@@ -1194,6 +1194,7 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 - 서버 값을 보이려면 [자원 화면](../architecture/ops-console.md)의 `ResourceReader`와 `ops_monitor.db_activity()`가 이미 있어야 한다. 없어도 나머지는 동작하고 그 칸만 비어 있다.
 - 주기를 바꾸는 앱에서 API 이미지에 Dagster가 없으면 `kor-travel-common[cron]`을 더한다. Map과 Weather의 API가 그렇다. `dagster`와 `croniter`가 둘 다 없으면 API가 뜰 때 실패한다.
 - 앱이 Dagster에 보내는 요청의 제한 시간이 code server를 다시 읽는 데 걸리는 시간보다 길다. 짧으면 주기는 저장되지만 "아직 반영하지 못했습니다"로 끝난다. 코드 위치를 한 번 다시 읽어 시간을 재고, 30초를 권한다.
+- code server가 지표 포트를 여는 앱은 포트를 열지 못하면 잠시 뒤 다시 시도해야 한다. 다시 읽을 때 옛 프로세스는 돌던 실행이 끝날 때까지 포트를 쥐고 있어 새 프로세스가 바로 열지 못한다. 한 번만 시도하면 주기를 바꾼 뒤 지표가 끊긴다. 5초마다 다시 시도하면 된다.
 - Map은 저장된 주기가 있는지 `SELECT`로 먼저 본다. 있으면 새 기본값보다 그 값이 이긴다.
 
 ### 1. 표를 만든다
@@ -1310,6 +1311,8 @@ import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
 ```
 
 부하 화면이 차트를 쓰므로 `echarts` 6.1.0과 `motion` 15.0.3 [peer](../../packages/ui/README.md#선택-peer)가 모두 필요하다. 그래서 `ops`와 진입점을 나눴다. 바꾸기 창에 앱의 class를 더하려면 `dialogClassName`을 준다. Next.js 앱은 이 화면을 클라이언트 컴포넌트로 둔다.
+
+메뉴는 `opsMenuGroups({ …, collections: "/ops/collections" })`로 넣는다. "스케줄·센서" 다음에 "수집 일정"으로 보이고, 화면 제목에도 `OPS_COLLECTIONS_LABEL`을 쓴다. 볼 권한이 있을 때만 경로를 넘긴다. 전에 `extensions`에 넣은 항목은 지운다. 지우지 않아도 같은 경로면 하나만 보인다.
 
 ### 7. 확인한다
 

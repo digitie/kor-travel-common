@@ -50,6 +50,7 @@
 - `collection_spec`이 수집마다의 설명과 추천 시각을 일정 정의 옆에 두게 한다. `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 CI에 넣으면 빠진 칸을 잡는다.
 - 겹침은 Dagster의 동시 실행 제한대로 줄을 세워 계산하고, 1분 넘게 기준에 닿을 때만 경고한다. 경고에는 언제, 무엇과, 몇 개인지와 최근 사흘에 실제로 가장 많이 함께 돈 수를 적는다. cron에 조건이 맞을 때만 도는 시각이 섞인 일정은 `CollectionSpec.regular_cron`에 정기 시각을 적는다.
 - **`dagster_ops.GraphQL`은 응답 본문 전체를 돌려주는 함수로 하나로 맞춘다.** `ScheduleApplier`와 `CollectionConsole`도 `data` 안쪽이 아니라 본문 전체를 받는다. 1.12.0 후보로 먼저 붙인 앱은 연결부에서 `data`를 꺼내던 것을 지운다. 안쪽만 넘기면 `GraphQLShapeError`, 일부라도 실패한 응답은 `GraphQLResponseError`다.
+- `opsMenuGroups({ collections })`에 수집 화면의 경로를 넘기면 "스케줄·센서" 다음에 "수집 일정"으로 보인다. 넘기지 않은 앱은 그대로다.
 - `ops` extra에 PyYAML이 들어간다. Dagster의 묶음별 제한을 읽는 데 쓴다.
 - `ActionAccess.actor_name`을 주면 바꾼 기록에 해시 대신 계정 이름이 보인다.
 - `collection_load`가 실행마다 CPU, 메모리, 디스크, DB 사용을 잰다.

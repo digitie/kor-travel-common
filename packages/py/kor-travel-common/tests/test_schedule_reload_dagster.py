@@ -56,7 +56,7 @@ def work(context):
             return
         time.sleep(0.2)
 
-@job
+@job(tags={"group": "slow"})
 def ferry_job():
     work()
 
@@ -173,6 +173,8 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
         assert first is not None and (first.cron, first.running, first.source) == (
             "0 3 * * *", False, "default"
         )
+        # `tags`만 준 job의 실행 tag는 GraphQL의 `runTags`에 나오지 않는다.
+        assert first.run_tags["group"] == "slow"
         # 동시 실행 제한과 실행 기록도 실제 Dagster에서 그대로 읽힌다.
         limits = await read_run_limits(graphql)
         assert (limits.total, limits.slots({}, [])) == (None, ())

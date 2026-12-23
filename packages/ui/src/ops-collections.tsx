@@ -171,7 +171,7 @@ function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<Vi
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
   const { open, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
-  const back = <OpsLink href={links.list} className="w-fit text-sm max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
+  const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
   if (!detail.data || !data) return <>{back}<OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} /></>;
   return (
     <>

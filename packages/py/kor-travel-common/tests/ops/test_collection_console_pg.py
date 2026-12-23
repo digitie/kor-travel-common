@@ -329,7 +329,7 @@ async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
     console = world.console()
     data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
     [warning] = data["warnings"]
-    assert "00:30 회차는" in warning["message"] and "모두 4개" in warning["message"]
+    assert "00:30 회차에는 모두 4개가 함께 돕니다(" in warning["message"]
     assert "rest 수집" in warning["message"] and "단기예보" in warning["message"]
     assert "실제로 함께 돈 수집은 가장 많을 때 3개" in warning["message"]
     items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
@@ -338,6 +338,16 @@ async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
     assert {"rest 수집", "단기예보"} <= set(crowd["others"])
     assert items["ferry"]["recent_together"] == 3 and items["purge"]["recent_together"] is None
     assert (await _get(console, "/collections/timeline"))["recent_max"] == 3
+
+
+async def test_runs_that_cannot_run_together_wait_in_line(world: World) -> None:
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 4,
+        "tagConcurrencyLimitsYaml": "- {key: dagster/code_location, value: ours, limit: 1}",
+    }}
+    data = await _get(world.console(), "/collections/ferry/preview?cron=30 */4 * * *")
+    assert [warning["code"] for warning in data["warnings"]] == ["WAITS"]
+    assert "rest 수집 뒤에 줄을 서서 약 25분 늦게" in data["warnings"][0]["message"]
 
 
 @pytest.mark.parametrize("slow", [0, 30])

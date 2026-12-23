@@ -69,7 +69,7 @@ class PlannedRun:
     start: datetime
     end: datetime
     behind: tuple[tuple[str, str], ...] = ()
-    """줄을 섰다면 그때 자리를 쓰고 있던 수집."""
+    """줄을 섰다면 그때 자리를 쓰고 있던 수집. 늦게 끝나는 것이 앞이다."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,10 +141,11 @@ def plan_runs(
             full = {name for name, size in job.slots if used[name] >= size}
             if full or (total is not None and len(running) >= total):
                 if key not in behind:
-                    behind[key] = tuple(sorted(
-                        other.key for _, _, other in running
-                        if not full or full & {name for name, _ in other.slots}
-                    ))
+                    behind[key] = tuple(
+                        other.key for _, _, other in sorted(
+                            running, key=lambda run: run[0], reverse=True
+                        ) if not full or full & {name for name, _ in other.slots}
+                    )
                 left.append(item)
                 continue
             used.update(name for name, _ in job.slots)

@@ -320,7 +320,7 @@ it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 �
   answers.items = [item(), item({ schedule: "air", label: "대기질", crowded_runs: 0, crowd: null, recent_together: 3 }), item({ schedule: "x", label: "모름", crowded_runs: null, crowd: null, recent_together: null })];
   render(<OpsCollectionsScreen {...props()} />);
   const [, first, second, third] = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row");
-  expect(first!.textContent).toContain("하루 2번08:45, 16:45, 최대 6개유가, 단기예보 외 1개와 함께최근 3일 실제 최대 5개");
+  expect(first!.textContent).toContain("하루 2번08:45, 16:45, 최대 6개함께: 유가, 단기예보 외 1개최근 3일 실제 최대 5개");
   expect(second!.textContent).toContain("없음최근 3일 실제 최대 3개");
   expect(third!.textContent).not.toContain("실제 최대");
 });
