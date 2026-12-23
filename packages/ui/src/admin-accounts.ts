@@ -158,11 +158,14 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     };
   }
 
-  function rolesOf(value: unknown): string[] {
+  function savedRoles(value: unknown): string[] {
     const stored: unknown = JSON.parse(String(value));
     if (!texts(stored)) throw new Error("저장된 권한을 읽을 수 없습니다.");
-    return stored.filter((role) => known.has(role));
+    return stored;
   }
+
+  /** 앱이 지금 쓰는 권한만. */
+  const rolesOf = (value: unknown) => savedRoles(value).filter((role) => known.has(role));
 
   function rows(db: DatabaseSync): Row[] {
     const credential = firstCredential(db);
@@ -343,7 +346,8 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       } else {
         const target = find(before, username);
         if (!target) throw new AccountError(404, "NOT_FOUND");
-        had = target.roles;
+        // 기록에는 앱이 더는 쓰지 않는 권한도 저장된 그대로 남긴다.
+        had = savedRoles(db.prepare("SELECT roles FROM account WHERE username=?").get(username)?.roles);
         const self = username === actor;
         if (self && (action === "disable" || action === "reset" || (action === "set_roles" && !wanted.includes(ACCOUNT_ADMIN)))) {
           throw new AccountError(409, "SELF_CHANGE");
