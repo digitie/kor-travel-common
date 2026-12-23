@@ -158,6 +158,10 @@ class CollectionSpec:
     """정기로 도는 시각이 기본 cron의 일부일 때 적는다. 예: cron은 하루 18번이고, 정기는 3번이며
     나머지는 앞 회차가 실패했을 때만 받는다. 겹침은 정기 시각만 센다. 화면에서 주기를 바꾸면
     기본 cron이 아니므로 쓰지 않는다."""
+    work_job: str | None = None
+    """일정은 때만 확인하고 실제 일은 다른 job이 할 때 그 job의 이름. 최근 실행, 부하, 겹침, 실시간을
+    이 job으로 본다. 실제로 일하는 시각이 정해져 있으면 ``regular_cron``에 적는다. 적지 않으면 언제
+    일할지 모르므로 겹침 예상에서 뺀다."""
     edit: EditRule = field(default_factory=EditRule)
 
 
@@ -170,6 +174,8 @@ class CollectionCatalog:
     schedules: Mapping[str, str | Sequence[str]]
     to_confirm: frozenset[tuple[str, str]] = frozenset()
     """아직 확인하지 못한 (일정 이름, 칸 이름)."""
+    jobs: frozenset[str] = frozenset()
+    """코드 위치에 있는 job 이름. ``work_job``을 적은 수집이 있을 때만 필요하다."""
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -244,6 +250,11 @@ CADENCES: Mapping[str, str] = {
     "retry": "받으면 남은 날은 건너뜀",
     "resume": "나눠 받고, 다 받으면 건너뜀",
     "check": "확인해 때가 된 것만 받음",
+}
+_INTERNAL_CADENCES: Mapping[str, str] = {
+    "retry": "하면 남은 날은 건너뜀",
+    "resume": "나눠 하고, 다 하면 건너뜀",
+    "check": "확인해 때가 되면 함",
 }
 _LOCK_BY_OWNER = "소유자가 정한 주기"
 
@@ -350,6 +361,8 @@ def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
         if spec.schedule in catalog.schedules:
             if problem := _check_regular(spec, catalog.schedules[spec.schedule]):
                 add("regular_cron", problem)
+        if spec.work_job is not None and spec.work_job not in catalog.jobs:
+            add("work_job", "코드 위치에 없는 job입니다. 이름과 CollectionCatalog.jobs를 봅니다.")
         pending |= {(spec.schedule, name) for name in _unconfirmed(spec)}
     for name in catalog.schedules.keys() - seen:
         problems.add(SpecProblem(name, "schedule", "설명이 없습니다."))
@@ -390,7 +403,8 @@ def cron_view(
         text = now[0] if now else "이번 달에는 돌지 않음"
         notes = [said for months, said in seasons if today.month not in months]
     if spec.cadence is not None:
-        notes = [f"{text}, {CADENCES[spec.cadence.mode]}", *notes]
+        modes = _INTERNAL_CADENCES if spec.kind == INTERNAL else CADENCES
+        notes = [f"{text}, {modes[spec.cadence.mode]}", *notes]
         text = spec.cadence.every
     return {"cron": key, "text": text, "notes": notes}
 

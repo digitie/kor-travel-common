@@ -1243,6 +1243,7 @@ CATALOG = CollectionCatalog(
 
 - 소유자가 정한 주기는 `decided_by_owner=True`로 적는다. 대상은 [설계의 목록](../architecture/schedule-settings.md#바꿀-수-없는-일정)이다.
 - cron에 앞 회차가 실패했을 때만 도는 시각이 섞여 있으면 정기로 도는 시각을 `regular_cron`에 적는다. 예: cron이 `0,15 0,1,8,9 * * *`이고 정기 실행은 0시와 8시뿐이면 `regular_cron="0 0,8 * * *"`. 적지 않으면 모든 시각을 실행으로 세어 겹침 경고가 지나치게 뜬다. `dagster_catch_up`의 보충 일정에는 적지 않는다.
+- 일정은 때가 됐는지만 확인하고 실제 일은 다른 job이 하면(예: 15분마다 확인해 때가 되면 띄우는 백업) 그 job의 이름을 `work_job`에 적고, `CollectionCatalog(jobs=…)`에 코드 위치의 job 이름을 넣는다. 최근 실행, 걸린 시간, 메모리, 겹침, 실시간 화면이 그 job의 값으로 나온다. 이름이 `jobs`에 없으면 `python -m kortravelcommon.collection_spec`이 실패한다. 그 job에도 부하 측정을 붙여야 메모리가 나온다. 일하는 시각이 정해져 있으면 `regular_cron`도 적는다. 적지 않으면 언제 일할지 알 수 없어 겹침 예상에서 빠진다.
 - 정리, 백업, 점검은 `kind=INTERNAL`과 `EditRule(locked_reason="운영 작업")`이다.
 - 호출 한도의 실제 값은 앱 설정에 두고 읽는 함수를 준다. 코드와 문서에 숫자를 적지 않는다.
 - CI에 `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 넣는다. 빠지거나 틀린 칸이 있으면 실패한다.

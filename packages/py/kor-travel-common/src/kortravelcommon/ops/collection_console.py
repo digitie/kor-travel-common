@@ -360,6 +360,10 @@ class CollectionConsole:
         self._last: _Cache[dict[str, dict[str, Any]]] = _Cache(15)
         self._memory: _Cache[Sequence[tuple[datetime, int]]] = _Cache(3600)
         self._limits: _Latest[RunLimits] = _Latest(600)
+        self._work_jobs = {
+            (location, spec.schedule): spec.work_job
+            for spec in catalog.specs if spec.work_job is not None
+        }
         self._together: _Latest[Mapping[tuple[str, str], int]] = _Latest(1800)
         self._host_now: _Latest[OpsLiveServer | None] = _Latest(5, keep=30)
         self._planned: _Server | None = None
@@ -393,7 +397,9 @@ class CollectionConsole:
         return cron
 
     async def _server(self) -> _Server:
-        schedules = await self._schedules.get(lambda: read_schedules(self._graphql))
+        schedules = await self._schedules.get(
+            lambda: read_schedules(self._graphql, work_jobs=self._work_jobs)
+        )
         schedules = [self._with_regular(schedule) for schedule in schedules]
         # 아래 값은 겹침 계산에만 쓴다. 읽지 못해도 일정과 실행 기록은 보인다.
         seconds, limits, together = await asyncio.gather(
@@ -430,6 +436,10 @@ class CollectionConsole:
         if spec.regular_cron is None or cron != self._defaults[spec.schedule]:
             return None
         return cron_key(spec.regular_cron)
+
+    def _shown(self, spec: CollectionSpec, cron: str) -> str:
+        """화면에 실행으로 보일 시각. 때만 확인하는 일정은 실제로 일하는 시각이다."""
+        return (self._regular(spec, cron) if spec.work_job else None) or cron
 
     def _with_regular(self, schedule: LoadedSchedule) -> LoadedSchedule:
         """설명에 적은 정기 시각. 일정에 metadata를 싣지 않은 앱에서도 자기 화면은 맞게 센다."""
@@ -474,7 +484,7 @@ class CollectionConsole:
         # 화면의 "지금"은 실제로 도는 주기다. 저장했지만 반영 전이면 applied가 거짓이다.
         cron = loaded.cron if loaded else saved
         enabled = loaded.running if loaded else None
-        following = _next_fire(cron, now) if enabled else None
+        following = _next_fire(self._shown(spec, cron), now) if enabled else None
         today = now.date()
         recommended = cron_key(spec.recommended.cron)
         cadence: Any = spec.cadence.mode if spec.cadence else None
@@ -490,7 +500,7 @@ class CollectionConsole:
         crowded = together = None
         regular = self._regular(spec, cron)
         if server is not None and loaded is not None and enabled:
-            if server.limit is not None:
+            if server.limit is not None and not loaded.uncounted:
                 crowded = self._crowded(server, name, _run_day(regular or cron, now))
             if server.together is not None:
                 together = server.together.get((self._location, loaded.job_name))
@@ -518,7 +528,10 @@ class CollectionConsole:
             seasonal=bool(describe_seasons(cron)), cadence=cadence, enabled=enabled,
             next_run_at=_aware(following) if following else None,
             next_run_may_skip=bool(
-                following and _may_skip(cadence, cron, following, regular)
+                following and (
+                    (loaded is not None and loaded.uncounted)
+                    or _may_skip(cadence, cron, following, regular)
+                )
             ),
             last_run=_last_run(run) if run else None,
             last_load=_load_model(rows[0], rows[1:]) if rows else None,
@@ -602,7 +615,10 @@ class CollectionConsole:
             if found := usual_range([row[name] for row in rows[1:31]]):
                 usual.append(OpsCollectionUsual(field=name, typical=found.typical, high=found.high))
         recommended = None
-        if server is not None and server.limit is not None and loaded and loaded.running:
+        if (
+            server is not None and server.limit is not None
+            and loaded and loaded.running and not loaded.uncounted
+        ):
             recommended = await asyncio.to_thread(self._recommended_crowd, server, spec)
         together: Mapping[str, int] = {}
         try:
@@ -669,7 +685,11 @@ class CollectionConsole:
         cadence = cadence or schedule.cadence
         mode: Any = cadence if cadence in ("retry", "resume", "check") else None
         usual = usual_seconds(schedule, server.seconds)
+        if schedule.uncounted and schedule.only_checks:
+            usual = RunSeconds(0, 0)  # 확인만 하는 때라 표시만 남긴다.
         regular = self._regular(spec, cron) if spec else schedule.regular_cron
+        if schedule.only_checks and regular is not None:
+            cron, regular = regular, None
         fires = cron_fires(cron, day, day + _DAY)
         following = None if fires else _next_fire(cron, max(day, now))
         return OpsTimelineRow(
@@ -681,7 +701,7 @@ class CollectionConsole:
             runs=[
                 OpsTimelineRun(
                     start=_aware(fire),
-                    may_skip=schedule.conditional or _may_skip(mode, cron, fire, regular),
+                    may_skip=schedule.uncounted or _may_skip(mode, cron, fire, regular),
                 )
                 for fire in fires
             ],
@@ -786,7 +806,8 @@ class CollectionConsole:
         if blockers:
             return result
         result.warnings = _timing_warnings(before, after, now)
-        if server is None or loaded is None:
+        # 때만 확인하는 일정은 주기를 바꿔도 실제로 일하는 때가 달라진다고 할 수 없다.
+        if server is None or loaded is None or loaded.only_checks:
             return result
 
         # 꺼 둔 일정도 켰을 때를 보여 준다.
@@ -829,7 +850,7 @@ class CollectionConsole:
     ) -> OpsPreviewSide:
         daily, calls = max_daily_runs(cron), spec.edit.calls_per_run
         regular = max_daily_runs(self._regular(spec, cron) or cron)
-        following = _next_fire(cron, now)
+        following = _next_fire(self._shown(spec, cron), now)
         return OpsPreviewSide(
             view=OpsCronView.model_validate(cron_view(spec, cron, today=now.date())),
             runs_per_day=regular, calls_per_day=None if calls is None else calls * daily,
@@ -942,13 +963,14 @@ class CollectionConsole:
             )), None)
             own = run.location == self._location
             spec = self._specs.get(schedule.name) if own and schedule else None
+            label = (spec.label if spec else schedule.label if schedule else None) or run.job_name
             usual = seconds.get((run.location, run.job_name))
             load = known.get(run.run_id) if own else None
             runs.append(OpsLiveRun(
                 run_id=run.run_id, app=self._labels.get(run.location, run.location), own=own,
                 schedule=schedule.name if schedule else None,
-                label=(spec.label if spec else schedule.label if schedule else None)
-                or run.job_name,
+                label=label if schedule is None or run.job_name == schedule.job_name
+                else f"{label} 확인",
                 started_at=datetime.fromtimestamp(run.started, KST) if run.started else None,
                 typical_seconds=usual.typical if usual else None,
                 long_seconds=usual.long if usual else None,

@@ -26,6 +26,7 @@ from .dagster_schedule_settings import (
     REGULAR_CRON_KEY,
     REVISION_KEY,
     SOURCE_KEY,
+    WORK_JOB_KEY,
 )
 from .ops.dagster_actions import _RELOAD
 from .schedule_overlap import PlannedJob
@@ -80,6 +81,7 @@ class LoadedSchedule:
     repository: str
     name: str
     job_name: str
+    """실제로 일하는 job. 일정이 때만 확인하면 일정이 띄우는 job과 다르다."""
     cron: str
     timezone: str | None
     running: bool
@@ -93,10 +95,22 @@ class LoadedSchedule:
     conditional: bool = False
     """빠진 회차만 채우는 보충 일정. 평소에는 돌지 않는다."""
     run_tags: Mapping[str, str] = field(default_factory=dict)
+    only_checks: bool = False
+    """일정은 때만 확인하고 ``job_name``은 다른 길로 뜬다."""
+
+    @property
+    def uncounted(self) -> bool:
+        """언제 돌지 미리 알 수 없어 겹침 예상에서 뺀다."""
+        return self.conditional or (self.only_checks and self.regular_cron is None)
 
 
-async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
-    """공유 Dagster에 실린 모든 앱의 일정. 읽지 못한 코드 위치의 일정은 빠진다."""
+async def read_schedules(
+    graphql: GraphQL, *, work_jobs: Mapping[tuple[str, str], str] | None = None
+) -> list[LoadedSchedule]:
+    """공유 Dagster에 실린 모든 앱의 일정. 읽지 못한 코드 위치의 일정은 빠진다.
+
+    ``work_jobs``는 (코드 위치, 일정)마다 실제로 일하는 job이다. 없으면 일정의 metadata를 본다.
+    """
     data = graphql_data(await graphql(_SCHEDULES, {}))
     found = data.get("repositoriesOrError") or {}
     if found.get("__typename") != "RepositoryConnection":
@@ -113,11 +127,13 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
             name = schedule["name"]
             meta = {e["label"]: e.get("text") for e in schedule["metadataEntries"]}
             revision = meta.get(REVISION_KEY)
+            location = repository["location"]["name"]
+            job = (work_jobs or {}).get((location, name)) or meta.get(WORK_JOB_KEY)
             items.append(LoadedSchedule(
-                location=repository["location"]["name"],
+                location=location,
                 repository=repository["name"],
                 name=name,
-                job_name=schedule["pipelineName"],
+                job_name=job or schedule["pipelineName"],
                 cron=cron_key(schedule["cronSchedule"]),
                 timezone=schedule["executionTimezone"],
                 running=schedule["scheduleState"]["status"] == "RUNNING",
@@ -129,7 +145,8 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
                 regular_cron=meta.get(REGULAR_CRON_KEY),
                 conditional=name.endswith(_CATCH_UP)
                 and jobs.get(name.removesuffix(_CATCH_UP)) == schedule["pipelineName"],
-                run_tags=tags.get(schedule["pipelineName"], {}),
+                run_tags=tags.get(job or schedule["pipelineName"], {}),
+                only_checks=job is not None,
             ))
     return sorted(items, key=lambda item: (item.location, item.name))
 
@@ -435,7 +452,7 @@ def server_jobs(
         if (item.timezone or "UTC") != timezone:
             skipped.append(item)
             continue
-        if not item.conditional:
+        if not item.uncounted:
             jobs.append(planned_job(item, seconds, limits=limits))
     return jobs, skipped
 

@@ -41,6 +41,7 @@ __all__ = [
     "SOURCE_KEY",
     "ScheduleSettingsLoad",
     "load_schedule_settings",
+    "WORK_JOB_KEY",
 ]
 
 _LOG = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ REVISION_KEY = "kortravel/cron_revision"
 LABEL_KEY = "kortravel/label"
 CADENCE_KEY = "kortravel/cadence"
 REGULAR_CRON_KEY = "kortravel/regular_cron"
+WORK_JOB_KEY = "kortravel/work_job"
 """이름, 정기로 도는 시각과 받는 방식. 같은 서버의 다른 앱 화면이 시간표에 쓴다."""
 
 DEFAULT = "default"
@@ -105,6 +107,8 @@ class ScheduleSettingsLoad:
             found[LABEL_KEY] = spec.label
             if spec.cadence is not None:
                 found[CADENCE_KEY] = spec.cadence.mode
+            if spec.work_job is not None:
+                found[WORK_JOB_KEY] = spec.work_job
             if spec.regular_cron is not None and value == default_cron:
                 found[REGULAR_CRON_KEY] = cron_key(spec.regular_cron)
         return found

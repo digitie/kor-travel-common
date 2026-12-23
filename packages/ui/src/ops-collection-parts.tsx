@@ -88,7 +88,7 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
 
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   if (item.enabled === false) return <span className="text-kt-text-secondary">꺼 둠</span>;
-  return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> (이미 받았으면 건너뜀)</span>}</>;
+  return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }
 
 export function PeakMemory({ load, inline }: { load: OpsCollectionLoad | null; inline?: boolean }) {

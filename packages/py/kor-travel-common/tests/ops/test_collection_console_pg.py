@@ -44,7 +44,7 @@ from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.collection_console import CollectionConsole
 from kortravelcommon.ops.models import OpsActionRequest
 from kortravelcommon.ops.read_router import OpsReaders, build_ops_read_router
-from kortravelcommon.schedule_apply import ScheduleApplier
+from kortravelcommon.schedule_apply import LoadedSchedule, RunSeconds, ScheduleApplier, server_jobs
 from kortravelcommon.schedule_settings import (
     mark_applied,
     read_settings,
@@ -116,6 +116,7 @@ class World:
     slow: float = 0
     """동시 실행 제한을 읽는 데 걸리는 시간."""
     history: list[dict[str, Any]] = field(default_factory=list)
+    active: list[dict[str, Any]] | None = None
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         if "OpsRunLimits" in query:
@@ -149,7 +150,7 @@ class World:
             return {"active": {"results": [{"runId": "x", "startTime": 0.0, "endTime": None}]},
                     "f0": {"results": [{"runId": "y", "startTime": 0.0, "endTime": 1.0}]}}
         if "OpsActiveRuns" in query:
-            return {"runs": {"__typename": "Runs", "results": [
+            return {"runs": {"__typename": "Runs", "results": self.active or [
                 _run("own-run", "ours", "ferry"), _run("their-run", "weather", "forecast"),
             ]}}
         return {"repositoriesOrError": {"__typename": "RepositoryConnection", "nodes": [
@@ -417,6 +418,50 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
     ]
     data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
     assert (data["before"]["runs_per_day"], data["after"]["runs_per_day"]) == (2, 6)
+
+
+async def test_schedule_that_only_checks_shows_the_job_that_works(world: World) -> None:
+    """백업처럼 일정은 15분마다 때만 보고 실제 일은 다른 job이 하는 경우."""
+    def console(**changes: Any) -> CollectionConsole:
+        specs = tuple(
+            replace(spec, work_job="backup", cadence=Cadence(every="달마다", mode="check"), **changes)
+            if spec.schedule == "purge" else spec for spec in CATALOG.specs
+        )
+        return world.console(catalog=replace(CATALOG, specs=specs, jobs=frozenset({"backup"})))
+
+    async with world.engine.begin() as conn:
+        for run_id, job, rss in (("w", "backup", 9_000), ("c", "purge_job", 10)):
+            await conn.execute(insert(world.loads[0]).values(
+                _load(run_id, 1) | {"job_name": job, "peak_rss_bytes": rss}
+            ))
+    items = {i["schedule"]: i for i in (await _get(console(), "/collections"))["items"]}
+    assert items["purge"]["last_load"]["peak_rss_bytes"] == 9_000
+    assert items["purge"]["crowded_runs"] is None  # 언제 일할지 모르면 겹침을 말하지 않는다.
+    assert items["purge"]["next_run_may_skip"] is True
+    detail = await _get(console(), "/collections/purge")
+    assert [row["peak_rss_bytes"] for row in detail["loads"]] == [9_000]
+    rows = {r["schedule"]: r for r in (await _get(console(), "/collections/timeline"))["rows"]}
+    assert rows["purge"]["long_seconds"] == 0 and rows["purge"]["runs"][0]["may_skip"]
+
+    world.active = [_run("w", "ours", "purge") | {"pipelineName": "backup", "tags": [
+        {"key": "dagster/code_location", "value": "ours"},
+    ]}, _run("c", "ours", "purge")]
+    live = await _get(console(), "/collections/live")
+    assert [(run["schedule"], run["label"]) for run in live["runs"]] == [
+        ("purge", "정리"), ("purge", "정리 확인"),
+    ]
+
+
+async def test_only_checking_schedule_is_counted_at_its_working_time() -> None:
+    schedule = LoadedSchedule(
+        location="ours", repository="r", name="backup", job_name="db_backup",
+        cron="*/15 * * * *", timezone="Asia/Seoul", running=True, default_cron=None,
+        source=None, revision=None, only_checks=True,
+    )
+    seconds = {("ours", "db_backup"): RunSeconds(3600, 7200)}
+    assert server_jobs([schedule], seconds) == ([], [])
+    [job], _ = server_jobs([replace(schedule, regular_cron="0 2 * * *")], seconds)
+    assert (job.cron, job.seconds, job.long_seconds) == ("0 2 * * *", 3600, 7200)
 
 
 async def test_change_record_shows_the_time_and_the_account_name(world: World) -> None:

@@ -231,6 +231,15 @@ def test_markdown_has_no_quota_numbers() -> None:
     assert "1000" not in table and "300" not in table
 
 
+def test_work_job_must_exist() -> None:
+    spec = replace(PURGE, work_job="purge_work", cadence=Cadence(every="달마다", mode="check"))
+    catalog = replace(CATALOG, specs=(FERRY, spec))
+    assert [(p.schedule, p.field) for p in check_collections(catalog)] == [("purge", "work_job")]
+    assert check_collections(replace(catalog, jobs=frozenset({"purge_work"}))) == []
+    # 밖에서 받지 않는 작업은 "받음"이라고 하지 않는다.
+    assert cron_view(spec, "20 4 * * *")["notes"] == ["매일 04:20, 확인해 때가 되면 함"]
+
+
 def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     target = f"{__name__}:CATALOG"
     monkeypatch.setitem(__import__("sys").modules, __name__, __import__("types").SimpleNamespace(
