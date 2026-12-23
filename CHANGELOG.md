@@ -1,3 +1,19 @@
+## UI 1.10.0 (준비 중) — 관리 화면 로그인
+
+- 새 `@kor-travel/ui/admin-auth`가 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 순서와 응답을 맡는다. 쿠키와 저장된 비밀번호의 형식은 그대로다. 규칙은 [관리자 표준 §4](docs/standards/admin-console.md#4-로그인), 옮기는 법은 [관리 UI 서버 세션](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기)에 있다.
+- `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다.
+- `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
+- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다.
+- `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
+
+### 동작 변경
+
+- `createAuthAuditRecorder`가 실패와 거절 기록을 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 제한에 걸리면 `onFailure`에 `suppressed`를 알린다. 이미 쓰는 앱에도 적용된다. 기록을 세어 로그인을 제한하는 앱은 `failureLimit.reasons`를 정한다. 끄려면 `failureLimit: false`를 준다.
+
+### 이관
+
+- 앱의 프록시 단 수 설정을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 켜는 순서는 접속 제한, 확인, 단 수다. 채택 PR에서는 켜지 않는다.
+
 ## UI · tokens · toast 1.9.0 · Python 1.11.0
 
 - 공용 기준을 최신으로 올린다. ESLint 10.17.0과 typescript-eslint 8.77.0이 `minimatch` 11.0.21을 받아 알려진 취약점이 린트 도구에서 사라진다. 전체 값은 `versions.json`에 있다.

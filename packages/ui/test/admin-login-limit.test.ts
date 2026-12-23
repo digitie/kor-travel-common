@@ -9,6 +9,7 @@ import {
   createMemoryLoginRateLimitStore,
   hashLoginBucket,
   type LoginRateLimitStore,
+  createAdminLoginLimit,
 } from "../src/admin-login-limit.js";
 
 describe("메모리 저장소", () => {
@@ -161,5 +162,52 @@ describe("로그인 가드", () => {
 
   it("저장소가 없으면 만들 수 없다", () => {
     expect(() => createLoginGuard({ stores: [] })).toThrow();
+  });
+});
+
+describe("관리 화면 실패 제한", () => {
+  const wrong = async () => "invalid" as const;
+  it("접속자를 구분하면 따로 세고, 못 하면 함께 세되 더 빨리 풀린다", async () => {
+    let at = 0;
+    const limit = createAdminLoginLimit({ key: "admin-limit-default", now: () => at });
+    const failures = async (ip: string | null) => {
+      for (let count = 0; ; count += 1) {
+        const result = await limit.attempt(ip, wrong);
+        if (result.outcome === "limited") return { count, wait: result.retryAfterSeconds };
+      }
+    };
+    const known = await failures("203.0.113.7");
+    const unknown = await failures(null);
+    expect(known.count).toBeLessThan(unknown.count);
+    expect(known.wait).toBeGreaterThan(unknown.wait);
+    expect((await limit.attempt("203.0.113.8", async () => "ok")).outcome).toBe("ok");
+    at = unknown.wait * 1000;
+    expect((await limit.attempt(null, async () => "ok")).outcome).toBe("ok");
+    expect((await limit.attempt("203.0.113.7", async () => "ok")).outcome).toBe("limited");
+  });
+
+  it("다른 저장소에 묶음마다 같은 횟수와 창을 넘기고 버킷을 해시할 수 있다", async () => {
+    const seen: string[] = [];
+    const stores = vi.fn((scope: string, window: { limit: number }) => [{
+      check: async (bucket: string) => { seen.push(`${scope}:${window.limit}:${bucket}`); return { allowed: true } as const; },
+      recordFailure: async () => ({ allowed: true }) as const,
+      clear: async () => undefined,
+    }]);
+    const windows = { client: { limit: 3, windowSeconds: 10 }, shared: { limit: 4, windowSeconds: 10 } };
+    const plain = createAdminLoginLimit({ key: "admin-limit-plain", ...windows, stores });
+    await plain.attempt("203.0.113.7", wrong);
+    await plain.attempt(null, wrong);
+    expect(seen).toEqual(["client:3:ip:203.0.113.7", "shared:4:shared"]);
+    const hashed = createAdminLoginLimit({ key: "admin-limit-hashed", ...windows, stores, hashBuckets: true });
+    await hashed.attempt("203.0.113.7", wrong);
+    expect(seen[2]).toMatch(/^client:3:[0-9a-f]{64}$/);
+  });
+
+  it("거절로 두면 검증하지 않고, 잘못된 값으로는 만들 수 없다", async () => {
+    const verify = vi.fn(wrong);
+    const limit = createAdminLoginLimit({ key: "admin-limit-reject", shared: "reject" });
+    expect((await limit.attempt(null, verify)).outcome).toBe("unavailable");
+    expect(verify).not.toHaveBeenCalled();
+    expect(() => createAdminLoginLimit({ key: "bad", client: { limit: 0, windowSeconds: 1 } })).toThrow();
   });
 });

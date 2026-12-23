@@ -1,3 +1,7 @@
+## 2026-12-23 — 관리 화면 로그인 공용화
+
+공용 로그인 코드와 규칙을 만들었다([T-224](tasks/T-224-ui-admin-server-session.md), [관리자 표준 §4](standards/admin-console.md#4-로그인)). 다음은 #322에 합쳐 다음 UI 버전으로 내고, 앱마다 그 버전을 적용하는 PR에서 로컬 로그인 코드를 지우는 것이다. [T-517](tasks/T-517-admin-port-access.md)의 접속 제한은 설계를 확인한 뒤 서버에 적용한다. 앱의 프록시 단 수는 그 뒤에 켠다.
+
 ## 2026-12-23 — 정기 수집 간격과 시각 조사
 
 [보고서](reports/2026-12-23-collection-schedule.md)와 [T-521](tasks/T-521-collection-schedule-spread.md)에 앱 7개의 정기 작업 시각과 추천안을 정리했고, 소유자가 모두 승인했다. 다음은 적용이다. transport 네 개는 운영에 먼저 넣고 코드는 다음 common 릴리스 때 맞춘다. Map은 1월 4일에 시작하는 인허가 적재가 끝난 뒤 1월 18일 전에 배포한다. 적용 7일 뒤 다시 잰다.

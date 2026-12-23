@@ -301,3 +301,56 @@ export function createLoginGuard(options: LoginGuardOptions) {
 }
 
 export type LoginGuard = ReturnType<typeof createLoginGuard>;
+
+export type LoginLimitWindow = {
+  /** 창 안에서 허용하는 실패 수. */
+  limit: number;
+  windowSeconds: number;
+};
+
+/** 접속 주소를 알 때의 기본값. 주소마다 따로 센다. */
+const CLIENT_WINDOW: LoginLimitWindow = { limit: 5, windowSeconds: 600 };
+/** 접속 주소를 모를 때의 기본값. 모두 함께 세므로 남이 채운 한도가 빨리 풀리게 창을 짧게 둔다. */
+const SHARED_WINDOW: LoginLimitWindow = { limit: 20, windowSeconds: 60 };
+
+export type AdminLoginLimitOptions = {
+  /** 같은 프로세스의 번들 층이 실패 수를 공유할 이름(권장: 세션 audience). */
+  key: string;
+  client?: LoginLimitWindow;
+  /** 접속 주소를 모를 때. `"reject"`면 세지 않고 로그인을 거절한다. */
+  shared?: LoginLimitWindow | "reject";
+  /**
+   * 메모리와 함께 볼 저장소(내부 API, 감사 기록 등). 묶음마다 한 번 불러 같은 횟수와 창을 넘긴다. 저장소에 가는
+   * 버킷은 `ip:<주소>` 또는 `shared`이고 `hashBuckets`면 그 SHA-256이다.
+   */
+  stores?: (scope: "client" | "shared", window: LoginLimitWindow) => readonly LoginRateLimitStore[];
+  hashBuckets?: boolean;
+  now?: () => number;
+};
+
+/**
+ * 관리 화면 로그인의 실패 제한. 접속 주소를 알면 주소마다, 모르면 모두 한 묶음으로 센다. 주소는 호출자가
+ * `trustedClientIp`로 정하고, 믿을 수 없으면 null을 준다.
+ */
+export function createAdminLoginLimit(options: AdminLoginLimitOptions) {
+  function guard(scope: "client" | "shared", window: LoginLimitWindow): LoginGuard {
+    for (const value of [window.limit, window.windowSeconds]) {
+      if (!Number.isSafeInteger(value) || value <= 0) throw new Error("로그인 제한의 횟수와 창은 양의 정수여야 합니다.");
+    }
+    const memory = createMemoryLoginRateLimitStore({ key: `${options.key}:${scope}`, now: options.now, ...window });
+    return createLoginGuard({ stores: [memory, ...(options.stores?.(scope, window) ?? [])] });
+  }
+  const client = guard("client", options.client ?? CLIENT_WINDOW);
+  const shared = options.shared === "reject" ? null : guard("shared", options.shared ?? SHARED_WINDOW);
+
+  return {
+    async attempt(clientIp: string | null, verify: () => Promise<LoginVerificationResult>): Promise<LoginAttemptResult> {
+      const selected = clientIp ? client : shared;
+      if (!selected) return { outcome: "unavailable" };
+      const bucket = clientIp ? `ip:${clientIp}` : "shared";
+      return selected.attempt(options.hashBuckets ? await hashLoginBucket(bucket) : bucket, verify);
+    },
+  };
+}
+
+export type AdminLoginLimit = ReturnType<typeof createAdminLoginLimit>;

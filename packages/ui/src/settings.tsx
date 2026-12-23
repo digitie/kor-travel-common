@@ -27,8 +27,8 @@ const NULL_GLYPH = "—";
 
 export { AdminPasswordSettings, ApiCheckList };
 export {
-  useSettingsQuery, useSettingsSessionGuard,
-  type SettingsQueryOptions, type SettingsSessionGuardOptions, type SettingsState,
+  useAdminSettingsSession, useSettingsQuery, useSettingsSessionGuard,
+  type AdminSettingsSessionOptions, type SettingsQueryOptions, type SettingsSessionGuardOptions, type SettingsState,
 } from "./settings-query.js";
 
 export type SettingsNoticeTone = "success" | "error" | "info";

@@ -428,6 +428,10 @@
       "types": "./dist/admin-login-limit.d.ts",
       "import": "./dist/admin-login-limit.js"
     },
+    "./admin-auth": {
+      "types": "./dist/admin-auth.d.ts",
+      "import": "./dist/admin-auth.js"
+    },
     "./admin-auth-audit": {
       "types": "./dist/admin-auth-audit.d.ts",
       "import": "./dist/admin-auth-audit.js"
