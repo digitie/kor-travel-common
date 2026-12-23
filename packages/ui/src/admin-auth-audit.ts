@@ -46,7 +46,7 @@ const FIELD_LIMITS = { attemptedUsername: 64, reason: 64, clientIp: 64, nextPath
 function bounded(value: string | null | undefined, max: number): string | null {
   if (typeof value !== "string") return null;
   // 자른 자리에 남은 짝 없는 서러게이트는 저장소의 UTF-8 변환을 깨뜨린다.
-  const text = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
+  const text = value.replace(/\p{Cc}/gu, "").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
   return text || null;
 }
 

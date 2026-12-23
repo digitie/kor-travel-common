@@ -201,8 +201,11 @@ export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions)
 }
 
 function redirect(request: Request, target: string): Response {
-  const location = new URL(target, request.url).toString();
-  return new Response(null, { status: 307, headers: { location, "cache-control": "no-store" } });
+  const base = new URL(request.url);
+  const wanted = new URL(target, base);
+  // 앱의 `sanitizeNext`가 놓쳐도 다른 사이트로는 보내지 않는다.
+  const location = wanted.origin === base.origin ? wanted : new URL("/", base);
+  return new Response(null, { status: 307, headers: { location: location.toString(), "cache-control": "no-store" } });
 }
 
 /**
@@ -221,7 +224,9 @@ export function createAdminPageGate(options: AdminPageGateOptions) {
     // 쿠키가 없으면 폐기 저장소와 비밀을 확인할 것도 없다.
     const status = session.readCookie(request) ? (await session.verifyRequest(request)).status : "invalid";
     if (status === "unavailable") return unavailable();
-    if (status === "valid") return loginPage ? redirect(request, options.sanitizeNext(url.searchParams.get("next"))) : null;
+    if (status === "valid" && !loginPage) return null;
+    // react-doctor-disable-next-line react-doctor/clickjacking-redirect-risk -- `sanitizeNext`를 거치고 `redirect`가 같은 출처인지 다시 확인한다.
+    if (status === "valid") return redirect(request, options.sanitizeNext(url.searchParams.get("next")));
     if (loginPage) return null;
     if (api) return status === "misconfigured" ? unavailable() : reply(401, { error: "AUTH_REQUIRED" });
     // 설정 오류는 다시 시도해도 풀리지 않는다. 로그인 화면으로 보내 그 화면의 안내를 보게 한다.

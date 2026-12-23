@@ -9,7 +9,7 @@ function setup(roles: string[] = ["admin"]) {
   let expire = () => {};
   const refetch = vi.fn();
   const subscribe = (callback: () => void) => { expire = callback; return () => {}; };
-  const initialProps = { actor: "admin" as string | null, loading: false, failed: false, roles: parseAdminRoles({ roles }), refetch, subscribe };
+  const initialProps = { actor: "admin" as string | null, loading: false, failed: false, roles: parseAdminRoles(roles), refetch, subscribe };
   const view = renderHook((props: typeof initialProps) => useAdminSettingsSession(props), { initialProps });
   return { ...view, initialProps, refetch, expire: () => act(() => expire()) };
 }

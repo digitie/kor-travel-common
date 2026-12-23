@@ -246,6 +246,9 @@ describe("화면 진입 검사", () => {
     const cookie = cookieOf(await app.login(attempt()));
     expect((await app.gate(page("/login?next=%2Fops", cookie)))!.headers.get("location")).toBe(`${ORIGIN}/ops`);
     expect((await app.gate(page("/login?next=%2F%2Fevil.example", cookie)))!.headers.get("location")).toBe(`${ORIGIN}/`);
+    // 앱의 정리 함수가 놓쳐도 같은 출처 밖으로 보내지 않는다.
+    const careless = createAdminPageGate({ ...app.base, sanitizeNext: next => next ?? "/" });
+    expect((await careless(page("/login?next=%2F%2Fevil.example", cookie)))!.headers.get("location")).toBe(`${ORIGIN}/`);
   });
 
   it("저장소 장애는 503, 설정 오류는 화면이면 로그인으로 보내고, 다른 출처의 변경 요청은 막는다", async () => {
