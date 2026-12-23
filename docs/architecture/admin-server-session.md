@@ -129,7 +129,7 @@ export { handle as GET, handle as POST };
 - **로그아웃:** 폼을 바로 보내는 화면이면 `respond: "redirect"`로 `/login`에 보낸다. 기본은 JSON이다.
 - **요청 ID:** 앞단 프록시가 `x-request-id`를 덮어쓸 때만 `requestId`로 넘긴다.
 
-`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped.<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
+`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped.<건수>` 한 줄을 남긴다. 화면에 보일 이름은 `@kor-travel/ui/settings`의 `authAuditReasonLabel`이 정하고 `AuthEventTable`이 쓴다. 앱은 코드를 그대로 넘긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
 
 비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 바꾼 그 초에 받은 세션과, 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 이를 위해 `changedAt()`은 바꾼 때의 **다음 초**를 주고, 새 세션의 발급 시각은 그 값에 맞춘다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
 
@@ -160,7 +160,7 @@ export async function proxy(request: NextRequest) {
 - 다른 출처의 상태 변경 요청은 403이다.
 - 세션이 없으면 화면은 `/login?next=`로 보내고 `/api/`는 401이다.
 - 로그인한 사람이 `/login`을 열면 가려던 화면으로 보낸다.
-- 폐기 저장소를 확인하지 못하면 503이다. 세션 비밀의 설정 오류는 화면이면 `/login`으로 보내 안내를 보게 하고, `/api/`는 503이다.
+- 폐기 저장소를 확인하지 못하면 503이다. 브라우저가 화면을 열 때(`Accept`에 `text/html`)는 잠시 뒤 다시 열라는 화면을, `/api/`와 화면 안의 조회에는 `{error: "AUTH_UNAVAILABLE"}`을 준다. 앱이 이 화면을 따로 만들 필요는 없다. 세션 비밀의 설정 오류는 화면이면 `/login`으로 보내 안내를 보게 하고, `/api/`는 503이다.
 
 `/login`은 공개 경로에 넣지 않고 `gate`에 넘긴다. 공개 경로는 앱이 거른다. `admin-auth`는 `node:` 모듈을 쓰지 않는다. Edge 미들웨어를 쓰는 앱은 `adminAuth`가 있는 파일에서 `admin-password-rotation`을 import하지 않는다.
 

@@ -74,6 +74,8 @@
 - `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값이나 빈 설정은 `PasswordMisconfiguredError`를 던진다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
 - 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 바꾼 그 초에 받은 세션과 옛 비밀번호로 로그인하던 도중의 세션도 끝난다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
 - `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
+- 로그인 기록 표가 사유를 한국어로 보인다. 모르는 사유는 코드를 그대로 보인다. 앱은 API가 준 코드를 그대로 넘긴다. 이름만 필요하면 `settings`의 `authAuditReasonLabel`을 쓴다.
+- 화면 진입 검사가 로그인 상태를 확인하지 못하면 브라우저에 안내 화면을 준다. API에는 전과 같이 JSON으로 답한다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다. `useAdminRoles`의 결과를 그대로 받고, 역할이 아직 `pending`이면 불러오는 중으로 본다.
 
 ### 여러 관리자 계정
