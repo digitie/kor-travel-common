@@ -24,8 +24,8 @@ main `921bb02bf8ca8affde867f4aa4f0e4ead1f6c512`([#322](https://github.com/digiti
 | Map | [#1728](https://github.com/digitie/kor-travel-map/pull/1728) | 통과 |
 | Geo | [#733](https://github.com/digitie/kor-travel-geo/pull/733) | 통과 |
 | Weather | [#427](https://github.com/digitie/kor-travel-weather/pull/427) | 통과 |
-| Transport | [#476](https://github.com/digitie/kor-travel-transport/pull/476) | 시험 중 |
-| Forest | [#53](https://github.com/digitie/kor-travel-forest/pull/53) | 시험 중 |
+| Transport | [#476](https://github.com/digitie/kor-travel-transport/pull/476) | 통과 |
+| Forest | [#53](https://github.com/digitie/kor-travel-forest/pull/53) | 통과 |
 | Concierge | [#372](https://github.com/digitie/kor-travel-concierge/pull/372) | 통과 |
 
 운영 서버에 올려 확인하지는 않았다(NOT_RUN). 배포는 앱마다 따로 한다.
