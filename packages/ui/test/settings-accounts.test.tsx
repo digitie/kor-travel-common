@@ -23,7 +23,7 @@ const fetcher = vi.fn(async (path: string, init: RequestInit = {}) => {
   return Response.json(answer.body, { status: answer.status });
 });
 beforeEach(() => {
-  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [{ at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable" }] };
+  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [{ id: 1, at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable" }] };
   answer = { status: 200, body: { ok: true } };
   posts.length = 0;
   fetcher.mockClear();

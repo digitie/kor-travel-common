@@ -240,7 +240,7 @@ describe("계정 바꾸기", () => {
       expect.objectContaining({ username: "admin", state: "active", self: true, last_login_at: expect.any(Number), failures_24h: 0 }),
       expect.objectContaining({ username: "kim", state: "password_change", self: false, last_login_at: null, failures_24h: 1 }),
     ]);
-    expect(events).toEqual([{ at: expect.any(Number), actor: "admin", target: "kim", action: "create" }]);
+    expect(events).toEqual([{ id: 1, at: expect.any(Number), actor: "admin", target: "kim", action: "create" }]);
     app.clock.ahead += 25 * 3_600_000;
     expect(app.accounts.list("admin").accounts[1]!.failures_24h).toBe(0);
   });

@@ -80,6 +80,8 @@ function temporaryPassword(): string {
   return [group(), group(), group(), group()].join("-");
 }
 
+const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+
 function iterationsOf(hash: string | null | undefined): number {
   return hash && isAdminPasswordHash(hash, MAX_ITERATIONS) ? Number(hash.split("$")[1]) : 0;
 }
@@ -93,6 +95,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   const { path, bootstrapHash } = options;
   const first = options.username.trim();
   const roles = [...(options.roles ?? DEFAULT_ACCOUNT_ROLES)];
+  const known = new Set(roles);
   if (!first) throw new Error("첫 계정의 이름이 필요합니다.");
   if (!roles.includes(ACCOUNT_ADMIN)) throw new Error("권한에 admin이 있어야 합니다.");
   const passwordPath = options.passwordPath ?? "/password";
@@ -147,6 +150,12 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     };
   }
 
+  function rolesOf(value: unknown): string[] {
+    const stored: unknown = JSON.parse(String(value));
+    if (!texts(stored)) throw new Error("저장된 권한을 읽을 수 없습니다.");
+    return stored.filter((role) => known.has(role));
+  }
+
   function rows(db: DatabaseSync): Row[] {
     const credential = firstCredential(db);
     // 읽기 전용 저장소에는 표를 더할 수 없다. 첫 계정만 있는 것으로 본다.
@@ -154,7 +163,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     return db.prepare("SELECT * FROM account ORDER BY first DESC, username").all().map((row) => ({
       id: String(row.id),
       username: String(row.username),
-      roles: (JSON.parse(String(row.roles)) as string[]).filter((role) => roles.includes(role)),
+      roles: rolesOf(row.roles),
       active: row.active === 1,
       first: row.first === 1,
       ...(row.first === 1 ? credential : { version: Number(row.version), hash: String(row.hash) }),
@@ -262,10 +271,10 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
       if (!hasTable(db)) return [new Map<string, number>(), []] as const;
       const counted = db.prepare("SELECT account,sum(count) AS n FROM login_failure WHERE hour>? GROUP BY account")
         .all(Math.floor(at / 3600) - FAILURE_HOURS);
-      const recent = db.prepare("SELECT at,actor,target,action FROM account_event ORDER BY id DESC LIMIT ?").all(EVENT_LIMIT);
+      const recent = db.prepare("SELECT id,at,actor,target,action FROM account_event ORDER BY id DESC LIMIT ?").all(EVENT_LIMIT);
       return [
         new Map(counted.map((row) => [String(row.account), Number(row.n)])),
-        recent.map((row) => ({ at: Number(row.at), actor: String(row.actor), target: String(row.target), action: String(row.action) })),
+        recent.map((row) => ({ id: Number(row.id), at: Number(row.at), actor: String(row.actor), target: String(row.target), action: String(row.action) })),
       ] as const;
     });
     return {
@@ -341,7 +350,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   }
 
   return {
-    roles: roles as readonly string[],
+    roles: known as ReadonlySet<string>,
     /** 켜져 있고 비밀번호를 바꿀 필요가 없는 계정. API에 작업자와 권한을 넘길 때 쓴다. */
     current,
     accounts,
@@ -378,8 +387,6 @@ export type AdminAccountsHandlerOptions = Pick<AdminAuthOptions, "origin" | "tru
   limit: AdminLoginLimit;
 };
 
-const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
-
 /** `GET`·`POST /api/auth/accounts`. `admin`만 쓴다. 바꾸는 요청은 자기 비밀번호를 함께 받는다. */
 export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions) {
   if (!options.limit.perAccount) throw new Error("createAdminLoginLimit에 perAccount: true를 줘야 합니다.");
@@ -406,7 +413,7 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
       if (
         !ACTIONS.includes(action as Action) || typeof username !== "string" || typeof typed !== "string" || !texts(wanted) ||
         (action === "create" && !USERNAME_RE.test(username)) ||
-        needsRoles !== wanted.length > 0 || wanted.some((role) => !accounts.roles.includes(role))
+        needsRoles !== wanted.length > 0 || wanted.some((role) => !accounts.roles.has(role))
       ) {
         return reply(400, { error: "INVALID_REQUEST" });
       }

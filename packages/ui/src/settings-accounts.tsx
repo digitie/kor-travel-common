@@ -37,7 +37,7 @@ const accountSchema = z.object({
 });
 const listSchema = z.object({
   state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
-  events: z.array(z.object({ at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
+  events: z.array(z.object({ id: z.number(), at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
 });
 const changeSchema = z.object({ temporary: z.string().optional(), synced: z.boolean().optional() });
 type Account = z.infer<typeof accountSchema>;
@@ -87,9 +87,8 @@ const at = (seconds: number) => formatKst(seconds * 1000)?.slice(0, 16) ?? "";
 
 async function request(init: RequestInit): Promise<unknown> {
   const response = await fetch(ACCOUNTS_PATH, { cache: "no-store", redirect: "error", credentials: "same-origin", ...init });
-  const body: unknown = await response.json();
-  if (response.ok) return body;
-  throw new Error(z.object({ error: z.string() }).parse(body).error);
+  if (!response.ok) throw new Error(z.object({ error: z.string() }).parse(await response.json()).error);
+  return response.json();
 }
 
 function StateBadge({ account }: { account: Account }) {
@@ -120,13 +119,22 @@ function AccountRow({ account, label, onManage }: { account: Account; label: (ro
   </li>;
 }
 
+/** 고른 권한을 앱이 정한 순서로 돌려준다. */
+function ordered(options: readonly AdminRoleOption[], roles: ReadonlySet<string>) {
+  return options.map(option => option.id).filter(id => roles.has(id));
+}
+
 function RoleFields({ options, value, onChange, locked }: {
-  options: readonly AdminRoleOption[]; value: string[]; onChange: (roles: string[]) => void; locked?: boolean;
+  options: readonly AdminRoleOption[]; value: ReadonlySet<string>; onChange: (roles: ReadonlySet<string>) => void; locked?: boolean;
 }) {
   return <fieldset className="grid gap-2 text-sm"><legend className="mb-1 font-medium">권한</legend>
     {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 items-start gap-2.5">
-      <Checkbox className="mt-0.5" aria-label={label} checked={value.includes(id)} disabled={locked && id === "admin"}
-        onCheckedChange={checked => onChange(options.map(option => option.id).filter(role => (role === id ? checked === true : value.includes(role))))} />
+      <Checkbox className="mt-0.5" aria-label={label} checked={value.has(id)} disabled={locked && id === "admin"}
+        onCheckedChange={checked => {
+          const next = new Set(value);
+          if (checked === true) next.add(id); else next.delete(id);
+          onChange(next);
+        }} />
       <span className="grid"><span>{label}</span><span className="text-xs text-kt-text-secondary">{description}</span></span>
     </label>)}
   </fieldset>;
@@ -178,10 +186,10 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
 function CreateDialog({ options, change, onClose }: {
   options: readonly AdminRoleOption[]; change: (input: Change, password: string) => Promise<void>; onClose: () => void;
 }) {
-  const [roles, setRoles] = useState<string[]>(options.some(option => option.id === "operator") ? ["operator"] : []);
+  const [roles, setRoles] = useState<ReadonlySet<string>>(() => new Set(options.some(option => option.id === "operator") ? ["operator"] : []));
   return <ChangeDialog title="계정 추가" description="임시 비밀번호를 만들어 한 번 보여 줍니다." button="계정 추가"
-    disabled={!roles.length} onClose={onClose}
-    submit={(password, form) => change({ action: "create", username: String(form.get("username")).trim(), roles }, password)}>
+    disabled={!roles.size} onClose={onClose}
+    submit={(password, form) => change({ action: "create", username: String(form.get("username")).trim(), roles: ordered(options, roles) }, password)}>
     <label className="grid gap-1 text-sm">아이디
       <Input required name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
         pattern="[a-z0-9][a-z0-9\-]{1,30}[a-z0-9]" title="영문 소문자, 숫자, 하이픈으로 3~32자" />
@@ -223,8 +231,8 @@ function ManageDialog({ account, options, onPick, onClose }: {
   account: Account; options: readonly AdminRoleOption[]; onPick: (input: Confirmed) => void; onClose: () => void;
 }) {
   const { username, self } = account;
-  const [roles, setRoles] = useState(account.roles);
-  const changed = roles.join() !== options.map(option => option.id).filter(role => account.roles.includes(role)).join();
+  const [roles, setRoles] = useState<ReadonlySet<string>>(() => new Set(account.roles));
+  const changed = ordered(options, roles).join() !== ordered(options, new Set(account.roles)).join();
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="sm:max-w-md">
     <DialogHeader><DialogTitle>{username}</DialogTitle><DialogDescription>
       {account.last_login_at === null ? "로그인한 적 없음" : `마지막 로그인 ${at(account.last_login_at)}`}
@@ -234,7 +242,7 @@ function ManageDialog({ account, options, onPick, onClose }: {
       <RoleFields options={options} value={roles} onChange={setRoles} locked={self} />
       {self ? <p className="mt-2 text-xs text-kt-text-secondary">내 계정에서는 관리자 권한을 빼거나 사용을 중지할 수 없습니다.</p> : null}
       <div className="mt-3 flex justify-end pb-4">
-        <AdminButton type="button" disabled={!changed || !roles.length} onClick={() => onPick({ action: "set_roles", username, roles })}>권한 저장</AdminButton>
+        <AdminButton type="button" disabled={!changed || !roles.size} onClick={() => onPick({ action: "set_roles", username, roles: ordered(options, roles) })}>권한 저장</AdminButton>
       </div>
       {self ? null : <ManageRow icon={KeyRoundIcon} title="비밀번호 초기화" text="임시 비밀번호를 새로 만듭니다." button="초기화"
         onClick={() => onPick({ action: "reset", username })} />}
@@ -303,7 +311,7 @@ function Accounts({ sessionKey, options }: { sessionKey: string | number; option
     </SettingsSection>
     <AdminPasswordSection sessionKey={sessionKey} title="내 비밀번호" description="바꾸면 다른 기기에서는 로그아웃됩니다." />
     {data.events.length ? <SettingsSection title="최근 계정 변경"><ul className="grid gap-2 text-sm">
-      {data.events.map((event, index) => <li key={`${event.at}-${index}`} className="flex flex-wrap gap-x-4">
+      {data.events.map(event => <li key={event.id} className="flex flex-wrap gap-x-4">
         <span className="text-kt-text-secondary tabular-nums">{at(event.at)}</span>
         <span>{event.actor}: {event.target} {EVENTS[event.action] ?? event.action}</span>
       </li>)}
