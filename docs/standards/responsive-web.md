@@ -67,6 +67,7 @@
 | 모바일 앱 | 48px(`min-h-12`) 버튼·입력 | 44px(체크박스·칩) | — | pinvi mobile `ui.tsx` |
 | kta 대시보드 | 46px 버튼·입력(토큰 아님) | 44px | 이관 시 admin 프로필로 정렬(T-430·T-431) | `dt` §3.1.2 |
 
+- 768px 미만에서 44px로 올리는 규칙은 앱의 CSS에 둔다(`:where(a[href], button, select, summary, …) { min-height: 2.75rem }`, `utilities`보다 앞선 layer). **공용 부품은 이 규칙을 덮지 않는다.** 누르는 부품에 11보다 작은 `min-h-*`를 주면 `max-md:min-h-11`을 함께 준다. `touch-target-browser.spec.ts`가 320px와 390px에서 실제 높이를 잰다.
 - 등록된 예외: pinvi admin `feature-requests`·`feature-reference-reconciliations` 2쪽은 e2e가 44px를 단언하므로 **영구 예외**(열림 O-21, 매니페스트 `exceptions[]`에 `until: null` + `review`).
 - geo `.field select/textarea`·`.checkbox-row`·`.filter-bar` 44px 규칙은 admin 프로필 이관(T-441·T-444) 시 36/30으로 정렬한다.
 
