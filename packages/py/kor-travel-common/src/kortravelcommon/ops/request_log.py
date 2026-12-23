@@ -6,6 +6,9 @@
 나머지 GET은 비율(기본 10%). route는 템플릿(`/v1/ops/runs/{run_id}`)이라 식별자가 섞이지 않는다.
 client는 IP 해시가 아니라 앱 비밀 키의 HMAC(키 교체 가능, §10)이다. `RequestIdMiddleware`
 안쪽(뒤)에 두면 같은 요청 ID를 기록한다. 기록은 손실 허용 싱크(`QueueCallSink`)로 넘긴다.
+
+키로 부른 호출자의 종류와 권한까지 남기려면 `request_log_caller_sql`로 열을 더한 뒤 미들웨어와
+writer를 모두 `callers=True`로 켠다. 켜지 않으면 `actor`에 이름만 남는다.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from ..callers import Caller
 from .calllog import CallSink
 from .context import actor_var, request_id_var
 
@@ -28,7 +32,14 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from .events import LedgerConfig
 
-__all__ = ["RequestLogMiddleware", "request_log_writer", "route_template", "should_record"]
+__all__ = [
+    "RequestLogMiddleware",
+    "request_log_caller_downgrade_sql",
+    "request_log_caller_sql",
+    "request_log_writer",
+    "route_template",
+    "should_record",
+]
 
 _KST = timezone(timedelta(hours=9), "KST")
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -53,15 +64,36 @@ def should_record(
     return roll < sample_rate
 
 
-def request_log_writer(engine: AsyncEngine, cfg: LedgerConfig) -> Any:
+def request_log_caller_sql(cfg: LedgerConfig) -> list[str]:
+    """요청 로그에 호출자의 종류(`server`·`external`)와 권한 열을 더한다. 옛 이미지도 계속 쓴다."""
+    return [
+        f"ALTER TABLE {cfg.q('ops_request_log')} "
+        "ADD COLUMN IF NOT EXISTS caller_kind text NULL, "
+        "ADD COLUMN IF NOT EXISTS caller_scopes text[] NULL"
+    ]
+
+
+def request_log_caller_downgrade_sql(cfg: LedgerConfig) -> list[str]:
+    return [
+        f"ALTER TABLE {cfg.q('ops_request_log')} "
+        "DROP COLUMN IF EXISTS caller_scopes, DROP COLUMN IF EXISTS caller_kind"
+    ]
+
+
+def request_log_writer(engine: AsyncEngine, cfg: LedgerConfig, *, callers: bool = False) -> Any:
     from sqlalchemy import text
 
+    names, binds = "", ""
+    if callers:
+        names = ", caller_kind, caller_scopes"
+        binds = ", :caller_kind, CAST(:caller_scopes AS text[])"
     sql = text(
         f"INSERT INTO {cfg.q('ops_request_log')} (request_log_id, request_id, at, method, route, "
         "status, "
-        "duration_ms, actor, client, bytes_out, error_code) VALUES (:request_log_id, :request_id, "
+        f"duration_ms, actor, client, bytes_out, error_code{names}) "
+        "VALUES (:request_log_id, :request_id, "
         "CAST(CAST(:at AS text) AS timestamptz), :method, :route, :status, :duration_ms, "
-        ":actor, :client, :bytes_out, :error_code) ON CONFLICT (request_log_id) DO NOTHING"
+        f":actor, :client, :bytes_out, :error_code{binds}) ON CONFLICT (request_log_id) DO NOTHING"
     )
 
     async def write(records: list[dict[str, Any]]) -> None:
@@ -104,6 +136,7 @@ class RequestLogMiddleware:
         sample_rate: float = 0.1,
         slow_ms: int = 1000,
         roll: Callable[[], float] = random.random,
+        callers: bool = False,
     ) -> None:
         if len(client_key) < 32:
             raise ValueError("client_key는 32바이트 이상이어야 한다.")
@@ -115,6 +148,7 @@ class RequestLogMiddleware:
         self.sample_rate = sample_rate
         self.slow_ms = slow_ms
         self.roll = roll
+        self.callers = callers
 
     def _client(self, scope: dict[str, Any]) -> str | None:
         client = scope.get("client")
@@ -158,6 +192,14 @@ class RequestLogMiddleware:
             return
         template = route_template(scope) or "<unmatched>"
         state = scope.get("state") or {}
+        extra: dict[str, Any] = {}
+        if self.callers:
+            caller = state.get("caller")
+            known = isinstance(caller, Caller)
+            extra = {
+                "caller_kind": caller.kind if known else None,
+                "caller_scopes": sorted(caller.scopes) if known else None,
+            }
         self.sink.submit(
             {
                 "request_log_id": "r_" + uuid.uuid4().hex,  # 재시도가 중복 행을 만들지 않게
@@ -171,5 +213,6 @@ class RequestLogMiddleware:
                 "client": self._client(scope),
                 "bytes_out": bytes_out,
                 "error_code": _code(state.get("ops_error_code")),
+                **extra,
             }
         )
