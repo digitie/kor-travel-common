@@ -156,6 +156,28 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 6. 지표 뒤에 `keys.exposition("앱")`을 붙인다. 확인 결과별 횟수와 받을 수 있는 상태인지가 나오고 키 번호는 없다.
 7. 앱의 라우터 전체로 `testing.api_callers.assert_external_key_stays_outside`를 돌린다. 외부 키를 앱이 읽는 모든 인증 헤더와 주소, Bearer에 넣어 보고 내부 경로가 401, 403, 404만 내는지 본다.
 
+### 관리 화면
+
+`@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`에 앱의 요청 함수를 준다. 응답은 Python 모델의 JSON을 그대로 넣는다.
+
+```tsx
+<ExternalKeysScreen keys={list.data} loading={list.loading} error={list.failed ? "키 목록을 읽지 못했습니다." : null}
+  onRetry={list.retry} canEdit={isAdmin}
+  onIssue={async (input) => {                                     // PublicApiKeyIssued
+    const issued = await post("/admin/api-keys", input);
+    list.refresh();
+    return issued;
+  }}
+  onChange={(id, changes) => patch(`/admin/api-keys/${id}`, changes).then(list.refresh)}   // PublicApiKeyUpdate
+  onRevoke={(id) => remove(`/admin/api-keys/${id}`).then(list.refresh)}
+  loadUsage={(id, signal) => get(`/admin/api-keys/${id}/usage`, { signal })} />
+```
+
+- 발급 응답은 캐시와 로그에 남기지 않는다. 원문은 결과 창을 닫으면 사라진다.
+- `canEdit`은 버튼을 숨길 뿐이다. 관리자 확인은 서버가 한다.
+- 사용량은 한국 날짜로 30일 치를 준다. 주소로 화면을 구분하는 앱은 `usageKeyId`와 `onUsageKeyChange`를 준다.
+- 바꾸기에서 폐기했거나 만료된 키(`PublicApiKeyNotEditable`)는 409로 답한다.
+
 ## 요청 기록
 
 의존성을 통과하면 요청 기록(`ops_request_log`)의 `actor`에 이름이 남는다. 외부 키는 `external:<키 번호>`다. 종류와 권한도 남기려면 `request_log_caller_sql(cfg)`를 migration에 넣고, `RequestLogMiddleware`와 `request_log_writer`를 모두 `callers=True`로 켠다. 먼저 열을 만들고 나서 켠다. 운영 콘솔의 읽기 계약은 바뀌지 않는다.

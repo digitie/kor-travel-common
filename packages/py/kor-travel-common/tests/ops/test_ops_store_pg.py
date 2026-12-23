@@ -13,17 +13,24 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from opspg import drop_ledger, make_ledger
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
+from kortravelcommon.callers import Caller
 from kortravelcommon.ops.action_store import ActionStore
 from kortravelcommon.ops.calllog import QueueCallSink, bind_call_context, build_call_record
 from kortravelcommon.ops.log_handler import OpsLogHandler, ops_log_writer
 from kortravelcommon.ops.request_id import RequestIdMiddleware, actor_var
-from kortravelcommon.ops.request_log import RequestLogMiddleware, request_log_writer
+from kortravelcommon.ops.request_log import (
+    RequestLogMiddleware,
+    request_log_caller_downgrade_sql,
+    request_log_caller_sql,
+    request_log_writer,
+)
 from kortravelcommon.ops.store import call_log_writer, store_downgrade_sql
+from kortravelcommon.web.callers import note_caller
 
 pytestmark = [pytest.mark.pg, pytest.mark.anyio]
 
@@ -340,6 +347,57 @@ async def test_request_middleware_sampling_reaches_postgres(led) -> None:
         (write.headers["x-request-id"], "POST", "/v1/ops/actions", 200, mac),
         (error.headers["x-request-id"], "GET", "<unmatched>", 404, mac),
     }
+
+
+async def test_request_log_records_who_called_only_after_the_columns_exist(led) -> None:
+    callers = {
+        "server": Caller("server", "exports", frozenset({"ops:read"}), "service:pinvi", "next"),
+        "external": Caller("external", "7", frozenset({"public:read"}), "external:7"),
+    }
+
+    async def send(kinds, **options) -> None:
+        app = FastAPI()
+
+        @app.get("/v1/{kind}")
+        async def read(kind: str, request: Request):
+            if kind in callers:
+                note_caller(request, callers[kind])
+            return {}
+
+        sink = QueueCallSink(request_log_writer(led.app, led.cfg, **options))
+        app.add_middleware(RequestLogMiddleware, sink=sink, client_key=FKEY, sample_rate=1,
+                           slow_ms=60_000, **options)
+        app.add_middleware(RequestIdMiddleware)
+        transport = httpx.ASGITransport(app=app)
+        sink.start()
+        try:
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                for kind in kinds:
+                    assert (await client.get(f"/v1/{kind}")).status_code == 200
+        finally:
+            await sink.stop()
+        assert (sink.written, sink.dropped) == (len(kinds), 0)
+
+    async def apply(statements) -> None:
+        async with led.admin.begin() as conn:
+            for statement in statements:
+                await conn.execute(text(statement))
+
+    await apply(request_log_caller_sql(led.cfg))
+    await apply(request_log_caller_sql(led.cfg))  # 다시 돌려도 된다
+    await send(("server", "external", "nobody"), callers=True)
+    rows = await _rows(
+        led, "SELECT actor, caller_kind, caller_scopes FROM {s}.ops_request_log",
+    )
+    assert {(actor, kind, tuple(scopes or ())) for actor, kind, scopes in rows} == {
+        ("service:pinvi", "server", ("ops:read",)),
+        ("external:7", "external", ("public:read",)),
+        (None, None, ()),
+    }
+    # 옛 이미지의 쓰기도 새 열이 있는 표에 그대로 된다. 되돌린 뒤에도 된다.
+    await send(("server",))
+    await apply(request_log_caller_downgrade_sql(led.cfg))
+    await send(("server",))
 
 
 async def test_request_and_call_log_writers_and_privileges(led) -> None:

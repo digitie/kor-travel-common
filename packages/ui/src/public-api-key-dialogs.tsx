@@ -219,7 +219,7 @@ export function ChangeKeyDialog({ item, scopeText, now, onChange, onClose }: {
   item: ExternalKey; scopeText: string; now: number; onChange: (changes: ExternalKeyChanges) => Promise<void>; onClose: () => void;
 }) {
   const browser = !!item.sites?.length;
-  const [site, setSite] = useState(item.sites?.join(", ") ?? "");
+  const [site, setSite] = useState(() => item.sites?.join(", ") ?? "");
   const [draft, setDraft] = useState<LimitDraft>({ expiry: "keep", date: "", ...limitDraft({ perMinute: item.per_minute, perDay: item.per_day }) });
   const task = useKeyTask("바꾸지 못했습니다. 목록을 새로 읽고 다시 시도해 주세요.");
   const { values, ready } = readLimits(draft, item.expires_at, now);
