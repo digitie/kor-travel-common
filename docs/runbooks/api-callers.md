@@ -31,11 +31,12 @@ require_exports = service_token_dependency(
 )
 ```
 
-- 앱이 뜰 때 `require_usable_service_keys(keys)`를 부른다. 너무 짧거나(32자 미만) 예시 값이거나 서로 다른 이름이 같은 값을 쓰면 멈춘다. 개발 환경은 `strict=False`로 길이와 예시 값 검사를 끈다.
+- 앱이 뜰 때 `require_usable_service_keys(keys)`를 부른다. 너무 짧거나(32자 미만) 예시 값이거나 서로 다른 이름이 같은 값을 쓰면 멈춘다. 개발 환경은 `ServiceKey(…, strict=False)`로 길이와 예시 값 검사를 끈다.
 - 키가 설정되지 않았거나 쓸 수 없는 값이면 막는다. 개발 환경에서 열어 두던 앱만 `allow_unconfigured=True`를 준다. 값이 있는데 쓸 수 없으면 이때도 열지 않는다.
 - 같은 이름의 헤더가 둘 이상이면 값이 맞아도 막는다. 앞단과 앱이 서로 다른 값을 볼 수 있기 때문이다.
 - 응답은 앱이 정한다. 기본(`default_rejection`)은 키가 없거나 접속 주소가 다르면 404, 권한이 없으면 403, 나머지는 401이다. 다른 본문이 필요하면 `on_reject`에서 사유(`reason`)를 앱의 예외로 바꾼다.
 - SHA-256만 설정하던 앱은 `current_sha256`과 `next_sha256`을 준다.
+- 교체할 때 볼 지표를 내려면 프로세스마다 `ServiceTokenUsage`를 하나 만들어 `usage=`로 주고, 지표 뒤에 `exposition()`을 붙인다.
 - 배포 전에 `python -m kortravelcommon.service_tokens 환경변수이름…`으로 값을 보이지 않고 확인한다.
 
 ### 끊김 없이 바꾸기

@@ -83,6 +83,7 @@ function LimitFields({ draft, set, values, keep, disabled }: {
   return (
     <div className="grid gap-3">
       <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid min-w-0 content-start gap-3">
         <Field label="만료" id={`${id}expiry`}>
           <NativeSelect id={`${id}expiry`} className="w-full" value={draft.expiry} disabled={disabled} onChange={(event) => set({ expiry: event.target.value as ExpiryChoice })}>
             {keep && <NativeSelectOption value="keep">그대로</NativeSelectOption>}
@@ -92,6 +93,12 @@ function LimitFields({ draft, set, values, keep, disabled }: {
             <NativeSelectOption value="none">없음</NativeSelectOption>
           </NativeSelect>
         </Field>
+          {draft.expiry === "date" && (
+            <Field label="만료일" id={`${id}date`} error={draft.date && values.expires_at === undefined ? "오늘이나 앞으로의 날짜를 고르세요." : null} help="그날 밤 12시까지 쓸 수 있습니다.">
+              <Input id={`${id}date`} type="date" value={draft.date} disabled={disabled} aria-describedby={`${id}date-help`} onChange={(event) => set({ date: event.target.value })} />
+            </Field>
+          )}
+        </div>
         {limits.map(([name, label, value]) => (
           <Field key={name} label={label} id={`${id}${name}`}>
             <Input id={`${id}${name}`} inputMode="numeric" autoComplete="off" placeholder="없음" value={draft[name]} disabled={disabled}
@@ -100,11 +107,6 @@ function LimitFields({ draft, set, values, keep, disabled }: {
         ))}
       </div>
       <p id={`${id}limits`} className={wrong ? "text-xs text-kt-destructive break-keep" : HELP}>{wrong ? "한도는 1 이상의 숫자로 적으세요." : "한도를 비우면 제한하지 않습니다."}</p>
-      {draft.expiry === "date" && (
-        <Field label="만료일" id={`${id}date`} error={draft.date && values.expires_at === undefined ? "오늘이나 앞으로의 날짜를 고르세요." : null} help="그날 밤 12시까지 쓸 수 있습니다.">
-          <Input id={`${id}date`} type="date" className="sm:max-w-44" value={draft.date} disabled={disabled} aria-describedby={`${id}date-help`} onChange={(event) => set({ date: event.target.value })} />
-        </Field>
-      )}
     </div>
   );
 }

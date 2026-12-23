@@ -179,6 +179,9 @@ it("예전 키에도 한도와 만료일을 넣고, 오늘 쓴 만큼보다 낮�
   type("만료", "date");
   expect((screen.getByRole("button", { name: "저장" }) as HTMLButtonElement).disabled).toBe(true);
   type("만료일", "2027-01-31");
+  // 만료일은 만료 바로 다음이다. 화면과 키보드의 순서가 같다.
+  const order = [...screen.getByRole("dialog").querySelectorAll("select, input")].map((field) => (field as HTMLInputElement).labels?.[0]?.textContent);
+  expect(order).toEqual(["만료", "만료일", "1분 한도(회)", "하루 한도(회)"]);
   press("저장");
   await waitFor(() => expect(calls.onChange).toHaveBeenCalledWith("k3", { per_day: 1000, expires_at: "2027-01-31T23:59:59+09:00" }));
 });
