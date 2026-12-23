@@ -100,7 +100,7 @@ export const POST = createAdminLogoutHandler(adminAuth);
 
 // app/api/auth/password/route.ts
 export const runtime = "nodejs";
-const handle = createAdminPasswordHandler({ ...adminAuth, isAdmin, rotation: adminPasswordRotation });
+const handle = createAdminPasswordHandler({ ...adminAuth, canChangePassword: () => true, rotation: adminPasswordRotation });
 export { handle as GET, handle as POST };
 ```
 
@@ -118,7 +118,7 @@ export { handle as GET, handle as POST };
 
 앱마다 다르게 정하는 값:
 
-- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `isAdmin`, `rotation`, `validFrom`도 계정 이름을 받는다.
+- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `canChangePassword`, `rotation`, `validFrom`도 계정 이름을 받는다.
 - **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 해시처럼 보이는데 읽을 수 없는 값은 설정 오류고, 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
 - **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
 - **기록 형식:** 수집 API가 `AuthEventRecord` 모양이면 `createHttpAuthAuditSink`에 `format: "record"`를 준다. 모르는 키를 거부하는 수집 DTO는 `requestIdIn: "header"` 또는 `"omit"`을 쓴다.

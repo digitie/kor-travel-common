@@ -13,6 +13,7 @@
 | CSS 파일 구성·Tailwind v4 연결·`kt-` 네임스페이스·프로필 스코프·대비 검사 | [스타일 배포](style-delivery.md) |
 | 소비자별 현재 상태·채택 순서·선행 조건 | [소비자](consumers.md) |
 | 관리 UI 서버 세션·로그인 제한·감사·BFF(서버 전용 subpath) | [관리 UI 서버 세션](admin-server-session.md) |
+| 관리자 계정 여러 개(저장소·권한·계정 관리 화면) | [관리자 계정 여러 개](admin-accounts.md) |
 | 소비자별 채택 gate와 현재 판정 | [채택 준비 기준](adoption-readiness.md) |
 | 소비자별 채택 버전(생성물) | [통합 지도](../integration-map.md) |
 | canview 구조·AGENTS 절·규약 대비 채택/변형/제외 | [canview 대조표](canview-checklist.md) |

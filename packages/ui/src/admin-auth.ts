@@ -71,7 +71,7 @@ export type AdminLogoutOptions = AdminAuthOptions & {
 
 export type AdminPasswordHandlerOptions = Pick<AdminAuthOptions, "session" | "origin"> & {
   /** 이 세션(계정 이름)이 자기 비밀번호를 바꿀 수 있는가. */
-  isAdmin: (subject: string) => boolean | Promise<boolean>;
+  canChangePassword: (subject: string) => boolean | Promise<boolean>;
   /** `createPasswordRotation(...)` 또는 같은 계약의 저장소. 세션이 없으면 `subject`는 빈 글자다. */
   rotation: (subject: string) => { handle(request: Request, authenticated: boolean, sameOrigin: boolean): Promise<Response> };
 };
@@ -231,7 +231,7 @@ export function createAdminLogoutHandler(options: AdminLogoutOptions) {
 }
 
 /**
- * `GET`·`POST /api/auth/password`. 세션과 관리자 역할을 확인한 뒤 비밀번호 저장소에 넘긴다. 바꾸면 지금 기기에는 새
+ * `GET`·`POST /api/auth/password`. 세션과 `canChangePassword`를 확인한 뒤 비밀번호 저장소에 넘긴다. 바꾸면 지금 기기에는 새
  * 세션을 준다. 다른 기기의 세션은 `createAdminSession`의 `validFrom`을 준 앱에서 끝난다.
  */
 export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions) {
@@ -243,7 +243,7 @@ export function createAdminPasswordHandler(options: AdminPasswordHandlerOptions)
     if (status === "unavailable" || status === "misconfigured") return reply(503, { error: "UNAVAILABLE" });
     const authenticated = status === "valid";
     const subject = verified.status === "valid" ? verified.subject : "";
-    if (authenticated && !(await options.isAdmin(subject))) return reply(403, { error: "FORBIDDEN" });
+    if (authenticated && !(await options.canChangePassword(subject))) return reply(403, { error: "FORBIDDEN" });
     // 비밀번호 변경은 앱이 Origin 없는 요청을 허용해도 Origin을 요구한다.
     const sameOrigin = isSameOriginRequest(request, { ...options.origin(), allowMissingOrigin: false });
     const response = await options.rotation(subject).handle(request, authenticated, sameOrigin);

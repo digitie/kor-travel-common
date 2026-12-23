@@ -249,7 +249,7 @@ describe("비밀번호 변경", () => {
     const handler = createAdminPasswordHandler({
       session: app.session,
       origin: () => ({ publicOrigins: [ORIGIN], allowMissingOrigin: true }),
-      isAdmin: () => admin,
+      canChangePassword: () => admin,
       rotation: () => ({ handle }),
     });
     const change = (headers: Record<string, string>) => handler(post("/api/auth/password", {}, headers));
@@ -272,7 +272,7 @@ describe("비밀번호 변경", () => {
     let status = 403;
     const handler = createAdminPasswordHandler({
       ...app.base,
-      isAdmin: () => true,
+      canChangePassword: () => true,
       rotation: () => ({ handle: async () => { if (status === 200) changed = at / 1000; return Response.json({}, { status }); } }),
     });
     const change = () => handler(post("/api/auth/password", {}, { cookie: here }));
