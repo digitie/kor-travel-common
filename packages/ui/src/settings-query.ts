@@ -3,7 +3,8 @@
 "use client";
 
 import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
-import { hasAdminRole, type ParsedAdminRoles } from "./admin-identity.js";
+import { hasAdminRole } from "./admin-identity.js";
+import type { AdminRolesState } from "./admin-roles-notice.js";
 import { useOpsQuery } from "./ops-query.js";
 
 export type SettingsState = "loading" | "error" | "denied" | "ready";
@@ -108,8 +109,11 @@ export function useSettingsSessionGuard({ sessionKey, subscribe, recheck }: Sett
 export interface AdminSettingsSessionOptions {
   /** 세션의 계정 이름. 없으면 권한 없음이다. */
   actor: string | null | undefined;
-  /** `parseAdminRoles`나 `useAdminRoles`의 결과. */
-  roles: ParsedAdminRoles;
+  /**
+   * `parseAdminRoles`나 `useAdminRoles`의 결과를 그대로 준다. 역할이 아직 `pending`이면 `loading`으로 본다. 읽기 전용
+   * 화면이 잠깐 보였다가 바뀌지 않는다. 계정(`actor`)도 없으면 권한 없음이다.
+   */
+  roles: AdminRolesState;
   /** 계정 조회가 진행 중인가. 다시 받는 동안도 참이어야 한다. */
   loading: boolean;
   failed: boolean;
@@ -125,7 +129,8 @@ export type AdminSettingsAccount = { username: string; isAdmin: boolean };
 /** 설정 화면의 세션 상태. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 준다. `account`는 돌아와도 유지된다. */
 export function useAdminSettingsSession({ actor, roles, loading, failed, refetch, subscribe }: AdminSettingsSessionOptions) {
   const [revision, setRevision] = useState(0);
-  const status: SettingsState = failed ? "error" : loading ? "loading" : actor?.trim() ? "ready" : "denied";
+  const status: SettingsState = failed ? "error" : loading ? "loading"
+    : !actor?.trim() ? "denied" : roles.status === "pending" ? "loading" : "ready";
   const readyKey = status === "ready" ? JSON.stringify([actor, roles.status, roles.roles, revision]) : null;
   const { expired, isCurrent, guardPasswordSubmit } = useSettingsSessionGuard({
     sessionKey: readyKey,
@@ -142,6 +147,8 @@ export function useAdminSettingsSession({ actor, roles, loading, failed, refetch
   let account = held;
   if (state === "denied") account = null;
   else if (state === "ready" && actor && (held?.username !== actor || held.isAdmin !== isAdmin)) account = { username: actor, isAdmin };
+  // 새 계정의 역할을 기다리는 동안 이전 계정의 화면(임시 비밀번호 창 등)을 남기지 않는다.
+  else if (state !== "ready" && actor?.trim() && held && held.username !== actor) account = null;
   if (account !== held) setHeld(account);
   return {
     sessionKey, state, retry: refetch, account, isAdmin,

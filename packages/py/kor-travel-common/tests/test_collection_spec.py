@@ -4,8 +4,11 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -56,6 +59,14 @@ PURGE = CollectionSpec(
 CATALOG = CollectionCatalog(
     (FERRY, PURGE), {"ferry_timetable": "45 */4 * * *", "purge": "20 4 * * *"}
 )
+
+
+def _broken() -> CollectionCatalog:
+    return replace(CATALOG, specs=(FERRY,))
+
+
+def _without_links() -> CollectionCatalog:
+    return replace(CATALOG, specs=(PURGE,), schedules={"purge": "20 4 * * *"})
 
 
 def _fields(spec: CollectionSpec, **catalog: object) -> set[str]:
@@ -219,6 +230,34 @@ def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.Mo
     assert collection_spec.main([]) == 2
     with pytest.raises(SystemExit):
         collection_spec.main([f"{__name__}:OTHER"])
+
+
+def _run(module: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """앱의 CI처럼 새 프로세스에서 `python -m`으로 실행한다."""
+    return subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", f"kortravelcommon.{module}", *args],
+        cwd=Path(__file__).parent, capture_output=True, text=True, encoding="utf-8",
+        check=False, timeout=60,
+    )
+
+
+def test_python_m_reads_the_catalog_an_app_made() -> None:
+    good = _run("collection_spec", "test_collection_spec:CATALOG")
+    assert (good.returncode, good.stderr) == (0, "")
+    assert good.stdout.startswith("수집 설명 2개")
+    broken = _run("collection_spec", "test_collection_spec:_broken")
+    assert (broken.returncode, broken.stdout) == (1, "")
+    assert "purge: schedule: 설명이 없습니다." in broken.stderr
+    other = _run("collection_spec", "test_collection_spec:INTERNAL")
+    assert (other.returncode, other.stderr.strip()) == (1, "대상이 CollectionCatalog가 아닙니다.")
+    assert _run("collection_spec").returncode == 2
+
+
+def test_python_m_link_check_reads_the_catalog_an_app_made() -> None:
+    checked = _run("collection_links", "test_collection_spec:_without_links")
+    assert (checked.returncode, checked.stderr) == (0, "")
+    assert checked.stdout.startswith("주소 0개")
+    assert _run("collection_links", "test_collection_spec:INTERNAL").returncode == 1
 
 
 def test_link_check_opens_each_url_once_and_never_fails() -> None:

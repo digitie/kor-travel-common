@@ -467,4 +467,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    # `python -m`은 이 파일을 `__main__`으로 읽는다. 앱의 카탈로그는 정식 이름의 클래스이므로
+    # 여기 있는 `main`을 부르면 언제나 "CollectionCatalog가 아닙니다"가 된다.
+    from kortravelcommon import collection_spec
+
+    raise SystemExit(collection_spec.main())

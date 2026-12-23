@@ -168,7 +168,7 @@ export async function proxy(request: NextRequest) {
 
 ## 설정 화면 세션
 
-설정 화면의 세션 훅은 `@kor-travel/ui/settings`의 `useAdminSettingsSession`이 맡는다. 앱은 계정 조회의 상태(`actor`, `roles`, `loading`, `failed`, `refetch`)와 로그아웃 구독만 넘긴다. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 주고 이전 화면의 동작을 막는다.
+설정 화면의 세션 훅은 `@kor-travel/ui/settings`의 `useAdminSettingsSession`이 맡는다. 앱은 계정 조회의 상태(`actor`, `roles`, `loading`, `failed`, `refetch`)와 로그아웃 구독만 넘긴다. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 주고 이전 화면의 동작을 막는다. `roles`에는 `useAdminRoles(body, { pending })`의 결과를 그대로 준다. 역할이 `pending`이면 `state`는 `loading`이고, 계정이 없으면 `denied`, 조회가 실패했으면 `error`다.
 
 ## BFF 프록시
 
