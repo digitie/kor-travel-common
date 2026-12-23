@@ -33,8 +33,8 @@ from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from ..callers import EXTERNAL, EXTERNAL_SCOPE_PREFIX, PUBLIC_READ, Caller
+from ..public_api_keys import hash_public_api_key
 from ..service_tokens import ServiceKey
-from . import hash_public_api_key
 from .store import KST, PublicApiKeyTables, normalize_site
 
 if TYPE_CHECKING:
@@ -49,7 +49,7 @@ __all__ = [
     "Via",
 ]
 
-_LOG = logging.getLogger("kortravelcommon.public_api_keys")
+_LOG = logging.getLogger("kortravelcommon.external_keys")
 
 #: 쌓인 사용량을 쓰고 키 목록을 다시 읽는 간격(초). 다른 프로세스에 폐기가 닿는 상한이다.
 INTERVAL_SECONDS: Final = 5.0
@@ -414,9 +414,9 @@ class PublicApiKeys:
         if failed != self._failed.get(what, False):
             self._failed[what] = failed
             if failed:
-                _LOG.warning("public_api_keys.%s_failed error_type=%s", what, type(exc).__name__)
+                _LOG.warning("external_keys.%s_failed error_type=%s", what, type(exc).__name__)
             else:
-                _LOG.info("public_api_keys.%s_recovered", what)
+                _LOG.info("external_keys.%s_recovered", what)
 
     # ── 지표 ──────────────────────────────────────────────────────────────
 

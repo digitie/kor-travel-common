@@ -22,9 +22,8 @@ from sqlalchemy import MetaData, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from kortravelcommon.public_api_keys import hash_public_api_key
-from kortravelcommon.public_api_keys.runtime import ApiKeyRejected, PublicApiKeys
-from kortravelcommon.public_api_keys.store import (
+from kortravelcommon.external_keys.runtime import ApiKeyRejected, PublicApiKeys
+from kortravelcommon.external_keys.store import (
     KST,
     PublicApiKeyNotEditable,
     PublicApiKeyTables,
@@ -39,6 +38,7 @@ from kortravelcommon.public_api_keys.store import (
     revoke_public_api_key,
     update_public_api_key,
 )
+from kortravelcommon.public_api_keys import hash_public_api_key
 
 pytestmark = pytest.mark.pg
 

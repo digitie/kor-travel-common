@@ -271,7 +271,7 @@ provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.exte
 | `provider_keys` | `secrets` + SQLAlchemy(`pg`·`ops`), 관리 API 오류 변환은 `web` | 관리 화면에서 바꾸는 외부 API 키의 표 선언, 동기·비동기 저장소(`ProviderKeys`·`AsyncProviderKeys`), 30초 갱신, 관리 API 모델, 교체 명령, 지표. 앱용 계약 시험은 `testing.provider_keys`([채택 안내](../../../docs/runbooks/provider-keys-adoption.md)) |
 | `callers` | core | 우리 API를 부른 쪽(`Caller`): 종류, 이름, 권한, 기록에 남길 이름 |
 | `service_tokens` | core, FastAPI 의존성은 `web` | 서버끼리의 키 확인. 지금 키와 다음 키를 함께 받고 용도별 권한을 나눈다. 배포 전 점검은 `python -m kortravelcommon.service_tokens` |
-| `public_api_keys` | core는 생성과 SHA-256, `.store`·`.runtime`은 `pg` 또는 `ops`, FastAPI 의존성은 `web` | 외부에 발급하는 키의 표, 발급·바꾸기·폐기, 만료, 한도, 사용량. [채택 안내](../../../docs/runbooks/api-callers.md) |
+| `external_keys` | `pg` 또는 `ops`, FastAPI 의존성은 `web` | 외부에 발급하는 키의 표, 발급·바꾸기·폐기, 만료, 한도, 사용량. [채택 안내](../../../docs/runbooks/api-callers.md) |
 
 원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.
 

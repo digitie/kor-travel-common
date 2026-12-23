@@ -52,7 +52,7 @@ Map의 권한마다 키와 닿는 곳은 [채택 안내의 표](../runbooks/api-
 - `kortravelcommon.service_tokens`: 키 선언, 비교, 쓸 수 없는 값 검사, 사용 지표, 환경 변수 점검 명령. FastAPI 없이 쓴다.
 - `kortravelcommon.web.service_tokens`: 헤더와 접속 주소 확인, FastAPI 의존성, OpenAPI 표기.
 - `kortravelcommon.callers`와 `web.callers`: 호출자, 요청 기록에 남길 종류와 권한.
-- `kortravelcommon.public_api_keys`: 표 선언, 발급·폐기·목록·사용량, 프로세스 안의 확인과 한도, 관리 API 모델. `web.public_api_keys`: FastAPI 의존성.
+- `kortravelcommon.external_keys`: 표 선언, 발급·폐기·목록·사용량, 프로세스 안의 확인과 한도, 관리 API 모델. `web.external_keys`: FastAPI 의존성.
 - `web.access_log`: 접근 로그에서 주소의 키 가림.
 - `testing.api_callers`: 외부 키가 내부 경로에 들어갈 수 없는지 앱이 확인하는 시험.
 - `@kor-travel/ui/public-api-keys`: 목록, 발급, 바꾸기, 폐기, 사용량 화면. 소유자가 2026-12-23에 승인한 시안대로 만든다.
@@ -68,7 +68,7 @@ Map의 권한마다 키와 닿는 곳은 [채택 안내의 표](../runbooks/api-
 
 ## 예상 변경 파일
 
-- `packages/py/kor-travel-common/src/kortravelcommon/`의 `callers.py`, `service_tokens.py`, `public_api_keys/`, `web/`, `testing/`, `ops/request_log.py`와 시험
+- `packages/py/kor-travel-common/src/kortravelcommon/`의 `callers.py`, `service_tokens.py`, `external_keys/`, `web/`, `testing/`, `ops/request_log.py`와 시험
 - `docs/runbooks/api-callers.md`, `CHANGELOG.md`
 - `packages/ui/src/public-api-keys.tsx`와 시험
 

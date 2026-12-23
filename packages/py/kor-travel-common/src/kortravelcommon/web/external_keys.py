@@ -22,8 +22,8 @@ from fastapi.security import APIKeyHeader, APIKeyQuery
 from starlette.requests import HTTPConnection, Request
 
 from ..callers import PUBLIC_READ, Caller
+from ..external_keys.runtime import ApiKeyRejected, PublicApiKeys, Via
 from ..ops.request_log import route_template
-from ..public_api_keys.runtime import ApiKeyRejected, PublicApiKeys, Via
 from .callers import note_caller
 from .problems import ProblemException
 

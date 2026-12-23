@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from test_public_api_key_runtime import KEY, OTHER, FakeDatabase, row, store, sync  # noqa: E402
+from test_external_key_runtime import KEY, OTHER, FakeDatabase, row, store, sync  # noqa: E402
 
 from kortravelcommon.ops.request_log import RequestLogMiddleware  # noqa: E402
 from kortravelcommon.service_tokens import ServiceKey  # noqa: E402
@@ -27,7 +27,7 @@ from kortravelcommon.web.access_log import (  # noqa: E402
     SecretQueryLogFilter,
     install_access_log_redaction,
 )
-from kortravelcommon.web.public_api_keys import public_api_key_dependency  # noqa: E402
+from kortravelcommon.web.external_keys import public_api_key_dependency  # noqa: E402
 from kortravelcommon.web.service_tokens import service_token_dependency  # noqa: E402
 
 HEADER, SERVICE = "X-App-Api-Key", "X-App-Service-Token"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 외부에 발급한 키 화면의 형식과 계산. 응답 모양은 Python `kortravelcommon.public_api_keys.api`와 같다.
+// 외부에 발급한 키 화면의 형식과 계산. 응답 모양은 Python `kortravelcommon.external_keys.api`와 같다.
 
 import { formatKst, formatRelativeKo, toKstDate } from "./ops-time-format.js";
 

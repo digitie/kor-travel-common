@@ -9,7 +9,7 @@
 | 보내는 방법 | 헤더 | 헤더. 브라우저 지도만 주소에 붙일 수 있다 |
 | 권한 이름 | `ops:read`처럼 앱이 정한다. `public:`은 쓸 수 없다 | 반드시 `public:`으로 시작한다. 기본은 `public:read` 하나 |
 | 바꾸는 방법 | 지금 키와 다음 키를 함께 받다가 바꾼다 | 새 키를 발급하고 옛 키를 폐기한다. 한도와 만료일은 발급한 뒤에도 바꾼다 |
-| 모듈 | `service_tokens`, `web.service_tokens` | `public_api_keys`(`.store`, `.runtime`, `.api`), `web.public_api_keys` |
+| 모듈 | `service_tokens`, `web.service_tokens` | `external_keys`(`.store`, `.runtime`, `.api`), `web.external_keys` |
 
 두 방식 모두 통과하면 `Caller`를 돌려준다. 종류(`server`나 `external`), 이름, 권한, 기록에 남길 이름(`actor`)이 있고 키의 값이나 해시는 없다. 외부 키가 내부 권한을 가진 `Caller`는 만들 수 없다.
 
@@ -152,7 +152,7 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 
 2. 프로세스마다 저장소 하나를 만들고 lifespan에서 `await keys.start()`와 `await keys.stop()`을 부른다. `server_keys`에는 그 앱이 받는 서버 키를 모두 준다. 같은 값이 외부 키로 등록돼 있으면 쓰지 않는다.
 3. `public_api_key_dependency(keys, header=…, query=…)`를 공개 경로에 건다. 자기 규칙으로 키를 꺼내는 앱은 `keys.authenticate(value, via=…, site=…, operation=…)`를 직접 부른다.
-4. 관리 API는 `issue_public_api_key`, `update_public_api_key`, `revoke_public_api_key`, `list_public_api_keys`, `public_api_key_usage`를 감사 기록과 같은 트랜잭션에서 부르고, commit한 뒤 `await keys.refresh()`를 부른다. 모델은 `public_api_keys.api`에 있다. 발급 응답에는 `Cache-Control: no-store`를 붙인다.
+4. 관리 API는 `issue_public_api_key`, `update_public_api_key`, `revoke_public_api_key`, `list_public_api_keys`, `public_api_key_usage`를 감사 기록과 같은 트랜잭션에서 부르고, commit한 뒤 `await keys.refresh()`를 부른다. 모델은 `external_keys.api`에 있다. 발급 응답에는 `Cache-Control: no-store`를 붙인다.
 5. 정리 작업에서 `purge_public_api_key_usage(conn, TABLES, before=오늘-90일)`을 하루 한 번 부른다. 키 10개가 경로 30개를 쓰면 하루 300행이다.
 6. 지표 뒤에 `keys.exposition("앱")`을 붙인다. 확인 결과별 횟수와 받을 수 있는 상태인지가 나오고 키 번호는 없다.
 7. 앱의 라우터 전체로 `testing.api_callers.assert_external_key_stays_outside`를 돌린다. 외부 키를 앱이 읽는 모든 인증 헤더와 주소, Bearer에 넣어 보고 내부 경로가 401, 403, 404만 내는지 본다.
@@ -181,7 +181,7 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 
 ## 요청 기록
 
-의존성을 통과하면 요청 기록(`ops_request_log`)의 `actor`에 이름이 남는다. 외부 키는 `external:<키 번호>`다. 종류와 권한도 남기려면 `request_log_caller_sql(cfg)`를 migration에 넣고, `RequestLogMiddleware`와 `request_log_writer`를 모두 `callers=True`로 켠다. 먼저 열을 만들고 나서 켠다. 운영 콘솔의 읽기 계약은 바뀌지 않는다.
+의존성을 통과하면 요청 기록(`ops_request_log`)의 `actor`에 이름이 남는다. 외부 키는 `external:<키 번호>`다. 종류와 권한도 남기려면 `request_log_caller_sql(cfg)`를 migration에 넣고, `RequestLogMiddleware`와 `request_log_writer`를 모두 `callers=True`로 켠다. 먼저 열을 만들고 나서 켠다. `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다. 안쪽에 두면 `actor_var`로만 남긴 이름이 기록 전에 지워진다. 운영 콘솔의 읽기 계약은 바뀌지 않는다.
 
 ## 앱마다 바꿀 곳
 

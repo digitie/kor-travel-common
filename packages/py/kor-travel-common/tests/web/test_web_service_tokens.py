@@ -3,12 +3,17 @@
 # ruff: noqa: E501
 from __future__ import annotations
 
+import asyncio
 import logging
 
+import httpx
 import pytest
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
+from kortravelcommon.ops.context import actor_var
+from kortravelcommon.ops.request_id import RequestIdMiddleware
+from kortravelcommon.ops.request_log import RequestLogMiddleware
 from kortravelcommon.service_tokens import ServiceKey, ServiceTokenUsage
 from kortravelcommon.web.callers import request_caller
 from kortravelcommon.web.service_tokens import (
@@ -122,3 +127,42 @@ def test_nothing_logs_the_value(caplog):
     assert 'reason="invalid"} 1' in text and 'reason="missing"} 1' in text
     for value in (OLD, NEW, "wrong-value-that-was-sent"):
         assert value not in caplog.text and value not in text
+
+
+@pytest.mark.parametrize("middleware", ["request_id", "request_log"])
+def test_the_caller_does_not_leak_into_the_next_request_on_the_same_connection(middleware):
+    # 연결을 재사용하면 다음 요청이 같은 context에서 돌 수 있다. ASGITransport가 그렇게 부른다.
+    logged: list[dict] = []
+
+    class Sink:
+        def submit(self, row):
+            logged.append(row)
+
+    app = FastAPI()
+    seen: list[str | None] = []
+    require = service_token_dependency(
+        [ServiceKey("exports", NEW, actor="service:pinvi")], header=HEADER
+    )
+
+    @app.get("/inside", dependencies=[Depends(require)])
+    async def inside():
+        seen.append(actor_var.get())
+
+    @app.get("/open")
+    async def is_open():
+        seen.append(actor_var.get())
+
+    if middleware == "request_id":
+        app.add_middleware(RequestIdMiddleware)
+    else:
+        app.add_middleware(RequestLogMiddleware, sink=Sink(), client_key=b"k" * 32, sample_rate=1)
+
+    async def run() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            assert (await client.get("/inside", headers={HEADER: NEW})).is_success
+            assert (await client.get("/open")).is_success
+
+    asyncio.run(run())
+    assert seen == ["service:pinvi", None]
+    assert [row["actor"] for row in logged] in ([], ["service:pinvi", None])

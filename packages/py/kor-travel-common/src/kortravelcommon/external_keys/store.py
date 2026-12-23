@@ -45,7 +45,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from ..callers import PUBLIC_READ, external_scopes
-from . import generate_public_api_key, hash_public_api_key
+from ..public_api_keys import generate_public_api_key, hash_public_api_key
 
 __all__ = [
     "KST",

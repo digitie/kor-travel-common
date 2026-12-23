@@ -21,6 +21,7 @@ def note_caller(connection: HTTPConnection, caller: Caller) -> None:
     connection.state.caller = caller
     connection.state.actor = caller.actor
     # 비동기 의존성에서 부르면 그 요청의 시스템 로그와 외부 호출 기록에도 이름이 남는다.
+    # RequestIdMiddleware와 RequestLogMiddleware가 요청이 끝날 때 되돌린다.
     actor_var.set(caller.actor)
 
 

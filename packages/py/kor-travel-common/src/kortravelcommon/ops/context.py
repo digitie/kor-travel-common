@@ -13,6 +13,7 @@ from collections.abc import Iterator
 
 __all__ = [
     "action_id_var",
+    "actor_scope",
     "actor_var",
     "bind_call_context",
     "request_id_var",
@@ -64,3 +65,17 @@ def bind_call_context(
     finally:
         for var, reset_to in reversed(tokens):
             var.reset(reset_to)
+
+
+@contextlib.contextmanager
+def actor_scope() -> Iterator[None]:
+    """요청 하나가 끝나면 ``actor_var``를 들어올 때의 값으로 되돌린다.
+
+    연결을 재사용하는 서버는 다음 요청을 같은 context에서 처리할 수 있다. 되돌리지 않으면 인증하지
+    않은 다음 요청에 앞 요청의 이름이 남는다.
+    """
+    previous = actor_var.set(actor_var.get())
+    try:
+        yield
+    finally:
+        actor_var.reset(previous)

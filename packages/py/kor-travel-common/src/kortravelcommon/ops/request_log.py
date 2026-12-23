@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..callers import Caller
 from .calllog import CallSink
-from .context import actor_var, request_id_var
+from .context import actor_scope, actor_var, request_id_var
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncEngine
@@ -174,13 +174,14 @@ class RequestLogMiddleware:
                 bytes_out += len(message.get("body") or b"")
             await send(message)
 
-        try:
-            await self.app(scope, receive, capture)
-        finally:
+        with actor_scope():
             try:
-                self._record(scope, status, bytes_out, started, wall)
-            except Exception:  # 기록 실패가 응답을 바꾸지 않는다
-                pass
+                await self.app(scope, receive, capture)
+            finally:
+                try:
+                    self._record(scope, status, bytes_out, started, wall)
+                except Exception:  # 기록 실패가 응답을 바꾸지 않는다
+                    pass
 
     def _record(
         self, scope: dict[str, Any], status: int, bytes_out: int, started: float, wall: float

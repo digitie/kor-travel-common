@@ -17,15 +17,15 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import MetaData
 
-from kortravelcommon.public_api_keys import runtime
-from kortravelcommon.public_api_keys.api import (
+from kortravelcommon.external_keys import runtime
+from kortravelcommon.external_keys.api import (
     PublicApiKeyIssue,
     PublicApiKeyIssued,
     PublicApiKeyUpdate,
     key_item,
 )
-from kortravelcommon.public_api_keys.runtime import ApiKeyRejected, PublicApiKeys
-from kortravelcommon.public_api_keys.store import (
+from kortravelcommon.external_keys.runtime import ApiKeyRejected, PublicApiKeys
+from kortravelcommon.external_keys.store import (
     KST,
     IssuedKey,
     PublicApiKeyRecord,
