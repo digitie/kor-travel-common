@@ -39,9 +39,9 @@ const listSchema = z.object({
   state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
   events: z.array(z.object({ at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
 });
-const changeSchema = z.object({ temporary_password: z.string().optional(), synced: z.boolean().optional() });
+const changeSchema = z.object({ temporary: z.string().optional(), synced: z.boolean().optional() });
 type Account = z.infer<typeof accountSchema>;
-type Action = "create" | "enable" | "disable" | "reset_password" | "set_roles" | "revoke_sessions";
+type Action = "create" | "enable" | "disable" | "reset" | "set_roles" | "revoke_sessions";
 type Change = { action: Action; username: string; roles?: string[] };
 type Confirmed = Change & { action: Exclude<Action, "create"> };
 
@@ -61,7 +61,7 @@ const ERRORS: Record<string, string> = {
 const UNKNOWN_ERROR = "바꾸지 못했습니다. 잠시 뒤에 다시 시도해 주세요.";
 
 const EVENTS: Record<string, string> = {
-  create: "계정을 추가", enable: "계정을 다시 켬", disable: "계정을 사용 중지", reset_password: "비밀번호를 초기화",
+  create: "계정을 추가", enable: "계정을 다시 켬", disable: "계정을 사용 중지", reset: "비밀번호를 초기화",
   set_roles: "권한을 변경", revoke_sessions: "세션을 끊음",
 };
 
@@ -72,7 +72,7 @@ const CONFIRM: Record<Exclude<Action, "create">, { title: (name: string) => stri
     text: "모든 기기에서 바로 로그아웃되고 비밀번호가 지워집니다. 작업 기록은 남습니다. 다시 켜면 임시 비밀번호를 새로 만듭니다.",
     button: "사용 중지",
   },
-  reset_password: {
+  reset: {
     title: name => `${name} 계정의 비밀번호를 초기화할까요?`,
     text: "모든 기기에서 바로 로그아웃됩니다. 임시 비밀번호를 새로 만들어 한 번 보여 줍니다.", button: "초기화",
   },
@@ -191,15 +191,15 @@ function CreateDialog({ options, change, onClose }: {
   </ChangeDialog>;
 }
 
-function TemporaryDialog({ username, password, onClose }: { username: string; password: string; onClose: () => void }) {
+function TemporaryDialog({ username, value, onClose }: { username: string; value: string; onClose: () => void }) {
   const [failed, setFailed] = useState(false);
-  const { copy, copied } = useClipboardCopy(password, { onFailure: () => setFailed(true) });
+  const { copy, copied } = useClipboardCopy(value, { onFailure: () => setFailed(true) });
   // 바깥을 눌러 닫으면 비밀번호를 다시 볼 수 없으므로 버튼으로만 닫는다.
   return <Dialog open><DialogContent className="sm:max-w-md" showCloseButton={false}>
     <DialogHeader><DialogTitle>{username}의 임시 비밀번호</DialogTitle><DialogDescription>이 창을 닫으면 다시 볼 수 없습니다.</DialogDescription></DialogHeader>
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
-        <Input readOnly className="font-mono" value={password} aria-label="임시 비밀번호" autoComplete="off" onFocus={event => event.target.select()} />
+        <Input readOnly className="font-mono" value={value} aria-label="임시 비밀번호" autoComplete="off" onFocus={event => event.target.select()} />
         <AdminButton type="button" variant="outline" onClick={() => { setFailed(false); void copy(); }}>{copied ? "복사됨" : "복사"}</AdminButton>
       </div>
       {failed ? <p role="alert" className="text-sm">복사하지 못했습니다. 직접 선택해 복사하세요.</p> : null}
@@ -237,7 +237,7 @@ function ManageDialog({ account, options, onPick, onClose }: {
         <AdminButton type="button" disabled={!changed || !roles.length} onClick={() => onPick({ action: "set_roles", username, roles })}>권한 저장</AdminButton>
       </div>
       {self ? null : <ManageRow icon={KeyRoundIcon} title="비밀번호 초기화" text="임시 비밀번호를 새로 만듭니다." button="초기화"
-        onClick={() => onPick({ action: "reset_password", username })} />}
+        onClick={() => onPick({ action: "reset", username })} />}
       <ManageRow icon={MonitorXIcon} title="세션 끊기" text="모든 기기에서 로그아웃합니다." button="끊기"
         onClick={() => onPick({ action: "revoke_sessions", username })} />
       {self ? null : <ManageRow icon={PowerIcon} title="사용 중지" text="로그인을 막습니다. 기록은 남습니다." button="사용 중지" destructive
@@ -248,7 +248,7 @@ function ManageDialog({ account, options, onPick, onClose }: {
 
 type Open =
   | { kind: "create" } | { kind: "manage"; account: Account } | { kind: "confirm"; input: Confirmed; first: boolean }
-  | { kind: "temporary"; username: string; password: string } | null;
+  | { kind: "temporary"; username: string; value: string } | null;
 
 const TITLE = "관리자 계정";
 const DESCRIPTION = "사람마다 계정을 하나씩 만드세요. 작업 기록에 계정 이름이 남습니다.";
@@ -264,9 +264,9 @@ function Accounts({ sessionKey, options }: { sessionKey: string | number; option
   const close = () => setOpen(null);
   const label = (role: string) => options.find(option => option.id === role)?.label ?? role;
 
-  async function change(input: Change, password: string) {
+  async function change(input: Change, typed: string) {
     const result = changeSchema.parse(await request({
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, current_password: password }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, current_password: typed }),
     }));
     // 내 세션을 끊었으면 이 화면도 끝난다. 다시 열면 로그인 화면으로 간다.
     if (input.action === "revoke_sessions" && data?.accounts.some(account => account.self && account.username === input.username)) {
@@ -274,7 +274,7 @@ function Accounts({ sessionKey, options }: { sessionKey: string | number; option
       return;
     }
     setUnsynced(result.synced === false);
-    setOpen(result.temporary_password ? { kind: "temporary", username: input.username, password: result.temporary_password } : null);
+    setOpen(result.temporary ? { kind: "temporary", username: input.username, value: result.temporary } : null);
     refresh();
   }
 
@@ -314,7 +314,7 @@ function Accounts({ sessionKey, options }: { sessionKey: string | number; option
     {open?.kind === "confirm" ? <ChangeDialog title={CONFIRM[open.input.action].title(open.input.username)}
       description={CONFIRM[open.input.action].text + (open.first && open.input.action === "disable" ? FIRST_ACCOUNT : "")} button={CONFIRM[open.input.action].button}
       destructive={open.input.action === "disable"} submit={password => change(open.input, password)} onClose={close} /> : null}
-    {open?.kind === "temporary" ? <TemporaryDialog username={open.username} password={open.password} onClose={close} /> : null}
+    {open?.kind === "temporary" ? <TemporaryDialog username={open.username} value={open.value} onClose={close} /> : null}
   </>;
 }
 

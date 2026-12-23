@@ -15,6 +15,7 @@ import { createLoginPathSanitizer } from "../src/navigation.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const ORIGIN = "https://admin.example.test";
+const SIGNER = "session-signing-value-for-tests-0123456789";
 const OWNER = "owner battery staple";
 const WRONG = "wrong battery staple";
 const NEXT = "changed battery staple";
@@ -40,7 +41,7 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const key = `accounts-${(sequence += 1)}`;
   const events: AuthAuditEvent[] = [];
   const common = {
-    audience: key, cookieName: "s", secret: "session-signing-value-for-tests-0123456789",
+    audience: key, cookieName: "s", secret: SIGNER,
     revocations: createMemoryRevocationStore({ key, now }), https: { forceSecure: true }, now,
   };
   const session = createAdminSession({ ...common, validFrom: accounts.validFrom });
@@ -53,7 +54,7 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const limit = createAdminLoginLimit({ key, perAccount: true, now });
   const login = createAdminLoginHandler({ ...auth, ...accounts.login, sanitizeNext, limit });
   const manage = createAdminAccountsHandler({ ...auth, accounts, limit });
-  const password = createAdminPasswordHandler({ ...auth, ...accounts.password });
+  const rotate = createAdminPasswordHandler({ ...auth, ...accounts.password });
   const gate = createAdminPageGate({ ...auth, sanitizeNext, nextPath: accounts.nextPath });
   const send = (target: string, body: unknown, cookie = "", ip = "203.0.113.7", origin = ORIGIN) =>
     new Request(ORIGIN + target, {
@@ -68,12 +69,12 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const listed = async (cookie: string) => (await manage(send("/api/auth/accounts", undefined, cookie))).json();
   const valid = async (cookie: string, which = session) => (await which.verifyRequest(send("/", undefined, cookie))).status;
   const change = (cookie: string, current: string, next: string, version: number) =>
-    password(send("/api/auth/password", { current_password: current, new_password: next, expected_version: version }, cookie));
+    rotate(send("/api/auth/password", { current_password: current, new_password: next, expected_version: version }, cookie));
   /** 계정을 만들고 임시 비밀번호를 바꿔 쓸 수 있게 한다. */
   async function ready(owner: string, username: string, roles: string[], secret: string) {
     const created = await (await act(owner, { action: "create", username, roles })).json();
-    const cookie = cookieOf(await signin(username, created.temporary_password));
-    return cookieOf(await change(cookie, created.temporary_password, secret, 1));
+    const cookie = cookieOf(await signin(username, created.temporary));
+    return cookieOf(await change(cookie, created.temporary, secret, 1));
   }
   return { path, clock, accounts, events, session, signIn, login, manage, gate, send, signin, cookieOf, act, listed, valid, change, ready, bootstrapHash };
 }
@@ -126,7 +127,7 @@ describe("임시 비밀번호", () => {
     const owner = app.cookieOf(await app.signin("admin", OWNER));
     const created = await app.act(owner, { action: "create", username: "kim", roles: ["operator"] });
     expect(created.headers.get("cache-control")).toBe("no-store");
-    const { temporary_password: temporary } = await created.json();
+    const { temporary } = await created.json();
     expect(temporary).toMatch(/^[2-9a-z]{4}(-[2-9a-z]{4}){3}$/);
     expect(readFileSync(app.path).includes(temporary)).toBe(false);
     expect(JSON.stringify([await app.listed(owner), app.events])).not.toContain(temporary);
@@ -151,7 +152,7 @@ describe("임시 비밀번호", () => {
   it("3일이 지나면 틀린 비밀번호와 같은 답을 준다", async () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
-    const { temporary_password: temporary } = await (await app.act(owner, { action: "create", username: "kim", roles: ["operator"] })).json();
+    const { temporary } = await (await app.act(owner, { action: "create", username: "kim", roles: ["operator"] })).json();
     app.clock.ahead += 3 * 24 * 3_600_000;
     const [late, wrong] = [await app.signin("kim", temporary), await app.signin("kim", WRONG)];
     expect([late.status, await late.text()]).toEqual([wrong.status, await wrong.text()]);
@@ -163,13 +164,13 @@ describe("계정 바꾸기", () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
     const lee = await app.ready(owner, "lee", ["operator"], NEXT);
-    for (const action of ["revoke_sessions", "reset_password", "disable"]) {
+    for (const action of ["revoke_sessions", "reset", "disable"]) {
       const kim = await app.ready(owner, `kim-${action.replace("_", "-")}`, ["operator"], NEXT);
       expect(await app.valid(kim)).toBe("valid");
       app.clock.ahead += 1000;
       const response = await app.act(owner, { action, username: `kim-${action.replace("_", "-")}` });
       expect(response.status).toBe(200);
-      expect("temporary_password" in (await response.json())).toBe(action === "reset_password");
+      expect("temporary" in (await response.json())).toBe(action === "reset");
       expect(await app.valid(kim)).toBe("invalid");
     }
     expect([await app.valid(owner), await app.valid(lee)]).toEqual(["valid", "valid"]);
@@ -178,13 +179,13 @@ describe("계정 바꾸기", () => {
     expect((await app.signin("kim-disable", NEXT)).status).toBe(401);
     const enabled = await (await app.act(owner, { action: "enable", username: "kim-disable" })).json();
     app.clock.ahead += 2000;
-    expect((await app.signin("kim-disable", enabled.temporary_password)).status).toBe(200);
+    expect((await app.signin("kim-disable", enabled.temporary)).status).toBe(200);
   });
 
   it("자기 계정과 마지막 관리자를 지킨다", async () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
-    for (const body of [{ action: "disable" }, { action: "reset_password" }, { action: "set_roles", roles: ["operator"] }]) {
+    for (const body of [{ action: "disable" }, { action: "reset" }, { action: "set_roles", roles: ["operator"] }]) {
       expect(await codeOf(await app.act(owner, { username: "admin", ...body }))).toEqual([409, "SELF_CHANGE"]);
     }
     const kim = await app.ready(owner, "kim", ["admin"], NEXT);

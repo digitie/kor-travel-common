@@ -64,10 +64,10 @@ type Row = {
   mustChange: boolean; temporaryUntil: number | null; validFrom: number; lastLoginAt: number | null;
 };
 
-type Action = "create" | "enable" | "disable" | "reset_password" | "set_roles" | "revoke_sessions";
-const ACTIONS: readonly Action[] = ["create", "enable", "disable", "reset_password", "set_roles", "revoke_sessions"];
+type Action = "create" | "enable" | "disable" | "reset" | "set_roles" | "revoke_sessions";
+const ACTIONS: readonly Action[] = ["create", "enable", "disable", "reset", "set_roles", "revoke_sessions"];
 /** 새 임시 비밀번호를 만드는 동작. */
-const ISSUES_PASSWORD: readonly Action[] = ["create", "enable", "reset_password"];
+const ISSUING: readonly Action[] = ["create", "enable", "reset"];
 
 class AccountError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -301,7 +301,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
         const target = find(before, username);
         if (!target) throw new AccountError(404, "NOT_FOUND");
         const self = username === actor;
-        if (self && (action === "disable" || action === "reset_password" || (action === "set_roles" && !wanted.includes(ACCOUNT_ADMIN)))) {
+        if (self && (action === "disable" || action === "reset" || (action === "set_roles" && !wanted.includes(ACCOUNT_ADMIN)))) {
           throw new AccountError(409, "SELF_CHANGE");
         }
         if (action === "enable" ? target.active : !target.active) throw new AccountError(409, "STATE_CHANGED");
@@ -311,7 +311,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
           else db.prepare("UPDATE account SET hash=?,version=version+1 WHERE username=?").run(hash, username);
         }
         if (action === "disable") db.prepare("UPDATE account SET active=0,must_change=0,temporary_until=NULL WHERE username=?").run(username);
-        if (action === "enable" || action === "reset_password") {
+        if (action === "enable" || action === "reset") {
           db.prepare("UPDATE account SET active=1,must_change=1,temporary_until=? WHERE username=?").run(at + TEMPORARY_SECONDS, username);
         }
         // 같은 초에 발급한 세션까지 끝낸다.
@@ -324,7 +324,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   }
 
   async function change(actor: string, version: number, input: { action: Action; username: string; roles: string[] }) {
-    const issues = ISSUES_PASSWORD.includes(input.action);
+    const issues = ISSUING.includes(input.action);
     const password = issues ? temporaryPassword() : null;
     const most = () => Math.max(DEFAULT_ITERATIONS, ...load().map((row) => iterationsOf(row.hash)));
     // 끈 계정의 비밀번호는 아무도 모르는 값으로 바꾼다. 이전 버전으로 되돌려도 로그인할 수 없다.
@@ -337,7 +337,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
     } catch {
       synced = false;
     }
-    return { ok: true, ...(password === null ? {} : { temporary_password: password }), ...(options.onChange ? { synced } : {}) };
+    return { ok: true, ...(password === null ? {} : { temporary: password }), ...(options.onChange ? { synced } : {}) };
   }
 
   return {
@@ -400,11 +400,11 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
       if (state !== "ready") return reply(503, { error: state === "read_only" ? "READ_ONLY" : "UNCONFIGURED" });
       const body = await readBoundedJsonObject(request, BODY_MAX_BYTES);
       if (!body.ok) return reply(400, { error: "INVALID_REQUEST" });
-      const { action, username, current_password: password } = body.value;
+      const { action, username, current_password: typed } = body.value;
       const wanted = body.value.roles ?? [];
       const needsRoles = action === "create" || action === "set_roles";
       if (
-        !ACTIONS.includes(action as Action) || typeof username !== "string" || typeof password !== "string" || !texts(wanted) ||
+        !ACTIONS.includes(action as Action) || typeof username !== "string" || typeof typed !== "string" || !texts(wanted) ||
         (action === "create" && !USERNAME_RE.test(username)) ||
         needsRoles !== wanted.length > 0 || wanted.some((role) => !accounts.roles.includes(role))
       ) {
@@ -413,7 +413,7 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
       let version = 0;
       const clientIp = trustedClientIp(request, { trustedProxyHops: parseTrustedProxyHops(options.trustedProxyHops()) });
       const confirmed = await options.limit.attempt(clientIp, async () => {
-        const result = await accounts.check(password, subject);
+        const result = await accounts.check(typed, subject);
         version = result.row?.version ?? 0;
         return result.ok ? "ok" : "invalid";
       }, subject);

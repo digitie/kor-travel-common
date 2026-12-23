@@ -86,7 +86,7 @@ account_event(at, actor, target, action)     -- 계정 관리 기록
 - 계정은 지우지 않는다. 작업 기록이 가리키는 이름을 다른 사람이 다시 쓰지 못하게 하려는 것이다.
 - 목록에는 아이디, 권한, 상태, 마지막 로그인, 최근 24시간의 로그인 실패 수를 보인다.
 
-HTTP 계약은 `GET /api/auth/accounts`(목록)와 `POST /api/auth/accounts`(`action`과 `current_password`) 두 가지다. `action`은 `create`, `enable`, `disable`, `reset_password`, `set_roles`, `revoke_sessions`다. 오류는 `INVALID_REQUEST`(400), `AUTH_REQUIRED`(401), `INVALID_CREDENTIALS`, `FORBIDDEN`, `INVALID_ORIGIN`(403), `NOT_FOUND`(404), `LAST_ADMIN`, `SELF_CHANGE`, `USERNAME_TAKEN`, `STATE_CHANGED`(409), `RATE_LIMITED`(429), `READ_ONLY`, `UNCONFIGURED`, `UNAVAILABLE`(503)이다.
+HTTP 계약은 `GET /api/auth/accounts`(목록)와 `POST /api/auth/accounts`(`action`과 `current_password`) 두 가지다. `action`은 `create`, `enable`, `disable`, `reset`, `set_roles`, `revoke_sessions`다. 오류는 `INVALID_REQUEST`(400), `AUTH_REQUIRED`(401), `INVALID_CREDENTIALS`, `FORBIDDEN`, `INVALID_ORIGIN`(403), `NOT_FOUND`(404), `LAST_ADMIN`, `SELF_CHANGE`, `USERNAME_TAKEN`, `STATE_CHANGED`(409), `RATE_LIMITED`(429), `READ_ONLY`, `UNCONFIGURED`, `UNAVAILABLE`(503)이다.
 
 ## 6. 권한
 

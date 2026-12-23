@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AdminAccountsSection, AdminFirstPasswordPage } from "../src/settings-accounts.js";
 
+const MINE = "my-password";
 const TEMPORARY = "example-only-0000";
 const account = (username: string, extra = {}) => ({
   username, roles: ["operator"], state: "active", temporary_expires_at: null, last_login_at: 1_766_000_000, failures_24h: 0, self: false, first: false, ...extra,
@@ -32,9 +33,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const manage = async (name: string) => fireEvent.click(await screen.findByRole("button", { name: `${name} 관리` }));
-const confirm = (button: string, password = "my-password") => {
+const confirm = (button: string, typed = MINE) => {
   const dialog = within(screen.getByRole("dialog"));
-  fireEvent.change(dialog.getByLabelText(/내 비밀번호/), { target: { value: password } });
+  fireEvent.change(dialog.getByLabelText(/내 비밀번호/), { target: { value: typed } });
   fireEvent.click(dialog.getByRole("button", { name: button }));
 };
 
@@ -50,13 +51,13 @@ it("계정의 상태와 실패 수, 최근 변경을 보인다", async () => {
 });
 
 it("계정을 추가하고 임시 비밀번호를 한 번만 보인다", async () => {
-  answer.body = { ok: true, temporary_password: TEMPORARY, synced: false };
+  answer.body = { ok: true, temporary: TEMPORARY, synced: false };
   render(<AdminAccountsSection sessionKey="one" />);
   fireEvent.click(await screen.findByRole("button", { name: "계정 추가" }));
   fireEvent.change(screen.getByLabelText(/아이디/), { target: { value: "ops-choi" } });
   confirm("계정 추가");
   expect(await screen.findByLabelText("임시 비밀번호")).toHaveValue(TEMPORARY);
-  expect(posts).toEqual([{ action: "create", username: "ops-choi", roles: ["operator"], current_password: "my-password" }]);
+  expect(posts).toEqual([{ action: "create", username: "ops-choi", roles: ["operator"], current_password: MINE }]);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.getByLabelText("임시 비밀번호")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "전달했습니다" }));
@@ -77,7 +78,7 @@ it("사용 중지는 내 비밀번호로 확인하고, 틀리면 창을 닫지 �
   answer = { status: 200, body: { ok: true } };
   confirm("사용 중지");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(posts.at(-1)).toEqual({ action: "disable", username: "ops-kim", current_password: "my-password" });
+  expect(posts.at(-1)).toEqual({ action: "disable", username: "ops-kim", current_password: MINE });
 });
 
 it("권한을 바꿔야 저장할 수 있고, 내 계정은 끄거나 관리자 권한을 뺄 수 없다", async () => {
@@ -93,7 +94,7 @@ it("권한을 바꿔야 저장할 수 있고, 내 계정은 끄거나 관리자 
   fireEvent.click(screen.getByRole("checkbox", { name: "관리자" }));
   fireEvent.click(screen.getByRole("button", { name: "권한 저장" }));
   confirm("권한 저장");
-  await waitFor(() => expect(posts).toEqual([{ action: "set_roles", username: "ops-kim", roles: ["admin", "operator"], current_password: "my-password" }]));
+  await waitFor(() => expect(posts).toEqual([{ action: "set_roles", username: "ops-kim", roles: ["admin", "operator"], current_password: MINE }]));
 });
 
 it("첫 계정을 끄기 전에 이전 버전으로 되돌릴 때의 영향을 알린다", async () => {
@@ -105,7 +106,7 @@ it("첫 계정을 끄기 전에 이전 버전으로 되돌릴 때의 영향을 �
 });
 
 it("끈 계정은 다시 켜기만 할 수 있다", async () => {
-  answer.body = { ok: true, temporary_password: TEMPORARY };
+  answer.body = { ok: true, temporary: TEMPORARY };
   render(<AdminAccountsSection sessionKey="one" />);
   await manage("ops-park");
   expect(screen.queryByRole("checkbox")).toBeNull();
