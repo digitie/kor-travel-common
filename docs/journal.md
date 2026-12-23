@@ -1,3 +1,18 @@
+## 2026-12-23 — cryptography 51.0.1로 옮기는 앱의 이음 기준
+
+Dagster 1.13.24를 유지한 채 cryptography만 51.0.1로 올리는 앱은 옛 카탈로그 고정으로는 버전 검사를 통과하지 못한다. 옛 기준에서 필요한 값만 바꾼 커밋 세 개를 만들었다. 릴리스가 아니며 main에 병합하지 않는다.
+
+| 커밋 | 바탕 | 바꾼 것 | 쓰는 앱 |
+|---|---|---|---|
+| `b477339549d1679c609916be22471f674e9de681` (태그 `bridge-py-1.11-crypto-51`) | `124cf2b6`, 화면 묶음 1.8.1 | cryptography 51.0.1, Common Python 1.11.0 | forest |
+| `607b8ae89c87dbd63f1eded423d47df119c1f0b1` (태그 `bridge-py-1.11-crypto-51-ui-1.7.4`) | `8e981143`, 화면 묶음 1.7.4 | 위와 같음 | Transport. Geo는 cryptography를 넣을 때 |
+| `8fe9b7a8deae208837d77c91ab538046423ae2a6` (태그 `bridge-crypto-51-py-1.10`) | `124cf2b6`, 화면 묶음 1.8.1 | cryptography 51.0.1만 | PinVi |
+
+앱의 CI가 이 커밋을 내려받으므로 쓰는 동안 브랜치와 태그를 지우지 않는다. 지우는 조건은 [T-513](tasks/T-513-consumer-followups.md#190-다음-패치에서-할-일)에 있다.
+
+- Python 1.11.0으로 바꾼 두 커밋에서는 extra `daemon-pool`과 `dagster-webserver`를 쓸 수 없다. 둘은 Dagster 1.13.35를 요구하며, 그래서 `b4773395`의 자체 시험 2건이 바탕보다 더 실패한다.
+- `8fe9b7a8`에서는 extra `secrets`를 쓸 수 없다. Python 1.10.0의 `secrets`는 cryptography 51을 받지 않는다. PinVi의 lock에는 이 extra가 없다.
+
 ## 2026-12-23 — 외부 API 키 암호화 저장의 공용화 계획
 
 네 앱의 저장·읽기·관리 API·화면·교체 명령을 코드로 비교해 [T-520](tasks/T-520-provider-key-store.md)에 적었다. Transport와 forest가 거의 같아 그 모양을 기준으로 삼았다. 같은 PR에서 cryptography 50.0.2가 만든 고정 암호문을 51이 읽는 시험을 더하고, [gate 안내](runbooks/ci-gate.md)에 쌓은 PR과 `{base}`를 보탰다.

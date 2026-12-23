@@ -81,4 +81,11 @@ SEALED = (
     "gKcaQJyReJWne6m4ErZUPGmvpfAe-lbVY68siTRk74o="
 )
 PLAIN = "시험용-provider-키"
+
+# provider 키로 ASCII만 받는 앱은 이 값을 쓴다. KEYS는 같다.
+SEALED_ASCII = (
+    "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAFBegPnI8womqYGWWCN08UKQ-vy7GAYhoIDpAZYmBGN0"
+    "7DYEWv0U3KWBA3jvH-g_QQW-xDDn3yZvlVWIYuWUAZU="
+)
+PLAIN_ASCII = "test-provider-key-0001"
 ```
