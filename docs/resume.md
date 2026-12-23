@@ -1,3 +1,7 @@
+## 2026-12-23 — 우리 API를 부르는 키의 확인 공용화
+
+공용 코드와 화면을 만들었다([T-524](tasks/T-524-service-tokens.md)). 수집 화면 PR과 같은 버전에 들어간다. 다음은 [채택 안내](runbooks/api-callers.md)의 앱별 표대로 앱 PR을 만드는 것이다. 외부에 실제로 여는 일은 소유자가 따로 정한다.
+
 ## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 후보
 
 버전을 올렸고 태그와 Release는 아직 없다. 여러 관리자 계정([T-523](tasks/T-523-admin-accounts.md))까지 이 버전에 들어간다. 앱은 main의 후보 커밋으로 시험하고 PinVi 관리자 로그인에 먼저 적용한다. 발행은 그 뒤에 한다. 앱이 할 일은 [CHANGELOG](../CHANGELOG.md)의 맨 앞에 있다. 기능은 앱마다 따로 채택할 수 있다.

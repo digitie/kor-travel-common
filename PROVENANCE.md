@@ -227,6 +227,9 @@
 | PV-290 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/_rules.py` | kor-travel-forest | `a66dff2a0ac5b7657015092ca15aa02a1b035d6c` | `backend/app/services/runtime_settings.py` | GPL-3.0 원문 | 앱의 설정·표 모델을 걷어내고 동기·비동기가 함께 쓰는 SQL 함수와 쓰기 잠금으로 바꿨다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
 | PV-291 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/_runtime.py` | kor-travel-forest | `a66dff2a0ac5b7657015092ca15aa02a1b035d6c` | `backend/app/services/runtime_settings.py` | GPL-3.0 원문 | 설정 객체 대신 이름으로 값을 주고 동기·비동기 두 벌로 나눴다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
 | PV-292 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/metrics.py` | kor-travel-transport | `da17d77fb857def4430e476983ec271418eb0658` | `backend/app/core/http_metrics.py` | GPL-3.0 원문 | 접두를 인자로 받고 아직 읽지 못한 상태를 더했다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
+| PV-293 | `packages/py/kor-travel-common/src/kortravelcommon/external_keys/store.py` | kor-travel-map | `125779d15c9a219ce9219f27db602ebe770714bc` | `src/kortravelmap/infra/public_api_keys.py` | GPL-3.0-or-later | 표와 번호 열을 인자로 받고 권한, 만료, 호출 한도, 허용한 사이트, 사용량을 더했다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
+| PV-294 | `packages/py/kor-travel-common/src/kortravelcommon/web/access_log.py` | kor-travel-geo | `f21d41ef20165a735a63a5701c29b77afb509e53` | `src/kortravelgeo/api/log_redaction.py` | GPL-3.0-only | 앱 고유의 가림 규칙과 logger 이름을 인자로 받고 로그 수준은 바꾸지 않는다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
+| PV-295 | `packages/py/kor-travel-common/tests/oracle_map_service_auth.py` | kor-travel-map | `125779d15c9a219ce9219f27db602ebe770714bc` | `packages/kor-travel-map-api/src/kortravelmap/api/auth.py` | GPL-3.0-or-later | 관리 화면 경로와 FastAPI를 빼고 판정만 남겼다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
 
 ### 2026-09-07 출처 대조 정정
 

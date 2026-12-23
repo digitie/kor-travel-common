@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.10.0 · Python 1.12.0
 
-관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인, 여러 관리자 계정을 더한다. 태그와 Release는 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
+관리 화면에 수집 주기와 부하를 보는 화면, 외부 API 키의 암호화 저장, 공용 로그인, 여러 관리자 계정을 더한다. 우리 API를 부르는 키의 확인과 외부 키 관리 화면도 더한다. 태그와 Release는 앱에서 시험한 뒤 만든다. 그 전에는 main의 후보 커밋으로 시험한다.
 
 ### 이관: 앱이 바꿀 것
 
@@ -8,22 +8,24 @@
 
 | 기능 | 새 표 | 환경변수 | 의존성 | 안내 |
 |---|---|---|---|---|
-| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API에서 주기를 바꾸면 `cron` extra | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
+| 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer. Dagster가 없는 API 이미지에서 주기를 바꾸면 `cron` extra(Map, Weather) | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기). **Forest와 Transport는 `proxy.ts`의 화면 진입 검사를 `createAdminPageGate`로 바꾼다** |
 | 여러 관리자 계정 | 앱 DB에는 없음. 비밀번호 저장소에 표를 자동으로 더한다 | 새 것은 없음. **처음 비밀번호는 해시여야 한다. 원문으로 둔 환경은 로그인이 503이므로 먼저 해시로 바꾼다.** `<접두>UI_PASSWORD_DB`를 켠 앱만 계정을 더할 수 있다 | 없음 | [관리자 계정 §10](docs/architecture/admin-accounts.md#10-공용-코드) |
+| 서버끼리의 키 | 없음 | 지금 이름과 값은 그대로. **32자보다 짧은 키는 채택 전에 바꾼다.** 키를 바꿀 때만 `<이름>_NEXT`를 채운다 | `web` extra | [앱마다 바꿀 곳](docs/runbooks/api-callers.md#앱마다-바꿀-곳) |
+| 외부에 발급하는 키 | 키 표에 열 다섯 개, `<키 표>_counters`, `<키 표>_usage` | 없음 | `web`과 `pg` 또는 `ops` | [외부 키 채택](docs/runbooks/api-callers.md#채택) |
 | 수집 시각 | 없음 | 없음 | 없음 | [T-521의 앱별 할 일](docs/tasks/T-521-collection-schedule-spread.md) |
 
 공용 기준의 의존성 정확 버전은 1.9.0·1.11.0과 같다. 세 npm 패키지는 함께 올린다.
 
 앱마다 다른 점은 다음과 같다.
 
-- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다.
-- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다.
-- **forest, Transport:** 키 표는 그대로 두고 자체 저장·읽기 코드를 지운다.
-- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다.
-- **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다.
-- **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다.
+- **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다. 키 설정 화면은 출처를 `description`에 넣고 있어 새 출처 칸과 두 번 보이므로 `description`에서 뺀다. API에 `cron` extra를 더한다. 용도별 권한은 공용 함수로, 공개 API 키는 공용 저장소로 옮긴다.
+- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다. 공개 API 키를 공용 저장소로 옮긴다. VWorld 호환 `?key=`는 그대로다.
+- **forest, Transport:** 외부 API 키의 표는 그대로 두고 자체 저장·읽기 코드를 지운다. 서버끼리의 키는 공용 함수로 확인하고 `_NEXT` 설정을 더한다. Transport는 페이지 표시의 서명도 두 키로 확인한다.
+- **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다. API에 `cron` extra를 더한다. 서버끼리의 키는 공용 함수로 확인하고 `_NEXT` 설정을 더한다.
+- **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다. 외부에 발급한 키를 공용 저장소로 옮긴다. 공개 읽기가 아닌 사용 중인 키가 있으면 migration이 멈춘다.
+- **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다. 우리 API를 부르는 키는 바꿀 것이 없고 받는 앱과 함께 배포하지 않아도 된다.
 - **Manager:** 로그인 규칙만 맞춘다.
 
 ### Breaking
@@ -36,6 +38,7 @@
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
 - `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
+- 요청 ID 미들웨어가 요청을 받을 때 `actor_var`를 비우고, 끝나면 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. **`RequestIdMiddleware`보다 바깥에서 `actor_var`를 정하는 앱은 안쪽으로 옮긴다.** `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
 
 ### 수집 주기와 부하
@@ -51,6 +54,14 @@
 - `kortravelcommon.provider_keys`가 표 선언, 동기·비동기 저장소, 30초 갱신, 관리 API 모델, 명령(`status`, `rotate`, `rotate --check`, `clear`), 지표를 맡는다. 저장한 값을 풀 수 없으면 환경 설정으로 대신하지 않고 그 키를 쓰는 작업만 멈춘다.
 - `kortravelcommon.testing.provider_keys`의 계약 시험을 앱이 자기 DB와 감사 함수로 돌린다.
 - `SecretSettingsForm`에 출처와 저장한 때, "저장한 값 지우기", 상태 글자를 더한다.
+
+### 우리 API를 부르는 키
+
+- `service_tokens`와 `web.service_tokens`가 서버끼리의 키를 확인한다. 지금 키와 다음 키를 함께 받아 멈추지 않고 바꾸며, 용도별 권한을 나눈다. 키가 없거나 쓸 수 없는 값이면 막는다. 어느 키로 들어왔는지 값 없이 센다.
+- `external_keys`가 외부에 발급하는 키의 표, 발급, 바꾸기, 폐기, 사용량을 맡고 `web.external_keys`가 요청을 확인한다. 권한, 만료, 1분과 하루 한도, 허용한 사이트가 있다. 요청은 DB를 기다리지 않고, 폐기와 바꾼 값은 5초 안에 닿는다. 이미 발급한 키는 그대로 된다. 키 값을 만드는 `public_api_keys`는 바뀌지 않는다.
+- 두 방식 모두 `Caller`를 돌려주고 요청 기록에 남는다. 외부 키는 내부 권한을 가질 수 없고, `testing.api_callers`가 앱의 내부 경로마다 처리기가 실행되지 않는지 확인한다. 우리 앱끼리 쓰는 외부 키는 한도와 만료 없이 발급한다.
+- `web.access_log`가 접근 로그의 `key=` 값을 가린다.
+- `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`이 외부 키의 목록, 발급, 바꾸기, 폐기, 사용량을 그린다. 기존 `PublicApiKeyPanel`은 그대로 있다.
 
 ### 관리자 로그인
 

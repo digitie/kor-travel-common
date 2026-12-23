@@ -392,6 +392,10 @@
       "types": "./dist/storage.d.ts",
       "import": "./dist/storage.js"
     },
+    "./public-api-keys": {
+      "types": "./dist/public-api-keys.d.ts",
+      "import": "./dist/public-api-keys.js"
+    },
     "./settings-accounts": {
       "types": "./dist/settings-accounts.d.ts",
       "import": "./dist/settings-accounts.js"

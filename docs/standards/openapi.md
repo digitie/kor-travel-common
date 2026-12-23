@@ -54,7 +54,7 @@
 | M5.1 | 버전 prefix는 신규 앱·신규 표면에서 `/v1`이다. 기존 `/api/v1`(concierge·ktdm)과 pinvi 비버저닝 경로는 등록된 예외이며, BFF 뒤에 있는 앱은 외부 경로가 프론트 route handler에서 정해지므로 `sunset: null`을 허용한다 | `oa` §2.2·Q6 | 없음(예외 유지) |
 | M6 | 좌표 필드명은 `lon`/`lat`, 배열·GeoJSON은 lon-first, CRS는 EPSG:4326, bbox는 `min_lon,min_lat,max_lon,max_lat` 4개 float 파라미터 | map ADR-048, pinvi 문서, geo v2 목표(`oa` §2.7) | geo v1 `x/y` 예외, weather·concierge body 이름 예외 |
 | M7 | 시각은 ISO 8601 offset 포함(tz-aware). 입력은 pydantic `AwareDatetime`으로 받고 offset 없는 값은 거부한다. 앱이 문서로 "offset 없으면 KST 해석"을 택할 수 있으나(pinvi) 기본은 거부다. 저장 tz는 앱 소유 | weather validator, map §1.8, pinvi §4.1(`oa` §2.7) | T-304(C13), ktdm naive UTC 예외 |
-| M8 | 인증은 `components.securitySchemes`에 선언하고 operation별 `security`를 채운다(`APIKeyHeader(scheme_name=...)` + `Security`). 쿠키 세션도 `apiKey in=cookie`로 선언한다 | map 6종·weather 1종(`oa` §2.4) | geo T-483(typegen 재생성 동반), pinvi T-484, concierge T-485, ktdm T-486 |
+| M8 | 인증은 `components.securitySchemes`에 선언하고 operation별 `security`를 채운다(`APIKeyHeader(scheme_name=...)` + `Security`). 쿠키 세션도 `apiKey in=cookie`로 선언한다. 공용 의존성(`service_token_dependency`, `public_api_key_dependency`)은 헤더와 query를 스스로 선언한다 | map 6종·weather 1종(`oa` §2.4) | geo T-483(typegen 재생성 동반), pinvi T-484, concierge T-485, ktdm T-486 |
 | M8.1 | 앱 고유 헤더 이름은 `X-<AppId>-<Purpose>` 형식이다. `<Purpose>` 어휘: `Api-Key`, `Service-Token`, `Actor`, `Roles`, `Admin-Proxy-Secret`, `Ops-Token`, `Ops-Scope`. `<AppId>`는 풀네임(`Kor-Travel-Map`)이든 약어(`KTG`·`KTC`)든 앱이 소유하되 앱당 하나만 쓴다(D-22). 공통 헤더 `X-Request-ID`·`Idempotency-Key`·`If-Match`·`Retry-After`·`ETag`는 접두를 붙이지 않는다. 어휘 밖 Purpose는 예외 등록 | geo `X-KTG-*`, map `X-Kor-Travel-Map-*`, concierge `X-KTC-*`, weather 소문자 `x-admin-token`(`oa` §2.4) | weather `x-admin-token` 예외 |
 | M9 | export 산출물은 운영이 실제로 제공하는 표면이다. 환경 플래그에 따라 등장하는 route는 export 시 production 자세로 계산하거나 테스트로 차단한다 | map `test_openapi_contract_is_the_production_surface.py`(`oa` §3.1 M9) | weather export `development` 강제 → T-481 재검증 |
 | M10 | map OpenAPI 산출물(`openapi.json`·`openapi.user.json`·`openapi.service.json`) 변경은 pinvi·ktdm의 sha256 pin 갱신 PR을 동반하지 않으면 머지하지 않는다. common은 이 pin 계약을 흡수하지 않는다(매트릭스 B10) | pinvi `test_kor_travel_map_contract.py`, ktdm runtime pin(`oa` §2.11; [매트릭스](../survey/commonality-matrix.md) §4.1 B10) | T-480 |
@@ -84,7 +84,7 @@
 | ID | 규칙 | 근거 |
 |---|---|---|
 | N1 | 와이어와 다른 에러 스키마를 스펙에 남기지 않는다(자동 422 `HTTPValidationError`가 스펙에 있는데 실제는 problem+json인 상태) | airport 스펙-와이어 불일치(`oa` §2.5; [airport 인벤토리](../survey/inventory/kor-travel-airport.md) §4.1) |
-| N2 | 신규 표면에서 API 키를 query string으로 받지 않는다. VWorld 호환 `?key=`는 문서화된 legacy 예외로만 | map T-VN-H01(접근 로그·Referer 유출) |
+| N2 | 신규 표면에서 API 키를 query string으로 받지 않는다. VWorld 호환 `?key=`는 문서화된 legacy 예외로만. 브라우저 지도처럼 헤더를 붙일 수 없는 곳은 허용한 사이트를 적은 공개 읽기 키만 예외다([채택 안내](../runbooks/api-callers.md#주소에-붙이는-키)) | map T-VN-H01(접근 로그·Referer 유출) |
 | N3 | 신규 표면에서 FastAPI 기본 `{detail}` 에러 본문을 쓰지 않는다 | concierge·ktdm 현행 |
 | N4 | pydantic 검증 오류의 `input`/`ctx`/`url`을 응답에 그대로 싣지 않는다 | geo ADR-061, weather `_safe_errors`; map은 원본을 실으므로 T-480에서 검토 |
 | N5 | 신규 표면에서 `x`/`y`, `lng`, `latitude`/`longitude` 혼용을 만들지 않는다 | geo v1·pinvi bbox 문서·weather/concierge body |

@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# ruff: noqa: E501
+"""공개 API 키를 확인하는 FastAPI 의존성(extra ``web``).
+
+::
+
+    require_public_read = public_api_key_dependency(keys, header="X-App-Api-Key")
+    router = APIRouter(dependencies=[Depends(require_public_read)])
+
+헤더로 받는 것이 기본이다. 브라우저 지도처럼 헤더를 붙일 수 없는 곳만 ``query="key"``를 준다. 이때는
+접근 기록에 키가 남으므로 :func:`~kortravelcommon.web.access_log.install_access_log_redaction`도 켠다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from typing import Final
+
+from fastapi import HTTPException, Security
+from fastapi.security import APIKeyHeader, APIKeyQuery
+from starlette.requests import HTTPConnection, Request
+
+from ..callers import PUBLIC_READ, Caller
+from ..external_keys.runtime import ApiKeyRejected, PublicApiKeys, Via
+from ..ops.request_log import route_template
+from .callers import note_caller
+from .problems import ProblemException
+
+__all__ = ["check_public_api_key", "public_api_key_dependency", "public_api_key_rejection"]
+
+_RESPONSES: Final[dict[str, tuple[int, str, str]]] = {
+    "unavailable": (503, "API_KEY_UNAVAILABLE", "API 키를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    "missing": (401, "API_KEY_REQUIRED", "API 키가 필요합니다."),
+    "duplicate": (401, "API_KEY_INVALID", "API 키는 하나만 보내야 합니다."),
+    "invalid": (401, "API_KEY_INVALID", "유효한 API 키가 아닙니다."),
+    "expired": (401, "API_KEY_EXPIRED", "만료된 API 키입니다."),
+    "query": (403, "API_KEY_QUERY_FORBIDDEN", "이 키는 주소에 붙여 쓸 수 없습니다. 헤더로 보내세요."),
+    "site": (403, "API_KEY_SITE_FORBIDDEN", "이 키를 쓸 수 있는 사이트가 아닙니다."),
+    "scope": (403, "API_KEY_SCOPE_FORBIDDEN", "이 키로 할 수 없는 요청입니다."),
+    "limit": (429, "RATE_LIMITED", "호출 한도를 넘었습니다. 잠시 후 다시 시도해 주세요."),
+}
+
+
+def public_api_key_rejection(rejected: ApiKeyRejected) -> HTTPException:
+    """사유별 기본 응답. ``Retry-After``는 429와 503에 붙는다."""
+    status, code, detail = _RESPONSES[rejected.reason]
+    return ProblemException(status, detail, code=code, retry_after=rejected.retry_after)
+
+
+def check_public_api_key(
+    connection: HTTPConnection, keys: PublicApiKeys, *, header: str, query: str | None = None,
+    scope: str = PUBLIC_READ,
+) -> Caller:
+    """헤더나 주소의 키를 확인한다. 통과하지 못하면 :class:`ApiKeyRejected`.
+
+    헤더가 있으면 주소의 키는 보지 않는다. 틀린 헤더를 주소의 키로 대신하지 않는다. 이벤트 루프에서
+    부른다(호출 수를 잠금 없이 센다).
+    """
+    via: Via = "header"
+    values = connection.headers.getlist(header)
+    if query is not None and not any(value.strip() for value in values):
+        via, values = "query", connection.query_params.getlist(query)
+    if len(values) > 1:
+        raise keys.reject("duplicate")
+    caller = keys.authenticate(
+        values[0] if values else None, via=via, scope=scope, operation=route_template(connection.scope),
+        site=connection.headers.get("origin") or connection.headers.get("referer"),
+    )
+    note_caller(connection, caller)
+    return caller
+
+
+def public_api_key_dependency(
+    keys: PublicApiKeys | Callable[[Request], PublicApiKeys], *, header: str,
+    query: str | None = None, scope: str = PUBLIC_READ,
+    on_reject: Callable[[ApiKeyRejected], Exception] = public_api_key_rejection,
+    scheme_name: str | None = None, description: str | None = None,
+) -> Callable[..., Awaitable[Caller]]:
+    """``Depends(...)``에 거는 의존성을 만든다. ``keys``는 저장소나 요청마다 부르는 함수다.
+
+    ``scheme_name``을 주면 OpenAPI의 ``securitySchemes``에 나온다. 주소로도 받으면 이름 뒤에
+    ``Query``를 붙인 것이 하나 더 나온다.
+    """
+
+    def check(request: Request) -> Caller:
+        try:
+            store = keys if isinstance(keys, PublicApiKeys) else keys(request)
+            return check_public_api_key(request, store, header=header, query=query, scope=scope)
+        except ApiKeyRejected as rejected:
+            raise on_reject(rejected) from None
+
+    if scheme_name is None:
+
+        async def dependency(request: Request) -> Caller:
+            return check(request)
+
+        return dependency
+
+    # 문서에만 쓴다. 확인은 request로 한다.
+    in_header = APIKeyHeader(
+        name=header, scheme_name=scheme_name, description=description, auto_error=False
+    )
+    if query is None:
+
+        async def documented(request: Request, _h: str | None = Security(in_header)) -> Caller:
+            del _h
+            return check(request)
+
+        return documented
+
+    in_query = APIKeyQuery(
+        name=query, scheme_name=f"{scheme_name}Query", auto_error=False,
+        description="브라우저 지도용. 접근 기록에 남기 쉬우므로 헤더를 쓸 수 있으면 헤더를 쓴다.",
+    )
+
+    async def documented_query(
+        request: Request, _h: str | None = Security(in_header),
+        _q: str | None = Security(in_query),
+    ) -> Caller:
+        del _h, _q
+        return check(request)
+
+    return documented_query

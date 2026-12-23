@@ -1192,7 +1192,7 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 - 측정하는 DB 역할과 수집이 쓰는 DB 역할이 같다. 다르면 DB 값이 비어 있다.
 - 수집의 DB 연결 이름이 `dagster-run:<실행 번호 앞 8자>`이고, 컨테이너의 `/tmp`에 쓸 수 있다.
 - 서버 값을 보이려면 [자원 화면](../architecture/ops-console.md)의 `ResourceReader`와 `ops_monitor.db_activity()`가 이미 있어야 한다. 없어도 나머지는 동작하고 그 칸만 비어 있다.
-- 주기를 바꾸는 앱의 API에 `dagster`나 `croniter`가 있다. 없으면 `kor-travel-common[cron]`을 더한다. 둘 다 없으면 API가 뜰 때 실패한다. 지금 Map의 API가 그렇다.
+- 주기를 바꾸는 앱에서 API 이미지에 Dagster가 없으면 `kor-travel-common[cron]`을 더한다. Map과 Weather의 API가 그렇다. `dagster`와 `croniter`가 둘 다 없으면 API가 뜰 때 실패한다.
 - Map은 저장된 주기가 있는지 `SELECT`로 먼저 본다. 있으면 새 기본값보다 그 값이 이긴다.
 
 ### 1. 표를 만든다
