@@ -49,6 +49,8 @@ from . import generate_public_api_key, hash_public_api_key
 __all__ = [
     "KST",
     "IssuedKey",
+    "PublicApiKeyChange",
+    "PublicApiKeyNotEditable",
     "PublicApiKeyRecord",
     "PublicApiKeyTables",
     "UsageRow",
@@ -60,11 +62,15 @@ __all__ = [
     "public_api_key_upgrade_sql",
     "public_api_key_usage",
     "purge_public_api_key_usage",
+    "public_api_key_admin_guard_sql",
     "revoke_public_api_key",
+    "update_public_api_key",
 ]
 
 KST: Final = timezone(timedelta(hours=9), "KST")
 LABEL_MAX_LENGTH: Final = 80
+#: 발급한 뒤에 바꿀 수 있는 것.
+EDITABLE: Final = ("per_minute", "per_day", "expires_at", "sites")
 _ID_TYPES: Final = {"uuid": Uuid, "integer": Integer, "bigint": BigInteger}
 _REQUIRED: Final = (
     "key_hash", "key_hint", "label", "state", "created_at", "created_by", "revoked_at", "revoked_by",
@@ -216,6 +222,26 @@ def public_api_key_downgrade_sql(tables: PublicApiKeyTables) -> list[str]:
     ]
 
 
+def public_api_key_admin_guard_sql(
+    tables: PublicApiKeyTables, *, scope_column: str = "scope", allowed: str = "read"
+) -> str:
+    """권한 열 하나를 쓰던 앱의 migration 맨 앞에 넣는다. 공개 읽기가 아닌 사용 중인 키가 있으면 멈춘다.
+
+    외부 키는 내부 권한을 가질 수 없으므로 그런 키를 조용히 줄이거나 넓히지 않고 사람에게 알린다.
+    """
+    if not scope_column.isidentifier() or not allowed.isalnum():
+        raise ValueError("열 이름과 허용할 값의 형식이 아닙니다")
+    return (
+        "DO $$ DECLARE found bigint; BEGIN\n"
+        f"  SELECT count(*) INTO found FROM {tables.keys.fullname}\n"
+        f"    WHERE state = 'active' AND {scope_column} IS DISTINCT FROM '{allowed}';\n"
+        "  IF found > 0 THEN\n"
+        "    RAISE EXCEPTION '공개 읽기가 아닌 사용 중인 외부 키가 %개 있습니다. "
+        "옮기거나 폐기한 뒤 다시 실행하세요', found;\n"
+        "  END IF;\nEND $$"
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class PublicApiKeyRecord:
     """관리 화면이 보는 키 하나. 원문과 지문은 없다.
@@ -255,6 +281,28 @@ class IssuedKey:
     record: PublicApiKeyRecord = field()
 
 
+class PublicApiKeyNotEditable(ValueError):
+    """폐기했거나 만료된 키는 되살리지 않는다. 새로 발급한다."""
+
+
+@dataclass(frozen=True, slots=True)
+class PublicApiKeyChange:
+    """바꾸기 전과 후. ``changed``를 감사 기록에 남긴다. 키의 값과 지문은 없다."""
+
+    before: PublicApiKeyRecord
+    after: PublicApiKeyRecord
+
+    @property
+    def changed(self) -> dict[str, dict[str, Any]]:
+        """바뀐 항목만 ``{이름: {"before": …, "after": …}}``. JSON으로 바로 쓸 수 있다."""
+        found = {}
+        for name in EDITABLE:
+            old, new = getattr(self.before, name), getattr(self.after, name)
+            if old != new:
+                found[name] = {"before": _plain(old), "after": _plain(new)}
+        return found
+
+
 @dataclass(frozen=True, slots=True)
 class UsageRow:
     key_id: str
@@ -288,6 +336,18 @@ def _limit(value: int | None, name: str) -> int | None:
     return value
 
 
+def _plain(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return list(value) if isinstance(value, tuple) else value
+
+
+def _expiry(value: datetime | None, now: datetime) -> datetime | None:
+    if value is not None and (value.utcoffset() is None or value <= now):
+        raise ValueError("만료일은 시간대가 있는 앞으로의 시각입니다")
+    return value
+
+
 def _record(tables: PublicApiKeyTables, row: Mapping[str, Any]) -> PublicApiKeyRecord:
     sites = row["sites"]
     return PublicApiKeyRecord(
@@ -317,13 +377,11 @@ async def issue_public_api_key(
     name = label.strip()
     if not 0 < len(name) <= LABEL_MAX_LENGTH or not name.isprintable():
         raise ValueError(f"이름은 1~{LABEL_MAX_LENGTH}자입니다")
-    if expires_at is not None and (expires_at.utcoffset() is None or expires_at <= moment):
-        raise ValueError("만료일은 시간대가 있는 앞으로의 시각입니다")
     value = generate_public_api_key()
     values: dict[str, Any] = {
         "key_hash": hash_public_api_key(value), "key_hint": value[-6:], "label": name, "state": "active",
         "created_at": moment, "created_by": created_by, "scopes": sorted(external_scopes(scopes)),
-        "expires_at": expires_at, "per_minute": _limit(per_minute, "1분 한도"),
+        "expires_at": _expiry(expires_at, moment), "per_minute": _limit(per_minute, "1분 한도"),
         "per_day": _limit(per_day, "하루 한도"), "sites": sorted({normalize_site(site) for site in sites}),
     }
     if isinstance(tables.id.type, Uuid):
@@ -350,6 +408,51 @@ async def revoke_public_api_key(
     )
     row = result.mappings().one_or_none()
     return None if row is None else _record(tables, row)
+
+
+async def update_public_api_key(
+    conn: Executor, tables: PublicApiKeyTables, key_id: object, changes: Mapping[str, Any],
+    *, now: datetime | None = None,
+) -> PublicApiKeyChange | None:
+    """한도, 만료일, 허용한 사이트를 바꾼다. 없는 키면 ``None``.
+
+    ``changes``에는 바꿀 것만 넣는다(:data:`EDITABLE`). 빠진 항목은 그대로 두므로 두 사람이 서로 다른
+    항목을 동시에 바꿔도 섞이지 않는다. 폐기했거나 만료된 키는 :class:`PublicApiKeyNotEditable`이다.
+    ``sites``는 사이트를 적어 발급한 키만, 하나 이상으로 바꿀 수 있다. 쓰는 곳은 바꾸지 못한다.
+
+    같은 트랜잭션에서 결과의 ``changed``를 감사 기록에 남기고, commit한 뒤 ``PublicApiKeys.refresh()``를
+    부른다. 다른 프로세스에는 몇 초 안에 닿는다. 그날 센 호출 수는 그대로다.
+    """
+    moment = now or datetime.now(UTC)
+    unknown = set(changes) - set(EDITABLE)
+    if unknown or not changes:
+        raise ValueError("바꿀 수 있는 것은 한도, 만료일, 허용한 사이트입니다")
+    values = dict(changes)
+    for name, label in (("per_minute", "1분 한도"), ("per_day", "하루 한도")):
+        if name in values:
+            _limit(values[name], label)
+    _expiry(values.get("expires_at"), moment)
+    if "sites" in values:
+        values["sites"] = sorted({normalize_site(site) for site in values["sites"] or ()})
+        if not values["sites"]:
+            raise ValueError("허용할 사이트를 하나 이상 적습니다")
+    found = tables.key_id(key_id)
+    if found is None:
+        return None
+    row = (await conn.execute(
+        select(*_columns(tables)).where(tables.id == found).with_for_update()
+    )).mappings().one_or_none()
+    if row is None:
+        return None
+    before = _record(tables, row)
+    if before.status(moment) != "active":
+        raise PublicApiKeyNotEditable("폐기했거나 만료된 키는 바꿀 수 없습니다. 새로 발급하세요")
+    if "sites" in values and not before.sites:
+        raise ValueError("사이트를 적어 발급한 키만 허용할 사이트를 바꿀 수 있습니다")
+    result = await conn.execute(
+        update(tables.keys).where(tables.id == found).values(**values).returning(*_columns(tables))
+    )
+    return PublicApiKeyChange(before, _record(tables, result.mappings().one()))
 
 
 async def list_public_api_keys(

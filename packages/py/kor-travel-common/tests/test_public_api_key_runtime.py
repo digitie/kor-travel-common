@@ -18,7 +18,12 @@ from pydantic import ValidationError
 from sqlalchemy import MetaData
 
 from kortravelcommon.public_api_keys import runtime
-from kortravelcommon.public_api_keys.api import PublicApiKeyIssue, PublicApiKeyIssued, key_item
+from kortravelcommon.public_api_keys.api import (
+    PublicApiKeyIssue,
+    PublicApiKeyIssued,
+    PublicApiKeyUpdate,
+    key_item,
+)
 from kortravelcommon.public_api_keys.runtime import ApiKeyRejected, PublicApiKeys
 from kortravelcommon.public_api_keys.store import (
     KST,
@@ -485,6 +490,15 @@ def test_issue_request_defaults_to_public_read_and_requires_explicit_limits():
             base.pop("per_day")
         with pytest.raises(ValidationError):
             PublicApiKeyIssue.model_validate({**base, **wrong})
+
+
+def test_update_request_tells_no_limit_from_not_sent():
+    assert PublicApiKeyUpdate.model_validate({"per_day": None}).changes == {"per_day": None}
+    body = PublicApiKeyUpdate.model_validate({"per_minute": 5, "sites": ["https://A.example/"]})
+    assert body.changes == {"per_minute": 5, "sites": ["https://a.example"]}
+    for wrong in ({}, {"sites": []}, {"sites": None}, {"per_day": 0}, {"scopes": ["public:read"]}, {"state": "active"}):
+        with pytest.raises(ValidationError):
+            PublicApiKeyUpdate.model_validate(wrong)
 
 
 def test_only_the_issue_response_has_the_value():

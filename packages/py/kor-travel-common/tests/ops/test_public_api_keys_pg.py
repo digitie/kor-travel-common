@@ -26,15 +26,18 @@ from kortravelcommon.public_api_keys import hash_public_api_key
 from kortravelcommon.public_api_keys.runtime import ApiKeyRejected, PublicApiKeys
 from kortravelcommon.public_api_keys.store import (
     KST,
+    PublicApiKeyNotEditable,
     PublicApiKeyTables,
     issue_public_api_key,
     list_public_api_keys,
+    public_api_key_admin_guard_sql,
     public_api_key_downgrade_sql,
     public_api_key_tables,
     public_api_key_upgrade_sql,
     public_api_key_usage,
     purge_public_api_key_usage,
     revoke_public_api_key,
+    update_public_api_key,
 )
 
 pytestmark = pytest.mark.pg
@@ -177,6 +180,75 @@ async def test_issue_list_use_and_revoke(db):
     await keys.refresh()
     assert reason(keys, issued.value, **site) == "invalid"
     assert keys.authenticate(LEGACY)
+
+
+async def change(db: Database, key_id: str, **changes):
+    async with db.app.begin() as conn:
+        return await update_public_api_key(conn, db.tables, key_id, changes)
+
+
+@both
+async def test_limits_expiry_and_sites_change_without_a_new_key(db):
+    issued = await issue(db, per_day=2)
+    here, other = await db.store(), await db.store()
+    here.authenticate(issued.value), here.authenticate(issued.value)
+    assert reason(here, issued.value) == "limit"
+    result = await change(db, issued.record.id, per_day=3)
+    assert result.changed == {"per_day": {"before": 2, "after": 3}}
+    await here.flush()
+    for keys in (here, other):  # 다음 읽기에 닿고, 그날 센 수는 이어진다
+        await keys.refresh()
+    here.authenticate(issued.value)
+    assert reason(here, issued.value) == "limit"
+    until = datetime.now(UTC) + timedelta(days=1)
+    result = await change(db, issued.record.id, expires_at=until, per_minute=5, per_day=None)
+    assert result.changed["expires_at"] == {"before": None, "after": until.isoformat()}
+    assert (result.after.per_minute, result.after.per_day) == (5, None)
+    # 이 기능 전에 발급한 키에도 한도를 넣는다. 받는 방법은 그대로다.
+    async with db.app.connect() as conn:
+        old = next(r for r in await list_public_api_keys(conn, db.tables) if r.label == "예전 키")
+    assert (await change(db, old.id, per_minute=1)).after.sites is None
+    await here.refresh()
+    assert here.authenticate(LEGACY, via="query") and reason(here, LEGACY) == "limit"
+
+
+@both
+async def test_only_live_keys_change_and_the_place_of_use_stays(db):
+    server = await issue(db)
+    browser = await issue(db, sites=["https://a.example"])
+    assert (await change(db, browser.record.id, sites=["https://b.example/"])).after.sites == ("https://b.example",)
+    for key_id, changes in ((server.record.id, {"sites": ["https://a.example"]}), (browser.record.id, {"sites": []}),
+                            (server.record.id, {"scopes": ["public:prices"]}), (server.record.id, {"state": "active"}),
+                            (server.record.id, {"per_day": 0}), (server.record.id, {}),
+                            (server.record.id, {"expires_at": datetime.now(UTC) - timedelta(seconds=1)})):
+        with pytest.raises(ValueError):
+            await change(db, key_id, **changes)
+    assert await change(db, "nope", per_day=1) is None
+    async with db.app.begin() as conn:
+        await revoke_public_api_key(conn, db.tables, server.record.id, revoked_by="admin")
+    keys = db.tables.keys.fullname
+    await db.run(f"UPDATE {keys} SET expires_at = now() - interval '1 second' WHERE label = '지도' AND state = 'active'")
+    for key_id in (server.record.id, browser.record.id):
+        with pytest.raises(PublicApiKeyNotEditable):
+            await change(db, key_id, expires_at=None)
+
+
+@both
+async def test_two_admins_changing_different_things_do_not_overwrite_each_other(db):
+    issued = await issue(db)
+    await asyncio.gather(change(db, issued.record.id, per_minute=7), change(db, issued.record.id, per_day=70))
+    row = await db.one(f"SELECT per_minute, per_day FROM {db.tables.keys.fullname} WHERE label = '지도'")
+    assert tuple(row) == (7, 70)
+
+
+@both
+async def test_migration_stops_when_an_external_key_has_an_internal_scope(db):
+    keys, guard = db.tables.keys.fullname, public_api_key_admin_guard_sql(db.tables)
+    await db.run(f"ALTER TABLE {keys} ADD COLUMN scope text NOT NULL DEFAULT 'read'", guard)
+    await db.run(f"UPDATE {keys} SET scope = 'admin'")
+    with pytest.raises(DBAPIError, match="1개 있습니다"):
+        await db.run(guard)
+    await db.run(f"UPDATE {keys} SET state = 'revoked'", guard)
 
 
 @both

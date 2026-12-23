@@ -186,4 +186,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-520](tasks/T-520-provider-key-store.md) | IN_PROGRESS | P2 | 관리 화면에서 바꾸는 외부 API 키의 암호화 저장 공용화 | 없음 |
 | [T-521](tasks/T-521-collection-schedule-spread.md) | IN_PROGRESS | P2 | 정기 수집·정리 작업의 간격과 시각 조정 | 없음 |
 | [T-522](tasks/T-522-schedule-settings.md) | IN_PROGRESS | P3 | 관리 화면에서 Dagster 수집 주기 바꾸기 | 없음 |
-| [T-524](tasks/T-524-service-tokens.md) | IN_PROGRESS | P2 | 서버끼리 쓰는 접근 키의 확인 공용화와 끊김 없는 교체 | 없음 |
+| [T-524](tasks/T-524-service-tokens.md) | IN_PROGRESS | P2 | 서버끼리의 키와 외부에 발급하는 키의 확인 공용화 | 없음 |

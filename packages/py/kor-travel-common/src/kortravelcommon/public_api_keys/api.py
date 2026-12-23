@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from ..callers import PUBLIC_READ, external_scopes
 from .store import LABEL_MAX_LENGTH, IssuedKey, PublicApiKeyRecord, UsageRow, normalize_site
@@ -22,6 +22,7 @@ __all__ = [
     "PublicApiKeyIssue",
     "PublicApiKeyIssued",
     "PublicApiKeyItem",
+    "PublicApiKeyUpdate",
     "PublicApiKeyUsageItem",
     "issued_item",
     "key_item",
@@ -51,6 +52,31 @@ class PublicApiKeyIssue(BaseModel):
     sites: list[Annotated[str, AfterValidator(normalize_site)]] = Field(
         default_factory=list, max_length=20
     )
+
+
+class PublicApiKeyUpdate(BaseModel):
+    """발급한 뒤 바꾸는 요청. 보낸 항목만 바꾼다. ``null``은 제한 없음이나 만료 없음이다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expires_at: AwareDatetime | None = None
+    per_minute: Limit | None = None
+    per_day: Limit | None = None
+    sites: Annotated[list[Annotated[str, AfterValidator(normalize_site)]], Field(
+        min_length=1, max_length=20)] | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> PublicApiKeyUpdate:
+        if not self.model_fields_set:
+            raise ValueError("바꿀 항목이 없습니다")
+        if "sites" in self.model_fields_set and self.sites is None:
+            raise ValueError("허용할 사이트를 하나 이상 적습니다")
+        return self
+
+    @property
+    def changes(self) -> dict[str, Any]:
+        """``update_public_api_key``에 그대로 준다."""
+        return {name: getattr(self, name) for name in self.model_fields_set}
 
 
 class PublicApiKeyItem(BaseModel):

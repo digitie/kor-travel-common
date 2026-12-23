@@ -21,6 +21,10 @@
 | ``warmup`` | 기동 warmup·``/ready`` 상태 |
 | ``admin_roles_issues`` | 관리 셸 역할 형식 오류 보고 라우터·상한기(FastAPI, Prometheus 없음) |
 | ``admin_roles_issues_metrics`` | 위 보고의 Prometheus 카운터 도우미(extra ``prometheus`` 필요) |
+| ``service_tokens`` | 앱끼리의 접근 키 확인. 지금 키와 다음 키를 함께 받고 권한을 나눈다 |
+| ``public_api_keys`` | 외부에 발급한 키 확인. 만료, 한도, 허용한 사이트(extra ``pg``·``ops``) |
+| ``callers`` | 확인을 통과한 호출자를 요청에 남기고 읽는다 |
+| ``access_log`` | uvicorn·httpx 로그에서 주소에 붙은 키를 가리는 필터 |
 | ``metrics_auth`` | Prometheus ``/metrics``용 지표 전용 Bearer 의존성(fail-closed, 상수 시간) |
 
 채택 절차는 ``docs/runbooks/web-layer-adoption.md``가 정본이다.
