@@ -1,3 +1,7 @@
+## 2026-12-23 — 정기 수집 간격과 시각 조사
+
+[보고서](reports/2026-12-23-collection-schedule.md)와 [T-521](tasks/T-521-collection-schedule-spread.md)에 앱 7개의 정기 작업 시각과 추천안을 정리했고, 소유자가 모두 승인했다. 다음은 적용이다. transport 네 개는 운영에 먼저 넣고 코드는 다음 common 릴리스 때 맞춘다. Map은 1월 4일에 시작하는 인허가 적재가 끝난 뒤 1월 18일 전에 배포한다. 적용 7일 뒤 다시 잰다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다. 다음은 앱별 채택 PR이다. 정책 기준은 `f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1`이며, 앱의 code server보다 공용 Dagster host를 먼저 올린다.
