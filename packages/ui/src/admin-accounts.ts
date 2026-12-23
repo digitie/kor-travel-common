@@ -279,6 +279,7 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
         last_login_at: row.lastLoginAt,
         failures_24h: failures.get(row.id) ?? 0,
         self: row.username === self,
+        first: row.first,
       })),
       events: [...events],
     };

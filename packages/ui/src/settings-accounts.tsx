@@ -33,7 +33,7 @@ export const DEFAULT_ROLE_OPTIONS: readonly AdminRoleOption[] = [
 const accountSchema = z.object({
   username: z.string(), roles: z.array(z.string()), state: z.enum(["active", "password_change", "disabled"]),
   temporary_expires_at: z.number().nullable(), last_login_at: z.number().nullable(),
-  failures_24h: z.number(), self: z.boolean(),
+  failures_24h: z.number(), self: z.boolean(), first: z.boolean(),
 });
 const listSchema = z.object({
   state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
@@ -43,6 +43,7 @@ const changeSchema = z.object({ temporary_password: z.string().optional(), synce
 type Account = z.infer<typeof accountSchema>;
 type Action = "create" | "enable" | "disable" | "reset_password" | "set_roles" | "revoke_sessions";
 type Change = { action: Action; username: string; roles?: string[] };
+type Confirmed = Change & { action: Exclude<Action, "create"> };
 
 const ERRORS: Record<string, string> = {
   INVALID_CREDENTIALS: "내 비밀번호가 맞지 않습니다.",
@@ -78,6 +79,9 @@ const CONFIRM: Record<Exclude<Action, "create">, { title: (name: string) => stri
   set_roles: { title: name => `${name} 계정의 권한을 바꿀까요?`, text: "다음 요청부터 바뀐 권한을 씁니다.", button: "권한 저장" },
   revoke_sessions: { title: name => `${name} 계정의 세션을 끊을까요?`, text: "모든 기기에서 바로 로그아웃됩니다.", button: "세션 끊기" },
 };
+
+/** 첫 계정의 비밀번호만 이전 버전이 읽는다. */
+const FIRST_ACCOUNT = " 이 계정은 앱을 이전 버전으로 되돌렸을 때 로그인할 수 있는 유일한 계정입니다.";
 
 const at = (seconds: number) => formatKst(seconds * 1000)?.slice(0, 16) ?? "";
 
@@ -216,7 +220,7 @@ function ManageRow({ icon: Icon, title, text, button, destructive, onClick }: {
 }
 
 function ManageDialog({ account, options, onPick, onClose }: {
-  account: Account; options: readonly AdminRoleOption[]; onPick: (input: Change) => void; onClose: () => void;
+  account: Account; options: readonly AdminRoleOption[]; onPick: (input: Confirmed) => void; onClose: () => void;
 }) {
   const { username, self } = account;
   const [roles, setRoles] = useState(account.roles);
@@ -243,7 +247,7 @@ function ManageDialog({ account, options, onPick, onClose }: {
 }
 
 type Open =
-  | { kind: "create" } | { kind: "manage"; account: Account } | { kind: "confirm"; input: Change & { action: Exclude<Action, "create"> } }
+  | { kind: "create" } | { kind: "manage"; account: Account } | { kind: "confirm"; input: Confirmed; first: boolean }
   | { kind: "temporary"; username: string; password: string } | null;
 
 const TITLE = "관리자 계정";
@@ -306,9 +310,9 @@ function Accounts({ sessionKey, options }: { sessionKey: string | number; option
     </ul></SettingsSection> : null}
     {open?.kind === "create" ? <CreateDialog options={options} change={change} onClose={close} /> : null}
     {open?.kind === "manage" ? <ManageDialog account={open.account} options={options} onClose={close}
-      onPick={input => setOpen({ kind: "confirm", input: input as Change & { action: Exclude<Action, "create"> } })} /> : null}
+      onPick={input => setOpen({ kind: "confirm", input, first: open.account.first })} /> : null}
     {open?.kind === "confirm" ? <ChangeDialog title={CONFIRM[open.input.action].title(open.input.username)}
-      description={CONFIRM[open.input.action].text} button={CONFIRM[open.input.action].button}
+      description={CONFIRM[open.input.action].text + (open.first && open.input.action === "disable" ? FIRST_ACCOUNT : "")} button={CONFIRM[open.input.action].button}
       destructive={open.input.action === "disable"} submit={password => change(open.input, password)} onClose={close} /> : null}
     {open?.kind === "temporary" ? <TemporaryDialog username={open.username} password={open.password} onClose={close} /> : null}
   </>;

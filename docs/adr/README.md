@@ -57,4 +57,4 @@ kor-travel-common의 구조적 결정은 파일당 하나의 ADR로 둔다. 파�
 
 - [ADR-027: 필수 검사는 버전 없는 이름 gate 하나로 한다](027-single-gate-required-check.md) — accepted(소유자 2026-12-22)
 
-- [ADR-028: 관리자 계정은 앱마다 웹 서버의 저장소에 둔다](028-admin-accounts-in-web-store.md) — proposed
+- [ADR-028: 관리자 계정은 앱마다 웹 서버의 저장소에 둔다](028-admin-accounts-in-web-store.md) — accepted

@@ -1,3 +1,7 @@
+## 2026-12-23 — 여러 관리자 계정
+
+공용 로그인을 여러 계정으로 넓혔다([T-523](tasks/T-523-admin-accounts.md), [설계](architecture/admin-accounts.md), [ADR-028](adr/028-admin-accounts-in-web-store.md)). 계정은 지금의 비밀번호 저장소에 두어 앱의 DB와 API를 바꾸지 않는다. 실패 횟수를 주소와 아이디의 짝으로 나누고 주소 전체의 한도를 따로 두었다. 계정을 찾기 전에 제한을 먼저 본다. 첫 적용은 PinVi다.
+
 ## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 버전 올림
 
 수집 화면(T-522), 수집 시각 추천안(T-521), 외부 API 키 저장(T-520), 관리자 로그인(T-224, T-517의 코드)을 PR 하나로 모으고 버전을 한 번에 올렸다. 앱이 할 일은 [CHANGELOG](../CHANGELOG.md)의 맨 앞에 적었다. 태그와 Release는 만들지 않았다.

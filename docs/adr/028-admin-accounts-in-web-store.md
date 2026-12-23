@@ -1,6 +1,6 @@
 # ADR-028: 관리자 계정은 앱마다 웹 서버의 저장소에 둔다
 
-- 상태: proposed
+- 상태: accepted(소유자 2026-12-23)
 - 날짜: 2026-12-23
 - 근거 문서: [관리자 계정 여러 개](../architecture/admin-accounts.md), [T-523](../tasks/T-523-admin-accounts.md)
 

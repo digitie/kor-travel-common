@@ -6,7 +6,7 @@ import { AdminAccountsSection, AdminFirstPasswordPage } from "../src/settings-ac
 
 const TEMPORARY = "example-only-0000";
 const account = (username: string, extra = {}) => ({
-  username, roles: ["operator"], state: "active", temporary_expires_at: null, last_login_at: 1_766_000_000, failures_24h: 0, self: false, ...extra,
+  username, roles: ["operator"], state: "active", temporary_expires_at: null, last_login_at: 1_766_000_000, failures_24h: 0, self: false, first: false, ...extra,
 });
 const accounts = [
   account("admin", { roles: ["admin", "operator"], self: true }), account("ops-kim", { failures_24h: 3 }),
@@ -73,6 +73,7 @@ it("사용 중지는 내 비밀번호로 확인하고, 틀리면 창을 닫지 �
   confirm("사용 중지", "wrong");
   expect(await screen.findByRole("alert")).toHaveTextContent("내 비밀번호가 맞지 않습니다.");
   expect(within(screen.getByRole("dialog")).getByLabelText(/내 비밀번호/)).toHaveValue("");
+  expect(screen.queryByText(/이전 버전으로 되돌렸을 때/)).toBeNull();
   answer = { status: 200, body: { ok: true } };
   confirm("사용 중지");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -93,6 +94,14 @@ it("권한을 바꿔야 저장할 수 있고, 내 계정은 끄거나 관리자 
   fireEvent.click(screen.getByRole("button", { name: "권한 저장" }));
   confirm("권한 저장");
   await waitFor(() => expect(posts).toEqual([{ action: "set_roles", username: "ops-kim", roles: ["admin", "operator"], current_password: "my-password" }]));
+});
+
+it("첫 계정을 끄기 전에 이전 버전으로 되돌릴 때의 영향을 알린다", async () => {
+  list = { ...list, accounts: [account("admin", { first: true }), account("ops-kim", { self: true })] };
+  render(<AdminAccountsSection sessionKey="one" />);
+  await manage("admin");
+  fireEvent.click(screen.getByRole("button", { name: "사용 중지" }));
+  expect(screen.getByText(/이전 버전으로 되돌렸을 때/)).toBeInTheDocument();
 });
 
 it("끈 계정은 다시 켜기만 할 수 있다", async () => {

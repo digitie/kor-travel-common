@@ -5,6 +5,7 @@
 | subpath | 책임 |
 |---|---|
 | `@kor-travel/ui/admin-auth` | 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사. 아래 모듈을 정한 순서로 부른다 |
+| `@kor-travel/ui/admin-accounts` | 관리자 계정 여러 개의 저장, 권한, 계정 관리 API(Node 전용). [관리자 계정 여러 개](admin-accounts.md) |
 | `@kor-travel/ui/admin-session` | HMAC 서명 세션 쿠키 발급·검증·폐기, 쿠키 옵션, 폐기 저장소 계약과 어댑터(메모리·내부 API·읽기 캐시) |
 | `@kor-travel/ui/admin-login-limit` | 로그인 실패 제한 저장소 계약과 어댑터(메모리·내부 API), 버킷 해시, 시도 가드 |
 | `@kor-travel/ui/admin-auth-audit` | 로그인·로그아웃 감사 기록(대기 상한·무예외), 내부 API 수집기 |
@@ -121,9 +122,9 @@ export { handle as GET, handle as POST };
 
 앱마다 다르게 정하는 값:
 
-- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `canChangePassword`, `rotation`, `validFrom`도 계정 이름을 받는다.
+- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `canChangePassword`, `rotation`, `validFrom`도 계정 이름을 받는다. 여러 계정은 [`admin-accounts`](admin-accounts.md#10-공용-코드)가 이 값들을 준다.
 - **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 설정이 없거나 해시처럼 보이는데 읽을 수 없는 값은 `PasswordMisconfiguredError` 예외다. 값으로 돌려주면 `if (await …)`에서 참으로 읽혀 로그인이 통과할 수 있기 때문이다. 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
-- **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
+- **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 계정이 여럿이면 `perAccount: true`를 준다. 횟수와 창은 기본값을 쓴다. 계정은 제한을 통과한 뒤에 찾는다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
 - **기록 형식:** 수집 API가 `AuthEventRecord` 모양이면 `createHttpAuthAuditSink`에 `format: "record"`를 준다. 모르는 키를 거부하는 수집 DTO는 `requestIdIn: "header"` 또는 `"omit"`을 쓴다.
 - **로그아웃:** 폼을 바로 보내는 화면이면 `respond: "redirect"`로 `/login`에 보낸다. 기본은 JSON이다.
 - **요청 ID:** 앞단 프록시가 `x-request-id`를 덮어쓸 때만 `requestId`로 넘긴다.
