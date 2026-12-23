@@ -10,8 +10,9 @@ Dagster 1.13.24를 유지한 채 cryptography만 51.0.1로 올리는 앱은 옛 
 
 앱의 CI가 이 커밋을 내려받으므로 쓰는 동안 브랜치와 태그를 지우지 않는다. 지우는 조건은 [T-513](tasks/T-513-consumer-followups.md#190-다음-패치에서-할-일)에 있다.
 
-- Python 1.11.0으로 바꾼 두 커밋에서는 extra `daemon-pool`과 `dagster-webserver`를 쓸 수 없다. 둘은 Dagster 1.13.35를 요구하며, 그래서 `b4773395`의 자체 시험 2건이 바탕보다 더 실패한다.
-- `8fe9b7a8`에서는 extra `secrets`를 쓸 수 없다. Python 1.10.0의 `secrets`는 cryptography 51을 받지 않는다. PinVi의 lock에는 이 extra가 없다.
+- Python 1.11.0으로 바꾼 두 커밋에서는 extra `daemon-pool`과 `dagster-webserver`를 쓸 수 없다. 둘은 Dagster 1.13.35를 요구하며, 그래서 두 커밋의 자체 시험이 바탕보다 2건씩 더 실패한다. extra 없이 `dagster_webserver.create_schema`를 부르는 시험도 Dagster 1.13.35가 아니면 `RuntimeError`가 난다. forest와 Transport는 시험에서 처리했다.
+- `8fe9b7a8`에서는 extra `secrets`를 쓸 수 없다. Python 1.10.0의 `secrets`는 cryptography 51을 받지 않으며, 그래서 관련 자체 시험 2건이 실패한다. PinVi의 lock에는 이 extra가 없다.
+- 세 커밋은 독립 리뷰에서 승인됐다.
 
 ## 2026-12-23 — 외부 API 키 암호화 저장의 공용화 계획
 
