@@ -1054,6 +1054,7 @@ ops = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
+    { name = "pyyaml" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 pg = [
@@ -1112,6 +1113,7 @@ requires-dist = [
     { name = "pyshp", marker = "extra == 'geo'", specifier = ">=3,<4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-vworld-api", marker = "extra == 'reverse-address'", git = "https://github.com/digitie/python-vworld-api?rev=f38411a5ef5e7ad72090d3bc74ef04d34f56cc20" },
+    { name = "pyyaml", marker = "extra == 'ops'", specifier = ">=6,<7" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "sqlalchemy", marker = "extra == 'daemon-pool'", specifier = "==2.0.59" },

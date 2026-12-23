@@ -154,6 +154,8 @@ geo의 `CANCELLED → warn`은 UX-G5 C9가 보류한 값이라 바꾸지 않는�
 | 10 | 로그·요청 타임라인 | `/ops/logs` | `logs` |
 | — | 앱 확장 칸(메뉴 이름은 앱이 정함, 기본 `운영 도구`) | `/ops/x/<app-section>` | 앱 소유 |
 
+[수집 화면](schedule-settings.md)은 6 다음에 "수집 일정"으로 둔다. 권장 경로는 `/ops/collections`이고 `opsMenuGroups({ collections })`에 경로를 넘긴 앱에만 보인다.
+
 ### 3.2 화면 → 데이터 대응
 
 각 행의 "REST"는 첫 화면 스냅샷, "WS topic"은 그 뒤 갱신이다. 스냅샷 응답의 `meta.live_cursor`로 구독하면 스냅샷과 실시간 사이에 빈틈이 없다(§5.6).

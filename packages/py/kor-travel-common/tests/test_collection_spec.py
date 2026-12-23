@@ -116,6 +116,20 @@ def test_internal_job_has_no_source_and_cannot_be_edited() -> None:
     assert found == {"source", "edit"}
 
 
+def test_regular_times_are_part_of_the_code_cron() -> None:
+    def fields(regular: object, default: str = "0,15 0,8,16 * * *") -> set[str]:
+        spec = replace(FERRY, regular_cron=regular)
+        schedules = {**CATALOG.schedules, FERRY.schedule: default}
+        catalog = replace(CATALOG, specs=(spec, PURGE), schedules=schedules)
+        return {problem.field for problem in check_collections(catalog)}
+
+    assert fields("0 0,8,16 * * *") == set()
+    assert fields("5 0 * * *") == {"regular_cron"}
+    assert fields("0 25 * * *") == {"regular_cron"}
+    # 모두 정기면 적을 필요가 없다.
+    assert fields("0,15 0,8,16 * * *") == {"regular_cron"}
+
+
 def test_edit_rule_and_recommendation() -> None:
     owner = replace(FERRY, recommended=replace(FERRY.recommended, decided_by_owner=True))
     assert _fields(owner) == {"edit"}

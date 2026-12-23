@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """저장한 수집 주기를 실제 일정에 반영하고 맞는지 확인한다. 공유 Dagster의 일정도 읽는다.
 
-GraphQL 호출 함수는 앱이 준다(`kortravelcommon.dagster_ops.GraphQL`). 앱이 요청마다 시간 제한을
-두고 Dagster 주소를 소유한다. 관리 API에서 쓰며 Dagster를 import하지 않는다.
+GraphQL 호출 함수는 앱이 준다(`kortravelcommon.dagster_ops.GraphQL`). 응답 본문 전체를 돌려준다.
+앱이 Dagster 주소를 소유하고 요청마다 시간 제한을 둔다. 제한은 코드 위치를 다시 읽는 데 걸리는
+시간보다 길어야 한다. 관리 API에서 쓰며 Dagster를 import하지 않는다.
 """
 
 from __future__ import annotations
@@ -12,16 +13,17 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from statistics import median
 from typing import Any
 
 from .cron_period import cron_key
-from .dagster_ops import GraphQL
+from .dagster_ops import GraphQL, GraphQLShapeError, graphql_data
 from .dagster_schedule_settings import (
     CADENCE_KEY,
     DEFAULT_CRON_KEY,
     LABEL_KEY,
+    REGULAR_CRON_KEY,
     REVISION_KEY,
     SOURCE_KEY,
 )
@@ -32,16 +34,23 @@ from .schedule_settings import ScheduleSetting, effective_cron
 __all__ = [
     "ActiveRun",
     "LoadedSchedule",
+    "PastRun",
+    "RunLimits",
     "RunSeconds",
     "ScheduleApplier",
     "ScheduleReloadError",
     "differences",
+    "most_together",
     "read_active_runs",
     "read_together",
     "read_last_runs",
+    "read_run_history",
+    "read_run_limits",
     "read_run_seconds",
+    "planned_job",
     "read_schedules",
     "server_jobs",
+    "usual_seconds",
 ]
 
 _SCHEDULES = """query OpsServerSchedules {
@@ -49,6 +58,7 @@ _SCHEDULES = """query OpsServerSchedules {
     __typename
     ... on RepositoryConnection { nodes {
       name location { name }
+      jobs { name tags { key value } runTags { key value } }
       schedules {
         name cronSchedule executionTimezone pipelineName scheduleState { status }
         metadataEntries { label ... on TextMetadataEntry { text } }
@@ -57,6 +67,9 @@ _SCHEDULES = """query OpsServerSchedules {
   }
 }"""
 _LOCATION_TAG = "dagster/code_location"
+_PRIORITY_TAG = "dagster/priority"
+_CATCH_UP = "_catch_up"
+"""`dagster_catch_up`의 보충 일정 이름. 그 모듈은 Dagster를 import해 여기서 쓸 수 없다."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,23 +88,35 @@ class LoadedSchedule:
     revision: int | None
     label: str | None = None
     cadence: str | None = None
+    regular_cron: str | None = None
+    """``cron`` 가운데 정기로 도는 시각. 나머지는 앞 회차가 실패했을 때처럼 조건이 맞아야 돈다."""
+    conditional: bool = False
+    """빠진 회차만 채우는 보충 일정. 평소에는 돌지 않는다."""
+    run_tags: Mapping[str, str] = field(default_factory=dict)
 
 
 async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
     """공유 Dagster에 실린 모든 앱의 일정. 읽지 못한 코드 위치의 일정은 빠진다."""
-    data = await graphql(_SCHEDULES, {})
+    data = graphql_data(await graphql(_SCHEDULES, {}))
     found = data.get("repositoriesOrError") or {}
     if found.get("__typename") != "RepositoryConnection":
         raise ValueError("Dagster 일정 목록을 읽지 못했습니다.")
     items = []
     for repository in found["nodes"]:
+        # job이 `run_tags`를 따로 주지 않으면 `tags`가 실행에도 붙지만 `runTags`에는 나오지 않는다.
+        tags = {
+            job["name"]: {tag["key"]: tag["value"] for tag in job["runTags"] or job["tags"]}
+            for job in repository.get("jobs", ())
+        }
+        jobs = {schedule["name"]: schedule["pipelineName"] for schedule in repository["schedules"]}
         for schedule in repository["schedules"]:
+            name = schedule["name"]
             meta = {e["label"]: e.get("text") for e in schedule["metadataEntries"]}
             revision = meta.get(REVISION_KEY)
             items.append(LoadedSchedule(
                 location=repository["location"]["name"],
                 repository=repository["name"],
-                name=schedule["name"],
+                name=name,
                 job_name=schedule["pipelineName"],
                 cron=cron_key(schedule["cronSchedule"]),
                 timezone=schedule["executionTimezone"],
@@ -101,6 +126,10 @@ async def read_schedules(graphql: GraphQL) -> list[LoadedSchedule]:
                 revision=int(revision) if revision and revision.isdigit() else None,
                 label=meta.get(LABEL_KEY),
                 cadence=meta.get(CADENCE_KEY),
+                regular_cron=meta.get(REGULAR_CRON_KEY),
+                conditional=name.endswith(_CATCH_UP)
+                and jobs.get(name.removesuffix(_CATCH_UP)) == schedule["pipelineName"],
+                run_tags=tags.get(schedule["pipelineName"], {}),
             ))
     return sorted(items, key=lambda item: (item.location, item.name))
 
@@ -114,6 +143,8 @@ class RunSeconds:
 
     typical: float
     long: float
+    pools: tuple[str, ...] = ()
+    """마지막 실행이 쓴 Dagster pool."""
 
 
 async def _by_job(
@@ -143,7 +174,9 @@ async def _by_job(
             }
             for i, (location, job) in enumerate(part)
         }
-        data = await graphql(f"query {operation}({names}) {{\n{body}\n}}", variables)
+        data = graphql_data(
+            await graphql(f"query {operation}({names}) {{\n{body}\n}}", variables)
+        )
         for i, key in enumerate(part):
             found[key] = list((data.get(f"r{i}") or {}).get("results", ()))
     return found
@@ -159,7 +192,7 @@ async def read_run_seconds(
     jobs = sorted({(item.location, item.job_name) for item in schedules})
     rows = await _by_job(
         graphql, jobs, operation="OpsRunSeconds", limit=runs,
-        fields="startTime endTime", statuses=("SUCCESS",),
+        fields="startTime endTime allPools", statuses=("SUCCESS",),
     )
     found = {}
     for key, results in rows.items():
@@ -169,7 +202,8 @@ async def read_run_seconds(
         )
         if seconds:
             found[key] = RunSeconds(
-                median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1]
+                median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1],
+                tuple(results[0].get("allPools") or ()),
             )
     return found
 
@@ -205,7 +239,7 @@ _ACTIVE = """query OpsActiveRuns {
 
 async def read_active_runs(graphql: GraphQL) -> list[ActiveRun]:
     """공유 Dagster에서 지금 도는 모든 앱의 실행. 이름과 시작 시각만 읽는다."""
-    data = await graphql(_ACTIVE, {})
+    data = graphql_data(await graphql(_ACTIVE, {}))
     found = data.get("runs") or {}
     if found.get("__typename") != "Runs":
         raise ValueError("도는 실행을 읽지 못했습니다.")
@@ -243,7 +277,7 @@ async def read_together(
         "{ __typename ... on Runs { results { runId startTime endTime } } }"
         for name in filters
     )
-    data = await graphql(f"query OpsTogether({names}) {{\n{body}\n}}", filters)
+    data = graphql_data(await graphql(f"query OpsTogether({names}) {{\n{body}\n}}", filters))
 
     def results(name: str) -> list[dict[str, Any]]:
         return list((data.get(name) or {}).get("results", ()))
@@ -267,18 +301,132 @@ async def read_together(
     return found
 
 
+_HISTORY = """query OpsRunHistory($filter: RunsFilter!, $cursor: String, $limit: Int!) {
+  runs: runsOrError(filter: $filter, cursor: $cursor, limit: $limit) {
+    __typename
+    ... on Runs { results {
+      runId pipelineName startTime endTime repositoryOrigin { repositoryLocationName }
+    } }
+  }
+}"""
+
+
+@dataclass(frozen=True, slots=True)
+class PastRun:
+    location: str
+    job_name: str
+    start: float
+    end: float
+
+
+async def read_run_history(
+    graphql: GraphQL, *, since: float, page: int = 500, pages: int = 40
+) -> list[PastRun]:
+    """``since``(epoch 초) 뒤에 끝난 모든 앱의 실행. 양이 많으니 결과를 오래 다시 쓴다."""
+    found: list[PastRun] = []
+    cursor: str | None = None
+    for _ in range(pages):
+        data = graphql_data(await graphql(_HISTORY, {
+            "filter": {"updatedAfter": since}, "cursor": cursor, "limit": page,
+        }))
+        runs = data.get("runs") or {}
+        if runs.get("__typename") != "Runs":
+            raise ValueError("지난 실행을 읽지 못했습니다.")
+        for run in runs["results"]:
+            if run["startTime"] is not None and run["endTime"] is not None:
+                origin = run["repositoryOrigin"] or {}
+                found.append(PastRun(
+                    origin.get("repositoryLocationName", ""), run["pipelineName"],
+                    run["startTime"], run["endTime"],
+                ))
+        if len(runs["results"]) < page:
+            return found
+        cursor = runs["results"][-1]["runId"]
+    raise ValueError("지난 실행이 너무 많아 다 읽지 못했습니다.")
+
+
+def most_together(runs: Sequence[PastRun]) -> dict[tuple[str, str], int]:
+    """(코드 위치, 작업)마다 도는 동안 함께 돈 수집의 최대 수. 자신도 센다."""
+    found: dict[tuple[str, str], int] = {}
+    active: list[PastRun] = []
+    for run in sorted(runs, key=lambda item: item.start):
+        # 함께 도는 수는 어떤 실행이 시작할 때만 늘어난다.
+        active = [other for other in active if other.end > run.start] + [run]
+        for other in active:
+            key = (other.location, other.job_name)
+            found[key] = max(found.get(key, 0), len(active))
+    return found
+
+
+_LIMITS = """query OpsRunLimits {
+  instance {
+    runQueueConfig { maxConcurrentRuns tagConcurrencyLimitsYaml }
+    poolConfig { poolGranularity defaultPoolLimit }
+    concurrencyLimits { concurrencyKey limit }
+  }
+}"""
+
+
+@dataclass(frozen=True, slots=True)
+class RunLimits:
+    """공유 Dagster의 동시 실행 제한."""
+
+    total: int | None = None
+    """한 번에 돌 수 있는 실행 수. 제한이 없으면 비운다."""
+    tags: tuple[tuple[str, str | None, bool, int], ...] = ()
+    """(tag 이름, 값, 값마다 따로 세는지, 자리 수). 값이 없으면 그 tag가 붙은 모두다."""
+    pools: Mapping[str, int] = field(default_factory=dict)
+    default_pool: int | None = None
+
+    def slots(self, tags: Mapping[str, str], pools: Sequence[str]) -> tuple[tuple[str, int], ...]:
+        """이 실행이 자리를 쓰는 묶음."""
+        found = []
+        for key, value, each, limit in self.tags:
+            if key in tags and (value is None or tags[key] == value):
+                found.append((f"{key}={tags[key]}" if each or value is not None else key, limit))
+        for pool in pools:
+            size = self.pools.get(pool, self.default_pool)
+            if size is not None:
+                found.append((f"pool {pool}", size))
+        return tuple(found)
+
+
+async def read_run_limits(graphql: GraphQL) -> RunLimits:
+    """`dagster.yaml`의 전체, tag, pool 제한."""
+    import yaml
+
+    instance = graphql_data(await graphql(_LIMITS, {}))["instance"]
+    queue, pool = instance["runQueueConfig"] or {}, instance["poolConfig"] or {}
+    total = queue.get("maxConcurrentRuns")
+    tags = []
+    for item in yaml.safe_load(queue.get("tagConcurrencyLimitsYaml") or "[]"):
+        value = item.get("value")
+        each = isinstance(value, dict) and value.get("applyLimitPerUniqueValue") is True
+        tags.append((item["key"], value if isinstance(value, str) else None, each, item["limit"]))
+    # op 단위 pool은 실행이 시작한 뒤에 기다리므로 실행을 줄 세우지 않는다.
+    by_run = pool.get("poolGranularity") == "run"
+    return RunLimits(
+        total=None if total is None or total < 0 else total,
+        tags=tuple(tags),
+        pools={
+            item["concurrencyKey"]: item["limit"] for item in instance["concurrencyLimits"]
+            if item["limit"] is not None
+        } if by_run else {},
+        default_pool=pool.get("defaultPoolLimit") if by_run else None,
+    )
+
+
 def server_jobs(
     schedules: Sequence[LoadedSchedule],
     seconds: Mapping[tuple[str, str], RunSeconds],
     *,
-    memory: Mapping[str, int] | None = None,
-    location: str | None = None,
+    limits: RunLimits | None = None,
     timezone: str = "Asia/Seoul",
 ) -> tuple[list[PlannedJob], list[LoadedSchedule]]:
     """겹침 계산에 넣을 켜진 일정과, 시간대가 달라 넣지 못한 일정.
 
-    걸린 시간을 모르는 일정은 같은 앱의 중앙값으로, 그것도 없으면 5분으로 둔다. ``memory``는
-    ``location``(이 앱) 작업의 최대 메모리다. 다른 앱의 값은 모른다.
+    정기로 도는 시각만 넣고 보충 일정은 뺀다. 걸린 시간을 모르는 일정은 같은 앱의 중앙값으로,
+    그것도 없으면 5분으로 둔다.
     """
     jobs, skipped = [], []
     for item in schedules:
@@ -287,16 +435,38 @@ def server_jobs(
         if (item.timezone or "UTC") != timezone:
             skipped.append(item)
             continue
-        same_app = [value.long for (name, _), value in seconds.items() if name == item.location]
-        fallback = median(same_app) if same_app else 300.0
-        jobs.append(PlannedJob(
-            app=item.location, name=item.name, cron=item.cron,
-            seconds=(
-                known.long if (known := seconds.get((item.location, item.job_name))) else fallback
-            ),
-            memory_bytes=(memory or {}).get(item.job_name) if item.location == location else None,
-        ))
+        if not item.conditional:
+            jobs.append(planned_job(item, seconds, limits=limits))
     return jobs, skipped
+
+
+def planned_job(
+    item: LoadedSchedule, seconds: Mapping[tuple[str, str], RunSeconds],
+    *, limits: RunLimits | None = None,
+) -> PlannedJob:
+    known = usual_seconds(item, seconds)
+    tags = {**item.run_tags, _LOCATION_TAG: item.location}
+    priority = tags.get(_PRIORITY_TAG, "0")
+    return PlannedJob(
+        app=item.location, name=item.name, cron=item.regular_cron or item.cron,
+        seconds=known.typical, long_seconds=known.long,
+        slots=limits.slots(tags, known.pools) if limits else (),
+        priority=int(priority) if priority.lstrip("-").isdigit() else 0,
+    )
+
+
+def usual_seconds(
+    item: LoadedSchedule, seconds: Mapping[tuple[str, str], RunSeconds]
+) -> RunSeconds:
+    """걸리는 시간. 기록이 없으면 같은 앱의 중앙값, 그것도 없으면 5분이다."""
+    if known := seconds.get((item.location, item.job_name)):
+        return known
+    same_app = [value for (name, _), value in seconds.items() if name == item.location]
+    if not same_app:
+        return RunSeconds(300.0, 300.0)
+    return RunSeconds(
+        median(value.typical for value in same_app), median(value.long for value in same_app)
+    )
 
 
 def differences(
@@ -359,7 +529,7 @@ class ScheduleApplier:
             return await self._reload()
 
     async def _reload(self) -> list[str]:
-        data = await self._graphql(_RELOAD, {"name": self._location})
+        data = graphql_data(await self._graphql(_RELOAD, {"name": self._location}))
         state = ((data.get("change") or {}).get("locationOrLoadError") or {}).get("__typename")
         if state != "RepositoryLocation":
             raise ScheduleReloadError
@@ -397,6 +567,8 @@ class ScheduleApplier:
             return
         try:
             waiting = await self.reload()
+        except GraphQLShapeError:
+            raise
         except Exception:  # noqa: BLE001 - 다음 차례에 다시 시도한다. 원문에는 내부 주소가 있을 수 있다.
             pass
         if waiting:

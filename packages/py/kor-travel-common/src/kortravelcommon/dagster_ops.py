@@ -13,6 +13,44 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from .dagster_diagnostics import ACTIVE_RUN_STATUSES
 
 GraphQL = Callable[[str, dict[str, object]], Awaitable[dict[str, Any]]]
+"""Dagster에 질의를 보내고 응답 본문 전체(``{"data": …, "errors": …}``)를 돌려주는 앱의 함수.
+
+``data`` 안쪽만 돌려주지 않는다. 공용 코드가 ``errors``를 보고 일부만 성공한 응답을 가려낸다.
+"""
+
+
+class GraphQLShapeError(TypeError):
+    """앱의 GraphQL 함수가 응답 본문 전체를 돌려주지 않았다. 연결부를 고쳐야 한다."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "graphql 함수는 Dagster 응답 본문 전체({'data': …, 'errors': …})를 돌려줘야 합니다. "
+            "data 안쪽만 돌려주고 있는지 확인하세요."
+        )
+
+
+class GraphQLResponseError(RuntimeError):
+    """Dagster가 전부 또는 일부를 오류로 답했다. 원문에는 내부 주소가 있을 수 있어 싣지 않는다."""
+
+    def __init__(self) -> None:
+        super().__init__("Dagster가 질의에 오류로 답했습니다.")
+
+
+def graphql_body(payload: Any) -> dict[str, Any]:
+    """응답 본문 전체인지 확인한다. ``data`` 안쪽만 왔으면 `GraphQLShapeError`다."""
+    if not isinstance(payload, dict) or not {"data", "errors"} & payload.keys():
+        raise GraphQLShapeError
+    return payload
+
+
+def graphql_data(payload: Any) -> dict[str, Any]:
+    """응답 본문에서 ``data``를 꺼낸다. 일부라도 실패했으면 `GraphQLResponseError`다."""
+    body = graphql_body(payload)
+    if body.get("errors") or not isinstance(body.get("data"), dict):
+        raise GraphQLResponseError
+    found: dict[str, Any] = body["data"]
+    return found
+
 
 DAEMON_HEALTH_FIELDS = """
   instance {

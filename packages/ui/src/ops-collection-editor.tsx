@@ -44,6 +44,7 @@ export type CollectionEditorProps = {
 const TITLES: Readonly<Record<string, string>> = {
   OVERLAP: "다른 수집과 많이 겹칩니다",
   MEMORY_SHORT: "메모리가 모자랄 수 있습니다",
+  WAITS: "줄을 서서 늦게 시작합니다",
   RUNS_NOW: "저장하자마자 한 번 돌 수 있습니다",
   SKIPS_RUN: "다음 실행이 늦어집니다",
 };
@@ -134,13 +135,15 @@ function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number 
   const crowded = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.join(", ") : "없음");
   const calls = (side: OpsPreviewSide) => (side.calls_per_day === null ? "모름" : `최대 ${side.calls_per_day.toLocaleString("ko-KR")}번`);
   const over = preview.blockers.some((issue) => issue.code === "DAILY_BUDGET_EXCEEDED");
-  const rows: [string, ReactNode, ReactNode, boolean?][] = [
+  const all: [string, ReactNode, ReactNode, boolean?, boolean?][] = [
     ["간격과 시각", <CronText key="a" view={before.view} />, <CronText key="b" view={after.view} />],
-    ["하루 실행", `${before.runs_per_day}번`, `${after.runs_per_day}번`],
-    ["하루 호출", calls(before), <>{calls(after)}{preview.daily_share !== null && ` (정한 몫 ${preview.daily_share.toLocaleString("ko-KR")}번)`}</>, over],
-    ["많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0],
+    ["하루 실행", `${before.runs_per_day}번`, `${after.runs_per_day}번`, false, before.runs_per_day === 1 && after.runs_per_day === 1],
+    ["하루 호출", calls(before), <>{calls(after)}{preview.daily_share !== null && ` (정한 몫 ${preview.daily_share.toLocaleString("ko-KR")}번)`}</>, over, before.calls_per_day === null && after.calls_per_day === null],
+    ["많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0, preview.timeline?.crowd_limit === null],
     ["다음 실행", formatWhen(before.next_run_at, now), formatWhen(after.next_run_at, now)],
   ];
+  // 하루 한 번으로 같거나 모르는 값은 견줄 것이 없어 뺀다.
+  const rows = all.filter(([, , , , hidden]) => !hidden);
   return (
     <Table aria-label="바꾸기 전과 뒤">
       <TableHeader><TableRow><TableHead className="w-28"><span className="sr-only">항목</span></TableHead><TableHead>지금</TableHead><TableHead>바꾼 뒤</TableHead></TableRow></TableHeader>
@@ -299,7 +302,7 @@ function saveRequest(item: OpsCollection, cron: string, reason: string, shown: S
 }
 
 function intervalHint(item: OpsCollection): string {
-  if (!item.edit.editable.includes("interval")) return "이 수집은 시각만 바꿀 수 있습니다.";
+  if (!item.edit.editable.includes("interval")) return "간격은 정해져 있습니다. 시각이나 날짜만 바꿀 수 있습니다.";
   const { min_interval_seconds: min, max_interval_seconds: max } = item.edit;
   return [min !== null && `가장 짧게 ${formatSpan(min)}`, max !== null && `가장 길게 ${formatSpan(max)}`].filter(Boolean).join(", ");
 }

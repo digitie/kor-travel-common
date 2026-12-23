@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { CalendarRange } from "lucide-react";
 import { sanitizeLocalPath } from "./navigation.js";
 import { COLLECTION_PIPELINE_TITLE } from "./collection-pipeline.js";
 import type { AppMenuGroup, AppMenuLinkItem } from "./app-menu.js";
@@ -71,6 +72,9 @@ export function OpsNavigation({ capabilities, active, hrefFor, extensions = [], 
 
 export type OpsMenuRoutes = Partial<Record<OpsNavView, string>>;
 
+/** 수집 화면(`OpsCollectionsScreen`)의 메뉴 이름. 앱은 화면 제목에도 이 값을 쓴다. */
+export const OPS_COLLECTIONS_LABEL = "수집 일정";
+
 /** 앱 전용 링크 그룹(`ops-extensions`)의 기본 표시 이름. 앱은 `opsMenuGroups({ extensionsLabel })`로 바꾼다. */
 export const OPS_EXTENSIONS_GROUP_LABEL = "운영 도구";
 
@@ -84,7 +88,7 @@ function routeKey(href: string) {
 }
 
 /** 권한과 경로가 모두 있는 화면만 표시한다. 확장 링크도 앱에서 권한을 확인한 뒤 넘긴다. */
-export function opsMenuGroups({ capabilities, routes, extensions = [], extensionsLabel, failureCount, icons }: {
+export function opsMenuGroups({ capabilities, routes, extensions = [], extensionsLabel, failureCount, icons, collections }: {
   capabilities: readonly string[];
   routes: OpsMenuRoutes;
   extensions?: readonly AppMenuLinkItem[];
@@ -97,17 +101,29 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
   /** 조회 권한이 있는 미확인 실패 건수. 결측과 0은 배지를 붙이지 않는다. */
   failureCount?: number | null;
   icons?: Partial<Record<OpsNavView, ReactNode>>;
+  /**
+   * 수집 화면의 경로. 권한을 확인한 앱만 넘긴다. "스케줄·센서" 다음에 `수집 일정`으로 보인다.
+   * 넘기지 않으면 항목이 없다. 같은 경로가 `extensions`에도 있으면 이 항목만 남는다.
+   */
+  collections?: string;
 }): AppMenuGroup[] {
   const pipeline: AppMenuLinkItem[] = [];
   const monitoring: AppMenuLinkItem[] = [];
   const seen = new Set<string>();
   const enabled = capabilitySet(capabilities);
+  const add = (href: string | undefined) => {
+    const key = href ? routeKey(href) : null;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   for (const { group, view, label, capability } of OPS_NAV_ITEMS) {
     const href = routes[view];
-    if (!enabled.has(capability) || !href) continue;
-    const key = routeKey(href);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
+    if (view === "datasets" && collections && add(collections)) {
+      pipeline.push({ id: "ops-collections", href: collections, label: OPS_COLLECTIONS_LABEL,
+        icon: icons && <CalendarRange aria-hidden="true" className="size-4" /> });
+    }
+    if (!enabled.has(capability) || !href || !add(href)) continue;
     const items = group === "pipeline" ? pipeline : monitoring;
     items.push({
       id: "ops-" + view, href, label, exact: view === "overview", icon: icons?.[view],

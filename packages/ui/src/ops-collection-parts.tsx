@@ -57,9 +57,21 @@ export function LockedReason({ reason }: { reason: string }) {
   return <span className="inline-flex items-center gap-1 text-xs text-kt-text-secondary"><Lock aria-hidden="true" className="size-3 shrink-0" />{reason}</span>;
 }
 
-export function CrowdedRuns({ count }: { count: number | null }) {
-  if (count === null) return <span className="text-kt-text-secondary">—</span>;
-  return count ? <Badge variant="warning"><AlertTriangle aria-hidden="true" />하루 {count}번</Badge> : <span className="text-kt-text-secondary">없음</span>;
+/** 많이 겹치는 회차의 시각, 수, 상대와 최근 실제로 가장 많이 함께 돈 수. */
+export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real } }: { item: OpsCollection }) {
+  const actual = real !== null && <span className="text-xs whitespace-nowrap text-kt-text-secondary">최근 3일 실제 최대 {real}개</span>;
+  if (count === null) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">—</span>{actual}</span>;
+  if (!count || !crowd) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">없음</span>{actual}</span>;
+  const times = `${crowd.at.slice(0, 3).join(", ")}${crowd.at.length > 3 ? " 등" : ""}`;
+  const more = crowd.others.length > 2 ? ` 외 ${crowd.others.length - 2}개` : "";
+  return (
+    <span className="grid justify-items-start gap-0.5 break-keep wrap-anywhere">
+      <Badge variant="warning"><AlertTriangle aria-hidden="true" />하루 {count}번</Badge>
+      <span className="text-xs">{times}, 최대 {crowd.together}개</span>
+      <span className="text-xs text-kt-text-secondary">함께: {crowd.others.slice(0, 2).join(", ")}{more}</span>
+      {actual}
+    </span>
+  );
 }
 
 export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; now: number; unusual?: boolean }) {
