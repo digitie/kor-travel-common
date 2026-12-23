@@ -1,3 +1,7 @@
+## 2026-12-23 — 정기 수집 간격과 시각 조사
+
+두 서버의 실행 기록과 원천의 갱신 주기를 대조해 [추천안](reports/2026-12-23-collection-schedule.md)을 만들었다. odroid는 08:00~09:30, n150은 매달 2~5일에 몰린다. 시각을 옮기는 것은 20개이고 간격을 바꾸는 것은 국가유산 행사뿐이다. 도시철도 시간표의 재수집 간격과 배포 금지 시간은 기존 규칙이 바뀌므로 추천안과 나눠 [T-521](tasks/T-521-collection-schedule-spread.md)의 질문으로 남겼다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다.

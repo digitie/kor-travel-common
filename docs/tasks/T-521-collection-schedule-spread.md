@@ -9,3 +9,66 @@
 ## 목표
 
 앱마다 따로 정한 수집·정리 시각을 한 표에 모으고, 원천이 바뀌는 주기에 맞게 간격을 고치고, 같은 서버에서 겹치는 작업을 떼어 놓는다. 조사와 추천은 [2026-12-23 보고서](../reports/2026-12-23-collection-schedule.md)에 있다.
+
+## 고정 결정
+
+소유자가 이미 정한 것이다. 바꾸고 싶으면 [따로 묻는다](../reports/2026-12-23-collection-schedule.md#7-소유자에게-따로-물을-것).
+
+- Map의 숲·산 일정 12개는 이관이 끝날 때까지 꺼 둔다. forest는 월 1회다. 산사태 예보는 Map이 받는다.
+- 지하철 편의시설은 6개월에 한 번(`20 4 2-8 1,7 *`), 선박 정보는 05:30에 하루 두 척이다.
+- 백업은 Map과 geo가 월 1회, forest가 수동, PinVi가 매일이다. 새 앱에 매일 백업을 넣지 않는다.
+- 전국 유가는 00·08·16시에 시작한다.
+- 05:45~07:00에는 n150에 배포하지 않는다.
+
+## 구현 범위
+
+- [x] 일정, 소요 시간, 원천 갱신 주기 조사와 추천안
+- [ ] 추천 시각의 소유자 승인
+- [ ] Map: 월간·주간 일정 12개의 시각, 국가유산 행사 주 1회. Dagster 정의와 API의 기본 cron 표를 함께 고친다. 1월 2일 회차 뒤, 1월 18일 전에 적용한다.
+- [ ] transport: 도시철도 시간표·노선, 여객선 시간표, 휴게소 유가, 해운, 주차 운영 정보, 공영주차장의 시각
+- [ ] weather: OpenWeatherMap 예보의 시각. forecast 간격 상수와 그 설명을 함께 고친다.
+- [ ] python-kma-api: 초단기실황 제공 지연값을 가이드의 10분과 대조하고 :20에 이번 시각 자료가 오는지 7일 확인한 뒤 고친다.
+- [ ] manager: 실행 로그 정리 타이머 09:50
+- [ ] geo, PinVi, forest, concierge: 바꿀 것 없음. 보고서와 다른 일정이 생기면 표를 고친다.
+- [ ] 적용 7일 뒤 다시 재서 보고서와 비교
+
+## 범위 밖
+
+수집 코드의 속도 개선, 동시 실행 상한 변경, 백업 간격 변경, 꺼 둔 일정을 켜는 일, 보고서 §7의 질문. 답이 나오면 항목을 더한다.
+
+## 예상 변경 파일
+
+- common: 이 문서와 보고서
+- Map: `packages/kor-travel-map-dagster/src/kortravelmap/dagster/schedules.py`, `mois_source_sync.py`, `packages/kor-travel-map-api/src/kortravelmap/api/dagster_graphql.py`와 시험
+- transport: `backend/app/dagster/definitions.py`와 시험
+- weather: `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/definitions.py`와 시험
+- manager: `deploy/systemd/ktdm-dagster-compute-log-retention@.timer`
+
+## 수용 기준
+
+- [ ] 바꾼 일정마다 cron과 시간대를 시험으로 고정한다. 일정 이름과 개수는 바뀌지 않는다.
+- [ ] 배포 전후의 켜짐·꺼짐 상태가 일정마다 같다. Map의 숲·산 일정은 그대로 꺼져 있다.
+- [ ] 외부 날씨는 하루 8회, 3시간 간격을 지킨다.
+- [ ] 적용 뒤 7일 동안 바꾼 작업이 예정한 횟수만큼 성공한다.
+- [ ] odroid 08:00~09:30의 평균 동시 실행이 적용 전(15분 칸별 2.4~3.6)보다 낮다.
+- [ ] 다음 달 2~9일에 Map 월간 작업의 대기가 10분을 넘지 않고, 백업과 겹치는 월간 작업이 없다.
+- [ ] 하루 호출 수가 원천 한도를 넘지 않는다.
+
+## 검증 명령
+
+```bash
+python -B -X utf8 tools/validate_document_links.py
+python -B -X utf8 tools/validate_plan.py
+git diff --check
+```
+
+앱은 각 저장소의 일정 정의 시험을 돌린다.
+
+## evidence
+
+- 조사: [2026-12-23 보고서](../reports/2026-12-23-collection-schedule.md)
+- 추천 후의 겹침: 모의 계산만 있다. 실측은 `NOT_RUN(적용 전)`
+
+## rollback
+
+앱마다 cron을 옛 값으로 되돌리는 PR을 내고 다시 배포한다. 일정 이름과 저장 상태를 바꾸지 않으므로 다른 절차는 없다. `reset`은 쓰지 않는다([보고서 §6](../reports/2026-12-23-collection-schedule.md#6-적용)).
