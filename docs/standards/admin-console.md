@@ -67,4 +67,38 @@ T-511 조사 시점에는 일곱 앱 모두 `railTone="brand"`만 지정했고 P
 
 | ID | 수준 | 규칙 |
 |---|---|---|
-| AC-16 | MUST | 관리 화면에서 쓴 provider 비밀값(API key·인증 키 등)은 Python `kortravelcommon.secrets.SecretCipher`(extra `secrets`)로 암호화해 저장한다. 평문·복호화한 값은 DB·로그·응답·감사 기록에 남기지 않는다. key는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name()`, 쉼표로 구분한 Fernet key 목록 — 첫 key로 암호화, 모든 key로 복호화)이며 `SecretCipher.from_env(prefix, required=False)`로 읽는다(설정 모델·`.env`로 값을 받는 앱은 같은 규칙의 `SecretCipher.from_value(value, required=False, env_name=…)`). key가 없으면 비밀값 **쓰기**는 503 problem `code` `SECRET_KEY_MISSING`(`SECRET_KEY_MISSING`·`SECRET_KEY_MISSING_STATUS`, FastAPI 앱은 `secret_key_missing_problem()`)으로 거절하고, 설정 여부·힌트 같은 **읽기·상태** 응답은 그대로 돌려준다 — 상태는 복호화하지 않고 저장할 때 남긴 메타데이터(`SecretStatus.from_value`로 만든 설정 여부·힌트)로 만든다. 암호화된 값이 저장돼 있는데 key가 없으면 그 값을 건너뛰고 env 자격 증명으로 넘어가지 않고 `SecretKeyMissing`으로 실패한다. key 목록이 틀리면(`SecretKeyInvalid`) 기동 또는 첫 사용에서 실패시키고 "key 없음"으로 넘기지 않는다. **저장한 값을 읽을 수 없으면**(key 없음 `SecretKeyMissing`·지금 key로 복호화 실패 `SecretDecryptError`) 설정 **상태** 응답은 500이 아니라 `SecretStatus.unreadable(error, hint=<저장할 때 따로 남긴 힌트>)` — `{configured: true, hint, error: "SECRET_KEY_MISSING"|"SECRET_DECRYPT_FAILED"}`(`SECRET_DECRYPT_FAILED`는 `kortravelcommon.secrets` 상수)로 돌려주고, env 자격 증명으로 조용히 넘어가지 않으며, 값·암호문은 상태에 싣지 않는다. provider 호출 경로도 같다 — `SecretDecryptError`에서도 env 자격 증명으로 넘어가지 말고 실패한다(key 교체 실수가 쓰이는 자격 증명을 몰래 바꾸지 않게). UI `SecretSettingsForm`·`SecretField`는 이 상태를 이유 문구와 함께 읽기 전용으로 보인다(`data-state=error`). 앱 고유 `error` 필드를 따로 두지 않는다. key 교체는 ① 새 key를 맨 **뒤**에 더해 모든 프로세스에 배포(복호화만) → ② 새 key를 맨 앞으로 옮겨 배포 → ③ `rotate`로 저장값 재암호화 → ④ 옛 key 제거 순서다(①을 건너뛰면 아직 옛 설정인 프로세스가 새 key 암호문을 읽지 못한다). 행 간 암호문 바꿔치기 방지(연관 데이터)는 범위 밖이다. |
+| AC-16 | MUST | 관리 화면에서 쓴 provider 비밀값(API key·인증 키 등)은 Python `kortravelcommon.secrets.SecretCipher`(extra `secrets`)로 암호화해 저장한다. 평문·복호화한 값은 DB·로그·응답·감사 기록에 남기지 않는다. key는 `<앱 접두>CREDENTIAL_ENCRYPTION_KEY`(`credential_key_env_name()`, 쉼표로 구분한 Fernet key 목록 — 첫 key로 암호화, 모든 key로 복호화)이며 `SecretCipher.from_env(prefix, required=False)`로 읽는다(설정 모델·`.env`로 값을 받는 앱은 같은 규칙의 `SecretCipher.from_value(value, required=False, env_name=…)`). key가 없으면 비밀값 **쓰기**는 503 problem `code` `SECRET_KEY_MISSING`(`SECRET_KEY_MISSING`·`SECRET_KEY_MISSING_STATUS`, FastAPI 앱은 `secret_key_missing_problem()`)으로 거절하고, 설정 여부·힌트 같은 **읽기·상태** 응답은 그대로 돌려준다 — 상태는 복호화하지 않고 저장할 때 남긴 메타데이터(`SecretStatus.from_value`로 만든 설정 여부·힌트)로 만든다. 암호화된 값이 저장돼 있는데 key가 없으면 그 값을 건너뛰고 env 자격 증명으로 넘어가지 않고 `SecretKeyMissing`으로 실패한다. key 목록이 틀리면(`SecretKeyInvalid`) 기동 또는 첫 사용에서 실패시키고 "key 없음"으로 넘기지 않는다. **저장한 값을 읽을 수 없으면**(key 없음 `SecretKeyMissing`·지금 key로 복호화 실패 `SecretDecryptError`) 설정 **상태** 응답은 500이 아니라 `SecretStatus.unreadable(error, hint=<저장할 때 따로 남긴 힌트>)` — `{configured: true, hint, error: "SECRET_KEY_MISSING"|"SECRET_DECRYPT_FAILED"}`(`SECRET_DECRYPT_FAILED`는 `kortravelcommon.secrets` 상수)로 돌려주고, env 자격 증명으로 조용히 넘어가지 않으며, 값·암호문은 상태에 싣지 않는다. provider 호출 경로도 같다 — `SecretDecryptError`에서도 env 자격 증명으로 넘어가지 말고 실패한다(key 교체 실수가 쓰이는 자격 증명을 몰래 바꾸지 않게). UI `SecretSettingsForm`·`SecretField`는 이 상태를 이유 문구와 함께 읽기 전용으로 보인다(`data-state=error`). 앱 고유 `error` 필드를 따로 두지 않는다. 저장한 값을 지우는 것은 key가 없어도 받는다 — 풀 수 없는 값은 화면이나 명령에서 지운 뒤 다시 넣는다. DB를 한 번도 읽지 못했을 때도 env 자격 증명으로 넘어가지 않고 그 키를 쓰는 작업만 멈춘다. 저장·실효 값·관리 API·교체 명령은 `kortravelcommon.provider_keys`를 쓴다([채택 안내](../runbooks/provider-keys-adoption.md)). key 교체는 ① 새 key를 맨 **뒤**에 더해 모든 프로세스에 배포(복호화만) → ② 새 key를 맨 앞으로 옮겨 배포 → ③ `rotate`로 저장값 재암호화 → ④ 옛 key 제거 순서다(①을 건너뛰면 아직 옛 설정인 프로세스가 새 key 암호문을 읽지 못한다). 행 간 암호문 바꿔치기 방지(연관 데이터)는 범위 밖이다. |
+
+**cryptography 51로 올릴 때**: 51의 `Fernet`은 `+`나 `/`가 든 표준 base64 key를 거절한다. `SecretCipher`는 Python 1.11.0부터 key를 바꿔 넘기므로, 공통 패키지를 1.11.0 이상으로 올리는 PR에서 함께 올린다. 앱에는 cryptography 50.0.2가 만든 아래 고정 값을 앱의 설정과 저장소 경로로 읽는 시험을 둔다. 실행할 때 만든 값은 같은 버전으로 쓰고 읽으므로 호환을 확인하지 못한다. key는 시험용이며 두 key는 같은 32바이트다. [공용 계약 시험](../runbooks/provider-keys-adoption.md#9-계약-시험)을 돌리는 앱은 이 확인이 들어 있어 따로 두지 않아도 된다.
+
+```python
+KEYS = [
+    "+//+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",
+    "-__-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",
+]
+SEALED = (
+    "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAJ-gndoNssKi0oV0NUH9ayzMxWcU3a8zARZzIOEQ6vcQ"
+    "gKcaQJyReJWne6m4ErZUPGmvpfAe-lbVY68siTRk74o="
+)
+PLAIN = "시험용-provider-키"
+
+# provider 키로 ASCII만 받는 앱은 이 값을 쓴다. KEYS는 같다.
+SEALED_ASCII = (
+    "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAFBegPnI8womqYGWWCN08UKQ-vy7GAYhoIDpAZYmBGN0"
+    "7DYEWv0U3KWBA3jvH-g_QQW-xDDn3yZvlVWIYuWUAZU="
+)
+PLAIN_ASCII = "test-provider-key-0001"
+```
+
+## 4. 로그인
+
+Map, Geo, Concierge, Transport, Weather, Forest는 `@kor-travel/ui/admin-auth`를 쓴다. 사용법은 [관리 UI 서버 세션](../architecture/admin-server-session.md#로그인)에 있다. PinVi는 관리자 계정을 일반 사용자와 나누면서 같은 코드를 쓴다. Manager는 자기 서버 코드로 같은 규칙을 지킨다.
+
+| ID | 수준 | 규칙 |
+|---|---|---|
+| AC-18 | MUST | 접속 주소는 `parseTrustedProxyHops`와 `trustedClientIp`로만 정한다. 앱에서 전달 헤더를 직접 읽지 않는다. 주소로 읽을 수 없는 값은 주소를 모르는 것으로 본다. 설정은 `<앱 접두>UI_TRUSTED_PROXY_HOPS`(정수, 기본 0)다. 관리 화면에 프록시로만 접속할 수 있는지 확인하기 전에는 0보다 크게 두지 않는다. |
+| AC-19 | MUST | 로그인 실패는 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 같은 접속자인지는 `clientIpBucket`으로 정한다. 횟수와 창은 `createAdminLoginLimit`의 기본값을 쓴다. 제한에 걸리면 429와 `Retry-After`로 답한다. 성공하면 그 묶음의 횟수를 지운다. 저장소를 읽지 못해 답할 수 없으면 실패로 세지 않고 503으로 답한다. |
+| AC-20 | MUST | 로그인 기록의 아이디는 설정된 관리자 이름과 같을 때만 그 이름을 적고, 다르면 고정 값 `다른 아이디`를 적는다. 입력한 글자, 비밀번호, 세션 값은 기록과 로그에 남기지 않는다. |
+| AC-21 | MUST | 로그인 성공, 실패, 거절과 로그아웃을 기록한다. 기록의 실패가 로그인 결과를 바꾸지 않는다. 실패 기록은 접속자와 사유마다 건수를 제한하고 버린 건수를 남긴다. 기록을 세어 로그인을 제한하는 앱은 이 상한을 끈다. 사유는 `authenticated`, `invalid_credentials`, `rate_limited`, `misconfigured`, `rate_limit_unavailable`, `password_state_unavailable`, `session_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `user_logout`, `records_dropped.<건수>`를 쓴다. |
+| AC-22 | MUST | 다시 로그인하면 이전 세션을 폐기한다. 비밀번호 변경은 유효한 세션, `admin` 역할, 같은 출처를 모두 확인한다. 비밀번호를 바꾸면 다른 기기의 세션을 끝낸다. 화면 진입 검사는 쿠키의 유무가 아니라 세션을 검증한다. |
+| AC-23 | MUST | 일반 사용자가 있는 앱(PinVi)은 관리자 계정, 비밀번호, 쿠키, 세션을 일반 사용자와 나눈다. 일반 세션으로 관리 화면과 관리 API를 열 수 없고, 관리자 세션으로 일반 사용자의 API를 열 수 없다. |

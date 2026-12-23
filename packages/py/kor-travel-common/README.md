@@ -167,6 +167,12 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 짧은 job 몫의 예약 슬롯 tag(`dagster_capacity`, core), 프로세스 간 provider 슬롯·메모리 예약
 (`process_slots`, core·POSIX), code location·소유 tag로 좁힌 run 조회(`dagster_run_scope`)는
 [적용 가이드 §21](../../../docs/runbooks/dagster-adoption.md#21-놓친-tick-보충겹침-skip예약-슬롯프로세스-슬롯run-조회-범위)을 따른다.
+## 수집 주기·부하·설명
+
+수집 설명과 CI 검사(`collection_spec`, core), 바꾼 주기의 저장(`schedule_settings`, SQLAlchemy)과 싣기(`dagster_schedule_settings`, core),
+반영과 대조(`schedule_apply`), 겹침 계산(`schedule_overlap`, core), 실행별 부하(`collection_load`·`collection_sampler`),
+관리 화면의 조회와 저장(`ops.collection_console`)은 [적용 가이드 §23](../../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)을 따른다.
+
 ## Dagster 진단
 
 compute log 보존 sweep(`dagster_compute_log_retention`, `[dagster]`), asyncio 정체 진단(`stall_watchdog`, core),
@@ -257,10 +263,12 @@ provider 목록(모듈·클래스·결과 코드)은 앱이 `DEFAULT_POLICY.exte
 | `yaml_strict` | `yaml` | 중복 매핑 키를 거부하는 `load_strict` |
 | `secure_state_file` | core | 임시 파일 → fsync → `os.replace` → 디렉터리 fsync(`atomic_write_bytes`·`atomic_write_json`) |
 | `cron_period` | core | cron 식의 최소·최대 실행 간격(`cron_period`) — 정체 감시용 |
+| `dagster_cron` | core(`dagster`나 extra `cron`) | cron을 Dagster의 해석기로 다시 읽어 우리 계산과 같은지 확인(`reads_like_dagster`) |
 | `pg_partitions` · `pg_guc` | `pg` | 일별 range 파티션 생성·보존·DEFAULT 하한, 시간 GUC 읽기와 `SET LOCAL` 상한 |
 | `hash_chain` | core | 감사 원장 content hash 사슬 계산·전체/구간 검증 |
 | `pii_masking` | core | 이메일·IP 가림, 접근 로그 IP 가림 필터 |
 | `secrets` | `secrets`(cryptography) | 관리 화면에서 쓴 provider 비밀값의 저장 시 암호화 — `SecretCipher.from_env(prefix, required=…)`·`from_value(value, required=…)`(`<접두>CREDENTIAL_ENCRYPTION_KEY`, 쉼표 구분 Fernet key, 첫 key 암호화·전부 복호화), `encrypt`·`decrypt`·`rotate`, key 없음 503 `SECRET_KEY_MISSING`. 표준 라이브러리 `secrets`(난수)와 다른 모듈이다([AC-16](../../../docs/standards/admin-console.md#3-provider-비밀값-저장)) |
+| `provider_keys` | `secrets` + SQLAlchemy(`pg`·`ops`), 관리 API 오류 변환은 `web` | 관리 화면에서 바꾸는 외부 API 키의 표 선언, 동기·비동기 저장소(`ProviderKeys`·`AsyncProviderKeys`), 30초 갱신, 관리 API 모델, 교체 명령, 지표. 앱용 계약 시험은 `testing.provider_keys`([채택 안내](../../../docs/runbooks/provider-keys-adoption.md)) |
 
 원천과 앱별 이관은 [이관 기준](../../../docs/evidence/ops-followup/py-primitives.md)을 따른다.
 

@@ -3,7 +3,7 @@
 import { accessSync, constants, lstatSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { verifyAdminPassword } from "./admin-password.js";
+import { hashAdminPassword, verifyAdminPassword } from "./admin-password.js";
 
 type Options = { path: string | undefined; actor: string; bootstrapHash: string | undefined };
 type Snapshot = { version: number; hash: string };
@@ -40,25 +40,10 @@ export function initializePasswordStore(path: string, actor: string) {
 }
 
 const encoder = new TextEncoder();
-function encode(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
 
 async function derive(password: string, previous: string) {
   const iterations = Math.max(600_000, Number(previous.split("$")[1]));
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  const digest = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
-  const hash = ["pbkdf2_sha256", iterations, encode(salt), encode(new Uint8Array(digest))].join("$");
+  const hash = await hashAdminPassword(password, iterations);
   if (!(await verifyAdminPassword(password, hash, 0xffff_ffff))) throw new Error("검증 실패");
   return hash;
 }
@@ -155,6 +140,16 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
     );
   }
 
+  /** 비밀번호를 마지막으로 바꾼 때(초). 바꾼 적이 없거나 변경 기능을 켜지 않았으면 null이다. */
+  function changedAt(): number | null {
+    if (path === undefined) return null;
+    return store((db) => {
+      if (read(db).version === 0) return null;
+      const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' ORDER BY at DESC LIMIT 1").get();
+      return typeof row?.at === "number" ? row.at : null;
+    });
+  }
+
   async function handle(
     request: Request,
     authenticated: boolean,
@@ -208,9 +203,10 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
       if (attempt instanceof Response) return attempt;
       const { current, next, version, id } = attempt;
       function finish(db: DatabaseSync, outcome: string, response: Response) {
+        // 바꾼 기록의 시각은 요청을 받은 때가 아니라 새 비밀번호를 저장한 때다(`changedAt`).
         if (
-          db.prepare("UPDATE audit SET outcome=? WHERE id=? AND outcome='pending'").run(outcome, id)
-            .changes !== 1
+          db.prepare(`UPDATE audit SET outcome=?1, at=iif(?1='changed',unixepoch(),at)
+            WHERE id=?2 AND outcome='pending'`).run(outcome, id).changes !== 1
         ) {
           throw new Error("감사 기록 실패");
         }
@@ -244,5 +240,5 @@ export function createPasswordRotation({ path, actor, bootstrapHash }: Options) 
       return reply(503, "UNAVAILABLE");
     }
   }
-  return { verify, handle };
+  return { verify, handle, changedAt };
 }

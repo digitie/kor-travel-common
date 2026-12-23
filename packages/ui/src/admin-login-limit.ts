@@ -7,6 +7,8 @@
 // Derived-From: kor-travel-geo@fa8f1e7b kor-travel-geo-ui/lib/auth.ts
 // Modified: 2026-12-17 — 메모리·내부 API 저장소를 같은 계약으로 묶고 진행 중 검증 예약을 한 곳에서 처리한다.
 
+import { clientIpBucket } from "./admin-request.js";
+
 /**
  * 서버 전용. 관리 UI 로그인 실패 횟수 제한.
  *
@@ -242,7 +244,8 @@ export type LoginGuardOptions = {
 /**
  * 로그인 시도 한 번을 감싼다. 확인 → 검증 → 실패 기록 또는 성공 시 초기화 순서이며,
  * 본문을 읽는 동안 한도가 바뀌지 않도록 검증 직전에 버킷 자리를 동기적으로 예약한다.
- * `misconfigured`도 실패로 기록해 설정 오류 중 무차별 대입을 늦춘다.
+ * `misconfigured`도 실패로 기록해 설정 오류 중 무차별 대입을 늦춘다. 검증이 예외를 던지면 맞고 틀림을 알리지 않는
+ * `unavailable`이고 실패로 세지 않는다. 그래서 `verify`는 틀린 비밀번호를 예외로 알리면 안 된다.
  */
 export function createLoginGuard(options: LoginGuardOptions) {
   if (options.stores.length === 0) throw new Error("로그인 제한 저장소가 하나 이상 필요합니다.");
@@ -278,7 +281,7 @@ export function createLoginGuard(options: LoginGuardOptions) {
       try {
         result = await verify();
       } catch {
-        result = "misconfigured";
+        return { outcome: "unavailable" };
       }
       try {
         if (result === "ok") {
@@ -301,3 +304,57 @@ export function createLoginGuard(options: LoginGuardOptions) {
 }
 
 export type LoginGuard = ReturnType<typeof createLoginGuard>;
+
+export type LoginLimitWindow = {
+  /** 창 안에서 허용하는 실패 수. */
+  limit: number;
+  windowSeconds: number;
+};
+
+/** 접속 주소를 알 때의 기본값. 주소마다 따로 센다. */
+const CLIENT_WINDOW: LoginLimitWindow = { limit: 5, windowSeconds: 600 };
+/** 접속 주소를 모를 때의 기본값. 모두 함께 세므로 남이 채운 한도가 빨리 풀리게 창을 짧게 둔다. */
+const SHARED_WINDOW: LoginLimitWindow = { limit: 20, windowSeconds: 60 };
+
+export type AdminLoginLimitOptions = {
+  /** 같은 프로세스의 번들 층이 실패 수를 공유할 이름(권장: 세션 audience). */
+  key: string;
+  client?: LoginLimitWindow;
+  /** 접속 주소를 모를 때. `"reject"`면 세지 않고 로그인을 거절한다. */
+  shared?: LoginLimitWindow | "reject";
+  /**
+   * 메모리와 함께 볼 저장소(내부 API, 감사 기록 등). 묶음마다 한 번 불러 같은 횟수와 창을 넘긴다. 저장소에 가는
+   * 버킷은 `ip:<clientIpBucket의 값>` 또는 `shared`이고 `hashBuckets`면 그 SHA-256이다.
+   */
+  stores?: (scope: "client" | "shared", window: LoginLimitWindow) => readonly LoginRateLimitStore[];
+  hashBuckets?: boolean;
+  now?: () => number;
+};
+
+/**
+ * 관리 화면 로그인의 실패 제한. 접속 주소를 알면 주소마다, 모르면 모두 한 묶음으로 센다. 주소는 호출자가
+ * `trustedClientIp`로 정하고, 믿을 수 없으면 null을 준다. 주소로 읽을 수 없는 값은 null과 같다.
+ */
+export function createAdminLoginLimit(options: AdminLoginLimitOptions) {
+  function guard(scope: "client" | "shared", window: LoginLimitWindow): LoginGuard {
+    for (const value of [window.limit, window.windowSeconds]) {
+      if (!Number.isSafeInteger(value) || value <= 0) throw new Error("로그인 제한의 횟수와 창은 양의 정수여야 합니다.");
+    }
+    const memory = createMemoryLoginRateLimitStore({ key: `${options.key}:${scope}`, now: options.now, ...window });
+    return createLoginGuard({ stores: [memory, ...(options.stores?.(scope, window) ?? [])] });
+  }
+  const client = guard("client", options.client ?? CLIENT_WINDOW);
+  const shared = options.shared === "reject" ? null : guard("shared", options.shared ?? SHARED_WINDOW);
+
+  return {
+    async attempt(clientIp: string | null, verify: () => Promise<LoginVerificationResult>): Promise<LoginAttemptResult> {
+      const network = clientIpBucket(clientIp);
+      const selected = network ? client : shared;
+      if (!selected) return { outcome: "unavailable" };
+      const bucket = network ? `ip:${network}` : "shared";
+      return selected.attempt(options.hashBuckets ? await hashLoginBucket(bucket) : bucket, verify);
+    },
+  };
+}
+
+export type AdminLoginLimit = ReturnType<typeof createAdminLoginLimit>;

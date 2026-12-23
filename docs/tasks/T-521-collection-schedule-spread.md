@@ -1,0 +1,87 @@
+# T-521 정기 수집·정리 작업의 간격과 시각 조정
+
+- 상태: IN_PROGRESS
+- 우선순위: P2
+- Gate: 문서 검증, 앱별 일정 시험, 적용 뒤 7일 관찰
+- 선행: 없음
+
+## 목표
+
+앱마다 따로 정한 수집·정리 시각을 한 표에 모으고, 원천이 바뀌는 주기에 맞게 간격을 고치고, 같은 서버에서 겹치는 작업을 떼어 놓는다. 조사와 추천은 [2026-12-23 보고서](../reports/2026-12-23-collection-schedule.md)에 있다.
+
+## 고정 결정
+
+소유자가 정한 것이다. 2026-12-23의 답은 [보고서 §7](../reports/2026-12-23-collection-schedule.md#7-소유자가-따로-정한-것).
+
+- Map의 숲·산 일정 12개는 이관이 끝날 때까지 꺼 둔다. forest는 월 1회다. 산사태 예보는 Map이 받고, 5~10월은 1시간, 나머지는 4시간마다다. forest가 넘겨받아도 같다(2026-12-23).
+- 지하철 편의시설은 6개월에 한 번(`20 4 2-8 1,7 *`), 선박 정보는 05:30에 하루 두 척이다.
+- 백업은 Map과 geo가 월 1회, forest가 수동, PinVi가 매일이다. 새 앱에 매일 백업을 넣지 않는다.
+- 전국 유가는 00·08·16시에 시작한다. 적용 뒤 다시 잰다.
+- Map의 정합성 작업 때문에 배포하지 않는 시간은 그대로 두고 한 달 뒤 다시 정한다. 시각은 여기에 적지 않는다.
+- 도시철도 시간표는 역·요일마다 7일에 한 번, 노선도는 3개월에 한 번 받는다(2026-12-23).
+- weather의 export 미리 만들기는 멈춘다(2026-12-23).
+
+## 구현 범위
+
+- [x] 일정, 소요 시간, 원천 갱신 주기 조사와 추천안
+- [x] 간격과 중지에 대한 소유자 결정(2026-12-23)
+- [x] 추천 시각의 소유자 승인: Map 12개, transport 4개, OpenWeatherMap 예보, 로그 정리 타이머(2026-12-23)
+- [ ] transport: 도시철도 시간표 7일 주기. 날마다 고르게 나눠 받고 다음 열차를 계산하는 기준도 함께 바꾼다. 구현 중이다.
+- [ ] transport: 도시철도 노선도 3개월에 한 번(`50 21 12-16 1,4,7,10 *`). 다시 받는 기준과 오래됐다고 표시하는 기준을 함께 바꾼다.
+- [ ] Map: 산사태 예보 5~10월 1시간. 일정 하나에 cron 두 개를 둔다([Map #1728](https://github.com/digitie/kor-travel-map/pull/1728)). forest는 넘겨받을 때 같은 간격으로 켠다.
+- [ ] weather: export 미리 만들기 일정을 끄고 코드를 정리한다.
+- [ ] Map: 월간·주간 일정 12개의 시각, 국가유산 행사 주 1회. Dagster 정의와 API의 기본 cron 표를 함께 고친다. 1월 4일에 시작하는 인허가 적재가 끝난 뒤, 1월 18일 전에 배포한다(Map #1728).
+- [ ] transport: 여객선 시간표, 해운, 주차 운영 정보의 시각. 노선도까지 네 개를 운영에 먼저 적용한다.
+- [ ] transport: 네 개의 시각을 다음 common 릴리스 때 저장소 코드에 맞춘다.
+- [ ] weather: OpenWeatherMap 예보의 시각. forecast 간격 상수와 그 설명을 함께 고친다.
+- [ ] python-kma-api: 초단기실황 제공 지연값을 가이드의 10분과 대조하고 :20에 이번 시각 자료가 오는지 7일 확인한 뒤 고친다.
+- [ ] manager: 실행 로그 정리 타이머 09:50
+- [ ] 2027년 1월 하순에 Map 정합성 작업의 소요 시간을 다시 재고, 배포하지 않는 시간을 줄일지 묻는다.
+- [ ] geo, PinVi, concierge: 바꿀 것 없음. 보고서와 다른 일정이 생기면 표를 고친다.
+- [ ] 적용 7일 뒤 다시 재서 보고서와 비교
+
+## 범위 밖
+
+수집 코드의 속도 개선, 동시 실행 상한 변경, 백업 간격 변경, 꺼 둔 일정을 켜는 일, 유가 08시 회차의 이동.
+
+## 예상 변경 파일
+
+- common: 이 문서와 보고서, `docs/evidence/schedule-2026-12/collections.csv`
+- Map: `packages/kor-travel-map-dagster/src/kortravelmap/dagster/schedules.py`, `mois_source_sync.py`, `packages/kor-travel-map-api/src/kortravelmap/api/dagster_graphql.py`와 시험
+- transport: `backend/app/dagster/definitions.py`와 시험
+- forest: `backend/app/services/source_features.py`와 시험
+- weather: `packages/kor-travel-weather-dagster/src/kortravelweather_dagster/definitions.py`와 시험
+- manager: `deploy/systemd/ktdm-dagster-compute-log-retention@.timer`
+
+## 수용 기준
+
+- [ ] 바꾼 일정마다 cron과 시간대를 시험으로 고정한다. 멈춘 export 일정 말고는 이름과 개수가 바뀌지 않는다.
+- [ ] 도시철도 시간표의 하루 실행 시간이 7일 동안 고르다. 가장 긴 날이 90분을 넘지 않는다.
+- [ ] 도시철도 노선도는 분기마다 모든 노선을 한 번씩 받고, 다음 분기까지 오래된 자료로 표시되지 않는다.
+- [ ] 산사태 예보는 5월과 10월, 4월과 11월의 경계에서 실행 시각을 시험하고, 겨울 간격에 지연 경보가 울리지 않는다.
+- [ ] 배포 전후의 켜짐·꺼짐 상태가 일정마다 같다. Map의 숲·산 일정은 그대로 꺼져 있다.
+- [ ] 외부 날씨는 하루 8회, 3시간 간격을 지킨다.
+- [ ] 적용 뒤 7일 동안 바꾼 작업이 예정한 횟수만큼 성공한다.
+- [ ] 가장 많이 겹치던 시간대의 평균 동시 실행이 적용 전보다 낮다.
+- [ ] 다음 달 2~9일에 Map 월간 작업의 대기가 10분을 넘지 않고, 백업과 겹치는 월간 작업이 없다.
+- [ ] 하루 호출 수가 원천 한도를 넘지 않는다.
+
+## 검증 명령
+
+```bash
+python -B -X utf8 tools/validate_document_links.py
+python -B -X utf8 tools/validate_plan.py
+git diff --check
+```
+
+앱은 각 저장소의 일정 정의 시험을 돌린다.
+
+## evidence
+
+- 조사: [2026-12-23 보고서](../reports/2026-12-23-collection-schedule.md)
+- 수집 일정 98개의 현재값, 추천값, 근거, 공식 주소: [collections.csv](../evidence/schedule-2026-12/collections.csv)
+- 추천 후의 겹침: 모의 계산만 있다. 실측은 `NOT_RUN(적용 전)`
+
+## rollback
+
+앱마다 cron을 옛 값으로 되돌리는 PR을 내고 다시 배포한다. 일정 이름과 저장 상태를 바꾸지 않으므로 다른 절차는 없다. `reset`은 쓰지 않는다([보고서 §6](../reports/2026-12-23-collection-schedule.md#6-적용)).

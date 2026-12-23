@@ -1,16 +1,17 @@
 # 관리 UI 서버 세션
 
-관리 UI(Next.js)의 서버 쪽 인증 경계를 `@kor-travel/ui`의 서버 전용 subpath 다섯 개로 제공한다. 확정 task: [T-224](../tasks/T-224-ui-admin-server-session.md). [ADR-015](../adr/015-common-shared-systems-scope.md) §3에 따라 비밀·계정·내부 API 주소·폐기 저장소·실패 제한 저장소는 앱이 고르고 소유하며, 이 모듈은 순수 함수·타입·어댑터만 제공한다(기본 저장소·기본 경로를 내장하지 않는다). Next.js를 import하지 않고 Web Crypto와 `fetch`만 쓰도록 설계했다. 단위 시험은 Node 환경에서만 돌았고 Edge 런타임 실행은 소비자 채택 때 확인한다(`NOT_RUN(Edge 런타임 미검증)`). 클라이언트 컴포넌트에서 import하지 않는다(브라우저에서 `createAdminSession`·`createBffHandler`를 부르면 예외).
+관리 UI(Next.js)의 서버 쪽 인증 경계를 `@kor-travel/ui`의 서버 전용 subpath로 제공한다. 확정 task: [T-224](../tasks/T-224-ui-admin-server-session.md). [ADR-015](../adr/015-common-shared-systems-scope.md) §3에 따라 비밀·계정·내부 API 주소·폐기 저장소·실패 제한 저장소는 앱이 고르고 소유하며, 이 모듈은 순수 함수·타입·어댑터만 제공한다(기본 저장소·기본 경로를 내장하지 않는다). Next.js를 import하지 않고 Web Crypto와 `fetch`만 쓰도록 설계했다. 단위 시험은 Node 환경에서만 돌았고 Edge 런타임 실행은 소비자 채택 때 확인한다(`NOT_RUN(Edge 런타임 미검증)`). 클라이언트 컴포넌트에서 import하지 않는다(브라우저에서 `createAdminSession`·`createBffHandler`를 부르면 예외).
 
 | subpath | 책임 |
 |---|---|
+| `@kor-travel/ui/admin-auth` | 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사. 아래 모듈을 정한 순서로 부른다 |
 | `@kor-travel/ui/admin-session` | HMAC 서명 세션 쿠키 발급·검증·폐기, 쿠키 옵션, 폐기 저장소 계약과 어댑터(메모리·내부 API·읽기 캐시) |
 | `@kor-travel/ui/admin-login-limit` | 로그인 실패 제한 저장소 계약과 어댑터(메모리·내부 API), 버킷 해시, 시도 가드 |
 | `@kor-travel/ui/admin-auth-audit` | 로그인·로그아웃 감사 기록(대기 상한·무예외), 내부 API 수집기 |
 | `@kor-travel/ui/admin-request` | 신뢰 프록시 클라이언트 IP, Origin 정규화·CSRF 판정, HTTPS 판정, 본문 상한 |
 | `@kor-travel/ui/admin-bff` | BFF 프록시 대상 검증, 요청·응답 헤더 허용 목록, 취소·시간 초과·304·Location 처리 |
 
-비밀번호 해시 검증은 기존 `@kor-travel/ui/admin-password`, 로그인 후 이동 경로 정리는 `@kor-travel/ui/navigation`의 `createLoginPathSanitizer`를 그대로 쓴다.
+비밀번호 해시를 만들고 검증하는 일은 `@kor-travel/ui/admin-password`, 화면에서 바꾸는 비밀번호는 `@kor-travel/ui/admin-password-rotation`, 로그인 후 이동 경로 정리는 `@kor-travel/ui/navigation`의 `createLoginPathSanitizer`를 그대로 쓴다.
 
 ## 세션 쿠키
 
@@ -57,48 +58,114 @@ export const adminSession = createAdminSession({
 
 ## 로그인
 
-로그인 route는 다음 순서를 지킨다.
-
-1. `isSameOriginRequest`로 Origin을 확인한다. 기본은 Origin이 없으면 거절이며 `Sec-Fetch-Site: cross-site`는 항상 거절한다.
-2. 버킷 키를 정한다. `trustedClientIp(request, { trustedProxyHops })`는 XFF의 오른쪽에서 N번째 값만 쓴다. `realIpHeader`는 XFF가 비었을 때만 읽으므로 앞단 프록시가 XFF를 덮어쓰지 않는 구성에서는 지정하지 않는다. 신뢰할 IP가 없을 때 503으로 막을지(Weather·Transport), 공용 버킷 하나로 묶을지(Geo)는 앱이 정한다. 내부 API로 보낼 때는 `hashLoginBucket`으로 해시한다.
-3. `readBoundedJsonObject`로 본문을 상한(예: 4096바이트) 안에서 읽는다.
-4. `createLoginGuard({ stores }).attempt(bucket, verify)`로 확인 → 검증 → 실패 기록/성공 시 초기화를 한 번에 처리한다. 결과 `limited`는 429 + `retry-after`, `unavailable`은 503이다. 같은 버킷의 동시 시도는 기본 1개만 진행한다.
-5. 기존 유효 쿠키가 있으면 `revoke`하고(`unavailable`이면 503) `issue`로 새 쿠키를 만들어 `cookieOptions(request)`로 설정한다.
-6. 결과마다 `createAuthAuditRecorder`로 감사 기록을 남긴다. 기록은 예외를 던지지 않고 `timeoutMs`(기본 2초) 뒤에는 반환한다. `createHttpAuthAuditSink`는 요청 ID를 기본으로 본문 `request_id`에 담는다. 모르는 키를 거부하는 수집 DTO(Geo `extra="forbid"`)는 `requestIdIn: "header"`(`x-request-id`로만) 또는 `"omit"`을 쓴다. `auditContextFromRequest`는 앞단 프록시가 `x-request-id`를 덮어쓴다고 `trustRequestId`로 명시할 때만 요청 ID를 채운다.
+앱은 설정 파일 하나와 몇 줄짜리 route만 둔다. 순서와 응답은 `admin-auth`가 정한다. 규칙은 [관리자 표준 §4](../standards/admin-console.md#4-로그인)에 있다.
 
 ```ts
-const guard = createLoginGuard({
-  stores: [
-    createMemoryLoginRateLimitStore({ key: "weather-admin" }),
-    createHttpLoginRateLimitStore({
-      baseUrl: () => process.env.WEATHER_API_INTERNAL_URL,
-      pathPrefix: "/v1/admin/login-rate-limit",
+// lib/admin-auth.ts (서버 전용)
+import type { AdminAuthOptions } from "@kor-travel/ui/admin-auth";
+import { createAuthAuditRecorder, createHttpAuthAuditSink } from "@kor-travel/ui/admin-auth-audit";
+import { parseOriginList, trustedProxyHopsSetting } from "@kor-travel/ui/admin-request";
+import { createLoginPathSanitizer } from "@kor-travel/ui/navigation";
+
+export const adminUsername = () => process.env.APP_UI_USER?.trim() || "admin";
+export const sanitizeNext = createLoginPathSanitizer();
+
+export const adminAuth: AdminAuthOptions = {
+  session: adminSession,
+  username: adminUsername,
+  origin: () => ({ publicOrigins: parseOriginList(process.env.APP_UI_PUBLIC_ORIGINS) }),
+  // 새 이름이 비었을 때만 옛 이름을 읽는다. 새 이름이 "0"이면 0이다.
+  trustedProxyHops: () => trustedProxyHopsSetting(process.env.APP_UI_TRUSTED_PROXY_HOPS, process.env.APP_UI_TRUST_PROXY),
+  record: createAuthAuditRecorder({
+    send: createHttpAuthAuditSink({
+      url: () => new URL("/v1/admin/auth-events", process.env.APP_API_INTERNAL_URL),
       headers: internalHeaders,
     }),
-  ],
-});
-const result = await guard.attempt(await hashLoginBucket(`ip:${ip}`), () => verifyAdminLogin(body));
+    onFailure: (event, cause) => console.warn(`[auth-audit] ${event.eventType}/${event.outcome}: ${cause}`),
+  }),
+};
 ```
 
-내부 API 어댑터의 응답 계약은 Weather를 따른다. `POST {pathPrefix}/check|failure|success`에 `{bucket_hash}`(64자리 hex)를 보내고 `{allowed, retry_after}`·`{cleared: true}`를 받는다. 응답이 다르면 저장소 장애로 보고 로그인을 막는다. 실패 알림(`onUnavailable`)에는 동작·원인 분류·상태 코드·경과 시간만 넘긴다. 메모리 저장소는 버킷 4096개를 넘으면 가장 먼저 풀리는 버킷부터 버리므로, 버킷에 계정 이름을 넣는 앱은 공유 저장소를 함께 둔다.
+```ts
+// app/api/auth/login/route.ts
+export const POST = createAdminLoginHandler({
+  ...adminAuth,
+  sanitizeNext,
+  limit: createAdminLoginLimit({ key: SESSION_AUDIENCE }),
+  verifyPassword: async (password) => {
+    if (!passwordConfigured()) throw new PasswordMisconfiguredError();
+    return adminPasswordRotation().verify(password);
+  },
+});
 
-## 미들웨어
+// app/api/auth/logout/route.ts
+export const POST = createAdminLogoutHandler(adminAuth);
+
+// app/api/auth/password/route.ts
+export const runtime = "nodejs";
+const handle = createAdminPasswordHandler({ ...adminAuth, isAdmin, rotation: adminPasswordRotation });
+export { handle as GET, handle as POST };
+```
+
+로그인은 Origin → 본문 → 실패 제한 → 비밀번호 → 이전 세션 폐기 → 기록 → 쿠키 순서다.
+
+| 응답 | 뜻 |
+|---|---|
+| 200 `{ok: true, next}` | 로그인. `next`는 `sanitizeNext`를 거친 앱 안 경로다 |
+| 400 `INVALID_JSON`, 413 `PAYLOAD_TOO_LARGE` | 읽을 수 없는 본문. 실패 횟수에 넣지 않는다 |
+| 401 `INVALID_CREDENTIALS` | 아이디나 비밀번호가 틀림. 어느 쪽인지 알리지 않는다 |
+| 403 `INVALID_ORIGIN` | 다른 출처의 요청 |
+| 429 `RATE_LIMITED` | 실패 제한. `Retry-After`에 남은 초가 있다 |
+| 503 `AUTH_MISCONFIGURED` | 아이디, 비밀번호, 세션 비밀의 설정이 없거나 읽을 수 없음 |
+| 503 `AUTH_UNAVAILABLE` | 제한, 비밀번호, 세션 저장소를 확인하지 못함. 실패 횟수에 넣지 않는다 |
+
+앱마다 다르게 정하는 값:
+
+- **계정:** 계정이 하나면 `username`이 설정된 이름을 돌려준다. 여럿이면 입력한 이름을 받아 계정을 찾고 없으면 null을 돌려준다. `verifyPassword`, `isAdmin`, `rotation`, `validFrom`도 계정 이름을 받는다.
+- **비밀번호:** `verifyPassword`는 비밀번호만 본다. 아이디 비교는 공용 코드가 한다. 설정값이 해시나 원문이면 `verifyConfiguredPassword`를 쓴다. 설정이 없거나 해시처럼 보이는데 읽을 수 없는 값은 `PasswordMisconfiguredError` 예외다. 값으로 돌려주면 `if (await …)`에서 참으로 읽혀 로그인이 통과할 수 있기 때문이다. 원문의 따옴표와 공백은 비밀번호의 일부다. 해시 설정의 앞뒤 공백을 지우던 앱은 넘기기 전에 그대로 지운다. 저장소를 읽지 못하면 예외를 던진다.
+- **실패 제한:** `createAdminLoginLimit`은 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. 횟수와 창은 기본값을 쓴다. 주소의 표기와 IPv6의 묶음은 `clientIpBucket`이 정한다. 저장된 주소를 직접 세는 앱도 이 함수로 묶는다. `shared: "reject"`면 주소를 모를 때 로그인을 거절한다. 내부 API나 감사 기록으로도 세는 앱은 `stores`로 저장소를 더한다. 저장소는 넘겨받은 횟수와 창으로 판정한다. 내부 API에는 `hashBuckets: true`로 버킷을 해시해 보낸다.
+- **기록 형식:** 수집 API가 `AuthEventRecord` 모양이면 `createHttpAuthAuditSink`에 `format: "record"`를 준다. 모르는 키를 거부하는 수집 DTO는 `requestIdIn: "header"` 또는 `"omit"`을 쓴다.
+- **로그아웃:** 폼을 바로 보내는 화면이면 `respond: "redirect"`로 `/login`에 보낸다. 기본은 JSON이다.
+- **요청 ID:** 앞단 프록시가 `x-request-id`를 덮어쓸 때만 `requestId`로 넘긴다.
+
+`createAuthAuditRecorder`는 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 모두 합친 상한을 따로 둔다. 남기지 않은 것이 있으면 1분이 끝날 때 `records_dropped.<건수>` 한 줄을 남긴다. **기록을 세어 로그인을 제한하는 앱(Geo)은 `failureLimit: false`로 끈다.**
+
+비밀번호를 바꾸면 다른 기기의 세션도 끝내려면 `createAdminSession`에 바꾼 때를 준다. 지금 기기에는 `createAdminPasswordHandler`가 새 세션을 준다. 저장된 비밀번호와 쿠키의 형식은 바뀌지 않는다.
 
 ```ts
-export async function middleware(request: NextRequest) {
-  if (isStateChangingMethod(request.method) && !isSameOriginRequest(request, { publicOrigins })) {
-    return new NextResponse("교차 사이트 요청이 차단되었습니다.", { status: 403 });
-  }
-  const session = await adminSession.verifyRequest(request);
-  if (session.status === "valid") return NextResponse.next();
-  if (session.status === "misconfigured" || session.status === "unavailable") {
-    return new NextResponse(null, { status: 503, headers: { "retry-after": "5", "cache-control": "no-store" } });
-  }
-  // invalid: 페이지는 로그인으로, API는 401
+validFrom: () => adminPasswordRotation().changedAt(),
+```
+
+`admin-password-rotation`은 Node에서만 돌아간다. Edge 미들웨어에서 세션을 검증하는 앱은 미들웨어용 세션에는 이 옵션을 빼고, Node에서 도는 화면과 API의 세션에 넣는다.
+
+내부 API 어댑터의 응답 계약은 Weather를 따른다. `POST {pathPrefix}/check|failure|success`에 `{bucket_hash}`(64자리 hex)를 보내고 `{allowed, retry_after}`·`{cleared: true}`를 받는다. 응답이 다르면 저장소 장애로 보고 로그인을 막는다. 실패 알림(`onUnavailable`)에는 동작·원인 분류·상태 코드·경과 시간만 넘긴다. 메모리 저장소는 버킷 4096개를 넘으면 가장 먼저 풀리는 버킷부터 버린다.
+
+## 화면 진입 검사
+
+```ts
+// proxy.ts 또는 middleware.ts
+const gate = createAdminPageGate({ ...adminAuth, sanitizeNext });
+
+export async function proxy(request: NextRequest) {
+  if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next();
+  return (await gate(request)) ?? NextResponse.next();
 }
 ```
 
+`gate`는 통과면 null이고 아니면 돌려줄 응답이다. 쿠키의 유무가 아니라 세션을 검증한다.
+
+- 다른 출처의 상태 변경 요청은 403이다.
+- 세션이 없으면 화면은 `/login?next=`로 보내고 `/api/`는 401이다.
+- 로그인한 사람이 `/login`을 열면 가려던 화면으로 보낸다.
+- 폐기 저장소를 확인하지 못하면 503이다. 세션 비밀의 설정 오류는 화면이면 `/login`으로 보내 안내를 보게 하고, `/api/`는 503이다.
+
+`/login`은 공개 경로에 넣지 않고 `gate`에 넘긴다. 공개 경로는 앱이 거른다. `admin-auth`는 `node:` 모듈을 쓰지 않는다. Edge 미들웨어를 쓰는 앱은 `adminAuth`가 있는 파일에서 `admin-password-rotation`을 import하지 않는다.
+
 로그아웃·재로그인 route가 다른 runtime에서 돌면 미들웨어에서 `adminSession.forget(cookie, request)`를 먼저 불러 이 프로세스의 읽기 캐시를 비운다(Weather 방식).
+
+## 설정 화면 세션
+
+설정 화면의 세션 훅은 `@kor-travel/ui/settings`의 `useAdminSettingsSession`이 맡는다. 앱은 계정 조회의 상태(`actor`, `roles`, `loading`, `failed`, `refetch`)와 로그아웃 구독만 넘긴다. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 주고 이전 화면의 동작을 막는다.
 
 ## BFF 프록시
 
@@ -130,7 +197,24 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
 - 허용 밖 대상 경로는 기본 400 `ADMIN_PROXY_TARGET_REJECTED`다. `targetRejectedStatus: 403`(Geo 기존 의미) 또는 `404`로 바꿀 수 있다. 대상 검사는 인가보다 먼저라 404여도 허용 목록 자체를 숨기지는 않는다. 내부 주소 설정 오류 502는 그대로다.
 - 앱 고유 헤더(Map의 수동 생성 토큰, Geo의 역할 헤더, live ticket의 Origin 전달)는 `authorize`가 돌려주는 `headers`나 `requestHeaders` 옵션으로 더한다.
 
-## 이관 노트
+## 공용 로그인으로 옮기기
+
+앱은 `admin-auth`가 있는 UI 버전을 적용하는 PR에서 함께 바꾼다.
+
+1. 로그인, 로그아웃, 비밀번호 변경 route를 위의 모양으로 바꾸고 앱의 실패 제한, 감사 전송, 아이디 비교 코드를 지운다.
+2. 미들웨어의 세션 판정을 `createAdminPageGate`로 바꾼다. 앱 고유의 공개 경로와 전달 헤더는 남긴다.
+3. 설정 화면의 세션 훅을 `useAdminSettingsSession`으로 바꾼다.
+4. 해시를 만드는 앱의 함수를 `hashAdminPassword`로 바꾼다.
+5. 프록시 단 수 설정을 [T-517의 이름](../tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 이 PR에서 값은 바꾸지 않는다.
+6. 세션에 `validFrom`을 준다([보기](#로그인)). **주지 않으면 비밀번호를 바꿔도 다른 기기의 로그인이 끝나지 않는다.** 오류가 나지 않으므로, 기기 두 대로 로그인해 한쪽에서 비밀번호를 바꾸면 다른 쪽이 끊기는 것을 확인한다. 빠지면 개발 서버에서 비밀번호 화면을 열 때 콘솔에 경고가 나온다. 일부러 쓰지 않으면 `validFrom: () => null`로 적는다. 기록을 세어 제한하는 앱은 `failureLimit: false`를 준다.
+
+쿠키 이름, `audience`, `version`, 세션 비밀, `bindUserAgent`는 지금 값을 그대로 쓴다. 하나라도 바꾸면 모든 사용자가 다시 로그인해야 한다. 채택 PR에서는 이전 버전으로 만든 쿠키와 저장된 비밀번호로 로그인이 유지되는지 확인한다.
+
+응답 본문이 `{error: 코드}`로 바뀐다. 공용 로그인 화면은 상태 코드만 보므로 고칠 것이 없다. 앱 시험이 옛 문구를 보면 함께 고친다. 로그인 기록의 새 사유(`misconfigured`, `session_state_unavailable`, `rate_limit_unavailable`, `password_state_unavailable`, `invalid_origin`, `invalid_json`, `body_too_large`, `records_dropped.<건수>`)에 화면 표시 이름을 더한다. 저장된 옛 사유의 이름은 지우지 않는다.
+
+PinVi는 관리자 계정을 일반 사용자와 나누면서 이 로그인을 쓴다. Manager는 세션을 DB에 두므로 서버 코드를 옮기지 않고 [관리자 표준 §4](../standards/admin-console.md#4-로그인)의 규칙만 맞춘다.
+
+## 서버 세션 모듈의 이관 노트
 
 소비자 저장소는 각 앱의 이관 PR에서 바꾼다. 아래는 2026-12-17 기준 커밋(Map `b4489a1d7`, Geo `fa8f1e7b`, Weather `b54d0535`, Transport `2a85eb67`, Concierge `6944497`)의 대체 대상이다.
 

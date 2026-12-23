@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, overload
 from .admin_roles import env_prefix
 
 if TYPE_CHECKING:
-    from cryptography.fernet import MultiFernet
+    from cryptography.fernet import Fernet, MultiFernet
 
     from .web.problems import ProblemException
 
@@ -81,7 +81,7 @@ _INSTALL_HINT = (
     "kortravelcommon.secrets에는 cryptography가 필요합니다: "
     "pip install 'kor-travel-common[secrets]'"
 )
-_DEFAULT_KEY_LABEL = "암호화 key"
+_DEFAULT_KEY_LABEL = "암호화 키"
 #: Fernet key 문자열 꼴(32바이트 base64, 패딩 포함 44자). Fernet 자체 해석은 알파벳 밖 글자를
 #: 버리므로(따옴표·잡음이 붙은 key도 받는다) 먼저 꼴을 엄격히 본다. 표준 base64(`+`·`/`,
 #: 예: `openssl rand -base64 32`)로 만든 기존 key도 Fernet이 같은 32바이트로 읽으므로 받는다.
@@ -125,8 +125,8 @@ class SecretKeyInvalid(SecretCipherError):
         label = env_name or _DEFAULT_KEY_LABEL
         where = f"의 {position}번째 항목" if position is not None else ""
         super().__init__(
-            f"{label}{where}: 올바른 Fernet key가 아니거나 앞 항목과 중복입니다"
-            "(쉼표로 구분한 32바이트 URL-safe base64 key 목록이어야 합니다)"
+            f"{label}{where}: 올바른 Fernet 키가 아니거나 앞 항목과 중복입니다"
+            "(쉼표로 구분한 32바이트 URL-safe base64 키 목록이어야 합니다)"
         )
 
     def __reduce__(self) -> Any:
@@ -137,7 +137,7 @@ class SecretDecryptError(SecretCipherError):
     """암호문을 어느 key로도 복호화하지 못했다(key 불일치·손상·형식 오류)."""
 
     def __init__(self) -> None:
-        super().__init__("저장된 비밀값을 복호화할 수 없습니다. 암호화 key 목록을 확인하세요")
+        super().__init__("저장된 비밀값을 복호화할 수 없습니다. 암호화 키 목록을 확인하세요")
 
     def __reduce__(self) -> Any:
         return (type(self), ())
@@ -176,9 +176,10 @@ class SecretCipher:
     거부한다.
     """
 
-    __slots__ = ("_fernet", "_key_count")
+    __slots__ = ("_fernet", "_first", "_key_count")
 
     _fernet: MultiFernet
+    _first: Fernet
     _key_count: int
 
     def __init__(self, keys: Sequence[str], *, env_name: str | None = None) -> None:
@@ -201,6 +202,7 @@ class SecretCipher:
         # cryptography 51의 Fernet은 표준 base64의 `+`와 `/`를 거절하므로 URL용 글자로 바꾼다.
         built = [fernet.Fernet(key.replace("+", "-").replace("/", "_").encode()) for key in keys]
         self._fernet = fernet.MultiFernet(built)
+        self._first = built[0]
         self._key_count = len(built)
 
     @overload
@@ -322,6 +324,13 @@ class SecretCipher:
             raise SecretDecryptError()
         return data.decode("ascii")
 
+    def uses_first_key(self, token: str) -> bool:
+        """첫 key만으로 풀리는가. 거짓이면 옛 key를 지우기 전에 :meth:`rotate`해야 한다.
+
+        어느 key로도 풀리지 않는 값도 거짓이다. 값은 돌려주지 않는다.
+        """
+        return self._attempt(self._first.decrypt, token) is not None
+
     def _attempt(self, operation: Any, token: str) -> bytes | None:
         if not isinstance(token, str):
             raise TypeError("암호문은 str이어야 합니다")
@@ -364,7 +373,7 @@ def _from_utf8(data: bytes) -> str | None:
 
 
 def secret_key_missing_problem(
-    detail: str = "암호화 key가 설정되지 않아 비밀값을 저장할 수 없습니다",
+    detail: str = "암호화 키가 설정되지 않아 비밀값을 저장할 수 없습니다",
 ) -> ProblemException:
     """503 ``SECRET_KEY_MISSING`` problem 예외(``web.problems.ProblemException``).
 

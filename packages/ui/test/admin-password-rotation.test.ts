@@ -72,6 +72,20 @@ it("동시 쓰기는 하나만 커밋하고 재개방 후에도 초기 해시를
   expect((await post()).status).toBe(503);
 });
 
+it("비밀번호를 마지막으로 저장한 때를 알려 준다", async () => {
+  const { api, post, path, options } = setup();
+  expect(api.changedAt()).toBeNull();
+  expect(createPasswordRotation({ ...options, path: undefined }).changedAt()).toBeNull();
+  expect((await post(randomUUID())).status).toBe(403);
+  expect(api.changedAt()).toBeNull();
+  const before = Math.floor(Date.now() / 1000);
+  expect((await post()).status).toBe(200);
+  expect(api.changedAt()).toBeGreaterThanOrEqual(before);
+  expect(api.changedAt()).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  unlinkSync(path);
+  expect(() => api.changedAt()).toThrow();
+});
+
 it("감사 갱신 실패 시 해시 변경도 롤백한다", async () => {
   const { api, path, post } = setup();
   const db = new DatabaseSync(path);

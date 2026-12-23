@@ -97,6 +97,16 @@ def test_order_matches_multifernet_first_key_encrypts() -> None:
         assert reference.decrypt(sealed.encode()) == PLAIN.encode()
 
 
+def test_uses_first_key_tells_what_still_needs_rotation() -> None:
+    old, new = SecretCipher.generate_key(), SecretCipher.generate_key()
+    sealed = SecretCipher([old]).encrypt("fake-provider-key-0001")
+    both = SecretCipher([new, old])
+    assert not both.uses_first_key(sealed) and SecretCipher([old]).uses_first_key(sealed)
+    assert both.uses_first_key(both.rotate(sealed))
+    # 풀리지 않는 값도 거짓이라 "교체가 끝났다"로 잘못 읽히지 않는다.
+    assert not SecretCipher([new]).uses_first_key(sealed) and not both.uses_first_key("broken")
+
+
 def test_rotate_on_current_key_and_wrong_key() -> None:
     cipher = _cipher(_new())
     sealed = cipher.encrypt(PLAIN)
@@ -262,7 +272,7 @@ def test_secret_key_missing_problem() -> None:
     exc = secret_key_missing_problem()
     assert exc.status_code == 503 and exc.code == "SECRET_KEY_MISSING"
     assert exc.retry_after is None
-    custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 key가 필요합니다")
+    custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 키가 필요합니다")
     assert "Weather" in str(custom.detail)
 
 
@@ -291,6 +301,39 @@ def test_standard_base64_keys_are_accepted() -> None:
     urlsafe = base64.urlsafe_b64encode(raw).decode()
     sealed = SecretCipher([urlsafe]).encrypt(PLAIN)
     assert SecretCipher.from_value(standard, required=True).decrypt(sealed) == PLAIN
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "+//+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",  # openssl rand -base64 32 모양
+        "-__-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxw=",  # 같은 32바이트의 url-safe 모양
+    ],
+)
+@pytest.mark.parametrize(
+    ("sealed", "plain"),
+    [
+        (
+            "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAJ-gndoNssKi0oV0NUH9ayzMxWcU3a8zARZzIOEQ6vcQ"
+            "gKcaQJyReJWne6m4ErZUPGmvpfAe-lbVY68siTRk74o=",
+            "시험용-provider-키",
+        ),
+        (
+            "gAAAAABlU_EAAAAAAAAAAAAAAAAAAAAAAFBegPnI8womqYGWWCN08UKQ-vy7GAYhoIDpAZYmBGN0"
+            "7DYEWv0U3KWBA3jvH-g_QQW-xDDn3yZvlVWIYuWUAZU=",
+            "test-provider-key-0001",
+        ),
+    ],
+)
+def test_value_sealed_by_cryptography_50_is_still_readable(
+    key: str, sealed: str, plain: str
+) -> None:
+    """cryptography 50.0.2의 ``Fernet``이 만든 고정 값. 51의 ``Fernet``은 첫 key를 거절한다.
+
+    실행할 때 만든 값은 같은 버전으로 쓰고 읽으므로 버전 사이의 호환을 보지 못한다.
+    key는 시험용이다.
+    """
+    assert SecretCipher.from_value(key, required=True).decrypt(sealed) == plain
 
 
 def test_missing_extra_import_error_carries_no_key_locals(monkeypatch: pytest.MonkeyPatch) -> None:

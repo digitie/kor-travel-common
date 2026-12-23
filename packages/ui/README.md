@@ -90,6 +90,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
 - 로그 상세(`OpsLogWorkspace`와 그 안의 `OpsLogConsole`)는 좁은 화면에서 [뒤로 가기 훅](#뒤로-가기로-창-닫기)을 쓴다. 1.7.4에서 올릴 때 고칠 시험은 [이관 절](../../CHANGELOG.md#174에서-이관)에 있다.
+- 수집 일정, 주기 바꾸기, 부하, 수집 설명 화면은 `@kor-travel/ui/ops-collections`의 `OpsCollectionsScreen`이다. 차트를 쓰므로 `echarts` peer가 필요하다. 붙이는 법은 [적용 가이드 §23](../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)에 있다.
 - WS ticket 발급기 `issueOpsTicket`은 서버 전용 `@kor-travel/ui/ops-ticket`이다. 공유 비밀을 브라우저 번들에 넣지 않는다.
 
 ## 검색·차트·지도 접근성

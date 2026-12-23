@@ -81,16 +81,47 @@ TRUSTED = parse_networks(["198.51.100.0/24"])
         ("198.51.100.2", "6.6.6.6, 1.2.3.4", "1.2.3.4"),
         ("198.51.100.2", "1.2.3.4, 198.51.100.5", "1.2.3.4"),
         ("198.51.100.2", "6.6.6.6, garbage, 198.51.100.5", ""),
+        ("::ffff:198.51.100.2", "1.2.3.4:51234, ::ffff:198.51.100.5", "1.2.3.4"),
+        ("::ffff:203.0.113.9", "1.2.3.4", "203.0.113.9"),
+        ("testclient", "1.2.3.4", "testclient"),
     ],
 )
 def test_client_ip_from_forwarded(peer: str, xff: str | None, expected: str) -> None:
     assert client_ip_from_forwarded(peer, xff, TRUSTED) == expected
 
 
-def test_parse_ip_and_open_path() -> None:
-    assert str(parse_ip("[::1]:80")) == "::1"
-    assert str(parse_ip("1.2.3.4:80")) == "1.2.3.4"
-    assert parse_ip("nope") is None
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    # `@kor-travel/ui`의 admin-request 시험과 같은 표다.
+    [
+        ("203.0.113.9", "203.0.113.9"),
+        (" 203.0.113.9:51234 ", "203.0.113.9"),
+        ("2001:DB8:0:0:0:0:0:1", "2001:db8::1"),
+        ("[2001:db8::1]", "2001:db8::1"),
+        ("[2001:db8::1]:51234", "2001:db8::1"),
+        ("2001:db8::2%eth0", "2001:db8::2"),
+        ("::ffff:203.0.113.9", "203.0.113.9"),
+        ("[::FFFF:cb00:7109]:80", "203.0.113.9"),
+        ("::", "::"),
+        ("::1", "::1"),
+        ("1::", "1::"),
+        ("1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"),
+        *[(raw, None) for raw in (
+            None, "", "unknown", "256.1.1.1", "1.2.3", "01.2.3.4", "1.2.3.4.", "1.2.3.4%eth0",
+            "[1.2.3.4]", "[::1", "[::1]x", "1:2:3:4:5:6:7:8:9", "2001:db8::1/64",
+            "::1]/@example.test[",
+        )],
+    ],
+)
+def test_parse_ip(raw: str | None, expected: str | None) -> None:
+    ip = parse_ip(raw)
+    assert (ip if ip is None else str(ip)) == expected
+
+
+def test_parse_networks_and_open_path() -> None:
+    assert parse_networks(["::ffff:198.51.100.0/120", "::/0"]) == parse_networks(
+        ["198.51.100.0/24", "::/0"]
+    )
     assert is_open_path("/v1/health/x", ["/v1/health"])
     assert not is_open_path("/v1/healthz", ["/v1/health"])
     assert not is_open_path("/v1/x", ["/"])

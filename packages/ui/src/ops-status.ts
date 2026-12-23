@@ -320,6 +320,13 @@ export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   TARGET_UNRESOLVED: "이 대상에 결과를 확인하지 못한 동작이 있습니다. 먼저 결과 확인 처리를 하세요.",
   ACTION_NOT_RESOLVABLE: "미리보기 동작은 결과 확인 처리를 하지 않습니다.",
   LOCATION_LOAD_FAILED: "코드 위치를 다시 읽었지만 불러오지 못했습니다.",
+  // 수집 주기(2026-12-23)
+  SCHEDULE_LOCKED: "화면에서 주기를 바꿀 수 없는 수집입니다.",
+  INTERVAL_OUT_OF_RANGE: "이 수집에 허용한 간격을 벗어났습니다.",
+  DAILY_BUDGET_EXCEEDED: "이 원천에서 쓰기로 한 하루 호출 수를 넘습니다.",
+  DAILY_BUDGET_UNKNOWN: "호출 수를 몰라 지금보다 자주 돌릴 수 없습니다.",
+  COLLECTION_POLICY_OFF: "갱신을 꺼 둔 자료입니다.",
+  ACTION_UNAVAILABLE: "지금은 할 수 없는 동작입니다.",
 };
 
 /** 이유 코드 문구. 표에 없으면 일반 문구 + 코드(원문만 단독 렌더하지 않는다). */

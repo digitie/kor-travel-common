@@ -1,3 +1,19 @@
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 후보
+
+버전을 올렸고 태그와 Release는 아직 없다. 여러 관리자 계정 로그인이 별도 PR로 이 버전에 더 들어간다. 그동안 앱은 main의 후보 커밋으로 시험하고, 발행은 그 PR까지 병합한 뒤에 한다. 앱이 할 일은 [CHANGELOG](../CHANGELOG.md)의 맨 앞에 있다. 기능 네 가지는 앱마다 따로 채택할 수 있다.
+
+## 2026-12-23 — 관리 화면 로그인 공용화
+
+공용 로그인 코드와 규칙을 만들었다([T-224](tasks/T-224-ui-admin-server-session.md), [관리자 표준 §4](standards/admin-console.md#4-로그인)). 다음은 앱마다 새 UI 버전을 적용하는 PR에서 로컬 로그인 코드를 지우는 것이다. 접속자 주소 설정의 이름은 [T-517](tasks/T-517-admin-port-access.md)에 있다. PinVi는 관리자 계정을 일반 사용자와 나누면서 함께 옮긴다.
+
+## 2026-12-23 — 정기 수집 간격과 시각 조사
+
+[보고서](reports/2026-12-23-collection-schedule.md)와 [T-521](tasks/T-521-collection-schedule-spread.md)에 앱 7개의 정기 작업 시각과 추천안을 정리했고, 소유자가 모두 승인했다. 다음은 적용이다. transport 네 개는 운영에 먼저 넣고 코드는 다음 common 릴리스 때 맞춘다. Map은 1월 4일에 시작하는 인허가 적재가 끝난 뒤 1월 18일 전에 배포한다. 적용 7일 뒤 다시 잰다.
+
+## 2026-12-23 — 외부 API 키 암호화 저장의 공용화
+
+[T-520](tasks/T-520-provider-key-store.md)의 공용 모듈과 화면을 만들었다. 이 변경은 수집 주기 설정(T-522)의 PR에 합쳐 리뷰와 시험을 한 번에 받는다. 앱에서 먼저 시험하고 발행한 뒤 forest부터 [채택 안내](runbooks/provider-keys-adoption.md)대로 옮긴다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다. 다음은 앱별 채택 PR이다. 정책 기준은 `f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1`이며, 앱의 code server보다 공용 Dagster host를 먼저 올린다.

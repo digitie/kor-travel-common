@@ -1,0 +1,543 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""수집 화면의 조회와 저장을 실제 PostgreSQL과 가짜 Dagster로 본다."""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from time import monotonic
+from typing import Any
+from urllib.parse import quote
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import MetaData, insert, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from kortravelcommon.collection_load import collection_load_tables
+from kortravelcommon.collection_spec import (
+    INTERNAL,
+    NOT_REQUIRED,
+    Cadence,
+    CollectionCatalog,
+    CollectionSpec,
+    EditRule,
+    Quota,
+    Recommendation,
+    check_collections,
+)
+from kortravelcommon.cron_period import cron_key
+from kortravelcommon.dagster_schedule_settings import (
+    DEFAULT_CRON_KEY,
+    LABEL_KEY,
+    REVISION_KEY,
+    SOURCE_KEY,
+)
+from kortravelcommon.ops.action_handler import ActionAccess
+from kortravelcommon.ops.collection_console import CollectionConsole
+from kortravelcommon.ops.models import OpsActionRequest
+from kortravelcommon.ops.read_router import OpsReaders, build_ops_read_router
+from kortravelcommon.schedule_apply import ScheduleApplier
+from kortravelcommon.schedule_settings import (
+    mark_applied,
+    read_settings,
+    save_setting,
+    schedule_settings_table,
+)
+
+pytestmark = [pytest.mark.pg, pytest.mark.anyio]
+
+NOW = datetime(2026, 12, 23, 11, 38)
+RECOMMENDED = "45 2-22/4 * * *"
+ACCESS = ActionAccess(
+    "kim", frozenset({"ops:read"}), frozenset({"schedule.set_cron", "schedule.clear_cron"})
+)
+URL = "https://www.data.go.kr/data/15000001/openapi.do"
+
+
+def _spec(name: str, cron: Any, *, owner: bool = False, **changes: Any) -> CollectionSpec:
+    return CollectionSpec(**({
+        "schedule": name, "label": f"{name} 수집", "kind": "timetable", "provides": "시각",
+        "source": "기관", "source_update": "하루 한 번", "terms": "출처 표시",
+        "quota": Quota(daily_limit=1000, daily_share=300),
+        "apply_url": NOT_REQUIRED, "docs_url": URL,
+        "recommended": Recommendation(cron=cron, reason="겹치지 않는다", decided_by_owner=owner),
+        "edit": EditRule() if owner else EditRule(
+            editable=frozenset({"interval", "time"}), min_interval=timedelta(hours=2),
+            max_interval=timedelta(days=1), calls_per_run=30, budget_group="g",
+        ),
+    } | changes))
+
+
+CATALOG = CollectionCatalog(
+    (
+        _spec("ferry", "45 2-22/4 * * *"),
+        _spec("rest", "25 */4 * * *"),
+        _spec("landslide", ("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11-12 *"), owner=True),
+        _spec("amenity", "20 4 2-8 1,7 *", owner=True,
+              cadence=Cadence(every="6개월에 한 번", mode="retry")),
+        CollectionSpec(
+            schedule="purge", label="정리", kind=INTERNAL, provides="지난 기록 삭제",
+            recommended=Recommendation(cron="20 4 * * *", reason="한가한 때"),
+            edit=EditRule(locked_reason="운영 작업"),
+        ),
+    ),
+    {
+        "ferry": "45 */4 * * *", "rest": "25 */4 * * *",
+        "landslide": ("20 * * 5-10 *", "20 1,5,9,13,17,21 * 1-4,11-12 *"),
+        "amenity": "20 4 2-8 1,7 *", "purge": "20 4 * * *",
+    },
+)
+
+
+@dataclass
+class World:
+    """저장한 값을 다시 읽을 때 싣는 Dagster. ``weather``는 다른 앱이다."""
+
+    engine: AsyncEngine
+    table: Any
+    loads: Any
+    broken: bool = False
+    missing: bool = False
+    """코드 위치가 실리지 않아 일정이 하나도 보이지 않는 상태. 다시 읽으면 풀린다."""
+    crons: dict[str, tuple[str, int]] | None = None
+
+    async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "reloadRepositoryLocation" in query:
+            if self.broken:
+                return {"change": {"locationOrLoadError": {"__typename": "PythonError"}}}
+            self.missing = False
+            stored = await self.read()
+            self.crons = {name: (row.cron, row.revision) for name, row in stored.items()}
+            return {"change": {"locationOrLoadError": {"__typename": "RepositoryLocation"}}}
+        if "OpsRunSeconds" in query:
+            return {
+                name: {"results": [{"startTime": 0.0, "endTime": 1800.0}] * 6}
+                for name in (f"r{i}" for i in range(20))
+            }
+        if "OpsLastRuns" in query:
+            return {"r1": {"results": [
+                {"runId": "a" * 36, "status": "SUCCESS", "startTime": 1.0, "endTime": 61.0}
+            ]}}
+        if "OpsTogether" in query:
+            return {"active": {"results": [{"runId": "x", "startTime": 0.0, "endTime": None}]},
+                    "f0": {"results": [{"runId": "y", "startTime": 0.0, "endTime": 1.0}]}}
+        if "OpsActiveRuns" in query:
+            return {"runs": {"__typename": "Runs", "results": [
+                _run("own-run", "ours", "ferry"), _run("their-run", "weather", "forecast"),
+            ]}}
+        return {"repositoriesOrError": {"__typename": "RepositoryConnection", "nodes": [
+            {"name": "r", "location": {"name": "ours"}, "schedules": [
+                self._node(name, cron) for name, cron in CATALOG.schedules.items()
+                if not self.missing
+            ]},
+            {"name": "r", "location": {"name": "weather"}, "schedules": [
+                _schedule("forecast", "40 */4 * * *", {LABEL_KEY: "단기예보"}),
+                _schedule("air", "35 0,8,16 * * *", {}),
+                _schedule("overseas", "0 5 * * *", {}, timezone="UTC"),
+            ]},
+        ]}}
+
+    def _node(self, name: str, default: Any) -> dict[str, Any]:
+        cron, revision = (self.crons or {}).get(name, (None, 0))
+        text_default = default if isinstance(default, str) else str(list(default))
+        return _schedule(name, cron or text_default, {
+            DEFAULT_CRON_KEY: text_default if isinstance(default, str) else
+            '["' + '", "'.join(default) + '"]',
+            SOURCE_KEY: "setting" if cron else "default", REVISION_KEY: str(revision),
+        })
+
+    async def read(self) -> Any:
+        async with self.engine.begin() as conn:
+            return await conn.run_sync(lambda c: read_settings(c, self.table))
+
+    async def mark(self, schedule: str, revision: int, cron: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.run_sync(lambda c: mark_applied(
+                c, self.table, schedule=schedule, revision=revision, cron=cron
+            ))
+
+    def console(self, **changes: Any) -> CollectionConsole:
+        return CollectionConsole(changes.pop("catalog", CATALOG), **({
+            "location": "ours", "graphql": self.graphql, "engine": lambda: self.engine,
+            "settings_table": self.table, "load_tables": self.loads,
+            "applier": ScheduleApplier(
+                self.graphql, location="ours", read=self.read, mark=self.mark
+            ),
+            "app_labels": {"ours": "교통", "weather": "날씨"}, "budgets": lambda: {"g": 500},
+            "now": lambda: NOW,
+        } | changes))
+
+
+def _run(run_id: str, location: str, schedule: str) -> dict[str, Any]:
+    return {"runId": run_id, "pipelineName": f"{schedule}_job", "startTime": 100.0, "tags": [
+        {"key": "dagster/code_location", "value": location},
+        {"key": "dagster/schedule_name", "value": schedule},
+    ]}
+
+
+def _schedule(
+    name: str, cron: str, meta: dict[str, str], timezone: str = "Asia/Seoul"
+) -> dict[str, Any]:
+    return {
+        "name": name, "cronSchedule": cron, "executionTimezone": timezone,
+        "pipelineName": f"{name}_job", "scheduleState": {"status": "RUNNING"},
+        "metadataEntries": [{"label": k, "text": v} for k, v in meta.items()],
+    }
+
+
+@pytest.fixture
+async def world(admin_engine: AsyncEngine) -> AsyncIterator[World]:
+    schema = f"t_{secrets.token_hex(4)}"
+    metadata = MetaData()
+    table = schedule_settings_table(metadata, schema=schema)
+    loads = collection_load_tables(metadata, schema=schema)
+    async with admin_engine.begin() as conn:
+        await conn.execute(text(f"CREATE SCHEMA {schema}"))
+        await conn.run_sync(metadata.create_all)
+    try:
+        yield World(admin_engine, table, loads)
+    finally:
+        async with admin_engine.begin() as conn:
+            await conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+
+
+async def _get(console: CollectionConsole, path: str, status: int = 200) -> Any:
+    app = FastAPI()
+    app.include_router(build_ops_read_router(
+        OpsReaders(**console.readers()), authenticate=lambda: ACCESS, request_id=lambda _: "r",
+    ))
+    async with AsyncClient(transport=ASGITransport(app), base_url="http://t") as client:
+        response = await client.get(path)
+    assert response.status_code == status, response.text
+    return response.json().get("data")
+
+
+def _request(
+    schedule: str, cron: str | None, revision: int = 0, *, shown: str | None = None
+) -> OpsActionRequest:
+    """`shown`은 화면이 "지금"으로 보인 주기다. 없으면 코드의 기본값이다."""
+    params: dict[str, Any] = {
+        "expected_revision": revision,
+        "expected_cron": shown or cron_key(CATALOG.schedules.get(schedule, "0 0 * * *")),
+    }
+    if cron is not None:
+        params["cron"] = cron
+    return OpsActionRequest(
+        action="schedule.set_cron" if cron is not None else "schedule.clear_cron",
+        target={"kind": "schedule", "id": schedule}, reason="새 시간표", params=params,
+    )
+
+
+def test_catalog_is_valid() -> None:
+    assert check_collections(CATALOG) == []
+
+
+async def test_list_shows_seasons_cadence_overlap_and_locks(world: World) -> None:
+    items = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    ferry = items["ferry"]
+    assert ferry["current"]["text"] == "0시부터 4시간마다, 45분"
+    assert ferry["recommended"]["text"] == "2시부터 4시간마다, 45분"
+    assert not ferry["matches_recommended"] and ferry["applied"]
+    assert ferry["next_run_at"] == "2026-12-23T12:45:00.000+09:00"
+    assert ferry["last_run"]["seconds"] == 60.0
+    assert ferry["allowed_actions"][0]["disabled_reason"] is None
+    slide = items["landslide"]
+    assert slide["seasonal"] and slide["current"]["text"] == "11~4월 1시부터 4시간마다, 20분"
+    assert slide["current"]["notes"] == ["5~10월 매시 20분"] and slide["matches_recommended"]
+    assert slide["edit"]["locked_reason"] == "소유자가 정한 주기"
+    assert slide["allowed_actions"][0]["disabled_reason"] == "SCHEDULE_LOCKED"
+    amenity = items["amenity"]
+    assert amenity["cadence"] == "retry" and amenity["current"]["text"] == "6개월에 한 번"
+    assert amenity["next_run_at"].startswith("2027-01-02T04:20")
+    assert amenity["next_run_may_skip"] is False
+
+
+async def test_timeline_has_other_apps_and_the_next_day_for_idle_rows(world: World) -> None:
+    data = await _get(world.console(), "/collections/timeline")
+    rows = {row["schedule"]: row for row in data["rows"]}
+    assert [row["own"] for row in data["rows"]] == [True] * 5 + [False] * 2
+    assert rows["forecast"]["label"] == "단기예보" and rows["forecast"]["app"] == "날씨"
+    assert rows["air"]["label"] == "air"
+    assert data["missing"] == ["overseas"]
+    assert rows["amenity"]["runs"] == []
+    assert rows["amenity"]["next_run_at"].startswith("2027-01-02")
+    assert max(c["count"] for c in data["counts"]) == 4 == data["crowd_limit"]
+
+    january = world.console(now=lambda: datetime(2027, 1, 3, 9, 0))
+    rows = {r["schedule"]: r for r in (await _get(january, "/collections/timeline"))["rows"]}
+    assert [run["may_skip"] for run in rows["amenity"]["runs"]] == [True]
+
+
+async def test_preview_warns_about_overlap_and_blocks_limits(world: World) -> None:
+    console = world.console()
+    data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
+    assert data["blockers"] == [] and data["revision"] == 0
+    assert [w["code"] for w in data["warnings"]] == ["OVERLAP"]
+    assert data["after"]["crowded"] == ["00:30", "04:30", "08:30", "16:30"]
+    assert data["before"]["crowded"] == ["00:45", "04:45", "08:45", "16:45"]
+    assert data["timeline"]["rows"][0]["schedule"] == "ferry"
+    assert {r["schedule"] for r in data["timeline"]["rows"]} >= {"rest", "forecast", "air"}
+
+    often = await _get(console, "/collections/ferry/preview?cron=5 * * * *")
+    assert {b["code"] for b in often["blockers"]} == {
+        "INTERVAL_OUT_OF_RANGE", "DAILY_BUDGET_EXCEEDED",
+    }
+    assert often["after"]["runs_per_day"] == 24 and often["after"]["calls_per_day"] == 720
+    wrong = await _get(console, "/collections/ferry/preview?cron=99 * * * *")
+    assert wrong["after"] is None and wrong["blockers"][0]["code"] == "PARAM_INVALID_CRON"
+    locked = await _get(console, "/collections/landslide/preview?cron=5 * * * *")
+    assert locked["blockers"][0]["code"] == "SCHEDULE_LOCKED"
+    just = await _get(console, "/collections/ferry/preview?cron=10 3-23/4 * * *")
+    assert "RUNS_NOW" in {w["code"] for w in just["warnings"]}
+    await _get(console, "/collections/nothing/preview", 404)
+    await _get(console, "/collections/ferry/preview?x=1", 422)
+
+
+async def test_preview_compares_memory_with_past_days(world: World) -> None:
+    async with world.engine.begin() as conn:
+        for index in range(6):
+            await conn.execute(insert(world.loads[0]).values(_load(f"run-{index}", index)))
+
+    async def history() -> list[tuple[datetime, int]]:
+        start = datetime(2026, 12, 18, tzinfo=UTC)
+        return [(start + timedelta(minutes=10 * i), 300_000_000) for i in range(4 * 144)]
+
+    console = world.console(memory_history=history)
+    data = await _get(console, "/collections/ferry/preview?cron=45 3,7 * * *")
+    assert "MEMORY_SHORT" in {w["code"] for w in data["warnings"]}
+    detail = await _get(console, "/collections/ferry")
+    assert len(detail["loads"]) == 6 and detail["loads"][0]["seconds"] == 600.0
+    assert [load["together"] for load in detail["loads"]] == [2] * 6
+    assert [u["field"] for u in detail["usual"]] == ["seconds", "peak_rss_bytes"]
+    assert detail["about"]["apply"]["state"] == "not_required"
+    assert detail["about"]["docs"]["url"] == URL
+
+
+def _load(run_id: str, days: int, *, finished: bool = True) -> dict[str, Any]:
+    start = datetime(2026, 12, 22, 8, 45, tzinfo=UTC) - timedelta(days=days)
+    zero = dict.fromkeys((
+        "read_bytes", "write_bytes", "db_active_seconds", "db_lock_seconds", "db_read_bytes",
+        "db_wal_bytes", "now_read_per_second", "now_write_per_second", "now_db_waiting",
+    ), 0)
+    return zero | {
+        "run_id": run_id, "job_name": "ferry_job", "started_at": start,
+        "sampled_at": start + timedelta(minutes=10), "finished": finished, "samples": 9,
+        "cpu_seconds": 60.0, "peak_rss_bytes": 400_000_000, "now_cpu_cores": 0.5,
+        "now_rss_bytes": 390_000_000, "now_db_sessions": 2, "now_db_active": 1,
+    }
+
+
+async def test_save_applies_and_reset_returns_to_default(world: World) -> None:
+    console = world.console()
+    done = await console.execute(ACCESS, _request("ferry", "45 2-22/4 * * *"))
+    assert done.result == "accepted" and not done.asynchronous
+    assert done.effect is not None and done.effect["before"] == "0시부터 4시간마다, 45분"
+    assert done.effect["after"] == "2시부터 4시간마다, 45분" and done.effect["revision"] == 1
+    [item] = [i for i in (await _get(console, "/collections"))["items"]
+              if i["schedule"] == "ferry"]
+    assert item["matches_recommended"] and item["applied"] and item["revision"] == 1
+    assert [a["action"] for a in item["allowed_actions"]] == [
+        "schedule.set_cron", "schedule.clear_cron",
+    ]
+    again = await console.execute(ACCESS, _request("ferry", RECOMMENDED, 1, shown=RECOMMENDED))
+    assert again.result == "unchanged"
+    stale = await console.execute(ACCESS, _request("ferry", None, 0, shown=RECOMMENDED))
+    assert (stale.result, stale.code) == ("blocked", "REVISION_CONFLICT")
+    reset = await console.execute(ACCESS, _request("ferry", None, 1, shown=RECOMMENDED))
+    assert reset.result == "accepted"
+    row = (await world.read())["ferry"]
+    assert row.cron is None and row.revision == 2 and row.applied
+
+
+async def test_save_refuses_when_the_screen_showed_another_interval(world: World) -> None:
+    console = world.console()
+    # 저장한 적 없는 수집은 번호가 모두 0이라 번호만으로는 다른 수집의 화면을 가리지 못한다.
+    other = cron_key(CATALOG.schedules["rest"])
+    mixed = await console.execute(ACCESS, _request("ferry", RECOMMENDED, shown=other))
+    assert (mixed.result, mixed.code) == ("blocked", "REVISION_CONFLICT")
+    # 화면을 연 뒤 배포로 코드의 기본값이 바뀌어도 번호는 그대로다.
+    changed = world.console(catalog=CollectionCatalog(
+        CATALOG.specs, {**CATALOG.schedules, "ferry": "45 1-21/4 * * *"}
+    ))
+    world.crons = {"ferry": ("45 1-21/4 * * *", 0)}
+    moved = await changed.execute(ACCESS, _request("ferry", RECOMMENDED))
+    assert (moved.result, moved.code) == ("blocked", "REVISION_CONFLICT")
+    assert await world.read() == {}
+
+
+async def test_list_tells_when_the_code_default_changed_after_a_save(world: World) -> None:
+    await world.console().execute(ACCESS, _request("ferry", "45 2-22/4 * * *"))
+    changed = CollectionCatalog(
+        CATALOG.specs, {**CATALOG.schedules, "ferry": "45 1-21/4 * * *"}
+    )
+    items = (await _get(world.console(catalog=changed), "/collections"))["items"]
+    problems = {item["schedule"]: item["problem"] for item in items if item["problem"]}
+    assert problems == {
+        "ferry": "주기를 바꾼 뒤 코드의 기본값이 바뀌었습니다: 1시부터 4시간마다, 45분"
+    }
+
+
+async def test_server_blocks_what_the_screen_would_hide(world: World) -> None:
+    async def blocks() -> dict[str, str]:
+        return {"rest": "갱신을 꺼 둔 자료입니다."}
+
+    console = world.console(policy_blocks=blocks)
+    for schedule, cron, code in (
+        ("landslide", "5 * * * *", "SCHEDULE_LOCKED"),
+        ("amenity", "20 5 2-8 1,7 *", "SCHEDULE_LOCKED"),
+        ("purge", "20 5 * * *", "SCHEDULE_LOCKED"),
+        ("ferry", "5 * * * *", "INTERVAL_OUT_OF_RANGE"),
+        ("ferry", "5 */2 * * *", "DAILY_BUDGET_EXCEEDED"),
+        ("rest", "30 */4 * * *", "COLLECTION_POLICY_OFF"),
+    ):
+        decision = await console.execute(ACCESS, _request(schedule, cron))
+        assert (decision.result, decision.code) == ("blocked", code), (schedule, cron)
+    missing = await console.execute(ACCESS, _request("gone", "5 3 * * *"))
+    assert (missing.result, missing.code) == ("rejected", "NOT_FOUND")
+    assert await world.read() == {}
+
+
+async def test_broken_cron_text_is_a_client_error(world: World) -> None:
+    console = world.console()
+    for text_ in ("[", "[1]", '["0 3 * * *"', "[]", "   "):
+        await _get(console, f"/collections/ferry/preview?cron={quote(text_)}", 422)
+        assert console.validate(_request("ferry", text_)) == "PARAM_INVALID_CRON"
+        assert console.validate(_request("ferry", "0 3 * * *", shown=text_)) == "BAD_PARAMS"
+
+
+async def test_crons_dagster_reads_differently_are_not_saved(world: World) -> None:
+    console = world.console()
+    for cron in ("45 */ * * *", "7-7 */6 * * *", "0 23/1 * * *", "5 3-3 * * *"):
+        decision = await console.execute(ACCESS, _request("ferry", cron))
+        assert (decision.result, decision.code) == ("blocked", "PARAM_INVALID_CRON"), cron
+    assert await world.read() == {}
+
+
+async def test_reset_works_while_the_location_cannot_load(world: World) -> None:
+    async with world.engine.begin() as conn:
+        # 이 검사가 없던 때 저장된 값이라고 본다.
+        await conn.run_sync(lambda c: save_setting(
+            c, world.table, schedule="ferry", cron="45 */ * * *", base_cron="45 */4 * * *",
+            expected_revision=0, actor="kim", reason="옛 값",
+        ))
+    world.missing = True
+    console = world.console()
+    change = await console.execute(ACCESS, _request("ferry", RECOMMENDED, 1, shown="45 */ * * *"))
+    assert (change.result, change.code) == ("blocked", "LOCATION_LOAD_FAILED")
+    [item] = [i for i in (await _get(console, "/collections"))["items"]
+              if i["schedule"] == "ferry"]
+    clear = next(a for a in item["allowed_actions"] if a["action"] == "schedule.clear_cron")
+    assert clear["disabled_reason"] is None
+    reset = await console.execute(ACCESS, _request("ferry", None, 1, shown=item["current"]["cron"]))
+    assert reset.result == "accepted" and reset.effect is not None and reset.effect["applied"]
+    assert reset.effect["before_cron"] == "45 */ * * *"
+    assert (await world.read())["ferry"].cron is None
+
+
+async def test_reset_is_disabled_for_collections_turned_off(world: World) -> None:
+    await world.console().execute(ACCESS, _request("ferry", RECOMMENDED))
+
+    async def blocks() -> dict[str, str]:
+        return {"ferry": "갱신을 꺼 둔 자료입니다."}
+
+    console = world.console(policy_blocks=blocks)
+    [item] = [i for i in (await _get(console, "/collections"))["items"]
+              if i["schedule"] == "ferry"]
+    assert {a["action"]: a["disabled_reason"] for a in item["allowed_actions"]} == {
+        "schedule.set_cron": "COLLECTION_POLICY_OFF",
+        "schedule.clear_cron": "COLLECTION_POLICY_OFF",
+    }
+    reset = await console.execute(ACCESS, _request("ferry", None, 1, shown=RECOMMENDED))
+    assert reset.code == "COLLECTION_POLICY_OFF"
+
+
+async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
+    console = world.console()
+    longest, last, done = 0.0, monotonic(), False
+
+    async def beat() -> None:
+        nonlocal longest, last
+        while not done:
+            await asyncio.sleep(0.005)
+            longest, last = max(longest, monotonic() - last), monotonic()
+
+    await _get(console, "/collections/ferry/preview?cron=5 3 * * *")  # 해석기를 처음 읽는다.
+    task = asyncio.create_task(beat())
+    started = monotonic()
+    data = await _get(console, "/collections/ferry/preview?cron=* * * * *")
+    spent, done = monotonic() - started, True
+    await task
+    assert data["after"]["runs_per_day"] == 1440 and data["timeline"] is None
+    assert spent < 1.5 and longest < 0.5
+
+
+async def test_two_schedules_cannot_exceed_the_shared_limit_together(world: World) -> None:
+    console = world.console(budgets=lambda: {"g": 550})
+    results = await asyncio.gather(
+        console.execute(ACCESS, _request("ferry", "5 */2 * * *")),
+        console.execute(ACCESS, _request("rest", "10 */2 * * *")),
+    )
+    assert sorted(r.result for r in results) == ["accepted", "blocked"]
+
+
+async def test_saved_but_not_applied_is_reported(world: World) -> None:
+    world.broken = True
+    console = world.console()
+    done = await console.execute(ACCESS, _request("ferry", "45 2-22/4 * * *"))
+    assert done.result == "accepted" and done.asynchronous
+    assert done.effect is not None and done.effect["applied"] is False
+    [item] = [i for i in (await _get(console, "/collections"))["items"]
+              if i["schedule"] == "ferry"]
+    assert item["applied"] is False
+    assert item["current"]["text"] == "0시부터 4시간마다, 45분"
+    # 화면이 보이는 것은 아직 도는 주기다. 그 값으로도 다시 저장할 수 있다.
+    again = await console.execute(ACCESS, _request("ferry", None, 1, shown=item["current"]["cron"]))
+    assert again.result == "accepted"
+
+
+async def test_view_only_app_offers_no_change(world: World) -> None:
+    console = world.console(applier=None)
+    data = await _get(console, "/collections")
+    assert all(item["allowed_actions"] == [] for item in data["items"])
+    blocked = await console.execute(ACCESS, _request("ferry", "5 3 * * *"))
+    assert blocked.code == "ACTION_UNAVAILABLE"
+
+
+async def test_live_shows_other_apps_without_their_load(world: World) -> None:
+    async with world.engine.begin() as conn:
+        now = datetime.now(UTC)
+        await conn.execute(insert(world.loads[0]).values(
+            _load("own-run", 0, finished=False) | {"started_at": now, "sampled_at": now}
+        ))
+    data = await _get(world.console(), "/collections/live")
+    own, theirs = data["runs"]
+    assert own["label"] == "ferry 수집" and own["load"]["cpu_cores"] == 0.5
+    assert theirs["app"] == "날씨" and theirs["label"] == "단기예보" and theirs["load"] is None
+    assert data["server"] is None
+    async with world.engine.begin() as conn:
+        assert (await conn.execute(world.loads[1].select())).one()
+
+
+async def test_validate_and_observe(world: World) -> None:
+    console = world.console()
+    assert console.validate(_request("ferry", "5 3 * * *")) is None
+    assert console.validate(_request("ferry", None)) is None
+    bad = _request("ferry", "5 3 * * *")
+    without = bad.model_copy(update={"params": {"cron": "5 3 * * *"}})
+    assert console.validate(without) == "BAD_PARAMS"
+    assert console.validate(_request("ferry", "5 3 * * *", -1)) == "BAD_PARAMS"
+    before = datetime.now(UTC) - timedelta(seconds=5)
+    record: Any = type("R", (), {"target_id": "ferry", "actor": "kim", "created_at": before})
+    assert await console.observe(record) is None
+    await console.execute(ACCESS, _request("ferry", "5 3 * * *"))
+    found = await console.observe(record)
+    assert found is not None and found.result == "accepted"
+    record.actor = "lee"
+    found = await console.observe(record)
+    assert found is not None and found.result == "unknown"

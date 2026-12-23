@@ -1,3 +1,43 @@
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 버전 올림
+
+수집 화면(T-522), 수집 시각 추천안(T-521), 외부 API 키 저장(T-520), 관리자 로그인(T-224, T-517의 코드)을 PR 하나로 모으고 버전을 한 번에 올렸다. 앱이 할 일은 [CHANGELOG](../CHANGELOG.md)의 맨 앞에 적었다. 태그와 Release는 만들지 않았다.
+
+## 2026-12-23 — 관리 화면 로그인 공용화
+
+앱마다 따로 있던 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사를 `@kor-travel/ui/admin-auth`로 옮겼다([T-224](tasks/T-224-ui-admin-server-session.md)). 쿠키와 저장된 비밀번호의 형식은 바꾸지 않았다. 실패 제한과 기록 규칙은 여섯 앱이 같은 기본값을 쓰고, 규칙은 [관리자 표준 §4](standards/admin-console.md#4-로그인)에 적었다. 소유자가 [T-517](tasks/T-517-admin-port-access.md)을 시작하기로 해 프록시 단 수 설정의 이름과 읽는 규칙을 함께 정했다. 리뷰를 받아 주소 표기, 저장소를 읽지 못할 때의 응답, 읽을 수 없는 해시 설정, 실패 기록의 상한을 고치고 비밀번호를 바꾸면 다른 기기의 세션을 끝내는 옵션을 더했다.
+
+## 2026-12-23 — 관리 화면의 수집 주기, 겹침과 부하, 수집 설명
+
+[설계](architecture/schedule-settings.md)와 공용 구현을 함께 만들었다([T-522](tasks/T-522-schedule-settings.md)). 공용에는 화면과 동작 이름만 있었고 저장과 반영은 Map에만 있어, Map의 방식을 공용으로 올렸다. Dagster는 코드 위치를 읽을 때만 주기를 받으므로 저장한 뒤 그 앱의 코드 위치를 다시 읽는다. 화면은 소유자가 승인한 시안대로다. 원장 시험 두 개는 서버 전체의 xid로 세어 autovacuum이 돌면 실패했다. 자기 연결의 하위 트랜잭션만 세게 고쳤고 기준은 그대로다.
+
+## 2026-12-23 — 정기 수집 간격과 시각 조사
+
+실행 기록과 원천의 갱신 주기를 대조해 [추천안](reports/2026-12-23-collection-schedule.md)을 만들었다. 오래 걸리는 수집이 같은 때에 몰려 있었다. 기존 규칙이 바뀌는 다섯 가지는 추천안과 나눠 물었고, 답을 [T-521](tasks/T-521-collection-schedule-spread.md)에 적었다. 도시철도 시간표가 7일 주기로 바뀌면 다른 수집이 기다릴 일이 줄어, 옮길 시각을 20개에서 16개로 줄였다.
+
+## 2026-12-23 — 외부 API 키 암호화 저장의 공용 모듈과 화면
+
+소유자가 배포와 나란히 진행하라고 해서 [T-520](tasks/T-520-provider-key-store.md)의 구현을 앞당겼다. `kortravelcommon.provider_keys`와 `SecretSettingsForm`의 출처·지우기를 만들고, 그사이 main에 들어간 Map과 Geo의 구현을 비교 표에 더했다. 계약 시험은 PostgreSQL 18에서 동기와 비동기로 돌렸고, 표 잠금을 빼거나 풀 수 없는 값을 환경 설정으로 대신하는 등 결함 여덟 가지를 일부러 넣어 시험이 잡는지 확인했다. Map과 Geo 모양의 표에 옛 고정 암호문을 넣고 옮겼다가 되돌려 암호문이 그대로인 것도 확인했다. PR은 수집 주기 설정(T-522)과 합친다. 발행과 앱 이관은 아직이다.
+
+## 2026-12-23 — cryptography 51.0.1로 옮기는 앱의 이음 기준
+
+Dagster 1.13.24를 유지한 채 cryptography만 51.0.1로 올리는 앱은 옛 카탈로그 고정으로는 버전 검사를 통과하지 못한다. 옛 기준에서 필요한 값만 바꾼 커밋 세 개를 만들었다. 릴리스가 아니며 main에 병합하지 않는다.
+
+| 커밋 | 바탕 | 바꾼 것 | 쓰는 앱 |
+|---|---|---|---|
+| `b477339549d1679c609916be22471f674e9de681` (태그 `bridge-py-1.11-crypto-51`) | `124cf2b6`, 화면 묶음 1.8.1 | cryptography 51.0.1, Common Python 1.11.0 | forest |
+| `607b8ae89c87dbd63f1eded423d47df119c1f0b1` (태그 `bridge-py-1.11-crypto-51-ui-1.7.4`) | `8e981143`, 화면 묶음 1.7.4 | 위와 같음 | Transport. Geo는 cryptography를 넣을 때 |
+| `8fe9b7a8deae208837d77c91ab538046423ae2a6` (태그 `bridge-crypto-51-py-1.10`) | `124cf2b6`, 화면 묶음 1.8.1 | cryptography 51.0.1만 | PinVi |
+
+앱의 CI가 이 커밋을 내려받으므로 쓰는 동안 브랜치와 태그를 지우지 않는다. 지우는 조건은 [T-513](tasks/T-513-consumer-followups.md#190-다음-패치에서-할-일)에 있다.
+
+- Python 1.11.0으로 바꾼 두 커밋에서는 extra `daemon-pool`과 `dagster-webserver`를 쓸 수 없다. 둘은 Dagster 1.13.35를 요구하며, 그래서 두 커밋의 자체 시험이 바탕보다 2건씩 더 실패한다. extra 없이 `dagster_webserver.create_schema`를 부르는 시험도 Dagster 1.13.35가 아니면 `RuntimeError`가 난다. forest와 Transport는 시험에서 처리했다.
+- `8fe9b7a8`에서는 extra `secrets`를 쓸 수 없다. Python 1.10.0의 `secrets`는 cryptography 51을 받지 않으며, 그래서 관련 자체 시험 2건이 실패한다. PinVi의 lock에는 이 extra가 없다.
+- 세 커밋은 독립 리뷰에서 승인됐다.
+
+## 2026-12-23 — 외부 API 키 암호화 저장의 공용화 계획
+
+네 앱의 저장·읽기·관리 API·화면·교체 명령을 코드로 비교해 [T-520](tasks/T-520-provider-key-store.md)에 적었다. Transport와 forest가 거의 같아 그 모양을 기준으로 삼았다. 소유자가 결정 다섯 가지를 추천대로 정했고, 구현은 진행 중인 앱 배포가 끝난 뒤 시작한다. 같은 PR에서 cryptography 50.0.2가 만든 고정 암호문을 51이 읽는 시험을 더하고, [gate 안내](runbooks/ci-gate.md)에 쌓은 PR과 `{base}`를 보탰다.
+
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
 [UI 1.9.0](evidence/releases/ops-console-ui-1.9.0-catalog.md#발행)과 [Python 1.11.0](evidence/releases/py-1.11.0.md#발행)의 태그와 Release를 만들고 다시 받은 파일 다섯 개를 대조했다. forest 시험 PR은 병합한 카탈로그 기준으로 CI가 모두 통과해 닫았다.
@@ -37,6 +77,10 @@ forest에 1.8.0을 넣다가 나온 결함이다. Chromium이 `window`의 captur
 ## 2026-12-22 — UI·tokens·toast 1.7.4 발행과 1.8.0 준비
 
 1.7.4 태그 세 개와 Release를 만들고 다시 받은 파일을 제작본과 대조했다. 1.8.0 버전 올림에서는 리뷰에서 미룬 문서 정리를 함께 했다. 1.x의 파괴 변경은 rc 없이 minor로 내고 태그를 만들기 전에 앱 하나에서 시험하는 것으로 정했다([ADR-026](adr/026-breaking-changes-ship-as-minor-in-1x.md)). 과거 조사와 계획 문서에서 앱의 접근 제한을 적은 표현은 결정 내용을 바꾸지 않고 중립적으로 고쳤다.
+
+## 2026-12-22 — 관리 화면 접속 경로 계획
+
+관리 화면의 접속 경로를 프록시로 제한하고 로그인 실패 제한을 접속자별로 맞추는 작업을 [T-517](tasks/T-517-admin-port-access.md)에 적었다. 소유자가 할 일로만 남기기로 해 구현과 운영 변경은 하지 않았다.
 
 ## 2026-12-22 — UI·토큰·토스트 1.7.4 제작본 확인
 

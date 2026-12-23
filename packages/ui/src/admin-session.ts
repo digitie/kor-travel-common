@@ -340,6 +340,12 @@ export type AdminSessionOptions = {
    * `createMemoryRevocationStore({ key: audience })`, 여러 replica는 공유 저장소를 준다.
    */
   revocations: SessionRevocationStore;
+  /**
+   * 이 시각(초)보다 먼저 발급한 세션을 끝낸다. 비밀번호를 바꾼 때를 주면(`createPasswordRotation`의 `changedAt`) 다른
+   * 기기의 세션이 끊긴다. 계정이 여럿이면 `subject`로 고르고, 없어졌거나 멈춘 계정은 `Infinity`를 준다. null이면 보지
+   * 않고, 예외를 던지면 `unavailable`이다.
+   */
+  validFrom?: (subject: string) => number | null | Promise<number | null>;
   /** `Secure` 판정. 운영에서는 `forceSecure: true`를 준다. 기본은 신뢰 프록시 헤더·요청 URL. */
   https?: HttpsRequestOptions;
   now?: () => number;
@@ -496,6 +502,8 @@ export function createAdminSession(options: AdminSessionOptions) {
       if (signed.status !== "signed") return signed;
       const { payload } = signed;
       try {
+        const validFrom = (await options.validFrom?.(payload.sub)) ?? null;
+        if (validFrom !== null && payload.iat < validFrom) return { status: "invalid" };
         const ref = { sid: payload.sid, exp: payload.exp, token: token! };
         if (await revocations.isRevoked(ref, { fresh: verifyOptions.fresh === true })) {
           return { status: "invalid" };
@@ -574,6 +582,8 @@ export function createAdminSession(options: AdminSessionOptions) {
   return {
     cookieName: options.cookieName,
     ttlSeconds,
+    /** `validFrom`이 있어 비밀번호를 바꾸면 먼저 발급한 세션이 끝난다. */
+    endsOlderSessions: options.validFrom !== undefined,
     issue,
     verify,
     verifyRequest,

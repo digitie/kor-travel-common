@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { hasAdminRole, type ParsedAdminRoles } from "./admin-identity.js";
 import { useOpsQuery } from "./ops-query.js";
 
 export type SettingsState = "loading" | "error" | "denied" | "ready";
@@ -102,4 +103,40 @@ export function useSettingsSessionGuard({ sessionKey, subscribe, recheck }: Sett
     event.stopPropagation();
   }
   return { expired, isCurrent, guardPasswordSubmit };
+}
+
+export interface AdminSettingsSessionOptions {
+  /** 세션의 계정 이름. 없으면 권한 없음이다. */
+  actor: string | null | undefined;
+  /** `parseAdminRoles`나 `useAdminRoles`의 결과. */
+  roles: ParsedAdminRoles;
+  /** 계정 조회가 진행 중인가. 다시 받는 동안도 참이어야 한다. */
+  loading: boolean;
+  failed: boolean;
+  /** 계정을 다시 조회한다. 부르면 `loading`이 바로 참이 되어야 한다. */
+  refetch: () => unknown;
+  /** 앱의 로그아웃·세션 폐기 구독. 렌더마다 바뀌지 않는 함수를 준다. */
+  subscribe: SettingsSessionGuardOptions["subscribe"];
+}
+
+/** 설정 화면의 세션 상태. 계정이나 역할이 바뀌거나 창에 돌아오면 새 `sessionKey`를 준다. */
+export function useAdminSettingsSession({ actor, roles, loading, failed, refetch, subscribe }: AdminSettingsSessionOptions) {
+  const [revision, setRevision] = useState(0);
+  const status: SettingsState = failed ? "error" : loading ? "loading" : actor?.trim() ? "ready" : "denied";
+  const readyKey = status === "ready" ? JSON.stringify([actor, roles.status, roles.roles, revision]) : null;
+  const { expired, isCurrent, guardPasswordSubmit } = useSettingsSessionGuard({
+    sessionKey: readyKey,
+    subscribe,
+    recheck: () => {
+      void refetch();
+      setRevision(value => value + 1);
+    },
+  });
+  const sessionKey = expired ? null : readyKey;
+  const state: SettingsState = expired ? "denied" : status;
+  return {
+    sessionKey, state, retry: refetch,
+    isAdmin: sessionKey !== null && hasAdminRole(roles, "admin"),
+    isCurrent, guardPasswordSubmit,
+  };
 }

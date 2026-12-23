@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -272,6 +272,10 @@
       "types": "./dist/ops.d.ts",
       "import": "./dist/ops.js"
     },
+    "./ops-collections": {
+      "types": "./dist/ops-collections.d.ts",
+      "import": "./dist/ops-collections.js"
+    },
     "./ops-ticket": {
       "types": "./dist/ops-ticket.d.ts",
       "import": "./dist/ops-ticket.js"
@@ -424,6 +428,10 @@
       "types": "./dist/admin-login-limit.d.ts",
       "import": "./dist/admin-login-limit.js"
     },
+    "./admin-auth": {
+      "types": "./dist/admin-auth.d.ts",
+      "import": "./dist/admin-auth.js"
+    },
     "./admin-auth-audit": {
       "types": "./dist/admin-auth-audit.d.ts",
       "import": "./dist/admin-auth-audit.js"
@@ -507,7 +515,7 @@
     "zustand": "5.1.1"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.9.0",
+    "@kor-travel/tokens": "1.10.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "echarts": "6.1.0",
