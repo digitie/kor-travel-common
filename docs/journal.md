@@ -16,7 +16,7 @@ Dagster 1.13.24를 유지한 채 cryptography만 51.0.1로 올리는 앱은 옛 
 
 ## 2026-12-23 — 외부 API 키 암호화 저장의 공용화 계획
 
-네 앱의 저장·읽기·관리 API·화면·교체 명령을 코드로 비교해 [T-520](tasks/T-520-provider-key-store.md)에 적었다. Transport와 forest가 거의 같아 그 모양을 기준으로 삼았다. 같은 PR에서 cryptography 50.0.2가 만든 고정 암호문을 51이 읽는 시험을 더하고, [gate 안내](runbooks/ci-gate.md)에 쌓은 PR과 `{base}`를 보탰다.
+네 앱의 저장·읽기·관리 API·화면·교체 명령을 코드로 비교해 [T-520](tasks/T-520-provider-key-store.md)에 적었다. Transport와 forest가 거의 같아 그 모양을 기준으로 삼았다. 소유자가 결정 다섯 가지를 추천대로 정했고, 구현은 진행 중인 앱 배포가 끝난 뒤 시작한다. 같은 PR에서 cryptography 50.0.2가 만든 고정 암호문을 51이 읽는 시험을 더하고, [gate 안내](runbooks/ci-gate.md)에 쌓은 PR과 `{base}`를 보탰다.
 
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
