@@ -276,6 +276,7 @@ async def test_a_failed_issue_does_not_show_the_digest(db):
     with same, pytest.raises(RuntimeError) as caught:
         await issue(db)
     shown = "".join(traceback.format_exception(caught.value, chain=True)) + repr(caught.value.__context__)
+    assert caught.value.__cause__ is None and caught.value.__context__ is None
     assert "IntegrityError" in shown and digest not in shown and issued.value not in shown
     await db.run(f"REVOKE INSERT ON {db.tables.keys.fullname} FROM {db.tables.keys.schema.replace('k_', 'kt_keys_')}")
     with pytest.raises(DBAPIError) as denied:
@@ -376,6 +377,27 @@ async def test_downgrade_refuses_to_drop_live_limits_then_restores_the_old_table
     columns = await db.one("SELECT count(*) AS n FROM information_schema.columns WHERE table_schema = "
                            f"'{db.tables.keys.schema}' AND table_name = 'public_api_keys'")
     assert columns.n == 14
+
+
+@both
+async def test_going_back_keeps_unlimited_header_keys_and_stops_for_keys_with_sites(db):
+    """급히 되돌릴 때 우리 앱의 키까지 폐기하게 하지 않는다."""
+    ours = await issue(db)
+    assert ours.record.sites == ()
+    site = await issue(db, sites=["https://map.example"])
+    with pytest.raises(DBAPIError, match="제한이 있는 키"):
+        await db.run(*public_api_key_downgrade_sql(db.tables))
+    async with db.app.begin() as conn:
+        await revoke_public_api_key(conn, db.tables, site.record.id, revoked_by="admin")
+    await db.run(*public_api_key_downgrade_sql(db.tables))
+    # 다시 올리면 이 기능 전에 발급한 키와 같다.
+    await db.run(*public_api_key_upgrade_sql(db.tables),
+                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {db.tables.keys.schema} "
+                 f"TO {db.tables.keys.schema.replace('k_', 'kt_keys_')}")
+    keys = await db.store()
+    assert keys.authenticate(ours.value).name == ours.record.id
+    assert keys.authenticate(ours.value, via="query").name == ours.record.id
+    assert reason(keys, site.value) == "invalid"
 
 
 @both

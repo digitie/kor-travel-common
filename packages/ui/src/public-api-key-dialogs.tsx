@@ -204,7 +204,7 @@ export function IssueKeyDialog({ scopes, places, limits, now, labelMaxLength = 8
       {places.length > 1 && <PlaceFields value={place} disabled={task.busy} onChange={(next) => { setPlace(next); setDraft({ ...draft, ...limitDraft(limits[next]) }); }} />}
       {place === "browser" && <SitesField value={site} sites={sites} onChange={setSite} disabled={task.busy} />}
       <LimitFields draft={draft} set={(part) => setDraft({ ...draft, ...part })} values={values} disabled={task.busy}
-        help={place === "server" ? " 우리 앱끼리 쓰는 키는 비워서 발급하세요." : ""} />
+        help={place === "server" ? " 우리 앱끼리 쓰는 키는 한도를 비우고 만료를 ‘없음’으로 고르세요." : ""} />
     </FormDialog>
   );
 }

@@ -244,6 +244,16 @@ def test_a_mount_that_cannot_be_read_is_reported():
     assert "GET /inner/jobs (header X-App-Api-Key): 처리기가 실행됨(200)" in outside(app)
 
 
+@pytest.mark.parametrize("method", ["HEAD", "OPTIONS"])
+def test_a_route_with_only_head_or_options_is_reported(method):
+    app = FastAPI()
+    app.add_api_route("/ops", lambda: {}, methods=["GET", "HEAD", "OPTIONS"], dependencies=guard(401))
+    assert outside(app) == "" and internal_routes(app, OPEN["public"]) == [("GET", "/ops")]
+    app.add_api_route("/ops", lambda: {}, methods=[method])  # 처리기가 따로다
+    assert f"{method} /ops: 이 시험이 부르지 않는 메서드만 받습니다" in outside(app)
+    assert outside(app, public=lambda verb, path: verb == method or OPEN["public"](verb, path)) == ""
+
+
 def test_class_and_callable_handlers_are_watched():
     class Page(HTTPEndpoint):
         async def get(self, request):

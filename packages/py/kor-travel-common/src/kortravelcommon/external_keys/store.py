@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -167,7 +168,7 @@ def public_api_key_tables(
 def public_api_key_upgrade_sql(tables: PublicApiKeyTables) -> list[str]:
     """이미 있는 키 표에 열을 더하고 새 표 두 개를 만드는 SQL. 앱은 결과를 migration에 옮겨 적는다.
 
-    이미 발급한 키는 공개 읽기 권한, 만료 없음, 한도 없음이 되고 지금처럼 어느 방법으로든 쓸 수 있다.
+    이미 발급한 키는 공개 읽기 권한이고 지금의 조건을 그대로 유지한다.
     옛 이미지가 넣는 행도 같다. 그래서 옛 이미지와 새 이미지를 함께 띄울 수 있다.
     """
     keys, bare = tables.keys.fullname, tables.keys.name
@@ -208,13 +209,14 @@ def public_api_key_upgrade_sql(tables: PublicApiKeyTables) -> list[str]:
 def public_api_key_downgrade_sql(tables: PublicApiKeyTables) -> list[str]:
     """되돌리는 SQL. **만료, 한도, 허용한 사이트가 사라지므로** 그런 키가 있으면 멈춘다.
 
-    만료된 키도 폐기해야 한다. 옛 이미지는 만료를 몰라 다시 받는다.
+    만료된 키도 폐기해야 한다. 옛 이미지는 만료를 몰라 다시 받는다. 헤더로만 받던 키는 막지 않는다.
+    되돌린 뒤에는 이 기능 전에 발급한 키와 같아진다.
     """
     keys, bare = tables.keys.fullname, tables.keys.name
     return [
         "DO $$ BEGIN\n"
         f"  IF EXISTS (SELECT 1 FROM {keys} WHERE state = 'active' AND (expires_at IS NOT NULL\n"
-        "      OR per_minute IS NOT NULL OR per_day IS NOT NULL OR sites IS NOT NULL\n"
+        "      OR per_minute IS NOT NULL OR per_day IS NOT NULL OR cardinality(sites) > 0\n"
         f"      OR scopes <> ARRAY['{PUBLIC_READ}'])) THEN\n"
         "    RAISE EXCEPTION '제한이 있는 키를 먼저 폐기하세요(만료된 키도)';\n"
         "  END IF;\nEND $$",
@@ -398,7 +400,8 @@ async def issue_public_api_key(
         result = await conn.execute(insert(tables.keys).values(**values).returning(*_columns(tables)))
     except StatementError as exc:
         exc.hide_parameters, exc.params = True, None
-        if values["key_hash"] not in str(exc):
+        # SQLAlchemy 2.1은 DB의 상세 문구를 이어진 원래 오류에만 남긴다. 로그에 찍힐 전체를 본다.
+        if values["key_hash"] not in "".join(traceback.format_exception(exc)):
             raise
         # DB가 넣으려던 행을 문구에 적었다. 원래 오류가 이어지지 않게 except 밖에서 던진다.
         refused = type(exc).__name__

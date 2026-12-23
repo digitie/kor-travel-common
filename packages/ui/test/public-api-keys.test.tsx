@@ -223,7 +223,7 @@ it("목록을 다시 읽지 못해도 요청의 결과는 그대로 알린다", 
   // 응답을 받지 못했어도 서버에서는 바뀌었을 수 있다.
   calls.onIssue.mockRejectedValue(new Error("x"));
   fireEvent.click(screen.getByRole("button", { name: "키 발급" }));
-  expect(screen.getByText(/우리 앱끼리 쓰는 키는 비워서/)).toBeTruthy();
+  expect(screen.getByText(/우리 앱끼리 쓰는 키는 한도를 비우고 만료를 ‘없음’으로/)).toBeTruthy();
   type("이름", "앱");
   press("발급");
   await screen.findByRole("alert");

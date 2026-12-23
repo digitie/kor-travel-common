@@ -349,7 +349,7 @@ async def test_workers_share_the_limit_after_each_sync():
             while True:
                 worker.authenticate(KEY)
                 passed += 1
-    assert passed == 4  # 남은 둘을 두 worker가 각각 썼다. 문서에 적은 상한(worker 수 배) 안이다.
+    assert passed == 4
     for worker in workers:
         await worker.flush()
     for worker in workers:

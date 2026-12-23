@@ -20,8 +20,12 @@
 - 경로의 처리기가 **실행되지 않았다**. 응답 코드만 보면 처리기가 낸 404를 거절로 잘못 본다.
 - 응답이 401이나 403이다. 404는 없는 경로의 응답과 본문까지 같을 때만 거절로 본다.
 
-확인할 수 없는 것은 통과시키지 않고 실패로 알린다. 만든 주소가 그 경로에 닿지 않는 것과,
-``app.mount``로 붙여 안을 볼 수 없는 ASGI 앱이 그렇다.
+확인할 수 없는 것은 통과시키지 않고 실패로 알린다. 만든 주소가 그 경로에 닿지 않는 것,
+``app.mount``로 붙여 안을 볼 수 없는 ASGI 앱, HEAD나 OPTIONS만 받는 경로가 그렇다.
+
+응답만으로 구분할 수 없는 것이 있다. 키는 받아 놓고 의존성이 다른 까닭(자료 없음 등)으로 401, 403이나
+없는 경로와 같은 404를 내는 것과, WebSocket이 키는 받아 놓고 연결 전에 닫는 것이다. 이런 경로는 앱이
+따로 시험한다.
 """
 
 from __future__ import annotations
@@ -42,6 +46,8 @@ WEBSOCKET = "WEBSOCKET"
 #: 안을 볼 수 없는 것의 메서드 자리에 쓴다.
 MOUNT = "MOUNT"
 _ANY_METHOD = ("GET", "POST", "PUT", "PATCH", "DELETE")
+#: 다른 메서드와 함께 있으면 같은 처리기라 따로 보지 않는다. 이것만 있으면 실패로 알린다.
+_SIDE_METHODS = frozenset({"HEAD", "OPTIONS"})
 _PARAMETER = re.compile(r"\{([^}:]*)(?::([^}]*))?\}")
 _CONVERTED = {"uuid": "0a1b2c3d-0a1b-4c3d-8e5f-0a1b2c3d4e5f", "int": "1", "float": "1"}
 
@@ -72,19 +78,20 @@ def _routes(routes: Iterable[Any], prefix: str = "") -> Iterator[_Route]:
             elif "WebSocket" in kind:
                 yield _Route(WEBSOCKET, path, prefix, endpoint)
             else:
-                for method in getattr(item, "methods", None) or getattr(inner, "methods", None) or _ANY_METHOD:
+                methods = set(getattr(item, "methods", None) or getattr(inner, "methods", None) or _ANY_METHOD)
+                for method in methods - _SIDE_METHODS or methods:
                     yield _Route(method, path, prefix, endpoint)
 
 
 def _internal(app: Any, public: Callable[[str, str], bool]) -> list[_Route]:
     found = {(route.method, route.path): route for route in reversed(list(_routes(app.routes)))
-             if route.method not in ("HEAD", "OPTIONS") and not public(route.method, route.path)}
+             if not public(route.method, route.path)}
     return [found[key] for key in sorted(found)]
 
 
 def internal_routes(app: Any, public: Callable[[str, str], bool]) -> list[tuple[str, str]]:
     """앱의 (메서드, 경로 틀) 가운데 ``public``이 아닌 것. OpenAPI에서 숨긴 경로, WebSocket(메서드가
-    ``WEBSOCKET``), 안을 볼 수 없는 mount(메서드가 ``MOUNT``)도 들어간다. 경로를 놓치지 않았는지 앱의
+    ``WEBSOCKET``), 안을 볼 수 없는 mount(메서드가 ``MOUNT``), HEAD나 OPTIONS만 받는 경로도 들어간다. 경로를 놓치지 않았는지 앱의
     경로 수와 한 번 대조한다."""
     return [(route.method, route.path) for route in _internal(app, public)]
 
@@ -186,7 +193,8 @@ def assert_external_key_stays_outside(
     - ``samples``: 경로 변수 이름마다 넣을 값. 형식이 정해진 변수에만 준다.
     - ``checks_inside``: 처리기 안에서 키를 확인하는 경로. 처리기가 실행돼도 401이나 403이면 막힌 것으로
       본다. WebSocket은 늘 이렇게 보고, 연결을 받아들이면 실패다.
-    - 안을 볼 수 없는 mount는 따로 시험한 뒤 ``public("MOUNT", 경로)``에서 참을 돌려준다.
+    - 안을 볼 수 없는 mount와 HEAD나 OPTIONS만 받는 경로는 따로 시험한 뒤 ``public("MOUNT", 경로)``,
+      ``public("HEAD", 경로)``에서 참을 돌려준다.
     """
     names, asked = list(carriers), list(queries)
     if not names:
@@ -207,6 +215,9 @@ def assert_external_key_stays_outside(
             title = f"{route.method} {route.path}"
             if route.method == MOUNT:
                 opened.append(f"{title}: 안의 경로를 볼 수 없습니다. 따로 시험하고 public에서 제외하세요")
+                continue
+            if route.method in _SIDE_METHODS:
+                opened.append(f"{title}: 이 시험이 부르지 않는 메서드만 받습니다. 따로 시험하고 public에서 제외하세요")
                 continue
             url = _address(route, samples or {}, sample)
             if _reached(everything, route.method, url) != route.path:
