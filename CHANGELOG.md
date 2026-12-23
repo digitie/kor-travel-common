@@ -29,7 +29,7 @@
 
 버전만 올려도 바뀌는 것이다. 앱이 공용 이름을 지우거나 바꿀 것은 없다.
 
-- `createAuthAuditRecorder`가 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 남기지 않은 것이 있으면 `records_dropped:<건수>` 한 줄을 남긴다. 이미 쓰는 앱에도 적용된다. **기록을 세어 로그인을 제한하는 앱(Geo)은 버전을 올리는 PR에서 `failureLimit: false`를 준다.**
+- `createAuthAuditRecorder`가 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 남기지 않은 것이 있으면 `records_dropped.<건수>` 한 줄을 남긴다. 이미 쓰는 앱에도 적용된다. **기록을 세어 로그인을 제한하는 앱(Geo)은 버전을 올리는 PR에서 `failureLimit: false`를 준다.**
 - `trustedClientIp`가 주소의 표기를 하나로 맞춘다. 포트, 대괄호, zone을 떼고 `::ffff:` 주소는 IPv4로 바꾸며, 주소로 읽을 수 없으면 null이다. Python의 `web.client_ip`도 같은 규칙이다.
 - `createLoginGuard`는 검증 함수가 예외를 던지면 `misconfigured` 대신 `unavailable`을 돌려주고 실패로 세지 않는다. 틀린 비밀번호를 예외로 알리는 앱은 `"invalid"`를 돌려주게 고친다.
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
@@ -56,8 +56,8 @@
 - 새 `@kor-travel/ui/admin-auth`가 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 순서와 응답을 맡는다. 관리자 계정이 하나인 앱과 여럿인 앱이 모두 쓴다. 쿠키와 저장된 비밀번호의 형식은 그대로다. 규칙은 [관리자 표준 §4](docs/standards/admin-console.md#4-로그인)에 있다.
 - `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. IPv6는 `/64`를 한 접속자로 본다. 같은 묶음을 `admin-request`의 `clientIpBucket`으로 얻는다.
 - `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
-- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값은 설정 오류로 답한다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
-- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다.
+- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값이나 빈 설정은 `PasswordMisconfiguredError`를 던진다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
+- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다. 주지 않으면 켜지지 않으며, 개발 서버에서 경고가 나온다.
 - `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
 

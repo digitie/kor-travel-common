@@ -3,6 +3,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AUTH_AUDIT_REASONS,
   auditUsername,
   createAuthAuditRecorder,
   createHttpAuthAuditSink,
@@ -56,11 +57,22 @@ describe("실패 기록 상한", () => {
     expect(send).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(send).toHaveBeenCalledTimes(4);
-    expect(send.mock.lastCall![0]).toEqual({ eventType: "login", outcome: "denied", reason: `${DROPPED_REASON}:7` });
+    expect(send.mock.lastCall![0]).toEqual({ eventType: "login", outcome: "denied", reason: `${DROPPED_REASON}.7` });
     await record(from("203.0.113.1"));
     expect(send).toHaveBeenCalledTimes(5);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(send).toHaveBeenCalledTimes(5);
+  });
+
+  it("남기는 사유는 모든 앱의 수집 API가 받는 글자만 쓴다", async () => {
+    const send = vi.fn(async (_event: AuthAuditEvent) => undefined);
+    const record = createAuthAuditRecorder({ send, failureLimit: { perMinute: 1 } });
+    for (const reason of AUTH_AUDIT_REASONS) for (let count = 0; count < 1200; count += 1) await record(failure(reason));
+    await vi.advanceTimersByTimeAsync(60_000);
+    const reasons = send.mock.calls.map(([event]) => event.reason);
+    expect(reasons).toEqual([...AUTH_AUDIT_REASONS, `${DROPPED_REASON}.${AUTH_AUDIT_REASONS.length * 1199}`]);
+    // Weather의 AuthEventRequest.reason과 같은 형식이다.
+    for (const reason of reasons) expect(reason).toMatch(/^[a-z0-9_.-]{1,64}$/);
   });
 
   it("끌 수 있다", async () => {
