@@ -91,3 +91,30 @@ it("테두리를 그리는 class에는 색이 함께 있다", () => {
   }
   expect(missing).toEqual([]);
 });
+
+const TOUCHED = /^(?:a|button|summary|select|input|textarea|label|AdminButton|Button|OpsLink|SelectTrigger|NativeSelect|Input)$/;
+/** 44px보다 작은 최소 높이. `min-h-0`과 막대의 `min-h-px`는 높이를 주는 것이 아니다. */
+const SHORT = /^min-h-(?:[1-9]|10|fit|auto|kt-control(?:-sm)?|control(?:-sm)?)$/;
+
+it("누르는 부품의 최소 높이는 휴대전화에서 44px보다 작지 않다", () => {
+  // 앱의 768px 미만 규칙은 특이도가 0이라 더 작은 `min-h-*`가 이긴다. 실제 높이는 `smoke/touch-target-browser.spec.ts`가 잰다.
+  const short: string[] = [];
+  for (const file of readdirSync(join(root, "src")).filter(name => name.endsWith(".tsx"))) {
+    const source = ts.createSourceFile(file, readFileSync(join(root, "src", file), "utf8"), ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+    const check = (text: string, touched: boolean) => {
+      const classes = text.split(/\s+/).map(split);
+      const raised = classes.some(([variant, name]) => /^max-(?:md|lg)(?::|$)/.test(variant) && /^min-h-(?:11|\[44px\])$/.test(name));
+      for (const [variant, name] of classes) {
+        const inside = /\[&.*\b(?:button|a|summary)\b/.test(variant);
+        if ((touched ? !variant : inside) && SHORT.test(name) && !raised) short.push(`${file}: ${variant && `${variant}:`}${name}`);
+      }
+    };
+    const visit = (node: ts.Node, touched: boolean): void => {
+      if (ts.isJsxAttribute(node) && ts.isJsxOpeningLikeElement(node.parent.parent)) touched = node.name.getText() === "className" && TOUCHED.test(node.parent.parent.tagName.getText());
+      if (ts.isStringLiteralLike(node)) check(node.text, touched);
+      ts.forEachChild(node, child => visit(child, touched));
+    };
+    visit(source, false);
+  }
+  expect(short).toEqual([]);
+});

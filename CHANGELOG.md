@@ -38,6 +38,7 @@
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
 - `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 가장 긴 간격은 두 해 전체에서 구한다. 여름에만 도는 일정은 전에는 1시간으로 나왔고 이제 쉬는 겨울까지 센다. **이런 일정을 `ScheduledDataset.from_cron`에 그대로 넘기면 `ValueError`가 난다.** 관찰 창(`window_seconds`)을 늘리면 도는 달에 멈춘 것을 모른다. 창은 그대로 두고 `cron_season`의 간격으로 `ScheduledDataset`을 만들며, 쉬는 달에는 목록에서 뺀다([지연 판정](docs/architecture/schedule-settings.md#지연-판정과-경보)).
 - 공용 부품의 테두리가 색을 직접 정한다(`border-border`). 전역 테두리 색이 없는 앱에서 창 하단, 표, 카드, 안내의 줄이 글자색으로 나오던 것이다. 전역 색이 `--border`와 같은 앱은 바뀌지 않는다. **전역 색을 다르게 정한 앱은 공용 부품의 줄 색이 달라지는지 확인한다.** 성공, 정보, 경고, 오류 안내의 테두리는 모든 앱에서 회색 대신 그 종류의 색이다.
+- 768px 미만에서 `AdminSectionCard`의 동작 버튼과 링크는 44px 이상이다. 오류 상세, 백업 이력의 정렬, 상태 패널, 실행 띠, 권한 고르기, 호출 표도 같다. 전에는 28px나 24px를 고정해 앱의 44px 규칙을 덮었다. 768px부터는 그대로다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
 - 요청 ID 미들웨어가 요청을 받을 때 `actor_var`를 비우고, 끝나면 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. **`RequestIdMiddleware`보다 바깥에서 `actor_var`를 정하는 앱은 안쪽으로 옮긴다.** `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
@@ -85,7 +86,7 @@
 
 ### 여러 관리자 계정
 
-- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다.
+- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다. 계정을 더하거나 권한을 바꾼 기록에는 전과 뒤의 권한도 남는다. **이전 후보로 만든 개발용 비밀번호 저장소는 지우고 다시 만든다.**
 - 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
 - 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
 - `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.

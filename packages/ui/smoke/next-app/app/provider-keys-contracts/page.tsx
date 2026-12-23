@@ -26,7 +26,7 @@ export default function Page() {
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-4 p-4">
       <h1 className="text-lg font-semibold">설정</h1>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input type="checkbox" checked={missing} onChange={event => setMissing(event.target.checked)} />암호화 키 없음
       </label>
       <SecretSettingsForm title="외부 API 키" description="바꾼 키는 30초 안에 모든 작업에 쓰입니다. 비워 둔 칸은 그대로 둡니다."
