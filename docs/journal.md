@@ -1,3 +1,7 @@
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 두 번째 후보 카탈로그
+
+[UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md) 후보를 #326까지 병합한 `921bb02bf8ca`에서 다시 만들고 카탈로그와 Python 핀을 바꿨다. 버전 번호는 그대로이고 내용만 다르다. 첫 후보는 버렸다. 앱은 첫 후보의 묶음을 되돌린 뒤 이 묶음을 넣는다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 후보 카탈로그
 
 [UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앱은 이 커밋을 정책 기준으로 고정하고 시험한다. 태그와 Release는 만들지 않았다.

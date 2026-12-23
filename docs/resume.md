@@ -1,6 +1,6 @@
-## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 후보 카탈로그
+## 2026-12-23 — UI·tokens·toast 1.10.0과 Python 1.12.0 두 번째 후보 카탈로그
 
-[UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md) 후보의 카탈로그를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. common을 고칠 일이 없으면 이 카탈로그를 merge commit으로 병합하고 제작 커밋에 태그를 단다. 고칠 일이 있으면 새 커밋에서 묶음과 카탈로그를 다시 만든다.
+[UI 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md)의 두 번째 후보로 카탈로그를 다시 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. common을 고칠 일이 없으면 이 카탈로그를 merge commit으로 병합하고 제작 커밋에 태그를 단다. 고칠 일이 있으면 새 커밋에서 묶음과 카탈로그를 다시 만든다.
 
 ## 2026-12-23 — 우리 API를 부르는 키의 확인 공용화
 
