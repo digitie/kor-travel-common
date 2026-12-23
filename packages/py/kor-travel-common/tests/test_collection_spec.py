@@ -29,7 +29,7 @@ from kortravelcommon.collection_spec import (
     spec_payload,
     url_problem,
 )
-from kortravelcommon.cron_period import cron_fires, cron_for_month, cron_period, max_daily_runs
+from kortravelcommon.cron_period import cron_fires, cron_period, cron_season, max_daily_runs
 from kortravelcommon.cron_text import describe_cron
 
 FERRY = CollectionSpec(
@@ -188,7 +188,7 @@ def test_seasonal_schedule_shows_the_current_season_first() -> None:
     assert summer["text"] == "5~10월 매시 20분"
     assert summer["cron"] == winter["cron"]
     raw = str(winter["cron"])
-    assert cron_period(cron_for_month(raw, 7)).max_gap_seconds == 3600  # type: ignore[union-attr]
+    assert cron_season(raw, datetime(2027, 7, 1)).max_gap_seconds == 3600  # type: ignore[union-attr]
     assert cron_period(raw).max_gap_seconds == 4 * 3600  # type: ignore[union-attr]
     # 달이 겹치면 계절별 주기가 아니다.
     assert describe_cron('["0 1 * * *", "0 2 * * *"]').startswith("cron")

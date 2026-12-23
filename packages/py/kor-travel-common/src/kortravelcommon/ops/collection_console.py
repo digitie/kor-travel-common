@@ -35,7 +35,7 @@ from ..collection_spec import (
     locked_reason,
     spec_payload,
 )
-from ..cron_period import cron_fires, cron_for_month, cron_key, cron_period, max_daily_runs
+from ..cron_period import cron_fires, cron_key, cron_period, cron_season, max_daily_runs
 from ..cron_text import describe_seasons
 from ..dagster_cron import cron_interpreter
 from ..dagster_ops import GraphQL
@@ -919,7 +919,8 @@ def _timing_warnings(before: str, after: str, now: datetime) -> list[OpsSchedule
             message=f"방금 지난 {_hhmm(just[-1])} 회차가 저장하자마자 실행될 수 있습니다.",
         ))
     old, new = _next_fire(before, now), _next_fire(after, now)
-    usual = cron_period(cron_for_month(before, now.month))
+    # 달이 바뀌기 직전에는 다음 회차가 든 달의 간격으로 본다.
+    usual = cron_season(before, old) if old else None
     if old and new and usual and new - old > timedelta(seconds=usual.min_gap_seconds / 2):
         found.append(OpsScheduleIssue(
             code="SKIPS_RUN",
