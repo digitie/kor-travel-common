@@ -40,6 +40,9 @@ from kortravelcommon.provider_keys import (  # noqa: E402
 from kortravelcommon.provider_keys.cli import main  # noqa: E402
 from kortravelcommon.secrets import SecretCipher  # noqa: E402
 from kortravelcommon.testing.provider_keys import (  # noqa: E402
+    LEGACY_KEY,
+    LEGACY_PLAIN,
+    LEGACY_SEALED,
     PROVIDER_KEY_CASES,
     run_provider_key_case,
 )
@@ -135,16 +138,104 @@ def test_command_rotates_checks_and_clears(mode, database: Database, capsys) -> 
     assert main(database.make(mode)(f"{new},{old}", {}), ["rotate", "--check"]) == 1
     assert main(database.make(mode)(f"{new},{old}", {}), ["rotate"]) == 0
     assert main(database.make(mode)(f"{new},{old}", {}), ["rotate", "--check"]) == 0
+    assert main(database.make(mode)(new, {}), ["status"]) == 0
+    assert main(database.make(mode)(old, {}), ["status"]) == 1
     assert main(database.make(mode)(None, {}), ["rotate"]) == 1
     assert main(database.make(mode)(None, {}), ["clear", NAMES[0]]) == 0
     assert main(database.make(mode)(None, {}), ["clear", NAMES[0]]) == 1
     out = capsys.readouterr()
     names = " ".join(NAMES)
     assert out.out.splitlines() == [
-        f"pending=2 {names}", f"rotated=2 {names}", "pending=0", f"cleared=1 {NAMES[0]}",
-        "cleared=0",
+        f"pending=2 {names}", f"rotated=2 {names}", "pending=0",
+        *(f"{name}=available source=db" for name in NAMES),
+        *(f"{name}=unreadable source=db" for name in NAMES),
+        f"cleared=1 {NAMES[0]}", "cleared=0",
     ]
     assert "FAKE_KEY" in out.err and "fake-provider-key" not in out.out + out.err
+
+
+#: 이름 열이 ``name``이던 앱의 표 두 모양과, 공용 모양으로 바꾸고 되돌리는 문장(채택 안내 §2).
+OLD_TABLES = {
+    "length-check": (
+        "name text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]{0,62}$'),"
+        " ciphertext text NOT NULL CONSTRAINT old_ciphertext"
+        " CHECK (char_length(ciphertext) BETWEEN 1 AND 8192),"
+        " hint text CHECK (hint IS NULL OR char_length(hint) BETWEEN 1 AND 4)"
+    ),
+    "token-check": (
+        "name text PRIMARY KEY, ciphertext text NOT NULL CONSTRAINT old_ciphertext"
+        " CHECK (ciphertext LIKE 'gAAAAA%'), hint text CHECK (char_length(hint) = 4)"
+    ),
+}
+UPGRADE = (
+    "ALTER TABLE {t} RENAME COLUMN name TO key",
+    "ALTER TABLE {t} ALTER COLUMN key TYPE varchar(64), ALTER COLUMN hint TYPE varchar(8),"
+    " ALTER COLUMN updated_by TYPE varchar(200) USING left(updated_by, 200),"
+    " ADD CONSTRAINT ck_provider_keys_ciphertext CHECK (ciphertext LIKE 'gAAAAA%')",
+)
+DOWNGRADE = (
+    "ALTER TABLE {t} DROP CONSTRAINT ck_provider_keys_ciphertext, ALTER COLUMN key TYPE text,"
+    " ALTER COLUMN hint TYPE text, ALTER COLUMN updated_by TYPE text",
+    "ALTER TABLE {t} RENAME COLUMN key TO name",
+)
+FINGERPRINT = (
+    "SELECT {name}, encode(sha256(convert_to(ciphertext, 'UTF8')), 'hex'), hint, updated_at,"
+    " updated_by FROM {t} ORDER BY 1"
+)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("shape", OLD_TABLES)
+def test_stored_keys_survive_the_move_to_the_shared_table(
+    shape, mode, database: Database, capsys
+) -> None:
+    """앱이 이미 저장한 키를 옮긴 뒤에도 그대로 읽는다. 암호문은 풀지도 바꾸지도 않는다."""
+    target = f"{database.table.schema}.provider_keys"
+    engine = create_engine(database.sync_url)
+
+    def run(*statements):
+        with engine.begin() as conn:
+            for statement in statements:
+                conn.execute(text(statement.replace("{t}", target)))
+
+    def fingerprint(name):
+        with engine.connect() as conn:
+            return conn.execute(text(
+                    FINGERPRINT.replace("{name}", name).replace("{t}", target))).all()
+
+    try:
+        run(
+            "DROP TABLE {t}",
+            f"CREATE TABLE {target} ({OLD_TABLES[shape]},"
+            " updated_at timestamptz NOT NULL DEFAULT now(), updated_by text)",
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON {target} TO {database.role}",
+        )
+        with engine.begin() as conn:
+            conn.execute(
+                text(f"INSERT INTO {target} (name, ciphertext, hint, updated_by)"
+                     " VALUES (:name, :ciphertext, :hint, 'admin')"),
+                [{"name": name, "ciphertext": LEGACY_SEALED, "hint": LEGACY_PLAIN[-4:]}
+                 for name in NAMES],
+            )
+        before = fingerprint("name")
+        run(*UPGRADE)
+        assert fingerprint("key") == before
+        make = database.make(mode)
+        environment = dict.fromkeys(NAMES, "fake-environment-key-0009")
+        assert main(make(LEGACY_KEY, environment), ["status"]) == 0
+        assert capsys.readouterr().out.splitlines() == [
+            f"{name}=available source=db" for name in NAMES]
+        reader = database.make("sync")(LEGACY_KEY, environment)
+        assert {reader.get(name) for name in NAMES} == {LEGACY_PLAIN}
+        reader.engine.dispose()
+        run(*DOWNGRADE)
+        assert fingerprint("name") == before
+        # 옮긴 표에서 앱용 계약 시험도 통과한다.
+        run(*UPGRADE)
+        for case in PROVIDER_KEY_CASES:
+            run_provider_key_case(case, make, names=NAMES, audit_count=database.count_audits)
+    finally:
+        engine.dispose()
 
 
 def test_lock_wait_is_bounded_and_reads_continue(database: Database, monkeypatch) -> None:

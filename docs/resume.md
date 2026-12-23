@@ -1,6 +1,6 @@
 ## 2026-12-23 — 외부 API 키 암호화 저장의 공용화
 
-[T-520](tasks/T-520-provider-key-store.md)의 공용 모듈과 화면을 만들었다. 다음은 독립 리뷰 두 건과 병합이다. 수집 주기 설정(T-522)과 릴리스 하나로 발행한 뒤 forest부터 [채택 안내](runbooks/provider-keys-adoption.md)대로 옮긴다.
+[T-520](tasks/T-520-provider-key-store.md)의 공용 모듈과 화면을 만들었다. 이 변경은 수집 주기 설정(T-522)의 PR에 합쳐 리뷰와 시험을 한 번에 받는다. 앱에서 먼저 시험하고 발행한 뒤 forest부터 [채택 안내](runbooks/provider-keys-adoption.md)대로 옮긴다.
 
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 

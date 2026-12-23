@@ -409,6 +409,54 @@ function ReadOnlySecrets({ fields, notice, clearButton }: {
   );
 }
 
+/** 저장할 값만 고른다. 읽을 수 없는 값은 읽기 전용이라 입력이 남아 있어도 보내지 않는다. */
+function changedSecrets(fields: readonly SecretFieldSpec[], values: Record<string, string>) {
+  const changed: Record<string, string> = {};
+  for (const field of fields) {
+    const value = values[field.key]?.trim();
+    if (value && secretStatusState(field.status) !== "error") changed[field.key] = value;
+  }
+  return changed;
+}
+
+function secretNotice(phase: Phase, clearing: boolean, reason: string | null): SettingsNotice | null {
+  if (phase === "success") return { tone: "success", message: clearing ? "저장한 값을 지웠습니다." : "저장했습니다." };
+  if (phase !== "error") return null;
+  const fallback = clearing ? "저장한 값을 지우지 못했습니다. 다시 시도해 주세요." : "저장하지 못했습니다. 다시 시도해 주세요.";
+  return { tone: "error", message: reason ?? fallback };
+}
+
+/** 저장과 지우기는 한 번에 하나만 하고 결과 안내를 함께 쓴다. `clearing`은 지우는 필드이며 저장이면 null이다. */
+function useSecretAction(errorMessage: SecretSettingsFormProps["errorMessage"]) {
+  const [last, setLast] = useState<{ clearing: string | null; reason: string | null }>({ clearing: null, reason: null });
+  const { phase, run, reset } = useAction();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const pending = phase === "pending";
+  // 지우면 그 필드의 버튼이 사라지므로 초점을 결과 안내로 옮긴다.
+  useFocusOnSuccess(last.clearing === null ? "idle" : phase, noticeRef);
+
+  async function perform(clearing: string | null, task: () => Promise<void>) {
+    if (pending) return false;
+    setLast({ clearing, reason: null });
+    return run(async () => {
+      try {
+        await task();
+      } catch (error) {
+        setLast({ clearing, reason: errorMessage?.(error)?.trim() || null });
+        throw error;
+      }
+    });
+  }
+
+  return {
+    pending, perform, noticeRef,
+    clearing: pending ? last.clearing : null,
+    notice: secretNotice(phase, last.clearing !== null, last.reason),
+    /** 입력을 고치면 지난 결과를 지운다. */
+    dismiss: () => { if (!pending) reset(); },
+  };
+}
+
 /** 여러 비밀값을 한 번에 저장한다. 성공하면 입력을 비우고 상위의 새 상태를 표시한다. */
 export function SecretSettingsForm({
   title, description, headingLevel, fields, onSave, onClear, clearDescription = CLEAR_DESCRIPTION, errorMessage,
@@ -416,55 +464,22 @@ export function SecretSettingsForm({
 }: SecretSettingsFormProps) {
   const formId = useId() + "-form";
   const [values, setValues] = useState<Record<string, string>>({});
-  const [last, setLast] = useState<{ clearing: string | null; reason: string | null }>({ clearing: null, reason: null });
-  const { phase, run, reset } = useAction();
-  const noticeRef = useRef<HTMLParagraphElement>(null);
-  const pending = phase === "pending";
-  const changed: Record<string, string> = {};
-  for (const field of fields) {
-    // 읽을 수 없는 값은 읽기 전용이다(입력이 남아 있어도 보내지 않는다).
-    if (secretStatusState(field.status) === "error") continue;
-    const value = values[field.key]?.trim();
-    if (value) changed[field.key] = value;
-  }
+  const { pending, clearing, notice, noticeRef, perform, dismiss } = useSecretAction(errorMessage);
+  const changed = changedSecrets(fields, values);
   const dirty = Object.keys(changed).length > 0;
-
-  // 지우면 그 필드의 버튼이 사라지므로 초점을 결과 안내로 옮긴다.
-  useFocusOnSuccess(last.clearing === null ? "idle" : phase, noticeRef);
-
-  function perform(clearing: string | null, task: () => Promise<void>) {
-    if (pending) return;
-    setLast({ clearing, reason: null });
-    void run(async () => {
-      try {
-        await task();
-      } catch (error) {
-        setLast({ clearing, reason: errorMessage?.(error)?.trim() || null });
-        throw error;
-      }
-    }).then(ok => { if (ok && clearing === null) setValues({}); });
-  }
 
   function save() {
     if (!canEdit || !dirty) return;
-    perform(null, () => onSave({ ...changed }));
+    void perform(null, () => onSave({ ...changed })).then(ok => { if (ok) setValues({}); });
   }
 
   function clearButton(field: SecretFieldSpec) {
     if (!onClear || field.source !== "db") return null;
     return (
       <ClearSecretButton name={typeof field.label === "string" ? field.label : field.key} description={clearDescription}
-        loading={pending && last.clearing === field.key} disabled={pending}
-        onConfirm={() => perform(field.key, () => onClear(field.key))} />
+        loading={clearing === field.key} disabled={pending}
+        onConfirm={() => void perform(field.key, () => onClear(field.key))} />
     );
-  }
-
-  let notice: SettingsNotice | null = null;
-  if (phase === "error") {
-    const fallback = last.clearing === null ? "저장하지 못했습니다. 다시 시도해 주세요." : "저장한 값을 지우지 못했습니다. 다시 시도해 주세요.";
-    notice = { tone: "error", message: last.reason ?? fallback };
-  } else if (phase === "success") {
-    notice = { tone: "success", message: last.clearing === null ? "저장했습니다." : "저장한 값을 지웠습니다." };
   }
 
   if (!canEdit) {
@@ -481,7 +496,7 @@ export function SecretSettingsForm({
   return (
     <div data-slot="secret-settings-form">
       <SettingsSection title={title} description={description} headingLevel={headingLevel}
-        save={{ onSave: save, formId, label: saveLabel, pending: pending && last.clearing === null, notice, noticeRef,
+        save={{ onSave: save, formId, label: saveLabel, pending: pending && clearing === null, notice, noticeRef,
           disabled: !dirty || pending, disabledReason: pending ? "다른 작업을 처리하는 중입니다" : "변경할 값을 입력하세요" }}>
         <form id={formId} className="grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); save(); }}
           onKeyDown={event => {
@@ -496,7 +511,7 @@ export function SecretSettingsForm({
               value={values[field.key] ?? ""} disabled={pending}
               onChange={next => {
                 setValues(current => ({ ...current, [field.key]: next }));
-                if (phase !== "pending") reset();
+                dismiss();
               }} />
           ))}
         </form>

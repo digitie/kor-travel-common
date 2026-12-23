@@ -27,7 +27,7 @@
 |---|---|
 | ``provider_keys`` | 표 선언, ``ProviderKeys``(동기)·``AsyncProviderKeys``(비동기), 오류 |
 | ``provider_keys.api`` | 관리 API의 요청·응답 모델과 오류 변환(pydantic) |
-| ``provider_keys.cli`` | ``rotate``·``rotate --check``·``clear`` 명령 |
+| ``provider_keys.cli`` | ``status``·``rotate``·``rotate --check``·``clear`` 명령 |
 | ``provider_keys.metrics`` | 풀 수 없는 키가 있는지를 사유별로 내는 지표 |
 | ``testing.provider_keys`` | 앱이 자기 DB로 돌리는 계약 시험 |
 """

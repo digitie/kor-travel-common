@@ -30,6 +30,41 @@ runtime_settings = provider_key_table(Base.metadata, name="runtime_settings", sc
 - 열 이름이나 표를 바꾸는 migration은 암호문을 풀지 않고 그대로 옮긴다. 내리는 migration도 같다.
 - 저장, 지우기, 교체는 표에 `EXCLUSIVE` 잠금을 걸어 한 줄로 선다. 읽기는 막히지 않는다. 5초 안에 잠그지 못하면 503 `PROVIDER_KEYS_BUSY`다. 자동 commit(`AUTOCOMMIT`) engine은 쓸 수 없다.
 
+### 이미 저장한 키가 있는 표를 바꿀 때
+
+Map(`ops.provider_credentials`)과 Geo(`ops.provider_keys`)처럼 이름 열이 `name`인 표는 표를 새로 만들지 않고 고친다. 암호문은 건드리지 않는다. 아래 `<표>`는 schema를 뺀 이름이다.
+
+```sql
+ALTER TABLE ops.<표> RENAME COLUMN name TO key;
+ALTER TABLE ops.<표>
+    ALTER COLUMN key TYPE varchar(64),
+    ALTER COLUMN hint TYPE varchar(8),
+    ALTER COLUMN updated_by TYPE varchar(200) USING left(updated_by, 200),
+    ADD CONSTRAINT ck_<표>_ciphertext CHECK (ciphertext LIKE 'gAAAAA%');
+```
+
+- 같은 이름의 CHECK가 이미 있으면 같은 문장에서 먼저 지운다. Map의 `ck_provider_credentials_ciphertext`는 길이만 본다. Geo의 CHECK는 자동으로 붙은 이름이므로 지우고 위 이름으로 다시 만든다.
+- 내리는 migration은 열 형식과 이름, CHECK를 되돌린다. 표를 지우지 않는다. 지우면 저장한 키가 사라진다.
+- 옛 이미지는 바뀐 표를 읽지 못하고 새 이미지는 옛 표를 읽지 못한다. 둘을 함께 띄우지 않는다.
+- 암호화 키의 환경 변수 이름과 값은 그대로 둔다. `CREATE TABLE`을 따로 적어 둔 곳(새 DB를 만드는 SQL)도 함께 고친다.
+
+**저장한 키를 그대로 읽는지 확인한다.** Fernet 암호문은 한 글자만 바뀌어도 풀리지 않는다. 암호문이 전과 같고 새 코드로 풀리면 값도 전과 같다. 그래서 값을 출력하거나 옮겨 적지 않고 확인할 수 있다.
+
+1. 앱의 시험: 옛 표에 [AC-16의 고정 암호문](../standards/admin-console.md#3-provider-비밀값-저장)을 넣고, migration을 올린 뒤 새 코드로 읽고, 내린 뒤 행이 처음과 같은지 본다. 환경 설정에는 다른 값을 넣어 그 값으로 넘어가지 않는 것도 본다. common의 [`test_provider_keys_pg.py`](../../packages/py/kor-travel-common/tests/ops/test_provider_keys_pg.py)에 Map과 Geo 모양의 표로 한 예가 있다.
+2. 배포 전: 운영 DB의 복사본과 운영 암호화 키로 아래를 한다. 암호화 키는 복사본을 되살린 서버 밖으로 옮기지 않는다.
+   1. migration 전에 행의 지문을 남긴다. 암호문 대신 해시만 나온다.
+
+      ```sql
+      SELECT name, encode(sha256(convert_to(ciphertext, 'UTF8')), 'hex'), hint, updated_at, updated_by
+      FROM ops.<표> ORDER BY 1;
+      ```
+
+   2. migration을 올리고 같은 조회를 `key`로 다시 한다. 결과가 모두 같아야 한다. 200자가 넘는 `updated_by`만 다를 수 있다.
+   3. 새 이미지에서 [`status`](#7-암호화-키-교체)를 실행한다. 저장한 이름은 모두 `available source=db`이고 끝값은 0이어야 한다. `unreadable`이 있으면 배포하지 않는다. 옛 코드에서도 읽지 못하던 키인지 관리 화면의 상태로 먼저 본다.
+   4. migration을 내리고 지문이 처음과 같은지, 옛 이미지의 관리 화면이 키를 전처럼 보이는지 본다.
+3. 배포할 때: 새 앱을 띄우기 전에 2의 1~3을 운영 DB에서 되풀이한다. 다르면 migration을 내리고 옛 이미지로 돌아간다. 키를 다시 입력해서 맞추지 않는다.
+4. 배포한 뒤: 관리 화면의 출처와 저장한 때가 전과 같은지 보고, 키를 쓰는 작업을 하나씩 실행해 본다.
+
 ## 3. 저장소 만들기
 
 프로세스마다 하나 만든다. 비동기 앱은 `AsyncProviderKeys`, 동기 앱과 Dagster는 `ProviderKeys`를 쓴다. 인자는 같고 `audit`과 메서드가 비동기인지만 다르다. `AsyncProviderKeys`는 이벤트 루프 하나에서만 쓴다.
@@ -136,13 +171,15 @@ if __name__ == "__main__":
     raise SystemExit(main(build_provider_keys()))
 ```
 
+`status`는 이름마다 상태와 출처를 `vworld=available source=db`처럼 보이고, 쓸 수 없는 키가 있으면 끝값이 1이다. 표를 바꾸지 않으므로 언제든 실행해도 된다.
+
 1. 새 키를 목록 **뒤**에 더해 모든 프로세스에 배포한다.
 2. 새 키를 맨 **앞**으로 옮겨 배포한다.
 3. `rotate`를 실행한다. 풀리지 않는 값이 하나라도 있으면 이름을 알리고 아무것도 바꾸지 않는다. 필요 없는 값이면 `clear <이름>`으로 지우고 다시 실행한다.
 4. `rotate --check`가 `pending=0`이고 끝값이 0인지 본다.
 5. 옛 키를 목록에서 빼고 배포한다. 옛 키로 만든 백업을 되살릴 일이 있으면 옛 키를 따로 보관한다.
 
-출력은 이름과 개수뿐이다. 허용 목록에서 빠졌지만 표에 남은 행도 교체하고 지울 수 있다.
+출력은 이름, 상태, 개수뿐이다. 허용 목록에서 빠졌지만 표에 남은 행도 교체하고 지울 수 있다.
 
 ## 8. 지표와 경보
 
@@ -176,4 +213,4 @@ def test_provider_keys(case, migrated_database):
 
 `make_keys(암호화_키, 환경_설정)`은 부를 때마다 새 engine을 단 저장소를 돌려준다. 옛 버전의 고정 암호문을 읽는 시험이 들어 있어 [AC-16](../standards/admin-console.md#3-provider-비밀값-저장)이 앱에 요구하는 호환 시험을 대신한다. 경로, 인증, 역할, 감사 기록의 내용은 앱의 시험이 본다.
 
-표를 옮기는 앱은 저장한 값이 있는 DB에서 migration을 올리고 내려 실효 값이 같은지 따로 시험한다.
+표를 바꾸는 앱은 [저장한 키를 그대로 읽는지](#이미-저장한-키가-있는-표를-바꿀-때) 따로 시험한다.
