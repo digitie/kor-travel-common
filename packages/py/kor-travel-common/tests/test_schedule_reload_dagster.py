@@ -9,6 +9,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -75,7 +76,10 @@ def anyio_backend() -> str:
 def location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, int, int]]:
     home = tmp_path / "home"
     home.mkdir()
-    (tmp_path / "temporary").mkdir()
+    # code server는 TMPDIR에 Unix 소켓을 만든다. 경로가 107자를 넘으면 뜨지 못하므로, pytest의 임시
+    # 폴더가 깊어도 짧은 곳을 쓴다.
+    short = tempfile.TemporaryDirectory(prefix="kt-", dir="/tmp")
+    (tmp_path / "temporary").symlink_to(short.name)
     (home / "dagster.yaml").write_text(
         "telemetry:\n  enabled: false\n"
         "run_coordinator:\n  module: dagster.core.run_coordinator\n"
@@ -88,7 +92,7 @@ def location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[
         port = probe.getsockname()[1]
     source = str(Path(__file__).parents[1] / "src")
     monkeypatch.setenv("DAGSTER_HOME", str(home))
-    env = {**os.environ, "PYTHONPATH": source, "TMPDIR": str(tmp_path / "temporary")}
+    env = {**os.environ, "PYTHONPATH": source, "TMPDIR": short.name}
     server = subprocess.Popen(
         [sys.executable, "-m", "dagster", "code-server", "start", "-h", "127.0.0.1", "-p",
          str(port), "-f", str(tmp_path / "defs.py"), "--location-name", "ours"],
@@ -111,6 +115,7 @@ def location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
+        short.cleanup()
 
 
 @pytest.mark.anyio
