@@ -14,7 +14,7 @@ const SESSION = { sessionKey: "example", account: { username: "admin", isAdmin: 
 
 export default function Page() {
   return (
-    <main className="mx-auto grid w-full max-w-4xl gap-4 p-4">
+    <main id="list" className="mx-auto grid w-full max-w-4xl gap-4 p-4">
       <h1 className="text-lg font-semibold">누르는 영역</h1>
       <AdminSectionCard title="구역의 버튼" description="작은 버튼과 링크" actions={<>
         <AdminButton type="button" size="sm">작은 버튼</AdminButton>
