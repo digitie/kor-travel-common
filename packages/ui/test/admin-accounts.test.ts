@@ -4,7 +4,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAdminAccounts, createAdminAccountsHandler, type AdminAccount, type AdminAccountsOptions } from "../src/admin-accounts.js";
+import { createAdminAccounts, createAdminAccountsHandler, type AdminAccount, type AdminAccounts, type AdminAccountsOptions } from "../src/admin-accounts.js";
 import { createAdminLoginHandler, createAdminLogoutHandler, createAdminPageGate, createAdminPasswordHandler, type AdminAuthOptions } from "../src/admin-auth.js";
 import { OTHER_USERNAME, type AuthAuditEvent } from "../src/admin-auth-audit.js";
 import { createAdminLoginLimit } from "../src/admin-login-limit.js";
@@ -40,10 +40,11 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const accounts = createAdminAccounts({ path, username: "admin", bootstrapHash, now, ...extra });
   const key = `accounts-${(sequence += 1)}`;
   const events: AuthAuditEvent[] = [];
-  const session = createAdminSession({
+  const sessionWith = (checks: Partial<AdminAccounts["session"]>) => createAdminSession({
     audience: key, cookieName: "s", secret: SIGNER,
-    revocations: createMemoryRevocationStore({ key, now }), https: { forceSecure: true }, now, ...accounts.session,
+    revocations: createMemoryRevocationStore({ key, now }), https: { forceSecure: true }, now, ...checks,
   });
+  const session = sessionWith(accounts.session);
   const auth: AdminAuthOptions = {
     session, username: accounts.login.username, origin: () => ({ publicOrigins: [ORIGIN] }),
     trustedProxyHops: () => "1", record: async (event) => void events.push(event),
@@ -52,6 +53,10 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
   const limit = createAdminLoginLimit({ key, perAccount: true, now });
   const login = createAdminLoginHandler({ ...auth, ...accounts.login, sanitizeNext, limit });
   const manage = createAdminAccountsHandler({ ...auth, accounts, limit });
+  const withSession = (checks: Partial<AdminAccounts["session"]>) => {
+    const other = { ...auth, session: sessionWith(checks) };
+    return { login: createAdminLoginHandler({ ...other, ...accounts.login, sanitizeNext, limit }), manage: createAdminAccountsHandler({ ...other, accounts, limit }) };
+  };
   const rotate = createAdminPasswordHandler({ ...auth, ...accounts.password });
   const logout = createAdminLogoutHandler(auth);
   const gate = createAdminPageGate({ ...auth, sanitizeNext });
@@ -75,7 +80,7 @@ async function setup(extra: Partial<AdminAccountsOptions> = {}) {
     const cookie = cookieOf(await signin(username, created.temporary));
     return cookieOf(await change(cookie, created.temporary, secret, 1));
   }
-  return { path, clock, accounts, events, session, manage, logout, gate, send, signin, cookieOf, act, listed, valid, change, ready, bootstrapHash };
+  return { path, clock, accounts, events, session, manage, logout, gate, withSession, send, signin, cookieOf, act, listed, valid, change, ready, bootstrapHash };
 }
 const codeOf = async (response: Response) => [response.status, (await response.json()).error];
 
@@ -144,6 +149,22 @@ describe("첫 계정", () => {
     expect(() => createAdminAccountsHandler({ ...options, accounts: app.accounts })).toThrow();
     expect(() => createAdminLoginHandler({ ...options, ...app.accounts.login, record: async () => undefined, sanitizeNext: () => "/" })).toThrow();
   });
+});
+
+it("세션이 계정 상태를 확인하지 않으면 로그인과 계정 관리를 거절하고 이유를 남긴다", async () => {
+  const app = await setup();
+  const cookie = app.cookieOf(await app.signin("admin", OWNER));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { validFrom, passwordChangeRequired } = app.accounts.session;
+  for (const partial of [{}, { validFrom }, { passwordChangeRequired }]) {
+    const { login, manage } = app.withSession(partial);
+    expect(await codeOf(await login(app.send("/api/auth/login", { username: "admin", password: OWNER })))).toEqual([503, "AUTH_MISCONFIGURED"]);
+    expect(await codeOf(await manage(app.send("/api/auth/accounts", undefined, cookie)))).toEqual([503, "UNAVAILABLE"]);
+  }
+  expect(app.events.at(-1)).toMatchObject({ outcome: "failed", reason: "misconfigured" });
+  expect(error).toHaveBeenCalledTimes(6);
+  expect(error).toHaveBeenLastCalledWith(expect.stringContaining("...accounts.session"));
+  error.mockRestore();
 });
 
 describe("임시 비밀번호", () => {

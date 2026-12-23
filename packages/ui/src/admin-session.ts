@@ -528,13 +528,14 @@ export function createAdminSession(options: AdminSessionOptions) {
       const { payload } = signed;
       let status: "valid" | "password_change" = "valid";
       try {
+        // `validFrom`보다 먼저 읽는다. 나중에 읽으면 그 사이에 비밀번호를 바꿨을 때, 끝난 임시 비밀번호 세션이 `valid`가 된다.
+        if (await options.passwordChangeRequired?.(payload.sub)) status = "password_change";
         const from = await validFrom(payload.sub);
         if (from !== null && payload.iat < from) return { status: "invalid" };
         const ref = { sid: payload.sid, exp: payload.exp, token: token! };
         if (await revocations.isRevoked(ref, { fresh: verifyOptions.fresh === true })) {
           return { status: "invalid" };
         }
-        if (await options.passwordChangeRequired?.(payload.sub)) status = "password_change";
       } catch {
         return { status: "unavailable" };
       }
@@ -611,6 +612,8 @@ export function createAdminSession(options: AdminSessionOptions) {
     ttlSeconds,
     /** `validFrom`이 있어 비밀번호를 바꾸면 먼저 발급한 세션이 끝난다. */
     endsOlderSessions: options.validFrom !== undefined,
+    /** 계정이 여럿인 앱의 세션이다. 멈춘 계정과 임시 비밀번호 계정을 가려낸다. 없으면 여러 계정의 처리기가 거절한다. */
+    checksAccounts: options.validFrom !== undefined && options.passwordChangeRequired !== undefined,
     validFrom,
     issue,
     verify,

@@ -23,7 +23,7 @@
 | B. 앱마다 DB 표 | DB 백업에 함께 들어간다. API가 바로 읽는다 | 앱마다 migration, 내부 API, 시험을 만든다. 웹은 DB에 붙지 않으므로 로그인이 API 상태에 달린다 |
 | C. 모든 앱이 쓰는 계정 서버 | 한 번에 관리한다 | 새 서비스가 멈추면 모든 앱의 로그인이 멈춘다. 앱마다 계정을 따로 두는 기준과 맞지 않는다 |
 
-A를 고른다. 웹 컨테이너를 여러 개로 늘리려면 그때 저장소를 바꾼다. 계정 정보가 API에도 필요한 앱(PinVi)은 §8의 방법으로 넘긴다.
+A를 고른다. **웹 컨테이너 하나를 전제로 한다.** 배포 중 두 개가 겹치는 동안 비밀번호 변경과 로그인이 같은 순간에 일어나면 옛 세션이 남을 수 있는 아주 짧은 틈은 받아들인다. 웹 컨테이너를 여러 개로 늘리려면 그때 저장소를 바꾼다. 계정 정보가 API에도 필요한 앱(PinVi)은 §8의 방법으로 넘긴다.
 
 ```sql
 -- 지금 있는 표. 바꾸지 않는다. 첫 계정의 비밀번호가 여기 있다.
@@ -164,6 +164,7 @@ createAdminPageGate({ ...auth, sanitizeNext });
 createAdminAccountsHandler({ ...auth, accounts, limit });   // GET·POST /api/auth/accounts
 ```
 
+- 세션에 `accounts.session`을 빠뜨리면 로그인과 계정 관리가 503으로 끝나고 서버 로그에 이유가 남는다. 앱이 세션을 여러 개 만들면 모두에 준다.
 - 세션의 상태는 `valid`, `password_change`, `invalid`, `misconfigured`, `unavailable`이다. **BFF와 API route는 `valid`만 받는다.** 임시 비밀번호를 아직 바꾸지 않은 계정은 `password_change`, 끈 계정은 `invalid`다. `password_change`를 받는 것은 공용 처리기와 화면 진입 검사뿐이다.
 - BFF의 `authorize`는 세션의 `subject`를 작업자 이름으로 보낸다. 권한이 필요하면 `accounts.current(subject)`로 읽는다.
 - `limit`은 하나를 만들어 로그인과 계정 관리가 함께 쓴다. `perAccount` 없이 만들면 두 처리기가 만들 때 예외를 던진다.

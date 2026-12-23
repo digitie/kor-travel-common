@@ -10,7 +10,7 @@
 
 import { pbkdf2, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { PasswordMisconfiguredError, type AdminAuthOptions } from "./admin-auth.js";
+import { PasswordMisconfiguredError, sessionChecksAccounts, type AdminAuthOptions } from "./admin-auth.js";
 import type { AdminLoginLimit } from "./admin-login-limit.js";
 import { hashAdminPassword, isAdminPasswordHash, verifyAdminPassword } from "./admin-password.js";
 import { createPasswordRotation, openPasswordStore, passwordStoreWritable } from "./admin-password-rotation.js";
@@ -419,6 +419,7 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
     if (!reading && request.method !== "POST") return reply(405, { error: "INVALID_REQUEST" });
     if (!reading && !isSameOriginRequest(request, { ...options.origin(), allowMissingOrigin: false })) return reply(403, { error: "INVALID_ORIGIN" });
     const session = typeof options.session === "function" ? options.session() : options.session;
+    if (!sessionChecksAccounts(session)) return reply(503, { error: "UNAVAILABLE" });
     const verified = await session.verify(session.readCookie(request), request, { fresh: true });
     if (verified.status === "invalid") return reply(401, { error: "AUTH_REQUIRED" });
     if (verified.status === "password_change") return reply(403, { error: "PASSWORD_CHANGE_REQUIRED" });

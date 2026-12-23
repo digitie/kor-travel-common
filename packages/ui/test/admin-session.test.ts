@@ -288,6 +288,33 @@ describe("내부 API 폐기 저장소", () => {
   });
 });
 
+describe("임시 비밀번호", () => {
+  it.each(["required", "validFrom", "revoked"])("확인하는 동안(%s) 비밀번호가 바뀌어도 임시 비밀번호로 받은 세션은 valid가 되지 않는다", async (during) => {
+    let pending = true;
+    let from: number | null = null;
+    let changeAt = "";
+    // 값을 읽은 뒤 답하기 전에 비밀번호가 바뀐다.
+    async function answer<T>(step: string, value: T): Promise<T> {
+      await Promise.resolve();
+      if (step === changeAt) {
+        pending = false;
+        from = T0 / 1000 + 1;
+      }
+      return value;
+    }
+    const { instance } = session({
+      passwordChangeRequired: () => answer("required", pending),
+      validFrom: () => answer("validFrom", from),
+      revocations: { isRevoked: () => answer("revoked", false), revoke: vi.fn() },
+    });
+    const token = await instance.issue("admin", headers());
+    expect((await instance.verify(token, headers())).status).toBe("password_change");
+    changeAt = during;
+    expect((await instance.verify(token, headers())).status).not.toBe("valid");
+    expect((await instance.verify(token, headers())).status).toBe("invalid");
+  });
+});
+
 describe("요청·쿠키", () => {
   it("쿠키 헤더를 해석하고 상태 변경 요청은 fresh로 확인한다", async () => {
     expect(parseCookieHeader("a=1; kt_test_session=v.s; b=2", "kt_test_session")).toBe("v.s");

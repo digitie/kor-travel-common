@@ -135,6 +135,16 @@ function signedIn(verified: SessionVerification): string | null {
   return verified.status === "valid" || verified.status === "password_change" ? verified.subject : null;
 }
 
+/**
+ * 계정이 여럿인데 세션에 계정 상태를 보는 옵션이 없으면 이유를 남기고 거짓을 준다. 그대로 두면 멈춘 계정의 세션이 계속
+ * 유효하다. 세션을 늦게 만드는 앱이 있어 요청 때 본다.
+ */
+export function sessionChecksAccounts(session: AdminSession): boolean {
+  if (session.checksAccounts) return true;
+  console.error("[admin-auth] 계정이 여럿인데 세션이 계정 상태를 확인하지 않습니다. createAdminSession에 ...accounts.session을 주세요.");
+  return false;
+}
+
 function reply(status: number, body: Record<string, unknown>, headers: Record<string, string> = {}): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 }
@@ -174,6 +184,11 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
       await audit.record("denied", "invalid_origin");
       return reply(403, { error: "INVALID_ORIGIN" });
     }
+    const session = sessionOf(options.session);
+    if (options.multipleAccounts && !sessionChecksAccounts(session)) {
+      await audit.record("failed", "misconfigured");
+      return reply(503, { error: "AUTH_MISCONFIGURED" });
+    }
     const body = await readBoundedJsonObject(request, LOGIN_BODY_MAX_BYTES);
     if (!body.ok) {
       const tooLarge = body.reason === "too-large";
@@ -181,7 +196,6 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
       return tooLarge ? reply(413, { error: "PAYLOAD_TOO_LARGE" }) : reply(400, { error: "INVALID_JSON" });
     }
     const text = (key: string) => (typeof body.value[key] === "string" ? body.value[key] : "");
-    const session = sessionOf(options.session);
     const attempted = text("username").trim();
     let account: string | null = null;
     let validFrom: number | null = null;
