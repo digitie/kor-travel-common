@@ -223,6 +223,9 @@
 | PV-287 | `packages/py/kor-travel-common/src/kortravelcommon/feature/alias_map.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `src/kortravelmap/core/feature_alias_map.py` | GPL-3.0-or-later | Feature alias-map v1. Map과 Pinvi의 공통 행 검증과 일관성 확인. (2026-12-21) | [T-514](docs/tasks/T-514-feature-contract.md) |
 | PV-288 | `packages/py/kor-travel-common/tests/test_feature_alias_map.py` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `tests/unit/test_feature_alias_map.py` | GPL-3.0-or-later | Map에서 고정한 기존·신규 세대의 별칭과 정렬 및 중복 검증. (2026-12-21) | [T-514](docs/tasks/T-514-feature-contract.md) |
 | PV-289 | `packages/py/kor-travel-common/tests/fixtures/feature-alias-map-v1-golden.json` | kor-travel-map | `4cbf0770fea21b97e71168590ce1fda810d7402e` | `contracts/feature-alias-map-v1-golden.json` | GPL-3.0-or-later | 없음 (2026-12-21) | [T-514](docs/tasks/T-514-feature-contract.md) |
+| PV-290 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/_rules.py` | kor-travel-forest | `a66dff2a0ac5b7657015092ca15aa02a1b035d6c` | `backend/app/services/runtime_settings.py` | GPL-3.0 원문 | 앱의 설정·표 모델을 걷어내고 동기·비동기가 함께 쓰는 SQL 함수와 쓰기 잠금으로 바꿨다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
+| PV-291 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/_runtime.py` | kor-travel-forest | `a66dff2a0ac5b7657015092ca15aa02a1b035d6c` | `backend/app/services/runtime_settings.py` | GPL-3.0 원문 | 설정 객체 대신 이름으로 값을 주고 동기·비동기 두 벌로 나눴다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
+| PV-292 | `packages/py/kor-travel-common/src/kortravelcommon/provider_keys/metrics.py` | kor-travel-transport | `da17d77fb857def4430e476983ec271418eb0658` | `backend/app/core/http_metrics.py` | GPL-3.0 원문 | 접두를 인자로 받고 아직 읽지 못한 상태를 더했다(2026-12-23) | [T-520](docs/tasks/T-520-provider-key-store.md) |
 
 ### 2026-09-07 출처 대조 정정
 

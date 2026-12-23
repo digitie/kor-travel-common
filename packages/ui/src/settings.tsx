@@ -46,6 +46,8 @@ export interface SettingsSaveBar {
   disabledReason?: string;
   pending?: boolean;
   notice?: SettingsNotice | null;
+  /** 결과 안내로 초점을 옮길 때 쓴다. */
+  noticeRef?: RefObject<HTMLParagraphElement | null>;
   /** 지정하면 저장 버튼이 이 id의 form을 제출한다(Enter 제출). */
   formId?: string;
 }
@@ -115,7 +117,7 @@ export function SettingsSection({
 }: SettingsSectionProps) {
   const footer = save ? (
     <div data-slot="settings-save-bar" className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-      <SettingsNoticeText notice={save.notice} />
+      <SettingsNoticeText notice={save.notice} noticeRef={save.noticeRef} />
       <AdminButton type={save.formId ? "submit" : "button"} form={save.formId} loading={save.pending === true} disabled={save.disabled}
         disabledReason={save.disabledReason}
         onClick={save.formId ? undefined : () => { if (!save.pending && !save.disabled) save.onSave(); }}>
@@ -163,10 +165,10 @@ export function secretStatusState(status: SecretStatus): SecretStatusState {
 /** 읽을 수 없는 비밀값의 안내 문구. 서버 원문은 쓰지 않는다. */
 export function secretStatusErrorMessage(error: SecretStatusError | string | null | undefined): string {
   if (error === "SECRET_KEY_MISSING") {
-    return "암호화 key가 설정되지 않아 저장된 값을 읽을 수 없습니다. key를 설정하기 전에는 변경할 수 없습니다.";
+    return "암호화 키가 설정되지 않아 저장된 값을 읽을 수 없습니다. 암호화 키를 설정하기 전에는 변경할 수 없습니다.";
   }
   if (error === "SECRET_DECRYPT_FAILED") {
-    return "저장된 값을 현재 암호화 key로 복호화할 수 없습니다. key 목록을 확인하기 전에는 변경할 수 없습니다.";
+    return "저장된 값을 현재 암호화 키로 복호화할 수 없습니다. 암호화 키 목록을 확인하기 전에는 변경할 수 없습니다.";
   }
   return "저장된 값을 읽을 수 없습니다. 운영자에게 문의하세요.";
 }
@@ -174,23 +176,55 @@ export function secretStatusErrorMessage(error: SecretStatusError | string | nul
 const BADGE_TEXT: Record<SecretStatusState, string> = { configured: "설정됨", missing: "미설정", error: "읽을 수 없음" };
 const BADGE_TONE: Record<SecretStatusState, string> = { configured: "success", missing: "neutral", error: "error" };
 
-export function SecretStatusBadge({ status, className }: { status: SecretStatus; className?: string }) {
+export function SecretStatusBadge({ status, label, className }: {
+  status: SecretStatus;
+  /** 상태 글자. API가 볼 수 없는 환경 설정을 쓰는 키는 "저장 안 함"처럼 저장 여부만 말한다. 읽을 수 없는 상태는 바꾸지 않는다. */
+  label?: string;
+  className?: string;
+}) {
   const state = secretStatusState(status);
   // 어댑터가 원문을 잘못 넘겨도 끝 4자만 보인다. 미설정이면 힌트를 보이지 않는다.
   const hint = status.configured ? status.hint?.trim().slice(-4) : undefined;
   return (
     <Badge data-slot="secret-status-badge" data-state={state} tone={BADGE_TONE[state]} className={className}>
-      {BADGE_TEXT[state]}
+      {(state === "error" ? undefined : label?.trim()) || BADGE_TEXT[state]}
       {hint ? <span className="font-mono">····{hint}</span> : null}
     </Badge>
   );
 }
 
-function SecretErrorText({ status, id }: { status: SecretStatus; id?: string }) {
+function SecretErrorText({ status, id, clearable = false }: { status: SecretStatus; id?: string; clearable?: boolean }) {
   if (secretStatusState(status) !== "error") return null;
   return (
     <p id={id} data-slot="secret-field-error" className="text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">
       {secretStatusErrorMessage(status.error)}
+      {clearable ? " 저장한 값을 지우면 새로 입력할 수 있습니다." : null}
+    </p>
+  );
+}
+
+/** 값의 출처와 마지막 변경. 넘기지 않으면 보이지 않는다. */
+export interface SecretOrigin {
+  /** `db`는 관리 화면에서 저장한 값, `env`는 환경 설정, `none`은 없음. */
+  source?: "db" | "env" | "none" | null;
+  /** 저장한 때. 오프셋이 있는 ISO 8601. */
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+
+const SOURCE_TEXT = { db: "관리 화면에서 저장", env: "환경 설정" } as const;
+
+/** 출처, 저장한 때, 저장한 사람을 한 줄로 보인다. 보일 것이 없으면 그리지 않는다. */
+function SecretOriginText({ origin, id }: { origin: SecretOrigin; id?: string }) {
+  if (origin.source !== "db" && origin.source !== "env") return null;
+  const at = origin.source === "db" ? formatKst(origin.updatedAt) : null;
+  const by = origin.source === "db" ? origin.updatedBy?.trim() : null;
+  return (
+    <p id={id} data-slot="secret-field-origin" data-source={origin.source}
+      className="min-w-0 text-[length:var(--text-kt-xs)] text-muted-foreground break-keep wrap-anywhere">
+      {SOURCE_TEXT[origin.source]}
+      {at && origin.updatedAt ? <>{" · "}<time dateTime={origin.updatedAt} className="tabular-nums">{at}</time></> : null}
+      {by ? ` · ${by}` : null}
     </p>
   );
 }
@@ -199,6 +233,11 @@ export interface SecretFieldProps {
   label: ReactNode;
   description?: ReactNode;
   status: SecretStatus;
+  /** 상태 글자. 없으면 `설정됨`·`미설정`이다. */
+  statusLabel?: string;
+  origin?: SecretOrigin;
+  /** 출처 줄 오른쪽에 두는 동작(저장한 값 지우기 등). */
+  action?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   id?: string;
@@ -210,42 +249,84 @@ export interface SecretFieldProps {
 /** 쓰기 전용 비밀값 입력. 비워 두면 현재 값을 유지하며 저장된 값을 표시하지 않는다.
  * 저장한 값을 읽을 수 없으면(`status.error`) 입력을 막고 이유를 보인다. */
 export function SecretField({
-  label, description, status, value, onChange, id, name, disabled = false, placeholder,
+  label, description, status, statusLabel, origin, action, value, onChange, id, name, disabled = false, placeholder,
 }: SecretFieldProps) {
   const generated = useId();
   const inputId = id ?? generated + "-input";
   const state = secretStatusState(status);
   const unreadable = state === "error";
+  const hasOrigin = origin?.source === "db" || origin?.source === "env";
   const describedBy = [
     description ? generated + "-description" : null, generated + "-status", unreadable ? generated + "-error" : null,
+    hasOrigin ? generated + "-origin" : null,
   ].filter(Boolean).join(" ");
   return (
     <div data-slot="secret-field" data-state={state}
       className="flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <label htmlFor={inputId} className="text-sm font-medium break-keep wrap-anywhere">{label}</label>
-        <span id={generated + "-status"}><SecretStatusBadge status={status} /></span>
+        <span id={generated + "-status"}><SecretStatusBadge status={status} label={statusLabel} /></span>
       </div>
       <Input id={inputId} name={name} type="password" value={unreadable ? "" : value} disabled={disabled || unreadable}
         readOnly={unreadable} autoComplete="new-password" spellCheck={false} autoCapitalize="off" autoCorrect="off"
         data-1p-ignore="true" data-lpignore="true" aria-describedby={describedBy}
         placeholder={unreadable ? "변경할 수 없음" : placeholder ?? (status.configured ? "변경할 때만 입력(비워 두면 유지)" : "값 입력")}
         onChange={event => { if (!unreadable) onChange(event.currentTarget.value); }} />
-      <SecretErrorText status={status} id={generated + "-error"} />
+      <SecretErrorText status={status} id={generated + "-error"} clearable={Boolean(action)} />
       {description ? (
         <p id={generated + "-description"} className="text-[length:var(--text-kt-xs)] text-muted-foreground break-keep wrap-anywhere">
           {description}
         </p>
       ) : null}
+      <SecretFieldFooter origin={origin} originId={generated + "-origin"} action={action} />
     </div>
   );
 }
 
-export interface SecretFieldSpec {
+function SecretFieldFooter({ origin, originId, action }: { origin?: SecretOrigin; originId?: string; action?: ReactNode }) {
+  if (!action && origin?.source !== "db" && origin?.source !== "env") return null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      {origin ? <SecretOriginText origin={origin} id={originId} /> : null}
+      {action ? <div className="ms-auto">{action}</div> : null}
+    </div>
+  );
+}
+
+export interface SecretFieldSpec extends SecretOrigin {
   key: string;
   label: ReactNode;
   description?: ReactNode;
   status: SecretStatus;
+  /** 상태 글자. 없으면 `설정됨`·`미설정`이다. */
+  statusLabel?: string;
+}
+
+/** 공용 관리 API(`kortravelcommon.provider_keys.api.ProviderKeyItem`)의 한 줄. */
+export interface ProviderKeyItem {
+  key: string;
+  label: string;
+  env_var: string;
+  env_visible?: boolean;
+  source: "db" | "env" | "none";
+  status: SecretStatus;
+  updated_at?: string | null;
+  updated_by?: string | null;
+}
+
+/** 공용 관리 API의 한 줄을 `SecretSettingsForm`의 필드로 바꾼다. */
+export function providerKeyField(item: ProviderKeyItem): SecretFieldSpec {
+  return {
+    key: item.key,
+    label: item.label,
+    description: `환경 변수 ${item.env_var}`,
+    status: item.status,
+    // API가 볼 수 없는 환경 설정이 있을 수 있으므로 키가 없다고 말하지 않는다.
+    statusLabel: item.source === "none" && item.env_visible === false ? "저장 안 함" : undefined,
+    source: item.source,
+    updatedAt: item.updated_at,
+    updatedBy: item.updated_by,
+  };
 }
 
 export interface SecretSettingsFormProps {
@@ -255,6 +336,13 @@ export interface SecretSettingsFormProps {
   fields: readonly SecretFieldSpec[];
   /** 앞뒤 공백을 제거하고 비어 있지 않은 입력만 받는다. 실패는 예외로 알린다. */
   onSave: (changed: Record<string, string>) => Promise<void>;
+  /** 저장한 값 하나를 지운다. 주면 `source`가 `db`인 필드에 "저장한 값 지우기"가 생긴다. 암호화 키가 없어도 지울 수
+   * 있으므로 `canEdit`가 false여도 보인다. 지울 권한이 없는 사용자에게는 넘기지 않는다. */
+  onClear?: (key: string) => Promise<void>;
+  /** 지우기 확인 창의 설명. */
+  clearDescription?: ReactNode;
+  /** 서버가 거절한 이유를 화면 문구로 바꾼다. 예외 원문에는 입력값이 섞일 수 있으니 아는 오류 코드만 바꾸고 나머지는 null을 준다. */
+  errorMessage?: (error: unknown) => string | null | undefined;
   /** false면 입력 없이 설정 상태만 보여 준다(읽기 전용). */
   canEdit?: boolean;
   /** 읽기 전용일 때의 안내. 기본 `관리자만 변경할 수 있습니다.` 환경 변수로만 관리하는 키는 그 사실을 적는다. */
@@ -262,13 +350,74 @@ export interface SecretSettingsFormProps {
   saveLabel?: string;
 }
 
+const CLEAR_DESCRIPTION = "환경 설정에 값이 있으면 그 값을 쓰고, 없으면 이 키를 쓰는 작업이 멈춥니다.";
+
+function ClearSecretButton({ name, description, loading, disabled, onConfirm }: {
+  name: string; description: ReactNode; loading: boolean; disabled: boolean; onConfirm: () => void;
+}) {
+  return (
+    <TriggerConfirm title={`${name}에 저장한 값을 지울까요?`} description={description}
+      trigger={(
+        <AdminButton type="button" size="sm" variant="outline" data-slot="secret-field-clear"
+          loading={loading} disabled={disabled} disabledReason="다른 작업을 처리하는 중입니다"
+          aria-label={`${name} 저장한 값 지우기`}>
+          <Trash2Icon aria-hidden="true" />저장한 값 지우기
+        </AdminButton>
+      )}
+      footer={close => (
+        <>
+          <AlertDialogCancel size="sm" variant="outline">취소</AlertDialogCancel>
+          <Button type="button" size="sm" variant="destructive-solid"
+            onClick={() => { close(); onConfirm(); }}>지우기</Button>
+        </>
+      )} />
+  );
+}
+
+function ReadOnlySecrets({ fields, notice, clearButton }: {
+  fields: readonly SecretFieldSpec[]; notice: ReactNode; clearButton: (field: SecretFieldSpec) => ReactNode;
+}) {
+  return (
+    <>
+      <p data-slot="settings-notice" data-tone="info" className="text-[length:var(--text-kt-xs)] text-muted-foreground">{notice}</p>
+      <dl className="grid min-w-0 gap-3">
+        {fields.map(field => {
+          const action = clearButton(field);
+          const hasOrigin = field.source === "db" || field.source === "env";
+          return (
+            <div key={field.key} data-slot="secret-field" data-state={secretStatusState(field.status)}
+              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <dt className="text-sm font-medium break-keep wrap-anywhere">{field.label}</dt>
+              <dd className="m-0"><SecretStatusBadge status={field.status} label={field.statusLabel} /></dd>
+              {secretStatusState(field.status) === "error" ? (
+                <dd className="m-0 basis-full"><SecretErrorText status={field.status} clearable={Boolean(action)} /></dd>
+              ) : null}
+              {field.description ? (
+                <dd className="m-0 basis-full text-[length:var(--text-kt-xs)] text-muted-foreground break-keep wrap-anywhere">
+                  {field.description}
+                </dd>
+              ) : null}
+              {hasOrigin || action ? (
+                <dd className="m-0 basis-full"><SecretFieldFooter origin={field} action={action} /></dd>
+              ) : null}
+            </div>
+          );
+        })}
+      </dl>
+    </>
+  );
+}
+
 /** 여러 비밀값을 한 번에 저장한다. 성공하면 입력을 비우고 상위의 새 상태를 표시한다. */
 export function SecretSettingsForm({
-  title, description, headingLevel, fields, onSave, canEdit = true, readOnlyNotice = "관리자만 변경할 수 있습니다.", saveLabel,
+  title, description, headingLevel, fields, onSave, onClear, clearDescription = CLEAR_DESCRIPTION, errorMessage,
+  canEdit = true, readOnlyNotice = "관리자만 변경할 수 있습니다.", saveLabel,
 }: SecretSettingsFormProps) {
   const formId = useId() + "-form";
   const [values, setValues] = useState<Record<string, string>>({});
+  const [last, setLast] = useState<{ clearing: string | null; reason: string | null }>({ clearing: null, reason: null });
   const { phase, run, reset } = useAction();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const pending = phase === "pending";
   const changed: Record<string, string> = {};
   for (const field of fields) {
@@ -279,41 +428,60 @@ export function SecretSettingsForm({
   }
   const dirty = Object.keys(changed).length > 0;
 
+  // 지우면 그 필드의 버튼이 사라지므로 초점을 결과 안내로 옮긴다.
+  useFocusOnSuccess(last.clearing === null ? "idle" : phase, noticeRef);
+
+  function perform(clearing: string | null, task: () => Promise<void>) {
+    if (pending) return;
+    setLast({ clearing, reason: null });
+    void run(async () => {
+      try {
+        await task();
+      } catch (error) {
+        setLast({ clearing, reason: errorMessage?.(error)?.trim() || null });
+        throw error;
+      }
+    }).then(ok => { if (ok && clearing === null) setValues({}); });
+  }
+
   function save() {
-    if (!canEdit || !dirty || pending) return;
-    void run(() => onSave({ ...changed })).then(ok => { if (ok) setValues({}); });
+    if (!canEdit || !dirty) return;
+    perform(null, () => onSave({ ...changed }));
+  }
+
+  function clearButton(field: SecretFieldSpec) {
+    if (!onClear || field.source !== "db") return null;
+    return (
+      <ClearSecretButton name={typeof field.label === "string" ? field.label : field.key} description={clearDescription}
+        loading={pending && last.clearing === field.key} disabled={pending}
+        onConfirm={() => perform(field.key, () => onClear(field.key))} />
+    );
+  }
+
+  let notice: SettingsNotice | null = null;
+  if (phase === "error") {
+    const fallback = last.clearing === null ? "저장하지 못했습니다. 다시 시도해 주세요." : "저장한 값을 지우지 못했습니다. 다시 시도해 주세요.";
+    notice = { tone: "error", message: last.reason ?? fallback };
+  } else if (phase === "success") {
+    notice = { tone: "success", message: last.clearing === null ? "저장했습니다." : "저장한 값을 지웠습니다." };
   }
 
   if (!canEdit) {
     return (
       <div data-slot="secret-settings-form" data-readonly="true">
         <SettingsSection title={title} description={description} headingLevel={headingLevel}>
-          <p data-slot="settings-notice" data-tone="info" className="text-[length:var(--text-kt-xs)] text-muted-foreground">{readOnlyNotice}</p>
-          <dl className="grid min-w-0 gap-2">
-            {fields.map(field => (
-              <div key={field.key} data-slot="secret-field" data-state={secretStatusState(field.status)}
-                className="flex min-w-0 flex-wrap items-center gap-2">
-                <dt className="text-sm font-medium break-keep wrap-anywhere">{field.label}</dt>
-                <dd className="m-0"><SecretStatusBadge status={field.status} /></dd>
-                {secretStatusState(field.status) === "error" ? (
-                  <dd className="m-0 basis-full"><SecretErrorText status={field.status} /></dd>
-                ) : null}
-              </div>
-            ))}
-          </dl>
+          <ReadOnlySecrets fields={fields} notice={readOnlyNotice} clearButton={clearButton} />
+          {onClear ? <SettingsNoticeText notice={notice} noticeRef={noticeRef} /> : null}
         </SettingsSection>
       </div>
     );
   }
 
-  let notice: SettingsNotice | null = null;
-  if (phase === "error") notice = { tone: "error", message: "저장하지 못했습니다. 다시 시도해 주세요." };
-  else if (phase === "success") notice = { tone: "success", message: "저장했습니다." };
-
   return (
     <div data-slot="secret-settings-form">
       <SettingsSection title={title} description={description} headingLevel={headingLevel}
-        save={{ onSave: save, formId, label: saveLabel, pending, notice, disabled: !dirty, disabledReason: "변경할 값을 입력하세요" }}>
+        save={{ onSave: save, formId, label: saveLabel, pending: pending && last.clearing === null, notice, noticeRef,
+          disabled: !dirty || pending, disabledReason: pending ? "다른 작업을 처리하는 중입니다" : "변경할 값을 입력하세요" }}>
         <form id={formId} className="grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); save(); }}
           onKeyDown={event => {
             // 제출 버튼이 form 밖(저장 막대)에 있어도 입력란 Enter로 저장한다. 한글 조합 중 Enter는 제외한다.
@@ -323,7 +491,8 @@ export function SecretSettingsForm({
           }}>
           {fields.map(field => (
             <SecretField key={field.key} name={field.key} label={field.label} description={field.description}
-              status={field.status} value={values[field.key] ?? ""} disabled={pending}
+              status={field.status} statusLabel={field.statusLabel} origin={field} action={clearButton(field)}
+              value={values[field.key] ?? ""} disabled={pending}
               onChange={next => {
                 setValues(current => ({ ...current, [field.key]: next }));
                 if (phase !== "pending") reset();

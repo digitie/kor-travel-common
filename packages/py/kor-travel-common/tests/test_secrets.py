@@ -97,6 +97,16 @@ def test_order_matches_multifernet_first_key_encrypts() -> None:
         assert reference.decrypt(sealed.encode()) == PLAIN.encode()
 
 
+def test_uses_first_key_tells_what_still_needs_rotation() -> None:
+    old, new = SecretCipher.generate_key(), SecretCipher.generate_key()
+    token = SecretCipher([old]).encrypt("fake-provider-key-0001")
+    both = SecretCipher([new, old])
+    assert not both.uses_first_key(token) and SecretCipher([old]).uses_first_key(token)
+    assert both.uses_first_key(both.rotate(token))
+    # 풀리지 않는 값도 거짓이라 "교체가 끝났다"로 잘못 읽히지 않는다.
+    assert not SecretCipher([new]).uses_first_key(token) and not both.uses_first_key("broken")
+
+
 def test_rotate_on_current_key_and_wrong_key() -> None:
     cipher = _cipher(_new())
     sealed = cipher.encrypt(PLAIN)
@@ -262,7 +272,7 @@ def test_secret_key_missing_problem() -> None:
     exc = secret_key_missing_problem()
     assert exc.status_code == 503 and exc.code == "SECRET_KEY_MISSING"
     assert exc.retry_after is None
-    custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 key가 필요합니다")
+    custom = secret_key_missing_problem("Weather provider key를 저장하려면 암호화 키가 필요합니다")
     assert "Weather" in str(custom.detail)
 
 
