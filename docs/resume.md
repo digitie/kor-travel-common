@@ -1,6 +1,6 @@
 ## 2026-12-23 — 정기 수집 간격과 시각 조사
 
-[보고서](reports/2026-12-23-collection-schedule.md)와 [T-521](tasks/T-521-collection-schedule-spread.md)에 앱 7개의 정기 작업 시각과 추천안을 정리했다. 운영은 바꾸지 않았다. 다음은 추천 시각과 보고서 §7의 질문에 대한 소유자 답이고, 그 뒤 Map, transport, weather 순서로 앱마다 PR을 낸다.
+[보고서](reports/2026-12-23-collection-schedule.md)와 [T-521](tasks/T-521-collection-schedule-spread.md)에 앱 7개의 정기 작업 시각과 추천안을 정리했다. 운영은 바꾸지 않았다. 소유자가 도시철도 시간표 7일 주기, 산사태 예보 5~10월 1시간, weather export 미리 만들기 중지를 정했다. Map 12개, OpenWeatherMap 예보, 로그 정리 타이머의 새 시각도 승인했다. 다음은 앱별 PR이고, transport 시각 3개는 승인을 기다린다.
 
 ## 2026-12-23 — UI·tokens·toast 1.9.0과 Python 1.11.0 발행
 
