@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | 수집 화면 | `dagster_schedule_settings`, `collection_run_load`, `collection_run_load_watch` | 없음 | 화면에 `echarts` peer | [Dagster 채택 §23](docs/runbooks/dagster-adoption.md#23-수집-화면-채택) |
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
-| 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서는 켜지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기) |
+| 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기) |
 | 수집 시각 | 없음 | 없음 | 없음 | [T-521의 앱별 할 일](docs/tasks/T-521-collection-schedule-spread.md) |
 
 공용 기준의 의존성 정확 버전은 1.9.0·1.11.0과 같다. 세 npm 패키지는 함께 올린다.
@@ -18,18 +18,20 @@
 앱마다 다른 점은 다음과 같다.
 
 - **Map:** `dagster_schedule_overrides`를 새 모양으로 바꾸고 저장된 cron을 옮긴다. 저장된 값은 새 기본값보다 우선하므로 먼저 조회한다. 키 표의 `name` 열을 `key`로 바꾼다. 두 migration 모두 옛 이미지와 새 이미지를 함께 띄울 수 없다.
-- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다.
+- **Geo:** 키 표의 `name` 열을 `key`로 바꾼다. 수집 화면은 보기만 한다. 로그인 기록을 세어 제한하므로 UI 버전을 올리는 PR에서 `createAuthAuditRecorder`에 `failureLimit: false`를 준다. 기록의 주소를 묶을 때는 `clientIpBucket`을 쓴다.
 - **forest, Transport:** 키 표는 그대로 두고 자체 저장·읽기 코드를 지운다.
 - **Weather:** 키를 동기 저장소와 공용 모양의 표로 옮긴다. 새로 저장하는 키는 1024자까지다.
 - **Concierge:** 외부 API 키만 새 표로 옮기고 저장 요청을 나눈다. 수집 화면은 보기만 한다.
-- **PinVi:** 수집 화면은 보기만 한다. 로그인은 서버 코드를 옮기지 않고 관리자 로그인의 규칙만 맞춘다.
+- **PinVi:** 수집 화면은 보기만 한다. 관리자 계정을 일반 사용자와 나누면서 공용 로그인을 쓴다.
 - **Manager:** 로그인 규칙만 맞춘다.
 
 ### Breaking
 
 버전만 올려도 바뀌는 것이다. 앱이 공용 이름을 지우거나 바꿀 것은 없다.
 
-- `createAuthAuditRecorder`가 실패와 거절 기록을 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 제한에 걸리면 `onFailure`에 `suppressed`를 알린다. 이미 쓰는 앱에도 적용된다. 기록을 세어 로그인을 제한하는 앱은 `failureLimit.reasons`를 정한다. 끄려면 `failureLimit: false`를 준다.
+- `createAuthAuditRecorder`가 실패와 거절 기록을 접속자와 사유마다 1분 단위로 제한하고, 긴 값을 자르고 제어 문자를 지운다. 남기지 않은 것이 있으면 `records_dropped:<건수>` 한 줄을 남긴다. 이미 쓰는 앱에도 적용된다. **기록을 세어 로그인을 제한하는 앱(Geo)은 버전을 올리는 PR에서 `failureLimit: false`를 준다.**
+- `trustedClientIp`가 주소의 표기를 하나로 맞춘다. 포트, 대괄호, zone을 떼고 `::ffff:` 주소는 IPv4로 바꾸며, 주소로 읽을 수 없으면 null이다. Python의 `web.client_ip`도 같은 규칙이다.
+- `createLoginGuard`는 검증 함수가 예외를 던지면 `misconfigured` 대신 `unavailable`을 돌려주고 실패로 세지 않는다. 틀린 비밀번호를 예외로 알리는 앱은 `"invalid"`를 돌려주게 고친다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
 
@@ -49,10 +51,12 @@
 
 ### 관리자 로그인
 
-- 새 `@kor-travel/ui/admin-auth`가 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 순서와 응답을 맡는다. 쿠키와 저장된 비밀번호의 형식은 그대로다. 규칙은 [관리자 표준 §4](docs/standards/admin-console.md#4-로그인)에 있다.
-- `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다.
+- 새 `@kor-travel/ui/admin-auth`가 로그인, 로그아웃, 비밀번호 변경, 화면 진입 검사의 순서와 응답을 맡는다. 관리자 계정이 하나인 앱과 여럿인 앱이 모두 쓴다. 쿠키와 저장된 비밀번호의 형식은 그대로다. 규칙은 [관리자 표준 §4](docs/standards/admin-console.md#4-로그인)에 있다.
+- `admin-login-limit`에 `createAdminLoginLimit`을 더한다. 접속 주소를 알면 주소마다, 모르면 모두 함께 센다. IPv6는 `/64`를 한 접속자로 본다. 같은 묶음을 `admin-request`의 `clientIpBucket`으로 얻는다.
 - `admin-auth-audit`에 `format: "record"`(`AuthEventRecord` 모양), `auditUsername`, `OTHER_USERNAME`을 더한다.
-- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다.
+- `admin-password`에 `hashAdminPassword`를 더한다. 설정값이 해시나 원문인 앱은 `admin-auth`의 `verifyConfiguredPassword`를 쓴다. 원문은 따옴표와 공백까지 그대로 비교한다. `pbkdf2_`, `$2b$`, `$argon2id$` 같은 해시 머리말로 시작하는데 읽을 수 없는 값은 설정 오류로 답한다. **원문 비밀번호가 이런 글자로 시작하는 앱은 옮기기 전에 해시로 바꾼다.**
+- 비밀번호를 바꾸면 다른 기기의 세션을 끝낼 수 있다. `createAdminSession`의 `validFrom`에 `createPasswordRotation`의 `changedAt`을 준다. 지금 기기는 새 세션을 받는다.
+- `admin-request`에 `trustedProxyHopsSetting`을 더한다. 새 설정 이름이 비었을 때만 옛 이름을 읽는다.
 - `settings`에 `useAdminSettingsSession`을 더한다. 앱마다 있던 설정 화면 세션 훅을 대신한다.
 
 ### 수집 시각 문서

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 
@@ -31,29 +32,45 @@ __all__ = [
 IPAddress = IPv4Address | IPv6Address
 IPNetwork = IPv4Network | IPv6Network
 
+_BRACKETED = re.compile(r"\[([^\[\]]*:[^\[\]]*)\](?::[0-9]{1,5})?")
+_V4_PORT = re.compile(r"([0-9.]+):[0-9]{1,5}")
+
 
 def parse_ip(raw: str | None) -> IPAddress | None:
-    """``1.2.3.4``·``1.2.3.4:80``·``[::1]:80``·``::1``을 주소로. 아니면 None."""
+    """``1.2.3.4``·``1.2.3.4:80``·``[::1]:80``·``::1``을 주소로. 아니면 None.
+
+    zone을 떼고 IPv4가 든 IPv6(``::ffff:``)는 IPv4로 바꾼다. ``@kor-travel/ui/admin-request``의
+    ``normalizeClientIp``와 같은 규칙이다.
+    """
     if raw is None:
         return None
     value = raw.strip()
-    if value.startswith("["):
-        end = value.find("]")
-        if end > 1:
-            value = value[1:end]
-    elif value.count(":") == 1:
-        host, port = value.rsplit(":", 1)
-        if port.isdigit():
-            value = host
+    match = _BRACKETED.fullmatch(value) or _V4_PORT.fullmatch(value)
     try:
-        return ip_address(value)
+        address = ip_address(match[1] if match else value)
     except ValueError:
         return None
+    if isinstance(address, IPv4Address):
+        return address
+    return address.ipv4_mapped or IPv6Address(int(address))
 
 
 def parse_networks(values: Iterable[str]) -> tuple[IPNetwork, ...]:
-    """설정 문자열 목록을 CIDR로. 잘못된 값은 ``ValueError``(조용히 버리지 않는다)."""
-    return tuple(ip_network(value.strip(), strict=False) for value in values if value.strip())
+    """설정 문자열 목록을 CIDR로. 잘못된 값은 ``ValueError``(조용히 버리지 않는다).
+
+    ``parse_ip``가 바꾼 주소와 맞도록 ``::ffff:`` 대역도 IPv4 대역으로 바꾼다.
+    """
+    return tuple(
+        _unmapped(ip_network(value.strip(), strict=False)) for value in values if value.strip()
+    )
+
+
+def _unmapped(network: IPNetwork) -> IPNetwork:
+    if isinstance(network, IPv6Network) and network.prefixlen >= 96:
+        mapped = network.network_address.ipv4_mapped
+        if mapped is not None:
+            return IPv4Network((mapped, network.prefixlen - 96))
+    return network
 
 
 def in_networks(ip: IPAddress, networks: Sequence[IPNetwork]) -> bool:
@@ -72,8 +89,10 @@ def client_ip_from_forwarded(
     사슬에 해석할 수 없는 값이 신뢰 proxy들 바로 왼쪽에 있으면 ``""``(판정 불가)다.
     """
     peer = parse_ip(peer_host)
-    if peer is None or not in_networks(peer, trusted_proxies):
+    if peer is None:
         return peer_host
+    if not in_networks(peer, trusted_proxies):
+        return str(peer)
     if not x_forwarded_for:
         return str(peer)
     chain = [part.strip() for part in x_forwarded_for.split(",") if part.strip()]

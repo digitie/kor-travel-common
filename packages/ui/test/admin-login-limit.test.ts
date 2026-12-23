@@ -123,14 +123,14 @@ describe("로그인 가드", () => {
     expect(verify).toHaveBeenCalledTimes(2);
   });
 
-  it("성공하면 모든 저장소를 비우고, misconfigured·예외도 실패로 센다", async () => {
+  it("성공하면 모든 저장소를 비우고, misconfigured도 실패로 세며, 예외는 세지 않는다", async () => {
     const memory = createMemoryLoginRateLimitStore({ limit: 5, now: () => 0 });
     const clear = vi.spyOn(memory, "clear");
     const record = vi.spyOn(memory, "recordFailure");
     const guard = createLoginGuard({ stores: [memory] });
     expect(await guard.attempt("b", async () => "misconfigured")).toEqual({ outcome: "misconfigured" });
-    expect(await guard.attempt("b", async () => { throw new Error("x"); })).toEqual({ outcome: "misconfigured" });
-    expect(record).toHaveBeenCalledTimes(2);
+    expect(await guard.attempt("b", async () => { throw new Error("x"); })).toEqual({ outcome: "unavailable" });
+    expect(record).toHaveBeenCalledTimes(1);
     expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "ok" });
     expect(clear).toHaveBeenCalledWith("b");
   });
@@ -184,6 +184,26 @@ describe("관리 화면 실패 제한", () => {
     at = unknown.wait * 1000;
     expect((await limit.attempt(null, async () => "ok")).outcome).toBe("ok");
     expect((await limit.attempt("203.0.113.7", async () => "ok")).outcome).toBe("limited");
+  });
+
+  it("표기가 달라도 같은 접속자로 세고, 주소로 읽을 수 없으면 주소를 모르는 것으로 본다", async () => {
+    const seen: string[] = [];
+    const limit = createAdminLoginLimit({
+      key: "admin-limit-notation",
+      stores: () => [{
+        check: async (bucket: string) => { seen.push(bucket); return { allowed: true } as const; },
+        recordFailure: async () => ({ allowed: true }) as const,
+        clear: async () => undefined,
+      }],
+    });
+    for (const ip of ["203.0.113.7", "203.0.113.7:51234", "::ffff:203.0.113.7", "2001:db8::1", "[2001:DB8::2]:443", "unknown"]) {
+      await limit.attempt(ip, wrong);
+    }
+    expect(new Set(seen.slice(0, 3))).toEqual(new Set(["ip:203.0.113.7"]));
+    expect(seen[3]).toBe(seen[4]);
+    expect(seen[5]).toBe("shared");
+    const rejecting = createAdminLoginLimit({ key: "admin-limit-notation-reject", shared: "reject" });
+    expect((await rejecting.attempt("unknown", wrong)).outcome).toBe("unavailable");
   });
 
   it("다른 저장소에 묶음마다 같은 횟수와 창을 넘기고 버킷을 해시할 수 있다", async () => {

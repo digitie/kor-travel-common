@@ -4,7 +4,7 @@
 
 ## 2026-12-23 — 관리 화면 로그인 공용화
 
-공용 로그인 코드와 규칙을 만들었다([T-224](tasks/T-224-ui-admin-server-session.md), [관리자 표준 §4](standards/admin-console.md#4-로그인)). 다음은 #322에 합쳐 다음 UI 버전으로 내고, 앱마다 그 버전을 적용하는 PR에서 로컬 로그인 코드를 지우는 것이다. [T-517](tasks/T-517-admin-port-access.md)의 접속 제한은 설계를 확인한 뒤 서버에 적용한다. 앱의 프록시 단 수는 그 뒤에 켠다.
+공용 로그인 코드와 규칙을 만들었다([T-224](tasks/T-224-ui-admin-server-session.md), [관리자 표준 §4](standards/admin-console.md#4-로그인)). 다음은 앱마다 새 UI 버전을 적용하는 PR에서 로컬 로그인 코드를 지우는 것이다. 접속자 주소 설정의 이름은 [T-517](tasks/T-517-admin-port-access.md)에 있다. PinVi는 관리자 계정을 일반 사용자와 나누면서 함께 옮긴다.
 
 ## 2026-12-23 — 정기 수집 간격과 시각 조사
 

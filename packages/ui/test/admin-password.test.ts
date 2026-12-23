@@ -86,7 +86,25 @@ describe("설정한 비밀번호", () => {
     expect(await verifyConfiguredPassword(encoded, encoded)).toBe(false);
     expect(await verifyConfiguredPassword("secret-value", "secret-value")).toBe(true);
     expect(await verifyConfiguredPassword("secret-valuf", "secret-value")).toBe(false);
-    expect(await verifyConfiguredPassword("pbkdf2_sha256$broken", "pbkdf2_sha256$broken")).toBe(false);
-    expect(await verifyConfiguredPassword("", "")).toBe(false);
+    expect(await verifyConfiguredPassword("", "secret-value")).toBe(false);
+    expect(await verifyConfiguredPassword("", "")).toBe("misconfigured");
+  });
+
+  it("해시처럼 보이는데 읽을 수 없으면 설정 오류다", async () => {
+    const encoded = await hashAdminPassword("secret-value", 100_000);
+    const broken = [
+      `"${encoded}"`, `'${encoded}'`, ` ${encoded}`, `${encoded}\n`, encoded.slice(0, -1), "pbkdf2_sha256$broken",
+      encoded.replace("sha256", "sha512"), encoded.replace("$100000$", "$1$"), "$2b$12$abc", "$argon2id$v=19$abc",
+    ];
+    for (const value of broken) expect(await verifyConfiguredPassword(value, value), value.slice(0, 12)).toBe("misconfigured");
+    expect(await verifyConfiguredPassword("secret-value", encoded, 99_999)).toBe("misconfigured");
+  });
+
+  it("원문의 따옴표, 공백, 기호는 비밀번호의 일부다", async () => {
+    for (const value of ['"quoted value"', " spaced ", "$dollar$", "$2 for one", "pbkdf2", "비밀 번호🔑"]) {
+      expect(await verifyConfiguredPassword(value, value), value).toBe(true);
+      expect(await verifyConfiguredPassword(`${value}.`, value), value).toBe(false);
+    }
+    expect(await verifyConfiguredPassword("spaced", " spaced ")).toBe(false);
   });
 });

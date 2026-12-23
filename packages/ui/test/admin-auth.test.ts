@@ -134,12 +134,11 @@ describe("관리 화면 로그인", () => {
     expect((await broken.login(attempt({}, { cookie: "test_session=forged.value" }))).status).toBe(200);
   });
 
-  it("비밀, 아이디, 비밀번호 설정이 없거나 저장소가 고장 나면 설정 오류로 답한다", async () => {
+  it("비밀, 아이디, 비밀번호 설정이 없으면 설정 오류로 답한다", async () => {
     const cases = [
       setup({ session: { secret: WEAK } }),
       setup({ username: " " }),
       setup({ verifyPassword: async () => "misconfigured" }),
-      setup({ verifyPassword: async () => { throw new Error("broken store"); } }),
     ];
     for (const app of cases) {
       const response = await app.login(attempt());
@@ -147,6 +146,46 @@ describe("관리 화면 로그인", () => {
       expect(await response.json()).toEqual({ error: "AUTH_MISCONFIGURED" });
       expect(app.events[0]).toMatchObject({ outcome: "failed", reason: "misconfigured" });
     }
+  });
+
+  it("비밀번호 저장소를 읽지 못하면 맞고 틀림을 알리지 않고 503이며, 돌아오면 바로 로그인된다", async () => {
+    let down = true;
+    const app = setup({
+      limit: { shared: { limit: 1, windowSeconds: 60 } },
+      verifyPassword: async (password) => { if (down) throw new Error("busy"); return password === RIGHT; },
+    });
+    for (const password of [RIGHT, WRONG, RIGHT]) {
+      const response = await app.login(attempt({ password }));
+      expect([response.status, response.headers.get("retry-after"), await response.json()]).toEqual([503, "5", { error: "AUTH_UNAVAILABLE" }]);
+    }
+    expect(app.events.at(-1)).toMatchObject({ outcome: "failed", reason: "password_state_unavailable" });
+    down = false;
+    expect((await app.login(attempt())).status).toBe(200);
+  });
+
+  it("계정이 여럿이면 입력한 이름으로 찾고, 없는 이름도 비밀번호를 계산해 같은 답을 준다", async () => {
+    const app = setup({ session: { expectedSubject: undefined, validFrom: (subject) => (subject === "stopped" ? Infinity : null) } });
+    const accounts: Record<string, string> = { kim: RIGHT, stopped: RIGHT };
+    const verifyPassword = vi.fn(async (password: string, name: string | null) => name !== null && accounts[name] === password);
+    const username = vi.fn(async (name: string) => (Object.hasOwn(accounts, name) ? name : null));
+    const login = createAdminLoginHandler({
+      ...app.base, username, verifyPassword, sanitizeNext: app.sanitizeNext, limit: createAdminLoginLimit({ key: "accounts" }),
+    });
+    const kim = await login(attempt({ username: " kim " }));
+    expect(kim.status).toBe(200);
+    expect(await app.session.verifyRequest(page("/", cookieOf(kim)))).toMatchObject({ status: "valid", subject: "kim" });
+    const answers: unknown[] = [];
+    for (const [name, password] of [["kim", WRONG], ["nobody", RIGHT]]) {
+      const response = await login(attempt({ username: name, password }));
+      answers.push([response.status, await response.text()]);
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    expect(verifyPassword).toHaveBeenLastCalledWith(RIGHT, null);
+    expect(app.events.map(event => event.attemptedUsername)).toEqual(["kim", "kim", OTHER_USERNAME]);
+    const stopped = cookieOf(await login(attempt({ username: "stopped" })));
+    expect((await app.session.verifyRequest(page("/", stopped))).status).toBe("invalid");
+    username.mockRejectedValueOnce(new Error("down"));
+    expect((await login(attempt({ username: "kim" }))).status).toBe(503);
   });
 
   it("한도를 넘으면 재시도 시간을 주고, 접속자를 구분하면 다른 접속자는 막지 않는다", async () => {
@@ -206,7 +245,7 @@ describe("비밀번호 변경", () => {
     const cookie = cookieOf(await app.login(attempt()));
     let admin = true;
     const handle = vi.fn(async (_request: Request, authenticated: boolean, sameOrigin: boolean) =>
-      Response.json({ authenticated, sameOrigin }));
+      Response.json({ authenticated, sameOrigin }, { status: 400 }));
     const handler = createAdminPasswordHandler({
       session: app.session,
       origin: () => ({ publicOrigins: [ORIGIN], allowMissingOrigin: true }),
@@ -222,6 +261,33 @@ describe("비밀번호 변경", () => {
     const denied = await change({ cookie });
     expect([denied.status, await denied.json()]).toEqual([403, { error: "FORBIDDEN" }]);
     expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("바꾸면 다른 기기의 세션을 끝내고 지금 기기에는 새 세션을 준다", async () => {
+    let at = 1_800_000_000_000;
+    let changed: number | null = null;
+    const app = setup({ session: { now: () => at, validFrom: () => changed } });
+    const [here, there] = [cookieOf(await app.login(attempt())), cookieOf(await app.login(attempt()))];
+    at += 60_000;
+    let status = 403;
+    const handler = createAdminPasswordHandler({
+      ...app.base,
+      isAdmin: () => true,
+      rotation: () => ({ handle: async () => { if (status === 200) changed = at / 1000; return Response.json({}, { status }); } }),
+    });
+    const change = () => handler(post("/api/auth/password", {}, { cookie: here }));
+    const statusOf = async (cookie: string) => (await app.session.verifyRequest(page("/", cookie))).status;
+    expect((await change()).headers.get("set-cookie")).toBeNull();
+    expect(await statusOf(there)).toBe("valid");
+    status = 200;
+    const renewed = cookieOf(await change());
+    expect([await statusOf(renewed), await statusOf(here), await statusOf(there)]).toEqual(["valid", "invalid", "invalid"]);
+  });
+
+  it("바꾼 때를 읽지 못하면 세션을 허용하지 않는다", async () => {
+    const app = setup({ session: { validFrom: () => { throw new Error("down"); } } });
+    const cookie = cookieOf(await app.login(attempt()));
+    expect((await app.session.verifyRequest(page("/", cookie))).status).toBe("unavailable");
   });
 });
 

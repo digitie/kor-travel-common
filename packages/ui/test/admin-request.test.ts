@@ -3,9 +3,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  clientIpBucket,
   isHttpsRequest,
   isSameOriginRequest,
   isStateChangingMethod,
+  normalizeClientIp,
   normalizeOrigin,
   parseOriginList,
   parseTrustedProxyHops,
@@ -13,6 +15,7 @@ import {
   readBoundedText,
   requestOrigin,
   trustedClientIp,
+  trustedProxyHopsSetting,
 } from "../src/admin-request.js";
 
 function req(headers: Record<string, string>, url = "http://ui.example.test:3000/api/auth/login") {
@@ -25,6 +28,11 @@ describe("신뢰 프록시 단 수", () => {
     ["false", 0], ["-1", 0], ["1.5", 0], ["17", 0], ["abc", 0],
   ])("%s → %s", (raw, hops) => {
     expect(parseTrustedProxyHops(raw)).toBe(hops);
+  });
+
+  it("새 이름이 비었을 때만 옛 이름을 읽는다", () => {
+    expect([[undefined, "true"], [" ", "true"], ["0", "true"], ["2", "true"], ["abc", "true"], [undefined, undefined]]
+      .map(([current, legacy]) => parseTrustedProxyHops(trustedProxyHopsSetting(current, legacy)))).toEqual([1, 1, 0, 2, 0, 0]);
   });
 });
 
@@ -45,6 +53,38 @@ describe("클라이언트 IP", () => {
     expect(trustedClientIp(req({ "x-real-ip": "2001:db8::1" }), { trustedProxyHops: 1 })).toBeNull();
     expect(trustedClientIp(req({ "x-forwarded-for": "a b" }), { trustedProxyHops: 1 })).toBeNull();
     expect(trustedClientIp(req({ "x-forwarded-for": "1".repeat(65) }), { trustedProxyHops: 1 })).toBeNull();
+  });
+});
+
+describe("주소 표기", () => {
+  // Python `kortravelcommon.web.client_ip.parse_ip`의 시험과 같은 표다.
+  it.each([
+    ["203.0.113.9", "203.0.113.9"],
+    [" 203.0.113.9:51234 ", "203.0.113.9"],
+    ["2001:DB8:0:0:0:0:0:1", "2001:db8::1"],
+    ["[2001:db8::1]", "2001:db8::1"],
+    ["[2001:db8::1]:51234", "2001:db8::1"],
+    ["fe80::1%eth0", "fe80::1"],
+    ["::ffff:203.0.113.9", "203.0.113.9"],
+    ["[::FFFF:cb00:7109]:80", "203.0.113.9"],
+    ["::", "::"],
+    ["::1", "::1"],
+    ["1::", "1::"],
+    ["1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"],
+    [undefined, null], ["", null], ["unknown", null], ["256.1.1.1", null], ["1.2.3", null], ["01.2.3.4", null],
+    ["1.2.3.4.", null], ["1.2.3.4%eth0", null], ["[1.2.3.4]", null], ["[::1", null], ["[::1]x", null], ["1:2:3:4:5:6:7:8:9", null],
+    ["2001:db8::1/64", null], ["::1]/@example.test[", null],
+  ])("%s → %s", (raw, expected) => {
+    expect(normalizeClientIp(raw)).toBe(expected);
+  });
+
+  it("IPv4는 주소마다, IPv6는 한 회선을 한 묶음으로 본다", () => {
+    const line = clientIpBucket("2001:db8:1:2::1");
+    expect(line).toBe("2001:db8:1:2::/64");
+    expect(clientIpBucket("[2001:db8:1:2:ffff:ffff:ffff:ffff]:443")).toBe(line);
+    expect(clientIpBucket("2001:db8:1:3::1")).not.toBe(line);
+    expect(clientIpBucket("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    expect(clientIpBucket("unknown")).toBeNull();
   });
 });
 

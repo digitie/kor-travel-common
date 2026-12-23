@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   auditUsername,
   createAuthAuditRecorder,
   createHttpAuthAuditSink,
+  DROPPED_REASON,
   OTHER_USERNAME,
   type AuthAuditEvent,
 } from "../src/admin-auth-audit.js";
@@ -22,30 +23,48 @@ describe("기록할 아이디", () => {
 });
 
 describe("실패 기록 상한", () => {
-  it("사유마다 1분에 정한 건수만 남기고 성공은 늘 남긴다", async () => {
-    let at = 0;
+  beforeEach(() => void vi.useFakeTimers({ now: 1_800_000_000_000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  function recorder(failureLimit?: Parameters<typeof createAuthAuditRecorder>[0]["failureLimit"]) {
     const send = vi.fn(async (_event: AuthAuditEvent) => undefined);
-    const onFailure = vi.fn();
-    const record = createAuthAuditRecorder({ send, onFailure, now: () => at, failureLimit: { perMinute: 2, reasons: { misconfigured: 3 } } });
-    const sent = async (event: AuthAuditEvent, times: number) => {
+    const record = createAuthAuditRecorder({ send, failureLimit });
+    return async (event: AuthAuditEvent, times: number) => {
       send.mockClear();
       for (let index = 0; index < times; index += 1) await record(event);
-      return send.mock.calls.length;
+      return send.mock.calls.map(([sent]) => sent);
     };
-    expect(await sent(failure("invalid_credentials"), 5)).toBe(2);
-    expect(await sent(failure("rate_limited"), 5)).toBe(1);
-    expect(await sent(failure("misconfigured"), 5)).toBe(3);
-    expect(await sent({ eventType: "login", outcome: "succeeded" }, 5)).toBe(5);
-    expect(onFailure.mock.calls.map(call => call[1])).toEqual(["suppressed", "suppressed", "suppressed"]);
-    at = 60_000;
-    expect(await sent(failure("invalid_credentials"), 5)).toBe(2);
+  }
+  const from = (clientIp: string | null, reason = "invalid_credentials") => ({ ...failure(reason), clientIp });
+
+  it("접속자와 사유마다 따로 세고 성공은 늘 남긴다", async () => {
+    const sent = recorder({ perMinute: 2, reasons: { misconfigured: 3 } });
+    expect(await sent(from("203.0.113.7"), 5)).toHaveLength(2);
+    expect(await sent(from("203.0.113.8"), 5)).toHaveLength(2);
+    expect(await sent(from("2001:db8::1"), 1)).toHaveLength(1);
+    expect(await sent(from("2001:db8::2"), 5)).toHaveLength(1);
+    expect(await sent(from(null), 5)).toHaveLength(2);
+    expect(await sent(from("203.0.113.7", "rate_limited"), 5)).toHaveLength(1);
+    expect(await sent(from("203.0.113.7", "misconfigured"), 5)).toHaveLength(3);
+    expect(await sent({ eventType: "login", outcome: "succeeded" }, 5)).toHaveLength(5);
+  });
+
+  it("모두 합친 상한이 있고, 버린 건수를 1분에 한 줄로 남긴다", async () => {
+    const send = vi.fn(async (_event: AuthAuditEvent) => undefined);
+    const record = createAuthAuditRecorder({ send, failureLimit: { totalPerMinute: 3 } });
+    for (let host = 1; host <= 10; host += 1) await record(from(`203.0.113.${host}`));
+    expect(send).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(send.mock.lastCall![0]).toEqual({ eventType: "login", outcome: "denied", reason: `${DROPPED_REASON}:7` });
+    await record(from("203.0.113.1"));
+    expect(send).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(send).toHaveBeenCalledTimes(5);
   });
 
   it("끌 수 있다", async () => {
-    const send = vi.fn(async () => undefined);
-    const record = createAuthAuditRecorder({ send, failureLimit: false });
-    for (let index = 0; index < 30; index += 1) await record(failure("rate_limited"));
-    expect(send).toHaveBeenCalledTimes(30);
+    expect(await recorder(false)(failure("rate_limited"), 700)).toHaveLength(700);
   });
 });
 
