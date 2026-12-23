@@ -10,9 +10,7 @@
 import math
 import threading
 from collections.abc import Callable
-from typing import TypeVar
 
-T = TypeVar("T")
 _CALL_SLOTS = threading.BoundedSemaphore(4)
 
 
@@ -20,7 +18,7 @@ class DeadlineExceeded(TimeoutError):
     """호출은 아직 살아 있을 수 있다. 소비자는 해당 실행을 즉시 끝내야 한다."""
 
 
-def call_with_deadline(
+def call_with_deadline[T](
     call: Callable[[], T],
     *,
     timeout_seconds: float,

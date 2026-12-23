@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Literal
 
 from ..backoff import backoff_seconds
 
@@ -17,8 +17,6 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
     from .models import AlertState
-
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -93,7 +91,7 @@ class DeliveryResult:
         return retry_delay(attempt)
 
 
-async def deliver_claimed(
+async def deliver_claimed[T](
     engine: AsyncEngine,
     batch: Sequence[T],
     send: Callable[[T], Awaitable[str | None]],
@@ -113,7 +111,7 @@ async def deliver_claimed(
     return completed
 
 
-async def process_alerts(
+async def process_alerts[T](
     engine: AsyncEngine,
     claim: Callable[[AsyncConnection], Awaitable[Sequence[T]]],
     send: Callable[[T], Awaitable[str | None]],

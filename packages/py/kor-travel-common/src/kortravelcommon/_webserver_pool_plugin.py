@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """webserver가 오래 쥐는 storage pool에만 SQLAlchemy pool_pre_ping을 켠다.
 
-dagster-postgres 0.29.24/0.29.25의 ``optimize_for_webserver``는 run·event·schedule storage
+dagster-postgres 0.29.35의 ``optimize_for_webserver``는 run·event·schedule storage
 engine을 ``pool_size=1``·``max_overflow``·``pool_recycle``로 다시 만들지만 pre-ping 키를
 받지 않는다. 그래서 PG 재시작·idle 절단 뒤 첫 요청이 끊긴 연결을 받아 실패한다.
 이 plugin은 그 재생성 호출(명시 ``pool_size``가 있고 ``poolclass``가 없는 것)에만

@@ -47,7 +47,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
-from enum import StrEnum  # Python 3.11+ stdlib (requires-python>=3.11)
+from enum import StrEnum
 from functools import cache  # ADR-030 narrow 예외 (immutable 카탈로그)
 from typing import Final, TextIO
 
