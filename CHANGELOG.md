@@ -12,7 +12,7 @@
 | 외부 API 키 저장 | 키 표 하나(이름은 앱이 정함) | 암호화 키 `<접두>CREDENTIAL_ENCRYPTION_KEY`. 이미 쓰는 앱은 이름과 값을 그대로 둔다 | `secrets` extra와 `pg` 또는 `ops` | [외부 API 키 저장 채택](docs/runbooks/provider-keys-adoption.md) |
 | 관리자 로그인 | 없음 | 프록시 단 수 설정의 이름을 [T-517의 이름](docs/tasks/T-517-admin-port-access.md#범위)으로 바꾼다. 채택 PR에서 값은 바꾸지 않는다 | 없음 | [공용 로그인으로 옮기기](docs/architecture/admin-server-session.md#공용-로그인으로-옮기기). **Forest와 Transport는 `proxy.ts`의 화면 진입 검사를 `createAdminPageGate`로 바꾼다** |
 | 여러 관리자 계정 | 앱 DB에는 없음. 비밀번호 저장소에 표를 자동으로 더한다 | 새 것은 없음. **처음 비밀번호는 해시여야 한다. 원문으로 둔 환경은 로그인이 503이므로 먼저 해시로 바꾼다.** `<접두>UI_PASSWORD_DB`를 켠 앱만 계정을 더할 수 있다 | 없음 | [관리자 계정 §10](docs/architecture/admin-accounts.md#10-공용-코드) |
-| 서버끼리의 키 | 없음 | 지금 이름과 값은 그대로. 키를 바꿀 때만 `<이름>_NEXT`를 채운다 | `web` extra | [앱마다 바꿀 곳](docs/runbooks/api-callers.md#앱마다-바꿀-곳) |
+| 서버끼리의 키 | 없음 | 지금 이름과 값은 그대로. **32자보다 짧은 키는 채택 전에 바꾼다.** 키를 바꿀 때만 `<이름>_NEXT`를 채운다 | `web` extra | [앱마다 바꿀 곳](docs/runbooks/api-callers.md#앱마다-바꿀-곳) |
 | 외부에 발급하는 키 | 키 표에 열 다섯 개, `<키 표>_counters`, `<키 표>_usage` | 없음 | `web`과 `pg` 또는 `ops` | [외부 키 채택](docs/runbooks/api-callers.md#채택) |
 | 수집 시각 | 없음 | 없음 | 없음 | [T-521의 앱별 할 일](docs/tasks/T-521-collection-schedule-spread.md) |
 
@@ -38,7 +38,7 @@
 - 읽기 전용(`canEdit={false}`)인 `SecretSettingsForm`도 항목의 `description`을 보인다. 전에는 보이지 않았다. 관리자가 아닌 사람에게 보이면 안 되는 내용이 있는지 확인한다.
 - `cron_period`와 `sync_freshness`가 Dagster와 다르게 읽던 cron(`7-7`, `23/1`, `*/`)을 해석할 수 없는 값으로 본다. 지금 일곱 앱의 일정에는 없다. 촘촘한 cron의 가장 긴 간격은 400일 전체에서 구한다.
 - 화면과 오류 문구의 "암호화 key"가 "암호화 키"로 바뀐다. 이 글자를 찾는 시험을 고친다.
-- 요청 ID와 요청 기록 미들웨어가 요청이 끝나면 `actor_var`를 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. `RequestIdMiddleware`를 `RequestLogMiddleware`보다 바깥에 둔다.
+- 요청 ID 미들웨어가 요청을 받을 때 `actor_var`를 비우고, 끝나면 되돌린다. 연결을 재사용할 때 앞 요청의 이름이 다음 요청의 기록에 남지 않는다. **`RequestIdMiddleware`보다 바깥에서 `actor_var`를 정하는 앱은 안쪽으로 옮긴다.** `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다.
 - 운영 콘솔의 OpenAPI에 서버의 CPU 개수(`cpu_count`)가 늘어난다. 새 수집 경로는 그 기능을 채택한 앱에만 생긴다. OpenAPI를 커밋한 앱은 다시 만들고 그것으로 만든 타입도 갱신한다.
 
 ### 수집 주기와 부하
@@ -59,7 +59,7 @@
 
 - `service_tokens`와 `web.service_tokens`가 서버끼리의 키를 확인한다. 지금 키와 다음 키를 함께 받아 멈추지 않고 바꾸며, 용도별 권한을 나눈다. 키가 없거나 쓸 수 없는 값이면 막는다. 어느 키로 들어왔는지 값 없이 센다.
 - `external_keys`가 외부에 발급하는 키의 표, 발급, 바꾸기, 폐기, 사용량을 맡고 `web.external_keys`가 요청을 확인한다. 권한, 만료, 1분과 하루 한도, 허용한 사이트가 있다. 요청은 DB를 기다리지 않고, 폐기와 바꾼 값은 5초 안에 닿는다. 이미 발급한 키는 그대로 된다. 키 값을 만드는 `public_api_keys`는 바뀌지 않는다.
-- 두 방식 모두 `Caller`를 돌려주고 요청 기록에 남는다. 외부 키는 내부 권한을 가질 수 없고, `testing.api_callers`가 앱의 내부 경로를 모두 확인한다.
+- 두 방식 모두 `Caller`를 돌려주고 요청 기록에 남는다. 외부 키는 내부 권한을 가질 수 없고, `testing.api_callers`가 앱의 내부 경로마다 처리기가 실행되지 않는지 확인한다. 우리 앱이 쓰는 외부 키는 한도를 비워 발급한다.
 - `web.access_log`가 접근 로그의 `key=` 값을 가린다.
 - `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`이 외부 키의 목록, 발급, 바꾸기, 폐기, 사용량을 그린다. 기존 `PublicApiKeyPanel`은 그대로 있다.
 

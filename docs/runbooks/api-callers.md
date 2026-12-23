@@ -37,7 +37,12 @@ require_exports = service_token_dependency(
 - 응답은 앱이 정한다. 기본(`default_rejection`)은 키가 없거나 접속 주소가 다르면 404, 권한이 없으면 403, 나머지는 401이다. 다른 본문이 필요하면 `on_reject`에서 사유(`reason`)를 앱의 예외로 바꾼다.
 - SHA-256만 설정하던 앱은 `current_sha256`과 `next_sha256`을 준다.
 - 교체할 때 볼 지표를 내려면 프로세스마다 `ServiceTokenUsage`를 하나 만들어 `usage=`로 주고, 지표 뒤에 `exposition()`을 붙인다.
-- 배포 전에 `python -m kortravelcommon.service_tokens 환경변수이름…`으로 값을 보이지 않고 확인한다.
+- 배포 전에 `python -m kortravelcommon.service_tokens 환경변수이름…`으로 값을 보이지 않고 확인한다. 쉼표로 나눈 목록은 항목마다 본다.
+- 키마다 권한이 다르면 경로마다 `scope=`를 준다. 빠뜨리면 의존성을 만들 때 실패한다.
+
+### 채택하기 전에: 키의 길이
+
+공용 검사는 32자 이상만 받는다. 짧은 키를 그대로 두고 채택하면 앱이 뜨지 않거나 요청이 401이다. **모든 앱에서** 채택할 새 이미지로 위 점검 명령을 운영 환경 변수에 돌려 본다. "쓸 수 없음"이 하나라도 나오면 옛 이미지에서 먼저 새 키로 바꾸고, 다시 확인한 뒤 채택한다. 옛 이미지가 키를 하나만 받으면 받는 앱과 부르는 앱을 바로 이어서 바꾼다. 그 사이의 요청은 막힌다.
 
 ### 끊김 없이 바꾸기
 
@@ -93,7 +98,8 @@ router = APIRouter(dependencies=[Depends(service_token_dependency(KEYS, header=H
 - 운영 키의 답은 순서가 있다. 키 없음 401, 모르는 키 403, 권한 헤더 없음이나 모르는 권한 422, 권한과 메서드·경로가 맞지 않음 403이다.
 - 메서드와 경로를 묶는 규칙, 권한 헤더의 422, 소비자와 외부 시스템 검사는 앱에 남긴다. 키가 누구의 것인지와 어떤 권한이 있는지만 공용 함수가 정한다.
 - 공용 시험 [test_map_service_scopes.py](../../packages/py/kor-travel-common/tests/web/test_map_service_scopes.py)가 옮긴 모양과 지금 규칙을 키, 권한 헤더, 메서드, 경로, 요구 권한의 모든 조합으로 대조한다. 다음 키도 지금 키와 같은 답을 받는다. Map은 이 파일의 `ops_verdict`와 `scoped_verdict`를 옮겨 쓴다.
-- 헤더가 여러 개일 때만 답이 달라진다. 지금은 첫 값을 보는 곳이 있고, 옮긴 뒤에는 모두 막는다.
+- 403과 401을 나누는 목록에는 `inbound_credentials`가 돌려주는 값을 모두 넣는다. 관리 화면의 비밀도 들어 있다. 그 비밀을 확인하는 코드는 옮기지 않는다.
+- 같은 헤더가 둘 이상이면 모두 막는다.
 
 ## 외부에 발급하는 키
 
@@ -110,7 +116,7 @@ router = APIRouter(dependencies=[Depends(service_token_dependency(KEYS, header=H
 | 앱이 정상으로 내려감 | 남은 사용량을 쓰고 끝난다(4초까지) |
 | 앱이 갑자기 죽음 | 마지막 몇 초의 사용량이 빠진다 |
 
-호출 한도는 시각 1분(예: 12:03:00~12:03:59)과 한국 시각 하루의 고정 창으로 센다. 넘으면 429와 창이 끝날 때까지의 초를 `Retry-After`로 준다. 막은 호출은 한도에 세지 않고 사용량에 따로 남긴다. worker마다 세고 5초마다 합치므로, 짧은 시간에 몰리면 한도보다 많이 통과할 수 있다. 상한은 worker 수 배다. 한도는 요금 계산이 아니라 서버 보호용이라 이 오차를 받아들인다. 다시 떠도 그날과 그 1분의 수를 이어서 센다.
+호출 한도는 시각 1분(예: 12:03:00~12:03:59)과 한국 시각 하루의 고정 창으로 센다. 넘으면 429와 창이 끝날 때까지의 초를 `Retry-After`로 준다. 막은 호출은 한도에 세지 않고 사용량에 따로 남긴다. 한도는 서버 보호용이며 정확한 계산에 쓰지 않는다. 다시 떠도 그날과 그 1분의 수를 이어서 센다.
 
 ### 새로 발급할 때의 한도
 
@@ -121,11 +127,13 @@ router = APIRouter(dependencies=[Depends(service_token_dependency(KEYS, header=H
 
 소유자가 2026-12-23에 정했다. 사용량을 재서 정한 값이 아니라 추정이므로, 한 달 동안 쌓인 사용량을 보고 다시 본다. 발급할 때마다 바꿀 수 있고, `null`은 제한 없음이다. 이미 발급한 키에는 한도를 넣지 않는다.
 
+**우리 앱이 쓰는 키는 1분과 하루 한도를 모두 비워 발급한다.** 서버끼리의 통신에는 호출 수 제한이 없다고 소유자가 정했다. 화면은 기본 한도를 미리 채워 두므로 두 칸을 지운다. 그대로 발급하면 대량 적재가 429로 막힌다. 이미 그렇게 발급했으면 "바꾸기"에서 두 칸을 비운다. 우리 앱의 호출을 서버끼리의 키로 옮기는 것은 [다음 단계](../tasks/T-524-service-tokens.md#다음-단계)다.
+
 ### 발급한 뒤에 바꾸기
 
 - 한도, 만료일, 브라우저 키의 허용 사이트를 바꿀 수 있다. 이 기능 전에 발급한 키에도 한도와 만료일을 넣을 수 있다.
 - 키의 값, 권한, 쓰는 곳(헤더나 브라우저)은 바꾸지 못한다. 새로 발급한다.
-- 폐기했거나 만료된 키는 되살리지 않는다.
+- 폐기했거나 만료된 키는 되살리지 않는다. 만료된 키도 폐기할 수 있다.
 - 바꾼 값은 폐기와 같은 속도로 닿는다. 하루 한도를 올리면 막혀 있던 키가 5초 안에 다시 된다. 그날 센 호출 수는 그대로다.
 - 누가 무엇을 바꿨는지는 앱의 감사 기록에 남긴다. `update_public_api_key`가 돌려주는 `changed`에 바꾸기 전과 후의 값이 있다.
 
@@ -139,10 +147,17 @@ router = APIRouter(dependencies=[Depends(service_token_dependency(KEYS, header=H
 
 ### 이미 발급한 키
 
-migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도 없음, 받는 방법 제한 없음으로 둔다. 지금 되던 방법으로 그대로 된다. 옛 이미지가 넣는 행도 같으므로 옛 이미지와 새 이미지를 함께 띄울 수 있고, 되돌려도 옛 이미지가 돈다.
+migration을 해도 이미 발급한 키는 지금의 조건을 그대로 유지한다. 지금 되던 방법으로 그대로 된다. 옛 이미지가 넣는 행도 같으므로 옛 이미지와 새 이미지가 같은 표를 함께 쓸 수 있다.
+
+### 되돌리기
+
+1. 새 이미지에서 만료일, 한도, 사이트를 넣은 키를 모두 폐기한다. **만료된 키도 폐기한다.** 옛 이미지는 이 제한을 모르므로, 폐기하지 않으면 만료된 키를 다시 받는다. 한도와 만료일만 넣은 예전 키는 폐기하는 대신 "바꾸기"로 비워도 된다.
+2. 시작할 때 migration을 실행하거나 번호를 확인하는 앱(Map)은 새 이미지로 migration을 먼저 되돌린다. 그러지 않으면 옛 이미지가 모르는 번호를 보고 뜨지 않는다. 제한이 있는 키가 남아 있으면 되돌리기가 멈춘다. 새 표의 사용량은 사라진다.
+3. 옛 이미지를 띄운다. 번호를 확인하지 않는 앱은 migration을 그대로 두어도 된다.
 
 ### 채택
 
+0. engine을 만들 때 `hide_parameters=True`를 준다. SQLAlchemy의 오류와 로그에 넣으려던 값(키의 지문)이 나오지 않는다.
 1. 표를 선언하고 `public_api_key_upgrade_sql(tables)`의 결과를 앱의 migration에 옮겨 적는다. 새 표 두 개에는 runtime 역할의 `SELECT, INSERT, UPDATE, DELETE` 권한이 필요하다.
 
    ```python
@@ -150,12 +165,12 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
    TABLES = public_api_key_tables(metadata, id_column="id", id_type="integer")   # Concierge
    ```
 
-2. 프로세스마다 저장소 하나를 만들고 lifespan에서 `await keys.start()`와 `await keys.stop()`을 부른다. `server_keys`에는 그 앱이 받는 서버 키를 모두 준다. 같은 값이 외부 키로 등록돼 있으면 쓰지 않는다.
+2. 프로세스마다 저장소 하나를 만들고 lifespan에서 `await keys.start()`와 `await keys.stop()`을 부른다. `server_keys`에는 그 앱이 받는 서버 키를 모두 준다. 같은 값이 외부 키로 등록돼 있으면 쓰지 않는다. DB에 키가 하나도 없을 때 받는 대체 키(`fallback_sha256`)가 있는 앱은 첫 키를 발급하는 순간 대체 키를 받지 않는다. **첫 발급 전에 대체 키를 쓰는 앱이 있는지 확인하고**, 있으면 그 앱의 키부터 발급해 바꾼다.
 3. `public_api_key_dependency(keys, header=…, query=…)`를 공개 경로에 건다. 자기 규칙으로 키를 꺼내는 앱은 `keys.authenticate(value, via=…, site=…, operation=…)`를 직접 부른다.
 4. 관리 API는 `issue_public_api_key`, `update_public_api_key`, `revoke_public_api_key`, `list_public_api_keys`, `public_api_key_usage`를 감사 기록과 같은 트랜잭션에서 부르고, commit한 뒤 `await keys.refresh()`를 부른다. 모델은 `external_keys.api`에 있다. 발급 응답에는 `Cache-Control: no-store`를 붙인다.
 5. 정리 작업에서 `purge_public_api_key_usage(conn, TABLES, before=오늘-90일)`을 하루 한 번 부른다. 키 10개가 경로 30개를 쓰면 하루 300행이다.
 6. 지표 뒤에 `keys.exposition("앱")`을 붙인다. 확인 결과별 횟수와 받을 수 있는 상태인지가 나오고 키 번호는 없다.
-7. 앱의 라우터 전체로 `testing.api_callers.assert_external_key_stays_outside`를 돌린다. 외부 키를 앱이 읽는 모든 인증 헤더와 주소, Bearer에 넣어 보고 내부 경로가 401, 403, 404만 내는지 본다.
+7. 앱의 라우터 전체로 `testing.api_callers.assert_external_key_stays_outside`를 돌린다. 외부 키를 앱이 읽는 모든 인증 헤더와 주소, Bearer에 넣어 보고, 내부 경로의 처리기가 실행되지 않은 채 401이나 403으로 막히는지 본다. 404는 없는 경로의 응답과 똑같을 때만 막힌 것으로 본다. 처리기 안에서 키를 확인하는 경로는 `checks_inside`로 적는다. `app.mount`로 붙인 ASGI 앱처럼 안을 볼 수 없는 것은 따로 시험하고 `public`에서 뺀다.
 
 ### 관리 화면
 
@@ -164,16 +179,15 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 ```tsx
 <ExternalKeysScreen keys={list.data} loading={list.loading} error={list.failed ? "키 목록을 읽지 못했습니다." : null}
   onRetry={list.retry} canEdit={isAdmin}
-  onIssue={async (input) => {                                     // PublicApiKeyIssued
-    const issued = await post("/admin/api-keys", input);
-    list.refresh();
-    return issued;
-  }}
-  onChange={(id, changes) => patch(`/admin/api-keys/${id}`, changes).then(list.refresh)}   // PublicApiKeyUpdate
-  onRevoke={(id) => remove(`/admin/api-keys/${id}`).then(list.refresh)}
+  onRefresh={list.refresh}
+  onIssue={(input) => post("/admin/api-keys", input)}                       // PublicApiKeyIssued
+  onChange={(id, changes) => patch(`/admin/api-keys/${id}`, changes)}       // PublicApiKeyUpdate
+  onRevoke={(id) => remove(`/admin/api-keys/${id}`)}
   loadUsage={(id, signal) => get(`/admin/api-keys/${id}/usage`, { signal })} />
 ```
 
+- 요청 함수 세 개는 요청만 보낸다. 끝나면 화면이 `onRefresh`를 부른다. 목록을 다시 읽지 못해도 "바꾸지 못했습니다"로 보이지 않는다.
+- 헤더로만 받는 앱(Map)은 `places={["server"]}`를 준다. 주지 않으면 쓸 수 없는 브라우저 키를 발급하게 된다.
 - 발급 응답은 캐시와 로그에 남기지 않는다. 원문은 결과 창을 닫으면 사라진다.
 - `canEdit`은 버튼을 숨길 뿐이다. 관리자 확인은 서버가 한다.
 - 사용량은 한국 날짜로 30일 치를 준다. 주소로 화면을 구분하는 앱은 `usageKeyId`와 `onUsageKeyChange`를 준다.
@@ -181,11 +195,11 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 
 ## 요청 기록
 
-의존성을 통과하면 요청 기록(`ops_request_log`)의 `actor`에 이름이 남는다. 외부 키는 `external:<키 번호>`다. 종류와 권한도 남기려면 `request_log_caller_sql(cfg)`를 migration에 넣고, `RequestLogMiddleware`와 `request_log_writer`를 모두 `callers=True`로 켠다. 먼저 열을 만들고 나서 켠다. `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다. 안쪽에 두면 `actor_var`로만 남긴 이름이 기록 전에 지워진다. 운영 콘솔의 읽기 계약은 바뀌지 않는다.
+의존성을 통과하면 요청 기록(`ops_request_log`)의 `actor`에 이름이 남는다. 외부 키는 `external:<키 번호>`다. 종류와 권한도 남기려면 `request_log_caller_sql(cfg)`를 migration에 넣고, `RequestLogMiddleware`와 `request_log_writer`를 모두 `callers=True`로 켠다. 먼저 열을 만들고 나서 켠다. `RequestIdMiddleware`는 `RequestLogMiddleware`보다 바깥에 둔다. 가장 바깥에서 앞 요청의 이름을 비우기 때문이다. 안쪽에 두면 `actor_var`로만 남긴 이름이 기록 전에 지워진다. 운영 콘솔의 읽기 계약은 바뀌지 않는다.
 
 ## 앱마다 바꿀 곳
 
-환경 변수의 지금 이름과 값은 그대로 둔다. 새 이름은 키를 바꿀 때만 채운다. 부르는 앱과 함께 배포할 필요가 없다.
+환경 변수의 지금 이름과 값은 그대로 둔다. 단, 32자보다 짧은 키는 [채택 전에](#채택하기-전에-키의-길이) 바꾼다. 새 이름은 키를 바꿀 때만 채운다. 부르는 앱과 함께 배포할 필요가 없다.
 
 ### 서버끼리의 키
 
@@ -195,7 +209,8 @@ migration은 이미 발급한 키를 공개 읽기 권한, 만료 없음, 한도
 | Transport | `backend/app/service_exports.py`의 `require_service_access`, `fuel_mcp.py`의 `ServiceTokenGate`(ASGI라 `check_service_token`을 쓴다), `core/config.py` | `TRANSPORT_SERVICE_EXPORT_TOKEN_NEXT` | 위와 같은 목록과 `main.py`, `services/fuel_manual_refresh.py`. 페이지 표시(cursor)를 이 키로 서명하는 `service_transport.py`, `services/export_current.py`, `export_price_history.py`, `export_references.py`, `fuel_price_history.py` |
 | Weather | `kortravelweather_api/auth.py`의 `require_service_reader`, `src/kortravelweather/settings.py` | `KOR_TRAVEL_WEATHER_SERVICE_READ_TOKEN_NEXT` | `ops_live.py`의 가림 목록, `compose.yaml`, `.env.example` |
 | Map | `kortravelmap/api/auth.py`, `settings.py`의 자격 증명 목록, `build_request_id_trust` | 지금 이름마다 `_NEXT`. SHA-256 이름은 `…_TOKEN_SHA256_NEXT`. cache target은 principal에 `next_token_sha256` | `docker-compose.yml`, `docker/api-entrypoint.sh`, `.env.example`, `route_policy.py`(의존성 이름을 바꾸지 않으면 그대로) |
-| Concierge, Geo, PinVi | 없음 | 없음 | 없음 |
+| Concierge | `core/config.py`의 `API_KEYS`, `core/security.py`. 목록의 항목마다 `ServiceKey`를 하나씩 만든다 | 없음. 목록에 새 키를 더했다가 옛 키를 뺀다 | 화면이 쓰는 `BACKEND_API_KEY`는 목록에 있는 값이어야 한다. 외부 키 저장소의 `server_keys`에 같은 목록을 준다 |
+| Geo, PinVi | 없음 | 없음 | 없음 |
 
 forest와 Transport는 `on_reject=hidden_rejection`과 `networks`를, Weather는 앱의 401·404를 그대로 내는 `on_reject`를 준다. migration은 없다.
 
@@ -203,9 +218,9 @@ forest와 Transport는 `on_reject=hidden_rejection`과 `networks`를, Weather는
 
 | 앱 | migration | 코드 | 지킬 것 |
 |---|---|---|---|
-| Map | `ops.public_api_keys`에 열 다섯 개, 새 표 두 개, `runtime_privileges.py`와 `alembic_exclusions.py`에 새 표 | `src/kortravelmap/infra/public_api_keys.py`를 지우고 공용 저장소로. `auth.py`의 `require_public_api_key`, `routers/admin_auth.py`, `app.py`의 lifespan. OpenAPI와 두 곳의 타입 다시 만들기 | 관리 화면과 서버 키가 먼저 통과하는 순서, `public_api_key_required`. `public_api_key_cache_ttl_s`는 쓰지 않게 된다. 헤더로만 받는다 |
-| Geo | 같음. 이름에 `schema="ops"` | `infra/public_api_keys.py`, `api/public_api_key.py`, `api/routers/admin.py`, `client.py`, `dto/admin.py`. `api/log_redaction.py`는 `install_access_log_redaction(REDACTOR)`로 | VWorld 호환 `?key=`와 두 자리에 같은 키를 보내도 되는 규칙은 앱의 `_resolve_public_api_key`에 남긴다. 활성 키가 없을 때 받던 키는 `fallback_sha256`으로 준다 |
-| Concierge | `public_api_keys`에 같은 열, 새 표 두 개. 지금의 `scope` 열은 남긴다 | `services/public_api_key_service.py`, `core/security.py`, `api/routes.py`, `frontend/src/components/SettingsPanel.tsx` | migration 맨 앞에 `public_api_key_admin_guard_sql(TABLES)`를 넣는다. 공개 읽기가 아닌 사용 중인 키가 있으면 아무것도 바꾸지 않고 멈춘다. 발급 화면과 API에서 관리자 권한을 뺀다. 고정 키 목록은 서버 키로 만든다. 새로 발급하는 키의 이름은 80자까지다 |
+| Map | `ops.public_api_keys`에 열 다섯 개, 새 표 두 개, `runtime_privileges.py`와 `alembic_exclusions.py`에 새 표 | `src/kortravelmap/infra/public_api_keys.py`를 지우고 공용 저장소로. `auth.py`의 `require_public_api_key`, `routers/admin_auth.py`, `app.py`의 lifespan. OpenAPI와 두 곳의 타입 다시 만들기 | 관리 화면과 서버 키가 먼저 통과하는 순서, `public_api_key_required`. `public_api_key_cache_ttl_s`는 쓰지 않게 된다. 헤더로만 받는다. `_require_scoped_service_principal`이 공개 키를 조회해 401과 403을 나누는 곳은 `keys.recognizes(value)`로 바꾼다. 호출을 세지 않고 DB를 읽지 않는다 |
+| Geo | 같음. 이름에 `schema="ops"`. `infra/sql.py`와 `sql/ddl/001_schema.sql`에도 같은 열과 새 표를 넣는다. `init-db`로 만드는 DB는 migration을 거치지 않는다 | `infra/public_api_keys.py`, `api/public_api_key.py`, `api/routers/admin.py`, `client.py`, `dto/admin.py`. `api/log_redaction.py`는 `install_access_log_redaction(REDACTOR)`로 | VWorld 호환 `?key=`와 두 자리에 같은 키를 보내도 되는 규칙은 앱의 `_resolve_public_api_key`에 남긴다. 활성 키가 없을 때 받던 키는 `fallback_sha256`으로 준다. 첫 키를 발급하기 전에 그 키를 쓰는 앱이 있는지 확인한다 |
+| Concierge | `public_api_keys`에 같은 열, 새 표 두 개. 지금의 `scope` 열은 남긴다 | `services/public_api_key_service.py`, `core/security.py`, `api/routes.py`, `frontend/src/components/SettingsPanel.tsx` | migration 맨 앞에 `public_api_key_admin_guard_sql(TABLES)`를 넣는다. 공개 읽기가 아닌 사용 중인 키가 있으면 아무것도 바꾸지 않고 멈춘다. 발급 화면과 API에서 관리자 권한을 뺀다. 고정 키 목록은 [서버 키](#서버끼리의-키-1)로 만든다. 새로 발급하는 키의 이름은 80자까지다 |
 | forest, Transport, Weather, PinVi | 없음 | 없음 | 외부에 열기로 정한 뒤 같은 순서로 새로 만든다 |
 
 채택 전후로 이미 발급한 키 하나로 헤더와 주소의 답이 같은지 확인한다. 실제로 외부에 열거나 키를 발급하는 것은 소유자가 정하며, 그 전에 내보낼 자료마다 출처의 이용 조건을 확인한다. 한 장소에 여러 출처의 값이 섞이면 칸마다 확인한다.

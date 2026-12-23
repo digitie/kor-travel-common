@@ -43,6 +43,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlalchemy.exc import StatementError
 
 from ..callers import PUBLIC_READ, external_scopes
 from ..public_api_keys import generate_public_api_key, hash_public_api_key
@@ -180,7 +181,7 @@ def public_api_key_upgrade_sql(tables: PublicApiKeyTables) -> list[str]:
         "  ADD COLUMN sites text[],\n"
         f"  ADD CONSTRAINT ck_{bare}_scopes CHECK (\n"
         "    array_to_string(scopes, ',', '') ~ "
-        "'^public:[a-z0-9:._-]+(,public:[a-z0-9:._-]+)*$'),\n"
+        "'^public:[a-z0-9:._-]{1,57}(,public:[a-z0-9:._-]{1,57})*$'),\n"
         # 비어 있으면 제한이 없는 것이고, CHECK는 NULL을 통과시킨다.
         f"  ADD CONSTRAINT ck_{bare}_limits CHECK (per_minute > 0 AND per_day > 0)",
         # 요청이 몰려도 표가 부풀지 않게 HOT 갱신 자리를 남긴다.
@@ -205,14 +206,17 @@ def public_api_key_upgrade_sql(tables: PublicApiKeyTables) -> list[str]:
 
 
 def public_api_key_downgrade_sql(tables: PublicApiKeyTables) -> list[str]:
-    """되돌리는 SQL. **만료, 한도, 허용한 사이트가 사라지므로** 그런 키가 있으면 멈춘다."""
+    """되돌리는 SQL. **만료, 한도, 허용한 사이트가 사라지므로** 그런 키가 있으면 멈춘다.
+
+    만료된 키도 폐기해야 한다. 옛 이미지는 만료를 몰라 다시 받는다.
+    """
     keys, bare = tables.keys.fullname, tables.keys.name
     return [
         "DO $$ BEGIN\n"
         f"  IF EXISTS (SELECT 1 FROM {keys} WHERE state = 'active' AND (expires_at IS NOT NULL\n"
         "      OR per_minute IS NOT NULL OR per_day IS NOT NULL OR sites IS NOT NULL\n"
         f"      OR scopes <> ARRAY['{PUBLIC_READ}'])) THEN\n"
-        "    RAISE EXCEPTION '제한이 있는 키를 먼저 폐기하세요';\n"
+        "    RAISE EXCEPTION '제한이 있는 키를 먼저 폐기하세요(만료된 키도)';\n"
         "  END IF;\nEND $$",
         f"DROP TABLE {tables.usage.fullname}",
         f"DROP TABLE {tables.counters.fullname}",
@@ -374,7 +378,7 @@ async def issue_public_api_key(
     """키를 발급한다. 잘못된 입력은 ``ValueError``(문구에 받은 값은 없다).
 
     한도는 기본값이 없다. ``None``은 제한 없음이므로 앱이 뜻을 적게 한다. ``sites``를 주면 브라우저용
-    키다. 주지 않으면 헤더로만 받는다.
+    키다. 주지 않으면 헤더로만 받는다. DB 오류의 문구에는 키의 지문이 없다.
     """
     moment = now or datetime.now(UTC)
     name = label.strip()
@@ -389,7 +393,17 @@ async def issue_public_api_key(
     }
     if isinstance(tables.id.type, Uuid):
         values[tables.id_column] = uuid4()
-    result = await conn.execute(insert(tables.keys).values(**values).returning(*_columns(tables)))
+    refused: str | None = None
+    try:
+        result = await conn.execute(insert(tables.keys).values(**values).returning(*_columns(tables)))
+    except StatementError as exc:
+        exc.hide_parameters, exc.params = True, None
+        if values["key_hash"] not in str(exc):
+            raise
+        # DB가 넣으려던 행을 문구에 적었다. 원래 오류가 이어지지 않게 except 밖에서 던진다.
+        refused = type(exc).__name__
+    if refused is not None:
+        raise RuntimeError(f"키를 저장하지 못했습니다({refused})")
     return IssuedKey(value, _record(tables, result.mappings().one()))
 
 
@@ -397,7 +411,7 @@ async def revoke_public_api_key(
     conn: Executor, tables: PublicApiKeyTables, key_id: object, *, revoked_by: str | None,
     now: datetime | None = None,
 ) -> PublicApiKeyRecord | None:
-    """키를 폐기한다. 없거나 이미 폐기했거나 번호 형식이 다르면 ``None``.
+    """키를 폐기한다. 만료된 키도 폐기할 수 있다. 없거나 이미 폐기했거나 번호 형식이 다르면 ``None``.
 
     commit한 뒤 ``PublicApiKeys.refresh()``를 부르면 이 프로세스는 바로, 나머지는 몇 초 안에 막는다.
     """

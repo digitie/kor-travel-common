@@ -125,9 +125,19 @@ def service_token_dependency(
 
     ``scheme_name``을 주면 OpenAPI의 ``securitySchemes``와 경로의 ``security``에 나온다. 주지 않으면
     OpenAPI가 바뀌지 않는다.
+
+    키마다 권한이 다른데 ``scope``가 없으면 ``ValueError``다. 어느 키로든 들어올 수 있기 때문이다. 권한을
+    앱이 직접 나누면 :func:`check_service_token`을 부른다. ``keys``가 함수면 요청을 받을 때 확인한다.
     """
+
+    def declared(found: Keys) -> tuple[ServiceKey, ...]:
+        found = tuple(found)
+        if scope is None and len({key.scopes for key in found}) > 1:
+            raise ValueError("키마다 권한이 다르면 경로에 필요한 권한을 scope=로 줍니다")
+        return found
+
     if not callable(keys):
-        keys = tuple(keys)
+        keys = declared(keys)
     if networks is not None and not callable(networks):
         if isinstance(networks, str):
             raise TypeError("networks는 문자열 하나가 아니라 목록입니다")
@@ -137,7 +147,7 @@ def service_token_dependency(
         try:
             return check_service_token(
                 request,
-                keys(request) if callable(keys) else keys,
+                declared(keys(request)) if callable(keys) else keys,
                 header=header,
                 scope=scope,
                 networks=networks(request) if callable(networks) else networks,

@@ -171,6 +171,26 @@ def test_command_reports_problems_without_values(capsys):
     assert not any(value in out for value in (OLD, NEW, "abc"))
 
 
+def test_command_checks_every_item_of_a_list(capsys):
+    """목록을 값 하나로 보면 짧은 키가 섞여도 "쓸 수 있음"이 된다."""
+    env = {"GOOD": f"{OLD}, {NEW},", "MIXED": f"{OLD}x,short-key,{NEW}x", "TWICE": f"{OLD}y,{OLD}y", "BLANK": " , "}
+    assert main(["GOOD"], env) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == ["GOOD[1]: 쓸 수 있음", "GOOD[2]: 쓸 수 있음"]
+    assert main(["MIXED"], env) == 1
+    out = capsys.readouterr().out
+    assert "MIXED[1]: 쓸 수 있음" in out and "MIXED[2]: 쓸 수 없음" in out and "MIXED[3]: 쓸 수 있음" in out
+    assert "short-key" not in out and OLD not in out
+    assert main(["TWICE"], env) == 1
+    assert "TWICE[2]: TWICE[1]와 같은 값" in capsys.readouterr().out
+    assert main(["BLANK"], env) == 0 and "BLANK: 없음" in capsys.readouterr().out
+
+
+def test_names_can_be_as_long_as_the_principals_apps_already_use():
+    assert match_service_token([ServiceKey("p" * 128, OLD)], [OLD]).actor == "p" * 128
+    with pytest.raises(ValueError):
+        ServiceKey("p" * 129, OLD)
+
+
 def test_the_two_kinds_of_scope_never_mix():
     """외부 키가 내부 권한을 갖는 호출자는 만들 수조차 없다."""
     for scopes in (["ops:read"], ["public:read", "ops:read"], ["publicx:read"], ["PUBLIC:read"], [], "public:read"):

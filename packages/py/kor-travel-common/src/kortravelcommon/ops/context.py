@@ -68,13 +68,13 @@ def bind_call_context(
 
 
 @contextlib.contextmanager
-def actor_scope() -> Iterator[None]:
-    """요청 하나가 끝나면 ``actor_var``를 들어올 때의 값으로 되돌린다.
+def actor_scope(*, outermost: bool = False) -> Iterator[None]:
+    """요청 하나의 ``actor_var``. 끝나면 들어올 때의 값으로 되돌린다.
 
-    연결을 재사용하는 서버는 다음 요청을 같은 context에서 처리할 수 있다. 되돌리지 않으면 인증하지
-    않은 다음 요청에 앞 요청의 이름이 남는다.
+    ``outermost``면 이름이 없는 상태로 시작한다. 서버(uvicorn)는 응답의 마지막 조각을 보내는 도중에
+    다음 요청을 준비하고, 그 요청은 앞 요청의 context를 물려받는다. 되돌리기만 하면 늦는다.
     """
-    previous = actor_var.set(actor_var.get())
+    previous = actor_var.set(None if outermost else actor_var.get())
     try:
         yield
     finally:

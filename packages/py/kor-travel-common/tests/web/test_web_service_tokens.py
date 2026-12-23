@@ -129,6 +129,19 @@ def test_nothing_logs_the_value(caplog):
         assert value not in caplog.text and value not in text
 
 
+def test_keys_with_different_scopes_need_a_scope_on_the_route():
+    """빠뜨리면 읽기 키로 취소 경로에 들어간다."""
+    keys = [ServiceKey("read", OLD, scopes=["ops:read"]), ServiceKey("cancel", NEW, scopes=["ops:cancel"])]
+    with pytest.raises(ValueError, match="scope="):
+        service_token_dependency(keys, header=HEADER)
+    service_token_dependency(keys, header=HEADER, scope="ops:read")
+    service_token_dependency(keys[:1], header=HEADER)
+    app = FastAPI()
+    app.get("/", dependencies=[Depends(service_token_dependency(lambda _request: keys, header=HEADER))])(lambda: None)
+    with pytest.raises(ValueError, match="scope="):
+        TestClient(app).get("/", headers={HEADER: OLD})
+
+
 @pytest.mark.parametrize("middleware", ["request_id", "request_log"])
 def test_the_caller_does_not_leak_into_the_next_request_on_the_same_connection(middleware):
     # 연결을 재사용하면 다음 요청이 같은 context에서 돌 수 있다. ASGITransport가 그렇게 부른다.

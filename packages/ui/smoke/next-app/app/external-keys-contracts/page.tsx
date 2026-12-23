@@ -27,7 +27,7 @@ export default function Page() {
   return (
     <main className="mx-auto grid w-full max-w-6xl gap-4 p-4">
       <h1 className="text-lg font-semibold">외부 키</h1>
-      <ExternalKeysScreen keys={keys} now={NOW} loadUsage={async () => usage}
+      <ExternalKeysScreen keys={keys} now={NOW} loadUsage={async () => usage} onRefresh={() => undefined}
         onIssue={async (input) => {
           const item: ExternalKey = { ...base, ...input, id: "9", key_hint: "aaaa09", last_used_at: null, today_requests: 0, today_limited: 0 };
           setKeys((current) => [item, ...current]);

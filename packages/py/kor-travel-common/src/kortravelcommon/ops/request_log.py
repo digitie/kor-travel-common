@@ -174,7 +174,8 @@ class RequestLogMiddleware:
                 bytes_out += len(message.get("body") or b"")
             await send(message)
 
-        with actor_scope():
+        # 바깥의 RequestIdMiddleware가 이미 비웠으면 그 뒤에 남긴 이름을 지킨다.
+        with actor_scope(outermost="request_id" not in (scope.get("state") or {})):
             try:
                 await self.app(scope, receive, capture)
             finally:

@@ -188,6 +188,19 @@ async def test_a_value_that_is_also_a_server_key_is_not_an_external_key(caplog):
 
 
 @sync
+async def test_one_broken_row_closes_only_itself(caplog):
+    broken = row(2, OTHER, scopes=["public:" + "x" * 60])
+    keys, db = await ready(row(), broken)
+    assert keys.authenticate(KEY).name == "1"
+    assert refused(keys, OTHER).reason == "invalid"
+    assert caplog.text.count("external_keys.row_failed error_type=ValueError") == 1
+    assert digest(OTHER) not in caplog.text
+    db.rows = [broken]
+    alone = store(db, fallback_sha256=[digest(KEY)])
+    assert await alone.refresh() and refused(alone).reason == "invalid"  # 대체 키는 열리지 않는다
+
+
+@sync
 async def test_fallback_key_opens_only_while_no_key_is_active():
     keys, db = await ready(fallback_sha256=[digest(OTHER)])
     assert keys.authenticate(OTHER).actor == "external:fallback"
@@ -198,6 +211,26 @@ async def test_fallback_key_opens_only_while_no_key_is_active():
 
 
 # ── DB가 멈춤 ────────────────────────────────────────────────────────────────
+
+
+@sync
+async def test_recognizes_tells_known_keys_apart_without_counting():
+    clock = Clock()
+    keys, db = await ready(row(per_day=1), row(2, OTHER, expires_at=datetime.fromtimestamp(START + 60, UTC)), clock=clock)
+    for _ in range(3):
+        assert keys.recognizes(KEY) and keys.recognizes(OTHER)
+    assert not any(keys.recognizes(value) for value in ("Unknown", "", None))
+    before = keys.exposition("app")
+    assert await keys.flush() and not db.usage and not db.counters and keys.exposition("app") == before
+    keys.authenticate(KEY)  # 하루 한 번인 키가 아직 남아 있다
+    clock.advance(60)
+    assert keys.recognizes(KEY) and not keys.recognizes(OTHER)
+    clock.advance(1)
+    assert not keys.recognizes(KEY)  # 폐기됐는지 모른다
+    fallback, _ = await ready(fallback_sha256=[digest(KEY)])
+    assert fallback.recognizes(KEY) and not fallback.recognizes(OTHER)
+    reserved, _ = await ready(row(), server_keys=[ServiceKey("ops", KEY, strict=False)])
+    assert not reserved.recognizes(KEY)
 
 
 @sync

@@ -27,7 +27,7 @@ export type {
 } from "./public-api-key-model.js";
 
 export type ExternalKeysScreenProps = {
-  /** 목록. 아직 없으면 `undefined`. 바꾼 뒤에는 앱이 다시 읽어 넣는다. */
+  /** 목록. 아직 없으면 `undefined`. 다시 읽는 동안에는 앞의 목록을 그대로 둔다. */
   keys: readonly ExternalKey[] | undefined;
   loading?: boolean;
   /** 사람에게 보일 문구. 있으면 목록 대신(목록이 있으면 그 위에) 보인다. */
@@ -38,8 +38,14 @@ export type ExternalKeysScreenProps = {
   /** 원문은 이 화면이 한 번 보이고 버린다. 앱은 응답을 캐시나 로그에 남기지 않는다. */
   onIssue: (input: ExternalKeyIssue) => Promise<ExternalKeyIssued>;
   /** 바뀐 항목만 온다. */
-  onChange: (id: string, changes: ExternalKeyChanges) => Promise<void>;
-  onRevoke: (id: string) => Promise<void>;
+  onChange: (id: string, changes: ExternalKeyChanges) => Promise<unknown>;
+  /** 만료된 키에도 온다. */
+  onRevoke: (id: string) => Promise<unknown>;
+  /**
+   * 목록을 다시 읽는다. 위 세 요청이 끝나면(실패해도) 화면이 부르므로 세 함수는 요청만 보낸다.
+   * 여기서 실패해도 요청의 결과는 바뀌지 않는다. 읽지 못했으면 `error`로 알린다.
+   */
+  onRefresh: () => unknown;
   /** 한국 날짜로 30일 치. */
   loadUsage: (id: string, signal: AbortSignal) => Promise<readonly ExternalKeyUsage[]>;
   /** 발급할 수 있는 권한. 기본은 공개 자료 읽기 하나다. */
@@ -95,10 +101,11 @@ function TodayUsage({ item, now }: RowProps) {
 }
 
 function EditActions({ item, now, onOpen }: RowProps & { onOpen?: (open: Open) => void }) {
-  if (!onOpen || !isLive(item, now)) return null;
+  const state = keyState(item, now);
+  if (!onOpen || state === "revoked") return null;
   return (
     <>
-      <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>
+      {state !== "expired" && <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>}
       <Button type="button" size="sm" variant="destructive" aria-label={`${keyName(item)} 키 폐기`} onClick={() => onOpen({ kind: "revoke", item })}>폐기</Button>
     </>
   );
@@ -171,10 +178,18 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
   scopeText: (item: ExternalKey) => string; now: number; say: (text: string, focus?: boolean) => void;
 }) {
   const close = () => setOpen(null);
+  // 목록을 읽지 못한 것이 요청의 실패로 보이지 않게 따로 부른다. 응답을 받지 못했어도 서버에서는 바뀌었을 수 있어 늘 부른다.
+  const send = async <T,>(request: Promise<T>) => {
+    try {
+      return await request;
+    } finally {
+      void Promise.resolve().then(props.onRefresh).catch(() => undefined);
+    }
+  };
   if (open?.kind === "issue") return (
     <IssueKeyDialog scopes={scopes} places={props.places ?? DEFAULT_PLACES} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close}
       onIssue={async (input) => {
-        const issued = await props.onIssue(input);
+        const issued = await send(props.onIssue(input));
         if (typeof issued?.api_key !== "string" || !issued.api_key) throw new Error("발급 응답에 키가 없습니다");
         setOpen({ kind: "issued", issued });
       }} />
@@ -182,11 +197,11 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
   if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
   if (open?.kind === "change") return (
     <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} now={now} onClose={close}
-      onChange={async (changes) => { await props.onChange(open.item.id, changes); close(); say(`‘${keyName(open.item)}’ 키를 바꿨습니다. 몇 초 안에 적용됩니다.`); }} />
+      onChange={async (changes) => { await send(props.onChange(open.item.id, changes)); close(); say(`‘${keyName(open.item)}’ 키를 바꿨습니다. 몇 초 안에 적용됩니다.`); }} />
   );
   if (open?.kind === "revoke") return (
     <RevokeKeyDialog item={open.item} now={now} onClose={close}
-      onRevoke={async () => { await props.onRevoke(open.item.id); close(); say(`‘${keyName(open.item)}’ 키를 폐기했습니다.`, true); }} />
+      onRevoke={async () => { await send(props.onRevoke(open.item.id)); close(); say(`‘${keyName(open.item)}’ 키를 폐기했습니다.`, true); }} />
   );
   return null;
 }

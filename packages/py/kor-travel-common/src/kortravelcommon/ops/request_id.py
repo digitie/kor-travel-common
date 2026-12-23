@@ -106,7 +106,7 @@ class RequestIdMiddleware:
 
         reset_to = request_id_var.set(rid)
         try:
-            with actor_scope():
+            with actor_scope(outermost=True):
                 await self.app(scope, receive, send_with_id)
         finally:
             request_id_var.reset(reset_to)

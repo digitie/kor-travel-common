@@ -17,7 +17,7 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import {
-  expiryFromChoice, expiryText, formatCount, keyName, lastUsedText, limitText, parseLimit, parseSites, placeText,
+  expiryFromChoice, expiryText, formatCount, keyName, keyState, lastUsedText, limitText, parseLimit, parseSites, placeText,
   type ExpiryChoice, type ExternalKey, type ExternalKeyChanges, type ExternalKeyIssue, type ExternalKeyIssued, type ExternalKeyLimits,
   type ExternalKeyPlace,
 } from "./public-api-key-model.js";
@@ -72,10 +72,10 @@ function readLimits(draft: LimitDraft, current: string | null, now: number) {
 }
 
 /** 만료와 한도 세 칸. 발급 창과 바꾸기 창이 함께 쓴다. */
-function LimitFields({ draft, set, values, keep, disabled }: {
+function LimitFields({ draft, set, values, keep, help = "", disabled }: {
   draft: LimitDraft; set: (part: Partial<LimitDraft>) => void; values: ReturnType<typeof readLimits>["values"];
   /** 바꾸기 창이면 참. "그대로"와 날짜 고르기를 더한다. */
-  keep?: boolean; disabled: boolean;
+  keep?: boolean; help?: string; disabled: boolean;
 }) {
   const id = useId();
   const wrong = values.per_minute === undefined || values.per_day === undefined;
@@ -106,7 +106,7 @@ function LimitFields({ draft, set, values, keep, disabled }: {
           </Field>
         ))}
       </div>
-      <p id={`${id}limits`} className={wrong ? "text-xs text-kt-destructive break-keep" : HELP}>{wrong ? "한도는 1 이상의 숫자로 적으세요." : "한도를 비우면 제한하지 않습니다."}</p>
+      <p id={`${id}limits`} className={wrong ? "text-xs text-kt-destructive break-keep" : HELP}>{wrong ? "한도는 1 이상의 숫자로 적으세요." : `한도를 비우면 제한하지 않습니다.${help}`}</p>
     </div>
   );
 }
@@ -203,7 +203,8 @@ export function IssueKeyDialog({ scopes, places, limits, now, labelMaxLength = 8
       <ScopeField options={scopes} value={scope} onChange={setScope} disabled={task.busy} />
       {places.length > 1 && <PlaceFields value={place} disabled={task.busy} onChange={(next) => { setPlace(next); setDraft({ ...draft, ...limitDraft(limits[next]) }); }} />}
       {place === "browser" && <SitesField value={site} sites={sites} onChange={setSite} disabled={task.busy} />}
-      <LimitFields draft={draft} set={(part) => setDraft({ ...draft, ...part })} values={values} disabled={task.busy} />
+      <LimitFields draft={draft} set={(part) => setDraft({ ...draft, ...part })} values={values} disabled={task.busy}
+        help={place === "server" ? " 우리 앱끼리 쓰는 키는 비워서 발급하세요." : ""} />
     </FormDialog>
   );
 }
@@ -279,12 +280,15 @@ export function RevokeKeyDialog({ item, now, onRevoke, onClose }: { item: Extern
   const task = useKeyTask("폐기하지 못했습니다. 다시 시도해 주세요.");
   const focus = useDialogFocusReturn();
   const used = item.last_used_at === null ? "아직 쓰인 기록이 없습니다." : `마지막 사용은 ${lastUsedText(item, now)}이고 오늘 ${formatCount(item.today_requests)}회 불렀습니다.`;
+  const effect = keyState(item, now) === "expired"
+    ? "이미 만료되어 요청을 받지 않는 키입니다. 폐기하면 앱을 이전 버전으로 되돌려도 쓸 수 없습니다. 되돌릴 수 없습니다."
+    : `몇 초 안에 이 키의 요청을 모두 거절합니다. 되돌릴 수 없고, 다시 쓰려면 새로 발급해야 합니다. ${used}`;
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !task.busy) onClose(); }}>
       <AlertDialogContent {...focus}>
         <AlertDialogHeader>
           <AlertDialogTitle>‘{keyName(item)}’ 키를 폐기할까요?</AlertDialogTitle>
-          <AlertDialogDescription>몇 초 안에 이 키의 요청을 모두 거절합니다. 되돌릴 수 없고, 다시 쓰려면 새로 발급해야 합니다. {used}</AlertDialogDescription>
+          <AlertDialogDescription>{effect}</AlertDialogDescription>
         </AlertDialogHeader>
         {task.error && <p role="alert" className="text-sm text-kt-destructive">{task.error}</p>}
         <AlertDialogFooter>

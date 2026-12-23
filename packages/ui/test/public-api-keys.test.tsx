@@ -21,12 +21,12 @@ const revoked = key({ id: "k4", label: "옛 앱", key_hint: "e2Yh6s", status: "r
 
 const calls = {
   onIssue: vi.fn<ExternalKeysScreenProps["onIssue"]>(), onChange: vi.fn<ExternalKeysScreenProps["onChange"]>(),
-  onRevoke: vi.fn<ExternalKeysScreenProps["onRevoke"]>(), loadUsage: vi.fn<ExternalKeysScreenProps["loadUsage"]>(),
+  onRevoke: vi.fn<ExternalKeysScreenProps["onRevoke"]>(), onRefresh: vi.fn<ExternalKeysScreenProps["onRefresh"]>(), loadUsage: vi.fn<ExternalKeysScreenProps["loadUsage"]>(),
 };
 beforeEach(() => {
   calls.onIssue.mockResolvedValue({ api_key: RAW, item: browser });
-  calls.onChange.mockResolvedValue();
-  calls.onRevoke.mockResolvedValue();
+  calls.onChange.mockResolvedValue(undefined);
+  calls.onRevoke.mockResolvedValue(undefined);
   calls.loadUsage.mockResolvedValue([
     { day: "2026-12-23", operation: "/v1/places", requests: 1000, limited: 7 },
     { day: "2026-12-22", operation: "/v1/places/{id}", requests: 3000, limited: 0 },
@@ -197,6 +197,37 @@ it("폐기는 확인한 뒤에만 하고, 실패하면 다시 할 수 있다", a
   fireEvent.click(dialog.getByRole("button", { name: "폐기" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   await waitFor(() => expect(document.activeElement?.textContent).toContain("폐기했습니다"));
+});
+
+it("만료된 키는 바꿀 수 없지만 폐기할 수 있다", async () => {
+  show({ keys: [key({ status: "expired", expires_at: "2026-12-01T23:59:59+09:00" })] });
+  expect(table().queryByRole("button", { name: "일정 앱 키 바꾸기" })).toBeNull();
+  fireEvent.click(table().getByRole("button", { name: "일정 앱 키 폐기" }));
+  const dialog = within(screen.getByRole("alertdialog"));
+  expect(dialog.getByText(/이미 만료되어/).textContent).not.toContain("몇 초 안에");
+  fireEvent.click(dialog.getByRole("button", { name: "폐기" }));
+  await waitFor(() => expect(calls.onRevoke).toHaveBeenCalledWith("k1"));
+});
+
+it("목록을 다시 읽지 못해도 요청의 결과는 그대로 알린다", async () => {
+  calls.onRefresh.mockRejectedValueOnce(new Error("x")).mockImplementationOnce(() => { throw new Error("x"); });
+  show();
+  fireEvent.click(table().getByRole("button", { name: "여행 지도 키 바꾸기" }));
+  type("하루 한도(회)", "30,000");
+  press("저장");
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("키를 바꿨습니다"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(table().getByRole("button", { name: "일정 앱 키 폐기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "폐기" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("폐기했습니다"));
+  // 응답을 받지 못했어도 서버에서는 바뀌었을 수 있다.
+  calls.onIssue.mockRejectedValue(new Error("x"));
+  fireEvent.click(screen.getByRole("button", { name: "키 발급" }));
+  expect(screen.getByText(/우리 앱끼리 쓰는 키는 비워서/)).toBeTruthy();
+  type("이름", "앱");
+  press("발급");
+  await screen.findByRole("alert");
+  expect(calls.onRefresh).toHaveBeenCalledTimes(3);
 });
 
 it("사용량은 막은 호출을 글자와 무늬로 구분하고 같은 숫자를 표로도 준다", async () => {

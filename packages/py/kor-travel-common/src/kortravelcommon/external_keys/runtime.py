@@ -9,9 +9,8 @@
 - **폐기:** 폐기한 프로세스는 ``refresh()``로 바로, 나머지는 다음 읽기(5초 안)에 막는다.
 - **DB를 읽지 못할 때:** 마지막 목록을 ``MAX_STALE_SECONDS``까지 쓴다. 그 뒤에는 폐기를 모르므로
   모두 503이다. 처음부터 읽지 못했어도 앱은 뜨고 외부 키만 503이다.
-- **한도:** 시각 1분과 KST 하루의 고정 창이다. worker마다 세고 5초마다 DB에서 합친다. 그사이 다른
-  worker의 호출은 모르므로 짧게 몰리면 한도보다 최대 (worker 수)배까지 통과할 수 있다. 다시 떠도 그날과
-  그 1분의 수를 이어서 센다. 갑자기 죽으면 쓰지 못한 몇 초가 빠진다.
+- **한도:** 시각 1분과 KST 하루의 고정 창이다. 프로세스마다 세고 5초마다 DB에서 합친다. 서버 보호용이며
+  정확한 계산에 쓰지 않는다. 다시 떠도 그날과 그 1분의 수를 이어서 센다.
 - **사용량:** 키, 날짜, 경로 틀마다 호출 수와 한도로 막은 수만 남긴다. 주소와 값은 남기지 않는다.
 """
 
@@ -179,6 +178,21 @@ class PublicApiKeys:
         self._results["accepted"] += 1
         return caller
 
+    def recognizes(self, value: str | None) -> bool:
+        """지금 받는 키인지만 본다. 호출을 세지 않는다. **통과시키는 데 쓰지 않는다.**
+
+        외부 키를 받지 않는 경로가 "아는 키지만 권한이 없음"(403)과 "모르는 키"(401)를 나눌 때 쓴다.
+        키 목록을 읽지 못한 동안은 거짓이다.
+        """
+        now = self._now
+        if not value or now is None or self._monotonic() - now.read_at > MAX_STALE_SECONDS:
+            return False
+        digest = hash_public_api_key(value)
+        key = now.by_digest.get(digest)
+        if key is None:
+            return now.empty and digest in self._fallback
+        return key.caller is not None and key.expires_at > self._clock()
+
     def reject(self, reason: ApiKeyRejectReason) -> ApiKeyRejected:
         """헤더를 읽다가 막은 것도 함께 센다."""
         self._results[reason] += 1
@@ -293,21 +307,20 @@ class PublicApiKeys:
         ).where(table.state == "active"))
         found: dict[str, _Key] = {}
         reserved = False
+        broken: Exception | None = None
         for row in rows:
-            scopes = frozenset(s for s in row.scopes if s.startswith(EXTERNAL_SCOPE_PREFIX))
             if row.key_hash in self._reserved:
                 reserved = True
-                scopes = frozenset()
-            name = str(row.key_id)
+            else:
+                try:
+                    found[row.key_hash] = _key(row)
+                    continue
+                except Exception as exc:  # 한 행 때문에 목록 전체를 잃지 않는다
+                    broken = exc
             # 쓸 수 없는 행도 "살아 있는 키가 있다"에는 들어간다. 그래야 대체 키가 열리지 않는다.
-            found[row.key_hash] = _Key(
-                row.key_id, row.key_hash,
-                Caller(EXTERNAL, name, scopes, f"external:{name}") if scopes else None,
-                math.inf if row.expires_at is None else row.expires_at.timestamp(),
-                row.per_minute, row.per_day,
-                None if row.sites is None else frozenset(row.sites),
-            )
+            found[row.key_hash] = _Key(row.key_id, row.key_hash, None, math.inf, None, None, None)
         self._note("reserved", ValueError() if reserved else None)
+        self._note("row", broken)
         today, _ = _windows(self._clock())
         used = await conn.execute(select(
             counters.key_id, counters.day, counters.day_count, counters.minute, counters.minute_count
@@ -435,6 +448,18 @@ class PublicApiKeys:
             f"# TYPE {ready} gauge",
             f"{ready} {int(fresh)}",
         ]) + "\n").encode()
+
+
+def _key(row: Any) -> _Key:
+    name = str(row.key_id)
+    scopes = frozenset(scope for scope in row.scopes if scope.startswith(EXTERNAL_SCOPE_PREFIX))
+    return _Key(
+        row.key_id, row.key_hash,
+        Caller(EXTERNAL, name, scopes, f"external:{name}") if scopes else None,
+        math.inf if row.expires_at is None else row.expires_at.timestamp(),
+        row.per_minute, row.per_day,
+        None if row.sites is None else frozenset(row.sites),
+    )
 
 
 async def _bound(conn: AsyncConnection) -> None:

@@ -5,13 +5,18 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import sys
 from pathlib import Path
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, WebSocket, WebSocketException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, WebSocket, WebSocketException
 from fastapi.testclient import TestClient
+from starlette.convertors import Convertor, register_url_convertor
+from starlette.endpoints import HTTPEndpoint
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
@@ -146,8 +151,114 @@ async def test_external_key_cannot_enter_internal_routes():
     leaking, _, _ = await build(row(), leak=True)
     with pytest.raises(AssertionError) as caught:
         assert_external_key_stays_outside(leaking, leaking.app, KEY, **options)
-    assert "/internal/copied/v1/places/{place_id}" in str(caught.value)
+    assert "/internal/copied/v1/places/{place_id} (header X-App-Api-Key): 처리기가 실행됨(200)" in str(caught.value)
     assert "WEBSOCKET /internal/live" in str(caught.value) and KEY not in str(caught.value)
+
+
+OPEN = {"public": lambda _method, path: path.startswith(("/docs", "/redoc", "/openapi")), "carriers": [HEADER]}
+
+
+def outside(app: FastAPI, **options) -> str:
+    """막혔으면 빈 글자, 아니면 알린 문구."""
+    try:
+        assert_external_key_stays_outside(TestClient(app, raise_server_exceptions=False), app, KEY, **{**OPEN, **options})
+    except AssertionError as failed:
+        assert KEY not in str(failed)
+        return str(failed)
+    return ""
+
+
+def guard(status: int, detail: str | None = None):
+    def refuse():
+        raise HTTPException(status, detail)
+
+    return [Depends(refuse)]
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+@pytest.mark.parametrize("asynchronous", [True, False])
+def test_a_refusal_from_the_handler_itself_is_not_a_refusal(status, asynchronous):
+    """확인 없이 처리기까지 갔는데 그 자료가 없어 404인 경로."""
+    app = FastAPI()
+
+    def plain(job_id: str):
+        raise HTTPException(status)
+
+    async def waiting(job_id: str):
+        raise HTTPException(status)
+
+    app.get("/internal/jobs/{job_id}")(waiting if asynchronous else plain)
+    assert f"처리기가 실행됨({status})" in outside(app)
+    # 처리기 안에서 확인하는 경로라고 적으면 응답으로 본다.
+    assert outside(app, checks_inside=lambda _method, path: path.startswith("/internal/jobs")) == ""
+
+
+def test_a_hidden_route_must_look_exactly_like_a_missing_one():
+    app = FastAPI()
+    app.get("/hidden", dependencies=guard(404))(lambda: None)
+    app.get("/refused", dependencies=guard(403, "안 됩니다"))(lambda: None)
+    assert outside(app) == ""
+    app.get("/jobs/{job_id}", dependencies=guard(404, "그런 작업이 없습니다"))(lambda job_id: None)
+    assert "GET /jobs/{job_id} (header X-App-Api-Key): 없는 경로와 다른 404" in outside(app)
+
+
+def test_the_address_must_reach_the_route():
+    app = FastAPI()
+    for path in ("/a/{job:uuid}", "/b/{n:int}/{rest:path}", "/c/{at:float}"):
+        app.get(path)(lambda: None)
+    found = outside(app)
+    assert found.count("처리기가 실행됨") == 3 * 3 and "닿지 않습니다" not in found
+
+    class Word(Convertor):
+        regex = "[a-z]+"
+        convert = to_string = staticmethod(str)
+
+    register_url_convertor("ktword", Word())
+    app = FastAPI()
+    app.get("/d/{word:ktword}", dependencies=guard(401))(lambda: None)
+    assert "GET /d/{word:ktword}: 만든 주소 /d/1가 이 경로에 닿지 않습니다" in outside(app)
+    assert outside(app, samples={"word": "abc"}) == ""
+    # 앞의 경로가 먼저 받으면 뒤의 경로를 확인한 것이 아니다.
+    app = FastAPI()
+    app.get("/e/{name}", dependencies=guard(401))(lambda name: None)
+    app.get("/e/{name}/", dependencies=guard(401))(lambda name: None)
+    app.get("/e/1", dependencies=guard(401))(lambda: None)
+    assert outside(app).count("닿지 않습니다") == 1
+
+
+def test_a_mount_that_cannot_be_read_is_reported():
+    async def raw(scope, receive, send):
+        await PlainTextResponse("열림")(scope, receive, send)
+
+    app = FastAPI()
+    app.get("/internal", dependencies=guard(401))(lambda: None)
+    app.mount("/sealed", raw)
+    assert "MOUNT /sealed: 안의 경로를 볼 수 없습니다" in outside(app)
+    assert ("MOUNT", "/sealed") in internal_routes(app, OPEN["public"])
+    assert outside(app, public=lambda method, path: (method, path) == ("MOUNT", "/sealed") or OPEN["public"](method, path)) == ""
+    # 안을 볼 수 있는 앱은 안의 경로를 본다.
+    inner = FastAPI(openapi_url=None)
+    inner.get("/jobs")(lambda: None)
+    app = FastAPI()
+    app.mount("/inner", inner)
+    assert "GET /inner/jobs (header X-App-Api-Key): 처리기가 실행됨(200)" in outside(app)
+
+
+def test_class_and_callable_handlers_are_watched():
+    class Page(HTTPEndpoint):
+        async def get(self, request):
+            raise HTTPException(404)
+
+    class Handler:
+        async def __call__(self):
+            raise HTTPException(404)
+
+    app = FastAPI()
+    app.router.routes.append(Route("/page", Page))
+    app.get("/handler")(Handler())
+    app.get("/partial")(functools.partial(Handler()))
+    found = outside(app)
+    assert all(f"GET {path} (header X-App-Api-Key): 처리기가 실행됨(404)" in found for path in ("/page", "/handler", "/partial"))
 
 
 @sync

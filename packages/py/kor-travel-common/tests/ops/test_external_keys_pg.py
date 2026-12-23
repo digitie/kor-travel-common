@@ -13,15 +13,18 @@ import contextlib
 import functools
 import os
 import secrets
+import traceback
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from unittest import mock
 
 import pytest
 from sqlalchemy import MetaData, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from kortravelcommon.external_keys import store as store_module
 from kortravelcommon.external_keys.runtime import ApiKeyRejected, PublicApiKeys
 from kortravelcommon.external_keys.store import (
     KST,
@@ -265,6 +268,22 @@ async def test_issue_and_audit_share_the_transaction(db):
 
 
 @both
+async def test_a_failed_issue_does_not_show_the_digest(db):
+    """겹친 값이면 PostgreSQL이 지문을 문구에 적는다. 다른 오류는 종류를 그대로 둔다."""
+    issued = await issue(db)
+    digest = hash_public_api_key(issued.value)
+    same = mock.patch.object(store_module, "generate_public_api_key", return_value=issued.value)
+    with same, pytest.raises(RuntimeError) as caught:
+        await issue(db)
+    shown = "".join(traceback.format_exception(caught.value, chain=True)) + repr(caught.value.__context__)
+    assert "IntegrityError" in shown and digest not in shown and issued.value not in shown
+    await db.run(f"REVOKE INSERT ON {db.tables.keys.fullname} FROM {db.tables.keys.schema.replace('k_', 'kt_keys_')}")
+    with pytest.raises(DBAPIError) as denied:
+        await issue(db)
+    assert "permission denied" in str(denied.value) and "지도" not in str(denied.value)
+
+
+@both
 async def test_many_workers_count_every_call_once(db):
     issued = await issue(db)
     engines = [create_async_engine(db.app.url, connect_args={"server_settings": {"role": (await _role(db))}}) for _ in range(4)]
@@ -357,6 +376,20 @@ async def test_downgrade_refuses_to_drop_live_limits_then_restores_the_old_table
     columns = await db.one("SELECT count(*) AS n FROM information_schema.columns WHERE table_schema = "
                            f"'{db.tables.keys.schema}' AND table_name = 'public_api_keys'")
     assert columns.n == 14
+
+
+@both
+async def test_an_expired_key_can_be_revoked_and_must_be_before_going_back(db):
+    """옛 이미지는 만료를 모른다. 만료된 키를 두고 되돌리면 다시 받는다."""
+    past = datetime.now(UTC) - timedelta(days=2)
+    issued = await issue(db, now=past, expires_at=past + timedelta(days=1))
+    with pytest.raises(DBAPIError, match="만료된 키도"):
+        await db.run(*public_api_key_downgrade_sql(db.tables))
+    async with db.app.begin() as conn:
+        revoked = await revoke_public_api_key(conn, db.tables, issued.record.id, revoked_by="admin")
+    assert revoked is not None and revoked.status(datetime.now(UTC)) == "revoked"
+    await db.run(*public_api_key_downgrade_sql(db.tables))
+    assert (await db.one(f"SELECT count(*) AS n FROM {db.tables.keys.fullname} WHERE state = 'active'")).n == 1
 
 
 @both

@@ -5,7 +5,7 @@
 
 앱은 받는 키를 :class:`ServiceKey`로 선언한다. 키마다 **지금 키와 다음 키** 두 개를 함께 받을 수
 있어, 부르는 쪽과 동시에 배포하지 않고 키를 바꾼다. FastAPI 연결은 ``web.service_tokens``, 바꾸는
-순서는 ``docs/runbooks/service-tokens.md``에 있다.
+순서는 ``docs/runbooks/api-callers.md``에 있다.
 
 - 원문은 보관하지 않는다. 만들 때 SHA-256으로 바꾸고 상수 시간으로 비교한다. 해시만 설정하는 앱은
   해시를 그대로 준다.
@@ -15,7 +15,7 @@
 - 로그를 남기지 않는다. 예외와 ``repr``에는 이름과 사유만 있다.
 
 ``python -m kortravelcommon.service_tokens 환경변수이름…``은 값을 보이지 않고 환경 변수의 키가 이
-규칙을 통과하는지 알려 준다.
+규칙을 통과하는지 알려 준다. 쉼표로 나눈 목록은 항목마다 본다.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ REASONS: Final[tuple[RejectReason, ...]] = (
     "scope",
 )
 
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9:._-]{0,63}")
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9:._-]{0,127}")
 _PREFIX = re.compile(r"[a-z][a-z0-9_]*")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 #: 글자가 이 낱말과 숫자만으로 이루어지면 예시 값이다. 무작위 값은 32자를 이렇게 채울 수 없다.
@@ -152,7 +152,7 @@ class ServiceKey:
         strict: bool = True,
     ) -> None:
         if not isinstance(name, str) or _NAME.fullmatch(name) is None:
-            raise ValueError("키 이름은 영문자나 숫자로 시작하는 64자 이하의 영숫자·:._- 입니다")
+            raise ValueError("키 이름은 영문자나 숫자로 시작하는 128자 이하의 영숫자·:._- 입니다")
         self.name = name
         self.actor = name if actor is None else actor
         if _NAME.fullmatch(self.actor) is None or self.actor.startswith("external:"):
@@ -322,7 +322,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     parser = argparse.ArgumentParser(
         prog="python -m kortravelcommon.service_tokens",
         description="환경 변수의 서비스 토큰을 쓸 수 있는지 값을 보이지 않고 확인합니다. "
-        f"이름 뒤에 {NEXT_SUFFIX}를 붙인 변수도 함께 봅니다.",
+        f"이름 뒤에 {NEXT_SUFFIX}를 붙인 변수도 함께 봅니다. "
+        "쉼표가 있으면 여러 키의 목록으로 보고 항목마다 이름[순서]로 알려 줍니다.",
     )
     parser.add_argument("names", nargs="+", metavar="환경변수", help="지금 키의 환경 변수 이름")
     names = list(dict.fromkeys(parser.parse_args(argv).names))
@@ -332,24 +333,27 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     for base in names:
         for name in (base, base + NEXT_SUFFIX):
             value = env.get(name, "")
-            if not value:
+            items = [(name, value)] if value else []
+            if "," in value:
+                parts = [part.strip() for part in value.split(",")]
+                items = [(f"{name}[{n}]", part) for n, part in enumerate(filter(None, parts), 1)]
+            if not items:
                 print(f"{name}: 없음")
-                continue
-            if base.endswith("_SHA256"):
-                problem = None if _SHA256.fullmatch(value) else "bad_digest"
-                digest = value
-            else:
-                problem = _raw_problem(value, strict=True)
-                digest = _digest(value)
-            owner = owners.setdefault(digest, name)
-            if problem is not None:
-                failed = True
-                print(f"{name}: 쓸 수 없음 — {_MESSAGES[problem]}")
-            elif owner != name:
-                failed = True
-                print(f"{name}: {owner}와 같은 값입니다")
-            else:
-                print(f"{name}: 쓸 수 있음")
+            for label, item in items:
+                if base.endswith("_SHA256"):
+                    problem = None if _SHA256.fullmatch(item) else "bad_digest"
+                    digest = item
+                else:
+                    problem = _raw_problem(item, strict=True)
+                    digest = _digest(item)
+                owner = owners.setdefault(digest, label)
+                failed = failed or problem is not None or owner != label
+                if problem is not None:
+                    print(f"{label}: 쓸 수 없음 — {_MESSAGES[problem]}")
+                elif owner != label:
+                    print(f"{label}: {owner}와 같은 값입니다")
+                else:
+                    print(f"{label}: 쓸 수 있음")
     return 1 if failed else 0
 
 
