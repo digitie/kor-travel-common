@@ -27,7 +27,11 @@ const fetcher = vi.fn(async (path: string, init: RequestInit = {}) => {
   return Response.json(answer.body, { status: answer.status });
 });
 beforeEach(() => {
-  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [{ id: 1, at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable" }] };
+  list = { state: "ready", roles: ["admin", "operator"], accounts, events: [
+    { id: 3, at: 1_766_000_200, actor: "admin", target: "admin", action: "set_roles", roles_before: ["admin"], roles_after: ["admin", "operator"] },
+    { id: 2, at: 1_766_000_100, actor: "admin", target: "kim", action: "create", roles_before: [], roles_after: ["operator"] },
+    { id: 1, at: 1_766_000_000, actor: "admin", target: "ops-park", action: "disable", roles_before: null, roles_after: null },
+  ] };
   answer = { status: 200, body: { ok: true } };
   posts.length = 0;
   fetcher.mockClear();
@@ -51,6 +55,8 @@ it("계정의 상태와 실패 수, 최근 변경을 보인다", async () => {
     expect.stringMatching(/ops-lee.*임시 비밀번호 만료로그인한 적 없음/), expect.stringMatching(/ops-park.*사용 중지/),
   ]);
   expect(screen.getByText("admin이 ops-park 계정을 사용 중지")).toBeInTheDocument();
+  expect(screen.getByText("admin이 kim 계정을 추가 (운영자)")).toBeInTheDocument();
+  expect(screen.getByText("admin이 admin의 권한을 변경 (관리자 → 관리자, 운영자)")).toBeInTheDocument();
   expect(screen.getAllByText(/^2025년 12월 18일 04:33$/)).not.toHaveLength(0);
   expect(await screen.findByText("내 비밀번호")).toBeInTheDocument();
 });

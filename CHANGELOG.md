@@ -80,7 +80,7 @@
 
 ### 여러 관리자 계정
 
-- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다.
+- 새 `@kor-travel/ui/admin-accounts`가 계정, 권한, 임시 비밀번호, 계정 관리 API를 맡고, `@kor-travel/ui/settings-accounts`가 계정 화면과 첫 비밀번호 화면을 그린다. 설계와 연결 방법은 [관리자 계정 여러 개](docs/architecture/admin-accounts.md)에 있다. 계정을 더하거나 권한을 바꾼 기록에는 전과 뒤의 권한도 남는다. **이전 후보로 만든 개발용 비밀번호 저장소는 지우고 다시 만든다.**
 - 지금의 관리자가 같은 아이디와 비밀번호로 첫 계정이 된다. 남아 있는 세션도 유지된다. 이전 버전으로 되돌리면 첫 계정으로만 로그인된다.
 - 앱이 할 일: 세션에 `accounts.session`을 더하고 `expectedSubject`를 뺀다. BFF가 보내는 작업자 이름을 설정값에서 세션의 계정 이름으로 바꾼다. `/password` 화면과 `/api/auth/accounts` route를 더한다. 설정 화면의 비밀번호 구역을 계정 구역으로 바꾼다. **Map은** 미들웨어를 Node에서 도는 `proxy.ts`로 먼저 옮긴다. **자체 API로 실패를 세는 앱(Geo, Weather)은** `stores`의 새 범위 `network`(주소 전체)를 받는다. 이 범위는 횟수가 더 크다. 버킷마다 횟수를 고정한 API(Weather)는 넘겨받은 횟수를 쓰게 먼저 고친다. 고치지 않으면 한 주소의 모든 계정이 작은 횟수를 함께 쓰고, 로그인해도 지워지지 않는다. 배포 점검은 계정 목록의 `state`가 `ready`가 아니면 실패로 본다.
 - `admin-session`에 `passwordChangeRequired`와 상태 `password_change`를 더한다. 임시 비밀번호를 바꾸지 않은 계정의 상태이며, `valid`만 받는 검사는 그대로 막는다. 이 옵션을 주지 않으면 나오지 않는다. 상태를 `switch`로 모두 다루는 앱은 타입 오류가 날 수 있다.

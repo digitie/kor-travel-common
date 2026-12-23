@@ -38,7 +38,8 @@ const accountSchema = z.object({
 });
 const listSchema = z.object({
   state: z.enum(["ready", "read_only", "unconfigured"]), roles: z.array(z.string()), accounts: z.array(accountSchema),
-  events: z.array(z.object({ id: z.number(), at: z.number(), actor: z.string(), target: z.string(), action: z.string() })),
+  events: z.array(z.object({ id: z.number(), at: z.number(), actor: z.string(), target: z.string(), action: z.string(),
+    roles_before: z.array(z.string()).nullable(), roles_after: z.array(z.string()).nullable() })),
 });
 const changeSchema = z.object({ temporary: z.string().optional(), synced: z.boolean().optional() });
 type Account = z.infer<typeof accountSchema>;
@@ -139,7 +140,7 @@ function RoleFields({ options, value, onChange, locked }: {
   options: readonly AdminRoleOption[]; value: ReadonlySet<string>; onChange: (roles: ReadonlySet<string>) => void; locked?: boolean;
 }) {
   return <fieldset className="grid gap-2 text-sm"><legend className="mb-1 font-medium">권한</legend>
-    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 items-start gap-2.5">
+    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 max-md:min-h-11 items-start gap-2.5">
       <Checkbox className="mt-0.5" aria-label={label} checked={value.has(id)} disabled={locked && id === "admin"}
         onCheckedChange={checked => {
           const next = new Set(value);
@@ -313,6 +314,9 @@ function Accounts({ username, sessionKey, options, dialogClassName }: DialogClas
   const [unsynced, setUnsynced] = useState(false);
   const trigger = useRef<HTMLElement>(null);
   const label = (role: string) => options.find(option => option.id === role)?.label ?? role;
+  /** 준 권한. 바꿨으면 전과 뒤를 함께 보인다. */
+  const granted = (before: string[] | null, after: string[] | null) => after === null ? ""
+    : ` (${[before, after].filter(roles => roles?.length).map(roles => roles!.map(label).join(", ")).join(" → ")})`;
 
   function start(event: MouseEvent<HTMLElement>, next: Open) {
     trigger.current = event.currentTarget;
@@ -368,7 +372,7 @@ function Accounts({ username, sessionKey, options, dialogClassName }: DialogClas
     {data.events.length ? <SettingsSection title="최근 계정 변경"><ul className="grid gap-2 text-sm">
       {data.events.map(event => <li key={event.id} className="flex flex-wrap gap-x-4">
         <span className="text-kt-text-secondary tabular-nums">{at(event.at)}</span>
-        <span>{subject(event.actor)} {event.target}{EVENTS[event.action] ?? ` ${event.action}`}</span>
+        <span>{subject(event.actor)} {event.target}{EVENTS[event.action] ?? ` ${event.action}`}{granted(event.roles_before, event.roles_after)}</span>
       </li>)}
     </ul></SettingsSection> : null}
     <AccountDialogs open={open} setOpen={setOpen} options={options} locked={mismatch} change={change} trigger={trigger} dialogClassName={dialogClassName} />

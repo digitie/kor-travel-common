@@ -286,6 +286,26 @@ describe("계정 바꾸기", () => {
     expect((await app.listed(kim)).error).toBe("FORBIDDEN");
   });
 
+  it("누가 누구의 권한을 무엇에서 무엇으로 바꿨는지 남긴다. 자기 계정도 같다", async () => {
+    const app = await setup();
+    const owner = app.cookieOf(await app.signin("admin", OWNER));
+    await app.act(owner, { action: "create", username: "kim", roles: ["operator"] });
+    await app.act(owner, { action: "set_roles", username: "kim", roles: ["admin", "operator"] });
+    await app.act(owner, { action: "set_roles", username: "admin", roles: ["admin"] });
+    await app.act(owner, { action: "set_roles", username: "admin", roles: ["admin", "operator"] });
+    await app.act(owner, { action: "revoke_sessions", username: "kim" });
+    // 거절된 요청은 남기지 않는다.
+    await app.act(owner, { action: "set_roles", username: "admin", roles: ["operator"] });
+    const { events } = await app.listed(owner);
+    expect(events.map((event: Record<string, unknown>) => [event.actor, event.target, event.action, event.roles_before, event.roles_after]).reverse()).toEqual([
+      ["admin", "kim", "create", [], ["operator"]],
+      ["admin", "kim", "set_roles", ["operator"], ["admin", "operator"]],
+      ["admin", "admin", "set_roles", ["admin", "operator"], ["admin"]],
+      ["admin", "admin", "set_roles", ["admin"], ["admin", "operator"]],
+      ["admin", "kim", "revoke_sessions", null, null],
+    ]);
+  });
+
   it("목록에 상태, 마지막 로그인, 실패 수, 최근 변경을 보인다", async () => {
     const app = await setup();
     const owner = app.cookieOf(await app.signin("admin", OWNER));
@@ -298,7 +318,7 @@ describe("계정 바꾸기", () => {
       expect.objectContaining({ username: "admin", state: "active", self: true, last_login_at: expect.any(Number), failures_24h: 0 }),
       expect.objectContaining({ username: "kim", state: "password_change", self: false, last_login_at: null, failures_24h: 1 }),
     ]);
-    expect(events).toEqual([{ id: 1, at: expect.any(Number), actor: "admin", target: "kim", action: "create" }]);
+    expect(events).toEqual([{ id: 1, at: expect.any(Number), actor: "admin", target: "kim", action: "create", roles_before: [], roles_after: ["operator"] }]);
     app.clock.ahead += 25 * 3_600_000;
     expect(app.accounts.list("admin").accounts[1]!.failures_24h).toBe(0);
   });
