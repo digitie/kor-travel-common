@@ -84,5 +84,6 @@ Windows에서 통과한 결과는 §6의 1·2층(문서·도구)에만 유효하
 | 횡단 | 버전 정렬 report, 대비, UX 금지 패턴, SPDX, secret | `tools/check_versions.py`, `tools/kt_contrast.py`, `tools/ux_lint.py`, `tools/check_spdx.py` | `check-versions`(report), `secret-scan`(T-009·T-103·T-003) |
 
 - 3층 이상의 정확한 스크립트명은 패키지를 만드는 task(T-101·T-201·T-302)에서 확정하고 [packages](architecture/packages.md)·[release](runbooks/release.md)에 반영한다. 그 전까지 위 3~4층 명령은 후보다.
+- 시험하려고 설치된 패키지 파일을 직접 고칠 때는 전용 캐시(`UV_CACHE_DIR`)나 `--link-mode copy`로 만든 가상환경에서 한다. uv의 기본 설치는 캐시와 파일을 hard link로 함께 쓰므로, 한곳에서 고치면 캐시와 다른 환경까지 바뀐다.
 - 5·6층은 소비자 저장소·registry·CI가 필요하다. common에서 실행하지 못하면 `NOT_RUN(사유)`로 남기고 DONE 전 `외부 선행`으로 승격한다(D-25). 0 test·skip은 pass로 집계하지 않는다.
 - 횡단 도구의 인자·출력 형식은 각 규칙 문서([versions](standards/versions.md)·[design tokens](standards/design-tokens.md)·[ux guide](standards/ux-guide.md)·[licensing](standards/licensing.md))와 [tools](../tools/README.md)가 정본이다.
