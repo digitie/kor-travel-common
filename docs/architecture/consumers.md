@@ -421,7 +421,7 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 | 여덟 앱 모두 | 첫 메뉴를 `adminHomeItem()`으로 만들고, 메뉴 이름, 화면 제목, 시험의 기대값을 함께 "홈"으로 고친다 |
 | 여덟 앱 모두 | 앱이 정한 표준 항목의 아이콘은 지워도 된다. 지우면 공용 기본 아이콘이 보인다. 아이콘을 두지 않으려면 `null`을 넘긴다 |
 | Map | `mapAdminMenu`가 `opsMenuGroups()`의 항목을 `href`와 `label`만으로 다시 만들어 공용 아이콘을 버린다. 앱 아이콘만 지우면 그 자리가 빈다. 먼저 공용 항목의 `icon`을 그대로 넘기게 고친다 |
-| Map | `globals.css`의 `[data-kt-surface="rail"]` 규칙이 로그인 단추에도 적용되어 `--focus`가 메뉴용 밝은 색이 된다. 단추는 밝은 화면 위에 있으므로 키보드 초점 테두리가 보이는지 확인하고, 보이지 않으면 규칙을 `[data-slot="login-submit"]`에서 뺀다 |
+| Map | `globals.css`의 `[data-kt-surface="rail"]` 규칙이 로그인과 첫 비밀번호 화면의 단추에도 적용된다. 두 단추에서 키보드 초점 테두리가 보이는지 확인한다 |
 
 - 확인: 390px와 1440px에서 로그인, 첫 비밀번호 화면, 메뉴를 본다. 노치가 있는 휴대폰에서는 위쪽 띠의 이름이 가려지지 않아야 한다.
 - 검증 범위: common 단위 시험과 브라우저 시험만 실행했다. 앱의 확인은 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
