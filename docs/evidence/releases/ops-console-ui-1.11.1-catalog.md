@@ -26,11 +26,11 @@ main `153f356090ccaa007522b6a9bad5e9a7db41123d`([#332](https://github.com/digiti
 | Forest | [#56](https://github.com/digitie/kor-travel-forest/pull/56) | 시험 PC의 설치 파일이 달라져 1건 실패. 다시 설치해 관련 시험을 모두 통과 | 통과 |
 | Concierge | [#375](https://github.com/digitie/kor-travel-concierge/pull/375) | 통과 | 통과 |
 
-Concierge, Geo, Forest, Map, PinVi는 운영에서도 이 버전으로 정상인 것을 확인했다. Weather와 Transport의 운영 확인은 이 기록을 쓸 때 NOT_RUN이다.
+Concierge, Geo, Forest, Map, PinVi는 운영에서도 이 버전으로 정상인 것을 확인했다. Weather와 Transport도 발행한 뒤 운영에서 정상인 것을 확인했다.
 
 ## 발행
 
-제작 커밋에 annotated tag `tokens-v1.11.1`, `toast-v1.11.1`, `ui-v1.11.1`을 달고 위 CI 제작본을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
+2026-12-24에 제작 커밋에 annotated tag [`tokens-v1.11.1`](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.11.1), [`toast-v1.11.1`](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.11.1), [`ui-v1.11.1`](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.11.1)을 달고 위 CI 제작본을 그대로 올렸다. 공개한 뒤 빈 폴더에 다시 받은 세 파일이 표의 SHA-256과 같고 올린 파일과 바이트까지 같다.
 
 ## 적용 전 확인
 
