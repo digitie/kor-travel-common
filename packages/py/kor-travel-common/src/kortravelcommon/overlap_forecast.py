@@ -31,7 +31,6 @@ from .schedule_overlap import (
 )
 
 __all__ = [
-    "FEWEST",
     "NEEDED_RUNS",
     "REPEATS",
     "Forecast",
@@ -57,11 +56,6 @@ _SOME_DAYS = ((0.65, "거의 돌 때마다"), (0.42, "두 번에 한 번쯤"), (
 _BUSY_DAYS = ((0.65, "거의 도는 날마다"), (0.42, "도는 날 이틀에 하루쯤"),
               (0.24, "도는 날 사흘에 하루쯤"), (0.10, "도는 날 열흘에 하루 이틀쯤"))
 _RARE = 0.10
-_MUCH_MORE = 0.24
-FEWEST, _STEP = 16, 8
-"""주기를 바꿔 볼 때 적어도 계산하는 횟수와, 그 뒤에 그만둘지 살피는 간격."""
-_CLEAR, _CLEAR_TIME = 0.08, 0.05
-"""말이 바뀌는 값에서 이만큼 떨어져 있으면 더 계산해도 말이 바뀌지 않는다고 본다."""
 
 
 class ForecastStopped(Exception):  # noqa: N818 - 오류가 아니라 그만두라는 뜻이다.
@@ -106,15 +100,6 @@ class Forecast:
 
     def say(self, share: float) -> str | None:
         return how_often(share, every_day=self.every_day, once=self.once)
-
-    def clear_times(self) -> Iterable[bool]:
-        """시각마다, 더 계산해도 `crowded_fires`에 들고 나지 않을 만큼 뚜렷한지."""
-        times: dict[tuple[int, int], list[float]] = defaultdict(list)
-        for fire in self.fires:
-            times[fire.hour, fire.minute].append(self.crowded.get(fire, 0.0))
-        for rates in times.values():
-            some = max(rates) >= 0.42 - 2 * _CLEAR and median(rates) < _RARE + _CLEAR
-            yield not some and abs(fmean(rates) - _RARE) >= _CLEAR_TIME
 
     def crowded_fires(self) -> list[datetime]:
         """사람에게 알릴 회차. 어떤 날에만 겹치는 시각은 그날만, 아니면 그 시각의 모든 날이다."""
@@ -361,18 +346,21 @@ class World:
             if (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None:
                 self.found[job.key] = seen
 
+    def knows(self, job: PlannedJob) -> bool:
+        """`change`로 물을 수 있는 수집인지."""
+        return is_brief(job) or any(item.key == job.key for item in self._table.jobs)
+
     def change(
         self, job: PlannedJob, *, stop: Callable[[], bool] | None = None
     ) -> tuple[Forecast | None, dict[Key, float]]:
         """``job``을 그 주기로 돌릴 때 그 수집의 예상과, 다른 수집마다 늦게 시작하는 날의 비율.
 
-        같은 이름의 수집을 바꾼 것으로 본다. 이 계산에 없는 이름이면 ``KeyError``다. 알릴 말이
-        더 계산해도 바뀌지 않을 만큼 뚜렷하면 ``repeats``보다 적게 계산하고 그만둔다.
+        같은 이름의 수집을 바꾼 것으로 본다. 이 계산에 없는 이름이면 ``KeyError``다.
         """
         table, limit = self._table, self.limit
         at = {item.key: i for i, item in enumerate(table.jobs)}
         if is_brief(job) and job.key not in at:
-            return None, self._late({}, 1)
+            return None, self._late({})
         mine = at[job.key]
         fires, first, last = table.fires, table.first, table.last
         moments = [] if is_brief(job) else table.moments(job.cron)
@@ -419,29 +407,9 @@ class World:
             })
             if gone or came:
                 self._move(moved, played.late, gone, came)
-            ran = repeat + 1
-            if ran == self.repeats or (ran >= FEWEST and ran % _STEP == 0):
-                seen = tally.forecast(job, mine, moments, ran)
-                found = self._late(moved, ran)
-                found.pop(job.key, None)
-                if ran == self.repeats or self._settled(seen, found):
-                    break
-        return seen, found
-
-    def _settled(self, seen: Forecast | None, late: Mapping[Key, float]) -> bool:
-        """지금까지의 비율이 말이 바뀌는 값에서 모두 멀다."""
-        shares = []
-        if seen is not None:
-            shares.append(seen.share)
-            if seen.share >= _RARE and not all(seen.clear_times()):
-                return False
-        for key, now in late.items():
-            more = now - self.found[key].late
-            if abs(more - _MUCH_MORE) < _CLEAR:
-                return False
-            if more >= _MUCH_MORE:
-                shares.append(now)
-        return all(abs(share - least) >= _CLEAR for share in shares for least, _ in _EVERY_DAY)
+        found = self._late(moved)
+        found.pop(job.key, None)
+        return tally.forecast(job, mine, moments, self.repeats), found
 
     def _move(
         self, moved: Counter[int], late: Sequence[tuple[int, int]],
@@ -461,10 +429,9 @@ class World:
             now = was[pair] - less[pair] + more[pair]
             moved[pair[0]] += (now > 0) - (was[pair] > 0)
 
-    def _late(self, moved: Mapping[int, int], repeats: int) -> dict[Key, float]:
-        # 바뀐 만큼만 더한다. 적게 계산해도 바뀌지 않은 수집의 비율은 그대로다.
+    def _late(self, moved: Mapping[int, int]) -> dict[Key, float]:
         return {
-            job.key: self._late_days[i] / (ran * self.repeats) + moved.get(i, 0) / (ran * repeats)
+            job.key: (self._late_days[i] + moved.get(i, 0)) / (ran * self.repeats)
             for i, (job, ran) in enumerate(zip(self._table.jobs, self._ran, strict=True)) if ran
         }
 
@@ -484,7 +451,7 @@ def forecast(
 
     기간에 돌지 않거나 몇 초 만에 끝나는 수집은 결과에 없다. 기록(``samples``)이 없는 수집은 늘
     ``seconds``가 걸린다고 본다. ``stop``이 참이 되면 `ForecastStopped`를 내고 그만둔다.
-    ``keys``를 주면 그 수집이 도는 때와 그 앞 몇 시간만 계산한다.
+    ``keys``를 주면 그 수집의 마지막 회차까지만 계산한다.
     """
     if keys is None:
         return World(
@@ -495,31 +462,25 @@ def forecast(
     table = _Table(jobs, start, days, total)
     wanted = [job.key in keys for job in table.jobs]
     first, last = table.first, table.last
-    asked = [
-        n for n, (fire, _, i, _) in enumerate(table.fires) if wanted[i] and first <= fire < last
-    ]
+    asked = max((
+        fire for i, moments in enumerate(table.mine) if wanted[i]
+        for fire in moments if first <= fire < last
+    ), default=-1)
     tally = _Tally(table, limit, wanted)
-    for repeat in range(repeats if asked else 0):
+    for repeat in range(repeats if asked >= 0 else 0):
         if stop is not None and stop():
             raise ForecastStopped
         lengths = table.lengths(repeat)
         crowded: set[tuple[int, int]] = set()
         late: set[tuple[int, int]] = set()
         index = 0
-        for number in asked:
-            if number < index:
-                continue
-            index = max(index, bisect_left(table.times, table.times[number] - table.margin))
-            while index <= number:
-                runs, index, _, top = table.queue.play(table.fires, lengths, index)
-                if index <= number:
-                    continue
-                late.update(
-                    (i, (fire - first) // 86400)
-                    for fire, i in _late(runs, first, last) if wanted[i]
-                )
-                if top >= limit:
-                    tally.crowd(runs, repeat, crowded)
+        while index < len(table.fires) and table.times[index] <= asked:
+            runs, index, _, top = table.queue.play(table.fires, lengths, index)
+            late.update(
+                (i, (fire - first) // 86400) for fire, i in _late(runs, first, last) if wanted[i]
+            )
+            if top >= limit:
+                tally.crowd(runs, repeat, crowded)
         tally.close(crowded, late)
     return {
         job.key: seen for i, job in enumerate(table.jobs)
