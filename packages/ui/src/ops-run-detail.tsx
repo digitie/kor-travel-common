@@ -87,7 +87,7 @@ export type RunDetailProps = OpsScreenStateProps & {
   className?: string;
 };
 
-const ACTIVE_RUN = new Set(["QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING"]);
+const ACTIVE_RUN = new Set(["QUEUED", "NOT_STARTED", "STARTING", "STARTED", "SUSPENDED", "CANCELING"]);
 
 /** 실패 사유 코드(Dagster `failure_reason`·§8 제외 집합) 문구. */
 export const OPS_FAILURE_REASON_LABELS: Readonly<Record<string, string>> = {

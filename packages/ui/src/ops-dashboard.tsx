@@ -48,7 +48,8 @@ export type OpsDashboardProps = {
 };
 
 const card = "min-w-0 rounded-xl border border-kt-border bg-kt-surface-card p-4";
-const link = "text-kt-brand hover:underline focus-visible:outline-2 focus-visible:outline-kt-focus";
+/** 좁은 화면과 터치 화면에서는 누르는 높이가 44px이다. */
+const link = "text-kt-brand max-md:inline-flex max-md:min-h-11 max-md:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline focus-visible:outline-2 focus-visible:outline-kt-focus";
 const muted = "text-kt-2xs text-kt-text-secondary";
 
 function timestamp(value?: string | null) {

@@ -5,9 +5,14 @@ const app = process.env.SMOKE_APP;
 if (!app) throw new Error("SMOKE_APP 격리 설치 경로 필요");
 export default defineConfig({
   testDir: ".",
-  testMatch: ["timeline-browser.spec.ts", "ai-search-browser.spec.ts", "admin-login-browser.spec.ts", "radix-browser.spec.ts", "dialog-browser.spec.ts", "virtual-table-browser.spec.ts", "admin-shell-browser.spec.ts", "touch-focus-browser.spec.ts", "dialog-overflow-browser.spec.ts", "map-chip-browser.spec.ts", "pressed-browser.spec.ts", "admin-roles-issues-browser.spec.ts", "back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts", "back-button-browser.spec.ts", "provider-keys-browser.spec.ts", "external-keys-browser.spec.ts", "touch-target-browser.spec.ts", "ops-collections-browser.spec.ts", "table-wrap-browser.spec.ts", "stat-strip-browser.spec.ts"],
+  testMatch: ["timeline-browser.spec.ts", "ai-search-browser.spec.ts", "admin-login-browser.spec.ts", "radix-browser.spec.ts", "dialog-browser.spec.ts", "virtual-table-browser.spec.ts", "admin-shell-browser.spec.ts", "touch-focus-browser.spec.ts", "dialog-overflow-browser.spec.ts", "map-chip-browser.spec.ts", "pressed-browser.spec.ts", "admin-roles-issues-browser.spec.ts", "back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts", "back-button-browser.spec.ts", "provider-keys-browser.spec.ts", "external-keys-browser.spec.ts", "touch-target-browser.spec.ts", "ops-collections-browser.spec.ts", "table-wrap-browser.spec.ts", "stat-strip-browser.spec.ts", "focus-return-browser.spec.ts", "sheet-swipe-browser.spec.ts"],
   workers: 1,
   use: { baseURL: "http://127.0.0.1:13010" },
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    // 손짓은 아이폰에서도 쓴다. 나머지 시험은 Chromium에서만 돈다.
+    { name: "webkit", use: { browserName: "webkit" }, testMatch: ["sheet-swipe-browser.spec.ts"] },
+  ],
   webServer: {
     command: "npm exec -- next start --hostname 127.0.0.1 --port 13010",
     cwd: app,

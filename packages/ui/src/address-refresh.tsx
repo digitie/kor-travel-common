@@ -30,7 +30,7 @@ const summarySchema = z.object({
 
 const receiptSchema = z.object({
   runId: z.guid(), replayed: z.boolean(),
-  status: z.enum(["NOT_STARTED", "QUEUED", "STARTING", "STARTED", "CANCELING", "CANCELED", "SUCCESS", "FAILURE"]),
+  status: z.enum(["NOT_STARTED", "QUEUED", "STARTING", "STARTED", "SUSPENDED", "CANCELING", "CANCELED", "SUCCESS", "FAILURE"]),
 });
 
 export type AddressRefreshSummary = z.infer<typeof summarySchema>;

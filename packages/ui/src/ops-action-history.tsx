@@ -71,7 +71,7 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
       ),
     },
     { id: "result", header: "결과", meta: { className: "min-w-36" }, cell: ({ row }) => <ResultCell record={row.original} /> },
-    { id: "actor", header: "요청자", cell: ({ row }) => <span className="text-xs">{row.original.actor}{row.original.attempt > 1 ? <span className="text-muted-foreground"> · 시도 {row.original.attempt}</span> : null}</span> },
+    { id: "actor", header: "요청자", cell: ({ row }) => <span className="text-xs">{row.original.actor_name ?? row.original.actor}{row.original.attempt > 1 ? <span className="text-muted-foreground"> · 시도 {row.original.attempt}</span> : null}</span> },
     { id: "reason", header: "사유", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => row.original.reason ? <span className="text-xs wrap-anywhere">{row.original.reason}</span> : <span className="text-muted-foreground">—</span> },
     { id: "resolution", header: "확정", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => <ResolutionCell record={row.original} /> },
     {

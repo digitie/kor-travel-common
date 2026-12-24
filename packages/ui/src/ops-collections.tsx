@@ -95,7 +95,7 @@ function CollectionTable({ items, now, links, onEdit }: {
       <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 xl:hidden">{items.map((item) => (
         <li key={item.schedule} className="grid grid-cols-[minmax(0,1fr)] gap-2 py-3 text-sm first:pt-0">
           <div className="flex items-start justify-between gap-3">
-            <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
+            <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:min-w-[min(2.75rem,100%)] max-md:items-center pointer-coarse:min-w-[min(2.75rem,100%)]">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
             <span className="shrink-0"><ChangeButton item={item} onEdit={onEdit} /></span>
           </div>
           {locked(item)}

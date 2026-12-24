@@ -2,25 +2,27 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, test, type Page } from "@playwright/test";
 
-/** 줄마다 글이 시작하는 자리(바깥 틀의 안쪽 기준)와 왼쪽 선이 실제로 보이는지. */
+/** 줄마다 글이 시작하는 자리(바깥 틀의 안쪽 기준)와, 글에서 1rem과 1px 왼쪽의 선이 실제로 보이는지. */
 function rows(page: Page, name: string) {
   return page.locator(`[data-case="${name}"]`).evaluate((section) => {
     section.scrollIntoView({ block: "center" });
     const edge = section.querySelector<HTMLElement>("[data-edge]")!;
     const start = edge.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(edge).paddingLeft);
-    const strip = section.querySelector<HTMLElement>("dl")!;
-    const found = new Map<number, { text: number; line: boolean; gap: number }[]>();
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const found = new Map<number, { text: number; line: boolean }[]>();
     for (const cell of section.querySelectorAll<HTMLElement>("dl > div")) {
       const box = cell.getBoundingClientRect();
       const text = cell.querySelector("dt")!.getBoundingClientRect().left;
-      const width = Number.parseFloat(getComputedStyle(cell).borderLeftWidth);
-      // 테두리가 있으면 테두리 안쪽만 보인다. 없으면 잘린 자리가 눌리지 않는 것으로 안다.
+      const drawn = getComputedStyle(cell, "::before");
+      const strip = cell.parentElement!;
+      const x = box.left + Number.parseFloat(drawn.left);
+      // 테두리가 있으면 안쪽만 보인다. 없으면 잘린 자리가 눌리지 않는 것으로 안다.
       const visible = getComputedStyle(strip).overflowX === "clip"
-        ? box.left >= strip.getBoundingClientRect().left + strip.clientLeft
-        : document.elementFromPoint(box.left + 0.5, box.top + box.height / 2) === cell;
-      const line = width === 1 && visible;
+        ? x >= strip.getBoundingClientRect().left + strip.clientLeft
+        : document.elementFromPoint(x + 0.5, box.top + box.height / 2) === cell;
+      const line = drawn.borderLeftWidth === "1px" && Math.abs(text - x - rem - 1) < 0.2 && visible;
       const row = Math.round(box.top);
-      found.set(row, [...(found.get(row) ?? []), { text: Math.round((text - start) * 10) / 10, line, gap: Math.round((text - box.left) * 10) / 10 }]);
+      found.set(row, [...(found.get(row) ?? []), { text: Math.round((text - start) * 10) / 10, line }]);
     }
     return [...found.values()];
   });
@@ -42,7 +44,7 @@ for (const [width, columns] of Object.entries(COLUMNS)) {
     for (const name of Object.keys(columns)) {
       for (const [first, ...rest] of await rows(page, name)) {
         expect(first, name).toMatchObject({ text: name === "테두리" ? 33 : 0, line: false });
-        for (const cell of rest) expect(cell, name).toMatchObject({ line: true, gap: 33 });
+        for (const cell of rest) expect(cell, name).toMatchObject({ line: true });
       }
     }
   });
@@ -57,7 +59,7 @@ for (const [width, columns] of Object.entries(COLUMNS)) {
       for (const row of found) {
         // 줄 맨 앞: 바깥 글과 같은 자리(테두리가 있으면 테두리 1px과 여백 16px 안쪽), 선 없음.
         expect(row[0], name).toMatchObject({ text: name === "테두리" ? 17 : 0, line: false });
-        for (const cell of row.slice(1)) expect(cell, name).toMatchObject({ line: true, gap: 17 });
+        for (const cell of row.slice(1)) expect(cell, name).toMatchObject({ line: true });
         // 위아래 칸의 글이 세로로 맞는다.
         row.forEach((cell, index) => expect(Math.abs(cell.text - found[0]![index]!.text), name).toBeLessThanOrEqual(0.2));
       }
@@ -65,6 +67,15 @@ for (const [width, columns] of Object.entries(COLUMNS)) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(Number(width));
   });
 }
+
+test("앱 CSS가 칸의 왼쪽 여백과 테두리를 지워도 그대로다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/stat-strip-contracts");
+  const before = await rows(page, "일곱 칸");
+  await page.addStyleTag({ content: '[data-slot="stat-strip"] > :nth-child(odd) { border-left: 0; padding-left: 0; }' });
+  expect(await rows(page, "일곱 칸")).toEqual(before);
+  expect(before.every(([first]) => first!.text === 0)).toBe(true);
+});
 
 test("앱이 격자를 넘기면 여백과 선은 앱의 것이다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

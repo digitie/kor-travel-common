@@ -46,7 +46,7 @@ describe("동작 버튼", () => {
     expect(screen.getByRole("button", { name: "확인 표시" })).toBeDisabled();
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
-    expect(screen.getByRole("status").textContent).toContain("결과 확인 필요");
+    expect(screen.getByRole("status").textContent).toContain("결과 미확정");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "결과 확인" })); });
     expect(checkStatus).toHaveBeenCalledWith(calls[0]!.actionId);
 

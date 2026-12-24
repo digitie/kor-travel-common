@@ -111,11 +111,17 @@ export function nextCheck({ enabled, targets }: OpsCollection, now: number): rea
   return targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["확인 시각 모름", null];
 }
 
+/** 다음 실행을 모르는 까닭. 옛 서버는 이 칸을 주지 않는다. */
+const NEXT_MISSING = { not_registered: "등록되지 않음", unread: "읽지 못함" } as const;
+
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   if (item.enabled === false) return <span className="text-kt-text-secondary">꺼 둠</span>;
   if (item.targets) {
     const [when, note] = nextCheck(item, now);
     return <>{when}{note && <span className="text-xs text-kt-text-secondary"> ({note})</span>}</>;
+  }
+  if (!item.next_run_at && item.next_run_missing) {
+    return <span className={cn("break-keep whitespace-normal", item.next_run_missing === "not_registered" ? "text-kt-warning" : "text-kt-text-secondary")}>{NEXT_MISSING[item.next_run_missing]}</span>;
   }
   return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }

@@ -43,7 +43,7 @@ export function OpsRefLink({ id, href, label, ariaLabel, className }: {
   if (isSafeOpsHref(target)) {
     return (
       <a data-slot="ops-ref" href={target} title={id} aria-label={ariaLabel}
-        className={cn("pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:content-center", classes, "text-primary underline-offset-4 hover:underline")}>{label ?? id}</a>
+        className={cn("max-md:min-h-11 max-md:min-w-11 max-md:content-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:content-center", classes, "text-primary underline-offset-4 hover:underline")}>{label ?? id}</a>
     );
   }
   if (label) return null;
