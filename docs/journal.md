@@ -1,3 +1,7 @@
+## 2026-12-24 — `av` 기준을 18.1.1로 낮춤
+
+`faster-whisper` 1.2.1(최신)은 음성을 열 때 `av.open(metadata_errors=...)`를 부르는데 `av` 19가 그 인자를 없앴다. Concierge의 음성 전사가 이 때문에 실패해 [versions.json](../versions.json)의 `av`를 19.1.0에서 18.1.1로 낮췄다. 18.1.1, 18.0.0, 17.1.0, 16.1.0은 음성 파일을 열고 19.1.0은 열지 못하는 것을 CPython 3.14에서 확인했다. 18.1.1은 Python 3.11부터 되므로 Python 최저 버전 시험에서 `av`를 뺐다. `faster-whisper`를 올릴 때 `av` 19 이상으로 음성 파일이 열리는지 다시 본다.
+
 ## 2026-12-24 — common CI를 Python 3.14로
 
 앱들이 3.14로 옮기기 시작해([T-519](tasks/T-519-python-314.md)) common의 CI와 재사용 workflow를 3.14로 올렸다. 3.14에서 실패하던 bytecode 시험 두 건은 명령 이름 대신 직접 컴파일한 결과와 비교한다. 패키지의 `requires-python`과 카탈로그는 그대로이고 릴리스는 만들지 않는다.
