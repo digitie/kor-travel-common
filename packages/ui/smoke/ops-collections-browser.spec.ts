@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+// 휴대폰 폭과 글자 200%에서 수집 목록, 설명, 주기 바꾸기 창의 글자가 화면 밖으로 나가거나 잘리지 않는지 실제 크기로 잰다.
+// 목록은 이름 칸이 rem이라 글자를 키우면 값이 밀려났고, 창의 "지금"과 "바꾼 뒤"는 나란히 있어 좁았다.
+const SIZES = [320, 390].flatMap((width) => [{ width, large: false }, { width, large: true }]);
+
+/** 화면 밖으로 나가거나 제 칸에서 잘린 글자. 읽기 전용 문구와 일부러 줄이는(`truncate`) 이름은 뺀다. */
+const cut = (root: Locator) => root.evaluate((element) => {
+  const found: string[] = [];
+  for (const node of [element, ...element.querySelectorAll<HTMLElement>("*")]) {
+    const box = node.getBoundingClientRect();
+    if (!box.width || node.closest("svg, .sr-only, .truncate, select, input, [aria-hidden=true]")) continue;
+    if (box.left < -1 || box.right > document.documentElement.clientWidth + 1) found.push("밖: " + node.textContent?.slice(0, 40));
+    else if (getComputedStyle(node).display !== "inline" && node.scrollWidth > node.clientWidth + 1) found.push("잘림: " + node.textContent?.slice(0, 40));
+  }
+  return found;
+});
+
+async function open(page: Page, { width, large }: (typeof SIZES)[number], query = "") {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto("/ops-collections-contracts" + query);
+  if (large) await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+for (const size of SIZES) {
+  const name = `${size.width}px${size.large ? ", 글자 200%" : ""}`;
+
+  test(`수집 목록의 값이 화면 밖으로 나가지 않는다 (${name})`, async ({ page }) => {
+    await open(page, size);
+    const list = page.getByRole("list", { name: "수집", exact: true });
+    await expect(list.getByRole("listitem")).toHaveCount(5);
+    await expect(list.getByText("6시간~7일마다, 대상 24개")).toBeVisible();
+    expect(await cut(list)).toEqual([]);
+    // 시간표 아래의 시각끼리도 겹치지 않는다.
+    const hours = await Promise.all((await page.getByText(/^(0|6|12|18|24)시$/).filter({ visible: true }).all()).map((one) => one.boundingBox()));
+    expect(hours.length).toBeGreaterThanOrEqual(4);
+    for (const [index, box] of hours.slice(1).entries()) expect(box!.x).toBeGreaterThanOrEqual(hours[index]!.x + hours[index]!.width);
+  });
+
+  test(`감지기 수집의 설명이 화면 밖으로 나가지 않는다 (${name})`, async ({ page }) => {
+    await open(page, size, "?detail=post");
+    await expect(page.getByText("기다리는 대상 2개")).toBeVisible();
+    expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
+  });
+
+  for (const [label, title] of [
+    ["장소 영업시간", "사흘에 한 번쯤 다른 수집과 많이 겹칩니다"], ["장소 사진", "얼마나 자주 겹칠지 아직 모릅니다"], ["행정구역", "다른 수집과 많이 겹칩니다"],
+  ] as const) {
+    test(`주기 바꾸기 창은 전과 뒤를 위아래로 놓고 자르지 않는다 (${label}, ${name})`, async ({ page }) => {
+      await open(page, size);
+      await page.getByRole("button", { name: `${label} 주기 바꾸기` }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("시작 분").selectOption("40");
+      await expect(dialog.getByText(title, { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("table")).toHaveCount(0);
+      const row = dialog.getByRole("list", { name: "바꾸기 전과 뒤" }).getByRole("listitem").first();
+      const [before, after] = await Promise.all([0, 1].map((index) => row.locator("dd").nth(index).boundingBox()));
+      expect(after!.x).toBe(before!.x);
+      expect(after!.y).toBeGreaterThanOrEqual(before!.y + before!.height);
+      expect(await cut(dialog)).toEqual([]);
+    });
+  }
+}
+
+test("넓은 화면은 전과 뒤를 표로 나란히 놓는다", async ({ page }) => {
+  await open(page, { width: 1440, large: false });
+  await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("시작 분").selectOption("40");
+  await expect(dialog.getByRole("table", { name: "바꾸기 전과 뒤" })).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "바꾸기 전과 뒤" })).toHaveCount(0);
+});

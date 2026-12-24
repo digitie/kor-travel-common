@@ -10,6 +10,7 @@ import type {
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
 import { CollectionDetailView } from "./ops-collection-detail.js";
+import { isOverlapUnknown } from "./ops-collection-model.js";
 import { CollectionEditor } from "./ops-collection-editor.js";
 import { CollectionLoadView } from "./ops-collection-load.js";
 import { CollectionInterval, CrowdedRuns, LastRun, LockedReason, NextRun, PeakMemory, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
@@ -88,7 +89,7 @@ function CollectionTable({ items, now, links, onEdit }: {
         </Table>
       </div>
       <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
-        <li key={item.schedule} className="grid gap-2 py-3 text-sm first:pt-0">
+        <li key={item.schedule} className="grid grid-cols-[minmax(0,1fr)] gap-2 py-3 text-sm first:pt-0">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
             <span className="shrink-0"><ChangeButton item={item} onEdit={onEdit} /></span>
@@ -109,9 +110,14 @@ function CollectionTable({ items, now, links, onEdit }: {
 
 function summary(items: readonly OpsCollection[]): string {
   const different = items.filter((item) => !item.matches_recommended).length;
-  const crowded = items.filter((item) => item.crowded_runs).length;
-  if (items.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개. 겹침은 지금 계산할 수 없습니다.`;
-  return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개`;
+  // 기록이 모자라 얼마나 자주인지 모르는 수집은 세지 않는다.
+  const crowded = items.filter((item) => item.crowded_runs && !isOverlapUnknown(item.crowded_runs, item.often)).length;
+  const scheduled = items.filter((item) => !item.targets);
+  const varies = items.length - scheduled.length ? `시각이 대상마다 다른 수집 ${items.length - scheduled.length}개` : "";
+  if (varies && !scheduled.length) return varies;
+  const rest = varies && `, ${varies}`;
+  if (scheduled.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 지금 계산할 수 없습니다.`;
+  return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개${rest}`;
 }
 
 const detailPath = (schedule: string) => `/collections/${encodeURIComponent(schedule)}`;
@@ -150,7 +156,7 @@ function ListView({ read, actions, links, dialogClassName }: ViewProps) {
     <>
       {editor.node}
       <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
-        {timeline.data ? <CollectionTimeline data={timeline.data} folded /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
+        {timeline.data ? <CollectionTimeline data={timeline.data} folded unscheduled={list.data?.items.filter((item) => item.targets).map((item) => item.label)} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
       </AdminSectionCard>
       <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
         {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={editor.open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}

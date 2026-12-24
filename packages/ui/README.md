@@ -120,6 +120,10 @@ function Search({ initial, revision, submit }) {
 - `@kor-travel/ui/chart-time-selector`의 `ChartTimeSelector`에는 오름차순 times와 selected, onChange, label, renderValue를 전달한다. 실제 차트의 이미지 영역 밖에 두고 시각·단위·결측 여부를 읽도록 한다. 값이 사라지면 선택을 해제한다. 모달의 Escape 처리와 겹치면 clearOnEscape를 끈다.
 - `@kor-travel/ui/map-marker-skip`의 `MapMarkerSkipLink`와 `MapMarkerSkipTarget`을 실제 마커 목록 앞뒤에 둔다. 지도별로 고유한 ID를 targetId와 id에 각각 지정한다. 포털이 사용하는 DOM 순서와 키보드 탭 이동, 이동 전후 스크롤 위치를 확인한다.
 
+## 표(`virtual-table`)
+
+- `VirtualTable`의 열 정의(`columns`)는 컴포넌트 밖에 두거나 `useMemo`로 고정한다. 그릴 때마다 새로 만들면 칸을 다시 만들어 칸 안에서 연 창과 메뉴가 닫히고 입력하던 값이 사라진다.
+
 ## 뒤로 가기로 창 닫기
 
 휴대전화·브라우저의 뒤로 가기가 페이지를 벗어나는 대신 마지막에 연 창 하나를 닫는다. 닫기 버튼, Escape, 바깥 누르기로 닫아도 방문 기록은 남지 않는다.
