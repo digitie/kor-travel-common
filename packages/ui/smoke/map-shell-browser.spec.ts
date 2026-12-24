@@ -8,6 +8,8 @@ const open = async (page: Page, width: number, height: number) => {
   await page.setViewportSize({ width, height });
   await page.goto("/map-shell-contracts");
   await expect(page.locator("[data-slot=map-row]")).toHaveCount(30);
+  // 목록은 서버가 보낸 HTML에도 있다. React가 붙기 전에 적은 글자는 지워진다.
+  await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
 };
 
 test("휴대폰은 지도가 화면을 채우고 목록이 아래 시트에 놓인다", async ({ page }) => {
