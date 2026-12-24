@@ -1,3 +1,7 @@
+## 2026-12-24 — 관리자 로그인 색 시안
+
+여덟 앱의 관리 메뉴와 로그인 화면을 비교하고, 메뉴 색 하나를 로그인에도 쓰는 설계와 안 두 개를 [T-530](tasks/T-530-admin-login-rail-tone.md)에 적었다. 소유자의 확인을 기다린다. 코드는 넣지 않았다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 후보 카탈로그
 
 [UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앞의 1.11.0과 1.13.0 후보는 발행하지 않는다. 태그와 Release는 만들지 않았다.
