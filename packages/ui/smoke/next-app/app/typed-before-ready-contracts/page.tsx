@@ -24,18 +24,18 @@ export default function Page() {
   const [name, setName] = useState("");
   const [memo, setMemo] = useState("");
   const [town, setTown] = useState("종로");
-  const [secret, setSecret] = useState("");
+  const [masked, setMasked] = useState("");
   const [found, setFound] = useState("");
   const [login, setLogin] = useState("");
   return <main className="grid gap-4 p-4" data-ready={ready || undefined}>
     <label>이름 <Input value={name} onChange={event => setName(event.target.value)} /></label>
     <label>메모 <Textarea value={memo} onChange={event => setMemo(event.target.value)} /></label>
     <label>동네 <Input value={town} onChange={event => setTown(event.target.value)} /></label>
-    <label>열쇠 <Input type="password" value={secret} onChange={event => setSecret(event.target.value)} /></label>
+    <label>열쇠 <Input type="password" value={masked} onChange={event => setMasked(event.target.value)} /></label>
     <label>안내 <Input defaultValue="" /></label>
     <Search onCommit={setFound} />
     <LoginForm onSubmit={({ credentials }) => setLogin(`${credentials.username} ${credentials.password.length}자`)} />
-    <output data-testid="state">{JSON.stringify({ name, memo, town, found, secret: secret.length })}</output>
+    <output data-testid="state">{JSON.stringify({ name, memo, town, found, masked: masked.length })}</output>
     <output data-testid="login">{login}</output>
   </main>;
 }

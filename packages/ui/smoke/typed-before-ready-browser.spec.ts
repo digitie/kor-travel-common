@@ -26,7 +26,7 @@ test("스크립트가 오기 전에 적은 글자가 남고 상태에도 들어�
   await page.getByLabel("열쇠").fill("not-a-real-secret");
   await expect(page.locator("[data-ready]")).toHaveCount(0);
   await start();
-  await expect.poll(() => state(page)).toEqual({ name: "부산", memo: "고친 글", town: "종로", found: "시청", secret: 0 });
+  await expect.poll(() => state(page)).toEqual({ name: "부산", memo: "고친 글", town: "종로", found: "시청", masked: 0 });
   for (const [label, text] of [["이름", "부산"], ["메모", "고친 글"], ["검색", "시청"], ["안내", "그대로"]] as const) await expect(page.getByLabel(label)).toHaveValue(text);
   // 비밀번호는 상태로 옮기지 않는다.
   expect(await page.content()).not.toContain("not-a-real-secret");
@@ -40,7 +40,7 @@ test("적지 않았거나 지운 칸도 그대로다", async ({ page }) => {
   const { start } = await early(page, main, "main");
   await page.getByLabel("동네").fill("");
   await start();
-  await expect.poll(() => state(page)).toEqual({ name: "", memo: "", town: "", found: "", secret: 0 });
+  await expect.poll(() => state(page)).toEqual({ name: "", memo: "", town: "", found: "", masked: 0 });
 });
 
 test("로그인 칸은 스크립트가 오기 전에는 잠겨 있고, 브라우저가 채운 값으로 바로 로그인된다", async ({ page }) => {
