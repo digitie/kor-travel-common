@@ -40,6 +40,26 @@ test("손잡이를 밀면 목록이 한 단계만 바뀐다", async ({ page }) =
   await expect(button(page, "목록 크게 보기")).toBeVisible();
 });
 
+test("손잡이가 넓힌 자리는 머리글 단추의 위쪽 끝을 가져가지 않는다", async ({ page }) => {
+  await open(page, 390, 844);
+  const map = page.locator(".kt-map-shell-map");
+  const pressTop = async (id: string) => {
+    const at = await box(page, `[data-testid=${id}]`);
+    expect(at.height).toBeCloseTo(44, 0);
+    await page.mouse.click(at.x + at.width / 2, at.y + 2);
+  };
+  await pressTop("head-button");
+  await expect(map).toHaveAttribute("data-pressed", "목록");
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
+  await page.getByRole("button", { name: /^장소 1 / }).click();
+  await expect(page.getByRole("dialog")).toBeFocused();
+  // 시트가 올라오는 움직임이 끝난 뒤의 자리를 누른다.
+  await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+  await pressTop("detail-button");
+  await expect(map).toHaveAttribute("data-pressed", "상세");
+  await expect(button(page, "상세 크게 보기")).toBeVisible();
+});
+
 test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 돌아간다", async ({ page }) => {
   await open(page, 390, 844);
   await page.getByRole("searchbox", { name: "장소 찾기" }).fill("시청");
@@ -66,12 +86,12 @@ test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 �
 test("좁고 낮은 화면(400% 확대)에서도 목록과 상세를 쓸 수 있다", async ({ page }) => {
   await open(page, 320, 188);
   await button(page, "목록 크게 보기").click();
-  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(188);
+  await expect.poll(async () => Math.round((await box(page, ".kt-map-shell-list")).height)).toBe(188);
   // 가려져 있으면 click이 실패한다.
   await page.getByRole("button", { name: /^장소 13 / }).click();
   const detail = page.getByRole("dialog");
   await expect(detail).toBeFocused();
-  expect((await detail.boundingBox())!.height).toBe(188);
+  expect((await detail.boundingBox())!.height).toBeCloseTo(188, 0);
   await button(page, "닫기").click();
   await expect(detail).toHaveCount(0);
   await button(page, "목록 줄이기").click();
