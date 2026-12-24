@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useBackDismiss } from "@kor-travel/ui/back-dismiss";
 import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle } from "@kor-travel/ui/detail-sheet";
 import { MAP_SHELL_WIDE, MapClusterMark, MapDot, MapFacts, MapListSheet, MapMark, MapRow, MapRows, MapSearchResults, MapShell, MapShellBody, MapShellChip, MapShellChips, MapShellSearch, MapShellTop, useMapSheet } from "@kor-travel/ui/map-shell";
@@ -9,8 +9,12 @@ import { useMediaQuery } from "@kor-travel/ui/use-media-query";
 
 const places = Array.from({ length: 30 }, (_, i) => `장소 ${i + 1}`);
 
+const never = () => () => {};
+
 /** 지도 자리에는 색만 칠한다. 배치, 겹치는 차례, 뒤로 가기, 초점을 본다. */
 export default function Page() {
+  // 서버가 보낸 HTML에는 없다. 시험은 이 표시를 보고 누르거나 적기 시작한다.
+  const ready = useSyncExternalStore(never, () => true, () => false);
   const wide = useMediaQuery(MAP_SHELL_WIDE);
   const [on, setOn] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -37,7 +41,7 @@ export default function Page() {
       </DetailSheet>
     </MapShellBody>
   </>}>
-    <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed}>
+    <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed} data-ready={ready || undefined}>
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
       <button type="button" className="kt-map-shell-locate" aria-label="내 위치로">◎</button>

@@ -3,6 +3,7 @@
  * Origin: kor-travel-concierge@69444971f764e96e5f7c7ac2f2c2323694f97f40 frontend/src/components/VWorldMap.tsx (GPL-3.0-or-later)
  * Modified: 2026-12-17 — 앱 Tailwind 클래스를 공용 토큰과 data-slot 선택자로 옮겼다.
  * Modified: 2026-12-18 — 지도 표시 불가 오버레이(map-status-overlay)를 같은 판 모양으로 더했다.
+ * Modified: 2026-12-25 — 좁은 화면에서 바탕지도 안내의 높이를 줄인다.
  */
 
 /* 지도 자리 전체를 덮는 상태 판. 부모는 position:relative와 높이를 가진다(map-controls의 MapStage 등). */
@@ -145,6 +146,19 @@
 @media (hover:hover) {
   [data-slot="basemap-picker"]:hover { border-color:var(--kt-brand) }
   [data-slot="basemap-notice"] button:hover { text-decoration:underline }
+}
+/* 좁은 지도를 덜 가리게 설명과 단추를 아이콘 아래 왼쪽 끝부터 놓는다. 문구, 글자 크기, 44px 단추는 그대로다. */
+@media (max-width: 479.98px) {
+  [data-slot="basemap-notice"] {
+    display:block; padding:.625rem .875rem 0;
+    /* 글자를 200%로 키워도 확대 단추 자리(56px)만 비우고, 지도보다 길어지면 안에서 스크롤해 닫기 단추를 남긴다. */
+    inline-size:min(26rem, calc(100% - .75rem - 56px));
+    max-block-size:calc(100% - var(--kt-basemap-bottom, 2.5rem) - .5rem); overflow-y:auto;
+  }
+  [data-slot="basemap-notice"] > svg { position:absolute; inset-block-start:.625rem; inset-inline-start:.875rem }
+  [data-slot="basemap-notice"] strong { padding-inline:28px max(0px, 44px - .875rem) }
+  [data-slot="basemap-notice"] [role="status"] { margin-block-end:min(0px, .75rem - 18px) }
+  [data-slot="basemap-notice"] > button { position:absolute; inset-block-start:0; inset-inline-end:0; margin:0 }
 }
 [data-slot="basemap-notice"] button:active { background:var(--kt-brand-tint) }
 @media (forced-colors:active) { [data-slot="basemap-picker"] select { appearance:auto } }
