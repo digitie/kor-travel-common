@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { OpsCollection, OpsCollectionPreview, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
+import type { OpsCollection, OpsCollectionDetail, OpsCollectionPreview, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
 import { choiceFromCron, cronFromChoice, crowdedBands, formatSpan, formatWhen, overlappingRows, timelineBins } from "../src/ops-collection-model";
 import { CollectionTimeline } from "../src/ops-collection-timeline";
 import { OpsCollectionsScreen, type OpsCollectionsScreenProps } from "../src/ops-collections";
@@ -43,7 +43,7 @@ const preview = (cron: string, part: Partial<OpsCollectionPreview> = {}): OpsCol
   return { revision: 7, daily_share: 300, before: side, after: side, blockers: [], warnings: [], timeline: timeline([row({})]), timeline_before: row({}), ...part };
 };
 
-const answers = { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" };
+const answers = { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a", extra: {} as Partial<OpsCollectionDetail> };
 const read = vi.fn(async (_signal: AbortSignal, path: string, params?: Record<string, string>) => {
   const data = path === "/collections" ? { items: answers.items }
     : path === "/collections/timeline" ? timeline([row({})])
@@ -51,7 +51,7 @@ const read = vi.fn(async (_signal: AbortSignal, path: string, params?: Record<st
         { run_id: "o", app: "날씨", own: false, label: "대기질", schedule: null, started_at: at("11:35"), typical_seconds: 60, long_seconds: 90, load: null }] }
         : path.endsWith("/preview") ? answers.preview(params?.cron ?? "")
           : { collection: answers.detail, about: { source: null, source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "url", url: answers.docs }, quota: { state: "known", daily_limit: 1000, daily_share: 300 }, to_confirm: [] },
-            calls_yesterday: null, changes: [], loads: [], usual: [], recommended_crowded_runs: 1 };
+            calls_yesterday: null, changes: [], loads: [], usual: [], recommended_crowded_runs: 1, ...answers.extra };
   return { data, meta: {} };
 });
 const run = vi.fn();
@@ -72,7 +72,7 @@ const saveButton = async (dialog: HTMLElement, name = "저장") => {
 };
 
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); Object.assign(answers, { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); Object.assign(answers, { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a", extra: {} }); });
 
 it.each([
   "*/15 * * * *", "7-59/15 * * * *", "5 * * * *", "45 */4 * * *", "45 2-23/4 * * *", "0 3 * * *", "0 3 * * 1", "12 4 22 * *",
@@ -623,4 +623,15 @@ it("시간표는 앱 안에서 도는 수집을 한 줄로 보이고 함께 도�
   expect(screen.getByText(/함께 도는 수집 수, 최대 2개/)).toBeTruthy();
   rerender(<CollectionTimeline data={data} />);
   expect(container.querySelectorAll("li")).toHaveLength(2);
+});
+
+it("새 실행이 있는데 도는 것으로 남은 지난 실행은 중단됨으로 보인다", async () => {
+  Object.assign(answers, { detail: looped(), extra: { loop_runs: [
+    { started_at: at("11:35"), seconds: null, result: "running", note: null }, { started_at: at("11:30"), seconds: null, result: "running", note: null }, { started_at: at("11:25"), seconds: 2, result: "success", note: null }] } });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "parking" } })} />);
+  const rows = within(await screen.findByRole("table", { name: "최근 실행" })).getAllByRole("row").slice(1).map((one) => one.textContent);
+  expect(rows[0]).toContain("진행 중");
+  expect(rows[1]).toContain("중단됨");
+  expect(rows[1]).toContain("도는 중에 앱이 꺼졌을 수 있습니다.");
+  expect(rows[2]).toContain("성공");
 });

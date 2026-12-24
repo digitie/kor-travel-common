@@ -114,9 +114,14 @@ function LoopRuns({ detail: { collection: item, loop_runs: runs = [] }, now }: S
   return (
     <AdminSectionCard title="최근 실행" description={runs.length ? "새것부터 30개까지 보입니다." : undefined}>
       {runs.length ? <CollectionRecords caption="최근 실행" head={["시작", "결과", "걸린 시간", "까닭"]}
-        rows={runs.map((run) => ({ key: `${run.started_at}|${run.result}`, cells: [
-          formatWhen(run.started_at, now), <LoopResult key="result" result={run.result} />, formatSpan(run.seconds), run.note ?? "—",
-        ] }))} /> : <p className="text-sm text-kt-text-secondary">{item.problem ?? "아직 돈 적이 없습니다."}</p>}
+        rows={runs.map((run, index) => {
+          // 한 번에 하나만 돈다. 뒤에 새 실행이 있는데 아직 도는 것으로 남았으면 끝을 적지 못한 것이다.
+          const interrupted = run.result === "running" && index > 0;
+          return { key: `${run.started_at}|${run.result}`, cells: [
+            formatWhen(run.started_at, now), <LoopResult key="result" result={run.result} interrupted={interrupted} />, formatSpan(run.seconds),
+            run.note ?? (interrupted ? "끝난 기록이 없습니다. 도는 중에 앱이 꺼졌을 수 있습니다." : "—"),
+          ] };
+        })} /> : <p className="text-sm text-kt-text-secondary">{item.problem ?? "아직 돈 적이 없습니다."}</p>}
     </AdminSectionCard>
   );
 }

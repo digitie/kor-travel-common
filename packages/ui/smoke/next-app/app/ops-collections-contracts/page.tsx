@@ -47,11 +47,12 @@ function collection({ id, label, first, hours, often: frequency, targets }: Seed
   } as OpsCollection;
 }
 
-// 앱 안에서 5분마다 도는 수집. 가장 긴 까닭을 함께 둔다.
+// 앱 안에서 5분마다 도는 수집. 가장 긴 까닭과, 앱이 꺼져 끝을 적지 못한 실행 하나를 함께 둔다.
 const LOOP_RUNS = Array.from({ length: 30 }, (_, index) => ({
-  started_at: new Date(Date.now() - index * 300_000).toISOString(), seconds: index === 0 ? null : 1.4,
-  result: (["running", "failure", "success", "skipped"] as const)[index % 4]!,
-  note: [null, "원천이 응답하지 않아 전에 받은 값을 그대로 두었습니다.", null, "오늘 호출 상한에 닿아 건너뛰었습니다."][index % 4]!,
+  started_at: new Date(Date.now() - index * 300_000).toISOString(), seconds: index % 7 === 0 && index < 8 ? null : 1.4,
+  ...(index === 0 || index === 7 ? { result: "running" as const, note: null }
+    : index === 1 ? { result: "failure" as const, note: "원천이 응답하지 않아 전에 받은 값을 그대로 두었습니다." }
+      : index === 4 ? { result: "skipped" as const, note: "오늘 호출 상한에 닿아 건너뛰었습니다." } : { result: "success" as const, note: null }),
 }));
 const loop: OpsCollection = {
   ...collection({ id: "old", label: "공항 주차장", first: 0, hours: 24 }), schedule: "parking", current: { cron: "", text: "5분마다", notes: [] },

@@ -111,8 +111,8 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
 
 const LOOP_RESULTS = { success: "SUCCEEDED", failure: "FAILED", skipped: "SKIPPED", running: "RUNNING" } as const;
 
-export function LoopResult({ result }: Pick<OpsLoopRun, "result">) {
-  return <OpsStatusBadge domain="step" value={LOOP_RESULTS[result]} className={WRAPPING_BADGE} />;
+export function LoopResult({ result, interrupted }: Pick<OpsLoopRun, "result"> & { interrupted?: boolean }) {
+  return <OpsStatusBadge domain="step" value={interrupted ? "INTERRUPTED" : LOOP_RESULTS[result]} className={WRAPPING_BADGE} />;
 }
 
 /** 수집의 최근 실행. 앱의 프로세스 안에서 도는 수집은 실패하거나 건너뛴 까닭도 함께 적는다. */
