@@ -267,6 +267,41 @@ def test_database_source_due_manual_resume_and_changed_coordinate(setup_store):
     assert [row["target_key"] for row in source.sample()] == ["b"]
 
 
+def test_collection_targets_count_what_the_sensor_would_pick(setup_store):
+    from sqlalchemy import func, insert, update
+
+    source, targets = retry_source(setup_store)
+    seen = source.targets(START)
+    assert (seen.count, seen.due, seen.next_check_at) == (1, 1, None)  # 처음 보는 위치
+    assert source.has_work(START)
+
+    refresh_source(source, Resolver())
+    seen = source.targets(START)
+    assert (seen.count, seen.due) == (1, 0) and not source.has_work(START)
+    assert seen.next_check_at == six_months_after(START)
+    assert seen.min_interval == seen.max_interval == timedelta(days=183)
+
+    # 실패한 위치는 다시 시도할 때를 보인다. 때가 된 대상의 시각은 섞지 않는다.
+    with setup_store.engine.begin() as conn:
+        conn.execute(insert(targets), {
+            "target_key": "b", "longitude": 128, "latitude": 38,
+        })
+    resolver = Resolver()
+    resolver.fail = True
+    refresh_source(source, resolver)
+    retry = setup_store.row("b")["next_retry_at"].replace(tzinfo=UTC)
+    assert START < retry < six_months_after(START)
+    seen = source.targets(START)
+    assert (seen.count, seen.due, seen.next_check_at) == (2, 0, retry)
+    seen = source.targets(retry)
+    assert (seen.count, seen.due, seen.next_check_at) == (2, 1, six_months_after(START))
+    assert source.has_work(retry)
+
+    with setup_store.engine.begin() as conn:
+        conn.execute(update(targets).values(longitude=func.abs(targets.c.longitude) + 1))
+    assert source.targets(START).due == 2
+
+
 def test_provider_switch_with_identical_address_is_not_change(setup_store):
     resolver = Resolver()
     target = AddressTarget("a", 127, 37)

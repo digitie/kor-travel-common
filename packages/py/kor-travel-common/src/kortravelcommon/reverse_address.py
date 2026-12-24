@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     Table,
     and_,
+    case,
     func,
     insert,
     or_,
@@ -34,6 +35,12 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, Engine, make_url
 
 from kortravelcommon.backoff import backoff_seconds
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .collection_spec import CollectionTargets
+
+REFRESH_INTERVAL = timedelta(days=183)
+"""수집 화면에 보일 갱신 간격. 실제로는 마지막 확인일부터 달력 6개월이다(`six_months_after`)."""
 
 
 class ReverseAddressError(RuntimeError):
@@ -515,6 +522,31 @@ class DatabaseAddressSource:
             if not automatic:
                 return False
             return self._any(conn, self._due(now))
+
+    def targets(self, now: datetime | None = None) -> CollectionTargets:
+        """수집 화면에 보일 대상의 수와 다음 확인 때(`CollectionConsole(targets=…)`).
+
+        때가 됐는지는 감지기와 같은 규칙으로 정하고 쿼리 하나로 센다. 감지기가 스스로 시작하지 않는
+        설정이면 앱이 부르지 않고 ``CollectionTargets(count=0, due=0)``을 돌려준다.
+        """
+        from .collection_spec import CollectionTargets
+
+        now = now or datetime.now(UTC)
+        entries, due = self.store.entries, self._due(now)
+        at = case(
+            (entries.c.status == "error", entries.c.next_retry_at),
+            else_=entries.c.next_refresh_at,
+        )
+        statement = select(
+            func.count(), func.count(case((due, 1))), func.min(case((due, None), else_=at))
+        ).select_from(self._joined())
+        with self.store.engine.connect() as conn:
+            count, waiting, first = conn.execute(statement).one()
+        return CollectionTargets(
+            count=count, due=waiting, min_interval=REFRESH_INTERVAL,
+            max_interval=REFRESH_INTERVAL,
+            next_check_at=first and first.replace(tzinfo=first.tzinfo or UTC),
+        )
 
     def _failed(self) -> Any:
         return self.store.entries.c.status == "error"
