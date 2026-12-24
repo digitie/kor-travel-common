@@ -267,7 +267,7 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 | `gate` | PR | 다른 job의 결과를 모은 필수 검사 | ubuntu-24.04 | T-518 |
 | `workflows-selftest` | PR(`changes`가 정함), push `main`(경로 필터) | 재사용 워크플로를 fixture로 호출 | ubuntu-24.04 | T-010 |
 | `packages` | PR, push `main`·`codex/release-*` | `npm install -g npm@12.2.3` → `npm ci --engine-strict` → `npm run check:toolchain` → **커밋 생성물 `check`** → build → `check` → 생성물 Git diff → test → `npm pack` → 임시 디렉터리 tarball 설치. UI가 추가되면 T-201 승인 범위에서 webpack·Turbopack `next build` 스모크를 덧붙인다(D-10) | ubuntu-24.04 | T-101·T-201 |
-| `python-package` | PR(`changes`가 정함), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.12): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
+| `python-package` | PR(`changes`가 정함), push `main`, `workflow_dispatch`(`codex/release-*` push는 현재 없음 — 아래 ADR-014 문단의 `NOT_RUN`) | `recovery`(Python 3.14): `uv sync --locked` → ruff → pytest → `uv build` → 고지 파일 확인 → wheel 설치 import 스모크. `ops-postgres`: PostgreSQL 18 통합 시험 | ubuntu-24.04 | T-302 |
 | `common frontend` | PR(`changes`가 정함), push `main`, `workflow_dispatch` | 프런트 정책·lint·check·doctor·build·test·생성물 diff | ubuntu-24.04 | T-201 |
 | `consumer-smoke` | `workflow_dispatch`; 주간은 T-010a 검증 뒤 활성화 | `consumers.pins.json`(role·url·revision, ktdm runtime pin 형식) 패키지별 승인 소비자의 pinned SHA 체크아웃 → tarball 설치 → type-check + `next build` | ubuntu-24.04 | 실행기 T-010, 외부 dispatch T-010a |
 | `secret-scan` | PR, push `main`·`codex/release-*` | CI-42 패턴 | ubuntu-24.04 | T-009 |

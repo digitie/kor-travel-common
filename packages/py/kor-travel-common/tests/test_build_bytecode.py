@@ -2,7 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """실제 stdlib 대신 작은 전용 디렉터리에서 빌드 경계를 검증한다."""
 
-import dis
 import importlib.util
 import marshal
 import os
@@ -31,6 +30,18 @@ def cache(source):
     return Path(importlib.util.cache_from_source(str(source), optimization=""))
 
 
+def assert_optimize_zero(source, raw, docstring):
+    # 명령 이름은 Python 버전마다 달라, 같은 소스를 직접 컴파일한 결과와 비교한다.
+    code = marshal.loads(raw[16:])
+    assert code.co_consts[0] == docstring
+    kept, stripped = (
+        compile(source.read_bytes(), str(source), "exec", dont_inherit=True, optimize=level)
+        for level in (0, 1)
+    )
+    assert kept != stripped, "시험 소스에 assert가 있어야 한다."
+    assert code == kept
+
+
 def test_checked_hash_optimize_zero_and_environment_unchanged(stdlib, monkeypatch):
     before = dict(os.environ)
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
@@ -39,9 +50,7 @@ def test_checked_hash_optimize_zero_and_environment_unchanged(stdlib, monkeypatc
     assert raw[:4] == importlib.util.MAGIC_NUMBER
     assert struct.unpack("<I", raw[4:8])[0] == 3
     assert raw[8:16] == importlib.util.source_hash((stdlib / "sample.py").read_bytes())
-    code = marshal.loads(raw[16:])
-    assert code.co_consts[0] == "보존할 docstring."
-    assert any(i.opname == "LOAD_ASSERTION_ERROR" for i in dis.get_instructions(code))
+    assert_optimize_zero(stdlib / "sample.py", raw, "보존할 docstring.")
     assert sys.dont_write_bytecode is True
     assert os.environ == before
 
@@ -265,10 +274,8 @@ def test_source_directories_are_compiled_checked_hash_including_tests(app, tmp_p
         assert raw[:4] == importlib.util.MAGIC_NUMBER
         assert struct.unpack("<I", raw[4:8])[0] == 3
         assert raw[8:16] == importlib.util.source_hash(source.read_bytes())
-    code = marshal.loads(cache(app / "pkg" / "module.py").read_bytes()[16:])
-    # optimize 0: docstring·assert가 남는다.
-    assert code.co_consts[0] == "앱 docstring."
-    assert any(i.opname == "LOAD_ASSERTION_ERROR" for i in dis.get_instructions(code))
+    module = app / "pkg" / "module.py"
+    assert_optimize_zero(module, cache(module).read_bytes(), "앱 docstring.")
 
 
 def test_source_compileall_parameters_all_workers(app, monkeypatch):

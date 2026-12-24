@@ -1,6 +1,6 @@
 # T-519 전 프로젝트 Python 3.14 이전
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P2
 - Gate: 앱별 CI와 로컬 전체 시험, 실제 이미지 확인
 - 선행: 없음
@@ -30,7 +30,7 @@
 7. 권한 오류와 "없음": 3.14의 `Path.exists()`, `is_file()`, `is_dir()`은 상위 폴더에 들어갈 권한이 없으면 오류 대신 False를 돌려준다. 앱마다 "없으면 지나간다"거나 "없으면 지운다"는 확인을 찾아 `stat()`과 `FileNotFoundError` 처리로 바꾼다.
    - Map은 이전 전에 `infra/backup.py`의 `list_backup_artifacts`와 `list_db_backups`를 고친다. 빈 목록이 되면 `infra/file_registry_scan.py`가 등록된 백업을 모두 `missing`으로 바꾼다.
    - Manager(#758)와 common(#311)은 고쳤다. 다른 앱은 아직 찾아보지 않았다.
-8. common 시험: `packages/py/kor-travel-common/tests/test_build_bytecode.py:44`, `:271`의 두 시험이 3.14.11에서 실패한다. `assert`가 남았는지 볼 때 bytecode 이름 `LOAD_ASSERTION_ERROR`에 기대는데 3.14에서는 `LOAD_COMMON_CONSTANT`로 바뀌었다. 이름 대신 `python -O`로 컴파일한 결과와 다른지 등으로 확인한다. 나머지 패키지 시험은 3.14.11에서 통과했다.
+8. common 시험(고침, 2026-12-24): `test_build_bytecode.py`의 두 시험이 bytecode 이름 `LOAD_ASSERTION_ERROR`에 기대어 3.14에서 실패했다. 같은 소스를 직접 컴파일한 결과와 비교하게 바꿨다. common의 CI도 3.14로 올렸다. 앱이 모두 옮길 때까지 공통 패키지의 `requires-python`은 `>=3.12`, ruff 기준은 `py312`로 둔다. CI가 3.12로는 더 돌지 않으므로 그동안 새 패키지를 내면 3.12에서도 따로 시험한다.
 
 정적 검색에서 영향이 없던 것: multiprocessing(모두 `spawn` 명시), tarfile(모두 `filter` 명시), 제거된 표준 모듈, `asyncio.get_event_loop`.
 
