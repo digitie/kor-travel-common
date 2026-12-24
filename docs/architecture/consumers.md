@@ -430,4 +430,5 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 
 - `AdminLoginPage`에 `surfaceClassName`을 넘기는 앱은 `AdminFirstPasswordPage`에도 같은 값을 넘긴다. 넘기지 않는 앱은 두 화면의 바탕이 이미 같다.
 - 터치 화면에서 공용 단추, 입력 칸, 선택 상자, 표의 링크가 44px로 커진다. 채택할 때 터치 화면의 390px과 1100px 이상에서 표와 도구 줄을 한 번씩 본다. 아이콘 단추가 나란한 표의 칸, 입력 칸 안의 단추, 글 사이의 `variant="link"` 단추를 먼저 본다.
+- `StatStrip`: 어긋난 여백과 선을 고치려고 앱에 둔 CSS와 class를 지운다. 첫 칸이나 홀수 칸의 `padding-left`를 0으로 만드는 규칙은 반드시 지운다. 새 배치에서는 글이 왼쪽에서 잘린다. `Card`에는 `CardContent` 안에 넣는다. `classes.grid`를 선의 색 때문에만 넘기던 앱은 `classes.divider`로 바꾼다.
 - 터치 화면의 높이를 맞추려고 앱에 둔 CSS는 그대로 두어도 된다. 작게 두어야 하는 곳은 [RW-4](../standards/responsive-web.md)의 방법을 따른다.

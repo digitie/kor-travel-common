@@ -41,6 +41,20 @@ it("통계는 0과 누락·로딩을 구분하고 링크와 단위를 유지한�
   expect(screen.getByText("건")).toBeVisible();
   expect(screen.queryByText(/^(명|개)$/)).toBeNull();
 });
+it("통계의 여백과 선은 앱이 격자나 칸을 넘기면 앱의 것이다", () => {
+  const formatCount = (n: number | null) => String(n);
+  const items = [{ label: "값", value: 0 }, { label: "대기", value: 4 }];
+  const Own = createStatStrip({ ...links, formatCount, classes: { grid: "app-grid" } });
+  const Tinted = createStatStrip({ ...links, formatCount, classes: { divider: "[&>*]:border-app-line" } });
+  const { container } = render(<><Own items={items} /><Tinted items={items} /><Tinted items={items} framed /></>);
+  const [own, open, framed] = Array.from(container.querySelectorAll("dl"));
+  expect(own!.className).toBe("app-grid");
+  expect(own!.firstElementChild).toHaveClass("first:pl-0");
+  expect(open).toHaveClass("[&>*]:border-app-line", "-ml-[17px]");
+  expect(open!.firstElementChild).not.toHaveClass("first:pl-0");
+  expect(framed).toHaveClass("overflow-clip", "py-4");
+  expect(framed).not.toHaveClass("-ml-[17px]");
+});
 it("상세 목록은 원시 값만 복사하고 빈 링크를 만들지 않는다", () => {
   const Details = createDetailList({ ...links, ...copy });
   render(

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { expect, test, type Page } from "@playwright/test";
+
+/** 줄마다 글이 시작하는 자리(바깥 틀의 안쪽 기준)와 왼쪽 선이 실제로 보이는지. */
+function rows(page: Page, name: string) {
+  return page.locator(`[data-case="${name}"]`).evaluate((section) => {
+    section.scrollIntoView({ block: "center" });
+    const edge = section.querySelector<HTMLElement>("[data-edge]")!;
+    const start = edge.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(edge).paddingLeft);
+    const strip = section.querySelector<HTMLElement>("dl")!;
+    const found = new Map<number, { text: number; line: boolean; gap: number }[]>();
+    for (const cell of section.querySelectorAll<HTMLElement>("dl > div")) {
+      const box = cell.getBoundingClientRect();
+      const text = cell.querySelector("dt")!.getBoundingClientRect().left;
+      const width = Number.parseFloat(getComputedStyle(cell).borderLeftWidth);
+      // 테두리가 있으면 테두리 안쪽만 보인다. 없으면 잘린 자리가 눌리지 않는 것으로 안다.
+      const visible = getComputedStyle(strip).overflowX === "clip"
+        ? box.left >= strip.getBoundingClientRect().left + strip.clientLeft
+        : document.elementFromPoint(box.left + 0.5, box.top + box.height / 2) === cell;
+      const line = width === 1 && visible;
+      const row = Math.round(box.top);
+      found.set(row, [...(found.get(row) ?? []), { text: Math.round((text - start) * 10) / 10, line, gap: Math.round((text - box.left) * 10) / 10 }]);
+    }
+    return [...found.values()];
+  });
+}
+
+// 열의 수는 폭마다 한 줄, 여러 줄, 한 칸씩 쌓이는 때가 모두 나오는지 보려고 적는다.
+const COLUMNS: Record<number, Record<string, number>> = {
+  390: { "세 칸": 2, "네 칸, 폭마다 정한 열": 1, "일곱 칸": 2, "테두리": 2 },
+  768: { "세 칸": 3, "네 칸, 폭마다 정한 열": 2, "일곱 칸": 5, "테두리": 5 },
+  1100: { "세 칸": 3, "네 칸, 폭마다 정한 열": 2, "일곱 칸": 7, "테두리": 7 },
+  1440: { "세 칸": 3, "네 칸, 폭마다 정한 열": 4, "일곱 칸": 7, "테두리": 7 },
+};
+
+for (const [width, columns] of Object.entries(COLUMNS)) {
+  test(`숫자 요약 — ${width}px에서 줄마다 여백과 선이 같다`, async ({ page }) => {
+    await page.setViewportSize({ width: Number(width), height: 900 });
+    await page.goto("/stat-strip-contracts");
+    await expect(page.getByRole("heading", { name: "숫자 요약" })).toBeVisible();
+    for (const [name, count] of Object.entries(columns)) {
+      const found = await rows(page, name);
+      expect(found[0], name).toHaveLength(count);
+      for (const row of found) {
+        // 줄 맨 앞: 바깥 글과 같은 자리(테두리가 있으면 테두리 1px과 여백 16px 안쪽), 선 없음.
+        expect(row[0], name).toMatchObject({ text: name === "테두리" ? 17 : 0, line: false });
+        for (const cell of row.slice(1)) expect(cell, name).toMatchObject({ line: true, gap: 17 });
+        // 위아래 칸의 글이 세로로 맞는다.
+        row.forEach((cell, index) => expect(Math.abs(cell.text - found[0]![index]!.text), name).toBeLessThanOrEqual(0.2));
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(Number(width));
+  });
+}
+
+test("앱이 격자를 넘기면 여백과 선은 앱의 것이다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/stat-strip-contracts");
+  const cells = page.locator("[data-app-grid] dl > div");
+  expect(await cells.evaluateAll((all) => all.map((cell) => [getComputedStyle(cell).paddingLeft, getComputedStyle(cell).borderLeftWidth]))).toEqual([["0px", "0px"], ["16px", "1px"], ["16px", "1px"]]);
+});
