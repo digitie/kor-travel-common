@@ -30,6 +30,10 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./sheet-swipe": {
+      "types": "./dist/sheet-swipe.d.ts",
+      "import": "./dist/sheet-swipe.js"
+    },
     "./back-dismiss": {
       "types": "./dist/back-dismiss.d.ts",
       "import": "./dist/back-dismiss.js"

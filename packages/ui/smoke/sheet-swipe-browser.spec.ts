@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { expect, test, type Page } from "@playwright/test";
+
+// 시트를 손가락으로 민다. Chromium은 진짜 터치 입력(CDP)이라 브라우저의 스크롤까지 본다.
+// Playwright의 WebKit은 밀기를 보낼 수 없어 터치 이벤트를 만들어 보낸다. 훅의 판단만 보고 스크롤은 보지 못한다.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+const sheet = (page: Page) => page.getByTestId("sheet");
+const body = (page: Page) => page.getByTestId("body");
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const pageTop = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+const top = (page: Page) => body(page).evaluate(el => Math.round(el.scrollTop));
+
+type Point = { x: number; y: number };
+async function finger(page: Page, browserName: string) {
+  let at: Point = { x: 0, y: 0 };
+  let send: (type: "touchStart" | "touchMove" | "touchEnd", point?: Point) => Promise<unknown>;
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    send = (type, point) => session.send("Input.dispatchTouchEvent", { type, touchPoints: point ? [point] : [] });
+  } else {
+    send = async (type, point) => {
+      const spot = point ?? at;
+      // 터치 이벤트는 처음 닿은 요소에 계속 전달된다.
+      if (type === "touchStart") await page.evaluate(({ x, y }) => { document.querySelector("[data-touched]")?.removeAttribute("data-touched"); document.elementFromPoint(x, y)?.setAttribute("data-touched", ""); }, spot);
+      const touch = [{ identifier: 1, clientX: spot.x, clientY: spot.y }];
+      const live = point ? touch : [];
+      await page.locator("[data-touched]").dispatchEvent(type.toLowerCase(), { touches: live, targetTouches: live, changedTouches: touch }, { timeout: 5_000 });
+    };
+  }
+  const down = (point: Point) => { at = point; return send("touchStart", at); };
+  const move = async (to: Point, steps = 10) => {
+    const from = at;
+    for (let i = 1; i <= steps; i += 1) {
+      at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+      await send("touchMove", at);
+      await page.waitForTimeout(16);
+    }
+  };
+  const up = () => send("touchEnd");
+  const swipe = async (from: Point, dx: number, dy: number, hold = 0) => { await down(from); await move({ x: from.x + dx, y: from.y + dy }); if (hold) await page.waitForTimeout(hold); await up(); };
+  return { down, move, up, swipe };
+}
+async function middle(page: Page, id: string): Promise<Point> {
+  const box = (await page.getByTestId(id).first().boundingBox())!;
+  return { x: box.x + Math.min(box.width / 2, 120), y: box.y + Math.min(box.height / 2, 200) };
+}
+/** 시트가 다 움직여 멈춘 높이. */
+async function height(page: Page) {
+  let last = -1;
+  await expect.poll(async () => { const now = Math.round((await sheet(page).boundingBox())?.height ?? 0); const still = now === last; last = now; return still; }).toBe(true);
+  return last;
+}
+async function open(page: Page, name: string) {
+  await page.goto("/sheet-swipe-contracts");
+  await button(page, name).click();
+  await expect(sheet(page)).toBeVisible();
+  return height(page);
+}
+
+for (const name of ["펼치는 시트", "상세 틀"]) {
+  test.describe(name, () => {
+    test("위로 밀면 펼치고, 펼친 채 아래로 한 번 밀면 닫는다", async ({ page, browserName }) => {
+      const half = await open(page, name);
+      const touch = await finger(page, browserName);
+      await touch.swipe(await middle(page, "head"), 0, -200);
+      await expect(button(page, name === "상세 틀" ? "상세 줄이기" : "목록 줄이기")).toBeVisible();
+      expect(await height(page)).toBeGreaterThan(half + 200);
+      await touch.swipe(await middle(page, "head"), 0, 320);
+      await expect(sheet(page)).toHaveCount(0);
+    });
+
+    test("조금 밀면 제자리로 돌아오고 적어 둔 값이 남지 않는다", async ({ page, browserName }) => {
+      const half = await open(page, name);
+      const touch = await finger(page, browserName);
+      for (const dy of [30, -30]) {
+        await touch.swipe(await middle(page, "head"), 0, dy, 200);
+        await expect.poll(() => sheet(page).evaluate(el => ["transform", "height", "transition-duration"].map(key => (el as HTMLElement).style.getPropertyValue(key)).join(""))).toBe("");
+        expect(await height(page)).toBe(half);
+      }
+    });
+
+    test("내용은 맨 위에 있을 때만 아래로 밀어 닫는다", async ({ page, browserName }) => {
+      await open(page, name);
+      const touch = await finger(page, browserName);
+      await body(page).evaluate(el => { el.scrollTop = 400; });
+      await touch.swipe(await middle(page, "body"), 0, 150, 200);
+      await expect(sheet(page)).toBeVisible();
+      await body(page).evaluate(el => { el.scrollTop = 0; });
+      await touch.swipe(await middle(page, "body"), 0, 200);
+      await expect(sheet(page)).toHaveCount(0);
+    });
+  });
+}
+
+test("위로 길게 밀면 다 펼친 뒤 남은 만큼 내용이 스크롤된다", async ({ page, browserName }) => {
+  const half = await open(page, "펼치는 시트");
+  const touch = await finger(page, browserName);
+  const from = await middle(page, "body");
+  const room = 844 - 64 - half;
+  await touch.down(from);
+  await touch.move({ x: from.x, y: from.y - room - 60 }, 20);
+  await touch.up();
+  expect(await height(page)).toBe(844 - 64);
+  expect(Math.abs(await top(page) - 60)).toBeLessThanOrEqual(2);
+});
+
+test("스크롤한 내용 위에서 위로 밀어도 보던 자리를 잃지 않는다", async ({ page, browserName }) => {
+  const half = await open(page, "펼치는 시트");
+  const touch = await finger(page, browserName);
+  await body(page).evaluate(el => { el.scrollTop = 150; });
+  await touch.swipe(await middle(page, "body"), 0, -30, 200);
+  expect(await height(page)).toBe(half);
+  expect(await top(page)).toBe(150);
+  await touch.swipe(await middle(page, "body"), 0, -120, 200);
+  await expect(button(page, "목록 줄이기")).toBeVisible();
+  await height(page);
+  expect(await top(page)).toBe(150);
+});
+
+test("닫기만 하는 시트는 위로 밀어도 높이가 그대로고 아래로 밀면 닫힌다", async ({ page, browserName }) => {
+  const half = await open(page, "닫기만 하는 시트");
+  const touch = await finger(page, browserName);
+  await touch.swipe(await middle(page, "body"), 0, -150, 200);
+  expect(await height(page)).toBe(half);
+  if (browserName === "chromium") expect(await top(page)).toBeGreaterThan(80); // 브라우저가 내용을 스크롤한다.
+  await body(page).evaluate(el => { el.scrollTop = 0; });
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test("앱이 뺀 손잡이, 가로로 미는 줄, 입력 칸, 열린 작은 창에서는 밀지 않는다", async ({ page, browserName }) => {
+  await open(page, "펼치는 시트");
+  const touch = await finger(page, browserName);
+  await touch.swipe(await middle(page, "row-handle"), 0, 200);
+  await touch.swipe(await middle(page, "chips"), -90, 20);
+  await expect(sheet(page)).toBeVisible();
+  if (browserName === "chromium") expect(await page.getByTestId("chips").evaluate(el => el.scrollLeft)).toBeGreaterThan(30);
+  await page.getByLabel("메모").focus();
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toBeVisible();
+  await page.getByLabel("메모").blur();
+  await button(page, "더 보기").click();
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toBeVisible();
+  await button(page, "더 보기").click();
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toHaveCount(0); // 막던 것이 없어지면 같은 손짓으로 닫힌다.
+});
+
+test("단추와 키보드로도 펼치고 닫는다", async ({ page }) => {
+  const half = await open(page, "펼치는 시트");
+  await button(page, "목록 펼치기").focus();
+  await page.keyboard.press("Enter");
+  expect(await height(page)).toBeGreaterThan(half + 200);
+  await button(page, "닫기").focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test("움직임 줄이기에서는 놓자마자 닫힌다", async ({ page, browserName }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "펼치는 시트");
+  await sheet(page).evaluate(el => { const seen: string[] = []; (window as unknown as { seen: string[] }).seen = seen; new MutationObserver(() => seen.push((el as HTMLElement).style.transitionDuration)).observe(el, { attributes: true, attributeFilter: ["style"] }); });
+  const touch = await finger(page, browserName);
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toHaveCount(0);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.filter(value => value && parseFloat(value) !== 0)).toEqual([]);
+});
+
+test("시트를 아래로 밀어도 뒤 페이지가 움직이지 않는다", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "만든 터치 이벤트로는 브라우저의 스크롤이 일어나지 않는다. 아이폰에서 확인한다.");
+  const pull = async (name: string) => {
+    await open(page, name);
+    await page.evaluate(() => window.scrollTo(0, 100));
+    await (await finger(page, browserName)).swipe(await middle(page, "head"), 0, 90, 200);
+    return pageTop(page);
+  };
+  expect(await pull("밀기를 끈 시트")).toBeLessThan(100); // 훅이 없으면 페이지가 끌려 온다. 당겨서 새로고침도 이때 걸린다.
+  expect(await pull("펼치는 시트")).toBe(100);
+  expect(await pull("상세 틀")).toBe(100);
+});

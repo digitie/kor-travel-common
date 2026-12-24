@@ -203,6 +203,32 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
 - 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0px), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.
 - 고른 장소를 가려지지 않은 영역의 가운데로 옮기는 일은 지도를 가진 앱이 한다.
 
+### 시트를 손가락으로 밀기
+
+`useSheetSwipe`는 아래에서 올라온 시트의 손짓만 맡는다. 위로 밀면 펼치고 이어서 내용을 스크롤하며, 아래로 밀면 펼친 상태에서도 한 번에 닫는다. 내용 위에서 시작한 손짓은 내용이 맨 위일 때만 닫는다. 앱이 만든 시트와 `DetailSheet`에 모두 쓴다.
+
+```tsx
+import { useSheetSwipe } from "@kor-travel/ui/sheet-swipe";
+
+const [sheet, setSheet] = useState<HTMLElement | null>(null);
+const swiping = useSheetSwipe({
+  sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled: mobile, onClose,
+  expanded, fullHeight: () => window.innerHeight - 56, onExpand: () => setExpanded(true),
+});
+<DetailSheet ref={setSheet} expanded={expanded}
+  onClose={() => { if (!swiping.current) onClose(); }}
+  onExpandedChange={(next) => { if (!swiping.current) setExpanded(next); }} …>
+```
+
+- `expanded`, `fullHeight`, `onExpand`는 셋을 함께 준다. 펼치는 단계가 없는 시트는 셋을 모두 뺀다. `fullHeight`는 앱의 CSS가 정한 전체 높이와 같아야 놓았을 때 높이가 튀지 않는다.
+- `DetailSheet`도 머리글 끌기를 받는다. 위처럼 `swiping.current`일 때 두 콜백을 건너뛰어야 손짓 하나가 두 번 처리되지 않는다.
+- 같은 일을 하는 단추(펼치기·줄이기, 닫기)를 반드시 둔다. 훅은 키보드와 화면 읽기 프로그램을 대신하지 않는다.
+- 스크롤 상자에 `overscroll-behavior: contain`을 준다. 내용이 스크롤된 채 아래로 밀 때는 브라우저가 스크롤하므로, 없으면 뒤 페이지가 이어서 움직인다. `DetailSheetBody`에는 이미 있다.
+- 스크롤 상자 안에 붙은 머리글처럼 내용이 스크롤돼 있어도 밀려야 하는 곳에는 `data-sheet-grab`을 준다.
+- 줄을 끄는 손잡이는 `ignore` 선택자로 뺀다. 가로로 미는 줄, 입력 중인 칸, 시트 안에서 작은 창이 열린 때는 훅이 스스로 비킨다.
+- 시트의 모양과 높이, 뒤로 가기(`useBackDismiss`)는 앱이나 `DetailSheet`가 맡는다. 움직임 줄이기 설정에서는 놓자마자 바뀐다.
+- 시험은 Chromium의 실제 터치 입력과 WebKit에 만들어 보낸 터치 이벤트로 한다. 아이폰의 스크롤은 시험하지 못하므로 [채택 문서의 실기기 확인](../../docs/architecture/consumers.md#ui-1130에서-더할-것)을 따른다.
+
 ## 예시·검증
 
 `DagsterOperations`는 weather에서 추출한 운영 표시 컴포넌트다. `snapshot`, `onRefresh`,

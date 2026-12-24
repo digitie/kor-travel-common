@@ -229,6 +229,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `backDismiss` / `dialog`·`alert-dialog`·`confirm-dialog` | 기본 `false`. 켜면 뒤로 가기가 `onOpenChange(false)`(확인 창은 취소)를 부른다. 처리 중(`pending`)인 확인 창은 닫히지 않는다. 기본값을 바꾸는 것은 파괴 항목이다. |
 | `DetailSheet` / `detail-sheet` | `section[role=dialog][data-slot=detail-sheet]`, `aria-modal` 없음, `data-docked`·`data-expanded`(`true`\|`false`), 끄는 동안 `data-dragging`. `dockedQuery` 기본 `(min-width: 64rem)`. 이름은 `DetailSheetTitle`(`h2`)이나 `aria-label`로 준다. 패널 밖 입력칸과 다른 창의 Escape는 무시한다. |
 | `DetailSheetHandle`·`Header`·`Title`·`Close`·`Body` / `detail-sheet` | `detail-sheet-*`. 손잡이는 `상세 크게 보기`·`상세 줄이기` 버튼(`aria-expanded`·`aria-controls`)이며 넓은 화면에서는 그리지 않는다. 닫기 기본 이름 `닫기`. |
+| `useSheetSwipe` / `sheet-swipe` | `{sheet, scrollSelector, enabled, onClose, ignore?}`와, 함께 주거나 함께 빼는 `{expanded, fullHeight, onExpand}`. 손짓만 맡고 미는 동안 `true`인 ref를 돌려준다. 아래로 밀면 펼친 상태에서도 바로 `onClose`를 부른다. `[data-sheet-grab]`에서는 내용이 스크롤돼 있어도 아래로 민다. 시트에 `transform`·`height`·`transition-*`을 직접 적고 끝나면 지운다. 같은 일을 하는 단추는 앱이 둔다. |
 | `detail-sheet.css` | `@layer components`에 배치만 둔다. 공개 변수는 `--kt-detail-peek`·`-full`·`-width`·`-left`·`-z`다. 열린 채 바꿔도 패널을 다시 만들지 않는다. 앱은 `ref`로 실제 폭을 잰다. |
 
 관리 화면 지도의 오른쪽 상세는 계속 [`MapDetailOverlay`](map-controls.md)를 쓴다. `DetailSheet`는 사용자 지도처럼 모바일 높이 단계와 뒤로 가기가 필요한 화면에 쓴다.
