@@ -29,7 +29,9 @@ export function useImeSearch(options: ImeSearchOptions) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const submitted = useRef(value);
   const generation = useMemo(() => ({ inputKey }), [inputKey]);
-  const active = useRef<typeof generation | null>(null);
+  // 아직 붙지 않았으면 undefined다. 안쪽 칸은 먼저 붙으므로 그때 넘어온 글자(useTypedBeforeReady)도 받는다.
+  const active = useRef<typeof generation | null | undefined>(undefined);
+  const stale = () => active.current !== undefined && active.current !== generation;
   const revision = useRef(inputKey);
 
   const clearPending = useCallback(() => {
@@ -66,10 +68,10 @@ export function useImeSearch(options: ImeSearchOptions) {
   }
 
   function schedule() {
-    if (active.current !== generation) return;
+    if (stale()) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      if (active.current !== generation) return;
+      if (stale()) return;
       timer.current = undefined;
       const { normalize, onCommit } = latest.current;
       const next = normalize ? normalize(input.current) : input.current;
@@ -85,19 +87,19 @@ export function useImeSearch(options: ImeSearchOptions) {
     inputProps: {
       value: editState.draft,
       onChange(event: ChangeEvent<HTMLInputElement>) {
-        if (active.current !== generation) return;
+        if (stale()) return;
         const next = event.currentTarget.value;
         if (next === input.current) return;
         edit(next);
         if (!composing.current) schedule();
       },
       onCompositionStart() {
-        if (active.current !== generation) return;
+        if (stale()) return;
         clearTimeout(timer.current);
         composing.current = true;
       },
       onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
-        if (active.current !== generation) return;
+        if (stale()) return;
         if (!composing.current) return;
         composing.current = false;
         edit(event.currentTarget.value);

@@ -2,15 +2,20 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/input.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 공통 패키지 경로·아이콘·표현 계약 연결; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거)
+// Modified: 2026-11-11 — 공통 패키지 경로·아이콘·표현 계약 연결; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거); 2026-12-25 — React가 붙기 전에 적은 글자를 살린다
 "use client";
 
 import * as React from "react"
+import { useTypedBeforeReady } from "./typed-before-ready.js"
 import { cn } from "./utils.js"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
+  const field = React.useRef<HTMLInputElement>(null)
+  React.useImperativeHandle(ref, () => field.current as HTMLInputElement, [])
+  useTypedBeforeReady(field, props.value, props.onChange)
   return (
     <input
+      ref={field}
       type={type}
       data-slot="input"
       className={cn(
