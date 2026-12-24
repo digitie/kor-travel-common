@@ -234,6 +234,18 @@ it("임시 비밀번호로 로그인하면 새 비밀번호를 정한 뒤 앱으
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" })));
 });
 
+it("첫 비밀번호 화면은 넘긴 때만 로그인과 같은 메뉴 자리와 단추 색을 쓴다", async () => {
+  const { container, rerender } = render(<AdminFirstPasswordPage />);
+  expect(await screen.findByRole("button", { name: "비밀번호 변경" })).toBeVisible();
+  expect(container.querySelector('[data-kt-surface="rail"]')).toBeNull();
+  rerender(<AdminFirstPasswordPage brand="서비스" railService="forest" />);
+  const toned = Array.from(container.querySelectorAll('[data-kt-surface="rail"]'));
+  expect(toned).toEqual([screen.getByText("서비스").parentElement, screen.getByRole("button", { name: "비밀번호 변경" })]);
+  for (const element of toned) expect(element).toHaveAttribute("data-kt-service", "forest");
+  expect(toned[1]).toHaveClass("bg-(--kt-rail-bg)");
+  expect(toned[1]!.className).not.toMatch(/(^| )(hover:|active:)?bg-(kt-brand|primary)/);
+});
+
 it("이 구역이 여는 창마다 앱이 준 class를 더한다", async () => {
   answer.body = { ok: true, temporary: TEMPORARY };
   render(<AdminAccountsSection session={SESSION} dialogClassName="app-dialog sm:max-w-lg" />);
