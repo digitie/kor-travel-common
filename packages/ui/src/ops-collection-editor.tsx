@@ -47,6 +47,8 @@ const TITLES: Readonly<Record<string, string>> = {
   WAITS: "줄을 서서 늦게 시작합니다",
   RUNS_NOW: "저장하자마자 한 번 돌 수 있습니다",
   SKIPS_RUN: "다음 실행이 늦어집니다",
+  DELAYS_OTHERS: "다른 수집이 늦어집니다",
+  OVERLAP_LATER: "다른 날에 많이 겹칩니다",
 };
 const TIGHT = "[&_p:not(:last-child)]:mb-1";
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
