@@ -182,7 +182,7 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-516](tasks/T-516-version-freshness-report.md) | READY | P3 | 고정한 버전과 최신 버전을 비교하는 읽기 전용 도구 | 없음 |
 | [T-517](tasks/T-517-admin-port-access.md) | IN_PROGRESS | P2 | 관리 화면의 접속자 주소 설정과 로그인 실패 제한 통일 | 없음 |
 | [T-518](tasks/T-518-ci-speed-and-uniformity.md) | IN_PROGRESS | P2 | 프로젝트별 CI 대기 시간 줄이기와 구성 통일 | 없음 |
-| [T-519](tasks/T-519-python-314.md) | READY | P2 | 전 프로젝트 Python 3.14 이전 | 없음 |
+| [T-519](tasks/T-519-python-314.md) | IN_PROGRESS | P2 | 전 프로젝트 Python 3.14 이전 | 없음 |
 | [T-520](tasks/T-520-provider-key-store.md) | IN_PROGRESS | P2 | 관리 화면에서 바꾸는 외부 API 키의 암호화 저장 공용화 | 없음 |
 | [T-521](tasks/T-521-collection-schedule-spread.md) | IN_PROGRESS | P2 | 정기 수집·정리 작업의 간격과 시각 조정 | 없음 |
 | [T-522](tasks/T-522-schedule-settings.md) | IN_PROGRESS | P3 | 관리 화면에서 Dagster 수집 주기 바꾸기 | 없음 |

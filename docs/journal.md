@@ -1,3 +1,7 @@
+## 2026-12-24 — common CI를 Python 3.14로
+
+앱들이 3.14로 옮기기 시작해([T-519](tasks/T-519-python-314.md)) common의 CI와 재사용 workflow를 3.14로 올렸다. 3.14에서 실패하던 bytecode 시험 두 건은 명령 이름 대신 직접 컴파일한 결과와 비교한다. 패키지의 `requires-python`과 카탈로그는 그대로이고 릴리스는 만들지 않는다.
+
 ## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 기록
 
 제작 커밋 `921bb02bf8ca`에 태그 네 개를 달고 Release를 만들었다. 공개한 파일을 다시 받아 [UI](evidence/releases/ops-console-ui-1.10.0-catalog.md)와 [Python](evidence/releases/py-1.12.0.md) 제작 기록의 해시와 대조했고 모두 같다. Map의 시험 결과는 PR의 CI까지만 끝난 것으로 고쳐 적었다.
