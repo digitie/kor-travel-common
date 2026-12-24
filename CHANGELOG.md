@@ -11,6 +11,11 @@
 - **외부 작업을 기다리며 멈춘 실행(`SUSPENDED`)을 끝나지 않은 실행으로 센다.** 중복 실행 확인, 취소, 재실행 확인에 들어간다. 운영 계약의 `RunStatus`에 값이 하나 늘었다. Dagster 1.13.24처럼 이 상태가 없는 host에서도 조회가 그대로 된다. 자체 상태 목록을 둔 앱은 그 목록도 고친다.
 - `tools/check_action_scope.py`는 동작 기록을 SQL로 직접 읽으면서 계정 조건을 빠뜨린 곳을 찾는다.
 
+### standards
+
+- [backend-stack](docs/standards/backend-stack.md)을 [ADR-020](docs/adr/020-python-ui-scope-after-resurvey.md)과 1.x 패키지에 맞춰 다시 썼다. 철회한 규칙은 번호만 남긴다. 의존성을 잠그는 방법은 `uv.lock`과, 전이 의존성까지 적은 constraints·requirements 파일을 모두 받는다.
+- [ci-deploy](docs/standards/ci-deploy.md)와 [openapi](docs/standards/openapi.md)에서 만들지 않기로 한 공용 workflow를 지웠다.
+
 **Breaking:** 공용 상태 이름 "결과 확인 필요"를 "결과 미확정"으로 바꾼다. 이 글을 찾는 앱의 시험을 고친다. 확정 단추의 이름 "결과 확인 처리"는 그대로다.
 
 **되돌리기:** 앱의 채택 PR을 되돌리거나 직전 이미지로 바꾼다. DB를 되돌릴 일은 없다.

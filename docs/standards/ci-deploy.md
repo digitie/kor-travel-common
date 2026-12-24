@@ -1,6 +1,6 @@
 # kor-travel-common CI·배포·운영 규약
 
-이 문서는 [규칙 문서 색인](README.md)에 속한 재사용 워크플로 계약·CI 하드닝·포트·명명·컨테이너 최소 규약·redaction·common 자체 CI의 정본이다. 정본 지위: **확정 초안** — [브리프](../plan/design-brief.md) D-18·D-03·D-06·D-07을 규칙 ID `CI-n`으로 옮긴 것이며, 2·3단계 워크플로 실물(T-309·T-401)과 포트 확정(T-014)에서 대조해 확정하는 task가 남아 있다. 1단계 실물은 T-010에서 대조했다. 마지막 갱신: 2026-09-09, T-010 구현 대조.
+이 문서는 [규칙 문서 색인](README.md)에 속한 재사용 워크플로 계약·CI 하드닝·포트·명명·컨테이너 최소 규약·redaction·common 자체 CI의 정본이다. 마지막 갱신: 2026-12-25.
 
 릴리스 절차(태그·rc·CHANGELOG)는 [release](../runbooks/release.md), 소비자 도입 절차는 [consumer adoption](../runbooks/consumer-adoption.md), 버전 값은 [versions](versions.md)·`versions.json`이 정본이다. 이 문서는 계약과 기본값만 정한다.
 
@@ -48,16 +48,10 @@
 | Phase 1 | `versions-check.yml` | `name`, `repo`, `lockfiles`(JSON 경로 배열), `common-ref`(40자 SHA 또는 `vX.Y.Z`/`ci-vX.Y.Z` release tag), `common-repository`(기본 common) | caller head SHA checkout → common 고정 ref checkout → lockfile 목록의 정확한 파일만 검사 → `tools/check_versions.py` report + JSON + `$GITHUB_STEP_SUMMARY`. 등록 소비자는 `versions.json` key/alias를 확인하고, 미등록 `common-ci-report-fixture` 식별자는 `common-repository`와 호출자 저장소가 같은 workflows-selftest에서만 명시적 flag로 허용한다(D-07·D-30) | T-010 |
 | Phase 1 | `contrast-check.yml` | `name`, `common-ref`, `common-repository`(기본 common), `tokens-css`(`.kor-travel-common/packages/tokens/tokens.css`), `override-css`, `baseline`, `dark`(bool, 기본 false) | caller/common 고정 checkout → 입력 경로 검증 → `tools/kt_contrast.py` report. `--fail-new`를 주지 않아 baseline 신규 미달도 report로 남기며 승격은 소비자 task가 소유 | T-010 |
 | Phase 1 | `docs-check.yml` | `name`, `common-ref`, `common-repository`(기본 common), `link-check`(true), `redaction-scope`(`.`), `redaction-patterns-file`(`.prod-redaction-patterns`), `task-ledger`(false) | caller/common 고정 checkout → 경로 검증 → `tools/validate_document_links.py` → `check_prod_redaction.py --all` → `validate_plan.py`(조건) | T-010 |
-| Phase 3 | `openapi-drift.yml` | `python-version`, `installer`(`uv`), `install-args`, `export-command`, `spec-paths`(list), `mode`(`check` \| `git-diff`), `job-name` | install → export → `--check` 또는 `git diff --exit-code -- <spec-paths>` | T-309 |
-| Phase 3 | `typegen-drift.yml` | `node-version`(22), `npm-version`(빈값=동봉), `working-directory`, `check-command`(`npm run gen:types:check`), `job-name` | setup-node → `npm ci --no-audit --no-fund` → check-command | T-309 |
-| Phase 4 | `node-quality.yml` | `node-version`(22), `npm-version`, `working-directory`, `workspaces`(bool), `lockfile-integrity`(bool), `audit-level`(`high`), `ignore-scripts`(bool), `lint-max-warnings`(0), `typegen-check-command`, `test`(bool), `build-env`(JSON), `pre-lint-command`, `job-name` | checkout → setup-node(cache) → npm 핀(조건) → lockfile integrity(설치 전) → `npm ci` → `npm audit --audit-level=high --omit=dev`(차단) + dev 포함(비차단) → typegen(조건) → pre-lint 훅 → lint → type-check → test → build | T-401 |
-| Phase 4 | `python-quality.yml` | `python-version`(3.12), `working-directory`, `installer`(`uv`), `install-args`, `pre-install`, `ruff-format`(bool), `mypy-targets`, `import-linter`(bool), `alembic`(bool), `pytest-args`, `coverage-fail-under`, `db-image`, `db-env`, `post-test-command`, `job-name` | checkout → setup-python → setup-uv(조건) → pre-install → install(`--locked`) → `ruff check` → `ruff format --check`(조건) → mypy(조건) → lint-imports(조건) → alembic `upgrade head` + `check`(조건) → pytest → post-test | T-401(concierge CI 신설 T-451 선행) |
 | Phase 4 | `prometheus-rules-check.yml` | `name`, `common-ref`, `common-repository`(기본 common), `config`(기본 `prometheus-rules-lint.toml`), `promtool-image`(기본 Manager `PROMETHEUS_IMAGE`와 같은 `prom/prometheus:v2.53.1`) | caller/common 고정 checkout → immutable ref 확인 → `tools/prometheus_rules_lint.py`(규칙 파일 정적 검사) → 운영 이미지 `promtool check rules`·`promtool test rules`(시험 파일 필수) | T-509 |
 | 2026-12 | `policy-check.yml` | `config`(기본 `kor-travel-common.policy.toml`) | 앱과 이 workflow의 커밋을 checkout → `tools/policy.py`가 설정에 적은 검사를 모두 돌리고 실패한 이름을 모아 보인다. common 커밋을 입력으로 받지 않는다(CI-48) | T-518 |
 
 composite action은 `gate`(ADR-027), `setup-python-app`, `setup-node-app`이다. 옮기는 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다. 정책 검사별 재사용 workflow는 모든 앱이 `policy-check.yml`로 옮긴 뒤 지운다.
-
-`docker-build.yml`·`aggregate-gate.yml`·`secret-scan.yml`은 `ci` §2.1 후보이며 Phase 4 이후 수요가 확인될 때 추가한다(T-508 재평가 대상 아님, T-401 범위 판단).
 
 ### 3.3 호출 예시
 
@@ -87,32 +81,11 @@ jobs:
       common-ref: ci-v0.1.0
       override-css: packages/kor-travel-map-admin/frontend/src/app/globals.css
       baseline: packages/kor-travel-map-admin/frontend/contrast-baseline.json
-  openapi-drift:
-    uses: digitie/kor-travel-common/.github/workflows/openapi-drift.yml@ci-v0.1.0
-    with:
-      installer: uv
-      install-args: --locked --extra dev
-      export-command: python -m kortravelcommon.openapi export --app kortravelweather_api.app:app --output packages/kor-travel-weather-api/openapi.json --check
-      spec-paths: packages/kor-travel-weather-api/openapi.json
-      mode: check
-      job-name: openapi-drift
 ```
 
-### 3.4 앱별 도입 변경점(`ci` §2.2 요약)
+### 3.4 만들지 않는 것
 
-아래 표는 2026-09 조사 기준선의 도입 계획이다. 당시 npm11/Node20 표기는 현행 선택값이
-아니며 현재 Node/npm은 [ADR-018](../adr/018-exact-node-npm-build-toolchain.md)과
-`versions.json`의 정확 권고 patch·private anchor·engine-strict를 따른다.
-
-| 앱 | 유지할 앱 고유 job | 재사용 워크플로 | 선행 변경 | task |
-|---|---|---|---|---|
-| airport | `live-e2e`(required 제외 권고) | python-quality(uv, alembic ON)·node-quality(22)·openapi-drift·docs-check | ruff 설정 신설, prod 도메인 placeholder 치환, `*.local.md` gitignore | T-433·T-482 |
-| concierge | 없음(CI 신설) | python-quality·node-quality·docs-check·secret-scan | `.github` 신설, ruff 신설, production `frontend/Dockerfile`, uv lock | T-450·T-451 |
-| ktdm | 없음 | python-quality(uv 전환 후)·node-quality(20→22) | SHA 핀 관행 유지 | T-470·T-471 |
-| geo | 없음 | python-quality(GDAL `pre-install`, import-linter·mypy ON)·node-quality(20→22, typegen)·openapi-drift(check) | `openapi.yml` 통합, pre-commit `language: system` 전환 | T-440·T-483 |
-| map | `ci.yml` matrix·integration·fixture, `lint.yml` ledger·D2 lane, `docker-images.yml`, `postgis-only.yml` | openapi-drift·docs-check(redaction 이관)·node-quality(npm 12.0.1 입력, `pre-lint-command`로 `verify:*`) | required check 8개 이름 보전 | T-410·T-413 |
-| weather | `promtool`(`post-test-command`) | python-quality(uv, alembic ON)·node-quality(20→22, test ON)·openapi-drift(git-diff → check) | README·compose 도메인 redaction 결정 | T-460·T-481 |
-| pinvi | provenance·contract-pin·staleness·e2e·mobile·codex | node-quality(npm 11.19.1, lockfile, workspaces)·python-quality(ruff format ON, PostGIS) | required check 5개 이름 보전, path 필터 이중 선언 정리 | T-484 |
+앱의 lint, 형 검사, 시험, 빌드를 통째로 도는 공용 workflow(`node-quality`, `python-quality`)와 OpenAPI·생성 타입 비교 workflow는 만들지 않는다([ADR-020](../adr/020-python-ui-scope-after-resurvey.md)). 앱마다 하는 일이 달라 앱의 CI에 둔다. 공용 정책 검사는 `policy-check.yml`, 필수 검사의 판정은 composite action `gate`로 맞춘다.
 
 ## 4. 하드닝 기본값
 
