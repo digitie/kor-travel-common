@@ -10,6 +10,7 @@ export default function Page() {
   const [place, setPlace] = useState<string>();
   const [free, setFree] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(true);
   const map = useRef<HTMLDivElement>(null);
   const [marker, setMarker] = useState(false);
   const pin = useRef<HTMLDivElement>(null);
@@ -37,13 +38,17 @@ export default function Page() {
         <PopoverTrigger>더 보기</PopoverTrigger>
         <PopoverContent><button type="button" onClick={() => { setMenu(false); show("메뉴에서 연 장소"); }}>메뉴에서 상세 열기</button></PopoverContent>
       </Popover>
+      <Popover backDismiss={help}>
+        <PopoverTrigger>안내</PopoverTrigger>
+        <PopoverContent aria-label="안내 창"><input aria-label="안내 값" /><button type="button" onClick={() => setHelp(false)}>뒤로 가기 끄기</button></PopoverContent>
+      </Popover>
       <button type="button" onClick={() => show("첫 장소")}>상세 열기</button>
       <div ref={map} tabIndex={-1} data-testid="map" className="relative h-[30rem] w-full overflow-hidden bg-kt-surface-subtle">
         <div ref={pin} data-testid="marker" className="absolute top-2 right-2 size-11 bg-kt-brand" />
         <DetailSheet open={place !== undefined} contentKey={place} onClose={() => setPlace(undefined)} finalFocus={marker ? map : undefined}>
           <DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
           <DetailSheetBody>
-            <Popover><PopoverTrigger>영업시간</PopoverTrigger><PopoverContent aria-label="영업시간 창">매일 9시</PopoverContent></Popover>
+            <Popover backDismiss><PopoverTrigger>영업시간</PopoverTrigger><PopoverContent aria-label="영업시간 창">매일 9시</PopoverContent></Popover>
           </DetailSheetBody>
         </DetailSheet>
       </div>

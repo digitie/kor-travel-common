@@ -77,6 +77,37 @@ for (const keyboard of [false, true]) {
       });
     }
 
+    for (const [how, close] of [["Escape", escape], ["바깥 누르기", outside], ["뒤로 가기", (page: Page) => page.goBack()]] as const) {
+      test(`뒤로 가기를 켠 Popover — ${how}`, async ({ page }) => {
+        await press(page, "안내");
+        await expect(page.getByLabel("안내 값")).toBeFocused();
+        await close(page);
+        await expect(page.getByLabel("안내 값")).toHaveCount(0);
+        await expect(button(page, "안내")).toBeFocused();
+        expect(new URL(page.url()).pathname).toBe("/focus-return-contracts");
+        await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(0);
+      });
+    }
+
+    test("열어 둔 채 끄면 창은 남고 뒤로 가기는 창을 닫지 않는다", async ({ page }) => {
+      await press(page, "안내");
+      await button(page, "뒤로 가기 끄기").click();
+      await expect(page.getByLabel("안내 값")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(0);
+    });
+
+    test("DetailSheet 안의 Popover는 뒤로 가기로 그것만 닫힌다", async ({ page }) => {
+      await press(page, "상세 열기");
+      await press(page, "영업시간");
+      await expect(page.getByText("매일 9시")).toBeVisible();
+      await page.goBack();
+      await expect(page.getByText("매일 9시")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "첫 장소" })).toBeVisible();
+      await expect(button(page, "영업시간")).toBeFocused();
+      await page.goBack();
+      await expect(button(page, "상세 열기")).toBeFocused();
+    });
+
     test("DetailSheet 안의 Popover는 Escape로 그것만 닫힌다", async ({ page }) => {
       await press(page, "상세 열기");
       await press(page, "영업시간");

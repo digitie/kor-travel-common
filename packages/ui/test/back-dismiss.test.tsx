@@ -7,6 +7,7 @@ import { BackDismissRoot, dismissTopLayer, useBackDismiss } from "../src/back-di
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogTitle } from "../src/alert-dialog";
 import { ControlledConfirm } from "../src/confirm-dialog";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../src/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../src/popover";
 
 const pause = (ms: number) => act(() => new Promise<void>(resolve => setTimeout(resolve, ms)));
 /** 이동과 되돌림이 이어질 수 있어 주소와 기록이 더 바뀌지 않을 때까지 기다린다. */
@@ -442,4 +443,31 @@ it("닫으면서 전화 앱을 열어 정리하지 못한 기록에서 뒤로 �
   expect(history.state.ktBack.above).toBe(1);
   await back();
   expect(location.pathname).toBe("/previous");
+});
+
+it("Popover는 뒤로 가기로 맨 위의 것만 닫고, 끄면 방문 기록을 남기지 않는다", async () => {
+  function Station({ mobile }: { mobile?: boolean }) {
+    const [open, setOpen] = useState(true);
+    useBackDismiss({ open, onDismiss: () => setOpen(false) });
+    return <>{open && <p>상세</p>}<Popover backDismiss={mobile}><PopoverTrigger>안내</PopoverTrigger><PopoverContent>설명</PopoverContent></Popover></>;
+  }
+  const view = render(<Station mobile />);
+  await settle();
+  await click("안내");
+  expect(history.length).toBe(start + 2);
+  // 열린 채 넓은 화면이 되면 이 풍선의 기록만 치우고 풍선은 그대로 둔다. 다시 좁아지면 다시 더한다.
+  view.rerender(<Station mobile={false} />);
+  await settle();
+  expect(screen.getByText("설명")).toBeVisible();
+  expect(history.state.ktBack.above).toBe(1);
+  view.rerender(<Station mobile />);
+  fireEvent.pointerUp(document.body);
+  await settle();
+  expect(history.state.ktBack.above).toBe(2);
+  await back();
+  expect(screen.queryByText("설명")).toBeNull();
+  expect(screen.getByText("상세")).toBeVisible();
+  await back();
+  expect(screen.queryByText("상세")).toBeNull();
+  await expectNoTrace();
 });
