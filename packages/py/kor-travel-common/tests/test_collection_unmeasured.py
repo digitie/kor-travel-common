@@ -4,21 +4,37 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import time
+from datetime import datetime, timedelta
 
 import pytest
 
 pytest.importorskip("sqlalchemy")
 pytest.importorskip("pydantic")
 
-from kortravelcommon.ops.collection_console import _measuring_since, _unmeasured
+from kortravelcommon.ops.collection_console import _unmeasured
+from kortravelcommon.ops.models import KST
 
-NOW = datetime(2026, 12, 24, 3, 0, tzinfo=UTC)
-SINCE = NOW - timedelta(days=2)
+AT = datetime(2026, 12, 24, 12, 0, tzinfo=KST)
+NOW = AT.replace(tzinfo=None)
+"""화면이 쓰는 지금. 시간대를 뗀 한국 시각이다."""
+SINCE = AT - timedelta(days=2)
+
+
+@pytest.fixture(autouse=True, params=["UTC", "Asia/Seoul"])
+def _process_zone(request, monkeypatch):
+    """컨테이너는 보통 UTC로 돈다. 프로세스의 시간대가 답을 바꾸면 안 된다."""
+    if not hasattr(time, "tzset"):
+        pytest.skip("이 운영체제에서는 프로세스의 시간대를 바꿀 수 없다")
+    monkeypatch.setenv("TZ", request.param)
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 def _run(seconds: float | None, *, ended: timedelta = timedelta(hours=1)) -> dict[str, object]:
-    end = (NOW - ended).timestamp()
+    end = (AT - ended).timestamp()
     return {
         "runId": "r", "startTime": end - (seconds or 0),
         "endTime": None if seconds is None else end,
@@ -39,9 +55,3 @@ def _run(seconds: float | None, *, ended: timedelta = timedelta(hours=1)) -> dic
 ])
 def test_why_the_last_run_has_no_load(run, rows, since, why) -> None:
     assert _unmeasured(run, rows, since, NOW) == why
-
-
-def test_measuring_since_is_the_oldest_record() -> None:
-    rows = {"a": [{"started_at": NOW}, {"started_at": SINCE}], "b": [{"started_at": NOW}], "c": []}
-    assert _measuring_since(rows) == SINCE
-    assert _measuring_since({}) is None

@@ -352,6 +352,7 @@ it.each([
   ["확인 시각만 모름", sensor({ next_check_at: null }), "대상마다 다름6시간~7일마다, 대상 24개확인 시각 모름"],
   ["대상이 없는 까닭", sensor({ count: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, none_reason: "인증키를 넣지 않음" }), "인증키를 넣지 않음—"],
   ["간격이 하나로 정해짐", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 600 }), "10분마다정해진 시각 없음"],
+  ["간격이 분으로 떨어지지 않음", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 90 }), "1분 30초마다정해진 시각 없음"],
   ["간격이 정해졌고 대상을 셈", sensor({ interval_seconds: 600 }), "10분마다대상 24개오늘 12:10 (가장 빠른 대상)"],
   ["감지기를 끔", sensor({ due: 2 }, { enabled: false }), "대상마다 다름6시간~7일마다, 대상 24개꺼 둠"],
 ])("감지기 수집 목록: %s", async (_name, collection, text) => {

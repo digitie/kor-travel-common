@@ -41,7 +41,6 @@ CollectionConsole(CATALOG, …, targets={"channel_scan": channel_targets})
 | `due` | 이미 확인할 때가 된 대상의 수 |
 | `min_interval`, `max_interval` | 켜진 대상의 가장 짧은 간격과 긴 간격 |
 | `next_check_at` | 아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각. 시간대를 함께 준다 |
-
 | `none_reason` | 대상이 없는 까닭. 예: "인증키를 넣지 않음", "설정에서 꺼 둠". `count`가 0일 때만 적고, 화면은 "대상 없음" 대신 보인다. 운영자도 보므로 키의 이름과 값, 주소를 적지 않는다 |
 
 ### 간격이 하나로 정해진 감지기

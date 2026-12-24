@@ -32,6 +32,7 @@ __all__ = [
     "collection_load_tables",
     "delete_old_loads",
     "keep_watching",
+    "measuring_since",
     "recent_loads",
     "recent_loads_by_job",
     "running_loads",
@@ -189,6 +190,14 @@ def _measured(loads: Table) -> ColumnElement[bool]:
     from sqlalchemy import and_
 
     return and_(loads.c.finished.is_(True), loads.c.peak_rss_bytes > 0)
+
+
+def measuring_since(conn: Connection, tables: tuple[Table, Table]) -> datetime | None:
+    """남아 있는 가장 오래된 부하 기록의 시작. 그 전 실행은 재기 전이거나 기록을 지운 것이다."""
+    from sqlalchemy import func, select
+
+    loads = tables[0]
+    return conn.execute(select(func.min(loads.c.started_at)).where(_measured(loads))).scalar()
 
 
 def recent_loads(

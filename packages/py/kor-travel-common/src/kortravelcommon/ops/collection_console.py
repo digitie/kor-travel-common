@@ -26,6 +26,7 @@ from ..collection_load import (
     STALE_SECONDS,
     SURELY_MEASURED_SECONDS,
     keep_watching,
+    measuring_since,
     recent_loads,
     recent_loads_by_job,
     running_loads,
@@ -40,6 +41,7 @@ from ..collection_spec import (
     SensorCollection,
     cron_said,
     cron_view,
+    interval_ok,
     locked_reason,
     span_text,
     spec_payload,
@@ -525,6 +527,9 @@ class CollectionConsole:
         """
         self._sensors = {spec.name: spec for spec in catalog.sensors}
         self._targets = dict(targets or {})
+        # 간격은 운영의 설정값일 수 있어 CI 검사만으로는 모자란다.
+        if bad := [name for name, spec in self._sensors.items() if not interval_ok(spec.interval)]:
+            raise ValueError(f"interval은 1초 이상의 timedelta여야 합니다: {bad}")
         # 간격이 하나로 정해진 수집은 대상을 세지 않아도 된다.
         needed = {name for name, spec in self._sensors.items() if spec.interval is None}
         if wrong := (needed - self._targets.keys()) | (self._targets.keys() - self._sensors.keys()):
@@ -773,6 +778,7 @@ class CollectionConsole:
         server: _Server | None,
         last: Mapping[str, dict[str, Any]],
         loads: Mapping[str, Sequence[Mapping[str, Any]]],
+        since: datetime | None,
         blocks: Mapping[str, str],
         now: datetime,
         outlook: _Outlook | None,
@@ -837,7 +843,7 @@ class CollectionConsole:
             ),
             last_run=_last_run(run) if run else None,
             last_load=_load_model(rows[0], rows[1:]) if rows else None,
-            last_run_unmeasured=_unmeasured(run, rows, _measuring_since(loads), now),
+            last_run_unmeasured=_unmeasured(run, rows, since, now),
             crowded_runs=crowded_runs, crowd=crowd, often=often, recent_together=together,
             edit=OpsCollectionEdit(
                 editable=sorted(spec.edit.editable),  # type: ignore[arg-type]
@@ -893,12 +899,17 @@ class CollectionConsole:
             others=[self._label(server, key) for key in worst.others],
         )
 
+    def _recorded(
+        self, conn: Connection,
+    ) -> tuple[dict[str, list[Mapping[str, Any]]], datetime | None]:
+        """작업마다 최근 부하 기록과, 재기 시작한 때."""
+        return recent_loads_by_job(conn, self._loads), measuring_since(conn, self._loads)
+
     async def _items(self, caller: ActionAccess, specs: Sequence[CollectionSpec]) -> tuple[
         list[OpsCollection], _Server | None, dict[str, ScheduleSetting],
     ]:
-        settings, server, blocks, loads = await asyncio.gather(
-            self._settings(), self._server_or_none(), self._blocks(),
-            self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
+        settings, server, blocks, (loads, since) = await asyncio.gather(
+            self._settings(), self._server_or_none(), self._blocks(), self._db(self._recorded),
         )
         last: Mapping[str, dict[str, Any]] = {}
         outlook = None
@@ -909,7 +920,7 @@ class CollectionConsole:
         def build() -> list[OpsCollection]:
             return [
                 self._item(spec, caller=caller, settings=settings, server=server, last=last,
-                           loads=loads, blocks=blocks, now=now, outlook=outlook)
+                           loads=loads, since=since, blocks=blocks, now=now, outlook=outlook)
                 for spec in specs
             ]
 
@@ -932,13 +943,12 @@ class CollectionConsole:
         """감지기로 도는 수집. 정해진 시각이 없어 다음 회차와 겹침을 말하지 않는다."""
         if not specs:
             return []
-        server, loads, on, *targets = await asyncio.gather(
-            self._server_or_none(),
-            self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
+        server, (loads, since), on, *targets = await asyncio.gather(
+            self._server_or_none(), self._db(self._recorded),
             self._sensors_on.get(lambda: read_sensors(self._graphql, location=self._location)),
             *(self._targets_of(spec.name) for spec in specs),
         )
-        now, since = self._now(), _measuring_since(loads)
+        now = self._now()
         last = await self._last_runs(server) if server is not None else {}
         together = server.together if server is not None else None
         return [
@@ -1739,13 +1749,6 @@ def _last_run(run: Mapping[str, Any]) -> OpsCollectionRun:
     )
 
 
-def _measuring_since(
-    loads: Mapping[str, Sequence[Mapping[str, Any]]],
-) -> datetime | None:
-    """남아 있는 가장 오래된 부하 기록의 시작. 그 전 실행은 재기 전이거나 기록을 지운 것이다."""
-    return min((row["started_at"] for rows in loads.values() for row in rows), default=None)
-
-
 def _unmeasured(
     run: Mapping[str, Any] | None, rows: Sequence[Mapping[str, Any]], since: datetime | None,
     now: datetime,
@@ -1757,7 +1760,7 @@ def _unmeasured(
     if any(row["run_id"] == run["runId"] for row in rows):
         return None
     # 끝난 실행은 15초마다 한꺼번에 저장한다. 막 끝난 실행은 아직 말하지 않는다.
-    if start < since.timestamp() or now.timestamp() - end < STALE_SECONDS:
+    if start < since.timestamp() or _aware(now).timestamp() - end < STALE_SECONDS:
         return None
     return "too_short" if end - start < SURELY_MEASURED_SECONDS else "missed"
 

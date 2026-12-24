@@ -128,6 +128,8 @@ class World:
     history: list[dict[str, Any]] = field(default_factory=list)
     active: list[dict[str, Any]] | None = None
     others: list[dict[str, Any]] = field(default_factory=list)
+    last: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
+    """작업마다 마지막 실행의 시작과 끝. 없으면 옛날에 1분 돈 실행이다."""
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         self.calls.append(query.split("(")[0].split("{")[0].split()[1])
@@ -170,6 +172,9 @@ class World:
         if "OpsLastRuns" in query:
             return {name.replace("f", "r"): {"results": [
                 {"runId": "a" * 36, "status": "SUCCESS", "startTime": 1.0, "endTime": 61.0}
+                if (run := self.last.get(asked["pipelineName"])) is None else
+                {"runId": "z" * 36, "status": "SUCCESS",
+                 "startTime": run[0].timestamp(), "endTime": run[1].timestamp()}
             ]} for name, asked in variables.items()
                 if asked["pipelineName"] in ("ferry_job", "source_scan")}
         if "OpsTogether" in query:
@@ -1168,6 +1173,47 @@ async def test_reason_for_no_targets(world: World) -> None:
     console = world.console(catalog=WITH_SENSOR, targets={"channel_scan": off})
     item = (await _get(console, "/collections"))["items"][-1]
     assert (item["targets"]["count"], item["targets"]["none_reason"]) == (0, "인증키를 넣지 않음")
+
+
+@pytest.mark.parametrize(("seconds", "ago", "why"), [
+    (4, 3600, "too_short"), (600, 3600, "missed"), (100, 5, None),
+])
+async def test_list_says_why_the_last_run_has_no_load(
+    world: World, seconds: int, ago: int, why: str | None,
+) -> None:
+    now = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+    end = now - timedelta(seconds=ago)
+    world.last = dict.fromkeys(
+        ("ferry_job", "source_scan"), (end - timedelta(seconds=seconds), end)
+    )
+
+    async def targets() -> CollectionTargets:
+        return CollectionTargets(count=1, due=0)
+
+    console = world.console(
+        catalog=WITH_SENSOR, targets={"channel_scan": targets},
+        now=lambda: datetime(2026, 12, 22, 18, 0),  # 시간대를 뗀 한국 시각
+    )
+
+    async def shown() -> list[str | None]:
+        items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+        return [items[name]["last_run_unmeasured"] for name in ("ferry", "channel_scan")]
+
+    assert await shown() == [None, None]  # 아직 아무것도 재지 않은 앱
+    # 자주 도는 작업의 최근 30개만 보면 재기 시작한 때를 몇 시간 전으로 잘못 안다.
+    rows = [_load(f"often-{i}", 0) | {
+        "job_name": "often", "started_at": end + timedelta(minutes=1) - timedelta(minutes=5 * i),
+    } for i in range(1, 60)]
+    async with world.engine.begin() as conn:
+        await conn.execute(insert(world.loads[0]), rows)
+    assert await shown() == [why, why]
+
+
+async def test_interval_from_settings_is_checked_when_the_console_is_made(world: World) -> None:
+    for wrong in (600, timedelta(0)):
+        catalog = replace(WITH_SENSOR, sensors=(replace(SCAN, interval=wrong),))
+        with pytest.raises(ValueError, match="channel_scan"):
+            world.console(catalog=catalog)
 
 
 async def test_run_measured_only_at_its_end_is_not_a_record(world: World) -> None:

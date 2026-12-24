@@ -405,6 +405,11 @@ def _check_described(spec: _Described) -> list[tuple[str, str]]:
     ]
 
 
+def interval_ok(value: object) -> bool:
+    """`SensorCollection.interval`에 적을 수 있는 값인지."""
+    return value is None or (isinstance(value, timedelta) and value >= timedelta(seconds=1))
+
+
 def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
     found = []
     taken = {*catalog.schedules, *(spec.schedule for spec in catalog.specs)}
@@ -424,9 +429,7 @@ def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
             problems.append((
                 "job", "코드 위치에 없는 job입니다. 이름과 CollectionCatalog.jobs를 봅니다.",
             ))
-        if spec.interval is not None and not (
-            isinstance(spec.interval, timedelta) and spec.interval >= timedelta(seconds=1)
-        ):
+        if not interval_ok(spec.interval):
             problems.append(("interval", "1초 이상의 timedelta여야 합니다."))
         found += [SpecProblem(spec.name, name, message) for name, message in problems]
     return found
@@ -476,9 +479,12 @@ def cron_text(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
 
 
 def span_text(value: timedelta) -> str:
-    """``6시간``, ``7일``, ``90분``, ``30초``."""
-    if value < timedelta(minutes=1):
-        return f"{max(1, round(value.total_seconds()))}초"
+    """``6시간``, ``7일``, ``90분``, ``1분 30초``, ``30초``. 한 시간이 넘으면 초는 적지 않는다."""
+    minutes, seconds = divmod(max(1, round(value.total_seconds())), 60)
+    if not minutes:
+        return f"{seconds}초"
+    if seconds and minutes < 60:
+        return f"{minutes}분 {seconds}초"
     minutes = round(value.total_seconds() / 60)
     for size, unit in ((1440, "일"), (60, "시간")):
         if minutes >= size and minutes % size == 0:
