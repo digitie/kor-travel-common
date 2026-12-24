@@ -103,7 +103,7 @@ export function useClusterZoom(scopeKey: string, { markers = '.maplibregl-marker
     map.on("moveend", moved);
   }, [announce, clear]);
 
-  const token = useCallback((map: ClusterZoomMap): ClusterZoomToken | null => {
+  const issue = useCallback((map: ClusterZoomMap): ClusterZoomToken | null => {
     const expansion = current.current;
     return expansion?.map === map ? { expansion, range: rangeOf(map) } : null;
   }, []);
@@ -125,5 +125,5 @@ export function useClusterZoom(scopeKey: string, { markers = '.maplibregl-marker
     return () => cancelAnimationFrame(frame);
   }, [arrival, clear, result]);
 
-  return { status, begin, token, settle, cancel, clear };
+  return { status, begin, token: issue, settle, cancel, clear };
 }
