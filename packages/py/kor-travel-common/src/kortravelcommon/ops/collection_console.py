@@ -142,6 +142,7 @@ _DEFAULT_CROWD_LIMIT = 4
 _HISTORY_DAYS = 3
 _FORECAST_DAYS = 7
 _ANSWERS = 32
+_OUTLOOK_SECONDS = 3600
 _BREATH = 0.001
 """계산이 한 번 끝날 때마다 쉬는 초."""
 _MUCH_MORE = 0.24
@@ -378,19 +379,35 @@ class _Outlook:
     _answers: dict[tuple[PlannedJob, datetime], tuple[
         Forecast | None, dict[tuple[str, str], float]
     ]] = field(default_factory=dict)
+    made: float = field(default_factory=monotonic)
+
+    def fits(self, server: _Server) -> bool:
+        """``server``로 다시 계산할 만큼 달라지지 않았다. 실행 기록이 몇 개 늘어난 것만으로는 답이
+        거의 바뀌지 않아 한 시간에 한 번만 다시 센다."""
+        old = self.server
+        if old is server or (old.jobs, old.limits) == (server.jobs, server.limits):
+            return True
+        return (
+            monotonic() - self.made < _OUTLOOK_SECONDS and old.limits == server.limits
+            and [_enough(job) for job in old.jobs] == [_enough(job) for job in server.jobs]
+        )
+
+    def job(self, job: PlannedJob) -> PlannedJob:
+        """계산해 둔 답과 같은 기록을 쓴다. 꺼 둔 수집은 그대로다."""
+        return next((item for item in self.server.jobs if item.key == job.key), job)
 
     def change(
         self, job: PlannedJob, now: datetime, stop: Callable[[], bool]
     ) -> tuple[Forecast | None, dict[tuple[str, str], float]]:
         """``job``을 그 주기로 돌릴 때의 예상과, 다른 수집이 늦게 시작하는 날의 비율.
 
-        다음 한 주에 돌지 않는 주기면 다음에 도는 날부터 보고, 다른 수집은 비운다. 창에서 같은
-        값을 다시 고르면 앞의 답을 준다.
+        다음 한 주에 돌지 않는 주기면 다음에 도는 날부터 보고, 다른 수집은 비운다. 계산한 뒤에
+        새로 생긴 수집도 그렇다. 창에서 같은 값을 다시 고르면 앞의 답을 준다.
         """
         asked = (job, _midnight(now))
         if asked not in self._answers:
             start, days = _window(job.cron, now)
-            if start == self.world.start:
+            if start == self.world.start and self.world.knows(job):
                 answer = self.world.change(job, stop=stop)
             else:
                 jobs = [*(item for item in self.server.jobs if item.key != job.key), job]
@@ -681,7 +698,7 @@ class CollectionConsole:
         day = _midnight(self._now())
         crons = _crons(server)
         old = self._usable(server)
-        if old is None or old.day != day or old.server is not server:
+        if old is None or old.day != day or not old.fits(server):
             looking = self._looking
             if looking is None or self._looking_for != crons:
                 for task in (looking, self._advising):
@@ -1324,7 +1341,8 @@ class CollectionConsole:
         else:
             # 앞의 계산이 끝난 뒤에 차례가 왔으면 그 답을 쓴다.
             outlook = self._usable(server) or outlook or self._sketch(server, now, stop)
-            will, waits = outlook.change(replace(mine, cron=counted(after)), now, stop)
+            asked = replace(outlook.job(mine), cron=counted(after))
+            will, waits = outlook.change(asked, now, stop)
             was = outlook.found.get(key) or outlook.change(mine, now, stop)[0]
             if _too_short(mine):
                 was = will = None
@@ -1336,8 +1354,8 @@ class CollectionConsole:
                 start, days = _window(counted(after), now)
                 others = [job for job in outlook.server.jobs if job.key != key]
                 drawn = replay(
-                    [*others, replace(mine, cron=counted(after))], start, days, will.seen[shown],
-                    total=server.total, day=_midnight(shown),
+                    [*others, asked], start, days, will.seen[shown],
+                    total=outlook.server.total, day=_midnight(shown),
                 )
             warnings += self._others_wait(server, outlook, waits)
             warnings += self._later_overlap(
