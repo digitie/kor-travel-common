@@ -15,8 +15,19 @@ for (const width of [320, 390, 1280]) {
     await page.evaluate(() => document.fonts.ready);
     await expect(user).toHaveValue("admin");
     await expect(main.getByRole("combobox")).toHaveCount(0);
+    // PC는 왼쪽 메뉴 자리, 좁은 화면은 위쪽 띠가 메뉴 색이다. 입력 칸은 남은 자리의 가운데에 온다.
+    const rail = main.locator("[data-slot=admin-login-rail]");
+    const railBox = (await rail.boundingBox())!;
+    const railWidth = width >= 1024 ? 256 : 0;
+    expect(railBox.x).toBe(0);
+    expect(railBox.y).toBe(0);
+    expect(railBox.width).toBe(railWidth || width);
+    if (railWidth) expect(railBox.height).toBe(800);
+    const railColor = await rail.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(railColor).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(submit).toHaveCSS("background-color", railColor);
     const box = (await form.boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - (railWidth + width) / 2)).toBeLessThan(2);
     for (const control of [user, secretInput, submit]) {
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
