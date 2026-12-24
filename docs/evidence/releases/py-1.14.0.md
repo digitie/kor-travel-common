@@ -1,5 +1,7 @@
 # Python 1.14.0 후보 제작 기록
 
+이 후보는 발행하지 않는다. 앱에서 찾은 것을 고친 UI 1.12.1과 Python 1.14.1로 대신한다.
+
 제작 커밋은 `8fb7e957931e29d9c5170296eb411e240a078da8`이다. 설치 경로는 `packages/py/kor-travel-common`, 패키지 트리는 `2d860be82e4e1cfafbc7a346972567bbce1c7143`이다.
 
 uv 0.14.0과 Python 3.12 컨테이너에서 `git archive <제작 커밋> packages/py/kor-travel-common`을 따로 풀어 다시 만들어도 wheel과 소스 배포본의 해시가 각각 같다. CI는 같은 커밋을 빌드하고 설치해 보지만 파일을 남기지 않아 CI 파일과는 대조하지 못했다. wheel은 Python 3.12에 설치된다.
