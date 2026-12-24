@@ -267,39 +267,75 @@ def test_database_source_due_manual_resume_and_changed_coordinate(setup_store):
     assert [row["target_key"] for row in source.sample()] == ["b"]
 
 
-def test_collection_targets_count_what_the_sensor_would_pick(setup_store):
-    from sqlalchemy import func, insert, update
+def test_collection_targets_and_sensor_read_the_same_state(setup_store):
+    from sqlalchemy import insert, update
 
     source, targets = retry_source(setup_store)
-    seen = source.targets(START)
-    assert (seen.count, seen.due, seen.next_check_at) == (1, 1, None)  # 처음 보는 위치
-    assert source.has_work(START)
 
+    def answers(now=START):
+        """자동 갱신을 켠 답. 켜든 끄든 감지기가 시작할 때만 기다리는 대상이 있어야 한다."""
+        for automatic in (True, False):
+            seen = source.targets(now, automatic=automatic)
+            assert (seen.due > 0) == source.has_work(now, automatic=automatic)
+        seen = source.targets(now)
+        return seen.count, seen.due, seen.next_check_at
+
+    def off(now=START):
+        seen = source.targets(now, automatic=False)
+        return seen.count, seen.due
+
+    later = six_months_after(START)
+    assert answers() == (1, 1, None) and off() == (0, 0)  # 처음 보는 위치
     refresh_source(source, Resolver())
-    seen = source.targets(START)
-    assert (seen.count, seen.due) == (1, 0) and not source.has_work(START)
-    assert seen.next_check_at == six_months_after(START)
-    assert seen.min_interval == seen.max_interval == timedelta(days=183)
+    assert answers() == (1, 0, later)
+    assert source.targets(START).min_interval == timedelta(days=183)
+    assert answers(later) == (1, 1, None)
 
     # 실패한 위치는 다시 시도할 때를 보인다. 때가 된 대상의 시각은 섞지 않는다.
     with setup_store.engine.begin() as conn:
-        conn.execute(insert(targets), {
-            "target_key": "b", "longitude": 128, "latitude": 38,
-        })
-    resolver = Resolver()
-    resolver.fail = True
-    refresh_source(source, resolver)
+        conn.execute(insert(targets), {"target_key": "b", "longitude": 128, "latitude": 38})
+    failing = Resolver()
+    failing.fail = True
+    refresh_source(source, failing)
     retry = setup_store.row("b")["next_retry_at"].replace(tzinfo=UTC)
-    assert START < retry < six_months_after(START)
-    seen = source.targets(START)
-    assert (seen.count, seen.due, seen.next_check_at) == (2, 0, retry)
-    seen = source.targets(retry)
-    assert (seen.count, seen.due, seen.next_check_at) == (2, 1, six_months_after(START))
-    assert source.has_work(retry)
+    assert START < retry < later
+    assert answers() == (2, 0, retry)
+    assert answers(retry) == (2, 1, later)
+    refresh_source(source, Resolver(), now=retry)
 
+    # 한 번에 하나씩 하는 수동 전체 갱신: 아직 확인하지 않은 위치를 세고, 자동 갱신을 꺼도 보인다.
+    refresh_source(source, Resolver(), now=retry, force=True, batch_size=1)
+    assert answers(retry)[:2] == off(retry) == (2, 1)
+    refresh_source(source, failing, now=retry)
+    assert answers(retry)[:2] == off(retry) == (2, 0)  # 실패한 위치가 다시 시도할 때를 기다린다
+    again = setup_store.row("b")["next_retry_at"].replace(tzinfo=UTC)
+    assert answers(again)[:2] == off(again) == (2, 1)
+    refresh_source(source, Resolver(), now=again)
+    assert answers(again)[:2] == (2, 0) and off(again) == (0, 0)
+
+    # 배치 가운데서 멈춰 이어 갈 위치가 남은 때
     with setup_store.engine.begin() as conn:
-        conn.execute(update(targets).values(longitude=func.abs(targets.c.longitude) + 1))
-    assert source.targets(START).due == 2
+        conn.execute(update(setup_store.control).values(cursor="a"))
+        conn.execute(update(targets).where(targets.c.target_key == "b").values(longitude=129))
+    assert answers(again)[:2] == off(again) == (2, 1)
+
+
+def test_address_connections_carry_the_run_only_inside_the_job(monkeypatch):
+    import sqlalchemy
+
+    from kortravelcommon.reverse_address import address_engine, refresh_run_id
+
+    names = []
+    monkeypatch.setattr(
+        sqlalchemy, "create_engine",
+        lambda url, **options: names.append(options["connect_args"].get("application_name")),
+    )
+    address_engine("postgresql://db/app")
+    token = refresh_run_id.set("0123456789abcdef")
+    address_engine("postgresql://db/app")
+    refresh_run_id.reset(token)
+    address_engine("postgresql://db/app")
+    assert names == [None, "dagster-run:01234567", None]
 
 
 def test_provider_switch_with_identical_address_is_not_change(setup_store):

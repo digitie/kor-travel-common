@@ -2,8 +2,8 @@
 
 1.11.0과 1.13.0 후보를 앱에 넣어 보며 찾은 것을 정식 릴리스 전에 고쳤다([T-526](docs/tasks/T-526-ui-1-11-py-1-13.md)). 1.11.0과 1.13.0은 발행하지 않았다. 앱은 이 버전으로 바로 올리고, 아래 1.11.0과 1.13.0의 내용도 함께 본다. DB 변경, 새 환경변수, 새 의존성은 없다.
 
-- **주소 갱신의 대상 수를 공용으로 센다.** `DatabaseAddressSource.targets()`가 대상 수, 때가 된 수, 다음 확인 때를 감지기와 같은 규칙으로 돌려준다. 앱에 같은 쿼리가 있으면 지운다([채택](docs/reverse-address-refresh.md)).
-- **공용 주소 갱신 job이 부하 표시를 직접 남긴다.** 앱이 이 job을 위해 부르던 `mark_current_run`은 지운다.
+- **주소 갱신의 대상 수를 공용으로 센다.** `DatabaseAddressSource.targets()`가 대상 수, 때가 된 수, 다음 확인 때를 감지기와 같은 규칙으로 돌려준다. 수동 전체 갱신이 도는 동안에는 남은 위치를 센다. `has_work`처럼 `automatic`을 받는다. 앱에 같은 쿼리가 있으면 지운다([채택](docs/reverse-address-refresh.md)).
+- **공용 주소 갱신 job이 부하 표시를 직접 남긴다.** `address_engine`으로 만든 연결의 DB 사용도 그 실행에 센다. 앱이 이 job을 위해 부르던 `mark_current_run`은 지운다.
 - **결과 미상 동작의 확정도 계정 조건을 따른다.** `ActionAccess.all_actors`가 거짓이면 자기 동작만 확정한다. 다른 계정의 결과 미상 때문에 막힌 409 `TARGET_UNRESOLVED`에는 `blocking_actor`와 `blocking_action_id`가 없고, 화면은 관리자가 처리해야 한다고 알린다. 공용 라우터를 쓰지 않는 앱은 `ActionAccess.can_audit()`로 같은 조건을 확인한다.
 - `LogQueryEngine.read_history`가 `bindings`를 받는다. 앱의 SQL에 `ACTION_VISIBLE_SQL`을 그대로 붙일 수 있다.
 - `build_inputs`가 읽을 수 없는 파일을 없는 파일로 보지 않고 멈춘다. Python 3.14의 `Path.exists()`는 권한 오류에도 거짓을 돌려준다.
