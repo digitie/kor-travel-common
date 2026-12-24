@@ -649,7 +649,8 @@ async def test_a_preview_does_not_wait_for_the_recount_behind(
 
     monkeypatch.setattr(console, "_forecast_all", slow)
     assert old is not None
-    monkeypatch.setattr(old, "day", old.day - timedelta(days=1))  # 날이 바뀌었다.
+    # 한 시간이 지나 새로 센다. 날은 같다.
+    monkeypatch.setattr(type(old), "fits", lambda self, _server: self is not old)
     await _get(console, "/collections")
     while not steps[0]:
         await asyncio.sleep(0.01)
@@ -675,6 +676,35 @@ async def test_a_preview_does_not_wait_for_the_recount_behind(
     assert console._outlook is not old
     if console._advising is not None:
         await asyncio.wait({console._advising})
+
+
+async def test_the_first_preview_of_a_day_waits_for_that_day(world: World) -> None:
+    """어제 센 답으로는 다른 수집이 늦어지는 날을 견줄 수 없다. 오늘 것을 기다린다."""
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 4,
+        "tagConcurrencyLimitsYaml": "- {key: dagster/code_location, value: ours, limit: 1}",
+    }}
+    clock = [NOW]
+    console = world.console(now=lambda: clock[0])
+    await _get(console, "/collections/ferry/preview?cron=15 */4 * * *")
+    clock[0] = NOW + timedelta(days=1)
+    path = "/collections/ferry/preview?cron=10 */4 * * *"
+    data = await _get(console, path)
+    assert "DELAYS_OTHERS" in {warning["code"] for warning in data["warnings"]}
+    assert data == await _get(world.console(now=lambda: clock[0]), path)
+
+
+async def test_a_preview_does_not_wait_when_overlap_is_not_judged(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """동시 실행 제한을 읽지 못했으면 세는 중인 답은 쓰지 않으므로 기다리지 않는다."""
+    console = world.console()
+    server = await console._server()
+    never = asyncio.create_task(asyncio.Event().wait())
+    monkeypatch.setattr(console, "_looking", never)
+    unread = replace(server, limits=None)
+    assert await asyncio.wait_for(console._known(unread, bool), 5) == (unread, None)
+    never.cancel()
 
 
 async def test_a_preview_counts_once_when_schedules_change_meanwhile(

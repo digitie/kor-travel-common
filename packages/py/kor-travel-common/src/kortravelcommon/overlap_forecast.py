@@ -131,8 +131,8 @@ class _Table:
     """회차 목록. 걸린 시간만 다른 계산을 되풀이하므로 한 번만 만든다."""
 
     __slots__ = (
-        "end", "epoch", "fires", "first", "jobs", "last", "margin", "mine", "offsets", "queue",
-        "samples", "start", "times",
+        "end", "epoch", "fires", "first", "jobs", "last", "margin", "mine", "offsets", "samples",
+        "start", "times", "total",
     )
 
     def __init__(
@@ -162,7 +162,11 @@ class _Table:
             size += len(moments)
         self.fires.sort()
         self.times = [fire[0] for fire in self.fires]
-        self.queue = RunQueue(self.jobs, total)
+        self.total = total
+
+    def queue(self) -> RunQueue:
+        """새 대기열. 계산하는 동안 고쳐 쓰므로 여러 스레드가 함께 쓰지 않게 계산마다 만든다."""
+        return RunQueue(self.jobs, self.total)
 
     def moments(self, cron: str) -> list[int]:
         until = self.end + timedelta(seconds=self.margin)
@@ -305,7 +309,7 @@ class World:
 
     주기를 바꾸면 그 수집이 돌던 때와 새로 도는 때부터 달라지다가, 도는 수집이 다시 같아지면 그
     뒤는 같다. 그래서 달라지는 동안만 다시 계산한다. 걸린 시간도 같은 값을 쓰므로 처음부터 다시
-    계산한 답과 같다.
+    계산한 답과 같다. 만든 뒤에는 읽기만 하므로 여러 스레드가 함께 물어도 된다.
     ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다.
     """
 
@@ -320,7 +324,7 @@ class World:
         self._table = table = _Table(jobs, start, days, total, off)
         tally = _Tally(table, limit, [True] * len(table.jobs))
         self._played: list[_Played] = []
-        fires, play, first, last = table.fires, table.queue.play, table.first, table.last
+        fires, play, first, last = table.fires, table.queue().play, table.first, table.last
         for repeat in range(repeats):
             if stop is not None and stop():
                 raise ForecastStopped
@@ -411,7 +415,7 @@ class World:
     ) -> Iterator[tuple[int, _Played, list[tuple[int, int, list[Span], int]]]]:
         """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수)."""
         table = self._table
-        samples, size = _seconds(job), len(table.fires)
+        samples, size, queue = _seconds(job), len(table.fires), table.queue()
         merged = [fire for fire in table.fires if fire[2] != mine]
         merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
         merged.sort()
@@ -434,7 +438,7 @@ class World:
                 if index == len(merged):
                     parts.append((since, _END, [], 0))
                     break
-                runs, _, done, top = table.queue.replay(merged, lengths, index, cuts, cut, mine)
+                runs, _, done, top = queue.replay(merged, lengths, index, cuts, cut, mine)
                 parts.append((since, done, runs, top))
             yield repeat, played, parts
 
@@ -493,7 +497,7 @@ def forecast(
         fire for i, moments in enumerate(table.mine) if wanted[i]
         for fire in moments if first <= fire < last
     ), default=-1)
-    tally = _Tally(table, limit, wanted)
+    tally, queue = _Tally(table, limit, wanted), table.queue()
     for repeat in range(repeats if asked >= 0 else 0):
         if stop is not None and stop():
             raise ForecastStopped
@@ -502,7 +506,7 @@ def forecast(
         late: set[tuple[int, int]] = set()
         index = 0
         while index < len(table.fires) and table.times[index] <= asked:
-            runs, index, _, top = table.queue.play(table.fires, lengths, index)
+            runs, index, _, top = queue.play(table.fires, lengths, index)
             late.update(
                 (i, (fire - first) // 86400) for fire, i in _late(runs, first, last) if wanted[i]
             )
@@ -529,9 +533,9 @@ def replay(
     if day is not None:
         since = int((day - table.epoch).total_seconds())
         until = since + 2 * 86400
-    index, found = 0, []
+    index, found, queue = 0, [], table.queue()
     while index < len(table.fires) and table.times[index] < until:
-        runs, index, _, _ = table.queue.play(table.fires, lengths, index)
+        runs, index, _, _ = queue.play(table.fires, lengths, index)
         found += [run for run in runs if run[1] < until and run[2] > since]
     return [
         PlannedRun(table.jobs[i], table.at(fire), table.at(began), table.at(finish))

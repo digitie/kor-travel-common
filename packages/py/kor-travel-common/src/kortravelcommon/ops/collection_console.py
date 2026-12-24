@@ -834,20 +834,29 @@ class CollectionConsole:
     async def _known(
         self, server: _Server | None, stale: Callable[[], bool]
     ) -> tuple[_Server | None, _Outlook | None]:
-        """창에서 쓸 일정과 예상. 처음 세는 중이면 따로 또 세지 않고 끝나기를 기다린다."""
+        """창에서 쓸 일정과 예상. 처음 세는 중이면 따로 또 세지 않고 끝나기를 기다린다.
+
+        어제 센 답은 기간이 어긋나 다른 수집이 늦는 날을 견줄 수 없으므로 오늘 것을 기다린다.
+        """
+        outlook = None
         for _ in range(3):
-            outlook, looking = await self._look(server), self._looking
-            if server is None or outlook is not None or looking is None or stale():
+            outlook = await self._look(server)
+            if server is None or server.limit is None or self._today(outlook) or stale():
                 break
-            with _step("overlap"):
-                await asyncio.wait({looking})
-            if (outlook := self._usable(server)) is not None or stale():
+            if self._looking is not None:
+                with _step("overlap"):
+                    await asyncio.wait({self._looking})
+            outlook = self._usable(server)
+            if self._today(outlook) or stale():
                 break
             newer = await self._server_or_none()
             if newer is None or _crons(newer) == _crons(server):
                 break  # 세지 못했다. 창에서 따로 센다.
             server = newer  # 세는 동안 일정이 바뀌었다. 바뀐 일정으로 답한다.
         return server, outlook
+
+    def _today(self, outlook: _Outlook | None) -> bool:
+        return outlook is not None and outlook.day == _midnight(self._now())
 
     def _usable(self, server: _Server) -> _Outlook | None:
         """켜진 수집의 주기가 그대로인 앞의 답."""

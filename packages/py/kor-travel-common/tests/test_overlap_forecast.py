@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import random
+import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -203,6 +205,21 @@ def test_an_unneeded_forecast_stops() -> None:
     with pytest.raises(ForecastStopped):
         forecast(KNOWN, DAYS[0], 3, total=LIMIT, limit=LIMIT, stop=lambda: next(asked))
     assert next(asked, None) is None
+
+
+def test_a_world_answers_several_threads_at_once() -> None:
+    """창의 계산과 뒤의 계산이 같은 `World`에 함께 묻는다."""
+    world = World(KNOWN, DAYS[0], 3, total=LIMIT, limit=LIMIT, repeats=5)
+    asked = [replace(job, cron=f"{minute} */3 * * *") for job in KNOWN[:4] for minute in (7, 37)]
+    alone = [world.change(job) for job in asked]
+    before = sys.getswitchinterval()
+    sys.setswitchinterval(1e-5)
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            for _ in range(5):
+                assert list(pool.map(world.change, asked)) == alone
+    finally:
+        sys.setswitchinterval(before)
 
 
 def test_rare_times_of_a_frequent_collection_still_name_a_time() -> None:
