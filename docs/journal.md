@@ -6,6 +6,10 @@
 
 열린 할 일 141개를 공용 코드와 여덟 앱의 main에 대조해 99개를 닫았다. 대부분은 0.x 후보로 나눠 내고 채택하던 처음 계획이고, 1.x를 바로 발행하고 채택하면서 필요가 없어졌다. 수용 기준을 확인해 끝낸 것과 다른 방법으로 대신한 것을 제목에서 나눈다([규칙](tasks-rule.md)). 남은 42개는 [원장](tasks.md)에 있고 다음 버전에서 할 것은 [T-532](tasks/T-532-ui-1-13-py-1-15.md)에 모았다.
 
+## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1 발행 준비
+
+여덟 앱의 시험 결과를 [제작 기록](evidence/releases/ops-console-ui-1.12.1-catalog.md#발행-전-시험)에 적었다. 앞 버전 1.11.1과 1.13.1의 발행 결과도 각 제작 기록에 적었다.
+
 ## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1 후보 카탈로그
 
 [UI 1.12.1](evidence/releases/ops-console-ui-1.12.1-catalog.md)과 [Python 1.14.1](evidence/releases/py-1.14.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
