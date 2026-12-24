@@ -88,6 +88,19 @@
   /* 상세의 겉모양. DetailSheet에 kt-map-shell-detail을 준다. */
   .kt-map-shell-detail { border-radius: 16px 16px 0 0; }
   .kt-map-shell .kt-map-shell-detail:focus-visible { outline: none; }
+  .kt-map-shell-detail .kt-detail-sheet-handle { height: 28px; min-height: 28px; }
+  /* 손잡이 안에 빈 span을 넣으면 목록의 손잡이와 같은 막대로 보인다. */
+  .kt-map-shell-detail .kt-detail-sheet-handle > span:empty { width: 40px; height: 4px; border-radius: 2px; background: var(--kt-map-grip, var(--kt-control-line)); }
+  .kt-map-shell-detail .kt-detail-sheet-header { display: flex; flex: none; align-items: flex-start; gap: 4px; padding: 0 18px 12px; }
+  .kt-map-shell-detail .kt-detail-sheet-header > div { flex: 1; min-width: 0; }
+  .kt-map-shell-detail .kt-detail-sheet-title { overflow: visible; font-size: 1.1875rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; white-space: normal; }
+  .kt-map-shell-detail .kt-detail-sheet-close { margin-top: -8px; }
+  .kt-map-shell-detail .kt-detail-sheet-body { padding: 0; }
+  .kt-map-tag { display: inline-block; margin-bottom: 6px; padding: 2px 7px; border-radius: 5px; background: var(--kt-brand-tint); color: var(--kt-brand); font-size: .78125rem; font-weight: 600; }
+  .kt-map-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
+  .kt-map-section { margin: 0; padding: 18px 18px 8px; font-size: 1rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+  .kt-map-state { padding: 24px 18px; }
+  .kt-map-state p { margin: 0 0 12px; }
 
   /* 넓은 화면과 눕힌 휴대폰: 왼쪽 패널 하나에 검색, 칩, 목록, 상세를 둔다. MAP_SHELL_WIDE와 같다. */
   @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
@@ -111,6 +124,17 @@
     .kt-map-shell-brand { display: none; }
     .kt-map-shell-top { gap: 8px; padding: 8px 12px; }
     .kt-map-shell-chips { flex-wrap: nowrap; margin: -4px -12px; padding: 4px 12px; overflow-x: auto; }
+  }
+  /* 좁고 낮은 화면(크게 확대한 화면): 접은 목록은 제목만, 펼친 목록과 상세는 화면을 채우고 통째로 스크롤한다. */
+  @media (max-width: 37.49rem) and (max-height: 20rem) {
+    .kt-map-shell { --kt-detail-peek: 100dvh; --kt-detail-full: 100dvh; }
+    .kt-map-shell-list { height: 64px; }
+    .kt-map-shell-list[data-expanded="true"] { z-index: 25; height: 100dvh; }
+    .kt-map-shell-list .kt-map-shell-scroll { flex: none; overflow: visible; }
+    .kt-map-shell .kt-map-shell-detail { overflow: hidden auto; }
+    .kt-map-shell-detail .kt-detail-sheet-body { flex: none; overflow: visible; }
+    .kt-map-shell-chips { margin-right: 44px; }
+    .kt-map-shell-locate { bottom: 72px; }
   }
   @media (prefers-reduced-motion: reduce) { .kt-map-shell-list { transition: none; } }
   @media (forced-colors: active) { .kt-map-dot, .kt-map-mark-shape { forced-color-adjust: none; } .kt-map-shell-chip[aria-pressed="true"] { border-color: Highlight; } }
