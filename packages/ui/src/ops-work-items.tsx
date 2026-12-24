@@ -142,7 +142,7 @@ export function WorkItemList({
   const columns = React.useMemo<ColumnDef<OpsWorkItem>[]>(() => [
     { id: "kind", header: "종류", cell: ({ row }) => <span className="text-xs">{kindLabel(kindLabels, row.original.kind)}</span> },
     {
-      id: "target", header: "대상", meta: { rowHeader: true, wrap: true, className: "min-w-40" },
+      id: "target", header: "대상", size: 160, meta: { rowHeader: true, wrap: true, className: "min-w-40" },
       cell: ({ row }) => {
         const item = row.original;
         return (
@@ -215,7 +215,7 @@ export function WorkItemList({
           {chips.map((chip) => (
             <li key={chip.key} data-key={chip.key} className="inline-flex items-center gap-1 rounded-control border border-kt-border px-2 py-0.5 text-xs">
               <span>{chip.label}</span>
-              <Button variant="ghost" size="sm" aria-label={`${chip.label} 조건 빼기`} onClick={chip.onRemove}>×</Button>
+              <Button variant="ghost" size="sm" className="max-md:min-h-11 max-md:min-w-11" aria-label={`${chip.label} 조건 빼기`} onClick={chip.onRemove}>×</Button>
             </li>
           ))}
         </ul>

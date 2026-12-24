@@ -14,6 +14,7 @@ import { BackupHistoryTable } from "@kor-travel/ui/backup-restore";
 import type { BackupHistoryRow } from "@kor-travel/ui/backup-restore-model";
 import { DagsterOperations } from "@kor-travel/ui/dagster-operations";
 import { AuthEventTable, PublicApiKeyPanel } from "@kor-travel/ui/settings";
+import { VirtualTable, type ColumnDef } from "@kor-travel/ui/virtual-table";
 
 // 휴대폰 폭에서 공용 표의 칸이 글자마다 꺾이는지 보는 자료다. 이름과 숫자는 모두 가짜다.
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -107,6 +108,14 @@ const backups: BackupHistoryRow[] = [
   { role: "dagster", backup_id: "20261223-0300", state: "unreadable", reason: "manifest를 읽지 못했습니다", created_at: ago(1800), size_bytes: null, sha256: null, schema_revision: null },
 ];
 
+// 띄어쓰기 없는 이름은 폭이 고정된 칸보다 길 수 있다.
+const places = [{ name: "국립아시아문화전당어린이문화원", theme: "비 오는 날 아이와 함께 가기 좋은 실내 전시" }];
+const placeColumns: ColumnDef<(typeof places)[number]>[] = [
+  { id: "name", header: "이름", meta: { wrap: true, rowHeader: true }, cell: ({ row }) => row.original.name },
+  { id: "link", header: "링크", meta: { wrap: true }, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
+  { id: "theme", header: "주제", meta: { wrap: true }, cell: ({ row }) => row.original.theme },
+];
+
 const seconds = (minutes: number) => Math.floor(Date.now() / 1000) - minutes * 60;
 
 function Part({ name, children }: { name: string; children: ReactNode }) {
@@ -118,18 +127,22 @@ export default function Page() {
     <main className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 p-4">
       <h1 className="text-lg font-semibold">공용 표의 줄바꿈</h1>
       <Part name="실패"><FailureInbox items={[failure]} meta={meta} filters={{}} onFiltersChange={none} {...pager} actions={actions} links={{ run: () => "#", signature: () => "#", job: () => "#" }} /></Part>
-      <Part name="실패(높이 고정)"><FailureInbox items={[failure]} meta={meta} filters={{}} onFiltersChange={none} {...pager} height={320} links={{ run: () => "#" }} /></Part>
+      <Part name="실패(높이 고정)"><FailureInbox items={[failure]} meta={meta} filters={{}} onFiltersChange={none} {...pager} height={320} actions={actions} links={{ run: () => "#" }} /></Part>
+      <Part name="긴 이름"><VirtualTable data={places} columns={placeColumns} getRowId={(row) => row.name} ariaLabel="긴 이름" /></Part>
+      <Part name="긴 이름(높이 고정)"><VirtualTable data={places} columns={placeColumns} getRowId={(row) => row.name} ariaLabel="긴 이름" virtualized height={240} /></Part>
       <Part name="스케줄"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} /></Part>
+      <Part name="스케줄(높이 고정)"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} height={320} /></Part>
       <Part name="데이터셋"><DatasetFreshness items={[dataset]} meta={meta} actions={actions} links={{ workItem: () => "#", issues: () => "#" }} /></Part>
       <Part name="데이터셋 상세"><DatasetDetail data={datasetDetail} meta={meta} /></Part>
-      <Part name="작업"><WorkItemList items={[work]} meta={meta} actions={actions} kindLabels={{ update_request: "갱신 요청" }} links={{ run: () => "#", workItem: () => "#" }} /></Part>
+      <Part name="작업"><WorkItemList items={[work]} meta={meta} actions={actions} kindLabels={{ update_request: "갱신 요청" }} links={{ run: () => "#", workItem: () => "#" }} chips={[{ key: "state", label: "상태: 진행 중", onRemove: none }]} /></Part>
+      <Part name="작업(높이 고정)"><WorkItemList items={[{ ...work, label: places[0]!.name }]} meta={meta} actions={actions} height={320} links={{ workItem: () => "#" }} /></Part>
       <Part name="작업 상세"><WorkItemDetail data={workDetail} meta={meta} actions={actions} links={{ run: () => "#" }} /></Part>
       <Part name="동작 이력"><ActionHistory items={[history, { ...history, action_id: "0f3c9a1b-0000-4000-8000-000000000004", action: "schedule.reset", resolved_by: null, attempt: 1 }]} meta={meta} resolve={async () => ({ kind: "network" }) as never} /></Part>
       <Part name="job 목록"><DagsterCatalog data={catalog} meta={meta} links={{ job: () => "#", failures: () => "#" }} /></Part>
       <Part name="job 상세"><JobDetail data={job} meta={meta} runs={{ ...pager, items: [{ run_id: RUN, job_key: job.job_key, status: "FAILURE", started_at: ago(70), ended_at: ago(60), duration_ms: 600_000, trigger: { kind: "manual" }, signature: failure.signature }] }} /></Part>
       <Part name="실행 이벤트"><RunDetail data={run} meta={meta} events={{ ...pager, items: events, errorsOnly: false, onErrorsOnlyChange: none }} /></Part>
-      <Part name="나가는 호출 집계"><OutboundTargetTable targets={[{ target: "places-api", calls: 4821, errors: 31, p95_ms: 812, last_call_at: ago(2), quota: { used: 9800, limit: 10_000 } }]} /></Part>
-      <Part name="나가는 호출"><OutboundCallTable calls={[call, { ...call, call_id: "c2", status: null, result_code: null, error_class: "ConnectTimeout" }]} /></Part>
+      <Part name="나가는 호출 집계"><OutboundTargetTable targets={[{ target: "places-api", calls: 4821, errors: 31, p95_ms: 812, last_call_at: ago(2), quota: { used: 9800, limit: 10_000 } }]} onSelectTarget={none} /></Part>
+      <Part name="나가는 호출"><OutboundCallTable calls={[call, { ...call, call_id: "c2", status: null, result_code: null, error_class: "ConnectTimeout" }]} onOpenCall={none} /></Part>
       <Part name="들어온 요청"><InboundRequestTable requests={[{ request_log_id: "q1", at: ago(1), route: "/v1/places/{place_id}/nearby", method: "GET", status: 503, duration_ms: 40, actor: "operator", error_code: "UPSTREAM_TIMEOUT", request_id: RUN }]} /></Part>
       <Part name="로그"><LogExplorer sources={["system"]} fetchPage={async () => ({ items: [log], nextCursor: null }) as never} /></Part>
       <Part name="Dagster"><DagsterOperations onRefresh={none} runUrl={() => "#"} scheduleUrl={() => "#"} jobLabel={() => "장소 영업시간 받기"} snapshot={{

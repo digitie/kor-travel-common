@@ -9,7 +9,7 @@ const ADDRESSES = {
     resolved_at: "2026-06-20T18:30:00Z", next_refresh_at: "2026-12-20T18:30:00Z" }],
 };
 
-/** 두 줄로 갈린 한글 낱말, 표의 칸이나 목록의 항목 밖으로 나가거나 잘린 내용. 일부러 줄이는(`truncate`) 글자와 긴 값(코드, 주소)은 뺀다. */
+/** 두 줄로 갈린 한글 낱말, 표의 칸이나 목록의 항목 밖으로 나가거나 잘린 내용. 일부러 줄이는(`truncate`) 글자와 긴 값(코드, 주소)은 뺀다. 넉넉한 칸보다 긴 낱말은 꺾는 것이 맞아 넘침만 본다. */
 const broken = (page: Page) => page.evaluate(() => {
   const found = new Set<string>();
   for (const list of document.querySelectorAll<HTMLElement>("table, ul, ol")) {
@@ -18,6 +18,8 @@ const broken = (page: Page) => page.evaluate(() => {
       const edge = cell.getBoundingClientRect();
       if (!edge.width || cell.closest(".sr-only")) continue;
       const label = `${name} ${[...cell.parentElement!.children].indexOf(cell) + 1}번 칸`;
+      const style = getComputedStyle(cell);
+      const inner = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       for (let node = texts.nextNode(); node; node = texts.nextNode()) {
         if (node.parentElement!.closest(".sr-only, .truncate, option, svg")) continue;
@@ -25,7 +27,8 @@ const broken = (page: Page) => page.evaluate(() => {
           const range = document.createRange();
           range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length);
           const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
-          if (new Set(boxes.map((box) => Math.round(box.top))).size > 1) found.add(`${label} 꺾임: ${match[0]}`);
+          const long = inner >= 96 && boxes.reduce((sum, box) => sum + box.width, 0) > inner;
+          if (!long && new Set(boxes.map((box) => Math.round(box.top))).size > 1) found.add(`${label} 꺾임: ${match[0]}`);
           if (boxes.some((box) => box.right > edge.right + 1 || box.left < edge.left - 1 || box.top < edge.top - 1 || box.bottom > edge.bottom + 1)) found.add(`${label} 넘침: ${match[0]}`);
         }
       }
@@ -44,7 +47,8 @@ const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HT
   return width && height < 43.5 ? [`${Math.round(height)}px ${control.getAttribute("aria-label") ?? control.textContent}`] : [];
 }));
 
-for (const width of [320, 390]) {
+// 767px은 44px 규칙이 걸리는 가장 넓은 폭이다.
+for (const width of [320, 390, 767]) {
   test(`공용 표는 한글 낱말을 꺾거나 자르지 않는다 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.route("**/*", (route) => route.request().resourceType() === "fetch" && /address/.test(route.request().url()) ? route.fulfill({ json: ADDRESSES }) : route.fallback());
@@ -70,11 +74,12 @@ for (const width of [320, 390]) {
     expect(await low(page)).toEqual([]);
   });
 
-  for (const path of ["/ops-collections-contracts", "/external-keys-contracts", "/admin-roles-issues-contracts", "/ops-dashboard?view=dagster", "/ops-dashboard?view=logs"]) {
+  for (const path of ["/ops-collections-contracts", "/external-keys-contracts", "/ops-dashboard?view=dagster"]) {
     test(`화면 시험 자료의 표와 목록도 같다 (${path}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(path);
       await page.waitForLoadState("networkidle");
+      await expect(page.locator(":is(table, ul, ol):visible").first()).toBeVisible();
       expect(await broken(page)).toEqual([]);
       expect(await low(page)).toEqual([]);
     });

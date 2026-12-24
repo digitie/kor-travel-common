@@ -158,13 +158,13 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
   }, [selectedKey, hasSelected]);
   const columns = React.useMemo<ColumnDef<OpsScheduleItem>[]>(() => [
     {
-      id: "name", header: "이름", meta: { rowHeader: true, wrap: true },
+      id: "name", header: "이름", size: 224, meta: { rowHeader: true, wrap: true },
       cell: ({ row }) => {
         const item = row.original;
         return (
           <span className="grid gap-0.5">
             <span className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{item.kind === "schedule" ? "스케줄" : "센서"}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{item.kind === "schedule" ? "스케줄" : "센서"}</span>
               <OpsLink href={links?.schedule?.(item)} className="font-mono text-sm">{item.name}</OpsLink>
             </span>
             {item.job_key && <OpsLink href={links?.job?.(item.job_key)} className="text-xs text-muted-foreground">{jobLabel(item.job_key)}</OpsLink>}
@@ -195,7 +195,7 @@ export function ScheduleBoard({ actionStore, snapshotVersion, listSources = DAGS
     { id: "last", header: "마지막 tick", cell: ({ row }) => <Tick tick={row.original.last_tick} runHref={links?.run} /> },
     { id: "next", header: "다음 tick", cell: ({ row }) => <KstTime value={row.original.next_tick_at} relative className="text-xs" /> },
     {
-      id: "actions", header: "동작",
+      id: "actions", header: "동작", size: 192,
       cell: ({ row }) => {
         const item = row.original;
         const target: OpsActionTarget = { kind: item.kind, id: item.name };

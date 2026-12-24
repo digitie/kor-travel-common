@@ -1165,7 +1165,8 @@ function DataCells<T extends RowData>({
               alignClass(meta.align),
               virtualized && "flex h-auto items-center",
               virtualized && flexAlignClass(meta.align),
-              (meta.wrap || wrapCells) && "whitespace-normal break-keep",
+              // 낱말이 칸보다 길 때만 낱말 안에서 꺾는다. 폭이 고정된 칸은 flex라 `anywhere`여야 내용이 칸보다 좁아진다.
+              (meta.wrap || wrapCells) && ["whitespace-normal break-keep", virtualized ? "wrap-anywhere" : "wrap-break-word"],
               meta.className,
               meta.cellClassName,
             )}

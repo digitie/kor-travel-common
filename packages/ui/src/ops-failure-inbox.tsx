@@ -204,7 +204,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
       },
     },
     { id: "delivery", header: "경보 전달", cell: ({ row }) => <Delivery item={row.original} /> },
-    { id: "actions", header: "동작", cell: ({ row }) => <SignatureActions item={row.original} handlers={actions} /> },
+    { id: "actions", header: "동작", size: 224, cell: ({ row }) => <SignatureActions item={row.original} handlers={actions} /> },
   ], [links, actions, jobLabel]);
 
   const filterValues: FilterValues = { state: filters.state, include_canceled: filters.include_canceled };

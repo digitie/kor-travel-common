@@ -722,6 +722,18 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
     assert (data["before"]["runs_per_day"], data["after"]["runs_per_day"]) == (2, 6)
 
 
+async def test_preview_does_not_say_not_today_when_only_a_retry_runs_today(world: World) -> None:
+    """정기 회차가 없는 날에도 재시도 회차는 돈다. 정기 회차가 있는 날을 그리고 까닭은 적지 않는다."""
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, regular_cron="45 12 24 * *")
+    console = world.console(
+        now=lambda: datetime(2026, 12, 23, 12, 0), catalog=replace(CATALOG, specs=(ferry, *rest))
+    )
+    data = await _get(console, "/collections/ferry/preview?cron=45 */4 * * *")
+    assert data["timeline"]["start"].startswith("2026-12-24T00:00:00")
+    assert data["day_reason"] is None
+
+
 async def test_schedule_that_only_checks_shows_the_job_that_works(world: World) -> None:
     """백업처럼 일정은 15분마다 때만 보고 실제 일은 다른 job이 하는 경우."""
     def console() -> CollectionConsole:
