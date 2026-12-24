@@ -17,6 +17,7 @@
   - `requestUserPosition`(`user-position`), `directionsLinks`·`mapSearchLinks`·`kakaoPlaceLink`(`map-directions`), `shareText`·`copyText`(`share-text`).
 - `Popover`에 `backDismiss`를 주면 뒤로 가기로 맨 위의 풍선만 닫는다. 주지 않으면 전과 같다. 열린 채 켜고 끌 수 있다.
 - **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다.
+- `useDialogFocusReturn`에 `trigger` 옵션을 더했다. 누른 단추가 초점을 받지 않는 브라우저에서도 그 단추로 돌아간다.
 - 화면이 다음 실행을 모를 때 "등록되지 않음"이나 "읽지 못함"을 보인다. 서버가 `next_run_missing`을 줄 때만이다.
 - 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.
 - 실행 상태 `SUSPENDED`를 "외부 작업 대기"로 보이고, 막힌 이유 `POLICY_DISABLED`와 `TARGETED_POLICY_DISABLED`의 문구를 더했다.
