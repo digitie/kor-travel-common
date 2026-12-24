@@ -34,12 +34,19 @@ test("손잡이를 밀면 목록이 한 단계만 바뀐다", async ({ page }) =
   await page.mouse.move(195, handle.y - 100);
   await page.mouse.up();
   await expect(button(page, "목록 줄이기")).toBeVisible();
+  // 보이는 높이는 28px이고 그 아래 16px까지 눌린다.
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(844 - 116);
+  await page.mouse.click(195, (await box(page, ".kt-map-shell-handle")).y + 42);
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
 });
 
 test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 돌아간다", async ({ page }) => {
   await open(page, 390, 844);
   await page.getByRole("searchbox", { name: "장소 찾기" }).fill("시청");
   const row = page.getByRole("button", { name: /시청 결과/ });
+  await expect(page.getByRole("status")).toHaveText("1곳");
+  // 결과에 가린 지도에는 초점이 가지 않는다.
+  await expect(button(page, "내 위치로")).toBeHidden();
   await row.click();
   const detail = page.getByRole("dialog", { name: "시청 결과" });
   await expect(detail).toBeFocused();
@@ -51,6 +58,8 @@ test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 �
   await page.goBack();
   await expect(page.getByRole("region", { name: "검색 결과" })).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveValue("");
+  await expect(button(page, "내 위치로")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "예시 지도" })).toHaveCount(1);
   expect(new URL(page.url()).pathname).toBe("/map-shell-contracts");
 });
 
@@ -85,6 +94,10 @@ for (const [name, width, height, panel] of [["PC", 1440, 900, 408], ["눕힌 휴
     await expect(button(page, "내 위치로")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(detail).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "장소 찾기" }).fill("시청");
+    await expect(page.getByRole("region", { name: "검색 결과" })).toBeVisible();
+    await expect(button(page, "내 위치로")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "예시 지도" })).toHaveCount(1);
   });
 }
 

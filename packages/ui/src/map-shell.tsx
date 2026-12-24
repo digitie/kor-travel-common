@@ -133,8 +133,9 @@ function ListHandle({ expanded, onExpandedChange }: { expanded: boolean; onExpan
       swiped.current = true;
       onExpandedChange(moved < 0);
     }}
-    onClick={() => {
-      if (!swiped.current) onExpandedChange(!expanded);
+    onClick={event => {
+      // 터치로 밀면 click이 오지 않아 표시가 남는다. 키보드로 누른 것(detail 0)은 언제나 받는다.
+      if (!swiped.current || event.detail === 0) onExpandedChange(!expanded);
       swiped.current = false;
     }} />;
 }
@@ -172,11 +173,21 @@ export function MapListSheet({ label, expanded, onExpandedChange, hidden = false
   </section>;
 }
 
-/** 검색 결과. 휴대폰에서는 화면을 채우고 넓은 화면에서는 패널을 채운다. */
-export function MapSearchResults({ label, status, hidden = false, children }: { label: string; status: ReactNode; hidden?: boolean; children?: ReactNode }) {
-  return <section data-slot="map-search-results" className="kt-map-shell-results" aria-label={label} inert={hidden}>
-    <p className="kt-map-quiet" role="status">{status}</p>
-    <div className="kt-map-shell-scroll">{children}</div>
+/**
+ * 검색 결과. 휴대폰에서는 화면을 채우고 넓은 화면에서는 패널을 채운다.
+ * 늘 그려 두고 `open`만 바꾸면 첫 안내도 화면 읽기 프로그램이 읽는다. 닫혀 있을 때는 빈 안내 자리만 남는다.
+ */
+export function MapSearchResults({ label, status, open = true, hidden = false, children }: {
+  label: string;
+  status: ReactNode;
+  open?: boolean;
+  /** 상세가 위에 있으면 켠다. */
+  hidden?: boolean;
+  children?: ReactNode;
+}) {
+  return <section data-slot="map-search-results" className="kt-map-shell-results" data-closed={open ? undefined : ""} aria-label={open ? label : undefined} inert={hidden}>
+    <p className="kt-map-quiet" role="status">{open ? status : null}</p>
+    {open && <div className="kt-map-shell-scroll">{children}</div>}
   </section>;
 }
 
