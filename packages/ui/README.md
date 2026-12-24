@@ -249,7 +249,7 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
   </MapShellTop>
   <MapShellBody>
     <MapListSheet label="이 화면의 장소" head={…} foot={…} hidden={detailOpen || searching} {...{ expanded, onExpandedChange, onFrameChange }}><MapRows>…</MapRows></MapListSheet>
-    {searching && <MapSearchResults label="검색 결과" status="3곳" hidden={detailOpen}>…</MapSearchResults>}
+    <MapSearchResults open={searching} label="검색 결과" status="3곳" hidden={detailOpen}>…</MapSearchResults>
     <DetailSheet className="kt-map-shell-detail" dockedQuery={MAP_SHELL_WIDE} …>…</DetailSheet>
   </MapShellBody>
 </>}>
@@ -259,6 +259,8 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 
 - 지도에서 가려진 아래쪽은 `cover`만큼이다. 지도를 옮길 때의 여백과 서버에 묻는 범위에 같이 써야 목록의 수와 보이는 표식의 수가 맞는다.
 - `kt-map-shell-detail`은 `DetailSheet`의 머리글, 제목, 본문의 여백까지 정한다. 손잡이를 막대로 보이려면 `<DetailSheetHandle><span /></DetailSheetHandle>`로 쓴다. 상세 안에는 `kt-map-tag`(종류), `kt-map-actions`(단추 줄), `MapFacts`, `kt-map-section`(작은 제목), `kt-map-state`(기다림과 오류)를 쓴다.
+- `MapSearchResults`는 늘 그려 두고 `open`만 바꾼다. 그래야 첫 안내도 화면 읽기 프로그램이 읽는다. 휴대폰에서 결과가 화면을 덮는 동안에는 지도에 초점이 가지 않는다.
+- 폭 600px 미만이고 높이 320px 이하인 화면에서는 `--kt-detail-full`이 `100dvh`다. `useSheetSwipe`의 `fullHeight`는 숫자를 따로 적지 말고 `() => parseFloat(getComputedStyle(sheet).maxHeight)`처럼 시트에서 읽는다.
 - 뒤로 가기는 앱이 `useBackDismiss`로 펼친 목록, 검색, 상세의 순서로 잇는다.
 - 색은 `--kt-*`를 따른다. 종류, 묶음, 고른 표식의 색은 `map-shell.css` 머리에 적은 변수로 바꾼다. 다른 화면에 번지지 않게 그 화면의 뿌리에만 적는다.
 - `MapMark`는 표식의 모양이다. 앱의 지도 표식 안에 넣고, 이름과 누르기는 바깥 표식이 갖는다. 내용이 길면 알약 모양으로 늘어나고 `--kt-map-mark-pad`로 좌우를 띄운다. 색만으로 뜻을 나누지 않는다.

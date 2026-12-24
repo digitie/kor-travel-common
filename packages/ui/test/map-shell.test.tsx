@@ -64,7 +64,13 @@ it("손잡이는 누르거나 밀어 한 단계 바꾸고, 민 뒤의 click은 �
   const handle = screen.getByRole("button", { name: "목록 줄이기" });
   fireEvent.pointerDown(handle, { clientY: 100 });
   fireEvent.pointerUp(handle, { clientY: 160 });
-  fireEvent.click(handle);
+  fireEvent.click(handle, { detail: 1 });
+  expect(list).toHaveAttribute("data-expanded", "false");
+  // 터치로 밀면 click이 오지 않는다. 그 뒤 키보드로 누른 것(detail 0)은 바로 받는다.
+  fireEvent.pointerDown(handle, { clientY: 160 });
+  fireEvent.pointerUp(handle, { clientY: 100 });
+  expect(list).toHaveAttribute("data-expanded", "true");
+  fireEvent.click(handle, { detail: 0 });
   expect(list).toHaveAttribute("data-expanded", "false");
   // 조금 움직인 것은 누른 것이다.
   fireEvent.pointerDown(handle, { clientY: 100 });
@@ -102,6 +108,18 @@ it("검색을 지우면 새 입력칸에서 이어 쓴다", () => {
   fireEvent.click(screen.getByRole("button", { name: "검색 지우기" }));
   expect(screen.getByRole("searchbox")).toHaveValue("");
   expect(screen.getByRole("searchbox")).toHaveFocus();
+});
+
+it("검색 결과는 닫혀 있어도 안내 자리를 남겨 첫 안내를 읽게 한다", () => {
+  const { rerender } = render(<MapSearchResults label="검색 결과" status="1곳" open={false}>줄</MapSearchResults>);
+  const status = screen.getByRole("status");
+  expect(status).toBeEmptyDOMElement();
+  expect(screen.queryByRole("region")).toBeNull();
+  expect(screen.queryByText("줄")).toBeNull();
+  rerender(<MapSearchResults label="검색 결과" status="1곳" open>줄</MapSearchResults>);
+  expect(screen.getByRole("status")).toBe(status);
+  expect(status).toHaveTextContent("1곳");
+  expect(screen.getByRole("region", { name: "검색 결과" })).toHaveTextContent("줄");
 });
 
 it("틀의 높이는 스크롤 상자를 빼고 더한다", () => {
