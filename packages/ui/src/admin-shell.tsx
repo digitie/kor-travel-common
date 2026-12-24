@@ -51,8 +51,9 @@ export function AdminTopBar({ area, title, description, descriptionTitle, action
   const showArea = zone !== "" && page !== "" && zone !== page;
   const descriptionText = descriptionTitle ?? (typeof description === "string" || typeof description === "number" ? String(description) : undefined);
   const hasDescription = description !== undefined && description !== null && description !== false && description !== "";
+  // 도움말과 복사 단추의 누르는 자리는 보이는 단추보다 10px 넓다. 끝에 와도 페이지가 넘치지 않게 그만큼 비운다.
   return <header data-slot="admin-shell-header" data-testid={testId}
-    className={cn("sticky top-0 z-kt-nav flex min-h-12 shrink-0 items-center gap-2 border-b border-kt-border bg-kt-surface-card px-2 pt-[env(safe-area-inset-top)] font-kt-sans text-kt-text-primary lg:px-4", className)}>
+    className={cn("sticky top-0 z-kt-nav flex min-h-12 shrink-0 items-center gap-2 border-b border-kt-border bg-kt-surface-card px-2 max-lg:pointer-coarse:pr-2.5 pt-[env(safe-area-inset-top)] font-kt-sans text-kt-text-primary lg:px-4", className)}>
     {leading}
     <div data-slot="admin-shell-heading" className="flex min-w-0 flex-1 items-baseline gap-2">
       {fullTitle ? <h1 data-slot="admin-shell-title" title={fullTitle}
