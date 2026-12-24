@@ -12,6 +12,33 @@ it("관리자 화면은 단일 폼을 렌더링하고 앱 색상과 입력 계�
   expect(screen.queryByRole("combobox")).toBeNull();
 });
 
+it.each(["map", "pinvi-admin", "geo", "weather", "transport", "forest", "concierge", "manager"] as const)(
+  "%s 로그인은 메뉴 자리와 단추에만 메뉴와 같은 색을 쓰고 이름을 한 번 보인다", async service => {
+    const authenticate = vi.fn(async () => ({ ok: false, reason: "invalid" } as const));
+    const { container } = render(<AdminLoginPage brand="서비스" footer={null} railService={service}
+      defaultUsername="admin" authenticate={authenticate} />);
+    const toned = Array.from(container.querySelectorAll('[data-kt-surface="rail"]'));
+    expect(toned.map(element => element.getAttribute("data-slot"))).toEqual(["admin-login-rail", "login-submit"]);
+    for (const element of toned) expect(element).toHaveAttribute("data-kt-service", service);
+    expect(toned[0]).toHaveClass("bg-kt-surface-card", "lg:w-64");
+    expect(toned[0]).toHaveTextContent("서비스");
+    expect(screen.getAllByText("서비스")).toHaveLength(1);
+    expect(toned[1]).not.toHaveClass("bg-kt-brand");
+    // 입력과 오류는 메뉴 색 밖에 둔다.
+    expect(screen.getByLabelText("비밀번호").closest('[data-kt-surface="rail"]')).toBeNull();
+    send();
+    await waitFor(() => expect(screen.getByLabelText("비밀번호")).toHaveFocus());
+    expect(screen.getByRole("alert").closest('[data-kt-surface="rail"]')).toBeNull();
+    expect(authenticate).toHaveBeenCalledOnce();
+  });
+
+it("서비스를 지정하지 않으면 메뉴 색을 쓰지 않고 이름을 폼 안에 둔다", () => {
+  const { container } = render(<AdminLoginPage brand="서비스" />);
+  expect(container.querySelector('[data-kt-surface="rail"]')).toBeNull();
+  expect(screen.getByRole("form").querySelector('[data-slot="login-brand"]')).toHaveTextContent("서비스");
+  expect(screen.getByRole("button", { name: "로그인" })).toHaveClass("bg-kt-brand");
+});
+
 it("외부 검증의 첫 잘못된 필드에만 오류와 포커스를 전달한다", async () => {
   const props = { brand: "서비스", onSubmit: vi.fn(), landmark: "section" as const };
   const { rerender } = render(<LoginForm {...props} />);

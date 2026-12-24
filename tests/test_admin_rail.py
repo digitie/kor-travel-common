@@ -76,6 +76,9 @@ class AdminRailTest(unittest.TestCase):
                     check(fg, bg)
                 for fg in ("icon", "focus", "border", "active-bg"):
                     check(fg, bg, 3)
+            # 로그인 단추는 메뉴 색 그대로 밝은 화면 위에 놓인다.
+            for bg in ("bg", "hover", "press"):
+                self.assertGreaterEqual(contrast_ratio(colors[bg], parse_color("#f7f7f7")), 3)
             check("active-fg", "active-bg")
             check("destructive", "destructive-tint")
             for bg in ("destructive", "destructive-hover", "destructive-active"):

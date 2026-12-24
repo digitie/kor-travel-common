@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { CalendarRange } from "lucide-react";
+import { adminMenuIcon } from "./admin-menu-icons.js";
 import { sanitizeLocalPath } from "./navigation.js";
 import { COLLECTION_PIPELINE_TITLE } from "./collection-pipeline.js";
 import type { AppMenuGroup, AppMenuLinkItem } from "./app-menu.js";
@@ -100,6 +100,7 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
   extensionsLabel?: string;
   /** 조회 권한이 있는 미확인 실패 건수. 결측과 0은 배지를 붙이지 않는다. */
   failureCount?: number | null;
+  /** 기본 아이콘을 바꿀 때만 넘긴다. `null`이면 그 항목에 아이콘을 두지 않는다. */
   icons?: Partial<Record<OpsNavView, ReactNode>>;
   /**
    * 수집 화면의 경로. 권한을 확인한 앱만 넘긴다. "스케줄·센서" 다음에 `수집 일정`으로 보인다.
@@ -121,12 +122,12 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
     const href = routes[view];
     if (view === "datasets" && collections && add(collections)) {
       pipeline.push({ id: "ops-collections", href: collections, label: OPS_COLLECTIONS_LABEL,
-        icon: icons && <CalendarRange aria-hidden="true" className="size-4" /> });
+        icon: adminMenuIcon("collections") });
     }
     if (!enabled.has(capability) || !href || !add(href)) continue;
     const items = group === "pipeline" ? pipeline : monitoring;
     items.push({
-      id: "ops-" + view, href, label, exact: view === "overview", icon: icons?.[view],
+      id: "ops-" + view, href, label, exact: view === "overview", icon: adminMenuIcon(view, icons?.[view]),
       alertCount: view === "failures" ? failureCount ?? undefined : undefined,
     });
   }
