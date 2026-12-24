@@ -753,6 +753,18 @@
       "expected": "u=https%253A%252F%252Fy%253Fapi_key%253D[REDACTED]&b=1 tok%3Fmy_access_token%3D[REDACTED]"
     },
     {
+      "input": "GET /v1/x%3Fkey=abc123&n=2 404",
+      "expected": "GET /v1/x%3Fkey=[REDACTED]&n=2 404"
+    },
+    {
+      "input": "https://h.test/v1/x%253Fsig=abc",
+      "expected": "https://h.test/v1/x%253Fsig=[REDACTED]"
+    },
+    {
+      "input": "/v1/x%3Fregion=seoul%26monkey=1",
+      "expected": "/v1/x%3Fregion=seoul%26monkey=1"
+    },
+    {
       "input": "q%3Fmonkey%3D1%26region%3Dseoul",
       "expected": "q%3Fmonkey%3D1%26region%3Dseoul"
     },

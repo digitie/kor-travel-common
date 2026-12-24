@@ -318,6 +318,25 @@ async def test_action_topic_requires_audit_before_validation_or_database(legacy)
     assert hub._validate(conn, [run, action]) is None
 
 
+async def test_action_events_reach_only_auditors() -> None:
+    hub = _hub()
+    base = ("ops:read", "ops:logs")
+    got = {}
+    for scopes in (base, (*base, "ops:audit"), ("ops:read", "ops:audit")):
+        ws = FakeWS()
+        conn = _conn(hub, ws)
+        conn.claims = replace(conn.claims, scopes=scopes)
+        _sub(hub, conn, "act", "action")
+        _sub(hub, conn, "run")
+        got[scopes] = conn, ws
+    hub._dispatch([_row(1, topic="action", actor="kim"), _row(2)])
+    for scopes, (conn, ws) in got.items():
+        await _drain(conn)
+        topics = [f["topic"] for f in ws.sent if f["type"] == "event"]
+        full = {"ops:logs", "ops:audit"} <= set(scopes)
+        assert topics == (["action", "dagster.run"] if full else ["dagster.run"])
+
+
 def test_ticket_uses_intersection_and_denies_unlisted_subject() -> None:
     hub = _hub()
     hub.subject_scopes = lambda sub: {"ops:read"} if sub == "s" else set()

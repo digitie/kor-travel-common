@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -319,6 +320,12 @@ class TestRouter:
             "/actions", params={"target_kind": "schedule", "target_id": "sync", "cursor": cursor}
         )
         assert store.list_for_target.await_args.kwargs["before"] == ("2026-12-17T01:00:00+00:00", 7)
+        assert store.list_for_target.await_args.kwargs["actor"] is None
+        whole = client.app.state.caller
+        client.app.state.caller = replace(whole, all_actors=False)
+        client.get("/actions", params={"target_kind": "schedule", "target_id": "sync"})
+        assert store.list_for_target.await_args.kwargs["actor"] == whole.actor
+        client.app.state.caller = whole
         other = client.get(
             "/actions", params={"target_kind": "schedule", "target_id": "other", "cursor": cursor}
         )

@@ -60,6 +60,7 @@ __all__ = [
     "LiveHub",
     "LiveLimits",
     "Principal",
+    "SCOPE_AUDIT",
     "TopicSpec",
     "app_topic",
     "build_live_router",
@@ -72,6 +73,10 @@ LIVE_SUBPROTOCOL = "kt-ops-live.v1"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _LEVEL_RANK = {name: i for i, name in enumerate(LOG_LEVELS)}
 _MAX_FILTER_VALUE = 200
+
+
+SCOPE_AUDIT = "ops:audit"
+"""다른 계정의 동작까지 실시간으로 받는 권한. 관리자에게만 준다."""
 
 
 def can_read_audit(scopes: Collection[str]) -> bool:
@@ -93,6 +98,14 @@ class TopicSpec:
         if self.name == "action" or self.scope == "ops:logs":
             return self.scope in scopes and can_read_audit(scopes)
         return self.scope in scopes
+
+    def delivers(self, scopes: Collection[str]) -> bool:
+        """구독한 뒤 이벤트를 실제로 받는가.
+
+        동작 이벤트에는 누가 했는지가 들어 있어 `SCOPE_AUDIT`가 있어야 보낸다. 없으면 구독은 되지만
+        아무것도 오지 않는다. 구독을 거절하면 함께 신청한 다른 주제까지 끊기기 때문이다.
+        """
+        return self.permits(scopes) and (self.name != "action" or SCOPE_AUDIT in scopes)
 
     def check_filter(self, flt: Mapping[str, str] | None) -> bool:
         keys = set(flt or {})
@@ -210,6 +223,9 @@ class _Sub:
     buffer: list[LedgerRow] = field(default_factory=list)
     written_through: int = 0
     holds_tailer: bool = False
+
+    def wants(self, data: Mapping[str, Any]) -> bool:
+        return self.spec.delivers(self.conn.claims.scopes) and _matches(self.spec, self.flt, data)
 
 
 def _b64url_decode(text: str) -> bytes:
@@ -552,7 +568,7 @@ class LiveHub:
                     sub.buffer.append(row)
                     if len(sub.buffer) > self.limits.buffer_max_events:
                         sub.conn.reset(sub.sub_id, "backpressure")
-                elif sub.state == "live" and _matches(sub.spec, sub.flt, row.data):
+                elif sub.state == "live" and sub.wants(row.data):
                     per_conn.setdefault(sub.conn, []).append(sub.sub_id)
             for conn, ids in per_conn.items():
                 if payload is None:
@@ -709,7 +725,7 @@ class LiveHub:
             if isinstance(got, str):
                 resets.append((sub, got))
                 continue
-            rows = [r for r in (got or []) if _matches(sub.spec, sub.flt, r.data)]
+            rows = [r for r in (got or []) if sub.wants(r.data)]
             items.append(
                 {
                     "sub_id": sub.sub_id,
@@ -740,7 +756,7 @@ class LiveHub:
             if sub.state == "ended":
                 continue
             for row in sub.buffer:
-                if row.seq > last and row.seq > sub.since and _matches(sub.spec, sub.flt, row.data):
+                if row.seq > last and row.seq > sub.since and sub.wants(row.data):
                     conn.push_event(
                         _event_payload(row, self.limits.max_frame_bytes), row.seq, [sub.sub_id],
                         replay=True,
@@ -1040,6 +1056,7 @@ class LiveHub:
                                 for spec, topic, since in live
                                 if topic.name == row.topic
                                 and row.seq > since
+                                and topic.delivers(principal.scopes)
                                 and _matches(topic, spec.filter, row.data)
                             ]
                             if ids:

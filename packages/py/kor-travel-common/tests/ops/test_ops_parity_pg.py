@@ -77,6 +77,10 @@ async def test_list_for_target_pages_newest_first_and_filters(led) -> None:
         limit=10,
     )
     assert len(only_cron) == 4
+    mine, more = await store.list_for_target(
+        "schedule", "sync_hourly", allowed_actions=allowed, actor="b", limit=1,
+    )
+    assert [r.action_id for r in mine] == [IDS[3]] and more is None
     assert all("[REDACTED]" in (r.reason or "") for r in only_cron)
     assert (
         await store.list_for_target("schedule", "sync_hourly", allowed_actions=frozenset({"nope"}))
