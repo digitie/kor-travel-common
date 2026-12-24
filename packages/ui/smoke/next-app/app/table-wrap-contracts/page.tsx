@@ -63,6 +63,8 @@ const work: OpsWorkItem = {
   progress: { ratio: 0.5, stage: "저장" }, dimensions: [{ key: "provider", label: "제공자", value: "장소 원천" }], run: { run_id: RUN, status: "STARTED" },
   error: { code: "UPSTREAM_TIMEOUT", message: LONG }, cancellation: { state: "requested" }, allowed_actions: [{ action: "request.cancel", tier: 2 }],
 };
+// 띄어쓰기 없는 긴 범위. 칩은 칸 안에서 줄을 바꾼다.
+const LONG_SCOPE = [{ key: "provider", label: "제공자", value: "sample" }, { key: "dataset", label: "데이터셋", value: "sample_regional_opening_hours_incremental_backfill" }];
 const events: OpsRunEvent[] = [{ log_id: "l1", at: ago(9), level: "ERROR", step_key: "fetch_hours", event: "fetch.failed", message: LONG }];
 const workDetail: OpsWorkItemDetail = {
   item: work, related: [], payload: {},
@@ -143,6 +145,12 @@ export default function Page() {
       <Part name="데이터셋 상세"><DatasetDetail data={datasetDetail} meta={meta} /></Part>
       <Part name="작업"><WorkItemList items={[work]} meta={meta} actions={actions} kindLabels={{ update_request: "갱신 요청" }} links={{ run: () => "#", workItem: () => "#" }} chips={[{ key: "state", label: "상태: 진행 중", onRemove: none }]} /></Part>
       <Part name="작업(높이 고정)"><WorkItemList items={[{ ...work, label: places[0]!.name }]} meta={meta} actions={actions} height={320} links={{ workItem: () => "#" }} /></Part>
+      <Part name="긴 범위"><WorkItemList items={[{ ...work, dimensions: LONG_SCOPE }]} meta={meta} actions={actions} /></Part>
+      <Part name="긴 범위(높이 고정)"><WorkItemList items={[{ ...work, dimensions: LONG_SCOPE }]} meta={meta} actions={actions} height={320} /></Part>
+      <Part name="긴 범위(상세)"><div className="grid max-w-88 grid-cols-[minmax(0,1fr)] gap-4">
+        <WorkItemDetail data={{ ...workDetail, item: { ...work, dimensions: LONG_SCOPE } }} meta={meta} />
+        <DatasetDetail data={{ ...datasetDetail, item: { ...dataset, dimensions: LONG_SCOPE } }} meta={meta} />
+      </div></Part>
       <Part name="작업 상세"><WorkItemDetail data={workDetail} meta={meta} actions={actions} links={{ run: () => "#" }} /></Part>
       <Part name="동작 이력"><ActionHistory items={[history, { ...history, action_id: "0f3c9a1b-0000-4000-8000-000000000004", action: "schedule.reset", resolved_by: null, attempt: 1 }]} meta={meta} resolve={async () => ({ kind: "network" }) as never} /></Part>
       <Part name="job 목록"><DagsterCatalog data={catalog} meta={meta} links={{ job: () => "#", failures: () => "#" }} /></Part>

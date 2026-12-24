@@ -50,6 +50,19 @@ const spilled = (page: Page) => page.evaluate(() => [...document.querySelectorAl
   return [`${cell.closest<HTMLElement>("[data-part]")?.dataset.part ?? cell.closest("table")!.getAttribute("aria-label")} ${[...cell.parentElement!.children].indexOf(cell) + 1}번 칸 ${Math.round(right - edge.right)}px`];
 }));
 
+/** 부모 칸을 넘은 범위 칩과 값. 칩이 하나도 없으면 시험 자료가 빠진 것이다. */
+const scopes = (page: Page) => page.evaluate(() => {
+  const lists = [...document.querySelectorAll<HTMLElement>("[data-slot='work-item-dimensions'], [data-slot='dataset-detail-dimensions']")].filter((list) => list.getClientRects().length);
+  return { lists: lists.length, over: lists.flatMap((list) => {
+    const edge = Math.min(list.getBoundingClientRect().right, list.closest("dd, td, th, header")!.getBoundingClientRect().right);
+    return [...list.querySelectorAll<HTMLElement>("*")].flatMap((node) => {
+      const box = document.createRange(); box.selectNodeContents(node);
+      const right = Math.max(node.getBoundingClientRect().right, box.getBoundingClientRect().right);
+      return right > edge + 1 ? [`${node.closest<HTMLElement>("[data-part]")?.dataset.part} ${Math.round(right - edge)}px ${node.textContent}`] : [];
+    });
+  }) };
+});
+
 /** 목록과 표 안에서 44px보다 낮은 단추와 입력 칸. */
 const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]), a[aria-label$='상세'])")].flatMap((control) => {
   const { width, height } = control.getBoundingClientRect();
@@ -57,6 +70,22 @@ const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HT
 }));
 
 // 767px은 44px 규칙이 걸리는 가장 넓은 폭이다.
+for (const width of [320, 390, 1440]) {
+  test(`띄어쓰기 없는 긴 범위는 칸 안에서 줄을 바꾼다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/table-wrap-contracts");
+    const part = page.locator('[data-part="긴 범위(상세)"]');
+    await expect(part.locator('[data-slot="dataset-detail-dimensions"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const { lists, over } = await scopes(page);
+    expect(lists).toBeGreaterThanOrEqual(4);
+    expect(over).toEqual([]);
+    // 짧은 값은 한 줄 그대로다.
+    const short = await part.locator('[data-slot="work-item-dimensions"] [data-key="provider"]').evaluate((chip) => { const range = document.createRange(); range.selectNodeContents(chip); return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size; });
+    expect(short).toBe(1);
+  });
+}
+
 for (const width of [320, 390, 767]) {
   test(`공용 표는 한글 낱말을 꺾거나 자르지 않는다 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
