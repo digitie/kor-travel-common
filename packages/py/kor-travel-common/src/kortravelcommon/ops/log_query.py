@@ -412,11 +412,14 @@ class LogQueryEngine:
         app: str,
         codec: CursorCodec,
         query: LogHistoryQuery,
+        *,
+        bindings: Mapping[str, Any] | None = None,
     ) -> tuple[OpsConsoleLogs, dict[str, Any], bool]:
         """기간 생략을 허용하는 이력 계약. 페이지 크기를 바꿔도 같은 위치를 잇는다.
 
         콘솔과 달리 원천별 ID가 겹칠 수 있다. 커서는 [종료 시각, 경계]이고
         검색은 표시값의 casefold 결과에만 적용한다. 한도 도달 시 부분 결과를 돌려준다.
+        bindings는 앱의 SQL에 있는 인자다(`ACTION_VISIBLE_SQL`의 audit_actor 등).
         """
         needle = query.q.strip().casefold()
         filters = query.model_dump(exclude={"cursor", "page_size"})
@@ -443,6 +446,10 @@ class LogQueryEngine:
             params["start_at"] = end - timedelta(minutes=query.minutes)
         window = self.search_window if needle else query.page_size + 1
         params.update(end_at=end, limit=window + 1 if needle else window)
+        if bindings:
+            if params.keys() & bindings.keys():
+                raise ValueError("필터와 추가 바인딩 이름이 겹칩니다.")
+            params.update(bindings)
         sql = text(
             f"SELECT * FROM ({self.rows_sql}) AS logs WHERE {where} "
             "ORDER BY at DESC, source DESC, log_id DESC LIMIT :limit"

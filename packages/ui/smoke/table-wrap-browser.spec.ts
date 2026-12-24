@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { expect, test, type Page } from "@playwright/test";
+
+// 줄을 바꾸게 한 칸은 폭이 모자라면 한글을 글자마다 꺾었다. 공용 표를 한 화면에 모아 휴대폰 폭에서 낱말과 칸, 단추의 높이를 실제로 잰다.
+const ADDRESSES = {
+  total: 1200, due: 2, failed: 1, configured: true, auto_enabled: true, in_progress: true, manual_cycle: false, refresh_months: 6, last_resolved_at: "2026-12-20T18:30:00Z",
+  items: [{ target_key: "sample", name: "종로 이야기 산책길 안내소", stale: true, status: "error", provider: "kakao", error_code: "kakao_failed", address: { full: "서울특별시 종로구 세종대로 209" },
+    resolved_at: "2026-06-20T18:30:00Z", next_refresh_at: "2026-12-20T18:30:00Z" }],
+};
+
+/** 두 줄로 갈린 한글 낱말, 표의 칸이나 목록의 항목 밖으로 나가거나 잘린 내용. 일부러 줄이는(`truncate`) 글자와 긴 값(코드, 주소)은 뺀다. 넉넉한 칸보다 긴 낱말은 꺾는 것이 맞아 넘침만 본다. */
+const broken = (page: Page) => page.evaluate(() => {
+  const found = new Set<string>();
+  for (const list of document.querySelectorAll<HTMLElement>("table, ul, ol")) {
+    const name = (list.closest<HTMLElement>("[data-part]")?.dataset.part ?? "") + "/" + (list.getAttribute("aria-label") ?? list.querySelector("caption")?.textContent ?? list.dataset.slot ?? "목록");
+    for (const cell of list.querySelectorAll<HTMLElement>(list.matches("table") ? "th, td" : ":scope > li")) {
+      const edge = cell.getBoundingClientRect();
+      if (!edge.width || cell.closest(".sr-only")) continue;
+      const label = `${name} ${[...cell.parentElement!.children].indexOf(cell) + 1}번 칸`;
+      const style = getComputedStyle(cell);
+      const inner = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        if (node.parentElement!.closest(".sr-only, .truncate, option, svg")) continue;
+        for (const match of node.textContent!.matchAll(/\S*[가-힣]\S*/g)) {
+          const range = document.createRange();
+          range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length);
+          const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+          const long = inner >= 96 && boxes.reduce((sum, box) => sum + box.width, 0) > inner;
+          if (!long && new Set(boxes.map((box) => Math.round(box.top))).size > 1) found.add(`${label} 꺾임: ${match[0]}`);
+          if (boxes.some((box) => box.right > edge.right + 1 || box.left < edge.left - 1 || box.top < edge.top - 1 || box.bottom > edge.bottom + 1)) found.add(`${label} 넘침: ${match[0]}`);
+        }
+      }
+      for (const node of cell.querySelectorAll<HTMLElement>("*")) {
+        if (node.closest(".sr-only, .truncate, select, input, svg") || getComputedStyle(node).display === "inline") continue;
+        if (getComputedStyle(node).overflowX !== "visible" && node.scrollWidth > node.clientWidth + 1) found.add(`${label} 잘림: ${node.textContent?.slice(0, 30)}`);
+      }
+    }
+  }
+  return [...found];
+});
+
+/** 목록과 표 안에서 44px보다 낮은 단추와 입력 칸. */
+const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]))")].flatMap((control) => {
+  const { width, height } = control.getBoundingClientRect();
+  return width && height < 43.5 ? [`${Math.round(height)}px ${control.getAttribute("aria-label") ?? control.textContent}`] : [];
+}));
+
+// 767px은 44px 규칙이 걸리는 가장 넓은 폭이다.
+for (const width of [320, 390, 767]) {
+  test(`공용 표는 한글 낱말을 꺾거나 자르지 않는다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route("**/*", (route) => route.request().resourceType() === "fetch" && /address/.test(route.request().url()) ? route.fulfill({ json: ADDRESSES }) : route.fallback());
+    await page.goto("/table-wrap-contracts");
+    await expect(page.getByRole("region", { name: "최근 주소 확인 결과" }).getByText("종로 이야기 산책길 안내소")).toBeVisible();
+    await expect(page.locator('[data-part="로그"] table')).toContainText("원천이 요청을 거절해서");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await page.locator("[data-part]").evaluateAll((parts) => parts.filter((part) => !part.querySelector("tbody tr")).map((part) => (part as HTMLElement).dataset.part))).toEqual([]);
+    expect(await broken(page)).toEqual([]);
+    expect(await low(page)).toEqual([]);
+    // 표가 넓으면 표만 옆으로 움직인다.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test(`계정 목록도 같다 (${width}px)`, async ({ page }) => {
+    const account = { username: "admin", roles: ["admin", "operator"], state: "active", temporary_expires_at: null, last_login_at: 1_766_000_000, failures_24h: 3, self: true, first: true };
+    await page.route("**/api/auth/**", (route) => route.fulfill({ json: { state: "ready", roles: ["admin", "operator"], events: [],
+      accounts: [account, { ...account, username: "operations-night-shift", roles: ["operator"], self: false, first: false }] } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/touch-target-contracts");
+    await expect(page.getByText("operations-night-shift").first()).toBeVisible();
+    expect(await broken(page)).toEqual([]);
+    expect(await low(page)).toEqual([]);
+  });
+
+  for (const path of ["/ops-collections-contracts", "/external-keys-contracts", "/ops-dashboard?view=dagster"]) {
+    test(`화면 시험 자료의 표와 목록도 같다 (${path}, ${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator(":is(table, ul, ol):visible").first()).toBeVisible();
+      expect(await broken(page)).toEqual([]);
+      expect(await low(page)).toEqual([]);
+    });
+  }
+}

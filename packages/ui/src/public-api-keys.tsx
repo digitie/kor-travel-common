@@ -107,8 +107,8 @@ function EditActions({ item, now, onOpen }: RowProps & { onOpen?: (open: Open) =
   if (!onOpen || state === "revoked") return null;
   return (
     <>
-      {state !== "expired" && <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>}
-      <Button type="button" size="sm" variant="destructive" aria-label={`${keyName(item)} 키 폐기`} onClick={() => onOpen({ kind: "revoke", item })}>폐기</Button>
+      {state !== "expired" && <Button type="button" size="sm" variant="outline" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>}
+      <Button type="button" size="sm" variant="destructive" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 폐기`} onClick={() => onOpen({ kind: "revoke", item })}>폐기</Button>
     </>
   );
 }
@@ -120,7 +120,7 @@ function KeyList({ items, now, scopeText, place, onUsage, onOpen }: {
 }) {
   const actions = (item: ExternalKey) => (
     <div className="flex flex-wrap gap-2 lg:flex-nowrap lg:justify-end">
-      <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 사용량`} onClick={() => onUsage(item.id)}><ChartColumn aria-hidden="true" />사용량</Button>
+      <Button type="button" size="sm" variant="outline" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 사용량`} onClick={() => onUsage(item.id)}><ChartColumn aria-hidden="true" />사용량</Button>
       <EditActions item={item} now={now} onOpen={onOpen} />
     </div>
   );

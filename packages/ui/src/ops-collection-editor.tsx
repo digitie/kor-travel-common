@@ -218,7 +218,7 @@ function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; 
   const first = warnings[0];
   const often = first?.code === "OVERLAP" ? preview?.after?.often?.text : null;
   return (
-    <div role="status" className="grid gap-4 empty:hidden">
+    <div role="status" className="grid gap-4 break-keep wrap-anywhere empty:hidden">
       {blockers.length > 0 && (
         <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
@@ -242,9 +242,10 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
   if (!timeline || preview.blockers.length) return null;
   const day = formatDay(timeline.start);
   const today = day === formatDay(timeline.now);
+  const why = { crowded: "많이 겹치는 날의 예로 ", not_today: "오늘은 돌지 않아 " };
   return (
     <div className="grid gap-2">
-      {!today && <p className="text-xs text-kt-text-secondary">오늘은 돌지 않아 {day} 하루를 보입니다.</p>}
+      {!today && <p className="text-xs text-kt-text-secondary">{(preview.day_reason && why[preview.day_reason]) ?? ""}{day} 하루를 보입니다.</p>}
       <CollectionTimeline data={{ ...timeline, rows: overlappingRows(timeline) }} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
     </div>
   );

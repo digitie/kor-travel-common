@@ -9,9 +9,10 @@ import json
 import math
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -25,6 +26,7 @@ from sqlalchemy import (
     String,
     Table,
     and_,
+    case,
     func,
     insert,
     or_,
@@ -34,6 +36,14 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, Engine, make_url
 
 from kortravelcommon.backoff import backoff_seconds
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .collection_spec import CollectionTargets
+
+refresh_run_id: ContextVar[str | None] = ContextVar("refresh_run_id", default=None)
+"""공용 주소 갱신 job이 도는 동안의 실행 번호. `address_engine`이 연결 이름에 적는다."""
+REFRESH_INTERVAL = timedelta(days=183)
+"""수집 화면에 보일 갱신 간격. 실제로는 마지막 확인일부터 달력 6개월이다(`six_months_after`)."""
 
 
 class ReverseAddressError(RuntimeError):
@@ -133,7 +143,10 @@ def six_months_after(value: datetime) -> datetime:
 
 
 def address_engine(database_url: str) -> Engine:
-    """앱의 같은 DB에 연결하되 작업/조회가 끝나면 소비자가 dispose한다."""
+    """앱의 같은 DB에 연결하되 작업/조회가 끝나면 소비자가 dispose한다.
+
+    공용 주소 갱신 job 안에서 만들면 부하를 재는 쪽이 찾는 연결 이름을 붙인다.
+    """
     from sqlalchemy import create_engine
 
     url = make_url(database_url)
@@ -143,14 +156,13 @@ def address_engine(database_url: str) -> Engine:
         url = url.set(drivername="sqlite")
     options: dict[str, Any] = {"pool_pre_ping": True}
     if url.get_backend_name() == "postgresql":
-        options.update(
-            pool_size=1,
-            max_overflow=0,
-            connect_args={
-                "connect_timeout": 5,
-                "options": "-c statement_timeout=10000 -c lock_timeout=2000",
-            },
-        )
+        connect: dict[str, Any] = {
+            "connect_timeout": 5,
+            "options": "-c statement_timeout=10000 -c lock_timeout=2000",
+        }
+        if run_id := refresh_run_id.get():
+            connect["application_name"] = f"dagster-run:{run_id[:8]}"
+        options.update(pool_size=1, max_overflow=0, connect_args=connect)
     return create_engine(url, **options)
 
 
@@ -515,6 +527,45 @@ class DatabaseAddressSource:
             if not automatic:
                 return False
             return self._any(conn, self._due(now))
+
+    def targets(
+        self, now: datetime | None = None, *, automatic: bool = True
+    ) -> CollectionTargets:
+        """수집 화면에 보일 대상의 수와 다음 확인 때(`CollectionConsole(targets=…)`).
+
+        때가 됐는지는 `has_work`와 같은 규칙으로 정한다. 수동 전체 갱신이 도는 동안에는 이번에
+        아직 확인하지 않은 위치를 센다. 자동 갱신을 껐고(``automatic``) 이어 갈 수동 갱신도 없으면
+        감지기가 시작할 대상이 없으므로 0을 돌려준다.
+        남은 위치 없이 수동 갱신이나 커서를 정리만 할 때는 `has_work`가 참이어도 0이다.
+        """
+        from .collection_spec import CollectionTargets
+
+        now = now or datetime.now(UTC)
+        entries = self.store.entries
+        at = case(
+            (entries.c.status == "error", entries.c.next_retry_at),
+            else_=entries.c.next_refresh_at,
+        )
+        with self.store.engine.connect() as conn:
+            control = (
+                conn.execute(select(self.store.control).where(self.store._control_where()))
+                .mappings()
+                .first()
+            )
+            force = bool(control and control["force_refresh"])
+            if not (automatic or force or (control and control["cursor"])):
+                return CollectionTargets(count=0, due=0)
+            due = self._work(now, (control["refresh_id"] if control else None) or "", force)
+            count, waiting, first = conn.execute(
+                select(
+                    func.count(), func.count(case((due, 1))), func.min(case((due, None), else_=at))
+                ).select_from(self._joined())
+            ).one()
+        return CollectionTargets(
+            count=count, due=waiting, min_interval=REFRESH_INTERVAL,
+            max_interval=REFRESH_INTERVAL,
+            next_check_at=first and first.replace(tzinfo=first.tzinfo or UTC),
+        )
 
     def _failed(self) -> Any:
         return self.store.entries.c.status == "error"

@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 구현
+
+1.11.0과 1.13.0 후보를 앱에 넣어 보며 찾은 고칠 점을 [#332](https://github.com/digitie/kor-travel-common/pull/332)에 모았다([T-526](tasks/T-526-ui-1-11-py-1-13.md)). 앞의 두 후보는 발행하지 않는다. 다음은 새 커밋에서 묶음과 카탈로그를 만들고, 앱이 핀을 바꾼 최종 head에서 전체 시험을 한 번 돌리는 것이다. 태그와 Release는 없다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.0과 Python 1.13.0 구현
 
 겹침 빈도([T-527](tasks/T-527-overlap-forecast.md))와 감지기로 도는 수집([T-528](tasks/T-528-sensor-collections.md)), 앱 채택에서 나온 고칠 점을 [T-526](tasks/T-526-ui-1-11-py-1-13.md)으로 묶어 구현했다. 독립 리뷰 두 건을 마치고 #329로 병합했다. [후보 카탈로그](evidence/releases/ops-console-ui-1.11.0-catalog.md)도 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. common을 고칠 일이 나오면 새 커밋에서 묶음과 카탈로그를 다시 만든다. 태그와 Release는 없다.

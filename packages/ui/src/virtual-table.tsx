@@ -129,7 +129,7 @@ export interface DataTableColumnMeta {
   /** 정렬 — 숫자/시각/크기 column은 "right"(우측 정렬, M24). */
   rowHeader?: boolean;
   align?: "left" | "center" | "right";
-  /** 긴 본문(message 등) — whitespace-normal로 wrap/line-clamp 허용(M38). */
+  /** 긴 본문(message 등)의 줄바꿈과 line-clamp를 허용한다(M38). 한글은 낱말 사이에서만 꺾는다. */
   wrap?: boolean;
   /** th·td 공통 className. */
   className?: string;
@@ -1163,9 +1163,10 @@ function DataCells<T extends RowData>({
             }}
             className={cn(
               alignClass(meta.align),
-              virtualized && "flex items-center",
+              virtualized && "flex h-auto items-center",
               virtualized && flexAlignClass(meta.align),
-              (meta.wrap || wrapCells) && "whitespace-normal",
+              // 낱말이 칸보다 길 때만 낱말 안에서 꺾는다. 폭이 고정된 칸은 flex라 `anywhere`여야 내용이 칸보다 좁아진다.
+              (meta.wrap || wrapCells) && ["whitespace-normal break-keep", virtualized ? "wrap-anywhere" : "wrap-break-word"],
               meta.className,
               meta.cellClassName,
             )}

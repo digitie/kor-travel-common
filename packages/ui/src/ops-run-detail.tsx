@@ -458,7 +458,7 @@ const EVENT_COLUMNS: ColumnDef<OpsRunEvent>[] = [
   { id: "step", header: "step", cell: ({ row }) => row.original.step_key ? <code className="text-xs">{row.original.step_key}</code> : "—" },
   { id: "event", header: "이벤트", cell: ({ row }) => <code className="text-xs">{row.original.event}</code> },
   {
-    id: "message", header: "message", meta: { wrap: true },
+    id: "message", header: "message", meta: { wrap: true, className: "min-w-52" },
     cell: ({ row }) => row.original.message
       ? <span className="text-xs break-words whitespace-pre-wrap">{row.original.message}</span>
       : "—",

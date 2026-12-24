@@ -28,7 +28,7 @@
 | audit 상태·command id 표시, command id로 확인 | 결과 배지만 | G2 | 보강: `GET {ops}/actions?target_kind=&target_id=`(대상별 감사 이력)·`ActionHistory` |
 | 결과 미상(uncertain) 고정·같은 요청 재확인 | 의도 고정(메모리) + `unknown` 결과 확인 | G3 | 보강: 동작 상태 저장소 `sessionStorage` 지속(`createOpsActionStateStore({ storage })`) — 새로고침 뒤에도 같은 키·본문만 다시 보낸다 |
 | claim 결과 운영자 해소(반영/미반영 확인 + 사유) | `recover`(재조회·저위험 재전송만) | G2 | 보강: `POST {ops}/actions/{id}/resolve`(`applied`·`not_applied`, 사유 5자) — `unknown`을 운영자 확인으로 확정, 해소자·사유를 감사 행에 남긴다. 동작 버튼이 결과 확인 필요 상태에서 같은 대화를 바로 연다(`OpsActionHandlers.resolve`) |
-| 결과 미상 claim이 있으면 다른 운영자·탭의 같은 스케줄 명령도 막기(서버 claim) | 탭 안 버튼별 잠금만 | G2 | 보강: router가 같은 대상에 **충돌하는** 결과 미상 동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`(problem에 막는 `blocking_actor`·`blocking_action_id`)로 막는다(`unresolved_conflicts`, opt-in — Map은 `UNRESOLVED_SAME_SCHEDULE`). 호출자가 실행할 수 없는 동작은 세지 않고, 같은 키 재전송·dry-run·비상 동작(취소·강제 종료)은 막지 않는다. 운영자 확정이 잠금을 푼다 |
+| 결과 미상 claim이 있으면 다른 운영자·탭의 같은 스케줄 명령도 막기(서버 claim) | 탭 안 버튼별 잠금만 | G2 | 보강: router가 같은 대상에 **충돌하는** 결과 미상 동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`(problem에 막는 `blocking_actor`·`blocking_action_id`)로 막는다(`unresolved_conflicts`, opt-in — Map은 `UNRESOLVED_SAME_SCHEDULE`). 막는 동작이 호출자가 볼 수 없는 계정의 것이면 두 값을 뺀다. 호출자가 실행할 수 없는 동작은 세지 않고, 같은 키 재전송·dry-run·비상 동작(취소·강제 종료)은 막지 않는다. 운영자 확정이 잠금을 푼다 |
 | `?schedule=` 행 강조·스크롤 | 없음 | G4 | 보강: `ScheduleBoard` `selectedKey`·`onSelect` |
 | 큐 센서 꺼짐 경보·생성 버튼 막기 | 없음 | G1 | 앱: `request.create`의 `disabled_reason`(`QUEUE_SENSOR_STOPPED` 등) + 상태 패널(G9) |
 
@@ -125,7 +125,7 @@
 - **대상별 감사 이력**: `GET {ops}/actions?target_kind=&target_id=&page_size=&cursor=` → `OpsActionHistory{items: OpsActionRecord[]}`. 현재 주체가 읽을 수 있는 동작만(다른 actor 행은 동작 권한이 있으면 보이되 재생·복구는 불가). cursor는 `ops.cursor`.
 - **미리보기 tier**: dry-run은 효과가 없어 확인 단계 없이 받고 감사 행에 tier 0으로 남긴다. 실행기는 `dry_run`을 반드시 지킨다.
 - **권한 숨김**: `build_action_router(denied_status=404)`·`build_ops_read_router(denied_status=404)`는 거절과 없음을 같은 `NOT_FOUND`로 답한다(PinVi).
-- **운영자 해소**: `POST {ops}/actions/{action_id}/resolve` 본문 `{resolution: "applied"|"not_applied", reason, actor?}`(사유 5~500자, `actor`는 원래 요청자 — 감사 행은 actor·동작 ID로 유일, 없으면 호출자 자신). 미리보기 행은 대상이 아니다(`ACTION_NOT_RESOLVABLE`). `unknown`만 대상이고, 결과는 `applied` → `accepted`(효과는 모름이라 `effect` 없음), `not_applied` → `blocked`(`OPERATOR_CONFIRMED_NOT_APPLIED`). 해소자는 원래 actor가 아니어도 되며 그 동작 권한이 필요하다. 감사 행에 `resolved_by = 'operator'`·`resolution_actor`·`resolution_reason`(가림)을 남기고 원장 `action` 이벤트를 낸다. DDL은 `store_patch_sql`이 더한다(**앱은 배포 전 patch migration 필요**).
+- **운영자 해소**: `POST {ops}/actions/{action_id}/resolve` 본문 `{resolution: "applied"|"not_applied", reason, actor?}`(사유 5~500자, `actor`는 원래 요청자 — 감사 행은 actor·동작 ID로 유일, 없으면 호출자 자신). 미리보기 행은 대상이 아니다(`ACTION_NOT_RESOLVABLE`). `unknown`만 대상이고, 결과는 `applied` → `accepted`(효과는 모름이라 `effect` 없음), `not_applied` → `blocked`(`OPERATOR_CONFIRMED_NOT_APPLIED`). 해소자는 그 동작 권한이 필요하고, 다른 계정의 동작은 모든 기록을 보는 계정(`ActionAccess.all_actors`)만 확정한다. 나머지에게는 없는 동작과 같은 404로 답한다. 감사 행에 `resolved_by = 'operator'`·`resolution_actor`·`resolution_reason`(가림)을 남기고 원장 `action` 이벤트를 낸다. DDL은 `store_patch_sql`이 더한다(**앱은 배포 전 patch migration 필요**).
 - **Dagster 실행기**: `DagsterActions`가 `schedule.reset`·`sensor.reset`·`location.reload`·`job.launch`를 더 실행한다. `job.launch`는 앱이 준 `launchable: Mapping[job_name, LaunchSpec]`(run config·tags) 안의 job만 `launchIdempotentRun`(제출 키 = `dagster_submission_key(위치, actor, action_id)`)으로 보내고 run tag `kortravel/action_id`·`kortravel/actor`를 단다. 같은 키 재전송은 Dagster가 같은 run을 돌려준다. `observe`는 두 tag로 run을 찾아 확정한다. Dagster가 확정적으로 거절한 형식만 `blocked`, 그 밖의 오류 형식은 `unknown`이다. `location.reload`는 다시 읽은 위치가 로드 오류면 `blocked`(`LOCATION_LOAD_FAILED`).
 
 ### 3.2 작업 단위 `OpsWorkItem`(G7)
@@ -161,7 +161,7 @@
 4. 갱신 요청: `request.create`(scope 6종을 `OpsActionParam` 명세로, catalog 선택지는 `options[].when`), preview는 dry-run, MOIS precheck는 `disabled_reason` + 서버 재검사. cancel·run-now → `request.cancel`·`request.dispatch`.
 5. 실행 목록·상세 → `work-items` reader(import_job·update_request를 kind로). "새 N건"은 앱 질의.
 6. 데이터셋: 행에 `dimensions`(provider·dataset·sync_scope·operation)·`issues`·`next_run_at`·`active_work_item`, 상세 reader, 정책 PUT → `dataset.policy_update`, fixture 미리보기 → `x.map.dataset_preview` + `DatasetDetail` `extraPanels`.
-7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage, owner })`. 스케줄 행에서 `TARGET_UNRESOLVED`를 받으면 problem의 `blocking_action_id`로 그 스케줄의 `ActionHistory`(대상 감사 이력)를 열어 다른 운영자도 확정할 수 있게 잇는다(버튼 옆 확정은 자기 요청만). `build_action_router(unresolved_conflicts=UNRESOLVED_SAME_SCHEDULE, param_specs=…)`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
+7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage, owner })`. 스케줄 행에서 `TARGET_UNRESOLVED`를 받으면 problem의 `blocking_action_id`로 그 스케줄의 `ActionHistory`(대상 감사 이력)를 열어 관리자가 다른 계정의 동작도 확정할 수 있게 잇는다(버튼 옆 확정은 자기 요청만). `blocking_action_id`가 없으면 관리자가 처리해야 한다는 문구만 보인다. `build_action_router(unresolved_conflicts=UNRESOLVED_SAME_SCHEDULE, param_specs=…)`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
 
 ### PinVi
 

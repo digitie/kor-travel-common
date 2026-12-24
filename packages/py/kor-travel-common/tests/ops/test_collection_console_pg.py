@@ -619,7 +619,28 @@ async def test_preview_looks_a_week_ahead_and_names_the_day(world: World) -> Non
     assert data["after"]["often"]["text"] == "일주일에 한 번쯤"
     assert data["after"]["crowded"] == ["12월 28일(월) 13:00"]
     assert data["timeline"]["start"].startswith("2026-12-28T00:00")
+    # 오늘 13시에도 돌지만 많이 겹치는 날을 골라 그렸다.
+    assert data["day_reason"] == "crowded"
     assert "월요일 하나" in {row["label"] for row in data["timeline"]["rows"]}
+
+
+@pytest.mark.parametrize(("now", "cron", "day", "reason"), [
+    # 오늘 이미 돌았거나 마지막 회차만 남아도 오늘을 그린다.
+    (datetime(2026, 12, 23, 23, 59), "0 0 * * *", "2026-12-23", None),
+    (datetime(2026, 12, 23, 0, 0), "59 23 * * *", "2026-12-23", None),
+    # UTC로는 아직 전날이다. 한국 날짜로 오늘과 다음 날을 가른다.
+    (datetime(2026, 12, 23, 23, 59), "0 0 24 * *", "2026-12-24", "not_today"),
+    (datetime(2026, 12, 24, 0, 0), "0 0 24 * *", "2026-12-24", None),
+])
+async def test_preview_says_why_it_draws_another_day(
+    world: World, now: datetime, cron: str, day: str, reason: str | None
+) -> None:
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, edit=replace(ferry.edit, max_interval=timedelta(days=40)))
+    console = world.console(now=lambda: now, catalog=replace(CATALOG, specs=(ferry, *rest)))
+    data = await _get(console, f"/collections/ferry/preview?cron={cron}")
+    assert data["timeline"]["start"].startswith(f"{day}T00:00:00")
+    assert data["day_reason"] == reason
 
 
 async def test_runs_that_cannot_run_together_wait_in_line(world: World) -> None:
@@ -699,6 +720,18 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
     ]
     data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
     assert (data["before"]["runs_per_day"], data["after"]["runs_per_day"]) == (2, 6)
+
+
+async def test_preview_does_not_say_not_today_when_only_a_retry_runs_today(world: World) -> None:
+    """오늘 재시도 회차만 돌면 정기 회차가 있는 날을 그리고 까닭은 적지 않는다."""
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, regular_cron="45 12 24 * *")
+    console = world.console(
+        now=lambda: datetime(2026, 12, 23, 12, 0), catalog=replace(CATALOG, specs=(ferry, *rest))
+    )
+    data = await _get(console, "/collections/ferry/preview?cron=45 */4 * * *")
+    assert data["timeline"]["start"].startswith("2026-12-24T00:00:00")
+    assert data["day_reason"] is None
 
 
 async def test_schedule_that_only_checks_shows_the_job_that_works(world: World) -> None:

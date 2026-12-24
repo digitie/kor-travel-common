@@ -1,3 +1,17 @@
+## UI · tokens · toast 1.11.1 · Python 1.13.1
+
+1.11.0과 1.13.0 후보를 앱에 넣어 보며 찾은 것을 정식 릴리스 전에 고쳤다([T-526](docs/tasks/T-526-ui-1-11-py-1-13.md)). 1.11.0과 1.13.0은 발행하지 않았다. 앱은 이 버전으로 바로 올리고, 아래 1.11.0과 1.13.0의 내용도 함께 본다. DB 변경, 새 환경변수, 새 의존성은 없다.
+
+- **주소 갱신의 대상 수를 공용으로 센다.** `DatabaseAddressSource.targets()`가 대상 수, 때가 된 수, 다음 확인 때를 감지기와 같은 규칙으로 돌려준다. 수동 전체 갱신이 도는 동안에는 남은 위치를 센다. `has_work`처럼 `automatic`을 받는다. 앱에 같은 쿼리가 있으면 지운다([채택](docs/reverse-address-refresh.md)).
+- **공용 주소 갱신 job이 부하 표시를 직접 남긴다.** `address_engine`으로 만든 연결의 DB 사용도 그 실행에 센다. 앱이 이 job을 위해 부르던 `mark_current_run`은 지운다.
+- **결과 미상 동작의 확정도 계정 조건을 따른다.** `ActionAccess.all_actors`가 거짓이면 자기 동작만 확정한다. 다른 계정의 결과 미상 때문에 막힌 409 `TARGET_UNRESOLVED`에는 `blocking_actor`와 `blocking_action_id`가 없고, 화면은 관리자가 처리해야 한다고 알린다. 공용 라우터를 쓰지 않는 앱은 `ActionAccess.can_audit()`로 같은 조건을 확인한다.
+- `LogQueryEngine.read_history`가 `bindings`를 받는다. 앱의 SQL에 `ACTION_VISIBLE_SQL`을 그대로 붙일 수 있다.
+- `build_inputs`가 읽을 수 없는 파일을 없는 파일로 보지 않고 멈춘다. Python 3.14의 `Path.exists()`는 권한 오류에도 거짓을 돌려준다. 이 파일을 사본으로 쓰는 앱은 다시 복사하고 `kor-travel-common.vendored.json`의 커밋과 해시를 함께 바꾼다.
+- **좁은 화면에서 공용 표의 한글이 글자마다 꺾이지 않는다.** 실패, 스케줄, 데이터셋, 작업, 동작 이력, 실행 이벤트, 로그, 주소 갱신 표가 낱말 사이에서 줄을 바꾸고, 긴 글을 담는 칸에는 최소 폭이 있다. 칸보다 긴 낱말만 낱말 안에서 꺾는다. 넘치는 표는 표 안에서 옆으로 움직인다. 높이를 고정한 `VirtualTable`이 줄의 첫 칸에 든 긴 글의 위쪽을 가리던 것도 고쳤다. 앱의 표도 `VirtualTable`의 `wrapCells`나 열의 `meta.wrap`을 쓰면 같다.
+- 768px보다 좁으면 공용 목록과 표 안의 단추와 입력 칸, 쪽 이동의 높이가 44px 이상이다. 전에는 이 규칙이 앱의 CSS에만 있었다.
+- 주기 바꾸기 창이 오늘 아닌 날을 그리면 까닭을 맞게 적는다. 오늘 도는 수집에도 "오늘은 돌지 않아"로 적던 것을 고쳤다. 미리 보기 응답에 `day_reason`이 늘어난다. OpenAPI를 커밋한 앱은 다시 만든다.
+- 주기 바꾸기 창의 경고가 좁은 화면에서 낱말 가운데서 줄을 바꾸지 않는다.
+
 ## UI · tokens · toast 1.11.0 · Python 1.13.0
 
 수집 화면이 얼마나 자주 겹치는지 알리고, 감지기로 도는 수집도 보인다. 앱들이 1.10.0과 1.12.0을 채택하면서 나온 고칠 점을 함께 넣었다([T-526](docs/tasks/T-526-ui-1-11-py-1-13.md)). DB 변경, 새 환경변수, 새 의존성이 없다. 세 npm 패키지는 함께 올린다. 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.11.0-catalog.md)).

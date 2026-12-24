@@ -216,7 +216,7 @@ function AddressResults({ items }: Pick<AddressRefreshSummary, "items">) {
         <VirtualTable
           ariaLabel="최근 주소 확인 결과" containerAriaLabel="최근 주소 확인 결과"
           containerRole="region" containerTabIndex={0} virtualized={false} wrapCells
-          containerClassName="rounded-kt-control border border-kt-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus [&_table]:min-w-[40rem] [&_th:first-child]:min-w-[7.5rem] [&_th:nth-child(2)]:min-w-[13rem] [&_th]:bg-kt-surface-subtle [&_tr]:border-kt-border [&_th]:text-kt-text-secondary [&_th]:text-kt-xs [&_td]:text-kt-sm [&_td]:py-3 [&_td]:px-3 [&_th]:px-3 [&_td]:[overflow-wrap:anywhere]"
+          containerClassName="rounded-kt-control border border-kt-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus [&_table]:min-w-[40rem] [&_th:first-child]:min-w-[7.5rem] [&_th:nth-child(2)]:min-w-[13rem] [&_th]:bg-kt-surface-subtle [&_tr]:border-kt-border [&_th]:text-kt-text-secondary [&_th]:text-kt-xs [&_td]:text-kt-sm [&_td]:py-3 [&_td]:px-3 [&_th]:px-3 [&_td]:break-words"
           data={items} getRowId={item => item.target_key} columns={columns}
         />
       </> : <p className="text-kt-xs text-kt-text-secondary">아직 확인한 위치가 없습니다.</p>}

@@ -56,6 +56,7 @@ for (const size of SIZES) {
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("시작 분").selectOption(minute);
       await expect(dialog.getByText(title, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(title, { exact: true })).toHaveCSS("word-break", "keep-all");
       await expect(dialog.getByRole("table")).toHaveCount(0);
       const row = dialog.getByRole("list", { name: "바꾸기 전과 뒤" }).getByRole("listitem").first();
       const [before, after] = await Promise.all([0, 1].map((index) => row.locator("dd").nth(index).boundingBox()));
@@ -64,6 +65,15 @@ for (const size of SIZES) {
       expect(await cut(dialog)).toEqual([]);
     });
   }
+}
+
+for (const width of [1280, 1440]) {
+  test(`옆 메뉴를 펼쳐도 수집 표가 가로로 넘치지 않는다 (${width}px)`, async ({ page }) => {
+    await open(page, { width, large: false });
+    const table = page.getByRole("table", { name: "수집", exact: true });
+    await expect(table.getByText("대상마다 앱에서 정하는 간격").filter({ visible: true })).toHaveCount(2);
+    expect(await table.evaluate((node) => node.parentElement!.scrollWidth - node.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+  });
 }
 
 test("넓은 화면은 전과 뒤를 표로 나란히 놓는다", async ({ page }) => {

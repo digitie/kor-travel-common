@@ -327,6 +327,7 @@ export type OpsCollectionPreview = {
   before: OpsPreviewSide;
   blockers: Array<OpsScheduleIssue>;
   daily_share: number | null;
+  day_reason?: "crowded" | "not_today" | null;
   revision: number;
   timeline: OpsCollectionTimeline | null;
   timeline_before: OpsTimelineRow | null;

@@ -38,7 +38,7 @@ function collection({ id, label, first, hours, often: frequency, targets }: Seed
     next_run_at: targets ? null : at(first + 1440), next_run_may_skip: false, crowded_runs: targets ? null : busy ? 1 : 0,
     crowd: busy ? { at: ["08:20"], together: 4, others: ["주유소 가격", "단기예보", "대기질"] } : null, recent_together: 3,
     last_run: { run_id: id, started_at: at(60), seconds: 960, status: "SUCCESS" }, last_load: null,
-    edit: { editable: targets ? [] : ["interval", "time"], locked_reason: null, min_interval_seconds: targets ? null : 21_600, max_interval_seconds: targets ? null : 604_800 },
+    edit: { editable: targets ? [] : ["interval", "time"], locked_reason: targets ? "대상마다 앱에서 정하는 간격" : null, min_interval_seconds: targets ? null : 21_600, max_interval_seconds: targets ? null : 604_800 },
     allowed_actions: targets ? [] : [{ action: "schedule.set_cron", disabled_reason: null, confirm: "reason", required_role: "admin" }] as unknown as OpsCollection["allowed_actions"],
     ...(frequency === undefined ? {} : { often: frequency }), ...(targets === undefined ? {} : { targets }),
   } as OpsCollection;
@@ -96,7 +96,8 @@ export default function OpsCollectionsContracts() {
     setView(schedule ? { name: "detail", schedule } : { name: "list" });
   }, []);
   return (
-    <main data-kt-surface="admin" className="p-4">
+    // 옆 메뉴를 펼친 관리 화면처럼 넓은 화면의 폭을 줄인다.
+    <main data-kt-surface="admin" className="p-4 lg:ml-64">
       {view && <OpsCollectionsScreen view={view} read={read as unknown as OpsCollectionsScreenProps["read"]}
         actions={{ run: accept, checkStatus: accept } as unknown as OpsCollectionsScreenProps["actions"]}
         links={{ list: "?", load: "?", detail: (schedule) => `?detail=${schedule}` }} />}

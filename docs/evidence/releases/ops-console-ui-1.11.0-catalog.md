@@ -1,5 +1,7 @@
 # UI·tokens·toast 1.11.0 후보 제작 기록
 
+이 후보는 발행하지 않는다. 앱에서 찾은 고칠 점을 넣은 1.11.1과 1.13.1로 넘어갔다([#332](https://github.com/digitie/kor-travel-common/pull/332)).
+
 main `b2622fb854e8d83f53b0412ce0914349169054fe`([#329](https://github.com/digitie/kor-travel-common/pull/329) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 이 카탈로그의 병합 커밋이다. 같은 커밋에서 [Python 1.13.0](py-1.13.0.md)도 만들었다. 태그와 Release는 아직 없다.
 
 [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/51532669962/artifacts/17745963782)이다. ZIP SHA-256은 `db4eb679c5171bd5435a41d70e331b9a6829283fbebd425f4ca1053a7bc50aee`이고, 같은 이미지에서 이 커밋을 새로 받아 만든 세 파일과 바이트까지 같다.

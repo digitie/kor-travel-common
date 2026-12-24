@@ -4,21 +4,26 @@
 
 from dagster import DagsterInstance, build_sensor_context
 
+from kortravelcommon import address_dagster
 from kortravelcommon.address_dagster import address_refresh_definitions
+from kortravelcommon.reverse_address import refresh_run_id
 
 
-def test_job_force_and_automatic_request_are_distinct():
-    calls = []
+def test_job_force_and_automatic_request_are_distinct(monkeypatch):
+    calls, marked = [], []
+    monkeypatch.setattr(address_dagster, "mark_current_run", lambda *run: marked.append(run))
     job, sensor = address_refresh_definitions(
         project="fixture",
         location_name="fixture-location",
-        run=lambda force: calls.append(force) or {"status": "success"},
+        run=lambda force: calls.append((force, refresh_run_id.get())) or {"status": "success"},
         pending=lambda: True,
     )
     result = job.execute_in_process(
         run_config={"ops": {"refresh_addresses": {"config": {"force": True}}}}
     )
-    assert result.success and calls == [True]
+    assert result.success and calls == [(True, result.run_id)]
+    assert refresh_run_id.get() is None
+    assert marked == [(result.run_id, "address_refresh_job")]
     with DagsterInstance.ephemeral() as instance:
         tick = sensor.evaluate_tick(build_sensor_context(instance=instance))
         assert len(tick.run_requests) == 1

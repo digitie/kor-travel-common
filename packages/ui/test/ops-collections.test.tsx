@@ -425,6 +425,21 @@ it("기록이 모자라 모르는 겹침은 경고하지 않고, 메모리 경�
   expect(within(dialog).getByText("메모리가 모자랄 수 있습니다")).toBeTruthy();
 });
 
+it.each([
+  // 그린 날은 한국 시간 12월 22일이다. 지금을 UTC로 받아도 한국 날짜로 견준다.
+  ["2026-12-21T15:00:00Z", "crowded", null], ["2026-12-22T14:59:59Z", null, null],
+  ["2026-12-21T14:59:59Z", "crowded", "많이 겹치는 날의 예로 12월 22일 하루를 보입니다."],
+  ["2026-12-21T14:59:59Z", "not_today", "오늘은 돌지 않아 12월 22일 하루를 보입니다."],
+  ["2026-12-21T14:59:59Z", null, "12월 22일 하루를 보입니다."],
+] as const)("다른 날을 그리면 그 까닭만 적는다 (%s, %s)", async (now, reason, text) => {
+  answers.preview = (cron) => preview(cron, { timeline: timeline([row({})], now), day_reason: reason });
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog);
+  expect(within(dialog).queryByText(/하루를 보입니다/)?.textContent ?? null).toBe(text);
+});
+
 it("새 값이 없는 옛 응답에서는 전과 같은 말로 보인다", async () => {
   const old = item();
   expect(old).not.toHaveProperty("targets");

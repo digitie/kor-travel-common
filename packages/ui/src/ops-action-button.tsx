@@ -164,8 +164,8 @@ function UnresolvedControls({ unresolved, canCheck, send, check }: {
   if (!unresolved) return null;
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => void send(unresolved)}>다시 시도</Button>
-      {canCheck && <Button variant="outline" size="sm" onClick={() => void check(unresolved)}>결과 확인</Button>}
+      <Button variant="outline" size="sm" className="max-md:min-h-11" onClick={() => void send(unresolved)}>다시 시도</Button>
+      {canCheck && <Button variant="outline" size="sm" className="max-md:min-h-11" onClick={() => void check(unresolved)}>결과 확인</Button>}
     </>
   );
 }

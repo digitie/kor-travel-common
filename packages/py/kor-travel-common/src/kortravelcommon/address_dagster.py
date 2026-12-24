@@ -18,7 +18,9 @@ from dagster import (
     sensor,
 )
 
+from .collection_sampler import mark_current_run
 from .dagster import RecoveryPolicy
+from .reverse_address import refresh_run_id
 
 
 def address_refresh_definitions(
@@ -38,7 +40,12 @@ def address_refresh_definitions(
 
     @op(name="refresh_addresses", config_schema={"force": Field(bool, default_value=False)})
     def refresh_addresses(context):
-        result = run(context.op_config["force"])
+        mark_current_run(context.run_id, context.job_name)  # 수집 화면의 부하를 이 실행에 적는다.
+        previous = refresh_run_id.set(context.run_id)
+        try:
+            result = run(context.op_config["force"])
+        finally:
+            refresh_run_id.reset(previous)
         if context.op_config["force"] and result.get("status") == "busy":
             raise Failure("다른 주소 갱신 worker가 실행 중입니다. 완료 후 다시 실행하세요.")
         context.log.info("주소 갱신 결과: %s", result)
