@@ -1,6 +1,6 @@
-# T-301 docs/standards/openapi.md 확정 + `openapi-exceptions.yaml` 초기 등록 + 헤더·X-Request-ID 형식 규칙
+# T-301 docs/standards/openapi.md 확정 + `openapi-exceptions.yaml` 초기 등록 + 헤더·X-Request-ID 형식 규칙 — 종료: T-027로 합침 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P0
 - Gate: 2인 리뷰
 - 선행: 없음
@@ -73,3 +73,7 @@ grep -c '^| \(M[1-9]\|S[0-9]\+\|N[1-8]\) |' docs/standards/openapi.md   # 30이�
 - 문서·yaml만 바꾸므로 `git revert` 1회로 원복된다. 규칙 문장이 바뀌면 새 기준선 리뷰가 필요하다([reviews/README](../reviews/README.md) 규칙 9).
 - 예외 레지스트리에 `review` 날짜가 없는 항목이 있거나 규칙 표와 ID가 어긋나면 T-303·T-309(drift 워크플로)를 시작하지 않는다.
 - map 산출물을 바꾸는 규칙(M3 `type` URI·429 코드명 등)은 pinvi·ktdm pin 갱신 PR 계획(T-480) 없이는 "기존 표면 MUST"로 승격하지 않는다.
+
+## 종료 (2026-12-25)
+
+규칙 문서는 이미 쓰고 있다. 초안 표시와 옛 조사 기준을 지우는 일은 [T-027](T-027-standards-after-reclassification.md)에서 한 번에 한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

@@ -1,6 +1,6 @@
-# T-208 DataTable(manualSorting 기본 true·removal·testid·sr-only·4상태) + OffsetPager/CursorPager
+# T-208 DataTable(manualSorting 기본 true·removal·testid·sr-only·4상태) + OffsetPager/CursorPager — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 단위 테스트·2인 리뷰
 - 선행: T-206
@@ -68,3 +68,7 @@ PR 본문·`docs/journal.md`에 테스트 수·exit code, 리뷰 report 경로, 
 
 - DataTable·Pager 단위 revert. 소비자 영향은 T-213 이후.
 - 차단: `manualSorting` 기본값 변경, testid·sr-only 문구가 ui-contract와 불일치, 리뷰 P0/P1 미해결, map 이관 테스트 175행 중 실패. 하나라도 있으면 T-213 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

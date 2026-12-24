@@ -1,6 +1,6 @@
-# T-430 airport: WIP `codex/shadcn-ui-foundation` 병합(값 유지·`cn`→clsx+twMerge·devDeps 이동·Button D-09 레시피)
+# T-430 airport: WIP `codex/shadcn-ui-foundation` 병합(값 유지·`cn`→clsx+twMerge·devDeps 이동·Button D-09 레시피) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: frontend CI
 - 선행: 없음
@@ -75,3 +75,7 @@ PR 0·PR 1 URL과 머지 SHA, CI run URL, 스크린샷 diff 결과를 이 파일
 
 - PR 0이 열리지 않거나 CI red면 이 task는 `외부 선행` 대기로 남고 T-431·T-432는 BLOCKED 유지; T-212의 airport 대체 경로도 사용 불가.
 - PR 1에서 렌더 diff가 생기면(예: `cn` 병합 순서 차이) 원인 특정 전 머지 금지.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

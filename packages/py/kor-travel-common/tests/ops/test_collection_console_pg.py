@@ -483,6 +483,7 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
 
     async def read_again(lengths: dict[str, list[float]]) -> object:
         world.lengths = lengths
+        console._runs._forget()  # 이미 읽은 기록을 바꾼 것이라 처음부터 읽힌다.
         console._seconds._due = 0.0
         await _get(console, "/collections")
         if console._seconds._task is not None:

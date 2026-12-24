@@ -1,6 +1,6 @@
-# T-453 concierge: hex fallback 블록 제거 → `@config`→`@theme inline` → `--ktc-*`를 `--kt-*` 오버라이드로 + contrast baseline + 매니페스트
+# T-453 concierge: hex fallback 블록 제거 → `@config`→`@theme inline` → `--ktc-*`를 `--kt-*` 오버라이드로 + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: e2e 45·시각 diff
 - 선행: T-451, T-109
@@ -74,3 +74,7 @@ PR 3개 본문(빌드 CSS diff·6폭 diff·e2e 수), `consumers.pins.json`·`doc
 
 - 원인 불명 diff → 해당 PR revert(D-08). PR 1·2는 L8과 무관하게 진행 가능하지만 PR 3은 L8 외부 LICENSE evidence 전 머지 금지.
 - T-451 CI가 없는 상태에서는 e2e evidence를 로컬 실행으로 대체하되 `NOT_RUN`이 아닌 실제 실행 기록만 인정.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. `@config`로 남은 Tailwind 설정은 [T-513](T-513-consumer-followups.md)으로 옮겼다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

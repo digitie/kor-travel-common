@@ -1,6 +1,6 @@
-# T-503 회수 지표 1회차 보고 `docs/reports/adoption-2026-Q4.md` 정리
+# T-503 회수 지표 1회차 보고 `docs/reports/adoption-2026-Q4.md` 정리 — 종료: T-506으로 합침 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 문서 검증
 - 선행: T-411, T-461
@@ -75,3 +75,7 @@ python3 -B -X utf8 tools/validate_plan.py
 
 - 문서 task이므로 코드 rollback은 없다. 측정 오류가 발견되면 보고서를 덮어쓰지 않고 correction note와 날짜를 남긴다([documentation maintenance](../runbooks/documentation-maintenance.md) §5-5와 같은 방식).
 - 판정이 "축소"여도 이 task에서 패키지 범위를 바꾸지 않는다. 축소는 ADR + 새 task로만 효력을 가진다.
+
+## 종료 (2026-12-25)
+
+공용화 전의 작업 시간을 잰 기록이 없어 절감 시간을 셀 수 없다. 버전 차이와 복사본 수는 [T-506](T-506-quarterly-drift-audit.md)에서 센다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

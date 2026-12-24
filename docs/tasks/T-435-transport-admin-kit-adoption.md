@@ -1,6 +1,6 @@
-# T-435 transport-admin: admin-kit 채택
+# T-435 transport-admin: admin-kit 채택 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 소비자 빌드·단위·e2e·시각 비교
 - 선행: T-221
@@ -69,3 +69,7 @@ PR 본문.
 ## rollback·release 차단 조건
 
 - `git revert` 1회(lock·vendor 포함).
+
+## 종료 (2026-12-25)
+
+따로 만들려던 admin-kit의 부품이 `@kor-travel/ui`에 들어갔다. 패키지를 하나 더 만들지 않는다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

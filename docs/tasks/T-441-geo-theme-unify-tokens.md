@@ -1,6 +1,6 @@
-# T-441 geo: `@config` 실효값 빌드 검증 → `@theme` 단일화·`tailwind.config.ts` 삭제 → tokens 채택(`--ui-*` 별칭 유지) + contrast baseline + 매니페스트
+# T-441 geo: `@config` 실효값 빌드 검증 → `@theme` 단일화·`tailwind.config.ts` 삭제 → tokens 채택(`--ui-*` 별칭 유지) + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 시각 diff·e2e 23
 - 선행: T-109
@@ -74,3 +74,7 @@ PR 3개 본문(실효값 표·6폭 diff·e2e 수), `consumers.pins.json`·`docs/
 
 - 어느 단계든 원인 불명 diff → 그 PR revert 후 확대 중단(D-08). PR 1 표 없이 PR 2를 열지 않는다.
 - `uv.lock`(T-440)은 이 task의 선행이 아니지만, `check_versions`가 `NO_LOCK`을 내는 동안에는 T-502 승격 후보에서 제외된다.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. `@config`로 남은 Tailwind 설정은 [T-513](T-513-consumer-followups.md)으로 옮겼다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

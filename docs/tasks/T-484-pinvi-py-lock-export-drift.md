@@ -1,6 +1,6 @@
-# T-484 pinvi: `uv.lock` CI·Docker 소비 + etl `@main` 제거 + export 파이프라인·drift CI + request-id(additive)
+# T-484 pinvi: `uv.lock` CI·Docker 소비 + etl `@main` 제거 + export 파이프라인·drift CI + request-id(additive) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: api.yml·etl.yml
 - 선행: T-311, T-420
@@ -74,3 +74,7 @@ PR 3개 본문(CI run·`--check` 출력·계약 테스트 수·`FLOATING_REF` �
 
 - T-420(L6) 미머지면 PR 2·3(common 코드 소비)을 열지 않는다(B1); PR 1(lock 소비·sha 핀)은 common 코드 무관이라 L6 전에도 가능.
 - required check 이름이 바뀌어 aggregate가 `Expected`에 갇히면 머지 금지; 머지 후 CI red면 해당 PR revert.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

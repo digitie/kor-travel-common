@@ -1,6 +1,6 @@
-# T-482a transport-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체
+# T-482a transport-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 CI(backend)
 - 선행: T-313
@@ -61,3 +61,7 @@ PR의 CI 결과.
 ## rollback·release 차단 조건
 
 - `git revert` 1회(핀 포함).
+
+## 종료 (2026-12-25)
+
+transport가 `escalate_run_tag`를 쓴다.

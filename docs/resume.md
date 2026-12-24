@@ -1,3 +1,7 @@
+## 2026-12-25 — UI 1.13.0과 Python 1.15.0 준비
+
+[#341](https://github.com/digitie/kor-travel-common/pull/341)에서 다음 버전을 만든다([T-532](tasks/T-532-ui-1-13-py-1-15.md)). 서버 항목을 구현했고 화면 항목을 하고 있다. 열린 할 일을 대조해 99개를 닫았다([원장](tasks.md)). 다음은 화면 항목을 합치고, 앱의 1.12.1 채택이 끝나면 버전을 올려 전체 시험과 독립 리뷰를 받는 것이다. 그때까지 전체 시험은 NOT_RUN이다.
+
 ## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1
 
 1.12.0과 1.14.0 후보는 발행하지 않는다. 겹침 계산의 속도와 터치 화면의 높이, 숫자 요약의 배치를 [#339](https://github.com/digitie/kor-travel-common/pull/339)로 고치고([T-531](tasks/T-531-ui-1-12-py-1-14.md)) [후보 카탈로그](evidence/releases/ops-console-ui-1.12.1-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.

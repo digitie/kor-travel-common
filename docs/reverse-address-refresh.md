@@ -34,7 +34,7 @@ Geo API나 Geo 데이터 토큰은 이 갱신의 선행 조건이 아니다. 좌
    count로 묻는다: 평소 답 "없음"은 원천 전체 비교라 hash join 한 번이 가장 싸고,
    LIMIT 1은 planner가 원천 행마다 entries PK를 찌르는 nested loop를 고른다.
    새 인덱스는 필요 없다. 소비자 원천 SELECT의 비용(넓은 행의 seq scan 등)은 그대로 든다.
-6. 수집 화면에는 SensorCollection으로 적고 읽기 함수에서 source.targets()를 돌려준다.
+6. 수집 화면에는 SensorCollection으로 적고 읽기 함수에서 source.targets()를 돌려준다. 비동기 앱은 `await source.targets_async(async_engine)`을 쓰면 thread로 보내지 않아도 된다.
    대상 수, 때가 된 수, 다음 확인 때를 has_work와 같은 규칙으로 센다. 앱에서 이 규칙을 다시
    적지 않는다. has_work에 주는 automatic을 똑같이 준다. 자동 갱신을 꺼도 수동 전체 갱신이
    도는 동안에는 남은 위치가 보인다. 키가 없어 감지기가 시작하지 않으면 부르지 않고

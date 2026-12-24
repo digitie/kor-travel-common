@@ -1,6 +1,6 @@
-# T-209 CopyButton·JsonViewer·DetailList(`onNotify` 주입)·StatusBadge(사전 주입형)
+# T-209 CopyButton·JsonViewer·DetailList(`onNotify` 주입)·StatusBadge(사전 주입형) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 단위 테스트
 - 선행: T-206
@@ -66,3 +66,7 @@ PR 본문·`docs/journal.md`에 테스트 수·exit code, axe 결과, map 원본
 
 - 컴포넌트 단위 revert.
 - 차단: 공통 코드가 `sonner` 등 특정 토스트 엔진을 import, 사전 값이 공통에 하드코딩, pinvi 코드 복사 흔적. 하나라도 있으면 T-213 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

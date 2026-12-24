@@ -1,6 +1,6 @@
 # T-505 공유 라이브러리·마커 팔레트 정본 결정 요청 문서(`maplibre-vworld-react` npm·`license`·`vworld-style.ts` 중복·airkorea 이중 경로·kma/kasi SHA·P-01~16 hex)
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P3
 - Gate: 문서
 - 선행: T-008

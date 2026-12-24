@@ -1,6 +1,6 @@
-# T-105 docs/standards/ux-guide.md 확정(UX-Gn.m·MUST/SHOULD·C1~C22·baseline·예외)
+# T-105 docs/standards/ux-guide.md 확정(UX-Gn.m·MUST/SHOULD·C1~C22·baseline·예외) — 종료: T-027로 합침 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P1
 - Gate: 2인 리뷰
 - 선행: 없음
@@ -64,3 +64,7 @@ Git Bash에서 동일.
 
 - 문서만 바뀌므로 `git revert` 1회로 원복한다.
 - MUST 목록이 확정되지 않으면 T-103 `ux_lint`의 fail 대상이 정해지지 않으므로 T-502 승격을 차단한다. 리뷰 P0/P1 `OPEN`이면 merge 금지.
+
+## 종료 (2026-12-25)
+
+규칙 문서는 이미 쓰고 있다. 초안 표시와 옛 조사 기준을 지우는 일은 [T-027](T-027-standards-after-reclassification.md)에서 한 번에 한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

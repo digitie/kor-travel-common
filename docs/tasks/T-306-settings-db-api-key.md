@@ -1,6 +1,6 @@
-# T-306 C1 settings 베이스 + C9 db 엔진 팩토리 + C7 public_api_key
+# T-306 C1 settings 베이스 + C9 db 엔진 팩토리 + C7 public_api_key — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 단위 테스트(testcontainers)
 - 선행: T-304, T-310a
@@ -75,3 +75,7 @@ uv run mypy --strict src && uv run ruff check src tests && uv run lint-imports
 
 - 패키지 내부 모듈이라 `git revert` 1회로 원복된다.
 - 해시 벡터가 네 앱 구현과 하나라도 다르면(기존 키 무효화 위험) 릴리스 차단. settings 베이스가 env 접두를 기본값으로 넣거나 db 팩토리가 GUC 기본값을 강제하면 배포 `.env` 계약 위반이므로 `py-v0.1.x`에 포함하지 않는다.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

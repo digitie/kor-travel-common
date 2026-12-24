@@ -1,6 +1,6 @@
-# T-204 docs/standards/ui-contract.md 확정(data-slot·testid·heading·sr-only·geo 셀렉터 대응·SemVer 0.x)
+# T-204 docs/standards/ui-contract.md 확정(data-slot·testid·heading·sr-only·geo 셀렉터 대응·SemVer 0.x) — 종료: T-027로 합침 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 2인 리뷰
 - 선행: T-203
@@ -66,3 +66,7 @@ git diff --check
 
 - 문서만 바뀌므로 revert는 단일 커밋. 확정 전 상태로 되돌리면 머리 문장("초안")을 복원한다.
 - 차단: 실물과 문서 불일치가 1건이라도 남으면 확정하지 않으며 T-212 rc 태그를 만들지 않는다. 선행 T-203이 DONE이 아니면 이 task는 IN_PROGRESS로 남는다(`validate_plan.py` 규칙).
+
+## 종료 (2026-12-25)
+
+규칙 문서는 이미 쓰고 있다. 초안 표시와 옛 조사 기준을 지우는 일은 [T-027](T-027-standards-after-reclassification.md)에서 한 번에 한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

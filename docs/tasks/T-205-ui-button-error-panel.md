@@ -1,6 +1,6 @@
-# T-205 Button(D-09 계약)·AppErrorPanel·error-recovery
+# T-205 Button(D-09 계약)·AppErrorPanel·error-recovery — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 단위 테스트
 - 선행: T-203, T-212a
@@ -70,3 +70,7 @@ PR 본문·`docs/journal.md`에 테스트 수·exit code, `ux_lint` report, 원�
 
 - 컴포넌트 단위 revert. 소비자 영향은 T-213 이후에만 생긴다.
 - 차단: `type` 기본이 submit으로 돌아가는 회귀(pinvi 폼 보조 버튼 사고 재현), `loading`에 native disabled 사용(포커스 이탈), geo 유래 파일의 라이선스 병기 누락. 하나라도 있으면 T-213 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

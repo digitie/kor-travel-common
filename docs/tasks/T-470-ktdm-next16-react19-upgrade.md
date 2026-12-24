@@ -1,6 +1,6 @@
-# T-470 ktdm: Next 16·React 19·ESLint 9·Node 22 CI 업그레이드(재포맷 금지, recharts 3·`target es5` 실검증, 별도 PR)
+# T-470 ktdm: Next 16·React 19·ESLint 9·Node 22 CI 업그레이드(재포맷 금지, recharts 3·`target es5` 실검증, 별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: vitest 8·build
 - 선행: T-005
@@ -77,3 +77,7 @@ PR URL·CI run·`npm ls`·vitest 수·스모크 캡처·ADR 링크를 이 파일
 
 - peer 경고·빌드 실패·차트 렌더 실패면 머지 금지; 머지 후 회귀 시 revert + 재배포.
 - 이 task 미완이면 T-472(tokens)를 열지 않는다(D-08 ② 순서).
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

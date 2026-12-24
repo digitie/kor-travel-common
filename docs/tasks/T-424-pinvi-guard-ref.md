@@ -1,6 +1,6 @@
-# T-424 pinvi: guard 호출 SHA를 채택 커밋으로 갱신
+# T-424 pinvi: guard 호출 SHA를 채택 커밋으로 갱신 — 종료: 더 새 guard로 대체 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P2
 - Gate: 소비자 CI(공통 프론트엔드 정책)
 - 선행: T-024
@@ -63,3 +63,7 @@ PR의 check 결과. common의 지연 보고에 새 ref가 보이는지는 common
 ## rollback·release 차단 조건
 
 - `git revert` 1회로 옛 호출 SHA로 돌아간다(그 판은 다시 `main` 정책을 읽는다).
+
+## 종료 (2026-12-25)
+
+앱이 옮기려던 커밋보다 새 guard를 쓴다. 뒤처진 정도는 `tools/frontend_guard_lag_report.py`가 보인다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

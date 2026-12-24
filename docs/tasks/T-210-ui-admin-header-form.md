@@ -1,6 +1,6 @@
-# T-210 AdminPageHeader·AdminSkipLink·AdminRailGrid + FormFieldInput/FormSelect/FormTextArea + form-validation(헤드리스)
+# T-210 AdminPageHeader·AdminSkipLink·AdminRailGrid + FormFieldInput/FormSelect/FormTextArea + form-validation(헤드리스) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 단위 테스트
 - 선행: T-206
@@ -67,3 +67,7 @@ PR 본문·`docs/journal.md`에 테스트 수·exit code, axe 결과, map `admin
 
 - 컴포넌트 단위 revert.
 - 차단: 헤더에 nav·앱별 인증 정책이 유입되거나, 공용 위젯이 운영 비밀·저장소를 직접 읽거나, 폼 부품이 RHF/zod를 import하거나 h1 중복을 허용하면 T-213 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

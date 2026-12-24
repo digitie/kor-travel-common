@@ -1,6 +1,6 @@
-# T-308 C5 errors/problem(`exclude_paths`)·C16 security_headers·C17 cors·C8 trusted_proxy·C11 testing·C10 alembic 템플릿·C15 http·C18 dagster
+# T-308 C5 errors/problem(`exclude_paths`)·C16 security_headers·C17 cors·C8 trusted_proxy·C11 testing·C10 alembic 템플릿·C15 http·C18 dagster — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 단위 테스트
 - 선행: T-306, T-307
@@ -78,3 +78,7 @@ python3 -B -X utf8 ../../../tools/validate_document_links.py
 
 - 패키지 내부 모듈·템플릿이라 `git revert` 1회로 원복된다. 하위 분할 시 모듈 단위로 개별 revert 가능해야 한다(한 PR = 한 모듈군).
 - C5가 기본값(opt-in 미호출)에서 앱 응답 형식을 바꾸거나, HSTS 기본이 전달 헤더를 신뢰하면 `py-v0.2.x`에 포함하지 않는다. pinvi `{error:{}}`·concierge/ktdm `{detail}`·geo v1을 바꾸는 코드는 이 task 범위가 아니며 발견 시 예외 레지스트리로 되돌린다.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

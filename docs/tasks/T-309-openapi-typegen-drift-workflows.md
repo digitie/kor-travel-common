@@ -1,6 +1,6 @@
-# T-309 재사용 워크플로 2단계(`openapi-drift.yml`·`typegen-drift.yml`) + selftest
+# T-309 재사용 워크플로 2단계(`openapi-drift.yml`·`typegen-drift.yml`) + selftest — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: selftest
 - 선행: T-303, T-010
@@ -70,3 +70,7 @@ selftest run URL·run ID·정상/의도적 drift 4건의 결과를 이 파일 �
 
 - 워크플로·fixture는 common 내부 파일이라 `git revert` 1회로 원복된다. 소비자가 참조를 시작한 뒤에는 태그를 옮기지 말고 새 태그로 수정판을 낸다(D-11 태그 불변).
 - selftest에서 의도적 drift가 red로 잡히지 않으면(부정 시험 실패) 소비자 호출 PR(T-480 이후)을 열지 않는다. 액션 SHA 미핀 상태도 차단.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

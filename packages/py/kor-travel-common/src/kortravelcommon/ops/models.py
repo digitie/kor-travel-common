@@ -641,7 +641,8 @@ class OpsDependencyStatus(OpsSourceStatus):
 # ui `ops-contract-pipeline.ts`가 임시로 갖던 모양을 정본으로 옮겼다(이름 그대로). 설계 JSON에
 # 없던 개요·job 상세·실행 이벤트도 여기가 정본이다.
 RunStatus = Literal[
-    "QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING", "SUCCESS", "FAILURE", "CANCELED"
+    "QUEUED", "NOT_STARTED", "STARTING", "STARTED", "SUSPENDED", "CANCELING",
+    "SUCCESS", "FAILURE", "CANCELED",
 ]
 StepStatus = Literal["PENDING", "RUNNING", "RETRYING", "SUCCEEDED", "FAILED", "SKIPPED"]
 ScheduleStatus = Literal["RUNNING", "STOPPED"]

@@ -1,6 +1,6 @@
-# T-401 재사용 워크플로 3단계(`node-quality.yml`·`python-quality.yml`) + selftest(concierge CI 신설용)
+# T-401 재사용 워크플로 3단계(`node-quality.yml`·`python-quality.yml`) + selftest(concierge CI 신설용) — 종료: T-518로 합침 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: selftest
 - 선행: T-010
@@ -70,3 +70,7 @@ selftest run URL·run ID·두 fixture job의 테스트 수를 이 파일 하단 
 
 - 두 워크플로는 common 내부 파일이라 `git revert` 1회로 원복된다. 소비자가 이미 참조 중이면(T-451 이후) 태그를 옮기지 말고 새 태그로 수정판을 낸다(태그 불변, D-11).
 - selftest red 또는 액션 SHA 미핀 상태에서는 소비자 호출 PR(T-451)을 열지 않는다.
+
+## 종료 (2026-12-25)
+
+앱 CI의 공용 검사와 버전, 고정 방식은 [T-518](T-518-ci-speed-and-uniformity.md)에서 다룬다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

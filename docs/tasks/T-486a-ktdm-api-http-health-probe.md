@@ -1,6 +1,6 @@
-# T-486a ktdm: map-api·pinvi-api healthcheck를 공통 HTTP probe로 교체
+# T-486a ktdm: map-api·pinvi-api healthcheck를 공통 HTTP probe로 교체 — 종료: 다른 방법으로 대체 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P1
 - Gate: 소비자 CI(backend)·고정 이미지 확인·재구축 수용
 - 선행: 없음
@@ -76,3 +76,7 @@ docker run --rm --entrypoint python <pinvi-api 이미지> -I -c 'import kortrave
 
 - `git revert` 1회 뒤 신뢰 릴리스를 다시 설치한다.
 - 두 이미지 중 하나라도 모듈이 없으면 병합하지 않는다.
+
+## 종료 (2026-12-25)
+
+`python -m` 점검 대신 `curl`을 셸 없이 바로 실행하는 점검으로 바꿨다. 판정 규칙은 같다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

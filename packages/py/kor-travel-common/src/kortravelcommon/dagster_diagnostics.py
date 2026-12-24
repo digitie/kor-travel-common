@@ -9,8 +9,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, Literal
 
+# 분류에만 쓴다. `SUSPENDED`는 외부 작업을 기다리며 멈춘 실행이고 옛 Dagster에는 없다. GraphQL
+# 조건에 넣으면 옛 host가 조회 전체를 거절하므로 조회는 상태를 받아 온 뒤 가른다.
 ACTIVE_RUN_STATUSES: Final = frozenset(
-    {"QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING"}
+    {"QUEUED", "NOT_STARTED", "STARTING", "STARTED", "SUSPENDED", "CANCELING"}
 )
 TERMINAL_RUN_STATUSES: Final = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
 TICK_STATUSES: Final = ("STARTED", "SKIPPED", "SUCCESS", "FAILURE")

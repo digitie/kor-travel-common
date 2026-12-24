@@ -99,14 +99,25 @@ def describe_cron(cron: str) -> str:
     """예: ``45 2-22/4 * * *`` → ``2시부터 4시간마다, 45분``."""
     if seasons := describe_seasons(cron):
         return ", ".join(text for _, text in seasons)
-    if cron_period(cron) is None or cron.strip().startswith(("[", "@")):
+    if cron.strip().startswith(("[", "@")) or len(fields := cron.split()) != 5:
         return f"cron {cron}"
-    minute, hour, day, month, weekday = cron.split()
+    minute, hour, day, month, weekday = fields
+    leap = day == "29" and month.lower() in ("2", "02", "feb") and weekday == "*"
+    # 2월 29일만 도는 식은 간격을 정할 수 없다. 나머지 칸은 다른 달로 바꿔 확인한다.
+    if cron_period(f"{minute} {hour} {day} 1 *" if leap else cron) is None:
+        return f"cron {cron}"
     minutes, hours = sorted(_parse_field(minute, 0, 59)), sorted(_parse_field(hour, 0, 23))
     months = _parse_field(month, 1, 12, _MONTH_NAMES)
     if len(months) == 12:  # `*/1`과 `1-12`도 모든 달이다.
         month = "*"
+    # 모든 날을 다르게 적은 것. 둘 다 적으면 cron이 둘 중 하나로 읽으므로 하나만 적었을 때 바꾼다.
+    if weekday == "*" and len(_parse_field(day, 1, 31)) == 31:
+        day = "*"
+    if day == "*" and len({part % 7 for part in _parse_field(weekday, 0, 7, _DOW_NAMES)}) == 7:
+        weekday = "*"
     times = _times(minutes, hours)
+    if leap:
+        return f"윤년의 2월 29일 {times}"
     if day == weekday == "*":
         said = f"매일 {times}" if len(hours) < 24 and (
             len(hours) == 1 or len(minutes) > 1

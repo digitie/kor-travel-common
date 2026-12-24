@@ -1,6 +1,6 @@
-# T-443 geo: React 19 업그레이드(ADR-019 갱신, 별도 PR, 실검증)
+# T-443 geo: React 19 업그레이드(ADR-019 갱신, 별도 PR, 실검증) — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: unit 43·e2e 23
 - 선행: T-440
@@ -73,3 +73,7 @@ PR URL·CI run·테스트 수·ADR 링크를 이 파일 "실행 기록"·`docs/j
 
 - peer 경고·e2e red·원인 불명 diff면 머지 금지; 머지 후 회귀 시 revert 1회(T-444 미착수 상태여야 함).
 - 사용자가 O-25를 거부하면 이 task는 취소되고 geo는 tokens까지만 소비(T-444 취소, D-16 "React 18 앱은 tokens부터").
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

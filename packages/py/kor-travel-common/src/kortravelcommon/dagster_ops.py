@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any, TypedDict
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from .dagster_diagnostics import ACTIVE_RUN_STATUSES
+from .dagster_diagnostics import ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES
 
 GraphQL = Callable[[str, dict[str, object]], Awaitable[dict[str, Any]]]
 """Dagster에 질의를 보내고 응답 본문 전체(``{"data": …, "errors": …}``)를 돌려주는 앱의 함수.
@@ -80,11 +80,10 @@ query DagsterOperatorRun($runId: ID!) {
 _ACTIVE_CHILDREN = """
 query DagsterOperatorActiveRetry($parentId: String!) {
   runsOrError(filter: {
-    tags: [{key: "dagster/parent_run_id", value: $parentId}],
-    statuses: [NOT_STARTED, QUEUED, STARTING, STARTED, CANCELING]
-  }, limit: 1) {
+    tags: [{key: "dagster/parent_run_id", value: $parentId}]
+  }, limit: 100) {
     __typename
-    ... on Runs { results { runId } }
+    ... on Runs { results { runId status } }
   }
 }
 """
@@ -154,7 +153,7 @@ OPS_RUN_ACTION_NAMES: dict[RunAction, str] = {
 }
 """운영 콘솔 동작 이름(설계 §4.9) — tier는 `ops.actions.DEFAULT_ACTION_TIERS`."""
 
-_CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})
+_CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED", "SUSPENDED"})
 _IN_PROGRESS = ACTIVE_RUN_STATUSES
 
 
@@ -369,7 +368,11 @@ async def execute_run_action(
         children = _result(await graphql(_ACTIVE_CHILDREN, {"parentId": identifier}), "runsOrError")
         if children.get("__typename") != "Runs" or not isinstance(children.get("results"), list):
             raise RunControlError("dagster_error")
-        if children["results"]:
+        # 상태를 읽지 못한 실행은 도는 것으로 본다.
+        if any(
+            _record(child).get("status") not in TERMINAL_RUN_STATUSES
+            for child in children["results"]
+        ):
             raise RunControlError("action_unavailable")
         job_name = run.get("jobName")
         config = _result(await graphql(_REEXECUTE_INPUT, {"runId": identifier}), "runOrError")

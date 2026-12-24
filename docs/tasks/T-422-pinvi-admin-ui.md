@@ -1,6 +1,6 @@
-# T-422 pinvi: ui v0.1/v0.2 채택(`AdminTable` 어댑터 유지·`cn` 재수출·44px 예외 등록·webpack 빌드)
+# T-422 pinvi: ui v0.1/v0.2 채택(`AdminTable` 어댑터 유지·`cn` 재수출·44px 예외 등록·webpack 빌드) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: e2e 56·vitest 27
 - 선행: T-422a, T-422b
@@ -75,3 +75,7 @@ PR 본문 2개(e2e·vitest 수, 빌드 로그, 6폭 diff, 경계 lint 확인), `
 
 - e2e red·testid 계약 불일치·webpack 빌드 실패 중 하나면 머지 금지, 머지 후 발견 시 해당 PR revert.
 - 우회 패치가 필요하면 `ui-v0.x.y` patch로; 2회 이상이면 D-28 배포 방식 재검토.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

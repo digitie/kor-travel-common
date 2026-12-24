@@ -1,6 +1,6 @@
-# T-212 ui `v0.1.0` rc → map + pinvi admin(L6) 또는 airport 검증 → 정식
+# T-212 ui `v0.1.0` rc → map + pinvi admin(L6) 또는 airport 검증 → 정식 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: consumer-smoke
 - 선행: T-212a, T-109
@@ -73,3 +73,7 @@ tar -tzf dist/release/kor-travel-ui-0.1.0-rc.1.tgz || exit 1
 - rc 자산·태그는 삭제하지 않는다(불변). 문제가 있으면 `-rc.2`로 재발행. 정식 태그 후 결함은 `0.1.1`(additive) 또는 `0.2.0`으로만 고친다.
 - 소비자 되돌리기: 소비자 PR `git revert` 1회 + lock 복원(D-24).
 - 차단: base-ui 3건 미확인(T-201), ui-contract 미확정(T-204), 검증 소비자 GPL 2곳 미만, 우회 패치(`patches/`·shim 재구현) 발견, tokens-v0.1.0 미발행.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

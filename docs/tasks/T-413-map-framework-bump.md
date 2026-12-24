@@ -1,6 +1,6 @@
-# T-413 map: Next 16.3·base-ui 1.8·Playwright 1.63 상향(`verify-next-sharp.mjs`·`test_frontend_dependency_security.py`·이미지 동반, 별도 PR)
+# T-413 map: Next 16.3·base-ui 1.8·Playwright 1.63 상향(`verify-next-sharp.mjs`·`test_frontend_dependency_security.py`·이미지 동반, 별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 전 CI
 - 선행: T-005
@@ -74,3 +74,7 @@ PR 본문(CI run URL·pytest 결과·이미지 digest 전후), `docs/journal.md`
 
 - `verify-next-sharp` 실패·CI red면 머지 금지. 머지 후 회귀 시 revert 1회.
 - 이 task가 미완이어도 T-410~412는 진행 가능하다(예외 등록 상태). 단 ui v0.2 peer가 base-ui ≥1.8을 요구하면 T-412는 이 task 이후로 순서를 바꾼다.
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

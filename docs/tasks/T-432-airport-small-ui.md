@@ -1,6 +1,6 @@
-# T-432 airport: 소형 ui 채택(백업·collector 패널: Alert·StatStrip·SectionCard·EmptyState)
+# T-432 airport: 소형 ui 채택(백업·collector 패널: Alert·StatStrip·SectionCard·EmptyState) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: build·vitest
 - 선행: T-431, T-212
@@ -71,3 +71,7 @@ PR 본문(전후 캡처·테스트 수·빌드 로그), `consumers.pins.json`·`
 
 - 빌드 실패·계약 불일치·페이지 외 영역 diff면 머지 금지, 머지 후 발견 시 revert.
 - T-431 미머지면 이 PR을 열지 않는다(토큰 없이 `kt-` 유틸리티가 비어 렌더 깨짐).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

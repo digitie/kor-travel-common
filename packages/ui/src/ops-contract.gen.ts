@@ -705,7 +705,7 @@ export type OpsJobDurationPoint = {
   duration_ms: number | null;
   run_id: string;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 /** 실패 원인 분포(서명별). */
@@ -944,7 +944,7 @@ export type OpsOverviewRun = {
   job_key: string;
   run_id: string;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 export type OpsOverviewRuns = {
@@ -1101,7 +1101,7 @@ export type OpsRun = {
   run_id: string;
   src_ver?: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
   tags: Record<string, string>;
   trigger: OpsRunTrigger | null;
 };
@@ -1146,7 +1146,7 @@ export type OpsRunListItem = {
   run_id: string;
   signature: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
   trigger: OpsRunTrigger | null;
 };
 
@@ -1177,7 +1177,7 @@ export type OpsRunStripItem = {
   run_id: string;
   src_ver?: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 /** `kind`: `schedule`·`sensor`·`manual`·`reexecution`(열린 값). */
@@ -1495,5 +1495,5 @@ export type OpsWorkItemRelation = {
 
 export type OpsWorkItemRun = {
   run_id: string;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED" | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED" | null;
 };

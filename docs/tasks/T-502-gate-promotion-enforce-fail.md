@@ -1,6 +1,6 @@
 # T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P2
 - Gate: CI
 - 선행: T-403, T-103
