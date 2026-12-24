@@ -11,6 +11,7 @@ from __future__ import annotations
 import random
 import sys
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -359,18 +360,78 @@ def test_random_schedules_match_a_fresh_forecast() -> None:
             _same(world, jobs, replace(job, cron=pick.choice(CHANGES)), total=total, limit=limit)
 
 
+ROOMY = ("*/10 * * * *", "7 * * * *", "30 */3 * * *", "0 6 * * *", "0,1 9 * * *", "45 5,18 * * *")
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_roomy_schedules_match_a_fresh_forecast(seed: int) -> None:
+    """남을 바꾸지 않고 들고 나는 회차가 많은 일정. 넘어간 회차까지 답이 같아야 한다.
+
+    제한이 넉넉하거나 없고, 하나씩만 도는 묶음이 있고, 걸린 시간이 회차 사이와 꼭 맞아 앞의 실행이
+    끝나는 때에 다음이 시작한다.
+    """
+    pick = random.Random(1500 + seed)
+    for _ in range(8):
+        jobs = [
+            PlannedJob(
+                "ab"[n % 2], f"j{n}", pick.choice(ROOMY), 600, priority=pick.choice((0, 0, 1, -1)),
+                slots=pick.choice(((), (("one", 1),), (("one", 1), ("two", 2)), (("two", 2),))),
+                samples=tuple(
+                    float(pick.choice((60, 61, 120, 600, 1380, 3600))) for _ in range(12)
+                ),
+            )
+            for n in range(9)
+        ]
+        total = pick.choice((None, 5, 6, 9))
+        limit = pick.randint(2, 5)
+        world = World(jobs, DAYS[0], 3, total=total, limit=limit, repeats=3)
+        for job in jobs:
+            for cron in pick.sample((*ROOMY, *CHANGES), 3):
+                _same(world, jobs, replace(job, cron=cron), total=total, limit=limit)
+
+
+def test_preparing_first_or_not_gives_the_same_answer() -> None:
+    """뒤에서 미리 세어 둔 것이 있어도 없어도 답이 같다. 멈춘 준비는 남지 않는다."""
+    job = replace(next(j for j in KNOWN if j.name == "beta-10"), cron="22 */3 * * *")
+    first, second = (
+        World(KNOWN, DAYS[0], 4, total=LIMIT, limit=LIMIT, repeats=4) for _ in range(2)
+    )
+    with pytest.raises(ForecastStopped):
+        first.prepare(job.key, stop=lambda: True)
+    first.prepare(job.key)
+    first.prepare(("없는 앱", "없는 수집"))
+    assert first.change(job) == second.change(job) == first.change(job)
+
+
+def test_a_change_that_fits_beside_the_others_replays_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """자리가 남으면 다시 계산하지 않고, 겹침은 그대로 센다."""
+    long = PlannedJob("a", "long", "0 3 * * *", 3600, samples=(3600.0,) * 5)
+    mine = PlannedJob("b", "mine", "0 12 * * *", 600, samples=(600.0,) * 5)
+    world = World([long, mine], DAYS[0], 3, total=5, limit=2, repeats=3)
+    monkeypatch.setattr(RunQueue, "_rejoin", lambda *_: pytest.fail("다시 계산했다"))
+    found, late = world.change(replace(mine, cron="30 3 * * *"))
+    assert found is not None and found.share == 1.0 and found.others == (long.key,)
+    assert late == {long.key: 0.0}
+
+
 def test_a_changed_interval_calculates_only_what_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     """시간은 시험하는 PC마다 달라서 따라간 회차를 센다. 날마다 도는 수집은 전체의 1/8도 안 된다."""
     world = World(KNOWN, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=4)
-    runs, real = 0, RunQueue._play
+    runs = 0
 
-    def counted(*args: object, **kwargs: object) -> object:
-        nonlocal runs
-        found = real(*args, **kwargs)  # type: ignore[arg-type]
-        runs += len(found[0])
-        return found
+    def counted(real: Callable[..., tuple[list[object], int, int, int]]) -> object:
+        def call(*args: object, **kwargs: object) -> object:
+            nonlocal runs
+            found = real(*args, **kwargs)
+            runs += len(found[0])
+            return found
 
-    monkeypatch.setattr(RunQueue, "_play", counted)
+        return call
+
+    monkeypatch.setattr(RunQueue, "_play", counted(RunQueue._play))
+    monkeypatch.setattr(RunQueue, "_rejoin", counted(RunQueue._rejoin))
     forecast(KNOWN, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=4)
     every, runs = runs, 0
     daily = [job for job in KNOWN if len(job.cron.split()[1]) <= 2 and job.cron.endswith("* * *")

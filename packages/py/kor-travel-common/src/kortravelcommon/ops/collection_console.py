@@ -14,7 +14,7 @@ import asyncio
 import logging
 import math
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -149,7 +149,9 @@ _OUTLOOK_SECONDS = 3600
 _SLOW_SECONDS = 1.0
 """화면의 답이 이보다 오래 걸리면 어디서 걸렸는지 로그에 남긴다."""
 _BREATH = 0.001
-"""계산이 한 번 끝날 때마다 쉬는 초."""
+"""계산하다가 한 번에 쉬는 초."""
+_WORK = 0.005
+"""쉬지 않고 이어서 계산하는 초."""
 _ASIDE = 0.01
 """비켜 준 계산이 다시 해도 되는지 묻는 간격(초)."""
 _MUCH_MORE = 0.24
@@ -321,10 +323,13 @@ class _Desk:
     ) -> T:
         if stale():
             raise ForecastStopped
-        left = False
+        left, rested = False, monotonic()
 
         def stop() -> bool:
-            sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
+            nonlocal rested
+            if monotonic() - rested >= _WORK:
+                sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
+                rested = monotonic()
             while behind and self._waiting and not (left or stale()):
                 sleep(_ASIDE)
             return left or stale()
@@ -450,13 +455,16 @@ class _Outlook:
             and [_enough(job) for job in old.jobs] == [_enough(job) for job in server.jobs]
         )
 
-    def later(self, job: PlannedJob, start: datetime, days: int) -> list[list[PlannedRun]]:
-        """``start``부터 평소 시간으로 한 번 계산한, ``job``의 회차가 든 동안들. ``job``만 오래 걸릴
-        때로 센다. 줄이 길면 멀리 떨어진 회차와도 겹치므로 드문 수집의 둘레만 보지 않는다."""
+    def later(
+        self, job: PlannedJob, start: datetime, days: int, rare: Collection[tuple[str, str]],
+    ) -> list[list[PlannedRun]]:
+        """``start``부터 평소 시간으로 한 번 계산한, ``job``의 회차와 ``rare``의 수집이 든 동안들.
+        그 밖의 동안도 들어 있을 수 있다. ``job``만 오래 걸릴 때로 센다. 줄이 길면 멀리 떨어진
+        회차와도 겹치므로 드문 수집의 둘레만 보지 않는다."""
         slow = replace(job, seconds=job.long_seconds or job.seconds, samples=())
         world = self.month(start, days)
         if world.knows(slow):
-            return world.around(slow)
+            return world.around(slow, rare)
         jobs = [*(item for item in self.server.jobs if item.key != job.key), job]
         return [self.server.near(jobs, start, job.key, timedelta(days=days))]
 
@@ -916,7 +924,12 @@ class CollectionConsole:
             await self._desk.run(lambda _stop: outlook.month(later, _LATER_DAYS - _FORECAST_DAYS))
             for job in server.jobs:
                 spec = self._specs.get(job.name) if job.app == self._location else None
-                if spec is None or not _enough(job) or _too_short(job):
+                if spec is None or not _enough(job):
+                    continue
+                await self._desk.run(
+                    lambda stop, key=job.key: outlook.world.prepare(key, stop=stop), behind=True
+                )
+                if _too_short(job):
                     continue
                 if (cron := self._advised(spec)) != job.cron:
                     found[job.name] = await self._desk.run(
@@ -1109,12 +1122,13 @@ class CollectionConsole:
     def _crowded(
         self, server: _Server, name: str, day: datetime, runs: Sequence[PlannedRun] | None = None,
         spare: Callable[[datetime, datetime], int | None] | None = None,
-        span: timedelta = _DAY,
+        span: timedelta = _DAY, memory_only: bool = False,
     ) -> list[CrowdedRun]:
         key = (self._location, name)
         found = crowded_runs(
             server.plan(day, key) if runs is None else runs, key,
-            limit=server.limit, **({} if spare is None else {"spare": spare}),
+            limit=None if memory_only else server.limit,
+            **({} if spare is None else {"spare": spare}),
         )
         return [run for run in found if day <= run.fire < day + span]
 
@@ -1532,15 +1546,21 @@ class CollectionConsole:
         runs = server.near(changed, day, key, _WEEK)
         old_mine, new_mine = _own(old_runs, key, old_day), _own(runs, key, day)
         usual = plan_runs([mine], day, day + _WEEK) if loaded.running else []
-        old = [r for r in self._crowded(server, name, old_day, old_runs, span=_WEEK) if r.crowded]
-        new = self._crowded(server, name, day, runs, spare_memory(history, usual), _WEEK)
+        known = _enough(mine)
+        old = [] if known and server.limit is not None else [
+            r for r in self._crowded(server, name, old_day, old_runs, span=_WEEK) if r.crowded
+        ]
+        # 기록이 넉넉하면 겹침은 아래에서 따로 센다. 여기서는 메모리만 본다.
+        new = self._crowded(
+            server, name, day, runs, spare_memory(history, usual), _WEEK, memory_only=known
+        )
         was = will = None
         warnings: list[OpsScheduleIssue] = []
         shown: datetime | None = None
         drawn: list[PlannedRun] | None = None
         if server.limit is None:
             sides = [_moments(old, old_mine), []]
-        elif not _enough(mine):
+        elif not known:
             busy = [run for run in new if run.crowded]
             sides = [_moments(old, old_mine), _moments(busy, new_mine)]
             if busy:
@@ -1681,7 +1701,7 @@ class CollectionConsole:
         span = timedelta(days=_LATER_DAYS - _FORECAST_DAYS)
         known = {_hhmm(fire) for fire in soon.crowded_fires()} if soon is not None else set()
         found = [
-            run for runs in outlook.later(own, week, span.days)
+            run for runs in outlook.later(own, week, span.days, rare)
             for run in self._crowded(server, own.name, week, runs, span=span)
             if run.crowded and rare & set(run.others) and _hhmm(run.fire) not in known
         ]

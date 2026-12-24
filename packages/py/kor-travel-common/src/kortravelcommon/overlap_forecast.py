@@ -11,20 +11,26 @@
 from __future__ import annotations
 
 import random
+from array import array
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import fmean, median
 
 from .schedule_overlap import (
+    BITS,
+    JOB,
     LONG_WAIT,
     SHORTEST_CROWD,
     WARM_UP,
     Cuts,
+    Periods,
     PlannedJob,
     PlannedRun,
+    Rooms,
     RunQueue,
     Span,
     fires_between,
@@ -255,6 +261,37 @@ class _Tally:
                 )
         days.update((i, (fire - first) // 86400) for i, fire in crowded)
 
+    def crowd_of(
+        self, mine: int, runs: Sequence[Span], repeat: int, days: set[tuple[int, int]]
+    ) -> None:
+        """`crowd`와 같지만 한 수집만 센다."""
+        own = [run for run in runs if run[3] == mine]
+        # 도는 동안 만나는 실행을 다 더해도 기준에 못 미치면 볼 것이 없다.
+        if not any(
+            sum([start < finish and end > began for _, start, end, _ in runs]) >= self.limit
+            for _, began, finish, _ in own
+        ):
+            return
+        first, last = self.table.first, self.table.last
+        crowded: set[int] = set()
+        for since, until, peak in _crowds(runs, self.limit):
+            for fire, began, finish, _ in own:
+                if (
+                    began >= until or finish <= since or not first <= fire < last
+                    or fire in crowded
+                ):
+                    continue
+                crowded.add(fire)
+                self.hits[mine][fire] += 1
+                self.seen[mine].setdefault(fire, repeat)
+                self.peaks[mine][peak] += 1
+                left, right, met = max(since, began), min(until, finish), self.met[mine]
+                for other in {
+                    i for _, start, end, i in runs if start < right and end > left and i != mine
+                }:
+                    met[other] += 1
+                days.add((mine, (fire - first) // 86400))
+
     def close(self, crowded: set[tuple[int, int]], late: Iterable[tuple[int, int]]) -> None:
         """한 번의 계산이 끝났다."""
         self.crowded_days.update(i for i, _ in crowded)
@@ -302,6 +339,29 @@ class _Played:
     cuts: Cuts
     late: list[tuple[int, int]]
     """`LONG_WAIT`보다 늦게 시작한 (회차, 수집)."""
+    began: array[int]
+    """모든 실행의 시작. 차례대로다."""
+    ended: array[int]
+    job: array[int]
+
+    def runs_of(self, mine: int) -> Periods:
+        found, at = Periods(), -1
+        with suppress(ValueError):  # 더 없다.
+            while True:
+                at = self.job.index(mine, at + 1)
+                found.add(self.began[at], self.ended[at])
+        return found
+
+
+@dataclass(slots=True)
+class _Gone:
+    """한 번의 계산에서 수집 하나를 뺄 때의 답. 새 주기와 상관없어 한 번만 센다."""
+
+    own: Periods
+    """그 수집이 돌던 동안."""
+    moved: dict[int, tuple[int, int, list[Span]]]
+    """빠지면 남이 달라지는 회차마다 달라지는 (시작, 끝)과 그동안 늦게 시작한 실행. 앞의 회차 때문에
+    달라지는 동안에 든 회차는 끝이 -1이다."""
 
 
 class World:
@@ -309,7 +369,9 @@ class World:
 
     주기를 바꾸면 그 수집이 돌던 때와 새로 도는 때부터 달라지다가, 도는 수집이 다시 같아지면 그
     뒤는 같다. 그래서 달라지는 동안만 다시 계산한다. 걸린 시간도 같은 값을 쓰므로 처음부터 다시
-    계산한 답과 같다. 만든 뒤에는 읽기만 하므로 여러 스레드가 함께 물어도 된다.
+    계산한 답과 같다. 자리가 넉넉하고 줄도 없던 때에 들고 나는 회차는 다른 수집을 늦추지도 많이
+    겹치지도 않으므로 계산하지 않고 넘어간다. 만든 뒤에는 수집마다 뺀 답을 한 번 적어 둘 뿐이라 여러
+    스레드가 함께 물어도 된다.
     ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다.
     """
 
@@ -324,22 +386,30 @@ class World:
         self._table = table = _Table(jobs, start, days, total, off)
         tally = _Tally(table, limit, [True] * len(table.jobs))
         self._played: list[_Played] = []
-        fires, play, first, last = table.fires, table.queue().play, table.first, table.last
+        self._gone: dict[int, list[_Gone]] = {}
+        queue = table.queue()
+        fires, play, first, last = table.fires, queue.play, table.first, table.last
         for repeat in range(repeats):
             if stop is not None and stop():
                 raise ForecastStopped
-            played = _Played(table.lengths(repeat), Cuts(limit), [])
+            lengths, cuts = table.lengths(repeat), Cuts(limit, Rooms(queue, limit))
+            late: list[tuple[int, int]] = []
+            began, ended, ran = array("q"), array("q"), array("H")
             crowded: set[tuple[int, int]] = set()
             index = 0
             while index < len(fires):
-                runs, index, _, top = play(fires, played.lengths, index, None, played.cuts)
+                runs, index, _, top = play(fires, lengths, index, None, cuts)
+                for _, at, until, i in runs:
+                    began.append(at)
+                    ended.append(until)
+                    ran.append(i)
                 if len(runs) > 1:  # 혼자 돌면 줄도 없다.
-                    played.late += _late(runs, first, last)
+                    late += _late(runs, first, last)
                 if top >= limit:
                     tally.crowd(runs, repeat, crowded)
-            played.late.sort()
-            self._played.append(played)
-            tally.close(crowded, {(i, (fire - first) // 86400) for fire, i in played.late})
+            late.sort()
+            self._played.append(_Played(lengths, cuts, late, began, ended, ran))
+            tally.close(crowded, {(i, (fire - first) // 86400) for fire, i in late})
         self._late_days = tally.late_days
         self._ran = [
             len({(fire - first) // 86400 for fire in moments if first <= fire < last})
@@ -373,10 +443,9 @@ class World:
             gone: list[tuple[int, int]] = []
             came: list[tuple[int, int]] = []
             for since, done, runs, top in parts:
-                if len(runs) > 1:
-                    came += _late(runs, first, last)
+                came += _late(runs, first, last)
                 if top >= limit:
-                    tally.crowd(runs, repeat, crowded)
+                    tally.crowd_of(mine, runs, repeat, crowded)
                 late = played.late
                 gone += late[bisect_left(late, (since,)):bisect_left(late, (done,))]
             tally.close(crowded, {
@@ -388,12 +457,59 @@ class World:
         found.pop(job.key, None)
         return tally.forecast(job, mine, moments, self.repeats), found
 
-    def around(self, job: PlannedJob) -> list[list[PlannedRun]]:
-        """``job``을 그 주기로 돌릴 때 달라지는 동안마다, 첫 번째 계산의 회차.
+    def prepare(self, key: Key, *, stop: Callable[[], bool] | None = None) -> None:
+        """그 수집을 뺀 답을 미리 센다. 부르지 않으면 `change`가 처음에 센다."""
+        mine = {item.key: i for i, item in enumerate(self._table.jobs)}.get(key)
+        if mine is not None:
+            self._without(mine, stop)
 
-        그 수집의 모든 회차가 들어 있다. 끊은 때에 걸친 회차는 두 곳에 나올 수 있어 따로 돌려준다.
+    def _without(self, mine: int, stop: Callable[[], bool] | None) -> list[_Gone]:
+        if mine in self._gone:
+            return self._gone[mine]
+        table, found = self._table, []
+        fires = [fire for fire in table.fires if fire[2] != mine]
+        times = [fire[0] for fire in fires]
+        queue, first, last = table.queue(), table.first, table.last
+        slots = [*queue.slots[mine], -1]  # 끝의 것은 전체 자리다.
+        for played in self._played:
+            if stop is not None and stop():
+                raise ForecastStopped
+            cuts, done = played.cuts, -1
+            assert cuts.rooms is not None
+            held = [cuts.rooms.held[slot] for slot in slots]
+            gone = _Gone(played.runs_of(mine), {})
+            for n, when in enumerate(table.mine[mine], table.offsets[mine]):
+                # 이 수집이 쓰던 자리를 기다린 수집이 없으면 빠져도 남이 그대로다.
+                until = when + played.lengths[n]
+                if not any(waits.meets(when, until) for waits in held):
+                    continue
+                if when < done:
+                    gone.moved[when] = when, -1, []
+                    continue
+                cut = self._cut(cuts, when, mine)
+                since = cuts.times[cut] if cut >= 0 else -1
+                index = bisect_left(times, since)
+                if index == len(fires):
+                    runs, done = [], _END
+                else:
+                    runs, _, done, _ = queue.replay(fires, played.lengths, index, cuts, cut, mine)
+                late = [run for run in runs if run[1] - run[0] >= _LATE and first <= run[0] < last]
+                gone.moved[when] = since, done, late
+            found.append(gone)
+        self._gone[mine] = found
+        return found
+
+    def around(
+        self, job: PlannedJob, others: Collection[Key] | None = None
+    ) -> list[list[PlannedRun]]:
+        """``job``을 그 주기로 돌릴 때 많이 겹칠 수 있는 동안마다, 첫 번째 계산의 회차.
+
+        많이 겹치거나 줄을 서는 회차는 모두 들어 있다. 그럴 수 없는 회차는 없을 수 있다. 끊은 때에
+        걸친 회차는 두 곳에 나올 수 있어 따로 돌려준다.
+        ``others``를 주면 그 수집 가운데 하나라도 도는 동안만 돌려준다.
         """
         table, mine = self._table, self._at(job)
+        asked = {i for i, item in enumerate(table.jobs) if others is None or item.key in others}
         jobs = [job if i == mine else item for i, item in enumerate(table.jobs)]
         _, _, parts = next(self._again(job, mine, table.moments(job.cron), None))
         return [
@@ -403,7 +519,8 @@ class World:
                 )
                 for fire, began, finish, i in runs
             ]
-            for _, _, runs, _ in parts if any(run[3] == mine for run in runs)
+            for _, _, runs, _ in parts
+            if any(run[3] == mine for run in runs) and any(run[3] in asked for run in runs)
         ]
 
     def _at(self, job: PlannedJob) -> int:
@@ -413,34 +530,123 @@ class World:
         self, job: PlannedJob, mine: int, moments: Sequence[int],
         stop: Callable[[], bool] | None,
     ) -> Iterator[tuple[int, _Played, list[tuple[int, int, list[Span], int]]]]:
-        """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수)."""
+        """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수).
+
+        나머지가 그대로면 시작과 끝이 같다. 그런 회차 가운데 제때 시작해 많이 겹치지 않는 것은 뺀다.
+        """
         table = self._table
         samples, size, queue = _seconds(job), len(table.fires), table.queue()
         merged = [fire for fire in table.fires if fire[2] != mine]
         merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
         merged.sort()
         times = [fire[0] for fire in merged]
-        # 이 수집이 돌던 때와 새로 도는 때. 여기서부터 달라진다.
-        touched = sorted({*moments, *table.mine[mine]})
-        for repeat, played in enumerate(self._played):
+        slots = [*queue.slots[mine], -1]  # 끝의 것은 전체 자리다.
+        for repeat, (played, gone) in enumerate(
+            zip(self._played, self._without(mine, stop), strict=True)
+        ):
             if stop is not None and stop():
                 raise ForecastStopped
-            lengths = played.lengths + _draw(job, samples, len(moments), repeat)
+            drawn = _draw(job, samples, len(moments), repeat)
+            lengths: list[int] | None = None
             cuts, parts, done = played.cuts, [], -1
-            for when in touched:
-                if when < done or not merged:
+            rooms, own = cuts.rooms, gone.own
+            assert rooms is not None
+            taken = [rooms.taken[slot] for slot in slots]
+            skipped: list[tuple[int, int, int]] = []  # 넘어간 새 회차의 (회차, 시작, 끝).
+            # 새로 도는 때와, 빠지면 남이 달라지는 때.
+            touched = [(when, n) for n, when in enumerate(moments)]
+            touched += [(when, -1) for when in gone.moved]
+            touched.sort()
+            for when, now in touched:
+                if when < done:
                     continue
-                cut = bisect_right(cuts.times, when) - 1
-                while cut >= 0 and cuts.has(cut, mine):
-                    cut -= 1
-                since = cuts.times[cut] if cut >= 0 else -1
-                index = bisect_left(times, since)
-                if index == len(merged):
-                    parts.append((since, _END, [], 0))
-                    break
-                runs, _, done, top = queue.replay(merged, lengths, index, cuts, cut, mine)
-                parts.append((since, done, runs, top))
+                if now >= 0:
+                    if skipped and skipped[-1][2] > when:
+                        continue  # 앞의 회차가 아직 돈다.
+                    # 남이 쓰지 않는 자리에만 들어오면 남은 그대로다.
+                    began = _begin(taken, own, when, drawn[now])
+                    if began is not None:
+                        skipped.append((when, began, began + drawn[now]))
+                        continue
+                else:
+                    since, until, late = gone.moved[when]
+                    following = bisect_left(moments, when)
+                    if (
+                        until >= 0 and since >= done
+                        and (following == len(moments) or moments[following] >= until)
+                        and not (skipped and skipped[-1][2] >= since)
+                    ):  # 새 회차와 만나지 않으면 세어 둔 답 그대로다.
+                        parts.append((since, until, late, 0))
+                        done = until
+                        continue
+                cut = self._cut(cuts, when, mine)
+                # 넘어간 회차가 그때까지 돌면 그 앞에서 시작한다. 맞닿으면 겹친 구간이 이어진다.
+                while skipped and skipped[-1][2] >= (cuts.times[cut] if cut >= 0 else -1):
+                    cut = min(cut, self._cut(cuts, skipped.pop()[0], mine))
+                if lengths is None:
+                    lengths = played.lengths + drawn
+                done = cuts.times[cut] if cut >= 0 else -1
+                while done <= when:  # 앞에서 시작했으면 이 회차에 닿기 전에 같아질 수 있다.
+                    since, index = done, bisect_left(times, done)
+                    if index == len(merged):
+                        done = _END
+                        parts.append((since, done, [], 0))
+                        break
+                    runs, _, done, top = queue.replay(merged, lengths, index, cuts, cut, mine)
+                    parts.append((since, done, runs, top))
+                    cut = bisect_left(cuts.times, done)
+            parts += self._beside(played, mine, skipped)
+            parts.sort(key=lambda part: part[0])  # 같은 수면 먼저 나온 것을 고른다.
             yield repeat, played, parts
+
+    def _beside(
+        self, played: _Played, mine: int, added: Iterable[tuple[int, int, int]],
+    ) -> list[tuple[int, int, list[Span], int]]:
+        """남을 바꾸지 않고 들어온 회차 가운데 많이 겹치거나 줄을 선 것과, 그때 돌던 앞 계산의 실행.
+
+        남의 회차는 -1로 적는다. 늦게 시작했더라도 앞의 계산과 같아 다시 세지 않는다.
+        """
+        cuts = played.cuts
+        assert cuts.rooms is not None
+        parts: list[tuple[int, int, list[Span], int]] = []
+        runs: list[Span] = []
+        until = -1
+        for fire, began, finish in added:
+            run = (fire, began, finish, mine)
+            if not cuts.rooms.crowded.meets(began, finish):
+                if began > fire:
+                    parts.append((began, began, [run], 1))
+                continue
+            # 끊을 수 있는 때는 기준에 닿지 않아 겹친 구간이 걸치지 않는다.
+            cut = bisect_right(cuts.times, began) - 1
+            since = cuts.times[cut] if cut >= 0 else -1
+            if since < until:  # 앞의 회차와 같은 겹친 구간일 수 있다.
+                since = until
+            else:
+                runs = [
+                    (-1, since, end >> BITS, end & JOB)
+                    for end in (cuts.running[cut] if cut >= 0 else ()) if end & JOB != mine
+                ]
+                parts.append((since, since, runs, self.limit))
+            if finish >= until:
+                end = bisect_right(cuts.times, finish)
+                until = cuts.times[end] if end < len(cuts.times) else _END
+                a, b = bisect_left(played.began, since), bisect_left(played.began, until)
+                runs += [
+                    (-1, start, stop, i) for start, stop, i in zip(
+                        played.began[a:b], played.ended[a:b], played.job[a:b], strict=True
+                    ) if i != mine
+                ]
+            runs.append(run)
+        return parts
+
+    @staticmethod
+    def _cut(cuts: Cuts, when: int, mine: int) -> int:
+        """``when``까지에서 가장 늦은, 그 수집이 돌지 않던 때의 번호. 없으면 -1이다."""
+        cut = bisect_right(cuts.times, when) - 1
+        while cut >= 0 and cuts.has(cut, mine):
+            cut -= 1
+        return cut
 
     def _move(
         self, moved: Counter[int], late: Sequence[tuple[int, int]],
@@ -465,6 +671,41 @@ class World:
             job.key: (self._late_days[i] + moved.get(i, 0)) / (ran * self.repeats)
             for i, (job, ran) in enumerate(zip(self._table.jobs, self._ran, strict=True)) if ran
         }
+
+
+def _begin(taken: Sequence[Periods], own: Periods, when: int, length: int) -> int | None:
+    """남의 시작을 하나도 바꾸지 않고 들어올 수 있으면 그 시작이다.
+
+    ``taken``은 이 수집이 쓸 자리마다 다 찬 동안이다. ``own``은 빠지는 회차가 돌던 동안이다. 그동안
+    다 찼던 자리는 하나씩 난다. 줄을 서는 동안에도 자리가 났다가 바로 다시 찬 순간이 있으면 누가
+    먼저인지 따져야 하므로 ``None``이다.
+    """
+    now = when
+    while True:
+        until, swapped = now, False
+        for some in taken:
+            at = bisect_right(some.ends, now)
+            if at == len(some.ends) or (start := some.starts[at]) > now:
+                continue
+            if own.meets(start, start + 1):
+                continue
+            if start == now:
+                swapped = True
+            else:
+                until = max(until, some.ends[at])
+        if until > now:
+            now = until
+        elif swapped:
+            return None
+        else:
+            break
+    for some in taken:
+        for at in range(bisect_right(some.ends, now), len(some.ends)):
+            if some.starts[at] >= now + length:
+                break
+            if not own.meets(some.starts[at], some.starts[at] + 1):
+                return None
+    return now
 
 
 def _late(runs: Iterable[Span], first: int, last: int) -> list[tuple[int, int]]:
