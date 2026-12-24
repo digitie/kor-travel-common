@@ -150,6 +150,8 @@ _SLOW_SECONDS = 1.0
 """화면의 답이 이보다 오래 걸리면 어디서 걸렸는지 로그에 남긴다."""
 _BREATH = 0.001
 """계산이 한 번 끝날 때마다 쉬는 초."""
+_ASIDE = 0.01
+"""비켜 준 계산이 다시 해도 되는지 묻는 간격(초)."""
 _MUCH_MORE = 0.24
 """다른 수집이 늦는 날의 비율이 이만큼 늘면 알린다. 사흘에 하루쯤이다."""
 _LATER_DAYS = 31
@@ -291,36 +293,54 @@ class _Desk:
 
     순수 Python 계산이라 스레드로 옮겨도 다른 요청과 CPU를 나눠 쓴다. 여럿이 함께 돌면 API 전체가
     느려진다. 답이 필요 없어진 계산은 차례가 와도 하지 않고, 하던 것은 곧 그만둔다.
+    화면이 기다리는 계산이 있으면 뒤에서 하는 계산(``behind``)은 하던 자리에서 멈춰 비켜 준다.
     """
 
     def __init__(self) -> None:
-        self._lock = asyncio.Lock()
+        self._front, self._behind = asyncio.Lock(), asyncio.Lock()
+        self._waiting = 0
+        """차례를 기다리거나 돌고 있는, 화면이 기다리는 계산의 수."""
 
     async def run[T](
-        self, work: Callable[[Callable[[], bool]], T], *, stale: Callable[[], bool] = bool
+        self, work: Callable[[Callable[[], bool]], T], *, stale: Callable[[], bool] = bool,
+        behind: bool = False,
     ) -> T:
         """``work``는 그만둘 때를 묻는 함수를 받는다. 그만두면 `ForecastStopped`다."""
-        async with self._lock:
-            if stale():
-                raise ForecastStopped
-            left = False
+        if behind:
+            async with self._behind:
+                return await self._run(work, stale, behind=True)
+        self._waiting += 1
+        try:
+            async with self._front:
+                return await self._run(work, stale, behind=False)
+        finally:
+            self._waiting -= 1
 
-            def stop() -> bool:
-                sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
-                return left or stale()
+    async def _run[T](
+        self, work: Callable[[Callable[[], bool]], T], stale: Callable[[], bool], *, behind: bool,
+    ) -> T:
+        if stale():
+            raise ForecastStopped
+        left = False
 
-            task = asyncio.ensure_future(asyncio.to_thread(work, stop))
-            try:
-                await asyncio.wait({task})  # 취소돼도 계산 자체는 취소하지 않는다.
-            except asyncio.CancelledError:
-                left = True
-                # 스레드가 끝나기 전에 자리를 비우면 둘이 함께 계산한다. 다시 취소돼도 기다린다.
-                while not task.done():
-                    with suppress(asyncio.CancelledError):
-                        await asyncio.wait({task})
-                task.exception()
-                raise
-            return task.result()
+        def stop() -> bool:
+            sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
+            while behind and self._waiting and not (left or stale()):
+                sleep(_ASIDE)
+            return left or stale()
+
+        task = asyncio.ensure_future(asyncio.to_thread(work, stop))
+        try:
+            await asyncio.wait({task})  # 취소돼도 계산 자체는 취소하지 않는다.
+        except asyncio.CancelledError:
+            left = True
+            # 스레드가 끝나기 전에 자리를 비우면 둘이 함께 계산한다. 다시 취소돼도 기다린다.
+            while not task.done():
+                with suppress(asyncio.CancelledError):
+                    await asyncio.wait({task})
+            task.exception()
+            raise
+        return task.result()
 
 
 @dataclass(slots=True)
@@ -441,14 +461,16 @@ class _Outlook:
         return [self.server.near(jobs, start, job.key, timedelta(days=days))]
 
     def month(self, start: datetime, days: int) -> World:
-        if start not in self._later:
+        found = self._later.get(start)
+        if found is None:
             server = self.server
             assert server.limit is not None
-            self._later = {start: World(
+            found = World(
                 [replace(item, samples=()) for item in server.jobs], start, days,
                 total=server.total, limit=server.limit, repeats=1,
-            )}
-        return self._later[start]
+            )
+            self._later = {start: found}
+        return found
 
     def job(self, job: PlannedJob) -> PlannedJob:
         """계산해 둔 답과 같은 기록을 쓴다. 꺼 둔 수집은 그대로다."""
@@ -460,10 +482,12 @@ class _Outlook:
         """``job``을 그 주기로 돌릴 때의 예상과, 다른 수집이 늦게 시작하는 날의 비율.
 
         다음 한 주에 돌지 않는 주기면 다음에 도는 날부터 보고, 다른 수집은 비운다. 계산한 뒤에
-        새로 생긴 수집도 그렇다. 창에서 같은 값을 다시 고르면 앞의 답을 준다.
+        새로 생긴 수집도 그렇다. 창에서 같은 값을 다시 고르면 앞의 답을 준다. 창과 뒤의 계산이
+        함께 부를 수 있다.
         """
         asked = (job, _midnight(now))
-        if asked not in self._answers:
+        answer = self._answers.get(asked)
+        if answer is None:
             start, days = _window(job.cron, now)
             if start == self.world.start and self.world.knows(job):
                 answer = self.world.change(job, stop=stop)
@@ -474,7 +498,7 @@ class _Outlook:
             if len(self._answers) >= _ANSWERS:
                 self._answers.clear()
             self._answers[asked] = answer
-        return self._answers[asked]
+        return answer
 
 
 def _window(cron: str, now: datetime) -> tuple[datetime, int]:
@@ -807,6 +831,24 @@ class CollectionConsole:
                     await asyncio.wait({looking}, timeout=3)
         return self._usable(server)
 
+    async def _known(
+        self, server: _Server | None, stale: Callable[[], bool]
+    ) -> tuple[_Server | None, _Outlook | None]:
+        """창에서 쓸 일정과 예상. 처음 세는 중이면 따로 또 세지 않고 끝나기를 기다린다."""
+        for _ in range(3):
+            outlook, looking = await self._look(server), self._looking
+            if server is None or outlook is not None or looking is None or stale():
+                break
+            with _step("overlap"):
+                await asyncio.wait({looking})
+            if (outlook := self._usable(server)) is not None or stale():
+                break
+            newer = await self._server_or_none()
+            if newer is None or _crons(newer) == _crons(server):
+                break  # 세지 못했다. 창에서 따로 센다.
+            server = newer  # 세는 동안 일정이 바뀌었다. 바뀐 일정으로 답한다.
+        return server, outlook
+
     def _usable(self, server: _Server) -> _Outlook | None:
         """켜진 수집의 주기가 그대로인 앞의 답."""
         found = self._outlook
@@ -823,7 +865,7 @@ class CollectionConsole:
         now = self._now()
         try:
             world, found = await self._desk.run(
-                lambda stop: self._forecast_all(server, now, stop)
+                lambda stop: self._forecast_all(server, now, stop), behind=True
             )
             old = self._outlook
             self._outlook = _Outlook(
@@ -860,7 +902,7 @@ class CollectionConsole:
         """추천 주기의 회차 수. 창의 계산이 사이에 끼어들 수 있게 수집마다 자리를 비운다."""
         server, found = outlook.server, {}
         try:
-            # 창을 처음 열 때 기다리지 않게 미리 계산한다.
+            # 창을 처음 열 때 기다리지 않게 미리 계산한다. 짧고, 창도 이 답을 쓰므로 비키지 않는다.
             later = outlook.world.start + timedelta(days=_FORECAST_DAYS)
             await self._desk.run(lambda _stop: outlook.month(later, _LATER_DAYS - _FORECAST_DAYS))
             for job in server.jobs:
@@ -869,7 +911,7 @@ class CollectionConsole:
                     continue
                 if (cron := self._advised(spec)) != job.cron:
                     found[job.name] = await self._desk.run(
-                        partial(self._advice, outlook, replace(job, cron=cron), now)
+                        partial(self._advice, outlook, replace(job, cron=cron), now), behind=True
                     )
             outlook.recommended = found
         except Exception:
@@ -1411,7 +1453,9 @@ class CollectionConsole:
             self._settings(), self._blocks(),
             self._db(lambda conn: recent_loads_by_job(conn, self._loads)), self._server_or_none(),
         )
-        history, outlook = await asyncio.gather(self._memory_history(), self._look(server))
+        history, (server, outlook) = await asyncio.gather(
+            self._memory_history(), self._known(server, lambda: self._asked[who] != after)
+        )
         budgets = self._budgets()
         # 화면이 끊은 요청도 서버에는 남는다. 같은 사람이 다른 주기를 골랐으면 앞의 것은 버린다.
         try:

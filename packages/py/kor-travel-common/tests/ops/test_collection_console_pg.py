@@ -629,6 +629,88 @@ async def test_a_changed_interval_does_not_wait_for_old_work(
     await asyncio.wait({console._advising})
 
 
+async def test_a_preview_does_not_wait_for_the_recount_behind(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """앞의 답을 쓸 수 있으면, 뒤에서 다시 세는 계산은 창의 계산에 자리를 비켜 준다."""
+    console = world.console()
+    await _get(console, "/collections")
+    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
+        await asyncio.wait(tasks)
+    old, real, steps = console._outlook, console._forecast_all, [0]
+    finish = threading.Event()
+
+    def slow(server: Any, now: Any, stop: Any) -> Any:
+        while not finish.is_set():
+            steps[0] += 1
+            if stop():
+                raise ForecastStopped
+        return real(server, now, stop)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    assert old is not None
+    monkeypatch.setattr(old, "day", old.day - timedelta(days=1))  # 날이 바뀌었다.
+    await _get(console, "/collections")
+    while not steps[0]:
+        await asyncio.sleep(0.01)
+    done = []
+    preview = console._preview
+
+    def watched(*args: Any) -> Any:
+        sleep(0.05)
+        before = steps[0]
+        found = preview(*args)
+        sleep(0.05)
+        done.append(steps[0] - before)
+        return found
+
+    monkeypatch.setattr(console, "_preview", watched)
+    after = (await asyncio.wait_for(
+        _get(console, "/collections/ferry/preview?cron=15 */4 * * *"), 10
+    ))["after"]
+    assert after["often"]["runs"] == 12 and done == [0]
+    assert console._looking is not None and console._outlook is old
+    finish.set()
+    await asyncio.wait({console._looking})
+    assert console._outlook is not old
+    if console._advising is not None:
+        await asyncio.wait({console._advising})
+
+
+async def test_a_preview_counts_once_when_schedules_change_meanwhile(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """처음 세는 동안 일정이 바뀌면 바뀐 일정으로 한 번만 더 센다. 창에서 따로 세지 않는다."""
+    console, real, counted = world.console(), CollectionConsole._forecast_all, [0]
+    started, finish = threading.Event(), threading.Event()
+
+    def first(self: Any, server: Any, now: Any, stop: Any) -> Any:
+        counted[0] += 1
+        started.set()
+        while counted[0] == 1 and not finish.is_set():
+            if stop():
+                raise ForecastStopped
+        return real(self, server, now, stop)
+
+    def sketch(*_args: Any) -> Any:
+        raise AssertionError("창에서 따로 셌다")
+
+    monkeypatch.setattr(CollectionConsole, "_forecast_all", first)
+    monkeypatch.setattr(CollectionConsole, "_sketch", sketch)
+    asked = asyncio.create_task(_get(console, "/collections/ferry/preview?cron=15 */4 * * *"))
+    while not started.is_set():
+        await asyncio.sleep(0.01)
+    world.crons = {"rest": ("30 22 * * *", 1)}
+    console._schedules.clear()
+    listed = asyncio.create_task(_get(console, "/collections"))
+    data = await asyncio.wait_for(asked, 20)
+    assert data["after"]["often"]["runs"] == 12 and counted == [2]
+    await listed
+    finish.set()
+    if console._advising is not None:
+        await asyncio.wait({console._advising})
+
+
 async def test_overlap_is_blank_until_it_is_known(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
