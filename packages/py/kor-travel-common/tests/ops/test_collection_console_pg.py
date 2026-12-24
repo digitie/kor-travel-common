@@ -723,7 +723,7 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
 
 
 async def test_preview_does_not_say_not_today_when_only_a_retry_runs_today(world: World) -> None:
-    """정기 회차가 없는 날에도 재시도 회차는 돈다. 정기 회차가 있는 날을 그리고 까닭은 적지 않는다."""
+    """오늘 재시도 회차만 돌면 정기 회차가 있는 날을 그리고 까닭은 적지 않는다."""
     ferry, *rest = CATALOG.specs
     ferry = replace(ferry, regular_cron="45 12 24 * *")
     console = world.console(
