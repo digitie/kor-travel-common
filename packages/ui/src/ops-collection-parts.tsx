@@ -74,7 +74,7 @@ const WRAPPING_BADGE = "h-auto min-h-5 max-w-full shrink justify-start whitespac
 
 /** 많이 겹치는 회차의 시각, 수, 상대와 최근 실제로 가장 많이 함께 돈 수. */
 export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real, often, targets } }: { item: OpsCollection }) {
-  const actual = real !== null && <span className="text-xs text-kt-text-secondary lg:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
+  const actual = real !== null && <span className="text-xs text-kt-text-secondary xl:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
   if (targets) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">계산하지 않음</span>{actual}</span>;
   if (count === null) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">—</span>{actual}</span>;
   if (!count || !crowd) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">없음</span>{actual}</span>;
@@ -97,7 +97,7 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <OpsStatusBadge domain="run" value={run.status} />
-      <span className="lg:whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
+      <span className="xl:whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
       {unusual && <span className="text-kt-warning">평소보다 큼</span>}
     </span>
   );

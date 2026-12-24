@@ -119,6 +119,23 @@ for (const width of [1024, 1100, 1279, 1280]) {
   });
 }
 
+for (const width of [1024, 1279]) {
+  test(`수집 카드는 글자를 200%로 키워도 글이 잘리지 않는다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    const list = page.getByRole("list", { name: "수집", exact: true });
+    await expect(list).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    // 카드의 오른쪽 끝을 넘은 글이 있으면 그 글을 보인다. 넘은 글은 밀어서 볼 수도 없다.
+    const cut = await list.evaluate((node) => {
+      const right = node.getBoundingClientRect().right + 1;
+      return [...node.querySelectorAll("dd, dd span, button, a")].filter((part) => part.getBoundingClientRect().right > right).map((part) => part.textContent);
+    });
+    expect(cut).toEqual([]);
+  });
+}
+
 test.describe("넓은 터치 화면", () => {
   test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
   test("호출 표와 로그 표의 단추와 상세 링크는 44px 이상이다", async ({ page }) => {
@@ -132,6 +149,13 @@ test.describe("넓은 터치 화면", () => {
     }
     expect(await broken(page)).toEqual([]);
     expect(await spilled(page)).toEqual([]);
+  });
+
+  test("수집 목록의 바꾸기 단추는 44px 이상이다", async ({ page }) => {
+    await page.goto("/ops-collections-contracts");
+    const change = page.getByRole("button", { name: /주기 바꾸기$/ });
+    await expect(change).toHaveCount(3);
+    for (const button of await change.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
 

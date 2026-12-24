@@ -63,7 +63,7 @@ function lockedText(item: OpsCollection): string | null {
 
 function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
   if (!onEdit || lockedText(item) || !canEdit(item)) return null;
-  return <Button variant="outline" size="sm" className="max-md:min-h-11" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
+  return <Button variant="outline" size="sm" className="max-md:min-h-11 pointer-coarse:min-h-11" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
 }
 
 /** 줄은 낱말 사이에서만 바꾸고, 낱말이 칸보다 길 때만 낱말 안에서 꺾는다. 칸마다 가장 긴 낱말이 들어갈 최소 폭을 함께 준다. */
