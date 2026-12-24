@@ -499,7 +499,7 @@ export function SecretSettingsForm({
       <SettingsSection title={title} description={description} headingLevel={headingLevel}
         save={{ onSave: save, formId, label: saveLabel, pending: pending && clearing === null, notice, noticeRef,
           disabled: !dirty || pending, disabledReason: pending ? "다른 작업을 처리하는 중입니다" : "변경할 값을 입력하세요" }}>
-        <form id={formId} className="grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); save(); }}
+        <form id={formId} method="post" className="grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); save(); }}
           onKeyDown={event => {
             // 제출 버튼이 form 밖(저장 막대)에 있어도 입력란 Enter로 저장한다. 한글 조합 중 Enter는 제외한다.
             if (event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;

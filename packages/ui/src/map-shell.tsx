@@ -7,6 +7,7 @@
 
 import { SearchIcon, XIcon } from "lucide-react";
 import { Children, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { useImeSearch } from "./use-ime-search.js";
 import { cn } from "./utils.js";
 
@@ -88,6 +89,7 @@ export function MapShellSearch({ label, placeholder, value, resetKey, onCommit, 
   const input = useRef<HTMLInputElement>(null);
   const refocus = useRef(false);
   const search = useImeSearch({ value, resetKey, normalize: text => text.trim(), onCommit });
+  useTypedBeforeReady(input, search.inputProps.value, search.inputProps.onChange);
   // 지우면 입력칸이 새로 생긴다. 지우기 단추로 지웠을 때는 새 입력칸에서 이어 쓰게 한다.
   useEffect(() => {
     if (!refocus.current) return;

@@ -192,7 +192,8 @@ function RotationFields({ initialVersion, rotate, first, onChanged, railService 
       setBusy(false);
     }
   }
-  return <form onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }} className="grid gap-3">
+  // 스크립트가 붙기 전에 눌려도 비밀번호가 주소에 붙지 않게 post로 둔다.
+  return <form method="post" onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }} className="grid gap-3">
     <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">비밀번호 변경</legend>
       <label className="grid gap-1 text-sm sm:col-span-2">{first ? "임시 비밀번호" : "현재 비밀번호"}

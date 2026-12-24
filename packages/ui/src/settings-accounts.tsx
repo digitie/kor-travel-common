@@ -187,7 +187,7 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className={cn("sm:max-w-md", dialogClassName)} {...focus}>
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={event => void run(event)}>
+    <form method="post" className="grid gap-4" onSubmit={event => void run(event)}>
       {children}
       <label className="grid gap-1 text-sm">내 비밀번호
         <Input required type="password" name="current-password" autoComplete="current-password" readOnly={busy} />

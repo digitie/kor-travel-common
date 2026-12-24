@@ -15,6 +15,7 @@ import {
   Inbox,
   RefreshCw,
 } from "lucide-react";
+import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { useOpsQuery } from "./ops-query.js";
 import { LogInspector, LogLevel } from "./ops-log-inspector.js";
 import type { OpsEnvelope, OpsLogRecord } from "./ops-contract.js";
@@ -249,6 +250,8 @@ function Filters({
   pick: () => void;
 }) {
   const input = React.useRef<HTMLInputElement>(null);
+  const onSearch = (e: React.ChangeEvent<HTMLInputElement>) => update({ q: e.target.value || undefined });
+  useTypedBeforeReady(input, query.q ?? "", onSearch);
   const id = query.q?.trim();
   React.useEffect(() => {
     function focus(e: KeyboardEvent) {
@@ -285,7 +288,7 @@ function Filters({
                 pick();
               }
             }}
-            onChange={(e) => update({ q: e.target.value || undefined })}
+            onChange={onSearch}
           />
           {query.q ? (
             <button

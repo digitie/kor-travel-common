@@ -265,6 +265,14 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 - 색은 `--kt-*`를 따른다. 종류, 묶음, 고른 표식의 색은 `map-shell.css` 머리에 적은 변수로 바꾼다. 다른 화면에 번지지 않게 그 화면의 뿌리에만 적는다.
 - `MapMark`는 표식의 모양이다. 앱의 지도 표식 안에 넣고, 이름과 누르기는 바깥 표식이 갖는다. 내용이 길면 알약 모양으로 늘어나고 `--kt-map-mark-pad`로 좌우를 띄운다. 색만으로 뜻을 나누지 않는다.
 
+## 화면이 준비되기 전에 적은 글자
+
+서버가 그린 입력 칸에는 스크립트가 오기 전에도 적을 수 있다. 값을 상태로 들고 있으면(`value`와 `onChange`) React가 붙은 뒤 그 글자를 지운다. 공용 `Input`과 `Textarea`는 붙는 순간 칸의 글자를 읽어 `onChange`를 한 번 부르므로 그대로 남는다.
+
+- 앱이 직접 그린 `<input>`에는 `@kor-travel/ui/typed-before-ready`의 훅을 붙인다: `useTypedBeforeReady(ref, value, onChange)`. `useImeSearch`를 쓰는 칸은 그 훅의 `inputProps.value`와 `inputProps.onChange`를 넘긴다.
+- 비밀번호 칸은 값을 상태로 옮기지 않는다. 비밀번호는 `value` 없이 두고 제출할 때 폼에서 읽는다. 폼은 `method="post"`로 두어 스크립트 없이 제출돼도 주소에 붙지 않게 한다.
+- 처음부터 글이 든 `Textarea`, 고르는 칸(`select`, 체크박스)은 살리지 못한다.
+
 ## 지도에 함께 쓰는 작은 함수
 
 - `cluster-zoom`의 `useClusterZoom(scopeKey, options?)`: 묶음을 눌러 확대한 뒤 보이는 지점과 묶음의 수를 한 번 읽어 준다. `begin(map, { center, zoom })`을 지도를 옮기기 직전에 부른다. `center`는 옮긴 뒤 지도의 가운데다. 시트에 가린 만큼 비켜 옮기면 비킨 값을 준다. 조회를 시작할 때 `token(map)`을 받아 두고, 결과를 화면에 넣은 뒤 `settle(token)`, 실패하면 `cancel(token)`을 부른다. 새로 조회하지 않는 지도는 `begin`에 `{ local: true }`를 준다. `status`를 지도 옆에 그린다. 초점은 앱이 `begin` 전에 `focusClusterCanvas`로 옮긴다.

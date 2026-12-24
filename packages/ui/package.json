@@ -64,6 +64,10 @@
       "types": "./dist/chart-colors.d.ts",
       "import": "./dist/chart-colors.js"
     },
+    "./typed-before-ready": {
+      "types": "./dist/typed-before-ready.d.ts",
+      "import": "./dist/typed-before-ready.js"
+    },
     "./use-media-query": {
       "types": "./dist/use-media-query.d.ts",
       "import": "./dist/use-media-query.js"
