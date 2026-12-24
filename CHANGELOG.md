@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.12.0 · Python 1.14.0
 
-로그인 색, 메뉴, 수집과 운영 화면의 고칠 점을 앱이 한 번에 채택하도록 묶었다([T-531](docs/tasks/T-531-ui-1-12-py-1-14.md)). 파괴 변경, DB 변경, 새 환경변수, 새 의존성은 없다. OpenAPI를 커밋한 앱은 다시 만든다. 응답에 `last_run_unmeasured`, `targets.interval_seconds`, `targets.none_reason`이 늘어난다.
+로그인 색, 메뉴, 수집과 운영 화면의 고칠 점을 앱이 한 번에 채택하도록 묶었다([T-531](docs/tasks/T-531-ui-1-12-py-1-14.md)). 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.12.0-catalog.md)). 파괴 변경, DB 변경, 새 환경변수, 새 의존성은 없다. OpenAPI를 커밋한 앱은 다시 만든다. 응답에 `last_run_unmeasured`, `targets.interval_seconds`, `targets.none_reason`이 늘어난다.
 
 - **관리자 로그인이 메뉴와 같은 색을 쓴다.** `AdminLoginPage`에 `AdminShell`과 같은 `railService`를 넘기면 메뉴 자리와 로그인 단추가 그 앱의 메뉴 색이 된다. 임시 비밀번호를 바꾸는 `AdminFirstPasswordPage`도 `brand`와 `railService`를 받는다. 넘기지 않으면 화면이 그대로다([T-530](docs/tasks/T-530-admin-login-rail-tone.md), [채택](docs/architecture/consumers.md#20-관리자-로그인-색과-첫-메뉴-홈-채택ui-1120-후보)).
 - **이름이 정해진 메뉴 항목에 기본 아이콘이 생겼다.** 앱이 넘긴 아이콘을 먼저 쓴다. 아이콘을 넘기지 않던 항목에는 새로 보인다. 두지 않으려면 `null`을 넘긴다. "수집 일정"의 아이콘은 `opsMenuGroups`의 `icons.collections`로 바꾼다. 채택할 때 앱이 정한 아이콘을 지우면 앱끼리 같아진다.
