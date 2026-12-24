@@ -54,6 +54,22 @@ test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 �
   expect(new URL(page.url()).pathname).toBe("/map-shell-contracts");
 });
 
+test("좁고 낮은 화면(400% 확대)에서도 목록과 상세를 쓸 수 있다", async ({ page }) => {
+  await open(page, 320, 188);
+  await button(page, "목록 크게 보기").click();
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(188);
+  // 가려져 있으면 click이 실패한다.
+  await page.getByRole("button", { name: /^장소 13 / }).click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toBeFocused();
+  expect((await detail.boundingBox())!.height).toBe(188);
+  await button(page, "닫기").click();
+  await expect(detail).toHaveCount(0);
+  await button(page, "목록 줄이기").click();
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 for (const [name, width, height, panel] of [["PC", 1440, 900, 408], ["눕힌 휴대폰", 844, 390, 320]] as const) {
   test(`${name}는 왼쪽 패널에 목록과 상세를 둔다`, async ({ page }) => {
     await open(page, width, height);

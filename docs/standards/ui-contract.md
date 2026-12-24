@@ -233,7 +233,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `detail-sheet.css` | `@layer components`에 배치만 둔다. 공개 변수는 `--kt-detail-peek`·`-full`·`-width`·`-left`·`-z`다. 열린 채 바꿔도 패널을 다시 만들지 않는다. 앱은 `ref`로 실제 폭을 잰다. |
 | `Popover`의 `backDismiss` / `popover` | 기본은 없음. true나 false를 주면 뒤로 가기로 맨 위의 풍선만 닫고, 열린 채 바꿔도 다시 만들지 않는다. |
 | `MapShell`과 그 부품 / `map-shell` | `data-slot`은 `map-shell`, `map-shell-top`, `map-shell-body`, `map-shell-search`, `map-shell-chips`, `map-shell-chip`, `map-list-sheet`, `map-search-results`, `map-rows`, `map-row`, `map-facts`, `map-mark`, `map-cluster-mark`. 상세가 열리면 뿌리에 `data-detail`. 손잡이의 이름은 `목록 크게 보기`·`목록 줄이기`, 지우기는 `검색 지우기`. 넓은 화면의 조건은 `MAP_SHELL_WIDE`다. |
-| `map-shell.css` | `kt-map-shell-map`(지도 자리), `kt-map-shell-locate`(지도 위 단추), `kt-map-shell-detail`(`DetailSheet`에 주는 겉모양), `kt-map-quiet`(보조 글자)는 앱이 쓰는 클래스다. 색 변수는 파일 머리에 적었다. |
+| `map-shell.css` | `kt-map-shell-map`(지도 자리), `kt-map-shell-locate`(지도 위 단추), `kt-map-shell-detail`(`DetailSheet`에 주는 겉모양), `kt-map-quiet`(보조 글자), `kt-map-tag`, `kt-map-actions`, `kt-map-section`, `kt-map-state`(상세 안의 종류, 단추 줄, 작은 제목, 기다림과 오류)는 앱이 쓰는 클래스다. 색 변수는 파일 머리에 적었다. |
 | `useClusterZoom` / `cluster-zoom` | `{status, begin, token, settle, cancel, clear}`. 표식 선택자 기본은 `.maplibregl-marker[role="button"]`, 묶음은 `data-is-cluster="true"`. |
 | `useChartTimeKeys` / `chart-time-selector`, `useChartColors` / `chart-colors`, `useMediaQuery` / `use-media-query` | 화면을 그리지 않는 훅이다. |
 | `requestUserPosition` / `user-position`, `shareText`·`copyText` / `share-text` | 예외를 던지지 않고 결과를 값으로 준다. 까닭의 이름을 더하는 것은 앱의 분기를 넓히므로 변경 기록에 적는다. |
