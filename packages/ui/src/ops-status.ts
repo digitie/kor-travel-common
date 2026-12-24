@@ -53,6 +53,7 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     SUCCEEDED: e("성공", "success"),
     FAILED: e("실패", "destructive"),
     SKIPPED: e("건너뜀", "neutral"),
+    INTERRUPTED: e("중단됨", "warning"),
   },
   call: {
     no_response: e("응답 없음", "destructive"),
