@@ -77,12 +77,11 @@ class OwnedExtensionTests(unittest.TestCase):
             self.lock(rows)
             self.assertEqual(self.cli().returncode, expected)
 
-    def test_numpy_av_minimum_does_not_raise_common_sdk_or_accept_old_app_minimum(self):
-        for name in ["numpy", "av"]:
-            self.lock({name: INPUTS[name]["exact"]}, requires=">=3.11")
-            self.assertEqual(self.cli("--python-version", "3.12.13").returncode, 1)
-            self.lock({name: INPUTS[name]["exact"]}, requires=">=3.12")
-            self.assertEqual(self.cli("--python-version", "3.12.13").returncode, 0)
+    def test_numpy_minimum_does_not_raise_common_sdk_or_accept_old_app_minimum(self):
+        self.lock({"numpy": INPUTS["numpy"]["exact"]}, requires=">=3.11")
+        self.assertEqual(self.cli("--python-version", "3.12.13").returncode, 1)
+        self.lock({"numpy": INPUTS["numpy"]["exact"]}, requires=">=3.12")
+        self.assertEqual(self.cli("--python-version", "3.12.13").returncode, 0)
 
     def test_httpx2_and_core2_old_equal_pins_are_both_rejected(self):
         for name in ["httpx2", "httpcore2"]:

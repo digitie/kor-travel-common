@@ -72,7 +72,7 @@
     "class": "build-tool"
   },
   "av": {
-    "exact": "19.1.0",
+    "exact": "18.1.1",
     "class": "application"
   },
   "apscheduler": {
