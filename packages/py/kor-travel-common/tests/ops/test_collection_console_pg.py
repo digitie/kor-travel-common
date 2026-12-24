@@ -126,6 +126,8 @@ class World:
     sensors: dict[str, str] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
+    changed: list[dict[str, Any]] = field(default_factory=list)
+    """앞에 읽은 뒤에 바뀐 실행."""
     active: list[dict[str, Any]] | None = None
     others: list[dict[str, Any]] = field(default_factory=list)
     last: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
@@ -143,6 +145,8 @@ class World:
     async def _data(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         if "OpsRunLimits" in query:
             return {"instance": self.limits}
+        if "OpsRunChanges" in query:
+            return {"runs": {"__typename": "Runs", "results": self.changed}}
         if "OpsRunHistory" in query:
             return {"runs": {"__typename": "Runs", "results": self.history}}
         if "reloadRepositoryLocation" in query:
@@ -155,8 +159,11 @@ class World:
         if "OpsRunSeconds" in query:
             return {
                 name.replace("f", "r"): {"results": [
-                    {"startTime": 0.0, "endTime": seconds}
-                    for seconds in self.lengths.get(asked["pipelineName"], [1800.0] * 12)
+                    {"runId": f"{name}-{i}", "status": "SUCCESS", "creationTime": 0.0,
+                     "startTime": 0.0, "endTime": seconds, "allPools": []}
+                    for i, seconds in enumerate(
+                        self.lengths.get(asked["pipelineName"], [1800.0] * 12)
+                    )
                 ]}
                 for name, asked in variables.items()
             }
@@ -172,9 +179,10 @@ class World:
             ]}}
         if "OpsLastRuns" in query:
             return {name.replace("f", "r"): {"results": [
-                {"runId": "a" * 36, "status": "SUCCESS", "startTime": 1.0, "endTime": 61.0}
+                {"runId": "a" * 36, "status": "SUCCESS", "creationTime": 1.0,
+                 "startTime": 1.0, "endTime": 61.0}
                 if (run := self.last.get(asked["pipelineName"])) is None else
-                {"runId": "z" * 36, "status": "SUCCESS",
+                {"runId": "z" * 36, "status": "SUCCESS", "creationTime": run[0].timestamp(),
                  "startTime": run[0].timestamp(), "endTime": run[1].timestamp()}
             ]} for name, asked in variables.items()
                 if asked["pipelineName"] in ("ferry_job", "source_scan")}
@@ -358,8 +366,10 @@ async def test_preview_warns_about_overlap_and_blocks_limits(world: World) -> No
 
 
 async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
+    ended = datetime.now(UTC).timestamp() - 3600
     world.history = [
-        {"runId": str(i), "pipelineName": "ferry_job", "startTime": 100.0 + i, "endTime": 900.0,
+        {"runId": str(i), "pipelineName": "ferry_job", "startTime": ended - 800 + i,
+         "endTime": ended,
          "repositoryOrigin": {"repositoryLocationName": place}}
         for i, place in enumerate(("ours", "weather", "weather"))
     ]
@@ -1330,3 +1340,59 @@ async def test_screen_shows_the_last_answer_while_dagster_is_slow(world: World) 
     console._graphql = down
     console._schedules.clear()
     await _get(console, "/collections/timeline", 503)
+
+
+async def test_an_unknown_next_run_says_why(world: World) -> None:
+    """Dagster에 없는 일정과 지금 읽지 못한 때를 나눈다."""
+
+    async def seen(console: CollectionConsole) -> dict[str, tuple[bool, str | None]]:
+        items = (await _get(console, "/collections"))["items"]
+        return {i["schedule"]: (i["next_run_at"] is None, i["next_run_missing"]) for i in items}
+
+    assert (await seen(world.console()))["ferry"] == (False, None)
+    world.stopped.add("ferry")
+    assert (await seen(world.console()))["ferry"] == (True, None)
+
+    async def without_ferry(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        answer = await world.graphql(query, variables)
+        for node in answer["data"].get("repositoriesOrError", {}).get("nodes", []):
+            node["schedules"] = [s for s in node["schedules"] if s["name"] != "ferry"]
+        return answer
+
+    found = await seen(world.console(graphql=without_ferry))
+    assert found.pop("ferry") == (True, "not_registered")
+    assert {why for _, why in found.values()} == {None}
+    world.missing = True
+    assert (await seen(world.console()))["ferry"] == (True, "unread")
+
+    async def down(_query: str, _variables: dict[str, Any]) -> dict[str, Any]:
+        raise ConnectionError
+
+    assert (await seen(world.console(graphql=down)))["ferry"] == (True, "unread")
+
+
+async def test_warm_reads_what_the_first_screen_needs(world: World) -> None:
+    console = world.console()
+    await console.warm()
+    world.calls.clear()
+    assert (await _get(console, "/collections"))["items"]
+    assert (await _get(console, "/collections/timeline"))["rows"]
+    assert world.calls == []
+
+    async def down(_query: str, _variables: dict[str, Any]) -> dict[str, Any]:
+        raise ConnectionError
+
+    await world.console(graphql=down).warm()
+
+
+async def test_slow_screens_log_where_the_time_went(
+    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    console = world.console()
+    with caplog.at_level("INFO"):
+        await _get(console, "/collections")
+        assert "느립니다" not in caplog.text
+        monkeypatch.setattr(collection_console, "_SLOW_SECONDS", 0)
+        await _get(world.console(), "/collections")
+    [line] = [m for m in caplog.messages if "느립니다" in m]
+    assert all(step in line for step in ("schedules", "run_seconds", "last_runs", "db", "build"))

@@ -215,7 +215,7 @@ class RunSeconds:
     """걸린 시간의 기록. 기록이 없어 다른 수집의 값을 빌렸으면 비어 있다."""
 
 
-async def _by_job(
+async def runs_by_job(
     graphql: GraphQL,
     jobs: Sequence[tuple[str, str]],
     *,
@@ -258,22 +258,26 @@ async def read_run_seconds(
     작업마다 조회하므로 결과를 10분쯤 다시 쓴다. 기록이 없는 작업은 결과에서 빠진다.
     """
     jobs = sorted({(item.location, item.job_name) for item in schedules})
-    rows = await _by_job(
+    rows = await runs_by_job(
         graphql, jobs, operation="OpsRunSeconds", limit=runs,
         fields="startTime endTime allPools", statuses=("SUCCESS",),
     )
-    found = {}
-    for key, results in rows.items():
-        seconds = sorted(
-            float(run["endTime"] - run["startTime"]) for run in results
-            if run["startTime"] is not None and run["endTime"] is not None
-        )
-        if seconds:
-            found[key] = RunSeconds(
-                median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1],
-                tuple(results[0].get("allPools") or ()), tuple(seconds),
-            )
-    return found
+    found = {key: run_seconds(results) for key, results in rows.items()}
+    return {key: seconds for key, seconds in found.items() if seconds is not None}
+
+
+def run_seconds(results: Sequence[Mapping[str, Any]]) -> RunSeconds | None:
+    """한 작업의 성공한 실행(새것부터)이 걸린 시간."""
+    seconds = sorted(
+        float(run["endTime"] - run["startTime"]) for run in results
+        if run["startTime"] is not None and run["endTime"] is not None
+    )
+    if not seconds:
+        return None
+    return RunSeconds(
+        median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1],
+        tuple(results[0].get("allPools") or ()), tuple(seconds),
+    )
 
 
 async def read_last_runs(
@@ -285,7 +289,7 @@ async def read_last_runs(
         *((s.location, s.job_name) for s in schedules if s.location == location),
         *((location, job) for job in others),
     })
-    rows = await _by_job(
+    rows = await runs_by_job(
         graphql, jobs, operation="OpsLastRuns", limit=1,
         fields="runId status startTime endTime",
     )
@@ -391,6 +395,13 @@ class PastRun:
     end: float
 
 
+def past_run(location: str, job: str, run: Mapping[str, Any]) -> PastRun | None:
+    """시작하고 끝난 실행만."""
+    if run["startTime"] is None or run["endTime"] is None:
+        return None
+    return PastRun(location, job, run["startTime"], run["endTime"])
+
+
 async def read_run_history(
     graphql: GraphQL, *, since: float, page: int = 500, pages: int = 40
 ) -> list[PastRun]:
@@ -405,12 +416,10 @@ async def read_run_history(
         if runs.get("__typename") != "Runs":
             raise ValueError("지난 실행을 읽지 못했습니다.")
         for run in runs["results"]:
-            if run["startTime"] is not None and run["endTime"] is not None:
-                origin = run["repositoryOrigin"] or {}
-                found.append(PastRun(
-                    origin.get("repositoryLocationName", ""), run["pipelineName"],
-                    run["startTime"], run["endTime"],
-                ))
+            origin = run["repositoryOrigin"] or {}
+            past = past_run(origin.get("repositoryLocationName", ""), run["pipelineName"], run)
+            if past is not None:
+                found.append(past)
         if len(runs["results"]) < page:
             return found
         cursor = runs["results"][-1]["runId"]

@@ -311,6 +311,18 @@
           "title": "Actor",
           "type": "string"
         },
+        "actor_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor Name"
+        },
         "attempt": {
           "minimum": 1,
           "title": "Attempt",
@@ -1413,6 +1425,22 @@
         "next_run_may_skip": {
           "title": "Next Run May Skip",
           "type": "boolean"
+        },
+        "next_run_missing": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_registered",
+                "unread"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Run Missing"
         },
         "often": {
           "anyOf": [

@@ -58,6 +58,7 @@ export type OpsActionRecord = {
   action: string;
   action_id: string;
   actor: string;
+  actor_name?: string | null;
   attempt: number;
   created_at: string;
   dry_run?: boolean;
@@ -225,6 +226,7 @@ export type OpsCollection = {
   matches_recommended: boolean;
   next_run_at: string | null;
   next_run_may_skip: boolean;
+  next_run_missing?: "not_registered" | "unread" | null;
   often?: OpsCollectionOften | null;
   problem: string | null;
   provides: string;

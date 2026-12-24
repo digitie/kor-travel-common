@@ -335,6 +335,8 @@ class OpsActionRecord(_Model):
     action: str
     target: OpsActionTarget
     actor: str
+    actor_name: str | None = None
+    """요청한 계정의 이름. ``actor``가 해시인 앱만 준다."""
     tier: Tier
     dry_run: bool = False
     state: Literal["in_progress", "done"]
@@ -1657,6 +1659,9 @@ class OpsCollection(_Model):
     """일정이 켜져 있는지. Dagster를 읽지 못하면 null이다."""
     next_run_at: Instant | None
     next_run_may_skip: bool
+    next_run_missing: Literal["not_registered", "unread"] | None = None
+    """다음 실행을 모르는 까닭. `not_registered`는 Dagster에 없는 일정이고, `unread`는 Dagster나
+    앱의 코드 위치를 지금 읽지 못한 때다. 꺼 두었거나 다음 실행을 알면 null이다."""
     last_run: OpsCollectionRun | None
     last_load: OpsCollectionLoad | None
     """끝까지 잰 가장 최근 실행. `last_run`보다 앞선 실행일 수 있다."""

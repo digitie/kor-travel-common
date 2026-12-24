@@ -361,3 +361,57 @@ async def test_patch_downgrade_refuses_to_drop_operator_resolutions(led) -> None
     assert await _store_shape(led) == before
     rec = await store.get("a", IDS[0])
     assert rec is not None and rec.resolved_by == "operator" and rec.resolution_actor == "op"
+
+
+def _names(record) -> tuple[str | None, bool]:
+    return record.actor_name, record.lease_expired
+
+
+async def test_the_account_name_stays_from_request_to_result(led) -> None:
+    """결과를 적지 못하고 끊겨도, 확정하거나 다시 시도해도 누가 했는지 남는다."""
+    store = ActionStore(led.app, led.cfg, fingerprint_key=FKEY, lease_seconds=1)
+    allowed = frozenset({"schedule.set_cron"})
+
+    async def listed() -> dict:
+        records, _ = await store.list_for_target(
+            "schedule", "sync_hourly", allowed_actions=allowed
+        )
+        return {r.action_id: r for r in records}
+
+    async def begin(aid: str, name: str | None = "kim") -> str:
+        begun = await store.begin(
+            actor="u_01", action_id=aid, body=body(), tier=2, actor_name=name
+        )
+        assert begun.token is not None
+        return begun.token
+
+    done, lost, again, plain = IDS[:4]
+    for aid, effect in ((done, {"revision": 1}), (plain, None)):
+        token = await begin(aid)
+        await store.complete(
+            actor="u_01", action_id=aid, token=token, result="accepted", http_status=200,
+            effect=effect,
+        )
+    await begin(lost)
+    await begin(again)
+    await begin(nameless := IDS[4], None)
+    assert _names((await listed())[lost]) == ("kim", False)
+    await asyncio.sleep(1.2)
+    seen = await listed()
+    assert _names(seen[lost]) == ("kim", True) and seen[lost].state == "in_progress"
+    assert _names(seen[nameless]) == (None, True) and seen[nameless].effect is None
+    assert seen[done].effect == {"revision": 1, "actor_name": "kim"}
+    assert seen[plain].actor_name == "kim"
+    _, resolved = await store.resolve_by_operator(
+        "u_01", lost, resolver="lee", resolution="applied", reason="대상에서 확인",
+        targets={"schedule.set_cron": "schedule"},
+    )
+    assert resolved is not None and _names(resolved) == ("kim", False)
+    assert (await store.get("u_01", again)).result == "unknown"
+    token = await store.reopen_for_recover("u_01", again)
+    assert _names((await listed())[again]) == ("kim", False)
+    ended = await store.complete(
+        actor="u_01", action_id=again, token=token, result="blocked", http_status=409,
+        reason_code="NOPE",
+    )
+    assert ended is not None and ended.actor_name == "kim"
