@@ -5,7 +5,7 @@ const app = process.env.SMOKE_APP;
 if (!app) throw new Error("SMOKE_APP 격리 설치 경로 필요");
 export default defineConfig({
   testDir: ".",
-  testMatch: ["timeline-browser.spec.ts", "ai-search-browser.spec.ts", "admin-login-browser.spec.ts", "radix-browser.spec.ts", "dialog-browser.spec.ts", "virtual-table-browser.spec.ts", "admin-shell-browser.spec.ts", "touch-focus-browser.spec.ts", "dialog-overflow-browser.spec.ts", "map-chip-browser.spec.ts", "pressed-browser.spec.ts", "admin-roles-issues-browser.spec.ts", "back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts", "back-button-browser.spec.ts", "provider-keys-browser.spec.ts", "external-keys-browser.spec.ts", "touch-target-browser.spec.ts"],
+  testMatch: ["timeline-browser.spec.ts", "ai-search-browser.spec.ts", "admin-login-browser.spec.ts", "radix-browser.spec.ts", "dialog-browser.spec.ts", "virtual-table-browser.spec.ts", "admin-shell-browser.spec.ts", "touch-focus-browser.spec.ts", "dialog-overflow-browser.spec.ts", "map-chip-browser.spec.ts", "pressed-browser.spec.ts", "admin-roles-issues-browser.spec.ts", "back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts", "back-button-browser.spec.ts", "provider-keys-browser.spec.ts", "external-keys-browser.spec.ts", "touch-target-browser.spec.ts", "ops-collections-browser.spec.ts"],
   workers: 1,
   use: { baseURL: "http://127.0.0.1:13010" },
   webServer: {

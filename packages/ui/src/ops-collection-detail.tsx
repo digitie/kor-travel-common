@@ -5,11 +5,11 @@
 
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
-import type { OpsCollectionDetail, OpsCollectionLink, OpsCronView } from "./ops-contract.js";
+import type { OpsCollection, OpsCollectionDetail, OpsCollectionLink, OpsCollectionTargets, OpsCronView } from "./ops-contract.js";
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
-import { formatSize, formatSpan, formatWhen } from "./ops-collection-model.js";
-import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, NextRun } from "./ops-collection-parts.js";
+import { formatSize, formatSpan, formatWhen, targetsText } from "./ops-collection-model.js";
+import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, NextRun, nextCheck } from "./ops-collection-parts.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
 
@@ -48,6 +48,33 @@ function RecommendedBox({ detail, onEdit }: Omit<Section, "now"> & { onEdit?: (c
       {note && <span className="text-xs text-kt-text-secondary">{note}</span>}
       {onEdit && !item.matches_recommended && <Button variant="outline" size="sm" className="mt-1 w-fit" onClick={() => onEdit(item.recommended.cron)}>추천대로 바꾸기</Button>}
     </IntervalBox>
+  );
+}
+
+function Fact({ name, value, note }: { name: string; value: string; note?: string | null }) {
+  return (
+    <div className="grid content-start gap-1 rounded-kt-control border border-kt-border p-3 break-keep wrap-anywhere">
+      <span className="text-xs text-kt-text-secondary">{name}</span>
+      <span className="text-sm font-medium">{value}</span>
+      {note && <span className="text-xs text-kt-text-secondary">{note}</span>}
+    </div>
+  );
+}
+
+/** 감지기로 도는 수집. 간격은 앱이 대상마다 정해 여기서 바꾸지 않는다. */
+function TargetsSection({ item, targets, now }: { item: OpsCollection; targets: OpsCollectionTargets; now: number }) {
+  const [interval, intervalNote] = targetsText(targets);
+  const [when, whenNote] = nextCheck(item, now);
+  return (
+    <AdminSectionCard title="간격과 시각">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Fact name="간격" value={interval} note={intervalNote} />
+        <Fact name="대상" value={targets.count === null ? "—" : `${targets.count.toLocaleString("ko-KR")}개`} />
+        <Fact name="가장 빠른 다음 확인" value={when} note={targets.due ? whenNote : null} />
+      </div>
+      <p className="text-sm break-keep text-kt-text-secondary">때가 된 대상부터 확인합니다. 정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
+      {item.problem && <p className="text-sm text-kt-warning">{item.problem}</p>}
+    </AdminSectionCard>
   );
 }
 
@@ -124,19 +151,20 @@ export function CollectionDetailView({ detail, now, onEdit }: Section & {
   /** 바꿀 수 있을 때만 준다. cron을 주면 그 값으로 채워 연다. */
   onEdit?: (cron?: string) => void;
 }) {
+  const item = detail.collection;
   return (
     <>
-      <IntervalSection detail={detail} now={now} onEdit={onEdit} />
+      {item.targets ? <TargetsSection item={item} targets={item.targets} now={now} /> : <IntervalSection detail={detail} now={now} onEdit={onEdit} />}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <AboutSection detail={detail} />
         <UsageSection detail={detail} now={now} />
       </div>
-      <AdminSectionCard title="바꾼 기록">
+      {!item.targets && <AdminSectionCard title="바꾼 기록">
         {detail.changes.length ? <CollectionRecords caption="바꾼 기록" head={["언제", "누가", "전", "뒤", "이유"]}
           rows={detail.changes.map((change) => ({ key: `${change.at}|${change.actor}`, cells: [
             formatWhen(change.at, now), change.actor, change.before ?? "—", change.after ?? "—", change.reason ?? "—",
           ] }))} /> : <p className="text-sm text-kt-text-secondary">화면에서 바꾼 적이 없습니다.</p>}
-      </AdminSectionCard>
+      </AdminSectionCard>}
     </>
   );
 }

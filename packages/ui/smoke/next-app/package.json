@@ -19,7 +19,9 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "echarts": "6.1.0",
     "lightningcss": "file:vendor/lightningcss-1.33.0+nativecss.fix.4.tgz",
+    "motion": "15.0.3",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
   },

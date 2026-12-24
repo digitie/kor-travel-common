@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { OpsCollection, OpsCollectionPreview, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
+import type { OpsCollection, OpsCollectionPreview, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
 import { choiceFromCron, cronFromChoice, crowdedBands, formatSpan, formatWhen, overlappingRows, timelineBins } from "../src/ops-collection-model";
 import { CollectionTimeline } from "../src/ops-collection-timeline";
 import { OpsCollectionsScreen, type OpsCollectionsScreenProps } from "../src/ops-collections";
@@ -323,6 +323,121 @@ it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 �
   expect(first!.textContent).toContain("하루 2번08:45, 16:45, 최대 6개함께: 유가, 단기예보 외 1개최근 3일 실제 최대 5개");
   expect(second!.textContent).toContain("없음최근 3일 실제 최대 3개");
   expect(third!.textContent).not.toContain("실제 최대");
+});
+
+const sensor = (part: Partial<OpsCollectionTargets> = {}, rest: Partial<OpsCollection> = {}): OpsCollection => {
+  const varies = view("", "대상마다 다름", ["6시간~7일마다"]);
+  return item({
+    schedule: "video", label: "영상 채널", kind_label: "소개 자료", current: varies, default: varies, recommended: { ...varies, reason: "", decided_by_owner: false },
+    matches_recommended: true, next_run_at: null, crowded_runs: null, crowd: null, often: null, recent_together: 3, last_run: null,
+    edit: { editable: [], locked_reason: null, min_interval_seconds: null, max_interval_seconds: null }, allowed_actions: [],
+    targets: { count: 24, due: 0, min_interval_seconds: 21600, max_interval_seconds: 604800, next_check_at: at("12:10"), ...part }, ...rest,
+  });
+};
+
+it("감지기 수집은 시각 대신 간격 범위, 대상 수, 가장 빠른 다음 확인을 보이고 바꾸기 단추가 없다", async () => {
+  answers.items = [item(), sensor()];
+  render(<OpsCollectionsScreen {...props()} />);
+  const row = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row")[2]!;
+  expect(row.textContent).toBe("영상 채널소개 자료대상마다 다름6시간~7일마다, 대상 24개오늘 12:10 (가장 빠른 대상)기록 없음기록 없음계산하지 않음최근 3일 실제 최대 3개");
+  expect(screen.queryByRole("button", { name: "영상 채널 주기 바꾸기" })).toBeNull();
+  expect(screen.getByText("추천과 다른 수집 1개, 많이 겹치는 수집 1개, 시각이 대상마다 다른 수집 1개")).toBeTruthy();
+  expect(await screen.findByText("대상마다 확인하는 때가 달라 시간표와 겹침 계산에 넣지 않은 수집: 영상 채널")).toBeTruthy();
+});
+
+it.each([
+  ["간격이 같고 때가 된 대상이 있음", sensor({ min_interval_seconds: 86400, max_interval_seconds: 86400, due: 2 }), "1일마다확인하는 때는 대상마다 다름, 대상 24개곧 확인 (기다리는 대상 2개)"],
+  ["대상 없음", sensor({ count: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상 없음—"],
+  ["대상을 읽지 못함", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상을 읽지 못했습니다—"],
+  ["감지기를 끔", sensor({ due: 2 }, { enabled: false }), "대상마다 다름6시간~7일마다, 대상 24개꺼 둠"],
+])("감지기 수집 목록: %s", async (_name, collection, text) => {
+  answers.items = [collection];
+  render(<OpsCollectionsScreen {...props()} />);
+  const row = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row")[1]!;
+  expect(row.textContent).toContain(`소개 자료${text}기록 없음`);
+  // 시각이 정해진 수집이 없으면 추천과 겹침은 셀 것이 없다.
+  expect(screen.getByText("시각이 대상마다 다른 수집 1개")).toBeTruthy();
+});
+
+it("감지기 수집의 설명에는 추천, 바꾸기, 바꾼 기록이 없다", async () => {
+  answers.detail = sensor({ due: 2 });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "video" } })} />);
+  expect(await screen.findByText("가장 빠른 다음 확인")).toBeTruthy();
+  expect(screen.getByText("기다리는 대상 2개")).toBeTruthy();
+  expect(screen.getByText("24개")).toBeTruthy();
+  expect(screen.getByText(/하루 시간표와 겹침 계산에는 들어가지 않습니다/)).toBeTruthy();
+  for (const text of ["추천", "기본값", "바꾼 기록"]) expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+const often = (text: string | null, runs = 20) => ({ text, runs, needed: 10 });
+
+it("겹침 칸은 얼마나 자주인지 보이고, 기록이 모자란 수집은 세지 않는다", async () => {
+  answers.items = [
+    item({ often: often("사흘에 한 번쯤") }), item({ schedule: "new", label: "새 수집", often: often(null, 4) }),
+    // 거의 겹치지 않으면 문구도 회차도 없다. 기록이 모자란 것과 다르다.
+    item({ schedule: "rare", label: "드묾", crowded_runs: 0, crowd: null, often: often(null) }),
+  ];
+  render(<OpsCollectionsScreen {...props()} />);
+  const [, known, unknown, rare] = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row");
+  expect(known!.textContent).toContain("사흘에 한 번쯤08:45, 16:45, 최대 6개");
+  expect(unknown!.textContent).toContain("기록이 모자람08:45, 16:45, 최대 6개");
+  expect(rare!.textContent).toContain("없음최근 3일 실제 최대 5개");
+  expect(screen.getByText("추천과 다른 수집 3개, 많이 겹치는 수집 1개")).toBeTruthy();
+});
+
+const overlapPreview = (text: string | null, runs: number, codes = ["OVERLAP"]) => (cron: string) => {
+  const base = preview(cron);
+  return preview(cron, {
+    before: { ...base.before, crowded: [], often: often(null) }, after: { ...base.after!, crowded: ["08:10"], often: often(text, runs) },
+    warnings: codes.map((code) => ({ code, message: `${code} 안내` })),
+  });
+};
+const shownRow = (dialog: HTMLElement, name: string) => within(within(dialog).getByRole("list", { name: "바꾸기 전과 뒤" })).getByText(name).closest("li")!.textContent;
+
+it("바꾸기 창의 겹침 제목은 얼마나 자주인지로 시작한다", async () => {
+  answers.preview = overlapPreview("사흘에 한 번쯤", 20);
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog, "겹쳐도 저장");
+  expect(within(dialog).getByText("사흘에 한 번쯤 다른 수집과 많이 겹칩니다")).toBeTruthy();
+  expect(shownRow(dialog, "많이 겹침")).toBe("많이 겹침지금없음바꾼 뒤사흘에 한 번쯤08:10");
+});
+
+it("기록이 모자라 모르는 겹침은 경고하지 않고, 메모리 경고는 남긴다", async () => {
+  answers.preview = overlapPreview(null, 4);
+  let dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog);
+  expect(within(dialog).getByText("얼마나 자주 겹칠지 아직 모릅니다")).toBeTruthy();
+  expect(within(dialog).queryByText(/많이 겹칩니다/)).toBeNull();
+  expect(shownRow(dialog, "많이 겹침")).toBe("많이 겹침지금없음바꾼 뒤기록이 모자라 모름08:10");
+  cleanup();
+  answers.preview = overlapPreview(null, 4, ["OVERLAP", "MEMORY_SHORT"]);
+  dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog, "겹쳐도 저장");
+  expect(within(dialog).getByText("얼마나 자주 겹칠지 아직 모릅니다")).toBeTruthy();
+  expect(within(dialog).getByText("메모리가 모자랄 수 있습니다")).toBeTruthy();
+});
+
+it("새 값이 없는 옛 응답에서는 전과 같은 말로 보인다", async () => {
+  const old = item();
+  expect(old).not.toHaveProperty("targets");
+  answers.preview = (cron) => { const base = preview(cron); return preview(cron, { after: { ...base.after!, crowded: ["08:10"] }, warnings: [{ code: "OVERLAP", message: "겹칩니다." }] }); };
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog, "겹쳐도 저장");
+  expect(within(dialog).getByText("다른 수집과 많이 겹칩니다")).toBeTruthy();
+  expect(shownRow(dialog, "많이 겹치는 회차")).toBe("많이 겹치는 회차지금없음바꾼 뒤08:10");
+  fireEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("추천과 다른 수집 1개, 많이 겹치는 수집 2개")).toBeTruthy();
+  expect(screen.queryByText(/대상마다/)).toBeNull();
 });
 
 it("동시 실행 기준을 읽지 못하면 그렇다고 알리고 경고하지 않는다", () => {

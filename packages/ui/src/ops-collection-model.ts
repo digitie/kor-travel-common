@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 수집 화면의 순수 함수: 고른 간격과 시각 ↔ cron, 시각·크기 표기, 시간표 칸 계산.
 // cron의 뜻과 허용 여부는 서버가 판정한다. 여기서는 화면에서 고른 값을 식으로 옮기기만 한다.
-import type { OpsCollectionTimeline, OpsTimelineRow } from "./ops-contract.js";
+import type { OpsCollection, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "./ops-contract.js";
 import { formatKst, toKstDate } from "./ops-time-format.js";
 
 export type ScheduleChoice = {
@@ -129,6 +129,19 @@ export function formatSize(bytes: number | null | undefined): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)}GB`;
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)}MB`;
   return bytes < 1000 ? "0MB" : `${(bytes / 1e6).toFixed(1)}MB`;
+}
+
+/** 감지기로 도는 수집의 간격. 간격이 모두 같아도 확인하는 때는 대상마다 다르다. */
+export function targetsText({ count, min_interval_seconds: min, max_interval_seconds: max }: OpsCollectionTargets): readonly [main: string, note: string | null] {
+  if (count === null) return ["대상을 읽지 못했습니다", null];
+  if (count === 0) return ["대상 없음", null];
+  if (min === null || max === null) return ["대상마다 다름", null];
+  return min === max ? [`${formatSpan(min)}마다`, "확인하는 때는 대상마다 다름"] : ["대상마다 다름", `${formatSpan(min)}~${formatSpan(max)}마다`];
+}
+
+/** 겹칠 회차는 있지만 실행 기록이 모자라 얼마나 자주인지 모른다. `crowded`는 많이 겹치는 회차 수다. */
+export function isOverlapUnknown(crowded: number | null, often: OpsCollection["often"]): boolean {
+  return !!crowded && !!often && often.text === null;
 }
 
 export const TIMELINE_BINS = 96;
