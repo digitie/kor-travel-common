@@ -9,6 +9,14 @@
 - cron 설명이 날마다 도는 식을 어떻게 적어도 "매일"로 보이고, 2월 29일만 도는 식은 "윤년의 2월 29일"로 보인다.
 - 비동기 앱이 주소 갱신의 대상 수를 `DatabaseAddressSource.targets_async(engine)`으로 바로 읽는다.
 - **외부 작업을 기다리며 멈춘 실행(`SUSPENDED`)을 끝나지 않은 실행으로 센다.** 중복 실행 확인, 취소, 재실행 확인에 들어간다. 운영 계약의 `RunStatus`에 값이 하나 늘었다. Dagster 1.13.24처럼 이 상태가 없는 host에서도 조회가 그대로 된다. 자체 상태 목록을 둔 앱은 그 목록도 고친다.
+- **아래에서 올라온 시트를 손가락으로 밀어 펼치고 닫는다.** 새 훅 `useSheetSwipe`(`@kor-travel/ui/sheet-swipe`)를 쓴다([사용법](packages/ui/README.md#시트를-손가락으로-밀기)). 같은 일을 하는 단추는 앱이 둔다. 채택할 때 아이폰에서 한 번 확인한다.
+- **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다.
+- 화면이 다음 실행을 모를 때 "등록되지 않음"이나 "읽지 못함"을 보인다. 서버가 `next_run_missing`을 줄 때만이다.
+- 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.
+- 실행 상태 `SUSPENDED`를 "외부 작업 대기"로 보이고, 막힌 이유 `POLICY_DISABLED`와 `TARGETED_POLICY_DISABLED`의 문구를 더했다.
+- 운영 개요의 링크, `OpsRefLink`, `OpsLink`가 768px보다 좁은 화면에서는 마우스로도 44px다.
+- 320px에 글자 200%일 때 터치 화면의 수집 카드에서 이름이 잘릴 수 있던 것을 고쳤다.
+- `StatStrip`이 칸 사이의 선을 칸의 `::before`로 그린다. 앱이 칸의 `padding-left`를 지워도 글이 잘리지 않는다. 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다.
 - `tools/check_action_scope.py`는 동작 기록을 SQL로 직접 읽으면서 계정 조건을 빠뜨린 곳을 찾는다.
 
 ### standards
