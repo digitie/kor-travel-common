@@ -529,6 +529,8 @@ async def test_changing_the_choice_quickly_calculates_only_the_last(
     while not seen["now"]:
         await asyncio.sleep(0.01)
     gone.cancel()
+    await asyncio.sleep(0)
+    gone.cancel()  # 그만두기를 기다리는 동안 다시 취소돼도 자리를 먼저 비우지 않는다.
     await asyncio.wait({gone})
     assert gone.cancelled() and seen == {"done": 0, "now": 0, "most": 1}
     asked = []
@@ -553,9 +555,13 @@ async def test_changing_the_choice_quickly_calculates_only_the_last(
 async def test_a_changed_interval_does_not_wait_for_old_work(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    [seen] = _counting(monkeypatch, 0.2)
+    def endless(*args: Any) -> int:
+        while not args[-1]():
+            sleep(0.01)
+        raise ForecastStopped
+
+    monkeypatch.setattr(CollectionConsole, "_advice", staticmethod(endless))
     console = world.console()
-    began = monotonic()
     items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
     # 목록은 추천 주기까지 다 셀 때를 기다리지 않는다.
     assert items["ferry"]["often"]["text"] == "거의 매일"
@@ -566,7 +572,9 @@ async def test_a_changed_interval_does_not_wait_for_old_work(
     items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
     assert items["ferry"]["current"]["cron"] == "30 22 * * *"
     assert items["ferry"]["often"]["text"] is None and items["ferry"]["crowded_runs"] == 0
-    assert monotonic() - began < 2.5 and old.cancelled() and seen["most"] == 1
+    assert old.cancelled() and console._advising is not old
+    console._advising.cancel()
+    await asyncio.wait({console._advising})
 
 
 async def test_overlap_is_blank_until_it_is_known(

@@ -15,6 +15,7 @@ import logging
 import math
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -256,13 +257,16 @@ class _Desk:
             left = False
             task = asyncio.ensure_future(asyncio.to_thread(work, lambda: left or stale()))
             try:
-                return await asyncio.shield(task)
+                await asyncio.wait({task})  # 취소돼도 계산 자체는 취소하지 않는다.
             except asyncio.CancelledError:
                 left = True
-                # 스레드가 끝나기 전에 자리를 비우면 둘이 함께 계산한다.
-                await asyncio.wait({task})
+                # 스레드가 끝나기 전에 자리를 비우면 둘이 함께 계산한다. 다시 취소돼도 기다린다.
+                while not task.done():
+                    with suppress(asyncio.CancelledError):
+                        await asyncio.wait({task})
                 task.exception()
                 raise
+            return task.result()
 
 
 @dataclass(slots=True)

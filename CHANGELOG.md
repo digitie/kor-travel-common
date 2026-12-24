@@ -27,7 +27,11 @@
 ### 작업 기록
 
 - `ActionAccess.all_actors`를 거짓으로 주면 동작 기록 조회가 자기 것만 돌려준다. 관리자가 아니면 거짓으로 준다. 기본값은 참이라 주지 않으면 전과 같다.
-- 동작 기록을 직접 조회하는 앱은 SQL에 `ACTION_VISIBLE_SQL`을 붙이고 `audit_actor`에 `ActionAccess.audit_actor`를 넘긴다. 앱의 같은 조건은 지운다.
+- 동작 기록을 직접 조회하는 앱은 SQL에 `ACTION_VISIBLE_SQL`을 붙이고 `audit_actor`에 `ActionAccess.audit_actor`를 넘긴다. 앱의 같은 조건은 지운다. `ActionStore.list_for_target`에는 `actor`로 넘긴다.
+
+### 도구
+
+- `ux_lint`의 P8이 `const confirm = useConfirm()`으로 묶은 공용 확인 창을 브라우저 `confirm()`으로 세지 않는다. `window.confirm`과 묶지 않은 `confirm(`은 전처럼 센다.
 
 ## UI · tokens · toast 1.10.0 · Python 1.12.0
 
