@@ -53,16 +53,16 @@ function ResolutionCell({ record }: { record: OpsActionRecord }) {
     <span className="grid gap-0.5 text-xs" data-slot="ops-action-history-resolution" data-resolved-by={record.resolved_by}>
       <span>{RESOLVED_BY_LABELS[record.resolved_by] ?? `기타 확정(${record.resolved_by})`}</span>
       {record.resolution_actor && <span className="text-muted-foreground">확인자 {record.resolution_actor}</span>}
-      {record.resolution_reason && <span className="text-muted-foreground [overflow-wrap:anywhere]">{record.resolution_reason}</span>}
+      {record.resolution_reason && <span className="text-muted-foreground wrap-anywhere">{record.resolution_reason}</span>}
     </span>
   );
 }
 
 export function ActionHistory({ items, meta, pager, resolve, onResolved, actionLabel = opsActionLabel, highlightActionId, loading, error, onRetry, className }: ActionHistoryProps) {
   const columns = React.useMemo<ColumnDef<OpsActionRecord>[]>(() => [
-    { id: "at", header: "시각", cell: ({ row }) => <KstTime value={row.original.created_at} className="text-xs" /> },
+    { id: "at", header: "시각", cell: ({ row }) => <KstTime value={row.original.created_at} className="text-xs whitespace-nowrap" /> },
     {
-      id: "action", header: "동작", meta: { rowHeader: true, wrap: true },
+      id: "action", header: "동작", meta: { rowHeader: true, wrap: true, className: "min-w-44" },
       cell: ({ row }) => (
         <span className="grid gap-0.5">
           <span>{actionLabel(row.original.action)}{row.original.dry_run ? <span className="text-xs text-muted-foreground"> (미리보기)</span> : null}</span>
@@ -70,10 +70,10 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
         </span>
       ),
     },
-    { id: "result", header: "결과", cell: ({ row }) => <ResultCell record={row.original} /> },
+    { id: "result", header: "결과", meta: { className: "min-w-36" }, cell: ({ row }) => <ResultCell record={row.original} /> },
     { id: "actor", header: "요청자", cell: ({ row }) => <span className="text-xs">{row.original.actor}{row.original.attempt > 1 ? <span className="text-muted-foreground"> · 시도 {row.original.attempt}</span> : null}</span> },
-    { id: "reason", header: "사유", meta: { wrap: true }, cell: ({ row }) => row.original.reason ? <span className="text-xs [overflow-wrap:anywhere]">{row.original.reason}</span> : <span className="text-muted-foreground">—</span> },
-    { id: "resolution", header: "확정", meta: { wrap: true }, cell: ({ row }) => <ResolutionCell record={row.original} /> },
+    { id: "reason", header: "사유", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => row.original.reason ? <span className="text-xs wrap-anywhere">{row.original.reason}</span> : <span className="text-muted-foreground">—</span> },
+    { id: "resolution", header: "확정", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => <ResolutionCell record={row.original} /> },
     {
       id: "ops", header: "처리",
       cell: ({ row }) => resolve && row.original.state === "done" && row.original.result === "unknown"

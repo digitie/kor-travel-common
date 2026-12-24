@@ -1,3 +1,19 @@
+## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1
+
+1.12.0과 1.14.0 후보는 발행하지 않는다. 겹침 계산의 속도와 터치 화면의 높이, 숫자 요약의 배치를 [#339](https://github.com/digitie/kor-travel-common/pull/339)로 고치고([T-531](tasks/T-531-ui-1-12-py-1-14.md)) [후보 카탈로그](evidence/releases/ops-console-ui-1.12.1-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
+
+## 2026-12-25 — UI·tokens·toast 1.12.0과 Python 1.14.0 후보
+
+로그인 색, 메뉴, 수집과 운영 화면의 고칠 점을 [#337](https://github.com/digitie/kor-travel-common/pull/337)로 병합하고([T-531](tasks/T-531-ui-1-12-py-1-14.md)) [후보 카탈로그](evidence/releases/ops-console-ui-1.12.0-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
+
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 발행 준비
+
+앱 시험이 끝났다. 다음은 제작 커밋 `153f356090cc`에 태그 네 개를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.11.1-catalog.md)와 [Python](evidence/releases/py-1.13.1.md) 제작 기록에 적는다. 그 뒤 [#336](https://github.com/digitie/kor-travel-common/pull/336)을 병합해 UI 1.12.0 후보를 만든다.
+
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 구현
+
+1.11.0과 1.13.0 후보를 앱에 넣어 보며 찾은 고칠 점을 [#332](https://github.com/digitie/kor-travel-common/pull/332)에 모았다([T-526](tasks/T-526-ui-1-11-py-1-13.md)). 앞의 두 후보는 발행하지 않는다. [후보 카탈로그](evidence/releases/ops-console-ui-1.11.1-catalog.md)도 만들었다. 다음은 앱이 핀을 바꾼 최종 head에서 전체 시험을 한 번 돌리는 것이다. 태그와 Release는 없다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.0과 Python 1.13.0 구현
 
 겹침 빈도([T-527](tasks/T-527-overlap-forecast.md))와 감지기로 도는 수집([T-528](tasks/T-528-sensor-collections.md)), 앱 채택에서 나온 고칠 점을 [T-526](tasks/T-526-ui-1-11-py-1-13.md)으로 묶어 구현했다. 독립 리뷰 두 건을 마치고 #329로 병합했다. [후보 카탈로그](evidence/releases/ops-console-ui-1.11.0-catalog.md)도 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. common을 고칠 일이 나오면 새 커밋에서 묶음과 카탈로그를 다시 만든다. 태그와 Release는 없다.

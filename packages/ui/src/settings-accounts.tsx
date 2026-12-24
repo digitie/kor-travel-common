@@ -7,6 +7,8 @@ import { KeyRoundIcon, LogOutIcon, MonitorXIcon, PlusIcon, PowerIcon } from "luc
 import { useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { z } from "zod";
 
+import { AdminLoginRail } from "./admin-login-rail.js";
+import type { AdminRailService } from "./admin-rail-tone.js";
 import { AdminButton } from "./admin-feedback.js";
 import { Badge } from "./badge.js";
 import { Checkbox } from "./checkbox.js";
@@ -127,7 +129,7 @@ function AccountRow({ account, label, onManage }: { account: Account; label: (ro
       <span className="lg:hidden">24시간 실패 </span>{account.failures_24h}회
     </span>
     {onManage ? <span className="absolute top-3 right-0 lg:static lg:text-right">
-      <AdminButton type="button" variant="outline" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
+      <AdminButton type="button" variant="outline" className="max-md:min-h-11" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
     </span> : null}
   </li>;
 }
@@ -141,7 +143,7 @@ function RoleFields({ options, value, onChange, locked }: {
   options: readonly AdminRoleOption[]; value: ReadonlySet<string>; onChange: (roles: ReadonlySet<string>) => void; locked?: boolean;
 }) {
   return <fieldset className="grid gap-2 text-sm"><legend className="mb-1 font-medium">권한</legend>
-    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 max-md:min-h-11 items-start gap-2.5">
+    {options.map(({ id, label, description }) => <label key={id} className="flex min-h-8 max-md:min-h-11 pointer-coarse:min-h-11 items-start gap-2.5">
       <Checkbox className="mt-0.5" aria-label={label} checked={value.has(id)} disabled={locked && id === "admin"}
         onCheckedChange={checked => {
           const next = new Set(value);
@@ -398,8 +400,16 @@ export function AdminAccountsSection({ session, roles = DEFAULT_ROLE_OPTIONS, di
   </div>;
 }
 
+export type AdminFirstPasswordPageProps = {
+  homePath?: string; loginPath?: string;
+  /** `AdminLoginPage`에 넘기는 것과 같은 값을 넘긴다. 이어서 나오는 두 화면의 바탕색이 같아진다. */
+  surfaceClassName?: string;
+} & (
+  /** `AdminLoginPage`에 넘기는 이름과 메뉴 색을 그대로 넘긴다. 둘 다 생략하면 메뉴 색을 쓰지 않는다. */
+  { brand: string; railService: AdminRailService } | { brand?: undefined; railService?: undefined });
+
 /** 임시 비밀번호로 로그인한 계정이 먼저 가는 화면. 앱의 `/password`에 둔다. */
-export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login" }: { homePath?: string; loginPath?: string }) {
+export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login", surfaceClassName = "", brand, railService }: AdminFirstPasswordPageProps) {
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
   async function logout() {
@@ -416,16 +426,19 @@ export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login" }:
     }
   }
   return <main data-slot="admin-first-password" data-kt-surface=""
-    className="flex min-h-dvh flex-col justify-center bg-kt-surface-page px-4 py-8 text-kt-text-primary">
+    className={`flex min-h-dvh flex-col bg-kt-surface-page text-kt-text-primary ${railService ? "lg:flex-row" : "justify-center"} ${surfaceClassName}`}>
+    {railService ? <AdminLoginRail service={railService} brand={brand} /> : null}
+    <div className={`flex min-w-0 flex-col px-4 py-8 ${railService ? "flex-1 lg:justify-center" : ""}`}>
     <div className="mx-auto grid w-full max-w-md gap-4">
       <SettingsSection headingLevel={1} title="새 비밀번호를 정하세요"
         description="임시 비밀번호로 로그인했습니다. 12자 이상의 새 비밀번호로 바꾸면 계속할 수 있습니다.">
-        <AdminPasswordSettings sessionKey="first" first onChanged={() => window.location.replace(homePath)} />
+        <AdminPasswordSettings sessionKey="first" first railService={railService} onChanged={() => window.location.replace(homePath)} />
       </SettingsSection>
       <div className="grid justify-items-center gap-2">
         <AdminButton type="button" variant="ghost" loading={leaving} onClick={() => void logout()}><LogOutIcon aria-hidden="true" />로그아웃</AdminButton>
         {failed ? <p role="alert" className="text-sm">로그아웃하지 못했습니다. 다시 시도해 주세요.</p> : null}
       </div>
+    </div>
     </div>
   </main>;
 }

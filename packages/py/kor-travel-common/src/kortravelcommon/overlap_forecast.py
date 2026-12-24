@@ -10,11 +10,10 @@
 
 from __future__ import annotations
 
-import heapq
 import random
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import fmean, median
@@ -23,8 +22,11 @@ from .schedule_overlap import (
     LONG_WAIT,
     SHORTEST_CROWD,
     WARM_UP,
+    Cuts,
     PlannedJob,
     PlannedRun,
+    RunQueue,
+    Span,
     fires_between,
 )
 
@@ -33,6 +35,7 @@ __all__ = [
     "REPEATS",
     "Forecast",
     "ForecastStopped",
+    "World",
     "forecast",
     "how_often",
     "is_brief",
@@ -119,114 +122,82 @@ class Forecast:
         return sorted(found or times[max(times, key=lambda time: fmean(rates[time]))])
 
 
-@dataclass(slots=True)
-class _Table:
-    """회차 목록. 걸린 시간만 다른 계산을 되풀이하므로 한 번만 만든다."""
-
-    jobs: list[PlannedJob]
-    epoch: datetime
-    fires: list[tuple[int, int, int]]
-    """(시각, 순서, 수집 번호)."""
-    slots: list[tuple[int, ...]]
-    sizes: list[int]
-    total: int
-    samples: list[tuple[int, ...]]
-    """수집마다 회차가 쓸 걸린 시간."""
-
-
 def is_brief(job: PlannedJob) -> bool:
     """몇 초 만에 끝나는 점검. 1분 넘게 겹칠 수 없어 계산에서 뺀다."""
     return bool(job.samples) and max(job.samples) < SHORTEST_CROWD.total_seconds()
 
 
-def _table(
-    jobs: Iterable[PlannedJob], start: datetime, end: datetime, total: int | None
-) -> _Table:
-    # 순서가 같은 회차는 이름으로 가른다. plan_runs와 같게 하려고 먼저 이름으로 늘어놓는다.
-    items = sorted((job for job in jobs if not is_brief(job)), key=lambda job: job.key)
-    names = {name: size for job in items for name, size in job.slots}
-    index = {name: i for i, name in enumerate(names)}
-    samples = [
-        tuple(max(1, round(value)) for value in job.samples or (job.seconds,)) for job in items
-    ]
-    margin = max([WARM_UP, *(timedelta(seconds=max(values)) for values in samples)])
-    epoch = start - margin
-    fires = sorted(
-        (int((fire - epoch).total_seconds()), -job.priority, i)
-        for i, job in enumerate(items)
-        for fire in fires_between(job.cron, epoch, end + margin)
-    )
-    return _Table(
-        items, epoch, fires, [tuple(index[name] for name, _ in job.slots) for job in items],
-        list(names.values()), len(items) if total is None else total, samples,
+class _Table:
+    """회차 목록. 걸린 시간만 다른 계산을 되풀이하므로 한 번만 만든다."""
+
+    __slots__ = (
+        "end", "epoch", "fires", "first", "jobs", "last", "margin", "mine", "offsets", "queue",
+        "samples", "start", "times",
     )
 
+    def __init__(
+        self, jobs: Iterable[PlannedJob], start: datetime, days: int, total: int | None,
+        off: Iterable[PlannedJob] = (),
+    ) -> None:
+        # 순서가 같은 회차는 이름으로 가른다. plan_runs와 같게 하려고 먼저 이름으로 늘어놓는다.
+        listed = [(job, True) for job in jobs if not is_brief(job)]
+        listed += [(job, False) for job in off if not is_brief(job)]
+        listed.sort(key=lambda item: item[0].key)
+        self.jobs = [job for job, _ in listed]
+        self.samples = [_seconds(job) for job in self.jobs]
+        self.start, self.end = start, start + timedelta(days=days)
+        longest = [timedelta(seconds=max(values)) for values in self.samples]
+        margin = max([WARM_UP, *longest])
+        self.epoch, self.margin = start - margin, int(margin.total_seconds())
+        self.first = self.margin
+        self.last = self.first + days * 86400
+        #: 수집마다 회차의 시각.
+        self.mine = [self.moments(job.cron) if on else [] for job, on in listed]
+        self.offsets, self.fires = [], []
+        size = 0
+        for i, moments in enumerate(self.mine):
+            self.offsets.append(size)
+            order = -self.jobs[i].priority
+            self.fires += [(at, order, i, size + n) for n, at in enumerate(moments)]
+            size += len(moments)
+        self.fires.sort()
+        self.times = [fire[0] for fire in self.fires]
+        self.queue = RunQueue(self.jobs, total)
 
-def _lengths(table: _Table, repeat: int) -> list[int]:
-    """회차마다 걸린 시간. 수집마다 따로 뽑아, 한 수집의 주기를 바꿔도 나머지는 같은 값을 쓴다."""
-    draws = [
-        random.Random(f"{job.app}|{job.name}|{repeat}").random  # noqa: S311 - 비밀이 아니다.
-        for job in table.jobs
-    ]
-    return [
-        table.samples[i][int(draws[i]() * len(table.samples[i]))] for _, _, i in table.fires
-    ]
+    def moments(self, cron: str) -> list[int]:
+        until = self.end + timedelta(seconds=self.margin)
+        return [
+            int((fire - self.epoch).total_seconds())
+            for fire in fires_between(cron, self.epoch, until)
+        ]
 
+    def lengths(self, repeat: int) -> list[int]:
+        """회차마다 걸린 시간. 수집마다 따로 뽑아, 한 수집을 바꿔도 나머지는 같은 값을 쓴다."""
+        found: list[int] = []
+        for job, samples, moments in zip(self.jobs, self.samples, self.mine, strict=True):
+            found += _draw(job, samples, len(moments), repeat)
+        return found
 
-def _run(table: _Table, lengths: Sequence[int]) -> list[tuple[int, int, int, int]]:
-    """`plan_runs`의 대기열을 정수로 돈다. (회차, 시작, 끝, 수집 번호)를 돌려준다."""
-    fires, slots, sizes, total = table.fires, table.slots, table.sizes, table.total
-    used, active = [0] * len(sizes), [False] * len(table.jobs)
-    waiting: list[tuple[int, int, int, int]] = []
-    running: list[tuple[int, int]] = []
-    found = []
-    index, count = 0, len(fires)
-    while index < count or running:
-        if index < count and (not running or fires[index][0] < running[0][0]):
-            now = fires[index][0]
-        else:
-            now = running[0][0]
-        while running and running[0][0] <= now:
-            _, i = heapq.heappop(running)
-            active[i] = False
-            for slot in slots[i]:
-                used[slot] -= 1
-        while index < count and fires[index][0] <= now:
-            fire, order, i = fires[index]
-            if not active[i]:
-                active[i] = True
-                waiting.append((order, fire, i, index))
-            index += 1
-        if not waiting:
-            continue
-        if len(waiting) > 1:
-            waiting.sort()
-        left = []
-        for item in waiting:
-            _, fire, i, number = item
-            full = len(running) >= total
-            for slot in slots[i]:
-                if used[slot] >= sizes[slot]:
-                    full = True
-            if full:
-                left.append(item)
-                continue
-            for slot in slots[i]:
-                used[slot] += 1
-            finish = now + lengths[number]
-            heapq.heappush(running, (finish, i))
-            found.append((fire, now, finish, i))
-        waiting = left
-    return found
+    def at(self, second: int) -> datetime:
+        return self.epoch + timedelta(seconds=second)
 
 
-def _crowds(
-    runs: Sequence[tuple[int, int, int, int]], limit: int
-) -> tuple[list[int], list[list[int]]]:
-    """기준에 1분 넘게 닿은 구간의 끝과 (시작, 끝, 가장 많을 때의 수)."""
+def _seconds(job: PlannedJob) -> tuple[int, ...]:
+    return tuple(max(1, round(value)) for value in job.samples or (job.seconds,))
+
+
+def _draw(job: PlannedJob, samples: Sequence[int], count: int, repeat: int) -> list[int]:
+    if len(samples) == 1:
+        return [samples[0]] * count
+    seed = f"{job.app}|{job.name}|{repeat}"
+    return random.Random(seed).choices(samples, k=count)  # noqa: S311 - 비밀이 아니다.
+
+
+def _crowds(runs: Sequence[Span], limit: int) -> list[tuple[int, int, int]]:
+    """기준에 1분 넘게 닿은 구간의 (시작, 끝, 가장 많을 때의 수)."""
     changes = [(start, 1) for _, start, _, _ in runs] + [(end, -1) for _, _, end, _ in runs]
     changes.sort()  # 같은 때면 끝나는 것이 먼저다.
-    found: list[list[int]] = []
+    found: list[tuple[int, int, int]] = []
     count = 0
     since: int | None = None
     peak = 0
@@ -236,15 +207,266 @@ def _crowds(
             if count >= limit:
                 since, peak = at, count
                 if found and found[-1][1] == at:  # 끝나자마자 이어받았다.
-                    since, peak = found[-1][0], max(peak, found.pop()[2])
+                    since, _, before = found.pop()
+                    peak = max(peak, before)
         elif count < limit:
-            found.append([since, at, peak])
+            found.append((since, at, peak))
             since = None
         elif count > peak:
             peak = count
     least = SHORTEST_CROWD.total_seconds()
-    found = [part for part in found if part[1] - part[0] >= least]
-    return [part[1] for part in found], found
+    return [part for part in found if part[1] - part[0] >= least]
+
+
+class _Tally:
+    """되풀이한 계산에서 센 것."""
+
+    __slots__ = ("crowded_days", "hits", "late_days", "limit", "met", "peaks", "seen", "table",
+                 "wanted")
+
+    def __init__(self, table: _Table, limit: int, wanted: Sequence[bool]) -> None:
+        self.table, self.limit, self.wanted = table, limit, wanted
+        self.hits: dict[int, Counter[int]] = defaultdict(Counter)
+        self.seen: dict[int, dict[int, int]] = defaultdict(dict)
+        self.peaks: dict[int, Counter[int]] = defaultdict(Counter)
+        self.met: dict[int, Counter[int]] = defaultdict(Counter)
+        self.crowded_days: Counter[int] = Counter()
+        self.late_days: Counter[int] = Counter()
+
+    def crowd(self, runs: Sequence[Span], repeat: int, days: set[tuple[int, int]]) -> None:
+        """한 묶음에서 많이 겹친 회차. ``days``에는 (수집, 며칠째)를 모은다."""
+        wanted, first, last = self.wanted, self.table.first, self.table.last
+        crowded: set[tuple[int, int]] = set()
+        for since, until, peak in _crowds(runs, self.limit):
+            part = [run for run in runs if run[1] < until and run[2] > since]
+            for fire, began, finish, i in part:
+                if not wanted[i] or not first <= fire < last or (i, fire) in crowded:
+                    continue
+                crowded.add((i, fire))
+                self.hits[i][fire] += 1
+                self.seen[i].setdefault(fire, repeat)
+                self.peaks[i][peak] += 1
+                self.met[i].update(
+                    {other for _, a, b, other in part if other != i and a < finish and b > began}
+                )
+        days.update((i, (fire - first) // 86400) for i, fire in crowded)
+
+    def close(self, crowded: set[tuple[int, int]], late: Iterable[tuple[int, int]]) -> None:
+        """한 번의 계산이 끝났다."""
+        self.crowded_days.update(i for i, _ in crowded)
+        self.late_days.update(i for i, _ in late)
+
+    def forecast(self, job: PlannedJob, i: int, moments: Iterable[int], repeats: int) -> (
+        Forecast | None
+    ):
+        table = self.table
+        fires = [fire for fire in moments if table.first <= fire < table.last]
+        if not fires:
+            return None
+        days = (table.last - table.first) // 86400
+        ran = len({(fire - table.first) // 86400 for fire in fires})
+        together = self.peaks[i].most_common(1)[0][0] if self.peaks[i] else 0
+        met = self.met[i]
+        others = sorted(met, key=lambda other: (-met[other], other))
+        return Forecast(
+            fires=tuple(table.at(fire) for fire in fires),
+            crowded={table.at(fire): n / repeats for fire, n in sorted(self.hits[i].items())},
+            share=self.crowded_days[i] / (ran * repeats),
+            late=self.late_days[i] / (ran * repeats),
+            every_day=days > 1 and ran == days and _daily(job, table.start, days),
+            once=ran == len(fires), together=together,
+            others=tuple(table.jobs[other].key for other in others[: max(0, together - 1)]),
+            seen={table.at(fire): repeat for fire, repeat in self.seen[i].items()},
+        )
+
+
+def _daily(job: PlannedJob, start: datetime, days: int) -> bool:
+    """며칠 이어 도는 달마다의 수집을 짧은 기간만 보고 날마다 돈다고 하지 않는다."""
+    week = fires_between(job.cron, start, start + timedelta(days=max(7, days)))
+    return len({fire.date() for fire in week}) == max(7, days)
+
+
+_LATE = int(LONG_WAIT.total_seconds())
+_END = 1 << 62
+
+
+@dataclass(slots=True)
+class _Played:
+    """한 번의 계산에서 다시 쓸 것."""
+
+    lengths: list[int]
+    cuts: Cuts
+    late: list[tuple[int, int]]
+    """`LONG_WAIT`보다 늦게 시작한 (회차, 수집)."""
+
+
+class World:
+    """한 서버의 7일을 여러 번 계산해 둔 것. 수집 하나의 주기만 바꾼 답을 `change`로 빨리 얻는다.
+
+    주기를 바꾸면 그 수집이 돌던 때와 새로 도는 때부터 달라지다가, 도는 수집이 다시 같아지면 그
+    뒤는 같다. 그래서 달라지는 동안만 다시 계산한다. 걸린 시간도 같은 값을 쓰므로 처음부터 다시
+    계산한 답과 같다.
+    ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다.
+    """
+
+    def __init__(
+        self, jobs: Iterable[PlannedJob], start: datetime, days: int, *,
+        total: int | None, limit: int, off: Iterable[PlannedJob] = (), repeats: int = REPEATS,
+        stop: Callable[[], bool] | None = None,
+    ) -> None:
+        if limit < 2:
+            raise ValueError("겹침 기준은 2 이상이어야 합니다.")
+        self.start, self.days, self.limit, self.repeats = start, days, limit, repeats
+        self._table = table = _Table(jobs, start, days, total, off)
+        tally = _Tally(table, limit, [True] * len(table.jobs))
+        self._played: list[_Played] = []
+        fires, play, first, last = table.fires, table.queue.play, table.first, table.last
+        for repeat in range(repeats):
+            if stop is not None and stop():
+                raise ForecastStopped
+            played = _Played(table.lengths(repeat), Cuts(limit), [])
+            crowded: set[tuple[int, int]] = set()
+            index = 0
+            while index < len(fires):
+                runs, index, _, top = play(fires, played.lengths, index, None, played.cuts)
+                if len(runs) > 1:  # 혼자 돌면 줄도 없다.
+                    played.late += _late(runs, first, last)
+                if top >= limit:
+                    tally.crowd(runs, repeat, crowded)
+            played.late.sort()
+            self._played.append(played)
+            tally.close(crowded, {(i, (fire - first) // 86400) for fire, i in played.late})
+        self._late_days = tally.late_days
+        self._ran = [
+            len({(fire - first) // 86400 for fire in moments if first <= fire < last})
+            for moments in table.mine
+        ]
+        self.found: dict[Key, Forecast] = {}
+        for i, job in enumerate(table.jobs):
+            if (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None:
+                self.found[job.key] = seen
+
+    def knows(self, job: PlannedJob) -> bool:
+        """`change`로 물을 수 있는 수집인지."""
+        return is_brief(job) or any(item.key == job.key for item in self._table.jobs)
+
+    def change(
+        self, job: PlannedJob, *, stop: Callable[[], bool] | None = None
+    ) -> tuple[Forecast | None, dict[Key, float]]:
+        """``job``을 그 주기로 돌릴 때 그 수집의 예상과, 다른 수집마다 늦게 시작하는 날의 비율.
+
+        같은 이름의 수집을 바꾼 것으로 본다. 이 계산에 없는 이름이면 ``KeyError``다.
+        """
+        table, limit = self._table, self.limit
+        if is_brief(job) and all(item.key != job.key for item in table.jobs):
+            return None, self._late({})
+        mine, first, last = self._at(job), table.first, table.last
+        moments = [] if is_brief(job) else table.moments(job.cron)
+        tally = _Tally(table, limit, [i == mine for i in range(len(table.jobs))])
+        moved: Counter[int] = Counter()
+        for repeat, played, parts in self._again(job, mine, moments, stop):
+            crowded: set[tuple[int, int]] = set()
+            gone: list[tuple[int, int]] = []
+            came: list[tuple[int, int]] = []
+            for since, done, runs, top in parts:
+                if len(runs) > 1:
+                    came += _late(runs, first, last)
+                if top >= limit:
+                    tally.crowd(runs, repeat, crowded)
+                late = played.late
+                gone += late[bisect_left(late, (since,)):bisect_left(late, (done,))]
+            tally.close(crowded, {
+                (i, (fire - first) // 86400) for fire, i in came if i == mine
+            })
+            if gone or came:
+                self._move(moved, played.late, gone, came)
+        found = self._late(moved)
+        found.pop(job.key, None)
+        return tally.forecast(job, mine, moments, self.repeats), found
+
+    def around(self, job: PlannedJob) -> list[list[PlannedRun]]:
+        """``job``을 그 주기로 돌릴 때 달라지는 동안마다, 첫 번째 계산의 회차.
+
+        그 수집의 모든 회차가 들어 있다. 끊은 때에 걸친 회차는 두 곳에 나올 수 있어 따로 돌려준다.
+        """
+        table, mine = self._table, self._at(job)
+        jobs = [job if i == mine else item for i, item in enumerate(table.jobs)]
+        _, _, parts = next(self._again(job, mine, table.moments(job.cron), None))
+        return [
+            [
+                PlannedRun(
+                    jobs[i], table.at(max(fire, 0)), table.at(max(began, 0)), table.at(finish)
+                )
+                for fire, began, finish, i in runs
+            ]
+            for _, _, runs, _ in parts if any(run[3] == mine for run in runs)
+        ]
+
+    def _at(self, job: PlannedJob) -> int:
+        return {item.key: i for i, item in enumerate(self._table.jobs)}[job.key]
+
+    def _again(
+        self, job: PlannedJob, mine: int, moments: Sequence[int],
+        stop: Callable[[], bool] | None,
+    ) -> Iterator[tuple[int, _Played, list[tuple[int, int, list[Span], int]]]]:
+        """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수)."""
+        table = self._table
+        samples, size = _seconds(job), len(table.fires)
+        merged = [fire for fire in table.fires if fire[2] != mine]
+        merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
+        merged.sort()
+        times = [fire[0] for fire in merged]
+        # 이 수집이 돌던 때와 새로 도는 때. 여기서부터 달라진다.
+        touched = sorted({*moments, *table.mine[mine]})
+        for repeat, played in enumerate(self._played):
+            if stop is not None and stop():
+                raise ForecastStopped
+            lengths = played.lengths + _draw(job, samples, len(moments), repeat)
+            cuts, parts, done = played.cuts, [], -1
+            for when in touched:
+                if when < done or not merged:
+                    continue
+                cut = bisect_right(cuts.times, when) - 1
+                while cut >= 0 and cuts.has(cut, mine):
+                    cut -= 1
+                since = cuts.times[cut] if cut >= 0 else -1
+                index = bisect_left(times, since)
+                if index == len(merged):
+                    parts.append((since, _END, [], 0))
+                    break
+                runs, _, done, top = table.queue.replay(merged, lengths, index, cuts, cut, mine)
+                parts.append((since, done, runs, top))
+            yield repeat, played, parts
+
+    def _move(
+        self, moved: Counter[int], late: Sequence[tuple[int, int]],
+        gone: Sequence[tuple[int, int]], came: Sequence[tuple[int, int]],
+    ) -> None:
+        """늦게 시작한 날이 늘거나 준 수."""
+        first = self._table.first
+
+        def days(rows: Iterable[tuple[int, int]]) -> Counter[tuple[int, int]]:
+            return Counter((i, (fire - first) // 86400) for fire, i in rows)
+
+        less, more = days(gone), days(came)
+        if less == more:
+            return
+        was = days(late)
+        for pair in less.keys() | more.keys():
+            now = was[pair] - less[pair] + more[pair]
+            moved[pair[0]] += (now > 0) - (was[pair] > 0)
+
+    def _late(self, moved: Mapping[int, int]) -> dict[Key, float]:
+        return {
+            job.key: (self._late_days[i] + moved.get(i, 0)) / (ran * self.repeats)
+            for i, (job, ran) in enumerate(zip(self._table.jobs, self._ran, strict=True)) if ran
+        }
+
+
+def _late(runs: Iterable[Span], first: int, last: int) -> list[tuple[int, int]]:
+    return [
+        (fire, i) for fire, began, _, i in runs if began - fire >= _LATE and first <= fire < last
+    ]
 
 
 def forecast(
@@ -256,90 +478,62 @@ def forecast(
 
     기간에 돌지 않거나 몇 초 만에 끝나는 수집은 결과에 없다. 기록(``samples``)이 없는 수집은 늘
     ``seconds``가 걸린다고 본다. ``stop``이 참이 되면 `ForecastStopped`를 내고 그만둔다.
+    ``keys``를 주면 그 수집의 마지막 회차까지만 계산한다.
     """
+    if keys is None:
+        return World(
+            jobs, start, days, total=total, limit=limit, repeats=repeats, stop=stop
+        ).found
     if limit < 2:
         raise ValueError("겹침 기준은 2 이상이어야 합니다.")
-    end = start + timedelta(days=days)
-    table = _table(jobs, start, end, total)
-    first = int((start - table.epoch).total_seconds())
-    last = first + days * 86400
-    wanted = [keys is None or job.key in keys for job in table.jobs]
-    mine: dict[int, list[int]] = defaultdict(list)
-    for fire, _, i in table.fires:
-        if wanted[i] and first <= fire < last:
-            mine[i].append(fire)
-    hits: dict[int, Counter[int]] = defaultdict(Counter)
-    seen: dict[int, dict[int, int]] = defaultdict(dict)
-    peaks: dict[int, Counter[int]] = defaultdict(Counter)
-    met: dict[int, Counter[int]] = defaultdict(Counter)
-    crowded_days: Counter[int] = Counter()
-    late_days: Counter[int] = Counter()
-    long_wait = LONG_WAIT.total_seconds()
-    for repeat in range(repeats):
+    table = _Table(jobs, start, days, total)
+    wanted = [job.key in keys for job in table.jobs]
+    first, last = table.first, table.last
+    asked = max((
+        fire for i, moments in enumerate(table.mine) if wanted[i]
+        for fire in moments if first <= fire < last
+    ), default=-1)
+    tally = _Tally(table, limit, wanted)
+    for repeat in range(repeats if asked >= 0 else 0):
         if stop is not None and stop():
             raise ForecastStopped
-        runs = _run(table, _lengths(table, repeat))
-        ends, crowds = _crowds(runs, limit)
-        members: list[list[tuple[int, int, int, int]]] = [[] for _ in crowds]
-        late: set[tuple[int, int]] = set()
-        for run in runs:
-            fire, began, finish, i = run
-            if began - fire >= long_wait and wanted[i] and first <= fire < last:
-                late.add((i, (fire - first) // 86400))
-            at = bisect_right(ends, began)
-            while at < len(crowds) and crowds[at][0] < finish:
-                members[at].append(run)
-                at += 1
+        lengths = table.lengths(repeat)
         crowded: set[tuple[int, int]] = set()
-        for (_, _, peak), part in zip(crowds, members, strict=True):
-            for fire, began, finish, i in part:
-                if not wanted[i] or not first <= fire < last or (i, fire) in crowded:
-                    continue
-                crowded.add((i, fire))
-                hits[i][fire] += 1
-                seen[i].setdefault(fire, repeat)
-                peaks[i][peak] += 1
-                met[i].update(
-                    {other for _, a, b, other in part if other != i and a < finish and b > began}
-                )
-        crowded_days.update(i for i, _ in {(i, (fire - first) // 86400) for i, fire in crowded})
-        late_days.update(i for i, _ in late)
-
-    def at_time(fire: int) -> datetime:
-        return table.epoch + timedelta(seconds=fire)
-
-    def daily(job: PlannedJob) -> bool:
-        """며칠 이어 도는 달마다의 수집을 짧은 기간만 보고 날마다 돈다고 하지 않는다."""
-        week = fires_between(job.cron, start, start + timedelta(days=max(7, days)))
-        return len({fire.date() for fire in week}) == max(7, days)
-
-    found = {}
-    for i, fires in mine.items():
-        ran = len({(fire - first) // 86400 for fire in fires})
-        together = peaks[i].most_common(1)[0][0] if peaks[i] else 0
-        others = sorted(met[i], key=lambda other: (-met[i][other], other))
-        found[table.jobs[i].key] = Forecast(
-            fires=tuple(at_time(fire) for fire in fires),
-            crowded={at_time(fire): n / repeats for fire, n in sorted(hits[i].items())},
-            share=crowded_days[i] / (ran * repeats), late=late_days[i] / (ran * repeats),
-            every_day=days > 1 and ran == days and daily(table.jobs[i]),
-            once=ran == len(fires), together=together,
-            others=tuple(table.jobs[other].key for other in others[: max(0, together - 1)]),
-            seen={at_time(fire): repeat for fire, repeat in seen[i].items()},
-        )
-    return found
+        late: set[tuple[int, int]] = set()
+        index = 0
+        while index < len(table.fires) and table.times[index] <= asked:
+            runs, index, _, top = table.queue.play(table.fires, lengths, index)
+            late.update(
+                (i, (fire - first) // 86400) for fire, i in _late(runs, first, last) if wanted[i]
+            )
+            if top >= limit:
+                tally.crowd(runs, repeat, crowded)
+        tally.close(crowded, late)
+    return {
+        job.key: seen for i, job in enumerate(table.jobs)
+        if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None
+    }
 
 
 def replay(
-    jobs: Iterable[PlannedJob], start: datetime, days: int, repeat: int, *, total: int | None
+    jobs: Iterable[PlannedJob], start: datetime, days: int, repeat: int, *, total: int | None,
+    day: datetime | None = None,
 ) -> list[PlannedRun]:
-    """`forecast`의 ``repeat``번째 계산을 다시 만든다. 많이 겹치는 날의 예를 그릴 때 쓴다."""
-    table = _table(jobs, start, start + timedelta(days=days), total)
+    """`forecast`의 ``repeat``번째 계산을 다시 만든다. 많이 겹치는 날의 예를 그릴 때 쓴다.
 
-    def at_time(value: int) -> datetime:
-        return table.epoch + timedelta(seconds=value)
-
+    ``day``를 주면 그날부터 이틀 안에 도는 것만 돌려준다.
+    """
+    table = _Table(jobs, start, days, total)
+    lengths = table.lengths(repeat)
+    since, until = 0, table.last + 2 * table.margin
+    if day is not None:
+        since = int((day - table.epoch).total_seconds())
+        until = since + 2 * 86400
+    index, found = 0, []
+    while index < len(table.fires) and table.times[index] < until:
+        runs, index, _, _ = table.queue.play(table.fires, lengths, index)
+        found += [run for run in runs if run[1] < until and run[2] > since]
     return [
-        PlannedRun(table.jobs[i], at_time(fire), at_time(began), at_time(finish))
-        for fire, began, finish, i in _run(table, _lengths(table, repeat))
+        PlannedRun(table.jobs[i], table.at(fire), table.at(began), table.at(finish))
+        for fire, began, finish, i in found
     ]

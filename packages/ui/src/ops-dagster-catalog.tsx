@@ -72,7 +72,7 @@ export function RunStrip({ runs, runHref, className }: {
           <li key={run.run_id} data-slot="ops-run-strip-item" data-value={run.status} data-tone={entry.tone} title={text}>
             {href
               ? <a href={href} data-roving="" tabIndex={index === last ? 0 : -1} aria-label={`실행 상세: ${text}`}
-                className="flex min-h-6 min-w-6 max-md:min-h-11 items-center justify-center rounded-sm">{cell}</a>
+                className="flex min-h-6 min-w-6 max-md:min-h-11 pointer-coarse:min-h-11 items-center justify-center rounded-sm">{cell}</a>
               : <span className="block px-px py-1">{cell}<span className="sr-only">{text}</span></span>}
           </li>
         );
@@ -158,7 +158,8 @@ export function DagsterCatalog({ actionStore, snapshotVersion, listSources = DAG
         );
       },
     },
-    { id: "runs", header: "최근 20회", cell: ({ row }) => <RunStrip runs={row.original.job.last_runs} runHref={links?.run} /> },
+    // 높이를 고정한 표는 열 폭이 정해져 있다. 막대 20개와 칸 여백 16px의 폭이고, 링크면 막대마다 누르는 자리가 24px이다.
+    { id: "runs", header: "최근 20회", size: links?.run ? 496 : 216, cell: ({ row }) => <RunStrip runs={row.original.job.last_runs} runHref={links?.run} /> },
     {
       id: "success", header: "7일 성공률", meta: { align: "right" },
       cell: ({ row }) => {

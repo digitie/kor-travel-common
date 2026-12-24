@@ -633,13 +633,13 @@
     "@kor-travel/ui": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.11.0",
+      "recommended": "1.12.1",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "@kor-travel/tokens": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.11.0",
+      "recommended": "1.12.1",
       "source": "ADR-017; 2026-11-11 npm registry/peer 검증"
     },
     "vworld-map-core": {
@@ -705,7 +705,7 @@
     "@kor-travel/toast": {
       "ecosystem": "npm",
       "floor": null,
-      "recommended": "1.11.0",
+      "recommended": "1.12.1",
       "source": "Geo 알림용 선택형 공통 Radix Toast namespace; 원본 radix-ui1.8.1/React19.3.1 유지"
     },
     "pydantic-core": {
@@ -2311,8 +2311,8 @@
       },
       "kor-travel-common": {
         "repo": "https://github.com/digitie/kor-travel-common",
-        "ref": "b2622fb854e8d83f53b0412ce0914349169054fe",
-        "packageTree": "ab3c66c865a8321b49cfe3a5d980bf9217078e62"
+        "ref": "2580ed42f08d5945f4e1ebc45ff9ff69bedc0b29",
+        "packageTree": "1db1173aa9c298d6ce007b205490f7f70012be2f"
       },
       "python-krex-api": {
         "repo": "https://github.com/digitie/python-krex-api",

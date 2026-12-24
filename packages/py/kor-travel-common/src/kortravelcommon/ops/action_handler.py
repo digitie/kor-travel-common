@@ -88,6 +88,10 @@ class ActionAccess:
         """동작 기록을 이 계정으로 좁힌다. ``None``이면 좁히지 않는다(`ACTION_VISIBLE_SQL`)."""
         return None if self.all_actors else self.actor
 
+    def can_audit(self, actor: str) -> bool:
+        """이 계정이 한 동작의 기록을 보고 결과를 확정할 수 있는지."""
+        return self.all_actors or actor == self.actor
+
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions
 
@@ -201,6 +205,7 @@ def build_action_router(
     - `dry_run_actions`: dry-run을 지원하는 동작(그 밖의 `dry_run=true`는 `DRY_RUN_UNSUPPORTED`).
     - `history_cursor`: 주면 `GET /actions?target_kind=&target_id=`(대상별 감사 이력)를 등록한다.
     - `POST /actions/{id}/resolve`: 결과 미상을 운영자가 확인해 확정한다(그 동작 권한 필요).
+      기록을 볼 수 있는 계정의 동작만 확정한다(`ActionAccess.can_audit`).
     - `param_specs`: 요청 하나에 대해 서버가 그 대상에 내려 준 매개변수 명세를 돌려준다. 주면
       router가 `validate_action_params`로 params를 검사한 뒤 `validate`를 부른다(명세가 None이면
       params가 비어야 한다). 명세를 내려 주는 앱은 반드시 준다 — UI 검사는 방어선이 아니다.
@@ -209,6 +214,7 @@ def build_action_router(
       기본 없음 — opt-in). 같은 대상에 그 동작들 중 결과 미상(`unknown`·lease 만료 진행 중) 실제
       동작이 있으면 새 실제 동작을 409 `TARGET_UNRESOLVED`로 막고 problem의
       `blocking_action_id`·`blocking_actor`로 그 행을 알려 준다(운영자 확정이 먼저). 호출자가
+      볼 수 없는 기록이면 두 값을 빼고, 관리자가 확정해야 한다. 호출자가
       실행할 수 없는 동작은 세지 않는다(확정할 수 없는 행에 막히지 않게). 비상 동작
       (`run.cancel`·`run.force_terminate`)에는 None을 돌려준다.
       `UNRESOLVED_SAME_SCHEDULE`이 Map 스케줄 탭의 claim과 같은 규칙이다.
@@ -334,8 +340,11 @@ def build_action_router(
             return reply.error(422, "BAD_REQUEST")
         if len(body.reason.strip()) < MIN_REASON_CHARS:
             return reply.error(422, "REASON_REQUIRED")
+        owner = body.actor or caller.actor
+        if not caller.can_audit(owner):
+            return reply.error(404, "NOT_FOUND")
         state, record = await store.resolve_by_operator(
-            body.actor or caller.actor, key, resolver=caller.actor, resolution=body.resolution,
+            owner, key, resolver=caller.actor, resolution=body.resolution,
             reason=body.reason.strip(),
             targets={name: targets[name] for name in allowed},
             request_id=current_request_id(),
@@ -460,7 +469,8 @@ def build_action_router(
                     status=409, title=HTTPStatus(409).phrase, code="TARGET_UNRESOLVED",
                     request_id=reply.rid, action_id=key, result="blocked",
                 )
-                problem["blocking_actor"], problem["blocking_action_id"] = blocking
+                if caller.can_audit(blocking[0]):
+                    problem["blocking_actor"], problem["blocking_action_id"] = blocking
                 return JSONResponse(problem, status_code=409,
                                     media_type="application/problem+json",
                                     headers={"Cache-Control": "no-store"})

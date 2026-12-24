@@ -60,7 +60,7 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
     <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
       <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
         <AlertDialogTrigger asChild>
-          <Button variant="outline" size="sm" loading={pending}>결과 확인 처리</Button>
+          <Button variant="outline" size="sm" className="max-md:min-h-11" loading={pending}>결과 확인 처리</Button>
         </AlertDialogTrigger>
         <AlertDialogContent data-slot="ops-action-resolve-dialog">
           <AlertDialogHeader>

@@ -1,3 +1,31 @@
+## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1 후보 카탈로그
+
+[UI 1.12.1](evidence/releases/ops-console-ui-1.12.1-catalog.md)과 [Python 1.14.1](evidence/releases/py-1.14.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
+
+## 2026-12-25 — UI 1.12.1과 Python 1.14.1
+
+앱에 1.12.0과 1.14.0 후보를 넣어 보니 주기 바꾸기 창의 겹침 계산이 느린 서버에서 오래 걸렸다. 후보를 발행하지 않고 계산과 터치 화면의 높이를 고친 버전을 낸다([T-531](tasks/T-531-ui-1-12-py-1-14.md)).
+
+## 2026-12-25 — UI·tokens·toast 1.12.0과 Python 1.14.0 후보 카탈로그
+
+[UI 1.12.0](evidence/releases/ops-console-ui-1.12.0-catalog.md)과 [Python 1.14.0](evidence/releases/py-1.14.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
+
+## 2026-12-24 — UI 1.12와 Python 1.14 묶음
+
+로그인 색과 메뉴에 이어, 미뤄 둔 표의 열 폭과 수집 표시를 한 버전으로 묶었다([T-531](tasks/T-531-ui-1-12-py-1-14.md)). 짧은 실행의 부하는 재지 않고 까닭만 표시한다. 재지 못한 긴 실행은 따로 표시해 측정 고장을 숨기지 않는다.
+
+## 2026-12-24 — 관리자 로그인 색 시안
+
+여덟 앱의 관리 메뉴와 로그인 화면을 비교하고, 메뉴 색 하나를 로그인에도 쓰는 설계와 안 두 개를 [T-530](tasks/T-530-admin-login-rail-tone.md)에 적었다. 소유자가 메뉴 자리와 단추에 색을 쓰는 안과 첫 메뉴 이름 "홈"을 골라 구현했다.
+
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 발행 준비
+
+앱 일곱 개의 채택 PR에서 시험이 끝나 [UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md)의 발행을 준비했다. 제작 기록에 시험 결과를 적고, 앱이 잠근 파일이 제작본과 같은 것을 확인했다. 제작 커밋과 카탈로그 커밋은 그대로라 앱의 고정값은 바뀌지 않는다. 다음 버전으로 미룬 화면 할 일 두 가지도 [T-526](tasks/T-526-ui-1-11-py-1-13.md)에 적었다.
+
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 후보 카탈로그
+
+[UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앞의 1.11.0과 1.13.0 후보는 발행하지 않는다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.0과 Python 1.13.0 후보 카탈로그
 
 [UI 1.11.0](evidence/releases/ops-console-ui-1.11.0-catalog.md)과 [Python 1.13.0](evidence/releases/py-1.13.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.

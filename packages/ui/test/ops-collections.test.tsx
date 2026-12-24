@@ -306,6 +306,34 @@ it("직접 쓰는 cron은 다섯 칸이 차고 손을 멈춘 뒤 한 번만 묻�
   expect(asked()).toBe(before + 1);
 });
 
+it("다시 확인하는 동안 0.4초 뒤부터 글로 알리고 끝나면 지운다", async () => {
+  const dialog = await openEditor();
+  const again = () => dialog.querySelector('[data-slot="preview-again"]')!;
+  expect(await within(dialog).findAllByText(/미리 45/)).not.toHaveLength(0);
+  expect(again()).toHaveAttribute("role", "status");
+  expect(again()).toBeEmptyDOMElement();
+  vi.useFakeTimers();
+  let finish = () => {};
+  read.mockImplementationOnce((_signal, _path, params) => new Promise((resolve) => { finish = () => resolve({ data: preview(params!.cron!), meta: {} }); }));
+  change(dialog, "시작 분", "50");
+  await act(() => vi.advanceTimersByTimeAsync(390));
+  expect(again()).toBeEmptyDOMElement();
+  await act(() => vi.advanceTimersByTimeAsync(20));
+  expect(again()).toHaveTextContent("다시 확인하고 있습니다…");
+  // 앞 결과는 흐리게 남고, 글은 흐려지지 않는다.
+  expect(again().closest(".opacity-60")).toBeNull();
+  expect(within(dialog).getAllByText(/미리 45/)[0]!.closest(".opacity-60")).not.toBeNull();
+  await act(async () => finish());
+  expect(again()).toBeEmptyDOMElement();
+  expect(within(dialog).getAllByText(/미리 50/)).not.toHaveLength(0);
+  // 빨리 끝나면 나오지 않는다.
+  change(dialog, "시작 분", "55");
+  await act(() => vi.advanceTimersByTimeAsync(350));
+  expect(again()).toBeEmptyDOMElement();
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(again()).toBeEmptyDOMElement();
+});
+
 it("바꾸기 창에 앱이 준 class를 더한다", async () => {
   render(<OpsCollectionsScreen {...props({ dialogClassName: "app-dialog" })} />);
   fireEvent.click((await screen.findAllByRole("button", { name: "여객선 시간표 주기 바꾸기" }))[0]!);
@@ -341,8 +369,8 @@ it("감지기 수집은 시각 대신 간격 범위, 대상 수, 가장 빠른 �
   const row = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row")[2]!;
   expect(row.textContent).toBe("영상 채널소개 자료대상마다 다름6시간~7일마다, 대상 24개오늘 12:10 (가장 빠른 대상)기록 없음기록 없음계산하지 않음최근 3일 실제 최대 3개");
   expect(screen.queryByRole("button", { name: "영상 채널 주기 바꾸기" })).toBeNull();
-  expect(screen.getByText("추천과 다른 수집 1개, 많이 겹치는 수집 1개, 시각이 대상마다 다른 수집 1개")).toBeTruthy();
-  expect(await screen.findByText("대상마다 확인하는 때가 달라 시간표와 겹침 계산에 넣지 않은 수집: 영상 채널")).toBeTruthy();
+  expect(screen.getByText("추천과 다른 수집 1개, 많이 겹치는 수집 1개, 정해진 시각이 없는 수집 1개")).toBeTruthy();
+  expect(await screen.findByText("정해진 시각이 없어 시간표와 겹침 계산에 넣지 않은 수집: 영상 채널")).toBeTruthy();
 });
 
 it.each([
@@ -350,6 +378,10 @@ it.each([
   ["대상 없음", sensor({ count: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상 없음—"],
   ["대상을 읽지 못함", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상을 읽지 못했습니다—"],
   ["확인 시각만 모름", sensor({ next_check_at: null }), "대상마다 다름6시간~7일마다, 대상 24개확인 시각 모름"],
+  ["대상이 없는 까닭", sensor({ count: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, none_reason: "인증키를 넣지 않음" }), "인증키를 넣지 않음—"],
+  ["간격이 하나로 정해짐", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 600 }), "10분마다정해진 시각 없음"],
+  ["간격이 분으로 떨어지지 않음", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 90 }), "1분 30초마다정해진 시각 없음"],
+  ["간격이 정해졌고 대상을 셈", sensor({ interval_seconds: 600 }), "10분마다대상 24개오늘 12:10 (가장 빠른 대상)"],
   ["감지기를 끔", sensor({ due: 2 }, { enabled: false }), "대상마다 다름6시간~7일마다, 대상 24개꺼 둠"],
 ])("감지기 수집 목록: %s", async (_name, collection, text) => {
   answers.items = [collection];
@@ -357,7 +389,7 @@ it.each([
   const row = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row")[1]!;
   expect(row.textContent).toContain(`소개 자료${text}기록 없음`);
   // 시각이 정해진 수집이 없으면 추천과 겹침은 셀 것이 없다.
-  expect(screen.getByText("시각이 대상마다 다른 수집 1개")).toBeTruthy();
+  expect(screen.getByText("정해진 시각이 없는 수집 1개")).toBeTruthy();
 });
 
 it("감지기 수집의 설명에는 추천, 바꾸기, 바꾼 기록이 없다", async () => {
@@ -369,6 +401,42 @@ it("감지기 수집의 설명에는 추천, 바꾸기, 바꾼 기록이 없다"
   expect(screen.getByText(/하루 시간표와 겹침 계산에는 들어가지 않습니다/)).toBeTruthy();
   for (const text of ["추천", "기본값", "바꾼 기록"]) expect(screen.queryByText(text)).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("간격이 하나로 정해진 수집의 설명은 세지 않은 대상을 보이지 않는다", async () => {
+  answers.detail = sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 600 });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "video" } })} />);
+  expect(await screen.findByText("10분마다")).toBeTruthy();
+  expect(screen.getByText(/코드나 설정에 정해 둔 간격으로 확인합니다/)).toBeTruthy();
+  for (const text of ["대상", "대상을 읽지 못했습니다"]) expect(screen.queryByText(text)).toBeNull();
+});
+
+it("대상이 없는 까닭은 설명의 대상 칸에 적는다", async () => {
+  answers.detail = sensor({ count: 0, due: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 600, none_reason: "설정에서 꺼 둠" });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "video" } })} />);
+  expect((await screen.findByText("설정에서 꺼 둠")).parentElement!.textContent).toBe("대상0개설정에서 꺼 둠");
+  expect(screen.getByText("10분마다")).toBeTruthy();
+  expect(screen.queryByText(/간격으로 확인합니다|때가 된 대상부터/)).toBeNull();
+});
+
+const load = { run_id: "old", started_at: at("04:45"), seconds: 600, cpu_seconds: 30, peak_rss_bytes: 400e6, read_bytes: 0, write_bytes: 0, db_active_seconds: 0, db_lock_seconds: 0, db_read_bytes: 0, db_wal_bytes: 0, unusual: [] };
+
+it.each([
+  ["짧은 실행", { last_run_unmeasured: "too_short" }, "너무 짧아 재지 않음"],
+  ["긴 실행에 기록 없음", { last_run_unmeasured: "missed" }, "재지 못함"],
+  ["아직 모름", {}, "기록 없음"],
+  ["앞 실행만 잼", { last_load: load, last_run_unmeasured: "missed" }, "400MB최근 실행은 재지 못함"],
+] as const)("부하 기록이 없는 까닭: %s", async (_name, part, text) => {
+  answers.items = [item(part as Partial<OpsCollection>)];
+  render(<OpsCollectionsScreen {...props()} />);
+  const row = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row")[1]!;
+  expect(within(row).getAllByRole("cell")[4]!.textContent!.replace(/\s(?=MB)/, "")).toBe(text);
+});
+
+it.each([["too_short", /너무 짧아 재지 않았습니다/], ["missed", /측정이 멈췄는지 확인/]] as const)("부하 화면도 까닭을 적는다: %s", async (why, text) => {
+  answers.detail = item({ last_run_unmeasured: why });
+  render(<OpsCollectionsScreen {...props({ view: { name: "load" } })} />);
+  expect(await screen.findByText(text)).toBeTruthy();
 });
 
 const often = (text: string | null, runs = 20) => ({ text, runs, needed: 10 });
@@ -423,6 +491,21 @@ it("기록이 모자라 모르는 겹침은 경고하지 않고, 메모리 경�
   await saveButton(dialog, "겹쳐도 저장");
   expect(within(dialog).getByText("얼마나 자주 겹칠지 아직 모릅니다")).toBeTruthy();
   expect(within(dialog).getByText("메모리가 모자랄 수 있습니다")).toBeTruthy();
+});
+
+it.each([
+  // 그린 날은 한국 시간 12월 22일이다. 지금을 UTC로 받아도 한국 날짜로 견준다.
+  ["2026-12-21T15:00:00Z", "crowded", null], ["2026-12-22T14:59:59Z", null, null],
+  ["2026-12-21T14:59:59Z", "crowded", "많이 겹치는 날의 예로 12월 22일 하루를 보입니다."],
+  ["2026-12-21T14:59:59Z", "not_today", "오늘은 돌지 않아 12월 22일 하루를 보입니다."],
+  ["2026-12-21T14:59:59Z", null, "12월 22일 하루를 보입니다."],
+] as const)("다른 날을 그리면 그 까닭만 적는다 (%s, %s)", async (now, reason, text) => {
+  answers.preview = (cron) => preview(cron, { timeline: timeline([row({})], now), day_reason: reason });
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog);
+  expect(within(dialog).queryByText(/하루를 보입니다/)?.textContent ?? null).toBe(text);
 });
 
 it("새 값이 없는 옛 응답에서는 전과 같은 말로 보인다", async () => {

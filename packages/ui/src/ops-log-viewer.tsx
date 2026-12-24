@@ -77,7 +77,7 @@ const COLUMNS: ColumnDef<OpsLogRecord>[] = [
   { id: "at", header: "시각" },
   { id: "level", header: "수준" },
   { id: "origin", header: "위치" },
-  { id: "message", header: "메시지", meta: { wrap: true } },
+  { id: "message", header: "메시지", meta: { wrap: true, className: "min-w-52" } },
   { id: "request", header: "요청" },
   { id: "run", header: "실행" },
   { id: "json", header: "JSON" },
@@ -269,7 +269,7 @@ function renderLogCell(row: OpsLogRecord, id: string, links: OpsExplorerLinks): 
         </span>
       );
     case "message":
-      return <span data-slot="ops-log-message" className="font-mono text-xs whitespace-pre-wrap break-all">{row.message}</span>;
+      return <span data-slot="ops-log-message" className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">{row.message}</span>;
     case "request": return <OpsRefLink id={row.request_id} href={links.requestHref} />;
     case "run": return <OpsRefLink id={row.run_id} href={links.runHref} />;
     case "json": return <OpsRecordJsonButton value={row} title={`로그 ${row.log_id} JSON 보기`} />;

@@ -58,7 +58,7 @@ function ScopeCursor({ scope }: { scope: OpsDatasetScope }) {
   if (!scope.cursor) return <span className="text-muted-foreground">—</span>;
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label={`${scope.label} cursor JSON 보기`}>cursor</Button>
+      <Button variant="outline" size="sm" className="max-md:min-h-11" onClick={() => setOpen(true)} aria-label={`${scope.label} cursor JSON 보기`}>cursor</Button>
       {open && <JsonModal value={scope.cursor} title={`${scope.label} cursor`} open onOpenChange={setOpen} />}
     </>
   );
@@ -68,14 +68,14 @@ function ScopesTable({ scopes }: { scopes: readonly OpsDatasetScope[] }) {
   if (!scopes.length) return <p className="text-sm text-muted-foreground">범위 상태가 없습니다.</p>;
   return (
     <div className="overflow-x-auto">
-      <table data-slot="dataset-detail-scopes" className="w-full text-sm">
+      <table data-slot="dataset-detail-scopes" className="w-full text-sm break-keep whitespace-nowrap [&_:is(td,th):not(:first-child)]:pl-3">
         <thead className="text-left text-xs text-muted-foreground">
           <tr><th scope="col">범위</th><th scope="col">상태</th><th scope="col">마지막 성공</th><th scope="col">마지막 실패</th><th scope="col">재호출 가능</th><th scope="col" className="text-right">연속 실패</th><th scope="col">cursor</th></tr>
         </thead>
         <tbody>
           {scopes.map((scope) => (
             <tr key={scope.key} data-scope={scope.key} className="border-t border-kt-border">
-              <th scope="row" className="py-1.5 text-left font-normal">{scope.label}</th>
+              <th scope="row" className="min-w-28 py-1.5 text-left font-normal whitespace-normal">{scope.label}</th>
               <td><OpsStatusBadge domain="freshness" value={scope.state} /></td>
               <td><KstTime value={scope.last_success_at} relative className="text-xs" /></td>
               <td><KstTime value={scope.last_failure_at} relative className={cn("text-xs", scope.last_failure_at && "text-destructive")} /></td>
@@ -117,7 +117,7 @@ function RecentEvents({ events }: { events: OpsDatasetDetail["recent_events"] })
             <KstTime value={event.at} className="text-xs text-muted-foreground" />
             <code className="text-xs">{event.event}</code>
           </span>
-          {event.message && <span className="text-xs [overflow-wrap:anywhere]">{event.message}</span>}
+          {event.message && <span className="text-xs break-keep wrap-anywhere">{event.message}</span>}
         </li>
       ))}
     </ul>

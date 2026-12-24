@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 관리자 주 메뉴의 공통 그룹 순서와 시스템 항목 이름. 경로·권한·아이콘은 앱이 정한다.
+// 관리자 주 메뉴의 공통 그룹 순서와 표준 항목의 이름·기본 아이콘. 경로와 권한은 앱이 정한다.
+import { adminMenuIcon } from "./admin-menu-icons.js";
 import type { AppMenuGroup, AppMenuItem, AppMenuLinkItem } from "./app-menu.js";
+
+/** 관리 화면의 첫 메뉴 이름. 화면 제목에도 이 값을 쓴다. */
+export const ADMIN_HOME_MENU_LABEL = "홈";
 
 /** 시스템 그룹의 표준 항목 이름. 이 순서대로 놓는다. */
 export const ADMIN_SYSTEM_MENU_LABELS = {
@@ -22,11 +26,16 @@ export type AdminSecurityMenuKey = keyof typeof ADMIN_SECURITY_MENU_LABELS;
 export type AdminSystemMenuKey = keyof typeof ADMIN_SYSTEM_MENU_LABELS;
 export const ADMIN_SYSTEM_GROUP_LABEL = "시스템";
 
-/** 표준 이름을 쓰는 시스템 항목. 라벨은 helper가 채운다. */
+/** 표준 이름을 쓰는 항목. 이름은 helper가 채운다. `icon`을 생략하면 기본 아이콘, `null`이면 아이콘이 없다. */
 export type AdminSystemMenuItem = Omit<AppMenuLinkItem, "label">;
 
+/** 첫 메뉴 항목. 이름과 아이콘을 앱끼리 같게 하고, 하위 주소에서는 선택하지 않는다. */
+export function adminHomeItem(item: AdminSystemMenuItem): AppMenuLinkItem {
+  return { ...item, exact: item.exact ?? true, label: ADMIN_HOME_MENU_LABEL, icon: adminMenuIcon("home", item.icon) };
+}
+
 export interface AdminMenuSections {
-  /** 맨 위 이름 없는 그룹(대시보드 등). */
+  /** 맨 위 이름 없는 그룹. `adminHomeItem()`으로 만든 항목을 넣는다. */
   home?: readonly AppMenuItem[];
   /** 앱 도메인 그룹. 앱이 정한 순서를 유지한다. */
   domains?: readonly AppMenuGroup[];
@@ -94,12 +103,12 @@ export function buildAdminMenu({ home = [], domains = [], ops = [], system = {},
   const systemItems: AppMenuItem[] = [];
   for (const key of Object.keys(ADMIN_SYSTEM_MENU_LABELS) as AdminSystemMenuKey[]) {
     const item = standard[key];
-    if (item) systemItems.push({ ...item, label: ADMIN_SYSTEM_MENU_LABELS[key] });
+    if (item) systemItems.push({ ...item, label: ADMIN_SYSTEM_MENU_LABELS[key], icon: adminMenuIcon(key, item.icon) });
   }
   systemItems.push(...extra);
   const securityItems = (Object.keys(ADMIN_SECURITY_MENU_LABELS) as AdminSecurityMenuKey[]).flatMap(key => {
     const item = security[key];
-    return item ? [{ ...item, label: ADMIN_SECURITY_MENU_LABELS[key] }] : [];
+    return item ? [{ ...item, label: ADMIN_SECURITY_MENU_LABELS[key], icon: adminMenuIcon(key, item.icon) }] : [];
   });
   const groups: AppMenuGroup[] = [
     { id: "home", items: home },

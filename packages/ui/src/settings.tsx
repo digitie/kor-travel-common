@@ -726,7 +726,7 @@ function RevokeKeyButton({ name, loading, disabled, onConfirm }: {
     <TriggerConfirm title={`'${name}' 키를 폐기할까요?`}
       description="폐기 즉시 이 키의 요청이 거부되며 되돌릴 수 없습니다."
       trigger={(
-        <AdminButton type="button" size="sm" variant="destructive" data-slot="public-api-key-revoke"
+        <AdminButton type="button" size="sm" variant="destructive" className="max-md:min-h-11" data-slot="public-api-key-revoke"
           loading={loading} disabled={disabled}
           disabledReason="다른 작업을 처리하는 중입니다" aria-label={`${name} 키 폐기`}>
           <Trash2Icon aria-hidden="true" />폐기

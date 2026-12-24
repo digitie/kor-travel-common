@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import column, create_engine, select, table
+from sqlalchemy.exc import StatementError
 
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
 from kortravelcommon.ops.log_query import (
@@ -321,6 +322,21 @@ async def test_history_preserves_source_ties_old_cursor_and_page_size_change(db)
     query.minutes = None
     with pytest.raises(CursorTampered):
         await _ENGINE.read_history(None, "app", _CODEC, query)
+
+
+@pytest.mark.anyio
+async def test_history_passes_the_apps_own_parameters(db):
+    scoped = replace(
+        _ENGINE, rows_sql=f"SELECT * FROM ({_ENGINE.rows_sql}) AS scoped WHERE log_id = :only"
+    )
+    query = LogHistoryQuery()
+    data, _, _ = await scoped.read_history(db, "app", _CODEC, query, bindings={"only": "b"})
+    assert [item.log_id for item in data.items] == ["b"]
+    # 인자를 빠뜨리면 조건 없이 읽지 않고 실패한다.
+    with pytest.raises(StatementError):
+        await scoped.read_history(db, "app", _CODEC, query)
+    with pytest.raises(ValueError, match="겹칩니다"):
+        await scoped.read_history(db, "app", _CODEC, query, bindings={"end_at": None})
 
 
 @pytest.mark.anyio

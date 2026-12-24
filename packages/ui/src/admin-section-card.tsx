@@ -59,7 +59,7 @@ export function AdminSectionCard({
             "@[22.5rem]/section:col-start-2 @[22.5rem]/section:row-start-1 @[22.5rem]/section:mt-0 @[22.5rem]/section:justify-end @[22.5rem]/section:self-center",
             description && "@[22.5rem]/section:row-span-2",
             "[&>.flex]:flex-wrap @max-[22.5rem]/section:[&>.flex]:flex-col @max-[22.5rem]/section:[&>.flex]:items-start",
-            "*:max-w-full [&_:is(button,a)]:min-h-fit max-md:[&_:is(button,a)]:h-auto max-md:[&_:is(button,a)]:min-h-11 [&_:is(button,a)]:max-w-full [&_:is(button,a)]:wrap-anywhere [&_:is(button,a)]:whitespace-normal",
+            "*:max-w-full [&_:is(button,a)]:min-h-fit max-md:[&_:is(button,a)]:h-auto max-md:[&_:is(button,a)]:min-h-11 pointer-coarse:[&_:is(button,a)]:h-auto pointer-coarse:[&_:is(button,a)]:min-h-11 [&_:is(button,a)]:max-w-full [&_:is(button,a)]:wrap-anywhere [&_:is(button,a)]:whitespace-normal",
             "[&_:is(button,a):focus-visible]:outline-2 [&_:is(button,a):focus-visible]:outline-offset-2 [&_:is(button,a):focus-visible]:outline-kt-focus",
           )}>
             {actions}

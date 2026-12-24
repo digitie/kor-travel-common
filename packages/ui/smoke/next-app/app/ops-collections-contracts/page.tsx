@@ -37,8 +37,11 @@ function collection({ id, label, first, hours, often: frequency, targets }: Seed
     recommended: { ...view, reason: "원천의 갱신 주기와 맞습니다.", decided_by_owner: false }, matches_recommended: true, enabled: true, seasonal: false, cadence: null,
     next_run_at: targets ? null : at(first + 1440), next_run_may_skip: false, crowded_runs: targets ? null : busy ? 1 : 0,
     crowd: busy ? { at: ["08:20"], together: 4, others: ["주유소 가격", "단기예보", "대기질"] } : null, recent_together: 3,
-    last_run: { run_id: id, started_at: at(60), seconds: 960, status: "SUCCESS" }, last_load: null,
-    edit: { editable: targets ? [] : ["interval", "time"], locked_reason: null, min_interval_seconds: targets ? null : 21_600, max_interval_seconds: targets ? null : 604_800 },
+    last_run: { run_id: id, started_at: at(60), seconds: 960, status: "SUCCESS" },
+    // 가장 긴 "최대 메모리" 칸(앞 실행만 잰 것)과 잰 적이 없는 칸을 함께 둔다.
+    ...(busy ? { last_run_unmeasured: "too_short", last_load: { run_id: "old", started_at: at(0), seconds: 960, cpu_seconds: 30, peak_rss_bytes: 1.2e9, read_bytes: 0, write_bytes: 0,
+      db_active_seconds: 0, db_lock_seconds: 0, db_read_bytes: 0, db_wal_bytes: 0, unusual: ["peak_rss_bytes"] } } as const : { last_run_unmeasured: "missed", last_load: null } as const),
+    edit: { editable: targets ? [] : ["interval", "time"], locked_reason: targets ? "대상마다 앱에서 정하는 간격" : null, min_interval_seconds: targets ? null : 21_600, max_interval_seconds: targets ? null : 604_800 },
     allowed_actions: targets ? [] : [{ action: "schedule.set_cron", disabled_reason: null, confirm: "reason", required_role: "admin" }] as unknown as OpsCollection["allowed_actions"],
     ...(frequency === undefined ? {} : { often: frequency }), ...(targets === undefined ? {} : { targets }),
   } as OpsCollection;
@@ -78,7 +81,15 @@ function preview(seed: Seed, cron: string, now: number): OpsCollectionPreview {
   } as unknown as OpsCollectionPreview;
 }
 
+let asked = 0;
+/** `?slow`면 두 번째 미리 보기부터 시험이 `preview-done`을 보낼 때까지 답하지 않는다. */
+async function slow(path: string) {
+  if (!path.endsWith("/preview") || !new URLSearchParams(location.search).has("slow") || asked++ === 0) return;
+  await new Promise((resolve) => { window.addEventListener("preview-done", resolve, { once: true }); });
+}
+
 async function read(_signal: AbortSignal, path: string, params?: Record<string, string>) {
+  await slow(path);
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
   const data = path === "/collections" ? { items: seeds.map(collection) }
     : path === "/collections/timeline" ? timeline(seeds, Date.now())
@@ -96,7 +107,8 @@ export default function OpsCollectionsContracts() {
     setView(schedule ? { name: "detail", schedule } : { name: "list" });
   }, []);
   return (
-    <main data-kt-surface="admin" className="p-4">
+    // 옆 메뉴를 펼친 관리 화면처럼 넓은 화면의 폭을 줄인다.
+    <main data-kt-surface="admin" className="p-4 lg:ml-64">
       {view && <OpsCollectionsScreen view={view} read={read as unknown as OpsCollectionsScreenProps["read"]}
         actions={{ run: accept, checkStatus: accept } as unknown as OpsCollectionsScreenProps["actions"]}
         links={{ list: "?", load: "?", detail: (schedule) => `?detail=${schedule}` }} />}

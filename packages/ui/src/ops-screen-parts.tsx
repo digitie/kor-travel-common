@@ -286,7 +286,7 @@ export function OpsScreenFallback({ loading, error, onRetry, slot, title, detail
         </div>
         {extra && (
           <details data-slot={`${slot}-error-detail`} className="min-w-0">
-            <summary className="cursor-pointer text-xs text-muted-foreground">자세히</summary>
+            <summary className="w-fit cursor-pointer content-center text-xs max-md:min-h-11 pointer-coarse:min-h-11 text-muted-foreground">자세히</summary>
             <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{extra}</pre>
           </details>
         )}
@@ -520,7 +520,7 @@ export function OpsLink({ href, children, className, label }: {
 }) {
   const safe = opsSafeHref(href);
   if (!safe) return <span className={className}>{children}</span>;
-  return <a href={safe} aria-label={label} className={cn("underline-offset-2 hover:underline", className)}>{children}</a>;
+  return <a href={safe} aria-label={label} className={cn("underline-offset-2 hover:underline pointer-coarse:inline-block pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:content-center", className)}>{children}</a>;
 }
 
 /** 영구 거부와 자동 재접속을 구분한다. 서버 원문이나 임의 메시지는 표시하지 않는다. */

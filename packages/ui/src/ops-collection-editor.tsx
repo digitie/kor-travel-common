@@ -5,7 +5,7 @@
 "use client";
 
 import { AlertTriangle, CircleHelp } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { OpsCollection, OpsCollectionPreview, OpsCronView, OpsPreviewSide } from "./ops-contract.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import { Button } from "./button.js";
@@ -218,7 +218,7 @@ function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; 
   const first = warnings[0];
   const often = first?.code === "OVERLAP" ? preview?.after?.often?.text : null;
   return (
-    <div role="status" className="grid gap-4 empty:hidden">
+    <div role="status" className="grid gap-4 break-keep wrap-anywhere empty:hidden">
       {blockers.length > 0 && (
         <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
@@ -242,9 +242,10 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
   if (!timeline || preview.blockers.length) return null;
   const day = formatDay(timeline.start);
   const today = day === formatDay(timeline.now);
+  const why = { crowded: "많이 겹치는 날의 예로 ", not_today: "오늘은 돌지 않아 " };
   return (
     <div className="grid gap-2">
-      {!today && <p className="text-xs text-kt-text-secondary">오늘은 돌지 않아 {day} 하루를 보입니다.</p>}
+      {!today && <p className="text-xs text-kt-text-secondary">{(preview.day_reason && why[preview.day_reason]) ?? ""}{day} 하루를 보입니다.</p>}
       <CollectionTimeline data={{ ...timeline, rows: overlappingRows(timeline) }} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
     </div>
   );
@@ -264,15 +265,32 @@ function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEd
   return { ...query, complete, shown: query.data ?? last };
 }
 
+/** `active`가 0.4초 넘게 이어질 때만 참이다. 빨리 끝나는 일에 글이 깜빡이지 않게 한다. */
+function useLasting(active: boolean): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setLasting(true), 400);
+    return () => { clearTimeout(timer); setLasting(false); };
+  }, [active]);
+  return active && lasting;
+}
+
 function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePreview>; same: boolean; empty: boolean }) {
   const { shown, loading, failed, retry } = query;
+  const again = loading && shown !== undefined;
+  const lasting = useLasting(again);
   return (
-    <div aria-busy={loading || undefined} className={cn("grid min-w-0 content-start gap-4", loading && shown && "opacity-60")}>
+    <div className="relative min-w-0">
+      {/* 구역 위의 빈 간격에 띄워 결과를 밀거나 가리지 않는다. 낭독기가 바뀐 글을 읽도록 자리는 늘 둔다. */}
+      <p role="status" data-slot="preview-again" className="absolute bottom-full left-0 max-w-full truncate text-xs leading-4 text-kt-text-primary">{lasting ? "다시 확인하고 있습니다…" : null}</p>
+      <div aria-busy={loading || undefined} className={cn("grid min-w-0 content-start gap-4", again && "opacity-60")}>
       {empty && <p className="text-sm text-kt-text-secondary">간격과 시각을 정해 주세요.</p>}
       {failed && <Alert><AlertTriangle aria-hidden="true" /><AlertTitle>겹치는지 확인하지 못했습니다</AlertTitle><AlertDescription><Button variant="outline" size="sm" onClick={retry}>다시 확인</Button></AlertDescription></Alert>}
       {!shown && loading && <p role="status" className="text-sm text-kt-text-secondary">겹치는지 확인하고 있습니다…</p>}
       <Issues preview={shown?.preview} same={same} />
       {shown && <><DayPreview preview={shown.preview} same={same} /><Compare preview={shown.preview} now={shown.at} /></>}
+      </div>
     </div>
   );
 }

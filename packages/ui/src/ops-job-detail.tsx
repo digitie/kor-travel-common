@@ -228,7 +228,7 @@ function ResourcesSection({ provided, usage, links }: { provided: boolean; usage
     body = <p className="text-sm text-muted-foreground">표본이 없습니다.</p>;
   } else {
     body = (
-      <table className="w-full text-sm" data-slot="job-detail-resource-table">
+      <table className="w-full text-sm break-keep" data-slot="job-detail-resource-table">
         <caption className="sr-only">실행별 최대 CPU·RSS</caption>
         <thead><tr className="text-left text-xs text-muted-foreground"><th scope="col">실행</th><th scope="col" className="text-right">CPU(코어당)</th><th scope="col" className="text-right">RSS</th></tr></thead>
         <tbody>

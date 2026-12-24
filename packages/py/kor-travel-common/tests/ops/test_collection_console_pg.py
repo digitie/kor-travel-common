@@ -128,6 +128,9 @@ class World:
     history: list[dict[str, Any]] = field(default_factory=list)
     active: list[dict[str, Any]] | None = None
     others: list[dict[str, Any]] = field(default_factory=list)
+    last: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
+    """작업마다 마지막 실행의 시작과 끝. 없으면 옛날에 1분 돈 실행이다."""
+    stopped: set[str] = field(default_factory=set)
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         self.calls.append(query.split("(")[0].split("{")[0].split()[1])
@@ -170,6 +173,9 @@ class World:
         if "OpsLastRuns" in query:
             return {name.replace("f", "r"): {"results": [
                 {"runId": "a" * 36, "status": "SUCCESS", "startTime": 1.0, "endTime": 61.0}
+                if (run := self.last.get(asked["pipelineName"])) is None else
+                {"runId": "z" * 36, "status": "SUCCESS",
+                 "startTime": run[0].timestamp(), "endTime": run[1].timestamp()}
             ]} for name, asked in variables.items()
                 if asked["pipelineName"] in ("ferry_job", "source_scan")}
         if "OpsTogether" in query:
@@ -195,11 +201,14 @@ class World:
     def _node(self, name: str, default: Any) -> dict[str, Any]:
         cron, revision = (self.crons or {}).get(name, (None, 0))
         text_default = default if isinstance(default, str) else str(list(default))
-        return _schedule(name, cron or text_default, {
+        node = _schedule(name, cron or text_default, {
             DEFAULT_CRON_KEY: text_default if isinstance(default, str) else
             '["' + '", "'.join(default) + '"]',
             SOURCE_KEY: "setting" if cron else "default", REVISION_KEY: str(revision),
         })
+        if name in self.stopped:
+            node["scheduleState"] = {"status": "STOPPED"}
+        return node
 
     async def read(self) -> Any:
         async with self.engine.begin() as conn:
@@ -461,16 +470,45 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
     first = console._outlook
     await _get(console, "/collections")
     assert first is not None and console._outlook is first
-    # 기록만 새로 읽었으면 앞의 답을 바로 주고 뒤에서 다시 계산한다.
-    world.lengths = {"rest_job": [600.0] * 12}
-    console._seconds._due = 0.0
-    await _get(console, "/collections")
-    if console._seconds._task is not None:
-        await asyncio.wait({console._seconds._task})
-    await _get(console, "/collections")
-    if console._looking is not None:
-        await asyncio.wait({console._looking})
-    assert console._outlook is not None and console._outlook is not first
+
+    async def read_again(lengths: dict[str, list[float]]) -> object:
+        world.lengths = lengths
+        console._seconds._due = 0.0
+        await _get(console, "/collections")
+        if console._seconds._task is not None:
+            await asyncio.wait({console._seconds._task})
+        await _get(console, "/collections")
+        if console._looking is not None:
+            await asyncio.wait({console._looking})
+        return console._outlook
+
+    # 기록만 새로 읽었으면 앞의 답을 쓰다가, 한 시간이 지나면 뒤에서 다시 계산한다.
+    assert await read_again({"rest_job": [600.0] * 12}) is first
+    first.made -= 3600
+    second = await read_again({"rest_job": [600.0] * 12})
+    assert second is not first
+    # 기록이 모자라던 수집이 충분해지거나 그 반대면 바로 다시 센다.
+    assert await read_again({"rest_job": [600.0] * 3}) is not second
+
+
+async def test_a_stopped_collection_shows_what_happens_when_it_runs(world: World) -> None:
+    path = "/collections/ferry/preview?cron=10 */4 * * *"
+    running = await _get(world.console(), path)
+    world.stopped = {"ferry"}
+    console = world.console()
+    stopped = await _get(console, path)
+    assert stopped["after"]["often"] == running["after"]["often"]
+    assert stopped["before"]["often"]["text"] == running["before"]["often"]["text"]
+    assert [w for w in stopped["warnings"] if w["code"] == "OVERLAP"] == [
+        w for w in running["warnings"] if w["code"] == "OVERLAP"
+    ]
+    # 계산해 둔 뒤에 새로 생긴 꺼 둔 수집도 물을 수 있다.
+    assert console._outlook is not None
+    table = console._outlook.world._table
+    table.jobs = [replace(j, name="old") if j.name == "ferry" else j for j in table.jobs]
+    console._outlook._answers.clear()
+    again = await _get(console, path)
+    assert again["after"]["often"] == running["after"]["often"]
 
 
 async def test_a_few_days_a_month_are_all_looked_at(world: World) -> None:
@@ -487,9 +525,9 @@ async def test_a_few_days_a_month_are_all_looked_at(world: World) -> None:
 
 
 def _counting(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[dict[str, int]]:
-    """예상을 끝까지 계산한 것과 한꺼번에 돈 수를 센다."""
+    """바꾼 주기를 끝까지 계산한 것과 한꺼번에 돈 수를 센다."""
     seen, lock = [{"done": 0, "now": 0, "most": 0}], threading.Lock()
-    real = collection_console.forecast
+    real = collection_console.World.change
 
     def slow(*args: Any, stop: Any = None, **kwargs: Any) -> Any:
         with lock:
@@ -508,7 +546,7 @@ def _counting(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[dict[
             with lock:
                 seen[0]["now"] -= 1
 
-    monkeypatch.setattr(collection_console, "forecast", slow)
+    monkeypatch.setattr(collection_console.World, "change", slow)
     return seen
 
 
@@ -583,7 +621,7 @@ async def test_overlap_is_blank_until_it_is_known(
     def broken(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError
 
-    monkeypatch.setattr(collection_console, "forecast", broken)
+    monkeypatch.setattr(collection_console, "World", broken)
     world.lengths = {"rest_job": [1800.0] * 3}
     items = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
     assert items["ferry"]["crowded_runs"] is None and items["ferry"]["often"] is None
@@ -619,7 +657,28 @@ async def test_preview_looks_a_week_ahead_and_names_the_day(world: World) -> Non
     assert data["after"]["often"]["text"] == "일주일에 한 번쯤"
     assert data["after"]["crowded"] == ["12월 28일(월) 13:00"]
     assert data["timeline"]["start"].startswith("2026-12-28T00:00")
+    # 오늘 13시에도 돌지만 많이 겹치는 날을 골라 그렸다.
+    assert data["day_reason"] == "crowded"
     assert "월요일 하나" in {row["label"] for row in data["timeline"]["rows"]}
+
+
+@pytest.mark.parametrize(("now", "cron", "day", "reason"), [
+    # 오늘 이미 돌았거나 마지막 회차만 남아도 오늘을 그린다.
+    (datetime(2026, 12, 23, 23, 59), "0 0 * * *", "2026-12-23", None),
+    (datetime(2026, 12, 23, 0, 0), "59 23 * * *", "2026-12-23", None),
+    # UTC로는 아직 전날이다. 한국 날짜로 오늘과 다음 날을 가른다.
+    (datetime(2026, 12, 23, 23, 59), "0 0 24 * *", "2026-12-24", "not_today"),
+    (datetime(2026, 12, 24, 0, 0), "0 0 24 * *", "2026-12-24", None),
+])
+async def test_preview_says_why_it_draws_another_day(
+    world: World, now: datetime, cron: str, day: str, reason: str | None
+) -> None:
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, edit=replace(ferry.edit, max_interval=timedelta(days=40)))
+    console = world.console(now=lambda: now, catalog=replace(CATALOG, specs=(ferry, *rest)))
+    data = await _get(console, f"/collections/ferry/preview?cron={cron}")
+    assert data["timeline"]["start"].startswith(f"{day}T00:00:00")
+    assert data["day_reason"] == reason
 
 
 async def test_runs_that_cannot_run_together_wait_in_line(world: World) -> None:
@@ -699,6 +758,18 @@ async def test_only_declared_regular_times_are_counted(world: World) -> None:
     ]
     data = await _get(console, "/collections/ferry/preview?cron=30 */4 * * *")
     assert (data["before"]["runs_per_day"], data["after"]["runs_per_day"]) == (2, 6)
+
+
+async def test_preview_does_not_say_not_today_when_only_a_retry_runs_today(world: World) -> None:
+    """오늘 재시도 회차만 돌면 정기 회차가 있는 날을 그리고 까닭은 적지 않는다."""
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, regular_cron="45 12 24 * *")
+    console = world.console(
+        now=lambda: datetime(2026, 12, 23, 12, 0), catalog=replace(CATALOG, specs=(ferry, *rest))
+    )
+    data = await _get(console, "/collections/ferry/preview?cron=45 */4 * * *")
+    assert data["timeline"]["start"].startswith("2026-12-24T00:00:00")
+    assert data["day_reason"] is None
 
 
 async def test_schedule_that_only_checks_shows_the_job_that_works(world: World) -> None:
@@ -940,7 +1011,7 @@ async def test_reset_is_disabled_for_collections_turned_off(world: World) -> Non
 
 async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
     console = world.console()
-    longest, last, done = 0.0, monotonic(), False
+    longest, last, done = 0.0, 0.0, False
 
     async def beat() -> None:
         nonlocal longest, last
@@ -949,8 +1020,8 @@ async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
             longest, last = max(longest, monotonic() - last), monotonic()
 
     await _get(console, "/collections/ferry/preview?cron=5 3 * * *")  # 해석기를 처음 읽는다.
+    started = last = monotonic()  # 위의 준비에 걸린 시간은 멈춤으로 세지 않는다.
     task = asyncio.create_task(beat())
-    started = monotonic()
     data = await _get(console, "/collections/ferry/preview?cron=* * * * *")
     spent, done = monotonic() - started, True
     await task
@@ -1068,7 +1139,8 @@ async def test_sensor_collection_is_read_only(world: World) -> None:
     assert item["schedule"] == "channel_scan" and item["enabled"] is True
     assert item["targets"] == {
         "count": 24, "due": 2, "min_interval_seconds": 21600, "max_interval_seconds": 604800,
-        "next_check_at": "2026-12-23T12:10:00.000+09:00",
+        "next_check_at": "2026-12-23T12:10:00.000+09:00", "interval_seconds": None,
+        "none_reason": None,
     }
     assert item["current"] == {
         "cron": "", "text": "대상마다 다름", "notes": ["6시간~7일마다"],
@@ -1108,8 +1180,92 @@ async def test_unreadable_targets_hide_only_their_numbers(world: World) -> None:
         world.console(targets={"channel_scan": broken})
 
 
+async def test_fixed_interval_needs_no_targets(world: World) -> None:
+    catalog = replace(WITH_SENSOR, sensors=(replace(SCAN, interval=timedelta(minutes=10)),))
+    assert check_collections(catalog) == []
+    item = (await _get(world.console(catalog=catalog), "/collections"))["items"][-1]
+    assert item["current"] == {"cron": "", "text": "10분마다", "notes": []}
+    assert (item["targets"]["interval_seconds"], item["targets"]["count"]) == (600, None)
+    assert item["problem"] is None and item["edit"]["locked_reason"] == "코드나 설정에 정해 둔 간격"
+
+    async def broken() -> CollectionTargets:
+        raise TimeoutError
+
+    console = world.console(catalog=catalog, targets={"channel_scan": broken})
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert item["targets"]["interval_seconds"] == 600
+    assert item["problem"] == "대상을 읽지 못했습니다."
+    with pytest.raises(ValueError, match="other"):
+        world.console(catalog=catalog, targets={"other": broken})
+
+
+async def test_reason_for_no_targets(world: World) -> None:
+    async def off() -> CollectionTargets:
+        return CollectionTargets(count=0, due=0, none_reason="인증키를 넣지 않음")
+
+    console = world.console(catalog=WITH_SENSOR, targets={"channel_scan": off})
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert (item["targets"]["count"], item["targets"]["none_reason"]) == (0, "인증키를 넣지 않음")
+
+
+@pytest.mark.parametrize(("seconds", "ago", "why"), [
+    (4, 3600, "too_short"), (600, 3600, "missed"), (100, 5, None),
+])
+async def test_list_says_why_the_last_run_has_no_load(
+    world: World, seconds: int, ago: int, why: str | None,
+) -> None:
+    now = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+    end = now - timedelta(seconds=ago)
+    world.last = dict.fromkeys(
+        ("ferry_job", "source_scan"), (end - timedelta(seconds=seconds), end)
+    )
+
+    async def targets() -> CollectionTargets:
+        return CollectionTargets(count=1, due=0)
+
+    console = world.console(
+        catalog=WITH_SENSOR, targets={"channel_scan": targets},
+        now=lambda: datetime(2026, 12, 22, 18, 0),  # 시간대를 뗀 한국 시각
+    )
+
+    async def shown() -> list[str | None]:
+        items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+        return [items[name]["last_run_unmeasured"] for name in ("ferry", "channel_scan")]
+
+    assert await shown() == [None, None]  # 아직 아무것도 재지 않은 앱
+    # 자주 도는 작업의 최근 30개만 보면 재기 시작한 때를 몇 시간 전으로 잘못 안다.
+    rows = [_load(f"often-{i}", 0) | {
+        "job_name": "often", "started_at": end + timedelta(minutes=1) - timedelta(minutes=5 * i),
+    } for i in range(1, 60)]
+    async with world.engine.begin() as conn:
+        await conn.execute(insert(world.loads[0]), rows)
+    assert await shown() == [why, why]
+
+
+async def test_interval_from_settings_is_checked_when_the_console_is_made(world: World) -> None:
+    for wrong in (600, timedelta(0)):
+        catalog = replace(WITH_SENSOR, sensors=(replace(SCAN, interval=wrong),))
+        with pytest.raises(ValueError, match="channel_scan"):
+            world.console(catalog=catalog)
+
+
+async def test_run_measured_only_at_its_end_is_not_a_record(world: World) -> None:
+    """프로세스가 끝나는 순간에 잰 실행은 메모리가 0이다. 평소 값과 목록에 넣지 않는다."""
+    async with world.engine.begin() as conn:
+        for run_id, days, rss in (("ended", 1, 0), ("whole", 2, 7_000)):
+            await conn.execute(insert(world.loads[0]).values(
+                _load(run_id, days) | {"peak_rss_bytes": rss}
+            ))
+    items = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    assert items["ferry"]["last_load"]["run_id"] == "whole"
+    detail = await _get(world.console(), "/collections/ferry")
+    assert [row["run_id"] for row in detail["loads"]] == ["whole"]
+
+
 @pytest.mark.parametrize("wrong", [
     {"next_check_at": "03:10"}, {"min_interval": 3600}, {"count": -1}, {"due": None}, None,
+    {"none_reason": "꺼 둠"}, {"count": 0, "none_reason": " "},
+    {"count": 0, "none_reason": "가\n나"},
 ])
 async def test_wrong_targets_hide_only_their_numbers(world: World, wrong: Any) -> None:
     async def targets() -> Any:

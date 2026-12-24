@@ -49,7 +49,7 @@ function Tabs({ active, links }: { active: "list" | "load"; links: OpsCollection
     <nav aria-label="수집 화면" className="inline-flex w-fit items-center rounded-lg bg-muted p-[3px] text-sm">
       {([["list", "일정", links.list], ["load", "부하", links.load]] as const).map(([name, label, href]) => (
         <a key={name} href={href} aria-current={name === active ? "page" : undefined}
-          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-md:min-h-11 max-md:content-center max-md:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
+          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-md:min-h-11 max-md:content-center max-md:px-4 pointer-coarse:min-h-11 pointer-coarse:content-center pointer-coarse:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
       ))}
     </nav>
   );
@@ -63,8 +63,11 @@ function lockedText(item: OpsCollection): string | null {
 
 function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
   if (!onEdit || lockedText(item) || !canEdit(item)) return null;
-  return <Button variant="outline" size="sm" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
+  return <Button variant="outline" size="sm" className="max-md:min-h-11 pointer-coarse:min-h-11" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
 }
+
+/** 줄은 낱말 사이에서만 바꾸고, 낱말이 칸보다 길 때만 낱말 안에서 꺾는다. 칸마다 가장 긴 낱말이 들어갈 최소 폭을 함께 준다. */
+const WRAPPING_CELL = "whitespace-normal break-keep wrap-break-word";
 
 function CollectionTable({ items, now, links, onEdit }: {
   items: readonly OpsCollection[]; now: number; links: OpsCollectionsScreenProps["links"]; onEdit?: (edit: Edit) => void;
@@ -72,23 +75,24 @@ function CollectionTable({ items, now, links, onEdit }: {
   const locked = (item: OpsCollection) => { const reason = lockedText(item); return reason && <LockedReason reason={reason} />; };
   return (
     <>
-      <div className="hidden lg:block">
+      {/* 표는 옆 메뉴를 펼친 1280px부터 다 들어간다. 그보다 좁으면 "바꾸기"가 밀려나 카드로 보인다. */}
+      <div className="hidden xl:block">
         <Table aria-label="수집">
           <TableHeader><TableRow>{["수집", "간격과 시각", "다음 실행", "최근 실행", "최대 메모리", "겹침"].map((name) => <TableHead key={name}>{name}</TableHead>)}<TableHead><span className="sr-only">바꾸기</span></TableHead></TableRow></TableHeader>
           <TableBody>{items.map((item) => (
             <TableRow key={item.schedule} className="tabular-nums">
-              <TableCell className="whitespace-normal"><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink><span className="block text-xs text-kt-text-secondary">{item.kind_label}</span></TableCell>
-              <TableCell className="whitespace-normal"><CollectionInterval item={item} /></TableCell>
-              <TableCell className="whitespace-normal"><NextRun item={item} now={now} /></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-36")}><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink><span className="block text-xs text-kt-text-secondary">{item.kind_label}</span></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-40")}><CollectionInterval item={item} /></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-28")}><NextRun item={item} now={now} /></TableCell>
               <TableCell className="whitespace-normal"><LastRun run={item.last_run} now={now} /></TableCell>
-              <TableCell><PeakMemory load={item.last_load} /></TableCell>
+              <TableCell><PeakMemory item={item} /></TableCell>
               <TableCell className="whitespace-normal"><CrowdedRuns item={item} /></TableCell>
-              <TableCell className="text-right whitespace-normal">{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "text-right")}>{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>
       </div>
-      <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
+      <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 xl:hidden">{items.map((item) => (
         <li key={item.schedule} className="grid grid-cols-[minmax(0,1fr)] gap-2 py-3 text-sm first:pt-0">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
@@ -96,10 +100,10 @@ function CollectionTable({ items, now, links, onEdit }: {
           </div>
           {locked(item)}
           <CollectionInterval item={item} />
-          <dl className={cn(SMALL_LIST, "tabular-nums")}>
+          <dl className={cn(SMALL_LIST, "tabular-nums lg:grid-cols-[repeat(2,minmax(0,min(5.5rem,17%))_minmax(0,1fr))]")}>
             <dt>다음 실행</dt><dd><NextRun item={item} now={now} /></dd>
             <dt>최근 실행</dt><dd><LastRun run={item.last_run} now={now} /></dd>
-            <dt>최대 메모리</dt><dd><PeakMemory load={item.last_load} inline /></dd>
+            <dt>최대 메모리</dt><dd><PeakMemory item={item} inline /></dd>
             <dt>겹침</dt><dd><CrowdedRuns item={item} /></dd>
           </dl>
         </li>
@@ -113,7 +117,7 @@ function summary(items: readonly OpsCollection[]): string {
   // 기록이 모자라 얼마나 자주인지 모르는 수집은 세지 않는다.
   const crowded = items.filter((item) => item.crowded_runs && !isOverlapUnknown(item.crowded_runs, item.often)).length;
   const scheduled = items.filter((item) => !item.targets);
-  const varies = items.length - scheduled.length ? `시각이 대상마다 다른 수집 ${items.length - scheduled.length}개` : "";
+  const varies = items.length - scheduled.length ? `정해진 시각이 없는 수집 ${items.length - scheduled.length}개` : "";
   if (varies && !scheduled.length) return varies;
   const rest = varies && `, ${varies}`;
   if (scheduled.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 지금 계산할 수 없습니다.`;

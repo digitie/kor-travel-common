@@ -50,6 +50,7 @@ __all__ = [
     "cron_view",
     "locked_reason",
     "main",
+    "span_text",
     "spec_payload",
     "url_problem",
 ]
@@ -175,7 +176,7 @@ class CollectionSpec(_Described):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SensorCollection(_Described):
-    """감지기가 대상마다 정한 간격으로 도는 수집. 간격의 정본은 앱의 DB이고 화면은 읽기만 한다."""
+    """일정 없이 감지기로 도는 수집. 간격의 정본은 앱의 DB나 설정이고 화면은 읽기만 한다."""
 
     name: str
     """이 수집의 이름. 감지기 하나가 여러 수집을 띄울 수 있어 감지기 이름과 따로 둔다. 일정이나
@@ -184,6 +185,9 @@ class SensorCollection(_Described):
     job: str
     """실제로 받는 job. 최근 실행과 부하를 이 job으로 본다. 다른 일도 하는 job이면 그 실행도
     보인다."""
+    interval: timedelta | None = None
+    """간격이 코드나 설정에 하나로 정해져 있을 때 적는다. 화면에 "10분마다"로 보인다. 적으면 대상을
+    읽는 함수를 주지 않아도 된다. 대상마다 다르면 비워 둔다."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -199,6 +203,9 @@ class CollectionTargets:
     next_check_at: datetime | None = None
     """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각. 시간대를 함께 준다. 없으면 화면은
     "확인 시각 모름"으로 보인다."""
+    none_reason: str | None = None
+    """대상이 없는 까닭. 화면에 "대상 없음" 대신 보인다. 예: "인증키를 넣지 않음", "설정에서 꺼 둠".
+    ``count``가 0일 때만 적는다. 운영자도 보므로 키의 이름과 값, 주소를 적지 않는다."""
 
     def __post_init__(self) -> None:
         for name in ("count", "due"):
@@ -210,6 +217,13 @@ class CollectionTargets:
                 raise ValueError(f"{name}은 0보다 긴 timedelta여야 합니다.")
         if self.next_check_at is not None and not isinstance(self.next_check_at, datetime):
             raise ValueError("next_check_at은 datetime이어야 합니다.")
+        if (reason := self.none_reason) is not None:
+            if not isinstance(reason, str) or not reason.strip():
+                raise ValueError("none_reason은 빈 문장일 수 없습니다.")
+            if len(reason) > 60 or not reason.isprintable():
+                raise ValueError("none_reason은 60자 이하의 한 줄이어야 합니다.")
+            if self.count:
+                raise ValueError("none_reason은 count가 0일 때만 적습니다.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,6 +405,11 @@ def _check_described(spec: _Described) -> list[tuple[str, str]]:
     ]
 
 
+def interval_ok(value: object) -> bool:
+    """`SensorCollection.interval`에 적을 수 있는 값인지."""
+    return value is None or (isinstance(value, timedelta) and value >= timedelta(seconds=1))
+
+
 def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
     found = []
     taken = {*catalog.schedules, *(spec.schedule for spec in catalog.specs)}
@@ -410,6 +429,8 @@ def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
             problems.append((
                 "job", "코드 위치에 없는 job입니다. 이름과 CollectionCatalog.jobs를 봅니다.",
             ))
+        if not interval_ok(spec.interval):
+            problems.append(("interval", "1초 이상의 timedelta여야 합니다."))
         found += [SpecProblem(spec.name, name, message) for name, message in problems]
     return found
 
@@ -455,6 +476,20 @@ def cron_text(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
     if recommended.text is not None and key == cron_key(recommended.cron):
         return recommended.text
     return describe_cron(key)
+
+
+def span_text(value: timedelta) -> str:
+    """``6시간``, ``7일``, ``90분``, ``1분 30초``, ``30초``. 한 시간이 넘으면 초는 적지 않는다."""
+    minutes, seconds = divmod(max(1, round(value.total_seconds())), 60)
+    if not minutes:
+        return f"{seconds}초"
+    if seconds and minutes < 60:
+        return f"{minutes}분 {seconds}초"
+    minutes = round(value.total_seconds() / 60)
+    for size, unit in ((1440, "일"), (60, "시간")):
+        if minutes >= size and minutes % size == 0:
+            return f"{minutes // size}{unit}"
+    return f"{minutes}분"
 
 
 def cron_said(spec: CollectionSpec, cron: str | Sequence[str]) -> str:
@@ -547,10 +582,11 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
     for sensor in sorted(catalog.sensors, key=lambda s: (s.kind == INTERNAL, s.kind, s.name)):
+        every = f"{span_text(sensor.interval)}마다" if sensor.interval else "대상마다 다름"
         rows.append(
             f"| {_cell(sensor.label)}<br>`{sensor.name}` | {KINDS[sensor.kind]} "
             f"| {_cell(sensor.source)} | {_cell(sensor.source_update)} | {_cell(sensor.terms)} "
-            f"| 대상마다 다름 | 대상마다 다름 | - "
+            f"| {every} | {every} | - "
             f"| {link(sensor.apply_url, '신청')} | {link(sensor.docs_url, '설명')} |"
         )
     return "\n".join(rows) + "\n"

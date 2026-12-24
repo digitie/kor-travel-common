@@ -9,14 +9,14 @@
 
 from __future__ import annotations
 
-import heapq
 import math
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
+from heapq import heappop, heappush
 from itertools import groupby
 
 from .cron_period import cron_fires
@@ -26,8 +26,10 @@ __all__ = [
     "SHORTEST_CROWD",
     "WARM_UP",
     "CrowdedRun",
+    "Cuts",
     "PlannedJob",
     "PlannedRun",
+    "RunQueue",
     "busy_periods",
     "crowded_runs",
     "fires_between",
@@ -95,15 +97,234 @@ class CrowdedRun:
     short_of_memory: bool
 
 
-@lru_cache(maxsize=1024)
+@lru_cache(maxsize=8192)
+def _day_fires(cron: str, day: datetime) -> tuple[datetime, ...]:
+    return tuple(cron_fires(cron, day, day + timedelta(days=1)))
+
+
 def fires_between(cron: str, start: datetime, end: datetime) -> tuple[datetime, ...]:
-    """``start``부터 ``end`` 전까지의 회차. 같은 주기를 되풀이해 물으므로 기억해 둔다."""
-    return tuple(cron_fires(cron, start, end))
+    """``start``부터 ``end`` 전까지의 회차. 겹치는 기간을 되풀이해 물으므로 날마다 기억해 둔다."""
+    found: list[datetime] = []
+    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    while day < end:
+        fires = _day_fires(cron, day)
+        if fires and (day < start or day + timedelta(days=1) > end):
+            fires = fires[bisect_left(fires, start):bisect_left(fires, end)]
+        found += fires
+        day += timedelta(days=1)
+    return tuple(found)
+
+
+type Fire = tuple[int, int, int, int]
+"""(시각, 순서, 수집 번호, 걸린 시간의 자리)."""
+type Span = tuple[int, int, int, int]
+"""(회차, 시작, 끝, 수집 번호)."""
+
+
+@dataclass(slots=True)
+class Cuts:
+    """계산을 끊었다 이을 수 있는 때. 줄을 선 수집이 없고 도는 수집도 거의 없다."""
+
+    limit: int
+    """그 순간에 이만큼 돌고 있었으면 끊지 않는다. 겹친 구간을 나누지 않기 위해서다."""
+    times: list[int] = field(default_factory=list)
+    running: list[tuple[int, ...]] = field(default_factory=list)
+    """그때 돌던 수집(`RunQueue`의 표기). 앞으로의 계산은 이것과 남은 회차로만 정해진다."""
+
+    def has(self, cut: int, job: int) -> bool:
+        return any(run & _JOB == job for run in self.running[cut])
+
+
+_CUT_GAP = 120
+_CUT_RUNNING = 2
+_NEVER = 1 << 62
+# 도는 수집은 (끝나는 때, 수집 번호)를 정수 하나로 적는다. 비교가 빠르고, 오래 쥐고 있어도 쓰레기
+# 수집이 훑지 않는다.
+_BITS = 16
+_JOB = (1 << _BITS) - 1
+
+
+class RunQueue:
+    """Dagster 대기열. 시각과 시간은 정수이고 단위는 쓰는 쪽이 정한다.
+
+    `play`는 아무것도 돌지 않는 때에서 다음에 아무것도 돌지 않는 때까지, 한 묶음만 계산한다.
+    묶음끼리는 서로 영향이 없어 살펴볼 묶음만 골라 계산할 수 있다. `replay`는 앞서 적어 둔 때에서
+    이어 계산하다가, 도는 수집이 앞의 계산과 다시 같아지면 멈춘다.
+    """
+
+    __slots__ = ("active", "sizes", "slots", "total", "used", "watched")
+
+    def __init__(self, jobs: Sequence[PlannedJob], total: int | None) -> None:
+        self.total = len(jobs) if total is None else total
+        # 전체보다 큰 자리는 먼저 차지 않아 셀 필요가 없다.
+        sizes = {
+            name: size for job in jobs for name, size in job.slots if size < self.total
+        }
+        index = {name: i for i, name in enumerate(sizes)}
+        self.sizes = list(sizes.values())
+        self.slots = [tuple(index[name] for name, _ in job.slots if name in index) for job in jobs]
+        #: 누구 뒤에 줄을 섰는지 적을 수집. 없으면 모두 적는다.
+        self.watched: int | None = None
+        # 묶음이 끝나면 모두 처음 값으로 돌아와 다시 쓴다.
+        self.used, self.active = [0] * len(sizes), [False] * len(jobs)
+
+    def play(
+        self, fires: Sequence[Fire], lengths: Sequence[int], index: int,
+        behind: dict[tuple[int, int], tuple[int, ...]] | None = None,
+        cuts: Cuts | None = None,
+    ) -> tuple[list[Span], int, int, int]:
+        """``fires[index]``부터 한 묶음. (실행, 다음 회차의 자리, 끝난 때, 가장 많이 함께 돈 수).
+
+        ``behind``를 주면 줄을 선 (수집, 회차)마다 그때 자리를 쓰던 수집을 적는다. ``cuts``를 주면
+        끊을 수 있는 때를 적는다.
+        """
+        return self._play(fires, lengths, index, fires[index][0], (), behind, cuts, None)
+
+    def replay(
+        self, fires: Sequence[Fire], lengths: Sequence[int], index: int, cuts: Cuts, cut: int,
+        changed: int,
+    ) -> tuple[list[Span], int, int, int]:
+        """``cuts``의 ``cut``번째 때부터, 앞의 계산과 다시 같아질 때까지. 끝까지 다르면 끝난 때는
+        마지막 회차보다 뒤다. ``changed``는 주기를 바꾼 수집이다."""
+        since, running = (
+            (cuts.times[cut], cuts.running[cut]) if cut >= 0 else (fires[index][0], ())
+        )
+        found, index, now, top = self._play(
+            fires, lengths, index, since, running, None, cuts, changed
+        )
+        return [
+            *((-1, since, run >> _BITS, run & _JOB) for run in running), *found
+        ], index, now, top
+
+    def _play(
+        self, fires: Sequence[Fire], lengths: Sequence[int], index: int, now: int,
+        before: Sequence[int],
+        behind: dict[tuple[int, int], tuple[int, ...]] | None, cuts: Cuts | None,
+        changed: int | None,
+    ) -> tuple[list[Span], int, int, int]:
+        slots, sizes, total, used, active = (
+            self.slots, self.sizes, self.total, self.used, self.active
+        )
+        count = len(fires)
+        waiting: list[tuple[int, int, int, int]] = []
+        running = list(before)  # 차례대로라 그대로 힙이다.
+        for run in running:
+            active[run & _JOB] = True
+            for slot in slots[run & _JOB]:
+                used[slot] += 1
+        found: list[Span] = []
+        top = len(running)
+        marks = cuts.times if cuts is not None else []
+        most = cuts.limit if cuts is not None else -1
+        # 적을 때는 앞의 것과 떨어진 때만, 견줄 때는 처음 때를 지나서부터 본다.
+        after = now + 1 if changed is not None else marks[-1] + _CUT_GAP if marks else now
+        while True:
+            busy = len(running)
+            ended = (now + 1) << _BITS
+            while running and running[0] < ended:
+                i = heappop(running) & _JOB
+                active[i] = False
+                for slot in slots[i]:
+                    used[slot] -= 1
+            if (
+                cuts is not None and now >= after and not waiting and busy < most
+                and len(running) <= _CUT_RUNNING
+            ):
+                if changed is None:
+                    marks.append(now)
+                    cuts.running.append(tuple(sorted(running)))
+                    after = now + _CUT_GAP
+                else:
+                    at = bisect_left(marks, now)
+                    if (
+                        at < len(marks) and marks[at] == now
+                        and cuts.running[at] == tuple(sorted(running))
+                        and not active[changed]
+                    ):
+                        for run in running:
+                            active[run & _JOB] = False
+                            for slot in slots[run & _JOB]:
+                                used[slot] -= 1
+                        return found, index, now, top
+            # 줄이 비어 있으면 온 차례대로 바로 시작해 본다.
+            fresh = not waiting
+            while index < count and fires[index][0] <= now:
+                fire, order, i, number = fires[index]
+                index += 1
+                if active[i]:
+                    continue
+                active[i] = True
+                if fresh and len(running) < total:
+                    for slot in slots[i]:
+                        if used[slot] >= sizes[slot]:
+                            break
+                    else:
+                        for slot in slots[i]:
+                            used[slot] += 1
+                        finish = now + lengths[number]
+                        heappush(running, finish << _BITS | i)
+                        found.append((fire, now, finish, i))
+                        continue
+                waiting.append((order, fire, i, number))
+                if fresh and behind is not None and self.watched in (None, i):
+                    behind[i, fire] = self._ahead(running, i)
+            if len(running) > top:
+                top = len(running)
+            if waiting and not fresh:
+                if len(waiting) > 1:
+                    waiting.sort()
+                left = []
+                for item in waiting:
+                    _, fire, i, number = item
+                    full = len(running) >= total
+                    for slot in slots[i]:
+                        if used[slot] >= sizes[slot]:
+                            full = True
+                    if full:
+                        left.append(item)
+                        if (
+                            behind is not None and self.watched in (None, i)
+                            and (i, fire) not in behind
+                        ):
+                            behind[i, fire] = self._ahead(running, i)
+                        continue
+                    for slot in slots[i]:
+                        used[slot] += 1
+                    finish = now + lengths[number]
+                    heappush(running, finish << _BITS | i)
+                    found.append((fire, now, finish, i))
+                waiting = left
+                if len(running) > top:
+                    top = len(running)
+            if running:
+                now = running[0] >> _BITS
+                if index < count and fires[index][0] < now:
+                    now = fires[index][0]
+            elif changed is None or index == count:
+                return found, index, now if changed is None else _NEVER, top
+            else:
+                now = fires[index][0]
+
+    def _ahead(self, running: Sequence[int], i: int) -> tuple[int, ...]:
+        """``i``가 기다리는 자리를 쓰고 있는 수집. 늦게 끝나는 것이 앞이다."""
+        full = {slot for slot in self.slots[i] if self.used[slot] >= self.sizes[slot]}
+        return tuple(
+            run & _JOB for run in sorted(running, key=lambda run: run >> _BITS, reverse=True)
+            if not full or full & set(self.slots[run & _JOB])
+        )
+
+
+_MICRO = timedelta(microseconds=1)
+
+
+def _micro(value: timedelta) -> int:
+    return value // _MICRO
 
 
 def plan_runs(
     jobs: Iterable[PlannedJob], start: datetime, end: datetime, *,
     total: int | None = None, slow: tuple[str, str] | None = None,
+    around: tuple[str, str] | None = None,
 ) -> list[PlannedRun]:
     """기간과 겹치는 회차. 기간 전에 시작해 아직 도는 것과, 기간의 마지막 회차가 도는 동안 뒤따라
     시작하는 것도 넣는다. 그래서 ``end`` 뒤의 회차도 나온다. 기간의 회차만 볼 때는 거른다.
@@ -111,66 +332,45 @@ def plan_runs(
     ``total``은 한 번에 돌 수 있는 수집의 수다. 같은 수집은 앞 회차가 끝나기 전에 다시 시작하지
     않는다(`coalescing_schedule`과 같다). ``slow`` 수집만 오래 걸릴 때의 시간으로 센다. 모든 수집이
     한꺼번에 오래 걸리는 날은 거의 없어, 모두 그렇게 세면 실제보다 훨씬 많이 겹친다.
+
+    ``around``를 주면 그 수집과 이어지지 않는 회차를 뺀다. 그 수집의 겹침과 줄은 그대로고, 누구
+    뒤에 섰는지는 그 수집만 적는다.
     """
-    items = list(jobs)
-    lengths = {
-        job.key: timedelta(seconds=max(
+    items = sorted(jobs, key=lambda job: job.key)
+    lengths = [
+        max(1, _micro(timedelta(seconds=max(
             job.long_seconds if job.key == slow and job.long_seconds else job.seconds, 1.0
-        ))
+        ))))
         for job in items
-    }
-    margin = max([WARM_UP, *lengths.values()])
-    since, until = start - margin, end + margin
+    ]
+    margin = max([WARM_UP, *(timedelta(microseconds=length) for length in lengths)])
+    epoch = start - margin
     fires = sorted(
-        ((fire, -job.priority, job.key, job) for job in items
-         for fire in fires_between(job.cron, since, until)),
-        key=lambda item: item[:3],
+        (_micro(fire - epoch), -job.priority, i, i) for i, job in enumerate(items)
+        for fire in fires_between(job.cron, epoch, end + margin)
     )
-    runs: list[PlannedRun] = []
-    waiting: list[tuple[int, datetime, tuple[str, str], PlannedJob]] = []
-    running: list[tuple[datetime, tuple[str, str], PlannedJob]] = []
-    active: set[tuple[str, str]] = set()
-    used: Counter[str] = Counter()
-    behind: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
-    index = 0
-    while index < len(fires) or running:
-        upcoming = [fires[index][0]] if index < len(fires) else []
-        now = min(upcoming + [run[0] for run in running[:1]])
-        while running and running[0][0] <= now:
-            _, key, job = heapq.heappop(running)
-            active.discard(key)
-            used.subtract(name for name, _ in job.slots)
-        while index < len(fires) and fires[index][0] <= now:
-            fire, order, key, job = fires[index]
-            index += 1
-            if key not in active:
-                active.add(key)
-                waiting.append((order, fire, key, job))
-        waiting.sort(key=lambda item: item[:3])
-        left = []
-        for item in waiting:
-            _, fire, key, job = item
-            full = {name for name, size in job.slots if used[name] >= size}
-            if full or (total is not None and len(running) >= total):
-                if key not in behind:
-                    behind[key] = tuple(
-                        other.key for _, _, other in sorted(
-                            running, key=lambda run: run[0], reverse=True
-                        ) if not full or full & {name for name, _ in other.slots}
-                    )
-                left.append(item)
-                continue
-            used.update(name for name, _ in job.slots)
-            finish = now + lengths[key]
-            heapq.heappush(running, (finish, key, job))
-            waited = behind.pop(key, ())
-            if finish > start:
-                runs.append(PlannedRun(job, fire, now, finish, waited))
-        waiting = left
-    last = max((run.end for run in runs if run.fire < end), default=end)
-    return sorted(
-        (run for run in runs if run.start < last), key=lambda run: (run.fire, run.job.key)
-    )
+    watched = next((i for i, job in enumerate(items) if job.key == around), None)
+    first, close = _micro(margin), _micro(end - epoch)
+    queue, behind = RunQueue(items, total), {}
+    queue.watched = watched
+    index, last, runs = 0, -1, []
+    while index < len(fires):
+        found, index, _, _ = queue.play(fires, lengths, index, behind)
+        found = [run for run in found if run[2] > first]
+        last = max((run[2] for run in found if run[0] < close), default=last)
+        if around is None or any(run[3] == watched for run in found):
+            runs += found
+    if last < 0:
+        last = close
+    return [
+        PlannedRun(
+            items[i], epoch + timedelta(microseconds=fire), epoch + timedelta(microseconds=began),
+            epoch + timedelta(microseconds=finish),
+            tuple(items[other].key for other in behind.get((i, fire), ())),
+        )
+        for fire, began, finish, i in sorted(runs, key=lambda run: (run[0], run[3]))
+        if began < last
+    ]
 
 
 def busy_periods(
@@ -212,6 +412,10 @@ def _without_brief_crowds(
     return found
 
 
+def _began(run: PlannedRun) -> datetime:
+    return run.start
+
+
 def crowded_runs(
     runs: Sequence[PlannedRun],
     key: tuple[str, str],
@@ -232,6 +436,9 @@ def crowded_runs(
     periods = busy_periods(
         runs, min(run.start for run in runs), max(run.end for run in runs), limit=limit
     )
+    # 겹친 수집을 찾을 때 그 순간에 돌 수 있는 회차만 본다.
+    ordered = sorted(runs, key=lambda run: run.start)
+    longest = max(run.end - run.start for run in runs)
     found = []
     for run in mine:
         first = bisect_right(periods, run.start, key=lambda period: period[1])
@@ -248,7 +455,10 @@ def crowded_runs(
             fire=run.fire,
             together=together,
             others=tuple(sorted(
-                r.job.key for r in runs if r.start <= moment < r.end and r is not run
+                other.job.key for other in ordered[
+                    bisect_left(ordered, moment - longest, key=_began)
+                    : bisect_right(ordered, moment, key=_began)
+                ] if moment < other.end and other is not run
             )),
             crowded=crowded, spare_bytes=reserve, short_of_memory=short,
         ))

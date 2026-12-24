@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { OpsCollection, OpsCollectionDetail, OpsCollectionLink, OpsCollectionTargets, OpsCronView } from "./ops-contract.js";
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
-import { formatSize, formatSpan, formatWhen, targetsText } from "./ops-collection-model.js";
+import { formatEvery, formatSize, formatSpan, formatWhen, targetsText } from "./ops-collection-model.js";
 import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, NextRun, nextCheck } from "./ops-collection-parts.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
@@ -24,7 +24,7 @@ function External({ link, label, none }: { link: OpsCollectionLink; label: strin
   // 밖으로 나가는 주소라 https만 연다. 서버도 같은 규칙으로 막는다.
   const href = /^https:\/\//i.test(link.url ?? "") ? opsSafeHref(link.url) : null;
   if (link.state !== "url" || !href) return muted(link.state === "not_required" ? none : "확인 필요");
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-kt-brand max-md:min-h-11 underline underline-offset-4">{label}<ExternalLink aria-label="새 창" className="size-3.5 shrink-0" /></a>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-kt-brand max-md:min-h-11 pointer-coarse:min-h-11 underline underline-offset-4">{label}<ExternalLink aria-label="새 창" className="size-3.5 shrink-0" /></a>;
 }
 
 type Section = { detail: OpsCollectionDetail; now: number };
@@ -61,18 +61,22 @@ function Fact({ name, value, note }: { name: string; value: string; note?: strin
   );
 }
 
-/** 감지기로 도는 수집. 간격은 앱이 대상마다 정해 여기서 바꾸지 않는다. */
+/** 감지기로 도는 수집. 간격은 앱이 정해 여기서 바꾸지 않는다. */
 function TargetsSection({ item, targets, now }: { item: OpsCollection; targets: OpsCollectionTargets; now: number }) {
-  const [interval, intervalNote] = targetsText(targets);
+  const { interval_seconds: fixed, none_reason: reason } = targets;
+  // 대상이 없는 까닭은 간격이 아니라 대상 칸에 적는다.
+  const [interval, intervalNote] = reason ? [fixed ? `${formatEvery(fixed)}마다` : "—", null] : targetsText(targets);
   const [when, whenNote] = nextCheck(item, now);
+  // 간격이 하나로 정해진 수집은 대상을 세지 않을 수 있다.
+  const counted = !fixed || targets.count !== null;
   return (
     <AdminSectionCard title="간격과 시각">
       <div className="grid gap-3 sm:grid-cols-3">
         <Fact name="간격" value={interval} note={intervalNote} />
-        <Fact name="대상" value={targets.count === null ? "—" : `${targets.count.toLocaleString("ko-KR")}개`} />
-        <Fact name="가장 빠른 다음 확인" value={when} note={targets.due ? whenNote : null} />
+        {counted && <Fact name="대상" value={targets.count === null ? "—" : `${targets.count.toLocaleString("ko-KR")}개`} note={reason} />}
+        <Fact name={counted ? "가장 빠른 다음 확인" : "다음 확인"} value={when} note={targets.due ? whenNote : null} />
       </div>
-      <p className="text-sm break-keep text-kt-text-secondary">때가 된 대상부터 확인합니다. 정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
+      <p className="text-sm break-keep text-kt-text-secondary">{!reason && (fixed ? "앱의 코드나 설정에 정해 둔 간격으로 확인합니다. " : "때가 된 대상부터 확인합니다. ")}정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
       {item.problem && <p className="text-sm text-kt-warning">{item.problem}</p>}
     </AdminSectionCard>
   );

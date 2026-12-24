@@ -4,6 +4,8 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
+import { ADMIN_RAIL_BUTTON_CLASS, adminRailSurface } from "./admin-rail-tone.js";
+import type { AdminRailService } from "./admin-rail-tone.js";
 import { AdminButton } from "./admin-feedback.js";
 import { useOpsQuery } from "./ops-query.js";
 import { Input } from "./input.js";
@@ -155,9 +157,11 @@ type RotationExtras = {
   /** 임시 비밀번호를 처음 바꾸는 화면이다. */
   first?: boolean;
   onChanged?: () => void;
+  /** 단추에 이 서비스의 메뉴 색을 쓴다. 로그인과 이어지는 화면에서만 넘긴다. */
+  railService?: AdminRailService;
 };
 
-function RotationFields({ initialVersion, rotate, first, onChanged }: { initialVersion: number; rotate: Rotate } & RotationExtras) {
+function RotationFields({ initialVersion, rotate, first, onChanged, railService }: { initialVersion: number; rotate: Rotate } & RotationExtras) {
   const inFlight = useRef(false);
   const version = useRef(initialVersion);
   const [busy, setBusy] = useState(false);
@@ -192,15 +196,16 @@ function RotationFields({ initialVersion, rotate, first, onChanged }: { initialV
     <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">비밀번호 변경</legend>
       <label className="grid gap-1 text-sm sm:col-span-2">{first ? "임시 비밀번호" : "현재 비밀번호"}
-        <Input required type="password" name="current" autoComplete="current-password" /></label>
+        <Input required type="password" className="max-md:min-h-11" name="current" autoComplete="current-password" /></label>
       <label className="grid gap-1 text-sm">새 비밀번호
-        <Input required type="password" name="next" autoComplete="new-password" /></label>
+        <Input required type="password" className="max-md:min-h-11" name="next" autoComplete="new-password" /></label>
       <label className="grid gap-1 text-sm">새 비밀번호 확인
-        <Input required type="password" name="repeat" autoComplete="new-password" /></label>
+        <Input required type="password" className="max-md:min-h-11" name="repeat" autoComplete="new-password" /></label>
     </fieldset>
     <div className="flex flex-wrap items-center justify-end gap-3">
       {result && <p role={result.ok ? "status" : "alert"} className="text-sm">{result.text}</p>}
-      <AdminButton type="submit" loading={busy}>비밀번호 변경</AdminButton>
+      <AdminButton type="submit" loading={busy}
+        {...(railService && { ...adminRailSurface(railService), className: `min-h-11 ${ADMIN_RAIL_BUTTON_CLASS}` })}>비밀번호 변경</AdminButton>
     </div>
   </form>;
 }
@@ -263,7 +268,7 @@ async function passwordRequest(signal: AbortSignal, input?: Rotation): Promise<u
   throw error === "UNCONFIGURED" || error === "READ_ONLY" ? new StaleReadiness() : new Error("password request failed");
 }
 
-export function AdminPasswordSettings({ sessionKey, first, onChanged }: { sessionKey: string | number } & RotationExtras) {
+export function AdminPasswordSettings({ sessionKey, first, onChanged, railService }: { sessionKey: string | number } & RotationExtras) {
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -276,13 +281,13 @@ export function AdminPasswordSettings({ sessionKey, first, onChanged }: { sessio
   const { data, failed, retry } = useOpsQuery(["password", sessionKey], async signal => rotationReadiness.parse(await passwordRequest(signal)));
   if (failed) return <div className="flex flex-wrap items-center gap-3">
     <p role="status" className="text-sm text-muted-foreground">비밀번호 변경을 사용할 수 없습니다. 관리자 권한과 저장소 설정을 확인해 주세요.</p>
-    <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
+    <AdminButton type="button" variant="outline" className="max-md:min-h-11" onClick={retry}>다시 확인</AdminButton>
   </div>;
   if (!data) return <p role="status">변경 권한 확인 중</p>;
   if (data.state === "unconfigured") return <p role="status" className="text-sm text-muted-foreground">이 앱에서는 비밀번호 변경이 꺼져 있습니다. 전에 켰다면 저장소 설정을 확인해 주세요.</p>;
   if (data.state === "read_only") return <div className="flex flex-wrap items-center gap-3">
     <p role="status" className="text-sm text-muted-foreground">비밀번호 저장소가 읽기 전용이라 변경할 수 없습니다. 로그인은 그대로 사용할 수 있습니다. 저장소의 쓰기 권한을 확인해 주세요.</p>
-    <AdminButton type="button" variant="outline" onClick={retry}>다시 확인</AdminButton>
+    <AdminButton type="button" variant="outline" className="max-md:min-h-11" onClick={retry}>다시 확인</AdminButton>
   </div>;
   async function rotate(input: Rotation) {
     const request = active.current;
@@ -298,6 +303,6 @@ export function AdminPasswordSettings({ sessionKey, first, onChanged }: { sessio
   }
   return <div className="grid gap-3">
     {first ? null : <p className="text-sm text-muted-foreground">다른 창에서 변경한 경우 최신 설정을 다시 읽습니다. 현재 비밀번호를 다시 입력하세요.</p>}
-    <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={rotate} first={first} onChanged={onChanged} />
+    <PasswordRotationForm sessionKey={sessionKey} version={data.version} rotate={rotate} first={first} onChanged={onChanged} railService={railService} />
   </div>;
 }
