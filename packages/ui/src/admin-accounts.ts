@@ -464,7 +464,7 @@ export function createAdminAccountsHandler(options: AdminAccountsHandlerOptions)
         version = result.row?.version ?? 0;
         return result.ok ? "ok" : "invalid";
       }, subject);
-      if (confirmed.outcome === "limited") return reply(429, { error: "RATE_LIMITED" }, { "retry-after": String(confirmed.retryAfterSeconds) });
+      if (confirmed.outcome === "limited") return reply(429, { error: confirmed.busy ? "BUSY" : "RATE_LIMITED" }, { "retry-after": String(confirmed.retryAfterSeconds) });
       if (confirmed.outcome === "invalid") return reply(403, { error: "INVALID_CREDENTIALS" });
       if (confirmed.outcome !== "ok") return reply(503, { error: "UNAVAILABLE" });
       return reply(200, await accounts.change(subject, version, { action: action as Action, username, roles: [...new Set(wanted)] }));

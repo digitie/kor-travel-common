@@ -211,6 +211,16 @@ describe("관리 화면 로그인", () => {
     expect((await app.login(from("203.0.113.8"))).status).toBe(200);
   });
 
+  it("같은 접속자의 겹친 로그인은 차례로 확인하고, 다 기다리지 못하면 BUSY로 알린다", async () => {
+    const app = setup();
+    const together = await Promise.all([app.login(attempt()), app.login(attempt({ password: WRONG })), app.login(attempt())]);
+    expect(together.map(response => response.status)).toEqual([200, 401, 200]);
+    const many = await Promise.all(Array.from({ length: 7 }, () => app.login(attempt())));
+    const turned = many.filter(response => response.status === 429);
+    expect(turned).toHaveLength(1);
+    expect([turned[0]!.headers.get("retry-after"), await turned[0]!.json()]).toEqual(["1", { error: "BUSY" }]);
+  });
+
   it("접속자를 구분할 수 없으면 함께 세고, 거절로 두면 503이다", async () => {
     const app = setup({ limit: { shared: { limit: 1, windowSeconds: 60 } } });
     await app.login(attempt({ password: WRONG }, { "x-forwarded-for": "203.0.113.7" }));

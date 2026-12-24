@@ -50,6 +50,7 @@ type Confirmed = Change & { action: Exclude<Action, "create"> };
 const ERRORS: Record<string, string> = {
   INVALID_CREDENTIALS: "내 비밀번호가 맞지 않습니다.",
   RATE_LIMITED: "비밀번호를 여러 번 틀렸습니다. 잠시 뒤에 다시 시도해 주세요.",
+  BUSY: "다른 요청을 확인하고 있습니다. 잠시 뒤에 다시 시도해 주세요.",
   USERNAME_TAKEN: "이미 있는 아이디입니다. 사용 중지한 계정의 아이디도 다시 쓸 수 없습니다.",
   LAST_ADMIN: "관리자가 한 명은 남아 있어야 합니다.",
   SELF_CHANGE: "내 계정에서는 할 수 없습니다. 다른 관리자에게 요청해 주세요.",

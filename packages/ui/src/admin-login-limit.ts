@@ -228,7 +228,8 @@ export type LoginAttemptResult =
   | { outcome: "ok" }
   | { outcome: "invalid" }
   | { outcome: "misconfigured" }
-  | { outcome: "limited"; retryAfterSeconds: number }
+  /** `busy`면 실패가 많아서가 아니라 같은 묶음의 앞선 확인이 끝나지 않아 돌려보낸 것이다. */
+  | { outcome: "limited"; retryAfterSeconds: number; busy?: true }
   | { outcome: "unavailable" };
 
 export type LoginGuardOptions = {
@@ -236,23 +237,66 @@ export type LoginGuardOptions = {
   stores: readonly LoginRateLimitStore[];
   /**
    * 한 버킷에서 동시에 진행할 수 있는 시도 수. 기본 1이다. 한도 직전의 버킷에 동시 요청을 몰아
-   * 확인을 함께 통과하는 우회를 막는다. 초과한 요청은 1초 뒤 재시도를 안내한다.
+   * 확인을 함께 통과하는 우회를 막는다. 초과한 요청은 온 순서대로 자리를 기다린다.
    */
   maxConcurrentPerBucket?: number;
+  /** 자리를 기다리는 시간. 기본 2500밀리초다. 넘으면 1초 뒤 재시도를 안내한다. 0이면 기다리지 않는다. */
+  waitMs?: number;
+  /** 한 버킷에서 기다릴 수 있는 시도 수. 기본 5다. 넘으면 바로 1초 뒤 재시도를 안내한다. */
+  maxWaitingPerBucket?: number;
   /** 성공하면 버킷을 비운다. 기본 참이다. 여러 계정이 함께 쓰는 버킷은 거짓으로 둔다. */
   clearOnSuccess?: boolean;
 };
 
 /**
  * 로그인 시도 한 번을 감싼다. 확인 → 검증 → 실패 기록 또는 성공 시 초기화 순서이며,
- * 본문을 읽는 동안 한도가 바뀌지 않도록 검증 직전에 버킷 자리를 동기적으로 예약한다.
+ * 본문을 읽는 동안 한도가 바뀌지 않도록 검증 직전에 버킷 자리를 동기적으로 예약한다. 자리가 없으면 잠깐 기다린다.
+ * 기다린 시도도 자기 차례에 한도를 다시 확인하므로, 앞 시도의 실패까지 센 뒤에 비밀번호를 본다.
  * `misconfigured`도 실패로 기록해 설정 오류 중 무차별 대입을 늦춘다. 검증이 예외를 던지면 맞고 틀림을 알리지 않는
  * `unavailable`이고 실패로 세지 않는다. 그래서 `verify`는 틀린 비밀번호를 예외로 알리면 안 된다.
  */
 export function createLoginGuard(options: LoginGuardOptions) {
   if (options.stores.length === 0) throw new Error("로그인 제한 저장소가 하나 이상 필요합니다.");
   const maxConcurrent = options.maxConcurrentPerBucket ?? 1;
+  const waitMs = options.waitMs ?? 2500;
+  const maxWaiting = options.maxWaitingPerBucket ?? 5;
   const verifying = new Map<string, number>();
+  const waiting = new Map<string, (() => void)[]>();
+
+  /** 자리를 잡으면 참. 첫 await 전에 동기적으로 잡으므로 확인과 검증 사이에 다른 시도가 끼어들지 못한다. */
+  function enter(bucket: string): boolean | Promise<boolean> {
+    const inflight = verifying.get(bucket) ?? 0;
+    if (inflight < maxConcurrent) {
+      verifying.set(bucket, inflight + 1);
+      return true;
+    }
+    const queue = waiting.get(bucket) ?? [];
+    if (waitMs <= 0 || queue.length >= maxWaiting) return false;
+    waiting.set(bucket, queue);
+    return new Promise((resolve) => {
+      const take = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        queue.splice(queue.indexOf(take), 1);
+        if (queue.length === 0) waiting.delete(bucket);
+        resolve(false);
+      }, waitMs);
+      queue.push(take);
+    });
+  }
+
+  /** 기다리는 시도가 있으면 자리를 그대로 넘긴다. 비웠다가 다시 잡으면 새로 온 시도가 앞지른다. */
+  function leave(bucket: string) {
+    const queue = waiting.get(bucket);
+    const next = queue?.shift();
+    if (queue?.length === 0) waiting.delete(bucket);
+    if (next) return next();
+    const remaining = (verifying.get(bucket) ?? 1) - 1;
+    if (remaining > 0) verifying.set(bucket, remaining);
+    else verifying.delete(bucket);
+  }
 
   async function checkAll(bucket: string): Promise<LoginAttemptResult | null> {
     const decisions = await Promise.all(options.stores.map((store) => store.check(bucket)));
@@ -267,10 +311,8 @@ export function createLoginGuard(options: LoginGuardOptions) {
     bucket: string,
     verify: () => Promise<LoginVerificationResult>,
   ): Promise<LoginAttemptResult> {
-    // 첫 await 전에 동기적으로 자리를 잡는다. 확인과 검증 사이에 다른 시도가 끼어들지 못한다.
-    const inflight = verifying.get(bucket) ?? 0;
-    if (inflight >= maxConcurrent) return { outcome: "limited", retryAfterSeconds: 1 };
-    verifying.set(bucket, inflight + 1);
+    const entered = enter(bucket);
+    if (!(entered === true || (await entered))) return { outcome: "limited", retryAfterSeconds: 1, busy: true };
     try {
       let limited: LoginAttemptResult | null;
       try {
@@ -296,9 +338,7 @@ export function createLoginGuard(options: LoginGuardOptions) {
       }
       return { outcome: result };
     } finally {
-      const remaining = (verifying.get(bucket) ?? 1) - 1;
-      if (remaining > 0) verifying.set(bucket, remaining);
-      else verifying.delete(bucket);
+      leave(bucket);
     }
   }
 

@@ -148,16 +148,61 @@ describe("로그인 가드", () => {
     expect(await createLoginGuard({ stores: [flaky] }).attempt("b", verify)).toEqual({ outcome: "unavailable" });
   });
 
-  it("같은 버킷의 동시 시도는 하나만 검증한다", async () => {
-    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ now: () => 0 })] });
+  it("기다리지 않게 두면 같은 버킷의 동시 시도는 하나만 검증한다", async () => {
+    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ now: () => 0 })], waitMs: 0 });
     let release!: () => void;
     const first = guard.attempt("b", () => new Promise((resolve) => (release = () => resolve("invalid"))));
-    expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "limited", retryAfterSeconds: 1 });
+    expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "limited", retryAfterSeconds: 1, busy: true });
     expect(await guard.attempt("other", async () => "ok")).toEqual({ outcome: "ok" });
     await vi.waitFor(() => expect(release).toBeTypeOf("function"));
     release();
     expect(await first).toEqual({ outcome: "invalid" });
     expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "ok" });
+  });
+
+  it("겹친 시도는 온 순서대로 기다렸다가 하나씩 확인한다", async () => {
+    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ now: () => 0 })] });
+    const seen: number[] = [];
+    let running = 0;
+    const results = await Promise.all([0, 1, 2].map((index) => guard.attempt("b", async () => {
+      expect(++running).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      seen.push(index);
+      return "ok";
+    })));
+    expect(results.map((result) => result.outcome)).toEqual(["ok", "ok", "ok"]);
+    expect(seen).toEqual([0, 1, 2]);
+  });
+
+  it("기다린 시도도 앞선 실패를 센 뒤에 확인한다", async () => {
+    const guard = createLoginGuard({ stores: [createMemoryLoginRateLimitStore({ limit: 2, now: () => 0 })] });
+    const verify = vi.fn(async () => "invalid" as const);
+    const results = await Promise.all([1, 2, 3, 4].map(() => guard.attempt("b", verify)));
+    expect(results.map((result) => result.outcome)).toEqual(["invalid", "invalid", "limited", "limited"]);
+    expect(results.at(-1)).not.toHaveProperty("busy");
+    expect(verify).toHaveBeenCalledTimes(2);
+  });
+
+  it("기다리는 시간과 수에는 끝이 있고, 자리가 나면 다시 받는다", async () => {
+    vi.useFakeTimers();
+    try {
+      const guard = createLoginGuard({
+        stores: [createMemoryLoginRateLimitStore({ now: () => 0 })], waitMs: 100, maxWaitingPerBucket: 1,
+      });
+      const busy = { outcome: "limited", retryAfterSeconds: 1, busy: true };
+      let release!: () => void;
+      const first = guard.attempt("b", () => new Promise((resolve) => (release = () => resolve("ok"))));
+      const late = guard.attempt("b", async () => "ok");
+      expect(await guard.attempt("b", async () => "ok")).toEqual(busy);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await late).toEqual(busy);
+      release();
+      expect(await first).toEqual({ outcome: "ok" });
+      expect(await guard.attempt("b", async () => "ok")).toEqual({ outcome: "ok" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("저장소가 없으면 만들 수 없다", () => {

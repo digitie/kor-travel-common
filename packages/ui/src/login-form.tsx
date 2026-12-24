@@ -153,7 +153,7 @@ export type AdminLoginResult =
   | {
       ok: false;
       status?: number;
-      reason?: "forbidden" | "unverified" | "invalid";
+      reason?: "forbidden" | "unverified" | "invalid" | "busy";
       field?: keyof LoginCredentials;
       /** 로컬 입력 검증에서 정한 문구만 허용한다. */
       message?: string;
@@ -185,7 +185,11 @@ async function requestLogin(
     redirect: "error",
     signal,
   });
-  if (!response.ok) return { ok: false, status: response.status };
+  if (!response.ok) {
+    const body: unknown = response.status === 429 ? await response.json().catch(() => null) : null;
+    const busy = !!body && typeof body === "object" && "error" in body && body.error === "BUSY";
+    return { ok: false, status: response.status, ...(busy && { reason: "busy" }) };
+  }
   const data: unknown = await response.json();
   if (!data || typeof data !== "object" || !("next" in data) || typeof data.next !== "string"
     || ("ok" in data && data.ok !== true)) return { ok: false };
@@ -196,6 +200,7 @@ function loginFailure(result: Extract<AdminLoginResult, { ok: false }>) {
   if (result.field && result.message) return result.message;
   if (result.reason === "forbidden") return "관리자 권한이 없는 계정입니다.";
   if (result.reason === "unverified") return "이메일 인증이 필요합니다.";
+  if (result.reason === "busy") return "다른 로그인을 확인하고 있습니다. 잠시 후 다시 시도해 주세요.";
   return getLoginErrorMessage(result.reason === "invalid" ? 401 : result.status);
 }
 

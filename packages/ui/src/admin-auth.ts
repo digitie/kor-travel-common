@@ -278,7 +278,7 @@ export function createAdminLoginHandler(options: AdminLoginOptions) {
     switch (attempt.outcome) {
       case "limited":
         await audit.record("denied", "rate_limited", about);
-        return reply(429, { error: "RATE_LIMITED" }, { "retry-after": String(attempt.retryAfterSeconds) });
+        return reply(429, { error: attempt.busy ? "BUSY" : "RATE_LIMITED" }, { "retry-after": String(attempt.retryAfterSeconds) });
       case "unavailable":
         await audit.record("failed", unavailableReason, about);
         return unavailable();
