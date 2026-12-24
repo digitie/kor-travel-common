@@ -17,6 +17,10 @@
       "expected": "DETAIL:  Failing row contains ([REDACTED])\nCONTEXT:  COPY memo, line 3"
     },
     {
+      "input": "DETAIL:  Failing row contains (7, kim, null).\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)"
+    },
+    {
       "input": "Failing row contains (7, cut off\nnext message",
       "expected": "Failing row contains ([REDACTED])\nnext message"
     },
