@@ -22,6 +22,7 @@
 ### standards
 
 - [backend-stack](docs/standards/backend-stack.md)을 [ADR-020](docs/adr/020-python-ui-scope-after-resurvey.md)과 1.x 패키지에 맞춰 다시 썼다. 철회한 규칙은 번호만 남긴다. 의존성을 잠그는 방법은 `uv.lock`과, 전이 의존성까지 적은 constraints·requirements 파일을 모두 받는다.
+- [frontend-stack](docs/standards/frontend-stack.md)과 [packages](docs/architecture/packages.md)를 지금 앱의 구성과 1.x 패키지에 맞춰 다시 썼다. ESLint 조각은 만들지 않기로 하고 빈 `templates/eslint`를 지웠다.
 - [ci-deploy](docs/standards/ci-deploy.md)와 [openapi](docs/standards/openapi.md)에서 만들지 않기로 한 공용 workflow를 지웠다.
 
 **Breaking:** 공용 상태 이름 "결과 확인 필요"를 "결과 미확정"으로 바꾼다. 이 글을 찾는 앱의 시험을 고친다. 확정 단추의 이름 "결과 확인 처리"는 그대로다.

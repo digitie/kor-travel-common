@@ -99,7 +99,7 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 
 <!-- frontend-library-versions:end -->
 
-TypeScript는 OpenAPI 생성기와 typescript-eslint peer 범위 때문에 5.9.3, Node 타입은 Node22 실행환경에 맞춘다. NativeWind RC는 사용자 승인에 따른 것으로 대응 엔진과 함께 고정한다. stable로 표시하지 않는다.
+TypeScript는 OpenAPI 생성기와 typescript-eslint가 받는 범위 안에서 고르고, Node 타입은 실행하는 Node의 주 버전에 맞춘다. 값은 위의 표에 있다. NativeWind RC는 사용자 승인에 따른 것으로 대응 엔진과 함께 고정한다. stable로 표시하지 않는다.
 
 Pinvi 모바일의 Expo SDK58 패치 버전은 해당 앱의 `apps/mobile/package.json`과 workspace lock이 정본이다. 앱의 `check-mobile-styling.mjs`가 지원하는 Expo 항목의 선언·lock을 대조하고, 나머지 SDK 구성은 명시적인 선언·lock과 CI의 필수 Expo Doctor로 호환성을 검증한다. Expo 계열은 이 문서의 중앙 정확 버전 목록에 포함되지 않으며 웹 앱에 설치를 요구하지 않는다. React Doctor는 별개의 검사이므로 한쪽 성공으로 다른 쪽 실패를 대체하지 않는다. 실기기·EAS·스토어 검증도 이 검사 결과로 대신하지 않는다. SDK 패치만으로 동결된 공통 UI·tokens·VWorld·CSS compiler 산출물을 다시 배포하거나 같은 버전의 bytes를 바꾸지 않는다.
 

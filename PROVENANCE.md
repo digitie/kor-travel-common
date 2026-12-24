@@ -230,6 +230,7 @@
 | PV-293 | `packages/py/kor-travel-common/src/kortravelcommon/external_keys/store.py` | kor-travel-map | `125779d15c9a219ce9219f27db602ebe770714bc` | `src/kortravelmap/infra/public_api_keys.py` | GPL-3.0-or-later | 표와 번호 열을 인자로 받고 권한, 만료, 호출 한도, 허용한 사이트, 사용량을 더했다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
 | PV-294 | `packages/py/kor-travel-common/src/kortravelcommon/web/access_log.py` | kor-travel-geo | `f21d41ef20165a735a63a5701c29b77afb509e53` | `src/kortravelgeo/api/log_redaction.py` | GPL-3.0-only | 앱 고유의 가림 규칙과 logger 이름을 인자로 받고 로그 수준은 바꾸지 않는다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
 | PV-295 | `packages/py/kor-travel-common/tests/oracle_map_service_auth.py` | kor-travel-map | `125779d15c9a219ce9219f27db602ebe770714bc` | `packages/kor-travel-map-api/src/kortravelmap/api/auth.py` | GPL-3.0-or-later | 관리 화면 경로와 FastAPI를 빼고 판정만 남겼다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
+| PV-296 | `packages/ui/src/sheet-swipe.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/lib/useSheetSwipe.ts` | GPL-3.0-or-later | 앱의 끌기 손잡이를 `ignore`로 받고 펼치지 않는 시트도 쓴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 
 ### 2026-09-07 출처 대조 정정
 
