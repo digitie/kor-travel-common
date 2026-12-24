@@ -67,6 +67,15 @@ for (const size of SIZES) {
   }
 }
 
+for (const width of [1280, 1440]) {
+  test(`옆 메뉴를 펼쳐도 수집 표가 가로로 넘치지 않는다 (${width}px)`, async ({ page }) => {
+    await open(page, { width, large: false });
+    const table = page.getByRole("table", { name: "수집", exact: true });
+    await expect(table.getByText("대상마다 앱에서 정하는 간격")).toBeVisible();
+    expect(await table.evaluate((node) => node.parentElement!.scrollWidth - node.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
 test("넓은 화면은 전과 뒤를 표로 나란히 놓는다", async ({ page }) => {
   await open(page, { width: 1440, large: false });
   await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
