@@ -30,11 +30,13 @@ function changeOf<T extends Field>(field: T) {
  * - 처음부터 글이 든 textarea는 이 훅보다 먼저 React가 처음 글로 되돌려 살리지 못한다.
  */
 export function useTypedBeforeReady<T extends Field>(ref: RefObject<T | null>, value: unknown, onChange: ((event: ChangeEvent<T>) => void) | undefined) {
-  const first = useRef({ value, onChange });
+  const latest = useRef({ value, onChange });
+  // 아래 효과는 숨었던 화면(Suspense, Activity)이 다시 보일 때도 돈다. 첫 값과 견주면 그사이 적은 글자를 옛 처리기로 알리게 된다.
+  useLayoutEffect(() => { latest.current = { value, onChange }; });
   // 붙은 뒤 처음 다시 그리기 전이라 칸의 글자가 아직 남아 있다. 여기서 바꾼 상태는 그 그리기에 함께 들어간다.
   useLayoutEffect(() => {
     const field = ref.current;
-    const { value, onChange } = first.current;
+    const { value, onChange } = latest.current;
     if (!field || !onChange || value === undefined || value === null || field.type === "password" || field.disabled || field.readOnly) return;
     const drawn = String(value);
     if (field.value !== drawn && field.value !== shownAs(field, drawn)) onChange(changeOf(field));

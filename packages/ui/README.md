@@ -271,6 +271,8 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 
 - 앱이 직접 그린 `<input>`에는 `@kor-travel/ui/typed-before-ready`의 훅을 붙인다: `useTypedBeforeReady(ref, value, onChange)`. `useImeSearch`를 쓰는 칸은 그 훅의 `inputProps.value`와 `inputProps.onChange`를 넘긴다.
 - 비밀번호 칸은 값을 상태로 옮기지 않는다. 비밀번호는 `value` 없이 두고 제출할 때 폼에서 읽는다. 폼은 `method="post"`로 두어 스크립트 없이 제출돼도 주소에 붙지 않게 한다.
+- 새로고침이나 뒤로 가기로 브라우저가 되살린 글자도 `onChange`로 온다. 주소의 검색어와 다르면 되살린 글자가 이긴다.
+- 이때 `onChange`는 부모의 효과보다 먼저 불리고, `<form onChange>`처럼 바깥에 둔 처리기는 불리지 않는다. 부모의 효과에서 준비하는 ref에 기대지 않는다.
 - 처음부터 글이 든 `Textarea`, 고르는 칸(`select`, 체크박스)은 살리지 못한다.
 
 ## 지도에 함께 쓰는 작은 함수
