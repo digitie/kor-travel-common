@@ -1238,6 +1238,18 @@ async def test_loop_collection_needs_no_dagster(world: World) -> None:
     assert (refused.result, refused.code) == ("rejected", "NOT_FOUND")
 
 
+async def test_loop_collection_shows_the_interval_it_runs_at_now(world: World) -> None:
+    async def slower() -> LoopState:
+        return LoopState(enabled=True, interval=timedelta(minutes=8))
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": slower})
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert (item["current"]["text"], item["default"]["text"]) == ("8분마다", "5분마다")
+    assert item["loop"]["interval_seconds"] == 480 and item["matches_recommended"] is True
+    [line] = (await _get(console, "/collections/timeline"))["loops"]
+    assert line["interval_seconds"] == 480
+
+
 async def test_loop_collection_stays_when_dagster_or_its_record_fails(world: World) -> None:
     async def off() -> LoopState:
         return LoopState(enabled=False, next_run_at=datetime(2026, 12, 23, tzinfo=UTC))

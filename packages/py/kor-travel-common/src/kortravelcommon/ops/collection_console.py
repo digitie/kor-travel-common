@@ -1375,7 +1375,7 @@ class CollectionConsole:
         timeline.loops = [
             OpsTimelineLoop(
                 schedule=spec.name, label=spec.label, enabled=state.enabled if state else None,
-                interval_seconds=int(spec.interval.total_seconds()),
+                interval_seconds=int(_loop_interval(spec, state).total_seconds()),
             )
             for spec, state in zip(self._loops.values(), states, strict=True)
         ]
@@ -1974,12 +1974,19 @@ def _loop_runs(state: LoopState | None) -> list[OpsLoopRun]:
     ]
 
 
+def _loop_interval(spec: LoopCollection, state: LoopState | None) -> timedelta:
+    """지금의 실제 간격. 앱이 따로 주지 않으면 평소 간격이다."""
+    return state.interval if state and state.interval else spec.interval
+
+
 def _loop_item(spec: LoopCollection, state: LoopState | None) -> OpsCollection:
+    interval = _loop_interval(spec, state)
     view = {"cron": "", "text": f"{span_text(spec.interval)}마다", "notes": []}
+    current = {**view, "text": f"{span_text(interval)}마다"}
     owner = "코드나 설정에 정해 둔 간격"
     return OpsCollection(
         schedule=spec.name, label=spec.label, kind=spec.kind, kind_label=KINDS[spec.kind],
-        provides=spec.provides, current=OpsCronView.model_validate(view),
+        provides=spec.provides, current=OpsCronView.model_validate(current),
         default=OpsCronView.model_validate(view),
         recommended=OpsRecommendedCron.model_validate(
             {**view, "reason": f"{owner}입니다.", "decided_by_owner": False}
@@ -1990,7 +1997,7 @@ def _loop_item(spec: LoopCollection, state: LoopState | None) -> OpsCollection:
         next_run_may_skip=False, last_run=None, last_load=None,
         crowded_runs=None, crowd=None, recent_together=None,
         loop=OpsCollectionLoop(
-            interval_seconds=int(spec.interval.total_seconds()),
+            interval_seconds=int(interval.total_seconds()),
             last=next(iter(_loop_runs(state)), None),
             calls_today=state.calls_today if state else None,
             calls_limit=state.calls_limit if state else None,

@@ -238,7 +238,7 @@ class LoopCollection(_Described):
     name: str
     """이 수집의 이름. 일정이나 다른 수집과 겹치지 않아야 하고, 주소에 쓰므로 바꾸지 않는다."""
     interval: timedelta
-    """도는 간격. 화면에 "5분마다"로 보인다."""
+    """평소 간격. 화면에 "5분마다"로 보인다. 지금 다르면 `LoopState.interval`로 준다."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -269,6 +269,8 @@ class LoopState:
     """반복 수집의 지금 상태. 앱이 자기 DB에서 읽어 준다."""
 
     enabled: bool
+    interval: timedelta | None = None
+    """지금의 실제 간격. 앱이 간격을 스스로 늘리고 줄일 때만 준다. 비우면 평소 간격을 보인다."""
     next_run_at: datetime | None = None
     """다음에 돌 시각. 시간대를 함께 준다. 꺼 두었거나 모르면 비운다."""
     calls_today: int | None = None
@@ -280,6 +282,8 @@ class LoopState:
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
             raise ValueError("enabled는 참이나 거짓이어야 합니다.")
+        if not interval_ok(self.interval):
+            raise ValueError("interval은 1초 이상의 timedelta여야 합니다.")
         if self.next_run_at is not None and (
             not isinstance(self.next_run_at, datetime) or self.next_run_at.utcoffset() is None
         ):
