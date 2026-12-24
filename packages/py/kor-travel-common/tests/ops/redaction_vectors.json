@@ -13,6 +13,14 @@
       "expected": "DETAIL:  Failing row contains ([REDACTED])"
     },
     {
+      "input": "DETAIL:  Failing row contains (7, first line\nsecond line, null).\nCONTEXT:  COPY memo, line 3",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\nCONTEXT:  COPY memo, line 3"
+    },
+    {
+      "input": "Failing row contains (7, cut off\nnext message",
+      "expected": "Failing row contains ([REDACTED])\nnext message"
+    },
+    {
       "input": "상세정보:  실패한 자료: (7, 김, null)",
       "expected": "상세정보:  실패한 자료: ([REDACTED])"
     },

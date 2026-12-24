@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any, TypedDict
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from .dagster_diagnostics import ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES
+from .dagster_diagnostics import TERMINAL_RUN_STATUSES, UNFINISHED_RUN_STATUSES
 
 GraphQL = Callable[[str, dict[str, object]], Awaitable[dict[str, Any]]]
 """Dagster에 질의를 보내고 응답 본문 전체(``{"data": …, "errors": …}``)를 돌려주는 앱의 함수.
@@ -154,7 +154,7 @@ OPS_RUN_ACTION_NAMES: dict[RunAction, str] = {
 """운영 콘솔 동작 이름(설계 §4.9) — tier는 `ops.actions.DEFAULT_ACTION_TIERS`."""
 
 _CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED", "SUSPENDED"})
-_IN_PROGRESS = ACTIVE_RUN_STATUSES
+_IN_PROGRESS = UNFINISHED_RUN_STATUSES
 
 
 class RunControlError(RuntimeError):

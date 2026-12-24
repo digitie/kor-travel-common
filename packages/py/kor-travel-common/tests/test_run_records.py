@@ -14,6 +14,7 @@ from kortravelcommon import run_records
 from kortravelcommon.run_records import RunRecords
 from kortravelcommon.schedule_apply import (
     LoadedSchedule,
+    most_together,
     read_last_runs,
     read_run_history,
     read_run_seconds,
@@ -175,6 +176,21 @@ async def test_an_ended_run_does_not_go_back() -> None:
     late = {**dagster.runs[0], "status": "STARTED"}
     records._merge({("ours", "a"): [late]})
     assert (await records.last([("ours", "a")]))["ours", "a"]["status"] == "SUCCESS"
+
+
+@pytest.mark.anyio
+async def test_a_run_whose_end_changes_later_is_counted_once() -> None:
+    dagster = Dagster()
+    dagster.move(run := dagster.add("a"), "STARTED")
+    dagster.clock += 60
+    dagster.move(run, "FAILURE")
+    records = dagster.records()
+    await records.history()
+    dagster.clock += 60
+    dagster.move(run, "FAILURE")  # 감시가 실패로 적은 뒤 프로세스가 끝을 다시 적었다.
+    past = await records.history()
+    assert [item.end for item in past] == [dagster.clock]
+    assert most_together(past) == {("ours", "a"): 1}
 
 
 @pytest.mark.anyio

@@ -393,13 +393,14 @@ class PastRun:
     job_name: str
     start: float
     end: float
+    run_id: str = field(default="", compare=False)
 
 
 def past_run(location: str, job: str, run: Mapping[str, Any]) -> PastRun | None:
     """시작하고 끝난 실행만."""
     if run["startTime"] is None or run["endTime"] is None:
         return None
-    return PastRun(location, job, run["startTime"], run["endTime"])
+    return PastRun(location, job, run["startTime"], run["endTime"], run["runId"])
 
 
 async def read_run_history(

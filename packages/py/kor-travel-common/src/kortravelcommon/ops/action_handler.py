@@ -152,7 +152,7 @@ class _Response:
         data = OpsActionOutcome(
             action_id=record.action_id, action=record.action,
             target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
-            result=cast(Any, record.result), effect=_shown_effect(record),
+            result=cast(Any, record.result), effect=shown_effect(record),
             reason_code=record.reason_code,
         )
         return JSONResponse(
@@ -165,8 +165,8 @@ class _Response:
         )
 
 
-def _shown_effect(record: ActionRecord) -> dict[str, Any] | None:
-    """이름만 있으면 결과가 없는 것과 같다."""
+def shown_effect(record: ActionRecord) -> dict[str, Any] | None:
+    """응답에 실을 `effect`. 이름만 있으면 결과가 없는 것과 같다."""
     return record.effect if set(record.effect or ()) - {"actor_name"} else None
 
 
@@ -179,7 +179,7 @@ def _record_model(record: ActionRecord) -> OpsActionRecord:
         actor=record.actor, actor_name=record.actor_name, tier=cast(Any, record.tier),
         dry_run=record.dry_run, state="done" if lost else cast(Any, record.state),
         result="unknown" if lost else cast(Any, record.result),
-        reason_code=record.reason_code, reason=record.reason, effect=_shown_effect(record),
+        reason_code=record.reason_code, reason=record.reason, effect=shown_effect(record),
         attempt=record.attempt, request_id=record.request_id, created_at=record.created_at,
         updated_at=record.updated_at, resolved_by=cast(Any, record.resolved_by),
         resolution_actor=record.resolution_actor, resolution_reason=record.resolution_reason,
