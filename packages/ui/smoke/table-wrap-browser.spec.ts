@@ -96,6 +96,45 @@ for (const width of [320, 390, 767]) {
   }
 }
 
+// 표가 다 들어가지 않는 폭은 카드로 보여 옆으로 밀지 않고 "바꾸기"를 누른다. 1280px부터는 표다.
+for (const width of [1024, 1100, 1279, 1280]) {
+  test(`수집 목록은 옆 메뉴를 펼쳐도 바꾸기가 화면 안에 있다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await expect(page.getByRole(width < 1280 ? "list" : "table", { name: "수집", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const change = page.getByRole("button", { name: /주기 바꾸기$/ });
+    await expect(change).toHaveCount(3);
+    const list = page.getByRole(width < 1280 ? "list" : "table", { name: "수집", exact: true });
+    const room = await list.evaluate((node) => { const box = node.parentElement!.getBoundingClientRect(); return { left: box.left, right: box.right, over: node.parentElement!.scrollWidth - node.parentElement!.clientWidth }; });
+    expect(room.over).toBeLessThanOrEqual(0);
+    expect(room.right).toBeLessThanOrEqual(width);
+    for (const button of await change.all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(room.left);
+      expect(box.x + box.width).toBeLessThanOrEqual(room.right);
+    }
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
+}
+
+test.describe("넓은 터치 화면", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+  test("호출 표와 로그 표의 단추와 상세 링크는 44px 이상이다", async ({ page }) => {
+    await page.goto("/table-wrap-contracts");
+    await expect(page.locator('[data-part="로그"] table')).toContainText("원천이 요청을 거절해서");
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    for (const part of ["나가는 호출", "나가는 호출(상세 링크)", "들어온 요청", "로그"]) {
+      const heights = await page.locator(`[data-part="${part}"] tbody :is(button, a[aria-label$="상세"])`).evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect(heights.length, part).toBeGreaterThan(0);
+      expect(Math.min(...heights), part).toBeGreaterThanOrEqual(44);
+    }
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
+});
+
 // 넓은 화면은 옆 메뉴를 펼친 폭에서 잰다. 1280px이 가장 좁다.
 for (const width of [1280, 1440]) {
   test(`옆 메뉴를 펼친 넓은 화면의 공용 표도 같다 (${width}px)`, async ({ page }) => {
@@ -112,7 +151,8 @@ for (const width of [1280, 1440]) {
     for (const part of ["나가는 호출", "나가는 호출(상세 링크)"]) {
       const heights = await page.locator(`[data-part="${part}"] tbody tr`).first().locator("td").last().locator("a, button").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
       expect.soft(heights, part).toHaveLength(2);
-      expect.soft(heights[0], part).toBe(heights[1]);
+      // 마우스로 쓰는 넓은 화면은 작은 단추 그대로다.
+      expect.soft(heights, part).toEqual([24, 24]);
     }
   });
 

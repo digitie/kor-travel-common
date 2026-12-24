@@ -75,7 +75,8 @@ function CollectionTable({ items, now, links, onEdit }: {
   const locked = (item: OpsCollection) => { const reason = lockedText(item); return reason && <LockedReason reason={reason} />; };
   return (
     <>
-      <div className="hidden lg:block">
+      {/* 표는 옆 메뉴를 펼친 1280px부터 다 들어간다. 그보다 좁으면 "바꾸기"가 밀려나 카드로 보인다. */}
+      <div className="hidden xl:block">
         <Table aria-label="수집">
           <TableHeader><TableRow>{["수집", "간격과 시각", "다음 실행", "최근 실행", "최대 메모리", "겹침"].map((name) => <TableHead key={name}>{name}</TableHead>)}<TableHead><span className="sr-only">바꾸기</span></TableHead></TableRow></TableHeader>
           <TableBody>{items.map((item) => (
@@ -91,7 +92,7 @@ function CollectionTable({ items, now, links, onEdit }: {
           ))}</TableBody>
         </Table>
       </div>
-      <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 lg:hidden">{items.map((item) => (
+      <ul aria-label="수집" className="m-0 list-none divide-y divide-kt-border p-0 xl:hidden">{items.map((item) => (
         <li key={item.schedule} className="grid grid-cols-[minmax(0,1fr)] gap-2 py-3 text-sm first:pt-0">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 break-keep wrap-anywhere"><OpsLink href={links.detail(item.schedule)} className="font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center">{item.label}</OpsLink> <span className="text-xs text-kt-text-secondary">{item.kind_label}</span></span>
@@ -99,7 +100,7 @@ function CollectionTable({ items, now, links, onEdit }: {
           </div>
           {locked(item)}
           <CollectionInterval item={item} />
-          <dl className={cn(SMALL_LIST, "tabular-nums")}>
+          <dl className={cn(SMALL_LIST, "tabular-nums lg:grid-cols-[repeat(2,minmax(0,min(5.5rem,17%))_minmax(0,1fr))]")}>
             <dt>다음 실행</dt><dd><NextRun item={item} now={now} /></dd>
             <dt>최근 실행</dt><dd><LastRun run={item.last_run} now={now} /></dd>
             <dt>최대 메모리</dt><dd><PeakMemory item={item} inline /></dd>

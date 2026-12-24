@@ -133,7 +133,7 @@ function JsonButton<T>({ value, title = "JSON 보기", label = "JSON", className
   const trigger = React.useRef<HTMLButtonElement>(null);
   return (
     <>
-      <Button ref={trigger} type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={cn("max-md:min-h-11", className)}
+      <Button ref={trigger} type="button" variant="ghost" size="xs" data-slot="ops-json-button" className={cn("max-md:min-h-11 pointer-coarse:min-h-11", className)}
         aria-label={title} onClick={() => setOpen(true)}>
         {label}
       </Button>
