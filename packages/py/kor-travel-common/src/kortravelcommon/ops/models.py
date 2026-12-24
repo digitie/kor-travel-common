@@ -1612,8 +1612,33 @@ class OpsCollectionCrowd(_Model):
     """그때 함께 도는 수집의 이름."""
 
 
+class OpsCollectionOften(_Model):
+    """지난 실행 기록으로 본, 많이 겹치는 날의 빈도. 살펴보는 7일 안에 도는 날만 센다."""
+
+    text: str | None
+    """`이틀에 한 번쯤`처럼 적는다. 드물거나 `runs`가 `needed`보다 적으면 null이다."""
+    runs: int
+    """계산에 쓴 이 수집의 성공 기록 수."""
+    needed: int
+    """빈도를 말하는 데 필요한 기록 수. 모자라면 겹침은 평소 시간으로만 계산한 값이다."""
+
+
+class OpsCollectionTargets(_Model):
+    """감지기가 대상마다 정한 간격으로 도는 수집의 요약. 정본은 앱이고 여기서는 읽기만 한다."""
+
+    count: int | None
+    """켜진 대상의 수. 앱이 읽지 못하면 null이다."""
+    due: int | None
+    """이미 확인할 때가 된 대상의 수."""
+    min_interval_seconds: int | None
+    max_interval_seconds: int | None
+    next_check_at: Instant | None
+    """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각."""
+
+
 class OpsCollection(_Model):
     schedule: str
+    """일정의 이름. 감지기로 도는 수집은 앱이 정한 수집의 이름이다."""
     label: str
     kind: str
     kind_label: str
@@ -1634,6 +1659,10 @@ class OpsCollection(_Model):
     """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
     crowd: OpsCollectionCrowd | None
     """많이 겹치는 회차가 없거나 계산할 수 없으면 null이다."""
+    often: OpsCollectionOften | None = None
+    """겹침을 계산할 수 없으면 null이다."""
+    targets: OpsCollectionTargets | None = None
+    """감지기로 도는 수집에만 있다. 이런 수집은 주기를 바꿀 수 없고 다음 회차가 없다."""
     recent_together: int | None
     """최근 사흘에 실제로 가장 많이 함께 돈 수(자신 포함). 아직 모르면 null이다."""
     edit: OpsCollectionEdit
@@ -1727,6 +1756,7 @@ class OpsPreviewSide(_Model):
     calls_per_day: int | None
     crowded: list[str]
     """7일 안에 많이 겹치는 회차. 돌 때마다 그러면 `HH:MM`, 아니면 `12월 28일(월) HH:MM`."""
+    often: OpsCollectionOften | None = None
     next_run_at: Instant | None
 
 
