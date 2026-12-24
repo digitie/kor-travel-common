@@ -21,7 +21,7 @@
 - 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.
 - 실행 상태 `SUSPENDED`를 "외부 작업 대기"로 보이고, 막힌 이유 `POLICY_DISABLED`와 `TARGETED_POLICY_DISABLED`의 문구를 더했다.
 - 운영 개요의 링크, `OpsRefLink`, `OpsLink`가 768px보다 좁은 화면에서는 마우스로도 44px다.
-- **앱의 API 프로세스 안에서 도는 수집도 수집 목록과 상세, 시간표에 보인다.** `LoopCollection`으로 적고 `CollectionConsole(loops=…)`에 상태를 읽는 함수를 준다([채택](docs/runbooks/dagster-adoption.md#앱의-프로세스-안에서-도는-수집)). 보기만 하며 겹침에는 세지 않는다. 수집 응답에 `loop`, `loop_runs`, `loops`가 늘어난다. OpenAPI를 커밋한 앱은 다시 만든다.
+- **앱의 API 프로세스 안에서 도는 수집도 수집 목록과 상세, 시간표에 보인다.** `LoopCollection`으로 적고 `CollectionConsole(loops=…)`에 상태를 읽는 함수를 준다([채택](docs/runbooks/dagster-adoption.md#앱의-프로세스-안에서-도는-수집)). 목록에는 간격, 다음 실행, 최근 실행의 결과와 까닭을, 상세에는 오늘 쓴 호출, 앱이 정한 하루 상한, 최근 실행 30개를 보인다. 시간표에는 하루를 잇는 한 줄로 그리고 겹침에는 세지 않는다. 화면에서 바꾸지는 못한다. 수집 응답에 `loop`, `loop_runs`, `loops`가 늘어난다. OpenAPI를 커밋한 앱은 다시 만든다.
 - 좁은 터치 화면에서 상단 바의 오른쪽 끝에 도움말이나 복사 단추가 오면 페이지가 가로로 2px 넘치던 것을 고쳤다.
 - 320px에 글자 200%일 때 터치 화면의 수집 카드에서 이름이 잘릴 수 있던 것을 고쳤다.
 - `StatStrip`이 칸 사이의 선을 칸의 `::before`로 그린다. 앱이 칸의 `padding-left`를 지워도 글이 잘리지 않는다. 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다.
