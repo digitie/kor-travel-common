@@ -443,6 +443,7 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
   - 스크롤한 내용 위에서 아래로 밀면 시트는 그대로이고 내용만 스크롤된다.
   - 입력 칸에 자판이 열린 채 밀어도 시트가 움직이지 않는다.
   - 줄을 끄는 손잡이와 가로로 미는 줄이 전처럼 움직인다.
+  - 지도 틀(`map-shell`)을 쓰는 화면은 눕혀서도 본다. 왼쪽 패널의 글과 단추가 노치에 가려지지 않는다.
 - `StatStrip`에 선을 그리려고 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다.
 - transport의 유가 화면
   - 차트 둘은 `useChartColors`와 `useChartTimeKeys`, 길찾기와 공유는 `map-directions`와 `share-text`, 묶음 확대는 `useClusterZoom`을 쓴다. 위치는 `requestUserPosition({ limitMs: Infinity })`로 지금처럼 늦은 답도 받는다.
