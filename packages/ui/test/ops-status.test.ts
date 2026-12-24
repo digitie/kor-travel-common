@@ -37,7 +37,7 @@ describe("운영 상태 레지스트리", () => {
     expect(opsStatus("run", "STALLED")).toEqual({ label: "정체 의심", tone: "warning" });
     expect(opsStatus("sensor", "RUNNING")).toEqual({ label: "사용", tone: "success" });
     expect(opsStatus("freshness", "unknown").tone).toBe("warning");
-    expect(opsStatus("action_result", "unknown")).toEqual({ label: "결과 확인 필요", tone: "warning" });
+    expect(opsStatus("action_result", "unknown")).toEqual({ label: "결과 미확정", tone: "warning" });
     expect(opsStatus("log_level", "CRITICAL").tone).toBe("destructive");
     expect(opsStatus("flag", "quota_near")).toEqual({ label: "한도 임박", tone: "warning" });
     expect(opsStatus("call", "no_response")).toEqual({ label: "응답 없음", tone: "destructive" });

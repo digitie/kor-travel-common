@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // parity §3.1: 매개변수 명세·대상 재정의·확인 대화 입력·결과 미상 고정 지속·감사 이력·운영자 확정·스케줄 cron override.
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpsActionParam, OpsActionRecord, OpsScheduleItem } from "../src/ops-contract.gen";
 import { buildActionParams, initialParamDraft, splitList, validateCron, visibleParams } from "../src/ops-action-params";
@@ -159,10 +159,24 @@ describe("동작 이력·운영자 확정", () => {
       resolved_by: "operator", resolution_actor: "op2", resolution_reason: "Dagster 화면에서 확인" }]} resolve={vi.fn()} />);
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows[0]!.textContent).toContain(RECORD.action_id);
-    expect(rows[0]!.textContent).toContain("결과 확인 필요");
+    expect(rows[0]!.textContent).toContain("결과 미확정");
     expect(within(rows[0]!).getByRole("button", { name: "결과 확인 처리" })).toBeTruthy();
     expect(within(rows[1]!).queryByRole("button", { name: "결과 확인 처리" })).toBeNull();
     expect(rows[1]!.querySelector('[data-resolved-by="operator"]')?.textContent).toContain("확인자 op2");
+  });
+
+  it("요청자는 이름으로 보이고 확정에는 원래 값을 넘긴다", async () => {
+    const resolve = vi.fn(async () => ({ result: "blocked" as const, reason_code: "OPERATOR_CONFIRMED_NOT_APPLIED" }));
+    render(<ActionHistory items={[{ ...RECORD, actor_name: "김운영" }]} resolve={resolve} />);
+    expect(screen.getByText("김운영")).toBeTruthy();
+    expect(screen.queryByText("op1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "결과 확인 처리" }));
+    fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "not_applied" } });
+    fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: "스케줄이 그대로임" } });
+    fireEvent.click(dialogConfirm());
+    await waitFor(() => expect(resolve).toHaveBeenCalled());
+    expect(JSON.stringify(resolve.mock.calls[0])).toContain("op1");
+    expect(JSON.stringify(resolve.mock.calls[0])).not.toContain("김운영");
   });
 
   it("확정은 결과 선택과 사유 5자가 있어야 보내진다", async () => {

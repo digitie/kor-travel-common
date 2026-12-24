@@ -85,7 +85,7 @@ export const OPS_STATUS_TABLE: Readonly<Record<OpsStatusDomain, Table>> = {
     accepted: e("접수됨", "success"),
     unchanged: e("변경 없음", "neutral"),
     blocked: e("막힘", "warning"),
-    unknown: e("결과 확인 필요", "warning"),
+    unknown: e("결과 미확정", "warning"),
     rejected: e("거부됨", "destructive"),
   },
   alert: {

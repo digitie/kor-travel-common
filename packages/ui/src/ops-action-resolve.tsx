@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 결과 미상(`unknown`) 동작의 운영자 확정 대화(`POST {ops}/actions/{action_id}/resolve`, parity §3.1). 감사 이력 표와
-// 동작 버튼(결과 확인 필요 상태)이 함께 쓴다. 같은 요청을 다시 보내지 않고 대상의 실제 상태를 확인한 결과를 남긴다.
+// 동작 버튼(결과 미확정 상태)이 함께 쓴다. 같은 요청을 다시 보내지 않고 대상의 실제 상태를 확인한 결과를 남긴다.
 "use client";
 
 import * as React from "react";

@@ -344,6 +344,19 @@ it("바꾸기 창에 앱이 준 class를 더한다", async () => {
   expect(await screen.findByRole("dialog")).toHaveClass("app-dialog");
 });
 
+it("다음 실행을 모르면 까닭을 보이고, 까닭이 없으면 전처럼 줄표다", async () => {
+  const none = { next_run_at: null } as const;
+  answers.items = [item({ ...none, next_run_missing: "not_registered" }), item({ ...none, schedule: "b", label: "나", next_run_missing: "unread" }),
+    item({ ...none, schedule: "c", label: "다" }), item({ ...none, schedule: "d", label: "라", enabled: false, next_run_missing: null })];
+  render(<OpsCollectionsScreen {...props()} />);
+  const [, ...rows] = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row");
+  const shown = rows.map((row) => row.textContent!);
+  expect(shown[0]).toContain("등록되지 않음");
+  expect(shown[1]).toContain("읽지 못함");
+  expect(shown[2]).toContain("—");
+  expect(shown[3]).toContain("꺼 둠");
+});
+
 it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 돈 수를 보인다", async () => {
   answers.items = [item(), item({ schedule: "air", label: "대기질", crowded_runs: 0, crowd: null, recent_together: 3 }), item({ schedule: "x", label: "모름", crowded_runs: null, crowd: null, recent_together: null })];
   render(<OpsCollectionsScreen {...props()} />);

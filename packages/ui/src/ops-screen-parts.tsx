@@ -32,7 +32,7 @@ export type OpsActionHandlers = {
   onResult?: (response: OpsActionRunResponse, request: { actionId: string; action: string; target: OpsActionTarget; dryRun: boolean }) => void;
   /** 동작 이름. 기본은 `opsActionLabel`(서버 `label_key`가 있으면 그 키를 먼저 넘긴다). */
   label?: (allowed: OpsAllowedAction) => string | undefined;
-  /** 결과 미상 운영자 확정(`POST {ops}/actions/{id}/resolve`). 주면 결과 확인 필요 상태에서 확정 대화가 보인다. */
+  /** 결과 미상 운영자 확정(`POST {ops}/actions/{id}/resolve`). 주면 결과 미확정 상태에서 확정 대화가 보인다. */
   resolve?: OpsActionResolve;
 };
 
@@ -520,7 +520,7 @@ export function OpsLink({ href, children, className, label }: {
 }) {
   const safe = opsSafeHref(href);
   if (!safe) return <span className={className}>{children}</span>;
-  return <a href={safe} aria-label={label} className={cn("underline-offset-2 hover:underline pointer-coarse:inline-block pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:content-center", className)}>{children}</a>;
+  return <a href={safe} aria-label={label} className={cn("underline-offset-2 hover:underline max-md:inline-block max-md:min-h-11 max-md:min-w-11 max-md:content-center pointer-coarse:inline-block pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:content-center", className)}>{children}</a>;
 }
 
 /** 영구 거부와 자동 재접속을 구분한다. 서버 원문이나 임의 메시지는 표시하지 않는다. */

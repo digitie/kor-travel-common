@@ -289,7 +289,7 @@ describe("정책 편집기", () => {
     expect(calls[0]).toMatchObject({ target: targetB, params: { values: { interval_seconds: 900, targeted: "deny", note: "B2" } } });
   });
 
-  it("결과 확인 필요(unknown) 뒤에는 막힌 상태여도 결과 확인·다시 시도가 남는다", async () => {
+  it("결과 미확정(unknown) 뒤에는 막힌 상태여도 결과 확인·다시 시도가 남는다", async () => {
     const run = vi.fn(async () => ({ result: "unknown" as const }));
     const h: OpsActionHandlers = { run, checkStatus: vi.fn(async () => ({ result: "unknown" as const })) };
     const { rerender } = render(<PolicyEditor documentKey="kma" document={policyDoc} target={target} handlers={h} allowed={policyAllowed} />);
@@ -299,7 +299,7 @@ describe("정책 편집기", () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "정책 저장" })); });
     // 서버 revision이 바뀌어 충돌로 막혀도 미확정 의도의 조작은 그대로 보인다.
     rerender(<PolicyEditor documentKey="kma" document={{ ...policyDoc, revision: "6" }} target={target} handlers={h} allowed={policyAllowed} />);
-    expect(screen.getByText("결과 확인 필요")).toBeTruthy();
+    expect(screen.getByText("결과 미확정")).toBeTruthy();
     expect(screen.getByRole("button", { name: "결과 확인" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "다시 시도" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "정책 저장" })).toBeDisabled();

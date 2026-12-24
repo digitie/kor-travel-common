@@ -123,7 +123,7 @@
 | `freshness` | `fresh` 신선(success) · `due` 갱신 임박(info) · `stale` SLA 초과(warning) · `failing` 연속 실패(destructive) · `unknown` 확인 불가(warning) |
 | `flag`(배지, 여러 개 가능) | `override` 코드 기본값과 다름(warning) · `overdue` tick 지연(warning) · `held` 동결·순환 중(info) · `quarantined` 격리(warning) · `cooldown` 대기 시간(info) · `quota_exhausted` 한도 소진(warning) |
 | `source` | `ok` 정상(success) · `stale` 오래됨(warning) · `unavailable` 확인 불가(warning) |
-| `action_result` | `accepted` 접수됨(success) · `unchanged` 변경 없음(neutral) · `blocked` 막힘(warning) · `unknown` 결과 확인 필요(warning) · `rejected` 거부됨(destructive) |
+| `action_result` | `accepted` 접수됨(success) · `unchanged` 변경 없음(neutral) · `blocked` 막힘(warning) · `unknown` 결과 미확정(warning) · `rejected` 거부됨(destructive) |
 | `alert` | `open` 열림(destructive) · `acked` 확인함(warning) · `muted` 음소거(neutral) · `resolved` 해소(success) |
 | `delivery` | `sent` 보냄(success) · `failed` 실패(destructive) · `suppressed` 억제(neutral) · `disabled` 꺼짐(neutral) · `pending` 전송 대기(info) |
 | `tick` | `STARTED` 진행 중(info) · `SUCCESS` 성공(success) · `FAILURE` 실패(destructive) · `SKIPPED` 건너뜀(neutral) |
