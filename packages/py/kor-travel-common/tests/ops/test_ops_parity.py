@@ -22,7 +22,7 @@ from kortravelcommon.ops.action_handler import (
     build_action_router,
 )
 from kortravelcommon.ops.action_params import validate_action_params, validate_cron
-from kortravelcommon.ops.action_store import ActionBegin
+from kortravelcommon.ops.action_store import ActionBegin, ActionRecord
 from kortravelcommon.ops.actions import action_tiers, dagster_submission_key, is_extension_action
 from kortravelcommon.ops.context import action_id_var
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered
@@ -183,9 +183,13 @@ def record(**values):
         resolved_by="operator",
         resolution_actor="op2",
         resolution_reason="확인",
+        request_fingerprint="f" * 64,
+        lease_until=None,
+        params={},
+        recovered_request_id=None,
     )
     base.update(values)
-    return SimpleNamespace(**base)
+    return ActionRecord(**base)
 
 
 @pytest.fixture

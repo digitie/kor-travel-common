@@ -102,6 +102,7 @@ def test_run_phase_matches_ops_without_interpreting_unknown_as_finished():
         expected = "terminal" if status in TERMINAL_STATUSES else "active"
         assert run_phase(status) == expected
     assert run_phase("CANCELING") == "active"
+    assert run_phase("SUSPENDED") == "active"
     assert run_phase("CANCELED") == "terminal"
     for raw in ("MANAGED", "STARTED ", "FAILURE_MESSAGE", None, {}):
         assert run_phase(raw) == "unknown"
