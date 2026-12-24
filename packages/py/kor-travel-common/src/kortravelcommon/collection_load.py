@@ -185,7 +185,7 @@ def running_loads(conn: Connection, tables: tuple[Table, Table]) -> list[Mapping
 
 
 def _measured(loads: Table) -> ColumnElement[bool]:
-    """끝까지 잰 실행. 프로세스가 끝나는 순간에 한 번 잰 것은 메모리가 0이라 기록으로 보지 않는다."""
+    """끝까지 잰 실행. 프로세스가 끝나는 순간에 잰 것은 메모리가 0이라 기록으로 보지 않는다."""
     from sqlalchemy import and_
 
     return and_(loads.c.finished.is_(True), loads.c.peak_rss_bytes > 0)
