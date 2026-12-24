@@ -202,7 +202,7 @@ export function MultiFilterCombobox({
             {selected.map(value => (
               <span key={value} className="inline-flex h-6 max-w-full items-center gap-0.5 rounded-control border border-border bg-surface-subtle pl-2 pr-0.5 text-2xs text-text-primary">
                 <span className="max-w-36 truncate">{value}</span>
-                <button type="button" aria-label={value + " 제거"} className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-control text-text-secondary transition-[color,background-color] duration-fast ease-out before:absolute before:-inset-1 hover:bg-surface-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus active:bg-surface-muted"
+                <button type="button" aria-label={value + " 제거"} className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-control text-text-secondary transition-[color,background-color] duration-fast ease-out before:absolute before:-inset-1 pointer-coarse:before:-inset-3 hover:bg-surface-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus active:bg-surface-muted"
                   onClick={() => box.remove(value)}>
                   <XIcon aria-hidden="true" className="size-3" />
                 </button>

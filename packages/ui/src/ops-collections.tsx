@@ -49,7 +49,7 @@ function Tabs({ active, links }: { active: "list" | "load"; links: OpsCollection
     <nav aria-label="수집 화면" className="inline-flex w-fit items-center rounded-lg bg-muted p-[3px] text-sm">
       {([["list", "일정", links.list], ["load", "부하", links.load]] as const).map(([name, label, href]) => (
         <a key={name} href={href} aria-current={name === active ? "page" : undefined}
-          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-md:min-h-11 max-md:content-center max-md:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
+          className={cn("rounded-md px-2 py-1 font-medium text-kt-text-secondary max-md:min-h-11 max-md:content-center max-md:px-4 pointer-coarse:min-h-11 pointer-coarse:content-center pointer-coarse:px-4", name === active && "bg-card text-kt-text-primary shadow-sm")}>{label}</a>
       ))}
     </nav>
   );

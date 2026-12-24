@@ -21,8 +21,11 @@ const pressed = [
   "forced-colors:aria-pressed:focus-visible:outline-[color:CanvasText]!",
 ].join(" ");
 
+/** 손가락으로 누르는 화면은 폭과 크기 변형에 상관없이 44px 이상이다. 마우스 화면의 촘촘한 높이는 그대로다. */
+const touch = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+
 export const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,translate] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  touch + " group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,translate] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

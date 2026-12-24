@@ -336,7 +336,6 @@ def cron_fires(raw: str, start: _dt.datetime, end: _dt.datetime) -> list[_dt.dat
     return sorted(moments)
 
 
-@lru_cache(maxsize=512)
 def max_daily_runs(raw: str) -> int:
     """하루에 가장 많이 실행되는 날의 실행 수. 400일 안에 한 번도 실행되지 않으면 0이다."""
     parts = _parse(raw)

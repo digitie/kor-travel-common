@@ -84,7 +84,7 @@ function Panel({ panel, headingLevel }: { panel: OpsStatusPanel; headingLevel: n
         </span>
       </div>
       {Boolean(metrics.length || notes.length || panel.details) && (
-        <button type="button" className="flex min-h-10 max-md:min-h-11 items-center justify-between rounded-md text-left text-sm text-muted-foreground hover:text-foreground"
+        <button type="button" className="flex min-h-10 max-md:min-h-11 pointer-coarse:min-h-11 items-center justify-between rounded-md text-left text-sm text-muted-foreground hover:text-foreground"
           aria-label={[expanded ? "상세 접기" : "상세 보기", panel.label].join(" ")} aria-expanded={expanded} aria-controls={regionId} onClick={() => setExpanded(value => !value)}>
           <span>{expanded ? "상세 접기" : "상세 보기"}</span>
           <span className="text-lg" aria-hidden="true">{expanded ? "−" : "+"}</span>

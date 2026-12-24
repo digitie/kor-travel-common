@@ -72,7 +72,7 @@ export function RunStrip({ runs, runHref, className }: {
           <li key={run.run_id} data-slot="ops-run-strip-item" data-value={run.status} data-tone={entry.tone} title={text}>
             {href
               ? <a href={href} data-roving="" tabIndex={index === last ? 0 : -1} aria-label={`실행 상세: ${text}`}
-                className="flex min-h-6 min-w-6 max-md:min-h-11 items-center justify-center rounded-sm">{cell}</a>
+                className="flex min-h-6 min-w-6 max-md:min-h-11 pointer-coarse:min-h-11 items-center justify-center rounded-sm">{cell}</a>
               : <span className="block px-px py-1">{cell}<span className="sr-only">{text}</span></span>}
           </li>
         );

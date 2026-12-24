@@ -27,6 +27,9 @@ export interface DagsterOperationsProps {
   renderRunDetail?: (run: DagsterRun | null) => ReactNode;
 }
 
+/** 손가락으로 누르는 화면에서는 44px 높이로 눌린다. */
+const LINK = "inline-link pointer-coarse:inline-block pointer-coarse:min-h-11 pointer-coarse:content-center";
+
 
 /** 검색·집계는 전체 결과, DOM 행은 페이지 단위로 제한한다. */
 export const DAGSTER_RUN_PAGE_SIZE = 50;
@@ -85,7 +88,7 @@ function RunList({ snapshot, jobLabel, runUrl, selectedId, onSelect, now }: RunL
     if (id === "job") return <RunName run={run} label={jobLabel(run.jobName)} selected={run.runId === selectedId} onSelect={onSelect ? () => onSelect(run.runId) : undefined} />;
     if (id === "start") return dateTime(run.startTime);
     if (id === "end") return dateTime(run.endTime);
-    return <a className="inline-link" href={runUrl(run.runId)} target="_blank" rel="noreferrer">Dagster에서 열기 <span aria-hidden="true">↗</span></a>;
+    return <a className={LINK} href={runUrl(run.runId)} target="_blank" rel="noreferrer">Dagster에서 열기 <span aria-hidden="true">↗</span></a>;
   }
   const empty = snapshot ? "최근 Dagster 실행이 없습니다." : "실행 기록을 불러오는 중…";
   return <section className="panel dagster-runs">
@@ -113,7 +116,7 @@ function RunDetail({ run, jobLabel, now, runUrl, render }: { run: DagsterRun | n
     <dl><dt>시작</dt><dd>{dateTime(run.startTime)}</dd><dt>종료</dt><dd>{dateTime(run.endTime)}</dd>
       <dt>{run.maxRuntimeSeconds === undefined ? "지연 판단 기준" : "실행 상한"}</dt><dd>{runtimeLabel(run)}</dd></dl>
     {run.errorMessage ? <p className="dagster-run-error">{run.errorMessage}</p> : null}
-    <a className="inline-link" href={runUrl(run.runId)} target="_blank" rel="noreferrer">선택한 실행을 Dagster에서 열기 ↗</a>
+    <a className={LINK} href={runUrl(run.runId)} target="_blank" rel="noreferrer">선택한 실행을 Dagster에서 열기 ↗</a>
   </div> : <p className="empty">목록에서 실행을 선택하면 상세를 확인할 수 있습니다.</p>}</>;
 }
 type ScheduleEntry = { schedule: DagsterSchedule; repository: DagsterRepository; identity: string };
@@ -130,7 +133,7 @@ function ScheduleDetail({ schedule, url }: { schedule: DagsterSchedule; url: str
     {schedule.lastTick ? <div><span>최근 tick</span><TickDetail tick={schedule.lastTick} /></div> : null}
     {schedule.overdue ? <div className="warn-text">조회 시점에 예정된 tick이 지연되었습니다.</div> : null}
     <div><span>실행 주기(원본)</span><code>{schedule.cron ?? "—"}</code></div>
-    <div><span>Dagster</span><a className="inline-link" href={url} target="_blank" rel="noreferrer">스케줄 열기 <span aria-hidden="true">↗</span></a></div>
+    <div><span>Dagster</span><a className={LINK} href={url} target="_blank" rel="noreferrer">스케줄 열기 <span aria-hidden="true">↗</span></a></div>
   </div>;
 }
 function ScheduleList({ entries, snapshot, jobLabel, scheduleUrl }: { entries: ScheduleEntry[]; snapshot: DagsterSnapshot | null; jobLabel: (name: string) => string; scheduleUrl: DagsterOperationsProps["scheduleUrl"] }) {
@@ -197,7 +200,7 @@ export function DagsterOperations({ snapshot, error = "", loading = false, onRef
   function selectRun(id: string) { setLocalSelectedRunId(id); onSelectRun?.(id); }
   return <div className="kt-dagster-operations" data-slot="dagster-operations" data-testid={testId} aria-busy={loading}>
     <div className="panel-head"><button data-slot="dagster-operations-refresh" type="button" onClick={onRefresh} disabled={loading}>새로고침</button>
-      {locationUrl ? <a className="inline-link" href={locationUrl} target="_blank" rel="noreferrer">Dagster UI ↗</a> : null}</div>
+      {locationUrl ? <a className={LINK} href={locationUrl} target="_blank" rel="noreferrer">Dagster UI ↗</a> : null}</div>
     <SnapshotError error={error} snapshot={snapshot} loading={loading} onRefresh={onRefresh} />
     {stalled > 0 ? <div className="error" role="alert">{stalled}개 실행의 경과 시간이 확인 기준을 넘었습니다. 아래 목록에서 &quot;정체 의심&quot; 표시를 확인하세요.</div> : null}
     <Summary snapshot={snapshot} entries={entries} stalled={stalled} />

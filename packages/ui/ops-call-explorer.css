@@ -132,7 +132,7 @@
       text-decoration: underline;
       text-underline-offset: 3px;
     }
-    @media (width < 48rem) {
+    @media (width < 48rem), (pointer: coarse) {
       & :is(a, button) { min-height: 44px; }
       & a[data-slot="ops-ref"] { padding-block: 12px; }
     }

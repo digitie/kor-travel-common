@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import random
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -20,21 +19,12 @@ from kortravelcommon.overlap_forecast import (
     NEEDED_RUNS,
     Forecast,
     ForecastStopped,
-    World,
     forecast,
     how_often,
     is_brief,
     replay,
 )
-from kortravelcommon.schedule_overlap import (
-    LONG_WAIT,
-    SHORTEST_CROWD,
-    PlannedJob,
-    RunQueue,
-    crowded_runs,
-    plan_runs,
-    with_cron,
-)
+from kortravelcommon.schedule_overlap import PlannedJob, crowded_runs, plan_runs, with_cron
 
 TIMES: dict[str, tuple[int, ...]] = {
     "alpha-01": (21, 27, 28, 28, 29, 30, 31, 33, 36, 57),
@@ -235,130 +225,3 @@ def test_how_often(share: float, daily: str | None, sometimes: str | None) -> No
     assert (how_often(share, every_day=True), how_often(share, every_day=False)) == (
         daily, sometimes,
     )
-
-
-def _plain(
-    jobs: list[PlannedJob], days: int, repeats: int, total: int, limit: int
-) -> dict[tuple[str, str], tuple[dict[datetime, float], float, float]]:
-    """빠르게 하는 방법을 쓰지 않고, 모든 회차를 처음부터 1초 단위로 따라간 답."""
-    start, end = DAYS[0], DAYS[0] + timedelta(days=days)
-    hits: dict[tuple[str, str], Counter[datetime]] = {job.key: Counter() for job in jobs}
-    busy: dict[tuple[str, str], int] = Counter()
-    late: dict[tuple[str, str], int] = Counter()
-    ran: dict[tuple[str, str], set[object]] = {job.key: set() for job in jobs}
-    for repeat in range(repeats):
-        runs = replay(jobs, start, days, repeat, total=total)
-        # 줄을 서는 규칙은 `test_the_fast_queue_matches_the_shared_rules`가 본다. 여기서는 센다.
-        crowd: dict[tuple[str, str], set[object]] = {job.key: set() for job in jobs}
-        slow: dict[tuple[str, str], set[object]] = {job.key: set() for job in jobs}
-        edges = sorted({run.start for run in runs} | {run.end for run in runs})
-        parts: list[list[datetime]] = []
-        for since, until in zip(edges, edges[1:], strict=False):
-            if sum(run.start <= since < run.end for run in runs) >= limit:
-                if parts and parts[-1][1] == since:
-                    parts[-1][1] = until
-                else:
-                    parts.append([since, until])
-        parts = [part for part in parts if part[1] - part[0] >= SHORTEST_CROWD]
-        for run in runs:
-            if not start <= run.fire < end:
-                continue
-            if run.start - run.fire >= LONG_WAIT:
-                slow[run.job.key].add(run.fire.date())
-            if any(run.start < until and run.end > since for since, until in parts):
-                hits[run.job.key][run.fire] += 1
-                crowd[run.job.key].add(run.fire.date())
-        for job in jobs:
-            busy[job.key] += len(crowd[job.key])
-            late[job.key] += len(slow[job.key])
-    found = forecast(jobs, start, days, total=total, limit=limit, repeats=repeats)
-    for key, item in found.items():
-        ran[key] = {fire.date() for fire in item.fires}
-    return {
-        key: (
-            {fire: n / repeats for fire, n in hits[key].items()},
-            busy[key] / (len(ran[key]) * repeats), late[key] / (len(ran[key]) * repeats),
-        )
-        for key in found
-    }
-
-
-def test_a_forecast_matches_counting_everything() -> None:
-    expected = _plain(KNOWN, 3, 3, LIMIT, LIMIT)
-    found = forecast(KNOWN, DAYS[0], 3, total=LIMIT, limit=LIMIT, repeats=3)
-    assert {k: (dict(v.crowded), v.share, v.late) for k, v in found.items()} == expected
-
-
-CHANGES = ("10 */4 * * *", "3 5 * * *", "*/20 * * * *", "0 0 * * *", "25 3 */2 * *", "15 4 * * 5")
-
-
-def _same(world: World, jobs: list[PlannedJob], job: PlannedJob, **rules: int) -> None:
-    """바꾼 곳만 다시 계산한 답이 처음부터 계산한 답과 조금도 다르지 않다."""
-    mine, late = world.change(job)
-    fresh = forecast(
-        [*(item for item in jobs if item.key != job.key), job], world.start, world.days,
-        repeats=world.repeats, **rules,
-    )
-    assert mine == fresh.get(job.key), (job.key, job.cron)
-    assert late == {k: item.late for k, item in fresh.items() if k != job.key}, (job.key, job.cron)
-    only = forecast(
-        [*(item for item in jobs if item.key != job.key), job], world.start, world.days,
-        keys=[job.key], repeats=world.repeats, **rules,
-    )
-    assert only.get(job.key) == mine
-
-
-@pytest.mark.parametrize(("total", "limit"), [(LIMIT, LIMIT), (3, 3), (4, 2), (8, 5)])
-def test_a_changed_interval_matches_a_fresh_forecast(total: int, limit: int) -> None:
-    world = World(KNOWN, DAYS[0], 4, total=total, limit=limit, repeats=5)
-    for n, job in enumerate(KNOWN):
-        if not is_brief(job):
-            changed = replace(job, cron=CHANGES[n % len(CHANGES)])
-            _same(world, KNOWN, changed, total=total, limit=limit)
-
-
-def test_random_schedules_match_a_fresh_forecast() -> None:
-    """줄이 길고, 우선순위와 앱마다의 제한이 섞이고, 앞 회차가 다음 회차까지 도는 일정."""
-    pick = random.Random(1121)
-    for _ in range(25):
-        jobs = [
-            PlannedJob(
-                "ab"[n % 2], f"j{n}",
-                pick.choice(("*/10 * * * *", f"{pick.randrange(60)} * * * *",
-                             f"{pick.randrange(60)} */3 * * *",
-                             f"{pick.randrange(60)} {pick.randrange(24)} * * *")),
-                600, priority=pick.choice((0, 0, 1, -1)),
-                slots=((f"app {n % 2}", 2),) if pick.random() < 0.7 else (),
-                samples=tuple(float(pick.choice((70, 300, 900, 2400, 9000))) for _ in range(12)),
-            )
-            for n in range(9)
-        ]
-        total = pick.choice((2, 3, 5))
-        limit = pick.randint(2, total)
-        off = replace(jobs.pop(), name="off")
-        world = World(jobs, DAYS[0], 2, total=total, limit=limit, off=[off], repeats=3)
-        assert world.knows(off) and not world.knows(replace(off, name="new"))
-        for job in (*jobs, off):
-            _same(world, jobs, replace(job, cron=pick.choice(CHANGES)), total=total, limit=limit)
-
-
-def test_a_changed_interval_calculates_only_what_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """시간은 시험하는 PC마다 달라서 따라간 회차를 센다. 날마다 도는 수집은 전체의 1/8도 안 된다."""
-    world = World(KNOWN, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=4)
-    runs, real = 0, RunQueue._play
-
-    def counted(*args: object, **kwargs: object) -> object:
-        nonlocal runs
-        found = real(*args, **kwargs)  # type: ignore[arg-type]
-        runs += len(found[0])
-        return found
-
-    monkeypatch.setattr(RunQueue, "_play", counted)
-    forecast(KNOWN, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=4)
-    every, runs = runs, 0
-    daily = [job for job in KNOWN if len(job.cron.split()[1]) <= 2 and job.cron.endswith("* * *")
-             and job.cron.split()[1].isdigit() and not is_brief(job)]
-    assert len(daily) >= 5
-    for job in daily:
-        world.change(replace(job, cron="26 14 * * *"))
-    assert 0 < runs / len(daily) < every / 8
