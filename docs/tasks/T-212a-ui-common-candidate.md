@@ -1,6 +1,6 @@
-# T-212a UI 0.1 common 검증 후보 보존
+# T-212a UI 0.1 common 검증 후보 보존 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: UI 타입·단위·접근성·pack 설치·후보 보존
 - 선행: T-203, T-204, T-109a
@@ -52,3 +52,7 @@ NOT_RUN(패키지 구현·선행 검증 전). source commit·tag object/peeled c
 ## rollback 또는 release 차단 조건
 
 후보를 바꾸려면 새 번호와 재검증을 사용한다. tag를 이동하거나 같은 evidence의 digest를 덮어쓰지 않는다. 설치·계약·고지·두 빌드 digest 또는 필수 리뷰가 실패하면 DONE으로 바꾸지 않는다. 외부 릴리스 gate는 별도 task에서 닫는다.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

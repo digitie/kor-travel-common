@@ -1,6 +1,6 @@
-# T-109 tokens `v0.1.0-rc.1` → map·weather 검증 → `tokens-v0.1.0` 정식 + SHA256SUMS
+# T-109 tokens `v0.1.0-rc.1` → map·weather 검증 → `tokens-v0.1.0` 정식 + SHA256SUMS — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: consumer-smoke
 - 선행: T-109a, T-010a
@@ -64,3 +64,7 @@ tar -tzf dist/release/kor-travel-tokens-0.1.0-rc.1.tgz || exit 1
 
 - rc 검증 실패 → 원인 수정 후 `-rc.2`(같은 버전 재발행 금지, 태그 삭제 금지). 정식 태그 후 결함 → `0.1.1` patch 발행; 소비자는 `git revert` 1회 + lock 복원.
 - 차단: 시각 diff가 원인 불명으로 남음(D-08 중단 조건), tarball 고지 누락, `SHA256SUMS` 불일치, `consumer-smoke` red, map draft PR 파일 수 >10, `kt_contrast` map 기본값 실패.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

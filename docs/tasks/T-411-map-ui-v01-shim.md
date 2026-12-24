@@ -1,6 +1,6 @@
-# T-411 map: ui v0.1 소형 shim 채택 + `@source` + `verify:frontend-eslint` 집합 갱신
+# T-411 map: ui v0.1 소형 shim 채택 + `@source` + `verify:frontend-eslint` 집합 갱신 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: e2e 30
 - 선행: T-212, T-410
@@ -72,3 +72,7 @@ PR 본문(테스트 수·빌드 로그·6폭 diff), `consumers.pins.json`·`docs
 
 - e2e red 또는 시각 diff 원인 불명 → 머지 금지/revert. shim에 로컬 수정이 필요해지면 ui 패키지 patch 릴리스(`ui-v0.1.x`)로 해결하고 앱 패치는 두지 않는다(2회 이상이면 D-28 배포 방식 재검토 트리거).
 - 이 PR 머지 전 `ui-v0.1.0` 정식 태그를 "map 검증 완료"로 표기하지 않는다(T-212).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

@@ -1,6 +1,6 @@
-# T-206 overlay 세트(Dialog(hasUnsavedInput·viewportProps)·AlertDialog·Popover·Tooltip·Tabs·Breadcrumb·HelpTip) + Table primitive + native Checkbox
+# T-206 overlay 세트(Dialog(hasUnsavedInput·viewportProps)·AlertDialog·Popover·Tooltip·Tabs·Breadcrumb·HelpTip) + Table primitive + native Checkbox — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 단위 테스트
 - 선행: T-205
@@ -68,3 +68,7 @@ PR 본문·`docs/journal.md`에 두 base-ui 버전별 테스트 수·exit code, 
 
 - 컴포넌트 단위 revert. peer는 0.1의 useRender도 쓰므로 overlay revert 시 제거하지 않는다.
 - 차단: 두 base-ui 버전 중 하나 실패, 포커스 복원 실패, Checkbox가 `FormData`에서 빠짐, `data-[state]` 애니메이션 잔존. 하나라도 있으면 T-213 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

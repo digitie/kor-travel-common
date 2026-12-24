@@ -1,6 +1,6 @@
-# T-471 ktdm: Poetry→`uv.lock`·하한 상향·CI 핀 정리 + quality baseline
+# T-471 ktdm: Poetry→`uv.lock`·하한 상향·CI 핀 정리 + quality baseline — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: ci.yml
 - 선행: T-305
@@ -72,3 +72,7 @@ PR URL·CI run·`uv.lock` digest·baseline 위반 표·dry-run 출력을 이 파
 
 - `uv sync --locked` 실패·규범 문서 테스트 실패면 머지 금지; 머지 후 운영 프로비저닝 실패 시 revert + 이전 wheelhouse 유지.
 - `uv.lock` 없이 T-486을 열지 않는다.
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 [T-027](T-027-standards-after-reclassification.md)에서 규칙으로 정한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

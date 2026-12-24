@@ -1,6 +1,6 @@
 # T-012 tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P2
 - Gate: 도구 테스트
 - 선행: T-010, T-011

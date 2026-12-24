@@ -1,6 +1,6 @@
 # T-025 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P1
 - Gate: 패키지 빌드·tarball 설치·2인 리뷰
 - 선행: T-023, T-024

@@ -1,6 +1,6 @@
-# T-462 weather: Tailwind v4 도입(theme+utilities, preflight 제외) + `@theme inline` 1:1 매핑
+# T-462 weather: Tailwind v4 도입(theme+utilities, preflight 제외) + `@theme inline` 1:1 매핑 — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 시각 diff
 - 선행: T-460, T-461
@@ -70,3 +70,7 @@ PR 본문(6폭 diff·빌드 CSS 크기/규칙 수 전후·preflight 부재 grep)
 
 - 원인 불명 diff(특히 `@layer` 순서로 utilities가 기존 규칙을 덮는 경우) → revert, `@source` 범위·layer 선언을 재검토한 뒤 재시도(D-08).
 - T-460(Next 16) 미머지 상태에서는 이 PR을 열지 않는다(PostCSS 파이프라인 검증 대상이 달라짐).
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

@@ -1,6 +1,6 @@
-# T-014 common 테스트 fixture 포트 점검 + ktdm sibling 포트 문서 정합성 요청
+# T-014 common 테스트 fixture 포트 점검 + ktdm sibling 포트 문서 정합성 요청 — 완료 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P3
 - Gate: 외부 확인
 - 선행: 없음
@@ -58,3 +58,7 @@ Git Bash에서 동일(`ss`는 WSL에서 실행).
 
 - 문서만 바뀌므로 `git revert` 1회로 원복한다.
 - ktdm이 다른 소비자 대역을 지정하면 요청 문서 evidence만 갱신한다. common 코드에는 운영 포트 상수를 만들지 않고 fixture 설정을 실행 시 주입한다.
+
+## 종료 (2026-12-25)
+
+Manager의 포트 문서에 앱별 대역과 예외가 적혀 있다.

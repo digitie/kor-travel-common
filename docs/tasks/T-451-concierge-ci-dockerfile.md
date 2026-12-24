@@ -1,6 +1,6 @@
-# T-451 concierge: CI 신설(재사용 워크플로 호출·versions-check) + production `frontend/Dockerfile` 정리
+# T-451 concierge: CI 신설(재사용 워크플로 호출·versions-check) + production `frontend/Dockerfile` 정리 — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: CI
 - 선행: T-401, T-450
@@ -72,3 +72,7 @@ PR URL·CI run URL·기동 확인 출력·e2e 결과를 이 파일 "실행 기�
 
 - CI red 상태로 머지 금지(제로 베이스라 첫 green이 기준선). Dockerfile 기동 실패면 Dockerfile 부분만 분리 revert.
 - T-450 미머지면 `python-quality`의 `uv sync --locked`가 실패하므로 이 PR을 열지 않는다.
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 [T-027](T-027-standards-after-reclassification.md)에서 규칙으로 정한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

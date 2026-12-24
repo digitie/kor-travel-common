@@ -1,6 +1,6 @@
-# T-464 weather: preflight 활성화 + 잔존 도메인 CSS `@layer components` + 마커 색 토큰화 + 셸 문서-코드 불일치 해소
+# T-464 weather: preflight 활성화 + 잔존 도메인 CSS `@layer components` + 마커 색 토큰화 + 셸 문서-코드 불일치 해소 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 시각 diff
 - 선행: T-463
@@ -71,3 +71,7 @@ PR 3개 본문(preflight 예외 표·grep 결과·6폭 diff·문서 diff), `cons
 
 - preflight 활성화로 설명 불가 diff가 남으면 PR 1 revert(D-08 중단 조건).
 - 마커 색 값이 바뀌면(토큰화는 이름만) PR 2 머지 금지.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

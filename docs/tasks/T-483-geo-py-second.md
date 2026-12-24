@@ -1,6 +1,6 @@
-# T-483 geo: py 2차(health alias 병행·securitySchemes+typegen 재생성·admin problem+json opt-in·request-id)
+# T-483 geo: py 2차(health alias 병행·securitySchemes+typegen 재생성·admin problem+json opt-in·request-id) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: openapi drift·gen:types
 - 선행: T-311, T-440
@@ -72,3 +72,7 @@ PR 3개 본문(`--check`·typegen 출력·스펙 diff 요약·계약 테스트 �
 
 - `/v1/healthz` alias 응답이 바뀌면 머지 금지(소비자 probe·Prometheus 갱신 확인 전, D-14). 생성물(`*.gen.ts`) 미동반 스펙 변경도 머지 금지.
 - T-440(`uv.lock`) 미머지 상태에서는 PR 1을 열지 않는다.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

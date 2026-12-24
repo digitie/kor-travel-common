@@ -1,6 +1,6 @@
-# T-211 레지스트리 채널(셸 골격·로그인 페이지·playwright 기준선 템플릿) + `tools/ui_drift.py`(npm 소비자 로컬 패치 탐지)
+# T-211 레지스트리 채널(셸 골격·로그인 페이지·playwright 기준선 템플릿) + `tools/ui_drift.py`(npm 소비자 로컬 패치 탐지) — 종료: 하지 않음 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P3
 - Gate: selftest
 - 선행: T-214
@@ -65,3 +65,7 @@ PR 본문·`docs/journal.md`에 shadcn CLI 버전, 설치 스모크 로그, `uni
 
 - 레지스트리 자산은 Release 자산 삭제가 아니라 다음 태그로만 교체(태그 불변). 도구·fixture는 revert.
 - 차단: 항목이 `@main` URL을 참조, 로그인 템플릿에 세션·비밀 처리 로직 포함, windows `unittest` 실패.
+
+## 종료 (2026-12-25)
+
+앱이 부품을 복사하지 않고 패키지로 쓰므로 복사용 registry와 복사본 비교 도구가 필요 없다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

@@ -1,6 +1,6 @@
-# T-213 ui `v0.2.0`(Button·overlay·Table·DataTable·Pager·Copy/Json/Detail·Header/Form) rc → 정식
+# T-213 ui `v0.2.0`(Button·overlay·Table·DataTable·Pager·Copy/Json/Detail·Header/Form) rc → 정식 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: consumer-smoke·2인 리뷰
 - 선행: T-212, T-213a
@@ -74,3 +74,7 @@ python3 -B -X utf8 tools/validate_document_links.py || exit 1
 
 - rc·정식 태그와 자산은 불변; 결함은 `0.2.1`(additive) 또는 `0.3.0`으로만. 소비자는 PR `git revert` 1회 + lock 복원(D-24)로 v0.1로 돌아간다.
 - 차단: 리뷰 P0/P1 미해결, `Breaking` 절 누락 상태의 계약 변경, map 검증 PR에서 페이지 파일 수정 필요(호출부 전수 수정 회피 원칙 위반), 우회 패치 발견(`tools/ui_drift.py`가 있으면 실행), GPL 검증 소비자 2곳 미만.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

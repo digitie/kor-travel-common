@@ -1,6 +1,6 @@
-# T-481 weather-api: py 1차 채택 + `--check` 전환 + airkorea 스냅샷 정본 결정(L15) + Python 3.11/3.12/3.13 정합
+# T-481 weather-api: py 1차 채택 + `--check` 전환 + airkorea 스냅샷 정본 결정(L15) + Python 3.11/3.12/3.13 정합 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: ci.yml
 - 선행: T-310
@@ -74,3 +74,7 @@ PR 3개 본문(CI run·`--check` 출력·정합 표·L15 결정 링크), `consum
 
 - `--check` 실패 상태 머지 금지; health 경로 응답 형태가 바뀌면(기존 `/health` 소비자 probe) alias 없이는 머지 금지.
 - 스냅샷 삭제 PR은 pytest green + 운영 이미지 빌드 성공 없이는 머지 금지.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

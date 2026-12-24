@@ -1,6 +1,6 @@
-# T-304 C4 health(`/health`·`/readyz`·`/version`·alias 옵션) + C13 time
+# T-304 C4 health(`/health`·`/readyz`·`/version`·alias 옵션) + C13 time — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 단위 테스트
 - 선행: T-302
@@ -70,3 +70,7 @@ uv run mypy --strict src && uv run ruff check src tests && uv run lint-imports
 
 - 패키지 내부 모듈이라 `git revert` 1회로 원복된다.
 - `/health`가 I/O를 수행하거나 alias 없이 legacy 경로가 사라지는 구현이면 `py-v0.1.0-rc`(T-310)에 포함하지 않는다. `time`이 `[api]` 의존을 끌어오면 geo·map import-linter 계약 위반이므로 릴리스 차단.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

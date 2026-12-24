@@ -1,6 +1,6 @@
 # T-507 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P3
 - Gate: 문서·도구 테스트
 - 선행: T-005

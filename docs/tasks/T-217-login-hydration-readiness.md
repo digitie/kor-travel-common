@@ -1,6 +1,6 @@
-# T-217 로그인 폼 hydration 준비 경계
+# T-217 로그인 폼 hydration 준비 경계 — 완료 (2026-12-25, PR #341)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: SSR·hydration 경계 회귀, 기존 UI 전체 단위·타입·빌드, 정규 pack·설치, 독립 2인 리뷰·CI
 - 선행: T-215
@@ -41,3 +41,7 @@ Transport 공개 UI의 로그인 단계에서 차단된 요청이 실제 `POST /
 - JSDOM 회귀는 브라우저·Next event replay·실제 공개 UI 수용을 대체하지 않는다. 후속 Common47 병합·정확 CI8·J/W 독립 두 리뷰 및 Transport6913 후보 HTTP UI32를 수용했다. [최종 정산](../reports/2026-10-27-common47-consumer-ui-closure.md)에 동일 성공 빌드 복제 재실행·원 실패와 한계를 보존한다. 공개 TLS·운영 배포·운영 CPU/RSS는 미수용이므로 IN_PROGRESS를 유지한다.
 원본 checkout의 미커밋 변경과 기존 CPU/Manager 소비자 PR은 수정하지 않는다.
 Common 변경은 이 task의 commit revert, 소비자는 새 tarball 채택 PR revert로 원복한다.
+
+## 종료 (2026-12-25)
+
+공용 로그인 화면에 들어 있고 여덟 앱이 그 화면을 쓴다.

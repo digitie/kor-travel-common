@@ -1,6 +1,6 @@
-# T-422b pinvi admin UI 0.2 부품 채택
+# T-422b pinvi admin UI 0.2 부품 채택 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: pinvi 빌드·단위·e2e·시각 검증·2인 리뷰
 - 선행: T-213, T-422a
@@ -35,3 +35,7 @@ pinvi `codex/T-422b-ui-v02` draft PR 하나(≤30 파일). 부모의 PR B 파일
 ## evidence·rollback 또는 release 차단 조건
 
 현재 NOT_RUN(선행 미완). 소비자 rc/정식 PR·merge SHA·시험 결과를 기록한다. 실패 시 이 PR 한 건을 revert하고 0.1 lock으로 복구한다. P0/P1·계약 파손·필수 검증 미실행이면 merge하지 않는다.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

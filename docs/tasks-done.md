@@ -6,6 +6,105 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-525](tasks/T-525-dialog-footer-tab-order.md) | DONE | P3 | 휴대전화 창 아래 버튼의 화면 순서와 키보드 순서 맞추기 — 종료: 바꾸지 않기로 함 (2026-12-25, PR #341) | 없음 |
+| [T-503](tasks/T-503-adoption-report-2026-q4.md) | DONE | P2 | 회수 지표 1회차 보고 `docs/reports/adoption-2026-Q4.md` 정리 — 종료: T-506으로 합침 (2026-12-25, PR #341) | T-411, T-461 |
+| [T-501](tasks/T-501-release-runbook-rehearsal.md) | DONE | P1 | 릴리스 runbook 1회 완주 검증(rc→소비자 PR→정식→되돌리기 리허설) — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-109, T-212 |
+| [T-486a](tasks/T-486a-ktdm-api-http-health-probe.md) | DONE | P1 | ktdm: map-api·pinvi-api healthcheck를 공통 HTTP probe로 교체 — 종료: 다른 방법으로 대체 (2026-12-25, PR #341) | 없음 |
+| [T-486](tasks/T-486-ktdm-py-second.md) | DONE | P3 | ktdm: py 2차(request-id `trust_incoming=False`·quality baseline) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-471, T-311 |
+| [T-485](tasks/T-485-concierge-py-first.md) | DONE | P2 | concierge: py 1차(export·request-id·quality) + features export 계약 문서화(map provider 동시 수정 계획) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-451, T-311 |
+| [T-484a](tasks/T-484a-pinvi-retry-sensor-for-jobs.md) | DONE | P3 | pinvi: job별 재시도 sensor 5개를 다중 job sensor 1개로(API 정적 목록 포함) — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-484](tasks/T-484-pinvi-py-lock-export-drift.md) | DONE | P2 | pinvi: `uv.lock` CI·Docker 소비 + etl `@main` 제거 + export 파이프라인·drift CI + request-id(additive) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-311, T-420 |
+| [T-483](tasks/T-483-geo-py-second.md) | DONE | P2 | geo: py 2차(health alias 병행·securitySchemes+typegen 재생성·admin problem+json opt-in·request-id) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-311, T-440 |
+| [T-482a](tasks/T-482a-transport-collection-outcome.md) | DONE | P3 | transport-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-25, PR #341) | T-313 |
+| [T-482](tasks/T-482-airport-py-first.md) | DONE | P1 | airport: py 1차 채택 + `code`/`request_id` additive + 스펙 422 정합 + `--check` CI + Docker `uv sync --locked` 정리 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-310 |
+| [T-481](tasks/T-481-weather-api-py-first.md) | DONE | P1 | weather-api: py 1차 채택 + `--check` 전환 + airkorea 스냅샷 정본 결정(L15) + Python 3.11/3.12/3.13 정합 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-310 |
+| [T-480b](tasks/T-480b-map-api-http-health-probe.md) | DONE | P1 | map-api: compose healthcheck를 공통 HTTP probe로 교체 — 종료: 다른 방법으로 대체 (2026-12-25, PR #341) | 없음 |
+| [T-480](tasks/T-480-map-api-py-first.md) | DONE | P1 | map-api: py 1차 채택(export CLI·health·time·quality) + `type` URI·429 코드 정렬 + pinvi/ktdm pin 갱신 PR 동반 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-310 |
+| [T-474](tasks/T-474-ktdm-guard-ref.md) | DONE | P2 | ktdm: guard 호출 SHA를 채택 커밋으로 갱신 — 종료: 더 새 guard로 대체 (2026-12-25, PR #341) | T-024 |
+| [T-473](tasks/T-473-ktdm-ui-partial.md) | DONE | P3 | ktdm: ui 부분 채택(StatStrip·AppErrorPanel·SectionCard; `ops-*` 잔존 허용) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-021, T-472, T-213 |
+| [T-472](tasks/T-472-ktdm-tokens-adoption.md) | DONE | P2 | ktdm: tokens 채택(`@theme`→`--kt-*`·Ember 값 유지·tint 4종) + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-470, T-109 |
+| [T-471](tasks/T-471-ktdm-poetry-to-uv.md) | DONE | P1 | ktdm: Poetry→`uv.lock`·하한 상향·CI 핀 정리 + quality baseline — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-305 |
+| [T-470](tasks/T-470-ktdm-next16-react19-upgrade.md) | DONE | P1 | ktdm: Next 16·React 19·ESLint 9·Node 22 CI 업그레이드(재포맷 금지, recharts 3·`target es5` 실검증, 별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-005 |
+| [T-467](tasks/T-467-weather-guard-ref.md) | DONE | P2 | weather: guard 호출 SHA를 채택 커밋으로 갱신 — 종료: 더 새 guard로 대체 (2026-12-25, PR #341) | T-024 |
+| [T-466](tasks/T-466-weather-admin-kit-adoption.md) | DONE | P2 | weather-admin: admin-kit 채택 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-221 |
+| [T-465](tasks/T-465-weather-navigation-sanitize.md) | DONE | P3 | weather-admin: 로컬 경로 정규화 사본을 공통 export로 교체 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-464](tasks/T-464-weather-preflight-domain-css.md) | DONE | P2 | weather: preflight 활성화 + 잔존 도메인 CSS `@layer components` + 마커 색 토큰화 + 셸 문서-코드 불일치 해소 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-463 |
+| [T-463](tasks/T-463-weather-shell-panels-forms-login.md) | DONE | P1 | weather: 셸/패널·표/폼·로그인 → common 컴포넌트 3분할 PR, 해당 CSS 절 삭제 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-462, T-213 |
+| [T-462](tasks/T-462-weather-tailwind-v4-intro.md) | DONE | P1 | weather: Tailwind v4 도입(theme+utilities, preflight 제외) + `@theme inline` 1:1 매핑 — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-460, T-461 |
+| [T-461](tasks/T-461-weather-tokens-css-swap.md) | DONE | P0 | weather: `app/tokens.css` → `@kor-travel/tokens/tokens.css` + `aliases/map-vocabulary.css` + navy·`--rail`·font 오버라이드 + 매니페스트(6폭 diff 0 evidence) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-109 |
+| [T-460](tasks/T-460-weather-next16-vitest4-node22.md) | DONE | P1 | weather: Next 16·Vitest 4·Node 22 CI·eslint-config-next 16·`moduleResolution: bundler`·react-query 미사용 정리·CI vitest/mypy 추가(별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-005 |
+| [T-454](tasks/T-454-concierge-ui-v02.md) | DONE | P2 | concierge: ui v0.2 채택(18종 shim·base-ui 1.8·`render` 9줄) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-021, T-453, T-213 |
+| [T-453](tasks/T-453-concierge-theme-tokens.md) | DONE | P1 | concierge: hex fallback 블록 제거 → `@config`→`@theme inline` → `--ktc-*`를 `--kt-*` 오버라이드로 + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-451, T-109 |
+| [T-451](tasks/T-451-concierge-ci-dockerfile.md) | DONE | P0 | concierge: CI 신설(재사용 워크플로 호출·versions-check) + production `frontend/Dockerfile` 정리 — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-401, T-450 |
+| [T-450](tasks/T-450-concierge-pyproject-uvlock.md) | DONE | P0 | concierge: `pyproject.toml`·`uv.lock`(`mcp<2` blocked)·ruff/mypy baseline 도입 — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-305 |
+| [T-444](tasks/T-444-geo-baseui-ui-v02.md) | DONE | P2 | geo: radix→base-ui 이관(12파일·`asChild` 17곳) + ui v0.2 채택(셀렉터 diff evidence; VirtualTable 잔류) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-443, T-441, T-213 |
+| [T-443](tasks/T-443-geo-react19.md) | DONE | P2 | geo: React 19 업그레이드(ADR-019 갱신, 별도 PR, 실검증) — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-440 |
+| [T-441](tasks/T-441-geo-theme-unify-tokens.md) | DONE | P1 | geo: `@config` 실효값 빌드 검증 → `@theme` 단일화·`tailwind.config.ts` 삭제 → tokens 채택(`--ui-*` 별칭 유지) + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-109 |
+| [T-440](tasks/T-440-geo-node22-uvlock.md) | DONE | P1 | geo: Node 22 CI + `uv.lock` 도입 + pre-commit rev 정렬 — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-005 |
+| [T-436](tasks/T-436-transport-guard-ref.md) | DONE | P2 | transport: guard 호출 SHA를 채택 커밋으로 갱신 — 종료: 더 새 guard로 대체 (2026-12-25, PR #341) | T-024 |
+| [T-435](tasks/T-435-transport-admin-kit-adoption.md) | DONE | P2 | transport-admin: admin-kit 채택 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-221 |
+| [T-434](tasks/T-434-transport-navigation-sanitize.md) | DONE | P3 | transport-admin: 로컬 경로 정규화 사본을 공통 export로 교체 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-433](tasks/T-433-airport-ts7-exception-hygiene.md) | DONE | P2 | airport: TS 7 예외 등록·ESLint 도입 판정·절대 링크 상대화·prod placeholder 치환·`engines` 선언 — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-005 |
+| [T-432](tasks/T-432-airport-small-ui.md) | DONE | P2 | airport: 소형 ui 채택(백업·collector 패널: Alert·StatStrip·SectionCard·EmptyState) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-431, T-212 |
+| [T-431](tasks/T-431-airport-tokens-adoption.md) | DONE | P1 | airport: tokens 채택(alias 재매핑 유지·`dark-media.css`·contrast baseline) + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-430, T-109 |
+| [T-430](tasks/T-430-airport-wip-merge.md) | DONE | P0 | airport: WIP `codex/shadcn-ui-foundation` 병합(값 유지·`cn`→clsx+twMerge·devDeps 이동·Button D-09 레시피) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | 없음 |
+| [T-424](tasks/T-424-pinvi-guard-ref.md) | DONE | P2 | pinvi: guard 호출 SHA를 채택 커밋으로 갱신 — 종료: 더 새 guard로 대체 (2026-12-25, PR #341) | T-024 |
+| [T-422b](tasks/T-422b-pinvi-admin-ui-v02.md) | DONE | P1 | pinvi admin UI 0.2 부품 채택 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-213, T-422a |
+| [T-422a](tasks/T-422a-pinvi-admin-ui-v01.md) | DONE | P1 | pinvi admin UI 0.1 소형 부품 채택 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-212, T-421 |
+| [T-422](tasks/T-422-pinvi-admin-ui.md) | DONE | P1 | pinvi: ui v0.1/v0.2 채택(`AdminTable` 어댑터 유지·`cn` 재수출·44px 예외 등록·webpack 빌드) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-422a, T-422b |
+| [T-421](tasks/T-421-pinvi-admin-tokens.md) | DONE | P1 | pinvi: admin `--color-admin-*`→`--kt-*` 오버라이드 + `base.scoped.css` + 매니페스트(사용자 표면 무변경 e2e) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-420, T-109 |
+| [T-415](tasks/T-415-map-admin-kit-adoption.md) | DONE | P1 | map: admin-kit 채택 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-221 |
+| [T-413](tasks/T-413-map-framework-bump.md) | DONE | P2 | map: Next 16.3·base-ui 1.8·Playwright 1.63 상향(`verify-next-sharp.mjs`·`test_frontend_dependency_security.py`·이미지 동반, 별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341) | T-005 |
+| [T-412](tasks/T-412-map-ui-v02-adoption.md) | DONE | P1 | map: ui v0.2 채택(Checkbox 호출부 3파일) + `data-table.test.tsx` 이관 + `ux_lint` report — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-213, T-411 |
+| [T-411](tasks/T-411-map-ui-v01-shim.md) | DONE | P1 | map: ui v0.1 소형 shim 채택 + `@source` + `verify:frontend-eslint` 집합 갱신 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-212, T-410 |
+| [T-410](tasks/T-410-map-tokens-adoption.md) | DONE | P0 | map: `globals.css` → `@import "@kor-travel/tokens"` + 빈 brand 오버라이드 + 매니페스트(값 diff 0) + LICENSE 전문 복원(L9)·`license` 필드 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341) | T-109 |
+| [T-403](tasks/T-403-consumer-ci-alignment.md) | DONE | P1 | 공통 CI 정렬: Node 20→22(ktdm·geo·wx)·액션 SHA 핀·`check_versions` report job 삽입·매니페스트 커밋(7 저장소) — 종료: T-518로 합침 (2026-12-25, PR #341) | T-010, T-011 |
+| [T-402](tasks/T-402-visual-baseline-capture.md) | DONE | P2 | 7앱 시각 회귀 기준선 초기 캡처(앱별 evidence; 미실행 NOT_RUN) — 종료: T-108로 합침 (2026-12-25, PR #341) | 없음 |
+| [T-401](tasks/T-401-reusable-workflows-quality.md) | DONE | P1 | 재사용 워크플로 3단계(`node-quality.yml`·`python-quality.yml`) + selftest(concierge CI 신설용) — 종료: T-518로 합침 (2026-12-25, PR #341) | T-010 |
+| [T-313](tasks/T-313-collection-outcome-tag.md) | DONE | P3 | 수집 결과 run tag 기록 함수를 공통 Dagster 모듈에 추가 — 종료: 다른 이름으로 구현 (2026-12-25, PR #341) | T-026 |
+| [T-312](tasks/T-312-auth-core-primitives.md) | DONE | P1 | Python 공용 인증 코어 프리미티브 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-016, T-302 |
+| [T-311](tasks/T-311-py-v0-2-0-release.md) | DONE | P1 | Python 0.2 모듈 rc 검증·wheel 발행 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-308, T-309, T-310 |
+| [T-310a](tasks/T-310a-py-common-candidate.md) | DONE | P1 | Python 0.1 common 검증 후보 보존 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-303, T-304, T-305, T-309 |
+| [T-310](tasks/T-310-py-v0-1-0-release.md) | DONE | P1 | py-v0.1.0(1차) → weather-api·map-api·airport 검증 → 정식(wheel 자산) — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-310a |
+| [T-309](tasks/T-309-openapi-typegen-drift-workflows.md) | DONE | P1 | 재사용 워크플로 2단계(`openapi-drift.yml`·`typegen-drift.yml`) + selftest — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-303, T-010 |
+| [T-308](tasks/T-308-api-third-tier-modules.md) | DONE | P2 | C5 errors/problem(`exclude_paths`)·C16 security_headers·C17 cors·C8 trusted_proxy·C11 testing·C10 alembic 템플릿·C15 http·C18 dagster — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-306, T-307 |
+| [T-307](tasks/T-307-request-id-and-metrics.md) | DONE | P1 | C2 request_id(`trust_incoming`·형식 검증) + C3 metrics(표준 라벨·센티널·multiproc; 접두 인자) — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-304, T-310a |
+| [T-306](tasks/T-306-settings-db-api-key.md) | DONE | P1 | C1 settings 베이스 + C9 db 엔진 팩토리 + C7 public_api_key — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-304, T-310a |
+| [T-305](tasks/T-305-quality-baseline.md) | DONE | P1 | C20 quality 산출물(ruff extend·mypy·import-linter·pre-commit·CI 템플릿; format 미포함) + common 자기 적용 — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-302 |
+| [T-304](tasks/T-304-health-and-time.md) | DONE | P1 | C4 health(`/health`·`/readyz`·`/version`·alias 옵션) + C13 time — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-302 |
+| [T-303](tasks/T-303-openapi-export-cli.md) | DONE | P0 | C12 openapi export CLI(`--check`·profile 콜백·결정적 직렬화) + typegen 규약 템플릿 — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-302 |
+| [T-302](tasks/T-302-python-package-skeleton.md) | DONE | P0 | packages/py/kor-travel-common 골격(hatchling·extras·3.11 문법 검사·uv.lock·starlette 0.4x/1.6 CI 매트릭스) + `docs/standards/backend-stack.md` 확정 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-003 |
+| [T-301](tasks/T-301-openapi-standard.md) | DONE | P0 | docs/standards/openapi.md 확정 + `openapi-exceptions.yaml` 초기 등록 + 헤더·X-Request-ID 형식 규칙 — 종료: T-027로 합침 (2026-12-25, PR #341) | 없음 |
+| [T-224](tasks/T-224-ui-admin-server-session.md) | DONE | P1 | 관리 UI 서버 세션·로그인 제한·감사·BFF 공용 모듈 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-223](tasks/T-223-shared-settings-sections.md) | DONE | P1 | 공용 설정 구역·관리자 메뉴·기준 역할 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-221](tasks/T-221-admin-kit-0-1-0-freeze.md) | DONE | P1 | admin-kit 0.1.0 동결과 선택형 산출물 등록 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-219, T-220 |
+| [T-220](tasks/T-220-admin-kit-injected.md) | DONE | P1 | admin-kit 2차: 사전·링크 주입이 필요한 부품과 폼·오류 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-219 |
+| [T-219](tasks/T-219-admin-kit-package-self-contained.md) | DONE | P1 | 선택형 패키지 admin-kit 골격과 앱 의존이 없는 부품 — 종료: 하지 않음, 부품은 UI 패키지에 있음 (2026-12-25, PR #341) | T-022 |
+| [T-217](tasks/T-217-login-hydration-readiness.md) | DONE | P1 | 로그인 폼 hydration 준비 경계 — 완료 (2026-12-25, PR #341) | T-215 |
+| [T-216](tasks/T-216-dagster-operations.md) | DONE | P1 | 공용 Dagster 운영 화면 — 완료 (2026-12-25, PR #341) | T-215 |
+| [T-214](tasks/T-214-ui-login-widget-contract.md) | DONE | P1 | 공용 로그인 위젯·상태 계약 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-210, T-213a |
+| [T-213a](tasks/T-213a-ui-v0-2-common-candidate.md) | DONE | P1 | UI `v0.2.0` common 검증 후보 보존 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-208, T-209, T-210, T-212a |
+| [T-213](tasks/T-213-ui-v0-2-0-release.md) | DONE | P1 | ui `v0.2.0`(Button·overlay·Table·DataTable·Pager·Copy/Json/Detail·Header/Form) rc → 정식 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-212, T-213a |
+| [T-212a](tasks/T-212a-ui-common-candidate.md) | DONE | P1 | UI 0.1 common 검증 후보 보존 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-203, T-204, T-109a |
+| [T-212](tasks/T-212-ui-v0-1-0-release.md) | DONE | P1 | ui `v0.1.0` rc → map + pinvi admin(L6) 또는 airport 검증 → 정식 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-212a, T-109 |
+| [T-211](tasks/T-211-ui-registry-channel-drift.md) | DONE | P3 | 레지스트리 채널(셸 골격·로그인 페이지·playwright 기준선 템플릿) + `tools/ui_drift.py`(npm 소비자 로컬 패치 탐지) — 종료: 하지 않음 (2026-12-25, PR #341) | T-214 |
+| [T-210](tasks/T-210-ui-admin-header-form.md) | DONE | P2 | AdminPageHeader·AdminSkipLink·AdminRailGrid + FormFieldInput/FormSelect/FormTextArea + form-validation(헤드리스) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-206 |
+| [T-209](tasks/T-209-ui-copy-json-detail-status.md) | DONE | P2 | CopyButton·JsonViewer·DetailList(`onNotify` 주입)·StatusBadge(사전 주입형) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-206 |
+| [T-208](tasks/T-208-ui-data-table-pager.md) | DONE | P1 | DataTable(manualSorting 기본 true·removal·testid·sr-only·4상태) + OffsetPager/CursorPager — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-206 |
+| [T-206](tasks/T-206-ui-overlay-table-checkbox.md) | DONE | P1 | overlay 세트(Dialog(hasUnsavedInput·viewportProps)·AlertDialog·Popover·Tooltip·Tabs·Breadcrumb·HelpTip) + Table primitive + native Checkbox — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-205 |
+| [T-205](tasks/T-205-ui-button-error-panel.md) | DONE | P1 | Button(D-09 계약)·AppErrorPanel·error-recovery — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-203, T-212a |
+| [T-204](tasks/T-204-ui-contract-standard.md) | DONE | P0 | docs/standards/ui-contract.md 확정(data-slot·testid·heading·sr-only·geo 셀렉터 대응·SemVer 0.x) — 종료: T-027로 합침 (2026-12-25, PR #341) | T-203 |
+| [T-203](tasks/T-203-ui-small-components.md) | DONE | P0 | ui 1차 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip) + 단위 테스트(vitest+RTL+jsdom) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-201 |
+| [T-201](tasks/T-201-ui-package-skeleton.md) | DONE | P0 | packages/ui 골격(ESM·d.ts·subpath exports·`'use client'`/`'use no memo'` 보존·peer react ^19·인라인 아이콘·`cn` extendTailwindMerge·noUncheckedIndexedAccess) + base-ui 사실 확인 3건 기록 + pack 스모크(webpack/Turbopack) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-109a |
+| [T-109a](tasks/T-109a-tokens-common-candidate.md) | DONE | P1 | tokens 0.1 common 검증 후보 보존 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-101, T-102, T-103, T-104, T-010 |
+| [T-109](tasks/T-109-tokens-v0-1-0-release.md) | DONE | P1 | tokens `v0.1.0-rc.1` → map·weather 검증 → `tokens-v0.1.0` 정식 + SHA256SUMS — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-109a, T-010a |
+| [T-107](tasks/T-107-frontend-stack-templates.md) | DONE | P1 | docs/standards/frontend-stack.md 확정 + `templates/eslint/*.mjs`·tsconfig base·postcss·components.json 조각 — 종료: T-027로 합침 (2026-12-25, PR #341) | T-003 |
+| [T-106](tasks/T-106-responsive-web-standard.md) | DONE | P1 | docs/standards/responsive-web.md 확정 — 종료: T-027로 합침 (2026-12-25, PR #341) | 없음 |
+| [T-105](tasks/T-105-ux-guide-standard.md) | DONE | P1 | docs/standards/ux-guide.md 확정(UX-Gn.m·MUST/SHOULD·C1~C22·baseline·예외) — 종료: T-027로 합침 (2026-12-25, PR #341) | 없음 |
+| [T-026](tasks/T-026-python-version-rule.md) | DONE | P2 | Python 공통 패키지의 버전 올림 규칙 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-022](tasks/T-022-ledger-reality-reconcile.md) | DONE | P0 | UI·Python task 원장을 실물과 대조해 재분류 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-014](tasks/T-014-ports-130xx.md) | DONE | P3 | common 테스트 fixture 포트 점검 + ktdm sibling 포트 문서 정합성 요청 — 완료 (2026-12-25, PR #341) | 없음 |
+| [T-010a](tasks/T-010a-external-consumer-smoke.md) | DONE | P1 | 승인 소비자 2곳의 tokens 후보 dispatch 검증 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-010, T-109a |
 | [T-514](tasks/T-514-feature-contract.md) | DONE | P1 | Feature와 장소 분류 공용화 (2026-12-22, PR #294) | 없음 |
 | [T-330](tasks/T-330-shared-defaults.md) | DONE | P1 | 여섯 소비자의 운영 공통 코드 전환 (2026-12-15, PR #178) | T-324 |
 | [T-420](tasks/T-420-pinvi-license-l6.md) | DONE | P0 | pinvi: L6 결정 반영 PR(루트 LICENSE·README/AGENTS 정합·`apps/api` pyproject·maplibre 문서 정정) (2026-12-14, PR #178) | T-020 |

@@ -1,6 +1,6 @@
-# T-480 map-api: py 1차 채택(export CLI·health·time·quality) + `type` URI·429 코드 정렬 + pinvi/ktdm pin 갱신 PR 동반
+# T-480 map-api: py 1차 채택(export CLI·health·time·quality) + `type` URI·429 코드 정렬 + pinvi/ktdm pin 갱신 PR 동반 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: openapi.yml·pin 대조
 - 선행: T-310
@@ -75,3 +75,7 @@ PR 본문(export `--check` 출력·산출물 sha256 전후·pytest 수·동반 P
 
 - 산출물 변경 + pin 갱신 PR 미동반 = 머지 금지(D-14). 머지 후 pinvi/ktdm CI red 발생 시 map PR revert.
 - import-linter 계약 위반(core에 fastapi 유입)이면 `kortravelcommon` extra 구성을 고치는 common patch 없이 머지 금지.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

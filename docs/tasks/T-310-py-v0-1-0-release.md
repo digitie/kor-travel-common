@@ -1,6 +1,6 @@
-# T-310 py-v0.1.0(1차) → weather-api·map-api·airport 검증 → 정식(wheel 자산)
+# T-310 py-v0.1.0(1차) → weather-api·map-api·airport 검증 → 정식(wheel 자산) — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 소비자 스모크
 - 선행: T-310a
@@ -78,3 +78,7 @@ cd ../../.. && python3 -B -X utf8 tools/validate_document_links.py && python3 -B
 
 - 태그는 불변이므로 되돌리기는 "새 버전"이다: 정식 태그 후 결함이 나오면 `0.1.1`(additive 수정) 또는 `0.2.0`(파괴, `-rc` + 이관 절)로 낸다. rc 단계 문제는 rc.N+1. 소비자 검증 브랜치는 병합하지 않으므로 원 저장소 되돌리기가 필요 없다.
 - 차단: map 3 profile 산출물이 바뀌는데 pinvi·ktdm pin 갱신 PR 계획이 없음(D-14), wheel 고지 파일 누락, `check_spdx` 실패, starlette 매트릭스 red, 2인 리뷰 미해결 P0/P1, 소비자 실측 2곳 미만.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

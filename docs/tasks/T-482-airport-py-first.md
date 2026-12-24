@@ -1,6 +1,6 @@
-# T-482 airport: py 1차 채택 + `code`/`request_id` additive + 스펙 422 정합 + `--check` CI + Docker `uv sync --locked` 정리
+# T-482 airport: py 1차 채택 + `code`/`request_id` additive + 스펙 422 정합 + `--check` CI + Docker `uv sync --locked` 정리 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: backend CI
 - 선행: T-310
@@ -76,3 +76,7 @@ PR 본문(CI run·스냅샷 테스트·`--check` 출력·Docker 기동 출력), 
 
 - problem 응답 기존 필드가 바뀌거나 `--check` red면 머지 금지; 머지 후 프론트 `ApiError` 파싱 회귀 시 revert.
 - 포트 14002는 예외 등록(O-24) 상태를 전제로 하며, 포트 변경은 이 task 범위 밖.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

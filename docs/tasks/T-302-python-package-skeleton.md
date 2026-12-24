@@ -1,6 +1,6 @@
-# T-302 packages/py/kor-travel-common 골격(hatchling·extras·3.11 문법 검사·uv.lock·starlette 0.4x/1.6 CI 매트릭스) + `docs/standards/backend-stack.md` 확정
+# T-302 packages/py/kor-travel-common 골격(hatchling·extras·3.11 문법 검사·uv.lock·starlette 0.4x/1.6 CI 매트릭스) + `docs/standards/backend-stack.md` 확정 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P0
 - Gate: python-package
 - 선행: T-003
@@ -86,3 +86,7 @@ Git Bash에서 동일하게 실행한다(Windows 절은 [dev-environment](../dev
 - 패키지 디렉터리·워크플로 신설이므로 `git revert` 1회로 원복된다. 소비자는 아직 없다.
 - 다음 중 하나면 T-303~T-305를 시작하지 않는다: wheel에 고지 파일 누락, import-linter 계약 부재, starlette 매트릭스 한쪽 red, `requires-python`이 3.11 미만 앱을 배제.
 - ADR-014에 따라 배포 이름 `kor-travel-common`·import `kortravelcommon`은 확정이다. 공개 registry 가용성·이름 확보를 이 task의 선행으로 두지 않는다.
+
+## 종료 (2026-12-25)
+
+패키지와 인증 모듈을 1.x로 발행했다. 규칙 문서의 정리는 [T-027](T-027-standards-after-reclassification.md)에 있다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

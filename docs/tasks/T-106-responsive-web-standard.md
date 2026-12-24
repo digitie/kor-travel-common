@@ -1,9 +1,9 @@
-# T-106 docs/standards/responsive-web.md 확정
+# T-106 docs/standards/responsive-web.md 확정 — 종료: T-027로 합침 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 2인 리뷰
-- 선행: T-108
+- 선행: 없음
 
 ## 목표
 
@@ -63,3 +63,7 @@ Git Bash에서 동일.
 
 - 문서만 바뀌므로 `git revert` 1회로 원복한다.
 - 검사 폭 상수가 템플릿과 어긋나면 T-108·T-402 기준선이 무효가 되므로 두 문서를 같은 PR에서 맞추기 전에는 merge하지 않는다.
+
+## 종료 (2026-12-25)
+
+규칙 문서는 이미 쓰고 있다. 초안 표시와 옛 조사 기준을 지우는 일은 [T-027](T-027-standards-after-reclassification.md)에서 한 번에 한다. 원래 수용 기준을 확인해 끝낸 것이 아니다. 선행이던 T-108는 열린 채로 따로 진행하므로 선행에서 뺐다.

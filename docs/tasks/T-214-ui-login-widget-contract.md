@@ -1,6 +1,6 @@
-# T-214 공용 로그인 위젯·상태 계약
+# T-214 공용 로그인 위젯·상태 계약 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: UI 단위·접근성·pack 스모크·2인 적대적 리뷰
 - 선행: T-210, T-213a
@@ -52,3 +52,7 @@ T-210/T-213a 완료 후 public API manifest, test count·OS, pack hash, accessib
 ## rollback 또는 release 차단 조건
 
 위젯이 endpoint·비밀·저장소·RBAC 정책을 내장하거나 외부 redirect를 허용하면 release를 차단하고 계약을 수정한다. package 변경은 태그 전에 revert 가능해야 한다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

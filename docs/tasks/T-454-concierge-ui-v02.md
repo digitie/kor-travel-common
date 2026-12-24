@@ -1,6 +1,6 @@
-# T-454 concierge: ui v0.2 채택(18종 shim·base-ui 1.8·`render` 9줄)
+# T-454 concierge: ui v0.2 채택(18종 shim·base-ui 1.8·`render` 9줄) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: e2e 45
 - 선행: T-021, T-453, T-213
@@ -74,3 +74,7 @@ PR 본문(e2e 수·peer 검사·render 9줄 표·6폭 diff·L8 링크), `consume
 
 - T-021 결정 또는 L8 외부 LICENSE evidence가 없으면 PR을 열지 않는다(B9). e2e red·peer 경고면 머지 금지, 머지 후 회귀 시 revert 1회.
 - 우회 패치 필요 시 `ui-v0.2.x` patch; 2회 이상은 D-28 재검토.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

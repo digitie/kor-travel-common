@@ -1,6 +1,6 @@
-# T-026 Python 공통 패키지의 버전 올림 규칙
+# T-026 Python 공통 패키지의 버전 올림 규칙 — 완료 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P2
 - Gate: 문서 검증·python-package
 - 선행: 없음
@@ -56,3 +56,7 @@ PR diff. 첫 적용은 T-313의 PR에서 확인한다.
 ## rollback·release 차단 조건
 
 - 문서 전용. `git revert` 1회.
+
+## 종료 (2026-12-25)
+
+버전 규칙은 [발행 절차 §1](../runbooks/release.md)에 있다. 1.x에서는 dev 번호를 쓰지 않는다.

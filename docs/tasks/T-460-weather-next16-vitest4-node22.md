@@ -1,6 +1,6 @@
-# T-460 weather: Next 16·Vitest 4·Node 22 CI·eslint-config-next 16·`moduleResolution: bundler`·react-query 미사용 정리·CI vitest/mypy 추가(별도 PR)
+# T-460 weather: Next 16·Vitest 4·Node 22 CI·eslint-config-next 16·`moduleResolution: bundler`·react-query 미사용 정리·CI vitest/mypy 추가(별도 PR) — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: ci.yml
 - 선행: T-005
@@ -74,3 +74,7 @@ PR URL·CI run·`npm ls` 출력·codemod 적용 목록·6폭 diff를 이 파일 
 
 - CI red·인증 분기 동작 변화·원인 불명 diff면 머지 금지, 머지 후 회귀 시 revert 1회.
 - 이 task가 미완이어도 T-461(순수 CSS)은 진행한다; T-462는 이 task 완료 후에만.
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

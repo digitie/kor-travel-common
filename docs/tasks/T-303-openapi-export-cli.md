@@ -1,6 +1,6 @@
-# T-303 C12 openapi export CLI(`--check`·profile 콜백·결정적 직렬화) + typegen 규약 템플릿
+# T-303 C12 openapi export CLI(`--check`·profile 콜백·결정적 직렬화) + typegen 규약 템플릿 — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 단위 테스트
 - 선행: T-302
@@ -70,3 +70,7 @@ uv run mypy --strict src && uv run ruff check src tests && uv run lint-imports
 
 - 패키지 내부 모듈이므로 `git revert` 1회로 원복된다. 소비자 스크립트 교체는 T-48x에서 각 앱 PR 단위로 되돌린다.
 - 다음이면 `py-v0.1.0-rc`(T-310)에 포함하지 않는다: `--check`가 파일을 수정하는 경우, 직렬화가 플랫폼(Windows/Linux)에 따라 달라지는 경우, map 3 profile 콜백 경로가 검증되지 않은 경우.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

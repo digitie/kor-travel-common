@@ -1,6 +1,6 @@
-# T-434 transport-admin: 로컬 경로 정규화 사본을 공통 export로 교체
+# T-434 transport-admin: 로컬 경로 정규화 사본을 공통 export로 교체 — 완료 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 단위·빌드·e2e
 - 선행: 없음
@@ -65,3 +65,7 @@ PR의 CI 결과.
 ## rollback·release 차단 조건
 
 - `git revert` 1회.
+
+## 종료 (2026-12-25)
+
+앱의 `lib/navigation.ts`가 공용 `createLoginPathSanitizer`를 쓴다.
