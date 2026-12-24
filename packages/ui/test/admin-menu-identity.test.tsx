@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles } from "../src/admin-identity.js";
-import { buildAdminMenu } from "../src/admin-menu.js";
+import { adminHomeItem, buildAdminMenu } from "../src/admin-menu.js";
 import { AdminShell } from "../src/admin-shell.js";
 import { AppMenu } from "../src/app-menu.js";
 import { opsMenuGroups } from "../src/ops-navigation.js";
@@ -71,6 +71,52 @@ describe("buildAdminMenu", () => {
     expect(() => buildAdminMenu({
       home: [{ id: "a", href: "/", label: "홈" }], system: { settings: { id: "a", href: "/s" } },
     })).toThrow(/중복/);
+  });
+});
+
+describe("표준 항목의 기본값", () => {
+  const link = { id: "x", href: "/x" };
+
+  it("첫 메뉴는 이름과 아이콘을 채우고 하위 주소에서는 선택하지 않는다", () => {
+    const home = adminHomeItem({ id: "/", href: "/" });
+    expect(home).toMatchObject({ label: "홈", exact: true });
+    expect(adminHomeItem({ id: "/", href: "/", exact: undefined }).exact).toBe(true);
+    expect(adminHomeItem({ id: "/", href: "/", exact: false }).exact).toBe(false);
+    expect(render(<>{home.icon}</>).container.querySelector("svg.lucide-house")).toBeTruthy();
+  });
+
+  it("이름이 정해진 항목은 모두 서로 다른 기본 아이콘을 갖는다", () => {
+    const groups = buildAdminMenu({
+      home: [adminHomeItem({ id: "/", href: "/" })],
+      ops: opsMenuGroups({
+        capabilities: ["overview", "dagster", "failures", "datasets", "resources", "calls", "logs"],
+        routes: { overview: "/o", dagster: "/d", failures: "/f", schedules: "/s", datasets: "/t", resources: "/r", calls: "/c", logs: "/l" },
+        collections: "/n",
+      }),
+      system: {
+        status: { id: "1", href: "/1" }, files: { id: "2", href: "/2" }, backup: { id: "3", href: "/3" },
+        retention: { id: "4", href: "/4" }, settings: { id: "5", href: "/5" }, apiCheck: { id: "6", href: "/6" },
+      },
+      security: { audit: { id: "7", href: "/7" }, credentials: { id: "8", href: "/8" }, mcp: { id: "9", href: "/9" } },
+    });
+    const icons = groups.flatMap(group => group.items).map(item => {
+      const { container, unmount } = render(<>{item.icon}</>);
+      const svg = container.querySelector('svg[aria-hidden="true"]')?.innerHTML;
+      unmount();
+      return svg;
+    });
+    expect(icons).toHaveLength(19);
+    expect(icons.every(Boolean)).toBe(true);
+    expect(new Set(icons).size).toBe(19);
+  });
+
+  it("앱이 넘긴 아이콘을 먼저 쓰고 null이면 두지 않는다", () => {
+    const items = buildAdminMenu({
+      ops: opsMenuGroups({ capabilities: ["overview", "logs"], routes: { overview: "/o", logs: "/l" }, collections: "/n",
+        icons: { overview: "앱", logs: null, collections: null } }),
+      system: { settings: { ...link, icon: "앱" } }, security: { audit: { ...link, id: "y", icon: null } },
+    }).flatMap(group => group.items);
+    expect(items.map(item => item.icon)).toEqual(["앱", null, null, "앱", null]);
   });
 });
 

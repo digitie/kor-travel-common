@@ -8,6 +8,11 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { LoaderCircleIcon, LogOutIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
 import { AppMenuLayoutContext, type AppMenuLinkProps } from "./app-menu.js";
 import { cn } from "./utils.js";
+import { ADMIN_RAIL_TONE_CLASS, adminRailSurface } from "./admin-rail-tone.js";
+import type { AdminRailService } from "./admin-rail-tone.js";
+
+export { ADMIN_RAIL_TONE_CLASS };
+export type { AdminRailService };
 
 /** "영역 - 페이지" 형식의 제목 문자열. document.title도 같은 함수로 맞출 수 있다. */
 export function formatAdminTitle(area: string | null | undefined, page: string | null | undefined): string {
@@ -270,44 +275,6 @@ export interface AdminShellProps extends AdminTitleContent {
 const LG_QUERY = "(min-width: 64rem)";
 
 /**
- * rail·drawer의 브랜드 색 어두운 면(Concierge 방식). 앱은 `--kt-rail-*`로 값을 바꿀 수 있고, 지정하지 않으면
- * 각 앱의 `--kt-brand` 색상(hue)에서 밝기를 고정해 만든다. 안쪽 부품은 기존 `kt-` 토큰을 그대로 쓰도록
- * 이 영역에서만 표면·글자·테두리·포커스 토큰을 다시 정의하고 `data-kt-surface`로 shadcn alias도 다시 계산한다.
- * 계산 근거는 docs/architecture/shared-admin-settings.md와 docs/evidence/t223/rail-contrast.md.
- * Tailwind가 소비자 빌드에서 찾을 수 있도록 완전한 문자열 리터럴로 둔다.
- */
-export const ADMIN_RAIL_TONE_CLASS = [
-  "[--_kt-rail-bg:var(--kt-rail-bg,oklch(from_var(--kt-brand)_0.29_calc(c*0.6)_h))]",
-  "[--_kt-rail-fg:var(--kt-rail-fg,oklch(from_var(--kt-brand)_0.97_0.015_h))]",
-  "[--_kt-rail-muted:var(--kt-rail-muted,oklch(from_var(--kt-brand)_0.84_calc(c*0.4)_h))]",
-  "[--_kt-rail-hover:var(--kt-rail-hover,oklch(from_var(--kt-brand)_0.36_calc(c*0.6)_h))]",
-  "[--_kt-rail-press:var(--kt-rail-press,oklch(from_var(--kt-brand)_0.4_calc(c*0.6)_h))]",
-  "[--_kt-rail-active-bg:var(--kt-rail-active-bg,oklch(from_var(--kt-brand)_0.95_0.035_h))]",
-  "[--_kt-rail-active-fg:var(--kt-rail-active-fg,oklch(from_var(--kt-brand)_0.3_calc(c*0.7)_h))]",
-  "[--_kt-rail-border:var(--kt-rail-border,oklch(from_var(--kt-brand)_0.38_calc(c*0.5)_h))]",
-  "[--_kt-rail-focus:var(--kt-rail-focus,oklch(from_var(--kt-brand)_0.86_calc(c*0.6)_h))]",
-  "[--_kt-rail-disabled:var(--kt-rail-disabled,oklch(from_var(--kt-brand)_0.66_calc(c*0.3)_h))]",
-  "[--kt-surface-page:var(--_kt-rail-bg)] [--kt-surface-card:var(--_kt-rail-bg)] [--kt-surface-subtle:var(--_kt-rail-hover)] [--kt-surface-muted:var(--_kt-rail-press)]",
-  "[--kt-text-primary:var(--_kt-rail-fg)] [--kt-text-strong:var(--_kt-rail-fg)] [--kt-text-secondary:var(--_kt-rail-muted)]",
-  "[--kt-text-tertiary:var(--_kt-rail-muted)] [--kt-icon:var(--kt-rail-icon,var(--_kt-rail-muted))] [--kt-text-disabled:var(--_kt-rail-disabled)]",
-  "[--kt-border:var(--_kt-rail-border)] [--kt-control-line:var(--_kt-rail-muted)] [--kt-focus:var(--_kt-rail-focus)] [--kt-brand-tint:var(--_kt-rail-active-bg)]",
-  "[--kt-destructive:var(--kt-rail-destructive,oklch(0.82_0.11_25))] [--kt-destructive-tint:var(--kt-rail-destructive-tint,oklch(0.4_0.12_25))]",
-  "[--_kt-rail-danger-fg:var(--kt-rail-destructive-foreground,var(--_kt-rail-bg))]",
-  "[&_[data-slot=button][data-variant=destructive]]:bg-kt-destructive-tint",
-  "[&_[data-slot=button][data-variant=destructive-solid]]:text-(color:--_kt-rail-danger-fg)",
-  "[&_[data-slot=button][data-variant=destructive-solid]:hover:not(:active)]:bg-[var(--kt-rail-destructive-hover,var(--kt-destructive))]",
-  "[&_[data-slot=button][data-variant=destructive-solid]:active]:bg-[var(--kt-rail-destructive-active,var(--kt-destructive))]",
-  "[&_[data-slot=app-menu-icon]]:text-[color:var(--kt-rail-icon,currentColor)]",
-  "[&_[aria-current=page]_[data-slot=app-menu-icon]]:text-inherit",
-  "[&_[data-slot=app-menu-item]>:not([aria-current]):active]:bg-kt-surface-muted",
-  "bg-kt-surface-card text-kt-text-primary",
-  // 선택 항목은 밝은 알약(tint·solid 공통)으로 바꾸고 왼쪽 막대는 숨긴다.
-  "[&_[data-slot=app-menu-link][aria-current=page]]:bg-(--_kt-rail-active-bg) [&_[data-slot=app-menu-link][aria-current=page]]:text-(--_kt-rail-active-fg) [&_[data-slot=app-menu-link][aria-current=page]]:before:hidden",
-].join(" ");
-
-export type AdminRailService = "map" | "pinvi-admin" | "geo" | "weather" | "transport" | "forest" | "concierge" | "manager";
-
-/**
  * `surface`(기본): 1.4.0까지의 밝은 카드 면. `brand`: 브랜드 색 어두운 rail(AC-7, 소비자 채택 PR에서 켠다).
  * `brand`는 rail 안 부품이 `kt-`·shadcn 토큰을 쓸 때만 대비를 보장한다. 앱 고유 접두 토큰을 쓰는 rail 내용은 함께 옮긴다.
  */
@@ -381,7 +348,7 @@ interface RailProps {
 }
 
 function railProfile(tone: AdminRailTone, service?: AdminRailService) {
-  return tone === "brand" ? { "data-kt-surface": "rail", "data-kt-service": service } : {};
+  return tone === "brand" ? adminRailSurface(service) : {};
 }
 
 function AdminShellRail({ brand, railFooter, menu, collapsible, collapsedStorageKey, defaultCollapsed, labels, className, tone, service }: RailProps) {
