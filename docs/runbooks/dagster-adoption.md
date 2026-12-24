@@ -1268,6 +1268,7 @@ CollectionConsole(..., loops={"…": read_state})   # async def read_state() -> 
 
 - 앱은 실행마다 시작 시각, 걸린 시간, 결과(`success`, `failure`, `skipped`, `running`), 짧은 까닭을 자기 DB에 남긴다. `read_state`는 그 표와 켜짐, 다음 시각, 오늘 호출 수를 읽어 `LoopState`로 돌려준다. 최근 실행은 30개까지 보인다.
 - 앱이 간격을 스스로 늘리고 줄이면 `LoopState(interval=…)`로 지금의 실제 간격을 준다. 목록, 상세, 시간표가 `LoopCollection.interval` 대신 그 값을 보인다.
+- 한 수집은 한 번에 하나만 돈다. 새 실행보다 앞선 `running`은 끝을 적지 못한 것으로 보고 "중단됨"으로 보인다.
 - 까닭(`note`)은 60자 이하의 한 줄이고 운영자도 본다. 오류 원문, 키, 주소를 적지 않는다.
 - 읽는 함수는 10초 안에 끝낸다. 실패하면 그 수집에만 "실행 기록을 읽지 못했습니다."가 보인다.
 - 목록과 상세는 Dagster가 멈춰도 이 수집을 보인다. 하루 시간표는 Dagster를 읽지 못하면 전체가 나오지 않는다.

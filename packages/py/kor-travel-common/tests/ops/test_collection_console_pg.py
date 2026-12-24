@@ -1250,6 +1250,22 @@ async def test_loop_collection_shows_the_interval_it_runs_at_now(world: World) -
     assert line["interval_seconds"] == 480
 
 
+async def test_loop_runs_left_running_are_sent_as_recorded_newest_first(world: World) -> None:
+    first = datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+
+    async def state() -> LoopState:
+        return LoopState(enabled=True, runs=[
+            LoopRun(started_at=first + timedelta(minutes=5 * i), result=result)
+            for i, result in enumerate(("success", "running", "success", "running"))
+        ])
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": state})
+    detail = await _get(console, "/collections/charger_status")
+    assert [(run["started_at"][11:16], run["result"]) for run in detail["loop_runs"]] == [
+        ("10:15", "running"), ("10:10", "success"), ("10:05", "running"), ("10:00", "success"),
+    ]
+
+
 async def test_loop_collection_stays_when_dagster_or_its_record_fails(world: World) -> None:
     async def off() -> LoopState:
         return LoopState(enabled=False, next_run_at=datetime(2026, 12, 23, tzinfo=UTC))

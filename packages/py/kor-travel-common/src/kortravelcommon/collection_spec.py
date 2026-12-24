@@ -243,7 +243,11 @@ class LoopCollection(_Described):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LoopRun:
-    """반복 수집의 실행 하나. 앱이 자기 DB에 남긴 기록에서 만든다."""
+    """반복 수집의 실행 하나. 앱이 자기 DB에 남긴 기록에서 만든다.
+
+    한 수집은 한 번에 하나만 돈다. 새 실행보다 앞선 ``running``은 도는 중에 앱이 꺼져 끝을
+    적지 못한 것이므로 화면에 "중단됨"으로 보인다.
+    """
 
     started_at: datetime
     """시간대를 함께 준다."""
