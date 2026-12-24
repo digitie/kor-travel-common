@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 발행 준비
+
+앱 시험이 끝났다. 다음은 제작 커밋 `153f356090cc`에 태그 네 개를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.11.1-catalog.md)와 [Python](evidence/releases/py-1.13.1.md) 제작 기록에 적는다. 그 뒤 [#336](https://github.com/digitie/kor-travel-common/pull/336)을 병합해 UI 1.12.0 후보를 만든다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 구현
 
 1.11.0과 1.13.0 후보를 앱에 넣어 보며 찾은 고칠 점을 [#332](https://github.com/digitie/kor-travel-common/pull/332)에 모았다([T-526](tasks/T-526-ui-1-11-py-1-13.md)). 앞의 두 후보는 발행하지 않는다. [후보 카탈로그](evidence/releases/ops-console-ui-1.11.1-catalog.md)도 만들었다. 다음은 앱이 핀을 바꾼 최종 head에서 전체 시험을 한 번 돌리는 것이다. 태그와 Release는 없다.

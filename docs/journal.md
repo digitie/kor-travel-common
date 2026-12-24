@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 발행 준비
+
+앱 일곱 개의 채택 PR에서 시험이 끝나 [UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md)의 발행을 준비했다. 제작 기록에 시험 결과를 적고, 앱이 잠근 파일이 제작본과 같은 것을 확인했다. 제작 커밋과 카탈로그 커밋은 그대로라 앱의 고정값은 바뀌지 않는다. 다음 버전으로 미룬 화면 할 일 두 가지도 [T-526](tasks/T-526-ui-1-11-py-1-13.md)에 적었다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 후보 카탈로그
 
 [UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앞의 1.11.0과 1.13.0 후보는 발행하지 않는다. 태그와 Release는 만들지 않았다.
