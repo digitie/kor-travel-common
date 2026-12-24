@@ -1257,6 +1257,23 @@ CATALOG = CollectionCatalog(
 - 부하를 보려면 그 job에도 [4](#4-부하를-잰다)의 `mark_current_run`을 붙인다. 공용 [주소 갱신](../reverse-address-refresh.md) job에는 이미 있고, 대상의 요약은 `DatabaseAddressSource.targets()`가 준다.
 - 3은 하지 않는다.
 
+#### 앱의 프로세스 안에서 도는 수집
+
+Dagster를 거치지 않고 앱의 API나 worker가 일정한 간격으로 받는 수집은 `LoopCollection`으로 적는다. 화면은 보기만 한다.
+
+```python
+CollectionCatalog(..., loops=(LoopCollection(name="…", interval=timedelta(minutes=5), …),))
+CollectionConsole(..., loops={"…": read_state})   # async def read_state() -> LoopState
+```
+
+- 앱은 실행마다 시작 시각, 걸린 시간, 결과(`success`, `failure`, `skipped`, `running`), 짧은 까닭을 자기 DB에 남긴다. `read_state`는 그 표와 켜짐, 다음 시각, 오늘 호출 수를 읽어 `LoopState`로 돌려준다. 최근 실행은 30개까지 보인다.
+- 까닭(`note`)은 운영자도 본다. 오류 원문, 키, 주소를 적지 않는다.
+- 읽는 함수는 10초 안에 끝낸다. 실패하면 그 수집에만 "실행 기록을 읽지 못했습니다."가 보인다.
+- 목록과 상세는 Dagster가 멈춰도 이 수집을 보인다. 하루 시간표는 Dagster를 읽지 못하면 전체가 나오지 않는다.
+- Dagster의 자리를 쓰지 않으므로 겹침에 세지 않고 부하도 재지 않는다.
+- 프로세스가 여럿 떠도 한 곳에서만 돌게 하는 일과 오래된 기록을 지우는 일은 앱이 한다.
+- 3은 하지 않는다.
+
 ### 3. 일정에 싣는다
 
 ```python

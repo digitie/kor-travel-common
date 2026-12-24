@@ -18,11 +18,13 @@ from __future__ import annotations
 import enum
 import importlib
 import ipaddress
+import math
 import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from typing import Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from .cron_period import cron_fires, cron_key, cron_period
@@ -38,6 +40,9 @@ __all__ = [
     "CollectionSpec",
     "CollectionTargets",
     "EditRule",
+    "LoopCollection",
+    "LoopRun",
+    "LoopState",
     "Marker",
     "Quota",
     "Recommendation",
@@ -218,12 +223,78 @@ class CollectionTargets:
         if self.next_check_at is not None and not isinstance(self.next_check_at, datetime):
             raise ValueError("next_check_at은 datetime이어야 합니다.")
         if (reason := self.none_reason) is not None:
-            if not isinstance(reason, str) or not reason.strip():
-                raise ValueError("none_reason은 빈 문장일 수 없습니다.")
-            if len(reason) > 60 or not reason.isprintable():
-                raise ValueError("none_reason은 60자 이하의 한 줄이어야 합니다.")
+            _check_line("none_reason", reason)
             if self.count:
                 raise ValueError("none_reason은 count가 0일 때만 적습니다.")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LoopCollection(_Described):
+    """Dagster가 아니라 앱의 프로세스 안에서 일정한 간격으로 도는 수집. 화면은 보기만 한다.
+
+    Dagster의 자리를 쓰지 않으므로 겹침을 계산하지 않고 부하도 재지 않는다.
+    """
+
+    name: str
+    """이 수집의 이름. 일정이나 다른 수집과 겹치지 않아야 하고, 주소에 쓰므로 바꾸지 않는다."""
+    interval: timedelta
+    """도는 간격. 화면에 "5분마다"로 보인다."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LoopRun:
+    """반복 수집의 실행 하나. 앱이 자기 DB에 남긴 기록에서 만든다."""
+
+    started_at: datetime
+    """시간대를 함께 준다."""
+    result: Literal["success", "failure", "skipped", "running"]
+    seconds: float | None = None
+    """걸린 시간. 아직 돌거나 모르면 비운다."""
+    note: str | None = None
+    """실패하거나 건너뛴 까닭. 운영자도 보므로 오류 원문, 키, 주소를 적지 않는다."""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.started_at, datetime) or self.started_at.utcoffset() is None:
+            raise ValueError("started_at은 시간대가 있는 datetime이어야 합니다.")
+        if self.result not in ("success", "failure", "skipped", "running"):
+            raise ValueError("result는 success, failure, skipped, running 가운데 하나입니다.")
+        if self.seconds is not None and not 0 <= self.seconds < math.inf:
+            raise ValueError("seconds는 0 이상이어야 합니다.")
+        if self.note is not None:
+            _check_line("note", self.note)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LoopState:
+    """반복 수집의 지금 상태. 앱이 자기 DB에서 읽어 준다."""
+
+    enabled: bool
+    next_run_at: datetime | None = None
+    """다음에 돌 시각. 시간대를 함께 준다. 꺼 두었거나 모르면 비운다."""
+    calls_today: int | None = None
+    calls_limit: int | None = None
+    """앱이 스스로 정한 하루 호출 상한. 없으면 비운다."""
+    runs: Sequence[LoopRun] = ()
+    """최근 실행. 30개까지 보인다. 순서는 상관없다."""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("enabled는 참이나 거짓이어야 합니다.")
+        if self.next_run_at is not None and (
+            not isinstance(self.next_run_at, datetime) or self.next_run_at.utcoffset() is None
+        ):
+            raise ValueError("next_run_at은 시간대가 있는 datetime이어야 합니다.")
+        for name in ("calls_today", "calls_limit"):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError(f"{name}은 0 이상의 정수여야 합니다.")
+
+
+def _check_line(name: str, value: object) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name}은 빈 문장일 수 없습니다.")
+    if len(value) > 60 or not value.isprintable():
+        raise ValueError(f"{name}은 60자 이하의 한 줄이어야 합니다.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +311,8 @@ class CollectionCatalog:
     sensors: tuple[SensorCollection, ...] = ()
     sensor_names: frozenset[str] = frozenset()
     """코드 위치에 있는 감지기 이름. ``sensors``가 있을 때만 필요하다."""
+    loops: tuple[LoopCollection, ...] = ()
+    """앱의 프로세스 안에서 도는 수집."""
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -435,11 +508,33 @@ def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
     return found
 
 
+def _check_loops(catalog: CollectionCatalog) -> list[SpecProblem]:
+    found = []
+    taken = {
+        *catalog.schedules, *(spec.schedule for spec in catalog.specs),
+        *(spec.name for spec in catalog.sensors),
+    }
+    for spec in catalog.loops:
+        problems = _check_described(spec)
+        if not spec.name.strip():
+            problems.append(("name", "비어 있습니다."))
+        elif spec.name in taken:
+            problems.append(("name", "일정이나 다른 수집이 쓰는 이름입니다."))
+        taken.add(spec.name)
+        if spec.interval is None or not interval_ok(spec.interval):
+            problems.append(("interval", "1초 이상의 timedelta여야 합니다."))
+        found += [SpecProblem(spec.name, name, message) for name, message in problems]
+    return found
+
+
 def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
     """문제를 모두 모아 돌려준다. 비어 있으면 통과다."""
-    problems: set[SpecProblem] = set(_check_sensors(catalog))
+    problems: set[SpecProblem] = {*_check_sensors(catalog), *_check_loops(catalog)}
     seen: set[str] = set()
-    pending = {(spec.name, name) for spec in catalog.sensors for name in _unconfirmed(spec)}
+    pending = {
+        (spec.name, name) for spec in (*catalog.sensors, *catalog.loops)
+        for name in _unconfirmed(spec)
+    }
     for spec in catalog.specs:
         def add(name: str, message: str, schedule: str = spec.schedule) -> None:
             problems.add(SpecProblem(schedule, name, message))
@@ -581,7 +676,8 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
             f"| {_cell(cron_said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
-    for sensor in sorted(catalog.sensors, key=lambda s: (s.kind == INTERNAL, s.kind, s.name)):
+    unscheduled = (*catalog.sensors, *catalog.loops)
+    for sensor in sorted(unscheduled, key=lambda s: (s.kind == INTERNAL, s.kind, s.name)):
         every = f"{span_text(sensor.interval)}마다" if sensor.interval else "대상마다 다름"
         rows.append(
             f"| {_cell(sensor.label)}<br>`{sensor.name}` | {KINDS[sensor.kind]} "
@@ -621,7 +717,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if markdown:
         print(collections_markdown(catalog), end="")
     else:
-        count = len(catalog.specs) + len(catalog.sensors)
+        count = len(catalog.specs) + len(catalog.sensors) + len(catalog.loops)
         print(f"수집 설명 {count}개, 확인 필요 {len(catalog.to_confirm)}칸")
     return 0
 

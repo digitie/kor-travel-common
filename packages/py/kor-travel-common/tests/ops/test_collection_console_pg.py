@@ -30,6 +30,9 @@ from kortravelcommon.collection_spec import (
     CollectionSpec,
     CollectionTargets,
     EditRule,
+    LoopCollection,
+    LoopRun,
+    LoopState,
     Quota,
     Recommendation,
     SensorCollection,
@@ -1175,6 +1178,89 @@ async def test_sensor_collection_is_read_only(world: World) -> None:
     ]}]
     [run] = (await _get(console, "/collections/live"))["runs"]
     assert run["label"] == "새 글" and run["schedule"] is None
+
+
+BEAT = LoopCollection(
+    name="charger_status", interval=timedelta(minutes=5), label="충전기 상태", kind="realtime",
+    provides="충전기 상태", source="기관", source_update="5분", terms="출처 표시",
+    quota=Quota(daily_limit=1000), apply_url=NOT_REQUIRED, docs_url=URL,
+)
+WITH_LOOP = replace(CATALOG, loops=(BEAT,))
+
+
+async def test_loop_collection_needs_no_dagster(world: World) -> None:
+    first = datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+    runs = [
+        LoopRun(started_at=first + timedelta(minutes=5 * i), result="success", seconds=2.5)
+        for i in range(40)
+    ]
+    runs[-1] = replace(runs[-1], result="failure", seconds=None, note="응답이 늦음")
+
+    async def state() -> LoopState:
+        return LoopState(
+            enabled=True, calls_today=120, calls_limit=900, runs=runs,
+            next_run_at=first + timedelta(hours=4),
+        )
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": state})
+    plain = (await _get(world.console(), "/collections"))["items"]
+    *scheduled, item = (await _get(console, "/collections"))["items"]
+    assert scheduled == plain and all(i["loop"] is None for i in plain)
+    assert (item["schedule"], item["enabled"]) == ("charger_status", True)
+    assert item["current"] == {"cron": "", "text": "5분마다", "notes": []}
+    assert item["next_run_at"] == "2026-12-23T14:00:00.000+09:00"
+    assert item["loop"] == {
+        "interval_seconds": 300, "calls_today": 120, "calls_limit": 900,
+        "last": {
+            "started_at": "2026-12-23T13:15:00.000+09:00", "seconds": None,
+            "result": "failure", "note": "응답이 늦음",
+        },
+    }
+    assert item["last_run"] is None and item["crowded_runs"] is None and item["problem"] is None
+    assert item["allowed_actions"] == [] and item["edit"]["editable"] == []
+
+    world.calls.clear()
+    detail = await _get(console, "/collections/charger_status")
+    assert world.calls == []  # 상세는 Dagster를 읽지 않는다.
+    assert detail["collection"] == item and detail["about"]["source"] == "기관"
+    assert len(detail["loop_runs"]) == 30 and detail["loop_runs"][0] == item["loop"]["last"]
+
+    # 회차를 그리지 않고 한 줄로만 넣으며 겹침에는 세지 않는다.
+    before = await _get(world.console(), "/collections/timeline")
+    after = await _get(console, "/collections/timeline")
+    assert before["loops"] == [] and after["loops"] == [{
+        "schedule": "charger_status", "label": "충전기 상태", "interval_seconds": 300,
+        "enabled": True,
+    }]
+    assert (after["rows"], after["counts"]) == (before["rows"], before["counts"])
+    await _get(console, "/collections/charger_status/preview?cron=0 3 * * *", 409)
+    refused = await console.execute(ACCESS, _request("charger_status", "0 3 * * *"))
+    assert (refused.result, refused.code) == ("rejected", "NOT_FOUND")
+
+
+async def test_loop_collection_stays_when_dagster_or_its_record_fails(world: World) -> None:
+    async def off() -> LoopState:
+        return LoopState(enabled=False, next_run_at=datetime(2026, 12, 23, tzinfo=UTC))
+
+    async def broken() -> LoopState:
+        raise TimeoutError
+
+    async def down(*_: object, **__: object) -> dict[str, object]:
+        raise ConnectionError
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": off}, graphql=down)
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert item["enabled"] is False and item["next_run_at"] is None
+    assert item["loop"]["last"] is None and item["problem"] is None
+
+    item = (await _get(
+        world.console(catalog=WITH_LOOP, loops={"charger_status": broken}), "/collections"
+    ))["items"][-1]
+    assert item["enabled"] is None and item["problem"] == "실행 기록을 읽지 못했습니다."
+    assert item["current"]["text"] == "5분마다"
+    for wrong in ({"catalog": WITH_LOOP}, {"loops": {"charger_status": off}}):
+        with pytest.raises(ValueError, match="charger_status"):
+            world.console(**wrong)
 
 
 async def test_unreadable_targets_hide_only_their_numbers(world: World) -> None:

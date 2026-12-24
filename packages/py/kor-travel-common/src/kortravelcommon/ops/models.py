@@ -1643,9 +1643,30 @@ class OpsCollectionTargets(_Model):
     """대상이 없는 까닭. "대상 없음" 대신 보인다."""
 
 
+class OpsLoopRun(_Model):
+    """앱의 프로세스 안에서 돈 수집 하나. Dagster 실행이 아니라 번호와 링크가 없다."""
+
+    started_at: Instant
+    seconds: float | None
+    result: Literal["success", "failure", "skipped", "running"]
+    note: str | None
+    """실패하거나 건너뛴 까닭."""
+
+
+class OpsCollectionLoop(_Model):
+    """앱의 프로세스 안에서 도는 수집의 간격과 호출 수. 여기서는 읽기만 한다."""
+
+    interval_seconds: int
+    last: OpsLoopRun | None
+    """가장 최근 실행. 앱의 기록을 읽지 못했으면 null이고 `problem`에 까닭이 있다."""
+    calls_today: int | None
+    calls_limit: int | None
+    """앱이 정한 하루 호출 상한."""
+
+
 class OpsCollection(_Model):
     schedule: str
-    """일정의 이름. 감지기로 도는 수집은 앱이 정한 수집의 이름이다."""
+    """일정의 이름. 감지기나 앱의 반복 작업으로 도는 수집은 앱이 정한 수집의 이름이다."""
     label: str
     kind: str
     kind_label: str
@@ -1678,6 +1699,8 @@ class OpsCollection(_Model):
     """겹침을 계산할 수 없으면 null이다."""
     targets: OpsCollectionTargets | None = None
     """감지기로 도는 수집에만 있다. 이런 수집은 주기를 바꿀 수 없고 다음 회차가 없다."""
+    loop: OpsCollectionLoop | None = None
+    """앱의 프로세스 안에서 도는 수집에만 있다. `last_run`과 부하, 겹침은 늘 null이다."""
     recent_together: int | None
     """최근 사흘에 실제로 가장 많이 함께 돈 수(자신 포함). 아직 모르면 null이다."""
     edit: OpsCollectionEdit
@@ -1715,6 +1738,8 @@ class OpsCollectionDetail(_Model):
     loads: list[OpsCollectionLoad]
     usual: list[OpsCollectionUsual]
     changes: list[OpsCollectionChange]
+    loop_runs: list[OpsLoopRun] = Field(default_factory=list)
+    """앱의 프로세스 안에서 도는 수집의 최근 실행. 새것부터 30개까지다."""
 
 
 class OpsTimelineRun(_Model):
@@ -1737,6 +1762,15 @@ class OpsTimelineRow(_Model):
     """그날 실행이 없을 때의 다음 실행."""
 
 
+class OpsTimelineLoop(_Model):
+    """앱의 프로세스 안에서 도는 수집. Dagster의 자리를 쓰지 않아 겹침에 세지 않는다."""
+
+    schedule: str
+    label: str
+    interval_seconds: int
+    enabled: bool | None
+
+
 class OpsTimelineCount(_Model):
     start: Instant
     end: Instant
@@ -1757,6 +1791,8 @@ class OpsCollectionTimeline(_Model):
     counts: list[OpsTimelineCount]
     missing: list[str]
     """시간대가 다르거나 주기를 읽지 못해 넣지 못한 일정."""
+    loops: list[OpsTimelineLoop] = Field(default_factory=list)
+    """하루 내내 같은 간격으로 도는 수집. 회차를 하나씩 적지 않는다."""
 
 
 class OpsScheduleIssue(_Model):

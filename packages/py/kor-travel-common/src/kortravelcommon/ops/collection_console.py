@@ -39,6 +39,8 @@ from ..collection_spec import (
     CollectionCatalog,
     CollectionSpec,
     CollectionTargets,
+    LoopCollection,
+    LoopState,
     SensorCollection,
     cron_said,
     cron_view,
@@ -103,6 +105,7 @@ from .models import (
     OpsCollectionList,
     OpsCollectionLive,
     OpsCollectionLoad,
+    OpsCollectionLoop,
     OpsCollectionOften,
     OpsCollectionPreview,
     OpsCollectionRun,
@@ -114,10 +117,12 @@ from .models import (
     OpsLiveRun,
     OpsLiveRunLoad,
     OpsLiveServer,
+    OpsLoopRun,
     OpsPreviewSide,
     OpsRecommendedCron,
     OpsScheduleIssue,
     OpsTimelineCount,
+    OpsTimelineLoop,
     OpsTimelineRow,
     OpsTimelineRun,
 )
@@ -631,6 +636,7 @@ class CollectionConsole:
         budgets: Callable[[], Mapping[str, int]] = dict,
         policy_blocks: Callable[[], Awaitable[Mapping[str, str]]] | None = None,
         targets: Mapping[str, Callable[[], Awaitable[CollectionTargets]]] | None = None,
+        loops: Mapping[str, Callable[[], Awaitable[LoopState]]] | None = None,
         memory_history: Callable[[], Awaitable[Sequence[tuple[datetime, int]]]] | None = None,
         calls_yesterday: Callable[[str], Awaitable[int | None]] | None = None,
         access: Callable[[Any], ActionAccess] = lambda principal: principal,
@@ -642,7 +648,8 @@ class CollectionConsole:
         ``policy_blocks``는 갱신 정책이 막은 일정과 이유, ``budgets``는 묶음마다 앱이 쓰기로 한
         하루 호출 수, ``app_labels``는 코드 위치마다 화면에 보일 앱 이름이다. ``targets``는 감지기
         수집(`CollectionCatalog.sensors`)마다 대상 요약을 앱의 DB에서 읽는 함수다. ``interval``을
-        적은 수집은 주지 않아도 된다.
+        적은 수집은 주지 않아도 된다. ``loops``는 앱의 프로세스 안에서 도는 수집
+        (`CollectionCatalog.loops`)마다 켜짐과 최근 실행을 앱의 DB에서 읽는 함수다.
         """
         self._sensors = {spec.name: spec for spec in catalog.sensors}
         self._targets = dict(targets or {})
@@ -656,6 +663,17 @@ class CollectionConsole:
                 "감지기 수집마다 targets에 대상을 읽는 함수가 하나씩 있어야 합니다: "
                 f"{sorted(wrong)}"
             )
+        self._loops = {spec.name: spec for spec in catalog.loops}
+        self._loop_readers = dict(loops or {})
+        if wrong := self._loops.keys() ^ self._loop_readers.keys():
+            raise ValueError(
+                f"반복 수집마다 loops에 상태를 읽는 함수가 하나씩 있어야 합니다: {sorted(wrong)}"
+            )
+        if bad := [
+            name for name, spec in self._loops.items()
+            if spec.interval is None or not interval_ok(spec.interval)
+        ]:
+            raise ValueError(f"interval은 1초 이상의 timedelta여야 합니다: {bad}")
         if applier is not None:
             cron_interpreter()  # 없으면 뜰 때 알린다. 저장할 때 Dagster와 같은 해석기로 확인한다.
         self._catalog, self._location, self._graphql = catalog, location, graphql
@@ -679,6 +697,9 @@ class CollectionConsole:
         self._sensors_on: _Latest[dict[str, bool]] = _Latest(15, wait=10, keep=3600, trust=60)
         self._targets_now: dict[str, _Latest[CollectionTargets]] = {
             name: _Latest(15, keep=60, limit=10) for name in self._targets
+        }
+        self._loops_now: dict[str, _Latest[LoopState]] = {
+            name: _Latest(15, keep=60, limit=10) for name in self._loops
         }
         self._memory: _Cache[Sequence[tuple[datetime, int]]] = _Cache(3600)
         self._limits: _Latest[RunLimits] = _Latest(600)
@@ -1135,16 +1156,48 @@ class CollectionConsole:
             return replace(found, next_check_at=None)
         return found
 
+    # 앱의 프로세스 안에서 도는 수집 ------------------------------------------------------
+    async def _loop_state(self, name: str) -> LoopState | None:
+        async def read() -> LoopState:
+            found = await self._loop_readers[name]()
+            if not isinstance(found, LoopState):
+                raise TypeError("loops의 함수는 LoopState를 돌려줘야 합니다.")
+            return found
+
+        return await self._loops_now[name].get(read)
+
+    async def _loop_items(self) -> list[OpsCollection]:
+        """Dagster를 읽지 않는다. Dagster가 멈춰도 보인다."""
+        states = await asyncio.gather(*(self._loop_state(name) for name in self._loops))
+        return [
+            _loop_item(spec, state)
+            for spec, state in zip(self._loops.values(), states, strict=True)
+        ]
+
+    async def _loop_detail(self, spec: LoopCollection) -> OpsReadResult:
+        state = await self._loop_state(spec.name)
+        calls = None
+        if self._calls_yesterday is not None:
+            calls = await self._calls_yesterday(spec.name)
+        return OpsReadResult(OpsCollectionDetail(
+            collection=_loop_item(spec, state),
+            about=OpsCollectionAbout.model_validate(spec_payload(spec)),
+            calls_yesterday=calls, recommended_crowded_runs=None, loads=[], usual=[], changes=[],
+            loop_runs=_loop_runs(state)[:30],
+        ))
+
     async def read_list(self, query: OpsReadQuery) -> OpsReadResult:
         specs = [spec for spec in self._catalog.specs if spec.schedule in self._defaults]
-        (items, _, _), sensors = await asyncio.gather(
+        (items, _, _), sensors, loops = await asyncio.gather(
             self._items(self._access(query.principal), specs),
-            self._sensor_items(self._catalog.sensors),
+            self._sensor_items(self._catalog.sensors), self._loop_items(),
         )
-        return OpsReadResult(OpsCollectionList(items=[*items, *sensors]))
+        return OpsReadResult(OpsCollectionList(items=[*items, *sensors, *loops]))
 
     async def read_detail(self, query: OpsReadQuery) -> OpsReadResult:
         name = query.path["schedule"]
+        if (loop := self._loops.get(name)) is not None:
+            return await self._loop_detail(loop)
         if (sensor := self._sensors.get(name)) is not None:
             [item] = await self._sensor_items([sensor])
             return await self._detail(name, item, spec_payload(sensor), sensor.job)
@@ -1317,7 +1370,16 @@ class CollectionConsole:
             return self._timeline(server, server.plan(day), rows, day, now)
 
         with _step("build"):
-            return OpsReadResult(await asyncio.to_thread(build))
+            timeline = await asyncio.to_thread(build)
+        states = await asyncio.gather(*(self._loop_state(name) for name in self._loops))
+        timeline.loops = [
+            OpsTimelineLoop(
+                schedule=spec.name, label=spec.label, enabled=state.enabled if state else None,
+                interval_seconds=int(spec.interval.total_seconds()),
+            )
+            for spec, state in zip(self._loops.values(), states, strict=True)
+        ]
+        return OpsReadResult(timeline)
 
     # 미리 보기 --------------------------------------------------------------------
     def _checked(
@@ -1333,7 +1395,7 @@ class CollectionConsole:
         return [OpsScheduleIssue(code=item.code, message=item.message) for item in found]
 
     async def read_preview(self, query: OpsReadQuery) -> OpsReadResult:
-        if query.path["schedule"] in self._sensors:
+        if query.path["schedule"] in self._sensors.keys() | self._loops.keys():
             raise OpsReadError(409, "NOT_A_SCHEDULE")
         spec = self._spec(query.path["schedule"])
         default = self._defaults[spec.schedule]
@@ -1898,6 +1960,47 @@ def _sensor_item(
         revision=0, applied=True, allowed_actions=[],
         # 간격은 알아도 대상은 못 읽은 것을 화면이 가릴 수 있게 한다.
         problem="대상을 읽지 못했습니다." if fixed and unread else None,
+    )
+
+
+def _loop_runs(state: LoopState | None) -> list[OpsLoopRun]:
+    """새것부터."""
+    runs = sorted(state.runs if state else (), key=lambda run: run.started_at, reverse=True)
+    return [
+        OpsLoopRun(
+            started_at=run.started_at, seconds=run.seconds, result=run.result, note=run.note
+        )
+        for run in runs
+    ]
+
+
+def _loop_item(spec: LoopCollection, state: LoopState | None) -> OpsCollection:
+    view = {"cron": "", "text": f"{span_text(spec.interval)}마다", "notes": []}
+    owner = "코드나 설정에 정해 둔 간격"
+    return OpsCollection(
+        schedule=spec.name, label=spec.label, kind=spec.kind, kind_label=KINDS[spec.kind],
+        provides=spec.provides, current=OpsCronView.model_validate(view),
+        default=OpsCronView.model_validate(view),
+        recommended=OpsRecommendedCron.model_validate(
+            {**view, "reason": f"{owner}입니다.", "decided_by_owner": False}
+        ),
+        matches_recommended=True, seasonal=False, cadence=None,
+        enabled=state.enabled if state else None,
+        next_run_at=state.next_run_at if state and state.enabled else None,
+        next_run_may_skip=False, last_run=None, last_load=None,
+        crowded_runs=None, crowd=None, recent_together=None,
+        loop=OpsCollectionLoop(
+            interval_seconds=int(spec.interval.total_seconds()),
+            last=next(iter(_loop_runs(state)), None),
+            calls_today=state.calls_today if state else None,
+            calls_limit=state.calls_limit if state else None,
+        ),
+        edit=OpsCollectionEdit(
+            editable=[], locked_reason=owner,
+            min_interval_seconds=None, max_interval_seconds=None,
+        ),
+        revision=0, applied=True, allowed_actions=[],
+        problem=None if state else "실행 기록을 읽지 못했습니다.",
     )
 
 

@@ -223,6 +223,7 @@ export type OpsCollection = {
   last_load: OpsCollectionLoad | null;
   last_run: OpsCollectionRun | null;
   last_run_unmeasured?: "too_short" | "missed" | null;
+  loop?: OpsCollectionLoop | null;
   matches_recommended: boolean;
   next_run_at: string | null;
   next_run_may_skip: boolean;
@@ -272,6 +273,7 @@ export type OpsCollectionDetail = {
   changes: Array<OpsCollectionChange>;
   collection: OpsCollection;
   loads: Array<OpsCollectionLoad>;
+  loop_runs?: Array<OpsLoopRun>;
   recommended_crowded_runs: number | null;
   usual: Array<OpsCollectionUsual>;
 };
@@ -315,6 +317,14 @@ export type OpsCollectionLoad = {
   together?: number | null;
   unusual: Array<string>;
   write_bytes: number;
+};
+
+/** 앱의 프로세스 안에서 도는 수집의 간격과 호출 수. 여기서는 읽기만 한다. */
+export type OpsCollectionLoop = {
+  calls_limit: number | null;
+  calls_today: number | null;
+  interval_seconds: number;
+  last: OpsLoopRun | null;
 };
 
 /** 지난 실행 기록으로 본, 많이 겹치는 날의 빈도. 살펴보는 7일 안에 도는 날만 센다. */
@@ -366,6 +376,7 @@ export type OpsCollectionTimeline = {
   counts: Array<OpsTimelineCount>;
   crowd_limit: number | null;
   end: string;
+  loops?: Array<OpsTimelineLoop>;
   missing: Array<string>;
   now: string;
   recent_max: number | null;
@@ -852,6 +863,14 @@ export type OpsLogRecord = {
   request_id?: string | null;
   run_id?: string | null;
   source: "system" | "run" | "audit" | "request";
+};
+
+/** 앱의 프로세스 안에서 돈 수집 하나. Dagster 실행이 아니라 번호와 링크가 없다. */
+export type OpsLoopRun = {
+  note: string | null;
+  result: "success" | "failure" | "skipped" | "running";
+  seconds: number | null;
+  started_at: string;
 };
 
 /**
@@ -1372,6 +1391,14 @@ export type OpsTimelineItem = {
   level?: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL" | null;
   ref: string;
   summary: string;
+};
+
+/** 앱의 프로세스 안에서 도는 수집. Dagster의 자리를 쓰지 않아 겹침에 세지 않는다. */
+export type OpsTimelineLoop = {
+  enabled: boolean | null;
+  interval_seconds: number;
+  label: string;
+  schedule: string;
 };
 
 export type OpsTimelineRow = {
