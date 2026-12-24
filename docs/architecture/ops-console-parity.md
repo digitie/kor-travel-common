@@ -161,7 +161,7 @@
 4. 갱신 요청: `request.create`(scope 6종을 `OpsActionParam` 명세로, catalog 선택지는 `options[].when`), preview는 dry-run, MOIS precheck는 `disabled_reason` + 서버 재검사. cancel·run-now → `request.cancel`·`request.dispatch`.
 5. 실행 목록·상세 → `work-items` reader(import_job·update_request를 kind로). "새 N건"은 앱 질의.
 6. 데이터셋: 행에 `dimensions`(provider·dataset·sync_scope·operation)·`issues`·`next_run_at`·`active_work_item`, 상세 reader, 정책 PUT → `dataset.policy_update`, fixture 미리보기 → `x.map.dataset_preview` + `DatasetDetail` `extraPanels`.
-7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage, owner })`. 스케줄 행에서 `TARGET_UNRESOLVED`를 받으면 problem의 `blocking_action_id`로 그 스케줄의 `ActionHistory`(대상 감사 이력)를 열어 관리자가 다른 계정의 동작도 확정할 수 있게 잇는다(버튼 옆 확정은 자기 요청만). `blocking_action_id`가 없으면 관리자에게 부탁하라는 문구만 보인다. `build_action_router(unresolved_conflicts=UNRESOLVED_SAME_SCHEDULE, param_specs=…)`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
+7. 화면: `ScheduleBoard`(selectedKey), `WorkItemList`·`WorkItemDetail`, `DatasetFreshness`·`DatasetDetail`·`PolicyEditor`, `ActionHistory`, `createOpsActionStateStore({ storage: sessionStorage, owner })`. 스케줄 행에서 `TARGET_UNRESOLVED`를 받으면 problem의 `blocking_action_id`로 그 스케줄의 `ActionHistory`(대상 감사 이력)를 열어 관리자가 다른 계정의 동작도 확정할 수 있게 잇는다(버튼 옆 확정은 자기 요청만). `blocking_action_id`가 없으면 관리자가 처리해야 한다는 문구만 보인다. `build_action_router(unresolved_conflicts=UNRESOLVED_SAME_SCHEDULE, param_specs=…)`. 옮긴 뒤 옛 `ops/pipeline`·`ops/datasets` 파일과 route를 지운다.
 
 ### PinVi
 
