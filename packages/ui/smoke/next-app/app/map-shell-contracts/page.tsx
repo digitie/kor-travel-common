@@ -15,6 +15,7 @@ export default function Page() {
   const [on, setOn] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState({ text: "", key: 0 });
+  const [pressed, setPressed] = useState("");
   const [place, setPlace] = useState<string>();
   const clear = () => setQuery(last => ({ text: "", key: last.key + 1 }));
   const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed: on, detailOpen: place !== undefined });
@@ -28,15 +29,15 @@ export default function Page() {
     </MapShellTop>
     <MapShellBody>
       <MapListSheet label="이 화면의 장소" expanded={expanded} onExpandedChange={setExpanded} hidden={place !== undefined || query.text !== ""} onFrameChange={onFrameChange}
-        head={<><h2>이 화면</h2><p className="kt-map-quiet">{on ? "장소 30곳" : "종류를 골라 주세요."}</p></>} foot={<span>출처 예시</span>}>{on && rows(places)}</MapListSheet>
+        head={<><button type="button" data-testid="head-button" className="float-right h-11 w-11" onClick={() => setPressed("목록")}>새로</button><h2>이 화면</h2><p className="kt-map-quiet">{on ? "장소 30곳" : "종류를 골라 주세요."}</p></>} foot={<span>출처 예시</span>}>{on && rows(places)}</MapListSheet>
       <MapSearchResults open={query.text !== ""} label="검색 결과" status="1곳" hidden={place !== undefined}>{rows([`${query.text} 결과`])}</MapSearchResults>
       <DetailSheet open={place !== undefined} contentKey={place} onClose={() => setPlace(undefined)} dockedQuery={MAP_SHELL_WIDE} className="kt-map-shell-detail">
-        <DetailSheetHandle><span /></DetailSheetHandle><DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
+        <DetailSheetHandle><span /></DetailSheetHandle><DetailSheetHeader><button type="button" data-testid="detail-button" className="h-11 w-11 shrink-0" onClick={() => setPressed("상세")}>뒤로</button><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
         <DetailSheetBody><MapFacts items={[["주소", "예시로 1"]]} /></DetailSheetBody>
       </DetailSheet>
     </MapShellBody>
   </>}>
-    <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover}>
+    <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed}>
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
       <button type="button" className="kt-map-shell-locate" aria-label="내 위치로">◎</button>
