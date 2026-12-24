@@ -425,3 +425,9 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 
 - 확인: 390px와 1440px에서 로그인, 첫 비밀번호 화면, 메뉴를 본다. 노치가 있는 휴대폰에서는 위쪽 띠의 이름이 가려지지 않아야 한다.
 - 검증 범위: common 단위 시험과 브라우저 시험만 실행했다. 앱의 확인은 각 채택 PR에서 한다(NOT_RUN(common에서 소비자 저장소 미실행)).
+
+### UI 1.12.1에서 더할 것
+
+- `AdminLoginPage`에 `surfaceClassName`을 넘기는 앱은 `AdminFirstPasswordPage`에도 같은 값을 넘긴다. 넘기지 않는 앱은 두 화면의 바탕이 이미 같다.
+- 터치 화면에서 공용 단추, 입력 칸, 선택 상자, 표의 링크가 44px로 커진다. 채택할 때 터치 화면의 390px과 1100px 이상에서 표와 도구 줄을 한 번씩 본다. 아이콘 단추가 나란한 표의 칸, 입력 칸 안의 단추, 글 사이의 `variant="link"` 단추를 먼저 본다.
+- 터치 화면의 높이를 맞추려고 앱에 둔 CSS는 그대로 두어도 된다. 작게 두어야 하는 곳은 [RW-4](../standards/responsive-web.md)의 방법을 따른다.

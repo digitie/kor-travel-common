@@ -962,3 +962,25 @@ body:has([data-slot="ops-log-console"] dialog[open]) {
 [data-slot="ops-log-console"] .source-note {
   margin: 10px 2px 0;
 }
+/* 터치 화면은 폭과 상관없이 44px 이상이다. 복사 단추는 줄 높이를 늘리지 않게 누르는 자리만 넓힌다. */
+@media (pointer: coarse) {
+  [data-slot="ops-log-console"] :is(.btn, label, .search) {
+    height: 46px;
+  }
+  [data-slot="ops-log-console"] :is(input, select, summary, .tabs button) {
+    min-height: 44px;
+  }
+  [data-slot="ops-log-console"] .icon:not(.copy) {
+    min-width: 44px;
+    height: 44px;
+  }
+  [data-slot="ops-log-console"] .copy {
+    min-width: 32px;
+    height: 32px;
+  }
+  [data-slot="ops-log-console"] .copy:before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+}
