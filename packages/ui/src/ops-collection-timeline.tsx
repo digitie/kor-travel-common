@@ -135,7 +135,7 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
   const marks: ReactNode = <>
     {bands.map(([start, length]) => <span key={start} className="absolute inset-y-0 bg-kt-warning-tint" style={{ left: bin(start), width: bin(length) }} />)}
     {[3, 6, 9, 12, 15, 18, 21].map((hour) => <span key={hour} className="absolute inset-y-0 w-px bg-kt-border" style={{ left: pct(hour / 24) }} />)}
-    {showNow && <span data-slot="collection-timeline-now" className="absolute inset-y-0 z-10 w-0.5 bg-kt-destructive" style={{ left: pct(now) }} />}
+    {showNow && <span data-slot="collection-timeline-now" className="absolute inset-y-0 z-10 w-0.5 bg-kt-destructive" style={{ left: `min(${pct(now)}, 100% - 0.125rem)` }} />}
   </>;
   const rows: Row[] = [
     ...(before ? [{ row: before, label: "바꾸기 전", tone: "before" as const }] : []),
@@ -165,7 +165,7 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
       </div>
       {legend && <Legend data={data} rows={rows} showNow={showNow} />}
       {data.crowd_limit === null && <p className="mt-2 text-xs text-kt-text-secondary">동시 실행 기준을 읽지 못했습니다. 읽을 때까지 겹침 경고를 보이지 않습니다.</p>}
-      {unscheduled.length > 0 && <p className="mt-2 text-xs break-keep wrap-anywhere text-kt-text-secondary">대상마다 확인하는 때가 달라 시간표와 겹침 계산에 넣지 않은 수집: {unscheduled.join(", ")}</p>}
+      {unscheduled.length > 0 && <p className="mt-2 text-xs break-keep wrap-anywhere text-kt-text-secondary">정해진 시각이 없어 시간표와 겹침 계산에 넣지 않은 수집: {unscheduled.join(", ")}</p>}
       {data.missing.length > 0 && <p className="mt-2 text-xs text-kt-text-secondary">시간대가 다르거나 주기를 읽지 못해 넣지 못한 일정: {data.missing.join(", ")}</p>}
     </div>
   );

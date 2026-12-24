@@ -221,6 +221,7 @@ export type OpsCollection = {
   label: string;
   last_load: OpsCollectionLoad | null;
   last_run: OpsCollectionRun | null;
+  last_run_unmeasured?: "too_short" | "missed" | null;
   matches_recommended: boolean;
   next_run_at: string | null;
   next_run_may_skip: boolean;
@@ -347,13 +348,15 @@ export type OpsCollectionRun = {
   status: string;
 };
 
-/** 감지기가 대상마다 정한 간격으로 도는 수집의 요약. 정본은 앱이고 여기서는 읽기만 한다. */
+/** 감지기로 도는 수집의 간격과 대상 요약. 정본은 앱이고 여기서는 읽기만 한다. */
 export type OpsCollectionTargets = {
   count: number | null;
   due: number | null;
+  interval_seconds?: number | null;
   max_interval_seconds: number | null;
   min_interval_seconds: number | null;
   next_check_at: string | null;
+  none_reason?: string | null;
 };
 
 /** `GET {ops}/collections/timeline`의 `data`. 하루(00~24시)다. */

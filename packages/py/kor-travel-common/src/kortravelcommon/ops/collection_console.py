@@ -23,7 +23,10 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from ..collection_load import (
+    STALE_SECONDS,
+    SURELY_MEASURED_SECONDS,
     keep_watching,
+    measuring_since,
     recent_loads,
     recent_loads_by_job,
     running_loads,
@@ -38,7 +41,9 @@ from ..collection_spec import (
     SensorCollection,
     cron_said,
     cron_view,
+    interval_ok,
     locked_reason,
+    span_text,
     spec_payload,
 )
 from ..cron_period import cron_fires, cron_key, cron_period, cron_season, max_daily_runs
@@ -517,14 +522,20 @@ class CollectionConsole:
 
         ``policy_blocks``는 갱신 정책이 막은 일정과 이유, ``budgets``는 묶음마다 앱이 쓰기로 한
         하루 호출 수, ``app_labels``는 코드 위치마다 화면에 보일 앱 이름이다. ``targets``는 감지기
-        수집(`CollectionCatalog.sensors`)마다 대상 요약을 앱의 DB에서 읽는 함수다.
+        수집(`CollectionCatalog.sensors`)마다 대상 요약을 앱의 DB에서 읽는 함수다. ``interval``을
+        적은 수집은 주지 않아도 된다.
         """
         self._sensors = {spec.name: spec for spec in catalog.sensors}
         self._targets = dict(targets or {})
-        if self._sensors.keys() != self._targets.keys():
+        # 간격은 운영의 설정값일 수 있어 CI 검사만으로는 모자란다.
+        if bad := [name for name, spec in self._sensors.items() if not interval_ok(spec.interval)]:
+            raise ValueError(f"interval은 1초 이상의 timedelta여야 합니다: {bad}")
+        # 간격이 하나로 정해진 수집은 대상을 세지 않아도 된다.
+        needed = {name for name, spec in self._sensors.items() if spec.interval is None}
+        if wrong := (needed - self._targets.keys()) | (self._targets.keys() - self._sensors.keys()):
             raise ValueError(
                 "감지기 수집마다 targets에 대상을 읽는 함수가 하나씩 있어야 합니다: "
-                f"{sorted(self._sensors.keys() ^ self._targets.keys())}"
+                f"{sorted(wrong)}"
             )
         if applier is not None:
             cron_interpreter()  # 없으면 뜰 때 알린다. 저장할 때 Dagster와 같은 해석기로 확인한다.
@@ -767,6 +778,7 @@ class CollectionConsole:
         server: _Server | None,
         last: Mapping[str, dict[str, Any]],
         loads: Mapping[str, Sequence[Mapping[str, Any]]],
+        since: datetime | None,
         blocks: Mapping[str, str],
         now: datetime,
         outlook: _Outlook | None,
@@ -831,6 +843,7 @@ class CollectionConsole:
             ),
             last_run=_last_run(run) if run else None,
             last_load=_load_model(rows[0], rows[1:]) if rows else None,
+            last_run_unmeasured=_unmeasured(run, rows, since, now),
             crowded_runs=crowded_runs, crowd=crowd, often=often, recent_together=together,
             edit=OpsCollectionEdit(
                 editable=sorted(spec.edit.editable),  # type: ignore[arg-type]
@@ -886,12 +899,17 @@ class CollectionConsole:
             others=[self._label(server, key) for key in worst.others],
         )
 
+    def _recorded(
+        self, conn: Connection,
+    ) -> tuple[dict[str, list[Mapping[str, Any]]], datetime | None]:
+        """작업마다 최근 부하 기록과, 재기 시작한 때."""
+        return recent_loads_by_job(conn, self._loads), measuring_since(conn, self._loads)
+
     async def _items(self, caller: ActionAccess, specs: Sequence[CollectionSpec]) -> tuple[
         list[OpsCollection], _Server | None, dict[str, ScheduleSetting],
     ]:
-        settings, server, blocks, loads = await asyncio.gather(
-            self._settings(), self._server_or_none(), self._blocks(),
-            self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
+        settings, server, blocks, (loads, since) = await asyncio.gather(
+            self._settings(), self._server_or_none(), self._blocks(), self._db(self._recorded),
         )
         last: Mapping[str, dict[str, Any]] = {}
         outlook = None
@@ -902,7 +920,7 @@ class CollectionConsole:
         def build() -> list[OpsCollection]:
             return [
                 self._item(spec, caller=caller, settings=settings, server=server, last=last,
-                           loads=loads, blocks=blocks, now=now, outlook=outlook)
+                           loads=loads, since=since, blocks=blocks, now=now, outlook=outlook)
                 for spec in specs
             ]
 
@@ -922,28 +940,30 @@ class CollectionConsole:
 
     # 감지기 수집 --------------------------------------------------------------------
     async def _sensor_items(self, specs: Sequence[SensorCollection]) -> list[OpsCollection]:
-        """대상마다 정한 간격으로 도는 수집. 정해진 시각이 없어 다음 회차와 겹침을 말하지 않는다."""
+        """감지기로 도는 수집. 정해진 시각이 없어 다음 회차와 겹침을 말하지 않는다."""
         if not specs:
             return []
-        server, loads, on, *targets = await asyncio.gather(
-            self._server_or_none(),
-            self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
+        server, (loads, since), on, *targets = await asyncio.gather(
+            self._server_or_none(), self._db(self._recorded),
             self._sensors_on.get(lambda: read_sensors(self._graphql, location=self._location)),
-            *(
-                self._targets_now[spec.name].get(partial(self._read_targets, spec.name))
-                for spec in specs
-            ),
+            *(self._targets_of(spec.name) for spec in specs),
         )
+        now = self._now()
         last = await self._last_runs(server) if server is not None else {}
         together = server.together if server is not None else None
         return [
             _sensor_item(
-                spec, found, enabled=(on or {}).get(spec.sensor), run=last.get(spec.job),
+                spec, found, unread=spec.name in self._targets and found is None,
+                enabled=(on or {}).get(spec.sensor), run=last.get(spec.job), now=now, since=since,
                 loads=[_load(row) for row in loads.get(spec.job, ())],
                 together=(together or {}).get((self._location, spec.job)),
             )
             for spec, found in zip(specs, targets, strict=True)
         ]
+
+    async def _targets_of(self, name: str) -> CollectionTargets | None:
+        latest = self._targets_now.get(name)
+        return await latest.get(partial(self._read_targets, name)) if latest else None
 
     async def _read_targets(self, name: str) -> CollectionTargets:
         found = await self._targets[name]()
@@ -1668,47 +1688,44 @@ def _clock(found: Forecast) -> list[str]:
     return sorted({_hhmm(fire) for fire in found.crowded_fires()})
 
 
-def _span(value: timedelta) -> str:
-    """``6시간``, ``7일``, ``90분``, ``30초``."""
-    if value < timedelta(minutes=1):
-        return f"{max(1, round(value.total_seconds()))}초"
-    minutes = round(value.total_seconds() / 60)
-    for size, unit in ((1440, "일"), (60, "시간")):
-        if minutes >= size and minutes % size == 0:
-            return f"{minutes // size}{unit}"
-    return f"{minutes}분"
-
-
 def _sensor_item(
-    spec: SensorCollection, targets: CollectionTargets | None, *, enabled: bool | None,
-    run: Mapping[str, Any] | None, loads: Sequence[Mapping[str, Any]], together: int | None,
+    spec: SensorCollection, targets: CollectionTargets | None, *, unread: bool,
+    enabled: bool | None, run: Mapping[str, Any] | None, loads: Sequence[Mapping[str, Any]],
+    together: int | None, now: datetime, since: datetime | None,
 ) -> OpsCollection:
     low, high = (targets.min_interval, targets.max_interval) if targets else (None, None)
-    notes = []
-    if low is not None and high is not None:
-        notes = [f"{_span(low)}마다" if low == high else f"{_span(low)}~{_span(high)}마다"]
-    view = {"cron": "", "text": "대상마다 다름", "notes": notes}
+    fixed, notes = spec.interval, []
+    if fixed is None and low is not None and high is not None:
+        spans = span_text(low) if low == high else f"{span_text(low)}~{span_text(high)}"
+        notes = [f"{spans}마다"]
+    text = f"{span_text(fixed)}마다" if fixed else "대상마다 다름"
+    view = {"cron": "", "text": text, "notes": notes}
+    owner = "코드나 설정에 정해 둔 간격" if fixed else "대상마다 앱에서 정하는 간격"
     return OpsCollection(
         schedule=spec.name, label=spec.label, kind=spec.kind, kind_label=KINDS[spec.kind],
         provides=spec.provides, current=OpsCronView.model_validate(view),
         default=OpsCronView.model_validate(view),
         recommended=OpsRecommendedCron.model_validate(
-            {**view, "reason": "대상마다 앱에서 정합니다.", "decided_by_owner": False}
+            {**view, "reason": f"{owner}입니다.", "decided_by_owner": False}
         ),
         matches_recommended=True, seasonal=False, cadence=None, enabled=enabled,
         next_run_at=None, next_run_may_skip=False, last_run=_last_run(run) if run else None,
         last_load=_load_model(loads[0], loads[1:]) if loads else None,
+        last_run_unmeasured=_unmeasured(run, loads, since, now),
         crowded_runs=None, crowd=None, recent_together=together,
         targets=OpsCollectionTargets(
             count=targets.count if targets else None, due=targets.due if targets else None,
             min_interval_seconds=_seconds(low), max_interval_seconds=_seconds(high),
             next_check_at=targets.next_check_at if targets else None,
+            interval_seconds=_seconds(fixed), none_reason=targets.none_reason if targets else None,
         ),
         edit=OpsCollectionEdit(
-            editable=[], locked_reason="대상마다 앱에서 정하는 간격",
+            editable=[], locked_reason=owner,
             min_interval_seconds=None, max_interval_seconds=None,
         ),
-        revision=0, applied=True, problem=None, allowed_actions=[],
+        revision=0, applied=True, allowed_actions=[],
+        # 간격은 알아도 대상은 못 읽은 것을 화면이 가릴 수 있게 한다.
+        problem="대상을 읽지 못했습니다." if fixed and unread else None,
     )
 
 
@@ -1730,6 +1747,25 @@ def _last_run(run: Mapping[str, Any]) -> OpsCollectionRun:
         started_at=datetime.fromtimestamp(start, KST) if start else None,
         seconds=float(end - start) if start and end else None,
     )
+
+
+def _unmeasured(
+    run: Mapping[str, Any] | None, rows: Sequence[Mapping[str, Any]], since: datetime | None,
+    now: datetime,
+) -> Any:
+    """마지막 실행에 부하 기록이 없는 까닭. 확실하지 않으면 ``None``이다."""
+    start, end = (run.get("startTime"), run.get("endTime")) if run else (None, None)
+    if run is None or not start or not end or since is None:
+        return None
+    if any(row["run_id"] == run["runId"] for row in rows):
+        return None
+    # 끝난 실행은 15초마다 한꺼번에 저장한다. 막 끝난 실행은 아직 말하지 않는다.
+    if start < since.timestamp() or _aware(now).timestamp() - end < STALE_SECONDS:
+        return None
+    if end - start < SURELY_MEASURED_SECONDS:
+        return "too_short"
+    # 실패하거나 취소한 실행은 단계가 뜨기 전에 끝났을 수 있어 측정 고장이라고 하지 않는다.
+    return "missed" if run.get("status") == "SUCCESS" else None
 
 
 def _timing_warnings(before: str, after: str, now: datetime) -> list[OpsScheduleIssue]:

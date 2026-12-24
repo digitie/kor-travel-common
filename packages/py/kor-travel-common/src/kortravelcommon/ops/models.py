@@ -1624,16 +1624,20 @@ class OpsCollectionOften(_Model):
 
 
 class OpsCollectionTargets(_Model):
-    """감지기가 대상마다 정한 간격으로 도는 수집의 요약. 정본은 앱이고 여기서는 읽기만 한다."""
+    """감지기로 도는 수집의 간격과 대상 요약. 정본은 앱이고 여기서는 읽기만 한다."""
 
     count: int | None
-    """켜진 대상의 수. 앱이 읽지 못하면 null이다."""
+    """켜진 대상의 수. 앱이 읽지 못했거나 대상을 세지 않는 수집이면 null이다."""
     due: int | None
     """이미 확인할 때가 된 대상의 수."""
     min_interval_seconds: int | None
     max_interval_seconds: int | None
     next_check_at: Instant | None
     """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각."""
+    interval_seconds: int | None = None
+    """간격이 하나로 정해진 수집의 간격. 대상마다 다르면 null이다."""
+    none_reason: str | None = None
+    """대상이 없는 까닭. "대상 없음" 대신 보인다."""
 
 
 class OpsCollection(_Model):
@@ -1655,6 +1659,11 @@ class OpsCollection(_Model):
     next_run_may_skip: bool
     last_run: OpsCollectionRun | None
     last_load: OpsCollectionLoad | None
+    """끝까지 잰 가장 최근 실행. `last_run`보다 앞선 실행일 수 있다."""
+    last_run_unmeasured: Literal["too_short", "missed"] | None = None
+    """`last_run`에 부하 기록이 없는 까닭. `too_short`는 짧아서 재지 못한 보통의 경우이고,
+    `missed`는 충분히 길었고 성공했는데 기록이 없는 경우다. 기록이 있거나
+    아직 말할 수 없으면 null이다."""
     crowded_runs: int | None
     """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
     crowd: OpsCollectionCrowd | None

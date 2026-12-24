@@ -41,8 +41,17 @@ const broken = (page: Page) => page.evaluate(() => {
   return [...found];
 });
 
+/** 옆 칸의 자리까지 나간 내용. 높이를 고정한 표는 열 폭이 정해져 있어 긴 막대나 단추가 칸을 넘을 수 있다. */
+const spilled = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("table :is(th, td)")].flatMap((cell) => {
+  const edge = cell.getBoundingClientRect();
+  if (!edge.width) return [];
+  const right = Math.max(...[...cell.querySelectorAll<HTMLElement>("*")].filter((node) => !node.closest(".sr-only") && node.getClientRects().length).map((node) => node.getBoundingClientRect().right), 0);
+  if (right <= edge.right + 1) return [];
+  return [`${cell.closest<HTMLElement>("[data-part]")?.dataset.part ?? cell.closest("table")!.getAttribute("aria-label")} ${[...cell.parentElement!.children].indexOf(cell) + 1}번 칸 ${Math.round(right - edge.right)}px`];
+}));
+
 /** 목록과 표 안에서 44px보다 낮은 단추와 입력 칸. */
-const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]))")].flatMap((control) => {
+const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]), a[aria-label$='상세'])")].flatMap((control) => {
   const { width, height } = control.getBoundingClientRect();
   return width && height < 43.5 ? [`${Math.round(height)}px ${control.getAttribute("aria-label") ?? control.textContent}`] : [];
 }));
@@ -58,6 +67,7 @@ for (const width of [320, 390, 767]) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     expect(await page.locator("[data-part]").evaluateAll((parts) => parts.filter((part) => !part.querySelector("tbody tr")).map((part) => (part as HTMLElement).dataset.part))).toEqual([]);
     expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
     expect(await low(page)).toEqual([]);
     // 표가 넓으면 표만 옆으로 움직인다.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -84,4 +94,98 @@ for (const width of [320, 390, 767]) {
       expect(await low(page)).toEqual([]);
     });
   }
+}
+
+// 표가 다 들어가지 않는 폭은 카드로 보여 옆으로 밀지 않고 "바꾸기"를 누른다. 1280px부터는 표다.
+for (const width of [1024, 1100, 1279, 1280]) {
+  test(`수집 목록은 옆 메뉴를 펼쳐도 바꾸기가 화면 안에 있다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await expect(page.getByRole(width < 1280 ? "list" : "table", { name: "수집", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const change = page.getByRole("button", { name: /주기 바꾸기$/ });
+    await expect(change).toHaveCount(3);
+    const list = page.getByRole(width < 1280 ? "list" : "table", { name: "수집", exact: true });
+    const room = await list.evaluate((node) => { const box = node.parentElement!.getBoundingClientRect(); return { left: box.left, right: box.right, over: node.parentElement!.scrollWidth - node.parentElement!.clientWidth }; });
+    expect(room.over).toBeLessThanOrEqual(0);
+    expect(room.right).toBeLessThanOrEqual(width);
+    for (const button of await change.all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(room.left);
+      expect(box.x + box.width).toBeLessThanOrEqual(room.right);
+    }
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
+}
+
+for (const width of [1024, 1279]) {
+  test(`수집 카드는 글자를 200%로 키워도 글이 잘리지 않는다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    const list = page.getByRole("list", { name: "수집", exact: true });
+    await expect(list).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    // 카드의 오른쪽 끝을 넘은 글이 있으면 그 글을 보인다. 넘은 글은 밀어서 볼 수도 없다.
+    const cut = await list.evaluate((node) => {
+      const right = node.getBoundingClientRect().right + 1;
+      return [...node.querySelectorAll("dd, dd span, button, a")].filter((part) => part.getBoundingClientRect().right > right).map((part) => part.textContent);
+    });
+    expect(cut).toEqual([]);
+  });
+}
+
+test.describe("넓은 터치 화면", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+  test("호출 표와 로그 표의 단추와 상세 링크는 44px 이상이다", async ({ page }) => {
+    await page.goto("/table-wrap-contracts");
+    await expect(page.locator('[data-part="로그"] table')).toContainText("원천이 요청을 거절해서");
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    for (const part of ["나가는 호출", "나가는 호출(상세 링크)", "들어온 요청", "로그"]) {
+      const heights = await page.locator(`[data-part="${part}"] tbody :is(button, a[aria-label$="상세"])`).evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect(heights.length, part).toBeGreaterThan(0);
+      expect(Math.min(...heights), part).toBeGreaterThanOrEqual(44);
+    }
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
+
+  test("수집 목록의 바꾸기 단추는 44px 이상이다", async ({ page }) => {
+    await page.goto("/ops-collections-contracts");
+    const change = page.getByRole("button", { name: /주기 바꾸기$/ });
+    await expect(change).toHaveCount(3);
+    for (const button of await change.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// 넓은 화면은 옆 메뉴를 펼친 폭에서 잰다. 1280px이 가장 좁다.
+for (const width of [1280, 1440]) {
+  test(`옆 메뉴를 펼친 넓은 화면의 공용 표도 같다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/*", (route) => route.request().resourceType() === "fetch" && /address/.test(route.request().url()) ? route.fulfill({ json: ADDRESSES }) : route.fallback());
+    await page.goto("/table-wrap-contracts");
+    await expect(page.locator('[data-part="로그"] table')).toContainText("원천이 요청을 거절해서");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect.soft(await broken(page)).toEqual([]);
+    expect.soft(await spilled(page)).toEqual([]);
+    for (const part of ["실패", "실패(긴 job)"]) {
+      expect.soft(await page.locator(`[data-part="${part}"] table`).evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth), part).toBeLessThanOrEqual(0);
+    }
+    for (const part of ["나가는 호출", "나가는 호출(상세 링크)"]) {
+      const heights = await page.locator(`[data-part="${part}"] tbody tr`).first().locator("td").last().locator("a, button").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect.soft(heights, part).toHaveLength(2);
+      // 마우스로 쓰는 넓은 화면은 작은 단추 그대로다.
+      expect.soft(heights, part).toEqual([24, 24]);
+    }
+  });
+
+  test(`옆 메뉴를 펼친 넓은 화면의 수집 표도 같다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await expect(page.getByRole("table", { name: "수집", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
 }

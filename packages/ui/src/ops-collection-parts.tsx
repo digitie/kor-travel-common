@@ -5,7 +5,7 @@
 
 import { AlertTriangle, Lock } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import type { OpsCollection, OpsCollectionLoad, OpsCollectionRun, OpsCronView } from "./ops-contract.js";
+import type { OpsCollection, OpsCollectionRun, OpsCronView } from "./ops-contract.js";
 import { Badge } from "./badge.js";
 import { formatSize, formatSpan, formatWhen, isOverlapUnknown, targetsText } from "./ops-collection-model.js";
 import { OpsStatusBadge } from "./ops-badges.js";
@@ -46,10 +46,11 @@ export function CronText({ view, children }: { view: OpsCronView; children?: Rea
 export function CollectionInterval({ item }: { item: OpsCollection }) {
   if (item.targets) {
     const [main, note] = targetsText(item.targets);
+    const notes = [note, item.targets.count ? `대상 ${item.targets.count.toLocaleString("ko-KR")}개` : null].filter(Boolean).join(", ");
     return (
       <span className="grid min-w-0 gap-0.5 break-keep wrap-anywhere">
         <span>{main}</span>
-        {!!item.targets.count && <span className="text-xs text-kt-text-secondary">{note && `${note}, `}대상 {item.targets.count.toLocaleString("ko-KR")}개</span>}
+        {notes && <span className="text-xs text-kt-text-secondary">{notes}</span>}
         {item.problem && <span className="text-xs text-kt-warning">{item.problem}</span>}
       </span>
     );
@@ -73,7 +74,7 @@ const WRAPPING_BADGE = "h-auto min-h-5 max-w-full shrink justify-start whitespac
 
 /** 많이 겹치는 회차의 시각, 수, 상대와 최근 실제로 가장 많이 함께 돈 수. */
 export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real, often, targets } }: { item: OpsCollection }) {
-  const actual = real !== null && <span className="text-xs text-kt-text-secondary lg:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
+  const actual = real !== null && <span className="text-xs text-kt-text-secondary xl:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
   if (targets) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">계산하지 않음</span>{actual}</span>;
   if (count === null) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">—</span>{actual}</span>;
   if (!count || !crowd) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">없음</span>{actual}</span>;
@@ -96,7 +97,7 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <OpsStatusBadge domain="run" value={run.status} />
-      <span className="lg:whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
+      <span className="xl:whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
       {unusual && <span className="text-kt-warning">평소보다 큼</span>}
     </span>
   );
@@ -106,7 +107,7 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
 export function nextCheck({ enabled, targets }: OpsCollection, now: number): readonly [when: string, note: string | null] {
   if (enabled === false) return ["꺼 둠", null];
   if (targets?.due) return ["곧 확인", `기다리는 대상 ${targets.due.toLocaleString("ko-KR")}개`];
-  if (!targets?.count) return ["—", null];
+  if (!targets?.count) return [targets?.interval_seconds && targets.count === null ? "정해진 시각 없음" : "—", null];
   return targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["확인 시각 모름", null];
 }
 
@@ -119,12 +120,17 @@ export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }
 
-export function PeakMemory({ load, inline }: { load: OpsCollectionLoad | null; inline?: boolean }) {
-  if (!load) return <span className="text-kt-text-secondary">기록 없음</span>;
+const UNMEASURED = { too_short: "너무 짧아 재지 않음", missed: "재지 못함" } as const;
+
+/** 값은 끝까지 잰 마지막 실행의 것이다. 그 뒤의 실행에 기록이 없으면 까닭을 함께 적는다. */
+export function PeakMemory({ item: { last_load: load, last_run_unmeasured: why }, inline }: { item: Pick<OpsCollection, "last_load" | "last_run_unmeasured">; inline?: boolean }) {
+  const tone = why === "missed" ? "text-kt-warning" : "text-kt-text-secondary";
+  if (!load) return <span className={cn("break-keep whitespace-normal", tone)}>{why ? UNMEASURED[why] : "기록 없음"}</span>;
   return (
     <>
       {formatSize(load.peak_rss_bytes)}
       {load.unusual.length > 0 && <span className={cn("text-xs text-kt-warning", !inline && "block")}>{inline && " · "}평소보다 큼</span>}
+      {why && <span className={cn("text-xs break-keep whitespace-normal", tone, !inline && "block min-w-24")}>{inline && " · "}최근 실행은 {UNMEASURED[why]}</span>}
     </>
   );
 }

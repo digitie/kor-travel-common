@@ -196,8 +196,8 @@ export function OutboundCallTable({ calls, onOpenCall, isLoading, requestHref, r
         return (
           <span className="inline-flex items-center gap-1">
             {onOpenCall
-              ? <Button type="button" variant="ghost" size="xs" className="max-md:min-h-11" aria-label={`호출 ${row.call_id} 상세`} onClick={() => onOpenCall(row)}>상세</Button>
-              : callHref && <OpsRefLink id={row.call_id} href={callHref} label="상세" ariaLabel={`호출 ${row.call_id} 상세`} />}
+              ? <Button type="button" variant="ghost" size="xs" className="max-md:min-h-11 pointer-coarse:min-h-11" aria-label={`호출 ${row.call_id} 상세`} onClick={() => onOpenCall(row)}>상세</Button>
+              : callHref && <OpsRefLink id={row.call_id} href={callHref} label="상세" className="inline-flex min-h-6 items-center px-2 max-md:min-h-11 pointer-coarse:min-h-11" ariaLabel={`호출 ${row.call_id} 상세`} />}
             <OpsRecordJsonButton value={row} title={`호출 ${row.call_id} JSON 보기`} />
           </span>
         );
