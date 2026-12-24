@@ -82,6 +82,10 @@ const catalog: OpsDagsterCatalog = { locations: [{
     stats_7d: { runs: 42, success_rate: 0.952, avg_ms: 790_000, p95_ms: 1_210_000 }, next_run_at: ago(-60), schedule_names: ["place_hours_hourly"], open_signatures: 1 }],
 }] };
 
+// 최근 20회를 모두 채운 줄. 실행 링크가 있으면 막대마다 누르는 자리가 있어 가장 넓다.
+const busy: OpsDagsterCatalog = { locations: [{ ...catalog.locations[0]!, jobs: [{ ...catalog.locations[0]!.jobs[0]!,
+  last_runs: Array.from({ length: 20 }, (_, index) => ({ run_id: `${RUN.slice(0, -2)}${index + 10}`, status: index % 7 ? "SUCCESS" : "FAILURE", started_at: ago(1500 - index * 70), duration_ms: 790_000 })) }] }] };
+
 const job: OpsJobDetail = {
   job_key: "places:hours_sync", name: "hours_sync", label: "장소 영업시간 받기", location: "places",
   policy: { concurrency_key: "places_api", tags: { team: "places" }, max_runtime_ms: 21_600_000, retry: { max_retries: 3, delay_ms: 30_000 },
@@ -124,25 +128,31 @@ function Part({ name, children }: { name: string; children: ReactNode }) {
 
 export default function Page() {
   return (
-    <main className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 p-4">
+    // 옆 메뉴를 펼친 관리 화면처럼 넓은 화면의 폭을 줄인다.
+    <div className="lg:pl-64"><main className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 p-4">
       <h1 className="text-lg font-semibold">공용 표의 줄바꿈</h1>
       <Part name="실패"><FailureInbox items={[failure]} meta={meta} filters={{}} onFiltersChange={none} {...pager} actions={actions} links={{ run: () => "#", signature: () => "#", job: () => "#" }} /></Part>
       <Part name="실패(높이 고정)"><FailureInbox items={[failure]} meta={meta} filters={{}} onFiltersChange={none} {...pager} height={320} actions={actions} links={{ run: () => "#" }} /></Part>
+      <Part name="실패(긴 job)"><FailureInbox items={[{ ...failure, job_keys: ["places:regional_opening_hours_incremental_backfill_with_photos", "places:photo_sync"] }]} meta={meta} filters={{}} onFiltersChange={none} {...pager} actions={actions} links={{ run: () => "#", job: () => "#" }} /></Part>
       <Part name="긴 이름"><VirtualTable data={places} columns={placeColumns} getRowId={(row) => row.name} ariaLabel="긴 이름" /></Part>
       <Part name="긴 이름(높이 고정)"><VirtualTable data={places} columns={placeColumns} getRowId={(row) => row.name} ariaLabel="긴 이름" virtualized height={240} /></Part>
       <Part name="스케줄"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} /></Part>
       <Part name="스케줄(높이 고정)"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} height={320} /></Part>
       <Part name="데이터셋"><DatasetFreshness items={[dataset]} meta={meta} actions={actions} links={{ workItem: () => "#", issues: () => "#" }} /></Part>
+      <Part name="데이터셋(높이 고정)"><DatasetFreshness items={[dataset]} meta={meta} actions={actions} height={320} links={{ workItem: () => "#", issues: () => "#" }} /></Part>
       <Part name="데이터셋 상세"><DatasetDetail data={datasetDetail} meta={meta} /></Part>
       <Part name="작업"><WorkItemList items={[work]} meta={meta} actions={actions} kindLabels={{ update_request: "갱신 요청" }} links={{ run: () => "#", workItem: () => "#" }} chips={[{ key: "state", label: "상태: 진행 중", onRemove: none }]} /></Part>
       <Part name="작업(높이 고정)"><WorkItemList items={[{ ...work, label: places[0]!.name }]} meta={meta} actions={actions} height={320} links={{ workItem: () => "#" }} /></Part>
       <Part name="작업 상세"><WorkItemDetail data={workDetail} meta={meta} actions={actions} links={{ run: () => "#" }} /></Part>
       <Part name="동작 이력"><ActionHistory items={[history, { ...history, action_id: "0f3c9a1b-0000-4000-8000-000000000004", action: "schedule.reset", resolved_by: null, attempt: 1 }]} meta={meta} resolve={async () => ({ kind: "network" }) as never} /></Part>
       <Part name="job 목록"><DagsterCatalog data={catalog} meta={meta} links={{ job: () => "#", failures: () => "#" }} /></Part>
+      <Part name="job 목록(높이 고정)"><DagsterCatalog data={busy} meta={meta} height={320} links={{ job: () => "#", failures: () => "#" }} /></Part>
+      <Part name="job 목록(높이 고정, 실행 링크)"><DagsterCatalog data={busy} meta={meta} height={320} links={{ job: () => "#", failures: () => "#", run: () => "#" }} /></Part>
       <Part name="job 상세"><JobDetail data={job} meta={meta} runs={{ ...pager, items: [{ run_id: RUN, job_key: job.job_key, status: "FAILURE", started_at: ago(70), ended_at: ago(60), duration_ms: 600_000, trigger: { kind: "manual" }, signature: failure.signature }] }} /></Part>
       <Part name="실행 이벤트"><RunDetail data={run} meta={meta} events={{ ...pager, items: events, errorsOnly: false, onErrorsOnlyChange: none }} /></Part>
       <Part name="나가는 호출 집계"><OutboundTargetTable targets={[{ target: "places-api", calls: 4821, errors: 31, p95_ms: 812, last_call_at: ago(2), quota: { used: 9800, limit: 10_000 } }]} onSelectTarget={none} /></Part>
       <Part name="나가는 호출"><OutboundCallTable calls={[call, { ...call, call_id: "c2", status: null, result_code: null, error_class: "ConnectTimeout" }]} onOpenCall={none} /></Part>
+      <Part name="나가는 호출(상세 링크)"><OutboundCallTable calls={[call]} callHref={() => "#"} /></Part>
       <Part name="들어온 요청"><InboundRequestTable requests={[{ request_log_id: "q1", at: ago(1), route: "/v1/places/{place_id}/nearby", method: "GET", status: 503, duration_ms: 40, actor: "operator", error_code: "UPSTREAM_TIMEOUT", request_id: RUN }]} /></Part>
       <Part name="로그"><LogExplorer sources={["system"]} fetchPage={async () => ({ items: [log], nextCursor: null }) as never} /></Part>
       <Part name="Dagster"><DagsterOperations onRefresh={none} runUrl={() => "#"} scheduleUrl={() => "#"} jobLabel={() => "장소 영업시간 받기"} snapshot={{
@@ -154,6 +164,6 @@ export default function Page() {
       <Part name="백업"><BackupHistoryTable items={backups} caption="백업 목록" columns={["created_at", "role", "name", "size", "revision", "sha256", "state", "profile", "retention", "expires_at", "dump_format"]} /></Part>
       <Part name="로그인 기록"><AuthEventTable rows={[{ id: "1", at: ago(3), type: "login", outcome: "failure", username: "operator", reason: "invalid_credentials", client: "192.0.2.10" }]} /></Part>
       <Part name="공개 키"><PublicApiKeyPanel keys={[{ id: "1", label: "여행 일정 만들기 앱", keyHint: "aaaa01", state: "active", createdAt: ago(9000), scope: "public" }]} onCreate={async () => ({ key: "" })} onRevoke={done} scopeOptions={[{ value: "public", label: "공개 자료 읽기" }]} /></Part>
-    </main>
+    </main></div>
   );
 }

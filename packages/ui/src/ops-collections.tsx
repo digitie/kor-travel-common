@@ -66,6 +66,9 @@ function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: E
   return <Button variant="outline" size="sm" className="max-md:min-h-11" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
 }
 
+/** 줄은 낱말 사이에서만 바꾸고, 낱말이 칸보다 길 때만 낱말 안에서 꺾는다. 칸마다 가장 긴 낱말이 들어갈 최소 폭을 함께 준다. */
+const WRAPPING_CELL = "whitespace-normal break-keep wrap-break-word";
+
 function CollectionTable({ items, now, links, onEdit }: {
   items: readonly OpsCollection[]; now: number; links: OpsCollectionsScreenProps["links"]; onEdit?: (edit: Edit) => void;
 }) {
@@ -77,13 +80,13 @@ function CollectionTable({ items, now, links, onEdit }: {
           <TableHeader><TableRow>{["수집", "간격과 시각", "다음 실행", "최근 실행", "최대 메모리", "겹침"].map((name) => <TableHead key={name}>{name}</TableHead>)}<TableHead><span className="sr-only">바꾸기</span></TableHead></TableRow></TableHeader>
           <TableBody>{items.map((item) => (
             <TableRow key={item.schedule} className="tabular-nums">
-              <TableCell className="whitespace-normal"><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink><span className="block text-xs text-kt-text-secondary">{item.kind_label}</span></TableCell>
-              <TableCell className="whitespace-normal"><CollectionInterval item={item} /></TableCell>
-              <TableCell className="whitespace-normal"><NextRun item={item} now={now} /></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-36")}><OpsLink href={links.detail(item.schedule)} className="font-medium">{item.label}</OpsLink><span className="block text-xs text-kt-text-secondary">{item.kind_label}</span></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-40")}><CollectionInterval item={item} /></TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "min-w-28")}><NextRun item={item} now={now} /></TableCell>
               <TableCell className="whitespace-normal"><LastRun run={item.last_run} now={now} /></TableCell>
               <TableCell><PeakMemory item={item} /></TableCell>
               <TableCell className="whitespace-normal"><CrowdedRuns item={item} /></TableCell>
-              <TableCell className="text-right whitespace-normal">{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
+              <TableCell className={cn(WRAPPING_CELL, "text-right")}>{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>

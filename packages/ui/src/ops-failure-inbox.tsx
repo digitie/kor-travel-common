@@ -96,7 +96,7 @@ function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handl
         <div className="grid gap-1">
           <Label htmlFor={`${id}-memo`} className="text-xs">확인 메모(선택)</Label>
           <div className="flex flex-wrap items-start gap-2">
-            <Input id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} className="h-8 w-48"
+            <Input id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} className="h-8 w-full max-w-48 min-w-40"
               aria-describedby={`${id}-memo-hint`} autoComplete="off" maxLength={OPS_ACK_MEMO_MAX_LENGTH} disabled={memoLocked} />
             <OpsScreenAction allowed={ack} target={target} handlers={handlers}
               params={trimmedMemo ? { memo: trimmedMemo } : undefined}
@@ -129,7 +129,7 @@ function Delivery({ item }: { item: OpsFailureSignature }) {
   if (!delivery) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="grid gap-0.5 text-xs" data-slot="failure-inbox-delivery" data-channel={delivery.channel}>
-      <span className="flex items-center gap-1">
+      <span className="flex flex-wrap items-center gap-1">
         <span className="text-muted-foreground">{delivery.channel === "telegram" ? "Telegram" : delivery.channel}</span>
         <OpsStatusBadge domain="delivery" value={delivery.status} />
       </span>
@@ -182,7 +182,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
       cell: ({ row }) => <span className="tabular-nums">{formatCount(row.original.count_24h)} / {formatCount(row.original.count_total)}</span>,
     },
     {
-      id: "jobs", header: "영향 job", meta: { wrap: true },
+      id: "jobs", header: "영향 job", size: 176, meta: { wrap: true, className: "min-w-32 wrap-anywhere" },
       cell: ({ row }) => (
         <ul className="grid gap-0.5 text-xs">
           {row.original.job_keys.map((key) => <li key={key}><OpsLink href={links?.job?.(key)}>{jobLabel(key)}</OpsLink></li>)}
@@ -190,7 +190,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
       ),
     },
     {
-      id: "ack", header: "확인·음소거", size: 176, meta: { wrap: true, className: "min-w-44" },
+      id: "ack", header: "확인·음소거", size: 176, meta: { wrap: true, className: "min-w-40" },
       cell: ({ row }) => {
         const { ack, mute_until: muteUntil } = row.original;
         if (!ack && !muteUntil) return "—";

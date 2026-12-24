@@ -135,7 +135,7 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
   const marks: ReactNode = <>
     {bands.map(([start, length]) => <span key={start} className="absolute inset-y-0 bg-kt-warning-tint" style={{ left: bin(start), width: bin(length) }} />)}
     {[3, 6, 9, 12, 15, 18, 21].map((hour) => <span key={hour} className="absolute inset-y-0 w-px bg-kt-border" style={{ left: pct(hour / 24) }} />)}
-    {showNow && <span data-slot="collection-timeline-now" className="absolute inset-y-0 z-10 w-0.5 bg-kt-destructive" style={{ left: pct(now) }} />}
+    {showNow && <span data-slot="collection-timeline-now" className="absolute inset-y-0 z-10 w-0.5 bg-kt-destructive" style={{ left: `min(${pct(now)}, 100% - 0.125rem)` }} />}
   </>;
   const rows: Row[] = [
     ...(before ? [{ row: before, label: "바꾸기 전", tone: "before" as const }] : []),

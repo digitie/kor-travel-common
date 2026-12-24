@@ -41,8 +41,17 @@ const broken = (page: Page) => page.evaluate(() => {
   return [...found];
 });
 
+/** 옆 칸의 자리까지 나간 내용. 높이를 고정한 표는 열 폭이 정해져 있어 긴 막대나 단추가 칸을 넘을 수 있다. */
+const spilled = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("table :is(th, td)")].flatMap((cell) => {
+  const edge = cell.getBoundingClientRect();
+  if (!edge.width) return [];
+  const right = Math.max(...[...cell.querySelectorAll<HTMLElement>("*")].filter((node) => !node.closest(".sr-only") && node.getClientRects().length).map((node) => node.getBoundingClientRect().right), 0);
+  if (right <= edge.right + 1) return [];
+  return [`${cell.closest<HTMLElement>("[data-part]")?.dataset.part ?? cell.closest("table")!.getAttribute("aria-label")} ${[...cell.parentElement!.children].indexOf(cell) + 1}번 칸 ${Math.round(right - edge.right)}px`];
+}));
+
 /** 목록과 표 안에서 44px보다 낮은 단추와 입력 칸. */
-const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]))")].flatMap((control) => {
+const low = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(":is(table, ul, ol, dl, [data-slot='ops-cursor-pager']) :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden]), a[aria-label$='상세'])")].flatMap((control) => {
   const { width, height } = control.getBoundingClientRect();
   return width && height < 43.5 ? [`${Math.round(height)}px ${control.getAttribute("aria-label") ?? control.textContent}`] : [];
 }));
@@ -58,6 +67,7 @@ for (const width of [320, 390, 767]) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     expect(await page.locator("[data-part]").evaluateAll((parts) => parts.filter((part) => !part.querySelector("tbody tr")).map((part) => (part as HTMLElement).dataset.part))).toEqual([]);
     expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
     expect(await low(page)).toEqual([]);
     // 표가 넓으면 표만 옆으로 움직인다.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -84,4 +94,34 @@ for (const width of [320, 390, 767]) {
       expect(await low(page)).toEqual([]);
     });
   }
+}
+
+// 넓은 화면은 옆 메뉴를 펼친 폭에서 잰다. 1280px이 가장 좁다.
+for (const width of [1280, 1440]) {
+  test(`옆 메뉴를 펼친 넓은 화면의 공용 표도 같다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/*", (route) => route.request().resourceType() === "fetch" && /address/.test(route.request().url()) ? route.fulfill({ json: ADDRESSES }) : route.fallback());
+    await page.goto("/table-wrap-contracts");
+    await expect(page.locator('[data-part="로그"] table')).toContainText("원천이 요청을 거절해서");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect.soft(await broken(page)).toEqual([]);
+    expect.soft(await spilled(page)).toEqual([]);
+    for (const part of ["실패", "실패(긴 job)"]) {
+      expect.soft(await page.locator(`[data-part="${part}"] table`).evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth), part).toBeLessThanOrEqual(0);
+    }
+    for (const part of ["나가는 호출", "나가는 호출(상세 링크)"]) {
+      const heights = await page.locator(`[data-part="${part}"] tbody tr`).first().locator("td").last().locator("a, button").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect.soft(heights, part).toHaveLength(2);
+      expect.soft(heights[0], part).toBe(heights[1]);
+    }
+  });
+
+  test(`옆 메뉴를 펼친 넓은 화면의 수집 표도 같다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops-collections-contracts");
+    await expect(page.getByRole("table", { name: "수집", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await broken(page)).toEqual([]);
+    expect(await spilled(page)).toEqual([]);
+  });
 }

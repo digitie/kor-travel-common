@@ -67,6 +67,16 @@ for (const size of SIZES) {
   }
 }
 
+test("하루가 끝날 무렵에도 지금 선이 시간표를 넘지 않는다", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-24T23:59:00+09:00"));
+  await open(page, { width: 320, large: true });
+  await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("시작 분").selectOption("40");
+  await expect(dialog.locator('[data-slot="collection-timeline-now"]').first()).toBeAttached();
+  expect(await cut(dialog)).toEqual([]);
+});
+
 for (const width of [1280, 1440]) {
   test(`옆 메뉴를 펼쳐도 수집 표가 가로로 넘치지 않는다 (${width}px)`, async ({ page }) => {
     await open(page, { width, large: false });
