@@ -240,12 +240,16 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "encoded_query_param",
-      "pattern": "((?:%3[Ff]|%26|%3[Bb]|%253[Ff]|%2526|%253[Bb])(?:amp%3[Bb])?(?:[A-Za-z0-9_.~-]{0,40}(?:token|secret|passw(?:or)?d|passphrase|pwd|api[_-]?key|service[_-]?key|private[_-]?key|access[_-]?key|app[_-]?key|auth[_-]?key|cert[_-]?key|crtfc[_-]?key|confm[_-]?key|license[_-]?key|client[_-]?key|consumer[_-]?key|subscription[_-]?key|master[_-]?key|signing[_-]?key|encryption[_-]?key|signature|credential|authorization|session|ticket|cookie|dsn)[A-Za-z0-9_.~-]{0,40}|key|sig|code)(?:%3[Dd]|%253[Dd]))(?!\\[REDACTED)[^&\\s\"'<>#\\\\]+",
+      "pattern": "((?:%3[Ff]|%26|%3[Bb]|%253[Ff]|%2526|%253[Bb])(?:amp%3[Bb])?(?:[A-Za-z0-9_.~-]{0,40}(?:token|secret|passw(?:or)?d|passphrase|pwd|api[_-]?key|service[_-]?key|private[_-]?key|access[_-]?key|app[_-]?key|auth[_-]?key|cert[_-]?key|crtfc[_-]?key|confm[_-]?key|license[_-]?key|client[_-]?key|consumer[_-]?key|subscription[_-]?key|master[_-]?key|signing[_-]?key|encryption[_-]?key|signature|credential|authorization|session|ticket|cookie|dsn)[A-Za-z0-9_.~-]{0,40}|key|sig|code)(?:%3[Dd]|%253[Dd]|=))(?!\\[REDACTED)[^&\\s\"'<>#\\\\]+",
       "flags": "i",
       "replace": "{1}[REDACTED]",
       "requires": [
-        "%3d",
-        "%253d"
+        "%3f",
+        "%26",
+        "%3b",
+        "%253f",
+        "%2526",
+        "%253b"
       ]
     },
     {

@@ -4,7 +4,7 @@
 // 받는다. 막는 판정은 저장할 때 서버가 다시 한다. 결과를 모르는 요청은 같은 키와 본문으로만 다시 보낸다.
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CircleHelp } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { OpsCollection, OpsCollectionPreview, OpsCronView, OpsPreviewSide } from "./ops-contract.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
@@ -18,7 +18,7 @@ import { newActionId } from "./ops-action-button.js";
 import type { OpsActionIntentResponse } from "./ops-action-state.js";
 import {
   SCHEDULE_INTERVALS, WEEKDAY_NAMES, choiceFromCron, choiceStep, cronFromChoice, formatDay, formatSpan, formatWhen,
-  overlappingRows, type ScheduleChoice,
+  isOverlapUnknown, overlappingRows, type ScheduleChoice,
 } from "./ops-collection-model.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
 import { CronText } from "./ops-collection-parts.js";
@@ -47,6 +47,8 @@ const TITLES: Readonly<Record<string, string>> = {
   WAITS: "줄을 서서 늦게 시작합니다",
   RUNS_NOW: "저장하자마자 한 번 돌 수 있습니다",
   SKIPS_RUN: "다음 실행이 늦어집니다",
+  DELAYS_OTHERS: "다른 수집이 늦어집니다",
+  OVERLAP_LATER: "다른 날에 많이 겹칩니다",
 };
 const TIGHT = "[&_p:not(:last-child)]:mb-1";
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
@@ -129,32 +131,50 @@ function Choices({ value, onChange, timeOnly, disabled }: {
   );
 }
 
+const isUnknown = (side: OpsPreviewSide | null | undefined) => !!side && isOverlapUnknown(side.crowded.length, side.often);
+
 function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number }) {
   const { before, after } = preview;
   if (!after) return null;
-  const crowded = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.slice(0, 6).join(", ") + (side.crowded.length > 6 ? ` 외 ${side.crowded.length - 6}개` : "") : "없음");
+  const runs = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.slice(0, 6).join(", ") + (side.crowded.length > 6 ? ` 외 ${side.crowded.length - 6}개` : "") : "없음");
+  const often = before.often || after.often;
+  const crowded = (side: OpsPreviewSide) => (!side.often || !side.crowded.length ? runs(side)
+    : <span className="grid gap-0.5"><span>{side.often.text ?? "기록이 모자라 모름"}</span><span className="text-xs font-normal text-kt-text-secondary">{runs(side)}</span></span>);
   const calls = (side: OpsPreviewSide) => (side.calls_per_day === null ? "모름" : `최대 ${side.calls_per_day.toLocaleString("ko-KR")}번`);
   const over = preview.blockers.some((issue) => issue.code === "DAILY_BUDGET_EXCEEDED");
   const all: [string, ReactNode, ReactNode, boolean?, boolean?][] = [
     ["간격과 시각", <CronText key="a" view={before.view} />, <CronText key="b" view={after.view} />],
     ["하루 실행", `${before.runs_per_day}번`, `${after.runs_per_day}번`, false, before.runs_per_day === 1 && after.runs_per_day === 1],
     ["하루 호출", calls(before), <>{calls(after)}{preview.daily_share !== null && ` (정한 몫 ${preview.daily_share.toLocaleString("ko-KR")}번)`}</>, over, before.calls_per_day === null && after.calls_per_day === null],
-    ["많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0, preview.timeline?.crowd_limit === null],
+    [often ? "많이 겹침" : "많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0 && !isUnknown(after), preview.timeline?.crowd_limit === null],
     ["다음 실행", formatWhen(before.next_run_at, now), formatWhen(after.next_run_at, now)],
   ];
   // 하루 한 번으로 같거나 모르는 값은 견줄 것이 없어 뺀다.
   const rows = all.filter(([, , , , hidden]) => !hidden);
   return (
-    <Table aria-label="바꾸기 전과 뒤">
-      <TableHeader><TableRow><TableHead className="w-28"><span className="sr-only">항목</span></TableHead><TableHead>지금</TableHead><TableHead>바꾼 뒤</TableHead></TableRow></TableHeader>
-      <TableBody>{rows.map(([name, old, next, warn]) => (
-        <TableRow key={name}>
-          <TableCell className="whitespace-normal">{name}</TableCell>
-          <TableCell className="whitespace-normal text-kt-text-secondary">{old}</TableCell>
-          <TableCell className={cn("whitespace-normal", warn && "font-medium text-kt-warning")}>{next}</TableCell>
-        </TableRow>
-      ))}</TableBody>
-    </Table>
+    <>
+      <div className="hidden sm:block">
+        <Table aria-label="바꾸기 전과 뒤">
+          <TableHeader><TableRow><TableHead className="w-28"><span className="sr-only">항목</span></TableHead><TableHead>지금</TableHead><TableHead>바꾼 뒤</TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map(([name, old, next, warn]) => (
+            <TableRow key={name}>
+              <TableCell className="whitespace-normal">{name}</TableCell>
+              <TableCell className="whitespace-normal text-kt-text-secondary">{old}</TableCell>
+              <TableCell className={cn("whitespace-normal", warn && "font-medium text-kt-warning")}>{next}</TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+      </div>
+      <ul aria-label="바꾸기 전과 뒤" className="m-0 list-none divide-y divide-kt-border border-t border-kt-border p-0 sm:hidden">{rows.map(([name, old, next, warn]) => (
+        <li key={name} className="grid gap-1.5 py-3 text-sm">
+          <span className="font-medium">{name}</span>
+          <dl className="m-0 grid grid-cols-[fit-content(35%)_minmax(0,1fr)] gap-x-4 gap-y-1.5 break-keep wrap-anywhere [&_dt]:text-xs [&_dt]:leading-5 [&_dt]:text-kt-text-secondary">
+            <dt>지금</dt><dd className="min-w-0 text-kt-text-secondary">{old}</dd>
+            <dt>바꾼 뒤</dt><dd className={cn("min-w-0", warn && "font-medium text-kt-warning")}>{next}</dd>
+          </dl>
+        </li>
+      ))}</ul>
+    </>
   );
 }
 
@@ -190,17 +210,27 @@ function Suggestions({ item, cron, disabled, onApply }: { item: OpsCollection; c
 
 function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; same: boolean }) {
   const blockers = preview?.blockers ?? [];
-  const warnings = same || blockers.length ? [] : preview?.warnings ?? [];
+  const all = same || blockers.length ? [] : preview?.warnings ?? [];
+  // 얼마나 자주인지 모르는 겹침은 경고로 알리지 않는다. 메모리 같은 다른 경고는 그대로 둔다.
+  const hidden = isUnknown(preview?.after) ? "OVERLAP" : null;
+  const unknown = all.filter((issue) => issue.code === hidden);
+  const warnings = all.filter((issue) => issue.code !== hidden);
   const first = warnings[0];
+  const often = first?.code === "OVERLAP" ? preview?.after?.often?.text : null;
   return (
     <div role="status" className="grid gap-4 empty:hidden">
       {blockers.length > 0 && (
         <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
+      {unknown.length > 0 && (
+        <Alert className="border-kt-border bg-kt-surface-subtle"><CircleHelp aria-hidden="true" className="text-kt-text-secondary" />
+          <AlertTitle>얼마나 자주 겹칠지 아직 모릅니다</AlertTitle>
+          <AlertDescription className={cn("text-kt-text-primary", TIGHT)}>{unknown.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
+      )}
       {first && (
         <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
-          <AlertTitle>{TITLES[first.code] ?? "확인해 주세요"}</AlertTitle>
+          <AlertTitle>{often ? `${often} 다른 수집과 많이 겹칩니다` : TITLES[first.code] ?? "확인해 주세요"}</AlertTitle>
           <AlertDescription className={cn("text-kt-text-primary", TIGHT)}>{warnings.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
     </div>
@@ -309,7 +339,7 @@ function intervalHint(item: OpsCollection): string {
 
 function saveLabel(busy: boolean, preview: OpsCollectionPreview | undefined, same: boolean): string {
   if (busy) return "저장하고 반영하는 중…";
-  const crowded = !same && !preview?.blockers.length && preview?.warnings.some((issue) => issue.code === "OVERLAP" || issue.code === "MEMORY_SHORT");
+  const crowded = !same && !preview?.blockers.length && preview?.warnings.some((issue) => (issue.code === "OVERLAP" && !isUnknown(preview.after)) || issue.code === "MEMORY_SHORT");
   return crowded ? "겹쳐도 저장" : "저장";
 }
 

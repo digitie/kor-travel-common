@@ -61,6 +61,7 @@ PATTERNS: tuple[tuple[str, str, str], ...] = (
 )
 COMPILED_PATTERNS = tuple((name, description, re.compile(expression)) for name, description, expression in PATTERNS)
 KNOWN_RULES = {name for name, _, _ in PATTERNS}
+_DIALOG_CONFIRM = re.compile(r"\b(?:const|let|var)\s+confirm\b[^=;\n]*=\s*useConfirm\s*\(")
 _SECRET_PATH_PART = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_-]{16,}|github_pat_[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{12,})")
 _PRIVATE_ADDRESS_PART = re.compile(r"(?<![\w])(?:\d{1,3}\.){3}\d{1,3}(?![\w])")
 
@@ -301,6 +302,21 @@ def collect_files(inputs: Sequence[Path], root: Path) -> list[tuple[Path, str]]:
     return sorted((path, relative) for relative, path in result.items())
 
 
+def _dialog_confirm_ranges(masked: str) -> list[tuple[int, int]]:
+    """``const confirm = useConfirm()``가 있는 블록에서 그 뒤의 범위. 여기의 ``confirm(``은 공용 확인 창이다."""
+
+    ranges = []
+    for match in _DIALOG_CONFIRM.finditer(masked):
+        depth, end = 0, len(masked)
+        for brace in re.finditer(r"[{}]", masked[match.end():]):
+            depth += 1 if brace.group() == "{" else -1
+            if depth < 0:
+                end = match.end() + brace.start()
+                break
+        ranges.append((match.end(), end))
+    return ranges
+
+
 def scan_file(path: Path, relative: str, token_files: set[str], masked: str | None = None) -> list[dict[str, object]]:
     if masked is None:
         try:
@@ -309,10 +325,13 @@ def scan_file(path: Path, relative: str, token_files: set[str], masked: str | No
             raise UxLintError("검사 파일을 읽을 수 없습니다") from error
         masked = _mask_comments_and_backticks(text, ignore_backticks=path.suffix.lower() == ".mdx")
     findings: list[dict[str, object]] = []
+    dialogs = _dialog_confirm_ranges(masked)
     for name, description, pattern in COMPILED_PATTERNS:
         if name == "P4b" and (path.suffix.lower() != ".css" or relative in token_files):
             continue
         for match in pattern.finditer(masked):
+            if match.group() == "confirm(" and any(start <= match.start() < end for start, end in dialogs):
+                continue
             line = masked.count("\n", 0, match.start()) + 1
             line_start = masked.rfind("\n", 0, match.start()) + 1
             column = match.start() - line_start + 1

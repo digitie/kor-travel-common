@@ -1184,7 +1184,7 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 
 ## 23. 수집 화면 채택
 
-관리 화면에서 수집 주기를 바꾸고, 겹침과 부하, 수집 설명을 보는 기능이다. 왜 이렇게 했는지는 [설계](../architecture/schedule-settings.md)에 있다. 앱마다 PR 하나로 한다. Geo, PinVi, Concierge는 1~4와 6을 하고, 5에서 `applier`를 주지 않아 보기만 한다.
+관리 화면에서 수집 주기를 바꾸고, 겹침과 부하, 수집 설명을 보는 기능이다. 왜 이렇게 했는지는 [설계](../architecture/schedule-settings.md)에 있다. 앱마다 PR 하나로 한다. Geo, PinVi, Concierge는 1~4와 6을 하고, 5에서 `applier`를 주지 않아 보기만 한다. 일정 없이 감지기로 도는 수집은 [따로 적는다](#감지기로-도는-수집).
 
 ### 시작하기 전에 확인할 것
 
@@ -1193,7 +1193,7 @@ Concierge dispatch sensor의 lane 회전(`next_lane` cursor)은 job·row 계약�
 - 수집의 DB 연결 이름이 `dagster-run:<실행 번호 앞 8자>`이고, 컨테이너의 `/tmp`에 쓸 수 있다.
 - 서버 값을 보이려면 [자원 화면](../architecture/ops-console.md)의 `ResourceReader`와 `ops_monitor.db_activity()`가 이미 있어야 한다. 없어도 나머지는 동작하고 그 칸만 비어 있다.
 - 주기를 바꾸는 앱에서 API 이미지에 Dagster가 없으면 `kor-travel-common[cron]`을 더한다. Map과 Weather의 API가 그렇다. `dagster`와 `croniter`가 둘 다 없으면 API가 뜰 때 실패한다.
-- 앱이 Dagster에 보내는 요청의 제한 시간이 code server를 다시 읽는 데 걸리는 시간보다 길다. 짧으면 주기는 저장되지만 "아직 반영하지 못했습니다"로 끝난다. 코드 위치를 한 번 다시 읽어 시간을 재고, 30초를 권한다.
+- 앱이 Dagster에 보내는 요청의 제한 시간이 code server를 다시 읽는 데 걸리는 시간보다 길다. 짧으면 주기는 저장되지만 "아직 반영하지 못했습니다"로 끝난다. 코드 위치를 한 번 다시 읽어 시간을 재고, 30초를 권한다. `httpx`의 기본값은 5초라 그대로 두면 짧다.
 - code server가 지표 포트를 여는 앱은 포트를 열지 못하면 잠시 뒤 다시 시도해야 한다. 다시 읽을 때 옛 프로세스는 돌던 실행이 끝날 때까지 포트를 쥐고 있어 새 프로세스가 바로 열지 못한다. 한 번만 시도하면 주기를 바꾼 뒤 지표가 끊긴다. 5초마다 다시 시도하면 된다.
 - Map은 저장된 주기가 있는지 `SELECT`로 먼저 본다. 있으면 새 기본값보다 그 값이 이긴다.
 
@@ -1248,6 +1248,15 @@ CATALOG = CollectionCatalog(
 - 호출 한도의 실제 값은 앱 설정에 두고 읽는 함수를 준다. 코드와 문서에 숫자를 적지 않는다.
 - CI에 `python -m kortravelcommon.collection_spec <모듈>:CATALOG`를 넣는다. 빠지거나 틀린 칸이 있으면 실패한다.
 
+#### 감지기로 도는 수집
+
+일정(cron) 없이 감지기가 때가 된 대상을 골라 실행하는 수집은 `SensorCollection`으로 적는다. 대상별 간격은 앱의 화면에서 바꾸고 이 화면은 보기만 한다. 모양과 이유는 [설계](../architecture/sensor-collections.md)에 있다.
+
+- `CollectionCatalog(sensors=…, sensor_names=…, jobs=…)`에 수집과 코드 위치의 감지기, job 이름을 넣는다.
+- `CollectionConsole(targets={"수집 이름": 읽기 함수})`에 대상의 요약을 읽는 함수를 준다. 켜진 대상을 세는 쿼리 하나로 만들고 대상의 이름과 주소는 넣지 않는다.
+- 부하를 보려면 그 job에도 [4](#4-부하를-잰다)의 `mark_current_run`을 붙인다.
+- 3은 하지 않는다.
+
 ### 3. 일정에 싣는다
 
 ```python
@@ -1292,7 +1301,9 @@ build_action_router(store, targets={**targets, **COLLECTION_ACTIONS}, execute=�
 
 - **`graphql`은 Dagster 응답 본문 전체(`{"data": …, "errors": …}`)를 돌려준다.** `dagster_ops`와 `ops.dagster_actions`에 넘기는 것과 같은 함수다. `data`를 꺼내거나 `errors`를 거르지 않는다. 공용 코드가 일부만 성공한 응답을 가려낸다. `data` 안쪽만 돌려주면 `GraphQLShapeError`가 난다.
 - `ActionAccess.actor`에 이름 대신 해시를 넣는 앱은 `actor_name`에 계정 이름을 준다. 주지 않으면 바꾼 기록에 해시가 보인다. 이름은 동작 기록의 `effect`에 저장된다.
-- 겹침 계산은 동시 실행 제한과 최근 사흘의 실행을 Dagster에서 읽는다. 읽지 못해도 일정과 실행 기록은 보이고 겹침만 비어 있다.
+- 겹침 계산은 동시 실행 제한과 최근 실행을 Dagster에서 읽는다. 읽지 못해도 일정과 실행 기록은 보이고 겹침만 비어 있다. API가 뜬 직후에는 뒤에서 계산이 끝날 때까지 겹침 칸이 비어 있을 수 있다.
+- `ActionAccess.all_actors`에는 관리자면 참, 아니면 거짓을 준다. 거짓이면 동작 기록 조회가 자기 것만 돌려준다. SQL을 직접 쓰는 조회에는 `ACTION_VISIBLE_SQL`을 붙이고 `audit_actor`를 넘긴다. 수집의 변경 이력은 모두에게 바꾼 사람을 보인다.
+- 실시간 `action` 이벤트는 ticket의 scope에 `ops:audit`가 있어야 온다. 관리자에게만 더한다.
 - 앱의 `execute`, `validate`, `observe`는 `req.action`(`observe`는 `record.action`)이 `COLLECTION_ACTIONS`에 있으면 `console`의 같은 이름 함수로 넘긴다.
 - 앱마다 하나만 도는 [브리지 루프](../architecture/ops-console.md#61-dagster-브리지앱마다-leader-하나)에서 1분마다 `applier.reconcile()`을 부른다. 저장했지만 반영되지 않은 주기를 다시 반영한다.
 - 기존 `schedule.start`와 `schedule.reset`에도 갱신 정책 검사를 넣는다. 꺼 둔 자료를 이 길로 켤 수 없어야 한다.
@@ -1317,6 +1328,7 @@ import { OpsCollectionsScreen } from "@kor-travel/ui/ops-collections";
 
 ### 7. 확인한다
 
+- 주기 바꾸기 창에서 하루에 여러 번 도는 수집의 간격을 바꿔 보고 결과가 2초 안에 나오는지 본다. 겹침을 그때 계산한다.
 - 잠긴 수집에 `schedule.set_cron`을 직접 보내면 409와 `SCHEDULE_LOCKED`가 온다. 최소 간격보다 짧으면 `INTERVAL_OUT_OF_RANGE`다.
 - 시험 환경에서 주기 하나를 바꾸면 1분 안에 Dagster 화면의 다음 실행 시각이 바뀐다. 되돌리면 기본값으로 돌아온다. 켜짐 상태는 그대로다.
 - 저장 요청은 반영을 25초까지 기다린다. 코드 위치를 다시 읽는 데 그보다 오래 걸리면 "아직 반영하지 못했습니다"로 나왔다가 곧 풀린다. 주기는 이미 저장됐으므로 다시 저장하지 않는다.

@@ -80,6 +80,13 @@ class ActionAccess:
     )
     actor_name: str | None = field(default=None, compare=False)
     """화면에 보일 계정 이름. ``actor``가 해시인 앱은 이 값을 준다."""
+    all_actors: bool = field(default=True, compare=False)
+    """다른 계정의 동작 기록까지 보는지. 앱은 관리자가 아니면 거짓으로 준다."""
+
+    @property
+    def audit_actor(self) -> str | None:
+        """동작 기록을 이 계정으로 좁힌다. ``None``이면 좁히지 않는다(`ACTION_VISIBLE_SQL`)."""
+        return None if self.all_actors else self.actor
 
     def permits(self, action: str) -> bool:
         return bool(self.actor.strip()) and "ops:read" in self.scopes and action in self.actions
@@ -388,6 +395,7 @@ def build_action_router(
                     return reply.error(422, CursorTampered.code)
             records, nxt = await store.list_for_target(
                 target_kind, target_id, allowed_actions=allowed, limit=page_size, before=before,
+                actor=caller.audit_actor,
             )
             data = OpsActionHistory(items=[_record_model(record) for record in records])
             next_cursor = None if nxt is None else codec.encode(

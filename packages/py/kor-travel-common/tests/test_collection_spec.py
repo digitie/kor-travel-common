@@ -23,6 +23,7 @@ from kortravelcommon.collection_spec import (
     EditRule,
     Quota,
     Recommendation,
+    SensorCollection,
     check_collections,
     collections_markdown,
     cron_view,
@@ -240,6 +241,43 @@ def test_work_job_must_exist() -> None:
     assert cron_view(spec, "20 4 * * *")["notes"] == ["매일 04:20, 확인해 때가 되면 함"]
 
 
+def test_sensor_collection_is_checked_against_the_code_location() -> None:
+    def scan(**changes: object) -> SensorCollection:
+        return SensorCollection(**({
+            "name": "channel_scan", "sensor": "dispatch", "job": "scan_job", "label": "새 글",
+            "kind": "place", "provides": "새 글의 제목", "source": "보기용 기관",
+            "source_update": "대상마다 다름", "terms": TO_CONFIRM,
+            "quota": Quota(daily_limit=NOT_REQUIRED),
+            "apply_url": NOT_REQUIRED, "docs_url": FERRY.docs_url,
+        } | changes))  # type: ignore[arg-type]
+
+    good = replace(
+        CATALOG, sensors=(scan(),),
+        sensor_names=frozenset({"dispatch"}), jobs=frozenset({"scan_job"}),
+        to_confirm=frozenset({("channel_scan", "terms")}),
+    )
+    assert check_collections(good) == []
+
+    def fields(*sensors: SensorCollection, **changes: object) -> set[str]:
+        catalog = replace(good, sensors=sensors, **changes)
+        return {problem.field for problem in check_collections(catalog)}
+
+    [spec] = good.sensors
+    assert fields(replace(spec, sensor="gone")) == {"sensor"}
+    assert fields(replace(spec, job="gone")) == {"job"}
+    assert fields(spec, spec) == {"name"}
+    assert fields(replace(spec, name=PURGE.schedule)) == {"name", "terms"}
+    assert fields(replace(spec, label=" ", docs_url=None)) == {"label", "docs_url"}
+    assert fields(spec, to_confirm=frozenset()) == {"terms"}
+    assert "대상마다 다름 | 대상마다 다름" in collections_markdown(good)
+    opened: list[str] = []
+    [link] = collection_links.check_links(
+        good, fetch=lambda url: opened.append(url) or 200, sleep=lambda _: None,
+    )
+    assert link.schedules == ("channel_scan", "ferry_timetable") and len(opened) == 1
+    assert spec_payload(spec)["to_confirm"] == ["terms"]
+
+
 def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     target = f"{__name__}:CATALOG"
     monkeypatch.setitem(__import__("sys").modules, __name__, __import__("types").SimpleNamespace(
@@ -298,6 +336,10 @@ def test_link_check_opens_each_url_once_and_never_fails() -> None:
 @pytest.mark.parametrize(
     ("cron", "text"),
     [
+        ("0 4 1 JAN *", "해마다 1월 1일 04:00"),
+        ("0 4 * 1-12 *", "매일 04:00"),
+        ("0 4 1 */1 *", "매월 1일 04:00"), ("0 4 * JUN-AUG *", "6~8월 매일 04:00"),
+        ("5 4 * * MON,thu", "매주 월·목요일 04:05"),
         ("0 * * * *", "매시 정각"),
         ("10 * * * *", "매시 10분"),
         ("*/5 * * * *", "5분마다"),

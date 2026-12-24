@@ -7,7 +7,7 @@ import { AlertTriangle, Lock } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import type { OpsCollection, OpsCollectionLoad, OpsCollectionRun, OpsCronView } from "./ops-contract.js";
 import { Badge } from "./badge.js";
-import { formatSize, formatSpan, formatWhen } from "./ops-collection-model.js";
+import { formatSize, formatSpan, formatWhen, isOverlapUnknown, targetsText } from "./ops-collection-model.js";
 import { OpsStatusBadge } from "./ops-badges.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
 import { cn } from "./utils.js";
@@ -30,7 +30,8 @@ export function useVisibleInterval(refresh: () => void, ms: number, enabled = tr
   }, [refresh, ms, enabled]);
 }
 
-export const SMALL_LIST = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs [&_dt]:text-kt-text-secondary";
+// 이름 칸은 글자를 크게 해도 35%를 넘지 않는다. 값이 들어갈 자리를 남긴다.
+export const SMALL_LIST = "grid grid-cols-[minmax(0,min(5.5rem,35%))_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs break-keep wrap-anywhere [&_dt]:text-kt-text-secondary [&_dd]:min-w-0";
 
 export function CronText({ view, children }: { view: OpsCronView; children?: ReactNode }) {
   return (
@@ -43,6 +44,16 @@ export function CronText({ view, children }: { view: OpsCronView; children?: Rea
 }
 
 export function CollectionInterval({ item }: { item: OpsCollection }) {
+  if (item.targets) {
+    const [main, note] = targetsText(item.targets);
+    return (
+      <span className="grid min-w-0 gap-0.5 break-keep wrap-anywhere">
+        <span>{main}</span>
+        {!!item.targets.count && <span className="text-xs text-kt-text-secondary">{note && `${note}, `}대상 {item.targets.count.toLocaleString("ko-KR")}개</span>}
+        {item.problem && <span className="text-xs text-kt-warning">{item.problem}</span>}
+      </span>
+    );
+  }
   return (
     <CronText view={item.current}>
       {item.matches_recommended ? <span className="text-xs text-kt-text-secondary">추천과 같음</span>
@@ -57,16 +68,21 @@ export function LockedReason({ reason }: { reason: string }) {
   return <span className="inline-flex items-center gap-1 text-xs text-kt-text-secondary"><Lock aria-hidden="true" className="size-3 shrink-0" />{reason}</span>;
 }
 
+/** 좁은 화면에서 글자를 크게 하면 배지의 글도 줄을 바꾼다. */
+const WRAPPING_BADGE = "h-auto min-h-5 max-w-full shrink justify-start whitespace-normal";
+
 /** 많이 겹치는 회차의 시각, 수, 상대와 최근 실제로 가장 많이 함께 돈 수. */
-export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real } }: { item: OpsCollection }) {
-  const actual = real !== null && <span className="text-xs whitespace-nowrap text-kt-text-secondary">최근 3일 실제 최대 {real}개</span>;
+export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real, often, targets } }: { item: OpsCollection }) {
+  const actual = real !== null && <span className="text-xs text-kt-text-secondary lg:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
+  if (targets) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">계산하지 않음</span>{actual}</span>;
   if (count === null) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">—</span>{actual}</span>;
   if (!count || !crowd) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">없음</span>{actual}</span>;
   const times = `${crowd.at.slice(0, 3).join(", ")}${crowd.at.length > 3 ? " 등" : ""}`;
   const more = crowd.others.length > 2 ? ` 외 ${crowd.others.length - 2}개` : "";
   return (
-    <span className="grid justify-items-start gap-0.5 break-keep wrap-anywhere">
-      <Badge variant="warning"><AlertTriangle aria-hidden="true" />하루 {count}번</Badge>
+    <span className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-0.5 break-keep wrap-anywhere">
+      {isOverlapUnknown(count, often) ? <Badge variant="neutral" className={WRAPPING_BADGE}>기록이 모자람</Badge>
+        : <Badge variant="warning" className={WRAPPING_BADGE}><AlertTriangle aria-hidden="true" />{often?.text ?? `하루 ${count}번`}</Badge>}
       <span className="text-xs">{times}, 최대 {crowd.together}개</span>
       <span className="text-xs text-kt-text-secondary">함께: {crowd.others.slice(0, 2).join(", ")}{more}</span>
       {actual}
@@ -80,14 +96,26 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <OpsStatusBadge domain="run" value={run.status} />
-      <span className="whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
+      <span className="lg:whitespace-nowrap">{formatWhen(run.started_at, now)}{span}</span>
       {unusual && <span className="text-kt-warning">평소보다 큼</span>}
     </span>
   );
 }
 
+/** 대상 가운데 가장 빠른 다음 확인. `note`는 옆이나 아래에 작게 붙인다. */
+export function nextCheck({ enabled, targets }: OpsCollection, now: number): readonly [when: string, note: string | null] {
+  if (enabled === false) return ["꺼 둠", null];
+  if (targets?.due) return ["곧 확인", `기다리는 대상 ${targets.due.toLocaleString("ko-KR")}개`];
+  if (!targets?.count) return ["—", null];
+  return targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["확인 시각 모름", null];
+}
+
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   if (item.enabled === false) return <span className="text-kt-text-secondary">꺼 둠</span>;
+  if (item.targets) {
+    const [when, note] = nextCheck(item, now);
+    return <>{when}{note && <span className="text-xs text-kt-text-secondary"> ({note})</span>}</>;
+  }
   return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }
 

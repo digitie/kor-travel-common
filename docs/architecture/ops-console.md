@@ -575,7 +575,7 @@ Transport·Weather `/api/dagster/console`의 결과 5종·클라이언트 `reque
 | `dagster.location` | 원장 | — | `{name, load_status, error_code}` | `ops:read` |
 | `failure.signature` | 원장 | `state?` | §4.6 요약(전달 상태 포함) | `ops:read` |
 | `dataset.freshness` | 원장 | `dataset_key?` | `{dataset_key, state, flags, last_success_at, next_due_at, consecutive_failures}` | `ops:read` |
-| `action` | 원장 | `target_kind?` | `{action_id, action, target, result, actor}` | `ops:read` + `ops:logs` |
+| `action` | 원장 | `target_kind?` | `{action_id, action, target, result, actor}` | `ops:read` + `ops:logs`. 이벤트는 `ops:audit`가 있어야 온다 |
 | `dependency.health` | 원장 | — | `{name, status, checked_at, reason?}` | `ops:read` |
 | `call.outbound` | 원장(분 집계) | `target?` | `{target, minute, calls, errors, p95_ms, quota_used, quota_limit}` | `ops:read` |
 | `log.tail` | 원장 | `source?`, `min_level?` | §4.8 로그 한 줄(`ops_log`에 저장된 수준만 — 기본 `WARNING` 이상) | `ops:logs` |
@@ -891,7 +891,8 @@ PinVi `api_call_logging`·`admin_request_timeline`, Map `system_log`·`api_call_
 | scope | 허용 | 비고 |
 |---|---|---|
 | `ops:read` | 개요·카탈로그·job·실행·실패 서명·스케줄·데이터셋·호출 집계·의존성 REST, 원장 topic(`log.tail`·`action` 제외) | 서비스 토큰(PinVi → Map)은 이것만. 가린 자유 텍스트(`failure.chain[].message`·`sample_message`·`ack.memo`)는 `ops:logs`가 없으면 응답에서 뺀다 |
-| `ops:logs` | `ops:read`에 추가해 작업자 식별자가 담긴 `action` 이벤트(키·본문), 최근 동작과 실패 확인자, `GET {ops}/logs`·`.../events`·`GET {ops}/timeline/*`·`GET {ops}/calls/{call_id}`, `log.tail`·`dagster.run_log` | 타임라인 서버 간 조회(§9.3)는 서비스 토큰에 `ops:logs`를 따로 준다 |
+| `ops:logs` | `ops:read`에 추가해 `action` 구독, 최근 동작과 실패 확인자, `GET {ops}/logs`·`.../events`·`GET {ops}/timeline/*`·`GET {ops}/calls/{call_id}`, `log.tail`·`dagster.run_log` | 타임라인 서버 간 조회(§9.3)는 서비스 토큰에 `ops:logs`를 따로 준다 |
+| `ops:audit` | 다른 계정의 동작까지 담긴 `action` 이벤트. 없어도 구독은 거절하지 않고 이벤트만 보내지 않는다 | 관리자에게만 준다 |
 | `ops:metrics` | `GET {ops}/resources`·`.../metrics`·`.../stall`, 휘발 지표 topic | |
 | 동작 | `POST {ops}/actions` — scope가 아니라 동작별 역할 | §4.9 |
 

@@ -47,6 +47,35 @@ window.confirm('확인');
             self.assertEqual(patterns, {"P1", "P2", "P3", "P4a", "P4b", "P5", "P6", "P7", "P8"})
             self.assertEqual(sum(item["pattern"] == "P8" for item in payload["findings"]), 2)
 
+    def test_shared_confirm_dialog_is_not_the_browser_confirm(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "fixture.tsx").write_text(
+                """function Shared() {
+  const confirm = useConfirm();
+  const typed: ConfirmFn = confirm;
+  async function remove(id: string) { if (!(await confirm({ title: `${id} 삭제` }))) return; }
+  if (window.confirm("브라우저")) return null;
+  return <button onClick={() => { void confirm({ title: "보관" }); }} />;
+}
+function Browser() {
+  const other = useConfirm();
+  if (confirm("브라우저")) return null;
+  return <p />;
+}
+function Early() {
+  confirm("묶기 전");
+  const confirm: ConfirmFn = useConfirm();
+  return confirm({ title: "묶은 뒤" });
+}
+""",
+                encoding="utf-8",
+            )
+            result = self.run_tool(root, "--root", root, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            findings = json.loads(result.stdout)["findings"]
+            self.assertEqual([(item["pattern"], item["line"]) for item in findings], [("P8", 5), ("P8", 10), ("P8", 14)])
+
     def test_mdx_inline_code_is_ignored_but_executable_templates_are_checked(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
             root = Path(directory)

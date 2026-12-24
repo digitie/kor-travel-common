@@ -29,7 +29,7 @@ from kortravelcommon.ops.live import (
     app_topic,
     build_live_router,
 )
-from kortravelcommon.ops.models import OpsHelloMessage, OpsSubscriptionSpec
+from kortravelcommon.ops.models import OpsHelloMessage, OpsSubscribeMessage, OpsSubscriptionSpec
 from kortravelcommon.ops.tailer import LedgerRow
 from kortravelcommon.ops.ticket import TicketClaims, issue_ticket, verify_ticket
 
@@ -316,6 +316,50 @@ async def test_action_topic_requires_audit_before_validation_or_database(legacy)
         assert denied.value.code == "SCOPE_DENIED"
     conn.claims = replace(conn.claims, scopes=("ops:read", "ops:logs"))
     assert hub._validate(conn, [run, action]) is None
+
+
+async def test_action_events_reach_only_auditors() -> None:
+    hub = _hub()
+    base = ("ops:read", "ops:logs")
+    got = {}
+    for scopes in (base, (*base, "ops:audit"), ("ops:read", "ops:audit")):
+        ws = FakeWS()
+        conn = _conn(hub, ws)
+        conn.claims = replace(conn.claims, scopes=scopes)
+        _sub(hub, conn, "act", "action")
+        _sub(hub, conn, "run")
+        got[scopes] = conn, ws
+    hub._dispatch([_row(1, topic="action", actor="kim"), _row(2)])
+    for scopes, (conn, ws) in got.items():
+        await _drain(conn)
+        topics = [f["topic"] for f in ws.sent if f["type"] == "event"]
+        full = {"ops:logs", "ops:audit"} <= set(scopes)
+        assert topics == (["action", "dagster.run"] if full else ["dagster.run"])
+
+
+@pytest.mark.parametrize("audit", [False, True])
+async def test_actions_that_arrive_during_replay_reach_only_auditors(audit) -> None:
+    hub = _hub()
+    hub.tailer = MagicMock(high_water=1, acquire=AsyncMock())
+    ws = FakeWS()
+    conn = _conn(hub, ws)
+    conn.claims = replace(
+        conn.claims, scopes=("ops:read", "ops:logs", *(("ops:audit",) if audit else ()))
+    )
+
+    async def read_replay(subs, _h):
+        hub._dispatch([_row(2, topic="action", actor="kim"), _row(3)])  # 읽는 동안 들어온다.
+        return {sub.sub_id: [_row(1, topic=sub.spec.name)] for sub in subs}
+
+    hub._read_replay = read_replay
+    await hub._subscribe(conn, OpsSubscribeMessage(type="subscribe", id="s", subs=[
+        OpsSubscriptionSpec(sub_id="act", topic="action", since="0"),
+        OpsSubscriptionSpec(sub_id="run", topic="dagster.run", since="0"),
+    ]))
+    await _drain(conn)
+    got = [(f["topic"], f["seq"]) for f in ws.sent if f["type"] == "event"]
+    runs = [("dagster.run", "1"), ("dagster.run", "3")]
+    assert got == ([("action", "1"), ("action", "2"), *runs] if audit else runs)
 
 
 def test_ticket_uses_intersection_and_denies_unlisted_subject() -> None:

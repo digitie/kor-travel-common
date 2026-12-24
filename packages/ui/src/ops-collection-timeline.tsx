@@ -113,7 +113,7 @@ function Legend({ data, rows, showNow }: { data: OpsCollectionTimeline; rows: re
 }
 
 /** 수집 화면의 하루 시간표. `before`는 주기를 바꾸기 전 모습이고 맨 위에 그린다. */
-export function CollectionTimeline({ data, before, legend = true, sameDay = true, folded = false }: {
+export function CollectionTimeline({ data, before, legend = true, sameDay = true, folded = false, unscheduled = [] }: {
   data: OpsCollectionTimeline;
   before?: OpsTimelineRow | null;
   legend?: boolean;
@@ -121,6 +121,8 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
   sameDay?: boolean;
   /** 좁은 화면에서 수집별 줄을 접어 둔다. 아래에 있는 목록이 먼저 보이게 한다. */
   folded?: boolean;
+  /** 감지기로 돌아 정해진 시각이 없는 수집의 이름. */
+  unscheduled?: readonly string[];
 }) {
   const id = useId();
   const [open, setOpen] = useState(!folded);
@@ -153,15 +155,17 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
           <TimelineRow key={`${one.label ?? ""}|${one.row.app}|${one.row.schedule}`} {...one} scale={{ origin, span }} marks={marks} sameDay={sameDay} divided={index === firstOther && index > 0} />
         ))}
       </ul>
+      {/* 좁은 화면에서 글자를 크게 하면 18시와 24시가 겹쳐 18시를 뺀다. */}
       <div aria-hidden="true" className={GRID}>
         <span />
-        <div className="relative h-5 text-kt-2xs text-kt-text-secondary tabular-nums">
-          {[0, 6, 12, 18].map((hour) => <span key={hour} className="absolute top-1" style={{ left: pct(hour / 24) }}>{hour}시</span>)}
+        <div className="@container relative h-5 text-kt-2xs text-kt-text-secondary tabular-nums">
+          {[0, 6, 12, 18].map((hour) => <span key={hour} className={cn("absolute top-1", hour === 18 && "@max-[14rem]:hidden")} style={{ left: pct(hour / 24) }}>{hour}시</span>)}
           <span className="absolute top-1 right-0">24시</span>
         </div>
       </div>
       {legend && <Legend data={data} rows={rows} showNow={showNow} />}
       {data.crowd_limit === null && <p className="mt-2 text-xs text-kt-text-secondary">동시 실행 기준을 읽지 못했습니다. 읽을 때까지 겹침 경고를 보이지 않습니다.</p>}
+      {unscheduled.length > 0 && <p className="mt-2 text-xs break-keep wrap-anywhere text-kt-text-secondary">대상마다 확인하는 때가 달라 시간표와 겹침 계산에 넣지 않은 수집: {unscheduled.join(", ")}</p>}
       {data.missing.length > 0 && <p className="mt-2 text-xs text-kt-text-secondary">시간대가 다르거나 주기를 읽지 못해 넣지 못한 일정: {data.missing.join(", ")}</p>}
     </div>
   );

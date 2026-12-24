@@ -22,6 +22,8 @@
 | DB 백업·검증·보존 정리·복원 hot-swap 엔진과 관리 UI(설계 정본) | [backup restore](backup-restore.md) |
 | 고아 Dagster run 정산의 단일 닫기(heartbeat reaper·recovery sensor) | [dagster orphan runs](dagster-orphan-runs.md) |
 | 관리 화면에서 Dagster 수집 주기 바꾸기(승인 전 초안) | [schedule settings](schedule-settings.md) |
+| 수집 겹침 예상을 여러 번 계산해 빈도로 알리기 | [overlap forecast](overlap-forecast.md) |
+| 감지기로 도는 수집을 수집 화면에 보이기 | [sensor collections](sensor-collections.md) |
 | VWorld 지도 키 공급·엔진 적재·WebGL 확인·키 내장 검사와 앱 이관 메모 | [VWorld 지도 엔진 연결부](vworld-map-engine.md) |
 | 운영 콘솔 화면 동등성(Map·PinVi 옛 화면 대비 공백·보강·이관 할 일) | [ops console parity](ops-console-parity.md) |
 | 범용 메시지 outbox·전송 한도(설계 정본) | [ops outbox](ops-outbox.md) |

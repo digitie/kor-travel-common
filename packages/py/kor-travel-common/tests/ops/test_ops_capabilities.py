@@ -12,6 +12,7 @@ from kortravelcommon.ops.live import DEFAULT_TOPICS, TopicSpec
 _READ = "ops:read"
 _LOGS = "ops:logs"
 _METRICS = "ops:metrics"
+_AUDIT = "ops:audit"
 _SPECS = {spec.name: spec for spec in DEFAULT_TOPICS}
 _TOPICS = ("action", "dagster.run", "log.tail", "metrics.host", "dagster.run_log")
 _BASIC = ["overview", "dagster", "failures", "datasets", "calls", "app.custom"]
@@ -28,10 +29,14 @@ _BASIC = ["overview", "dagster", "failures", "datasets", "calls", "app.custom"]
             "a",
             {_READ, _LOGS},
             ["logs", "live", *_BASIC],
-            ["action", "dagster.run", "log.tail", "dagster.run_log"],
+            ["dagster.run", "log.tail", "dagster.run_log"],
         ),
+        ("a", {_READ, _AUDIT}, ["live", *_BASIC], ["dagster.run"]),
         ("a", {_READ, _METRICS}, ["live", *_BASIC, "resources"], ["dagster.run", "metrics.host"]),
-        ("b", {_READ, _LOGS, _METRICS}, ["logs", "live", *_BASIC, "resources"], list(_TOPICS)),
+        (
+            "b", {_READ, _LOGS, _METRICS, _AUDIT},
+            ["logs", "live", *_BASIC, "resources"], list(_TOPICS),
+        ),
     ],
 )
 def test_registered_order_and_scope_boundaries(actor, scopes, screens, topics):
@@ -67,8 +72,8 @@ def test_registered_topics_and_actions_are_independent_of_storage():
     assert absent.capabilities == ["logs"] and absent.topics == []
     viewer = offered("b", {_READ}, set())
     assert viewer.capabilities == ["live"] and viewer.topics == ["custom"] and not viewer.actions
-    before = offered("a", {_READ, _LOGS}, {"retry"})
-    after = offered("a", {_READ, _LOGS}, set())
+    before = offered("a", {_READ, _LOGS, _AUDIT}, {"retry"})
+    after = offered("a", {_READ, _LOGS, _AUDIT}, set())
     assert before.actions == ["retry"] and after.actions == []
     assert before.topics == after.topics == ["action", "custom"]
     assert before.capabilities == after.capabilities == ["logs", "live"]

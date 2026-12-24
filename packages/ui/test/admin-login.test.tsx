@@ -47,6 +47,13 @@ function send() {
   fireEvent.submit(screen.getByRole("form"));
 }
 
+it("앞선 확인을 기다리다 돌아온 응답은 여러 번 틀린 것과 다르게 알린다", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "BUSY" }, { status: 429 })));
+  render(<AdminLoginPage brand="서비스" defaultUsername="admin" onAuthenticated={vi.fn()} />);
+  send();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("다른 로그인을 확인하고 있습니다"));
+});
+
 it.each([
   [401, "비밀번호"], [403, "허용되지"], [429, "시도가 너무"], [503, "서비스"], [500, "로그인하지 못했습니다"],
 ] as const)("HTTP %s를 구분하고 서버 원문과 비밀번호는 남기지 않는다", async (status, label) => {

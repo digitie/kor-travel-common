@@ -31,7 +31,7 @@ def build_ops_capabilities(
     }
     screens = [name for name in dict.fromkeys(capabilities) if allowed.get(name, True)]
     subscriptions = (
-        dict.fromkeys(spec.name for spec in topics if spec.permits(scopes))
+        dict.fromkeys(spec.name for spec in topics if spec.delivers(scopes))
         if "live" in screens
         else {}
     )

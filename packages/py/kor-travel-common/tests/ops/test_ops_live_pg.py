@@ -426,6 +426,33 @@ def test_polling_fallback(led) -> None:
         assert r.json()["data"]["resets"] == [{"sub_id": "a", "reason": "window_exceeded"}]
 
 
+def test_only_an_auditor_receives_other_peoples_actions(led) -> None:
+    """권한이 모자라도 구독은 되고, 함께 신청한 다른 주제는 그대로 온다."""
+    base = ("ops:read", "ops:logs")
+    for scopes, seen in ((base, []), ((*base, "ops:audit"), ["before", "during"])):
+        since = cursor(led)
+        emit(led, "before", topic="action")
+        app, _ = make_app(led)
+        with TestClient(app) as client, connect(client, ticket(scopes=scopes)) as ws:
+            assert ("action" in ws.receive_json()["topics_allowed"]) is bool(seen)
+            ws.send_json({"type": "subscribe", "id": "s", "subs": [
+                {"sub_id": "act#1", "topic": "action", "since": since},
+                {"sub_id": "run#1", "topic": "dagster.run", "since": since}]})
+            assert ws.receive_json()["type"] == "subscribed"
+            emit(led, "during", topic="action")
+            emit(led, "end")
+            frames = recv_until(ws, lambda f: f["type"] == "event" and f["key"] == "end")
+            polled = client.get(
+                "/v1/ops/live/events", headers={"x-test-scopes": ",".join(scopes)},
+                params={"subs": _subs_param([
+                    {"sub_id": "a", "topic": "action", "since": since},
+                    {"sub_id": "r", "topic": "dagster.run", "since": since},
+                ])},
+            )
+        assert [f["key"] for f in events_of(frames)] == [*seen, "end"]
+        assert [e["key"] for e in polled.json()["data"]["events"]] == [*seen, "end"]
+
+
 def test_ticket_issue_route(led) -> None:
     app, _ = make_app(led, ticket_issue_per_minute=2)
     with TestClient(app) as client:

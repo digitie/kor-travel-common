@@ -50,6 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 __all__ = [
+    "ACTION_VISIBLE_SQL",
     "REPLAY_HEADERS",
     "ActionBegin",
     "ActionRecord",
@@ -58,6 +59,11 @@ __all__ = [
 ]
 
 REPLAY_HEADERS = {"Idempotency-Replayed": "true"}
+ACTION_VISIBLE_SQL = (
+    "(CAST(:audit_actor AS text) IS NULL OR actor = CAST(:audit_actor AS text))"
+)
+"""동작 기록을 읽는 앱의 SQL에 AND로 붙이는 조건. ``audit_actor``에 `ActionAccess.audit_actor`를
+넘기면 관리자는 모든 기록을, 다른 계정은 자기 기록만 본다."""
 _STATUS = {"accepted": {200, 202}, "unchanged": {200}, "blocked": {409}, "unknown": {202}}
 
 _COLUMNS = (
@@ -479,8 +485,11 @@ class ActionStore:
         allowed_actions: frozenset[str],
         limit: int = 50,
         before: tuple[str, int] | None = None,
+        actor: str | None = None,
     ) -> tuple[list[ActionRecord], tuple[str, int] | None]:
         """대상 하나의 감사 이력(최신 순). `allowed_actions` 밖의 동작은 보이지 않는다.
+
+        ``actor``를 주면 그 계정이 한 것만 보인다. `ActionAccess.audit_actor`를 그대로 넘긴다.
 
         keyset은 `(created_at ISO, id)`이고 다음 쪽 키를 함께 돌려준다(없으면 None). 읽기 전용이라
         만료된 `in_progress`를 확정하지 않는다(그 상태 그대로 보인다).
@@ -492,6 +501,7 @@ class ActionStore:
             return [], None
         params: dict[str, Any] = {
             "tk": target_kind, "tid": target_id, "allowed": allowed, "limit": limit + 1,
+            "audit_actor": actor,
         }
         keyset = ""
         if before is not None:
@@ -503,8 +513,9 @@ class ActionStore:
                 await conn.execute(
                     text(
                         f"SELECT {_COLUMNS}, id FROM {self.table} WHERE target_kind = :tk "
-                        "AND target_id = :tid AND action = ANY(CAST(:allowed AS text[]))"
-                        f"{keyset} ORDER BY created_at DESC, id DESC LIMIT :limit"
+                        "AND target_id = :tid AND action = ANY(CAST(:allowed AS text[])) "
+                        f"AND {ACTION_VISIBLE_SQL}{keyset} "
+                        "ORDER BY created_at DESC, id DESC LIMIT :limit"
                     ),
                     params,
                 )

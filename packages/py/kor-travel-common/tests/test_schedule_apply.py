@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, datetime
+from itertools import permutations, product
+from types import SimpleNamespace
 
 import pytest
 
@@ -31,6 +34,7 @@ from kortravelcommon.schedule_apply import (
     read_run_limits,
     read_run_seconds,
     read_schedules,
+    read_sensors,
     read_together,
     server_jobs,
 )
@@ -177,7 +181,9 @@ async def test_server_jobs_include_other_apps() -> None:
     dagster = FakeDagster()
     loaded = await read_schedules(dagster.graphql)
     seconds = await read_run_seconds(dagster.graphql, loaded)
-    assert seconds == {("ours", "ferry_job"): RunSeconds(60.0, 600.0)}
+    assert seconds == {
+        ("ours", "ferry_job"): RunSeconds(60.0, 600.0, samples=(60.0, 60.0, 60.0, 600.0)),
+    }
     jobs, skipped = server_jobs(loaded, seconds)
     assert {(j.app, j.seconds, j.long_seconds) for j in jobs} == {
         ("ours", 60.0, 600.0), ("theirs", 300.0, 300.0),
@@ -228,9 +234,11 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
 
     schema = create_schema().graphql_schema
     seen: list[str] = []
+    asked: list[dict[str, object]] = []
 
-    async def capture(query: str, _variables: dict[str, object]) -> dict[str, object]:
+    async def capture(query: str, variables: dict[str, object]) -> dict[str, object]:
         seen.append(query)
+        asked.append(variables)
         return {"data": answers.get(query, {})}
 
     answers = {
@@ -242,7 +250,10 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
 
     loaded = await read_schedules(FakeDagster().graphql)
     await read_run_seconds(capture, loaded)
-    await read_last_runs(capture, loaded, location="ours")
+    await read_last_runs(capture, loaded, location="ours", others=["scan"])
+    assert "scan" in str(asked[-1])
+    with pytest.raises(ValueError, match="감지기"):
+        await read_sensors(capture, location="ours")
     await read_together(capture, {"a": (1.0, 2.0)})
     assert await read_run_limits(capture) == RunLimits()
     assert await read_run_history(capture, since=0.0) == []
@@ -291,7 +302,7 @@ async def test_limits_become_slots_of_the_jobs_they_hold() -> None:
     assert limits.total == 5
     tags = {"dagster/code_location": "ours", "group": "slow", "tenant": "a", "heavy": "yes"}
     assert dict(limits.slots(tags, ["db", "other"])) == {
-        "dagster/code_location=ours": 2, "group=slow": 1, "tenant=a": 1, "heavy": 3,
+        "dagster/code_location=ours": 2, "group=slow": 1, "tenant 값마다 a": 1, "heavy": 3,
         "pool db": 2, "pool other": 1,
     }
     assert limits.slots({"dagster/code_location": "theirs", "group": "fast"}, []) == ()
@@ -301,6 +312,42 @@ async def test_limits_become_slots_of_the_jobs_they_hold() -> None:
     answer["instance"]["runQueueConfig"]["maxConcurrentRuns"] = -1
     limits = await read_run_limits(graphql)
     assert limits.total is None and limits.slots({}, ["db"]) == ()
+
+
+@pytest.mark.parametrize("listed", list(permutations((
+    {"key": "team", "limit": 2},
+    {"key": "team", "value": "a", "limit": 1},
+    {"key": "team", "value": {"applyLimitPerUniqueValue": True}, "limit": 1},
+    {"key": "team", "value": "a", "limit": 3},
+), 3)))
+def test_limits_on_the_same_tag_hold_like_the_real_queue(
+    listed: tuple[dict[str, object], ...]
+) -> None:
+    """같은 tag에 제한이 여럿이어도 Dagster의 대기열과 같은 때에 줄을 선다."""
+    tags = pytest.importorskip("dagster._utils.tags")
+    limits = RunLimits(tags=tuple(
+        (str(item["key"]), value if isinstance(value := item.get("value"), str) else None,
+         isinstance(value, dict), int(str(item["limit"])))
+        for item in listed
+    ))
+    kinds = ({"team": "a"}, {"team": "b"}, {})
+    for running in product(kinds, repeat=3):
+        counter = tags.TagConcurrencyLimitsCounter(list(listed), [])
+        used: Counter[str] = Counter()
+        for run in running:
+            counter.update_counters_with_launched_item(SimpleNamespace(tags=run))
+            used.update(name for name, _ in limits.slots(run, []))
+        for run in kinds:
+            full = any(used[name] >= size for name, size in limits.slots(run, []))
+            assert full == counter.is_blocked(SimpleNamespace(tags=run)), (listed, running, run)
+
+
+@pytest.mark.anyio
+async def test_a_schedule_that_names_its_own_job_does_the_work_itself() -> None:
+    dagster = FakeDagster()
+    plain = await read_schedules(dagster.graphql)
+    own = {(s.location, s.name): s.job_name for s in plain}
+    assert await read_schedules(dagster.graphql, work_jobs=own) == plain
 
 
 @pytest.mark.anyio

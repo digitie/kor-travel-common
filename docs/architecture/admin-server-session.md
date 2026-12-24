@@ -117,6 +117,7 @@ export { handle as GET, handle as POST };
 | 401 `INVALID_CREDENTIALS` | 아이디나 비밀번호가 틀림. 어느 쪽인지 알리지 않는다 |
 | 403 `INVALID_ORIGIN` | 다른 출처의 요청 |
 | 429 `RATE_LIMITED` | 실패 제한. `Retry-After`에 남은 초가 있다 |
+| 429 `BUSY` | 앞선 로그인의 확인이 끝나기를 기다렸지만 차례가 오지 않음. 실패로 세지 않는다. 시간은 `createLoginGuard`의 `waitMs`, 기다릴 수 있는 수는 `maxWaitingPerBucket`이다 |
 | 503 `AUTH_MISCONFIGURED` | 아이디, 비밀번호, 세션 비밀의 설정이 없거나 읽을 수 없음 |
 | 503 `AUTH_UNAVAILABLE` | 제한, 비밀번호, 세션 저장소를 확인하지 못함. 로그인하는 동안 비밀번호가 바뀐 때도 같다. 실패 횟수에 넣지 않는다 |
 

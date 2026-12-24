@@ -224,6 +224,7 @@ export type OpsCollection = {
   matches_recommended: boolean;
   next_run_at: string | null;
   next_run_may_skip: boolean;
+  often?: OpsCollectionOften | null;
   problem: string | null;
   provides: string;
   recent_together: number | null;
@@ -231,6 +232,7 @@ export type OpsCollection = {
   revision: number;
   schedule: string;
   seasonal: boolean;
+  targets?: OpsCollectionTargets | null;
 };
 
 /** 수집 설명. 정본은 앱의 `CollectionSpec`이다. */
@@ -312,6 +314,13 @@ export type OpsCollectionLoad = {
   write_bytes: number;
 };
 
+/** 지난 실행 기록으로 본, 많이 겹치는 날의 빈도. 살펴보는 7일 안에 도는 날만 센다. */
+export type OpsCollectionOften = {
+  needed: number;
+  runs: number;
+  text: string | null;
+};
+
 /** `GET {ops}/collections/{schedule}/preview`의 `data`. 아무것도 바꾸지 않는다. */
 export type OpsCollectionPreview = {
   after: OpsPreviewSide | null;
@@ -335,6 +344,15 @@ export type OpsCollectionRun = {
   seconds: number | null;
   started_at: string | null;
   status: string;
+};
+
+/** 감지기가 대상마다 정한 간격으로 도는 수집의 요약. 정본은 앱이고 여기서는 읽기만 한다. */
+export type OpsCollectionTargets = {
+  count: number | null;
+  due: number | null;
+  max_interval_seconds: number | null;
+  min_interval_seconds: number | null;
+  next_check_at: string | null;
 };
 
 /** `GET {ops}/collections/timeline`의 `data`. 하루(00~24시)다. */
@@ -1000,6 +1018,7 @@ export type OpsPreviewSide = {
   calls_per_day: number | null;
   crowded: Array<string>;
   next_run_at: string | null;
+  often?: OpsCollectionOften | null;
   runs_per_day: number;
   view: OpsCronView;
 };
