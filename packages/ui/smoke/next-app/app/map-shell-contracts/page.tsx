@@ -31,7 +31,7 @@ export default function Page() {
         head={<><h2>이 화면</h2><p className="kt-map-quiet">{on ? "장소 30곳" : "종류를 골라 주세요."}</p></>} foot={<span>출처 예시</span>}>{on && rows(places)}</MapListSheet>
       {query.text && <MapSearchResults label="검색 결과" status="1곳" hidden={place !== undefined}>{rows([`${query.text} 결과`])}</MapSearchResults>}
       <DetailSheet open={place !== undefined} contentKey={place} onClose={() => setPlace(undefined)} dockedQuery={MAP_SHELL_WIDE} className="kt-map-shell-detail">
-        <DetailSheetHandle /><DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
+        <DetailSheetHandle><span /></DetailSheetHandle><DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
         <DetailSheetBody><MapFacts items={[["주소", "예시로 1"]]} /></DetailSheetBody>
       </DetailSheet>
     </MapShellBody>

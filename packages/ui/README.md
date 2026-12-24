@@ -258,6 +258,7 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 ```
 
 - 지도에서 가려진 아래쪽은 `cover`만큼이다. 지도를 옮길 때의 여백과 서버에 묻는 범위에 같이 써야 목록의 수와 보이는 표식의 수가 맞는다.
+- `kt-map-shell-detail`은 `DetailSheet`의 머리글, 제목, 본문의 여백까지 정한다. 손잡이를 막대로 보이려면 `<DetailSheetHandle><span /></DetailSheetHandle>`로 쓴다. 상세 안에는 `kt-map-tag`(종류), `kt-map-actions`(단추 줄), `MapFacts`, `kt-map-section`(작은 제목), `kt-map-state`(기다림과 오류)를 쓴다.
 - 뒤로 가기는 앱이 `useBackDismiss`로 펼친 목록, 검색, 상세의 순서로 잇는다.
 - 색은 `--kt-*`를 따른다. 종류, 묶음, 고른 표식의 색은 `map-shell.css` 머리에 적은 변수로 바꾼다. 다른 화면에 번지지 않게 그 화면의 뿌리에만 적는다.
 - `MapMark`는 표식의 모양이다. 앱의 지도 표식 안에 넣고, 이름과 누르기는 바깥 표식이 갖는다. 내용이 길면 알약 모양으로 늘어나고 `--kt-map-mark-pad`로 좌우를 띄운다. 색만으로 뜻을 나누지 않는다.
