@@ -567,3 +567,60 @@ it("설명 화면에는 수집 이름과 목록으로 돌아가는 링크가 있
   expect(await screen.findByRole("heading", { level: 2, name: "여객선 시간표" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "수집 목록으로" }).getAttribute("href")).toBe("/l");
 });
+
+const looped = (part: Partial<NonNullable<OpsCollection["loop"]>> = {}, rest: Partial<OpsCollection> = {}) => item({
+  schedule: "parking", label: "공항 주차장", current: view("", "5분마다"), recommended: { ...view("", "5분마다"), reason: "", decided_by_owner: false }, matches_recommended: true,
+  next_run_at: at("11:40"), last_run: null, crowded_runs: null, crowd: null, recent_together: null, allowed_actions: [],
+  edit: { editable: [], locked_reason: "코드나 설정에 정해 둔 간격", min_interval_seconds: null, max_interval_seconds: null },
+  loop: { interval_seconds: 300, last: { started_at: at("11:35"), seconds: 2, result: "failure", note: "원천이 응답하지 않음" }, calls_today: 120, calls_limit: 288, ...part }, ...rest,
+});
+
+it("앱 안에서 도는 수집은 간격과 마지막 실행만 보이고 바꾸지 않는다", async () => {
+  Object.assign(answers, { items: [looped()] });
+  render(<OpsCollectionsScreen {...props()} />);
+  const list = await screen.findByRole("list", { name: "수집" });
+  expect(within(list).getByText("5분마다")).toBeTruthy();
+  expect(within(list).getByText("실패")).toBeTruthy();
+  expect(within(list).getByText("원천이 응답하지 않음")).toBeTruthy();
+  expect(within(list).getByText("오늘 11:40")).toBeTruthy();
+  expect(within(list).getByText("재지 않음")).toBeTruthy();
+  expect(within(list).getByText("계산하지 않음")).toBeTruthy();
+  expect(screen.queryByText(/추천/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /주기 바꾸기/ })).toBeNull();
+});
+
+it("앱 안에서 도는 수집의 기록을 읽지 못하면 꺼졌다고 하지 않는다", async () => {
+  Object.assign(answers, { items: [looped({ last: null, calls_today: null, calls_limit: null }, { enabled: null, next_run_at: null, problem: "실행 기록을 읽지 못했습니다." })] });
+  render(<OpsCollectionsScreen {...props()} />);
+  const list = await screen.findByRole("list", { name: "수집" });
+  expect(within(list).getAllByText("읽지 못함")).toHaveLength(2);
+  expect(within(list).getByText("실행 기록을 읽지 못했습니다.")).toBeTruthy();
+  expect(within(list).queryByText("꺼 둠")).toBeNull();
+});
+
+it("앱 안에서 도는 수집의 상세는 호출과 최근 실행을 보이고, 옛 응답에 기록이 없어도 열린다", async () => {
+  Object.assign(answers, { detail: looped() });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "parking" } })} />);
+  expect(await screen.findByText("120번")).toBeTruthy();
+  expect(screen.getByText("288번")).toBeTruthy();
+  expect(screen.getByText("켜짐")).toBeTruthy();
+  expect(screen.getByText("아직 돈 적이 없습니다.")).toBeTruthy();
+  for (const name of ["바꾼 기록", "호출과 부하", "겹침", "평소 최대 메모리"]) expect(screen.queryByText(name)).toBeNull();
+});
+
+it("부하 화면에서는 앱 안에서 도는 수집을 고를 수 없다", async () => {
+  Object.assign(answers, { items: [item(), looped()] });
+  render(<OpsCollectionsScreen {...props({ view: { name: "load" } })} />);
+  const select = await screen.findByLabelText("수집");
+  expect(within(select).getAllByRole("option").map((one) => one.textContent)).toEqual(["여객선 시간표"]);
+});
+
+it("시간표는 앱 안에서 도는 수집을 한 줄로 보이고 함께 도는 수에 세지 않는다", () => {
+  const data = timeline([row({}), row({ own: false, app: "날씨", schedule: "air", label: "대기질" })]);
+  const { container, rerender } = render(<CollectionTimeline data={{ ...data, loops: [
+    { schedule: "parking", label: "공항 주차장", interval_seconds: 300, enabled: true }, { schedule: "off", label: "혼잡도", interval_seconds: 600, enabled: false }] }} />);
+  expect([...container.querySelectorAll("li")].map((one) => one.textContent)).toEqual([expect.stringContaining("여객선"), "공항 주차장5분마다", "혼잡도꺼 둠 (10분마다)", expect.stringContaining("대기질")]);
+  expect(screen.getByText(/함께 도는 수집 수, 최대 2개/)).toBeTruthy();
+  rerender(<CollectionTimeline data={data} />);
+  expect(container.querySelectorAll("li")).toHaveLength(2);
+});
