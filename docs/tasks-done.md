@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-529](tasks/T-529-public-web-ui-survey.md) | DONE | P3 | 공개 웹 화면 부품의 공용화 조사 — 완료 (2026-12-25, PR #333) | 없음 |
 | [T-525](tasks/T-525-dialog-footer-tab-order.md) | DONE | P3 | 휴대전화 창 아래 버튼의 화면 순서와 키보드 순서 맞추기 — 종료: 바꾸지 않기로 함 (2026-12-25, PR #341) | 없음 |
 | [T-503](tasks/T-503-adoption-report-2026-q4.md) | DONE | P2 | 회수 지표 1회차 보고 `docs/reports/adoption-2026-Q4.md` 정리 — 종료: T-506으로 합침 (2026-12-25, PR #341) | T-411, T-461 |
 | [T-501](tasks/T-501-release-runbook-rehearsal.md) | DONE | P1 | 릴리스 runbook 1회 완주 검증(rc→소비자 PR→정식→되돌리기 리허설) — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341) | T-109, T-212 |

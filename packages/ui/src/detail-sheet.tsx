@@ -4,11 +4,12 @@
 
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
-  createContext, use, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore,
+  createContext, use, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState,
   type ComponentProps, type MouseEvent, type PointerEvent, type Ref, type RefObject,
 } from "react";
 import { dismissTopLayer, useBackDismiss } from "./back-dismiss.js";
 import { useDialogFocusReturn } from "./dialog-focus-return.js";
+import { useMediaQuery } from "./use-media-query.js";
 import { cn } from "./utils.js";
 
 type SheetContext = {
@@ -27,15 +28,6 @@ function useDetailSheet() {
   const sheet = use(DetailSheetContext);
   if (!sheet) throw new Error("DetailSheet 안에서만 사용할 수 있습니다.");
   return sheet;
-}
-
-function useMedia(query: string) {
-  const subscribe = useCallback((notify: () => void) => {
-    const media = window.matchMedia?.(query);
-    media?.addEventListener("change", notify);
-    return () => media?.removeEventListener("change", notify);
-  }, [query]);
-  return useSyncExternalStore(subscribe, () => Boolean(window.matchMedia?.(query).matches), () => false);
 }
 
 /** 앱이 넘긴 ref와 함께 쓴다. 폭을 재는 콜백 ref가 렌더할 때마다 떨어졌다 붙지 않게 한다. */
@@ -78,7 +70,7 @@ function OpenSheet({
   initialFocus, finalFocus, className, children, ref, ...props
 }: Omit<DetailSheetProps, "open">) {
   const [local, setLocal] = useState(defaultExpanded);
-  const docked = useMedia(dockedQuery);
+  const docked = useMediaQuery(dockedQuery);
   const expanded = controlled ?? local;
   const panel = useRef<HTMLElement>(null);
   const titleId = useId();

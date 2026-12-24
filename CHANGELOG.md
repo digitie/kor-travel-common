@@ -10,6 +10,12 @@
 - 비동기 앱이 주소 갱신의 대상 수를 `DatabaseAddressSource.targets_async(engine)`으로 바로 읽는다.
 - **외부 작업을 기다리며 멈춘 실행(`SUSPENDED`)을 끝나지 않은 실행으로 센다.** 중복 실행 확인, 취소, 재실행 확인에 들어간다. 운영 계약의 `RunStatus`에 값이 하나 늘었다. Dagster 1.13.24처럼 이 상태가 없는 host에서도 조회가 그대로 된다. 자체 상태 목록을 둔 앱은 그 목록도 고친다.
 - **아래에서 올라온 시트를 손가락으로 밀어 펼치고 닫는다.** 새 훅 `useSheetSwipe`(`@kor-travel/ui/sheet-swipe`)를 쓴다([사용법](packages/ui/README.md#시트를-손가락으로-밀기)). 같은 일을 하는 단추는 앱이 둔다. 채택할 때 아이폰에서 한 번 확인한다.
+- **공개 지도 화면의 틀을 더했다.** `@kor-travel/ui/map-shell`과 `map-shell.css`에 검색, 칩, 목록 시트, 옆 패널, 목록 줄, 정보 표, 표식과 묶음의 모양이 있다([사용법](packages/ui/README.md#공개-지도-화면의-틀)). 색은 앱이 변수로 정한다.
+- **공개 화면이 함께 쓰는 훅과 함수를 더했다**([사용법](packages/ui/README.md#지도에-함께-쓰는-작은-함수)). 화면과 문구 없이 결과만 준다.
+  - `useClusterZoom`(`cluster-zoom`): 묶음을 확대한 뒤 보이는 지점과 묶음의 수를 읽어 준다.
+  - `useChartColors`(`chart-colors`), `useChartTimeKeys`(`chart-time-selector`), `useMediaQuery`(`use-media-query`).
+  - `requestUserPosition`(`user-position`), `directionsLinks`·`mapSearchLinks`·`kakaoPlaceLink`(`map-directions`), `shareText`·`copyText`(`share-text`).
+- `Popover`에 `backDismiss`를 주면 뒤로 가기로 맨 위의 풍선만 닫는다. 주지 않으면 전과 같다. 열린 채 켜고 끌 수 있다.
 - **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다.
 - 화면이 다음 실행을 모를 때 "등록되지 않음"이나 "읽지 못함"을 보인다. 서버가 `next_run_missing`을 줄 때만이다.
 - 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.

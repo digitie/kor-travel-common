@@ -444,3 +444,14 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
   - 입력 칸에 자판이 열린 채 밀어도 시트가 움직이지 않는다.
   - 줄을 끄는 손잡이와 가로로 미는 줄이 전처럼 움직인다.
 - `StatStrip`에 선을 그리려고 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다.
+- transport의 유가 화면
+  - 차트 둘은 `useChartColors`와 `useChartTimeKeys`, 길찾기와 공유는 `map-directions`와 `share-text`, 묶음 확대는 `useClusterZoom`을 쓴다. 위치는 `requestUserPosition({ limitMs: Infinity })`로 지금처럼 늦은 답도 받는다.
+  - 주유소 상세에 `useBackDismiss`를, 가격 분포·지역 창과 안내·거르기 풍선에 `backDismiss`를 켠다. 뒤로 한 번에 맨 위 하나만 닫혀야 한다.
+  - 상세에 `useSheetSwipe`를 닫기만 붙인다. 주유소 상세 코드는 PinVi와 합치지 않는다.
+- transport의 전기차 화면: 공개 화면을 `map-shell`로 새로 만든다. 유가와 관리 화면은 전후 캡처가 같아야 한다.
+- forest: `globals.css`의 배치 규칙을 `map-shell`로 바꾸고 전후 캡처가 같은지 본다. `requestUserPosition`, `useMediaQuery`, `map-directions`, `share-text`를 쓰고 장소 상세에 `useSheetSwipe`를 붙인다. "이 화면" 목록의 동작은 바꾸지 않는다.
+- PinVi의 공개 화면
+  - `useChartColors`, `useChartTimeKeys`, `useMediaQuery`, `map-directions`, `share-text`를 쓴다. `BackPopover`는 `Popover backDismiss={mobile}`로, 묶음 안내는 `useClusterZoom`(`isCluster`에 PinVi의 묶음 표시)으로 바꾼다.
+  - 공용 색(`--kt-*`)을 PinVi 색에 잇는다. 그 전에 로그인해서 쓰는 여행 화면을 전후로 비교한다. 지도 안내 화면 세 곳 말고 달라지면 멈추고 소유자에게 묻는다.
+  - `@kor-travel/toast`를 쓰지 않으면 의존성에서 뺀다.
+- 되돌리기: 앱마다 공용 부품을 붙인 커밋만 되돌린다. 저장하는 값과 주소는 바뀌지 않는다.

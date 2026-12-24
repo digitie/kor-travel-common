@@ -231,6 +231,13 @@
 | PV-294 | `packages/py/kor-travel-common/src/kortravelcommon/web/access_log.py` | kor-travel-geo | `f21d41ef20165a735a63a5701c29b77afb509e53` | `src/kortravelgeo/api/log_redaction.py` | GPL-3.0-only | 앱 고유의 가림 규칙과 logger 이름을 인자로 받고 로그 수준은 바꾸지 않는다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
 | PV-295 | `packages/py/kor-travel-common/tests/oracle_map_service_auth.py` | kor-travel-map | `125779d15c9a219ce9219f27db602ebe770714bc` | `packages/kor-travel-map-api/src/kortravelmap/api/auth.py` | GPL-3.0-or-later | 관리 화면 경로와 FastAPI를 빼고 판정만 남겼다(2026-12-23) | [T-524](docs/tasks/T-524-service-tokens.md) |
 | PV-296 | `packages/ui/src/sheet-swipe.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/lib/useSheetSwipe.ts` | GPL-3.0-or-later | 앱의 끌기 손잡이를 `ignore`로 받고 펼치지 않는 시트도 쓴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-297 | `packages/ui/src/chart-colors.ts` | kor-travel-transport | `29ef9582aebb54658e2968caa8b39a36d203f43f` | `packages/kor-travel-transport-admin/frontend/components/fuel-price-chart.tsx` | GPL-3.0 원문 | 색을 읽는 부분만 훅으로 나누고 읽을 이름을 인자로 받는다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-298 | `packages/ui/src/user-position.ts` | kor-travel-transport | `29ef9582aebb54658e2968caa8b39a36d203f43f` | `packages/kor-travel-transport-admin/frontend/lib/locate-user.ts` | GPL-3.0 원문 | 지원 여부, 보안 연결, 시간 상한, 취소를 한 함수에서 다루고 결과를 값으로 돌려준다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-299 | `packages/ui/src/map-directions.ts` | kor-travel-transport | `29ef9582aebb54658e2968caa8b39a36d203f43f` | `packages/kor-travel-transport-admin/frontend/lib/fuel-station-links.ts` | GPL-3.0 원문 | 주유소에 매인 이름과 표시 문구를 빼고 주소만 만든다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-300 | `packages/ui/src/share-text.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/components/map/FuelStationActions.tsx` | GPL-3.0-or-later | 주소 공유에 매인 문구를 빼고 결과만 돌려준다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-301 | `packages/ui/src/cluster-zoom.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/lib/useClusterZoomAnnouncement.ts` | GPL-3.0-or-later | 지도 라이브러리 대신 쓰는 함수만 받고 묶음을 가리는 방법과 초점 이동을 앱에 맡긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-302 | `packages/ui/src/map-shell.tsx` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/components/forest-app.tsx` | GPL-3.0 원문 | 숲·산에 매인 자료와 문구를 빼고 배치와 동작만 남긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-303 | `packages/ui/map-shell.css` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/app/globals.css` | GPL-3.0 원문 | 공용 이름을 붙이고 색을 토큰으로만 정한다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -314,3 +321,9 @@ PV-122의 `map-presentation.tsx`는 Pinvi `9b1a58b8277912a571382a46fed2c9050a382
 ### 2026-12-17 관리 부품·오류 안내·UI 지표
 
 PV-212·PV-219의 Map 원천 세 파일(`src/lib/format.ts`·`occurrence-key.ts`·`string-list.ts`)은 Weather `b54d0535de4e216c6a418b52be3f19bfeff9f8a5`와 Transport `2a85eb67fc261f49c49db245dca800849a474381`의 `packages/kor-travel-{weather,transport}-admin/frontend/lib/` 같은 이름 파일과 바이트 단위로 같다(2026-11-14 Map에서 복사). Transport는 저장소의 GPL-3.0 원문을 따른다. PV-213~218은 geo 원천이므로 SPDX 식별자 `GPL-3.0-only`를 유지한다.
+
+### 2026-12-25 공개 웹의 훅과 지도 화면 틀
+
+- PV-297의 추가 원천은 같은 커밋의 `components/fuel-distribution-chart.tsx`이고, PV-298은 `components/public-ev-map.tsx`(시간 상한과 취소)다.
+- PV-299는 Forest `cb22fc80`의 `packages/kor-travel-forest-web/lib/format.ts`(카카오맵 이름의 쉼표 처리)도 합쳤다.
+- PV-302의 추가 원천은 같은 커밋의 `components/place-row.tsx`와 `lib/spread.ts`(묶음의 크기)다.
