@@ -49,7 +49,7 @@ export function useOpsRunEvents<T extends Events = Events>({
   const visible = allowed && !!runId && !isOpsAccessDenied(result.error);
   const { refresh: enqueue, loading } = result;
   const refresh = React.useCallback(() => { if (visible) enqueue(); }, [visible, enqueue]);
-  const active = status && ["QUEUED", "STARTING", "STARTED", "CANCELING"].includes(status);
+  const active = status && ["QUEUED", "STARTING", "STARTED", "SUSPENDED", "CANCELING"].includes(status);
   React.useEffect(() => {
     if (cursor || !visible || !active || loading) return;
     const timer = setInterval(refresh, 15_000);

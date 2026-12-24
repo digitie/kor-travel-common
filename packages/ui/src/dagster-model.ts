@@ -14,6 +14,7 @@ const RUN_STATUS_LABELS: Record<string, string> = {
   FAILURE: "실패",
   STARTED: "진행 중",
   STARTING: "시작 중",
+  SUSPENDED: "외부 작업 대기",
   QUEUED: "대기 중",
   CANCELING: "취소 중",
   CANCELED: "취소됨",
@@ -28,7 +29,7 @@ export function runStatusLabel(status: string): string {
 /** 진행 중 실행은 확인 시각, 종료 실행은 종료 시각까지의 경과 초. 유효한 시각이 없으면 null. */
 export function runElapsedSeconds(run: DagsterRun, nowSeconds: number): number | null {
   if (run.startTime == null || !Number.isFinite(run.startTime)) return null;
-  const end = run.status === "STARTED" ? nowSeconds : (run.endTime ?? NaN);
+  const end = run.status === "STARTED" || run.status === "SUSPENDED" ? nowSeconds : (run.endTime ?? NaN);
   return Number.isFinite(end) ? Math.max(0, end - run.startTime) : null;
 }
 

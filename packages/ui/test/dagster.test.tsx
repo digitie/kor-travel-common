@@ -5,7 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { DagsterOperations } from "../src/dagster-operations.js";
 import type { DagsterSnapshot } from "../src/dagster-model.js";
-import { describeCron, isStalledRun, runElapsedSeconds } from "../src/dagster-model.js";
+import { describeCron, isStalledRun, runElapsedSeconds, runStatusLabel } from "../src/dagster-model.js";
+import { opsStatus } from "../src/ops-status.js";
 import { readFileSync } from "node:fs";
 
 const snapshot: DagsterSnapshot = {
@@ -16,6 +17,14 @@ const snapshot: DagsterSnapshot = {
   runs: [{ runId: "test-run", status: "FAILURE", jobName: "collect", startTime: 1,
     endTime: 2, errorMessage: "<script>failure</script>" }],
 };
+
+test("외부 작업을 기다리며 멈춘 실행은 끝나지 않은 실행이다", () => {
+  const waiting = { ...snapshot.runs[0]!, status: "SUSPENDED", endTime: null };
+  expect(runStatusLabel("SUSPENDED")).toBe("외부 작업 대기");
+  expect(opsStatus("run", "SUSPENDED").label).toBe("외부 작업 대기");
+  expect(runElapsedSeconds(waiting, 61)).toBe(60);
+  expect(isStalledRun(waiting, 20000)).toBe(false);
+});
 
 test("종료된 실행의 경과 시간과 유효하지 않은 조회 시각을 구분한다", () => {
   expect(runElapsedSeconds(snapshot.runs[0]!, NaN)).toBe(1);
