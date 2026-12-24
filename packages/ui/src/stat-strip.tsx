@@ -38,7 +38,7 @@ type StatStripProps = {
   /** 컨테이너 없는 영역에서만 hairline 프레임을 켠다. 켜지 않으면 바깥 여백이 없으므로 `Card`에는 `CardContent` 안에 넣는다. */
   framed?: boolean;
   ariaLabel?: string;
-  /** 열의 수처럼 격자를 바꾸는 class. 선, 배경, 여백은 바깥 요소에 준다. 이 요소는 왼쪽으로 17px 나와 있다. */
+  /** 열의 수처럼 격자를 바꾸는 class. 선, 배경, 여백은 바깥 요소에 준다. 이 요소는 왼쪽으로 1rem과 1px 나와 있다. */
   className?: string;
 };
 
@@ -50,9 +50,9 @@ const TONE_DOT: Record<StatusTone, string> = {
   neutral: "bg-text-tertiary",
 };
 
-const GRID = "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*]:border-l";
-/** 줄 맨 앞의 선(1px)과 여백(16px)만큼 왼쪽으로 당겨 글을 바깥 글과 맞추고, 나온 선은 잘라 감춘다. 왼쪽만 자른다. */
-const OPEN = "-ml-[17px] [clip-path:inset(-100vmax_-100vmax_-100vmax_1px)]";
+const GRID = "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*]:border-l [&>*]:border-border";
+/** 줄 맨 앞의 선(1px)과 여백(1rem)만큼 왼쪽으로 당겨 글을 바깥 글과 맞추고, 나온 선은 잘라 감춘다. 왼쪽만 자른다. */
+const OPEN = "-ml-[calc(1rem+1px)] [clip-path:inset(-100vmax_-100vmax_-100vmax_1px)]";
 /** 테두리가 있으면 줄 맨 앞의 선을 테두리 밖으로 1px 밀어 자른다. 모든 줄의 글이 16px 안에서 시작한다. */
 const FRAMED = "overflow-clip [&>*]:-ml-px";
 const FRAME = "rounded-panel border border-border bg-card py-4";
@@ -127,7 +127,7 @@ export function createStatStrip({
         className={cn(
           ownLayout
             ? (classes.grid ?? "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*:not(:first-child)]:border-l [&>*:not(:first-child)]:border-border")
-            : [GRID, classes.divider ?? "[&>*]:border-border", framed ? FRAMED : OPEN],
+            : [GRID, classes.divider, framed ? FRAMED : OPEN],
           framed && (classes.frame ?? (ownLayout ? `${FRAME} px-2` : FRAME)),
           className,
         )}
@@ -139,7 +139,7 @@ export function createStatStrip({
             <Link
               className={
                 classes.link ??
-                "rounded-control underline-offset-4 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                "block truncate rounded-control underline-offset-4 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               }
               href={item.href}
             >
@@ -166,7 +166,8 @@ export function createStatStrip({
                     className={cn("size-1.5 shrink-0 rounded-full", dots[item.tone])}
                   />
                 ) : null}
-                <span className={classes.label ?? "truncate"}>{labelNode}</span>
+                {/* 링크가 스스로 줄인다. 바깥에서 줄이면 초점 테두리가 잘린다. */}
+                <span className={classes.label ?? (item.href && classes.link === undefined ? "min-w-0" : "truncate")}>{labelNode}</span>
                 {item.help ? <HelpTip label={item.label}>{item.help}</HelpTip> : null}
               </dt>
               <dd className="flex min-w-0 flex-col gap-1">

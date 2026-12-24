@@ -312,7 +312,7 @@ function DataTableColumnHeader({
       data-sorted={sorted || undefined}
       data-testid={testId}
       className={cn(
-        "inline-flex h-7 pointer-coarse:min-h-11 items-center gap-1 rounded-kt-control px-2 text-kt-2xs leading-none font-semibold whitespace-nowrap text-kt-text-secondary transition-[color,background-color,border-color] select-none hover:bg-kt-surface-muted hover:text-kt-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:translate-y-px data-[sorted]:text-kt-text-primary",
+        "inline-flex h-7 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center gap-1 rounded-kt-control px-2 text-kt-2xs leading-none font-semibold whitespace-nowrap text-kt-text-secondary transition-[color,background-color,border-color] select-none hover:bg-kt-surface-muted hover:text-kt-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:translate-y-px data-[sorted]:text-kt-text-primary",
         align === "right" ? "-mr-2 flex-row-reverse" : "-ml-2",
       )}
       onClick={onToggle}

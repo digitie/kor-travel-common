@@ -68,7 +68,7 @@
 | kta 대시보드 | 46px 버튼·입력(토큰 아님) | 44px | 이관 시 admin 프로필로 정렬(T-430·T-431) | `dt` §3.1.2 |
 
 - 768px 미만에서 44px로 올리는 규칙은 앱의 CSS에 둔다(`:where(a[href], button, select, summary, …) { min-height: 2.75rem }`, `utilities`보다 앞선 layer). **공용 부품은 이 규칙을 덮지 않는다.** 누르는 부품에 11보다 작은 `min-h-*`를 주면 `max-md:min-h-11`을 함께 준다. `touch-target-browser.spec.ts`가 320px와 390px에서 실제 높이를 잰다.
-- 표의 Admin 높이는 마우스 화면의 값이다. **터치 화면(`pointer: coarse`)에서는 폭과 상관없이 44px이다.** 이 규칙은 공용 부품이 갖는다(`pointer-coarse:min-h-11`). 부품에 레이어 밖의 CSS로 높이를 줄 때는 같은 조건을 함께 적는다. 줄 높이를 늘리지 않으려는 아이콘 단추, 체크박스, 스위치는 의사요소로 눌리는 자리만 44px로 넓힌다. 같은 시험이 390px, 1100px, 1440px에서 잰다. 일부러 뺀 것은 시험의 `SMALL_ON_PURPOSE`에 까닭과 함께 적는다.
+- 표의 Admin 높이는 마우스 화면의 값이다. **터치 화면(`pointer: coarse`)에서는 폭과 상관없이 44px이다.** 이 규칙은 공용 부품이 갖는다(`pointer-coarse:min-h-11`). 부품에 레이어 밖의 CSS로 높이를 줄 때는 같은 조건을 함께 적는다. 줄 높이를 늘리지 않으려는 아이콘 단추, 체크박스, 스위치는 의사요소로 눌리는 자리만 44px로 넓힌다. 같은 시험이 390px, 1100px, 1440px에서 잰다. 일부러 뺀 것은 시험의 `SMALL_ON_PURPOSE`에 까닭과 함께 적는다. 넓힌 자리가 이웃 단추의 보이는 상자를 덮지 않는지도 함께 잰다. **폭의 예외:** job 목록의 "최근 20회" 막대는 하나가 24px이다. 44px이면 20개가 한 줄에 들어가지 않는다.
 - **앱이 넘긴 크기와 터치 규칙의 순서:** 앱이 `h-7`, `size-6`, `min-h-9`를 넘겨도 터치 화면에서는 44px이 이긴다. 더 큰 `h-14`는 그대로다. 까닭이 있어 작게 두려면 `pointer-coarse:min-h-0 pointer-coarse:min-w-0`를 넘긴다. 레이어 밖의 앱 CSS가 `min-height`를 정하면 그 값이 이긴다.
 - 등록된 예외: pinvi admin `feature-requests`·`feature-reference-reconciliations` 2쪽은 e2e가 44px를 단언하므로 **영구 예외**(열림 O-21, 매니페스트 `exceptions[]`에 `until: null` + `review`).
 - geo `.field select/textarea`·`.checkbox-row`·`.filter-bar` 44px 규칙은 admin 프로필 이관(T-441·T-444) 시 36/30으로 정렬한다.

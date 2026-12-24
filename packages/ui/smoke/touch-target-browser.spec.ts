@@ -119,7 +119,7 @@ const SMALL_ON_PURPOSE: readonly { selector: string; reason: string }[] = [
 const SCREENS = [
   "/touch-controls-contracts", "/touch-controls-contracts?failed", "/touch-target-contracts", "/external-keys-contracts", "/provider-keys-contracts",
   "/admin-login", "/admin-login/password", "/admin-login/password?failed", "/ops-dashboard", "/ops-dashboard?view=logs", "/ops-dashboard?view=dagster",
-  "/admin-shell-contracts", "/ops-collections-contracts", "/ops-collections-contracts?detail=hours", "/table-wrap-contracts", "/virtual-table-contracts",
+  "/admin-shell-contracts", "/ops-collections-contracts", "/ops-collections-contracts?detail=hours", "/table-wrap-contracts", "/virtual-table-contracts", "/stat-strip-contracts",
 ];
 
 /** 실제로 눌리는 높이가 44px보다 낮은 조작 요소. 인라인 링크도 넣는다. 아이콘 단추처럼 자리만 넓힌 것은 눌리는 높이를 센다. */
@@ -146,6 +146,26 @@ async function smallByTouch(page: Page) {
   }, SMALL_ON_PURPOSE.map(({ selector }) => selector).join(", "));
 }
 
+/** 보이는 상자 안을 눌렀는데 다른 조작 요소가 눌리는 곳. 누르는 자리를 의사요소로 넓힌 부품이 이웃을 가로채는지 본다. */
+async function stolen(page: Page) {
+  return page.evaluate(() => {
+    const controls = 'a[href], button, select, summary, textarea, input:not([type="hidden"]), [role="checkbox"], [role="switch"], [role="radio"]';
+    const name = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 30);
+    return [...document.querySelectorAll<HTMLElement>(controls)].flatMap((element) => {
+      const size = element.getBoundingClientRect();
+      if (!element.checkVisibility({ visibilityProperty: true }) || size.width < 2 || size.height < 2) return [];
+      element.scrollIntoView({ block: "center", inline: "center" });
+      const box = element.getBoundingClientRect();
+      // 좌표는 정수로 반올림된다. 맞닿은 이웃을 잡지 않게 1.5px 안쪽부터 잰다.
+      for (const x of [0, 0.25, 0.5, 0.75, 1]) for (const y of [0, 0.25, 0.5, 0.75, 1]) {
+        const other = document.elementFromPoint(box.left + 1.5 + (box.width - 3) * x, box.top + 1.5 + (box.height - 3) * y)?.closest(controls);
+        if (other && other !== element && !other.contains(element) && !element.contains(other)) return [`${name(element)} → ${name(other)}`];
+      }
+      return [];
+    });
+  });
+}
+
 for (const width of [390, 1100, 1440]) {
   test.describe(`터치 화면 ${width}px`, () => {
     test.use({ hasTouch: true, isMobile: true });
@@ -156,6 +176,7 @@ for (const width of [390, 1100, 1440]) {
       let failed = false;
       await page.route("**/api/auth/**", (route) => failed ? route.fulfill({ status: 500, json: {} }) : route.fallback());
       const found: Record<string, string[]> = {};
+      const taken: Record<string, string[]> = {};
       for (const path of SCREENS) {
         failed = path.endsWith("?failed");
         await page.goto(path);
@@ -165,10 +186,32 @@ for (const width of [390, 1100, 1440]) {
         if (failed) await expect(page.getByRole("button", { name: /^다시 (시도|확인)$/ }).first()).toBeVisible();
         const small = await smallByTouch(page);
         if (small.length) found[path] = small;
+        const other = await stolen(page);
+        if (other.length) taken[path] = other;
       }
       expect(found).toEqual({});
+      expect(taken).toEqual({});
       await page.goto("/touch-controls-contracts");
       expect((await page.getByRole("button", { name: "작게 둔 단추" }).boundingBox())!.height).toBe(28);
+    });
+
+    test("여러 줄로 쌓인 칩의 ×는 어디를 눌러도 그 칩만 지운다", async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/touch-controls-contracts");
+      const removes = page.getByRole("button", { name: / 제거$/ });
+      await expect(removes).toHaveCount(8);
+      const tops = new Set(await removes.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top))));
+      expect(tops.size).toBeGreaterThanOrEqual(2);
+      // 보이는 ×의 네 귀퉁이를 차례로 누른다. 누를 때마다 그 칩 하나만 없어진다.
+      for (const [index, [x, y]] of [[0.05, 0.95], [0.95, 0.95], [0.05, 0.05], [0.95, 0.05]].entries()) {
+        const names = await removes.evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+        const target = removes.nth(index % 2);
+        await target.scrollIntoViewIfNeeded();
+        const box = (await target.boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width * x!, box.y + box.height * y!);
+        await expect(removes).toHaveCount(names.length - 1);
+        expect(await removes.evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))).toEqual(names.filter((_, one) => one !== index % 2));
+      }
     });
   });
 }

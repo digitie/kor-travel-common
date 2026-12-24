@@ -198,9 +198,10 @@ export function MultiFilterCombobox({
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) box.popover.onOpenChange(false);
           }}>
-          <div className="flex min-h-control flex-wrap items-center gap-1 rounded-control border border-input bg-card px-2 py-0.5 transition-[border-color,background-color] duration-fast ease-out has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+          <div className="flex min-h-control flex-wrap items-center gap-1 pointer-coarse:gap-2 pointer-coarse:py-1 rounded-control border border-input bg-card px-2 py-0.5 transition-[border-color,background-color] duration-fast ease-out has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+            {/* 터치 화면은 칩(36px)과 간격(8px)을 더해 44px이다. 넓힌 × 자리가 옆이나 아래 칩에 닿지 않는다. */}
             {selected.map(value => (
-              <span key={value} className="inline-flex h-6 max-w-full items-center gap-0.5 rounded-control border border-border bg-surface-subtle pl-2 pr-0.5 text-2xs text-text-primary">
+              <span key={value} className="inline-flex h-6 pointer-coarse:h-9 max-w-full items-center gap-0.5 rounded-control border border-border bg-surface-subtle pl-2 pr-0.5 pointer-coarse:pr-1 text-2xs text-text-primary">
                 <span className="max-w-36 truncate">{value}</span>
                 <button type="button" aria-label={value + " 제거"} className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-control text-text-secondary transition-[color,background-color] duration-fast ease-out before:absolute before:-inset-1 pointer-coarse:before:-inset-3 hover:bg-surface-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus active:bg-surface-muted"
                   onClick={() => box.remove(value)}>

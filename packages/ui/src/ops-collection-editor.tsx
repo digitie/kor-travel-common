@@ -5,7 +5,7 @@
 "use client";
 
 import { AlertTriangle, CircleHelp } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { OpsCollection, OpsCollectionPreview, OpsCronView, OpsPreviewSide } from "./ops-contract.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import { Button } from "./button.js";
@@ -265,15 +265,32 @@ function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEd
   return { ...query, complete, shown: query.data ?? last };
 }
 
+/** `active`가 0.4초 넘게 이어질 때만 참이다. 빨리 끝나는 일에 글이 깜빡이지 않게 한다. */
+function useLasting(active: boolean): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setLasting(true), 400);
+    return () => { clearTimeout(timer); setLasting(false); };
+  }, [active]);
+  return active && lasting;
+}
+
 function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePreview>; same: boolean; empty: boolean }) {
   const { shown, loading, failed, retry } = query;
+  const again = loading && shown !== undefined;
+  const lasting = useLasting(again);
   return (
-    <div aria-busy={loading || undefined} className={cn("grid min-w-0 content-start gap-4", loading && shown && "opacity-60")}>
+    <div className="relative min-w-0">
+      {/* 구역 위의 빈 간격에 띄워 결과를 밀거나 가리지 않는다. 낭독기가 바뀐 글을 읽도록 자리는 늘 둔다. */}
+      <p role="status" data-slot="preview-again" className="absolute bottom-full left-0 max-w-full truncate text-xs leading-4 text-kt-text-primary">{lasting ? "다시 확인하고 있습니다…" : null}</p>
+      <div aria-busy={loading || undefined} className={cn("grid min-w-0 content-start gap-4", again && "opacity-60")}>
       {empty && <p className="text-sm text-kt-text-secondary">간격과 시각을 정해 주세요.</p>}
       {failed && <Alert><AlertTriangle aria-hidden="true" /><AlertTitle>겹치는지 확인하지 못했습니다</AlertTitle><AlertDescription><Button variant="outline" size="sm" onClick={retry}>다시 확인</Button></AlertDescription></Alert>}
       {!shown && loading && <p role="status" className="text-sm text-kt-text-secondary">겹치는지 확인하고 있습니다…</p>}
       <Issues preview={shown?.preview} same={same} />
       {shown && <><DayPreview preview={shown.preview} same={same} /><Compare preview={shown.preview} now={shown.at} /></>}
+      </div>
     </div>
   );
 }

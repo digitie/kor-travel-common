@@ -61,7 +61,7 @@ function DayChart({ days, perDay, now }: { days: readonly UsageDay[]; perDay: nu
         <div className="mt-1 ml-12 flex justify-between text-xs text-kt-text-secondary"><span>{name(0)}</span><span>{name(Math.floor(days.length / 2))}</span><span>오늘</span></div>
       </div>
       <details className="text-sm">
-        <summary className="w-fit cursor-pointer text-kt-text-secondary max-sm:min-h-11 max-sm:content-center">날짜별 숫자 보기</summary>
+        <summary className="w-fit cursor-pointer text-kt-text-secondary content-center max-md:min-h-11 pointer-coarse:min-h-11">날짜별 숫자 보기</summary>
         <CountTable caption="날짜별 호출 수" head="날짜" rows={days.map((day, index) => ({ key: day.day, name: name(index), ...day })).reverse()} />
       </details>
     </div>

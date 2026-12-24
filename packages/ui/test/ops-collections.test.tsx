@@ -306,6 +306,34 @@ it("직접 쓰는 cron은 다섯 칸이 차고 손을 멈춘 뒤 한 번만 묻�
   expect(asked()).toBe(before + 1);
 });
 
+it("다시 확인하는 동안 0.4초 뒤부터 글로 알리고 끝나면 지운다", async () => {
+  const dialog = await openEditor();
+  const again = () => dialog.querySelector('[data-slot="preview-again"]')!;
+  expect(await within(dialog).findAllByText(/미리 45/)).not.toHaveLength(0);
+  expect(again()).toHaveAttribute("role", "status");
+  expect(again()).toBeEmptyDOMElement();
+  vi.useFakeTimers();
+  let finish = () => {};
+  read.mockImplementationOnce((_signal, _path, params) => new Promise((resolve) => { finish = () => resolve({ data: preview(params!.cron!), meta: {} }); }));
+  change(dialog, "시작 분", "50");
+  await act(() => vi.advanceTimersByTimeAsync(390));
+  expect(again()).toBeEmptyDOMElement();
+  await act(() => vi.advanceTimersByTimeAsync(20));
+  expect(again()).toHaveTextContent("다시 확인하고 있습니다…");
+  // 앞 결과는 흐리게 남고, 글은 흐려지지 않는다.
+  expect(again().closest(".opacity-60")).toBeNull();
+  expect(within(dialog).getAllByText(/미리 45/)[0]!.closest(".opacity-60")).not.toBeNull();
+  await act(async () => finish());
+  expect(again()).toBeEmptyDOMElement();
+  expect(within(dialog).getAllByText(/미리 50/)).not.toHaveLength(0);
+  // 빨리 끝나면 나오지 않는다.
+  change(dialog, "시작 분", "55");
+  await act(() => vi.advanceTimersByTimeAsync(350));
+  expect(again()).toBeEmptyDOMElement();
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(again()).toBeEmptyDOMElement();
+});
+
 it("바꾸기 창에 앱이 준 class를 더한다", async () => {
   render(<OpsCollectionsScreen {...props({ dialogClassName: "app-dialog" })} />);
   fireEvent.click((await screen.findAllByRole("button", { name: "여객선 시간표 주기 바꾸기" }))[0]!);

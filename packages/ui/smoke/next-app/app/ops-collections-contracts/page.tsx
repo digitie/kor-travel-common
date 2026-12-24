@@ -81,7 +81,15 @@ function preview(seed: Seed, cron: string, now: number): OpsCollectionPreview {
   } as unknown as OpsCollectionPreview;
 }
 
+let asked = 0;
+/** `?slow`면 두 번째 미리 보기부터 시험이 `preview-done`을 보낼 때까지 답하지 않는다. */
+async function slow(path: string) {
+  if (!path.endsWith("/preview") || !new URLSearchParams(location.search).has("slow") || asked++ === 0) return;
+  await new Promise((resolve) => { window.addEventListener("preview-done", resolve, { once: true }); });
+}
+
 async function read(_signal: AbortSignal, path: string, params?: Record<string, string>) {
+  await slow(path);
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
   const data = path === "/collections" ? { items: seeds.map(collection) }
     : path === "/collections/timeline" ? timeline(seeds, Date.now())

@@ -286,7 +286,7 @@ export function OpsScreenFallback({ loading, error, onRetry, slot, title, detail
         </div>
         {extra && (
           <details data-slot={`${slot}-error-detail`} className="min-w-0">
-            <summary className="cursor-pointer text-xs text-muted-foreground">자세히</summary>
+            <summary className="w-fit cursor-pointer content-center text-xs max-md:min-h-11 pointer-coarse:min-h-11 text-muted-foreground">자세히</summary>
             <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{extra}</pre>
           </details>
         )}

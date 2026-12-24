@@ -35,6 +35,18 @@ const COLUMNS: Record<number, Record<string, number>> = {
 };
 
 for (const [width, columns] of Object.entries(COLUMNS)) {
+  test(`숫자 요약 — ${width}px, 글자 200%에서도 줄 맨 앞이 바깥 글과 맞는다`, async ({ page }) => {
+    await page.setViewportSize({ width: Number(width), height: 900 });
+    await page.goto("/stat-strip-contracts");
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    for (const name of Object.keys(columns)) {
+      for (const [first, ...rest] of await rows(page, name)) {
+        expect(first, name).toMatchObject({ text: name === "테두리" ? 33 : 0, line: false });
+        for (const cell of rest) expect(cell, name).toMatchObject({ line: true, gap: 33 });
+      }
+    }
+  });
+
   test(`숫자 요약 — ${width}px에서 줄마다 여백과 선이 같다`, async ({ page }) => {
     await page.setViewportSize({ width: Number(width), height: 900 });
     await page.goto("/stat-strip-contracts");
@@ -59,4 +71,16 @@ test("앱이 격자를 넘기면 여백과 선은 앱의 것이다", async ({ pa
   await page.goto("/stat-strip-contracts");
   const cells = page.locator("[data-app-grid] dl > div");
   expect(await cells.evaluateAll((all) => all.map((cell) => [getComputedStyle(cell).paddingLeft, getComputedStyle(cell).borderLeftWidth]))).toEqual([["0px", "0px"], ["16px", "1px"], ["16px", "1px"]]);
+});
+
+test("링크의 초점 테두리가 잘리지 않는다", async ({ page }) => {
+  await page.goto("/stat-strip-contracts");
+  const link = page.locator('[data-case="세 칸"] a').first();
+  await link.focus();
+  // 테두리를 자르는 조상이 없어야 한다. 왼쪽을 자르는 숫자 요약 자신은 글에서 1rem 떨어져 있다.
+  expect(await link.evaluate((element) => {
+    const found: string[] = [];
+    for (let node = element.parentElement; node && node.dataset.slot !== "stat-strip"; node = node.parentElement) if (getComputedStyle(node).overflowX !== "visible") found.push(node.tagName);
+    return found;
+  })).toEqual([]);
 });

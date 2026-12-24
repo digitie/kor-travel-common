@@ -4,8 +4,10 @@
 // 앱처럼 화면 전용 CSS까지 불러온다. 레이어 밖의 규칙이라 부품의 높이 class를 이긴다.
 import "@kor-travel/ui/ops-call-explorer.css";
 import { useEffect, useState } from "react";
-import { CallExplorer, CursorPager, FailureInbox, type CallExplorerProps, type OpsCallRecord } from "@kor-travel/ui/ops";
+import { CallExplorer, CursorPager, FailureInbox, OpsScreenFallback, type CallExplorerProps, type OpsCallRecord } from "@kor-travel/ui/ops";
+import { createAppErrorPanel } from "@kor-travel/ui/app-error-panel";
 import { Button } from "@kor-travel/ui/button";
+import { MultiFilterCombobox } from "@kor-travel/ui/filter-combobox";
 import { Input } from "@kor-travel/ui/input";
 import { NativeSelect } from "@kor-travel/ui/native-select";
 import { AdminPasswordSection, ApiCheckSection, AuthEventTable, PublicApiKeyPanel, SecretSettingsForm } from "@kor-travel/ui/settings";
@@ -27,6 +29,15 @@ const fail = async () => { throw new Error("example"); };
 const none = () => undefined;
 const done = async () => undefined;
 
+const ErrorPanel = createAppErrorPanel({ Button, useRecovery: () => ({ recoverable: false, details: "예시 오류", retry: none, goBack: none }) });
+const FilterInput = ({ size: _size, ...props }: Omit<React.ComponentProps<"input">, "size"> & { size?: "sm" }) => <Input {...props} />;
+const normalize = (values: readonly string[]) => [...new Set(values)];
+/** 좁은 칸에서 칩이 여러 줄로 쌓인 필터. */
+function ChipFilter() {
+  const [values, setValues] = useState(["하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟"]);
+  return <div className="w-64"><MultiFilterCombobox Input={FilterInput} normalize={normalize} options={[]} values={values} onChange={setValues} ariaLabel="칩 필터" placeholder="검색" /></div>;
+}
+
 /** `?failed`면 자료를 읽지 못한 화면이다. "다시 시도" 단추가 나온다. */
 export default function Page() {
   const [failed, setFailed] = useState<boolean | null>(null);
@@ -37,6 +48,8 @@ export default function Page() {
       <h1 className="text-lg font-semibold">자료를 읽지 못한 화면</h1>
       {(["outbound", "calls", "inbound"] as const).map((tab) => <CallExplorer key={tab} defaultTab={tab} fetchOutbound={fail} fetchCalls={fail} fetchInbound={fail} />)}
       <FailureInbox items={null} error="실패 목록을 읽지 못했습니다." onRetry={none} filters={{}} onFiltersChange={none} hasPrev={false} onFirst={none} onNext={none} />
+      <OpsScreenFallback slot="example" title="작업을 불러오지 못했습니다" error="잠시 뒤 다시 시도해 주세요." detail="예시 상세" onRetry={none} />
+      <ErrorPanel error={new Error("example")} />
       <AdminPasswordSection sessionKey="example" />
     </main>
   );
@@ -54,6 +67,7 @@ export default function Page() {
         <Button type="button" size="icon-xs" className="size-6" aria-label="크기를 넘긴 단추">+</Button>
         <Button type="button" className="h-7 pointer-coarse:min-h-0 pointer-coarse:min-w-0" data-small-on-purpose="">작게 둔 단추</Button>
       </form>
+      <ChipFilter />
       {(["outbound", "calls", "inbound"] as const).map((tab) => <CallExplorer key={tab} defaultTab={tab} {...explorer} />)}
       <CursorPager hasPrev nextCursor="next" onFirst={none} onNext={none} mode="append" loadedCount={50} />
       <AdminPasswordSection sessionKey="example" />

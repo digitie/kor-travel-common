@@ -50,10 +50,11 @@ it("통계의 여백과 선은 앱이 격자나 칸을 넘기면 앱의 것이�
   const [own, open, framed] = Array.from(container.querySelectorAll("dl"));
   expect(own!.className).toBe("app-grid");
   expect(own!.firstElementChild).toHaveClass("first:pl-0");
-  expect(open).toHaveClass("[&>*]:border-app-line", "-ml-[17px]");
+  expect(open).toHaveClass("[&>*]:border-app-line", "-ml-[calc(1rem+1px)]");
+  expect(open).not.toHaveClass("[&>*]:border-border");
   expect(open!.firstElementChild).not.toHaveClass("first:pl-0");
   expect(framed).toHaveClass("overflow-clip", "py-4");
-  expect(framed).not.toHaveClass("-ml-[17px]");
+  expect(framed).not.toHaveClass("-ml-[calc(1rem+1px)]");
 });
 it("상세 목록은 원시 값만 복사하고 빈 링크를 만들지 않는다", () => {
   const Details = createDetailList({ ...links, ...copy });
