@@ -1,7 +1,7 @@
 {
   "schema": "kor-travel-common.version-registry.v1",
   "baseline": "2026-09",
-  "updated": "2026-12-22",
+  "updated": "2026-12-24",
   "next_review": "2026-12",
   "policy": "docs/standards/versions.md",
   "source": "docs/adr/017-shadcn-radix-shared-components.md; 기존 런타임·백엔드 축은 원 source 절을 따른다. Node/npm 빌드 선택은 docs/adr/018-exact-node-npm-build-toolchain.md.",
@@ -1819,11 +1819,11 @@
       "floor": null,
       "recommended": null,
       "checked": false,
-      "exact": "19.1.0",
+      "exact": "18.1.1",
       "application": true,
-      "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음.",
-      "source": "https://pypi.org/pypi/av/json (2026-11-20 primary metadata); 2026-12-22 uv 0.14로 CPython 3.12 전체를 함께 해석",
-      "requiresPython": ">=3.12"
+      "note": "실제 owned 역할에서 공유하는 runtime/전이/dev 이름. 사용 교집합만 정렬하며 설치를 요구하지 않음. faster-whisper 1.2.1이 쓰는 av.open(metadata_errors=...)가 av 19에서 없어져 음성을 열지 못하므로 18.1.1로 둔다. faster-whisper를 올릴 때 av 19 이상으로 음성 파일이 열리는지 다시 보고, 열리면 최신으로 올린다.",
+      "source": "https://pypi.org/pypi/av/18.1.1/json (2026-12-24 확인); 같은 날 CPython 3.14에서 faster-whisper 1.2.1과 함께 설치해 음성 파일을 열어 확인",
+      "requiresPython": ">=3.11"
     },
     "apscheduler": {
       "ecosystem": "pypi",
