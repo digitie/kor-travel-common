@@ -38,7 +38,8 @@ Geo API나 Geo 데이터 토큰은 이 갱신의 선행 조건이 아니다. 좌
    대상 수, 때가 된 수, 다음 확인 때를 has_work와 같은 규칙으로 센다. 앱에서 이 규칙을 다시
    적지 않는다. has_work에 주는 automatic을 똑같이 준다. 자동 갱신을 꺼도 수동 전체 갱신이
    도는 동안에는 남은 위치가 보인다. 키가 없어 감지기가 시작하지 않으면 부르지 않고
-   CollectionTargets(count=0, due=0)을 돌려준다. 실행의 부하 표시(mark_current_run)와
+   CollectionTargets(count=0, due=0)을 돌려준다. 동기 엔진으로 읽으므로 비동기 API에서는
+   asyncio.to_thread로 부른다. 실행의 부하 표시(mark_current_run)와
    DB 연결 이름은 공용 job과 address_engine이 맡으므로 앱의 호출은 지운다.
 
 위치별 성공/정상 무결과 확인일에서 달력 6개월 후가 다음 자동 확인일이다.

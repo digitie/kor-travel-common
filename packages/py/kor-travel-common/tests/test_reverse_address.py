@@ -268,9 +268,14 @@ def test_database_source_due_manual_resume_and_changed_coordinate(setup_store):
 
 
 def test_collection_targets_and_sensor_read_the_same_state(setup_store):
-    from sqlalchemy import insert, update
+    from sqlalchemy import insert, select, update
+
+    from kortravelcommon.reverse_address import DatabaseAddressSource
 
     source, targets = retry_source(setup_store)
+    # 같은 위치를 다른 제공자로 확인한 기록은 세지 않는다.
+    other = ReverseAddressStore(setup_store.engine, "other")
+    refresh_source(DatabaseAddressSource(other, select(targets)), Resolver())
 
     def answers(now=START):
         """자동 갱신을 켠 답. 켜든 끄든 감지기가 시작할 때만 기다리는 대상이 있어야 한다."""
@@ -331,9 +336,9 @@ def test_address_connections_carry_the_run_only_inside_the_job(monkeypatch):
         lambda url, **options: names.append(options["connect_args"].get("application_name")),
     )
     address_engine("postgresql://db/app")
-    token = refresh_run_id.set("0123456789abcdef")
+    previous = refresh_run_id.set("0123456789abcdef")
     address_engine("postgresql://db/app")
-    refresh_run_id.reset(token)
+    refresh_run_id.reset(previous)
     address_engine("postgresql://db/app")
     assert names == [None, "dagster-run:01234567", None]
 

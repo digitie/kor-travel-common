@@ -6,7 +6,7 @@
 - **공용 주소 갱신 job이 부하 표시를 직접 남긴다.** `address_engine`으로 만든 연결의 DB 사용도 그 실행에 센다. 앱이 이 job을 위해 부르던 `mark_current_run`은 지운다.
 - **결과 미상 동작의 확정도 계정 조건을 따른다.** `ActionAccess.all_actors`가 거짓이면 자기 동작만 확정한다. 다른 계정의 결과 미상 때문에 막힌 409 `TARGET_UNRESOLVED`에는 `blocking_actor`와 `blocking_action_id`가 없고, 화면은 관리자가 처리해야 한다고 알린다. 공용 라우터를 쓰지 않는 앱은 `ActionAccess.can_audit()`로 같은 조건을 확인한다.
 - `LogQueryEngine.read_history`가 `bindings`를 받는다. 앱의 SQL에 `ACTION_VISIBLE_SQL`을 그대로 붙일 수 있다.
-- `build_inputs`가 읽을 수 없는 파일을 없는 파일로 보지 않고 멈춘다. Python 3.14의 `Path.exists()`는 권한 오류에도 거짓을 돌려준다.
+- `build_inputs`가 읽을 수 없는 파일을 없는 파일로 보지 않고 멈춘다. Python 3.14의 `Path.exists()`는 권한 오류에도 거짓을 돌려준다. 이 파일을 사본으로 쓰는 앱은 다시 복사하고 `kor-travel-common.vendored.json`의 커밋과 해시를 함께 바꾼다.
 - 주기 바꾸기 창의 경고가 좁은 화면에서 낱말 가운데서 줄을 바꾸지 않는다.
 
 ## UI · tokens · toast 1.11.0 · Python 1.13.0
