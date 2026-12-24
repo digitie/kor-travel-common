@@ -183,3 +183,34 @@ test("시트를 아래로 밀어도 뒤 페이지가 움직이지 않는다", as
   expect(await pull("펼치는 시트")).toBe(100);
   expect(await pull("상세 틀")).toBe(100);
 });
+
+test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아래로 밀어 닫는다", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.goto("/sheet-swipe-contracts/map");
+  await button(page, "상세 열기").click();
+  await expect.poll(async () => (await sheet(page).boundingBox())?.y).toBe(0); // 다 올라온 뒤 민다.
+  const scrolled = () => sheet(page).evaluate(el => Math.round(el.scrollTop));
+  const touch = await finger(page, browserName);
+  const from = { x: 120, y: 160 };
+  // 펼치기 전의 첫 밀기도 상세를 스크롤한다.
+  await touch.swipe(from, 0, -100, 200);
+  expect(await scrolled()).toBeGreaterThan(60);
+  await height(page);
+  await sheet(page).evaluate(el => { el.scrollTop = 300; });
+  await touch.swipe(from, 0, 100, 200);
+  await page.waitForTimeout(400);
+  await expect(sheet(page)).toBeVisible();
+  if (browserName === "chromium") expect(await scrolled()).toBeLessThan(240);
+  await sheet(page).evaluate(el => { el.scrollTop = 0; });
+  await touch.swipe(from, 0, 130);
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test("체크박스를 누른 뒤에도 시트를 민다", async ({ page, browserName }) => {
+  await open(page, "펼치는 시트");
+  const touch = await finger(page, browserName);
+  await page.getByLabel("골라 보기").click();
+  await page.getByLabel("골라 보기").focus();
+  await touch.swipe(await middle(page, "head"), 0, 200);
+  await expect(sheet(page)).toHaveCount(0);
+});

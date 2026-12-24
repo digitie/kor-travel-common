@@ -36,6 +36,11 @@ function PopoverTrigger({
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
+/** 이 풍선을 가리키는 PopoverTrigger. 열려 있는 동안에만 찾을 수 있다. */
+const triggerOf = (content: HTMLElement) => content.id
+  ? document.querySelector<HTMLElement>(`[aria-haspopup="dialog"][aria-controls="${CSS.escape(content.id)}"]`)
+  : null
+
 function PopoverContent({
   className,
   align = "center",
@@ -45,7 +50,7 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   // 다른 곳을 눌러 그곳이 초점을 받았으면 옮기지 않는다.
-  const focus = useDialogFocusReturn({ onOpenAutoFocus, onCloseAutoFocus })
+  const focus = useDialogFocusReturn({ trigger: triggerOf, onOpenAutoFocus, onCloseAutoFocus })
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

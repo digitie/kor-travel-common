@@ -25,6 +25,7 @@ function AppSheet({ kind, onClose }: { kind: Exclude<Kind, "detail">; onClose: (
       <div data-testid="body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div data-testid="chips" className="flex gap-2 overflow-x-auto px-4 py-2">{rows.map(row => <span key={row} className="min-h-11 shrink-0 border border-border px-3 py-2">{row}</span>)}</div>
         <input aria-label="메모" className="mx-4 min-h-11 border border-input px-3" />
+        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" />골라 보기</label>
         <button type="button" className="min-h-11 px-3" aria-haspopup="menu" data-state={menu ? "open" : "closed"} onClick={() => setMenu(!menu)}>더 보기</button>
         <ul>{rows.map(row => <li key={row} className="flex min-h-14 items-center gap-3 px-4"><span data-row-handle="" data-testid="row-handle" className="size-11 touch-none bg-muted" />{row}</li>)}</ul>
       </div>

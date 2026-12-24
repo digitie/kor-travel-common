@@ -122,3 +122,19 @@ for (const keyboard of [false, true]) {
     });
   });
 }
+
+// Safari는 누른 단추에 초점을 주지 않고, 초점을 받을 수 있는 가까운 바깥 요소(상세 패널)에 준다.
+for (const [how, close] of [["Escape", escape], ["단추를 다시 누르기", (page: Page) => button(page, "영업시간").evaluate((el: HTMLElement) => { el.closest<HTMLElement>("[role=dialog]")!.focus(); el.click(); })]] as const) {
+  test(`단추가 초점을 받지 않아도 Popover를 닫으면 그 단추로 간다 — ${how}`, async ({ page }) => {
+    await page.goto("/focus-return-contracts");
+    await button(page, "상세 열기").click();
+    await expect(page.getByRole("dialog", { name: "첫 장소" })).toBeFocused();
+    await button(page, "영업시간").evaluate((el: HTMLElement) => el.click());
+    const hours = page.getByRole("dialog", { name: "영업시간 창" });
+    await expect(hours).toBeVisible();
+    await expect(hours).toBeFocused();
+    await close(page);
+    await expect(hours).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "영업시간" })).toBeFocused();
+  });
+}

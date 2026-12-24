@@ -42,9 +42,16 @@ export type SheetSwipeOptions = {
   ignore?: string;
 } & SheetExpansion;
 
+/** 초점이 있으면 자판이 열리는 칸. 고르거나 누르는 종류는 뺀다. */
+const TYPING = 'input:not([type="checkbox" i], [type="radio" i], [type="button" i], [type="submit" i], [type="reset" i], [type="image" i], [type="file" i], [type="range" i], [type="color" i]), textarea, [contenteditable]';
+
+const scrolls = (element: HTMLElement | null) =>
+  element != null && element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY);
+
 /**
  * 아래에서 올라온 시트를 손가락으로 민다. 위로 밀면 펼치고 이어서 스크롤하며, 아래로 밀면 닫는다.
  * 머리(`[data-sheet-grab]`)는 언제나, 내용은 맨 위에 있을 때 시작한 밀기만 아래로 받는다.
+ * 낮은 화면처럼 시트가 통째로 스크롤되면 내용은 시트도 맨 위에 있어야 아래로 받는다.
  * 손짓만 맡는다. 같은 일을 하는 단추, 시트의 모양과 높이, 뒤로 가기는 앱이나 `DetailSheet`가 갖는다.
  * 돌려주는 ref는 미는 동안 `true`다. 다른 끌기가 같은 손짓을 한 번 더 처리하지 않게 할 때 본다.
  */
@@ -95,9 +102,10 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       clear();
       const target = event.target as HTMLElement;
       const { ignore: skip } = latest.current;
-      const scroller = sheet.querySelector<HTMLElement>(scrollSelector);
-      const typing = document.activeElement?.matches("input, textarea, [contenteditable]");
-      let atTop = true;
+      const body = sheet.querySelector<HTMLElement>(scrollSelector);
+      const scroller = !scrolls(body) && scrolls(sheet) ? sheet : body;
+      const typing = document.activeElement?.matches(TYPING);
+      let atTop = sheet.scrollTop <= 0;
       for (let node: HTMLElement | null = target; node && node !== sheet; node = node.parentElement)
         if (node.scrollTop > 0) atTop = false;
       const at = event.touches[0]!;

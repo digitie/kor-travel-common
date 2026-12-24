@@ -12,6 +12,8 @@ type FocusOptions = {
   initialFocus?: FocusTarget;
   finalFocus?: FocusTarget;
   fallbackFocus?: FocusTarget;
+  /** 창에 딸린 단추. 누른 단추가 초점을 받지 않는 브라우저(Safari)에서도 그 단추로 돌아간다. */
+  trigger?: (content: HTMLElement) => HTMLElement | null;
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
 };
@@ -48,12 +50,16 @@ function openerChain(active: Element | null): HTMLElement[] {
  * 소비자가 preventDefault로 직접 처리하거나 다른 곳으로 초점을 옮겼으면 복귀를 강제하지 않는다.
  */
 export function useDialogFocusReturn({
-  initialFocus, finalFocus, fallbackFocus, onOpenAutoFocus, onCloseAutoFocus,
+  initialFocus, finalFocus, fallbackFocus, trigger, onOpenAutoFocus, onCloseAutoFocus,
 }: FocusOptions = {}) {
   const opener = useRef<HTMLElement[]>([]);
+  /** 열 때 초점이 있던 요소. */
+  const before = useRef<Element | null>(null);
   return {
     onOpenAutoFocus(event: Event) {
-      opener.current = openerChain(document.activeElement);
+      before.current = document.activeElement;
+      const button = event.currentTarget instanceof HTMLElement ? trigger?.(event.currentTarget) : null;
+      opener.current = [...new Set([...openerChain(button ?? null), ...openerChain(before.current)])];
       if (event.currentTarget instanceof HTMLElement && opener.current[0]) openers.set(event.currentTarget, opener.current[0]);
       onOpenAutoFocus?.(event);
       if (event.defaultPrevented) return;
@@ -68,7 +74,7 @@ export function useDialogFocusReturn({
       if (event.defaultPrevented) return;
       // Radix의 닫힘 처리가 지연되는 동안 다른 창이나 이동한 페이지가 이미 초점을 받았을 수 있다.
       const active = document.activeElement;
-      if (active && active !== document.body && active !== origins[0]) {
+      if (active && active !== document.body && active !== origins[0] && active !== before.current) {
         event.preventDefault();
         return;
       }
