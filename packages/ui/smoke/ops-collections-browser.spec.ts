@@ -94,3 +94,28 @@ test("넓은 화면은 전과 뒤를 표로 나란히 놓는다", async ({ page 
   await expect(dialog.getByRole("table", { name: "바꾸기 전과 뒤" })).toBeVisible();
   await expect(dialog.getByRole("list", { name: "바꾸기 전과 뒤" })).toHaveCount(0);
 });
+
+for (const size of [{ width: 390, large: false }, { width: 390, large: true }, { width: 320, large: true }, { width: 1440, large: false }]) {
+  test(`다시 확인하는 글이 다른 글과 단추를 가리지 않는다 (${size.width}px${size.large ? ", 글자 200%" : ""})`, async ({ page }) => {
+    await open(page, size, "?slow");
+    await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("바꾼 뒤").filter({ visible: true }).first()).toBeVisible();
+    await dialog.getByLabel("시작 분").selectOption("40");
+    const again = dialog.getByText("다시 확인하고 있습니다…", { exact: true });
+    await expect(again).toBeVisible();
+    await again.scrollIntoViewIfNeeded();
+    expect(await again.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const covered = [...element.closest('[role="dialog"]')!.querySelectorAll<HTMLElement>("p, h2, label, input, select, button, table, li, [data-slot=alert]")].filter((other) => {
+        const one = other.getBoundingClientRect();
+        // 휴대전화의 아래 단추 줄은 늘 떠 있어 내용이 그 밑을 지나간다.
+        return other !== element && one.width > 1 && !other.closest('[data-slot="dialog-footer"]') && one.top < box.bottom - 0.5 && one.bottom > box.top + 0.5 && one.left < box.right && one.right > box.left;
+      });
+      return { covered: covered.map((other) => other.textContent), cut: element.scrollWidth > element.clientWidth };
+    })).toEqual({ covered: [], cut: false });
+    await page.evaluate(() => window.dispatchEvent(new Event("preview-done")));
+    await expect(again).toHaveCount(0);
+    await expect(dialog.getByText("사흘에 한 번쯤 다른 수집과 많이 겹칩니다", { exact: true })).toBeVisible();
+  });
+}

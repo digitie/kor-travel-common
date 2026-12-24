@@ -19,7 +19,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
-from time import monotonic
+from time import monotonic, sleep
 from typing import TYPE_CHECKING, Any
 
 from ..collection_load import (
@@ -50,7 +50,7 @@ from ..cron_period import cron_fires, cron_key, cron_period, cron_season, max_da
 from ..cron_text import describe_seasons
 from ..dagster_cron import cron_interpreter
 from ..dagster_ops import GraphQL, GraphQLShapeError
-from ..overlap_forecast import NEEDED_RUNS, Forecast, ForecastStopped, forecast, replay
+from ..overlap_forecast import NEEDED_RUNS, Forecast, ForecastStopped, World, forecast, replay
 from ..schedule_apply import (
     LoadedSchedule,
     RunLimits,
@@ -77,6 +77,7 @@ from ..schedule_overlap import (
     PlannedRun,
     busy_periods,
     crowded_runs,
+    fires_between,
     plan_runs,
     spare_memory,
     with_cron,
@@ -140,6 +141,9 @@ _DEFAULT_CROWD_LIMIT = 4
 _HISTORY_DAYS = 3
 _FORECAST_DAYS = 7
 _ANSWERS = 32
+_OUTLOOK_SECONDS = 3600
+_BREATH = 0.001
+"""계산이 한 번 끝날 때마다 쉬는 초."""
 _MUCH_MORE = 0.24
 """다른 수집이 늦는 날의 비율이 이만큼 늘면 알린다. 사흘에 하루쯤이다."""
 _LATER_DAYS = 31
@@ -260,7 +264,12 @@ class _Desk:
             if stale():
                 raise ForecastStopped
             left = False
-            task = asyncio.ensure_future(asyncio.to_thread(work, lambda: left or stale()))
+
+            def stop() -> bool:
+                sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
+                return left or stale()
+
+            task = asyncio.ensure_future(asyncio.to_thread(work, stop))
             try:
                 await asyncio.wait({task})  # 취소돼도 계산 자체는 취소하지 않는다.
             except asyncio.CancelledError:
@@ -286,10 +295,7 @@ class _Server:
     """작업마다 최근 실제로 가장 많이 함께 돈 수."""
     jobs: list[PlannedJob] = field(init=False)
     skipped: list[LoadedSchedule] = field(init=False)
-    _plans: dict[tuple[datetime, tuple[str, str] | None], list[PlannedRun]] = field(
-        default_factory=dict
-    )
-    _answers: dict[tuple[object, ...], dict[tuple[str, str], Forecast]] = field(
+    _plans: dict[tuple[datetime, tuple[str, str] | None, timedelta], list[PlannedRun]] = field(
         default_factory=dict
     )
 
@@ -312,34 +318,45 @@ class _Server:
     ) -> list[PlannedRun]:
         return plan_runs(jobs, day, day + span, total=self.total, slow=slow)
 
-    def plan(self, day: datetime, slow: tuple[str, str] | None = None) -> list[PlannedRun]:
-        """그날의 회차. ``slow``는 오래 걸릴 때로 셀 수집 하나다."""
-        if (day, slow) not in self._plans:
-            self._plans[day, slow] = self.plan_with(self.jobs, day, slow)
-        return self._plans[day, slow]
+    def near(
+        self, jobs: Sequence[PlannedJob], day: datetime, key: tuple[str, str],
+        span: timedelta = _DAY,
+    ) -> list[PlannedRun]:
+        """``key``의 회차와, 그 겹침과 줄에 영향을 주는 회차. ``key``는 오래 걸릴 때로 센다."""
+        return plan_runs(jobs, day, day + span, total=self.total, slow=key, around=key)
+
+    def plan(
+        self, day: datetime, slow: tuple[str, str] | None = None, span: timedelta = _DAY
+    ) -> list[PlannedRun]:
+        """그날의 회차. ``slow``를 주면 그 수집 둘레만 오래 걸릴 때로 센다."""
+        asked = (day, slow, span)
+        if asked not in self._plans:
+            self._plans[asked] = (
+                self.plan_with(self.jobs, day, slow, span) if slow is None
+                else self.near(self.jobs, day, slow, span)
+            )
+        return self._plans[asked]
 
     def forecast(
         self, jobs: Sequence[PlannedJob], start: datetime, days: int,
-        keys: Sequence[tuple[str, str]] | None = None, *, stop: Callable[[], bool] | None = None,
+        keys: Sequence[tuple[str, str]], *, stop: Callable[[], bool] | None = None,
     ) -> dict[tuple[str, str], Forecast]:
         assert self.limit is not None
         return forecast(
             jobs, start, days, total=self.total, limit=self.limit, keys=keys, stop=stop
         )
 
-    def forecast_with(
-        self, jobs: Sequence[PlannedJob], key: tuple[str, str], cron: str, now: datetime,
-        stop: Callable[[], bool],
-    ) -> dict[tuple[str, str], Forecast]:
-        """``key``를 ``cron``으로 돌릴 때의 예상. 창에서 같은 값을 다시 고르면 앞의 답을 준다."""
-        start, days = _window(cron, now)
-        asked = (key, cron, start, days)
-        if asked not in self._answers:
-            found = self.forecast(with_cron(jobs, key, cron), start, days, stop=stop)
-            if len(self._answers) >= _ANSWERS:
-                self._answers.clear()
-            self._answers[asked] = found
-        return self._answers[asked]
+    def world(self, start: datetime, location: str, stop: Callable[[], bool]) -> World:
+        """켜진 수집의 다음 한 주. 꺼 둔 이 앱의 수집도 켰을 때를 물을 수 있게 넣는다."""
+        assert self.limit is not None
+        known = {job.key for job in self.jobs}
+        return World(
+            self.jobs, start, _FORECAST_DAYS, total=self.total, limit=self.limit, stop=stop,
+            off=[
+                planned_job(item, self.seconds, limits=self.limits) for item in self.schedules
+                if item.location == location and (item.location, item.name) not in known
+            ],
+        )
 
     def find(self, location: str, name: str) -> LoadedSchedule | None:
         return next((s for s in self.schedules if (s.location, s.name) == (location, name)), None)
@@ -352,9 +369,72 @@ class _Outlook:
     crons: list[tuple[tuple[str, str], str]]
     server: _Server
     day: datetime
+    world: World
     found: dict[tuple[str, str], Forecast]
     recommended: dict[str, int] = field(default_factory=dict)
     """추천 주기로 돌 때 많이 겹치는 회차 수. 지금 주기가 추천과 다른 이 앱의 수집만 있다."""
+    _answers: dict[tuple[PlannedJob, datetime], tuple[
+        Forecast | None, dict[tuple[str, str], float]
+    ]] = field(default_factory=dict)
+    _later: dict[datetime, World] = field(default_factory=dict)
+    made: float = field(default_factory=monotonic)
+
+    def fits(self, server: _Server) -> bool:
+        """``server``로 다시 계산할 만큼 달라지지 않았다. 실행 기록이 몇 개 늘어난 것만으로는 답이
+        거의 바뀌지 않아 한 시간에 한 번만 다시 센다."""
+        old = self.server
+        if old is server or (old.jobs, old.limits) == (server.jobs, server.limits):
+            return True
+        return (
+            monotonic() - self.made < _OUTLOOK_SECONDS and old.limits == server.limits
+            and [_enough(job) for job in old.jobs] == [_enough(job) for job in server.jobs]
+        )
+
+    def later(self, job: PlannedJob, start: datetime, days: int) -> list[list[PlannedRun]]:
+        """``start``부터 평소 시간으로 한 번 계산한, ``job``의 회차가 든 동안들. ``job``만 오래 걸릴
+        때로 센다. 줄이 길면 멀리 떨어진 회차와도 겹치므로 드문 수집의 둘레만 보지 않는다."""
+        slow = replace(job, seconds=job.long_seconds or job.seconds, samples=())
+        world = self.month(start, days)
+        if world.knows(slow):
+            return world.around(slow)
+        jobs = [*(item for item in self.server.jobs if item.key != job.key), job]
+        return [self.server.near(jobs, start, job.key, timedelta(days=days))]
+
+    def month(self, start: datetime, days: int) -> World:
+        if start not in self._later:
+            server = self.server
+            assert server.limit is not None
+            self._later = {start: World(
+                [replace(item, samples=()) for item in server.jobs], start, days,
+                total=server.total, limit=server.limit, repeats=1,
+            )}
+        return self._later[start]
+
+    def job(self, job: PlannedJob) -> PlannedJob:
+        """계산해 둔 답과 같은 기록을 쓴다. 꺼 둔 수집은 그대로다."""
+        return next((item for item in self.server.jobs if item.key == job.key), job)
+
+    def change(
+        self, job: PlannedJob, now: datetime, stop: Callable[[], bool]
+    ) -> tuple[Forecast | None, dict[tuple[str, str], float]]:
+        """``job``을 그 주기로 돌릴 때의 예상과, 다른 수집이 늦게 시작하는 날의 비율.
+
+        다음 한 주에 돌지 않는 주기면 다음에 도는 날부터 보고, 다른 수집은 비운다. 계산한 뒤에
+        새로 생긴 수집도 그렇다. 창에서 같은 값을 다시 고르면 앞의 답을 준다.
+        """
+        asked = (job, _midnight(now))
+        if asked not in self._answers:
+            start, days = _window(job.cron, now)
+            if start == self.world.start and self.world.knows(job):
+                answer = self.world.change(job, stop=stop)
+            else:
+                jobs = [*(item for item in self.server.jobs if item.key != job.key), job]
+                found = self.server.forecast(jobs, start, days, [job.key], stop=stop)
+                answer = found.get(job.key), {}
+            if len(self._answers) >= _ANSWERS:
+                self._answers.clear()
+            self._answers[asked] = answer
+        return self._answers[asked]
 
 
 def _window(cron: str, now: datetime) -> tuple[datetime, int]:
@@ -365,6 +445,10 @@ def _window(cron: str, now: datetime) -> tuple[datetime, int]:
     start = _run_day(cron, now)
     fires = cron_fires(cron, start, start + _WEEK)
     return start, (fires[-1] - start).days + 1 if fires else 1
+
+
+def _crons(server: _Server) -> list[tuple[tuple[str, str], str]]:
+    return [(job.key, job.cron) for job in server.jobs]
 
 
 def _enough(job: PlannedJob) -> bool:
@@ -572,7 +656,7 @@ class CollectionConsole:
         self._outlook: _Outlook | None = None
         self._desk = _Desk()
         self._looking: asyncio.Task[None] | None = None
-        self._looking_for: list[tuple[tuple[str, str], str]] = []
+        self._looking_for: tuple[object, ...] = ()
         self._advising: asyncio.Task[None] | None = None
         self._asked: dict[tuple[str, str], str] = {}
         """계정과 수집마다 창에서 마지막으로 고른 주기."""
@@ -630,36 +714,44 @@ class CollectionConsole:
         if server is None or server.limit is None:
             return None
         day = _midnight(self._now())
-        crons = [(job.key, job.cron) for job in server.jobs]
-
-        def usable() -> _Outlook | None:
-            found = self._outlook
-            return found if found is not None and found.crons == crons else None
-
-        old = usable()
-        if old is None or old.day != day or old.server is not server:
+        crons = _crons(server)
+        asked = (crons, server.limits)
+        old = self._usable(server)
+        if old is None or old.day != day or not old.fits(server):
             looking = self._looking
-            if looking is None or self._looking_for != crons:
+            if looking is None or self._looking_for != asked:
                 for task in (looking, self._advising):
                     if task is not None:
                         task.cancel()
-                self._looking_for = crons
+                self._looking_for = asked
                 looking = self._looking = asyncio.create_task(
                     self._look_ahead(server, crons, day)
                 )
             if old is None:
                 await asyncio.wait({looking}, timeout=3)
-        return usable()
+        return self._usable(server)
+
+    def _usable(self, server: _Server) -> _Outlook | None:
+        """켜진 수집의 주기가 그대로인 앞의 답."""
+        found = self._outlook
+        return found if found is not None and found.crons == _crons(server) else None
+
+    def _sketch(self, server: _Server, now: datetime, stop: Callable[[], bool]) -> _Outlook:
+        """뒤의 계산이 실패했을 때 창에서 쓸 것. 목록에는 쓰지 않는다."""
+        world = server.world(_midnight(now) + _DAY, self._location, stop)
+        return _Outlook(_crons(server), server, _midnight(now), world, dict(world.found))
 
     async def _look_ahead(
         self, server: _Server, crons: list[tuple[tuple[str, str], str]], day: datetime
     ) -> None:
         now = self._now()
         try:
-            found = await self._desk.run(lambda stop: self._forecast_all(server, now, stop))
+            world, found = await self._desk.run(
+                lambda stop: self._forecast_all(server, now, stop)
+            )
             old = self._outlook
             self._outlook = _Outlook(
-                crons, server, day, found,
+                crons, server, day, world, found,
                 # 새로 셀 때까지 같은 주기의 앞 답을 보인다.
                 old.recommended if old is not None and old.crons == crons else {},
             )
@@ -674,10 +766,9 @@ class CollectionConsole:
 
     def _forecast_all(
         self, server: _Server, now: datetime, stop: Callable[[], bool]
-    ) -> dict[tuple[str, str], Forecast]:
-        found = server.forecast(
-            server.jobs, _midnight(now) + _DAY, _FORECAST_DAYS, stop=stop
-        )
+    ) -> tuple[World, dict[tuple[str, str], Forecast]]:
+        world = server.world(_midnight(now) + _DAY, self._location, stop)
+        found = dict(world.found)
         # 다음 7일에 돌지 않는 이 앱의 수집은 다음에 도는 날부터 본다.
         idle: dict[tuple[datetime, int], list[tuple[str, str]]] = {}
         for job in server.jobs:
@@ -687,19 +778,22 @@ class CollectionConsole:
                     idle.setdefault((start, days), []).append(job.key)
         for (start, days), keys in idle.items():
             found |= server.forecast(server.jobs, start, days, keys, stop=stop)
-        return found
+        return world, found
 
     async def _advise(self, outlook: _Outlook, now: datetime) -> None:
         """추천 주기의 회차 수. 창의 계산이 사이에 끼어들 수 있게 수집마다 자리를 비운다."""
         server, found = outlook.server, {}
         try:
+            # 창을 처음 열 때 기다리지 않게 미리 계산한다.
+            later = outlook.world.start + timedelta(days=_FORECAST_DAYS)
+            await self._desk.run(lambda _stop: outlook.month(later, _LATER_DAYS - _FORECAST_DAYS))
             for job in server.jobs:
                 spec = self._specs.get(job.name) if job.app == self._location else None
                 if spec is None or not _enough(job) or _too_short(job):
                     continue
                 if (cron := self._advised(spec)) != job.cron:
                     found[job.name] = await self._desk.run(
-                        partial(self._advice, server, job.key, cron, now)
+                        partial(self._advice, outlook, replace(job, cron=cron), now)
                     )
             outlook.recommended = found
         except Exception:
@@ -707,12 +801,10 @@ class CollectionConsole:
 
     @staticmethod
     def _advice(
-        server: _Server, key: tuple[str, str], cron: str, now: datetime,
-        stop: Callable[[], bool],
+        outlook: _Outlook, job: PlannedJob, now: datetime, stop: Callable[[], bool],
     ) -> int:
-        start, days = _window(cron, now)
-        seen = server.forecast(with_cron(server.jobs, key, cron), start, days, [key], stop=stop)
-        return len(_clock(seen[key])) if key in seen else 0
+        seen, _ = outlook.change(job, now, stop)
+        return len(_clock(seen)) if seen is not None else 0
 
     def _advised(self, spec: CollectionSpec) -> str:
         cron = cron_key(spec.recommended.cron)
@@ -1050,7 +1142,7 @@ class CollectionConsole:
             return self._outlook.recommended.get(spec.schedule) if self._outlook else None
         cron = self._advised(spec)
         key, day = (self._location, spec.schedule), _run_day(cron, self._now())
-        runs = server.plan_with(with_cron(server.jobs, key, cron), day, key)
+        runs = server.near(with_cron(server.jobs, key, cron), day, key)
         return len(self._crowded(server, spec.schedule, day, runs))
 
     async def _changes(self, schedule: str) -> list[OpsCollectionChange]:
@@ -1246,8 +1338,12 @@ class CollectionConsole:
         jobs = [*(job for job in server.jobs if job.key != key), mine]
         # 요일이나 날짜가 정해진 수집과의 겹침도 보이게 한 주를 본다.
         old_day, day = _run_day(counted(before), now), _run_day(counted(after), now)
-        old_runs = server.plan_with(jobs, old_day, key, _WEEK)
-        runs = server.plan_with(with_cron(jobs, key, counted(after)), day, key, _WEEK)
+        changed = with_cron(jobs, key, counted(after))
+        old_runs = (
+            server.plan(old_day, key, _WEEK) if loaded.running
+            else server.near(jobs, old_day, key, _WEEK)
+        )
+        runs = server.near(changed, day, key, _WEEK)
         old_mine, new_mine = _own(old_runs, key, old_day), _own(runs, key, day)
         usual = plan_runs([mine], day, day + _WEEK) if loaded.running else []
         old = [r for r in self._crowded(server, name, old_day, old_runs, span=_WEEK) if r.crowded]
@@ -1255,6 +1351,7 @@ class CollectionConsole:
         was = will = None
         warnings: list[OpsScheduleIssue] = []
         shown: datetime | None = None
+        drawn: list[PlannedRun] | None = None
         if server.limit is None:
             sides = [_moments(old, old_mine), []]
         elif not _enough(mine):
@@ -1264,23 +1361,28 @@ class CollectionConsole:
                 warnings = [self._unknown_overlap(server, mine, busy, new_mine)]
                 shown = busy[0].fire
         else:
-            changed = with_cron(jobs, key, counted(after))
-            start, days = _window(counted(after), now)
-            found = server.forecast_with(jobs, key, counted(after), now, stop)
-            if not _too_short(mine):
-                will = found.get(key)
-                was = outlook.found.get(key) if outlook else None
-                if was is None:  # 꺼 둔 일정이거나 아직 뒤에서 계산하고 있다.
-                    was = server.forecast_with(jobs, key, counted(before), now, stop).get(key)
+            # 앞의 계산이 끝난 뒤에 차례가 왔으면 그 답을 쓴다.
+            outlook = self._usable(server) or outlook or self._sketch(server, now, stop)
+            asked = replace(outlook.job(mine), cron=counted(after))
+            will, waits = outlook.change(asked, now, stop)
+            was = outlook.found.get(key) or outlook.change(mine, now, stop)[0]
+            if _too_short(mine):
+                was = will = None
             sides = [_forecast_moments(was), _forecast_moments(will)]
             if will is not None and (fires := will.crowded_fires()):
                 warnings = [self._often_overlap(server, mine, will, sides[1])]
                 # 평소 시간으로는 겹치지 않을 수 있어 많이 겹치는 날의 예를 그린다.
                 shown = max(fires, key=lambda fire: will.crowded.get(fire, 0))
-                runs = replay(changed, start, days, will.seen[shown], total=server.total)
-            if start == _midnight(now) + _DAY and outlook is not None:
-                warnings += self._others_wait(server, outlook, found, key)
-            warnings += self._later_overlap(server, changed, key, start, will)
+                start, days = _window(counted(after), now)
+                others = [job for job in outlook.server.jobs if job.key != key]
+                drawn = replay(
+                    [*others, asked], start, days, will.seen[shown],
+                    total=outlook.server.total, day=_midnight(shown),
+                )
+            warnings += self._others_wait(server, outlook, waits)
+            warnings += self._later_overlap(
+                server, outlook, asked, _window(counted(after), now)[0], will
+            )
 
         def often(found: Forecast | None) -> OpsCollectionOften | None:
             return None if server.limit is None else OpsCollectionOften(
@@ -1300,6 +1402,7 @@ class CollectionConsole:
         elif day != today and not cron_fires(after, today, today + _DAY):
             result.day_reason = "not_today"
         shown = _midnight(shown) if shown else day
+        runs = server.plan_with(changed, shown, key) if drawn is None else drawn
         near = self._nearby(server, runs, _own(runs, key, shown, _DAY))
         result.timeline = self._timeline(
             server, runs,
@@ -1351,24 +1454,22 @@ class CollectionConsole:
         )
 
     def _others_wait(
-        self, server: _Server, before: _Outlook, after: Mapping[tuple[str, str], Forecast],
-        mine: tuple[str, str],
+        self, server: _Server, before: _Outlook, after: Mapping[tuple[str, str], float],
     ) -> list[OpsScheduleIssue]:
         """이 주기 때문에 눈에 띄게 더 자주 줄을 서는 다른 수집."""
         found = [
-            (seen.late, key) for key, seen in after.items()
-            if key != mine and (old := before.found.get(key)) is not None
-            and seen.late - old.late >= _MUCH_MORE
+            (late, key) for key, late in after.items()
+            if late - before.world.found[key].late >= _MUCH_MORE
         ]
         if not found:
             return []
         found.sort(reverse=True)
         told = []
-        for _, key in found[:3]:
-            seen, old = after[key], before.found[key]
+        for late, key in found[:3]:
+            old = before.world.found[key]
             was = old.say(old.late)
             told.append(
-                f"{self._label(server, key)} {seen.say(seen.late)}"
+                f"{self._label(server, key)} {old.say(late)}"
                 + (f"(전에는 {was})" if was else "")
             )
         more = f" 외 {len(found) - 3}개" if len(found) > 3 else ""
@@ -1379,23 +1480,23 @@ class CollectionConsole:
         )]
 
     def _later_overlap(
-        self, server: _Server, jobs: Sequence[PlannedJob], key: tuple[str, str], start: datetime,
+        self, server: _Server, outlook: _Outlook, own: PlannedJob, start: datetime,
         soon: Forecast | None,
     ) -> list[OpsScheduleIssue]:
         """한 달 안에서, 앞의 7일에는 돌지 않는 수집과 많이 겹치는 날. 평소 시간으로 한 번만
         계산한다."""
         week = start + timedelta(days=_FORECAST_DAYS)
         rare = {
-            job.key for job in jobs
-            if job.key != key and not cron_fires(job.cron, start, week)
+            job.key for job in outlook.server.jobs
+            if job.key != own.key and not fires_between(job.cron, start, week)
         }
         if not rare:
             return []
-        span = timedelta(days=_LATER_DAYS) - _WEEK
-        runs = server.plan_with(jobs, week, key, span)
+        span = timedelta(days=_LATER_DAYS - _FORECAST_DAYS)
         known = {_hhmm(fire) for fire in soon.crowded_fires()} if soon is not None else set()
         found = [
-            run for run in self._crowded(server, key[1], week, runs, span=span)
+            run for runs in outlook.later(own, week, span.days)
+            for run in self._crowded(server, own.name, week, runs, span=span)
             if run.crowded and rare & set(run.others) and _hhmm(run.fire) not in known
         ]
         if not found:

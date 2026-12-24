@@ -238,7 +238,9 @@ it("첫 비밀번호 화면은 넘긴 때만 로그인과 같은 메뉴 자리�
   const { container, rerender } = render(<AdminFirstPasswordPage />);
   expect(await screen.findByRole("button", { name: "비밀번호 변경" })).toBeVisible();
   expect(container.querySelector('[data-kt-surface="rail"]')).toBeNull();
-  rerender(<AdminFirstPasswordPage brand="서비스" railService="forest" />);
+  rerender(<AdminFirstPasswordPage brand="서비스" railService="forest" surfaceClassName="example-surface" />);
+  expect(container.querySelector("main")).toHaveClass("example-surface");
+  expect(container.querySelector("main")).toHaveClass("bg-kt-surface-page");
   const toned = Array.from(container.querySelectorAll('[data-kt-surface="rail"]'));
   expect(toned).toEqual([screen.getByText("서비스").parentElement, screen.getByRole("button", { name: "비밀번호 변경" })]);
   for (const element of toned) expect(element).toHaveAttribute("data-kt-service", "forest");

@@ -276,7 +276,7 @@ function SortHead({ label, accessibleLabel, sortKey, sort, onSort, sortButtonTes
     <TableHead className={className} style={style} aria-sort={ariaSort}>
       <button type="button" data-slot="backup-history-sort" data-sort-key={sortKey} aria-label={accessibleLabel}
         data-testid={sortButtonTestId?.(sortKey)}
-        className="inline-flex min-h-6 max-md:min-h-11 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
+        className="inline-flex min-h-6 max-md:min-h-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
         onClick={() => onSort(sortKey)}>
         {label}
         <span aria-hidden="true" className="text-muted-foreground">{active ? (sort.direction === "asc" ? "▲" : "▼") : "↕"}</span>

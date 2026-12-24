@@ -130,6 +130,7 @@ class World:
     others: list[dict[str, Any]] = field(default_factory=list)
     last: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
     """작업마다 마지막 실행의 시작과 끝. 없으면 옛날에 1분 돈 실행이다."""
+    stopped: set[str] = field(default_factory=set)
 
     async def graphql(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         self.calls.append(query.split("(")[0].split("{")[0].split()[1])
@@ -200,11 +201,14 @@ class World:
     def _node(self, name: str, default: Any) -> dict[str, Any]:
         cron, revision = (self.crons or {}).get(name, (None, 0))
         text_default = default if isinstance(default, str) else str(list(default))
-        return _schedule(name, cron or text_default, {
+        node = _schedule(name, cron or text_default, {
             DEFAULT_CRON_KEY: text_default if isinstance(default, str) else
             '["' + '", "'.join(default) + '"]',
             SOURCE_KEY: "setting" if cron else "default", REVISION_KEY: str(revision),
         })
+        if name in self.stopped:
+            node["scheduleState"] = {"status": "STOPPED"}
+        return node
 
     async def read(self) -> Any:
         async with self.engine.begin() as conn:
@@ -466,16 +470,45 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
     first = console._outlook
     await _get(console, "/collections")
     assert first is not None and console._outlook is first
-    # 기록만 새로 읽었으면 앞의 답을 바로 주고 뒤에서 다시 계산한다.
-    world.lengths = {"rest_job": [600.0] * 12}
-    console._seconds._due = 0.0
-    await _get(console, "/collections")
-    if console._seconds._task is not None:
-        await asyncio.wait({console._seconds._task})
-    await _get(console, "/collections")
-    if console._looking is not None:
-        await asyncio.wait({console._looking})
-    assert console._outlook is not None and console._outlook is not first
+
+    async def read_again(lengths: dict[str, list[float]]) -> object:
+        world.lengths = lengths
+        console._seconds._due = 0.0
+        await _get(console, "/collections")
+        if console._seconds._task is not None:
+            await asyncio.wait({console._seconds._task})
+        await _get(console, "/collections")
+        if console._looking is not None:
+            await asyncio.wait({console._looking})
+        return console._outlook
+
+    # 기록만 새로 읽었으면 앞의 답을 쓰다가, 한 시간이 지나면 뒤에서 다시 계산한다.
+    assert await read_again({"rest_job": [600.0] * 12}) is first
+    first.made -= 3600
+    second = await read_again({"rest_job": [600.0] * 12})
+    assert second is not first
+    # 기록이 모자라던 수집이 충분해지거나 그 반대면 바로 다시 센다.
+    assert await read_again({"rest_job": [600.0] * 3}) is not second
+
+
+async def test_a_stopped_collection_shows_what_happens_when_it_runs(world: World) -> None:
+    path = "/collections/ferry/preview?cron=10 */4 * * *"
+    running = await _get(world.console(), path)
+    world.stopped = {"ferry"}
+    console = world.console()
+    stopped = await _get(console, path)
+    assert stopped["after"]["often"] == running["after"]["often"]
+    assert stopped["before"]["often"]["text"] == running["before"]["often"]["text"]
+    assert [w for w in stopped["warnings"] if w["code"] == "OVERLAP"] == [
+        w for w in running["warnings"] if w["code"] == "OVERLAP"
+    ]
+    # 계산해 둔 뒤에 새로 생긴 꺼 둔 수집도 물을 수 있다.
+    assert console._outlook is not None
+    table = console._outlook.world._table
+    table.jobs = [replace(j, name="old") if j.name == "ferry" else j for j in table.jobs]
+    console._outlook._answers.clear()
+    again = await _get(console, path)
+    assert again["after"]["often"] == running["after"]["often"]
 
 
 async def test_a_few_days_a_month_are_all_looked_at(world: World) -> None:
@@ -492,9 +525,9 @@ async def test_a_few_days_a_month_are_all_looked_at(world: World) -> None:
 
 
 def _counting(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[dict[str, int]]:
-    """예상을 끝까지 계산한 것과 한꺼번에 돈 수를 센다."""
+    """바꾼 주기를 끝까지 계산한 것과 한꺼번에 돈 수를 센다."""
     seen, lock = [{"done": 0, "now": 0, "most": 0}], threading.Lock()
-    real = collection_console.forecast
+    real = collection_console.World.change
 
     def slow(*args: Any, stop: Any = None, **kwargs: Any) -> Any:
         with lock:
@@ -513,7 +546,7 @@ def _counting(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[dict[
             with lock:
                 seen[0]["now"] -= 1
 
-    monkeypatch.setattr(collection_console, "forecast", slow)
+    monkeypatch.setattr(collection_console.World, "change", slow)
     return seen
 
 
@@ -588,7 +621,7 @@ async def test_overlap_is_blank_until_it_is_known(
     def broken(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError
 
-    monkeypatch.setattr(collection_console, "forecast", broken)
+    monkeypatch.setattr(collection_console, "World", broken)
     world.lengths = {"rest_job": [1800.0] * 3}
     items = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
     assert items["ferry"]["crowded_runs"] is None and items["ferry"]["often"] is None
@@ -978,7 +1011,7 @@ async def test_reset_is_disabled_for_collections_turned_off(world: World) -> Non
 
 async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
     console = world.console()
-    longest, last, done = 0.0, monotonic(), False
+    longest, last, done = 0.0, 0.0, False
 
     async def beat() -> None:
         nonlocal longest, last
@@ -987,8 +1020,8 @@ async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
             longest, last = max(longest, monotonic() - last), monotonic()
 
     await _get(console, "/collections/ferry/preview?cron=5 3 * * *")  # 해석기를 처음 읽는다.
+    started = last = monotonic()  # 위의 준비에 걸린 시간은 멈춤으로 세지 않는다.
     task = asyncio.create_task(beat())
-    started = monotonic()
     data = await _get(console, "/collections/ferry/preview?cron=* * * * *")
     spent, done = monotonic() - started, True
     await task

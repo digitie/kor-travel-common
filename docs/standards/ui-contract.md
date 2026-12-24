@@ -68,7 +68,7 @@
 | `EmptyState` | `<div data-slot="empty-state">` 좌정렬 | `title`, `description?`, `action?`, `icon?`, `framed`(`false`), `size`(`"default"`) | title은 `<p data-slot="empty-state-title">`(heading 아님, 후보) | `ux` G4.4 |
 | `SectionCard` | `<section data-slot="section-card" aria-labelledby>` + `section-card-header` / `-body` / `-footer` | `title`, `description?`, `actions?`, `footer?`, `size`, `headingLevel`(`2`), `className`, `contentClassName` | `h{headingLevel}` in header. 카드 안 카드 금지 | `ux` G3.1, `ui` §4.1 |
 | `FilterBar`, `FilterField`, `FilterActions` | `<div role="search" data-slot="filter-bar">`(후보) / `filter-field` / `filter-actions` | `FilterField`: `label`(가시), `hint?`, `htmlFor` | 가로 스크롤 없음(wrap) | `ux` G2.1 |
-| `StatStrip` | `<dl data-slot="stat-strip" aria-label>` | `items[{label, value, unit?, caption?, tone?: StatusTone, href?, loading?, help?, testId?}]`, `isLoading`, `size`, `framed`(`false`), `ariaLabel` | `dt`/`dd`; 값 없음 `—`; 로딩 중 가짜 0 금지 | `ui` §2.2, `ux` G5.6 |
+| `StatStrip` | `<dl data-slot="stat-strip" aria-label>` | `items[{label, value, unit?, caption?, tone?: StatusTone, href?, loading?, help?, testId?}]`, `isLoading`, `size`, `framed`(`false`), `ariaLabel` | `dt`/`dd`; 줄 맨 앞의 글은 같은 자리에서 시작하고 선은 칸 사이에만; 값 없음 `—`; 로딩 중 가짜 0 금지 | `ui` §2.2, `ux` G5.6 |
 
 `StatusTone = "success" | "warning" | "destructive" | "info" | "neutral"`([ux-guide](ux-guide.md) UX-G5.1). ktdm `ok/warn/danger`는 소비자 alias.
 

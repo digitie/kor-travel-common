@@ -38,7 +38,7 @@ export function InlineError({
         ) : null}
         {error.raw ? (
           <details data-slot="inline-error-raw" className="mt-1">
-            <summary className="inline-flex min-h-kt-control-sm max-md:min-h-11 cursor-pointer items-center rounded-kt-control px-1 text-kt-xs font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus">
+            <summary className="inline-flex min-h-kt-control-sm max-md:min-h-11 pointer-coarse:min-h-11 cursor-pointer items-center rounded-kt-control px-1 text-kt-xs font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus">
               {detailsLabel}
             </summary>
             <pre className="mt-1 max-h-48 overflow-auto rounded-kt-control border border-kt-border bg-kt-surface-subtle p-2 font-mono text-kt-2xs break-all whitespace-pre-wrap text-kt-text-primary">

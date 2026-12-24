@@ -312,7 +312,7 @@ function DataTableColumnHeader({
       data-sorted={sorted || undefined}
       data-testid={testId}
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-kt-control px-2 text-kt-2xs leading-none font-semibold whitespace-nowrap text-kt-text-secondary transition-[color,background-color,border-color] select-none hover:bg-kt-surface-muted hover:text-kt-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:translate-y-px data-[sorted]:text-kt-text-primary",
+        "inline-flex h-7 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center gap-1 rounded-kt-control px-2 text-kt-2xs leading-none font-semibold whitespace-nowrap text-kt-text-secondary transition-[color,background-color,border-color] select-none hover:bg-kt-surface-muted hover:text-kt-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus active:translate-y-px data-[sorted]:text-kt-text-primary",
         align === "right" ? "-mr-2 flex-row-reverse" : "-ml-2",
       )}
       onClick={onToggle}
@@ -390,17 +390,17 @@ function pageSelectionState<T extends RowData>(
   return selected === eligible.length ? true : "indeterminate";
 }
 
-/** md 미만에서 선택 칸을 체크박스 터치 영역과 같은 44×44px로 키우고 padding을 없애 체크박스를
+/** md 미만과 터치 화면에서 선택 칸을 체크박스 터치 영역과 같은 44×44px로 키우고 padding을 없애 체크박스를
  *  가운데 둔다. 체크박스의 md 미만 `after`(padding box 14px + 2×15px = 44px)가 칸과 정확히 겹쳐
  *  이웃 행·옆 칸(행 작업 버튼 등)으로 새지 않는다. 칸을 positioned로 만들지 않는다 — 클릭 가능한
  *  행의 inset outline·선택 배경이 첫 칸에서 끊기지 않게. 데스크톱 행 높이·열 폭은 그대로다. */
 const SELECTION_CELL_CLASS =
-  "max-md:h-11 max-md:w-11 max-md:min-w-11 max-md:p-0";
-const SELECTION_CHECKBOX_CLASS = "max-md:mx-auto";
+  "max-md:h-11 max-md:w-11 max-md:min-w-11 max-md:p-0 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:min-w-11 pointer-coarse:p-0";
+const SELECTION_CHECKBOX_CLASS = "max-md:mx-auto pointer-coarse:mx-auto";
 /** 가상 표는 열 폭 합(`getTotalSize`)을 표 최소 폭으로 쓴다. md 미만 선택 칸이 `size: 36` →
  *  44px로 넓어지는 8px을 같은 조건(max-md)에서 최소 폭에 더해 행·머리 행이 마지막 칸을 덮게 한다.
  *  선택 열 `size`를 바꾸면 이 값도 바꾼다. */
-const SELECTION_EXTRA_WIDTH_CLASS = "max-md:[--kt-vt-select-extra:8px]";
+const SELECTION_EXTRA_WIDTH_CLASS = "max-md:[--kt-vt-select-extra:8px] pointer-coarse:[--kt-vt-select-extra:8px]";
 
 /** 선택 열. 행 체크박스 이름은 `rowSelectionLabel`이 있으면 행마다 다르게(`홍길동 선택`),
  *  없으면 기존 계약대로 `행 선택`으로 남는다(호출부 호환). */

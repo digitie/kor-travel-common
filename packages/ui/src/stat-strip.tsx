@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // Origin: kor-travel-weather@7e6d4bd0a7cdcc69d0c2787eebe66670a1590250 packages/kor-travel-weather-admin/frontend/components/stat-strip.tsx (GPL-3.0-or-later)
 // Derived-From: StatStrip
-// Modified: 2026-12-14 — 숫자 형식·링크·도움말과 반응형 표시를 주입한다
+// Modified: 2026-12-14 — 숫자 형식·링크·도움말과 반응형 표시를 주입한다; 2026-12-25 — 여러 줄로 나뉠 때의 여백과 선
 import * as React from "react";
 import { cn as merge } from "./utils.js";
 type StatusTone = "success" | "warning" | "destructive" | "info" | "neutral";
@@ -35,9 +35,10 @@ type StatStripProps = {
   isLoading?: boolean;
   /** 값 크기: `lg`는 대시보드 stat(30px), `default`는 패널 요약(20px). */
   size?: "default" | "lg";
-  /** 컨테이너 없는 영역에서만 hairline 프레임을 켠다. */
+  /** 컨테이너 없는 영역에서만 hairline 프레임을 켠다. 켜지 않으면 바깥 여백이 없으므로 `Card`에는 `CardContent` 안에 넣는다. */
   framed?: boolean;
   ariaLabel?: string;
+  /** 열의 수처럼 격자를 바꾸는 class. 선, 배경, 여백은 바깥 요소에 준다. 이 요소는 왼쪽으로 1rem과 1px 나와 있다. */
   className?: string;
 };
 
@@ -49,6 +50,17 @@ const TONE_DOT: Record<StatusTone, string> = {
   neutral: "bg-text-tertiary",
 };
 
+const GRID = "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*]:border-l [&>*]:border-border";
+/** 줄 맨 앞의 선(1px)과 여백(1rem)만큼 왼쪽으로 당겨 글을 바깥 글과 맞추고, 나온 선은 잘라 감춘다. 왼쪽만 자른다. */
+const OPEN = "-ml-[calc(1rem+1px)] [clip-path:inset(-100vmax_-100vmax_-100vmax_1px)]";
+/** 테두리가 있으면 줄 맨 앞의 선을 테두리 밖으로 1px 밀어 자른다. 모든 줄의 글이 16px 안에서 시작한다. */
+const FRAMED = "overflow-clip [&>*]:-ml-px";
+const FRAME = "rounded-panel border border-border bg-card py-4";
+
+/**
+ * 줄이 몇 개로 나뉘든 줄 맨 앞의 글이 같은 자리에서 시작하고, 선은 옆 칸이 있는 곳에만 보인다. `classes.grid`나
+ * `classes.item`을 넘기면 여백과 선을 앱이 맡는다. 선의 색만 바꾸려면 `classes.divider`를 넘긴다.
+ */
 export function createStatStrip({
   Link,
   HelpTip,
@@ -62,6 +74,8 @@ export function createStatStrip({
   cn?: typeof merge;
   classes?: {
     grid?: string;
+    /** 칸 사이 선의 색. 자식에게 준다(예: `[&>*]:border-border`). */
+    divider?: string;
     frame?: string;
     link?: string;
     item?: string;
@@ -76,6 +90,8 @@ export function createStatStrip({
   dots?: typeof TONE_DOT;
   formatCount: (n: number | null, options?: { loading: boolean }) => React.ReactNode;
 }) {
+  const ownLayout = classes.grid !== undefined || classes.item !== undefined;
+
   function renderValue(value: StatStripItem["value"], loading: boolean): React.ReactNode {
     if (loading) return formatCount(null, { loading: true });
     if (value === null || value === undefined) return formatCount(null);
@@ -109,9 +125,10 @@ export function createStatStrip({
         aria-busy={isLoading || undefined}
         aria-label={ariaLabel}
         className={cn(
-          classes.grid ??
-            "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*:not(:first-child)]:border-l [&>*:not(:first-child)]:border-border",
-          framed && (classes.frame ?? "rounded-panel border border-border bg-card px-2 py-4"),
+          ownLayout
+            ? (classes.grid ?? "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*:not(:first-child)]:border-l [&>*:not(:first-child)]:border-border")
+            : [GRID, classes.divider, framed ? FRAMED : OPEN],
+          framed && (classes.frame ?? (ownLayout ? `${FRAME} px-2` : FRAME)),
           className,
         )}
         data-slot="stat-strip"
@@ -122,7 +139,7 @@ export function createStatStrip({
             <Link
               className={
                 classes.link ??
-                "rounded-control underline-offset-4 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                "block truncate rounded-control underline-offset-4 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               }
               href={item.href}
             >
@@ -133,7 +150,7 @@ export function createStatStrip({
           );
           return (
             <div
-              className={classes.item ?? "flex min-w-0 flex-col gap-1 px-4 first:pl-0"}
+              className={classes.item ?? (ownLayout ? "flex min-w-0 flex-col gap-1 px-4 first:pl-0" : "flex min-w-0 flex-col gap-1 px-4")}
               data-testid={item.testId}
               key={item.key ?? item.label}
             >
@@ -149,7 +166,8 @@ export function createStatStrip({
                     className={cn("size-1.5 shrink-0 rounded-full", dots[item.tone])}
                   />
                 ) : null}
-                <span className={classes.label ?? "truncate"}>{labelNode}</span>
+                {/* 링크가 스스로 줄인다. 바깥에서 줄이면 초점 테두리가 잘린다. */}
+                <span className={classes.label ?? (item.href && classes.link === undefined ? "min-w-0" : "truncate")}>{labelNode}</span>
                 {item.help ? <HelpTip label={item.label}>{item.help}</HelpTip> : null}
               </dt>
               <dd className="flex min-w-0 flex-col gap-1">

@@ -35,7 +35,7 @@
 .kt-map-selected-chips:empty { display: none; }
 .kt-map-combobox [data-slot="combobox-chip-input"] { flex-basis: 4rem; min-width: 0; height: 1.5rem; min-height: 0; padding: 0; font-size: var(--text-kt-xs); }
 .kt-map-combobox [data-slot="combobox-chip"] { flex-shrink: 0; max-width: 8rem; min-width: 3rem; height: 1.5rem; font-size: var(--text-kt-2xs); }
-.kt-map-combobox [data-slot="combobox-chip-remove"] { width: 1.5rem; height: 1.5rem; min-height: 0; flex-shrink: 0; }
+.kt-map-combobox [data-slot="combobox-chip-remove"] { width: 1.5rem; height: 1.5rem; min-width: 0; min-height: 0; flex-shrink: 0; }
 .kt-map-select-trigger { display: inline-flex; align-items: center; gap: .375rem; box-sizing: border-box; width: 100%; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 400 var(--text-kt-xs)/1.5 var(--kt-font-sans); }
 .kt-map-select-trigger > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .kt-map-select-trigger > svg { width: .875rem; height: .875rem; flex-shrink: 0; }
