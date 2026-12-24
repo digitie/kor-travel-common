@@ -1011,7 +1011,7 @@ async def test_reset_is_disabled_for_collections_turned_off(world: World) -> Non
 
 async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
     console = world.console()
-    longest, last, done = 0.0, monotonic(), False
+    longest, last, done = 0.0, 0.0, False
 
     async def beat() -> None:
         nonlocal longest, last
@@ -1020,8 +1020,8 @@ async def test_preview_does_not_hold_the_event_loop(world: World) -> None:
             longest, last = max(longest, monotonic() - last), monotonic()
 
     await _get(console, "/collections/ferry/preview?cron=5 3 * * *")  # 해석기를 처음 읽는다.
+    started = last = monotonic()  # 위의 준비에 걸린 시간은 멈춤으로 세지 않는다.
     task = asyncio.create_task(beat())
-    started = monotonic()
     data = await _get(console, "/collections/ferry/preview?cron=* * * * *")
     spent, done = monotonic() - started, True
     await task
