@@ -13,7 +13,7 @@ import asyncio
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from statistics import median
@@ -52,6 +52,7 @@ __all__ = [
     "read_run_seconds",
     "planned_job",
     "read_schedules",
+    "read_sensors",
     "server_jobs",
     "usual_seconds",
 ]
@@ -148,6 +149,8 @@ async def read_schedules(
             cron = _readable(schedule["cronSchedule"])
             regular = _readable(meta.get(REGULAR_CRON_KEY))
             job = (work_jobs or {}).get((location, name)) or meta.get(WORK_JOB_KEY)
+            if job == schedule["pipelineName"]:  # 자기 job을 적었으면 때만 확인하는 일정이 아니다.
+                job = None
             items.append(LoadedSchedule(
                 location=location,
                 repository=repository["name"],
@@ -174,6 +177,29 @@ async def read_schedules(
     return sorted(items, key=lambda item: (item.location, item.name))
 
 
+_SENSORS = """query OpsSensors {
+  repositoriesOrError {
+    __typename
+    ... on RepositoryConnection { nodes {
+      location { name } sensors { name sensorState { status } }
+    } }
+  }
+}"""
+
+
+async def read_sensors(graphql: GraphQL, *, location: str) -> dict[str, bool]:
+    """이 코드 위치의 감지기마다 켜져 있는지."""
+    data = graphql_data(await graphql(_SENSORS, {}))
+    found = data.get("repositoriesOrError") or {}
+    if found.get("__typename") != "RepositoryConnection":
+        raise ValueError("Dagster 감지기 목록을 읽지 못했습니다.")
+    return {
+        sensor["name"]: sensor["sensorState"]["status"] == "RUNNING"
+        for repository in found["nodes"] if repository["location"]["name"] == location
+        for sensor in repository["sensors"]
+    }
+
+
 _PER_REQUEST = 20
 
 
@@ -185,6 +211,8 @@ class RunSeconds:
     long: float
     pools: tuple[str, ...] = ()
     """마지막 실행이 쓴 Dagster pool."""
+    samples: tuple[float, ...] = ()
+    """걸린 시간의 기록. 기록이 없어 다른 수집의 값을 빌렸으면 비어 있다."""
 
 
 async def _by_job(
@@ -243,16 +271,20 @@ async def read_run_seconds(
         if seconds:
             found[key] = RunSeconds(
                 median(seconds), seconds[math.ceil(len(seconds) * 0.9) - 1],
-                tuple(results[0].get("allPools") or ()),
+                tuple(results[0].get("allPools") or ()), tuple(seconds),
             )
     return found
 
 
 async def read_last_runs(
-    graphql: GraphQL, schedules: Sequence[LoadedSchedule], *, location: str
+    graphql: GraphQL, schedules: Sequence[LoadedSchedule], *, location: str,
+    others: Iterable[str] = (),
 ) -> dict[str, dict[str, Any]]:
-    """이 앱의 작업마다 마지막 실행 하나. 작업 이름으로 찾는다."""
-    jobs = sorted({(s.location, s.job_name) for s in schedules if s.location == location})
+    """이 앱의 작업마다 마지막 실행 하나. ``others``는 일정이 없는 작업의 이름이다."""
+    jobs = sorted({
+        *((s.location, s.job_name) for s in schedules if s.location == location),
+        *((location, job) for job in others),
+    })
     rows = await _by_job(
         graphql, jobs, operation="OpsLastRuns", limit=1,
         fields="runId status startTime endTime",
@@ -419,16 +451,23 @@ class RunLimits:
     default_pool: int | None = None
 
     def slots(self, tags: Mapping[str, str], pools: Sequence[str]) -> tuple[tuple[str, int], ...]:
-        """이 실행이 자리를 쓰는 묶음."""
-        found = []
+        """이 실행이 자리를 쓰는 묶음.
+
+        Dagster처럼 tag 전체, tag의 한 값, 값마다 따로 세는 제한은 서로 다른 묶음이다. 같은 묶음을
+        두 번 적으면 뒤에 적은 것을 쓴다.
+        """
+        found = {}
         for key, value, each, limit in self.tags:
             if key in tags and (value is None or tags[key] == value):
-                found.append((f"{key}={tags[key]}" if each or value is not None else key, limit))
+                name = f"{key}={value}" if value is not None else (
+                    f"{key} 값마다 {tags[key]}" if each else key
+                )
+                found[name] = limit
         for pool in pools:
             size = self.pools.get(pool, self.default_pool)
             if size is not None:
-                found.append((f"pool {pool}", size))
-        return tuple(found)
+                found[f"pool {pool}"] = size
+        return tuple(found.items())
 
 
 async def read_run_limits(graphql: GraphQL) -> RunLimits:
@@ -493,6 +532,7 @@ def planned_job(
         seconds=known.typical, long_seconds=known.long,
         slots=limits.slots(tags, known.pools) if limits else (),
         priority=int(priority) if re.fullmatch(r"-?[0-9]{1,18}", priority) else 0,
+        samples=known.samples,
     )
 
 

@@ -36,10 +36,12 @@ __all__ = [
     "Cadence",
     "CollectionCatalog",
     "CollectionSpec",
+    "CollectionTargets",
     "EditRule",
     "Marker",
     "Quota",
     "Recommendation",
+    "SensorCollection",
     "SpecProblem",
     "check_collections",
     "collections_markdown",
@@ -140,19 +142,25 @@ class EditRule:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CollectionSpec:
-    schedule: str
+class _Described:
+    """일정과 감지기가 함께 쓰는 수집 설명."""
+
     label: str
     kind: str
     provides: str
     """무엇을 받거나 하는지."""
-    recommended: Recommendation
     source: str | Marker | None = None
     source_update: str | Marker | None = None
     terms: str | Marker | None = None
     quota: Quota | None = None
     apply_url: str | Marker | None = None
     docs_url: str | Marker | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CollectionSpec(_Described):
+    schedule: str
+    recommended: Recommendation
     cadence: Cadence | None = None
     regular_cron: str | Sequence[str] | None = None
     """정기로 도는 시각이 기본 cron의 일부일 때 적는다. 예: cron은 하루 18번이고, 정기는 3번이며
@@ -165,6 +173,33 @@ class CollectionSpec:
     edit: EditRule = field(default_factory=EditRule)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SensorCollection(_Described):
+    """감지기가 대상마다 정한 간격으로 도는 수집. 간격의 정본은 앱의 DB이고 화면은 읽기만 한다."""
+
+    name: str
+    """이 수집의 이름. 감지기 하나가 여러 수집을 띄울 수 있어 감지기 이름과 따로 둔다. 일정이나
+    다른 수집과 겹치지 않아야 하고, 주소에 쓰므로 바꾸지 않는다."""
+    sensor: str
+    job: str
+    """실제로 받는 job. 최근 실행과 부하를 이 job으로 본다. 다른 일도 하는 job이면 그 실행도
+    보인다."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CollectionTargets:
+    """감지기 수집의 대상 요약. 앱이 자기 DB에서 읽어 준다. 대상의 이름과 주소는 넣지 않는다."""
+
+    count: int
+    """켜진 대상의 수."""
+    due: int
+    """이미 확인할 때가 된 대상의 수."""
+    min_interval: timedelta | None = None
+    max_interval: timedelta | None = None
+    next_check_at: datetime | None = None
+    """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각. 시간대를 함께 준다."""
+
+
 @dataclass(frozen=True, slots=True)
 class CollectionCatalog:
     """앱이 CI와 화면에 넘기는 묶음. ``schedules``는 코드에 적힌 일정 이름과 기본 cron이다.
@@ -175,7 +210,10 @@ class CollectionCatalog:
     to_confirm: frozenset[tuple[str, str]] = frozenset()
     """아직 확인하지 못한 (일정 이름, 칸 이름)."""
     jobs: frozenset[str] = frozenset()
-    """코드 위치에 있는 job 이름. ``work_job``을 적은 수집이 있을 때만 필요하다."""
+    """코드 위치에 있는 job 이름. ``work_job``을 적었거나 감지기 수집이 있을 때만 필요하다."""
+    sensors: tuple[SensorCollection, ...] = ()
+    sensor_names: frozenset[str] = frozenset()
+    """코드 위치에 있는 감지기 이름. ``sensors``가 있을 때만 필요하다."""
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -227,7 +265,7 @@ _TEXT_FIELDS = ("source", "source_update", "terms")
 _EXTERNAL_FIELDS = (*_TEXT_FIELDS, "quota", "apply_url", "docs_url")
 
 
-def _check_external(spec: CollectionSpec) -> list[tuple[str, str]]:
+def _check_external(spec: _Described) -> list[tuple[str, str]]:
     found = []
     for name in _TEXT_FIELDS:
         value = getattr(spec, name)
@@ -321,18 +359,54 @@ def _check_regular(spec: CollectionSpec, default: str | Sequence[str]) -> str | 
     return None
 
 
-def _unconfirmed(spec: CollectionSpec) -> set[str]:
+def _unconfirmed(spec: _Described) -> set[str]:
     found = {name for name in _EXTERNAL_FIELDS if getattr(spec, name) is TO_CONFIRM}
     if spec.quota is not None and spec.quota.daily_limit is TO_CONFIRM:
         found.add("quota")
     return found
 
 
+def _check_described(spec: _Described) -> list[tuple[str, str]]:
+    found = [(name, "비어 있습니다.") for name in ("label", "provides")
+             if not getattr(spec, name).strip()]
+    if spec.kind not in KINDS:
+        found.append(("kind", f"모르는 종류입니다. {', '.join(KINDS)} 가운데 고릅니다."))
+    if spec.kind != INTERNAL:
+        return found + _check_external(spec)
+    return found + [
+        (name, "운영 작업에는 적지 않습니다.") for name in _EXTERNAL_FIELDS
+        if getattr(spec, name) is not None
+    ]
+
+
+def _check_sensors(catalog: CollectionCatalog) -> list[SpecProblem]:
+    found = []
+    taken = {*catalog.schedules, *(spec.schedule for spec in catalog.specs)}
+    for spec in catalog.sensors:
+        problems = _check_described(spec)
+        if not spec.name.strip():
+            problems.append(("name", "비어 있습니다."))
+        elif spec.name in taken:
+            problems.append(("name", "일정이나 다른 감지기 수집이 쓰는 이름입니다."))
+        taken.add(spec.name)
+        if spec.sensor not in catalog.sensor_names:
+            problems.append((
+                "sensor",
+                "코드 위치에 없는 감지기입니다. 이름과 CollectionCatalog.sensor_names를 봅니다.",
+            ))
+        if spec.job not in catalog.jobs:
+            problems.append((
+                "job", "코드 위치에 없는 job입니다. 이름과 CollectionCatalog.jobs를 봅니다.",
+            ))
+        found += [SpecProblem(spec.name, name, message) for name, message in problems]
+    return found
+
+
 def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
     """문제를 모두 모아 돌려준다. 비어 있으면 통과다."""
-    problems: set[SpecProblem] = set()
+    problems: set[SpecProblem] = set(_check_sensors(catalog))
     seen: set[str] = set()
-    pending: set[tuple[str, str]] = set()
+    pending = {(spec.name, name) for spec in catalog.sensors for name in _unconfirmed(spec)}
     for spec in catalog.specs:
         def add(name: str, message: str, schedule: str = spec.schedule) -> None:
             problems.add(SpecProblem(schedule, name, message))
@@ -342,20 +416,10 @@ def check_collections(catalog: CollectionCatalog) -> list[SpecProblem]:
         seen.add(spec.schedule)
         if spec.schedule not in catalog.schedules:
             add("schedule", "코드에 없는 일정입니다.")
-        for name in ("label", "provides"):
-            if not getattr(spec, name).strip():
-                add(name, "비어 있습니다.")
-        if spec.kind not in KINDS:
-            add("kind", f"모르는 종류입니다. {', '.join(KINDS)} 가운데 고릅니다.")
-        if spec.kind == INTERNAL:
-            for name in _EXTERNAL_FIELDS:
-                if getattr(spec, name) is not None:
-                    add(name, "운영 작업에는 적지 않습니다.")
-            if spec.edit.editable:
-                add("edit", "운영 작업은 화면에서 바꿀 수 없습니다.")
-        else:
-            for name, message in _check_external(spec):
-                add(name, message)
+        for name, message in _check_described(spec):
+            add(name, message)
+        if spec.kind == INTERNAL and spec.edit.editable:
+            add("edit", "운영 작업은 화면에서 바꿀 수 없습니다.")
         for name, message in _check_edit(spec):
             add(name, message)
         if spec.schedule in catalog.schedules:
@@ -409,7 +473,7 @@ def cron_view(
     return {"cron": key, "text": text, "notes": notes}
 
 
-def spec_payload(spec: CollectionSpec) -> dict[str, object]:
+def spec_payload(spec: _Described) -> dict[str, object]:
     """관리 API가 수집 설명으로 보낼 모양(`ops.models.OpsCollectionAbout`)."""
 
     def text(value: str | Marker | None) -> str | None:
@@ -470,6 +534,13 @@ def collections_markdown(catalog: CollectionCatalog) -> str:
             f"| {_cell(cron_said(spec, spec.recommended.cron))} | {_cell(spec.recommended.reason)} "
             f"| {link(spec.apply_url, '신청')} | {link(spec.docs_url, '설명')} |"
         )
+    for sensor in sorted(catalog.sensors, key=lambda s: (s.kind == INTERNAL, s.kind, s.name)):
+        rows.append(
+            f"| {_cell(sensor.label)}<br>`{sensor.name}` | {KINDS[sensor.kind]} "
+            f"| {_cell(sensor.source)} | {_cell(sensor.source_update)} | {_cell(sensor.terms)} "
+            f"| 대상마다 다름 | 대상마다 다름 | - "
+            f"| {link(sensor.apply_url, '신청')} | {link(sensor.docs_url, '설명')} |"
+        )
     return "\n".join(rows) + "\n"
 
 
@@ -502,7 +573,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if markdown:
         print(collections_markdown(catalog), end="")
     else:
-        print(f"수집 설명 {len(catalog.specs)}개, 확인 필요 {len(catalog.to_confirm)}칸")
+        count = len(catalog.specs) + len(catalog.sensors)
+        print(f"수집 설명 {count}개, 확인 필요 {len(catalog.to_confirm)}칸")
     return 0
 
 

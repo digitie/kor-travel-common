@@ -65,10 +65,11 @@ def check_links(
 ) -> list[LinkResult]:
     """형식이 맞는 주소만 연다. 결과는 주소 순이다."""
     users: dict[str, set[str]] = {}
-    for spec in catalog.specs:
+    named = [*((s.schedule, s) for s in catalog.specs), *((s.name, s) for s in catalog.sensors)]
+    for name, spec in named:
         for value in (spec.apply_url, spec.docs_url):
             if isinstance(value, str) and url_problem(value) is None:
-                users.setdefault(value, set()).add(spec.schedule)
+                users.setdefault(value, set()).add(name)
     results = []
     for index, url in enumerate(sorted(users)):
         if index:

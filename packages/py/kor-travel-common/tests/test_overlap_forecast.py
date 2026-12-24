@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""여러 번 계산한 빈도가 실제와 맞는지 본다.
+
+일정은 `test_schedule_overlap`의 ``SERVER``다. ``TIMES``는 그 사흘보다 앞서 성공한 실행이 걸린
+시간을 짧은 쪽부터 열 칸으로 나눈 값이다(유효숫자 둘). 기록이 없던 수집은 비어 있다.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import replace
+from datetime import datetime, timedelta
+
+import pytest
+from test_schedule_overlap import DAYS, JOBS, LIMIT, RUSHES, SERVER, _crowded, _wait
+
+from kortravelcommon.overlap_forecast import (
+    NEEDED_RUNS,
+    Forecast,
+    forecast,
+    how_often,
+    is_brief,
+    replay,
+)
+from kortravelcommon.schedule_overlap import PlannedJob, crowded_runs, plan_runs, with_cron
+
+TIMES: dict[str, tuple[int, ...]] = {
+    "alpha-01": (21, 27, 28, 28, 29, 30, 31, 33, 36, 57),
+    "alpha-02": (2, 2, 3, 3, 3, 3, 3, 4, 5, 6),
+    "beta-01": (1300, 1900, 1900, 2000, 2100, 2100, 2100, 2200, 2200, 2900),
+    "beta-02": (350, 370, 390, 430, 470, 480, 490, 510, 620, 1100),
+    "beta-03": (240, 240, 260, 270, 270, 300, 320, 360, 410, 730),
+    "beta-04": (180, 180, 190, 210, 220, 240, 260, 320, 380, 610),
+    "beta-05": (190, 200, 200, 220, 220, 230, 240, 260, 320, 540),
+    "beta-06": (88, 90, 95, 98, 120, 120, 130, 130, 170, 200),
+    "beta-07": (23, 24, 25, 25, 30, 74, 75, 79, 85, 100),
+    "beta-08": (1500, 1600, 1700, 1800, 1800, 1800, 1900, 2000, 3300, 4400),
+    "beta-09": (3, 3, 4, 4, 4, 4, 5, 5, 6, 9),
+    "beta-10": (440, 440, 440, 440, 440, 440, 440, 450, 480, 980),
+    "beta-11": (780, 790, 810, 830, 870, 890, 910, 1000, 1200, 2100),
+    "beta-12": (130, 130, 140, 140, 140, 140, 150, 230, 360, 500),
+    "beta-13": (400, 400, 400, 410, 420, 420, 450, 510, 790, 1200),
+    "beta-14": (50, 54, 55, 58, 62, 68, 90, 110, 150, 160),
+    "beta-15": (98, 110, 130, 130, 150, 150, 170, 280, 330, 380),
+    "beta-16": (130, 140, 150, 160, 170, 200, 220, 250, 320, 360),
+    "beta-17": (61, 65, 69, 74, 82, 89, 100, 150, 750, 1000),
+    "beta-18": (67, 71, 77, 79, 83, 87, 92, 100, 110, 160),
+    "beta-19": (280, 290, 290, 330, 340, 370, 380, 450, 600, 1100),
+    "gamma-01": (320, 380, 420, 510, 700, 1100, 1200, 1300, 1300, 1600),
+    "gamma-02": (580, 580, 580, 580, 580, 580, 590, 590, 610, 620),
+    "gamma-03": (2400, 2500, 3200, 3300, 3300, 3500, 4000, 4100, 4500, 5900),
+    "gamma-04": (3, 6, 9, 10, 28, 45, 62, 64, 76, 90),
+    "gamma-05": (2, 2, 3, 4, 5, 43, 44, 55, 63, 72),
+    "gamma-06": (170, 250, 340, 390, 530, 570, 670, 880, 1200, 1300),
+    "gamma-08": (5, 5, 5, 6, 7, 300, 640, 1500, 2400, 3100),
+    "gamma-09": (400, 730, 870, 1000, 1200, 1400, 1400, 1500, 1700, 2000),
+    "gamma-17": (300, 320, 320, 340, 350, 370, 390, 420, 430, 490),
+    "gamma-18": (160, 160, 240, 380, 490, 530, 620, 920, 920, 1200),
+    "gamma-21": (5, 6, 7, 130, 130, 140, 190, 280, 400, 540),
+    "gamma-22": (20, 20, 30, 43, 53, 56, 63, 64, 69, 78),
+    "gamma-23": (41, 43, 44, 47, 72, 100, 110, 130, 130, 200),
+    "gamma-24": (40, 42, 49, 54, 58, 85, 92, 110, 120, 160),
+    "gamma-26": (7, 7, 9, 10, 35, 51, 54, 64, 67, 79),
+    "gamma-27": (2, 2, 13, 17, 49, 61, 65, 82, 85, 290),
+}
+KNOWN = [
+    replace(job, samples=TIMES.get(job.name, ()),
+            long_seconds=sorted(TIMES[job.name])[8] if job.name in TIMES else job.long_seconds)
+    for job in JOBS
+]
+TOUCHED = {f"{row[0]}-{row[1]}" for row in SERVER if row[-1]}
+
+
+def _forecast(jobs: list[PlannedJob], days: int = 3) -> dict[str, Forecast]:
+    found = forecast(jobs, DAYS[0], days, total=LIMIT, limit=LIMIT)
+    return {name: item for (_, name), item in found.items()}
+
+
+@pytest.fixture(scope="module")
+def known() -> dict[str, Forecast]:
+    return _forecast(KNOWN)
+
+
+def test_it_finds_more_of_the_real_crowds_than_one_calculation(known: dict[str, Forecast]) -> None:
+    """한 번 계산하는 방식은 실제로 닿은 열아홉 가운데 몇 개만 찾았다."""
+    once = {
+        job.name for job in KNOWN if any(_crowded(KNOWN, day, job.key) for day in DAYS)
+    }
+    told = {name for name, item in known.items() if item.text is not None}
+    often = {name for name, item in known.items() if item.share >= 0.24}
+    assert len(once & TOUCHED) <= 8
+    assert len(told & TOUCHED) >= 15 and len(told - TOUCHED) <= 2
+    assert len(often & TOUCHED) >= 12 and often <= TOUCHED
+
+
+@pytest.mark.parametrize("moment", RUSHES)
+def test_crowding_one_moment_is_always_told(moment: str) -> None:
+    """오래 걸리는 수집을 한 시각에 몰면 옮긴 수집은 거의 매일 겹치거나 줄을 선다."""
+    rush = [replace(job, cron=moment) if job.seconds >= 250 else job for job in KNOWN]
+    for job in KNOWN[::6]:
+        if is_brief(job):
+            continue
+        moved = with_cron(rush, job.key, moment)
+        item = _forecast(moved)[job.name]
+        assert item.share + item.late >= 0.65 or _wait(moved, job.key) >= timedelta(minutes=3)
+
+
+def test_the_same_question_has_the_same_answer(known: dict[str, Forecast]) -> None:
+    again = _forecast(list(reversed(KNOWN)))
+    assert again == known
+
+
+def test_moving_one_collection_keeps_the_times_of_the_others() -> None:
+    """바꾸기 전과 뒤의 차이가 우연히 다른 시간을 뽑아서 생기지 않게 한다."""
+    key = ("gamma", "gamma-02")
+    alone = [replace(job, slots=()) for job in KNOWN]
+
+    def lengths(jobs: list[PlannedJob]) -> dict[tuple[str, datetime], timedelta]:
+        runs = replay(jobs, DAYS[0], 1, 3, total=None)
+        return {(r.job.name, r.fire): r.end - r.start for r in runs if r.job.key != key}
+
+    assert lengths(alone) == lengths(with_cron(alone, key, "10 9 * * *"))
+
+
+def test_the_fast_queue_matches_the_shared_rules() -> None:
+    """걸린 시간이 늘 같으면 `plan_runs`, `crowded_runs`와 똑같은 답이 나와야 한다."""
+    jobs = [replace(job, samples=(job.seconds,)) for job in JOBS]
+    jobs = [job for job in jobs if not is_brief(job)]
+    end = DAYS[0] + timedelta(days=7)
+    slow = plan_runs(jobs, DAYS[0], end, total=LIMIT)
+    fast = {(r.job.key, r.fire, r.start, r.end) for r in replay(jobs, DAYS[0], 7, 0, total=LIMIT)}
+    assert {(r.job.key, r.fire, r.start, r.end) for r in slow} <= fast
+    found = forecast(jobs, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=1)
+    for job in jobs:
+        expected = {
+            run.fire: run.together for run in crowded_runs(slow, job.key, limit=LIMIT)
+            if DAYS[0] <= run.fire < end
+        }
+        assert set(found[job.key].crowded if job.key in found else ()) == set(expected), job.name
+
+
+def test_a_replay_shows_the_crowd_it_was_kept_for(known: dict[str, Forecast]) -> None:
+    item = known["beta-08"]
+    fire, repeat = next(iter(item.seen.items()))
+    runs = replay(KNOWN, DAYS[0], 3, repeat, total=LIMIT)
+    hit = {run.fire for run in crowded_runs(runs, ("beta", "beta-08"), limit=LIMIT)}
+    assert fire in hit
+
+
+def _pair(cron: str, other: str, samples: tuple[float, ...]) -> Forecast:
+    jobs = [
+        PlannedJob("a", "x", cron, 600, samples=(600.0,) * 10),
+        PlannedJob("b", "y", other, 600, samples=samples),
+    ]
+    start = datetime(2026, 12, 24)  # 목요일
+    return forecast(jobs, start, 7, total=None, limit=2)["a", "x"]
+
+
+def test_the_words_follow_the_share_of_days() -> None:
+    # 상대가 25분 넘게 걸리는 날에만 겹친다.
+    quarter = _pair("30 3 * * *", "5 3 * * *", (1800.0, *(600.0,) * 3))
+    assert 0.2 <= quarter.share <= 0.3 and quarter.together == 2
+    assert quarter.others == (("b", "y"),)
+    assert [f"{fire:%H:%M}" for fire in quarter.crowded_fires()] == ["03:30"] * 7
+    never = _pair("30 3 * * *", "5 5 * * *", (600.0,) * 10)
+    assert never.text is None and never.crowded_fires() == []
+    assert _pair("30 3 * * *", "25 3 * * *", (600.0,) * 10).text == "거의 매일"
+    # 월요일에만 겹치면 그날만 알린다.
+    monday = _pair("30 3 * * *", "25 3 * * 1", (600.0,) * 10)
+    assert monday.text == "일주일에 한 번쯤"
+    assert monday.crowded_fires() == [datetime(2026, 12, 28, 3, 30)]
+    # 날마다 돌지 않는 수집은 도는 날로 센다.
+    weekly = _pair("30 3 * * 1", "25 3 * * *", (600.0,) * 10)
+    assert not weekly.every_day and weekly.text == "거의 돌 때마다"
+
+
+def test_rare_times_of_a_frequent_collection_still_name_a_time() -> None:
+    """회차마다는 드물어도 하루로 보면 자주면, 가장 자주 겹치는 시각을 적는다."""
+    jobs = [
+        PlannedJob("a", "x", "30 * * * *", 300, samples=(300.0,) * 10),
+        PlannedJob("b", "y", "5 * * * *", 600, samples=(1800.0, *(600.0,) * 19)),
+    ]
+    found = forecast(jobs, DAYS[0], 7, total=None, limit=2)["a", "x"]
+    assert found.share > 0.5 and max(Counter(found.crowded).values()) < 0.3
+    assert found.crowded_fires()
+
+
+def test_brief_checks_and_missing_records() -> None:
+    brief = PlannedJob("a", "check", "*/5 * * * *", 4, samples=(3.0, 59.0))
+    long = PlannedJob("b", "long", "0 3 * * *", 3600)
+    found = forecast([brief, long], DAYS[0], 7, total=None, limit=2)
+    assert is_brief(brief) and found.keys() == {("b", "long")}
+    assert found["b", "long"].text is None and len(brief.samples) < NEEDED_RUNS
+    with pytest.raises(ValueError, match="2 이상"):
+        forecast([long], DAYS[0], 7, total=None, limit=1)
+
+
+@pytest.mark.parametrize(("share", "daily", "sometimes"), [
+    (1.0, "거의 매일", "거의 돌 때마다"), (0.5, "이틀에 한 번쯤", "두 번에 한 번쯤"),
+    (0.3, "사흘에 한 번쯤", "서너 번에 한 번쯤"), (0.14, "일주일에 한 번쯤", "열 번에 한두 번쯤"),
+    (0.05, None, None),
+])
+def test_how_often(share: float, daily: str | None, sometimes: str | None) -> None:
+    assert (how_often(share, every_day=True), how_often(share, every_day=False)) == (
+        daily, sometimes,
+    )

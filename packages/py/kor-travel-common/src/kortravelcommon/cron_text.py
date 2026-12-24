@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from .cron_period import _MONTH_NAMES, _parse_field, cron_expressions, cron_period
+from .cron_period import _DOW_NAMES, _MONTH_NAMES, _parse_field, cron_expressions, cron_period
 
 __all__ = ["describe_cron", "describe_seasons"]
 
@@ -103,6 +103,9 @@ def describe_cron(cron: str) -> str:
         return f"cron {cron}"
     minute, hour, day, month, weekday = cron.split()
     minutes, hours = sorted(_parse_field(minute, 0, 59)), sorted(_parse_field(hour, 0, 23))
+    months = _parse_field(month, 1, 12, _MONTH_NAMES)
+    if len(months) == 12:  # `*/1`과 `1-12`도 모든 달이다.
+        month = "*"
     times = _times(minutes, hours)
     if day == weekday == "*":
         said = f"매일 {times}" if len(hours) < 24 and (
@@ -110,11 +113,13 @@ def describe_cron(cron: str) -> str:
         ) else times
         if month == "*":
             return said
-        return f"{_month_text(_parse_field(month, 1, 12, _MONTH_NAMES))} {said}"
+        return f"{_month_text(months)} {said}"
     if day == month == "*":
-        if not weekday.replace("-", ",").replace(",", "").isdigit():
+        if "*" in weekday or "/" in weekday:
             return f"cron {cron}"
-        names = sorted({part % 7 for part in _parse_field(weekday, 0, 7)}, key=lambda d: d or 7)
+        names = sorted(
+            {part % 7 for part in _parse_field(weekday, 0, 7, _DOW_NAMES)}, key=lambda d: d or 7
+        )
         return f"매주 {'·'.join(_WEEKDAYS[d] for d in names)}요일 {times}"
     if weekday != "*":
         return f"cron {cron}"
@@ -126,5 +131,4 @@ def describe_cron(cron: str) -> str:
     days = day.replace("-", "~").replace(",", "·") + "일"
     if month == "*":
         return f"매월 {days} {times}"
-    months = "·".join(f"{m}월" for m in sorted(_parse_field(month, 1, 12)))
-    return f"해마다 {months} {days} {times}"
+    return f"해마다 {'·'.join(f'{m}월' for m in sorted(months))} {days} {times}"

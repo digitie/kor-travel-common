@@ -22,12 +22,15 @@ from itertools import groupby
 from .cron_period import cron_fires
 
 __all__ = [
+    "LONG_WAIT",
     "SHORTEST_CROWD",
+    "WARM_UP",
     "CrowdedRun",
     "PlannedJob",
     "PlannedRun",
     "busy_periods",
     "crowded_runs",
+    "fires_between",
     "plan_runs",
     "spare_memory",
     "with_cron",
@@ -36,7 +39,10 @@ __all__ = [
 
 SHORTEST_CROWD = timedelta(minutes=1)
 """이보다 짧게 겹친 것은 세지 않는다. 몇 초 만에 끝나는 점검이 정각에 몰리는 일은 늘 있다."""
-_WARM_UP = timedelta(hours=6)
+LONG_WAIT = timedelta(minutes=3)
+"""줄을 서서 이만큼 늦게 시작하면 알린다."""
+WARM_UP = timedelta(hours=6)
+"""보려는 기간의 앞뒤로 더 계산하는 시간. 앞서 시작해 아직 도는 회차를 센다."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +62,8 @@ class PlannedJob:
     """이 수집이 자리를 하나씩 쓰는 동시 실행 묶음의 이름과 자리 수."""
     priority: int = 0
     """대기열에서 큰 것이 먼저 돈다."""
+    samples: tuple[float, ...] = ()
+    """최근에 성공한 회차마다 걸린 시간. `overlap_forecast`가 하나씩 골라 쓴다."""
 
     @property
     def key(self) -> tuple[str, str]:
@@ -88,7 +96,8 @@ class CrowdedRun:
 
 
 @lru_cache(maxsize=1024)
-def _fires(cron: str, start: datetime, end: datetime) -> tuple[datetime, ...]:
+def fires_between(cron: str, start: datetime, end: datetime) -> tuple[datetime, ...]:
+    """``start``부터 ``end`` 전까지의 회차. 같은 주기를 되풀이해 물으므로 기억해 둔다."""
     return tuple(cron_fires(cron, start, end))
 
 
@@ -110,11 +119,11 @@ def plan_runs(
         ))
         for job in items
     }
-    margin = max([_WARM_UP, *lengths.values()])
+    margin = max([WARM_UP, *lengths.values()])
     since, until = start - margin, end + margin
     fires = sorted(
         ((fire, -job.priority, job.key, job) for job in items
-         for fire in _fires(job.cron, since, until)),
+         for fire in fires_between(job.cron, since, until)),
         key=lambda item: item[:3],
     )
     runs: list[PlannedRun] = []
