@@ -1300,9 +1300,11 @@ build_action_router(store, targets={**targets, **COLLECTION_ACTIONS}, execute=�
 ```
 
 - **`graphql`은 Dagster 응답 본문 전체(`{"data": …, "errors": …}`)를 돌려준다.** `dagster_ops`와 `ops.dagster_actions`에 넘기는 것과 같은 함수다. `data`를 꺼내거나 `errors`를 거르지 않는다. 공용 코드가 일부만 성공한 응답을 가려낸다. `data` 안쪽만 돌려주면 `GraphQLShapeError`가 난다.
-- `ActionAccess.actor`에 이름 대신 해시를 넣는 앱은 `actor_name`에 계정 이름을 준다. 주지 않으면 바꾼 기록에 해시가 보인다. 이름은 동작 기록의 `effect`에 저장된다.
+- `ActionAccess.actor`에 이름 대신 해시를 넣는 앱은 `actor_name`에 계정 이름을 준다. 주지 않으면 바꾼 기록에 해시가 보인다. 이름은 요청을 받을 때 동작 기록의 `effect`에 저장되므로 결과를 적지 못하고 끊긴 동작에도 남는다. 앱이 `ActionStore.begin`을 직접 부르면 `actor_name`을 함께 넘긴다.
 - 겹침 계산은 동시 실행 제한과 최근 실행을 Dagster에서 읽는다. 읽지 못해도 일정과 실행 기록은 보이고 겹침만 비어 있다. API가 뜬 직후에는 뒤에서 계산이 끝날 때까지 겹침 칸이 비어 있을 수 있다.
-- `ActionAccess.all_actors`에는 관리자면 참, 아니면 거짓을 준다. 거짓이면 동작 기록 조회가 자기 것만 돌려준다. 결과 미상도 자기 것만 확정한다. SQL을 직접 쓰는 조회에는 `ACTION_VISIBLE_SQL`을 붙이고 `audit_actor`를 넘긴다. 로그, 요청 흐름, 개요의 최근 작업처럼 여러 곳에 있으니 `git grep -n ops_action`으로 모두 찾는다. 공용 라우터 없이 확정하는 앱은 `ActionAccess.can_audit(actor)`를 먼저 확인한다. 수집의 변경 이력은 모두에게 바꾼 사람을 보인다.
+- `ActionAccess.all_actors`에는 관리자면 참, 아니면 거짓을 준다. 거짓이면 동작 기록 조회가 자기 것만 돌려준다. 결과 미상도 자기 것만 확정한다. SQL을 직접 쓰는 조회에는 `ACTION_VISIBLE_SQL`을 붙이고 `audit_actor`를 넘긴다. 로그, 요청 흐름, 개요의 최근 작업처럼 여러 곳에 있으니 common의 `tools/check_action_scope.py <앱의 소스 디렉터리>`로 빠진 곳을 찾는다. 공용 라우터 없이 확정하는 앱은 `ActionAccess.can_audit(actor)`를 먼저 확인한다. 수집의 변경 이력은 모두에게 바꾼 사람을 보인다.
+- API가 뜰 때 `asyncio.create_task(console.warm())`을 한 번 부르고 그 task를 앱이 쥐고 있는다. 첫 화면이 Dagster를 읽는 동안 기다리지 않는다. 기다리거나 실패로 앱을 멈추지 않는다.
+- 응답이 1초를 넘으면 `수집 화면 응답이 느립니다` 로그에 단계마다 기다린 초가 남는다. `schedules`, `run_seconds`, `last_runs`는 Dagster, `db`는 앱 DB, `overlap`과 `build`는 계산이다. 함께 기다린 단계는 겹쳐서 센다.
 - 실시간 `action` 이벤트는 ticket의 scope에 `ops:audit`가 있어야 온다. 관리자에게만 더한다.
 - 앱의 `execute`, `validate`, `observe`는 `req.action`(`observe`는 `record.action`)이 `COLLECTION_ACTIONS`에 있으면 `console`의 같은 이름 함수로 넘긴다.
 - 앱마다 하나만 도는 [브리지 루프](../architecture/ops-console.md#61-dagster-브리지앱마다-leader-하나)에서 1분마다 `applier.reconcile()`을 부른다. 저장했지만 반영되지 않은 주기를 다시 반영한다.

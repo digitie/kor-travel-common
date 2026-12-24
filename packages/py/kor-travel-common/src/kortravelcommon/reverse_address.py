@@ -38,6 +38,8 @@ from sqlalchemy.engine import Connection, Engine, make_url
 from kortravelcommon.backoff import backoff_seconds
 
 if TYPE_CHECKING:  # pragma: no cover
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
     from .collection_spec import CollectionTargets
 
 refresh_run_id: ContextVar[str | None] = ContextVar("refresh_run_id", default=None)
@@ -538,6 +540,19 @@ class DatabaseAddressSource:
         감지기가 시작할 대상이 없으므로 0을 돌려준다.
         남은 위치 없이 수동 갱신이나 커서를 정리만 할 때는 `has_work`가 참이어도 0이다.
         """
+        with self.store.engine.connect() as conn:
+            return self._targets(conn, now, automatic)
+
+    async def targets_async(
+        self, engine: AsyncEngine, now: datetime | None = None, *, automatic: bool = True
+    ) -> CollectionTargets:
+        """`targets`와 같은 답을 비동기 앱의 연결로 읽는다. thread로 보내지 않아도 된다."""
+        async with engine.connect() as conn:
+            return await conn.run_sync(self._targets, now, automatic)
+
+    def _targets(
+        self, conn: Connection, now: datetime | None, automatic: bool
+    ) -> CollectionTargets:
         from .collection_spec import CollectionTargets
 
         now = now or datetime.now(UTC)
@@ -546,21 +561,20 @@ class DatabaseAddressSource:
             (entries.c.status == "error", entries.c.next_retry_at),
             else_=entries.c.next_refresh_at,
         )
-        with self.store.engine.connect() as conn:
-            control = (
-                conn.execute(select(self.store.control).where(self.store._control_where()))
-                .mappings()
-                .first()
-            )
-            force = bool(control and control["force_refresh"])
-            if not (automatic or force or (control and control["cursor"])):
-                return CollectionTargets(count=0, due=0)
-            due = self._work(now, (control["refresh_id"] if control else None) or "", force)
-            count, waiting, first = conn.execute(
-                select(
-                    func.count(), func.count(case((due, 1))), func.min(case((due, None), else_=at))
-                ).select_from(self._joined())
-            ).one()
+        control = (
+            conn.execute(select(self.store.control).where(self.store._control_where()))
+            .mappings()
+            .first()
+        )
+        force = bool(control and control["force_refresh"])
+        if not (automatic or force or (control and control["cursor"])):
+            return CollectionTargets(count=0, due=0)
+        due = self._work(now, (control["refresh_id"] if control else None) or "", force)
+        count, waiting, first = conn.execute(
+            select(
+                func.count(), func.count(case((due, 1))), func.min(case((due, None), else_=at))
+            ).select_from(self._joined())
+        ).one()
         return CollectionTargets(
             count=count, due=waiting, min_interval=REFRESH_INTERVAL,
             max_interval=REFRESH_INTERVAL,
