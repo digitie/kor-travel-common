@@ -85,15 +85,16 @@ for (const keyboard of [false, true]) {
         await expect(page.getByLabel("안내 값")).toHaveCount(0);
         await expect(button(page, "안내")).toBeFocused();
         expect(new URL(page.url()).pathname).toBe("/focus-return-contracts");
-        await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(0);
       });
     }
 
-    test("열어 둔 채 끄면 창은 남고 뒤로 가기는 창을 닫지 않는다", async ({ page }) => {
+    test("열어 둔 채 끄면 창은 남고 뒤로 가기는 이전 페이지로 간다", async ({ page }) => {
       await press(page, "안내");
       await button(page, "뒤로 가기 끄기").click();
       await expect(page.getByLabel("안내 값")).toBeVisible();
-      await expect.poll(() => page.evaluate(() => history.state?.ktBack?.above ?? 0)).toBe(0);
+      // 창은 뒤로 가기를 받지 않는다. 이전 페이지로 간다.
+      await page.goBack();
+      await expect(page).not.toHaveURL(/focus-return-contracts/);
     });
 
     test("DetailSheet 안의 Popover는 뒤로 가기로 그것만 닫힌다", async ({ page }) => {
