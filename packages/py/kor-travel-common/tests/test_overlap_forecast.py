@@ -362,3 +362,78 @@ def test_a_changed_interval_calculates_only_what_changes(monkeypatch: pytest.Mon
     for job in daily:
         world.change(replace(job, cron="26 14 * * *"))
     assert 0 < runs / len(daily) < every / 8
+
+
+def _around(
+    jobs: list[PlannedJob], job: PlannedJob, start: datetime, days: int, total: int, limit: int,
+) -> tuple[dict[datetime, tuple[object, ...]], dict[datetime, tuple[object, ...]]]:
+    """``job``의 겹침을, 기간 전체를 한 번 계산한 것과 달라지는 동안만 계산한 것."""
+    end = start + timedelta(days=days)
+    changed = [*(item for item in jobs if item.key != job.key), job]
+    every = [plan_runs(changed, start, end, total=total, slow=job.key)]
+    world = World(
+        [replace(item, samples=()) for item in jobs], start, days, total=total, limit=limit,
+        repeats=1,
+    )
+    parts = world.around(replace(job, seconds=job.long_seconds or job.seconds, samples=()))
+    old, new = (
+        {
+            run.fire: (run.together, run.others, run.crowded)
+            for runs in some for run in crowded_runs(runs, job.key, limit=limit)
+            if start <= run.fire < end and run.crowded
+        }
+        for some in (every, parts)
+    )
+    return old, new
+
+
+@pytest.mark.parametrize(("mine", "rare", "at"), [
+    # 드물게 도는 수집이 두 시간 넘게 기다린 뒤에 겹친다.
+    (("10 5 * * *", 1200, 0), ("30 2 15 * *", 1800, 1), "05:10"),
+    # 바꾼 수집이 두 시간 넘게 기다린 뒤에 겹친다.
+    (("30 2 * * *", 1200, 1), ("50 4 15 * *", 1800, 0), "02:30"),
+])
+def test_a_long_queue_still_meets_a_rare_collection(
+    mine: tuple[str, int, int], rare: tuple[str, int, int], at: str,
+) -> None:
+    pool = (("pool", 1),)
+    job, other = (
+        PlannedJob("a", name, cron, seconds, slots=pool * held)
+        for name, (cron, seconds, held) in (("mine", mine), ("rare", rare))
+    )
+    jobs = [
+        replace(job, cron="0 12 * * *"), other,
+        PlannedJob("a", "load", "0 2 * * *", 10800, slots=pool),
+        PlannedJob("a", "other", "5 5 * * *", 1200),
+    ]
+    old, new = _around(jobs, job, datetime(2027, 1, 2), 24, 3, 3)
+    assert new == old
+    [(fire, found)] = new.items()
+    assert f"{fire:%m-%d %H:%M}" == f"01-15 {at}" and found[0] == 3
+
+
+def test_the_month_ahead_matches_one_full_calculation() -> None:
+    pick = random.Random(339)
+    seen = 0
+    for _ in range(40):
+        jobs = [
+            PlannedJob(
+                "ab"[n % 2], f"j{n}",
+                pick.choice(("*/20 * * * *", f"{pick.randrange(60)} */4 * * *",
+                             f"{pick.randrange(60)} {pick.randrange(24)} * * *",
+                             f"5 {pick.randrange(24)} {pick.randint(4, 9)} * *")),
+                pick.choice((200, 900, 4000, 12000)), pick.choice((None, 15000)),
+                priority=pick.choice((0, 0, 1)),
+                slots=((f"app {n % 2}", 2),) if pick.random() < 0.7 else (),
+            )
+            for n in range(10)
+        ]
+        total = pick.choice((2, 3, 5))
+        for job in jobs[:4]:
+            old, new = _around(
+                jobs, replace(job, cron=pick.choice(CHANGES)), DAYS[0], 14, total,
+                pick.randint(2, total),
+            )
+            assert new == old
+            seen += len(new)
+    assert seen > 50
