@@ -107,7 +107,7 @@ export const OPS_REDACTION_RULES: OpsRedactionRules = {
     },
     {
       "name": "pg_detail_row",
-      "pattern": "(Failing row contains \\(|실패한 자료: \\()(?!\\[REDACTED)[^\\r\\n]+",
+      "pattern": "(Failing row contains \\(|실패한 자료: \\()(?!\\[REDACTED)(?:[^\\r\\n]*?(?:\\r?\\n[^\\r\\n]*?){0,40}?\\)\\.?(?=\\r?\\n|$)|[^\\r\\n]+)",
       "flags": "",
       "replace": "{1}[REDACTED])",
       "requires": [

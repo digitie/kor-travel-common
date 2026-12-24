@@ -3,8 +3,9 @@
 """공유 Dagster의 작업마다 최근 실행. 처음에만 작업마다 읽고, 그 뒤에는 바뀐 실행만 읽어 더한다.
 
 작업마다 묻는 조회는 작업 수만큼 느려진다. 바뀐 실행만 묻는 조회는 한 번이고 빠르다. 답은 작업마다
-새로 읽은 것(`read_last_runs`, `read_run_seconds`, `read_run_history`)과 같다. 관리 API에서 쓰며
-Dagster를 import하지 않는다.
+새로 읽은 것(`read_last_runs`, `read_run_seconds`, `read_run_history`)과 같다. 다만 Dagster에서
+지운 실행은 알 수 없어, 그 작업이 다시 돌거나 API가 다시 뜰 때까지 마지막 실행으로 남는다. 관리
+API에서 쓰며 Dagster를 import하지 않는다.
 """
 
 from __future__ import annotations
@@ -58,7 +59,8 @@ class RunRecords:
 
     def _forget(self) -> None:
         self._rows: dict[_Key, dict[str, dict[str, Any]]] = {}
-        self._past: set[PastRun] | None = None
+        self._past: dict[str, PastRun] | None = None
+        """실행 번호마다 하나. 끝난 시각이 나중에 바뀌면 새것으로 바꾼다."""
         self._with_last: set[_Key] = set()
         self._with_seconds: set[_Key] = set()
         self._since: float | None = None
@@ -94,14 +96,18 @@ class RunRecords:
         """``history``초 안에 끝난 모든 앱의 실행."""
         await self._sync()
         if self._past is None:
-            past = set(await read_run_history(self._graphql, since=self._now() - self._history))
+            past = {run.run_id: run for run in await read_run_history(
+                self._graphql, since=self._now() - self._history
+            )}
             # 읽는 동안 다른 요청이 더한 것도 넣는다.
-            self._past = past.union(
-                *(_past(key, rows.values()) for key, rows in self._rows.items())
-            )
+            for key, rows in self._rows.items():
+                past |= _past(key, rows.values())
+            self._past = past
         oldest = self._now() - self._history
-        self._past = {run for run in self._past if run.end > oldest}
-        return sorted(self._past, key=lambda run: (run.start, run.end, run.location, run.job_name))
+        self._past = {run_id: run for run_id, run in self._past.items() if run.end > oldest}
+        return sorted(
+            self._past.values(), key=lambda run: (run.start, run.end, run.location, run.job_name)
+        )
 
     async def _sync(self) -> None:
         async with self._lock:
@@ -162,5 +168,5 @@ def _newest(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda row: float(row["creationTime"]), reverse=True)
 
 
-def _past(key: _Key, rows: Iterable[Mapping[str, Any]]) -> set[PastRun]:
-    return {run for row in rows if (run := past_run(*key, row)) is not None}
+def _past(key: _Key, rows: Iterable[Mapping[str, Any]]) -> dict[str, PastRun]:
+    return {run.run_id: run for row in rows if (run := past_run(*key, row)) is not None}

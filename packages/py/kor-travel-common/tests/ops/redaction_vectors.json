@@ -13,6 +13,18 @@
       "expected": "DETAIL:  Failing row contains ([REDACTED])"
     },
     {
+      "input": "DETAIL:  Failing row contains (7, first line\nsecond line, null).\nCONTEXT:  COPY memo, line 3",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\nCONTEXT:  COPY memo, line 3"
+    },
+    {
+      "input": "DETAIL:  Failing row contains (7, kim, null).\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)"
+    },
+    {
+      "input": "Failing row contains (7, cut off\nnext message",
+      "expected": "Failing row contains ([REDACTED])\nnext message"
+    },
+    {
       "input": "상세정보:  실패한 자료: (7, 김, null)",
       "expected": "상세정보:  실패한 자료: ([REDACTED])"
     },

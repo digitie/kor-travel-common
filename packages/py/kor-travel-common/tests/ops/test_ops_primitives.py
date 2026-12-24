@@ -48,7 +48,8 @@ def test_redaction_rules_are_js_compatible_subset() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["a" * 65536, "1" * 65536, "a." * 32768, "https://h.test/" + "a" * 65536,
+    ["Failing row contains (\n" * 2800, "Failing row contains (" + ")x" * 30000,
+     "a" * 65536, "1" * 65536, "a." * 32768, "https://h.test/" + "a" * 65536,
      "secret" * 10922, "token_" * 10922, "a" * 65535 + "@", "a@" * 32768, "key=" * 16384,
      "bearer " * 9362, "x://" + "a:" * 30000, "eyJ" * 21845,
      "!/" * 32768 + " ?", "+/" * 32768 + " ?", "(/" * 32768 + "?", "/a?" * 21845,
