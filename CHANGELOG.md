@@ -1,6 +1,6 @@
-## UI · tokens · toast 1.13.0 · Python 1.15.0 (준비 중)
+## UI · tokens · toast 1.13.0 · Python 1.15.0
 
-1.12.1과 1.14.1을 앱에 넣으며 찾은 것을 모아 다음 버전으로 낸다([T-532](docs/tasks/T-532-ui-1-13-py-1-15.md)). 아직 버전을 올리지 않았다.
+1.12.1과 1.14.1을 앱에 넣으며 찾은 것을 모아 다음 버전으로 낸다([T-532](docs/tasks/T-532-ui-1-13-py-1-15.md)). 아직 발행하지 않은 후보다.
 
 - **수집 목록과 하루 시간표가 Dagster를 덜 읽는다.** 작업마다 최근 실행을 묻는 조회는 처음 한 번만 하고, 그 뒤에는 바뀐 실행만 읽어 더한다. 보이는 값은 같다. API가 뜰 때 `console.warm()`을 부르면 첫 화면도 기다리지 않는다([절차](docs/runbooks/dagster-adoption.md#5-api를-붙인다)). 1초가 넘게 걸린 응답은 단계별 시간을 로그에 남긴다.
 - **결과를 적지 못하고 끊긴 동작에도 누가 했는지 남는다.** `ActionAccess.actor_name`을 요청을 받을 때 저장한다. 동작 이력은 처리할 시간이 지난 동작을 "처리 중"이 아니라 결과를 모르는 동작으로 보인다. `GET /actions`에 `actor_name`이 새로 생겼다. DB 변경은 없다.
@@ -16,13 +16,14 @@
   - `useChartColors`(`chart-colors`), `useChartTimeKeys`(`chart-time-selector`), `useMediaQuery`(`use-media-query`).
   - `requestUserPosition`(`user-position`), `directionsLinks`·`mapSearchLinks`·`kakaoPlaceLink`(`map-directions`), `shareText`·`copyText`(`share-text`).
 - `Popover`에 `backDismiss`를 주면 뒤로 가기로 맨 위의 풍선만 닫는다. 주지 않으면 전과 같다. 열린 채 켜고 끌 수 있다.
-- **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다.
+- **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다. `PopoverContent`에 `id`를 주어도 같다.
 - `useDialogFocusReturn`에 `trigger` 옵션을 더했다. 누른 단추가 초점을 받지 않는 브라우저에서도 그 단추로 돌아간다.
 - 화면이 다음 실행을 모를 때 "등록되지 않음"이나 "읽지 못함"을 보인다. 서버가 `next_run_missing`을 줄 때만이다.
 - 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.
 - 실행 상태 `SUSPENDED`를 "외부 작업 대기"로 보이고, 막힌 이유 `POLICY_DISABLED`와 `TARGETED_POLICY_DISABLED`의 문구를 더했다.
 - 운영 개요의 링크, `OpsRefLink`, `OpsLink`가 768px보다 좁은 화면에서는 마우스로도 44px다.
 - **앱의 API 프로세스 안에서 도는 수집도 수집 목록과 상세, 시간표에 보인다.** `LoopCollection`으로 적고 `CollectionConsole(loops=…)`에 상태를 읽는 함수를 준다([채택](docs/runbooks/dagster-adoption.md#앱의-프로세스-안에서-도는-수집)). 목록에는 간격, 다음 실행, 최근 실행의 결과와 까닭을, 상세에는 오늘 쓴 호출, 앱이 정한 하루 상한, 최근 실행 30개를 보인다. 시간표에는 하루를 잇는 한 줄로 그리고 겹침에는 세지 않는다. 화면에서 바꾸지는 못한다. 끝을 적지 못한 지난 실행은 "중단됨"으로 보인다. 수집 응답에 `loop`, `loop_runs`, `loops`가 늘어난다. OpenAPI를 커밋한 앱은 다시 만든다.
+- 폭 480px 미만에서 "바탕지도 중단" 안내가 지도를 덜 가리게 높이를 줄인다. 글자를 200%로 키워도 닫기 단추가 잘리지 않는다.
 - 좁은 터치 화면에서 상단 바의 오른쪽 끝에 도움말이나 복사 단추가 오면 페이지가 가로로 2px 넘치던 것을 고쳤다.
 - 작업 목록과 작업 상세의 "범위" 칩, 데이터셋 상세의 범위 값이 띄어쓰기 없이 길어도 칸 안에서 줄을 바꾼다.
 - 320px에 글자 200%일 때 터치 화면의 수집 카드에서 이름이 잘릴 수 있던 것을 고쳤다.
