@@ -237,3 +237,20 @@ test("로그인과 첫 비밀번호 화면의 기본 바탕이 같다", async ({
   }
   expect(colors[1]).toBe(colors[0]);
 });
+
+for (const width of [320, 375]) {
+  test.describe(`${width}px 터치 화면의 상단 바`, () => {
+    test.use({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true });
+    test("오른쪽 끝의 도움말과 복사 단추가 44px이고 페이지가 가로로 넘치지 않는다", async ({ page }) => {
+      await page.goto("/admin-shell-contracts/edge");
+      const last = page.locator('[data-slot="admin-shell-actions"] button');
+      for (const name of [/도움말/, /복사/]) {
+        await expect(last).toHaveAccessibleName(name);
+        const area = await last.evaluate((element) => { const box = getComputedStyle(element, "::before"); return [parseFloat(box.width), parseFloat(box.height)]; });
+        expect(Math.min(...area)).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        await page.getByRole("button", { name: "복사 단추로 바꾸기" }).tap();
+      }
+    });
+  });
+}
