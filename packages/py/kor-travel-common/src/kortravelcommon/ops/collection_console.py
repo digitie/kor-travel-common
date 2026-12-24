@@ -1274,6 +1274,11 @@ class CollectionConsole:
             *self._wait_warnings(server, old_mine, new_mine), *result.warnings,
         ]
         # 그림은 하루다. 겹치는 날이 있으면 그날을 보인다.
+        today = _midnight(now)
+        if shown is not None:
+            result.day_reason = "crowded"
+        elif day != today and not cron_fires(after, today, today + _DAY):
+            result.day_reason = "not_today"
         shown = _midnight(shown) if shown else day
         near = self._nearby(server, runs, _own(runs, key, shown, _DAY))
         result.timeline = self._timeline(

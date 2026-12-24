@@ -17,6 +17,7 @@ import { typedConfirmMatches } from "./confirm-phrase.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Textarea } from "./textarea.js";
+import { cn } from "./utils.js";
 import { pyStrip } from "./ops-redaction.js";
 import { disabledReasonLabel } from "./ops-status.js";
 import type { OpsActionParam } from "./ops-contract.gen.js";
@@ -178,7 +179,7 @@ function ConfirmDialog({ tier, confirmPhrase, label, description, disabled, pend
   return (
     <AlertDialog onOpenChange={handleOpenChange}>
       <AlertDialogTrigger asChild>
-        <Button variant={danger ? "destructive" : "outline"} size="sm" {...triggerProps} disabled={disabled} loading={pending}>
+        <Button variant={danger ? "destructive" : "outline"} size="sm" {...triggerProps} className={cn("max-md:min-h-11", triggerProps?.className)} disabled={disabled} loading={pending}>
           {label}
         </Button>
       </AlertDialogTrigger>
@@ -206,7 +207,7 @@ export function ConfirmAction(props: ConfirmActionProps) {
   const { tier, label, disabled, pending, onConfirm, triggerProps, paramsSpec } = props;
   if (tier !== 0 || paramsSpec?.length) return <ConfirmDialog {...props} />;
   return (
-    <Button variant="outline" size="sm" {...triggerProps} disabled={disabled} loading={pending}
+    <Button variant="outline" size="sm" {...triggerProps} className={cn("max-md:min-h-11", triggerProps?.className)} disabled={disabled} loading={pending}
       onClick={() => onConfirm({ reason: null, confirm_text: null })}>{label}</Button>
   );
 }

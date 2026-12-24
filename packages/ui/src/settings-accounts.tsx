@@ -127,7 +127,7 @@ function AccountRow({ account, label, onManage }: { account: Account; label: (ro
       <span className="lg:hidden">24시간 실패 </span>{account.failures_24h}회
     </span>
     {onManage ? <span className="absolute top-3 right-0 lg:static lg:text-right">
-      <AdminButton type="button" variant="outline" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
+      <AdminButton type="button" variant="outline" className="max-md:min-h-11" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
     </span> : null}
   </li>;
 }

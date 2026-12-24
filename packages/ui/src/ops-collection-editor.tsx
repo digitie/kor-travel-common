@@ -242,9 +242,10 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
   if (!timeline || preview.blockers.length) return null;
   const day = formatDay(timeline.start);
   const today = day === formatDay(timeline.now);
+  const why = { crowded: "많이 겹치는 날의 예로 ", not_today: "오늘은 돌지 않아 " };
   return (
     <div className="grid gap-2">
-      {!today && <p className="text-xs text-kt-text-secondary">오늘은 돌지 않아 {day} 하루를 보입니다.</p>}
+      {!today && <p className="text-xs text-kt-text-secondary">{(preview.day_reason && why[preview.day_reason]) ?? ""}{day} 하루를 보입니다.</p>}
       <CollectionTimeline data={{ ...timeline, rows: overlappingRows(timeline) }} before={same ? null : preview.timeline_before} legend={false} sameDay={today} />
     </div>
   );

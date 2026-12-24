@@ -8,7 +8,7 @@
 .kt-dagster-operations .panel { min-width: 0; border: 1px solid var(--kt-border); background: var(--kt-surface-card); }
 .kt-dagster-operations .ops-card { display: grid; gap: .5rem; padding: 1rem; }
 .kt-dagster-operations .ops-card strong { font-size: 1.75rem; }
-.kt-dagster-operations small { display: block; color: var(--kt-text-secondary); overflow-wrap: anywhere; }
+.kt-dagster-operations small { display: block; color: var(--kt-text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .kt-dagster-operations .panel-head { padding: .75rem 1rem; border-bottom: 1px solid var(--kt-border); }
 .kt-dagster-operations h2 { margin: 0; font-size: 1rem; }
 .kt-dagster-operations .table-wrap { overflow-x: auto; }

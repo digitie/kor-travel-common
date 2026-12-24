@@ -110,7 +110,7 @@ export function CursorPager({ hasPrev, nextCursor, onFirst, onNext, pageSize = O
   const { firstProps, nextProps } = usePagesEndLock(mode, hasPrev, nextCursor, loading);
   return (
     <nav aria-label="목록 쪽 이동" data-slot="ops-cursor-pager" data-mode={mode} aria-busy={loading || undefined}
-      className={cn("flex flex-wrap items-center gap-2", className)}>
+      className={cn("flex flex-wrap items-center gap-2 max-md:[&_:is(button,select)]:min-h-11", className)}>
       {mode === "append" ? (
         <>
           {nextCursor

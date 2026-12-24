@@ -142,7 +142,7 @@ export function WorkItemList({
   const columns = React.useMemo<ColumnDef<OpsWorkItem>[]>(() => [
     { id: "kind", header: "종류", cell: ({ row }) => <span className="text-xs">{kindLabel(kindLabels, row.original.kind)}</span> },
     {
-      id: "target", header: "대상", meta: { rowHeader: true, wrap: true },
+      id: "target", header: "대상", meta: { rowHeader: true, wrap: true, className: "min-w-40" },
       cell: ({ row }) => {
         const item = row.original;
         return (
@@ -158,7 +158,7 @@ export function WorkItemList({
       },
     },
     {
-      id: "status", header: "상태", meta: { wrap: true },
+      id: "status", header: "상태", meta: { wrap: true, className: "min-w-24" },
       cell: ({ row }) => (
         <span className="grid gap-0.5">
           <OpsStatusBadge domain="work_item" value={row.original.status} />
@@ -295,7 +295,7 @@ const EVENT_COLUMNS: ColumnDef<OpsRunEvent>[] = [
   { id: "step", header: "단계", cell: ({ row }) => row.original.step_key ? <code className="text-xs">{row.original.step_key}</code> : "—" },
   { id: "event", header: "이벤트", cell: ({ row }) => <code className="text-xs">{row.original.event}</code> },
   {
-    id: "message", header: "message", meta: { wrap: true },
+    id: "message", header: "message", meta: { wrap: true, className: "min-w-52" },
     cell: ({ row }) => row.original.message ? <span className="whitespace-pre-wrap break-words text-xs">{row.original.message}</span> : "—",
   },
 ];
@@ -343,7 +343,7 @@ function Members({ members, links }: { members: readonly OpsWorkItemMember[]; li
         : "—",
     },
     {
-      id: "error", header: "오류", meta: { wrap: true },
+      id: "error", header: "오류", meta: { wrap: true, className: "min-w-44" },
       cell: ({ row }) => {
         const err = row.original.error;
         if (!err) return "—";

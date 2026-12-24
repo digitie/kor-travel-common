@@ -1771,6 +1771,8 @@ class OpsCollectionPreview(_Model):
     warnings: list[OpsScheduleIssue]
     timeline: OpsCollectionTimeline | None
     timeline_before: OpsTimelineRow | None
+    day_reason: Literal["crowded", "not_today"] | None = None
+    """`timeline`이 오늘이 아닌 날을 그린 이유. 많이 겹치는 날이거나, 오늘 하루 돌지 않는다."""
     revision: int
 
 

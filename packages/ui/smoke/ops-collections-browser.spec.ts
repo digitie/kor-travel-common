@@ -71,7 +71,7 @@ for (const width of [1280, 1440]) {
   test(`옆 메뉴를 펼쳐도 수집 표가 가로로 넘치지 않는다 (${width}px)`, async ({ page }) => {
     await open(page, { width, large: false });
     const table = page.getByRole("table", { name: "수집", exact: true });
-    await expect(table.getByText("대상마다 앱에서 정하는 간격")).toBeVisible();
+    await expect(table.getByText("대상마다 앱에서 정하는 간격").filter({ visible: true })).toHaveCount(2);
     expect(await table.evaluate((node) => node.parentElement!.scrollWidth - node.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
   });
 }

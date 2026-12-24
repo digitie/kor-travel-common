@@ -63,7 +63,7 @@ function lockedText(item: OpsCollection): string | null {
 
 function ChangeButton({ item, onEdit }: { item: OpsCollection; onEdit?: (edit: Edit) => void }) {
   if (!onEdit || lockedText(item) || !canEdit(item)) return null;
-  return <Button variant="outline" size="sm" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
+  return <Button variant="outline" size="sm" className="max-md:min-h-11" aria-label={`${item.label} 주기 바꾸기`} onClick={() => onEdit({ item })}>바꾸기</Button>;
 }
 
 function CollectionTable({ items, now, links, onEdit }: {

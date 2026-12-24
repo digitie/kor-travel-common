@@ -91,7 +91,7 @@ function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handl
   const trimmedMemo = memo.trim();
   const memoLocked = ackBusy || Boolean(ack?.disabled_reason);
   return (
-    <div className="grid gap-2" data-slot="failure-inbox-actions">
+    <div className="grid gap-2 max-md:[&_:is(input,select)]:min-h-11" data-slot="failure-inbox-actions">
       {ack && (
         <div className="grid gap-1">
           <Label htmlFor={`${id}-memo`} className="text-xs">확인 메모(선택)</Label>
@@ -147,7 +147,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
   const columns = React.useMemo<ColumnDef<OpsFailureSignature>[]>(() => [
     { id: "state", header: "상태", cell: ({ row }) => <OpsStatusBadge domain="alert" value={row.original.state} /> },
     {
-      id: "signature", header: "서명", meta: { rowHeader: true, wrap: true },
+      id: "signature", header: "서명", size: 208, meta: { rowHeader: true, wrap: true, className: "min-w-52" },
       cell: ({ row }) => {
         const item = row.original;
         return (
@@ -170,7 +170,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
     {
       id: "seen", header: "발생",
       cell: ({ row }) => (
-        <span className="grid gap-0.5 text-xs">
+        <span className="grid gap-0.5 text-xs whitespace-nowrap">
           <span>처음 <KstTime value={row.original.first_seen_at} relative /></span>
           <span>마지막 <KstTime value={row.original.last_seen_at} relative /></span>
           {row.original.last_run_id && <OpsLink href={links?.run?.(row.original.last_run_id)} className="font-mono text-muted-foreground" label="마지막 실패 실행">마지막 실행</OpsLink>}
@@ -190,7 +190,7 @@ export function FailureInbox({ actionStore, snapshotVersion, listSources = NO_SO
       ),
     },
     {
-      id: "ack", header: "확인·음소거", meta: { wrap: true },
+      id: "ack", header: "확인·음소거", size: 176, meta: { wrap: true, className: "min-w-44" },
       cell: ({ row }) => {
         const { ack, mute_until: muteUntil } = row.original;
         if (!ack && !muteUntil) return "—";
