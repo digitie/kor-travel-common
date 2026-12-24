@@ -32,15 +32,15 @@ const openers = new WeakMap<Element, HTMLElement>();
 
 /** 연 요소, 그 요소가 든 창을 연 요소의 차례. 메뉴에서 상세를 열면 메뉴가 먼저 사라지므로 메뉴를 연 단추까지 기억한다. */
 function openerChain(active: Element | null): HTMLElement[] {
-  const chain: HTMLElement[] = [];
+  const chain = new Set<HTMLElement>();
   let node = active instanceof HTMLElement && active !== document.body ? active : undefined;
-  while (node && !chain.includes(node)) {
-    chain.push(node);
+  while (node && !chain.has(node)) {
+    chain.add(node);
     let box = node.parentElement;
     while (box && !openers.has(box)) box = box.parentElement;
     node = box ? openers.get(box) : undefined;
   }
-  return chain;
+  return [...chain];
 }
 
 /**

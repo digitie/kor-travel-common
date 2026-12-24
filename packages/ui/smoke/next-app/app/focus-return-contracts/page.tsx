@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHeader, DetailSheetTitle } from "@kor-travel/ui/detail-sheet";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@kor-travel/ui/popover";
 
@@ -12,7 +12,15 @@ export default function Page() {
   const [menu, setMenu] = useState(false);
   const map = useRef<HTMLDivElement>(null);
   const [marker, setMarker] = useState(false);
-  const show = (name: string, byMarker = false) => { setMarker(byMarker); setPlace(name); };
+  const pin = useRef<HTMLDivElement>(null);
+  const show = (name: string) => { setMarker(false); setPlace(name); };
+  // 지도 라이브러리처럼 DOM에 직접 듣는다. 마커는 초점을 받지 못한다.
+  useEffect(() => {
+    const element = pin.current;
+    const pick = () => { setMarker(true); setPlace("마커 장소"); };
+    element?.addEventListener("click", pick);
+    return () => element?.removeEventListener("click", pick);
+  }, []);
   return (
     <main className="grid justify-items-start gap-4 p-4">
       <h1 className="text-lg font-semibold">초점이 돌아가는 자리</h1>
@@ -31,8 +39,7 @@ export default function Page() {
       </Popover>
       <button type="button" onClick={() => show("첫 장소")}>상세 열기</button>
       <div ref={map} tabIndex={-1} data-testid="map" className="relative h-[30rem] w-full overflow-hidden bg-kt-surface-subtle">
-        {/* 지도 마커처럼 초점을 받지 못하는 것. */}
-        <div data-testid="marker" className="absolute top-2 right-2 size-11 bg-kt-brand" onClick={() => show("마커 장소", true)} />
+        <div ref={pin} data-testid="marker" className="absolute top-2 right-2 size-11 bg-kt-brand" />
         <DetailSheet open={place !== undefined} contentKey={place} onClose={() => setPlace(undefined)} finalFocus={marker ? map : undefined}>
           <DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
           <DetailSheetBody>
