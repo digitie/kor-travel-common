@@ -264,7 +264,7 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 
 ## 지도에 함께 쓰는 작은 함수
 
-- `cluster-zoom`의 `useClusterZoom(scopeKey, options?)`: 묶음을 눌러 확대한 뒤 보이는 지점과 묶음의 수를 한 번 읽어 준다. `begin(map, { center, zoom })`을 지도를 옮기기 직전에 부른다. 조회를 시작할 때 `token(map)`을 받아 두고, 결과를 화면에 넣은 뒤 `settle(token)`, 실패하면 `cancel(token)`을 부른다. 새로 조회하지 않는 지도는 `begin`에 `{ local: true }`를 준다. `status`를 지도 옆에 그린다. 초점은 앱이 `begin` 전에 `focusClusterCanvas`로 옮긴다.
+- `cluster-zoom`의 `useClusterZoom(scopeKey, options?)`: 묶음을 눌러 확대한 뒤 보이는 지점과 묶음의 수를 한 번 읽어 준다. `begin(map, { center, zoom })`을 지도를 옮기기 직전에 부른다. `center`는 옮긴 뒤 지도의 가운데다. 시트에 가린 만큼 비켜 옮기면 비킨 값을 준다. 조회를 시작할 때 `token(map)`을 받아 두고, 결과를 화면에 넣은 뒤 `settle(token)`, 실패하면 `cancel(token)`을 부른다. 새로 조회하지 않는 지도는 `begin`에 `{ local: true }`를 준다. `status`를 지도 옆에 그린다. 초점은 앱이 `begin` 전에 `focusClusterCanvas`로 옮긴다.
 - `user-position`의 `requestUserPosition({ signal, limitMs })`: 예외 대신 `{ ok: true, position }`이나 `{ ok: false, reason }`을 준다. `cancelled`는 안내하지 않는다. 문구와 국내 판정은 앱이 정한다.
 - `map-directions`의 `directionsLinks(place, { appName })`, `mapSearchLinks(query)`, `kakaoPlaceLink(place)`: 주소만 만든다. PC에서는 `naverApp` 대신 `naverWeb`을 쓴다.
 - `share-text`의 `shareText(data, copy?)`와 `copyText(text)`: `shared`, `copied`, `cancelled`, `unsupported`, `failed` 가운데 하나를 준다. 누른 자리에서 바로 부른다.
