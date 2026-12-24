@@ -5,9 +5,9 @@
 "use client";
 
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
-import type { OpsCollectionTimeline, OpsTimelineRow } from "./ops-contract.js";
+import type { OpsCollectionTimeline, OpsTimelineLoop, OpsTimelineRow } from "./ops-contract.js";
 import { Button } from "./button.js";
-import { TIMELINE_BINS, crowdedBands, formatDay, timelineBins } from "./ops-collection-model.js";
+import { TIMELINE_BINS, crowdedBands, formatDay, formatEvery, timelineBins } from "./ops-collection-model.js";
 import { formatKst } from "./ops-time-format.js";
 import { cn } from "./utils.js";
 
@@ -79,6 +79,18 @@ function TimelineRow({ row, label, tone = row.own ? "own" : "other", scale, mark
   );
 }
 
+/** 앱 안에서 도는 수집. 회차가 너무 많아 하루를 잇는 한 줄로 보인다. 겹침에는 세지 않는다. */
+function LoopRow({ label, interval_seconds: seconds, enabled }: OpsTimelineLoop) {
+  const text = `${formatEvery(seconds)}마다`;
+  return (
+    <li data-slot="collection-timeline-loop" className={GRID}>
+      <span className="truncate pt-1 text-xs sm:pt-0" title={label}>{label}</span>
+      {enabled === false ? <span className="min-w-0 py-0.5 text-xs text-kt-text-secondary sm:leading-5">꺼 둠 ({text})</span>
+        : <span className="my-0.5 min-w-0 rounded-xs border border-kt-info bg-kt-info-tint px-1.5 text-xs text-kt-text-primary">{text}{enabled === null && " (켜져 있는지 읽지 못함)"}</span>}
+    </li>
+  );
+}
+
 function CountChart({ data, bins, marks }: { data: OpsCollectionTimeline; bins: readonly number[]; marks: ReactNode }) {
   const max = Math.max(...bins);
   return (
@@ -141,19 +153,24 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
     ...(before ? [{ row: before, label: "바꾸기 전", tone: "before" as const }] : []),
     ...data.rows.map((row, index) => (before && index === 0 ? { row, label: "바꾼 뒤" } : { row })),
   ];
+  const loops = data.loops ?? [];
   const firstOther = rows.findIndex(({ row }) => !row.own);
+  const own = firstOther < 0 ? rows : rows.slice(0, firstOther);
+  const line = (one: Row, divided = false) => (
+    <TimelineRow key={`${one.label ?? ""}|${one.row.app}|${one.row.schedule}`} {...one} scale={{ origin, span }} marks={marks} sameDay={sameDay} divided={divided} />
+  );
   return (
     <div data-slot="collection-timeline" className="min-w-0">
       <CountChart data={data} bins={bins} marks={marks} />
       {folded && (
         <Button variant="outline" size="sm" className="mt-2 w-full md:hidden" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-          {open ? "수집별 시간표 접기" : `수집별 시간표 보기 (${rows.length}개)`}
+          {open ? "수집별 시간표 접기" : `수집별 시간표 보기 (${rows.length + loops.length}개)`}
         </Button>
       )}
       <ul id={id} className={cn("m-0 list-none p-0", !open && "max-md:hidden")}>
-        {rows.map((one, index) => (
-          <TimelineRow key={`${one.label ?? ""}|${one.row.app}|${one.row.schedule}`} {...one} scale={{ origin, span }} marks={marks} sameDay={sameDay} divided={index === firstOther && index > 0} />
-        ))}
+        {own.map((one) => line(one))}
+        {loops.map((loop) => <LoopRow key={loop.schedule} {...loop} />)}
+        {rows.slice(own.length).map((one, index) => line(one, index === 0 && own.length + loops.length > 0))}
       </ul>
       {/* 좁은 화면에서 글자를 크게 하면 18시와 24시가 겹쳐 18시를 뺀다. */}
       <div aria-hidden="true" className={GRID}>
