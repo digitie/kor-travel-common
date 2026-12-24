@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import fmean, median
@@ -358,48 +358,21 @@ class World:
         같은 이름의 수집을 바꾼 것으로 본다. 이 계산에 없는 이름이면 ``KeyError``다.
         """
         table, limit = self._table, self.limit
-        at = {item.key: i for i, item in enumerate(table.jobs)}
-        if is_brief(job) and job.key not in at:
+        if is_brief(job) and all(item.key != job.key for item in table.jobs):
             return None, self._late({})
-        mine = at[job.key]
-        fires, first, last = table.fires, table.first, table.last
+        mine, first, last = self._at(job), table.first, table.last
         moments = [] if is_brief(job) else table.moments(job.cron)
-        samples, size = _seconds(job), len(fires)
-        merged = [fire for fire in fires if fire[2] != mine]
-        merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
-        merged.sort()
-        times = [fire[0] for fire in merged]
-        # 이 수집이 돌던 때와 새로 도는 때. 여기서만 달라진다.
-        touched = sorted({*moments, *table.mine[mine]})
         tally = _Tally(table, limit, [i == mine for i in range(len(table.jobs))])
         moved: Counter[int] = Counter()
-        for repeat, played in enumerate(self._played):
-            if stop is not None and stop():
-                raise ForecastStopped
-            lengths = played.lengths + _draw(job, samples, len(moments), repeat)
-            cuts = played.cuts
+        for repeat, played, parts in self._again(job, mine, moments, stop):
             crowded: set[tuple[int, int]] = set()
             gone: list[tuple[int, int]] = []
             came: list[tuple[int, int]] = []
-            done = -1
-            for when in touched:
-                if when < done or not merged:
-                    continue
-                cut = bisect_right(cuts.times, when) - 1
-                while cut >= 0 and cuts.has(cut, mine):
-                    cut -= 1
-                since = cuts.times[cut] if cut >= 0 else -1
-                index = bisect_left(times, since)
-                if index == len(merged):
-                    done = _END
-                else:
-                    runs, _, done, top = table.queue.replay(
-                        merged, lengths, index, cuts, cut, mine
-                    )
-                    if len(runs) > 1:
-                        came += _late(runs, first, last)
-                    if top >= limit:
-                        tally.crowd(runs, repeat, crowded)
+            for since, done, runs, top in parts:
+                if len(runs) > 1:
+                    came += _late(runs, first, last)
+                if top >= limit:
+                    tally.crowd(runs, repeat, crowded)
                 late = played.late
                 gone += late[bisect_left(late, (since,)):bisect_left(late, (done,))]
             tally.close(crowded, {
@@ -410,6 +383,60 @@ class World:
         found = self._late(moved)
         found.pop(job.key, None)
         return tally.forecast(job, mine, moments, self.repeats), found
+
+    def around(self, job: PlannedJob) -> list[list[PlannedRun]]:
+        """``job``을 그 주기로 돌릴 때 달라지는 동안마다, 첫 번째 계산의 회차.
+
+        그 수집의 모든 회차가 들어 있다. 끊은 때에 걸친 회차는 두 곳에 나올 수 있어 따로 돌려준다.
+        """
+        table, mine = self._table, self._at(job)
+        jobs = [job if i == mine else item for i, item in enumerate(table.jobs)]
+        _, _, parts = next(self._again(job, mine, table.moments(job.cron), None))
+        return [
+            [
+                PlannedRun(
+                    jobs[i], table.at(max(fire, 0)), table.at(max(began, 0)), table.at(finish)
+                )
+                for fire, began, finish, i in runs
+            ]
+            for _, _, runs, _ in parts if any(run[3] == mine for run in runs)
+        ]
+
+    def _at(self, job: PlannedJob) -> int:
+        return {item.key: i for i, item in enumerate(self._table.jobs)}[job.key]
+
+    def _again(
+        self, job: PlannedJob, mine: int, moments: Sequence[int],
+        stop: Callable[[], bool] | None,
+    ) -> Iterator[tuple[int, _Played, list[tuple[int, int, list[Span], int]]]]:
+        """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수)."""
+        table = self._table
+        samples, size = _seconds(job), len(table.fires)
+        merged = [fire for fire in table.fires if fire[2] != mine]
+        merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
+        merged.sort()
+        times = [fire[0] for fire in merged]
+        # 이 수집이 돌던 때와 새로 도는 때. 여기서부터 달라진다.
+        touched = sorted({*moments, *table.mine[mine]})
+        for repeat, played in enumerate(self._played):
+            if stop is not None and stop():
+                raise ForecastStopped
+            lengths = played.lengths + _draw(job, samples, len(moments), repeat)
+            cuts, parts, done = played.cuts, [], -1
+            for when in touched:
+                if when < done or not merged:
+                    continue
+                cut = bisect_right(cuts.times, when) - 1
+                while cut >= 0 and cuts.has(cut, mine):
+                    cut -= 1
+                since = cuts.times[cut] if cut >= 0 else -1
+                index = bisect_left(times, since)
+                if index == len(merged):
+                    parts.append((since, _END, [], 0))
+                    break
+                runs, _, done, top = table.queue.replay(merged, lengths, index, cuts, cut, mine)
+                parts.append((since, done, runs, top))
+            yield repeat, played, parts
 
     def _move(
         self, moved: Counter[int], late: Sequence[tuple[int, int]],

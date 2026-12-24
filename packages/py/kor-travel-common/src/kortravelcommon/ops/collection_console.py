@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from bisect import bisect_left
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
@@ -147,8 +146,6 @@ _BREATH = 0.001
 """계산이 한 번 끝날 때마다 쉬는 초."""
 _MUCH_MORE = 0.24
 """다른 수집이 늦는 날의 비율이 이만큼 늘면 알린다. 사흘에 하루쯤이다."""
-_QUEUE = timedelta(hours=1)
-"""드물게 도는 수집의 둘레를 볼 때 줄을 서서 밀리는 시간까지 넉넉히 잡는 폭."""
 _LATER_DAYS = 31
 """이만큼 앞까지, 다음 주에는 돌지 않는 수집과 겹치는 날을 찾는다."""
 
@@ -379,6 +376,7 @@ class _Outlook:
     _answers: dict[tuple[PlannedJob, datetime], tuple[
         Forecast | None, dict[tuple[str, str], float]
     ]] = field(default_factory=dict)
+    _later: dict[datetime, World] = field(default_factory=dict)
     made: float = field(default_factory=monotonic)
 
     def fits(self, server: _Server) -> bool:
@@ -391,6 +389,26 @@ class _Outlook:
             monotonic() - self.made < _OUTLOOK_SECONDS and old.limits == server.limits
             and [_enough(job) for job in old.jobs] == [_enough(job) for job in server.jobs]
         )
+
+    def later(self, job: PlannedJob, start: datetime, days: int) -> list[list[PlannedRun]]:
+        """``start``부터 평소 시간으로 한 번 계산한, ``job``의 회차가 든 동안들. ``job``만 오래 걸릴
+        때로 센다. 줄이 길면 멀리 떨어진 회차와도 겹치므로 드문 수집의 둘레만 보지 않는다."""
+        slow = replace(job, seconds=job.long_seconds or job.seconds, samples=())
+        world = self.month(start, days)
+        if world.knows(slow):
+            return world.around(slow)
+        jobs = [*(item for item in self.server.jobs if item.key != job.key), job]
+        return [self.server.near(jobs, start, job.key, timedelta(days=days))]
+
+    def month(self, start: datetime, days: int) -> World:
+        if start not in self._later:
+            server = self.server
+            assert server.limit is not None
+            self._later = {start: World(
+                [replace(item, samples=()) for item in server.jobs], start, days,
+                total=server.total, limit=server.limit, repeats=1,
+            )}
+        return self._later[start]
 
     def job(self, job: PlannedJob) -> PlannedJob:
         """계산해 둔 답과 같은 기록을 쓴다. 꺼 둔 수집은 그대로다."""
@@ -638,7 +656,7 @@ class CollectionConsole:
         self._outlook: _Outlook | None = None
         self._desk = _Desk()
         self._looking: asyncio.Task[None] | None = None
-        self._looking_for: list[tuple[tuple[str, str], str]] = []
+        self._looking_for: tuple[object, ...] = ()
         self._advising: asyncio.Task[None] | None = None
         self._asked: dict[tuple[str, str], str] = {}
         """계정과 수집마다 창에서 마지막으로 고른 주기."""
@@ -697,14 +715,15 @@ class CollectionConsole:
             return None
         day = _midnight(self._now())
         crons = _crons(server)
+        asked = (crons, server.limits)
         old = self._usable(server)
         if old is None or old.day != day or not old.fits(server):
             looking = self._looking
-            if looking is None or self._looking_for != crons:
+            if looking is None or self._looking_for != asked:
                 for task in (looking, self._advising):
                     if task is not None:
                         task.cancel()
-                self._looking_for = crons
+                self._looking_for = asked
                 looking = self._looking = asyncio.create_task(
                     self._look_ahead(server, crons, day)
                 )
@@ -765,6 +784,9 @@ class CollectionConsole:
         """추천 주기의 회차 수. 창의 계산이 사이에 끼어들 수 있게 수집마다 자리를 비운다."""
         server, found = outlook.server, {}
         try:
+            # 창을 처음 열 때 기다리지 않게 미리 계산한다.
+            later = outlook.world.start + timedelta(days=_FORECAST_DAYS)
+            await self._desk.run(lambda _stop: outlook.month(later, _LATER_DAYS - _FORECAST_DAYS))
             for job in server.jobs:
                 spec = self._specs.get(job.name) if job.app == self._location else None
                 if spec is None or not _enough(job) or _too_short(job):
@@ -1359,7 +1381,7 @@ class CollectionConsole:
                 )
             warnings += self._others_wait(server, outlook, waits)
             warnings += self._later_overlap(
-                server, changed, key, _window(counted(after), now)[0], will
+                server, outlook, asked, _window(counted(after), now)[0], will
             )
 
         def often(found: Forecast | None) -> OpsCollectionOften | None:
@@ -1458,44 +1480,25 @@ class CollectionConsole:
         )]
 
     def _later_overlap(
-        self, server: _Server, jobs: Sequence[PlannedJob], key: tuple[str, str], start: datetime,
+        self, server: _Server, outlook: _Outlook, own: PlannedJob, start: datetime,
         soon: Forecast | None,
     ) -> list[OpsScheduleIssue]:
-        """한 달 안에서, 앞의 7일에는 돌지 않는 수집과 많이 겹치는 날. 평소 시간으로 한 번만, 그런
-        수집이 도는 때의 둘레만 계산한다."""
+        """한 달 안에서, 앞의 7일에는 돌지 않는 수집과 많이 겹치는 날. 평소 시간으로 한 번만
+        계산한다."""
         week = start + timedelta(days=_FORECAST_DAYS)
-        seldom = [
-            job for job in jobs if job.key != key and not fires_between(job.cron, start, week)
-        ]
-        if not seldom:
+        rare = {
+            job.key for job in outlook.server.jobs
+            if job.key != own.key and not fires_between(job.cron, start, week)
+        }
+        if not rare:
             return []
-        rare = {job.key for job in seldom}
-        span = timedelta(days=_LATER_DAYS) - _WEEK
-        own = next(job for job in jobs if job.key == key)
-        reach = timedelta(seconds=max(own.seconds, own.long_seconds or 0)) + _QUEUE
-        mine = fires_between(own.cron, week, week + span)
-        parts: list[list[datetime]] = []
-        for fire, length in sorted(
-            (fire, job.seconds) for job in seldom
-            for fire in fires_between(job.cron, week, week + span)
-        ):
-            since, until = fire - reach, fire + timedelta(seconds=length) + reach
-            at = bisect_left(mine, since)
-            if at == len(mine) or mine[at] >= until:
-                continue
-            if parts and since <= parts[-1][1] + _QUEUE:
-                parts[-1][1] = max(parts[-1][1], until)
-            else:
-                parts.append([since, until])
+        span = timedelta(days=_LATER_DAYS - _FORECAST_DAYS)
         known = {_hhmm(fire) for fire in soon.crowded_fires()} if soon is not None else set()
-        # 나눠 센 두 구간에 걸친 회차는 하나로 본다.
-        found = list({
-            run.fire: run for since, until in parts
-            for run in self._crowded(
-                server, key[1], week, server.near(jobs, since, key, until - since), span=span
-            )
+        found = [
+            run for runs in outlook.later(own, week, span.days)
+            for run in self._crowded(server, own.name, week, runs, span=span)
             if run.crowded and rare & set(run.others) and _hhmm(run.fire) not in known
-        }.values())
+        ]
         if not found:
             return []
         names = _names(sorted({
