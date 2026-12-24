@@ -128,13 +128,20 @@ class Cuts:
     limit: int
     """그 순간에 이만큼 돌고 있었으면 끊지 않는다. 겹친 구간을 나누지 않기 위해서다."""
     times: list[int] = field(default_factory=list)
-    running: list[tuple[tuple[int, int], ...]] = field(default_factory=list)
-    """그때 돌던 (끝나는 때, 수집 번호). 앞으로의 계산은 이것과 남은 회차로만 정해진다."""
+    running: list[tuple[int, ...]] = field(default_factory=list)
+    """그때 돌던 수집(`RunQueue`의 표기). 앞으로의 계산은 이것과 남은 회차로만 정해진다."""
+
+    def has(self, cut: int, job: int) -> bool:
+        return any(run & _JOB == job for run in self.running[cut])
 
 
 _CUT_GAP = 120
 _CUT_RUNNING = 2
 _NEVER = 1 << 62
+# 도는 수집은 (끝나는 때, 수집 번호)를 정수 하나로 적는다. 비교가 빠르고, 오래 쥐고 있어도 쓰레기
+# 수집이 훑지 않는다.
+_BITS = 16
+_JOB = (1 << _BITS) - 1
 
 
 class RunQueue:
@@ -185,11 +192,13 @@ class RunQueue:
         found, index, now, top = self._play(
             fires, lengths, index, since, running, None, cuts, changed
         )
-        return [(-1, since, end, i) for end, i in running] + found, index, now, top
+        return [
+            *((-1, since, run >> _BITS, run & _JOB) for run in running), *found
+        ], index, now, top
 
     def _play(
         self, fires: Sequence[Fire], lengths: Sequence[int], index: int, now: int,
-        before: Sequence[tuple[int, int]],
+        before: Sequence[int],
         behind: dict[tuple[int, int], tuple[int, ...]] | None, cuts: Cuts | None,
         changed: int | None,
     ) -> tuple[list[Span], int, int, int]:
@@ -199,9 +208,9 @@ class RunQueue:
         count = len(fires)
         waiting: list[tuple[int, int, int, int]] = []
         running = list(before)  # 차례대로라 그대로 힙이다.
-        for _, i in running:
-            active[i] = True
-            for slot in slots[i]:
+        for run in running:
+            active[run & _JOB] = True
+            for slot in slots[run & _JOB]:
                 used[slot] += 1
         found: list[Span] = []
         top = len(running)
@@ -211,8 +220,9 @@ class RunQueue:
         after = now + 1 if changed is not None else marks[-1] + _CUT_GAP if marks else now
         while True:
             busy = len(running)
-            while running and running[0][0] <= now:
-                _, i = heappop(running)
+            ended = (now + 1) << _BITS
+            while running and running[0] < ended:
+                i = heappop(running) & _JOB
                 active[i] = False
                 for slot in slots[i]:
                     used[slot] -= 1
@@ -231,9 +241,9 @@ class RunQueue:
                         and cuts.running[at] == tuple(sorted(running))
                         and not active[changed]
                     ):
-                        for _, i in running:
-                            active[i] = False
-                            for slot in slots[i]:
+                        for run in running:
+                            active[run & _JOB] = False
+                            for slot in slots[run & _JOB]:
                                 used[slot] -= 1
                         return found, index, now, top
             # 줄이 비어 있으면 온 차례대로 바로 시작해 본다.
@@ -252,7 +262,7 @@ class RunQueue:
                         for slot in slots[i]:
                             used[slot] += 1
                         finish = now + lengths[number]
-                        heappush(running, (finish, i))
+                        heappush(running, finish << _BITS | i)
                         found.append((fire, now, finish, i))
                         continue
                 waiting.append((order, fire, i, number))
@@ -281,13 +291,13 @@ class RunQueue:
                     for slot in slots[i]:
                         used[slot] += 1
                     finish = now + lengths[number]
-                    heappush(running, (finish, i))
+                    heappush(running, finish << _BITS | i)
                     found.append((fire, now, finish, i))
                 waiting = left
                 if len(running) > top:
                     top = len(running)
             if running:
-                now = running[0][0]
+                now = running[0] >> _BITS
                 if index < count and fires[index][0] < now:
                     now = fires[index][0]
             elif changed is None or index == count:
@@ -295,12 +305,12 @@ class RunQueue:
             else:
                 now = fires[index][0]
 
-    def _ahead(self, running: Sequence[tuple[int, int]], i: int) -> tuple[int, ...]:
+    def _ahead(self, running: Sequence[int], i: int) -> tuple[int, ...]:
         """``i``가 기다리는 자리를 쓰고 있는 수집. 늦게 끝나는 것이 앞이다."""
         full = {slot for slot in self.slots[i] if self.used[slot] >= self.sizes[slot]}
         return tuple(
-            other for _, other in sorted(running, key=lambda run: run[0], reverse=True)
-            if not full or full & set(self.slots[other])
+            run & _JOB for run in sorted(running, key=lambda run: run >> _BITS, reverse=True)
+            if not full or full & set(self.slots[run & _JOB])
         )
 
 

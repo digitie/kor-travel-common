@@ -386,7 +386,7 @@ class World:
                 if when < done or not merged:
                     continue
                 cut = bisect_right(cuts.times, when) - 1
-                while cut >= 0 and any(i == mine for _, i in cuts.running[cut]):
+                while cut >= 0 and cuts.has(cut, mine):
                     cut -= 1
                 since = cuts.times[cut] if cut >= 0 else -1
                 index = bisect_left(times, since)
