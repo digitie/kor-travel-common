@@ -2,18 +2,32 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/popover.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 공통 패키지 경로·아이콘·표현 계약 연결; 2026-12-25 — 트리거 없이 열거나 빈 자리를 눌러 닫아도 초점을 연 자리로 되돌린다
+// Modified: 2026-11-11 — 공통 패키지 경로·아이콘·표현 계약 연결; 2026-12-25 — 트리거 없이 열거나 빈 자리를 눌러 닫아도 초점을 연 자리로 되돌리고, backDismiss로 뒤로 가기에 닫힌다
 "use client";
 
 import * as React from "react"
+import { useBackDismissRoot } from "./back-dismiss-root.js"
 import { useDialogFocusReturn } from "./dialog-focus-return.js"
 import { cn } from "./utils.js"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
+type PopoverRootProps = React.ComponentProps<typeof PopoverPrimitive.Root>
+
+function BackDismissPopover({ enabled, ...props }: PopoverRootProps & { enabled: boolean }) {
+  return <PopoverPrimitive.Root data-slot="popover" {...useBackDismissRoot(props, enabled)} />
+}
+
+/**
+ * `backDismiss`를 켜면 뒤로 가기로 이 풍선만 닫는다. 기본은 끔이다. 휴대폰에서만 켜려면 `backDismiss={mobile}`처럼
+ * true나 false를 늘 준다. 열린 채 바꿔도 된다.
+ */
 function Popover({
+  backDismiss,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+}: PopoverRootProps & { backDismiss?: boolean }) {
+  return backDismiss === undefined
+    ? <PopoverPrimitive.Root data-slot="popover" {...props} />
+    : <BackDismissPopover enabled={backDismiss} {...props} />
 }
 
 function PopoverTrigger({

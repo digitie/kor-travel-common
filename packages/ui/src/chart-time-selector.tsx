@@ -33,11 +33,19 @@ export interface ChartTimeSelectorProps<T extends TimeKey> {
   stepButtons?: boolean;
 }
 
-/** 차트의 이미지 역할 영역 바깥에 놓는다. 시점이 사라지면 다른 값으로 이동하지 않고 해제한다. */
-export function ChartTimeSelector<T extends TimeKey>({
-  label, times, selected, onChange, renderValue, clearOnEscape, toggleOnClick, stepButtons,
-}: ChartTimeSelectorProps<T>) {
-  const hintId = useId();
+export interface ChartTimeKeysOptions<T extends TimeKey> {
+  /** 과거에서 최신 순. */
+  times: readonly T[];
+  selected: T | null;
+  onChange: (time: T | null) => void;
+  clearOnEscape?: boolean;
+}
+
+/**
+ * 화살표, Home, End로 시점을 고르는 동작만 맡는다. 단추와 문구는 앱이 그리고 `onKeyDown`을 단추에 준다.
+ * 고른 시점이 목록에서 사라지면 다른 시점으로 옮기지 않고 해제한다. `active`는 목록에 있는 선택만이다.
+ */
+export function useChartTimeKeys<T extends TimeKey>({ times, selected, onChange, clearOnEscape }: ChartTimeKeysOptions<T>) {
   const missing = selected !== null && !times.includes(selected);
   const active = missing ? null : selected;
   useEffect(() => {
@@ -48,7 +56,7 @@ export function ChartTimeSelector<T extends TimeKey>({
     if (next !== active) onChange(next);
   }
 
-  function move(event: KeyboardEvent<HTMLButtonElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const key = event.key;
     if (key === "Escape" && clearOnEscape && active !== null) {
@@ -61,6 +69,16 @@ export function ChartTimeSelector<T extends TimeKey>({
     }
   }
 
+  return { active, select, onKeyDown };
+}
+
+/** 차트의 이미지 역할 영역 바깥에 놓는다. 시점이 사라지면 다른 값으로 이동하지 않고 해제한다. */
+export function ChartTimeSelector<T extends TimeKey>({
+  label, times, selected, onChange, renderValue, clearOnEscape, toggleOnClick, stepButtons,
+}: ChartTimeSelectorProps<T>) {
+  const hintId = useId();
+  const { active, select, onKeyDown } = useChartTimeKeys({ times, selected, onChange, clearOnEscape });
+
   // 경계에 도착해도 포커스가 사라지지 않게 한다. 같은 시각을 다시 선택하면 select가 무시한다.
   const previous = stepButtons ? nextChartTime(times, active, "ArrowLeft") : null;
   const next = stepButtons ? nextChartTime(times, active, "ArrowRight") : null;
@@ -72,7 +90,7 @@ export function ChartTimeSelector<T extends TimeKey>({
         aria-describedby={hintId}
         aria-pressed={toggleOnClick ? active !== null : undefined}
         onClick={() => select(toggleOnClick && active !== null ? null : nextChartTime(times, active, "End"))}
-        onKeyDown={move}
+        onKeyDown={onKeyDown}
       >
         {label}
       </Button>
@@ -80,12 +98,12 @@ export function ChartTimeSelector<T extends TimeKey>({
         <>
           <Button type="button" variant="outline" size="sm" disabled={!times.length}
             aria-label={label + " 이전 시점"} aria-disabled={previous === active}
-            onKeyDown={move} onClick={() => select(previous)}>
+            onKeyDown={onKeyDown} onClick={() => select(previous)}>
             이전
           </Button>
           <Button type="button" variant="outline" size="sm" disabled={!times.length}
             aria-label={label + " 다음 시점"} aria-disabled={next === active}
-            onKeyDown={move} onClick={() => select(next)}>
+            onKeyDown={onKeyDown} onClick={() => select(next)}>
             다음
           </Button>
         </>

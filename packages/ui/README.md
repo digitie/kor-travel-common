@@ -118,6 +118,8 @@ function Search({ initial, revision, submit }) {
 
 - 계정 변경, 초기화, 후보 선택처럼 초안을 교체할 때만 새 revision을 발급한다. 문자열 또는 유한한 정수로 만들고 재사용하지 않는다. 입력의 key에 inputKey를 연결해 종료 전 조합 이벤트를 격리한다. 일반 응답은 입력을 바꾸지 않는다. 검색 결과에는 요청 취소와 최신 요청 판정을 따로 적용한다.
 - `@kor-travel/ui/chart-time-selector`의 `ChartTimeSelector`에는 오름차순 times와 selected, onChange, label, renderValue를 전달한다. 실제 차트의 이미지 영역 밖에 두고 시각·단위·결측 여부를 읽도록 한다. 값이 사라지면 선택을 해제한다. 모달의 Escape 처리와 겹치면 clearOnEscape를 끈다.
+- 단추와 문구를 앱이 그리는 차트는 같은 파일의 `useChartTimeKeys({ times, selected, onChange, clearOnEscape })`를 쓴다. 돌려받은 `onKeyDown`을 단추에 주고 `active`로 고른 시점을 보인다.
+- canvas 차트의 색은 `@kor-travel/ui/chart-colors`의 `useChartColors(host, ["--brand", "--text-secondary"])`로 읽는다. `host`는 색 변수가 정해진 요소의 ref다. 같은 순서의 배열을 돌려주고 밝은·어두운 화면이 바뀌면 다시 읽는다. 처음에는 빈 배열이다.
 - `@kor-travel/ui/map-marker-skip`의 `MapMarkerSkipLink`와 `MapMarkerSkipTarget`을 실제 마커 목록 앞뒤에 둔다. 지도별로 고유한 ID를 targetId와 id에 각각 지정한다. 포털이 사용하는 DOM 순서와 키보드 탭 이동, 이동 전후 스크롤 위치를 확인한다.
 
 ## 표(`virtual-table`)
@@ -150,7 +152,8 @@ useBackDismiss({ open: menuOpen && isMobile, onDismiss: () => setMenuOpen(false)
   - 주소로 연 창을 닫기 버튼으로 닫은 뒤의 첫 뒤로 가기는 화면을 바꾸지 않을 수 있다.
   - 창을 닫는 `popstate`가 먼저 등록된 라우터와 앱의 처리기에도 온다. 앱의 처리기는 이 이동으로 화면을 바꾸거나 지도 위치를 되돌리지 않아야 한다.
 - 저장하지 않은 내용이 있으면 `onDismiss`(또는 `onOpenChange`)에서 닫지 않고 확인 창을 연다. 창이 열린 채면 방문 기록도 되돌아간다. 확인 창에도 `backDismiss`를 켜면 다음 뒤로 가기는 확인 창만 닫는다.
-- `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
+- `Dialog`와 `AlertDialog`의 `backDismiss`는 처음 렌더할 때 정한다. 중간에 바꾸면 창이 다시 만들어진다.
+- `Popover`의 `backDismiss`는 열린 채 바꿔도 된다. 휴대폰에서만 켜려면 `backDismiss={mobile}`처럼 true나 false를 늘 준다. 뺐다가 주면 풍선이 다시 만들어진다.
 - 창이 열린 동안 바뀐 주소(`router.replace`)는 닫은 뒤에도 유지된다. 창을 닫으면서 `router.push`나 새 문서로 이동해도 된다. 옮긴 화면이 바로 `router.replace`해도 순서대로 반영된다.
 - 창을 닫는 이동은 라우터에 전달하지 않으므로 지도 위치와 스크롤이 그대로다. 앱의 `popstate` 처리기에도 오지 않는다. 루트가 없거나 늦은 Chromium은 위의 차이를 따른다.
 - 한계: `navigation`의 `navigate` 이벤트에서 뒤로 가기를 막는 화면(저장하지 않은 내용 확인 등)과 부딪친다. 창을 닫거나 기록을 정리하는 이동에도 이탈 확인이 뜨고, 그 이동을 막으면 기록이 어긋난다. 이런 앱은 아래처럼 창의 기록 안에서 뒤로 가는 이동을 제외한 뒤 켠다. 닫기를 거절했을 때는 한 칸 앞으로 되돌아가므로 그 이동도 제외되는지 앱에서 시험한다.
@@ -228,6 +231,44 @@ const swiping = useSheetSwipe({
 - 줄을 끄는 손잡이는 `ignore` 선택자로 뺀다. 가로로 미는 줄, 입력 중인 칸, 시트 안에서 작은 창이 열린 때는 훅이 스스로 비킨다.
 - 시트의 모양과 높이, 뒤로 가기(`useBackDismiss`)는 앱이나 `DetailSheet`가 맡는다. 움직임 줄이기 설정에서는 놓자마자 바뀐다.
 - 시험은 Chromium의 실제 터치 입력과 WebKit에 만들어 보낸 터치 이벤트로 한다. 아이폰의 스크롤은 시험하지 못하므로 [채택 문서의 실기기 확인](../../docs/architecture/consumers.md#ui-1130에서-더할-것)을 따른다.
+
+## 공개 지도 화면의 틀
+
+`map-shell`은 화면을 가득 채운 지도 위에 검색, 칩, 목록 시트, 상세를 놓는 배치다. 휴대폰에서는 목록이 아래 시트이고, 넓은 화면과 눕힌 휴대폰에서는 왼쪽 패널 하나에 모인다. 자료 조회, 문구, 색, 지도 라이브러리의 표식은 앱이 맡는다.
+
+```tsx
+import "@kor-travel/ui/detail-sheet.css";
+import "@kor-travel/ui/map-shell.css"; // detail-sheet.css 다음에 불러온다.
+
+const wide = useMediaQuery(MAP_SHELL_WIDE); // @kor-travel/ui/use-media-query
+const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen });
+<MapShell sheet={sheet} detailOpen={detailOpen} panel={<>
+  <MapShellTop title="예시 지도">
+    <MapShellSearch label="장소 찾기" placeholder="장소 이름" value={query} resetKey={key} onCommit={setQuery} onClear={clear} />
+    <MapShellChips label="종류"><MapShellChip pressed={on} mark={<MapDot color="var(--kind)" />} onClick={toggle}>종류</MapShellChip></MapShellChips>
+  </MapShellTop>
+  <MapShellBody>
+    <MapListSheet label="이 화면의 장소" head={…} foot={…} hidden={detailOpen || searching} {...{ expanded, onExpandedChange, onFrameChange }}><MapRows>…</MapRows></MapListSheet>
+    {searching && <MapSearchResults label="검색 결과" status="3곳" hidden={detailOpen}>…</MapSearchResults>}
+    <DetailSheet className="kt-map-shell-detail" dockedQuery={MAP_SHELL_WIDE} …>…</DetailSheet>
+  </MapShellBody>
+</>}>
+  <div className="kt-map-shell-map">{/* 지도 */}<button className="kt-map-shell-locate" aria-label="내 위치로">…</button></div>
+</MapShell>
+```
+
+- 지도에서 가려진 아래쪽은 `cover`만큼이다. 지도를 옮길 때의 여백과 서버에 묻는 범위에 같이 써야 목록의 수와 보이는 표식의 수가 맞는다.
+- 뒤로 가기는 앱이 `useBackDismiss`로 펼친 목록, 검색, 상세의 순서로 잇는다.
+- 색은 `--kt-*`를 따른다. 종류, 묶음, 고른 표식의 색은 `map-shell.css` 머리에 적은 변수로 바꾼다. 다른 화면에 번지지 않게 그 화면의 뿌리에만 적는다.
+- `MapMark`는 표식의 모양이다. 앱의 지도 표식 안에 넣고, 이름과 누르기는 바깥 표식이 갖는다. 내용이 길면 알약 모양으로 늘어나고 `--kt-map-mark-pad`로 좌우를 띄운다. 색만으로 뜻을 나누지 않는다.
+
+## 지도에 함께 쓰는 작은 함수
+
+- `cluster-zoom`의 `useClusterZoom(scopeKey, options?)`: 묶음을 눌러 확대한 뒤 보이는 지점과 묶음의 수를 한 번 읽어 준다. `begin(map, { center, zoom })`을 지도를 옮기기 직전에 부른다. `center`는 옮긴 뒤 지도의 가운데다. 시트에 가린 만큼 비켜 옮기면 비킨 값을 준다. 조회를 시작할 때 `token(map)`을 받아 두고, 결과를 화면에 넣은 뒤 `settle(token)`, 실패하면 `cancel(token)`을 부른다. 새로 조회하지 않는 지도는 `begin`에 `{ local: true }`를 준다. `status`를 지도 옆에 그린다. 초점은 앱이 `begin` 전에 `focusClusterCanvas`로 옮긴다.
+- `user-position`의 `requestUserPosition({ signal, limitMs })`: 예외 대신 `{ ok: true, position }`이나 `{ ok: false, reason }`을 준다. `cancelled`는 안내하지 않는다. 문구와 국내 판정은 앱이 정한다.
+- `map-directions`의 `directionsLinks(place, { appName })`, `mapSearchLinks(query)`, `kakaoPlaceLink(place)`: 주소만 만든다. PC에서는 `naverApp` 대신 `naverWeb`을 쓴다.
+- `share-text`의 `shareText(data, copy?)`와 `copyText(text)`: `shared`, `copied`, `cancelled`, `unsupported`, `failed` 가운데 하나를 준다. 누른 자리에서 바로 부른다.
+- `use-media-query`의 `useMediaQuery(query)`: 서버와 첫 화면에서는 false다.
 
 ## 예시·검증
 

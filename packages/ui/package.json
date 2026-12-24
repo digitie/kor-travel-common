@@ -15,6 +15,7 @@
     "ops-log-console.css",
     "ops-call-explorer.css",
     "detail-sheet.css",
+    "map-shell.css",
     "map-controls.css",
     "map-presentation.css",
     "map-engine.css",
@@ -37,6 +38,35 @@
     "./back-dismiss": {
       "types": "./dist/back-dismiss.d.ts",
       "import": "./dist/back-dismiss.js"
+    },
+    "./map-shell": {
+      "types": "./dist/map-shell.d.ts",
+      "import": "./dist/map-shell.js"
+    },
+    "./map-shell.css": "./map-shell.css",
+    "./cluster-zoom": {
+      "types": "./dist/cluster-zoom.d.ts",
+      "import": "./dist/cluster-zoom.js"
+    },
+    "./user-position": {
+      "types": "./dist/user-position.d.ts",
+      "import": "./dist/user-position.js"
+    },
+    "./map-directions": {
+      "types": "./dist/map-directions.d.ts",
+      "import": "./dist/map-directions.js"
+    },
+    "./share-text": {
+      "types": "./dist/share-text.d.ts",
+      "import": "./dist/share-text.js"
+    },
+    "./chart-colors": {
+      "types": "./dist/chart-colors.d.ts",
+      "import": "./dist/chart-colors.js"
+    },
+    "./use-media-query": {
+      "types": "./dist/use-media-query.d.ts",
+      "import": "./dist/use-media-query.js"
     },
     "./detail-sheet": {
       "types": "./dist/detail-sheet.d.ts",
