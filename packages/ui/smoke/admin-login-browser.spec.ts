@@ -44,3 +44,44 @@ for (const width of [320, 390, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+for (const width of [320, 1280]) {
+  test(`관리자 로그인 — 메뉴 색을 넘기지 않으면 ${width}px 화면 가운데에 폼만 둔다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/admin-login/plain");
+    const main = page.getByRole("main", { name: "관리자 로그인" });
+    await expect(main.getByRole("button", { name: "로그인" })).toBeEnabled();
+    await expect(page.locator('[data-kt-surface="rail"]')).toHaveCount(0);
+    const box = (await main.getByRole("form", { name: "로그인" }).boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - 450)).toBeLessThan(2);
+    // 감싼 div가 배치에 끼어들면 폼이 main의 바로 아래 자리를 잃는다.
+    expect(await main.locator("[data-slot=login-form]").evaluate(form =>
+      getComputedStyle(form.parentElement!).display)).toBe("contents");
+  });
+
+  test(`첫 비밀번호 화면 — ${width}px에서 로그인과 같은 메뉴 자리를 쓰고 글자 200%에서 넘치지 않는다`, async ({ page }) => {
+    await page.route("**/api/auth/password", route => route.fulfill({ json: { version: 1 } }));
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/admin-login/password");
+    const submit = page.getByRole("button", { name: "비밀번호 변경" });
+    await expect(submit).toBeVisible();
+    const rail = page.locator("[data-slot=admin-login-rail]");
+    expect((await rail.boundingBox())!.width).toBe(width >= 1024 ? 256 : width);
+    await expect(submit).toHaveCSS("background-color",
+      await rail.evaluate(element => getComputedStyle(element).backgroundColor));
+    expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("강제 색상 모드에서 메뉴 자리의 경계와 로그인 단추의 테두리가 보인다", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/admin-login");
+  await expect(page.locator("[data-slot=admin-login-rail]")).toHaveCSS("border-right-width", "1px");
+  const submit = page.locator("[data-slot=login-submit]");
+  await expect(submit).toHaveCSS("border-top-width", "1px");
+  await expect(submit).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+});

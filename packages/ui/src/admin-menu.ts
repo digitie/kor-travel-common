@@ -31,7 +31,7 @@ export type AdminSystemMenuItem = Omit<AppMenuLinkItem, "label">;
 
 /** 첫 메뉴 항목. 이름과 아이콘을 앱끼리 같게 하고, 하위 주소에서는 선택하지 않는다. */
 export function adminHomeItem(item: AdminSystemMenuItem): AppMenuLinkItem {
-  return { exact: true, ...item, label: ADMIN_HOME_MENU_LABEL, icon: adminMenuIcon("home", item.icon) };
+  return { ...item, exact: item.exact ?? true, label: ADMIN_HOME_MENU_LABEL, icon: adminMenuIcon("home", item.icon) };
 }
 
 export interface AdminMenuSections {

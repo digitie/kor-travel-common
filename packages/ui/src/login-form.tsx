@@ -9,9 +9,10 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { FormEvent, ReactNode } from "react";
 import { getLoginErrorMessage } from "./login-messages.js";
+import { AdminLoginRail } from "./admin-login-rail.js";
 import { LoginError } from "./login-error.js";
 import { sanitizeLocalPath } from "./navigation.js";
-import { ADMIN_RAIL_TONE_CLASS, adminRailSurface } from "./admin-rail-tone.js";
+import { ADMIN_RAIL_BUTTON_CLASS, adminRailSurface } from "./admin-rail-tone.js";
 import type { AdminRailService } from "./admin-rail-tone.js";
 
 export interface LoginCredentials { username: string; password: string }
@@ -129,7 +130,7 @@ function LoginFormView({
     aria-busy={busy} onSubmit={submitForm} method="post"
     className="mx-auto flex w-full max-w-sm flex-col gap-4 px-4 py-8 font-kt-sans text-kt-text-primary">
     <div className="space-y-2">
-      {railService ? null : <p data-slot="login-brand" className="break-words text-kt-xl font-semibold">{brand}</p>}
+      {railService ? null : <p data-slot="login-brand" className="[overflow-wrap:anywhere] text-kt-xl font-semibold">{brand}</p>}
       <h2 id={`${id}-title`} className="text-kt-lg font-semibold">로그인</h2>
       <p className="text-kt-sm text-kt-text-secondary">{description}</p>
     </div>
@@ -149,12 +150,12 @@ function LoginFormView({
     <button data-slot="login-submit" type="submit" disabled={!ready} aria-disabled={!ready || busy} aria-busy={busy}
       {...(railService && adminRailSurface(railService))}
       className={`min-h-11 w-full rounded-kt-control px-4 py-2 text-kt-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus ${railService
-        ? "bg-(--kt-rail-bg) text-(--kt-rail-fg) hover:bg-(--kt-rail-hover) active:bg-(--kt-rail-press)"
-        : "bg-kt-brand text-kt-brand-foreground hover:bg-kt-brand-hover"}`}>
+        ? ADMIN_RAIL_BUTTON_CLASS
+        : "border border-transparent bg-kt-brand text-kt-brand-foreground hover:bg-kt-brand-hover"}`}>
       {busy ? "로그인 중…" : "로그인"}
     </button>
     <p className="sr-only" role="status">{busy ? "로그인 중…" : ""}</p>
-    {footer ? <div data-slot="login-footer" className="border-t border-kt-border pt-4 text-kt-sm text-kt-text-secondary">{footer}</div> : null}
+    {footer ? <div data-slot="login-footer" className="border-t border-kt-border pt-4 [overflow-wrap:anywhere] text-kt-sm text-kt-text-secondary">{footer}</div> : null}
   </form>;
 }
 
@@ -265,10 +266,7 @@ export function AdminLoginPage({
     <Surface data-slot="admin-login" data-kt-surface="" aria-label="관리자 로그인"
       className={`flex min-h-dvh w-full min-w-0 flex-col bg-kt-surface-page text-kt-text-primary ${railService ? "lg:flex-row" : "justify-center"} ${surfaceClassName}`}>
       <h1 className="sr-only">관리자 로그인</h1>
-      {railService ? <div data-slot="admin-login-rail" {...adminRailSurface(railService)}
-        className={`${ADMIN_RAIL_TONE_CLASS} shrink-0 lg:w-64`}>
-        <p data-slot="login-brand" className="flex min-h-14 items-center border-b border-kt-border px-5 py-2 text-kt-md font-semibold break-words lg:min-h-12 lg:text-kt-sm">{brand}</p>
-      </div> : null}
+      {railService ? <AdminLoginRail service={railService} brand={brand} /> : null}
       <div className={railService ? "flex min-w-0 flex-1 flex-col lg:justify-center" : "contents"}>
         <LoginFormView {...form} brand={brand} railService={railService} description={description} footer={footer}
           onSubmit={submit} error={failure?.message} invalidField={failure?.field}

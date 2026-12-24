@@ -39,6 +39,10 @@ export const ADMIN_RAIL_TONE_CLASS = [
   "[&_[data-slot=app-menu-link][aria-current=page]]:bg-(--_kt-rail-active-bg) [&_[data-slot=app-menu-link][aria-current=page]]:text-(--_kt-rail-active-fg) [&_[data-slot=app-menu-link][aria-current=page]]:before:hidden",
 ].join(" ");
 
+/** 밝은 화면에 놓는 메뉴 색 단추. `adminRailSurface()`와 함께 쓴다. 투명 테두리는 강제 색상 모드에서 보인다. */
+export const ADMIN_RAIL_BUTTON_CLASS =
+  "border border-transparent bg-(--kt-rail-bg) text-(--kt-rail-fg) hover:bg-(--kt-rail-hover) active:bg-(--kt-rail-press)";
+
 export type AdminRailService = "map" | "pinvi-admin" | "geo" | "weather" | "transport" | "forest" | "concierge" | "manager";
 
 /** 메뉴 색을 쓰는 면에 붙이는 속성. 토큰이 이 두 속성으로 서비스 색을 고른다. */

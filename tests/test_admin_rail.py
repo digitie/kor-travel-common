@@ -63,6 +63,8 @@ class AdminRailTest(unittest.TestCase):
                 self.assertGreater((hover - bg) * (press - hover), 0)
 
     def test_contrast(self):
+        # `:root`(밝은 화면)의 본문 면. 로그인은 이 면 위에 메뉴 색 단추를 놓는다.
+        page = parse_color(re.search(r"--kt-surface-page:\s*([^;]+);", CSS)[1])
         for service in sorted(SERVICES):
             colors = palette(service)
             self.assertEqual(colors["muted"], parse_color("#e2e8f0"))
@@ -78,7 +80,7 @@ class AdminRailTest(unittest.TestCase):
                     check(fg, bg, 3)
             # 로그인 단추는 메뉴 색 그대로 밝은 화면 위에 놓인다.
             for bg in ("bg", "hover", "press"):
-                self.assertGreaterEqual(contrast_ratio(colors[bg], parse_color("#f7f7f7")), 3)
+                self.assertGreaterEqual(contrast_ratio(colors[bg], page), 3)
             check("active-fg", "active-bg")
             check("destructive", "destructive-tint")
             for bg in ("destructive", "destructive-hover", "destructive-active"):

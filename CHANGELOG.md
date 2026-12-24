@@ -1,7 +1,7 @@
 ## 다음 버전(UI 1.12.0 예정)
 
-- **관리자 로그인이 메뉴와 같은 색을 쓴다.** `AdminLoginPage`에 `AdminShell`과 같은 `railService`를 넘기면 메뉴 자리와 로그인 단추가 그 앱의 메뉴 색이 된다. 넘기지 않으면 화면이 그대로다([T-530](docs/tasks/T-530-admin-login-rail-tone.md)).
-- **이름이 정해진 메뉴 항목에 기본 아이콘이 생겼다.** 앱이 넘긴 아이콘을 먼저 쓴다. 아이콘을 넘기지 않던 항목에는 새로 보인다. 두지 않으려면 `null`을 넘긴다. 채택할 때 앱이 정한 아이콘을 지우면 앱끼리 같아진다.
+- **관리자 로그인이 메뉴와 같은 색을 쓴다.** `AdminLoginPage`에 `AdminShell`과 같은 `railService`를 넘기면 메뉴 자리와 로그인 단추가 그 앱의 메뉴 색이 된다. 임시 비밀번호를 바꾸는 `AdminFirstPasswordPage`도 `brand`와 `railService`를 받는다. 넘기지 않으면 화면이 그대로다([T-530](docs/tasks/T-530-admin-login-rail-tone.md), [채택](docs/architecture/consumers.md#20-관리자-로그인-색과-첫-메뉴-홈-채택ui-1120-후보)).
+- **이름이 정해진 메뉴 항목에 기본 아이콘이 생겼다.** 앱이 넘긴 아이콘을 먼저 쓴다. 아이콘을 넘기지 않던 항목에는 새로 보인다. 두지 않으려면 `null`을 넘긴다. "수집 일정"의 아이콘은 `opsMenuGroups`의 `icons.collections`로 바꾼다. 채택할 때 앱이 정한 아이콘을 지우면 앱끼리 같아진다.
 - `adminHomeItem()`과 `ADMIN_HOME_MENU_LABEL`을 더했다. 관리 화면의 첫 메뉴 이름은 모든 앱에서 "홈"이다. 기존 이름을 쓰는 앱은 채택할 때 바꾼다.
 
 ## UI · tokens · toast 1.11.1 · Python 1.13.1

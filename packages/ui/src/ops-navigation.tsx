@@ -101,7 +101,7 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
   /** 조회 권한이 있는 미확인 실패 건수. 결측과 0은 배지를 붙이지 않는다. */
   failureCount?: number | null;
   /** 기본 아이콘을 바꿀 때만 넘긴다. `null`이면 그 항목에 아이콘을 두지 않는다. */
-  icons?: Partial<Record<OpsNavView, ReactNode>>;
+  icons?: Partial<Record<OpsNavView | "collections", ReactNode>>;
   /**
    * 수집 화면의 경로. 권한을 확인한 앱만 넘긴다. "스케줄·센서" 다음에 `수집 일정`으로 보인다.
    * 넘기지 않으면 항목이 없다. 같은 경로가 `extensions`에도 있으면 이 항목만 남는다.
@@ -122,7 +122,7 @@ export function opsMenuGroups({ capabilities, routes, extensions = [], extension
     const href = routes[view];
     if (view === "datasets" && collections && add(collections)) {
       pipeline.push({ id: "ops-collections", href: collections, label: OPS_COLLECTIONS_LABEL,
-        icon: adminMenuIcon("collections") });
+        icon: adminMenuIcon("collections", icons?.collections) });
     }
     if (!enabled.has(capability) || !href || !add(href)) continue;
     const items = group === "pipeline" ? pipeline : monitoring;

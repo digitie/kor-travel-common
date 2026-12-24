@@ -168,7 +168,7 @@ createAdminAccountsHandler({ ...auth, accounts, limit });   // GET·POST /api/au
 - 세션의 상태는 `valid`, `password_change`, `invalid`, `misconfigured`, `unavailable`이다. **BFF와 API route는 `valid`만 받는다.** 임시 비밀번호를 아직 바꾸지 않은 계정은 `password_change`, 끈 계정은 `invalid`다. `password_change`를 받는 것은 공용 처리기와 화면 진입 검사뿐이다.
 - BFF의 `authorize`는 세션의 `subject`를 작업자 이름으로 보낸다. 권한이 필요하면 `accounts.current(subject)`로 읽는다.
 - `limit`은 하나를 만들어 로그인과 계정 관리가 함께 쓴다. `perAccount` 없이 만들면 두 처리기가 만들 때 예외를 던진다.
-- `/password`에 `AdminFirstPasswordPage`를 둔다. 공개 경로에 넣지 않는다. 경로를 바꾸면 로그인과 화면 진입 검사에 `passwordPath`로 알린다. `/api/auth/password`와 `/api/auth/logout`은 화면 진입 검사가 스스로 통과시킨다.
+- `/password`에 `AdminFirstPasswordPage`를 둔다. 로그인과 같은 색이 되도록 `AdminLoginPage`에 넘긴 `brand`와 `railService`를 함께 넘긴다. 공개 경로에 넣지 않는다. 경로를 바꾸면 로그인과 화면 진입 검사에 `passwordPath`로 알린다. `/api/auth/password`와 `/api/auth/logout`은 화면 진입 검사가 스스로 통과시킨다.
 - 설정 화면은 `accounts.current(subject)`의 권한에 `admin`이 있으면 `AdminAccountsSection`을, 없으면 `AdminPasswordSection`을 그린다. 앞의 것에는 "내 비밀번호"가 들어 있다.
 - `AdminAccountsSection`에는 `useAdminSettingsSession`의 결과를 `session`으로 그대로 준다. 창에 돌아올 때마다 바뀌는 `sessionKey`로 감싸거나 조건을 걸지 않는다. 다시 그리면 열린 임시 비밀번호 창이 사라진다. `roles`는 서버에 준 권한과 같아야 하며, 다르면 화면이 저장을 막는다.
 - 로그인 화면이 `/login`이 아니면 `createAdminPageGate`와 `createAdminLogoutHandler`에 `loginPath`를 준다.

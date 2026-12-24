@@ -29,6 +29,8 @@
 <AdminLoginPage brand="Pinvi Admin" railService="pinvi-admin" />
 ```
 
+로그인에 바로 이어지는 첫 비밀번호 화면(`AdminFirstPasswordPage`)도 `brand`와 `railService`를 받아 같은 자리와 단추에 같은 색을 쓴다.
+
 메뉴 색을 쓰는 곳은 두 군데다.
 
 - 메뉴 자리: 1024px부터는 왼쪽, 그보다 좁으면 위쪽 띠다. 로그인하면 같은 자리에 메뉴가 나타난다.
@@ -56,7 +58,7 @@
 
 ## 구현 범위
 
-- `admin-rail-tone.ts`, `AdminLoginPage`의 `railService`
+- `admin-rail-tone.ts`, `admin-login-rail.tsx`, `AdminLoginPage`와 `AdminFirstPasswordPage`의 `railService`
 - `adminHomeItem()`, `ADMIN_HOME_MENU_LABEL`, 기본 아이콘
 - 색 대비 시험에 로그인에서 새로 생기는 조합 추가
 - `docs/standards/admin-console.md`의 AC-5와 AC-7, `docs/standards/ui-contract.md`의 로그인 항목
@@ -67,8 +69,10 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`의 `admin-rail-tone.ts`, `admin-shell.tsx`, `login-form.tsx`, `admin-menu.ts`, `admin-menu-icons.tsx`, `ops-navigation.tsx`
-- `packages/ui/test/`의 `admin-login.test.tsx`, `admin-menu-identity.test.tsx`, `tests/test_admin_rail.py`
+- `packages/ui/src/`의 `admin-rail-tone.ts`, `admin-shell.tsx`, `admin-login-rail.tsx`, `login-form.tsx`, `settings-accounts.tsx`, `settings-management.tsx`, `admin-menu.ts`, `admin-menu-icons.tsx`, `ops-navigation.tsx`
+- `packages/ui/smoke/`의 `admin-login-browser.spec.ts`와 예제 화면
+- `docs/architecture/consumers.md`, `docs/architecture/admin-accounts.md`
+- `packages/ui/test/`의 `settings-accounts.test.tsx`, `admin-login.test.tsx`, `admin-menu-identity.test.tsx`, `tests/test_admin_rail.py`
 - `docs/standards/admin-console.md`, `docs/standards/ui-contract.md`, `CHANGELOG.md`
 
 ## 수용 기준

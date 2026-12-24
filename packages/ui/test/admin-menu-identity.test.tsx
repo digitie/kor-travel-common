@@ -80,6 +80,8 @@ describe("표준 항목의 기본값", () => {
   it("첫 메뉴는 이름과 아이콘을 채우고 하위 주소에서는 선택하지 않는다", () => {
     const home = adminHomeItem({ id: "/", href: "/" });
     expect(home).toMatchObject({ label: "홈", exact: true });
+    expect(adminHomeItem({ id: "/", href: "/", exact: undefined }).exact).toBe(true);
+    expect(adminHomeItem({ id: "/", href: "/", exact: false }).exact).toBe(false);
     expect(render(<>{home.icon}</>).container.querySelector("svg.lucide-house")).toBeTruthy();
   });
 
@@ -110,10 +112,11 @@ describe("표준 항목의 기본값", () => {
 
   it("앱이 넘긴 아이콘을 먼저 쓰고 null이면 두지 않는다", () => {
     const items = buildAdminMenu({
-      ops: opsMenuGroups({ capabilities: ["overview", "logs"], routes: { overview: "/o", logs: "/l" }, icons: { overview: "앱", logs: null } }),
+      ops: opsMenuGroups({ capabilities: ["overview", "logs"], routes: { overview: "/o", logs: "/l" }, collections: "/n",
+        icons: { overview: "앱", logs: null, collections: null } }),
       system: { settings: { ...link, icon: "앱" } }, security: { audit: { ...link, id: "y", icon: null } },
     }).flatMap(group => group.items);
-    expect(items.map(item => item.icon)).toEqual(["앱", null, "앱", null]);
+    expect(items.map(item => item.icon)).toEqual(["앱", null, null, "앱", null]);
   });
 });
 
