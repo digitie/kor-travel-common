@@ -48,7 +48,7 @@ export default function Page() {
         <DetailSheet open={place !== undefined} contentKey={place} onClose={() => setPlace(undefined)} finalFocus={marker ? map : undefined}>
           <DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
           <DetailSheetBody>
-            <Popover backDismiss><PopoverTrigger>영업시간</PopoverTrigger><PopoverContent aria-label="영업시간 창">매일 9시</PopoverContent></Popover>
+            <Popover backDismiss><PopoverTrigger>영업시간</PopoverTrigger><PopoverContent id="hours" aria-label="영업시간 창">매일 9시</PopoverContent></Popover>
           </DetailSheetBody>
         </DetailSheet>
       </div>

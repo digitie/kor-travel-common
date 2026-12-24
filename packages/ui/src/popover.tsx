@@ -11,6 +11,9 @@ import { useDialogFocusReturn } from "./dialog-focus-return.js"
 import { cn } from "./utils.js"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
+/** 풍선과 그 단추를 잇는 값. 앱이 `PopoverContent`에 `id`를 주면 Radix의 `aria-controls`로는 단추를 찾지 못한다. */
+const PopoverKey = React.createContext<string | undefined>(undefined)
+
 type PopoverRootProps = React.ComponentProps<typeof PopoverPrimitive.Root>
 
 function BackDismissPopover({ enabled, ...props }: PopoverRootProps & { enabled: boolean }) {
@@ -25,21 +28,21 @@ function Popover({
   backDismiss,
   ...props
 }: PopoverRootProps & { backDismiss?: boolean }) {
-  return backDismiss === undefined
-    ? <PopoverPrimitive.Root data-slot="popover" {...props} />
-    : <BackDismissPopover enabled={backDismiss} {...props} />
+  const key = React.useId()
+  return (
+    <PopoverKey.Provider value={key}>
+      {backDismiss === undefined
+        ? <PopoverPrimitive.Root data-slot="popover" {...props} />
+        : <BackDismissPopover enabled={backDismiss} {...props} />}
+    </PopoverKey.Provider>
+  )
 }
 
 function PopoverTrigger({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" data-popover={React.useContext(PopoverKey)} {...props} />
 }
-
-/** 이 풍선을 가리키는 PopoverTrigger. 열려 있는 동안에만 찾을 수 있다. */
-const triggerOf = (content: HTMLElement) => content.id
-  ? document.querySelector<HTMLElement>(`[aria-haspopup="dialog"][aria-controls="${CSS.escape(content.id)}"]`)
-  : null
 
 function PopoverContent({
   className,
@@ -49,8 +52,9 @@ function PopoverContent({
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  const key = React.useContext(PopoverKey)
   // 다른 곳을 눌러 그곳이 초점을 받았으면 옮기지 않는다.
-  const focus = useDialogFocusReturn({ trigger: triggerOf, onOpenAutoFocus, onCloseAutoFocus })
+  const focus = useDialogFocusReturn({ trigger: () => key ? document.querySelector<HTMLElement>(`[data-popover="${CSS.escape(key)}"]`) : null, onOpenAutoFocus, onCloseAutoFocus })
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
