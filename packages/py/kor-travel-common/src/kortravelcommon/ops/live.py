@@ -857,7 +857,7 @@ class LiveHub:
             "max_frame_bytes": self.limits.max_frame_bytes,
             "replay": {"purged_through": str(purged), "max_events": self.limits.replay_max_events},
             "topics_allowed": sorted(
-                name for name, spec in self.topics.items() if spec.permits(conn.claims.scopes)
+                name for name, spec in self.topics.items() if spec.delivers(conn.claims.scopes)
             ),
         }
 

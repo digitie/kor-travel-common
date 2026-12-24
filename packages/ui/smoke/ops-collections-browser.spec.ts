@@ -46,14 +46,15 @@ for (const size of SIZES) {
     expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
   });
 
-  for (const [label, title] of [
-    ["장소 영업시간", "사흘에 한 번쯤 다른 수집과 많이 겹칩니다"], ["장소 사진", "얼마나 자주 겹칠지 아직 모릅니다"], ["행정구역", "다른 수집과 많이 겹칩니다"],
+  for (const [label, minute, title] of [
+    ["장소 영업시간", "40", "사흘에 한 번쯤 다른 수집과 많이 겹칩니다"], ["장소 사진", "40", "얼마나 자주 겹칠지 아직 모릅니다"], ["행정구역", "40", "다른 수집과 많이 겹칩니다"],
+    ["장소 영업시간", "50", "다른 수집이 늦어집니다"], ["장소 영업시간", "55", "다른 날에 많이 겹칩니다"],
   ] as const) {
-    test(`주기 바꾸기 창은 전과 뒤를 위아래로 놓고 자르지 않는다 (${label}, ${name})`, async ({ page }) => {
+    test(`주기 바꾸기 창은 전과 뒤를 위아래로 놓고 자르지 않는다 (${label}, ${minute}분, ${name})`, async ({ page }) => {
       await open(page, size);
       await page.getByRole("button", { name: `${label} 주기 바꾸기` }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("시작 분").selectOption("40");
+      await dialog.getByLabel("시작 분").selectOption(minute);
       await expect(dialog.getByText(title, { exact: true })).toBeVisible();
       await expect(dialog.getByRole("table")).toHaveCount(0);
       const row = dialog.getByRole("list", { name: "바꾸기 전과 뒤" }).getByRole("listitem").first();

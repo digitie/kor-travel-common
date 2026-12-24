@@ -197,7 +197,19 @@ class CollectionTargets:
     min_interval: timedelta | None = None
     max_interval: timedelta | None = None
     next_check_at: datetime | None = None
-    """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각. 시간대를 함께 준다."""
+    """아직 때가 되지 않은 대상 가운데 가장 이른 확인 시각. 시간대를 함께 준다. 없으면 화면은
+    "확인 시각 모름"으로 보인다."""
+
+    def __post_init__(self) -> None:
+        for name in ("count", "due"):
+            if type(value := getattr(self, name)) is not int or value < 0:
+                raise ValueError(f"{name}은 0 이상의 정수여야 합니다.")
+        for name in ("min_interval", "max_interval"):
+            value = getattr(self, name)
+            if value is not None and not (isinstance(value, timedelta) and value > timedelta(0)):
+                raise ValueError(f"{name}은 0보다 긴 timedelta여야 합니다.")
+        if self.next_check_at is not None and not isinstance(self.next_check_at, datetime):
+            raise ValueError("next_check_at은 datetime이어야 합니다.")
 
 
 @dataclass(frozen=True, slots=True)

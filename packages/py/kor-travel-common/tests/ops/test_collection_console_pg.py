@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import threading
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from time import monotonic
+from time import monotonic, sleep
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote
@@ -43,10 +44,12 @@ from kortravelcommon.dagster_schedule_settings import (
     REVISION_KEY,
     SOURCE_KEY,
 )
+from kortravelcommon.ops import collection_console
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.collection_console import CollectionConsole
 from kortravelcommon.ops.models import OpsActionRequest
-from kortravelcommon.ops.read_router import OpsReaders, build_ops_read_router
+from kortravelcommon.ops.read_router import OpsReaders, OpsReadQuery, build_ops_read_router
+from kortravelcommon.overlap_forecast import ForecastStopped
 from kortravelcommon.schedule_apply import LoadedSchedule, RunSeconds, ScheduleApplier, server_jobs
 from kortravelcommon.schedule_settings import (
     mark_applied,
@@ -424,7 +427,7 @@ async def test_preview_tells_what_happens_to_others_and_later(world: World) -> N
     data = await _get(world.console(), "/collections/ferry/preview?cron=10 */4 * * *")
     codes = {w["code"]: w["message"] for w in data["warnings"]}
     assert codes["DELAYS_OTHERS"] == (
-        "다른 수집(정리)이 거의 매일 3분 넘게 늦게 시작합니다. 그래도 저장할 수 있습니다."
+        "3분 넘게 늦게 시작하는 날이 늘어나는 수집: 정리 거의 매일. 그래도 저장할 수 있습니다."
     )
 
     world.limits["runQueueConfig"] = {"maxConcurrentRuns": 3, "tagConcurrencyLimitsYaml": None}
@@ -443,6 +446,7 @@ async def test_recommended_interval_is_counted_the_same_way(world: World) -> Non
     console = world.console()
     await _get(console, "/collections")
     assert console._looking is None or await asyncio.wait({console._looking})
+    assert console._advising is None or await asyncio.wait({console._advising})
     detail = await _get(console, "/collections/ferry")
     assert detail["collection"]["crowded_runs"] == 4
     assert detail["recommended_crowded_runs"] == 0
@@ -467,6 +471,115 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
     if console._looking is not None:
         await asyncio.wait({console._looking})
     assert console._outlook is not None and console._outlook is not first
+
+
+async def test_a_few_days_a_month_are_all_looked_at(world: World) -> None:
+    """10~13일에 도는 수집이 셋째 날에만 다른 셋과 겹친다."""
+    world.others = [_schedule(name, "0 13 12 * *", {}) for name in ("m1", "m2", "m3")]
+    ferry, *rest = CATALOG.specs
+    ferry = replace(ferry, edit=replace(ferry.edit, max_interval=timedelta(days=40)))
+    console = world.console(catalog=replace(CATALOG, specs=(ferry, *rest)))
+    data = await _get(console, "/collections/ferry/preview?cron=0 13 10-13 * *")
+    assert data["after"]["often"]["text"] == "서너 번에 한 번쯤"
+    [overlap] = [w for w in data["warnings"] if w["code"] == "OVERLAP"]
+    assert overlap["message"].startswith("1월 12일(화) 13:00 회차에 모두 4개가")
+    assert data["timeline"]["start"].startswith("2027-01-12")
+
+
+def _counting(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[dict[str, int]]:
+    """예상을 끝까지 계산한 것과 한꺼번에 돈 수를 센다."""
+    seen, lock = [{"done": 0, "now": 0, "most": 0}], threading.Lock()
+    real = collection_console.forecast
+
+    def slow(*args: Any, stop: Any = None, **kwargs: Any) -> Any:
+        with lock:
+            seen[0]["now"] += 1
+            seen[0]["most"] = max(seen[0]["most"], seen[0]["now"])
+        try:
+            end = monotonic() + seconds
+            while monotonic() < end:
+                if stop is not None and stop():
+                    raise ForecastStopped
+                sleep(0.01)
+            found = real(*args, stop=stop, **kwargs)
+            seen[0]["done"] += 1
+            return found
+        finally:
+            with lock:
+                seen[0]["now"] -= 1
+
+    monkeypatch.setattr(collection_console, "forecast", slow)
+    return seen
+
+
+async def test_changing_the_choice_quickly_calculates_only_the_last(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    console = world.console()
+    await _get(console, "/collections")
+    for task in (console._looking, console._advising):
+        assert task is None or await asyncio.wait({task})
+    [seen] = _counting(monkeypatch, 0.3)
+    query = [
+        OpsReadQuery(ACCESS, {"schedule": "ferry"}, {"cron": [f"{minute} */4 * * *"]})
+        for minute in range(10, 20)
+    ]
+    # 화면이 끊은 요청이 취소되는 서버에서도 하던 계산을 곧 그만둔다.
+    gone = asyncio.create_task(console.read_preview(query[0]))
+    while not seen["now"]:
+        await asyncio.sleep(0.01)
+    gone.cancel()
+    await asyncio.wait({gone})
+    assert gone.cancelled() and seen == {"done": 0, "now": 0, "most": 1}
+    asked = []
+    for item in query:
+        asked.append(asyncio.create_task(console.read_preview(item)))
+        await asyncio.sleep(0.05)
+    *old, last = await asyncio.gather(*asked, return_exceptions=True)
+    assert last.data.after.view.cron == "19 */4 * * *"
+    assert {(error.status, error.code) for error in old} == {(409, "SUPERSEDED")}
+    assert seen == {"done": 1, "now": 0, "most": 1}
+    # 같은 값을 다시 고르면 다시 계산하지 않는다. 다른 사람의 선택은 버리지 않는다.
+    await console.read_preview(query[-1])
+    assert seen["done"] == 1
+    other = replace(query[0], principal=replace(ACCESS, actor="other"))
+    mine, theirs = await asyncio.gather(
+        console.read_preview(query[1]), console.read_preview(other),
+    )
+    assert mine.data.after.view.cron != theirs.data.after.view.cron
+    assert seen == {"done": 3, "now": 0, "most": 1}
+
+
+async def test_a_changed_interval_does_not_wait_for_old_work(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    [seen] = _counting(monkeypatch, 0.2)
+    console = world.console()
+    began = monotonic()
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    # 목록은 추천 주기까지 다 셀 때를 기다리지 않는다.
+    assert items["ferry"]["often"]["text"] == "거의 매일"
+    assert console._advising is not None and not console._advising.done()
+    old = console._advising
+    world.crons = {"ferry": ("30 22 * * *", 1)}
+    console._schedules.clear()
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    assert items["ferry"]["current"]["cron"] == "30 22 * * *"
+    assert items["ferry"]["often"]["text"] is None and items["ferry"]["crowded_runs"] == 0
+    assert monotonic() - began < 2.5 and old.cancelled() and seen["most"] == 1
+
+
+async def test_overlap_is_blank_until_it_is_known(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError
+
+    monkeypatch.setattr(collection_console, "forecast", broken)
+    world.lengths = {"rest_job": [1800.0] * 3}
+    items = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    assert items["ferry"]["crowded_runs"] is None and items["ferry"]["often"] is None
+    assert items["rest"]["often"] == {"text": None, "runs": 3, "needed": 10}
 
 
 async def test_wrong_metadata_of_another_app_marks_only_that_row(world: World) -> None:
@@ -985,6 +1098,44 @@ async def test_unreadable_targets_hide_only_their_numbers(world: World) -> None:
         world.console(catalog=WITH_SENSOR)
     with pytest.raises(ValueError, match="channel_scan"):
         world.console(targets={"channel_scan": broken})
+
+
+@pytest.mark.parametrize("wrong", [
+    {"next_check_at": "03:10"}, {"min_interval": 3600}, {"count": -1}, {"due": None}, None,
+])
+async def test_wrong_targets_hide_only_their_numbers(world: World, wrong: Any) -> None:
+    async def targets() -> Any:
+        if wrong is None:
+            return {"count": 1}
+        return CollectionTargets(**{"count": 1, "due": 0, **wrong})
+
+    console = world.console(catalog=WITH_SENSOR, targets={"channel_scan": targets})
+    items = (await _get(console, "/collections"))["items"]
+    assert items[-1]["targets"] == dict.fromkeys(items[-1]["targets"]) and len(items) > 1
+
+
+async def test_a_time_without_a_zone_blanks_only_that_time(world: World) -> None:
+    async def targets() -> CollectionTargets:
+        return CollectionTargets(count=3, due=0, next_check_at=datetime(2026, 12, 23, 3, 10))
+
+    console = world.console(catalog=WITH_SENSOR, targets={"channel_scan": targets})
+    items = (await _get(console, "/collections"))["items"]
+    assert items[-1]["targets"]["next_check_at"] is None and len(items) > 1
+    assert (items[-1]["targets"]["count"], items[-1]["targets"]["due"]) == (3, 0)
+
+
+async def test_a_read_that_never_ends_is_tried_again() -> None:
+    calls = []
+
+    async def read() -> int:
+        calls.append(1)
+        if len(calls) == 1:
+            await asyncio.Event().wait()
+        return 7
+
+    latest: Any = collection_console._Latest(0, wait=0.2, limit=0.05)
+    assert await latest.get(read) is None
+    assert await latest.get(read) == 7
 
 
 async def test_apps_with_only_schedules_ask_nothing_new(world: World) -> None:

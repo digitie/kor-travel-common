@@ -349,6 +349,7 @@ it.each([
   ["간격이 같고 때가 된 대상이 있음", sensor({ min_interval_seconds: 86400, max_interval_seconds: 86400, due: 2 }), "1일마다확인하는 때는 대상마다 다름, 대상 24개곧 확인 (기다리는 대상 2개)"],
   ["대상 없음", sensor({ count: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상 없음—"],
   ["대상을 읽지 못함", sensor({ count: null, due: null, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null }), "대상을 읽지 못했습니다—"],
+  ["확인 시각만 모름", sensor({ next_check_at: null }), "대상마다 다름6시간~7일마다, 대상 24개확인 시각 모름"],
   ["감지기를 끔", sensor({ due: 2 }, { enabled: false }), "대상마다 다름6시간~7일마다, 대상 24개꺼 둠"],
 ])("감지기 수집 목록: %s", async (_name, collection, text) => {
   answers.items = [collection];

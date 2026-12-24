@@ -64,10 +64,16 @@ function preview(seed: Seed, cron: string, now: number): OpsCollectionPreview {
     next_run_at: at(minute + 1440), ...(frequency === undefined ? {} : { often: frequency }),
   });
   const unknown = seed.often?.text === null;
+  // 50분과 55분은 이 수집은 겹치지 않지만 다른 수집이 밀리거나 가끔 도는 수집과 겹치는 때다.
+  const other = {
+    50: { code: "DELAYS_OTHERS", message: "3분 넘게 늦게 시작하는 날이 늘어나는 수집: 주유소 가격 거의 매일(전에는 사흘에 한 번쯤), 대기질 이틀에 한 번쯤. 그래도 저장할 수 있습니다." },
+    55: { code: "OVERLAP_LATER", message: `1월 2일(토) ${clock(first)} 회차에는 가끔 도는 수집(행정구역 전체, 오래된 기록 정리)과도 겹쳐 모두 5개가 함께 돕니다. 그래도 저장할 수 있습니다.` },
+  }[first % 60];
+  const after = side(first, other ? often(null) : unknown || !seed.often ? seed.often : often("사흘에 한 번쯤"));
   return {
     revision: 1, daily_share: 1300, blockers: [], before: side(seed.first, seed.often, ["11~4월에는 4시간마다", "못 받으면 25일까지 매일 다시"]),
-    after: side(first, unknown || !seed.often ? seed.often : often("사흘에 한 번쯤")),
-    warnings: [{ code: "OVERLAP", message: `${clock(first)} 회차에 모두 4개가 함께 돕니다(주유소 가격, 단기예보, 대기질).` }],
+    after: other ? { ...after, crowded: [] } : after,
+    warnings: other ? [other] : [{ code: "OVERLAP", message: `${clock(first)} 회차에 모두 4개가 함께 돕니다(주유소 가격, 단기예보, 대기질).` }],
     timeline: timeline([{ ...seed, first }], now), timeline_before: timeline([seed], now).rows[0]!,
   } as unknown as OpsCollectionPreview;
 }

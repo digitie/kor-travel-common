@@ -14,7 +14,7 @@ import heapq
 import random
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import fmean, median
@@ -28,7 +28,16 @@ from .schedule_overlap import (
     fires_between,
 )
 
-__all__ = ["NEEDED_RUNS", "REPEATS", "Forecast", "forecast", "how_often", "is_brief", "replay"]
+__all__ = [
+    "NEEDED_RUNS",
+    "REPEATS",
+    "Forecast",
+    "ForecastStopped",
+    "forecast",
+    "how_often",
+    "is_brief",
+    "replay",
+]
 
 type Key = tuple[str, str]
 
@@ -41,12 +50,22 @@ _EVERY_DAY = ((0.65, "거의 매일"), (0.42, "이틀에 한 번쯤"), (0.24, "�
               (0.10, "일주일에 한 번쯤"))
 _SOME_DAYS = ((0.65, "거의 돌 때마다"), (0.42, "두 번에 한 번쯤"), (0.24, "서너 번에 한 번쯤"),
               (0.10, "열 번에 한두 번쯤"))
+_BUSY_DAYS = ((0.65, "거의 도는 날마다"), (0.42, "도는 날 이틀에 하루쯤"),
+              (0.24, "도는 날 사흘에 하루쯤"), (0.10, "도는 날 열흘에 하루 이틀쯤"))
 _RARE = 0.10
 
 
-def how_often(share: float, *, every_day: bool) -> str | None:
-    """도는 날 가운데 비율을 말로 바꾼다. 드물면 ``None``이다."""
-    steps = _EVERY_DAY if every_day else _SOME_DAYS
+class ForecastStopped(Exception):  # noqa: N818 - 오류가 아니라 그만두라는 뜻이다.
+    """답이 필요 없어져 계산을 그만뒀다."""
+
+
+def how_often(share: float, *, every_day: bool, once: bool = True) -> str | None:
+    """도는 날 가운데 비율을 말로 바꾼다. 드물면 ``None``이다.
+
+    비율은 날을 센 것이다. 날마다 돌지 않으면서 도는 날에는 여러 번 도는 수집(``once``가 거짓)을
+    "돌 때마다"라고 하면 회차마다 겹친다는 뜻이 되므로 날로 말한다.
+    """
+    steps = _EVERY_DAY if every_day else _SOME_DAYS if once else _BUSY_DAYS
     return next((text for least, text in steps if share >= least), None)
 
 
@@ -63,6 +82,8 @@ class Forecast:
     late: float
     """도는 날 가운데 `LONG_WAIT`보다 늦게 시작한 날의 비율."""
     every_day: bool
+    once: bool
+    """도는 날마다 한 번만 도는지."""
     together: int
     """많이 겹칠 때 함께 도는 수. 자신도 센다."""
     others: tuple[Key, ...]
@@ -72,7 +93,10 @@ class Forecast:
 
     @property
     def text(self) -> str | None:
-        return how_often(self.share, every_day=self.every_day)
+        return self.say(self.share)
+
+    def say(self, share: float) -> str | None:
+        return how_often(share, every_day=self.every_day, once=self.once)
 
     def crowded_fires(self) -> list[datetime]:
         """사람에게 알릴 회차. 어떤 날에만 겹치는 시각은 그날만, 아니면 그 시각의 모든 날이다."""
@@ -226,11 +250,12 @@ def _crowds(
 def forecast(
     jobs: Iterable[PlannedJob], start: datetime, days: int, *,
     total: int | None, limit: int, keys: Collection[Key] | None = None, repeats: int = REPEATS,
+    stop: Callable[[], bool] | None = None,
 ) -> dict[Key, Forecast]:
     """``start``부터 ``days``일 동안의 예상. ``keys``가 없으면 모든 수집이다.
 
     기간에 돌지 않거나 몇 초 만에 끝나는 수집은 결과에 없다. 기록(``samples``)이 없는 수집은 늘
-    ``seconds``가 걸린다고 본다.
+    ``seconds``가 걸린다고 본다. ``stop``이 참이 되면 `ForecastStopped`를 내고 그만둔다.
     """
     if limit < 2:
         raise ValueError("겹침 기준은 2 이상이어야 합니다.")
@@ -251,6 +276,8 @@ def forecast(
     late_days: Counter[int] = Counter()
     long_wait = LONG_WAIT.total_seconds()
     for repeat in range(repeats):
+        if stop is not None and stop():
+            raise ForecastStopped
         runs = _run(table, _lengths(table, repeat))
         ends, crowds = _crowds(runs, limit)
         members: list[list[tuple[int, int, int, int]]] = [[] for _ in crowds]
@@ -281,6 +308,11 @@ def forecast(
     def at_time(fire: int) -> datetime:
         return table.epoch + timedelta(seconds=fire)
 
+    def daily(job: PlannedJob) -> bool:
+        """며칠 이어 도는 달마다의 수집을 짧은 기간만 보고 날마다 돈다고 하지 않는다."""
+        week = fires_between(job.cron, start, start + timedelta(days=max(7, days)))
+        return len({fire.date() for fire in week}) == max(7, days)
+
     found = {}
     for i, fires in mine.items():
         ran = len({(fire - first) // 86400 for fire in fires})
@@ -290,7 +322,8 @@ def forecast(
             fires=tuple(at_time(fire) for fire in fires),
             crowded={at_time(fire): n / repeats for fire, n in sorted(hits[i].items())},
             share=crowded_days[i] / (ran * repeats), late=late_days[i] / (ran * repeats),
-            every_day=ran == days and days > 1, together=together,
+            every_day=days > 1 and ran == days and daily(table.jobs[i]),
+            once=ran == len(fires), together=together,
             others=tuple(table.jobs[other].key for other in others[: max(0, together - 1)]),
             seen={at_time(fire): repeat for fire, repeat in seen[i].items()},
         )

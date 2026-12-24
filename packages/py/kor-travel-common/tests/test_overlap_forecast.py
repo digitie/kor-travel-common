@@ -18,6 +18,7 @@ from test_schedule_overlap import DAYS, JOBS, LIMIT, RUSHES, SERVER, _crowded, _
 from kortravelcommon.overlap_forecast import (
     NEEDED_RUNS,
     Forecast,
+    ForecastStopped,
     forecast,
     how_often,
     is_brief,
@@ -173,6 +174,25 @@ def test_the_words_follow_the_share_of_days() -> None:
     # 날마다 돌지 않는 수집은 도는 날로 센다.
     weekly = _pair("30 3 * * 1", "25 3 * * *", (600.0,) * 10)
     assert not weekly.every_day and weekly.text == "거의 돌 때마다"
+    # 하루에 여러 번 돌면 회차마다 겹친다는 뜻으로 읽히지 않게 날로 말한다.
+    hourly = _pair("0 * * * 1-5", "55 13 * * *", (600.0,) * 10)
+    assert hourly.text == "거의 도는 날마다" and len(hourly.crowded) == 5
+    assert _pair("30 3 24-26 * *", "25 3 * * *", (600.0,) * 10).text == "거의 돌 때마다"
+
+
+def test_a_few_days_in_a_row_are_not_every_day() -> None:
+    jobs = [
+        PlannedJob("a", "x", "30 3 24-26 * *", 600), PlannedJob("b", "y", "25 3 * * *", 600),
+    ]
+    found = forecast(jobs, datetime(2026, 12, 24), 3, total=None, limit=2)
+    assert found["a", "x"].text == "거의 돌 때마다" and found["b", "y"].text == "거의 매일"
+
+
+def test_an_unneeded_forecast_stops() -> None:
+    asked = iter([False, False, True])
+    with pytest.raises(ForecastStopped):
+        forecast(KNOWN, DAYS[0], 3, total=LIMIT, limit=LIMIT, stop=lambda: next(asked))
+    assert next(asked, None) is None
 
 
 def test_rare_times_of_a_frequent_collection_still_name_a_time() -> None:

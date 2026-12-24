@@ -106,7 +106,8 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
 export function nextCheck({ enabled, targets }: OpsCollection, now: number): readonly [when: string, note: string | null] {
   if (enabled === false) return ["꺼 둠", null];
   if (targets?.due) return ["곧 확인", `기다리는 대상 ${targets.due.toLocaleString("ko-KR")}개`];
-  return targets?.count && targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["—", null];
+  if (!targets?.count) return ["—", null];
+  return targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["확인 시각 모름", null];
 }
 
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {

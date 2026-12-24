@@ -434,7 +434,7 @@ def test_only_an_auditor_receives_other_peoples_actions(led) -> None:
         emit(led, "before", topic="action")
         app, _ = make_app(led)
         with TestClient(app) as client, connect(client, ticket(scopes=scopes)) as ws:
-            ws.receive_json()
+            assert ("action" in ws.receive_json()["topics_allowed"]) is bool(seen)
             ws.send_json({"type": "subscribe", "id": "s", "subs": [
                 {"sub_id": "act#1", "topic": "action", "since": since},
                 {"sub_id": "run#1", "topic": "dagster.run", "since": since}]})
