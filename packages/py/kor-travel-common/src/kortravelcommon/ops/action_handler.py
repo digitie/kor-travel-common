@@ -170,7 +170,8 @@ def shown_effect(record: ActionRecord) -> dict[str, Any] | None:
     return record.effect if set(record.effect or ()) - {"actor_name"} else None
 
 
-def _record_model(record: ActionRecord) -> OpsActionRecord:
+def action_record_model(record: ActionRecord) -> OpsActionRecord:
+    """`GET /actions`에 싣는 한 줄. 목록을 직접 만드는 앱도 이것을 쓴다."""
     # 처리할 시간이 지났으면 다음 조회가 "결과를 모름"으로 확정한다. 목록은 쓰지 않고 그렇게 보인다.
     lost = record.state == "in_progress" and record.lease_expired
     return OpsActionRecord(
@@ -416,7 +417,7 @@ def build_action_router(
                 target_kind, target_id, allowed_actions=allowed, limit=page_size, before=before,
                 actor=caller.audit_actor,
             )
-            data = OpsActionHistory(items=[_record_model(record) for record in records])
+            data = OpsActionHistory(items=[action_record_model(record) for record in records])
             next_cursor = None if nxt is None else codec.encode(
                 kind="ops.actions", fingerprint=fingerprint, key=[nxt[0], nxt[1]],
             )
