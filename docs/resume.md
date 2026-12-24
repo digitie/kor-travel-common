@@ -1,6 +1,6 @@
 ## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1
 
-1.12.0과 1.14.0 후보는 발행하지 않는다. 겹침 계산의 속도와 터치 화면의 높이를 고치는 중이다([T-531](tasks/T-531-ui-1-12-py-1-14.md)). 병합하면 후보 카탈로그를 만들고 앱이 채택한다.
+1.12.0과 1.14.0 후보는 발행하지 않는다. 겹침 계산의 속도와 터치 화면의 높이, 숫자 요약의 배치를 [#339](https://github.com/digitie/kor-travel-common/pull/339)로 고치고([T-531](tasks/T-531-ui-1-12-py-1-14.md)) [후보 카탈로그](evidence/releases/ops-console-ui-1.12.1-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
 
 ## 2026-12-25 — UI·tokens·toast 1.12.0과 Python 1.14.0 후보
 
