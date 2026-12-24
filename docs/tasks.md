@@ -193,3 +193,4 @@ T-013 문서·계획 인계를 마쳤다. T-003 고지·SPDX를 완료했다. T-
 | [T-527](tasks/T-527-overlap-forecast.md) | IN_PROGRESS | P2 | 겹침 예상을 실제에 가깝게 하기 | 없음 |
 | [T-528](tasks/T-528-sensor-collections.md) | IN_PROGRESS | P2 | 감지기로 도는 수집을 수집 화면에 보이기 | 없음 |
 | [T-530](tasks/T-530-admin-login-rail-tone.md) | IN_PROGRESS | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 | T-511 |
+| [T-531](tasks/T-531-ui-1-12-py-1-14.md) | IN_PROGRESS | P2 | UI 1.12와 Python 1.14 | 없음 |
