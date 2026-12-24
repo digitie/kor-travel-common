@@ -270,6 +270,9 @@ def test_sensor_collection_is_checked_against_the_code_location() -> None:
     assert fields(replace(spec, label=" ", docs_url=None)) == {"label", "docs_url"}
     assert fields(spec, to_confirm=frozenset()) == {"terms"}
     assert "대상마다 다름 | 대상마다 다름" in collections_markdown(good)
+    fixed = replace(spec, interval=timedelta(minutes=10))
+    assert fields(fixed) == set() and fields(replace(spec, interval=timedelta(0))) == {"interval"}
+    assert "10분마다 | 10분마다" in collections_markdown(replace(good, sensors=(fixed,)))
     opened: list[str] = []
     [link] = collection_links.check_links(
         good, fetch=lambda url: opened.append(url) or 200, sleep=lambda _: None,

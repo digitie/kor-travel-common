@@ -132,7 +132,9 @@ export function formatSize(bytes: number | null | undefined): string {
 }
 
 /** 감지기로 도는 수집의 간격. 간격이 모두 같아도 확인하는 때는 대상마다 다르다. */
-export function targetsText({ count, min_interval_seconds: min, max_interval_seconds: max }: OpsCollectionTargets): readonly [main: string, note: string | null] {
+export function targetsText({ count, min_interval_seconds: min, max_interval_seconds: max, interval_seconds: fixed, none_reason: reason }: OpsCollectionTargets): readonly [main: string, note: string | null] {
+  if (reason) return [reason, fixed ? `켜면 ${formatSpan(fixed)}마다` : null];
+  if (fixed) return [`${formatSpan(fixed)}마다`, count === 0 ? "대상 없음" : null];
   if (count === null) return ["대상을 읽지 못했습니다", null];
   if (count === 0) return ["대상 없음", null];
   if (min === null || max === null) return ["대상마다 다름", null];

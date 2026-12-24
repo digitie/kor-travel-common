@@ -81,7 +81,7 @@ function CollectionTable({ items, now, links, onEdit }: {
               <TableCell className="whitespace-normal"><CollectionInterval item={item} /></TableCell>
               <TableCell className="whitespace-normal"><NextRun item={item} now={now} /></TableCell>
               <TableCell className="whitespace-normal"><LastRun run={item.last_run} now={now} /></TableCell>
-              <TableCell><PeakMemory load={item.last_load} /></TableCell>
+              <TableCell><PeakMemory item={item} /></TableCell>
               <TableCell className="whitespace-normal"><CrowdedRuns item={item} /></TableCell>
               <TableCell className="text-right whitespace-normal">{locked(item) ?? <ChangeButton item={item} onEdit={onEdit} />}</TableCell>
             </TableRow>
@@ -99,7 +99,7 @@ function CollectionTable({ items, now, links, onEdit }: {
           <dl className={cn(SMALL_LIST, "tabular-nums")}>
             <dt>다음 실행</dt><dd><NextRun item={item} now={now} /></dd>
             <dt>최근 실행</dt><dd><LastRun run={item.last_run} now={now} /></dd>
-            <dt>최대 메모리</dt><dd><PeakMemory load={item.last_load} inline /></dd>
+            <dt>최대 메모리</dt><dd><PeakMemory item={item} inline /></dd>
             <dt>겹침</dt><dd><CrowdedRuns item={item} /></dd>
           </dl>
         </li>
@@ -113,7 +113,7 @@ function summary(items: readonly OpsCollection[]): string {
   // 기록이 모자라 얼마나 자주인지 모르는 수집은 세지 않는다.
   const crowded = items.filter((item) => item.crowded_runs && !isOverlapUnknown(item.crowded_runs, item.often)).length;
   const scheduled = items.filter((item) => !item.targets);
-  const varies = items.length - scheduled.length ? `시각이 대상마다 다른 수집 ${items.length - scheduled.length}개` : "";
+  const varies = items.length - scheduled.length ? `정해진 시각이 없는 수집 ${items.length - scheduled.length}개` : "";
   if (varies && !scheduled.length) return varies;
   const rest = varies && `, ${varies}`;
   if (scheduled.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 지금 계산할 수 없습니다.`;

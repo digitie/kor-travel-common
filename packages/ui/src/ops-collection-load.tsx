@@ -136,13 +136,17 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
 };
 
 function LoadHistory({ detail, now }: { detail: OpsCollectionDetail; now: number }) {
-  const { loads, usual } = detail;
+  const { loads, usual, collection: { last_run: run, last_run_unmeasured: why } } = detail;
   const latest = loads[0];
-  if (!latest) return <p className="text-sm text-kt-text-secondary">아직 잰 실행이 없습니다. 다음 실행부터 기록합니다. 몇 초 만에 끝난 실행은 재지 못합니다.</p>;
+  const gap = why && <p className={cn("text-sm break-keep", why === "missed" ? "text-kt-warning" : "text-kt-text-secondary")}>
+    {run?.started_at && `${formatWhen(run.started_at, now)} `}실행은 {why === "missed" ? "끝났지만 부하 기록이 없습니다. 측정이 멈췄는지 확인해 주세요." : "너무 짧아 재지 않았습니다."}
+  </p>;
+  if (!latest) return gap || <p className="text-sm break-keep text-kt-text-secondary">아직 잰 실행이 없습니다. 다음 실행부터 기록합니다. 몇 초 만에 끝난 실행은 재지 않습니다.</p>;
   const high = (field: string) => usual.find((item) => item.field === field)?.high;
   const cell = (load: OpsCollectionLoad, field: string, text: string) => load.unusual.includes(field) ? <span className="font-medium text-kt-warning">{text}</span> : text;
   return (
     <>
+      {gap}
       {latest.unusual.length > 0 && (
         <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
           <AlertTitle>{formatWhen(latest.started_at, now)} 실행이 평소보다 컸습니다</AlertTitle>
@@ -161,7 +165,7 @@ function LoadHistory({ detail, now }: { detail: OpsCollectionDetail; now: number
           cell(load, "peak_rss_bytes", formatSize(load.peak_rss_bytes)), cell(load, "read_bytes", formatSize(load.read_bytes)), cell(load, "write_bytes", formatSize(load.write_bytes)),
           cell(load, "db_active_seconds", formatSpan(load.db_active_seconds)), load.together ? `${load.together}개` : "—",
         ] }))} />
-      <p className="text-xs text-kt-text-secondary">DB 작업은 이 실행의 DB 연결이 일한 시간을 어림한 값입니다. DB 서버의 CPU와 네트워크는 수집별로 나눌 수 없습니다.</p>
+      <p className="text-xs break-keep text-kt-text-secondary">CPU 시간에는 실행을 준비한 시간도 들어 있어, 짧은 실행에서는 걸린 시간보다 길 수 있습니다. DB 작업은 이 실행의 DB 연결이 일한 시간을 어림한 값입니다. DB 서버의 CPU와 네트워크는 수집별로 나눌 수 없습니다.</p>
     </>
   );
 }

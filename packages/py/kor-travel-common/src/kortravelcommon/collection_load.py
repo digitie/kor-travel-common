@@ -23,9 +23,10 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover
-    from sqlalchemy import Connection, MetaData, Table
+    from sqlalchemy import ColumnElement, Connection, MetaData, Table
 
 __all__ = [
+    "SURELY_MEASURED_SECONDS",
     "LoadSample",
     "UsualRange",
     "collection_load_tables",
@@ -44,6 +45,9 @@ KEEP_RUNS_PER_JOB = 2000
 """5분마다 도는 수집은 약 일주일, 매시 도는 수집은 90일 전부가 남는다."""
 WATCH_SECONDS = 30
 STALE_SECONDS = 60
+SURELY_MEASURED_SECONDS = 30
+"""이보다 오래 돈 실행에 기록이 없으면 측정이 고장 난 것으로 본다. 5초마다 재고, 표시는 실행이
+시작된 뒤 단계의 프로세스가 떠야 남는다. 그래서 몇 초 만에 끝난 실행은 기록이 없는 것이 보통이다."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -180,6 +184,13 @@ def running_loads(conn: Connection, tables: tuple[Table, Table]) -> list[Mapping
     return [dict(row) for row in conn.execute(query.order_by(loads.c.started_at)).mappings()]
 
 
+def _measured(loads: Table) -> ColumnElement[bool]:
+    """끝까지 잰 실행. 프로세스가 끝나는 순간에 한 번 잰 것은 메모리가 0이라 기록으로 보지 않는다."""
+    from sqlalchemy import and_
+
+    return and_(loads.c.finished.is_(True), loads.c.peak_rss_bytes > 0)
+
+
 def recent_loads(
     conn: Connection, tables: tuple[Table, Table], job_name: str, *, limit: int = 30
 ) -> list[Mapping[str, Any]]:
@@ -187,7 +198,7 @@ def recent_loads(
     from sqlalchemy import select
 
     loads = tables[0]
-    query = select(loads).where(loads.c.job_name == job_name, loads.c.finished.is_(True))
+    query = select(loads).where(loads.c.job_name == job_name, _measured(loads))
     rows = conn.execute(query.order_by(loads.c.started_at.desc()).limit(limit)).mappings()
     return [dict(row) for row in rows]
 
@@ -203,7 +214,7 @@ def recent_loads_by_job(
         select(loads, func.row_number().over(
             partition_by=loads.c.job_name, order_by=loads.c.started_at.desc()
         ).label("position"))
-        .where(loads.c.finished.is_(True))
+        .where(_measured(loads))
         .subquery()
     )
     query = select(ranked).where(ranked.c.position <= limit)

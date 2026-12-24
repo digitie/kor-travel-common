@@ -61,18 +61,20 @@ function Fact({ name, value, note }: { name: string; value: string; note?: strin
   );
 }
 
-/** 감지기로 도는 수집. 간격은 앱이 대상마다 정해 여기서 바꾸지 않는다. */
+/** 감지기로 도는 수집. 간격은 앱이 정해 여기서 바꾸지 않는다. */
 function TargetsSection({ item, targets, now }: { item: OpsCollection; targets: OpsCollectionTargets; now: number }) {
   const [interval, intervalNote] = targetsText(targets);
   const [when, whenNote] = nextCheck(item, now);
+  // 간격이 하나로 정해진 수집은 대상을 세지 않을 수 있다.
+  const counted = !targets.interval_seconds || targets.count !== null;
   return (
     <AdminSectionCard title="간격과 시각">
       <div className="grid gap-3 sm:grid-cols-3">
         <Fact name="간격" value={interval} note={intervalNote} />
-        <Fact name="대상" value={targets.count === null ? "—" : `${targets.count.toLocaleString("ko-KR")}개`} />
-        <Fact name="가장 빠른 다음 확인" value={when} note={targets.due ? whenNote : null} />
+        {counted && <Fact name="대상" value={targets.count === null ? "—" : `${targets.count.toLocaleString("ko-KR")}개`} />}
+        <Fact name={counted ? "가장 빠른 다음 확인" : "다음 확인"} value={when} note={targets.due ? whenNote : null} />
       </div>
-      <p className="text-sm break-keep text-kt-text-secondary">때가 된 대상부터 확인합니다. 정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
+      <p className="text-sm break-keep text-kt-text-secondary">{targets.interval_seconds ? "앱의 코드나 설정에 정해 둔 간격으로 확인합니다." : "때가 된 대상부터 확인합니다."} 정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
       {item.problem && <p className="text-sm text-kt-warning">{item.problem}</p>}
     </AdminSectionCard>
   );
