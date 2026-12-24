@@ -28,6 +28,18 @@ for (const [width, tallest] of [[320, 152], [390, 133], [479, 133], [480, 123], 
       notice.locator("> svg").boundingBox(), close.boundingBox()]);
     expect(title.left).toBeGreaterThanOrEqual(icon!.x + icon!.width);
     expect(title.right).toBeLessThanOrEqual(x!.x);
+    // 넘친 것을 자르는 안내 안에서도 초점 테두리가 다 보인다.
+    for (const control of [retry, close]) {
+      await page.keyboard.press("Tab");
+      await expect(control).toBeFocused();
+      expect(await control.evaluate(el => {
+        const style = getComputedStyle(el), notice = el.closest<HTMLElement>('[data-slot="basemap-notice"]')!;
+        const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+        const [at, edge] = [el.getBoundingClientRect(), notice.getBoundingClientRect()];
+        const cut = getComputedStyle(notice).overflowY !== "visible" && (at.top - reach < edge.top || at.right + reach > edge.right || at.bottom + reach > edge.bottom);
+        return { style: style.outlineStyle, cut };
+      })).toEqual({ style: "solid", cut: false });
+    }
     await retry.click();
     await expect(page.getByText("다시 시도 1번")).toBeVisible();
     await close.click();

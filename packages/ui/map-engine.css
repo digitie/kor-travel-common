@@ -159,6 +159,8 @@
   [data-slot="basemap-notice"] strong { padding-inline:28px max(0px, 44px - .875rem) }
   [data-slot="basemap-notice"] [role="status"] { margin-block-end:min(0px, .75rem - 18px) }
   [data-slot="basemap-notice"] > button { position:absolute; inset-block-start:0; inset-inline-end:0; margin:0 }
+  /* 안에서 스크롤하느라 넘친 것을 자르므로 초점 테두리를 단추 안쪽에 그린다. */
+  [data-slot="basemap-notice"] :is(button,a):focus-visible { outline-offset:-2px }
 }
 [data-slot="basemap-notice"] button:active { background:var(--kt-brand-tint) }
 @media (forced-colors:active) { [data-slot="basemap-picker"] select { appearance:auto } }
