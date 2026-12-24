@@ -170,7 +170,7 @@ stdlib와 명시한 앱 소스 디렉터리를 checked-hash로 미리 컴파일�
 ## 수집 주기·부하·설명
 
 수집 설명과 CI 검사(`collection_spec`, core), 바꾼 주기의 저장(`schedule_settings`, SQLAlchemy)과 싣기(`dagster_schedule_settings`, core),
-반영과 대조(`schedule_apply`), 겹침 계산(`schedule_overlap`, core), 실행별 부하(`collection_load`·`collection_sampler`),
+반영과 대조(`schedule_apply`), 겹침 계산(`schedule_overlap`, core), 겹치는 빈도(`overlap_forecast`, core), 실행별 부하(`collection_load`·`collection_sampler`),
 관리 화면의 조회와 저장(`ops.collection_console`)은 [적용 가이드 §23](../../../docs/runbooks/dagster-adoption.md#23-수집-화면-채택)을 따른다.
 
 ## Dagster 진단

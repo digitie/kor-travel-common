@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.11.0과 Python 1.13.0 구현
+
+겹침 빈도([T-527](tasks/T-527-overlap-forecast.md))와 감지기로 도는 수집([T-528](tasks/T-528-sensor-collections.md)), 앱 채택에서 나온 고칠 점을 [T-526](tasks/T-526-ui-1-11-py-1-13.md)으로 묶어 구현했다. 다음은 독립 리뷰 두 건과 후보 카탈로그다. 태그와 Release는 없다.
+
 ## 2026-12-24 — UI·tokens·toast 1.10.0과 Python 1.12.0 발행 기록
 
 [UI·tokens·toast 1.10.0](evidence/releases/ops-console-ui-1.10.0-catalog.md)과 [Python 1.12.0](evidence/releases/py-1.12.0.md)을 발행하고 공개한 파일까지 대조했다. 다음은 앱의 채택 PR을 병합하고 앱마다 배포하는 것이다. 운영 서버에서는 아직 확인하지 않았다(NOT_RUN).
