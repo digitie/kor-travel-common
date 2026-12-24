@@ -1,3 +1,7 @@
+## 2026-12-24 — UI·tokens·toast 1.11.1과 Python 1.13.1 후보 카탈로그
+
+[UI 1.11.1](evidence/releases/ops-console-ui-1.11.1-catalog.md)과 [Python 1.13.1](evidence/releases/py-1.13.1.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 앞의 1.11.0과 1.13.0 후보는 발행하지 않는다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-24 — UI·tokens·toast 1.11.0과 Python 1.13.0 후보 카탈로그
 
 [UI 1.11.0](evidence/releases/ops-console-ui-1.11.0-catalog.md)과 [Python 1.13.0](evidence/releases/py-1.13.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
