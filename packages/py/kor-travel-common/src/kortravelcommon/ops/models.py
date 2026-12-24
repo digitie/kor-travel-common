@@ -1662,7 +1662,7 @@ class OpsCollection(_Model):
     """끝까지 잰 가장 최근 실행. `last_run`보다 앞선 실행일 수 있다."""
     last_run_unmeasured: Literal["too_short", "missed"] | None = None
     """`last_run`에 부하 기록이 없는 까닭. `too_short`는 짧아서 재지 못한 보통의 경우이고,
-    `missed`는 충분히 길었는데 기록이 없는 경우다. 기록이 있거나 아직 말할 수 없으면 null이다."""
+    `missed`는 충분히 길었고 성공했는데 기록이 없는 경우다. 기록이 있거나 아직 말할 수 없으면 null이다."""
     crowded_runs: int | None
     """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
     crowd: OpsCollectionCrowd | None

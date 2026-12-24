@@ -1762,7 +1762,10 @@ def _unmeasured(
     # 끝난 실행은 15초마다 한꺼번에 저장한다. 막 끝난 실행은 아직 말하지 않는다.
     if start < since.timestamp() or _aware(now).timestamp() - end < STALE_SECONDS:
         return None
-    return "too_short" if end - start < SURELY_MEASURED_SECONDS else "missed"
+    if end - start < SURELY_MEASURED_SECONDS:
+        return "too_short"
+    # 실패하거나 취소한 실행은 단계가 뜨기 전에 끝났을 수 있어 측정 고장이라고 하지 않는다.
+    return "missed" if run.get("status") == "SUCCESS" else None
 
 
 def _timing_warnings(before: str, after: str, now: datetime) -> list[OpsScheduleIssue]:

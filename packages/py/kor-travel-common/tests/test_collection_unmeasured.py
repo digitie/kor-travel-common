@@ -36,7 +36,7 @@ def _process_zone(request, monkeypatch):
 def _run(seconds: float | None, *, ended: timedelta = timedelta(hours=1)) -> dict[str, object]:
     end = (AT - ended).timestamp()
     return {
-        "runId": "r", "startTime": end - (seconds or 0),
+        "runId": "r", "status": "SUCCESS", "startTime": end - (seconds or 0),
         "endTime": None if seconds is None else end,
     }
 
@@ -47,6 +47,8 @@ def _run(seconds: float | None, *, ended: timedelta = timedelta(hours=1)) -> dic
     (_run(30), [], SINCE, "missed"),
     (_run(600), [{"run_id": "older"}], SINCE, "missed"),
     (_run(600), [{"run_id": "r"}], SINCE, None),
+    (_run(600) | {"status": "CANCELED"}, [], SINCE, None),  # 단계가 뜨기 전에 끝났을 수 있다
+    (_run(4) | {"status": "FAILURE"}, [], SINCE, "too_short"),
     (_run(None), [], SINCE, None),  # 아직 도는 실행
     (None, [], SINCE, None),
     (_run(600, ended=timedelta(seconds=20)), [], SINCE, None),  # 아직 저장하기 전일 수 있다

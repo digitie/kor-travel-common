@@ -132,7 +132,7 @@ export function formatSize(bytes: number | null | undefined): string {
 }
 
 /** 정해 둔 간격이라 반올림하지 않는다. 서버의 `span_text`와 같은 말을 쓴다. */
-function formatEvery(seconds: number): string {
+export function formatEvery(seconds: number): string {
   const rest = seconds % 60;
   return rest && seconds >= 60 && seconds < 3600 ? `${Math.floor(seconds / 60)}분 ${rest}초` : formatSpan(seconds);
 }

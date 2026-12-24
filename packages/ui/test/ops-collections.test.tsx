@@ -383,6 +383,14 @@ it("간격이 하나로 정해진 수집의 설명은 세지 않은 대상을 �
   for (const text of ["대상", "대상을 읽지 못했습니다"]) expect(screen.queryByText(text)).toBeNull();
 });
 
+it("대상이 없는 까닭은 설명의 대상 칸에 적는다", async () => {
+  answers.detail = sensor({ count: 0, due: 0, min_interval_seconds: null, max_interval_seconds: null, next_check_at: null, interval_seconds: 600, none_reason: "설정에서 꺼 둠" });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "video" } })} />);
+  expect((await screen.findByText("설정에서 꺼 둠")).parentElement!.textContent).toBe("대상0개설정에서 꺼 둠");
+  expect(screen.getByText("10분마다")).toBeTruthy();
+  expect(screen.queryByText(/간격으로 확인합니다|때가 된 대상부터/)).toBeNull();
+});
+
 const load = { run_id: "old", started_at: at("04:45"), seconds: 600, cpu_seconds: 30, peak_rss_bytes: 400e6, read_bytes: 0, write_bytes: 0, db_active_seconds: 0, db_lock_seconds: 0, db_read_bytes: 0, db_wal_bytes: 0, unusual: [] };
 
 it.each([
