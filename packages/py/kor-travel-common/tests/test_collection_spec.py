@@ -316,6 +316,7 @@ def test_loop_state_refuses_values_the_screen_cannot_show() -> None:
             LoopRun(**({"started_at": at, "result": "failure"} | wrong))
     for wrong in (
         {"enabled": None}, {"calls_today": -1}, {"calls_limit": 1.5},
+        {"interval": timedelta(0)}, {"interval": 300},
         {"next_run_at": at.replace(tzinfo=None)},
     ):
         with pytest.raises(ValueError):
