@@ -569,7 +569,8 @@ class ActionStore:
         """결과 미상(`unknown`)을 운영자가 대상 상태를 확인해 확정한다(parity §3.1).
 
         `applied` → `accepted`(200, effect 없음), `not_applied` → `blocked`(409,
-        `OPERATOR_CONFIRMED_NOT_APPLIED`). `resolved_by = 'operator'`와 해소자·가린 사유를 남기고
+        `OPERATOR_CONFIRMED_NOT_APPLIED`). 부르는 쪽이 먼저 `ActionAccess.can_audit(actor)`를
+        확인한다. `resolved_by = 'operator'`와 해소자·가린 사유를 남기고
         원장 `action` 이벤트를 같은 transaction에서 낸다. 감사 행은 (`actor`, `action_id`)로 찾고
         해소자는 원래 actor가 아니어도 된다 — `targets`(동작 → 대상 kind, 해소자가 가진 권한)에 맞는
         행만 잠그고 바꾼다. 미리보기(dry-run) 행은 확정하지 않는다(`dry_run`).

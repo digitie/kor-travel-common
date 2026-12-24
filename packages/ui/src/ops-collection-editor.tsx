@@ -218,7 +218,7 @@ function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; 
   const first = warnings[0];
   const often = first?.code === "OVERLAP" ? preview?.after?.often?.text : null;
   return (
-    <div role="status" className="grid gap-4 empty:hidden">
+    <div role="status" className="grid gap-4 break-keep wrap-anywhere empty:hidden">
       {blockers.length > 0 && (
         <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>

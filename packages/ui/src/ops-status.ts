@@ -317,7 +317,7 @@ export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   DAGSTER_REJECTED: "Dagster가 요청을 거절했습니다.",
   NOT_FOUND: "대상을 찾지 못했습니다.",
   NO_CHANGES: "바뀐 값이 없습니다.",
-  TARGET_UNRESOLVED: "이 대상에 결과를 확인하지 못한 동작이 있습니다. 먼저 결과 확인 처리를 하세요.",
+  TARGET_UNRESOLVED: "이 대상에 결과를 확인하지 못한 동작이 있습니다. 먼저 결과 확인 처리를 하세요. 내가 한 동작이 아니면 관리자에게 부탁하세요.",
   ACTION_NOT_RESOLVABLE: "미리보기 동작은 결과 확인 처리를 하지 않습니다.",
   LOCATION_LOAD_FAILED: "코드 위치를 다시 읽었지만 불러오지 못했습니다.",
   // 수집 주기(2026-12-23)

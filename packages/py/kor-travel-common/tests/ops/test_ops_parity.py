@@ -275,6 +275,17 @@ class TestRouter:
         assert store.resolve_by_operator.await_args.args == ("op", KEY)
         client.post(f"/actions/{KEY}/resolve", json=body | {"actor": "other"})
         assert store.resolve_by_operator.await_args.args == ("other", KEY)
+        # 기록을 볼 수 없는 계정의 동작은 없는 동작과 똑같이 답한다.
+        whole = client.app.state.caller
+        client.app.state.caller = replace(whole, all_actors=False)
+        store.resolve_by_operator.reset_mock()
+        hidden = client.post(f"/actions/{KEY}/resolve", json=body | {"actor": "other"})
+        assert (hidden.status_code, hidden.json()["code"]) == (404, "NOT_FOUND")
+        store.resolve_by_operator.assert_not_awaited()
+        for own in (body, body | {"actor": "op"}):
+            assert client.post(f"/actions/{KEY}/resolve", json=own).status_code == 200
+            assert store.resolve_by_operator.await_args.args == ("op", KEY)
+        client.app.state.caller = whole
         assert (
             client.post(
                 f"/actions/{KEY}/resolve", json={"resolution": "applied", "reason": "짧음"}
@@ -645,13 +656,13 @@ class TestReadRouter:
 
 
 class TestRouterGuards:
-    def _app(self, store, *, specs=None, denied=403, conflicts=None):
+    def _app(self, store, *, specs=None, denied=403, conflicts=None, all_actors=True):
         app = FastAPI()
 
         async def auth():
             return app.state.caller
 
-        app.state.caller = CALLER
+        app.state.caller = replace(CALLER, all_actors=all_actors)
         app.include_router(
             build_action_router(
                 store,
@@ -719,6 +730,16 @@ class TestRouterGuards:
         assert store.find_unresolved.await_args.kwargs["actions"] == frozenset(
             {"schedule.set_cron"}
         )
+        # 볼 수 없는 계정의 동작이면 막기만 하고 누가 한 어떤 동작인지는 답하지 않는다.
+        narrow = self._app(store, conflicts=UNRESOLVED_SAME_SCHEDULE, all_actors=False)
+        response = narrow.post("/actions", json=cron)
+        body = response.json()
+        assert response.status_code == 409 and body["code"] == "TARGET_UNRESOLVED"
+        assert not {"blocking_actor", "blocking_action_id"} & body.keys()
+        assert "other" not in response.text
+        store.find_unresolved.return_value = ("op", "1b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d")
+        assert narrow.post("/actions", json=cron).json()["blocking_actor"] == "op"
+        store.begin.assert_not_awaited()
         store.find_unresolved.return_value = ("op", KEY)  # 막는 행이 내 같은 키면 재전송이다
         app.post("/actions", json=cron)
         store.begin.assert_awaited()

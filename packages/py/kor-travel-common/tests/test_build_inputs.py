@@ -7,6 +7,7 @@ import io
 import json
 import os
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -138,6 +139,21 @@ def test_comment_cannot_hide_copy(tmp_path):
     text = "# 설명 " + chr(92) + "\nCOPY dir /dst\nCOPY 한글 /dst\n"
     with pytest.raises(BuildInputError, match="전부 제외"):
         inputs(tmp_path, text)
+
+
+def test_unreadable_ignore_file_is_not_treated_as_absent(tmp_path, monkeypatch):
+    original = Path.lstat
+
+    def lstat(self):
+        if self.name == ".dockerignore":
+            raise PermissionError(self)
+        return original(self)
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    (tmp_path / "Dockerfile").write_text("COPY app /app\n")
+    recipe = {"sha256": sha((tmp_path / "Dockerfile").read_bytes())}
+    with pytest.raises(PermissionError):
+        copy_inputs(tmp_path, "Dockerfile", {"files": {"Dockerfile": recipe}})
 
 
 def test_multistage_and_last_rule(tmp_path):

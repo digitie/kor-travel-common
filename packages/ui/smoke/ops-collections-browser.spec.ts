@@ -56,6 +56,7 @@ for (const size of SIZES) {
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("시작 분").selectOption(minute);
       await expect(dialog.getByText(title, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(title, { exact: true })).toHaveCSS("word-break", "keep-all");
       await expect(dialog.getByRole("table")).toHaveCount(0);
       const row = dialog.getByRole("list", { name: "바꾸기 전과 뒤" }).getByRole("listitem").first();
       const [before, after] = await Promise.all([0, 1].map((index) => row.locator("dd").nth(index).boundingBox()));

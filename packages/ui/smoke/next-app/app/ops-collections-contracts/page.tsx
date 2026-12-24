@@ -96,7 +96,7 @@ export default function OpsCollectionsContracts() {
     setView(schedule ? { name: "detail", schedule } : { name: "list" });
   }, []);
   return (
-    // 옆 메뉴를 펼친 관리 화면처럼 폭을 줄인다.
+    // 옆 메뉴를 펼친 관리 화면처럼 넓은 화면의 폭을 줄인다.
     <main data-kt-surface="admin" className="p-4 lg:ml-64">
       {view && <OpsCollectionsScreen view={view} read={read as unknown as OpsCollectionsScreenProps["read"]}
         actions={{ run: accept, checkStatus: accept } as unknown as OpsCollectionsScreenProps["actions"]}

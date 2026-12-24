@@ -80,6 +80,7 @@ describe("운영 상태 레지스트리", () => {
 
   it("비활성 이유 코드 문구와 대체 문구", () => {
     expect(disabledReasonLabel("NOT_CANCELING")).toBe("취소 중인 실행이 아닙니다.");
+    expect(disabledReasonLabel("TARGET_UNRESOLVED")).toContain("관리자에게 부탁하세요");
     expect(disabledReasonLabel("SOMETHING_NEW")).toContain("SOMETHING_NEW");
     expect(disabledReasonLabel("SOMETHING_NEW")).not.toBe("SOMETHING_NEW");
     expect(disabledReasonLabel(null)).toBe("");
