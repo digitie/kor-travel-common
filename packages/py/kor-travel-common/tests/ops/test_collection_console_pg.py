@@ -1548,6 +1548,23 @@ async def test_counting_behind_starts_after_the_answer() -> None:
     assert await behind == 1
 
 
+async def test_counting_behind_finishes_while_requests_never_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """요청이 끊이지 않아도 정한 시간만 비켜 주고 끝낸다."""
+    monkeypatch.setattr(collection_console, "_ASIDE_SECONDS", 0.2)
+    desk, behind = collection_console._Desk(), 0
+
+    def work(stop: Any) -> int:
+        nonlocal behind
+        while behind < 50 and not stop():
+            behind += 1
+        return behind
+
+    with desk.first():
+        assert await asyncio.wait_for(desk.run(work, behind=True), 10) == 50
+
+
 async def test_counting_ahead_never_keeps_replaced_values(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
