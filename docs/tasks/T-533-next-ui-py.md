@@ -16,6 +16,12 @@
 
 ## 구현 범위
 
+### 지도 상세의 머리글이 잘리지 않는다
+
+- [x] `MapDetailOverlay`의 머리글이 내용만큼 커진다. 전에는 글 한두 줄 높이로 묶여, 설명 줄과 단추를 함께 넣으면 제목과 단추가 잘렸다. PC에서도 그랬다.
+- [x] 지도가 아주 낮으면 본문 4rem을 남기고 머리글 안에서 스크롤한다. 닫기와 접기는 늘 보인다.
+- [ ] 채택할 때 weather는 앱 CSS(`app/globals.css`의 `@container weather-inspector`)에서 상세 제목의 `max-height` 제한을 지운다. 남겨 두면 상세 칸이 16rem 이하일 때 제목이 계속 잘린다. 320px 화면과, 390px 화면에서 글자를 200%로 키운 때다.
+
 ### 일정이 바뀐 직후의 겹침 계산을 줄인다
 
 - [ ] 켜진 일정이나 주기가 하나라도 바뀌면 서버 전체의 한 주를 처음부터 다시 센다. 그 직후의 첫 "주기 바꾸기" 창은 이 계산을 기다린다. 느린 서버에서는 몇 초가 걸린다.
@@ -50,10 +56,11 @@
 ## 예상 변경 파일
 
 - `packages/py/kor-travel-common/src/kortravelcommon/`: `overlap_forecast.py`, `ops/collection_console.py`
-- `packages/ui/src/`: `ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
+- `packages/ui/`: `map-controls.css`, `src/ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
 
 ## 수용 기준
 
+- [ ] 설명 줄, 제목, 단추를 함께 넣은 상세 머리글이 320, 390, 768, 1440px에서 잘리지 않고 단추가 모두 눌린다.
 - [ ] 느린 서버에서 앞의 계산이 준비된 뒤의 창이 2초 이하다.
 - [ ] 30초 경계를 실제 기록과 견준 결과를 적는다.
 - [ ] 일정 하나를 켜거나 끈 직후의 첫 창이 평소 응답과 비슷하고, 답은 처음부터 센 것과 같다.
