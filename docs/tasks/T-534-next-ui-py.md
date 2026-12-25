@@ -19,6 +19,7 @@
 ### 요청 번호
 
 - [ ] `settings.tsx`: `SecretSettingsForm`과 `SettingsBoundary`의 `errorMessage`를 `ErrorText`로 그린다. 지금은 요청 번호가 문구 끝에 글로만 붙어 단추로 복사할 수 없다.
+- [ ] `settings.tsx`의 `ListError`(로그인 기록과 공개 API 키 목록의 오류): 앱이 글자를 넘기면 `ErrorText`로 그린다. 앱이 직접 만든 화면(ReactNode)을 넘기면 지금처럼 그대로 둔다.
 - [ ] `request-id-note.tsx`: 복사 결과의 `role="status"`가 `role="alert"` 안에 있을 때 화면 읽기 프로그램이 오류 전체를 다시 읽는지 직접 듣고 확인한다. 다시 읽으면 결과를 알리는 자리를 옮긴다. 아직 추측이다.
 - [ ] `backup-restore.tsx`의 복원 창: 실행을 거절당하면 코드만 보이고 오류 문구를 버린다. 계획을 읽지 못했을 때도 정해 둔 문구만 보인다. 두 곳 모두 받은 문구를 `ErrorText`로 그려 요청 번호까지 보인다.
 - [ ] `settings-management.tsx`: 연결 검사가 받은 오류를 버리고 "점검 실패"만 보인다. 요청 번호가 있으면 함께 보인다. 앱이 던진 오류의 문구만 `ErrorText`로 그리고, 응답 모양이 틀린 오류는 "점검 실패"로 둔다.
