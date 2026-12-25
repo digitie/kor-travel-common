@@ -8,6 +8,7 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "./utils.js"
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -21,6 +22,7 @@ function Empty({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -46,6 +48,7 @@ const emptyMediaVariants = cva(
   }
 )
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function EmptyMedia({
   className,
   variant = "default",
@@ -61,6 +64,7 @@ function EmptyMedia({
   )
 }
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -74,6 +78,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <div
@@ -87,6 +92,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   )
 }
 
+/** @deprecated 가운데 정렬이라 UX-G4.4와 맞지 않는다. `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 다음 minor에서 지운다. */
 function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
