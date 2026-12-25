@@ -1,3 +1,7 @@
+## 2026-12-25 — 배포할 때 일정과 감지기를 멈추고 되살리는 도구
+
+transport, forest, weather, Map의 절차를 견줘 `tools/dagster_quiesce.py`를 만들었다([순서](runbooks/dagster-quiesce.md), [T-533](tasks/T-533-next-ui-py.md)). 일회용 Dagster 1.13.35에서 돌던 확인이 멈춤을 덮어쓰는 일과, `reset`이 놓친 시각을 바로 실행하는 일을 확인했다. 앱에는 아직 들이지 않았다.
+
 ## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0 후보 카탈로그
 
 [UI 1.14.0](evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](evidence/releases/py-1.16.0.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. UI는 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다. 앞 버전인 UI 1.13.1과 Python 1.15.0은 발행했고, 공개한 파일을 다시 받아 대조했다.

@@ -13,6 +13,7 @@
 | [CI policy와 gate](ci-gate.md) | 앱의 정책 검사를 한 job으로 묶거나 필수 검사를 `gate`로 옮길 때 | 옮기는 순서, 설정 예, 되돌리기 |
 | [release](release.md) | common 패키지·규약 버전을 발행할 때 | 버전 규칙, tarball 검증, 소비자 스모크, 기록 |
 | [repo tooling](repo-tooling.md) | 소비 저장소의 문서 조각·운영 정보 가림·common 사본 검사를 공용 도구로 바꿀 때 | `fragments.py`·`check_vendored_copies.py`·재사용 workflow 설정과 저장소별 차이 |
+| [Dagster 멈추기](dagster-quiesce.md) | 배포하며 앱의 코드 서버를 바꿀 때 | 일정과 감지기를 멈추고 되살리는 순서, 실패했을 때 할 일, 앱에 들이는 방법 |
 | [web layer adoption](web-layer-adoption.md) | FastAPI 서비스가 `kortravelcommon.web`(problem·일시 DB 503·시간 상한·입장 제한·보안 헤더·ETag/304·Server-Timing·warmup 등)을 채택할 때 | 모듈별 계약, 앱별 이관 메모, 검증 |
 | [provider keys adoption](provider-keys-adoption.md) | 앱의 외부 API 키 저장·화면·교체 코드를 공용으로 바꿀 때 | 표, 저장소, 관리 API, 화면, 암호화 키 교체, 경보, 계약 시험 |
 | [api callers](api-callers.md) | API를 부르는 키의 확인을 공용으로 바꾸거나, 키를 바꾸거나, 외부에 발급할 때 | 서버끼리의 키, 용도별 권한, 외부 키의 한도와 사용량, 앱마다 바꿀 곳 |
