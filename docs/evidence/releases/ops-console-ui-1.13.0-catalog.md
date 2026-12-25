@@ -16,7 +16,7 @@ main `7f6f163744504348d6eaf96652534814764de77f`([#341](https://github.com/digiti
 
 ## 발행 전 시험
 
-앱의 채택 PR에서 이 제작본과 Python 1.15.0을 함께 시험한다. 첫 채택은 Transport다. PinVi, Map, Geo, Weather, Transport, Forest, Concierge, Manager 모두 NOT_RUN이다. 통과하고 적어도 한 앱이 운영에서 정상인 것을 본 뒤 태그와 Release를 만든다.
+앱의 채택 PR에서 이 제작본과 Python 1.15.0을 함께 시험한다. 첫 채택은 Transport다. 이 버전은 발행하지 않는다. 시험 결과와 발행은 [1.13.1 제작 기록](ops-console-ui-1.13.1-catalog.md#발행-전-시험)에 있다.
 
 고칠 일이 나오면 버전을 올려 새 커밋에서 묶음과 카탈로그를 다시 만든다.
 

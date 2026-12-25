@@ -1,6 +1,6 @@
-# UI·tokens·toast 1.13.1 후보 제작 기록
+# UI·tokens·toast 1.13.1 제작 기록
 
-main `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`([#345](https://github.com/digitie/kor-travel-common/pull/345) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 이 카탈로그의 병합 커밋이다. 태그와 Release는 아직 없다.
+main `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`([#345](https://github.com/digitie/kor-travel-common/pull/345) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 [카탈로그 #347](https://github.com/digitie/kor-travel-common/pull/347)의 `4a4c003ce2429293adf480b5cd91934ddc19978c`이다. 앞의 [1.13.0 후보](ops-console-ui-1.13.0-catalog.md)를 대신하며 1.13.0은 발행하지 않는다.
 
 Python은 새로 만들지 않고 [1.15.0](py-1.15.0.md)을 그대로 쓴다. 두 제작 커밋의 Python 패키지 트리는 같다. 앱은 Python 패키지를 1.15.0 제작 커밋에 고정한다.
 
@@ -16,9 +16,26 @@ Python은 새로 만들지 않고 [1.15.0](py-1.15.0.md)을 그대로 쓴다. �
 
 ## 발행 전 시험
 
-앱의 채택 PR에서 이 제작본과 Python 1.15.0을 함께 시험한다. 앱 시험은 모두 NOT_RUN이다. 통과하고 적어도 한 앱이 운영에서 정상인 것을 본 뒤 태그와 Release를 만든다.
+시트를 미는 화면이나 지도 틀을 쓰는 세 앱의 채택 PR에서 이 제작본과 Python 1.15.0을 함께 시험했다. 다섯 앱은 1.13.0 후보와 Python 1.15.0으로 시험했고 다음 버전에서 올린다. 두 버전의 차이는 시트와 지도 틀뿐이다([변경 기록](../../../CHANGELOG.md)). 발행을 막는 문제는 나오지 않았다.
 
-고칠 일이 나오면 버전을 올려 새 커밋에서 묶음과 카탈로그를 다시 만든다.
+| 앱 | 채택 PR | 화면 버전 | 로컬 시험 | CI |
+|---|---|---|---|---|
+| PinVi | [#976](https://github.com/digitie/pinvi/pull/976) | 1.13.1 | 통과(API 단위 3,982·통합 1,397, ETL 175, 웹 단위 1,411, 브라우저 372와 지도 174) | 통과 |
+| Map | [#1735](https://github.com/digitie/kor-travel-map/pull/1735) | 1.13.0 | 통과(백엔드 단위 5,185·API 2,082·통합 2,170·Dagster 1,375, 화면 단위 625, 브라우저 340) | 통과 |
+| Geo | [#738](https://github.com/digitie/kor-travel-geo/pull/738) | 1.13.0 | 지도 타일 1건은 VWorld 키가 필요해 로컬에서 실패. 나머지는 통과(백엔드 단위 2,624·통합 503·Dagster 237, 화면 단위 509, 브라우저 151) | 통과 |
+| Weather | [#431](https://github.com/digitie/kor-travel-weather/pull/431) | 1.13.0 | 통과(백엔드 3,752·건너뜀 1, 화면 단위 633, 지도 타일 브라우저 5). 전체 브라우저 시험은 로컬에서 돌리지 않았고 CI에서 111개 통과 | 통과 |
+| Transport | [#480](https://github.com/digitie/kor-travel-transport/pull/480) | 1.13.1 | 실패 없음(백엔드 5,044·건너뜀 68, 화면 단위 1,076). 백엔드는 네 묶음을 두 커밋에서 나눠 돌렸고 마지막 커밋에서는 CI로 확인했다. 전체 브라우저 시험의 로컬 기록은 없다 | 통과 |
+| Forest | [#60](https://github.com/digitie/kor-travel-forest/pull/60) | 1.13.1 | 통과(백엔드 1,812, 화면 단위 437, 브라우저 118) | 통과 |
+| Concierge | [#377](https://github.com/digitie/kor-travel-concierge/pull/377) | 1.13.0 | 통과(백엔드 1,596, 화면 단위 594, 브라우저 73) | 통과 |
+| Manager | [#787](https://github.com/digitie/kor-travel-docker-manager/pull/787) | 1.13.0 | 통과(백엔드 7,048, 화면 단위 119, 브라우저 28) | 통과 |
+
+여덟 앱 모두 표의 버전으로 운영에 배포했고, 배포 직후 확인에서 정상이었다.
+
+쓰면서 찾은 것은 [다음 버전](../../tasks/T-533-next-ui-py.md)에서 고친다.
+
+## 발행
+
+제작 커밋에 annotated tag `tokens-v1.13.1`, `toast-v1.13.1`, `ui-v1.13.1`을 달고 위 CI 제작본을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
 
 ## 적용 전 확인
 
