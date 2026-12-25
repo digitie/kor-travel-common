@@ -26,7 +26,7 @@
 ## 2. 매니페스트·시각 기준선
 
 - [ ] MUST `kor-travel-common.lock.json`(`consumer-manifest.v1`)을 앱 디렉터리에 두고 `lockfiles[]`가 실제 lock 경로를 가리킨다(`enforce`는 두지 않는다 — common `versions.json` 소유).
-- [ ] MUST(토큰·스타일·셸 변경 시) 착수 전 6폭(320/375/414/768/1024/1440) 스크린샷 기준선을 PR evidence로 확보했다(D-21). Playwright 없는 앱은 `templates/playwright.baseline.ts`(T-108).
+- [ ] MUST(토큰·스타일·셸 변경 시) 착수 전 6폭(320/375/414/768/1024/1440) 스크린샷 기준선을 PR evidence로 확보했다(D-21).
 - [ ] MUST 소비자 필수 2줄: `@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"`(경로는 앱 구조에 맞게; 모노레포 표는 `docs/runbooks/consumer-adoption.md`).
 
 ## 3. 채택 PR 규격(D-24)

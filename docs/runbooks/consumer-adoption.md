@@ -169,7 +169,7 @@ Tailwind가 없는 앱은 `next build` 후 `.next/static/css/*.css`를 같은 �
 | 7 | 버전 report | `python3 -B -X utf8 tools/check_versions.py --manifest kor-travel-common.lock.json` | `BELOW_FLOOR`·`BLOCKED`·`FLOATING_REF` 0(예외 제외) |
 | 8 | 대비 | `python3 -B -X utf8 tools/kt_contrast.py --override <brand.css> --baseline contrast-baseline.json`(T-103) | 신규 미달 0(기존 미달은 `until` 있는 baseline) |
 | 9 | UX lint | `python3 -B -X utf8 tools/ux_lint.py --base <분기 commit>`(T-103) | diff 기준 신규 위반 0 |
-| 10 | OpenAPI | export `--check`, drift 워크플로(T-309) | 산출물 무변경 또는 pin 갱신 PR 동반 |
+| 10 | OpenAPI | export `--check`, 앱의 CI | 산출물 무변경 또는 pin 갱신 PR 동반 |
 | 11 | 배포 스모크 | 소비자 저장소 배포 runbook(n150 등) | 앱 정본 기준. common task에는 `NOT_RUN(소비자 배포)`로 기록 |
 
 `tools/*.py`는 common 체크아웃에서 실행한다(`python3 -B -X utf8 /path/to/kor-travel-common/tools/check_versions.py …`). 재사용 워크플로를 붙인 앱은 7·8·9를 CI job으로 대체할 수 있고, 로컬 실행 결과와 CI 결과가 다르면 CI가 정본이다.

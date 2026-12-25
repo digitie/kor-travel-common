@@ -60,7 +60,7 @@ AGENTS.md                     모든 작업의 규칙·금지선
 | PC/Mobile Web·breakpoint·터치 타깃·검사 폭 | [responsive web](standards/responsive-web.md) | 6폭 화면 비교, 앱 e2e |
 | 프론트엔드 스택 | [frontend stack](standards/frontend-stack.md) | `tools/check_versions.py`, 앱의 CI |
 | UI 마크업 계약·SemVer 0.x·이관 절 | [ui contract](standards/ui-contract.md) | `packages/ui` 단위 테스트, consumer-smoke, 브라우저 시험 |
-| OpenAPI/REST 3계층·헤더·health·예외 | [openapi](standards/openapi.md) | `standards/openapi-exceptions.yaml`, drift 워크플로 |
+| OpenAPI/REST 3계층·헤더·health·예외 | [openapi](standards/openapi.md) | `standards/openapi-exceptions.yaml`, 앱의 CI |
 | Python 패키지 구조·extras·모듈 우선순위·품질 도구 | [backend stack](standards/backend-stack.md) | `packages/py/kor-travel-common` |
 | 6개월 주소 갱신·VWorld/Kakao·Dagster 재개 | [주소 갱신 구현 가이드](reverse-address-refresh.md) | Weather·Transport 소비자 PR |
 | CI·재사용 워크플로·포트·컨테이너 명명 | [ci-deploy](standards/ci-deploy.md) | `.github/workflows/*` |
