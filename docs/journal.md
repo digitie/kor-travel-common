@@ -1,3 +1,7 @@
+## 2026-12-25 — 규칙 문서를 지금 코드에 맞춤
+
+[T-027](tasks/T-027-standards-after-reclassification.md)을 끝냈다. 화면, 반응형, OpenAPI, CI 규칙에서 초안 표시와 만들지 않은 도구, 앱별 옛 상태를 지웠다([#346](https://github.com/digitie/kor-travel-common/pull/346)).
+
 ## 2026-12-25 — UI·tokens·toast 1.13.0과 Python 1.15.0 후보 카탈로그
 
 [UI 1.13.0](evidence/releases/ops-console-ui-1.13.0-catalog.md)과 [Python 1.15.0](evidence/releases/py-1.15.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.

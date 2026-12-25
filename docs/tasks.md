@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 187개의 상세 작업이 있다. 완료하거나 종료한 145개는 [완료 원장](tasks-done.md)에 있고 열린 42개는 아래 표에 있다.
+총 187개의 상세 작업이 있다. 완료하거나 종료한 146개는 [완료 원장](tasks-done.md)에 있고 열린 41개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -25,7 +25,6 @@
 
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
-| [T-027](tasks/T-027-standards-after-reclassification.md) | IN_PROGRESS | P1 | 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract) | T-022 |
 | [T-218](tasks/T-218-radix-library-unification.md) | IN_PROGRESS | P1 | Radix 공통 UI와 소비 앱 의존성 일치 | 없음 |
 | [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | IN_PROGRESS | P2 | 관리 셸 역할 형식 오류 보고기 공용화 | 없음 |
 | [T-226](tasks/T-226-map-basemap-outage-notice.md) | IN_PROGRESS | P2 | 바탕지도 타일 장애 안내와 복구 | 없음 |
