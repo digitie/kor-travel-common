@@ -438,8 +438,8 @@ function EditorFooter({ save: { busy, notice, unconfirmed, send }, label, note, 
       {notice && <p role="alert" className={cn(FOOTER_NOTE, "text-kt-destructive")}>{notice}</p>}
       {hint && <p id={id} className={cn(FOOTER_NOTE, "text-kt-text-secondary")}>지금 저장하면 기록에 ‘{note}’{note.endsWith("전") ? "으로" : "로"} 남습니다.</p>}
       <Button variant="outline" disabled={busy} onClick={onClose}>{unconfirmed ? "닫기" : "취소"}</Button>
-      {unconfirmed ? <Button disabled={busy} onClick={() => void send(unconfirmed, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
-        : <Button className="sm:min-w-26" aria-describedby={hint ? id : undefined} disabled={busy || !onSave} onClick={onSave}>{label}</Button>}
+      {unconfirmed ? <Button loading={busy} onClick={() => void send(unconfirmed, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
+        : <Button className="sm:min-w-26" aria-describedby={hint ? id : undefined} loading={busy} disabled={!onSave} onClick={onSave}>{label}</Button>}
     </DialogFooter>
   );
 }

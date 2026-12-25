@@ -22,7 +22,7 @@
 .kt-dagster-operations .warn, .kt-dagster-operations .warn-text { color: var(--kt-warning); }
 .kt-dagster-operations .error { padding: .75rem; border: 1px solid var(--kt-destructive); }
 .kt-dagster-operations button { min-height: 2.75rem; cursor: pointer; }
-.kt-dagster-operations button:disabled { cursor: wait; }
+.kt-dagster-operations button:is(:disabled, [aria-busy="true"]) { cursor: wait; }
 .kt-dagster-operations :focus-visible { outline: 2px solid var(--kt-focus); outline-offset: 2px; }
 .kt-dagster-operations .inline-link { white-space: nowrap; color: var(--kt-brand); }
 .kt-dagster-operations .empty { padding: 1rem; color: var(--kt-text-secondary); }

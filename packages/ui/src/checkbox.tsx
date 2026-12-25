@@ -13,21 +13,28 @@ import {  } from "lucide-react";
 
 import * as React from "react"
 import { cn } from "./utils.js"
+import { pendingProps } from "./pending.js"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 
 function Checkbox({
   className,
+  loading = false,
   ...props
-}: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
+}: React.ComponentProps<typeof CheckboxPrimitive.Root> & {
+  /** 바꾼 값을 저장하는 동안 참. 바뀌지 않고 초점은 남는다. */
+  loading?: boolean
+}) {
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
         "peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-[color,background-color,border-color] group-has-disabled/field:opacity-50 after:absolute after:-inset-x-3 after:-inset-y-2 max-md:after:-inset-[15px] pointer-coarse:after:-inset-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary",
+        loading && "cursor-progress",
         className
       )}
       {...props}
+      {...pendingProps(loading)}
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"

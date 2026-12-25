@@ -511,6 +511,18 @@
       "types": "./dist/issue-list.d.ts",
       "import": "./dist/issue-list.js"
     },
+    "./pending": {
+      "types": "./dist/pending.d.ts",
+      "import": "./dist/pending.js"
+    },
+    "./request-id": {
+      "types": "./dist/request-id.d.ts",
+      "import": "./dist/request-id.js"
+    },
+    "./request-id-note": {
+      "types": "./dist/request-id-note.d.ts",
+      "import": "./dist/request-id-note.js"
+    },
     "./typed-confirm-field": {
       "types": "./dist/typed-confirm-field.d.ts",
       "import": "./dist/typed-confirm-field.js"

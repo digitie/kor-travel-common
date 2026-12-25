@@ -8,6 +8,7 @@
 import { useRef, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import type { DagsterRun, DagsterSchedule, DagsterSnapshot, DagsterRepository, DagsterTick, DagsterSensor } from "./dagster-model.js";
 import { STALLED_RUN_THRESHOLD_SECONDS, describeCron, formatElapsed, isStalledRun, runElapsedSeconds, runStatusLabel } from "./dagster-model.js";
+import { pendingProps } from "./pending.js";
 import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 export interface DagsterOperationsProps {
@@ -187,9 +188,9 @@ function Summary({ snapshot, entries, stalled }: { snapshot: DagsterSnapshot | n
     <div className="panel ops-card" data-tone={stalled > 0 ? "warning" : undefined}><span>정체된 실행</span><strong className={stalled > 0 ? "warn-text" : undefined}>{snapshot ? stalled : "—"}</strong><small>job별 실행 상한 · 생략 시 지연 기준 {Math.floor(STALLED_RUN_THRESHOLD_SECONDS / 60)}분</small></div>
   </section>;
 }
-function SnapshotError({ error, snapshot, loading, onRefresh }: Pick<DagsterOperationsProps, "error" | "snapshot" | "loading" | "onRefresh">) {
+function SnapshotError({ error, snapshot, loading, onRefresh }: Pick<DagsterOperationsProps, "error" | "snapshot" | "onRefresh"> & { loading: boolean }) {
   if (!error) return null;
-  return <div className="error" data-slot="dagster-operations-error" role="alert">{error}{snapshot ? <small>아래는 마지막 조회 결과입니다. 현재 상태는 확인하지 못했습니다.</small> : null} <button type="button" className="ghost" onClick={onRefresh} disabled={loading}>다시 시도</button></div>;
+  return <div className="error" data-slot="dagster-operations-error" role="alert">{error}{snapshot ? <small>아래는 마지막 조회 결과입니다. 현재 상태는 확인하지 못했습니다.</small> : null} <button type="button" className="ghost" onClick={onRefresh} {...pendingProps(loading)}>다시 시도</button></div>;
 }
 const identityLabel = (name: string) => name;
 export function DagsterOperations({ snapshot, error = "", loading = false, onRefresh, jobLabel = identityLabel, runUrl, scheduleUrl, locationUrl, testId,
@@ -203,7 +204,7 @@ export function DagsterOperations({ snapshot, error = "", loading = false, onRef
   const entries = scheduleEntries(snapshot);
   function selectRun(id: string) { setLocalSelectedRunId(id); onSelectRun?.(id); }
   return <div className="kt-dagster-operations" data-slot="dagster-operations" data-testid={testId} aria-busy={loading}>
-    <div className="panel-head"><button data-slot="dagster-operations-refresh" type="button" onClick={onRefresh} disabled={loading}>새로고침</button>
+    <div className="panel-head"><button data-slot="dagster-operations-refresh" type="button" onClick={onRefresh} {...pendingProps(loading)}>새로고침</button>
       {locationUrl ? <a className={LINK} href={locationUrl} target="_blank" rel="noreferrer">Dagster UI ↗</a> : null}</div>
     <SnapshotError error={error} snapshot={snapshot} loading={loading} onRefresh={onRefresh} />
     {stalled > 0 ? <div className="error" role="alert">{stalled}개 실행의 경과 시간이 확인 기준을 넘었습니다. 아래 목록에서 &quot;정체 의심&quot; 표시를 확인하세요.</div> : null}
