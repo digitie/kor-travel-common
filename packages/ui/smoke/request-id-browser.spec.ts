@@ -20,6 +20,19 @@ for (const width of [320, 390, 1440]) test(`요청 번호는 화면을 밀지 �
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
+test("제목에 빈칸이 이어져도 head가 바뀔 때 탭이 멈추지 않는다", async ({ page }) => {
+  await page.goto("/request-id-contracts?spaces");
+  await expect(page).toHaveTitle("날씨 - 시청 앞 광장");
+  const writes = await page.evaluate(async () => {
+    let count = 0;
+    new MutationObserver((list) => { count += list.length; }).observe(document.head, { childList: true, characterData: true, subtree: true });
+    document.head.append(document.createElement("meta"));
+    await new Promise((done) => setTimeout(done, 300));
+    return count;
+  });
+  expect(writes).toBeLessThan(6);
+});
+
 test("탭 제목은 상단 바와 같고, 다른 화면으로 옮기면 그 화면의 제목이 된다", async ({ page }) => {
   await page.goto("/request-id-contracts");
   await expect(page).toHaveTitle("날씨 - 수집 상태");

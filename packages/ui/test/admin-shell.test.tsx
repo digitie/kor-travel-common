@@ -386,6 +386,28 @@ describe("AdminShell", () => {
     expect(document.title).toBe("늦은 metadata");
   });
 
+  it("제목에 빈칸이 이어져도, 다른 코드와 제목을 다퉈도 멈추지 않고 물러선다", async () => {
+    let writes = 0;
+    const count = new MutationObserver(list => { writes += list.length; });
+    count.observe(document.head, { childList: true, characterData: true, subtree: true });
+    const first = render(<AdminShell title={"  시청  앞\n광장 "} menu={menu()} />);
+    expect(document.title).toBe("시청 앞 광장");
+    document.head.append(document.createElement("meta"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(writes).toBeLessThan(6);
+    first.unmount();
+    const rival = new MutationObserver(() => { if (document.title !== "앱") document.title = "앱"; });
+    rival.observe(document.head, { childList: true, characterData: true, subtree: true });
+    writes = 0;
+    const second = render(<AdminShell title="홈" menu={menu()} />);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(document.title).toBe("앱");
+    expect(writes).toBeLessThan(60);
+    second.unmount();
+    rival.disconnect();
+    count.disconnect();
+  });
+
   it("documentTitle로 다른 글을 쓰거나 끌 수 있고, 다음 화면이 정한 제목은 건드리지 않는다", () => {
     document.title = "앱";
     const { rerender, unmount } = render(<AdminShell area="날씨" title="홈" documentTitle={false} menu={menu()} />);

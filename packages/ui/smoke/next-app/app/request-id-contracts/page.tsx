@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
+import { useSyncExternalStore } from "react";
 import { AdminAlert, AlertDescription, AlertTitle } from "@kor-travel/ui/admin-feedback";
 import { AdminShell, AdminPageTitle } from "@kor-travel/ui/admin-shell";
 import { AppMenu } from "@kor-travel/ui/app-menu";
@@ -19,13 +20,15 @@ function PublicError({ status, children }: { status: number; children: string })
   return <div role="alert" className="grid justify-items-start gap-1 rounded-kt-panel border border-kt-border bg-kt-surface-card p-4 text-kt-sm"><p>{children}</p>{id && <RequestIdNote id={id} />}</div>;
 }
 
+const never = () => () => {};
 const heading = "text-kt-sm font-semibold";
 
 /** 요청 번호가 보이는 자리. 탭 제목도 셸이 정한다. */
 export default function RequestIdContracts() {
+  const spaces = useSyncExternalStore(never, () => location.search === "?spaces", () => false);
   return (
     <AdminShell area="날씨" title="홈" brand="kor-travel-weather" menu={<AppMenu pathname="/request-id-contracts" groups={[{ id: "a", items: [{ id: "x", label: "수집 상태", href: "/request-id-contracts" }] }]} />}>
-      <AdminPageTitle title="수집 상태" />
+      <AdminPageTitle title={spaces ? "시청  앞\n광장" : "수집 상태"} />
       <div className="grid max-w-3xl gap-6 p-4">
         <section className="grid gap-2"><h2 className={heading}>화면을 불러오지 못했을 때</h2>
           <OpsScreenFallback slot="sample" onRetry={() => undefined} title="수집 목록을 불러오지 못했습니다" error={withRequestId("서버가 응답하지 않습니다. 잠시 뒤 다시 시도하세요.", ID)} /></section>
