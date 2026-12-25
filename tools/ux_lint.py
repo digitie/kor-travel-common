@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Iterable, Mapping, Sequence
+from typing import Collection, Mapping, Sequence
 
 
 TARGET_EXTENSIONS = {".tsx", ".ts", ".css", ".mdx"}
@@ -69,16 +69,16 @@ WARNINGS: tuple[tuple[str, str], ...] = (
     ("W6", "진행 중에 native disabled로 막는 단추"),
 )
 """실패로 세지 않고 알리기만 하는 규칙. 결과의 `findings`가 아니라 `warnings`에 적는다."""
-_SMALL_TEXT = re.compile(r"(?<![\w-])font(?:-size)?\s*:\s*(?:[^;{}]*?\s)?(?P<size>\d*\.?\d+)(?P<unit>px|rem)(?![\w-])")
+_FONT = re.compile(r"(?<![\w-])font(?:-size)?\s*:(?P<value>[^;{}]*)")
+_FONT_SIZE = re.compile(r"(?<!\S)(?P<size>\d+(?:\.\d+)?|\.\d+)(?P<unit>px|rem)(?![\w-])")
 _WIDE_LABEL_CSS = re.compile(
     r"(?<![\w-])(?:text-transform\s*:\s*uppercase|letter-spacing\s*:\s*\+?(?=[\d.]*[1-9])[\d.]+(?:px|r?em)?)(?![\w-])"
 )
 _WIDE_LABEL_CLASS = re.compile(
     r"(?<![\w-])(?:uppercase|tracking-(?:wide|wider|widest|\[(?=[\d.]*[1-9])[\d.]+(?:px|r?em)\]))(?=$|[\s\"'`])"
 )
-_CSS_RULE = re.compile(r"(?P<selector>[^{};]+)\{(?P<body>[^{}]*)\}")
 _NO_OUTLINE = re.compile(r"(?<![\w-])outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)(?![\w.-])")
-_FOCUS_MARK = re.compile(r"(?<![\w-])(?:box-shadow|border(?:-[a-z]+)*|background(?:-color)?|text-decoration|outline(?:-[a-z]+)?)\s*:(?!\s*(?:none|0)\s*(?:[;!]|$))")
+_FOCUS_MARK = re.compile(r"(?<![\w-])(?:box-shadow|border(?!-[a-z-]*radius)(?:-[a-z]+)*|background(?:-color)?|text-decoration|outline(?:-style|-width)?)\s*:(?!\s*(?:none|0(?:px)?)\s*(?:[;!]|$))")
 _FOCUS_STATE = re.compile(r":focus(?:-visible|-within)?(?![\w-])")
 _STILL_SPINNER = re.compile(r"(?<![\w-])(?:motion-reduce:animate-none|motion-safe:animate-spin)(?![\w-])")
 _SAFE_AREA = re.compile(r"\bsafe-area-inset-(?:top|right|bottom|left)\b")
@@ -481,8 +481,8 @@ def scan_file(path: Path, relative: str, token_files: set[str], masked: str | No
     return sorted(findings, key=lambda finding: (int(finding["line"]), int(finding["column"]), str(finding["pattern"])))
 
 
-def _button_attributes(masked: str, start: int) -> dict[str, tuple[int, str]]:
-    """`<button`의 이름 뒤부터 여는 태그가 끝날 때까지 속성의 자리와 값을 읽는다."""
+def _button_attributes(masked: str, start: int) -> tuple[dict[str, tuple[int, str]], int]:
+    """`<button`의 이름 뒤부터 여는 태그가 끝날 때까지 속성의 자리와 값을 읽는다. 태그가 끝난 자리도 준다."""
 
     found: dict[str, tuple[int, str]] = {}
     index = start
@@ -498,7 +498,7 @@ def _button_attributes(masked: str, start: int) -> dict[str, tuple[int, str]]:
         end = _value_end(masked, index + 1)
         found[name.group()] = name.start(), masked[index + 1 : end]
         index = end
-    return found
+    return found, index
 
 
 def _value_end(masked: str, start: int) -> int:
@@ -527,7 +527,24 @@ def _value_end(masked: str, start: int) -> int:
     return len(masked)
 
 
-def _focus_is_marked(selector: str, body: str, rules: Sequence[tuple[str, str]]) -> bool:
+def _css_rules(masked: str) -> list[tuple[str, str, int]]:
+    """안에 다른 규칙이 없는 규칙의 선택자, 본문, 본문의 자리. 큰 파일도 한 번만 훑는다."""
+
+    rules: list[tuple[str, str, int]] = []
+    last, selector, opened = 0, "", -1
+    for mark in re.finditer(r"[{};]", masked):
+        at = mark.start()
+        if mark.group() == "{":
+            selector, opened = " ".join(masked[last:at].split()), at + 1
+        elif mark.group() == "}":
+            if opened >= 0 and selector:
+                rules.append((selector, masked[opened:at], opened))
+            opened = -1
+        last = at + 1
+    return rules
+
+
+def _focus_is_marked(selector: str, body: str, marked: set[str]) -> bool:
     """초점을 외곽선 대신 다른 모양으로 보이는지 같은 파일 안에서만 본다."""
 
     if _FOCUS_STATE.search(selector) and _FOCUS_MARK.search(body):
@@ -535,11 +552,7 @@ def _focus_is_marked(selector: str, body: str, rules: Sequence[tuple[str, str]])
     names = {_FOCUS_STATE.sub("", item).split(":not(")[0].strip() for item in selector.split(",")}
     if any(":not(:focus-visible)" in item.replace(" ", "") for item in selector.split(",")):
         return True
-    return all(any(
-        name in {_FOCUS_STATE.sub("", item).strip() for item in other.split(",") if _FOCUS_STATE.search(item)}
-        and _FOCUS_MARK.search(declared)
-        for other, declared in rules
-    ) for name in names)
+    return names <= marked
 
 
 def _external_folders(root: Path, declared: str | None) -> tuple[str, ...]:
@@ -569,8 +582,8 @@ def _split(items: list[dict[str, object]], folders: tuple[str, ...]) -> tuple[li
     )
 
 
-def _covers_viewport(root: Path, sources: Iterable[str]) -> bool:
-    if any(_VIEWPORT_COVER.search(source) for source in sources):
+def _covers_viewport(root: Path, sources: Collection[str]) -> bool:
+    if not any(_SAFE_AREA.search(source) for source in sources) or any(_VIEWPORT_COVER.search(source) for source in sources):
         return True
     for directory, names, files in os.walk(root):
         names[:] = [name for name in names if name not in SKIP_DIRECTORIES]
@@ -579,8 +592,8 @@ def _covers_viewport(root: Path, sources: Iterable[str]) -> bool:
                 try:
                     if _VIEWPORT_COVER.search(_read_text_preserving_newlines(Path(directory, name))):
                         return True
-                except (OSError, UnicodeError) as error:
-                    raise UxLintError("검사 파일을 읽을 수 없습니다") from error
+                except (OSError, UnicodeError, UxLintError):
+                    continue  # 검사하는 파일이 아니다. 경고 때문에 검사가 실패하면 안 된다.
     return False
 
 
@@ -590,15 +603,20 @@ def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool =
     spots: list[tuple[int, str]] = []
     if path.suffix.lower() == ".css":
         spots += [
-            (match.start(), "W1") for match in _SMALL_TEXT.finditer(masked)
-            if 0 < float(match["size"]) * (16 if match["unit"] == "rem" else 1) < 12
+            (font.start(), "W1") for font in _FONT.finditer(masked)
+            if (match := _FONT_SIZE.search(font["value"]))
+            and 0 < float(match["size"]) * (16 if match["unit"] == "rem" else 1) < 12
         ]
         spots += [(match.start(), "W2") for match in _WIDE_LABEL_CSS.finditer(masked)]
-        blocks = list(_CSS_RULE.finditer(masked))
-        rules = [(" ".join(block["selector"].split()), block["body"]) for block in blocks]
-        for block, (selector, body) in zip(blocks, rules):
-            if (match := _NO_OUTLINE.search(body)) and not _focus_is_marked(selector, body, rules):
-                spots.append((block.start("body") + match.start(), "W3"))
+        rules = _css_rules(masked)
+        marked = {
+            _FOCUS_STATE.sub("", item).strip()
+            for selector, body, _ in rules if _FOCUS_STATE.search(selector) and _FOCUS_MARK.search(body)
+            for item in selector.split(",") if _FOCUS_STATE.search(item)
+        }
+        for selector, body, at in rules:
+            if (match := _NO_OUTLINE.search(body)) and not _focus_is_marked(selector, body, marked):
+                spots.append((at + match.start(), "W3"))
     else:
         spots += [
             (start, "W2") for start in {
@@ -613,13 +631,16 @@ def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool =
             if "animate-spin" in masked[line_start : line_end if line_end >= 0 else len(masked)]:
                 spots.append((match.start(), "W4"))
         # React Native의 단추는 키보드 초점을 잃지 않는다.
+        end = 0
         for match in () if _NATIVE_APP.search(masked) else _BUTTON.finditer(masked):
-            attributes = _button_attributes(masked, match.end())
+            if match.start() < end:
+                continue  # 앞 단추의 속성 안이다. 닫히지 않은 태그를 거듭 읽지 않는다.
+            attributes, end = _button_attributes(masked, match.end())
             at, value = attributes.get("disabled", (0, ""))
             if "loading" in attributes or not _IN_PROGRESS.search(value):
                 continue
             # 저장하는 동안 닫기를 막는 것처럼, 자기 일이 아닌 때에 막는 단추는 세지 않는다.
-            if _CLOSES.fullmatch(attributes.get("onClick", (0, ""))[1]) and "cancel" not in value.lower():
+            if _CLOSES.fullmatch(attributes.get("onClick", (0, ""))[1][:200]) and "cancel" not in value.lower():
                 continue
             spots.append((at, "W6"))
     if not viewport_cover and (match := _SAFE_AREA.search(masked)):
@@ -951,7 +972,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if folders:
             names = [str(item["pattern"]) for item in external]
             counted = ", ".join(f"{name}={names.count(name)}" for name in sorted(set(names))) or "없음"
-            markdown += f"\n외부 코드 {len(folders)}개 폴더의 위반(앱의 것이 아니며 실패로 세지 않음): {len(external)}건 · {counted}\n"
+            listed = ", ".join(f"`{_public_path(folder)}`" for folder in folders)
+            markdown += f"\n외부 코드로 선언한 폴더({listed})의 위반: {len(external)}건 · {counted}. 실패로 세지 않습니다.\n"
         write_step_summary(markdown, args.step_summary)
         if args.as_json:
             print(json.dumps(payload, ensure_ascii=False, sort_keys=True))

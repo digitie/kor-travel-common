@@ -63,7 +63,7 @@ window.confirm('확인');
             "a.css": "\n".join((
                 ".a { font-size: 11px; }", ".b { font-size:0.6875rem; }", ".c { font: 600 .7rem/1.2 sans-serif; }",
                 ".d { text-transform: uppercase; }", ".e { letter-spacing: 0.05em; }",
-                ".f:focus { outline: none; }", ".g { padding: env(safe-area-inset-bottom); }",
+                ".f:focus { outline: none; outline-offset: 2px; border-radius: 4px; } .h:focus { outline: 0px }", ".g { padding: env(safe-area-inset-bottom); }",
             )),
             "b.tsx": "\n".join((
                 '<dt className="text-xs uppercase tracking-wide">주소</dt>;',
@@ -78,7 +78,7 @@ window.confirm('확인');
             )),
         })
         self.assertEqual(found, [
-            ("W1", 1), ("W1", 2), ("W1", 3), ("W2", 4), ("W2", 5), ("W3", 6), ("W5", 7),
+            ("W1", 1), ("W1", 2), ("W1", 3), ("W2", 4), ("W2", 5), ("W3", 6), ("W3", 6), ("W5", 7),
             ("W2", 1), ("W4", 2), ("W4", 3), ("W6", 4), ("W6", 5), ("W6", 8),
         ])
 
@@ -116,6 +116,39 @@ window.confirm('확인');
             result = self.run_tool(Path(directory), path, "--json")
             self.assertEqual(json.loads(result.stdout)["warnings"], [])
 
+    def test_warnings_do_not_fail_on_unreadable_html(self):
+        for area in ("", ".a { padding: env(safe-area-inset-top); }"):
+            with self.subTest(area=area), tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+                root = Path(directory)
+                (root / "a.css").write_text(area + "\n", encoding="utf-8")
+                (root / "old.html").write_bytes("옛 화면".encode("euc-kr"))
+                (root / "nul.html").write_bytes(b"a\0b")
+                result = self.run_tool(root, "--root", root, "--json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(json.loads(result.stdout)["warnings"]), 1 if area else 0)
+
+    def test_warnings_stay_quick_on_large_files(self):
+        """앞의 셋은 실제 CSS에도 나오는 모양이다. 고치기 전에는 저마다 30초를 넘었다."""
+        data = "url(data:font/woff2;base64," + "Ab9/" * 25_000 + ")"
+        pairs = "".join(f".a{i}{{outline:none}}.a{i}:focus{{color:red}}\n" for i in range(4_000))
+        for name, source, count in (
+            ("data.css", ".a{ background:" + data + "; &:hover{ color:inherit } }", 0),
+            ("pairs.css", pairs, 4_000),
+            ("comment.css", ".a{color:inherit}\n/*" + " x" * 25_000 + "*/", 0),
+            ("font.css", ".a{font:/*" + " x" * 10_000 + "*/ 11px sans-serif}", 1),
+            ("digits.css", ".a{font-size:" + "1" * 20_000 + "}", 0),
+            ("open.tsx", "<button x={'" * 3_000, 0),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+                root = Path(directory)
+                (root / name).write_text(source, encoding="utf-8")
+                result = subprocess.run(
+                    [sys.executable, "-B", "-X", "utf8", str(SCRIPT), "--root", str(root), "--json"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=20,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(json.loads(result.stdout)["warnings"]), count)
+
     def test_warnings_follow_added_lines(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
             root = Path(directory)
@@ -148,7 +181,7 @@ window.confirm('확인');
             self.assertEqual([item["pattern"] for item in payload["external"]], ["P4b", "W1"])
             result = self.run_tool(root, "--root", root, "--fail-new", "--external-dirs", "charts, charts-own")
             self.assertEqual(result.returncode, 0, result.stdout)
-            self.assertIn("4건 · P4b=2, W1=2", result.stdout)
+            self.assertIn("(`charts/`, `charts-own/`)의 위반: 4건 · P4b=2, W1=2", result.stdout)
             for name in (".", "..", "none", "charts/deep/a.css"):
                 with self.subTest(name=name):
                     self.assertEqual(self.run_tool(root, *command, name).returncode, 2)
