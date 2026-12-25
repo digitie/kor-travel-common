@@ -8,6 +8,6 @@
   "lockfiles": [],
   "contrast": { "baseline": null, "dark": false },
   "ux_gate": { "baseline": null },
-  "openapi": { "exceptions": ["docs/standards/openapi-exceptions.yaml#pinvi"] },
+  "openapi": { "exceptions": [] },
   "exceptions": []
 }

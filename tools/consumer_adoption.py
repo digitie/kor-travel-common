@@ -58,7 +58,10 @@ def dependencies(root, common, repo_name, app, expected, tokens_only=(), tools_o
     if path.is_symlink():
         raise SystemExit('Manifest must be a regular file')
     data = json.loads(path.read_bytes(), object_pairs_hook=unique)
-    if data['exceptions'] or data['openapi']['exceptions']:
+    # OpenAPI 예외의 정본은 common의 레지스트리다. 매니페스트에는 옮겨 적지 않는다.
+    if data['openapi']['exceptions']:
+        raise SystemExit('OpenAPI exceptions belong in the common registry')
+    if data['exceptions']:
         raise SystemExit('Review adoption exceptions separately')
     if data['repo'] != repo_name or data['app'] != app:
         raise SystemExit('Unexpected consumer')

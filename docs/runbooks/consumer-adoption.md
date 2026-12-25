@@ -213,7 +213,7 @@ Tailwind가 없는 앱은 `next build` 후 `.next/static/css/*.css`를 같은 �
   ],
   "contrast": { "baseline": "contrast-baseline.json", "dark": true },
   "ux_gate": { "baseline": "ux-baseline.json" },
-  "openapi": { "exceptions": ["docs/standards/openapi-exceptions.yaml#map"] },
+  "openapi": { "exceptions": [] },
   "exceptions": []
 }
 ```
