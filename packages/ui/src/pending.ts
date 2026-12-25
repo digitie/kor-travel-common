@@ -10,13 +10,13 @@ export function blockEvent(event: SyntheticEvent) {
   event.stopPropagation();
 }
 
-/** 목록을 여는 키는 Alt나 Ctrl과 함께 눌러도 막는다. */
+/** 목록을 여는 키는 Alt나 Ctrl과 함께 눌러도 막는다. Windows와 Linux에서는 F4도 목록을 열지만 Alt+F4는 창을 닫는 키라 남긴다. */
 const OPENERS = ["Enter", " ", "ArrowUp", "ArrowDown"];
 
 /** 초점을 옮기거나 창을 닫는 키, 새로 고침 같은 브라우저의 단축키는 남긴다. */
 export function blockKeys(event: KeyboardEvent) {
   const { key } = event;
-  const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(key);
+  const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F(?!4$)\d+$/.test(key);
   if (key === "Tab" || key === "Escape" || (shortcut && !OPENERS.includes(key))) return;
   blockEvent(event);
 }
