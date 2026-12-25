@@ -40,6 +40,7 @@
 - 320px에 글자 200%일 때 터치 화면의 수집 카드에서 이름이 잘릴 수 있던 것을 고쳤다.
 - `StatStrip`이 칸 사이의 선을 칸의 `::before`로 그린다. 앱이 칸의 `padding-left`를 지워도 글이 잘리지 않는다. 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다. 열 수를 정하지 않은 곳은 열이 하나 늘어나는 폭이 약 15px 앞당겨진다.
 - `tools/check_action_scope.py`는 동작 기록을 SQL로 직접 읽으면서 계정 조건을 빠뜨린 곳을 찾는다.
+- `tools/consumer_adoption.py`에 `--token-file`을 더했다. 앱이 색 정의 파일로 따로 선언한 파일에만 새 색을 적을 수 있다. 선언하지 않은 앱의 결과는 전과 같다([쓰는 법](docs/tasks/T-513-consumer-followups.md#검사-재현)).
 
 ### standards
 
