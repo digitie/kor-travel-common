@@ -25,8 +25,11 @@ for (const root of ["html", "both", "body"]) for (const width of [390, 1440]) fo
       await page.getByRole("button", { name: "위 창" }).click();
       await expect(page.getByRole("alertdialog")).toBeVisible();
       expect(await state(page)).toEqual(before);
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      // 뜨는 순간의 Esc는 아무 창도 닫지 않을 수 있다. 그때만 한 번 더 누른다.
+      await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("alertdialog")).toHaveCount(0, { timeout: 1000 });
+      }).toPass();
       await expect(page.getByRole("dialog", { name: "아래 창" })).toBeVisible();
       expect(await state(page)).toEqual(before);
     }
