@@ -127,7 +127,7 @@
 | UX-G9.2 | `disabled`와 `aria-disabled` 두 벌. 진행 중은 `aria-busy` + `aria-disabled`(native disabled 안 걺, 포커스 유지). 흐림은 root가 아니라 라벨 자식 래퍼에만 | MUST | `ux` G9.2, D-09 Button |
 | UX-G9.3 | reduced-motion 전역 규칙 + "사라지면 상태를 알 수 없는 애니메이션(스피너)은 유지, 자리표시(skeleton)는 끈다" | MUST | `ux` G9.3, §1.12(7앱 전역 규칙 보유) |
 | UX-G9.4 | 전환 유틸은 열거형만. `transition-all`·`transition-colors`·맨 `transition` 금지(v4 전환 목록에 `outline-color`가 포함돼 링이 페이드된다) | MUST | `ux` G9.4, §4 P1 |
-| UX-G9.5 | 한글 라벨에 `uppercase`·`tracking-*` 금지 | MUST | `ux` G9.5(4앱) |
+| UX-G9.5 | 한글 라벨에 `uppercase`·`tracking-*` 금지. 라벨에만 적용하며 제목의 음수 자간은 허용한다 | MUST | `ux` G9.5(4앱) |
 | UX-G9.6 | admin 타입 스케일 7단(12/13.5/15/17/20/24/30), 본문 15px, 최소 12px, `text-[Npx]` 금지 | MUST | `ux` G9.6, C13, [design-tokens](design-tokens.md) TK-5 |
 | UX-G9.7 | 앱이 새로 그리는 것의 radius는 2종(6px 컨트롤/8px 패널)이다. 공용 부품은 부품의 값을 그대로 쓴다. 새 컨트롤의 높이는 토큰 2종(36/30px)이나 공용 `Button`의 크기([ui-contract](ui-contract.md) §4.2)를 쓴다. 더 작은 것(24px 이상)은 정렬 단추, 닫기, HelpTip, 복사처럼 정해진 것만 둔다. 터치 화면에서는 모두 44px이다([responsive-web](responsive-web.md) RW-4) | MUST | `ux` G9.7, `dt` §3.1.2 |
 | UX-G9.8 | hairline 2종: 장식 `border-kt-border` vs 컨트롤 경계 `border-kt-control-line`(3:1). 장식선을 입력 경계에 쓰지 않는다 | MUST | `ux` G9.8, TK-4·TK-8 |
