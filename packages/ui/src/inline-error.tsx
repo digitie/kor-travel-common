@@ -26,7 +26,7 @@ export function InlineError({
   ...props
 }: InlineErrorProps) {
   return (
-    <Alert variant="destructive" className={cn("gap-1 break-keep wrap-anywhere", className)} {...props} data-slot="inline-error">
+    <Alert variant="destructive" className={cn("gap-1", className)} {...props} data-slot="inline-error">
       <AlertTitle>{error.title}</AlertTitle>
       <AlertDescription>
         <p>{error.hint}</p>
