@@ -2,18 +2,21 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, test } from "@playwright/test";
 
-for (const width of [320, 390, 1440]) test(`요청 번호는 화면을 밀지 않고 복사된다 (${width}px)`, async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+for (const width of [320, 390, 1440]) test(`요청 번호는 화면을 밀지 않고 복사된다 (${width}px)`, async ({ page, context, browserName }) => {
+  // WebKit에는 이 권한이 없다. 복사된 글은 Chromium에서만 읽는다.
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/request-id-contracts");
   const copies = page.getByRole("button", { name: "요청 번호 복사" });
   // 관리 화면 셋과 공개 화면의 서버 오류. 입력이 틀린 오류에는 없다.
   await expect(copies).toHaveCount(4);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/request-id-${width}.png`, fullPage: true });
-  await copies.first().click();
-  await expect(page.getByText("복사했습니다")).toBeAttached();
-  const id = await page.evaluate(() => navigator.clipboard.readText());
-  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  for (const note of await page.locator("[data-slot$=request-id-note], [data-slot=inline-error-request-id]").all()) expect(await note.evaluate(el => getComputedStyle(el).fontSize)).toBe("12px");
+  if (browserName === "chromium") {
+    await copies.first().click();
+    await expect(page.getByText("복사했습니다")).toBeAttached();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^[0-9a-f-]{36}$/);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
