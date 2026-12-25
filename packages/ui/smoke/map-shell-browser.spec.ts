@@ -180,6 +180,57 @@ test("시트가 바탕지도 안내를 가리지 않고 안내와 내 위치 단
   }
 });
 
+test("축척을 켜도 축척, 지도 출처, 내 위치 단추, 시트가 서로 겹치지 않는다", async ({ page }, info) => {
+  for (const [width, height] of [[320, 568], [320, 256], [390, 844], [768, 1024], [844, 390], [1024, 768], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?scale&notice");
+    const map = page.locator(".kt-map-shell-map");
+    await expect(map).toHaveAttribute("data-ready", "true");
+    const apart = async (state: string, names: Record<string, string>) => {
+      const boxes = await Promise.all(Object.entries(names).map(async ([name, selector]) => ({ name, ...(await box(page, selector)) })));
+      for (const [index, one] of boxes.entries()) {
+        const where = `${width}x${height} ${state} ${one.name}`;
+        expect(one.x, where).toBeGreaterThanOrEqual(0);
+        expect(one.x + one.width, where).toBeLessThanOrEqual(width);
+        expect(one.y + one.height, where).toBeLessThanOrEqual(height);
+        for (const other of boxes.slice(index + 1)) {
+          const gap = Math.max(one.x - other.x - other.width, other.x - one.x - one.width, one.y - other.y - other.height, other.y - one.y - one.height);
+          expect(gap, `${where}, ${other.name}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    };
+    const controls = { 축척: ".maplibregl-ctrl-scale", 출처: ".maplibregl-ctrl-attrib" };
+    const all = { ...controls, 내위치: ".kt-map-shell-locate", 목록: ".kt-map-shell-list", 안내: "[data-slot=basemap-notice]" };
+    await expect(page.locator(".maplibregl-ctrl-scale")).toBeVisible();
+    await page.locator(".kt-map-shell-list").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    await apart("출처 펼침", all);
+    await info.attach(`${width}x${height}`, { body: await page.screenshot(), contentType: "image/png" });
+    await button(page, "지도 출처").click();
+    await expect(page.locator(".maplibregl-ctrl-attrib-inner")).toHaveCount(0);
+    await apart("출처 접힘", all);
+    await button(page, "내 위치로").click();
+    await expect(map).toHaveAttribute("data-pressed", "위치");
+    await button(page, "지도 출처").click();
+    const handle = button(page, "목록 크게 보기");
+    if (await handle.isVisible()) {
+      // 끝까지 펼친 시트는 지도 위의 표시를 모두 덮는다. 일부만 삐져나오지 않는다.
+      await handle.click();
+      const list = page.locator(".kt-map-shell-list");
+      await list.evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+      const top = (await box(page, ".kt-map-shell-list")).y;
+      for (const selector of [...Object.values(controls), ".kt-map-shell-locate"])
+        expect((await box(page, selector)).y, `${width}x${height} 목록 펼침 ${selector}`).toBeGreaterThanOrEqual(top);
+      await button(page, "목록 줄이기").click();
+      await list.evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    }
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    const detail = page.locator(".kt-map-shell-detail");
+    await expect(detail).toBeVisible();
+    await detail.evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    if (height > 300) await apart("상세", { ...controls, 상세: ".kt-map-shell-detail" });
+  }
+});
+
 test("시트를 끝까지 펼치면 뒤에 가린 바탕지도 안내에 초점이 가지 않는다", async ({ page }) => {
   for (const [width, height] of [[390, 844], [390, 480], [768, 1024]] as const) {
     await page.setViewportSize({ width, height });
