@@ -192,7 +192,7 @@ def scenario():
     time.sleep(130)
     change("resetSchedule", "every_two_minutes")
     reset = time.time()
-    time.sleep(20)
+    time.sleep(75)  # daemon은 일정을 1분마다 확인한다
     expect("reset은 멈춘 동안의 시각을 실행함",
            any(stopped < t["timestamp"] < reset - 1 for t in items()["every_two_minutes"]["ticks"]))
 
@@ -204,7 +204,7 @@ def scenario():
         state = str(WORK / f"{number.name}.json")
         with subprocess.Popen(pause(state), stdout=subprocess.PIPE, text=True) as child:
             for line in child.stdout:
-                if "멈춤:" in line:
+                if "감지기 fast_check_10" in line:  # 앞의 것은 이미 멈췄다
                     break
             child.send_signal(number)
             child.stdout.read()

@@ -208,7 +208,7 @@ class PauseTest(Case):
 
     def test_evaluation_that_overwrites_the_stop_is_stopped_again(self):
         """돌던 확인이 끝나며 전에 읽은 '켜짐'을 다시 적는다. 두 번째로 볼 때 늦게 덮는 경우도 본다."""
-        for late in (2, 4):
+        for late in (1, 2, 3):
             with self.subTest(late=late):
                 self.fake.__init__()
                 seen = []

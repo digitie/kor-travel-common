@@ -57,6 +57,8 @@ RESPONSE_LIMIT = 8 * 1024 * 1024
 # 이보다 오래 STARTED인 회차는 컨테이너가 죽어 남은 기록으로 본다. 회차 하나는 gRPC 상한(6분)을 넘지 못한다.
 STALE_TICK_SECONDS = 900
 RESTORE_TIMEOUT = 300
+# daemon은 일정을 1분마다 확인한다. 되살린 것이 꺼지면 아무도 모르므로 다음 확인까지 지나는 것을 본다.
+PAUSE_SETTLE, RESTORE_SETTLE = 30, 90
 KST = timezone(timedelta(hours=9), "KST")
 
 # 코드 서버 컨테이너 안에서 도는 실행의 PID. Manager의 배포 검사와 같다.
@@ -499,9 +501,9 @@ def cmd_pause(dagster: Dagster, args) -> int:
             say(f"처음 상태를 적었다: {args.state}")
         if keep:
             say("긴 수집부터 비운다. 계속 도는 것: " + ", ".join(sorted(f"{KINDS[k]} {n}" for k, n in keep)))
-            stop_all(dagster, state, timeout=args.long_timeout, settle=args.settle, interval=args.interval,
+            stop_all(dagster, state, timeout=args.long_timeout, settle=args.settle or PAUSE_SETTLE, interval=args.interval,
                      keep=keep, short_jobs=jobs)
-        stop_all(dagster, state, timeout=args.timeout, settle=args.settle, interval=args.interval)
+        stop_all(dagster, state, timeout=args.timeout, settle=args.settle or PAUSE_SETTLE, interval=args.interval)
     except BaseException as exc:
         ignore_signals()
         if not args.state.exists():
@@ -509,7 +511,7 @@ def cmd_pause(dagster: Dagster, args) -> int:
         reason = "중단됐다" if isinstance(exc, (Interrupted, KeyboardInterrupt)) else f"{exc}" or type(exc).__name__
         say(f"pause 실패: {reason}")
         say("멈춘 것을 되살린다. 끝날 때까지 기다린다")
-        if undo(dagster, args.state, settle=args.settle, interval=args.interval):
+        if undo(dagster, args.state, settle=args.settle or RESTORE_SETTLE, interval=args.interval):
             return 3 if isinstance(exc, DeadlineError) else 2
         return 2
     say("pause 완료: 모두 꺼져 있고 도는 실행과 확인이 없다. 교체한 뒤 restore한다")
@@ -671,7 +673,7 @@ def cmd_restore(dagster: Dagster, args) -> int:
     state = read_state(args.state, dagster.location)
     refuse_old(state, args.max_age_hours)
     try:
-        result = revive(dagster, state, timeout=args.timeout, settle=args.settle, interval=args.interval)
+        result = revive(dagster, state, timeout=args.timeout, settle=args.settle or RESTORE_SETTLE, interval=args.interval)
     except (Interrupted, KeyboardInterrupt):
         ignore_signals()
         say(f"중단됐다. 같은 명령으로 다시 이어서 한다: restore --state {args.state}")
@@ -762,7 +764,8 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     for command in (pause, check, restore):
         command.add_argument("--state", type=_absolute, required=True, help="처음 상태를 적는 파일(절대 경로)")
     for command in (pause, restore):
-        command.add_argument("--settle", type=_positive, default=30, help="두 확인 사이의 가장 짧은 시간(초)")
+        command.add_argument("--settle", type=_positive,
+                             help=f"두 확인 사이의 가장 짧은 시간(초). 기본은 멈출 때 {PAUSE_SETTLE}, 되살릴 때 {RESTORE_SETTLE}")
         command.add_argument("--interval", type=_positive, default=10, help="다시 보는 간격(초)")
         command.add_argument("--max-age-hours", type=_positive, default=48)
     pause.add_argument("--timeout", type=_positive, default=1800, help="모두 멈춘 뒤 기다리는 시간(초)")
