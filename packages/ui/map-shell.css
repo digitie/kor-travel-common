@@ -165,3 +165,33 @@
 @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
   .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: 0; left: auto; bottom: 0; }
 }
+
+/* 바탕지도 안내는 시트와 지도 출처 위에, 내 위치 단추와 8px 띄워 둔다. 자리가 모자라면 안내 안에서 스크롤한다. */
+@layer components {
+  .kt-map-shell { --kt-basemap-bottom: calc(var(--kt-map-sheet) + 2.5rem); --kt-map-notice-top: 116px; }
+  .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(var(--kt-detail-peek) + 2.5rem); --kt-map-notice-top: 68px; }
+  @media (max-width: 37.49rem) and (max-height: 20rem) {
+    .kt-map-shell:not([data-detail]) { --kt-basemap-bottom: calc(min(var(--kt-map-sheet), 64px) + 2.5rem); }
+  }
+  @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
+    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: 2.5rem; --kt-map-notice-top: .5rem; }
+  }
+}
+.kt-map-shell [data-slot="basemap-notice"] {
+  inline-size: min(26rem, calc(100% - .75rem - 64px - env(safe-area-inset-right, 0px)));
+  max-block-size: calc(100% - var(--kt-basemap-bottom) - var(--kt-map-notice-top) - var(--kt-map-safe-top)); overflow-y: auto;
+}
+/* 끝까지 펼친 시트 뒤에서는 보이지 않는 안내의 단추에 초점이 가지 않게 숨긴다. */
+@media not all and (min-width: 64rem) {
+  @media not all and (min-width: 37.5rem) and (max-height: 30rem) {
+    .kt-map-shell:is(:not([data-detail]):has(.kt-map-shell-list[data-expanded="true"]), :has(.kt-map-shell-detail[data-docked="false"][data-expanded="true"])) [data-slot="basemap-notice"] { visibility: hidden; }
+  }
+}
+/* 낮은 휴대폰에서 상세를 열면 안내를 읽을 자리가 없다. */
+@media (max-width: 37.49rem) and (max-height: 25rem) {
+  .kt-map-shell[data-detail] [data-slot="basemap-notice"] { visibility: hidden; }
+}
+/* 낮은 휴대폰에서는 시트와 칩 사이가 좁아 안내를 칩 위에 올린다. 펼친 목록과 검색 결과는 가리지 않는다. */
+@media (max-width: 37.49rem) and (max-height: 35rem) {
+  .kt-map-shell:not([data-detail], :has(.kt-map-shell-list[data-expanded="true"], .kt-map-shell-results:not([inert], [data-closed]))) [data-slot="basemap-notice"] { --kt-map-notice-top: 68px; z-index: 21; }
+}

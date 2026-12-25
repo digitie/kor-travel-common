@@ -200,7 +200,7 @@ async def read_sensors(graphql: GraphQL, *, location: str) -> dict[str, bool]:
     }
 
 
-_PER_REQUEST = 20
+JOBS_PER_REQUEST = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,8 +226,8 @@ async def runs_by_job(
 ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     """(코드 위치, 작업)마다 최근 실행을 묶어서 읽는다."""
     found: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for offset in range(0, len(jobs), _PER_REQUEST):
-        part = jobs[offset : offset + _PER_REQUEST]
+    for offset in range(0, len(jobs), JOBS_PER_REQUEST):
+        part = jobs[offset : offset + JOBS_PER_REQUEST]
         names = ", ".join(f"$f{i}: RunsFilter!" for i in range(len(part)))
         body = "\n".join(
             f"r{i}: runsOrError(filter: $f{i}, limit: {int(limit)}) "
@@ -337,8 +337,8 @@ async def read_together(
     ``runs``는 실행 번호마다 (시작, 끝) 시각이고 20개까지 받는다. 그때 겹친 실행이 ``limit``개를
     넘어 다 읽지 못하면 적게 세지 않도록 결과에서 뺀다.
     """
-    if len(runs) > _PER_REQUEST:
-        raise ValueError(f"한 번에 {_PER_REQUEST}개까지 읽습니다.")
+    if len(runs) > JOBS_PER_REQUEST:
+        raise ValueError(f"한 번에 {JOBS_PER_REQUEST}개까지 읽습니다.")
     if not runs:
         return {}
     items = list(runs.items())

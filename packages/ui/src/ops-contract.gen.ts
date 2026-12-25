@@ -229,9 +229,11 @@ export type OpsCollection = {
   next_run_may_skip: boolean;
   next_run_missing?: "not_registered" | "unread" | null;
   often?: OpsCollectionOften | null;
+  overlap_pending?: boolean;
   problem: string | null;
   provides: string;
   recent_together: number | null;
+  recent_together_pending?: boolean;
   recommended: OpsRecommendedCron;
   revision: number;
   schedule: string;

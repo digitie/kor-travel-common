@@ -68,11 +68,12 @@
 .kt-map-filter-toggle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kt-map-filter-panel[data-expanded="true"] .kt-map-filter-toggle-label { white-space: normal; overflow-wrap: anywhere; }
 .kt-map-filter-toggle svg, .kt-map-detail-header > button svg { width: 1rem; height: 1rem; flex: 0 0 auto; }
-.kt-map-detail-slotted { display: grid; grid-template-rows: minmax(0, max-content) minmax(0, 1fr); overflow: hidden; }
+.kt-map-detail-slotted { display: grid; grid-template-rows: minmax(var(--kt-map-detail-row, 39px), max-content) minmax(auto, 1fr); overflow: auto; }
 .kt-map-detail-header { display: flex; align-items: flex-start; gap: .25rem; min-width: 0; min-height: 0; padding: 6px; border-bottom: 1px solid var(--kt-border); overflow: auto; overscroll-behavior: contain; }
-.kt-map-detail-heading { flex: 1 1 auto; min-width: 0; max-height: max(44px, 3em); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+/* 머리글은 내용만큼 커진다. 자리가 모자라면 본문 4rem을 남기고 머리글이 스크롤되며, 그보다 낮으면 단추 한 줄을 먼저 지킨다. */
+.kt-map-detail-heading { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-map-detail-header > button { position: sticky; top: 0; flex: 0 0 auto; width: 30px; padding: 0; }
-.kt-map-detail-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.kt-map-detail-body { min-height: 4rem; overflow: auto; overscroll-behavior: contain; }
 .kt-map-detail-body[hidden] { display: none; }
 :where(.kt-map-filter-toggle, .kt-map-workspace-expand, .kt-map-detail-header > button):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }
 @media (max-width: 40rem), (max-height: 30rem) {
@@ -82,6 +83,7 @@
   .kt-map-filter-panel[data-expanded="true"] > .kt-map-filter-panel-body { margin-top: .5rem; max-height: 30dvh; overflow: auto; overscroll-behavior: contain; }
 }
 @media (pointer: coarse) {
+  .kt-map-detail-slotted { --kt-map-detail-row: 51px; }
   .kt-map-workspace .kt-map-kinds > button, .kt-map-workspace .kt-map-filter-field input, .kt-map-workspace .kt-map-filter-field select, .kt-map-workspace .kt-map-select-trigger, .kt-map-workspace .kt-map-combobox { min-height: 44px; height: 44px; }
   .kt-map-workspace .kt-map-view-tabs { min-height: 48px; height: auto; }
   .kt-map-workspace .kt-map-view-tabs > button, .kt-map-filter-toggle, .kt-map-detail-header > button { min-height: 44px; min-width: 44px; }

@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useBackDismiss } from "@kor-travel/ui/back-dismiss";
 import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle } from "@kor-travel/ui/detail-sheet";
 import { MAP_SHELL_WIDE, MapClusterMark, MapDot, MapFacts, MapListSheet, MapMark, MapRow, MapRows, MapSearchResults, MapShell, MapShellBody, MapShellChip, MapShellChips, MapShellSearch, MapShellTop, useMapSheet } from "@kor-travel/ui/map-shell";
+import { BasemapNotice } from "@kor-travel/ui/map-engine";
 import { useMediaQuery } from "@kor-travel/ui/use-media-query";
 
 const places = Array.from({ length: 30 }, (_, i) => `장소 ${i + 1}`);
@@ -15,6 +16,8 @@ const never = () => () => {};
 export default function Page() {
   // 서버가 보낸 HTML에는 없다. 시험은 이 표시를 보고 누르거나 적기 시작한다.
   const ready = useSyncExternalStore(never, () => true, () => false);
+  // `?notice`면 바탕지도 중단 안내를 함께 띄운다.
+  const notice = useSyncExternalStore(never, () => window.location.search.includes("notice"), () => false);
   const wide = useMediaQuery(MAP_SHELL_WIDE);
   const [on, setOn] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -45,7 +48,8 @@ export default function Page() {
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
       <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>
-      <button type="button" className="kt-map-shell-locate" aria-label="내 위치로">◎</button>
+      <button type="button" className="kt-map-shell-locate" aria-label="내 위치로" onClick={() => setPressed("위치")}>◎</button>
+      {notice && <BasemapNotice onRetry={() => setPressed("다시")} onDismiss={() => setPressed("닫기")} />}
     </div>
   </MapShell>;
 }

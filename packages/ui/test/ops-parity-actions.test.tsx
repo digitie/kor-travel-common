@@ -158,6 +158,7 @@ describe("동작 이력·운영자 확정", () => {
     render(<ActionHistory items={[RECORD, { ...RECORD, action_id: "1b0f6c1e-4f6a-4d0a-8f1e-2f6c1e4f6a4d", result: "accepted", reason_code: null,
       resolved_by: "operator", resolution_actor: "op2", resolution_reason: "Dagster 화면에서 확인" }]} resolve={vi.fn()} />);
     const rows = screen.getAllByRole("row").slice(1);
+    expect(screen.getAllByRole("columnheader").slice(0, 3).map((cell) => cell.textContent)).toEqual(["결과", "동작", "시각"]);
     expect(rows[0]!.textContent).toContain(RECORD.action_id);
     expect(rows[0]!.textContent).toContain("결과 미확정");
     expect(within(rows[0]!).getByRole("button", { name: "결과 확인 처리" })).toBeTruthy();

@@ -10,6 +10,7 @@ import threading
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from time import monotonic, sleep
 from types import SimpleNamespace
 from typing import Any
@@ -277,6 +278,18 @@ async def world(admin_engine: AsyncEngine) -> AsyncIterator[World]:
 
 
 async def _get(console: CollectionConsole, path: str, status: int = 200) -> Any:
+    """목록은 화면처럼 겹침을 다 셀 때까지 다시 읽는다. 한 번만 읽으려면 `_once`를 쓴다."""
+    async with asyncio.timeout(30):
+        while True:
+            data = await _once(console, path, status)
+            if path != "/collections" or not any(
+                i["overlap_pending"] or i["recent_together_pending"] for i in data["items"]
+            ):
+                return data
+            await asyncio.sleep(0.02)
+
+
+async def _once(console: CollectionConsole, path: str, status: int = 200) -> Any:
     app = FastAPI()
     app.include_router(build_ops_read_router(
         OpsReaders(**console.readers()), authenticate=lambda: ACCESS, request_id=lambda _: "r",
@@ -824,8 +837,8 @@ async def test_unreadable_limit_hides_only_the_overlap(world: World, slow: float
     world.limits, world.slow = TimeoutError(), slow
     console = world.console()
     began = monotonic()
-    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
-    assert monotonic() - began < 4
+    items = {i["schedule"]: i for i in (await _once(console, "/collections"))["items"]}
+    assert monotonic() - began < 1
     ferry = items["ferry"]
     assert ferry["enabled"] and ferry["next_run_at"] and ferry["last_run"]
     assert ferry["crowded_runs"] is None and ferry["crowd"] is None
@@ -1598,7 +1611,9 @@ async def test_an_unknown_next_run_says_why(world: World) -> None:
     assert (await seen(world.console(graphql=down)))["ferry"] == (True, "unread")
 
 
-async def test_warm_reads_what_the_first_screen_needs(world: World) -> None:
+async def test_warm_reads_what_the_first_screen_needs(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     console = world.console()
     await console.warm()
     world.calls.clear()
@@ -1609,7 +1624,23 @@ async def test_warm_reads_what_the_first_screen_needs(world: World) -> None:
     async def down(_query: str, _variables: dict[str, Any]) -> dict[str, Any]:
         raise ConnectionError
 
+    monkeypatch.setattr(collection_console, "_WARM_AGAIN", (0.01, 0.01))
     await world.console(graphql=down).warm()
+
+    # 걸린 시간만 처음에 읽지 못했으면 다시 읽어 겹침까지 세어 둔다.
+    failed = []
+
+    async def late(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if "OpsRunSeconds" in query and not failed:
+            failed.append(True)
+            raise TimeoutError
+        return await world.graphql(query, variables)
+
+    console = world.console(graphql=late)
+    monkeypatch.setattr(console._seconds, "_seconds", 0)  # 실패한 뒤 바로 다시 읽는다.
+    await console.warm()
+    items = (await _once(console, "/collections"))["items"]
+    assert failed and not any(item["overlap_pending"] for item in items)
 
 
 async def test_slow_screens_log_where_the_time_went(
@@ -1620,6 +1651,191 @@ async def test_slow_screens_log_where_the_time_went(
         await _get(console, "/collections")
         assert "느립니다" not in caplog.text
         monkeypatch.setattr(collection_console, "_SLOW_SECONDS", 0)
-        await _get(world.console(), "/collections")
+        await _once(world.console(), "/collections")
     [line] = [m for m in caplog.messages if "느립니다" in m]
     assert all(step in line for step in ("schedules", "run_seconds", "last_runs", "db", "build"))
+
+
+async def test_the_list_does_not_wait_for_the_overlap(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """걸린 시간이 늦게 오거나 계산이 길어도 목록은 바로 보이고, 겹침은 세는 중이라고 적는다."""
+    world.stopped = {"landslide"}
+    world.lengths = {"rest_job": [1800.0] * 3}  # 기록이 모자란 수집도 응답 안에서 세지 않는다.
+    ready, finish = asyncio.Event(), threading.Event()
+
+    async def late(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunSeconds" in query:
+            await ready.wait()
+        return await world.graphql(query, variables)
+
+    console = world.console(graphql=late)
+    real = console._forecast_all
+
+    def slow(*args: Any) -> Any:
+        finish.wait()
+        return real(*args)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+
+    async def seen() -> dict[str, Any]:
+        began = monotonic()
+        items = (await _once(console, "/collections"))["items"]
+        assert monotonic() - began < 1
+        return {i["schedule"]: i for i in items}
+
+    def waiting(items: dict[str, Any]) -> None:
+        for name in ("ferry", "rest"):
+            assert items[name]["overlap_pending"] and items[name]["next_run_at"]
+            assert items[name]["crowded_runs"] is items[name]["crowd"] is None
+        assert not items["landslide"]["overlap_pending"]  # 꺼 둔 수집은 세지 않는다.
+
+    waiting(await seen())
+    ready.set()
+    for _ in range(200):  # 다시 묻지 않아도 뒤에서 마저 읽고 세기 시작한다.
+        if console._looking is not None:
+            break
+        await asyncio.sleep(0.01)
+    waiting(await seen())
+    finish.set()
+    found = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    assert (found["ferry"]["crowded_runs"], found["rest"]["often"]["runs"]) == (4, 3)
+    assert not any(i["overlap_pending"] for i in found.values())
+    alone = (await _get(console, "/collections/rest"))["collection"]
+    assert alone["crowded_runs"] == found["rest"]["crowded_runs"] == len(console._crowded(
+        console._planned, "rest", collection_console._midnight(NOW)
+    ))
+
+
+async def test_turning_many_schedules_on_counts_one_at_a_time(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """미리 센 뒤에 일정을 차례로 켜도 첫 목록은 기다리지 않고, 계산은 한 번에 하나만 돈다."""
+    names = [f"x{i}" for i in range(6)]
+    world.others = [_schedule(name, f"{i * 7} */3 * * *", {}) for i, name in enumerate(names)]
+    for node in world.others:
+        node["scheduleState"] = {"status": "STOPPED"}
+    world.stopped = {"ferry", "rest"}
+    console = world.console()
+    await console.warm()
+    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
+        await asyncio.wait(tasks)
+    seen, real = {"now": 0, "most": 0, "done": 0}, console._forecast_all
+
+    def counted(server: Any, now: Any, stop: Any) -> Any:
+        seen["now"] += 1
+        seen["most"] = max(seen["most"], seen["now"])
+        try:
+            for _ in range(20):
+                sleep(0.01)
+                if stop():
+                    raise ForecastStopped
+            found = real(server, now, stop)
+            seen["done"] += 1
+            return found
+        finally:
+            seen["now"] -= 1
+
+    monkeypatch.setattr(console, "_forecast_all", counted)
+    world.stopped = set()
+    for node in world.others:
+        node["scheduleState"] = {"status": "RUNNING"}
+        console._schedules.clear()
+        began = monotonic()
+        items = {i["schedule"]: i for i in (await _once(console, "/collections"))["items"]}
+        assert monotonic() - began < 1
+        assert items["ferry"]["enabled"] and items["ferry"]["overlap_pending"]
+        assert items["ferry"]["crowded_runs"] is None
+    last = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    assert seen == {"now": 0, "most": 1, "done": 1}
+    fresh = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    for name in ("ferry", "rest"):
+        assert last[name]["crowded_runs"] == fresh[name]["crowded_runs"]
+        assert last[name]["crowd"] == fresh[name]["crowd"]
+
+
+async def test_a_failed_count_is_not_shown_as_still_counting(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def ferry(console: CollectionConsole) -> tuple[bool, int | None]:
+        items = (await _get(console, "/collections"))["items"]
+        [item] = [i for i in items if i["schedule"] == "ferry"]
+        return item["overlap_pending"], item["crowded_runs"]
+
+    console, real, tried = world.console(), CollectionConsole._forecast_all, [0]
+
+    def broken(*_args: Any) -> Any:
+        tried[0] += 1
+        raise ValueError
+
+    monkeypatch.setattr(console, "_forecast_all", broken)
+    assert await ferry(console) == await ferry(console) == (False, None)
+    assert tried == [1]  # 화면을 읽을 때마다 다시 세지 않는다.
+    monkeypatch.setattr(console, "_forecast_all", partial(real, console))
+    assert console._failed is not None
+    console._failed = console._failed[0], 0.0
+    await _once(console, "/collections")
+    assert console._looking is None or await asyncio.wait({console._looking})
+    assert await ferry(console) == (False, 4)
+
+    # 재료를 읽지 못한 때도 같다. 다시 읽히면 센다.
+    limits, world.limits = world.limits, TimeoutError()
+    console = world.console()
+    assert await ferry(console) == (False, None)
+    world.limits, console._limits._due = limits, 0.0
+    await _once(console, "/collections")
+    assert console._preparing is not None
+    await asyncio.wait({console._preparing})
+    assert await ferry(console) == (False, 4)
+
+
+async def test_a_new_limit_is_not_answered_with_the_old_count(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """동시 실행 제한만 바뀌어도 다시 셀 때까지는 옛 답을 보이지 않는다."""
+    console = world.console()
+    await _get(console, "/collections")
+    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
+        await asyncio.wait(tasks)
+    finish, real = threading.Event(), console._forecast_all
+
+    def slow(*args: Any) -> Any:
+        finish.wait()
+        return real(*args)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 9, "tagConcurrencyLimitsYaml": None,
+    }}
+    console._limits._due = 0.0
+    await _once(console, "/collections")
+    assert console._limits._task is None or await asyncio.wait({console._limits._task})
+    ferry = {i["schedule"]: i for i in (await _once(console, "/collections"))["items"]}["ferry"]
+    assert ferry["overlap_pending"] and ferry["crowded_runs"] is None
+    finish.set()
+    found = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    fresh = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    assert found["ferry"]["crowded_runs"] == fresh["ferry"]["crowded_runs"] == 0
+
+
+async def test_recent_overlap_says_it_is_still_being_read(world: World) -> None:
+    ready, fail = asyncio.Event(), [False]
+
+    async def late(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunHistory" in query:
+            if fail[0]:
+                raise TimeoutError
+            await ready.wait()
+        return await world.graphql(query, variables)
+
+    async def seen(console: CollectionConsole, *, once: bool) -> set[bool]:
+        read = _once if once else _get
+        items = (await read(console, "/collections"))["items"]
+        return {i["recent_together_pending"] for i in items if i["enabled"]}
+
+    console = world.console(graphql=late)
+    assert await seen(console, once=True) == {True}
+    ready.set()
+    assert await seen(console, once=False) == {False}
+    fail[0] = True  # 읽지 못한 때는 세는 중이라고 하지 않는다.
+    assert await seen(world.console(graphql=late), once=False) == {False}

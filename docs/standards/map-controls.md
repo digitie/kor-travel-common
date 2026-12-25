@@ -129,9 +129,9 @@ FilterPanel은 직전 내부 focus만 기억하고, 외부 focusin/외부 pointe
 초점을 훔치지 않는다. 화면 확대 후 PC 폭으로 전환해 복귀 버튼이 숨을 때의 대체 초점도 유지한다.
 
 상세 header에는 간결한 제목과 보조 i를 둔다. freshness·수집 시각·실제 값·특보 같은
-필수 상태는 body 상단에 둔다. 긴 제목은 최대 max(44px,3em) 안에서 스크롤하며 닫기·접기
-버튼은 고정한다. 이는 제목이 전체 상세 높이를 소모해 body0이 되는 것을 방지하기 위한
-opt-in header 계약이다. 본문까지 물리적으로 맞지 않는 viewport는 실제 소비자에서 별도 검증한다.
+필수 상태는 body 상단에 둔다. header는 내용만큼 커지고 닫기·접기 버튼은 고정한다. 자리가
+모자라면 body 4rem을 먼저 남기고 header 안에서 스크롤하므로 긴 제목에도 body가 0이 되지
+않는다. 앱은 제목이나 header의 높이를 따로 제한하지 않는다. 본문까지 물리적으로 맞지 않는 viewport는 실제 소비자에서 별도 검증한다.
 
 
 레이어 순서는 stage 안 content(z-index0/isolation)와 overlay(z-index1)로 분리한다.

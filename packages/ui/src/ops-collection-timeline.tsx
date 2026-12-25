@@ -163,7 +163,7 @@ export function CollectionTimeline({ data, before, legend = true, sameDay = true
     <div data-slot="collection-timeline" className="min-w-0">
       <CountChart data={data} bins={bins} marks={marks} />
       {folded && (
-        <Button variant="outline" size="sm" className="mt-2 w-full md:hidden" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <Button variant="outline" size="sm" className="mt-2 h-auto w-full py-1 whitespace-normal md:hidden" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           {open ? "수집별 시간표 접기" : `수집별 시간표 보기 (${rows.length + loops.length}개)`}
         </Button>
       )}

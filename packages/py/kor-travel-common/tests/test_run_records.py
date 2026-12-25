@@ -211,3 +211,31 @@ async def test_queries_match_the_installed_dagster_schema() -> None:
     assert len(seen) == 3
     for query in seen:
         assert validate(schema, parse(query)) == []
+
+
+@pytest.mark.anyio
+async def test_what_was_read_before_a_failure_is_kept() -> None:
+    """묶음 하나가 실패해도 앞에서 읽은 작업은 다시 묻지 않는다. 답은 한 번에 읽은 것과 같다."""
+    dagster, asked = Dagster(), []
+    jobs = [("ours", f"job{i:02}") for i in range(45)]
+    for _, job in jobs:
+        run = dagster.add(job, "STARTED")
+        dagster.move(run, "STARTED")
+        dagster.clock += 60
+        dagster.move(run, "SUCCESS")
+    down = [True]
+
+    async def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if "OpsRunSeconds" in query:
+            asked.append(len(variables))
+            if down[0] and len(asked) == 3:
+                raise ConnectionError
+        return await dagster.graphql(query, variables)
+
+    records = RunRecords(graphql, now=lambda: dagster.clock)
+    with pytest.raises(ConnectionError):
+        await records.seconds(jobs)
+    down[0] = False
+    found = await records.seconds(jobs)
+    assert asked == [20, 20, 5, 5]
+    assert found == await dagster.records().seconds(jobs) and len(found) == 45

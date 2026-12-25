@@ -25,6 +25,17 @@ async function open(page: Page, { width, large }: (typeof SIZES)[number], query 
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+for (const size of [...SIZES, { width: 1440, large: false }]) test(`겹침을 세는 동안의 목록이 화면 밖으로 나가지 않는다 (${size.width}px${size.large ? ", 글자 200%" : ""})`, async ({ page }) => {
+  await open(page, size, "?pending");
+  await expect(page.getByText("겹침은 계산하고 있습니다.")).toBeVisible();
+  await expect(page.getByText("계산 중", { exact: true }).filter({ visible: true })).toHaveCount(3);
+  // 접은 시간표를 펴는 단추도 본다. 글자가 크면 두 줄이 되고, 앱이 주는 휴대폰의 최소 높이(44px, 특이도 0)는 그대로 듣는다.
+  expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
+  if (size.large || size.width >= 768) return;
+  await page.addStyleTag({ content: "@layer base { @media (max-width: 767px) { :where(button) { min-height: 2.75rem; } } }" });
+  expect((await page.getByRole("button", { name: /수집별 시간표 보기/ }).boundingBox())!.height).toBe(44);
+});
+
 for (const size of SIZES) {
   const name = `${size.width}px${size.large ? ", 글자 200%" : ""}`;
 

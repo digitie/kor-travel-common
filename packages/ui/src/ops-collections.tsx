@@ -10,10 +10,10 @@ import type {
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
 import { CollectionDetailView } from "./ops-collection-detail.js";
-import { isOverlapUnknown } from "./ops-collection-model.js";
+import { isCounting, isOverlapUnknown } from "./ops-collection-model.js";
 import { CollectionEditor } from "./ops-collection-editor.js";
 import { CollectionLoadView } from "./ops-collection-load.js";
-import { CollectionInterval, CrowdedRuns, LatestRun, LockedReason, NextRun, PeakMemory, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
+import { CollectionInterval, CrowdedRuns, LatestRun, LockedReason, NextRun, PeakMemory, PENDING_REFRESH, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
 import { useOpsQuery } from "./ops-query.js";
 import { OpsLink, OpsScreenFallback, type OpsActionHandlers } from "./ops-screen-parts.js";
@@ -120,6 +120,7 @@ function summary(items: readonly OpsCollection[]): string {
   const varies = items.length - scheduled.length ? `정해진 시각이 없는 수집 ${items.length - scheduled.length}개` : "";
   if (varies && !scheduled.length) return varies;
   const rest = varies && `, ${varies}`;
+  if (items.some((item) => item.overlap_pending)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 계산하고 있습니다.`;
   if (scheduled.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 지금 계산할 수 없습니다.`;
   return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개${rest}`;
 }
@@ -145,24 +146,33 @@ function useEditor({ read, actions, dialogClassName }: Pick<OpsCollectionsScreen
 }
 
 function useCollections(read: OpsCollectionsScreenProps["read"]) {
-  return useOpsQuery("collections", async (signal) => ({ items: (await read<OpsCollectionList>(signal, "/collections")).data.items, at: Date.now() }));
+  return useOpsQuery("collections", async (signal) => ({ items: (await read<OpsCollectionList>(signal, "/collections")).data.items, at: Date.now() }), { keep: true });
+}
+
+/** 다시 읽지 못해 앞의 내용을 보이고 있다. */
+function StaleNote({ stale }: { stale: boolean }) {
+  return <p role="status" className="text-sm text-kt-text-secondary break-keep empty:hidden">{stale ? "새로 읽지 못해 앞에서 읽은 내용을 보입니다." : null}</p>;
 }
 
 type ViewProps = Omit<OpsCollectionsScreenProps, "view" | "notice">;
 
 function ListView({ read, actions, links, dialogClassName }: ViewProps) {
   const list = useCollections(read);
-  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
+  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data, { keep: true });
   const editor = useEditor({ read, actions, dialogClassName }, () => { list.refresh(); timeline.refresh(); });
-  useVisibleInterval(list.refresh, 60_000, !editor.editing);
+  // 겹침을 계산하는 동안에는 자주 읽어 곧 채운다.
+  const pending = list.data?.items.some(isCounting);
+  useVisibleInterval(list.refresh, pending ? PENDING_REFRESH : 60_000, !editor.editing);
   useVisibleInterval(timeline.refresh, 60_000, !editor.editing);
   return (
     <>
       {editor.node}
       <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
+        <StaleNote stale={timeline.stale} />
         {timeline.data ? <CollectionTimeline data={timeline.data} folded unscheduled={list.data?.items.filter((item) => item.targets).map((item) => item.label)} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
       </AdminSectionCard>
       <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
+        <StaleNote stale={list.stale} />
         {list.data ? <CollectionTable items={list.data.items} now={list.data.at} links={links} onEdit={editor.open} /> : <OpsScreenFallback slot="collections" loading={list.loading} error={list.failed ? "수집 목록을 읽지 못했습니다." : null} onRetry={list.retry} />}
       </AdminSectionCard>
     </>
@@ -178,15 +188,19 @@ function LoadView({ read, schedule }: Pick<ViewProps, "read"> & { schedule?: str
 }
 
 function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<ViewProps, "read" | "actions" | "links" | "dialogClassName"> & { schedule: string }) {
-  const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
-  const { open, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
+  const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }), { keep: true });
+  const { open, editing, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
+  const pending = !!data && isCounting(data.collection);
+  // 저장한 뒤의 읽기가 실패하면 앞의 주기가 남으므로 읽을 때까지 다시 읽는다.
+  useVisibleInterval(detail.refresh, pending ? PENDING_REFRESH : 60_000, !editing && (pending || detail.stale));
   const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
   if (!detail.data || !data) return <>{back}<OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} /></>;
   return (
     <>
       <div className="grid gap-1">{back}<h2 className="text-kt-lg font-semibold break-keep wrap-anywhere">{data.collection.label}</h2></div>
       {node}
+      <StaleNote stale={detail.stale} />
       <CollectionDetailView detail={data} now={detail.data.at} onEdit={open && canEdit(data.collection) ? (cron) => open({ item: data.collection, cron }) : undefined} />
     </>
   );

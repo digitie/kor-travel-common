@@ -142,3 +142,78 @@ test("표식은 누르는 자리가 44px이고 긴 내용은 알약으로 늘어
   expect(shape.width).toBeGreaterThan(40);
   expect(await box(page, "[data-testid=cluster] .kt-map-mark-shape")).toMatchObject({ width: 46, height: 46 });
 });
+
+test("시트가 바탕지도 안내를 가리지 않고 안내와 내 위치 단추가 모두 눌린다", async ({ page }) => {
+  for (const [width, height] of [[320, 568], [390, 480], [390, 844], [768, 1024], [844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    const map = page.locator(".kt-map-shell-map");
+    await expect(map).toHaveAttribute("data-ready", "true");
+    const press = async (name: string, value: string) => {
+      await button(page, name).click();
+      await expect(map, `${width}x${height} ${name}`).toHaveAttribute("data-pressed", value);
+    };
+    await press("바탕지도 다시 불러오기", "다시");
+    await press("내 위치로", "위치");
+    await press("바탕지도 안내 닫기", "닫기");
+    const notice = await box(page, "[data-slot=basemap-notice]");
+    const locate = await box(page, ".kt-map-shell-locate");
+    const across = Math.max(locate.x - (notice.x + notice.width), notice.x - (locate.x + locate.width));
+    const down = Math.max(locate.y - (notice.y + notice.height), notice.y - (locate.y + locate.height));
+    expect(Math.max(across, down), `${width}x${height} 간격`).toBeGreaterThanOrEqual(8);
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(page.locator(".kt-map-shell-detail")).toBeVisible();
+    await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    await press("바탕지도 다시 불러오기", "다시");
+    await press("바탕지도 안내 닫기", "닫기");
+  }
+});
+
+test("시트를 끝까지 펼치면 뒤에 가린 바탕지도 안내에 초점이 가지 않는다", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [390, 480], [768, 1024]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+    const notice = page.locator("[data-slot=basemap-notice]");
+    await expect(notice).toBeVisible();
+    await button(page, "목록 크게 보기").click();
+    await expect(notice).toBeHidden();
+    await button(page, "목록 줄이기").click();
+    await expect(notice).toBeVisible();
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(notice).toBeVisible();
+    await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    await button(page, "상세 크게 보기").click();
+    await expect(notice).toBeHidden();
+  }
+});
+
+test("휴대폰에서 펼친 목록이 넓은 화면으로 바뀌어도 바탕지도 안내가 보인다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/map-shell-contracts?notice");
+  await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+  await button(page, "목록 크게 보기").click();
+  await expect(page.locator("[data-slot=basemap-notice]")).toBeHidden();
+  for (const [width, height] of [[844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("[data-slot=basemap-notice]")).toBeVisible();
+  }
+});
+
+test("낮은 휴대폰에서 상세를 열면 바탕지도 안내를 숨기고 닫으면 다시 보인다", async ({ page }) => {
+  for (const [width, height] of [[320, 256], [390, 400]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+    const notice = page.locator("[data-slot=basemap-notice]");
+    await expect(notice).toBeVisible();
+    await button(page, "목록 크게 보기").click();
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(notice).toBeHidden();
+    await button(page, "닫기").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await button(page, "목록 줄이기").click();
+    await expect(notice).toBeVisible();
+  }
+});
