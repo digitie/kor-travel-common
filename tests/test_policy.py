@@ -324,6 +324,7 @@ ux = ["web", "mobile"]
 tokens-only = ["mobile"]
 tools-only = ["tests"]
 token-file = ["web/colors.css", "mobile/colors.css"]
+external = ["web/charts"]
 """
         repo, tables = policy.read_config(text)
         checks = policy.build(self.app, repo, tables, "a" * 40, pull_request=True, ci=True, config=policy.CONFIG)
@@ -335,10 +336,11 @@ token-file = ["web/colors.css", "mobile/colors.css"]
                                   side_effect=lambda parser: seen.update(vars(parser.parse_known_args()[0])) or mock.Mock()), \
                 self.assertRaises(StopIteration):
             consumer_adoption.main()
-        self.assertEqual({key: seen[key] for key in ("app", "lock", "palette", "ux", "tokens_only", "tools_only", "token_file")}, {
+        self.assertEqual({key: seen[key] for key in ("app", "lock", "palette", "ux", "tokens_only", "tools_only", "token_file", "external")}, {
             "app": "web", "lock": [["npm", "package-lock.json", "web"]],
             "palette": [["web/colors.css", "both", "ink", "muted", "canvas"]], "ux": ["web", "mobile"],
             "tokens_only": ["mobile"], "tools_only": ["tests"], "token_file": ["web/colors.css", "mobile/colors.css"],
+            "external": ["web/charts"],
         })
 
     def test_bad_settings_fail(self):

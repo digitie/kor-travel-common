@@ -78,7 +78,8 @@
 
 - [x] `consumer_adoption.py --token-file`이 이름의 앞이나 뒤에 공백이 있는 파일을 거절한다. `--ux` 폴더가 겹칠 때의 시험도 더했다.
 - [x] `policy.toml`의 `[adoption]`에서 `token-file`을 받는다.
-- [ ] `ux_lint`가 정해 둔 외부 코드 폴더(예: 받아 온 차트 코드)의 위반을 앱의 것과 따로 센다. 지금은 앱마다 이유를 적은 예외로 둔다.
+- [x] `ux_lint --external-dirs`와 `policy.toml`의 `external`이 받아 온 외부 코드 폴더의 위반을 앱의 것과 따로 센다.
+- [x] 매니페스트의 `openapi.exceptions`는 늘 빈 배열로 정했다. 문서와 틀은 레지스트리를 가리키는 문자열을 적으라고 했지만 채택 검사는 비어 있지 않으면 거절했다. 예외는 레지스트리 한 곳에만 적는다.
 
 ### 화면 규칙 대조에서 나온 것
 
@@ -91,8 +92,8 @@
 
 ### common의 PR 검사
 
-- [ ] `frontend.yml`과 `python-package.yml`은 PR에서 병합한 상태를 받고, 받은 커밋을 확인하거나 요약에 남기지 않는다. [CI-11](../standards/ci-deploy.md)에 맞출지, 규칙에 예외를 적을지 정한다.
-- [ ] workflow의 권한, 러너, action 고정을 자동으로 확인하는 검사를 둘지 정한다. 지금은 리뷰로 본다.
+- [x] `frontend.yml`과 `python-package.yml`이 [CI-11](../standards/ci-deploy.md)대로 PR의 head 커밋을 받고, 받은 커밋을 확인해 요약에 남긴다.
+- [x] workflow의 권한, 러너, 받는 커밋, action 고정을 시험으로 본다(`tests/test_workflow_rules.py`). 지금 있는 workflow에서 잘못 잡는 것이 없다.
 
 ### 배포할 때 일정과 감지기를 멈추고 되살리는 순서
 

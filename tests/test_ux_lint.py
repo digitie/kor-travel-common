@@ -132,6 +132,27 @@ window.confirm('확인');
             self.assertIn("경고 1건", result.stdout)
             self.assertIn("| `a.css` | 2 | `W1` |", result.stdout)
 
+    def test_external_folders_are_counted_apart(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            for name in ("charts/deep", "charts-own"):
+                (root / name).mkdir(parents=True)
+                (root / name / "a.css").write_text(".a { color: #abc; font-size: 11px; }\n", encoding="utf-8")
+            command = ("--root", root, "--fail-new", "--json", "--external-dirs")
+            result = self.run_tool(root, *command, "charts")
+            payload = json.loads(result.stdout)
+            # 이름이 비슷한 앱 폴더는 전처럼 막는다.
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual([item["file"] for item in payload["findings"]], ["charts-own/a.css"])
+            self.assertEqual([item["file"] for item in payload["warnings"]], ["charts-own/a.css"])
+            self.assertEqual([item["pattern"] for item in payload["external"]], ["P4b", "W1"])
+            result = self.run_tool(root, "--root", root, "--fail-new", "--external-dirs", "charts, charts-own")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("4건 · P4b=2, W1=2", result.stdout)
+            for name in (".", "..", "none", "charts/deep/a.css"):
+                with self.subTest(name=name):
+                    self.assertEqual(self.run_tool(root, *command, name).returncode, 2)
+
     def test_shared_confirm_dialog_is_not_the_browser_confirm(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
             root = Path(directory)

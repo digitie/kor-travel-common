@@ -213,7 +213,8 @@
 
 - 제외 규칙: 행에서 패턴이 백틱(`` ` ``)으로 감싸여 있으면(주석·문서 인용) 무시한다. 인라인 억제 주석은 두지 않는다 — 예외는 baseline 파일(§5)로만.
 - 출력: 전체 위반을 보고하고, `--base <sha>`를 주면 새로 더한 줄의 위반만 실패로 한다.
-- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css]`. Windows Python에서도 돌아야 한다.
+- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css] [--external-dirs src/charts]`. Windows Python에서도 돌아야 한다.
+- 외부 코드: 받아 와서 고치지 않는 코드의 폴더는 `--external-dirs`(앱의 `policy.toml`에서는 `[adoption]`의 `external`)로 선언한다. 위반을 결과의 `external`에 따로 세고 실패로 하지 않는다. 앱이 고친 코드가 섞인 폴더에는 쓰지 않는다.
 - 앱의 CI에서 `tools/consumer_adoption.py`로 부르는 방법은 [검사 재현](../tasks/T-513-consumer-followups.md#검사-재현)에 있다.
 
 ## 5. 기존 위반 baseline

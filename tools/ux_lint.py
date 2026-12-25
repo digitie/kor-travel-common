@@ -542,6 +542,33 @@ def _focus_is_marked(selector: str, body: str, rules: Sequence[tuple[str, str]])
     ) for name in names)
 
 
+def _external_folders(root: Path, declared: str | None) -> tuple[str, ...]:
+    """앱이 받아 온 외부 코드라고 선언한 폴더. 없는 폴더나 root 자체는 받지 않는다."""
+
+    folders = []
+    for item in (declared or "").split(","):
+        if not (name := item.strip()):
+            continue
+        path = root / name
+        try:
+            inside = path.resolve().relative_to(root)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise UxLintError("외부 코드 폴더가 검사 root 밖에 있습니다") from error
+        if not path.is_dir() or inside == Path("."):
+            raise UxLintError("외부 코드 폴더를 찾을 수 없습니다")
+        folders.append(inside.as_posix() + "/")
+    return tuple(folders)
+
+
+def _split(items: list[dict[str, object]], folders: tuple[str, ...]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    if not folders:
+        return items, []
+    return (
+        [item for item in items if not str(item["file"]).startswith(folders)],
+        [item for item in items if str(item["file"]).startswith(folders)],
+    )
+
+
 def _covers_viewport(root: Path, sources: Iterable[str]) -> bool:
     if any(_VIEWPORT_COVER.search(source) for source in sources):
         return True
@@ -825,6 +852,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("paths", nargs="*", type=Path, help="파일 또는 디렉터리")
     parser.add_argument("--root", type=Path, help="검사할 프런트엔드 루트")
     parser.add_argument("--token-files", help="P4b raw 색상을 허용할 토큰 파일 목록(쉼표 구분)")
+    parser.add_argument("--external-dirs", help="받아 온 외부 코드 폴더 목록(쉼표 구분, --root 기준). 위반을 따로 세고 실패로 하지 않습니다")
     parser.add_argument("--base", help="git diff 기준 커밋; 추가 행만 실패 처리")
     parser.add_argument("--baseline", type=Path, help="기존 위반 건수 JSON")
     parser.add_argument("--fail-new", action="store_true", help="baseline을 초과한 위반을 실패 처리합니다")
@@ -875,6 +903,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             warning for path, relative in files if path.suffix.lower() != ".mdx"
             for warning in scan_warnings(path, relative, masks[path], viewport_cover)
         ]
+        folders = _external_folders(scan_root, args.external_dirs)
+        findings, external = _split(findings, folders)
+        warnings, external_warnings = _split(warnings, folders)
+        external += external_warnings
         baseline = load_baseline(args.baseline) if args.baseline else []
         base_sha: str | None = None
         added: dict[str, set[int]] = {}
@@ -914,8 +946,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             public_finding = dict(finding)
             public_finding["file"] = _public_path(str(finding["file"]))
             public_findings.append(public_finding)
-        payload = {"tool": "ux_lint", "status": status, "findings": public_findings, "fail_count": fail_count, "base": base_sha, "expired": expired, "warnings": [{**item, "file": _public_path(str(item["file"]))} for item in warnings]}
+        payload = {"tool": "ux_lint", "status": status, "findings": public_findings, "fail_count": fail_count, "base": base_sha, "expired": expired, "warnings": [{**item, "file": _public_path(str(item["file"]))} for item in warnings], "external": [{**item, "file": _public_path(str(item["file"]))} for item in external]}
         markdown = render_markdown(findings, fail_count, "diff" if args.base else "report", expired, warnings)
+        if folders:
+            names = [str(item["pattern"]) for item in external]
+            counted = ", ".join(f"{name}={names.count(name)}" for name in sorted(set(names))) or "없음"
+            markdown += f"\n외부 코드 {len(folders)}개 폴더의 위반(앱의 것이 아니며 실패로 세지 않음): {len(external)}건 · {counted}\n"
         write_step_summary(markdown, args.step_summary)
         if args.as_json:
             print(json.dumps(payload, ensure_ascii=False, sort_keys=True))

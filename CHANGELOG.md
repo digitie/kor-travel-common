@@ -8,6 +8,8 @@
 - 겹침 계산이 쥐는 메모리를 줄였다. DB가 5초 안에 답하지 않으면 수집 목록과 창은 503 `DATABASE_TIMEOUT`으로 답한다.
 - `policy.toml`의 `[adoption]`에 `token-file`을 적을 수 있다.
 - `ux_lint`가 경고 W1~W6을 `warnings`에 따로 적는다. 12px 미만 글자, 라벨의 대문자와 벌린 자간, 대신할 표시가 없는 `outline: none`, 멈추는 스피너, `viewport-fit=cover` 없이 쓰는 안전영역, 진행 중에 native `disabled`로 막는 단추다([ux-guide](docs/standards/ux-guide.md) §4). 실패로 세지 않는다.
+- `ux_lint --external-dirs`와 `policy.toml`의 `[adoption]` `external`로 받아 온 외부 코드 폴더를 선언하면 그 위반을 따로 센다.
+- 매니페스트의 `openapi.exceptions`는 빈 배열로 둔다. 예외는 common의 레지스트리에만 적는다. 앱이 고칠 것은 없다.
 - **동작 이력에서 결과가 먼저 보인다.** `ActionHistory`의 열이 결과, 동작, 시각 순서가 됐다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. DOM에는 시각이 줄마다 두 번 있고 하나는 늘 `display: none`이다. 열 번호나 시각의 글자로 칸을 찾는 앱 시험은 고쳐야 한다.
 - **화면을 내린 채 창을 열어도 메뉴와 상단 바가 사라지지 않는다.** `html`에 `overflow-x: clip`을 둔 앱에서 창이 뜨면 sticky인 메뉴가 내린 만큼 밀려났다. `@kor-travel/tokens/radix.css`가 창이 떠 있는 동안만 그 값을 푼다. 앱에서 고칠 것은 없다.
 - **지도 상세의 머리글이 잘리지 않는다.** `MapDetailOverlay`의 `header`가 내용만큼 커진다. 앱 CSS에서 제목의 높이를 따로 제한했으면 지운다.

@@ -38,7 +38,7 @@ FIXTURE = "common-ci-report-fixture"
 # 표 이름 → (필수 키, 선택 키). 모르는 표와 키는 오타로 보고 거절한다.
 TABLES = {
     "gate": ((), ("workflow", "outside", "exceptions")),
-    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only", "token-file")),
+    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only", "token-file", "external")),
     "python": ((), ("root", "constraints", "build-tools", "python-version")),
     "frontend": (("package", "lock"), ("workspace", "profile", "root", "toolchain-manifests", "node-dockerfiles")),
     "migrations": ((), ("config", "require-path-literals")),
@@ -359,7 +359,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
         for key in ("lock", "palette"):
             for entry in row[key]:
                 args += [f"--{key}", *entry]
-        for key in ("tokens-only", "tools-only", "ux", "token-file"):
+        for key in ("tokens-only", "tools-only", "ux", "token-file", "external"):
             for entry in row.get(key, []):
                 args += [f"--{key}", entry]
         add("공통 적용", tool("consumer_adoption.py", *args))

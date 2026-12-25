@@ -174,6 +174,22 @@ def token_files(root: Path, declared: list[str], palettes: list[str], uis: list[
     return result
 
 
+def external_folders(root: Path, declared: list[str], uis: list[str]) -> dict[str, list[str]]:
+    """받아 온 외부 코드 폴더를 UI 폴더별로 나눈다. 앱의 UI 폴더를 통째로 뺄 수는 없다."""
+    result: dict[str, list[str]] = {ui: [] for ui in uis}
+    for name in declared:
+        path = checked_path(root, name)
+        folders = {ui: checked_path(root, ui) for ui in uis}
+        owners = [ui for ui, folder in folders.items() if path.is_relative_to(folder)]
+        if not path.is_dir() or "," in name or name != name.strip() or not owners or any(
+            folder.is_relative_to(path) for folder in folders.values()
+        ):
+            raise ValueError("external folder must be a directory below a UX folder")
+        for ui in owners:
+            result[ui].append(path.relative_to(folders[ui]).as_posix())
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
@@ -185,6 +201,7 @@ def main() -> int:
     parser.add_argument("--palette", action="append", nargs=5, required=True)
     parser.add_argument("--ux", action="append", required=True)
     parser.add_argument("--token-file", action="append", default=[], help="새 raw 색상을 적을 수 있는 색 정의 파일(--palette 가운데)")
+    parser.add_argument("--external", action="append", default=[], help="받아 온 외부 코드 폴더(--ux 폴더 안). UX 위반을 따로 세고 막지 않는다")
     args = parser.parse_args()
     root = Path.cwd()
     base = _scan.git(root, "merge-base", _scan.commit(root, args.base), "HEAD").decode().strip()
@@ -193,8 +210,10 @@ def main() -> int:
     for path, mode, *names in args.palette:
         contrast(checked_path(root, path).read_text(encoding="utf-8"), names, mode)
     allowed = token_files(root, args.token_file, [row[0] for row in args.palette], args.ux)
+    outside = external_folders(root, args.external, args.ux)
     for ui in args.ux:
         options = ["--token-files", ",".join(allowed[ui])] if allowed[ui] else []
+        options += ["--external-dirs", ",".join(outside[ui])] if outside[ui] else []
         if not checked_path(root, ui).is_dir() or ux_lint.main(["--root", ui, "--base", base, *options]):
             return 1
     return 0
