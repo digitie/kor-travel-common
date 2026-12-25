@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.13.1
+
+1.13.0의 시트 밀기와 낮은 화면의 지도 출처를 고친다([T-532](tasks/T-532-ui-1-13-py-1-15.md#1131)). 1.13.0은 정식으로 발행하지 않는다. Python은 1.15.0 그대로다.
+
 ## 2026-12-25 — UI·tokens·toast 1.13.0과 Python 1.15.0 후보 카탈로그
 
 [UI 1.13.0](evidence/releases/ops-console-ui-1.13.0-catalog.md)과 [Python 1.15.0](evidence/releases/py-1.15.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
