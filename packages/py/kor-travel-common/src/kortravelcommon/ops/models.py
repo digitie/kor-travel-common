@@ -1836,7 +1836,8 @@ class OpsCollectionPreview(_Model):
     """`timeline`이 오늘이 아닌 날을 그린 이유. 많이 겹치는 날이거나, 오늘 하루 돌지 않는다."""
     overlap: Literal["done", "pending", "failed"] = "done"
     """``pending``이면 겹침을 아직 세고 있어 화면이 다시 읽는다. ``failed``면 세지 못했다. 둘 다
-    겹치지 않는다는 뜻이 아니고, 막는 이유와 시각은 맞는 값이다."""
+    겹치지 않는다는 뜻이 아니고, 막는 이유와 시각은 맞는 값이다. `blockers`가 있으면 겹침을 세지
+    않고 ``done``으로 답하며 `often`은 null이다."""
     revision: int
 
 
