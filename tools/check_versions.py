@@ -897,7 +897,8 @@ def constraint_pins(scope: Scope) -> dict[str, set[str]]:
     """
     if scope.root is None or scope.manifest is None:
         return {}
-    policy = _safe_declared_file(scope.root / CONSUMER_POLICY, scope.root)
+    root = scope.root.resolve()
+    policy = _safe_declared_file(root / CONSUMER_POLICY, root)
     if policy is None:
         return {}
     try:
@@ -906,11 +907,11 @@ def constraint_pins(scope: Scope) -> dict[str, set[str]]:
         raise ValueError("정책 파일 입력 구조 오류") from exc
     found: dict[str, set[str]] = {}
     for row in rows:
-        folder = (scope.root / row.get("root", ".")).resolve()
+        folder = (root / row.get("root", ".")).resolve()
         if not _path_within(scope.manifest.resolve(), folder):
             continue
         for entry in row.get("constraints", []):
-            for name, versions in (python_lock_pins(folder / entry, root=scope.root) or {}).items():
+            for name, versions in (python_lock_pins(folder / entry, root=root) or {}).items():
                 found.setdefault(name, set()).update(versions)
     return found
 
