@@ -1,7 +1,7 @@
 {
   "schema": "kor-travel-common.version-registry.v1",
   "baseline": "2026-09",
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "next_review": "2026-12",
   "policy": "docs/standards/versions.md",
   "source": "docs/adr/017-shadcn-radix-shared-components.md; 기존 런타임·백엔드 축은 원 source 절을 따른다. Node/npm 빌드 선택은 docs/adr/018-exact-node-npm-build-toolchain.md.",
@@ -2176,32 +2176,7 @@
     "checked": false,
     "source": "vm §3.1·§4.4"
   },
-  "exceptions": [
-    {
-      "repo": "kor-travel-map",
-      "key": "@playwright/test",
-      "installed": "1.60",
-      "reason": "1.60.0 exact 핀 + `mcr.microsoft.com/playwright:v1.60.0-noble` 이미지 동반.",
-      "until": "2026-12-31",
-      "review": "T-413; vm §1.6"
-    },
-    {
-      "repo": "kor-travel-map",
-      "key": "starlette",
-      "installed": "0",
-      "reason": "`starlette<1.0` 상한(TestClient·httpx2). T-480 재검증 전까지 예외.",
-      "until": "2026-12-31",
-      "review": "T-480; vm §2.2"
-    },
-    {
-      "repo": "kor-travel-airport",
-      "key": "typescript",
-      "installed": "7.0",
-      "reason": "고정 lock에 7.0.2 기록. 소비자 CI 성공은 이 검사로 확인하지 않음(T-433). typescript-eslint peer 확장 또는 2026-12 재판정(O-6).",
-      "until": "2026-12-31",
-      "review": "T-433; vm §6"
-    }
-  ],
+  "exceptions": [],
   "blocked": [
     {
       "ecosystem": "npm",
@@ -2285,7 +2260,7 @@
       "aliases": [
         "forest"
       ],
-      "note": "kor-travel-transport bc721730을 복사해 시작했다(T-515). 배포 전이다."
+      "note": "kor-travel-transport bc721730을 복사해 시작했다(T-515)."
     }
   },
   "providers": {

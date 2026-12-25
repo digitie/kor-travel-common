@@ -1,3 +1,10 @@
+## 버전 기준과 OpenAPI 예외 (2026-12-25)
+
+패키지는 바뀌지 않았다. 앱은 지금 고정한 커밋을 그대로 써도 된다.
+
+- `versions.json`의 예외 3건(map의 `@playwright/test`와 `starlette`, transport의 `typescript`)을 지웠다. 앱이 이미 기준 안의 버전을 쓴다.
+- OpenAPI 예외 47건을 앱의 코드와 대조해 17건을 지우고 30건을 남겼다([대조 결과](docs/reports/2026-12-25-openapi-exceptions-and-gates.md)).
+
 ## UI · tokens · toast 1.13.1
 
 아래 1.13.0을 고친 버전이다. Python은 1.15.0 그대로다. 앱에서 고칠 것은 없다. 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.1-catalog.md)).

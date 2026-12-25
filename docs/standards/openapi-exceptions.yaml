@@ -7,354 +7,233 @@
 #   sunset: ISO 날짜 또는 null(무기한). 계층 1 규칙(M2·M4·M9·M10·N6·N7)은 null 금지.
 #   review: ISO 날짜(등록일 + 6개월 이내). 분기 감사(T-506)에서 재판정한다.
 # - 근거 약칭 oa = docs/survey/cross/openapi.md, be = docs/survey/cross/backend.md (기준 커밋은 docs/survey/README.md §2.1).
-# - 초기 등록: 브리프 D-14(2026-09-06). 실행 검증은 하지 않았고 조사 파일 기준 사실만 등록했다.
+# - 초기 등록: 브리프 D-14(2026-09-06). 2026-12-25에 47건을 앱의 main과 대조했다. 기준 커밋과 지운 까닭은
+#   docs/reports/2026-12-25-openapi-exceptions-and-gates.md에 있다.
+# - airport는 kor-travel-transport의 옛 이름이다.
 
 schema: kor-travel-common.openapi-exceptions.v1
-updated: "2026-11-26"
-apps: [airport, concierge, ktdm, geo, map, weather, pinvi]
+updated: "2026-12-25"
+apps: [airport, concierge, ktdm, geo, weather, pinvi]
 
 exceptions:
   # ---------------------------------------------------------------- geo
   - app: geo
     rule: M3
-    surface: "/v1/*"
-    reason: "VWorld 호환 오류 객체(VWorldErrorEnvelope)·legacy `{response:{status,errorCode}}`는 외부 계약(oa §2.5). problem+json 적용 불가."
+    surface: "/v1/* (/v1/ops 제외)"
+    reason: "VWorld 호환 오류 객체(`VWorldErrorEnvelope`)와 legacy `{response:{status,errorCode}}`는 외부 계약이다. `/v1/ops`는 공용 운영 계약의 problem+json을 쓴다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: M6
-    surface: "/v1/*"
-    reason: "v1 `Point{x=lon,y=lat}`는 VWorld 호환 계약(oa §2.7, geo ADR-060 §7). v2는 lon/lat 준수."
+    surface: "/v1/address/*"
+    reason: "좌표 이름 `x`(경도)·`y`(위도)는 VWorld 호환 계약이다(geo ADR-060). v2는 `lon`/`lat`를 쓴다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-geo
-  - app: geo
-    rule: N5
-    surface: "/v1/*"
-    reason: "M6 예외와 동일 사유(x/y 혼용은 VWorld 호환 legacy)."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: N2
-    surface: "/v1/*"
-    reason: "VWorld 호환 `?key=` 공개 키 수신(oa §2.4). 문서화된 legacy 예외. 신규 표면에는 헤더 `X-KTG-API-Key`만."
+    surface: "/v1/address/*, /v2/*"
+    reason: "VWorld 호환 `?key=`를 헤더 `X-KTG-API-Key`와 함께 받는다. 이미 쓰는 앱이 있는 계약이다. 새 표면은 헤더만 받는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: M3
     surface: "/v2/*"
-    reason: "v2 envelope `{status:'ERROR', query_id, error:{code,message,hint,field}}`(oa §2.5). `query_id`↔`request_id` 대응을 문서화하고 problem+json 채택 여부는 ADR-060 배포 전 breaking 묶음에서 판정(O-14)."
+    reason: "v2 오류 모양 `{status:'ERROR', query_id, error:{code,message,hint,field}}`는 geo ADR-060이 정한 계약이고 다른 앱이 쓴다. 바꾸려면 새 버전 경로가 필요하다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: S1
     surface: "/v2/*"
-    reason: "v2 성공 envelope `{status, query_id, input, ...}`(oa §3.2 S1 비고). `{data, meta}` 미채택. M3 v2 항목과 같은 시점에 재판정."
+    reason: "v2 성공 모양 `{status, query_id, input, ...}`를 다른 앱이 쓴다(M10과 같이 다룬다). M3 v2 항목과 함께 판정한다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: M3.1
-    surface: "*"
-    reason: "검증 오류 400(geo ADR-061 사용자 결정, FastAPI 422 억제; oa §2.5·Q2). common 기본 422과 다름."
+    surface: "* (/v1/ops 제외)"
+    reason: "검증 오류가 400이다(geo ADR-061). 다른 앱이 쓰는 계약이다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
     rule: M5
     surface: "/v1/healthz, /v1/readyz"
-    reason: "health 경로가 `/v1` 아래 `healthz`(oa §2.10). `/health`·`/readyz` 도입 후에도 별칭 병행. 소비자 probe(pinvi admin/system.py, ktdm healthcheck, Prometheus scrape) 갱신 확인 전까지 무기한(D-14). T-483."
+    reason: "생존과 준비 경로가 `/v1` 아래에 있다. 다른 앱과 배포 도구의 확인 경로가 함께 바뀌어야 한다. 새 경로를 더하고 옛 경로를 함께 두면 기존 호출이 깨지지 않는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-geo
   - app: geo
     rule: M8
     surface: "*"
-    reason: "export본 `securitySchemes: None`; 키는 Header()/Query() 파라미터로만 노출(oa §2.4). 선언은 스펙 변경이므로 typegen 재생성과 함께 T-483."
+    reason: "인증 헤더를 매개변수로만 적고 `securitySchemes`를 선언하지 않는다. 선언만 더하면 되고 응답은 바뀌지 않는다. 생성 타입을 함께 갱신한다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-geo
-  - app: geo
-    rule: S7.1
-    surface: "*"
-    reason: "429 코드 `E0200`(admission control, oa §2.9). 앱 사전 덮어쓰기 유지."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-geo
 
   # ---------------------------------------------------------------- pinvi
   - app: pinvi
     rule: M3
     surface: "*"
-    reason: "`{error:{code,message,details}}` envelope가 `packages/schemas` Zod ErrorEnvelopeSchema·`packages/api-client`·모바일 `apps/mobile/lib/api.ts`까지 고정(oa §2.5·§4). 전환은 v2 prefix 도입 시점에 묶음. 선행 순서: export·drift(T-484) → securitySchemes → request-id additive → envelope."
+    reason: "`{error:{code,message,details}}`를 웹과 모바일이 함께 쓴다. 이미 설치된 모바일 앱이 읽으므로 새 버전 경로에서만 바꿀 수 있다."
     sunset: null
-    review: "2026-12-31"
-    owner: pinvi
-  - app: pinvi
-    rule: S5
-    surface: "/trips/*, /trips/{trip_id}/pois/*"
-    reason: "정수 `If-Match`(따옴표 없음) 불일치 시 409 `VERSION_CONFLICT`(oa §2.8). 문서·클라이언트·모바일까지 고정, 모바일 배포 주기 종속(oa Q4)."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: pinvi
   - app: pinvi
     rule: M5.1
     surface: "*"
-    reason: "전 경로 비버저닝(`api_router = APIRouter()`, docs/api/common.md §13 'v1.0 단계 prefix /'; oa §2.2). BFF 뒤 표면이라 sunset null 허용."
+    reason: "업무 경로에 버전 접두가 없다. 웹과 모바일이 쓰는 계약이다."
     sunset: null
-    review: "2026-12-31"
-    owner: pinvi
-  - app: pinvi
-    rule: M1
-    surface: "*"
-    reason: "자체 export 산출물·drift CI 없음(map 스펙 3종 소비자 검증만; oa §2.11). T-484에서 export 파이프라인·drift CI 신설."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: pinvi
   - app: pinvi
     rule: M8
     surface: "*"
-    reason: "export 없음으로 securitySchemes 선언 미확인(Cookie()/Header() 파라미터 방식, oa §2.4·Q12). T-484에서 `apiKey in=cookie` 선언."
+    reason: "쿠키 세션과 헤더 인증 대부분을 `securitySchemes`에 선언하지 않는다. 선언만 더하면 되고 응답은 바뀌지 않는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: pinvi
   - app: pinvi
-    rule: S2
-    surface: "*"
-    reason: "`meta{cursor, has_more, total?, page?, limit?}`와 admin `page`+`limit`(oa §2.6); admin 일부 스키마 `next_cursor` 필드로 문서와 이름 불일치. 이름 전환은 M3 v2 시점에 묶음."
+    rule: M6
+    surface: "query `bbox`, docs/api/common.md §4.2"
+    reason: "범위를 문자열 하나(`bbox`)로 받고 설명과 문서의 이름이 `lng`다. 순서는 경도가 먼저라 규약과 같다. 설명과 문서의 이름은 계약을 바꾸지 않고 고칠 수 있다."
     sunset: null
-    review: "2026-12-31"
-    owner: pinvi
-  - app: pinvi
-    rule: N5
-    surface: "docs/api/common.md §4.2 bbox"
-    reason: "bbox 문서 예시 `sw_lng,sw_lat,ne_lng,ne_lat`(oa §2.7). 코드 표면은 (lon, lat) 준수. 문서 정정은 pinvi 소유."
-    sunset: null
-    review: "2026-12-31"
-    owner: pinvi
-  - app: pinvi
-    rule: S7.1
-    surface: "*"
-    reason: "429 코드 `RATE_LIMITED`·`RATE_LIMIT_BLOCKED`(RateLimitMiddleware, oa §2.9). 앱 사전 덮어쓰기 유지."
-    sunset: null
-    review: "2026-12-31"
-    owner: pinvi
-  - app: pinvi
-    rule: S10.1
-    surface: "apps/web, apps/mobile"
-    reason: "Pydantic↔Zod 이중 유지 정책(oa Q5). `openapi-typescript` 대신 OpenAPI 산출물↔Zod 일치 테스트로 검증(O-14 기본값). T-484."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: pinvi
 
   # ---------------------------------------------------------------- concierge
   - app: concierge
     rule: M5.1
     surface: "*"
-    reason: "버전 prefix `/api/v1`(routes.py:82-84; oa §2.2). Next BFF 뒤 표면이라 sunset null 허용."
+    reason: "버전 접두가 `/api/v1`이다. 화면의 서버 뒤에 있고, 내보내기 경로는 Map이 읽는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
     rule: M3
-    surface: "*"
-    reason: "FastAPI 기본 `{detail}`, 일부 409/400은 `detail={code,message}` dict(oa §2.5). Next BFF 단일 소비자 + features export 외부 소비자. T-485 후 재판정."
+    surface: "* (/api/v1/admin/ops 제외)"
+    reason: "FastAPI 기본 `{detail}`을 쓴다. 일부는 `detail`이 `{code,message}`다. 자기 화면과 Map이 읽는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
     rule: S1
     surface: "GET /api/v1/features/snapshot, GET /api/v1/features/changes"
-    reason: "map `kor-travel-concierge-youtube` provider가 소비하는 외부 계약(docs/feature-export-api.md; oa §4). 변경 시 map provider 동시 수정 PR 동반(M10과 같은 취급). T-485."
+    reason: "Map이 읽는 계약이다(concierge `docs/feature-export-api.md`). 바꾸면 Map의 수집 코드를 고치는 PR을 함께 낸다(M10과 같이 다룬다)."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
     rule: S2
-    surface: "*"
-    reason: "list envelope `{items, next_cursor, has_more, total, newest_id, newer_than}`(oa §2.6). features export는 `{items,next_cursor,has_more}`로 외부 계약."
+    surface: "GET /api/v1/features/snapshot, GET /api/v1/features/changes"
+    reason: "페이지 모양이 `{items, next_cursor, has_more}`다. S1 항목과 같은 계약이다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-concierge
-  - app: concierge
-    rule: M1
-    surface: "*"
-    reason: "export 스크립트·산출물·`.github` 없음(oa §2.11). T-451 CI 신설 후 T-485에서 export·drift."
-    sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-concierge
-  - app: concierge
-    rule: M4
-    surface: "*"
-    reason: "요청 ID 미구현(oa §2.5). 계층 1 규칙이므로 기한부. T-485에서 additive 추가."
-    sunset: "2026-12-31"
-    review: "2026-12-31"
-    owner: kor-travel-concierge
-  - app: concierge
-    rule: M8
-    surface: "*"
-    reason: "`APIKeyHeader`+`Security` 자동 선언이나 scheme 이름은 기본값(미확인; oa §2.4). T-485에서 확인·정정."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
     rule: N2
     surface: "*"
-    reason: "DB 발급 read 키 `?key=` 허용(oa §2.4). 신규 표면에는 `X-API-Key`만."
+    reason: "읽기 키를 `?key=`로도 받는다. 이미 발급한 키를 쓰는 곳이 있는 계약이다. 새 표면은 `X-API-Key`만 받는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
-    rule: N5
-    surface: "*"
-    reason: "`latitude`/`longitude` 필드(routes.py:176-197; oa §2.7). Next BFF 동시 수정 필요."
+    rule: M6
+    surface: "요청 본문과 장소 검색 응답"
+    reason: "좌표 이름이 `latitude`/`longitude`다(모델 네 개). 자기 화면만 쓰므로 화면과 함께 바꿀 수 있다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-concierge
   - app: concierge
     rule: S3
-    surface: "*"
-    reason: "cursor 훼손 시 400 `invalid_cursor`(docs/list-api-contract.md; oa §2.6). common 기본 422과 다름."
+    surface: "GET /api/v1/features/snapshot, GET /api/v1/features/changes"
+    reason: "잘못된 cursor에 400 `invalid_cursor`를 준다. S1 항목과 같은 계약이다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-concierge
 
   # ---------------------------------------------------------------- ktdm
   - app: ktdm
     rule: M5.1
     surface: "*"
-    reason: "버전 prefix `/api/v1`(main.py:264-267; oa §2.2). 자체 Next 프론트 단일 소비자."
+    reason: "버전 접두가 `/api/v1`이다. 자기 화면만 쓴다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-docker-manager
   - app: ktdm
     rule: M3
     surface: "*"
-    reason: "FastAPI 기본 `{detail}`; 배포 계약 오류 3종만 `{detail, request_id}`(oa §2.5). `request_context.py` docstring이 후속 항목으로 기록. T-486."
+    reason: "FastAPI 기본 `{detail}`을 쓰고 배포 계약 오류 세 종류에만 `request_id`가 있다. 자기 화면만 쓴다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-docker-manager
-  - app: ktdm
-    rule: M1
-    surface: "*"
-    reason: "export 스크립트·산출물·typegen 없음(`ci.yml`은 type-check만; oa §2.11). T-486."
-    sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-docker-manager
   - app: ktdm
     rule: M8
     surface: "*"
-    reason: "서명 쿠키 `ktdm_admin_session`을 `request.cookies`로 직접 읽어 securitySchemes 미선언(추정; oa §2.4). `apiKey in=cookie` 선언은 T-486."
+    reason: "세션 쿠키를 직접 읽어 `securitySchemes`에 선언이 없다. 선언만 더하면 되고 응답은 바뀌지 않는다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-docker-manager
   - app: ktdm
     rule: N2
     surface: "/metrics"
-    reason: "`KTDM_METRICS_REQUIRE_KEY=1`일 때 `?key=` 게이트(oa §2.4·Q11). Prometheus scrape 설정 종속."
+    reason: "설정으로 켰을 때 `?key=`를 받는다. 지표를 읽는 쪽의 설정과 함께 바꿔야 한다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-docker-manager
   - app: ktdm
     rule: M7
     surface: "*"
-    reason: "DB naive UTC(`_time.py`, SQLite DateTime 호환 목적; be §2.12). 응답 직렬화 시 offset 부여 필요, 전환은 명시 결정."
+    reason: "DB에서 읽은 시각에 시간대 표시가 없다. 응답을 만들 때 UTC 표시를 붙이고 화면의 해석을 함께 확인한다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-docker-manager
 
   # ---------------------------------------------------------------- airport
-  # 2026-11-25 재검증: kor-travel-transport(옛 이름 airport) origin/main 786fff85 기준. 근거 경로는 그 저장소 상대 경로,
-  # PR 날짜는 merge 시각의 KST 날짜.
   - app: airport
     rule: N1
     surface: "*"
-    reason: "422 응답 선언은 #30(2026-09-20)부터 와이어와 같은 `ProblemDetails`(problem+json) 참조로 정합됐다(`docs/openapi.json` 422 53곳 전부). 남은 불일치: (1) 라우트가 실제로 내는 상태 일부가 스펙 `responses`에 없다 — 예: 일반철도 `/v1/transport/rail/general/*` 429·502·503(`general_rail_routes.py`), 도로 소통 `/v1/transport/highways/road-traffic` 429·502·504(`highway_map_routes.py`), 교통 통계 `/v1/transport/statistics` 429·504, 관리자 토큰 미들웨어 404의 일부 `/v1/transport/admin/*`(목록은 망라가 아님). `default` 응답 선언 없음. (2) 어느 응답도 참조하지 않는 FastAPI 자동 `HTTPValidationError`·`ValidationError` 컴포넌트가 `components.schemas`에 남아 typegen에 노출된다. T-482."
+    reason: "일반철도 429·502·503, 도로 소통 429·502·504, 교통 통계 429·504가 응답 선언에 없다. 어느 응답도 쓰지 않는 `HTTPValidationError`·`ValidationError`가 산출물에 남아 있다. 선언만 고치면 된다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
+    review: "2027-03-31"
+    owner: kor-travel-transport
   - app: airport
     rule: M3
     surface: "*"
-    reason: "`code`(UPPER_SNAKE)는 #277(2026-11-24)부터 `/v1/service/exports/*` 503에만 있고 항상 `Retry-After`를 동반한다(`backend/app/core/problems.py` `ProblemCode` 11종: EXPORT_SOURCE_NOT_CURRENT·EXPORT_NO_HISTORY·EXPORT_INCIDENTS_NOT_CURRENT·EXPORT_EMPTY_SET·EXPORT_BUSY·EXPORT_PREPARE_TIMEOUT·EXPORT_QUERY_TIMEOUT·EXPORT_DISABLED·EXPORT_SOURCE_INCONSISTENT·EXPORT_TOO_LARGE·TRANSIENT_DB; export gateway 동시 상한 503도 EXPORT_BUSY; transport ADR-005 사실 갱신 2026-11-24). 앱 핸들러(HTTPException·검증·500)가 내는 그 밖의 4xx/5xx는 `{type:'about:blank', title, status, detail, instance}`이고 `code`가 없다(가격 이력 무이력 503은 `meta` 추가). 장소 지도 입장 제한 429/504(#273·#289)와 일반철도·도로 소통·버스·여객선 429처럼 `Retry-After`를 싣는 응답도 `code`가 없다. 웹 BFF `/api/backend/*` 프록시가 만든 502/503/504는 소문자 `code`(`backend_timeout`·`backend_busy`·`backend_unavailable`, `frontend/src/lib/full-history-proxy.ts`)라 UPPER_SNAKE 밖이다. 핸들러가 `fastapi.HTTPException`에만 등록돼 라우트 미일치 404/405·MCP 게이트 404·TrustedHost 400은 problem+json이 아니다. `request_id`는 모든 표면에 없고, 422는 `errors[]` 대신 pydantic 원본 목록을 `detail`에 싣는다. 기존 `detail` 소비자 무영향인 additive로 T-482에서 정렬하되, 기존 export `code` 11종의 값·뜻은 바꾸지 않는다."
+    reason: "problem+json이지만 본문에 `request_id`가 없고, `code`는 일부 오류에만 있으며, 검증 오류는 `errors[]` 대신 `detail`에 목록을 싣는다. 더하기만 하면 기존 소비자는 그대로다. 내보내기 오류의 `code` 값과 뜻은 바꾸지 않는다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
-  - app: airport
-    rule: N4
-    surface: "*"
-    reason: "`RequestValidationError` 핸들러가 `jsonable_encoder(exc.errors())`를 그대로 `detail`에 실어 pydantic `input`(제약 위반이면 `ctx`도)이 응답에 나간다(`backend/app/main.py`). T-482에서 M3.3 `errors[]{field,message}`로 정규화."
-    sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
-  - app: airport
-    rule: M4
-    surface: "*"
-    reason: "요청 ID 미구현 — `X-Request-ID` 미들웨어·본문 `request_id` 모두 없음(`backend/app` 검색 0건; admin BFF는 수신 `x-request-id`를 검증·발급 없이 전달만 함). 계층 1 규칙이므로 기한부. T-482에서 additive 추가. 소유자 결정(2026-11-26)으로 sunset을 2026-12-31에서 2027-06-30으로 연장 — T-482가 BLOCKED라 기한 안 구현이 불가능하다."
-    sunset: "2027-06-30"
     review: "2027-03-31"
-    owner: kor-travel-airport
+    owner: kor-travel-transport
   - app: airport
     rule: M1
     surface: "*"
-    reason: "`scripts/export_openapi.py --check`가 #63(2026-10-03)부터 CI backend job 필수 단계이고 직렬화도 M1과 같다(`sort_keys`·`indent=2`·`ensure_ascii=False`·끝 개행). 남은 차이는 저장 위치가 앱 루트 `openapi.json`이 아니라 `docs/openapi.json`인 것 — transport ADR-013 결정 6이 이 경로를 계약 정본으로 정했다(Map은 pin·vendoring하지 않고 응답을 런타임 검증). common CLI 전환은 T-482."
+    reason: "산출물을 `docs/openapi.json`에 둔다(transport ADR-013). 직렬화와 CI의 `--check`는 규약과 같다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
+    review: "2027-06-25"
+    owner: kor-travel-transport
   - app: airport
     rule: N8
     surface: "/health"
-    reason: "`/health`(`backend/app/main.py` `health()`)가 여전히 DB 세션 의존성으로 `exists(ParkingSnapshot)`를 질의하고(`seeded`) `release_sha`·`reference_payload_fingerprint`를 싣는다. `/readyz`·`/livez`는 없다. T-482에서 `/readyz`로 분리하고 `/health`는 무의존 liveness로."
+    reason: "`/health`가 DB를 읽고 `/readyz`가 없다. `/readyz`를 먼저 더하고 확인하는 쪽을 옮긴 뒤 `/health`를 바꾼다."
     sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
-  - app: airport
-    rule: S9
-    surface: "*"
-    reason: "`docs/openapi.json` operation 72개 중 15개만 태그가 있고(`service-exports` 13·`parking-reference` 2) 57개는 태그 없음, 최상위 `tags`(`openapi_tags`) 없음, `info.version`은 앱이 지정하지 않은 FastAPI 기본값 `0.1.0`. T-482에서 정합."
-    sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-airport
+    review: "2027-03-31"
+    owner: kor-travel-transport
 
   # ---------------------------------------------------------------- weather
   - app: weather
-    rule: M9
-    surface: "*"
-    reason: "export 스크립트가 `KOR_TRAVEL_WEATHER_ENV=development`를 강제(oa §2.11·M9 비고). production 표면과의 동일성 미확인. 계층 1 규칙이므로 기한부. T-481 재검증."
-    sunset: "2026-12-31"
-    review: "2026-12-31"
-    owner: kor-travel-weather
-  - app: weather
     rule: M8.1
     surface: "/v1/admin/*"
-    reason: "admin 토큰 헤더가 소문자 `x-admin-token`으로 `X-<AppId>-<Purpose>` 형식 밖(oa §2.4). BFF `route.ts`가 주입하므로 이름 변경은 프론트 동반."
+    reason: "관리 헤더 이름이 `x-admin-token`이다. 자기 화면의 서버만 보내므로 두 이름을 함께 받는 기간을 두고 바꿀 수 있다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-03-31"
     owner: kor-travel-weather
   - app: weather
     rule: M6
-    surface: "POST body (routers/weather.py:493-494)"
-    reason: "query는 `lat`/`lon` 준수, body는 `latitude`/`longitude`(oa §2.7). admin UI 수기 타입 동반 수정."
+    surface: "요청·응답 본문"
+    reason: "질의는 `lat`/`lon`이고 본문은 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
     sunset: null
-    review: "2026-12-31"
+    review: "2027-06-25"
     owner: kor-travel-weather
-
-  # ---------------------------------------------------------------- map
-  - app: map
-    rule: M3.2
-    surface: "*"
-    reason: "`type` = `https://kor-travel-map/errors/<code-kebab>` URI(oa §2.5). common 기본 `about:blank`와 형식 정렬은 T-480."
-    sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-map
-  - app: map
-    rule: BE-3
-    surface: "packages/kor-travel-map-api"
-    reason: "`starlette>=0.40,<1.0` 상한(TestClient/httpx 2.x 사유 주석; oa §2.12·Q7, be §2.1). airport·weather·pinvi는 starlette 1.6.0 설치. T-480 재검증 전까지 예외. versions.json exceptions[]에도 같은 항목."
-    sunset: null
-    review: "2026-12-31"
-    owner: kor-travel-map

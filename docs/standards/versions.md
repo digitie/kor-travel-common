@@ -135,9 +135,9 @@ Common private tool의 공식 ini·shell-quote 두 parser dependency만 root gra
 ### 3.6 예외 등록과 만료
 
 - 예외는 `exceptions[]` 한 항목 = 저장소 1 × 축 1 × 설치본 접두 1. 여섯 필드(`repo`·`key`·`installed`·`reason`·`until`·`review`) 모두 필수이며 `until`은 ISO 날짜, `review`는 재판정 task ID(또는 열린 결정 O-n)와 조사 근거다.
-- `until`이 없는 예외는 등록할 수 없다(레지스트리 로더가 거부). 기본 만료는 다음 분기 감사(`next_review` 2026-12, T-506). 만료되면 `EXEMPT_EXPIRED`로 `::error::`가 뜨며, 연장은 새 `until`과 갱신된 `reason`으로 common PR을 낸다.
+- `until`이 없는 예외는 등록할 수 없다(레지스트리 로더가 거부). 기본 만료는 다음 분기 감사(`versions.json`의 `next_review`, T-506). 만료되면 `EXEMPT_EXPIRED`로 `::error::`가 뜨며, 연장은 새 `until`과 갱신된 `reason`으로 common PR을 낸다.
 - 예외는 **위반을 없애지 않는다**. 원 판정이 비고에 남고 [adoption-readiness](../architecture/adoption-readiness.md)의 gate 표에 집계된다.
-- 사용자 승인 대기 항목은 예외로 등록하지 않는다. 현재 Pinvi 모바일은 승인된 NativeWind5 RC·Tailwind4/C11을 사용하므로 과거 Tailwind3 예외 후보를 현행 예외로 취급하지 않는다. 완료된 프론트엔드 이관 예외는 현재 HEAD manifest의 정확 버전 근거로 제거하며, 무관한 Python·airport 예외와 별도 Map 증거가 없는 항목은 보존한다.
+- 사용자 승인 대기 항목은 예외로 등록하지 않는다. 현재 Pinvi 모바일은 승인된 NativeWind5 RC·Tailwind4/C11을 사용하므로 과거 Tailwind3 예외 후보를 현행 예외로 취급하지 않는다. 설치한 버전이 기준 안으로 들어오면 앱 main의 lockfile을 근거로 예외를 지운다. 2026-12-25에 남은 세 건을 모두 지웠다([대조 결과](../reports/2026-12-25-openapi-exceptions-and-gates.md)).
 
 ### 3.7 차단 목록
 
