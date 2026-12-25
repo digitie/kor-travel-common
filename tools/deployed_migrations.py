@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -110,14 +110,32 @@ def checked(root: Path, rows: list[dict]) -> list[dict]:
     return result
 
 
-def check(root: Path, rows: list[dict], bases: list[str], config: str) -> list[str]:
-    head, problems = commit(root, "HEAD"), []
-    starts = [commit(root, base) for base in bases]
+def fork(root: Path, base: str, head: str) -> str:
+    """갈라진 자리. 그 뒤에 기준에 더해진 줄을 이 branch가 지웠다고 보지 않는다."""
+    found = git(root, "merge-base", commit(root, base), head)
+    if found is None:
+        raise ConfigError(f"기준과 갈라진 커밋을 찾지 못했습니다: {base}")
+    return found.decode().strip()
+
+
+def check(root: Path, rows: list[dict], bases: list[str], config: str) -> tuple[list[str], list[str]]:
+    """막을 것과, 막지 않지만 사람이 확인할 것."""
+    head, problems, notes = commit(root, "HEAD"), [], []
+    starts = [fork(root, base, head) for base in bases]
+    now = {row["list"]: row for row in rows}
     for start in starts:
         before = git(root, "show", f"{start}:{config}")
-        # 목록을 옮기면 기준에 있던 줄과 견줄 수 없다.
-        for path in {row["list"] for row in rows_of((before or b"").decode("utf-8"))} - {row["list"] for row in rows} if before else ():
-            problems.append(f"{config}: [[deployed]]에서 {path}를 빼거나 옮겼다. 목록은 처음 자리에 둔다")
+        for old in rows_of(before.decode("utf-8")) if before else ():
+            row = now.get(PurePosixPath(old["list"]).as_posix())
+            # 견줄 자리가 달라지면 배포한 파일을 고쳐도 알 수 없다.
+            if row is None:
+                problems.append(f"{config}: [[deployed]]에서 {old['list']}를 빼거나 옮겼다. 목록은 처음 자리에 둔다")
+            elif PurePosixPath(old["versions"]).as_posix() != row["versions"]:
+                problems.append(f"{config}: {old['list']}의 versions를 바꿨다. 폴더는 처음 자리에 둔다")
+            elif lost := set(old.get("suffixes", [".py"])) - set(row.get("suffixes", [".py"])):
+                problems.append(f"{config}: {old['list']}의 suffixes에서 {', '.join(sorted(lost))}를 뺐다. 더하기만 한다")
+            elif "max-pending" in old and row.get("max-pending", float("inf")) > old["max-pending"]:
+                notes.append(f"{config}: {old['list']}의 max-pending을 올리거나 지웠다")
     for row in rows:
         path, folder = row["list"], row["versions"]
         text = listed(root, head, path)
@@ -140,9 +158,11 @@ def check(root: Path, rows: list[dict], bases: list[str], config: str) -> list[s
             for name, expected in parse(listed(root, start, path), path).items():
                 if name in recorded and recorded[name] != expected:
                     problems.append(f"{path}: {name}의 해시를 바꿨다. 적은 해시는 고치지 않는다")
-                elif name not in recorded and (name in files or name not in removed):
+                elif name not in recorded and (name not in removed or tree(root, head, f"{folder}/{name}")):
                     problems.append(f"{path}: {name}의 줄을 지웠다. 파일도 함께 없앤 것이면 `# 지움 {name}: <까닭>`을 적는다")
-    return list(dict.fromkeys(problems))
+                elif name not in recorded:
+                    notes.append(f"{path}: 배포한 {name}을 없앴다. 다른 migration이 같은 일을 하는지 본다")
+    return list(dict.fromkeys(problems)), list(dict.fromkeys(notes))
 
 
 def record(root: Path, rows: list[dict], release: str) -> list[str]:
@@ -186,10 +206,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "record":
             print("\n".join(record(root, rows, args.release)) or "더할 것이 없다")
             return 0
-        problems = check(root, rows, args.base, args.config)
+        problems, notes = check(root, rows, args.base, args.config)
     except (ConfigError, tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as error:
         print(f"설정 오류: {error}", file=sys.stderr)
         return 2
+    for note in notes:
+        print(f"사람이 확인할 것: {note}")
     print("\n".join(problems) or "배포한 migration이 그대로다")
     return 1 if problems else 0
 

@@ -114,7 +114,10 @@ class DeployedMigrationTests(unittest.TestCase):
         self.check(base, code=1, says="# 지움 0001_init.py")
         self.write(LIST, "# 지움 0001_init.py: 0100_base.py로 합쳤다\n")
         self.commit()
-        self.check(base)
+        self.check(base, says="사람이 확인할 것: " + LIST)
+        self.configure()
+        self.commit()
+        self.check(base, says="max-pending을 올리거나 지웠다")
 
     def test_moving_or_dropping_the_list_fails(self):
         base = self.recorded()
@@ -122,6 +125,38 @@ class DeployedMigrationTests(unittest.TestCase):
         self.configure(path="alembic/other.sha256")
         self.commit()
         self.check(base, code=1, says="빼거나 옮겼다")
+
+    def test_narrowing_the_settings_fails(self):
+        self.configure('suffixes = [".py", ".sql"]\n')
+        self.write(f"{VERSIONS}/sql/1.sql", "select 1;\n")
+        self.run_tool("record", self.commit())
+        base = self.commit()
+        # 배포한 내용을 다른 폴더에 남겨 두고 진짜 파일을 고친다.
+        self.write("alembic/old/0001_init.py", "one\n")
+        self.write("alembic/old/sql/1.sql", "select 1;\n")
+        self.write(f"{VERSIONS}/0001_init.py", "changed\n")
+        self.configure('suffixes = [".py", ".sql"]\n', versions="alembic/old")
+        self.commit()
+        self.check(base, code=1, says="versions를 바꿨다")
+        self.git("reset", "-q", "--hard", base)
+        self.configure()
+        self.write(f"{VERSIONS}/sql/1.sql", "select 2;\n")
+        self.write(LIST, "\n".join(line for line in self.read().splitlines() if "sql" not in line) + "\n# 지움 sql/1.sql: 뺐다\n")
+        self.commit()
+        self.check(base, code=1, says="suffixes에서 .sql를 뺐다")
+        self.check(base, code=1, says="sql/1.sql의 줄을 지웠다")
+
+    def test_a_branch_behind_the_base_is_not_blamed(self):
+        self.git("checkout", "-q", "-b", "behind")
+        self.write("README.md", "x\n")
+        behind = self.commit()
+        self.git("checkout", "-q", "-b", "ahead", self.first)
+        base = self.recorded()
+        self.git("checkout", "-q", behind)
+        self.check(base)
+        self.git("checkout", "-q", "--orphan", "alone")
+        self.commit()
+        self.check(base, code=2, says="갈라진 커밋을 찾지 못했습니다")
 
     def test_every_base_is_compared(self):
         base = self.recorded()

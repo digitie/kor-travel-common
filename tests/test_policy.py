@@ -244,6 +244,20 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("::warning title=정책 설정 변경::[own]", text)
 
+    def test_dropping_the_deployed_table_fails(self):
+        deployed = '\n[[deployed]]\nversions = "alembic/versions"\nlist = "alembic/deployed.sha256"\n'
+        self.git("checkout", "-q", "-b", "behind")
+        self.git("checkout", "-q", "main")
+        self.commit(HEAD + own("첫째", "pass") + deployed)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.commit(HEAD + own("첫째", "pass"))
+        code, text = self.call()
+        self.assertEqual(code, 1)
+        self.assertIn("정책 검사 2개 중 실패 1개: 배포한 migration", text)
+        # main에 더해지기 전에 갈라진 branch는 지운 것이 아니다.
+        self.git("checkout", "-q", "behind")
+        self.assertEqual(self.call()[0], 0)
+
     def test_missing_command_fails_in_ci_but_is_reported_locally(self):
         check = policy.Check("경보", [["no-such-command"]], self.app, needs=("no-such-command",))
         self.assertEqual(policy.run(check, ci=True).state, "실패")

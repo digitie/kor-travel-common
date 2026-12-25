@@ -342,6 +342,18 @@ def numbered(name: str, rows: list[dict], label: str) -> str:
     return f"{name} ({label})" if len(rows) > 1 else name
 
 
+def had_table(root: Path, base: str, config: str, name: str) -> bool:
+    """이 branch가 갈라진 자리의 설정에 그 항목이 있었는지. 그 뒤에 main에 더해진 것은 보지 않는다."""
+    fork = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"], capture_output=True, text=True)
+    if fork.returncode:
+        return False
+    before = subprocess.run(["git", "-C", str(root), "show", f"{fork.stdout.strip()}:{config}"], capture_output=True)
+    try:
+        return before.returncode == 0 and name in tomllib.loads(before.stdout.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return False
+
+
 def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pull_request: bool, ci: bool,
           config: str, stacked: bool = False) -> list[Check]:
     checks: list[Check] = []
@@ -394,7 +406,8 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     for row in tables.get("migrations", []):
         extra = ["--require-path-literals"] if row.get("require-path-literals") else []
         add("migration 규칙", tool("alembic_lint.py", "--root", str(root), "--config", row.get("config", "alembic-lint.toml"), *extra))
-    if "deployed" in tables:
+    # 설정에서 모두 지운 PR도 검사해서 실패하게 한다.
+    if "deployed" in tables or any(had_table(root, one, config, "deployed") for one in bases):
         add("배포한 migration", tool("deployed_migrations.py", "--root", str(root), "--config", config, "check",
                                   *(part for one in bases for part in ("--base", one))))
     rows = tables.get("fragments", [])

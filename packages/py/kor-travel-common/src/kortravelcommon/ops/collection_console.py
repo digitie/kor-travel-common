@@ -188,6 +188,8 @@ _BREATH = 0.001
 _WORK = 0.005
 """쉬지 않고 이어서 계산하는 초."""
 _ASIDE = 0.01
+_ASIDE_SECONDS = 10.0
+"""뒤의 계산 하나가 비켜 주는 시간의 합. 요청이 끊이지 않아도 언젠가는 끝나야 한다."""
 """비켜 준 계산이 다시 해도 되는지 묻는 간격(초)."""
 _MUCH_MORE = 0.24
 """다른 수집이 늦는 날의 비율이 이만큼 늘면 알린다. 사흘에 하루쯤이다."""
@@ -389,19 +391,27 @@ class _Desk:
         self, work: Callable[[Callable[[], bool]], T], stale: Callable[[], bool], *, behind: bool,
     ) -> T:
         # 시작하자마자 비켜 주지는 못하므로, 화면에 줄 답을 만드는 동안에는 시작하지 않는다.
-        while behind and self._waiting and not stale():
+        began = monotonic()
+        while (
+            behind and self._waiting and not stale() and monotonic() - began < _ASIDE_SECONDS
+        ):
             await asyncio.sleep(_ASIDE)
         if stale():
             raise ForecastStopped
         left, rested = False, monotonic()
+        aside = rested - began
 
         def stop() -> bool:
-            nonlocal rested
+            nonlocal rested, aside
             if monotonic() - rested >= _WORK:
                 sleep(_BREATH)  # 계산하는 동안에도 다른 요청이 GIL을 얻게 한다.
                 rested = monotonic()
-            while behind and self._waiting and not (left or stale()):
+            while (
+                behind and self._waiting and aside < _ASIDE_SECONDS and not (left or stale())
+            ):
+                since = monotonic()
                 sleep(_ASIDE)
+                aside += monotonic() - since
             return left or stale()
 
         task = asyncio.ensure_future(asyncio.to_thread(work, stop))
