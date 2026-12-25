@@ -190,7 +190,9 @@
     .kt-map-shell:not([data-detail]) { --kt-basemap-bottom: calc(min(var(--kt-map-sheet), 64px) + 2.5rem + var(--kt-map-scale)); }
   }
   @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
-    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(2.5rem + var(--kt-map-scale)); --kt-map-notice-top: .5rem; }
+    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: 2.5rem; --kt-map-notice-top: .5rem; }
+    /* 축척을 켜면 축척과 출처가 안전영역만큼 올라가므로 안내도 함께 올린다. */
+    .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-basemap-bottom: calc(2.5rem + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
   }
 }
 .kt-map-shell [data-slot="basemap-notice"] {
