@@ -11,9 +11,18 @@
 - 동시 실행 제한이 바뀌면 다시 셀 때까지 옛 제한으로 센 겹침을 보이지 않는다.
 - 1초가 넘게 걸린 수집 화면 응답의 단계별 시간을 경고로 남긴다.
 
+## 버전 기준과 OpenAPI 예외 (2026-12-25)
+
+패키지는 바뀌지 않았다. 앱은 지금 고정한 커밋을 그대로 써도 된다.
+
+- `versions.json`의 예외 3건(map의 `@playwright/test`와 `starlette`, transport의 `typescript`)을 지웠다. 앱이 이미 기준 안의 버전을 쓴다.
+- OpenAPI 예외 47건을 앱의 코드와 대조해 17건을 지우고 30건을 남겼다. 등록되지 않은 차이 14건을 더했다([대조 결과](docs/reports/2026-12-25-openapi-exceptions-and-gates.md)).
+- `check_versions`가 해시 잠금 파일과, 앱의 정책 파일이 적은 constraints를 잠금으로 인정하고, `.nvmrc`의 정확한 버전과 `gate`의 `skippable`을 읽는다.
+- `ux_lint`가 앱의 확인 창에서 받은 `confirm`, 설명 글의 낱말 `transition`, radius 토큰에서 px를 뺀 값을 위반으로 세지 않는다.
+
 ## UI · tokens · toast 1.13.1
 
-아래 1.13.0을 고친 버전이다. Python은 1.15.0 그대로다. 앱에서 고칠 것은 없다.
+아래 1.13.0을 고친 버전이다. Python은 1.15.0 그대로다. 앱에서 고칠 것은 없다. 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.1-catalog.md)).
 
 - 시트를 미는 도중 내용이 바뀌거나 화면을 돌리면, 손을 뗀 뒤에도 뒤로 가기와 Escape로 닫히지 않던 것을 고쳤다. 시트가 밀린 자리에 멈추던 것도 함께 고쳤다.
 - 아주 낮은 화면(폭 600px 미만, 높이 320px 이하)에서 지도 출처가 목록에서 떨어져 뜨던 것을 고쳤다.
@@ -25,7 +34,7 @@
 - **수집 목록과 하루 시간표가 Dagster를 덜 읽는다.** 작업마다 최근 실행을 묻는 조회는 처음 한 번만 하고, 그 뒤에는 바뀐 실행만 읽어 더한다. 보이는 값은 같다. API가 뜰 때 `console.warm()`을 부르면 첫 화면도 기다리지 않는다([절차](docs/runbooks/dagster-adoption.md#5-api를-붙인다)). 1초가 넘게 걸린 응답은 단계별 시간을 로그에 남긴다.
 - **주기 바꾸기 창이 뒤에서 하는 계산을 기다리지 않는다.** 겹침을 새로 세는 동안에도 앞의 답이 있으면 바로 답하고, 처음 세는 동안에는 따로 또 세지 않고 그 답을 쓴다. 하루의 첫 창은 그날의 계산을 기다린다. 답과 문구는 같다.
 - **주기 바꾸기 창의 겹침 계산이 더 빨라졌다.** 다른 수집의 시작을 바꾸지 않는 회차는 다시 계산하지 않는다. 하루의 첫 창과 일정을 바꾼 직후의 첫 창은 한 주를 처음 계산하느라 빨라지지 않고 조금 늦을 수 있다. 답은 처음부터 계산한 것과 같다([설계](docs/architecture/overlap-forecast.md#달라지는-동안만-계산하기)).
-- **결과를 적지 못하고 끊긴 동작에도 누가 했는지 남는다.** `ActionAccess.actor_name`을 요청을 받을 때 저장한다. 동작 이력은 처리할 시간이 지난 동작을 "처리 중"이 아니라 결과를 모르는 동작으로 보인다. `GET /actions`에 `actor_name`이 새로 생겼다. 목록을 직접 만드는 앱은 `ops.action_handler.action_record_model(record)`을 쓴다. DB 변경은 없다.
+- **결과를 적지 못하고 끊긴 동작에도 누가 했는지 남는다.** `ActionAccess.actor_name`을 요청을 받을 때 저장한다. 이때 `ops_action`의 `effect` 열도 적으므로, INSERT 권한을 열마다 준 앱은 `effect`를 더한다. 동작 이력은 처리할 시간이 지난 동작을 "처리 중"이 아니라 결과를 모르는 동작으로 보인다. `GET /actions`에 `actor_name`이 새로 생겼다. 목록을 직접 만드는 앱은 `ops.action_handler.action_record_model(record)`을 쓴다. DB 변경은 없다.
 - 수집 목록이 다음 실행을 모르는 까닭을 나눈다(`next_run_missing`). Dagster에 없는 일정은 `not_registered`, 지금 읽지 못한 때는 `unread`다.
 - **로그의 DB 오류 문장에서 값을 가린다.** SQLAlchemy의 `[parameters: …]`와 PostgreSQL의 `Key (열)=(값)`, `Failing row contains (…)`이 대상이다. 열과 제약의 이름은 남는다. 값이 문장에 섞여 다른 실패로 나뉘던 DB 오류는 하나로 묶일 수 있다.
 - cron 설명이 날마다 도는 식을 어떻게 적어도 "매일"로 보이고, 2월 29일만 도는 식은 "윤년의 2월 29일"로 보인다.
@@ -60,6 +69,7 @@
 - [backend-stack](docs/standards/backend-stack.md)을 [ADR-020](docs/adr/020-python-ui-scope-after-resurvey.md)과 1.x 패키지에 맞춰 다시 썼다. 철회한 규칙은 번호만 남긴다. 의존성을 잠그는 방법은 `uv.lock`과, 전이 의존성까지 적은 constraints·requirements 파일을 모두 받는다.
 - [frontend-stack](docs/standards/frontend-stack.md)과 [packages](docs/architecture/packages.md)를 지금 앱의 구성과 1.x 패키지에 맞춰 다시 썼다. ESLint 조각은 만들지 않기로 하고 빈 `templates/eslint`를 지웠다.
 - [ci-deploy](docs/standards/ci-deploy.md)와 [openapi](docs/standards/openapi.md)에서 만들지 않기로 한 공용 workflow를 지웠다.
+- [ui-contract](docs/standards/ui-contract.md), [ux-guide](docs/standards/ux-guide.md), [responsive-web](docs/standards/responsive-web.md), [openapi](docs/standards/openapi.md), [ci-deploy](docs/standards/ci-deploy.md), [map-controls](docs/standards/map-controls.md)를 지금 코드에 맞췄다. 초안 표시와 앱별 옛 상태를 지웠고, 뺀 규칙의 번호는 다시 쓰지 않는다. 새 규칙은 없다.
 
 **Breaking:** 공용 상태 이름 "결과 확인 필요"를 "결과 미확정"으로 바꾼다. 이 글을 찾는 앱의 시험을 고친다. 확정 단추의 이름 "결과 확인 처리"는 그대로다.
 

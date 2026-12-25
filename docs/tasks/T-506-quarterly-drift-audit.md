@@ -80,3 +80,48 @@ python3 -B -X utf8 tools/validate_plan.py
 - `consumers.pins.json` 갱신으로 `consumer-smoke`가 실패하면 pin을 직전 SHA로 되돌리는 커밋을 같은 PR에 넣고, 실패 원인은 report의 후속 task로 남긴다.
 - 조사 문서 본문에 diff가 생기면 그 변경을 되돌린다(정정은 `docs/survey/README.md` §6.2 방식만).
 - `NOT_RUN`이 남은 축이 있으면 DONE 전 `외부 선행`으로 승격하고, report의 판정 열은 비워 둔다.
+
+## 2026-12-25 — OpenAPI 예외와 버전 예외
+
+기한이 2026-12-31이던 OpenAPI 예외 47건과 버전 예외 3건을 앱의 main과 대조했다([결과](../reports/2026-12-25-openapi-exceptions-and-gates.md)). OpenAPI는 17건을 지우고 30건을 남긴 뒤, 등록되지 않은 차이 14건을 더했다. 버전 예외는 모두 지웠다. runbook, 매니페스트 수집, 조사 기준 커밋은 아직 하지 않았고 T-012를 기다린다.
+
+### 앱별 할 일
+
+앱의 다음 PR에 함께 넣는다. 고치면 [예외 파일](../standards/openapi-exceptions.yaml)에서 그 항목을 지운다. 기한은 2027-03-31이다. `/readyz`와 `/version`은 새로 더하고 지금 있는 경로는 그대로 둔다.
+
+- map
+  - [ ] `/readyz`를 더한다(M5).
+  - [ ] 산출물 세 개의 직렬화를 규약에 맞춘다. 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M1, M10).
+- geo
+  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [ ] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
+  - [ ] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
+  - [ ] CI에 공용 채택 검사를 붙인다.
+- pinvi
+  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [ ] `docs/api/common.md` §4.2와 `bbox` 설명의 `lng`를 `lon`으로 고친다. 매개변수의 이름과 순서는 바꾸지 않는다(M6).
+  - [ ] 산출물의 422 선언을 실제 오류 모양에 맞춘다(N1).
+  - [ ] `/readyz`와 `/version`을 더한다(M5).
+- concierge
+  - [ ] 요청 본문과 장소 검색 응답의 좌표 이름을 화면과 함께 `lon`/`lat`로 바꾼다(M6).
+  - [ ] `/version`을 더한다(M5).
+  - [ ] CI에 공용 채택 검사를 붙인다.
+- ktdm
+  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [ ] 응답의 시각에 UTC 표시를 붙이고 화면의 해석을 함께 확인한다(M7).
+  - [ ] 지표 경로의 키 전달을 규약에 맞춘다. 지표를 읽는 쪽의 설정을 먼저 바꾼다(N2).
+  - [ ] `/readyz`와 `/version`을 더한다(M5).
+- forest
+  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [ ] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
+  - [ ] `/readyz`와 `/version`을 더한다(M5).
+- transport
+  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [ ] 일반철도, 도로 소통, 교통 통계의 오류 응답을 선언하고, 쓰지 않는 검증 오류 모델 두 개를 산출물에서 뺀다(N1).
+  - [ ] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
+  - [ ] `/readyz`와 `/version`을 더하고, 확인하는 쪽을 옮긴 뒤 `/health`에서 DB 조회를 뺀다(M5, N8).
+- weather
+  - [ ] 관리 헤더를 `X-<AppId>-<Purpose>` 형식으로 받는다. 두 이름을 함께 받는 기간을 둔다(M8.1).
+  - [ ] `/readyz`를 더한다(M5).
+  - [ ] 산출물의 직렬화를 규약에 맞춘다(M1).
+  - [ ] CI에 공용 채택 검사를 붙인다.

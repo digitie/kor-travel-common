@@ -36,10 +36,10 @@ PATTERNS: tuple[tuple[str, str, str], ...] = (
     (
         "P1",
         "transition-all/colors 또는 bare transition",
-        r"(?<![\w-])transition(?:-all|-colors)?(?=$|[\s\"'`])",
+        r"(?<![\w-])transition(?:-all|-colors)?(?=$|[\s\"'`])",  # 글자로 쓴 transition은 _is_prose가 뺀다
     ),
     ("P2", "임의 px 텍스트 크기", r"\btext-\[[0-9]+(?:\.[0-9]+)?px\]"),
-    ("P3", "큰 radius 또는 임의 radius", r"\brounded(?:-[a-z]{1,2})?-(?:2xl|3xl|4xl|\[)"),
+    ("P3", "큰 radius 또는 임의 radius", r"\brounded(?:-[a-z]{1,2})?-(?:2xl|3xl|4xl|\[(?!calc\(var\(--(?:kt-)?radius-(?![\w-]*[234]xl)[\w-]+\)-\d+(?:\.\d+)?px\)\]))"),
     (
         "P4a",
         "유틸리티 안 raw 색상",
@@ -61,7 +61,15 @@ PATTERNS: tuple[tuple[str, str, str], ...] = (
 )
 COMPILED_PATTERNS = tuple((name, description, re.compile(expression)) for name, description, expression in PATTERNS)
 KNOWN_RULES = {name for name, _, _ in PATTERNS}
-_DIALOG_CONFIRM = re.compile(r"\b(?:const|let|var)\s+confirm\b[^=;\n]*=\s*useConfirm\s*\(")
+_LOCAL_CONFIRM = re.compile(
+    r"\b(?:const|let|var)\s+(?:confirm\b(?:\s*:[^=;\n]*)?|\{(?P<names>[^{}]*)\}(?:\s*:[^=;\n]*)?)"
+    r"\s*=(?!=|[\s(]*(?:window|globalThis|self|document\.defaultView)\b)"
+)
+_PROSE_PREFIX = re.compile(
+    r"(?:(?<!const )(?<!let )(?<!var )(?<!, )(?<!\{ )(?<!\( )(?<![\w,{(-])"
+    r"(?:id|description|title|label|placeholder|alt|summary|aria-label|aria-description)=\{?\s*"
+    r"|(?<![\w-])id\s*:\s*)([\"'`])(?P<text>[^\"'`\n]*)$"
+)
 _SECRET_PATH_PART = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_-]{16,}|github_pat_[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{12,})")
 _PRIVATE_ADDRESS_PART = re.compile(r"(?<![\w])(?:\d{1,3}\.){3}\d{1,3}(?![\w])")
 
@@ -302,19 +310,113 @@ def collect_files(inputs: Sequence[Path], root: Path) -> list[tuple[Path, str]]:
     return sorted((path, relative) for relative, path in result.items())
 
 
-def _dialog_confirm_ranges(masked: str) -> list[tuple[int, int]]:
-    """``const confirm = useConfirm()``가 있는 블록에서 그 뒤의 범위. 여기의 ``confirm(``은 공용 확인 창이다."""
+def _binds_confirm(names: str) -> bool:
+    """구조 분해 안에서 ``confirm``이라는 이름을 새로 만드는지 본다. ``confirm: ask``는 만들지 않는다."""
+
+    return any(re.fullmatch(r"\s*(?:[\w$]+\s*:\s*)?confirm\s*(?:=(?!=).*)?", name, re.S) for name in names.split(","))
+
+
+_PAIRS = {")": "(", "]": "[", "}": "{"}
+
+
+def _without_string_brackets(masked: str) -> str:
+    """한 줄 문자열 안의 괄호를 길이를 바꾸지 않고 지운다. 괄호 짝을 맞출 때만 쓴다."""
+
+    return re.sub(
+        r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'",
+        lambda match: re.sub(r"[{}()\[\],;]", " ", match.group()), masked,
+    )
+
+
+def _block_end(text: str, start: int, closer: str = "") -> int:
+    """``start``를 감싼 ``closer``의 자리. 비우면 식의 끝이라 쉼표, 세미콜론, 끝난 줄도 본다.
+
+    글에 섞인 짝 없는 괄호는 바깥 괄호가 닫힐 때 버린다. 그러지 않으면 범위가 다음 함수까지 늘어난다.
+    """
+
+    opened: list[str] = []
+    for mark in re.finditer(r"[{}()\[\],;\n]", text[start:]):
+        char, at = mark.group(), start + mark.start()
+        if char in "{([":
+            opened.append(char)
+        elif char in _PAIRS:
+            if _PAIRS[char] in opened:
+                while opened.pop() != _PAIRS[char]:
+                    pass
+            elif not closer or char == closer:
+                return at
+        elif not closer and not opened:
+            before, after = text[start:at].rstrip(), text[at:].lstrip()
+            if char != "\n" or (before and before[-1] not in "=>(,?:&|+-*/" and re.match(r"[\w$}\"'`]", after)):
+                return at
+    return len(text)
+
+
+def _parameter_scope(masked: str, name_at: int) -> tuple[int, int] | None:
+    """``name_at``의 ``confirm``이 함수 매개변수면 그 함수 본문의 범위."""
+
+    depth, opening = 0, -1
+    for index in range(name_at - 1, max(-1, name_at - 4000), -1):
+        if masked[index] in ")":
+            depth += 1
+        elif masked[index] == "(":
+            if depth == 0:
+                opening = index
+                break
+            depth -= 1
+    before = re.search(r"([\w$]*)\s*$", masked[max(0, opening - 80):opening])
+    word = before.group(1) if before else ""
+    if opening < 0 or word in {"if", "for", "while", "switch", "catch", "with"}:
+        return None
+    closing = _block_end(masked, opening + 1, ")")
+    body = re.compile(r"\)(?:\s*(?::[^={}();]*)?(=>\s*\{?)|[ \t]*(?::[^={}();]*)?(\{))").match(masked, closing)
+    if body is None:
+        return None
+    arrow = body.group(1) is not None
+    if arrow and word and word not in {"async", "return", "default", "yield", "await"}:
+        return None  # 화살표 앞의 것이 매개변수가 아니라 함수 호출이다.
+    parameters, start, level = [], opening + 1, 0
+    for index in range(opening + 1, closing):
+        if masked[index] in "{([<":
+            level += 1
+        elif masked[index] in "})]" or masked[index] == ">" and masked[index - 1] != "=":
+            level -= 1
+        elif masked[index] == "," and level == 0:
+            parameters.append(masked[start:index])
+            start = index + 1
+    parameters.append(masked[start:closing])
+    for parameter in parameters:
+        pattern = re.match(r"\s*\{([^{}]*)\}", parameter)
+        if (_binds_confirm(pattern.group(1)) if pattern
+                else re.match(r"\s*confirm\s*(?:\?\s*)?(?:[:=]|$)", parameter)):
+            return body.end(), _block_end(masked, body.end(), "}" if body.group().endswith("{") else "")
+    return None
+
+
+def _local_confirm_ranges(masked: str) -> list[tuple[int, int]]:
+    """앱이 ``confirm``을 지역 이름으로 만든 범위. 여기의 ``confirm(``은 브라우저 대화상자가 아니다.
+
+    변수(훅의 결과와 구조 분해)와 함수 매개변수를 본다. ``window``에서 꺼낸 것은 지역 이름으로 보지 않는다.
+    """
 
     ranges = []
-    for match in _DIALOG_CONFIRM.finditer(masked):
-        depth, end = 0, len(masked)
-        for brace in re.finditer(r"[{}]", masked[match.end():]):
-            depth += 1 if brace.group() == "{" else -1
-            if depth < 0:
-                end = match.end() + brace.start()
-                break
-        ranges.append((match.end(), end))
+    masked = _without_string_brackets(masked)
+    for match in _LOCAL_CONFIRM.finditer(masked):
+        names = match.group("names")
+        if names is None or _binds_confirm(names):
+            ranges.append((match.end(), _block_end(masked, match.end(), "}")))
+    for match in re.finditer(r"(?<![.\w$])confirm\b(?!\s*\()", masked):
+        scope = _parameter_scope(masked, match.start())
+        if scope is not None:
+            ranges.append(scope)
     return ranges
+
+
+def _is_prose(masked: str, start: int) -> bool:
+    """맨 ``transition``이 클래스가 아니라 식별자나 설명 글의 낱말인지 본다."""
+
+    line_start = masked.rfind("\n", 0, start) + 1
+    return _PROSE_PREFIX.search(masked[line_start:start]) is not None
 
 
 def scan_file(path: Path, relative: str, token_files: set[str], masked: str | None = None) -> list[dict[str, object]]:
@@ -325,12 +427,14 @@ def scan_file(path: Path, relative: str, token_files: set[str], masked: str | No
             raise UxLintError("검사 파일을 읽을 수 없습니다") from error
         masked = _mask_comments_and_backticks(text, ignore_backticks=path.suffix.lower() == ".mdx")
     findings: list[dict[str, object]] = []
-    dialogs = _dialog_confirm_ranges(masked)
+    dialogs = _local_confirm_ranges(masked)
     for name, description, pattern in COMPILED_PATTERNS:
         if name == "P4b" and (path.suffix.lower() != ".css" or relative in token_files):
             continue
         for match in pattern.finditer(masked):
             if match.group() == "confirm(" and any(start <= match.start() < end for start, end in dialogs):
+                continue
+            if match.group() == "transition" and _is_prose(masked, match.start()):
                 continue
             line = masked.count("\n", 0, match.start()) + 1
             line_start = masked.rfind("\n", 0, match.start()) + 1

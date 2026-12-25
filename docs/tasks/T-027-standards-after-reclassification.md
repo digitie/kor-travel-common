@@ -1,6 +1,6 @@
-# T-027 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract)
+# T-027 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract) — 완료 (2026-12-25, PR #346)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 문서 검증·2인 리뷰
 - 선행: T-022
@@ -30,7 +30,7 @@ T-022의 ADR-020이 accepted가 되어도 `docs/standards/backend-stack.md`의 B
 
 6. 2026-12-25에 합친 일: [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md), [frontend-stack](../standards/frontend-stack.md), [openapi](../standards/openapi.md), [ui-contract](../standards/ui-contract.md)의 초안 표시와 닫힌 task 번호를 지우고, 지금 코드와 다른 규칙을 고친다. 비어 있는 `templates/eslint`는 채우거나 지운다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 앱들이 이미 쓰는 두 방식 가운데 무엇을 허용할지 적는다.
 
-진행(2026-12-25): [backend-stack](../standards/backend-stack.md)을 다시 썼고, [ci-deploy](../standards/ci-deploy.md)와 [openapi](../standards/openapi.md)에서 만들지 않는 workflow를 지웠다. 남은 것은 `openapi`와 `ci-deploy`의 앱별 표, `ui-contract`, `ux-guide`, `responsive-web`, `frontend-stack`, `packages`다.
+결과(2026-12-25): `backend-stack`, `frontend-stack`, `packages`는 PR #341에서, `ui-contract`, `ux-guide`, `responsive-web`, `openapi`, `ci-deploy`, `map-controls`와 색인은 PR #346에서 고쳤다. `openapi-exceptions.yaml`의 앱별 항목이 지금도 맞는지는 [T-506](T-506-quarterly-drift-audit.md)에서 본다.
 
 ## 범위 밖
 
@@ -47,9 +47,9 @@ docs/architecture/packages.md, CHANGELOG.md, docs/journal.md
 
 ## 수용 기준
 
-- [ ] ADR-020의 채택 항목마다 고친 standards 위치(문서·규칙 ID)가 PR 본문 표에 있다.
-- [ ] standards에 ADR-020이 철회한 모듈을 MUST로 요구하는 문장이 남아 있지 않다(규칙 ID별 확인표).
-- [ ] `tools/validate_document_links.py` 오류 0, `tests/test_frontend_policy_docs.py` 통과.
+- [x] ADR-020의 채택 항목마다 고친 standards 위치(문서·규칙 ID)가 PR 본문 표에 있다.
+- [x] standards에 ADR-020이 철회한 모듈을 MUST로 요구하는 문장이 남아 있지 않다(규칙 ID별 확인표).
+- [x] `tools/validate_document_links.py` 오류 0, `tests/test_frontend_policy_docs.py` 통과.
 
 ## 검증 명령
 

@@ -76,6 +76,106 @@ function Early() {
             findings = json.loads(result.stdout)["findings"]
             self.assertEqual([(item["pattern"], item["line"]) for item in findings], [("P8", 5), ("P8", 10), ("P8", 14)])
 
+    def test_local_confirm_is_not_browser_confirm(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "fixture.tsx").write_text(
+                """function Panel() {
+  const { confirm, confirmation } = usePanelConfirm({ fallbackFocus: () => document.querySelector("main") });
+  async function remove() { if (!(await confirm({ title: "삭제" }))) return; }
+  if (window.confirm("브라우저")) return null;
+  return confirmation;
+}
+function Wrapped() {
+  const {
+    confirmation,
+    confirm,
+  } = usePanelConfirm();
+  return confirm({ title: "보관" });
+}
+function Renamed() {
+  const { confirm: ask, confirmation } = usePanelConfirm();
+  if (confirm("브라우저")) return null;
+  return ask({ title: "보관" });
+}
+function Other() {
+  const { confirm } = useSomething();
+  return confirm("지역 이름");
+}
+function Native() {
+  const { confirm } = window;
+  return confirm("브라우저");
+}
+function Cast() { const confirm = (window as any).confirm; return confirm("브라우저"); }
+function useDrill(run: () => void, confirm: ConfirmFn): Drill {
+  return () => confirm({ title: "연습" });
+}
+export function Card({ role, confirm }: { role: string; confirm: ConfirmFn }) {
+  return confirm({ title: role });
+}
+function Typed({ role }: { role: string; confirm: ConfirmFn }) {
+  return confirm(role);
+}
+const run = (confirm: ConfirmFn) => confirm("지역"), other = confirm("브라우저");
+if (confirm) { confirm("브라우저"); }
+function Alias({ confirm: ask }: Props) {
+  return confirm("브라우저");
+}
+""",
+                encoding="utf-8",
+            )
+            result = self.run_tool(root, "--root", root, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            findings = json.loads(result.stdout)["findings"]
+            self.assertEqual([(item["pattern"], item["line"]) for item in findings], [
+                ("P8", line) for line in (4, 16, 25, 27, 35, 37, 38, 40)])
+
+    def test_local_confirm_range_stops_at_its_function(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "fixture.tsx").write_text(
+                """function Text({ confirm }: Props) { mark("{"); confirm("지역"); return <p>아쉽네요 :(</p>; }
+function After() { return confirm("브라우저"); }
+const arrow = (confirm: ConfirmFn) => confirm("지역")
+confirm("브라우저");
+ok ? run(confirm) : (z) => { confirm("브라우저"); };
+run(confirm)
+{ confirm("브라우저"); }
+function Cast() { const { confirm } = (window as Window); return confirm("브라우저"); }
+function View() { const { confirm } = document.defaultView!; return confirm("브라우저"); }
+""",
+                encoding="utf-8",
+            )
+            result = self.run_tool(root, "--root", root, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            findings = json.loads(result.stdout)["findings"]
+            self.assertEqual([item["line"] for item in findings if item["pattern"] == "P8"], [2, 4, 5, 7, 8, 9])
+
+    def test_transition_word_and_inner_radius_are_not_violations(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "fixture.tsx").write_text(
+                """const columns = [{ id: "transition", header: "전이" }];
+<Section description="candidate transition timeline입니다" />
+<div className="transition duration-100" />
+const button = cva("transition", { variants: { title: "transition" } });
+<div title="상태" className="transition" />
+<div className="rounded-l-[calc(var(--radius-control)-1px)] rounded-[var(--other)]" />
+<div className="rounded-[calc(var(--radius-control)+9px)] rounded-[7px]" />
+<div id="transition-all x" />
+<div className="rounded-[calc(var(--radius-2xl)-1px)] rounded-[calc(var(--kt-radius-4xl)-0px)]" />
+const title = "transition duration-150", label = "text-sm transition";
+function Link({ title = "transition" }) { return <a className={title} />; }
+""",
+                encoding="utf-8",
+            )
+            result = self.run_tool(root, "--root", root, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            findings = json.loads(result.stdout)["findings"]
+            self.assertEqual([(item["pattern"], item["line"]) for item in findings], [
+                ("P1", 3), ("P1", 4), ("P1", 4), ("P1", 5), ("P3", 6), ("P3", 7), ("P3", 7), ("P1", 8), ("P3", 9), ("P3", 9),
+                ("P1", 10), ("P1", 10), ("P1", 11)])
+
     def test_mdx_inline_code_is_ignored_but_executable_templates_are_checked(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
             root = Path(directory)

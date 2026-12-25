@@ -1,15 +1,12 @@
-# 공용 지도 작업면 계약 — 개발 후보 0.1.0-dev.8
+# 관리 지도 작업면의 부품과 배치
 
-## 이관 근거
+관리 화면 지도의 필터, 탭, 좌표 표시, 상세 패널의 계약이다. 지도 엔진과 조회·선택·인증·저장은 앱이 갖는다. 공개 화면의 지도는 [공개 지도 화면의 틀](../../packages/ui/README.md#공개-지도-화면의-틀)을 쓴다.
 
-사용자는 Map Feature 지도와 Transport 교통·유가 지도, Weather 날씨 지도의 폰트·컨트롤·
-종류 아이콘·좌표/줌·상세 배치를 동일하게 요청했다. Map `974e2d025`의 Feature 작업면을
-정본으로 추출하며 지도 엔진과 각 앱의 조회·선택·인증·저장 동작은 소비자가 소유한다.
-세 소비자의 실제 채택 변경은 각각 `codex/shared-map-admin-ui` 브랜치에 둔다.
+마지막 갱신: 2026-12-25.
 
 ## 사용과 치수
 
-React 19와 Base UI 1.8을 사용한다. `@kor-travel/ui/map-controls`에서 컴포넌트·타입을,
+`@kor-travel/ui/map-controls`에서 컴포넌트·타입을,
 `@kor-travel/ui/map-controls.css`에서 범위가 한정된 스타일을 가져온다.
 tokens의 `theme.css`와 기존 토큰 테마를 함께 불러온다.
 
@@ -18,26 +15,16 @@ tokens의 `theme.css`와 기존 토큰 테마를 함께 불러온다.
 - 필터는 30px, 입력·출처 선택 기본 폭은 176px다. 라벨 12px, 필터 본문 13.5px를 사용한다.
   PC는 공간이 있으면 한 줄, 모바일은 종류를 한 줄 전체에 두고 나머지 필드를 나눈다.
 - 다중 선택 칩은 높이 30px를 유지하며 선택 영역을 가로 스크롤한다. 팝업 항목의 기존 선택·해제는 유지한다.
-- `MapTabs`·`MapViewTabs`·`MapTabPanel`은 Base UI의 키보드·ARIA 연결을 유지한다.
-  Map의 목록 값 `table`도 지원한다. 방향키 포커스 뒤 Enter/Space로 선택한다.
+- `MapTabs`·`MapViewTabs`·`MapTabPanel`은 Radix의 키보드·ARIA 연결을 유지한다.
+  Map의 목록 값 `table`도 지원한다. 방향키로 옮기면 바로 선택된다.
 - `MapReadout`은 건수와 `center 128.5316, 37.6031 · z 16.1` 형식의 실제 카메라 값을 함께 표시한다.
   카메라를 읽기 전에는 `null`로 지도 로딩 중을 표시하며 임의 좌표를 확정값으로 만들지 않는다.
 - `kt-map-stage` 안의 `MapDetailOverlay`는 지도 위 오른쪽 패널이다. 내부 스크롤을 제공하며
   Escape는 패널 안에서만 dismiss한다. 닫기 버튼과 포커스 반환은 소비자가 연결한다.
 
-## 검증과 배포 경계
+## 남은 높이 작업면
 
-WSL 내부 디스크에 동일 소스를 복사하여 `npm ci` 후 UI 전체54 테스트와 타입·패키지 고지 검사를
-통과했다. NTFS 경로의 worker 시작 timeout은 성공으로 계산하지 않았다.
-Weather 소비자375/1440px 브라우저에서 필터 높이/폭·PC 한 줄·종류 요청·실제 카메라·
-상세 위치·Escape/포커스 반환·가로 overflow 검증2개를 통과했다.
-각 소비자의 추가 검증·정확 커밋·tarball 해시는 채택 PR과 해당 저장소 vendor 문서에 남긴다.
-운영 빌드·배포는 사용자 지시로 다른 에이전트가 통합하며 이 후보에서 재개하지 않는다.
-
-
-## 남은 높이 작업면 — dev.8 선택 적용
-
-기존 dev.7 컴포넌트의 props·기본값·CSS 경로·치수는 그대로다. 다음 컴포넌트를 새로
+다음 컴포넌트를
 사용하는 작업면에서만 남은 높이 전달과 coarse 포인터의 44px 컨트롤을 적용한다.
 공통 UI는 지도 엔진·조회·선택·저장을 소유하지 않는다. 키 공급·worker 경로·WebGL 확인·크기 동기화 보조는 선택형 [VWorld 지도 엔진 연결부](../architecture/vworld-map-engine.md)를 사용한다.
 
@@ -106,16 +93,7 @@ Stage는 빈 자료·키 없음·WebGL 불가·로딩에도 같은 높이를 유
 긴 필터 label은 접힌 상태에서 한 줄로 줄이며 title과 접근 가능한 이름에 원문을 유지하고,
 펼친 상태에서는 전체 label을 줄바꿈한다. 짧은 높이 조건과 focus 복원의 matchMedia 조건은 같다.
 
-### 후보 검증
-
-[설치 smoke 화면](../../packages/ui/smoke/next-app/app/map-workspace/page.tsx)과
-[실브라우저 검사](../../packages/ui/smoke/map-workspace-browser.mjs)는 실제 API를 호출하지
-않고 높이·접기·단일 스크롤·초점·기존 기본 스타일을 검사한다. 정확 산출물과 수치는
-[검증 기록](../reports/2026-10-25-map-workspace.md)에 둔다. 소비자 실제 데이터/지도 SDK·
-소비자 build/E2E·최종 두 독립 리뷰/CI는 별도 게이트다. registry/Release/운영 변경은 하지 않는다.
-
-
-## 명시적 작업면 확장 — dev.8 선택 적용
+## 명시적 작업면 확장
 
 `MapWorkspace expandable`은 기본false이며 켰을 때만 `MapFilterPanel`의
 `map-filter-header` 행에 `map-workspace-expand` 아이콘 버튼을 추가한다. 필터 토글과
@@ -143,7 +121,7 @@ compact 다중 선택 combobox(`kt-map-combobox`)의 칩 해제 버튼(`data-slo
 최종 실제 SDK의 컨트롤·출처 가림 여부는 소비자 실측 게이트다.
 
 
-### 확장 후보의 초점과 상세 제목 경계
+### 확장한 작업면의 초점과 상세 제목 경계
 
 Chromium은 반응형 CSS가 입력을 먼저 숨긴 뒤 media change를 전달할 수 있다.
 FilterPanel은 직전 내부 focus만 기억하고, 외부 focusin/외부 pointerdown에는 기억을 지운다.

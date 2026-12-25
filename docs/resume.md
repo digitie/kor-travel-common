@@ -1,6 +1,10 @@
+## 2026-12-25 — OpenAPI 예외와 앱별 위반 수
+
+[대조 결과](reports/2026-12-25-openapi-exceptions-and-gates.md)를 적었다. 다음은 앱 배포가 모두 끝나면 forest부터 승격하는 것이다([T-502](tasks/T-502-gate-promotion-enforce-fail.md)). 앱별 할 일은 [T-506](tasks/T-506-quarterly-drift-audit.md)에 있다.
+
 ## 2026-12-25 — UI 1.13.0과 Python 1.15.0 준비
 
-[#341](https://github.com/digitie/kor-travel-common/pull/341)에서 만들었다([T-532](tasks/T-532-ui-1-13-py-1-15.md)). 서버와 화면 항목을 구현하고 버전을 올렸다. 열린 할 일을 대조해 99개를 닫았다([원장](tasks.md)). 전체 시험과 독립 리뷰를 마치고 병합해 [후보 카탈로그](evidence/releases/ops-console-ui-1.13.0-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 첫 채택은 transport #480이다. 태그와 Release는 없다. 시트 밀기를 고친 UI 1.13.1을 이어서 만든다. Python은 1.15.0 그대로다.
+[#341](https://github.com/digitie/kor-travel-common/pull/341)에서 만들었다([T-532](tasks/T-532-ui-1-13-py-1-15.md)). 서버와 화면 항목을 구현하고 버전을 올렸다. 열린 할 일을 대조해 99개를 닫았다([원장](tasks.md)). 전체 시험과 독립 리뷰를 마치고 병합해 [후보 카탈로그](evidence/releases/ops-console-ui-1.13.0-catalog.md)를 만들었다. 다음은 앱의 채택 PR에서 시험하는 것이다. 첫 채택은 transport #480이다. 태그와 Release는 없다. 시트 밀기를 고친 UI 1.13.1의 [후보 카탈로그](evidence/releases/ops-console-ui-1.13.1-catalog.md)도 만들었다. Python은 1.15.0 그대로다.
 
 ## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1 발행 준비
 

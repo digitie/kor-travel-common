@@ -12,7 +12,7 @@
 | ui | npm `@kor-travel/ui`(ESM + d.ts + Tailwind 소스 클래스, React 19 전용) | [ui contract](../standards/ui-contract.md) |
 | py | PyPI 이름 `kor-travel-common`, import `kortravelcommon`, extras `[api]`·`[db]`·`[dagster]`·`[testing]`·`[http]` | [backend stack](../standards/backend-stack.md), [openapi](../standards/openapi.md) |
 | 규칙 문서 | `docs/standards/*`의 규칙 ID(`TK-n`·`UX-Gn.m` 등)와 예외 레지스트리 | [standards](../standards/README.md) |
-| CI 템플릿 | 재사용 워크플로(`versions-check`·`contrast-check`·`docs-check` → `openapi-drift`·`typegen-drift` → `node-quality`·`python-quality`), `templates/*` | [ci-deploy](../standards/ci-deploy.md), [templates](../../templates/README.md) |
+| CI 템플릿 | 재사용 워크플로 `policy-check`와 action `gate`, `templates/*` | [ci-deploy](../standards/ci-deploy.md), [templates](../../templates/README.md) |
 | 매니페스트 | `kor-travel-common.lock.json`(schema `kor-travel-common.consumer-manifest.v1`) | [versions](../standards/versions.md), §9 |
 
 원칙(D-24): 한 PR = 한 산출물, 프레임워크 업그레이드 PR과 분리, `git revert` 1회로 원복, lock 동반 커밋, 파일 상한(tokens 10·ui 30·py 10; 초과 시 분할). 토큰·스타일·셸을 바꾸는 PR은 시각 기준선(§5)을 PR evidence로 남긴다(D-21). 확정 패키지 식별자와 파일 배포 채널은 [packages](../architecture/packages.md#1-요약표)를 따른다. 공개 npm/PyPI 계정·이름 확보는 채택 gate가 아니다(ADR-014).
@@ -147,7 +147,7 @@ Tailwind가 없는 앱은 `next build` 후 `.next/static/css/*.css`를 같은 �
 |---|---|
 | 검사 폭 | 320 / 375 / 414 / 768 / 1024 / 1440 px([responsive web](../standards/responsive-web.md)) |
 | 대상 화면 | 셸(rail 펼침·접힘), 목록(표), 상세, 폼, 로그인, 빈 상태·오류 상태 — 앱의 e2e가 이미 여는 화면을 우선 |
-| 도구 | 앱의 Playwright; 없는 앱(weather·docker-manager)은 `templates/playwright.baseline.ts`(T-108)를 앱 e2e 디렉터리에 복사해 실행 |
+| 도구 | 앱의 Playwright |
 | 기준선 시점 | 채택 브랜치 분기 commit(사용자 변경 제외)에서 캡처하고 commit hash를 evidence에 기록 |
 | 완료 조건 | 값 무변경 단계는 픽셀 diff 0. 컴포넌트 교체 단계는 의도한 차이 목록과 스크린샷 쌍 |
 | 실행 불가 | 브라우저를 띄울 수 없으면 `NOT_RUN(사유)`로 적고 task를 `DONE`으로 바꾸지 않는다(D-25) |
@@ -169,7 +169,7 @@ Tailwind가 없는 앱은 `next build` 후 `.next/static/css/*.css`를 같은 �
 | 7 | 버전 report | `python3 -B -X utf8 tools/check_versions.py --manifest kor-travel-common.lock.json` | `BELOW_FLOOR`·`BLOCKED`·`FLOATING_REF` 0(예외 제외) |
 | 8 | 대비 | `python3 -B -X utf8 tools/kt_contrast.py --override <brand.css> --baseline contrast-baseline.json`(T-103) | 신규 미달 0(기존 미달은 `until` 있는 baseline) |
 | 9 | UX lint | `python3 -B -X utf8 tools/ux_lint.py --base <분기 commit>`(T-103) | diff 기준 신규 위반 0 |
-| 10 | OpenAPI | export `--check`, drift 워크플로(T-309) | 산출물 무변경 또는 pin 갱신 PR 동반 |
+| 10 | OpenAPI | export `--check`, 앱의 CI | 산출물 무변경 또는 pin 갱신 PR 동반 |
 | 11 | 배포 스모크 | 소비자 저장소 배포 runbook(n150 등) | 앱 정본 기준. common task에는 `NOT_RUN(소비자 배포)`로 기록 |
 
 `tools/*.py`는 common 체크아웃에서 실행한다(`python3 -B -X utf8 /path/to/kor-travel-common/tools/check_versions.py …`). 재사용 워크플로를 붙인 앱은 7·8·9를 CI job으로 대체할 수 있고, 로컬 실행 결과와 CI 결과가 다르면 CI가 정본이다.
