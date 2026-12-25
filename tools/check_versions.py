@@ -34,6 +34,7 @@ import shlex
 import subprocess
 import sys
 import tomllib
+from typing import Iterable
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 try:
@@ -859,6 +860,44 @@ def exact_requirement_version(spec: str) -> str | None:
     return match[1]
 
 
+def python_lock_pins(path: Path, *, root: Path | None = None) -> dict[str, set[str]] | None:
+    """모든 줄을 고정한 pip constraints나 hash 잠금 파일의 이름별 버전. 잠금이 아니면 ``None``이다.
+
+    파일 이름에 ``constraints``가 들었거나 모든 줄에 ``--hash``가 있어야 한다. 정확한 버전만 적은
+    보통 requirements는 전이 의존성을 고정하지 않으므로 잠금으로 보지 않는다. git 의존성은
+    40자리 SHA여야 하고 버전은 비운다.
+    """
+    pins: dict[str, set[str]] = {}
+    lines = read_requirements(path, root=root)
+    for line in lines:
+        parsed = parse_requirement(line, strict=True)
+        if parsed is None:
+            return None
+        name, spec, url = parsed
+        exact = exact_requirement_version(spec)
+        if exact is None and not re.search(r"@[0-9a-f]{40}(?:#|$)", url):
+            return None
+        pins.setdefault(name, set()).update([exact] if exact is not None else [])
+    text = path.read_text(encoding="utf-8-sig")
+    if not pins or "constraints" not in path.name:
+        logical = re.sub(r"\\\r?\n", " ", text).splitlines()
+        hashed = sum(" --hash=" in line for line in logical if not line.lstrip().startswith("#"))
+        if not pins or hashed != len(lines):
+            return None
+    return pins
+
+
+def constraint_pins(scopes: Iterable[Scope]) -> dict[str, set[str]]:
+    """매니페스트가 적은 requirements 입력 가운데 잠금 파일이 고정한 버전을 모은다."""
+    found: dict[str, set[str]] = {}
+    for scope in scopes:
+        if (scope.lock_kind == "requirements" and scope.manifest is not None
+                and scope.manifest.is_file() and "constraints" in scope.manifest.name):
+            for name, versions in (python_lock_pins(scope.manifest, root=scope.root) or {}).items():
+                found.setdefault(name, set()).update(versions)
+    return found
+
+
 def _range_interval(spec: str):
     """PEP 440의 하한·상한을 닫힌/열린 구간으로 보수적으로 해석한다."""
 
@@ -1595,7 +1634,7 @@ class _WorkflowYamlParser:
             # 버전 판정 대상(uses, node-version 등)은 블록으로 허용하지 않는다.
             block = re.fullmatch(
                 r"(- )?(run|script|options|cache-dependency-path|restore-keys|frontends|"
-                r"node-dockerfiles|toolchain-manifests): +(?:\||>-?)", content)
+                r"node-dockerfiles|toolchain-manifests|skippable): +(?:\||>-?)", content)
             if block:
                 block_parent = indent + (2 if block[1] else 0)
                 body_indent = None
@@ -2142,6 +2181,8 @@ class Checker:
         self.strict_python_application = strict_python_application
         self.strict_python_inputs = strict_psycopg or strict_python_application
         self.application_constraints: list[str] = []
+        self.constraint_pins: dict[str, set[str]] = {}
+        """앱이 매니페스트에 적은 pip constraints가 고정한 버전. 범위 선언을 이것과 대조한다."""
         self.application_build_tools = False
         self.application_python: str | None = None
         self.application_installed: dict[str, str] | None = None
@@ -2498,6 +2539,19 @@ class Checker:
         if with_values is None:
             raise _workflow_input_error()
         node_node = with_values.get("node-version")
+        file_node = with_values.get("node-version-file")
+        if node_node is None and file_node is not None and file_node.value in {".nvmrc", "./.nvmrc"}:
+            root = self._workflow_repository_root(scope)
+            pinned = root / ".nvmrc"
+            if pinned.is_file() and not _path_contains_symlink(pinned):
+                try:
+                    value = pinned.read_text(encoding="utf-8").strip()
+                except (OSError, UnicodeError) as exc:
+                    raise _workflow_input_error() from exc
+                if re.fullmatch(r"v?\d+\.\d+\.\d+", value):
+                    self.record_range("node", self._workflow_scope(scope, file_node.line), "runtime",
+                                      value.removeprefix("v"))
+                    return
         if node_node is None or not isinstance(node_node.value, str):
             line = node_node.line if node_node is not None else uses_node.line
             self.add(self._workflow_scope(scope, line), "node", "runtime", "", "", "NO_ENGINES",
@@ -3158,7 +3212,10 @@ class Checker:
                                                          and "poetry" in data.get("tool", {})),
                                           requires_python=requires_python)
             return
-        if requires_python is None:
+        own_pins = python_lock_pins(manifest, root=scope.root) if requirements_mode and manifest else None
+        if own_pins is not None or requirements_mode and self.constraint_pins:
+            pass  # requirements 형식에는 requires-python을 적을 자리가 없다. 버전은 이미지와 CI가 정한다.
+        elif requires_python is None:
             self.add(label, "python", "runtime", "", "", "NO_ENGINES",
                      "`requires-python` 미선언(floor 3.12)")
         else:
@@ -3239,11 +3296,24 @@ class Checker:
                             self.record_ref(label, "pypi", name, lock_ref[0], lock_ref[1])
 
         if requirements_mode:
-            self.add(label, "lockfile", "pypi", "", "", "NO_LOCK",
-                     "requirements.txt은 lockfile이 아님 — uv.lock 도입 task(T-005b) 필요")
+            locked = own_pins is not None or bool(self.constraint_pins)
+            if not locked:
+                self.add(label, "lockfile", "pypi", "", "", "NO_LOCK",
+                         "requirements.txt은 lockfile이 아님 — uv.lock이나 constraints 필요")
             for name, specs in requirement_specs.items():
                 for spec in specs:
-                    self.record_requirement(label, name, spec)
+                    if not locked or name in urls or exact_requirement_version(spec) is not None:
+                        self.record_requirement(label, name, spec)
+                    elif not (versions := self.constraint_pins.get(name)):
+                        self.add(label, self.registry.axis_for("pypi", name) or name, "pypi", spec, "",
+                                 "NO_LOCK", "constraints에 없는 범위 선언")
+                    else:
+                        for version in sorted(versions):
+                            if application_allows(spec, version):
+                                self.record_requirement(label, name, "==" + version)
+                            else:
+                                self.add(label, self.registry.axis_for("pypi", name) or name, "pypi",
+                                         spec, version, "NO_LOCK", "constraints의 버전이 선언 범위 밖")
             return
         if not lock_packages:
             missing_lock_note = scope.note or (
@@ -3308,6 +3378,7 @@ class Checker:
                     self.add(label, "psycopg", "pypi", "", "", "NO_LOCK",
                              "psycopg lock/constraint 흔적은 있으나 실제 dependency 선언이 검사되지 않음")
             return
+        self.constraint_pins = self.constraint_pins or constraint_pins(scopes)
         for scope in scopes:
             if scope.kind == "npm":
                 if scope.manifest is None or not scope.manifest.is_file():

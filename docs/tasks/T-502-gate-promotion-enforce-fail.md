@@ -83,20 +83,19 @@ python3 -B -X utf8 tools/validate_plan.py
 
 앱의 main에서 다시 셌다. 표와 기준 커밋은 [보고서](../reports/2026-12-25-openapi-exceptions-and-gates.md#5-앱별-위반-수)에 있다. 승격한 앱은 없다. 이번 실행은 로컬에서 돌린 것이라 "CI 2회 연속"에 넣지 않는다.
 
-| 앱 | 의존성 실패 후보 | 화면 규칙(색 정의 파일 밖) | 막는 것 |
-|---|---:|---:|---|
-| forest | 0 | 0 | 색 정의 파일의 처리 |
-| weather | 0 | 0 | workflow 읽기, 색 정의 파일의 처리 |
-| map | 2 | 5 | workflow 읽기와 남은 위반 |
-| geo | 2 | 7 | 남은 위반 |
-| ktdm | 4 | 16(7건은 잘못 센 것) | 도구의 오탐과 남은 위반 |
-| concierge | 41 | 67 | workflow 읽기와 남은 위반 |
-| pinvi, transport | NOT_RUN | NOT_RUN | UI 1.13.1 채택 PR을 병합한 뒤 센다 |
+| 앱 | 의존성 실패 후보 | 화면 규칙(색 정의 파일 밖) |
+|---|---:|---:|
+| forest | 0 | 0 |
+| weather | 0 | 0 |
+| map | 0 | 3 |
+| geo | 0 | 7 |
+| ktdm | 0 | 9 |
+| concierge | 0 | 65 |
+| pinvi, transport | NOT_RUN | NOT_RUN |
 
-승격하기 전에 공용에서 할 일이다.
-
-- [ ] `check_versions`가 workflow의 여러 줄 문자열을 읽게 한다. 값은 검사에 쓰지 않아도 된다.
-- [ ] `ux_lint`가 `usePanelConfirm`의 `confirm()`을 `window.confirm`으로 세지 않게 한다. 진짜 `window.confirm`은 계속 잡는 시험을 둔다.
+- [x] `check_versions`가 workflow의 여러 줄 문자열, constraints 파일, `.nvmrc`를 읽게 한다.
+- [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
 - [ ] 색 정의 파일을 전체 검사에서 따로 다루는 길을 정한다. 화면 규칙이 섞인 파일은 풀지 않는다.
 - [ ] pinvi와 transport를 병합한 뒤의 main으로 센다.
-- [ ] forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
+- [ ] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다(각 앱의 다음 PR).
+- [ ] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.

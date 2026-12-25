@@ -734,6 +734,56 @@ class CheckVersionsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("::error title=check_versions::BLOCKED", result.stdout)
 
+    def _constraint_findings(self, requirements, constraints):
+        (self.repo / "requirements.txt").write_text(requirements, encoding="utf-8")
+        (self.repo / "app-constraints.txt").write_text(constraints, encoding="utf-8")
+        scopes = [CV.Scope("python", label, self.repo / name, None, "requirements", root=self.repo)
+                  for label, name in (("api", "requirements.txt"), ("pins", "app-constraints.txt"))]
+        checker = CV.Checker(CV.Registry.load(self.registry_path), "app-fail", CV.date(2026, 9, 1))
+        checker.run(scopes)
+        return checker.findings
+
+    def test_constraints_lock_requirement_ranges(self):
+        findings = self._constraint_findings("fastapi>=0.100\ncustom-lib>=1\n",
+                                             "fastapi==0.141.1\ncustom-lib==1.2.0\n")
+        self.assertEqual(self.verdicts(findings, "fastapi"), ["OK", "OK"])
+        self.assertFalse({"NO_LOCK", "NO_ENGINES"} & {item.verdict for item in findings})
+
+    def test_constraints_report_missing_mismatched_and_blocked(self):
+        findings = self._constraint_findings("fastapi>=0.150\ncustom-lib>=1\nmcp>=1\n",
+                                             "fastapi==0.141.1\nmcp==2.0.0\n")
+        self.assertIn("NO_LOCK", self.verdicts(findings, "fastapi"))
+        self.assertEqual(self.verdicts(findings, "custom-lib"), ["NO_LOCK"])
+        self.assertEqual(self.verdicts(findings, "mcp"), ["BLOCKED", "BLOCKED"])
+        self.assertEqual(self.verdicts(findings, "lockfile"), [])
+
+    def test_loose_constraints_are_not_a_lock(self):
+        findings = self._constraint_findings("fastapi>=0.100\n", "fastapi==0.141.1\ncustom-lib>=1\n")
+        self.assertEqual(self.verdicts(findings, "lockfile"), ["NO_LOCK", "NO_LOCK"])
+        self.assertIn("NO_LOCK", self.verdicts(findings, "fastapi"))
+
+    def test_hashed_requirements_are_a_lock_but_plain_pins_are_not(self):
+        path = self.repo / "requirements.txt"
+        digest = "--hash=sha256:" + "a" * 64
+        path.write_text(f"fastapi==0.141.1 \\\n    {digest}\ncustom-lib==1.0 {digest}\n", encoding="utf-8")
+        self.assertEqual(self.verdicts(self.run_checker(), "lockfile"), [])
+        path.write_text(f"fastapi==0.141.1 {digest}\ncustom-lib==1.0\n", encoding="utf-8")
+        self.assertEqual(self.verdicts(self.run_checker(), "lockfile"), ["NO_LOCK"])
+
+    def test_setup_node_reads_exact_root_nvmrc_only(self):
+        workflows = self.repo / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "ci.yml").write_text(
+            "jobs:\n  build:\n    steps:\n      - uses: actions/setup-node@v4\n        with:\n"
+            "          node-version-file: .nvmrc\n", encoding="utf-8")
+        for value, wanted in (("lts/*", True), ("26", True), (None, True), ("26.15.1", False)):
+            with self.subTest(value=value):
+                (self.repo / ".nvmrc").unlink(missing_ok=True)
+                if value is not None:
+                    (self.repo / ".nvmrc").write_text(value + "\n", encoding="utf-8")
+                verdicts = self.verdicts(self.run_checker(), "node")
+                self.assertEqual(verdicts == ["NO_ENGINES"], wanted, verdicts)
+
     def test_requirements_safe_blocked_range_is_not_blocked(self):
         (self.repo / "requirements.txt").write_text("mcp<2\n", encoding="utf-8")
         findings = self.run_checker()
@@ -1125,13 +1175,21 @@ jobs:
       frontends: >-
         ["frontend",
          "apps/web"]
+  gate:
+    steps:
+      - uses: example/common/.github/actions/gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          skippable: |
+            build: backend
+            web: frontend
 """
         (directory / "ci.yml").write_text(workflow, encoding="utf-8")
         findings = self.run_checker(manifest=manifest)
-        self.assertEqual(self.verdicts(findings, "uses"), ["OK", "FLOATING_REF", "OK"])
+        self.assertEqual(self.verdicts(findings, "uses"), ["OK", "FLOATING_REF", "OK", "OK"])
         self.assertEqual(self.verdicts(findings, "node"), ["BELOW_FLOOR"])
         self.assertEqual([f.scope.rsplit(":", 1)[1] for f in findings if f.key == "uses"],
-                         ["10", "17", "19"])
+                         ["10", "17", "19", "26"])
         result = self.cli("--manifest", str(manifest))
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("BELOW_FLOOR", result.stdout)

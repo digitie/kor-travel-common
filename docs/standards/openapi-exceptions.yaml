@@ -9,13 +9,30 @@
 # - 근거 약칭 oa = docs/survey/cross/openapi.md, be = docs/survey/cross/backend.md (기준 커밋은 docs/survey/README.md §2.1).
 # - 초기 등록: 브리프 D-14(2026-09-06). 2026-12-25에 47건을 앱의 main과 대조했다. 기준 커밋과 지운 까닭은
 #   docs/reports/2026-12-25-openapi-exceptions-and-gates.md에 있다.
+# - 같은 날 앱의 코드에서 새로 찾은 차이 14건을 더 등록했다.
 # - airport는 kor-travel-transport의 옛 이름이다.
 
 schema: kor-travel-common.openapi-exceptions.v1
 updated: "2026-12-25"
-apps: [airport, concierge, ktdm, geo, weather, pinvi]
+apps: [airport, concierge, forest, ktdm, geo, map, weather, pinvi]
 
 exceptions:
+  # ---------------------------------------------------------------- map
+  - app: map
+    rule: M1
+    surface: "*"
+    reason: "산출물 세 개의 직렬화가 규약의 모양과 다르다. 바꾸면 파일 내용이 달라지므로 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M10)."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-map
+  - app: map
+    rule: M5
+    surface: "/readyz"
+    reason: "준비 확인 경로 `/readyz`가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-map
+
   # ---------------------------------------------------------------- geo
   - app: geo
     rule: M3
@@ -61,15 +78,15 @@ exceptions:
     owner: kor-travel-geo
   - app: geo
     rule: M5
-    surface: "/v1/healthz, /v1/readyz"
-    reason: "생존과 준비 경로가 `/v1` 아래에 있다. 다른 앱과 배포 도구의 확인 경로가 함께 바뀌어야 한다. 새 경로를 더하고 옛 경로를 함께 두면 기존 호출이 깨지지 않는다."
+    surface: "/v1/healthz, /v1/readyz, /version"
+    reason: "생존과 준비 경로가 `/v1` 아래에 있고 `/version`이 없다. 다른 앱과 배포 도구의 확인 경로가 함께 바뀌어야 한다. 새 경로를 더하고 옛 경로를 함께 두면 기존 호출이 깨지지 않는다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-geo
   - app: geo
     rule: M8
     surface: "*"
-    reason: "인증 헤더를 매개변수로만 적고 `securitySchemes`를 선언하지 않는다. 선언만 더하면 되고 응답은 바뀌지 않는다. 생성 타입을 함께 갱신한다."
+    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-geo
@@ -92,7 +109,7 @@ exceptions:
   - app: pinvi
     rule: M8
     surface: "*"
-    reason: "쿠키 세션과 헤더 인증 대부분을 `securitySchemes`에 선언하지 않는다. 선언만 더하면 되고 응답은 바뀌지 않는다."
+    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
     sunset: null
     review: "2027-03-31"
     owner: pinvi
@@ -100,6 +117,21 @@ exceptions:
     rule: M6
     surface: "query `bbox`, docs/api/common.md §4.2"
     reason: "범위를 문자열 하나(`bbox`)로 받고 설명과 문서의 이름이 `lng`다. 순서는 경도가 먼저라 규약과 같다. 설명과 문서의 이름은 계약을 바꾸지 않고 고칠 수 있다."
+    sunset: null
+    review: "2027-03-31"
+    owner: pinvi
+
+  - app: pinvi
+    rule: M5
+    surface: "/readyz, /version"
+    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: pinvi
+  - app: pinvi
+    rule: N1
+    surface: "*"
+    reason: "산출물에 자동 422 `HTTPValidationError`가 남아 있지만 실제 응답은 앱의 오류 모양이다. 선언만 고치면 된다."
     sunset: null
     review: "2027-03-31"
     owner: pinvi
@@ -155,6 +187,14 @@ exceptions:
     review: "2027-06-25"
     owner: kor-travel-concierge
 
+  - app: concierge
+    rule: M5
+    surface: "/version"
+    reason: "`/version`이 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-concierge
+
   # ---------------------------------------------------------------- ktdm
   - app: ktdm
     rule: M5.1
@@ -173,14 +213,14 @@ exceptions:
   - app: ktdm
     rule: M8
     surface: "*"
-    reason: "세션 쿠키를 직접 읽어 `securitySchemes`에 선언이 없다. 선언만 더하면 되고 응답은 바뀌지 않는다."
+    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-docker-manager
   - app: ktdm
     rule: N2
     surface: "/metrics"
-    reason: "설정으로 켰을 때 `?key=`를 받는다. 지표를 읽는 쪽의 설정과 함께 바꿔야 한다."
+    reason: "키를 전달하는 방법을 규약에 맞춘다. 지표를 읽는 쪽의 설정과 함께 바꿔야 한다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-docker-manager
@@ -191,6 +231,44 @@ exceptions:
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-docker-manager
+
+  - app: ktdm
+    rule: M5
+    surface: "/readyz, /version"
+    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-docker-manager
+
+  # ---------------------------------------------------------------- forest
+  - app: forest
+    rule: M3
+    surface: "*"
+    reason: "problem+json 본문에 `request_id`와 `errors[]`가 없고, `code`는 일부 오류에만 있으며, 검증 오류는 `detail`에 목록을 싣는다. 더하기만 하면 기존 소비자는 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-forest
+  - app: forest
+    rule: M5
+    surface: "/readyz, /version"
+    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-forest
+  - app: forest
+    rule: M6
+    surface: "요청·응답 본문"
+    reason: "좌표 이름이 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
+    sunset: null
+    review: "2027-06-25"
+    owner: kor-travel-forest
+  - app: forest
+    rule: M1
+    surface: "*"
+    reason: "산출물을 `docs/openapi.json`에 둔다. 직렬화와 CI의 `--check`는 규약과 같다."
+    sunset: null
+    review: "2027-06-25"
+    owner: kor-travel-forest
 
   # ---------------------------------------------------------------- airport
   - app: airport
@@ -222,6 +300,21 @@ exceptions:
     review: "2027-03-31"
     owner: kor-travel-transport
 
+  - app: airport
+    rule: M5
+    surface: "/readyz, /version"
+    reason: "두 경로가 없다. `/readyz`는 N8 항목과 함께 더한다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-transport
+  - app: airport
+    rule: M6
+    surface: "요청·응답 본문"
+    reason: "좌표 이름이 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
+    sunset: null
+    review: "2027-06-25"
+    owner: kor-travel-transport
+
   # ---------------------------------------------------------------- weather
   - app: weather
     rule: M8.1
@@ -236,4 +329,18 @@ exceptions:
     reason: "질의는 `lat`/`lon`이고 본문은 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
     sunset: null
     review: "2027-06-25"
+    owner: kor-travel-weather
+  - app: weather
+    rule: M1
+    surface: "*"
+    reason: "산출물의 직렬화가 규약의 모양과 다르다. 바꾸면 파일 내용이 달라지므로 산출물을 고정해 쓰는 앱이 있는지 먼저 확인한다(M10)."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-weather
+  - app: weather
+    rule: M5
+    surface: "/ready"
+    reason: "준비 확인 경로가 `/ready`다. `/readyz`를 더하고 옛 경로를 함께 둔다."
+    sunset: null
+    review: "2027-03-31"
     owner: kor-travel-weather

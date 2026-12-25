@@ -190,15 +190,15 @@
 
 | ID | 패턴(ripgrep) | 잡는 것 | 대체 | 관련 규칙 |
 |---|---|---|---|---|
-| P1 | `(^\|[\s"'`])transition(-all\|-colors)?(?=[\s"'`]\|$)` | `transition-all`, `transition-colors`, 맨 `transition` | `transition-[color,background-color,border-color]`, `transition-opacity` | UX-G9.4 |
+| P1 | `(^\|[\s"'`])transition(-all\|-colors)?(?=[\s"'`]\|$)` | `transition-all`, `transition-colors`, 맨 `transition`(`id`나 설명 속성에 쓴 낱말은 뺀다) | `transition-[color,background-color,border-color]`, `transition-opacity` | UX-G9.4 |
 | P2 | `text-\[\d+(\.\d+)?px\]` | px 임의 폰트 크기 | `text-kt-2xs`~`text-kt-2xl` | UX-G9.6 |
-| P3 | `rounded(-[a-z]{1,2})?-(2xl\|3xl\|4xl\|\[)` | 큰 radius·임의 radius | `rounded-kt-control`, `rounded-kt-panel` | UX-G9.7 |
+| P3 | `rounded(-[a-z]{1,2})?-(2xl\|3xl\|4xl\|\[)` | 큰 radius·임의 radius. 안쪽 모서리를 맞추려고 radius 토큰에서 px를 뺀 값(`rounded-l-[calc(var(--radius-control)-1px)]`)은 토큰을 따르므로 잡지 않는다 | `rounded-kt-control`, `rounded-kt-panel` | UX-G9.7 |
 | P4a | `(bg\|text\|border\|outline\|ring\|fill\|stroke\|from\|to\|via)-\[(#\|oklch\(\|rgba?\(\|hsla?\()` | 클래스 안 raw 색 | `bg-kt-*` 토큰 유틸리티 | TK-9 |
 | P4b | `#[0-9a-fA-F]{3,8}\b\|oklch\(\|rgba?\(\|hsla?\(` (CSS, allowlist 밖) | 토큰 파일 밖 raw 색 | 토큰 파일로 이동 | TK-9 |
 | P5 | `\b(bg\|text\|border\|ring\|outline\|fill\|stroke\|from\|to\|via\|shadow)-[a-z][a-z0-9-]*/\d{1,3}\b` | 팔레트 alpha | 불투명 tint 토큰, overlay 토큰 | TK-9 |
 | P6 | `\boutline-none\b` | 포커스 링 제거(모든 variant 접두 포함) | `focus-visible:outline-0`(닫힌 목록만) | UX-G9.1 |
 | P7 | `aria-(disabled\|busy):opacity-` | root 흐림 | 라벨 자식 래퍼 `opacity-55` | UX-G9.2 |
-| P8 | `\bwindow\.confirm\b\|(^\|[^.\w])confirm\(` | 브라우저 확인 대화상자 | 공용 확인 다이얼로그 | UX-G4.6 |
+| P8 | `\bwindow\.confirm\b\|(^\|[^.\w])confirm\(` | 브라우저 확인 대화상자. 훅의 결과나 함수 매개변수로 받은 `confirm`은 뺀다 | 공용 확인 다이얼로그 | UX-G4.6 |
 
 - 제외 규칙: 행에서 패턴이 백틱(`` ` ``)으로 감싸여 있으면(주석·문서 인용) 무시한다. 인라인 억제 주석은 두지 않는다 — 예외는 baseline 파일(§5)로만.
 - 출력: 전체 위반을 보고하고, `--base <sha>`를 주면 새로 더한 줄의 위반만 실패로 한다.

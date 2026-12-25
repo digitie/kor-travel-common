@@ -4,10 +4,10 @@
 
 ## 1. 결론
 
-- **OpenAPI 예외 47건 가운데 17건을 지우고 30건을 남겼다.** 남긴 것은 표면을 좁히거나 이유를 지금 코드에 맞게 다시 적었다.
-- **남긴 30건 가운데 12건은 고칠 수 있다.** 재검토 기한을 2027-03-31로 두고 앱별 할 일로 나눴다. 나머지 18건은 다른 앱, 설치된 모바일 앱이나 기존 화면이 읽는 계약이라 2027-06-25로 두었다.
+- **OpenAPI 예외 47건 가운데 17건을 지우고 30건을 남겼다. 등록되지 않은 차이 14건을 더해 44건이 됐다.** 남긴 것은 표면을 좁히거나 이유를 지금 코드에 맞게 다시 적었다.
+- **44건 가운데 23건은 고칠 수 있다.** 재검토 기한을 2027-03-31로 두고 앱별 할 일로 나눴다. 나머지 21건은 다른 앱, 설치된 모바일 앱이나 기존 화면이 읽는 계약이라 2027-06-25로 두었다.
 - **버전 예외 3건은 모두 풀려서 지웠다.** 여덟 앱의 검사에서 예외를 쓰는 판정은 0건이었다.
-- **어느 앱도 아직 승격 조건을 채우지 않았다.** 의존성만 보면 forest와 weather는 0건이다. 네 앱은 공용 검사 도구가 workflow를 끝까지 읽지 못해 도구를 먼저 고쳐야 한다.
+- **의존성 실패 후보는 센 여섯 앱 모두 0건이다.** 화면 규칙은 forest와 weather가 0건이고 map 3건, geo 7건, ktdm 9건, concierge 65건을 고쳐야 한다. 승격은 앱 배포가 모두 끝난 뒤 forest부터 한다.
 
 ## 2. 대조한 커밋
 
@@ -43,16 +43,20 @@
 | airport | S9 | 계층 3을 채택하지 않은 것은 예외로 등록하지 않는다 |
 | weather | M9 | 환경에 따라 산출물에 들고 나는 경로가 코드에 없다 |
 
-### 남긴 것
+### 남긴 것과 더한 것
+
+굵은 글씨가 이번에 새로 등록한 14건이다.
 
 | 앱 | 건수 | 2027-03-31까지 고칠 것 | 2027-06-25에 다시 볼 것 |
 |---|---:|---|---|
+| map | 2 | **M1**, **M5** | |
 | geo | 8 | M5, M8 | M3(v1, v2), M3.1, M6, N2, S1 |
-| concierge | 7 | M6 | M3, M5.1, N2, S1, S2, S3 |
-| ktdm | 5 | M7, M8, N2 | M3, M5.1 |
-| pinvi | 4 | M6, M8 | M3, M5.1 |
-| airport | 4 | M3, N1, N8 | M1 |
-| weather | 2 | M8.1 | M6 |
+| concierge | 8 | M6, **M5** | M3, M5.1, N2, S1, S2, S3 |
+| ktdm | 6 | M7, M8, N2, **M5** | M3, M5.1 |
+| pinvi | 6 | M6, M8, **M5**, **N1** | M3, M5.1 |
+| forest | 4 | **M3**, **M5** | **M1**, **M6** |
+| airport | 6 | M3, N1, N8, **M5** | M1, **M6** |
+| weather | 4 | M8.1, **M1**, **M5** | M6 |
 
 concierge와 pinvi의 N5는 지금 있는 표면의 이름 문제라 M6으로 바꿔 적었다. N5는 새 표면에 쓰는 규칙이다.
 
@@ -68,45 +72,60 @@ concierge와 pinvi의 N5는 지금 있는 표면의 이름 문제라 M6으로 �
 
 ## 5. 앱별 위반 수
 
+검사 도구의 오탐을 고친 뒤(§6) 다시 센 값이다.
+
+| 앱 | 실제로 고칠 것 | 고친 오탐 | 유지할 예외 |
+|---|---:|---:|---:|
+| forest | 0 | 0 | 0 |
+| weather | 0 | 1 | 0 |
+| map | 3 | 4 | 0 |
+| geo | 7 | 2 | 0 |
+| ktdm | 9 | 12 | 0 |
+| concierge | 65 | 44 | 0 |
+| pinvi, transport | NOT_RUN | NOT_RUN | NOT_RUN |
+
+pinvi와 transport는 UI 1.13.1 채택 PR을 병합한 뒤의 main으로 센다.
+
 ### 의존성과 workflow
 
-`check_versions`의 실패 후보다. 권장 버전보다 낮지만 하한을 넘은 것(`NOT_RECOMMENDED`)은 실패 후보가 아니다.
+여섯 앱 모두 `check_versions`의 실패 후보가 0건이다. 권장 버전보다 낮지만 하한을 넘은 것(`NOT_RECOMMENDED`)은 실패 후보가 아니다. 고치기 전에 나오던 것은 모두 오탐이었다.
 
-| 앱 | npm·Python 실패 후보 | 내용 | workflow |
-|---|---:|---|---|
-| forest | 0 | | 0 |
-| weather | 0 | | 도구가 읽지 못함 |
-| map | 2 | `NO_LOCK` 1, `NO_ENGINES` 1 | 도구가 읽지 못함 |
-| geo | 2 | `NO_LOCK` 1, `NO_ENGINES` 1 | 0 |
-| ktdm | 4 | `NO_LOCK` 2, `NO_ENGINES` 2 | 1(`NO_ENGINES`) |
-| concierge | 41 | `NO_LOCK` 37, `NO_ENGINES` 4 | 도구가 읽지 못함 |
-| pinvi, transport | NOT_RUN | UI 1.13.1 채택 PR을 병합한 뒤의 main으로 센다 | NOT_RUN |
-
-concierge의 41건은 requirements 파일이 정확한 버전 대신 범위를 적기 때문이다.
+| 앱 | 오탐 | 까닭 |
+|---|---:|---|
+| map, geo | 2씩 | Dagster 이미지의 constraints 파일을 잠그지 않은 requirements로 봤다 |
+| ktdm | 5 | constraints와 해시 잠금 파일 4건, `.nvmrc`로 정한 Node 버전 1건 |
+| concierge | 42 | requirements의 범위 37건과 Python 버전 4건, `.nvmrc` 1건. 이미지와 CI는 `backend/application-constraints.txt`가 고정한 버전을 설치하고, 범위로 적은 패키지는 모두 그 파일에 있다 |
+| weather | 1 | `.nvmrc`로 정한 Node 버전 |
 
 ### 화면 규칙
 
-`ux_lint` 전체 실행의 건수다. 색 정의 파일은 색을 직접 적는 자리라 따로 셌다. 고칠 것은 "그 밖"이다.
+`ux_lint` 전체 실행의 건수다. 색 정의 파일은 색을 직접 적는 자리라 뺐다.
 
-| 앱 | 전체 | 색 정의 파일 | 그 밖 | 그 밖의 내용 |
-|---|---:|---:|---:|---|
-| forest | 53 | 53 | 0 | |
-| weather | 131 | 131 | 0 | |
-| map | 69 | 64 | 5 | P1 2, P8 3 |
-| geo | 93 | 86 | 7 | P2 3, P5 3, P6 1 |
-| ktdm | 42 | 26 | 16 | P2 3, P5 5, P6 1, P8 7(잘못 센 것) |
-| concierge | 201 | 134 | 67 | P1 3, P2 57, P3 2, P5 4, P6 1 |
-| pinvi, transport | NOT_RUN | NOT_RUN | NOT_RUN | 병합한 뒤의 main으로 센다 |
+| 앱 | 실제로 고칠 것 | 내용 | 고친 오탐 |
+|---|---:|---|---|
+| forest, weather | 0 | | |
+| map | 3 | P8 3(`window.confirm`) | P1 2: 설명 글과 열 이름의 낱말 `transition` |
+| geo | 7 | P2 3, P5 3, P6 1 | |
+| ktdm | 9 | P2 3, P5 5, P6 1 | P8 7: 공용 확인 창에서 받은 `confirm` |
+| concierge | 65 | P1 3, P2 57, P5 4, P6 1 | P3 2: radius 토큰에서 1px을 뺀 안쪽 모서리 |
 
-ktdm의 P8 7건은 공용 확인 창(`usePanelConfirm`)을 브라우저의 `window.confirm`으로 잘못 센 것이다.
+P6 세 건은 모두 토스트를 담는 목록의 `outline-none`이다.
 
 ### 색 대비
 
 `kt_contrast`를 앱의 색 파일 전체에 바로 돌리지 못했다. 앱마다 색 이름과 CSS 조건 블록이 달라 도구가 받는 형식이 아니다. 대신 앱의 채택 검사가 대조하는 두 쌍(기본 글자와 바탕, 보조 글자와 바탕)을 map, forest, ktdm에서 계산했다. 모두 4.5:1을 넘고 가장 낮은 값은 5.99:1이다. 나머지 쌍과 앱은 NOT_RUN이다.
 
-## 6. 공용에서 먼저 고칠 것
+## 6. 검사 도구
 
-1. `check_versions`가 workflow의 여러 줄 문자열(`with: skippable: |`)을 읽지 못한다. 공용 `gate`를 쓰는 앱은 workflow 검사가 모두 멈춘다.
-2. `ux_lint`가 `usePanelConfirm`이 준 `confirm()`을 `window.confirm`으로 센다.
-3. 색 정의 파일을 `ux_lint`가 알지 못해 전체 건수가 0이 될 수 없다. 채택 검사의 `--token-file`과 같은 길이 필요하다.
-4. OpenAPI 규칙은 매니페스트의 `openapi.exceptions`에 레지스트리 주소를 적으라고 하지만 채택 검사는 빈 목록만 받는다. 둘을 맞춘다.
+이번에 고친 것이다. 진짜 위반을 계속 잡는 시험을 함께 두었다.
+
+- `check_versions`가 공용 `gate`의 `skippable: |`를 읽는다. 전에는 workflow 검사가 여기서 멈췄다.
+- `check_versions`가 매니페스트에 적은 constraints 파일과 해시 잠금 파일을 잠금으로 본다. constraints에 없거나 버전이 선언 범위 밖이면 `NO_LOCK`으로 남긴다.
+- `check_versions`가 저장소 루트의 `.nvmrc`에 적힌 정확한 버전을 읽는다.
+- `ux_lint`가 훅의 결과나 함수 매개변수로 받은 `confirm`을 브라우저의 것으로 세지 않는다. `window`에서 꺼낸 것은 계속 센다.
+- `ux_lint`가 `id`와 설명 속성에 쓴 낱말 `transition`, radius 토큰에서 px를 뺀 값을 세지 않는다.
+
+남은 것이다.
+
+1. 색 정의 파일을 `ux_lint`가 알지 못해 전체 건수가 0이 될 수 없다. 채택 검사의 `--token-file`과 같은 길이 필요하다.
+2. OpenAPI 규칙은 매니페스트의 `openapi.exceptions`에 레지스트리 주소를 적으라고 하지만 채택 검사는 빈 목록만 받는다. 둘을 맞춘다.
