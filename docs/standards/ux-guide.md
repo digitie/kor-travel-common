@@ -68,7 +68,7 @@
 | ID | 규칙 | 수준 | 근거 |
 |---|---|---|---|
 | UX-G4.1 | 성공은 조용히: 자기 영역이 다시 그려지는 mutation은 토스트를 띄우지 않고, 교차 페이지 효과만 토스트. 성공을 알리는 Alert를 두지 않는다. 화면에 남아야 하는 결과(예: 저장 구역의 안내)는 그 자리에 적는다. 토스트 엔진은 앱이 고르며 공용 `@kor-travel/toast`를 쓸 수 있다 | MUST | `ux` G4.1, C8, D-09 |
-| UX-G4.2 | 오류는 what / why / what-to-do 3부 + 회복 행동 1~2개. stack trace만 남는 dead-end 금지. 요청 ID가 있으면 항상 노출 | MUST | `ux` G4.2, C19 |
+| UX-G4.2 | 오류는 what / why / what-to-do 3부 + 회복 행동 1~2개. stack trace만 남는 dead-end 금지. 요청 번호가 있으면 항상 노출 | MUST | `ux` G4.2, C19 |
 | UX-G4.3 | 런타임 오류는 chunk/RSC/network 계열에 한해 같은 pathname 1회 hard reload(`sessionStorage` 플래그), 반복 시 오류 패널. 공용 부품은 `AppErrorPanel`과 `error-recovery`다 | MUST | `ux` G4.3(5앱), C19 |
 | UX-G4.4 | 빈 상태 = 좌측 정렬, 무엇이 비었나 1문장 + 다음 행동 1개. dashed 테두리·가운데 정렬·아이콘 타일 금지 | MUST | `ux` G4.4, C11 |
 | UX-G4.5 | 로딩: 형태가 정해진 목록/카드는 Skeleton(`aria-hidden`, 감싸는 영역 `aria-busy`), 인라인 액션은 버튼 스피너(라벨 유지), 페이지 스피너는 목적지 불명확한 대기만 | SHOULD | `ux` G4.5 |
