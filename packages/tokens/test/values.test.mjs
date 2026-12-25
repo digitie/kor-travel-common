@@ -263,6 +263,12 @@ test("Radix의 Tailwind4 색상·형태는 의미 토큰으로 연결한다", ()
   assert.match(bridge, /--font-sans:\s*var\(--kt-font-sans\)/);
 });
 
+test("창이 떠 있는 동안 html의 가로 잘라내기를 풀고, 레이어에 넣지 않는다", () => {
+  const bridge = read("radix.css");
+  assert.match(bridge, /html:has\(> body\[data-scroll-locked\]\) \{\s*overflow-x: visible;/);
+  assert.doesNotMatch(bridge, /@layer/);
+});
+
 test("공식 shadcn 상태 variant가 Radix 상태와 연결된다", () => {
   const source = read("shadcn-tailwind.css");
   assert.match(source, /@custom-variant data-active/);

@@ -27,6 +27,11 @@
 - [x] `MapShell`의 목록이나 상세가 아래 시트로 열리는 폭에서 "바탕지도 서비스가 일시 중단되었습니다" 안내가 시트 뒤에 가린다. 안내를 시트와 지도 출처 위로 올리고 내 위치 단추와 8px 띄운다. 시트를 끝까지 펼치면 안내를 숨겨 가려진 단추에 초점이 가지 않게 한다.
 - [ ] 채택할 때 transport는 앱 CSS(`components/public-ev.css`)를 "바탕지도 중단 안내" 주석부터 끝까지 지우고 `e2e/public-ev.spec.ts`의 바탕지도 시험으로 확인한다. 유가 화면의 `public-fuel-toolbar.css`는 `MapShell`을 쓰지 않으므로 그대로 둔다. 남겨 두면 앱 값이 공용 값을 이긴다.
 
+### 창이 떠도 메뉴와 상단 바가 제자리에 있다
+
+- [x] `html`에 `overflow-x: clip`이 있는 앱에서 화면을 내리고 창을 열면 sticky인 메뉴와 상단 바가 내린 만큼 밀려난다. 창이 `body`에 거는 `overflow: hidden`이 화면으로 넘어가지 않아서다. `radix.css`가 창이 떠 있는 동안만 `html`의 값을 푼다.
+- 앱의 전역 CSS는 세 모양이고 모두 시험한다. `html`에만 둔 Map, `html`과 `body`에 둔 concierge, geo, Manager, transport 공개 화면은 이 규칙으로 고쳐진다. `body`에만 둔 forest, PinVi, transport 관리 화면, weather는 전에도 밀려나지 않는다. 아홉 화면 모두 `radix.css`를 가져오므로 버전만 올리면 된다.
+
 ### 동작 이력의 결과가 좁은 칸에서도 보인다
 
 - [x] `ActionHistory`가 결과, 동작, 시각 순서로 보인다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. 전에는 1440px 화면에서도 옆으로 밀어야 결과가 보였다.
