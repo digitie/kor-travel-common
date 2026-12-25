@@ -200,3 +200,20 @@ test("겹침을 다시 묻는 동안 낭독기가 같은 말을 되풀이하지 
   await page.waitForTimeout(2500);
   expect(await asked()).toBe(last);
 });
+
+for (const width of [390, 1440]) test(`답이 2초 늦어도 화면과 창이 비지 않고, 답이 와도 단추가 움직이지 않는다 (${width}px)`, async ({ page }) => {
+  await open(page, { width, large: false }, "?late&overlap=pending");
+  await expect(page.getByText("불러오는 중", { exact: false }).filter({ visible: true })).toHaveCount(2, { timeout: 1000 });
+  await expect(page.getByRole("heading", { name: "오늘 하루" })).toBeVisible();
+  await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "장소 영업시간 주기 바꾸기" })).toBeVisible({ timeout: 1000 });
+  await expect(dialog.getByLabel("간격")).toBeEnabled();
+  await expect(dialog.getByText("겹치는지 확인하고 있습니다…", { exact: true })).toBeVisible({ timeout: 1000 });
+  await page.waitForTimeout(300);
+  const save = dialog.getByRole("button", { name: "저장", exact: true });
+  await expect(save).toBeDisabled();
+  const before = await save.boundingBox();
+  await expect(dialog.getByText("겹침은 아직 계산하고 있습니다", { exact: true })).toBeAttached();
+  expect(await save.boundingBox()).toEqual(before);
+});

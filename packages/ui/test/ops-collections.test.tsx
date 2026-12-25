@@ -901,3 +901,21 @@ it("아직 읽는 중인 최근 실행을 기록 없음으로 적지 않는다",
   expect(within(table).getAllByText("읽는 중")).toHaveLength(3);
   expect(within(table).queryByText("기록 없음")).toBeNull();
 });
+
+it("창 하나의 미리 보기는 같은 창 번호를, 다시 연 창은 새 번호를 보낸다. https가 아니어도 만든다", async () => {
+  vi.stubGlobal("crypto", { getRandomValues: (bytes: Uint8Array) => { for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256); return bytes; } });
+  try {
+    const windows = () => read.mock.calls.filter(([, path]) => path.endsWith("/preview")).map(([, , params]) => params!.window!);
+    const first = await openEditor();
+    await waitFor(() => expect(windows()).toHaveLength(1));
+    change(first, "시작 분", "10");
+    await waitFor(() => expect(windows()).toHaveLength(2));
+    fireEvent.click(within(first).getByRole("button", { name: "취소" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "여객선 시간표 주기 바꾸기" }))[0]!);
+    await waitFor(() => expect(windows()).toHaveLength(3));
+    const [one, two, three] = windows();
+    expect(one).toMatch(/^[A-Za-z0-9-]{1,36}$/);
+    expect(two).toBe(one);
+    expect(three).not.toBe(one);
+  } finally { vi.unstubAllGlobals(); }
+});

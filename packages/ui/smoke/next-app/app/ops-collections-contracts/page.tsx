@@ -123,6 +123,8 @@ const listed = (item: OpsCollection): OpsCollection => item.crowded_runs === nul
   : { ...item, crowded_runs: null, crowd: null, overlap_pending: true };
 
 async function read(_signal: AbortSignal, path: string, params?: Record<string, string>) {
+  // `?late`는 모든 답이 2초 늦는 서버다.
+  if (new URLSearchParams(location.search).has("late")) await new Promise((resolve) => setTimeout(resolve, 2000));
   await slow(path);
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
   const data = path === "/collections" ? { items: [...seeds.map(collection), loop].map(listed) }

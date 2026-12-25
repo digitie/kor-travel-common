@@ -33,7 +33,8 @@ export type CollectionEditorProps = {
   item: OpsCollection;
   /** 열 때 채울 주기. "추천대로 바꾸기"면 추천 cron이다. */
   initialCron?: string;
-  loadPreview: (schedule: string, cron: string, signal: AbortSignal) => Promise<OpsCollectionPreview>;
+  /** `windowId`는 이 창의 모든 미리 보기에 같다. 같은 계정의 다른 창이 하는 계산을 끊지 않게 한다. */
+  loadPreview: (schedule: string, cron: string, windowId: string, signal: AbortSignal) => Promise<OpsCollectionPreview>;
   actions: Pick<OpsActionHandlers, "run" | "checkStatus">;
   onClose: () => void;
   /** 저장이 확정된 뒤. `applied`가 거짓이면 저장만 되고 아직 반영되지 않았다. */
@@ -296,11 +297,12 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
 /** 고른 cron의 미리 보기. 새 결과가 올 때까지 앞 결과(`shown`)를 흐리게 남겨 화면이 출렁이지 않게 한다. */
 function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEditorProps["loadPreview"]) {
   const cron = cronFromChoice(choice);
+  const [windowId] = useState(newActionId);
   // 직접 쓰는 동안에는 칸 다섯 개가 다 찬 뒤, 손을 멈추고 나서 묻는다.
   const raw = choice.every === "raw";
   const complete = cron !== null && (!raw || cron.startsWith("[") || /^\S+( \S+){4}$/.test(cron));
   const query = useOpsQuery(["collection-preview", schedule, cron], async (signal) => ({
-    preview: await load(schedule, cron ?? "", signal), at: Date.now(),
+    preview: await load(schedule, cron ?? "", windowId, signal), at: Date.now(),
   }), { enabled: complete, delayMs: raw ? 800 : 300, keep: true });
   // 서버는 겹침을 세기 전에 먼저 답한다. 다 셀 때까지 같은 주소를 다시 묻는다.
   useVisibleInterval(query.refresh, PREVIEW_REFRESH, overlapState(query.data?.preview) === "pending");
