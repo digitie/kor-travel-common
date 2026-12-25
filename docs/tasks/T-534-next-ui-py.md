@@ -64,7 +64,7 @@
 - [ ] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
   - Map: 지금은 `data.commit`이다. 맨 위에 `commit`을 더한다.
   - weather: 지금은 `git_commit`이다. `commit`을 더한다.
-  - geo: geo의 T-352에서 `commit`을 더한다. 여기서는 결과만 확인한다.
+  - geo: 맨 위에 `commit`을 더했다([geo #743](https://github.com/digitie/kor-travel-geo/pull/743)). 배포한 뒤 응답만 확인한다.
   - transport, concierge, PinVi, forest, Manager: 이미 `commit`이다. 바꿀 것이 없다.
 
 ## 범위 밖
