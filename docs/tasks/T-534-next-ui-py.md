@@ -23,7 +23,16 @@
 
 ### 동작 이력
 
-- [ ] 좁은 칸에서 "결과 확인 처리" 단추를 옆으로 밀지 않고 누르게 한다. 시안이 승인되면 넣는다([T-533](T-533-next-ui-py.md)에서 넘어옴).
+- [ ] 좁은 칸에서 "결과 확인 처리" 단추를 옆으로 밀지 않고 누르게 한다. 시안과 구현이 있고 승인을 기다린다([T-533](T-533-next-ui-py.md)에서 넘어옴).
+
+### 글자 크기
+
+- [ ] `address-refresh.tsx`와 `opening-hours-editor.tsx`: 글자색과 함께 적은 `text-kt-sm`을 `cn`이 글자색과 같은 갈래로 보고 지운다. `text-[length:var(--text-kt-sm)]`로 적어 정한 크기로 나오게 한다. 앞뒤 캡처를 먼저 보인다.
+- [ ] `ops-log-console.css`: 10px과 11px로 남은 글자를 12px로 올릴지 시안을 보고 정한다.
+
+### 수집 화면의 API 명세
+
+- [ ] 수집 화면의 경로(`/v1/ops/collections*`)는 DB가 5초 안에 답하지 않으면 503 `DATABASE_TIMEOUT`으로 답하지만 OpenAPI에는 503이 없다. 라우터의 `responses`에 503(`OpsProblem`)을 더한다. 앱의 명세 사본이 바뀌므로 다른 명세 변경과 함께 낸다.
 
 ## 범위 밖
 
@@ -32,13 +41,16 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `ops-action-history.tsx`
+- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/ops-log-console.css`
+- `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
 ## 수용 기준
 
 - [ ] 공용 설정 화면의 오류에서 요청 번호를 단추로 복사할 수 있다.
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
+- [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
 
 ## 검증 명령
 
