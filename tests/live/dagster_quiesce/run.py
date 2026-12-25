@@ -189,11 +189,13 @@ def scenario():
     graphql(graphql_stop, i=items()["every_two_minutes"]["id"])
     stopped = time.time()
     time.sleep(130)
+    # 예정 시각 직후에 되돌린다. 새 예정 시각이 daemon의 확인보다 먼저 오면 새 것만 돌아 대조가 되지 않는다.
+    time.sleep(120 - time.time() % 120 + 5)
     change("resetSchedule", "every_two_minutes")
     reset = time.time()
     time.sleep(75)  # daemon은 일정을 1분마다 확인한다
-    expect("reset은 멈춘 동안의 시각을 실행함",
-           any(stopped < t["timestamp"] < reset - 1 for t in items()["every_two_minutes"]["ticks"]))
+    ticks = [round(t["timestamp"] - reset) for t in items()["every_two_minutes"]["ticks"]]
+    expect("reset은 멈춘 동안의 시각을 실행함", any(stopped - reset < t < -1 for t in ticks), f"reset에서 센 초 {ticks[:3]}")
 
     print("4. 도중에 끊긴다", flush=True)
     global STOPPED
