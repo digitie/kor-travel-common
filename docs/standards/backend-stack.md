@@ -51,7 +51,7 @@ ruff와 mypy의 공용 설정 파일은 배포하지 않는다(ADR-020). 앱이 
 
 | ID | 규칙 |
 |---|---|
-| BE-24 | 적용된 revision 파일은 고치지 않는다. CI에서 `alembic upgrade head`를 실제 DB로 돌린다. revision 이름과 `env.py`는 앱이 정하고, 이름 길이와 체인은 [`alembic_lint.py`](../runbooks/repo-tooling.md)로 검사한다 |
+| BE-24 | 적용된 revision 파일은 고치지 않는다. CI에서 `alembic upgrade head`를 실제 DB로 돌린다. revision 이름과 `env.py`는 앱이 정하고, 이름 길이와 체인은 [`alembic_lint.py`](../runbooks/repo-tooling.md)로, 배포한 파일의 수정은 [`deployed_migrations.py`](../runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)로 검사한다 |
 | BE-25 | PostgreSQL과 PostGIS의 major는 이 표준에서 정하지 않는다. DB 이름과 인스턴스의 경계는 Manager의 포트 문서가 정본이다 |
 
 ## 7. 시험

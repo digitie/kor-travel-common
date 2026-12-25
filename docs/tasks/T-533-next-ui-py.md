@@ -103,6 +103,7 @@
 
 ### 약속한 가장 낮은 Python에서 도는지 확인한다
 
+- [x] 배포한 migration 파일의 수정을 막는 검사를 forest에서 옮겼다. `policy.toml`의 `[[deployed]]`로 켠다.
 - [x] CI는 Python 3.14로만 돈다. 패키지는 3.12부터 돈다고 적었으므로, 3.13부터 생긴 문법이나 표준 라이브러리 인자를 쓰면 시험이 실패한다(`tests/test_minimum_python.py`). 기준 버전은 `requires-python`에서 읽는다. 검사 도구 `vermin`은 개발용(`dev`)에만 있다.
 
 ### 앞 버전에서 넘어온 것

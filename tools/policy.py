@@ -42,6 +42,7 @@ TABLES = {
     "python": ((), ("root", "constraints", "build-tools", "python-version")),
     "frontend": (("package", "lock"), ("workspace", "profile", "root", "toolchain-manifests", "node-dockerfiles")),
     "migrations": ((), ("config", "require-path-literals")),
+    "deployed": (("versions", "list"), ("suffixes", "max-pending")),
     "fragments": ((), ("config",)),
     "ledger": ((), ("config",)),
     "vendored": ((), ("manifest",)),
@@ -393,6 +394,9 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     for row in tables.get("migrations", []):
         extra = ["--require-path-literals"] if row.get("require-path-literals") else []
         add("migration 규칙", tool("alembic_lint.py", "--root", str(root), "--config", row.get("config", "alembic-lint.toml"), *extra))
+    if "deployed" in tables:
+        add("배포한 migration", tool("deployed_migrations.py", "--root", str(root), "--config", config, "check",
+                                  *(part for one in bases for part in ("--base", one))))
     rows = tables.get("fragments", [])
     for row in rows:
         setting = row.get("config", "docs/fragments.toml")
