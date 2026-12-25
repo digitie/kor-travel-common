@@ -3,7 +3,8 @@
 "use client";
 
 import { ChevronDownIcon, LayersIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ChangeEvent } from "react";
+import { useTypedBeforeReady } from "./typed-before-ready.js";
 
 export const BASEMAP_LAYERS = {
   Base: "일반 지도", Satellite: "위성 영상", Hybrid: "위성 + 지명", gray: "회색 지도", midnight: "야간 지도",
@@ -28,12 +29,15 @@ type BasemapOptions = {
 export function BasemapPicker({ value, onChange }: {
   value: BasemapLayer; onChange: (layer: BasemapLayer) => void;
 }) {
+  const field = useRef<HTMLSelectElement>(null);
+  const choose = (event: ChangeEvent<HTMLSelectElement>) => {
+    const next = event.currentTarget.value;
+    if (Object.hasOwn(BASEMAP_LAYERS, next)) onChange(next as BasemapLayer);
+  };
+  useTypedBeforeReady(field, value, choose);
   return <label data-slot="basemap-picker">
     <LayersIcon size={17} aria-hidden="true" />
-    <select aria-label="바탕지도" value={value} onChange={event => {
-      const next = event.currentTarget.value;
-      if (Object.hasOwn(BASEMAP_LAYERS, next)) onChange(next as BasemapLayer);
-    }}>
+    <select ref={field} aria-label="바탕지도" value={value} onChange={choose}>
       {Object.entries(BASEMAP_LAYERS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
     </select>
     <ChevronDownIcon size={15} aria-hidden="true" />

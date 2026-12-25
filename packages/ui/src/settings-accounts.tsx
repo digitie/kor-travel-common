@@ -113,22 +113,23 @@ function StateBadge({ account }: { account: Account }) {
   return <Badge variant="warning">{expired ? "임시 비밀번호 만료" : "비밀번호 변경 대기"}</Badge>;
 }
 
-const COLUMNS = "lg:grid lg:grid-cols-[minmax(9rem,1.1fr)_minmax(12rem,1.7fr)_9.5rem_9rem_6rem_4.5rem] lg:items-center lg:gap-x-4";
+// 열의 합이 55rem이다. 메뉴를 펼치면 넓은 창에서도 카드가 좁으므로 창이 아니라 목록이 놓인 칸의 폭으로 고른다.
+const COLUMNS = "@min-[55rem]/accounts:grid @min-[55rem]/accounts:grid-cols-[minmax(9rem,1.1fr)_minmax(12rem,1.7fr)_9.5rem_9rem_6rem_4.5rem] @min-[55rem]/accounts:items-center @min-[55rem]/accounts:gap-x-4";
 
 function AccountRow({ account, label, onManage }: { account: Account; label: (role: string) => string; onManage?: (event: MouseEvent<HTMLElement>) => void }) {
   return <li className={cn("relative grid gap-1.5 border-b border-kt-border py-3 last:border-0", COLUMNS)}>
-    <span className={cn("min-w-0 pr-20 font-medium wrap-anywhere lg:pr-0", account.state === "disabled" && "text-kt-text-secondary")}>
+    <span className={cn("min-w-0 pr-20 font-medium wrap-anywhere @min-[55rem]/accounts:pr-0", account.state === "disabled" && "text-kt-text-secondary")}>
       {account.username}{account.self ? <span className="ml-1.5 text-xs font-normal text-kt-text-secondary">나</span> : null}
     </span>
     <span>{account.roles.map(label).join(", ")}</span>
     <span><StateBadge account={account} /></span>
     <span className="text-kt-text-secondary tabular-nums">
-      {account.last_login_at === null ? "로그인한 적 없음" : <><span className="lg:hidden">마지막 로그인 </span>{at(account.last_login_at)}</>}
+      {account.last_login_at === null ? "로그인한 적 없음" : <><span className="@min-[55rem]/accounts:hidden">마지막 로그인 </span>{at(account.last_login_at)}</>}
     </span>
-    <span className={cn("tabular-nums", account.failures_24h ? "text-kt-warning" : "hidden text-kt-text-secondary lg:inline")}>
-      <span className="lg:hidden">24시간 실패 </span>{account.failures_24h}회
+    <span className={cn("tabular-nums", account.failures_24h ? "text-kt-warning" : "hidden text-kt-text-secondary @min-[55rem]/accounts:inline")}>
+      <span className="@min-[55rem]/accounts:hidden">24시간 실패 </span>{account.failures_24h}회
     </span>
-    {onManage ? <span className="absolute top-3 right-0 lg:static lg:text-right">
+    {onManage ? <span className="absolute top-3 right-0 @min-[55rem]/accounts:static @min-[55rem]/accounts:text-right">
       <AdminButton type="button" variant="outline" className="max-md:min-h-11" aria-label={`${account.username} 관리`} onClick={onManage}>관리</AdminButton>
     </span> : null}
   </li>;
@@ -357,7 +358,7 @@ function Accounts({ username, sessionKey, options, dialogClassName }: DialogClas
   return <>
     <SettingsSection title={TITLE} description={DESCRIPTION} actions={ready
       ? <AdminButton type="button" disabled={mismatch} onClick={event => start(event, { kind: "create" })}><PlusIcon aria-hidden="true" />계정 추가</AdminButton> : undefined}>
-      <div className="text-sm">
+      <div className="@container/accounts text-sm">
         {unread}
         {data.state === "ready" ? null : <p role="status" className="pb-3 text-kt-text-secondary">{UNAVAILABLE[data.state]}</p>}
         {mismatch ? <p role="alert" className="pb-3">화면과 서버의 권한 목록이 달라 계정을 추가하거나 권한을 바꿀 수 없습니다. 앱의 설정을 확인해 주세요.</p> : null}

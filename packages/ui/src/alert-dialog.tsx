@@ -7,6 +7,7 @@
 
 import * as React from "react"
 import { cn } from "./utils.js"
+import { useCoveredEscape } from "./dialog-escape.js"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { useBackDismissRoot } from "./back-dismiss-root.js"
@@ -65,12 +66,15 @@ function AlertDialogContent({
   overlayProps,
   unstyled = false,
   size = "default",
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   overlayProps?: React.ComponentProps<typeof AlertDialogPrimitive.Overlay> & { "data-testid"?: string }
   unstyled?: boolean
   size?: "default" | "sm"
 }) {
+  const escape = useCoveredEscape(ref, onEscapeKeyDown)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay {...overlayProps} unstyled={unstyled} />
@@ -82,6 +86,7 @@ function AlertDialogContent({
           className
         )}
         {...props}
+        {...escape}
       />
     </AlertDialogPortal>
   )
@@ -143,7 +148,7 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn(
-        "cn-font-heading text-base font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+        "cn-font-heading text-base font-medium break-keep wrap-anywhere sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
         className
       )}
       {...props}
@@ -159,7 +164,7 @@ function AlertDialogDescription({
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-balance break-keep wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}
@@ -171,11 +176,12 @@ function AlertDialogAction({
   className,
   variant = "default",
   size = "default",
+  loading,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  Pick<React.ComponentProps<typeof Button>, "variant" | "size" | "loading">) {
   return (
-    <Button variant={variant} size={size} asChild>
+    <Button variant={variant} size={size} loading={loading} asChild>
       <AlertDialogPrimitive.Action
         data-slot="alert-dialog-action"
         className={cn(className)}

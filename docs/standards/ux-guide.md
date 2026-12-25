@@ -68,7 +68,7 @@
 | ID | 규칙 | 수준 | 근거 |
 |---|---|---|---|
 | UX-G4.1 | 성공은 조용히: 자기 영역이 다시 그려지는 mutation은 토스트를 띄우지 않고, 교차 페이지 효과만 토스트. 성공을 알리는 Alert를 두지 않는다. 화면에 남아야 하는 결과(예: 저장 구역의 안내)는 그 자리에 적는다. 토스트 엔진은 앱이 고르며 공용 `@kor-travel/toast`를 쓸 수 있다 | MUST | `ux` G4.1, C8, D-09 |
-| UX-G4.2 | 오류는 what / why / what-to-do 3부 + 회복 행동 1~2개. stack trace만 남는 dead-end 금지. 요청 ID가 있으면 항상 노출 | MUST | `ux` G4.2, C19 |
+| UX-G4.2 | 오류는 what / why / what-to-do 3부 + 회복 행동 1~2개. stack trace만 남는 dead-end 금지. 요청 번호가 있으면 항상 노출 | MUST | `ux` G4.2, C19 |
 | UX-G4.3 | 런타임 오류는 chunk/RSC/network 계열에 한해 같은 pathname 1회 hard reload(`sessionStorage` 플래그), 반복 시 오류 패널. 공용 부품은 `AppErrorPanel`과 `error-recovery`다 | MUST | `ux` G4.3(5앱), C19 |
 | UX-G4.4 | 빈 상태 = 좌측 정렬, 무엇이 비었나 1문장 + 다음 행동 1개. dashed 테두리·가운데 정렬·아이콘 타일 금지 | MUST | `ux` G4.4, C11 |
 | UX-G4.5 | 로딩: 형태가 정해진 목록/카드는 Skeleton(`aria-hidden`, 감싸는 영역 `aria-busy`), 인라인 액션은 버튼 스피너(라벨 유지), 페이지 스피너는 목적지 불명확한 대기만 | SHOULD | `ux` G4.5 |
@@ -127,7 +127,7 @@
 | UX-G9.2 | `disabled`와 `aria-disabled` 두 벌. 진행 중은 `aria-busy` + `aria-disabled`(native disabled 안 걺, 포커스 유지). 흐림은 root가 아니라 라벨 자식 래퍼에만 | MUST | `ux` G9.2, D-09 Button |
 | UX-G9.3 | reduced-motion 전역 규칙 + "사라지면 상태를 알 수 없는 애니메이션(스피너)은 유지, 자리표시(skeleton)는 끈다" | MUST | `ux` G9.3, §1.12(7앱 전역 규칙 보유) |
 | UX-G9.4 | 전환 유틸은 열거형만. `transition-all`·`transition-colors`·맨 `transition` 금지(v4 전환 목록에 `outline-color`가 포함돼 링이 페이드된다) | MUST | `ux` G9.4, §4 P1 |
-| UX-G9.5 | 한글 라벨에 `uppercase`·`tracking-*` 금지 | MUST | `ux` G9.5(4앱) |
+| UX-G9.5 | 한글 라벨에 `uppercase`·`tracking-*` 금지. 라벨에만 적용하며 제목의 음수 자간은 허용한다 | MUST | `ux` G9.5(4앱) |
 | UX-G9.6 | admin 타입 스케일 7단(12/13.5/15/17/20/24/30), 본문 15px, 최소 12px, `text-[Npx]` 금지 | MUST | `ux` G9.6, C13, [design-tokens](design-tokens.md) TK-5 |
 | UX-G9.7 | 앱이 새로 그리는 것의 radius는 2종(6px 컨트롤/8px 패널)이다. 공용 부품은 부품의 값을 그대로 쓴다. 새 컨트롤의 높이는 토큰 2종(36/30px)이나 공용 `Button`의 크기([ui-contract](ui-contract.md) §4.2)를 쓴다. 더 작은 것(24px 이상)은 정렬 단추, 닫기, HelpTip, 복사처럼 정해진 것만 둔다. 터치 화면에서는 모두 44px이다([responsive-web](responsive-web.md) RW-4) | MUST | `ux` G9.7, `dt` §3.1.2 |
 | UX-G9.8 | hairline 2종: 장식 `border-kt-border` vs 컨트롤 경계 `border-kt-control-line`(3:1). 장식선을 입력 경계에 쓰지 않는다 | MUST | `ux` G9.8, TK-4·TK-8 |
@@ -200,9 +200,21 @@
 | P7 | `aria-(disabled\|busy):opacity-` | root 흐림 | 라벨 자식 래퍼 `opacity-55` | UX-G9.2 |
 | P8 | `\bwindow\.confirm\b\|(^\|[^.\w])confirm\(` | 브라우저 확인 대화상자. 훅의 결과나 함수 매개변수로 받은 `confirm`은 뺀다 | 공용 확인 다이얼로그 | UX-G4.6 |
 
+아래는 경고다. 결과의 `warnings`에 따로 적고 실패로 세지 않으며 baseline에도 넣지 않는다. `--base`를 주면 새로 더한 줄의 것만 적는다. MDX는 보지 않는다.
+
+| ID | 잡는 것 | 잡지 않는 것 | 대체 | 관련 규칙 |
+|---|---|---|---|---|
+| W1 | CSS의 12px(0.75rem) 미만 `font-size`와 `font` | `em`, `%`, 변수로 적은 크기 | 12px 이상의 크기 토큰 | UX-G9.6 |
+| W2 | `uppercase`, `tracking-wide`~`widest`, CSS의 `text-transform: uppercase`와 0보다 큰 `letter-spacing` | 음수 자간. 영문만 적는 자리인지는 사람이 본다 | 지우고 굵기와 색으로 가른다 | UX-G9.5 |
+| W3 | 같은 파일에 대신할 초점 모양이 없는 `outline: none` | 초점 때 외곽선, 테두리, 그림자, 바탕을 바꾸는 규칙이 같은 파일에 있는 것 | 2px 외곽선 | UX-G9.1 |
+| W4 | `animate-spin`과 함께 적은 `motion-reduce:animate-none`, `motion-safe:animate-spin` | 자리표시(skeleton)를 멈추는 것 | 지운다. 스피너는 계속 돈다 | UX-G9.3 |
+| W5 | 화면 어디에도 `viewport-fit=cover`가 없는데 쓴 `safe-area-inset-*`(파일마다 한 번) | `--root` 없이 일부 파일만 볼 때 | `viewport`에 `viewportFit: "cover"` | RW-6 |
+| W6 | `disabled`에 진행 상태(`isPending`, `saving`, `busy` 등)를 넣은 단추 | `loading`을 함께 넘긴 단추, 닫기와 취소, React Native | 공용 `Button`의 `loading` | UX-G9.2 |
+
 - 제외 규칙: 행에서 패턴이 백틱(`` ` ``)으로 감싸여 있으면(주석·문서 인용) 무시한다. 인라인 억제 주석은 두지 않는다 — 예외는 baseline 파일(§5)로만.
 - 출력: 전체 위반을 보고하고, `--base <sha>`를 주면 새로 더한 줄의 위반만 실패로 한다.
-- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css]`. Windows Python에서도 돌아야 한다.
+- 명령: `python3 -B -X utf8 tools/ux_lint.py --root <frontend-dir> --baseline <baseline.json> [--base <sha>] [--token-files tokens.css,brand.css] [--external-dirs src/charts]`. Windows Python에서도 돌아야 한다.
+- 외부 코드: 받아 와서 고치지 않는 코드의 폴더는 `--external-dirs`(앱의 `policy.toml`에서는 `[adoption]`의 `external`)로 선언한다. 위반을 결과의 `external`에 따로 세고 실패로 하지 않는다. 앱이 고친 코드가 섞인 폴더에는 쓰지 않는다.
 - 앱의 CI에서 `tools/consumer_adoption.py`로 부르는 방법은 [검사 재현](../tasks/T-513-consumer-followups.md#검사-재현)에 있다.
 
 ## 5. 기존 위반 baseline

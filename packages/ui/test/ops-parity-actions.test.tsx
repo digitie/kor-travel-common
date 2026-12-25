@@ -166,6 +166,14 @@ describe("동작 이력·운영자 확정", () => {
     expect(rows[1]!.querySelector('[data-resolved-by="operator"]')?.textContent).toContain("확인자 op2");
   });
 
+  it("겹침을 모르는 채 저장한 동작은 결과 아래에 그렇다고 적는다", () => {
+    const saved = { ...RECORD, result: "accepted" as const, reason_code: null };
+    render(<ActionHistory items={[{ ...saved, effect: { overlap: "pending" } }, { ...saved, action_id: "b", effect: { overlap: null } }]} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]!).getByText("겹침 계산 전")).toBeTruthy();
+    expect(rows[1]!.textContent).not.toContain("겹침");
+  });
+
   it("요청자는 이름으로 보이고 확정에는 원래 값을 넘긴다", async () => {
     const resolve = vi.fn(async () => ({ result: "blocked" as const, reason_code: "OPERATOR_CONFIRMED_NOT_APPLIED" }));
     render(<ActionHistory items={[{ ...RECORD, actor_name: "김운영" }]} resolve={resolve} />);

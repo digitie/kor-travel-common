@@ -258,6 +258,7 @@ export type OpsCollectionChange = {
   applied: boolean | null;
   at: string;
   before: string | null;
+  overlap?: "pending" | "failed" | null;
   reason: string | null;
 };
 
@@ -277,6 +278,7 @@ export type OpsCollectionDetail = {
   loads: Array<OpsCollectionLoad>;
   loop_runs?: Array<OpsLoopRun>;
   recommended_crowded_runs: number | null;
+  recommended_pending?: boolean;
   usual: Array<OpsCollectionUsual>;
 };
 
@@ -343,6 +345,7 @@ export type OpsCollectionPreview = {
   blockers: Array<OpsScheduleIssue>;
   daily_share: number | null;
   day_reason?: "crowded" | "not_today" | null;
+  overlap?: "done" | "pending" | "failed";
   revision: number;
   timeline: OpsCollectionTimeline | null;
   timeline_before: OpsTimelineRow | null;

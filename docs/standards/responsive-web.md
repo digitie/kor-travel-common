@@ -94,6 +94,8 @@
 
 **RW-7 (MUST)** 문서 루트는 `html, body { overflow-x: clip }`이다. `overflow-x: hidden`은 sticky·anchor positioning을 깨므로 금지한다(`ux` G9.9).
 
+Radix 창이 떠 있는 동안에는 `radix.css`가 `html`의 값을 잠시 푼다. 풀지 않으면 창이 `body`에 거는 `overflow: hidden`이 화면으로 넘어가지 않아 sticky인 메뉴와 상단 바가 밀려난다. 앱은 `html:has(> body[data-scroll-locked])`의 `overflow-x`를 다시 정하지 않는다.
+
 | 대상 | 규칙 |
 |---|---|
 | 표 | `[data-slot="table-container"]`가 `overflow-x: auto`. 스크롤 가능하면 `tabIndex={0}` + 접근 가능한 이름(`aria-label` 또는 `aria-labelledby`)으로 키보드 스크롤을 보장 |

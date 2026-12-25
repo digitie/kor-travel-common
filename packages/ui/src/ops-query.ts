@@ -6,6 +6,7 @@ import * as React from "react";
 /**
  * 조회 기준이 바뀌면 기존 결과를 즉시 숨긴다. 같은 기준의 재시도도 이전 요청을 취소한다.
  * `keep`이면 `refresh`로 다시 읽다가 실패해도 앞의 결과를 남기고 `stale`로 알린다.
+ * `settled`는 요청이 답이든 실패든 끝날 때마다 바뀐다. 끝난 뒤에 이어서 물을 때 쓴다.
  */
 export function useOpsQuery<T>(key: string | readonly (string | number | boolean | null)[], read: (signal: AbortSignal) => Promise<T>,
   { enabled = true, delayMs = 0, keep = false }: { enabled?: boolean; delayMs?: number; keep?: boolean } = {}) {
@@ -45,5 +46,5 @@ export function useOpsQuery<T>(key: string | readonly (string | number | boolean
     return () => { enqueue.current = () => undefined; clearTimeout(timer); controller.abort(); };
   }, [request, enabled, delayMs, keep]);
   const current = state?.request === request ? state : undefined;
-  return { data: current?.data, error: current?.error, failed: current?.failed ?? false, stale: current?.stale ?? false, loading: enabled && !current, retry, refresh };
+  return { data: current?.data, error: current?.error, failed: current?.failed ?? false, stale: current?.stale ?? false, loading: enabled && !current, settled: current as unknown, retry, refresh };
 }

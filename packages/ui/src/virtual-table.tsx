@@ -98,14 +98,7 @@ type TanstackTable<T extends RowData> = Table<T>;
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-  EmptyContent,
-  EmptyMedia,
-} from "./empty.js";
+import { createEmptyFilter } from "./empty-filter.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import { Button } from "./button.js";
 import { Checkbox } from "./checkbox.js";
@@ -724,27 +717,14 @@ export {
 export type VirtualTableProps<T extends RowData> = DataTableProps<T>;
 export type VirtualTableColumnMeta = DataTableColumnMeta;
 export type VirtualTableEmptyState = DataTableEmptyState;
-function EmptyState({
-  title,
-  description,
-  action,
-  icon,
-}: DataTableEmptyState & { size?: "sm" }) {
-  return (
-    <Empty className="items-start text-left">
-      <EmptyHeader className="items-start">
-        {icon ? <EmptyMedia>{icon}</EmptyMedia> : null}
-        <EmptyTitle>{title}</EmptyTitle>
-        {description ? (
-          <EmptyDescription>{description}</EmptyDescription>
-        ) : null}
-      </EmptyHeader>
-      {action ? (
-        <EmptyContent className="items-start">{action}</EmptyContent>
-      ) : null}
-    </Empty>
-  );
-}
+// 이 표는 shadcn 이름의 색만 있는 앱도 쓴다.
+const { EmptyState } = createEmptyFilter({
+  classes: {
+    title: "flex items-center gap-2 text-sm font-medium text-foreground",
+    icon: "shrink-0 text-muted-foreground [&_svg]:size-4",
+    description: "max-w-prose text-xs text-muted-foreground",
+  },
+});
 
 /** 확장행도 독립 가상 항목으로 측정하여 자막·상세 높이가 뒤 행의 위치에 반영된다. */
 type SurfaceEntry<T extends RowData> =
@@ -887,7 +867,7 @@ function TableSurface<T extends RowData>({
               colSpan={colCount}
               className="w-full whitespace-normal"
             >
-              <EmptyState {...emptyState} />
+              <EmptyState {...emptyState} size="sm" />
             </TableCell>
           </TableRow>
         ) : (

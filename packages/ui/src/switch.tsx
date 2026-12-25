@@ -7,14 +7,18 @@
 
 import * as React from "react"
 import { cn } from "./utils.js"
+import { pendingProps } from "./pending.js"
 import { Switch as SwitchPrimitive } from "radix-ui"
 
 function Switch({
   className,
   size = "default",
+  loading = false,
   ...props
 }: React.ComponentProps<typeof SwitchPrimitive.Root> & {
   size?: "sm" | "default"
+  /** 바꾼 값을 저장하는 동안 참. 바뀌지 않고 초점은 남는다. */
+  loading?: boolean
 }) {
   return (
     <SwitchPrimitive.Root
@@ -22,9 +26,11 @@ function Switch({
       data-size={size}
       className={cn(
         "peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-[color,background-color,border-color] after:absolute after:-inset-x-3 after:-inset-y-2 max-md:after:-inset-y-4 pointer-coarse:after:-inset-y-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        loading && "cursor-progress",
         className
       )}
       {...props}
+      {...pendingProps(loading)}
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"

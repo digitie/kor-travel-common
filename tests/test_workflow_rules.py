@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+"""common의 workflow가 권한(CI-7), 러너(CI-10), 받는 커밋(CI-11), action 고정(CI-12)을 지키는지 본다."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNNERS = {"ubuntu-24.04", "windows-2025"}
+PINNED = re.compile(r"(?P<name>[\w.-]+/[\w./-]+)@(?P<sha>[0-9a-f]{40}) # (?P<version>v\d+\.\d+\.\d+)")
+
+
+def problems(name: str, source: str, majors: dict[str, str]) -> list[str]:
+    """`run: |`의 글까지 줄로 읽는다. workflow의 열쇠와 같은 모양인 줄만 본다."""
+
+    found: list[str] = []
+    lines = source.replace("\r\n", "\n").split("\n")
+    if name.startswith("workflows/"):
+        at = lines.index("permissions:") if "permissions:" in lines else -1
+        granted = []
+        for line in lines[at + 1 :] if at >= 0 else ():
+            if line and not line.startswith((" ", "#")):
+                break
+            if line.strip() and not line.strip().startswith("#"):
+                granted.append(line.split("#")[0].strip())
+        if granted != ["contents: read"]:
+            found.append("맨 위의 permissions가 contents: read가 아니다")
+    for number, line in enumerate(lines, 1):
+        if match := re.match(r"\s+runs-on:\s*(.+?)\s*$", line):
+            value = match[1]
+            if value == "${{ matrix.os }}":
+                listed = re.findall(r"^\s+os:\s*\[(.+)\]\s*$", source, re.MULTILINE)
+                values = {item.strip() for row in listed for item in row.split(",")}
+            else:
+                values = {value}
+            if not values or not values <= RUNNERS:
+                found.append(f"{number}: 정해 둔 러너가 아니다")
+        if match := re.match(r"\s+(?:-\s+)?uses:\s*(.+?)\s*$", line):
+            if match[1].startswith("./"):
+                continue
+            pinned = PINNED.fullmatch(match[1])
+            if pinned is None:
+                found.append(f"{number}: action을 40자 커밋과 버전 주석으로 고정하지 않았다")
+            elif majors.get(pinned["name"], pinned["version"].split(".")[0]) != pinned["version"].split(".")[0]:
+                found.append(f"{number}: versions.json의 major와 다르다")
+    return found
+
+
+class WorkflowRuleTests(unittest.TestCase):
+    def sources(self) -> dict[str, str]:
+        base = ROOT / ".github"
+        paths = [*base.glob("workflows/*.yml"), *base.glob("workflows/*.yaml"), *base.glob("actions/*/action.yml")]
+        return {path.relative_to(base).as_posix(): path.read_text(encoding="utf-8") for path in sorted(paths)}
+
+    def test_common_workflows_follow_the_rules(self):
+        majors = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))["actions"]["common"]
+        sources = self.sources()
+        self.assertGreater(len(sources), 10)
+        self.assertEqual({name: rows for name, text in sources.items() if (rows := problems(name, text, majors))}, {})
+
+    def test_one_action_has_one_version(self):
+        pins: dict[str, set[tuple[str, str]]] = {}
+        for source in self.sources().values():
+            for match in PINNED.finditer(source):
+                name = "/".join(match["name"].split("/")[:2])
+                pins.setdefault(name, set()).add((match["sha"], match["version"]))
+        self.assertEqual({name: rows for name, rows in pins.items() if len(rows) != 1}, {})
+
+    def test_pull_requests_check_the_head_commit(self):
+        ref = "ref: ${{ github.event.pull_request.head.sha || github.sha }}"
+        for name in ("docs", "frontend", "python-package"):
+            source = self.sources()[f"workflows/{name}.yml"]
+            checkouts = len(re.findall(r"uses: actions/checkout@", source))
+            self.assertGreater(checkouts, 0, name)
+            self.assertEqual(source.count(ref), checkouts, name)
+            self.assertGreaterEqual(source.count('test "$(git rev-parse HEAD)" = "$SOURCE_SHA"'), checkouts, name)
+
+    def test_broken_shapes_are_found(self):
+        sha = "a" * 40
+        good = f"permissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: a/b@{sha} # v7.0.1\n      - uses: ./x\n"
+        self.assertEqual(problems("workflows/a.yml", good, {"a/b": "v7"}), [])
+        for old, new in (
+            ("  contents: read\n", "  contents: write\n"),
+            ("  contents: read\n", "  contents: read\n  packages: write\n"),
+            ("permissions:\n  contents: read\n", ""),
+            ("ubuntu-24.04", "ubuntu-latest"),
+            (f"@{sha} # v7.0.1", "@v7"),
+            (" # v7.0.1", ""),
+            ("# v7.0.1", "# v6.0.0"),
+        ):
+            with self.subTest(new=new):
+                self.assertEqual(len(problems("workflows/a.yml", good.replace(old, new), {"a/b": "v7"})), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

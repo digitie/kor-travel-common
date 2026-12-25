@@ -80,9 +80,8 @@ for (const width of [320, 390, 1440]) {
     const { lists, over } = await scopes(page);
     expect(lists).toBeGreaterThanOrEqual(4);
     expect(over).toEqual([]);
-    // 짧은 값은 한 줄 그대로다.
-    const short = await part.locator('[data-slot="work-item-dimensions"] [data-key="provider"]').evaluate((chip) => { const range = document.createRange(); range.selectNodeContents(chip); return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size; });
-    expect(short).toBe(1);
+    // 짧은 값은 한 줄 그대로다. 이 화면은 시각이 서버와 달라 React가 요소를 새로 만들 수 있어, 떨어져 나간 요소를 재면 다시 잰다.
+    await expect.poll(() => part.locator('[data-slot="work-item-dimensions"] [data-key="provider"]').evaluate((chip) => { const range = document.createRange(); range.selectNodeContents(chip); return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size; })).toBe(1);
   });
 }
 

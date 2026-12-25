@@ -67,7 +67,7 @@ function Details({ row: r, links }: { row: OpsLogRecord; links?: OpsTimelineLink
     ["로거", r.logger],
     ["이벤트", r.event],
     ["로그 ID", r.log_id],
-    ["요청 ID", r.request_id, isValidRequestId(r.request_id) ? links?.requestHref : undefined],
+    ["요청 번호", r.request_id, isValidRequestId(r.request_id) ? links?.requestHref : undefined],
     ["실행 ID", r.run_id, links?.runHref],
     ["작업자", r.actor],
   ] as const;
@@ -103,7 +103,7 @@ function Details({ row: r, links }: { row: OpsLogRecord; links?: OpsTimelineLink
   );
 }
 
-const refLabels = { request: "요청 ID", log: "로그 ID", call: "호출 ID", action: "동작 ID", run_event: "실행 ID" };
+const refLabels = { request: "요청 번호", log: "로그 ID", call: "호출 ID", action: "동작 ID", run_event: "실행 ID" };
 const icons = { request: ArrowDown, call: ArrowRightLeft, log: FileText, action: Play, run_event: Activity };
 function Events({ items, selected, links }: {
   items: OpsTimelineItem[];
@@ -179,7 +179,7 @@ function Timeline({ result, selected, links }: {
         </div>
       )}
       <div className="line small">
-        요청 ID <CopyValue label="요청 ID" value={request_id} />
+        요청 번호 <CopyValue label="요청 번호" value={request_id} />
       </div>
       <code className="id">
         {links?.requestHref ? <OpsLink href={links.requestHref(request_id)}>{request_id}</OpsLink> : request_id}

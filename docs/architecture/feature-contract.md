@@ -40,7 +40,7 @@ Map과 Pinvi는 `kortravelcommon.feature.alias_map`의 `FeatureAliasMapRowV1`과
 | REST_AREA | place | 06040101 | fast-food | P-06 |
 | REST_AREA_FUEL_PRICE | price | 06040101 | fuel | P-08 |
 | AIRPORT | place | 06050000 | airport | P-10 |
-| HIGHWAY_INCIDENT | notice | 99000000 | roadblock | P-13 |
+| HIGHWAY_INCIDENT | notice | 99000000 | roadblock | P-01 |
 
 99000000은 관측 지점과 돌발 안내를 표시하는 특수 값이다. 장소 분류 149개에 추가하지 않는다.
 Weather는 `WeatherFeatureFields`를 마커 응답에 포함하고 `WEATHER_LOCATION.fields(location_id)`로 필드를 생성한다.

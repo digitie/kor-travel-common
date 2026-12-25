@@ -67,7 +67,12 @@ test("조회 오류 재시도는 소비자 콜백이며 pending 중 중복 요�
   expect(refresh).toHaveBeenCalledOnce();
   rerender(<DagsterOperations snapshot={null} error="연결 실패" loading
     onRefresh={refresh} runUrl={() => "#"} scheduleUrl={() => "#"} />);
-  expect(screen.getByRole("button", { name: "다시 시도" })).toBeDisabled();
+  // 초점이 사라지지 않게 native disabled 대신 막는다.
+  const busy = screen.getByRole("button", { name: "다시 시도" });
+  expect(busy).toHaveAttribute("aria-disabled", "true");
+  expect(busy).not.toBeDisabled();
+  await userEvent.click(busy);
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
 test("동명 스케줄도 repository별로 확장과 링크를 구별한다", async () => {

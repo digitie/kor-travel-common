@@ -724,6 +724,392 @@ export const tokens = {
       }
     }
   },
+  "marker": {
+    "p-01": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.898039,
+          0.223529,
+          0.207843
+        ],
+        "hex": "#E53935"
+      }
+    },
+    "p-01-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-02": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.984314,
+          0.54902,
+          0
+        ],
+        "hex": "#FB8C00"
+      }
+    },
+    "p-02-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-03": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.992157,
+          0.847059,
+          0.207843
+        ],
+        "hex": "#FDD835"
+      }
+    },
+    "p-03-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.133333,
+          0.133333,
+          0.133333
+        ],
+        "hex": "#222222"
+      }
+    },
+    "p-04": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.486275,
+          0.701961,
+          0.258824
+        ],
+        "hex": "#7CB342"
+      }
+    },
+    "p-04-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-05": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.262745,
+          0.627451,
+          0.278431
+        ],
+        "hex": "#43A047"
+      }
+    },
+    "p-05-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-06": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0.537255,
+          0.482353
+        ],
+        "hex": "#00897B"
+      }
+    },
+    "p-06-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-07": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0.67451,
+          0.756863
+        ],
+        "hex": "#00ACC1"
+      }
+    },
+    "p-07-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-08": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.117647,
+          0.533333,
+          0.898039
+        ],
+        "hex": "#1E88E5"
+      }
+    },
+    "p-08-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-09": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.223529,
+          0.286275,
+          0.670588
+        ],
+        "hex": "#3949AB"
+      }
+    },
+    "p-09-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-10": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.556863,
+          0.141176,
+          0.666667
+        ],
+        "hex": "#8E24AA"
+      }
+    },
+    "p-10-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-11": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.847059,
+          0.105882,
+          0.376471
+        ],
+        "hex": "#D81B60"
+      }
+    },
+    "p-11-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-12": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.427451,
+          0.298039,
+          0.254902
+        ],
+        "hex": "#6D4C41"
+      }
+    },
+    "p-12-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-13": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.458824,
+          0.458824,
+          0.458824
+        ],
+        "hex": "#757575"
+      }
+    },
+    "p-13-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-14": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.129412,
+          0.129412,
+          0.129412
+        ],
+        "hex": "#212121"
+      }
+    },
+    "p-14-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#FFFFFF"
+      }
+    },
+    "p-15": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.956863,
+          0.317647,
+          0.117647
+        ],
+        "hex": "#F4511E"
+      }
+    },
+    "p-15-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    },
+    "p-16": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.011765,
+          0.607843,
+          0.898039
+        ],
+        "hex": "#039BE5"
+      }
+    },
+    "p-16-label": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000"
+      }
+    }
+  },
   "radius": {
     "control": {
       "$type": "dimension",
@@ -1097,6 +1483,38 @@ export const tokenValues = {
   "--kt-map-cluster-size": "44px",
   "--kt-map-cluster-font-max": "13px",
   "--kt-map-cluster-text-inset": "1px",
+  "--kt-marker-p-01": "#E53935",
+  "--kt-marker-p-01-label": "#000000",
+  "--kt-marker-p-02": "#FB8C00",
+  "--kt-marker-p-02-label": "#000000",
+  "--kt-marker-p-03": "#FDD835",
+  "--kt-marker-p-03-label": "#222222",
+  "--kt-marker-p-04": "#7CB342",
+  "--kt-marker-p-04-label": "#000000",
+  "--kt-marker-p-05": "#43A047",
+  "--kt-marker-p-05-label": "#000000",
+  "--kt-marker-p-06": "#00897B",
+  "--kt-marker-p-06-label": "#000000",
+  "--kt-marker-p-07": "#00ACC1",
+  "--kt-marker-p-07-label": "#000000",
+  "--kt-marker-p-08": "#1E88E5",
+  "--kt-marker-p-08-label": "#000000",
+  "--kt-marker-p-09": "#3949AB",
+  "--kt-marker-p-09-label": "#FFFFFF",
+  "--kt-marker-p-10": "#8E24AA",
+  "--kt-marker-p-10-label": "#FFFFFF",
+  "--kt-marker-p-11": "#D81B60",
+  "--kt-marker-p-11-label": "#FFFFFF",
+  "--kt-marker-p-12": "#6D4C41",
+  "--kt-marker-p-12-label": "#FFFFFF",
+  "--kt-marker-p-13": "#757575",
+  "--kt-marker-p-13-label": "#FFFFFF",
+  "--kt-marker-p-14": "#212121",
+  "--kt-marker-p-14-label": "#FFFFFF",
+  "--kt-marker-p-15": "#F4511E",
+  "--kt-marker-p-15-label": "#000000",
+  "--kt-marker-p-16": "#039BE5",
+  "--kt-marker-p-16-label": "#000000",
   "--kt-radius-control": "0.375rem",
   "--kt-radius-panel": "0.5rem",
   "--kt-control-h": "2.25rem",

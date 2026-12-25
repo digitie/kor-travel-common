@@ -45,13 +45,13 @@ ruff와 mypy의 공용 설정 파일은 배포하지 않는다(ADR-020). 앱이 
 | BE-15 | 컨테이너 생존 확인은 셸 없이 `curl`을 바로 부르거나 `kortravelcommon.http_health`를 쓴다([runbook](../runbooks/http-health-probe.md)). health 경로와 응답 본문은 앱의 OpenAPI 계약이다 |
 | BE-17 | 보안 헤더, 접속자 주소, CORS의 값은 앱이 정한다. 접속자 주소를 읽을 때는 `kortravelcommon.web.client_ip`를 쓰고, 믿을 프록시를 설정하지 않으면 전달 헤더를 믿지 않는다 |
 | BE-18 | 공개 API 키의 생성, 해시, 비교는 공용 모듈을 쓴다. 저장 형식과 키를 받는 자리는 앱이 정한다([채택 안내](../runbooks/api-callers.md)) |
-| BE-22 | 비밀번호 해시, 세션, CSRF, 역할 확인은 공용 모듈을 쓴다. 계정과 세션의 저장소, 비밀, 라우트별 권한은 앱이 가진다([관리자 표준](admin-console.md)) |
+| BE-22 | 로그인이 화면 서버(Next.js)에 있는 앱은 비밀번호 해시, 세션, CSRF, 역할 확인에 공용 모듈을 쓴다. 이 모듈은 TypeScript에만 있어 로그인이 Python 서버에 있는 앱에는 적용하지 않는다. 계정과 세션의 저장소, 비밀, 라우트별 권한은 앱이 가진다([관리자 표준](admin-console.md)) |
 
 ## 6. DB와 alembic
 
 | ID | 규칙 |
 |---|---|
-| BE-24 | 적용된 revision 파일은 고치지 않는다. CI에서 `alembic upgrade head`를 실제 DB로 돌린다. revision 이름과 `env.py`는 앱이 정하고, 이름 길이와 체인은 [`alembic_lint.py`](../runbooks/repo-tooling.md)로 검사한다 |
+| BE-24 | 적용된 revision 파일은 고치지 않는다. CI에서 `alembic upgrade head`를 실제 DB로 돌린다. revision 이름과 `env.py`는 앱이 정하고, 이름 길이와 체인은 [`alembic_lint.py`](../runbooks/repo-tooling.md)로, 배포한 파일의 수정은 [`deployed_migrations.py`](../runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)로 검사한다 |
 | BE-25 | PostgreSQL과 PostGIS의 major는 이 표준에서 정하지 않는다. DB 이름과 인스턴스의 경계는 Manager의 포트 문서가 정본이다 |
 
 ## 7. 시험

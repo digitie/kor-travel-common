@@ -38,10 +38,11 @@ FIXTURE = "common-ci-report-fixture"
 # 표 이름 → (필수 키, 선택 키). 모르는 표와 키는 오타로 보고 거절한다.
 TABLES = {
     "gate": ((), ("workflow", "outside", "exceptions")),
-    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only")),
+    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only", "token-file", "external")),
     "python": ((), ("root", "constraints", "build-tools", "python-version")),
     "frontend": (("package", "lock"), ("workspace", "profile", "root", "toolchain-manifests", "node-dockerfiles")),
     "migrations": ((), ("config", "require-path-literals")),
+    "deployed": (("versions", "list"), ("suffixes", "max-pending")),
     "fragments": ((), ("config",)),
     "ledger": ((), ("config",)),
     "vendored": ((), ("manifest",)),
@@ -341,6 +342,18 @@ def numbered(name: str, rows: list[dict], label: str) -> str:
     return f"{name} ({label})" if len(rows) > 1 else name
 
 
+def had_table(root: Path, base: str, config: str, name: str) -> bool:
+    """이 branch가 갈라진 자리의 설정에 그 항목이 있었는지. 그 뒤에 main에 더해진 것은 보지 않는다."""
+    fork = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"], capture_output=True, text=True)
+    if fork.returncode:
+        raise ConfigError(f"기준과 갈라진 커밋을 찾지 못했습니다: {base}")
+    before = subprocess.run(["git", "-C", str(root), "show", f"{fork.stdout.strip()}:{config}"], capture_output=True)
+    try:
+        return before.returncode == 0 and name in tomllib.loads(before.stdout.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return False
+
+
 def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pull_request: bool, ci: bool,
           config: str, stacked: bool = False) -> list[Check]:
     checks: list[Check] = []
@@ -359,7 +372,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
         for key in ("lock", "palette"):
             for entry in row[key]:
                 args += [f"--{key}", *entry]
-        for key in ("tokens-only", "tools-only", "ux"):
+        for key in ("tokens-only", "tools-only", "ux", "token-file", "external"):
             for entry in row.get(key, []):
                 args += [f"--{key}", entry]
         add("공통 적용", tool("consumer_adoption.py", *args))
@@ -393,6 +406,10 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     for row in tables.get("migrations", []):
         extra = ["--require-path-literals"] if row.get("require-path-literals") else []
         add("migration 규칙", tool("alembic_lint.py", "--root", str(root), "--config", row.get("config", "alembic-lint.toml"), *extra))
+    # 설정에서 모두 지운 PR도 검사해서 실패하게 한다.
+    if "deployed" in tables or any(had_table(root, one, config, "deployed") for one in bases):
+        add("배포한 migration", tool("deployed_migrations.py", "--root", str(root), "--config", config, "check",
+                                  *(part for one in bases for part in ("--base", one))))
     rows = tables.get("fragments", [])
     for row in rows:
         setting = row.get("config", "docs/fragments.toml")
@@ -557,6 +574,11 @@ def report(results: list[Result], ci: bool) -> int:
     for result in results:
         if result.state == "통과" and ci:
             print(f"::group::통과: {result.name}\n{result.output}\n::endgroup::")
+    # 통과한 검사의 출력은 접히거나 찍히지 않으므로, 사람이 볼 것만 따로 알린다.
+    for result in results:
+        for line in result.output.splitlines() if result.state == "통과" else ():
+            if line.startswith("사람이 확인할 것: "):
+                print(f"::warning title={result.name}::{escape(line)}" if ci else f"{result.name}: {line}")
     for result in failed:
         print(f"\n===== 실패: {result.name} =====\n{result.output}")
     print()

@@ -1666,6 +1666,22 @@
           ],
           "title": "Before"
         },
+        "overlap": {
+          "anyOf": [
+            {
+              "enum": [
+                "pending",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlap"
+        },
         "reason": {
           "anyOf": [
             {
@@ -1772,6 +1788,11 @@
             }
           ],
           "title": "Recommended Crowded Runs"
+        },
+        "recommended_pending": {
+          "default": false,
+          "title": "Recommended Pending",
+          "type": "boolean"
         },
         "usual": {
           "items": {
@@ -2158,6 +2179,16 @@
           ],
           "default": null,
           "title": "Day Reason"
+        },
+        "overlap": {
+          "default": "done",
+          "enum": [
+            "done",
+            "pending",
+            "failed"
+          ],
+          "title": "Overlap",
+          "type": "string"
         },
         "revision": {
           "title": "Revision",

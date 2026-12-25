@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+ * 시험용이다. 지도 라이브러리가 아래쪽 표시에 주는 자리와 크기만 `?scale` 화면에 흉내 낸다.
+ */
+.maplibregl-map { font: 12px/20px sans-serif; }
+.maplibregl-map .maplibregl-ctrl { clear: both; }
+.maplibregl-map .maplibregl-ctrl-bottom-right { position: absolute; pointer-events: none; }
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl { float: right; margin: 0 10px 10px 0; pointer-events: auto; }
+.maplibregl-ctrl-scale { box-sizing: border-box; padding: 0 5px; border: solid #333; border-width: 0 2px 2px; background: #ffffffbf; color: #333; white-space: nowrap; }
+.maplibregl-ctrl-attrib.maplibregl-compact { position: relative; min-height: 20px; margin: 10px; padding: 2px 24px 2px 0; border-radius: 12px; background: #fff; color: #000; }
+.maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 2px 28px 2px 8px; }
+.maplibregl-ctrl-attrib-button { position: absolute; top: 0; right: 0; width: 24px; height: 24px; border: 0; border-radius: 12px; background: #0002; }

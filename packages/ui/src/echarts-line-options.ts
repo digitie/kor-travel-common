@@ -282,7 +282,7 @@ export function buildMainAxes(ctx: OptionBuildContext): { xAxis: XAxisOption; yA
     name: isLoading ? undefined : xAxisSlot.label,
     nameLocation: "middle",
     nameGap: 30,
-    nameTextStyle: { color: axisLabelColor, fontSize: 10 },
+    nameTextStyle: { color: axisLabelColor, fontSize: 12 },
     axisLine: { show: false },
     axisTick: {
       show: !isLoading && xAxisSlot.present && !xAxisSlot.hideDots,
@@ -294,8 +294,12 @@ export function buildMainAxes(ctx: OptionBuildContext): { xAxis: XAxisOption; yA
     axisLabel: {
       show: !isLoading && xAxisSlot.present,
       color: axisLabelColor,
-      fontSize: 10,
+      fontSize: 12,
+      lineHeight: 16,
       margin: 8,
+      // 끝 눈금의 글자가 그래프 밖으로 잘리지 않게 안쪽으로 붙이고, 그래서 겹치면 하나를 숨긴다.
+      alignMaxLabel: "right",
+      hideOverlap: true,
       formatter: xTickFormatter
         ? (value: string, index: number) => xTickFormatter(value, index)
         : undefined,
@@ -308,7 +312,7 @@ export function buildMainAxes(ctx: OptionBuildContext): { xAxis: XAxisOption; yA
     name: isLoading ? undefined : yAxisSlot.label,
     nameLocation: "middle",
     nameGap: 38,
-    nameTextStyle: { color: axisLabelColor, fontSize: 10 },
+    nameTextStyle: { color: axisLabelColor, fontSize: 12 },
     axisLine: { show: false },
     axisTick: {
       show: yAxisSlot.present && !isLoading && !yAxisSlot.hideDots,
@@ -322,7 +326,7 @@ export function buildMainAxes(ctx: OptionBuildContext): { xAxis: XAxisOption; yA
     axisLabel: {
       show: yAxisSlot.present && !isLoading,
       color: axisLabelColor,
-      fontSize: 10,
+      fontSize: 12,
       margin: 8,
       formatter: yTickFormatter
         ? (value: number, index: number) => yTickFormatter(value, index)

@@ -21,7 +21,10 @@ AGENTS.md §6-7(소비자 한 곳만으로 승격 금지)에 대해, 이번 승�
 | 하위 경로 | 내보내는 것 | 실행 위치 | 마크업 훅 |
 |---|---|---|---|
 | `human-error` | `createErrorHumanizer`, `errorFactsFromBody`, `DEFAULT_STATUS_MESSAGES`, `DEFAULT_FALLBACK_HINT`, `DEFAULT_NETWORK_HINT`, `HumanError` | 어디서나 | — |
-| `inline-error` | `InlineError` | 어디서나(훅 없음) | `inline-error`, `inline-error-request-id`, `inline-error-raw`, `role="alert"` |
+| `request-id` | `readRequestId`, `withRequestId`, `splitRequestId`, `publicRequestId` | 어디서나 | — |
+| `request-id-note` | `RequestIdNote`, `ErrorText` | 클라이언트 | `request-id-note`, `error-text` |
+| `pending` | `pendingProps`, `pendingFormProps`, `useSingleRun` | 클라이언트 | `aria-busy`, `aria-disabled` |
+| `inline-error` | `InlineError` | 어디서나 | `inline-error`, `inline-error-request-id`, `inline-error-raw`, `role="alert"` |
 | `refresh-button` | `RefreshButton` | 클라이언트 | 루트 `refresh-button`(공용 Button의 `button` 슬롯을 대신함), `refresh-button-label`, `data-busy`, `data-size` |
 | `wizard-steps` | `WizardSteps` | 어디서나 | `wizard-steps`(`role="list"`), `wizard-step`(`data-state`: `complete`·`current`·`upcoming`), `wizard-step-index`, `aria-current="step"` |
 | `issue-list` | `IssueList` | 어디서나 | `issue-list`(`data-tone`: `error`·`warn`), `issue-list-items`; 차단 `role="alert"`, 경고 `role="status"` |
@@ -41,7 +44,7 @@ AGENTS.md §6-7(소비자 한 곳만으로 승격 금지)에 대해, 이번 승�
 
 `createErrorHumanizer({ read, codes })`는 앱 모듈에서 한 번 만든다. `read`는 앱의 예외(`ApiError` 등)를 `{status, code, serverMessage, raw, requestId}`로 바꾸고, 서버 응답이 아니면 null을 반환한다. 응답 본문 문자열만 있으면 `errorFactsFromBody(status, raw, requestId)`가 FastAPI `detail`, RFC 7807, `{code, message}` 모양을 읽는다. 문구 우선순위는 코드 사전 → 서버 메시지 → 상태 코드 문구다. 서버 메시지를 쓸 때 안내는 상태 코드 문구에서 빌리되 401·403은 서버 문장과 어긋날 수 있어 `fallbackHint`를 쓴다. 만들어진 함수는 `read`가 형식을 어겨도 던지지 않는다.
 
-`InlineError`는 모달·폼 안에서 방금 누른 동작 옆에 실패를 보인다. 요청 ID는 바로 보이고 원문은 `<details>`에 접는다. 페이지 전체 런타임 오류는 `app-error-panel`·`error-recovery`, 사라지는 알림은 `@kor-travel/toast`를 계속 쓴다.
+`InlineError`는 모달·폼 안에서 방금 누른 동작 옆에 실패를 보인다. 요청 번호는 복사 단추와 함께 바로 보이고 원문은 `<details>`에 접는다. 페이지 전체 런타임 오류는 `app-error-panel`·`error-recovery`, 사라지는 알림은 `@kor-travel/toast`를 계속 쓴다.
 
 ### 관리 부품
 

@@ -164,3 +164,6 @@
 }
 [data-slot="basemap-notice"] button:active { background:var(--kt-brand-tint) }
 @media (forced-colors:active) { [data-slot="basemap-picker"] select { appearance:auto } }
+
+/* maplibre의 축척 글자는 10px이다. 막대의 높이는 줄 높이가 정하므로 글자만 키운다. */
+.maplibregl-map .maplibregl-ctrl-scale { font-size: 12px; }
