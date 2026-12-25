@@ -22,6 +22,8 @@
     position: fixed; inset: 0;
   }
   .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-map-scale: 32px; }
+  /* 휴대폰에서는 내 위치 단추를 피하느라 펼친 출처가 두 줄이 된다. 안내를 그만큼 더 올린다. */
+  @media (max-width: 37.49rem) { .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-map-scale: 52px; } }
   .kt-map-shell :where(:focus-visible) { outline: 2px solid var(--kt-focus); outline-offset: 2px; }
   .kt-map-shell-map { position: absolute; inset: 0; }
 
