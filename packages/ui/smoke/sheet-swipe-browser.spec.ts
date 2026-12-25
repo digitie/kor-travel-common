@@ -54,15 +54,18 @@ async function height(page: Page) {
   await expect.poll(async () => { const now = Math.round((await sheet(page).boundingBox())?.height ?? 0); const still = now === last; last = now; return still; }).toBe(true);
   return last;
 }
-async function open(page: Page, name: string) {
-  await page.goto("/sheet-swipe-contracts");
-  await button(page, name).click();
+/** 시트가 다 올라올 때까지 기다린다. 올라오기 전에 재면 WebKit은 다 올라온 자리를 주고, 손가락은 시트가 아니라 뒤 페이지에 닿는다. */
+async function risen(page: Page) {
   await expect(sheet(page)).toBeVisible();
-  // 올라오는 중에 자리를 재면 손가락이 시트가 아니라 뒤 페이지에 닿는다.
   await sheet(page).evaluate(async el => {
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     await Promise.all(el.getAnimations().map(move => move.finished.catch(() => {})));
   });
+}
+async function open(page: Page, name: string) {
+  await page.goto("/sheet-swipe-contracts");
+  await button(page, name).click();
+  await risen(page);
   return height(page);
 }
 
@@ -195,7 +198,8 @@ test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아�
   await page.setViewportSize({ width: 390, height: 300 });
   await page.goto("/sheet-swipe-contracts/map");
   await button(page, "상세 열기").click();
-  await expect.poll(async () => (await sheet(page).boundingBox())?.y).toBe(0); // 다 올라온 뒤 민다.
+  await risen(page);
+  expect((await sheet(page).boundingBox())?.y).toBe(0);
   const scrolled = () => sheet(page).evaluate(el => Math.round(el.scrollTop));
   const touch = await finger(page, browserName);
   const from = { x: 120, y: 160 };
