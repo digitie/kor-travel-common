@@ -1,4 +1,4 @@
-# Python 1.15.0 후보 제작 기록
+# Python 1.15.0 제작 기록
 
 제작 커밋은 `7f6f163744504348d6eaf96652534814764de77f`이다. 설치 경로는 `packages/py/kor-travel-common`, 패키지 트리는 `3b24583158c76756eb7313c787703b402dccc1f7`이다.
 
@@ -12,11 +12,11 @@ uv 0.14.0과 Python 3.12 컨테이너에서 `git archive <제작 커밋> package
 ## 시험
 
 - 제작 커밋의 [main CI](https://github.com/digitie/kor-travel-common/actions/runs/51690856004): 단위 시험 4,189개 통과. 실제 PostgreSQL에서 운영 DB 308개와 백업 110개 통과.
-- 소비자 시험은 [UI 1.13.0 제작 기록](ops-console-ui-1.13.0-catalog.md#발행-전-시험)에 함께 적는다(NOT_RUN).
+- 소비자 시험은 [UI 1.13.1 제작 기록](ops-console-ui-1.13.1-catalog.md#발행-전-시험)에 함께 적었다.
 
 ## 발행
 
-태그 `py-v1.15.0`과 Release는 만들지 않았다(NOT_RUN).
+제작 커밋에 annotated tag `py-v1.15.0`을 달고 위 두 파일을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
 
 ## 소비자 적용
 

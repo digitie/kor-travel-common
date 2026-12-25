@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행 준비
+
+여덟 앱의 시험 결과를 [제작 기록](evidence/releases/ops-console-ui-1.13.1-catalog.md#발행-전-시험)에 적었다.
+
 ## 2026-12-25 — OpenAPI 예외 대조와 앱별 위반 수
 
 기한이 연말이던 OpenAPI 예외 47건을 앱의 main과 대조해 17건을 지우고 30건의 이유와 기한을 고쳤다. 등록되지 않은 차이 14건을 더했다. 버전 예외 3건은 모두 풀려 지웠다([T-506](tasks/T-506-quarterly-drift-audit.md)). `check_versions`와 `ux_lint`의 오탐을 고치고 앱별 위반 수를 다시 셌다([T-502](tasks/T-502-gate-promotion-enforce-fail.md)). 결과는 [보고서](reports/2026-12-25-openapi-exceptions-and-gates.md)에 있다.

@@ -9,14 +9,14 @@
 
 ## UI · tokens · toast 1.13.1
 
-아래 1.13.0을 고친 버전이다. Python은 1.15.0 그대로다. 앱에서 고칠 것은 없다. 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.1-catalog.md)).
+아래 1.13.0을 고친 버전이다. Python은 1.15.0 그대로다. 앱에서 고칠 것은 없다. 앱의 채택 PR에서 시험하고 발행한다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.1-catalog.md)).
 
 - 시트를 미는 도중 내용이 바뀌거나 화면을 돌리면, 손을 뗀 뒤에도 뒤로 가기와 Escape로 닫히지 않던 것을 고쳤다. 시트가 밀린 자리에 멈추던 것도 함께 고쳤다.
 - 아주 낮은 화면(폭 600px 미만, 높이 320px 이하)에서 지도 출처가 목록에서 떨어져 뜨던 것을 고쳤다.
 
 ## UI · tokens · toast 1.13.0 · Python 1.15.0
 
-1.12.1과 1.14.1을 앱에 넣으며 찾은 것을 모아 다음 버전으로 낸다([T-532](docs/tasks/T-532-ui-1-13-py-1-15.md)). 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.0-catalog.md)).
+1.12.1과 1.14.1을 앱에 넣으며 찾은 것을 모았다([T-532](docs/tasks/T-532-ui-1-13-py-1-15.md)). UI·tokens·toast 1.13.0은 발행하지 않고 1.13.1로 낸다. Python 1.15.0은 발행한다([제작 기록](docs/evidence/releases/ops-console-ui-1.13.0-catalog.md)).
 
 - **수집 목록과 하루 시간표가 Dagster를 덜 읽는다.** 작업마다 최근 실행을 묻는 조회는 처음 한 번만 하고, 그 뒤에는 바뀐 실행만 읽어 더한다. 보이는 값은 같다. API가 뜰 때 `console.warm()`을 부르면 첫 화면도 기다리지 않는다([절차](docs/runbooks/dagster-adoption.md#5-api를-붙인다)). 1초가 넘게 걸린 응답은 단계별 시간을 로그에 남긴다.
 - **주기 바꾸기 창이 뒤에서 하는 계산을 기다리지 않는다.** 겹침을 새로 세는 동안에도 앞의 답이 있으면 바로 답하고, 처음 세는 동안에는 따로 또 세지 않고 그 답을 쓴다. 하루의 첫 창은 그날의 계산을 기다린다. 답과 문구는 같다.

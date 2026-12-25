@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행 준비
+
+여덟 앱의 시험과 운영 배포가 끝났다. 다음은 화면 셋은 `3ebe99638ecf`, Python은 `7f6f16374450`에 태그를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.13.1-catalog.md)와 [Python](evidence/releases/py-1.15.0.md) 제작 기록에 적는다. 그 뒤 [T-533](tasks/T-533-next-ui-py.md)으로 다음 버전을 만든다.
+
 ## 2026-12-25 — OpenAPI 예외와 앱별 위반 수
 
 [대조 결과](reports/2026-12-25-openapi-exceptions-and-gates.md)를 적었다. 다음은 앱 배포가 모두 끝나면 forest부터 승격하는 것이다([T-502](tasks/T-502-gate-promotion-enforce-fail.md)). 앱별 할 일은 [T-506](tasks/T-506-quarterly-drift-audit.md)에 있다.
