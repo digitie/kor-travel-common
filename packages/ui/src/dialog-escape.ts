@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useCallback, useRef, type Ref } from "react";
+import { useCallback, useRef, type Ref, type RefCallback } from "react";
 
 /** 나보다 나중에 열린 창이 화면에 있는지. 창은 연 차례대로 body 끝에 붙는다. */
 function covered(own: HTMLElement): boolean {
@@ -17,7 +17,7 @@ function covered(own: HTMLElement): boolean {
 export function useCoveredEscape(ref: Ref<HTMLDivElement> | undefined, onEscapeKeyDown: ((event: KeyboardEvent) => void) | undefined) {
   const own = useRef<HTMLDivElement | null>(null);
   return {
-    ref: useCallback((node: HTMLDivElement | null) => {
+    ref: useCallback<RefCallback<HTMLDivElement>>((node) => {
       own.current = node;
       if (typeof ref === "function") return ref(node);
       if (ref) ref.current = node;
