@@ -71,7 +71,7 @@ q restore --state <절대 경로>/quiesce-<배포 이름>.json   # 새 목록을
 
 1. `tools/dagster_quiesce.py`와 `packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py`를 같은 폴더(`scripts/_common/`)에 사본으로 두고, 앱의 사본 목록(`kor-travel-common.vendored.v1`)에 둘 다 적는다([사본 대조](repo-tooling.md)). 짝이 맞지 않는 버전이면 도구가 시작하지 않는다.
 2. 앱의 옛 스크립트와 시험을 지우고 배포 문서의 명령을 바꾼다. 옛 스크립트의 상태 파일은 이 도구가 읽지 못하므로, 옛 도구로 멈춘 것이 없을 때 바꾼다.
-3. 위치 이름과 코드 서버 이름, 원래 꺼 둔 이름을 배포 문서에 적는다.
+3. 위치 이름과 코드 서버 이름, 원래 꺼 둔 이름을 배포 문서에 적는다. 코드 서버 컨테이너의 이름은 교체 앞뒤로 같아야 한다. 달라지면 `restore`가 거절한다.
 
 ## 실제 Dagster로 시험하기
 
