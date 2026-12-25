@@ -1,3 +1,7 @@
+## 2026-12-25 — 배포할 때 일정과 감지기를 멈추고 되살리는 도구
+
+transport, forest, weather, Map의 절차를 견줘 `tools/dagster_quiesce.py`를 만들었다([순서](runbooks/dagster-quiesce.md), [T-533](tasks/T-533-next-ui-py.md)). 일회용 Dagster 1.13.35에서 돌던 확인이 멈춤을 덮어쓰는 일과, `reset`이 놓친 시각을 바로 실행하는 일을 확인했다. 앱에는 아직 들이지 않았다.
+
 ## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행 준비
 
 여덟 앱의 시험 결과를 [제작 기록](evidence/releases/ops-console-ui-1.13.1-catalog.md#발행-전-시험)에 적었다.

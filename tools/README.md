@@ -15,6 +15,7 @@
 | `check_vendored_copies.py` | 소비자의 common 모듈 바이트 동일 사본을 매니페스트 SHA-256·고정 common 커밋·런타임 상수와 대조. 내용은 출력하지 않는다 | `python3 -B -X utf8 tools/check_vendored_copies.py --root <repo> --common-root <common checkout>` |
 | `task_ledger.py` | 소비자 task 원장의 malformed 체크박스·활성 마커, 조용한 삭제(완료 원장 이관·감시 원장 근거), fence를 넘지 않는 절 archive 분리 | `python3 -B -X utf8 tools/task_ledger.py --root <repo> {lint,deletions,report,archive}` |
 | `check_action_scope.py` | 동작 기록(`ops_action`)을 SQL로 직접 읽으면서 계정 조건(`ACTION_VISIBLE_SQL`)을 빠뜨린 문장. 모든 계정을 봐도 되는 곳에는 `# ops-action: 까닭`을 적는다 | `python3 -B -X utf8 tools/check_action_scope.py <앱의 소스 디렉터리>` |
+| `dagster_quiesce.py` | 검사 도구가 아니다. 배포할 때 한 앱의 Dagster 일정과 감지기를 멈추고 되살린다. Linux 서버에서만 쓴다([순서](../docs/runbooks/dagster-quiesce.md)) | 앱 사본으로 실행 |
 | `alembic_lint.py` | alembic revision 선언·폭·체인·head와 소스의 alembic 파일 경로 리터럴 | `python3 -B -X utf8 tools/alembic_lint.py --root <repo> [--config alembic-lint.toml]` |
 | `prometheus_rules_lint.py` | 앱 저장소 Prometheus 경보 규칙 파일(`deploy/prometheus/alerts.yml`)의 구조·severity·annotation·duration·`$labels` 생존·`by` 라벨 닫힌 목록·job·계산 gauge 짝·pre-init 선언·시험 존재·Dagster run 실패 규칙 금지(PRL001~012). 표준 라이브러리 YAML 부분집합 파서, 모르는 구문은 실패. 규칙: [prometheus-alerting](../docs/standards/prometheus-alerting.md) | `python3 -B -X utf8 tools/prometheus_rules_lint.py --root <repo> [--config prometheus-rules-lint.toml]` |
 | `policy.py` | 앱의 공통 정책 검사를 한 번에 돌린다. 하나가 실패해도 모두 돌린다. push 전에도 같은 명령을 쓴다([절차](../docs/runbooks/ci-gate.md)) | 앱 저장소에서 `python ../kor-travel-common/tools/policy.py` |
