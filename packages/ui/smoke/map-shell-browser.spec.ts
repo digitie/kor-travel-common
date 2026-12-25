@@ -181,15 +181,22 @@ test("시트가 바탕지도 안내를 가리지 않고 안내와 내 위치 단
 });
 
 test("축척을 켜도 축척, 지도 출처, 내 위치 단추, 시트가 서로 겹치지 않는다", async ({ page }, info) => {
-  for (const [width, height] of [[320, 568], [320, 256], [390, 844], [768, 1024], [844, 390], [1024, 768], [1440, 900]] as const) {
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  // 마지막 둘은 화면 끝에 손잡이와 카메라 자리가 있는 휴대폰을 세우고 눕힌 것이다.
+  const screens = [[320, 568, none], [320, 256, none], [390, 844, none], [768, 1024, none], [844, 390, none], [1024, 768, none], [1440, 900, none],
+    [390, 844, { ...none, top: 47, bottom: 34 }], [844, 390, { ...none, right: 47, bottom: 21, left: 47 }]] as const;
+  const device = await page.context().newCDPSession(page);
+  for (const [width, height, insets] of screens) {
     await page.setViewportSize({ width, height });
+    await device.send("Emulation.setSafeAreaInsetsOverride", { insets });
     await page.goto("/map-shell-contracts?scale&notice");
     const map = page.locator(".kt-map-shell-map");
     await expect(map).toHaveAttribute("data-ready", "true");
+    expect(await page.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.cssText = "position:fixed;height:env(safe-area-inset-bottom, 0px)"; const { height } = probe.getBoundingClientRect(); probe.remove(); return height; })).toBe(insets.bottom);
     const apart = async (state: string, names: Record<string, string>) => {
       const boxes = await Promise.all(Object.entries(names).map(async ([name, selector]) => ({ name, ...(await box(page, selector)) })));
       for (const [index, one] of boxes.entries()) {
-        const where = `${width}x${height} ${state} ${one.name}`;
+        const where = `${width}x${height} 안전영역 ${insets.bottom} ${state} ${one.name}`;
         expect(one.x, where).toBeGreaterThanOrEqual(0);
         expect(one.x + one.width, where).toBeLessThanOrEqual(width);
         expect(one.y + one.height, where).toBeLessThanOrEqual(height);
@@ -204,7 +211,7 @@ test("축척을 켜도 축척, 지도 출처, 내 위치 단추, 시트가 서�
     await expect(page.locator(".maplibregl-ctrl-scale")).toBeVisible();
     await page.locator(".kt-map-shell-list").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
     await apart("출처 펼침", all);
-    await info.attach(`${width}x${height}`, { body: await page.screenshot(), contentType: "image/png" });
+    await info.attach(`${width}x${height}-${insets.bottom}`, { body: await page.screenshot(), contentType: "image/png" });
     await button(page, "지도 출처").click();
     await expect(page.locator(".maplibregl-ctrl-attrib-inner")).toHaveCount(0);
     await apart("출처 접힘", all);
