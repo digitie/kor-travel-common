@@ -11,6 +11,7 @@ PR 검사에서는 돌지 않는다.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -166,15 +167,13 @@ def scenario():
     print("2. 코드 서버를 새 버전으로 바꾸고 되살린다", flush=True)
     docker("rm", "-f", PREFIX + "app")
     code_server("2")
-    until("새 버전", lambda: graphql(
-        "mutation($n:String!){reloadRepositoryLocation(repositoryLocationName:$n){__typename}}", n=LOC) and "added_later" in items())
-    restored = time.time()
+    restored = time.time()  # 새 목록을 읽히는 일은 도구가 한다
     code, out = tool("restore", "--state", state, "--settle", "15", "--interval", "3")
-    expect("이름을 주지 않으면 2", code == 2 and "lowered_later" in out and "added_later" in out)
+    expect("이름을 주지 않으면 6", code == 6 and "lowered_later" in out and "added_later" in out)
+    expect("놓친 시각을 알림", re.search("멈춘 동안 지나간 시각 .*일정 every_two_minutes", out))
     code, out = tool("restore", "--state", state, "--settle", "15", "--interval", "3", "--expect-removed", "removed_later",
                      "--expect-added", "added_later", "--expect-lowered", "lowered_later")
     expect("이름을 주면 성공", code == 0)
-    expect("놓친 시각을 알림", "일정 every_two_minutes" in out)
     want = {n: s for n, s in original.items() if n != "removed_later"} | {"added_later": "STOPPED", "lowered_later": "STOPPED"}
     time.sleep(130)
     now = items()
@@ -200,7 +199,7 @@ def scenario():
     global STOPPED
     STOPPED = [p for n, s in statuses().items() if s == "STOPPED" for p in ("--expect-stopped", n)]
     original = statuses()
-    for number, expected in ((signal.SIGTERM, 2), (signal.SIGKILL, -9)):
+    for number, expected in ((signal.SIGTERM, 5), (signal.SIGKILL, -9)):
         state = str(WORK / f"{number.name}.json")
         with subprocess.Popen(pause(state), stdout=subprocess.PIPE, text=True) as child:
             for line in child.stdout:
@@ -214,13 +213,23 @@ def scenario():
             expect("SIGKILL: restore 성공", tool("restore", "--state", state, "--settle", "15")[0] == 0)
         expect(f"{number.name}: 처음 상태", statuses() == original)
 
-    print("5. 시간 초과", flush=True)
+    print("5. 운영자가 끈 것은 말없이 켜지 않는다", flush=True)
+    state = str(WORK / "by-hand.json")
+    expect("pause 성공", tool(*pause(state)[len(command()):])[0] == 0)
+    expect("이름이 다르면 6", tool("restore", "--state", state, "--settle", "15", "--expect-added", "none")[0] == 6)
+    graphql(graphql_stop, i=items()["on_by_hand"]["id"])
+    code, out = tool("restore", "--state", state, "--settle", "15")
+    expect("이름을 알리고 4", code == 4 and "켜지 않았다: 일정 on_by_hand" in out and statuses()["on_by_hand"] == "STOPPED")
+    expect("--turn-on이면 성공", tool("restore", "--state", state, "--settle", "15", "--turn-on", "on_by_hand")[0] == 0)
+    expect("처음 상태", statuses() == original)
+
+    print("6. 시간 초과", flush=True)
     launch_slow()
     code, _ = tool(*pause(str(WORK / "late.json"), "--timeout", "5")[len(command()):])
     expect("시간을 넘기면 3", code == 3)
     expect("시간을 넘겨도 처음 상태", statuses() == original)
 
-    print("6. 멈춤이 덮이는 일이 실제로 생기는지 센다(도구 없이 멈추기만 한다)", flush=True)
+    print("7. 멈춤이 덮이는 일이 실제로 생기는지 센다(도구 없이 멈추기만 한다)", flush=True)
     flipped = 0
     for _ in range(10):
         targets = {n: i["id"] for n, i in items().items() if n.startswith("fast_check")}

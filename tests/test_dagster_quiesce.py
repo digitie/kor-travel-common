@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-"""가짜 Dagster로 멈추기와 되살리기의 실패 경로를 본다. 실제 Dagster 시험은 tests/manual에 있다."""
+"""가짜 Dagster로 멈추기와 되살리기의 실패 경로를 본다. 실제 Dagster 시험은 tests/live에 있다."""
 
 import contextlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -36,8 +36,12 @@ class Fake:
         self.changes = []
         self.runs = []
         self.ticks = {}
+        self.due = []  # 모든 일정의 지나간 시각
         self.fail = {}  # 이름 -> 몇 번 실패할지(-1은 계속)
         self.on = lambda what: None
+        self.loaded = time.time() - 50  # webserver가 목록을 읽은 때
+        self.swap = None  # 코드 서버가 바뀌었지만 webserver가 아직 읽지 않은 새 버전
+        self.can_reload = True
         self.down = 0
         self.missing = 0
         for kind, name, status, default, cron, jobs in (
@@ -82,6 +86,18 @@ class Fake:
         return nodes
 
     def answer(self, query, variables):
+        if "workspaceLocationEntryOrError" in query:
+            return {"workspaceLocationEntryOrError": {
+                "__typename": "WorkspaceLocationEntry", "loadStatus": "LOADED", "updatedTimestamp": self.loaded,
+                "locationOrLoadError": {"__typename": "PythonError" if self.missing else "RepositoryLocation"}}}
+        if "reloadRepositoryLocation" in query:
+            self.on("reload")
+            if self.can_reload:
+                self.loaded = time.time()
+                self.missing = max(0, self.missing - 1)
+                if self.swap:
+                    self.swap()
+            return {"reloadRepositoryLocation": {"__typename": "WorkspaceLocationEntry"}}
         if "repositoriesOrError" in query:
             self.on("catalog")
             nodes = self.nodes()
@@ -101,8 +117,12 @@ class Fake:
             assert "SUSPENDED" in variables["f"]["statuses"] and "SUCCESS" not in variables["f"]["statuses"]
             self.on("runs")
             return {"runsOrError": {"__typename": "Runs", "results": list(self.runs)}}
+        if "beforeTimestamp" in query:
+            ticks = self.ticks.get(variables["s"]["scheduleName"], [])
+            return {"scheduleOrError": {"__typename": "Schedule", "scheduleState": {"ticks": ticks}}}
         if "futureTicks" in query:
-            return {"scheduleOrError": {"__typename": "Schedule", "futureTicks": {"results": [{"timestamp": time.time()}]}}}
+            found = [{"timestamp": t} for t in self.due if variables["c"] <= t < variables["u"]][:variables["n"]]
+            return {"scheduleOrError": {"__typename": "Schedule", "futureTicks": {"results": found}}}
         action = "stop" if "stop" in query else "start"
         assert action in query and "reset" not in query.lower()
         value = variables["v"]
@@ -154,6 +174,8 @@ class Case(unittest.TestCase):
         self.workers = 0
         self.out = ""
         self.enterContext(mock.patch.object(tool.Dagster, "workers", lambda _: self.workers))
+        self.started = time.time() - 100
+        self.enterContext(mock.patch.object(tool.Dagster, "code_server_started", lambda _: self.started))
         self.enterContext(mock.patch.object(tool, "only_one", lambda _: contextlib.nullcontext()))
         self.enterContext(mock.patch.object(tool.signal, "signal", lambda *_: None))
 
@@ -171,6 +193,10 @@ class Case(unittest.TestCase):
 
     def restore(self, *args, timeout="3"):
         return self.call("restore", "--state", str(self.state), "--timeout", timeout, *FAST, *args)
+
+    def replace_code_server(self, swap=lambda: None):
+        """새 컨테이너는 떴지만 webserver에는 옛 목록이 남아 있다."""
+        self.started, self.fake.swap = time.time(), swap
 
     def statuses(self):
         return {name: v["status"] for (loc, _, name), v in self.fake.items.items() if loc == LOC}
@@ -196,7 +222,7 @@ class PauseTest(Case):
         self.assertEqual(self.restore(), 0, self.out)
         self.assertEqual(self.statuses(), self.ORIGINAL)
         self.assertNotIn(("start", "off"), self.fake.changes)
-        self.assertIn("일정 monthly. 필요하면 손으로", self.out)
+        self.assertNotIn("지나간 시각", self.out)
         self.assertEqual(len(self.archived()), 1)
 
     def test_refuses_unknown_stopped_and_changes_nothing(self):
@@ -255,9 +281,11 @@ class PauseTest(Case):
 
     def test_timeout_restores_and_exits_3(self):
         self.fake.runs = [run_row("r1", "monthly_job")]
-        self.assertEqual(self.pause("--timeout", "0.2"), 3)
+        self.fake.due = [time.time() + 0.15]
+        self.assertEqual(self.pause("--timeout", "0.4"), 3)
         self.assertEqual(self.statuses(), self.ORIGINAL)
         self.assertEqual(len(self.archived()), 1)
+        self.assertIn("지나간 시각 1번", self.out)
         self.fake.runs = []
         self.assertEqual(self.pause(), 0, self.out)  # 같은 경로로 다시 시작한다
 
@@ -284,7 +312,8 @@ class PauseTest(Case):
                     self.assertEqual(code, 0)
                     self.restore()
                     break
-                self.assertEqual((step, code), (step, 2))
+                # 첫 요청은 상태 파일을 적기 전이라 멈춘 것이 없다.
+                self.assertEqual((step, code), (step, tool.REFUSED if step == 1 else tool.UNDONE))
                 self.assertEqual(self.statuses(), self.ORIGINAL, f"{error!r} {step}")
                 self.assertFalse(self.state.exists())
             self.assertGreater(step, 10)
@@ -292,7 +321,7 @@ class PauseTest(Case):
     def test_failed_undo_names_what_stays_off(self):
         self.fake.fail = {("stop", "retry_monthly"): -1, ("start", "monthly"): -1}
         with mock.patch.object(tool, "RESTORE_TIMEOUT", 0.3):
-            self.assertEqual(self.pause(), 2)
+            self.assertEqual(self.pause(), tool.LEFT_OFF)
         self.assertIn("꺼진 채 남았다: 일정 monthly\n", self.out)
         self.assertIn("되살리기 실패", self.out)
         self.assertTrue(self.state.exists())
@@ -307,14 +336,14 @@ class PauseTest(Case):
 
         self.fake.on = gone
         with mock.patch.object(tool, "RESTORE_TIMEOUT", 0.3):
-            self.assertEqual(self.pause("--timeout", "0.3"), 2)
+            self.assertEqual(self.pause("--timeout", "0.3"), tool.LEFT_OFF)
         self.assertIn("확인하지 못했다: 감지기 retry_five, 감지기 retry_monthly, 일정 five, 일정 monthly", self.out)
 
     def test_timeout_with_failed_undo_is_not_reported_as_restored(self):
         self.fake.runs = [run_row("r1", "monthly_job")]
         self.fake.fail = {("start", "five"): -1}
         with mock.patch.object(tool, "RESTORE_TIMEOUT", 0.3):
-            self.assertEqual(self.pause("--timeout", "0.1"), 2)
+            self.assertEqual(self.pause("--timeout", "0.1"), tool.LEFT_OFF)
         self.assertIn("꺼진 채 남았다: 일정 five\n", self.out)
 
     def test_second_pause_continues_with_the_first_state(self):
@@ -325,10 +354,73 @@ class PauseTest(Case):
         self.assertEqual(self.state.read_bytes(), before)
         self.assertEqual(self.statuses(), self.PAUSED)
         self.fake.set("off", "RUNNING")
-        self.assertEqual(self.pause(), 2)
+        self.assertEqual(self.pause(), tool.LEFT_OFF)
         self.assertIn("원래 꺼져 있던 것이 켜졌다: 일정 off", self.out)
         self.assertIn("restore --state", self.out)
         self.assertEqual(self.fake.status("off"), "RUNNING")
+
+    def test_other_location_change_ends_at_once_in_both_phases(self):
+        """다른 앱이 그사이 멈추거나 되살리면 기다려도 풀리지 않는다."""
+        for option in ((), ("--long-first",)):
+            with self.subTest(option=option):
+                self.fake.__init__()
+                self.fake.runs = [run_row("long", "monthly_job")]
+
+                def other(what):
+                    if what == "runs":
+                        self.fake.items["other.definitions", "schedule", "other"]["status"] = "STOPPED"
+
+                self.fake.on = other
+                begun = time.monotonic()
+                self.assertEqual(self.pause("--timeout", "60", *option), tool.UNDONE, self.out)
+                self.assertLess(time.monotonic() - begun, 20)
+                self.assertIn("다른 앱의 일정이나 감지기가 바뀌어", self.out)
+                self.assertEqual(self.statuses(), self.ORIGINAL)
+
+    def test_other_location_that_blinks_is_waited_for(self):
+        looks = []
+
+        def blink(what):
+            if what == "catalog" and self.fake.changes:
+                looks.append(1)
+                self.fake.items["other.definitions", "schedule", "other"]["status"] = "STOPPED" if len(looks) == 2 else "RUNNING"
+
+        self.fake.on = blink
+        self.assertEqual(self.pause(), 0, self.out)
+
+    def test_continuing_does_not_hide_what_an_operator_turned_off(self):
+        self.fake.fail = {("start", "monthly"): 10**6}
+        self.assertEqual(self.pause(), 0)
+        self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
+        self.fake.fail = {}
+        self.assertEqual(self.restore("--expect-added", "없는이름"), tool.DIFFERENT)  # 모두 켰지만 파일이 남는다
+        self.fake.set("five", "STOPPED")  # 운영자가 끈다
+        self.fake.changes.clear()
+        self.assertEqual(self.pause(), tool.LEFT_OFF)
+        self.assertIn("이 도구가 끄지 않았는데 꺼져 있다: 일정 five", self.out)
+        self.assertEqual(self.fake.changes, [])
+        self.assertEqual(self.restore(), tool.LEFT_OFF)
+        self.assertIn("켜지 않았다: 일정 five", self.out)
+        self.assertEqual(self.fake.status("five"), "STOPPED")
+        self.assertEqual(self.restore("--turn-on", "없는이름"), tool.LEFT_OFF)
+        self.assertEqual(self.restore("--leave-off", "monthly"), tool.LEFT_OFF)
+        self.assertIn("--leave-off에 적은 것이 켜져 있다", self.out)
+        self.assertEqual(self.fake.changes, [])
+        self.assertEqual(self.restore("--leave-off", "five"), 0, self.out)
+        self.assertEqual(self.fake.status("five"), "STOPPED")
+
+    def test_turn_on_by_name(self):
+        self.assertEqual(self.pause(), 0)
+        self.assertEqual(self.restore("--expect-added", "없는이름"), tool.DIFFERENT)
+        self.fake.set("five", "STOPPED")
+        self.assertEqual(self.restore("--turn-on", "five"), 0, self.out)
+        self.assertEqual(self.statuses(), self.ORIGINAL)
+
+    def test_pause_does_not_continue_after_the_code_server_was_replaced(self):
+        self.assertEqual(self.pause(), 0)
+        self.replace_code_server()
+        self.assertEqual(self.pause(), tool.LEFT_OFF)
+        self.assertIn("코드 서버가 새로 떴다", self.out)
 
     def test_other_location_change_blocks_check(self):
         self.assertEqual(self.pause(), 0, self.out)
@@ -372,9 +464,11 @@ class RestoreTest(Case):
     def test_twice_changes_nothing(self):
         self.assertEqual(self.restore(), 0)
         self.fake.changes.clear()
-        self.fake.set("five", "STOPPED")
         self.assertEqual(self.restore(), 0)
         self.assertIn("이미 되살렸다", self.out)
+        self.fake.set("five", "STOPPED")
+        self.assertEqual(self.restore(), tool.LEFT_OFF)
+        self.assertIn("꺼진 채 남았다: 일정 five\n", self.out)
         self.assertEqual(self.fake.changes, [])
 
     def test_stale_stop_after_start_is_started_again(self):
@@ -393,12 +487,35 @@ class RestoreTest(Case):
 
     def test_waits_until_the_new_code_server_is_loaded(self):
         self.fake.missing, self.fake.down = 3, 2
+        self.replace_code_server()
         self.assertEqual(self.restore(), 0, self.out)
         self.assertEqual(self.statuses(), self.ORIGINAL)
 
+    def lower_monthly(self):
+        self.fake.items[LOC, "schedule", "monthly"]["default"] = "STOPPED"
+        self.fake.add("schedule", "new", "STOPPED", "STOPPED", "0 0 * * *", ["n"])
+
+    def test_old_list_is_read_again_before_anything_is_started(self):
+        order = []
+        self.fake.on = order.append
+        self.replace_code_server(self.lower_monthly)
+        self.assertEqual(self.restore("--expect-lowered", "monthly", "--expect-added", "new"), 0, self.out)
+        self.assertLess(order.index("reload"), order.index("start five"))
+        self.assertNotIn("start monthly", order)
+        self.assertEqual(self.fake.status("monthly"), "STOPPED")
+
+    def test_nothing_is_started_while_only_the_old_list_is_visible(self):
+        self.replace_code_server(self.lower_monthly)
+        self.fake.can_reload = False
+        self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
+        self.assertEqual(self.fake.changes, [])
+        self.assertIn("새 목록을 확인하지 못해 아무것도 켜지 않았다", self.out)
+        self.assertIn("꺼진 채 남았다: 감지기 retry_five, 감지기 retry_monthly, 일정 five, 일정 monthly", self.out)
+        self.assertTrue(self.state.exists())
+
     def test_failed_start_names_it_and_can_be_repeated(self):
         self.fake.fail = {("start", "retry_five"): -1}
-        self.assertEqual(self.restore(timeout="0.3"), 2)
+        self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
         self.assertIn("꺼진 채 남았다: 감지기 retry_five\n", self.out)
         self.assertIn("boom", self.out)
         self.assertEqual(self.fake.status("monthly"), "RUNNING")
@@ -407,17 +524,56 @@ class RestoreTest(Case):
 
     def test_lowered_default_stays_off_and_needs_its_name(self):
         self.fake.items[LOC, "schedule", "monthly"]["default"] = "STOPPED"
-        self.assertEqual(self.restore(), 2)
+        self.assertEqual(self.restore(), tool.DIFFERENT)
         self.assertIn("--expect-lowered와 다르다. 실제: 일정 monthly", self.out)
         self.assertEqual(self.statuses(), self.ORIGINAL | {"monthly": "STOPPED"})
         self.assertEqual(self.restore("--expect-lowered", "monthly"), 0, self.out)
         self.assertEqual(self.fake.status("monthly"), "STOPPED")
 
+    def test_started_from_the_old_list_is_stopped_when_the_new_default_appears(self):
+        def load(what):
+            if what == "start five":  # 확인한 뒤에 한 번 더 바뀌는 드문 경우
+                self.fake.items[LOC, "schedule", "monthly"]["default"] = "STOPPED"
+
+        self.fake.on = load
+        self.assertEqual(self.restore("--expect-lowered", "monthly"), 0, self.out)
+        self.assertIn(("start", "monthly"), self.fake.changes)
+        self.assertEqual(self.fake.status("monthly"), "STOPPED")
+
+    def test_lowered_default_left_on_by_someone_else_fails(self):
+        self.fake.items[LOC, "schedule", "monthly"]["default"] = "STOPPED"
+        self.fake.set("monthly", "RUNNING")
+        self.assertEqual(self.restore("--expect-lowered", "monthly"), tool.DIFFERENT)
+        self.assertIn("내렸는데 켜져 있다. 멈춘 뒤 다시 한다: 일정 monthly", self.out)
+
+    def test_missed_times_start_after_the_last_tick(self):
+        now = time.time()
+        self.fake.due = [now + 0.02, now + 0.04]
+        self.fake.ticks = {"five": [{"status": "SUCCESS", "timestamp": now + 0.03 - 1}],
+                           "monthly": [{"status": "SUCCESS", "timestamp": now + 0.05 - 1}]}
+        time.sleep(0.1)
+        self.assertEqual(self.restore(), 0)
+        self.assertRegex(self.out, "지나간 시각 1번, 마지막 .*: 일정 five")
+        self.assertNotRegex(self.out, "지나간 시각 .*일정 monthly")
+
+    def test_more_missed_times_than_the_limit(self):
+        self.fake.due = [time.time() + n / 1e4 for n in range(200)]
+        time.sleep(0.1)
+        self.assertEqual(self.restore(), 0)
+        self.assertIn("지나간 시각 100번 넘게: 일정 five", self.out)
+
+    def test_refusal_names_what_is_off(self):
+        saved = json.loads(self.state.read_text(encoding="utf-8"))
+        self.state.write_text(json.dumps(saved | {"taken_at": time.time() - 200000}), encoding="utf-8")
+        for call in (self.restore, self.pause):
+            self.assertEqual(call(), tool.LEFT_OFF)
+            self.assertIn("꺼진 채 남았다: 감지기 retry_five, 감지기 retry_monthly, 일정 five, 일정 monthly", self.out)
+
     def test_removed_and_added_names(self):
         del self.fake.items[LOC, "schedule", "off"]
         self.fake.add("schedule", "new", "STOPPED", "STOPPED", "0 0 * * *", ["n"])
         self.fake.add("sensor", "new_retry", "RUNNING", "RUNNING", None, ["n"])
-        self.assertEqual(self.restore(), 2)
+        self.assertEqual(self.restore(), tool.DIFFERENT)
         self.assertEqual(self.fake.status("monthly"), "RUNNING")
         names = ["--expect-removed", "off", "--expect-added", "new", "--expect-added", "new_retry"]
         self.assertEqual(self.restore(*names), 0, self.out)
@@ -426,7 +582,7 @@ class RestoreTest(Case):
     def test_running_name_that_disappeared_and_new_running_schedule_fail(self):
         del self.fake.items[LOC, "schedule", "five"]
         self.fake.add("schedule", "new", "RUNNING", "RUNNING", "0 0 * * *", ["n"])
-        self.assertEqual(self.restore("--expect-removed", "five", "--expect-added", "new"), 2)
+        self.assertEqual(self.restore("--expect-removed", "five", "--expect-added", "new"), tool.DIFFERENT)
         self.assertIn("켜져 있던 것이 없어졌다: 일정 five", self.out)
         self.assertIn("새로 생긴 일정이 켜져 있다", self.out)
 
@@ -434,10 +590,11 @@ class RestoreTest(Case):
         self.fake.set("off", "RUNNING", explicit=False)
         self.assertEqual(self.restore(), 0, self.out)
         self.assertEqual(self.fake.status("off"), "STOPPED")
+        self.assertIn("원래 꺼져 있어 끈 것: 일정 off", self.out)
 
     def test_someone_turned_on_an_originally_off_schedule(self):
         self.fake.set("off", "RUNNING")
-        self.assertEqual(self.restore(), 2)
+        self.assertEqual(self.restore(), tool.DIFFERENT)
         self.assertIn("누가 켰는지 확인한다: 일정 off", self.out)
         self.assertEqual(self.fake.status("off"), "RUNNING")
 
@@ -445,9 +602,9 @@ class RestoreTest(Case):
         saved = json.loads(self.state.read_text(encoding="utf-8"))
         for change in ({"taken_at": time.time() - 200000}, {"location": "x"}, {"saved": []}, {"saved": [{}]}, {"format": "v0"}):
             self.state.write_text(json.dumps(saved | change), encoding="utf-8")
-            self.assertEqual(self.restore(), 2)
+            self.assertEqual(self.restore(), tool.LEFT_OFF)
         self.state.write_text("{", encoding="utf-8")
-        self.assertEqual(self.restore(), 2)
+        self.assertEqual(self.restore(), tool.LEFT_OFF)
         self.assertEqual(self.fake.changes, [])
 
 
@@ -455,6 +612,32 @@ class FileTest(unittest.TestCase):
     def test_verdict_copy_matches_the_package(self):
         source = ROOT / "packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py"
         self.assertEqual(tool.hashlib.sha256(source.read_bytes()).hexdigest(), tool.VERDICT_SHA256)
+
+    def test_missing_pair_file_is_not_a_failed_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            alone = Path(folder) / "dagster_quiesce.py"
+            alone.write_bytes((ROOT / "tools/dagster_quiesce.py").read_bytes())
+            done = subprocess.run([sys.executable, str(alone), "--location", "x", "status"], capture_output=True, check=False)
+            self.assertEqual(done.returncode, tool.REFUSED)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux 서버에서만 쓴다")
+    def test_closed_output_does_not_change_the_exit_code(self):
+        program = ("import sys;sys.path.insert(0,sys.argv[1]);import dagster_quiesce as t\n"
+                   "t.cmd_status=lambda d,a:[t.say('x'*70000) for _ in range(5)] and 0\n"
+                   "sys.exit(t.main(['--location','x','status']))")
+        with subprocess.Popen([sys.executable, "-c", program, str(ROOT / "tools")], stdout=subprocess.PIPE) as child:
+            child.stdout.close()
+            self.assertEqual(child.wait(20), 0)
+
+    def test_code_server_start_time(self):
+        for text, expected in (("true 2026-12-25T10:00:00.123456789Z", 1798192800.123456), ("false 2026-12-25T10:00:00Z", None),
+                               ("true 2026-12-25T10:00:00Z", 1798192800.0), ("", None)):
+            with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(stdout=text)):
+                dagster = tool.Dagster(tool.DEFAULT_URL, LOC, "c")
+                if expected is None:
+                    self.assertRaises(tool.TransientError, dagster.code_server_started)
+                else:
+                    self.assertAlmostEqual(dagster.code_server_started(), expected, 5)
 
     def test_address_must_be_local(self):
         for url in ("https://127.0.0.1/graphql", "http://example.com/graphql"):
@@ -468,7 +651,7 @@ class FileTest(unittest.TestCase):
         with tool.only_one(LOC), tool.only_one("another"):
             pass
         program = ("import signal,sys,time;signal.signal(signal.SIGHUP,signal.SIG_DFL);sys.path.insert(0,sys.argv[1]);import dagster_quiesce as t\n"
-                   "def slow(d,a):\n print('ready',flush=True)\n try: time.sleep(20)\n"
+                   "def slow(d,a):\n try: print('ready',flush=True); time.sleep(20)\n"
                    " except t.Interrupted: print('caught',flush=True); raise\n"
                    "t.cmd_restore=slow;sys.exit(t.main(['--location','sig','restore','--state','/x']))")
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
@@ -477,6 +660,19 @@ class FileTest(unittest.TestCase):
                 child.send_signal(number)
                 self.assertIn("caught", child.stdout.read())
                 self.assertEqual(child.wait(10), 2)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux 서버에서만 쓴다")
+    def test_second_signal_does_not_stop_the_undo(self):
+        program = ("import os,signal,sys;signal.signal(signal.SIGHUP,signal.SIG_DFL);sys.path.insert(0,sys.argv[1])\n"
+                   "import dagster_quiesce as t\n"
+                   "def slow(d,a):\n try:\n  signal.pthread_sigmask(signal.SIG_BLOCK,t._signals())\n"
+                   "  os.kill(os.getpid(),signal.SIGHUP);os.kill(os.getpid(),signal.SIGTERM)\n"
+                   "  signal.pthread_sigmask(signal.SIG_UNBLOCK,t._signals());sum(range(10**6))\n"
+                   " except t.Interrupted:\n  sum(range(10**6));print('undone',flush=True);return 2\n"
+                   "t.cmd_pause=slow;sys.exit(t.main(['--location','two','--code-server','c','pause','--state','/x']))")
+        for _ in range(5):
+            done = subprocess.run([sys.executable, "-c", program, str(ROOT / "tools")], capture_output=True, text=True)
+            self.assertEqual((done.stdout, done.returncode), ("undone\n", 2), done.stderr)
 
 
 if __name__ == "__main__":
