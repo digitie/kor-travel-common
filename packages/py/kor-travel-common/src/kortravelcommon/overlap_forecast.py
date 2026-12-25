@@ -329,6 +329,8 @@ def _daily(job: PlannedJob, start: datetime, days: int) -> bool:
 
 _LATE = int(LONG_WAIT.total_seconds())
 _END = 1 << 62
+_INSIDE: tuple[int, int, list[Span]] = (-1, -1, [])
+"""앞의 회차 때문에 달라지는 동안에 든 회차."""
 
 
 @dataclass(slots=True)
@@ -372,19 +374,21 @@ class World:
     계산한 답과 같다. 자리가 넉넉하고 줄도 없던 때에 들고 나는 회차는 다른 수집을 늦추지도 많이
     겹치지도 않으므로 계산하지 않고 넘어간다. 만든 뒤에는 수집마다 뺀 답을 한 번 적어 둘 뿐이라 여러
     스레드가 함께 물어도 된다.
-    ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다.
+    ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다. ``keys``를 주면 ``found``에 그 수집만 둔다.
+    늦게 시작하는 날의 비율(``late``)은 늘 모든 수집의 것이다.
     """
 
     def __init__(
         self, jobs: Iterable[PlannedJob], start: datetime, days: int, *,
         total: int | None, limit: int, off: Iterable[PlannedJob] = (), repeats: int = REPEATS,
-        stop: Callable[[], bool] | None = None,
+        keys: Collection[Key] | None = None, stop: Callable[[], bool] | None = None,
     ) -> None:
         if limit < 2:
             raise ValueError("겹침 기준은 2 이상이어야 합니다.")
         self.start, self.days, self.limit, self.repeats = start, days, limit, repeats
         self._table = table = _Table(jobs, start, days, total, off)
-        tally = _Tally(table, limit, [True] * len(table.jobs))
+        wanted = [keys is None or job.key in keys for job in table.jobs]
+        some, tally = any(wanted), _Tally(table, limit, wanted)
         self._played: list[_Played] = []
         self._gone: dict[int, list[_Gone]] = {}
         queue = table.queue()
@@ -405,7 +409,7 @@ class World:
                     ran.append(i)
                 if len(runs) > 1:  # 혼자 돌면 줄도 없다.
                     late += _late(runs, first, last)
-                if top >= limit:
+                if some and top >= limit:
                     tally.crowd(runs, repeat, crowded)
             late.sort()
             self._played.append(_Played(lengths, cuts, late, began, ended, ran))
@@ -415,14 +419,22 @@ class World:
             len({(fire - first) // 86400 for fire in moments if first <= fire < last})
             for moments in table.mine
         ]
+        self.late = self._late({})
         self.found: dict[Key, Forecast] = {}
         for i, job in enumerate(table.jobs):
-            if (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None:
+            if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None:
                 self.found[job.key] = seen
 
     def knows(self, job: PlannedJob) -> bool:
         """`change`로 물을 수 있는 수집인지."""
         return is_brief(job) or any(item.key == job.key for item in self._table.jobs)
+
+    def say(self, key: Key, share: float) -> str | None:
+        """그 수집이 도는 날 가운데 비율을 말로 바꾼다."""
+        table = self._table
+        i = next(i for i, job in enumerate(table.jobs) if job.key == key)
+        fires = _Tally(table, self.limit, ()).forecast(table.jobs[i], i, table.mine[i], 1)
+        return fires.say(share) if fires is not None else None
 
     def change(
         self, job: PlannedJob, *, stop: Callable[[], bool] | None = None
@@ -484,7 +496,7 @@ class World:
                 if not any(waits.meets(when, until) for waits in held):
                     continue
                 if when < done:
-                    gone.moved[when] = when, -1, []
+                    gone.moved[when] = _INSIDE
                     continue
                 cut = self._cut(cuts, when, mine)
                 since = cuts.times[cut] if cut >= 0 else -1

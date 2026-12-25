@@ -164,8 +164,8 @@ _COUNT_SECONDS = 180.0
 """창 하나의 겹침을 이만큼 세도 끝나지 않으면 그만둔다(초)."""
 _LEFT_SECONDS = 15.0
 """창이 이만큼 다시 묻지 않으면 닫힌 것으로 보고 계산을 그만둔다(초)."""
-_COUNTED_SECONDS = 60.0
-"""다 센 창의 답을 다시 쓰는 시간(초)."""
+_COUNTED_SECONDS = 5.0
+"""다 센 창의 답을 다시 쓰는 시간(초). 그림까지 들어 하나가 1MB쯤이라 오래 쥐지 않는다."""
 _FAILED_SECONDS = 5.0
 """세지 못한 창의 답을 다시 쓰는 시간(초). 지나고 물으면 다시 센다."""
 _RECORD_SECONDS = 3600.0
@@ -456,12 +456,18 @@ class _Server:
     ) -> list[PlannedRun]:
         """그날의 회차. ``slow``를 주면 그 수집 둘레만 오래 걸릴 때로 센다."""
         asked = (day, slow, span)
-        if asked not in self._plans:
-            self._plans[asked] = (
+        found = self._plans.get(asked)
+        if found is None:
+            found = (
                 self.plan_with(self.jobs, day, slow, span) if slow is None
                 else self.near(self.jobs, day, slow, span)
             )
-        return self._plans[asked]
+            if span == _WEEK:  # 창 하나의 한 주는 크다. 마지막 것만 둔다.
+                for old in list(self._plans):
+                    if old[2] == _WEEK:
+                        self._plans.pop(old, None)
+            self._plans[asked] = found
+        return found
 
     def forecast(
         self, jobs: Sequence[PlannedJob], start: datetime, days: int,
@@ -478,6 +484,7 @@ class _Server:
         known = {job.key for job in self.jobs}
         return World(
             self.jobs, start, _FORECAST_DAYS, total=self.total, limit=self.limit, stop=stop,
+            keys={key for key in known if key[0] == location},
             off=[
                 planned_job(item, self.seconds, limits=self.limits) for item in self.schedules
                 if item.location == location and (item.location, item.name) not in known
@@ -532,7 +539,7 @@ class _Outlook:
             self._later = {}  # 두 벌을 함께 들고 있지 않는다.
             found = World(
                 [replace(item, samples=()) for item in server.jobs], start, days,
-                total=server.total, limit=server.limit, repeats=1,
+                total=server.total, limit=server.limit, repeats=1, keys=(),
             )
             self._later = {start: found}
         return found
@@ -1854,9 +1861,7 @@ class CollectionConsole:
     ) -> _Count:
         """그 주기의 겹침을 세는 일. 이미 세고 있거나 방금 셌으면 그것이다."""
         now = monotonic()
-        for key, old in list(self._counts.items()):
-            if old.expired(now):
-                del self._counts[key]
+        self._forget_counts()
         key, day = (spec.schedule, after), _midnight(self._now())
         count = self._counts.get(key)
         if count is None or not count.holds(schedules, self._limits.last, day):
@@ -1867,6 +1872,12 @@ class CollectionConsole:
         count.askers.add(actor)
         count.asked = now
         return count
+
+    def _forget_counts(self) -> None:
+        now = monotonic()
+        for key, old in list(self._counts.items()):
+            if old.expired(now):
+                del self._counts[key]
 
     async def _count(self, spec: CollectionSpec, after: str, count: _Count) -> _Found | None:
         steps: dict[str, float] = {}
@@ -1895,6 +1906,7 @@ class CollectionConsole:
             return None
         finally:
             count.ended = monotonic()
+            asyncio.get_running_loop().call_later(_COUNTED_SECONDS + 1, self._forget_counts)
             _STEPS.reset(token)
             _slow("collection_preview 겹침", began, steps)
 
@@ -2085,19 +2097,19 @@ class CollectionConsole:
         self, server: _Server, before: _Outlook, after: Mapping[tuple[str, str], float],
     ) -> list[OpsScheduleIssue]:
         """이 주기 때문에 눈에 띄게 더 자주 줄을 서는 다른 수집."""
+        world = before.world
+        assert world is not None
         found = [
-            (late, key) for key, late in after.items()
-            if late - before.found[key].late >= _MUCH_MORE
+            (late, key) for key, late in after.items() if late - world.late[key] >= _MUCH_MORE
         ]
         if not found:
             return []
         found.sort(reverse=True)
         told = []
         for late, key in found[:3]:
-            old = before.found[key]
-            was = old.say(old.late)
+            was = world.say(key, world.late[key])
             told.append(
-                f"{self._label(server, key)} {old.say(late)}"
+                f"{self._label(server, key)} {world.say(key, late)}"
                 + (f"(전에는 {was})" if was else "")
             )
         more = f" 외 {len(found) - 3}개" if len(found) > 3 else ""

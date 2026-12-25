@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from time import monotonic, sleep
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 import pytest
@@ -1481,6 +1481,58 @@ async def test_validate_and_observe(world: World) -> None:
     record.actor = "lee"
     found = await console.observe(record)
     assert found is not None and found.result == "unknown"
+
+
+async def test_saving_before_the_overlap_is_known_leaves_a_mark(world: World) -> None:
+    """겹침을 보지 못하고 저장한 것이 나중에 겹침이 없었던 것으로 읽히지 않는다."""
+    records: list[Any] = []
+
+    class Audit:
+        async def list_for_target(self, *_args: Any, **_kwargs: Any) -> tuple[list[Any], None]:
+            return records, None
+
+    console = world.console(audit=Audit())
+    request = _request("ferry", "5 3 * * *")
+
+    def told(value: object) -> OpsActionRequest:
+        return request.model_copy(update={"params": {**request.params, "overlap": value}})
+
+    for value in ("done", "", None, 1, ["pending"]):
+        assert console.validate(told(value)) == "BAD_PARAMS"
+    assert console.validate(told("failed")) is None
+    asked = told("pending")
+    assert console.validate(asked) is None
+    done = await console.execute(ACCESS, asked)
+    assert done.result == "accepted" and done.effect is not None
+    assert done.effect["overlap"] == "pending"
+    seen = await console.observe(cast("Any", SimpleNamespace(
+        target_id="ferry", actor="kim", created_at=datetime.now(UTC) - timedelta(seconds=5),
+        action=asked.action, params=dict(asked.params),
+    )))
+    assert seen is not None and seen.effect == done.effect
+    for effect in (done.effect, {k: v for k, v in done.effect.items() if k != "overlap"}):
+        records.append(SimpleNamespace(
+            created_at=datetime.now(UTC), actor="kim", reason=None, result="accepted",
+            effect=effect,
+        ))
+    changes = (await _get(console, "/collections/ferry"))["changes"]
+    assert [change["overlap"] for change in changes] == ["pending", None]
+
+
+async def test_finished_windows_are_not_kept(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """다 센 창의 답과 한 주의 회차는 커서 오래 쥐지 않는다."""
+    monkeypatch.setattr(collection_console, "_COUNTED_SECONDS", 0.05)
+    console = world.console()
+    for name in ("ferry", "rest"):
+        await _get(console, f"/collections/{name}/preview?cron=15 */4 * * *")
+    assert console._planned is not None
+    weeks = [asked for asked in console._planned._plans if asked[2] == collection_console._WEEK]
+    assert len(weeks) == 1
+    async with asyncio.timeout(5):
+        while console._counts:
+            await asyncio.sleep(0.05)
 
 
 SCAN = SensorCollection(

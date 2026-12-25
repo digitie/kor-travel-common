@@ -515,3 +515,16 @@ def test_the_month_ahead_matches_one_full_calculation() -> None:
             assert new == old
             seen += len(new)
     assert seen > 50
+
+
+def test_asking_for_some_collections_leaves_the_rest_of_the_answer_alone() -> None:
+    whole = World(KNOWN, DAYS[0], 4, total=LIMIT, limit=LIMIT, repeats=4)
+    wanted = {job.key for job in KNOWN[::3]}
+    some = World(KNOWN, DAYS[0], 4, total=LIMIT, limit=LIMIT, repeats=4, keys=wanted)
+    assert some.found == {key: item for key, item in whole.found.items() if key in wanted}
+    assert some.late == whole.late == {key: item.late for key, item in whole.found.items()}
+    for key, item in whole.found.items():
+        assert some.say(key, item.late) == item.say(item.late)
+    for job in KNOWN[:6]:
+        changed = replace(job, cron="26 */4 * * *")
+        assert some.change(changed) == whole.change(changed)

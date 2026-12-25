@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+from array import array
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -149,8 +150,7 @@ class Periods:
     __slots__ = ("ends", "starts")
 
     def __init__(self) -> None:
-        self.starts: list[int] = []
-        self.ends: list[int] = []
+        self.starts, self.ends = array("q"), array("q")  # 수만 개를 쥐고 있어 목록보다 작게 둔다.
 
     def add(self, start: int, end: int) -> None:
         """앞의 것과 맞닿아도 잇지 않는다. 그 순간에 자리가 났다가 다시 찼다는 뜻이다."""
@@ -195,7 +195,7 @@ class Cuts:
     """그 순간에 이만큼 돌고 있었으면 끊지 않는다. 겹친 구간을 나누지 않기 위해서다."""
     rooms: Rooms | None = None
     """주면 자리가 없던 동안도 적는다."""
-    times: list[int] = field(default_factory=list)
+    times: array[int] = field(default_factory=lambda: array("q"))
     running: list[tuple[int, ...]] = field(default_factory=list)
     """그때 돌던 수집(`RunQueue`의 표기). 앞으로의 계산은 이것과 남은 회차로만 정해진다."""
 
@@ -276,7 +276,7 @@ class RunQueue:
         running: list[int] = []
         found: list[Span] = []
         top = busy = 0
-        marks = cuts.times if cuts is not None else []
+        marks = cuts.times if cuts is not None else ()
         most = cuts.limit if cuts is not None else -1
         rooms = cuts.rooms if cuts is not None else None
         since = [0] * (len(sizes) + 1)  # 묶음마다 자리가 다 찬 때.
@@ -299,8 +299,10 @@ class RunQueue:
                 now >= after and not waiting and before_now < most and busy <= _CUT_RUNNING
                 and cuts is not None
             ):
-                marks.append(now)
-                cuts.running.append(tuple(sorted(running)))
+                state, states = tuple(sorted(running)), cuts.running
+                cuts.times.append(now)
+                # 긴 수집이 도는 동안은 앞의 때와 같다. 같은 것을 여러 벌 두지 않는다.
+                states.append(states[-1] if states and states[-1] == state else state)
                 after = now + _CUT_GAP
             # 줄이 비어 있으면 온 차례대로 바로 시작해 본다.
             fresh = not waiting
