@@ -159,7 +159,7 @@ export function isOverlapUnknown(crowded: number | null, often: OpsCollection["o
 
 export type OverlapState = "done" | "pending" | "failed";
 
-/** 미리 보기가 겹침까지 다 계산했는지. 값이 없는 옛 서버는 다 계산한 뒤에만 답한다. */
+/** 미리 보기가 겹침까지 다 계산했는지. 값이 없으면 다 계산한 답이다. */
 export const overlapState = (preview: { overlap?: OverlapState | null } | undefined): OverlapState => preview?.overlap ?? "done";
 
 /** 겹침을 모르는 채 저장한 변경에 붙이는 글. 겹침이 없었던 것으로 읽히지 않게 한다. */

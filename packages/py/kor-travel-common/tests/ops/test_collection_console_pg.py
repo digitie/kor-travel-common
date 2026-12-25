@@ -1533,6 +1533,27 @@ async def test_opening_a_window_prepares_the_next_choice(world: World) -> None:
     assert await _get(console, path) == await _get(world.console(), path)
 
 
+async def test_counting_ahead_never_keeps_replaced_values(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """세는 사이 다시 세기 시작했으면 옛 자료로 미리 세지 않는다."""
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    real = console._preview
+
+    def replaced(*args: Any) -> Any:
+        found = real(*args)
+        assert console._outlook is not None
+        console._outlook = replace(console._outlook, world=None)
+        return found
+
+    monkeypatch.setattr(console, "_preview", replaced)
+    query = OpsReadQuery(ACCESS, {"schedule": "ferry"}, {"cron": ["15 */4 * * *"]})
+    assert (await _asking(console, query)).overlap == "done"
+    assert console._easing is None
+
+
 async def test_an_overlap_that_cannot_be_judged_ends(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
