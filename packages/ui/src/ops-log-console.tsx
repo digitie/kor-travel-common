@@ -341,7 +341,7 @@ function Filters({
       </div>
       {isValidRequestId(id) && (
         <button type="button" className="btn direct" onClick={() => pick()}>
-          요청 ID로 타임라인 열기
+          요청 번호로 타임라인 열기
         </button>
       )}
       {/* 선택 집계의 자릿수와 줄 수가 바뀌어도 검색 입력은 같은 위치에 둔다. */}
@@ -431,7 +431,7 @@ function LogList({
                 <span>시각 (KST)</span>
                 <span>수준</span>
                 <span>메시지</span>
-                <span>요청 ID</span>
+                <span>요청 번호</span>
               </div>
               {rows.map((row) => (
                 <Row

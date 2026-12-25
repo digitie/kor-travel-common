@@ -25,7 +25,7 @@ type Load = OpsLogConsoleProps["loadTimeline"];
 it("유효하지 않은 경로 ID는 조회하거나 그대로 표시하지 않는다", () => {
   const load = vi.fn<Load>();
   render(<OpsRequestTimelineScreen requestId="../private" loadTimeline={load} />);
-  expect(screen.getByRole("alert")).toHaveTextContent("요청 ID");
+  expect(screen.getByRole("alert")).toHaveTextContent("요청 번호");
   expect(document.body).not.toHaveTextContent("private");
   expect(screen.queryByRole("button")).toBeNull();
   expect(load).not.toHaveBeenCalled();

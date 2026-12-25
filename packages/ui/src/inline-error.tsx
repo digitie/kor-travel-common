@@ -6,23 +6,22 @@ import type * as React from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
 import type { HumanError } from "./human-error.js";
+import { RequestIdNote } from "./request-id-note.js";
 import { cn } from "./utils.js";
 
 export type InlineErrorProps = Omit<React.ComponentProps<"div">, "children" | "title"> & {
   error: HumanError;
   /** 원문 접힘 영역의 열기 문구. */
   detailsLabel?: string;
-  requestIdLabel?: string;
 };
 
 /**
- * 실패를 방금 누른 동작 옆에 보인다(모달·폼 안). 제목·안내와 요청 ID는 바로 보이고, 원문은
+ * 실패를 방금 누른 동작 옆에 보인다(모달·폼 안). 제목·안내와 요청 번호는 바로 보이고, 원문은
  * 접힌 영역에 남긴다. 토스트처럼 사라지지 않으므로 운영자가 원문을 복사할 수 있다.
  */
 export function InlineError({
   error,
   detailsLabel = "자세히",
-  requestIdLabel = "요청 ID",
   className,
   ...props
 }: InlineErrorProps) {
@@ -32,9 +31,7 @@ export function InlineError({
       <AlertDescription>
         <p>{error.hint}</p>
         {error.requestId ? (
-          <p data-slot="inline-error-request-id" className="font-mono text-kt-2xs break-all">
-            {requestIdLabel}: {error.requestId}
-          </p>
+          <RequestIdNote id={error.requestId} data-slot="inline-error-request-id" />
         ) : null}
         {error.raw ? (
           <details data-slot="inline-error-raw" className="mt-1">

@@ -40,7 +40,7 @@ export function OpsRequestTimelineScreen({ requestId, loadTimeline, links, class
     return reader.loadTimeline(requestId, signal);
   }, { enabled: valid });
 
-  if (!valid) return <OpsListError message="UUID v4·v7 또는 ULID 형식의 요청 ID가 필요합니다." />;
+  if (!valid) return <OpsListError message="UUID v4·v7 또는 ULID 형식의 요청 번호가 필요합니다." />;
   return (
     <RequestTimeline
       data={query.data?.data}
@@ -122,7 +122,7 @@ function TimelineBody({ data, isLoading, partial, children }: {
   if (!data.items.length) {
     return (
       <p data-slot="ops-timeline-empty" className="text-sm text-muted-foreground">
-        {partial ? "가져온 앱에는 이 요청 ID로 기록된 항목이 없습니다." : "이 요청 ID로 기록된 항목이 없습니다."}
+        {partial ? "가져온 앱에는 이 요청 번호로 기록된 항목이 없습니다." : "이 요청 번호로 기록된 항목이 없습니다."}
       </p>
     );
   }

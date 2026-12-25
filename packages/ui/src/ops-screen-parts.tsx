@@ -15,6 +15,8 @@ import { useOpsActionStateStore } from "./ops-action-state.js";
 import { KstTime } from "./ops-time.js";
 import { redactText } from "./ops-redaction.js";
 import type { OpsTone } from "./ops-status.js";
+import { RequestIdNote } from "./request-id-note.js";
+import { splitRequestId } from "./request-id.js";
 import { Button } from "./button.js";
 import { cn } from "./utils.js";
 
@@ -267,7 +269,7 @@ export type OpsScreenFallbackDetailProps = {
   /** 오류 제목(예: "작업 목록을 불러오지 못했습니다"). 있으면 `error`는 그 아래 본문이 된다. */
   title?: string | null;
   /**
-   * 긴 상세(서버 사유·요청 ID 등 여러 줄). 접힌 "자세히" 안에 줄바꿈을 보존해 그린다. 앱이 이미 가린 값만 넘긴다 —
+   * 긴 상세(서버 사유·요청 번호 등 여러 줄). 접힌 "자세히" 안에 줄바꿈을 보존해 그린다. 앱이 이미 가린 값만 넘긴다 —
    * 그래도 비밀처럼 보이는 조각은 `redactText`로 한 번 더 가린다.
    */
   detail?: string | null;
@@ -277,13 +279,15 @@ export type OpsScreenFallbackDetailProps = {
 export function OpsScreenFallback({ loading, error, onRetry, slot, title, detail }: OpsScreenStateProps & OpsScreenFallbackDetailProps & { slot: string }) {
   if (error) {
     const extra = detail ? redactText(detail) : "";
+    const { message, requestId } = splitRequestId(error);
     return (
       <div role="alert" data-slot={`${slot}-error`} className="grid gap-2 rounded-lg border border-kt-border p-4 text-sm">
         {title && <p data-slot={`${slot}-error-title`} className="font-medium text-destructive [overflow-wrap:anywhere]">{title}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn("min-w-0 [overflow-wrap:anywhere]", title ? "text-foreground" : "text-destructive")}>{redactText(error)}</span>
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", title ? "text-foreground" : "text-destructive")}>{redactText(message)}</span>
           {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>다시 시도</Button>}
         </div>
+        {requestId && <RequestIdNote id={requestId} />}
         {extra && (
           <details data-slot={`${slot}-error-detail`} className="min-w-0">
             <summary className="w-fit cursor-pointer content-center text-xs max-md:min-h-11 pointer-coarse:min-h-11 text-muted-foreground">자세히</summary>

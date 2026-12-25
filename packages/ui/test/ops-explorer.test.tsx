@@ -115,7 +115,7 @@ describe("호출 표", () => {
   });
 
   it.each(["00000a02-1234-4123-8123-abcdefabcdef", "00000a02-1234-7123-8123-abcdefabcdef",
-    "01JABC01012345678DEFABCDEF"])("인바운드 링크·JSON과 복사본에 같은 요청 ID를 쓴다: %s", async request_id => {
+    "01JABC01012345678DEFABCDEF"])("인바운드 링크·JSON과 복사본에 같은 요청 번호를 쓴다: %s", async request_id => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const row = { request_log_id: "q1", request_id, at: AT, method: "GET", route: "/v1", status: 200, duration_ms: 1 };
@@ -284,7 +284,7 @@ describe("요청 탐색기", () => {
   it("잘못된 값은 오류를 알리고, 올바른 값은 공백을 지워 연다", () => {
     const onOpen = vi.fn();
     render(<RequestExplorer onOpen={onOpen} />);
-    const input = screen.getByLabelText("요청 ID");
+    const input = screen.getByLabelText("요청 번호");
     fireEvent.change(input, { target: { value: "not-an-id" } });
     fireEvent.click(screen.getByRole("button", { name: "타임라인 보기" }));
     expect(onOpen).not.toHaveBeenCalled();
@@ -336,7 +336,7 @@ describe("요청 타임라인", () => {
     const { container, rerender } = render(<RequestTimeline data={null} isLoading />);
     expect(container.querySelector('[data-slot="ops-timeline-loading"]')).not.toBeNull();
     rerender(<RequestTimeline data={{ request_id: "r", items: [] }} />);
-    expect(container.querySelector('[data-slot="ops-timeline-empty"]')?.textContent).toBe("이 요청 ID로 기록된 항목이 없습니다.");
+    expect(container.querySelector('[data-slot="ops-timeline-empty"]')?.textContent).toBe("이 요청 번호로 기록된 항목이 없습니다.");
     rerender(<RequestTimeline data={null} isError />);
     expect(screen.getByRole("alert").textContent).toContain("요청 타임라인을 불러오지 못했습니다.");
     expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();

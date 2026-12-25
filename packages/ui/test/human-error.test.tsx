@@ -66,13 +66,14 @@ describe("humanizeError 우선순위", () => {
 });
 
 describe("InlineError", () => {
-  it("제목·안내·요청 ID를 바로 보이고 원문은 접어 둔다", async () => {
+  it("제목·안내·요청 번호를 바로 보이고 원문은 접어 둔다", async () => {
     const error = humanize(apiError(500, { detail: "boom" }, "abc-123"), "저장");
     const { container } = render(<InlineError error={error} />);
     const alert = screen.getByRole("alert");
     expect(alert).toHaveAttribute("data-slot", "inline-error");
     expect(alert).toHaveTextContent("저장 실패 — boom");
-    expect(screen.getByText("요청 ID: abc-123")).toBeVisible();
+    expect(screen.getByText("abc-123")).toBeVisible();
+    expect(screen.getByRole("button", { name: "요청 번호 복사" })).toBeVisible();
     const raw = container.querySelector('[data-slot="inline-error-raw"]') as HTMLDetailsElement;
     expect(raw.open).toBe(false);
     await userEvent.click(screen.getByText("자세히"));

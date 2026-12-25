@@ -301,7 +301,7 @@ export const OPS_DISABLED_REASON_LABELS: Readonly<Record<string, string>> = {
   COOLDOWN: "대기 시간이 끝나지 않았습니다.",
   RECOVERY_NEEDS_OPERATOR: "자동 복구가 안전하지 않아 운영자 확인이 필요합니다.",
   IDEMPOTENCY_IN_PROGRESS: "같은 요청을 처리하고 있습니다.",
-  IDEMPOTENCY_KEY_MISMATCH: "같은 요청 ID로 다른 내용을 보냈습니다.",
+  IDEMPOTENCY_KEY_MISMATCH: "같은 동작 ID로 다른 내용을 보냈습니다.",
   DRY_RUN_UNSUPPORTED: "이 동작은 미리보기(dry-run)를 지원하지 않습니다.",
   REASON_REQUIRED: "사유를 5자 이상 입력해야 합니다.",
   CONFIRM_TEXT_MISMATCH: "확인 문구가 일치하지 않습니다.",
