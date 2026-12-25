@@ -699,7 +699,7 @@ class FileTest(unittest.TestCase):
                 self.assertEqual(child.stdout.readline(), "ready\n")
                 child.send_signal(number)
                 self.assertIn("caught", child.stdout.read())
-                self.assertEqual(child.wait(10), 2)
+                self.assertEqual(child.wait(10), tool.LEFT_OFF)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux 서버에서만 쓴다")
     def test_second_signal_does_not_stop_the_undo(self):
