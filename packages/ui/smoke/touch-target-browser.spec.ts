@@ -53,6 +53,22 @@ async function accounts(page: Page) {
   } }));
 }
 
+for (const [width, wide] of [[700, false], [1024, true]] as const) {
+  test(`계정 목록은 놓인 칸의 폭에 맞춘다 — 창 1440px, 칸 ${width}px`, async ({ page }) => {
+    await accounts(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/touch-target-contracts");
+    await page.locator("main").evaluate((element, width) => { element.style.maxWidth = `${width}px`; }, width);
+    const list = page.getByRole("list", { name: "관리자 계정 목록" });
+    await expect(page.getByText("실패(24시간)", { exact: true })).toBeVisible({ visible: wide });
+    const [box, button] = [(await list.boundingBox())!, (await page.getByRole("button", { name: "ops-kim 관리" }).boundingBox())!];
+    expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: "ops-kim 관리" }).click();
+    await expect(page.getByRole("dialog", { name: "ops-kim" })).toBeVisible();
+  });
+}
+
 for (const width of [320, 390]) {
   test(`공용 부품과 계정 — ${width}px에서 44px 이상`, async ({ page }) => {
     await accounts(page);

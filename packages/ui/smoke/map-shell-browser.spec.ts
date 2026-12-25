@@ -42,6 +42,17 @@ test("손잡이를 밀면 목록이 한 단계만 바뀐다", async ({ page }) =
   await expect(button(page, "목록 크게 보기")).toBeVisible();
 });
 
+test("종류 칩은 위아래로 44px까지 눌린다", async ({ page }) => {
+  await open(page, 390, 844);
+  const pressed = await page.locator(".kt-map-shell-chip").first().evaluate((chip) => {
+    const at = chip.getBoundingClientRect();
+    let height = 0;
+    for (let y = Math.floor(at.top) - 20; y < at.bottom + 20; y += 1) if (chip.contains(document.elementFromPoint(at.left + 8, y + .5))) height += 1;
+    return height;
+  });
+  expect(pressed).toBeGreaterThanOrEqual(44);
+});
+
 test("손잡이가 넓힌 자리는 머리글 단추의 위쪽 끝을 가져가지 않는다", async ({ page }) => {
   await open(page, 390, 844);
   const map = page.locator(".kt-map-shell-map");
