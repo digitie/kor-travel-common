@@ -1,3 +1,7 @@
+## 2026-12-25 — 앱의 색 정의 파일에 새 색을 더하는 길
+
+채택 검사가 색 정의 파일을 따로 알지 못해, 앱이 그 파일에 새 색을 더해도 막았다. `--token-file`로 선언한 파일만 풀어 준다. `--palette`로 넘긴 파일을 모두 풀지 않은 까닭은 화면 규칙이 함께 든 `globals.css`를 넘기는 앱이 있기 때문이다. 패키지는 바뀌지 않는다.
+
 ## 2026-12-25 — UI·tokens·toast 1.13.0과 Python 1.15.0 후보 카탈로그
 
 [UI 1.13.0](evidence/releases/ops-console-ui-1.13.0-catalog.md)과 [Python 1.15.0](evidence/releases/py-1.15.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.

@@ -4,9 +4,12 @@
 
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 from tools import consumer_adoption as ca
 
@@ -40,6 +43,52 @@ class ConsumerChecks(unittest.TestCase):
                 ca.unique([("key", 1), ("key", 1)])
             with self.assertRaises(ValueError):
                 ca.dependencies(root, root, "repo", "app", [])
+
+    def test_new_raw_colors_only_in_declared_token_files(self):
+        """main()을 그대로 돌려 선언한 파일의 새 색만 통과하는지 본다."""
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                                  cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+        def run(*extra):
+            argv = ["consumer_adoption.py", "--base", base, "--repo", "r", "--app", "ui", "--lock", "npm", "x", "root",
+                    "--palette", "ui/colors.css", "light", "title", "copy", "page",
+                    "--palette", "theme/outside.css", "light", "title", "copy", "page", "--ux", "ui", "--ux", "other", *extra]
+            with mock.patch("sys.argv", argv), mock.patch.object(ca, "dependencies"), \
+                    mock.patch.object(ca.consumer_docs, "check"), redirect_stdout(StringIO()):
+                return ca.main()
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            palette = ":root {--title:#111; --copy:#444; --page:#fff;}\n"
+            files = [root / name for name in ("ui/colors.css", "theme/outside.css", "ui/page.css", "other/colors.css")]
+            for path in files:
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(palette)
+            git("init", "-q"); git("add", "-A"); git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD")
+            before = Path.cwd()
+            self.addCleanup(os.chdir, before)
+            os.chdir(root)
+            try:
+                self.assertEqual(run(), 0)
+                files[0].write_text(palette + ".dot {--new:oklch(60% .12 238);}\n")
+                git("commit", "-qam", "color")
+                # 선언하지 않으면 --palette로 넘긴 파일도 전과 같이 막는다.
+                self.assertEqual(run(), 1)
+                self.assertEqual(run("--token-file", "ui/colors.css"), 0)
+                for path in (files[2], files[3]):
+                    path.write_text(palette + ".dot {color:#abcdef;}\n")
+                    git("commit", "-qam", "outside")
+                    # 같은 폴더의 다른 파일과, 다른 UI 폴더의 이름이 같은 파일은 계속 막는다.
+                    self.assertEqual(run("--token-file", "ui/colors.css"), 1)
+                    path.write_text(palette)
+                    git("commit", "-qam", "restore")
+                for name in ("ui/page.css", "theme/outside.css", "ui", "ui/none.css", "../colors.css"):
+                    with self.subTest(name=name), self.assertRaises((ValueError, OSError)):
+                        run("--token-file", name)
+            finally:
+                os.chdir(before)
 
     def test_folded_and_group_links(self):
         with TemporaryDirectory() as directory:
