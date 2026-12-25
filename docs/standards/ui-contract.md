@@ -102,12 +102,12 @@
 |---|---|---|---|
 | `Dialog` | `DialogTrigger`, `DialogPortal`, `DialogOverlay`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`, `DialogClose` | `dialog-overlay`, `dialog-content`, `dialog-title` 등 | `DialogContent`: `size`(`md`; `sm`·`lg`·`xl`·`2xl`·`full`), `showCloseButton`(`true`), `overlayProps?`, `unstyled`(`false`). `Dialog`: `backDismiss`(`false`). 초점 계약은 [ux-guide](ux-guide.md) UX-G4.8 |
 | `AlertDialog` | Dialog와 같은 부분과 `AlertDialogMedia`, `AlertDialogAction`, `AlertDialogCancel` | `alert-dialog-*` | `size`(`default`, `sm`). `Cancel`의 기본 모양은 `outline`. 첫 초점은 취소에 있다. 동사 라벨은 부르는 쪽이 정한다(UX-G4.6) |
-| 확인 창 / `confirm-dialog` | `createConfirmDialog`, `usePanelConfirm`, `TriggerConfirm`, `ControlledConfirm` | `alert-dialog-*` | 취소 라벨 기본은 `취소`. `createConfirmDialog`와 `usePanelConfirm`은 `confirmLabel`에 `확인`·`예`·`OK` 같은 말을 받지 않는다. 개발 중에는 오류를 내고 운영에서는 `진행`으로 바꾼다. 어느 것을 쓸지는 앱이 정한다 |
+| 확인 창 / `confirm-dialog` | `createConfirmDialog`, `usePanelConfirm`, `TriggerConfirm`, `ControlledConfirm` | `alert-dialog-*` | `createConfirmDialog`와 `usePanelConfirm`의 취소 라벨 기본은 `취소`다. `TriggerConfirm`과 `ControlledConfirm`의 취소 단추는 앱이 넣는다. 앞의 둘은 `confirmLabel`에 `확인`·`예`·`OK` 같은 말을 받지 않는다. 개발 중에는 오류를 내고 운영에서는 `진행`으로 바꾼다. 어느 것을 쓸지는 앱이 정한다 |
 | `Popover` | `PopoverTrigger`, `PopoverAnchor`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription` | `popover-*` | `align`(`center`). `backDismiss`는 §4.10 |
 | `Tooltip` | `TooltipProvider`, `TooltipTrigger`, `TooltipContent` | `tooltip-*` | `TooltipProvider`의 `delayDuration` 기본은 `0`이다 |
 | `Tabs` | `TabsList`, `TabsTrigger`, `TabsContent` | `tabs-list`, `tabs-trigger`, `tabs-content` | `orientation`(`horizontal`), `TabsList` `variant`(`default`) |
 | `Breadcrumb` | `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`(`asChild`), `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis` | `breadcrumb-*` | `BreadcrumbPage`는 `aria-current="page"` |
-| `HelpTip`, `ClickHelpTip` / `help-tip` | 같음 | `popover-*`, `tooltip-*` | 이름은 `도움말: {label}`. 마우스를 올리거나 초점이 가면 tooltip, 누르면 popover다. `ClickHelpTip`은 누를 때만 열린다. 겉모양과 초점 정책은 `createHelpTip`으로 바꾼다 |
+| `HelpTip`, `ClickHelpTip` / `help-tip` | 같음 | `popover-*`, `tooltip-*` | `HelpTip`의 이름은 `도움말: {label}`이다. 마우스를 올리거나 초점이 가면 tooltip, 누르면 popover다. `ClickHelpTip`은 누를 때만 열리고, 이름은 `label`(`도움말`) 그대로이며, 크기는 앱이 `className`으로 정한다. 겉모양과 초점 정책은 `createHelpTip`으로 바꾼다 |
 | `Table` 계열 | `TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption` | `table-container`(스크롤 상자), `table`, `table-row` 등 | 스크롤 상자는 `role="group"`, `tabIndex=0`이고 이름은 `{표 이름} (가로 스크롤)`이나 `표 가로 스크롤`이다. `containerClassName`·`containerStyle`·`containerTestId` 등으로 바꾼다. `TableHeader` `sticky`(`false`), `TableHead`는 `scope="col"` |
 
 `DialogContent`와 `AlertDialogContent`의 자식은 창 안쪽 폭에 맞는다. 넓은 표는 `Table`의 스크롤 상자가 맡는다. 폭을 내용에 맞추는 창(`w-fit`, `w-auto`)은 지원하지 않는다. `DialogContent`가 닫기 단추를 그리면 `DialogTitle`이 오른쪽을 비운다. `AccordionContent`는 안쪽 초점 표시가 잘리지 않는다.
@@ -128,7 +128,7 @@
 
 검색 도구 줄, 카드 보기, 페이지 이동은 들어 있지 않다.
 
-**OffsetPager·CursorPager**(`createPaginationBar` / `pagination-bar`) — `nav[data-slot=pager]`. 이름은 `{navAriaPrefix 또는 ariaPrefix} pagination {placement}`에서 있는 것만 잇는다. 단추에 보이는 글은 `첫 페이지`·`이전`·`다음`·`마지막 페이지`, 접근성 이름은 `첫 페이지`·`이전 페이지`·`다음 페이지`·`마지막 페이지` 앞에 `ariaPrefix`를 붙인 것이다. 요약은 `페이지 n / m · 총 N건`이다. 끝에 있는 단추는 `disabled`, 읽는 중에는 `loading`이라 초점이 남는다. 한 쪽에 몇 건을 볼지는 앱이 따로 둔다.
+**OffsetPager·CursorPager**(`createPaginationBar` / `pagination-bar`) — `nav[data-slot=pager]`. 이름은 `{navAriaPrefix 또는 ariaPrefix} pagination {placement}`에서 있는 것만 잇는다. 단추에 보이는 글은 `첫 페이지`·`이전`·`다음`·`마지막 페이지`, 접근성 이름은 `첫 페이지`·`이전 페이지`·`다음 페이지`·`마지막 페이지` 앞에 `ariaPrefix`를 붙인 것이다. 요약은 `페이지 n / m`이고 `totalCount`를 주면 `· 총 N건`을 잇는다. `CursorPager`에는 마지막 페이지 단추가 없다. 끝에 있는 단추는 `disabled`, 읽는 중에는 `loading`이라 초점이 남는다. 한 쪽에 몇 건을 볼지는 앱이 따로 둔다.
 
 ### 4.5 복사·JSON·상세·상태
 
@@ -139,7 +139,7 @@
 | `CopyButton`(`createCopyButton`) | `data-state="copied"` | `value`, `label`(`"값"`) | 이름은 `{label} 복사`. 성공하면 1.2초 동안 아이콘이 바뀌고 sr-only로 `복사됨`을 알린다. 실패나 보안 연결이 아닌 곳에서는 앱이 넘긴 `feedback.error`나 `feedback.info`를 부른다 |
 | `JsonViewer`(`createJsonViewer`) | `json-viewer` | `value`, `maxHeight`(`"md"`; `sm`·`lg`), `tone`(`"default"`; `destructive`), `copyable`(`false`), `aria-label?` | 값이 없으면 앱이 정한 빈 값 글자 |
 | `DetailList`(`createDetailList`) | `detail-list` | `items[{label, value, mono?, copyable?, href?, help?, numeric?}]`, `layout`(`"stacked"`; `inline`), `columns`(`"auto"`; `1`·`2`) | `dl`. 값이 없으면 빈 값 글자. `copyable`은 글자와 숫자에만 단추를 단다 |
-| `StatusBadge`, `LevelBadge`, `SeverityBadge`, `HttpStatusBadge`, `LiveBadge`(`createStatusBadges`) | `data-tone` | `status`(또는 `level`·`code`·`state`), `tone?`, `label?`, `hideDot`(`false`) | 점과 글을 함께 쓴다. `LiveBadge`는 `role="status"`와 `aria-live="polite"`. 상태의 이름과 색은 앱의 사전이 정한다 |
+| `StatusBadge`, `LevelBadge`, `SeverityBadge`, `HttpStatusBadge`, `LiveBadge`(`createStatusBadges`) | `data-tone` | `status`(또는 `level`·`code`·`state`), `tone?`, `label?`, `hideDot`(`false`) | 점과 글을 함께 쓴다. `HttpStatusBadge`는 코드만 보이고 점이 없으며 `tone`과 `label`을 받지 않는다. `LiveBadge`는 `role="status"`와 `aria-live="polite"`. 상태의 이름과 색은 앱의 사전이 정한다 |
 
 ### 4.6 폼
 

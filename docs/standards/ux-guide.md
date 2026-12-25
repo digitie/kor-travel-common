@@ -74,7 +74,7 @@
 | UX-G4.5 | 로딩: 형태가 정해진 목록/카드는 Skeleton(`aria-hidden`, 감싸는 영역 `aria-busy`), 인라인 액션은 버튼 스피너(라벨 유지), 페이지 스피너는 목적지 불명확한 대기만 | SHOULD | `ux` G4.5 |
 | UX-G4.6 | 파괴적·비가역 행동은 공용 확인 다이얼로그: 질문형 제목 + 결과 1줄, **동사 라벨 필수**(`확인`/`OK`/`예` 금지, 기본값 없음), 취소 초기 포커스, destructive 채움은 다이얼로그 안에서만. `window.confirm` 금지(§4 P8) | MUST | `ux` G4.6, C7 |
 | UX-G4.7 | 가역 행동은 즉시 실행 + Undo 스낵바(`role="status"`), 마지막 1건 | SHOULD | `ux` G4.7 |
-| UX-G4.8 | 모달 접근성 계약: 열릴 때 포커스 이동, Tab trap, Escape 닫기, 닫힐 때 트리거로 복원(분리된 트리거면 생략), body scroll lock, 배경 `inert`. 한 화면에 두 모달 스택을 섞지 않는다. 공용 `Dialog`·`AlertDialog`(Radix)가 이 계약을 지킨다 | MUST | `ux` G4.8(3앱), C18 |
+| UX-G4.8 | 모달 접근성 계약: 열릴 때 포커스 이동, Tab trap, Escape 닫기, 닫힐 때 트리거로 복원(트리거와 떨어진 창은 `useDialogFocusReturn`으로 연 자리에 돌려준다), body scroll lock, 배경 `inert`. 한 화면에 두 모달 스택을 섞지 않는다. 공용 `Dialog`·`AlertDialog`(Radix)가 이 계약을 지킨다 | MUST | `ux` G4.8(3앱), C18 |
 
 ### UX-G5. 상태 표현
 
@@ -114,7 +114,7 @@
 
 | ID | 규칙 | 수준 | 근거 |
 |---|---|---|---|
-| UX-G8.1 | HelpTip: 마우스를 올리거나 초점이 가면 tooltip, 누르면 popover다. 누를 때만 여는 것도 된다(`ClickHelpTip`). 눌리는 자리는 마우스 화면 24px 이상, 터치 화면 44px이다. 이름은 `도움말: {label}` | 눌리는 자리 MUST / 나머지 SHOULD | `ux` G8.1, C17 |
+| UX-G8.1 | HelpTip: 마우스를 올리거나 초점이 가면 tooltip, 누르면 popover다. 누를 때만 여는 것도 된다(`ClickHelpTip`). 눌리는 자리는 마우스 화면 24px 이상, 터치 화면 44px이다. `ClickHelpTip`은 앱이 이 크기를 맞춘다. 이름은 `도움말: {label}`이고 `ClickHelpTip`은 `label` 그대로다 | 눌리는 자리 MUST / 나머지 SHOULD | `ux` G8.1, C17 |
 | UX-G8.2 | CopyButton: 성공하면 아이콘이 바뀌고 sr-only live로 `복사됨`을 알린다. 복사하지 못하면 앱의 알림으로 직접 고르라고 알린다 | SHOULD | `ux` G8.2 |
 | UX-G8.3 | JSON은 `JsonViewer`(mono 12px, `—`, copyable, destructive tone) 또는 접이식 | SHOULD | `ux` G8.3 |
 | UX-G8.4 | 지도 화면은 공용 틀과 부품을 쓴다. 관리 화면은 [map-controls](map-controls.md), 공개 화면은 `map-shell`과 `detail-sheet`([UI README](../../packages/ui/README.md#공개-지도-화면의-틀))다. VWorld 배경지도 패키지(`maplibre-vworld-*`)와 표식의 뜻은 공용 범위 밖이다 | SHOULD | `ux` G8.4, C22 |
@@ -129,7 +129,7 @@
 | UX-G9.4 | 전환 유틸은 열거형만. `transition-all`·`transition-colors`·맨 `transition` 금지(v4 전환 목록에 `outline-color`가 포함돼 링이 페이드된다) | MUST | `ux` G9.4, §4 P1 |
 | UX-G9.5 | 한글 라벨에 `uppercase`·`tracking-*` 금지 | MUST | `ux` G9.5(4앱) |
 | UX-G9.6 | admin 타입 스케일 7단(12/13.5/15/17/20/24/30), 본문 15px, 최소 12px, `text-[Npx]` 금지 | MUST | `ux` G9.6, C13, [design-tokens](design-tokens.md) TK-5 |
-| UX-G9.7 | radius 2종(6px 컨트롤/8px 패널). 새 컨트롤의 높이는 토큰 2종(36/30px)이나 공용 `Button`의 크기([ui-contract](ui-contract.md) §4.2)를 쓴다. 더 작은 것(24px 이상)은 정렬 단추, 닫기, HelpTip, 복사처럼 정해진 것만 둔다. 터치 화면에서는 모두 44px이다([responsive-web](responsive-web.md) RW-4) | MUST | `ux` G9.7, `dt` §3.1.2 |
+| UX-G9.7 | 앱이 새로 그리는 것의 radius는 2종(6px 컨트롤/8px 패널)이다. 공용 부품은 부품의 값을 그대로 쓴다. 새 컨트롤의 높이는 토큰 2종(36/30px)이나 공용 `Button`의 크기([ui-contract](ui-contract.md) §4.2)를 쓴다. 더 작은 것(24px 이상)은 정렬 단추, 닫기, HelpTip, 복사처럼 정해진 것만 둔다. 터치 화면에서는 모두 44px이다([responsive-web](responsive-web.md) RW-4) | MUST | `ux` G9.7, `dt` §3.1.2 |
 | UX-G9.8 | hairline 2종: 장식 `border-kt-border` vs 컨트롤 경계 `border-kt-control-line`(3:1). 장식선을 입력 경계에 쓰지 않는다 | MUST | `ux` G9.8, TK-4·TK-8 |
 | UX-G9.9 | `html, body { overflow-x: clip }`(`hidden` 금지). 표·지도·작업면만 자체 overflow | MUST | `ux` G9.9(4앱), [responsive-web](responsive-web.md) §7 |
 | UX-G9.10 | 다크 모드는 light 기본. 다크 값은 토큰이 준비하고 활성화는 앱 opt-in | MUST | `ux` C14, TK-7 |
