@@ -31,7 +31,7 @@ from kortravelcommon.feature.markers import (
             "notice",
             "99000000",
             "roadblock",
-            "P-13",
+            "P-01",
         ),
         (AIRPORT, "f_global_p_5e6f86d885930eb3", "place", "06050000", "airport", "P-10"),
     ],
