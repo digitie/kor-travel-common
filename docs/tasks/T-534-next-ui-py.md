@@ -20,6 +20,7 @@
 
 - [ ] `settings.tsx`: `SecretSettingsForm`과 `SettingsBoundary`의 `errorMessage`를 `ErrorText`로 그린다. 지금은 요청 번호가 문구 끝에 글로만 붙어 단추로 복사할 수 없다.
 - [ ] `request-id-note.tsx`: 복사 결과의 `role="status"`가 `role="alert"` 안에 있을 때 화면 읽기 프로그램이 오류 전체를 다시 읽는지 직접 듣고 확인한다. 다시 읽으면 결과를 알리는 자리를 옮긴다. 아직 추측이다.
+- [ ] `backup-restore.tsx`의 복원 창: 실행을 거절당하면 코드만 보이고 오류 문구를 버린다. 계획을 읽지 못했을 때도 정해 둔 문구만 보인다. 두 곳 모두 받은 문구를 `ErrorText`로 그려 요청 번호까지 보인다.
 
 ### 동작 이력
 
@@ -32,6 +33,10 @@
   - 관리 지도의 "확대" 단추(폭 1100px): 크기는 44x44px인데 눌리는 폭이 25px이다. 1.13.1에서도 19px이 가려졌다. 무엇이 덮는지 먼저 찾는다.
   - 공개 지도의 종류 칩(폭 1100px): 눌리는 높이 42px
   - `StatStrip`의 링크: 글이 짧으면 눌리는 폭 40px
+
+### 지도에서 겹치는 자리
+
+- [ ] 지도 요약(`map-controls.css`의 `.kt-map-stage-summary`)이 폭을 다 쓰면 지도 종류 단추(`map-engine.css`)를 덮어 누를 수 없다. 요약과 단추가 함께 있어도 넓은 폭과 휴대폰 폭에서 모두 눌리게 한다. 고친 뒤 앱이 따로 둔 규칙을 지우게 알린다.
 
 ### 글자 크기
 
@@ -49,14 +54,16 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
-- `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-shell.css`
+- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-engine.css`, `map-shell.css`
 - `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
 ## 수용 기준
 
 - [ ] 공용 설정 화면의 오류에서 요청 번호를 단추로 복사할 수 있다.
+- [ ] 복원 창에서 거절과 조회 실패의 문구와 요청 번호가 보인다.
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
+- [ ] 지도 요약과 지도 종류 단추가 함께 있을 때 단추가 넓은 폭과 휴대폰 폭에서 모두 눌린다.
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
 - [ ] 위에 적은 네 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
