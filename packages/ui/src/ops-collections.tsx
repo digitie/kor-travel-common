@@ -191,7 +191,7 @@ function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<Vi
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }), { keep: true });
   const { open, editing, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
-  const pending = !!data && isCounting(data.collection);
+  const pending = !!data && (isCounting(data.collection) || !!data.recommended_pending);
   // 저장한 뒤의 읽기가 실패하면 앞의 주기가 남으므로 읽을 때까지 다시 읽는다.
   useVisibleInterval(detail.refresh, pending ? PENDING_REFRESH : 60_000, !editing && (pending || detail.stale));
   const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;

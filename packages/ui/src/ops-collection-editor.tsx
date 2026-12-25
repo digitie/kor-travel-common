@@ -4,7 +4,7 @@
 // 받는다. 막는 판정은 저장할 때 서버가 다시 한다. 결과를 모르는 요청은 같은 키와 본문으로만 다시 보낸다.
 "use client";
 
-import { AlertTriangle, CircleHelp } from "lucide-react";
+import { AlertTriangle, CircleCheck, CircleHelp, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { OpsCollection, OpsCollectionPreview, OpsCronView, OpsPreviewSide } from "./ops-contract.js";
 import { Alert, AlertDescription, AlertTitle } from "./alert.js";
@@ -18,10 +18,10 @@ import { newActionId } from "./ops-action-button.js";
 import type { OpsActionIntentResponse } from "./ops-action-state.js";
 import {
   SCHEDULE_INTERVALS, WEEKDAY_NAMES, choiceFromCron, choiceStep, cronFromChoice, formatDay, formatSpan, formatWhen,
-  isOverlapUnknown, overlappingRows, type ScheduleChoice,
+  isOverlapUnknown, overlapNote, overlapState, overlappingRows, type OverlapState, type ScheduleChoice,
 } from "./ops-collection-model.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
-import { CronText } from "./ops-collection-parts.js";
+import { CronText, useVisibleInterval } from "./ops-collection-parts.js";
 import { isReasonValid } from "./ops-confirm.js";
 import { useOpsQuery } from "./ops-query.js";
 import type { OpsActionHandlers, OpsScreenActionRequest } from "./ops-screen-parts.js";
@@ -50,6 +50,10 @@ const TITLES: Readonly<Record<string, string>> = {
   DELAYS_OTHERS: "다른 수집이 늦어집니다",
   OVERLAP_LATER: "다른 날에 많이 겹칩니다",
 };
+/** 시각만 보고 아는 경고. 이것뿐이면 겹침에는 문제가 없다. */
+const TIME_ONLY = ["RUNS_NOW", "SKIPS_RUN"];
+/** 겹침을 계산하는 동안 다시 묻는 간격(ms). */
+const PREVIEW_REFRESH = 1000;
 const TIGHT = "[&_p:not(:last-child)]:mb-1";
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
 
@@ -137,16 +141,19 @@ function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number 
   const { before, after } = preview;
   if (!after) return null;
   const runs = (side: OpsPreviewSide) => (side.crowded.length ? side.crowded.slice(0, 6).join(", ") + (side.crowded.length > 6 ? ` 외 ${side.crowded.length - 6}개` : "") : "없음");
-  const often = before.often || after.often;
-  const crowded = (side: OpsPreviewSide) => (!side.often || !side.crowded.length ? runs(side)
+  const overlap = overlapState(preview);
+  const often = before.often || after.often || overlap !== "done";
+  const crowded = (side: OpsPreviewSide) => (overlap !== "done" ? <span className="font-normal text-kt-text-secondary">{overlap === "pending" ? "계산 중" : "세지 못함"}</span> : !side.often || !side.crowded.length ? runs(side)
     : <span className="grid gap-0.5"><span>{side.often.text ?? "기록이 모자라 모름"}</span><span className="text-xs font-normal text-kt-text-secondary">{runs(side)}</span></span>);
   const calls = (side: OpsPreviewSide) => (side.calls_per_day === null ? "모름" : `최대 ${side.calls_per_day.toLocaleString("ko-KR")}번`);
+  // 막힌 주기는 겹침을 세지 않는다. 비어 있다고 "없음"으로 적지 않게 줄을 뺀다.
+  const uncounted = overlap === "done" && (preview.blockers.length > 0 || preview.timeline?.crowd_limit === null);
   const over = preview.blockers.some((issue) => issue.code === "DAILY_BUDGET_EXCEEDED");
   const all: [string, ReactNode, ReactNode, boolean?, boolean?][] = [
     ["간격과 시각", <CronText key="a" view={before.view} />, <CronText key="b" view={after.view} />],
     ["하루 실행", `${before.runs_per_day}번`, `${after.runs_per_day}번`, false, before.runs_per_day === 1 && after.runs_per_day === 1],
     ["하루 호출", calls(before), <>{calls(after)}{preview.daily_share !== null && ` (정한 몫 ${preview.daily_share.toLocaleString("ko-KR")}번)`}</>, over, before.calls_per_day === null && after.calls_per_day === null],
-    [often ? "많이 겹침" : "많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0 && !isUnknown(after), preview.timeline?.crowd_limit === null],
+    [often ? "많이 겹침" : "많이 겹치는 회차", crowded(before), crowded(after), after.crowded.length > 0 && !isUnknown(after), uncounted],
     ["다음 실행", formatWhen(before.next_run_at, now), formatWhen(after.next_run_at, now)],
   ];
   // 하루 한 번으로 같거나 모르는 값은 견줄 것이 없어 뺀다.
@@ -179,7 +186,9 @@ function Compare({ preview, now }: { preview: OpsCollectionPreview; now: number 
 }
 
 function savedMessage(label: string, effect: Record<string, unknown> | null | undefined): string {
-  return effect?.applied === false ? `${label} 주기를 저장했습니다. 아직 반영하지 못해 몇 분 안에 다시 시도합니다.` : `${label} 주기를 바꿨습니다.`;
+  const saved = effect?.applied === false ? `${label} 주기를 저장했습니다. 아직 반영하지 못해 몇 분 안에 다시 시도합니다.` : `${label} 주기를 바꿨습니다.`;
+  const overlap = effect?.overlap === "pending" ? " 겹침은 아직 계산하기 전입니다." : effect?.overlap === "failed" ? " 겹침은 계산하지 못했습니다." : "";
+  return saved + overlap;
 }
 
 function Suggestion({ label, text, note, action, disabled, onApply }: {
@@ -208,7 +217,39 @@ function Suggestions({ item, cron, disabled, onApply }: { item: OpsCollection; c
   );
 }
 
-function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; same: boolean }) {
+/** 겹침 계산의 진행. 다시 물을 때마다 글이 바뀌지 않아 낭독기는 한 번만 읽는다. */
+function OverlapProgress({ overlap, stale, onRetry }: { overlap: Exclude<OverlapState, "done">; stale: boolean; onRetry: () => void }) {
+  return overlap === "pending" ? (
+    <Alert className="border-kt-border bg-kt-surface-subtle"><LoaderCircle aria-hidden="true" className="animate-spin text-kt-text-secondary motion-reduce:animate-none" />
+      <AlertTitle>겹침은 아직 계산하고 있습니다</AlertTitle>
+      <AlertDescription className="text-kt-text-primary">{stale ? "잠시 읽지 못했습니다. 이어서 다시 확인합니다." : "끝나면 하루 시간표와 함께 보입니다."}</AlertDescription></Alert>
+  ) : (
+    <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
+      <AlertTitle>겹침을 계산하지 못했습니다</AlertTitle>
+      <AlertDescription className="grid justify-items-start gap-2 text-kt-text-primary">다른 수집과 겹치는지 모릅니다.<Button variant="outline" size="sm" onClick={onRetry}>다시 확인</Button></AlertDescription></Alert>
+  );
+}
+
+/** 겹침까지 계산했고 알릴 겹침이 없다. 함께 도는 수의 기준이나 다른 일정을 모르면 그렇게 말하지 않는다. */
+function isClear({ after, timeline, warnings }: OpsCollectionPreview): boolean {
+  return !!after && !after.crowded.length && !!timeline && timeline.crowd_limit !== null && !timeline.missing.length
+    && warnings.every((issue) => TIME_ONLY.includes(issue.code));
+}
+
+type IssuesProps = { preview: OpsCollectionPreview | undefined; same: boolean };
+
+/** 겹침을 아직 모르거나, 다 세었는데 알릴 겹침이 없을 때의 안내. */
+function OverlapNotice({ preview, same, stale, onRetry }: IssuesProps & { stale: boolean; onRetry: () => void }) {
+  const overlap = overlapState(preview);
+  if (overlap !== "done") return <OverlapProgress overlap={overlap} stale={stale} onRetry={onRetry} />;
+  if (!preview || same || preview.blockers.length || !isClear(preview)) return null;
+  return (
+    <Alert className="border-kt-border bg-kt-surface-subtle"><CircleCheck aria-hidden="true" className="text-kt-success" />
+      <AlertTitle>다른 수집과 많이 겹치지 않습니다</AlertTitle></Alert>
+  );
+}
+
+function Issues({ preview, same, children }: IssuesProps & { children: ReactNode }) {
   const blockers = preview?.blockers ?? [];
   const all = same || blockers.length ? [] : preview?.warnings ?? [];
   // 얼마나 자주인지 모르는 겹침은 경고로 알리지 않는다. 메모리 같은 다른 경고는 그대로 둔다.
@@ -223,6 +264,7 @@ function Issues({ preview, same }: { preview: OpsCollectionPreview | undefined; 
         <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
+      {children}
       {unknown.length > 0 && (
         <Alert className="border-kt-border bg-kt-surface-subtle"><CircleHelp aria-hidden="true" className="text-kt-text-secondary" />
           <AlertTitle>얼마나 자주 겹칠지 아직 모릅니다</AlertTitle>
@@ -259,7 +301,9 @@ function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEd
   const complete = cron !== null && (!raw || cron.startsWith("[") || /^\S+( \S+){4}$/.test(cron));
   const query = useOpsQuery(["collection-preview", schedule, cron], async (signal) => ({
     preview: await load(schedule, cron ?? "", signal), at: Date.now(),
-  }), { enabled: complete, delayMs: raw ? 800 : 300 });
+  }), { enabled: complete, delayMs: raw ? 800 : 300, keep: true });
+  // 서버는 겹침을 세기 전에 먼저 답한다. 다 셀 때까지 같은 주소를 다시 묻는다.
+  useVisibleInterval(query.refresh, PREVIEW_REFRESH, overlapState(query.data?.preview) === "pending");
   const [last, setLast] = useState(query.data);
   if (query.data && query.data !== last) setLast(query.data);
   return { ...query, complete, shown: query.data ?? last };
@@ -277,7 +321,7 @@ function useLasting(active: boolean): boolean {
 }
 
 function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePreview>; same: boolean; empty: boolean }) {
-  const { shown, loading, failed, retry } = query;
+  const { shown, loading, failed, stale, retry } = query;
   const again = loading && shown !== undefined;
   const lasting = useLasting(again);
   return (
@@ -288,8 +332,8 @@ function PreviewPane({ query, same, empty }: { query: ReturnType<typeof usePrevi
       {empty && <p className="text-sm text-kt-text-secondary">간격과 시각을 정해 주세요.</p>}
       {failed && <Alert><AlertTriangle aria-hidden="true" /><AlertTitle>겹치는지 확인하지 못했습니다</AlertTitle><AlertDescription><Button variant="outline" size="sm" onClick={retry}>다시 확인</Button></AlertDescription></Alert>}
       {!shown && loading && <p role="status" className="text-sm text-kt-text-secondary">겹치는지 확인하고 있습니다…</p>}
-      <Issues preview={shown?.preview} same={same} />
-      {shown && <><DayPreview preview={shown.preview} same={same} /><Compare preview={shown.preview} now={shown.at} /></>}
+      <Issues preview={shown?.preview} same={same}><OverlapNotice preview={shown?.preview} same={same} stale={stale} onRetry={retry} /></Issues>
+      {shown && <><Compare preview={shown.preview} now={shown.at} /><DayPreview preview={shown.preview} same={same} /></>}
       </div>
     </div>
   );
@@ -340,12 +384,12 @@ function useSave({ item, actions, onSaved, onRejected }: Pick<CollectionEditorPr
   return { busy, notice, unconfirmed, send };
 }
 
-function saveRequest(item: OpsCollection, cron: string, reason: string, shown: Shown): OpsScreenActionRequest {
+function saveRequest(item: OpsCollection, cron: string, reason: string, shown: Shown, overlap: OverlapState): OpsScreenActionRequest {
   const reset = cron === item.default.cron && canReset(item);
   return {
     action: reset ? "schedule.clear_cron" : "schedule.set_cron", actionId: newActionId(),
     target: { kind: "schedule", id: item.schedule }, reason: reason.trim(),
-    params: { expected_revision: shown.revision, expected_cron: shown.view.cron, ...(reset ? {} : { cron }) },
+    params: { expected_revision: shown.revision, expected_cron: shown.view.cron, ...(reset ? {} : { cron }), ...(overlap === "done" ? {} : { overlap }) },
   };
 }
 
@@ -371,6 +415,33 @@ function IntervalHint({ item, preview }: { item: OpsCollection; preview: OpsColl
   return <p className={cn("text-xs", issue ? "text-kt-destructive" : "text-kt-text-secondary")}>{issue?.message ?? intervalHint(item)}</p>;
 }
 
+// 겹침이 채워져도 단추가 제자리에 있어야 한다. 창의 높이를 정해 두고 단추 줄은 늘 바닥에 붙인다. 넓은 화면은 가운데
+// 칸만 스크롤하고, 막대의 자리를 미리 비운다. 칸의 안쪽 여백은 초점 테두리와 "다시 확인하고 있습니다" 글의 자리다.
+const FRAME = "grid-rows-[auto_1fr_auto] sm:h-[min(48rem,calc(100dvh-2rem))] sm:grid-rows-[auto_minmax(0,1fr)_auto] sm:overflow-hidden";
+const BODY = "grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)] sm:-mx-4 sm:-my-4 sm:content-start sm:overflow-y-auto sm:overscroll-contain sm:px-4 sm:py-4 sm:[scrollbar-gutter:stable]";
+// 글은 휴대폰에서 단추 위에 놓는다(`col-reverse`의 마지막).
+const FOOTER_NOTE = "min-w-0 text-sm break-keep max-sm:order-last sm:mr-auto sm:self-center";
+
+function EditorFooter({ save: { busy, notice, unconfirmed, send }, label, note, onClose, onSave }: {
+  save: ReturnType<typeof useSave>; label: string; onClose: () => void;
+  /** 겹침을 모르는 채 저장하면 기록에 남는 글. */
+  note: string | null;
+  /** 저장할 수 있을 때만 준다. */
+  onSave?: () => void;
+}) {
+  const id = useId();
+  const hint = note && !notice && !unconfirmed && !busy;
+  return (
+    <DialogFooter className="z-20 bg-kt-surface-subtle *:[button]:shrink-0 max-sm:sticky max-sm:-bottom-4 max-sm:rounded-none sm:items-end">
+      {notice && <p role="alert" className={cn(FOOTER_NOTE, "text-kt-destructive")}>{notice}</p>}
+      {hint && <p id={id} className={cn(FOOTER_NOTE, "text-kt-text-secondary")}>지금 저장하면 기록에 ‘{note}’{note.endsWith("전") ? "으로" : "로"} 남습니다.</p>}
+      <Button variant="outline" disabled={busy} onClick={onClose}>{unconfirmed ? "닫기" : "취소"}</Button>
+      {unconfirmed ? <Button disabled={busy} onClick={() => void send(unconfirmed, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
+        : <Button className="sm:min-w-26" aria-describedby={hint ? id : undefined} disabled={busy || !onSave} onClick={onSave}>{label}</Button>}
+    </DialogFooter>
+  );
+}
+
 export function CollectionEditor({ item, initialCron, loadPreview, actions, onClose, onSaved, dialogClassName }: CollectionEditorProps) {
   const id = useId();
   const [choice, setChoice] = useState(() => choiceFromCron(initialCron ?? item.current.cron));
@@ -380,25 +451,27 @@ export function CollectionEditor({ item, initialCron, loadPreview, actions, onCl
   const { shown, renew } = useShown(item, query.data?.preview);
   const current = shown?.view ?? item.current;
   const same = isUnchanged(item, current, cron);
-  const { busy, notice, unconfirmed, send } = useSave({ item, actions, onSaved, onRejected: (code) => {
+  const save = useSave({ item, actions, onSaved, onRejected: (code) => {
     if (code === "REVISION_CONFLICT") renew();
     query.retry();
   } });
+  const { busy, unconfirmed, send } = save;
   const title = useRef<HTMLHeadingElement>(null);
   const focus = useDialogFocusReturn({ initialFocus: title });
   const preview = query.shown?.preview;
   const locked = busy || unconfirmed !== null;
+  const overlap = overlapState(preview);
   const ready = shown && query.data && !same && query.data.preview.blockers.length === 0 && isReasonValid(reason);
 
   return (
     <Dialog open backDismiss onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent size="xl" {...focus}
-        className={cn("max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none", dialogClassName)}>
+        className={cn("max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none", FRAME, dialogClassName)}>
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1} className="text-kt-lg font-semibold outline-none">{item.label} 주기 바꾸기</DialogTitle>
           <DialogDescription>지금 {[current.text, ...current.notes.slice(0, 1)].join(", ")}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+        <div className={BODY}>
           <div className="grid content-start gap-4">
             <Choices value={choice} onChange={setChoice} timeOnly={!item.edit.editable.includes("interval")} disabled={locked} />
             <IntervalHint item={item} preview={preview} />
@@ -409,13 +482,8 @@ export function CollectionEditor({ item, initialCron, loadPreview, actions, onCl
           </div>
           <PreviewPane query={query} same={same} empty={!query.complete} />
         </div>
-        <DialogFooter className="max-sm:sticky max-sm:-bottom-4 max-sm:z-20 max-sm:-mb-4 max-sm:rounded-none max-sm:bg-kt-surface-subtle">
-          {notice && <p role="alert" className="text-sm text-kt-destructive sm:mr-auto sm:self-center">{notice}</p>}
-          <Button variant="outline" disabled={busy} onClick={onClose}>{unconfirmed ? "닫기" : "취소"}</Button>
-          {unconfirmed ? <Button disabled={busy} onClick={() => void send(unconfirmed, true)}>{busy ? "확인하는 중…" : "다시 확인"}</Button>
-            : <Button disabled={busy || !ready} onClick={() => { if (shown && cron !== null) void send(saveRequest(item, cron, reason, shown), false); }}>
-              {saveLabel(busy, preview, same)}</Button>}
-        </DialogFooter>
+        <EditorFooter save={save} label={saveLabel(busy, preview, same)} note={same ? null : overlapNote(overlap)} onClose={onClose}
+          onSave={ready && cron !== null ? () => void send(saveRequest(item, cron, reason, shown, overlap), false) : undefined} />
       </DialogContent>
     </Dialog>
   );

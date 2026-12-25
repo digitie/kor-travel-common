@@ -8,6 +8,7 @@
 import * as React from "react";
 import type { OpsActionRecord, OpsMeta } from "./ops-contract.gen.js";
 import type { OpsActionRunResponse } from "./ops-action-button.js";
+import { overlapNote } from "./ops-collection-model.js";
 import { OpsToneBadge, useOpsStatusRegistry } from "./ops-badges.js";
 import { CursorPager, type CursorPagerProps } from "./ops-cursor-pager.js";
 import { disabledReasonLabel } from "./ops-status.js";
@@ -39,10 +40,12 @@ function ResultCell({ record }: { record: OpsActionRecord }) {
   if (record.state === "in_progress" || !record.result) {
     return <span className="text-xs text-muted-foreground" data-slot="ops-action-history-pending">처리 중</span>;
   }
+  const overlap = overlapNote(record.effect?.overlap);
   return (
     <span className="grid gap-0.5 text-xs">
       <OpsToneBadge entry={registry.get("action_result", record.result)} data-value={record.result} />
       {record.reason_code && <span className="text-muted-foreground">{disabledReasonLabel(record.reason_code)}</span>}
+      {overlap && <span className="text-muted-foreground">{overlap}</span>}
     </span>
   );
 }

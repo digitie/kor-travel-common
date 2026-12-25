@@ -781,3 +781,123 @@ it("새 실행이 있는데 도는 것으로 남은 지난 실행은 중단됨�
   expect(rows[1]).toContain("도는 중에 앱이 꺼졌을 수 있습니다.");
   expect(rows[2]).toContain("성공");
 });
+
+const counting = (overlap: "pending" | "failed") => (cron: string) => preview(cron, { overlap, timeline: null, timeline_before: null });
+const askedPreviews = () => read.mock.calls.filter(([, path]) => path.endsWith("/preview")).length;
+
+it.each([["pending", "겹침은 아직 계산하고 있습니다", "계산 중", "겹침 계산 전", "아직 계산하기 전입니다"], ["failed", "겹침을 계산하지 못했습니다", "세지 못함", "겹침 계산 실패", "계산하지 못했습니다"]] as const)(
+  "겹침을 모르는 채(%s)로도 저장하고, 모른다고 적어 보낸다", async (state, title, cell, note, saved) => {
+    answers.preview = counting(state);
+    run.mockImplementation(async (request: { params: Record<string, unknown> }) => ({ result: "accepted", effect: { applied: true, overlap: request.params.overlap } }));
+    const dialog = await openEditor();
+    change(dialog, "시작 분", "10");
+    change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+    const save = await saveButton(dialog);
+    expect(within(dialog).getByText(title)).toBeTruthy();
+    expect(shownRow(dialog, "많이 겹침")).toBe(`많이 겹침지금${cell}바꾼 뒤${cell}`);
+    expect(document.getElementById(save.getAttribute("aria-describedby")!)!.textContent).toContain(note);
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(run.mock.calls[0]![0].params).toEqual({ cron: "10 */4 * * *", expected_revision: 3, expected_cron: "45 */4 * * *", overlap: state });
+    expect(screen.getByText(new RegExp(saved))).toBeTruthy();
+  });
+
+it.each(["pending", "done"] as const)("기본값으로 되돌릴 때도 겹침을 모를 때만 적어 보낸다 (%s)", async (state) => {
+  run.mockResolvedValue({ result: "accepted", effect: { applied: true } });
+  answers.preview = state === "done" ? (cron) => preview(cron, { overlap: state }) : counting(state);
+  answers.items = [item({ allowed_actions: [...item().allowed_actions, clear()] })];
+  const dialog = await openEditor();
+  change(dialog, "바꾸는 이유", "기본값으로 돌리기");
+  fireEvent.click(await saveButton(dialog));
+  await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+  expect(run.mock.calls[0]![0].action).toBe("schedule.clear_cron");
+  expect(run.mock.calls[0]![0].params).toEqual({ expected_revision: 3, expected_cron: "45 */4 * * *", ...(state === "done" ? {} : { overlap: state }) });
+});
+
+it("겹침을 다 셀 때까지 다시 묻고, 잠시 읽지 못해도 보이던 값과 저장을 남긴다", async () => {
+  answers.preview = counting("pending");
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog);
+  read.mockImplementationOnce(async () => { throw new Error("offline"); });
+  expect(await within(dialog).findByText("잠시 읽지 못했습니다. 이어서 다시 확인합니다.", {}, { timeout: 3000 })).toBeTruthy();
+  expect(within(dialog).getByText("겹침은 아직 계산하고 있습니다")).toBeTruthy();
+  expect((within(dialog).getByRole("button", { name: "저장" }) as HTMLButtonElement).disabled).toBe(false);
+  answers.preview = (cron) => preview(cron, { overlap: "done" });
+  expect(await within(dialog).findByText("다른 수집과 많이 겹치지 않습니다", {}, { timeout: 3000 })).toBeTruthy();
+  expect(within(dialog).queryByText(/기록에/)).toBeNull();
+  const asked = askedPreviews();
+  await new Promise((resolve) => setTimeout(resolve, 1300));
+  expect(askedPreviews()).toBe(asked);
+}, 10_000);
+
+it("계산하지 못하면 멈추고, 다시 확인을 누르면 다시 묻는다", async () => {
+  answers.preview = counting("failed");
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  await within(dialog).findByText("겹침을 계산하지 못했습니다");
+  const asked = askedPreviews();
+  await new Promise((resolve) => setTimeout(resolve, 1300));
+  expect(askedPreviews()).toBe(asked);
+  answers.preview = counting("pending");
+  fireEvent.click(within(dialog).getByRole("button", { name: "다시 확인" }));
+  expect(await within(dialog).findByText("겹침은 아직 계산하고 있습니다")).toBeTruthy();
+});
+
+it.each([
+  ["함께 도는 수의 기준을 모르면", { timeline: { ...timeline([row({})]), crowd_limit: null } }], ["넣지 못한 일정이 있으면", { timeline: { ...timeline([row({})]), missing: ["대기질"] } }],
+  ["다른 수집이 늦어지면", { warnings: [{ code: "DELAYS_OTHERS", message: "늦어집니다." }] }],
+])("%s 겹치지 않는다고 하지 않는다", async (_name, part) => {
+  answers.preview = (cron) => preview(cron, part as Partial<OpsCollectionPreview>);
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "첫 배 전에 받기");
+  await saveButton(dialog);
+  expect(within(dialog).queryByText("다른 수집과 많이 겹치지 않습니다")).toBeNull();
+});
+
+it("겹침을 모르는 채 바꾼 기록에는 그렇다고 적는다", async () => {
+  const one = { at: at("11:00"), actor: "관리자", before: "가", after: "나", applied: true, reason: "이유" };
+  answers.extra = { changes: [{ ...one, overlap: "pending" }, { ...one, at: at("10:00"), overlap: "failed" }, { ...one, at: at("09:00"), overlap: null }] };
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  const rows = within(await screen.findByRole("table", { name: "바꾼 기록" })).getAllByRole("row").slice(1).map((one) => within(one).getAllByRole("cell")[3]!.textContent);
+  expect(rows).toEqual(["나겹침 계산 전", "나겹침 계산 실패", "나"]);
+});
+
+it("동시 실행 제한만 읽지 못한 실패는 시간표와 메모리 경고를 보이고 겹침 자리만 비운다", async () => {
+  answers.preview = (cron) => preview(cron, { overlap: "failed", timeline: { ...timeline([row({})]), crowd_limit: null }, warnings: [{ code: "MEMORY_SHORT", message: "모자랍니다." }] });
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  expect(await within(dialog).findByText("모자랍니다.")).toBeTruthy();
+  expect(shownRow(dialog, "많이 겹침")).toBe("많이 겹침지금세지 못함바꾼 뒤세지 못함");
+  expect(dialog.querySelector("[data-slot=collection-timeline-row]")).not.toBeNull();
+});
+
+it("막힌 주기는 겹침을 없다고 적지 않는다", async () => {
+  answers.preview = (cron) => preview(cron, { overlap: "done", timeline: null, blockers: [{ code: "INTERVAL_OUT_OF_RANGE", message: "너무 짧습니다." }] });
+  const dialog = await openEditor();
+  change(dialog, "시작 분", "10");
+  await within(dialog).findByText("저장할 수 없습니다");
+  expect(within(dialog).queryByText(/많이 겹/)).toBeNull();
+  expect(within(dialog).queryByText("없음")).toBeNull();
+});
+
+it("추천의 겹침을 세는 동안 상세를 다시 읽고, 다 세면 숫자를 보인다", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  answers.extra = { recommended_pending: true, recommended_crowded_runs: null };
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  expect(await screen.findByText("겹침은 계산 중")).toBeTruthy();
+  answers.extra = { recommended_pending: false, recommended_crowded_runs: 0 };
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(await screen.findByText("많이 겹치는 회차 하루 2번 → 0번")).toBeTruthy();
+});
+
+it("아직 읽는 중인 최근 실행을 기록 없음으로 적지 않는다", async () => {
+  const empty = { last_run: null, last_load: null, last_run_unmeasured: null, next_run_at: null };
+  answers.items = [item({ ...empty, overlap_pending: true, crowded_runs: null, crowd: null })];
+  render(<OpsCollectionsScreen {...props()} />);
+  const table = await screen.findByRole("table", { name: "수집" });
+  expect(within(table).getAllByText("읽는 중")).toHaveLength(3);
+  expect(within(table).queryByText("기록 없음")).toBeNull();
+});

@@ -87,12 +87,28 @@ function preview(seed: Seed, cron: string, now: number): OpsCollectionPreview {
     55: { code: "OVERLAP_LATER", message: `1월 2일(토) ${clock(first)} 회차에는 가끔 도는 수집(행정구역 전체, 오래된 기록 정리)과도 겹쳐 모두 5개가 함께 돕니다. 그래도 저장할 수 있습니다.` },
   }[first % 60];
   const after = side(first, other ? often(null) : unknown || !seed.often ? seed.often : often("사흘에 한 번쯤"));
+  // 45분은 겹침이 없는 때다.
+  const clear = first % 60 === 45;
+  const day = timeline([{ ...seed, first }], now);
   return {
     revision: 1, daily_share: 1300, blockers: [], before: side(seed.first, seed.often, ["11~4월에는 4시간마다", "못 받으면 25일까지 매일 다시"]),
-    after: other ? { ...after, crowded: [] } : after,
-    warnings: other ? [other] : [{ code: "OVERLAP", message: `${clock(first)} 회차에 모두 4개가 함께 돕니다(주유소 가격, 단기예보, 대기질).` }],
-    timeline: timeline([{ ...seed, first }], now), timeline_before: timeline([seed], now).rows[0]!,
+    after: other || clear ? { ...after, crowded: [], often: null } : after,
+    warnings: clear ? [] : other ? [other] : [{ code: "OVERLAP", message: `${clock(first)} 회차에 모두 4개가 함께 돕니다(주유소 가격, 단기예보, 대기질).` }],
+    timeline: clear ? { ...day, counts: [{ start: at(0), end: at(1440), count: 2 }] } : day, timeline_before: timeline([seed], now).rows[0]!,
   } as unknown as OpsCollectionPreview;
+}
+
+/** `?overlap=pending`은 시험이 `overlap-done`(값이 `failed`면 실패)을 보낼 때까지 겹침을 세고 있는 서버, `failed`는 세지 못한 서버다. */
+let counted: string | null = null;
+if (typeof window !== "undefined") window.addEventListener("overlap-done", (event) => { counted = (event as CustomEvent<string>).detail ?? "done"; });
+const overlap = () => counted ?? new URLSearchParams(location.search).get("overlap");
+function answered(value: OpsCollectionPreview): OpsCollectionPreview {
+  const seen = window as unknown as { previews?: number };
+  seen.previews = (seen.previews ?? 0) + 1;
+  const state = overlap();
+  if (state !== "pending" && state !== "failed") return state ? { ...value, overlap: "done" } : value;
+  const bare = (side: OpsCollectionPreview["before"]) => ({ ...side, crowded: [], often: null });
+  return { ...value, overlap: state, before: bare(value.before), after: value.after && bare(value.after), timeline: null, timeline_before: null, day_reason: null, warnings: [] };
 }
 
 let asked = 0;
@@ -111,12 +127,12 @@ async function read(_signal: AbortSignal, path: string, params?: Record<string, 
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
   const data = path === "/collections" ? { items: [...seeds.map(collection), loop].map(listed) }
     : path === "/collections/timeline" ? { ...timeline(seeds, Date.now()), loops: [{ schedule: "parking", label: loop.label, interval_seconds: 300, enabled: true }] }
-      : path.endsWith("/preview") ? preview(seed!, params!.cron!, Date.now())
-        : { collection: seed ? collection(seed) : loop, loop_runs: seed ? [] : LOOP_RUNS, calls_yesterday: 38, changes: [], loads: [], usual: [], recommended_crowded_runs: null,
+      : path.endsWith("/preview") ? answered(preview(seed!, params!.cron!, Date.now()))
+        : { collection: seed ? collection(seed) : loop, loop_runs: seed ? [] : LOOP_RUNS, calls_yesterday: 38, changes: overlap() ? [{ at: at(60), actor: "보기용 관리자", before: "매일 02:20", after: "매일 02:40", applied: true, reason: "겹치는 시각을 피함", overlap: "pending" }] : [], loads: [], usual: [], recommended_crowded_runs: null,
           about: { source: "보기용 기관", source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "not_required", url: null }, quota: { state: "known", daily_limit: 1000, daily_share: 200 }, to_confirm: [] } };
   return { data, meta: {} };
 }
-const accept = async () => ({ result: "accepted", effect: { applied: true } });
+const accept = async (request?: { params?: Record<string, unknown> }) => ({ result: "accepted", effect: { applied: true, overlap: request?.params?.overlap ?? null } });
 
 export default function OpsCollectionsContracts() {
   const [view, setView] = useState<OpsCollectionsView | null>(null);

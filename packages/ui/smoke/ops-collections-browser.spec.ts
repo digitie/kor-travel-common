@@ -148,3 +148,55 @@ for (const size of [{ width: 390, large: false }, { width: 390, large: true }, {
     await expect(dialog.getByText("사흘에 한 번쯤 다른 수집과 많이 겹칩니다", { exact: true })).toBeVisible();
   });
 }
+
+for (const [name, view] of [["390px", { width: 390, large: false }], ["390px, 글자 200%", { width: 390, large: true }], ["320px, 글자 200%", { width: 320, large: true }], ["768px", { width: 768, large: false }], ["1440px", { width: 1440, large: false }], ["1440px, 글자 200%", { width: 1440, large: true }]] as const) {
+  for (const [end, minute, title, label] of [
+    ["done", "40", "사흘에 한 번쯤 다른 수집과 많이 겹칩니다", "겹쳐도 저장"], ["done", "45", "다른 수집과 많이 겹치지 않습니다", "저장"], ["failed", "40", "겹침을 계산하지 못했습니다", "저장"],
+  ] as const) {
+    test(`겹침이 채워져도 저장 단추가 움직이지 않는다 (${title}, ${name})`, async ({ page }) => {
+      await open(page, view, "?overlap=pending");
+      await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("시작 분").selectOption(minute);
+      await dialog.getByLabel("바꾸는 이유").fill("겹치는 시각을 피함");
+      const save = dialog.getByRole("button", { name: "저장", exact: true });
+      await expect(save).toBeEnabled();
+      await expect(dialog.getByText("겹침은 아직 계산하고 있습니다", { exact: true })).toBeAttached();
+      await expect(dialog.getByText("계산 중", { exact: true }).filter({ visible: true })).toHaveCount(2);
+      await expect(save).toHaveAccessibleDescription("지금 저장하면 기록에 ‘겹침 계산 전’으로 남습니다.");
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.effect?.getTiming().iterations !== Infinity).map((one) => one.finished.catch(() => undefined))));
+      expect(await cut(dialog)).toEqual([]);
+      const cancel = dialog.getByRole("button", { name: "취소" });
+      const before = await Promise.all([save.boundingBox(), cancel.boundingBox()]);
+      await page.evaluate((detail) => window.dispatchEvent(new CustomEvent("overlap-done", { detail })), end);
+      await expect(dialog.getByText(title, { exact: true })).toBeAttached();
+      const after = dialog.getByRole("button", { name: label, exact: true });
+      await expect(after).toBeEnabled();
+      expect(await Promise.all([after.boundingBox(), cancel.boundingBox()])).toEqual(before);
+      expect(await cut(dialog)).toEqual([]);
+    });
+  }
+}
+
+test("겹침을 다시 묻는 동안 낭독기가 같은 말을 되풀이하지 않고, 끝나면 더 묻지 않는다", async ({ page }) => {
+  await open(page, { width: 1440, large: false }, "?overlap=pending");
+  await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("시작 분").selectOption("40");
+  await expect(dialog.getByLabel("시작 분")).toHaveValue("40");
+  await expect(dialog.getByText("2시부터 6시간마다, 40분").filter({ visible: true }).first()).toBeVisible();
+  await dialog.evaluate((root) => {
+    const counter = window as unknown as { spoken: number };
+    counter.spoken = 0;
+    for (const live of root.querySelectorAll("[role=status], [role=alert]")) new MutationObserver((list) => { counter.spoken += list.length; }).observe(live, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  const asked = () => page.evaluate(() => (window as unknown as { previews: number }).previews);
+  const first = await asked();
+  await expect.poll(asked).toBeGreaterThan(first + 2);
+  expect(await page.evaluate(() => (window as unknown as { spoken: number }).spoken)).toBe(0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("overlap-done", { detail: "done" })));
+  await expect(dialog.getByText("사흘에 한 번쯤 다른 수집과 많이 겹칩니다", { exact: true })).toBeVisible();
+  const last = await asked();
+  await page.waitForTimeout(2500);
+  expect(await asked()).toBe(last);
+});
