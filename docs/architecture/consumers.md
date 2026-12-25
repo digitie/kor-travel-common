@@ -458,3 +458,17 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
   - 공용 색(`--kt-*`)을 PinVi 색에 잇는다. 그 전에 로그인해서 쓰는 여행 화면을 전후로 비교한다. 지도 안내 화면 세 곳 말고 달라지면 멈추고 소유자에게 묻는다.
   - `@kor-travel/toast`를 쓰지 않으면 의존성에서 뺀다.
 - 되돌리기: 앱마다 공용 부품을 붙인 커밋만 되돌린다. 저장하는 값과 주소는 바뀌지 않는다.
+
+### UI 1.14.0에서 더할 것
+
+바뀐 점 전체는 [변경 기록](../../CHANGELOG.md)의 1.14.0 절에 있다. 아래는 앱이 고치는 것이다.
+
+- UI·tokens·toast와 Python 1.16.0을 한 PR에서 함께 올리고 함께 배포한다. 되돌릴 때도 함께 되돌린다.
+- `@kor-travel/ui/empty`가 없어졌다. forest와 transport의 관리 화면은 `components/ui/empty.tsx`를 지우고 `@kor-travel/ui/empty-filter`의 `EmptyState`를 쓴다. 같은 PR에서 바꾸지 않으면 빌드가 실패한다.
+- 주기 바꾸기 창의 API를 직접 부르는 앱과 시험은 `overlap`의 `pending`과 `failed`를 다룬다. 공용 화면은 스스로 다시 묻는다.
+- 화면의 "요청 ID"가 "요청 번호"로 바뀌었다. 앱 시험에서 이 글을 찾는 곳을 고친다. API의 `request_id`는 그대로다.
+- 탭 제목은 `AdminShell`이 정한다. 앱에서 `document.title`을 맞추던 코드를 지운다.
+- 진행 중에 native `disabled`로 막던 단추는 `loading`이나 `@kor-travel/ui/pending`의 `pendingProps`로 바꾼다.
+- 마커 색은 `@kor-travel/ui/map-markers`의 `MARKER_PALETTE`를 쓴다. Map, forest, transport는 마커의 색이 달라지므로 전후 그림을 먼저 보인다([T-505](../tasks/T-505-shared-library-marker-palette-request.md)).
+- 고속도로 돌발의 색 번호가 `P-01`로 바뀌었다. transport는 관리 화면에 따로 적은 색 번호와 시험을, PinVi는 시험 자료를 고친다.
+- 배포한 migration이 있는 앱은 `policy.toml`에 `[[deployed]]`를 적는다([절차](../runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)).

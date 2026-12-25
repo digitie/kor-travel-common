@@ -1,6 +1,10 @@
-## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행 준비
+## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0 후보
 
-여덟 앱의 시험과 운영 배포가 끝났다. 다음은 화면 셋은 `3ebe99638ecf`, Python은 `7f6f16374450`에 태그를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.13.1-catalog.md)와 [Python](evidence/releases/py-1.15.0.md) 제작 기록에 적는다. 그 뒤 [T-533](tasks/T-533-next-ui-py.md)으로 다음 버전을 만든다.
+[#351](https://github.com/digitie/kor-travel-common/pull/351)과 [#353](https://github.com/digitie/kor-travel-common/pull/353)으로 만들었다([T-533](tasks/T-533-next-ui-py.md)). [UI 1.14.0](evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](evidence/releases/py-1.16.0.md) 후보의 제작본을 확인했다. 다음은 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
+
+## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행
+
+여덟 앱의 시험과 운영 배포를 마치고 Release를 만들었다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.13.1-catalog.md#발행)와 [Python](evidence/releases/py-1.15.0.md#발행) 제작 기록에 있다.
 
 ## 2026-12-25 — OpenAPI 예외와 앱별 위반 수
 
