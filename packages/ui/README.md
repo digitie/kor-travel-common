@@ -225,6 +225,7 @@ const swiping = useSheetSwipe({
 
 - `expanded`, `fullHeight`, `onExpand`는 셋을 함께 준다. 펼치는 단계가 없는 시트는 셋을 모두 뺀다. `fullHeight`는 앱의 CSS가 정한 전체 높이와 같아야 놓았을 때 높이가 튀지 않는다.
 - `DetailSheet`도 머리글 끌기를 받는다. 위처럼 `swiping.current`일 때 두 콜백을 건너뛰어야 손짓 하나가 두 번 처리되지 않는다.
+- `swiping.current`는 손을 떼면 풀린다. 미는 도중 내용이 바뀌어 처음 닿은 줄이 사라지거나, 화면을 돌려 `enabled`가 꺼져도 같다.
 - 같은 일을 하는 단추(펼치기·줄이기, 닫기)를 반드시 둔다. 훅은 키보드와 화면 읽기 프로그램을 대신하지 않는다.
 - 스크롤 상자에 `overscroll-behavior: contain`을 준다. 내용이 스크롤된 채 아래로 밀 때는 브라우저가 스크롤하므로, 없으면 뒤 페이지가 이어서 움직인다. `DetailSheetBody`에는 이미 있다.
 - 스크롤 상자 안에 붙은 머리글처럼 내용이 스크롤돼 있어도 밀려야 하는 곳에는 `data-sheet-grab`을 준다.
