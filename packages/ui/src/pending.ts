@@ -10,9 +10,15 @@ export function blockEvent(event: SyntheticEvent) {
   event.stopPropagation();
 }
 
-/** 초점을 옮기거나 창을 닫는 키는 남긴다. */
+/** 목록을 여는 키는 Alt나 Ctrl과 함께 눌러도 막는다. */
+const OPENERS = ["Enter", " ", "ArrowUp", "ArrowDown"];
+
+/** 초점을 옮기거나 창을 닫는 키, 새로 고침 같은 브라우저의 단축키는 남긴다. */
 export function blockKeys(event: KeyboardEvent) {
-  if (event.key !== "Tab" && event.key !== "Escape") blockEvent(event);
+  const { key } = event;
+  const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(key);
+  if (key === "Tab" || key === "Escape" || (shortcut && !OPENERS.includes(key))) return;
+  blockEvent(event);
 }
 
 /**
