@@ -218,3 +218,35 @@ for (const width of [1280, 1440]) {
     expect(await spilled(page)).toEqual([]);
   });
 }
+
+// 화면이 아니라 표가 놓인 칸의 폭으로 바뀐다. 마지막 줄은 이름과 ID가 길고 요청자 이름이 붙은 기록이다.
+for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test(`동작 이력은 ${width}px 화면의 ${cell}px 칸에서 옆으로 밀지 않고 결과, 까닭, 동작, 시각이 보인다`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/table-wrap-contracts");
+  const part = page.locator('[data-part="동작 이력"]');
+  await part.evaluate((element, value) => { element.style.width = `${value}px`; }, cell);
+  await expect(part.getByRole("columnheader", { name: "시각" })).toHaveCount(0);
+  const edge = (await part.boundingBox())!;
+  const rows = part.locator("tbody tr");
+  expect(await rows.count()).toBe(3);
+  for (const row of await rows.all()) {
+    await expect(row.locator("time:visible")).toHaveCount(1);
+    const targets = [row.locator("[data-value]"), row.getByText("대기 시간이 끝나지 않았습니다."), row.getByRole("rowheader"), row.locator('[data-slot="ops-action-history-id"]'), row.locator("time:visible")];
+    for (const target of targets) {
+      const right = await target.evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); return Math.max(element.getBoundingClientRect().right, range.getBoundingClientRect().right); });
+      expect(right, await target.innerText()).toBeLessThanOrEqual(edge.x + edge.width + 1);
+    }
+  }
+  const tree = await part.getByRole("table").ariaSnapshot();
+  expect(tree.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g)?.length).toBeGreaterThanOrEqual(3);
+  expect(await part.getByRole("table").getByRole("cell").filter({ has: page.locator("time") }).count()).toBe(0);
+});
+
+test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/table-wrap-contracts");
+  const part = page.locator('[data-part="동작 이력"]');
+  await part.evaluate((element) => { element.style.width = "1200px"; });
+  await expect(part.getByRole("columnheader")).toHaveText(["결과", "동작", "시각", "요청자", "사유", "확정", "처리"]);
+  for (const row of await part.locator("tbody tr").all()) await expect(row.locator("time:visible")).toHaveCount(1);
+});

@@ -27,6 +27,11 @@
 - [ ] `MapShell`의 목록이나 상세가 아래 시트로 열리는 폭에서 "바탕지도 서비스가 일시 중단되었습니다" 안내가 시트 뒤에 가린다. 안내를 시트와 지도 출처 위로 올리고 내 위치 단추와 8px 띄운다.
 - [ ] 채택할 때 transport는 앱 CSS(`components/public-ev.css`)에 먼저 넣은 `--kt-basemap-bottom`과 안내의 자리 규칙을 지운다. 남겨 두면 앱 값이 공용 값을 이긴다.
 
+### 동작 이력의 결과가 좁은 칸에서도 보인다
+
+- [ ] `ActionHistory`가 결과, 동작, 시각 순서로 보인다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. 전에는 1440px 화면에서도 옆으로 밀어야 결과가 보였다.
+- [ ] 채택할 때 이 표의 칸을 순서로 찾거나 시각을 하나만 있다고 보는 앱 시험을 고친다. CSS를 읽지 않는 시험(jsdom)에는 시각이 줄마다 둘 있다.
+
 ### 일정이 바뀐 직후의 겹침 계산을 줄인다
 
 - [ ] 켜진 일정이나 주기가 하나라도 바뀌면 서버 전체의 한 주를 처음부터 다시 센다. 그 직후의 첫 "주기 바꾸기" 창은 이 계산을 기다린다. 느린 서버에서는 몇 초가 걸린다.
@@ -61,7 +66,7 @@
 ## 예상 변경 파일
 
 - `packages/py/kor-travel-common/src/kortravelcommon/`: `overlap_forecast.py`, `ops/collection_console.py`
-- `packages/ui/`: `map-controls.css`, `map-shell.css`, `src/ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
+- `packages/ui/`: `map-controls.css`, `map-shell.css`, `src/ops-action-history.tsx`, `src/ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
 
 ## 수용 기준
 

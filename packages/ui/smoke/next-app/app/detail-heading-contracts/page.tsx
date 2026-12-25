@@ -14,7 +14,7 @@ export default function Page() {
   return <main className="p-3">
     <output data-testid="pressed">{pressed}</output>
     <div data-testid="frame" className="relative h-[500px] [&>*]:h-full">
-      <MapStage role="region" aria-label="지도">
+      <MapStage role="region" aria-label="지도" detail={
         <MapDetailOverlay aria-label="장소 상세" collapsible onDismiss={() => setPressed("닫기")} header={
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
             <div className="min-w-0 flex-[1_1_8rem]">
@@ -24,7 +24,8 @@ export default function Page() {
             <div className="flex gap-1">{["새로고침", "위치로 이동"].map(name => <button key={name} type="button" className={icon} aria-label={name} onClick={() => setPressed(name)}>+</button>)}</div>
           </div>}>
           {Array.from({ length: 30 }, (_, i) => <p key={i} className="p-2">본문 {i + 1}</p>)}
-        </MapDetailOverlay>
+        </MapDetailOverlay>}>
+        <div className="h-full bg-kt-surface-muted" />
       </MapStage>
     </div>
   </main>;
