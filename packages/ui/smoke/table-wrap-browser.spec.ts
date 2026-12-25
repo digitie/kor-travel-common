@@ -117,7 +117,6 @@ for (const width of [320, 390, 767]) {
     test(`화면 시험 자료의 표와 목록도 같다 (${path}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(path);
-      await page.waitForLoadState("networkidle");
       await expect(page.locator(":is(table, ul, ol):visible").first()).toBeVisible();
       expect(await broken(page)).toEqual([]);
       expect(await low(page)).toEqual([]);
@@ -219,14 +218,22 @@ for (const width of [1280, 1440]) {
   });
 }
 
+/** 동작 이력이 놓인 칸의 폭을 정한다. 이 화면은 시각이 서버와 달라 React가 요소를 새로 만들 수 있어, 요소가 아니라 CSS로 정하고 바뀐 뒤의 폭을 확인한다. */
+const historyIn = async (page: Page, width: number) => {
+  await page.goto("/table-wrap-contracts");
+  await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
+  const part = page.locator('[data-part="동작 이력"]');
+  await expect(part).toHaveCSS("width", `${width}px`);
+  return part;
+};
+
 // 화면이 아니라 표가 놓인 칸의 폭으로 바뀐다. 마지막 줄은 이름과 ID가 길고 요청자 이름이 붙은 기록이다.
 for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test(`동작 이력은 ${width}px 화면의 ${cell}px 칸에서 옆으로 밀지 않고 결과, 까닭, 동작, 시각이 보인다`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/table-wrap-contracts");
-  const part = page.locator('[data-part="동작 이력"]');
-  await part.evaluate((element, value) => { element.style.width = `${value}px`; }, cell);
+  const part = await historyIn(page, cell);
   await expect(part.getByRole("columnheader", { name: "시각" })).toHaveCount(0);
   const edge = (await part.boundingBox())!;
+  expect(edge.width).toBe(cell);
   const rows = part.locator("tbody tr");
   expect(await rows.count()).toBe(3);
   for (const row of await rows.all()) {
@@ -244,9 +251,7 @@ for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test
 
 test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/table-wrap-contracts");
-  const part = page.locator('[data-part="동작 이력"]');
-  await part.evaluate((element) => { element.style.width = "1200px"; });
+  const part = await historyIn(page, 1200);
   await expect(part.getByRole("columnheader")).toHaveText(["결과", "동작", "시각", "요청자", "사유", "확정", "처리"]);
   for (const row of await part.locator("tbody tr").all()) await expect(row.locator("time:visible")).toHaveCount(1);
 });
