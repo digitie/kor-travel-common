@@ -41,12 +41,15 @@ function PartialBox(props: {
   const field = useRef<HTMLInputElement>(null);
   useTypedBeforeReady(field, props.checked, props.onChange);
   return (
-    <input
-      ref={field}
-      type="checkbox"
-      className="size-4 shrink-0 accent-kt-brand"
-      {...props}
-    />
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-kt-xs text-kt-text-secondary">
+      <input
+        ref={field}
+        type="checkbox"
+        className="size-4 shrink-0 accent-kt-brand"
+        {...props}
+      />
+      시간이 없는 요일은 미확인으로 표시
+    </label>
   );
 }
 
@@ -117,14 +120,11 @@ export function OpeningHoursEditor({
         <Clock3 aria-hidden className="size-4 text-kt-brand" />
         운영시간
       </legend>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-kt-xs text-kt-text-secondary">
-        <PartialBox
-          disabled={noHours}
-          checked={partial}
-          onChange={(e) => commit(week, e.target.checked)}
-        />
-        시간이 없는 요일은 미확인으로 표시
-      </label>
+      <PartialBox
+        disabled={noHours}
+        checked={partial}
+        onChange={(e) => commit(week, e.target.checked)}
+      />
       <div className="divide-y divide-kt-border rounded-kt-panel border border-kt-border">
         {week.map((row) => {
           const label = name(row.day);

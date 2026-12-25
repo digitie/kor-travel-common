@@ -24,7 +24,7 @@ function drawnIndex({ options }: HTMLSelectElement) {
 /** 화면의 칸이 앱의 값과 다른가. 목록에 없는 값이라 첫 줄이 보이는 `select`는 바꾼 것이 아니다. */
 function changed(field: Field, value: unknown) {
   if ("options" in field) {
-    if (Array.isArray(value)) { const chosen = value.map(String); return [...field.options].some(option => option.selected !== chosen.includes(option.value)); }
+    if (Array.isArray(value)) { const chosen = new Set(value.map(String)); return [...field.options].some(option => option.selected !== chosen.has(option.value)); }
     return field.value !== String(value) && field.selectedIndex !== drawnIndex(field);
   }
   // 라디오는 새로 고른 칸만 알린다. 풀린 칸은 브라우저도 알리지 않는다.
