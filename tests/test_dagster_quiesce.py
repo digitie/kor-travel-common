@@ -409,6 +409,28 @@ class PauseTest(Case):
         self.assertEqual(self.restore("--leave-off", "five"), 0, self.out)
         self.assertEqual(self.fake.status("five"), "STOPPED")
 
+    def test_undo_does_not_hide_what_an_operator_turned_off(self):
+        """짧은 일정이 도는 긴 대기에서 운영자가 끈 것은 도구가 끈 기록이 없다."""
+        self.fake.runs = [run_row("long", "monthly_job")]
+        self.fake.on = lambda what: self.fake.set("five", "STOPPED") if what == "stop monthly" else None
+        self.assertEqual(self.pause("--long-first", "--long-timeout", "0.3"), tool.LEFT_OFF)
+        self.assertIn("꺼져 있어 켜지 않았다: 일정 five", self.out)
+        self.assertNotIn(("start", "five"), self.fake.changes)
+        self.assertEqual(self.statuses(), self.ORIGINAL | {"five": "STOPPED"})
+        self.fake.on = lambda what: None
+        self.assertEqual(self.restore("--turn-on", "five"), 0, self.out)
+        self.assertEqual(self.statuses(), self.ORIGINAL)
+
+    def test_leftover_changes_are_not_mixed_with_a_new_state(self):
+        self.assertEqual(self.pause(), 0)
+        self.state.unlink()
+        for name in self.ORIGINAL:
+            self.fake.set(name, self.ORIGINAL[name])
+        self.fake.runs = [run_row("long", "monthly_job")]
+        self.fake.on = lambda what: self.fake.set("five", "STOPPED") if what == "stop monthly" else None
+        self.assertEqual(self.pause("--long-first", "--long-timeout", "0.3"), tool.LEFT_OFF)
+        self.assertEqual(self.fake.status("five"), "STOPPED")
+
     def test_turn_on_by_name(self):
         self.assertEqual(self.pause(), 0)
         self.assertEqual(self.restore("--expect-added", "없는이름"), tool.DIFFERENT)
@@ -561,6 +583,24 @@ class RestoreTest(Case):
         time.sleep(0.1)
         self.assertEqual(self.restore(), 0)
         self.assertIn("지나간 시각 100번 넘게: 일정 five", self.out)
+
+    def test_restore_refuses_another_code_server(self):
+        self.replace_code_server(self.lower_monthly)
+        self.started = 0  # 먼저 떠 있던 다른 컨테이너
+        saved = json.loads(self.state.read_text(encoding="utf-8"))
+        self.state.write_text(json.dumps(saved | {"code_server": "other"}), encoding="utf-8")
+        self.fake.changes.clear()
+        self.assertEqual(self.restore(), tool.LEFT_OFF)
+        self.assertIn("상태 파일의 코드 서버(other)와 다르다", self.out)
+        self.assertEqual(self.fake.changes, [])
+
+    def test_restore_that_could_not_look_is_not_reported_as_nothing_off(self):
+        self.assertEqual(self.call("restore", "--state", str(self.state) + ".typo"), tool.LEFT_OFF)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = tool.main(["--graphql-url", "http://example.com/graphql", "--location", LOC,
+                              "restore", "--state", str(self.state)])
+        self.assertEqual(code, tool.LEFT_OFF)
+        self.assertIn("켜졌는지 확인하지 못했다: 감지기 retry_five, 감지기 retry_monthly, 일정 five, 일정 monthly", out.getvalue())
 
     def test_refusal_names_what_is_off(self):
         saved = json.loads(self.state.read_text(encoding="utf-8"))

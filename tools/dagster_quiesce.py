@@ -23,7 +23,7 @@ restore  공용 Dagster가 지금 도는 코드 서버의 목록을 읽었는지
 
 종료 코드
     0 끝났다                       1 check 미통과
-    2 시작하지 못했다. 이 도구가 꺼 둔 것도 없다
+    2 시작하지 못했다. 아무것도 바꾸지 않았다. 앞에서 pause가 성공했으면 모두 꺼진 채다
     3 pause가 시간을 넘겼고, 모두 되살렸다        5 pause가 다른 까닭으로 멈췄고, 모두 되살렸다
     4 꺼진 것이 남았거나 켜졌는지 확인하지 못했다  6 켤 것은 켰지만 이름이나 상태가 예상과 다르다
 
@@ -361,6 +361,8 @@ def write_state(path: Path, dagster: Dagster, rows: list[dict]) -> dict:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
+        if changes_file(path).exists():  # 상태 파일만 지워진 앞 배포의 기록. 이번 것과 섞지 않는다
+            os.rename(changes_file(path), path.with_name(f"{path.name}.changes-{time.time_ns()}"))
         os.link(temporary, path)
     finally:
         os.unlink(temporary)
@@ -377,7 +379,7 @@ def _sync_folder(folder: Path) -> None:
             os.close(fd)
 
 
-def read_state(path: Path, location: str) -> dict:
+def read_state(path: Path, location: str | None) -> dict:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
         if state["format"] != FORMAT or not state["saved"] or not state["instigators"]:
@@ -391,7 +393,7 @@ def read_state(path: Path, location: str) -> dict:
         float(state["taken_at"])
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise QuiesceError(f"상태 파일을 읽지 못했다: {path} ({type(exc).__name__})") from None
-    if state["location"] != location:
+    if location is not None and state["location"] != location:
         raise QuiesceError(f"{path}는 {state['location']}의 파일이다")
     return state
 
@@ -645,7 +647,8 @@ def undo(dagster: Dagster, path: Path, *, settle: float, interval: float) -> boo
         problems = result.problems()
         for line in problems:
             say(line)
-        if not problems:
+        report_by_hand(result)
+        if not problems and not result.by_hand:
             archive(path)
             say("되살렸다: 처음 상태와 같다")
             return True
@@ -654,6 +657,12 @@ def undo(dagster: Dagster, path: Path, *, settle: float, interval: float) -> boo
         report_off(dagster, path)
     say(f"되살리기 실패. 원인을 본 뒤 다시 한다: restore --state {path}")
     return False
+
+
+def report_by_hand(result: Restored) -> None:
+    if result.by_hand:
+        say(f"이 도구가 끄지 않았는데 꺼져 있어 켜지 않았다: {names(result.by_hand)}")
+        say("restore에서 켜려면 --turn-on, 꺼 두려면 --leave-off에 이름을 적는다")
 
 
 def cmd_check(dagster: Dagster, args) -> int:
@@ -680,6 +689,7 @@ class Restored:
         self.now: dict[tuple[str, str], dict] | None = None
         self.settled = False
         self.hold: set[tuple[str, str]] = set()  # 켜지 않기로 한 이름
+        self.by_hand: list[dict] = []  # 이 도구가 끄지 않았는데 꺼져 있어 켜지 않은 것
         self.put_back: set[str] = set()  # 새 기본값으로 켜져서 원래대로 끈 이름
         self.errors: dict[tuple[str, str], str] = {}
         self.last_error = ""
@@ -743,13 +753,14 @@ class Restored:
 
 
 def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle: float, interval: float,
-           hold: set[tuple[str, str]] = frozenset()) -> Restored:
+           turn_on: list[str] = (), leave_off: list[str] = ()) -> Restored:
     """원래 켜져 있던 것을 켜고, `settle`초 넘게 떨어진 두 번의 확인에서 켜져 있을 때까지 본다.
 
     일정을 확인하던 daemon이 전에 읽은 "꺼짐"을 다시 적을 수 있어, 켠 뒤에도 꺼지면 또 켠다.
+    이 도구가 끄지 않았는데 꺼져 있던 것은 `turn_on`에 없으면 켜지 않고 `by_hand`로 돌려준다.
     """
     result = Restored(state)
-    result.hold = set(hold)
+    first = True
     deadline = time.monotonic() + timeout
     clean_since = None
     started: set[tuple[str, str]] = set()
@@ -757,6 +768,12 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
         try:
             result.look(dagster.catalog(), dagster.location)
             result.last_error = ""
+            if first:  # 목록을 처음 읽은 때에만 정한다. 그 뒤에 꺼진 것은 덮인 것일 수 있어 다시 켠다
+                first = False
+                result.by_hand = [r for r in turned_off_since(path, result) if r["name"] not in {*turn_on, *leave_off}]
+                result.hold = {(r["kind"], r["name"]) for r in result.by_hand}
+                result.hold |= {(r["kind"], r["name"]) for r in state["saved"] if r["name"] in leave_off}
+            turned_on = []
             # 새 버전이 기본값을 켜짐으로 올려 저절로 켜진 것은 원래대로 끈다. 누가 직접 켠 것은 두고 알린다.
             # 코드 서버를 바꾼 직후의 옛 목록을 보고 켠 것이 기본값을 내린 일정이면 다시 끈다.
             to_stop = [r for r in result.turned_on() if not r["explicit"]]
@@ -775,9 +792,11 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
                     if action == "stop" and place not in started:
                         result.put_back.add(label(row))
                     if action == "start" and row["kind"] == "schedule":
-                        report_missed(dagster, row, state["taken_at"], asked)
+                        turned_on.append((row, asked))
                 except QuiesceError as exc:
                     result.errors[place] = str(exc)
+            for row, asked in turned_on:  # 켜는 일을 늦추지 않게 모두 켠 뒤에 알아본다
+                report_missed(dagster, row, state["taken_at"], asked)
         except Exception as exc:  # noqa: BLE001 - 어떤 실패든 시간 안에서는 다시 해 본다
             wrong = [exc]
             result.last_error = str(exc) or type(exc).__name__
@@ -797,15 +816,16 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
         time.sleep(min(interval, max(0.0, deadline - now)))
 
 
-def report_off(dagster: Dagster, path: Path) -> bool:
+def report_off(dagster: Dagster | None, path: Path) -> bool:
     """꺼진 것이 남았거나 확인하지 못했으면 참. 켜져 있어야 하는데 꺼진 이름을 알린다. 목록을 읽지 못하면 켜져 있던 이름을 모두 적는다."""
     try:
-        result = Restored(read_state(path, dagster.location))
+        result = Restored(read_state(path, dagster.location if dagster else None))
     except QuiesceError as exc:
         say(str(exc))
         return True
     try:
-        result.look(dagster.catalog(), dagster.location)
+        if dagster:
+            result.look(dagster.catalog(), dagster.location)
     except Exception as exc:  # noqa: BLE001 - 읽지 못한 까닭과 상관없이 이름을 알린다
         say(f"지금 목록을 읽지 못했다: {exc}")
     if result.off():
@@ -825,22 +845,20 @@ def cmd_restore(dagster: Dagster, args) -> int:
         return DONE
     state = read_state(args.state, dagster.location)
     refuse_old(state, args.max_age_hours)
-    dagster.code_server = dagster.code_server or state["code_server"]
+    if dagster.code_server not in {None, state["code_server"]}:
+        raise QuiesceError(f"상태 파일의 코드 서버({state['code_server']})와 다르다")
+    dagster.code_server = state["code_server"]
     unknown = (set(args.turn_on) | set(args.leave_off)) - {r["name"] for r in state["saved"]}
     if unknown or set(args.turn_on) & set(args.leave_off):
         raise QuiesceError("--turn-on과 --leave-off의 이름이 상태 파일에 없거나 겹친다: "
                            + ", ".join(sorted(unknown or set(args.turn_on) & set(args.leave_off))))
     try:
         rows = current_rows(dagster, args.timeout, args.interval)
-        before = Restored(state)
-        before.look(rows, dagster.location)
         running = [r for r in rows if r["location"] == dagster.location and r["name"] in args.leave_off and r["status"] == "RUNNING"]
         if running:
             raise QuiesceError(f"--leave-off에 적은 것이 켜져 있다. 멈춘 뒤 다시 한다: {names(running)}")
-        by_hand = [r for r in turned_off_since(args.state, before) if r["name"] not in {*args.turn_on, *args.leave_off}]
-        hold = {(r["kind"], r["name"]) for r in state["saved"] if r["name"] in args.leave_off}
-        hold |= {(r["kind"], r["name"]) for r in by_hand}
-        result = revive(dagster, state, args.state, hold=hold, timeout=args.timeout, settle=args.settle or RESTORE_SETTLE, interval=args.interval)
+        result = revive(dagster, state, args.state, turn_on=args.turn_on, leave_off=args.leave_off, timeout=args.timeout,
+                        settle=args.settle or RESTORE_SETTLE, interval=args.interval)
         ignore_signals()
     except (Interrupted, KeyboardInterrupt):
         ignore_signals()
@@ -849,16 +867,14 @@ def cmd_restore(dagster: Dagster, args) -> int:
         return LEFT_OFF
     if result.put_back:
         say("새 버전이 기본값을 켜짐으로 올렸지만 원래 꺼져 있어 끈 것: " + ", ".join(sorted(result.put_back)))
-    if by_hand:
-        say(f"이 도구가 끄지 않았는데 꺼져 있어 켜지 않았다: {names(by_hand)}")
-        say("켜려면 --turn-on, 꺼 두려면 --leave-off에 이름을 적어 다시 부른다")
+    report_by_hand(result)
     problems = result.problems(removed=args.expect_removed, added=args.expect_added, lowered=args.expect_lowered)
     if problems:
         for line in problems:
             say(line)
-    if problems or by_hand:
+    if problems or result.by_hand:
         say(f"restore 미완료. 원인을 본 뒤 다시 부른다: restore --state {args.state}")
-        return LEFT_OFF if by_hand or result.off() or not result.settled else DIFFERENT
+        return LEFT_OFF if result.by_hand or result.off() or not result.settled else DIFFERENT
     archive(args.state)
     say("restore 완료: 처음 상태로 돌아왔다" + (f". 켜지 않기로 한 것: {', '.join(sorted(args.leave_off))}" if args.leave_off else ""))
     return DONE
@@ -995,11 +1011,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {"pause", "restore"} and args.state.exists():
         try:
             left = report_off(Dagster(args.graphql_url, args.location, args.code_server), args.state)
-        except QuiesceError:
-            return REFUSED
+        except QuiesceError:  # 주소가 잘못돼 물어볼 수 없다
+            left = report_off(None, args.state)
         if left:
             say(f"되살리려면: restore --state {args.state}")
             return LEFT_OFF
+    elif args.command == "restore":
+        say("꺼진 것이 있는지 확인하지 못했다. 상태 파일의 경로를 확인한다")
+        return LEFT_OFF
     return REFUSED
 
 
