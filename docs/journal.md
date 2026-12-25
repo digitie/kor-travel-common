@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0 후보 카탈로그
+
+[UI 1.14.0](evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](evidence/releases/py-1.16.0.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. UI는 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다. 앞 버전인 UI 1.13.1과 Python 1.15.0은 발행했고, 공개한 파일을 다시 받아 대조했다.
+
 ## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0
 
 [#351](https://github.com/digitie/kor-travel-common/pull/351)로 구현하고 버전을 올린다([T-533](tasks/T-533-next-ui-py.md)). 수집 목록과 주기 바꾸기 창이 겹침 계산을 기다리지 않고, 마커 색의 정본을 두었다. 화면과 Python은 한 번에 올린다.

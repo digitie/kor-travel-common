@@ -16,7 +16,7 @@ uv 0.14.0과 Python 3.12 컨테이너에서 `git archive <제작 커밋> package
 
 ## 발행
 
-제작 커밋에 annotated tag `py-v1.15.0`을 달고 위 두 파일을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
+2026-12-25에 제작 커밋에 annotated tag [`py-v1.15.0`](https://github.com/digitie/kor-travel-common/releases/tag/py-v1.15.0)을 달고 위 두 파일을 그대로 올렸다. 공개한 뒤 다시 받은 두 파일이 표의 SHA-256과 같다.
 
 ## 소비자 적용
 
