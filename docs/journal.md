@@ -2,6 +2,14 @@
 
 [T-027](tasks/T-027-standards-after-reclassification.md)을 끝냈다. 화면, 반응형, OpenAPI, CI 규칙에서 초안 표시와 만들지 않은 도구, 앱별 옛 상태를 지웠다([#346](https://github.com/digitie/kor-travel-common/pull/346)).
 
+## 2026-12-25 — UI·tokens·toast 1.13.1 후보 카탈로그
+
+[UI 1.13.1](evidence/releases/ops-console-ui-1.13.1-catalog.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. Python 핀은 1.15.0 그대로다. 태그와 Release는 만들지 않았다.
+
+## 2026-12-25 — UI·tokens·toast 1.13.1
+
+1.13.0의 시트 밀기와 낮은 화면의 지도 출처를 고친다([T-532](tasks/T-532-ui-1-13-py-1-15.md#1131)). 1.13.0은 정식으로 발행하지 않는다. Python은 1.15.0 그대로다.
+
 ## 2026-12-25 — 앱의 색 정의 파일에 새 색을 더하는 길
 
 채택 검사가 색 정의 파일을 따로 알지 못해, 앱이 그 파일에 새 색을 더해도 막았다. `--token-file`로 선언한 파일만 풀어 준다. `--palette`로 넘긴 파일을 모두 풀지 않은 까닭은 화면 규칙이 함께 든 `globals.css`를 넘기는 앱이 있기 때문이다. 패키지는 바뀌지 않는다.

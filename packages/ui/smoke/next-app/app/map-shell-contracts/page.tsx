@@ -44,6 +44,7 @@ export default function Page() {
     <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed} data-ready={ready || undefined}>
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
+      <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>
       <button type="button" className="kt-map-shell-locate" aria-label="내 위치로">◎</button>
     </div>
   </MapShell>;

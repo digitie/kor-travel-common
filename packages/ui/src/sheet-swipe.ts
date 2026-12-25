@@ -45,6 +45,35 @@ export type SheetSwipeOptions = {
 /** 초점이 있으면 자판이 열리는 칸. 고르거나 누르는 종류는 뺀다. */
 const TYPING = 'input:not([type="checkbox" i], [type="radio" i], [type="button" i], [type="submit" i], [type="reset" i], [type="image" i], [type="file" i], [type="range" i], [type="color" i]), textarea, [contenteditable]';
 
+/**
+ * 손을 뗄 때까지만 `swiping`을 켠다. 미는 도중 화면을 돌려 훅이 꺼지거나 처음 닿은 요소가 사라져도 꺼지도록, 훅의 효과와 따로 그 요소에서 듣는다.
+ * 손을 뗀 이벤트를 끝내 받지 못했으면 다음 손짓의 첫 손가락이 끈다.
+ */
+function hold(swiping: RefObject<boolean>, target: HTMLElement) {
+  const listening = new AbortController();
+  const { signal } = listening;
+  const release = () => {
+    swiping.current = false;
+    listening.abort();
+  };
+  swiping.current = true;
+  target.addEventListener("touchend", release, { signal });
+  target.addEventListener("touchcancel", release, { signal });
+  window.addEventListener("touchstart", (event) => { if (event.touches.length === 1) release(); }, { signal, capture: true, passive: true });
+  return release;
+}
+
+/** 미는 도중 내용이 바뀌어 처음 닿은 요소가 빠지면 이벤트가 그 요소에만 오고 시트까지 올라오지 않는다. 그때만 그 요소에서 이어 받는다. */
+function follow(sheet: HTMLElement, target: HTMLElement, move: (event: TouchEvent) => void, end: (event: TouchEvent) => void) {
+  const listening = new AbortController();
+  const { signal } = listening;
+  const away = (handle: (event: TouchEvent) => void) => (event: TouchEvent) => { if (!sheet.contains(target)) handle(event); };
+  target.addEventListener("touchmove", away(move), { signal, passive: false });
+  target.addEventListener("touchend", away(end), { signal });
+  target.addEventListener("touchcancel", away(end), { signal });
+  return () => listening.abort();
+}
+
 const scrolls = (element: HTMLElement | null) =>
   element != null && element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY);
 
@@ -53,7 +82,7 @@ const scrolls = (element: HTMLElement | null) =>
  * 머리(`[data-sheet-grab]`)는 언제나, 내용은 맨 위에 있을 때 시작한 밀기만 아래로 받는다.
  * 낮은 화면처럼 시트가 통째로 스크롤되면 내용은 시트도 맨 위에 있어야 아래로 받는다.
  * 손짓만 맡는다. 같은 일을 하는 단추, 시트의 모양과 높이, 뒤로 가기는 앱이나 `DetailSheet`가 갖는다.
- * 돌려주는 ref는 미는 동안 `true`다. 다른 끌기가 같은 손짓을 한 번 더 처리하지 않게 할 때 본다.
+ * 돌려주는 ref는 미는 동안 `true`이고 손을 떼면 반드시 풀린다. 다른 끌기가 같은 손짓을 한 번 더 처리하지 않게 할 때 본다.
  */
 export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore, ...expansion }: SheetSwipeOptions): RefObject<boolean> {
   const swiping = useRef(false);
@@ -76,7 +105,10 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       mode: "wait" | "swipe" | "off";
       dy: number;
       trail: { y: number; at: number }[];
+      target: HTMLElement;
+      release?: () => void;
     } | null = null;
+    let unfollow = () => {};
     let timer = 0;
     const clear = () => {
       for (const name of MOVED) sheet.style.removeProperty(name);
@@ -94,8 +126,8 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     const start = (event: TouchEvent) => {
       if (event.touches.length !== 1) {
         if (touch?.mode === "swipe") settle({ transform: "none", height: `${touch.height}px` });
+        touch?.release?.();
         touch = null;
-        swiping.current = false;
         return;
       }
       window.clearTimeout(timer);
@@ -126,7 +158,10 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
             : "wait",
         dy: 0,
         trail: [],
+        target,
       };
+      unfollow();
+      unfollow = follow(sheet, target, move, end);
     };
     const move = (event: TouchEvent) => {
       const state = touch;
@@ -146,7 +181,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
           return;
         }
         state.mode = "swipe";
-        swiping.current = true;
+        state.release = hold(swiping, state.target);
         sheet.style.transitionDuration = "0s";
       }
       event.preventDefault();
@@ -171,7 +206,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     const end = (event: TouchEvent) => {
       const state = touch;
       touch = null;
-      swiping.current = false;
+      state?.release?.();
       if (state?.mode !== "swipe") return;
       const first = state.trail[0];
       const last = state.trail[state.trail.length - 1];
@@ -197,6 +232,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     sheet.addEventListener("touchend", end);
     sheet.addEventListener("touchcancel", end);
     return () => {
+      unfollow();
       window.clearTimeout(timer);
       clear();
       sheet.removeEventListener("touchstart", start);

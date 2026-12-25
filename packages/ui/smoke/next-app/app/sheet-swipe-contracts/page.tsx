@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 import { useState } from "react";
+import { useBackDismiss } from "@kor-travel/ui/back-dismiss";
 import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, DetailSheetHeader, DetailSheetTitle } from "@kor-travel/ui/detail-sheet";
 import { useSheetSwipe } from "@kor-travel/ui/sheet-swipe";
+import { useMediaQuery } from "@kor-travel/ui/use-media-query";
 
 type Kind = "list" | "close" | "detail" | "off";
 const rows = Array.from({ length: 30 }, (_, i) => `장소 ${i + 1}`);
@@ -33,16 +35,21 @@ function AppSheet({ kind, onClose }: { kind: Exclude<Kind, "detail">; onClose: (
   );
 }
 
-/** 공용 상세 틀. 머리글을 포인터로 끄는 기능이 같은 손짓을 다시 받지 않게 ref로 막는다. */
+/** 공용 상세 틀. 머리글을 포인터로 끄는 기능이 같은 손짓을 다시 받지 않게 ref로 막는다. 넓은 화면에서는 손짓을 끄고, `내용 바꾸기`는 늦게 온 내용처럼 줄을 새로 만든다. */
 function Detail({ onClose }: { onClose: () => void }) {
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const swiping = useSheetSwipe({ sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled: true, onClose, expanded, fullHeight: () => window.innerHeight - 56, onExpand: () => setExpanded(true) });
+  const [loaded, setLoaded] = useState(0);
+  const wide = useMediaQuery("(min-width: 37.5rem)");
+  const swiping = useSheetSwipe({ sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled: !wide, onClose, expanded, fullHeight: () => window.innerHeight - 56, onExpand: () => setExpanded(true) });
+  // 미는 중이라 닫기를 거절하면 남긴다. 손을 뗀 뒤에는 거절하면 안 된다.
+  const dismiss = () => { if (swiping.current) document.documentElement.dataset.refused = "미는 중"; else onClose(); };
+  useBackDismiss({ open: true, onDismiss: dismiss });
   return (
-    <DetailSheet ref={setSheet} open onClose={() => { if (!swiping.current) onClose(); }} expanded={expanded} onExpandedChange={next => { if (!swiping.current) setExpanded(next); }} data-testid="sheet">
+    <DetailSheet ref={setSheet} open onClose={dismiss} expanded={expanded} onExpandedChange={next => { if (!swiping.current) setExpanded(next); }} data-testid="sheet">
       <DetailSheetHandle />
       <DetailSheetHeader data-testid="head"><DetailSheetTitle>장소 상세</DetailSheetTitle><DetailSheetClose /></DetailSheetHeader>
-      <DetailSheetBody data-testid="body">{rows.map(row => <p key={row} className="py-4">{row}</p>)}</DetailSheetBody>
+      <DetailSheetBody data-testid="body">{rows.map(row => <p key={`${loaded} ${row}`} className="py-4">{row}</p>)}<button type="button" className="min-h-11" onClick={() => setLoaded(loaded + 1)}>내용 바꾸기</button></DetailSheetBody>
     </DetailSheet>
   );
 }
