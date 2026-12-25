@@ -199,3 +199,21 @@ test("휴대폰에서 펼친 목록이 넓은 화면으로 바뀌어도 바탕�
     await expect(page.locator("[data-slot=basemap-notice]")).toBeVisible();
   }
 });
+
+test("낮은 휴대폰에서 상세를 열면 바탕지도 안내를 숨기고 닫으면 다시 보인다", async ({ page }) => {
+  for (const [width, height] of [[320, 256], [390, 400]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+    const notice = page.locator("[data-slot=basemap-notice]");
+    await expect(notice).toBeVisible();
+    await button(page, "목록 크게 보기").click();
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(notice).toBeHidden();
+    await button(page, "닫기").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await button(page, "목록 줄이기").click();
+    await expect(notice).toBeVisible();
+  }
+});

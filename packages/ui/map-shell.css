@@ -187,6 +187,10 @@
     .kt-map-shell:is(:not([data-detail]):has(.kt-map-shell-list[data-expanded="true"]), :has(.kt-map-shell-detail[data-docked="false"][data-expanded="true"])) [data-slot="basemap-notice"] { visibility: hidden; }
   }
 }
+/* 낮은 휴대폰에서 상세를 열면 안내를 읽을 자리가 없다. */
+@media (max-width: 37.49rem) and (max-height: 25rem) {
+  .kt-map-shell[data-detail] [data-slot="basemap-notice"] { visibility: hidden; }
+}
 /* 낮은 휴대폰에서는 시트와 칩 사이가 좁아 안내를 칩 위에 올린다. 펼친 목록과 검색 결과는 가리지 않는다. */
 @media (max-width: 37.49rem) and (max-height: 35rem) {
   .kt-map-shell:not([data-detail], :has(.kt-map-shell-list[data-expanded="true"], .kt-map-shell-results:not([inert], [data-closed]))) [data-slot="basemap-notice"] { --kt-map-notice-top: 68px; z-index: 21; }
