@@ -66,7 +66,7 @@
 | `Select` 계열 | `select-trigger`, `select-content`, `select-item` 등 | `SelectTrigger` `size`(`default`), `SelectContent` `position`(`item-aligned`) | Radix |
 | `Field` 계열 | `field`, `field-label`, `field-description`, `field-error`, `field-group`, `field-set`, `field-legend`, `field-content`, `field-separator` | `orientation`(`vertical`) | `Field`는 `role="group"`, `FieldError`는 `role="alert"` |
 | `Checkbox`, `Switch` | `checkbox`, `checkbox-indicator`, `switch`, `switch-thumb` | `checked`(`true`\|`false`\|`"indeterminate"`), `onCheckedChange` | Radix. native `<input type="checkbox">`가 아니므로 시험은 role과 `aria-checked`로 본다 |
-| `Empty` 계열 | `empty`, `empty-header`, `empty-icon`, `empty-title`, `empty-description`, `empty-content` | — | 가운데 정렬 틀이다. 관리 화면의 빈 상태에는 `EmptyState`를 쓴다 |
+| `Empty` 계열 | `empty`, `empty-header`, `empty-icon`, `empty-title`, `empty-description`, `empty-content` | — | **폐기 예정.** 가운데 정렬이라 UX-G4.4와 맞지 않는다. `EmptyState`를 쓴다. 다음 minor에서 지운다 |
 | `EmptyState` / `empty-filter` | `empty-state` | `title`, `description?`, `action?`, `icon?`, `framed`(`false`), `size`(`default`) | 왼쪽 정렬. 제목은 heading이 아니다 |
 | `FilterBar`, `FilterField`, `FilterActions` / `empty-filter` | `filter-bar`, `filter-field`, `filter-actions` | `FilterField`: `label`(보이는 글), `hint?`, `htmlFor?` | 줄바꿈하며 가로로 스크롤하지 않는다. `htmlFor`가 없으면 라벨이 컨트롤을 감싼다 |
 | `StatStrip`(`createStatStrip`) | `stat-strip` | `items[{key?, label, value, unit?, caption?, tone?, href?, loading?, help?, testId?}]`, `isLoading`(`false`), `size`(`default`, `lg`), `framed`(`false`), `ariaLabel?` | `dl`/`dt`/`dd`. 줄 맨 앞의 글은 같은 자리에서 시작하고 선은 칸 사이에만 있다. 값이 없거나 로딩 중이면 단위도 숨긴다 |
@@ -83,12 +83,27 @@
 | `type` | `"button"` | 폼 제출은 `type="submit"`을 적는다 |
 | `variant` | `"default"` | `default`·`outline`·`secondary`·`ghost`·`destructive`·`destructive-solid`·`link` |
 | `size` | `"default"` | `default`(32px)·`xs`(24px)·`sm`(28px)·`lg`(36px)와 `icon`·`icon-xs`·`icon-sm`·`icon-lg`. 높이는 마우스 화면의 값이다. 손가락으로 누르는 화면에서는 모두 44px 이상이다([responsive-web](responsive-web.md) RW-4) |
-| `loading` | `false` | `aria-disabled`와 `aria-busy`를 달고 클릭과 제출을 막는다. native `disabled`를 걸지 않아 **초점이 남는다**. 스피너는 그리지 않는다. 라벨이나 아이콘은 앱이 바꾼다 |
+| `loading` | `false` | `aria-disabled`와 `aria-busy`를 달고 클릭과 제출을 막는다. `asChild`의 자식과 안쪽 요소의 처리도 막는다. native `disabled`를 걸지 않아 **초점이 남는다**. 스피너는 그리지 않는다. 라벨이나 아이콘은 앱이 바꾼다 |
 | `disabled` | `false` | native `disabled`. `loading`과 함께면 `loading`이 우선한다 |
 | `disabledReason` | — | `disabled`일 때 `title`로 보인다 |
 | `asChild` | `false` | 자식 요소(예: 링크)에 모양과 속성을 넘긴다. 이때 `type`은 붙이지 않는다 |
 
 `variant`가 `outline`이나 `ghost`인 단추에 `aria-pressed="true"`를 주면 눌림 모양이 보인다.
+
+**진행 중 표시** — 앱의 일을 기다리는 동안에는 누른 컨트롤에 native `disabled`를 걸지 않는다(UX-G9.2). 초점이 사라지기 때문이다.
+
+- `Button`, `AlertDialogAction`, `SelectTrigger`, `NativeSelect`, `Switch`, `Checkbox`는 `loading`을 받는다. `aria-busy`와 `aria-disabled`를 달고, 누르거나 바꾸지 못하게 하고, 초점은 그대로 둔다. `NativeSelect`는 `value`로 값을 정하는 칸에만 쓴다.
+- 공용 부품이 아닌 단추와 폼은 `@kor-travel/ui/pending`의 `pendingProps(busy)`, `pendingFormProps(busy)`를 펼친다. 폼은 단추를 막아도 `requestSubmit()`이나 제출 단추 없는 폼의 Enter가 통과하므로 `pendingFormProps`를 쓴다.
+- `useSingleRun(run)`은 `[start, pending]`을 준다. 화면이 진행 중으로 바뀌기 전의 두 번째 실행까지 막는다.
+- `DropdownMenuItem`의 `disabled`는 native 속성이 아니라서 그대로 쓴다.
+- **다른 줄이나 다른 일** 때문에 막는 단추는 `disabled`를 쓴다. 한 단추가 두 경우를 다 겪으면 `loading={busyId === row.id} disabled={busyId !== null}`로 적는다. `loading`이 이긴다.
+
+**요청 번호** — 오류를 서버 기록에서 찾는 번호다(UX-G4.2). 오류 안내와 로그 화면이 모두 "요청 번호"로 적는다. API의 이름은 `request_id`와 `X-Request-ID`다.
+
+- `readRequestId(body, headers?)` / `request-id`: 본문의 `request_id`(`detail`이나 `error` 안도 본다)가 먼저고, 없으면 `X-Request-ID` 헤더다. 영문, 숫자, `.`, `_`, `:`, `-`로 된 64자까지만 받고 나머지는 버린다.
+- `withRequestId(문구, 번호)`는 끝에 `(요청 번호 …)`를 붙이고 `splitRequestId`가 다시 나눈다. 글만 넘길 수 있는 알림은 이대로 보인다.
+- `RequestIdNote` / `request-id-note`: 작은 보조 글과 복사 단추. `ErrorText`는 `withRequestId`로 만든 문구를 받아 번호를 아래 줄에 나눠 그린다. `InlineError`와 운영 화면의 오류 자리는 스스로 나눠 그린다.
+- 공개 화면은 `publicRequestId(status, 번호)`를 거쳐 서버 오류(5xx)일 때만 보인다.
 
 **초점 표시** — `Button`, `TabsTrigger`, 입력과 선택 컨트롤, `AccordionTrigger`, `ScrollArea` viewport, 링크 `Badge`가 같은 모양을 쓴다. `focus-visible`일 때 2px outline을 2px 띄워 `outline-kt-focus` 색으로 그린다. 테두리 색을 바꾸거나 반투명 ring을 더하지 않고, 전환 효과에 outline을 넣지 않는다. 선택 카드 `FieldLabel`은 안쪽 컨트롤의 outline만 보인다. 앱의 전역 CSS는 [frontend-stack](frontend-stack.md) FS-7.8을 따른다.
 
@@ -161,10 +176,10 @@
 | `AppMenu` / `app-menu` | `groups[{id,label?,items}]` 필수. 항목은 `{id,label,href,exact?}` 또는 `{id,label,onSelect}`, 공통 `icon?`·`hint?`·`disabled?`. `pathname` 기본 `/`, `activeItemId` 미지정이면 경계가 맞는 최장 경로 하나, null이면 비활성. `label` 기본 `주 메뉴`, `testId`, `linkComponent` 선택. `orientation`(기본 `responsive` = lg 미만 가로·이상 세로, `vertical`, `horizontal`)과 `compact`(기본 false, `vertical`에서만 라벨을 sr-only로 두고 `title`과 아이콘(없으면 첫 글자)만 표시)를 적지 않으면 `AdminShell`의 rail·drawer가 `AppMenuLayoutContext`로 정한다. 명시했을 때만 `nav[data-orientation]`이, 접힘일 때만 `[data-compact]`가 붙는다. native nav/ul/a/button, 활성 링크 `aria-current=page`+tint+2px mark, 버튼 type=button. disabled 링크는 href 없는 `span[role=link][aria-disabled=true]`, 버튼은 native disabled. `hint`·icon은 접근성 이름에서 제외. 라벨만 접근성 이름이다. |
 | `sanitizeLocalPath` / `navigation` | 루트 기준 로컬 경로만 허용하고 외부·역슬래시·제어문자·경계 문자 인코딩·중첩 인코딩을 `/`로 치환한다. 안전한 pathname/query/hash는 URL 정규화 후 유지. 소비자가 성공 이동에 반환된 경로를 사용한다. |
 | `getActiveMenuItemId` / `navigation` | query/hash 없는 로컬 href만 자동 판정한다. 루트는 정확 일치, exact=true 항목은 하위 경로에 활성화하지 않는다. 동률은 첫 항목. hash/query 상태는 앱이 `activeItemId`로 주입. |
-| `AdminShell` / `admin-shell` | `menu`(ReactNode, 보통 `AppMenu`) 필수. `area?`·`title?`·`description?`·`descriptionTitle?`·`actions?`는 상단 바 기본값. `brand?`·`railFooter?`는 ReactNode 또는 `({collapsed,inDrawer})=>ReactNode`. 접힌 rail에서는 함수형 `brand`만 그린다. `navigationKey?`(바뀌면 drawer 닫힘·본문 포커스), `collapsible`(true), `collapsedStorageKey?`(값 `"true"`/`"false"`; 기존 값이 `"1"`/`"0"`이면 그 형식을 읽고 유지), `defaultCollapsed`(false), `fillViewport`(false), `mainId`(`main-content`), `labels?`(메뉴 열기·메뉴 닫기·메뉴·본문으로 건너뛰기·메뉴 접기·메뉴 펼치기), `className`·`railClassName`·`drawerClassName`·`mainClassName`·`testId`. lg 이상 rail 16rem/접힘 4rem, 미만은 메뉴 버튼(Radix Dialog Trigger: `aria-expanded`·`aria-controls`·`aria-haspopup=dialog`)과 좌측 drawer(`role=dialog`, 이름 `labels.menu`). drawer 안 링크·동작 클릭(수정 키·새 창 제외)과 lg 전환에서 닫는다. `<main id tabIndex=-1>`과 skip link를 렌더한다. |
+| `AdminShell` / `admin-shell` | `menu`(ReactNode, 보통 `AppMenu`) 필수. `area?`·`title?`·`description?`·`descriptionTitle?`·`actions?`는 상단 바 기본값. `brand?`·`railFooter?`는 ReactNode 또는 `({collapsed,inDrawer})=>ReactNode`. 접힌 rail에서는 함수형 `brand`만 그린다. `navigationKey?`(바뀌면 drawer 닫힘·본문 포커스), `collapsible`(true), `collapsedStorageKey?`(값 `"true"`/`"false"`; 기존 값이 `"1"`/`"0"`이면 그 형식을 읽고 유지), `defaultCollapsed`(false), `fillViewport`(false), `mainId`(`main-content`), `labels?`(메뉴 열기·메뉴 닫기·메뉴·본문으로 건너뛰기·메뉴 접기·메뉴 펼치기), `className`·`railClassName`·`drawerClassName`·`mainClassName`·`testId`. `documentTitle?`은 탭 제목이다. 기본은 상단 바와 같은 "영역 - 페이지"이고 앱의 metadata보다 우선한다. 문자열이면 그 글을 쓰고 `false`면 건드리지 않는다. 셸이 사라지면 앱이 정한 제목으로 돌아간다. lg 이상 rail 16rem/접힘 4rem, 미만은 메뉴 버튼(Radix Dialog Trigger: `aria-expanded`·`aria-controls`·`aria-haspopup=dialog`)과 좌측 drawer(`role=dialog`, 이름 `labels.menu`). drawer 안 링크·동작 클릭(수정 키·새 창 제외)과 lg 전환에서 닫는다. `<main id tabIndex=-1>`과 skip link를 렌더한다. |
 | `AdminTopBar` / `admin-shell` | `area?`·`title?`·`description?`·`descriptionTitle?`·`actions?`·`leading?`·`className`·`testId`. `header[data-slot=admin-shell-header]` 한 줄(min-h 48px, sticky, safe-area 상단). `h1`은 `formatAdminTitle(area,title)`와 같은 `title` 속성, 설명은 `p` 한 줄 말줄임에 문자열(또는 `descriptionTitle`)을 `title` 속성으로 둔다. 페이지 `h1`은 여기서만 만든다. |
 | `AdminPageTitle` / `admin-shell` | `AdminTitleContent`와 같은 prop. `AdminShell` 안에서는 아무것도 그리지 않고 상단 바의 지정 필드만 덮어쓰며 unmount 시 셸 값으로 돌아간다. 셸 밖에서는 `AdminTopBar`를 그린다. 서버 첫 렌더의 제목은 셸 prop이 담당한다. |
-| `formatAdminTitle` / `admin-shell` | `(area, page)` → `"영역 - 페이지"`. 한쪽이 비거나 둘이 같으면 남은 하나. document.title에도 쓴다. |
+| `formatAdminTitle` / `admin-shell` | `(area, page)` → `"영역 - 페이지"`. 한쪽이 비거나 둘이 같으면 남은 하나. `AdminShell`은 탭 제목도 이 값으로 맞춘다. |
 | `getLoginErrorMessage` / `login-messages` | 503=설정 확인, 429=시도 제한, 403=허용되지 않은 요청, 기타=자격 증명 확인의 한국어 기본 사전. 서버 원문 오류를 자동 출력하지 않는다. |
 
 슬롯은 `login-form`, `login-brand`, `login-username`, `login-password`, `login-error`, `login-submit`, `login-footer`, `login-status`, `admin-login`, `admin-login-rail`, `app-menu`, `app-menu-group`, `app-menu-group-label`, `app-menu-item`, `app-menu-link`, `app-menu-action`, `app-menu-initial`과 셸의 `admin-shell`, `admin-shell-skip-link`, `admin-shell-rail`, `admin-shell-brand`, `admin-shell-collapse`, `admin-shell-nav`, `admin-shell-rail-footer`, `admin-shell-body`, `admin-shell-header`, `admin-shell-heading`, `admin-shell-title`, `admin-shell-area`, `admin-shell-description`, `admin-shell-actions`, `admin-shell-menu-button`, `admin-shell-main`, `admin-shell-drawer`, `admin-shell-drawer-overlay`, `admin-shell-drawer-header`, `admin-shell-drawer-close`, `admin-shell-drawer-nav`, `admin-shell-drawer-footer`이다. 로그인은 페이지 h1 아래 h2 `로그인`을 만든다. CTA는 `로그인` / `로그인 중…`, 상태는 `로그인 상태 확인 중…` / `로그인됨`(사용자 이름이 있으면 `{userLabel}님, 로그인됨`) / `로그인이 필요합니다.`다. 콜백 예외는 `로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.`로 표시한다.
