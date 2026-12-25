@@ -967,6 +967,9 @@ body:has([data-slot="ops-log-console"] dialog[open]) {
   [data-slot="ops-log-console"] :is(.btn, label, .search) {
     height: 46px;
   }
+  [data-slot="ops-log-console"] .btn {
+    min-width: 44px;
+  }
   [data-slot="ops-log-console"] :is(input, select, summary, .tabs button) {
     min-height: 44px;
   }

@@ -167,6 +167,9 @@ test("shadcn·base·dark 파일은 공개 계약을 유지한다", () => {
   assert.match(read("base.css"), /:focus-visible[\s\S]*outline: 2px solid var\(--kt-focus\)/);
   assert.match(read("base.css"), /button:not\(:disabled\)[\s\S]*cursor: pointer/);
   assert.match(read("base.css"), /\.border-kt-hairline\s*\{/);
+  // 움직임 줄이기에서도 도는 표시는 끝나지 않고 돈다(UX-G9.3).
+  for (const name of ["base.css", "base.scoped.css"])
+    assert.match(read(name), /\.animate-spin \{\s*animation-duration: 1\.6s !important;\s*animation-iteration-count: infinite !important;/);
   assert.match(read("base.scoped.css"), /border-kt-hairline-scoped/);
   assert.doesNotMatch(read("base.scoped.css"), /color-scheme:\s*light/);
   assert.match(read("dark-class.css"), /@custom-variant dark/);

@@ -268,13 +268,16 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 
 ## 화면이 준비되기 전에 적은 글자
 
-서버가 그린 입력 칸에는 스크립트가 오기 전에도 적을 수 있다. 값을 상태로 들고 있으면(`value`와 `onChange`) React가 붙은 뒤 그 글자를 지운다. 공용 `Input`과 `Textarea`는 붙는 순간 칸의 글자를 읽어 `onChange`를 한 번 부르므로 그대로 남는다.
+서버가 그린 칸은 스크립트가 오기 전에도 적고 고를 수 있다. 값을 상태로 들고 있으면(`value`나 `checked`와 `onChange`) React가 붙은 뒤 처음 값으로 되돌린다. 공용 `Input`, `Textarea`, `NativeSelect`는 붙는 순간 칸의 값을 읽어 `onChange`를 한 번 부르므로 그대로 남는다.
 
-- 앱이 직접 그린 `<input>`에는 `@kor-travel/ui/typed-before-ready`의 훅을 붙인다: `useTypedBeforeReady(ref, value, onChange)`. `useImeSearch`를 쓰는 칸은 그 훅의 `inputProps.value`와 `inputProps.onChange`를 넘긴다.
+- 앱이 직접 그린 `<input>`과 `<select>`에는 `@kor-travel/ui/typed-before-ready`의 훅을 붙인다: `useTypedBeforeReady(ref, value, onChange)`. `useImeSearch`를 쓰는 칸은 그 훅의 `inputProps.value`와 `inputProps.onChange`를 넘긴다.
 - 비밀번호 칸은 값을 상태로 옮기지 않는다. 비밀번호는 `value` 없이 두고 제출할 때 폼에서 읽는다. 폼은 `method="post"`로 두어 스크립트 없이 제출돼도 주소에 붙지 않게 한다.
 - 새로고침이나 뒤로 가기로 브라우저가 되살린 글자도 `onChange`로 온다. 주소의 검색어와 다르면 되살린 글자가 이긴다.
 - 이때 `onChange`는 부모의 효과보다 먼저 불리고, `<form onChange>`처럼 바깥에 둔 처리기는 불리지 않는다. 부모의 효과에서 준비하는 ref에 기대지 않는다.
-- 처음부터 글이 든 `Textarea`, 고르는 칸(`select`, 체크박스)은 살리지 못한다.
+- 앱이 직접 그린 체크박스와 라디오는 값 자리에 `checked`를 준다: `useTypedBeforeReady(ref, checked, onChange)`.
+- 처음부터 글이 든 `<textarea>`를 직접 그리면 `const draft = useDraftBeforeReady(ref)`를 먼저 부르고 `<textarea {...draft}>`로 펼친다.
+- 여러 칸을 먼저 바꿨으면 `onChange`가 칸마다 이어서 불린다. 값을 한 상태에 모아 두면 `setForm(form => ({ ...form, name }))`처럼 앞 상태에서 만든다. `setForm({ ...form, name })`이면 마지막 칸만 남는다.
+- 공용 `Checkbox`, `Switch`, `Select`는 단추라서 스크립트가 오기 전에는 바뀌지 않는다. 다시 누르면 된다.
 
 ## 지도에 함께 쓰는 작은 함수
 

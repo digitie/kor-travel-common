@@ -162,7 +162,7 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
   await page.getByLabel("최소 로그 수준").selectOption("WARNING");
   await expect(page.locator('[data-slot="ops-log-row"]')).toHaveCount(3);
   await page.getByLabel("로그 검색").fill("9f3a91c2-36bc-40ad-818f-2cd003be5a69");
-  const direct = page.getByRole("button", { name: "요청 ID로 타임라인 열기" });
+  const direct = page.getByRole("button", { name: "요청 번호로 타임라인 열기" });
   expect(await direct.evaluate(fits)).toBeTruthy();
   await direct.click();
   expect(await dialog.getByRole("button", { name: "다시 조회" }).evaluate(fits)).toBeTruthy();

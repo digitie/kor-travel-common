@@ -53,7 +53,7 @@ export function AdminButton({
           {loading && (
             <span aria-hidden="true" data-slot="button-spinner"
               className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <Loader2Icon className="animate-spin motion-reduce:animate-none" />
+              <Loader2Icon className="animate-spin" />
             </span>
           )}
         </>

@@ -13,6 +13,7 @@ import {  } from "lucide-react";
 
 import * as React from "react"
 import { cn } from "./utils.js"
+import { useCoveredEscape } from "./dialog-escape.js"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { useBackDismissRoot } from "./back-dismiss-root.js"
@@ -90,6 +91,8 @@ function DialogContent({
   children,
   showCloseButton = true,
   size = "md",
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   overlayProps?: React.ComponentProps<typeof DialogPrimitive.Overlay> & { "data-testid"?: string }
@@ -97,6 +100,7 @@ function DialogContent({
   size?: "sm" | "md" | "lg" | "xl" | "2xl" | "full"
   showCloseButton?: boolean
 }) {
+  const escape = useCoveredEscape(ref, onEscapeKeyDown)
   return (
     <DialogPortal>
       <DialogOverlay {...overlayProps} unstyled={unstyled} />
@@ -108,6 +112,7 @@ function DialogContent({
           className
         )}
         {...props}
+        {...escape}
       >
         <DialogCloseSpaceContext.Provider value={!unstyled && showCloseButton}>
           {children}
@@ -182,7 +187,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "cn-font-heading text-base leading-none font-medium wrap-anywhere",
+        "cn-font-heading text-base leading-none font-medium break-keep wrap-anywhere",
         reserveCloseSpace && "pr-7",
         className
       )}
@@ -199,7 +204,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm break-keep wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}

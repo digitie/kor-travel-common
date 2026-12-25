@@ -144,20 +144,21 @@ export function OpsLogConsole({
   const chosen = lookup ? undefined : (rows.find((r) => r.log_id === selected?.log_id) ?? rows[0]);
   const key = lookup ?? chosen?.log_id;
   const [opened, show] = React.useState(Boolean(lookup));
-  function applyFilters(next: OpsLogQuery) {
+  function applyFilters(change: (query: OpsLogQuery) => OpsLogQuery) {
     show(false);
     // 필터 변경·초기화로 목록이 짧아져도 스크롤이 당겨지지 않도록
     // 화면 하단까지의 높이만 유지한다. 이전 행과 집계는 즉시 폐기한다.
     const bounds = window.scrollY > 0 ? root.current?.getBoundingClientRect() : undefined;
     const minHeight = bounds && Math.min(bounds.height, Math.ceil(window.innerHeight - bounds.top));
-    if (JSON.stringify(next) === JSON.stringify(query)) current?.retry();
-    set({ query: next, previous: [], minHeight });
+    if (JSON.stringify(change(query)) === JSON.stringify(query)) current?.retry();
+    // 화면이 준비되기 전에 여러 칸을 바꿨으면 이어서 불린다. 앞 상태에서 만들어야 먼저 바꾼 것이 남는다.
+    set((state) => ({ query: change(state.query), previous: [], minHeight }));
   }
   function update(change: Partial<OpsLogQuery>) {
-    applyFilters({ ...query, ...change, cursor: undefined });
+    applyFilters((query) => ({ ...query, ...change, cursor: undefined }));
   }
   function reset() {
-    applyFilters({ ...first });
+    applyFilters(() => ({ ...first }));
   }
   function turn(next: boolean) {
     list.current?.focus({ preventScroll: true });
@@ -252,6 +253,12 @@ function Filters({
   const input = React.useRef<HTMLInputElement>(null);
   const onSearch = (e: React.ChangeEvent<HTMLInputElement>) => update({ q: e.target.value || undefined });
   useTypedBeforeReady(input, query.q ?? "", onSearch);
+  const minutes = React.useRef<HTMLSelectElement>(null);
+  const onMinutes = (e: React.ChangeEvent<HTMLSelectElement>) => update({ minutes: Number(e.target.value) });
+  useTypedBeforeReady(minutes, query.minutes, onMinutes);
+  const level = React.useRef<HTMLSelectElement>(null);
+  const onLevel = (e: React.ChangeEvent<HTMLSelectElement>) => update({ min_level: OPS_LOG_LEVELS.find((l) => l === e.target.value) });
+  useTypedBeforeReady(level, query.min_level ?? "", onLevel);
   const id = query.q?.trim();
   React.useEffect(() => {
     function focus(e: KeyboardEvent) {
@@ -309,9 +316,10 @@ function Filters({
         <label>
           <Clock3 />
           <select
+            ref={minutes}
             aria-label="조회 기간"
             value={query.minutes}
-            onChange={(e) => update({ minutes: Number(e.target.value) })}
+            onChange={onMinutes}
           >
             <option value="15">최근 15분</option>
             <option value="60">최근 1시간</option>
@@ -321,9 +329,10 @@ function Filters({
         <label>
           <SlidersHorizontal />
           <select
+            ref={level}
             aria-label="최소 로그 수준"
             value={query.min_level ?? ""}
-            onChange={(e) => update({ min_level: OPS_LOG_LEVELS.find((level) => level === e.target.value) })}
+            onChange={onLevel}
           >
             <option value="">모든 수준</option>
             {OPS_LOG_LEVELS.map((l) => (
@@ -341,7 +350,7 @@ function Filters({
       </div>
       {isValidRequestId(id) && (
         <button type="button" className="btn direct" onClick={() => pick()}>
-          요청 ID로 타임라인 열기
+          요청 번호로 타임라인 열기
         </button>
       )}
       {/* 선택 집계의 자릿수와 줄 수가 바뀌어도 검색 입력은 같은 위치에 둔다. */}
@@ -431,7 +440,7 @@ function LogList({
                 <span>시각 (KST)</span>
                 <span>수준</span>
                 <span>메시지</span>
-                <span>요청 ID</span>
+                <span>요청 번호</span>
               </div>
               {rows.map((row) => (
                 <Row

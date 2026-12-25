@@ -3,6 +3,8 @@
 // Origin: kor-travel-docker-manager@917126a6adb019257562a85b41c2a00d0be30e06 frontend/src/lib/errors.ts (GPL-3.0-or-later)
 // Modified: 2026-12-17 — 앱 오류 코드 사전과 예외 읽기를 주입받고 일반 상태 문구만 공용으로 둔다.
 
+import { readRequestId } from "./request-id.js";
+
 /**
  * 사용자에게 보여 줄 오류 표현. `title`은 무슨 일이 있었는지, `hint`는 다음에 할 일,
  * `raw`는 접어 둘 원문이다. 원문은 운영자가 이슈에 붙여 넣을 값이므로 버리지 않는다.
@@ -11,7 +13,7 @@ export type HumanError = {
   title: string;
   hint: string;
   raw: string;
-  /** 서버 로그·감사 행과 잇는 요청 ID. 클라이언트 자체 오류이거나 헤더가 없으면 비운다. */
+  /** 서버 로그·감사 행과 잇는 요청 번호. 클라이언트 자체 오류이거나 헤더가 없으면 비운다. */
   requestId?: string | null;
 };
 
@@ -37,7 +39,7 @@ export const DEFAULT_STATUS_MESSAGES: Readonly<Record<number, HumanMessage>> = O
   413: { title: "요청이 너무 큽니다.", hint: "보내는 내용을 줄여서 다시 시도하세요." },
   422: { title: "입력값을 처리할 수 없습니다.", hint: "아래 원문에서 어느 값이 문제인지 확인하세요." },
   429: { title: "요청이 너무 많습니다.", hint: "잠시 후 다시 시도하세요." },
-  500: { title: "서버 내부에서 오류가 발생했습니다.", hint: "아래 원문과 요청 ID를 운영자에게 전달하세요." },
+  500: { title: "서버 내부에서 오류가 발생했습니다.", hint: "아래 원문과 요청 번호를 운영자에게 전달하세요." },
   502: { title: "서버가 뒤쪽 서비스의 응답을 받지 못했습니다.", hint: "잠시 후 다시 시도하세요. 반복되면 운영자에게 알리세요." },
   503: { title: "서버가 아직 요청을 받을 준비가 되지 않았습니다.", hint: "잠시 후 다시 시도하세요." },
   504: { title: "서버 응답 시간이 초과됐습니다.", hint: "작업이 서버에서 계속 진행됐을 수 있습니다. 새로고침으로 결과를 먼저 확인하세요." },
@@ -126,13 +128,14 @@ function stringField(record: Record<string, unknown>, key: string): string | nul
  * - RFC 7807 `{"type", "title", "detail", "code"?}`
  * - `{"code", "message"}`
  * JSON이 아니거나 모양이 다르면 코드와 메시지 없이 원문만 남긴다.
+ * 요청 번호는 본문의 `request_id`가 먼저고, 없으면 넘긴 값(응답 헤더)이다.
  */
 export function errorFactsFromBody(
   status: number | null,
   raw: string,
   requestId: string | null = null,
 ): ErrorFacts {
-  const facts: ErrorFacts = { status, raw, requestId, code: null, serverMessage: null };
+  const facts: ErrorFacts = { status, raw, requestId: readRequestId(raw, { get: () => requestId }), code: null, serverMessage: null };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

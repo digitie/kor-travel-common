@@ -141,7 +141,7 @@ export function createStatStrip({
             <Link
               className={
                 classes.link ??
-                "block truncate rounded-control underline-offset-4 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                "relative block truncate rounded-control underline-offset-4 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               }
               href={item.href}
             >
@@ -168,7 +168,7 @@ export function createStatStrip({
                     className={cn("size-1.5 shrink-0 rounded-full", dots[item.tone])}
                   />
                 ) : null}
-                {/* 링크가 스스로 줄인다. 바깥에서 줄이면 초점 테두리가 잘린다. */}
+                {/* 링크를 `relative`로 띄워야 넓힌 자리가 아래 숫자에 가리지 않는다. 링크가 스스로 줄인다. 바깥에서 줄이면 초점 테두리가 잘린다. */}
                 <span className={classes.label ?? (item.href && classes.link === undefined ? "min-w-0" : "truncate")}>{labelNode}</span>
                 {item.help ? <HelpTip label={item.label}>{item.help}</HelpTip> : null}
               </dt>

@@ -13,6 +13,18 @@
 - 매니페스트의 `openapi.exceptions`는 빈 배열로 둔다. 예외는 common의 레지스트리에만 적는다. 앱이 고칠 것은 없다.
 - **동작 이력에서 결과가 먼저 보인다.** `ActionHistory`의 열이 결과, 동작, 시각 순서가 됐다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. DOM에는 시각이 줄마다 두 번 있고 하나는 늘 `display: none`이다. 열 번호나 시각의 글자로 칸을 찾는 앱 시험은 고쳐야 한다.
 - **화면을 내린 채 창을 열어도 메뉴와 상단 바가 사라지지 않는다.** `html`에 `overflow-x: clip`을 둔 앱에서 창이 뜨면 sticky인 메뉴가 내린 만큼 밀려났다. `@kor-travel/tokens/radix.css`가 창이 떠 있는 동안만 그 값을 푼다. 앱에서 고칠 것은 없다.
+- **처리 중인 단추를 공용으로 막는다.** `AlertDialogAction`, `SelectTrigger`, `NativeSelect`, `Switch`, `Checkbox`도 `loading`을 받는다. 공용 부품이 아닌 단추와 폼은 `@kor-travel/ui/pending`의 `pendingProps`와 `pendingFormProps`를 쓴다. `useSingleRun`은 화면이 바뀌기 전의 두 번째 실행까지 막는다. `Button asChild loading`이 자식의 `onClick`을 실행하던 것을 고쳤다.
+- **오류에 요청 번호를 붙인다.** `@kor-travel/ui/request-id`가 응답에서 번호를 꺼내고 `request-id-note`가 복사 단추와 함께 그린다. `InlineError`의 `requestIdLabel`은 없앴다. `errorFactsFromBody`는 본문의 `request_id`도 읽는다.
+- **화면의 "요청 ID"가 모두 "요청 번호"가 됐다.** 오류 안내에서 복사한 번호를 로그 화면에서 같은 이름으로 찾는다. 앱 시험에서 "요청 ID"를 찾는 곳을 고친다. API의 `request_id`와 `X-Request-ID`는 그대로다. 동작 결과를 확인하는 자리의 값은 요청 번호가 아니라서 "동작 ID"로 바로잡았다.
+- **`AdminShell`이 탭 제목을 "영역 - 페이지"로 맞춘다.** 앱의 metadata보다 우선한다. 앱이 직접 정하려면 `documentTitle={false}`를 준다. 앱에서 `document.title`을 맞추던 코드는 지운다.
+- **겹친 창이 뜨는 순간 누른 Esc가 아래 창을 닫지 않는다.** 쓰던 내용이 사라질 수 있었다.
+- **움직임 줄이기를 켜도 도는 표시가 멈추지 않는다.** tokens의 `base.css`가 `.animate-spin`을 느리게 돌린다. 이 파일을 쓰지 않는 앱은 자기 규칙에 같은 예외를 둔다.
+- `Empty`는 폐기 예정이다. `EmptyState`를 쓴다.
+- **화면이 준비되기 전에 고른 값도 지워지지 않는다.** `NativeSelect`, 처음부터 글이 든 `Textarea`, `Input`의 체크박스와 라디오, 실행·로그·바탕지도의 고르는 칸이 대상이다. 앱이 직접 그린 `<select>`와 체크박스에는 `useTypedBeforeReady`를 붙인다. 여러 칸을 한 상태에 모아 두면 `setForm(form => …)`처럼 앞 상태에서 만들어야 모두 남는다.
+- 시트를 빠르게 두 번 밀 때 자리가 튀지 않는다.
+- 창과 안내의 제목과 설명이 한국어 낱말 중간에서 줄을 바꾸지 않는다.
+- **메뉴를 펼친 1024px 화면에서도 계정의 "관리" 단추가 보인다.** 계정 목록이 창의 폭 대신 놓인 칸의 폭으로 표와 카드 모양을 고른다.
+- 터치 화면에서 지도의 종류 칩, 지도 출처 단추, `StatStrip`의 링크, 로그의 필터 초기화가 44px로 눌린다.
 - **지도 상세의 머리글이 잘리지 않는다.** `MapDetailOverlay`의 `header`가 내용만큼 커진다. 앱 CSS에서 제목의 높이를 따로 제한했으면 지운다.
 - **공개 지도의 시트가 바탕지도 중단 안내를 가리지 않는다.** `MapShell`에서 안내를 시트와 지도 출처 위로 올렸다. 시트를 끝까지 펼치거나 낮은 휴대폰에서 상세를 열면 숨긴다. 앱에서 안내의 자리를 정했으면 지운다.
 - 작업마다 최근 실행을 읽다가 중간에 실패해도 읽은 것은 남기고 나머지만 다시 읽는다. `console.warm()`은 실패하면 잠시 쉬고 몇 번 더 읽는다.

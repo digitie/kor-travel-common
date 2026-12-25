@@ -6,12 +6,13 @@
 "use client";
 
 import * as React from "react"
-import { useTypedBeforeReady } from "./typed-before-ready.js"
+import { useDraftBeforeReady, useTypedBeforeReady } from "./typed-before-ready.js"
 import { cn } from "./utils.js"
 
 function Textarea({ className, ref, ...props }: React.ComponentProps<"textarea">) {
   const field = React.useRef<HTMLTextAreaElement>(null)
   React.useImperativeHandle(ref, () => field.current as HTMLTextAreaElement, [])
+  const draft = useDraftBeforeReady(field)
   useTypedBeforeReady(field, props.value, props.onChange)
   return (
     <textarea
@@ -22,6 +23,7 @@ function Textarea({ className, ref, ...props }: React.ComponentProps<"textarea">
         className
       )}
       {...props}
+      {...draft}
     />
   )
 }

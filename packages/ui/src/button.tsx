@@ -10,6 +10,7 @@ import type { VariantProps } from "class-variance-authority"
 import { buttonVariants } from "./button-variants.js"
 import { cn } from "./utils.js"
 import { Slot } from "radix-ui"
+import { blockEvent } from "./pending.js"
 
 
 function Button({
@@ -38,13 +39,14 @@ function Button({
       aria-busy={loading || undefined}
       aria-disabled={loading || undefined}
       title={disabled ? disabledReason : undefined}
-      onClick={loading ? (event) => { event.preventDefault(); event.stopPropagation(); } : onClick}
+      onClick={onClick}
       data-loading={loading || undefined}
       data-slot="button"
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      {...(loading && { onClickCapture: blockEvent })}
     />
   )
 }

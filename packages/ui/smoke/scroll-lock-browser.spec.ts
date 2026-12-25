@@ -17,17 +17,19 @@ for (const root of ["html", "both", "body"]) for (const width of [390, 1440]) fo
     await page.evaluate(() => scrollTo(0, 1000));
     const before = await state(page);
     expect(before).toMatchObject({ menu: 0, bar: 0, y: 1000, x: 0, left: 0 });
-    await page.getByRole("button", { name: kind }).click();
+    // Playwright의 click은 단추가 잠깐 가려지면 화면을 직접 굴린다. 재려는 것은 창이 바꾼 자리라서 단추에서 바로 누른다.
+    await page.getByRole("button", { name: kind }).evaluate((button: HTMLElement) => button.click());
     await expect(page.locator("body[data-scroll-locked]")).toHaveCount(1);
     expect(await state(page)).toEqual(before);
     if (kind === "겹친 창") {
       await page.getByRole("button", { name: "위 창" }).click();
       await expect(page.getByRole("alertdialog")).toBeVisible();
       expect(await state(page)).toEqual(before);
-      // Radix는 위 창이 뜨고 수십 ms 안에 누른 Esc를 아래 창에 넘기기도 한다. 다 뜬 뒤에 누른다.
-      await page.waitForTimeout(300);
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      // 뜨는 순간의 Esc는 아무 창도 닫지 않을 수 있다. 그때만 한 번 더 누른다.
+      await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("alertdialog")).toHaveCount(0, { timeout: 1000 });
+      }).toPass();
       await expect(page.getByRole("dialog", { name: "아래 창" })).toBeVisible();
       expect(await state(page)).toEqual(before);
     }
@@ -44,3 +46,27 @@ for (const root of ["html", "both", "body"]) for (const width of [390, 1440]) fo
     expect(await state(page)).toEqual(before);
   });
 }
+
+for (const width of [390, 1440]) test(`위 창이 뜨는 순간 누른 Esc가 아래 창을 닫지 않는다 (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto("/scroll-lock-contracts");
+  await page.getByRole("button", { name: "겹친 창" }).click();
+  const lower = page.getByRole("dialog", { name: "아래 창", includeHidden: true });
+  await expect(lower).toBeVisible();
+  // 위 창이 문서에 붙은 바로 그 순간에 누른다. 이용자가 단추를 누르고 곧바로 Esc를 누르거나 기기가 느릴 때와 같다.
+  await page.evaluate(() => new MutationObserver((_, observer) => {
+    if (!document.querySelector('[role="alertdialog"]')) return;
+    observer.disconnect();
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  }).observe(document.body, { childList: true }));
+  await page.getByRole("button", { name: "위 창" }).evaluate((button: HTMLElement) => button.click());
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(lower).toBeVisible();
+  // 그 뒤로는 하나씩 닫힌다.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(lower).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(lower).toHaveCount(0);
+});

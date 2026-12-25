@@ -6,6 +6,8 @@ import { renderToString } from "react-dom/server";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { Input } from "../src/input";
+import { NativeSelect } from "../src/native-select";
+import { OpsLogConsole } from "../src/ops-log-console";
 import { Textarea } from "../src/textarea";
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
@@ -87,4 +89,67 @@ it("ref는 그대로 칸을 가리키고 떼면 비운다", () => {
   view.unmount();
   expect(ref.current).toBeNull();
   expect(calls.at(-1)).toBeNull();
+});
+
+async function hydrate(node: React.ReactElement, touch: (box: HTMLElement) => void) {
+  const box = document.body.appendChild(document.createElement("div"));
+  box.innerHTML = renderToString(node);
+  touch(box);
+  const root = await act(async () => hydrateRoot(box, node));
+  return { box, root };
+}
+
+it("처음부터 글이 든 textarea에 고쳐 쓴 글과 커서 자리를 살린다", async () => {
+  const onChange = vi.fn();
+  function Memo() {
+    const [text, setText] = useState("처음");
+    return <><Textarea value={text} onChange={event => { setText(event.target.value); onChange(event.target.value); }} /><Textarea defaultValue="그대로" /><output>{text}</output></>;
+  }
+  const { box, root } = await hydrate(<Memo />, box => {
+    const [memo, plain] = box.querySelectorAll("textarea");
+    memo!.focus();
+    memo!.value = "처음 고친 글";
+    memo!.setSelectionRange(2, 2);
+    plain!.value = "바꾼 글";
+  });
+  const [memo, plain] = box.querySelectorAll("textarea");
+  expect(onChange.mock.calls).toEqual([["처음 고친 글"]]);
+  expect([memo!.value, memo!.selectionStart, plain!.value, box.querySelector("output")!.textContent]).toEqual(["처음 고친 글", 2, "바꾼 글", "처음 고친 글"]);
+  await act(async () => root.unmount());
+});
+
+it("고른 값을 한 번 알리고, 저장 중이거나 손대지 않은 칸은 알리지 않는다", async () => {
+  const onChange = vi.fn();
+  const options = <><option value="a">가</option><option value="b">나</option></>;
+  const form = <>
+    <NativeSelect value="a" onChange={event => onChange("바꿈", event.target.value)}>{options}</NativeSelect>
+    <NativeSelect value="a" loading onChange={() => onChange("저장 중")}>{options}</NativeSelect>
+    <NativeSelect value="b" onChange={() => onChange("그대로")}>{options}</NativeSelect>
+    <NativeSelect value="없는 값" onChange={() => onChange("없는 값")}>{options}</NativeSelect>
+    <NativeSelect multiple value={["a"]} onChange={event => onChange("여럿", [...event.target.selectedOptions].map(option => option.value))}>{options}</NativeSelect>
+    <Input type="checkbox" value="v" checked={false} onChange={event => onChange("체크", event.target.checked)} />
+    <Input type="radio" name="r" checked onChange={() => onChange("풀린 라디오")} />
+  </>;
+  const { root } = await hydrate(form, box => {
+    const selects = box.querySelectorAll("select");
+    selects[0]!.value = selects[1]!.value = "b";
+    selects[4]!.options[1]!.selected = true;
+    box.querySelector<HTMLInputElement>("[type=checkbox]")!.checked = true;
+    box.querySelector<HTMLInputElement>("[type=radio]")!.checked = false;
+  });
+  expect(onChange.mock.calls).toEqual([["바꿈", "b"], ["여럿", ["a", "b"]], ["체크", true]]);
+  await act(async () => root.unmount());
+  onChange.mockClear();
+  render(form);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("로그 화면에서 검색과 조회 기간을 함께 먼저 바꿔도 둘 다 남는다", async () => {
+  const loadLogs = vi.fn(() => new Promise<never>(() => {}));
+  const { box, root } = await hydrate(<OpsLogConsole loadLogs={loadLogs} loadTimeline={() => new Promise<never>(() => {})} links={{} as never} />, box => {
+    box.querySelector<HTMLInputElement>("input")!.value = "시청";
+    box.querySelector<HTMLSelectElement>("select")!.value = "1440";
+  });
+  expect([box.querySelector("input")!.value, box.querySelector("select")!.value]).toEqual(["시청", "1440"]);
+  await act(async () => root.unmount());
 });
