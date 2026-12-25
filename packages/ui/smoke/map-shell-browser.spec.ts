@@ -142,3 +142,39 @@ test("표식은 누르는 자리가 44px이고 긴 내용은 알약으로 늘어
   expect(shape.width).toBeGreaterThan(40);
   expect(await box(page, "[data-testid=cluster] .kt-map-mark-shape")).toMatchObject({ width: 46, height: 46 });
 });
+
+test("시트가 바탕지도 안내를 가리지 않고 안내와 내 위치 단추가 모두 눌린다", async ({ page }) => {
+  for (const [width, height] of [[320, 568], [390, 480], [390, 844], [768, 1024], [844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    const map = page.locator(".kt-map-shell-map");
+    await expect(map).toHaveAttribute("data-ready", "true");
+    const press = async (name: string, value: string) => {
+      await button(page, name).click();
+      await expect(map, `${width}x${height} ${name}`).toHaveAttribute("data-pressed", value);
+    };
+    await press("바탕지도 다시 불러오기", "다시");
+    await press("내 위치로", "위치");
+    await press("바탕지도 안내 닫기", "닫기");
+    const notice = await box(page, "[data-slot=basemap-notice]");
+    const locate = await box(page, ".kt-map-shell-locate");
+    const across = Math.max(locate.x - (notice.x + notice.width), notice.x - (locate.x + locate.width));
+    const down = Math.max(locate.y - (notice.y + notice.height), notice.y - (locate.y + locate.height));
+    expect(Math.max(across, down), `${width}x${height} 간격`).toBeGreaterThanOrEqual(8);
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(page.locator(".kt-map-shell-detail")).toBeVisible();
+    await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    await press("바탕지도 다시 불러오기", "다시");
+    await press("바탕지도 안내 닫기", "닫기");
+  }
+});
+
+test("펼친 목록은 낮은 화면에서도 바탕지도 안내보다 위에 있다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.goto("/map-shell-contracts?notice");
+  await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+  await button(page, "목록 크게 보기").click();
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(480 - 116);
+  const notice = await box(page, "[data-slot=basemap-notice]");
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[data-slot=basemap-notice]"), [notice.x + notice.width / 2, notice.y + notice.height - 10])).toBe(false);
+});

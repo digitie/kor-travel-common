@@ -24,7 +24,8 @@
 
 ### 공개 지도의 시트가 바탕지도 안내를 가리지 않는다
 
-- [ ] `MapShell`의 목록이나 상세가 아래 시트로 열리는 폭에서 "바탕지도 서비스가 일시 중단되었습니다" 안내가 시트 뒤에 가린다. 안내를 시트와 지도 출처 위로 올린다. 모양이 바뀌므로 시안을 먼저 보인다.
+- [ ] `MapShell`의 목록이나 상세가 아래 시트로 열리는 폭에서 "바탕지도 서비스가 일시 중단되었습니다" 안내가 시트 뒤에 가린다. 안내를 시트와 지도 출처 위로 올리고 내 위치 단추와 8px 띄운다.
+- [ ] 채택할 때 transport는 앱 CSS(`components/public-ev.css`)에 먼저 넣은 `--kt-basemap-bottom`과 안내의 자리 규칙을 지운다. 남겨 두면 앱 값이 공용 값을 이긴다.
 
 ### 일정이 바뀐 직후의 겹침 계산을 줄인다
 
@@ -60,7 +61,7 @@
 ## 예상 변경 파일
 
 - `packages/py/kor-travel-common/src/kortravelcommon/`: `overlap_forecast.py`, `ops/collection_console.py`
-- `packages/ui/`: `map-controls.css`, `src/ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
+- `packages/ui/`: `map-controls.css`, `map-shell.css`, `src/ops-collection-editor.tsx`(창의 모양을 바꿀 때만)
 
 ## 수용 기준
 
