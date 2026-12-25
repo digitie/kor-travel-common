@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { describe, expect, it } from "vitest";
 import {
-  MAP_MARKERS, clusterBubbleFontSize, clusterBubbleText, clusterCountLabel, clusterFlyZoom,
+  MAP_MARKERS, MARKER_PALETTE, clusterBubbleFontSize, clusterBubbleText, clusterCountLabel, clusterFlyZoom,
 } from "../src/map-markers.js";
 
 describe("지도 마커와 묶음", () => {
@@ -11,6 +11,13 @@ describe("지도 마커와 묶음", () => {
       placeSize: 33, placeIconSize: 19.5, transportSize: 36, transportIconSize: 21,
       clusterSize: 44, clusterRadius: 44, clusterMaxZoom: 11, zoomStep: 3, maxFlyZoom: 17,
     });
+  });
+
+  it("색 번호 16개가 이미 쓰던 색과 글자색, 이름을 낸다", () => {
+    expect(Object.keys(MARKER_PALETTE)).toEqual(Array.from({ length: 16 }, (_, i) => `P-${String(i + 1).padStart(2, "0")}`));
+    expect(MARKER_PALETTE["P-01"]).toEqual({ hex: "#E53935", labelColor: "#000000", name: "빨강" });
+    expect(MARKER_PALETTE["P-03"]).toEqual({ hex: "#FDD835", labelColor: "#222222", name: "노랑" });
+    expect(MARKER_PALETTE["P-16"]).toEqual({ hex: "#039BE5", labelColor: "#000000", name: "청색" });
   });
 
   it("묶음 해제 단계와 기본 확대 중 더 먼 단계를 택하고 상한을 넘지 않는다", () => {

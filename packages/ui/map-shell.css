@@ -17,8 +17,13 @@
     --kt-map-safe-top: env(safe-area-inset-top, 0px);
     /* 눕힌 휴대폰의 노치만큼 패널을 넓힌다. */
     --kt-map-edge: calc(var(--kt-map-panel) + env(safe-area-inset-left, 0px));
+    /* 축척을 켠 지도에서만 생기는 한 줄(막대 22px과 간격 10px). 지도 출처 바로 위다. */
+    --kt-map-scale: 0px;
     position: fixed; inset: 0;
   }
+  .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-map-scale: 32px; }
+  /* 휴대폰에서는 내 위치 단추를 피하느라 펼친 출처가 두 줄이 된다. 안내를 그만큼 더 올린다. */
+  @media (max-width: 37.49rem) { .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-map-scale: 52px; } }
   .kt-map-shell :where(:focus-visible) { outline: 2px solid var(--kt-focus); outline-offset: 2px; }
   .kt-map-shell-map { position: absolute; inset: 0; }
 
@@ -127,7 +132,8 @@
     .kt-map-shell-handle { display: none; }
     .kt-map-shell-results:not([data-closed]) { padding-top: 0; }
     .kt-detail-sheet.kt-map-shell-detail[data-docked="true"] { --kt-detail-width: 100%; border: 0; border-radius: 0; box-shadow: none; }
-    .kt-map-shell-locate { bottom: 40px; }
+    .kt-map-shell-locate { bottom: calc(40px + var(--kt-map-scale)); }
+    .kt-map-shell:has(.maplibregl-ctrl-scale) .kt-map-shell-locate { bottom: calc(40px + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
     .kt-map-shell[data-detail] .kt-map-shell-locate { display: grid; }
   }
   @media (min-width: 64rem) and (min-height: 30.01rem) {
@@ -154,7 +160,7 @@
 }
 
 /* maplibre의 CSS는 레이어 밖에 있어 위의 규칙을 이긴다. 지도 출처의 자리는 여기서 정한다. */
-.kt-map-shell .maplibregl-ctrl-attrib { font-size: 11px; }
+.kt-map-shell .maplibregl-ctrl-attrib { font-size: 12px; }
 /* 여닫는 단추는 보이는 24px을 두고 누르는 자리만 44px로 넓힌다. 아래쪽은 시트에 가리므로 위로 넓힌다. 펼쳤을 때는 왼쪽의 출처 링크를 덮지 않는다. */
 .kt-map-shell .maplibregl-ctrl-attrib-button::after { content: ""; position: absolute; inset: -20px -10px 0; }
 .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -20px -20px 0 0; }
@@ -168,16 +174,23 @@
 @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
   .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: 0; left: auto; bottom: 0; }
 }
+/* 축척과 출처를 한 줄씩 쌓는다. 휴대폰에서는 왼쪽 끝을 맞추고 내 위치 단추의 자리를 비운다. */
+.kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { left: env(safe-area-inset-left, 0px); max-width: calc(100% - 68px); }
+.kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) > .maplibregl-ctrl { float: left; margin: 0 10px 10px; }
+@media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
+  .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { right: env(safe-area-inset-right, 0px); left: auto; bottom: env(safe-area-inset-bottom, 0px); max-width: none; }
+  .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) > .maplibregl-ctrl { float: right; }
+}
 
 /* 바탕지도 안내는 시트와 지도 출처 위에, 내 위치 단추와 8px 띄워 둔다. 자리가 모자라면 안내 안에서 스크롤한다. */
 @layer components {
-  .kt-map-shell { --kt-basemap-bottom: calc(var(--kt-map-sheet) + 2.5rem); --kt-map-notice-top: 116px; }
-  .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(var(--kt-detail-peek) + 2.5rem); --kt-map-notice-top: 68px; }
+  .kt-map-shell { --kt-basemap-bottom: calc(var(--kt-map-sheet) + 2.5rem + var(--kt-map-scale)); --kt-map-notice-top: 116px; }
+  .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(var(--kt-detail-peek) + 2.5rem + var(--kt-map-scale)); --kt-map-notice-top: 68px; }
   @media (max-width: 37.49rem) and (max-height: 20rem) {
-    .kt-map-shell:not([data-detail]) { --kt-basemap-bottom: calc(min(var(--kt-map-sheet), 64px) + 2.5rem); }
+    .kt-map-shell:not([data-detail]) { --kt-basemap-bottom: calc(min(var(--kt-map-sheet), 64px) + 2.5rem + var(--kt-map-scale)); }
   }
   @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
-    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: 2.5rem; --kt-map-notice-top: .5rem; }
+    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(2.5rem + var(--kt-map-scale)); --kt-map-notice-top: .5rem; }
   }
 }
 .kt-map-shell [data-slot="basemap-notice"] {

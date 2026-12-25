@@ -69,6 +69,38 @@ const lightExpected = {
   "--kt-map-cluster-size": "44px",
   "--kt-map-cluster-font-max": "13px",
   "--kt-map-cluster-text-inset": "1px",
+  "--kt-marker-p-01": "#E53935",
+  "--kt-marker-p-01-label": "#000000",
+  "--kt-marker-p-02": "#FB8C00",
+  "--kt-marker-p-02-label": "#000000",
+  "--kt-marker-p-03": "#FDD835",
+  "--kt-marker-p-03-label": "#222222",
+  "--kt-marker-p-04": "#7CB342",
+  "--kt-marker-p-04-label": "#000000",
+  "--kt-marker-p-05": "#43A047",
+  "--kt-marker-p-05-label": "#000000",
+  "--kt-marker-p-06": "#00897B",
+  "--kt-marker-p-06-label": "#000000",
+  "--kt-marker-p-07": "#00ACC1",
+  "--kt-marker-p-07-label": "#000000",
+  "--kt-marker-p-08": "#1E88E5",
+  "--kt-marker-p-08-label": "#000000",
+  "--kt-marker-p-09": "#3949AB",
+  "--kt-marker-p-09-label": "#FFFFFF",
+  "--kt-marker-p-10": "#8E24AA",
+  "--kt-marker-p-10-label": "#FFFFFF",
+  "--kt-marker-p-11": "#D81B60",
+  "--kt-marker-p-11-label": "#FFFFFF",
+  "--kt-marker-p-12": "#6D4C41",
+  "--kt-marker-p-12-label": "#FFFFFF",
+  "--kt-marker-p-13": "#757575",
+  "--kt-marker-p-13-label": "#FFFFFF",
+  "--kt-marker-p-14": "#212121",
+  "--kt-marker-p-14-label": "#FFFFFF",
+  "--kt-marker-p-15": "#F4511E",
+  "--kt-marker-p-15-label": "#000000",
+  "--kt-marker-p-16": "#039BE5",
+  "--kt-marker-p-16-label": "#000000",
   "--kt-duration-fast": "100ms",
   "--kt-duration-base": "150ms",
   "--kt-ease-out": "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -184,7 +216,7 @@ function assertDtcgToken(node, path = []) {
     if (typeof value === "string" && /^\{[^}]+\}$/.test(value)) return;
     switch (node.$type) {
       case "color":
-        assert.equal(value.colorSpace, "oklch", `${path.join(".")} color space`);
+        assert.equal(value.colorSpace, path[0] === "marker" ? "srgb" : "oklch", `${path.join(".")} color space`);
         assert.equal(value.components.length, 3, `${path.join(".")} color components`);
         break;
       case "dimension":
@@ -242,6 +274,21 @@ test("생성 tokens.json은 DTCG 타입과 root token 계층을 지킨다", () =
   assert.match(read("dist/tailwind-preset.cjs"), /kt-surface-page/);
   assert.match(read("dist/tailwind-preset.cjs"), /transitionTimingFunction/);
   assert.match(read("dist/index.d.ts"), /export declare const tokens/);
+});
+
+test("마커 색 위의 글자가 AA 대비를 지키고 다크 모드에서도 같다", () => {
+  const { marker } = JSON.parse(read("dist/tokens.json"));
+  const luminance = ({ $value }) => $value.components
+    .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+  for (let index = 1; index <= 16; index += 1) {
+    const name = `p-${String(index).padStart(2, "0")}`;
+    const [dark, light] = [luminance(marker[name]), luminance(marker[`${name}-label`])].sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, `${name} 대비`);
+    assert.equal(marker[name].$value.hex, lightExpected[`--kt-marker-${name}`]);
+  }
+  assert.equal(Object.keys(marker).length, 32);
+  assert.doesNotMatch(read("dark-media.css"), /--kt-marker-/);
 });
 
 test("dark-media는 정본의 dark 값을 전수 전달한다", () => {

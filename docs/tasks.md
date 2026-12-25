@@ -63,7 +63,7 @@
 | [T-468](tasks/T-468-weather-ui-reexport-shims.md) | READY | P3 | weather-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
 | [T-481a](tasks/T-481a-weather-collection-outcome.md) | READY | P3 | weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 | T-313 |
 | [T-482b](tasks/T-482b-transport-retry-sensor-for-jobs.md) | READY | P3 | transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로 | 없음 |
-| [T-505](tasks/T-505-shared-library-marker-palette-request.md) | READY | P3 | 마커 색(P-01~P-16)의 정본 | 없음 |
+| [T-505](tasks/T-505-shared-library-marker-palette-request.md) | IN_PROGRESS | P3 | 마커 색(P-01~P-16)의 정본 | 없음 |
 | [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | READY | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 | T-005 |
 | [T-508](tasks/T-508-deferred-items-reevaluation.md) | READY | P3 | 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리) | T-213, T-310 |
 | [T-516](tasks/T-516-version-freshness-report.md) | READY | P3 | 고정한 버전과 최신 버전을 비교하는 읽기 전용 도구 | 없음 |

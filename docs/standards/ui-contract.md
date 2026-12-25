@@ -66,7 +66,6 @@
 | `Select` 계열 | `select-trigger`, `select-content`, `select-item` 등 | `SelectTrigger` `size`(`default`), `SelectContent` `position`(`item-aligned`) | Radix |
 | `Field` 계열 | `field`, `field-label`, `field-description`, `field-error`, `field-group`, `field-set`, `field-legend`, `field-content`, `field-separator` | `orientation`(`vertical`) | `Field`는 `role="group"`, `FieldError`는 `role="alert"` |
 | `Checkbox`, `Switch` | `checkbox`, `checkbox-indicator`, `switch`, `switch-thumb` | `checked`(`true`\|`false`\|`"indeterminate"`), `onCheckedChange` | Radix. native `<input type="checkbox">`가 아니므로 시험은 role과 `aria-checked`로 본다 |
-| `Empty` 계열 | `empty`, `empty-header`, `empty-icon`, `empty-title`, `empty-description`, `empty-content` | — | **폐기 예정.** 가운데 정렬이라 UX-G4.4와 맞지 않는다. `EmptyState`를 쓴다. 다음 minor에서 지운다 |
 | `EmptyState` / `empty-filter` | `empty-state` | `title`, `description?`, `action?`, `icon?`, `framed`(`false`), `size`(`default`) | 왼쪽 정렬. 제목은 heading이 아니다 |
 | `FilterBar`, `FilterField`, `FilterActions` / `empty-filter` | `filter-bar`, `filter-field`, `filter-actions` | `FilterField`: `label`(보이는 글), `hint?`, `htmlFor?` | 줄바꿈하며 가로로 스크롤하지 않는다. `htmlFor`가 없으면 라벨이 컨트롤을 감싼다 |
 | `StatStrip`(`createStatStrip`) | `stat-strip` | `items[{key?, label, value, unit?, caption?, tone?, href?, loading?, help?, testId?}]`, `isLoading`(`false`), `size`(`default`, `lg`), `framed`(`false`), `ariaLabel?` | `dl`/`dt`/`dd`. 줄 맨 앞의 글은 같은 자리에서 시작하고 선은 칸 사이에만 있다. 값이 없거나 로딩 중이면 단위도 숨긴다 |

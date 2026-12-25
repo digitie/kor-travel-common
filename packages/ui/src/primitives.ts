@@ -16,7 +16,6 @@ export * from "./breadcrumb.js";
 export * from "./checkbox.js";
 export * from "./collapsible.js";
 export * from "./textarea.js";
-export * from "./empty.js";
 export * from "./skeleton.js";
 export * from "./progress.js";
 export * from "./label.js";

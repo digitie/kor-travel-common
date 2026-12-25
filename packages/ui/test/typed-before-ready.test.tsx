@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { Activity, act, createRef, Suspense, use, useState, type ReactNode } from "react";
+import { Activity, act, createRef, StrictMode, Suspense, use, useState, type ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -9,6 +9,7 @@ import { Input } from "../src/input";
 import { NativeSelect } from "../src/native-select";
 import { OpsLogConsole } from "../src/ops-log-console";
 import { Textarea } from "../src/textarea";
+import { useImeSearch } from "../src/use-ime-search";
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(() => { document.body.replaceChildren(); });
@@ -36,6 +37,37 @@ it("붙기 전에 적은 글자를 onChange로 한 번 알린다", async () => {
   expect(field.value).toBe("시청");
   expect(box.querySelector("output")!.textContent).toBe("시청");
   await act(async () => root.unmount());
+});
+
+function Search({ onCommit }: { onCommit: (text: string) => void }) {
+  const { inputKey, inputProps } = useImeSearch({ value: "", resetKey: 0, onCommit });
+  return <Input key={inputKey} aria-label="검색" {...inputProps} />;
+}
+it.each([["개발 모드(StrictMode)", true], ["운영과 같은 모드", false]])("붙기 전에 적은 검색어를 %s에서 한 번 검색한다", async (_, strict) => {
+  vi.useFakeTimers();
+  try {
+    const onCommit = vi.fn();
+    const search = <Search onCommit={onCommit} />;
+    const { field, root } = await attach(strict ? <StrictMode>{search}</StrictMode> : search, input => { input.value = "시청"; });
+    expect(field.value).toBe("시청");
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(onCommit.mock.calls).toEqual([["시청"]]);
+    await act(async () => root.unmount());
+  } finally { vi.useRealTimers(); }
+});
+
+it("검색을 기다리다 숨긴 화면은 다시 보여도 그 검색을 이어 가지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    const onCommit = vi.fn();
+    const view = (mode: "visible" | "hidden") => <Activity mode={mode}><Search onCommit={onCommit} /></Activity>;
+    const { rerender } = render(view("visible"));
+    fireEvent.change(screen.getByLabelText("검색"), { target: { value: "시청" } });
+    await act(async () => rerender(view("hidden")));
+    await act(async () => rerender(view("visible")));
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(onCommit).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });
 
 it("비밀번호 칸의 값은 옮기지 않는다", async () => {

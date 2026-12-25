@@ -107,6 +107,8 @@ function RunningNow({ runs, now }: { runs: readonly OpsLiveRun[]; now: number })
   );
 }
 
+// "12월 24일 08:05"는 좁은 화면에서 잘린다. 시각을 둘째 줄에 적는다.
+const twoLines = (when: string) => when.replace(/ (?=\S+$)/, "\n");
 const line = (label: string, color: string): ChartConfig[string] => ({ label, colors: { light: [color], dark: [color] } });
 const TREND: ChartConfig = { value: line("이 실행", "var(--kt-info)"), high: line("평소 범위의 위쪽", "var(--kt-warning)") };
 
@@ -121,7 +123,7 @@ function Trend({ title, unit, loads, field, scale, high, now }: {
     <figure className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
       <figcaption className="text-sm font-medium">{title} <span className="text-xs font-normal text-kt-text-secondary">{unit}</span></figcaption>
       <EChartsLineChart data={data} config={TREND} xDataKey="at" animation={false} renderer="svg" className="h-44 w-full">
-        <EChartsLineChart.Grid /><EChartsLineChart.XAxis dataKey="at" /><EChartsLineChart.YAxis /><EChartsLineChart.Tooltip />
+        <EChartsLineChart.Grid /><EChartsLineChart.XAxis dataKey="at" tickFormatter={twoLines} /><EChartsLineChart.YAxis /><EChartsLineChart.Tooltip />
         {high !== undefined && <EChartsLineChart.Line dataKey="high" strokeVariant="dashed" strokeWidth={1.5} />}
         {/* 기록이 하나면 선이 없어 점으로 보인다. */}
         <EChartsLineChart.Line dataKey="value" strokeWidth={2}>{data.length === 1 && <EChartsLineChart.Dot />}</EChartsLineChart.Line>

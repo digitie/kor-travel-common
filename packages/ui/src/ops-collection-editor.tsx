@@ -21,7 +21,7 @@ import {
   isOverlapUnknown, overlapNote, overlapState, overlappingRows, type OverlapState, type ScheduleChoice,
 } from "./ops-collection-model.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
-import { CronText, useVisibleInterval } from "./ops-collection-parts.js";
+import { CronText } from "./ops-collection-parts.js";
 import { isReasonValid } from "./ops-confirm.js";
 import { useOpsQuery } from "./ops-query.js";
 import type { OpsActionHandlers, OpsScreenActionRequest } from "./ops-screen-parts.js";
@@ -297,19 +297,21 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
   );
 }
 
-/** 답(`answer`)을 받을 때마다 조금 쉬고 한 번 더 묻는다. 답이 늦는 동안에는 묻지 않는다. */
-function useAskAgain(refresh: () => void, answer: unknown, active: boolean) {
+/** 앞 요청이 끝날(`settled`) 때마다 `ms`만큼 쉬고 한 번만 더 묻는다. 묻고 기다리는 동안에는 탭을 다시 보아도 묻지 않는다. */
+function useAskAgain(refresh: () => void, settled: unknown, ms: number, active: boolean) {
   useEffect(() => {
     if (!active) return;
+    let asked = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const rest = () => {
+      if (asked) return;
       clearTimeout(timer);
-      if (document.visibilityState === "visible") timer = setTimeout(refresh, PREVIEW_REST);
+      if (document.visibilityState === "visible") timer = setTimeout(() => { asked = true; refresh(); }, ms);
     };
     rest();
     document.addEventListener("visibilitychange", rest);
     return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", rest); };
-  }, [refresh, answer, active]);
+  }, [refresh, settled, ms, active]);
 }
 
 /** 고른 cron의 미리 보기. 새 결과가 올 때까지 앞 결과(`shown`)를 흐리게 남겨 화면이 출렁이지 않게 한다. */
@@ -324,8 +326,7 @@ function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEd
   }), { enabled: complete, delayMs: raw ? 800 : 300, keep: true });
   // 서버는 겹침을 세기 전에 먼저 답한다. 다 셀 때까지 같은 주소를 다시 묻는다.
   const counting = overlapState(query.data?.preview) === "pending";
-  useAskAgain(query.refresh, query.data, counting && !query.stale);
-  useVisibleInterval(query.refresh, PREVIEW_RETRY, counting && query.stale);
+  useAskAgain(query.refresh, query.settled, query.stale ? PREVIEW_RETRY : PREVIEW_REST, counting);
   const [last, setLast] = useState(query.data);
   if (query.data && query.data !== last) setLast(query.data);
   return { ...query, complete, shown: query.data ?? last };

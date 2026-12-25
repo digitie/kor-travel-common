@@ -133,6 +133,6 @@ it("저장하는 동안 브라우저의 단축키는 남기고, 목록을 여는
   render(<NativeSelect aria-label="지역" loading value="a" onChange={() => {}}><option value="a">가</option></NativeSelect>);
   const field = screen.getByLabelText("지역");
   const passes = (init: KeyboardEventInit) => fireEvent.keyDown(field, init);
-  expect([{ key: "F5" }, { key: "r", ctrlKey: true }, { key: "ArrowLeft", altKey: true }, { key: "Tab" }].map(passes)).toEqual([true, true, true, true]);
-  expect([{ key: "a" }, { key: "ArrowDown", altKey: true }, { key: "Enter", ctrlKey: true }].map(passes)).toEqual([false, false, false]);
+  expect([{ key: "F5" }, { key: "F4", altKey: true }, { key: "r", ctrlKey: true }, { key: "ArrowLeft", altKey: true }, { key: "Tab" }].map(passes)).toEqual([true, true, true, true, true]);
+  expect([{ key: "a" }, { key: "F4" }, { key: "ArrowDown", altKey: true }, { key: "Enter", ctrlKey: true }].map(passes)).toEqual([false, false, false, false]);
 });

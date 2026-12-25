@@ -33,6 +33,8 @@ export function useImeSearch(options: ImeSearchOptions) {
   const active = useRef<typeof generation | null | undefined>(undefined);
   const stale = () => active.current !== undefined && active.current !== generation;
   const revision = useRef(inputKey);
+  // 떼면서 멈춘 검색. 개발 모드(StrictMode)는 붙이자마자 떼었다 곧바로 다시 붙이므로 그때만 이어 간다.
+  const paused = useRef<typeof generation | null>(null);
 
   const clearPending = useCallback(() => {
     clearTimeout(timer.current);
@@ -48,10 +50,17 @@ export function useImeSearch(options: ImeSearchOptions) {
   }, [generation, clearPending]);
   useLayoutEffect(() => {
     active.current = generation;
+    if (paused.current === generation) schedule();
+    paused.current = null;
     return () => {
       active.current = null;
+      if (timer.current !== undefined) {
+        paused.current = generation;
+        queueMicrotask(() => { paused.current = null; });
+      }
       clearPending();
     };
+    // react-doctor-disable-next-line react-doctor/exhaustive-deps -- `schedule`을 넣으면 그릴 때마다 떼었다 붙어 기다리던 검색이 지워진다. ref와 `delayMs`만 쓴다.
   }, [generation, clearPending]);
   useLayoutEffect(() => {
     // 제출 문자열은 응답 ID가 아니다. 같은 키로 돌아온 응답은 순서·횟수와 무관하게 무시한다.
@@ -96,6 +105,7 @@ export function useImeSearch(options: ImeSearchOptions) {
       onCompositionStart() {
         if (stale()) return;
         clearTimeout(timer.current);
+        timer.current = undefined;
         composing.current = true;
       },
       onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {

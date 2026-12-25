@@ -108,7 +108,6 @@
 | PV-043 | `packages/ui/src/scroll-area.tsx` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/scroll-area.tsx` | MIT 파생 | 공통 경로·아이콘·계약 연결 | [MIT 고지](packages/ui/SHADCN_LICENSE) |
 | PV-044 | `packages/ui/src/accordion.tsx` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/accordion.tsx` | MIT 파생 | 공통 경로·아이콘·계약 연결 | [MIT 고지](packages/ui/SHADCN_LICENSE) |
 | PV-045 | `packages/ui/src/field.tsx` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/field.tsx` | MIT 파생 | 공통 경로·아이콘·계약 연결 | [MIT 고지](packages/ui/SHADCN_LICENSE) |
-| PV-046 | `packages/ui/src/empty.tsx` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/empty.tsx` | MIT 파생 | 공통 경로·아이콘·계약 연결 | [MIT 고지](packages/ui/SHADCN_LICENSE) |
 | PV-047 | `packages/tokens/shadcn-tailwind.css` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `packages/shadcn/src/tailwind.css` | MIT 파생 | 공식 eject 원문 CSS에 출처 헤더만 추가 | [MIT 고지](packages/tokens/SHADCN_LICENSE) |
 | PV-048 | `packages/ui/src/button-variants.ts` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/button.tsx` | MIT 파생 | 순수 CVA 정의를 서버용 모듈로 분리; 상태 variant(success·warning·info·neutral·destructive-tint)와 size(sm·md) 추가(2026-12-18) | [MIT 고지](packages/ui/SHADCN_LICENSE) |
 | PV-049 | `packages/ui/src/badge-variants.ts` | shadcn-ui/ui | `dd41d19e2f80ff6891951f7ced74c2c9a650b065` | `apps/v4/registry/bases/radix/ui/badge.tsx` | MIT 파생 | 순수 CVA 정의를 서버용 모듈로 분리 | [MIT 고지](packages/ui/SHADCN_LICENSE) |
@@ -328,3 +327,7 @@ PV-212·PV-219의 Map 원천 세 파일(`src/lib/format.ts`·`occurrence-key.ts`
 - PV-297의 추가 원천은 같은 커밋의 `components/fuel-distribution-chart.tsx`이고, PV-298은 `components/public-ev-map.tsx`(시간 상한과 취소)다.
 - PV-299는 Forest `cb22fc80`의 `packages/kor-travel-forest-web/lib/format.ts`(카카오맵 이름의 쉼표 처리)도 합쳤다.
 - PV-302의 추가 원천은 같은 커밋의 `components/place-row.tsx`와 `lib/spread.ts`(묶음의 크기)다.
+
+### 2026-12-25 마커 색
+
+- PV-013의 추가 원천은 pinvi `1e448fd1823416c3541db4cd5adc941fdf5953c8`의 `packages/design-tokens/src/colors.ts`(GPL-3.0-or-later)다. 색 16가지와 글자색을 `--kt-marker-*`로 옮기고, 색 이름은 `packages/ui/src/map-markers.ts`에 뒀다([T-505](docs/tasks/T-505-shared-library-marker-palette-request.md)).
