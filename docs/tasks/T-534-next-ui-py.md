@@ -49,9 +49,17 @@
 
 - [ ] 수집 화면의 경로(`/v1/ops/collections*`)는 DB가 5초 안에 답하지 않으면 503 `DATABASE_TIMEOUT`으로 답하지만 OpenAPI에는 503이 없다. 라우터의 `responses`에 503(`OpsProblem`)을 더한다. 앱의 명세 사본이 바뀌므로 다른 명세 변경과 함께 낸다.
 
+### `/version`의 커밋 필드
+
+- [ ] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
+  - Map: 지금은 `data.commit`이다. 맨 위에 `commit`을 더한다.
+  - weather: 지금은 `git_commit`이다. `commit`을 더한다.
+  - geo: geo의 T-352에서 `commit`을 더한다. 여기서는 결과만 확인한다.
+  - transport, concierge, PinVi, forest, Manager: 이미 `commit`이다. 바꿀 것이 없다.
+
 ## 범위 밖
 
-- 앱의 코드와 배포
+- 앱의 코드와 배포(위의 `/version`은 각 앱의 다음 PR에서 고친다)
 - T-533에 남은 배포 뒤 측정
 
 ## 예상 변경 파일
@@ -70,6 +78,7 @@
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
 - [ ] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
+- [ ] 여덟 앱의 `/version`에서 맨 위의 `commit`을 같은 방법으로 읽을 수 있고, 전에 있던 필드도 남아 있다.
 
 ## 검증 명령
 
