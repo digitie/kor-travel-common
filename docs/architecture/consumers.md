@@ -435,6 +435,7 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 
 ### UI 1.13.0에서 더할 것
 
+- Python 1.15.0의 `ActionStore.begin`은 `ops_action`에 새 줄을 넣을 때 `effect` 열도 적는다. `actor_name`을 넘기지 않아도 같다. 앱의 DB 역할에 INSERT를 열마다 준 앱은 migration에서 `effect`를 더하고, 새 코드보다 먼저 적용한다. 표 전체에 INSERT를 준 앱은 할 일이 없다. 확인: 앱이 실제로 쓰는 역할로 동작을 한 번 보내 본다.
 - PinVi: `apps/web/lib/useSheetSwipe.ts`를 지우고 `@kor-travel/ui/sheet-swipe`를 쓴다. `onDown`은 `onClose`로 바꾸고 `ignore: "[data-poi-drag-handle]"`를 넘긴다. 손짓 시험은 그대로 통과해야 한다.
 - 시트에 처음 붙이는 앱은 [사용법](../../packages/ui/README.md#시트를-손가락으로-밀기)을 따른다. 펼치기와 닫기 단추가 함께 있어야 한다.
 - 실기기 확인: 시트를 미는 화면을 아이폰 Safari에서 한 번 본다. 자동 시험은 아이폰의 스크롤을 흉내 내지 못한다.
