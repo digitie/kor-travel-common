@@ -19,10 +19,19 @@
 ### 요청 번호
 
 - [ ] `settings.tsx`: `SecretSettingsForm`과 `SettingsBoundary`의 `errorMessage`를 `ErrorText`로 그린다. 지금은 요청 번호가 문구 끝에 글로만 붙어 단추로 복사할 수 없다.
+- [ ] `settings.tsx`의 `ListError`(로그인 기록과 공개 API 키 목록의 오류): 앱이 글자를 넘기면 `ErrorText`로 그린다. 앱이 직접 만든 화면(ReactNode)을 넘기면 지금처럼 그대로 둔다.
 - [ ] `request-id-note.tsx`: 복사 결과의 `role="status"`가 `role="alert"` 안에 있을 때 화면 읽기 프로그램이 오류 전체를 다시 읽는지 직접 듣고 확인한다. 다시 읽으면 결과를 알리는 자리를 옮긴다. 아직 추측이다.
 - [ ] `backup-restore.tsx`의 복원 창: 실행을 거절당하면 코드만 보이고 오류 문구를 버린다. 계획을 읽지 못했을 때도 정해 둔 문구만 보인다. 두 곳 모두 받은 문구를 `ErrorText`로 그려 요청 번호까지 보인다.
 - [ ] `settings-management.tsx`: 연결 검사가 받은 오류를 버리고 "점검 실패"만 보인다. 요청 번호가 있으면 함께 보인다. 앱이 던진 오류의 문구만 `ErrorText`로 그리고, 응답 모양이 틀린 오류는 "점검 실패"로 둔다.
 - [ ] `ops-request-timeline.tsx`: `RequestTimeline`은 실패했는지만 받아서 요청 번호를 보일 수 없다. 받은 오류를 넘겨 `ErrorText`로 그린다.
+- [ ] 앱이 넘긴 오류 문구를 글로만 그리는 나머지 공용 부품도 `ErrorText`로 그린다. 앱은 고칠 것이 없다.
+  - `admin-shell.tsx`의 `AdminLogoutButton`
+  - `ops-explorer-parts.tsx`의 `OpsListError`
+  - `virtual-table.tsx`의 목록 오류
+  - `ops-run-detail.tsx`의 정체 판정 오류(`stall.error`)
+  - `dagster-operations.tsx`의 `SnapshotError`
+  - `backup-restore.tsx`의 `BackupHistoryTable` 오류(글자일 때만)
+- [ ] 공용 부품이 직접 요청하고 응답의 요청 번호를 버리는 곳에서 번호를 함께 보인다: `address-refresh.tsx`의 조회와 예약, `settings-accounts.tsx`의 계정 변경.
 
 ### 동작 이력
 
@@ -49,20 +58,28 @@
 
 - [ ] 수집 화면의 경로(`/v1/ops/collections*`)는 DB가 5초 안에 답하지 않으면 503 `DATABASE_TIMEOUT`으로 답하지만 OpenAPI에는 503이 없다. 라우터의 `responses`에 503(`OpsProblem`)을 더한다. 앱의 명세 사본이 바뀌므로 다른 명세 변경과 함께 낸다.
 
+### `/version`의 커밋 필드
+
+- [ ] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
+  - Map: 지금은 `data.commit`이다. 맨 위에 `commit`을 더한다.
+  - weather: 지금은 `git_commit`이다. `commit`을 더한다.
+  - geo: geo의 T-352에서 `commit`을 더한다. 여기서는 결과만 확인한다.
+  - transport, concierge, PinVi, forest, Manager: 이미 `commit`이다. 바꿀 것이 없다.
+
 ## 범위 밖
 
-- 앱의 코드와 배포
+- 앱의 코드와 배포(위의 `/version`은 각 앱의 다음 PR에서 고친다)
 - T-533에 남은 배포 뒤 측정
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `ops-explorer-parts.tsx`, `ops-run-detail.tsx`, `admin-shell.tsx`, `virtual-table.tsx`, `dagster-operations.tsx`, `settings-accounts.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
 - `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-engine.css`, `map-shell.css`
 - `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
 ## 수용 기준
 
-- [ ] 공용 설정 화면의 오류에서 요청 번호를 단추로 복사할 수 있다.
+- [ ] 위에 적은 공용 부품에 요청 번호가 붙은 문구를 넘기면 번호를 단추로 복사할 수 있고, 시험이 부품마다 확인한다.
 - [ ] 복원 창에서 거절과 조회 실패의 문구와 요청 번호가 보인다.
 - [ ] 연결 검사와 요청 타임라인이 실패했을 때 요청 번호가 보인다.
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
@@ -70,6 +87,7 @@
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
 - [ ] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
+- [ ] 여덟 앱의 `/version`에서 맨 위의 `commit`을 같은 방법으로 읽을 수 있고, 전에 있던 필드도 남아 있다.
 
 ## 검증 명령
 
