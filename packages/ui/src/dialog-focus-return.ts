@@ -23,7 +23,8 @@ function resolve(target?: FocusTarget) {
 }
 
 function focus(target: HTMLElement | null | undefined): boolean {
-  if (!target?.isConnected || target === document.body || target.matches(":disabled, [aria-disabled=true]") ||
+  // 확인을 누른 뒤 처리 중(`aria-busy`)인 단추는 초점을 받는다. 다른 곳으로 보내면 결과를 기다리던 자리를 잃는다.
+  if (!target?.isConnected || target === document.body || target.matches(":disabled, [aria-disabled=true]:not([aria-busy=true])") ||
       target.closest("[hidden], [inert], [aria-hidden=true]")) return false;
   target.focus({ preventScroll: true });
   return document.activeElement === target;

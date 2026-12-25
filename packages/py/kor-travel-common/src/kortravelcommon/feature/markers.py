@@ -93,7 +93,7 @@ HIGHWAY_INCIDENT: Final = MarkerSpec(
     _STATE_CATEGORY,
     "kor-travel-transport:transport_highway_incidents",
     "roadblock",
-    "P-13",
+    "P-01",
 )
 
 

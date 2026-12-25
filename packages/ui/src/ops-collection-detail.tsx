@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { OpsCollection, OpsCollectionDetail, OpsCollectionLink, OpsCollectionLoop, OpsCollectionTargets, OpsCronView } from "./ops-contract.js";
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
-import { formatEvery, formatSize, formatSpan, formatWhen, targetsText } from "./ops-collection-model.js";
+import { formatEvery, formatSize, formatSpan, formatWhen, overlapNote, targetsText } from "./ops-collection-model.js";
 import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, LoopResult, NextRun, nextCheck } from "./ops-collection-parts.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
@@ -40,8 +40,8 @@ function IntervalBox({ name, view, best, children }: { name: string; view: OpsCr
 }
 
 function RecommendedBox({ detail, onEdit }: Omit<Section, "now"> & { onEdit?: (cron: string) => void }) {
-  const { collection: item, recommended_crowded_runs: after } = detail;
-  const note = item.matches_recommended ? "지금과 같음"
+  const { collection: item, recommended_crowded_runs: after, recommended_pending: counting } = detail;
+  const note = item.matches_recommended ? "지금과 같음" : counting ? "겹침은 계산 중"
     : item.crowded_runs === null || after === null || (!item.crowded_runs && !after) ? null : `많이 겹치는 회차 하루 ${item.crowded_runs}번 → ${after}번`;
   return (
     <IntervalBox name="추천" view={item.recommended} best>
@@ -84,7 +84,7 @@ function TargetsSection({ item, targets, now }: { item: OpsCollection; targets: 
 
 /** 앱의 프로세스 안에서 도는 수집. 보기만 한다. */
 function LoopSection({ item, now }: { item: OpsCollection; now: number }) {
-  const state = item.enabled === null ? "읽지 못함" : item.enabled ? "켜짐" : "꺼 둠";
+  const state = item.enabled === null ? (item.overlap_pending ? "읽는 중" : "읽지 못함") : item.enabled ? "켜짐" : "꺼 둠";
   return (
     <AdminSectionCard title="간격과 시각">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -189,10 +189,16 @@ function UsageSection({ detail, now }: Section) {
         <Item name="평소 걸리는 시간">{seconds ? `${formatSpan(seconds.typical)}, 길면 ${formatSpan(seconds.high)}` : muted("기록이 모자람")}</Item>
         <Item name="평소 최대 메모리">{memory ? formatSize(memory.typical) : muted("기록이 모자람")}</Item>
         <Item name="겹침"><CrowdedRuns item={item} /></Item>
-        <Item name="최근 실행"><LastRun run={item.last_run} now={now} unusual={!!item.last_load?.unusual.length} /></Item>
+        <Item name="최근 실행"><LastRun run={item.last_run} now={now} reading={item.overlap_pending} unusual={!!item.last_load?.unusual.length} /></Item>
       </dl>
     </AdminSectionCard>
   );
+}
+
+/** 바꾼 뒤의 주기. 겹침을 모르는 채 저장했으면 함께 적는다. */
+function ChangedTo({ change }: { change: OpsCollectionDetail["changes"][number] }) {
+  const note = overlapNote(change.overlap);
+  return <span className="grid gap-0.5">{change.after ?? "—"}{note && <span className="text-xs text-kt-text-secondary">{note}</span>}</span>;
 }
 
 export function CollectionDetailView({ detail, now, onEdit }: Section & {
@@ -222,7 +228,7 @@ export function CollectionDetailView({ detail, now, onEdit }: Section & {
       {!item.targets && <AdminSectionCard title="바꾼 기록">
         {detail.changes.length ? <CollectionRecords caption="바꾼 기록" head={["언제", "누가", "전", "뒤", "이유"]}
           rows={detail.changes.map((change) => ({ key: `${change.at}|${change.actor}`, cells: [
-            formatWhen(change.at, now), change.actor, change.before ?? "—", change.after ?? "—", change.reason ?? "—",
+            formatWhen(change.at, now), change.actor, change.before ?? "—", <ChangedTo key="after" change={change} />, change.reason ?? "—",
           ] }))} /> : <p className="text-sm text-kt-text-secondary">화면에서 바꾼 적이 없습니다.</p>}
       </AdminSectionCard>}
     </>

@@ -30,6 +30,11 @@ node-dockerfiles = ["packages/kor-travel-forest-admin/frontend/Dockerfile"]
 [migrations]
 config = "alembic-lint.toml"
 
+[[deployed]]
+versions = "backend/alembic/versions"
+list = "backend/alembic/deployed.sha256"
+max-pending = 1
+
 [fragments]
 config = "docs/fragments.toml"
 

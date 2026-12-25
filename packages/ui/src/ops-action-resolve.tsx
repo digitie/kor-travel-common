@@ -69,7 +69,7 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
               이 요청은 결과를 확인하지 못했습니다. 대상의 실제 상태를 확인한 뒤 결과를 기록합니다. 같은 요청을 다시 보내지 않습니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <p className="text-xs text-muted-foreground">요청 ID <code className="font-mono select-text">{actionId}</code></p>
+          <p className="text-xs text-muted-foreground">동작 ID <code className="font-mono select-text">{actionId}</code></p>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-resolution`}>확인 결과</Label>
             <NativeSelect id={`${id}-resolution`} value={resolution} onChange={(event) => setResolution(event.target.value as "applied" | "not_applied" | "")}>

@@ -25,9 +25,11 @@ const requiredTokens = [
   "map-place-size", "map-place-icon-size", "map-transport-size", "map-transport-icon-size",
   "map-cluster-size", "map-cluster-font-max", "map-cluster-text-inset",
 ];
+// 마커 색은 바탕지도 위에 놓이므로 다크 모드에서도 같다. 그래서 다크 값을 요구하지 않는다.
+const markerTokens = Array.from({ length: 16 }, (_, index) => `marker-p-${String(index + 1).padStart(2, "0")}`).flatMap((name) => [name, `${name}-label`]);
 
 const typeFor = (name) => {
-  if (/^(surface|text|icon|border|control-line|brand|focus|success|warning|info|destructive|overlay)/.test(name)) {
+  if (/^(surface|text|icon|border|control-line|brand|focus|success|warning|info|destructive|overlay|marker)/.test(name)) {
     return "color";
   }
   if (/^(radius|control-h|rail|map-)/.test(name)) return "dimension";
@@ -98,6 +100,8 @@ function cubicBezierValue(value) {
 function colorValue(value) {
   const alias = /^var\(--kt-([a-z0-9-]+)\)$/.exec(value);
   if (alias) return tokenReference(alias[1]);
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+  if (hex) return { colorSpace: "srgb", components: hex.slice(1).map((part) => normaliseNumber(parseInt(part, 16) / 255)), hex: value };
   const match = /^oklch\(\s*([+-]?(?:\d+\.?\d*|\.\d+))%\s+([+-]?(?:\d+\.?\d*|\.\d+))\s+([+-]?(?:\d+\.?\d*|\.\d+))(?:\s*\/\s*([+-]?(?:\d+\.?\d*|\.\d+)))?\s*\)$/.exec(value);
   if (!match) throw new Error(`DTCG color로 변환할 수 없는 값: ${value}`);
   const result = {
@@ -263,7 +267,7 @@ async function main() {
   const light = properties(matchingBlock(css, ":root"));
   const dark = properties(matchingBlock(css, ".dark"));
   const darkRequired = requiredTokens.filter((name) => typeFor(name) === "color");
-  const missing = requiredTokens.filter((name) => !light.has(name))
+  const missing = requiredTokens.concat(markerTokens).filter((name) => !light.has(name))
     .concat(darkRequired.filter((name) => !dark.has(name)));
   if (missing.length) throw new Error(`light/dark 토큰 누락: ${missing.join(", ")}`);
   const document = tokenDocument(light, dark);

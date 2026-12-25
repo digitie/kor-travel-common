@@ -18,6 +18,9 @@ export default function Page() {
   const ready = useSyncExternalStore(never, () => true, () => false);
   // `?notice`면 바탕지도 중단 안내를 함께 띄운다.
   const notice = useSyncExternalStore(never, () => window.location.search.includes("notice"), () => false);
+  // `?scale`이면 지도 라이브러리가 넣는 축척과 여닫는 출처를 같은 이름과 크기로 둔다.
+  const scale = useSyncExternalStore(never, () => window.location.search.includes("scale"), () => false);
+  const [credit, setCredit] = useState(true);
   const wide = useMediaQuery(MAP_SHELL_WIDE);
   const [on, setOn] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -47,7 +50,13 @@ export default function Page() {
     <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed} data-ready={ready || undefined}>
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
-      <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>
+      {scale ? <div className="maplibregl-map"><div className="maplibregl-ctrl-bottom-right">
+        <div className="maplibregl-ctrl maplibregl-ctrl-scale" style={{ width: 118 }}>10 km</div>
+        <div className={`maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact ${credit ? "maplibregl-compact-show" : ""}`}>
+          <button type="button" className="maplibregl-ctrl-attrib-button" aria-label="지도 출처" aria-expanded={credit} onClick={() => setCredit(!credit)} />
+          {credit && <div className="maplibregl-ctrl-attrib-inner">© 바탕지도 예시 기관 | 지도 라이브러리</div>}
+        </div>
+      </div></div> : <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>}
       <button type="button" className="kt-map-shell-locate" aria-label="내 위치로" onClick={() => setPressed("위치")}>◎</button>
       {notice && <BasemapNotice onRetry={() => setPressed("다시")} onDismiss={() => setPressed("닫기")} />}
     </div>

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { ChevronDown, Clock3, Plus, Trash2 } from "lucide-react";
 import { Button } from "./button.js";
 import { Input } from "./input.js";
@@ -12,6 +12,7 @@ import {
   type HoursValue,
   type WeeklySchedule,
 } from "./weekly-schedule.js";
+import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { cn } from "./utils.js";
 
 export { readWeek, writeWeek, type HoursValue, type WeeklySchedule };
@@ -30,6 +31,26 @@ function summary(row: Row, partial: boolean) {
         : "시간 입력",
     )
     .join(" · ");
+}
+
+function PartialBox(props: {
+  disabled: boolean;
+  checked: boolean;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  useTypedBeforeReady(field, props.checked, props.onChange);
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-kt-xs text-kt-text-secondary">
+      <input
+        ref={field}
+        type="checkbox"
+        className="size-4 shrink-0 accent-kt-brand"
+        {...props}
+      />
+      시간이 없는 요일은 미확인으로 표시
+    </label>
+  );
 }
 
 export interface OpeningHoursEditorProps {
@@ -99,16 +120,11 @@ export function OpeningHoursEditor({
         <Clock3 aria-hidden className="size-4 text-kt-brand" />
         운영시간
       </legend>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-kt-xs text-kt-text-secondary">
-        <input
-          type="checkbox"
-          className="size-4 shrink-0 accent-kt-brand"
-          disabled={noHours}
-          checked={partial}
-          onChange={(e) => commit(week, e.target.checked)}
-        />
-        시간이 없는 요일은 미확인으로 표시
-      </label>
+      <PartialBox
+        disabled={noHours}
+        checked={partial}
+        onChange={(e) => commit(week, e.target.checked)}
+      />
       <div className="divide-y divide-kt-border rounded-kt-panel border border-kt-border">
         {week.map((row) => {
           const label = name(row.day);

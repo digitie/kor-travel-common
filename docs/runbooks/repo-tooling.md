@@ -272,3 +272,31 @@ preinitialized_counters = []
 ```
 
 workflow는 `prometheus-rules-check.yml`(입력 `config`, 기본 `prometheus-rules-lint.toml`, `promtool-image`)이다. 같은 job에서 검사기 → 운영 이미지 `promtool check rules` → `promtool test rules`를 실행한다(docker 필요, `ubuntu-24.04`). 이미지 기본값은 Manager `PROMETHEUS_IMAGE`와 같은 `prom/prometheus:v2.53.1`이고 `kortravelcommon.testing.prometheus.PROMTOOL_IMAGE`와 같아야 한다(저장소 시험이 대조). 앱 pytest에서는 같은 모듈의 `run_promtool_check`·`run_promtool_test`(docker·이미지가 없으면 skip)와 `assert_rules_metrics_exposed`(규칙이 고르는 지표·`le` 리터럴이 실제 `/metrics`에 있음)를 쓴다.
+
+## 9. 배포한 migration — `tools/deployed_migrations.py`
+
+운영에 적용한 migration 파일을 나중에 고치면 새로 만든 DB와 운영 DB의 모양이 달라진다. 배포한 파일의 SHA-256을 앱의 목록에 적고, 그 뒤로 내용이 바뀌면 CI가 막는다.
+
+앱의 `kor-travel-common.policy.toml`에 적으면 `policy` 검사가 함께 돈다. 폴더가 여럿이면 `[[deployed]]`와 목록을 폴더마다 둔다.
+
+```toml
+[[deployed]]
+versions = "alembic/versions"
+list = "alembic/deployed.sha256"
+suffixes = [".py", ".sql"] # 기본 [".py"]. migration이 읽는 SQL 파일이 같은 폴더에 있으면 적는다
+max-pending = 1            # 선택. 목록에 없는 파일의 최대 개수
+```
+
+**처음 만들 때.** 목록 파일에 `#` 설명 한 줄만 적어 커밋하고 `record <지금 운영에 배포된 커밋>`을 돌린다. 기준은 늘 운영에 배포된 커밋의 파일이다. 병합한 뒤 고쳤지만 그 내용이 이미 배포된 파일은 지금 배포된 내용을 적고, 목록에 `# 0007_example.py: 처음 적용한 뒤 downgrade를 고쳤다`처럼 까닭을 적는다. 고친 내용이 아직 배포되지 않았으면 `record`가 거절한다. 배포된 내용으로 되돌리고 바꿀 것은 새 migration에 적는다.
+
+**배포한 뒤.** 최신 main에서 `record <배포한 커밋>`을 돌려 더해진 줄을 PR로 올린다. 배포마다 하지 않아도 되지만, 새 migration을 배포했으면 다음 migration을 더하기 전에 한다.
+
+```bash
+python3 -B -X utf8 ../kor-travel-common/tools/deployed_migrations.py --root . record <배포한 커밋>
+```
+
+**의도한 갱신과 고친 것을 가르는 법.** `record`는 줄을 더하기만 한다. 그래서 `check`는 더해진 줄은 받고, 기준에 있던 줄이 없어지거나 해시가 달라지면 언제나 막는다. 목록이나 `versions`를 다른 자리로 옮기거나, `suffixes`를 줄이거나, `[[deployed]]`를 지워도 막는다. 하나만 예외다. 옛 migration을 하나로 합쳐 파일을 지우는 PR은 그 줄을 `# 지움 <파일>: <까닭>`으로 바꾼다. 파일이 남아 있으면 까닭을 적어도 막는다. 도구는 합친 것과 이름을 바꿔 고친 것을 가르지 못하므로, 지운 줄과 늘린 `max-pending`은 검사 출력에 "사람이 확인할 것"으로 적는다.
+
+**견주는 자리.** branch가 갈라진 커밋과 견준다. 그 뒤에 main의 목록이 늘어도 이 branch가 지웠다고 보지 않는다. 배포한 줄이 main에 더해진 다음 그 파일을 고친 branch는 main을 합쳐야 걸리므로, 병합하기 전에 main을 합친다.
+
+해시는 커밋된 내용으로 잰다. checkout의 줄바꿈이 달라도 같다. 커밋하지 않은 변경은 보지 않는다. 폴더나 목록이 없거나, 링크이거나, 저장소 밖을 가리키면 실패한다. 적은 커밋이 정말 배포된 것인지는 도구가 알 수 없으므로 PR에서 사람이 본다.

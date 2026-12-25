@@ -18,6 +18,22 @@ export const MAP_MARKERS = Object.freeze({
   maxFlyZoom: 17,
 });
 
+const MARKER_NAMES = [
+  "빨강", "주황", "노랑", "연두", "초록", "청록", "하늘색", "파랑",
+  "남색", "보라", "자홍", "갈색", "회색", "검정", "주홍", "청색",
+] as const;
+
+type TwoDigits = "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12" | "13" | "14" | "15" | "16";
+/** `marker_color`에 저장하는 색 번호. */
+export type MarkerColorCode = `P-${TwoDigits}`;
+export interface MarkerColor { readonly hex: string; /** 이 색 위에 얹는 글자의 색. */ readonly labelColor: string; readonly name: string }
+
+/** 색 번호가 뜻하는 색과 글자색, 이름. 값은 tokens.css의 `--kt-marker-*`에서 온다. */
+export const MARKER_PALETTE = Object.freeze(Object.fromEntries(MARKER_NAMES.map((name, index) => {
+  const code = `p-${String(index + 1).padStart(2, "0")}` as `p-${TwoDigits}`;
+  return [code.toUpperCase(), Object.freeze({ hex: tokens.marker[code].$value.hex, labelColor: tokens.marker[`${code}-label`].$value.hex, name })];
+}))) as Readonly<Record<MarkerColorCode, MarkerColor>>;
+
 /** 묶음이 풀리는 단계가 더 멀면 그 단계까지 이동하되 확대 상한을 지킨다. */
 export function clusterFlyZoom(currentZoom: number, expansionZoom?: number | null): number {
   const next = currentZoom + MAP_MARKERS.zoomStep;

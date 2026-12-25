@@ -157,6 +157,16 @@ export function isOverlapUnknown(crowded: number | null, often: OpsCollection["o
   return !!crowded && !!often && often.text === null;
 }
 
+export type OverlapState = "done" | "pending" | "failed";
+
+/** 미리 보기가 겹침까지 다 계산했는지. 값이 없으면 다 계산한 답이다. */
+export const overlapState = (preview: { overlap?: OverlapState | null } | undefined): OverlapState => preview?.overlap ?? "done";
+
+/** 겹침을 모르는 채 저장한 변경에 붙이는 글. 겹침이 없었던 것으로 읽히지 않게 한다. */
+export function overlapNote(value: unknown): string | null {
+  return value === "pending" ? "겹침 계산 전" : value === "failed" ? "겹침 계산 실패" : null;
+}
+
 export const TIMELINE_BINS = 96;
 
 /** 15분 칸마다 함께 도는 수집의 최대 수. */

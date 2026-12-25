@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Iterable, Mapping, Sequence
+from typing import Collection, Mapping, Sequence
 
 
 TARGET_EXTENSIONS = {".tsx", ".ts", ".css", ".mdx"}
@@ -60,6 +60,36 @@ PATTERNS: tuple[tuple[str, str, str], ...] = (
     ("P8", "window.confirm 또는 bare confirm", r"\bwindow\.confirm\b|(?<![.\w])confirm\("),
 )
 COMPILED_PATTERNS = tuple((name, description, re.compile(expression)) for name, description, expression in PATTERNS)
+WARNINGS: tuple[tuple[str, str], ...] = (
+    ("W1", "12px 미만 글자(CSS)"),
+    ("W2", "라벨의 대문자 변환이나 벌린 자간"),
+    ("W3", "대신할 표시가 없는 outline: none"),
+    ("W4", "움직임 줄이기에서 멈추는 스피너"),
+    ("W5", "viewport-fit=cover 없이 쓰는 safe-area-inset"),
+    ("W6", "진행 중에 native disabled로 막는 단추"),
+)
+"""실패로 세지 않고 알리기만 하는 규칙. 결과의 `findings`가 아니라 `warnings`에 적는다."""
+_FONT = re.compile(r"(?<![\w-])font(?:-size)?\s*:(?P<value>[^;{}]*)")
+_FONT_SIZE = re.compile(r"(?<!\S)(?P<size>\d+(?:\.\d+)?|\.\d+)(?P<unit>px|rem)(?![\w-])")
+_WIDE_LABEL_CSS = re.compile(
+    r"(?<![\w-])(?:text-transform\s*:\s*uppercase|letter-spacing\s*:\s*\+?(?=[\d.]*[1-9])[\d.]+(?:px|r?em)?)(?![\w-])"
+)
+_WIDE_LABEL_CLASS = re.compile(
+    r"(?<![\w-])(?:uppercase|tracking-(?:wide|wider|widest|\[(?=[\d.]*[1-9])[\d.]+(?:px|r?em)\]))(?=$|[\s\"'`])"
+)
+_NO_OUTLINE = re.compile(r"(?<![\w-])outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)(?![\w.-])")
+_FOCUS_MARK = re.compile(r"(?<![\w-])(?:box-shadow|border(?!-[a-z-]*radius)(?:-[a-z]+)*|background(?:-color)?|text-decoration|outline(?:-style|-width)?)\s*:(?!\s*(?:none|0(?:px)?)\s*(?:[;!]|$))")
+_FOCUS_STATE = re.compile(r":focus(?:-visible|-within)?(?![\w-])")
+_STILL_SPINNER = re.compile(r"(?<![\w-])(?:motion-reduce:animate-none|motion-safe:animate-spin)(?![\w-])")
+_SAFE_AREA = re.compile(r"\bsafe-area-inset-(?:top|right|bottom|left)\b")
+_VIEWPORT_COVER = re.compile(r"viewport-fit\s*=\s*cover|viewportFit\s*:\s*[\"'`]cover[\"'`]")
+_BUTTON = re.compile(r"<[Bb]utton(?=[\s/>])")
+_IN_PROGRESS = re.compile(
+    r"(?:(?<![A-Za-z])(?:pending|loading|fetching|submitting|saving|busy|mutating)"
+    r"|(?:Pending|Loading|Fetching|Submitting|Saving|Busy|Mutating))(?![a-z]|Count)"
+)
+_CLOSES = re.compile(r"\{\s*(?:\(\)\s*=>\s*)?\w*(?:close|cancel|discard|dismiss)\w*(?:\(\))?\s*\}", re.IGNORECASE)
+_NATIVE_APP = re.compile(r"\bfrom\s+[\"'](?:react-native|expo-router)[\"']")
 KNOWN_RULES = {name for name, _, _ in PATTERNS}
 _LOCAL_CONFIRM = re.compile(
     r"\b(?:const|let|var)\s+(?:confirm\b(?:\s*:[^=;\n]*)?|\{(?P<names>[^{}]*)\}(?:\s*:[^=;\n]*)?)"
@@ -451,6 +481,183 @@ def scan_file(path: Path, relative: str, token_files: set[str], masked: str | No
     return sorted(findings, key=lambda finding: (int(finding["line"]), int(finding["column"]), str(finding["pattern"])))
 
 
+def _button_attributes(masked: str, start: int) -> tuple[dict[str, tuple[int, str]], int]:
+    """`<button`의 이름 뒤부터 여는 태그가 끝날 때까지 속성의 자리와 값을 읽는다. 태그가 끝난 자리도 준다."""
+
+    found: dict[str, tuple[int, str]] = {}
+    index = start
+    while index < len(masked) and masked[index] != ">":
+        name = re.compile(r"[A-Za-z][\w:-]*").match(masked, index)
+        if name is None:
+            index = _value_end(masked, index) if masked[index] == "{" else index + 1
+            continue
+        index = name.end()
+        if masked[index : index + 1] != "=":
+            found[name.group()] = name.start(), "true"
+            continue
+        end = _value_end(masked, index + 1)
+        found[name.group()] = name.start(), masked[index + 1 : end]
+        index = end
+    return found, index
+
+
+def _value_end(masked: str, start: int) -> int:
+    """따옴표나 중괄호로 싼 값의 끝. 닫히지 않았으면 글의 끝이다."""
+
+    opener = masked[start : start + 1]
+    if opener in {'"', "'"}:
+        end = masked.find(opener, start + 1)
+        return len(masked) if end < 0 else end + 1
+    if opener != "{":
+        return start + 1
+    depth, index = 0, start
+    while index < len(masked):
+        char = masked[index]
+        if char in "\"'`":
+            index += 1
+            while index < len(masked) and masked[index] != char:
+                index += 2 if masked[index] == "\\" else 1
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return len(masked)
+
+
+def _css_rules(masked: str) -> list[tuple[str, str, int]]:
+    """안에 다른 규칙이 없는 규칙의 선택자, 본문, 본문의 자리. 큰 파일도 한 번만 훑는다."""
+
+    rules: list[tuple[str, str, int]] = []
+    last, selector, opened = 0, "", -1
+    for mark in re.finditer(r"[{};]", masked):
+        at = mark.start()
+        if mark.group() == "{":
+            selector, opened = " ".join(masked[last:at].split()), at + 1
+        elif mark.group() == "}":
+            if opened >= 0 and selector:
+                rules.append((selector, masked[opened:at], opened))
+            opened = -1
+        last = at + 1
+    return rules
+
+
+def _focus_is_marked(selector: str, body: str, marked: set[str]) -> bool:
+    """초점을 외곽선 대신 다른 모양으로 보이는지 같은 파일 안에서만 본다."""
+
+    if _FOCUS_STATE.search(selector) and _FOCUS_MARK.search(body):
+        return True
+    names = {_FOCUS_STATE.sub("", item).split(":not(")[0].strip() for item in selector.split(",")}
+    if any(":not(:focus-visible)" in item.replace(" ", "") for item in selector.split(",")):
+        return True
+    return names <= marked
+
+
+def _external_folders(root: Path, declared: str | None) -> tuple[str, ...]:
+    """앱이 받아 온 외부 코드라고 선언한 폴더. 없는 폴더나 root 자체는 받지 않는다."""
+
+    folders = []
+    for item in (declared or "").split(","):
+        if not (name := item.strip()):
+            continue
+        path = root / name
+        try:
+            inside = path.resolve().relative_to(root)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise UxLintError("외부 코드 폴더가 검사 root 밖에 있습니다") from error
+        if not path.is_dir() or inside == Path("."):
+            raise UxLintError("외부 코드 폴더를 찾을 수 없습니다")
+        folders.append(inside.as_posix() + "/")
+    return tuple(folders)
+
+
+def _split(items: list[dict[str, object]], folders: tuple[str, ...]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    if not folders:
+        return items, []
+    return (
+        [item for item in items if not str(item["file"]).startswith(folders)],
+        [item for item in items if str(item["file"]).startswith(folders)],
+    )
+
+
+def _covers_viewport(root: Path, sources: Collection[str]) -> bool:
+    if not any(_SAFE_AREA.search(source) for source in sources) or any(_VIEWPORT_COVER.search(source) for source in sources):
+        return True
+    for directory, names, files in os.walk(root):
+        names[:] = [name for name in names if name not in SKIP_DIRECTORIES]
+        for name in files:
+            if name.lower().endswith(".html"):
+                try:
+                    if _VIEWPORT_COVER.search(_read_text_preserving_newlines(Path(directory, name))):
+                        return True
+                except (OSError, UnicodeError, UxLintError):
+                    continue  # 검사하는 파일이 아니다. 경고 때문에 검사가 실패하면 안 된다.
+    return False
+
+
+def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool = True) -> list[dict[str, object]]:
+    """잘못 셀 수 있어 알리기만 하는 모양을 찾는다."""
+
+    spots: list[tuple[int, str]] = []
+    if path.suffix.lower() == ".css":
+        spots += [
+            (font.start(), "W1") for font in _FONT.finditer(masked)
+            if (match := _FONT_SIZE.search(font["value"]))
+            and 0 < float(match["size"]) * (16 if match["unit"] == "rem" else 1) < 12
+        ]
+        spots += [(match.start(), "W2") for match in _WIDE_LABEL_CSS.finditer(masked)]
+        rules = _css_rules(masked)
+        marked = {
+            _FOCUS_STATE.sub("", item).strip()
+            for selector, body, _ in rules if _FOCUS_STATE.search(selector) and _FOCUS_MARK.search(body)
+            for item in selector.split(",") if _FOCUS_STATE.search(item)
+        }
+        for selector, body, at in rules:
+            if (match := _NO_OUTLINE.search(body)) and not _focus_is_marked(selector, body, marked):
+                spots.append((at + match.start(), "W3"))
+    else:
+        spots += [
+            (start, "W2") for start in {
+                masked.rfind("\n", 0, match.start()): match.start()
+                for match in reversed(list(_WIDE_LABEL_CLASS.finditer(masked)))
+                if not _is_prose(masked, match.start())
+            }.values()  # `uppercase tracking-wide`처럼 한 줄에 함께 적은 것은 한 번만 센다.
+        ]
+        for match in _STILL_SPINNER.finditer(masked):
+            line_start = masked.rfind("\n", 0, match.start()) + 1
+            line_end = masked.find("\n", match.end())
+            if "animate-spin" in masked[line_start : line_end if line_end >= 0 else len(masked)]:
+                spots.append((match.start(), "W4"))
+        # React Native의 단추는 키보드 초점을 잃지 않는다.
+        end = 0
+        for match in () if _NATIVE_APP.search(masked) else _BUTTON.finditer(masked):
+            if match.start() < end:
+                continue  # 앞 단추의 속성 안이다. 닫히지 않은 태그를 거듭 읽지 않는다.
+            attributes, end = _button_attributes(masked, match.end())
+            at, value = attributes.get("disabled", (0, ""))
+            if "loading" in attributes or not _IN_PROGRESS.search(value):
+                continue
+            # 저장하는 동안 닫기를 막는 것처럼, 자기 일이 아닌 때에 막는 단추는 세지 않는다.
+            if _CLOSES.fullmatch(attributes.get("onClick", (0, ""))[1][:200]) and "cancel" not in value.lower():
+                continue
+            spots.append((at, "W6"))
+    if not viewport_cover and (match := _SAFE_AREA.search(masked)):
+        spots.append((match.start(), "W5"))
+    described = dict(WARNINGS)
+    return [
+        {
+            "file": relative,
+            "line": masked.count("\n", 0, start) + 1,
+            "column": start - masked.rfind("\n", 0, start),
+            "pattern": name,
+            "description": described[name],
+        }
+        for start, name in sorted(spots)
+    ]
+
+
 def _git_output(root: Path, args: Sequence[str]) -> str:
     try:
         completed = subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True)
@@ -624,7 +831,7 @@ def apply_baseline(
     return result
 
 
-def render_markdown(findings: Sequence[Mapping[str, object]], fail_count: int, mode: str, expired: Sequence[Mapping[str, object]]) -> str:
+def render_markdown(findings: Sequence[Mapping[str, object]], fail_count: int, mode: str, expired: Sequence[Mapping[str, object]], warnings: Sequence[Mapping[str, object]] = ()) -> str:
     status = "EXEMPT_EXPIRED" if expired else ("PASS" if fail_count == 0 else "FAIL")
     lines = [f"### ux_lint ({mode})", "", f"- 상태: **{status}**", f"- 발견: {len(findings)}건 · 실패 대상: {fail_count}건"]
     counts: defaultdict[str, int] = defaultdict(int)
@@ -639,6 +846,14 @@ def render_markdown(findings: Sequence[Mapping[str, object]], fail_count: int, m
         for finding in findings:
             state = "EXEMPT" if finding.get("exempt") else ("FAIL" if finding.get("fail") else "REPORT")
             lines.append(f"| `{_public_path(str(finding['file']))}` | {finding['line']} | `{finding['pattern']}` | {state} |")
+    if warnings:
+        names = [str(warning["pattern"]) for warning in warnings]
+        lines.extend([
+            "", f"#### 경고 {len(warnings)}건 (실패로 세지 않음)", "",
+            *(f"- `{name}` {description}: {names.count(name)}건" for name, description in WARNINGS if name in names),
+            "", "| 파일 | 행 | 패턴 |", "|---|---:|---|",
+            *(f"| `{_public_path(str(item['file']))}` | {item['line']} | `{item['pattern']}` |" for item in warnings),
+        ])
     return "\n".join(lines) + "\n"
 
 
@@ -658,6 +873,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("paths", nargs="*", type=Path, help="파일 또는 디렉터리")
     parser.add_argument("--root", type=Path, help="검사할 프런트엔드 루트")
     parser.add_argument("--token-files", help="P4b raw 색상을 허용할 토큰 파일 목록(쉼표 구분)")
+    parser.add_argument("--external-dirs", help="받아 온 외부 코드 폴더 목록(쉼표 구분, --root 기준). 위반을 따로 세고 실패로 하지 않습니다")
     parser.add_argument("--base", help="git diff 기준 커밋; 추가 행만 실패 처리")
     parser.add_argument("--baseline", type=Path, help="기존 위반 건수 JSON")
     parser.add_argument("--fail-new", action="store_true", help="baseline을 초과한 위반을 실패 처리합니다")
@@ -690,14 +906,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if not candidate_path.is_absolute():
                         candidate_path = scan_root / candidate_path
                     token_files.add(_relative(candidate_path, scan_root))
+        masks: dict[Path, str] = {}
         mdx_paths = [path for path, _ in files if path.suffix.lower() == ".mdx"]
         try:
-            mdx_masks = dict(zip(mdx_paths, mask_mdx_sources([
+            masks.update(zip(mdx_paths, mask_mdx_sources([
                 _read_text_preserving_newlines(path) for path in mdx_paths
             ])))
+            for path, _ in files:
+                if path not in masks:
+                    masks[path] = _mask_comments_and_backticks(_read_text_preserving_newlines(path), False)
         except (OSError, UnicodeError) as error:
             raise UxLintError("검사 파일을 읽을 수 없습니다") from error
-        findings = [finding for path, relative in files for finding in scan_file(path, relative, token_files, mdx_masks.get(path))]
+        findings = [finding for path, relative in files for finding in scan_file(path, relative, token_files, masks[path])]
+        # 일부 파일만 볼 때는 화면의 viewport 선언이 어디 있는지 알 수 없다.
+        viewport_cover = not args.root or _covers_viewport(scan_root, masks.values())
+        warnings = [
+            warning for path, relative in files if path.suffix.lower() != ".mdx"
+            for warning in scan_warnings(path, relative, masks[path], viewport_cover)
+        ]
+        folders = _external_folders(scan_root, args.external_dirs)
+        findings, external = _split(findings, folders)
+        warnings, external_warnings = _split(warnings, folders)
+        external += external_warnings
         baseline = load_baseline(args.baseline) if args.baseline else []
         base_sha: str | None = None
         added: dict[str, set[int]] = {}
@@ -716,6 +946,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raw_added = added_lines(repository, base_sha, git_files)
             added = {relative: raw_added.get(git_relative, set()) for relative, git_relative in scan_to_git.items()}
         findings = apply_baseline(findings, baseline, added=added if args.base else None)
+        if args.base:
+            warnings = [item for item in warnings if int(item["line"]) in added.get(str(item["file"]), set())]
         should_fail = bool(args.base or args.fail_new)
         for finding in findings:
             is_added = not args.base or int(finding["line"]) in added.get(str(finding["file"]), set())
@@ -735,8 +967,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             public_finding = dict(finding)
             public_finding["file"] = _public_path(str(finding["file"]))
             public_findings.append(public_finding)
-        payload = {"tool": "ux_lint", "status": status, "findings": public_findings, "fail_count": fail_count, "base": base_sha, "expired": expired}
-        markdown = render_markdown(findings, fail_count, "diff" if args.base else "report", expired)
+        payload = {"tool": "ux_lint", "status": status, "findings": public_findings, "fail_count": fail_count, "base": base_sha, "expired": expired, "warnings": [{**item, "file": _public_path(str(item["file"]))} for item in warnings], "external": [{**item, "file": _public_path(str(item["file"]))} for item in external]}
+        markdown = render_markdown(findings, fail_count, "diff" if args.base else "report", expired, warnings)
+        if folders:
+            names = [str(item["pattern"]) for item in external]
+            counted = ", ".join(f"{name}={names.count(name)}" for name in sorted(set(names))) or "없음"
+            listed = ", ".join(f"`{_public_path(folder)}`" for folder in folders)
+            markdown += f"\n외부 코드로 선언한 폴더({listed})의 위반: {len(external)}건 · {counted}. 실패로 세지 않습니다.\n"
         write_step_summary(markdown, args.step_summary)
         if args.as_json:
             print(json.dumps(payload, ensure_ascii=False, sort_keys=True))

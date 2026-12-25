@@ -100,8 +100,9 @@ export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_togethe
   );
 }
 
-export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; now: number; unusual?: boolean }) {
-  if (!run) return <span className="text-kt-text-secondary">기록 없음</span>;
+/** `reading`이면 서버가 최근 실행을 아직 읽고 있다. 비어 있어도 기록이 없는 것이 아니다. */
+export function LastRun({ run, now, unusual, reading }: { run: OpsCollectionRun | null; now: number; unusual?: boolean; reading?: boolean }) {
+  if (!run) return <span className="text-kt-text-secondary">{reading ? "읽는 중" : "기록 없음"}</span>;
   const span = run.seconds === null ? "" : `, ${formatSpan(run.seconds)}`;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -119,9 +120,9 @@ export function LoopResult({ result, interrupted }: Pick<OpsLoopRun, "result"> &
 }
 
 /** 수집의 최근 실행. 앱의 프로세스 안에서 도는 수집은 실패하거나 건너뛴 까닭도 함께 적는다. */
-export function LatestRun({ item: { loop, last_run: run, problem }, now }: { item: OpsCollection; now: number }) {
-  if (!loop) return <LastRun run={run} now={now} />;
-  if (!loop.last) return <span className="text-kt-text-secondary">{problem ? "읽지 못함" : "기록 없음"}</span>;
+export function LatestRun({ item: { loop, last_run: run, problem, overlap_pending: reading }, now }: { item: OpsCollection; now: number }) {
+  if (!loop) return <LastRun run={run} now={now} reading={reading} />;
+  if (!loop.last) return <span className="text-kt-text-secondary">{problem ? "읽지 못함" : reading ? "읽는 중" : "기록 없음"}</span>;
   const { result, started_at: at, seconds, note } = loop.last;
   return (
     <span className="grid justify-items-start gap-0.5 break-keep wrap-anywhere">
@@ -142,26 +143,31 @@ export function nextCheck({ enabled, targets }: OpsCollection, now: number): rea
 /** 다음 실행을 모르는 까닭. 옛 서버는 이 칸을 주지 않는다. */
 const NEXT_MISSING = { not_registered: "등록되지 않음", unread: "읽지 못함" } as const;
 
+/** 다음 실행의 시각이 없을 때. 까닭을 모르면 줄표다. */
+function NoNextRun({ item: { loop, enabled, next_run_missing: missing, overlap_pending: reading } }: { item: OpsCollection }) {
+  if (missing && !loop) return <span className={cn("break-keep whitespace-normal", missing === "not_registered" ? "text-kt-warning" : "text-kt-text-secondary")}>{NEXT_MISSING[missing]}</span>;
+  if (loop && enabled) return <span className="text-kt-text-secondary">시각 모름</span>;
+  if (reading) return <span className="text-kt-text-secondary">읽는 중</span>;
+  return loop ? <span className="text-kt-text-secondary">읽지 못함</span> : "—";
+}
+
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   if (item.enabled === false) return <span className="text-kt-text-secondary">꺼 둠</span>;
   if (item.targets) {
     const [when, note] = nextCheck(item, now);
     return <>{when}{note && <span className="text-xs text-kt-text-secondary"> ({note})</span>}</>;
   }
-  if (item.loop && !item.next_run_at) return <span className="text-kt-text-secondary">{item.enabled ? "시각 모름" : "읽지 못함"}</span>;
-  if (!item.next_run_at && item.next_run_missing) {
-    return <span className={cn("break-keep whitespace-normal", item.next_run_missing === "not_registered" ? "text-kt-warning" : "text-kt-text-secondary")}>{NEXT_MISSING[item.next_run_missing]}</span>;
-  }
+  if (!item.next_run_at) return <NoNextRun item={item} />;
   return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }
 
 const UNMEASURED = { too_short: "너무 짧아 재지 않음", missed: "재지 못함" } as const;
 
 /** 값은 끝까지 잰 마지막 실행의 것이다. 그 뒤의 실행에 기록이 없으면 까닭을 함께 적는다. */
-export function PeakMemory({ item: { last_load: load, last_run_unmeasured: why, loop }, inline }: { item: Pick<OpsCollection, "last_load" | "last_run_unmeasured" | "loop">; inline?: boolean }) {
+export function PeakMemory({ item: { last_load: load, last_run_unmeasured: why, loop, overlap_pending: reading }, inline }: { item: Pick<OpsCollection, "last_load" | "last_run_unmeasured" | "loop" | "overlap_pending">; inline?: boolean }) {
   if (loop) return <span className="text-kt-text-secondary">재지 않음</span>;
   const tone = why === "missed" ? "text-kt-warning" : "text-kt-text-secondary";
-  if (!load) return <span className={cn("break-keep whitespace-normal", tone)}>{why ? UNMEASURED[why] : "기록 없음"}</span>;
+  if (!load) return <span className={cn("break-keep whitespace-normal", tone)}>{why ? UNMEASURED[why] : reading ? "읽는 중" : "기록 없음"}</span>;
   return (
     <>
       {formatSize(load.peak_rss_bytes)}

@@ -3,11 +3,39 @@
 [T-533](docs/tasks/T-533-next-ui-py.md)에서 모으고 있다. 번호는 만들 때 정한다.
 
 - **수집 목록이 겹침 계산을 기다리지 않는다.** 일정을 켜거나 바꾼 직후에도 바로 보이고, 아직 세고 있는 칸은 "계산 중"으로 적는다. 화면은 다 셀 때까지 5초마다 다시 읽는다. 최근 실제로 함께 돈 수도 같다. 응답에 `overlap_pending`과 `recent_together_pending`이 새로 생겼다. **OpenAPI 사본과 TypeScript 타입을 저장소에 둔 앱은 둘을 다시 만든다.** 목록의 겹침을 확인하는 시험은 두 값이 거짓이 될 때까지 다시 읽는다. 다 센 답은 전과 같다.
+- **주기 바꾸기 창이 겹침 계산을 기다리지 않는다.** 저장을 막는 이유와 시각을 먼저 답하고, 겹침은 다 세면 채운다. 응답의 `overlap`이 `done`, `pending`, `failed` 가운데 하나다. 공용 화면은 스스로 다시 묻는다. 창의 API를 직접 부르는 앱과 시험은 `pending`이 아닐 때까지 다시 묻는다. **UI와 Python을 함께 올린다.** 옛 UI는 `overlap`을 읽지 않아 아직 세지 않은 겹침이 "없음"으로 보이고, 옛 Python은 새 창이 보내는 `window`를 422로 거절한다. 상세에는 `recommended_pending`이, 수집 변경 이력에는 `overlap`이 새로 생겼다.
+- **새 실행 기록은 다음 날부터 겹침에 든다.** 전에는 한 시간마다 다시 셌다. 화면을 쓰는 앱은 밤에 미리 센다. 다시 센 까닭과 걸린 시간을 경고로 남긴다([설계](docs/architecture/overlap-forecast.md#새-기록은-언제-겹침에-드나)).
+- 겹침 계산이 쥐는 메모리를 줄였다. DB가 5초 안에 답하지 않으면 수집 목록과 창은 503 `DATABASE_TIMEOUT`으로 답한다.
+- `policy.toml`의 `[adoption]`에 `token-file`을 적을 수 있다.
+- `policy.toml`에 `[[deployed]]`를 적으면 운영에 배포한 migration 파일이 바뀌거나 지워진 PR을 막는다. 배포한 뒤 `tools/deployed_migrations.py record`로 해시를 적는다([절차](docs/runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)).
+- `ux_lint`가 경고 W1~W6을 `warnings`에 따로 적는다. 12px 미만 글자, 라벨의 대문자와 벌린 자간, 대신할 표시가 없는 `outline: none`, 멈추는 스피너, `viewport-fit=cover` 없이 쓰는 안전영역, 진행 중에 native `disabled`로 막는 단추다([ux-guide](docs/standards/ux-guide.md) §4). 실패로 세지 않는다.
+- `ux_lint --external-dirs`와 `policy.toml`의 `[adoption]` `external`로 받아 온 외부 코드 폴더를 선언하면 그 위반을 따로 센다.
+- 매니페스트의 `openapi.exceptions`는 빈 배열로 둔다. 예외는 common의 레지스트리에만 적는다. 앱이 고칠 것은 없다.
 - **동작 이력에서 결과가 먼저 보인다.** `ActionHistory`의 열이 결과, 동작, 시각 순서가 됐다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. DOM에는 시각이 줄마다 두 번 있고 하나는 늘 `display: none`이다. 열 번호나 시각의 글자로 칸을 찾는 앱 시험은 고쳐야 한다.
+- **화면을 내린 채 창을 열어도 메뉴와 상단 바가 사라지지 않는다.** `html`에 `overflow-x: clip`을 둔 앱에서 창이 뜨면 sticky인 메뉴가 내린 만큼 밀려났다. `@kor-travel/tokens/radix.css`가 창이 떠 있는 동안만 그 값을 푼다. 앱에서 고칠 것은 없다.
+- **처리 중인 단추를 공용으로 막는다.** `AlertDialogAction`, `SelectTrigger`, `NativeSelect`, `Switch`, `Checkbox`도 `loading`을 받는다. 공용 부품이 아닌 단추와 폼은 `@kor-travel/ui/pending`의 `pendingProps`와 `pendingFormProps`를 쓴다. `useSingleRun`은 화면이 바뀌기 전의 두 번째 실행까지 막는다. `Button asChild loading`이 자식의 `onClick`을 실행하던 것을 고쳤다.
+- **오류에 요청 번호를 붙인다.** `@kor-travel/ui/request-id`가 응답에서 번호를 꺼내고 `request-id-note`가 복사 단추와 함께 그린다. `InlineError`의 `requestIdLabel`은 없앴다. `errorFactsFromBody`는 본문의 `request_id`도 읽는다.
+- **화면의 "요청 ID"가 모두 "요청 번호"가 됐다.** 오류 안내에서 복사한 번호를 로그 화면에서 같은 이름으로 찾는다. 앱 시험에서 "요청 ID"를 찾는 곳을 고친다. API의 `request_id`와 `X-Request-ID`는 그대로다. 동작 결과를 확인하는 자리의 값은 요청 번호가 아니라서 "동작 ID"로 바로잡았다.
+- **`AdminShell`이 탭 제목을 "영역 - 페이지"로 맞춘다.** 앱의 metadata보다 우선한다. 앱이 직접 정하려면 `documentTitle={false}`를 준다. 앱에서 `document.title`을 맞추던 코드는 지운다.
+- **겹친 창이 뜨는 순간 누른 Esc가 아래 창을 닫지 않는다.** 쓰던 내용이 사라질 수 있었다.
+- **움직임 줄이기를 켜도 도는 표시가 멈추지 않는다.** tokens의 `base.css`가 `.animate-spin`을 느리게 돌린다. 이 파일을 쓰지 않는 앱은 자기 규칙에 같은 예외를 둔다.
+- **`@kor-travel/ui/empty`를 지웠다.** `Empty`와 `EmptyHeader` 같은 조각 대신 `@kor-travel/ui/empty-filter`의 `EmptyState`에 `title`, `description`, `action`을 준다. `VirtualTable`의 빈 상태도 같은 모양이라 설명이 12px이 되고 위아래 여백이 줄었다. `data-slot`은 `empty`에서 `empty-state`로 바뀌었다.
+- **화면이 준비되기 전에 고른 값도 지워지지 않는다.** `NativeSelect`, 처음부터 글이 든 `Textarea`, `Input`의 체크박스와 라디오, 실행·로그·바탕지도의 고르는 칸이 대상이다. 앱이 직접 그린 `<select>`와 체크박스에는 `useTypedBeforeReady`를 붙인다. 여러 칸을 한 상태에 모아 두면 `setForm(form => …)`처럼 앞 상태에서 만들어야 모두 남는다.
+- 개발 모드(StrictMode)에서도 화면이 준비되기 전에 적은 검색어를 검색한다(`useImeSearch`). 운영 빌드는 그대로다.
+- 시트를 빠르게 두 번 밀 때 자리가 튀지 않는다.
+- 창과 안내의 제목과 설명이 한국어 낱말 중간에서 줄을 바꾸지 않는다.
+- **메뉴를 펼친 1024px 화면에서도 계정의 "관리" 단추가 보인다.** 계정 목록이 창의 폭 대신 놓인 칸의 폭으로 표와 카드 모양을 고른다.
+- 터치 화면에서 지도의 종류 칩, 지도 출처 단추, `StatStrip`의 링크, 로그의 필터 초기화가 44px로 눌린다.
 - **지도 상세의 머리글이 잘리지 않는다.** `MapDetailOverlay`의 `header`가 내용만큼 커진다. 앱 CSS에서 제목의 높이를 따로 제한했으면 지운다.
 - **공개 지도의 시트가 바탕지도 중단 안내를 가리지 않는다.** `MapShell`에서 안내를 시트와 지도 출처 위로 올렸다. 시트를 끝까지 펼치거나 낮은 휴대폰에서 상세를 열면 숨긴다. 앱에서 안내의 자리를 정했으면 지운다.
+- **마커 색 번호 `P-01`~`P-16`의 정본이 생겼다.** PinVi의 색과 그 위의 글자색이고, 값은 tokens의 `--kt-marker-*`, 화면이 읽는 곳은 `@kor-travel/ui/map-markers`의 `MARKER_PALETTE`다. 저장한 색 번호는 바뀌지 않는다. Map, forest, transport는 마커의 색이 달라지므로 시안을 확인받은 뒤에 채택한다([T-505](docs/tasks/T-505-shared-library-marker-palette-request.md)).
+- 선 그래프의 축 글자가 10px에서 12px이 됐다. 오른쪽 끝 눈금이 잘리지 않고, 수집 상세의 실행 시각은 날짜와 시각을 두 줄로 적는다.
+- 지도의 축척 글자(10px)와 지도 화면 틀의 출처 글자(11px)도 12px이 됐다. 축척은 `map-engine.css`가 정한다. 앱에서 그 크기를 정했으면 지운다.
+- `MapShell`에 축척을 켜면 축척, 지도 출처, 내 위치 단추가 겹치지 않게 놓인다. 축척을 끈 지도는 그대로다.
+- 주기 바꾸기 창이 답을 기다리는 동안 탭을 숨겼다 다시 보아도 요청이 겹치지 않는다. 앞 요청이 끝나고 0.3초를 쉰 뒤에만 다시 묻는다.
 - 작업마다 최근 실행을 읽다가 중간에 실패해도 읽은 것은 남기고 나머지만 다시 읽는다. `console.warm()`은 실패하면 잠시 쉬고 몇 번 더 읽는다.
 - 수집 목록, 하루 시간표, 상세를 다시 읽다가 실패해도 보이던 내용을 지우지 않는다. 앞에서 읽은 내용이라고 알리고 계속 다시 읽는다.
+- **고속도로 돌발의 마커 색이 `P-13`에서 `P-01`(빨강)로 바뀐다.** `kortravelcommon.feature.markers`의 `HIGHWAY_INCIDENT`다. Feature ID와 아이콘은 그대로다. 앱 시험이나 화면에 옛 색 번호를 따로 적어 두었으면 함께 고친다.
 - 동시 실행 제한이 바뀌면 다시 셀 때까지 옛 제한으로 센 겹침을 보이지 않는다.
 - 1초가 넘게 걸린 수집 화면 응답의 단계별 시간을 경고로 남긴다.
 

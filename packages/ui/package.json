@@ -223,10 +223,6 @@
       "types": "./dist/textarea.d.ts",
       "import": "./dist/textarea.js"
     },
-    "./empty": {
-      "types": "./dist/empty.d.ts",
-      "import": "./dist/empty.js"
-    },
     "./skeleton": {
       "types": "./dist/skeleton.d.ts",
       "import": "./dist/skeleton.js"
@@ -510,6 +506,18 @@
     "./issue-list": {
       "types": "./dist/issue-list.d.ts",
       "import": "./dist/issue-list.js"
+    },
+    "./pending": {
+      "types": "./dist/pending.d.ts",
+      "import": "./dist/pending.js"
+    },
+    "./request-id": {
+      "types": "./dist/request-id.d.ts",
+      "import": "./dist/request-id.js"
+    },
+    "./request-id-note": {
+      "types": "./dist/request-id-note.d.ts",
+      "import": "./dist/request-id-note.js"
     },
     "./typed-confirm-field": {
       "types": "./dist/typed-confirm-field.d.ts",

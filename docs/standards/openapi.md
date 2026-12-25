@@ -182,17 +182,17 @@
 1. 예외 한 항목은 앱 하나·규칙 하나·표면 하나다. 까닭과 기한이 같은 경로는 쉼표로 이어 한 표면으로 적는다. 같은 앱의 여러 규칙은 항목을 나눈다.
 2. `sunset`이나 `review`를 늦추려면 까닭을 적은 common PR로 한다. 날짜를 보는 도구는 아직 없어 분기 감사에서 사람이 본다.
 3. `review`가 지난 항목은 분기 감사(T-506)에서 재판정한다. 재판정 결과는 유지(새 `review`)·축소(`surface` 좁힘)·삭제 중 하나다.
-4. 소비 저장소 매니페스트 `kor-travel-common.lock.json`의 `openapi.exceptions`는 이 레지스트리를 가리키는 문자열이다(§6.3). 레지스트리에 없는 예외는 무효다.
+4. 소비 저장소 매니페스트 `kor-travel-common.lock.json`의 `openapi.exceptions`는 늘 빈 배열이다(§6.3). 레지스트리에 없는 예외는 무효다.
 5. 계층 3(S1~S13) 미채택은 예외가 아니라 "미채택"이며 등록하지 않는다. 단 변경이 타 저장소를 깨뜨리는 경우는 계층 3이라도 등록해 M10과 같은 동반 PR 규칙을 적용한다.
 
 ### 6.3 소비자 매니페스트 발췌
 
-소비 저장소 `kor-travel-common.lock.json`(D-19)의 `openapi.exceptions`에는 레지스트리에서 자기 앱을 가리키는 문자열을 적는다. 규칙, 표면, 사유, 기한은 옮기지 않는다.
+소비 저장소 `kor-travel-common.lock.json`(D-19)의 `openapi.exceptions`는 빈 배열로 둔다. 앱의 예외는 레지스트리에만 적는다. 두 곳에 적으면 어긋나므로 `consumer_adoption.py`는 비어 있지 않은 값을 거절한다.
 
 ```json
 {
   "openapi": {
-    "exceptions": ["docs/standards/openapi-exceptions.yaml#map"]
+    "exceptions": []
   }
 }
 ```

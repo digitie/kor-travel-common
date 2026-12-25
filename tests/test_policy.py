@@ -14,7 +14,7 @@ import tomllib
 import unittest
 from unittest import mock
 
-from tools import policy
+from tools import consumer_adoption, policy
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = (ROOT / "tests/fixtures/policy/ci.yml").read_text(encoding="utf-8")
@@ -244,6 +244,25 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("::warning title=정책 설정 변경::[own]", text)
 
+    def test_notes_of_passed_checks_are_shown(self):
+        self.commit(HEAD + own("첫째", "print('사람이 확인할 것: 지운 줄')"))
+        self.assertIn("::warning title=첫째::사람이 확인할 것: 지운 줄", self.call()[1])
+        self.assertIn("첫째: 사람이 확인할 것: 지운 줄", self.call(ci=False)[1])
+
+    def test_dropping_the_deployed_table_fails(self):
+        deployed = '\n[[deployed]]\nversions = "alembic/versions"\nlist = "alembic/deployed.sha256"\n'
+        self.git("checkout", "-q", "-b", "behind")
+        self.git("checkout", "-q", "main")
+        self.commit(HEAD + own("첫째", "pass") + deployed)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.commit(HEAD + own("첫째", "pass"))
+        code, text = self.call()
+        self.assertEqual(code, 1)
+        self.assertIn("정책 검사 2개 중 실패 1개: 배포한 migration", text)
+        # main에 더해지기 전에 갈라진 branch는 지운 것이 아니다.
+        self.git("checkout", "-q", "behind")
+        self.assertEqual(self.call()[0], 0)
+
     def test_missing_command_fails_in_ci_but_is_reported_locally(self):
         check = policy.Check("경보", [["no-such-command"]], self.app, needs=("no-such-command",))
         self.assertEqual(policy.run(check, ci=True).state, "실패")
@@ -313,6 +332,35 @@ class RunTests(unittest.TestCase):
             return {check.name: [line[line.index("--base") + 1] for line in check.commands if "--base" in line] for check in checks}
         self.assertEqual(bases(False), {"공통 적용": [base], "작업 기록 조각": [base]})
         self.assertEqual(bases(True), {"공통 적용": [main], "작업 기록 조각": [base, main]})
+
+    def test_adoption_passes_every_key(self):
+        """앱이 적은 값이 빠짐없이 consumer_adoption.py의 인자가 되고, 그 도구가 받는 인자다."""
+        text = HEAD + """[adoption]
+app = "web"
+lock = [["npm", "package-lock.json", "web"]]
+palette = [["web/colors.css", "both", "ink", "muted", "canvas"]]
+ux = ["web", "mobile"]
+tokens-only = ["mobile"]
+tools-only = ["tests"]
+token-file = ["web/colors.css", "mobile/colors.css"]
+external = ["web/charts"]
+"""
+        repo, tables = policy.read_config(text)
+        checks = policy.build(self.app, repo, tables, "HEAD", pull_request=True, ci=True, config=policy.CONFIG)
+        (line,) = next(check.commands for check in checks if check.name == "공통 적용")
+        argv = line[next(i for i, part in enumerate(line) if part.endswith("consumer_adoption.py")):]
+        seen = {}
+        with mock.patch("sys.argv", argv), mock.patch.object(consumer_adoption._scan, "commit", side_effect=StopIteration), \
+                mock.patch.object(consumer_adoption.argparse.ArgumentParser, "parse_args", autospec=True,
+                                  side_effect=lambda parser: seen.update(vars(parser.parse_known_args()[0])) or mock.Mock()), \
+                self.assertRaises(StopIteration):
+            consumer_adoption.main()
+        self.assertEqual({key: seen[key] for key in ("app", "lock", "palette", "ux", "tokens_only", "tools_only", "token_file", "external")}, {
+            "app": "web", "lock": [["npm", "package-lock.json", "web"]],
+            "palette": [["web/colors.css", "both", "ink", "muted", "canvas"]], "ux": ["web", "mobile"],
+            "tokens_only": ["mobile"], "tools_only": ["tests"], "token_file": ["web/colors.css", "mobile/colors.css"],
+            "external": ["web/charts"],
+        })
 
     def test_bad_settings_fail(self):
         for text in (HEAD + "[typo]\n", "= ", HEAD + own("같음", "pass") * 2):

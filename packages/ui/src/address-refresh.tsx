@@ -260,7 +260,7 @@ export function AddressRefreshPanel({ runHref, className }: AddressRefreshPanelP
       {summary ? <AddressSummary summary={summary} />
         : !loadError && !launchError && <p role="status">주소 갱신 상태 확인 중…</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="min-h-11 px-4" aria-busy={busy || undefined} disabled={busy || !summary?.configured} onClick={() => void launch()}>
+        <Button className="min-h-11 px-4" loading={busy} disabled={!summary?.configured} onClick={() => void launch()}>
           <MapPinCheckIcon aria-hidden="true" className="size-4" />
           {busy ? "예약 중…" : "전체 주소 수동 갱신"}
         </Button>

@@ -1694,8 +1694,8 @@ class OpsCollection(_Model):
     crowded_runs: int | None
     """실행되는 날 하루에 많이 겹치는 회차 수. 아직 계산하고 있거나 계산할 수 없으면 null이다."""
     overlap_pending: bool = False
-    """겹침을 아직 계산하고 있다. 조금 뒤에 다시 읽으면 `crowded_runs`가 있다. 계산할 수 없어서
-    null인 때는 거짓이다."""
+    """겹침을 아직 계산하고 있거나, 일정이나 최근 실행을 아직 읽고 있다. 조금 뒤에 다시 읽으면 값이
+    있다. 계산할 수 없어서 null인 때는 거짓이다."""
     crowd: OpsCollectionCrowd | None
     """많이 겹치는 회차가 없거나 계산할 수 없으면 null이다."""
     often: OpsCollectionOften | None = None
@@ -1731,6 +1731,9 @@ class OpsCollectionChange(_Model):
     before: str | None
     after: str | None
     applied: bool | None
+    overlap: Literal["pending", "failed"] | None = None
+    """겹침을 다 세기 전에(``pending``) 또는 세지 못한 채(``failed``) 저장했다. 겹치지 않았다는 뜻이
+    아니다."""
 
 
 class OpsCollectionDetail(_Model):
@@ -1740,6 +1743,8 @@ class OpsCollectionDetail(_Model):
     about: OpsCollectionAbout
     calls_yesterday: int | None
     recommended_crowded_runs: int | None
+    recommended_pending: bool = False
+    """`recommended_crowded_runs`를 아직 세고 있다. 화면이 다시 읽는다."""
     loads: list[OpsCollectionLoad]
     usual: list[OpsCollectionUsual]
     changes: list[OpsCollectionChange]
@@ -1829,6 +1834,10 @@ class OpsCollectionPreview(_Model):
     timeline_before: OpsTimelineRow | None
     day_reason: Literal["crowded", "not_today"] | None = None
     """`timeline`이 오늘이 아닌 날을 그린 이유. 많이 겹치는 날이거나, 오늘 하루 돌지 않는다."""
+    overlap: Literal["done", "pending", "failed"] = "done"
+    """``pending``이면 겹침을 아직 세고 있어 화면이 다시 읽는다. ``failed``면 세지 못했다. 둘 다
+    겹치지 않는다는 뜻이 아니고, 막는 이유와 시각은 맞는 값이다. `blockers`가 있으면 겹침을 세지
+    않고 ``done``으로 답하며 `often`은 null이다."""
     revision: int
 
 

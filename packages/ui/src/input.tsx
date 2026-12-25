@@ -12,7 +12,7 @@ import { cn } from "./utils.js"
 function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
   const field = React.useRef<HTMLInputElement>(null)
   React.useImperativeHandle(ref, () => field.current as HTMLInputElement, [])
-  useTypedBeforeReady(field, props.value, props.onChange)
+  useTypedBeforeReady(field, type === "checkbox" || type === "radio" ? props.checked : props.value, props.onChange)
   return (
     <input
       ref={field}

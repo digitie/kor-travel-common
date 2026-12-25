@@ -110,6 +110,12 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     } | null = null;
     let unfollow = () => {};
     let timer = 0;
+    let frame = 0;
+    /** 앞 손짓이 예약한 정리를 거둔다. 남기면 다시 미는 시트의 값을 지워 자리가 튄다. */
+    const drop = () => {
+      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
     const clear = () => {
       for (const name of MOVED) sheet.style.removeProperty(name);
     };
@@ -120,7 +126,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       for (const [name, value] of Object.entries(style)) sheet.style.setProperty(name, value);
       timer = window.setTimeout(() => {
         done?.();
-        requestAnimationFrame(clear);
+        frame = requestAnimationFrame(clear);
       }, quick);
     };
     const start = (event: TouchEvent) => {
@@ -130,7 +136,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
         touch = null;
         return;
       }
-      window.clearTimeout(timer);
+      drop();
       clear();
       const target = event.target as HTMLElement;
       const { ignore: skip } = latest.current;
@@ -233,7 +239,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     sheet.addEventListener("touchcancel", end);
     return () => {
       unfollow();
-      window.clearTimeout(timer);
+      drop();
       clear();
       sheet.removeEventListener("touchstart", start);
       sheet.removeEventListener("touchmove", move);

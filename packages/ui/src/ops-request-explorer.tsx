@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-// 요청 탐색기(설계 §3.2 API 호출·§9.1): 요청 ID를 받아 요청 타임라인으로 옮긴다. 형식은 openapi M4.1
+// 요청 탐색기(설계 §3.2 API 호출·§9.1): 요청 번호를 받아 요청 타임라인으로 옮긴다. 형식은 openapi M4.1
 // (Python `kortravelcommon.ops.request_id.is_valid_request_id`와 같은 식 — UUID v4/v7 하이픈 36자 또는 ULID 26자).
 "use client";
 
@@ -12,16 +12,16 @@ import { isValidRequestId } from "./ops-explorer-model.js";
 import { cn } from "./utils.js";
 
 export type RequestExplorerProps = {
-  /** 올바른 요청 ID로 타임라인을 연다(앱 라우터 이동). 값은 앞뒤 공백을 지운 것이다. */
+  /** 올바른 요청 번호로 타임라인을 연다(앱 라우터 이동). 값은 앞뒤 공백을 지운 것이다. */
   onOpen: (requestId: string) => void;
   defaultValue?: string;
   label?: string;
   className?: string;
 };
 
-const INVALID_MESSAGE = "UUID v4·v7 또는 ULID 형식의 요청 ID를 입력하세요.";
+const INVALID_MESSAGE = "UUID v4·v7 또는 ULID 형식의 요청 번호를 입력하세요.";
 
-export function RequestExplorer({ onOpen, defaultValue = "", label = "요청 ID", className }: RequestExplorerProps) {
+export function RequestExplorer({ onOpen, defaultValue = "", label = "요청 번호", className }: RequestExplorerProps) {
   const id = React.useId();
   const errorId = `${id}-error`;
   const [value, setValue] = React.useState(defaultValue);
