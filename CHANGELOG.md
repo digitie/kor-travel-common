@@ -19,8 +19,9 @@
 - **`AdminShell`이 탭 제목을 "영역 - 페이지"로 맞춘다.** 앱의 metadata보다 우선한다. 앱이 직접 정하려면 `documentTitle={false}`를 준다. 앱에서 `document.title`을 맞추던 코드는 지운다.
 - **겹친 창이 뜨는 순간 누른 Esc가 아래 창을 닫지 않는다.** 쓰던 내용이 사라질 수 있었다.
 - **움직임 줄이기를 켜도 도는 표시가 멈추지 않는다.** tokens의 `base.css`가 `.animate-spin`을 느리게 돌린다. 이 파일을 쓰지 않는 앱은 자기 규칙에 같은 예외를 둔다.
-- `Empty`는 폐기 예정이다. `EmptyState`를 쓴다.
+- **`@kor-travel/ui/empty`를 지웠다.** `Empty`와 `EmptyHeader` 같은 조각 대신 `@kor-travel/ui/empty-filter`의 `EmptyState`에 `title`, `description`, `action`을 준다. `VirtualTable`의 빈 상태도 같은 모양이라 설명이 12px이 되고 위아래 여백이 줄었다. `data-slot`은 `empty`에서 `empty-state`로 바뀌었다.
 - **화면이 준비되기 전에 고른 값도 지워지지 않는다.** `NativeSelect`, 처음부터 글이 든 `Textarea`, `Input`의 체크박스와 라디오, 실행·로그·바탕지도의 고르는 칸이 대상이다. 앱이 직접 그린 `<select>`와 체크박스에는 `useTypedBeforeReady`를 붙인다. 여러 칸을 한 상태에 모아 두면 `setForm(form => …)`처럼 앞 상태에서 만들어야 모두 남는다.
+- 개발 모드(StrictMode)에서도 화면이 준비되기 전에 적은 검색어를 검색한다(`useImeSearch`). 운영 빌드는 그대로다.
 - 시트를 빠르게 두 번 밀 때 자리가 튀지 않는다.
 - 창과 안내의 제목과 설명이 한국어 낱말 중간에서 줄을 바꾸지 않는다.
 - **메뉴를 펼친 1024px 화면에서도 계정의 "관리" 단추가 보인다.** 계정 목록이 창의 폭 대신 놓인 칸의 폭으로 표와 카드 모양을 고른다.

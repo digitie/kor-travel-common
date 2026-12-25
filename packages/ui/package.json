@@ -223,10 +223,6 @@
       "types": "./dist/textarea.d.ts",
       "import": "./dist/textarea.js"
     },
-    "./empty": {
-      "types": "./dist/empty.d.ts",
-      "import": "./dist/empty.js"
-    },
     "./skeleton": {
       "types": "./dist/skeleton.d.ts",
       "import": "./dist/skeleton.js"
