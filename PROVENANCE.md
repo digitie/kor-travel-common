@@ -238,6 +238,7 @@
 | PV-301 | `packages/ui/src/cluster-zoom.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/lib/useClusterZoomAnnouncement.ts` | GPL-3.0-or-later | 지도 라이브러리 대신 쓰는 함수만 받고 묶음을 가리는 방법과 초점 이동을 앱에 맡긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 | PV-302 | `packages/ui/src/map-shell.tsx` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/components/forest-app.tsx` | GPL-3.0 원문 | 숲·산에 매인 자료와 문구를 빼고 배치와 동작만 남긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 | PV-303 | `packages/ui/map-shell.css` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/app/globals.css` | GPL-3.0 원문 | 공용 이름을 붙이고 색을 토큰으로만 정한다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-304 | `tools/dagster_quiesce.py` | kor-travel-transport | `87627e930900b75707c23c7622c94c2d59c37dd5` | `scripts/dagster-transport-quiesce.py` | GPL-3.0 원문 | 명령을 셋으로 줄이고, 멈춤이 남았는지 다시 보기, 실패하면 되살리기, `reset` 없이 되살리기를 더했다(2026-12-25) | [T-533](docs/tasks/T-533-next-ui-py.md) |
 
 ### 2026-09-07 출처 대조 정정
 
@@ -327,6 +328,7 @@ PV-212·PV-219의 Map 원천 세 파일(`src/lib/format.ts`·`occurrence-key.ts`
 - PV-297의 추가 원천은 같은 커밋의 `components/fuel-distribution-chart.tsx`이고, PV-298은 `components/public-ev-map.tsx`(시간 상한과 취소)다.
 - PV-299는 Forest `cb22fc80`의 `packages/kor-travel-forest-web/lib/format.ts`(카카오맵 이름의 쉼표 처리)도 합쳤다.
 - PV-302의 추가 원천은 같은 커밋의 `components/place-row.tsx`와 `lib/spread.ts`(묶음의 크기)다.
+- PV-304의 추가 원천은 Map `e8caa4662ad0606936622c87e92bb26a422668b1`의 `scripts/n150/dagster-freeze.py`(GPL-3.0-or-later, 상태 파일과 되살리기의 규칙)다.
 
 ### 2026-12-25 마커 색
 
