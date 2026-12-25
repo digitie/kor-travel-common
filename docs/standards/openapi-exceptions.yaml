@@ -10,7 +10,7 @@
 # - 초기 등록: 브리프 D-14(2026-09-06). 2026-12-25에 47건을 앱의 main과 대조했다. 기준 커밋과 지운 까닭은
 #   docs/reports/2026-12-25-openapi-exceptions-and-gates.md에 있다.
 # - 같은 날 앱의 코드에서 새로 찾은 차이 14건을 더 등록했다.
-# - 공용 1.16 채택 때 17건을 지우고 9건을 고치고 12건을 더 등록했다.
+# - 공용 1.16 채택 때 18건을 지우고 9건을 고치고 12건을 더 등록했다.
 # - airport는 kor-travel-transport의 옛 이름이다.
 
 schema: kor-travel-common.openapi-exceptions.v1
@@ -201,13 +201,6 @@ exceptions:
     reason: "FastAPI 기본 `{detail}`을 쓰고 배포 계약 오류 세 종류에만 `request_id`가 있다. 자기 화면만 쓴다."
     sunset: null
     review: "2027-06-25"
-    owner: kor-travel-docker-manager
-  - app: ktdm
-    rule: N2
-    surface: "/metrics"
-    reason: "키를 전달하는 방법을 규약에 맞춘다. 지표를 읽는 쪽의 설정과 함께 바꿔야 한다."
-    sunset: null
-    review: "2027-03-31"
     owner: kor-travel-docker-manager
 
   # ---------------------------------------------------------------- forest

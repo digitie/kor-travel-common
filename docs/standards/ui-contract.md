@@ -248,7 +248,7 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 | `map-shell.css` | `kt-map-shell-map`(지도 자리), `kt-map-shell-locate`(지도 위 단추), `kt-map-shell-detail`(`DetailSheet`에 주는 겉모양), `kt-map-quiet`(보조 글자), `kt-map-tag`, `kt-map-actions`, `kt-map-section`, `kt-map-state`(상세 안의 종류, 단추 줄, 작은 제목, 기다림과 오류)는 앱이 쓰는 클래스다. 색 변수는 파일 머리에 적었다. |
 | `useClusterZoom` / `cluster-zoom` | `{status, begin, token, settle, cancel, clear}`. 표식 선택자 기본은 `.maplibregl-marker[role="button"]`, 묶음은 `data-is-cluster="true"`. |
 | `useChartTimeKeys` / `chart-time-selector`, `useChartColors` / `chart-colors`, `useMediaQuery` / `use-media-query` | 화면을 그리지 않는 훅이다. |
-| `useTypedBeforeReady` / `typed-before-ready` | 화면이 준비되기 전에 입력 칸에 적은 글자를 살린다. `Input`과 `Textarea`에는 들어 있고, 앱이 직접 그린 칸에만 붙인다. |
+| `useTypedBeforeReady` / `typed-before-ready` | 화면이 준비되기 전에 적은 글자와 고른 값을 살린다. `Input`, `Textarea`, `NativeSelect`에는 들어 있고, 앱이 직접 그린 칸에만 붙인다. 체크박스와 라디오는 값 자리에 `checked`를 준다. 처음부터 글이 든 `<textarea>`에는 `useDraftBeforeReady`도 쓴다. |
 | `requestUserPosition` / `user-position`, `shareText`·`copyText` / `share-text` | 예외를 던지지 않고 결과를 값으로 준다. 까닭의 이름을 더하는 것은 앱의 분기를 넓히므로 변경 기록에 적는다. |
 | `directionsLinks`·`mapSearchLinks`·`kakaoPlaceLink` / `map-directions` | 주소만 만든다. 표시 이름과 순서는 앱이 정한다. |
 

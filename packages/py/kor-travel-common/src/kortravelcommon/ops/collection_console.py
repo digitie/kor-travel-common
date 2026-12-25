@@ -551,7 +551,10 @@ class _Outlook:
         return found
 
     def ready(self, key: tuple[str, str], stop: Callable[[], bool]) -> None:
-        """그 수집의 다른 주기를 물을 때 쓸 것을 미리 센다. 부르지 않아도 답은 같다."""
+        """그 수집의 다른 주기를 물을 때 쓸 것을 미리 센다. 부르지 않아도 답은 같다.
+
+        `prepare`는 ``stop``이 참이면 비켜 주지만 뒤의 `month`는 시작하면 끝까지 한다. 주기 하나로
+        한 번만 하는 짧은 계산이다."""
         world = self.world
         if world is not None:
             world.prepare(key, stop=stop)
@@ -1691,7 +1694,7 @@ class CollectionConsole:
                     del self._advice[name]  # 다음에 열면 다시 센다.
                 if known[0] is outlook and not task.cancelled():
                     _LOG.warning("추천 주기의 겹침을 세지 못했습니다(%s).", type(error).__name__)
-                return None, False
+                return None, task.cancelled()  # 취소는 다시 세기 시작했을 때뿐이다.
             return task.result(), False
         if item.often is None and item.overlap_pending:
             return None, True
@@ -1915,10 +1918,14 @@ class CollectionConsole:
         """창을 열어 둔 사람이 주기를 고르는 동안, 그 수집에 드는 계산을 뒤에서 해 둔다."""
 
         async def work() -> None:
-            with suppress(ForecastStopped):
+            try:
                 await self._desk.run(
                     partial(outlook.ready, (self._location, name)), behind=True
                 )
+            except ForecastStopped:
+                pass
+            except Exception as error:  # noqa: BLE001 - 다음에 물을 때 센다.
+                _LOG.warning("겹침을 미리 세지 못했습니다(%s).", type(error).__name__)
 
         if self._easing is not None:
             self._easing.cancel()
@@ -1964,7 +1971,8 @@ class CollectionConsole:
                         stale=count.left,
                     )
                 count.schedules, count.limits = server.schedules, server.limits
-                if self._ready(outlook):
+                # 세는 동안 다시 세기 시작했으면 옛 자료를 쥐지 않는다.
+                if self._ready(outlook) and outlook is self._outlook:
                     self._ease(outlook, spec.schedule)
                 return found
         except ForecastStopped:
@@ -2276,7 +2284,8 @@ class CollectionConsole:
         try:
             found = await self._memory.need(self._history)
         except Exception as error:  # noqa: BLE001 - 기록이 없으면 메모리만 판단하지 않는다.
-            _LOG.warning("서버 메모리 기록을 읽지 못했습니다(%s).", type(error).__name__)
+            if self._memory.failed:  # 아니면 아직 읽고 있다.
+                _LOG.warning("서버 메모리 기록을 읽지 못했습니다(%s).", type(error).__name__)
             return []
         return [(at.astimezone(KST).replace(tzinfo=None), value) for at, value in found]
 

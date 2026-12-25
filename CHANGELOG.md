@@ -3,10 +3,11 @@
 [T-533](docs/tasks/T-533-next-ui-py.md)에서 모으고 있다. 번호는 만들 때 정한다.
 
 - **수집 목록이 겹침 계산을 기다리지 않는다.** 일정을 켜거나 바꾼 직후에도 바로 보이고, 아직 세고 있는 칸은 "계산 중"으로 적는다. 화면은 다 셀 때까지 5초마다 다시 읽는다. 최근 실제로 함께 돈 수도 같다. 응답에 `overlap_pending`과 `recent_together_pending`이 새로 생겼다. **OpenAPI 사본과 TypeScript 타입을 저장소에 둔 앱은 둘을 다시 만든다.** 목록의 겹침을 확인하는 시험은 두 값이 거짓이 될 때까지 다시 읽는다. 다 센 답은 전과 같다.
-- **주기 바꾸기 창이 겹침 계산을 기다리지 않는다.** 저장을 막는 이유와 시각을 먼저 답하고, 겹침은 다 세면 채운다. 응답의 `overlap`이 `done`, `pending`, `failed` 가운데 하나다. 공용 화면은 스스로 다시 묻는다. 창의 API를 직접 부르는 앱과 시험은 `pending`이 아닐 때까지 다시 묻는다. **UI와 Python을 함께 올린다.** 옛 UI는 `overlap`을 읽지 않아 아직 세지 않은 겹침이 "없음"으로 보인다. 상세에는 `recommended_pending`이, 수집 변경 이력에는 `overlap`이 새로 생겼다.
+- **주기 바꾸기 창이 겹침 계산을 기다리지 않는다.** 저장을 막는 이유와 시각을 먼저 답하고, 겹침은 다 세면 채운다. 응답의 `overlap`이 `done`, `pending`, `failed` 가운데 하나다. 공용 화면은 스스로 다시 묻는다. 창의 API를 직접 부르는 앱과 시험은 `pending`이 아닐 때까지 다시 묻는다. **UI와 Python을 함께 올린다.** 옛 UI는 `overlap`을 읽지 않아 아직 세지 않은 겹침이 "없음"으로 보이고, 옛 Python은 새 창이 보내는 `window`를 422로 거절한다. 상세에는 `recommended_pending`이, 수집 변경 이력에는 `overlap`이 새로 생겼다.
 - **새 실행 기록은 다음 날부터 겹침에 든다.** 전에는 한 시간마다 다시 셌다. 화면을 쓰는 앱은 밤에 미리 센다. 다시 센 까닭과 걸린 시간을 경고로 남긴다([설계](docs/architecture/overlap-forecast.md#새-기록은-언제-겹침에-드나)).
 - 겹침 계산이 쥐는 메모리를 줄였다. DB가 5초 안에 답하지 않으면 수집 목록과 창은 503 `DATABASE_TIMEOUT`으로 답한다.
 - `policy.toml`의 `[adoption]`에 `token-file`을 적을 수 있다.
+- `ux_lint`가 경고 W1~W6을 `warnings`에 따로 적는다. 12px 미만 글자, 라벨의 대문자와 벌린 자간, 대신할 표시가 없는 `outline: none`, 멈추는 스피너, `viewport-fit=cover` 없이 쓰는 안전영역, 진행 중에 native `disabled`로 막는 단추다([ux-guide](docs/standards/ux-guide.md) §4). 실패로 세지 않는다.
 - **동작 이력에서 결과가 먼저 보인다.** `ActionHistory`의 열이 결과, 동작, 시각 순서가 됐다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. DOM에는 시각이 줄마다 두 번 있고 하나는 늘 `display: none`이다. 열 번호나 시각의 글자로 칸을 찾는 앱 시험은 고쳐야 한다.
 - **화면을 내린 채 창을 열어도 메뉴와 상단 바가 사라지지 않는다.** `html`에 `overflow-x: clip`을 둔 앱에서 창이 뜨면 sticky인 메뉴가 내린 만큼 밀려났다. `@kor-travel/tokens/radix.css`가 창이 떠 있는 동안만 그 값을 푼다. 앱에서 고칠 것은 없다.
 - **처리 중인 단추를 공용으로 막는다.** `AlertDialogAction`, `SelectTrigger`, `NativeSelect`, `Switch`, `Checkbox`도 `loading`을 받는다. 공용 부품이 아닌 단추와 폼은 `@kor-travel/ui/pending`의 `pendingProps`와 `pendingFormProps`를 쓴다. `useSingleRun`은 화면이 바뀌기 전의 두 번째 실행까지 막는다. `Button asChild loading`이 자식의 `onClick`을 실행하던 것을 고쳤다.
