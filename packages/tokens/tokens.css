@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
  * Origin: kor-travel-map@c494e227 packages/kor-travel-map-admin/frontend/src/app/globals.css (GPL-3.0-or-later)
- * Origin: pinvi@1e448fd1 packages/design-tokens/src/colors.ts (GPL-3.0-or-later) — --kt-marker-*
- * Modified: 2026-09-07 — 공용 `--kt-*` semantic 계층과 배포용 다크 값으로 정리
+ * Modified: 2026-09-07 — 공용 `--kt-*` semantic 계층과 배포용 다크 값으로 정리; 2026-12-25 — PinVi의 마커 색(`--kt-marker-*`) 추가
  */
 
 /*
