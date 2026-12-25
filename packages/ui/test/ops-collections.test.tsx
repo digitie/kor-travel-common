@@ -386,6 +386,13 @@ it("겹침을 아직 세고 있으면 계산 중으로 적고, 다 셀 때까지
   expect(list.container.textContent).toContain("많이 겹치는 수집 1개");
   await act(() => vi.advanceTimersByTimeAsync(30_000));
   expect(asked("/collections")).toBe(before + 1);
+  // 최근 실제로 함께 돈 수만 아직 세고 있어도 비워 두지 않고 다시 읽는다.
+  answers.items = [item({ recent_together: null, recent_together_pending: true })];
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(cell()).toContain("최근 3일 실제 계산 중");
+  answers.items = [item()];
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(cell()).toContain("최근 3일 실제 최대 5개");
   // 계산하지 못한 때는 계산 중이라고 하지 않는다.
   answers.items = [{ ...counting, overlap_pending: false }];
   await act(() => vi.advanceTimersByTimeAsync(60_000));
@@ -605,6 +612,52 @@ it("설명 화면에는 수집 이름과 목록으로 돌아가는 링크가 있
   render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
   expect(await screen.findByRole("heading", { level: 2, name: "여객선 시간표" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "수집 목록으로" }).getAttribute("href")).toBe("/l");
+});
+
+it("다시 읽다가 실패해도 보이던 목록과 상세를 지우지 않고 계속 읽는다", async () => {
+  vi.useFakeTimers();
+  const settle = async () => { for (let i = 0; i < 3; i += 1) await act(() => vi.advanceTimersByTimeAsync(10)); };
+  const counting = item({ crowded_runs: null, crowd: null, overlap_pending: true });
+  const real = read.getMockImplementation()!;
+  const NOTE = "새로 읽지 못해 앞에서 읽은 내용을 보입니다.";
+  for (const [view, path] of [[{ name: "list" }, "/collections"], [{ name: "detail", schedule: "ferry" }, "/collections/ferry"]] as const) {
+    let down = false;
+    read.mockImplementation(async (signal, asked, params) => {
+      if (down && asked === path) throw new Error("끊김");
+      return real(signal, asked, params);
+    });
+    Object.assign(answers, { items: [counting], detail: counting });
+    const { container, unmount } = render(<OpsCollectionsScreen {...props({ view })} />);
+    await settle();
+    expect(container.textContent).toContain("계산 중");
+    const button = within(container).getAllByRole("button", { name: /바꾸기/ })[0]!;
+    button.focus();
+    down = true;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(container.textContent).toContain(NOTE);
+    expect(container.textContent).toContain("계산 중");
+    expect(document.activeElement).toBe(button);
+    down = false;
+    Object.assign(answers, { items: [item()], detail: item() });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(container.textContent).not.toContain(NOTE);
+    expect(container.textContent).not.toContain("계산 중");
+    unmount();
+  }
+  // 읽는 중에 연 창은 그 읽기가 실패해도 남는다.
+  Object.assign(answers, { detail: counting });
+  let fail = () => {};
+  let hold = false;
+  read.mockImplementation((signal, asked, params) => hold && asked === "/collections/ferry"
+    ? new Promise((_, reject) => { fail = () => reject(new Error("끊김")); }) : real(signal, asked, params));
+  const { container } = render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  await settle();
+  hold = true;
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  fireEvent.click(within(container).getAllByRole("button", { name: /바꾸기/ })[0]!);
+  await act(async () => fail());
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  read.mockImplementation(real);
 });
 
 const looped = (part: Partial<NonNullable<OpsCollection["loop"]>> = {}, rest: Partial<OpsCollection> = {}) => item({

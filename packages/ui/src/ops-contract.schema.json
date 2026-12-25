@@ -1495,6 +1495,11 @@
           ],
           "title": "Recent Together"
         },
+        "recent_together_pending": {
+          "default": false,
+          "title": "Recent Together Pending",
+          "type": "boolean"
+        },
         "recommended": {
           "$ref": "#/$defs/OpsRecommendedCron"
         },

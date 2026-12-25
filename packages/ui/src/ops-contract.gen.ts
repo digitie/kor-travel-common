@@ -233,6 +233,7 @@ export type OpsCollection = {
   problem: string | null;
   provides: string;
   recent_together: number | null;
+  recent_together_pending?: boolean;
   recommended: OpsRecommendedCron;
   revision: number;
   schedule: string;

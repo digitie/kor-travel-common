@@ -1706,6 +1706,8 @@ class OpsCollection(_Model):
     """앱의 프로세스 안에서 도는 수집에만 있다. `last_run`과 부하, 겹침은 늘 null이다."""
     recent_together: int | None
     """최근 사흘에 실제로 가장 많이 함께 돈 수(자신 포함). 아직 모르면 null이다."""
+    recent_together_pending: bool = False
+    """`recent_together`를 아직 세고 있다. 읽지 못해서 null인 때는 거짓이다."""
     edit: OpsCollectionEdit
     revision: int
     applied: bool

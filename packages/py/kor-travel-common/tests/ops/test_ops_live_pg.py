@@ -192,7 +192,8 @@ def test_hello_subscribe_replay_and_live(led) -> None:
         ws.send_json({"type": "subscribe", "id": "s1", "subs": [
             {"sub_id": "runs#1", "topic": "dagster.run", "since": before}]})
         frames = recv_until(ws, lambda f: f["type"] == "event" and f["key"] == "r2")
-        assert frames[0]["type"] == "subscribed" and frames[0]["subs"][0]["replayed"] == 3
+        [said] = [f for f in frames if f["type"] == "subscribed"]
+        assert said["subs"][0]["replayed"] == 3
         replayed = events_of(frames)
         assert [e["key"] for e in replayed] == ["r0", "r1", "r2"]
         assert all(e["sub_ids"] == ["runs#1"] and e["ts"].endswith("+09:00") for e in replayed)
@@ -438,7 +439,7 @@ def test_only_an_auditor_receives_other_peoples_actions(led) -> None:
             ws.send_json({"type": "subscribe", "id": "s", "subs": [
                 {"sub_id": "act#1", "topic": "action", "since": since},
                 {"sub_id": "run#1", "topic": "dagster.run", "since": since}]})
-            assert ws.receive_json()["type"] == "subscribed"
+            recv_until(ws, lambda f: f["type"] == "subscribed")  # 느리면 hb가 먼저 온다.
             emit(led, "during", topic="action")
             emit(led, "end")
             frames = recv_until(ws, lambda f: f["type"] == "event" and f["key"] == "end")

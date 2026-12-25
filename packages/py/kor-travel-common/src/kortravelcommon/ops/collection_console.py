@@ -541,6 +541,11 @@ def _window(cron: str, now: datetime) -> tuple[datetime, int]:
     return start, (fires[-1] - start).days + 1 if fires else 1
 
 
+def _asked(server: _Server) -> tuple[object, ...]:
+    """바뀌면 겹침을 처음부터 다시 세는 것."""
+    return _crons(server), server.limits
+
+
 def _crons(server: _Server) -> list[tuple[tuple[str, str], str]]:
     return [(job.key, job.cron) for job in server.jobs]
 
@@ -855,7 +860,7 @@ class CollectionConsole:
             return None
         day = _midnight(self._now())
         crons = _crons(server)
-        asked = (crons, server.limits)
+        asked = _asked(server)
         old = self._usable(server)
         if old is None or old.day != day or not old.fits(server):
             looking = self._looking
@@ -887,7 +892,11 @@ class CollectionConsole:
             return False
         if server.limit is None:
             return not (self._seconds.failed or self._limits.failed)
-        return self._failed is None or self._failed[0] != (_crons(server), server.limits)
+        return self._failed is None or self._failed[0] != _asked(server)
+
+    def _reading_together(self, server: _Server | None) -> bool:
+        """최근 실제로 함께 돈 수를 아직 읽고 있다. 읽다가 실패했으면 거짓이다."""
+        return server is not None and server.together is None and not self._together.failed
 
     async def _prepare(self) -> None:
         """목록이 기다리지 않은 값을 뒤에서 마저 읽고 겹침을 세기 시작한다."""
@@ -914,18 +923,18 @@ class CollectionConsole:
             if self._today(outlook) or stale():
                 break
             newer = await self._server_or_none()
-            if newer is None or _crons(newer) == _crons(server):
+            if newer is None or _asked(newer) == _asked(server):
                 break  # 세지 못했다. 창에서 따로 센다.
-            server = newer  # 세는 동안 일정이 바뀌었다. 바뀐 일정으로 답한다.
+            server = newer  # 세는 동안 일정이나 제한이 바뀌었다. 바뀐 것으로 답한다.
         return server, outlook
 
     def _today(self, outlook: _Outlook | None) -> bool:
         return outlook is not None and outlook.day == _midnight(self._now())
 
     def _usable(self, server: _Server) -> _Outlook | None:
-        """켜진 수집의 주기가 그대로인 앞의 답."""
+        """켜진 수집의 주기와 동시 실행 제한이 그대로인 앞의 답."""
         found = self._outlook
-        return found if found is not None and found.crons == _crons(server) else None
+        return found if found is not None and _asked(found.server) == _asked(server) else None
 
     def _sketch(self, server: _Server, now: datetime, stop: Callable[[], bool]) -> _Outlook:
         """뒤의 계산이 실패했을 때 창에서 쓸 것. 목록에는 쓰지 않는다."""
@@ -944,7 +953,7 @@ class CollectionConsole:
             self._outlook = _Outlook(
                 crons, server, day, world, found, rough,
                 # 새로 셀 때까지 같은 주기의 앞 답을 보인다.
-                old.recommended if old is not None and old.crons == crons else {},
+                old.recommended if old is not None and _asked(old.server) == _asked(server) else {},
             )
             self._failed = None
             if self._advising is not None:
@@ -952,7 +961,7 @@ class CollectionConsole:
             self._advising = asyncio.create_task(self._advise(self._outlook, now))
         except Exception:
             _LOG.exception("수집이 겹치는 빈도를 계산하지 못했습니다.")
-            self._failed = (crons, server.limits), monotonic() + _RETRY_SECONDS
+            self._failed = _asked(server), monotonic() + _RETRY_SECONDS
         finally:
             if self._looking is asyncio.current_task():
                 self._looking = None
@@ -1108,7 +1117,7 @@ class CollectionConsole:
                 now_default = cron_said(spec, default)
                 problem = f"주기를 바꾼 뒤 코드의 기본값이 바뀌었습니다: {now_default}"
         crowded_runs = crowd = often = together = None
-        pending = False
+        pending = together_pending = False
         regular = self._regular(spec, cron)
         if server is not None and loaded is not None and enabled:
             if server.limit is not None and not loaded.uncounted:
@@ -1118,6 +1127,7 @@ class CollectionConsole:
             pending = crowded_runs is None and counting and not loaded.uncounted
             if server.together is not None:
                 together = server.together.get((self._location, loaded.job_name))
+            together_pending = self._reading_together(server)
         reason = "SCHEDULE_LOCKED" if locked_reason(spec) else (
             "COLLECTION_POLICY_OFF" if name in blocks else None
         )
@@ -1152,7 +1162,7 @@ class CollectionConsole:
             last_load=_load_model(rows[0], rows[1:]) if rows else None,
             last_run_unmeasured=_unmeasured(run, rows, since, now),
             crowded_runs=crowded_runs, overlap_pending=pending, crowd=crowd, often=often,
-            recent_together=together,
+            recent_together=together, recent_together_pending=together_pending,
             edit=OpsCollectionEdit(
                 editable=sorted(spec.edit.editable),  # type: ignore[arg-type]
                 locked_reason=locked_reason(spec),
@@ -1286,6 +1296,7 @@ class CollectionConsole:
                 enabled=(on or {}).get(spec.sensor), run=last.get(spec.job), now=now, since=since,
                 loads=[_load(row) for row in loads.get(spec.job, ())],
                 together=(together or {}).get((self._location, spec.job)),
+                together_pending=self._reading_together(server),
             )
             for spec, found in zip(specs, targets, strict=True)
         ]
@@ -1408,7 +1419,8 @@ class CollectionConsole:
             return item.crowded_runs
         if item.often is not None and item.often.runs >= item.often.needed:
             # 아직 뒤에서 계산하고 있으면 비워 둔다.
-            return self._outlook.recommended.get(spec.schedule) if self._outlook else None
+            found = self._usable(server)
+            return found.recommended.get(spec.schedule) if found is not None else None
         cron = self._advised(spec)
         key, day = (self._location, spec.schedule), _run_day(cron, self._now())
         runs = server.near(with_cron(server.jobs, key, cron), day, key)
@@ -2080,7 +2092,7 @@ def _clock(found: Forecast) -> list[str]:
 def _sensor_item(
     spec: SensorCollection, targets: CollectionTargets | None, *, unread: bool,
     enabled: bool | None, run: Mapping[str, Any] | None, loads: Sequence[Mapping[str, Any]],
-    together: int | None, now: datetime, since: datetime | None,
+    together: int | None, together_pending: bool, now: datetime, since: datetime | None,
 ) -> OpsCollection:
     low, high = (targets.min_interval, targets.max_interval) if targets else (None, None)
     fixed, notes = spec.interval, []
@@ -2102,6 +2114,7 @@ def _sensor_item(
         last_load=_load_model(loads[0], loads[1:]) if loads else None,
         last_run_unmeasured=_unmeasured(run, loads, since, now),
         crowded_runs=None, crowd=None, recent_together=together,
+        recent_together_pending=together_pending,
         targets=OpsCollectionTargets(
             count=targets.count if targets else None, due=targets.due if targets else None,
             min_interval_seconds=_seconds(low), max_interval_seconds=_seconds(high),

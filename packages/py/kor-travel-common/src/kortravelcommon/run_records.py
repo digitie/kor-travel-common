@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from itertools import batched
 from typing import Any
 
 from .dagster_ops import GraphQL, graphql_data
@@ -93,7 +92,8 @@ class RunRecords:
     ) -> None:
         """``known``에 없는 작업을 묶음마다 읽어 더한다. 뒤의 묶음이 실패해도 앞의 것은 남는다."""
         missing = [key for key in asked if key not in known]
-        for part in batched(missing, JOBS_PER_REQUEST, strict=False):
+        for offset in range(0, len(missing), JOBS_PER_REQUEST):
+            part = missing[offset : offset + JOBS_PER_REQUEST]
             self._merge(await runs_by_job(
                 self._graphql, part, operation=operation, limit=limit, fields=_FIELDS,
                 statuses=statuses,

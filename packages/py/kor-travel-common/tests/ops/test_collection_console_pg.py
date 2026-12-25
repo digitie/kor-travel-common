@@ -282,7 +282,9 @@ async def _get(console: CollectionConsole, path: str, status: int = 200) -> Any:
     async with asyncio.timeout(30):
         while True:
             data = await _once(console, path, status)
-            if path != "/collections" or not any(i["overlap_pending"] for i in data["items"]):
+            if path != "/collections" or not any(
+                i["overlap_pending"] or i["recent_together_pending"] for i in data["items"]
+            ):
                 return data
             await asyncio.sleep(0.02)
 
@@ -1785,3 +1787,55 @@ async def test_a_failed_count_is_not_shown_as_still_counting(
     assert console._preparing is not None
     await asyncio.wait({console._preparing})
     assert await ferry(console) == (False, 4)
+
+
+async def test_a_new_limit_is_not_answered_with_the_old_count(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """동시 실행 제한만 바뀌어도 다시 셀 때까지는 옛 답을 보이지 않는다."""
+    console = world.console()
+    await _get(console, "/collections")
+    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
+        await asyncio.wait(tasks)
+    finish, real = threading.Event(), console._forecast_all
+
+    def slow(*args: Any) -> Any:
+        finish.wait()
+        return real(*args)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 9, "tagConcurrencyLimitsYaml": None,
+    }}
+    console._limits._due = 0.0
+    await _once(console, "/collections")
+    assert console._limits._task is None or await asyncio.wait({console._limits._task})
+    ferry = {i["schedule"]: i for i in (await _once(console, "/collections"))["items"]}["ferry"]
+    assert ferry["overlap_pending"] and ferry["crowded_runs"] is None
+    finish.set()
+    found = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    fresh = {i["schedule"]: i for i in (await _get(world.console(), "/collections"))["items"]}
+    assert found["ferry"]["crowded_runs"] == fresh["ferry"]["crowded_runs"] == 0
+
+
+async def test_recent_overlap_says_it_is_still_being_read(world: World) -> None:
+    ready, fail = asyncio.Event(), [False]
+
+    async def late(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunHistory" in query:
+            if fail[0]:
+                raise TimeoutError
+            await ready.wait()
+        return await world.graphql(query, variables)
+
+    async def seen(console: CollectionConsole, *, once: bool) -> set[bool]:
+        read = _once if once else _get
+        items = (await read(console, "/collections"))["items"]
+        return {i["recent_together_pending"] for i in items if i["enabled"]}
+
+    console = world.console(graphql=late)
+    assert await seen(console, once=True) == {True}
+    ready.set()
+    assert await seen(console, once=False) == {False}
+    fail[0] = True  # 읽지 못한 때는 세는 중이라고 하지 않는다.
+    assert await seen(world.console(graphql=late), once=False) == {False}

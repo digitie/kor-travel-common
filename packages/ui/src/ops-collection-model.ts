@@ -147,6 +147,11 @@ export function targetsText({ count, min_interval_seconds: min, max_interval_sec
   return min === max ? [`${formatSpan(min)}마다`, "확인하는 때는 대상마다 다름"] : ["대상마다 다름", `${formatSpan(min)}~${formatSpan(max)}마다`];
 }
 
+/** 겹침이나 최근 실제로 함께 돈 수를 서버가 아직 세고 있다. */
+export function isCounting(item: Pick<OpsCollection, "overlap_pending" | "recent_together_pending">): boolean {
+  return !!item.overlap_pending || !!item.recent_together_pending;
+}
+
 /** 겹칠 회차는 있지만 실행 기록이 모자라 얼마나 자주인지 모른다. `crowded`는 많이 겹치는 회차 수다. */
 export function isOverlapUnknown(crowded: number | null, often: OpsCollection["often"]): boolean {
   return !!crowded && !!often && often.text === null;
