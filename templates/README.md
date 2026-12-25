@@ -3,7 +3,6 @@
 이 디렉터리는 kor-travel 소비 저장소가 **복사해 쓰는** 파일을 둔다. 규칙의 정본은 [`docs/standards/`](../docs/standards/README.md)이고 여기 파일은 그 규칙을 바로 적용할 수 있는 원문이다. 템플릿을 고치는 것은 규칙 변경이므로 common PR + 2인 리뷰 비면제 대상이다(D-04).
 
 - 정본 지위: 템플릿 파일 목록·배치 경로·판 표기의 정본. 각 파일의 규칙 정본은 표의 "규약" 열.
-- 확정 task: T-007(문서), T-108(`playwright.baseline.ts`), T-011(매니페스트 스키마·초안).
 - 마지막 갱신: 2026-09-07.
 
 ## 1. 목록과 배치
@@ -28,7 +27,6 @@
 | [`kor-travel-common.lock.schema.json`](kor-travel-common.lock.schema.json) | 소비 저장소 `kor-travel-common.lock.json` | MUST | [D-19](../docs/plan/design-brief.md)·T-011 | draft 2020-12 strict schema. `enforce` 금지 |
 | [`kor-travel-common.lock.example.json`](kor-travel-common.lock.example.json) | 소비 저장소 매니페스트 작성 참고 | 참고 | T-011 | 실제 소비자 채택·설치 성공을 의미하지 않는 예시 |
 | [`manifests/*.lock.json`](manifests) | 소비 저장소별 초기 초안 | 참고 | T-011 | 10개 앱 표면 대응. 소비자 저장소에 자동 복사하지 않음 |
-| `playwright.baseline.ts` | `tests/visual/baseline.spec.ts`(예) | MUST(토큰·셸 변경 앱 중 Playwright 없는 wx·ktdm) | D-21, T-108 | **미작성**(T-108) |
 
 ## 2. 사용법
 

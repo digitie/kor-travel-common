@@ -35,7 +35,7 @@
 | ID | 규칙 | 근거 |
 |---|---|---|
 | CI-1 | 호출 형식은 `uses: digitie/kor-travel-common/.github/workflows/<name>.yml@<40자 커밋>`이다. 한 앱의 workflow는 모두 같은 커밋을 쓴다. `@main` 같은 이동 참조는 금지한다 | `ci` §2.3; D-07 |
-| CI-2 | 새로 옮기는 앱의 필수 검사는 `gate` 하나다. 아직 옮기지 않은 앱은 정책별 workflow의 `name` input에 지금의 필수 검사 이름을 넘겨 지킨다 | [ADR-027](../adr/027-single-gate-required-check.md) |
+| CI-2 | 새로 옮기는 앱의 필수 검사는 `gate` 하나다. 아직 옮기지 않은 앱은 정책별 workflow의 `name` input(`frontend-consumer-guard.yml`에는 없다)에 지금의 필수 검사 이름을 넘겨 지킨다 | [ADR-027](../adr/027-single-gate-required-check.md) |
 | CI-3 | 도입은 앱의 workflow에 job을 더하는 방식이다. 앱만의 job은 유지하고, 공용 검사가 대신한 job만 같은 PR에서 지운다. Prometheus 규칙의 정적 검사와 `promtool` 시험은 공용 검사로 대신할 수 있다([PA-27](prometheus-alerting.md)) | `ci` §2.2; [절차](../runbooks/ci-gate.md) |
 | CI-4 | 운영 시스템을 호출하는 job은 필수 검사로 두지 않고 `workflow_dispatch`나 스케줄로 나눈다 | `ci` §2.2 |
 | CI-5 | common은 공개 저장소다. 다른 저장소에서 그대로 부를 수 있다. 접근할 수 없는 환경은 고정한 커밋을 `.kor-travel-common`에 checkout해 `tools/*.py`를 직접 돌린다([consumer adoption](../runbooks/consumer-adoption.md)) | `ci` §2.3 |
@@ -212,7 +212,7 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 
 ## 9. common 자체 CI
 
-checkout과 언어 준비 action은 커밋으로 고정하고, 권한·동시 실행·시간 제한과 source 커밋 확인을 둔다. 모든 job의 요약에는 실제로 받은 커밋이 남는다.
+checkout과 언어 준비 action은 커밋으로 고정하고, 권한·동시 실행·시간 제한을 둔다. `docs`의 job은 받은 커밋이 맞는지 확인하고 요약에 남긴다. `common frontend`와 `python-package`는 PR에서 병합한 상태(merge ref)를 받는다. CI-11과 다른 이 점은 [T-533](../tasks/T-533-next-ui-py.md)에서 정한다.
 
 | workflow·job | 언제 | 내용 | 러너 |
 |---|---|---|---|
@@ -220,18 +220,19 @@ checkout과 언어 준비 action은 커밋으로 고정하고, 권한·동시 �
 | `docs` / `tools` | 같음 | Windows Tier 2: 정책 도구, 비밀·운영 정보, 도구 시험. 같은 Linux 검사는 `docs`·`secret-scan`·`check-versions`가 맡는다 | windows-2025 |
 | `docs` / `secret-scan` | 같음 | CI-42 패턴, 전체 트리 | ubuntu-24.04 |
 | `docs` / `check-versions` | 같음 | 버전 목록 자기 검사와 고정 fixture의 보고 | ubuntu-24.04 |
-| `docs` / `packages` | 같음(PR은 `changes`가 정함) | tokens·UI·toast의 빌드·검사·시험·pack, 따로 떼어 낸 앱에 설치해 webpack과 Turbopack 빌드, 브라우저 시험. 제작본을 커밋별로 보관한다 | ubuntu-24.04 |
+| `docs` / `packages` | 같음 | tokens·UI의 빌드·검사·시험·pack, toast의 pack, 따로 떼어 낸 앱에 설치해 webpack과 Turbopack 빌드, 브라우저 시험. 제작본을 커밋별로 보관한다 | ubuntu-24.04 |
 | `common frontend` | PR(`changes`가 정함), push `main`, `workflow_dispatch` | 프런트 정책·lint·형 검사·doctor·빌드·시험·생성물 비교 | ubuntu-24.04 |
 | `python-package` | 같음 | 패키지 시험, PostgreSQL 시험, 빌드, 고지 파일, 설치한 wheel의 import | ubuntu-24.04 |
 | `workflows selftest` | PR(`changes`가 정함), push `main`(경로 필터) | 재사용 workflow를 fixture로 호출 | ubuntu-24.04 |
 | `ci` / `gate` | PR | 위 결과를 모은 필수 검사 | ubuntu-24.04 |
 | `consumer-smoke` | `workflow_dispatch` | §9.1 | ubuntu-24.04 |
+| `frontend-guard-lag-report` | 매주, `workflow_dispatch` | 앱이 고정한 커밋과 지금 기준의 차이를 보고한다. 실패로 막지 않는다 | ubuntu-24.04 |
 
 **릴리스 제작본의 실행 경로([ADR-014](../adr/014-common-implementation-without-registry-publishing.md))**: 제작본은 병합된 커밋의 push 실행에서만 만든다. PR의 성공은 다른 병합 커밋의 실행으로 세지 않는다. 실행의 커밋과 제작본의 커밋이 릴리스 커밋과 같아야 한다. `docs`의 job은 `main`과 `codex/release-*` push에서 모두 돈다. `python-package`는 `main` push에서만 돌므로 `codex/release-*`에서 Python을 발행하려면 먼저 그 실행 경로를 더한다. 절차는 [release](../runbooks/release.md)에 있다.
 
 **PR의 검사와 `gate`**: PR에서는 [ci.yml](../../.github/workflows/ci.yml)이 `docs`·`frontend`·`python-package`·`workflows selftest`를 부르고 필수 검사 `gate` 하나로 모은다([ADR-027](../adr/027-single-gate-required-check.md)). 무엇이 필요한지는 `changes` job의 [ci_changes.py](../../tools/ci_changes.py)가 정한다. 기본은 실행이고, 결과에 영향이 없다고 확인한 경로만 바뀌면 건너뛴다. `docs`는 늘 돈다. 건너뛴 검사는 PR에 `skipped`로 보이며 통과로 적지 않는다. 다른 파일이 결과에 영향을 주게 되면 같은 PR에서 그 규칙과 시험을 고친다. main과 `codex/release-*` push는 각 workflow가 직접 돌고 경로를 가리지 않는다. `workflows selftest`의 main push만 경로 필터가 있다.
 
-**동시 실행**: PR은 `ci.yml`이 이전 실행을 통째로 취소한다. `docs`·`python-package`·`common frontend`·`workflows selftest`는 같은 PR의 이전 실행을 취소한다. `docs`(main·`codex/release-*`)와 `python-package`·`common frontend`의 push는 commit별 group이라 push 실행을 취소하거나 대기 중에 교체하지 않는다. `workflows selftest`가 호출하는 재사용 워크플로(`versions-check`·`docs-check`·`contrast-check`)는 ref별 취소 group을 가지므로 main 연속 push에서 앞 run의 내부 job이 취소될 수 있다(재사용 동작은 소비자 영향 때문에 바꾸지 않는다). 계정 러너가 포화일 때 지연 대부분은 job queue이므로 shard로 job 수를 늘리지 않는다.
+**동시 실행**: PR은 `ci.yml`이 이전 실행을 통째로 취소한다. `docs`·`python-package`·`common frontend`·`workflows selftest`는 같은 PR의 이전 실행을 취소한다. `docs`(main·`codex/release-*`)와 `python-package`·`common frontend`의 push는 commit별 group이라 push 실행을 취소하거나 대기 중에 교체하지 않는다. `workflows selftest`가 호출하는 정책별 재사용 워크플로는 ref별 취소 group을 가지므로 main 연속 push에서 앞 run의 내부 job이 취소될 수 있다(재사용 동작은 소비자 영향 때문에 바꾸지 않는다). 계정 러너가 포화일 때 지연 대부분은 job queue이므로 shard로 job 수를 늘리지 않는다.
 
 **Windows 비밀·운영 정보 검사 범위**: 전체 트리 검사는 PR마다 Linux `secret-scan`·`docs`가 수행한다. `tools (windows-2025)`는 PR에서 변경 파일(`--base`)만, main·release push에서 전체 트리(`--all`)를 검사한다. 추가·수정 파일이 없는 PR은 notice와 step summary에 `NOT_RUN(추가·수정 파일 없음)`을 남긴다. Windows에서만 나는 `--all` 회귀(symlink·junction·미추적 파일 처리)는 merge 뒤 main push에서 드러날 수 있다. 이를 막는 것은 [release](../runbooks/release.md) 준비의 필수 CI(`docs`·`tools` 등) green 수동 확인이다. `tools/prepare_frontend_release.py`는 같은 run의 `packages` job만 확인하므로 프런트 제작본을 쓰는 사람은 같은 run의 `tools (windows-2025)` 성공도 확인한다.
 
@@ -251,7 +252,7 @@ PR 필수 검사의 이름과 설정 절차는 [branch protection](../runbooks/b
 
 | gate | 검사 | 실패 조건 |
 |---|---|---|
-| 워크플로 하드닝 | 재사용 워크플로·common 워크플로의 §4 기본값 존재(`workflows-selftest`가 YAML 정적 검사) | `ubuntu-latest`, SHA 미핀, `permissions` 누락, `@main` 참조 |
+| 워크플로 하드닝 | workflow의 §4 기본값(리뷰로 본다. `workflows-selftest`는 fixture로 호출만 한다) | `ubuntu-latest`, SHA 미핀, `permissions` 누락, `@main` 참조 |
 | 포트 | 소비자 매니페스트 `exceptions[]`의 내부 포트 예외, Manager `docs/ports.md` 등록 | 미등록 대역 사용 |
 | 명명 | 신규 compose 파일의 CI-22·CI-28·CI-30 준수(리뷰 체크리스트) | 접두 2개 이상, 디렉터리명 의존 프로젝트 |
 | 컨테이너 | Dockerfile CI-33~CI-37(리뷰 체크리스트) | non-root 아님, digest 없음, `latest` |
