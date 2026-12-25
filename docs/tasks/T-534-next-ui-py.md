@@ -21,18 +21,19 @@
 - [ ] `settings.tsx`: `SecretSettingsForm`과 `SettingsBoundary`의 `errorMessage`를 `ErrorText`로 그린다. 지금은 요청 번호가 문구 끝에 글로만 붙어 단추로 복사할 수 없다.
 - [ ] `request-id-note.tsx`: 복사 결과의 `role="status"`가 `role="alert"` 안에 있을 때 화면 읽기 프로그램이 오류 전체를 다시 읽는지 직접 듣고 확인한다. 다시 읽으면 결과를 알리는 자리를 옮긴다. 아직 추측이다.
 - [ ] `backup-restore.tsx`의 복원 창: 실행을 거절당하면 코드만 보이고 오류 문구를 버린다. 계획을 읽지 못했을 때도 정해 둔 문구만 보인다. 두 곳 모두 받은 문구를 `ErrorText`로 그려 요청 번호까지 보인다.
+- [ ] `settings-management.tsx`: 연결 검사가 받은 오류를 버리고 "점검 실패"만 보인다. 요청 번호가 있으면 함께 보인다.
 
 ### 동작 이력
 
-- [ ] 좁은 칸에서 "결과 확인 처리" 단추를 옆으로 밀지 않고 누르게 한다. 시안과 구현이 있고 승인을 기다린다([T-533](T-533-next-ui-py.md)에서 넘어옴).
+- [ ] 좁은 칸에서 "결과 확인 처리" 단추를 옆으로 밀지 않고 누르게 한다. 시안은 승인됐고 구현한 가지를 새 main 위로 옮긴다([T-533](T-533-next-ui-py.md)에서 넘어옴).
 
 ### 손가락으로 누르는 크기
 
-- [ ] 터치 화면에서 44px보다 작게 눌리는 곳을 재현하고 고친다. 1.14.0을 넣은 앱에서 잰 값이고 공용에서는 아직 재현하지 않았다. 1.14.0의 변경 기록은 종류 칩, 지도 출처 단추, `StatStrip`의 링크가 44px로 눌린다고 적었으므로, 재현되면 그 줄도 바로잡는다.
-  - 지도 출처 펼치기: 관리 지도 24x24px, 공개 지도 틀 44x30px
-  - 관리 지도의 "확대" 단추(폭 1100px): 크기는 44x44px인데 눌리는 폭이 25px이다. 1.13.1에서도 19px이 가려졌다. 무엇이 덮는지 먼저 찾는다.
-  - 공개 지도의 종류 칩(폭 1100px): 눌리는 높이 42px
-  - `StatStrip`의 링크: 글이 짧으면 눌리는 폭 40px
+- [ ] 터치 화면에서 44px보다 작게 눌리는 곳을 고친다. 1.14.0의 시험 화면과 앱 화면에서 폭 390px과 1100px으로 쟀고, 까닭은 모두 공용 CSS에 있다.
+  - 관리 지도의 출처 단추: 두 폭 모두 24x24px. 넓히는 규칙이 `.kt-map-shell` 안에만 있다.
+  - 공개 지도의 출처 단추(1100px): 접으면 44x30px, 펼치면 34x30px. 위는 "내 위치로" 단추가 덮고, 펼치면 오른쪽이 화면 밖으로 나간다.
+  - 공개 지도의 종류 칩(1100px, 두 줄): 윗줄 높이 42px. 아랫줄 칩의 넓힌 자리가 덮는다.
+  - `StatStrip`의 링크: 폭이 글자만큼이다(두 글자 20px). `size="sm"` 카드의 첫 줄은 높이도 42px이다.
 
 ### 지도에서 겹치는 자리
 
@@ -54,7 +55,7 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
 - `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-engine.css`, `map-shell.css`
 - `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
@@ -65,7 +66,7 @@
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
 - [ ] 지도 요약과 지도 종류 단추가 함께 있을 때 단추가 넓은 폭과 휴대폰 폭에서 모두 눌린다.
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
-- [ ] 위에 적은 네 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
+- [ ] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
 
 ## 검증 명령
