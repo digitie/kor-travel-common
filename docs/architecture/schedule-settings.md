@@ -353,7 +353,7 @@ DB는 code server 프로세스에서만 읽는다. 작업을 실행하는 프로
 | `GET /collections` | 수집마다 설명, 지금 cron과 말로 푼 주기, 바꾼 값과 번호, 반영 여부, 다음 실행, 최근 실행과 평소보다 큰 칸, 하루에 많이 겹치는 회차의 시각과 상대, 최근 사흘에 실제로 가장 많이 함께 돈 수, 할 수 있는 동작 |
 | `GET /collections/{schedule}` | 위의 한 건에 최근 실행 30번의 부하, 평소 범위, 바꾼 기록 20건을 더한 것 |
 | `GET /collections/timeline` | 오늘 하루의 실행 막대, 함께 도는 수의 변화, 겹침 기준. 다른 앱의 수집은 오늘 도는 것만 넣는다 |
-| `GET /collections/{schedule}/preview?cron=…` | 저장을 막는 이유, 경고, 바꾸기 전과 뒤의 비교, 시간표. 아무것도 바꾸지 않는다. `cron`이 없으면 기본값으로 본다 |
+| `GET /collections/{schedule}/preview?cron=…` | 저장을 막는 이유, 경고, 바꾸기 전과 뒤의 비교, 시간표. 아무것도 바꾸지 않는다. `cron`이 없으면 기본값으로 본다. `overlap`이 `pending`이면 겹침을 아직 세고 있으니 다시 묻는다 |
 | `GET /collections/live` | 서버 전체 상태와 지금 도는 실행, 잰 시각 |
 | `POST /actions`의 `schedule.set_cron` | `params`에 `cron`, `expected_cron`, `expected_revision`. 사유가 필요하다 |
 | `POST /actions`의 `schedule.clear_cron` | `params`에 `expected_cron`과 `expected_revision`. 주기를 기본값으로 되돌린다 |
