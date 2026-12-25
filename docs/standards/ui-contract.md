@@ -1,8 +1,8 @@
 # `@kor-travel/ui` 공개 계약 — data-slot·testid·heading·sr-only·prop 기본값·버전 규칙
 
-- 정본 지위: 이 문서는 `@kor-travel/ui`의 **공개 계약**(export 이름·prop 기본값·마크업 훅·문구·버전 규칙)의 정본 **초안**이다. 이 문서에 없는 마크업은 계약이 아니며 자유롭게 바뀔 수 있다.
-- 확정 task: **T-204** — 실물 패키지(T-201 골격·T-203 소형 13종·T-205~T-210)와 대조해 확정하는 task가 남아 있다. "후보"로 표기한 값은 실물에서 확정될 때까지 소비자 코드가 의존하지 않는다. 마지막 갱신: 2026-09-06.
-- 근거 약칭: `ui` = [ui-components 조사](../survey/cross/ui-components.md), `ux` = [ux-patterns 조사](../survey/cross/ux-patterns.md), `dt` = [design-tokens 조사](../survey/cross/design-tokens.md), `inv/<app>` = [인벤토리](../survey/README.md) §3.1. 결정: [설계 브리프](../plan/design-brief.md) D-09·D-10·D-31.
+이 문서는 `@kor-travel/ui`의 공개 계약(export 이름, prop 기본값, 마크업 훅, 문구, 버전 규칙)의 정본이다. 여기에 없는 마크업은 계약이 아니며 자유롭게 바뀔 수 있다. 사용법은 [UI README](../../packages/ui/README.md)에 있다.
+
+마지막 갱신: 2026-12-25(UI 1.13.0 코드와 대조). 처음 계획의 근거는 [§13](#13-근거)에 있다.
 
 ## 1. 계약의 범위
 
@@ -11,149 +11,146 @@
 | 항목 | 내용 |
 |---|---|
 | export | 패키지 subpath와 named export 이름·타입 |
-| prop 기본값 | 표에 "기본" 열로 적은 값(예: Button `type="button"`, DataTable `manualSorting: true`) |
+| prop 기본값 | 표에 "기본"으로 적은 값(예: Button `type="button"`, VirtualTable `manualSorting: true`) |
 | 마크업 훅 | `data-slot` 이름, testid를 받는 prop 이름, ARIA role·상태 속성 |
 | heading 구조 | 각 컴포넌트가 만드는 heading 레벨과 그 제어 prop |
 | 문구 | sr-only·기본 라벨 한국어 문자열(§5) |
-| CSS | `kt-` 유틸리티만 사용(소비자가 `@source`로 스캔), 배포 CSS 파일 경로 |
-| peer | `react ^19.0.0`, `react-dom ^19.0.0`, `@kor-travel/tokens`(호환 minor 하나), `@base-ui/react ^1.6.0`(0.1 useRender부터 필수; 권장 값은 versions.json) |
+| CSS | 배포 CSS 파일 경로와 문서에 적은 변수·클래스. 유틸리티는 소비자가 `@source`로 스캔한다 |
+| peer | `react`, `react-dom`, `@kor-travel/tokens`. `echarts`와 `motion`은 그 부품을 쓰는 앱만 설치한다. 값은 [package.json](../../packages/ui/package.json)이 정본이다 |
 
 계약이 아닌 것: 내부 클래스 문자열, DOM 깊이, 애니메이션 시간, 아이콘 모양. 소비자 e2e는 `data-slot`·testid prop·문구·role로만 요소를 잡는다.
 
 ## 2. 패키지 형태
 
-**UC-2 (MUST)** D-10 결정의 요약이다(정본은 [style-delivery](../architecture/style-delivery.md)와 ADR-007, 색인 [ADR README](../adr/README.md)).
+**UC-2 (MUST)** 결정의 정본은 [style-delivery](../architecture/style-delivery.md), [ADR-007](../adr/007-react-ui-package-delivery.md), [ADR-017](../adr/017-shadcn-radix-shared-components.md)이다.
 
 | 항목 | 규칙 |
 |---|---|
-| 형식 | ESM + `.d.ts`, `'use client'`·`'use no memo'` 지시문 보존, 컴파일된 JS + Tailwind 소스 클래스(`kt-`) |
-| subpath | `@kor-travel/ui`(전체), `@kor-travel/ui/cn`, 컴포넌트별 subpath(`@kor-travel/ui/button` 등, 후보) |
-| React | 19 전용. ref는 prop으로 받고 `forwardRef`를 쓰지 않는다. React 18 앱(geo·ktdm)은 tokens부터 채택 |
-| 엔진 | overlay(Dialog·AlertDialog·Popover·Tooltip·Tabs·Breadcrumb·HelpTip)만 `@base-ui/react`. 비-overlay(Button·Checkbox·Input·Textarea·NativeSelect·Separator·Badge)는 native 요소 + `useRender`로 `render` 합성 선택 지원 |
-| 아이콘 | 인라인 SVG. `lucide-react` peer 없음 |
+| 형식 | ESM + `.d.ts`, `"use client"`·`"use no memo"` 지시문 보존, 컴파일된 JS 안의 Tailwind 클래스 |
+| subpath | 부품은 `@kor-travel/ui/button`처럼 파일마다 있다. `cn`은 `@kor-travel/ui/utils`에 있다. 목록은 `package.json`의 `exports`가 정본이다. 루트 `@kor-travel/ui`는 로그인, 메뉴, 셸, 역할, Dagster 표시만 낸다 |
+| React | 19. ref는 prop으로 받고 `forwardRef`를 쓰지 않는다 |
+| 엔진 | shadcn/ui 구성과 Radix(`radix-ui`)다. 다른 요소로 그리려면 `asChild`를 쓴다. `render` prop은 없다. `Input`, `Textarea`, `NativeSelect`, `Table`은 native 요소다 |
+| 아이콘 | `lucide-react`. 패키지의 의존성이라 앱이 따로 맞출 필요가 없다 |
 | 타입 검사 | `noUncheckedIndexedAccess: true` |
-| 소비자 필수 | `@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"`([frontend-stack](frontend-stack.md) §4) |
-| 스모크 | webpack·Turbopack 양쪽 `next build`(consumer-smoke) |
+| 소비자 필수 | tokens의 CSS import와 `@source`([frontend-stack](frontend-stack.md) §4) |
 
 ## 3. 공통 마크업 규약
 
 **UC-3 (MUST)**
 
-| 규칙 | 내용 | 근거 |
-|---|---|---|
-| UC-3.1 `data-slot` | 모든 컴포넌트 루트와 이름 있는 부분에 `data-slot="<component>[-<part>]"`(kebab-case)를 둔다. 예: `button`, `button-spinner`, `table-container`, `checkbox`, `dialog-popup`, `admin-shell-rail`. shadcn `base-nova` 생성물의 관행이며 map·ktdm 셸이 같은 이름을 이미 공유한다 | `inv/ktdm` §3(`admin-shell-rail/header/main` 동일), `ui` §3.2 |
-| UC-3.2 testid | 패키지는 `data-testid`를 **하드코딩하지 않는다**. testid는 prop(`testId`, `rowTestId`, `containerTestId`, `sortTestIdPrefix`, `viewportProps`)으로만 부착된다. 소비자가 기존 e2e testid를 그대로 넘긴다 | pinvi e2e 잠금(`ui` §3.3) |
-| UC-3.3 엔진 무관 셀렉터 | 내부 셀렉터는 `[data-slot=…]`만 쓴다(예: 선택 열 패딩 `[&:has([data-slot=checkbox])]:pr-0`). `[role=checkbox]` 같은 엔진 종속 셀렉터 금지 | `ui` §3.2 |
-| UC-3.4 ARIA | `aria-busy`·`aria-disabled`·`aria-sort`·`aria-current`·`aria-live`는 표의 계약대로. `role="table"` 행에 `aria-selected`를 두지 않는다(무효 속성) | `ui` §3.3 |
-| UC-3.5 문구 | 한국어 고정 문구는 §5 사전만. 문구 변경은 파괴 항목 | D-31 |
-| UC-3.6 스코프 | `base.scoped.css` 사용 앱은 `[data-kt-surface]` 안에서만 base 규칙을 받는다. pinvi의 `data-pv-surface`는 앱 속성으로 병존 | [design-tokens](design-tokens.md) §7.1 |
-| UC-3.7 알림 주입 | 토스트가 필요한 컴포넌트(CopyButton·DetailList)는 `onNotify?(message, tone)` prop으로 앱 엔진에 위임한다. 패키지는 토스트를 렌더하지 않는다 | D-09, `ux` C8 |
+| 규칙 | 내용 |
+|---|---|
+| UC-3.1 `data-slot` | 컴포넌트 루트와 이름 있는 부분에 `data-slot="<component>[-<part>]"`(kebab-case)를 둔다. 예: `button`, `table-container`, `dialog-content`, `admin-shell-rail` |
+| UC-3.2 testid | 패키지는 `data-testid`를 **하드코딩하지 않는다**. testid는 prop(`testId`, `rowTestId`, `containerTestId`, `tableTestId`, `sortButtonTestIdPrefix`)이나 앱이 넘긴 속성으로만 붙는다 |
+| UC-3.3 셀렉터 | 앱의 셀렉터는 `data-slot`과 표준 role을 쓴다. Radix가 붙이는 `data-radix-*`와 생성된 id에 기대지 않는다. 열림 상태는 `data-state="open"\|"closed"`로 잡는다 |
+| UC-3.4 ARIA | `aria-busy`·`aria-disabled`·`aria-sort`·`aria-current`·`aria-live`는 표의 계약대로 쓴다. `role="table"`의 행에 `aria-selected`를 두지 않는다(무효 속성) |
+| UC-3.5 문구 | 한국어 고정 문구는 §5 사전을 따른다. 문구 변경은 파괴 항목이다 |
+| UC-3.6 스코프 | `base.scoped.css`를 쓰는 앱은 `[data-kt-surface]` 안에서만 base 규칙을 받는다([design-tokens](design-tokens.md) §7.1) |
+| UC-3.7 알림 주입 | 알림이 필요한 부품은 앱이 넘긴 함수를 부른다(예: `createCopyButton(feedback)`). 부품이 토스트를 직접 그리지 않는다. 토스트 엔진은 `@kor-travel/toast`를 쓸 수 있고 고르는 것은 앱이다 |
 
 ## 4. 컴포넌트별 계약
 
-표기: "기본" = prop 기본값, "슬롯" = `data-slot` 이름, "heading" = 만들어지는 heading, "문구" = §5 사전 참조. 릴리스 묶음은 브리프 §6 T-2xx.
+표기: "기본"은 prop 기본값이다. **조립 함수**(`create…`)는 앱이 모듈에서 한 번 불러 자기 `Button`, `Link`, 문구를 연결하는 부품이다. 이 표에 없는 subpath의 사용법은 [UI README](../../packages/ui/README.md)에 있다.
 
-### 4.1 1차 소형(T-203, ui v0.1.0)
+### 4.1 기본 부품
 
-| 컴포넌트 | 루트·슬롯 | 주요 prop(기본) | heading·ARIA | 근거 |
-|---|---|---|---|---|
-| `Badge` | `<span data-slot="badge">` | `variant`(10종, map·pinvi·concierge 동일 집합 — 이름 목록은 T-203에서 실물 대조 기입), `render?`(링크 배지 합성) | 없음 | `ui` §2.1·§4.1 |
-| `Skeleton` | `<div data-slot="skeleton" aria-hidden="true">` | — | 로딩 상태는 **감싸는 영역**이 `aria-busy` | `ux` G4.5 |
-| `Separator` | `<div role="separator" aria-orientation data-slot="separator">` | `orientation`(`"horizontal"`), `decorative`(`true` → `role="none"`) | | `ui` §3.4 |
-| `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter` | `data-slot="card"`, `card-header`… 7종 | `size`(`"default"`\|`"sm"`) | `CardTitle`은 `role="heading"` + `aria-level`(기본 2, `headingLevel`) — 후보 | `ui` §2.1, `inv/geo` §3 |
-| `Alert`, `AlertTitle`, `AlertDescription`, `AlertActions` | `<div role="alert" data-slot="alert">` | `variant`(`"default"`\|`"destructive"`\|`"warning"`\|`"info"`; 성공 variant 없음) | what/why/what-to-do 3부 | `ux` G4.1·G4.2 |
-| `Input`, `Textarea` | native `<input data-slot="input">` / `<textarea data-slot="textarea">` | `size`(`"default"` 36px\|`"sm"` 30px) | `aria-invalid` 스타일 | `ui` §4.1 |
-| `NativeSelect`, `NativeSelectOption` | native `<select data-slot="native-select">` | `size` 동일 | `fireEvent.change` 구동 가능 | `inv/geo` §3 |
-| `Field` 계열 11종 | `Field`, `FieldLabel`, `FieldDescription`, `FieldError`, `FieldMessage`, `FieldGroup`, `FieldSet`, `FieldLegend`, `FieldContent`, `FieldTitle`, `FieldSeparator` | `orientation` | `FieldError`는 `role="alert"`; `FieldSet`은 `<fieldset>` + `FieldLegend` | `ui` §2.1 |
-| `EmptyState` | `<div data-slot="empty-state">` 좌정렬 | `title`, `description?`, `action?`, `icon?`, `framed`(`false`), `size`(`"default"`) | title은 `<p data-slot="empty-state-title">`(heading 아님, 후보) | `ux` G4.4 |
-| `SectionCard` | `<section data-slot="section-card" aria-labelledby>` + `section-card-header` / `-body` / `-footer` | `title`, `description?`, `actions?`, `footer?`, `size`, `headingLevel`(`2`), `className`, `contentClassName` | `h{headingLevel}` in header. 카드 안 카드 금지 | `ux` G3.1, `ui` §4.1 |
-| `FilterBar`, `FilterField`, `FilterActions` | `<div role="search" data-slot="filter-bar">`(후보) / `filter-field` / `filter-actions` | `FilterField`: `label`(가시), `hint?`, `htmlFor` | 가로 스크롤 없음(wrap) | `ux` G2.1 |
-| `StatStrip` | `<dl data-slot="stat-strip" aria-label>` | `items[{label, value, unit?, caption?, tone?: StatusTone, href?, loading?, help?, testId?}]`, `isLoading`, `size`, `framed`(`false`), `ariaLabel` | `dt`/`dd`; 줄 맨 앞의 글은 같은 자리에서 시작하고 선은 칸 사이에만; 값 없음 `—`; 로딩 중 가짜 0 금지 | `ui` §2.2, `ux` G5.6 |
+| 컴포넌트 | 슬롯 | 주요 prop(기본) | ARIA·동작 |
+|---|---|---|---|
+| `Badge` | `badge` | `variant`(`default`): `default`·`secondary`·`destructive`·`outline`·`ghost`·`link`·`success`·`warning`·`info`·`neutral`·`destructive-tint`. `size`(`sm` 20px, `md` 24px), `asChild`(`false`) | 없음 |
+| `Skeleton` | `skeleton` | — | 로딩은 **감싸는 영역**이 `aria-busy`로 알린다 |
+| `Separator` | `separator` | `orientation`(`horizontal`), `decorative`(`true`) | 장식이면 접근성 트리에서 빠진다 |
+| `Card` 계열 7종 | `card`, `card-header`, `card-title`, `card-description`, `card-action`, `card-content`, `card-footer` | `size`(`default`, `sm`) | `CardTitle`은 `div`다. heading이 필요하면 `role="heading"`과 `aria-level`을 넘기거나 `AdminSectionCard`를 쓴다 |
+| `Alert`, `AlertTitle`, `AlertDescription`, `AlertAction` | `alert`, `alert-title`, `alert-description`, `alert-action` | `variant`(`default`): `default`·`warning`·`info`·`success`·`destructive` | `role="alert"` |
+| `Input`, `Textarea` | `input`, `textarea` | native 속성 | 화면이 준비되기 전에 적은 글자를 살린다 |
+| `NativeSelect`, `NativeSelectOption`, `NativeSelectOptGroup` | `native-select`, `native-select-wrapper`, `native-select-icon` 등 | `size`(`default`, `sm`) | native `<select>` |
+| `Select` 계열 | `select-trigger`, `select-content`, `select-item` 등 | `SelectTrigger` `size`(`default`), `SelectContent` `position`(`item-aligned`) | Radix |
+| `Field` 계열 | `field`, `field-label`, `field-description`, `field-error`, `field-group`, `field-set`, `field-legend`, `field-content`, `field-separator` | `orientation`(`vertical`) | `Field`는 `role="group"`, `FieldError`는 `role="alert"` |
+| `Checkbox`, `Switch` | `checkbox`, `checkbox-indicator`, `switch`, `switch-thumb` | `checked`(`true`\|`false`\|`"indeterminate"`), `onCheckedChange` | Radix. native `<input type="checkbox">`가 아니므로 시험은 role과 `aria-checked`로 본다 |
+| `Empty` 계열 | `empty`, `empty-header`, `empty-icon`, `empty-title`, `empty-description`, `empty-content` | — | 가운데 정렬 틀이다. 관리 화면의 빈 상태에는 `EmptyState`를 쓴다 |
+| `EmptyState` / `empty-filter` | `empty-state` | `title`, `description?`, `action?`, `icon?`, `framed`(`false`), `size`(`default`) | 왼쪽 정렬. 제목은 heading이 아니다 |
+| `FilterBar`, `FilterField`, `FilterActions` / `empty-filter` | `filter-bar`, `filter-field`, `filter-actions` | `FilterField`: `label`(보이는 글), `hint?`, `htmlFor?` | 줄바꿈하며 가로로 스크롤하지 않는다. `htmlFor`가 없으면 라벨이 컨트롤을 감싼다 |
+| `StatStrip`(`createStatStrip`) | `stat-strip` | `items[{key?, label, value, unit?, caption?, tone?, href?, loading?, help?, testId?}]`, `isLoading`(`false`), `size`(`default`, `lg`), `framed`(`false`), `ariaLabel?` | `dl`/`dt`/`dd`. 줄 맨 앞의 글은 같은 자리에서 시작하고 선은 칸 사이에만 있다. 값이 없거나 로딩 중이면 단위도 숨긴다 |
+| `AdminSectionCard` / `admin-section-card` | `Card`의 슬롯 | `title`, `description?`, `actions?`, `footer?`, `size`(`sm`), `headingLevel`(`2`), `ariaLabel?` | 제목은 `role="heading"`과 `aria-level`. `ariaLabel`이 있을 때만 `role="region"`. 카드 안에 카드를 두지 않는다 |
 
-`StatusTone = "success" | "warning" | "destructive" | "info" | "neutral"`([ux-guide](ux-guide.md) UX-G5.1). ktdm `ok/warn/danger`는 소비자 alias.
+상태 색 이름은 `StatusTone = "success" | "warning" | "destructive" | "info" | "neutral"`이다([ux-guide](ux-guide.md) UX-G5.1).
 
-### 4.2 Button·오류 패널(T-205)
+### 4.2 Button·오류 패널
 
-**Button** — D-09 계약. 루트 native `<button data-slot="button">`, 스피너 `data-slot="button-spinner"`. 포커스는 0.2.3부터 UX-G9.1 레시피 하나다: `focus-visible:outline-2`·`outline-offset-2`·`outline-kt-focus`, 테두리 색 변화·반투명 box-shadow ring·`outline-none`·`transition-all` 없음(outline은 transition 밖). 앱 전역 CSS 규칙은 [frontend-stack](frontend-stack.md) FS-7.8을 따른다.
-
-**TabsTrigger**도 0.2.4부터 Button과 같은 포커스 레시피다: `focus-visible:outline-2`·`outline-offset-2`·`outline-kt-focus` 하나만 그리고, 이전의 3px 반투명 ring·`outline-1 outline-ring`(두 번째 outline)·`border-ring` 테두리 색 변화·`transition-all`은 없다. 테두리는 상태와 무관하게 1px(`border`)이고 클릭·active 이동은 없다.
-
-**입력·선택 컨트롤**(`Input`·`Textarea`·`NativeSelect`·`SelectTrigger`·`Checkbox`·`Switch`·`AccordionTrigger`·`ScrollArea` viewport·링크 `Badge`)도 0.2.5부터 같은 레시피 하나다: `focus-visible:outline-2`·`outline-offset-2`·`outline-kt-focus`, `outline-none`·반투명 ring·`border-ring` 테두리 색 변화 없음. 선택 카드 `FieldLabel`은 포커스 표시를 따로 그리지 않고 내부 컨트롤의 outline만 보인다. `Checkbox`·`Switch`는 md 미만에서 `after` 터치 영역이 44px 이상이다(보이는 크기 불변).
-
-`VirtualTable` 선택 칸은 0.2.6부터 md 미만에서 44×44px·padding 0(`h-11`·`w-11`·`min-w-11`·`p-0`)이고 체크박스가 가운데에 놓여, 체크박스의 44px `after` 터치 영역이 칸과 일치한다(이웃 행·옆 칸과 겹침 없음). 칸은 positioned가 아니다. 데스크톱 행 높이·열 폭은 그대로다. `AccordionContent`는 `overflow: clip` + `overflow-clip-margin: 4px`로 잘라 안쪽 포커스 outline이 보인다. `DialogContent`가 닫기 버튼을 그리면 그 안의 `DialogTitle`이 오른쪽 `pr-7`을 비우고(소비자 `pr-*` 우선) `wrap-anywhere`로 줄바꿈한다.
-
-`DialogContent`·`AlertDialogContent`는 0.2.7부터 grid 칸 하나를 `minmax(0,1fr)`로 명시한다(같은 variant의 소비자 `grid-cols-*`가 대체, `unstyled` 제외). 자식은 모달 안쪽 폭에 맞고, 넓은 표는 `Table` 컨테이너가 자체 가로 스크롤을 맡는다. 앱 본문 안의 자기 grid·폭 없는 입력 넘침은 앱 몫이다. 내용 크기 폭(`w-fit`·`w-auto`) 모달은 지원하지 않는다.
+**Button** — `button[data-slot=button]`. `data-variant`, `data-size`가 붙고 처리 중이면 `data-loading`이 붙는다.
 
 | prop | 기본 | 계약 |
 |---|---|---|
-| `type` | `"button"` | 엔진과 무관하게 **명시** 기본. 폼 제출은 `type="submit"` 명시 |
-| `variant` | `"default"` | 7종: `default`·`outline`·`secondary`·`ghost`·`destructive`·`destructive-solid`·`link` |
-| `size` | `"default"` | 8종: `default`(36px)·`sm`(30px)·`icon`·`icon-sm` + deprecated alias `xs`·`lg`·`icon-xs`·`icon-lg`(1 minor 후 제거 예고) |
-| `loading` | `false` | `aria-disabled="true"` + `aria-busy="true"` + 스피너 + **포커스 유지**(native `disabled` 안 걺) + `onClick` 차단(`preventDefault`로 submit 차단). 라벨은 유지 |
-| `disabled` | `false` | native `disabled`. `loading`과 동시면 `nativeDisabled = disabled && !loading` |
-| `disabledReason` | — | 있으면 `title`로 노출. root `opacity` 흐림 금지(라벨 자식 래퍼 `opacity-55`) |
-| `render` | — | `useRender` 합성(`render={<Link/>}`). `asChild`는 없다 |
-| `nativeButton` | `true` | `render`로 비-button 요소를 줄 때 `false` |
+| `type` | `"button"` | 폼 제출은 `type="submit"`을 적는다 |
+| `variant` | `"default"` | `default`·`outline`·`secondary`·`ghost`·`destructive`·`destructive-solid`·`link` |
+| `size` | `"default"` | `default`(32px)·`xs`(24px)·`sm`(28px)·`lg`(36px)와 `icon`·`icon-xs`·`icon-sm`·`icon-lg`. 높이는 마우스 화면의 값이다. 손가락으로 누르는 화면에서는 모두 44px 이상이다([responsive-web](responsive-web.md) RW-4) |
+| `loading` | `false` | `aria-disabled`와 `aria-busy`를 달고 클릭과 제출을 막는다. native `disabled`를 걸지 않아 **초점이 남는다**. 스피너는 그리지 않는다. 라벨이나 아이콘은 앱이 바꾼다 |
+| `disabled` | `false` | native `disabled`. `loading`과 함께면 `loading`이 우선한다 |
+| `disabledReason` | — | `disabled`일 때 `title`로 보인다 |
+| `asChild` | `false` | 자식 요소(예: 링크)에 모양과 속성을 넘긴다. 이때 `type`은 붙이지 않는다 |
 
-회귀 위험(`ui` §3.1): pinvi 사용자 `Button`은 `loading`에 native disabled를 거는 반대 계약이므로 사용자 표면은 소비 대상이 아니다. base-ui `Button`의 `type` 기본 부여는 **미확인**이라 이 계약은 native 요소에서 명시로 보장한다(§10).
+`variant`가 `outline`이나 `ghost`인 단추에 `aria-pressed="true"`를 주면 눌림 모양이 보인다.
 
-**AppErrorPanel** — `props {error, reset?, standalone?}`(map·geo·ktdm 동일 시그니처). `<div role="alert" data-slot="app-error-panel">`, `standalone`이면 `h1` 아니면 `h2`. 행동 `다시 시도`(reset) / `이전 화면`(history back). chunk/RSC/network 오류는 같은 pathname에서 1회 hard reload(`sessionStorage` 키 `reloadStorageKey`, 기본 `"kt-error-reload"`, 후보). mono 상세는 `<details>`.
+**초점 표시** — `Button`, `TabsTrigger`, 입력과 선택 컨트롤, `AccordionTrigger`, `ScrollArea` viewport, 링크 `Badge`가 같은 모양을 쓴다. `focus-visible`일 때 2px outline을 2px 띄워 `outline-kt-focus` 색으로 그린다. 테두리 색을 바꾸거나 반투명 ring을 더하지 않고, 전환 효과에 outline을 넣지 않는다. 선택 카드 `FieldLabel`은 안쪽 컨트롤의 outline만 보인다. 앱의 전역 CSS는 [frontend-stack](frontend-stack.md) FS-7.8을 따른다.
 
-### 4.3 overlay·Table·Checkbox(T-206)
+**터치 영역** — `Checkbox`와 `Switch`는 보이는 크기를 그대로 두고 눌리는 자리만 44px로 넓힌다. `VirtualTable`의 선택 칸은 좁은 화면과 터치 화면에서 44×44px이라 이웃 칸과 겹치지 않는다.
 
-| 컴포넌트 | 부분(export) | 슬롯 | 계약 | 근거 |
-|---|---|---|---|---|
-| `Dialog` | `Dialog`, `DialogTrigger`, `DialogPortal`, `DialogBackdrop`, `DialogPopup`, `DialogViewport`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose` | `dialog-backdrop`, `dialog-popup`, `dialog-viewport`, `dialog-title`… | base-ui. `hasUnsavedInput`(`false`; `true`면 Esc·바깥 클릭으로 닫히지 않음), `viewportProps`(pass-through, `data-testid` 포함). 애니메이션 상태는 `data-starting-style`/`data-ending-style`/`data-open`. `DialogTitle`은 `h2`. 포커스 계약은 [ux-guide](ux-guide.md) UX-G4.8 | `ui` §3.4, D-09 |
-| `AlertDialog` | Dialog와 동형 + `AlertDialogClose` | `alert-dialog-*` | `Action/Cancel` 컴포넌트 없음 → `AlertDialogClose` + `Button` 조합. 취소 초기 포커스, 동사 라벨은 호출부 책임(UX-G4.6) | `ui` §3.4 |
-| `Popover` | `Popover`, `PopoverTrigger`, `PopoverPositioner`, `PopoverPopup`, `PopoverClose` | `popover-popup` | base-ui | |
-| `Tooltip` | `Tooltip`, `TooltipTrigger`, `TooltipPopup`, `TooltipProvider` | `tooltip-popup` | hover 800ms / focus 0ms 기본(`delay`) | `ux` G8.1 |
-| `Tabs` | `Tabs`, `TabsList`, `Tab`, `TabsPanel` | `tabs-list`, `tabs-tab`, `tabs-panel` | base-ui 이름(`Tab`/`Panel`). radix `Trigger/Content` 이름 없음 | `ui` §5.2 |
-| `Breadcrumb` | `Breadcrumb`(`<nav aria-label="breadcrumb">`), `BreadcrumbList`(`<ol>`), `BreadcrumbItem`, `BreadcrumbLink`(`render` 합성), `BreadcrumbPage`(`aria-current="page"`), `BreadcrumbSeparator`(`aria-hidden`) | `breadcrumb-*` | | `ux` G1.5 |
-| `HelpTip` | `HelpTip` | `help-tip` | `label` 필수 → `aria-label="도움말: {label}"`, 24px 박스 + `before:-inset-2` 40px 히트, tooltip + click popover. `mode`(`"tooltip-popover"`\|`"popover"`, 후보) | `ux` G8.1·C17 |
-| `Table` 계열 | `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption` | `table-container`(`<div>` 스크롤 컨테이너), `table`, `table-row`… | `containerClassName`, `containerStyle`, `containerTestId`; `TableHeader sticky`(`false`); `TableHead scope="col"` 기본; hover는 `data-clickable` 행만; 선택 열 `[&:has([data-slot=checkbox])]:pr-0`; Card 안에서는 테두리 flush | `ui` §3.2 |
-| `Checkbox` | `Checkbox` | native `<input type="checkbox" data-slot="checkbox">` | `checked`, `defaultChecked`, `indeterminate`(`false` → DOM `indeterminate` + `data-indeterminate`), `onCheckedChange(checked: boolean)`; 폼 직렬화는 native가 보장 | `ui` §3.4, D-09 |
+**AppErrorPanel**(`createAppErrorPanel({useRecovery, Button, render?})` / `app-error-panel`) — `error`, `reset?`, `standalone`(`false`), `inShell`(`false`). 루트는 `section[role=alert]`이고 제목은 `h1`이다. 단추는 `다시 시도`·`이전 화면`, 상세는 `<details>`(`오류 정보 보기`·`오류 정보 닫기`)다. 화면 파일을 못 받은 오류는 `createErrorRecovery({storagePrefix, …})` / `error-recovery`가 경로마다 한 번만 새로 고친다.
 
-### 4.4 DataTable·Pager(T-208)
+### 4.3 창·표
 
-**DataTable** — TanStack v8 헤드리스 + 표면. 루트는 `Table` 계열을 쓰므로 슬롯은 `table-container`·`table` + `data-table` 상태 슬롯.
+| 컴포넌트 | 부분(export) | 슬롯 | 계약 |
+|---|---|---|---|
+| `Dialog` | `DialogTrigger`, `DialogPortal`, `DialogOverlay`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`, `DialogClose` | `dialog-overlay`, `dialog-content`, `dialog-title` 등 | `DialogContent`: `size`(`md`; `sm`·`lg`·`xl`·`2xl`·`full`), `showCloseButton`(`true`), `overlayProps?`, `unstyled`(`false`). `Dialog`: `backDismiss`(`false`). 초점 계약은 [ux-guide](ux-guide.md) UX-G4.8 |
+| `AlertDialog` | Dialog와 같은 부분과 `AlertDialogMedia`, `AlertDialogAction`, `AlertDialogCancel` | `alert-dialog-*` | `size`(`default`, `sm`). `Cancel`의 기본 모양은 `outline`. 첫 초점은 취소에 있다. 동사 라벨은 부르는 쪽이 정한다(UX-G4.6) |
+| 확인 창 / `confirm-dialog` | `createConfirmDialog`, `usePanelConfirm`, `TriggerConfirm`, `ControlledConfirm` | `alert-dialog-*` | 취소 라벨 기본은 `취소`. `createConfirmDialog`와 `usePanelConfirm`은 `confirmLabel`에 `확인`·`예`·`OK` 같은 말을 받지 않는다. 개발 중에는 오류를 내고 운영에서는 `진행`으로 바꾼다. 어느 것을 쓸지는 앱이 정한다 |
+| `Popover` | `PopoverTrigger`, `PopoverAnchor`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription` | `popover-*` | `align`(`center`). `backDismiss`는 §4.10 |
+| `Tooltip` | `TooltipProvider`, `TooltipTrigger`, `TooltipContent` | `tooltip-*` | `TooltipProvider`의 `delayDuration` 기본은 `0`이다 |
+| `Tabs` | `TabsList`, `TabsTrigger`, `TabsContent` | `tabs-list`, `tabs-trigger`, `tabs-content` | `orientation`(`horizontal`), `TabsList` `variant`(`default`) |
+| `Breadcrumb` | `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`(`asChild`), `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis` | `breadcrumb-*` | `BreadcrumbPage`는 `aria-current="page"` |
+| `HelpTip`, `ClickHelpTip` / `help-tip` | 같음 | `popover-*`, `tooltip-*` | 이름은 `도움말: {label}`. 마우스를 올리거나 초점이 가면 tooltip, 누르면 popover다. `ClickHelpTip`은 누를 때만 열린다. 겉모양과 초점 정책은 `createHelpTip`으로 바꾼다 |
+| `Table` 계열 | `TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption` | `table-container`(스크롤 상자), `table`, `table-row` 등 | 스크롤 상자는 `role="group"`, `tabIndex=0`이고 이름은 `{표 이름} (가로 스크롤)`이나 `표 가로 스크롤`이다. `containerClassName`·`containerStyle`·`containerTestId` 등으로 바꾼다. `TableHeader` `sticky`(`false`), `TableHead`는 `scope="col"` |
+
+`DialogContent`와 `AlertDialogContent`의 자식은 창 안쪽 폭에 맞는다. 넓은 표는 `Table`의 스크롤 상자가 맡는다. 폭을 내용에 맞추는 창(`w-fit`, `w-auto`)은 지원하지 않는다. `DialogContent`가 닫기 단추를 그리면 `DialogTitle`이 오른쪽을 비운다. `AccordionContent`는 안쪽 초점 표시가 잘리지 않는다.
+
+### 4.4 VirtualTable·Pager
+
+**VirtualTable** / `virtual-table` — TanStack Table 위의 표다. `DataTable`과 `DataTableClampCell`은 같은 부품의 다른 이름이다.
 
 | 영역 | prop(기본) | 계약 |
 |---|---|---|
-| 컬럼 | `columns: ColumnDef<TData, unknown>[]` + `meta: {align, wrap, className, headerClassName, cellClassName, headerStyle}` | 우측 정렬은 `meta.align: "right"` + `tabular-nums` |
-| 정렬 | `manualSorting`(**`true`**), `sorting`/`onSortingChange`(제어형) 또는 내부 상태, `initialSorting`, `enableSortingRemoval`(TanStack 기본값 유지; 서버 정렬 목록은 `false` 권장), `enableMultiSort`(`false`) | `manualSorting: false`일 때만 `getSortedRowModel`. 헤더 버튼 `aria-sort`, `h-7`(micro-control 예외), 글리프 `aria-hidden`, `sortTestIdPrefix`(있으면 `data-testid="{prefix}-sort-{column.id}"`) |
-| 선택 | `enableRowSelection`(`false`; `boolean \| (row) => boolean`), `rowSelection`/`onRowSelectionChange`, `rowSelectionLabel(row)`, `renderBulkActions(selected)` | 체크박스 `aria-label="{rowSelectionLabel} 선택"`, bulk 바 `role="region" aria-label="선택 작업"` |
-| 가상화 | `virtualized`(`false`), `estimateRowSize`(40), `overscan`(12), `stickyHeader`(`false`), `containerStyle`(고정 높이 필수) | 가상 경로는 `display: grid` + `role="table"/"rowgroup"/"row"/"columnheader"/"cell"` 명시 + `aria-rowcount`; `rowTestId`는 가상 경로에도 부착 |
-| 4상태 | `isLoading`(`false`) → skeleton 행 × `skeletonRowCount`(6) + 컨테이너 `aria-busy="true"` + sr-only `불러오는 중…`; `isError`/`error`/`errorTitle`/`errorState`/`onRetry`(Promise면 버튼 `loading`) → `Alert variant="destructive"` + `다시 시도`; `emptyMessage`(`"항목이 없습니다."`)/`emptyState{title, description, action, icon}` → `EmptyState`; data | 순서: loading > error > empty > data |
-| 행 | `onRowClick`(Enter/Space, `tabIndex=0`, `data-clickable`), `isRowActive(row)` → `data-state="selected"`, `rowTestId(row)`, `rowIdentity(row)` | `aria-selected` 없음 |
-| 접근성 | `ariaLabel`(→ `<caption>` 또는 `aria-label`), `containerTestId` | 스크롤 컨테이너 `tabIndex=0` + 이름 |
-| 미포함 | 검색 툴바·`getSearchText`·`rowHeader`(geo `VirtualTable` 잔류)·`mobileCard`(pinvi 어댑터 잔류)·페이지네이션(별도) | `ui` §3.3, D-09 |
+| 컬럼 | `columns`와 `meta: {align, wrap, rowHeader, className, headerClassName, cellClassName, headerStyle}` | 숫자와 시각은 `meta.align: "right"` |
+| 정렬 | `manualSorting`(**`true`**), `sorting`·`onSortingChange`, `initialSorting`(`[]`), `enableSortingRemoval`(`true`) | 전체 자료를 가진 목록만 `manualSorting={false}`로 화면에서 정렬한다. 정렬할 수 있는 머리 칸에 `aria-sort`가 붙는다. `sortButtonTestIdPrefix`가 있으면 단추의 testid는 `{prefix}{열 id}`다 |
+| 선택 | `enableRowSelection`(`false`, 행마다 정하는 함수도 받음), `rowSelection`·`onRowSelectionChange`, `rowSelectionLabel?`, `renderBulkActions?` | 체크박스 이름은 `{행 이름} 선택`이고 `rowSelectionLabel`이 없으면 `행 선택`, 머리 칸은 `전체 선택`이다. 고른 행이 있으면 `bulk-actions[role=region]` 이름 `선택 항목 작업` |
+| 가상화 | `virtualized`(`false`), `estimateRowSize`(`40`), `overscan`(`12`), `stickyHeader`(`false`), `height?` | 켜면 `role="table"`·`rowgroup`·`row`·`columnheader`·`cell`과 `aria-rowcount`·`aria-rowindex`를 직접 단다. 높이를 정해야 한다 |
+| 상태 | `isLoading`, `skeletonRowCount`(`6`), `isError`·`error`·`errorTitle`·`errorState`·`onRetry`, `emptyMessage`(`"데이터가 없습니다."`)·`emptyState` | 오류를 먼저 본다. 로딩은 표에 `aria-busy`를 단다. 오류 제목 기본은 `목록을 불러오지 못했습니다`, `onRetry`가 있으면 `다시 시도`가 보이고 Promise가 끝날 때까지 잠긴다 |
+| 행 | `onRowClick`(Enter·Space 포함), `isRowActive` → `data-state="selected"`, `rowTestId`, `rowIdentity`, `renderRowDetails` | `aria-selected`를 달지 않는다 |
+| 이름 | `ariaLabel`, `caption`, `containerTestId`, `tableTestId`, `tableSlot`(`"table"`) | 스크롤 상자는 §4.3 `Table`과 같다 |
 
-**OffsetPager / CursorPager** — `<nav data-slot="pager" aria-label="{labelPrefix} 페이지 이동">`. 버튼 접근성 이름 `"{labelPrefix} 첫 페이지"`·`이전`·`다음`·`마지막 페이지`, 요약 `페이지 n / m · 총 N건`(Cursor는 `총` 생략 가능), 경계 native `disabled`, 전환 중 `Button loading`(포커스 유지), `framed`(`false`), page-size 선택은 pager 안(`pageSizeOptions`).
+검색 도구 줄, 카드 보기, 페이지 이동은 들어 있지 않다.
 
-### 4.5 복사·JSON·상세·상태(T-209)
+**OffsetPager·CursorPager**(`createPaginationBar` / `pagination-bar`) — `nav[data-slot=pager]`. 이름은 `{navAriaPrefix 또는 ariaPrefix} pagination {placement}`에서 있는 것만 잇는다. 단추에 보이는 글은 `첫 페이지`·`이전`·`다음`·`마지막 페이지`, 접근성 이름은 `첫 페이지`·`이전 페이지`·`다음 페이지`·`마지막 페이지` 앞에 `ariaPrefix`를 붙인 것이다. 요약은 `페이지 n / m · 총 N건`이다. 끝에 있는 단추는 `disabled`, 읽는 중에는 `loading`이라 초점이 남는다. 한 쪽에 몇 건을 볼지는 앱이 따로 둔다.
 
-| 컴포넌트 | 루트·슬롯 | prop(기본) | 계약 |
+### 4.5 복사·JSON·상세·상태
+
+모두 조립 함수다. 앱의 `Button`, `Link`, 알림, 상태 사전을 한 번 연결한다.
+
+| 컴포넌트 | 슬롯 | prop(기본) | 계약 |
 |---|---|---|---|
-| `CopyButton` | `<button data-slot="copy-button">` | `value`, `label`, `onNotify?` | `aria-label="{label} 복사"`; 성공 = 아이콘 스왑 1200ms + sr-only `aria-live="polite"` `복사됨`; 실패·비보안 컨텍스트 = 인라인 상태(`data-state="error"\|"unsupported"`) + `onNotify` 호출 |
-| `JsonViewer` | `<pre data-slot="json-viewer">` | `value`, `maxHeight`(`"md"`; `sm`/`md`/`lg`), `tone?`(`"destructive"`), `copyable`(`false`) | mono 12px(`text-kt-2xs`), 빈 값 `—` |
-| `DetailList` | `<dl data-slot="detail-list">` | `items[{label, value, mono?, copyable?, href?, help?, numeric?}]`, `layout`(`"stacked"`\|`"inline"`), `columns`(1) | 라벨 열 8rem, `—` null glyph, `numeric`은 우측 + `tabular-nums`, `help` → HelpTip, `copyable` → CopyButton(`onNotify` 전달) |
-| `StatusBadge`, `LevelBadge`, `HttpStatusBadge`, `LiveBadge` | `<span data-slot="status-badge" data-tone>` | `tone: StatusTone`, `label`; 사전 주입형(`labels`/`tones` prop 또는 `StatusLabelProvider`) | dot(`aria-hidden`) + 텍스트; `LiveBadge`는 `role="status" aria-live="polite"`; `HttpStatusBadge` mono + 2xx neutral/3xx info/4xx warning/5xx destructive. `statusLabel()` 사전은 앱 소유 |
+| `CopyButton`(`createCopyButton`) | `data-state="copied"` | `value`, `label`(`"값"`) | 이름은 `{label} 복사`. 성공하면 1.2초 동안 아이콘이 바뀌고 sr-only로 `복사됨`을 알린다. 실패나 보안 연결이 아닌 곳에서는 앱이 넘긴 `feedback.error`나 `feedback.info`를 부른다 |
+| `JsonViewer`(`createJsonViewer`) | `json-viewer` | `value`, `maxHeight`(`"md"`; `sm`·`lg`), `tone`(`"default"`; `destructive`), `copyable`(`false`), `aria-label?` | 값이 없으면 앱이 정한 빈 값 글자 |
+| `DetailList`(`createDetailList`) | `detail-list` | `items[{label, value, mono?, copyable?, href?, help?, numeric?}]`, `layout`(`"stacked"`; `inline`), `columns`(`"auto"`; `1`·`2`) | `dl`. 값이 없으면 빈 값 글자. `copyable`은 글자와 숫자에만 단추를 단다 |
+| `StatusBadge`, `LevelBadge`, `SeverityBadge`, `HttpStatusBadge`, `LiveBadge`(`createStatusBadges`) | `data-tone` | `status`(또는 `level`·`code`·`state`), `tone?`, `label?`, `hideDot`(`false`) | 점과 글을 함께 쓴다. `LiveBadge`는 `role="status"`와 `aria-live="polite"`. 상태의 이름과 색은 앱의 사전이 정한다 |
 
-### 4.6 헤더·스킵 링크·폼(T-210)
+### 4.6 폼
 
-| 컴포넌트 | 루트·슬롯 | prop(기본) | 계약 |
-|---|---|---|---|
-| `AdminPageHeader` | `<header data-slot="admin-shell-header">` | `title`, `description?`, `section?`, `breadcrumbs?[{label, href?}]`, `help?`, `meta?`, `actions?` | ADR-021로 대체: 페이지 제목·설명·동작은 §4.7 `AdminTopBar` 한 줄 상단 바가 만든다. 이 행은 T-210 계획 기록으로 남긴다 |
-| `AdminSkipLink` | `<a data-slot="skip-link">` | `targetId`(`"main-content"`) | 문구 `본문으로 건너뛰기`. `<main id={targetId} tabIndex={-1}>`는 앱이 렌더 |
-| `AdminRailGrid` | `<div data-slot="admin-rail-grid">` | `rail`(ReactNode) | `xl:grid-cols-[minmax(0,1fr)_var(--kt-rail)]`, 그 아래는 1열 |
-| `FormFieldInput`, `FormSelect`, `FormTextArea` | `data-slot="form-field"` | `label`, `hint?`, `error?`, `required?`, `help?`, `reserveMessage`(`true`) | 라벨 위 · 컨트롤 · 메시지 슬롯 1개 예약(error가 hint 대체), `aria-describedby`는 표시 중 메시지만, required `*` `aria-hidden` + 접근성 이름 보정 |
-| `validateForm` (`form-validation`) | 헤드리스 | `rules[]` | `{errors, firstErrorField}`; 규칙 순서 = 포커스 순서 |
+| 컴포넌트 | 계약 |
+|---|---|
+| `createFormFields({Input, HelpTip, FieldMessage})` / `shared-fields` | `FormField`, `FormSelect`, `FormTextArea`를 만든다. `label`, `hint?`, `help?`, `error?`, `required?`, `reserveMessage`(`true`). 라벨은 위, 메시지는 아래 한 자리이고 오류가 안내를 대신한다. 오류가 있으면 `aria-invalid`, `aria-describedby`는 지금 보이는 메시지만 가리킨다. 필수 표시 `*`는 접근성 이름에 들어가지 않는다 |
+| `useFieldIds`, `useFieldFeedback`, `describedBy` / `shared-fields` | 앱이 직접 그린 입력 칸에 같은 연결을 준다 |
 
-셸 골격은 §4.7 `AdminShell`이 제공하고(ADR-021), nav 항목·로그아웃·RBAC 구성과 `ConfirmDialog` 엔진 선택은 앱 소유다. 공용 `LoginForm`·로그인 오류/상태 슬롯의 마크업 계약은 T-214에서 패키지로 제공하며, endpoint·IdP·redirect·세션 왕복은 앱이 주입한다([ADR-015](../adr/015-common-shared-systems-scope.md), T-214·T-312). 셸·기준선 템플릿 채널은 T-211에서 별도로 다룬다.
+폼 검증(`validateForm`)은 공용으로 두지 않는다([ADR-020](../adr/020-python-ui-scope-after-resurvey.md) #13). 페이지 제목, 본문으로 건너뛰기, 로그아웃 자리는 §4.7 `AdminShell`이 맡는다([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md)). 메뉴 항목과 권한은 앱이 정한다.
 
-### 4.7 로그인·탐색 메뉴(T-215 개발 후보)
-
-사용자 요청에 따른 선행 구현이며 정식 릴리스 gate는 [T-215](../tasks/T-215-shared-login-menu.md)와 T-214를 따른다. T-201의 전체 프리미티브 계획을 완료로 바꾸지 않는다.
+### 4.7 로그인·탐색 메뉴·셸
 
 | export/subpath | 공개 계약 |
 |---|---|
@@ -161,7 +158,7 @@
 | `AdminLoginPage` / `login-form` | `LoginForm`에 관리자 로그인 요청과 이동을 더한 화면. `brand` 필수. `railService`를 넘기면 `admin-login-rail`(메뉴 자리)과 `login-submit`이 그 서비스의 메뉴 색을 쓰고 `login-brand`는 폼 밖 메뉴 자리에 한 번만 나온다. 생략하면 색과 배치가 그대로다. |
 | `LoginError` / `login-error` | `error`·`id` 선택. 항상 존재하는 `p[role=alert][aria-atomic=true]`, 빈 오류도 슬롯 유지. |
 | `LoginStatus` / `login-status` | `status` 필수: checking / authenticated / unauthenticated. `userLabel` 선택. `p[role=status]`에 `data-state`를 표시한다. 인증 판정은 소비자 책임. |
-| `AppMenu` / `app-menu` | `groups[{id,label?,items}]` 필수. 항목은 `{id,label,href,exact?}` 또는 `{id,label,onSelect}`, 공통 `icon?`·`hint?`·`disabled?`. `pathname` 기본 `/`, `activeItemId` 미지정이면 경계가 맞는 최장 경로 하나, null이면 비활성. `label` 기본 `주 메뉴`, `testId`, `linkComponent` 선택. `orientation`(기본 `responsive` = lg 미만 가로·이상 세로, `vertical`, `horizontal`)과 `compact`(기본 false, `vertical`에서만 라벨을 sr-only로 두고 `title`과 아이콘(없으면 첫 글자)만 표시)는 0.2.3에 더했으며, 명시하지 않으면 `AdminShell`의 rail·drawer가 `AppMenuLayoutContext`로 정한다. 명시했을 때만 `nav[data-orientation]`이, 접힘일 때만 `[data-compact]`가 붙는다. native nav/ul/a/button, 활성 링크 `aria-current=page`+tint+2px mark, 버튼 type=button. disabled 링크는 href 없는 `span[role=link][aria-disabled=true]`, 버튼은 native disabled. `hint`·icon은 접근성 이름에서 제외. 라벨만 접근성 이름이다. |
+| `AppMenu` / `app-menu` | `groups[{id,label?,items}]` 필수. 항목은 `{id,label,href,exact?}` 또는 `{id,label,onSelect}`, 공통 `icon?`·`hint?`·`disabled?`. `pathname` 기본 `/`, `activeItemId` 미지정이면 경계가 맞는 최장 경로 하나, null이면 비활성. `label` 기본 `주 메뉴`, `testId`, `linkComponent` 선택. `orientation`(기본 `responsive` = lg 미만 가로·이상 세로, `vertical`, `horizontal`)과 `compact`(기본 false, `vertical`에서만 라벨을 sr-only로 두고 `title`과 아이콘(없으면 첫 글자)만 표시)를 적지 않으면 `AdminShell`의 rail·drawer가 `AppMenuLayoutContext`로 정한다. 명시했을 때만 `nav[data-orientation]`이, 접힘일 때만 `[data-compact]`가 붙는다. native nav/ul/a/button, 활성 링크 `aria-current=page`+tint+2px mark, 버튼 type=button. disabled 링크는 href 없는 `span[role=link][aria-disabled=true]`, 버튼은 native disabled. `hint`·icon은 접근성 이름에서 제외. 라벨만 접근성 이름이다. |
 | `sanitizeLocalPath` / `navigation` | 루트 기준 로컬 경로만 허용하고 외부·역슬래시·제어문자·경계 문자 인코딩·중첩 인코딩을 `/`로 치환한다. 안전한 pathname/query/hash는 URL 정규화 후 유지. 소비자가 성공 이동에 반환된 경로를 사용한다. |
 | `getActiveMenuItemId` / `navigation` | query/hash 없는 로컬 href만 자동 판정한다. 루트는 정확 일치, exact=true 항목은 하위 경로에 활성화하지 않는다. 동률은 첫 항목. hash/query 상태는 앱이 `activeItemId`로 주입. |
 | `AdminShell` / `admin-shell` | `menu`(ReactNode, 보통 `AppMenu`) 필수. `area?`·`title?`·`description?`·`descriptionTitle?`·`actions?`는 상단 바 기본값. `brand?`·`railFooter?`는 ReactNode 또는 `({collapsed,inDrawer})=>ReactNode`. 접힌 rail에서는 함수형 `brand`만 그린다. `navigationKey?`(바뀌면 drawer 닫힘·본문 포커스), `collapsible`(true), `collapsedStorageKey?`(값 `"true"`/`"false"`; 기존 값이 `"1"`/`"0"`이면 그 형식을 읽고 유지), `defaultCollapsed`(false), `fillViewport`(false), `mainId`(`main-content`), `labels?`(메뉴 열기·메뉴 닫기·메뉴·본문으로 건너뛰기·메뉴 접기·메뉴 펼치기), `className`·`railClassName`·`drawerClassName`·`mainClassName`·`testId`. lg 이상 rail 16rem/접힘 4rem, 미만은 메뉴 버튼(Radix Dialog Trigger: `aria-expanded`·`aria-controls`·`aria-haspopup=dialog`)과 좌측 drawer(`role=dialog`, 이름 `labels.menu`). drawer 안 링크·동작 클릭(수정 키·새 창 제외)과 lg 전환에서 닫는다. `<main id tabIndex=-1>`과 skip link를 렌더한다. |
@@ -174,7 +171,7 @@
 
 메뉴 ID는 그룹 내 및 항목 전체에서 유일해야 한다. 그룹/항목/권한/경로/로그아웃 정책은 소비자 소유다. `AppMenu`의 기본 반응형 배치는 lg 미만에서 가로 strip, lg 이상에서 세로 rail이다. 관리자 화면은 [ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md)에 따라 `AdminShell` 안에서 rail·drawer의 세로 목록으로 쓴다. 최신 Next App Router에서는 client adapter가 Link와 콜백을 주입하고 서버는 `navigation` subpath만 직접 import할 수 있다. 스타일·통합 사용법은 [패키지 안내](../../packages/ui/README.md)를 따른다.
 
-### 4.8 Dagster 운영 표시(T-216 개발 후보)
+### 4.8 Dagster 운영 표시
 
 `DagsterOperations`와 `dagster-operations` subpath는 동일 컴포넌트를 제공한다.
 필수 props는 `snapshot`(null 허용), `onRefresh`, `runUrl`, `scheduleUrl`이다.
@@ -244,26 +241,22 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 ## 5. 문구 사전
 
-**UC-4 (MUST)** 아래 문자열은 계약이며 변경은 파괴 항목이다. 소비자 e2e는 이 문구를 그대로 단언할 수 있다.
+**UC-4 (MUST)** 아래 문자열은 계약이며 변경은 파괴 항목이다. 소비자 e2e는 이 문구를 그대로 단언할 수 있다. 절마다 따로 적은 문구도 같다.
 
-| 키 | 문구 | 사용처 |
-|---|---|---|
-| `loading` | `불러오는 중…` | DataTable sr-only(pinvi e2e 잠금) |
-| `copied` | `복사됨` | CopyButton sr-only live |
-| `copyLabel` | `{label} 복사` | CopyButton `aria-label` |
-| `empty` | `항목이 없습니다.` | DataTable `emptyMessage` 기본 |
-| `retry` | `다시 시도` | DataTable 오류, AppErrorPanel |
-| `back` | `이전 화면` | AppErrorPanel |
-| `pager.first/prev/next/last` | `첫 페이지` / `이전` / `다음` / `마지막 페이지` | Pager 접근성 이름(`labelPrefix` 앞에 붙음) |
-| `pager.summary` | `페이지 {n} / {m} · 총 {N}건` | Pager 요약 |
-| `pager.nav` | `{labelPrefix} 페이지 이동` | Pager `<nav aria-label>` |
-| `help` | `도움말: {label}` | HelpTip `aria-label` |
-| `select` | `{label} 선택` | DataTable 행 체크박스 |
-| `bulk` | `선택 작업` | bulk 바 `aria-label` |
-| `skip` | `본문으로 건너뛰기` | AdminSkipLink |
-| `null` | `—` | 값 없음 glyph(DetailList·StatStrip·JsonViewer) |
+| 문구 | 사용처 |
+|---|---|
+| `복사됨`, `{label} 복사` | CopyButton의 sr-only 안내와 이름 |
+| `데이터가 없습니다.` | VirtualTable `emptyMessage` 기본 |
+| `목록을 불러오지 못했습니다`, `다시 시도` | VirtualTable 오류 |
+| `다시 시도`, `이전 화면` | AppErrorPanel |
+| `첫 페이지`, `이전 페이지`, `다음 페이지`, `마지막 페이지` | Pager 단추의 접근성 이름(`ariaPrefix`가 앞에 붙는다) |
+| `페이지 {n} / {m} · 총 {N}건` | Pager 요약 |
+| `도움말: {label}` | HelpTip 이름 |
+| `전체 선택`, `행 선택`, `{행 이름} 선택`, `선택 항목 작업` | VirtualTable 선택 |
+| `취소` | 확인 창의 취소 기본 |
+| `본문으로 건너뛰기`, `메뉴 열기`, `메뉴 닫기` | AdminShell |
 
-문구는 한국어 고정이며 i18n 훅은 두지 않는다(D-32). geo `emptyHint` 기본 `결과가 없습니다.`는 소비자가 `emptyMessage`로 넘긴다.
+값이 없을 때의 글자(보통 `—`)는 앱이 조립 함수에 넘긴다. 문구는 한국어 고정이며 i18n 훅은 두지 않는다.
 
 ## 6. heading 구조
 
@@ -271,77 +264,39 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 | 위치 | heading | 제어 |
 |---|---|---|
-| 페이지 제목 | `h1` — `AdminTopBar`(`AdminShell` 상단 바)만 만든다(ADR-021) | — |
-| 섹션 | `SectionCard` `h{headingLevel}`(기본 `2`) | `headingLevel` |
-| 카드 | `CardTitle` `role="heading" aria-level`(기본 2) | `headingLevel`(후보) |
-| 다이얼로그 | `DialogTitle`/`AlertDialogTitle` = `h2` | — |
-| 빈 상태·오류 패널 | `EmptyState` title은 heading 아님; `AppErrorPanel`은 `standalone ? h1 : h2` | `standalone` |
-| 상세 리스트·통계 | `dl`/`dt`(heading 아님) | — |
+| 페이지 제목 | `h1`. `AdminTopBar`(`AdminShell` 상단 바)만 만든다([ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md)) | — |
+| 섹션 | `AdminSectionCard`, `SettingsSection`: 기본 2단계 | `headingLevel` |
+| 창 | `DialogTitle`·`AlertDialogTitle`·`DetailSheetTitle` = `h2` | — |
+| 빈 상태 | `EmptyState`의 제목은 heading이 아니다 | — |
+| 오류 패널 | `AppErrorPanel` = `h1`. 페이지를 대신할 때 쓴다 | — |
+| 상세 목록·통계 | `dl`/`dt` | — |
 
-한 페이지에 `h1`은 하나, 레벨을 건너뛰지 않는다. 접근성 이름에 배지·운영 정보를 넣지 않는다([ux-guide](ux-guide.md) UX-G1.9).
+한 페이지에 `h1`은 하나이고 레벨을 건너뛰지 않는다. 접근성 이름에 배지와 운영 정보를 넣지 않는다([ux-guide](ux-guide.md) UX-G1.9).
 
-## 7. geo·pinvi·map e2e 셀렉터 대응표
+## 7. 앱별 셀렉터 대응
 
-**UC-6 (SHOULD)** 소비자 e2e가 잠근 셀렉터와 공통 계약의 대응이다. 이관 PR은 이 표대로 셀렉터를 바꾸거나, 전환 기간에 기존 클래스(`className`)를 그대로 넘겨 두 셀렉터가 모두 잡히게 한다. 대응 없음은 앱 잔류다.
+**UC-6** 종료. 앱의 옛 셀렉터를 공용 이름으로 옮기던 표였다. 앱이 1.x를 채택해 더 쓰지 않는다. 처음 표는 [2026-09 조사](../survey/cross/ui-components.md)에 근거가 남아 있다.
 
-| 앱 | 기존 셀렉터·계약(사실) | 공통 대응 | 비고 |
-|---|---|---|---|
-| geo | `section.panel .panel-header h2`, `[data-ui="panel"]` | `section[data-slot="section-card"] [data-slot="section-card-header"] h2` | `Panel` → `SectionCard`(`className="panel"` 유지 가능). e2e 40 스펙 회귀 주의(`inv/geo` §9) |
-| geo | `pre.json-box` | `pre[data-slot="json-viewer"]` | `JsonBlock` → `JsonViewer`(`copyable`) |
-| geo | `span.status` + `severityClass` `ok/warn/error` | `span[data-slot="status-badge"][data-tone]` | tone 매핑 `ok→success`, `warn→warning`, `error→destructive`; `CANCELLED` 보류 |
-| geo | `.vtable-*`, `VirtualTable as="grid"` 검색 툴바·`rowHeader` | 대응 없음 | `VirtualTable` 잔류(D-09) |
-| geo | `<Button asChild>` 12곳, `*Trigger asChild` 5곳 | `render={…}` | T-444 |
-| geo | `AlertDialogAction/Cancel`, `TabsTrigger/Content`, `DialogPortal/Overlay/Content`, `data-[state=open]` | `AlertDialogClose + Button`, `Tab/TabsPanel`, `DialogBackdrop/Popup`, `data-open`·`data-starting-style` | `ui` §5.2 |
-| geo | `.skip-link`, `data-sidebar-collapsed` | `[data-slot="skip-link"]`, 셸은 앱 잔류 | |
-| pinvi | `data-testid="admin-table-scroll"` | `containerTestId="admin-table-scroll"` | `AdminTable` 어댑터가 전달 |
-| pinvi | `data-testid="admin-table-sort-<key>"` | `sortTestIdPrefix="admin-table"` | 후보 |
-| pinvi | `data-testid="admin-mobile-cards"` | 대응 없음 | `mobileCard`는 어댑터 잔류([responsive-web](responsive-web.md) §10) |
-| pinvi | sr-only `불러오는 중…` | §5 `loading` 동일 문구 | |
-| pinvi | `#admin-main-content` | `AdminSkipLink targetId="admin-main-content"` | |
-| pinvi | `data-pv-surface="admin"`, `data-mobile-layout` | `data-kt-surface` 병존, 앱 속성 유지 | |
-| pinvi | `Dialog hasUnsavedInput`, `viewportProps.data-testid` | 동일 이름으로 흡수 | §8 |
-| map | `#main-content`, `data-slot="admin-shell-rail/header/main"`, `localStorage kor-travel-map:sidebar-collapsed` | 셸은 앱 잔류(템플릿 T-211), `AdminPageHeader`는 `admin-shell-header` 슬롯 유지 | |
-| map | `[data-slot="button-spinner"]`, `[data-slot=table-container]`, `[role=checkbox]` 선택 열 | 동일 슬롯; 선택 열은 `[data-slot=checkbox]`로 교체(T-412, 호출부 3파일) | `ui` §3.2 |
-| map | pager 접근성 이름 `"{prefix} 첫 페이지"`, `rowSelectionLabel` | 동일 | |
-| ktdm | `data-slot="admin-shell-rail/header/main"`, `skip-link` | 동일 이름 | 셸은 앱 잔류 |
+## 8. 앱 확장의 흡수
 
-## 8. pinvi 확장의 흡수
-
-**UC-7 (MUST)** pinvi가 이식하면서 추가한 확장 중 공통 계약으로 흡수하는 것과 앱 잔류로 두는 것(`ui` §3.3·§7-6).
-
-| 확장 | 흡수 | 위치 |
-|---|---|---|
-| `Dialog.hasUnsavedInput`, `Dialog.viewportProps` | **흡수** | §4.3 |
-| `Table.containerStyle`, `containerTestId`, `TableHeader.sticky`, `th scope="col"`, `data-clickable` hover | **흡수** | §4.3 |
-| `DataTable.initialSorting`, `enableSortingRemoval`, `rowTestId`(가상 경로 포함), `stickyHeader`, `noUncheckedIndexedAccess` 가드, `meta.headerStyle` | **흡수** | §4.4 |
-| sr-only `불러오는 중…` | **흡수** | §5 |
-| `data-pv-surface` 토큰 스코프 | 병존(앱 속성), 공통은 `data-kt-surface` | §3 |
-| `AdminTable`(`manualSorting=false`, `serverSort`, `virtualizeThreshold`, `maxHeight`, `mobileCard`), `AdminPage`/`Section`/`FilterBar` 어댑터, `DataTable.tsx` shim | 앱 잔류 | pinvi 소유 |
-| Checkbox native + `forwardRef` | native는 흡수, `forwardRef`는 React 19 ref prop으로 대체 | §4.3 |
-| 사용자 UI(`ui/Button`, `ui/Dialog`, `ui/ConfirmDialog`) | 소비 대상 아님 | D-29 |
+**UC-7** 종료. 이식할 때 더한 확장을 흡수할지 정하던 표였다. 흡수한 것은 §4에 있다.
 
 ## 9. 버전 규칙과 파괴 항목
 
-**UC-8 (MUST)** D-31과 ADR-026 결정의 적용이다. 릴리스 절차는 [release runbook](../runbooks/release.md), 버전 레지스트리는 [versions.md](versions.md).
+**UC-8 (MUST)** [ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)의 적용이다. 릴리스 절차는 [release runbook](../runbooks/release.md), 버전 레지스트리는 [versions.md](versions.md).
 
 | 구분 | 항목 | 버전 |
 |---|---|---|
 | 파괴(minor) | 토큰 이름·의미 변경, `data-slot` 이름 변경·삭제, testid prop 이름 변경, §5 문구 변경, prop 기본값 변경(예: `manualSorting`·`type`·`headingLevel`·`emptyMessage`), 정렬 모드 의미 변경, export 이름 변경·삭제, CSS 파일 경로 변경, peer 범위 축소, deprecated alias 제거, heading 레벨 변경 | `1.N+1.0`. CHANGELOG `### Breaking` + 이관 절 필수. rc 대신 발행 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)) |
 | 비파괴(patch 이상) | 선택 prop 추가, 새 컴포넌트·subpath 추가, 슬롯 **추가**, variant 추가, 내부 클래스·DOM 깊이 변경, 버그 수정(계약 유지) | `1.N.M+1`(additive). 파괴 변경과 함께면 minor |
 | 폐기 | 토큰 이름·prop 폐기는 1 minor 동안 alias·경고 유지 후 다음 minor에서 제거 | 예고 → 제거 |
-| 독립 버전 | tokens·ui·py는 독립 버전. ui는 `@kor-travel/tokens`의 호환 minor 하나를 peer | 구체적 호환 조합은 [packages](../architecture/packages.md) UI 절·ADR-013 |
+| 독립 버전 | tokens·ui·py는 독립 버전. ui는 `@kor-travel/tokens`의 정확한 버전 하나를 peer로 요구한다 | 조합은 [packages](../architecture/packages.md)에 있다 |
 
 파괴 항목 여부가 애매하면 파괴로 본다. 소비자 e2e·계약 테스트가 먼저 깨지도록 계약 테스트(§11)를 유지한다.
 
-## 10. base-ui 미확인 3건(릴리스 차단)
+## 10. 엔진 미확인 항목
 
-**UC-9 (MUST)** 아래 3건은 T-201에서 base-ui 소스로 확인하기 전 릴리스하지 않는다(D-09).
-
-| # | 미확인 | 이 계약의 대응 |
-|---|---|---|
-| 1 | base-ui `Button`이 `type="button"`을 기본 부여하는지(pinvi 주석 근거만) | native `<button>`에 명시 기본이므로 엔진과 무관. 확인 결과는 evidence로 기록 |
-| 2 | base-ui `Checkbox`가 폼 제출 시 hidden input을 두는지 | native `<input>` 채택으로 회피 |
-| 3 | base-ui Toast API | 토스트는 앱 소유. `onNotify` 주입만 |
+**UC-9** 철회([ADR-020](../adr/020-python-ui-scope-after-resurvey.md) #14). 처음 고른 엔진의 확인 목록이었다. 지금 엔진은 Radix다([ADR-017](../adr/017-shadcn-radix-shared-components.md)).
 
 ## 11. 검증
 
@@ -349,27 +304,18 @@ props 전체와 사용법은 [공용 설정·메뉴·역할](../architecture/sha
 
 | 검사 | 도구 | 내용 |
 |---|---|---|
-| 계약 단위 테스트 | Vitest + RTL + jsdom(`packages/ui`) | 컴포넌트마다 슬롯·기본값·문구·ARIA·heading을 단언. map `data-table.test.tsx`(175줄)·pinvi `AdminTable*.test.tsx`(418줄)를 이관 출발점으로 |
-| 타입 | `tsc` `noUncheckedIndexedAccess` | |
-| 스모크 | consumer-smoke(패키지별 승인 소비자 pinned SHA, webpack + Turbopack) | `kt-` 유틸리티 생성·지시문 보존 |
-| 드리프트 | `tools/ui_drift.py`(T-211) | npm 소비자의 로컬 패치 사본 탐지. 우회 패치 ≥2 → 배포 방식 재검토(D-28) |
-| 이관 evidence | 소비자 e2e(map 30·pinvi 56·geo 23) + §7 셀렉터 diff | 채택 PR 본문 |
+| 계약 단위 테스트 | Vitest + Testing Library(`packages/ui/test`) | 슬롯·기본값·문구·ARIA·heading |
+| 브라우저 시험 | Playwright(`packages/ui/smoke`) | 초점, 터치 높이, 좁은 화면, 셸, 지도 |
+| 타입 | `npm run check`, `check:examples` | `noUncheckedIndexedAccess`와 사용 예시 |
+| 설치 | `check:dependencies`(앱) | 앱이 고정한 버전과 묶음의 해시 |
+| 채택 | 앱의 CI와 e2e | 채택 PR 본문에 결과를 적는다 |
 
 ## 12. 열린 결정
 
-| # | 항목 | 기본값(이 문서) |
-|---|---|---|
-| O-1 | pinvi 라이선스(L6) | ui 1차 소비자 = map + pinvi admin; L6 외부 반영 전이면 airport 소형 부품으로 대체(D-16) |
-| O-3 | UI 배포 방식 | npm 1차 |
-| O-22 | dirty 이탈 경고 | Dialog `hasUnsavedInput`만 흡수, `beforeunload` 규칙 없음 |
-| — | 컴포넌트별 subpath, `sortTestIdPrefix`, `reloadStorageKey`, `HelpTip.mode`, `FilterBar role="search"`, `CardTitle headingLevel`, Badge variant 목록 | 후보. T-201·T-203·T-204 확정 |
-| — | ConfirmDialog 공통 API(4종 공존) | 미포함, T-508 |
+미저장 이탈 경고는 정하지 않았다. 앱마다 다른 항목의 공용화는 [T-508](../tasks/T-508-deferred-items-reevaluation.md)에서 다시 본다.
 
 ## 13. 근거
 
-- 컴포넌트 매트릭스·계약 차이·회귀 위험·엔진·등록 방식: [ui-components 조사](../survey/cross/ui-components.md) §2~§7.
-- 행동 규칙(셸·목록·피드백·상태·도움말): [ux-patterns 조사](../survey/cross/ux-patterns.md) §1·§2.
-- geo e2e 셀렉터 계약: [geo 인벤토리](../survey/inventory/kor-travel-geo.md) §3·§9.
-- pinvi testid·어댑터·`cn`·tsconfig: [pinvi 인벤토리](../survey/inventory/pinvi.md) §3·§8.
-- map DataTable·ESLint·슬롯 이름: [map 인벤토리](../survey/inventory/kor-travel-map.md) §3·§8, [ktdm 인벤토리](../survey/inventory/kor-travel-docker-manager.md) §3.
-- 결정: [설계 브리프](../plan/design-brief.md) D-01·D-09·D-10·D-16·D-29·D-31·D-32, O-1·O-3·O-22.
+- 지금 계약: [packages/ui/src](../../packages/ui/src), [package.json](../../packages/ui/package.json), [UI README](../../packages/ui/README.md).
+- 결정: [ADR-007](../adr/007-react-ui-package-delivery.md), [ADR-017](../adr/017-shadcn-radix-shared-components.md), [ADR-020](../adr/020-python-ui-scope-after-resurvey.md), [ADR-021](../adr/021-admin-shell-left-drawer-and-single-top-bar.md), [ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md).
+- 처음 계획(2026-09): [ui-components 조사](../survey/cross/ui-components.md), [ux-patterns 조사](../survey/cross/ux-patterns.md), [설계 브리프](../plan/design-brief.md) D-09·D-10·D-31.
