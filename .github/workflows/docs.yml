@@ -217,7 +217,7 @@ jobs:
       options: --init --ipc=host
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash

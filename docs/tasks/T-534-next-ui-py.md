@@ -1,0 +1,77 @@
+# T-534 UI 1.14와 Python 1.16 다음 버전
+
+- 상태: READY
+- 우선순위: P2
+- Gate: 공용 시험, 전체 브라우저 시험, 독립 리뷰 두 건
+- 선행: 없음
+- 외부 선행: UI 1.14.0과 Python 1.16.0의 앱 채택
+
+## 목표
+
+1.14.0과 1.16.0을 채택하면서 나온 할 일을 모아 다음 버전으로 낸다. 버전 번호는 만들 때 정한다. 채택을 막는 문제가 오면 그것부터 고친다.
+
+## 고정 결정
+
+- 이미 만든 1.14.0과 1.16.0 묶음은 다시 만들지 않는다. 고칠 것은 이 버전에 넣는다.
+
+## 구현 범위
+
+### 요청 번호
+
+- [ ] `settings.tsx`: `SecretSettingsForm`과 `SettingsBoundary`의 `errorMessage`를 `ErrorText`로 그린다. 지금은 요청 번호가 문구 끝에 글로만 붙어 단추로 복사할 수 없다.
+- [ ] `request-id-note.tsx`: 복사 결과의 `role="status"`가 `role="alert"` 안에 있을 때 화면 읽기 프로그램이 오류 전체를 다시 읽는지 직접 듣고 확인한다. 다시 읽으면 결과를 알리는 자리를 옮긴다. 아직 추측이다.
+
+### 동작 이력
+
+- [ ] 좁은 칸에서 "결과 확인 처리" 단추를 옆으로 밀지 않고 누르게 한다. 시안과 구현이 있고 승인을 기다린다([T-533](T-533-next-ui-py.md)에서 넘어옴).
+
+### 손가락으로 누르는 크기
+
+- [ ] 터치 화면에서 44px보다 작게 눌리는 곳을 재현하고 고친다. 1.14.0을 넣은 앱에서 잰 값이고 공용에서는 아직 재현하지 않았다. 1.14.0의 변경 기록은 종류 칩, 지도 출처 단추, `StatStrip`의 링크가 44px로 눌린다고 적었으므로, 재현되면 그 줄도 바로잡는다.
+  - 지도 출처 펼치기: 관리 지도 24x24px, 공개 지도 틀 44x30px
+  - 관리 지도의 "확대" 단추(폭 1100px): 크기는 44x44px인데 눌리는 폭이 25px이다. 1.13.1에서도 19px이 가려졌다. 무엇이 덮는지 먼저 찾는다.
+  - 공개 지도의 종류 칩(폭 1100px): 눌리는 높이 42px
+  - `StatStrip`의 링크: 글이 짧으면 눌리는 폭 40px
+
+### 글자 크기
+
+- [ ] `address-refresh.tsx`와 `opening-hours-editor.tsx`: 글자색과 함께 적은 `text-kt-sm`을 `cn`이 글자색과 같은 갈래로 보고 지운다. `text-[length:var(--text-kt-sm)]`로 적어 정한 크기로 나오게 한다. 앞뒤 캡처를 먼저 보인다.
+- [ ] `ops-log-console.css`: 10px과 11px로 남은 글자를 12px로 올릴지 시안을 보고 정한다.
+
+### 수집 화면의 API 명세
+
+- [ ] 수집 화면의 경로(`/v1/ops/collections*`)는 DB가 5초 안에 답하지 않으면 503 `DATABASE_TIMEOUT`으로 답하지만 OpenAPI에는 503이 없다. 라우터의 `responses`에 503(`OpsProblem`)을 더한다. 앱의 명세 사본이 바뀌므로 다른 명세 변경과 함께 낸다.
+
+## 범위 밖
+
+- 앱의 코드와 배포
+- T-533에 남은 배포 뒤 측정
+
+## 예상 변경 파일
+
+- `packages/ui/src/`: `settings.tsx`, `request-id-note.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-shell.css`
+- `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
+
+## 수용 기준
+
+- [ ] 공용 설정 화면의 오류에서 요청 번호를 단추로 복사할 수 있다.
+- [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
+- [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
+- [ ] 위에 적은 네 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
+- [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
+
+## 검증 명령
+
+```bash
+npm test --workspace packages/ui
+python -B -X utf8 tools/validate_plan.py
+```
+
+## evidence
+
+- 구현: NOT_RUN
+
+## rollback
+
+PR을 되돌린다.
