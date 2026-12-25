@@ -61,10 +61,17 @@ function ResolutionCell({ record }: { record: OpsActionRecord }) {
   );
 }
 
+type ResolveProps = Pick<ActionHistoryProps, "resolve" | "onResolved"> & { record: OpsActionRecord; label: string; buttonClassName?: string };
+
+function ResolveCell({ record, resolve, label, ...props }: ResolveProps) {
+  if (!resolve || record.state !== "done" || record.result !== "unknown") return null;
+  return <ResolveActionDialog actionId={record.action_id} actor={record.actor} resolve={resolve} label={label} {...props} />;
+}
+
 export function ActionHistory({ items, meta, pager, resolve, onResolved, actionLabel = opsActionLabel, highlightActionId, loading, error, onRetry, className }: ActionHistoryProps) {
   const columns = React.useMemo<ColumnDef<OpsActionRecord>[]>(() => [
-    // 결과가 먼저 볼 값이다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. 둘 중 하나는 늘
-    // display:none이라 화면 읽기 프로그램은 시각을 한 번만 읽는다.
+    // 결과가 먼저 볼 값이다. 표가 놓인 칸이 30rem보다 좁으면 시각과 처리 열을 없애고 동작 이름 아래에 둔다. 둘 중 하나는 늘
+    // display:none이라 화면 읽기 프로그램은 한 번만 읽는다.
     { id: "result", header: "결과", meta: { className: "min-w-36 @max-[30rem]/ops-history:min-w-28" }, cell: ({ row }) => <ResultCell record={row.original} /> },
     {
       id: "action", header: "동작", meta: { rowHeader: true, wrap: true, className: "min-w-44 @max-[30rem]/ops-history:min-w-40" },
@@ -73,6 +80,9 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
           <span>{actionLabel(row.original.action)}{row.original.dry_run ? <span className="text-xs text-muted-foreground"> (미리보기)</span> : null}</span>
           <code className="font-mono text-xs text-muted-foreground select-text" data-slot="ops-action-history-id">{row.original.action_id}</code>
           <KstTime value={row.original.created_at} className="hidden text-xs text-muted-foreground @max-[30rem]/ops-history:block" />
+          <span className="hidden @max-[30rem]/ops-history:not-empty:block">
+            <ResolveCell record={row.original} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} buttonClassName="my-1.5 min-h-11" />
+          </span>
         </span>
       ),
     },
@@ -81,10 +91,8 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
     { id: "reason", header: "사유", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => row.original.reason ? <span className="text-xs wrap-anywhere">{row.original.reason}</span> : <span className="text-muted-foreground">—</span> },
     { id: "resolution", header: "확정", meta: { wrap: true, className: "min-w-44" }, cell: ({ row }) => <ResolutionCell record={row.original} /> },
     {
-      id: "ops", header: "처리",
-      cell: ({ row }) => resolve && row.original.state === "done" && row.original.result === "unknown"
-        ? <ResolveActionDialog actionId={row.original.action_id} actor={row.original.actor} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} />
-        : null,
+      id: "ops", header: "처리", meta: { className: "@max-[30rem]/ops-history:hidden" },
+      cell: ({ row }) => <ResolveCell record={row.original} resolve={resolve} onResolved={onResolved} label={actionLabel(row.original.action)} />,
     },
   ], [actionLabel, resolve, onResolved]);
 

@@ -161,7 +161,8 @@ describe("동작 이력·운영자 확정", () => {
     expect(screen.getAllByRole("columnheader").slice(0, 3).map((cell) => cell.textContent)).toEqual(["결과", "동작", "시각"]);
     expect(rows[0]!.textContent).toContain(RECORD.action_id);
     expect(rows[0]!.textContent).toContain("결과 미확정");
-    expect(within(rows[0]!).getByRole("button", { name: "결과 확인 처리" })).toBeTruthy();
+    // 좁은 칸의 단추는 동작 칸에, 넓은 칸의 단추는 처리 칸에 있고 CSS가 하나만 보인다.
+    expect(within(rows[0]!).getAllByRole("button", { name: "결과 확인 처리" }).map((button) => button.closest("th,td")!.tagName)).toEqual(["TH", "TD"]);
     expect(within(rows[1]!).queryByRole("button", { name: "결과 확인 처리" })).toBeNull();
     expect(rows[1]!.querySelector('[data-resolved-by="operator"]')?.textContent).toContain("확인자 op2");
   });
@@ -179,7 +180,7 @@ describe("동작 이력·운영자 확정", () => {
     render(<ActionHistory items={[{ ...RECORD, actor_name: "김운영" }]} resolve={resolve} />);
     expect(screen.getByText("김운영")).toBeTruthy();
     expect(screen.queryByText("op1")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "결과 확인 처리" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "결과 확인 처리" })[0]!);
     fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "not_applied" } });
     fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: "스케줄이 그대로임" } });
     fireEvent.click(dialogConfirm());
@@ -192,7 +193,7 @@ describe("동작 이력·운영자 확정", () => {
     const resolve = vi.fn(async () => ({ result: "blocked" as const, reason_code: "OPERATOR_CONFIRMED_NOT_APPLIED" }));
     const resolved = vi.fn();
     render(<ActionHistory items={[RECORD]} resolve={resolve} onResolved={resolved} />);
-    fireEvent.click(screen.getByRole("button", { name: "결과 확인 처리" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "결과 확인 처리" })[0]!);
     expect(dialogConfirm()).toBeDisabled();
     fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "not_applied" } });
     fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: " 스케줄 cron이 그대로임 " } });

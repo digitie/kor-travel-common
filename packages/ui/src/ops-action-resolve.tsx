@@ -24,13 +24,15 @@ export type OpsActionResolutionBody = { resolution: "applied" | "not_applied"; r
 export type OpsActionResolve = (actionId: string, body: OpsActionResolutionBody) => Promise<OpsActionIntentResponse>;
 
 /** 결과 미상 동작의 운영자 확정 대화. 사유는 5자 이상(서버도 검사, 가린 뒤 저장). */
-export function ResolveActionDialog({ actionId, actor, resolve, onResolved, label }: {
+export function ResolveActionDialog({ actionId, actor, resolve, onResolved, label, buttonClassName = "max-md:min-h-11" }: {
   actionId: string;
   /** 원래 요청자. 자기 요청이면 생략한다. */
   actor?: string;
   resolve: OpsActionResolve;
   onResolved?: (actionId: string, response: OpsActionIntentResponse) => void;
   label: string;
+  /** 단추의 모양. 좁은 칸처럼 화면이 넓어도 크게 눌러야 하는 자리에서 바꾼다. */
+  buttonClassName?: string;
 }) {
   const id = React.useId();
   const [resolution, setResolution] = React.useState<"applied" | "not_applied" | "">("");
@@ -60,7 +62,7 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
     <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
       <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
         <AlertDialogTrigger asChild>
-          <Button variant="outline" size="sm" className="max-md:min-h-11" loading={pending}>결과 확인 처리</Button>
+          <Button variant="outline" size="sm" className={buttonClassName} loading={pending}>결과 확인 처리</Button>
         </AlertDialogTrigger>
         <AlertDialogContent data-slot="ops-action-resolve-dialog">
           <AlertDialogHeader>
