@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** 스크립트를 붙잡아 둔 채 화면만 연다. 돌려주는 함수를 부르면 스크립트가 와서 React가 붙는다. */
 async function early(page: Page, path: string, first: string) {
@@ -36,6 +36,8 @@ test("스크립트가 오기 전에 적은 글자가 남고 상태에도 들어�
   expect(errors).toEqual([]);
 });
 
+/** 문서를 다 받기 전의 WebKit은 Playwright의 click을 끝없이 기다리게 한다. 칸에서 바로 누른다. */
+const press = (field: Locator) => field.evaluate((element: HTMLElement) => element.click());
 const picks = "/typed-before-ready-contracts/choices";
 test("스크립트가 오기 전에 고른 값과 고친 글이 남고 상태에도 들어간다", async ({ page }) => {
   const { errors, start } = await early(page, picks, "main");
@@ -43,9 +45,7 @@ test("스크립트가 오기 전에 고른 값과 고친 글이 남고 상태에
   await page.getByLabel("처음 글").fill("다시 쓴 글");
   await page.getByLabel("지역").selectOption("busan");
   await page.getByLabel("정렬").selectOption("name");
-  await page.getByLabel("알림").check();
-  await page.getByLabel("공개").uncheck();
-  await page.getByLabel("버스").check();
+  for (const name of ["알림", "공개", "버스"]) await press(page.getByLabel(name));
   await start();
   await expect.poll(() => state(page)).toEqual({ memo: "고친 글", region: "busan", sort: "name", alert: true, open: false, ride: "bus", calls: 6 });
   await expect(page.getByLabel("설명")).toHaveValue("고친 글");
@@ -61,7 +61,7 @@ test("스크립트가 오기 전에 고른 값과 고친 글이 남고 상태에
 
 test("손대지 않은 칸은 알리지 않고, 준비되기 전에 누른 공용 체크박스는 바뀐 척하지 않는다", async ({ page }) => {
   const { errors, start } = await early(page, picks, "main");
-  await page.getByRole("checkbox", { name: "공용" }).click();
+  await press(page.getByRole("checkbox", { name: "공용" }));
   await expect(page.getByRole("checkbox", { name: "공용" })).not.toBeChecked();
   await start();
   await expect.poll(() => state(page)).toEqual({ memo: "처음 설명", region: "seoul", sort: "", alert: false, open: true, ride: "train", calls: 0 });
