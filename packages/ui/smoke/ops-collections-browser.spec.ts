@@ -178,6 +178,19 @@ for (const [name, view] of [["390px", { width: 390, large: false }], ["390px, �
   }
 }
 
+test("주기 창의 스크롤하는 칸은 키보드로 끝까지 내려 본다", async ({ page }) => {
+  await open(page, { width: 1440, large: false });
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
+  const body = page.getByRole("dialog").getByRole("group", { name: "주기와 겹침" });
+  await expect(body).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(body).toBeFocused();
+  expect(await body.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe("2px");
+  await page.keyboard.press("End");
+  await expect.poll(() => body.evaluate((element) => Math.round(element.scrollHeight - element.clientHeight - element.scrollTop))).toBeLessThanOrEqual(1);
+});
+
 test("겹침을 다시 묻는 동안 낭독기가 같은 말을 되풀이하지 않고, 끝나면 더 묻지 않는다", async ({ page }) => {
   await open(page, { width: 1440, large: false }, "?overlap=pending");
   await page.getByRole("button", { name: "장소 영업시간 주기 바꾸기" }).click();
@@ -186,9 +199,9 @@ test("겹침을 다시 묻는 동안 낭독기가 같은 말을 되풀이하지 
   await expect(dialog.getByLabel("시작 분")).toHaveValue("40");
   await expect(dialog.getByText("2시부터 6시간마다, 40분").filter({ visible: true }).first()).toBeVisible();
   await dialog.evaluate((root) => {
-    const counter = window as unknown as { spoken: number };
-    counter.spoken = 0;
-    for (const live of root.querySelectorAll("[role=status], [role=alert]")) new MutationObserver((list) => { counter.spoken += list.length; }).observe(live, { subtree: true, childList: true, characterData: true, attributes: true });
+    const counter = window as unknown as { spoken: number; heard: number };
+    counter.spoken = counter.heard = 0;
+    for (const live of root.querySelectorAll("[role=status], [role=alert]")) new MutationObserver((list) => { counter.spoken += list.length; counter.heard += 1; }).observe(live, { subtree: true, childList: true, characterData: true, attributes: true });
   });
   const asked = () => page.evaluate(() => (window as unknown as { previews: number }).previews);
   const first = await asked();
@@ -199,6 +212,9 @@ test("겹침을 다시 묻는 동안 낭독기가 같은 말을 되풀이하지 
   const last = await asked();
   await page.waitForTimeout(2500);
   expect(await asked()).toBe(last);
+  // 다 세면 한 번만 읽는다. 알림 칸이 겹쳐 있으면 같은 글을 두 번 읽는다.
+  expect(await page.evaluate(() => (window as unknown as { heard: number }).heard)).toBe(1);
+  await expect(dialog.locator("[role=status] [role=alert]")).toHaveCount(0);
 });
 
 for (const width of [390, 1440]) test(`답이 2초 늦어도 화면과 창이 비지 않고, 답이 와도 단추가 움직이지 않는다 (${width}px)`, async ({ page }) => {

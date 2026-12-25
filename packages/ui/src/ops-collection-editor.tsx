@@ -223,11 +223,11 @@ function Suggestions({ item, cron, disabled, onApply }: { item: OpsCollection; c
 /** 겹침 계산의 진행. 다시 물을 때마다 글이 바뀌지 않아 낭독기는 한 번만 읽는다. */
 function OverlapProgress({ overlap, stale, onRetry }: { overlap: Exclude<OverlapState, "done">; stale: boolean; onRetry: () => void }) {
   return overlap === "pending" ? (
-    <Alert className="border-kt-border bg-kt-surface-subtle"><LoaderCircle aria-hidden="true" className="animate-spin text-kt-text-secondary" />
+    <Alert role={undefined} className="border-kt-border bg-kt-surface-subtle"><LoaderCircle aria-hidden="true" className="animate-spin text-kt-text-secondary" />
       <AlertTitle>겹침은 아직 계산하고 있습니다</AlertTitle>
       <AlertDescription className="text-kt-text-primary">{stale ? "잠시 읽지 못했습니다. 이어서 다시 확인합니다." : "끝나면 하루 시간표와 함께 보입니다."}</AlertDescription></Alert>
   ) : (
-    <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
+    <Alert role={undefined} className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
       <AlertTitle>겹침을 계산하지 못했습니다</AlertTitle>
       <AlertDescription className="grid justify-items-start gap-2 text-kt-text-primary">다른 수집과 겹치는지 모릅니다.<Button variant="outline" size="sm" onClick={onRetry}>다시 확인</Button></AlertDescription></Alert>
   );
@@ -247,11 +247,12 @@ function OverlapNotice({ preview, same, stale, onRetry }: IssuesProps & { stale:
   if (overlap !== "done") return <OverlapProgress overlap={overlap} stale={stale} onRetry={onRetry} />;
   if (!preview || same || preview.blockers.length || !isClear(preview)) return null;
   return (
-    <Alert className="border-kt-border bg-kt-surface-subtle"><CircleCheck aria-hidden="true" className="text-kt-success" />
+    <Alert role={undefined} className="border-kt-border bg-kt-surface-subtle"><CircleCheck aria-hidden="true" className="text-kt-success" />
       <AlertTitle>다른 수집과 많이 겹치지 않습니다</AlertTitle></Alert>
   );
 }
 
+/** 안내 전체가 `status` 하나다. 안쪽 `Alert`의 role을 비워 두 번 읽히지 않게 한다. */
 function Issues({ preview, same, children }: IssuesProps & { children: ReactNode }) {
   const blockers = preview?.blockers ?? [];
   const all = same || blockers.length ? [] : preview?.warnings ?? [];
@@ -264,17 +265,17 @@ function Issues({ preview, same, children }: IssuesProps & { children: ReactNode
   return (
     <div role="status" className="grid gap-4 break-keep wrap-anywhere empty:hidden">
       {blockers.length > 0 && (
-        <Alert variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
+        <Alert role={undefined} variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>저장할 수 없습니다</AlertTitle>
           <AlertDescription className={TIGHT}>{blockers.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
       {children}
       {unknown.length > 0 && (
-        <Alert className="border-kt-border bg-kt-surface-subtle"><CircleHelp aria-hidden="true" className="text-kt-text-secondary" />
+        <Alert role={undefined} className="border-kt-border bg-kt-surface-subtle"><CircleHelp aria-hidden="true" className="text-kt-text-secondary" />
           <AlertTitle>얼마나 자주 겹칠지 아직 모릅니다</AlertTitle>
           <AlertDescription className={cn("text-kt-text-primary", TIGHT)}>{unknown.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
       {first && (
-        <Alert className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
+        <Alert role={undefined} className="border-kt-warning bg-kt-warning-tint"><AlertTriangle aria-hidden="true" className="text-kt-warning" />
           <AlertTitle>{often ? `${often} 다른 수집과 많이 겹칩니다` : TITLES[first.code] ?? "확인해 주세요"}</AlertTitle>
           <AlertDescription className={cn("text-kt-text-primary", TIGHT)}>{warnings.map((issue) => <p key={issue.code}>{issue.message}</p>)}</AlertDescription></Alert>
       )}
@@ -439,7 +440,7 @@ function IntervalHint({ item, preview }: { item: OpsCollection; preview: OpsColl
 // 겹침이 채워져도 단추가 제자리에 있어야 한다. 창의 높이를 정해 두고 단추 줄은 늘 바닥에 붙인다. 넓은 화면은 가운데
 // 칸만 스크롤하고, 막대의 자리를 미리 비운다. 칸의 안쪽 여백은 초점 테두리와 "다시 확인하고 있습니다" 글의 자리다.
 const FRAME = "grid-rows-[auto_1fr_auto] sm:h-[min(48rem,calc(100dvh-2rem))] sm:grid-rows-[auto_minmax(0,1fr)_auto] sm:overflow-hidden";
-const BODY = "grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)] sm:-mx-4 sm:-my-4 sm:content-start sm:overflow-y-auto sm:overscroll-contain sm:px-4 sm:py-4 sm:[scrollbar-gutter:stable]";
+const BODY = "grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)] sm:-mx-4 sm:-my-4 sm:content-start sm:overflow-y-auto sm:overscroll-contain sm:px-4 sm:py-4 sm:[scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kt-focus";
 // 글은 휴대폰에서 단추 위에 놓는다(`col-reverse`의 마지막).
 const FOOTER_NOTE = "min-w-0 text-sm break-keep max-sm:order-last sm:mr-auto sm:self-center";
 
@@ -492,7 +493,8 @@ export function CollectionEditor({ item, initialCron, loadPreview, actions, onCl
           <DialogTitle ref={title} tabIndex={-1} className="text-kt-lg font-semibold outline-none">{item.label} 주기 바꾸기</DialogTitle>
           <DialogDescription>지금 {[current.text, ...current.notes.slice(0, 1)].join(", ")}</DialogDescription>
         </DialogHeader>
-        <div className={BODY}>
+        {/* 이 칸만 스크롤한다. 초점을 받아야 방향키로 끝까지 내려 본다. */}
+        <div className={BODY} role="group" aria-label="주기와 겹침" tabIndex={0}>
           <div className="grid content-start gap-4">
             <Choices value={choice} onChange={setChoice} timeOnly={!item.edit.editable.includes("interval")} disabled={locked} />
             <IntervalHint item={item} preview={preview} />
