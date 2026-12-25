@@ -7,6 +7,7 @@
 
 import * as React from "react"
 import { cn } from "./utils.js"
+import { useCoveredEscape } from "./dialog-escape.js"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { useBackDismissRoot } from "./back-dismiss-root.js"
@@ -65,12 +66,15 @@ function AlertDialogContent({
   overlayProps,
   unstyled = false,
   size = "default",
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   overlayProps?: React.ComponentProps<typeof AlertDialogPrimitive.Overlay> & { "data-testid"?: string }
   unstyled?: boolean
   size?: "default" | "sm"
 }) {
+  const escape = useCoveredEscape(ref, onEscapeKeyDown)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay {...overlayProps} unstyled={unstyled} />
@@ -82,6 +86,7 @@ function AlertDialogContent({
           className
         )}
         {...props}
+        {...escape}
       />
     </AlertDialogPortal>
   )
@@ -171,12 +176,12 @@ function AlertDialogAction({
   className,
   variant = "default",
   size = "default",
+  loading,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size" | "loading">) {
   return (
     <Button variant={variant} size={size} loading={loading} asChild>
-  loading,
       <AlertDialogPrimitive.Action
         data-slot="alert-dialog-action"
         className={cn(className)}
