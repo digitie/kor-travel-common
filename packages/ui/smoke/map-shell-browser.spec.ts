@@ -85,6 +85,16 @@ test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 �
   expect(new URL(page.url()).pathname).toBe("/map-shell-contracts");
 });
 
+test("아주 낮은 화면에서도 지도 출처가 목록 바로 위에 붙는다", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [320, 256]] as const) {
+    await open(page, width, height);
+    await expect.poll(async () => {
+      const [list, credit] = [await box(page, ".kt-map-shell-list"), (await page.getByTestId("attribution").boundingBox())!];
+      return Math.round(list.y - credit.y - credit.height);
+    }).toBe(0);
+  }
+});
+
 test("좁고 낮은 화면(400% 확대)에서도 목록과 상세를 쓸 수 있다", async ({ page }) => {
   await open(page, 320, 188);
   await button(page, "목록 크게 보기").click();

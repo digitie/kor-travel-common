@@ -158,6 +158,10 @@
 /* 휴대폰에서는 시트 바로 위, 내 위치 단추의 반대쪽에 둔다. 표식이 덮지 않게 한다. */
 .kt-map-shell .maplibregl-ctrl-bottom-right { z-index: 5; right: auto; left: 0; bottom: var(--kt-map-sheet); }
 .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { bottom: var(--kt-detail-peek); }
+/* 아주 낮은 화면에서는 시트가 64px로 줄어든다. */
+@media (max-width: 37.49rem) and (max-height: 20rem) {
+  .kt-map-shell .maplibregl-ctrl-bottom-right { bottom: min(var(--kt-map-sheet), 64px); }
+}
 @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
   .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: 0; left: auto; bottom: 0; }
 }
