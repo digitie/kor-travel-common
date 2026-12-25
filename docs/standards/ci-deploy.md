@@ -212,7 +212,7 @@ exit 0은 선택 범위의 패턴 일치가 없거나 명시적 예외로 처리
 
 ## 9. common 자체 CI
 
-checkout과 언어 준비 action은 커밋으로 고정하고, 권한·동시 실행·시간 제한을 둔다. `docs`의 job은 받은 커밋이 맞는지 확인하고 요약에 남긴다. `common frontend`와 `python-package`는 PR에서 병합한 상태(merge ref)를 받는다. CI-11과 다른 이 점은 [T-533](../tasks/T-533-next-ui-py.md)에서 정한다.
+checkout과 언어 준비 action은 커밋으로 고정하고, 권한·동시 실행·시간 제한을 둔다. `docs`, `common frontend`, `python-package`의 job은 PR의 head 커밋을 받고, 받은 커밋이 맞는지 확인해 요약에 남긴다. `ci`의 `changes`와 `gate`만 바뀐 범위를 정하려고 병합한 상태(merge ref)를 받는다. 최상위 권한, 러너, 받는 커밋, action 고정은 `tests/test_workflow_rules.py`가 본다.
 
 | workflow·job | 언제 | 내용 | 러너 |
 |---|---|---|---|
