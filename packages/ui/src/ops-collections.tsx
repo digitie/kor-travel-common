@@ -158,7 +158,7 @@ type ViewProps = Omit<OpsCollectionsScreenProps, "view" | "notice">;
 
 function ListView({ read, actions, links, dialogClassName }: ViewProps) {
   const list = useCollections(read);
-  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
+  const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data, { keep: true });
   const editor = useEditor({ read, actions, dialogClassName }, () => { list.refresh(); timeline.refresh(); });
   // 겹침을 계산하는 동안에는 자주 읽어 곧 채운다.
   const pending = list.data?.items.some(isCounting);
@@ -168,6 +168,7 @@ function ListView({ read, actions, links, dialogClassName }: ViewProps) {
     <>
       {editor.node}
       <AdminSectionCard title="오늘 하루" description="같은 서버에서 도는 수집을 함께 보입니다. 막대 길이는 최근 20번의 걸린 시간입니다.">
+        <StaleNote stale={timeline.stale} />
         {timeline.data ? <CollectionTimeline data={timeline.data} folded unscheduled={list.data?.items.filter((item) => item.targets).map((item) => item.label)} /> : <OpsScreenFallback slot="collection-timeline" loading={timeline.loading} error={timeline.failed ? "시간표를 읽지 못했습니다." : null} onRetry={timeline.retry} />}
       </AdminSectionCard>
       <AdminSectionCard title={list.data ? `수집 ${list.data.items.length}개` : "수집"} description={list.data ? summary(list.data.items) : undefined}>
@@ -190,7 +191,9 @@ function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<Vi
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }), { keep: true });
   const { open, editing, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
-  useVisibleInterval(detail.refresh, PENDING_REFRESH, !editing && !!data && isCounting(data.collection));
+  const pending = !!data && isCounting(data.collection);
+  // 저장한 뒤의 읽기가 실패하면 앞의 주기가 남으므로 읽을 때까지 다시 읽는다.
+  useVisibleInterval(detail.refresh, pending ? PENDING_REFRESH : 60_000, !editing && (pending || detail.stale));
   const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
   if (!detail.data || !data) return <>{back}<OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} /></>;
   return (

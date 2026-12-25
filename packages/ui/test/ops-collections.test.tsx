@@ -660,6 +660,60 @@ it("다시 읽다가 실패해도 보이던 목록과 상세를 지우지 않고
   read.mockImplementation(real);
 });
 
+it("저장한 뒤 상세를 다시 읽지 못하면 읽을 때까지 다시 시도한다", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const real = read.getMockImplementation()!;
+  run.mockResolvedValue({ result: "accepted", effect: null });
+  const { container } = render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  fireEvent.click((await within(container).findAllByRole("button", { name: /바꾸기/ }))[0]!);
+  const dialog = await screen.findByRole("dialog");
+  change(dialog, "시작 분", "10");
+  change(dialog, "바꾸는 이유", "시각 옮김");
+  const save = await saveButton(dialog);
+  let down = true;
+  read.mockImplementation(async (signal, asked, params) => {
+    if (down && asked === "/collections/ferry") throw new Error("끊김");
+    return real(signal, asked, params);
+  });
+  fireEvent.click(save);
+  await waitFor(() => expect(container.textContent).toContain("새로 읽지 못해"));
+  expect(container.textContent).toContain("주기를 바꿨습니다.");
+  down = false;
+  answers.detail = item({ current: view("10 */4 * * *", "4시간마다 10분") });
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(container.textContent).toContain("4시간마다 10분");
+  expect(container.textContent).not.toContain("새로 읽지 못해");
+  // 다시 읽었으면 멈춘다.
+  const done = read.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
+  expect(read.mock.calls.length).toBe(done);
+  read.mockImplementation(real);
+});
+
+it("하루 시간표도 다시 읽다가 실패하면 앞의 내용을 남기고 1분 뒤 다시 읽는다", async () => {
+  vi.useFakeTimers();
+  const real = read.getMockImplementation()!;
+  let down = false;
+  read.mockImplementation(async (signal, asked, params) => {
+    if (down && asked === "/collections/timeline") throw new Error("끊김");
+    return real(signal, asked, params);
+  });
+  const { container } = render(<OpsCollectionsScreen {...props()} />);
+  for (let i = 0; i < 3; i += 1) await act(() => vi.advanceTimersByTimeAsync(10));
+  const rows = () => container.querySelectorAll("[data-slot=collection-timeline-row]").length;
+  const before = rows();
+  expect(before).toBeGreaterThan(0);
+  down = true;
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(rows()).toBe(before);
+  expect(container.textContent).toContain("새로 읽지 못해 앞에서 읽은 내용을 보입니다.");
+  expect(container.textContent).not.toContain("시간표를 읽지 못했습니다.");
+  down = false;
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(container.textContent).not.toContain("새로 읽지 못해");
+  read.mockImplementation(real);
+});
+
 const looped = (part: Partial<NonNullable<OpsCollection["loop"]>> = {}, rest: Partial<OpsCollection> = {}) => item({
   schedule: "parking", label: "공항 주차장", current: view("", "5분마다"), recommended: { ...view("", "5분마다"), reason: "", decided_by_owner: false }, matches_recommended: true,
   next_run_at: at("11:40"), last_run: null, crowded_runs: null, crowd: null, recent_together: null, allowed_actions: [],
