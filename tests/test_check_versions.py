@@ -734,32 +734,51 @@ class CheckVersionsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("::error title=check_versions::BLOCKED", result.stdout)
 
-    def _constraint_findings(self, requirements, constraints):
-        (self.repo / "requirements.txt").write_text(requirements, encoding="utf-8")
-        (self.repo / "app-constraints.txt").write_text(constraints, encoding="utf-8")
-        scopes = [CV.Scope("python", label, self.repo / name, None, "requirements", root=self.repo)
-                  for label, name in (("api", "requirements.txt"), ("pins", "app-constraints.txt"))]
+    def _constraint_findings(self, requirements, constraints, *, root=".", folder="api", declared=True):
+        """``api``의 requirements를 ``folder``의 constraints와 견준다. 정책 파일이 둘을 잇는다."""
+        for name in ("api", folder):
+            (self.repo / name).mkdir(exist_ok=True)
+        path = self.repo / "api" / "requirements.txt"
+        path.write_text(requirements, encoding="utf-8")
+        pins = self.repo / folder / "app-constraints.txt"
+        pins.write_text(constraints, encoding="utf-8")
+        entry = pins.relative_to(self.repo / root).as_posix()
+        (self.repo / "kor-travel-common.policy.toml").write_text(
+            f'[[python]]\nroot = "{root}"\n' + (f'constraints = ["{entry}"]\n' if declared else ""),
+            encoding="utf-8")
         checker = CV.Checker(CV.Registry.load(self.registry_path), "app-fail", CV.date(2026, 9, 1))
-        checker.run(scopes)
-        return checker.findings
+        checker.run([CV.Scope("python", label, file, None, "requirements", root=self.repo)
+                     for label, file in (("api", path), ("pins", pins))])
+        return [item for item in checker.findings if item.scope == "api"]
 
-    def test_constraints_lock_requirement_ranges(self):
-        findings = self._constraint_findings("fastapi>=0.100\ncustom-lib>=1\n",
-                                             "fastapi==0.141.1\ncustom-lib==1.2.0\n")
-        self.assertEqual(self.verdicts(findings, "fastapi"), ["OK", "OK"])
+    def test_constraints_lock_requirement_declarations(self):
+        findings = self._constraint_findings("fastapi>=0.100\ncustom-lib==1.2.0\n",
+                                             "fastapi==0.141.1\ncustom-lib==1.2.0\n", folder="docker")
+        self.assertEqual(self.verdicts(findings, "fastapi"), ["OK"])
         self.assertFalse({"NO_LOCK", "NO_ENGINES"} & {item.verdict for item in findings})
 
     def test_constraints_report_missing_mismatched_and_blocked(self):
-        findings = self._constraint_findings("fastapi>=0.150\ncustom-lib>=1\nmcp>=1\n",
-                                             "fastapi==0.141.1\nmcp==2.0.0\n")
-        self.assertIn("NO_LOCK", self.verdicts(findings, "fastapi"))
-        self.assertEqual(self.verdicts(findings, "custom-lib"), ["NO_LOCK"])
-        self.assertEqual(self.verdicts(findings, "mcp"), ["BLOCKED", "BLOCKED"])
-        self.assertEqual(self.verdicts(findings, "lockfile"), [])
+        findings = self._constraint_findings(
+            "fastapi>=0.150\ncustom-lib>=1\nplain==1.0\nother==1.0\nmcp>=1\n",
+            "fastapi==0.141.1\nother==2.0\nmcp==2.0.0\n")
+        for name in ("fastapi", "custom-lib", "plain", "other"):
+            self.assertEqual(self.verdicts(findings, name), ["NO_LOCK"], name)
+        self.assertEqual(self.verdicts(findings, "mcp"), ["BLOCKED"])
+
+    def test_unrelated_constraints_are_not_a_lock(self):
+        text = "custom-lib==1.0\n"
+        for name, options in (("다른 폴더의 것", {"root": "web", "folder": "web"}),
+                              ("정책에 적지 않은 것", {"declared": False})):
+            with self.subTest(name):
+                findings = self._constraint_findings(text, text, **options)
+                self.assertEqual(self.verdicts(findings, "lockfile"), ["NO_LOCK"])
+        findings = self._constraint_findings("custom-lib==1.0\nplain==2\n", "zzz==1\n")
+        self.assertEqual([self.verdicts(findings, name) for name in ("custom-lib", "plain")],
+                         [["NO_LOCK"], ["NO_LOCK"]])
 
     def test_loose_constraints_are_not_a_lock(self):
         findings = self._constraint_findings("fastapi>=0.100\n", "fastapi==0.141.1\ncustom-lib>=1\n")
-        self.assertEqual(self.verdicts(findings, "lockfile"), ["NO_LOCK", "NO_LOCK"])
+        self.assertEqual(self.verdicts(findings, "lockfile"), ["NO_LOCK"])
         self.assertIn("NO_LOCK", self.verdicts(findings, "fastapi"))
 
     def test_hashed_requirements_are_a_lock_but_plain_pins_are_not(self):

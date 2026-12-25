@@ -86,7 +86,7 @@ exceptions:
   - app: geo
     rule: M8
     surface: "*"
-    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
+    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-geo
@@ -109,7 +109,7 @@ exceptions:
   - app: pinvi
     rule: M8
     surface: "*"
-    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
+    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
     sunset: null
     review: "2027-03-31"
     owner: pinvi
@@ -213,7 +213,7 @@ exceptions:
   - app: ktdm
     rule: M8
     surface: "*"
-    reason: "산출물의 인증 선언을 규약에 맞춘다. 응답은 바뀌지 않는다."
+    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-docker-manager

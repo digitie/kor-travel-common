@@ -71,7 +71,6 @@ def dependencies(root, common, repo_name, app, expected, tokens_only=(), tools_o
 
     # 의존성 선언 범위만 검사한다. 워크플로 검사는 check_versions CLI의 별도 범위다.
     dependencies = [s for s in scopes if s.kind in ('npm', 'python')]
-    pins = cv.constraint_pins(dependencies)
     versions = json.loads((common / "frontend-dependencies.json").read_bytes())["versions"]
     profiles = {name: ("tokens",) for name in tokens_only}
     profiles.update({name: () for name in tools_only})
@@ -97,7 +96,6 @@ def dependencies(root, common, repo_name, app, expected, tokens_only=(), tools_o
             verify_packages(packages, scope.workspace, declared.get("dependencies", {}),
                             required, versions, data)
         checker = cv.Checker(registry, repo, date.today())
-        checker.constraint_pins = pins
         checker.run([scope])
         results = checker.findings
         print(filename, label, cv.summarize(results))

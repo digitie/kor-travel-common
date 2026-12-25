@@ -39,7 +39,7 @@ PATTERNS: tuple[tuple[str, str, str], ...] = (
         r"(?<![\w-])transition(?:-all|-colors)?(?=$|[\s\"'`])",  # 글자로 쓴 transition은 _is_prose가 뺀다
     ),
     ("P2", "임의 px 텍스트 크기", r"\btext-\[[0-9]+(?:\.[0-9]+)?px\]"),
-    ("P3", "큰 radius 또는 임의 radius", r"\brounded(?:-[a-z]{1,2})?-(?:2xl|3xl|4xl|\[(?!calc\(var\(--(?:kt-)?radius-[\w-]+\)-\d+(?:\.\d+)?px\)\]))"),
+    ("P3", "큰 radius 또는 임의 radius", r"\brounded(?:-[a-z]{1,2})?-(?:2xl|3xl|4xl|\[(?!calc\(var\(--(?:kt-)?radius-(?![\w-]*[234]xl)[\w-]+\)-\d+(?:\.\d+)?px\)\]))"),
     (
         "P4a",
         "유틸리티 안 raw 색상",
@@ -63,10 +63,11 @@ COMPILED_PATTERNS = tuple((name, description, re.compile(expression)) for name, 
 KNOWN_RULES = {name for name, _, _ in PATTERNS}
 _LOCAL_CONFIRM = re.compile(
     r"\b(?:const|let|var)\s+(?:confirm\b(?:\s*:[^=;\n]*)?|\{(?P<names>[^{}]*)\}(?:\s*:[^=;\n]*)?)"
-    r"\s*=(?!=|\s*(?:window|globalThis|self)\b)"
+    r"\s*=(?!=|[\s(]*(?:window|globalThis|self|document\.defaultView)\b)"
 )
 _PROSE_PREFIX = re.compile(
-    r"(?:(?<![\w-])(?:id|description|title|label|placeholder|alt|summary|aria-label|aria-description)\s*=\s*\{?\s*"
+    r"(?:(?<!const )(?<!let )(?<!var )(?<!, )(?<!\{ )(?<!\( )(?<![\w,{(-])"
+    r"(?:id|description|title|label|placeholder|alt|summary|aria-label|aria-description)=\{?\s*"
     r"|(?<![\w-])id\s*:\s*)([\"'`])(?P<text>[^\"'`\n]*)$"
 )
 _SECRET_PATH_PART = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_-]{16,}|github_pat_[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{12,})")
@@ -315,21 +316,40 @@ def _binds_confirm(names: str) -> bool:
     return any(re.fullmatch(r"\s*(?:[\w$]+\s*:\s*)?confirm\s*(?:=(?!=).*)?", name, re.S) for name in names.split(","))
 
 
-def _block_end(masked: str, start: int, *, expression: bool = False) -> int:
-    """``start``를 감싼 괄호가 닫히는 자리. ``expression``이면 같은 깊이의 쉼표나 세미콜론에서도 끝난다."""
+_PAIRS = {")": "(", "]": "[", "}": "{"}
 
-    depth = 0
-    for mark in re.finditer(r"[{}()\[\],;]", masked[start:]):
-        char = mark.group()
+
+def _without_string_brackets(masked: str) -> str:
+    """한 줄 문자열 안의 괄호를 길이를 바꾸지 않고 지운다. 괄호 짝을 맞출 때만 쓴다."""
+
+    return re.sub(
+        r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'",
+        lambda match: re.sub(r"[{}()\[\],;]", " ", match.group()), masked,
+    )
+
+
+def _block_end(text: str, start: int, closer: str = "") -> int:
+    """``start``를 감싼 ``closer``의 자리. 비우면 식의 끝이라 쉼표, 세미콜론, 끝난 줄도 본다.
+
+    글에 섞인 짝 없는 괄호는 바깥 괄호가 닫힐 때 버린다. 그러지 않으면 범위가 다음 함수까지 늘어난다.
+    """
+
+    opened: list[str] = []
+    for mark in re.finditer(r"[{}()\[\],;\n]", text[start:]):
+        char, at = mark.group(), start + mark.start()
         if char in "{([":
-            depth += 1
-        elif char in "})]":
-            depth -= 1
-        elif expression and depth == 0:
-            return start + mark.start()
-        if depth < 0:
-            return start + mark.start()
-    return len(masked)
+            opened.append(char)
+        elif char in _PAIRS:
+            if _PAIRS[char] in opened:
+                while opened.pop() != _PAIRS[char]:
+                    pass
+            elif not closer or char == closer:
+                return at
+        elif not closer and not opened:
+            before, after = text[start:at].rstrip(), text[at:].lstrip()
+            if char != "\n" or (before and before[-1] not in "=>(,?:&|+-*/" and re.match(r"[\w$}\"'`]", after)):
+                return at
+    return len(text)
 
 
 def _parameter_scope(masked: str, name_at: int) -> tuple[int, int] | None:
@@ -344,12 +364,17 @@ def _parameter_scope(masked: str, name_at: int) -> tuple[int, int] | None:
                 opening = index
                 break
             depth -= 1
-    if opening < 0 or re.search(r"\b(?:if|for|while|switch|catch|with)\s*$", masked[:opening]):
+    before = re.search(r"([\w$]*)\s*$", masked[max(0, opening - 80):opening])
+    word = before.group(1) if before else ""
+    if opening < 0 or word in {"if", "for", "while", "switch", "catch", "with"}:
         return None
-    closing = _block_end(masked, opening + 1)
-    body = re.compile(r"\)\s*(?::[^={}();]*)?(=>\s*\{?|\{)").match(masked, closing)
+    closing = _block_end(masked, opening + 1, ")")
+    body = re.compile(r"\)(?:\s*(?::[^={}();]*)?(=>\s*\{?)|[ \t]*(?::[^={}();]*)?(\{))").match(masked, closing)
     if body is None:
         return None
+    arrow = body.group(1) is not None
+    if arrow and word and word not in {"async", "return", "default", "yield", "await"}:
+        return None  # 화살표 앞의 것이 매개변수가 아니라 함수 호출이다.
     parameters, start, level = [], opening + 1, 0
     for index in range(opening + 1, closing):
         if masked[index] in "{([<":
@@ -364,7 +389,7 @@ def _parameter_scope(masked: str, name_at: int) -> tuple[int, int] | None:
         pattern = re.match(r"\s*\{([^{}]*)\}", parameter)
         if (_binds_confirm(pattern.group(1)) if pattern
                 else re.match(r"\s*confirm\s*(?:\?\s*)?(?:[:=]|$)", parameter)):
-            return body.end(), _block_end(masked, body.end(), expression=not body.group(1).endswith("{"))
+            return body.end(), _block_end(masked, body.end(), "}" if body.group().endswith("{") else "")
     return None
 
 
@@ -375,10 +400,11 @@ def _local_confirm_ranges(masked: str) -> list[tuple[int, int]]:
     """
 
     ranges = []
+    masked = _without_string_brackets(masked)
     for match in _LOCAL_CONFIRM.finditer(masked):
         names = match.group("names")
         if names is None or _binds_confirm(names):
-            ranges.append((match.end(), _block_end(masked, match.end())))
+            ranges.append((match.end(), _block_end(masked, match.end(), "}")))
     for match in re.finditer(r"(?<![.\w$])confirm\b(?!\s*\()", masked):
         scope = _parameter_scope(masked, match.start())
         if scope is not None:

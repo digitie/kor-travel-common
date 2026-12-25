@@ -37,7 +37,7 @@
 | pinvi, concierge, ktdm | M1 | 산출물을 커밋하고 CI가 `--check`로 대조한다 |
 | pinvi | S2, S5, S10.1 | 계층 3을 채택하지 않은 것은 예외로 등록하지 않는다([§6.2](../standards/openapi.md)) |
 | concierge | M4 | 공용 요청 ID 미들웨어를 쓴다 |
-| concierge | M8 | 인증 방식을 선언했다 |
+| concierge | M8 | 규약에 맞췄다 |
 | airport | M4 | 공용 요청 ID 미들웨어를 쓴다 |
 | airport | N4 | 검증 오류에 공용 정리 함수를 쓴다 |
 | airport | S9 | 계층 3을 채택하지 않은 것은 예외로 등록하지 않는다 |
@@ -123,7 +123,7 @@ geo, ktdm, concierge의 P6 세 건은 모두 토스트를 담는 목록의 `outl
 이번에 고친 것이다. 진짜 위반을 계속 잡는 시험을 함께 두었다.
 
 - `check_versions`가 공용 `gate`의 `skippable: |`를 읽는다. 전에는 workflow 검사가 여기서 멈췄다.
-- `check_versions`가 매니페스트에 적은 constraints 파일과 해시 잠금 파일을 잠금으로 본다. constraints에 없거나 버전이 선언 범위 밖이면 `NO_LOCK`으로 남긴다.
+- `check_versions`가 constraints 파일과 해시 잠금 파일을 잠금으로 본다. requirements는 앱의 정책 파일이 그 폴더에 쓴다고 적은 constraints와만 대조하고, 거기에 없거나 버전이 맞지 않으면 `NO_LOCK`으로 남긴다.
 - `check_versions`가 저장소 루트의 `.nvmrc`에 적힌 정확한 버전을 읽는다.
 - `ux_lint`가 훅의 결과나 함수 매개변수로 받은 `confirm`을 브라우저의 것으로 세지 않는다. `window`에서 꺼낸 것은 계속 센다.
 - `ux_lint`가 `id`와 설명 속성에 쓴 낱말 `transition`, radius 토큰에서 px를 뺀 값을 세지 않는다.
