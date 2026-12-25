@@ -26,10 +26,10 @@
 | G-NODE | CI Node 22(floor 22.12) | D-06 | `check_versions` `NO_ENGINES`/`BELOW_FLOOR` |
 | G-TW4 Tailwind v4 | Tailwind ≥4.3.0 설치 + `@config` 없음(CSS-first) | [ADR-012](../adr/012-tailwind-v4-migration-policy.md), [스타일 배포](style-delivery.md) §4 | `check_versions` + 채택 PR 리뷰 |
 | G-WIP | airport WIP `codex/shadcn-ui-foundation` 병합(값 유지) | D-08 ①, O-9 | airport PR·CI 확인 |
-| G-VIS 시각 기준선 | 6폭(320/375/414/768/1024/1440) 스크린샷 기준선을 착수 전 PR evidence로 캡처 | D-21, `templates/playwright.baseline.ts`(T-108) | T-402(NOT_RUN 허용) |
+| G-VIS 시각 기준선 | 6폭(320/375/414/768/1024/1440) 스크린샷 기준선을 착수 전 PR evidence로 캡처 | D-21, 앱의 Playwright | T-402(NOT_RUN 허용) |
 | G-CONTRAST | 브랜드 오버라이드가 `kt_contrast` light 쌍 통과 또는 `contrast-baseline.json` 등록 | [design-tokens](../standards/design-tokens.md) | `contrast-check.yml`(T-103) |
 | G-MANIFEST | `kor-travel-common.lock.json`(`consumer-manifest.v1`) 커밋 | D-19, T-011 | `tools/validate_manifest.py` |
-| G-OA OpenAPI 산출물 | export 산출물 커밋 + `--check` CI(M1) 또는 예외 등록 | [openapi](../standards/openapi.md), `openapi-exceptions.yaml` | `openapi-drift.yml`(T-309) |
+| G-OA OpenAPI 산출물 | export 산출물 커밋 + `--check` CI(M1) 또는 예외 등록 | [openapi](../standards/openapi.md), `openapi-exceptions.yaml` | 앱의 CI |
 
 ## 3. 소비자 × gate 매트릭스(초기값, 2026-09-06)
 

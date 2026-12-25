@@ -209,7 +209,7 @@ dev4는 `DatabaseAddressSource`(주소 갱신) 소비자만 해당한다. 발행
 | ui | map(T-411·T-412)·pinvi admin(T-422, L6); L6가 T-2xx 착수까지 미결이면 airport 소형 부품(Alert·StatStrip·SectionCard·EmptyState, T-432; Button은 0.2 별도 검증) | geo(T-444, React 19 후) | concierge(T-454, L8)·ktdm(T-473, L8; StatStrip·AppErrorPanel·SectionCard 부분) | T-212 `ui-v0.1.0`·T-213 `ui-v0.2.0` |
 | py | map-api(T-480)·weather-api(T-481)·airport(T-482) | geo(T-483) | pinvi(T-484)·concierge(T-485, L8)·ktdm(T-486, L8; breaking 묶음) | T-310 `py-v0.1.0`·T-311 `py-v0.2.0` |
 | 규칙 문서·`tokens.json` 의미 이름 | 전 소비자 즉시(코드 링크 없음; ktc·ktdm은 외부 L8 evidence 전 이것까지만) | — | — | Phase 0 |
-| CI 재사용 워크플로·매니페스트 | 7 저장소 T-403(Node 22·SHA 핀·`check_versions` report·매니페스트 커밋) | Phase 3 `openapi-drift`·`typegen-drift` | Phase 4 `node-quality`·`python-quality`(concierge CI 신설 T-451 선행) | T-010·T-011·T-309·T-401 |
+| CI 재사용 워크플로·매니페스트 | 7 저장소 T-403(Node 22·SHA 핀·`check_versions` report·매니페스트 커밋) | 만들지 않음([ci-deploy](../standards/ci-deploy.md) §3.4) | `policy-check`와 `gate`([절차](../runbooks/ci-gate.md)) | T-010·T-011·T-309·T-401 |
 
 ## 3. 소비자별 선행 조건
 
@@ -435,6 +435,7 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 
 ### UI 1.13.0에서 더할 것
 
+- Python 1.15.0의 `ActionStore.begin`은 `ops_action`에 새 줄을 넣을 때 `effect` 열도 적는다. `actor_name`을 넘기지 않아도 같다. 앱의 DB 역할에 INSERT를 열마다 준 앱은 migration에서 `effect`를 더하고, 새 코드보다 먼저 적용한다. 표 전체에 INSERT를 준 앱은 할 일이 없다. 확인: 앱이 실제로 쓰는 역할로 동작을 한 번 보내 본다.
 - PinVi: `apps/web/lib/useSheetSwipe.ts`를 지우고 `@kor-travel/ui/sheet-swipe`를 쓴다. `onDown`은 `onClose`로 바꾸고 `ignore: "[data-poi-drag-handle]"`를 넘긴다. 손짓 시험은 그대로 통과해야 한다.
 - 시트에 처음 붙이는 앱은 [사용법](../../packages/ui/README.md#시트를-손가락으로-밀기)을 따른다. 펼치기와 닫기 단추가 함께 있어야 한다.
 - 실기기 확인: 시트를 미는 화면을 아이폰 Safari에서 한 번 본다. 자동 시험은 아이폰의 스크롤을 흉내 내지 못한다.

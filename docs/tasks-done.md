@@ -76,6 +76,7 @@
 | [T-304](tasks/T-304-health-and-time.md) | DONE | P1 | C4 health(`/health`·`/readyz`·`/version`·alias 옵션) + C13 time — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-302 |
 | [T-303](tasks/T-303-openapi-export-cli.md) | DONE | P0 | C12 openapi export CLI(`--check`·profile 콜백·결정적 직렬화) + typegen 규약 템플릿 — 종료: ADR-020으로 대체 (2026-12-25, PR #341) | T-302 |
 | [T-302](tasks/T-302-python-package-skeleton.md) | DONE | P0 | packages/py/kor-travel-common 골격(hatchling·extras·3.11 문법 검사·uv.lock·starlette 0.4x/1.6 CI 매트릭스) + `docs/standards/backend-stack.md` 확정 — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341) | T-003 |
+| [T-027](tasks/T-027-standards-after-reclassification.md) | DONE | P1 | 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract) — 완료 (2026-12-25, PR #346) | T-022 |
 | [T-301](tasks/T-301-openapi-standard.md) | DONE | P0 | docs/standards/openapi.md 확정 + `openapi-exceptions.yaml` 초기 등록 + 헤더·X-Request-ID 형식 규칙 — 종료: T-027로 합침 (2026-12-25, PR #341) | 없음 |
 | [T-224](tasks/T-224-ui-admin-server-session.md) | DONE | P1 | 관리 UI 서버 세션·로그인 제한·감사·BFF 공용 모듈 — 완료 (2026-12-25, PR #341) | 없음 |
 | [T-223](tasks/T-223-shared-settings-sections.md) | DONE | P1 | 공용 설정 구역·관리자 메뉴·기준 역할 — 완료 (2026-12-25, PR #341) | 없음 |

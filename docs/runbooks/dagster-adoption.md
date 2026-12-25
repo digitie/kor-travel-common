@@ -2,7 +2,7 @@
 
 weather에서 검증한 실행 복구 구조를 transport·map·pinvi·geo로 확산할 때 사용하는 가이드다.
 공용 API는 [Python 패키지](../../packages/py/kor-travel-common/README.md), UI 계약은
-[Dagster 운영 표시](../standards/ui-contract.md#48-dagster-운영-표시t-216-개발-후보)가 정본이다.
+[Dagster 운영 표시](../standards/ui-contract.md#48-dagster-운영-표시)가 정본이다.
 적용 작업과 배포는 각 소비자 저장소 PR에서 수행한다. 이 문서는 다른 앱의 채택 완료를 뜻하지 않는다.
 
 ## 1. 의존성 고정과 책임
