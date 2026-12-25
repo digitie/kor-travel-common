@@ -832,6 +832,37 @@ it("겹침을 다 셀 때까지 다시 묻고, 잠시 읽지 못해도 보이던
   expect(askedPreviews()).toBe(asked);
 }, 10_000);
 
+it("답을 받고 0.3초 뒤에 다시 묻되, 답이 늦거나 실패하면 몰아서 묻지 않는다", async () => {
+  answers.preview = counting("pending");
+  const real = read.getMockImplementation()!;
+  let mode: "slow" | "down" = "slow";
+  read.mockImplementation(async (signal, path, params) => {
+    if (path.endsWith("/preview")) {
+      if (mode === "down") throw new Error("offline");
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    return real(signal, path, params);
+  });
+  const dialog = await openEditor();
+  vi.useFakeTimers();
+  const during = async (ms: number) => { const before = askedPreviews(); for (let i = 0; i < ms / 50; i += 1) await act(() => vi.advanceTimersByTimeAsync(50)); return askedPreviews() - before; };
+  change(dialog, "시작 분", "10");
+  await during(1_000);
+  // 서버가 0.7초 기다렸다가 답하면 1초에 한 번쯤이다.
+  const slow = await during(10_000);
+  expect(slow).toBeGreaterThanOrEqual(9);
+  expect(slow).toBeLessThanOrEqual(10);
+  mode = "down";
+  await during(2_000);
+  expect(within(dialog).getByText("잠시 읽지 못했습니다. 이어서 다시 확인합니다.")).toBeTruthy();
+  expect(await during(10_000)).toBeLessThanOrEqual(10);
+  mode = "slow";
+  answers.preview = (cron) => preview(cron, { overlap: "done" });
+  await during(3_000);
+  expect(await during(5_000)).toBe(0);
+  read.mockImplementation(real);
+});
+
 it("계산하지 못하면 멈추고, 다시 확인을 누르면 다시 묻는다", async () => {
   answers.preview = counting("failed");
   const dialog = await openEditor();

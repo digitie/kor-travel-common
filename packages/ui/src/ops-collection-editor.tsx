@@ -53,8 +53,10 @@ const TITLES: Readonly<Record<string, string>> = {
 };
 /** 시각만 보고 아는 경고. 이것뿐이면 겹침에는 문제가 없다. */
 const TIME_ONLY = ["RUNS_NOW", "SKIPS_RUN"];
-/** 겹침을 계산하는 동안 다시 묻는 간격(ms). */
-const PREVIEW_REFRESH = 1000;
+/** 겹침을 계산하는 동안 답을 받고 다시 물을 때까지 쉬는 시간(ms). 서버도 계산을 기다렸다가 답한다. */
+const PREVIEW_REST = 300;
+/** 답을 받지 못했을 때 다시 묻는 간격(ms). */
+const PREVIEW_RETRY = 1000;
 const TIGHT = "[&_p:not(:last-child)]:mb-1";
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => index + from);
 
@@ -294,6 +296,21 @@ function DayPreview({ preview, same }: { preview: OpsCollectionPreview; same: bo
   );
 }
 
+/** 답(`answer`)을 받을 때마다 조금 쉬고 한 번 더 묻는다. 답이 늦는 동안에는 묻지 않는다. */
+function useAskAgain(refresh: () => void, answer: unknown, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const rest = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "visible") timer = setTimeout(refresh, PREVIEW_REST);
+    };
+    rest();
+    document.addEventListener("visibilitychange", rest);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", rest); };
+  }, [refresh, answer, active]);
+}
+
 /** 고른 cron의 미리 보기. 새 결과가 올 때까지 앞 결과(`shown`)를 흐리게 남겨 화면이 출렁이지 않게 한다. */
 function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEditorProps["loadPreview"]) {
   const cron = cronFromChoice(choice);
@@ -305,7 +322,9 @@ function usePreview(schedule: string, choice: ScheduleChoice, load: CollectionEd
     preview: await load(schedule, cron ?? "", windowId, signal), at: Date.now(),
   }), { enabled: complete, delayMs: raw ? 800 : 300, keep: true });
   // 서버는 겹침을 세기 전에 먼저 답한다. 다 셀 때까지 같은 주소를 다시 묻는다.
-  useVisibleInterval(query.refresh, PREVIEW_REFRESH, overlapState(query.data?.preview) === "pending");
+  const counting = overlapState(query.data?.preview) === "pending";
+  useAskAgain(query.refresh, query.data, counting && !query.stale);
+  useVisibleInterval(query.refresh, PREVIEW_RETRY, counting && query.stale);
   const [last, setLast] = useState(query.data);
   if (query.data && query.data !== last) setLast(query.data);
   return { ...query, complete, shown: query.data ?? last };
