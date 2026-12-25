@@ -467,7 +467,7 @@ class FileTest(unittest.TestCase):
             pass
         with tool.only_one(LOC), tool.only_one("another"):
             pass
-        program = ("import sys,time;sys.path.insert(0,sys.argv[1]);import dagster_quiesce as t\n"
+        program = ("import signal,sys,time;signal.signal(signal.SIGHUP,signal.SIG_DFL);sys.path.insert(0,sys.argv[1]);import dagster_quiesce as t\n"
                    "def slow(d,a):\n print('ready',flush=True)\n try: time.sleep(20)\n"
                    " except t.Interrupted: print('caught',flush=True); raise\n"
                    "t.cmd_restore=slow;sys.exit(t.main(['--location','sig','restore','--state','/x']))")
