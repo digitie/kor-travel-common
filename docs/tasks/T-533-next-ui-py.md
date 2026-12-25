@@ -85,7 +85,8 @@
 - [ ] 오류 문구의 요청 ID: 오류 응답에서 요청 ID(본문 `request_id`, 없으면 헤더 `X-Request-ID`)를 꺼내 안내 문구에 붙이는 함수를 공용으로 둔다(UX-G4.2).
 - [ ] 브라우저 탭 제목: `AdminShell`이 화면 제목과 같은 "영역 - 페이지"로 `document.title`을 맞춘다. 앱은 페이지마다 제목을 따로 적지 않는다.
 - [ ] 가운데 정렬인 `Empty`를 정리한다(UX-G4.4). 앱이 `EmptyState`로 옮긴 뒤 지우거나 왼쪽 정렬로 바꾼다.
-- [ ] `ux_lint`에 경고를 더한다. 12px 미만 글자, 라벨의 `text-transform: uppercase`와 자간, 대신할 표시가 없는 `outline: none`, 스피너를 멈추는 `motion-reduce:animate-none`, `viewport-fit=cover` 없이 쓰는 `safe-area-inset-*`이다. 앱이 정리되면 실패로 바꾼다. 11px인 지도 출처 표시를 12px 규칙의 예외로 둘지 함께 정한다.
+- [x] `ux_lint`에 경고 W1~W6을 더한다([ux-guide](../standards/ux-guide.md) §4). 진행 중에 native `disabled`로 막는 단추도 경고로 찾는다.
+- [ ] 앱이 정리되면 W1~W6을 실패로 바꾼다. 11px인 지도 출처 표시를 12px 규칙의 예외로 둘지 함께 정한다.
 - [ ] 진행 중에 native `disabled`로 막는 단추를 공용 `Button`의 `loading`으로 바꾼다(UX-G9.2). 다른 작업 때문에 막는 단추는 그대로 두어도 되는지 규칙에 적는다.
 
 ### common의 PR 검사
