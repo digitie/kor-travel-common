@@ -221,7 +221,7 @@ function Suggestions({ item, cron, disabled, onApply }: { item: OpsCollection; c
 /** 겹침 계산의 진행. 다시 물을 때마다 글이 바뀌지 않아 낭독기는 한 번만 읽는다. */
 function OverlapProgress({ overlap, stale, onRetry }: { overlap: Exclude<OverlapState, "done">; stale: boolean; onRetry: () => void }) {
   return overlap === "pending" ? (
-    <Alert className="border-kt-border bg-kt-surface-subtle"><LoaderCircle aria-hidden="true" className="animate-spin text-kt-text-secondary motion-reduce:animate-none" />
+    <Alert className="border-kt-border bg-kt-surface-subtle"><LoaderCircle aria-hidden="true" className="animate-spin text-kt-text-secondary" />
       <AlertTitle>겹침은 아직 계산하고 있습니다</AlertTitle>
       <AlertDescription className="text-kt-text-primary">{stale ? "잠시 읽지 못했습니다. 이어서 다시 확인합니다." : "끝나면 하루 시간표와 함께 보입니다."}</AlertDescription></Alert>
   ) : (

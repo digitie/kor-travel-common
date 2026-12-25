@@ -39,7 +39,7 @@
   }
 
   :where([data-kt-surface], [data-kt-surface] *) [data-slot="button-spinner"] svg,
-  :where([data-kt-surface], [data-kt-surface] *) [data-sonner-toast] [data-icon] svg.animate-spin {
+  :where([data-kt-surface], [data-kt-surface] *).animate-spin {
     animation-duration: 1.6s !important;
     animation-iteration-count: infinite !important;
   }

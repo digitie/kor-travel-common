@@ -227,7 +227,7 @@ export function AdminLogoutButton(props: AdminLogoutButtonProps) {
           collapsed ? "justify-center px-0" : "justify-start px-3", busy && "aria-disabled:cursor-wait", className,
         )}>
         {busy
-          ? <LoaderCircleIcon aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+          ? <LoaderCircleIcon aria-hidden="true" className="size-4 shrink-0 animate-spin" />
           : <LogOutIcon aria-hidden="true" className="size-4 shrink-0" />}
         {!collapsed && <span className="truncate text-kt-xs">{busy ? "로그아웃 중…" : "로그아웃"}</span>}
       </button>
