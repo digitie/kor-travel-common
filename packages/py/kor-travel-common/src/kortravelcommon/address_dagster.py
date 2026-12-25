@@ -20,6 +20,7 @@ from dagster import (
 
 from .collection_sampler import mark_current_run
 from .dagster import RecoveryPolicy
+from .dagster_diagnostics import UNFINISHED_RUN_STATUSES
 from .reverse_address import refresh_run_id
 
 
@@ -66,13 +67,7 @@ def address_refresh_definitions(
             filters=RunsFilter(
                 job_name=address_refresh_job.name,
                 tags={"dagster/code_location": location_name},
-                statuses=[
-                    DagsterRunStatus.QUEUED,
-                    DagsterRunStatus.NOT_STARTED,
-                    DagsterRunStatus.STARTING,
-                    DagsterRunStatus.STARTED,
-                    DagsterRunStatus.CANCELING,
-                ],
+                statuses=[s for s in DagsterRunStatus if s.name in UNFINISHED_RUN_STATUSES],
             ),
             limit=1,
         )

@@ -60,6 +60,37 @@
       ]
     },
     {
+      "name": "sql_parameters",
+      "pattern": "(\\[parameters: )(?!\\[REDACTED)[^\\r\\n]+",
+      "flags": "",
+      "replace": "{1}[REDACTED]]",
+      "requires": [
+        "[parameters: "
+      ],
+      "pre_url": true
+    },
+    {
+      "name": "pg_detail_key",
+      "pattern": "(\\([^()=\\r\\n]{1,200}(?:\\([^()\\r\\n]{0,200}\\)[^()=\\r\\n]{0,200}){0,4}\\)=\\()(?!\\[REDACTED)[^\\r\\n]+",
+      "flags": "",
+      "replace": "{1}[REDACTED])",
+      "requires": [
+        ")=("
+      ],
+      "pre_url": true
+    },
+    {
+      "name": "pg_detail_row",
+      "pattern": "(Failing row contains \\(|실패한 자료: \\()(?!\\[REDACTED)(?:[^\\r\\n]*?(?:\\r?\\n[^\\r\\n]*?){0,40}?\\)\\.?(?=\\r?\\n|$)|[^\\r\\n]+)",
+      "flags": "",
+      "replace": "{1}[REDACTED])",
+      "requires": [
+        "Failing row contains (",
+        "실패한 자료: ("
+      ],
+      "pre_url": true
+    },
+    {
       "name": "telegram_bot_token",
       "pattern": "((?<![0-9])[0-9]{6,12}(?::|%3[Aa]|%253[Aa])(?=AA)|(?<![A-Za-z0-9])bot[0-9]{6,12}(?::|%3[Aa]|%253[Aa]))[A-Za-z0-9_-]{30,256}(?![A-Za-z0-9_-])",
       "flags": "",

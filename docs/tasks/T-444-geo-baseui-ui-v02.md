@@ -1,6 +1,6 @@
-# T-444 geo: radix→base-ui 이관(12파일·`asChild` 17곳) + ui v0.2 채택(셀렉터 diff evidence; VirtualTable 잔류)
+# T-444 geo: radix→base-ui 이관(12파일·`asChild` 17곳) + ui v0.2 채택(셀렉터 diff evidence; VirtualTable 잔류) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: e2e·a11y 4 spec
 - 선행: T-443, T-441, T-213
@@ -74,3 +74,7 @@ PR 3개 본문(셀렉터 diff 표·테스트 수·6폭 diff), `consumers.pins.js
 
 - 셀렉터 diff evidence 없이 PR C 부품을 교체하면 머지 금지. e2e red면 해당 PR revert.
 - T-443(React 19) 미머지 상태에서는 `@kor-travel/ui` peer가 맞지 않아 PR A를 열지 않는다.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

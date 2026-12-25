@@ -1,6 +1,6 @@
-# T-107 docs/standards/frontend-stack.md 확정 + `templates/eslint/*.mjs`·tsconfig base·postcss·components.json 조각
+# T-107 docs/standards/frontend-stack.md 확정 + `templates/eslint/*.mjs`·tsconfig base·postcss·components.json 조각 — 종료: T-027로 합침 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P1
 - Gate: 2인 리뷰
 - 선행: T-003
@@ -62,3 +62,7 @@ Git Bash에서 동일.
 
 - 문서·템플릿만 바뀌므로 `git revert` 1회로 원복한다.
 - 조각이 문법 검사에 실패하거나 `@config` 허용 문구가 들어가면 merge하지 않는다(D-08·실패 패턴 "같은 utility 이름 두 값" 재발 방지).
+
+## 종료 (2026-12-25)
+
+규칙 문서는 이미 쓰고 있다. 초안 표시와 옛 조사 기준을 지우는 일은 [T-027](T-027-standards-after-reclassification.md)에서 한 번에 한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

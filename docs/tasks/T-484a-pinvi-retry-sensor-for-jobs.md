@@ -1,6 +1,6 @@
-# T-484a pinvi: job별 재시도 sensor 5개를 다중 job sensor 1개로(API 정적 목록 포함)
+# T-484a pinvi: job별 재시도 sensor 5개를 다중 job sensor 1개로(API 정적 목록 포함) — 완료 (2026-12-25, PR #341)
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 CI(api·etl·web)·배포 뒤 sensor 확인
 - 선행: 없음
@@ -76,3 +76,7 @@ PR의 시험 출력. 배포 뒤 sensor 목록은 pinvi journal에 남긴다.
 ## rollback·release 차단 조건
 
 - `git revert` 1회. 되돌리면 옛 sensor 5개가 기본 상태로 다시 생긴다.
+
+## 종료 (2026-12-25)
+
+sensor 하나(`pinvi_infra_retry`)가 공용 함수로 여러 job을 맡는다. 운영 확인은 하지 않았다(NOT_RUN).

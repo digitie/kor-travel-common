@@ -2,7 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """같은 좌표의 주소 변경·달력 주기·중단 재개를 결과에 결박한다."""
 
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import MetaData, create_engine
@@ -267,6 +270,21 @@ def test_database_source_due_manual_resume_and_changed_coordinate(setup_store):
     assert [row["target_key"] for row in source.sample()] == ["b"]
 
 
+class _Async:
+    """동기 연결로 답하는 AsyncEngine."""
+
+    def __init__(self, engine):
+        self.engine = engine
+
+    @asynccontextmanager
+    async def connect(self):
+        with self.engine.connect() as conn:
+            async def run_sync(work, *args):
+                return work(conn, *args)
+
+            yield SimpleNamespace(run_sync=run_sync)
+
+
 def test_collection_targets_and_sensor_read_the_same_state(setup_store):
     from sqlalchemy import insert, select, update
 
@@ -294,6 +312,10 @@ def test_collection_targets_and_sensor_read_the_same_state(setup_store):
     refresh_source(source, Resolver())
     assert answers() == (1, 0, later)
     assert source.targets(START).min_interval == timedelta(days=183)
+    # 비동기 앱의 연결로 읽어도 같다.
+    assert asyncio.run(source.targets_async(_Async(setup_store.engine), later)) == (
+        source.targets(later)
+    )
     assert answers(later) == (1, 1, None)
 
     # 실패한 위치는 다시 시도할 때를 보인다. 때가 된 대상의 시각은 섞지 않는다.

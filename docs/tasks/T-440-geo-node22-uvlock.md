@@ -1,6 +1,6 @@
-# T-440 geo: Node 22 CI + `uv.lock` 도입 + pre-commit rev 정렬
+# T-440 geo: Node 22 CI + `uv.lock` 도입 + pre-commit rev 정렬 — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: ci.yml
 - 선행: T-005
@@ -73,3 +73,7 @@ PR URL·CI run·`uv.lock` digest·pytest 수를 이 파일 "실행 기록"·`doc
 
 - Node 22에서 red가 나면 원인 기록 후 revert; `versions.json`에 geo Node 예외를 `until`과 함께 등록하고 재시도.
 - `uv.lock` 없이 T-441 이후 PR을 열지 않는다(lock 의무).
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 [T-027](T-027-standards-after-reclassification.md)에서 규칙으로 정한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

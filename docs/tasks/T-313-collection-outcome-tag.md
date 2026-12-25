@@ -1,6 +1,6 @@
-# T-313 수집 결과 run tag 기록 함수를 공통 Dagster 모듈에 추가
+# T-313 수집 결과 run tag 기록 함수를 공통 Dagster 모듈에 추가 — 종료: 다른 이름으로 구현 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P3
 - Gate: Python 단위·wheel 설치·2인 리뷰
 - 선행: T-026
@@ -64,3 +64,7 @@ uv run ruff check . && uv build
 ## rollback·release 차단 조건
 
 - 추가만 하는 변경. `git revert` 1회. 소비자가 핀을 올리기 전에는 영향이 없다.
+
+## 종료 (2026-12-25)
+
+같은 일을 하는 `kortravelcommon.dagster_runtime.escalate_run_tag`가 있다. 태그 이름과 순위는 부르는 앱이 넘긴다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

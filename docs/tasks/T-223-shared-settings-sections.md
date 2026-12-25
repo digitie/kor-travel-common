@@ -1,6 +1,6 @@
-# T-223 공용 설정 구역·관리자 메뉴·기준 역할
+# T-223 공용 설정 구역·관리자 메뉴·기준 역할 — 완료 (2026-12-25, PR #341)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 패키지 빌드·단위 테스트·tarball 설치·Next 스모크, 2인 리뷰, 발행 자산 대조
 - 선행: 없음
@@ -64,3 +64,7 @@ cd packages/py/kor-travel-common && uv sync --locked --all-extras && uv run pyte
 
 - 패키지 추가 export라 `git revert` 1회로 되돌린다. rail 색은 소비자가 `railTone`을 지우면 1.4.0 화면으로 돌아간다.
 - 단위 테스트·스모크 실패, 미해결 P0/P1 finding이 있으면 발행하지 않는다.
+
+## 종료 (2026-12-25)
+
+남아 있던 앱 채택 PR이 모두 병합됐다.

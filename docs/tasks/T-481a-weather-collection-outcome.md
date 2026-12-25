@@ -1,6 +1,6 @@
 # T-481a weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P3
 - Gate: 소비자 CI(python)
 - 선행: T-313

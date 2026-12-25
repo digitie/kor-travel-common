@@ -158,7 +158,7 @@ function DetailHeader({ data, meta, links, actions, onClose, headingLevel }: {
       {dimensions.length > 0 && (
         <dl data-slot="dataset-detail-dimensions" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {dimensions.map((d) => (
-            <span key={d.key} className="flex gap-1"><dt className="text-muted-foreground">{d.label}</dt><dd className="font-mono">{d.value ?? "—"}</dd></span>
+            <span key={d.key} className="flex max-w-full gap-1"><dt className="shrink-0 text-muted-foreground">{d.label}</dt><dd className="min-w-0 font-mono wrap-anywhere">{d.value ?? "—"}</dd></span>
           ))}
         </dl>
       )}

@@ -1,6 +1,6 @@
-# T-201 packages/ui 골격(ESM·d.ts·subpath exports·`'use client'`/`'use no memo'` 보존·peer react ^19·인라인 아이콘·`cn` extendTailwindMerge·noUncheckedIndexedAccess) + base-ui 사실 확인 3건 기록 + pack 스모크(webpack/Turbopack)
+# T-201 packages/ui 골격(ESM·d.ts·subpath exports·`'use client'`/`'use no memo'` 보존·peer react ^19·인라인 아이콘·`cn` extendTailwindMerge·noUncheckedIndexedAccess) + base-ui 사실 확인 3건 기록 + pack 스모크(webpack/Turbopack) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 패키지 빌드·tarball
 - 선행: T-109a
@@ -84,3 +84,7 @@ PR 본문과 `docs/journal.md`에 Node·npm·TypeScript·Next 버전, 각 명령
 
 - 골격 PR은 단일 revert로 되돌린다(게시 전이므로 소비자 영향 없음).
 - 차단: Turbopack·webpack 중 하나라도 실패, 지시문 유실, base-ui 3건 중 미확인 존재, `react`가 dependencies나 번들에 포함, tarball 라이선스 파일 누락. 하나라도 남으면 T-212 rc 태그를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

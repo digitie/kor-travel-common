@@ -158,7 +158,7 @@ function SaveBar({ allowed, blocked, target, handlers, params, onAccepted }: {
   return (
     <div data-slot="policy-editor-save" className="flex flex-wrap items-center gap-2">
       {handlers && allowed ? (
-        // 늘 mount해 둔다 — 결과 확인 필요(unknown)·재시도 대기 의도와 그 조작이 막힘 상태에서도 남는다.
+        // 늘 mount해 둔다 — 결과 미확정(unknown)·재시도 대기 의도와 그 조작이 막힘 상태에서도 남는다.
         <OpsScreenAction allowed={blocked.code && !allowed.disabled_reason ? { ...allowed, disabled_reason: blocked.code } : allowed}
           target={target} handlers={handlers} disabledReasonDisplay={blocked.code && !allowed.disabled_reason ? "sr-only" : "visible"}
           params={params} description="정책을 저장합니다. 저장하면 다음 수집부터 적용됩니다."

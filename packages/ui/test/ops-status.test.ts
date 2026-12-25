@@ -37,7 +37,7 @@ describe("운영 상태 레지스트리", () => {
     expect(opsStatus("run", "STALLED")).toEqual({ label: "정체 의심", tone: "warning" });
     expect(opsStatus("sensor", "RUNNING")).toEqual({ label: "사용", tone: "success" });
     expect(opsStatus("freshness", "unknown").tone).toBe("warning");
-    expect(opsStatus("action_result", "unknown")).toEqual({ label: "결과 확인 필요", tone: "warning" });
+    expect(opsStatus("action_result", "unknown")).toEqual({ label: "결과 미확정", tone: "warning" });
     expect(opsStatus("log_level", "CRITICAL").tone).toBe("destructive");
     expect(opsStatus("flag", "quota_near")).toEqual({ label: "한도 임박", tone: "warning" });
     expect(opsStatus("call", "no_response")).toEqual({ label: "응답 없음", tone: "destructive" });
@@ -80,6 +80,8 @@ describe("운영 상태 레지스트리", () => {
 
   it("비활성 이유 코드 문구와 대체 문구", () => {
     expect(disabledReasonLabel("NOT_CANCELING")).toBe("취소 중인 실행이 아닙니다.");
+    expect(disabledReasonLabel("POLICY_DISABLED")).toBe("갱신 정책이 꺼져 있습니다. 데이터셋 정책을 확인하세요.");
+    expect(disabledReasonLabel("TARGETED_POLICY_DISABLED")).not.toContain("TARGETED_POLICY_DISABLED");
     expect(disabledReasonLabel("TARGET_UNRESOLVED")).toContain("다른 사람이 한 동작은 관리자가 처리해야 합니다.");
     expect(disabledReasonLabel("SOMETHING_NEW")).toContain("SOMETHING_NEW");
     expect(disabledReasonLabel("SOMETHING_NEW")).not.toBe("SOMETHING_NEW");

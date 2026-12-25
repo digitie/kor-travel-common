@@ -5,7 +5,7 @@
 
 import { AlertTriangle, Lock } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import type { OpsCollection, OpsCollectionRun, OpsCronView } from "./ops-contract.js";
+import type { OpsCollection, OpsCollectionRun, OpsCronView, OpsLoopRun } from "./ops-contract.js";
 import { Badge } from "./badge.js";
 import { formatSize, formatSpan, formatWhen, isOverlapUnknown, targetsText } from "./ops-collection-model.js";
 import { OpsStatusBadge } from "./ops-badges.js";
@@ -43,17 +43,23 @@ export function CronText({ view, children }: { view: OpsCronView; children?: Rea
   );
 }
 
+/** 화면에서 바꾸지 않는 간격. 추천과 견주지 않는다. */
+function FixedInterval({ main, notes, problem }: { main: string; notes?: string; problem: string | null }) {
+  return (
+    <span className="grid min-w-0 gap-0.5 break-keep wrap-anywhere">
+      <span>{main}</span>
+      {notes && <span className="text-xs text-kt-text-secondary">{notes}</span>}
+      {problem && <span className="text-xs text-kt-warning">{problem}</span>}
+    </span>
+  );
+}
+
 export function CollectionInterval({ item }: { item: OpsCollection }) {
+  if (item.loop) return <FixedInterval main={item.current.text} problem={item.problem} />;
   if (item.targets) {
     const [main, note] = targetsText(item.targets);
     const notes = [note, item.targets.count ? `대상 ${item.targets.count.toLocaleString("ko-KR")}개` : null].filter(Boolean).join(", ");
-    return (
-      <span className="grid min-w-0 gap-0.5 break-keep wrap-anywhere">
-        <span>{main}</span>
-        {notes && <span className="text-xs text-kt-text-secondary">{notes}</span>}
-        {item.problem && <span className="text-xs text-kt-warning">{item.problem}</span>}
-      </span>
-    );
+    return <FixedInterval main={main} notes={notes} problem={item.problem} />;
   }
   return (
     <CronText view={item.current}>
@@ -73,9 +79,9 @@ export function LockedReason({ reason }: { reason: string }) {
 const WRAPPING_BADGE = "h-auto min-h-5 max-w-full shrink justify-start whitespace-normal";
 
 /** 많이 겹치는 회차의 시각, 수, 상대와 최근 실제로 가장 많이 함께 돈 수. */
-export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real, often, targets } }: { item: OpsCollection }) {
+export function CrowdedRuns({ item: { crowded_runs: count, crowd, recent_together: real, often, targets, loop } }: { item: OpsCollection }) {
   const actual = real !== null && <span className="text-xs text-kt-text-secondary xl:whitespace-nowrap">최근 3일 실제 최대 {real}개</span>;
-  if (targets) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">계산하지 않음</span>{actual}</span>;
+  if (targets || loop) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">계산하지 않음</span>{actual}</span>;
   if (count === null) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">—</span>{actual}</span>;
   if (!count || !crowd) return <span className="grid gap-0.5 break-keep"><span className="text-kt-text-secondary">없음</span>{actual}</span>;
   const times = `${crowd.at.slice(0, 3).join(", ")}${crowd.at.length > 3 ? " 등" : ""}`;
@@ -103,6 +109,25 @@ export function LastRun({ run, now, unusual }: { run: OpsCollectionRun | null; n
   );
 }
 
+const LOOP_RESULTS = { success: "SUCCEEDED", failure: "FAILED", skipped: "SKIPPED", running: "RUNNING" } as const;
+
+export function LoopResult({ result, interrupted }: Pick<OpsLoopRun, "result"> & { interrupted?: boolean }) {
+  return <OpsStatusBadge domain="step" value={interrupted ? "INTERRUPTED" : LOOP_RESULTS[result]} className={WRAPPING_BADGE} />;
+}
+
+/** 수집의 최근 실행. 앱의 프로세스 안에서 도는 수집은 실패하거나 건너뛴 까닭도 함께 적는다. */
+export function LatestRun({ item: { loop, last_run: run, problem }, now }: { item: OpsCollection; now: number }) {
+  if (!loop) return <LastRun run={run} now={now} />;
+  if (!loop.last) return <span className="text-kt-text-secondary">{problem ? "읽지 못함" : "기록 없음"}</span>;
+  const { result, started_at: at, seconds, note } = loop.last;
+  return (
+    <span className="grid justify-items-start gap-0.5 break-keep wrap-anywhere">
+      <span className="inline-flex flex-wrap items-center gap-1.5"><LoopResult result={result} />{formatWhen(at, now)}{seconds !== null && `, ${formatSpan(seconds)}`}</span>
+      {note && <span className="text-xs text-kt-text-secondary">{note}</span>}
+    </span>
+  );
+}
+
 /** 대상 가운데 가장 빠른 다음 확인. `note`는 옆이나 아래에 작게 붙인다. */
 export function nextCheck({ enabled, targets }: OpsCollection, now: number): readonly [when: string, note: string | null] {
   if (enabled === false) return ["꺼 둠", null];
@@ -111,11 +136,18 @@ export function nextCheck({ enabled, targets }: OpsCollection, now: number): rea
   return targets.next_check_at ? [formatWhen(targets.next_check_at, now), "가장 빠른 대상"] : ["확인 시각 모름", null];
 }
 
+/** 다음 실행을 모르는 까닭. 옛 서버는 이 칸을 주지 않는다. */
+const NEXT_MISSING = { not_registered: "등록되지 않음", unread: "읽지 못함" } as const;
+
 export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
   if (item.enabled === false) return <span className="text-kt-text-secondary">꺼 둠</span>;
   if (item.targets) {
     const [when, note] = nextCheck(item, now);
     return <>{when}{note && <span className="text-xs text-kt-text-secondary"> ({note})</span>}</>;
+  }
+  if (item.loop && !item.next_run_at) return <span className="text-kt-text-secondary">{item.enabled ? "시각 모름" : "읽지 못함"}</span>;
+  if (!item.next_run_at && item.next_run_missing) {
+    return <span className={cn("break-keep whitespace-normal", item.next_run_missing === "not_registered" ? "text-kt-warning" : "text-kt-text-secondary")}>{NEXT_MISSING[item.next_run_missing]}</span>;
   }
   return <>{formatWhen(item.next_run_at, now)}{item.next_run_may_skip && <span className="text-xs text-kt-text-secondary"> ({item.cadence === "check" ? "때가 아니면" : item.kind === "internal" ? "이미 했으면" : "이미 받았으면"} 건너뜀)</span>}</>;
 }
@@ -123,7 +155,8 @@ export function NextRun({ item, now }: { item: OpsCollection; now: number }) {
 const UNMEASURED = { too_short: "너무 짧아 재지 않음", missed: "재지 못함" } as const;
 
 /** 값은 끝까지 잰 마지막 실행의 것이다. 그 뒤의 실행에 기록이 없으면 까닭을 함께 적는다. */
-export function PeakMemory({ item: { last_load: load, last_run_unmeasured: why }, inline }: { item: Pick<OpsCollection, "last_load" | "last_run_unmeasured">; inline?: boolean }) {
+export function PeakMemory({ item: { last_load: load, last_run_unmeasured: why, loop }, inline }: { item: Pick<OpsCollection, "last_load" | "last_run_unmeasured" | "loop">; inline?: boolean }) {
+  if (loop) return <span className="text-kt-text-secondary">재지 않음</span>;
   const tone = why === "missed" ? "text-kt-warning" : "text-kt-text-secondary";
   if (!load) return <span className={cn("break-keep whitespace-normal", tone)}>{why ? UNMEASURED[why] : "기록 없음"}</span>;
   return (

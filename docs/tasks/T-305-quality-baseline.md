@@ -1,6 +1,6 @@
-# T-305 C20 quality 산출물(ruff extend·mypy·import-linter·pre-commit·CI 템플릿; format 미포함) + common 자기 적용
+# T-305 C20 quality 산출물(ruff extend·mypy·import-linter·pre-commit·CI 템플릿; format 미포함) + common 자기 적용 — 종료: ADR-020으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 자기 적용
 - 선행: T-302
@@ -74,3 +74,7 @@ python3 -B -X utf8 tools/validate_document_links.py
 
 - 템플릿·설정 추가이므로 `git revert` 1회로 원복된다. 자기 적용으로 `python-package`가 red가 되면 baseline을 넓히지 말고 위반을 고치거나 task를 되돌린다.
 - 템플릿에 `[format]`이 들어가거나 select가 교집합 밖으로 확장되면 릴리스(T-310) 포함 금지 — 소비자 5곳 중 하나라도 즉시 red가 된다.
+
+## 종료 (2026-12-25)
+
+[ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 이 모듈의 공용화를 철회하거나 보류했다. 그 뒤 필요가 생긴 것은 1.x의 모듈로 따로 넣었다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

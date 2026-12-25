@@ -1,3 +1,7 @@
+## 2026-12-25 — UI 1.13.0과 Python 1.15.0 준비
+
+[#341](https://github.com/digitie/kor-travel-common/pull/341)에서 다음 버전을 만든다([T-532](tasks/T-532-ui-1-13-py-1-15.md)). 서버와 화면 항목을 구현하고 버전을 올렸다. 열린 할 일을 대조해 99개를 닫았다([원장](tasks.md)). 다음은 이 head에서 전체 시험과 CI를 마치고, 병합한 뒤 후보 카탈로그를 만드는 것이다. 첫 채택은 transport #480이다. 태그와 Release는 없다.
+
 ## 2026-12-25 — UI·tokens·toast 1.12.1과 Python 1.14.1 발행 준비
 
 여덟 앱의 시험과 운영 배포가 끝났다. 다음은 제작 커밋 `2580ed42f08d`에 태그 네 개를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.12.1-catalog.md)와 [Python](evidence/releases/py-1.14.1.md) 제작 기록에 적는다. 그 뒤 [#341](https://github.com/digitie/kor-travel-common/pull/341)로 UI 1.13.0과 Python 1.15.0을 만든다.

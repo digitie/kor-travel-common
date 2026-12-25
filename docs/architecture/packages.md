@@ -1,158 +1,116 @@
 # 배포 단위와 공개 계약
 
-- 정본 지위: 배포 단위별 이름·경로·exports·peer·채널·소비자·공개 계약의 정본(초안). 확정 task: T-008(설계 초기판) → T-101(tokens)·T-201(ui)·T-302(py)에서 실물과 대조해 확정. 마지막 갱신: 2026-09-06.
-- 근거: [브리프](../plan/design-brief.md) D-01·D-09·D-10·D-11·D-15·D-31·D-33, [ADR-015](../adr/015-common-shared-systems-scope.md), `docs/survey/cross/design-tokens.md` §3.6.3, `docs/survey/cross/ui-components.md` §4·§6.2, `docs/survey/cross/backend.md` §5.2·§5.3, `docs/survey/cross/licensing.md` §3.5.
-
-이 문서는 [아키텍처 개요](README.md) §1의 배포 단위를 단위별로 펼친다. 값·파일의 정본은 각 패키지 실물이며, 여기에는 이름·경계·계약(SemVer 대상)만 둔다. "후보" 표기는 T-101·T-201·T-302에서 확정한다.
+- 정본 지위: 배포 단위의 이름, 경로, 채널, 공개 계약의 정본이다. export 목록과 정확한 의존성은 각 패키지의 `package.json`과 `pyproject.toml`이 정본이다.
+- 마지막 갱신: 2026-12-25. 1.x 패키지에 맞췄다. 처음 설계는 [브리프](../plan/design-brief.md)와 [ADR-015](../adr/015-common-shared-systems-scope.md)에 있다.
 
 ## 1. 요약표
 
-| 배포 단위 | 이름 | 경로 | 채널·태그 | peer | 1차 소비자 |
-|---|---|---|---|---|---|
-| tokens | `@kor-travel/tokens` | `packages/tokens` | GitHub Release `tokens-vX.Y.Z`, 자산 `kor-travel-tokens-X.Y.Z.tgz` + `SHA256SUMS` | 없음(`theme.css`는 소비자 Tailwind ≥4.3.0 빌드 컨텍스트 필요) | map·weather → pinvi admin(L6)·airport(WIP 병합 후) |
-| ui | `@kor-travel/ui` | `packages/ui` | `ui-vX.Y.Z`, 자산 `kor-travel-ui-X.Y.Z.tgz` + `SHA256SUMS` | React/DOM19.3.1·tokens0.1.1 peer, Radix와 TanStack9/Virtual3 정확 버전은 [정본](../../versions.json) | map·pinvi admin(L6) 또는 airport 소형 부품 |
-| py | Python 배포 이름 `kor-travel-common`, import `kortravelcommon` | `packages/py/kor-travel-common` | git 태그 `py-vX.Y.Z` + wheel 자산; 소비자는 `git+https://github.com/digitie/kor-travel-common.git@py-vX.Y.Z#subdirectory=packages/py/kor-travel-common`(lock sha) | `requires-python >=3.12`; core는 pydantic만, 나머지는 extras | map-api·weather-api·airport → geo → pinvi·concierge·ktdm(L8 후) |
-| 규칙 문서 | `docs/standards/*` | `docs/standards` | common 태그와 동반(문서 자체는 버전 없음, 규칙 ID 불변) | — | 전 소비자 |
-| 템플릿 | `templates/*` | `templates` | 복사 시점의 common 커밋을 앱이 기록 | — | 전 소비자 |
-| 레지스트리·도구 | `versions.json`, `tools/*.py`, `.github/workflows/*.yml`(재사용) | 루트·`tools`·`.github/workflows` | 소비자 CI가 태그/SHA로 호출(`@main` 금지) | Python 3.12+ stdlib(Windows Tier 2) | 전 소비자 |
+| 배포 단위 | 이름 | 경로 | 채널·태그 | 필요한 것 |
+|---|---|---|---|---|
+| tokens | `@kor-travel/tokens` | `packages/tokens` | GitHub Release `tokens-vX.Y.Z`, tgz와 `SHA256SUMS` | `theme.css`는 Tailwind v4 |
+| ui | `@kor-travel/ui` | `packages/ui` | `ui-vX.Y.Z`, tgz와 `SHA256SUMS` | 같은 버전의 tokens, React 19. 차트를 쓰면 echarts와 motion |
+| toast | `@kor-travel/toast` | `packages/toast` | `toast-vX.Y.Z`, tgz와 `SHA256SUMS` | React 19. 알림이 필요한 앱만 |
+| py | 배포 이름 `kor-travel-common`, import `kortravelcommon` | `packages/py/kor-travel-common` | `py-vX.Y.Z`와 wheel | Python 3.12 이상. 나머지는 extras |
+| 규칙 문서 | `docs/standards/*` | `docs/standards` | 버전 없음 | — |
+| 템플릿 | `templates/*` | `templates` | 복사한 common 커밋을 앱이 적는다 | — |
+| 레지스트리·도구 | `versions.json`, `tools/*`, `.github/workflows/*.yml` | 저장소 루트 | 앱의 CI가 태그나 SHA로 부른다. `@main`은 쓰지 않는다 | — |
 
-npm/PyPI에는 게시하지 않는다. 위 이름은 파일 배포·import 식별자이며 공개 registry 소유권 확보를 뜻하지 않는다([ADR-014](../adr/014-common-implementation-without-registry-publishing.md)). 로컬 설치도 common이 만든 tarball/wheel 경로를 명시한다. Renovate 재평가는 T-507에 남는다.
-
-common 후보 보존은 T-109a(tokens)·T-212a(UI 0.1)·T-213a(UI 0.2)·T-310a(Python), 외부 rc·정식 발행은 T-109·T-212·T-213·T-310이 맡는다. 다음 minor 구현은 보존 후보 완료 뒤 가능하며 이전 정식 발행을 기다리지 않는다. 후보 tag·digest·개발 버전 전환·release branch 절차는 [release](../runbooks/release.md#21-common-후보-보존과-후속-구현)를 따른다.
+npm과 PyPI에는 올리지 않는다. 위 이름은 파일 배포와 import에 쓰는 이름이며 공개 registry의 소유를 뜻하지 않는다([ADR-014](../adr/014-common-implementation-without-registry-publishing.md)). 세 npm 패키지는 같은 버전으로 함께 낸다. 앱은 정확한 파일과 해시로 고정한다. 내는 순서는 [release](../runbooks/release.md)에 있다.
 
 ## 2. `@kor-travel/tokens`
 
-### 2.1 exports(후보, T-101 확정)
+### 2.1 구성
 
-| subpath | 내용 | Tailwind 의존 |
+| 파일 | 내용 | Tailwind |
 |---|---|---|
-| `.` | ESM `tokens`·`tokenValues` 객체와 d.ts(생성물) | 없음 |
-| `./tokens.css` | `:root { --kt-* }` + `.dark { --kt-* }` 순수 CSS(값 정본) | 없음 |
-| `./theme.css` | `@import "./tokens.css"` + `@theme inline`(`--color-kt-*`·`--spacing-kt-*`·`--radius-kt-*`·`--font-kt-*`·`--shadow-kt-*`·`--ease-kt-*`) + `@theme`(`--text-kt-*`) + `@utility duration-kt-*` | v4 |
-| `./shadcn.css` | shadcn alias(`--background`…`--ring`, `--radius`) = `--kt-*` 참조, 의미 고정. `--chart-1..5`는 선언하지 않으며 소비자 앱 소유 슬롯이다 | 없음 |
-| `./base.css` | `:focus-visible` 단일 레시피, hairline 2종, reduced-motion(+스피너 예외), `button:not(:disabled){cursor:pointer}` | 없음 |
-| `./base.scoped.css` | 위 base를 `[data-kt-surface]` 스코프로 한정한 변형 | 없음 |
-| `./dark-class.css` / `./dark-media.css` | `@custom-variant dark (&:is(.dark *))` / `prefers-color-scheme` 래퍼(기본 media variant 유지) | v4 |
-| `./aliases/map-vocabulary.css` | map·weather·geo 공통 레거시 이름 → `var(--kt-*)` shim(T-102) | 없음 |
-| `./tokens.json` | DTCG 형식 생성물(의미 이름·값·프로필) | 없음 |
-| `./tokens.ts` | TS 상수 생성물(ESM + d.ts) | 없음 |
-| `./tailwind-preset.cjs` | Tailwind v3/NativeWind 4 preset 생성물(pinvi mobile 대비, O-8) | v3 |
+| `tokens.css` | `--kt-*` 값의 정본. `:root`와 `.dark` | 없어도 됨 |
+| `theme.css` | `tokens.css`를 포함하고 `kt-` 유틸리티를 만든다 | v4 |
+| `radix.css`, `shadcn.css`, `shadcn-tailwind.css` | shadcn 이름을 의미 토큰에 잇는다 | v4 |
+| `base.css`, `base.scoped.css` | 초점, 얇은 선, 움직임 줄이기. `scoped`는 `[data-kt-surface]` 안에서만 | 없어도 됨 |
+| `dark-class.css`, `dark-media.css` | 어두운 화면을 켜는 두 방식 가운데 하나 | v4 |
+| `font.css` | Pretendard | 없어도 됨 |
+| `aliases/*` | 옛 이름을 `--kt-*`에 잇는다 | 없어도 됨 |
+| `tokens.json`, `tokens.ts`, `tailwind-preset` | 정본에서 만든 생성물 | preset은 v3 |
 
-파일별 소비 규칙은 [스타일 배포](style-delivery.md)가 정본이다.
+쓰는 법은 [스타일 배포](style-delivery.md)에 있다.
 
 ### 2.2 공개 계약(SemVer 대상)
 
-1.x에서도 파괴 변경을 minor로 낸다. 소비자가 버전 범위가 아니라 정확한 파일과 integrity를 고정하므로 저절로 올라가지 않는다. 대신 CHANGELOG의 해당 판에 `### Breaking`과 이관 절을 반드시 둔다. patch에는 파괴 변경을 넣지 않는다. rc 대신 발행 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)). 이 규칙은 UI와 toast에도 적용한다.
+1.x에서도 파괴 변경을 minor로 낸다. 소비자가 버전 범위가 아니라 정확한 파일과 integrity를 고정하므로 저절로 올라가지 않는다. 대신 CHANGELOG의 해당 판에 `### Breaking`과 이관 절을 반드시 둔다. patch에는 파괴 변경을 넣지 않는다. rc 대신 발행 전에 앱 하나에서 시험한다([ADR-026](../adr/026-breaking-changes-ship-as-minor-in-1x.md)). 이 규칙은 UI, toast, Python에도 적용한다.
 
-| 항목 | 파괴(minor + 이관 절) | 비파괴(patch) |
+| 항목 | 파괴 | 파괴가 아님 |
 |---|---|---|
-| 토큰 이름·의미(`--kt-*` 역할 목록: surface 4·text 4(+strong)·icon·border·control-line·brand 4·focus·status 4+tint·overlay·radius 2·control 높이 2·rail·duration 2·ease 2·shadow 2·z 5·font 스택) | 이름 변경·삭제·의미 변경(폐기 시 1 minor alias 유지) | 이름 추가 |
-| `kt-` 유틸리티 이름(`theme.css`가 정의하는 `--color-kt-*` 등) | 변경·삭제 | 추가 |
-| 파일 경로(subpath) | 변경·삭제 | 추가 |
-| shadcn alias 의미(`--input`=control-line, `--accent`=brand-tint, `--radius`=radius-control, `--border`=장식) | 의미 변경 | — |
-| 프로필 이름(`admin`·`consumer`)과 admin 값 | 이름 변경, admin 값 변경 | consumer는 의미 이름만(값은 pinvi 소유) |
-| 기본값(map 값)·`.dark` 값 | — (값 변경은 patch 허용) | 값 변경은 `CHANGELOG.md` 기재 + 소비자 6폭 시각 diff evidence(D-21) |
-| 생성물(`tokens.json`·`tokens.ts`·`tailwind-preset.cjs`) 스키마 | 스키마 변경 | 값 동기화(빌드 diff 검사) |
-
-### 2.3 라이선스·동봉
-
-tarball에 `LICENSE`·`NOTICE`·`THIRD_PARTY_NOTICES.md` 동봉, `package.json` `license: "GPL-3.0-or-later"`(D-17, `lic` §3.5). 원천 값은 map `globals.css`이며 `PROVENANCE.md`에 기록한다.
+| 토큰 이름과 뜻 | 이름을 바꾸거나 지움, 뜻을 바꿈. 지우기 전에 한 minor 동안 별칭을 둔다 | 이름 추가 |
+| `kt-` 유틸리티 이름, 파일 경로 | 바꾸거나 지움 | 추가 |
+| shadcn 별칭의 뜻 | 바꿈 | — |
+| 프로필 이름(`admin`, `consumer`)과 admin 값 | 바꿈 | consumer는 이름만 정한다. 값은 앱이 정한다 |
+| 기본값과 `.dark` 값 | — | 바꾸면 CHANGELOG에 적고 앞뒤 화면을 견준다 |
+| 생성물의 구조 | 바꿈 | 값 갱신 |
 
 ## 3. `@kor-travel/ui`
 
-### 3.1 구성(후보, T-201 확정)
+### 3.1 구성
 
-- 형태: ESM + d.ts + Tailwind 소스 클래스(`kt-` 접두 유틸리티만), `'use client'`·`'use no memo'` 지시문 보존, `noUncheckedIndexedAccess: true` 타입 검사, 인라인 SVG 아이콘.
-- exports: 루트 barrel + 컴포넌트 그룹별 subpath(예: `./button`, `./data-table`, `./cn`, `./overlay`). DataTable·Pager처럼 무거운 peer가 필요한 항목은 별도 subpath로 두어 루트 import가 `@tanstack/*`를 요구하지 않게 한다.
-- `@kor-travel/ui/cn` = `clsx` + `extendTailwindMerge`(`kt-` 그룹 등록). `clsx`·`tailwind-merge`는 dependencies(peer 아님).
-- 엔진: [ADR-017](../adr/017-shadcn-radix-shared-components.md)에 따라 shadcn/ui Radix를 사용한다. primitive는 각 subpath와 primitives barrel로 제공하고 합성은 Radix의 asChild 계약을 따른다. 표는 공통 VirtualTable을 사용한다.
-- 현재 UI0.2.0 후보의 tokens peer는0.1.1이다. 공통 산출물은 같은 bytes와 lock integrity로 소비하며 정확 버전은 [라이브러리 규약](../standards/frontend-libraries.md)을 따른다.
-- 릴리스 단위: `v0.1.0` = 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip, T-203), `v0.2.0` = Button·AppErrorPanel·overlay 세트·Table·Checkbox·DataTable·Pager·CopyButton·JsonViewer·DetailList·StatusBadge·AdminPageHeader·AdminSkipLink·AdminRailGrid·Form*(T-205~T-210), 로그인 위젯 계약은 T-214 별도 minor 단위로 확정한다.
-- 테스트 하네스: vitest + RTL + jsdom, axe opt-in, showcase 없음(consumer-smoke 대체, D-33).
-- 기존 Base UI 전용 미확인 항목은 ADR-017로 대체했다. 현재 Radix·SSR·표 공개 계약의 시험과 소비자 gate를 통과해야 릴리스한다.
-
-T-215는 사용자 요청에 따라 로그인·메뉴 native 부품만 먼저 구현한 개발 후보다. 현재 exports·의존은 패키지 실물을 따른다. 이후 Radix·공통표 이관은 T-218에서 검증하며 개발 후보는 정식 UI 0.1의 완료를 의미하지 않는다. 예시의 실제 메뉴·색상은 소비자 설정이며 common의 기본 메뉴·브랜드로 승격하지 않는다.
+- ESM과 타입, Tailwind 클래스로 배포한다. `'use client'`와 `'use no memo'`를 그대로 둔다.
+- 부품마다 따로 가져오는 경로가 있다. 표, 차트, 지도처럼 무거운 것은 루트에서 다시 내보내지 않는다. 경로 목록은 [`package.json`](../../packages/ui/package.json)의 `exports`, 쓰는 법은 [README](../../packages/ui/README.md)가 정본이다.
+- 엔진은 shadcn/ui Radix다([ADR-017](../adr/017-shadcn-radix-shared-components.md)). 표는 `virtual-table` 하나다.
+- 클래스는 `@kor-travel/ui/utils`의 `cn`으로 합친다.
+- 부품의 엔진과 폼 라이브러리는 `dependencies`, tokens와 React는 peer다. 차트에 쓰는 echarts와 motion은 선택 peer다.
 
 ### 3.2 공개 계약(SemVer 대상)
 
 | 항목 | 내용 | 파괴 판정 |
 |---|---|---|
-| 마크업 계약 | data-slot·testid·heading 구조·sr-only 문구·geo e2e 셀렉터 대응 — 정본 [ui-contract](../standards/ui-contract.md) | 변경은 minor(이관 절 필수) |
-| prop 기본값 | Button `type="button"`; DataTable `manualSorting` 기본 `true`(map 호출부 무변경; pinvi `AdminTable` 어댑터가 `false` 명시), `enableSortingRemoval`·`initialSorting`·`rowTestId`·`containerTestId`·`stickyHeader`·`rowSelectionLabel`; Dialog `hasUnsavedInput`·`viewportProps` | 기본값 변경 = 파괴 |
-| 정렬 모드·4상태 | DataTable loading/empty/error/data 계약, sr-only 로딩 문구 | 파괴 |
-| variant·size 이름 | Button variant 7종(default/outline/secondary/ghost/destructive/destructive-solid/link), size 8종(default/sm/xs/lg/icon/icon-sm/icon-xs/icon-lg; xs·lg·icon-xs·icon-lg는 deprecated alias) | 삭제·의미 변경 = 파괴; deprecated alias는 1 minor 유지 |
-| 키보드·포커스 동작 | overlay: Escape 닫기·초기 포커스·복원·trap; Tabs 화살표 이동; DataTable 정렬 헤더 Enter/Space; Checkbox Space; Button `loading` 시 포커스 유지(`aria-disabled`+`aria-busy`, `onClick` 차단, native disabled 안 걺), `disabled`=native + `disabledReason`→`title`, root opacity 금지 | 동작 변경 = 파괴 |
-| CSS 클래스 | `kt-` 접두 유틸리티만 사용; 소비자 필수 2줄(`@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"`) | 필수 등록 방식 변경 = 파괴 |
-| peer 범위 | React `^19.0.0`(ref prop, forwardRef 없음), tokens의 호환 minor 하나 | peer 상향 = minor(이관 절) |
-| 앱 소유 | 토스트 엔진(정책 UX-G4.1만), 모달 엔진 선택, 셸 nav·RBAC, 검색 툴바·`rowHeader`(geo `VirtualTable` 잔류) | — |
+| 마크업 | `data-slot`, testid, 제목 구조, 화면 읽기 문구. 정본은 [ui-contract](../standards/ui-contract.md) | 바꾸면 minor와 이관 절 |
+| prop 기본값 | [ui-contract](../standards/ui-contract.md)에 적은 값 | 기본값 변경 |
+| variant와 size 이름 | Button 등의 이름 | 지우거나 뜻을 바꿈 |
+| 키보드와 초점 | 창의 Escape, 첫 초점, 초점 되돌리기, 표와 탭의 키보드 이동 | 동작 변경 |
+| CSS 연결 | `theme.css` import와 `@source` 한 줄, 화면별 CSS 파일 | 연결 방식 변경 |
+| peer 버전 | React와 tokens의 정확한 버전 | 올리면 minor와 이관 절 |
+| 운영 API의 타입 | Python의 `ops` 모델에서 만든 타입 | 필드를 지우거나 뜻을 바꿈 |
 
-React 18 앱(geo·ktdm)은 tokens부터 채택하고 React 19 업그레이드(T-443·T-470) 뒤 ui를 채택한다.
+메뉴 구성, 라우트 권한, 인증 저장소, API 호출은 앱이 갖는다.
 
-### 3.3 검증·동봉
+### 3.3 검사와 동봉 파일
 
-common CI `packages` job: build → `npm pack` → tarball 설치 → webpack·Turbopack 양쪽 `next build` 스모크. tarball에 `LICENSE`·`NOTICE`·`THIRD_PARTY_NOTICES.md` 동봉(shadcn/ui MIT 원문과 Radix·cva 의존성 고지). `tools/ui_drift.py`(T-211)가 npm 소비자의 로컬 우회 패치를 탐지한다.
+common CI의 `frontend`가 형 검사, 단위 시험, 배포 파일 검사를 하고 [consumer-smoke](../../.github/workflows/consumer-smoke.yml)가 만든 파일을 앱처럼 설치해 본다. 배포 파일에는 `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, `SHADCN_LICENSE`를 함께 넣는다.
 
 ## 4. `kor-travel-common`(Python)
 
 ### 4.1 구성
 
-| 항목 | 값 |
+- 기본 설치에는 필수 의존성이 없다. 필요한 것은 extras로 고른다. 목록은 [`pyproject.toml`](../../packages/py/kor-travel-common/pyproject.toml), 모듈을 쓰는 법은 [README](../../packages/py/kor-travel-common/README.md)가 정본이다.
+- 최상위 import는 프레임워크를 불러오지 않는다.
+- 무엇을 넣고 넣지 않는지는 [backend-stack](../standards/backend-stack.md)과 [ADR-020](../adr/020-python-ui-scope-after-resurvey.md)이 정한다.
+
+| extra | 쓰는 곳 |
 |---|---|
-| 빌드 | hatchling, `requires-python >=3.12`(3.12 문법), `uv.lock` 커밋, CI `--locked` |
-| core 의존 | stdlib + pydantic(C1 settings 도입 시 pydantic-settings 포함 여부는 T-302 확정). geo·map import-linter 계약과 정합 |
-| extras | `[api]`(fastapi·starlette·prometheus-client; starlette 범위 미선언 + CI 0.4x/1.6 매트릭스), `[db]`(sqlalchemy; asyncpg/psycopg는 앱 선택), `[http]`(httpx·tenacity), `[dagster]`, `[testing]`(testcontainers·pytest 플러그인) |
-| 모듈 우선순위 | 1차 C12 openapi·C4 health·C13 time·C20 quality → 2차 C1 settings·C9 db·C7 public_api_key·C2 request_id·C3 metrics → 3차 C5 errors/problem·C16 security_headers·C17 cors·C8 trusted_proxy·C11 testing·C10 alembic·C15 http·C18 dagster → 보류 C6 pagination·C14 geo_primitives·C19 cli.mutex·C21 백업 규약(D-15) |
-| 메타데이터 | `license = "GPL-3.0-or-later"` + PEP 639 `license-files`(`LICENSE`·`NOTICE`·`THIRD_PARTY_NOTICES.md`) |
+| `web` | 로그인, 계정, 권한 같은 웹 계층 |
+| `ops` | 운영 화면의 API와 동작 기록 |
+| `dagster`, `daemon-pool`, `dagster-webserver`, `cron` | 일정, 실행 제어, Dagster 서버 |
+| `http`, `grpc-health`, `prometheus`, `pg`, `yaml`, `secrets` | 작은 도구 |
+| `feature`, `opening-hours`, `geo`, `geoip`, `reverse-address` | 장소와 주소 자료 |
 
 ### 4.2 공개 계약(SemVer 대상)
 
-| 항목 | 내용 | 파괴 판정 |
-|---|---|---|
-| 모듈 경로·시그니처 | `kortravelcommon.<module>` 공개 함수·클래스·pydantic 모델 필드 | 삭제·시그니처 변경 = 파괴 |
-| CLI | openapi export `--check`·profile 콜백·결정적 직렬화(`sort_keys`·`indent=2`·`ensure_ascii=False`) | 인자·출력 형식 변경 = 파괴(산출물 diff를 만들면 map pin 갱신 PR 동반 없이 머지 금지, D-14) |
-| health | `/health`(liveness)·`/readyz`·`/version`, 기존 경로 alias 옵션(geo `/v1/healthz` 무기한 예외) | 경로·상태 코드 변경 = 파괴 |
-| ProblemDetail | `type`·`title`·`status`·`detail`·`code`·`request_id`·`errors[]{field,message}`; 429 코드 기본 `TOO_MANY_REQUESTS`(앱 덮어쓰기) | 필드 삭제·의미 변경 = 파괴; 필드 추가 = additive |
-| request_id | `X-Request-ID` UUID v4/v7 또는 ULID, ≤128자 ASCII, 검증 실패 시 서버 발급, `trust_incoming` 옵션(ktdm `False`) | 형식 규칙 변경 = 파괴 |
-| metrics | 표준 HTTP 3지표·라벨·미매칭 센티널·multiproc; 접두는 인자(신규 `kt<x>_`, map·pinvi 기한부 예외 D-22) | 지표 이름·라벨 변경 = 파괴 |
-| quality 베이스 | ruff `extend` 베이스(`line-length=100`, `E,F,I,UP,B,ASYNC`), mypy strict 베이스, import-linter 계약 템플릿, pre-commit 템플릿; format 규칙 미포함 | 규칙 추가는 minor(앱 per-file-ignores baseline) |
-| 인증 | 저장소·키·운영 환경을 주입받는 공용 비밀번호·세션/토큰·CSRF·JWT·RBAC 프리미티브와 로그인 UI 계약 | 인증 서버·사용자/세션 DB·외부 IdP·운영 비밀·앱별 역할/라우트 정책 |
+| 항목 | 파괴 판정 |
+|---|---|
+| `kortravelcommon.<module>`의 공개 함수, 클래스, 모델 필드. `_`로 시작하는 이름은 아니다 | 지우거나 서명을 바꿈 |
+| 운영 API의 경로, 응답 필드, 오류 코드 | 지우거나 뜻을 바꿈. 필드 추가는 아니다 |
+| 공용 표의 스키마 | 앱이 migration을 해야 하면 이관 절에 적는다 |
+| 명령(`kor-travel-dagster-webserver`, `kor-travel-dagster-daemon`) | 이름이나 인자를 바꿈 |
+| 쿠키, 서명, 저장된 비밀번호의 형식 | 이미 만든 값을 읽지 못하게 됨 |
 
-### 4.3 검증·동봉
+인증 서버, 앱별 역할과 라우트 정책, 운영 비밀은 앱이 갖는다.
 
-common CI `python-package` 워크플로: Python 3.14 `recovery`(pytest → `uv build` → wheel 설치 import 스모크)와 PostgreSQL 18 `ops-postgres`([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)). 릴리스는 wheel 자산과 git 태그를 병행하며 소비자는 lock sha로 고정한다(Docker 빌드 스테이지에 `git` 필요 — `be` §5.2 A 전제).
+### 4.3 검사와 동봉 파일
 
-### 4.4 Python 공개 import와 릴리스 경계
+common CI의 `python-package`가 시험, 빌드, 설치한 wheel의 import를 확인하고, PostgreSQL을 쓰는 시험을 따로 돌린다([CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)). wheel에는 `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`를 함께 넣는다.
 
-공개 경로 `kortravelcommon.health`·`request_id`·`metrics`는 내부 `api.*`의 얇은 facade다. T-302가 facade·extras import-linter 경계를 만들고 T-304·T-307이 실제 재수출을 완성한다. 최상위 import는 프레임워크를 eager import하지 않으며 core-only와 `[api]` wheel 설치를 별도 검증한다. 1차 모듈은 T-310의 0.1, T-306~T-308은 [T-311](../tasks/T-311-py-v0-2-0-release.md)의 0.2로 발행한다.
+## 5. 규칙 문서
 
-## 5. 규칙 문서(`docs/standards/*`)
+목록, 검사 도구, 예외를 적는 자리는 [규칙 문서 색인](../standards/README.md)에 있다. 규칙 ID는 다시 매기지 않는다. 없앤 규칙은 번호와 까닭만 남긴다.
 
-| 문서 | 규칙 ID | 검사 도구 | 예외 형식 |
-|---|---|---|---|
-| [design-tokens](../standards/design-tokens.md) | TK-n | `tools/kt_contrast.py` | 앱 `contrast-baseline.json`(미달 쌍 + `until`) |
-| [ux-guide](../standards/ux-guide.md) | UX-Gn.m(MUST/SHOULD) | `tools/ux_lint.py`(금지 7종 + `window.confirm`) | 앱 baseline(`ux_gate.baseline`) |
-| [responsive-web](../standards/responsive-web.md) | — | `templates/playwright.baseline.ts` 6폭 | 앱 예외(pinvi admin 44px 2쪽 O-21) |
-| [openapi](../standards/openapi.md) | M1~M9 / S1~S13 / N1~N8 | `openapi-drift.yml`·`typegen-drift.yml` | `docs/standards/openapi-exceptions.yaml` |
-| [versions](../standards/versions.md) | 판정 어휘 `OK/BELOW_FLOOR/ABOVE_MAX/NOT_RECOMMENDED/NO_LOCK/NO_ENGINES/FLOATING_REF/BLOCKED/EXEMPT/EXEMPT_EXPIRED` | `tools/check_versions.py` | `versions.json` `exceptions[]`(`until` 필수) |
-| [frontend-stack](../standards/frontend-stack.md) / [backend-stack](../standards/backend-stack.md) | — | `templates/eslint/*.mjs`, quality 베이스 | 앱 baseline |
-| [ci-deploy](../standards/ci-deploy.md) | 하드닝·명명·포트 | 재사용 워크플로 selftest | 앱 예외(airport 14002) |
-| [licensing](../standards/licensing.md) | SPDX 헤더·고지·추출 gate | `tools/check_spdx.py` | 없음(common 파일은 즉시 fail) |
-| [agent-conventions](../standards/agent-conventions.md) | AGENTS 공통 절 A~I·원장 SHOULD | `validate_plan.py`·`validate_document_links.py` | 소비자 로컬 절 |
+## 6. 템플릿과 도구
 
-규칙 문서는 코드 링크가 아니므로 라이선스 정렬(L8) 전에도 참조할 수 있다. 규칙 ID는 재번호하지 않고 폐기 시 `deprecated`로 남긴다.
-
-## 6. 템플릿·레지스트리·도구
-
-| 항목 | 경로 | 소비 방식 | 소유 이전 |
-|---|---|---|---|
-| AGENTS 공통 절·CLAUDE 포인터·에이전트 설정 | `templates/AGENTS.common.md`·`templates/CLAUDE.pointer.md`·`templates/agent-config/*` | 복사 | 복사 후 앱 소유, drift는 분기 감사(T-506) |
-| 소비자 PR 본문·채택 체크리스트 | `templates/consumer-pr.md`·`templates/consumer-adoption-checklist.md` | 복사 | 앱 PR |
-| ESLint·tsconfig·postcss·components.json 조각 | `templates/eslint/*.mjs` 외(T-107) | 복사 | 앱 |
-| dependabot | `templates/dependabot.yml` | 복사 | 앱(Renovate 미설치, O-18) |
-| playwright 6폭 기준선 | `templates/playwright.baseline.ts`(T-108) | 복사 | 앱(evidence는 PR에만) |
-| 레지스트리 | `versions.json`(schema `kor-travel-common.version-registry.v1`) | `check_versions` 입력 | common 소유(`enforce` 포함) |
-| 매니페스트 스키마 | `kor-travel-common.consumer-manifest.v1`(T-011) | 소비자 `kor-travel-common.lock.json` | 소비자 파일, 스키마는 common |
-| 도구 | `tools/check_versions.py`·`kt_contrast.py`·`ux_lint.py`·`validate_manifest.py`·`collect_manifests.py`·`check_spdx.py`·`ui_drift.py` | 재사용 워크플로 또는 체크아웃 fallback | common |
-| 재사용 워크플로 | Phase 1 `versions-check`·`contrast-check`·`docs-check` → Phase 3 `openapi-drift`·`typegen-drift` → Phase 4 `node-quality`·`python-quality` | `uses: digitie/kor-travel-common/.github/workflows/<name>.yml@<tag|sha>` | common; job `name:` 입력 개방 |
-
-도구는 Python 3.12+ stdlib에서 Windows에서도 동작해야 하며 Linux 도구 검사는 `docs`·`secret-scan`·`check-versions` job이, Windows Tier 2는 `tools (windows-2025)`가 보증한다(D-03, [CI 규약 §9](../standards/ci-deploy.md#9-common-자체-ci)).
+복사해 쓰는 파일은 [templates](../../templates/README.md), 검사 도구는 [tools](../../tools/README.md), 앱이 부르는 workflow는 [ci-deploy](../standards/ci-deploy.md)에 있다. 복사한 파일은 앱의 것이 되고, workflow는 태그나 SHA로 고정해 부른다.

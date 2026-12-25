@@ -1,6 +1,6 @@
-# T-461 weather: `app/tokens.css` → `@kor-travel/tokens/tokens.css` + `aliases/map-vocabulary.css` + navy·`--rail`·font 오버라이드 + 매니페스트(6폭 diff 0 evidence)
+# T-461 weather: `app/tokens.css` → `@kor-travel/tokens/tokens.css` + `aliases/map-vocabulary.css` + navy·`--rail`·font 오버라이드 + 매니페스트(6폭 diff 0 evidence) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 시각 diff(수동)
 - 선행: T-109
@@ -74,3 +74,7 @@ PR 본문(6폭 전후 캡처와 diff 결과, 변수 대조표, 명령 출력), `
 
 - 원인 불명 diff → revert 후 확대 중단(D-08 중단 조건, Phase 1 "원인 불명 diff → patch 후 확대 중단").
 - 이 PR 머지 전 `tokens-v0.1.0` 정식 태그를 "weather 검증 완료"로 표기하지 않는다(T-109).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

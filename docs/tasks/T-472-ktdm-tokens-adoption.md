@@ -1,6 +1,6 @@
-# T-472 ktdm: tokens 채택(`@theme`→`--kt-*`·Ember 값 유지·tint 4종) + contrast baseline + 매니페스트
+# T-472 ktdm: tokens 채택(`@theme`→`--kt-*`·Ember 값 유지·tint 4종) + contrast baseline + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 시각 diff(수동)
 - 선행: T-470, T-109
@@ -75,3 +75,7 @@ PR 본문(6폭 diff·계산값 대조표·contrast report·L8 링크), `consumer
 
 - 원인 불명 diff → revert(D-08). L8 외부 LICENSE evidence가 없으면 PR을 열지 않는다(B9).
 - T-470 미머지 상태에서는 열지 않는다(D-08 ② 순서; Tailwind 4.3.1 자체는 토큰 소비 가능하나 순서 고정).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

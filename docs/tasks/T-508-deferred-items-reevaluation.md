@@ -1,6 +1,6 @@
 # T-508 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리)
 
-- 상태: BLOCKED
+- 상태: READY
 - 우선순위: P3
 - Gate: 2인 리뷰
 - 선행: T-213, T-310

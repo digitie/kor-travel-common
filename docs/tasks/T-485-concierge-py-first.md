@@ -1,6 +1,6 @@
-# T-485 concierge: py 1차(export·request-id·quality) + features export 계약 문서화(map provider 동시 수정 계획)
+# T-485 concierge: py 1차(export·request-id·quality) + features export 계약 문서화(map provider 동시 수정 계획) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: CI
 - 선행: T-451, T-311
@@ -73,3 +73,7 @@ PR 2개 본문(CI run·`--check` 출력·계약 테스트·L8 링크), 계약 �
 
 - L8 외부 LICENSE evidence가 없으면 common 모듈 import PR을 열지 않는다(B9). features export 응답을 바꾸는 변경이 이 task에 섞이면 머지 금지(map provider 동시 PR 필요).
 - drift job red 상태 머지 금지; 머지 후 map provider 소비 실패 보고 시 concierge PR revert.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

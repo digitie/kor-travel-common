@@ -1,3 +1,49 @@
+## UI · tokens · toast 1.13.0 · Python 1.15.0
+
+1.12.1과 1.14.1을 앱에 넣으며 찾은 것을 모아 다음 버전으로 낸다([T-532](docs/tasks/T-532-ui-1-13-py-1-15.md)). 아직 발행하지 않은 후보다.
+
+- **수집 목록과 하루 시간표가 Dagster를 덜 읽는다.** 작업마다 최근 실행을 묻는 조회는 처음 한 번만 하고, 그 뒤에는 바뀐 실행만 읽어 더한다. 보이는 값은 같다. API가 뜰 때 `console.warm()`을 부르면 첫 화면도 기다리지 않는다([절차](docs/runbooks/dagster-adoption.md#5-api를-붙인다)). 1초가 넘게 걸린 응답은 단계별 시간을 로그에 남긴다.
+- **주기 바꾸기 창이 뒤에서 하는 계산을 기다리지 않는다.** 겹침을 새로 세는 동안에도 앞의 답이 있으면 바로 답하고, 처음 세는 동안에는 따로 또 세지 않고 그 답을 쓴다. 하루의 첫 창은 그날의 계산을 기다린다. 답과 문구는 같다.
+- **주기 바꾸기 창의 겹침 계산이 더 빨라졌다.** 다른 수집의 시작을 바꾸지 않는 회차는 다시 계산하지 않는다. 하루의 첫 창과 일정을 바꾼 직후의 첫 창은 한 주를 처음 계산하느라 빨라지지 않고 조금 늦을 수 있다. 답은 처음부터 계산한 것과 같다([설계](docs/architecture/overlap-forecast.md#달라지는-동안만-계산하기)).
+- **결과를 적지 못하고 끊긴 동작에도 누가 했는지 남는다.** `ActionAccess.actor_name`을 요청을 받을 때 저장한다. 동작 이력은 처리할 시간이 지난 동작을 "처리 중"이 아니라 결과를 모르는 동작으로 보인다. `GET /actions`에 `actor_name`이 새로 생겼다. 목록을 직접 만드는 앱은 `ops.action_handler.action_record_model(record)`을 쓴다. DB 변경은 없다.
+- 수집 목록이 다음 실행을 모르는 까닭을 나눈다(`next_run_missing`). Dagster에 없는 일정은 `not_registered`, 지금 읽지 못한 때는 `unread`다.
+- **로그의 DB 오류 문장에서 값을 가린다.** SQLAlchemy의 `[parameters: …]`와 PostgreSQL의 `Key (열)=(값)`, `Failing row contains (…)`이 대상이다. 열과 제약의 이름은 남는다. 값이 문장에 섞여 다른 실패로 나뉘던 DB 오류는 하나로 묶일 수 있다.
+- cron 설명이 날마다 도는 식을 어떻게 적어도 "매일"로 보이고, 2월 29일만 도는 식은 "윤년의 2월 29일"로 보인다.
+- 비동기 앱이 주소 갱신의 대상 수를 `DatabaseAddressSource.targets_async(engine)`으로 바로 읽는다.
+- **외부 작업을 기다리며 멈춘 실행(`SUSPENDED`)을 끝나지 않은 실행으로 센다.** 중복 실행 확인, 취소, 재실행 확인에 들어간다. 운영 계약의 `RunStatus`에 값이 하나 늘었다. 받아 온 상태를 가르는 새 상수는 `dagster_diagnostics.UNFINISHED_RUN_STATUSES`다. `ACTIVE_RUN_STATUSES`에는 이 값이 없으므로 조회 조건에 그대로 쓴다. 이 상태가 없는 Dagster(1.13.24)는 조건에 이 값이 있으면 조회 전체를 거절한다.
+- **아래에서 올라온 시트를 손가락으로 밀어 펼치고 닫는다.** 새 훅 `useSheetSwipe`(`@kor-travel/ui/sheet-swipe`)를 쓴다([사용법](packages/ui/README.md#시트를-손가락으로-밀기)). 같은 일을 하는 단추는 앱이 둔다. 채택할 때 아이폰에서 한 번 확인한다.
+- **공개 지도 화면의 틀을 더했다.** `@kor-travel/ui/map-shell`과 `map-shell.css`에 검색, 칩, 목록 시트, 옆 패널, 목록 줄, 정보 표, 표식과 묶음의 모양이 있다([사용법](packages/ui/README.md#공개-지도-화면의-틀)). 색은 앱이 변수로 정한다.
+- **공개 화면이 함께 쓰는 훅과 함수를 더했다**([사용법](packages/ui/README.md#지도에-함께-쓰는-작은-함수)). 화면과 문구 없이 결과만 준다.
+  - `useClusterZoom`(`cluster-zoom`): 묶음을 확대한 뒤 보이는 지점과 묶음의 수를 읽어 준다.
+  - `useChartColors`(`chart-colors`), `useChartTimeKeys`(`chart-time-selector`), `useMediaQuery`(`use-media-query`).
+  - `requestUserPosition`(`user-position`), `directionsLinks`·`mapSearchLinks`·`kakaoPlaceLink`(`map-directions`), `shareText`·`copyText`(`share-text`).
+- `Popover`에 `backDismiss`를 주면 뒤로 가기로 맨 위의 풍선만 닫는다. 주지 않으면 전과 같다. 열린 채 켜고 끌 수 있다.
+- **`Popover`를 닫으면 초점이 연 자리로 돌아간다.** 트리거 없이 열거나 빈 자리를 눌러 닫아도 같다. 다른 입력 칸을 눌렀으면 그 칸에 머문다. `Popover` 안에서 연 상세나 창을 닫으면 그 `Popover`를 연 단추로 돌아간다. `PopoverContent`에 `id`를 주어도 같다.
+- `useDialogFocusReturn`에 `trigger` 옵션을 더했다. 누른 단추가 초점을 받지 않는 브라우저에서도 그 단추로 돌아간다.
+- 화면이 다음 실행을 모를 때 "등록되지 않음"이나 "읽지 못함"을 보인다. 서버가 `next_run_missing`을 줄 때만이다.
+- 동작 기록의 요청자를 `actor_name`으로 보인다. 없으면 전처럼 `actor`를 보인다.
+- 실행 상태 `SUSPENDED`를 "외부 작업 대기"로 보이고, 막힌 이유 `POLICY_DISABLED`와 `TARGETED_POLICY_DISABLED`의 문구를 더했다.
+- 운영 개요의 링크, `OpsRefLink`, `OpsLink`가 768px보다 좁은 화면에서는 마우스로도 44px다.
+- **앱의 API 프로세스 안에서 도는 수집도 수집 목록과 상세, 시간표에 보인다.** `LoopCollection`으로 적고 `CollectionConsole(loops=…)`에 상태를 읽는 함수를 준다([채택](docs/runbooks/dagster-adoption.md#앱의-프로세스-안에서-도는-수집)). 목록에는 간격, 다음 실행, 최근 실행의 결과와 까닭을, 상세에는 오늘 쓴 호출, 앱이 정한 하루 상한, 최근 실행 30개를 보인다. 시간표에는 하루를 잇는 한 줄로 그리고 겹침에는 세지 않는다. 화면에서 바꾸지는 못한다. 끝을 적지 못한 지난 실행은 "중단됨"으로 보인다. 수집 응답에 `loop`, `loop_runs`, `loops`가 늘어난다. OpenAPI를 커밋한 앱은 다시 만든다.
+- **화면이 준비되기 전에 적은 글자가 지워지지 않는다.** `Input`, `Textarea`, 지도 검색, 실행 검색, 로그 검색이 대상이다. 앱이 직접 그린 입력 칸에는 새 훅 `useTypedBeforeReady(ref, value, onChange)`(`@kor-travel/ui/typed-before-ready`)를 쓴다. 비밀번호 칸은 값을 옮기지 않는다.
+- 비밀번호와 키를 받는 폼을 `method="post"`로 바꿨다.
+- 폭 480px 미만에서 "바탕지도 중단" 안내가 지도를 덜 가리게 높이를 줄인다. 글자를 200%로 키워도 닫기 단추가 잘리지 않고, 초점 테두리도 잘리지 않는다.
+- 좁은 터치 화면에서 상단 바의 오른쪽 끝에 도움말이나 복사 단추가 오면 페이지가 가로로 2px 넘치던 것을 고쳤다.
+- 작업 목록과 작업 상세의 "범위" 칩, 데이터셋 상세의 범위 값이 띄어쓰기 없이 길어도 칸 안에서 줄을 바꾼다.
+- 320px에 글자 200%일 때 터치 화면의 수집 카드에서 이름이 잘릴 수 있던 것을 고쳤다.
+- `StatStrip`이 칸 사이의 선을 칸의 `::before`로 그린다. 앱이 칸의 `padding-left`를 지워도 글이 잘리지 않는다. 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다. 열 수를 정하지 않은 곳은 열이 하나 늘어나는 폭이 약 15px 앞당겨진다.
+- `tools/check_action_scope.py`는 동작 기록을 SQL로 직접 읽으면서 계정 조건을 빠뜨린 곳을 찾는다.
+
+### standards
+
+- [backend-stack](docs/standards/backend-stack.md)을 [ADR-020](docs/adr/020-python-ui-scope-after-resurvey.md)과 1.x 패키지에 맞춰 다시 썼다. 철회한 규칙은 번호만 남긴다. 의존성을 잠그는 방법은 `uv.lock`과, 전이 의존성까지 적은 constraints·requirements 파일을 모두 받는다.
+- [frontend-stack](docs/standards/frontend-stack.md)과 [packages](docs/architecture/packages.md)를 지금 앱의 구성과 1.x 패키지에 맞춰 다시 썼다. ESLint 조각은 만들지 않기로 하고 빈 `templates/eslint`를 지웠다.
+- [ci-deploy](docs/standards/ci-deploy.md)와 [openapi](docs/standards/openapi.md)에서 만들지 않기로 한 공용 workflow를 지웠다.
+
+**Breaking:** 공용 상태 이름 "결과 확인 필요"를 "결과 미확정"으로 바꾼다. 이 글을 찾는 앱의 시험을 고친다. 확정 단추의 이름 "결과 확인 처리"는 그대로다.
+
+**되돌리기:** 앱의 채택 PR을 되돌리거나 직전 이미지로 바꾼다. DB를 되돌릴 일은 없다.
+
 ## UI · tokens · toast 1.12.1 · Python 1.14.1
 
 1.12.0과 1.14.0 후보를 앱에 넣어 보며 찾은 것을 정식 릴리스 전에 고쳤다([T-531](docs/tasks/T-531-ui-1-12-py-1-14.md)). 앱 여덟 개의 채택 PR에서 시험하고 발행한다([제작 기록](docs/evidence/releases/ops-console-ui-1.12.1-catalog.md)). 1.12.0에서 더 바뀌는 API, DB, 환경변수, 의존성은 없다.

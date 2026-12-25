@@ -5,11 +5,11 @@
 
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
-import type { OpsCollection, OpsCollectionDetail, OpsCollectionLink, OpsCollectionTargets, OpsCronView } from "./ops-contract.js";
+import type { OpsCollection, OpsCollectionDetail, OpsCollectionLink, OpsCollectionLoop, OpsCollectionTargets, OpsCronView } from "./ops-contract.js";
 import { AdminSectionCard } from "./admin-section-card.js";
 import { Button } from "./button.js";
 import { formatEvery, formatSize, formatSpan, formatWhen, targetsText } from "./ops-collection-model.js";
-import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, NextRun, nextCheck } from "./ops-collection-parts.js";
+import { CollectionRecords, CronText, CrowdedRuns, LastRun, LockedReason, LoopResult, NextRun, nextCheck } from "./ops-collection-parts.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { cn } from "./utils.js";
 
@@ -78,6 +78,50 @@ function TargetsSection({ item, targets, now }: { item: OpsCollection; targets: 
       </div>
       <p className="text-sm break-keep text-kt-text-secondary">{!reason && (fixed ? "앱의 코드나 설정에 정해 둔 간격으로 확인합니다. " : "때가 된 대상부터 확인합니다. ")}정해진 시각이 없어 하루 시간표와 겹침 계산에는 들어가지 않습니다.</p>
       {item.problem && <p className="text-sm text-kt-warning">{item.problem}</p>}
+    </AdminSectionCard>
+  );
+}
+
+/** 앱의 프로세스 안에서 도는 수집. 보기만 한다. */
+function LoopSection({ item, now }: { item: OpsCollection; now: number }) {
+  const state = item.enabled === null ? "읽지 못함" : item.enabled ? "켜짐" : "꺼 둠";
+  return (
+    <AdminSectionCard title="간격과 시각">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Fact name="간격" value={item.current.text} />
+        <Fact name="상태" value={state} />
+        <Fact name="다음 실행" value={item.enabled === false ? "꺼 둠" : formatWhen(item.next_run_at, now)} />
+      </div>
+      <p className="text-sm break-keep text-kt-text-secondary">Dagster가 아니라 앱 안에서 돕니다. 간격은 앱이 정하고 여기서는 바꿀 수 없습니다. 겹침 계산에는 들어가지 않습니다.</p>
+      {item.problem && <p className="text-sm text-kt-warning">{item.problem}</p>}
+    </AdminSectionCard>
+  );
+}
+
+function LoopCalls({ detail, loop: { calls_today: today, calls_limit: limit } }: Pick<Section, "detail"> & { loop: OpsCollectionLoop }) {
+  return (
+    <AdminSectionCard title="호출">
+      <dl className={LIST}>
+        <Item name="오늘 쓴 호출">{today === null ? muted("모름") : calls(today)}</Item>
+        <Item name="앱이 정한 하루 상한">{limit === null ? muted("없음") : calls(limit)}</Item>
+        {detail.collection.kind !== "internal" && <CallItems detail={detail} />}
+      </dl>
+    </AdminSectionCard>
+  );
+}
+
+function LoopRuns({ detail: { collection: item, loop_runs: runs = [] }, now }: Section) {
+  return (
+    <AdminSectionCard title="최근 실행" description={runs.length ? "새것부터 30개까지 보입니다." : undefined}>
+      {runs.length ? <CollectionRecords caption="최근 실행" head={["시작", "결과", "걸린 시간", "까닭"]}
+        rows={runs.map((run, index) => {
+          // 한 번에 하나만 돈다. 뒤에 새 실행이 있는데 아직 도는 것으로 남았으면 끝을 적지 못한 것이다.
+          const interrupted = run.result === "running" && index > 0;
+          return { key: `${run.started_at}|${run.result}`, cells: [
+            formatWhen(run.started_at, now), <LoopResult key="result" result={run.result} interrupted={interrupted} />, formatSpan(run.seconds),
+            run.note ?? (interrupted ? "끝난 기록이 없습니다. 도는 중에 앱이 꺼졌을 수 있습니다." : "—"),
+          ] };
+        })} /> : <p className="text-sm text-kt-text-secondary">{item.problem ?? "아직 돈 적이 없습니다."}</p>}
     </AdminSectionCard>
   );
 }
@@ -156,6 +200,18 @@ export function CollectionDetailView({ detail, now, onEdit }: Section & {
   onEdit?: (cron?: string) => void;
 }) {
   const item = detail.collection;
+  if (item.loop) {
+    return (
+      <>
+        <LoopSection item={item} now={now} />
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <AboutSection detail={detail} />
+          <LoopCalls detail={detail} loop={item.loop} />
+        </div>
+        <LoopRuns detail={detail} now={now} />
+      </>
+    );
+  }
   return (
     <>
       {item.targets ? <TargetsSection item={item} targets={item.targets} now={now} /> : <IntervalSection detail={detail} now={now} onEdit={onEdit} />}

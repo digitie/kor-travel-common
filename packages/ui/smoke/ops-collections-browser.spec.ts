@@ -31,9 +31,15 @@ for (const size of SIZES) {
   test(`수집 목록의 값이 화면 밖으로 나가지 않는다 (${name})`, async ({ page }) => {
     await open(page, size);
     const list = page.getByRole("list", { name: "수집", exact: true });
-    await expect(list.getByRole("listitem")).toHaveCount(5);
+    await expect(list.getByRole("listitem")).toHaveCount(6);
+    await expect(list.getByText("원천이 응답하지 않아 전에 받은 값을 그대로 두었습니다.")).toBeVisible();
     await expect(list.getByText("6시간~7일마다, 대상 24개")).toBeVisible();
     expect(await cut(list)).toEqual([]);
+    if (!size.large) {
+      // 짧은 이름 옆에 자리가 남으면 종류가 다음 줄로 꺾이지 않는다.
+      const kind = list.getByRole("listitem").filter({ hasText: "여행 글" }).getByText("장소 정보", { exact: true });
+      expect(await kind.evaluate((element) => element.getClientRects().length)).toBe(1);
+    }
     // 시간표 아래의 시각끼리도 겹치지 않는다.
     const hours = await Promise.all((await page.getByText(/^(0|6|12|18|24)시$/).filter({ visible: true }).all()).map((one) => one.boundingBox()));
     expect(hours.length).toBeGreaterThanOrEqual(4);
@@ -44,6 +50,18 @@ for (const size of SIZES) {
     await open(page, size, "?detail=post");
     await expect(page.getByText("기다리는 대상 2개")).toBeVisible();
     expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
+  });
+
+  test(`앱 안에서 도는 수집의 설명과 시간표 줄이 화면 밖으로 나가지 않는다 (${name})`, async ({ page }) => {
+    await open(page, size, "?detail=parking");
+    await expect(page.getByText("오늘 쓴 호출")).toBeVisible();
+    expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
+    await open(page, size);
+    const more = page.getByRole("button", { name: /수집별 시간표 보기/ });
+    if (size.width < 768) await more.click();
+    const line = page.locator('[data-slot="collection-timeline-loop"]');
+    await expect(line.getByText("5분마다")).toBeVisible();
+    expect(await cut(line)).toEqual([]);
   });
 
   for (const [label, minute, title] of [

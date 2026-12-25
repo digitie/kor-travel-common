@@ -1,6 +1,6 @@
 # kor-travel-common OpenAPI·REST 규약
 
-이 문서는 [규칙 문서 색인](README.md)에 속한 7개 FastAPI 백엔드 공통 REST/OpenAPI 규약의 정본이다. 정본 지위: **확정 초안** — [브리프](../plan/design-brief.md) D-14를 규칙 ID로 옮긴 것이며, 실물 도구(T-303 export CLI·T-309 drift 워크플로)와 소비자 채택(T-480~T-486)에서 대조해 확정하는 task가 남아 있다. 확정 task: T-301. 마지막 갱신: 2026-09-06.
+이 문서는 [규칙 문서 색인](README.md)에 속한 7개 FastAPI 백엔드 공통 REST/OpenAPI 규약의 정본이다. 마지막 갱신: 2026-12-25.
 
 규칙 ID `M1~M9`(MUST)·`S1~S13`(SHOULD)·`N1~N8`(MUST NOT)은 조사 문서 [openapi 횡단 비교](../survey/cross/openapi.md) §3의 번호를 그대로 쓴다. common이 보강한 하위 규칙은 `M3.1`처럼 점 번호를 붙였고, `M10`은 브리프 D-14가 추가한 교차 저장소 규칙이다. 예외는 [openapi-exceptions.yaml](openapi-exceptions.yaml)에만 등록한다.
 
@@ -217,9 +217,9 @@
 
 | gate | 명령·도구 | 실행 위치 | 실패 조건 |
 |---|---|---|---|
-| export drift | `python3 -m kortravelcommon.openapi export --app <module:app> --output openapi.json --check`(T-303; 현재 앱 스크립트 `scripts/export_openapi.py --check` 대체) | 앱 CI(`openapi-drift.yml`, T-309) | 산출물이 커밋본과 다름, `servers` 존재, 미참조 `HTTPValidationError` 잔존 |
+| export drift | 앱의 export 명령에 `--check`. 명령줄은 `kortravelcommon.openapi.openapi_cli`로 만들 수 있다 | 앱 CI | 커밋한 JSON과 다름 |
 | production 표면 | 환경 플래그 route 테스트(map `test_openapi_contract_is_the_production_surface.py` 형태) | 앱 테스트 | export 산출물에 플래그 route 포함 |
-| typegen drift | `npm run gen:types:check` | 앱 CI(`typegen-drift.yml`, T-309) | 생성 타입이 커밋본과 다름 |
+| typegen drift | `npm run gen:types:check` | 앱 CI | 생성 타입이 커밋본과 다름 |
 | Zod 일치 | pinvi OpenAPI↔Zod 일치 테스트 | pinvi CI | 스키마 필드·타입 불일치 |
 | 예외 레지스트리 | yaml 스키마·`sunset`·`review` 검사(T-309에서 도구 확정) | common `docs` job | 형식 오류, `sunset` 경과, 계층 1 규칙에 `sunset: null` |
 | 교차 pin | pinvi `contract-pin-consistency`, ktdm runtime pin | map PR 리뷰 | M10 위반(pin 갱신 PR 미동반) |
@@ -233,7 +233,7 @@
 |---|---|---|---|
 | O-14 | 429 코드명·geo v2 problem+json 시점·pinvi Zod | `TOO_MANY_REQUESTS`; geo v2는 ADR-060 breaking 묶음에서 판정; pinvi는 일치 테스트 | 열림(사용자 확인 필요) |
 | — | M3.2 `type` URI 형식 | `about:blank` 기본, 앱 URI 허용 | 후보(T-480에서 map과 정렬하며 확정) |
-| — | metrics 인증 방식(Bearer/`X-API-Key`/`?key=`) | Bearer 권장, 앱 예외 등록(`oa` Q11) | 후보([backend-stack](backend-stack.md) BE-12) |
+| — | metrics 인증 방식(Bearer/`X-API-Key`/`?key=`) | Bearer 권장, 앱 예외 등록(`oa` Q11) | 후보 |
 | — | map `x-required-service-scope` 확장의 공통 어휘(`x-kor-travel-*`) 승격 | 승격하지 않음(map 소유) | 후보(`oa` Q10) |
 
 ## 9. 근거

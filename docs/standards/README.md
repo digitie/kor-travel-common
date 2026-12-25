@@ -18,7 +18,7 @@
 | [design-tokens.md](design-tokens.md) | `--kt-*` 토큰 계약: 정본 CSS·계층·역할·shadcn alias·프로필·오버라이드·다크·대비·값 형식·폰트·별칭 shim | tokens 소비 앱 전부(admin 6 + pinvi admin; consumer 프로필은 의미 이름만) | `tools/kt_contrast.py`(report + `contrast-baseline.json`), `packages/tokens` 생성물 diff | `TK-n` | T-104 완료(선행 T-101) |
 | [ux-guide.md](ux-guide.md) | UX 규칙 G0~G9(셸·목록·상세·피드백·상태·위험 작업·로그인·도움말·접근성), 충돌 결정 C1~C22, 금지 패턴, 위반 baseline | admin 표면 전부 + 사용자 표면 장 | `tools/ux_lint.py`(전체 report + `--base <sha>` diff fail), 2인 리뷰 | `UX-Gn.m` | T-105 |
 | [responsive-web.md](responsive-web.md) | 표면 분류·breakpoint·검사 폭·터치·타이포 하한·안전영역·overflow·다크 기본·모바일 셸 | 전 앱(웹); 모바일 앱은 터치·안전영역만 | 6폭 시각 기준선(`templates/playwright.baseline.ts`), e2e 320px 게이트 | `RW-n` | T-106 |
-| [frontend-stack.md](frontend-stack.md) | Next/React/TS/Tailwind/shadcn/base-ui/ESLint/Vitest/Playwright 표준 구성 파일·품질 게이트·`kt-`·`cn`·금지 사항 | 프론트엔드 앱 전부 | `tools/check_versions.py`, 재사용 워크플로 `node-quality.yml`, consumer-smoke | `FS-n` | T-107 |
+| [frontend-stack.md](frontend-stack.md) | 프론트엔드 구성 파일·품질 검사·CSS 진입점·`kt-`·`cn`·금지 사항 | 프론트엔드 앱 전부 | `tools/check_versions.py`, `tools/ux_lint.py`, `check:dependencies`, consumer-smoke | `FS-n` | T-107·T-027 완료 |
 | [ui-contract.md](ui-contract.md) | `@kor-travel/ui` 공개 계약: data-slot·testid·heading·sr-only·prop 기본값·geo/pinvi 대응·버전 규칙 | ui 소비 앱(React 19) | `packages/ui` 단위 테스트, consumer-smoke, `tools/ui_drift.py` | `UC-n` | T-204(선행 T-203) |
 | [openapi.md](openapi.md) | OpenAPI/REST 규약 3계층(MUST/SHOULD/MUST NOT)·헤더·`X-Request-ID`·health·export | 8개 FastAPI 백엔드 | `openapi-drift.yml`·`typegen-drift.yml`, 예외 레지스트리 | `M-n`/`S-n`/`N-n` | T-301 |
 | [openapi-exceptions.yaml](openapi-exceptions.yaml) | OpenAPI 규약 예외 레지스트리(`{app, rule, surface, reason, sunset, review, owner}`) | 예외 보유 앱 | drift 워크플로가 읽음 | — | T-301 |
@@ -60,7 +60,7 @@
 | 앱에 tokens 채택 | [design-tokens.md](design-tokens.md) → [responsive-web.md](responsive-web.md) §8 → [consumer adoption runbook](../runbooks/consumer-adoption.md) |
 | 앱에 ui 채택 | [ui-contract.md](ui-contract.md) → [frontend-stack.md](frontend-stack.md) §4~§5 → [ux-guide.md](ux-guide.md) 해당 장 |
 | 새 admin 화면 구현 | [ux-guide.md](ux-guide.md) → [responsive-web.md](responsive-web.md) → [ui-contract.md](ui-contract.md) 컴포넌트 표 |
-| Tailwind v4 전환·프레임워크 업그레이드 | [frontend-stack.md](frontend-stack.md) → [versions.md](versions.md) → [통합 계획](../plan/integration-plan.md) |
+| Tailwind v4 전환·프레임워크 업그레이드 | [frontend-stack.md](frontend-stack.md) | 프론트엔드 구성 파일·품질 검사·CSS 진입점·`kt-`·`cn`·금지 사항 | 프론트엔드 앱 전부 | `tools/check_versions.py`, `tools/ux_lint.py`, `check:dependencies`, consumer-smoke | `FS-n` | T-107·T-027 완료 |
 | 백엔드 계약·모듈 | [openapi.md](openapi.md) → [backend-stack.md](backend-stack.md) |
 | CI·릴리스·포트 | [ci-deploy.md](ci-deploy.md) → [release runbook](../runbooks/release.md) |
 | Dockerfile 베이스 이미지·arm64 빌드 | [container-base-images.md](container-base-images.md) → [ci-deploy.md](ci-deploy.md) §7 |

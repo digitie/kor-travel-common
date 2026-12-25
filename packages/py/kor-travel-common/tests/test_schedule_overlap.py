@@ -187,6 +187,16 @@ def test_total_limit_and_priority_order_the_queue() -> None:
     assert max(count for *_, count in busy_periods(runs, DAYS[0], DAYS[1])) == 1
 
 
+@pytest.mark.parametrize("job", JOBS, ids=lambda job: job.name)
+def test_looking_around_one_collection_keeps_its_answer(job: PlannedJob) -> None:
+    """이어지지 않는 회차를 빼도 그 수집의 회차, 겹침, 앞에 선 수집은 전체를 계산한 것과 같다."""
+    asked = {"total": LIMIT, "slow": job.key}
+    every = plan_runs(JOBS, DAYS[0], DAYS[1], **asked)
+    near = plan_runs(JOBS, DAYS[0], DAYS[1], around=job.key, **asked)
+    assert [run for run in near if run.job == job] == [run for run in every if run.job == job]
+    assert crowded_runs(near, job.key, limit=LIMIT) == crowded_runs(every, job.key, limit=LIMIT)
+
+
 def test_overlap_shorter_than_a_minute_is_not_a_crowd() -> None:
     def plan(seconds: float) -> list[PlannedRun]:
         jobs = [PlannedJob("a", "x", "0 1 * * *", 3600), PlannedJob("b", "y", "5 1 * * *", seconds)]

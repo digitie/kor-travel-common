@@ -123,9 +123,10 @@ def test_mask_emails_in_text_edge_cases(value, expected):
 def test_mask_emails_in_text_is_linear(value):
     import time
 
-    started = time.perf_counter()
+    # 함께 도는 다른 시험에 밀린 시간은 빼고 CPU 시간만 잰다.
+    started = time.process_time()
     mask_emails_in_text(value)
-    assert time.perf_counter() - started < 0.1
+    assert time.process_time() - started < 0.5  # 실측 2~90 ms. 제곱으로 늘면 넘는다.
 
 
 def test_mask_emails_in_text_long_local_part_still_masked():

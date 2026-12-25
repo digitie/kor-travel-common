@@ -1,6 +1,6 @@
 # T-027 재분류 결정을 표준 문서에 반영(backend-stack·openapi·ci-deploy·ui-contract)
 
-- 상태: BLOCKED
+- 상태: IN_PROGRESS
 - 우선순위: P1
 - Gate: 문서 검증·2인 리뷰
 - 선행: T-022
@@ -27,6 +27,10 @@ T-022의 ADR-020이 accepted가 되어도 `docs/standards/backend-stack.md`의 B
 3. [ui-contract](../standards/ui-contract.md): 엔진 표기를 실물(Radix)로, §4의 부품 표를 실물과 T-219·T-220 범위에 맞춘다. `ConfirmDialog`·`validateForm` 행은 결정대로 둔다.
 4. [packages](../architecture/packages.md) §4의 모듈 우선순위 표를 동기화한다.
 5. CHANGELOG에 규약 변경 절을 둔다.
+
+6. 2026-12-25에 합친 일: [ux-guide](../standards/ux-guide.md), [responsive-web](../standards/responsive-web.md), [frontend-stack](../standards/frontend-stack.md), [openapi](../standards/openapi.md), [ui-contract](../standards/ui-contract.md)의 초안 표시와 닫힌 task 번호를 지우고, 지금 코드와 다른 규칙을 고친다. 비어 있는 `templates/eslint`는 채우거나 지운다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 앱들이 이미 쓰는 두 방식 가운데 무엇을 허용할지 적는다.
+
+진행(2026-12-25): [backend-stack](../standards/backend-stack.md)을 다시 썼고, [ci-deploy](../standards/ci-deploy.md)와 [openapi](../standards/openapi.md)에서 만들지 않는 workflow를 지웠다. 남은 것은 `openapi`와 `ci-deploy`의 앱별 표, `ui-contract`, `ux-guide`, `responsive-web`, `frontend-stack`, `packages`다.
 
 ## 범위 밖
 

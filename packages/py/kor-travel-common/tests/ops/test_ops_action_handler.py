@@ -3,6 +3,7 @@
 """가짜 원장과 Dagster로 운영 동작의 권한·멱등·저장 경계를 확인한다."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call
 
@@ -12,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from kortravelcommon.ops import failure_actions
 from kortravelcommon.ops.action_handler import ActionAccess, ActionDecision, build_action_router
-from kortravelcommon.ops.action_store import ActionBegin
+from kortravelcommon.ops.action_store import ActionBegin, ActionRecord
+from kortravelcommon.ops.cursor import CursorCodec
 from kortravelcommon.ops.dagster_actions import (
     DAGSTER_TARGETS,
     DagsterActions,
@@ -28,11 +30,11 @@ ADMIN = ActionAccess("operator", frozenset({"ops:read"}), frozenset(DAGSTER_TARG
 CONTROLS = DagsterActions("site", "repo", frozenset({"app/id"}), frozenset({"stateful"}))
 
 
-def record(result="accepted", **values):
+def record(result="accepted", effect=None, **values):
     return SimpleNamespace(
         actor=ADMIN.actor,
         action_id=KEY, action="run.cancel", target_kind="run", target_id=RUN, state="done",
-        result=result, effect=None, reason_code=None, http_status=200, **values,
+        result=result, effect=effect, reason_code=None, http_status=200, **values,
     )
 
 
@@ -323,3 +325,40 @@ def test_lost_lease_never_returns_unrelated_result(api, field):
     response = client.post("/actions", json=BODY)
     assert response.status_code == 409
     assert "hidden" not in response.text
+
+
+def test_the_account_name_is_saved_with_the_request(api):
+    client, store, _ = api
+    client.app.state.caller = replace(ADMIN, actor_name="kim")
+    store.complete.return_value = record(effect={"actor_name": "kim"})
+    response = client.post("/actions", json=BODY)
+    assert store.begin.await_args.kwargs["actor_name"] == "kim"
+    # 이름만 있으면 결과가 없는 것과 같다.
+    assert response.json()["data"]["effect"] is None
+
+
+@pytest.mark.parametrize(
+    ("expired", "shown"), [(False, ("in_progress", None)), (True, ("done", "unknown"))],
+)
+def test_history_shows_a_lost_action_as_unknown(expired, shown):
+    now = datetime.now(UTC)
+    row = ActionRecord(
+        ADMIN.actor, KEY, "run.cancel", "run", RUN, 2, None, "f" * 64, None, "in_progress",
+        None, None, {"actor_name": "kim"}, None, now, now, now, 1, {}, False, None,
+        lease_expired=expired,
+    )
+    store = AsyncMock()
+    store.list_for_target.return_value = ([row], None)
+    app = FastAPI()
+
+    async def auth():
+        return ADMIN
+
+    app.include_router(build_action_router(
+        store, authenticate=auth, targets=DAGSTER_TARGETS, execute=AsyncMock(),
+        validate=validate_dagster_action, history_cursor=CursorCodec({"k1": b"c" * 32}, "k1"),
+    ))
+    with TestClient(app) as client:
+        [item] = client.get(f"/actions?target_kind=run&target_id={RUN}").json()["data"]["items"]
+    assert (item["state"], item["result"]) == shown
+    assert item["actor_name"] == "kim" and item["effect"] is None

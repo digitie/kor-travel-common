@@ -1,6 +1,6 @@
-# T-463 weather: 셸/패널·표/폼·로그인 → common 컴포넌트 3분할 PR, 해당 CSS 절 삭제
+# T-463 weather: 셸/패널·표/폼·로그인 → common 컴포넌트 3분할 PR, 해당 CSS 절 삭제 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 시각 diff·vitest
 - 선행: T-462, T-213
@@ -75,3 +75,7 @@ PR 3개 본문(전후 캡처·삭제 행 범위·테스트 수), `consumers.pins
 
 - 교체 화면 외 diff·가로 스크롤 발생·규약 외 diff 설명 불가 → 해당 PR revert(D-08).
 - ui v0.2 부품 계약이 weather 요구(예: `PageHeader` description 슬롯)를 못 채우면 앱 패치 대신 `ui-contract` 이관 절 + `ui-v0.2.x` patch로 해결.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

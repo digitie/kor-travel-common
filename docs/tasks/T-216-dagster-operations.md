@@ -1,6 +1,6 @@
-# T-216 공용 Dagster 운영 화면
+# T-216 공용 Dagster 운영 화면 — 완료 (2026-12-25, PR #341)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: UI 빌드·단위·tarball·weather 빌드·2인 리뷰
 - 선행: T-215
@@ -77,3 +77,7 @@ dev.3/4/5 frozen bytes는 바꾸지 않는다. 운영 shared daemon/worker kill/
 ## 2026-10-06 Map·PinVi 실제 후속 수용
 
 [후속 판정](../reviews/adversarial/2026-10-05-map-health-closure.md)에 Common a960/Map1a3/PinVi005 제품113파일 2인 FULL·최종 가이드·실제 paired 재구축·운영 설치 bytes/identity·여섯 서비스 healthy·Chromium/Firefox UI4·ACL40/D1/D2와 실패 원문을 보존한다. 기존 전역 task IN_PROGRESS는 다른 소비자 운영 채택·공유 DB 장애 주입/RSS까지 완료로 세지 않기 위해 유지한다. 이번 Map/PinVi 후속 구현·실제 수용은 완료했고 최종 문서 포함 CI와 #28/#1303/#576 merge는 다음 gate다.
+
+## 종료 (2026-12-25)
+
+수용 기준을 모두 확인했다. 앱의 운영 화면은 그 뒤 운영 콘솔이 이어받았다.

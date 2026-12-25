@@ -1,6 +1,6 @@
-# T-203 ui 1차 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip) + 단위 테스트(vitest+RTL+jsdom)
+# T-203 ui 1차 소형 13종(Badge·Skeleton·Separator·Card·Alert·Input·Textarea·NativeSelect·Field·EmptyState·SectionCard·FilterBar·StatStrip) + 단위 테스트(vitest+RTL+jsdom) — 종료: 1.x 구현으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 단위 테스트·tarball
 - 선행: T-201
@@ -76,3 +76,7 @@ PR 본문과 `docs/journal.md`에 vitest 테스트 수·exit code, axe 결과, t
 
 - 컴포넌트 단위 revert가 가능하도록 컴포넌트당 커밋을 분리한다.
 - 차단: 어느 컴포넌트든 테스트 실패·axe 위반·kt 클래스 위반, 원천 미기록 파일, pinvi 코드 복사 흔적. 하나라도 남으면 T-212 rc를 만들지 않는다.
+
+## 종료 (2026-12-25)
+
+부품은 `@kor-travel/ui`에 있고 앱이 쓴다. 0.x 후보로 나눠 내던 단계는 1.x 발행으로 대신했다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

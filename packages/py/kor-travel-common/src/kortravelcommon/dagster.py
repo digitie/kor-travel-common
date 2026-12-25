@@ -225,6 +225,8 @@ ACTIVE_STATUSES = [
     DagsterRunStatus.STARTING,
     DagsterRunStatus.STARTED,
     DagsterRunStatus.CANCELING,
+    # 외부 작업을 기다리며 멈춘 실행. 옛 Dagster에는 이 상태가 없다.
+    *(status for status in DagsterRunStatus if status.name == "SUSPENDED"),
 ]
 
 

@@ -47,6 +47,20 @@ function collection({ id, label, first, hours, often: frequency, targets }: Seed
   } as OpsCollection;
 }
 
+// 앱 안에서 5분마다 도는 수집. 가장 긴 까닭과, 앱이 꺼져 끝을 적지 못한 실행 하나를 함께 둔다.
+const LOOP_RUNS = Array.from({ length: 30 }, (_, index) => ({
+  started_at: new Date(Date.now() - index * 300_000).toISOString(), seconds: index % 7 === 0 && index < 8 ? null : 1.4,
+  ...(index === 0 || index === 7 ? { result: "running" as const, note: null }
+    : index === 1 ? { result: "failure" as const, note: "원천이 응답하지 않아 전에 받은 값을 그대로 두었습니다." }
+      : index === 4 ? { result: "skipped" as const, note: "오늘 호출 상한에 닿아 건너뛰었습니다." } : { result: "success" as const, note: null }),
+}));
+const loop: OpsCollection = {
+  ...collection({ id: "old", label: "공항 주차장", first: 0, hours: 24 }), schedule: "parking", current: { cron: "", text: "5분마다", notes: [] },
+  loop: { interval_seconds: 300, last: LOOP_RUNS[1]!, calls_today: 212, calls_limit: 1000 }, next_run_at: new Date(Date.now() + 120_000).toISOString(),
+  last_run: null, last_run_unmeasured: null, crowded_runs: null, crowd: null, recent_together: null, allowed_actions: [],
+  edit: { editable: [], locked_reason: "코드나 설정에 정해 둔 간격", min_interval_seconds: null, max_interval_seconds: null },
+};
+
 function timeline(own: Seed[], now: number): OpsCollectionTimeline {
   const row = (id: string, label: string, app: string, first: number, hours: number, minutes: number) => ({
     app, own: app === "장소", schedule: id, label, seasonal: false, cadence: null, typical_seconds: minutes * 60, long_seconds: minutes * 120, next_run_at: null,
@@ -91,10 +105,10 @@ async function slow(path: string) {
 async function read(_signal: AbortSignal, path: string, params?: Record<string, string>) {
   await slow(path);
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
-  const data = path === "/collections" ? { items: seeds.map(collection) }
-    : path === "/collections/timeline" ? timeline(seeds, Date.now())
+  const data = path === "/collections" ? { items: [...seeds.map(collection), loop] }
+    : path === "/collections/timeline" ? { ...timeline(seeds, Date.now()), loops: [{ schedule: "parking", label: loop.label, interval_seconds: 300, enabled: true }] }
       : path.endsWith("/preview") ? preview(seed!, params!.cron!, Date.now())
-        : { collection: collection(seed!), calls_yesterday: 38, changes: [], loads: [], usual: [], recommended_crowded_runs: null,
+        : { collection: seed ? collection(seed) : loop, loop_runs: seed ? [] : LOOP_RUNS, calls_yesterday: 38, changes: [], loads: [], usual: [], recommended_crowded_runs: null,
           about: { source: "보기용 기관", source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "not_required", url: null }, quota: { state: "known", daily_limit: 1000, daily_share: 200 }, to_confirm: [] } };
   return { data, meta: {} };
 }

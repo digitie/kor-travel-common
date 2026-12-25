@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { OpsCollection, OpsCollectionPreview, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
+import type { OpsCollection, OpsCollectionDetail, OpsCollectionPreview, OpsCollectionTargets, OpsCollectionTimeline, OpsTimelineRow } from "../src/ops-contract";
 import { choiceFromCron, cronFromChoice, crowdedBands, formatSpan, formatWhen, overlappingRows, timelineBins } from "../src/ops-collection-model";
 import { CollectionTimeline } from "../src/ops-collection-timeline";
 import { OpsCollectionsScreen, type OpsCollectionsScreenProps } from "../src/ops-collections";
@@ -43,7 +43,7 @@ const preview = (cron: string, part: Partial<OpsCollectionPreview> = {}): OpsCol
   return { revision: 7, daily_share: 300, before: side, after: side, blockers: [], warnings: [], timeline: timeline([row({})]), timeline_before: row({}), ...part };
 };
 
-const answers = { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" };
+const answers = { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a", extra: {} as Partial<OpsCollectionDetail> };
 const read = vi.fn(async (_signal: AbortSignal, path: string, params?: Record<string, string>) => {
   const data = path === "/collections" ? { items: answers.items }
     : path === "/collections/timeline" ? timeline([row({})])
@@ -51,7 +51,7 @@ const read = vi.fn(async (_signal: AbortSignal, path: string, params?: Record<st
         { run_id: "o", app: "날씨", own: false, label: "대기질", schedule: null, started_at: at("11:35"), typical_seconds: 60, long_seconds: 90, load: null }] }
         : path.endsWith("/preview") ? answers.preview(params?.cron ?? "")
           : { collection: answers.detail, about: { source: null, source_update: "하루 한 번", terms: null, apply: { state: "not_required", url: null }, docs: { state: "url", url: answers.docs }, quota: { state: "known", daily_limit: 1000, daily_share: 300 }, to_confirm: [] },
-            calls_yesterday: null, changes: [], loads: [], usual: [], recommended_crowded_runs: 1 };
+            calls_yesterday: null, changes: [], loads: [], usual: [], recommended_crowded_runs: 1, ...answers.extra };
   return { data, meta: {} };
 });
 const run = vi.fn();
@@ -72,7 +72,7 @@ const saveButton = async (dialog: HTMLElement, name = "저장") => {
 };
 
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); Object.assign(answers, { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a" }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); read.mockClear(); run.mockReset(); checkStatus.mockReset(); Object.assign(answers, { preview: (cron: string) => preview(cron), items: [item(), locked], detail: item(), docs: "https://www.example.go.kr/a", extra: {} }); });
 
 it.each([
   "*/15 * * * *", "7-59/15 * * * *", "5 * * * *", "45 */4 * * *", "45 2-23/4 * * *", "0 3 * * *", "0 3 * * 1", "12 4 22 * *",
@@ -344,6 +344,19 @@ it("바꾸기 창에 앱이 준 class를 더한다", async () => {
   expect(await screen.findByRole("dialog")).toHaveClass("app-dialog");
 });
 
+it("다음 실행을 모르면 까닭을 보이고, 까닭이 없으면 전처럼 줄표다", async () => {
+  const none = { next_run_at: null } as const;
+  answers.items = [item({ ...none, next_run_missing: "not_registered" }), item({ ...none, schedule: "b", label: "나", next_run_missing: "unread" }),
+    item({ ...none, schedule: "c", label: "다" }), item({ ...none, schedule: "d", label: "라", enabled: false, next_run_missing: null })];
+  render(<OpsCollectionsScreen {...props()} />);
+  const [, ...rows] = within(await screen.findByRole("table", { name: "수집" })).getAllByRole("row");
+  const shown = rows.map((row) => row.textContent!);
+  expect(shown[0]).toContain("등록되지 않음");
+  expect(shown[1]).toContain("읽지 못함");
+  expect(shown[2]).toContain("—");
+  expect(shown[3]).toContain("꺼 둠");
+});
+
 it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 돈 수를 보인다", async () => {
   answers.items = [item(), item({ schedule: "air", label: "대기질", crowded_runs: 0, crowd: null, recent_together: 3 }), item({ schedule: "x", label: "모름", crowded_runs: null, crowd: null, recent_together: null })];
   render(<OpsCollectionsScreen {...props()} />);
@@ -553,4 +566,72 @@ it("설명 화면에는 수집 이름과 목록으로 돌아가는 링크가 있
   render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
   expect(await screen.findByRole("heading", { level: 2, name: "여객선 시간표" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "수집 목록으로" }).getAttribute("href")).toBe("/l");
+});
+
+const looped = (part: Partial<NonNullable<OpsCollection["loop"]>> = {}, rest: Partial<OpsCollection> = {}) => item({
+  schedule: "parking", label: "공항 주차장", current: view("", "5분마다"), recommended: { ...view("", "5분마다"), reason: "", decided_by_owner: false }, matches_recommended: true,
+  next_run_at: at("11:40"), last_run: null, crowded_runs: null, crowd: null, recent_together: null, allowed_actions: [],
+  edit: { editable: [], locked_reason: "코드나 설정에 정해 둔 간격", min_interval_seconds: null, max_interval_seconds: null },
+  loop: { interval_seconds: 300, last: { started_at: at("11:35"), seconds: 2, result: "failure", note: "원천이 응답하지 않음" }, calls_today: 120, calls_limit: 288, ...part }, ...rest,
+});
+
+it("앱 안에서 도는 수집은 간격과 마지막 실행만 보이고 바꾸지 않는다", async () => {
+  Object.assign(answers, { items: [looped()] });
+  render(<OpsCollectionsScreen {...props()} />);
+  const list = await screen.findByRole("list", { name: "수집" });
+  expect(within(list).getByText("5분마다")).toBeTruthy();
+  expect(within(list).getByText("실패")).toBeTruthy();
+  expect(within(list).getByText("원천이 응답하지 않음")).toBeTruthy();
+  expect(within(list).getByText("오늘 11:40")).toBeTruthy();
+  expect(within(list).getByText("재지 않음")).toBeTruthy();
+  expect(within(list).getByText("계산하지 않음")).toBeTruthy();
+  expect(screen.queryByText(/추천/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /주기 바꾸기/ })).toBeNull();
+});
+
+it("앱 안에서 도는 수집의 기록을 읽지 못하면 꺼졌다고 하지 않는다", async () => {
+  Object.assign(answers, { items: [looped({ last: null, calls_today: null, calls_limit: null }, { enabled: null, next_run_at: null, problem: "실행 기록을 읽지 못했습니다." })] });
+  render(<OpsCollectionsScreen {...props()} />);
+  const list = await screen.findByRole("list", { name: "수집" });
+  expect(within(list).getAllByText("읽지 못함")).toHaveLength(2);
+  expect(within(list).getByText("실행 기록을 읽지 못했습니다.")).toBeTruthy();
+  expect(within(list).queryByText("꺼 둠")).toBeNull();
+});
+
+it("앱 안에서 도는 수집의 상세는 호출과 최근 실행을 보이고, 옛 응답에 기록이 없어도 열린다", async () => {
+  Object.assign(answers, { detail: looped() });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "parking" } })} />);
+  expect(await screen.findByText("120번")).toBeTruthy();
+  expect(screen.getByText("288번")).toBeTruthy();
+  expect(screen.getByText("켜짐")).toBeTruthy();
+  expect(screen.getByText("아직 돈 적이 없습니다.")).toBeTruthy();
+  for (const name of ["바꾼 기록", "호출과 부하", "겹침", "평소 최대 메모리"]) expect(screen.queryByText(name)).toBeNull();
+});
+
+it("부하 화면에서는 앱 안에서 도는 수집을 고를 수 없다", async () => {
+  Object.assign(answers, { items: [item(), looped()] });
+  render(<OpsCollectionsScreen {...props({ view: { name: "load" } })} />);
+  const select = await screen.findByLabelText("수집");
+  expect(within(select).getAllByRole("option").map((one) => one.textContent)).toEqual(["여객선 시간표"]);
+});
+
+it("시간표는 앱 안에서 도는 수집을 한 줄로 보이고 함께 도는 수에 세지 않는다", () => {
+  const data = timeline([row({}), row({ own: false, app: "날씨", schedule: "air", label: "대기질" })]);
+  const { container, rerender } = render(<CollectionTimeline data={{ ...data, loops: [
+    { schedule: "parking", label: "공항 주차장", interval_seconds: 300, enabled: true }, { schedule: "off", label: "혼잡도", interval_seconds: 600, enabled: false }] }} />);
+  expect([...container.querySelectorAll("li")].map((one) => one.textContent)).toEqual([expect.stringContaining("여객선"), "공항 주차장5분마다", "혼잡도꺼 둠 (10분마다)", expect.stringContaining("대기질")]);
+  expect(screen.getByText(/함께 도는 수집 수, 최대 2개/)).toBeTruthy();
+  rerender(<CollectionTimeline data={data} />);
+  expect(container.querySelectorAll("li")).toHaveLength(2);
+});
+
+it("새 실행이 있는데 도는 것으로 남은 지난 실행은 중단됨으로 보인다", async () => {
+  Object.assign(answers, { detail: looped(), extra: { loop_runs: [
+    { started_at: at("11:35"), seconds: null, result: "running", note: null }, { started_at: at("11:30"), seconds: null, result: "running", note: null }, { started_at: at("11:25"), seconds: 2, result: "success", note: null }] } });
+  render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "parking" } })} />);
+  const rows = within(await screen.findByRole("table", { name: "최근 실행" })).getAllByRole("row").slice(1).map((one) => one.textContent);
+  expect(rows[0]).toContain("진행 중");
+  expect(rows[1]).toContain("중단됨");
+  expect(rows[1]).toContain("도는 중에 앱이 꺼졌을 수 있습니다.");
+  expect(rows[2]).toContain("성공");
 });

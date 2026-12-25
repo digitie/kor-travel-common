@@ -1,6 +1,6 @@
-# T-486 ktdm: py 2차(request-id `trust_incoming=False`·quality baseline)
+# T-486 ktdm: py 2차(request-id `trust_incoming=False`·quality baseline) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P3
 - Gate: ci.yml
 - 선행: T-471, T-311
@@ -71,3 +71,7 @@ PR 본문(CI run·계약 테스트 출력·baseline 축소 표·L8 링크), `con
 ## rollback·release 차단 조건
 
 - L8 외부 LICENSE evidence가 없으면 PR을 열지 않는다(B9). envelope 본문 변화·규범 문서 테스트 실패면 머지 금지; 머지 후 운영 로그 상관관계 회귀 시 revert + 재프로비저닝.
+
+## 종료 (2026-12-25)
+
+앱이 `kortravelcommon` 1.x를 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

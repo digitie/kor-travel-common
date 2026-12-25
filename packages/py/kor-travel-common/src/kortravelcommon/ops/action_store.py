@@ -74,6 +74,12 @@ _COLUMNS = (
     "(lease_until IS NOT NULL AND lease_until < now()) AS lease_expired"
 )
 _EXPIRED = 25
+_EFFECT = (
+    "CASE WHEN effect->'actor_name' IS NULL THEN CAST(:effect AS jsonb) ELSE "
+    "jsonb_build_object('actor_name', effect->'actor_name') "
+    "|| COALESCE(CAST(:effect AS jsonb), CAST('{}' AS jsonb)) END"
+)
+"""``effect``를 바꿀 때 요청한 계정의 이름(`ActionStore.begin`)은 남긴다."""
 OPERATOR_NOT_APPLIED = "OPERATOR_CONFIRMED_NOT_APPLIED"
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
@@ -109,6 +115,13 @@ class ActionRecord:
     """`operator` 확정을 한 주체(원래 actor와 다를 수 있다)."""
     resolution_reason: str | None = None
     """`operator` 확정 사유(가린 값)."""
+    lease_expired: bool = False
+    """읽은 때 처리할 시간이 지났는지. ``in_progress``인데 참이면 결과를 모르는 동작이다."""
+
+    @property
+    def actor_name(self) -> str | None:
+        """요청한 계정의 이름. 주체에 해시를 쓰는 앱만 있다."""
+        return (self.effect or {}).get("actor_name")
 
 
 @dataclass(frozen=True)
@@ -130,8 +143,10 @@ def _json(value: Any) -> Any:
 
 def _record(row: Any) -> ActionRecord:
     """감사 필드 `at`은 `created_at`(접수 시각), 마지막 상태 변경은 `updated_at`이다."""
-    return ActionRecord(*row[:12], _json(row[12]), *row[13:18], _json(row[18]) or {},
-                        bool(row[19]), row[20], row[21], row[22], row[23], row[24])
+    return ActionRecord(*(
+        *row[:12], _json(row[12]), *row[13:18], _json(row[18]) or {}, bool(row[19]),
+        *row[20:25], bool(row[_EXPIRED]),
+    ))
 
 
 def _storable_action(name: str) -> bool:
@@ -177,8 +192,12 @@ class ActionStore:
         body: Mapping[str, Any],
         tier: int,
         request_id: str | None = None,
+        actor_name: str | None = None,
     ) -> ActionBegin:
-        """`body`는 `OpsActionRequest` 본문(dict). 지문으로 같은 키·다른 본문을 가린다."""
+        """`body`는 `OpsActionRequest` 본문(dict). 지문으로 같은 키·다른 본문을 가린다.
+
+        ``actor_name``은 ``effect``에 미리 적는다. 결과를 적지 못하고 끊긴 동작에도 이름이 남는다.
+        """
         from sqlalchemy import text
 
         target = body.get("target") or {}
@@ -202,13 +221,17 @@ class ActionStore:
             "token": token,
             "params": json.dumps(redact_value(dict(params_in)), ensure_ascii=False, default=str),
             "dry": bool(body.get("dry_run")),
+            "effect": json.dumps(
+                redact_value({"actor_name": actor_name}), ensure_ascii=False
+            ) if actor_name else None,
         }
         insert = text(
             f"INSERT INTO {self.table} (actor, action_id, action, target_kind, target_id, tier, "
             "reason, params, dry_run, request_fingerprint, request_id, state, lease_until, "
-            "attempt_token) VALUES (:actor, CAST(:aid AS uuid), :action, :tk, :tid, :tier, "
+            "attempt_token, effect) VALUES (:actor, CAST(:aid AS uuid), :action, :tk, :tid, :tier, "
             ":reason, CAST(:params AS jsonb), :dry, :fp, :rid, 'in_progress', "
-            "now() + make_interval(secs => :lease), CAST(:token AS uuid)) "
+            "now() + make_interval(secs => :lease), CAST(:token AS uuid), "
+            "CAST(:effect AS jsonb)) "
             "ON CONFLICT (actor, action_id) DO NOTHING RETURNING 1"
         )
         select = text(
@@ -348,7 +371,7 @@ class ActionStore:
                 await conn.execute(
                     text(
                         f"UPDATE {self.table} SET state = 'done', result = :result, "
-                        "http_status = :status, effect = CAST(:effect AS jsonb), "
+                        f"http_status = :status, effect = {_EFFECT}, "
                         "reason_code = :code, lease_until = NULL, updated_at = now() "
                         f"WHERE {match} RETURNING {_COLUMNS}"
                     ),
@@ -454,7 +477,7 @@ class ActionStore:
                 await conn.execute(
                     text(
                         f"UPDATE {self.table} SET result = :result, http_status = :status, "
-                        "effect = CAST(:effect AS jsonb), reason_code = :code, "
+                        f"effect = {_EFFECT}, reason_code = :code, "
                         "resolved_by = 'requery', resolved_request_id = :rid, updated_at = now() "
                         "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
                         f"AND state = 'done' AND result = 'unknown' RETURNING {_COLUMNS}"
@@ -611,7 +634,7 @@ class ActionStore:
                 await conn.execute(
                     text(
                         f"UPDATE {self.table} SET result = :result, http_status = :status, "
-                        "effect = NULL, reason_code = :code, resolved_by = 'operator', "
+                        f"effect = {_EFFECT}, reason_code = :code, resolved_by = 'operator', "
                         "resolution_actor = :resolver, resolution_reason = :reason, "
                         "resolved_request_id = :rid, updated_at = now() "
                         "WHERE actor = :actor AND action_id = CAST(:aid AS uuid) "
@@ -623,6 +646,7 @@ class ActionStore:
                         "result": "accepted" if applied else "blocked",
                         "status": 200 if applied else 409,
                         "code": None if applied else OPERATOR_NOT_APPLIED,
+                        "effect": None,
                         "resolver": resolver,
                         "reason": redact_text(reason),
                         "rid": request_id,
@@ -655,12 +679,12 @@ class ActionStore:
                         f"UPDATE {self.table} SET state = 'in_progress', result = NULL, "
                         "http_status = NULL, lease_until = now() + make_interval(secs => :lease), "
                         "attempt = attempt + 1, attempt_token = CAST(:token AS uuid), "
-                        "effect = NULL, reason_code = NULL, recovered_request_id = :rid, "
+                        f"effect = {_EFFECT}, reason_code = NULL, recovered_request_id = :rid, "
                         "updated_at = now() WHERE actor = :actor "
                         "AND action_id = CAST(:aid AS uuid) AND result = 'unknown' RETURNING 1"
                     ),
                     {"actor": actor, "aid": action_id, "lease": self.lease_seconds,
-                     "token": token, "rid": request_id},
+                     "token": token, "rid": request_id, "effect": None},
                 )
             ).first()
         return token if row is not None else None

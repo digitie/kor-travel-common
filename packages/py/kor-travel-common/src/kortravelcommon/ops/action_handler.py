@@ -79,7 +79,7 @@ class ActionAccess:
         default_factory=lambda: _STANDARD_TIERS, compare=False, hash=False,
     )
     actor_name: str | None = field(default=None, compare=False)
-    """화면에 보일 계정 이름. ``actor``가 해시인 앱은 이 값을 준다."""
+    """화면에 보일 계정 이름. ``actor``가 해시인 앱은 이 값을 준다. 요청을 받을 때 저장한다."""
     all_actors: bool = field(default=True, compare=False)
     """다른 계정의 동작 기록까지 보는지. 앱은 관리자가 아니면 거짓으로 준다."""
 
@@ -152,7 +152,8 @@ class _Response:
         data = OpsActionOutcome(
             action_id=record.action_id, action=record.action,
             target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
-            result=cast(Any, record.result), effect=record.effect, reason_code=record.reason_code,
+            result=cast(Any, record.result), effect=shown_effect(record),
+            reason_code=record.reason_code,
         )
         return JSONResponse(
             {"data": data.model_dump(mode="json"), "meta": {
@@ -164,13 +165,22 @@ class _Response:
         )
 
 
-def _record_model(record: ActionRecord) -> OpsActionRecord:
+def shown_effect(record: ActionRecord) -> dict[str, Any] | None:
+    """응답에 실을 `effect`. 이름만 있으면 결과가 없는 것과 같다."""
+    return record.effect if set(record.effect or ()) - {"actor_name"} else None
+
+
+def action_record_model(record: ActionRecord) -> OpsActionRecord:
+    """`GET /actions`에 싣는 한 줄. 목록을 직접 만드는 앱도 이것을 쓴다."""
+    # 처리할 시간이 지났으면 다음 조회가 "결과를 모름"으로 확정한다. 목록은 쓰지 않고 그렇게 보인다.
+    lost = record.state == "in_progress" and record.lease_expired
     return OpsActionRecord(
         action_id=record.action_id, action=record.action,
         target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
-        actor=record.actor, tier=cast(Any, record.tier), dry_run=record.dry_run,
-        state=cast(Any, record.state), result=cast(Any, record.result),
-        reason_code=record.reason_code, reason=record.reason, effect=record.effect,
+        actor=record.actor, actor_name=record.actor_name, tier=cast(Any, record.tier),
+        dry_run=record.dry_run, state="done" if lost else cast(Any, record.state),
+        result="unknown" if lost else cast(Any, record.result),
+        reason_code=record.reason_code, reason=record.reason, effect=shown_effect(record),
         attempt=record.attempt, request_id=record.request_id, created_at=record.created_at,
         updated_at=record.updated_at, resolved_by=cast(Any, record.resolved_by),
         resolution_actor=record.resolution_actor, resolution_reason=record.resolution_reason,
@@ -263,7 +273,8 @@ def build_action_router(
                 observed = ActionDecision("unknown")
             if observed is not None:
                 if observed.result in {"accepted", "unchanged"}:
-                    # 자기 요청만 다시 확인하므로 지금 이름이 그때 이름이다.
+                    # 자기 요청만 다시 확인하므로 지금 이름이 그때 이름이다. 이름 없이 저장된 옛
+                    # 기록에도 남는다.
                     named = observed.effect and caller.actor_name
                     resolved = await store.resolve_unknown(
                         caller.actor, key, result=observed.result,
@@ -406,7 +417,7 @@ def build_action_router(
                 target_kind, target_id, allowed_actions=allowed, limit=page_size, before=before,
                 actor=caller.audit_actor,
             )
-            data = OpsActionHistory(items=[_record_model(record) for record in records])
+            data = OpsActionHistory(items=[action_record_model(record) for record in records])
             next_cursor = None if nxt is None else codec.encode(
                 kind="ops.actions", fingerprint=fingerprint, key=[nxt[0], nxt[1]],
             )
@@ -477,6 +488,7 @@ def build_action_router(
         begun = await store.begin(
             actor=caller.actor, action_id=key, tier=0 if req.dry_run else tier,
             body=req.model_dump(), request_id=current_request_id(),
+            **({"actor_name": caller.actor_name} if caller.actor_name else {}),
         )
         if begun.kind == "mismatch":
             return reply.error(409, IDEMPOTENCY_KEY_MISMATCH)

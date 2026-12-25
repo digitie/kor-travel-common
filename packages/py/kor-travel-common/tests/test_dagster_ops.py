@@ -260,6 +260,41 @@ def test_reexecution_replays_config_with_same_request_id():
 
 
 @pytest.mark.parametrize(
+    "children,blocked",
+    [
+        ([{"runId": "a", "status": "SUSPENDED"}], True),
+        ([{"runId": "a", "status": "FAILURE"}, {"runId": "b", "status": "QUEUED"}], True),
+        ([{"runId": "a"}], True),
+        ([{"runId": "a", "status": "FAILURE"}, {"runId": "b", "status": "CANCELED"}], False),
+    ],
+)
+def test_unfinished_child_blocks_reexecution(children, blocked):
+    seen = []
+
+    async def graphql(query, variables):
+        if "OperatorRun" in query:
+            return _run()
+        if "ActiveRetry" in query:
+            assert "statuses" not in query  # 옛 Dagster는 모르는 상태가 든 조건을 거절한다
+            return {"data": {"runsOrError": {"__typename": "Runs", "results": children}}}
+        seen.append(query)
+        return {"data": {"runOrError": {"__typename": "PythonError"}}}
+
+    with pytest.raises(RunControlError) as raised:
+        asyncio.run(
+            execute_run_action(
+                graphql,
+                run_id=PARENT,
+                action=RunAction.REEXECUTE,
+                location_name="geo",
+                repository_name="main",
+            )
+        )
+    assert (str(raised.value.code) == "action_unavailable") is blocked
+    assert bool(seen) is not blocked
+
+
+@pytest.mark.parametrize(
     "overrides,code",
     [
         ({"repositoryOrigin": {"repositoryName": "wrong"}}, "run_not_found"),
@@ -316,3 +351,10 @@ def test_invalid_control_parameters_fail_closed(action, location, tags, code):
 
 def test_cancelled_run_needs_worker_stop_confirmation():
     assert run_actions("CANCELED", can_terminate=False, has_app_state=False) == ()
+
+
+def test_suspended_run_can_be_cancelled():
+    assert run_actions("SUSPENDED", can_terminate=True, has_app_state=False) == (
+        RunAction.CANCEL,
+        RunAction.FORCE_CANCEL,
+    )

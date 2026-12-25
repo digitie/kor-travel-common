@@ -58,6 +58,7 @@ export type OpsActionRecord = {
   action: string;
   action_id: string;
   actor: string;
+  actor_name?: string | null;
   attempt: number;
   created_at: string;
   dry_run?: boolean;
@@ -222,9 +223,11 @@ export type OpsCollection = {
   last_load: OpsCollectionLoad | null;
   last_run: OpsCollectionRun | null;
   last_run_unmeasured?: "too_short" | "missed" | null;
+  loop?: OpsCollectionLoop | null;
   matches_recommended: boolean;
   next_run_at: string | null;
   next_run_may_skip: boolean;
+  next_run_missing?: "not_registered" | "unread" | null;
   often?: OpsCollectionOften | null;
   problem: string | null;
   provides: string;
@@ -270,6 +273,7 @@ export type OpsCollectionDetail = {
   changes: Array<OpsCollectionChange>;
   collection: OpsCollection;
   loads: Array<OpsCollectionLoad>;
+  loop_runs?: Array<OpsLoopRun>;
   recommended_crowded_runs: number | null;
   usual: Array<OpsCollectionUsual>;
 };
@@ -313,6 +317,14 @@ export type OpsCollectionLoad = {
   together?: number | null;
   unusual: Array<string>;
   write_bytes: number;
+};
+
+/** 앱의 프로세스 안에서 도는 수집의 간격과 호출 수. 여기서는 읽기만 한다. */
+export type OpsCollectionLoop = {
+  calls_limit: number | null;
+  calls_today: number | null;
+  interval_seconds: number;
+  last: OpsLoopRun | null;
 };
 
 /** 지난 실행 기록으로 본, 많이 겹치는 날의 빈도. 살펴보는 7일 안에 도는 날만 센다. */
@@ -364,6 +376,7 @@ export type OpsCollectionTimeline = {
   counts: Array<OpsTimelineCount>;
   crowd_limit: number | null;
   end: string;
+  loops?: Array<OpsTimelineLoop>;
   missing: Array<string>;
   now: string;
   recent_max: number | null;
@@ -703,7 +716,7 @@ export type OpsJobDurationPoint = {
   duration_ms: number | null;
   run_id: string;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 /** 실패 원인 분포(서명별). */
@@ -852,6 +865,14 @@ export type OpsLogRecord = {
   source: "system" | "run" | "audit" | "request";
 };
 
+/** 앱의 프로세스 안에서 돈 수집 하나. Dagster 실행이 아니라 번호와 링크가 없다. */
+export type OpsLoopRun = {
+  note: string | null;
+  result: "success" | "failure" | "skipped" | "running";
+  seconds: number | null;
+  started_at: string;
+};
+
 /**
  * S1 `meta` + 운영 확장(`generated_at`·`live_cursor`·`ledger_id`·`sources`, 모두 additive).
  *
@@ -942,7 +963,7 @@ export type OpsOverviewRun = {
   job_key: string;
   run_id: string;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 export type OpsOverviewRuns = {
@@ -1099,7 +1120,7 @@ export type OpsRun = {
   run_id: string;
   src_ver?: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
   tags: Record<string, string>;
   trigger: OpsRunTrigger | null;
 };
@@ -1144,7 +1165,7 @@ export type OpsRunListItem = {
   run_id: string;
   signature: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
   trigger: OpsRunTrigger | null;
 };
 
@@ -1175,7 +1196,7 @@ export type OpsRunStripItem = {
   run_id: string;
   src_ver?: string | null;
   started_at: string | null;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 };
 
 /** `kind`: `schedule`·`sensor`·`manual`·`reexecution`(열린 값). */
@@ -1372,6 +1393,14 @@ export type OpsTimelineItem = {
   summary: string;
 };
 
+/** 앱의 프로세스 안에서 도는 수집. Dagster의 자리를 쓰지 않아 겹침에 세지 않는다. */
+export type OpsTimelineLoop = {
+  enabled: boolean | null;
+  interval_seconds: number;
+  label: string;
+  schedule: string;
+};
+
 export type OpsTimelineRow = {
   app: string;
   cadence: "retry" | "resume" | "check" | null;
@@ -1493,5 +1522,5 @@ export type OpsWorkItemRelation = {
 
 export type OpsWorkItemRun = {
   run_id: string;
-  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED" | null;
+  status: "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED" | null;
 };

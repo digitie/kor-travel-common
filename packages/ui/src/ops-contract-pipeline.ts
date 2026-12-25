@@ -80,7 +80,7 @@ export type OpsDurationMs = number;
 export type OpsJobKey = string;
 
 export type OpsRunStatus =
-  | "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
+  | "QUEUED" | "NOT_STARTED" | "STARTING" | "STARTED" | "SUSPENDED" | "CANCELING" | "SUCCESS" | "FAILURE" | "CANCELED";
 export type OpsStepStatus = "PENDING" | "RUNNING" | "RETRYING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
 export type OpsScheduleStatus = "RUNNING" | "STOPPED";
 export type OpsFreshnessState = "fresh" | "due" | "stale" | "failing" | "unknown" | "never_run" | "disabled";

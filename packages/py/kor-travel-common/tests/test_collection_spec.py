@@ -7,7 +7,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,9 @@ from kortravelcommon.collection_spec import (
     CollectionCatalog,
     CollectionSpec,
     EditRule,
+    LoopCollection,
+    LoopRun,
+    LoopState,
     Quota,
     Recommendation,
     SensorCollection,
@@ -284,6 +287,42 @@ def test_sensor_collection_is_checked_against_the_code_location() -> None:
     assert spec_payload(spec)["to_confirm"] == ["terms"]
 
 
+def test_loop_collection_is_checked_like_the_others() -> None:
+    beat = LoopCollection(
+        name="charger_status", interval=timedelta(minutes=5), label="충전기 상태",
+        kind="realtime", provides="충전기 상태", source="보기용 기관", source_update="5분",
+        terms="출처 표시", quota=Quota(daily_limit=1000), apply_url=NOT_REQUIRED,
+        docs_url=FERRY.docs_url,
+    )
+
+    def fields(*loops: LoopCollection) -> set[str]:
+        return {p.field for p in check_collections(replace(CATALOG, loops=loops))}
+
+    assert fields(beat) == set()
+    assert fields(beat, beat) == {"name"} and fields(replace(beat, name=PURGE.schedule)) == {"name"}
+    assert fields(replace(beat, interval=timedelta(0), docs_url=None)) == {"interval", "docs_url"}
+    assert fields(replace(beat, terms=TO_CONFIRM)) == {"terms"}
+    assert "5분마다 | 5분마다" in collections_markdown(replace(CATALOG, loops=(beat,)))
+
+
+def test_loop_state_refuses_values_the_screen_cannot_show() -> None:
+    at = datetime(2026, 12, 25, tzinfo=UTC)
+    LoopState(enabled=True, runs=[LoopRun(started_at=at, result="skipped", note="하루 한도")])
+    for wrong in (
+        {"started_at": at.replace(tzinfo=None)}, {"result": "SUCCESS"}, {"seconds": -1},
+        {"seconds": float("nan")}, {"note": " "}, {"note": "가" * 61}, {"note": "두\n줄"},
+    ):
+        with pytest.raises(ValueError):
+            LoopRun(**({"started_at": at, "result": "failure"} | wrong))
+    for wrong in (
+        {"enabled": None}, {"calls_today": -1}, {"calls_limit": 1.5},
+        {"interval": timedelta(0)}, {"interval": 300},
+        {"next_run_at": at.replace(tzinfo=None)},
+    ):
+        with pytest.raises(ValueError):
+            LoopState(**({"enabled": True} | wrong))
+
+
 def test_command_line(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     target = f"{__name__}:CATALOG"
     monkeypatch.setitem(__import__("sys").modules, __name__, __import__("types").SimpleNamespace(
@@ -368,6 +407,13 @@ def test_link_check_opens_each_url_once_and_never_fails() -> None:
         ("0 4 * * 1-5", "매주 월·화·수·목·금요일 04:00"),
         ("20 * * 5-10 *", "5~10월 매시 20분"),
         ("0 3 * 11,12,1 *", "11~1월 매일 03:00"),
+        ("0 4 */1 * *", "매일 04:00"), ("0 4 1-31 * *", "매일 04:00"),
+        ("0 4 * * 0-6", "매일 04:00"), ("0 4 * * */1", "매일 04:00"),
+        ("0 4 1-31 5 *", "5월 매일 04:00"),
+        # 둘 다 적으면 둘 중 하나만 맞아도 도는지, 둘 다 맞아야 도는지 식마다 다르다.
+        ("0 4 */1 * 1", "cron 0 4 */1 * 1"),
+        ("0 4 29 2 *", "윤년의 2월 29일 04:00"), ("0 4 29 feb *", "윤년의 2월 29일 04:00"),
+        ("99 4 29 2 *", "cron 99 4 29 2 *"), ("0 4 30 2 *", "cron 0 4 30 2 *"),
         ("0 3 1 * 1", "cron 0 3 1 * 1"),
         ("nope", "cron nope"),
     ],

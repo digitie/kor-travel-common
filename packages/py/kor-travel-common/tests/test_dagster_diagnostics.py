@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from kortravelcommon.dagster_diagnostics import (
+    ACTIVE_RUN_STATUSES,
     RecoveryObservation,
     has_tick_failure_streak,
     run_phase,
@@ -102,6 +103,8 @@ def test_run_phase_matches_ops_without_interpreting_unknown_as_finished():
         expected = "terminal" if status in TERMINAL_STATUSES else "active"
         assert run_phase(status) == expected
     assert run_phase("CANCELING") == "active"
+    assert run_phase("SUSPENDED") == "active"
+    assert "SUSPENDED" not in ACTIVE_RUN_STATUSES  # 앱이 조회 조건에 그대로 넣는다.
     assert run_phase("CANCELED") == "terminal"
     for raw in ("MANAGED", "STARTED ", "FAILURE_MESSAGE", None, {}):
         assert run_phase(raw) == "unknown"

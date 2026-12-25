@@ -432,3 +432,28 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 - 터치 화면에서 공용 단추, 입력 칸, 선택 상자, 표의 링크가 44px로 커진다. 채택할 때 터치 화면의 390px과 1100px 이상에서 표와 도구 줄을 한 번씩 본다. 아이콘 단추가 나란한 표의 칸, 입력 칸 안의 단추, 글 사이의 `variant="link"` 단추를 먼저 본다.
 - `StatStrip`: 어긋난 여백과 선을 고치려고 앱에 둔 CSS와 class를 지운다. 첫 칸이나 홀수 칸의 `padding-left`를 0으로 만드는 규칙은 반드시 지운다. 새 배치에서는 글이 왼쪽에서 잘린다. `Card`에는 `CardContent` 안에 넣는다. `classes.grid`를 선의 색 때문에만 넘기던 앱은 `classes.divider`로 바꾼다.
 - 터치 화면의 높이를 맞추려고 앱에 둔 CSS는 그대로 두어도 된다. 작게 두어야 하는 곳은 [RW-4](../standards/responsive-web.md)의 방법을 따른다.
+
+### UI 1.13.0에서 더할 것
+
+- PinVi: `apps/web/lib/useSheetSwipe.ts`를 지우고 `@kor-travel/ui/sheet-swipe`를 쓴다. `onDown`은 `onClose`로 바꾸고 `ignore: "[data-poi-drag-handle]"`를 넘긴다. 손짓 시험은 그대로 통과해야 한다.
+- 시트에 처음 붙이는 앱은 [사용법](../../packages/ui/README.md#시트를-손가락으로-밀기)을 따른다. 펼치기와 닫기 단추가 함께 있어야 한다.
+- 실기기 확인: 시트를 미는 화면을 아이폰 Safari에서 한 번 본다. 자동 시험은 아이폰의 스크롤을 흉내 내지 못한다.
+  - 내용 위에서 위로 길게 밀면 시트가 펼쳐지고, 손을 떼지 않아도 이어서 내용이 스크롤된다.
+  - 머리글과 맨 위 내용에서 아래로 밀면 한 번에 닫힌다. 펼친 상태에서도 같다. 페이지가 끌려 오거나 새로고침이 걸리지 않는다.
+  - 스크롤한 내용 위에서 아래로 밀면 시트는 그대로이고 내용만 스크롤된다.
+  - 입력 칸에 자판이 열린 채 밀어도 시트가 움직이지 않는다.
+  - 줄을 끄는 손잡이와 가로로 미는 줄이 전처럼 움직인다.
+  - 지도 틀(`map-shell`)을 쓰는 화면은 눕혀서도 본다. 왼쪽 패널의 글과 단추가 노치에 가려지지 않는다.
+- 앱이 직접 그린 `<input>` 가운데 `value`를 상태로 넘기는 검색 칸에는 `useTypedBeforeReady`를 붙인다. 공용 `Input`과 `Textarea`는 버전만 올리면 된다. [설명](../../packages/ui/README.md#화면이-준비되기-전에-적은-글자)
+- `StatStrip`에 선을 그리려고 앱이 칸에 넣은 `border-left`는 지운다. 남기면 선이 두 겹이 된다.
+- transport의 유가 화면
+  - 차트 둘은 `useChartColors`와 `useChartTimeKeys`, 길찾기와 공유는 `map-directions`와 `share-text`, 묶음 확대는 `useClusterZoom`을 쓴다. 위치는 `requestUserPosition({ limitMs: Infinity })`로 지금처럼 늦은 답도 받는다.
+  - 주유소 상세에 `useBackDismiss`를, 가격 분포·지역 창과 안내·거르기 풍선에 `backDismiss`를 켠다. 뒤로 한 번에 맨 위 하나만 닫혀야 한다.
+  - 상세에 `useSheetSwipe`를 닫기만 붙인다. 주유소 상세 코드는 PinVi와 합치지 않는다.
+- transport의 전기차 화면: 공개 화면을 `map-shell`로 새로 만든다. 유가와 관리 화면은 전후 캡처가 같아야 한다.
+- forest: `globals.css`의 배치 규칙을 `map-shell`로 바꾸고 전후 캡처가 같은지 본다. `requestUserPosition`, `useMediaQuery`, `map-directions`, `share-text`를 쓰고 장소 상세에 `useSheetSwipe`를 붙인다. "이 화면" 목록의 동작은 바꾸지 않는다.
+- PinVi의 공개 화면
+  - `useChartColors`, `useChartTimeKeys`, `useMediaQuery`, `map-directions`, `share-text`를 쓴다. `BackPopover`는 `Popover backDismiss={mobile}`로, 묶음 안내는 `useClusterZoom`(`isCluster`에 PinVi의 묶음 표시)으로 바꾼다.
+  - 공용 색(`--kt-*`)을 PinVi 색에 잇는다. 그 전에 로그인해서 쓰는 여행 화면을 전후로 비교한다. 지도 안내 화면 세 곳 말고 달라지면 멈추고 소유자에게 묻는다.
+  - `@kor-travel/toast`를 쓰지 않으면 의존성에서 뺀다.
+- 되돌리기: 앱마다 공용 부품을 붙인 커밋만 되돌린다. 저장하는 값과 주소는 바뀌지 않는다.

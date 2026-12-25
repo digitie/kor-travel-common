@@ -20,7 +20,7 @@ const groups = opsMenuGroups({
   failureCount: 3,
 });
 const runs: (OpsDashboardRun & { app: string })[] = ["주소 적재", "feature_place_transport_fuel_stations", "교통량 수집", "중기예보 수집"].map((job, i) => ({
-  id: ["51ab77f2", "3c0f81aa", "e91b2d07", "7a21c9e0"][i]!, app: names[i]!, job, at,
+  href: "#job", id: ["51ab77f2", "3c0f81aa", "e91b2d07", "7a21c9e0"][i]!, app: names[i]!, job, at,
   elapsedMs: [5400000, 2220000, 130000, 13200000][i]!, progress: [28, 50, 80, 63][i],
   step: ["주소 적재", "좌표 변환", "현재값 반영", "예보 저장"][i], cpuPct: [93, 71, 18, 4][i],
   memoryBytes: [5800, 2400, 380, 1100][i]! * 1000000,
@@ -67,9 +67,9 @@ function Example({ searchParams }: { searchParams: Promise<{ example?: string; v
       }}
       notices={["주소 적재 완료 · 게시 시각 확인 필요"]}
       runs={active.filter(run => run.job.includes(query) || run.id.includes(query))}
-      failures={failures} app={{
+      failures={failures} failuresHref="#failures" app={{
         name: scope, status: { label: "정상", tone: "success" }, host: "예시 호스트", location: scope,
-        schedules: "9/10", sensors: "3/3", lastSuccess: at, cpuPct: 34,
+        schedules: "9/10", sensors: "3/3", lastSuccess: at, cpuPct: 34, jobs: 12, href: "#jobs",
       }} />
   </AdminShell>;
 }

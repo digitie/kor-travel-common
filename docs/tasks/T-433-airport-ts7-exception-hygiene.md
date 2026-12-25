@@ -1,6 +1,6 @@
-# T-433 airport: TS 7 예외 등록·ESLint 도입 판정·절대 링크 상대화·prod placeholder 치환·`engines` 선언
+# T-433 airport: TS 7 예외 등록·ESLint 도입 판정·절대 링크 상대화·prod placeholder 치환·`engines` 선언 — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: CI
 - 선행: T-005
@@ -71,3 +71,7 @@ common PR·airport PR 2개 URL, `check_versions` 표, 링크 검사 출력, 판�
 
 - 예외 `until` 없이 등록하면 `EXEMPT_EXPIRED`가 아니라 검증 실패이므로 등록 자체를 막는다(check_versions 테스트).
 - placeholder 치환 PR은 민감 값이 커밋 이력에 남지 않도록 새 값만 추가하고, 노출 이력 정리는 airport 소유 판단으로 남긴다.
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

@@ -75,7 +75,7 @@ function Dimensions({ item }: { item: Pick<OpsWorkItem, "dimensions"> }) {
   return (
     <span data-slot="work-item-dimensions" className="flex flex-wrap gap-1">
       {dimensions.map((dim) => (
-        <span key={dim.key} data-key={dim.key} title={dim.label} className="rounded-control bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+        <span key={dim.key} data-key={dim.key} title={dim.label} className="max-w-full rounded-control bg-muted px-1.5 py-0.5 font-mono text-2xs wrap-anywhere text-muted-foreground">
           {dim.key}={dim.value ?? "—"}
         </span>
       ))}

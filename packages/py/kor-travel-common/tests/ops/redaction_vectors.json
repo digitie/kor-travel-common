@@ -1,6 +1,38 @@
 {
   "texts": [
     {
+      "input": "(psycopg2.errors.UniqueViolation) duplicate key value violates unique constraint \"member_email_key\"\nDETAIL:  Key (email)=(kim) already exists.\n\n[SQL: INSERT INTO member (email) VALUES (%(email)s)]\n[parameters: {'email': 'kim', 'note': 'see https://example.test/a?b=c now'}]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)",
+      "expected": "(psycopg2.errors.UniqueViolation) duplicate key value violates unique constraint \"member_email_key\"\nDETAIL:  Key (email)=([REDACTED])\n\n[SQL: INSERT INTO member (email) VALUES (%(email)s)]\n[parameters: [REDACTED]]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)"
+    },
+    {
+      "input": "Key (lower(name::text), kind)=(kim, x) already exists.",
+      "expected": "Key (lower(name::text), kind)=([REDACTED])"
+    },
+    {
+      "input": "DETAIL:  Failing row contains (7, kim, null, 2026-12-25).",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])"
+    },
+    {
+      "input": "DETAIL:  Failing row contains (7, first line\nsecond line, null).\nCONTEXT:  COPY memo, line 3",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\nCONTEXT:  COPY memo, line 3"
+    },
+    {
+      "input": "DETAIL:  Failing row contains (7, kim, null).\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)",
+      "expected": "DETAIL:  Failing row contains ([REDACTED])\n\n[SQL: INSERT INTO member (id) VALUES (%(id)s)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)"
+    },
+    {
+      "input": "Failing row contains (7, cut off\nnext message",
+      "expected": "Failing row contains ([REDACTED])\nnext message"
+    },
+    {
+      "input": "상세정보:  실패한 자료: (7, 김, null)",
+      "expected": "상세정보:  실패한 자료: ([REDACTED])"
+    },
+    {
+      "input": "f(x)=(1) 대신 [parameters] 를 본다",
+      "expected": "f(x)=([REDACTED])"
+    },
+    {
       "input": "GET https://apis.example.test/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=abcDEF123%2B%2F&nx=60&ny=127 failed",
       "expected": "GET https://apis.example.test/1360000/VilageFcstInfoService_2.0/getVilageFcst?serviceKey=[REDACTED]&nx=60&ny=127 failed"
     },

@@ -1,6 +1,6 @@
-# T-421 pinvi: admin `--color-admin-*`→`--kt-*` 오버라이드 + `base.scoped.css` + 매니페스트(사용자 표면 무변경 e2e)
+# T-421 pinvi: admin `--color-admin-*`→`--kt-*` 오버라이드 + `base.scoped.css` + 매니페스트(사용자 표면 무변경 e2e) — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: admin e2e·app-shell-mobile e2e
 - 선행: T-420, T-109
@@ -76,3 +76,7 @@ PR 본문(사용자 표면·admin 6폭 diff 캡처, e2e 수, 스코프 누출 �
 
 - 사용자 표면 diff ≠ 0 또는 `--kt-*` 스코프 누출이 있으면 머지 금지(D-29 위반). 머지 후 발견 시 revert.
 - T-420 미머지 상태에서는 이 PR을 열지 않는다(B1).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. `@config`로 남은 Tailwind 설정은 [T-513](T-513-consumer-followups.md)으로 옮겼다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

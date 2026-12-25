@@ -38,7 +38,7 @@ type StatStripProps = {
   /** 컨테이너 없는 영역에서만 hairline 프레임을 켠다. 켜지 않으면 바깥 여백이 없으므로 `Card`에는 `CardContent` 안에 넣는다. */
   framed?: boolean;
   ariaLabel?: string;
-  /** 열의 수처럼 격자를 바꾸는 class. 선, 배경, 여백은 바깥 요소에 준다. 이 요소는 왼쪽으로 1rem과 1px 나와 있다. */
+  /** 열의 수처럼 격자를 바꾸는 class. 선은 칸 사이의 가운데에 있으므로 `gap-x-*`는 바꾸지 않는다. */
   className?: string;
 };
 
@@ -50,11 +50,13 @@ const TONE_DOT: Record<StatusTone, string> = {
   neutral: "bg-text-tertiary",
 };
 
-const GRID = "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*]:border-l [&>*]:border-border";
-/** 줄 맨 앞의 선(1px)과 여백(1rem)만큼 왼쪽으로 당겨 글을 바깥 글과 맞추고, 나온 선은 잘라 감춘다. 왼쪽만 자른다. */
-const OPEN = "-ml-[calc(1rem+1px)] [clip-path:inset(-100vmax_-100vmax_-100vmax_1px)]";
-/** 테두리가 있으면 줄 맨 앞의 선을 테두리 밖으로 1px 밀어 자른다. 모든 줄의 글이 16px 안에서 시작한다. */
-const FRAMED = "overflow-clip [&>*]:-ml-px";
+const GRID = "grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-x-8 gap-y-4 [&>*]:border-border";
+/** 칸 사이(2rem)의 가운데에 선을 긋는다. 색은 칸의 테두리 색을 물려받는다. */
+const ITEM = "relative before:absolute before:inset-y-0 before:-left-[calc(1rem+1px)] before:border-l before:border-inherit";
+/** 줄 맨 앞의 선은 이 요소 밖에 있어 잘라 감춘다. 초점 테두리가 잘리지 않게 0.5rem은 남긴다. */
+const OPEN = "[clip-path:inset(-100vmax_-100vmax_-100vmax_-0.5rem)]";
+/** 테두리가 있으면 줄 맨 앞의 선이 테두리에 겹치므로 안쪽만 보인다. */
+const FRAMED = "overflow-clip px-4";
 const FRAME = "rounded-panel border border-border bg-card py-4";
 
 /**
@@ -150,7 +152,7 @@ export function createStatStrip({
           );
           return (
             <div
-              className={classes.item ?? (ownLayout ? "flex min-w-0 flex-col gap-1 px-4 first:pl-0" : "flex min-w-0 flex-col gap-1 px-4")}
+              className={classes.item ?? (ownLayout ? "flex min-w-0 flex-col gap-1 px-4 first:pl-0" : `${ITEM} flex min-w-0 flex-col gap-1`)}
               data-testid={item.testId}
               key={item.key ?? item.label}
             >

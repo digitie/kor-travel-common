@@ -1,6 +1,6 @@
-# T-450 concierge: `pyproject.toml`·`uv.lock`(`mcp<2` blocked)·ruff/mypy baseline 도입
+# T-450 concierge: `pyproject.toml`·`uv.lock`(`mcp<2` blocked)·ruff/mypy baseline 도입 — 종료: 버전 목표를 지남 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: 로컬 4 gate
 - 선행: T-305
@@ -72,3 +72,7 @@ PR 본문(4 gate 출력·baseline 위반 표·`uv.lock` digest), `docs/journal.m
 
 - `mcp` 2.x가 lock에 들어오면 머지 금지(사고 재발). 로컬 gate 중 하나라도 red면 baseline 확장이 아니라 원인 기록 후 재시도.
 - 이 PR 없이 T-451 CI를 열지 않는다(설치 재현 불가).
+
+## 종료 (2026-12-25)
+
+여덟 앱이 Next 16, React 19, Tailwind 4, ESLint 10, Node 26을 쓴다. 이 단계의 목표 버전을 지났다. Python 의존성을 잠그는 방식(`uv.lock` 또는 constraints)은 [T-027](T-027-standards-after-reclassification.md)에서 규칙으로 정한다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

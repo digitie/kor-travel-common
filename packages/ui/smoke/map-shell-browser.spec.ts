@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { expect, test, type Page } from "@playwright/test";
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
+const open = async (page: Page, width: number, height: number) => {
+  await page.setViewportSize({ width, height });
+  await page.goto("/map-shell-contracts");
+  await expect(page.locator("[data-slot=map-row]")).toHaveCount(30);
+  // 목록은 서버가 보낸 HTML에도 있다. React가 붙기 전에 적은 글자는 지워진다.
+  await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+};
+
+test("휴대폰은 지도가 화면을 채우고 목록이 아래 시트에 놓인다", async ({ page }) => {
+  await open(page, 390, 844);
+  expect(await box(page, ".kt-map-shell-map")).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(264);
+  const locate = await box(page, ".kt-map-shell-locate");
+  expect(locate.y + locate.height).toBe(844 - 264 - 12);
+  await button(page, "목록 크게 보기").click();
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(844 - 116);
+  await page.goBack();
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(264);
+  // 종류를 모두 끄면 머리글과 아래 줄만 남는다.
+  await button(page, "장소").click();
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBeLessThan(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("손잡이를 밀면 목록이 한 단계만 바뀐다", async ({ page }) => {
+  await open(page, 390, 844);
+  const handle = await box(page, ".kt-map-shell-handle");
+  await page.mouse.move(195, handle.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(195, handle.y - 100);
+  await page.mouse.up();
+  await expect(button(page, "목록 줄이기")).toBeVisible();
+  // 보이는 높이는 28px이고 그 아래 16px까지 눌린다.
+  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(844 - 116);
+  await page.mouse.click(195, (await box(page, ".kt-map-shell-handle")).y + 42);
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
+});
+
+test("손잡이가 넓힌 자리는 머리글 단추의 위쪽 끝을 가져가지 않는다", async ({ page }) => {
+  await open(page, 390, 844);
+  const map = page.locator(".kt-map-shell-map");
+  const pressTop = async (id: string) => {
+    const at = await box(page, `[data-testid=${id}]`);
+    expect(at.height).toBeCloseTo(44, 0);
+    await page.mouse.click(at.x + at.width / 2, at.y + 2);
+  };
+  await pressTop("head-button");
+  await expect(map).toHaveAttribute("data-pressed", "목록");
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
+  await page.getByRole("button", { name: /^장소 1 / }).click();
+  await expect(page.getByRole("dialog")).toBeFocused();
+  // 시트가 올라오는 움직임이 끝난 뒤의 자리를 누른다.
+  await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+  await pressTop("detail-button");
+  await expect(map).toHaveAttribute("data-pressed", "상세");
+  await expect(button(page, "상세 크게 보기")).toBeVisible();
+});
+
+test("상세, 검색, 목록의 차례로 뒤로 가기에 닫히고 초점이 돌아간다", async ({ page }) => {
+  await open(page, 390, 844);
+  await page.getByRole("searchbox", { name: "장소 찾기" }).fill("시청");
+  const row = page.getByRole("button", { name: /시청 결과/ });
+  await expect(page.getByRole("status")).toHaveText("1곳");
+  // 결과에 가린 지도에는 초점이 가지 않는다.
+  await expect(button(page, "내 위치로")).toBeHidden();
+  await row.click();
+  const detail = page.getByRole("dialog", { name: "시청 결과" });
+  await expect(detail).toBeFocused();
+  expect((await detail.boundingBox())!.height).toBeCloseTo(844 * .58, 0);
+  await expect(button(page, "내 위치로")).toBeHidden();
+  await page.goBack();
+  await expect(detail).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "검색 결과" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await expect(button(page, "내 위치로")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "예시 지도" })).toHaveCount(1);
+  expect(new URL(page.url()).pathname).toBe("/map-shell-contracts");
+});
+
+test("좁고 낮은 화면(400% 확대)에서도 목록과 상세를 쓸 수 있다", async ({ page }) => {
+  await open(page, 320, 188);
+  await button(page, "목록 크게 보기").click();
+  await expect.poll(async () => Math.round((await box(page, ".kt-map-shell-list")).height)).toBe(188);
+  // 가려져 있으면 click이 실패한다.
+  await page.getByRole("button", { name: /^장소 13 / }).click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toBeFocused();
+  expect((await detail.boundingBox())!.height).toBeCloseTo(188, 0);
+  await button(page, "닫기").click();
+  await expect(detail).toHaveCount(0);
+  await button(page, "목록 줄이기").click();
+  await expect(button(page, "목록 크게 보기")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+for (const [name, width, height, panel] of [["PC", 1440, 900, 408], ["눕힌 휴대폰", 844, 390, 320]] as const) {
+  test(`${name}는 왼쪽 패널에 목록과 상세를 둔다`, async ({ page }) => {
+    await open(page, width, height);
+    expect(await box(page, ".kt-map-shell-panel")).toMatchObject({ x: 0, y: 0, width: panel, height });
+    expect(await box(page, ".kt-map-shell-map")).toMatchObject({ x: panel, width: width - panel });
+    await expect(page.locator(".kt-map-shell-handle")).toBeHidden();
+    await expect(page.locator(".kt-map-shell-list")).toHaveCSS("position", "absolute");
+    await page.getByRole("button", { name: /^장소 1 ?1km/ }).click();
+    const detail = page.getByRole("dialog", { name: "장소 1", exact: true });
+    await expect(detail).toHaveAttribute("data-docked", "true");
+    // 패널의 오른쪽 1px은 경계선이다.
+    expect((await detail.boundingBox())!.width).toBe(panel - 1);
+    await expect(button(page, "내 위치로")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "장소 찾기" }).fill("시청");
+    await expect(page.getByRole("region", { name: "검색 결과" })).toBeVisible();
+    await expect(button(page, "내 위치로")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "예시 지도" })).toHaveCount(1);
+  });
+}
+
+test("표식은 누르는 자리가 44px이고 긴 내용은 알약으로 늘어난다", async ({ page }) => {
+  await open(page, 1440, 900);
+  const mark = await box(page, "[data-testid=mark] .kt-map-mark");
+  expect(mark.height).toBe(44);
+  const shape = await box(page, "[data-testid=mark] .kt-map-mark-shape");
+  expect(shape.height).toBe(30);
+  expect(shape.width).toBeGreaterThan(40);
+  expect(await box(page, "[data-testid=cluster] .kt-map-mark-shape")).toMatchObject({ width: 46, height: 46 });
+});

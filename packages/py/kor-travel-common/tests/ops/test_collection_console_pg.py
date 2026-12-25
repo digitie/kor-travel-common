@@ -30,6 +30,9 @@ from kortravelcommon.collection_spec import (
     CollectionSpec,
     CollectionTargets,
     EditRule,
+    LoopCollection,
+    LoopRun,
+    LoopState,
     Quota,
     Recommendation,
     SensorCollection,
@@ -126,6 +129,8 @@ class World:
     sensors: dict[str, str] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
+    changed: list[dict[str, Any]] = field(default_factory=list)
+    """앞에 읽은 뒤에 바뀐 실행."""
     active: list[dict[str, Any]] | None = None
     others: list[dict[str, Any]] = field(default_factory=list)
     last: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
@@ -143,6 +148,8 @@ class World:
     async def _data(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         if "OpsRunLimits" in query:
             return {"instance": self.limits}
+        if "OpsRunChanges" in query:
+            return {"runs": {"__typename": "Runs", "results": self.changed}}
         if "OpsRunHistory" in query:
             return {"runs": {"__typename": "Runs", "results": self.history}}
         if "reloadRepositoryLocation" in query:
@@ -155,8 +162,11 @@ class World:
         if "OpsRunSeconds" in query:
             return {
                 name.replace("f", "r"): {"results": [
-                    {"startTime": 0.0, "endTime": seconds}
-                    for seconds in self.lengths.get(asked["pipelineName"], [1800.0] * 12)
+                    {"runId": f"{name}-{i}", "status": "SUCCESS", "creationTime": 0.0,
+                     "startTime": 0.0, "endTime": seconds, "allPools": []}
+                    for i, seconds in enumerate(
+                        self.lengths.get(asked["pipelineName"], [1800.0] * 12)
+                    )
                 ]}
                 for name, asked in variables.items()
             }
@@ -172,9 +182,10 @@ class World:
             ]}}
         if "OpsLastRuns" in query:
             return {name.replace("f", "r"): {"results": [
-                {"runId": "a" * 36, "status": "SUCCESS", "startTime": 1.0, "endTime": 61.0}
+                {"runId": "a" * 36, "status": "SUCCESS", "creationTime": 1.0,
+                 "startTime": 1.0, "endTime": 61.0}
                 if (run := self.last.get(asked["pipelineName"])) is None else
-                {"runId": "z" * 36, "status": "SUCCESS",
+                {"runId": "z" * 36, "status": "SUCCESS", "creationTime": run[0].timestamp(),
                  "startTime": run[0].timestamp(), "endTime": run[1].timestamp()}
             ]} for name, asked in variables.items()
                 if asked["pipelineName"] in ("ferry_job", "source_scan")}
@@ -358,8 +369,10 @@ async def test_preview_warns_about_overlap_and_blocks_limits(world: World) -> No
 
 
 async def test_warning_says_when_with_what_and_how_many(world: World) -> None:
+    ended = datetime.now(UTC).timestamp() - 3600
     world.history = [
-        {"runId": str(i), "pipelineName": "ferry_job", "startTime": 100.0 + i, "endTime": 900.0,
+        {"runId": str(i), "pipelineName": "ferry_job", "startTime": ended - 800 + i,
+         "endTime": ended,
          "repositoryOrigin": {"repositoryLocationName": place}}
         for i, place in enumerate(("ours", "weather", "weather"))
     ]
@@ -473,6 +486,7 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
 
     async def read_again(lengths: dict[str, list[float]]) -> object:
         world.lengths = lengths
+        console._runs._forget()  # 이미 읽은 기록을 바꾼 것이라 처음부터 읽힌다.
         console._seconds._due = 0.0
         await _get(console, "/collections")
         if console._seconds._task is not None:
@@ -613,6 +627,118 @@ async def test_a_changed_interval_does_not_wait_for_old_work(
     assert old.cancelled() and console._advising is not old
     console._advising.cancel()
     await asyncio.wait({console._advising})
+
+
+async def test_a_preview_does_not_wait_for_the_recount_behind(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """앞의 답을 쓸 수 있으면, 뒤에서 다시 세는 계산은 창의 계산에 자리를 비켜 준다."""
+    console = world.console()
+    await _get(console, "/collections")
+    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
+        await asyncio.wait(tasks)
+    old, real, steps = console._outlook, console._forecast_all, [0]
+    finish = threading.Event()
+
+    def slow(server: Any, now: Any, stop: Any) -> Any:
+        while not finish.is_set():
+            steps[0] += 1
+            if stop():
+                raise ForecastStopped
+        return real(server, now, stop)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    assert old is not None
+    # 한 시간이 지나 새로 센다. 날은 같다.
+    monkeypatch.setattr(type(old), "fits", lambda self, _server: self is not old)
+    await _get(console, "/collections")
+    while not steps[0]:
+        await asyncio.sleep(0.01)
+    done = []
+    preview = console._preview
+
+    def watched(*args: Any) -> Any:
+        sleep(0.05)
+        before = steps[0]
+        found = preview(*args)
+        sleep(0.05)
+        done.append(steps[0] - before)
+        return found
+
+    monkeypatch.setattr(console, "_preview", watched)
+    after = (await asyncio.wait_for(
+        _get(console, "/collections/ferry/preview?cron=15 */4 * * *"), 10
+    ))["after"]
+    assert after["often"]["runs"] == 12 and done == [0]
+    assert console._looking is not None and console._outlook is old
+    finish.set()
+    await asyncio.wait({console._looking})
+    assert console._outlook is not old
+    if console._advising is not None:
+        await asyncio.wait({console._advising})
+
+
+async def test_the_first_preview_of_a_day_waits_for_that_day(world: World) -> None:
+    """어제 센 답으로는 다른 수집이 늦어지는 날을 견줄 수 없다. 오늘 것을 기다린다."""
+    world.limits = {**world.limits, "runQueueConfig": {
+        "maxConcurrentRuns": 4,
+        "tagConcurrencyLimitsYaml": "- {key: dagster/code_location, value: ours, limit: 1}",
+    }}
+    clock = [NOW]
+    console = world.console(now=lambda: clock[0])
+    await _get(console, "/collections/ferry/preview?cron=15 */4 * * *")
+    clock[0] = NOW + timedelta(days=1)
+    path = "/collections/ferry/preview?cron=10 */4 * * *"
+    data = await _get(console, path)
+    assert "DELAYS_OTHERS" in {warning["code"] for warning in data["warnings"]}
+    assert data == await _get(world.console(now=lambda: clock[0]), path)
+
+
+async def test_a_preview_does_not_wait_when_overlap_is_not_judged(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """동시 실행 제한을 읽지 못했으면 세는 중인 답은 쓰지 않으므로 기다리지 않는다."""
+    console = world.console()
+    server = await console._server()
+    never = asyncio.create_task(asyncio.Event().wait())
+    monkeypatch.setattr(console, "_looking", never)
+    unread = replace(server, limits=None)
+    assert await asyncio.wait_for(console._known(unread, bool), 5) == (unread, None)
+    never.cancel()
+
+
+async def test_a_preview_counts_once_when_schedules_change_meanwhile(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """처음 세는 동안 일정이 바뀌면 바뀐 일정으로 한 번만 더 센다. 창에서 따로 세지 않는다."""
+    console, real, counted = world.console(), CollectionConsole._forecast_all, [0]
+    started, finish = threading.Event(), threading.Event()
+
+    def first(self: Any, server: Any, now: Any, stop: Any) -> Any:
+        counted[0] += 1
+        started.set()
+        while counted[0] == 1 and not finish.is_set():
+            if stop():
+                raise ForecastStopped
+        return real(self, server, now, stop)
+
+    def sketch(*_args: Any) -> Any:
+        raise AssertionError("창에서 따로 셌다")
+
+    monkeypatch.setattr(CollectionConsole, "_forecast_all", first)
+    monkeypatch.setattr(CollectionConsole, "_sketch", sketch)
+    asked = asyncio.create_task(_get(console, "/collections/ferry/preview?cron=15 */4 * * *"))
+    while not started.is_set():
+        await asyncio.sleep(0.01)
+    world.crons = {"rest": ("30 22 * * *", 1)}
+    console._schedules.clear()
+    listed = asyncio.create_task(_get(console, "/collections"))
+    data = await asyncio.wait_for(asked, 20)
+    assert data["after"]["often"]["runs"] == 12 and counted == [2]
+    await listed
+    finish.set()
+    if console._advising is not None:
+        await asyncio.wait({console._advising})
 
 
 async def test_overlap_is_blank_until_it_is_known(
@@ -1166,6 +1292,117 @@ async def test_sensor_collection_is_read_only(world: World) -> None:
     assert run["label"] == "새 글" and run["schedule"] is None
 
 
+BEAT = LoopCollection(
+    name="charger_status", interval=timedelta(minutes=5), label="충전기 상태", kind="realtime",
+    provides="충전기 상태", source="기관", source_update="5분", terms="출처 표시",
+    quota=Quota(daily_limit=1000), apply_url=NOT_REQUIRED, docs_url=URL,
+)
+WITH_LOOP = replace(CATALOG, loops=(BEAT,))
+
+
+async def test_loop_collection_needs_no_dagster(world: World) -> None:
+    first = datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+    runs = [
+        LoopRun(started_at=first + timedelta(minutes=5 * i), result="success", seconds=2.5)
+        for i in range(40)
+    ]
+    runs[-1] = replace(runs[-1], result="failure", seconds=None, note="응답이 늦음")
+
+    async def state() -> LoopState:
+        return LoopState(
+            enabled=True, calls_today=120, calls_limit=900, runs=runs,
+            next_run_at=first + timedelta(hours=4),
+        )
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": state})
+    plain = (await _get(world.console(), "/collections"))["items"]
+    *scheduled, item = (await _get(console, "/collections"))["items"]
+    assert scheduled == plain and all(i["loop"] is None for i in plain)
+    assert (item["schedule"], item["enabled"]) == ("charger_status", True)
+    assert item["current"] == {"cron": "", "text": "5분마다", "notes": []}
+    assert item["next_run_at"] == "2026-12-23T14:00:00.000+09:00"
+    assert item["loop"] == {
+        "interval_seconds": 300, "calls_today": 120, "calls_limit": 900,
+        "last": {
+            "started_at": "2026-12-23T13:15:00.000+09:00", "seconds": None,
+            "result": "failure", "note": "응답이 늦음",
+        },
+    }
+    assert item["last_run"] is None and item["crowded_runs"] is None and item["problem"] is None
+    assert item["allowed_actions"] == [] and item["edit"]["editable"] == []
+
+    world.calls.clear()
+    detail = await _get(console, "/collections/charger_status")
+    assert world.calls == []  # 상세는 Dagster를 읽지 않는다.
+    assert detail["collection"] == item and detail["about"]["source"] == "기관"
+    assert len(detail["loop_runs"]) == 30 and detail["loop_runs"][0] == item["loop"]["last"]
+
+    # 회차를 그리지 않고 한 줄로만 넣으며 겹침에는 세지 않는다.
+    before = await _get(world.console(), "/collections/timeline")
+    after = await _get(console, "/collections/timeline")
+    assert before["loops"] == [] and after["loops"] == [{
+        "schedule": "charger_status", "label": "충전기 상태", "interval_seconds": 300,
+        "enabled": True,
+    }]
+    assert (after["rows"], after["counts"]) == (before["rows"], before["counts"])
+    await _get(console, "/collections/charger_status/preview?cron=0 3 * * *", 409)
+    refused = await console.execute(ACCESS, _request("charger_status", "0 3 * * *"))
+    assert (refused.result, refused.code) == ("rejected", "NOT_FOUND")
+
+
+async def test_loop_collection_shows_the_interval_it_runs_at_now(world: World) -> None:
+    async def slower() -> LoopState:
+        return LoopState(enabled=True, interval=timedelta(minutes=8))
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": slower})
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert (item["current"]["text"], item["default"]["text"]) == ("8분마다", "5분마다")
+    assert item["loop"]["interval_seconds"] == 480 and item["matches_recommended"] is True
+    [line] = (await _get(console, "/collections/timeline"))["loops"]
+    assert line["interval_seconds"] == 480
+
+
+async def test_loop_runs_left_running_are_sent_as_recorded_newest_first(world: World) -> None:
+    first = datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+
+    async def state() -> LoopState:
+        return LoopState(enabled=True, runs=[
+            LoopRun(started_at=first + timedelta(minutes=5 * i), result=result)
+            for i, result in enumerate(("success", "running", "success", "running"))
+        ])
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": state})
+    detail = await _get(console, "/collections/charger_status")
+    assert [(run["started_at"][11:16], run["result"]) for run in detail["loop_runs"]] == [
+        ("10:15", "running"), ("10:10", "success"), ("10:05", "running"), ("10:00", "success"),
+    ]
+
+
+async def test_loop_collection_stays_when_dagster_or_its_record_fails(world: World) -> None:
+    async def off() -> LoopState:
+        return LoopState(enabled=False, next_run_at=datetime(2026, 12, 23, tzinfo=UTC))
+
+    async def broken() -> LoopState:
+        raise TimeoutError
+
+    async def down(*_: object, **__: object) -> dict[str, object]:
+        raise ConnectionError
+
+    console = world.console(catalog=WITH_LOOP, loops={"charger_status": off}, graphql=down)
+    item = (await _get(console, "/collections"))["items"][-1]
+    assert item["enabled"] is False and item["next_run_at"] is None
+    assert item["loop"]["last"] is None and item["problem"] is None
+
+    item = (await _get(
+        world.console(catalog=WITH_LOOP, loops={"charger_status": broken}), "/collections"
+    ))["items"][-1]
+    assert item["enabled"] is None and item["problem"] == "실행 기록을 읽지 못했습니다."
+    assert item["current"]["text"] == "5분마다"
+    for wrong in ({"catalog": WITH_LOOP}, {"loops": {"charger_status": off}}):
+        with pytest.raises(ValueError, match="charger_status"):
+            world.console(**wrong)
+
+
 async def test_unreadable_targets_hide_only_their_numbers(world: World) -> None:
     async def broken() -> CollectionTargets:
         raise TimeoutError
@@ -1330,3 +1567,59 @@ async def test_screen_shows_the_last_answer_while_dagster_is_slow(world: World) 
     console._graphql = down
     console._schedules.clear()
     await _get(console, "/collections/timeline", 503)
+
+
+async def test_an_unknown_next_run_says_why(world: World) -> None:
+    """Dagster에 없는 일정과 지금 읽지 못한 때를 나눈다."""
+
+    async def seen(console: CollectionConsole) -> dict[str, tuple[bool, str | None]]:
+        items = (await _get(console, "/collections"))["items"]
+        return {i["schedule"]: (i["next_run_at"] is None, i["next_run_missing"]) for i in items}
+
+    assert (await seen(world.console()))["ferry"] == (False, None)
+    world.stopped.add("ferry")
+    assert (await seen(world.console()))["ferry"] == (True, None)
+
+    async def without_ferry(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        answer = await world.graphql(query, variables)
+        for node in answer["data"].get("repositoriesOrError", {}).get("nodes", []):
+            node["schedules"] = [s for s in node["schedules"] if s["name"] != "ferry"]
+        return answer
+
+    found = await seen(world.console(graphql=without_ferry))
+    assert found.pop("ferry") == (True, "not_registered")
+    assert {why for _, why in found.values()} == {None}
+    world.missing = True
+    assert (await seen(world.console()))["ferry"] == (True, "unread")
+
+    async def down(_query: str, _variables: dict[str, Any]) -> dict[str, Any]:
+        raise ConnectionError
+
+    assert (await seen(world.console(graphql=down)))["ferry"] == (True, "unread")
+
+
+async def test_warm_reads_what_the_first_screen_needs(world: World) -> None:
+    console = world.console()
+    await console.warm()
+    world.calls.clear()
+    assert (await _get(console, "/collections"))["items"]
+    assert (await _get(console, "/collections/timeline"))["rows"]
+    assert world.calls == []
+
+    async def down(_query: str, _variables: dict[str, Any]) -> dict[str, Any]:
+        raise ConnectionError
+
+    await world.console(graphql=down).warm()
+
+
+async def test_slow_screens_log_where_the_time_went(
+    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    console = world.console()
+    with caplog.at_level("INFO"):
+        await _get(console, "/collections")
+        assert "느립니다" not in caplog.text
+        monkeypatch.setattr(collection_console, "_SLOW_SECONDS", 0)
+        await _get(world.console(), "/collections")
+    [line] = [m for m in caplog.messages if "느립니다" in m]
+    assert all(step in line for step in ("schedules", "run_seconds", "last_runs", "db", "build"))

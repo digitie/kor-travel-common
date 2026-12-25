@@ -1,6 +1,6 @@
-# T-431 airport: tokens 채택(alias 재매핑 유지·`dark-media.css`·contrast baseline) + 매니페스트
+# T-431 airport: tokens 채택(alias 재매핑 유지·`dark-media.css`·contrast baseline) + 매니페스트 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: build·320px 게이트
 - 선행: T-430, T-109
@@ -72,3 +72,7 @@ PR 본문(6폭 light/dark diff, 320px scrollWidth 결과, contrast report), `con
 
 - 시각 diff 원인 불명·320px 가로 스크롤 발생·contrast 신규 미달 중 하나면 머지 금지, 머지 후 발견 시 revert.
 - T-430 PR 0가 main에 없으면 이 PR을 열지 않는다.
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

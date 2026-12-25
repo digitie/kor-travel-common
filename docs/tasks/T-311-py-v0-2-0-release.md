@@ -1,6 +1,6 @@
-# T-311 Python 0.2 모듈 rc 검증·wheel 발행
+# T-311 Python 0.2 모듈 rc 검증·wheel 발행 — 종료: 1.x 발행으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: wheel 설치·소비자 스모크·2인 리뷰
 - 선행: T-308, T-309, T-310
@@ -58,3 +58,7 @@ rc·정식 tag SHA, wheel digest, extras별 import·시험 수, 두 소비자 PR
 ## rollback 또는 release 차단 조건
 
 소비자는 이전 tag·lock으로 revert한다. 발행 태그를 이동·삭제하거나 같은 버전을 재발행하지 않는다. 실패는 새 rc 또는 후속 patch로 수정한다. 소비자 채택 task 완료를 이 rc 검증의 선행으로 삼지 않는다.
+
+## 종료 (2026-12-25)
+
+0.x 후보와 rc로 나누던 계획이다. UI·tokens·toast는 1.11.1, Python은 1.13.1까지 이 절차 없이 발행했고 여덟 앱이 쓴다. 발행 방법은 [발행 절차](../runbooks/release.md)가 정본이다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

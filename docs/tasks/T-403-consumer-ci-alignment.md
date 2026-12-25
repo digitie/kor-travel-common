@@ -1,6 +1,6 @@
-# T-403 공통 CI 정렬: Node 20→22(ktdm·geo·wx)·액션 SHA 핀·`check_versions` report job 삽입·매니페스트 커밋(7 저장소)
+# T-403 공통 CI 정렬: Node 20→22(ktdm·geo·wx)·액션 SHA 핀·`check_versions` report job 삽입·매니페스트 커밋(7 저장소) — 종료: T-518로 합침 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P1
 - Gate: 각 저장소 CI
 - 선행: T-010, T-011
@@ -79,3 +79,7 @@ PR 7개 URL·머지 SHA·`versions-check` step summary 캡처를 이 파일 "실
 
 - 각 저장소 PR은 독립 revert 단위다. Node 22 상향으로 red가 나면 그 저장소만 revert하고 `versions.json` `exceptions[]`에 `until` 포함 예외를 등록한 뒤 재시도한다.
 - 매니페스트가 잘못돼 `check_versions`가 파싱 실패하면 report 모드라도 `::error::`가 남으므로, 파싱 실패 상태로는 T-502 승격 후보에 넣지 않는다.
+
+## 종료 (2026-12-25)
+
+앱 CI의 공용 검사와 버전, 고정 방식은 [T-518](T-518-ci-speed-and-uniformity.md)에서 다룬다. 원래 수용 기준을 확인해 끝낸 것이 아니다.

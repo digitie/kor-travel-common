@@ -1,6 +1,6 @@
-# T-410 map: `globals.css` → `@import "@kor-travel/tokens"` + 빈 brand 오버라이드 + 매니페스트(값 diff 0) + LICENSE 전문 복원(L9)·`license` 필드
+# T-410 map: `globals.css` → `@import "@kor-travel/tokens"` + 빈 brand 오버라이드 + 매니페스트(값 diff 0) + LICENSE 전문 복원(L9)·`license` 필드 — 종료: 1.x 채택으로 대체 (2026-12-25, PR #341)
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P0
 - Gate: e2e 30·vitest 42·시각 diff
 - 선행: T-109
@@ -78,3 +78,7 @@ PR 본문(6폭 diff 캡처·명령 출력·되돌리기 명령), `consumers.pins
 
 - 원인 불명 시각 diff·e2e red·`verify:npm-tree` 실패 중 하나라도 있으면 머지 금지, 머지 후 발견 시 `git revert` 1회.
 - 이 PR이 머지되기 전에는 T-109의 `tokens-v0.1.0` 정식 태그를 "첫 소비자 검증 완료"로 표기하지 않는다(rc 상태 유지).
+
+## 종료 (2026-12-25)
+
+앱이 `@kor-travel/ui`와 `@kor-travel/tokens` 1.x를 바로 채택해 이 단계를 거치지 않았다. 원래 수용 기준을 확인해 끝낸 것이 아니다.
