@@ -92,6 +92,17 @@ class ConsumerChecks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     run("--palette", "ui/ page.css", "light", "title", "copy", "page", "--token-file", "ui/ page.css")
                 (root / "ui/ page.css").unlink()
+                # 받아 온 외부 코드 폴더의 위반만 막지 않는다. UI 폴더 전체나 밖은 받지 않는다.
+                (root / "ui/charts").mkdir()
+                chart = root / "ui/charts/a.css"
+                chart.write_text(".dot {color:#abcdef;}\n")
+                git("add", "ui/charts"); git("commit", "-qm", "charts")
+                self.assertEqual(run("--token-file", "ui/colors.css"), 1)
+                self.assertEqual(run("--token-file", "ui/colors.css", "--external", "ui/charts"), 0)
+                for name in ("ui", "theme", "ui/none", "../ui", "ui/charts/a.css"):
+                    with self.subTest(external=name), self.assertRaises((ValueError, OSError)):
+                        run("--external", name)
+                git("rm", "-qr", "ui/charts"); git("commit", "-qm", "no charts")
                 # UI 폴더가 겹치면 두 폴더의 검사에서 모두 그 파일만 푼다.
                 (root / "ui/sub").mkdir()
                 nested = root / "ui/sub/colors.css"

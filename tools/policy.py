@@ -38,10 +38,11 @@ FIXTURE = "common-ci-report-fixture"
 # 표 이름 → (필수 키, 선택 키). 모르는 표와 키는 오타로 보고 거절한다.
 TABLES = {
     "gate": ((), ("workflow", "outside", "exceptions")),
-    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only", "token-file")),
+    "adoption": (("app", "lock", "palette", "ux"), ("tokens-only", "tools-only", "token-file", "external")),
     "python": ((), ("root", "constraints", "build-tools", "python-version")),
     "frontend": (("package", "lock"), ("workspace", "profile", "root", "toolchain-manifests", "node-dockerfiles")),
     "migrations": ((), ("config", "require-path-literals")),
+    "deployed": (("versions", "list"), ("suffixes", "max-pending")),
     "fragments": ((), ("config",)),
     "ledger": ((), ("config",)),
     "vendored": ((), ("manifest",)),
@@ -359,7 +360,7 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
         for key in ("lock", "palette"):
             for entry in row[key]:
                 args += [f"--{key}", *entry]
-        for key in ("tokens-only", "tools-only", "ux", "token-file"):
+        for key in ("tokens-only", "tools-only", "ux", "token-file", "external"):
             for entry in row.get(key, []):
                 args += [f"--{key}", entry]
         add("공통 적용", tool("consumer_adoption.py", *args))
@@ -393,6 +394,9 @@ def build(root: Path, repo: str, tables: dict[str, list[dict]], base: str, *, pu
     for row in tables.get("migrations", []):
         extra = ["--require-path-literals"] if row.get("require-path-literals") else []
         add("migration 규칙", tool("alembic_lint.py", "--root", str(root), "--config", row.get("config", "alembic-lint.toml"), *extra))
+    if "deployed" in tables:
+        add("배포한 migration", tool("deployed_migrations.py", "--root", str(root), "--config", config, "check",
+                                  *(part for one in bases for part in ("--base", one))))
     rows = tables.get("fragments", [])
     for row in rows:
         setting = row.get("config", "docs/fragments.toml")

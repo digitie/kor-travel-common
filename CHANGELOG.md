@@ -7,7 +7,10 @@
 - **새 실행 기록은 다음 날부터 겹침에 든다.** 전에는 한 시간마다 다시 셌다. 화면을 쓰는 앱은 밤에 미리 센다. 다시 센 까닭과 걸린 시간을 경고로 남긴다([설계](docs/architecture/overlap-forecast.md#새-기록은-언제-겹침에-드나)).
 - 겹침 계산이 쥐는 메모리를 줄였다. DB가 5초 안에 답하지 않으면 수집 목록과 창은 503 `DATABASE_TIMEOUT`으로 답한다.
 - `policy.toml`의 `[adoption]`에 `token-file`을 적을 수 있다.
+- `policy.toml`에 `[[deployed]]`를 적으면 운영에 배포한 migration 파일이 바뀌거나 지워진 PR을 막는다. 배포한 뒤 `tools/deployed_migrations.py record`로 해시를 적는다([절차](docs/runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)).
 - `ux_lint`가 경고 W1~W6을 `warnings`에 따로 적는다. 12px 미만 글자, 라벨의 대문자와 벌린 자간, 대신할 표시가 없는 `outline: none`, 멈추는 스피너, `viewport-fit=cover` 없이 쓰는 안전영역, 진행 중에 native `disabled`로 막는 단추다([ux-guide](docs/standards/ux-guide.md) §4). 실패로 세지 않는다.
+- `ux_lint --external-dirs`와 `policy.toml`의 `[adoption]` `external`로 받아 온 외부 코드 폴더를 선언하면 그 위반을 따로 센다.
+- 매니페스트의 `openapi.exceptions`는 빈 배열로 둔다. 예외는 common의 레지스트리에만 적는다. 앱이 고칠 것은 없다.
 - **동작 이력에서 결과가 먼저 보인다.** `ActionHistory`의 열이 결과, 동작, 시각 순서가 됐다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. DOM에는 시각이 줄마다 두 번 있고 하나는 늘 `display: none`이다. 열 번호나 시각의 글자로 칸을 찾는 앱 시험은 고쳐야 한다.
 - **화면을 내린 채 창을 열어도 메뉴와 상단 바가 사라지지 않는다.** `html`에 `overflow-x: clip`을 둔 앱에서 창이 뜨면 sticky인 메뉴가 내린 만큼 밀려났다. `@kor-travel/tokens/radix.css`가 창이 떠 있는 동안만 그 값을 푼다. 앱에서 고칠 것은 없다.
 - **처리 중인 단추를 공용으로 막는다.** `AlertDialogAction`, `SelectTrigger`, `NativeSelect`, `Switch`, `Checkbox`도 `loading`을 받는다. 공용 부품이 아닌 단추와 폼은 `@kor-travel/ui/pending`의 `pendingProps`와 `pendingFormProps`를 쓴다. `useSingleRun`은 화면이 바뀌기 전의 두 번째 실행까지 막는다. `Button asChild loading`이 자식의 `onClick`을 실행하던 것을 고쳤다.

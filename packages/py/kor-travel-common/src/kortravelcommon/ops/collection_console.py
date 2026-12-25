@@ -388,6 +388,9 @@ class _Desk:
     async def _run[T](
         self, work: Callable[[Callable[[], bool]], T], stale: Callable[[], bool], *, behind: bool,
     ) -> T:
+        # 시작하자마자 비켜 주지는 못하므로, 화면에 줄 답을 만드는 동안에는 시작하지 않는다.
+        while behind and self._waiting and not stale():
+            await asyncio.sleep(_ASIDE)
         if stale():
             raise ForecastStopped
         left, rested = False, monotonic()
@@ -1604,11 +1607,12 @@ class CollectionConsole:
 
     async def read_list(self, query: OpsReadQuery) -> OpsReadResult:
         specs = [spec for spec in self._catalog.specs if spec.schedule in self._defaults]
-        (items, _, _), sensors, loops = await asyncio.gather(
-            self._items(self._access(query.principal), specs),
-            self._sensor_items(self._catalog.sensors), self._loop_items(),
-        )
-        return OpsReadResult(OpsCollectionList(items=[*items, *sensors, *loops]))
+        with self._desk.first():  # 목록이 기다리지 않는 뒤의 계산은 비켜 둔다.
+            (items, _, _), sensors, loops = await asyncio.gather(
+                self._items(self._access(query.principal), specs),
+                self._sensor_items(self._catalog.sensors), self._loop_items(),
+            )
+            return OpsReadResult(OpsCollectionList(items=[*items, *sensors, *loops]))
 
     async def read_detail(self, query: OpsReadQuery) -> OpsReadResult:
         name = query.path["schedule"]

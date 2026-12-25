@@ -16,6 +16,7 @@
 | `task_ledger.py` | 소비자 task 원장의 malformed 체크박스·활성 마커, 조용한 삭제(완료 원장 이관·감시 원장 근거), fence를 넘지 않는 절 archive 분리 | `python3 -B -X utf8 tools/task_ledger.py --root <repo> {lint,deletions,report,archive}` |
 | `check_action_scope.py` | 동작 기록(`ops_action`)을 SQL로 직접 읽으면서 계정 조건(`ACTION_VISIBLE_SQL`)을 빠뜨린 문장. 모든 계정을 봐도 되는 곳에는 `# ops-action: 까닭`을 적는다 | `python3 -B -X utf8 tools/check_action_scope.py <앱의 소스 디렉터리>` |
 | `alembic_lint.py` | alembic revision 선언·폭·체인·head와 소스의 alembic 파일 경로 리터럴 | `python3 -B -X utf8 tools/alembic_lint.py --root <repo> [--config alembic-lint.toml]` |
+| `deployed_migrations.py` | 운영에 배포한 migration 파일이 그 뒤에 바뀌거나 지워졌는지, 배포 기록이 줄었는지. 배포한 뒤 `record`로 적는다 | `python3 -B -X utf8 tools/deployed_migrations.py --root <repo> {check --base <기준>,record <배포한 커밋>}` |
 | `prometheus_rules_lint.py` | 앱 저장소 Prometheus 경보 규칙 파일(`deploy/prometheus/alerts.yml`)의 구조·severity·annotation·duration·`$labels` 생존·`by` 라벨 닫힌 목록·job·계산 gauge 짝·pre-init 선언·시험 존재·Dagster run 실패 규칙 금지(PRL001~012). 표준 라이브러리 YAML 부분집합 파서, 모르는 구문은 실패. 규칙: [prometheus-alerting](../docs/standards/prometheus-alerting.md) | `python3 -B -X utf8 tools/prometheus_rules_lint.py --root <repo> [--config prometheus-rules-lint.toml]` |
 | `policy.py` | 앱의 공통 정책 검사를 한 번에 돌린다. 하나가 실패해도 모두 돌린다. push 전에도 같은 명령을 쓴다([절차](../docs/runbooks/ci-gate.md)) | 앱 저장소에서 `python ../kor-travel-common/tools/policy.py` |
 | `gate.py` | 필수 검사 `gate`의 판정. `.github/actions/gate`가 부른다 | 직접 실행하지 않는다 |

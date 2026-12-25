@@ -12,6 +12,11 @@ outside = ["live-e2e"]
 config = "tests/fixtures/alembic/alembic-lint.toml"
 require-path-literals = true
 
+[[deployed]]
+versions = "tests/fixtures/alembic/versions"
+list = "tests/fixtures/alembic/deployed.sha256"
+max-pending = 1
+
 [fragments]
 config = "tests/fixtures/fragments/fragments.toml"
 
