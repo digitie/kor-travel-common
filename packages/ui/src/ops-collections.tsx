@@ -13,7 +13,7 @@ import { CollectionDetailView } from "./ops-collection-detail.js";
 import { isOverlapUnknown } from "./ops-collection-model.js";
 import { CollectionEditor } from "./ops-collection-editor.js";
 import { CollectionLoadView } from "./ops-collection-load.js";
-import { CollectionInterval, CrowdedRuns, LatestRun, LockedReason, NextRun, PeakMemory, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
+import { CollectionInterval, CrowdedRuns, LatestRun, LockedReason, NextRun, PeakMemory, PENDING_REFRESH, SMALL_LIST, useVisibleInterval } from "./ops-collection-parts.js";
 import { CollectionTimeline } from "./ops-collection-timeline.js";
 import { useOpsQuery } from "./ops-query.js";
 import { OpsLink, OpsScreenFallback, type OpsActionHandlers } from "./ops-screen-parts.js";
@@ -120,6 +120,7 @@ function summary(items: readonly OpsCollection[]): string {
   const varies = items.length - scheduled.length ? `정해진 시각이 없는 수집 ${items.length - scheduled.length}개` : "";
   if (varies && !scheduled.length) return varies;
   const rest = varies && `, ${varies}`;
+  if (items.some((item) => item.overlap_pending)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 계산하고 있습니다.`;
   if (scheduled.every((item) => item.crowded_runs === null)) return `추천과 다른 수집 ${different}개${rest}. 겹침은 지금 계산할 수 없습니다.`;
   return `추천과 다른 수집 ${different}개, 많이 겹치는 수집 ${crowded}개${rest}`;
 }
@@ -154,7 +155,9 @@ function ListView({ read, actions, links, dialogClassName }: ViewProps) {
   const list = useCollections(read);
   const timeline = useOpsQuery("collection-timeline", async (signal) => (await read<OpsCollectionTimeline>(signal, "/collections/timeline")).data);
   const editor = useEditor({ read, actions, dialogClassName }, () => { list.refresh(); timeline.refresh(); });
-  useVisibleInterval(list.refresh, 60_000, !editor.editing);
+  // 겹침을 계산하는 동안에는 자주 읽어 곧 채운다.
+  const pending = list.data?.items.some((item) => item.overlap_pending);
+  useVisibleInterval(list.refresh, pending ? PENDING_REFRESH : 60_000, !editor.editing);
   useVisibleInterval(timeline.refresh, 60_000, !editor.editing);
   return (
     <>
@@ -179,8 +182,9 @@ function LoadView({ read, schedule }: Pick<ViewProps, "read"> & { schedule?: str
 
 function DetailView({ read, actions, links, schedule, dialogClassName }: Pick<ViewProps, "read" | "actions" | "links" | "dialogClassName"> & { schedule: string }) {
   const detail = useOpsQuery(["collection", schedule], async (signal) => ({ data: (await read<OpsCollectionDetail>(signal, detailPath(schedule))).data, at: Date.now() }));
-  const { open, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
+  const { open, editing, node } = useEditor({ read, actions, dialogClassName }, detail.refresh);
   const data = detail.data?.data;
+  useVisibleInterval(detail.refresh, PENDING_REFRESH, !editing && !!data?.collection.overlap_pending);
   const back = <OpsLink href={links.list} className="w-fit text-sm text-kt-brand max-md:min-h-11 max-md:content-center">수집 목록으로</OpsLink>;
   if (!detail.data || !data) return <>{back}<OpsScreenFallback slot="collection" loading={detail.loading} error={detail.failed ? "수집 설명을 읽지 못했습니다." : null} onRetry={detail.retry} /></>;
   return (

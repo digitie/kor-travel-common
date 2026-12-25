@@ -1692,7 +1692,10 @@ class OpsCollection(_Model):
     `missed`는 충분히 길었고 성공했는데 기록이 없는 경우다. 기록이 있거나
     아직 말할 수 없으면 null이다."""
     crowded_runs: int | None
-    """실행되는 날 하루에 많이 겹치는 회차 수. 계산할 수 없으면 null이다."""
+    """실행되는 날 하루에 많이 겹치는 회차 수. 아직 계산하고 있거나 계산할 수 없으면 null이다."""
+    overlap_pending: bool = False
+    """겹침을 아직 계산하고 있다. 조금 뒤에 다시 읽으면 `crowded_runs`가 있다. 계산할 수 없어서
+    null인 때는 거짓이다."""
     crowd: OpsCollectionCrowd | None
     """많이 겹치는 회차가 없거나 계산할 수 없으면 null이다."""
     often: OpsCollectionOften | None = None

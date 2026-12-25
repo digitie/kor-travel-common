@@ -13,10 +13,12 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from itertools import batched
 from typing import Any
 
 from .dagster_ops import GraphQL, graphql_data
 from .schedule_apply import (
+    JOBS_PER_REQUEST,
     PastRun,
     RunSeconds,
     past_run,
@@ -44,7 +46,8 @@ _ENDED = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
 
 
 class RunRecords:
-    """한 event loop에서 여러 요청이 함께 쓴다. 읽다가 실패하면 앞의 기록을 두고 오류를 낸다."""
+    """한 event loop에서 여러 요청이 함께 쓴다. 읽다가 실패하면 그때까지 읽은 것을 두고 오류를
+    낸다. 다시 물으면 읽지 못한 작업만 읽는다."""
 
     def __init__(
         self, graphql: GraphQL, *, samples: int = 20, fresh: float = 5, history: float = 3 * 86400,
@@ -70,27 +73,32 @@ class RunRecords:
         """(코드 위치, 작업)마다 마지막 실행 하나. 실행한 적이 없는 작업은 빠진다."""
         asked = sorted(set(jobs))
         await self._sync()
-        if missing := [key for key in asked if key not in self._with_last]:
-            mine = self._with_last
-            self._merge(await runs_by_job(
-                self._graphql, missing, operation="OpsLastRuns", limit=1, fields=_FIELDS,
-            ))
-            mine.update(missing)
+        await self._read(asked, self._with_last, operation="OpsLastRuns", limit=1)
         return {key: _newest(rows.values())[0] for key in asked if (rows := self._rows.get(key))}
 
     async def seconds(self, jobs: Iterable[_Key]) -> dict[_Key, RunSeconds]:
         """(코드 위치, 작업)마다 최근 성공한 실행이 걸린 시간. 기록이 없는 작업은 빠진다."""
         asked = sorted(set(jobs))
         await self._sync()
-        if missing := [key for key in asked if key not in self._with_seconds]:
-            mine = self._with_seconds
-            self._merge(await runs_by_job(
-                self._graphql, missing, operation="OpsRunSeconds", limit=self._samples,
-                fields=_FIELDS, statuses=("SUCCESS",),
-            ))
-            mine.update(missing)
+        await self._read(
+            asked, self._with_seconds, operation="OpsRunSeconds", limit=self._samples,
+            statuses=("SUCCESS",),
+        )
         found = {key: run_seconds(self._succeeded(key)) for key in asked}
         return {key: seconds for key, seconds in found.items() if seconds is not None}
+
+    async def _read(
+        self, asked: Sequence[_Key], known: set[_Key], *, operation: str, limit: int,
+        statuses: Sequence[str] | None = None,
+    ) -> None:
+        """``known``에 없는 작업을 묶음마다 읽어 더한다. 뒤의 묶음이 실패해도 앞의 것은 남는다."""
+        missing = [key for key in asked if key not in known]
+        for part in batched(missing, JOBS_PER_REQUEST, strict=False):
+            self._merge(await runs_by_job(
+                self._graphql, part, operation=operation, limit=limit, fields=_FIELDS,
+                statuses=statuses,
+            ))
+            known.update(part)
 
     async def history(self) -> list[PastRun]:
         """``history``초 안에 끝난 모든 앱의 실행."""

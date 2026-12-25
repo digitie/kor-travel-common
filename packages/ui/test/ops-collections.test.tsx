@@ -366,6 +366,45 @@ it("겹침 칸은 언제, 무엇과, 몇 개인지와 최근 실제로 함께 �
   expect(third!.textContent).not.toContain("실제 최대");
 });
 
+it("겹침을 아직 세고 있으면 계산 중으로 적고, 다 셀 때까지 자주 다시 읽는다", async () => {
+  vi.useFakeTimers();
+  const asked = (path: string) => read.mock.calls.filter(([, one]) => one === path).length;
+  const settle = async () => { for (let i = 0; i < 3; i += 1) await act(() => vi.advanceTimersByTimeAsync(10)); };
+  const cell = () => within(screen.getByRole("table", { name: "수집" })).getAllByRole("cell").at(-2)!.textContent;
+  const counting = item({ crowded_runs: null, crowd: null, overlap_pending: true, recent_together: null });
+  answers.items = [counting];
+  const list = render(<OpsCollectionsScreen {...props()} />);
+  await settle();
+  expect(cell()).toBe("계산 중");
+  expect(list.container.textContent).toContain("겹침은 계산하고 있습니다.");
+  expect(list.container.textContent).not.toMatch(/많이 겹치는 수집 0개|계산할 수 없습니다/);
+  const before = asked("/collections");
+  answers.items = [item()];
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(asked("/collections")).toBe(before + 1);
+  expect(cell()).toContain("하루 2번");
+  expect(list.container.textContent).toContain("많이 겹치는 수집 1개");
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(asked("/collections")).toBe(before + 1);
+  // 계산하지 못한 때는 계산 중이라고 하지 않는다.
+  answers.items = [{ ...counting, overlap_pending: false }];
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(cell()).toBe("—");
+  expect(list.container.textContent).toContain("겹침은 지금 계산할 수 없습니다.");
+  list.unmount();
+
+  answers.detail = counting;
+  const detail = render(<OpsCollectionsScreen {...props({ view: { name: "detail", schedule: "ferry" } })} />);
+  await settle();
+  expect(detail.container.textContent).toContain("계산 중");
+  answers.detail = item();
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(detail.container.textContent).not.toContain("계산 중");
+  const done = asked("/collections/ferry");
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(asked("/collections/ferry")).toBe(done);
+});
+
 const sensor = (part: Partial<OpsCollectionTargets> = {}, rest: Partial<OpsCollection> = {}): OpsCollection => {
   const varies = view("", "대상마다 다름", ["6시간~7일마다"]);
   return item({

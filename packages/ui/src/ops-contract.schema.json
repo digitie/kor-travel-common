@@ -1464,6 +1464,11 @@
           ],
           "default": null
         },
+        "overlap_pending": {
+          "default": false,
+          "title": "Overlap Pending",
+          "type": "boolean"
+        },
         "problem": {
           "anyOf": [
             {
