@@ -1,6 +1,6 @@
 ## 2026-12-25 — OpenAPI 예외와 앱별 위반 수
 
-[대조 결과](reports/2026-12-25-openapi-exceptions-and-gates.md)를 적었다. 다음은 pinvi의 채택 PR이 병합되면 위반 수를 세고, 앱 배포가 모두 끝나면 forest부터 승격하는 것이다([T-502](tasks/T-502-gate-promotion-enforce-fail.md)). 앱별 할 일은 [T-506](tasks/T-506-quarterly-drift-audit.md)에 있다.
+[대조 결과](reports/2026-12-25-openapi-exceptions-and-gates.md)를 적었다. 다음은 앱 배포가 모두 끝나면 forest부터 승격하는 것이다([T-502](tasks/T-502-gate-promotion-enforce-fail.md)). 앱별 할 일은 [T-506](tasks/T-506-quarterly-drift-audit.md)에 있다.
 
 ## 2026-12-25 — UI 1.13.0과 Python 1.15.0 준비
 

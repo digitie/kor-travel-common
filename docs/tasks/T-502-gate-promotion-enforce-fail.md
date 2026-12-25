@@ -92,11 +92,10 @@ python3 -B -X utf8 tools/validate_plan.py
 | ktdm | 0 | 9 |
 | concierge | 0 | 65 |
 | transport | 0 | 55 |
-| pinvi | NOT_RUN | NOT_RUN |
+| pinvi | 0 | 30 |
 
 - [x] `check_versions`가 workflow의 여러 줄 문자열, constraints 파일, `.nvmrc`를 읽게 한다.
 - [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
 - [ ] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
-- [ ] pinvi를 병합한 뒤의 main으로 센다.
 - [ ] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다(각 앱의 다음 PR).
 - [ ] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
