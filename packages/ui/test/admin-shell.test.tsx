@@ -373,6 +373,30 @@ describe("AdminShell", () => {
     expect(screen.queryByRole("button", { name: "새로고침" })).not.toBeInTheDocument();
   });
 
+  it("탭 제목을 상단 바와 같게 맞추고, 늦게 온 metadata를 되돌리며, 떠나면 앱의 제목을 돌려준다", async () => {
+    document.title = "앱 metadata";
+    const page = (child: React.ReactNode) => <AdminShell area="날씨" title="홈" menu={menu()}>{child}</AdminShell>;
+    const { rerender, unmount } = render(page(null));
+    expect(document.title).toBe("날씨 - 홈");
+    rerender(page(<AdminPageTitle title="날씨지도" />));
+    expect(document.title).toBe("날씨 - 날씨지도");
+    document.title = "늦은 metadata";
+    await waitFor(() => expect(document.title).toBe("날씨 - 날씨지도"));
+    unmount();
+    expect(document.title).toBe("늦은 metadata");
+  });
+
+  it("documentTitle로 다른 글을 쓰거나 끌 수 있고, 다음 화면이 정한 제목은 건드리지 않는다", () => {
+    document.title = "앱";
+    const { rerender, unmount } = render(<AdminShell area="날씨" title="홈" documentTitle={false} menu={menu()} />);
+    expect(document.title).toBe("앱");
+    rerender(<AdminShell area="날씨" title="홈" documentTitle="실패 3건" menu={menu()} />);
+    expect(document.title).toBe("실패 3건");
+    document.title = "다음 화면";
+    unmount();
+    expect(document.title).toBe("다음 화면");
+  });
+
   it("AdminPageTitle은 셸 밖에서 상단 바를 직접 그린다", () => {
     render(<AdminPageTitle area="교통" title="노선" description="노선 120개" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("교통 - 노선");

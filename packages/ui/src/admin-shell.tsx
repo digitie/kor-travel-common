@@ -7,6 +7,7 @@ import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { LoaderCircleIcon, LogOutIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
 import { AppMenuLayoutContext, type AppMenuLinkProps } from "./app-menu.js";
+import { useDocumentTitle } from "./use-document-title.js";
 import { cn } from "./utils.js";
 import { ADMIN_RAIL_TONE_CLASS, adminRailSurface } from "./admin-rail-tone.js";
 import type { AdminRailService } from "./admin-rail-tone.js";
@@ -14,7 +15,7 @@ import type { AdminRailService } from "./admin-rail-tone.js";
 export { ADMIN_RAIL_TONE_CLASS };
 export type { AdminRailService };
 
-/** "영역 - 페이지" 형식의 제목 문자열. document.title도 같은 함수로 맞출 수 있다. */
+/** "영역 - 페이지" 형식의 제목 문자열. AdminShell은 탭 제목도 이 값으로 맞춘다. */
 export function formatAdminTitle(area: string | null | undefined, page: string | null | undefined): string {
   const left = area?.trim() ?? "";
   const right = page?.trim() ?? "";
@@ -269,6 +270,11 @@ export interface AdminShellProps extends AdminTitleContent {
   /** 서비스별 어두운 rail·drawer. 지정하면 기본 색조는 brand이며 명시한 surface가 우선한다. */
   railService?: AdminRailService;
   mainClassName?: string;
+  /**
+   * 브라우저 탭 제목. 기본은 상단 바와 같은 "영역 - 페이지"이고 앱의 metadata보다 우선한다.
+   * 다른 글을 쓰려면 문자열을, 앱이 직접 정하려면 `false`를 준다.
+   */
+  documentTitle?: string | false;
   testId?: string;
   children?: ReactNode;
 }
@@ -457,7 +463,7 @@ function useDrawer(navigationKey: string | undefined) {
 export function AdminShell({
   menu, brand, railFooter, navigationKey, collapsible = true, collapsedStorageKey, defaultCollapsed = false,
   fillViewport = false, mainId = "main-content", labels: labelOverrides, className, railClassName, drawerClassName,
-  railService, railTone = railService ? "brand" : "surface", mainClassName, testId, children, area, title, description, descriptionTitle, actions,
+  railService, railTone = railService ? "brand" : "surface", mainClassName, documentTitle, testId, children, area, title, description, descriptionTitle, actions,
 }: AdminShellProps) {
   const labels = resolveLabels(labelOverrides);
   const { open, setOpen, closeForNavigation, returnToMain } = useDrawer(navigationKey);
@@ -475,6 +481,7 @@ export function AdminShell({
   };
 
   const content = { area, title, description, descriptionTitle, actions, ...definedFields(pageTitle?.content) };
+  useDocumentTitle(documentTitle === false ? "" : documentTitle ?? formatAdminTitle(content.area, content.title));
 
   return <AdminShellTitleContext value={register}>
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
