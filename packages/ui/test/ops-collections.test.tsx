@@ -863,6 +863,55 @@ it("답을 받고 0.3초 뒤에 다시 묻되, 답이 늦거나 실패하면 몰
   read.mockImplementation(real);
 });
 
+it("앞 요청이 끝나고 0.3초가 지난 뒤에만 다시 묻는다", async () => {
+  answers.preview = counting("pending");
+  const real = read.getMockImplementation()!;
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const look = async (state: DocumentVisibilityState) => { visibility.mockReturnValue(state); await act(async () => { document.dispatchEvent(new Event("visibilitychange")); }); };
+  let open = 0, most = 0, down = false, ended = 0;
+  const rests: number[] = [];
+  const dialog = await openEditor();
+  vi.useFakeTimers();
+  read.mockImplementation(async (signal, path, params) => {
+    if (!path.endsWith("/preview")) return real(signal, path, params);
+    if (ended) rests.push(Date.now() - ended);
+    most = Math.max(most, open += 1);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      if (down) throw new Error("offline");
+      return await real(signal, path, params);
+    } finally { open -= 1; ended = Date.now(); }
+  });
+  const during = async (ms: number) => { for (let i = 0; i < ms / 50; i += 1) await act(() => vi.advanceTimersByTimeAsync(50)); };
+  try {
+    change(dialog, "시작 분", "10");
+    await during(10_000);
+    expect(rests.length).toBeGreaterThanOrEqual(3);
+    // 요청이 떠 있는 동안과 쉬는 동안에 탭을 여러 번 숨겼다 다시 본다.
+    for (let turn = 0; turn < 12; turn += 1) { await look("hidden"); await during(250); await look("visible"); await during(450); }
+    // 숨긴 동안에 답이 오면 다시 볼 때까지 묻지 않는다.
+    await look("hidden");
+    await during(3_000);
+    const asked = rests.length;
+    await during(5_000);
+    expect(rests.length).toBe(asked);
+    await look("visible");
+    await during(3_000);
+    expect(rests.length).toBeGreaterThan(asked);
+    // 실패한 뒤에는 더 쉬고, 답이 돌아와도 몰아서 묻지 않는다.
+    down = true;
+    await during(9_000);
+    down = false;
+    await look("hidden"); await look("visible");
+    await during(9_000);
+    expect(most).toBe(1);
+    expect(Math.min(...rests)).toBeGreaterThanOrEqual(300);
+  } finally {
+    read.mockImplementation(real);
+    visibility.mockRestore();
+  }
+});
+
 it("계산하지 못하면 멈추고, 다시 확인을 누르면 다시 묻는다", async () => {
   answers.preview = counting("failed");
   const dialog = await openEditor();

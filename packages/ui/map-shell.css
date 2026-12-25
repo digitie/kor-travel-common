@@ -154,7 +154,7 @@
 }
 
 /* maplibre의 CSS는 레이어 밖에 있어 위의 규칙을 이긴다. 지도 출처의 자리는 여기서 정한다. */
-.kt-map-shell .maplibregl-ctrl-attrib { font-size: 11px; }
+.kt-map-shell .maplibregl-ctrl-attrib { font-size: 12px; }
 /* 여닫는 단추는 보이는 24px을 두고 누르는 자리만 44px로 넓힌다. 아래쪽은 시트에 가리므로 위로 넓힌다. 펼쳤을 때는 왼쪽의 출처 링크를 덮지 않는다. */
 .kt-map-shell .maplibregl-ctrl-attrib-button::after { content: ""; position: absolute; inset: -20px -10px 0; }
 .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -20px -20px 0 0; }

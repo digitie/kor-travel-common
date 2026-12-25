@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
  * Origin: kor-travel-map@c494e227 packages/kor-travel-map-admin/frontend/src/app/globals.css (GPL-3.0-or-later)
+ * Origin: pinvi@1e448fd1 packages/design-tokens/src/colors.ts (GPL-3.0-or-later) — --kt-marker-*
  * Modified: 2026-09-07 — 공용 `--kt-*` semantic 계층과 배포용 다크 값으로 정리
  */
 
@@ -49,6 +50,40 @@
   --kt-map-cluster-size: 44px;
   --kt-map-cluster-font-max: 13px;
   --kt-map-cluster-text-inset: 1px;
+
+  /* 지도 마커의 색 16가지와 그 위의 글자색. 다크 모드에서도 같다. 이름은 @kor-travel/ui/map-markers에 있다. */
+  --kt-marker-p-01: #E53935;
+  --kt-marker-p-01-label: #000000;
+  --kt-marker-p-02: #FB8C00;
+  --kt-marker-p-02-label: #000000;
+  --kt-marker-p-03: #FDD835;
+  --kt-marker-p-03-label: #222222;
+  --kt-marker-p-04: #7CB342;
+  --kt-marker-p-04-label: #000000;
+  --kt-marker-p-05: #43A047;
+  --kt-marker-p-05-label: #000000;
+  --kt-marker-p-06: #00897B;
+  --kt-marker-p-06-label: #000000;
+  --kt-marker-p-07: #00ACC1;
+  --kt-marker-p-07-label: #000000;
+  --kt-marker-p-08: #1E88E5;
+  --kt-marker-p-08-label: #000000;
+  --kt-marker-p-09: #3949AB;
+  --kt-marker-p-09-label: #FFFFFF;
+  --kt-marker-p-10: #8E24AA;
+  --kt-marker-p-10-label: #FFFFFF;
+  --kt-marker-p-11: #D81B60;
+  --kt-marker-p-11-label: #FFFFFF;
+  --kt-marker-p-12: #6D4C41;
+  --kt-marker-p-12-label: #FFFFFF;
+  --kt-marker-p-13: #757575;
+  --kt-marker-p-13-label: #FFFFFF;
+  --kt-marker-p-14: #212121;
+  --kt-marker-p-14-label: #FFFFFF;
+  --kt-marker-p-15: #F4511E;
+  --kt-marker-p-15-label: #000000;
+  --kt-marker-p-16: #039BE5;
+  --kt-marker-p-16-label: #000000;
 
   /* 형태·밀도·모션 */
   --kt-radius-control: 0.375rem;

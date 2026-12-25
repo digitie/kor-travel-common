@@ -239,6 +239,7 @@
 | PV-301 | `packages/ui/src/cluster-zoom.ts` | pinvi | `efc0db1837f16fee70336d430ae3fabe274cf87a` | `apps/web/lib/useClusterZoomAnnouncement.ts` | GPL-3.0-or-later | 지도 라이브러리 대신 쓰는 함수만 받고 묶음을 가리는 방법과 초점 이동을 앱에 맡긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 | PV-302 | `packages/ui/src/map-shell.tsx` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/components/forest-app.tsx` | GPL-3.0 원문 | 숲·산에 매인 자료와 문구를 빼고 배치와 동작만 남긴다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
 | PV-303 | `packages/ui/map-shell.css` | kor-travel-forest | `cb22fc80b2e19bedef9bd0eac7057d8d9374b6be` | `packages/kor-travel-forest-web/app/globals.css` | GPL-3.0 원문 | 공용 이름을 붙이고 색을 토큰으로만 정한다(2026-12-25) | [T-532](docs/tasks/T-532-ui-1-13-py-1-15.md) |
+| PV-304 | `packages/tokens/tokens.css` | pinvi | `1e448fd1823416c3541db4cd5adc941fdf5953c8` | `packages/design-tokens/src/colors.ts` | GPL-3.0-or-later | 마커 색 16가지와 글자색을 `--kt-marker-*`로 옮기고, 이름은 `packages/ui/src/map-markers.ts`에 둔다(2026-12-25) | [T-505](docs/tasks/T-505-shared-library-marker-palette-request.md) |
 
 ### 2026-09-07 출처 대조 정정
 
