@@ -1533,6 +1533,21 @@ async def test_opening_a_window_prepares_the_next_choice(world: World) -> None:
     assert await _get(console, path) == await _get(world.console(), path)
 
 
+async def test_counting_behind_starts_after_the_answer() -> None:
+    """화면에 줄 답을 만드는 동안에는 뒤의 계산을 시작하지 않는다."""
+    desk, began = collection_console._Desk(), threading.Event()
+
+    def work(_stop: Any) -> int:
+        began.set()
+        return 1
+
+    with desk.first():
+        behind = asyncio.create_task(desk.run(work, behind=True))
+        await asyncio.sleep(0.1)
+        assert not began.is_set()
+    assert await behind == 1
+
+
 async def test_counting_ahead_never_keeps_replaced_values(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
