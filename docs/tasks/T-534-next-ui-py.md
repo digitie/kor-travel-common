@@ -24,6 +24,14 @@
 - [ ] `backup-restore.tsx`의 복원 창: 실행을 거절당하면 코드만 보이고 오류 문구를 버린다. 계획을 읽지 못했을 때도 정해 둔 문구만 보인다. 두 곳 모두 받은 문구를 `ErrorText`로 그려 요청 번호까지 보인다.
 - [ ] `settings-management.tsx`: 연결 검사가 받은 오류를 버리고 "점검 실패"만 보인다. 요청 번호가 있으면 함께 보인다. 앱이 던진 오류의 문구만 `ErrorText`로 그리고, 응답 모양이 틀린 오류는 "점검 실패"로 둔다.
 - [ ] `ops-request-timeline.tsx`: `RequestTimeline`은 실패했는지만 받아서 요청 번호를 보일 수 없다. 받은 오류를 넘겨 `ErrorText`로 그린다.
+- [ ] 앱이 넘긴 오류 문구를 글로만 그리는 나머지 공용 부품도 `ErrorText`로 그린다. 앱은 고칠 것이 없다.
+  - `admin-shell.tsx`의 `AdminLogoutButton`
+  - `ops-explorer-parts.tsx`의 `OpsListError`
+  - `virtual-table.tsx`의 목록 오류
+  - `ops-run-detail.tsx`의 정체 판정 오류(`stall.error`)
+  - `dagster-operations.tsx`의 `SnapshotError`
+  - `backup-restore.tsx`의 `BackupHistoryTable` 오류(글자일 때만)
+- [ ] 공용 부품이 직접 요청하고 응답의 요청 번호를 버리는 곳에서 번호를 함께 보인다: `address-refresh.tsx`의 조회와 예약, `settings-accounts.tsx`의 계정 변경.
 
 ### 동작 이력
 
@@ -65,13 +73,13 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `ops-explorer-parts.tsx`, `ops-run-detail.tsx`, `admin-shell.tsx`, `virtual-table.tsx`, `dagster-operations.tsx`, `settings-accounts.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
 - `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-engine.css`, `map-shell.css`
 - `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
 ## 수용 기준
 
-- [ ] 공용 설정 화면의 오류에서 요청 번호를 단추로 복사할 수 있다.
+- [ ] 위에 적은 공용 부품에 요청 번호가 붙은 문구를 넘기면 번호를 단추로 복사할 수 있고, 시험이 부품마다 확인한다.
 - [ ] 복원 창에서 거절과 조회 실패의 문구와 요청 번호가 보인다.
 - [ ] 연결 검사와 요청 타임라인이 실패했을 때 요청 번호가 보인다.
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
