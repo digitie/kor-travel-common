@@ -164,7 +164,10 @@ def token_files(root: Path, declared: list[str], palettes: list[str], uis: list[
         if name not in palettes or not path.is_file() or "," in name or not owners:
             raise ValueError("token file must be a palette inside a UX folder")
         for ui in owners:
-            result[ui].append(path.relative_to(root / ui).as_posix())
+            relative = path.relative_to(root / ui).as_posix()
+            if relative != relative.strip():  # ux_lint가 공백을 떼고 읽어 다른 파일이 풀린다.
+                raise ValueError("token file name must not start or end with a space")
+            result[ui].append(relative)
     return result
 
 

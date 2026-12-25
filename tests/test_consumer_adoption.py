@@ -87,6 +87,20 @@ class ConsumerChecks(unittest.TestCase):
                 for name in ("ui/page.css", "theme/outside.css", "ui", "ui/none.css", "../colors.css"):
                     with self.subTest(name=name), self.assertRaises((ValueError, OSError)):
                         run("--token-file", name)
+                # 앞뒤의 공백을 떼면 다른 파일이 된다.
+                (root / "ui/ page.css").write_text(palette)
+                with self.assertRaises(ValueError):
+                    run("--palette", "ui/ page.css", "light", "title", "copy", "page", "--token-file", "ui/ page.css")
+                (root / "ui/ page.css").unlink()
+                # UI 폴더가 겹치면 두 폴더의 검사에서 모두 그 파일만 푼다.
+                (root / "ui/sub").mkdir()
+                nested = root / "ui/sub/colors.css"
+                nested.write_text(palette + ".dot {color:#abcdef;}\n")
+                git("add", "ui/sub"); git("commit", "-qm", "nested")
+                extra = ("--ux", "ui/sub", "--palette", "ui/sub/colors.css", "light", "title", "copy", "page",
+                         "--token-file", "ui/colors.css")
+                self.assertEqual(run(*extra), 1)
+                self.assertEqual(run(*extra, "--token-file", "ui/sub/colors.css"), 0)
             finally:
                 os.chdir(before)
 
