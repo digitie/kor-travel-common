@@ -102,10 +102,14 @@ async function slow(path: string) {
   await new Promise((resolve) => { window.addEventListener("preview-done", resolve, { once: true }); });
 }
 
+/** `?pending`이면 겹침을 아직 세고 있는 목록이다. */
+const listed = (item: OpsCollection): OpsCollection => item.crowded_runs === null || !new URLSearchParams(location.search).has("pending") ? item
+  : { ...item, crowded_runs: null, crowd: null, overlap_pending: true };
+
 async function read(_signal: AbortSignal, path: string, params?: Record<string, string>) {
   await slow(path);
   const seed = seeds.find((one) => one.id === path.split("/")[2]);
-  const data = path === "/collections" ? { items: [...seeds.map(collection), loop] }
+  const data = path === "/collections" ? { items: [...seeds.map(collection), loop].map(listed) }
     : path === "/collections/timeline" ? { ...timeline(seeds, Date.now()), loops: [{ schedule: "parking", label: loop.label, interval_seconds: 300, enabled: true }] }
       : path.endsWith("/preview") ? preview(seed!, params!.cron!, Date.now())
         : { collection: seed ? collection(seed) : loop, loop_runs: seed ? [] : LOOP_RUNS, calls_yesterday: 38, changes: [], loads: [], usual: [], recommended_crowded_runs: null,

@@ -25,6 +25,13 @@ async function open(page: Page, { width, large }: (typeof SIZES)[number], query 
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+for (const size of [...SIZES, { width: 1440, large: false }]) test(`겹침을 세는 동안의 목록이 화면 밖으로 나가지 않는다 (${size.width}px${size.large ? ", 글자 200%" : ""})`, async ({ page }) => {
+  await open(page, size, "?pending");
+  await expect(page.getByText("겹침은 계산하고 있습니다.")).toBeVisible();
+  await expect(page.getByText("계산 중", { exact: true }).filter({ visible: true })).toHaveCount(3);
+  expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
+});
+
 for (const size of SIZES) {
   const name = `${size.width}px${size.large ? ", 글자 200%" : ""}`;
 
