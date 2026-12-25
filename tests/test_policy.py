@@ -244,6 +244,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("::warning title=정책 설정 변경::[own]", text)
 
+    def test_notes_of_passed_checks_are_shown(self):
+        self.commit(HEAD + own("첫째", "print('사람이 확인할 것: 지운 줄')"))
+        self.assertIn("::warning title=첫째::사람이 확인할 것: 지운 줄", self.call()[1])
+        self.assertIn("첫째: 사람이 확인할 것: 지운 줄", self.call(ci=False)[1])
+
     def test_dropping_the_deployed_table_fails(self):
         deployed = '\n[[deployed]]\nversions = "alembic/versions"\nlist = "alembic/deployed.sha256"\n'
         self.git("checkout", "-q", "-b", "behind")
@@ -341,7 +346,7 @@ token-file = ["web/colors.css", "mobile/colors.css"]
 external = ["web/charts"]
 """
         repo, tables = policy.read_config(text)
-        checks = policy.build(self.app, repo, tables, "a" * 40, pull_request=True, ci=True, config=policy.CONFIG)
+        checks = policy.build(self.app, repo, tables, "HEAD", pull_request=True, ci=True, config=policy.CONFIG)
         (line,) = next(check.commands for check in checks if check.name == "공통 적용")
         argv = line[next(i for i, part in enumerate(line) if part.endswith("consumer_adoption.py")):]
         seen = {}

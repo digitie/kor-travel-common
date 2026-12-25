@@ -346,7 +346,7 @@ def had_table(root: Path, base: str, config: str, name: str) -> bool:
     """이 branch가 갈라진 자리의 설정에 그 항목이 있었는지. 그 뒤에 main에 더해진 것은 보지 않는다."""
     fork = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"], capture_output=True, text=True)
     if fork.returncode:
-        return False
+        raise ConfigError(f"기준과 갈라진 커밋을 찾지 못했습니다: {base}")
     before = subprocess.run(["git", "-C", str(root), "show", f"{fork.stdout.strip()}:{config}"], capture_output=True)
     try:
         return before.returncode == 0 and name in tomllib.loads(before.stdout.decode("utf-8"))
@@ -574,6 +574,11 @@ def report(results: list[Result], ci: bool) -> int:
     for result in results:
         if result.state == "통과" and ci:
             print(f"::group::통과: {result.name}\n{result.output}\n::endgroup::")
+    # 통과한 검사의 출력은 접히거나 찍히지 않으므로, 사람이 볼 것만 따로 알린다.
+    for result in results:
+        for line in result.output.splitlines() if result.state == "통과" else ():
+            if line.startswith("사람이 확인할 것: "):
+                print(f"::warning title={result.name}::{escape(line)}" if ci else f"{result.name}: {line}")
     for result in failed:
         print(f"\n===== 실패: {result.name} =====\n{result.output}")
     print()
