@@ -35,7 +35,7 @@ PinVi의 CI는 처음에 1건이 실패했다. 시험 도중 1분 창이 바뀌�
 
 ## 발행
 
-제작 커밋에 annotated tag `tokens-v1.12.1`, `toast-v1.12.1`, `ui-v1.12.1`을 달고 위 CI 제작본을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
+2026-12-25에 제작 커밋에 annotated tag [`tokens-v1.12.1`](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.12.1), [`toast-v1.12.1`](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.12.1), [`ui-v1.12.1`](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.12.1)을 달고 위 CI 제작본을 그대로 올렸다. 공개한 뒤 다시 받은 세 파일이 표의 SHA-256과 같고 올린 파일과 바이트까지 같다.
 
 ## 적용 전 확인
 

@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.13.0과 Python 1.15.0 후보 카탈로그
+
+[UI 1.13.0](evidence/releases/ops-console-ui-1.13.0-catalog.md)과 [Python 1.15.0](evidence/releases/py-1.15.0.md) 후보의 제작본을 확인하고 카탈로그와 Python 핀을 갱신했다. 같은 커밋을 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-25 — UI 1.13.0과 Python 1.15.0
 
 1.12.1과 1.14.1을 앱에 넣으며 찾은 것과 공개 지도 화면의 공용 틀을 한 버전으로 묶었다([T-532](tasks/T-532-ui-1-13-py-1-15.md)). 앱의 API 안에서 도는 수집은 보기만 한다. 첫 채택은 전기차 충전기 화면이 이 틀을 쓰는 transport #480이다.
