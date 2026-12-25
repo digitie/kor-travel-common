@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 from collections import Counter
 from collections.abc import (
     AsyncIterator,
@@ -156,8 +157,10 @@ _FORECAST_DAYS = 7
 _ANSWERS = 32
 _RETRY_SECONDS = 60
 """겹침을 세다가 실패하면 이만큼 지나야 같은 일정으로 다시 센다."""
-_ANSWER_SECONDS = 1.0
+_ANSWER_SECONDS = 0.7
 """화면의 첫 답이 겹침 계산이나 Dagster를 기다리는 가장 긴 시간(초)."""
+_CALLS_SECONDS = 1.0
+"""상세가 앱의 어제 호출 수를 기다리는 가장 긴 시간(초)."""
 _DB_SECONDS = 5.0
 """목록과 창이 앱의 DB를 기다리는 가장 긴 시간(초). 넘으면 503이다."""
 _COUNT_SECONDS = 180.0
@@ -166,11 +169,14 @@ _LEFT_SECONDS = 15.0
 """창이 이만큼 다시 묻지 않으면 닫힌 것으로 보고 계산을 그만둔다(초)."""
 _COUNTED_SECONDS = 5.0
 """다 센 창의 답을 다시 쓰는 시간(초). 그림까지 들어 하나가 1MB쯤이라 오래 쥐지 않는다."""
+_WINDOW = re.compile(r"[0-9A-Za-z-]{1,36}")
+_AGAIN_SECONDS = 0.5
+"""겹침을 셀 값을 아직 읽고 있을 때 다시 보는 간격(초)."""
 _FAILED_SECONDS = 5.0
 """세지 못한 창의 답을 다시 쓰는 시간(초). 지나고 물으면 다시 센다."""
 _RECORD_SECONDS = 3600.0
 """겹침을 셀 때 걸린 시간 기록이 이보다 묵었으면 새로 읽는다(초). 읽지 못하면 앞의 것을 쓴다."""
-_NIGHT = timedelta(hours=1, minutes=20)
+_NIGHT = timedelta(hours=3, minutes=15)
 _UNUSED_SECONDS = 3 * 86400.0
 """이만큼 아무도 화면을 열지 않았으면 밤에 미리 세지 않는다(초)."""
 _WARM_AGAIN = (20.0, 40.0, 60.0)
@@ -544,6 +550,14 @@ class _Outlook:
             self._later = {start: found}
         return found
 
+    def ready(self, key: tuple[str, str], stop: Callable[[], bool]) -> None:
+        """그 수집의 다른 주기를 물을 때 쓸 것을 미리 센다. 부르지 않아도 답은 같다."""
+        world = self.world
+        if world is not None:
+            world.prepare(key, stop=stop)
+            if not stop():
+                self.month(world.start + _WEEK, _LATER_DAYS - _FORECAST_DAYS)
+
     def job(self, job: PlannedJob) -> PlannedJob:
         """계산해 둔 답과 같은 기록을 쓴다. 꺼 둔 수집은 그대로다."""
         return next((item for item in self.server.jobs if item.key == job.key), job)
@@ -605,8 +619,8 @@ class _Count:
     """창의 겹침을 세는 일 하나."""
 
     day: datetime
-    askers: set[str] = field(default_factory=set)
-    """이 주기를 고른 사람. 모두 다른 주기를 고르면 세지 않는다."""
+    askers: set[tuple[str, str, str]] = field(default_factory=set)
+    """이 주기를 고른 창. 모두 다른 주기를 고르면 세지 않는다."""
     asked: float = 0.0
     """마지막으로 물은 때."""
     ended: float | None = None
@@ -647,8 +661,8 @@ class _Count:
             return self.day == day
         if self.task.cancelled() or self.task.exception() is not None:
             return False
-        if self.task.result() is None:
-            return True
+        if (found := self.task.result()) is None or not found.judged:
+            return True  # 세지 못했다. `expired`가 지날 때까지는 그렇게 답한다.
         return self.day == day and (self.schedules, self.limits) == (schedules, limits)
 
 
@@ -887,7 +901,9 @@ class CollectionConsole:
         self._loops_now: dict[str, _Latest[LoopState]] = {
             name: _Latest(15, keep=60, limit=10) for name in self._loops
         }
-        self._memory: _Latest[Sequence[tuple[datetime, int]]] = _Latest(3600, wait=10)
+        self._memory: _Latest[Sequence[tuple[datetime, int]]] = _Latest(
+            3600, wait=10, keep=86400, trust=21600
+        )
         self._limits: _Latest[RunLimits] = _Latest(600)
         self._work_jobs = {
             (location, spec.schedule): spec.work_job
@@ -903,11 +919,12 @@ class CollectionConsole:
         self._failed: tuple[tuple[object, ...], float] | None = None
         """겹침을 세지 못한 일정과, 다시 셀 때."""
         self._preparing: asyncio.Task[None] | None = None
+        self._easing: asyncio.Task[None] | None = None
         self._night: asyncio.Task[None] | None = None
         self._opened = -math.inf
         """화면이 마지막으로 물은 때."""
-        self._asked: dict[tuple[str, str], str] = {}
-        """계정과 수집마다 창에서 마지막으로 고른 주기."""
+        self._asked: dict[tuple[str, str, str], tuple[str, float]] = {}
+        """계정, 창, 수집마다 마지막으로 고른 주기와 그때."""
         self._counts: dict[tuple[str, str], _Count] = {}
         """수집과 주기마다 창의 겹침을 센 것. 여러 사람이 함께 물어도 하나다."""
         self._advice: dict[str, tuple[_Outlook, asyncio.Task[int | None]]] = {}
@@ -974,8 +991,8 @@ class CollectionConsole:
         return cron
 
     async def _server(self, *, wait: float | None = None) -> _Server:
-        """``wait``는 읽어 둔 값이 없을 때 모두 합해 기다릴 초다. 일정은 1초보다 적게 기다리지
-        않는다."""
+        """``wait``는 읽어 둔 값이 없을 때 모두 합해 기다릴 초다. 일정은 `_ANSWER_SECONDS`보다 적게
+        기다리지 않는다."""
         began = monotonic()
         with _step("schedules"):
             schedules = await self._schedules.need(
@@ -1026,8 +1043,9 @@ class CollectionConsole:
                     self._outlook = replace(old, world=None, _answers={}, _later={})
                 else:
                     self._outlook = None
-                for _, task in self._advice.values():
-                    task.cancel()
+                for task in (self._easing, *(task for _, task in self._advice.values())):
+                    if task is not None:
+                        task.cancel()
                 self._advice.clear()
                 looking = self._looking = asyncio.create_task(
                     self._look_ahead(server, day, why)
@@ -1154,7 +1172,7 @@ class CollectionConsole:
             )
 
     def _at_night(self, now: datetime) -> None:
-        """날이 바뀌면 화면을 열기 전에 미리 센다. 자정에 시작하는 긴 수집이 끝날 무렵이고, 앱마다
+        """날이 바뀌면 화면을 열기 전에 미리 센다. 자정의 긴 수집과 새벽 백업이 끝난 뒤이고, 앱마다
         20분 안에서 어긋난다. 요즘 아무도 열지 않은 화면은 열 때 센다."""
         if self._night is not None:
             self._night.cancel()
@@ -1524,6 +1542,17 @@ class CollectionConsole:
             for spec, found in zip(specs, targets, strict=True)
         ]
 
+    async def _calls(self, name: str) -> int | None:
+        """어제 호출 수. 앱의 함수가 늦으면 비운다."""
+        if self._calls_yesterday is None:
+            return None
+        try:
+            async with asyncio.timeout(_CALLS_SECONDS):
+                return await self._calls_yesterday(name)
+        except TimeoutError:
+            _LOG.warning("%s의 어제 호출 수를 제때 읽지 못했습니다.", name)
+            return None
+
     async def _targets_of(self, name: str) -> CollectionTargets | None:
         latest = self._targets_now.get(name)
         if latest is None:
@@ -1562,9 +1591,7 @@ class CollectionConsole:
 
     async def _loop_detail(self, spec: LoopCollection) -> OpsReadResult:
         state = await self._loop_state(spec.name)
-        calls = None
-        if self._calls_yesterday is not None:
-            calls = await self._calls_yesterday(spec.name)
+        calls = await self._calls(spec.name)
         return OpsReadResult(OpsCollectionDetail(
             collection=_loop_item(spec, state),
             about=OpsCollectionAbout.model_validate(spec_payload(spec)),
@@ -1627,9 +1654,7 @@ class CollectionConsole:
             })
         except Exception as error:  # noqa: BLE001 - 함께 돈 수만 비운다.
             _LOG.warning("함께 돈 실행을 읽지 못했습니다(%s).", type(error).__name__)
-        calls = None
-        if self._calls_yesterday is not None:
-            calls = await self._calls_yesterday(name)
+        calls = await self._calls(name)
         return OpsReadResult(OpsCollectionDetail(
             collection=item, about=OpsCollectionAbout.model_validate(about),
             calls_yesterday=calls, recommended_crowded_runs=advice,
@@ -1662,6 +1687,8 @@ class CollectionConsole:
             if not task.done():
                 return None, True
             if task.cancelled() or (error := task.exception()) is not None:
+                if self._advice.get(name) is known:
+                    del self._advice[name]  # 다음에 열면 다시 센다.
                 if known[0] is outlook and not task.cancelled():
                     _LOG.warning("추천 주기의 겹침을 세지 못했습니다(%s).", type(error).__name__)
                 return None, False
@@ -1811,18 +1838,26 @@ class CollectionConsole:
             raise OpsReadError(409, "NOT_A_SCHEDULE")
         spec = self._spec(query.path["schedule"])
         name, default = spec.schedule, self._defaults[spec.schedule]
-        asked = query.query.get("cron", [])
-        if len(asked) > 1 or query.query.keys() - {"cron"} or any(len(c) > 500 for c in asked):
+        asked, window = query.query.get("cron", []), query.query.get("window", [])
+        if (
+            len(asked) > 1 or query.query.keys() - {"cron", "window"}
+            or any(len(c) > 500 for c in asked)
+            or len(window) > 1 or not all(_WINDOW.fullmatch(item) for item in window)
+        ):
             raise OpsReadError(422, "INVALID_QUERY")
         after = _asked_cron(asked[0]) if asked else default
         if after is None:
             raise OpsReadError(422, "PARAM_INVALID_CRON")
         began = self._opened = monotonic()
-        actor = self._access(query.principal).actor
-        old = self._asked.get((actor, name), after)
+        # 같은 계정이 창을 둘 열고 다른 주기를 봐도 서로 끊지 않는다.
+        who = self._access(query.principal).actor, *(window or [""]), name
+        self._asked = {
+            key: item for key, item in self._asked.items() if began - item[1] < _LEFT_SECONDS
+        }
+        old, _ = self._asked.get(who, (after, 0))
         if old != after and (count := self._counts.get((name, old))) is not None:
-            count.askers.discard(actor)
-        self._asked[actor, name] = after
+            count.askers.discard(who)
+        self._asked[who] = mine = after, began
         async with self._db_limit():
             with _step("schedules"):
                 settings, blocks, schedules = await asyncio.gather(
@@ -1840,12 +1875,15 @@ class CollectionConsole:
         # 저장할 수 없는 주기는 겹침을 세지 않는다.
         if result.after is None or result.blockers:
             return OpsReadResult(result)
+        # 앞의 값을 읽는 동안 같은 창에서 다른 주기를 골랐으면 세지 않는다.
+        if self._asked.get(who, mine)[0] != after:
+            raise OpsReadError(409, "SUPERSEDED")
         now_loaded = None if schedules is None else [self._with_regular(s) for s in schedules]
-        count = self._counted(spec, after, actor, now_loaded)
+        count = self._counted(spec, after, who, now_loaded)
         with _step("overlap"):
             await asyncio.wait({count.task}, timeout=max(0, began + _ANSWER_SECONDS - monotonic()))
-        # 화면이 끊은 요청도 서버에는 남는다. 같은 사람이 다른 주기를 골랐으면 앞의 것은 버린다.
-        if self._asked[actor, name] != after:
+        # 화면이 끊은 요청도 서버에는 남는다. 같은 창에서 다른 주기를 골랐으면 앞의 것은 버린다.
+        if self._asked.get(who, mine)[0] != after:
             raise OpsReadError(409, "SUPERSEDED")
         if count.waiting():
             result.overlap = "pending"
@@ -1856,7 +1894,7 @@ class CollectionConsole:
         return OpsReadResult(result)
 
     def _counted(
-        self, spec: CollectionSpec, after: str, actor: str,
+        self, spec: CollectionSpec, after: str, who: tuple[str, str, str],
         schedules: list[LoadedSchedule] | None,
     ) -> _Count:
         """그 주기의 겹침을 세는 일. 이미 세고 있거나 방금 셌으면 그것이다."""
@@ -1869,9 +1907,22 @@ class CollectionConsole:
             count.task = asyncio.create_task(self._count(spec, after, count))
             # 아무도 다시 묻지 않은 계산의 예외를 asyncio가 오류로 남기지 않게 한다.
             count.task.add_done_callback(lambda task: task.cancelled() or task.exception())
-        count.askers.add(actor)
+        count.askers.add(who)
         count.asked = now
         return count
+
+    def _ease(self, outlook: _Outlook, name: str) -> None:
+        """창을 열어 둔 사람이 주기를 고르는 동안, 그 수집에 드는 계산을 뒤에서 해 둔다."""
+
+        async def work() -> None:
+            with suppress(ForecastStopped):
+                await self._desk.run(
+                    partial(outlook.ready, (self._location, name)), behind=True
+                )
+
+        if self._easing is not None:
+            self._easing.cancel()
+        self._easing = asyncio.create_task(work())
 
     def _forget_counts(self) -> None:
         now = monotonic()
@@ -1889,15 +1940,32 @@ class CollectionConsole:
                     self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
                     self._memory_history(),
                 )
+                # 아직 읽고 있으면 세지 못한 것이 아니다. 목록도 이때 세는 중이라고 적는다.
+                while (
+                    (server is None or server.limit is None) and self._counting(server, None)
+                ) or (
+                    self._history is not None and self._memory.last is None
+                    and not self._memory.failed
+                ):
+                    if count.left():
+                        raise ForecastStopped
+                    await asyncio.sleep(_AGAIN_SECONDS)
+                    server, history = await asyncio.gather(
+                        self._server_or_none(), self._memory_history()
+                    )
                 server, outlook = await self._known(server, count.left)
                 if server is None:
                     return None
+                if count.left():
+                    raise ForecastStopped
                 with _step("build"):
                     found = await self._desk.run(
                         partial(self._preview, spec, after, loads, server, history, outlook),
                         stale=count.left,
                     )
                 count.schedules, count.limits = server.schedules, server.limits
+                if self._ready(outlook):
+                    self._ease(outlook, spec.schedule)
                 return found
         except ForecastStopped:
             raise

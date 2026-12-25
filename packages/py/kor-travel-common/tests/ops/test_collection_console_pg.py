@@ -591,7 +591,7 @@ async def test_the_night_before_anyone_looks(
     await _idle(console)
     at = NOW + timedelta(seconds=waits[0])
     assert at.date() == NOW.date() + timedelta(days=1)
-    assert (1, 20) <= (at.hour, at.minute) < (1, 40)
+    assert (3, 15) <= (at.hour, at.minute) < (3, 35)
     await night()
     assert console._outlook is not None and console._outlook.day.day == NOW.day + 1
 
@@ -1517,6 +1517,133 @@ async def test_saving_before_the_overlap_is_known_leaves_a_mark(world: World) ->
         ))
     changes = (await _get(console, "/collections/ferry"))["changes"]
     assert [change["overlap"] for change in changes] == ["pending", None]
+
+
+async def test_opening_a_window_prepares_the_next_choice(world: World) -> None:
+    """주기를 고르는 동안 그 수집에 드는 계산을 뒤에서 해 둔다."""
+    console = world.console()
+    opened = await _get(console, "/collections/ferry/preview?cron=45 */4 * * *")
+    assert opened["overlap"] == "done"
+    assert console._easing is not None
+    await asyncio.wait({console._easing})
+    assert console._outlook is not None and console._outlook.world is not None
+    [ready] = console._outlook.world._gone
+    assert console._outlook.world._table.jobs[ready].name == "ferry"
+    path = "/collections/ferry/preview?cron=15 */4 * * *"
+    assert await _get(console, path) == await _get(world.console(), path)
+
+
+async def test_an_overlap_that_cannot_be_judged_ends(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """걸린 시간을 읽지 못하면 끝없이 다시 세지 않고 세지 못했다고 답한다."""
+    async def broken(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunSeconds" in query:
+            raise TimeoutError
+        return await world.graphql(query, variables)
+
+    monkeypatch.setattr(collection_console, "_ANSWER_SECONDS", 0.05)
+    console, counted = world.console(graphql=broken), [0]
+    real = console._preview
+
+    def slow(*args: Any) -> Any:
+        counted[0] += 1
+        sleep(0.3)
+        return real(*args)
+
+    monkeypatch.setattr(console, "_preview", slow)
+    found = await _get(console, "/collections/ferry/preview?cron=15 */4 * * *")
+    assert found["overlap"] == "failed" and counted == [1]
+
+
+async def test_values_still_being_read_are_waited_for(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """걸린 시간이나 메모리 기록을 아직 읽고 있으면 세지 못했다고 하지 않는다."""
+    ready = asyncio.Event()
+
+    async def late(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        if "OpsRunSeconds" in query:
+            await ready.wait()
+        return await world.graphql(query, variables)
+
+    async def memory() -> list[tuple[datetime, int]]:
+        await ready.wait()
+        return []
+
+    monkeypatch.setattr(collection_console, "_ANSWER_SECONDS", 0.05)
+    monkeypatch.setattr(collection_console, "_AGAIN_SECONDS", 0.02)
+    path = "/collections/ferry/preview?cron=15 */4 * * *"
+    for changes in ({"graphql": late}, {"memory_history": memory}):
+        ready.clear()
+        console = world.console(**changes)
+        console._seconds._wait = console._memory._wait = 0.05
+        for _ in range(5):
+            assert (await _once(console, path))["overlap"] == "pending"
+            await asyncio.sleep(0.05)
+        ready.set()
+        assert await _get(console, path) == await _get(world.console(), path)
+
+
+async def test_a_choice_left_while_reading_is_not_counted(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    ready, real = asyncio.Event(), console._settings
+
+    async def late() -> Any:
+        await ready.wait()
+        return await real()
+
+    monkeypatch.setattr(console, "_settings", late)
+    query = OpsReadQuery(ACCESS, {"schedule": "ferry"}, {"cron": ["15 */4 * * *"]})
+    left = asyncio.create_task(console.read_preview(query))
+    await asyncio.sleep(0.05)
+    monkeypatch.setattr(console, "_settings", real)
+    await _asking(console, replace(query, query={"cron": ["20 */4 * * *"]}))
+    ready.set()
+    with pytest.raises(OpsReadError) as error:
+        await left
+    assert error.value.code == "SUPERSEDED"
+    assert [cron for _, cron in console._counts] == ["20 */4 * * *"]
+
+
+async def test_two_windows_of_one_account_do_not_stop_each_other(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(collection_console, "_ANSWER_SECONDS", 0.05)
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    [seen] = _counting(monkeypatch, 0.4)
+    first, second = await asyncio.gather(*(
+        _asking(console, OpsReadQuery(
+            ACCESS, {"schedule": "ferry"}, {"cron": [f"{minute} */4 * * *"], "window": [name]}
+        )) for minute, name in ((15, "a-1"), (20, "b-2"))
+    ))
+    assert first.overlap == second.overlap == "done" and seen["done"] == 2
+    for bad in ("", "a b", "x" * 37):
+        await _get(console, f"/collections/ferry/preview?cron=15 */4 * * *&window={bad}", 422)
+
+
+async def test_a_failed_recommendation_is_counted_again(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    real = console._count_advice
+
+    async def broken(*_args: Any) -> Any:
+        raise ValueError
+
+    monkeypatch.setattr(console, "_count_advice", broken)
+    detail = await _get(console, "/collections/ferry")
+    assert detail["recommended_crowded_runs"] is None and not detail["recommended_pending"]
+    monkeypatch.setattr(console, "_count_advice", real)
+    assert (await _get(console, "/collections/ferry"))["recommended_crowded_runs"] == 0
 
 
 async def test_finished_windows_are_not_kept(
