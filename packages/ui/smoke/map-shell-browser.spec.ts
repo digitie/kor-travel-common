@@ -169,12 +169,33 @@ test("시트가 바탕지도 안내를 가리지 않고 안내와 내 위치 단
   }
 });
 
-test("펼친 목록은 낮은 화면에서도 바탕지도 안내보다 위에 있다", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 480 });
+test("시트를 끝까지 펼치면 뒤에 가린 바탕지도 안내에 초점이 가지 않는다", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [390, 480], [768, 1024]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/map-shell-contracts?notice");
+    await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
+    const notice = page.locator("[data-slot=basemap-notice]");
+    await expect(notice).toBeVisible();
+    await button(page, "목록 크게 보기").click();
+    await expect(notice).toBeHidden();
+    await button(page, "목록 줄이기").click();
+    await expect(notice).toBeVisible();
+    await page.getByRole("button", { name: /^장소 1 / }).click();
+    await expect(notice).toBeVisible();
+    await page.locator(".kt-map-shell-detail").evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+    await button(page, "상세 크게 보기").click();
+    await expect(notice).toBeHidden();
+  }
+});
+
+test("휴대폰에서 펼친 목록이 넓은 화면으로 바뀌어도 바탕지도 안내가 보인다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/map-shell-contracts?notice");
   await expect(page.locator(".kt-map-shell-map")).toHaveAttribute("data-ready", "true");
   await button(page, "목록 크게 보기").click();
-  await expect.poll(async () => (await box(page, ".kt-map-shell-list")).height).toBe(480 - 116);
-  const notice = await box(page, "[data-slot=basemap-notice]");
-  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[data-slot=basemap-notice]"), [notice.x + notice.width / 2, notice.y + notice.height - 10])).toBe(false);
+  await expect(page.locator("[data-slot=basemap-notice]")).toBeHidden();
+  for (const [width, height] of [[844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("[data-slot=basemap-notice]")).toBeVisible();
+  }
 });
