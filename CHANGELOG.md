@@ -1,6 +1,6 @@
 ## UI · tokens · toast 1.14.0 · Python 1.16.0
 
-1.13.1과 1.15.0을 앱에 넣으며 찾은 것을 모았다([T-533](docs/tasks/T-533-next-ui-py.md)). 화면과 Python을 한 번에 올린다. 한쪽만 올리면 주기 바꾸기 창과 수집 목록이 계산 중인 답을 바르게 보이지 않는다.
+1.13.1과 1.15.0을 앱에 넣으며 찾은 것을 모았다([T-533](docs/tasks/T-533-next-ui-py.md)). 화면과 Python을 한 번에 올린다. 한쪽만 올리면 주기 바꾸기 창과 수집 목록이 계산 중인 답을 바르게 보이지 않는다. 아직 발행하지 않은 후보다([UI](docs/evidence/releases/ops-console-ui-1.14.0-catalog.md), [Python](docs/evidence/releases/py-1.16.0.md)).
 
 - **수집 목록이 겹침 계산을 기다리지 않는다.** 일정을 켜거나 바꾼 직후에도 바로 보이고, 아직 세고 있는 칸은 "계산 중"으로 적는다. 화면은 다 셀 때까지 5초마다 다시 읽는다. 최근 실제로 함께 돈 수도 같다. 응답에 `overlap_pending`과 `recent_together_pending`이 새로 생겼다. **OpenAPI 사본과 TypeScript 타입을 저장소에 둔 앱은 둘을 다시 만든다.** 목록의 겹침을 확인하는 시험은 두 값이 거짓이 될 때까지 다시 읽는다. 다 센 답은 전과 같다.
 - **주기 바꾸기 창이 겹침 계산을 기다리지 않는다.** 저장을 막는 이유와 시각을 먼저 답하고, 겹침은 다 세면 채운다. 응답의 `overlap`이 `done`, `pending`, `failed` 가운데 하나다. 공용 화면은 스스로 다시 묻는다. 창의 API를 직접 부르는 앱과 시험은 `pending`이 아닐 때까지 다시 묻는다. **UI와 Python을 함께 올린다.** 옛 UI는 `overlap`을 읽지 않아 아직 세지 않은 겹침이 "없음"으로 보이고, 옛 Python은 새 창이 보내는 `window`를 422로 거절한다. 상세에는 `recommended_pending`이, 수집 변경 이력에는 `overlap`이 새로 생겼다.
