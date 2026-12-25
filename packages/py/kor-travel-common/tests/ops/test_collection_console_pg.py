@@ -52,7 +52,12 @@ from kortravelcommon.ops import collection_console
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.collection_console import CollectionConsole
 from kortravelcommon.ops.models import OpsActionRequest
-from kortravelcommon.ops.read_router import OpsReaders, OpsReadQuery, build_ops_read_router
+from kortravelcommon.ops.read_router import (
+    OpsReadError,
+    OpsReaders,
+    OpsReadQuery,
+    build_ops_read_router,
+)
 from kortravelcommon.overlap_forecast import ForecastStopped
 from kortravelcommon.schedule_apply import LoadedSchedule, RunSeconds, ScheduleApplier, server_jobs
 from kortravelcommon.schedule_settings import (
@@ -278,15 +283,34 @@ async def world(admin_engine: AsyncEngine) -> AsyncIterator[World]:
 
 
 async def _get(console: CollectionConsole, path: str, status: int = 200) -> Any:
-    """목록은 화면처럼 겹침을 다 셀 때까지 다시 읽는다. 한 번만 읽으려면 `_once`를 쓴다."""
+    """화면처럼 겹침을 다 셀 때까지 다시 읽는다. 한 번만 읽으려면 `_once`를 쓴다."""
     async with asyncio.timeout(30):
-        while True:
-            data = await _once(console, path, status)
-            if path != "/collections" or not any(
-                i["overlap_pending"] or i["recent_together_pending"] for i in data["items"]
-            ):
-                return data
+        while _pending(data := await _once(console, path, status)):
             await asyncio.sleep(0.02)
+        return data
+
+
+def _pending(data: Any) -> bool:
+    if not data:
+        return False
+    items = data.get("items") or [data.get("collection") or {}]
+    return data.get("overlap") == "pending" or data.get("recommended_pending", False) or any(
+        i.get("overlap_pending") or i.get("recent_together_pending") for i in items
+    )
+
+
+async def _idle(console: CollectionConsole) -> None:
+    """뒤에서 세는 일이 끝나기를 기다린다."""
+    while (task := console._looking) is not None and not task.done():
+        await asyncio.wait({task})
+
+
+async def _asking(console: CollectionConsole, query: OpsReadQuery) -> Any:
+    """화면처럼 겹침이 채워질 때까지 다시 묻는다."""
+    async with asyncio.timeout(30):
+        while (found := (await console.read_preview(query)).data).overlap == "pending":
+            await asyncio.sleep(0.02)
+        return found
 
 
 async def _once(console: CollectionConsole, path: str, status: int = 200) -> Any:
@@ -480,8 +504,7 @@ async def test_preview_tells_what_happens_to_others_and_later(world: World) -> N
 async def test_recommended_interval_is_counted_the_same_way(world: World) -> None:
     console = world.console()
     await _get(console, "/collections")
-    assert console._looking is None or await asyncio.wait({console._looking})
-    assert console._advising is None or await asyncio.wait({console._advising})
+    await _idle(console)
     detail = await _get(console, "/collections/ferry")
     assert detail["collection"]["crowded_runs"] == 4
     assert detail["recommended_crowded_runs"] == 0
@@ -490,14 +513,15 @@ async def test_recommended_interval_is_counted_the_same_way(world: World) -> Non
 
 
 async def test_forecast_is_reused_until_an_interval_changes(world: World) -> None:
-    console = world.console()
+    clock = [NOW]
+    console = world.console(now=lambda: clock[0])
     await _get(console, "/collections")
-    assert console._looking is None or await asyncio.wait({console._looking})
+    await _idle(console)
     first = console._outlook
     await _get(console, "/collections")
     assert first is not None and console._outlook is first
 
-    async def read_again(lengths: dict[str, list[float]]) -> object:
+    async def read_again(lengths: dict[str, list[float]]) -> Any:
         world.lengths = lengths
         console._runs._forget()  # 이미 읽은 기록을 바꾼 것이라 처음부터 읽힌다.
         console._seconds._due = 0.0
@@ -505,17 +529,90 @@ async def test_forecast_is_reused_until_an_interval_changes(world: World) -> Non
         if console._seconds._task is not None:
             await asyncio.wait({console._seconds._task})
         await _get(console, "/collections")
-        if console._looking is not None:
-            await asyncio.wait({console._looking})
+        await _idle(console)
         return console._outlook
 
-    # 기록만 새로 읽었으면 앞의 답을 쓰다가, 한 시간이 지나면 뒤에서 다시 계산한다.
+    # 기록이 넉넉한 수집의 새 기록은 다음 날부터 겹침에 든다.
     assert await read_again({"rest_job": [600.0] * 12}) is first
-    first.made -= 3600
+    assert first.job(first.server.jobs[0]).samples[0] == 1800.0
+    clock[0] += timedelta(days=1)
     second = await read_again({"rest_job": [600.0] * 12})
     assert second is not first
+    assert {job.name: job.samples[0] for job in second.server.jobs}["rest"] == 600.0
     # 기록이 모자라던 수집이 충분해지거나 그 반대면 바로 다시 센다.
     assert await read_again({"rest_job": [600.0] * 3}) is not second
+
+
+async def test_a_new_day_is_counted_with_records_read_just_before(world: World) -> None:
+    """여러 날 열지 않았으면 읽어 둔 기록도 묵었다. 새 기록을 기다려 센다."""
+    clock = [NOW]
+    console = world.console(now=lambda: clock[0])
+    await _get(console, "/collections")
+    await _idle(console)
+    world.lengths = {"rest_job": [600.0] * 12}
+    console._runs._forget()
+    read, _ = console._seconds._value or (0.0, None)
+    console._seconds._value = read - 90000, console._seconds._value[1]  # type: ignore[index]
+    console._seconds._due = 0.0
+    clock[0] += timedelta(days=1)
+    await _once(console, "/collections")
+    await _idle(console)
+    assert console._outlook is not None and console._outlook.day.day == NOW.day + 1
+    found = {job.name: job.samples[0] for job in console._outlook.server.jobs}
+    assert found["rest"] == 600.0
+
+
+async def test_the_night_before_anyone_looks(
+    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """날이 바뀐 밤에 미리 센다. 실패하면 다음에 여는 사람이 세고, 쓰지 않는 화면은 세지 않는다."""
+    clock, waits, real = [NOW], list[float](), asyncio.sleep
+    wake = asyncio.Event()
+
+    async def nap(seconds: float, *args: Any) -> None:
+        if seconds < 3600:
+            return await real(seconds, *args)
+        waits.append(seconds)
+        await wake.wait()
+        wake.clear()
+
+    monkeypatch.setattr(collection_console.asyncio, "sleep", nap)
+    console = world.console(now=lambda: clock[0])
+
+    async def night() -> None:
+        task = console._night
+        assert task is not None
+        clock[0] += timedelta(days=1)
+        wake.set()
+        await asyncio.wait({task})
+        await _idle(console)
+
+    await _get(console, "/collections")
+    await _idle(console)
+    at = NOW + timedelta(seconds=waits[0])
+    assert at.date() == NOW.date() + timedelta(days=1)
+    assert (1, 20) <= (at.hour, at.minute) < (1, 40)
+    await night()
+    assert console._outlook is not None and console._outlook.day.day == NOW.day + 1
+
+    forecast = console._forecast_all
+
+    def broken(*_args: Any) -> Any:
+        raise ValueError
+
+    monkeypatch.setattr(console, "_forecast_all", broken)
+    await night()
+    assert console._outlook.day.day == NOW.day + 1  # 목록에는 앞의 답이 남는다.
+    monkeypatch.setattr(console, "_forecast_all", forecast)
+    assert console._failed is not None
+    console._failed = console._failed[0], 0.0
+    data = await _get(console, "/collections/ferry/preview?cron=15 */4 * * *")
+    assert data["overlap"] == "done" and console._outlook.day.day == NOW.day + 2
+
+    console._opened -= collection_console._UNUSED_SECONDS + 1
+    last = console._outlook
+    await night()
+    assert console._outlook is last and console._night is None
 
 
 async def test_a_stopped_collection_shows_what_happens_when_it_runs(world: World) -> None:
@@ -582,113 +679,254 @@ async def test_changing_the_choice_quickly_calculates_only_the_last(
 ) -> None:
     console = world.console()
     await _get(console, "/collections")
-    for task in (console._looking, console._advising):
-        assert task is None or await asyncio.wait({task})
+    await _idle(console)
     [seen] = _counting(monkeypatch, 0.3)
     query = [
         OpsReadQuery(ACCESS, {"schedule": "ferry"}, {"cron": [f"{minute} */4 * * *"]})
         for minute in range(10, 20)
     ]
-    # 화면이 끊은 요청이 취소되는 서버에서도 하던 계산을 곧 그만둔다.
+    # 화면이 끊은 요청의 계산도, 같은 사람이 다른 주기를 고르면 곧 그만둔다.
     gone = asyncio.create_task(console.read_preview(query[0]))
     while not seen["now"]:
         await asyncio.sleep(0.01)
     gone.cancel()
-    await asyncio.sleep(0)
-    gone.cancel()  # 그만두기를 기다리는 동안 다시 취소돼도 자리를 먼저 비우지 않는다.
     await asyncio.wait({gone})
-    assert gone.cancelled() and seen == {"done": 0, "now": 0, "most": 1}
     asked = []
-    for item in query:
+    for item in query[1:]:
         asked.append(asyncio.create_task(console.read_preview(item)))
         await asyncio.sleep(0.05)
-    *old, last = await asyncio.gather(*asked, return_exceptions=True)
-    assert last.data.after.view.cron == "19 */4 * * *"
+    *old, _ = await asyncio.gather(*asked, return_exceptions=True)
+    last = await _asking(console, query[-1])
+    assert last.after.view.cron == "19 */4 * * *" and last.overlap == "done"
     assert {(error.status, error.code) for error in old} == {(409, "SUPERSEDED")}
     assert seen == {"done": 1, "now": 0, "most": 1}
     # 같은 값을 다시 고르면 다시 계산하지 않는다. 다른 사람의 선택은 버리지 않는다.
-    await console.read_preview(query[-1])
+    await _asking(console, query[-1])
     assert seen["done"] == 1
     other = replace(query[0], principal=replace(ACCESS, actor="other"))
-    mine, theirs = await asyncio.gather(
-        console.read_preview(query[1]), console.read_preview(other),
-    )
-    assert mine.data.after.view.cron != theirs.data.after.view.cron
+    mine, theirs = await asyncio.gather(_asking(console, query[1]), _asking(console, other))
+    assert mine.after.view.cron != theirs.after.view.cron
     assert seen == {"done": 3, "now": 0, "most": 1}
+
+
+async def test_people_looking_at_the_same_interval_share_one_count(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    [seen] = _counting(monkeypatch, 0.3)
+    people = [
+        OpsReadQuery(replace(ACCESS, actor=f"p{i}"), {"schedule": "ferry"},
+                     {"cron": ["15 */4 * * *"]})
+        for i in range(5)
+    ]
+    asked = [asyncio.create_task(_asking(console, person)) for person in people]
+    while not seen["now"]:
+        await asyncio.sleep(0.01)
+    # 한 사람이 다른 주기로 옮겨도 남은 사람의 계산은 이어진다.
+    moved = asyncio.create_task(_asking(console, replace(
+        people[0], query={"cron": ["20 */4 * * *"]}
+    )))
+    first, *rest = await asyncio.gather(*asked, return_exceptions=True)
+    assert isinstance(first, OpsReadError) and first.code == "SUPERSEDED"
+    assert {found.overlap for found in rest} == {"done"}
+    assert (await moved).after.view.cron == "20 */4 * * *"
+    assert seen == {"done": 2, "now": 0, "most": 1}
+
+
+async def test_the_window_opens_before_the_overlap_is_counted(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """첫 답에는 막는 이유와 시각이 있고, 나중에 채운 답은 처음부터 기다린 답과 같다."""
+    path = "/collections/ferry/preview?cron=30 0-23/3 * * *"
+    whole = await _get(world.console(), path)
+    assert whole["overlap"] == "done" and whole["after"]["often"]
+    console = world.console()
+    finish, real = threading.Event(), console._forecast_all
+
+    def slow(server: Any, now: Any, stop: Any) -> Any:
+        while not finish.is_set():
+            if stop():
+                raise ForecastStopped
+            sleep(0.01)
+        return real(server, now, stop)
+
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    began = monotonic()
+    first = await _once(console, path)
+    assert monotonic() - began < 2
+    assert first["overlap"] == "pending" and first["timeline"] is None
+    blank = {"crowded": [], "often": None}
+    for side in ("before", "after"):
+        assert first[side] == whole[side] | blank
+    assert first["blockers"] == whole["blockers"] == []
+    assert all(warning in whole["warnings"] for warning in first["warnings"])
+    # 저장할 수 없는 주기는 겹침과 상관없이 끝난 답이다.
+    refused = await _once(console, "/collections/ferry/preview?cron=30 * * * *")
+    assert refused["overlap"] == "done" and refused["blockers"]
+    finish.set()
+    assert await _get(console, path) == whole
+
+
+async def test_the_first_answer_does_not_wait_for_slow_sources(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dagster가 아무것도 답하지 않아도 목록과 창은 저장한 값으로 먼저 열린다."""
+    ready = asyncio.Event()
+
+    async def late(query: str, variables: dict[str, object]) -> dict[str, Any]:
+        await ready.wait()
+        return await world.graphql(query, variables)
+
+    path = "/collections/ferry/preview?cron=15 */4 * * *"
+    console = world.console(graphql=late)
+    began = monotonic()
+    listed = await _once(console, "/collections")
+    assert monotonic() - began < 2
+    assert all(i["overlap_pending"] for i in listed["items"])
+    console, began = world.console(graphql=late), monotonic()
+    first = await _once(console, path)
+    assert monotonic() - began < 2 and first["overlap"] == "pending"
+    assert first["after"]["view"]["cron"] == "15 */4 * * *"
+    ready.set()
+    assert await _get(console, path) == await _get(world.console(), path)
+
+    # DB가 답하지 않으면 끝없이 기다리지 않고 오류로 답한다.
+    async def stuck(_work: Any) -> Any:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(console, "_db", stuck)
+    monkeypatch.setattr(collection_console, "_DB_SECONDS", 0.05)
+    await _once(console, path, 503)
+    await _once(console, "/collections", 503)
+
+
+async def test_an_overlap_that_cannot_be_counted_is_not_shown_as_none(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """세다가 실패하거나 너무 오래 걸리면 그렇다고 답하고, 잠시 뒤에 물으면 다시 센다."""
+    path = "/collections/ferry/preview?cron=15 */4 * * *"
+    console, real = world.console(), CollectionConsole._preview
+
+    def broken(*_args: Any) -> Any:
+        raise ValueError
+
+    monkeypatch.setattr(console, "_preview", broken)
+    found = await _get(console, path)
+    assert found["overlap"] == "failed" and found["after"]["often"] is None
+    assert found["after"]["next_run_at"] and found["timeline"] is None
+
+    def endless(*args: Any) -> Any:
+        while not args[-1]():
+            sleep(0.01)
+        raise ForecastStopped
+
+    monkeypatch.setattr(collection_console, "_FAILED_SECONDS", 0)
+    monkeypatch.setattr(collection_console, "_COUNT_SECONDS", 0.2)
+    monkeypatch.setattr(console, "_preview", endless)
+    assert (await _get(console, path))["overlap"] == "failed"
+    monkeypatch.setattr(collection_console, "_COUNT_SECONDS", 60)
+    monkeypatch.setattr(console, "_preview", partial(real, console))
+    assert (await _get(console, path))["overlap"] == "done"
+
+    # 동시 실행 제한만 읽지 못했으면 시간표는 보인다.
+    world.limits = TimeoutError()
+    found = await _get(world.console(), path)
+    assert found["overlap"] == "failed" and found["timeline"]
+    # Dagster를 읽지 못했으면 저장한 값으로 창은 열린다.
+
+    async def down(_query: str, _variables: dict[str, object]) -> dict[str, Any]:
+        raise TimeoutError
+
+    found = await _get(world.console(graphql=down), path)
+    assert found["overlap"] == "failed" and found["after"]["next_run_at"]
+
+
+async def test_a_window_left_open_is_counted_and_a_closed_one_is_not(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(collection_console, "_LEFT_SECONDS", 0.2)
+    monkeypatch.setattr(collection_console, "_ANSWER_SECONDS", 0.05)
+    console = world.console()
+    await _get(console, "/collections")
+    await _idle(console)
+    [seen] = _counting(monkeypatch, 1)
+    query = OpsReadQuery(ACCESS, {"schedule": "ferry"}, {"cron": ["15 */4 * * *"]})
+    assert (await console.read_preview(query)).data.overlap == "pending"
+    [count] = console._counts.values()
+    await asyncio.wait({count.task})
+    assert seen["done"] == 0
+    # 닫았다가 다시 열면 실패가 아니라 다시 센다.
+    assert (await _asking(console, query)).overlap == "done" and seen["done"] == 1
 
 
 async def test_a_changed_interval_does_not_wait_for_old_work(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def endless(*args: Any) -> int:
-        while not args[-1]():
+    def endless(*args: Any, stop: Any = None, **_kwargs: Any) -> Any:
+        while not stop():
             sleep(0.01)
         raise ForecastStopped
 
-    monkeypatch.setattr(CollectionConsole, "_advice", staticmethod(endless))
+    monkeypatch.setattr(collection_console.World, "change", endless)
     console = world.console()
-    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
-    # 목록은 추천 주기까지 다 셀 때를 기다리지 않는다.
-    assert items["ferry"]["often"]["text"] == "거의 매일"
-    assert console._advising is not None and not console._advising.done()
-    old = console._advising
+    await _get(console, "/collections")
+    # 상세는 추천 주기까지 다 셀 때를 기다리지 않는다.
+    detail = await _once(console, "/collections/ferry")
+    assert detail["collection"]["often"]["text"] == "거의 매일"
+    assert detail["recommended_pending"] and detail["recommended_crowded_runs"] is None
+    _, old = console._advice["ferry"]
     world.crons = {"ferry": ("30 22 * * *", 1)}
     console._schedules.clear()
     items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
     assert items["ferry"]["current"]["cron"] == "30 22 * * *"
     assert items["ferry"]["often"]["text"] is None and items["ferry"]["crowded_runs"] == 0
-    assert old.cancelled() and console._advising is not old
-    console._advising.cancel()
-    await asyncio.wait({console._advising})
+    await asyncio.wait({old})
+    assert old.cancelled() and not console._advice
 
 
 async def test_a_preview_does_not_wait_for_the_recount_behind(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """앞의 답을 쓸 수 있으면, 뒤에서 다시 세는 계산은 창의 계산에 자리를 비켜 준다."""
-    console = world.console()
+    """뒤에서 다시 세는 동안에도 창은 바로 열리고, 앞의 답은 목록에 남는다. 옛 자료는 놓는다."""
+    clock = [NOW]
+    console = world.console(now=lambda: clock[0])
     await _get(console, "/collections")
-    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
-        await asyncio.wait(tasks)
-    old, real, steps = console._outlook, console._forecast_all, [0]
-    finish = threading.Event()
+    await _idle(console)
+    old, real, running = console._outlook, console._forecast_all, threading.Event()
+    finish, seen, brief = threading.Event(), [0], console._brief
 
     def slow(server: Any, now: Any, stop: Any) -> Any:
+        running.set()
         while not finish.is_set():
-            steps[0] += 1
+            seen[0] += 1
             if stop():
                 raise ForecastStopped
         return real(server, now, stop)
 
-    monkeypatch.setattr(console, "_forecast_all", slow)
-    assert old is not None
-    # 한 시간이 지나 새로 센다. 날은 같다.
-    monkeypatch.setattr(type(old), "fits", lambda self, _server: self is not old)
-    await _get(console, "/collections")
-    while not steps[0]:
-        await asyncio.sleep(0.01)
-    done = []
-    preview = console._preview
-
     def watched(*args: Any) -> Any:
         sleep(0.05)
-        before = steps[0]
-        found = preview(*args)
+        before = seen[0]
+        found = brief(*args)
         sleep(0.05)
-        done.append(steps[0] - before)
+        assert seen[0] == before  # 화면에 줄 답을 만드는 동안 비켜 준다.
         return found
 
-    monkeypatch.setattr(console, "_preview", watched)
-    after = (await asyncio.wait_for(
-        _get(console, "/collections/ferry/preview?cron=15 */4 * * *"), 10
-    ))["after"]
-    assert after["often"]["runs"] == 12 and done == [0]
-    assert console._looking is not None and console._outlook is old
+    monkeypatch.setattr(console, "_forecast_all", slow)
+    monkeypatch.setattr(console, "_brief", watched)
+    clock[0] += timedelta(days=1)
+    items = {i["schedule"]: i for i in (await _get(console, "/collections"))["items"]}
+    while not running.is_set():
+        await asyncio.sleep(0.01)
+    assert old is not None and old.world is not None and items["ferry"]["crowded_runs"] == 4
+    assert console._outlook is not None and console._outlook.world is None
+    path = "/collections/ferry/preview?cron=15 */4 * * *"
+    began = monotonic()
+    assert (await _once(console, path))["overlap"] == "pending"
+    assert monotonic() - began < 2
     finish.set()
-    await asyncio.wait({console._looking})
-    assert console._outlook is not old
-    if console._advising is not None:
-        await asyncio.wait({console._advising})
+    assert await _get(console, path) == await _get(world.console(now=lambda: clock[0]), path)
 
 
 async def test_the_first_preview_of_a_day_waits_for_that_day(world: World) -> None:
@@ -750,8 +988,6 @@ async def test_a_preview_counts_once_when_schedules_change_meanwhile(
     assert data["after"]["often"]["runs"] == 12 and counted == [2]
     await listed
     finish.set()
-    if console._advising is not None:
-        await asyncio.wait({console._advising})
 
 
 async def test_overlap_is_blank_until_it_is_known(
@@ -1718,8 +1954,7 @@ async def test_turning_many_schedules_on_counts_one_at_a_time(
     world.stopped = {"ferry", "rest"}
     console = world.console()
     await console.warm()
-    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
-        await asyncio.wait(tasks)
+    await _idle(console)
     seen, real = {"now": 0, "most": 0, "done": 0}, console._forecast_all
 
     def counted(server: Any, now: Any, stop: Any) -> Any:
@@ -1795,8 +2030,7 @@ async def test_a_new_limit_is_not_answered_with_the_old_count(
     """동시 실행 제한만 바뀌어도 다시 셀 때까지는 옛 답을 보이지 않는다."""
     console = world.console()
     await _get(console, "/collections")
-    while tasks := [t for t in (console._looking, console._advising) if t and not t.done()]:
-        await asyncio.wait(tasks)
+    await _idle(console)
     finish, real = threading.Event(), console._forecast_all
 
     def slow(*args: Any) -> Any:
