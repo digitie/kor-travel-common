@@ -10,6 +10,7 @@
 # - 초기 등록: 브리프 D-14(2026-09-06). 2026-12-25에 47건을 앱의 main과 대조했다. 기준 커밋과 지운 까닭은
 #   docs/reports/2026-12-25-openapi-exceptions-and-gates.md에 있다.
 # - 같은 날 앱의 코드에서 새로 찾은 차이 14건을 더 등록했다.
+# - 공용 1.16 채택 때 17건을 지우고 9건을 고치고 12건을 더 등록했다.
 # - airport는 kor-travel-transport의 옛 이름이다.
 
 schema: kor-travel-common.openapi-exceptions.v1
@@ -19,18 +20,25 @@ apps: [airport, concierge, forest, ktdm, geo, map, weather, pinvi]
 exceptions:
   # ---------------------------------------------------------------- map
   - app: map
-    rule: M1
-    surface: "*"
-    reason: "산출물 세 개의 직렬화가 규약의 모양과 다르다. 바꾸면 파일 내용이 달라지므로 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M10)."
+    rule: M3.3
+    surface: "검증 오류의 `errors[]`"
+    reason: "항목이 `{loc,msg,type}`이다. `field`와 `message`를 더하기만 하면 기존 소비자는 그대로다."
     sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: kor-travel-map
   - app: map
-    rule: M5
-    surface: "/readyz"
-    reason: "준비 확인 경로 `/readyz`가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    rule: M7
+    surface: "시각을 받는 관리 질의와 cache target의 `occurred_at`"
+    reason: "offset 없는 시각을 거절하지 않는다. 응답의 시각에는 offset이 있다. 거절로 바꾸기 전에 보내는 쪽이 offset을 붙이는지 확인한다."
     sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
+    owner: kor-travel-map
+  - app: map
+    rule: M8.1
+    surface: "`X-Reconciliation-Worker-Id`, `X-Kor-Travel-Map-Cache-Target-Consumer`, `X-Kor-Travel-Map-Admin-Feature-Create-Token`"
+    reason: "앱 접두가 없거나 어휘에 없는 이름이다. PinVi와 자기 화면의 서버가 보내므로 바꿀 때는 두 이름을 함께 받는 기간을 둔다."
+    sunset: null
+    review: "2027-06-25"
     owner: kor-travel-map
 
   # ---------------------------------------------------------------- geo
@@ -77,25 +85,18 @@ exceptions:
     review: "2027-06-25"
     owner: kor-travel-geo
   - app: geo
-    rule: M5
-    surface: "/v1/healthz, /v1/readyz, /version"
-    reason: "생존과 준비 경로가 `/v1` 아래에 있고 `/version`이 없다. 다른 앱과 배포 도구의 확인 경로가 함께 바뀌어야 한다. 새 경로를 더하고 옛 경로를 함께 두면 기존 호출이 깨지지 않는다."
+    rule: M7
+    surface: "`/v1/admin/*`의 요청 본문"
+    reason: "offset 없는 시각을 거절하지 않는다. 자기 화면만 쓰므로 화면이 offset을 붙이는지 확인한 뒤 거절로 바꾼다."
     sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-geo
-  - app: geo
-    rule: M8
-    surface: "*"
-    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
-    sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: kor-travel-geo
 
   # ---------------------------------------------------------------- pinvi
   - app: pinvi
     rule: M3
-    surface: "*"
-    reason: "`{error:{code,message,details}}`를 웹과 모바일이 함께 쓴다. 이미 설치된 모바일 앱이 읽으므로 새 버전 경로에서만 바꿀 수 있다."
+    surface: "* (/admin/ops 제외)"
+    reason: "`{error:{code,message,details}}`를 웹과 모바일이 함께 쓴다. 이미 설치된 모바일 앱이 읽으므로 새 버전 경로에서만 바꿀 수 있다. `/admin/ops`는 공용 운영 계약의 problem+json을 쓴다."
     sunset: null
     review: "2027-06-25"
     owner: pinvi
@@ -107,33 +108,25 @@ exceptions:
     review: "2027-06-25"
     owner: pinvi
   - app: pinvi
-    rule: M8
-    surface: "*"
-    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
-    sunset: null
-    review: "2027-03-31"
-    owner: pinvi
-  - app: pinvi
     rule: M6
-    surface: "query `bbox`, docs/api/common.md §4.2"
-    reason: "범위를 문자열 하나(`bbox`)로 받고 설명과 문서의 이름이 `lng`다. 순서는 경도가 먼저라 규약과 같다. 설명과 문서의 이름은 계약을 바꾸지 않고 고칠 수 있다."
+    surface: "query `bbox`, 응답 `BBox.lng_min`·`BBox.lng_max`·`AdminLocationAuditEntry.lng_masked`"
+    reason: "범위를 문자열 하나(`bbox`, 경도 먼저)로 받고 응답 세 필드의 이름이 `lng`다. 웹과 이미 설치된 모바일 앱이 쓰는 계약이라 새 버전 경로에서만 바꿀 수 있다."
     sunset: null
-    review: "2027-03-31"
-    owner: pinvi
-
-  - app: pinvi
-    rule: M5
-    surface: "/readyz, /version"
-    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
-    sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: pinvi
   - app: pinvi
-    rule: N1
-    surface: "*"
-    reason: "산출물에 자동 422 `HTTPValidationError`가 남아 있지만 실제 응답은 앱의 오류 모양이다. 선언만 고치면 된다."
+    rule: M7
+    surface: "시각을 받는 관리 질의, 장소의 `planned_arrival_at`·`planned_departure_at`, MCP 토큰의 `expires_at`, 날씨 `asof`"
+    reason: "offset 없는 시각을 받는다. MCP 토큰은 UTC로, `asof`는 KST로 읽는다. 이미 설치된 모바일 앱이 보내는 값을 먼저 확인한다."
     sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
+    owner: pinvi
+  - app: pinvi
+    rule: M8.1
+    surface: "`X-Pinvi-Admin-Id`, `X-Pinvi-Notification-Planner-Key`"
+    reason: "어휘에 없는 이름이다. 자기 화면의 서버와 알림 연동만 보내므로 두 이름을 함께 받는 기간을 두고 바꿀 수 있다."
+    sunset: null
+    review: "2027-06-25"
     owner: pinvi
 
   # ---------------------------------------------------------------- concierge
@@ -173,26 +166,25 @@ exceptions:
     review: "2027-06-25"
     owner: kor-travel-concierge
   - app: concierge
-    rule: M6
-    surface: "요청 본문과 장소 검색 응답"
-    reason: "좌표 이름이 `latitude`/`longitude`다(모델 네 개). 자기 화면만 쓰므로 화면과 함께 바꿀 수 있다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-concierge
-  - app: concierge
     rule: S3
     surface: "GET /api/v1/features/snapshot, GET /api/v1/features/changes"
     reason: "잘못된 cursor에 400 `invalid_cursor`를 준다. S1 항목과 같은 계약이다."
     sunset: null
     review: "2027-06-25"
     owner: kor-travel-concierge
-
   - app: concierge
-    rule: M5
-    surface: "/version"
-    reason: "`/version`이 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
+    rule: M6
+    surface: "장소 상세·수정·테마와 병합 제안의 응답"
+    reason: "좌표 이름이 `latitude`/`longitude`다. 요청 본문과 장소 검색 응답은 `lat`/`lon`을 쓴다. 자기 화면만 읽으므로 화면과 함께 바꿀 수 있다."
     sunset: null
     review: "2027-03-31"
+    owner: kor-travel-concierge
+  - app: concierge
+    rule: M8.1
+    surface: "`X-API-Key`"
+    reason: "앱 접두가 없다. 이미 발급한 키를 쓰는 곳이 있는 계약이다."
+    sunset: null
+    review: "2027-06-25"
     owner: kor-travel-concierge
 
   # ---------------------------------------------------------------- ktdm
@@ -211,31 +203,9 @@ exceptions:
     review: "2027-06-25"
     owner: kor-travel-docker-manager
   - app: ktdm
-    rule: M8
-    surface: "*"
-    reason: "API 계약을 규약(M8)과 대조해 맞춘다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-docker-manager
-  - app: ktdm
     rule: N2
     surface: "/metrics"
     reason: "키를 전달하는 방법을 규약에 맞춘다. 지표를 읽는 쪽의 설정과 함께 바꿔야 한다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-docker-manager
-  - app: ktdm
-    rule: M7
-    surface: "*"
-    reason: "DB에서 읽은 시각에 시간대 표시가 없다. 응답을 만들 때 UTC 표시를 붙이고 화면의 해석을 함께 확인한다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-docker-manager
-
-  - app: ktdm
-    rule: M5
-    surface: "/readyz, /version"
-    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-docker-manager
@@ -243,22 +213,15 @@ exceptions:
   # ---------------------------------------------------------------- forest
   - app: forest
     rule: M3
-    surface: "*"
-    reason: "problem+json 본문에 `request_id`와 `errors[]`가 없고, `code`는 일부 오류에만 있으며, 검증 오류는 `detail`에 목록을 싣는다. 더하기만 하면 기존 소비자는 그대로다."
+    surface: "오류 본문의 `code`"
+    reason: "problem+json에 `request_id`와 `errors[]`는 있고 `code`는 일부 오류에만 있다. PinVi가 `code` 없는 5xx를 장애로 세므로 PinVi의 판정과 함께 바꿔야 한다."
     sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-forest
-  - app: forest
-    rule: M5
-    surface: "/readyz, /version"
-    reason: "두 경로가 없다. 새 경로를 더하기만 하면 기존 호출은 그대로다."
-    sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: kor-travel-forest
   - app: forest
     rule: M6
-    surface: "요청·응답 본문"
-    reason: "좌표 이름이 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
+    surface: "요청·응답 본문, `/v1/service/exports/places/containing`의 질의, query `bbox`"
+    reason: "좌표 이름이 `latitude`/`longitude`이고 범위를 문자열 하나(`bbox`, 경도 먼저)로 받는다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
     sunset: null
     review: "2027-06-25"
     owner: kor-travel-forest
@@ -269,21 +232,28 @@ exceptions:
     sunset: null
     review: "2027-06-25"
     owner: kor-travel-forest
+  - app: forest
+    rule: M8.1
+    surface: "`X-Forest-Admin-Token`"
+    reason: "어휘에 없는 이름이고 접두가 `Kor-Travel-Forest`와 다르다. 자기 화면의 서버만 보내므로 두 이름을 함께 받는 기간을 두고 바꿀 수 있다."
+    sunset: null
+    review: "2027-06-25"
+    owner: kor-travel-forest
+  - app: forest
+    rule: N8
+    surface: "/health"
+    reason: "`/health`가 DB를 읽는다. `/readyz`는 있다. 확인하는 쪽을 `/readyz`로 옮긴 뒤 `/health`에서 DB 조회를 뺀다."
+    sunset: null
+    review: "2027-03-31"
+    owner: kor-travel-forest
 
   # ---------------------------------------------------------------- airport
   - app: airport
-    rule: N1
-    surface: "*"
-    reason: "일반철도 429·502·503, 도로 소통 429·502·504, 교통 통계 429·504가 응답 선언에 없다. 어느 응답도 쓰지 않는 `HTTPValidationError`·`ValidationError`가 산출물에 남아 있다. 선언만 고치면 된다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-transport
-  - app: airport
     rule: M3
-    surface: "*"
-    reason: "problem+json이지만 본문에 `request_id`가 없고, `code`는 일부 오류에만 있으며, 검증 오류는 `errors[]` 대신 `detail`에 목록을 싣는다. 더하기만 하면 기존 소비자는 그대로다. 내보내기 오류의 `code` 값과 뜻은 바꾸지 않는다."
+    surface: "오류 본문의 `code`"
+    reason: "problem+json에 `request_id`와 `errors[]`는 있고 `code`는 일부 오류에만 있다. 내보내기의 404는 `code`의 유무로 뜻이 갈리므로 읽는 앱과 함께 바꿔야 한다. 게이트웨이가 직접 만드는 오류에는 `request_id`와 `errors[]`가 없다."
     sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: kor-travel-transport
   - app: airport
     rule: M1
@@ -295,22 +265,21 @@ exceptions:
   - app: airport
     rule: N8
     surface: "/health"
-    reason: "`/health`가 DB를 읽고 `/readyz`가 없다. `/readyz`를 먼저 더하고 확인하는 쪽을 옮긴 뒤 `/health`를 바꾼다."
-    sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-transport
-
-  - app: airport
-    rule: M5
-    surface: "/readyz, /version"
-    reason: "두 경로가 없다. `/readyz`는 N8 항목과 함께 더한다."
+    reason: "`/health`가 DB를 읽는다. `/readyz`는 있다. 확인하는 쪽을 `/readyz`로 옮긴 뒤 `/health`에서 DB 조회를 뺀다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-transport
   - app: airport
     rule: M6
-    surface: "요청·응답 본문"
-    reason: "좌표 이름이 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
+    surface: "요청·응답 본문, 장소 지도와 전기차 충전소의 질의"
+    reason: "좌표 이름이 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다. 서비스 경로의 질의는 `lat`/`lon`을 쓴다."
+    sunset: null
+    review: "2027-06-25"
+    owner: kor-travel-transport
+  - app: airport
+    rule: M8.1
+    surface: "`x-transport-admin-token`"
+    reason: "어휘에 없는 이름이고 접두가 `kor-travel-transport`와 다르다. 자기 화면의 서버만 보내므로 두 이름을 함께 받는 기간을 두고 바꿀 수 있다."
     sunset: null
     review: "2027-06-25"
     owner: kor-travel-transport
@@ -319,28 +288,21 @@ exceptions:
   - app: weather
     rule: M8.1
     surface: "/v1/admin/*"
-    reason: "관리 헤더 이름이 `x-admin-token`이다. 자기 화면의 서버만 보내므로 두 이름을 함께 받는 기간을 두고 바꿀 수 있다."
+    reason: "서버는 `x-kor-travel-weather-admin-proxy-secret`와 옛 이름 `x-admin-token`을 함께 받는다. 자기 화면의 서버가 새 이름을 보내게 바꾼 뒤 옛 이름을 뺀다."
     sunset: null
     review: "2027-03-31"
     owner: kor-travel-weather
   - app: weather
     rule: M6
-    surface: "요청·응답 본문"
-    reason: "질의는 `lat`/`lon`이고 본문은 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다."
+    surface: "요청·응답 본문, `/v1/service/weather/markers`의 query `bbox`"
+    reason: "질의는 `lat`/`lon`이고 본문은 `latitude`/`longitude`다. 다른 앱이 읽는 내보내기에도 같은 이름이 있다. 표식 조회는 범위를 문자열 하나(`bbox`, 경도 먼저)로 받는다."
     sunset: null
     review: "2027-06-25"
     owner: kor-travel-weather
   - app: weather
-    rule: M1
-    surface: "*"
-    reason: "산출물의 직렬화가 규약의 모양과 다르다. 바꾸면 파일 내용이 달라지므로 산출물을 고정해 쓰는 앱이 있는지 먼저 확인한다(M10)."
+    rule: M3.3
+    surface: "업무 경로의 검증 오류 `errors[]`"
+    reason: "항목이 `{loc,msg,type}`이다. `field`와 `message`를 더하기만 하면 기존 소비자는 그대로다."
     sunset: null
-    review: "2027-03-31"
-    owner: kor-travel-weather
-  - app: weather
-    rule: M5
-    surface: "/ready"
-    reason: "준비 확인 경로가 `/ready`다. `/readyz`를 더하고 옛 경로를 함께 둔다."
-    sunset: null
-    review: "2027-03-31"
+    review: "2027-06-25"
     owner: kor-travel-weather
