@@ -8,7 +8,7 @@
 
 ## 버전 묶음
 
-지금 채택 중인 버전과 다음 버전이다. 다음 버전에서 할 일은 [T-533](tasks/T-533-next-ui-py.md)에 모은다.
+배포를 마친 버전과 지금 채택할 버전이다. 1.14.0과 1.16.0의 할 일은 [T-533](tasks/T-533-next-ui-py.md)에 있다.
 
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@
 | [T-528](tasks/T-528-sensor-collections.md) | IN_PROGRESS | P2 | 감지기로 도는 수집을 수집 화면에 보이기 | 없음 |
 | [T-530](tasks/T-530-admin-login-rail-tone.md) | IN_PROGRESS | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 | T-511 |
 | [T-532](tasks/T-532-ui-1-13-py-1-15.md) | IN_PROGRESS | P2 | UI 1.13과 Python 1.15 | 없음 |
-| [T-533](tasks/T-533-next-ui-py.md) | READY | P2 | UI 1.13과 Python 1.15 다음 버전 | 없음 |
+| [T-533](tasks/T-533-next-ui-py.md) | IN_PROGRESS | P2 | UI 1.14와 Python 1.16 | 없음 |
 
 ## 앱 채택과 운영 확인이 남은 것
 

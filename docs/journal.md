@@ -1,3 +1,7 @@
+## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0
+
+[#351](https://github.com/digitie/kor-travel-common/pull/351)로 구현하고 버전을 올린다([T-533](tasks/T-533-next-ui-py.md)). 수집 목록과 주기 바꾸기 창이 겹침 계산을 기다리지 않고, 마커 색의 정본을 두었다. 화면과 Python은 한 번에 올린다.
+
 ## 2026-12-25 — UI·tokens·toast 1.13.1과 Python 1.15.0 발행 준비
 
 여덟 앱의 시험 결과를 [제작 기록](evidence/releases/ops-console-ui-1.13.1-catalog.md#발행-전-시험)에 적었다.
