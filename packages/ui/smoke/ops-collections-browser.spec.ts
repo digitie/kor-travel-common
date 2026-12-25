@@ -29,9 +29,11 @@ for (const size of [...SIZES, { width: 1440, large: false }]) test(`겹침을 �
   await open(page, size, "?pending");
   await expect(page.getByText("겹침은 계산하고 있습니다.")).toBeVisible();
   await expect(page.getByText("계산 중", { exact: true }).filter({ visible: true })).toHaveCount(3);
-  // 접은 시간표를 펴는 단추도 본다. 글자가 크면 두 줄이 되고, 보통 크기에서는 한 줄 높이 그대로다.
+  // 접은 시간표를 펴는 단추도 본다. 글자가 크면 두 줄이 되고, 앱이 주는 휴대폰의 최소 높이(44px, 특이도 0)는 그대로 듣는다.
   expect(await cut(page.locator('[data-slot="ops-collections"]'))).toEqual([]);
-  if (!size.large && size.width < 768) expect((await page.getByRole("button", { name: /수집별 시간표 보기/ }).boundingBox())!.height).toBe(28);
+  if (size.large || size.width >= 768) return;
+  await page.addStyleTag({ content: "@layer base { @media (max-width: 767px) { :where(button) { min-height: 2.75rem; } } }" });
+  expect((await page.getByRole("button", { name: /수집별 시간표 보기/ }).boundingBox())!.height).toBe(44);
 });
 
 for (const size of SIZES) {
