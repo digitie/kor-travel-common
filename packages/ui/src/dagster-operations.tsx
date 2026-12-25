@@ -75,6 +75,9 @@ function RunList({ snapshot, jobLabel, runUrl, selectedId, onSelect, now }: RunL
   useTypedBeforeReady(searchField, search, onSearch);
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
+  const statusField = useRef<HTMLSelectElement>(null);
+  const onStatus = (event: ChangeEvent<HTMLSelectElement>) => { setStatus(event.target.value); setPage(0); };
+  useTypedBeforeReady(statusField, status, onStatus);
   const runs = snapshot?.runs ?? [];
   const query = search.trim().toLocaleLowerCase("ko-KR");
   const filtered = runs.filter(run => (!status || run.status === status)
@@ -100,7 +103,7 @@ function RunList({ snapshot, jobLabel, runUrl, selectedId, onSelect, now }: RunL
     <div className="panel-head"><div><h2>최근 실행 · 마지막 확인 {snapshot ? new Date(snapshot.checkedAt).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }) : "불러오는 중…"}</h2></div></div>
     {runs.length > 0 ? <div className="dagster-run-toolbar">
       <label>실행 검색<input ref={searchField} aria-label="실행 검색" placeholder="작업 이름 또는 run ID" value={search} onChange={onSearch} /></label>
-      <label>상태<select aria-label="상태 필터" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}><option value="">전체 상태</option>{statuses.map(value => <option key={value} value={value}>{runStatusLabel(value)}{currentStatuses.has(value) ? "" : " · 현재 0건"}</option>)}</select></label>
+      <label>상태<select ref={statusField} aria-label="상태 필터" value={status} onChange={onStatus}><option value="">전체 상태</option>{statuses.map(value => <option key={value} value={value}>{runStatusLabel(value)}{currentStatuses.has(value) ? "" : " · 현재 0건"}</option>)}</select></label>
     </div> : null}
     <VirtualTable columns={columns} renderCell={renderCell} data={visibleRuns} getRowId={run => run.runId} ariaLabel="최근 Dagster 실행 표" containerRole="region" containerAriaLabel="최근 Dagster 실행 표" tableSlot="dagster-operations-run-table" containerClassName="table-wrap" rowProps={run => ({ "data-selected": run.runId === selectedId || undefined } as ComponentProps<"tr">)} emptyMessage={runs.length ? "검색 조건에 맞는 실행이 없습니다." : empty} />
     {runs.length > 0 ? <div className="dagster-run-pagination" aria-label="실행 페이지">

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { ChevronDown, Clock3, Plus, Trash2 } from "lucide-react";
 import { Button } from "./button.js";
 import { Input } from "./input.js";
@@ -12,6 +12,7 @@ import {
   type HoursValue,
   type WeeklySchedule,
 } from "./weekly-schedule.js";
+import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { cn } from "./utils.js";
 
 export { readWeek, writeWeek, type HoursValue, type WeeklySchedule };
@@ -30,6 +31,23 @@ function summary(row: Row, partial: boolean) {
         : "시간 입력",
     )
     .join(" · ");
+}
+
+function PartialBox(props: {
+  disabled: boolean;
+  checked: boolean;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  useTypedBeforeReady(field, props.checked, props.onChange);
+  return (
+    <input
+      ref={field}
+      type="checkbox"
+      className="size-4 shrink-0 accent-kt-brand"
+      {...props}
+    />
+  );
 }
 
 export interface OpeningHoursEditorProps {
@@ -100,9 +118,7 @@ export function OpeningHoursEditor({
         운영시간
       </legend>
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-kt-xs text-kt-text-secondary">
-        <input
-          type="checkbox"
-          className="size-4 shrink-0 accent-kt-brand"
+        <PartialBox
           disabled={noHours}
           checked={partial}
           onChange={(e) => commit(week, e.target.checked)}
