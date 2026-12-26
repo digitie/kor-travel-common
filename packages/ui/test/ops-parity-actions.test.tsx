@@ -189,15 +189,15 @@ describe("동작 이력·운영자 확정", () => {
     expect(JSON.stringify(resolve.mock.calls[0])).not.toContain("김운영");
   });
 
-  it("확정하는 동안과 결과가 좁은 칸과 넓은 칸의 자리에 함께 보인다", async () => {
+  it("진행과 결과는 같은 요청자의 두 칸에만 보이고 ID가 같은 다른 요청자에게 보이지 않는다", async () => {
     let done = (_: { result: "accepted" }) => {};
-    render(<ActionHistory items={[RECORD]} resolve={() => new Promise((ok) => { done = ok; })} />);
+    render(<ActionHistory items={[RECORD, { ...RECORD, actor: "op2" }]} resolve={() => new Promise((ok) => { done = ok; })} />);
     const buttons = () => screen.getAllByRole("button", { name: "결과 확인 처리" });
     fireEvent.click(buttons()[0]!);
     fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "applied" } });
     fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: "실행 기록에서 확인" } });
     fireEvent.click(dialogConfirm());
-    expect(buttons().map((button) => button.getAttribute("aria-busy"))).toEqual(["true", "true"]);
+    expect(buttons().map((button) => button.getAttribute("aria-busy"))).toEqual(["true", "true", null, null]);
     await act(async () => done({ result: "accepted" }));
     expect(screen.getAllByRole("status").map((status) => status.textContent)).toEqual(["확정했습니다.", "확정했습니다."]);
   });

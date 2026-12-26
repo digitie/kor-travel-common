@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 대상별 동작 감사 이력(parity G2, `GET {ops}/actions?target_kind=&target_id=`)과 결과 미상(`unknown`)의 운영자 확정
-// (`POST {ops}/actions/{action_id}/resolve`). 운영자는 동작 ID(멱등 키)로 감사 행을 찾고, 결과를 모르는 동작은 대상
+// (`POST {ops}/actions/{action_id}/resolve`). 운영자는 요청자와 동작 ID(멱등 키)로 감사 행을 찾고, 결과를 모르는 동작은 대상
 // 상태를 직접 확인한 뒤 "반영됨"·"반영 안 됨"과 사유를 남겨 확정한다. 같은 키로 새 요청을 보내지 않는다.
 "use client";
 
@@ -16,7 +16,7 @@ import { KstTime } from "./ops-time.js";
 import { OpsGeneratedAt, OpsScreenFallback, OpsSourceNotice, opsActionLabel, type OpsScreenStateProps } from "./ops-screen-parts.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
-import { ResolveProgressProvider } from "./ops-action-progress.js";
+import { actionRecordKey, ResolveProgressProvider } from "./ops-action-progress.js";
 import { cn } from "./utils.js";
 
 export type ActionHistoryProps = OpsScreenStateProps & {
@@ -107,7 +107,7 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
         <OpsScreenFallback slot="ops-action-history" loading={loading} error={error} onRetry={onRetry} />
       ) : (
         <ResolveProgressProvider><div className="@container/ops-history min-w-0">
-          <VirtualTable columns={columns} data={items} getRowId={(record) => record.action_id} ariaLabel="동작 이력"
+          <VirtualTable columns={columns} data={items} getRowId={(record) => actionRecordKey(record.actor, record.action_id)} ariaLabel="동작 이력"
             containerRole="region" containerAriaLabel="동작 이력" tableSlot="ops-action-history-table" wrapCells
             isRowActive={highlightActionId ? (record) => record.action_id === highlightActionId : undefined}
             rowProps={(record) => ({ "data-result": record.result ?? "in_progress" } as React.ComponentProps<"tr">)}

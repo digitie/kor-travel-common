@@ -10,6 +10,7 @@ import {
 import { dismissTopLayer, useBackDismiss } from "./back-dismiss.js";
 import { useDialogFocusReturn } from "./dialog-focus-return.js";
 import { useMediaQuery } from "./use-media-query.js";
+import { useVerticalScroll } from "./use-vertical-scroll.js";
 import { cn } from "./utils.js";
 
 type SheetContext = {
@@ -225,33 +226,10 @@ export function DetailSheetHeader({ className, ...props }: ComponentProps<"div">
   return <div data-slot="detail-sheet-header" {...props} {...useSheetDrag()} className={cn("kt-detail-sheet-header", className)} />;
 }
 
-/** 칸이 스크롤되는지 지금 한 번, 그리고 칸의 크기나 안의 내용이 바뀔 때마다 알린다. 돌려주는 함수로 그만둔다. */
-function watchScrolls(node: HTMLElement, report: (scrolls: boolean) => void) {
-  if (typeof ResizeObserver === "undefined") return undefined;
-  const measure = () => report(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY));
-  const sizes = new ResizeObserver(measure);
-  // 새로 보기 시작하면 배치가 끝난 뒤 한 번 알려 주므로, 내용이 바뀔 때 직접 재지 않는다.
-  const watch = () => {
-    sizes.disconnect();
-    sizes.observe(node);
-    for (const child of node.children) sizes.observe(child);
-  };
-  const changes = new MutationObserver(watch);
-  changes.observe(node, { childList: true, characterData: true, subtree: true });
-  watch();
-  measure();
-  return () => {
-    sizes.disconnect();
-    changes.disconnect();
-    report(false);
-  };
-}
-
 /** 이 칸이 지금 스크롤되는지 본다. 스크롤될 때만 키보드 초점을 받아야 한다(Safari는 스스로 주지 않는다). */
 function useScrolls(box: RefObject<HTMLElement | null>, active = true) {
   const { panel } = useDetailSheet();
-  const [scrolls, setScrolls] = useState(false);
-  useLayoutEffect(() => (active && box.current ? watchScrolls(box.current, setScrolls) : undefined), [box, active]);
+  const scrolls = useVerticalScroll(box, active);
   useLayoutEffect(() => {
     const node = box.current, sheet = panel.current;
     if (!scrolls) return;

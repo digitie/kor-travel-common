@@ -268,15 +268,54 @@ test("동작 이력을 확인하는 도중에 칸의 폭이 바뀌면 초점이 
   await page.setViewportSize({ width: 1440, height: 900 });
   const part = await historyIn(page, 350);
   const buttons = part.getByRole("button", { name: "결과 확인 처리" });
-  for (const width of [900, 350]) {
-    await buttons.last().click();
+  // 같은 ID의 첫 행, 다른 요청자의 둘째 행, 긴 ID의 마지막 행을 각각 확인한다.
+  for (const [index, width] of [[0, 900], [1, 350], [2, 900]] as const) {
+    await buttons.nth(index).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
     await expect(part).toHaveCSS("width", `${width}px`);
     await page.keyboard.press("Escape");
     await expect(buttons).toHaveCount(3);
-    await expect(buttons.last()).toBeFocused();
+    await expect(buttons.nth(index)).toBeFocused();
   }
+});
+
+test("확정 요청 중에는 같은 이력 행의 보이는 단추로 초점을 옮기고 다른 곳의 초점은 지킨다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const part = await historyIn(page, 350);
+  const other = page.locator('[data-part="같은 동작의 다른 이력"]').getByRole("button", { name: "결과 확인 처리" });
+  const row = part.locator("tbody tr").first();
+  const anotherActor = part.locator("tbody tr").nth(1);
+  const sameId = anotherActor.getByRole("button", { name: "결과 확인 처리" });
+  const trigger = row.getByRole("button", { name: "결과 확인 처리" });
+  const actionId = (await trigger.getAttribute("data-resolve-action"))!;
+  await expect(other).toHaveAttribute("data-resolve-action", actionId);
+  await expect(sameId).toHaveAttribute("data-resolve-action", actionId);
+  await trigger.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByLabel("확인 결과").selectOption("applied");
+  await dialog.getByRole("textbox").fill("처리 결과를 확인했습니다.");
+  await dialog.getByRole("button", { name: "기록하고 확정" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  const resize = async (width: number) => {
+    await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
+    await expect(part).toHaveCSS("width", `${width}px`);
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await expect(other).not.toHaveAttribute("aria-busy", "true");
+    await expect(sameId).not.toHaveAttribute("aria-busy", "true");
+  };
+  for (const width of [900, 350]) {
+    await resize(width);
+    await expect(trigger).toBeFocused();
+  }
+  await other.focus();
+  await resize(900);
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-resolve")));
+  await expect(row.getByText("확정했습니다.", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await expect(trigger).not.toHaveAttribute("aria-busy", "true");
+  await expect(anotherActor.getByText("확정했습니다.")).toHaveCount(0);
+  await expect(other).toBeFocused();
 });
 
 test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {

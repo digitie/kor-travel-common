@@ -63,3 +63,27 @@ for (const width of [1440, 1000, 660, 390]) test(`지도 요약은 폭 ${width}�
     expect(summary.x + summary.width <= button.x || summary.y >= button.y + button.height, `${big ? "두 배" : "보통"} ${JSON.stringify([summary, button])}`).toBe(true);
   }
 });
+
+test("지도 요약은 넘칠 때만 Tab으로 들어가 키보드로 스크롤한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/map-workspace?map");
+  const picker = page.getByLabel("바탕지도");
+  const summary = page.locator("[data-slot=map-stage-summary]");
+  await expect(picker).toBeVisible();
+  await expect(summary).not.toHaveAttribute("tabindex");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const zoom = await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+  await expect(summary).toHaveAttribute("tabindex", "0");
+  // 지도 출처의 단추와 링크가 바탕지도 선택 칸과 요약 사이에 있다.
+  await picker.focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Tab");
+    if (await summary.evaluate((node) => node === document.activeElement)) break;
+  }
+  await expect(summary).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => summary.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await zoom.evaluate((node) => node.remove());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(summary).not.toHaveAttribute("tabindex");
+});

@@ -4,6 +4,7 @@
 // Derived-From: FeatureMapToolbar·FeatureMapWorkspace 및 Map의 Base UI 탭 구성
 // Derived-From: kor-travel-weather@ab6a2b21 packages/kor-travel-weather-admin/frontend/components/weather-map.tsx
 // Derived-From: kor-travel-transport@1c52b06a packages/kor-travel-transport-admin/frontend/components/transport-map.tsx
+// Modified: 2026-12-26 — 스크롤할 수 있는 지도 요약만 키보드로 이동한다.
 // Modified: 2026-12-15 — 검색과 출처의 정렬·키보드 동작을 공유하고 출처 선택은 앱에 맡긴다.
 // Modified: 2026-10-25 — 기존 계약을 보존하고 남은 높이 작업면·접기·상세 슬롯 추가
 "use client";
@@ -11,6 +12,7 @@
 import { Tabs } from "radix-ui";
 import { ChevronDownIcon, ChevronUpIcon, ListIcon, MapIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref, type RefObject } from "react";
+import { useVerticalScroll } from "./use-vertical-scroll.js";
 import { Input } from "./input.js";
 
 const WorkspaceExpansion = createContext<{
@@ -117,10 +119,13 @@ export function MapStage({ children, view = "map", summary, detail, className = 
 }) {
   const hasSummary = summary != null && typeof summary !== "boolean";
   const hasDetail = detail != null && typeof detail !== "boolean";
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const scrolls = useVerticalScroll(summaryRef, hasSummary);
   return <div {...props} className={`kt-map-stage kt-map-workspace-stage ${className}`} data-slot="map-stage" data-view={view}>
     <div className="kt-map-stage-content" data-slot={view === "map" ? "map-stage-canvas" : "map-stage-list"}>{children}</div>
     {hasSummary || hasDetail ? <div className="kt-map-stage-overlays">
-      {hasSummary ? <div className="kt-map-stage-summary" data-slot="map-stage-summary">{summary}</div> : null}
+      {hasSummary ? <div ref={summaryRef} className="kt-map-stage-summary" data-slot="map-stage-summary"
+        {...(scrolls && { tabIndex: 0, role: "group", "aria-label": "지도 요약" })}>{summary}</div> : null}
       {hasDetail ? <div className="kt-map-stage-detail" data-slot="map-stage-detail">{detail}</div> : null}
     </div> : null}
   </div>;

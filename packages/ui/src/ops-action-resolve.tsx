@@ -25,6 +25,15 @@ export type OpsActionResolutionBody = { resolution: "applied" | "not_applied"; r
 
 export type OpsActionResolve = (actionId: string, body: OpsActionResolutionBody) => Promise<OpsActionIntentResponse>;
 
+// 같은 동작이 여러 이력에 보일 수 있다. 좁은 칸과 넓은 칸의 단추는 같은 행에 있다.
+function visiblePeer(button: HTMLButtonElement | null) {
+  if (!button?.closest('[data-slot="ops-action-history-table"]')) return null;
+  const row = button.closest("tr");
+  if (!row) return null;
+  return [...row.querySelectorAll<HTMLButtonElement>("button[data-resolve-action]")]
+    .find((peer) => peer !== button && peer.dataset.resolveAction === button.dataset.resolveAction && peer.getClientRects().length > 0) ?? null;
+}
+
 /** 결과 미상 동작의 운영자 확정 대화. 사유는 5자 이상(서버도 검사, 가린 뒤 저장). */
 export function ResolveActionDialog({ actionId, actor, resolve, onResolved, label, buttonClassName = "max-md:min-h-11" }: {
   actionId: string;
@@ -39,14 +48,19 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
   const id = React.useId();
   const [resolution, setResolution] = React.useState<"applied" | "not_applied" | "">("");
   const [reason, setReason] = React.useState("");
-  const [{ pending, status }, report] = useResolveProgress(actionId);
+  const [{ pending, status }, report] = useResolveProgress(actor, actionId);
   const trigger = React.useRef<HTMLButtonElement>(null);
   // 창이 열린 동안 폭이 바뀌어 연 단추가 숨으면, 같은 동작의 보이는 단추로 돌아간다.
   const focusReturn = useDialogFocusReturn({
     trigger: () => trigger.current,
-    fallbackFocus: () => [...document.querySelectorAll<HTMLElement>("[data-resolve-action]")]
-      .find((button) => button.dataset.resolveAction === actionId && button.getClientRects().length > 0) ?? null,
+    fallbackFocus: () => visiblePeer(trigger.current),
   });
+  // 제출 뒤 처리 중인 단추가 숨을 때만 옮긴다. 사용자가 옮긴 초점은 따라가지 않는다.
+  const onTriggerBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    if (!pending || event.relatedTarget || button.getClientRects().length) return;
+    visiblePeer(button)?.focus({ preventScroll: true });
+  };
   const valid = resolution !== "" && isReasonValid(reason);
   const submit = async () => {
     if (resolution === "") return;
@@ -69,7 +83,7 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
     <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
       <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
         <AlertDialogTrigger asChild>
-          <Button ref={trigger} data-resolve-action={actionId} variant="outline" size="sm" className={buttonClassName} loading={pending}>결과 확인 처리</Button>
+          <Button ref={trigger} onBlur={onTriggerBlur} data-resolve-action={actionId} variant="outline" size="sm" className={buttonClassName} loading={pending}>결과 확인 처리</Button>
         </AlertDialogTrigger>
         <AlertDialogContent data-slot="ops-action-resolve-dialog" {...focusReturn}>
           <AlertDialogHeader>
