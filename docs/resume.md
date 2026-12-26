@@ -1,6 +1,6 @@
 ## 2026-12-26 — UI 1.16.0 검증
 
-[#366](https://github.com/digitie/kor-travel-common/pull/366)에서 동작 이력의 초점 복귀와 요청자별 진행 상태, 지도 요약의 키보드 이동을 고쳤다. [시험 결과와 남은 확인](tasks/T-535-next-ui.md#evidence)을 바탕으로 수정본의 독립 리뷰 두 건과 CI를 확인한다. 아직 발행하지 않았다.
+[#366](https://github.com/digitie/kor-travel-common/pull/366)에서 동작 이력의 초점 복귀와 요청자별 진행 상태, 지도 요약의 키보드 이동을 고쳤다. [시험 결과와 남은 확인](tasks/T-535-next-ui.md#evidence)을 기록했다. [A와 B가 수정본 `a1201ded`를 승인했다](reviews/adversarial/2026-12-26-ui-1160-366-02.md). 병합 전 최종 CI를 확인한다. 아직 발행하지 않았다.
 
 ## 2026-12-26 — UI 1.15.1과 Python 1.17.0 정식 발행
 
