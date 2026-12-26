@@ -101,14 +101,14 @@ def dependencies(root, common, repo_name, app, expected, tokens_only=(), tools_o
         checker = cv.Checker(registry, repo, date.today())
         checker.run([scope])
         results = checker.findings
-        print(filename, label, cv.summarize(results))
+        mode = 'fail' if kind == 'npm' else registry.enforce(repo)
+        print(filename, label, 'mode=' + mode, cv.summarize(results))
         if not any(f.verdict == 'OK' for f in results):
             raise SystemExit('No verified dependency in scope')
         if any(f.verdict in cv.HARD for f in results):
             print('::warning::Common dependency policy conflict in ' + filename)
         if any(f.verdict in ('FLOATING_REF', 'EXEMPT_EXPIRED') for f in results):
             raise SystemExit('Unapproved dependency reference')
-        mode = 'fail' if kind == 'npm' else registry.enforce(repo)
         if cv.exit_code(mode, results):
             raise SystemExit('Dependency policy failed')
 

@@ -128,7 +128,7 @@ Common private tool의 공식 ini·shell-quote 두 parser dependency만 root gra
 ### 3.5 승격 권한과 절차(D-07·D-30)
 
 - **모드는 common `versions.json` `consumers.<repo>.enforce`가 소유한다.** 소비 저장소의 매니페스트·워크플로에는 `enforce`를 두지 않으며(D-19), 재사용 워크플로(`versions-check.yml`, T-010)는 `--mode`를 넘기지 않는다. `--mode`는 로컬 실행용 override이고 CI에서 쓰면 규약 위반이다.
-- 승격 조건: 해당 소비자의 report 실행에서 **실패 후보(§3.4 fail 기준) 0인 실행이 2회 연속**. `consumers.<repo>.clean_runs`를 common PR로 갱신하고 2에 도달하면 같은 PR 또는 다음 PR에서 `enforce`를 올린다(T-502). `report → warn → fail` 순으로만 올리며 단계를 건너뛰지 않는다.
+- 승격 조건: 지금 단계로 돈 해당 소비자의 CI에서 **실패 후보(§3.4 fail 기준) 0인 실행이 2회 연속**. 내용이 서로 다른 커밋이어야 하고, 사이에 이 검사가 실패한 실행이 있으면 다시 센다. `report → warn → fail` 순으로만 올리며 단계를 건너뛰지 않는다. 실행 주소는 T-502의 승격 기록에 적는다. `consumers.<repo>.clean_runs`는 지금 단계에서 센 횟수를 적어 둘 때만 쓰고, 단계를 바꾸는 PR에서는 지운다.
 - 강등 조건: 소비자가 우회 패치(검사 비활성·lock 제거)로 green을 만든 흔적이 발견되면 `report`로 내리고 journal에 기록한다. 강등도 common PR.
 - 소비자 자율 선언(각 앱이 자기 강제 수준을 정하는 방식)은 지시 (2)의 완화이므로 기각했다.
 

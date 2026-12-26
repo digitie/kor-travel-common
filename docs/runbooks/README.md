@@ -12,6 +12,7 @@
 | [branch protection](branch-protection.md) | required check·GitHub ruleset 설정을 검토할 때 | 실제 check 이름·PR 필수·linear history·변경 검증 |
 | [CI policy와 gate](ci-gate.md) | 앱의 정책 검사를 한 job으로 묶거나 필수 검사를 `gate`로 옮길 때 | 옮기는 순서, 설정 예, 되돌리기 |
 | [release](release.md) | common 패키지·규약 버전을 발행할 때 | 버전 규칙, tarball 검증, 소비자 스모크, 기록 |
+| [검사 단계 올리기](gate-promotion.md) | 앱의 의존성 검사를 `report`, `warn`, `fail` 사이에서 바꿀 때 | 올릴 조건, common PR, 앱에서 확인, 되돌리기 |
 | [repo tooling](repo-tooling.md) | 소비 저장소의 문서 조각·운영 정보 가림·common 사본 검사를 공용 도구로 바꿀 때 | `fragments.py`·`check_vendored_copies.py`·재사용 workflow 설정과 저장소별 차이 |
 | [Dagster 멈추기](dagster-quiesce.md) | 배포하며 앱의 코드 서버를 바꿀 때 | 일정과 감지기를 멈추고 되살리는 순서, 실패했을 때 할 일, 앱에 들이는 방법 |
 | [web layer adoption](web-layer-adoption.md) | FastAPI 서비스가 `kortravelcommon.web`(problem·일시 DB 503·시간 상한·입장 제한·보안 헤더·ETag/304·Server-Timing·warmup 등)을 채택할 때 | 모듈별 계약, 앱별 이관 메모, 검증 |
