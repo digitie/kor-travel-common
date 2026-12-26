@@ -84,6 +84,8 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
   className?: string;
   /** 내장 검색·상태 필터·요약 줄(opt-in, 기본 꺼짐). */
   filters?: boolean;
+  /** "상태" 뒤에 둘 차원의 key. 좁은 화면에서 상태가 먼저 보여야 할 때 숫자 차원을 넘긴다. 기본은 모든 차원이 상태 앞이다. */
+  dimensionsAfterState?: readonly string[];
   /** 선택된 행(`dataset_key`). 바뀌면 그 행을 화면 안으로 스크롤한다. */
   selectedKey?: string | null;
   /** 행 클릭·Enter로 선택. 주면 행이 선택 가능해진다. */
@@ -91,6 +93,14 @@ export type DatasetFreshnessProps = OpsScreenStateProps & {
 };
 
 const NO_SOURCES: readonly string[] = [];
+
+const dimensionColumn = (dimension: { key: string; label: string }): ColumnDef<OpsDatasetItem> => ({
+  id: `dim:${dimension.key}`, header: dimension.label, meta: { wrap: true },
+  cell: ({ row }) => {
+    const value = (row.original.dimensions ?? []).find((d) => d.key === dimension.key)?.value;
+    return value ? <span className="font-mono text-xs" data-dimension={dimension.key}>{value}</span> : <span className="text-muted-foreground">—</span>;
+  },
+});
 
 type PreviewDraft = { effect: Record<string, unknown> | null; fingerprint: string } | undefined;
 
@@ -186,7 +196,7 @@ function DatasetFilters({ query, onQuery, preset, onPreset, counts }: {
   );
 }
 
-export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className, filters = false, selectedKey, onSelect }: DatasetFreshnessProps) {
+export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, links, actions, renderDryRunPlan, listSources = NO_SOURCES, height, loading, error, onRetry, className, filters = false, dimensionsAfterState = NO_SOURCES, selectedKey, onSelect }: DatasetFreshnessProps) {
   const [query, setQuery] = React.useState("");
   const [preset, setPreset] = React.useState<DatasetFreshnessPreset>("all");
   const dimensionColumns = React.useMemo(() => datasetDimensionColumns(items ?? []), [items]);
@@ -215,7 +225,11 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
       }
     }
   }, [selectedKey]);
-  const columns = React.useMemo<ColumnDef<OpsDatasetItem>[]>(() => [
+  // 앱이 배열을 그릴 때마다 새로 만들어 넘겨도 열을 다시 만들지 않는다.
+  const afterKeys = JSON.stringify(dimensionsAfterState);
+  const columns = React.useMemo<ColumnDef<OpsDatasetItem>[]>(() => {
+    const after = new Set(JSON.parse(afterKeys) as string[]);
+    return [
     {
       id: "dataset", header: "데이터셋", meta: { rowHeader: true, wrap: true },
       cell: ({ row }) => (
@@ -227,13 +241,7 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         </span>
       ),
     },
-    ...dimensionColumns.map((dimension): ColumnDef<OpsDatasetItem> => ({
-      id: `dim:${dimension.key}`, header: dimension.label, meta: { wrap: true },
-      cell: ({ row }) => {
-        const value = (row.original.dimensions ?? []).find((d) => d.key === dimension.key)?.value;
-        return value ? <span className="font-mono text-xs" data-dimension={dimension.key}>{value}</span> : <span className="text-muted-foreground">—</span>;
-      },
-    })),
+    ...dimensionColumns.filter((dimension) => !after.has(dimension.key)).map(dimensionColumn),
     {
       id: "state", header: "상태", meta: { wrap: true },
       cell: ({ row }) => {
@@ -251,6 +259,7 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         );
       },
     },
+    ...dimensionColumns.filter((dimension) => after.has(dimension.key)).map(dimensionColumn),
     {
       id: "interval", header: "주기(설정 / 실제)",
       cell: ({ row }) => {
@@ -342,7 +351,8 @@ export function DatasetFreshness({ actionStore, snapshotVersion, items, meta, li
         </div>
       ),
     },
-  ], [links, actions, renderDryRunPlan, dimensionColumns]);
+    ];
+  }, [links, actions, renderDryRunPlan, dimensionColumns, afterKeys]);
   const filtered = filters && (query.trim() !== "" || preset !== "all");
 
   return (
