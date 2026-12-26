@@ -28,6 +28,8 @@ import {
   sortTimelineItems,
 } from "./ops-explorer-model.js";
 import { redactObservation, redactText } from "./ops-redaction.js";
+import { ErrorText } from "./request-id-note.js";
+import { thrownRequestId, withRequestId } from "./request-id.js";
 
 export function LogLevel({ value }: { value: OpsLogRecord["level"] }) {
   return (
@@ -207,6 +209,7 @@ function Lookup({ requestId, loadTimeline, row, links }: InspectorProps & { requ
   const [reply, setReply] = React.useState<{
     load: typeof loadTimeline;
     result: OpsEnvelope<OpsConsoleTimeline> | null;
+    failedId?: string | null;
   }>();
   const result = reply?.load === loadTimeline ? reply.result : undefined;
   const [attempt, retry] = React.useReducer((n) => n + 1, 0);
@@ -218,8 +221,8 @@ function Lookup({ requestId, loadTimeline, row, links }: InspectorProps & { requ
         const response = await loadTimeline(requestId, controller.signal);
         const valid = response.data.request_id === requestId && Array.isArray(response.data.items);
         if (active) setReply({ load: loadTimeline, result: valid ? response : null });
-      } catch {
-        if (active) setReply({ load: loadTimeline, result: null });
+      } catch (error) {
+        if (active) setReply({ load: loadTimeline, result: null, failedId: thrownRequestId(error) });
       }
     }
     void read();
@@ -237,7 +240,7 @@ function Lookup({ requestId, loadTimeline, row, links }: InspectorProps & { requ
   if (!result)
     return (
       <div role="alert" className="empty">
-        요청 기록을 불러오지 못했습니다.
+        <ErrorText>{withRequestId("요청 기록을 불러오지 못했습니다.", reply?.failedId)}</ErrorText>
         <button
           type="button"
           className="btn"

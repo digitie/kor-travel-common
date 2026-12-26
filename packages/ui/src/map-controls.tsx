@@ -245,7 +245,7 @@ export function MapViewTabs({ viewport, count, status, listValue = "list", listL
 
 function DetailDismiss({ labeled, onDismiss }: { labeled: boolean; onDismiss?: () => void }) {
   if (!onDismiss) return null;
-  return <button type="button" aria-label="상세 닫기" data-labeled={labeled ? "" : undefined} onClick={onDismiss}><XIcon aria-hidden="true" />{labeled && "닫기"}</button>;
+  return <button type="button" aria-label="상세 닫기" data-labeled={labeled ? "" : undefined} onClick={onDismiss}><XIcon aria-hidden="true" />{labeled && <span data-word="">닫기</span>}</button>;
 }
 
 export function MapDetailOverlay({ className = "", onDismiss, onKeyDown, header, children, collapsible = false, collapsed, onCollapsedChange, labeledClose = false, ...props }: ComponentProps<"aside"> & {

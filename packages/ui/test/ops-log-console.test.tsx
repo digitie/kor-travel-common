@@ -107,6 +107,29 @@ describe("로그·요청 타임라인", () => {
   });
 });
 
+it("로그와 요청 기록을 읽지 못하면 요청 번호만 꺼내 보이고 서버 원문은 숨긴다", async () => {
+  const failed = Object.assign(new Error("private"), { requestId: "req-list-1" });
+  const loadLogs = vi.fn(list).mockRejectedValueOnce(failed);
+  const loadTimeline = vi.fn(trace).mockRejectedValueOnce(new Error("private (요청 번호 req-trace-2)"));
+  render(<OpsLogConsole loadLogs={loadLogs} loadTimeline={loadTimeline} />);
+  const logs = await screen.findByRole("alert");
+  expect(logs).toHaveTextContent("로그를 불러오지 못했습니다.요청 번호req-list-1");
+  expect(within(logs).getByRole("button", { name: "요청 번호 복사" })).toBeTruthy();
+  expect(logs).not.toHaveTextContent("private");
+  fireEvent.click(within(logs).getByText("다시 조회"));
+  await screen.findByText("req-trace-2");
+  const timeline = screen.getByRole("alert");
+  expect(timeline).toHaveTextContent("요청 기록을 불러오지 못했습니다.요청 번호req-trace-2");
+  expect(timeline).not.toHaveTextContent("private");
+});
+
+it("번호가 없는 실패에는 문구만 보인다", async () => {
+  render(<OpsLogConsole loadLogs={async () => { throw new Error("private"); }} loadTimeline={trace} />);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("로그를 불러오지 못했습니다.");
+  expect(alert).not.toHaveTextContent(/요청 번호|private/);
+});
+
 it("검색 한도 오류는 서버 원문을 숨기고 앱의 범위 안내를 표시한다", async () => {
   const load = async () => { throw { code: "LOG_SEARCH_LIMIT", message: "private" }; };
   render(<OpsLogConsole loadLogs={load} loadTimeline={trace} searchLimitNote="15분으로 좁혀 주세요." />);

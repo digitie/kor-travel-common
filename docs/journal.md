@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.15.1
+
+1.15.0의 상세 머리글을 글자를 키운 좁은 화면에 맞게 고치고, 로그 화면의 실패 안내에 요청 번호를 더한다([T-534](tasks/T-534-next-ui-py.md#1151)). 1.15.0은 정식으로 발행하지 않는다. Python은 1.17.0 그대로다.
+
 ## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0 후보 카탈로그
 
 [UI 1.15.0](evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](evidence/releases/py-1.17.0.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. UI는 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.

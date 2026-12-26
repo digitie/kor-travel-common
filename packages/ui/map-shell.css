@@ -114,6 +114,16 @@
   /* 손잡이가 없으면 글자를 적은 닫기의 테두리가 시트 위 끝에 잘리지 않게 자리를 둔다. */
   .kt-map-shell-detail .kt-detail-sheet-header:first-child:has(.kt-detail-sheet-close[data-labeled]) { padding-top: 16px; }
   .kt-map-shell-detail .kt-detail-sheet-body { padding: 0; }
+  /* 글자를 키운 좁은 화면: 접힌 상세는 이름을 세 줄까지만 보여 본문을 남긴다. 펼치면 다 보이고, 시트의 절반을 넘으면 이름만 따로 스크롤한다.
+     기준은 320px 화면의 글자 150%부터 닿는 폭이다. 보통 글자에서는 앱이 머리글에 여백을 더 둔 320px 화면에만 닿는다.
+     스크롤하는 칸은 머리글의 touch-action을 이어받지 않으므로 넘치지 않을 때의 none을 다시 적는다. 접을 때 스크롤한 자리가 남지 않게 clip을 쓴다. 통째로 스크롤하는 낮은 화면은 그대로 둔다. */
+  @media (min-height: 20.01rem) {
+    @container kt-detail-head (max-width: 11.85rem) {
+      .kt-map-shell-detail[data-docked="false"][data-expanded="false"] .kt-detail-sheet-title { display: -webkit-box; overflow: clip; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+      .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title { max-height: calc(var(--kt-detail-full) / 2); overflow: hidden auto; touch-action: none; }
+      .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title[data-scrolls] { touch-action: pan-y; }
+    }
+  }
   .kt-map-tag { display: inline-block; margin-bottom: 6px; padding: 2px 7px; border-radius: 5px; background: var(--kt-brand-tint); color: var(--kt-brand); font-size: .78125rem; font-weight: 600; }
   .kt-map-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
   .kt-map-section { margin: 0; padding: 18px 18px 8px; font-size: 1rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
