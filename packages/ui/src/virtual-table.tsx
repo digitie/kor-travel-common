@@ -113,6 +113,8 @@ import {
   TableRow,
 } from "./table.js";
 import { cn } from "./utils.js";
+import { splitRequestId } from "./request-id.js";
+import { RequestIdNote } from "./request-id-note.js";
 
 /**
  * ColumnDef.meta에 넣는 표시 힌트. 예:
@@ -446,6 +448,7 @@ function DataTableError({
   message: string | undefined;
   onRetry?: () => void | Promise<unknown>;
 }) {
+  const { message: text, requestId } = splitRequestId(message ?? DEFAULT_ERROR_WHY);
   // 재시도 진행 상태는 onRetry가 돌려준 Promise로 스스로 판단한다(페이지 prop 없음).
   // React 19는 unmount 후 setState를 무시하므로 mounted guard가 필요 없다.
   const [retrying, setRetrying] = React.useState(false);
@@ -460,8 +463,9 @@ function DataTableError({
     <Alert variant="destructive">
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
-        <span>{message ?? DEFAULT_ERROR_WHY}</span>
+        <span>{text}</span>
         {onRetry ? null : <span className="ml-1">{DEFAULT_ERROR_NEXT}</span>}
+        {requestId && <RequestIdNote id={requestId} />}
       </AlertDescription>
       {onRetry ? (
         <div className="mt-3 flex justify-end">

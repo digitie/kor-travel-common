@@ -25,6 +25,7 @@ import { KstTime } from "./ops-time.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { thrownRequestId, withRequestId } from "./request-id.js";
 
 const STATUS_TEXT: Readonly<Record<OpsTone, string>> = {
   neutral: "text-muted-foreground",
@@ -282,7 +283,7 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
   selectedTarget: string | null;
 }) {
   const [attempt, setAttempt] = React.useState(0);
-  const [state, setState] = React.useState<{ status: "loading" | "ready" | "error"; data: OpsOutboundCallsData | null; sources: readonly OpsSourceStatus[] | null }>(
+  const [state, setState] = React.useState<{ status: "loading" | "ready" | "error"; data: OpsOutboundCallsData | null; sources: readonly OpsSourceStatus[] | null; requestId?: string | null }>(
     { status: "loading", data: null, sources: null });
   const load = React.useEffectEvent((signal: AbortSignal) => fetchOutbound(signal));
   React.useEffect(() => {
@@ -290,7 +291,7 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
     setState((prev) => ({ ...prev, status: "loading" }));
     load(controller.signal).then(
       (result) => { if (!controller.signal.aborted) setState({ status: "ready", data: result.data, sources: result.sources ?? null }); },
-      () => { if (!controller.signal.aborted) setState((prev) => ({ ...prev, status: "error" })); },
+      (error: unknown) => { if (!controller.signal.aborted) setState((prev) => ({ ...prev, status: "error", requestId: thrownRequestId(error) })); },
     );
     return () => controller.abort();
   }, [attempt, refreshKey]);
@@ -303,7 +304,7 @@ function OutboundSection({ fetchOutbound, refreshKey, onSelectTarget, selectedTa
         </p>
       )}
       <OpsSourcesStrip sources={state.sources} />
-      {state.status === "error" && <OpsListError message="아웃바운드 집계를 불러오지 못했습니다." onRetry={() => setAttempt((n) => n + 1)} />}
+      {state.status === "error" && <OpsListError message={withRequestId("아웃바운드 집계를 불러오지 못했습니다.", state.requestId)} onRetry={() => setAttempt((n) => n + 1)} />}
       {(state.status !== "error" || targets.length > 0) && (
         <OutboundTargetTable targets={targets} isLoading={state.status === "loading"} onSelectTarget={onSelectTarget}
           selectedTarget={selectedTarget} />
@@ -331,7 +332,7 @@ function CallsSection({ fetchCalls, target, onClearTarget, pageSize, refreshKey,
         </p>
       )}
       <OpsSourcesStrip sources={list.sources} />
-      {list.status === "error" && <OpsListError message="호출 목록을 불러오지 못했습니다." onRetry={list.reload} />}
+      {list.status === "error" && <OpsListError message={withRequestId("호출 목록을 불러오지 못했습니다.", list.requestId)} onRetry={list.reload} />}
       {(list.status !== "error" || list.items.length > 0) && (
         <OutboundCallTable calls={list.items} isLoading={list.status === "loading"} {...rest} />
       )}
@@ -351,7 +352,7 @@ function InboundSection({ fetchInbound, pageSize, refreshKey, requestHref }: {
   return (
     <div className="grid gap-2" data-call-view="inbound">
       <OpsSourcesStrip sources={list.sources} />
-      {list.status === "error" && <OpsListError message="인바운드 요청을 불러오지 못했습니다." onRetry={list.reload} />}
+      {list.status === "error" && <OpsListError message={withRequestId("인바운드 요청을 불러오지 못했습니다.", list.requestId)} onRetry={list.reload} />}
       {(list.status !== "error" || list.items.length > 0) && (
         <InboundRequestTable requests={list.items} isLoading={list.status === "loading"} requestHref={requestHref} />
       )}

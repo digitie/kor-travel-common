@@ -29,6 +29,7 @@ import { OpsActionStateProvider, type OpsActionStateStore, type OpsSnapshotVersi
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { cn } from "./utils.js";
+import { ErrorText } from "./request-id-note.js";
 
 export type RunDetailLinks = {
   run?: (runId: string) => string;
@@ -428,7 +429,7 @@ function StallBody({ stall }: { stall: RunStallState }) {
   if (stall.error) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-destructive">{stall.error}</span>
+        <ErrorText className="text-destructive">{stall.error}</ErrorText>
         {stall.onRefresh && <Button variant="outline" size="sm" onClick={stall.onRefresh}>다시 시도</Button>}
       </p>
     );

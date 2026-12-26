@@ -14,7 +14,7 @@ import { Input } from "./input.js";
 import { Label } from "./label.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
 import { Textarea } from "./textarea.js";
-import { pyStrip } from "./ops-redaction.js";
+import { pyStrip, redactText } from "./ops-redaction.js";
 import { cn } from "./utils.js";
 import {
   RESTORE_PHASE_LABELS, RESTORE_POLL_MS, RESTORE_REASON_MAX, RESTORE_REASON_MIN, RestoreRejectedError, backupFormatLabel,
@@ -22,6 +22,8 @@ import {
   type BackupHistoryRow, type BackupRecord, type RestoreExecuteRequest, type RestorePhaseStatus, type RestorePlan,
   type RestoreRun,
 } from "./backup-restore-model.js";
+import { splitRequestId, thrownMessage, thrownRequestId, withRequestId } from "./request-id.js";
+import { ErrorText } from "./request-id-note.js";
 
 /** 상태 배지 색. `Badge`의 `tone`과 같다. */
 export type BackupBadgeTone = "ok" | "neutral" | "error" | "warn" | "info";
@@ -596,7 +598,7 @@ function BackupTableBody<T extends BackupHistoryRow>({ rows, columns, ctx, error
 }) {
   const span = columns.length + Number(!!renderActions);
   let message: React.ReactNode = null;
-  if (error) message = <TableCell colSpan={span}><span role="alert" className="text-destructive">{error}</span></TableCell>;
+  if (error) message = <TableCell colSpan={span}><span role="alert" className="text-destructive">{typeof error === "string" ? <ErrorText>{error}</ErrorText> : error}</span></TableCell>;
   else if (isLoading) message = <TableCell colSpan={span} className="text-muted-foreground">{loadingText}</TableCell>;
   else if (rows.length === 0) message = <TableCell colSpan={span} className="text-muted-foreground">{emptyText}</TableCell>;
   return (
@@ -788,15 +790,28 @@ export type RestoreSwapDialogProps = {
   title?: string;
 };
 
+/** 정해 둔 안내와, 앱이 넘긴 오류의 문구. */
+type Failure = { message: string; reason: string | null };
+
+/** 번호는 한 번만 보인다. 앱의 문구가 있으면 그 끝에 붙인다. */
+function failure(message: string, reason: string | null, error: unknown): Failure {
+  const requestId = thrownRequestId(error);
+  return reason ? { message, reason: withRequestId(redactText(splitRequestId(reason).message), requestId) } : { message: withRequestId(message, requestId), reason };
+}
+
+function FailureText({ message, reason }: Failure) {
+  return <div role="alert" className="grid gap-1 text-sm text-destructive"><ErrorText>{message}</ErrorText>{reason && <ErrorText>{reason}</ErrorText>}</div>;
+}
+
 type DialogState =
   | { step: "loading" }
-  | { step: "error"; message: string }
+  | { step: "error"; failure: Failure }
   | { step: "confirm"; plan: RestorePlan }
   | { step: "running"; plan: RestorePlan; runId: string; run: RestoreRun | null; failures: number; expired: boolean; polls: number };
 
 type ConfirmFormProps = {
   id: string; plan: RestorePlan; reason: string; typed: string; reasonOk: boolean; phraseOk: boolean;
-  onReason: (value: string) => void; onTyped: (value: string) => void; submitError: string | null;
+  onReason: (value: string) => void; onTyped: (value: string) => void; submitError: Failure | null;
 };
 
 function ConfirmForm({ id, plan, reason, typed, reasonOk, phraseOk, onReason, onTyped, submitError }: ConfirmFormProps) {
@@ -825,7 +840,7 @@ function ConfirmForm({ id, plan, reason, typed, reasonOk, phraseOk, onReason, on
           </div>
         </>
       )}
-      {submitError && <p className="text-sm text-destructive" role="alert">{submitError}</p>}
+      {submitError && <FailureText {...submitError} />}
     </div>
   );
 }
@@ -924,7 +939,7 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
   const [reason, setReason] = React.useState("");
   const [typed, setTyped] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] = React.useState<Failure | null>(null);
   const loadPlanRef = useLatest(loadPlan);
   const executeRef = useLatest(execute);
   const loadRunRef = useLatest(loadRun);
@@ -939,7 +954,7 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
     setSubmitError(null);
     loadPlanRef.current().then(
       (plan) => { if (generation.current === mine) setState({ step: "confirm", plan }); },
-      () => { if (generation.current === mine) setState({ step: "error", message: "계획을 불러오지 못했습니다." }); },
+      (error: unknown) => { if (generation.current === mine) setState({ step: "error", failure: failure("계획을 불러오지 못했습니다.", thrownMessage(error), error) }); },
     );
   }, [loadPlanRef]);
 
@@ -978,7 +993,12 @@ function useRestoreDialog({ open, onOpenChange, loadPlan, execute, loadRun }: Re
         setSubmitting(false);
         const rejected = error instanceof RestoreRejectedError
           || (error instanceof Error && error.name === "RestoreRejectedError");
-        if (rejected) setSubmitError(`실행 요청이 거부되었습니다(${(error as RestoreRejectedError).code ?? "unknown"}). 계획을 다시 조회하세요.`);
+        if (rejected) {
+          const { code = "unknown", message } = error as RestoreRejectedError;
+          // 문구를 넘기지 않으면 문구 자리에 코드가 들어 있다.
+          const reason = splitRequestId(message).message === code ? null : message;
+          setSubmitError(failure(`실행 요청이 거부되었습니다(${code}). 계획을 다시 조회하세요.`, reason, error));
+        }
         else toRunning(plan.run_id); // 결과 불명: 서버가 받았을 수 있으므로 진행을 조회한다
       },
     );
@@ -1015,7 +1035,7 @@ export function RestoreSwapDialog(props: RestoreSwapDialogProps) {
           </DialogDescription>
         </DialogHeader>
         {state.step === "loading" && <p className="text-sm text-muted-foreground" role="status">계획을 확인하는 중…</p>}
-        {state.step === "error" && <p className="text-sm text-destructive" role="alert">{state.message}</p>}
+        {state.step === "error" && <FailureText {...state.failure} />}
         {state.step === "confirm" && (
           <ConfirmForm id={id} plan={state.plan} reason={reason} typed={typed} reasonOk={reasonOk} phraseOk={phraseOk}
             onReason={setReason} onTyped={setTyped} submitError={submitError} />
