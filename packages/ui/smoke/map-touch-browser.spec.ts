@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { doubleText } from "./text-size";
 
 /** 가운데에서 상하좌우로 실제 눌리는 만큼 센다. 정수 좌표라 1px 모자랄 수 있다. */
 async function hit(target: Locator) {
@@ -107,8 +108,10 @@ const roomForName = (select: Locator) => select.evaluate((element: HTMLSelectEle
 for (const width of [320, 390]) test(`글자를 키워도 바탕지도 단추가 지도 안에 있고 이름이 보인다 — ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/map-workspace?map");
-  for (const size of ["100%", "150%", "200%"]) {
-    await page.addStyleTag({ content: `:root { font-size: ${size}; }` });
+  for (const size of ["100%", "150%", "200%", "글자만 200%"]) {
+    const only = size.startsWith("글자만");
+    await page.addStyleTag({ content: `:root { font-size: ${only ? "100%" : size}; }` });
+    if (only) await doubleText(page);
     const [button, map] = await Promise.all(["[data-slot=basemap-picker]", ".kt-map-stage-content"].map(async (part) => (await page.locator(part).boundingBox())!));
     expect(button!.x - map!.x, size).toBeGreaterThanOrEqual(8);
     // 확대 단추는 글자 크기와 상관없이 오른쪽 54px(44px과 여백 10px)을 쓴다.
