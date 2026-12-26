@@ -132,7 +132,8 @@ python -B -X utf8 tools/validate_plan.py
 
 - 구현: [#360](https://github.com/digitie/kor-travel-common/pull/360), 후보: [UI 1.15.0](../evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md)
 - 1.15.1: [#363](https://github.com/digitie/kor-travel-common/pull/363), 후보: [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md), [리뷰](../reviews/adversarial/2026-12-26-ui-1151-363.md)
-- 앱의 채택 시험을 마쳤다. [여덟 앱의 PR과 검사 결과](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 확인하고 배포가 끝나면 발행한다.
+- 앱의 채택 시험을 마쳤다. [여덟 앱의 PR과 검사 결과](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 확인했다.
+- 2026-12-26에 여덟 앱 배포 뒤 [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md#발행)을 발행했다. 공개 파일 다섯 개와 제작본이 일치한다. 남은 수용 기준은 별도로 추적한다.
 
 ## rollback
 
