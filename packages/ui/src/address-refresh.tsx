@@ -187,7 +187,7 @@ function AddressStatus({ item }: { item: AddressRow }) {
   const stale = item.stale || item.status !== "ok" || Boolean(item.error_code);
   return (
     <div className="flex flex-col items-start gap-1">
-      <span className={cn("rounded-kt-control px-2 py-0.5 text-kt-2xs font-semibold",
+      <span className={cn("rounded-kt-control px-2 py-0.5 text-[length:var(--text-kt-2xs)] font-semibold",
         stale ? "bg-kt-warning-tint text-kt-warning" : "bg-kt-success-tint text-kt-success")}>
         {stale ? "재확인 필요" : "정상"}
       </span>
@@ -259,7 +259,7 @@ export function AddressRefreshPanel({ runHref, className }: AddressRefreshPanelP
   const { summary, busy, reload, launch, runId, loadError, launchError, notice } = useAddressRefresh();
   return (
     <section aria-label="주소 갱신" data-kt-surface="" data-slot="address-refresh"
-      className={cn("min-w-0 space-y-5 rounded-kt-panel border border-kt-border bg-kt-surface-card p-4 text-kt-sm text-kt-text-primary sm:p-5", className)}>
+      className={cn("min-w-0 space-y-5 rounded-kt-panel border border-kt-border bg-kt-surface-card p-4 text-[length:var(--text-kt-sm)] text-kt-text-primary sm:p-5", className)}>
       <header className="space-y-1.5">
         <h2 className="text-kt-lg font-semibold tracking-tight">주소 갱신</h2>
         <p className="text-kt-xs leading-relaxed text-kt-text-secondary">

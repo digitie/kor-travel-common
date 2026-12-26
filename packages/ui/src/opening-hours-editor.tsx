@@ -114,7 +114,7 @@ export function OpeningHoursEditor({
     <fieldset
       data-slot="opening-hours-editor"
       disabled={disabled}
-      className={cn("min-w-0 text-kt-sm text-kt-text-primary", className)}
+      className={cn("min-w-0 text-[length:var(--text-kt-sm)] text-kt-text-primary", className)}
     >
       <legend className="flex items-center gap-2 font-semibold">
         <Clock3 aria-hidden className="size-4 text-kt-brand" />
@@ -170,7 +170,7 @@ export function OpeningHoursEditor({
                 <span className="font-medium">{label}</span>
                 <span
                   className={cn(
-                    "min-w-0 text-end text-kt-sm tabular-nums [overflow-wrap:anywhere]",
+                    "min-w-0 text-end text-[length:var(--text-kt-sm)] tabular-nums [overflow-wrap:anywhere]",
                     row.mode === "off"
                       ? "text-kt-text-secondary"
                       : "font-medium",
