@@ -21,6 +21,7 @@ import { redactText } from "./ops-redaction.js";
 import { opsSafeHref } from "./ops-screen-parts.js";
 import { Skeleton } from "./skeleton.js";
 import { cn } from "./utils.js";
+import { thrownRequestId, withRequestId } from "./request-id.js";
 
 export type { OpsTimelineLinks } from "./ops-log-console-model.js";
 
@@ -47,12 +48,15 @@ export function OpsRequestTimelineScreen({ requestId, loadTimeline, links, class
       sources={query.data?.meta.sources}
       isLoading={query.loading}
       isError={query.failed}
+      error={withRequestId(FAILED, thrownRequestId(query.error))}
       onRetry={query.retry}
       refHref={item => timelineRefHref(item, links)}
       className={className}
     />
   );
 }
+
+const FAILED = "요청 타임라인을 불러오지 못했습니다.";
 
 const KIND_ICON: Readonly<Record<OpsTimelineKind, LucideIcon>> = {
   request: ArrowDownLeftIcon,
@@ -136,13 +140,15 @@ export type RequestTimelineProps = {
   sources?: readonly OpsSourceStatus[] | null;
   isLoading?: boolean;
   isError?: boolean;
+  /** `isError`일 때 보일 문구. `withRequestId`로 번호를 붙이면 복사 단추와 함께 보인다. 원문이 아니라 화면에 보일 글을 넘긴다. */
+  error?: string | null;
   onRetry?: () => void;
   /** 항목의 `ref`로 갈 앱 경로(kind에 따라 run·call·log·action 화면). 없거나 안전하지 않으면 텍스트로 보인다. */
   refHref?: (item: OpsTimelineItem) => string | null | undefined;
   className?: string;
 };
 
-export function RequestTimeline({ data, sources, isLoading, isError, onRetry, refHref, className }: RequestTimelineProps) {
+export function RequestTimeline({ data, sources, isLoading, isError, error, onRetry, refHref, className }: RequestTimelineProps) {
   const items = React.useMemo(() => sortTimelineItems(data?.items ?? []), [data]);
   const apps = React.useMemo(() => [...new Set(items.map((item) => item.app))], [items]);
   const partial = isPartialSources(sources);
@@ -169,7 +175,7 @@ export function RequestTimeline({ data, sources, isLoading, isError, onRetry, re
           앱마다 시계가 조금 다를 수 있습니다. 시각은 각 앱이 기록한 값 그대로이며 보정하지 않습니다.
         </p>
       )}
-      {isError && <OpsListError message="요청 타임라인을 불러오지 못했습니다." onRetry={onRetry} />}
+      {isError && <OpsListError message={error || FAILED} onRetry={onRetry} />}
       <TimelineBody data={data} isLoading={isLoading} partial={partial}>
         <ol data-slot="ops-timeline-items" className="grid grid-cols-1 gap-1">
           {keyed.map(({ item, key }) => <TimelineRow key={key} item={item} firstAt={firstAt} refHref={refHref} />)}

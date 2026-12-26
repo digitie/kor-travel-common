@@ -358,6 +358,12 @@ describe("실행 상세", () => {
     expect(container.querySelector('[data-slot="run-detail-stall-estimate"]')?.textContent).toContain("DB lock 대기");
     expect(container.textContent).toContain("80011");
   });
+
+  it("정체 추정이 실패하면 요청 번호를 복사할 수 있다", () => {
+    render(<RunDetail data={runDetail} stall={{ estimate: null, error: "추정하지 못했습니다. (요청 번호 req-1)" }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("추정하지 못했습니다.");
+    expect(screen.getByRole("button", { name: "요청 번호 복사" })).toBeTruthy();
+  });
 });
 
 const signature: OpsFailureSignature = {

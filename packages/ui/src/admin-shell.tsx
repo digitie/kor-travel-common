@@ -11,6 +11,8 @@ import { useDocumentTitle } from "./use-document-title.js";
 import { cn } from "./utils.js";
 import { ADMIN_RAIL_TONE_CLASS, adminRailSurface } from "./admin-rail-tone.js";
 import type { AdminRailService } from "./admin-rail-tone.js";
+import { thrownRequestId, withRequestId } from "./request-id.js";
+import { ErrorText } from "./request-id-note.js";
 
 export { ADMIN_RAIL_TONE_CLASS };
 export type { AdminRailService };
@@ -187,11 +189,12 @@ export type AdminLogoutButtonProps = {
 function useLogoutAction({ type, onLogout, pending = false, disabled = false, error }: AdminLogoutButtonProps) {
   const inFlight = useRef(false);
   const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
+  const [requestId, setRequestId] = useState<string | null>(null);
   const busy = pending || state === "pending";
   // 콜백 대기 중에는 키보드 초점을 보존하고 logout에서 재진입을 차단한다.
   const blocked = disabled || busy;
   const nativeDisabled = disabled || (type === "submit" && busy);
-  const message = busy ? null : error ?? (state === "failed" ? "로그아웃하지 못했습니다. 다시 시도해 주세요." : null);
+  const message = busy ? null : error ?? (state === "failed" ? withRequestId("로그아웃하지 못했습니다. 다시 시도해 주세요.", requestId) : null);
 
   async function logout() {
     if (inFlight.current || blocked || !onLogout) return;
@@ -200,8 +203,9 @@ function useLogoutAction({ type, onLogout, pending = false, disabled = false, er
     try {
       await onLogout();
       setState("idle");
-    } catch {
-      // 콜백이 던진 서버 오류 원문은 노출하지 않는다.
+    } catch (cause) {
+      // 콜백이 던진 서버 오류 원문은 노출하지 않는다. 요청 번호만 꺼낸다.
+      setRequestId(thrownRequestId(cause));
       setState("failed");
     } finally {
       inFlight.current = false;
@@ -236,7 +240,7 @@ export function AdminLogoutButton(props: AdminLogoutButtonProps) {
         {busy ? "로그아웃 중…" : ""}
       </span>
       {message && <p role="alert" id={errorId} className="mt-1 wrap-anywhere text-kt-destructive">
-        <span className="text-kt-xs">{message}</span>
+        <ErrorText className="text-kt-xs">{message}</ErrorText>
       </p>}
     </>
   );

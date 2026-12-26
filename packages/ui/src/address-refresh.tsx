@@ -11,6 +11,8 @@ import { Button } from "./button.js";
 import { RefreshCwIcon, MapPinCheckIcon } from "lucide-react";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { responseRequestId, withRequestId } from "./request-id.js";
+import { ErrorText } from "./request-id-note.js";
 
 const endpoint = "/api/address-refresh";
 const timestamp = z.iso.datetime({ offset: true }).nullable();
@@ -90,7 +92,13 @@ export function useAddressRefresh() {
       });
       if (request.signal.aborted) return;
       if (response.status === 401 || response.status === 403) return expire(response.status);
-      if (!response.ok) throw new Error(loadFailure);
+      if (!response.ok) {
+        const message = withRequestId(loadFailure, await responseRequestId(response));
+        if (request.signal.aborted) return;
+        setSummary(null);
+        setLoadError(message);
+        return;
+      }
       const result = summarySchema.parse(await response.json());
       if (request.signal.aborted) return;
       setSummary(result);
@@ -134,7 +142,8 @@ export function useAddressRefresh() {
       if (signal.aborted) return;
       if (response.status === 401 || response.status === 403) return expire(response.status);
       if (response.status !== 202) {
-        setLaunchError(launchFailure(response.status));
+        const requestId = await responseRequestId(response);
+        if (!signal.aborted) setLaunchError(withRequestId(launchFailure(response.status), requestId));
         return;
       }
       const run = receiptSchema.parse(await response.json());
@@ -269,8 +278,8 @@ export function AddressRefreshPanel({ runHref, className }: AddressRefreshPanelP
         {runId && <a href={runHref(runId)} target="_blank" rel="noreferrer"
           className="inline-flex min-h-11 items-center px-2 text-kt-xs font-medium text-kt-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-kt-focus">실행 기록 보기 ↗</a>}
       </div>
-      {loadError && <p role="alert" className="text-kt-destructive">{loadError}</p>}
-      {launchError && <p role="alert" className="text-kt-destructive">{launchError}</p>}
+      {loadError && <p role="alert" className="text-kt-destructive"><ErrorText>{loadError}</ErrorText></p>}
+      {launchError && <p role="alert" className="text-kt-destructive"><ErrorText>{launchError}</ErrorText></p>}
       {notice && <p role="status" className="rounded-kt-control bg-kt-surface-subtle px-3 py-2">{notice}</p>}
       {summary && <AddressResults items={summary.items} />}
     </section>

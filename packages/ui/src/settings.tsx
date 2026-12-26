@@ -94,6 +94,11 @@ function hasError(error: ReactNode) {
   return error !== undefined && error !== null && error !== false && error !== "";
 }
 
+/** 앱이 넘긴 오류. 글자면 요청 번호를 나눠 그리고, 앱이 그린 화면은 그대로 둔다. */
+function errorNode(error: ReactNode) {
+  return typeof error === "string" ? <ErrorText>{error}</ErrorText> : error;
+}
+
 function SettingsNoticeText({ notice, noticeRef }: { notice?: SettingsNotice | null; noticeRef?: RefObject<HTMLParagraphElement | null> }) {
   // 상태 영역은 항상 두어 처음 나타나는 문구도 읽히게 하고, 오류는 별도 alert 요소로 새로 그린다.
   const error = notice?.tone === "error";
@@ -106,7 +111,7 @@ function SettingsNoticeText({ notice, noticeRef }: { notice?: SettingsNotice | n
       </p>
       {error ? (
         <p data-slot="settings-notice" data-tone="error" role="alert"
-          className="min-w-0 text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">{notice.message}</p>
+          className="min-w-0 text-[length:var(--text-kt-xs)] text-destructive break-keep wrap-anywhere">{errorNode(notice.message)}</p>
       ) : null}
     </>
   );
@@ -560,7 +565,7 @@ function ListError({ slot, error, fallback, loading, onRetry }: {
 }) {
   return (
     <AdminAlert variant="destructive" data-slot={slot}>
-      <AlertDescription>{error === true ? fallback : error}</AlertDescription>
+      <AlertDescription>{errorNode(error === true ? fallback : error)}</AlertDescription>
       {onRetry ? (
         <AlertActions>
           <AdminButton type="button" size="sm" variant="outline" loading={loading} onClick={onRetry}>다시 시도</AdminButton>
@@ -914,6 +919,7 @@ export function PublicApiKeyPanel({
 export {
   SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
 } from "./settings-management.js";
+import { ErrorText } from "./request-id-note.js";
 
 export function IssuedMcpToken({ value, onDismiss, testId }: {
   value: string; onDismiss: () => void; testId?: string;
@@ -961,7 +967,7 @@ export function SettingsBoundary({
   loadingFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{loadingMessage}</p>,
   deniedFallback = <p role="status" className="m-0 text-sm text-muted-foreground">{deniedMessage}</p>,
   errorFallback = <div role="alert" className="grid justify-items-start gap-2 text-sm">
-    <p className="m-0">{errorMessage}</p>
+    <p className="m-0"><ErrorText>{errorMessage}</ErrorText></p>
     {validSettingsSession(sessionKey) && onRetry && <AdminButton type="button" variant="outline" size="sm" onClick={onRetry}>{retryLabel}</AdminButton>}
   </div>,
 }: SettingsBoundaryProps) {

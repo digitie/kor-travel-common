@@ -10,6 +10,8 @@ import { AdminButton } from "./admin-feedback.js";
 import { useOpsQuery } from "./ops-query.js";
 import { Input } from "./input.js";
 import { cn } from "./utils.js";
+import { ErrorText } from "./request-id-note.js";
+import { thrownMessage, thrownRequestId, withRequestId } from "./request-id.js";
 
 const GROUPS = {
   general: "일반 설정", providers: "연동 설정", storage: "파일 관리", backup: "백업",
@@ -91,6 +93,8 @@ type Runner = (id: string, signal: AbortSignal) => Promise<unknown>;
 function CheckRow({ check, run }: { check: Check; run: Runner }) {
   const flight = useRef<AbortController | null>(null);
   const [state, setState] = useState("점검 전");
+  /** 앱이 던진 오류의 문구와 요청 번호. */
+  const [reason, setReason] = useState<string | null>(null);
   const pending = state === "점검 중";
   useEffect(() => () => { flight.current?.abort(); flight.current = null; }, []);
   async function start() {
@@ -98,6 +102,7 @@ function CheckRow({ check, run }: { check: Check; run: Runner }) {
     const request = new AbortController();
     flight.current = request;
     setState("점검 중");
+    setReason(null);
     const timer = setTimeout(() => {
       if (request !== flight.current) return;
       flight.current = null;
@@ -108,8 +113,12 @@ function CheckRow({ check, run }: { check: Check; run: Runner }) {
       const data = checkResponse.parse(await run(check.id, request.signal));
       if (data.id !== check.id) throw new Error();
       if (request === flight.current) setState(STATUS[data.status] + " · " + Math.round(data.elapsed_ms) + " ms");
-    } catch {
-      if (request === flight.current) setState("점검 실패");
+    } catch (error) {
+      if (request === flight.current) {
+        const requestId = thrownRequestId(error);
+        setState("점검 실패");
+        setReason(thrownMessage(error) ?? (requestId && withRequestId("점검 결과를 받지 못했습니다.", requestId)));
+      }
     } finally {
       clearTimeout(timer);
       if (request === flight.current) {
@@ -123,6 +132,7 @@ function CheckRow({ check, run }: { check: Check; run: Runner }) {
     <span role="status" className="text-sm tabular-nums">{state}</span>
     <AdminButton type="button" variant="outline" loading={pending} aria-label={check.label + " 점검"}
       onClick={() => void start()}>점검</AdminButton>
+    {reason && <p role="alert" className="m-0 basis-full text-xs text-destructive"><ErrorText>{reason}</ErrorText></p>}
   </li>;
 }
 
