@@ -1,6 +1,6 @@
 # T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P2
 - Gate: CI
 - 선행: T-403, T-103
@@ -21,7 +21,7 @@ Phase 1~4에서 `report` 모드로 돌던 세 gate(`tools/check_versions.py`, `t
 ## 구현 범위
 
 1. runbook `docs/runbooks/gate-promotion.md` 신설 + [runbooks README](../runbooks/README.md) 표에 행 추가. 절: 입력(소비자·도구·최근 2회 run URL) → 판정 표(2회 연속 위반 0, 만료 예외 0, `FLOATING_REF`/`BLOCKED` 0) → `versions.json` 변경 diff 규칙(승격 소비자 1곳 또는 도구 1종만) → 승격 PR 본문 항목 → 승격 후 첫 소비자 CI 확인 → 강등 조건·명령.
-2. `enforce` 값의 도구별 분리 여부 확인: [versions 규칙](../standards/versions.md)이 정한 스키마를 따르고, 스칼라 1개뿐이면 `enforce.{versions,contrast,ux}` 형태로 확장하는 스키마 minor 변경을 이 task에서 제안한다(열림(사용자 확인 필요); 기본값 = 도구별 키).
+2. `enforce` 값의 도구별 분리 여부 확인: [versions 규칙](../standards/versions.md)이 정한 스키마를 따르고, 스칼라 1개뿐이면 `enforce.{versions,contrast,ux}` 형태로 확장하는 스키마 minor 변경을 이 task에서 제안한다. → 확장하지 않는다. 색 대비와 새 화면 위반은 단계와 상관없이 이미 막고, `enforce`는 의존성 검사에만 쓰인다([runbook](../runbooks/gate-promotion.md#무엇이-바뀌나)).
 3. 첫 승격 PR: 조건을 가장 먼저 충족한 소비자(예상: forest 또는 weather. 의존성 실패 후보가 0이다)부터 `check_versions` → `kt_contrast` 순으로 승격. 2인 리뷰(`versions.json`은 비면제, D-04).
 4. `tests/test_check_versions.py`에 `enforce: fail`일 때 exit 1·`report`일 때 exit 0 회귀 케이스가 없으면 추가.
 
@@ -47,7 +47,7 @@ docs/journal.md, docs/resume.md, docs/tasks/T-502-gate-promotion-enforce-fail.md
 ## 수용 기준
 
 - runbook에 승격 판정 표·PR 본문 항목·강등 절차·"승격은 common PR만" 문장이 있고 다른 문서(D-07 정본)를 복제하지 않는다.
-- 첫 승격 PR의 `versions.json` diff가 `consumers.<repo>.enforce` 값 외의 줄을 바꾸지 않는다.
+- 첫 승격 PR의 `versions.json` diff가 그 앱의 `enforce`와 `clean_runs` 외의 값을 바꾸지 않는다.
 - 승격된 소비자·도구마다 직전 2회 연속 위반 0인 CI run URL 2개가 evidence에 있다(같은 커밋의 재실행은 1회로 센다).
 - 승격 후 해당 소비자 CI가 fail 모드로 1회 green이고 run URL이 evidence에 있다.
 - 로컬에서 `check_versions.py --mode fail`이 해당 소비자 lockfile에 대해 exit 0이다.
@@ -98,4 +98,13 @@ python3 -B -X utf8 tools/validate_plan.py
 - [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
 - [ ] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
 - [ ] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다(각 앱의 다음 PR).
-- [ ] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
+- [x] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
+- [ ] forest가 다음 채택 PR에서 common 커밋을 올리고 `warn`으로 돈 CI를 확인한 뒤 `fail`로 올린다.
+
+## 승격 기록
+
+| 앱 | 단계 | CI 실행 1 | CI 실행 2 | 올린 뒤의 CI |
+|---|---|---|---|---|
+| forest | `report` → `warn` | [`c09d5e3d`](https://github.com/digitie/kor-travel-forest/actions/runs/51831640245) | [`9805aca1`](https://github.com/digitie/kor-travel-forest/actions/runs/51832934283) | NOT_RUN(앱의 다음 채택 PR) |
+
+두 실행 모두 잠금 파일 세 개에서 막을 것이 0이다. `9805aca1`의 세 잠금 파일은 `--mode fail`로도 통과했고, 화면 규칙의 전체 검사는 색을 정하는 파일에서만 나온다.

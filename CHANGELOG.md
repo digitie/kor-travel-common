@@ -1,3 +1,7 @@
+## 앱의 검사 단계 (2026-12-26)
+
+패키지는 바뀌지 않았다. forest의 의존성 검사를 `report`에서 `warn`으로 올렸다. 앱이 common 커밋을 올릴 때부터 쓰인다([절차](docs/runbooks/gate-promotion.md)).
+
 ## UI · tokens · toast 1.14.0 · Python 1.16.0
 
 1.13.1과 1.15.0을 앱에 넣으며 찾은 것을 모았다([T-533](docs/tasks/T-533-next-ui-py.md)). 화면과 Python을 한 번에 올린다. 한쪽만 올리면 주기 바꾸기 창과 수집 목록이 계산 중인 답을 바르게 보이지 않는다. 앱의 채택 PR에서 시험하고 발행한다(제작 기록: [UI](docs/evidence/releases/ops-console-ui-1.14.0-catalog.md), [Python](docs/evidence/releases/py-1.16.0.md)).

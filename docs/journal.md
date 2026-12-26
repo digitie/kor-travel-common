@@ -1,3 +1,7 @@
+## 2026-12-26 — forest의 의존성 검사를 warn으로
+
+서로 다른 커밋의 CI 실행 두 개에서 막을 것이 0인 것을 확인하고 한 단계 올렸다([T-502](tasks/T-502-gate-promotion-enforce-fail.md#승격-기록)). 단계를 올리고 되돌리는 [절차](runbooks/gate-promotion.md)를 적었다.
+
 ## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행 준비
 
 여덟 앱이 고정한 커밋과 묶음의 해시를 후보와 대조하고 [제작 기록](evidence/releases/ops-console-ui-1.14.0-catalog.md#발행-전-시험)에 적었다.

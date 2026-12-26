@@ -2256,7 +2256,8 @@
       ]
     },
     "kor-travel-forest": {
-      "enforce": "report",
+      "enforce": "warn",
+      "clean_runs": 2,
       "aliases": [
         "forest"
       ],
