@@ -16,7 +16,22 @@ Python은 새로 만들지 않고 [1.17.0](py-1.17.0.md)을 그대로 쓴다. �
 
 ## 발행 전 시험
 
-앱의 채택 PR에서 이 제작본과 Python 1.17.0을 함께 시험한다. 앱 시험은 모두 NOT_RUN이다. 여덟 앱의 시험과 배포가 끝난 뒤 태그와 Release를 만든다.
+여덟 앱의 채택 PR에서 이 제작본과 Python 1.17.0을 함께 시험했다. 아래 수치는 병합된 PR의 GitHub 검사 결과다.
+
+| 채택 PR | 병합 커밋 | 통과 | 건너뜀 |
+|---|---|---:|---:|
+| [concierge #380](https://github.com/digitie/kor-travel-concierge/pull/380) | `b2689b4b` | 5 | 0 |
+| [docker-manager #790](https://github.com/digitie/kor-travel-docker-manager/pull/790) | `aa25fc61` | 12 | 0 |
+| [forest #62](https://github.com/digitie/kor-travel-forest/pull/62) | `160c2dba` | 23 | 0 |
+| [geo #744](https://github.com/digitie/kor-travel-geo/pull/744) | `67ce6aaa` | 7 | 0 |
+| [map #1742](https://github.com/digitie/kor-travel-map/pull/1742) | `aa5a8bf9` | 16 | 0 |
+| [pinvi #982](https://github.com/digitie/pinvi/pull/982) | `e7278b46` | 31 | 3 |
+| [transport #485](https://github.com/digitie/kor-travel-transport/pull/485) | `a474af42` | 17 | 1 |
+| [weather #435](https://github.com/digitie/kor-travel-weather/pull/435) | `b87bec60` | 8 | 0 |
+
+## 발행
+
+여덟 앱의 배포 확인 후 제작 커밋에 태그를 달고 공개 파일을 다시 내려받아 대조한다. 1.15.0은 발행하지 않는다.
 
 고칠 일이 나오면 버전을 올려 새 커밋에서 묶음과 카탈로그를 다시 만든다.
 
