@@ -12,6 +12,22 @@ const places = Array.from({ length: 30 }, (_, i) => `장소 ${i + 1}`);
 
 const never = () => () => {};
 
+/** 지도 라이브러리가 넣는 축척과 여닫는 출처를 같은 이름과 크기로 둔다. */
+function MapLibraryControls({ scale }: { scale: boolean }) {
+  const [credit, setCredit] = useState(true);
+  return <div className="maplibregl-map"><div className="maplibregl-ctrl-bottom-right">
+        {scale && <div className="maplibregl-ctrl maplibregl-ctrl-scale" style={{ width: 118 }}>10 km</div>}
+        <div className={`maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact ${credit ? "maplibregl-compact-show" : ""}`}>
+          <button type="button" className="maplibregl-ctrl-attrib-button" aria-label="지도 출처" aria-expanded={credit} onClick={() => setCredit(!credit)} />
+          {credit && <div className="maplibregl-ctrl-attrib-inner">© 바탕지도 예시 기관 | 지도 라이브러리</div>}
+        </div>
+      </div></div>;
+}
+
+const MORE = ["수목원", "자연휴양림", "숲길", "치유의숲", "생태공원", "정원", "박물관"];
+/** 칩이 두 줄이 되게 더 두는 것. */
+const moreChips = (onPress: (name: string) => void) => MORE.map(name => <MapShellChip key={name} pressed mark={<MapDot color="var(--kt-brand)" />} onClick={() => onPress(name)}>{name}</MapShellChip>);
+
 /** 지도 자리에는 색만 칠한다. 배치, 겹치는 차례, 뒤로 가기, 초점을 본다. */
 export default function Page() {
   // 서버가 보낸 HTML에는 없다. 시험은 이 표시를 보고 누르거나 적기 시작한다.
@@ -20,7 +36,9 @@ export default function Page() {
   const notice = useSyncExternalStore(never, () => window.location.search.includes("notice"), () => false);
   // `?scale`이면 지도 라이브러리가 넣는 축척과 여닫는 출처를 같은 이름과 크기로 둔다.
   const scale = useSyncExternalStore(never, () => window.location.search.includes("scale"), () => false);
-  const [credit, setCredit] = useState(true);
+  // `?attribution`면 축척 없이 여닫는 출처만 둔다. `?chips`면 칩이 두 줄이 되게 여덟 개 둔다.
+  const attribution = useSyncExternalStore(never, () => window.location.search.includes("attribution"), () => false);
+  const chips = useSyncExternalStore(never, () => window.location.search.includes("chips"), () => false);
   const wide = useMediaQuery(MAP_SHELL_WIDE);
   const [on, setOn] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -35,7 +53,7 @@ export default function Page() {
   return <MapShell sheet={sheet} detailOpen={place !== undefined} panel={<>
     <MapShellTop title="예시 지도">
       <MapShellSearch label="장소 찾기" placeholder="장소 이름" value={query.text} resetKey={query.key} onClear={clear} onCommit={text => { setPlace(undefined); setQuery(last => ({ ...last, text })); }} />
-      {place === undefined && (wide || !query.text) && <MapShellChips label="종류"><MapShellChip pressed={on} mark={<MapDot color="var(--kt-brand)" />} onClick={() => setOn(!on)}>장소</MapShellChip></MapShellChips>}
+      {place === undefined && (wide || !query.text) && <MapShellChips label="종류"><MapShellChip pressed={on} mark={<MapDot color="var(--kt-brand)" />} onClick={() => setOn(!on)}>장소</MapShellChip>{chips && moreChips(setPressed)}</MapShellChips>}
     </MapShellTop>
     <MapShellBody>
       <MapListSheet label="이 화면의 장소" expanded={expanded} onExpandedChange={setExpanded} hidden={place !== undefined || query.text !== ""} onFrameChange={onFrameChange}
@@ -50,13 +68,7 @@ export default function Page() {
     <div className="kt-map-shell-map bg-kt-surface-muted" role="region" aria-label="지도" data-cover={cover} data-pressed={pressed} data-ready={ready || undefined}>
       <div data-testid="mark" className="absolute top-1/4 left-1/2"><MapMark label="2/5">가나다라</MapMark></div>
       <div data-testid="cluster" className="absolute top-1/4 left-1/4"><MapClusterMark count={120} /></div>
-      {scale ? <div className="maplibregl-map"><div className="maplibregl-ctrl-bottom-right">
-        <div className="maplibregl-ctrl maplibregl-ctrl-scale" style={{ width: 118 }}>10 km</div>
-        <div className={`maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact ${credit ? "maplibregl-compact-show" : ""}`}>
-          <button type="button" className="maplibregl-ctrl-attrib-button" aria-label="지도 출처" aria-expanded={credit} onClick={() => setCredit(!credit)} />
-          {credit && <div className="maplibregl-ctrl-attrib-inner">© 바탕지도 예시 기관 | 지도 라이브러리</div>}
-        </div>
-      </div></div> : <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>}
+      {scale || attribution ? <MapLibraryControls scale={scale} /> : <div data-testid="attribution" className="maplibregl-ctrl-bottom-right absolute h-6">© 예시</div>}
       <button type="button" className="kt-map-shell-locate" aria-label="내 위치로" onClick={() => setPressed("위치")}>◎</button>
       {notice && <BasemapNotice onRetry={() => setPressed("다시")} onDismiss={() => setPressed("닫기")} />}
     </div>

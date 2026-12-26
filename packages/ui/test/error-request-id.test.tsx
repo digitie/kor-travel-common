@@ -46,7 +46,7 @@ const shown: [string, ReactElement][] = [
   ["요청 타임라인", <RequestTimeline data={null} isError error={ERROR} />],
   ["표", <VirtualTable data={[]} columns={columns} isError error={new Error(ERROR)} />],
   ["Dagster 화면", <DagsterOperations snapshot={null} error={ERROR} onRefresh={noop} runUrl={String} scheduleUrl={String} />],
-  ["백업 이력", <BackupHistoryTable rows={[]} error={ERROR} />],
+  ["백업 이력", <BackupHistoryTable items={[]} error={ERROR} />],
 ];
 it.each(shown)("%s의 오류에서 요청 번호를 복사한다", async (_name, view) => {
   render(view);
@@ -54,7 +54,7 @@ it.each(shown)("%s의 오류에서 요청 번호를 복사한다", async (_name,
 });
 
 it("앱이 그린 오류 화면은 그대로 둔다", () => {
-  render(<><AuthEventTable error={<b>직접 그린 오류</b>} /><BackupHistoryTable rows={[]} error={<i>백업 오류</i>} /></>);
+  render(<><AuthEventTable error={<b>직접 그린 오류</b>} /><BackupHistoryTable items={[]} error={<i>백업 오류</i>} /></>);
   expect(screen.getByText("직접 그린 오류").tagName).toBe("B");
   expect(screen.getByText("백업 오류").tagName).toBe("I");
 });
