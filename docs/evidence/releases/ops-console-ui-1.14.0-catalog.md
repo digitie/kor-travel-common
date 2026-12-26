@@ -1,6 +1,6 @@
-# UI·tokens·toast 1.14.0 후보 제작 기록
+# UI·tokens·toast 1.14.0 제작 기록
 
-main `5c0c9b51655e06290fd283132fae2468b701a2de`([#353](https://github.com/digitie/kor-travel-common/pull/353) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 이 카탈로그의 병합 커밋이다. 태그와 Release는 아직 없다. Python은 같은 커밋에서 만든 [1.16.0](py-1.16.0.md)을 함께 쓴다.
+main `5c0c9b51655e06290fd283132fae2468b701a2de`([#353](https://github.com/digitie/kor-travel-common/pull/353) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 [카탈로그 #354](https://github.com/digitie/kor-travel-common/pull/354)의 `b021bf742e74e126792864dd6e6c938caea79df2`이다. Python은 같은 커밋에서 만든 [1.16.0](py-1.16.0.md)을 함께 쓴다.
 
 [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/51786966989/artifacts/17850140436)이다. ZIP SHA-256은 `89457aa2e590a0fc396eb66bba2d3dd32fe28c21195e073def10643470901e5a`이고, 같은 이미지에서 이 커밋을 새로 받아 만든 세 파일과 바이트까지 같다.
 
@@ -14,9 +14,15 @@ main `5c0c9b51655e06290fd283132fae2468b701a2de`([#353](https://github.com/digiti
 
 ## 발행 전 시험
 
-앱의 채택 PR에서 이 제작본과 Python 1.16.0을 함께 시험한다. 앱 시험은 모두 NOT_RUN이다. 통과하고 적어도 한 앱이 운영에서 정상인 것을 본 뒤 태그와 Release를 만든다.
+여덟 앱의 채택 PR에서 이 제작본과 Python 1.16.0을 함께 시험했다. CI가 모두 통과했고, 발행을 막는 문제는 나오지 않았다. 시험한 내용은 각 PR에 있다: [Geo #740](https://github.com/digitie/kor-travel-geo/pull/740), [Forest #61](https://github.com/digitie/kor-travel-forest/pull/61), [Manager #788](https://github.com/digitie/kor-travel-docker-manager/pull/788), [Map #1738](https://github.com/digitie/kor-travel-map/pull/1738), [PinVi #978](https://github.com/digitie/pinvi/pull/978), [Concierge #378](https://github.com/digitie/kor-travel-concierge/pull/378), [Weather #432](https://github.com/digitie/kor-travel-weather/pull/432), [Transport #481](https://github.com/digitie/kor-travel-transport/pull/481).
 
-고칠 일이 나오면 버전을 올려 새 커밋에서 묶음과 카탈로그를 다시 만든다.
+여덟 앱이 고정한 제작 커밋, 정책 커밋, 들어 있는 묶음 파일의 해시를 이 기록과 대조했고 모두 같다. Map과 PinVi는 toast를 쓰지 않아 두 묶음만 넣었다. Manager는 Python 파일을 사본으로 두며, 사본도 제작 커밋의 파일과 같다.
+
+쓰면서 찾은 것은 [다음 버전](../../tasks/T-534-next-ui-py.md)에서 고친다.
+
+## 발행
+
+제작 커밋에 annotated tag `tokens-v1.14.0`, `toast-v1.14.0`, `ui-v1.14.0`을 달고 위 CI 제작본을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
 
 ## 적용 전 확인
 
