@@ -276,8 +276,8 @@ test.describe("좁은 화면과 큰 글자에서 긴 이름, 닫기, 본문이 �
     const [box, body, title, close] = [root, root.querySelector('[data-slot="detail-sheet-body"], [data-slot="map-detail-body"]')!, root.querySelector(".kt-detail-sheet-title, .kt-map-detail-heading")!, el].map(node => node.getBoundingClientRect());
     return { body: Math.min(box.bottom, body.bottom, innerHeight) - Math.max(box.top, body.top), title: title.width, close: Math.min(close.width, close.height), right: close.right };
   });
-  for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) for (const size of [100, 150, 200]) test(`${width}px ${size}%`, async ({ page, browserName }) => {
-    await page.setViewportSize({ width, height });
+  for (const [width, tall] of [[320, 640], [360, 740], [390, 844]] as const) for (const size of [100, 150, 200]) test(`${width}px ${size}%`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width, height: tall });
     for (const path of ["/sheet-swipe-contracts/map?labeled&long", "/sheet-swipe-contracts/map?labeled&long&back", "/map-workspace?labeled&long"]) {
       const overlay = path.startsWith("/map-workspace"), name = overlay ? "상세 닫기" : "닫기";
       await page.goto(path);
