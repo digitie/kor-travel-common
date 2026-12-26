@@ -19,11 +19,13 @@
 
 조건은 [versions 규칙 §3.5](../standards/versions.md)를 따른다. `report`에서 `warn`으로 갈 때도, `warn`에서 `fail`로 갈 때도 지금 단계로 돈 CI 실행이 두 번 이어서 깨끗해야 한다. PR의 마지막 커밋과 그 병합 커밋은 내용이 같으면 한 번으로 센다(`git rev-parse <커밋>^{tree}`로 견준다).
 
-채택 검사의 로그에는 잠금 파일마다 한 줄이 나온다. forest는 `Common adoption`의 `dependencies` job에 있다.
+채택 검사의 로그에는 잠금 파일마다 한 줄이 나온다. forest는 `Common adoption`의 `dependencies` job에 있다. `policy-check`를 부르는 앱은 `policy / check` job에서 접힌 묶음 "통과: 공통 적용"을 편다.
 
 ```text
 backend/uv.lock backend mode=report {'OK': 9, 'BELOW_FLOOR': 0, 'ABOVE_MAX': 0, 'NOT_RECOMMENDED': 11, …}
 ```
+
+`mode=`가 없으면 앱이 고정한 common 커밋이 이 출력보다 앞선 것이다. 그때는 그 커밋의 `versions.json`에서 단계를 본다.
 
 아래가 모두 0이어야 한다.
 

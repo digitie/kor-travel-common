@@ -12,7 +12,7 @@ Phase 1~4에서 `report` 모드로 돌던 세 gate(`tools/check_versions.py`, `t
 ## 고정 결정
 
 - 모드 3단 `report → warn → fail`, 승격 권한은 common `versions.json`이 소유하고 앱 자율 선언은 기각: 브리프 D-07·D-30, ADR-008([ADR 색인](../adr/README.md)), [versions 규칙](../standards/versions.md).
-- 승격 조건 = 해당 소비자 report 2회 연속 위반 0(D-07). `FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 report 모드에서도 `::error::` 주석.
+- 승격 조건 = 지금 단계로 돈 해당 소비자의 CI가 2회 연속 위반 0(D-07, [versions 규칙 §3.5](../standards/versions.md)). `FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 report 모드에서도 `::error::` 주석.
 - `kt_contrast`는 report 기본 + 앱 `contrast-baseline.json`(미달 쌍 + `until`), 승격 후에도 **신규 미달만** fail: 브리프 D-12, [design-tokens 규칙](../standards/design-tokens.md).
 - `ux_lint`는 채택 시점부터 `--base <sha>` diff-based fail + 전체 report(D-13·D-30). 이 task에서의 승격 대상은 "전체 report에 남은 위반을 모두 없앤 뒤 전체 fail 전환" 판정이다(지금 건수는 아래 "2026-12-25 — 앱별 위반 수"): [ux-guide](../standards/ux-guide.md).
 - 소비자 워크플로는 common 재사용 워크플로를 태그/SHA로 호출하고 job `name:`을 유지(D-18); 단계는 common 레지스트리 값으로만 바꾸고, 앱이 고정한 common 커밋을 올릴 때 쓰인다.
@@ -97,7 +97,7 @@ python3 -B -X utf8 tools/validate_plan.py
 - [x] `check_versions`가 workflow의 여러 줄 문자열, constraints 파일, `.nvmrc`를 읽게 한다.
 - [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
 - [ ] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
-- [ ] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다(각 앱의 다음 PR).
+- [x] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다. 세 앱의 main CI에서 `policy / check`의 "공통 적용"이 도는 것을 확인했다.
 - [x] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
 - [ ] forest가 다음 채택 PR에서 common 커밋을 올린 뒤, `warn`으로 두 번 이어서 통과하면 `fail`로 올린다.
 
