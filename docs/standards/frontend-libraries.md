@@ -30,9 +30,9 @@ Weather·Transport가 함께 사용하는 `echarts`·`motion`도 정확 버전 �
 |---|---|
 | @axe-core/playwright | 4.14.1 |
 | @hookform/resolvers | 7.0.25 |
-| @kor-travel/toast | 1.15.0 |
-| @kor-travel/tokens | 1.15.0 |
-| @kor-travel/ui | 1.15.0 |
+| @kor-travel/toast | 1.15.1 |
+| @kor-travel/tokens | 1.15.1 |
+| @kor-travel/ui | 1.15.1 |
 | @next/eslint-plugin-next | 16.5.3 |
 | @playwright/test | 1.66.1 |
 | @radix-ui/react-focus-scope | 1.3.1+kortravel.fix.2 |

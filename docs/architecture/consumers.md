@@ -473,9 +473,9 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 - 고속도로 돌발의 색 번호가 `P-01`로 바뀌었다. transport는 관리 화면에 따로 적은 색 번호와 시험을, PinVi는 시험 자료를 고친다.
 - 배포한 migration이 있는 앱은 `policy.toml`에 `[[deployed]]`를 적는다([절차](../runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)).
 
-### UI 1.15.0에서 더할 것
+### UI 1.15.1에서 더할 것
 
-바뀐 점 전체는 [변경 기록](../../CHANGELOG.md)의 1.15.0 절에 있다. 아래는 앱이 고치는 것이다.
+바뀐 점 전체는 [변경 기록](../../CHANGELOG.md)의 1.15.1과 1.15.0 절에 있다. 아래는 앱이 고치는 것이다.
 
 - UI·tokens·toast와 Python 1.17.0을 한 PR에서 함께 올린다. DB와 저장하는 값은 바뀌지 않는다.
 - OpenAPI 사본과 TypeScript 타입을 저장소에 둔 앱은 둘을 다시 만든다. 수집 화면의 503과 409가 늘었고 서버의 답은 같다.

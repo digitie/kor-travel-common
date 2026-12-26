@@ -1,5 +1,7 @@
 # UI·tokens·toast 1.15.0 후보 제작 기록
 
+이 후보는 정식으로 발행하지 않는다. 글자를 키운 좁은 화면의 상세를 고친 UI 1.15.1로 대신한다. Python 1.17.0은 그대로 쓴다.
+
 main `0f6a57c7c04ab7e2afd30380aafa5a2bf91f8ddf`([#360](https://github.com/digitie/kor-travel-common/pull/360) 병합본)에서 제작했다. 소비 앱의 정책과 gate 기준은 이 카탈로그의 병합 커밋이다. 태그와 Release는 아직 없다. Python은 같은 커밋에서 만든 [1.17.0](py-1.17.0.md)을 함께 쓴다.
 
 [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/51894641704/artifacts/17892027037)이다. ZIP SHA-256은 `63201b6b5f0f67bd29e05d90e17fbb85203010b637513485ec245aebd250e790`이고, 같은 이미지에서 이 커밋을 새로 받아 만든 세 파일과 바이트까지 같다.

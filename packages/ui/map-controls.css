@@ -79,6 +79,12 @@
 /* "닫기"를 함께 적는 모양. detail-sheet.css의 상세와 같다. 작업면의 44px 고정 폭보다 우선한다. */
 .kt-map-detail .kt-map-detail-header > button[data-labeled] { gap: .25rem; width: auto; min-width: 0; max-width: none; height: auto; min-height: 44px; max-height: none; padding: 0 .875rem 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 600 var(--text-kt-sm)/1.5 var(--kt-font-sans); white-space: nowrap; }
 .kt-map-detail .kt-map-detail-header > button[data-labeled] svg { width: 1.25rem; height: 1.25rem; }
+/* 글자를 키워 머리글이 좁아지면 글자를 숨긴다. detail-sheet.css와 같은 일이고, 이 상세는 폭이 좁아 기준만 작다. */
+.kt-map-detail-header { container: kt-detail-head / inline-size; }
+@container kt-detail-head (max-width: 13rem) {
+  .kt-map-detail .kt-map-detail-header > button[data-labeled] { min-width: 44px; padding: 0; }
+  .kt-map-detail .kt-map-detail-header > button[data-labeled] > span { display: none; }
+}
 /* 옆의 접기 단추와 한 줄 제목을 닫기의 높이에 맞춘다. */
 .kt-map-detail-header:has(> [data-labeled]) > button { min-width: 44px; min-height: 44px; }
 .kt-map-detail-header:has(> [data-labeled]) > .kt-map-detail-heading { align-self: center; }

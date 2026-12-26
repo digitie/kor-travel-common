@@ -27,6 +27,8 @@ import {
   OPS_LOG_SOURCES,
 } from "./ops-explorer-model.js";
 import { formatKst } from "./ops-time-format.js";
+import { ErrorText } from "./request-id-note.js";
+import { thrownRequestId, withRequestId } from "./request-id.js";
 import {
   logClock,
   safeRecord,
@@ -63,7 +65,7 @@ function useLogs(query: OpsLogQuery, load: OpsLogConsoleProps["loadLogs"]) {
   if (result.loading) return undefined;
   const { error } = result;
   const limited = !!error && typeof error === "object" && "code" in error && error.code === "LOG_SEARCH_LIMIT";
-  return { response: result.data ?? null, limited, retry: result.retry };
+  return { response: result.data ?? null, limited, requestId: thrownRequestId(error), retry: result.retry };
 }
 
 function Row({ row, selected, pick, day }: { row: OpsLogRecord; selected: boolean; pick: () => void; day?: string }) {
@@ -217,6 +219,7 @@ export function OpsLogConsole({
         <LogList
           result={result}
           limited={current?.limited}
+          requestId={current?.requestId}
           searchLimitNote={searchLimitNote}
           chosen={chosen}
           previous={previous}
@@ -376,6 +379,7 @@ function Filters({
 
 function LogList({
   limited,
+  requestId,
   searchLimitNote,
   result,
   chosen,
@@ -387,6 +391,7 @@ function LogList({
 }: {
   result: OpsEnvelope<OpsConsoleLogs> | null | undefined;
   limited?: boolean;
+  requestId?: string | null;
   searchLimitNote?: string;
   chosen?: OpsLogRecord;
   previous: State["previous"];
@@ -419,7 +424,7 @@ function LogList({
         </div>
       ) : result === null ? (
         <div className="empty" role="alert">
-          {failureMessage(limited, searchLimitNote)}
+          {limited ? searchLimitMessage(searchLimitNote) : <ErrorText>{withRequestId("로그를 불러오지 못했습니다.", requestId)}</ErrorText>}
           <button type="button" className="btn" onClick={retry}>
             다시 조회
           </button>
@@ -492,8 +497,7 @@ function emptyMessage(meta: OpsEnvelope<OpsConsoleLogs>["meta"]) {
     : "조건에 맞는 기록이 없습니다.";
 }
 
-function failureMessage(limited?: boolean, note?: string) {
-  if (!limited) return "로그를 불러오지 못했습니다.";
+function searchLimitMessage(note?: string) {
   return note || "검색 한도에 도달했습니다. 기간을 줄이거나 조건을 좁혀 주세요.";
 }
 
@@ -519,7 +523,7 @@ function LogNotices({
         <div role="status" className="notice">
           {page?.next_cursor
             ? "검색 한도에 도달했습니다. 다음 페이지에서 검색을 이어갈 수 있습니다."
-            : failureMessage(true, searchLimitNote)}
+            : searchLimitMessage(searchLimitNote)}
         </div>
       )}
       {isPartialSources(result?.meta.sources?.filter((s) => s.reason !== "LOG_SEARCH_LIMIT")) && (

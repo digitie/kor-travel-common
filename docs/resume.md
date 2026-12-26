@@ -1,6 +1,6 @@
 ## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0 후보
 
-[#360](https://github.com/digitie/kor-travel-common/pull/360)으로 만들었다([T-534](tasks/T-534-next-ui-py.md)). [UI 1.15.0](evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](evidence/releases/py-1.17.0.md) 후보의 제작본을 확인했다. 다음은 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
+[#360](https://github.com/digitie/kor-travel-common/pull/360)으로 만들었다([T-534](tasks/T-534-next-ui-py.md)). [UI 1.15.0](evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](evidence/releases/py-1.17.0.md) 후보의 제작본을 확인했다. 앱에 넣으며 찾은 것을 고쳐 UI 1.15.1을 만들고 있다. 1.15.0은 발행하지 않는다. 다음은 1.15.1을 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
 
 ## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행
 

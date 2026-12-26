@@ -270,6 +270,47 @@ test("글자를 적은 닫기 단추는 두 상세에서 모양이 같고, 글�
   }
 });
 
+test.describe("좁은 화면과 큰 글자에서 긴 이름, 닫기, 본문이 함께 보인다", () => {
+  const measure = (page: Page, name: string) => button(page, name).evaluate(el => {
+    const root = el.closest('[data-slot="detail-sheet"], [data-slot="map-detail-overlay"]')!;
+    const [box, body, title, close] = [root, root.querySelector('[data-slot="detail-sheet-body"], [data-slot="map-detail-body"]')!, root.querySelector(".kt-detail-sheet-title, .kt-map-detail-heading")!, el].map(node => node.getBoundingClientRect());
+    return { body: Math.min(box.bottom, body.bottom, innerHeight) - Math.max(box.top, body.top), title: title.width, close: Math.min(close.width, close.height), right: close.right };
+  });
+  for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) for (const size of [100, 150, 200]) test(`${width}px ${size}%`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/sheet-swipe-contracts/map?labeled&long", "/sheet-swipe-contracts/map?labeled&long&back", "/map-workspace?labeled&long"]) {
+      const overlay = path.startsWith("/map-workspace"), name = overlay ? "상세 닫기" : "닫기";
+      await page.goto(path);
+      await page.addStyleTag({ content: `:root { font-size: ${size}%; }` });
+      if (!overlay) { await button(page, "상세 열기").click(); await risen(page); }
+      const word = button(page, name).getByText("닫기", { exact: true });
+      if (size === 100) await expect(word, path).toBeVisible();
+      if (size === 200) await expect(word, path).toBeHidden();
+      const seen = await measure(page, name);
+      expect(seen.body, `${path} 본문`).toBeGreaterThanOrEqual(80);
+      expect(seen.title, `${path} 이름`).toBeGreaterThanOrEqual(80);
+      expect(seen.close, `${path} 닫기`).toBeGreaterThanOrEqual(44);
+      expect(seen.right, `${path} 닫기`).toBeLessThanOrEqual(width);
+      if (overlay) continue;
+      // 펼치면 이름을 끝까지 읽을 수 있고 본문도 남는다.
+      await (await finger(page, browserName)).swipe(await middle(page, "head"), 0, -200);
+      await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+      await height(page);
+      const full = await measure(page, name);
+      expect(full.body, `${path} 펼친 본문`).toBeGreaterThanOrEqual(150);
+      const title = page.locator(".kt-detail-sheet-title");
+      const hidden = () => title.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+      if (await hidden() <= 1 || browserName !== "chromium") continue;
+      // 이름만 스크롤되고 시트는 그대로다. 스크롤한 이름을 아래로 끌면 시트가 닫히지 않고 이름이 돌아온다.
+      const at = await title.evaluate(el => { const box = el.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.bottom - 20 }; });
+      for (let i = 0; i < 6 && await hidden() > 1; i++) await (await finger(page, browserName)).swipe(at, 0, -150);
+      expect(await hidden(), `${path} 이름의 끝`).toBeLessThanOrEqual(1);
+      await (await finger(page, browserName)).swipe({ x: at.x, y: at.y - 100 }, 0, 60);
+      await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+    }
+  });
+});
+
 test("체크박스를 누른 뒤에도 시트를 민다", async ({ page, browserName }) => {
   await open(page, "펼치는 시트");
   const touch = await finger(page, browserName);
