@@ -283,14 +283,15 @@ test.describe("좁은 화면과 큰 글자에서 긴 이름, 닫기, 본문이 �
       await page.goto(path);
       await page.addStyleTag({ content: `:root { font-size: ${size}%; }` });
       if (!overlay) { await button(page, "상세 열기").click(); await risen(page); }
-      const word = button(page, name).getByText("닫기", { exact: true });
-      if (size === 100) await expect(word, path).toBeVisible();
-      if (size === 200) await expect(word, path).toBeHidden();
       const seen = await measure(page, name);
       expect(seen.body, `${path} 본문`).toBeGreaterThanOrEqual(80);
       expect(seen.title, `${path} 이름`).toBeGreaterThanOrEqual(80);
       expect(seen.close, `${path} 닫기`).toBeGreaterThanOrEqual(44);
       expect(seen.right, `${path} 닫기`).toBeLessThanOrEqual(width);
+      // 보통 크기에서는 글자가 보이고, 크게 키우면 X만 남는다.
+      const word = await button(page, name).evaluate(el => (el as HTMLElement).innerText.trim());
+      if (size === 100) expect(word, `${path} 글자`).toBe("닫기");
+      if (size === 200) expect(word, `${path} 글자`).toBe("");
       if (overlay) continue;
       // 펼치면 이름을 끝까지 읽을 수 있고 본문도 남는다.
       await (await finger(page, browserName)).swipe(await middle(page, "head"), 0, -200);
