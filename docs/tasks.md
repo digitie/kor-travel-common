@@ -57,7 +57,7 @@
 | [T-025](tasks/T-025-decouple-embedded-policy.md) | READY | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 | T-023, T-024 |
 | [T-108](tasks/T-108-playwright-baseline.md) | READY | P1 | templates/playwright.baseline.ts(6폭 스크린샷) + 기준선 캡처 절차(consumer-adoption 절) | 없음 |
 | [T-012](tasks/T-012-collect-manifests.md) | READY | P2 | tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신 | T-010, T-011 |
-| [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | READY | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
+| [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | IN_PROGRESS | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
 | [T-314](tasks/T-314-reconciliation-sensor-consumer-cursor.md) | READY | P3 | 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 | 없음 |
 | [T-418](tasks/T-418-map-ui-reexport-shims.md) | READY | P3 | map: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
 | [T-437](tasks/T-437-transport-ui-reexport-shims.md) | READY | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |

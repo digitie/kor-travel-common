@@ -1,6 +1,6 @@
 # T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P2
 - Gate: CI
 - 선행: T-403, T-103
@@ -12,16 +12,16 @@ Phase 1~4에서 `report` 모드로 돌던 세 gate(`tools/check_versions.py`, `t
 ## 고정 결정
 
 - 모드 3단 `report → warn → fail`, 승격 권한은 common `versions.json`이 소유하고 앱 자율 선언은 기각: 브리프 D-07·D-30, ADR-008([ADR 색인](../adr/README.md)), [versions 규칙](../standards/versions.md).
-- 승격 조건 = 해당 소비자 report 2회 연속 위반 0(D-07). `FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 report 모드에서도 `::error::` 주석.
+- 승격 조건 = 지금 단계로 돈 해당 소비자의 CI가 2회 연속 위반 0(D-07, [versions 규칙 §3.5](../standards/versions.md)). `FLOATING_REF`·`BLOCKED`·`EXEMPT_EXPIRED`는 report 모드에서도 `::error::` 주석.
 - `kt_contrast`는 report 기본 + 앱 `contrast-baseline.json`(미달 쌍 + `until`), 승격 후에도 **신규 미달만** fail: 브리프 D-12, [design-tokens 규칙](../standards/design-tokens.md).
 - `ux_lint`는 채택 시점부터 `--base <sha>` diff-based fail + 전체 report(D-13·D-30). 이 task에서의 승격 대상은 "전체 report에 남은 위반을 모두 없앤 뒤 전체 fail 전환" 판정이다(지금 건수는 아래 "2026-12-25 — 앱별 위반 수"): [ux-guide](../standards/ux-guide.md).
-- 소비자 워크플로는 common 재사용 워크플로를 태그/SHA로 호출하고 job `name:`을 유지(D-18); 승격은 소비자 워크플로 수정 없이 common 레지스트리 값만 바꿔 전파된다.
+- 소비자 워크플로는 common 재사용 워크플로를 태그/SHA로 호출하고 job `name:`을 유지(D-18); 단계는 common 레지스트리 값으로만 바꾸고, 앱이 고정한 common 커밋을 올릴 때 쓰인다.
 - 근거: `docs/survey/cross/version-matrix.md` §7.4(봇 없이 "격차를 실패가 아닌 보고로" 내는 단계가 선행), `docs/survey/inventory/kor-travel-docker-manager.md` §8-18·19(fail-close 레지스트리 선례), 판정 보고서 `docs/plan/design-panel/judge-directive-fidelity.md` O12.
 
 ## 구현 범위
 
 1. runbook `docs/runbooks/gate-promotion.md` 신설 + [runbooks README](../runbooks/README.md) 표에 행 추가. 절: 입력(소비자·도구·최근 2회 run URL) → 판정 표(2회 연속 위반 0, 만료 예외 0, `FLOATING_REF`/`BLOCKED` 0) → `versions.json` 변경 diff 규칙(승격 소비자 1곳 또는 도구 1종만) → 승격 PR 본문 항목 → 승격 후 첫 소비자 CI 확인 → 강등 조건·명령.
-2. `enforce` 값의 도구별 분리 여부 확인: [versions 규칙](../standards/versions.md)이 정한 스키마를 따르고, 스칼라 1개뿐이면 `enforce.{versions,contrast,ux}` 형태로 확장하는 스키마 minor 변경을 이 task에서 제안한다(열림(사용자 확인 필요); 기본값 = 도구별 키).
+2. `enforce` 값의 도구별 분리 여부 확인: [versions 규칙](../standards/versions.md)이 정한 스키마를 따르고, 스칼라 1개뿐이면 `enforce.{versions,contrast,ux}` 형태로 확장하는 스키마 minor 변경을 이 task에서 제안한다. → 확장하지 않는다. 색 대비와 새 화면 위반은 단계와 상관없이 이미 막고, `enforce`는 의존성 검사에만 쓰인다([runbook](../runbooks/gate-promotion.md#무엇이-바뀌나)).
 3. 첫 승격 PR: 조건을 가장 먼저 충족한 소비자(예상: forest 또는 weather. 의존성 실패 후보가 0이다)부터 `check_versions` → `kt_contrast` 순으로 승격. 2인 리뷰(`versions.json`은 비면제, D-04).
 4. `tests/test_check_versions.py`에 `enforce: fail`일 때 exit 1·`report`일 때 exit 0 회귀 케이스가 없으면 추가.
 
@@ -75,7 +75,7 @@ python3 -B -X utf8 tools/validate_plan.py
 
 ## rollback 또는 release 차단 조건
 
-- 승격 후 첫 소비자 CI가 fail이면 `versions.json`의 해당 값을 `report`로 되돌리는 common PR을 즉시 만든다(`git revert` 1회). 소비자 저장소는 손대지 않는다.
+- 승격 뒤 앱의 CI가 이 검사 때문에 막히면 [runbook의 순서](../runbooks/gate-promotion.md#되돌리기)로 되돌린다.
 - 2회 연속 green evidence가 없는 소비자를 승격한 PR은 merge하지 않는다.
 - `enforce` 키 형태를 바꾸는 변경은 스키마 minor 상향 + `tests/test_check_versions.py` 통과 전에는 merge하지 않는다.
 
@@ -97,5 +97,14 @@ python3 -B -X utf8 tools/validate_plan.py
 - [x] `check_versions`가 workflow의 여러 줄 문자열, constraints 파일, `.nvmrc`를 읽게 한다.
 - [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
 - [ ] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
-- [ ] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다(각 앱의 다음 PR).
-- [ ] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
+- [x] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다. 세 앱의 main CI에서 `policy / check`의 "공통 적용"이 도는 것을 확인했다.
+- [x] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
+- [ ] forest가 다음 채택 PR에서 common 커밋을 올린 뒤, `warn`으로 두 번 이어서 통과하면 `fail`로 올린다.
+
+## 승격 기록
+
+| 앱 | 단계 | CI 실행 1 | CI 실행 2 | 올린 뒤의 CI |
+|---|---|---|---|---|
+| forest | `report` → `warn` | [`e32514ff`](https://github.com/digitie/kor-travel-forest/actions/runs/51830065641) | [`9805aca1`](https://github.com/digitie/kor-travel-forest/actions/runs/51832934283) | NOT_RUN(앱의 다음 채택 PR) |
+
+두 커밋은 내용이 다르고, 사이의 [`c09d5e3d`](https://github.com/digitie/kor-travel-forest/actions/runs/51831640245)도 통과했다. 세 실행 모두 잠금 파일 세 개에서 막을 것이 0이다. `9805aca1`의 세 잠금 파일은 `--mode fail`로도 통과했고, 화면 규칙의 전체 검사는 색을 정하는 파일에서만 나온다.
