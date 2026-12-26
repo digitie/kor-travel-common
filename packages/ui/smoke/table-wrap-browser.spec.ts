@@ -264,6 +264,21 @@ for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test
   await expect(buttons.last()).toBeFocused();
 });
 
+test("동작 이력을 확인하는 도중에 칸의 폭이 바뀌면 초점이 보이는 단추로 돌아간다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const part = await historyIn(page, 350);
+  const buttons = part.getByRole("button", { name: "결과 확인 처리" });
+  for (const width of [900, 350]) {
+    await buttons.last().click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
+    await expect(part).toHaveCSS("width", `${width}px`);
+    await page.keyboard.press("Escape");
+    await expect(buttons).toHaveCount(3);
+    await expect(buttons.last()).toBeFocused();
+  }
+});
+
 test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const part = await historyIn(page, 1200);

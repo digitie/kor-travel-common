@@ -223,24 +223,50 @@ export function DetailSheetHeader({ className, ...props }: ComponentProps<"div">
   return <div data-slot="detail-sheet-header" {...props} {...useSheetDrag()} className={cn("kt-detail-sheet-header", className)} />;
 }
 
+/**
+ * 이 칸이 지금 스크롤되는지 본다. 스크롤될 때만 키보드 초점을 받아야 한다(Safari는 스스로 주지 않는다).
+ * 칸의 크기뿐 아니라 안의 글과 내용이 바뀌어도 다시 잰다.
+ */
+function useScrolls(box: RefObject<HTMLElement | null>, active = true) {
+  const { panel } = useDetailSheet();
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node || !active || typeof ResizeObserver === "undefined") return;
+    const measure = () => setScrolls(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY));
+    const sizes = new ResizeObserver(measure);
+    // 새로 보기 시작하면 배치가 끝난 뒤 한 번 알려 주므로 여기서 직접 재지 않는다.
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(node);
+      for (const child of node.children) sizes.observe(child);
+    };
+    const changes = new MutationObserver(watch);
+    changes.observe(node, { childList: true, characterData: true, subtree: true });
+    watch();
+    measure();
+    return () => {
+      sizes.disconnect();
+      changes.disconnect();
+      setScrolls(false);
+    };
+  }, [box, active]);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!scrolls) return;
+    // 초점이 있는 채 스크롤이 필요 없어지면 초점이 문서로 사라지지 않게 패널로 옮긴다.
+    return () => { if (document.activeElement === node) panel.current?.focus({ preventScroll: true }); };
+  }, [box, panel, scrolls]);
+  return scrolls;
+}
+
 /** 펼친 시트에서 이름이 넘칠 때만 `data-scrolls`를 단다. 넘치지 않는 이름은 잡아 끌면 시트가 움직여야 한다. */
 export function DetailSheetTitle({ className, ref, ...props }: ComponentProps<"h2">) {
   const { titleId, docked, expanded } = useDetailSheet();
   const title = useRef<HTMLHeadingElement>(null);
-  const attach = useSharedRef(title, ref);
-  useLayoutEffect(() => {
-    const node = title.current;
-    if (!node || docked || !expanded || typeof ResizeObserver === "undefined") return;
-    const measure = () => node.toggleAttribute("data-scrolls", node.scrollHeight > node.clientHeight + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    measure();
-    return () => {
-      observer.disconnect();
-      node.removeAttribute("data-scrolls");
-    };
-  }, [docked, expanded, props.children]);
-  return <h2 data-slot="detail-sheet-title" {...props} ref={attach} id={titleId} className={cn("kt-detail-sheet-title", className)} />;
+  const scrolls = useScrolls(title, !docked && expanded);
+  return <h2 data-slot="detail-sheet-title" data-scrolls={scrolls ? "" : undefined} tabIndex={scrolls ? 0 : undefined} {...props}
+    ref={useSharedRef(title, ref)} id={titleId} className={cn("kt-detail-sheet-title", className)} />;
 }
 
 export function DetailSheetClose({ className, children, labeled = false, onClick, ...props }: ComponentProps<"button"> & {
@@ -263,6 +289,7 @@ export function DetailSheetClose({ className, children, labeled = false, onClick
 export function DetailSheetBody({ className, ref, ...props }: ComponentProps<"div">) {
   const { bodyId, contentKey } = useDetailSheet();
   const body = useRef<HTMLDivElement>(null);
+  const scrolls = useScrolls(body);
   useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [contentKey]);
-  return <div data-slot="detail-sheet-body" {...props} ref={useSharedRef(body, ref)} id={bodyId} className={cn("kt-detail-sheet-body", className)} />;
+  return <div data-slot="detail-sheet-body" {...(scrolls && { tabIndex: 0, role: "group", "aria-label": "상세 내용" })} {...props} ref={useSharedRef(body, ref)} id={bodyId} className={cn("kt-detail-sheet-body", className)} />;
 }

@@ -576,6 +576,10 @@
   flex-direction: column;
   gap: 16px;
   color: var(--kt-text-secondary);
+  text-align: center;
+}
+[data-slot="ops-log-console"] .empty [data-slot="request-id-note"] {
+  justify-content: center;
 }
 [data-slot="ops-log-console"] .empty > svg {
   width: 28px;

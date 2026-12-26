@@ -98,6 +98,39 @@ for (const [width, height] of [...SCREENS, [1440, 900]] as const) {
   });
 }
 
+/** 고른 이름의 글자가 다 들어가고 남는 폭. */
+const roomForName = (select: Locator) => select.evaluate((element: HTMLSelectElement) => {
+  const style = getComputedStyle(element), pen = document.createElement("canvas").getContext("2d")!;
+  pen.font = style.font;
+  return element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - pen.measureText(element.selectedOptions[0]!.text).width;
+});
+for (const width of [320, 390]) test(`글자를 키워도 바탕지도 단추가 지도 안에 있고 이름이 보인다 — ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto("/map-workspace?map");
+  for (const size of ["100%", "150%", "200%"]) {
+    await page.addStyleTag({ content: `:root { font-size: ${size}; }` });
+    const [button, map] = await Promise.all(["[data-slot=basemap-picker]", ".kt-map-stage-content"].map(async (part) => (await page.locator(part).boundingBox())!));
+    expect(button!.x - map!.x, size).toBeGreaterThanOrEqual(8);
+    // 확대 단추는 글자 크기와 상관없이 오른쪽 54px(44px과 여백 10px)을 쓴다.
+    expect(map!.x + map!.width - button!.x - button!.width, size).toBeGreaterThanOrEqual(54);
+    for (const layer of ["Base", "Hybrid"]) {
+      await page.getByLabel("바탕지도").selectOption(layer);
+      expect(await roomForName(page.getByLabel("바탕지도")), `${size} ${layer}`).toBeGreaterThanOrEqual(-1);
+    }
+    await page.getByLabel("바탕지도").selectOption("Base");
+  }
+});
+
+for (const width of [320, 390]) test(`글자를 200%로 키우고 요약이 길어도 지도 상세의 이름과 본문이 보인다 — ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto("/map-workspace?map&labeled");
+  await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+  const [detail, body] = await Promise.all(["[data-slot=map-detail-overlay]", "[data-slot=map-detail-body]"].map(async (part) => (await page.locator(part).boundingBox())!));
+  expect(Math.min(detail!.y + detail!.height, body!.y + body!.height) - Math.max(detail!.y, body!.y)).toBeGreaterThanOrEqual(44);
+  // 줄어든 요약은 안에서 끝까지 스크롤한다.
+  expect(await page.locator(".kt-map-stage-summary").evaluate((element) => { element.scrollTop = 1e4; return element.clientHeight > 44 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1; })).toBe(true);
+});
+
 test("축척이 없어도 지도 출처는 노치와 손잡이 자리를 비운다", async ({ page }) => {
   const device = await page.context().newCDPSession(page);
   for (const [width, height, insets] of [[844, 390, { top: 0, right: 47, bottom: 21, left: 47 }], [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }]] as const) {

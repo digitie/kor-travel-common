@@ -361,3 +361,25 @@ test.describe("관리자 셸 단언", () => {
     await expect(expectAdminShellWidth(page, { width: 389, tolerance: 1 })).rejects.toThrow(/문서 너비/);
   });
 });
+
+test("로그를 불러오지 못하면 문구, 요청 번호, 단추가 모두 가운데에 있다", async ({ page }) => {
+  await page.goto("/ops-dashboard?view=logs&example=failed");
+  const empty = page.locator('[data-slot="ops-log-console"] .empty');
+  await expect(empty.getByRole("button", { name: "다시 조회" })).toBeVisible();
+  for (const width of [320, 390, 1440]) for (const size of ["100%", "200%"]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.addStyleTag({ content: `:root { font-size: ${size}; }` });
+    const rows = await empty.evaluate((root) => {
+      const { left, width: whole } = root.getBoundingClientRect(), middle = left + whole / 2;
+      const text = document.createRange();
+      text.selectNodeContents(root.querySelector('[data-slot="error-text"]')!.firstChild!);
+      const parts = [text, root.querySelector("code")!, root.querySelector(":scope > button")!].map((part) => part.getBoundingClientRect());
+      return parts.map((box) => ({ off: Math.abs(box.left + box.width / 2 - middle), inside: box.left >= left - 1 && box.right <= left + whole + 1 }));
+    });
+    // 넓으면 번호는 이름표와 한 줄이라 줄 전체의 가운데를 맞춘다.
+    for (const [index, row] of rows.entries()) {
+      expect(row.inside, `${width}px ${size} ${index}`).toBe(true);
+      if (index !== 1) expect(row.off, `${width}px ${size} ${index}`).toBeLessThanOrEqual(2);
+    }
+  }
+});

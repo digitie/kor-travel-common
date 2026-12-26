@@ -239,3 +239,25 @@ it("본문에 앱이 넘긴 ref를 함께 쓰고 대상이 바뀌면 맨 위로 
   unmount();
   expect(body.current).toBeNull();
 });
+
+it("스크롤되는 이름과 본문만 키보드 초점을 받고, 스크롤이 없어지면 초점을 패널로 옮긴다", () => {
+  media(false);
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(run: () => void) { resized = run; } observe() {} disconnect() {} });
+  render(<Map defaultExpanded />);
+  press("서울역");
+  const title = screen.getByRole("heading"), body = screen.getByTestId("body");
+  expect(title).not.toHaveAttribute("tabindex");
+  expect(body).not.toHaveAttribute("tabindex");
+  body.style.overflowY = "auto";
+  const tall = vi.spyOn(body, "scrollHeight", "get").mockReturnValue(500);
+  act(resized);
+  expect(screen.getByRole("group", { name: "상세 내용" })).toBe(body);
+  expect(body).toHaveAttribute("tabindex", "0");
+  body.focus();
+  tall.mockReturnValue(0);
+  act(resized);
+  expect(body).not.toHaveAttribute("tabindex");
+  expect(body).not.toHaveAttribute("role");
+  expect(sheet()).toHaveFocus();
+});

@@ -57,6 +57,6 @@
   /* 본문의 sr-only 글자(absolute)도 이 스크롤 상자 안에 둔다. */
   .kt-detail-sheet-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0 1rem 1rem; overflow: auto; overscroll-behavior: contain; }
   .kt-detail-sheet-handle svg, .kt-detail-sheet-close svg { width: 1.25rem; height: 1.25rem; }
-  .kt-detail-sheet :where(.kt-detail-sheet-handle, .kt-detail-sheet-close):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }
+  .kt-detail-sheet :where(.kt-detail-sheet-handle, .kt-detail-sheet-close, .kt-detail-sheet-title, .kt-detail-sheet-body):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }
   @media (prefers-reduced-motion: reduce) { .kt-detail-sheet { transition: none; } }
 }

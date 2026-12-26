@@ -189,6 +189,19 @@ describe("동작 이력·운영자 확정", () => {
     expect(JSON.stringify(resolve.mock.calls[0])).not.toContain("김운영");
   });
 
+  it("확정하는 동안과 결과가 좁은 칸과 넓은 칸의 자리에 함께 보인다", async () => {
+    let done = (_: { result: "accepted" }) => {};
+    render(<ActionHistory items={[RECORD]} resolve={() => new Promise((ok) => { done = ok; })} />);
+    const buttons = () => screen.getAllByRole("button", { name: "결과 확인 처리" });
+    fireEvent.click(buttons()[0]!);
+    fireEvent.change(screen.getByLabelText("확인 결과"), { target: { value: "applied" } });
+    fireEvent.change(screen.getByLabelText(/확인 근거/), { target: { value: "실행 기록에서 확인" } });
+    fireEvent.click(dialogConfirm());
+    expect(buttons().map((button) => button.getAttribute("aria-busy"))).toEqual(["true", "true"]);
+    await act(async () => done({ result: "accepted" }));
+    expect(screen.getAllByRole("status").map((status) => status.textContent)).toEqual(["확정했습니다.", "확정했습니다."]);
+  });
+
   it("확정은 결과 선택과 사유 5자가 있어야 보내진다", async () => {
     const resolve = vi.fn(async () => ({ result: "blocked" as const, reason_code: "OPERATOR_CONFIRMED_NOT_APPLIED" }));
     const resolved = vi.fn();
@@ -200,7 +213,7 @@ describe("동작 이력·운영자 확정", () => {
     await act(async () => { fireEvent.click(dialogConfirm()); });
     expect(resolve).toHaveBeenCalledWith(RECORD.action_id, { resolution: "not_applied", reason: "스케줄 cron이 그대로임", actor: "op1" });
     expect(resolved).toHaveBeenCalled();
-    expect(screen.getByRole("status").textContent).toBe("확정했습니다.");
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe("확정했습니다.");
   });
 });
 

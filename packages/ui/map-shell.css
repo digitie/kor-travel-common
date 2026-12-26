@@ -161,8 +161,15 @@
     .kt-map-shell-list { height: 64px; }
     .kt-map-shell-list[data-expanded="true"] { z-index: 25; height: 100dvh; }
     .kt-map-shell-list .kt-map-shell-scroll { flex: none; overflow: visible; }
-    .kt-map-shell .kt-map-shell-detail { overflow: hidden auto; }
+    .kt-map-shell .kt-map-shell-detail { overflow: hidden auto; scroll-padding-top: 6rem; }
     .kt-map-shell-detail .kt-detail-sheet-body { flex: none; overflow: visible; }
+    /* 통째로 스크롤해도 이름과 닫기는 위에 남는다. 손잡이는 붙인 머리글에 가려지지 않게 자기 높이만으로 44px을 채운다. */
+    .kt-map-shell-detail .kt-detail-sheet-handle { height: 44px; }
+    .kt-map-shell-detail .kt-detail-sheet-handle::after { bottom: 0; }
+    .kt-map-shell-detail .kt-detail-sheet-header { position: sticky; top: 0; z-index: 2; padding-top: 8px; background: var(--kt-surface-card); }
+    .kt-map-shell-detail[data-docked="false"][data-expanded="false"] .kt-detail-sheet-title { display: -webkit-box; overflow: clip; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title { max-height: 50dvh; overflow: hidden auto; touch-action: none; }
+    .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title[data-scrolls] { touch-action: pan-y; }
     .kt-map-shell-chips { margin-right: 44px; }
     .kt-map-shell-locate { bottom: 72px; }
   }

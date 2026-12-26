@@ -16,6 +16,7 @@ import { KstTime } from "./ops-time.js";
 import { OpsGeneratedAt, OpsScreenFallback, OpsSourceNotice, opsActionLabel, type OpsScreenStateProps } from "./ops-screen-parts.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
 import { ResolveActionDialog, type OpsActionResolve } from "./ops-action-resolve.js";
+import { ResolveProgressProvider } from "./ops-action-progress.js";
 import { cn } from "./utils.js";
 
 export type ActionHistoryProps = OpsScreenStateProps & {
@@ -105,13 +106,13 @@ export function ActionHistory({ items, meta, pager, resolve, onResolved, actionL
       {items === null ? (
         <OpsScreenFallback slot="ops-action-history" loading={loading} error={error} onRetry={onRetry} />
       ) : (
-        <div className="@container/ops-history min-w-0">
+        <ResolveProgressProvider><div className="@container/ops-history min-w-0">
           <VirtualTable columns={columns} data={items} getRowId={(record) => record.action_id} ariaLabel="동작 이력"
             containerRole="region" containerAriaLabel="동작 이력" tableSlot="ops-action-history-table" wrapCells
             isRowActive={highlightActionId ? (record) => record.action_id === highlightActionId : undefined}
             rowProps={(record) => ({ "data-result": record.result ?? "in_progress" } as React.ComponentProps<"tr">)}
             emptyMessage="이 대상의 동작 기록이 없습니다." />
-        </div>
+        </div></ResolveProgressProvider>
       )}
       {pager && <CursorPager {...pager} />}
     </div>
