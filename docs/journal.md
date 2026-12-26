@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0
+
+[#360](https://github.com/digitie/kor-travel-common/pull/360)로 구현하고 버전을 올린다([T-534](tasks/T-534-next-ui-py.md)). 오류 안내마다 요청 번호를 복사할 수 있고, 지도와 표의 단추가 휴대폰에서 가려지지 않는다. 수집 화면의 OpenAPI에 빠진 상태 코드를 더했다.
+
 ## 2026-12-26 — forest의 의존성 검사를 warn으로
 
 내용이 다른 커밋의 CI 실행 두 개에서 막을 것이 0인 것을 확인하고 한 단계 올렸다([T-502](tasks/T-502-gate-promotion-enforce-fail.md#승격-기록)). 단계를 올리고 되돌리는 [절차](runbooks/gate-promotion.md)를 적었다. 채택 검사의 로그에 지금 단계(`mode=`)가 나온다.

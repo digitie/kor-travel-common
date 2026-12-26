@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0 준비
+
+[#360](https://github.com/digitie/kor-travel-common/pull/360)로 구현하고 버전을 올린다([T-534](tasks/T-534-next-ui-py.md)). 다음은 main의 CI 제작본으로 후보 카탈로그를 만들고 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.
+
 ## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행
 
 여덟 앱의 시험과 운영 배포를 마치고 제작 커밋 `5c0c9b51655e`에 태그 네 개를 달아 Release를 만들었다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.14.0-catalog.md#발행)와 [Python](evidence/releases/py-1.16.0.md#발행) 제작 기록에 있다. 다음은 [T-533](tasks/T-533-next-ui-py.md)에 남은 배포 뒤 측정이고, 그 뒤 [T-534](tasks/T-534-next-ui-py.md)로 다음 버전을 만든다.

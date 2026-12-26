@@ -106,7 +106,7 @@ python -B -X utf8 tools/validate_plan.py
 
 ## evidence
 
-- 구현: NOT_RUN
+- 구현: [#360](https://github.com/digitie/kor-travel-common/pull/360)
 
 ## rollback
 
