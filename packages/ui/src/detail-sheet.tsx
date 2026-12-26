@@ -54,8 +54,8 @@ export interface DetailSheetProps extends ComponentProps<"section"> {
   dockedQuery?: string;
   /** 열 때와 대상이 바뀔 때 초점을 받을 곳. 생략하면 패널 자체다. */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** 닫은 뒤 초점을 받을 곳. 생략하면 마지막으로 연 요소다. 초점을 받지 못하는 지도 마커로 열면 지정한다. */
-  finalFocus?: RefObject<HTMLElement | null>;
+  /** 닫은 뒤 초점을 받을 곳. 생략하면 마지막으로 연 요소다. 초점을 받지 못하는 지도 마커나 주소로 바로 열면 지정한다. 함수는 닫은 뒤에 부른다. */
+  finalFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
 }
 
 /** 지도를 막지 않는 상세 패널. 좁은 화면은 아래에서 올라오고 넓은 화면은 지도 영역 왼쪽에 붙는다. */
@@ -142,6 +142,8 @@ function usePanelEscape(panel: RefObject<HTMLElement | null>) {
 }
 
 const DRAG_START = 8;
+/** 이보다 적게 움직이고 놓으면 누른 것이다. 브라우저도 손가락이 이만큼은 흔들려도 클릭으로 본다. */
+const TAP_SLOP = 16;
 const DRAG_STEP = 48;
 const FLING = 0.5;
 
@@ -149,12 +151,13 @@ const FLING = 0.5;
 function useSheetDrag() {
   const { panel, docked, expanded, setExpanded, close } = useDetailSheet();
   const listening = useRef<AbortController>(undefined);
-  const dragged = useRef(false);
+  /** 누른 자리에서 가장 멀리 끈 거리. */
+  const dragged = useRef(0);
   useEffect(() => () => listening.current?.abort(), []);
   if (docked) return {};
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
-      dragged.current = false;
+      dragged.current = 0;
       const sheet = panel.current;
       if (!event.isPrimary || event.button !== 0 || !sheet) return;
       const from = event.clientY;
@@ -169,8 +172,9 @@ function useSheetDrag() {
       };
       // 마우스는 첫 움직임에 머리글을 벗어날 수 있어 창 전체에서 따라간다.
       window.addEventListener("pointermove", (move) => {
-        if (move.pointerId !== event.pointerId || (!dragged.current && Math.abs(move.clientY - from) < DRAG_START)) return;
-        dragged.current = true;
+        const distance = Math.abs(move.clientY - from);
+        if (move.pointerId !== event.pointerId || (!dragged.current && distance < DRAG_START)) return;
+        dragged.current = Math.max(dragged.current, distance);
         last = { y: move.clientY, at: move.timeStamp, speed: (move.clientY - last.y) / Math.max(1, move.timeStamp - last.at) };
         sheet.setAttribute("data-dragging", "");
         sheet.style.setProperty("--kt-detail-drag", `${Math.max(0, height + from - move.clientY)}px`);
@@ -178,7 +182,7 @@ function useSheetDrag() {
       window.addEventListener("pointerup", (up) => {
         if (up.pointerId !== event.pointerId) return;
         finish();
-        if (!dragged.current) return;
+        if (dragged.current < TAP_SLOP) return;
         // 멈춘 채 놓으면 마지막 속도를 쓰지 않는다. 빠르게 튕기면 거리보다 방향을 따른다.
         const speed = up.timeStamp - last.at < 100 ? last.speed : 0;
         const moved = Math.abs(speed) > FLING ? speed * DRAG_STEP / FLING : up.clientY - from;
@@ -189,8 +193,8 @@ function useSheetDrag() {
     },
     // 끌기를 끝낸 자리의 버튼이 눌리지 않게 한다. 키보드로 누른 클릭(detail 0)은 그대로 둔다.
     onClickCapture(event: MouseEvent<HTMLElement>) {
-      if (!dragged.current || event.detail === 0) return;
-      dragged.current = false;
+      if (dragged.current < TAP_SLOP || event.detail === 0) return;
+      dragged.current = 0;
       event.preventDefault();
       event.stopPropagation();
     },

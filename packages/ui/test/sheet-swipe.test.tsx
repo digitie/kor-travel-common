@@ -19,7 +19,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.repla
 const paint = () => { const now = [...frames.values()]; frames.clear(); now.forEach(run => run(0)); };
 function touch(sheet: HTMLElement, type: string, y?: number) {
   const touches = y === undefined ? [] : [{ clientX: 0, clientY: y }];
-  sheet.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches }));
+  return sheet.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches }));
 }
 
 it("손을 뗀 뒤 한 프레임 안에 다시 밀어도 앞 손짓의 정리가 새 자리를 지우지 않는다", () => {
@@ -50,4 +50,23 @@ it("손을 뗀 뒤 한 프레임 안에 다시 밀어도 앞 손짓의 정리가
   vi.advanceTimersByTime(200);
   unmount();
   expect(frames.size).toBe(0);
+});
+
+it("머리의 단추를 누르다 조금 흔들린 손짓은 가져가지 않는다", () => {
+  const sheet = document.body.appendChild(document.createElement("section"));
+  sheet.innerHTML = '<header data-sheet-grab><h2>제목</h2><button><i></i></button></header>';
+  Object.defineProperty(sheet, "offsetHeight", { value: 400 });
+  renderHook(() => useSheetSwipe({ sheet, scrollSelector: "p", enabled: true, onClose: vi.fn() }));
+  /** 브라우저의 누르기를 막았는지. */
+  const taken = (selector: string, distance: number) => {
+    const target = sheet.querySelector<HTMLElement>(selector)!;
+    touch(target, "touchstart", 0);
+    const kept = touch(target, "touchmove", distance);
+    touch(target, "touchend");
+    return !kept;
+  };
+  expect(taken("i", 9)).toBe(false);
+  expect(taken("i", 15)).toBe(false);
+  expect(taken("i", 20)).toBe(true);
+  expect(taken("h2", 9)).toBe(true);
 });

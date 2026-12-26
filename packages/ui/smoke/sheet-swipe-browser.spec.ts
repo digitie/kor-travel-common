@@ -217,6 +217,24 @@ test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아�
   await expect(sheet(page)).toHaveCount(0);
 });
 
+test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트가 움직인다", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "WebKit에서는 만들어 보낸 터치가 클릭이 되지 않는다.");
+  await page.goto("/sheet-swipe-contracts/map");
+  const touch = await finger(page, browserName);
+  const close = async () => {
+    await button(page, "상세 열기").click();
+    await risen(page);
+    const box = (await button(page, "닫기").boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const distance of [0, 9, 12, -10, -12]) {
+    await touch.swipe(await close(), 0, distance);
+    await expect(sheet(page), `${distance}px`).toHaveCount(0);
+  }
+  await touch.swipe(await close(), 0, -200);
+  await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+});
+
 test("체크박스를 누른 뒤에도 시트를 민다", async ({ page, browserName }) => {
   await open(page, "펼치는 시트");
   const touch = await finger(page, browserName);
