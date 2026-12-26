@@ -53,6 +53,8 @@ for (const width of [1440, 1100, 390, 320]) test(`로그 목록은 폭 ${width}�
 for (const width of [1440, 1000, 660, 390]) test(`지도 요약은 폭 ${width}에서 글자만 두 배로 키워도 바탕지도 단추를 덮지 않는다`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/map-workspace?map");
+  // 단추가 붙어야 요약의 여백도 생긴다. 두 위치 모두 그 뒤에 잰다.
+  await expect(page.locator("[data-slot=basemap-picker]")).toBeVisible();
   const boxes = () => Promise.all([".kt-map-stage-summary", "[data-slot=basemap-picker]"].map(async (part) => (await page.locator(part).boundingBox())!));
   for (const big of [false, true]) {
     if (big) await doubleText(page);
