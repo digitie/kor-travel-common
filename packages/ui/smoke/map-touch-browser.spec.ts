@@ -17,6 +17,14 @@ async function expect44(target: Locator, where: string) {
   expect(height, `${where} 높이`).toBeGreaterThanOrEqual(44);
 }
 const credit = (page: Page) => page.getByRole("button", { name: "지도 출처", exact: true });
+/** 펼친 출처 글의 양 끝을 눌러도 여닫는 단추가 아니라 글이 잡힌다. */
+async function expectCreditText(page: Page, where: string) {
+  const ends = await page.locator(".maplibregl-ctrl-attrib-inner").evaluate((inner) => {
+    const box = (inner.querySelector("a") ?? inner).getBoundingClientRect(), y = box.top + box.height / 2;
+    return [box.left + 2, box.right - 2].map((x) => inner.contains(document.elementFromPoint(x, y)));
+  });
+  expect(ends, `${where} 글의 양 끝`).toEqual([true, true]);
+}
 const settle = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
 const SCREENS = [[390, 844], [844, 390], [1100, 800]] as const;
 
@@ -25,14 +33,16 @@ test.describe("손가락으로 쓰는 화면", () => {
   for (const [width, height] of SCREENS) {
     test(`지도 출처와 종류 칩은 44px 이상 눌린다 — ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      for (const path of ["/map-workspace?map", "/map-shell-contracts?attribution", "/map-shell-contracts?scale&chips"]) {
+      for (const path of ["/map-workspace?map", "/map-workspace?map=left", "/map-shell-contracts?attribution", "/map-shell-contracts?scale&chips"]) {
         await page.goto(path);
         await expect(page.locator(".maplibregl-ctrl-attrib-inner")).toBeVisible();
         await settle(page);
         await expect44(credit(page), `${path} 펼침`);
         const link = page.locator(".maplibregl-ctrl-attrib-inner");
         const [text, button] = [(await link.boundingBox())!, (await credit(page).boundingBox())!];
-        expect(button.x - text.x - text.width, `${path} 글과 단추`).toBeGreaterThanOrEqual(height < width ? 10 : 0);
+        const apart = Math.max(button.x - text.x - text.width, text.x - button.x - button.width);
+        expect(apart, `${path} 글과 단추`).toBeGreaterThanOrEqual(height < width ? 10 : 0);
+        await expectCreditText(page, path);
         await credit(page).tap();
         await expect(link).toHaveCount(0);
         await expect44(credit(page), `${path} 접힘`);
@@ -57,6 +67,18 @@ test.describe("손가락으로 쓰는 화면", () => {
         await expect44(link, await link.innerText());
       }
     });
+  }
+});
+
+test("마우스 화면에서 펼친 지도 출처의 단추가 글을 덮지 않는다", async ({ page }) => {
+  for (const [width, height] of [...SCREENS, [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/map-workspace?map", "/map-workspace?map=left", "/map-shell-contracts?attribution", "/map-shell-contracts?scale"]) {
+      await page.goto(path);
+      await expect(page.locator(".maplibregl-ctrl-attrib-inner")).toBeVisible();
+      await settle(page);
+      await expectCreditText(page, `${width}x${height} ${path}`);
+    }
   }
 });
 

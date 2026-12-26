@@ -13,6 +13,8 @@ const never = () => () => {};
 export default function WorkspaceSmoke() {
   // `?map`이면 바탕지도 고르기, 폭을 다 쓰는 요약, 지도 라이브러리의 출처를 함께 둔다.
   const map = useSyncExternalStore(never, () => window.location.search.includes("map"), () => false);
+  // `?map=left`면 출처를 왼쪽 아래에 둔다.
+  const left = useSyncExternalStore(never, () => window.location.search.includes("map=left"), () => false);
   const [layer, setLayer] = useState<BasemapLayer>("Base");
   const [credit, setCredit] = useState(true);
   const [view, setView] = useState("map");
@@ -37,17 +39,18 @@ export default function WorkspaceSmoke() {
             detail={selected ? <MapDetailOverlay ref={detail} header="선택 장소" collapsible onDismiss={() => { setSelected(false); (trigger.current?.getClientRects().length ? trigger.current : stage.current)?.focus(); }}>
               {Array.from({ length: 30 }, (_, index) => <p key={index}>상세 정보 {index + 1}</p>)}
             </MapDetailOverlay> : null}>
-            {value === "map" && map ? <div style={{ background: "var(--kt-surface-subtle)", position: "relative" }}>
+            {value === "map" ? <div style={{ background: "var(--kt-surface-subtle)", position: "relative" }}>
+              <button style={{ position: "absolute", right: 4, top: 4 }} onClick={() => { setSelected(true); requestAnimationFrame(() => detail.current?.focus()); }}>확대</button>
+              <span style={{ position: "absolute", left: 4, bottom: 4 }}>지도 출처</span><span>{state}</span>
+              {map && <>
               <BasemapPicker value={layer} onChange={setLayer} />
-              <div className="maplibregl-map" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><div className="maplibregl-ctrl-bottom-right" style={{ right: 0, bottom: 0 }}>
+              <div className="maplibregl-map" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><div className={left ? "maplibregl-ctrl-bottom-left" : "maplibregl-ctrl-bottom-right"} style={{ [left ? "left" : "right"]: 0, bottom: 0 }}>
                 <div className={`maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact ${credit ? "maplibregl-compact-show" : ""}`}>
                   <button type="button" className="maplibregl-ctrl-attrib-button" aria-label="지도 출처" aria-expanded={credit} onClick={() => setCredit(!credit)} />
                   {credit && <div className="maplibregl-ctrl-attrib-inner"><a href="/map-workspace">© 바탕지도 예시 기관</a></div>}
                 </div>
               </div></div>
-            </div> : value === "map" ? <div style={{ background: "var(--kt-surface-subtle)", position: "relative" }}>
-              <button style={{ position: "absolute", right: 4, top: 4 }} onClick={() => { setSelected(true); requestAnimationFrame(() => detail.current?.focus()); }}>확대</button>
-              <span style={{ position: "absolute", left: 4, bottom: 4 }}>지도 출처</span><span>{state}</span>
+              </>}
             </div> : <div>{Array.from({ length: 100 }, (_, index) => <p key={index}>목록 {index + 1}</p>)}</div>}
           </MapStage>
         </MapTabPanel>)}

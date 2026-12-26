@@ -174,13 +174,14 @@
   .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: env(safe-area-inset-right, 0px); left: auto; bottom: env(safe-area-inset-bottom, 0px); }
   /* 화면 끝에 붙는 폭에서는 아래와 오른쪽 여백까지 넓힌다. 위에는 내 위치 단추가 있다. */
   .kt-map-shell .maplibregl-ctrl-attrib-button::after { inset: -10px; }
-  .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -10px; }
+  .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -10px -10px -10px 0; }
 }
 /* 손가락으로 쓰는 넓은 화면: 여러 줄이 된 칩의 줄 사이와, 펼친 출처의 글과 단추 사이를 누르는 자리만큼 벌린다. */
 @media (pointer: coarse) and (min-width: 64rem), (pointer: coarse) and (min-width: 37.5rem) and (max-height: 30rem) {
   .kt-map-shell .kt-map-shell-chips { row-gap: 8px; }
   .kt-map-shell .kt-map-shell-locate { bottom: calc(44px + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
   .kt-map-shell .maplibregl-ctrl-attrib.maplibregl-compact-show { padding-right: 34px; }
+  .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -10px; }
 }
 /* 축척과 출처를 한 줄씩 쌓는다. 휴대폰에서는 왼쪽 끝을 맞추고 내 위치 단추의 자리를 비운다. */
 .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { max-width: calc(100% - 68px); }
