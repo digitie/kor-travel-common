@@ -31,7 +31,7 @@ Python은 새로 만들지 않고 [1.17.0](py-1.17.0.md)을 그대로 쓴다. �
 
 ## 발행
 
-여덟 앱의 배포 확인 후 제작 커밋에 태그를 달고 공개 파일을 다시 내려받아 대조한다. 1.15.0은 발행하지 않는다.
+2026-12-26에 제작 커밋에 annotated tag [`tokens-v1.15.1`](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.15.1), [`toast-v1.15.1`](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.15.1), [`ui-v1.15.1`](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.15.1)을 달고 위 CI 제작본을 그대로 올렸다. 공개한 뒤 다시 받은 세 파일이 표의 SHA-256과 같다. 1.15.0은 발행하지 않는다.
 
 고칠 일이 나오면 버전을 올려 새 커밋에서 묶음과 카탈로그를 다시 만든다.
 
