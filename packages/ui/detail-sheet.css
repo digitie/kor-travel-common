@@ -40,6 +40,12 @@
     display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -.75rem; padding: 0;
     border: 0; border-radius: var(--kt-radius-control); background: transparent; color: var(--kt-text-secondary); cursor: pointer;
   }
+  /* "닫기"를 함께 적는 모양. map-controls.css의 상세와 같다. */
+  .kt-detail-sheet-close[data-labeled] {
+    gap: .25rem; width: auto; height: auto; min-height: 44px; margin-right: 0; padding: 0 .875rem 0 .625rem;
+    border: 1px solid var(--kt-control-line); background: var(--kt-surface-card); color: var(--kt-text-primary);
+    font: 600 var(--text-kt-sm, .9375rem)/1.5 var(--kt-font-sans); white-space: nowrap;
+  }
   /* 본문의 sr-only 글자(absolute)도 이 스크롤 상자 안에 둔다. */
   .kt-detail-sheet-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0 1rem 1rem; overflow: auto; overscroll-behavior: contain; }
   .kt-detail-sheet-handle svg, .kt-detail-sheet-close svg { width: 1.25rem; height: 1.25rem; }

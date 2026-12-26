@@ -227,15 +227,18 @@ export function DetailSheetTitle({ className, ...props }: ComponentProps<"h2">) 
   return <h2 data-slot="detail-sheet-title" {...props} id={useDetailSheet().titleId} className={cn("kt-detail-sheet-title", className)} />;
 }
 
-export function DetailSheetClose({ className, children, onClick, ...props }: ComponentProps<"button">) {
+export function DetailSheetClose({ className, children, labeled = false, onClick, ...props }: ComponentProps<"button"> & {
+  /** X 옆에 "닫기"를 적은 테두리 단추. 처음 온 사람이 많은 공개 화면에 쓴다. */
+  labeled?: boolean;
+}) {
   const { close } = useDetailSheet();
   return (
-    <button type="button" data-slot="detail-sheet-close" aria-label="닫기" {...props} className={cn("kt-detail-sheet-close", className)}
+    <button type="button" data-slot="detail-sheet-close" aria-label="닫기" data-labeled={labeled ? "" : undefined} {...props} className={cn("kt-detail-sheet-close", className)}
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) close();
       }}>
-      {children ?? <XIcon aria-hidden="true" />}
+      {children ?? <><XIcon aria-hidden="true" />{labeled && "닫기"}</>}
     </button>
   );
 }

@@ -168,7 +168,7 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
   expect(await dialog.getByRole("button", { name: "다시 조회" }).evaluate(fits)).toBeTruthy();
 });
 
-for (const width of [320, 360, 390]) {
+for (const width of [320, 360, 390, 1280]) {
   test(`로그 화면의 글자는 12px 이상이고 옆으로 넘치지 않는다 — ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const example of ["", "&example=long-counts"]) {

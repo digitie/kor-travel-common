@@ -202,7 +202,8 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
   ```
 - 상세 안의 한 위치(예: 날씨)로 스크롤했다가 요약 위치로 돌아오는 것도 한 단계로 받는다. `DetailSheet` 안의 컴포넌트에서 `useBackDismiss({ open: atWeather, onDismiss: toSummary })`를 부르면 뒤로 가기와 Escape가 상세보다 먼저 이 단계를 닫는다. X도 같게 하려면 `DetailSheetClose`의 `onClick`에서 `event.preventDefault()` 뒤 `toSummary()`를 부른다. 스크롤과 초점 이동은 앱이 한다. 스크롤 상자는 `DetailSheetBody`의 `ref`로 얻는다.
 - 상세 안의 다른 화면(날씨 등)은 패널 안에서 내용을 바꾸고 `useBackDismiss`로 뒤로 가기를 받는다. 날씨 버튼으로 전체 높이를 열려면 `expanded`와 `onExpandedChange`를 쓴다.
-- 닫으면 연 요소로 초점이 돌아간다. 마커처럼 초점을 받지 않는 곳에서 열면 `finalFocus`로 지정한다. Safari는 마우스로 누른 버튼에 초점을 주지 않는다.
+- 공개 화면처럼 처음 온 사람이 많으면 `<DetailSheetClose labeled />`로 X 옆에 "닫기"를 적는다. `MapDetailOverlay`는 `labeledClose`이고 모양이 같다.
+- 닫으면 연 요소로 초점이 돌아간다. 마커처럼 초점을 받지 않는 곳이나 주소로 바로 열면 `finalFocus`로 지정한다. ref나 함수를 받고, 함수는 닫은 뒤에 부른다. Safari는 마우스로 누른 버튼에 초점을 주지 않는다.
 - 크기와 위치는 CSS 변수로 바꾼다: `--kt-detail-peek`(45dvh), `--kt-detail-full`, `--kt-detail-width`(360px), `--kt-detail-left`(0px), `--kt-detail-z`. 전환 폭은 `dockedQuery`로 바꾼다.
 - 고른 장소를 가려지지 않은 영역의 가운데로 옮기는 일은 지도를 가진 앱이 한다.
 

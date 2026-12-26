@@ -76,6 +76,9 @@
 /* 머리글은 내용만큼 커진다. 자리가 모자라면 본문 4rem을 남기고 머리글이 스크롤되며, 그보다 낮으면 단추 한 줄을 먼저 지킨다. */
 .kt-map-detail-heading { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-map-detail-header > button { position: sticky; top: 0; flex: 0 0 auto; width: 30px; padding: 0; }
+/* "닫기"를 함께 적는 모양. detail-sheet.css의 상세와 같다. 작업면의 44px 고정 폭보다 우선한다. */
+.kt-map-detail .kt-map-detail-header > button[data-labeled] { gap: .25rem; width: auto; min-width: 0; max-width: none; height: auto; min-height: 44px; max-height: none; padding: 0 .875rem 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 600 var(--text-kt-sm)/1.5 var(--kt-font-sans); white-space: nowrap; }
+.kt-map-detail .kt-map-detail-header > button[data-labeled] svg { width: 1.25rem; height: 1.25rem; }
 .kt-map-detail-body { min-height: 4rem; overflow: auto; overscroll-behavior: contain; }
 .kt-map-detail-body[hidden] { display: none; }
 :where(.kt-map-filter-toggle, .kt-map-workspace-expand, .kt-map-detail-header > button):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }

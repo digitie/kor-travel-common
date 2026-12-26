@@ -243,7 +243,9 @@ export function MapViewTabs({ viewport, count, status, listValue = "list", listL
   </div>;
 }
 
-export function MapDetailOverlay({ className = "", onDismiss, onKeyDown, header, children, collapsible = false, collapsed, onCollapsedChange, ...props }: ComponentProps<"aside"> & {
+export function MapDetailOverlay({ className = "", onDismiss, onKeyDown, header, children, collapsible = false, collapsed, onCollapsedChange, labeledClose = false, ...props }: ComponentProps<"aside"> & {
+  /** 닫기 단추의 X 옆에 "닫기"를 적는다. `DetailSheetClose`의 `labeled`와 같은 모양이다. */
+  labeledClose?: boolean;
   onDismiss?: () => void; header?: ReactNode; collapsible?: boolean; collapsed?: boolean; onCollapsedChange?: (collapsed: boolean) => void;
 }) {
   const [localCollapsed, setLocalCollapsed] = useState(false);
@@ -263,7 +265,7 @@ export function MapDetailOverlay({ className = "", onDismiss, onKeyDown, header,
       {collapsible ? <button ref={toggle} type="button" aria-label={compact ? "상세 펼치기" : "상세 접기"} aria-expanded={!compact} aria-controls={bodyId} onClick={() => {
         setLocalCollapsed(!compact); onCollapsedChange?.(!compact);
       }}>{compact ? <ChevronDownIcon aria-hidden="true" /> : <ChevronUpIcon aria-hidden="true" />}</button> : null}
-      {onDismiss ? <button type="button" aria-label="상세 닫기" onClick={onDismiss}><XIcon aria-hidden="true" /></button> : null}
+      {onDismiss ? <button type="button" aria-label="상세 닫기" data-labeled={labeledClose ? "" : undefined} onClick={onDismiss}><XIcon aria-hidden="true" />{labeledClose && "닫기"}</button> : null}
     </div>
     <div ref={body} id={bodyId} className="kt-map-detail-body" data-slot="map-detail-body" hidden={collapsible && compact}>{children}</div>
   </> : children}</aside>;

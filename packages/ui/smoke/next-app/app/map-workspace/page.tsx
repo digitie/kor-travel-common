@@ -15,6 +15,8 @@ export default function WorkspaceSmoke() {
   const map = useSyncExternalStore(never, () => window.location.search.includes("map"), () => false);
   // `?map=left`면 출처를 왼쪽 아래에 둔다.
   const left = useSyncExternalStore(never, () => window.location.search.includes("map=left"), () => false);
+  // `?labeled`면 상세의 닫기에 글자를 함께 적는다.
+  const labeled = useSyncExternalStore(never, () => window.location.search.includes("labeled"), () => false);
   const [layer, setLayer] = useState<BasemapLayer>("Base");
   const [credit, setCredit] = useState(true);
   const [view, setView] = useState("map");
@@ -36,7 +38,7 @@ export default function WorkspaceSmoke() {
         <MapViewTabs count={0} viewport={null} />
         {["map", "list"].map((value) => <MapTabPanel key={value} value={value}>
           <MapStage ref={stage} tabIndex={-1} view={value === "map" ? "map" : "list"} summary={<div style={{ background: "var(--kt-surface-card)", padding: 4 }}>{map ? "예시 자료 12,345곳 가운데 이 화면에 1,234곳이 보입니다. 마지막 갱신은 오늘 오전 9시이고, 일부 지역은 갱신이 늦었습니다. 확대하면 더 자세히 보입니다. 이 문장은 폭을 다 쓰는 요약을 흉내 낸 것입니다." : "저장 관측 · 갱신 지연"}</div>}
-            detail={selected ? <MapDetailOverlay ref={detail} header="선택 장소" collapsible onDismiss={() => { setSelected(false); (trigger.current?.getClientRects().length ? trigger.current : stage.current)?.focus(); }}>
+            detail={selected ? <MapDetailOverlay ref={detail} header="선택 장소" collapsible labeledClose={labeled} onDismiss={() => { setSelected(false); (trigger.current?.getClientRects().length ? trigger.current : stage.current)?.focus(); }}>
               {Array.from({ length: 30 }, (_, index) => <p key={index}>상세 정보 {index + 1}</p>)}
             </MapDetailOverlay> : null}>
             {value === "map" ? <div style={{ background: "var(--kt-surface-subtle)", position: "relative" }}>

@@ -219,7 +219,7 @@ test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아�
 
 test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트가 움직인다", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "WebKit에서는 만들어 보낸 터치가 클릭이 되지 않는다.");
-  await page.goto("/sheet-swipe-contracts/map");
+  await page.goto("/sheet-swipe-contracts/map?labeled");
   const touch = await finger(page, browserName);
   const close = async () => {
     await button(page, "상세 열기").click();
@@ -233,6 +233,24 @@ test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트
   }
   await touch.swipe(await close(), 0, -200);
   await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+});
+
+test("글자를 적은 닫기 단추는 두 상세에서 모양이 같고, 글자를 키워도 잘리지 않는다", async ({ page }) => {
+  const shape = async (path: string, name: string) => {
+    await page.goto(path);
+    if (path.startsWith("/sheet")) { await button(page, "상세 열기").click(); await risen(page); }
+    const close = button(page, name);
+    await expect(close).toHaveText("닫기");
+    const look = await close.evaluate(el => { const { width, height } = el.getBoundingClientRect(); const { font, color, backgroundColor, border, borderRadius, padding } = getComputedStyle(el); return { width, height, font, color, backgroundColor, border, borderRadius, padding }; });
+    expect(Math.min(look.width, look.height)).toBeGreaterThanOrEqual(44);
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    expect(await close.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    return look;
+  };
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await shape("/sheet-swipe-contracts/map?labeled", "닫기")).toEqual(await shape("/map-workspace?labeled", "상세 닫기"));
+  }
 });
 
 test("체크박스를 누른 뒤에도 시트를 민다", async ({ page, browserName }) => {
