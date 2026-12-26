@@ -123,8 +123,10 @@ test("숫자 차원을 상태 뒤에 두면 390px에서 상태가 옆으로 밀�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/table-wrap-contracts");
   const part = page.locator('[data-slot="dataset-freshness-table"]').filter({ hasText: "저장한 수" });
-  await part.scrollIntoViewIfNeeded();
-  const badge = (await part.locator('[data-domain="freshness"]').first().boundingBox())!;
-  const table = (await part.boundingBox())!;
-  expect(badge.x + badge.width).toBeLessThanOrEqual(Math.min(390, table.x + table.width));
+  // 화면이 준비되면서 표를 다시 그리는 순간에는 잰 요소가 사라질 수 있어 다시 잰다.
+  await expect(async () => {
+    const badge = (await part.locator('[data-domain="freshness"]').first().boundingBox({ timeout: 1000 }))!;
+    const table = (await part.boundingBox({ timeout: 1000 }))!;
+    expect(badge.x + badge.width).toBeLessThanOrEqual(Math.min(390, table.x + table.width));
+  }).toPass({ timeout: 10_000 });
 });
