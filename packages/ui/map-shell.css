@@ -111,6 +111,8 @@
   .kt-map-shell-detail .kt-detail-sheet-header > div { flex: 1; min-width: 0; }
   .kt-map-shell-detail .kt-detail-sheet-title { overflow: visible; font-size: 1.1875rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; white-space: normal; }
   .kt-map-shell-detail .kt-detail-sheet-close { position: relative; z-index: 1; margin-top: -8px; }
+  /* 손잡이가 없으면 글자를 적은 닫기의 테두리가 시트 위 끝에 잘리지 않게 자리를 둔다. */
+  .kt-map-shell-detail .kt-detail-sheet-header:first-child:has(.kt-detail-sheet-close[data-labeled]) { padding-top: 16px; }
   .kt-map-shell-detail .kt-detail-sheet-body { padding: 0; }
   .kt-map-tag { display: inline-block; margin-bottom: 6px; padding: 2px 7px; border-radius: 5px; background: var(--kt-brand-tint); color: var(--kt-brand); font-size: .78125rem; font-weight: 600; }
   .kt-map-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }

@@ -239,8 +239,8 @@ export function AdminLogoutButton(props: AdminLogoutButtonProps) {
       <span role={busy ? "status" : undefined} aria-live="polite" className="sr-only">
         {busy ? "로그아웃 중…" : ""}
       </span>
-      {message && <p role="alert" id={errorId} className="mt-1 wrap-anywhere text-kt-destructive">
-        <ErrorText className="text-kt-xs">{message}</ErrorText>
+      {message && <p role="alert" className="mt-1 wrap-anywhere text-kt-destructive">
+        <ErrorText messageId={errorId} className="text-kt-xs">{message}</ErrorText>
       </p>}
     </>
   );

@@ -72,6 +72,7 @@ it("로그아웃과 목록이 던진 오류에서는 번호만 보이고 원문�
   render(<AdminLogoutButton onLogout={async () => { throw raw; }} />);
   fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
   await expectNote("로그아웃하지 못했습니다.");
+  expect(screen.getByRole("button", { name: "로그아웃" })).toHaveAccessibleDescription("로그아웃하지 못했습니다. 다시 시도해 주세요.");
   cleanup();
   render(<CallExplorer fetchOutbound={async () => { throw raw; }} />);
   await expectNote("아웃바운드 집계를 불러오지 못했습니다.");

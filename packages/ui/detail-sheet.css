@@ -46,6 +46,8 @@
     border: 1px solid var(--kt-control-line); background: var(--kt-surface-card); color: var(--kt-text-primary);
     font: 600 var(--text-kt-sm, .9375rem)/1.5 var(--kt-font-sans); white-space: nowrap;
   }
+  /* 손잡이가 없으면 머리글이 맨 위라 테두리가 시트의 끝에 붙는다. */
+  .kt-detail-sheet-header:first-child:has(.kt-detail-sheet-close[data-labeled]) { padding-top: .5rem; }
   /* 본문의 sr-only 글자(absolute)도 이 스크롤 상자 안에 둔다. */
   .kt-detail-sheet-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0 1rem 1rem; overflow: auto; overscroll-behavior: contain; }
   .kt-detail-sheet-handle svg, .kt-detail-sheet-close svg { width: 1.25rem; height: 1.25rem; }

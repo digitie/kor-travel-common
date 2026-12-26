@@ -605,7 +605,7 @@
   [data-slot="ops-log-console"] .cols {
     padding-inline: 11px;
     gap: 5px;
-    grid-template-columns: 85px 85px minmax(0, 1fr) 65px 12px;
+    grid-template-columns: 85px 89px minmax(0, 1fr) 65px 12px;
   }
   [data-slot="ops-log-console"] .inside {
     padding: 16px;

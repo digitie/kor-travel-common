@@ -258,12 +258,14 @@ test("글자를 적은 닫기 단추는 두 상세에서 모양이 같고, 글�
     await expect(close).toHaveText("닫기");
     const look = await close.evaluate(el => { const { width, height } = el.getBoundingClientRect(); const { font, color, backgroundColor, border, borderRadius, padding } = getComputedStyle(el); return { width, height, font, color, backgroundColor, border, borderRadius, padding }; });
     expect(Math.min(look.width, look.height)).toBeGreaterThanOrEqual(44);
+    // 테두리가 상세의 끝에서 잘리지 않는다.
+    expect(await close.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-slot="detail-sheet"], [data-slot="map-detail-overlay"]')!.getBoundingClientRect().top)).toBeGreaterThanOrEqual(6);
     await page.addStyleTag({ content: ":root { font-size: 200%; }" });
     expect(await close.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
     return look;
   };
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 844 });
+  for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
     expect(await shape("/sheet-swipe-contracts/map?labeled", "닫기")).toEqual(await shape("/map-workspace?labeled", "상세 닫기"));
   }
 });
