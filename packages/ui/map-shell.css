@@ -168,7 +168,7 @@
     .kt-map-shell-detail .kt-detail-sheet-handle::after { bottom: 0; }
     .kt-map-shell-detail .kt-detail-sheet-header { position: sticky; top: 0; z-index: 2; padding-top: 8px; background: var(--kt-surface-card); }
     .kt-map-shell-detail[data-docked="false"][data-expanded="false"] .kt-detail-sheet-title { display: -webkit-box; overflow: clip; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-    .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title { max-height: 50dvh; overflow: hidden auto; touch-action: none; }
+    .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title { max-height: 40dvh; overflow: hidden auto; touch-action: none; }
     .kt-map-shell-detail[data-docked="false"][data-expanded="true"] .kt-detail-sheet-title[data-scrolls] { touch-action: pan-y; }
     .kt-map-shell-chips { margin-right: 44px; }
     .kt-map-shell-locate { bottom: 72px; }

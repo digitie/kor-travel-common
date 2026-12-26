@@ -160,6 +160,8 @@ function useSheetDrag() {
       dragged.current = 0;
       const sheet = panel.current;
       if (!event.isPrimary || event.button !== 0 || !sheet) return;
+      // 스크롤되는 이름은 손가락으로 끌면 브라우저가 스크롤한다. 그 전에 시트를 움직이면 이름이 손가락에서 벗어나 스크롤되지 않는다.
+      if (event.pointerType !== "mouse" && event.target instanceof Element && event.target.closest("[data-scrolls]")) return;
       const from = event.clientY;
       const height = sheet.offsetHeight;
       let last = { y: from, at: event.timeStamp, speed: 0 };

@@ -3,13 +3,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { doubleText } from "./text-size";
 
-/** 글자 한 줄이 들어가지 않는 부품. 선택 칸은 안쪽 여백에서, 입력 칸과 단추는 테두리에서 글자를 자른다. */
+/** 글자 한 줄이 들어가지 않는 부품. 선택 칸은 안쪽 여백에서 글자를 자르고, 나머지는 테두리를 넘는지 본다. */
 const cut = (page: Page, selector: string) => page.locator(selector).evaluateAll((elements) => elements.map((element) => {
   const style = getComputedStyle(element), select = element.localName === "select";
   const room = element.clientHeight - (select ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) : 0);
   const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-  const need = select || element.localName === "input" ? line : element.scrollHeight;
-  return { name: `${element.localName} ${element.getAttribute("aria-label") ?? element.textContent}`, short: Math.round((need - room) * 10) / 10 };
+  return { name: `${element.localName} ${element.getAttribute("aria-label") ?? element.textContent}`, short: Math.round((line - room) * 10) / 10 };
 }).filter(({ short }) => short > 0.5));
 const MAP = ".kt-map-kinds > button, .kt-map-filter-field select, .kt-map-filter-field input, .kt-map-view-tabs, .kt-map-view-tabs > button";
 

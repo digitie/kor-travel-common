@@ -364,7 +364,7 @@ test.describe("관리자 셸 단언", () => {
 
 test("로그를 불러오지 못하면 문구, 요청 번호, 단추가 모두 가운데에 있다", async ({ page }) => {
   await page.goto("/ops-dashboard?view=logs&example=failed");
-  const empty = page.locator('[data-slot="ops-log-console"] .empty');
+  const empty = page.locator('[data-slot="ops-log-console"] .empty').filter({ has: page.getByRole("button", { name: "다시 조회" }) });
   await expect(empty.getByRole("button", { name: "다시 조회" })).toBeVisible();
   for (const width of [320, 390, 1440]) for (const size of ["100%", "200%"]) {
     await page.setViewportSize({ width, height: 850 });

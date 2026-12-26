@@ -233,6 +233,19 @@ test("통째로 스크롤되는 낮은 화면에서 끝까지 내려도 이름�
     await button(page, "닫기").click();
     await expect(sheet(page)).toHaveCount(0);
   }
+  // 긴 이름을 펼치고 글자를 키워도 본문이 남는다.
+  await page.setViewportSize({ width: 320, height: 300 });
+  for (const size of [100, 150, 200]) {
+    await page.goto("/sheet-swipe-contracts/map?labeled&long");
+    await page.addStyleTag({ content: `:root { font-size: ${size}%; }` });
+    await button(page, "상세 열기").click();
+    await risen(page);
+    await page.getByTestId("head").dispatchEvent("dblclick");
+    await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+    await sheet(page).evaluate(el => { el.scrollTop = 200; });
+    const head = (await page.getByTestId("head").boundingBox())!;
+    expect(300 - head.y - head.height, `${size}%`).toBeGreaterThanOrEqual(120);
+  }
 });
 
 test("스크롤되는 이름과 본문은 키보드로 가서 읽고, 넘치지 않으면 Tab 순서에 없다", async ({ page }) => {
