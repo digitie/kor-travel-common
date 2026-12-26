@@ -88,7 +88,7 @@
 
 ### `/version`의 커밋 필드
 
-- [ ] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
+- [x] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
   - Map: 지금은 `data.commit`이다. 맨 위에 `commit`을 더한다.
   - weather: 지금은 `git_commit`이다. `commit`을 더한다.
   - geo: 맨 위에 `commit`을 더했다([geo #743](https://github.com/digitie/kor-travel-geo/pull/743)). 배포한 뒤 응답만 확인한다.
@@ -119,7 +119,7 @@
 - [x] 상세 시트의 닫기 단추가 손가락이 세로로 12px 움직여도 눌리고, 길게 끌면 눌리지 않고 높이가 바뀐다. Chromium 시험으로 확인했다. 아이폰 실기기는 `NOT_RUN`이다.
 - [x] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [x] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
-- [ ] 여덟 앱의 `/version`에서 맨 위의 `commit`을 같은 방법으로 읽을 수 있고, 전에 있던 필드도 남아 있다.
+- [x] 여덟 앱의 `/version`에서 맨 위의 `commit`을 같은 방법으로 읽을 수 있고, 전에 있던 필드도 남아 있다.
 
 ## 검증 명령
 
@@ -134,6 +134,7 @@ python -B -X utf8 tools/validate_plan.py
 - 1.15.1: [#363](https://github.com/digitie/kor-travel-common/pull/363), 후보: [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md), [리뷰](../reviews/adversarial/2026-12-26-ui-1151-363.md)
 - 앱의 채택 시험을 마쳤다. [여덟 앱의 PR과 검사 결과](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 확인했다.
 - 2026-12-26에 여덟 앱 배포 뒤 [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md#발행)을 발행했다. 공개 파일 다섯 개와 제작본이 일치한다. 남은 수용 기준은 별도로 추적한다.
+- 여덟 앱에서 `/version` 응답의 최상위 `commit`이 배포 커밋 전체와 일치하고 기존 필드가 유지되는 것을 확인했다.
 
 ## rollback
 
