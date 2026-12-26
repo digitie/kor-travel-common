@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // 줄을 바꾸게 한 칸은 폭이 모자라면 한글을 글자마다 꺾었다. 공용 표를 한 화면에 모아 휴대폰 폭에서 낱말과 칸, 단추의 높이를 실제로 잰다.
 const ADDRESSES = {
@@ -262,6 +262,72 @@ for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test
   expect(await scrolled()).toBe(0);
   await page.keyboard.press("Escape");
   await expect(buttons.last()).toBeFocused();
+});
+
+// 초점이 맞아도 처리 열이 가로 스크롤 밖에 남을 수 있다. 스크롤을 일으키는 클릭 전에 양쪽 끝을 잰다.
+async function expectExposed(button: Locator) {
+  await expect(button).toBeFocused();
+  await expect.poll(() => button.evaluate((node) => {
+    const container = node.closest<HTMLElement>('[data-slot="table-container"]')!;
+    const left = container.getBoundingClientRect().left + container.clientLeft;
+    const box = node.getBoundingClientRect();
+    return Math.max(0, left - box.left, box.right - left - container.clientWidth);
+  }), "표 경계를 벗어난 거리(px)").toBeLessThanOrEqual(1);
+  await expect(button).toBeInViewport({ ratio: 0.99 });
+}
+
+test("동작 이력을 확인하는 도중에 칸의 폭이 바뀌면 초점이 보이는 단추로 돌아간다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const part = await historyIn(page, 350);
+  const buttons = part.getByRole("button", { name: "결과 확인 처리" });
+  // 같은 ID의 첫 행, 다른 요청자의 둘째 행, 긴 ID의 마지막 행을 각각 확인한다.
+  for (const [index, width] of [[0, 500], [1, 350], [2, 900]] as const) {
+    await buttons.nth(index).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
+    await expect(part).toHaveCSS("width", `${width}px`);
+    await page.keyboard.press("Escape");
+    await expect(buttons).toHaveCount(3);
+    await expectExposed(buttons.nth(index));
+  }
+});
+
+test("확정 요청 중에는 같은 이력 행의 보이는 단추로 초점을 옮기고 다른 곳의 초점은 지킨다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const part = await historyIn(page, 350);
+  const other = page.locator('[data-part="같은 동작의 다른 이력"]').getByRole("button", { name: "결과 확인 처리" });
+  const row = part.locator("tbody tr").first();
+  const anotherActor = part.locator("tbody tr").nth(1);
+  const sameId = anotherActor.getByRole("button", { name: "결과 확인 처리" });
+  const trigger = row.getByRole("button", { name: "결과 확인 처리" });
+  const actionId = (await trigger.getAttribute("data-resolve-action"))!;
+  await expect(other).toHaveAttribute("data-resolve-action", actionId);
+  await expect(sameId).toHaveAttribute("data-resolve-action", actionId);
+  await trigger.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByLabel("확인 결과").selectOption("applied");
+  await dialog.getByRole("textbox").fill("처리 결과를 확인했습니다.");
+  await dialog.getByRole("button", { name: "기록하고 확정" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  const resize = async (width: number) => {
+    await page.addStyleTag({ content: `[data-part="동작 이력"] { width: ${width}px }` });
+    await expect(part).toHaveCSS("width", `${width}px`);
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await expect(other).not.toHaveAttribute("aria-busy", "true");
+    await expect(sameId).not.toHaveAttribute("aria-busy", "true");
+  };
+  for (const width of [500, 350, 900, 350]) {
+    await resize(width);
+    await expectExposed(trigger);
+  }
+  await other.focus();
+  await resize(900);
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-resolve")));
+  await expect(row.getByText("확정했습니다.", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await expect(trigger).not.toHaveAttribute("aria-busy", "true");
+  await expect(anotherActor.getByText("확정했습니다.")).toHaveCount(0);
+  await expect(other).toBeFocused();
 });
 
 test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {

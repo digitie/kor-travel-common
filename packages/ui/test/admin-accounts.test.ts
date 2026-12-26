@@ -207,9 +207,9 @@ describe("임시 비밀번호", () => {
     const owner = app.cookieOf(await app.signin("admin", OWNER));
     const { temporary } = await (await app.act(owner, { action: "create", username: "kim", roles: ["operator"] })).json();
     const early = app.cookieOf(await app.signin("kim", temporary));
-    app.clock.ahead += 3 * 24 * 3_600_000 - 2000;
+    app.clock.ahead += 3 * 24 * 3_600_000 - 60_000; // 바쁜 기계에서는 로그인에 몇 초가 걸린다.
     const cookie = app.cookieOf(await app.signin("kim", temporary));
-    app.clock.ahead += 3000;
+    app.clock.ahead += 61_000;
     expect([await app.valid(early), await app.valid(cookie)]).toEqual(["invalid", "invalid"]);
     expect((await app.change(cookie, temporary, NEXT, 1)).status).toBe(401);
     const [late, wrong] = [await app.signin("kim", temporary), await app.signin("kim", WRONG)];

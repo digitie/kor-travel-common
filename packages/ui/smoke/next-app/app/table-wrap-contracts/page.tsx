@@ -153,8 +153,13 @@ export default function Page() {
         <DatasetDetail data={{ ...datasetDetail, item: { ...dataset, dimensions: LONG_SCOPE } }} meta={meta} />
       </div></Part>
       <Part name="작업 상세"><WorkItemDetail data={workDetail} meta={meta} actions={actions} links={{ run: () => "#" }} /></Part>
-      <Part name="동작 이력"><ActionHistory items={[history, { ...history, action_id: "0f3c9a1b-0000-4000-8000-000000000004", action: "schedule.reset", resolved_by: null, attempt: 1 },
-        { ...history, action_id: "place_hours_hourly_refresh_requested_by_operator_20261225_0001", action: "work_item.cancel_and_restart_with_long_action_name", actor_name: "김운영 (야간 당직)", dry_run: false, resolved_by: null }]} meta={meta} resolve={async () => ({ kind: "network" }) as never} /></Part>
+      <Part name="같은 동작의 다른 이력"><ActionHistory items={[history]} meta={meta} resolve={async () => ({ result: "accepted" })} /></Part>
+      <Part name="동작 이력"><ActionHistory items={[history, { ...history, actor: "another-operator", action: "schedule.reset", resolved_by: null, attempt: 1 },
+        { ...history, action_id: "place_hours_hourly_refresh_requested_by_operator_20261225_0001", action: "work_item.cancel_and_restart_with_long_action_name", actor_name: "김운영 (야간 당직)", dry_run: false, resolved_by: null }]} meta={meta} resolve={async () => {
+          // 시험에서 폭과 초점을 확인한 뒤에만 응답한다.
+          await new Promise<void>((done) => window.addEventListener("finish-resolve", () => done(), { once: true }));
+          return { result: "accepted" };
+        }} /></Part>
       <Part name="job 목록"><DagsterCatalog data={catalog} meta={meta} links={{ job: () => "#", failures: () => "#" }} /></Part>
       <Part name="job 목록(높이 고정)"><DagsterCatalog data={busy} meta={meta} height={320} links={{ job: () => "#", failures: () => "#" }} /></Part>
       <Part name="job 목록(높이 고정, 실행 링크)"><DagsterCatalog data={busy} meta={meta} height={320} links={{ job: () => "#", failures: () => "#", run: () => "#" }} /></Part>

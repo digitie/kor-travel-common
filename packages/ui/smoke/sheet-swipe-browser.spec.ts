@@ -217,6 +217,63 @@ test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아�
   await expect(sheet(page)).toHaveCount(0);
 });
 
+test("통째로 스크롤되는 낮은 화면에서 끝까지 내려도 이름과 닫기가 위에 남는다", async ({ page }) => {
+  for (const [width, tall] of [[390, 300], [320, 256]] as const) for (const query of ["", "?labeled&long"]) {
+    await page.setViewportSize({ width, height: tall });
+    await page.goto(`/sheet-swipe-contracts/map${query}`);
+    await button(page, "상세 열기").click();
+    await risen(page);
+    await sheet(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const name = `${width}x${tall} ${query}`;
+    const close = (await button(page, "닫기").boundingBox())!, last = (await page.getByText("장소 30").boundingBox())!, head = (await page.getByTestId("head").boundingBox())!;
+    expect(close.y, name).toBeGreaterThanOrEqual(0);
+    expect(close.y + close.height, name).toBeLessThanOrEqual(tall);
+    expect(last.y, `${name} 본문`).toBeGreaterThanOrEqual(head.y + head.height);
+    expect(head.height, `${name} 이름`).toBeLessThanOrEqual(tall / 2);
+    await button(page, "닫기").click();
+    await expect(sheet(page)).toHaveCount(0);
+  }
+  // 긴 이름을 펼치고 글자를 키워도 본문이 남는다.
+  await page.setViewportSize({ width: 320, height: 300 });
+  for (const size of [100, 150, 200]) {
+    await page.goto("/sheet-swipe-contracts/map?labeled&long");
+    await page.addStyleTag({ content: `:root { font-size: ${size}%; }` });
+    await button(page, "상세 열기").click();
+    await risen(page);
+    await page.getByTestId("head").dispatchEvent("dblclick");
+    await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+    await sheet(page).evaluate(el => { el.scrollTop = 200; });
+    const head = (await page.getByTestId("head").boundingBox())!;
+    expect(300 - head.y - head.height, `${size}%`).toBeGreaterThanOrEqual(120);
+  }
+});
+
+test("스크롤되는 이름과 본문은 키보드로 가서 읽고, 넘치지 않으면 Tab 순서에 없다", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const long of [false, true]) {
+    await page.goto(`/sheet-swipe-contracts/map?labeled${long ? "&long" : ""}`);
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    await button(page, "상세 열기").click();
+    await risen(page);
+    const title = page.locator(".kt-detail-sheet-title");
+    await expect(title).not.toHaveAttribute("tabindex");
+    await page.getByTestId("head").dispatchEvent("dblclick"); // 손짓 없이 펼친다.
+    await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+    await height(page);
+    const stops: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      stops.push(await page.evaluate(() => document.activeElement?.getAttribute("data-slot") ?? ""));
+    }
+    expect(stops.slice(0, long ? 3 : 2)).toEqual([...(long ? ["detail-sheet-title"] : []), "detail-sheet-close", "detail-sheet-body"]);
+    for (const part of long ? [title, body(page)] : [body(page)]) {
+      await part.focus();
+      await page.keyboard.press("PageDown");
+      await expect.poll(() => part.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    }
+  }
+});
+
 test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트가 움직인다", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "WebKit에서는 만들어 보낸 터치가 클릭이 되지 않는다.");
   await page.goto("/sheet-swipe-contracts/map?labeled");
@@ -307,10 +364,14 @@ test.describe("좁은 화면과 큰 글자에서 긴 이름, 닫기, 본문이 �
       for (let i = 0; i < 6 && await hidden() > 1; i++) await (await finger(page, browserName)).swipe(at, 0, -150);
       expect(await hidden(), `${path} 이름의 끝`).toBeLessThanOrEqual(1);
       const scrolled = await title.evaluate(el => el.scrollTop);
-      await (await finger(page, browserName)).swipe({ x: at.x, y: at.y - 170 }, 0, 160, 300);
-      await page.waitForTimeout(400);
-      expect(await title.evaluate(el => el.scrollTop), `${path} 돌아온 이름`).toBeLessThan(scrolled);
-      await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+      const edge = await title.evaluate(el => el.getBoundingClientRect().top);
+      for (const y of [at.y - 170, edge + 4, edge + 14]) {
+        await title.evaluate((el, to) => { el.scrollTop = to; }, scrolled);
+        await (await finger(page, browserName)).swipe({ x: at.x, y }, 0, 160, 300);
+        await page.waitForTimeout(400);
+        expect(await title.evaluate(el => el.scrollTop), `${path} ${Math.round(y - edge)}px에서 돌아온 이름`).toBeLessThan(scrolled);
+        await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+      }
       // 이름이 맨 위로 돌아온 뒤에는 전처럼 한 번에 닫힌다.
       await title.evaluate(el => { el.scrollTop = 0; });
       await (await finger(page, browserName)).swipe({ x: at.x, y: at.y - 170 }, 0, 160);

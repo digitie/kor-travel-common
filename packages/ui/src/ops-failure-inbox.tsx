@@ -96,7 +96,7 @@ function SignatureActions({ item, handlers }: { item: OpsFailureSignature; handl
         <div className="grid gap-1">
           <Label htmlFor={`${id}-memo`} className="text-xs">확인 메모(선택)</Label>
           <div className="flex flex-wrap items-start gap-2">
-            <Input id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} className="h-8 w-full max-w-48 min-w-40"
+            <Input id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} className="w-full max-w-48 min-w-40"
               aria-describedby={`${id}-memo-hint`} autoComplete="off" maxLength={OPS_ACK_MEMO_MAX_LENGTH} disabled={memoLocked} />
             <OpsScreenAction allowed={ack} target={target} handlers={handlers}
               params={trimmedMemo ? { memo: trimmedMemo } : undefined}

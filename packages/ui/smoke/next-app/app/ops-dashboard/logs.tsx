@@ -95,6 +95,7 @@ const items: OpsLogRecord[] = [
   },
 ];
 const logLoader = (example?: string): OpsLogConsoleProps["loadLogs"] => async (q) => {
+  if (example === "failed") throw Object.assign(new Error("예시 조회 실패"), { requestId: id });
   // 긴 집계를 제공하는 예제는 검색 응답을 늦춰 조회 중과 완료 후를 따로 확인한다.
   if (example === "long-counts" && q.q) await new Promise((resolve) => setTimeout(resolve, 200));
   const filtered = items.filter(

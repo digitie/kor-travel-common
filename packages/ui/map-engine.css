@@ -107,16 +107,18 @@
 }
 [data-slot="basemap-picker"] {
   inset-block-start: var(--kt-basemap-top, .75rem);
-  inset-inline-end: var(--kt-basemap-end, 3.5rem);
+  /* 확대 단추와 아이콘은 글자를 키워도 그대로이므로 여백도 px로 묶어 두고, 남는 폭을 지도 이름에 준다. */
+  inset-inline-end: var(--kt-basemap-end, 56px);
+  max-inline-size: calc(100% - var(--kt-basemap-end, 56px) - 12px);
   display: inline-flex;
   align-items: center;
   border-radius: var(--kt-radius-control);
 }
 [data-slot="basemap-picker"] svg { position:absolute; pointer-events:none }
-[data-slot="basemap-picker"] svg:first-child { inset-inline-start:.75rem }
-[data-slot="basemap-picker"] svg:last-child { inset-inline-end:.625rem }
+[data-slot="basemap-picker"] svg:first-child { inset-inline-start:12px }
+[data-slot="basemap-picker"] svg:last-child { inset-inline-end:10px }
 [data-slot="basemap-picker"] select {
-  appearance:none; padding:0 2rem 0 2.25rem; min-block-size:44px; cursor:pointer;
+  appearance:none; min-inline-size:0; padding:0 32px 0 36px; min-block-size:44px; text-overflow:ellipsis; cursor:pointer;
   font:inherit; color:inherit; background:inherit; border:0; border-radius:inherit;
 }
 [data-slot="basemap-notice"] {

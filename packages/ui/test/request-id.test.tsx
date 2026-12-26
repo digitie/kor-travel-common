@@ -58,3 +58,22 @@ it("누르면 번호를 복사하고, 복사할 수 없으면 직접 고르라�
   await user.click(screen.getByRole("button", { name: "요청 번호 복사" }));
   expect(screen.getByRole("status")).toHaveTextContent("복사하지 못했습니다");
 });
+
+it("복사 결과를 읽어 주는 자리는 오류 안내 밖, 같은 창 안에 있다", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("isSecureContext", false);
+  for (const [place, view] of [["body", <p role="alert"><RequestIdNote id={ID} /></p>], ["dialog", <dialog open><p role="alert"><RequestIdNote id={ID} /></p></dialog>]] as const) {
+    const { unmount } = render(view);
+    const alert = screen.getByRole("alert"), status = screen.getByRole("status");
+    // 누르기 전부터 빈 자리가 있어야 바뀐 글을 읽는다.
+    expect(status).toBeEmptyDOMElement();
+    expect(alert).not.toContainElement(status);
+    expect(status.parentElement!.localName).toBe(place);
+    await user.click(screen.getByRole("button", { name: "요청 번호 복사" }));
+    expect(status).toHaveTextContent("복사하지 못했습니다. 번호를 골라 복사하세요.");
+    // 보이는 글은 오류 안내에 있지만 한 번만 읽는다.
+    expect(alert.querySelector("[aria-hidden=true]:not(svg)")).toHaveTextContent("복사하지 못했습니다");
+    unmount();
+    expect(screen.queryByRole("status")).toBeNull();
+  }
+});

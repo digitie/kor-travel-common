@@ -21,7 +21,7 @@ export default function Page() {
   const swiping = useSheetSwipe({ sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled: !drag, onClose: close, expanded, fullHeight: () => window.innerHeight, onExpand: () => setExpanded(true) });
   return <MapShell sheet={0} detailOpen={open} panel={<MapShellBody>
     <DetailSheet ref={setSheet} open={open} onClose={() => { if (!swiping.current) close(); }} expanded={expanded} onExpandedChange={next => { if (!swiping.current) setExpanded(next); }} dockedQuery={MAP_SHELL_WIDE} className="kt-map-shell-detail" data-testid="sheet">
-      <DetailSheetHeader data-sheet-grab={drag ? undefined : ""} data-testid="head" style={padded ? { paddingRight: "calc(36px + 4.75rem)" } : undefined}>{back ? <button type="button" aria-label="뒤로" className="size-11 shrink-0">‹</button> : null}<DetailSheetTitle>{long ? LONG : "장소 상세"}</DetailSheetTitle><DetailSheetClose labeled={labeled} /></DetailSheetHeader>
+      <DetailSheetHeader data-sheet-grab={drag ? undefined : ""} data-testid="head" onDoubleClick={() => setExpanded(true)} style={padded ? { paddingRight: "calc(36px + 4.75rem)" } : undefined}>{back ? <button type="button" aria-label="뒤로" className="size-11 shrink-0">‹</button> : null}<DetailSheetTitle>{long ? LONG : "장소 상세"}</DetailSheetTitle><DetailSheetClose labeled={labeled} /></DetailSheetHeader>
       <DetailSheetBody data-testid="body">{Array.from({ length: 30 }, (_, i) => <p key={i} className="py-4">장소 {i + 1}</p>)}</DetailSheetBody>
     </DetailSheet>
   </MapShellBody>}>

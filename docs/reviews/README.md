@@ -20,6 +20,8 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-26 | FULL | [UI·tokens·toast 1.16.0 #366 후속](adversarial/2026-12-26-ui-1160-366-02.md) `a1201ded` | A 동작 계약 / B 단추 노출·접근성 | A PASS / B PASS · 잔여 차단 없음 |
+| 2026-12-26 | FULL | [UI·tokens·toast 1.16.0 #366](adversarial/2026-12-26-ui-1160-366.md) | A 승인 / B P2 승인 보류 | `7b99b2c0` · B-1 수정 후 재검토 |
 | 2026-12-26 | FULL | [UI·tokens·toast 1.15.1 #363](adversarial/2026-12-26-ui-1151-363.md) | A 약속·손짓·버전 / B 화면·접근성 | PASS |
 | 2026-12-26 | FULL | [UI·tokens·toast 1.15.0과 Python 1.17.0 #360](adversarial/2026-12-26-ui-1150-py-1170-360.md) | A 약속·손짓·API / B 화면·접근성 | PASS |
 | 2026-12-26 | FULL | [forest의 의존성 검사를 warn으로 #361](adversarial/2026-12-26-gate-promotion-361.md) | A 판정·도구 / B 절차 문서 | PASS |

@@ -9,7 +9,7 @@
 .kt-map-filter-field > label, .kt-map-filter-label { color: var(--kt-text-secondary); font: 500 var(--text-kt-2xs)/1 var(--kt-font-sans); }
 .kt-map-kind-field { flex: 1 1 28rem; width: auto; }
 .kt-map-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 0; }
-.kt-map-kinds > button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: .375rem; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); color: var(--kt-text-primary); background: var(--kt-surface-card); font: 500 var(--text-kt-xs)/1.5 var(--kt-font-sans); white-space: nowrap; cursor: pointer; }
+.kt-map-kinds > button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: .375rem; height: max(var(--kt-control-h-sm), 1.5em + .5rem); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); color: var(--kt-text-primary); background: var(--kt-surface-card); font: 500 var(--text-kt-xs)/1.5 var(--kt-font-sans); white-space: nowrap; cursor: pointer; }
 .kt-map-kinds > button[aria-pressed="true"] { border-color: var(--kt-brand); background: var(--kt-brand-tint); color: var(--kt-brand); box-shadow: inset 0 0 0 1px var(--kt-brand); }
 .kt-map-kinds > button:hover { background: var(--kt-surface-subtle); }
 .kt-map-kinds > button[aria-pressed="true"]:hover { color: var(--kt-brand-hover); border-color: var(--kt-brand-hover); box-shadow: inset 0 0 0 1px var(--kt-brand-hover); }
@@ -18,25 +18,25 @@
 .kt-map-kinds > button:disabled { cursor: not-allowed; }
 .kt-map-kinds > button:disabled > * { opacity: .55; }
 .kt-map-kinds svg { width: .875rem; height: .875rem; flex: 0 0 auto; }
-.kt-map-filter-field input[type="search"], .kt-map-filter-field select { box-sizing: border-box; width: 100%; max-width: 100%; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 400 var(--text-kt-xs)/1.5 var(--kt-font-sans); }
+.kt-map-filter-field input[type="search"], .kt-map-filter-field select { box-sizing: border-box; width: 100%; max-width: 100%; height: max(var(--kt-control-h-sm), 1.5em + .5rem); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 400 var(--text-kt-xs)/1.5 var(--kt-font-sans); }
 .kt-map-tabs { display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 0; }
 .kt-map-tab-panel { min-width: 0; min-height: 0; font: 400 var(--text-kt-sm)/1.5 var(--kt-font-sans); }
 .kt-map-tab-panel[hidden] { display: none; }
 .kt-map-view-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
-.kt-map-view-tabs { display: inline-flex; flex-shrink: 0; align-items: center; gap: .125rem; height: var(--kt-control-h); padding: .125rem; box-sizing: border-box; border-radius: var(--kt-radius-control); background: var(--kt-surface-subtle); }
-.kt-map-view-tabs > button { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: 100%; min-height: 0; padding: 0 .625rem; border: 1px solid transparent; border-radius: var(--kt-radius-control); background: transparent; color: var(--kt-text-secondary); font: 500 var(--text-kt-sm)/1.5 var(--kt-font-sans); cursor: pointer; }
+.kt-map-view-tabs { display: inline-flex; flex-shrink: 0; align-items: center; gap: .125rem; min-height: var(--kt-control-h); padding: .125rem; box-sizing: border-box; border-radius: var(--kt-radius-control); background: var(--kt-surface-subtle); }
+.kt-map-view-tabs > button { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-height: calc(var(--kt-control-h) - .25rem); padding: 0 .625rem; border: 1px solid transparent; border-radius: var(--kt-radius-control); background: transparent; color: var(--kt-text-secondary); font: 500 var(--text-kt-sm)/1.5 var(--kt-font-sans); cursor: pointer; }
 .kt-map-view-tabs > button[data-state="active"] { border-color: var(--kt-border); background: var(--kt-surface-card); color: var(--kt-text-primary); }
 .kt-map-view-tabs svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 .kt-map-readout { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; color: var(--kt-text-secondary); font: 400 var(--text-kt-2xs)/1.5 var(--kt-font-mono); font-variant-numeric: tabular-nums; }
 .kt-map-count { padding: .125rem .375rem; border-radius: var(--kt-radius-control); background: var(--kt-surface-subtle); font-family: var(--kt-font-sans); }
 .kt-map-coordinates { overflow-wrap: anywhere; }
-.kt-map-combobox { box-sizing: border-box; width: 100%; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); flex-wrap: nowrap; gap: .25rem; padding: .125rem .375rem; border-radius: var(--kt-radius-control); border-color: var(--kt-control-line); background: var(--kt-surface-card); font-size: var(--text-kt-xs); }
+.kt-map-combobox { box-sizing: border-box; width: 100%; height: max(var(--kt-control-h-sm), 1.5em + .5rem); flex-wrap: nowrap; gap: .25rem; padding: .125rem .375rem; border-radius: var(--kt-radius-control); border-color: var(--kt-control-line); background: var(--kt-surface-card); font-size: var(--text-kt-xs); }
 .kt-map-selected-chips { display: flex; flex: 0 1 auto; gap: .25rem; min-width: 0; max-width: 65%; overflow-x: auto; scrollbar-width: none; }
 .kt-map-selected-chips:empty { display: none; }
-.kt-map-combobox [data-slot="combobox-chip-input"] { flex-basis: 4rem; min-width: 0; height: 1.5rem; min-height: 0; padding: 0; font-size: var(--text-kt-xs); }
-.kt-map-combobox [data-slot="combobox-chip"] { flex-shrink: 0; max-width: 8rem; min-width: 3rem; height: 1.5rem; font-size: var(--text-kt-2xs); }
+.kt-map-combobox [data-slot="combobox-chip-input"] { flex-basis: 4rem; min-width: 0; height: max(1.5rem, 1.5em); min-height: 0; padding: 0; font-size: var(--text-kt-xs); }
+.kt-map-combobox [data-slot="combobox-chip"] { flex-shrink: 0; max-width: 8rem; min-width: 3rem; height: max(1.5rem, 1.5em + .25rem); font-size: var(--text-kt-2xs); }
 .kt-map-combobox [data-slot="combobox-chip-remove"] { width: 1.5rem; height: 1.5rem; min-width: 0; min-height: 0; flex-shrink: 0; }
-.kt-map-select-trigger { display: inline-flex; align-items: center; gap: .375rem; box-sizing: border-box; width: 100%; height: var(--kt-control-h-sm); min-height: var(--kt-control-h-sm); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 400 var(--text-kt-xs)/1.5 var(--kt-font-sans); }
+.kt-map-select-trigger { display: inline-flex; align-items: center; gap: .375rem; box-sizing: border-box; width: 100%; height: max(var(--kt-control-h-sm), 1.5em + .5rem); padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 400 var(--text-kt-xs)/1.5 var(--kt-font-sans); }
 .kt-map-select-trigger > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .kt-map-select-trigger > svg { width: .875rem; height: .875rem; flex-shrink: 0; }
 .kt-map-stage { position: relative; min-width: 0; overflow: hidden; isolation: isolate; }
@@ -57,8 +57,10 @@
 .kt-map-workspace-stage[data-view="list"] > .kt-map-stage-content { overflow: auto; overscroll-behavior: contain; }
 .kt-map-stage-overlays { position: absolute; z-index: 1; inset: 8px 56px 48px 8px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; min-height: 0; pointer-events: none; }
 .kt-map-stage-summary { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; pointer-events: auto; }
-/* 바탕지도 고르기 단추는 지도 오른쪽 위(위 12px, 높이 46px)에 있다. 넓으면 요약의 오른쪽을 비우고, 좁으면 요약을 단추 아래에 둔다. */
-.kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 11rem; }
+/* 요약이 길어도 상세의 이름과 본문이 남는다. 넘치는 요약은 안에서 스크롤한다. */
+.kt-map-stage-overlays:has(> .kt-map-stage-detail) > .kt-map-stage-summary { max-height: 40%; }
+/* 바탕지도 고르기 단추는 지도 오른쪽 위(위 12px, 높이 46px)에 있다. 넓으면 요약의 오른쪽을 비우고, 좁으면 요약을 단추 아래에 둔다. 글자만 키우면 단추가 넓어지므로 여백도 글자를 따라간다. */
+.kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: max(11rem, 5.5em + 80px); }
 @media (max-width: 40rem) { .kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 0; margin-block-start: max(58px, 2.25rem); } }
 .kt-map-stage-detail { display: flex; flex: 1 0 58px; flex-direction: column; align-self: flex-end; width: min(22rem, 100%); min-height: 0; max-height: 100%; pointer-events: none; }
 .kt-map-stage-detail > .kt-map-detail { position: static; box-sizing: border-box; width: 100%; min-height: 0; max-height: 100%; pointer-events: auto; }
