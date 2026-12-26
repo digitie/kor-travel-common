@@ -48,9 +48,9 @@
   }
   /* 글자를 키워 머리글이 좁아지면 글자를 숨겨 이름의 자리를 지킨다. 낭독 이름과 44px은 그대로다. */
   .kt-detail-sheet-header { container: kt-detail-head / inline-size; }
-  @container kt-detail-head (max-width: 15rem) {
-    .kt-detail-sheet-close[data-labeled] { min-width: 44px; padding: 0; }
-    .kt-detail-sheet-close[data-labeled] > span { display: none; }
+  @container kt-detail-head (max-width: 14rem) {
+    .kt-detail-sheet-close[data-labeled]:has(> [data-word]) { min-width: 44px; padding: 0; }
+    .kt-detail-sheet-close[data-labeled] > [data-word] { display: none; }
   }
   /* 손잡이가 없으면 머리글이 맨 위라 테두리가 시트의 끝에 붙는다. */
   .kt-detail-sheet-header:first-child:has(.kt-detail-sheet-close[data-labeled]) { padding-top: .5rem; }

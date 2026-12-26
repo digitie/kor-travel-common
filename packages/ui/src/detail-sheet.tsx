@@ -223,8 +223,24 @@ export function DetailSheetHeader({ className, ...props }: ComponentProps<"div">
   return <div data-slot="detail-sheet-header" {...props} {...useSheetDrag()} className={cn("kt-detail-sheet-header", className)} />;
 }
 
-export function DetailSheetTitle({ className, ...props }: ComponentProps<"h2">) {
-  return <h2 data-slot="detail-sheet-title" {...props} id={useDetailSheet().titleId} className={cn("kt-detail-sheet-title", className)} />;
+/** 펼친 시트에서 이름이 넘칠 때만 `data-scrolls`를 단다. 넘치지 않는 이름은 잡아 끌면 시트가 움직여야 한다. */
+export function DetailSheetTitle({ className, ref, ...props }: ComponentProps<"h2">) {
+  const { titleId, docked, expanded } = useDetailSheet();
+  const title = useRef<HTMLHeadingElement>(null);
+  const attach = useSharedRef(title, ref);
+  useLayoutEffect(() => {
+    const node = title.current;
+    if (!node || docked || !expanded || typeof ResizeObserver === "undefined") return;
+    const measure = () => node.toggleAttribute("data-scrolls", node.scrollHeight > node.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => {
+      observer.disconnect();
+      node.removeAttribute("data-scrolls");
+    };
+  }, [docked, expanded, props.children]);
+  return <h2 data-slot="detail-sheet-title" {...props} ref={attach} id={titleId} className={cn("kt-detail-sheet-title", className)} />;
 }
 
 export function DetailSheetClose({ className, children, labeled = false, onClick, ...props }: ComponentProps<"button"> & {
@@ -238,7 +254,7 @@ export function DetailSheetClose({ className, children, labeled = false, onClick
         onClick?.(event);
         if (!event.defaultPrevented) close();
       }}>
-      {children ?? <><XIcon aria-hidden="true" />{labeled && <span>닫기</span>}</>}
+      {children ?? <><XIcon aria-hidden="true" />{labeled && <span data-word="">닫기</span>}</>}
     </button>
   );
 }

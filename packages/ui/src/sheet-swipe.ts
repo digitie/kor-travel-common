@@ -85,7 +85,7 @@ const scrolls = (element: HTMLElement | null) =>
 
 /**
  * 아래에서 올라온 시트를 손가락으로 민다. 위로 밀면 펼치고 이어서 스크롤하며, 아래로 밀면 닫는다.
- * 머리(`[data-sheet-grab]`)는 언제나, 내용은 맨 위에 있을 때 시작한 밀기만 아래로 받는다.
+ * 머리(`[data-sheet-grab]`)는 그 안에서 스크롤한 칸이 아니면 언제나, 내용은 맨 위에 있을 때 시작한 밀기만 아래로 받는다.
  * 낮은 화면처럼 시트가 통째로 스크롤되면 내용은 시트도 맨 위에 있어야 아래로 받는다.
  * 손짓만 맡는다. 같은 일을 하는 단추, 시트의 모양과 높이, 뒤로 가기는 앱이나 `DetailSheet`가 갖는다.
  * 돌려주는 ref는 미는 동안 `true`이고 손을 떼면 반드시 풀린다. 다른 끌기가 같은 손짓을 한 번 더 처리하지 않게 할 때 본다.
@@ -154,7 +154,11 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       for (let node: HTMLElement | null = target; node && node !== sheet; node = node.parentElement)
         if (node.scrollTop > 0) atTop = false;
       const at = event.touches[0]!;
-      const grab = target.closest("[data-sheet-grab]") != null;
+      const head = target.closest("[data-sheet-grab]");
+      let grab = head != null;
+      // 머리 안에서 따로 스크롤한 칸(긴 이름)은 맨 위로 돌아온 뒤에 민다.
+      for (let node: HTMLElement | null = target; grab && node && node !== head; node = node.parentElement)
+        if (node.scrollTop > 0) grab = false;
       touch = {
         x: at.clientX,
         y: at.clientY,

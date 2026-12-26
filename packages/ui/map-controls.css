@@ -83,7 +83,7 @@
 .kt-map-detail-header { container: kt-detail-head / inline-size; }
 @container kt-detail-head (max-width: 13rem) {
   .kt-map-detail .kt-map-detail-header > button[data-labeled] { min-width: 44px; padding: 0; }
-  .kt-map-detail .kt-map-detail-header > button[data-labeled] > span { display: none; }
+  .kt-map-detail .kt-map-detail-header > button[data-labeled] > [data-word] { display: none; }
 }
 /* 옆의 접기 단추와 한 줄 제목을 닫기의 높이에 맞춘다. */
 .kt-map-detail-header:has(> [data-labeled]) > button { min-width: 44px; min-height: 44px; }
