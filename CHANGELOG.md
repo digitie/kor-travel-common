@@ -1,6 +1,6 @@
 ## 앱의 검사 단계 (2026-12-26)
 
-패키지는 바뀌지 않았다. forest의 의존성 검사를 `report`에서 `warn`으로 올렸다. 앱이 common 커밋을 올릴 때부터 쓰인다([절차](docs/runbooks/gate-promotion.md)).
+패키지는 바뀌지 않았다. forest의 의존성 검사를 `report`에서 `warn`으로 올렸다. 앱이 common 커밋을 올릴 때부터 쓰인다. 채택 검사의 로그에 지금 단계가 `mode=`로 나온다([절차](docs/runbooks/gate-promotion.md)).
 
 ## UI · tokens · toast 1.14.0 · Python 1.16.0
 
