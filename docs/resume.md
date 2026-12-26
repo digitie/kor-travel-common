@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행 준비
+
+여덟 앱의 채택 PR을 병합했다. 다음은 제작 커밋 `5c0c9b51655e`에 태그 네 개를 달아 Release를 만드는 것이다. 공개한 파일을 다시 받아 대조한 결과는 [UI](evidence/releases/ops-console-ui-1.14.0-catalog.md#발행)와 [Python](evidence/releases/py-1.16.0.md#발행) 제작 기록에 적는다. 그 뒤 [T-534](tasks/T-534-next-ui-py.md)로 다음 버전을 만든다.
+
 ## 2026-12-25 — UI·tokens·toast 1.14.0과 Python 1.16.0 후보
 
 [#351](https://github.com/digitie/kor-travel-common/pull/351)과 [#353](https://github.com/digitie/kor-travel-common/pull/353)으로 만들었다([T-533](tasks/T-533-next-ui-py.md)). [UI 1.14.0](evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](evidence/releases/py-1.16.0.md) 후보의 제작본을 확인했다. 다음은 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다.

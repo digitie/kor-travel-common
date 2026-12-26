@@ -1,4 +1,4 @@
-# Python 1.16.0 후보 제작 기록
+# Python 1.16.0 제작 기록
 
 제작 커밋은 `5c0c9b51655e06290fd283132fae2468b701a2de`이다. 설치 경로는 `packages/py/kor-travel-common`, 패키지 트리는 `7cf2e0e6acb870b4641fd7a0a0d61f9e4344d879`이다.
 
@@ -12,8 +12,12 @@ uv 0.14.0과 Python 3.12 컨테이너에서 `git archive <제작 커밋> package
 ## 시험
 
 - 제작 커밋의 [main CI](https://github.com/digitie/kor-travel-common/actions/runs/51786966985): 단위 시험 4,194개 통과(35개 건너뜀). 실제 PostgreSQL에서 운영 DB 331개와 백업 110개 통과.
-- 소비자 시험은 [UI 1.14.0 제작 기록](ops-console-ui-1.14.0-catalog.md#발행-전-시험)에 함께 적는다.
+- 소비자 시험은 [UI 1.14.0 제작 기록](ops-console-ui-1.14.0-catalog.md#발행-전-시험)에 함께 적었다.
+
+## 발행
+
+제작 커밋에 annotated tag `py-v1.16.0`을 달고 위 두 파일을 그대로 올린다. 태그와 Release는 이 문서를 병합한 뒤 만든다(지금은 NOT_RUN). 공개한 파일을 다시 받아 대조한 결과는 그 뒤에 여기에 적는다.
 
 ## 소비자 적용
 
-서비스는 제작 커밋에 Python 패키지를 고정하고, 카탈로그의 병합 커밋으로 CI 검사를 한다. UI 1.14.0과 한 번에 올리고, 되돌릴 때도 둘을 함께 되돌린다. 바뀐 점은 [변경 기록](../../../CHANGELOG.md)의 1.16.0 절을 따른다.
+서비스는 제작 커밋에 Python 패키지를 고정하고, [카탈로그](ops-console-ui-1.14.0-catalog.md)의 정책 커밋으로 CI 검사를 한다. UI 1.14.0과 한 번에 올리고, 되돌릴 때도 둘을 함께 되돌린다. 바뀐 점은 [변경 기록](../../../CHANGELOG.md)의 1.16.0 절을 따른다.

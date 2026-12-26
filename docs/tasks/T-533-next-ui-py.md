@@ -144,7 +144,7 @@ python -B -X utf8 tools/validate_plan.py
 ## evidence
 
 - 구현: [#351](https://github.com/digitie/kor-travel-common/pull/351), 버전 올리기: [#353](https://github.com/digitie/kor-travel-common/pull/353), 후보: [UI 1.14.0](../evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](../evidence/releases/py-1.16.0.md)
-- 앱의 채택 시험: NOT_RUN
+- 앱의 채택 시험: [UI 1.14.0 제작 기록](../evidence/releases/ops-console-ui-1.14.0-catalog.md#발행-전-시험)
 
 ## rollback
 

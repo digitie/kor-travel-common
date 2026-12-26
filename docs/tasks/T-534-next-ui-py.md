@@ -48,6 +48,11 @@
 ### 지도에서 겹치는 자리
 
 - [ ] 지도 요약(`map-controls.css`의 `.kt-map-stage-summary`)이 폭을 다 쓰면 지도 종류 단추(`map-engine.css`)를 덮어 누를 수 없다. 요약과 단추가 함께 있어도 넓은 폭과 휴대폰 폭에서 모두 눌리게 한다. 고친 뒤 앱이 따로 둔 규칙을 지우게 알린다.
+- [ ] 눕힌 휴대폰에서 지도 출처 줄이 오른쪽 노치 자리로 들어간다(`map-shell.css`, 844x390, 좌우 노치 47px). 안전영역을 더하는 규칙이 축척이 있는 지도에만 걸린다. 축척이 없는 지도에서도 출처 글과 단추가 안전영역 안에 있게 한다.
+
+### 수집 신선도 표
+
+- [ ] `ops-dataset-freshness.tsx`의 `DatasetFreshness`: 차원 열이 늘 "상태"보다 앞에 있어 좁은 화면에서 "상태"가 밀려 잘린다. 상태 뒤에 둘 차원의 key를 받는 선택 속성을 더한다. 넘기지 않으면 지금과 같다.
 
 ### 글자 크기
 
@@ -63,7 +68,7 @@
 - [ ] 여덟 앱의 `/version`이 공통 규약([openapi](../standards/openapi.md) M5)대로 맨 위의 `commit`으로 소스 커밋을 알리게 한다. 이름을 바꾸지 않고 `commit`을 더하며, 지금 있는 필드는 그대로 둔다. 명세의 예외는 늘지 않는다.
   - Map: 지금은 `data.commit`이다. 맨 위에 `commit`을 더한다.
   - weather: 지금은 `git_commit`이다. `commit`을 더한다.
-  - geo: geo의 T-352에서 `commit`을 더한다. 여기서는 결과만 확인한다.
+  - geo: 맨 위에 `commit`을 더했다([geo #743](https://github.com/digitie/kor-travel-geo/pull/743)). 배포한 뒤 응답만 확인한다.
   - transport, concierge, PinVi, forest, Manager: 이미 `commit`이다. 바꿀 것이 없다.
 
 ## 범위 밖
@@ -73,7 +78,7 @@
 
 ## 예상 변경 파일
 
-- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `ops-explorer-parts.tsx`, `ops-run-detail.tsx`, `admin-shell.tsx`, `virtual-table.tsx`, `dagster-operations.tsx`, `settings-accounts.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
+- `packages/ui/src/`: `settings.tsx`, `settings-management.tsx`, `request-id-note.tsx`, `ops-request-timeline.tsx`, `ops-dataset-freshness.tsx`, `ops-explorer-parts.tsx`, `ops-run-detail.tsx`, `admin-shell.tsx`, `virtual-table.tsx`, `dagster-operations.tsx`, `settings-accounts.tsx`, `backup-restore.tsx`, `ops-action-history.tsx`, `address-refresh.tsx`, `opening-hours-editor.tsx`
 - `packages/ui/`: `ops-log-console.css`, `map-controls.css`, `map-engine.css`, `map-shell.css`
 - `packages/py/kor-travel-common/src/kortravelcommon/ops/`: 수집 화면의 라우터와 그 시험
 
@@ -84,6 +89,8 @@
 - [ ] 연결 검사와 요청 타임라인이 실패했을 때 요청 번호가 보인다.
 - [ ] 복사했을 때 화면 읽기 프로그램이 읽는 내용을 적는다.
 - [ ] 지도 요약과 지도 종류 단추가 함께 있을 때 단추가 넓은 폭과 휴대폰 폭에서 모두 눌린다.
+- [ ] 좌우 노치를 흉내 낸 844x390px에서 축척이 있는 지도와 없는 지도 모두 출처 줄이 안전영역 안에 있다.
+- [ ] 수치 차원을 상태 뒤에 두면 390px에서 신선도 표의 "상태"가 옆으로 밀지 않아도 보인다. 속성을 넘기지 않은 표의 열 순서는 그대로다.
 - [ ] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
 - [ ] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [ ] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
