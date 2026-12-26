@@ -34,6 +34,19 @@ function visiblePeer(button: HTMLButtonElement | null) {
     .find((peer) => peer !== button && peer.dataset.resolveAction === button.dataset.resolveAction && peer.getClientRects().length > 0) ?? null;
 }
 
+// 창을 닫거나 처리 중에 열이 바뀌어도 문서 위치는 유지하고 이력 표 안에서만 초점 테두리까지 보인다.
+function revealInHistory(event: React.FocusEvent<HTMLButtonElement>) {
+  const button = event.currentTarget;
+  const container = button.closest('[data-slot="ops-action-history-table"]')?.closest<HTMLElement>('[data-slot="table-container"]');
+  if (!container || container.scrollWidth <= container.clientWidth) return;
+  const left = container.getBoundingClientRect().left + container.clientLeft;
+  const right = left + container.clientWidth;
+  const box = button.getBoundingClientRect();
+  const ring = 4; // outline 2px + offset 2px
+  if (box.right + ring > right) container.scrollLeft += box.right + ring - right;
+  else if (box.left - ring < left) container.scrollLeft -= left - box.left + ring;
+}
+
 /** 결과 미상 동작의 운영자 확정 대화. 사유는 5자 이상(서버도 검사, 가린 뒤 저장). */
 export function ResolveActionDialog({ actionId, actor, resolve, onResolved, label, buttonClassName = "max-md:min-h-11" }: {
   actionId: string;
@@ -83,7 +96,7 @@ export function ResolveActionDialog({ actionId, actor, resolve, onResolved, labe
     <span className="inline-flex flex-wrap items-center gap-2" data-slot="ops-action-resolve">
       <AlertDialog onOpenChange={(open) => { if (!open) { setResolution(""); setReason(""); } }}>
         <AlertDialogTrigger asChild>
-          <Button ref={trigger} onBlur={onTriggerBlur} data-resolve-action={actionId} variant="outline" size="sm" className={buttonClassName} loading={pending}>결과 확인 처리</Button>
+          <Button ref={trigger} onFocus={revealInHistory} onBlur={onTriggerBlur} data-resolve-action={actionId} variant="outline" size="sm" className={buttonClassName} loading={pending}>결과 확인 처리</Button>
         </AlertDialogTrigger>
         <AlertDialogContent data-slot="ops-action-resolve-dialog" {...focusReturn}>
           <AlertDialogHeader>
