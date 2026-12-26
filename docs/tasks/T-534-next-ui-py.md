@@ -105,7 +105,7 @@
 - [x] 좌우 노치를 흉내 낸 844x390px에서 축척이 있는 지도와 없는 지도 모두 출처 줄이 안전영역 안에 있다.
 - [x] 수치 차원을 상태 뒤에 두면 390px에서 신선도 표의 "상태"가 옆으로 밀지 않아도 보인다. 속성을 넘기지 않은 표의 열 순서는 그대로다.
 - [x] 320px과 390px에서 동작 이력의 단추가 옆으로 밀지 않아도 보이고 눌린다.
-- [ ] 상세 시트의 닫기 단추가 손가락이 세로로 12px 움직여도 눌리고, 길게 끌면 눌리지 않고 높이가 바뀐다.
+- [x] 상세 시트의 닫기 단추가 손가락이 세로로 12px 움직여도 눌리고, 길게 끌면 눌리지 않고 높이가 바뀐다. Chromium 시험으로 확인했다. 아이폰 실기기는 `NOT_RUN`이다.
 - [x] 위에 적은 곳에서 실제로 눌리는 범위를 재는 시험이 44x44px 이상으로 통과한다.
 - [x] 수집 화면이 실제로 돌려주는 상태 코드가 모두 OpenAPI에 있고, 시험이 둘을 견준다.
 - [ ] 여덟 앱의 `/version`에서 맨 위의 `commit`을 같은 방법으로 읽을 수 있고, 전에 있던 필드도 남아 있다.
@@ -119,7 +119,8 @@ python -B -X utf8 tools/validate_plan.py
 
 ## evidence
 
-- 구현: [#360](https://github.com/digitie/kor-travel-common/pull/360)
+- 구현: [#360](https://github.com/digitie/kor-travel-common/pull/360), 후보: [UI 1.15.0](../evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md)
+- 앱의 채택 시험: NOT_RUN
 
 ## rollback
 

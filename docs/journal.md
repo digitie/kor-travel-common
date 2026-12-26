@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0 후보 카탈로그
+
+[UI 1.15.0](evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](evidence/releases/py-1.17.0.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. UI는 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. 태그와 Release는 만들지 않았다.
+
 ## 2026-12-26 — UI·tokens·toast 1.15.0과 Python 1.17.0
 
 [#360](https://github.com/digitie/kor-travel-common/pull/360)로 구현하고 버전을 올린다([T-534](tasks/T-534-next-ui-py.md)). 오류 안내마다 요청 번호를 복사할 수 있고, 지도와 표의 단추가 휴대폰에서 가려지지 않는다. 수집 화면의 OpenAPI에 빠진 상태 코드를 더했다.

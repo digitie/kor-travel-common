@@ -472,3 +472,16 @@ manifest v2·directory(`pg_dump --format=directory --jobs N`)가 **유일한 형
 - 마커 색은 `@kor-travel/ui/map-markers`의 `MARKER_PALETTE`를 쓴다. Map, forest, transport는 마커의 색이 달라지므로 전후 그림을 먼저 보인다([T-505](../tasks/T-505-shared-library-marker-palette-request.md)).
 - 고속도로 돌발의 색 번호가 `P-01`로 바뀌었다. transport는 관리 화면에 따로 적은 색 번호와 시험을, PinVi는 시험 자료를 고친다.
 - 배포한 migration이 있는 앱은 `policy.toml`에 `[[deployed]]`를 적는다([절차](../runbooks/repo-tooling.md#9-배포한-migration--toolsdeployed_migrationspy)).
+
+### UI 1.15.0에서 더할 것
+
+바뀐 점 전체는 [변경 기록](../../CHANGELOG.md)의 1.15.0 절에 있다. 아래는 앱이 고치는 것이다.
+
+- UI·tokens·toast와 Python 1.17.0을 한 PR에서 함께 올린다. DB와 저장하는 값은 바뀌지 않는다.
+- OpenAPI 사본과 TypeScript 타입을 저장소에 둔 앱은 둘을 다시 만든다. 수집 화면의 503과 409가 늘었고 서버의 답은 같다.
+- `RestoreRejectedError`에 넘긴 문구가 화면에 보인다. 서버의 원문 대신 화면에 보일 글을 넘기고 `withRequestId`로 번호를 붙인다.
+- 문구 끝의 "(요청 번호 …)"를 한 덩어리로 찾는 시험을 고친다. 번호는 이제 따로 보이고 단추로 복사한다.
+- 상세의 닫기에 글자를 적으려면 `DetailSheetClose`의 `labeled`나 `MapDetailOverlay`의 `labeledClose`를 쓴다. 앱이 `.kt-map-detail-header > button`의 폭이나 `flex`를 정했으면 글자를 켠 상세에서는 그 규칙을 뺀다. 남기면 글자가 단추 밖으로 나간다.
+- 단추에서 시작한 끌기 때문에 닫기를 머리글 밖에 두거나 `useSheetSwipe`의 `ignore`에 단추를 넣은 앱은 되돌린다.
+- `BasemapPicker`를 피하려고 `.kt-map-stage-summary`에 둔 여백은 지운다. 지도를 못 그릴 때 단추를 숨기는 규칙은 남기고, 그때 요약의 여백도 0으로 돌린다.
+- 숫자 차원 때문에 휴대폰에서 상태가 밀리는 `DatasetFreshness`에는 `dimensionsAfterState`를 넘긴다.
