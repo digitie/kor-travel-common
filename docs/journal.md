@@ -1,3 +1,7 @@
+## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행
+
+태그 네 개와 Release를 만들고, 공개한 파일을 다시 받아 [UI](evidence/releases/ops-console-ui-1.14.0-catalog.md#발행)와 [Python](evidence/releases/py-1.16.0.md#발행) 제작 기록과 대조했다. 모두 같다.
+
 ## 2026-12-26 — UI·tokens·toast 1.14.0과 Python 1.16.0 발행 준비
 
 여덟 앱이 고정한 커밋과 묶음의 해시를 후보와 대조하고 [제작 기록](evidence/releases/ops-console-ui-1.14.0-catalog.md#발행-전-시험)에 적었다.
