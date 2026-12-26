@@ -1,3 +1,7 @@
+## 2026-12-26 — UI 1.16.0 후보 카탈로그
+
+[#366](https://github.com/digitie/kor-travel-common/pull/366)의 병합 커밋에서 CI가 만든 세 패키지를 독립 빌드와 비교했다. [제작 기록](evidence/releases/ops-console-ui-1.16.0-catalog.md)에 입력과 검증 결과를 남겼다. 앱은 카탈로그 병합 커밋에 정책을 고정하고 Python 1.17.0을 유지한다. 정식 발행은 앱 검증과 배포 뒤에 한다.
+
 ## 2026-12-26 — UI 1.16.0 검증
 
 [#366](https://github.com/digitie/kor-travel-common/pull/366)에서 동작 이력의 초점 복귀와 요청자별 진행 상태, 지도 요약의 키보드 이동을 고쳤다. [시험 결과와 남은 확인](tasks/T-535-next-ui.md#evidence)을 기록했다. [A와 B가 수정본 `a1201ded`를 승인했다](reviews/adversarial/2026-12-26-ui-1160-366-02.md). 병합 전 최종 CI를 확인한다. 아직 발행하지 않았다.
