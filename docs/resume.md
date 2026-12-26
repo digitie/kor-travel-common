@@ -1,3 +1,15 @@
+## 2026-12-26 — UI 1.15.1과 Python 1.17.0 정식 발행
+
+여덟 앱의 배포와 [채택 기록](https://github.com/digitie/kor-travel-common/pull/368)을 확인하고 [화면 패키지 세 개](evidence/releases/ops-console-ui-1.15.1-catalog.md#발행)와 [Python](evidence/releases/py-1.17.0.md#발행)을 발행했다. 공개 파일 다섯 개를 다시 받아 제작본과 바이트 단위로 비교했고 각 태그가 제작 커밋을 가리키는지 확인했다. 다음 화면 작업은 [#366](https://github.com/digitie/kor-travel-common/pull/366)에서 이어간다.
+
+## 2026-12-26 — UI 1.15.1과 Python 1.17.0 채택 시험
+
+여덟 앱의 채택 PR이 모두 병합됐다. [검사 결과](evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 기록했다. 정식 발행은 배포 확인 뒤에 진행한다.
+
+## 2026-12-26 — Codex 인계
+
+배포를 1순위로 이어받는다. 순서와 남은 일은 [인계 문서](runbooks/codex-handoff-2026-12-26.md)에 있다.
+
 ## 2026-12-26 — UI·tokens·toast 1.15.1과 Python 1.17.0 후보
 
 [#360](https://github.com/digitie/kor-travel-common/pull/360)과 [#363](https://github.com/digitie/kor-travel-common/pull/363)으로 만들었다([T-534](tasks/T-534-next-ui-py.md)). [UI 1.15.1](evidence/releases/ops-console-ui-1.15.1-catalog.md)과 [Python 1.17.0](evidence/releases/py-1.17.0.md) 후보의 제작본을 확인했다. 1.15.0은 발행하지 않는다. 다음은 여덟 앱의 채택 PR에서 시험하는 것이다. 태그와 Release는 없다. 그다음 버전 UI·tokens·toast 1.16.0은 [T-535](tasks/T-535-next-ui.md)에서 만들고 있다.

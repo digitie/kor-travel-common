@@ -12,7 +12,11 @@ uv 0.14.0과 Python 3.12 컨테이너에서 `git archive <제작 커밋> package
 ## 시험
 
 - 제작 커밋의 [main CI](https://github.com/digitie/kor-travel-common/actions/runs/51894641701): 단위 시험 4,195개 통과(35개 건너뜀). 실제 PostgreSQL에서 운영 DB 331개와 백업 110개 통과.
-- 1.15.0은 발행하지 않으므로 소비자 시험은 UI 1.15.1과 함께 하고 [제작 기록](ops-console-ui-1.15.1-catalog.md#발행-전-시험)에 적는다.
+- 1.15.0은 발행하지 않으므로 소비자 시험은 UI 1.15.1과 함께 마쳤다. 결과는 [제작 기록](ops-console-ui-1.15.1-catalog.md#발행-전-시험)에 적었다.
+
+## 발행
+
+2026-12-26에 제작 커밋에 annotated tag [`py-v1.17.0`](https://github.com/digitie/kor-travel-common/releases/tag/py-v1.17.0)을 달고 위 두 파일을 그대로 올렸다. 공개한 뒤 다시 받은 두 파일이 표의 SHA-256과 같다.
 
 ## 소비자 적용
 

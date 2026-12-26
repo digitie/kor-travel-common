@@ -22,3 +22,4 @@
 
 새 반복 절차를 추가할 때 설계 결정이나 일회성 작업 로그를 이 디렉터리에 넣지 않는다. 설계 결정은 ADR, 현재 구조는 architecture, 일회성 결과는 task·review·journal에 둔다.
 - [ops-console-codex-handoff.md](ops-console-codex-handoff.md) — 통합 운영 콘솔 Codex 인계(2026-12-12): 저장소별 상태·열린 PR·남은 일·배포·후속 과제
+- [codex-handoff-2026-12-26.md](codex-handoff-2026-12-26.md) — UI 1.15.1·Python 1.17.0 채택과 배포의 Codex 인계(2026-12-26): 배포 순서, 이어 갈 PR, 묻고 할 일, 작업 규칙

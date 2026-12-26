@@ -2,6 +2,14 @@
 
 글자만 키웠을 때 잘리거나 겹치는 입력 부품, 배지, 로그 목록, 지도 단추를 고치고, 상세 시트의 초점과 낮은 화면, 오류 안내의 줄 맞춤을 정리한다([T-535](tasks/T-535-next-ui.md)). Python은 1.17.0 그대로다.
 
+## 2026-12-26 — UI 1.15.1과 Python 1.17.0 정식 발행
+
+여덟 앱의 배포와 [채택 기록](https://github.com/digitie/kor-travel-common/pull/368)을 확인하고 [화면 패키지 세 개](evidence/releases/ops-console-ui-1.15.1-catalog.md#발행)와 [Python](evidence/releases/py-1.17.0.md#발행)을 발행했다. 공개 파일 다섯 개를 다시 받아 제작본과 바이트 단위로 비교했고 각 태그가 제작 커밋을 가리키는지 확인했다. 다음 화면 작업은 [#366](https://github.com/digitie/kor-travel-common/pull/366)에서 이어간다.
+
+## 2026-12-26 — UI 1.15.1과 Python 1.17.0 채택 시험
+
+여덟 앱의 채택 PR이 모두 병합됐다. [검사 결과](evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 기록했다. 정식 발행은 배포 확인 뒤에 진행한다.
+
 ## 2026-12-26 — UI·tokens·toast 1.15.1 후보 카탈로그
 
 [UI 1.15.1](evidence/releases/ops-console-ui-1.15.1-catalog.md) 후보의 제작본을 확인하고 카탈로그를 갱신했다. 따로 빌드한 파일이 CI 제작본과 바이트까지 같다. Python은 새로 만들지 않고 1.17.0을 그대로 쓴다. 태그와 Release는 만들지 않았다.
