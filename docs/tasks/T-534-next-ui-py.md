@@ -131,7 +131,7 @@ python -B -X utf8 tools/validate_plan.py
 ## evidence
 
 - 구현: [#360](https://github.com/digitie/kor-travel-common/pull/360), 후보: [UI 1.15.0](../evidence/releases/ops-console-ui-1.15.0-catalog.md)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md)
-- 1.15.1: [#363](https://github.com/digitie/kor-travel-common/pull/363), [리뷰](../reviews/adversarial/2026-12-26-ui-1151-363.md)
+- 1.15.1: [#363](https://github.com/digitie/kor-travel-common/pull/363), 후보: [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md), [리뷰](../reviews/adversarial/2026-12-26-ui-1151-363.md)
 - 앱의 채택 시험: NOT_RUN
 
 ## rollback
