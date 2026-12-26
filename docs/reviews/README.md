@@ -20,6 +20,7 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-26 | FULL | [UI·tokens·toast 1.15.0과 Python 1.17.0 #360](adversarial/2026-12-26-ui-1150-py-1170-360.md) | A 약속·손짓·API / B 화면·접근성 | PASS |
 | 2026-12-26 | FULL | [forest의 의존성 검사를 warn으로 #361](adversarial/2026-12-26-gate-promotion-361.md) | A 판정·도구 / B 절차 문서 | PASS |
 | 2026-12-21 | FULL | [T-510 베이스와 배포 검증 #285](adversarial/2026-12-21-container-bases-285.md) | A 핀·출처 / B 운영 대조 | PASS |
 | 2026-12-21 | FULL | [창 복귀 시 재인증 #281](adversarial/2026-12-21-settings-281.md) | A 계약 / B 격리 | PASS |

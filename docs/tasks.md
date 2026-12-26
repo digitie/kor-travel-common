@@ -18,7 +18,7 @@
 | [T-530](tasks/T-530-admin-login-rail-tone.md) | IN_PROGRESS | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 | T-511 |
 | [T-532](tasks/T-532-ui-1-13-py-1-15.md) | IN_PROGRESS | P2 | UI 1.13과 Python 1.15 | 없음 |
 | [T-533](tasks/T-533-next-ui-py.md) | IN_PROGRESS | P2 | UI 1.14와 Python 1.16 | 없음 |
-| [T-534](tasks/T-534-next-ui-py.md) | READY | P2 | UI 1.14와 Python 1.16 다음 버전 | 없음 |
+| [T-534](tasks/T-534-next-ui-py.md) | IN_PROGRESS | P2 | UI 1.15와 Python 1.17 | 없음 |
 
 ## 앱 채택과 운영 확인이 남은 것
 

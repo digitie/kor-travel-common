@@ -168,6 +168,37 @@ test("로그 목록과 타임라인의 선택·닫기·모바일 줄바꿈", asy
   expect(await dialog.getByRole("button", { name: "다시 조회" }).evaluate(fits)).toBeTruthy();
 });
 
+for (const width of [320, 360, 390, 1280]) {
+  test(`로그 화면의 글자는 12px 이상이고 옆으로 넘치지 않는다 — ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const example of ["", "&example=long-counts"]) {
+      await page.goto("/ops-dashboard?view=logs" + example);
+      const rows = page.locator('[data-slot="ops-log-row"]');
+      await expect(rows).toHaveCount(9);
+      await page.evaluate(() => document.fonts.ready);
+      // 다른 날의 기록에는 날짜가 시각 앞에 붙는다.
+      await rows.first().locator("time").evaluate((time) => time.prepend(Object.assign(document.createElement("small"), { textContent: "12-13 " })));
+      const check = () => page.locator('[data-slot="ops-log-console"]').evaluate((root) => {
+        const shown = [...root.querySelectorAll<HTMLElement>("*")].filter((element) => element.checkVisibility() && element.getBoundingClientRect().width > 1);
+        const name = (element: Element) => `${element.tagName.toLowerCase()} ${element.textContent?.trim().slice(0, 30)}`;
+        return {
+          small: shown.filter((element) => [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()) && Number.parseFloat(getComputedStyle(element).fontSize) < 12).map(name),
+          outside: shown.filter((element) => !element.closest("pre") && element.getBoundingClientRect().right > innerWidth + 0.5).map(name),
+          overlap: [...root.querySelectorAll('[data-slot="ops-log-row"]')].filter((row) => {
+            const boxes = [...row.querySelectorAll(".level, time, code")].map((part) => part.getBoundingClientRect()).filter((box) => box.width);
+            return boxes.some((one, index) => boxes.slice(index + 1).some((other) => one.left < other.right - 0.5 && other.left < one.right - 0.5 && one.top < other.bottom - 0.5 && other.top < one.bottom - 0.5));
+          }).map(name),
+          page: document.documentElement.scrollWidth <= innerWidth,
+        };
+      });
+      expect(await check(), "목록").toEqual({ small: [], outside: [], overlap: [], page: true });
+      await rows.nth(1).click();
+      await expect(page.getByText("로그 상세 JSON")).toBeVisible();
+      expect(await check(), "상세").toEqual({ small: [], outside: [], overlap: [], page: true });
+    }
+  });
+}
+
 test("BackDismissRoot가 없는 앱에서도 뒤로 가기가 로그 상세만 닫는다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto("/radix-contracts");

@@ -14,6 +14,8 @@ import { isPartialSources, isSafeOpsHref } from "./ops-explorer-model.js";
 import { sourceReasonLabel } from "./ops-status.js";
 import { KstTime } from "./ops-time.js";
 import { cn } from "./utils.js";
+import { thrownRequestId } from "./request-id.js";
+import { ErrorText } from "./request-id-note.js";
 
 /** 안정 키(`request_id`·`run_id`·`call_id`…) → 앱 경로. 링크가 없는 키면 undefined. */
 export type OpsHrefBuilder = (id: string) => string | null | undefined;
@@ -108,6 +110,8 @@ export type OpsPageRequestInfo<F> = { generation: number; cursor: string | null;
 
 export type OpsCursorListState<T, F = unknown> = {
   status: OpsListStatus;
+  /** 실패한 요청의 번호. `status`가 `error`이고 오류가 알려 줄 때만 있다. */
+  requestId: string | null;
   /** 지금 필터·쪽의 행. 필터나 쪽이 바뀌어 새로 읽는 중이면 빈 목록(이전 필터의 행을 보이지 않는다). */
   items: readonly T[];
   sources: readonly OpsSourceStatus[] | null;
@@ -136,7 +140,7 @@ function clampPageSize(size: number | undefined): number {
   return Math.min(size, OPS_MAX_PAGE_SIZE);
 }
 
-type ListResult<T> = { status: OpsListStatus; viewKey: string; page: OpsPage<T> | null; generation: number };
+type ListResult<T> = { status: OpsListStatus; requestId: string | null; viewKey: string; page: OpsPage<T> | null; generation: number };
 
 /**
  * keyset cursor 목록 상태. `filterKey`(필터를 직렬화한 값)가 바뀌면 첫 쪽으로 돌아가고 저장한 cursor를 버린다
@@ -160,7 +164,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
   const [pageSize, setPageSizeState] = React.useState(() => clampPageSize(options.pageSize));
   const [propPageSize, setPropPageSize] = React.useState(options.pageSize);
   const [attempt, setAttempt] = React.useState(0);
-  const [result, setResult] = React.useState<ListResult<T>>({ status: "loading", viewKey: "", page: null, generation: 0 });
+  const [result, setResult] = React.useState<ListResult<T>>({ status: "loading", requestId: null, viewKey: "", page: null, generation: 0 });
 
   // 렌더 중 상태 맞춤(React 권장 패턴): 필터가 바뀌면 저장한 cursor를 버리고, pageSize prop이 바뀌면 따른다.
   if (cursorState.key !== filterKey) setCursorState({ key: filterKey, cursor: null });
@@ -185,6 +189,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
     requestRef.current = { generation, cursor: requested, filters: requestedFilters };
     setResult((prev) => ({
       status: "loading",
+      requestId: null,
       viewKey,
       // 같은 필터·쪽을 다시 읽는 동안에는 보이던 행을 유지하고, 다른 필터·쪽이면 비운다.
       page: prev.viewKey === viewKey ? prev.page : null,
@@ -196,7 +201,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
         loaded({ page, cursor: requested, generation });
         setResult((prev) => ({ ...prev, status: "ready", viewKey, page }));
       },
-      () => { if (!controller.signal.aborted) setResult((prev) => ({ ...prev, status: "error", viewKey })); },
+      (error: unknown) => { if (!controller.signal.aborted) setResult((prev) => ({ ...prev, status: "error", viewKey, requestId: thrownRequestId(error) })); },
     );
     return () => controller.abort();
   }, [enabled, viewKey, attempt, refreshKey]);
@@ -206,6 +211,7 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
   const status: OpsListStatus = current ? result.status : "loading";
   return {
     status,
+    requestId: result.requestId,
     items: page?.items ?? [],
     sources: page?.sources ?? null,
     cursor,
@@ -222,11 +228,11 @@ export function useOpsCursorList<T, F>(fetchPage: (request: OpsPageRequest & { f
   };
 }
 
-/** 목록 오류 안내. `onRetry`가 있으면 다시 시도 버튼. 원문 오류는 보이지 않는다(URL·비밀이 섞일 수 있다). */
+/** 목록 오류 안내. `onRetry`가 있으면 다시 시도 버튼. 던진 오류의 원문은 보이지 않고(URL·비밀이 섞일 수 있다) 요청 번호만 붙인다. */
 export function OpsListError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div role="alert" data-slot="ops-list-error" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
-      <span className="text-destructive">{message}</span>
+      <ErrorText className="text-destructive">{message}</ErrorText>
       {onRetry && <Button type="button" variant="outline" size="sm" onClick={onRetry}>다시 시도</Button>}
     </div>
   );

@@ -176,6 +176,40 @@ it("끌기는 한 단계씩 바꾸고, 조금 끌거나 취소하면 높이를 �
   expect(sheet()).toHaveAccessibleName("대전역");
 });
 
+it("머리글의 단추는 손가락이 조금 흔들려도 눌리고, 끌면 눌리지 않는다", () => {
+  media(false);
+  render(<Map />);
+  const close = () => sheet()!.querySelector('[data-slot="detail-sheet-close"]')!;
+  function pressMoving(distance: number) {
+    const at = (clientY: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientY });
+    fireEvent.pointerDown(close(), at(500));
+    fireEvent.pointerMove(window, at(500 + distance));
+    fireEvent.pointerUp(window, at(500 + distance));
+    if (sheet()) fireEvent.click(close(), { detail: 1 });
+  }
+  for (const distance of [0, 9, 14, -10]) {
+    press("서울역");
+    pressMoving(distance);
+    expect(sheet(), `${distance}px`).toBeNull();
+  }
+  press("서울역");
+  pressMoving(-200);
+  expect(sheet()).toHaveAttribute("data-expanded", "true");
+});
+
+it("닫은 뒤 초점을 받을 곳을 닫는 순간에 고른다", async () => {
+  media(true);
+  function Linked() {
+    const [open, setOpen] = useState(true);
+    return <><button>목록</button>
+      <DetailSheet open={open} onClose={() => setOpen(false)} finalFocus={() => screen.getByRole("button", { name: "목록" })} aria-label="장소">내용</DetailSheet></>;
+  }
+  render(<Linked />);
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "장소" }), { key: "Escape" });
+  await pause();
+  expect(screen.getByRole("button", { name: "목록" })).toHaveFocus();
+});
+
 it("시작 위치나 내용이 다시 그려져도 앱의 콜백 ref는 떨어지지 않는다", () => {
   media(true);
   const detach = vi.fn();

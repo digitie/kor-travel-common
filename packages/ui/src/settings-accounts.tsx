@@ -22,6 +22,8 @@ import { AdminPasswordSection, SettingsSection } from "./settings.js";
 import { AdminPasswordSettings } from "./settings-management.js";
 import type { useAdminSettingsSession } from "./settings-query.js";
 import { cn } from "./utils.js";
+import { readRequestId, responseRequestId, thrownRequestId, withRequestId } from "./request-id.js";
+import { ErrorText } from "./request-id-note.js";
 
 const ACCOUNTS_PATH = "/api/auth/accounts";
 
@@ -102,8 +104,19 @@ function at(seconds: number): string {
 
 async function request(init: RequestInit): Promise<unknown> {
   const response = await fetch(ACCOUNTS_PATH, { cache: "no-store", redirect: "error", credentials: "same-origin", ...init });
-  if (!response.ok) throw new Error(z.object({ error: z.string() }).parse(await response.json()).error);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const code = z.object({ error: z.string() }).safeParse(body).data?.error ?? "";
+    throw new RequestFailure(code, readRequestId(body, response.headers));
+  }
   return response.json();
+}
+
+/** `message`는 서버의 오류 코드다. 화면에는 `ERRORS`의 문구로 바꿔 보인다. */
+class RequestFailure extends Error {
+  constructor(code: string, readonly requestId: string | null) {
+    super(code);
+  }
 }
 
 function StateBadge({ account }: { account: Account }) {
@@ -179,7 +192,9 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
     try {
       await submit(field.value, new FormData(form));
     } catch (cause) {
-      setError((cause instanceof Error && ERRORS[cause.message]) || UNKNOWN_ERROR);
+      const known = cause instanceof RequestFailure && Object.hasOwn(ERRORS, cause.message) ? ERRORS[cause.message] : undefined;
+      // 할 일을 아는 오류에는 번호를 붙이지 않는다.
+      setError(known ?? withRequestId(UNKNOWN_ERROR, thrownRequestId(cause)));
     } finally {
       field.value = "";
       inFlight.current = false;
@@ -194,7 +209,7 @@ function ChangeDialog({ title, description, button, destructive, disabled, child
         <Input required type="password" name="current-password" autoComplete="current-password" readOnly={busy} />
         <span className="text-xs text-kt-text-secondary">계정을 바꾸려면 내 비밀번호가 필요합니다.</span>
       </label>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-destructive"><ErrorText>{error}</ErrorText></p> : null}
       <DialogFooter>
         <AdminButton type="button" variant="outline" disabled={busy} onClick={onClose}>취소</AdminButton>
         <AdminButton type="submit" variant={destructive ? "destructive-solid" : "default"} loading={busy} disabled={disabled}>{button}</AdminButton>
@@ -308,7 +323,7 @@ function AccountDialogs({ open, setOpen, options, locked, change, trigger, dialo
 function Accounts({ username, sessionKey, options, dialogClassName }: DialogClass & {
   username: string; sessionKey: string | number | null; options: readonly AdminRoleOption[];
 }) {
-  const { data: loaded, failed, retry, refresh } = useOpsQuery(
+  const { data: loaded, failed, error, retry, refresh } = useOpsQuery(
     ["accounts", sessionKey], async signal => listSchema.parse(await request({ signal })), { enabled: sessionKey !== null });
   // 다시 읽는 동안이나 읽지 못했을 때 목록과 열린 창을 지우지 않는다. 임시 비밀번호는 다시 볼 수 없다.
   const [shown, setShown] = useState(loaded);
@@ -346,7 +361,7 @@ function Accounts({ username, sessionKey, options, dialogClassName }: DialogClas
   }
 
   const unread = failed ? <div role="alert" className="grid justify-items-start gap-2 pb-3 text-sm">
-    <p>계정 목록을 불러오지 못했습니다.</p>
+    <p><ErrorText>{withRequestId("계정 목록을 불러오지 못했습니다.", thrownRequestId(error))}</ErrorText></p>
     <AdminButton type="button" variant="outline" onClick={retry}>다시 시도</AdminButton>
   </div> : null;
   if (!data) return <SettingsSection title={TITLE} description={DESCRIPTION}>
@@ -412,18 +427,22 @@ export type AdminFirstPasswordPageProps = {
 /** 임시 비밀번호로 로그인한 계정이 먼저 가는 화면. 앱의 `/password`에 둔다. */
 export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login", surfaceClassName = "", brand, railService }: AdminFirstPasswordPageProps) {
   const [leaving, setLeaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   async function logout() {
     if (leaving) return;
     setLeaving(true);
-    setFailed(false);
+    setFailed(null);
+    let requestId: string | null = null;
     try {
       const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        requestId = await responseRequestId(response);
+        throw new Error();
+      }
       window.location.replace(loginPath);
     } catch {
       setLeaving(false);
-      setFailed(true);
+      setFailed(withRequestId("로그아웃하지 못했습니다. 다시 시도해 주세요.", requestId));
     }
   }
   return <main data-slot="admin-first-password" data-kt-surface=""
@@ -437,7 +456,7 @@ export function AdminFirstPasswordPage({ homePath = "/", loginPath = "/login", s
       </SettingsSection>
       <div className="grid justify-items-center gap-2">
         <AdminButton type="button" variant="ghost" loading={leaving} onClick={() => void logout()}><LogOutIcon aria-hidden="true" />로그아웃</AdminButton>
-        {failed ? <p role="alert" className="text-sm">로그아웃하지 못했습니다. 다시 시도해 주세요.</p> : null}
+        {failed ? <p role="alert" className="text-sm"><ErrorText>{failed}</ErrorText></p> : null}
       </div>
     </div>
     </div>

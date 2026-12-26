@@ -69,6 +69,14 @@ describe("데이터셋 신선도 — 차원·필터·선택", () => {
     expect(rows[1]!.querySelector('[data-domain="work_item"]')?.textContent).toBe("진행 중");
   });
 
+  it("차원은 상태 앞에 두고, 고른 차원만 상태 뒤로 옮긴다", () => {
+    const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent).slice(0, 5);
+    const { rerender } = render(<DatasetFreshness items={[base]} />);
+    expect(headers()).toEqual(["데이터셋", "제공자", "범위", "상태", "주기(설정 / 실제)"]);
+    rerender(<DatasetFreshness items={[base]} dimensionsAfterState={["provider", "없는 차원"]} />);
+    expect(headers()).toEqual(["데이터셋", "범위", "상태", "제공자", "주기(설정 / 실제)"]);
+  });
+
   it("검색·상태 필터와 요약 수", () => {
     const neverRun: OpsDatasetItem = { ...base, dataset_key: "new.one", label: "신규", state: "never_run", dimensions: [] };
     const { container } = render(<DatasetFreshness items={[base, failing, unknownItem, neverRun]} filters />);

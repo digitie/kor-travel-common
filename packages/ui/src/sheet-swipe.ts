@@ -8,6 +8,12 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 const DECIDE = 6;
+/**
+ * 머리의 단추에서는 이만큼 움직여야 민 것으로 본다. 6px에서 가져오면 손가락이 조금 흔들린 누름이 사라진다.
+ * Chromium은 15px을 넘긴 첫 움직임을 막지 않으면 그 뒤로 막을 수 없으므로 이보다 크게 두지 않는다.
+ */
+const DECIDE_ON_CONTROL = 15;
+const CONTROL = "a[href], button, input, select, textarea, label, summary, [role=button]";
 const FLING = 0.5;
 const SETTLE_MS = 180;
 /** 미는 동안과 놓은 뒤에 시트에 직접 적는 값. 끝나면 모두 지운다. */
@@ -97,6 +103,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       x: number;
       y: number;
       grab: boolean;
+      decide: number;
       atTop: boolean;
       height: number;
       scroller: HTMLElement | null;
@@ -147,10 +154,12 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       for (let node: HTMLElement | null = target; node && node !== sheet; node = node.parentElement)
         if (node.scrollTop > 0) atTop = false;
       const at = event.touches[0]!;
+      const grab = target.closest("[data-sheet-grab]") != null;
       touch = {
         x: at.clientX,
         y: at.clientY,
-        grab: target.closest("[data-sheet-grab]") != null,
+        grab,
+        decide: grab && target.closest(CONTROL) ? DECIDE_ON_CONTROL : DECIDE,
         atTop,
         height: sheet.offsetHeight,
         scroller,
@@ -179,7 +188,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       const dx = at.clientX - state.x;
       const dy = at.clientY - state.y;
       if (state.mode === "wait") {
-        if (Math.hypot(dx, dy) < DECIDE) return;
+        if (Math.hypot(dx, dy) < state.decide) return;
         const down = dy > 0 && (state.grab || state.atTop);
         const up = dy < 0 && expand.expanded === false;
         if (Math.abs(dx) > Math.abs(dy) || !(down || up) || !event.cancelable) {

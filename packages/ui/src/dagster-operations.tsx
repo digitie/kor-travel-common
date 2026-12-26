@@ -11,6 +11,7 @@ import { STALLED_RUN_THRESHOLD_SECONDS, describeCron, formatElapsed, isStalledRu
 import { pendingProps } from "./pending.js";
 import { useTypedBeforeReady } from "./typed-before-ready.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { ErrorText } from "./request-id-note.js";
 export interface DagsterOperationsProps {
   snapshot: DagsterSnapshot | null;
   error?: string;
@@ -193,7 +194,7 @@ function Summary({ snapshot, entries, stalled }: { snapshot: DagsterSnapshot | n
 }
 function SnapshotError({ error, snapshot, loading, onRefresh }: Pick<DagsterOperationsProps, "error" | "snapshot" | "onRefresh"> & { loading: boolean }) {
   if (!error) return null;
-  return <div className="error" data-slot="dagster-operations-error" role="alert">{error}{snapshot ? <small>아래는 마지막 조회 결과입니다. 현재 상태는 확인하지 못했습니다.</small> : null} <button type="button" className="ghost" onClick={onRefresh} {...pendingProps(loading)}>다시 시도</button></div>;
+  return <div className="error" data-slot="dagster-operations-error" role="alert"><ErrorText>{error}</ErrorText>{snapshot ? <small>아래는 마지막 조회 결과입니다. 현재 상태는 확인하지 못했습니다.</small> : null} <button type="button" className="ghost" onClick={onRefresh} {...pendingProps(loading)}>다시 시도</button></div>;
 }
 const identityLabel = (name: string) => name;
 export function DagsterOperations({ snapshot, error = "", loading = false, onRefresh, jobLabel = identityLabel, runUrl, scheduleUrl, locationUrl, testId,

@@ -217,6 +217,59 @@ test("통째로 스크롤되는 낮은 화면의 상세는 맨 위에서만 아�
   await expect(sheet(page)).toHaveCount(0);
 });
 
+test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트가 움직인다", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "WebKit에서는 만들어 보낸 터치가 클릭이 되지 않는다.");
+  await page.goto("/sheet-swipe-contracts/map?labeled");
+  const touch = await finger(page, browserName);
+  const close = async () => {
+    await button(page, "상세 열기").click();
+    await risen(page);
+    const box = (await button(page, "닫기").boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const distance of [0, 9, 12, -10, -12]) {
+    await touch.swipe(await close(), 0, distance);
+    await expect(sheet(page), `${distance}px`).toHaveCount(0);
+  }
+  await touch.swipe(await close(), 0, -200);
+  await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
+});
+
+test("머리의 단추에서 밀어도 한 번에 움직인 거리와 상관없이 닫힌다", async ({ page, browserName }) => {
+  const touch = await finger(page, browserName);
+  // 15px을 막 넘긴 첫 움직임을 막지 않으면 Chromium이 뒤의 움직임을 넘겨주지 않는다.
+  for (const step of [2, 7.6, 14.9, 15, 15.5, 15.9, 20]) {
+    await open(page, "펼치는 시트");
+    const box = (await page.getByTestId("head").getByRole("button").first().boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const steps = Math.ceil(220 / step);
+    await touch.down(from);
+    await touch.move({ x: from.x, y: from.y + step * steps }, steps);
+    await touch.up();
+    await expect(sheet(page), `${step}px씩`).toHaveCount(0);
+  }
+});
+
+test("글자를 적은 닫기 단추는 두 상세에서 모양이 같고, 글자를 키워도 잘리지 않는다", async ({ page }) => {
+  const shape = async (path: string, name: string) => {
+    await page.goto(path);
+    if (path.startsWith("/sheet")) { await button(page, "상세 열기").click(); await risen(page); }
+    const close = button(page, name);
+    await expect(close).toHaveText("닫기");
+    const look = await close.evaluate(el => { const { width, height } = el.getBoundingClientRect(); const { font, color, backgroundColor, border, borderRadius, padding } = getComputedStyle(el); return { width, height, font, color, backgroundColor, border, borderRadius, padding }; });
+    expect(Math.min(look.width, look.height)).toBeGreaterThanOrEqual(44);
+    // 테두리가 상세의 끝에서 잘리지 않는다.
+    expect(await close.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-slot="detail-sheet"], [data-slot="map-detail-overlay"]')!.getBoundingClientRect().top)).toBeGreaterThanOrEqual(6);
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    expect(await close.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    return look;
+  };
+  for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await shape("/sheet-swipe-contracts/map?labeled", "닫기")).toEqual(await shape("/map-workspace?labeled", "상세 닫기"));
+  }
+});
+
 test("체크박스를 누른 뒤에도 시트를 민다", async ({ page, browserName }) => {
   await open(page, "펼치는 시트");
   const touch = await finger(page, browserName);

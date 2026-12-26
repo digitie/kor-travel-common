@@ -141,6 +141,7 @@ export default function Page() {
       <Part name="스케줄"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} /></Part>
       <Part name="스케줄(높이 고정)"><ScheduleBoard items={[schedule]} meta={meta} actions={actions} holdReasonLabels={{ PROD_FREEZE: "운영 배포 중이라 멈춤" }} height={320} /></Part>
       <Part name="데이터셋"><DatasetFreshness items={[dataset]} meta={meta} actions={actions} links={{ workItem: () => "#", issues: () => "#" }} /></Part>
+      <Part name="데이터셋(숫자 차원은 상태 뒤)"><DatasetFreshness items={[{ ...dataset, dimensions: [...(dataset.dimensions ?? []), { key: "rows", label: "저장한 수", value: "1,234,567" }, { key: "files", label: "파일", value: "89" }] }]} dimensionsAfterState={["rows", "files"]} meta={meta} /></Part>
       <Part name="데이터셋(높이 고정)"><DatasetFreshness items={[dataset]} meta={meta} actions={actions} height={320} links={{ workItem: () => "#", issues: () => "#" }} /></Part>
       <Part name="데이터셋 상세"><DatasetDetail data={datasetDetail} meta={meta} /></Part>
       <Part name="작업"><WorkItemList items={[work]} meta={meta} actions={actions} kindLabels={{ update_request: "갱신 요청" }} links={{ run: () => "#", workItem: () => "#" }} chips={[{ key: "state", label: "상태: 진행 중", onRemove: none }]} /></Part>

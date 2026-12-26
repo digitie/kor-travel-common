@@ -30,11 +30,15 @@ export function RequestIdNote({ id, className, ...props }: Omit<ComponentProps<"
 }
 
 /** `withRequestId`로 만든 오류 문구를 그린다. 번호가 있으면 문구 아래에 작게 나눠 보인다. */
-export function ErrorText({ children, className, ...props }: Omit<ComponentProps<"span">, "children"> & { children: string }) {
+export function ErrorText({ children, className, messageId, ...props }: Omit<ComponentProps<"span">, "children"> & {
+  children: string;
+  /** 문구에만 붙이는 id. `aria-describedby`로 이으면 번호와 복사 단추는 읽지 않는다. */
+  messageId?: string;
+}) {
   const { message, requestId } = splitRequestId(children);
   return (
     <span data-slot="error-text" className={cn("break-keep wrap-anywhere", className)} {...props}>
-      {message}
+      {messageId ? <span id={messageId}>{message}</span> : message}
       {requestId && <RequestIdNote id={requestId} className="mt-0.5" />}
     </span>
   );

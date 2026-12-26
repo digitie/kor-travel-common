@@ -27,6 +27,7 @@ import { KstTime } from "./ops-time.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
 import { cn } from "./utils.js";
 import { VirtualTable, type ColumnDef } from "./virtual-table.js";
+import { withRequestId } from "./request-id.js";
 
 export type OpsLogPageRequest = OpsPageRequest & { filters: OpsLogFilters };
 
@@ -388,7 +389,7 @@ export function LogExplorer({ fetchPage, sources = OPS_LOG_SOURCES, filters: con
           {live && <LogTailBar tail={tail} onFirstPage={onFirstPage} state={liveState} />}
           <LogOmittedNote omitted={tail.live.omitted} max={max} onReload={list.reload} />
           <OpsSourcesStrip sources={list.sources} />
-          {list.status === "error" && <OpsListError message="로그를 불러오지 못했습니다." onRetry={list.reload} />}
+          {list.status === "error" && <OpsListError message={withRequestId("로그를 불러오지 못했습니다.", list.requestId)} onRetry={list.reload} />}
           <VirtualTable columns={COLUMNS} data={rows} getRowId={(row) => row.log_id} renderCell={(row, id) => renderLogCell(row, id, links)}
             isLoading={list.status === "loading" && rows.length === 0} ariaLabel="로그 표" tableSlot="ops-log-table"
             rowProps={(row) => ({ "data-level": row.level } as React.ComponentProps<"tr">)}

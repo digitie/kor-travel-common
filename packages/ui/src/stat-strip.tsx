@@ -141,7 +141,7 @@ export function createStatStrip({
             <Link
               className={
                 classes.link ??
-                "relative block truncate rounded-control underline-offset-4 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                "relative block truncate rounded-control underline-offset-4 pointer-coarse:-mt-3 pointer-coarse:-mb-4 pointer-coarse:min-w-11 pointer-coarse:pt-3 pointer-coarse:pb-4 hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               }
               href={item.href}
             >

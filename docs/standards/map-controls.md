@@ -34,6 +34,7 @@ tokens의 `theme.css`와 기존 토큰 테마를 함께 불러온다.
 | `MapFilterPanel` | `label="지도 필터"`, `expanded`, `onExpandedChange`, `triggerRef` | 폭640px 또는 높이480px 이하에서 기본 접힘, 그 밖에서는 본문 표시 |
 | `MapStage` | `view="map"` 또는 `"list"`, `summary`, `detail`, 일반 `div` props | children은 canvas/목록, summary/detail은 분리된 상부 요약·상세 슬롯 |
 | `MapDetailOverlay` 확장 | `header`, `collapsible=false`, `collapsed`, `onCollapsedChange` | header를 제공한 경우만 고정 header와 본문 스크롤을 사용 |
+| `MapDetailOverlay` 닫기 글자 | `labeledClose=false` | X 옆에 "닫기"를 적는다. header가 있을 때만 쓴다 |
 
 `MapFilterPanel.label`에는 현재 선택 조건 요약을 넣을 수 있다. 접기 때 본문 DOM과
 입력값은 보존하며 CSS로만 숨긴다. 모바일로 전환하거나 외부에서 접을 때 본문 안의

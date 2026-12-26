@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -15,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from kortravelcommon.ops import collection_console
 from kortravelcommon.ops.action_handler import (
     UNRESOLVED_SAME_SCHEDULE,
     ActionAccess,
@@ -625,6 +628,54 @@ class TestReadRouter:
         paths = set(c.app.openapi()["paths"])
         assert "/v1/ops/work-items" in paths and "/v1/ops/datasets" not in paths
         assert c.get("/v1/ops/datasets").status_code == 404
+
+    def test_collection_statuses_are_in_openapi(self) -> None:
+        """수집 화면의 코드가 던지는 상태를 경로마다 모아 OpenAPI와 견준다."""
+        tree = ast.parse(Path(collection_console.__file__).read_text(encoding="utf-8"))
+        [console] = [n for n in tree.body if getattr(n, "name", "") == "CollectionConsole"]
+        methods = {n.name: n for n in console.body
+                   if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)}
+
+        def calls(root: ast.AST) -> int:
+            return sum(getattr(getattr(n, "func", None), "id", "") == "OpsReadError"
+                       for n in ast.walk(root))
+
+        assert calls(tree) == sum(map(calls, methods.values()))  # 메서드 밖에서 던지면 못 찾는다
+
+        def raised(name: str) -> set[int]:
+            seen, left, found = set(), [name], set()
+            while left:
+                if (now := left.pop()) in seen or now not in methods:
+                    continue
+                seen.add(now)
+                for node in ast.walk(methods[now]):
+                    if isinstance(node, ast.Attribute):
+                        left.append(node.attr)
+                    elif getattr(getattr(node, "func", None), "id", "") == "OpsReadError":
+                        found.add(ast.literal_eval(node.args[0]))
+            return found
+
+        async def reader(_query):
+            raise AssertionError
+
+        app = FastAPI()
+        app.include_router(build_ops_read_router(
+            OpsReaders(collections=reader, collection=reader, collection_timeline=reader,
+                       collection_live=reader, collection_preview=reader),
+            authenticate=lambda: None, request_id=lambda request: "rid",
+        ))
+        paths = app.openapi()["paths"]
+        for method, path, expected in [
+            ("read_list", "/collections", {503}),
+            ("read_detail", "/collections/{schedule}", {404, 503}),
+            ("read_timeline", "/collections/timeline", {503}),
+            ("read_live", "/collections/live", {503}),
+            ("read_preview", "/collections/{schedule}/preview", {404, 409, 422, 503}),
+        ]:
+            assert expected <= raised(method), method  # 찾는 코드가 멈추면 알린다
+            responses = paths[path]["get"]["responses"]
+            assert raised(method) <= {int(status) for status in responses}, path
+            assert "application/problem+json" in responses["503"]["content"]
 
     def test_envelope_and_query(self, client) -> None:
         c, seen = client

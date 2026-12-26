@@ -111,6 +111,8 @@
   .kt-map-shell-detail .kt-detail-sheet-header > div { flex: 1; min-width: 0; }
   .kt-map-shell-detail .kt-detail-sheet-title { overflow: visible; font-size: 1.1875rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; white-space: normal; }
   .kt-map-shell-detail .kt-detail-sheet-close { position: relative; z-index: 1; margin-top: -8px; }
+  /* 손잡이가 없으면 글자를 적은 닫기의 테두리가 시트 위 끝에 잘리지 않게 자리를 둔다. */
+  .kt-map-shell-detail .kt-detail-sheet-header:first-child:has(.kt-detail-sheet-close[data-labeled]) { padding-top: 16px; }
   .kt-map-shell-detail .kt-detail-sheet-body { padding: 0; }
   .kt-map-tag { display: inline-block; margin-bottom: 6px; padding: 2px 7px; border-radius: 5px; background: var(--kt-brand-tint); color: var(--kt-brand); font-size: .78125rem; font-weight: 600; }
   .kt-map-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
@@ -132,8 +134,7 @@
     .kt-map-shell-handle { display: none; }
     .kt-map-shell-results:not([data-closed]) { padding-top: 0; }
     .kt-detail-sheet.kt-map-shell-detail[data-docked="true"] { --kt-detail-width: 100%; border: 0; border-radius: 0; box-shadow: none; }
-    .kt-map-shell-locate { bottom: calc(40px + var(--kt-map-scale)); }
-    .kt-map-shell:has(.maplibregl-ctrl-scale) .kt-map-shell-locate { bottom: calc(40px + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
+    .kt-map-shell-locate { bottom: calc(40px + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
     .kt-map-shell[data-detail] .kt-map-shell-locate { display: grid; }
   }
   @media (min-width: 64rem) and (min-height: 30.01rem) {
@@ -165,20 +166,30 @@
 .kt-map-shell .maplibregl-ctrl-attrib-button::after { content: ""; position: absolute; inset: -20px -10px 0; }
 .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -20px -20px 0 0; }
 /* 휴대폰에서는 시트 바로 위, 내 위치 단추의 반대쪽에 둔다. 표식이 덮지 않게 한다. */
-.kt-map-shell .maplibregl-ctrl-bottom-right { z-index: 5; right: auto; left: 0; bottom: var(--kt-map-sheet); }
+.kt-map-shell .maplibregl-ctrl-bottom-right { z-index: 5; right: auto; left: env(safe-area-inset-left, 0px); bottom: var(--kt-map-sheet); }
 .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { bottom: var(--kt-detail-peek); }
 /* 아주 낮은 화면에서는 시트가 64px로 줄어든다. */
 @media (max-width: 37.49rem) and (max-height: 20rem) {
   .kt-map-shell .maplibregl-ctrl-bottom-right { bottom: min(var(--kt-map-sheet), 64px); }
 }
 @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
-  .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: 0; left: auto; bottom: 0; }
+  .kt-map-shell .maplibregl-ctrl-bottom-right, .kt-map-shell[data-detail] .maplibregl-ctrl-bottom-right { right: env(safe-area-inset-right, 0px); left: auto; bottom: env(safe-area-inset-bottom, 0px); }
+  /* 화면 끝에 붙는 폭에서는 아래와 오른쪽 여백까지 넓힌다. 위에는 내 위치 단추가 있다. */
+  .kt-map-shell .maplibregl-ctrl-attrib-button::after { inset: -10px; }
+  .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -10px -10px -10px 0; }
+}
+/* 손가락으로 쓰는 넓은 화면: 여러 줄이 된 칩의 줄 사이와, 펼친 출처의 글과 단추 사이를 누르는 자리만큼 벌린다. */
+@media (pointer: coarse) and (min-width: 64rem), (pointer: coarse) and (min-width: 37.5rem) and (max-height: 30rem) {
+  .kt-map-shell .kt-map-shell-chips { row-gap: 8px; }
+  .kt-map-shell .kt-map-shell-locate { bottom: calc(44px + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
+  .kt-map-shell .maplibregl-ctrl-attrib.maplibregl-compact-show { padding-right: 34px; }
+  .kt-map-shell .maplibregl-compact-show .maplibregl-ctrl-attrib-button::after { inset: -10px; }
 }
 /* 축척과 출처를 한 줄씩 쌓는다. 휴대폰에서는 왼쪽 끝을 맞추고 내 위치 단추의 자리를 비운다. */
-.kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { left: env(safe-area-inset-left, 0px); max-width: calc(100% - 68px); }
+.kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { max-width: calc(100% - 68px); }
 .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) > .maplibregl-ctrl { float: left; margin: 0 10px 10px; }
 @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
-  .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { right: env(safe-area-inset-right, 0px); left: auto; bottom: env(safe-area-inset-bottom, 0px); max-width: none; }
+  .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) { max-width: none; }
   .kt-map-shell .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-scale) > .maplibregl-ctrl { float: right; }
 }
 
@@ -190,9 +201,8 @@
     .kt-map-shell:not([data-detail]) { --kt-basemap-bottom: calc(min(var(--kt-map-sheet), 64px) + 2.5rem + var(--kt-map-scale)); }
   }
   @media (min-width: 64rem), (min-width: 37.5rem) and (max-height: 30rem) {
-    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: 2.5rem; --kt-map-notice-top: .5rem; }
-    /* 축척을 켜면 축척과 출처가 안전영역만큼 올라가므로 안내도 함께 올린다. */
-    .kt-map-shell:has(.maplibregl-ctrl-scale) { --kt-basemap-bottom: calc(2.5rem + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); }
+    /* 축척과 출처가 안전영역만큼 올라가므로 안내도 함께 올린다. */
+    .kt-map-shell, .kt-map-shell[data-detail] { --kt-basemap-bottom: calc(2.5rem + var(--kt-map-scale) + env(safe-area-inset-bottom, 0px)); --kt-map-notice-top: .5rem; }
   }
 }
 .kt-map-shell [data-slot="basemap-notice"] {

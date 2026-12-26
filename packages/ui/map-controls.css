@@ -57,6 +57,9 @@
 .kt-map-workspace-stage[data-view="list"] > .kt-map-stage-content { overflow: auto; overscroll-behavior: contain; }
 .kt-map-stage-overlays { position: absolute; z-index: 1; inset: 8px 56px 48px 8px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; min-height: 0; pointer-events: none; }
 .kt-map-stage-summary { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; pointer-events: auto; }
+/* 바탕지도 고르기 단추는 지도 오른쪽 위(위 12px, 높이 46px)에 있다. 넓으면 요약의 오른쪽을 비우고, 좁으면 요약을 단추 아래에 둔다. */
+.kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 11rem; }
+@media (max-width: 40rem) { .kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 0; margin-block-start: max(58px, 2.25rem); } }
 .kt-map-stage-detail { display: flex; flex: 1 0 58px; flex-direction: column; align-self: flex-end; width: min(22rem, 100%); min-height: 0; max-height: 100%; pointer-events: none; }
 .kt-map-stage-detail > .kt-map-detail { position: static; box-sizing: border-box; width: 100%; min-height: 0; max-height: 100%; pointer-events: auto; }
 .kt-map-filter-toggle, .kt-map-detail-header > button { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-height: 30px; padding: 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 500 var(--text-kt-xs)/1.5 var(--kt-font-sans); cursor: pointer; }
@@ -73,6 +76,12 @@
 /* 머리글은 내용만큼 커진다. 자리가 모자라면 본문 4rem을 남기고 머리글이 스크롤되며, 그보다 낮으면 단추 한 줄을 먼저 지킨다. */
 .kt-map-detail-heading { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-map-detail-header > button { position: sticky; top: 0; flex: 0 0 auto; width: 30px; padding: 0; }
+/* "닫기"를 함께 적는 모양. detail-sheet.css의 상세와 같다. 작업면의 44px 고정 폭보다 우선한다. */
+.kt-map-detail .kt-map-detail-header > button[data-labeled] { gap: .25rem; width: auto; min-width: 0; max-width: none; height: auto; min-height: 44px; max-height: none; padding: 0 .875rem 0 .625rem; border: 1px solid var(--kt-control-line); border-radius: var(--kt-radius-control); background: var(--kt-surface-card); color: var(--kt-text-primary); font: 600 var(--text-kt-sm)/1.5 var(--kt-font-sans); white-space: nowrap; }
+.kt-map-detail .kt-map-detail-header > button[data-labeled] svg { width: 1.25rem; height: 1.25rem; }
+/* 옆의 접기 단추와 한 줄 제목을 닫기의 높이에 맞춘다. */
+.kt-map-detail-header:has(> [data-labeled]) > button { min-width: 44px; min-height: 44px; }
+.kt-map-detail-header:has(> [data-labeled]) > .kt-map-detail-heading { align-self: center; }
 .kt-map-detail-body { min-height: 4rem; overflow: auto; overscroll-behavior: contain; }
 .kt-map-detail-body[hidden] { display: none; }
 :where(.kt-map-filter-toggle, .kt-map-workspace-expand, .kt-map-detail-header > button):focus-visible { outline: 2px solid var(--kt-focus); outline-offset: -2px; }

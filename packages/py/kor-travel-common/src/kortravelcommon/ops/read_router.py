@@ -178,6 +178,15 @@ _ROUTES: tuple[tuple[str, str, type[BaseModel], bool, str], ...] = (
      "주기를 바꾸기 전 확인"),
 )
 
+# 거절, 404, 422 말고 그 경로가 더 돌려주는 상태. 수집 화면은 DB나 Dagster가 답하지 않으면 503이다.
+_MORE_STATUSES: Mapping[str, tuple[int, ...]] = {
+    "collections": (503,),
+    "collection_timeline": (503,),
+    "collection_live": (503,),
+    "collection": (503,),
+    "collection_preview": (409, 503),
+}
+
 _PATH_LIMIT = 256
 _CURSOR_LIMIT = 2048
 _ERRORS = {403: "SCOPE_DENIED", 404: "NOT_FOUND", 422: "INVALID_QUERY"}
@@ -273,7 +282,7 @@ def build_ops_read_router(
             summary=summary,
             responses={
                 s: {"model": OpsProblem, "content": {"application/problem+json": {}}}
-                for s in (denied_status, 404, 422)
+                for s in (denied_status, 404, 422, *_MORE_STATUSES.get(name, ()))
             },
         )
 
