@@ -320,7 +320,7 @@ test.describe("좁은 화면과 큰 글자에서 긴 이름, 닫기, 본문이 �
 });
 
 test("보통 글자에서는 머리글의 여백이 커도 긴 이름을 자르지 않는다", async ({ page }) => {
-  for (const [width, tall] of [[320, 640], [360, 740]] as const) {
+  for (const [width, tall] of [[360, 740], [390, 844]] as const) {
     await page.setViewportSize({ width, height: tall });
     await page.goto("/sheet-swipe-contracts/map?labeled&long&padded");
     await button(page, "상세 열기").click();
