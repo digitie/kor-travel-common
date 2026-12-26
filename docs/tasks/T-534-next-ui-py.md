@@ -48,7 +48,7 @@
 
 ### 상세 시트
 
-- [x] `detail-sheet.tsx`와 `sheet-swipe.ts`: 머리글 안의 단추를 누르다 손가락이 세로로 8px쯤 움직이면 끌기로 보고 누르기를 버린다. 16px보다 적게 움직이면 누른 것으로 본다.
+- [x] `detail-sheet.tsx`와 `sheet-swipe.ts`: 머리글 안의 단추를 누르다 손가락이 세로로 8px쯤 움직이면 끌기로 보고 누르기를 버린다. 15px보다 적게 움직이면 누른 것으로 본다.
 - [x] 닫기에 글자를 함께 적는 모양을 `DetailSheetClose`와 `MapDetailOverlay`에 둔다. 채택할 때 유가, 숲·산, PinVi 추천 상세가 같은 것을 쓴다.
 - [x] `DetailSheet`의 `finalFocus`가 `useDialogFocusReturn`처럼 함수도 받는다.
 

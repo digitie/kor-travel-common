@@ -235,6 +235,21 @@ test("닫기 단추는 손가락이 조금 흔들려도 눌리고, 끌면 시트
   await expect(sheet(page)).toHaveAttribute("data-expanded", "true");
 });
 
+test("머리의 단추에서 밀어도 한 번에 움직인 거리와 상관없이 닫힌다", async ({ page, browserName }) => {
+  const touch = await finger(page, browserName);
+  // 15px을 막 넘긴 첫 움직임을 막지 않으면 Chromium이 뒤의 움직임을 넘겨주지 않는다.
+  for (const step of [2, 7.6, 14.9, 15, 15.5, 15.9, 20]) {
+    await open(page, "펼치는 시트");
+    const box = (await page.getByTestId("head").getByRole("button").first().boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const steps = Math.ceil(220 / step);
+    await touch.down(from);
+    await touch.move({ x: from.x, y: from.y + step * steps }, steps);
+    await touch.up();
+    await expect(sheet(page), `${step}px씩`).toHaveCount(0);
+  }
+});
+
 test("글자를 적은 닫기 단추는 두 상세에서 모양이 같고, 글자를 키워도 잘리지 않는다", async ({ page }) => {
   const shape = async (path: string, name: string) => {
     await page.goto(path);

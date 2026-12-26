@@ -8,8 +8,11 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 const DECIDE = 6;
-/** 머리의 단추에서는 이만큼 움직여야 민 것으로 본다. 6px에서 가져오면 손가락이 조금 흔들린 누름이 사라진다. */
-const DECIDE_ON_CONTROL = 16;
+/**
+ * 머리의 단추에서는 이만큼 움직여야 민 것으로 본다. 6px에서 가져오면 손가락이 조금 흔들린 누름이 사라진다.
+ * Chromium은 15px을 넘긴 첫 움직임을 막지 않으면 그 뒤로 막을 수 없으므로 이보다 크게 두지 않는다.
+ */
+const DECIDE_ON_CONTROL = 15;
 const CONTROL = "a[href], button, input, select, textarea, label, summary, [role=button]";
 const FLING = 0.5;
 const SETTLE_MS = 180;

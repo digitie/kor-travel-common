@@ -143,7 +143,7 @@ function usePanelEscape(panel: RefObject<HTMLElement | null>) {
 
 const DRAG_START = 8;
 /** 이보다 적게 움직이고 놓으면 누른 것이다. 브라우저도 손가락이 이만큼은 흔들려도 클릭으로 본다. */
-const TAP_SLOP = 16;
+const TAP_SLOP = 15;
 const DRAG_STEP = 48;
 const FLING = 0.5;
 

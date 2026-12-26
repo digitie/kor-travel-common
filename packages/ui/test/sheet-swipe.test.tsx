@@ -66,7 +66,7 @@ it("머리의 단추를 누르다 조금 흔들린 손짓은 가져가지 않는
     return !kept;
   };
   expect(taken("i", 9)).toBe(false);
-  expect(taken("i", 15)).toBe(false);
-  expect(taken("i", 20)).toBe(true);
+  expect(taken("i", 14)).toBe(false);
+  expect(taken("i", 15)).toBe(true);
   expect(taken("h2", 9)).toBe(true);
 });

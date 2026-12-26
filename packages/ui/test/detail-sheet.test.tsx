@@ -187,7 +187,7 @@ it("머리글의 단추는 손가락이 조금 흔들려도 눌리고, 끌면 �
     fireEvent.pointerUp(window, at(500 + distance));
     if (sheet()) fireEvent.click(close(), { detail: 1 });
   }
-  for (const distance of [0, 9, 15, -10]) {
+  for (const distance of [0, 9, 14, -10]) {
     press("서울역");
     pressMoving(distance);
     expect(sheet(), `${distance}px`).toBeNull();

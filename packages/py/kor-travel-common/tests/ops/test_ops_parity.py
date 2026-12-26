@@ -636,6 +636,12 @@ class TestReadRouter:
         methods = {n.name: n for n in console.body
                    if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)}
 
+        def calls(root: ast.AST) -> int:
+            return sum(getattr(getattr(n, "func", None), "id", "") == "OpsReadError"
+                       for n in ast.walk(root))
+
+        assert calls(tree) == sum(map(calls, methods.values()))  # 메서드 밖에서 던지면 못 찾는다
+
         def raised(name: str) -> set[int]:
             seen, left, found = set(), [name], set()
             while left:

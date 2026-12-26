@@ -93,6 +93,9 @@ it("연결 검사는 번호를 붙인 문구만 보이고 원문은 감춘다", 
     await waitFor(() => { expect(run).toHaveBeenCalledTimes(count); expect(screen.getByRole("status")).toHaveTextContent("점검 실패"); });
     expect(screen.queryByRole("alert")).toBeNull();
   }
+  run.mockRejectedValueOnce(new Error("https://x.test/?token=abc 실패 (요청 번호 r1)"));
+  check();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("token=[REDACTED] 실패"));
 });
 
 const PLAN: RestorePlan = {

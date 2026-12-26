@@ -11,7 +11,8 @@ import { useOpsQuery } from "./ops-query.js";
 import { Input } from "./input.js";
 import { cn } from "./utils.js";
 import { ErrorText } from "./request-id-note.js";
-import { thrownMessage, thrownRequestId, withRequestId } from "./request-id.js";
+import { splitRequestId, thrownMessage, thrownRequestId, withRequestId } from "./request-id.js";
+import { redactText } from "./ops-redaction.js";
 
 const GROUPS = {
   general: "일반 설정", providers: "연동 설정", storage: "파일 관리", backup: "백업",
@@ -116,8 +117,9 @@ function CheckRow({ check, run }: { check: Check; run: Runner }) {
     } catch (error) {
       if (request === flight.current) {
         const requestId = thrownRequestId(error);
+        const told = thrownMessage(error);
         setState("점검 실패");
-        setReason(thrownMessage(error) ?? (requestId && withRequestId("점검 결과를 받지 못했습니다.", requestId)));
+        setReason(requestId && withRequestId(told ? redactText(splitRequestId(told).message) : "점검 결과를 받지 못했습니다.", requestId));
       }
     } finally {
       clearTimeout(timer);
