@@ -1,3 +1,9 @@
+## UI · tokens · toast 1.15.0 · Python 1.17.0
+
+1.14.0과 1.16.0을 앱에 넣으며 찾은 것을 모은다([T-534](docs/tasks/T-534-next-ui-py.md)). 아직 만드는 중이다.
+
+- **좁은 칸의 동작 이력에서 옆으로 밀지 않고 결과를 확인 처리한다.** 표가 놓인 칸이 30rem보다 좁으면 "결과 확인 처리" 단추를 동작 이름과 시각 아래에 44px로 놓는다. DOM에는 이 단추가 줄마다 두 번 있고 하나는 늘 `display: none`이다. CSS를 읽지 않는 시험(jsdom)에서 이 단추를 하나만 있다고 보면 고친다.
+
 ## UI · tokens · toast 1.14.0 · Python 1.16.0
 
 1.13.1과 1.15.0을 앱에 넣으며 찾은 것을 모았다([T-533](docs/tasks/T-533-next-ui-py.md)). 화면과 Python을 한 번에 올린다. 한쪽만 올리면 주기 바꾸기 창과 수집 목록이 계산 중인 답을 바르게 보이지 않는다. 앱의 채택 PR에서 시험하고 발행한다(제작 기록: [UI](docs/evidence/releases/ops-console-ui-1.14.0-catalog.md), [Python](docs/evidence/releases/py-1.16.0.md)).

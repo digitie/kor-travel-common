@@ -227,10 +227,11 @@ const historyIn = async (page: Page, width: number) => {
 };
 
 // 화면이 아니라 표가 놓인 칸의 폭으로 바뀐다. 마지막 줄은 이름과 ID가 길고 요청자 이름이 붙은 기록이다.
-for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test(`동작 이력은 ${width}px 화면의 ${cell}px 칸에서 옆으로 밀지 않고 결과, 까닭, 동작, 시각이 보인다`, async ({ page }) => {
+for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test(`동작 이력은 ${width}px 화면의 ${cell}px 칸에서 옆으로 밀지 않고 결과, 까닭, 동작, 시각이 보이고 확인 단추를 누른다`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const part = await historyIn(page, cell);
   await expect(part.getByRole("columnheader", { name: "시각" })).toHaveCount(0);
+  await expect(part.getByRole("columnheader", { name: "처리" })).toHaveCount(0);
   const edge = (await part.boundingBox())!;
   expect(edge.width).toBe(cell);
   const rows = part.locator("tbody tr");
@@ -246,6 +247,21 @@ for (const [width, cell] of [[1440, 350], [390, 350], [320, 288]] as const) test
   const tree = await part.getByRole("table").ariaSnapshot();
   expect(tree.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g)?.length).toBeGreaterThanOrEqual(3);
   expect(await part.getByRole("table").getByRole("cell").filter({ has: page.locator("time") }).count()).toBe(0);
+  // 첫 줄은 이미 확인한 기록이어도 결과가 "결과 미확정"이면 단추가 있다. 줄마다 하나만 보이고, 옆으로 밀지 않고 누른다.
+  const buttons = part.getByRole("button", { name: "결과 확인 처리" });
+  await expect(buttons).toHaveCount(3);
+  for (const button of await buttons.all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(edge.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width);
+  }
+  const scrolled = () => part.locator('[data-slot="ops-action-history-table"]').evaluate((table) => { for (let at: Element | null = table; at; at = at.parentElement) if (at.scrollLeft) return at.scrollLeft; return 0; });
+  await buttons.last().click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  expect(await scrolled()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(buttons.last()).toBeFocused();
 });
 
 test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시각은 한 번만 보인다", async ({ page }) => {
@@ -253,4 +269,6 @@ test("동작 이력은 넓은 칸에서 결과, 동작, 시각 순서이고 시�
   const part = await historyIn(page, 1200);
   await expect(part.getByRole("columnheader")).toHaveText(["결과", "동작", "시각", "요청자", "사유", "확정", "처리"]);
   for (const row of await part.locator("tbody tr").all()) await expect(row.locator("time:visible")).toHaveCount(1);
+  await expect(part.getByRole("button", { name: "결과 확인 처리" })).toHaveCount(3);
+  await expect(part.getByRole("rowheader").getByRole("button")).toHaveCount(0);
 });
