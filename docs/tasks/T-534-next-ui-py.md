@@ -58,7 +58,7 @@
 ### 글자 크기
 
 - [x] `address-refresh.tsx`와 `opening-hours-editor.tsx`: 글자색과 함께 적은 `text-kt-sm`을 `cn`이 글자색과 같은 갈래로 보고 지운다. `text-[length:var(--text-kt-sm)]`로 적어 정한 크기로 나오게 한다. 앞뒤 캡처를 먼저 보인다.
-- [ ] `ops-log-console.css`: 10px과 11px로 남은 글자를 12px로 올릴지 시안을 보고 정한다.
+- [x] `ops-log-console.css`: 휴대폰 폭에서 12px보다 작게 남은 글자(10px, 11px, 11.5px)를 12px로 올린다.
 
 ### 수집 화면의 API 명세
 
