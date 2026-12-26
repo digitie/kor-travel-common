@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/badge.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 서버 호출 가능한 순수 CVA 정의로 분리; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거); 2026-12-18 — 상태 variant(success·warning·info·neutral·destructive-tint, 불투명 tint)와 size(sm·md) 추가
+// Modified: 2026-11-11 — 서버 호출 가능한 순수 CVA 정의로 분리; 2026-11-23 — focus를 UX-G9.1 outline 2px·offset 2px 하나로(ring·border 변화·outline-none 제거); 2026-12-18 — 상태 variant(success·warning·info·neutral·destructive-tint, 불투명 tint)와 size(sm·md) 추가; 2026-12-26 — 글자만 키워도 잘리지 않는 높이
 
 import { cva } from "class-variance-authority";
 
@@ -31,9 +31,9 @@ export const badgeVariants = cva(
       },
       size: {
         /** 기본. 기존 `Badge`와 같은 20px 높이. */
-        sm: "h-5 px-2 py-0.5 text-xs",
+        sm: "h-[max(--spacing(5),1.5em-1px)] px-2 py-0.5 text-xs",
         /** 표 행·목록 밀도용 24px 높이(관리 화면 상태 열). */
-        md: "h-6 px-2 text-xs leading-none tabular-nums",
+        md: "h-[max(--spacing(6),1.5em-1px)] px-2 text-xs leading-none tabular-nums",
       },
     },
     defaultVariants: {

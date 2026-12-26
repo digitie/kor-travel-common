@@ -30,9 +30,9 @@ describe("배지 상태 variant·size", () => {
     expect(badgeVariants({ variant: "warning" })).toContain("bg-kt-warning-tint");
     expect(badgeVariants({ variant: "destructive-tint" })).toContain("bg-kt-destructive-tint");
     expect(badgeVariants({ variant: "neutral" })).toContain("bg-muted");
-    expect(badgeVariants()).toContain("h-5");
-    expect(badgeVariants({ size: "md" })).toContain("h-6");
-    expect(badgeVariants({ size: "md" })).not.toContain("h-5");
+    expect(badgeVariants()).toContain("h-[max(--spacing(5),");
+    expect(badgeVariants({ size: "md" })).toContain("h-[max(--spacing(6),");
+    expect(badgeVariants({ size: "md" })).not.toContain("--spacing(5)");
     render(<><Badge variant="info" size="md">안내</Badge><Badge tone="info">정보</Badge><Badge>기본</Badge></>);
     expect(screen.getByText("안내")).toHaveAttribute("data-size", "md");
     expect(screen.getByText("안내")).toHaveAttribute("data-variant", "info");

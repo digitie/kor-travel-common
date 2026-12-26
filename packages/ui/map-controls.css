@@ -59,8 +59,8 @@
 .kt-map-stage-summary { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; pointer-events: auto; }
 /* 요약이 길어도 상세의 이름과 본문이 남는다. 넘치는 요약은 안에서 스크롤한다. */
 .kt-map-stage-overlays:has(> .kt-map-stage-detail) > .kt-map-stage-summary { max-height: 40%; }
-/* 바탕지도 고르기 단추는 지도 오른쪽 위(위 12px, 높이 46px)에 있다. 넓으면 요약의 오른쪽을 비우고, 좁으면 요약을 단추 아래에 둔다. */
-.kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 11rem; }
+/* 바탕지도 고르기 단추는 지도 오른쪽 위(위 12px, 높이 46px)에 있다. 넓으면 요약의 오른쪽을 비우고, 좁으면 요약을 단추 아래에 둔다. 글자만 키우면 단추가 넓어지므로 여백도 글자를 따라간다. */
+.kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: max(11rem, 5.5em + 80px); }
 @media (max-width: 40rem) { .kt-map-stage:has([data-slot="basemap-picker"]) .kt-map-stage-summary { margin-inline-end: 0; margin-block-start: max(58px, 2.25rem); } }
 .kt-map-stage-detail { display: flex; flex: 1 0 58px; flex-direction: column; align-self: flex-end; width: min(22rem, 100%); min-height: 0; max-height: 100%; pointer-events: none; }
 .kt-map-stage-detail > .kt-map-detail { position: static; box-sizing: border-box; width: 100%; min-height: 0; max-height: 100%; pointer-events: auto; }

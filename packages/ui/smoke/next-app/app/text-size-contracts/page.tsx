@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 "use client";
+import { Badge } from "@kor-travel/ui/badge";
 import { Button } from "@kor-travel/ui/button";
 import { Input } from "@kor-travel/ui/input";
 import { NativeSelect, NativeSelectOption } from "@kor-travel/ui/native-select";
@@ -17,5 +18,6 @@ export default function TextSizeContracts() {
     {(["text", "search", "date", "datetime-local", "number"] as const).map((type) => <Input key={type} data-h={32} type={type} aria-label={type} placeholder="여행 검색" />)}
     {([["default", 32], ["sm", 28]] as const).map(([size, h]) => <Select key={size} value="a"><SelectTrigger size={size} data-h={h} aria-label={`목록 ${size}`}><SelectValue>여행 필터 없음</SelectValue></SelectTrigger></Select>)}
     <Tabs defaultValue="a"><TabsList data-h={32}><TabsTrigger data-h={25} value="a">지도</TabsTrigger><TabsTrigger data-h={25} value="b">테이블</TabsTrigger></TabsList></Tabs>
+    {([["sm", 20], ["md", 24]] as const).map(([size, h]) => <Badge key={size} size={size} data-h={h} variant="success">갱신 완료</Badge>)}
   </main>;
 }
