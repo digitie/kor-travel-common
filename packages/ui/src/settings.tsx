@@ -18,6 +18,7 @@ import { useClipboardCopy } from "./copy-button.js";
 import { Input } from "./input.js";
 import { NativeSelect, NativeSelectOption } from "./native-select.js";
 import { formatKst } from "./ops-time-format.js";
+import { ErrorText } from "./request-id-note.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
 import { authAuditReasonLabel } from "./admin-auth-reasons.js";
 import { AdminPasswordSettings, ApiCheckList } from "./settings-management.js";
@@ -919,7 +920,6 @@ export function PublicApiKeyPanel({
 export {
   SettingsWorkspace, PasswordRotationForm, McpTokenDetails, mcpListEntry, MCP_EXPIRY_OPTIONS, mcpExpiresAt, mcpTokenStatus,
 } from "./settings-management.js";
-import { ErrorText } from "./request-id-note.js";
 
 export function IssuedMcpToken({ value, onDismiss, testId }: {
   value: string; onDismiss: () => void; testId?: string;
