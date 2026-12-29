@@ -156,11 +156,14 @@ const FLING = 0.5;
 
 /** 손잡이와 머리글을 끌면 높이가 따라오고, 놓으면 한 단계만 바뀐다. 다시 렌더하지 않고 CSS 변수로만 움직인다. */
 function useSheetDrag() {
-  const { panel, docked, expanded, setExpanded, close } = useDetailSheet();
+  const { panel, contentKey, docked, expanded, setExpanded, close } = useDetailSheet();
   const listening = useRef<AbortController>(undefined);
   /** 누른 자리에서 가장 멀리 끈 거리. */
   const dragged = useRef(0);
-  useEffect(() => () => listening.current?.abort(), []);
+  useLayoutEffect(() => () => {
+    listening.current?.abort();
+    dragged.current = 0;
+  }, [contentKey, docked]);
   if (docked) return {};
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
@@ -174,11 +177,11 @@ function useSheetDrag() {
       let last = { y: from, at: event.timeStamp, speed: 0 };
       listening.current?.abort();
       const { signal } = (listening.current = new AbortController());
-      const finish = () => {
-        listening.current?.abort();
+      const finish = () => listening.current?.abort();
+      signal.addEventListener("abort", () => {
         sheet.removeAttribute("data-dragging");
         sheet.style.removeProperty("--kt-detail-drag");
-      };
+      }, { once: true });
       // 마우스는 첫 움직임에 머리글을 벗어날 수 있어 창 전체에서 따라간다.
       window.addEventListener("pointermove", (move) => {
         const distance = Math.abs(move.clientY - from);

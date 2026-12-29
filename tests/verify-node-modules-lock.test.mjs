@@ -46,7 +46,7 @@ function fixture(t) {
     assert.equal(result.status, 1, result.stderr);
     assert.ok(result.stderr.includes(message), result.stderr);
   };
-  return { verify, fails, put, path, redirect };
+  return { verify, fails, put, path, redirect, packages };
 }
 
 test("정상 설치에서 optional과 devOptional 누락과 설치 표식을 허용한다", t => {
@@ -102,4 +102,28 @@ test("루트 볼륨이 링크일 때도 연결된 트리의 추가 패키지를 
   assert.equal(result.status, 0, result.stderr);
   put("volume/extra");
   fails("extraneous node_modules/extra");
+});
+
+test("workspace 개발 의존성과 그 하위 패키지는 devOptional이어도 필수다", t => {
+  const { packages, put, path, fails, verify } = fixture(t);
+  packages[workspace].devDependencies = { "@playwright/test": "1.0.0" };
+  packages[leaf].dependencies = { playwright: "1.0.0" };
+  packages[leaf].devOptional = true;
+  packages["node_modules/playwright"] = {
+    devOptional: true, version: "1.0.0", dependencies: { "playwright-core": "1.0.0" }
+  };
+  packages["node_modules/playwright-core"] = { devOptional: true, version: "1.0.0" };
+  writeFileSync(path("package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
+  rmSync(path(leaf), { recursive: true });
+  for (const key of [leaf, "node_modules/playwright", "node_modules/playwright-core"]) {
+    fails("missing " + key);
+    put(key);
+  }
+  assert.equal(verify().status, 0);
+});
+
+test("workspace 상위 폴더가 루트의 패키지를 가리면 실패한다", t => {
+  const { put, fails } = fixture(t);
+  put("packages/node_modules/@playwright/test");
+  fails("extraneous packages/node_modules/@playwright/test");
 });

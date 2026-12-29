@@ -73,6 +73,10 @@ function check(name, version, from, optional = false) {
 }
 const parent = check(policy.name, policy.version, values.workspace);
 for (const [name, version] of Object.entries(policy.peers)) {
+  const location = [parent, "node_modules", policy.name].filter(Boolean).join("/");
+  if (installed(name, location).entry !== installed(name, parent).entry) {
+    throw new Error(name + ": lock peer가 내장 의존성에 가려짐");
+  }
   check(name, version, parent, policy.meta[name]?.optional);
   if (parent !== values.workspace) check(name, version, values.workspace, policy.meta[name]?.optional);
 }

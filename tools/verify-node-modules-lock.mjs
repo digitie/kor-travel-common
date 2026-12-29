@@ -9,12 +9,43 @@ import { join } from "node:path";
 const root = process.argv[2] ?? process.cwd();
 const problems = [];
 
-function checkPackage(key, meta) {
+// devOptional도 개발용 설치의 필수 경로로 도달하면 생략할 수 없다.
+// 파일 시스템에 없는 항목도 검사할 수 있도록 lock에서 Node 탐색 순서를 따른다.
+function requiredPackages(packages) {
+  const pending = Object.keys(packages).filter(key => !key.split("/").includes("node_modules"));
+  const required = new Set(pending);
+  for (const key of pending) {
+    const meta = packages[key];
+    const workspace = !key.split("/").includes("node_modules");
+    for (const name of Object.keys({ ...meta.dependencies, ...(workspace && meta.devDependencies) })) {
+      if (Object.hasOwn(meta.optionalDependencies ?? {}, name)) continue;
+      const parts = key.split("/").filter(Boolean);
+      for (;;) {
+        const candidate = [...parts, "node_modules", name].join("/");
+        if (Object.hasOwn(packages, candidate)) {
+          if (!required.has(candidate)) {
+            required.add(candidate);
+            pending.push(candidate);
+          }
+          break;
+        }
+        if (!parts.length) {
+          problems.push("unresolved " + name + " from " + (key || "root"));
+          break;
+        }
+        parts.pop();
+      }
+    }
+  }
+  return required;
+}
+
+function checkPackage(key, meta, required) {
   const dir = join(root, key);
   const stat = lstatSync(dir, { throwIfNoEntry: false });
   if (!stat) {
     // 플랫폼 조건으로 빠질 수 있지만 실제 설치돼 있으면 같은 검사를 받는다.
-    if (!meta.optional && !meta.devOptional) problems.push("missing " + key);
+    if (required || (!meta.optional && !meta.devOptional)) problems.push("missing " + key);
     return;
   }
   if (meta.link) {
@@ -69,6 +100,7 @@ function checkContainer(container, known) {
 function verify() {
   const { packages } = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
   if (!packages || !Object.hasOwn(packages, "")) throw new Error("packages");
+  const required = requiredPackages(packages);
   const known = new Set();
   const containers = new Set(["node_modules"]);
   for (const [key, meta] of Object.entries(packages)) {
@@ -77,10 +109,15 @@ function verify() {
     if (!meta.link) containers.add(key + "/node_modules");
     const parts = key.split("/");
     const index = parts.lastIndexOf("node_modules");
-    if (index === -1) continue;
+    if (index === -1) {
+      for (let i = 1; i < parts.length; i++) {
+        containers.add(parts.slice(0, i).join("/") + "/node_modules");
+      }
+      continue;
+    }
     containers.add(parts.slice(0, index + 1).join("/"));
     known.add(key);
-    checkPackage(key, meta);
+    checkPackage(key, meta, required.has(key));
   }
   for (const container of containers) checkContainer(container, known);
   return known.size;

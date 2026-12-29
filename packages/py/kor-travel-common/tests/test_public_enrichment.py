@@ -44,7 +44,7 @@ def test_public_link_and_item_use_the_same_normalization():
         "http://example.org",
         "https://example.org:444/",
         "https://id@example.org",
-        "https://any.internal",
+        *(f"https://example.{suffix}" for suffix in ("internal", "corp", "lan", "local")),
         "https://127.0.0.1",
         "https://naver.me/short",
         "https://example.org/%aq",
@@ -139,3 +139,17 @@ def test_malformed_hours_are_dropped_only_for_search(patch):
         PinviPublicData.model_validate(
             {"sources": _SOURCES, "exhibitions": [{**_EXHIBITION, "opening_hours": schedule}]}
         )
+
+
+@pytest.mark.parametrize("query", ["%FE", "%FF", "가" * 226])
+def test_reject_lossy_or_oversized_normalization(query):
+    with pytest.raises(ValueError):
+        normalize_public_link("https://example.org/?q=" + query)
+
+
+def test_normalization_at_limit_is_idempotent():
+    prefix = "https://example.org/?q="
+    url = prefix + "가" * 225
+    normalized = normalize_public_link(url)
+    assert len(normalized) == 2048
+    assert normalize_public_link(normalized) == normalized

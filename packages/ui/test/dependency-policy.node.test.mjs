@@ -606,6 +606,12 @@ for (const [pkg, workspace] of [
   }
   const ok=run();assert.equal(ok.status,0,ok.stderr);
   if (pkg!=="tokens") {
+   const shadow = "node_modules/"+name+"/node_modules/react";
+   for (const version of ["18.0.0", peerDependencies.react]) {
+    packages[shadow] = {version};
+    assert.match(run().stderr,/react: lock peer/);
+   }
+   delete packages[shadow];
    packages["node_modules/react"].version="0.1.0";
    assert.match(run().stderr,/react: lock/);
    packages["node_modules/react"].version=peerDependencies.react;

@@ -216,12 +216,13 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
 import { useDetailSheetSwipe } from "@kor-travel/ui/sheet-swipe";
 
 const swipe = useDetailSheetSwipe({
-  enabled: mobile, expanded, onClose, onExpandedChange: setExpanded,
+  contentKey: place.id, enabled: mobile, expanded, onClose, onExpandedChange: setExpanded,
   fullHeight: sheet => parseFloat(getComputedStyle(sheet).maxHeight),
 });
 <DetailSheet {...swipe} open={open}>…</DetailSheet>
 ```
 
+- 같은 시트에 다른 상세를 열 수 있으면 두 훅 모두 `contentKey`에 대상의 ID를 준다. 키가 바뀌면 이전 손짓과 예약한 닫기·펼치기를 취소한다. `useDetailSheetSwipe`는 이 키를 `DetailSheet`에도 전달한다.
 - `useDetailSheetSwipe`는 `DetailSheetBody`를 찾아 밀기를 연결한다. 손잡이와 머리글의 포인터 이벤트가 같은 손짓을 다시 처리하지 않도록 두 콜백을 감싼다. 앱이 전체 높이와 닫을 대상을 정한다.
 - 직접 만든 시트는 `useSheetSwipe`에 `sheet`, `scrollSelector`, `enabled`, `onClose`를 준다. 펼치는 단계가 있으면 `expanded`, `fullHeight`, `onExpand`도 함께 준다. `fullHeight`는 앱의 CSS가 정한 전체 높이와 같아야 놓았을 때 높이가 튀지 않는다.
 - `swiping.current`는 손을 떼면 풀린다. 미는 도중 내용이 바뀌어 처음 닿은 줄이 사라지거나, 화면을 돌려 `enabled`가 꺼져도 같다.

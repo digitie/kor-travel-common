@@ -52,7 +52,7 @@ def normalize_public_link(url: str) -> str:
     ):
         raise NonPublicLink("공개 HTTPS 주소가 필요합니다.")
     query = []
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+    for key, value in parse_qsl(parts.query, keep_blank_values=True, errors="strict"):
         if key.lower() in {
             "token",
             "access_token",
@@ -69,4 +69,7 @@ def normalize_public_link(url: str) -> str:
             raise UnsafeQuery("허용하지 않는 쿼리입니다.")
         if not key.lower().startswith("utm_") and key.lower() not in {"fbclid", "gclid"}:
             query.append((key, value))
-    return parts._replace(netloc=host, query=urlencode(query), fragment="").geturl()
+    normalized = parts._replace(netloc=host, query=urlencode(query), fragment="").geturl()
+    if len(normalized) > 2048:
+        raise ValueError("정규화한 주소가 너무 깁니다.")
+    return normalized

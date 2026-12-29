@@ -111,7 +111,7 @@ class ConsumerChecks(unittest.TestCase):
                 # UI 폴더가 겹치면 두 폴더의 검사에서 모두 그 파일만 푼다.
                 (root / "ui/sub").mkdir()
                 nested = root / "ui/sub/colors.css"
-                nested.write_text(palette + ".dot {color:#abcdef;}\n")
+                nested.write_text(palette + ".dot {--color:#abcdef;}\n")
                 git("add", "ui/sub"); git("commit", "-qm", "nested")
                 extra = ("--ux", "ui/sub", "--palette", "ui/sub/colors.css", "light", "title", "copy", "page",
                          "--token-file", "ui/colors.css")
