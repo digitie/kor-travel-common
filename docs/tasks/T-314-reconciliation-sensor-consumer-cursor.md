@@ -59,7 +59,7 @@ cd packages/py/kor-travel-common
 uv sync --locked --extra dev --extra dagster && uv run pytest -q tests/test_reconciliation_sensor.py tests/test_stall_pg_errors.py
 ```
 
-## evidence
+## 최초 기록 (종료 전)
 
 2026-12-30 Ubuntu-26.04 WSL2 ext4, 로컬 Common 소스와 Dagster 1.13.35로 확인했다.
 
@@ -76,4 +76,4 @@ uv sync --locked --extra dev --extra dagster && uv run pytest -q tests/test_reco
 
 ## 종료 (2026-12-30)
 
-기존 기록에 남긴 미실행 범위 중 버전·설치를 확인했다. Common 1.18.0 wheel과 기존 인코더 97f8ed9를 361개 입력으로 대조해 UTF-8 바이트 차이가 없었다. 한글, 이모지, 이스케이프, 200자와 201자 경계를 포함한다. 기존 Weather 판독기와 실제 Dagster tick 6쌍은 15초와 25초에 같은 경보를 내고 42초에 돌아왔다. 동일 wheel의 Weather Dagster 시험 560개와 잠금 환경의 회수·태그 시험 54개가 통과했다. 소비자가 선택 기능을 켜는 일은 이 작업 범위 밖이다.
+최초 기록 뒤 과거 소스 대조, 버전·설치 확인을 마쳤다. 독립 검토 결과는 [#372](https://github.com/digitie/kor-travel-common/pull/372)에 기록한다. Common 1.18.0 wheel과 기존 인코더 97f8ed9를 361개 입력으로 대조해 UTF-8 바이트 차이가 없었다. 한글, 이모지, 이스케이프, 200자와 201자 경계를 포함한다. 기존 Weather 판독기와 실제 Dagster tick 6쌍은 15초와 25초에 같은 경보를 내고 42초에 돌아왔다. 동일 wheel의 Weather Dagster 시험 560개와 잠금 환경의 회수·태그 시험 54개가 통과했다. 소비자가 선택 기능을 켜는 일은 이 작업 범위 밖이다.

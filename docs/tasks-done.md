@@ -8,7 +8,6 @@
 |---|---|---:|---|---|
 | [T-535](tasks/T-535-next-ui.md) | DONE | P2 | UI 1.16 — 종료: 1.17.0 후보에 통합 (2026-12-30, PR #372) | 없음 |
 | [T-314](tasks/T-314-reconciliation-sensor-consumer-cursor.md) | DONE | P3 | 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 — 완료 (2026-12-30, PR #372) | 없음 |
-| [T-515](tasks/T-515-forest-consumer.md) | DONE | P2 | kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #372) | 없음 |
 | [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | DONE | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 — 완료 (2026-12-30, PR #372) | 없음 |
 | [T-012](tasks/T-012-collect-manifests.md) | DONE | P2 | tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신 | T-010, T-011 |
 | [T-508](tasks/T-508-deferred-items-reevaluation.md) | DONE | P3 | 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리) | T-213, T-310 |

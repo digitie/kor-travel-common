@@ -135,7 +135,7 @@ python -B -X utf8 tools/validate_plan.py
 
 ## 2026-12-30 후속 근거
 
-1.16.0 단독 채택은 1.17.0으로 대체한다. [제작본](https://github.com/digitie/kor-travel-common/pull/371)과 [소스 PR](https://github.com/digitie/kor-travel-common/pull/371)에서 설치한 Next.js의 Chromium·Firefox·WebKit 시험과 수정 검토 결과를 확인할 수 있다. iPhone 실기기와 음성 확인은 별도다.
+1.16.0 단독 채택은 1.17.0으로 대체한다. [소스 PR](https://github.com/digitie/kor-travel-common/pull/371)에서 설치한 Next.js의 Chromium·Firefox·WebKit 시험과 수정 검토 결과를 확인할 수 있다. iPhone 실기기와 음성 확인은 별도다.
 
 ## 종료 (2026-12-30)
 

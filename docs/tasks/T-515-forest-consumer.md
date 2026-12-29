@@ -1,6 +1,6 @@
-# T-515 kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #372)
+# T-515 kor-travel-forest를 공통 소비자로 등록
 
-- 상태: DONE
+- 상태: IN_PROGRESS
 - 우선순위: P2
 - Gate: 등록부 검사, forest CI, 다른 7개 소비자 회귀 없음
 - 선행: 없음
@@ -14,7 +14,7 @@ forest의 가져오기(#1)와 정리(#3) PR은 2026-12-22에 병합됐다. 등�
 
 ## 등록 전 빌려 쓰던 이름
 
-| forest 위치 | 지금 값 | 바꿀 값 |
+| forest 위치 | 등록 전 값 | 바꿀 값 |
 |---|---|---|
 | `.github/workflows/ci.yml`, `common-adoption.yml`의 `--repo` | `kor-travel-transport` | `kor-travel-forest` |
 | `kor-travel-common.lock.json`의 `repo` | `kor-travel-transport` | `kor-travel-forest` |
@@ -51,6 +51,8 @@ UI 형식과 토큰이 바뀌므로 패키지 릴리스가 먼저다. 릴리스�
 
 Forest `160c2db`의 검사와 매니페스트에 `kor-travel-forest`가 들어 있고 메뉴도 `forest`를 쓴다. [소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 색과 실제 프로필을 확인했다. 새 카탈로그로 검사한 결과와 모드 승격은 따로 확인한다.
 
-## 종료 (2026-12-30)
+## 등록 확인 (2026-12-30)
 
 [Forest #62](https://github.com/digitie/kor-travel-forest/pull/62)의 관리자 시험, Common 검사와 사본 검사가 통과했다. 병합본 160c2db에서 ci.yml과 common-adoption.yml의 --repo, 잠금 파일의 repo는 kor-travel-forest이며 admin-nav.ts의 ADMIN_RAIL_SERVICE는 forest다. [UI 1.15.1](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.15.1)까지 이미 채택했다. 나머지 앱과 함께 [실제 설치본](../evidence/releases/common-117-consumers.md)을 검사했다. 게이트 강제 여부는 [T-502](T-502-gate-promotion-enforce-fail.md)에서 다룬다.
+
+위 자료로 등록과 이름 변경을 확인했다. 등록 이전과 이후에 나머지 일곱 앱의 검사와 화면이 같았는지는 당시 비교 기록으로 확인해야 한다. 현재 설치본의 대비 시험만으로 완료 처리하지 않는다.
