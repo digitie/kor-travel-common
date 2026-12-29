@@ -70,6 +70,13 @@ python -B -X utf8 tools/validate_plan.py
 - 2026-12-25: 앱 main의 색 파일을 비교했다.
 - 2026-12-25: `packages/tokens/test/values.test.mjs`가 32개 값과, 색마다 글자의 대비가 4.5 이상인지 본다. Map, forest, transport의 마커를 앞뒤로 그려 소유자의 확인을 기다린다. 앱의 실제 화면에서 견주는 일은 NOT_RUN(채택할 때)
 
+### 2026-12-30 소비자 작업 트리 확인
+
+- Map의 `src/lib/marker-color.ts`와 장소 만들기는 이미 공용 색표를 읽는다. Forest 관리자의 `MarkerBadge`와 Transport의 `markerColors`도 같다. Transport는 원본 마커 모듈에 실제 배경색을 넘기고 글자색을 따로 적용한다. 수정 없이 보존하는 모듈 내부의 예전 색표는 앱의 코드 해석에 쓰지 않는다. 고속도로 속도 색은 `lib/highway-map.ts`에서 별도로 관리한다.
+- Pinvi는 `node apps/web/scripts/generate-marker-palette.mjs`로 공용 `MARKER_PALETTE`에서 `packages/design-tokens/src/marker-palette.json`을 만든다. 웹·모바일·Tailwind가 이 파일을 함께 읽는다. 모바일에서 웹 UI를 불러오지 않는다. 기존 16개 번호의 순서·이름·배경색·글자색이 모두 같고 테마 생성기의 `--check`와 디자인 토큰 형 검사가 통과했다.
+- WSL에서 공용 소스를 직접 연결해 Map 색과 장소 만들기 5건, Forest 지도 부품 18건, Transport 장소 색과 속도 12건, Pinvi 색표 및 도메인 8건을 확인했다. 네 앱 모두 16개 배경색과 글자색을 공용 값과 대조했다. [토큰 시험](../../packages/tokens/test/values.test.mjs)에서 32개 값을 검증했고, 상대 휘도로 구한 글자 대비는 P-13이 최저 4.608 대 1, P-14가 최고 16.102 대 1이다.
+- Pinvi 변경 전 색표와 생성 결과를 같은 배치의 정적 표본으로 그렸다. [6폭 템플릿](../../templates/playwright.baseline.ts)으로 Chromium에서 두 경로의 12개 그림을 비교해 픽셀 차이 0을 확인했다. 실제 앱 화면 비교와 소유자 확인은 `NOT_RUN(소비자 채택 검증에서 확인)`이다. 화면 색이나 저장된 코드는 변경하지 않았다.
+
 ## rollback
 
 앱의 채택 PR을 되돌린다. 자료는 바뀌지 않는다.

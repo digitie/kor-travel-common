@@ -5,7 +5,7 @@
 // Modified: 2026-12-25 — 앱의 끌기 손잡이를 `ignore`로 받고, 펼치지 않는 시트도 쓴다.
 "use client";
 
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 const DECIDE = 6;
 /**
@@ -38,6 +38,8 @@ type SheetExpansion =
 export type SheetSwipeOptions = {
   /** 밀 시트. 아직 없으면 `null`. ref 대신 상태로 들고 있어야 시트가 생긴 때를 안다. */
   sheet: HTMLElement | null;
+  /** 같은 시트에서 대상을 바꿀 때 이전 손짓과 예약한 닫기·펼치기를 취소한다. */
+  contentKey?: string;
   /** 시트 안에서 스크롤하는 요소. */
   scrollSelector: string;
   /** 아래에서 올라온 시트일 때만 켠다. 넓은 화면의 옆 패널에서는 끈다. */
@@ -90,13 +92,19 @@ const scrolls = (element: HTMLElement | null) =>
  * 손짓만 맡는다. 같은 일을 하는 단추, 시트의 모양과 높이, 뒤로 가기는 앱이나 `DetailSheet`가 갖는다.
  * 돌려주는 ref는 미는 동안 `true`이고 손을 떼면 반드시 풀린다. 다른 끌기가 같은 손짓을 한 번 더 처리하지 않게 할 때 본다.
  */
-export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore, ...expansion }: SheetSwipeOptions): RefObject<boolean> {
+export function useSheetSwipe({ sheet, contentKey, scrollSelector, enabled, onClose, ignore, ...expansion }: SheetSwipeOptions): RefObject<boolean> {
   const swiping = useRef(false);
+  // 회전으로 밀기만 꺼질 때는 손을 뗄 때까지 포인터를 막되 새 대상의 조작은 막지 않는다.
+  const release = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => () => {
+    release.current?.();
+    release.current = undefined;
+  }, [contentKey]);
   const latest = useRef({ expansion, onClose, ignore });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { expansion, onClose, ignore };
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!sheet || !enabled) return;
     const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : SETTLE_MS;
     let touch: {
@@ -113,7 +121,6 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       dy: number;
       trail: { y: number; at: number }[];
       target: HTMLElement;
-      release?: () => void;
     } | null = null;
     let unfollow = () => {};
     let timer = 0;
@@ -132,14 +139,14 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       sheet.style.transitionDuration = `${quick}ms`;
       for (const [name, value] of Object.entries(style)) sheet.style.setProperty(name, value);
       timer = window.setTimeout(() => {
-        done?.();
         frame = requestAnimationFrame(clear);
+        done?.();
       }, quick);
     };
     const start = (event: TouchEvent) => {
       if (event.touches.length !== 1) {
         if (touch?.mode === "swipe") settle({ transform: "none", height: `${touch.height}px` });
-        touch?.release?.();
+        release.current?.();
         touch = null;
         return;
       }
@@ -200,7 +207,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
           return;
         }
         state.mode = "swipe";
-        state.release = hold(swiping, state.target);
+        release.current = hold(swiping, state.target);
         sheet.style.transitionDuration = "0s";
       }
       event.preventDefault();
@@ -225,7 +232,7 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     const end = (event: TouchEvent) => {
       const state = touch;
       touch = null;
-      state?.release?.();
+      release.current?.();
       if (state?.mode !== "swipe") return;
       const first = state.trail[0];
       const last = state.trail[state.trail.length - 1];
@@ -259,6 +266,34 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
       sheet.removeEventListener("touchend", end);
       sheet.removeEventListener("touchcancel", end);
     };
-  }, [sheet, enabled, scrollSelector]);
+  }, [sheet, enabled, scrollSelector, contentKey]);
   return swiping;
+}
+
+export interface DetailSheetSwipeOptions {
+  /** DetailSheet에도 전달할 상세 대상의 ID. */
+  contentKey?: string;
+  enabled: boolean;
+  expanded: boolean;
+  fullHeight: (sheet: HTMLElement) => number;
+  onExpandedChange: (expanded: boolean) => void;
+  onClose: () => void;
+}
+
+/**
+ * 본문까지 손가락으로 미는 상세 화면에서만 쓴다. 반환값을 DetailSheet에 펼쳐 준다.
+ * 머리글과 손잡이의 포인터가 같은 손짓을 먼저 끝내도 높이나 닫기 단계는 한 번만 바꾼다.
+ */
+export function useDetailSheetSwipe({ contentKey, enabled, expanded, fullHeight, onExpandedChange, onClose }: DetailSheetSwipeOptions) {
+  const [sheet, ref] = useState<HTMLElement | null>(null);
+  const swiping = useSheetSwipe({
+    sheet, contentKey, scrollSelector: '[data-slot="detail-sheet-body"]', enabled, expanded, onClose,
+    fullHeight: () => sheet ? fullHeight(sheet) : window.innerHeight,
+    onExpand: () => onExpandedChange(true),
+  });
+  return {
+    ref, expanded, ...(contentKey === undefined ? {} : { contentKey }),
+    onExpandedChange: (next: boolean) => { if (!swiping.current) onExpandedChange(next); },
+    onClose: () => { if (!swiping.current) onClose(); },
+  };
 }

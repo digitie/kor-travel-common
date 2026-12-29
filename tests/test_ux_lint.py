@@ -27,6 +27,19 @@ class UxLintTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def test_token_definitions_do_not_exempt_adjacent_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "theme.css").write_text(
+                ":root { --brand: #abc; color: #fff; --hover: rgb(1 2 3); }\n"
+                ".card { --mix: /* token */\n linear-gradient(#abc,#fff); background: #000; }\n"
+                ".button { color: var(--brand, #abc); }", encoding="utf-8"
+            )
+            result = self.run_tool(root, "--root", root, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            colors = [i["line"] for i in json.loads(result.stdout)["findings"] if i["pattern"] == "P4b"]
+            self.assertEqual(colors, [1, 3, 4])
+
     def test_all_patterns_report_and_executable_templates_are_checked(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
             root = Path(directory)

@@ -4,9 +4,14 @@
 
 | 스크립트 | 검사 내용 | 실행 |
 |---|---|---|
+| `check_package_peers.mjs` · `sync_package_policy.mjs` | 각 배포물의 식별자·peer를 확인하고 사본을 만든다. | `npm run check:policy` |
+| `ci_changed_paths.py` | Git 변경 전후 경로를 NUL 구분으로 읽는다. | `python -m unittest tests.test_ci_changes` |
+| `verify-node-modules-lock.mjs` | 실제 설치와 잠금 파일을 대조한다. | `node --test tests/verify-node-modules-lock.test.mjs` |
+| `version_freshness.py` | 고정한 버전과 공개된 최신 버전을 비교한다. | `python tools/version_freshness.py --help` |
 | `validate_document_links.py` | `docs/`, `packages/`, `tools/`, `templates/`, `tests/`, `LICENSES/`, 루트 Markdown의 저장소 내부 링크 target 존재 여부. 절대 경로 링크는 오류 | `python3 -B -X utf8 tools/validate_document_links.py` |
 | `validate_plan.py` | `docs/tasks/T-NNN-*.md` 상세 task의 metadata(상태·우선순위·Gate·선행)와 `docs/tasks.md`/`docs/tasks-done.md` 요약의 일치, 선행 DAG 사이클 | `python3 -B -X utf8 tools/validate_plan.py` |
 | `check_versions.py` | 소비 저장소의 지정 `--lockfiles` JSON 배열(또는 일반 탐색 모드)의 `package.json`/`package-lock.json`(v3)/`pyproject.toml`/`uv.lock`/`poetry.lock`/재귀 `requirements*.txt`에서 선언·설치 버전을 읽어 루트 `versions.json`과 대조하고 `OK`~`EXEMPT_EXPIRED` 10종으로 판정(Markdown 표 + JSON + `$GITHUB_STEP_SUMMARY`). 지정 모드는 열거한 lockfile만 읽어 범위가 넓어지지 않는다. 모드는 `versions.json` `consumers.<repo>.enforce`가 소유(`--mode`는 로컬 override). 규칙은 [versions](../docs/standards/versions.md) §3·§8 | `python3 -B -X utf8 tools/check_versions.py <소비 저장소 경로> --lockfiles '["package-lock.json"]' --repo <repo>` 또는 `--manifest <kor-travel-common.lock.json>` |
+| `collect_manifests.py` | 예시로 [통합 지도](../docs/integration-map.md)와 [채택 준비 표](../docs/architecture/adoption-readiness.md)를 생성한다. `--write`로 갱신하고 `--check`로 바이트를 대조한다(불일치 1, 입력 오류 2). 실제 체크아웃은 `--consumer`를 반복한다 | `python3 -B -X utf8 tools/collect_manifests.py --check` 또는 `python3 tools/collect_manifests.py --consumer map=../map --out map.md` |
 | `validate_manifest.py` | `consumer-manifest.v1` 필수 필드·미지 필드·`enforce` 금지·lockfile 종류·정규 POSIX 상대 경로·`until`/`review` 유효 날짜·`versions.json consumers` 정식 repo key를 strict 검사(exit 0/1). 오류에는 입력 field 원문을 재출력하지 않는다 | `python3 -B -X utf8 tools/validate_manifest.py <kor-travel-common.lock.json>` |
 | `check_spdx.py` | 소스 선두 SPDX·저작권·Origin/Modified/Derived-From을 PROVENANCE와 대조. 전체 범위·제외·exit code는 [licensing §5.2](../docs/standards/licensing.md#52-검사-범위와-출처-대조) | `python3 -B -X utf8 tools/check_spdx.py` (`--root`로 fixture 지정) |
 | `scan_secrets.py` | 자격증명 값 패턴, 파일·행·규칙 ID만 출력. 스냅샷·예외·exit code는 [CI §8.1](../docs/standards/ci-deploy.md#81-검사-범위와-실패-처리) | `python3 -B -X utf8 tools/scan_secrets.py --all` (`--staged`/`--base <commit>`) |

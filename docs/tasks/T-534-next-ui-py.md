@@ -1,6 +1,6 @@
 # T-534 UI 1.15와 Python 1.17
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 공용 시험, 전체 브라우저 시험, 독립 리뷰 두 건
 - 선행: 없음
@@ -36,7 +36,7 @@
 ### 동작 이력
 
 - [x] 좁은 칸에서 "결과 확인 처리" 단추를 동작 이름과 시각 아래에 44px로 놓아 옆으로 밀지 않고 누르게 한다([T-533](T-533-next-ui-py.md)에서 넘어옴).
-- [ ] 채택할 때 이 단추를 줄마다 하나만 있다고 보는 앱 시험을 고친다. CSS를 읽지 않는 시험(jsdom)에는 둘 있다.
+- [x] 채택할 때 이 단추를 줄마다 하나만 있다고 보는 앱 시험을 고친다. CSS를 읽지 않는 시험(jsdom)에는 둘 있다.
 
 ### 손가락으로 누르는 크기
 
@@ -130,6 +130,12 @@ python -B -X utf8 tools/validate_plan.py
 - 앱의 채택 시험을 마쳤다. [여덟 앱의 PR과 검사 결과](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행-전-시험)를 확인했다.
 - 2026-12-26에 여덟 앱 배포 뒤 [UI 1.15.1](../evidence/releases/ops-console-ui-1.15.1-catalog.md#발행)과 [Python 1.17.0](../evidence/releases/py-1.17.0.md#발행)을 발행했다. 공개 파일 다섯 개와 제작본이 일치한다. 남은 수용 기준은 별도로 추적한다.
 - 여덟 앱에서 `/version` 응답의 최상위 `commit`이 배포 커밋 전체와 일치하고 기존 필드가 유지되는 것을 확인했다.
+
+### 2026-12-30 소비자 UI 재점검
+
+- 소비자 시험에서 동작 이력의 “결과 확인 처리” 단추를 줄마다 하나로 세는 jsdom 검사는 찾지 못했다. Map `e2e/ops-pipeline.spec.ts`는 Playwright의 역할과 이름으로 화면에 보이는 단추를 찾는다. PinVi `AdminRunEvents.test.tsx`는 이 단추를 세지 않는다.
+- Map `curation-candidates-client.tsx`의 감사 전이 오류를 공용 `ErrorText`로 표시한다. `e2e/curation-candidates.spec.ts`도 오류 문장, 요청 번호와 복사 단추를 구분해 찾는다. `TransitionTimeline`을 분리해 시험한 결과 요청 번호가 있는 경우와 없는 경우 모두 다시 시도가 동작했다. 앱 전체 Playwright 시험은 미실행이다.
+- 유가 `transport-map.tsx`, forest `details.tsx`, PinVi `FeatureMapView.tsx`에서 글자 있는 닫기를 쓴다. 유가의 단추 폭 규칙은 `[data-labeled]`를 제외한다. transport의 지도 요약에는 바탕지도 단추를 피하려고 더한 여백이 없고, 오류일 때 여백을 없애는 규칙은 남아 있다. weather의 숫자 차원 `delayed_locations`는 넓은 화면에만 나온다.
 
 ## rollback
 

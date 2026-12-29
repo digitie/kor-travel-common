@@ -95,6 +95,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
 - 상태 레지스트리(`opsStatus`·`createOpsStatusRegistry`)와 배지(`OpsStatusBadge`·`OpsLiveBadge` 등). 앱 덮어쓰기는 `OpsStatusProvider`로 준다.
 - `KstTime`·`formatDurationMs`, `FilterBar`, `CursorPager`(keyset만), `JsonViewer`·`JsonModal`(클라이언트 이중 가림).
+- `@kor-travel/ui/ops-failure-resource`의 `useOpsFailureResource`는 실패 목록과 상세를 다시 읽는다. 앱은 `path`, `read`, `liveEnabled`, `url`, `getTicket`, `poll`, `onDenied`를 넘긴다. 상세에는 `signature`를 더한다. 150ms 동안 이벤트를 모으고 연결이 없으면 15초 간격으로 조회한다. 구독을 거절하면 앱이 넘긴 `verify`로 권한을 확인한 뒤 새 조회 결과로만 연결한다.
 - `ConfirmAction`(tier 0~3)·`ActionButton`(`OpsAllowedAction` + 멱등 키 재사용), `useOpsLive`·`OpsLiveClient`(WS·polling 대체).
 - 계약 타입은 `src/ops-contract.schema.json`(Python 모델 스냅샷)에서, 가림 규칙은 Python `redaction.json`에서 생성한다.
   정본이 바뀌면 `node packages/ui/scripts/gen-ops-contract.mjs`·`gen-ops-redaction.mjs`를 다시 돌린다(drift 시험이 막는다).
@@ -212,20 +213,18 @@ import { DetailSheet, DetailSheetBody, DetailSheetClose, DetailSheetHandle, Deta
 `useSheetSwipe`는 아래에서 올라온 시트의 손짓만 맡는다. 위로 밀면 펼치고 이어서 내용을 스크롤하며, 아래로 밀면 펼친 상태에서도 한 번에 닫는다. 내용 위에서 시작한 손짓은 내용이 맨 위일 때만 닫는다. 앱이 만든 시트와 `DetailSheet`에 모두 쓴다.
 
 ```tsx
-import { useSheetSwipe } from "@kor-travel/ui/sheet-swipe";
+import { useDetailSheetSwipe } from "@kor-travel/ui/sheet-swipe";
 
-const [sheet, setSheet] = useState<HTMLElement | null>(null);
-const swiping = useSheetSwipe({
-  sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled: mobile, onClose,
-  expanded, fullHeight: () => window.innerHeight - 56, onExpand: () => setExpanded(true),
+const swipe = useDetailSheetSwipe({
+  contentKey: place.id, enabled: mobile, expanded, onClose, onExpandedChange: setExpanded,
+  fullHeight: sheet => parseFloat(getComputedStyle(sheet).maxHeight),
 });
-<DetailSheet ref={setSheet} expanded={expanded}
-  onClose={() => { if (!swiping.current) onClose(); }}
-  onExpandedChange={(next) => { if (!swiping.current) setExpanded(next); }} …>
+<DetailSheet {...swipe} open={open}>…</DetailSheet>
 ```
 
-- `expanded`, `fullHeight`, `onExpand`는 셋을 함께 준다. 펼치는 단계가 없는 시트는 셋을 모두 뺀다. `fullHeight`는 앱의 CSS가 정한 전체 높이와 같아야 놓았을 때 높이가 튀지 않는다.
-- `DetailSheet`도 머리글 끌기를 받는다. 위처럼 `swiping.current`일 때 두 콜백을 건너뛰어야 손짓 하나가 두 번 처리되지 않는다.
+- 같은 시트에 다른 상세를 열 수 있으면 두 훅 모두 `contentKey`에 대상의 ID를 준다. 키가 바뀌면 이전 손짓과 예약한 닫기·펼치기를 취소한다. `useDetailSheetSwipe`는 이 키를 `DetailSheet`에도 전달한다.
+- `useDetailSheetSwipe`는 `DetailSheetBody`를 찾아 밀기를 연결한다. 손잡이와 머리글의 포인터 이벤트가 같은 손짓을 다시 처리하지 않도록 두 콜백을 감싼다. 앱이 전체 높이와 닫을 대상을 정한다.
+- 직접 만든 시트는 `useSheetSwipe`에 `sheet`, `scrollSelector`, `enabled`, `onClose`를 준다. 펼치는 단계가 있으면 `expanded`, `fullHeight`, `onExpand`도 함께 준다. `fullHeight`는 앱의 CSS가 정한 전체 높이와 같아야 놓았을 때 높이가 튀지 않는다.
 - `swiping.current`는 손을 떼면 풀린다. 미는 도중 내용이 바뀌어 처음 닿은 줄이 사라지거나, 화면을 돌려 `enabled`가 꺼져도 같다.
 - 같은 일을 하는 단추(펼치기·줄이기, 닫기)를 반드시 둔다. 훅은 키보드와 화면 읽기 프로그램을 대신하지 않는다.
 - 스크롤 상자에 `overscroll-behavior: contain`을 준다. 내용이 스크롤된 채 아래로 밀 때는 브라우저가 스크롤하므로, 없으면 뒤 페이지가 이어서 움직인다. `DetailSheetBody`에는 이미 있다.
@@ -282,6 +281,7 @@ const { sheet, cover, onFrameChange } = useMapSheet({ wide, listed, detailOpen }
 
 ## 지도에 함께 쓰는 작은 함수
 
+- 지도에 따라 표식을 세는 시점이 다르면 `cluster-zoom`의 `isMapMarkerVisible(marker, view)`로 실제 표식과 지도의 `getBoundingClientRect()` 결과를 비교한다. 경계에 닿기만 하거나 크기가 없는 표식은 제외하고, `checkVisibility`가 있으면 투명도와 숨김도 확인한다.
 - `cluster-zoom`의 `useClusterZoom(scopeKey, options?)`: 묶음을 눌러 확대한 뒤 보이는 지점과 묶음의 수를 한 번 읽어 준다. `begin(map, { center, zoom })`을 지도를 옮기기 직전에 부른다. `center`는 옮긴 뒤 지도의 가운데다. 시트에 가린 만큼 비켜 옮기면 비킨 값을 준다. 조회를 시작할 때 `token(map)`을 받아 두고, 결과를 화면에 넣은 뒤 `settle(token)`, 실패하면 `cancel(token)`을 부른다. 새로 조회하지 않는 지도는 `begin`에 `{ local: true }`를 준다. `status`를 지도 옆에 그린다. 초점은 앱이 `begin` 전에 `focusClusterCanvas`로 옮긴다.
 - `user-position`의 `requestUserPosition({ signal, limitMs })`: 예외 대신 `{ ok: true, position }`이나 `{ ok: false, reason }`을 준다. `cancelled`는 안내하지 않는다. 문구와 국내 판정은 앱이 정한다.
 - `map-directions`의 `directionsLinks(place, { appName })`, `mapSearchLinks(query)`, `kakaoPlaceLink(place)`: 주소만 만든다. PC에서는 `naverApp` 대신 `naverWeb`을 쓴다.

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from .choices import _LIMIT, _request_groups
+from .choices import _LIMIT, _MAX_TOOL_CALLS, _request_groups
 from .contracts import SearchError, _text
 
 _INSTRUCTIONS = """한국어 공개 웹을 검색하고 여러 자료를 대조하라.
@@ -70,11 +70,19 @@ async def search_choice_matches(
     groups: dict[str, tuple[str, ...]],
     allowed_domains: tuple[str, ...],
     transport: httpx.AsyncBaseTransport | None = None,
+    max_tool_calls: int = _MAX_TOOL_CALLS,
 ) -> dict[str, tuple[ChoiceMatch, ...]]:
     """공식 이름을 재대조한다. 다른 그룹에만 있는 후보는 미확인 결과로도 허용하지 않는다."""
     try:
         lookup, result = await _request_groups(
-            api_key, prompt, groups, (1, 2), allowed_domains, transport, _INSTRUCTIONS
+            api_key,
+            prompt,
+            groups,
+            (1, 2),
+            allowed_domains,
+            transport,
+            max_tool_calls,
+            _INSTRUCTIONS,
         )
         all_names = {_key(name) for choices in lookup.values() for name in choices}
         return {

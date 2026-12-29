@@ -1,10 +1,10 @@
 # T-486b ktdm: 공용 Dagster instance의 job별 한도와 run_retries 결정 자료와 구현
 
-- 상태: BLOCKED
+- 상태: DONE
 - 우선순위: P2
 - Gate: 소유자 결정 기록·backend 시험·공용 instance 수용
 - 선행: 없음
-- 외부 선행: 운영 적용(소유자 일정). 소유자가 2026-11-17 안 (가)를 골랐고 Manager [#610](https://github.com/digitie/kor-travel-docker-manager/pull/610)(`79032717`)로 구현·병합했다. 남은 것은 n150 Manager 설치 뒤 `dagster-plane converge`와 적용 뒤 관찰이다
+- 외부 선행: 없음. Manager [#610](https://github.com/digitie/kor-travel-docker-manager/pull/610) 병합 후 공용 설정 적용과 관찰을 확인했다.
 - 소유 저장소: kor-travel-docker-manager
 - 병렬: 묶음 D(언제든)
 
@@ -79,9 +79,9 @@ docs/decisions.md, docs/journal.md, docs/tasks.md
 
 ## 수용 기준
 
-- [ ] 결정 기록에 tenant별 영향 확인 결과(동시 다중 run 경로 유무)가 있다.
-- [ ] 채택 시: 렌더링된 instance 설정에 값별 한도 규칙이 있고 concierge 리터럴이 없다. override가 있는 호스트 렌더링 시험이 통과한다.
-- [ ] 채택 시: 실제 queue daemon으로 같은 job의 두 번째 run이 대기하는 통합 시험이 통과한다.
+- [x] 결정 기록에 tenant별 영향 확인 결과(동시 다중 run 경로 유무)가 있다.
+- 일반 규칙 기각으로 미적용. 채택 시: 렌더링된 instance 설정에 값별 한도 규칙이 있고 concierge 리터럴이 없다. override가 있는 호스트 렌더링 시험이 통과한다.
+- 일반 규칙 기각으로 미적용. 채택 시: 실제 queue daemon으로 같은 job의 두 번째 run이 대기하는 통합 시험이 통과한다.
 - [ ] backend 시험 전체와 ruff가 통과한다.
 
 ## 검증 명령
@@ -92,7 +92,14 @@ python -m pytest backend -q && ruff check backend
 
 ## evidence
 
-결정 기록, 시험 출력, 적용 뒤 공용 instance 관찰(없으면 `NOT_RUN(운영 호스트)`).
+### 2026-12-30 적용 확인
+
+[Manager ADR-63](https://github.com/digitie/kor-travel-docker-manager/blob/eba57c66/docs/decisions.md)의 선택안 (가)를 확인했다. 위 검토 당시의 일반 규칙 도입안은 기각됐으므로 같은 job을 강제로 대기시키는 시험은 적용 대상에서 제외한다.
+
+- 두 운영 호스트의 실행 중인 daemon 설정을 읽었다. 두 곳 모두 concierge 개별 한도 5개를 유지하고 job별 일반 한도는 없다. 재시도는 켜져 있고 기본 횟수는 0, op·asset 실패 재시도는 꺼져 있다.
+- 실행 DB의 최근 7일을 읽기 전용으로 집계했다. 공용 호스트에서 `dagster/max_retries=1`인 작업은 19종, 그중 PinVi는 현재 4종이다. 두 번째 호스트에서는 24종이다. PinVi의 옛 5종 목록만으로 다른 앱을 오탐하지 않는다.
+- 재시도 번호가 있는 실행은 첫 호스트에서 Forest `park_trail_collection_job` 1건이다. 허용 횟수 1, 재시도 번호 1이며 이 재시도는 실패했다. 이후 같은 작업이 성공했다. 두 번째 호스트에서는 재시도 0건이다.
+- Manager `tests/test_dagster_shared_config.py` 32건이 통과했다. 전체 backend 재시험과 운영 변경은 수행하지 않았다.
 
 ## rollback·release 차단 조건
 

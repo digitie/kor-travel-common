@@ -8,8 +8,8 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import policy from "../dependency-policy.json" with { type: "json" };
-function fixture(change, {profile="web",workspace="",canonical=false,policyOverride,requireCanonical=false,packageDirectory="",checker="../check-dependencies.mjs"}={}) {
+import policy from "../../../frontend-dependencies.json" with { type: "json" };
+function fixture(change, {profile="web",workspace="",canonical=false,policyOverride,requireCanonical=false,packageDirectory="",checker="../../../tools/check_frontend_dependencies.mjs"}={}) {
  const root=mkdtempSync(join(tmpdir(),"kt-policy-"));
  try {
   const dependencies={}, devDependencies={}, packages={}, artifacts={packages:{}};
@@ -561,8 +561,62 @@ for (const [label,code] of moduleForms) {
   rejected(result,"공통 Radix 외 overlay 구현");
  });
 }
-test("관리 산출물 source·UI·tokens 배포 checker bytes는 동일",()=>{
- const source=readFileSync(new URL("../../../tools/check_frontend_dependencies.mjs",import.meta.url));
+test("내장 peer 검사기는 세 패키지에서 같다",()=>{
+ const source=readFileSync(new URL("../../../tools/check_package_peers.mjs",import.meta.url));
  assert.deepEqual(readFileSync(new URL("../check-dependencies.mjs",import.meta.url)),source);
  assert.deepEqual(readFileSync(new URL("../../tokens/check-dependencies.mjs",import.meta.url)),source);
+ assert.deepEqual(readFileSync(new URL("../../toast/check-dependencies.mjs",import.meta.url)),source);
 });
+
+for (const [pkg, workspace] of [
+ ["tokens", "apps/mobile"], ["ui", "apps/web"], ["ui", "packages/kor-travel-map-admin/frontend"],
+ ["ui", ""], ["toast", ""],
+]) {
+ test("내장 정책은 자기 패키지와 peer만 검사한다 " + pkg + "/" + workspace, t => {
+  const root = mkdtempSync(join(tmpdir(), "peer-policy-"));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const app = join(root, workspace);
+  mkdirSync(join(app,"vendor"),{recursive:true});
+  const dir = new URL("../../" + pkg + "/",import.meta.url);
+  const {name,version,peerDependencies = {},peerDependenciesMeta = {}} =
+    JSON.parse(readFileSync(new URL("package.json",dir),"utf8"));
+  const manifest = {dependencies:{"unrelated-library":"1.0.0"}};
+  const packages = {[workspace]:manifest,"node_modules/unrelated-library":{version:"0.0.1"}};
+  const artifacts = {packages:{}};
+  for (const [dep,v] of Object.entries({[name]:version,...peerDependencies})) {
+   if (peerDependenciesMeta[dep]?.optional) continue;
+   const entry = packages["node_modules/"+dep] = {version:v};
+   if (!dep.startsWith("@kor-travel/")) { manifest.dependencies[dep]=v;continue; }
+   const filename = dep.slice(1).replace("/","-")+"-"+v+".tgz";
+   manifest.dependencies[dep]="file:vendor/"+filename;
+   const bytes=Buffer.from(dep);
+   writeFileSync(join(app,"vendor",filename),bytes);
+   entry.resolved="file:"+(workspace?workspace+"/":"")+"vendor/"+filename;
+   entry.integrity="sha512-"+createHash("sha512").update(bytes).digest("base64");
+   artifacts.packages[dep]={version:v,filename,integrity:entry.integrity};
+  }
+  writeFileSync(join(app,"common-artifacts.json"),JSON.stringify(artifacts));
+  function run() {
+   writeFileSync(join(app,"package.json"),JSON.stringify(manifest));
+   writeFileSync(join(root,"package-lock.json"),JSON.stringify({lockfileVersion:3,packages}));
+   return spawnSync(process.execPath, [fileURLToPath(new URL("check-dependencies.mjs",dir)),
+    "--profile",pkg==="tokens"?"mobile":"web","--lock",join(root,"package-lock.json"),
+    "--workspace",workspace,"--artifacts","common-artifacts.json","--source","app","--source","src"],
+    {cwd:app,encoding:"utf8"});
+  }
+  const ok=run();assert.equal(ok.status,0,ok.stderr);
+  if (pkg!=="tokens") {
+   const shadow = "node_modules/"+name+"/node_modules/react";
+   for (const version of ["18.0.0", peerDependencies.react]) {
+    packages[shadow] = {version};
+    assert.match(run().stderr,/react: lock peer/);
+   }
+   delete packages[shadow];
+   packages["node_modules/react"].version="0.1.0";
+   assert.match(run().stderr,/react: lock/);
+   packages["node_modules/react"].version=peerDependencies.react;
+  }
+  packages["node_modules/"+name].integrity="sha512-invalid";
+  assert.match(run().stderr,/무결성/);
+ });
+}

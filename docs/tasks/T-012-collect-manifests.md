@@ -1,6 +1,6 @@
 # T-012 tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신
 
-- 상태: READY
+- 상태: DONE
 - 우선순위: P2
 - Gate: 도구 테스트
 - 선행: T-010, T-011
@@ -54,7 +54,17 @@ Git Bash에서 동일.
 
 - 생성 입력 커밋·`--check` exit code·테스트 수를 이 절과 `docs/journal.md`에 남긴다. 실제 소비자 체크아웃 입력으로 생성한 결과는 `consumer-smoke` 아티팩트 링크로 남긴다.
 
+### 2026-12-30 로컬 검증
+
+- [수집기](../../tools/collect_manifests.py)가 기본 예시 10개와 [승인 핀](../../consumers.pins.json)의 세 저장소·네 역할을 읽는다. Map `c494e227`, Weather `6003da99`, Airport `2bb1111f`의 전체 SHA는 [생성 표](../integration-map.md)에 있다. 핀이 없는 앱은 미등록으로 남긴다.
+- Ubuntu 26.04 WSL2에서 `--write`를 두 번 실행해 두 출력의 SHA-256이 같았고 `--check`는 0이었다. `test_collect_manifests.py` 7개, `test_validate_manifest.py` 23개, `test_consumer_pins.py` 10개를 통과했다. 두 출력에 각각 변경을 넣으면 `--check`가 1을 반환했다. 마커 밖 CRLF도 그대로 보존했다.
+- `--consumer` 8개로 별도 생성한 결과는 [분기 감사](../reports/drift-audit-2026-Q4.md)에 기록했다. 과거 핀에서 매니페스트가 없는 경우에만 smoke가 `--allow-missing`으로 부재를 표시한다. 잘못된 파일은 여전히 거부한다.
+- 외부 선행은 `NOT_RUN(Windows 실행과 원격 consumer-smoke 아티팩트 확인)`이다. 두 환경의 문서 검사와 smoke의 지도 첨부 단계는 구성했다.
+
 ## rollback 또는 release 차단 조건
 
 - 도구·생성물만 바뀌므로 `git revert` 1회로 원복한다.
 - 생성물에 수기 편집이 섞인 채로는 T-503 보고를 만들지 않는다.
+
+
+2026-12-30 동일한 생성본을 [Linux](https://github.com/digitie/kor-travel-common/actions/runs/52624977630/job/162848808929)와 [Windows](https://github.com/digitie/kor-travel-common/actions/runs/52624977630/job/162848808920) 모두에서 `--check`로 대조해 차이 없이 통과했다.

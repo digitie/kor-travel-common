@@ -11,7 +11,7 @@
 
 비교 기준: 조사 기준 커밋(`docs/survey/README.md` §2.1 — kta `2bb1111`/WIP `99b3f98`, ktc `7945305`, ktdm `862562d`, geo `1d9d74d`, map `c494e227`, wx `6003da9`, pinvi `9af25e5`), 2026-09-06. 이 문서는 요구의 새 정본이 아니라 추적표다. 정본(규칙 문서·ADR·`versions.json`)이 바뀌면 해당 행과 상세 task를 같이 대조한다.
 
-**어느 소비자도 채택을 시작하지 않았다. 채택 버전은 전부 "미채택"이며 아래 gate 상태는 조사 사실에서 도출한 초기값이다.** 계획 문서·WIP 브랜치·조사에서 확인한 코드의 존재를 채택 완료로 표시하지 않는다. common에서 실행하지 못한 검증(시각 기준선·소비자 빌드·e2e)은 `NOT_RUN`으로 남기고 DONE 전에 `외부 선행`으로 승격한다(D-25). 0 test·skip을 pass로 집계하지 않는다.
+§3.1과 §4의 초기값은 9월 조사 당시의 기록이다. 현재 선언값은 [통합 지도](../integration-map.md)의 생성 명령에 `--consumer`를 지정해 확인한다. 계획 문서·WIP 브랜치·조사에서 확인한 코드의 존재를 채택 완료로 표시하지 않는다. common에서 실행하지 못한 검증(시각 기준선·소비자 빌드·e2e)은 `NOT_RUN`으로 남기고 DONE 전에 `외부 선행`으로 승격한다(D-25). 0 test·skip을 pass로 집계하지 않는다.
 
 상태 어휘: `PASS`(조건 충족을 근거 절로 확인) · `OPEN`(미충족, 남은 조건 있음) · `EXEMPT`(`versions.json` `exceptions[]` 또는 앱 baseline에 `until`과 함께 등록) · `WAIT`(사용자 확인 O-n 대기) · `N/A`(해당 없음) · `NOT_RUN`(실행 근거 없음).
 
@@ -31,7 +31,28 @@
 | G-MANIFEST | `kor-travel-common.lock.json`(`consumer-manifest.v1`) 커밋 | D-19, T-011 | `tools/validate_manifest.py` |
 | G-OA OpenAPI 산출물 | export 산출물 커밋 + `--check` CI(M1) 또는 예외 등록 | [openapi](../standards/openapi.md), `openapi-exceptions.yaml` | 앱의 CI |
 
-## 3. 소비자 × gate 매트릭스(초기값, 2026-09-06)
+## 3. 매니페스트로 확인하는 채택 준비 상태
+
+<!-- collect_manifests:start -->
+
+오프라인 예시의 선언값이다. 실제 채택 여부는 소비자 체크아웃에서 확인한다.
+
+| 저장소 | 앱 | G-MANIFEST | 잠금 파일 수 | 대비 기준선 | UX 기준선 | enforce |
+| --- | --- | --- | --- | --- | --- | --- |
+| `kor-travel-airport` | `backend` | NOT_RUN(예시) | 1 | — | — | report |
+| `kor-travel-airport` | `frontend` | NOT_RUN(예시) | 1 | — | — | report |
+| `kor-travel-concierge` | `frontend` | NOT_RUN(예시) | 5 | — | — | report |
+| `kor-travel-docker-manager` | `frontend` | NOT_RUN(예시) | 2 | — | — | report |
+| `kor-travel-geo` | `ui` | NOT_RUN(예시) | 1 | — | — | report |
+| `kor-travel-map` | `admin` | NOT_RUN(예시) | 1 | — | — | report |
+| `kor-travel-weather` | `admin` | NOT_RUN(예시) | 2 | — | — | report |
+| `pinvi` | `apps/api` | NOT_RUN(예시) | 1 | — | — | report |
+| `pinvi` | `apps/etl` | NOT_RUN(예시) | 0 | — | — | report |
+| `pinvi` | `apps/web` | NOT_RUN(예시) | 1 | — | — | report |
+
+<!-- collect_manifests:end -->
+
+### 3.1 조사 당시의 판정(2026-09-06)
 
 | 소비자 | G-LIC | G-REACT | G-LOCK npm / py | G-CI | G-NODE | G-TW4 | G-WIP | G-VIS | G-CONTRAST | G-MANIFEST | G-OA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -88,6 +109,6 @@
 ## 6. 갱신 규칙
 
 - §2 gate 정의는 수기이며 규칙 문서·ADR이 바뀔 때만 고친다.
-- §3·§4의 상태 셀은 T-012 이후 `tools/collect_manifests.py`가 매니페스트·`check_versions` 결과에서 생성한다. 그 전까지는 채택 PR이 머지될 때 해당 행만 수기로 갱신하고 근거(PR·evidence)를 적는다.
+- §3의 마커 사이는 `tools/collect_manifests.py --write`로 갱신한다. 양식 검증만으로 설치·빌드·배포 검사를 통과한 것으로 보지 않는다.
 - 상태를 `PASS`로 바꿀 때는 근거 절 또는 PR·CI run을 함께 적는다. 근거 없는 `PASS`는 D-25 위반이다.
 - 분기 감사(T-506)에서 조사 기준 커밋을 갱신하면 §1의 비교 기준을 새 절로 추가한다.

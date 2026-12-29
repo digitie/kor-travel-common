@@ -77,6 +77,11 @@ class ConsumerChecks(unittest.TestCase):
                 # 선언하지 않으면 --palette로 넘긴 파일도 전과 같이 막는다.
                 self.assertEqual(run(), 1)
                 self.assertEqual(run("--token-file", "ui/colors.css"), 0)
+                files[0].write_text(palette + ".dot {--new:#bbb; color:#abcdef;}\n")
+                git("commit", "-qam", "mixed")
+                self.assertEqual(run("--token-file", "ui/colors.css"), 1)
+                files[0].write_text(palette)
+                git("commit", "-qam", "restore palette")
                 for path in (files[2], files[3]):
                     path.write_text(palette + ".dot {color:#abcdef;}\n")
                     git("commit", "-qam", "outside")
@@ -106,7 +111,7 @@ class ConsumerChecks(unittest.TestCase):
                 # UI 폴더가 겹치면 두 폴더의 검사에서 모두 그 파일만 푼다.
                 (root / "ui/sub").mkdir()
                 nested = root / "ui/sub/colors.css"
-                nested.write_text(palette + ".dot {color:#abcdef;}\n")
+                nested.write_text(palette + ".dot {--color:#abcdef;}\n")
                 git("add", "ui/sub"); git("commit", "-qm", "nested")
                 extra = ("--ux", "ui/sub", "--palette", "ui/sub/colors.css", "light", "title", "copy", "page",
                          "--token-file", "ui/colors.css")

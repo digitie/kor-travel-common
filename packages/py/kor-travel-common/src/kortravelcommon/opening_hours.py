@@ -25,6 +25,9 @@ __all__ = [
     "SpecialOpeningDay",
     "FeatureOpeningHours",
     "OpeningHours",
+    "InvalidResearchHours",
+    "RESEARCH_HOUR_KEYS",
+    "validate_research_hours",
     "decode_hours",
     "encode_hours",
     "from_day_groups",
@@ -195,6 +198,26 @@ class OpeningHours(FeatureOpeningHours):
         if self.day_groups is not None and self.periods:
             raise ValueError("날짜 분류별 측정값과 주간 구간은 동시에 지정할 수 없다")
         return self
+
+
+RESEARCH_HOUR_KEYS = frozenset({"timezone", "periods", "special_days", "partial"})
+
+
+class InvalidResearchHours(ValueError):
+    """조사 결과에 필요한 필드가 없거나 저장 전용 필드를 포함한다."""
+
+
+def validate_research_hours(value: object, *, require_partial: bool) -> dict[str, Any]:
+    """모델 기본값을 적용하기 전에 누락을 검사하고 명시한 키만 돌려준다."""
+    if (
+        not isinstance(value, dict)
+        or value.keys() - RESEARCH_HOUR_KEYS
+        or (require_partial and "partial" not in value)
+        or not value.get("timezone")
+        or not (value.get("periods") or value.get("special_days"))
+    ):
+        raise InvalidResearchHours("영업시간 형식이 올바르지 않습니다.")
+    return OpeningHours.model_validate(value).model_dump(mode="json", exclude_unset=True)
 
 
 def from_day_groups(

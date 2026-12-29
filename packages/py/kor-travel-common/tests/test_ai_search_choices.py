@@ -45,7 +45,9 @@ def _response(*choices):
     }
 
 
-def _run(handler, *, api_key=_KEY, prompt=_PROMPT, choices=_CHOICES, allowed_domains=_DOMAINS):
+def _run(
+    handler, *, api_key=_KEY, prompt=_PROMPT, choices=_CHOICES, allowed_domains=_DOMAINS, **options
+):
     return asyncio.run(
         search_choices(
             api_key=api_key,
@@ -53,6 +55,7 @@ def _run(handler, *, api_key=_KEY, prompt=_PROMPT, choices=_CHOICES, allowed_dom
             choices=choices,
             allowed_domains=allowed_domains,
             transport=httpx.MockTransport(handler),
+            **options,
         )
     )
 
@@ -195,6 +198,7 @@ def test_incomplete_or_failed_response_rejects_valid_choices(change):
 @pytest.mark.parametrize(
     "invalid",
     [
+        *[{"max_tool_calls": n} for n in (True, 0, 4, 1.0, "1", None)],
         {"api_key": ""},
         {"api_key": _KEY + " "},
         {"api_key": _KEY + "\nheader"},
@@ -435,6 +439,7 @@ def _run_matches(response, groups=None):
     def respond(request):
         payload = json.loads(request.content)
         assert payload["service_tier"] == "flex"
+        assert payload["max_tool_calls"] == 3
         assert "matched" in payload["instructions"]
         fmt = payload["text"]["format"]
         assert fmt["strict"]
@@ -548,3 +553,21 @@ def test_group_selection_uses_original_request_snapshot():
             transport=httpx.MockTransport(respond),
         )
     ) == {"north": (), "south": ("칼국수",)}
+
+
+@pytest.mark.parametrize("budget", [1, 2, 3])
+def test_tool_budget_is_independent_of_selection_limit(budget):
+    calls = []
+    data = _response(*_CHOICES[:3])
+    call, answer = data["output"]
+    data["output"] = [call] * budget + [answer]
+
+    def respond(request):
+        calls.append(json.loads(request.content)["max_tool_calls"])
+        return httpx.Response(200, json=data)
+
+    assert _run(respond, max_tool_calls=budget) == _CHOICES[:3]
+    data["output"].insert(0, call)
+    with pytest.raises(SearchError):
+        _run(respond, max_tool_calls=budget)
+    assert calls == [budget, budget]
