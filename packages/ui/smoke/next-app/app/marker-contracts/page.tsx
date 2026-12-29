@@ -35,7 +35,7 @@ export default function Page() {
   const [scope, setScope] = useState(0);
   const previous = useRef<ClusterZoomToken | null>(null);
   const latest = useRef<ClusterZoomToken | null>(null);
-  const zoom = useClusterZoom(String(scope));
+  const zoom = useClusterZoom(String(scope), { markers: ".maplibregl-marker" });
   function expand(local: boolean, destination = 128) {
     previous.current = latest.current;
     zoom.begin(engine.map, { center: [128, 37], zoom: 13 }, { local });
@@ -55,10 +55,10 @@ export default function Page() {
       <button type="button" onClick={() => setScope(n => n + 1)}>필터 변경</button>
     </fieldset>
     <div ref={container} data-testid="map" style={{ position: "relative", width: 240, height: 160, overflow: "hidden" }}>
-      <button type="button" className="maplibregl-marker" role="button" style={{ position: "absolute", top: 10, left: 10, width: 20, height: 20 }}>점</button>
-      <button type="button" className="maplibregl-marker" role="button" data-is-cluster="true" style={{ position: "absolute", top: 50, left: 50, width: 30, height: 30 }}>38</button>
+      <button type="button" className="maplibregl-marker" style={{ position: "absolute", top: 10, left: 10, width: 20, height: 20 }}>점</button>
+      <button type="button" className="maplibregl-marker" data-is-cluster="true" style={{ position: "absolute", top: 50, left: 50, width: 30, height: 30 }}>38</button>
     </div>
-    <button type="button" className="maplibregl-marker" role="button">다른 지도</button>
+    <button type="button" className="maplibregl-marker">다른 지도</button>
     {zoom.status}
   </main>;
 }
