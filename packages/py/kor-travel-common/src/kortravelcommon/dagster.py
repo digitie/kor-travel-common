@@ -859,6 +859,7 @@ def infrastructure_retry_sensor(
     job: Any,
     policy: RecoveryPolicy,
     repository_name: str = "__repository__",
+    default_status: DefaultSensorStatus = DefaultSensorStatus.RUNNING,
 ):
     """기존 단일 job의 엄격한 인프라 재시도 API를 보존한다."""
     return _infrastructure_retry_sensor(
@@ -867,6 +868,7 @@ def infrastructure_retry_sensor(
         location_name=location_name,
         jobs={job.name: (job, policy)},
         repository_name=repository_name,
+        default_status=default_status,
         single_job=True,
     )
 
@@ -878,10 +880,12 @@ def infrastructure_retry_sensor_for_jobs(
     location_name: str,
     jobs: Mapping[str, tuple[Any, RecoveryPolicy]],
     repository_name: str = "__repository__",
+    default_status: DefaultSensorStatus = DefaultSensorStatus.RUNNING,
 ):
     """명시한 여러 멱등 job이 하나의 실패 page·cursor·시간 예산을 공유한다.
 
     각 값은 (JobDefinition, RecoveryPolicy)이며 key는 job.name과 같아야 한다.
+    이름을 바꾸는 배포에서는 STOPPED로 등록하고 정지 전 상태를 확인한 뒤 복원한다.
     기존 단일 factory와 같은 실패 분류·부분 선택 제외·pending 인계를 사용한다.
     native retry가 켜지면 미완료 인계만 마무리하고 한 tick에 요청은 최대 하나다.
     물리 worker 정산·소비자 DB lease·native 설정 변경은 이 factory가 소유하지 않는다.
@@ -892,12 +896,13 @@ def infrastructure_retry_sensor_for_jobs(
         location_name=location_name,
         jobs=jobs,
         repository_name=repository_name,
+        default_status=default_status,
         single_job=False,
     )
 
 
 def _infrastructure_retry_sensor(
-    *, name, project, location_name, jobs, repository_name, single_job
+    *, name, project, location_name, jobs, repository_name, single_job, default_status
 ):
     # 외부 mapping의 후속 변경이 이미 등록된 allowlist를 바꾸지 않게 고정한다.
     jobs = {job_name: (job, policy) for job_name, (job, policy) in jobs.items()}
@@ -1304,7 +1309,7 @@ def _infrastructure_retry_sensor(
             "jobs": [entry[0] for entry in jobs.values()]
         }),
         minimum_interval_seconds=60,
-        default_status=DefaultSensorStatus.RUNNING,
+        default_status=default_status,
     )
     def retry_tick(context):
         # run_failure_sensor는 callback 예외도 failure event cursor를 소비한다. 일반 sensor의

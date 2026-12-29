@@ -65,6 +65,8 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 
 `npm test -w packages/ui`의 `back-dismiss`·`detail-sheet` 시험과, 배포 형태로 설치한 Next 앱에서 도는 `smoke/back-dismiss-browser.spec.ts`로 확인한다. 브라우저 시험은 Chromium 외에 `--browser=firefox`, `--browser=webkit`으로도 돌린다. Safari 계열은 스크롤 복원 시점, 새 문서로의 이동 시점, 버튼 초점이 달라 따로 확인할 가치가 있다. `smoke/back-button-browser.spec.ts`는 화면이 있는 Chromium에서 도구 막대의 버튼을 누른다. `xvfb-run`과 `xdotool`이 필요하고 CI에서도 돈다. `goBack()`은 건너뛰기를 재현하지 못하고, locator 조회와 Alt+←는 페이지의 사용자 조작으로 인정돼 결함을 가린다. 글꼴에 따라 줄 폭이 달라지므로 CI와 같은 Playwright Linux 이미지에서도 돌린다. `goBack`은 절대 위치로 이동해 기록 정리와 겹치면 합쳐지므로, 정리가 끝난 뒤 부르거나 `history.back()`을 쓴다. `smoke/back-dismiss-mixed-browser.spec.ts`는 창, 주소, 화면 이동을 무작위로 섞는다. CI는 배치마다 씨앗 2개만 돌리므로 릴리스 전에는 `BACK_DISMISS_SEEDS=20`처럼 늘린다.
 
+[T-513](T-513-consumer-followups.md)의 연속 뒤로 가기는 `back-dismiss-browser.spec.ts`에서 확인한다. 확인 창이 나타나고 30ms·180ms 뒤에 기록 복귀를 기다리지 않고 `history.back()`을 다시 호출한다. 입력값이 남고 다음 뒤로 가기에도 확인 창이 떠야 한다. 위 창을 닫고 0·10·20·60ms 뒤에 뒤로 가면 Chromium에서는 한 번에 아래 창까지 닫혀야 한다. 이 시험은 실제 도구 막대 연타나 기록 복귀가 지연된 기기에서의 입력 보존을 보장하지 않는다.
+
 ## 다음 버전에서 할 일
 
 - [ ] 상세 안의 버튼으로 대상(`contentKey`)을 바꾼 뒤 닫으면 초점이 처음 연 버튼이 아니라 `body`로 간다. PinVi의 리뷰에서 1.8.1로 재현했고, 1.9.0은 코드가 같은 것만 확인했다. 누른 버튼이 새 내용으로 바뀌며 사라지면 초점이 `body`로 가고, `usePanelFocus`의 `enter()`가 이를 패널 밖으로 보아 기억해 둔 버튼을 덮어쓴다.
@@ -78,7 +80,7 @@ PinVi 지도에서 날씨나 장소 상세를 연 채 뒤로 가기를 누르면
 
 - [ ] 창을 닫으면서 다른 화면으로 옮긴 직후 뒤로 가기를 누르면 지도가 아니라 그 앞 페이지까지 간다(`back-dismiss.ts:152-155`, `161`).
 - [x] (1.8.1, Navigation API가 있는 브라우저) 앞 페이지가 없는 새 탭에서 창을 닫으며 `tel:` 링크를 연 뒤 뒤로 가기를 누르면 갈 곳이 없어 1초를 기다린다(`back-dismiss.ts:80-94`).
-- [ ] `closable`이 기록 묶음을 구분하지 않아도 단위 시험이 통과한다(`back-dismiss.ts:69`). 다른 페이지에 기록한 창이 남은 채 뒤로 가는 시험을 더한다.
+- [x] `back-dismiss-late.test.tsx`에서 지도 상세를 열어 둔 채 다음 페이지의 창을 닫자마자 뒤로 가면 지도 상세가 남는지 확인한다. `closable`의 기록 묶음 구분을 시험 중에 제거하면 지도에 돌아오지 못해 실패한다.
 - [ ] `back-button-browser.spec.ts`는 도구 막대 버튼의 좌표를 고정해 두어 Chromium의 도구 막대 배치가 바뀌면 엉뚱한 곳을 누른다. 좌표를 찾거나, 눌리지 않았을 때 바로 알 수 있게 한다.
 
 ## 남은 한계

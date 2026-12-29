@@ -1,6 +1,6 @@
 # T-506 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절
 
-- 상태: BLOCKED
+- 상태: IN_PROGRESS
 - 우선순위: P2
 - Gate: 문서 검증
 - 선행: T-012

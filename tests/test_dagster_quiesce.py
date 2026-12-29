@@ -648,6 +648,143 @@ class RestoreTest(Case):
         self.assertEqual(self.fake.changes, [])
 
 
+class TransportRetryTest(Case):
+    JOBS = ("realtime_collection_job", "rest_area_reference_collection_job", "rest_area_food_collection_job")
+    MERGED = ("transport_infra_retry",)
+    SPLIT = tuple(f"transport_infra_retry_{job}" for job in JOBS)
+
+    def setUp(self):
+        super().setUp()
+        old = LOC
+        self.enterContext(mock.patch(__name__ + ".LOC", "kor-travel-transport"))
+        self.fake.items = {(LOC if loc == old else loc, kind, name): value
+                           for (loc, kind, name), value in self.fake.items.items()}
+
+    def install(self, names, status, default):
+        for name in names:
+            jobs = self.JOBS if name in self.MERGED else [name.removeprefix("transport_infra_retry_")]
+            self.fake.add("sensor", name, status, default, jobs=jobs, location=LOC)
+
+    def swap(self, *, reverse=False, status="RUNNING"):
+        old, new = (self.MERGED, self.SPLIT) if reverse else (self.SPLIT, self.MERGED)
+        self.install(old, status, "RUNNING")
+        stopped = ("off", *old) if status == "STOPPED" else ("off",)
+        self.assertEqual(self.pause(stopped=stopped), tool.DONE, self.out)
+        self.assertEqual(self.call("check", "--state", str(self.state)), tool.DONE, self.out)
+        self.original = self.state.read_bytes()
+        self.changes = tool.changes_file(self.state)
+        self.stops = self.changes.read_bytes()
+        self.fake.changes.clear()
+        for name in old:
+            del self.fake.items[LOC, "sensor", name]
+        self.install(new, "STOPPED", "STOPPED")
+        self.flags = [arg for option, group in (("--expect-removed", old), ("--expect-added", new))
+                      for name in group for arg in (option, name)]
+
+    def round_trip(self, reverse, status):
+        self.swap(reverse=reverse, status=status)
+        expected = self.SPLIT if reverse else self.MERGED
+        self.assertEqual(self.restore(*self.flags), tool.DONE, self.out)
+        self.assertEqual(self.statuses(), {**self.ORIGINAL, **dict.fromkeys(expected, status)})
+        self.assertEqual(self.archived()[0].read_bytes(), self.original)
+        record = next(self.state.parent.glob("state.json.changes-*")).read_bytes()
+        self.assertTrue(record.startswith(self.stops))
+        for name in expected:
+            self.assertNotIn(("stop", name), self.fake.changes)
+            self.assertEqual(self.fake.changes.count(("start", name)), int(status == "RUNNING"))
+        self.fake.changes.clear()
+        self.assertEqual(self.restore(*self.flags), tool.DONE, self.out)
+        self.fake.set(expected[0], "STOPPED" if status == "RUNNING" else "RUNNING")
+        self.assertEqual(self.restore(*self.flags), tool.LEFT_OFF, self.out)
+        self.assertFalse(self.fake.changes)
+
+    def test_merge_running(self):
+        self.round_trip(False, "RUNNING")
+
+    def test_merge_stopped(self):
+        self.round_trip(False, "STOPPED")
+
+    def test_rollback_running(self):
+        self.round_trip(True, "RUNNING")
+
+    def test_rollback_stopped(self):
+        self.round_trip(True, "STOPPED")
+
+    def test_no_inferred_permission_if_one_stop_missing(self):
+        self.swap()
+        self.changes.write_bytes(b"".join(line for line in self.stops.splitlines(keepends=True)
+                                         if json.loads(line)["name"] != self.SPLIT[0]))
+        self.assertEqual(self.restore(*self.flags), tool.LEFT_OFF, self.out)
+        self.assertEqual(self.fake.status(self.MERGED[0], LOC), "STOPPED")
+        self.assertIn(self.MERGED[0], self.out)
+        self.assertEqual(self.state.read_bytes(), self.original)
+        self.assertEqual(self.restore(*self.flags, "--turn-on", self.MERGED[0]), tool.DONE, self.out)
+
+    def test_failed_restore_then_manual_stop_is_respected(self):
+        self.swap(reverse=True)
+        self.fake.fail["start", self.SPLIT[2]] = -1
+        self.assertEqual(self.restore(*self.flags, timeout="0.2"), tool.LEFT_OFF, self.out)
+        self.fake.fail.clear()
+        self.fake.set(self.SPLIT[0], "STOPPED")
+        self.fake.changes.clear()
+        self.assertEqual(self.restore(*self.flags), tool.LEFT_OFF, self.out)
+        self.assertEqual(self.fake.changes, [("start", self.SPLIT[2])])
+        self.assertEqual(self.restore(*self.flags, "--leave-off", self.SPLIT[0]), tool.DONE, self.out)
+
+    def test_no_automatic_restart_after_a_prior_start_or_corrupt_log(self):
+        self.swap()
+        for tail in (b"{", json.dumps({"kind": "sensor", "name": self.SPLIT[0], "action": "start"}).encode()):
+            self.changes.write_bytes(self.stops + tail + b"\n")
+            self.assertEqual(self.restore(*self.flags), tool.LEFT_OFF, self.out)
+            self.assertNotIn(("start", self.MERGED[0]), self.fake.changes)
+
+    def test_change_between_catalog_reads_aborts_before_first_start(self):
+        self.swap()
+        reads = []
+
+        def drift(what):
+            if what == "catalog":
+                reads.append(1)
+                if len(reads) == 2:
+                    self.fake.items[LOC, "sensor", self.MERGED[0]]["jobs"] = ["other_job"]
+
+        self.fake.on = drift
+        self.assertNotEqual(self.restore(*self.flags), tool.DONE)
+        self.assertFalse(self.fake.changes)
+        self.assertTrue(self.state.exists())
+
+    def test_stopped_sensor_that_started_unexpectedly_blocks_restore(self):
+        self.swap(status="STOPPED")
+        self.fake.set(self.MERGED[0], "RUNNING")
+        self.assertNotEqual(self.restore(*self.flags), tool.DONE)
+        self.assertFalse(self.fake.changes)
+        self.assertTrue(self.state.exists())
+
+    def test_mixed_receipt_rejected_before_any_change(self):
+        self.swap()
+        state = json.loads(self.original)
+        for row in state["saved"] + state["instigators"]:
+            if row["name"] == self.SPLIT[1]:
+                row["status"] = "STOPPED"
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.assertNotEqual(self.restore(*self.flags), tool.DONE)
+        self.assertFalse(self.fake.changes)
+
+    def test_wrong_flags_and_catalog_drift_do_not_start_anything(self):
+        self.swap()
+        for flags in ([], self.flags[:-2], [*self.flags, "--expect-added", "extra"]):
+            self.assertNotEqual(self.restore(*flags), tool.DONE)
+        sensor = self.fake.items[LOC, "sensor", self.MERGED[0]]
+        for change in ({"jobs": self.JOBS[:2]}, {"default": "RUNNING"}):
+            with mock.patch.dict(sensor, change):
+                self.assertNotEqual(self.restore(*self.flags), tool.DONE)
+        self.fake.add("sensor", "extra", "STOPPED", "STOPPED", location=LOC)
+        self.assertNotEqual(self.restore(*self.flags), tool.DONE)
+        self.assertFalse(self.fake.changes)
+        self.assertEqual(self.changes.read_bytes(), self.stops)
+        self.assertEqual(self.state.read_bytes(), self.original)
+
+
 class FileTest(unittest.TestCase):
     def test_verdict_copy_matches_the_package(self):
         source = ROOT / "packages/py/kor-travel-common/src/kortravelcommon/dagster_deploy_runs.py"

@@ -1,6 +1,6 @@
 # T-012 tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 도구 테스트
 - 선행: T-010, T-011
@@ -65,3 +65,6 @@ Git Bash에서 동일.
 
 - 도구·생성물만 바뀌므로 `git revert` 1회로 원복한다.
 - 생성물에 수기 편집이 섞인 채로는 T-503 보고를 만들지 않는다.
+
+
+2026-12-30 동일한 생성본을 [Linux](https://github.com/digitie/kor-travel-common/actions/runs/52624977630/job/162848808929)와 [Windows](https://github.com/digitie/kor-travel-common/actions/runs/52624977630/job/162848808920) 모두에서 `--check`로 대조해 차이 없이 통과했다.

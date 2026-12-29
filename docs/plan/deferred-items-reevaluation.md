@@ -2,9 +2,9 @@
 
 ## 2026-12-30 · 1.x 소비 코드 기준
 
-[T-508](../tasks/T-508-deferred-items-reevaluation.md)의 2인 리뷰 전 판정안이다. [T-213](../tasks/T-213-ui-v0-2-0-release.md)·[T-310](../tasks/T-310-py-v0-1-0-release.md)·[T-444](../tasks/T-444-geo-baseui-ui-v02.md)는 1.x 발행·채택으로 대체됐다. 현재 여덟 저장소에서 쓰는 계약을 기준으로 삼았다. 초기 조사에 있었던 Airport는 이번 체크아웃에 없다.
+[T-508](../tasks/T-508-deferred-items-reevaluation.md)의 [독립 검토 두 건](../reviews/adversarial/2026-12-30-common-371.md)을 반영한 판정이다. [T-213](../tasks/T-213-ui-v0-2-0-release.md)·[T-310](../tasks/T-310-py-v0-1-0-release.md)·[T-444](../tasks/T-444-geo-baseui-ui-v02.md)는 1.x 발행·채택으로 대체됐다. 현재 여덟 저장소에서 쓰는 계약을 기준으로 삼았다. 초기 조사에 있었던 Airport는 이번 체크아웃에 없다.
 
-| 후보 | 판정안 | 현재 근거 |
+| 후보 | 판정 | 현재 근거 |
 |---|---|---|
 | 공용 API 클라이언트 | 계속 보류 | OpenAPI에서 TS를 생성하는 저장소 2곳도 오류 생성자가 다르다. |
 | 별도 페이지 코덱 | 계속 보류 | 7곳이 기존 `CursorCodec`을 쓴다. 일반 목록에는 서로 다른 정렬 키와 응답 규칙이 남았다. |

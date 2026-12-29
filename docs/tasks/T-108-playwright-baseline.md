@@ -1,6 +1,6 @@
 # T-108 templates/playwright.baseline.ts(6폭 스크린샷) + 기준선 캡처 절차(consumer-adoption 절)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 도구 테스트
 - 선행: 없음
@@ -54,7 +54,7 @@ python3 -B -X utf8 tools/check_spdx.py
 - Playwright 1.60.0, 1.63.0, 1.66.1의 배포 타입으로 두 템플릿에 `tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --types node --skipLibCheck`를 실행해 통과했다.
 - CI의 [packages 작업](../../.github/workflows/docs.yml)은 별도 런타임 설치 없이 Node의 임시 로컬 HTTP 서버에서 같은 정적 파일을 검사한다. 실제 소비자 캡처는 별도 채택 작업이다. 원격 CI와 Windows 브라우저 시험은 `NOT_RUN(로컬 WSL 검증 범위)`이다.
 - 로컬 Python HTTP 서버에서 빈 시험 계정 상태 파일과 복수 경로 `/,/index.html`을 지정해 캡처 12건·비교 12건이 통과했다. [마커 표본 비교](T-505-shared-library-marker-palette-request.md)에 같은 템플릿을 썼다.
-- 공용 저장소의 `.gitignore`에 `.kt-baseline/`을 넣는 일은 통합 담당에게 요청한다.
+- 공용 저장소의 `.gitignore`에 `.kt-baseline/`을 등록했다.
 
 ## rollback 또는 release 차단 조건
 

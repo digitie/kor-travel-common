@@ -32,7 +32,7 @@
 
 - 저장소 `digitie/kor-travel-transport`. 이 저장소(common)의 작업이 아니다. 그 저장소의 규칙·리뷰·CI를 따른다.
 - 브랜치: `docs/…` 또는 `agent/<agent>-<task>` 형식의 작업 브랜치, `origin/main`에서 분기. PR 1개.
-- 되돌리기: `git revert <merge-sha>` 1회.
+- 되돌리기에는 아래 정지 기본값을 가진 분리 후보를 쓴다.
 - 그 저장소의 backlog에는 이 task를 가리키는 포인터 한 줄만 두고 수용 기준을 복제하지 않는다.
 
 ## 예상 변경 파일
@@ -60,10 +60,11 @@ cd backend && uv sync --locked --extra dev && uv run pytest -q
 
 2026-12-30 Ubuntu-26.04 WSL2 ext4, Transport 가상환경과 로컬 Common 소스로 확인했다.
 
-- `transport_infra_retry` 한 개가 `realtime_collection_job`, `rest_area_reference_collection_job`, `rest_area_food_collection_job`을 대상으로 한다. 각 작업의 기존 실행 상한과 재시도 정책, RUNNING 기본 상태, 60초 최소 간격을 유지한다.
+- `transport_infra_retry` 한 개가 `realtime_collection_job`, `rest_area_reference_collection_job`, `rest_area_food_collection_job`을 대상으로 한다. 각 작업의 기존 실행 상한과 재시도 정책, 60초 최소 간격을 유지한다. 새 이름으로 교체할 때는 기본값 STOPPED로 등록한 뒤 정지 전 상태를 복원한다.
 - `backend`에서 `KOR_TRAVEL_TRANSPORT_TEST_SQLITE_TEMP=1 python -m pytest -q tests/test_{dagster_definitions,job_runtime_priority,dagster_runtime,common_recovery_adoption,rest_area_menu_recommendations}.py`를 실행해 174개가 통과했다. 로컬 Dagster 인스턴스에서 세 작업 실패를 함께 기록한 뒤 tick마다 한 건씩 순서대로 요청하고 이후 추가 요청이 없음을 확인했다.
 - `NOT_RUN(전체 backend CI)`, `NOT_RUN(배포)`. 배포 뒤 기존 작업별 센서 3개가 목록에서 사라졌는지 확인해야 한다.
 
 ## rollback·release 차단 조건
 
-- `git revert` 1회.
+- Manager와 배포 도구가 양방향 전환을 지원하는지 먼저 확인한다. 세 센서의 원래 상태가 서로 다르면 합치지 않는다.
+- 기본값이 RUNNING인 과거 이미지로 직접 돌아가면 새 이름이 교체 중 실행될 수 있어 Manager가 거부한다. 동일한 Common 핀에 분리 센서 세 개를 명시적으로 STOPPED로 등록한 복귀 후보를 함께 준비한다. 배포 도구로 수집을 멈추고 후보로 교체한 다음 기록된 상태를 복원한다.

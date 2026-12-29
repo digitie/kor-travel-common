@@ -23,10 +23,14 @@ let onRoute: (() => void) | undefined;
 beforeAll(async () => {
   const add = window.addEventListener.bind(window);
   let running = false;
-  vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: (event: never) => void, options?: boolean | AddEventListenerOptions) => {
-    const run = (event: Event) => { running = true; listener(event as never); running = false; };
-    const late = (event: Event) => (running ? listener(event as never) : queueMicrotask(() => queueMicrotask(() => run(event))));
-    add(type, type === "popstate" && options === true ? late : listener as never, typeof options === "object" ? { ...options, capture: false } : false);
+  vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+    const dispatch = (event: Event) => typeof listener === "function" ? listener.call(window, event) : listener.handleEvent(event);
+    const run = (event: Event) => {
+      running = true;
+      try { dispatch(event); } finally { running = false; }
+    };
+    const late = (event: Event) => (running ? dispatch(event) : queueMicrotask(() => queueMicrotask(() => run(event))));
+    add(type, type === "popstate" && options === true ? late : listener, typeof options === "object" ? { ...options, capture: false } : false);
   });
   window.addEventListener("popstate", () => {
     traversals++;
@@ -150,6 +154,25 @@ it("새 탭의 첫 화면에서는 갈 곳을 기다리지 않고 바로 다음 
   go("/trips/1");
   expect(location.pathname).toBe("/trips/1");
   vi.unstubAllGlobals();
+});
+
+it("다음 페이지의 창을 닫자마자 뒤로 가면 지도에 남겨 둔 창까지 닫지 않는다", async () => {
+  render(<Screens />);
+  await click("상세 열기");
+  const map = history.state.ktBack;
+  go("/trips/1");
+  await click("날씨 열기");
+  expect(history.state.ktBack.id).not.toBe(map.id);
+  fireEvent.click(screen.getByRole("button", { name: "날씨 닫기" }));
+  await back();
+  expect(shown).toBe("/map");
+  expect(history.state.ktBack).toMatchObject({ id: map.id, above: 1 });
+  expect(opened()).toEqual(["상세"]);
+  await back();
+  expect(opened()).toEqual([]);
+  expect(shown).toBe("/map");
+  await back();
+  expect(shown).toBe("/previous");
 });
 
 it("남은 기록은 다음에 연 창이 이어서 쓴다", async () => {

@@ -219,7 +219,8 @@ jobs:
       options: --init --ipc=host
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-    timeout-minutes: 25
+    # 세 브라우저에서 방문 기록 검사를 마칠 시간을 포함한다.
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash

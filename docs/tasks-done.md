@@ -6,6 +6,12 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-012](tasks/T-012-collect-manifests.md) | DONE | P2 | tools/collect_manifests.py → `docs/integration-map.md` 생성 + `docs/architecture/adoption-readiness.md` gate 표 갱신 | T-010, T-011 |
+| [T-508](tasks/T-508-deferred-items-reevaluation.md) | DONE | P3 | 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리) | T-213, T-310 |
+| [T-486b](tasks/T-486b-ktdm-shared-dagster-per-job-limit.md) | DONE | P2 | ktdm: 공용 Dagster instance의 job별 한도와 run_retries 결정 자료와 구현 | 없음 |
+| [T-534](tasks/T-534-next-ui-py.md) | DONE | P2 | UI 1.15와 Python 1.17 | 없음 |
+| [T-516](tasks/T-516-version-freshness-report.md) | DONE | P3 | 고정한 버전과 최신 버전을 비교하는 읽기 전용 도구 | 없음 |
+| [T-108](tasks/T-108-playwright-baseline.md) | DONE | P1 | templates/playwright.baseline.ts(6폭 스크린샷) + 기준선 캡처 절차(consumer-adoption 절) | 없음 |
 | [T-531](tasks/T-531-ui-1-12-py-1-14.md) | DONE | P2 | UI 1.12와 Python 1.14 — 완료 (2026-12-25, PR #343) | 없음 |
 | [T-529](tasks/T-529-public-web-ui-survey.md) | DONE | P3 | 공개 웹 화면 부품의 공용화 조사 — 완료 (2026-12-25, PR #333) | 없음 |
 | [T-525](tasks/T-525-dialog-footer-tab-order.md) | DONE | P3 | 휴대전화 창 아래 버튼의 화면 순서와 키보드 순서 맞추기 — 종료: 바꾸지 않기로 함 (2026-12-25, PR #341) | 없음 |
