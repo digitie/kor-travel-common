@@ -6,10 +6,10 @@
 요청은 DB를 기다리지 않는다. 뒤에서 도는 작업 하나가 ``INTERVAL_SECONDS``마다 쌓인 호출 수를 쓰고 키
 목록을 다시 읽는다. 확인과 한도 계산은 메모리에 있는 것으로 한다.
 
-- **폐기:** 폐기한 프로세스는 ``refresh()``로 바로, 나머지는 다음 읽기(5초 안)에 막는다.
+- **폐기:** 폐기한 프로세스는 ``refresh()``로 바로, 나머지는 다음 읽기에서 막는다. 정상 DB에서 5초 안에 반영하는 것이 목표다.
 - **DB를 읽지 못할 때:** 마지막 목록을 ``MAX_STALE_SECONDS``까지 쓴다. 그 뒤에는 폐기를 모르므로
   모두 503이다. 처음부터 읽지 못했어도 앱은 뜨고 외부 키만 503이다.
-- **한도:** 시각 1분과 KST 하루의 고정 창이다. 프로세스마다 세고 5초마다 DB에서 합친다. 서버 보호용이며
+- **한도:** 시각 1분과 KST 하루의 고정 창이다. 프로세스마다 세고 목록을 갱신할 때 DB에서 합친다. 서버 보호용이며
   정확한 계산에 쓰지 않는다. 다시 떠도 그날과 그 1분의 수를 이어서 센다.
 - **사용량:** 키, 날짜, 경로 틀마다 호출 수와 한도로 막은 수만 남긴다. 주소와 값은 남기지 않는다.
 """
@@ -50,8 +50,10 @@ __all__ = [
 
 _LOG = logging.getLogger("kortravelcommon.external_keys")
 
-#: 쌓인 사용량을 쓰고 키 목록을 다시 읽는 간격(초). 다른 프로세스에 폐기가 닿는 상한이다.
-INTERVAL_SECONDS: Final = 5.0
+#: 동기화 시작 간격(초). 전파 목표 5초의 나머지 절반은 DB 처리와 실행 지연에 둔다.
+INTERVAL_SECONDS: Final = 2.5
+#: DB 장애 응답의 재시도 안내는 내부 동기화 주기와 무관하다.
+_UNAVAILABLE_RETRY_SECONDS: Final = 5
 #: 마지막으로 읽은 목록을 쓰는 상한(초).
 MAX_STALE_SECONDS: Final = 60.0
 #: 읽기나 쓰기 한 번의 상한(초).
@@ -205,7 +207,7 @@ class PublicApiKeys:
             raise ValueError("외부 키로 내부 권한을 확인할 수 없습니다")
         now = self._now
         if now is None or self._monotonic() - now.read_at > MAX_STALE_SECONDS:
-            raise ApiKeyRejected("unavailable", retry_after=math.ceil(INTERVAL_SECONDS))
+            raise ApiKeyRejected("unavailable", retry_after=_UNAVAILABLE_RETRY_SECONDS)
         if value is None or not value.strip():
             raise ApiKeyRejected("missing")
         digest = hash_public_api_key(value)
@@ -263,8 +265,9 @@ class PublicApiKeys:
     async def start(self) -> None:
         """한 번 읽어 보고 뒤에서 도는 작업을 띄운다. DB가 안 돼도 실패하지 않는다."""
         if self._task is None or self._task.done():
+            started = self._monotonic()
             await self.refresh()
-            self._task = asyncio.create_task(self._run(), name="kt-public-api-keys")
+            self._task = asyncio.create_task(self._run(started), name="kt-public-api-keys")
 
     async def stop(self) -> None:
         """작업을 끝내고 남은 사용량을 쓴다. 상한은 ``IO_TIMEOUT_SECONDS``다."""
@@ -275,9 +278,11 @@ class PublicApiKeys:
                 await task
         await self.flush()
 
-    async def _run(self) -> None:
+    async def _run(self, started: float) -> None:
         while True:
-            await asyncio.sleep(INTERVAL_SECONDS)
+            # 첫 조회부터 처리 시간을 뺀다. 늦으면 한 번 양보하고 밀린 주기를 반복하지 않는다.
+            await asyncio.sleep(max(0.0, started + INTERVAL_SECONDS - self._monotonic()))
+            started = self._monotonic()
             await self.flush()
             await self.refresh()
 
