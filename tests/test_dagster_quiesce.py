@@ -544,6 +544,39 @@ class RestoreTest(Case):
         self.fake.fail = {}
         self.assertEqual(self.restore(), 0)
 
+    def test_timeout_during_first_attempt_observes_changes_without_another_start(self):
+        self.fake.fail = {("start", "retry_five"): -1}
+        with mock.patch.object(tool, "time", wraps=time) as clock:
+            clock.monotonic.side_effect = lambda: 10 if ("start", "monthly") in self.fake.changes else 0
+            self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
+        self.assertIn("꺼진 채 남았다: 감지기 retry_five\n", self.out)
+        self.assertEqual(self.fake.changes.count(("start", "monthly")), 1)
+        self.assertTrue(self.state.exists())
+
+    def test_timeout_does_not_consider_one_last_read_settled(self):
+        with mock.patch.object(tool, "time", wraps=time) as clock:
+            clock.monotonic.side_effect = lambda: 10 if ("start", "monthly") in self.fake.changes else 0
+            self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
+        self.assertIn("끝까지 확인하지 못했다", self.out)
+        self.assertNotIn("꺼진 채 남았다", self.out)
+        self.assertTrue(self.state.exists())
+
+    def test_timeout_and_failed_final_read_never_report_a_stale_list(self):
+        catalog = tool.Dagster.catalog
+
+        def read(dagster):
+            if ("start", "monthly") in self.fake.changes:
+                raise tool.QuiesceError("마지막 읽기 실패")
+            return catalog(dagster)
+
+        with mock.patch.object(tool.Dagster, "catalog", read), mock.patch.object(tool, "time", wraps=time) as clock:
+            clock.monotonic.side_effect = lambda: 10 if ("start", "monthly") in self.fake.changes else 0
+            self.assertEqual(self.restore(timeout="0.3"), tool.LEFT_OFF)
+        self.assertIn("마지막 읽기 실패", self.out)
+        self.assertIn("켜졌는지 확인하지 못했다", self.out)
+        self.assertNotIn("꺼진 채 남았다", self.out)
+        self.assertTrue(self.state.exists())
+
     def test_lowered_default_stays_off_and_needs_its_name(self):
         self.fake.items[LOC, "schedule", "monthly"]["default"] = "STOPPED"
         self.assertEqual(self.restore(), tool.DIFFERENT)

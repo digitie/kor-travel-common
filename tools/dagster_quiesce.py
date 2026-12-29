@@ -843,12 +843,19 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
     deadline = time.monotonic() + timeout
     clean_since = None
     started: set[tuple[str, str]] = set()
+
+    def observe() -> None:
+        rows = dagster.catalog()
+        if retry_migration(state, rows) != retry:
+            raise RetryMismatch("되살리는 동안 Transport 재시도 감지기 목록이 바뀌었다")
+        result.look(rows, dagster.location)
+
+    # 변경을 요청한 뒤 새 목록을 받아야만 실제로 남은 이름을 알 수 있다.
+    unconfirmed = False
     while True:
         try:
-            rows = dagster.catalog()
-            if retry_migration(state, rows) != retry:
-                raise RetryMismatch("되살리는 동안 Transport 재시도 감지기 목록이 바뀌었다")
-            result.look(rows, dagster.location)
+            observe()
+            unconfirmed = False
             result.last_error = ""
             if first:  # 목록을 처음 읽은 때에만 정한다. 그 뒤에 꺼진 것은 덮인 것일 수 있어 다시 켠다
                 first = False
@@ -867,6 +874,7 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
                     asked = time.time()
                     if action == "start":
                         started.add(place)  # 응답을 잃어도 켜졌을 수 있으므로 먼저 적는다
+                    unconfirmed = True
                     dagster.change(action, row)
                     result.errors.pop(place, None)
                     say(f"  {'켬' if action == 'start' else '끔'}: {label(row)}")
@@ -896,6 +904,17 @@ def revive(dagster: Dagster, state: dict, path: Path, *, timeout: float, settle:
             keep_record(path, "start", [r for _, r in result._both("RUNNING") if r["status"] == "RUNNING"])
             return result
         if now >= deadline:
+            if unconfirmed:
+                # 마지막 변경 도중 제한 시간이 지났다. 읽기만 한 번 더 하고
+                # 안정화 확인은 생략하지 않는다. 미확인은 여전히 복원 실패다.
+                result.now = None
+                try:
+                    observe()
+                except RetryMismatch:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - 변경 전 목록으로 오판하지 않는다
+                    result.last_error = str(exc) or type(exc).__name__
+                    say(f"  마지막 목록을 읽지 못했다: {result.last_error}")
             return result
         time.sleep(min(interval, max(0.0, deadline - now)))
 
