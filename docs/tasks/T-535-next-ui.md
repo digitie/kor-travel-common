@@ -1,6 +1,6 @@
-# T-535 UI 1.16
+# T-535 UI 1.16 — 종료: 1.17.0 후보에 통합 (2026-12-30, PR #372)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 공용 시험, 전체 브라우저 시험, 독립 리뷰 두 건
 - 선행: 없음
@@ -132,3 +132,11 @@ python -B -X utf8 tools/validate_plan.py
 ## 배포 전 조건
 
 최종 커밋의 CI를 확인한 뒤 병합한다. 제작본 대조와 카탈로그 등록은 [릴리스 절차](../runbooks/release.md)를 따른다.
+
+## 2026-12-30 후속 근거
+
+1.16.0 단독 채택은 1.17.0으로 대체한다. [제작본](https://github.com/digitie/kor-travel-common/pull/371)과 [소스 PR](https://github.com/digitie/kor-travel-common/pull/371)에서 설치한 Next.js의 Chromium·Firefox·WebKit 시험과 수정 검토 결과를 확인할 수 있다. iPhone 실기기와 음성 확인은 별도다.
+
+## 종료 (2026-12-30)
+
+[Common #371](https://github.com/digitie/kor-travel-common/pull/371)의 1.17.0 후보가 이 변경을 포함한다. 후보에 대해 브라우저 검사 945건 통과, 43건 건너뜀. NOT_RUN(실물 iPhone과 화면 읽기 음성 확인). 후속 제작본과 앱 고정은 [T-536](T-536-shared-contracts.md)에 합쳤다. 1.16.0을 따로 발행하거나 배포했다는 의미는 아니다.

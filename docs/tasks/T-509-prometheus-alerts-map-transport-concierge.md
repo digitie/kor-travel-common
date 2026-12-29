@@ -1,6 +1,6 @@
-# T-509 Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계
+# T-509 Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 — 완료 (2026-12-30, PR #372)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 문서 검증·독립 리뷰·Common 단위 시험·재사용 workflow, 앱별 promtool·실제 수집 확인·Manager 사본 검증
 - 선행: 없음
@@ -8,9 +8,9 @@
 
 ## 목표
 
-앱은 지표·경보 정본과 임계를 소유하고 Manager가 중앙 수집과 규칙 평가를 맡는다. Common은 [경보 계약](../standards/prometheus-alerting.md)과 공용 도구를 제공한다. 아래 상태는 로컬 소스와 오프라인 시험에 근거한다. 운영 확인 전까지 진행 중이다.
+앱은 지표·경보 정본과 임계를 소유하고 Manager가 중앙 수집과 규칙 평가를 맡는다. Common은 [경보 계약](../standards/prometheus-alerting.md)과 공용 도구를 제공한다. 처음 조사한 상태와 12월 30일 운영 확인 결과를 나누어 기록한다.
 
-## 현재 진행 상황 (Common #286 검토 기준)
+## 초기 진행 상황 (Common #286 검토 기준)
 
 일곱 저장소 모두 경보 정본·시험과 공용 workflow 호출이 있다. 정본은 각 저장소의 `deploy/prometheus/alerts.yml`이며 Pinvi만 `infra/prometheus/alerts.yml`이다. 아래 커밋은 검사 대상이며 실제 배포 SHA는 별도로 확인해야 한다.
 
@@ -500,3 +500,11 @@ common(이 PR):
 ## Rollback
 
 이 PR은 추가형이다(새 도구·모듈·문서). 되돌리면 앱은 영향이 없다(앱이 채택하기 전). 앱 쪽은 Manager registry의 `metrics_path`·규칙 사본을 지우면 수집·경보가 원래대로 돌아간다.
+
+## 2026-12-30 후속 근거
+
+[소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 세 대상과 나머지 다섯 서비스의 실제 수집과 현재 경보 평가, 원본과 운영 사본의 일치를 확인했다. 위의 미확인 표시는 초기 인계 시점의 기록이다. 인증 거절 시험과 실제 통지는 하지 않았다.
+
+## 종료 (2026-12-30)
+
+수집 대상 8개의 30분 구간에서 관측한 up 최솟값은 모두 1이다. 세 앱의 정본과 중앙 사본, 운영 중인 규칙을 대조했다. [수집·규칙 근거](../evidence/releases/common-117-consumers.md)를 참조한다. NOT_RUN(강제 장애 발생, 실제 경보 발송). 규칙 생성기 F는 원래 수용 범위 밖이다.

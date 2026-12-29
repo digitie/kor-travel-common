@@ -50,3 +50,9 @@ Map, Pinvi, Concierge, Forest, Transport, Weather, Geo, Docker Manager는 `agent
 ## rollback
 
 기존 배포 파일을 교체하지 않는다. 소비자 변경을 우선 되돌려 이전 묶음과 도구 참조를 함께 복원한다. 양쪽 공개 계약이 일치하지 않거나 배포 전 차단 검사가 느슨해지면 발행을 중단한다.
+
+## 2026-12-30 후속 근거
+
+[소비 앱 검증](../evidence/releases/common-117-consumers.md)과 [제작본](https://github.com/digitie/kor-travel-common/pull/371)을 대조했다. 소비 앱별 채택 PR을 확인할 때까지 진행 중으로 둔다.
+
+[T-535](T-535-next-ui.md)의 단독 배포를 대신해 1.17.0 제작본 검증과 앱별 고정, 실물 iPhone과 음성 확인 여부를 추적한다.

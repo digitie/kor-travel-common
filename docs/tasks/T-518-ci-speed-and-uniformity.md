@@ -66,3 +66,7 @@ python tools/ci_timing.py report --data <폴더>
 ## rollback
 
 저장소마다 PR 하나로 나눠 되돌린다. 필수 검사를 `gate`로 바꾼 뒤에는 `gate`를 둔 채 옛 job을 되살리는 PR을 병합하고, 설정을 옛 이름으로 바꾸고, 그 뒤 `gate`를 지운다([조사 §6](../reports/2026-12-22-ci-survey.md#필수-검사를-gate로-바꾸는-순서)).
+
+## 2026-12-30 후속 근거
+
+[소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 시험 분할 전후 목록을 대조했다. 시간은 고정 커밋과 작업 범위를 구분해 비교한다.

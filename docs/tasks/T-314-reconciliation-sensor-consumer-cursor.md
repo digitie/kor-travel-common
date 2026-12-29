@@ -1,6 +1,6 @@
-# T-314 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달
+# T-314 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 — 완료 (2026-12-30, PR #372)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: Python 단위·wheel 설치·2인 리뷰
 - 선행: 없음
@@ -46,11 +46,11 @@ docs/runbooks/dagster-adoption.md, CHANGELOG.md
 
 ## 수용 기준
 
-- [ ] 켜지 않은 호출자: 같은 시계에 대해 cursor 문자열이 `97f8ed9`의 인코더 출력과 byte 단위로 같다(시험).
+- [x] 켜지 않은 호출자: 같은 시계에 대해 cursor 문자열이 `97f8ed9`의 인코더 출력과 byte 단위로 같다(시험).
 - [x] 그 cursor에서 weather `8c3b474`의 `_alerted_stall`과 같은 판독(접두 `stall:` 뒤를 `json.loads`해 `StallClock.from_dict`)이 바꾸기 전과 같은 값을 낸다(시험).
 - [x] 기존 `test_reconciliation_sensor.py`와 `test_stall_pg_errors.py`가 수정 없이 통과한다.
 - [x] 켠 호출자: 소비자 cursor가 tick 사이에 보존되고, 옛 형식 cursor로 시작해도 첫 tick이 예외 없이 끝난다.
-- [ ] `pyproject.toml` 버전이 올랐다.
+- [x] `pyproject.toml` 버전이 올랐다.
 
 ## 검증 명령
 
@@ -73,3 +73,7 @@ uv sync --locked --extra dev --extra dagster && uv run pytest -q tests/test_reco
 
 - 추가만 하는 변경. `git revert` 1회.
 - 옛 cursor를 읽지 못하거나 위 호환 시험이 실패하면 병합하지 않는다.
+
+## 종료 (2026-12-30)
+
+기존 기록에 남긴 미실행 범위 중 버전·설치를 확인했다. Common 1.18.0 wheel과 기존 인코더 97f8ed9를 361개 입력으로 대조해 UTF-8 바이트 차이가 없었다. 한글, 이모지, 이스케이프, 200자와 201자 경계를 포함한다. 기존 Weather 판독기와 실제 Dagster tick 6쌍은 15초와 25초에 같은 경보를 내고 42초에 돌아왔다. 동일 wheel의 Weather Dagster 시험 560개와 잠금 환경의 회수·태그 시험 54개가 통과했다. 소비자가 선택 기능을 켜는 일은 이 작업 범위 밖이다.

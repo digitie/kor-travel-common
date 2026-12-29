@@ -1,6 +1,6 @@
-# T-515 kor-travel-forest를 공통 소비자로 등록
+# T-515 kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #372)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 등록부 검사, forest CI, 다른 7개 소비자 회귀 없음
 - 선행: 없음
@@ -12,7 +12,7 @@
 
 forest의 가져오기(#1)와 정리(#3) PR은 2026-12-22에 병합됐다. 등록할 웹 앱은 관리 화면(`packages/kor-travel-forest-admin/frontend`)과 MCP 화면(`packages/kor-travel-forest-mcp-ui`) 두 개이고, `frontend/`는 없어졌다.
 
-## 지금 빌려 쓰는 이름
+## 등록 전 빌려 쓰던 이름
 
 | forest 위치 | 지금 값 | 바꿀 값 |
 |---|---|---|
@@ -32,8 +32,8 @@ forest `3f7cd9d8`을 기준으로 했다.
 - [x] 현재 소비자 수를 적은 문서를 8개로 고쳤다. 조사와 증거, T-513의 7개 앱 적용 결과는 당시 기록이므로 그대로 둔다.
 - [x] [통합 지도](../integration-map.md)와 [소비자](../architecture/consumers.md)에 역할과 채택 버전을 적었다. Map·Pinvi와의 연결은 예정으로 표시했다.
 - [x] 산림 데이터의 공통 형식은 지금 만들지 않는다. forest에 숲·산 응답이 아직 없어 필드를 추측하게 된다. forest가 첫 숲·산 export를 정하면 [feature-contract](../architecture/feature-contract.md)의 `kind` 판별 형식에 추가한다. 모르는 `kind`는 소비자가 무시하므로 나중에 더해도 호환된다.
-- [ ] UI·tokens·toast를 발행한다.
-- [ ] forest가 새 버전을 고정하면서 위 표의 이름을 바꾼다(forest 저장소 PR).
+- [x] UI·tokens·toast를 발행한다.
+- [x] forest가 새 버전을 고정하면서 위 표의 이름을 바꾼다(forest 저장소 PR).
 
 forest를 임시로 복제해 `--repo kor-travel-forest`와 매니페스트 `repo`만 바꾸고 이 브랜치의 `tools/consumer_adoption.py`를 돌리면 통과한다. `check_versions.py`는 보고 모드로 통과하지만 `backend`의 `mcp` 2.3.0을 `BLOCKED`로 알린다. transport에서 이어받은 상태다. forest #2가 MCP 화면을 지우는 중이므로, 병합된 뒤 `mcp` 의존성이 남는지 보고 `enforce`를 올릴지 정한다.
 
@@ -46,3 +46,11 @@ UI 형식과 토큰이 바뀌므로 패키지 릴리스가 먼저다. 릴리스�
 - forest에 transport를 빌린 이름이 남지 않는다. common이 소유한 모듈의 고유 이름은 제외한다.
 - forest CI의 Common 검사가 모두 `kor-travel-forest`로 통과한다.
 - 다른 소비자의 검사 결과와 화면이 바뀌지 않는다.
+
+## 2026-12-30 후속 근거
+
+Forest `160c2db`의 검사와 매니페스트에 `kor-travel-forest`가 들어 있고 메뉴도 `forest`를 쓴다. [소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 색과 실제 프로필을 확인했다. 새 카탈로그로 검사한 결과와 모드 승격은 따로 확인한다.
+
+## 종료 (2026-12-30)
+
+[Forest #62](https://github.com/digitie/kor-travel-forest/pull/62)의 관리자 시험, Common 검사와 사본 검사가 통과했다. 병합본 160c2db에서 ci.yml과 common-adoption.yml의 --repo, 잠금 파일의 repo는 kor-travel-forest이며 admin-nav.ts의 ADMIN_RAIL_SERVICE는 forest다. [UI 1.15.1](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.15.1)까지 이미 채택했다. 나머지 앱과 함께 [실제 설치본](../evidence/releases/common-117-consumers.md)을 검사했다. 게이트 강제 여부는 [T-502](T-502-gate-promotion-enforce-fail.md)에서 다룬다.
