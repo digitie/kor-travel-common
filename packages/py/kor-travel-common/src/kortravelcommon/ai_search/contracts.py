@@ -145,24 +145,19 @@ def _sources(citations: object, limit: int) -> tuple[str, ...]:
     return tuple(sources)
 
 
-def _optional_hours(value: object) -> dict[str, object] | None:
-    """조사 본문을 독립적으로 보존하고 요청한 시간 구간만 전달한다."""
-    if not isinstance(value, dict) or not value.get("timezone"):
-        return None
-    if not (value.get("periods") or value.get("special_days")):
+def optional_research_hours(value: object) -> dict[str, object] | None:
+    """조사 본문을 보존하고 올바른 시간 정보만 전달한다."""
+    if not isinstance(value, dict):
         return None
     # 웹 검색만 사용하는 설치에는 영업시간 의존성이 없을 수 있다.
     try:
-        from ..opening_hours import OpeningHours
+        from ..opening_hours import validate_research_hours
     except ImportError:
         return None
-    if value.keys() - {"timezone", "periods", "special_days", "partial"}:
-        return None
     try:
-        hours = OpeningHours.model_validate(value)
+        return validate_research_hours(value, require_partial=False)
     except (ValueError, OverflowError):
         return None
-    return hours.model_dump(mode="json", exclude_unset=True)
 
 
 def parse_result(payload: str, citations: tuple[str, ...], max_sources: int) -> SearchResult:
@@ -192,4 +187,5 @@ def parse_result(payload: str, citations: tuple[str, ...], max_sources: int) -> 
         description = _text(data.get("gemini_enriched_description"), _MAX_DESCRIPTION)
     except SearchError:
         description = None
-    return SearchResult(detail, description, sources, _optional_hours(data.get("opening_hours")))
+    hours = optional_research_hours(data.get("opening_hours"))
+    return SearchResult(detail, description, sources, hours)

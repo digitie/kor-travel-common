@@ -58,8 +58,12 @@ for (const [width, wide] of [[700, false], [1024, true]] as const) {
     await accounts(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/touch-target-contracts");
-    await page.locator("main").evaluate((element, width) => { element.style.maxWidth = `${width}px`; }, width);
+    // 초기 렌더링이 끝나기 전 바꾼 폭은 계정 목록이 붙을 때 기본값으로 돌아갈 수 있다.
     const list = page.getByRole("list", { name: "관리자 계정 목록" });
+    await expect(list).toBeVisible();
+    const main = page.locator("main");
+    await main.evaluate((element, width) => { element.style.maxWidth = `${width}px`; }, width);
+    await expect(main).toHaveCSS("width", `${width}px`);
     await expect(page.getByText("실패(24시간)", { exact: true })).toBeVisible({ visible: wide });
     const [box, button] = [(await list.boundingBox())!, (await page.getByRole("button", { name: "ops-kim 관리" }).boundingBox())!];
     expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 1);

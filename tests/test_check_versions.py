@@ -1937,6 +1937,23 @@ jobs:
                 with self.assertRaises(ValueError):
                     CV.Registry.load(self.registry_path)
 
+    def test_december_baselines_and_typescript_peer_ceiling(self):
+        """실제 레지스트리에서 권고값과 호환 하한을 구분하고 옛 airport 예외가 되살아나지 않게 한다."""
+        registry = CV.Registry.load(SCRIPT.parents[1] / "versions.json")
+        checker = CV.Checker(registry, "kor-travel-airport", CV.date(2026, 12, 30))
+        for key in ("node", "vitest", "@tanstack/react-table", "lucide-react", "mypy", "typescript"):
+            axis = registry.axes[key]
+            with self.subTest(key=key):
+                approved = CV.parse_version(axis["recommended"])
+                self.assertEqual(checker.judge(key, approved)[0], "OK")
+                if axis.get("floor"):
+                    floor = CV.parse_version(axis["floor"])
+                    self.assertNotEqual(checker.judge(key, floor)[0], "BELOW_FLOOR")
+                    self.assertEqual(checker.judge(key, (floor[0] - 1,))[0], "BELOW_FLOOR")
+        checker.record_axis("web", "typescript", "npm", "7.0.2", "7.0.2")
+        self.assertEqual(self.verdicts(checker.findings, "typescript"), ["ABOVE_MAX"])
+        self.assertEqual(checker.judge("typescript", (6, 1, 0))[0], "ABOVE_MAX")
+
     def test_repo_registry_values_load(self):
         """저장소 루트 versions.json이 스키마·필수 필드를 만족하고 예외 until이 ISO 날짜다."""
         registry = CV.Registry.load(SCRIPT.parents[1] / "versions.json")

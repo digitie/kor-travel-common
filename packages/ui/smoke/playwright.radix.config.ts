@@ -10,8 +10,9 @@ export default defineConfig({
   use: { baseURL: "http://127.0.0.1:13010" },
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
-    // 손짓, 먼저 적은 글자, 창의 스크롤 잠금, 진행 중 단추, 글자 크기는 아이폰에서도 본다. 나머지 시험은 Chromium에서만 돈다.
-    { name: "webkit", use: { browserName: "webkit" }, testMatch: ["sheet-swipe-browser.spec.ts", "typed-before-ready-browser.spec.ts", "scroll-lock-browser.spec.ts", "pending-browser.spec.ts", "request-id-browser.spec.ts", "text-size-browser.spec.ts"] },
+    // 손짓, 먼저 적은 글자, 창의 스크롤 잠금, 진행 중 단추, 글자 크기는 아이폰에서도 본다. 방문 기록은 세 엔진에서 확인한다.
+    { name: "firefox", use: { browserName: "firefox" }, testMatch: ["back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts"] },
+    { name: "webkit", use: { browserName: "webkit" }, testMatch: ["back-dismiss-browser.spec.ts", "back-dismiss-mixed-browser.spec.ts", "sheet-swipe-browser.spec.ts", "typed-before-ready-browser.spec.ts", "scroll-lock-browser.spec.ts", "pending-browser.spec.ts", "request-id-browser.spec.ts", "text-size-browser.spec.ts"] },
   ],
   webServer: {
     command: "npm exec -- next start --hostname 127.0.0.1 --port 13010",

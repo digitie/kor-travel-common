@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useChartColors } from "../src/chart-colors";
 import { useChartTimeKeys } from "../src/chart-time-selector";
-import { useClusterZoom, type ClusterZoomMap } from "../src/cluster-zoom";
+import { isMapMarkerVisible, useClusterZoom, type ClusterZoomMap } from "../src/cluster-zoom";
 import { useMediaQuery } from "../src/use-media-query";
 
 afterEach(() => {
@@ -112,6 +112,34 @@ function mount(scope = "가") {
   return { get zoom() { return zoom; }, rescope: (next: string) => view.rerender(<Probe scope={next} />) };
 }
 const DONE = "확대했습니다. 지점 2개와 묶음 1개가 보입니다.";
+
+it("경계에 닿기만 하거나 크기가 없는 표식은 빼고 일부만 보이는 표식은 센다", () => {
+  const view = new DOMRect(10, 20, 100, 100);
+  const marker = document.createElement("button");
+  Object.defineProperty(marker, "checkVisibility", { value: undefined });
+  const visible = (x: number, y: number, width = 10, height = 10) => {
+    marker.getBoundingClientRect = () => new DOMRect(x, y, width, height);
+    return isMapMarkerVisible(marker, view);
+  };
+  expect(visible(0, 30)).toBe(false);
+  expect(visible(110, 30)).toBe(false);
+  expect(visible(30, 10)).toBe(false);
+  expect(visible(30, 120)).toBe(false);
+  expect(visible(30, 30, 0)).toBe(false);
+  expect(visible(30, 30, 10, 0)).toBe(false);
+  expect(visible(1, 11)).toBe(true);
+  expect(visible(109, 119)).toBe(true);
+  expect(isMapMarkerVisible(marker, new DOMRect(109, 119, 0, 10))).toBe(false);
+});
+
+it("보이는지 검사할 때 투명도와 숨김도 확인한다", () => {
+  const marker = document.createElement("button");
+  marker.getBoundingClientRect = () => new DOMRect(10, 10, 20, 20);
+  const check = vi.fn(() => false);
+  marker.checkVisibility = check;
+  expect(isMapMarkerVisible(marker, new DOMRect(0, 0, 100, 100))).toBe(false);
+  expect(check).toHaveBeenCalledWith({ opacityProperty: true, visibilityProperty: true });
+});
 
 it("확대한 곳에 닿고 그 범위의 결과가 그려지면 보이는 수를 한 번 알린다", async () => {
   const probe = mount();

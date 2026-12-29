@@ -26,7 +26,7 @@ function Map({ keep, ...props }: Partial<DetailSheetProps> & { keep?: boolean })
     <input aria-label="검색" />
     <DetailSheet open={Boolean(place)} contentKey={place} onClose={() => { if (!keep) setPlace(undefined); }} {...props}>
       <DetailSheetHandle />
-      <DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><button onClick={() => setPlace("대전역")}>대전역</button><DetailSheetClose /></DetailSheetHeader>
+      <DetailSheetHeader><DetailSheetTitle>{place}</DetailSheetTitle><button key={place} onClick={() => setPlace("대전역")}>대전역</button><DetailSheetClose /></DetailSheetHeader>
       <DetailSheetBody data-testid="body">내용</DetailSheetBody>
     </DetailSheet>
   </>;

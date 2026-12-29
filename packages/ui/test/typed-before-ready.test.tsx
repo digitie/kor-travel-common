@@ -5,7 +5,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { Input } from "../src/input";
+import { AdminInput, Input } from "../src/input";
 import { NativeSelect } from "../src/native-select";
 import { OpsLogConsole } from "../src/ops-log-console";
 import { Textarea } from "../src/textarea";
@@ -37,6 +37,39 @@ it("붙기 전에 적은 글자를 onChange로 한 번 알린다", async () => {
   expect(field.value).toBe("시청");
   expect(box.querySelector("output")!.textContent).toBe("시청");
   await act(async () => root.unmount());
+});
+
+it("관리자 입력은 준비 전에 적은 글자를 한 번 알리고 ref를 실제 입력에 연결한다", async () => {
+  const ref = createRef<HTMLInputElement>();
+  const change = vi.fn();
+  const { field, root } = await attach(
+    <AdminInput size="sm" ref={ref} value="" onChange={event => change(event.target.value)} />,
+    input => { input.value = "휴양림"; },
+  );
+  expect(change.mock.calls).toEqual([["휴양림"]]);
+  expect(ref.current).toBe(field);
+  await act(async () => root.unmount());
+  expect(ref.current).toBeNull();
+});
+
+it("관리자 입력 크기는 글자·터치 높이를 보장하고 일반 입력의 숫자 size와 구분한다", () => {
+  const { container } = render(<><AdminInput /><AdminInput size="sm" className="w-40" /><Input size={12} /></>);
+  const regular = container.querySelector('input[data-size="default"]')!;
+  const small = container.querySelector('input[data-size="sm"]')!;
+  const native = container.querySelector('input[size="12"]')!;
+  for (const field of [regular, small]) {
+    expect(field).toHaveAttribute("data-slot", "input");
+    expect(field).not.toHaveAttribute("size");
+    expect(field).toHaveClass("pointer-coarse:min-h-11");
+    expect([...field.classList].filter(name => name.startsWith("h-"))).toHaveLength(1);
+  }
+  expect(regular).toHaveAttribute("data-size", "default");
+  expect(regular).toHaveClass("h-[max(var(--kt-control-h),1.5em+--spacing(2)+2px)]", "text-sm");
+  expect(small).toHaveAttribute("data-size", "sm");
+  expect(small).toHaveClass("h-[max(var(--kt-control-h-sm),1.5em+--spacing(2)+2px)]", "text-xs", "md:text-xs", "w-40");
+  expect(native).toHaveAttribute("size", "12");
+  expect(native).not.toHaveAttribute("data-size");
+  expect(native).toHaveClass("h-[max(--spacing(8),1.5em+--spacing(2))]");
 });
 
 function Search({ onCommit }: { onCommit: (text: string) => void }) {

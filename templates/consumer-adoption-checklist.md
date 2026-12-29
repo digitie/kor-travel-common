@@ -29,6 +29,23 @@
 - [ ] MUST(토큰·스타일·셸 변경 시) 착수 전 6폭(320/375/414/768/1024/1440) 스크린샷 기준선을 PR evidence로 확보했다(D-21).
 - [ ] MUST 소비자 필수 2줄: `@import "@kor-travel/tokens/theme.css"` + `@source "../node_modules/@kor-travel/ui"`(경로는 앱 구조에 맞게; 모노레포 표는 `docs/runbooks/consumer-adoption.md`).
 
+### 6폭 기준선 경로
+
+[캡처 절차](../docs/runbooks/consumer-adoption.md#6폭-기준선-캡처)에 따라 시험 서버별로 실행한다. 아래는 시작 경로다. 변경 대상의 실제 상세·빈 화면·오류 예시를 더하고, 로그인 전후는 상태 파일과 기준선 디렉터리를 나눠 찍는다.
+
+| 앱 | 공개 경로 또는 로그인 | 시험 계정으로 확인할 경로 |
+|---|---|---|
+| Map | `/login` | `/admin/features/new,/admin/files,/ops` |
+| Weather | `/login` | `/admin` |
+| Pinvi 웹 | `/login` | `/map,/files` |
+| Pinvi 관리자 | `/admin/login` | `/admin,/admin/files,/admin/ops` |
+| Geo | `/login` | `/admin,/admin/files,/admin/ops` |
+| Concierge | `/login` | `/admin,/ops` |
+| Docker Manager | `/` | `/` |
+| Transport | `/login` | `/admin,/map,/ops` |
+| Forest 공개 | `/` | 해당 없음 |
+| Forest 관리자 | `/login` | `/admin,/ops` |
+
 ## 3. 채택 PR 규격(D-24)
 
 - [ ] MUST 한 PR = 한 산출물. 프레임워크 업그레이드 PR과 분리. 4단 순서: 설정만 → 토큰만 → 컴포넌트(각 별도 PR).

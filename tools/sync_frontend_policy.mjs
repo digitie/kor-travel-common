@@ -59,3 +59,7 @@ for (const [path, expected] of outputs) {
     if (readFileSync(path, "utf8") !== expected) throw new Error(path.pathname + ": 생성물이 versions.json 정본과 다름");
   } else writeFileSync(path, expected);
 }
+import { syncPackagePolicy } from "./sync_package_policy.mjs";
+for (const pkg of ["tokens", "ui", "toast"]) {
+  syncPackagePolicy(new URL("../packages/" + pkg + "/", import.meta.url), process.argv.includes("--check"));
+}

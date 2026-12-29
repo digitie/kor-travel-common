@@ -10,6 +10,7 @@ from dagster import (
     DagsterEventType,
     DagsterInstance,
     DagsterRunStatus,
+    DefaultSensorStatus,
     build_sensor_context,
     job,
     op,
@@ -327,3 +328,18 @@ def test_selected_job_storage_error_preserves_cursor_for_later_retry(monkeypatch
         assert context.cursor is None
         monkeypatch.setattr(instance, "get_records_for_run", original)
         assert len(definition(mapping).evaluate_tick(context).run_requests) == 1
+
+
+@pytest.mark.parametrize("multiple", [False, True])
+def test_retry_status_is_opt_in_for_sensor_transition(multiple):
+    mapping = jobs()
+    args = dict(name="retry_transition", project="test", location_name="test")
+    if multiple:
+        factory = recovery.infrastructure_retry_sensor_for_jobs
+        args["jobs"] = mapping
+    else:
+        factory = recovery.infrastructure_retry_sensor
+        args["job"], args["policy"] = next(iter(mapping.values()))
+    assert factory(**args).default_status is DefaultSensorStatus.RUNNING
+    stopped = factory(**args, default_status=DefaultSensorStatus.STOPPED)
+    assert stopped.default_status is DefaultSensorStatus.STOPPED

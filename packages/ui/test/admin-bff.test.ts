@@ -33,6 +33,36 @@ describe("대상 경로", () => {
     expect(() => buildBffTarget(segments, "", BASE)).toThrow(BffTargetError);
   });
 
+  it("Map 요청 UUID와 Geo 작업 키는 한 번만 인코딩한다", () => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    expect(buildBffTarget(["v1", "admin", "feature-requests", id, "approve"], "", BASE).pathname)
+      .toBe(`/v1/admin/feature-requests/${id}/approve`);
+    for (const key of ["kor_travel_geo:backup_job", "kor_travel_geo%3Abackup_job"]) {
+      expect(buildBffTarget(["v1", "ops", "dagster", "jobs", key], "", BASE).pathname)
+        .toBe("/v1/ops/dagster/jobs/kor_travel_geo%3Abackup_job");
+    }
+  });
+
+  it("한글·공백·퍼센트 기호와 질의 문자열은 보존한다", () => {
+    const target = buildBffTarget(["v1", "서울%20역", "100%25"], "?q=%252F", BASE);
+    expect(target.pathname).toBe("/v1/%EC%84%9C%EC%9A%B8%20%EC%97%AD/100%25");
+    expect(target.search).toBe("?q=%252F");
+  });
+
+  it.each(["\uD800", "\uDC00", "%252e%252E", "a%252Fb", "%255c", "%2500"])(
+    "인코딩할 수 없거나 이중 인코딩된 경로 %j는 인가 전에 거절한다",
+    async (segment) => {
+      const authorize = vi.fn(() => ({}));
+      const fetchMock = vi.fn(async () => new Response());
+      const proxy = createBffHandler({ internalBase: BASE, authorize, fetch: fetchMock, targetRejectedStatus: 403 });
+      const response = await proxy(new Request("http://ui/api/proxy/v1/jobs"), ["v1", "jobs", segment]);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "ADMIN_PROXY_TARGET_REJECTED" });
+      expect(authorize).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("기준 주소가 잘못되면 502", () => {
     for (const base of ["not a url", "ftp://api", "http://user" + ":pw@api"]) {
       try {

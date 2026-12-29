@@ -1,3 +1,9 @@
+## 2026-12-30 — 공개 장소 정보와 화면·운영 검사
+
+[Common #371](https://github.com/digitie/kor-travel-common/pull/371)은 UI·tokens·toast 1.17.0과 Python 1.18.0의 소스 후보다. [적용 범위](tasks/T-536-shared-contracts.md)와 [검토 결과](reviews/adversarial/2026-12-30-common-371.md)를 따른다. main 제작본의 해시를 대조하고 별도 카탈로그 변경을 병합하기 전에는 앱의 최종 배포 파일로 사용하지 않는다.
+
+Ubuntu-26.04 WSL2, Node 26.15.1, npm 12.2.3, Python 3.14에서 검사했다. [재평가](plan/deferred-items-reevaluation.md)는 추적 파일을 대조했다. 이전 설치본의 우회 횟수, 실제 기기 및 새 운영 배포는 NOT_RUN이다. 배포 전에는 Manager와 Transport의 센서 정지·복귀 절차를 함께 검증한다.
+
 ## 2026-12-26 — UI 1.16.0 후보 카탈로그
 
 [#366](https://github.com/digitie/kor-travel-common/pull/366)의 병합 커밋에서 CI가 만든 세 패키지를 독립 빌드와 비교했다. [제작 기록](evidence/releases/ops-console-ui-1.16.0-catalog.md)에 입력과 검증 결과를 남겼다. 앱은 카탈로그 병합 커밋에 정책을 고정하고 Python 1.17.0을 유지한다. 정식 발행은 앱 검증과 배포 뒤에 한다.

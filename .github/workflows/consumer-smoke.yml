@@ -114,6 +114,23 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: 승인된 소비자 커밋의 통합 지도 생성
+        shell: bash
+        env:
+          REPOSITORY: ${{ steps.pin.outputs.repository }}
+          REVISION: ${{ steps.pin.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(git -C consumer rev-parse HEAD)" = "$REVISION"
+          python -B -X utf8 .kor-travel-common/tools/collect_manifests.py \
+            --consumer "${REPOSITORY##*/}=consumer" --allow-missing --out integration-map.md
+      - name: 소비자 통합 지도 보관
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-map-${{ steps.pin.outputs.revision }}
+          path: integration-map.md
+          if-no-files-found: error
+
       - name: Node.js 설치
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

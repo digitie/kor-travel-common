@@ -27,6 +27,21 @@
 
 문서마다 열 이름 약칭이 다르다(예: `ktdm`/`dm`, `weather`/`wx`/`ktw`, `concierge`/`ktc`/`conc`). 위 표의 약칭을 대응표로 쓴다.
 
+### 2.1.1 2026년 4분기 감사 기준 커밋
+
+2026-12-30 [분기 감사](../reports/drift-audit-2026-Q4.md)에 사용한 로컬 커밋이다. §2.1의 조사와 원격 smoke 승인 핀은 각각의 기준을 유지한다.
+
+| 저장소 | 감사 커밋 |
+|---|---|
+| kor-travel-concierge | `b2689b4bf9625784d10ea05ed63c961fa927dd05` |
+| kor-travel-docker-manager | `eba57c66b32ccad5e4e228f43bd21ca0aae4a632` |
+| kor-travel-forest | `160c2dba24c443943d3f9aeb2ff874d064b5ba33` |
+| kor-travel-geo | `67ce6aaa81a8bc569babed2933d4a8c785ecf759` |
+| kor-travel-map | `9eb41158a569b8c3a7ce393f4baba376cf00c802` |
+| pinvi | `e4fed877ca85bcaba84547988fbbb674a0b66b3c` |
+| kor-travel-transport | `e366a4b736af2773410500407e137e283806fee9` |
+| kor-travel-weather | `ec39671a49c08d1f40c71cf13e1ef7d974f2653b` |
+
 ### 2.2 참조·대조 대상
 
 | 대상 | 경로 | 커밋 | 용도 |
