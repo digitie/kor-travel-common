@@ -251,7 +251,7 @@ for (const { name, path, previous, late, rooted } of [
     await expect(page).toHaveURL(new RegExp(previous));
   });
 
-  for (const wait of [0, 10, 60]) test(`위 창을 닫고 ${wait}ms 뒤에 누른 뒤로 가기는 남은 창을 닫거나 기록을 지킨다`, async ({ page }) => {
+  for (const wait of [0, 10, 20, 60]) test(`위 창을 닫고 ${wait}ms 뒤에 누른 뒤로 가기는 남은 창을 닫거나 기록을 지킨다`, async ({ page, browserName }) => {
     await open(page);
     await button(page, "날씨 보기").click();
     await expectSettledAt(page, 2);
@@ -261,8 +261,8 @@ for (const { name, path, previous, late, rooted } of [
     }, wait);
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
-    // 브라우저가 두 이동을 하나로 합쳤으면 상세가 남는다. 그때도 다음 뒤로 가기가 상세를 닫아야 한다.
-    if (await sheet(page).count()) {
+    // Firefox와 WebKit은 두 이동을 하나로 합치기도 한다. Chromium은 한 번에 남은 상세까지 닫아야 한다.
+    if (browserName !== "chromium" && await sheet(page).count()) {
       await expectSettledAt(page, 1);
       await page.goBack();
     }
@@ -327,6 +327,33 @@ for (const { name, path, previous, late, rooted } of [
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.getByTestId("zoom")).toHaveText("9");
     await expectNoTrace(page);
+  });
+
+  for (const gap of [30, 180]) test(`확인 창이 뜨고 ${gap}ms 뒤에 다시 뒤로 가도 쓰던 내용이 남는다`, async ({ page }) => {
+    await enter(page);
+    await button(page, "입력 창 열기").click();
+    const input = page.getByRole("textbox", { name: "이름" });
+    await input.fill("부산");
+    await expectSettledAt(page, 1);
+    // 두 입력 사이에 Playwright로 조회하거나 기록 복귀를 기다리면 연타를 재현할 수 없다.
+    await page.evaluate(wait => new Promise<void>(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="alertdialog"]')) return;
+        observer.disconnect();
+        setTimeout(() => {
+          history.back();
+          resolve();
+        }, wait);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      history.back();
+    }), gap);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(input).toHaveValue("부산");
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expectSettledAt(page, 1);
+    await page.goBack();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
   });
 
   test("저장하지 않은 내용은 먼저 묻고, 계속 쓰면 기록이 원래대로다", async ({ page }) => {

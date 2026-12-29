@@ -5,6 +5,7 @@
 // Derived-From: kor-travel-concierge@6944497 frontend/src/app/api/v1/[...path]/route.ts
 // Modified: 2026-12-17 — 허용 경로·헤더·행위자 헤더를 옵션으로 받고 세션 확인·취소·시간 초과 처리를 한 handler로 묶는다.
 // Modified: 2026-12-18 — 경로별 시간 상한·dispatch 설정, upstream 관측 hook, 대상 거절 상태 코드(Geo 2단계 gap).
+// Modified: 2026-12-30 — 한 번 디코딩한 뒤 남은 %HH와 짝 없는 서로게이트를 대상 경로 오류로 처리한다.
 
 /**
  * 서버 전용. 관리 UI의 BFF(브라우저 → same-origin Route Handler → 내부 API) 프록시.
@@ -55,7 +56,7 @@ function parseInternalBase(internalBase: string): URL {
 }
 
 /**
- * catch-all route의 segment로 내부 대상 URL을 만든다. segment에 `/`·`\`·`.`/`..`·제어 문자가 있으면
+ * catch-all route의 segment로 내부 대상 URL을 만든다. 디코딩 후 segment에 `/`·`\`·`.`/`..`·제어 문자·%HH가 있으면
  * 거절한다. 내부 기준 주소의 경로 접두는 쓰지 않고 origin만 쓴다.
  */
 export function buildBffTarget(
@@ -66,17 +67,18 @@ export function buildBffTarget(
 ): URL {
   const base = parseInternalBase(internalBase);
   const encoded = segments.map((segment) => {
-    let decoded: string;
     try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      throw rejected();
+      const decoded = decodeURIComponent(segment);
+      // 한 번 풀고도 %HH가 남으면 다음 디코딩에서 경로의 의미가 바뀔 수 있다.
+      // eslint-disable-next-line no-control-regex
+      if (!decoded || decoded === "." || decoded === ".." || /[/\\\u0000-\u001f\u007f]|%[0-9a-f]{2}/i.test(decoded)) {
+        throw rejected();
+      }
+      return encodeURIComponent(decoded);
+    } catch (error) {
+      if (error instanceof URIError) throw rejected();
+      throw error;
     }
-    // eslint-disable-next-line no-control-regex
-    if (!decoded || decoded === "." || decoded === ".." || /[/\\\u0000-\u001f\u007f]/.test(decoded)) {
-      throw rejected();
-    }
-    return encodeURIComponent(decoded);
   });
   let target: URL;
   try {

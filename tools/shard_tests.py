@@ -45,11 +45,15 @@ def file_of(node: str) -> str:
     return node.split("::", 1)[0]
 
 
-def build_plan(ids: list[str], durations: dict[str, float], shards: int) -> list[list[str]]:
+def build_plan(
+    ids: list[str], durations: dict[str, float], shards: int, *, default_seconds_per_test: float = 1.0,
+) -> list[list[str]]:
     """파일을 긴 것부터 가장 가벼운 조각에 넣는다. 입력이 같으면 결과도 같다."""
+    if shards < 1:
+        raise ValueError("시험 조각은 하나 이상이어야 한다")
     counts = Counter(file_of(node) for node in ids)
     known = sorted(durations[name] / count for name, count in counts.items() if name in durations)
-    typical = known[len(known) // 2] if known else 1.0
+    typical = known[len(known) // 2] if known else default_seconds_per_test
     weight = {name: durations.get(name, count * typical) for name, count in counts.items()}
     loads, plan = [0.0] * shards, [[] for _ in range(shards)]
     for name in sorted(weight, key=lambda item: (-weight[item], item)):

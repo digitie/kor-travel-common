@@ -20,7 +20,7 @@
 
 - [x] `MapDetailOverlay`의 머리글이 내용만큼 커진다. 전에는 글 한두 줄 높이로 묶여, 설명 줄과 단추를 함께 넣으면 제목과 단추가 잘렸다. PC에서도 그랬다.
 - [x] 지도가 아주 낮으면 본문 4rem을 남기고 머리글 안에서 스크롤한다. 닫기와 접기는 늘 보인다.
-- [ ] 채택할 때 weather는 앱 CSS(`app/globals.css`의 `@container weather-inspector`)에서 상세 제목의 `max-height` 제한을 지운다. 남겨 두면 상세 칸이 16rem 이하일 때 제목이 계속 잘린다. 320px 화면과, 390px 화면에서 글자를 200%로 키운 때다.
+- [x] 채택할 때 weather는 앱 CSS(`app/globals.css`의 `@container weather-inspector`)에서 상세 제목의 `max-height` 제한을 지운다. 남겨 두면 상세 칸이 16rem 이하일 때 제목이 계속 잘린다. 320px 화면과, 390px 화면에서 글자를 200%로 키운 때다.
 
 ### 공개 지도의 시트가 바탕지도 안내를 가리지 않는다
 
@@ -36,7 +36,7 @@
 
 - [x] `ActionHistory`가 결과, 동작, 시각 순서로 보인다. 표가 놓인 칸이 30rem보다 좁으면 시각 열을 없애고 동작 이름 아래에 적는다. 전에는 1440px 화면에서도 옆으로 밀어야 결과가 보였다.
 - 좁은 칸의 "결과 확인 처리" 단추는 [T-534](T-534-next-ui-py.md)로 옮겼다.
-- [ ] 채택할 때 이 표의 칸을 순서로 찾거나 시각을 하나만 있다고 보는 앱 시험을 고친다. CSS를 읽지 않는 시험(jsdom)에는 시각이 줄마다 둘 있다.
+- [x] 채택할 때 이 표의 칸을 순서로 찾거나 시각을 하나만 있다고 보는 앱 시험을 고친다. CSS를 읽지 않는 시험(jsdom)에는 시각이 줄마다 둘 있다.
 
 ### 수집 목록이 겹침 계산을 기다리지 않는다
 
@@ -145,6 +145,14 @@ python -B -X utf8 tools/validate_plan.py
 
 - 구현: [#351](https://github.com/digitie/kor-travel-common/pull/351), 버전 올리기: [#353](https://github.com/digitie/kor-travel-common/pull/353), 후보: [UI 1.14.0](../evidence/releases/ops-console-ui-1.14.0-catalog.md)과 [Python 1.16.0](../evidence/releases/py-1.16.0.md)
 - 앱의 채택 시험: [UI 1.14.0 제작 기록](../evidence/releases/ops-console-ui-1.14.0-catalog.md#발행-전-시험)
+
+### 2026-12-30 소비자 UI 재점검
+
+- weather `app/globals.css`의 `@container weather-inspector`에는 제목 높이 제한이 없다. 단추가 첫 줄, 제목이 둘째 줄이다. 실제 CSS를 적용한 Chromium 시험에서 320px과 390px(글자 200%) 모두 긴 제목이 잘리지 않았다. 모바일 시트를 펼쳤을 때의 스크롤 규칙은 그대로 뒀다.
+- transport `components/public-ev.css`에는 바탕지도 안내의 위치를 덮어쓰는 규칙이 없다. 유가 전용 `public-fuel-toolbar.css`는 유지했다. Chromium에서 320px·390px의 안내와 내 위치 단추 사이가 8px이고 목록을 펼치면 안내가 숨었다. 실제 앱의 `e2e/public-ev.spec.ts`와 weather의 `e2e/weather-sheet.spec.ts`는 미실행이다. 위 검사는 각 앱 CSS와 화면 일부를 재현한 문서로 실행했다.
+- 동작 이력의 시각이 하나이거나 표의 칸 순서가 고정이라고 가정하는 앱 시험은 찾지 못했다. Map의 `ops-parity-screens.spec.ts`와 `ops-pipeline.spec.ts`는 영역과 대상을 확인한다. PinVi `AdminRunEvents.test.tsx`는 실행 이벤트의 순서를 본다.
+- weather 특보 발표 시각이 글자 크기를 상속하게 하고, EV 재시도 영역에서 초점 선을 지우던 규칙을 뺐다. PinVi `AiPlaceInfo.tsx`는 동작 줄이기에서도 진행 표시가 느리게 돈다. Chromium에서 시각 글자 12px(200%에서 24px), 키보드 재시도 후 초점 선, 회전 주기 1.6초를 확인했다. `AiPlaceInfo.test.tsx` 21건 통과.
+- 소비자 8곳의 프런트엔드 11개 경로에 `tools/ux_lint.py --root <경로> --json`을 실행했다. transport의 외부 차트 폴더를 제외하고 W2 2건, W3 1건, W5 2건, W6 80건이 남았다. W2 두 곳은 라벨이 아니라 Map의 숫자 지역 코드 입력과 PinVi의 통화 코드 입력이다. W3은 유가 마커 원점 대신 카드에 초점 선을 그리는 경우다. W5는 weather와 concierge의 안전영역, W6은 PinVi 69건·Map 7건·concierge 4건이다. 경고를 실패로 바꾸지 않았다.
 
 ## rollback
 

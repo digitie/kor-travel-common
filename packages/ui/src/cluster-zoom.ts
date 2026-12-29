@@ -37,6 +37,14 @@ function rangeOf(map: ClusterZoomMap) {
   return JSON.stringify([map.getZoom(), bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
 }
 
+/** 표식이 지도와 면적으로 겹치고 숨겨져 있지 않은지 본다. 가시성 API가 없으면 위치와 크기만 본다. */
+export function isMapMarkerVisible(marker: Element, view: DOMRectReadOnly): boolean {
+  const box = marker.getBoundingClientRect();
+  return view.width > 0 && view.height > 0 && box.width > 0 && box.height > 0 &&
+    box.right > view.left && box.left < view.right && box.bottom > view.top && box.top < view.bottom &&
+    marker.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
+}
+
 /** 화면 밖이거나 숨긴 표식은 세지 않는다. 묶음은 안에 든 수가 아니라 하나로 센다. */
 function countMarkers(map: ClusterZoomMap, markers: string, isCluster: (marker: HTMLElement) => boolean): VisibleMapMarkers | null {
   const root = map.getContainer();
@@ -44,9 +52,7 @@ function countMarkers(map: ClusterZoomMap, markers: string, isCluster: (marker: 
   if (!view.width || !view.height) return null;
   const result = { points: 0, clusters: 0 };
   for (const marker of root.querySelectorAll<HTMLElement>(markers)) {
-    const box = marker.getBoundingClientRect();
-    if (!box.width || !box.height || box.right <= view.left || box.left >= view.right || box.bottom <= view.top || box.top >= view.bottom ||
-        marker.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+    if (!isMapMarkerVisible(marker, view)) continue;
     result[isCluster(marker) ? "clusters" : "points"]++;
   }
   return result;

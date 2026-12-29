@@ -1050,9 +1050,8 @@ recovery = reconciliation_sensor(
   짧게 둔다. Dagster의 sensor 평가 상한(기본 60초)보다 작게 잡는다.
 - `on_stall`을 주면 콜백 예외는 tick 실패 대신 `context.log`의 오류 로그와 정체 시계로 남는다.
   첫 실패 뒤 `stall_after_seconds`(기본 900)에 경보하고 `realert_after_seconds`(기본 3600)마다
-  다시 부른다. 경보 콜백이 실패하면 다음 tick에 재시도한다. 시계는 sensor cursor(`stall:` 접두
-  JSON)에 저장하므로 이 모드에서는 sensor cursor를 factory가 소유한다. keyset 위치는 소비자
-  DB에 둔다(콜백에서 `context.update_cursor`를 쓰지 않는다). 경보 전송 채널·수신자는 소비자 소유다.
+  다시 부른다. 경보 콜백이 실패하면 다음 tick에 재시도한다. factory가 sensor cursor를 소유하며
+  기본 형식은 `stall:` 접두와 시계 JSON 또는 `null`이다. 경보 전송 채널·수신자는 소비자 소유다.
   cursor·경보에는 예외 원문이 없지만 `context.log` traceback에는 기존 tick 실패처럼 남는다.
 - wall clock이 뒤로 가 cursor의 `first_failed_at`이 미래가 되면 현재 시각(`now`)에서 시계를 다시
   시작하고, 미래 `alerted_at`은 경보하지 않은 것으로 본다(역행 폭만큼 경보가 억제되지 않는다).
@@ -1070,6 +1069,42 @@ recovery = reconciliation_sensor(
   재시도·경보할지는 소비자의 도메인 SQL과 함께 소비자가 정한다.
 - `call_with_deadline(..., slots=threading.BoundedSemaphore(n))`는 프로세스 공용 4-slot 대신 호출자
   전용 slot을 같은 의미로 쓴다.
+
+### 소비자별 회수 위치 저장
+
+한 번에 훑을 수 없는 목록의 다음 조회 위치를 저장하려면 `with_consumer_cursor=True`를 준다.
+먼저 콜백에서 `context.cursor` 직접 판독과 `context.update_cursor` 호출을 제거한다.
+마지막 인자 `ReconcileTick`의 `clock`은 이전 정체 시계이고 `consumer_cursor`는 마지막으로
+저장한 위치다. 둘 다 처음에는 `None`이다. 아래 예시에서 `recover_page`는 앱의 회수 함수다.
+
+```python
+from time import time
+
+from kortravelcommon.dagster import ReconcileTick, reconciliation_sensor
+from kortravelcommon.stall import format_stall_alert
+
+
+def reconcile(context, remaining, tick: ReconcileTick):
+    count, next_key = recover_page(context.resources.repository, tick.consumer_cursor, remaining)
+    return count, next_key
+
+
+def alert(context, clock):
+    context.log.error(format_stall_alert("RECOVERY_STALLED", clock, time()))
+
+
+recovery = reconciliation_sensor(
+    name="worker_recovery", reconcile=reconcile, required_resource_keys={"repository"},
+    budget_seconds=40, on_stall=alert, with_consumer_cursor=True,
+)
+```
+
+- 예산을 생략하면 콜백 인자는 `(context, tick)`이다. 회수 건수만 반환하면 기존 위치를
+  유지한다. `(건수, None)`은 위치를 지운다. 문자열 위치는 1024자 이내로 제한하며 인증 정보나
+  개인정보를 넣지 않는다. 콜백 실패나 시간 초과 때는 위치를 바꾸지 않는다.
+- 첫 tick은 기존 `stall:` 시계가 있으면 넘겨받고 이후에는 시계와 위치를 `reconcile-v1:` 형식으로
+  함께 저장한다. 기능을 도로 끄면 기존 판독기는 새 형식을 읽지 못해 처음부터 시작한다.
+  위치가 초기화되거나 같은 페이지를 다시 처리해도 안전하도록 회수 조건을 앱에서 확인한다.
 
 DB schema·트랜잭션·도메인 SQL과 경보 정책 값은 계속 소비자 소유다. 이 절은 common 단위
 시험만 근거로 하며 소비자 채택·실제 경보 도달·운영 정체 감지는 각 소비자 PR에서 확인한다.

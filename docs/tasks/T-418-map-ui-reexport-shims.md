@@ -1,6 +1,6 @@
 # T-418 map: ui 순수 재수출 shim을 공통 경로 직접 import로
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: 소비자 lint·type-check·단위·build
 - 선행: 없음
@@ -49,7 +49,7 @@ docs/journal.md, docs/resume.md, docs/tasks.md
 
 ## 수용 기준
 
-- [ ] 13개 shim과 `lib/utils.ts`가 없고 `@/components/ui/<그 이름>`·`@/lib/utils` import가 0개다(grep).
+- [x] 13개 shim과 `lib/utils.ts`가 없고 `@/components/ui/<그 이름>`·`@/lib/utils` import가 0개다(grep).
 - [ ] `@kor-travel/ui/tabs-variants`·`@kor-travel/ui/native-select-option`·`@kor-travel/ui/data-table` import가 0개다(없는 하위 경로). 이름을 바꾼 넷의 호출부가 type-check를 통과한다.
 - [ ] lint·type-check·단위·`next build`·`check:dependencies`가 통과한다.
 - [ ] `vendor/`·`common-artifacts.json`·lock이 바뀌지 않았다.
@@ -63,7 +63,13 @@ npm run check:dependencies && npm run lint && npm run type-check && npm test && 
 
 ## evidence
 
-PR의 CI 결과와 지운 파일 수.
+### 2026-12-30 · 로컬 이관
+
+- 관리자 프론트에서 UI 재수출 파일 13개와 `lib/utils.ts`를 삭제했다. 시험을 포함한 46개 파일이 공통 경로에서 직접 가져온다. 스타일을 덧붙이는 래퍼는 유지했다.
+- WSL의 TypeScript 구문 트리로 상대 경로와 별칭을 확인했다. 삭제한 경로와 존재하지 않는 하위 경로 참조는 0개다. 이관 대상 모듈과 관리자 입력에서 가져오는 이름 28개를 로컬 Common 선언 파일에 대조해 `tsc --noEmit`으로 확인했다.
+- Common 의존성과 로컬 UI 산출물을 연결한 별도 Vitest 설정으로 관리자 `components/ui/*.test.tsx` 시험 41건이 통과했다.
+- Map의 ESLint와 React Doctor에서 삭제한 파일의 예외를 없앴다. 검사 스크립트는 앱 전체에 예외 없는 규칙을 적용한다. React Doctor 설정 검사와 의존성 회귀 시험 6건이 통과했다. ESLint 설정 검사는 구문만 확인했다.
+- `NOT_RUN` 대상은 앱 자체의 의존성 검사·전체 lint·type-check·전체 단위 시험·Next.js 빌드와 PR CI다. 공용 패키지 채택과 병행 중이며 이 작업에서는 버전·벤더·잠금 파일을 수정하지 않았다. 앱 통합 검증이 남아 있다.
 
 ## rollback·release 차단 조건
 

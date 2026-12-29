@@ -449,7 +449,7 @@ def _is_prose(masked: str, start: int) -> bool:
     return _PROSE_PREFIX.search(masked[line_start:start]) is not None
 
 
-def scan_file(path: Path, relative: str, token_files: set[str], masked: str | None = None) -> list[dict[str, object]]:
+def scan_file(path: Path, relative: str, token_files: set[str], masked: str | None = None, *, changed_only: bool = False) -> list[dict[str, object]]:
     if masked is None:
         try:
             text = _read_text_preserving_newlines(path)
@@ -459,9 +459,14 @@ def scan_file(path: Path, relative: str, token_files: set[str], masked: str | No
     findings: list[dict[str, object]] = []
     dialogs = _local_confirm_ranges(masked)
     for name, description, pattern in COMPILED_PATTERNS:
-        if name == "P4b" and (path.suffix.lower() != ".css" or relative in token_files):
+        if name == "P4b" and path.suffix.lower() != ".css":
             continue
         for match in pattern.finditer(masked):
+            if name == "P4b" and (not changed_only or relative in token_files):
+                # 한 파일·한 줄 안에도 토큰 정의와 실제 사용 선언이 섞일 수 있다.
+                start = max(masked.rfind(ch, 0, match.start()) for ch in ";{}") + 1
+                if re.match(r"\s*--[\w-]+\s*:", masked[start:match.start()]):
+                    continue
             if match.group() == "confirm(" and any(start <= match.start() < end for start, end in dialogs):
                 continue
             if match.group() == "transition" and _is_prose(masked, match.start()):
@@ -872,7 +877,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _UxArgumentParser(description="공통 UX 금지 패턴을 검사합니다.")
     parser.add_argument("paths", nargs="*", type=Path, help="파일 또는 디렉터리")
     parser.add_argument("--root", type=Path, help="검사할 프런트엔드 루트")
-    parser.add_argument("--token-files", help="P4b raw 색상을 허용할 토큰 파일 목록(쉼표 구분)")
+    parser.add_argument("--token-files", help="변경분 검사에서 P4b 색 변수 선언을 허용할 토큰 파일 목록(쉼표 구분)")
     parser.add_argument("--external-dirs", help="받아 온 외부 코드 폴더 목록(쉼표 구분, --root 기준). 위반을 따로 세고 실패로 하지 않습니다")
     parser.add_argument("--base", help="git diff 기준 커밋; 추가 행만 실패 처리")
     parser.add_argument("--baseline", type=Path, help="기존 위반 건수 JSON")
@@ -917,7 +922,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     masks[path] = _mask_comments_and_backticks(_read_text_preserving_newlines(path), False)
         except (OSError, UnicodeError) as error:
             raise UxLintError("검사 파일을 읽을 수 없습니다") from error
-        findings = [finding for path, relative in files for finding in scan_file(path, relative, token_files, masks[path])]
+        findings = [finding for path, relative in files for finding in scan_file(path, relative, token_files, masks[path], changed_only=bool(args.base))]
         # 일부 파일만 볼 때는 화면의 viewport 선언이 어디 있는지 알 수 없다.
         viewport_cover = not args.root or _covers_viewport(scan_root, masks.values())
         warnings = [

@@ -44,6 +44,13 @@ class ShardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             st.build_plan(IDS, {}, 4)
 
+    def test_no_history_respects_consumer_estimate(self):
+        ids = [f"{file}::{n}" for file, count in zip("abcd", [5, 3, 2, 1]) for n in range(count)]
+        self.assertEqual(st.build_plan(ids, {}, 2), [["a", "d"], ["b", "c"]])
+        self.assertEqual(st.build_plan(ids, {}, 2, default_seconds_per_test=0.7), [["a"], ["b", "c", "d"]])
+        with self.assertRaises(ValueError):
+            st.build_plan(ids, {}, 0)
+
     def test_collected_list_must_match_its_own_summary(self):
         path = self.root / "collected.txt"
         path.write_text(listing(IDS), encoding="utf-8")

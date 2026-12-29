@@ -1,10 +1,16 @@
 # T-507 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: 문서·도구 테스트
 - 선행: T-005
 - 외부 선행: 2026-12 재평가 시점의 공식 버전·peer·소비자 evidence가 필요하다. 미래 결과를 현재 조회로 대신하지 않는다.
+
+## 2026-12-30 조사 결과
+
+[12월 재평가](../plan/reevaluation-2026-12.md)에 공개 자료, 7개 항목의 판정, [월간 확인 절차](../plan/reevaluation-2026-12.md#월간-이미지와-actions-확인)와 앱 8곳의 현행 기준 검사 결과를 기록했다. 아래 9월 및 12월 22일 기록은 당시 계획이다. 현재 airport 예외는 없고 TypeScript 7은 두 린트 도구의 peer 상한 때문에 보류한다. 계정별 Renovate 권한은 확인하지 못했다.
+
+이번 작업은 고정값을 변경하지 않는다. 레지스트리 변경 후의 소비자 재검사, 독립 리뷰 두 건과 변경 기록은 남아 있다. 실제 레지스트리에서 하한과 권고, TypeScript 상한 및 옛 예외의 부재를 [회귀 시험](../../tests/test_check_versions.py)으로 확인했다.
 
 ## 목표
 

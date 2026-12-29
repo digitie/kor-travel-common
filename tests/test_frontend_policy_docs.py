@@ -20,6 +20,12 @@ class FrontendPolicyDocsTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "tools").mkdir()
         shutil.copy2(SCRIPT, self.root / "tools/sync_frontend_policy.mjs")
+        for name in ["sync_package_policy.mjs", "check_package_peers.mjs"]:
+            shutil.copy2(SCRIPT.with_name(name), self.root / "tools" / name)
+        for package in ("ui", "tokens", "toast"):
+            folder = self.root / "packages" / package
+            folder.mkdir(parents=True)
+            shutil.copy2(SCRIPT.parents[1] / "packages" / package / "package.json", folder)
         self.document = self.root / "docs/standards/frontend-libraries.md"
         self.document.parent.mkdir(parents=True)
         self.document.write_text("앞 설명\n" + START + "\n검토 중\n" + END + "\n뒤 설명\n", encoding="utf-8")
@@ -101,6 +107,22 @@ class FrontendPolicyDocsTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(output.exists())
                 self.assertEqual(self.document.read_text(), document)
+
+    def test_other_versions_do_not_change_package_policies(self):
+        def files():
+            return {f: f.read_bytes() for f in (self.root / "packages").glob("*/*")}
+        self.assertEqual(self.run_generator().returncode, 0)
+        before = files()
+        for name in ("vworld-map-web", "new-library"):
+            self.registry["axes"][name] = {"ecosystem": "npm", "recommended": "1.0.1"}
+            self.registry["frontendPolicy"]["packages"].append(name)
+            self.save_registry()
+            self.assertEqual(self.run_generator().returncode, 0)
+            self.assertEqual(before, files())
+        self.registry["axes"]["vworld-map-web"]["recommended"] = "1.0.2"
+        self.save_registry()
+        self.assertEqual(self.run_generator().returncode, 0)
+        self.assertEqual(before, files())
 
     def test_registry_change_requires_json_and_document_regeneration(self):
         first = self.run_generator()

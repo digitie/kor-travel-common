@@ -55,3 +55,11 @@ it("DagsterLogControls 오류 로그 토글은 눌림 스타일이 있는 outlin
   render(<Button variant="ghost" aria-pressed>켜짐</Button>);
   expect(screen.getByRole("button", { name: "켜짐" })).toHaveClass("aria-pressed:bg-accent");
 });
+
+it("연한 위험 단추는 바탕 농도를 유지하고 테두리로 올림과 누름을 알린다", () => {
+  const classes = buttonVariants({ variant: "destructive" }).split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining([
+    "bg-destructive/10", "text-destructive", "hover:border-current", "active:border-current",
+  ]));
+  expect(classes.filter(name => /^(?:dark:|hover:|active:).*bg-destructive/.test(name))).toEqual([]);
+});

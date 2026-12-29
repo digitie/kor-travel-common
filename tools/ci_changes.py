@@ -14,9 +14,13 @@ from __future__ import annotations
 
 import argparse
 import os
-from pathlib import Path
 import re
-import subprocess
+import sys
+from pathlib import Path
+
+# CI의 python -I는 스크립트 디렉터리를 검색 경로에 넣지 않는다.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ci_changed_paths import changed
 
 RULES = {
     # sync_frontend_policy.mjs는 docs/standards를, UI 시험과 생성기는 Python의 ops 자료와 admin_roles.py를 읽는다.
@@ -45,7 +49,7 @@ RULES = {
     ),
 }
 # 범위와 통과를 정하는 도구. 바뀌면 그 판정을 믿지 않고 모두 돌린다.
-JUDGES = {"tools/ci_changes.py", "tools/gate.py", "tools/policy.py"}
+JUDGES = {"tools/ci_changed_paths.py", "tools/ci_changes.py", "tools/gate.py", "tools/policy.py"}
 
 
 def matches(pattern: str, path: str) -> bool:
@@ -66,13 +70,6 @@ def decide(paths: list[str]) -> dict[str, bool]:
     if not paths or JUDGES & set(paths):
         return dict.fromkeys(RULES, True)
     return {name: any(needed(rules, path) for path in paths) for name, rules in RULES.items()}
-
-
-def changed(base: str, root: Path = Path(".")) -> list[str]:
-    # 이름을 바꾼 파일은 옛 경로와 새 경로를 모두 본다.
-    out = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"], cwd=root, check=True,
-                         capture_output=True, encoding="utf-8").stdout
-    return [path for path in out.split("\0") if path]
 
 
 def main(argv: list[str] | None = None) -> int:

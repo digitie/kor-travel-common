@@ -1,6 +1,6 @@
 # 소비 저장소 채택 Runbook (consumer adoption)
 
-이 문서는 소비 저장소(kor-travel-*, pinvi)가 common의 패키지·규칙·CI 템플릿을 채택하거나 버전을 올릴 때의 표준 절차 정본이다(브리프 D-10·D-11·D-16·D-19·D-21·D-24·D-25, ADR-010). 확정 task는 T-007(문서 초기판)이며, 패키지 실물(T-101·T-201·T-302)과 매니페스트 스키마(T-011), 기준선 템플릿(T-108)이 생기면 명령·필드명을 대조해 확정한다. 마지막 갱신 2026-09-06.
+이 문서는 소비 저장소(kor-travel-*, pinvi)가 common의 패키지·규칙·CI 템플릿을 채택하거나 버전을 올릴 때의 표준 절차 정본이다(브리프 D-10·D-11·D-16·D-19·D-21·D-24·D-25, ADR-010). 확정 task는 T-007(문서 초기판)이며, 패키지 실물(T-101·T-201·T-302)과 매니페스트 스키마(T-011), 기준선 템플릿(T-108)은 아래 해당 절을 따른다. 마지막 갱신 2026-12-30.
 
 앱별 특이사항은 이 문서에 쓰지 않고 §10의 링크로만 가리킨다. common 쪽 작업 절차는 [agent workflow](agent-workflow.md), 버전 발행은 [release](release.md), 계약의 정본은 [standards](../standards/README.md)다. 명령은 bash 기준이며 Git Bash에서 동일하다.
 
@@ -152,7 +152,26 @@ Tailwind가 없는 앱은 `next build` 후 `.next/static/css/*.css`를 같은 �
 | 완료 조건 | 값 무변경 단계는 픽셀 diff 0. 컴포넌트 교체 단계는 의도한 차이 목록과 스크린샷 쌍 |
 | 실행 불가 | 브라우저를 띄울 수 없으면 `NOT_RUN(사유)`로 적고 task를 `DONE`으로 바꾸지 않는다(D-25) |
 
-캡처·비교 명령의 인자는 템플릿 파일 머리 주석이 정본이다(T-108 산출). 실행 결과 요약(폭별 diff 픽셀 수·스크린샷 저장 위치·commit)을 PR 본문 §5 evidence에 적는다.
+### 6폭 기준선 캡처
+
+1. 채택 전 커밋과 [시험 경로](../../templates/consumer-adoption-checklist.md#6폭-기준선-경로)를 기록한다. 같은 시험 데이터, 언어, 글꼴, 브라우저 버전과 테마를 유지한다. 실제 계정이나 운영 데이터는 넣지 않는다.
+2. [시험](../../templates/playwright.baseline.ts)과 [설정](../../templates/playwright.baseline.config.ts)을 같은 디렉터리에 둔다. 앱에 Playwright가 없으면 의존성을 설치한 common 루트에서 앱의 로컬 시험 서버를 가리킨다. Chromium이 없는 환경은 해당 Playwright의 `npx playwright install chromium`을 먼저 실행한다.
+3. 실행 디렉터리의 `.gitignore`에 `.kt-baseline/`과 `test-results/`를 넣는다. 로그인이 필요하면 앱이 준비한 시험 계정의 상태 파일을 저장소 밖에 두고 `KT_BASELINE_STORAGE_STATE`에 절대 경로를 준다. 파일과 인증 정보는 공유하지 않는다.
+
+```bash
+export KT_BASELINE_URL=http://127.0.0.1:3000
+export KT_BASELINE_ROUTES=/admin,/ops
+export KT_BASELINE_DIR=.kt-baseline/before
+npx playwright test --config templates/playwright.baseline.config.ts
+
+# 앱을 변경하고 같은 주소에서 다시 띄운다. 완료본이 기준선을 덮지 않게 한다.
+KT_BASELINE_DIR=.kt-baseline/after npx playwright test --config templates/playwright.baseline.config.ts
+KT_BASELINE_MODE=compare npx playwright test --config templates/playwright.baseline.config.ts
+```
+
+기본 경로는 `/`이고 파일명은 `root-320.png`처럼 경로와 폭을 합친다. 경로가 같은 파일명으로 바뀌면 디렉터리를 나눠 실행한다. 각 화면의 실제 내용이 준비됐는지 확인한다. 로그인으로 돌아갔거나 빈 로딩 화면이라면 해당 그림으로 통과를 판정하지 않는다.
+
+비교가 실패하면 다음 실행 전에 `test-results/kt-baseline/`의 차이 그림을 보관한다. [PR 본문](../../templates/consumer-pr.md)에 전후 커밋, 경로, 폭별 픽셀 차이와 전후 그림을 첨부한다. 차이는 0이어야 하며, 의도한 변경은 달라진 부분과 이유를 각각 설명한다. PNG는 저장소에 커밋하지 않으므로 D-24 파일 상한에 포함하지 않는다. 실행하지 못한 폭은 `NOT_RUN(사유)`로 남긴다. 설명할 수 없는 차이는 수정 후 재검사하고, 되돌릴 때는 §8에 따라 원복한 뒤 같은 기준선과 다시 비교한다.
 
 ## 6. 검증 사다리(소비자 측)
 

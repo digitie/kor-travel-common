@@ -1,6 +1,6 @@
 # T-025 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P1
 - Gate: 패키지 빌드·tarball 설치·2인 리뷰
 - 선행: T-023, T-024
@@ -49,9 +49,9 @@ docs/standards/frontend-libraries.md, CHANGELOG.md, docs/journal.md, docs/integr
 
 ## 수용 기준
 
-- [ ] 시험: `versions.json`의 `vworld-map-web` 축만 바꾸고 생성·pack했을 때, 그리고 새 패키지 축을 하나 더했을 때, `ui`·`tokens`·`toast` tarball의 SHA-256이 바꾸기 전과 같다.
+- [x] 시험: `versions.json`의 `vworld-map-web` 축만 바꾸고 생성·pack했을 때, 그리고 새 패키지 축을 하나 더했을 때, `ui`·`tokens`·`toast` tarball의 SHA-256이 바꾸기 전과 같다.
 - [ ] 시험: 일곱 소비자 프론트의 `check:dependencies` 명령 줄이 새 tarball에서 수정 없이 통과한다(또는 이관 절에 정확한 교체 줄이 있고 그 줄이 통과한다).
-- [ ] 시험: 새 tarball의 내장 검사가, 중앙 정책에는 있지만 그 패키지와 무관한 의존성의 버전 차이를 실패시키지 않는다. 자기 peer 위반은 실패시킨다.
+- [x] 시험: 새 tarball의 내장 검사가, 중앙 정책에는 있지만 그 패키지와 무관한 의존성의 버전 차이를 실패시키지 않는다. 자기 peer 위반은 실패시킨다.
 - [ ] `npm run build --workspaces`·`npm test --workspaces`·`npm run check:policy`가 통과하고 PR head와 main push artifact의 tarball SHA-256이 같다.
 - [ ] 동결 PR 본문에 외부 선행의 각 항목(T-424·T-474 병합, T-467·T-436 병합 또는 당일 재vendor 확인, Map의 T-417 또는 T-419, geo·concierge 공지)의 상태와 근거 링크가 있다.
 - [ ] 세 패키지의 새 버전이 `ui` 0.2.2·`tokens` 0.1.3·`toast` 0.1.2이고 CHANGELOG에 `### Breaking` 절이 없다.
@@ -72,3 +72,17 @@ npm pack --workspace packages/ui --workspace packages/tokens --workspace package
 
 - 동결 전이면 source PR revert. 동결 뒤에는 버전을 내리지 않고 다음 patch로 고친다.
 - 일곱 명령 줄 가운데 하나라도 이관 절 없이 실패하면 병합하지 않는다.
+
+## 2026-12-30 구현
+
+UI·tokens·toast 1.17.0 후보에 포함했다. 기존 패키지의 경로와 명령은 유지한다. 사용자가 고정한 중앙 검사기를 계속 실행해야 임의 버전·Radix·소스 규칙과 전체 원장까지 검사된다. 패키지 안의 검사는 이름과 버전, 자기 peer, 직접 사용하는 배포물의 경로와 무결성을 확인한다.
+
+`node tools/sync_frontend_policy.mjs`로 분리된 사본을 생성한다. 독립 디렉터리에 빌드 결과를 복사하고 각 패키지에서 `npm pack --ignore-scripts`를 실행했다. vworld-map-web 버전만 바꾼 경우와 새 패키지 축을 더한 경우 모두 세 파일의 SHA-256이 유지됐다. 세 패키지에서 중앙 정책을 제외한 뒤에도 자체 peer 오류와 위조된 설치 파일을 거부하는 회귀 검사를 추가했다.
+
+## 2026-12-30 구현 검증
+
+세 패키지의 내장 검사는 자기 식별자와 직접 peer만 읽는다. CLI 인자는 유지한다. 중앙 검사기는 전체 버전과 소스 import를 확인한다. 앱 쪽에서는 중앙 검사를 필수 검사로 연결한다.
+
+- 임시 복제에서 지도 라이브러리 버전 변경과 무관한 새 의존성 추가를 따로 적용하고 정책을 생성했다. 두 실험에서 세 패키지의 압축 파일이 각각 변경 전과 동일했다.
+- 루트와 workspace, 잘못된 무결성, 안쪽 React가 peer를 가리는 경우를 시험했다.
+- 배포본은 main 검사에서 생성된 세 파일로만 확정한다. 동결 커밋과 앱별 채택은 [T-536](T-536-shared-contracts.md)에서 이어서 확인한다.
