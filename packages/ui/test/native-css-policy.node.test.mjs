@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import policy from "../dependency-policy.json" with { type: "json" };
+import policy from "../../../frontend-dependencies.json" with { type: "json" };
 
 const prepare = new URL("../smoke/prepare-lock.mjs", import.meta.url);
 const version = policy.versions.lightningcss;

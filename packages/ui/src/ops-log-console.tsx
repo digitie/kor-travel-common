@@ -300,7 +300,8 @@ function Filters({
             }}
             onChange={onSearch}
           />
-          {query.q ? (
+          <kbd aria-hidden={Boolean(query.q)}>Ctrl /</kbd>
+          {query.q && (
             <button
               type="button"
               className="icon"
@@ -312,8 +313,6 @@ function Filters({
             >
               <X />
             </button>
-          ) : (
-            <kbd>Ctrl /</kbd>
           )}
         </div>
         <label>

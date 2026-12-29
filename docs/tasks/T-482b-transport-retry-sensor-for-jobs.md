@@ -1,6 +1,6 @@
 # T-482b transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: 소비자 CI(backend)·배포 뒤 sensor 확인
 - 선행: 없음
@@ -46,7 +46,7 @@ backend/tests/**
 
 ## 수용 기준
 
-- [ ] 인프라 재시도 sensor가 1개이고 그 sensor의 대상 job이 바꾸기 전 3개와 같다(시험).
+- [x] 인프라 재시도 sensor가 1개이고 그 sensor의 대상 job이 바꾸기 전 3개와 같다(시험).
 - [ ] `backend` job이 통과한다.
 - [ ] 배포 뒤 옛 sensor가 목록에 없다. 확인하지 못하면 `NOT_RUN(배포)`.
 
@@ -58,7 +58,11 @@ cd backend && uv sync --locked --extra dev && uv run pytest -q
 
 ## evidence
 
-PR의 CI 결과와 배포 뒤 기록.
+2026-12-30 Ubuntu-26.04 WSL2 ext4, Transport 가상환경과 로컬 Common 소스로 확인했다.
+
+- `transport_infra_retry` 한 개가 `realtime_collection_job`, `rest_area_reference_collection_job`, `rest_area_food_collection_job`을 대상으로 한다. 각 작업의 기존 실행 상한과 재시도 정책, RUNNING 기본 상태, 60초 최소 간격을 유지한다.
+- `backend`에서 `KOR_TRAVEL_TRANSPORT_TEST_SQLITE_TEMP=1 python -m pytest -q tests/test_{dagster_definitions,job_runtime_priority,dagster_runtime,common_recovery_adoption,rest_area_menu_recommendations}.py`를 실행해 174개가 통과했다. 로컬 Dagster 인스턴스에서 세 작업 실패를 함께 기록한 뒤 tick마다 한 건씩 순서대로 요청하고 이후 추가 요청이 없음을 확인했다.
+- `NOT_RUN(전체 backend CI)`, `NOT_RUN(배포)`. 배포 뒤 기존 작업별 센서 3개가 목록에서 사라졌는지 확인해야 한다.
 
 ## rollback·release 차단 조건
 

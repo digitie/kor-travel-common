@@ -5,7 +5,7 @@
 // Modified: 2026-12-25 — 앱의 끌기 손잡이를 `ignore`로 받고, 펼치지 않는 시트도 쓴다.
 "use client";
 
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 const DECIDE = 6;
 /**
@@ -261,4 +261,30 @@ export function useSheetSwipe({ sheet, scrollSelector, enabled, onClose, ignore,
     };
   }, [sheet, enabled, scrollSelector]);
   return swiping;
+}
+
+export interface DetailSheetSwipeOptions {
+  enabled: boolean;
+  expanded: boolean;
+  fullHeight: (sheet: HTMLElement) => number;
+  onExpandedChange: (expanded: boolean) => void;
+  onClose: () => void;
+}
+
+/**
+ * 본문까지 손가락으로 미는 상세 화면에서만 쓴다. 반환값을 DetailSheet에 펼쳐 준다.
+ * 머리글과 손잡이의 포인터가 같은 손짓을 먼저 끝내도 높이나 닫기 단계는 한 번만 바꾼다.
+ */
+export function useDetailSheetSwipe({ enabled, expanded, fullHeight, onExpandedChange, onClose }: DetailSheetSwipeOptions) {
+  const [sheet, ref] = useState<HTMLElement | null>(null);
+  const swiping = useSheetSwipe({
+    sheet, scrollSelector: '[data-slot="detail-sheet-body"]', enabled, expanded, onClose,
+    fullHeight: () => sheet ? fullHeight(sheet) : window.innerHeight,
+    onExpand: () => onExpandedChange(true),
+  });
+  return {
+    ref, expanded,
+    onExpandedChange: (next: boolean) => { if (!swiping.current) onExpandedChange(next); },
+    onClose: () => { if (!swiping.current) onClose(); },
+  };
 }

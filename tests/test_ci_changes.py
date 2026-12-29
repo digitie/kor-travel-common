@@ -28,6 +28,7 @@ class ChangesTests(unittest.TestCase):
             "packages/py/kor-travel-common/src/kortravelcommon/ops/redaction.json": "frontend python",
             "packages/py/kor-travel-common/src/kortravelcommon/admin_roles.py": "frontend python",
             "tools/policy.py": "frontend python selftest", "tools/ci_changes.py": "frontend python selftest",
+            "tools/ci_changed_paths.py": "frontend python selftest",
             "tools/gate.py": "frontend python selftest", ".github/actions/gate/action.yml": "frontend python selftest",
             "tools/shard_tests.py": "selftest", "packages/tokens/tokens.css": "frontend selftest", "docs/줄\n바꿈.md": "", "tools/check_node_toolchain.mjs": "frontend selftest", "tests/test_gate.py": "",
             "tests/fixtures/policy/policy.toml": "frontend selftest", ".nvmrc": "frontend python selftest",
@@ -77,6 +78,19 @@ class ChangesTests(unittest.TestCase):
     def test_one_relevant_file_is_enough_and_unknown_diff_runs_all(self):
         self.assertTrue(ci_changes.decide(["docs/a.md", "packages/ui/src/index.ts"])["frontend"])
         self.assertTrue(all(ci_changes.decide([]).values()))
+
+    def test_changed_preserves_path_bytes_and_explicit_head(self):
+        names = ["src/한글\t파일.ts", "docs/줄\n바꿈", "src/이름\r\n끝"]
+        raw = ("\0".join(names) + "\0").encode()
+        with mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout=raw)) as run:
+            self.assertEqual(ci_changes.changed("base", ROOT, head="tip"), names)
+        self.assertEqual(run.call_args.args[0][-3:], ["base", "tip", "--"])
+        self.assertEqual(run.call_args.kwargs["cwd"], ROOT)
+
+    def test_empty_diff_is_distinct_from_a_missing_parent(self):
+        self.assertEqual(ci_changes.changed("HEAD", ROOT, head="HEAD"), [])
+        with self.assertRaises(subprocess.CalledProcessError):
+            ci_changes.changed("HEAD", ROOT, head="no-such-ref")
 
     def test_rename_out_of_a_package_still_counts(self):
         with TemporaryDirectory() as folder:

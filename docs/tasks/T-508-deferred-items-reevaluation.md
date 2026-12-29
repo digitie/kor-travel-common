@@ -1,6 +1,6 @@
 # T-508 보류 항목 재평가(api-client-core·pagination 코덱·VirtualTable 흡수·ConfirmDialog API·토스트·전면 레지스트리)
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: 2인 리뷰
 - 선행: T-213, T-310
@@ -67,7 +67,16 @@ python3 -B -X utf8 tools/validate_plan.py
 
 ## evidence
 
-- 재평가 문서 §"수집 로그"(명령·출력 요약·체크아웃 SHA·실행일)와 리뷰 report·evidence 2파일.
+### 2026-12-30 재평가 초안
+
+- [여덟 소비 앱의 소스 대조와 여섯 판정안](../plan/deferred-items-reevaluation.md)에 커밋, 조사 범위, 시험 결과와 미검증 부분을 기록했다. Geo 표 엔진 추가 이관은 폐기, 나머지 다섯 항목은 계속 보류하는 안이다.
+- 기존 API 중 공용 표와 확인 창 네 방식, 선택형 Toast, 운영 화면의 `CursorCodec`을 확인했다. T-211에서 구현하지 않기로 한 `ui_drift.py`의 검사는 추적 파일 검색으로 보완했다. 설치본이나 과거 이력에서 발생한 우회 횟수는 알 수 없다.
+- UI 계약과 백엔드 계약의 독립 리뷰 2건과 검토 결과 반영이 남았다. 신규 패키지나 배포 변경을 제안하지 않는다.
+- 문서 링크 검사를 통과했다. 작업 계획 검사는 Common 기준 커밋 `b6682f9`에 T-508 상세 문서 변경만 적용해 확인했다. 공용 UI 79건, Toast 4건, Python 운영 로그·기본 기능 116건을 검증했다. 명령과 범위는 재평가 문서의 수집 로그에 기록했다.
+
+### 리뷰 때 추가할 근거
+
+- UI와 백엔드의 검토 보고서와 독립 리뷰 원본 2건.
 - `docs/journal.md` 최신 항목에 NOT_RUN 목록·도구 버전.
 
 ## rollback 또는 release 차단 조건

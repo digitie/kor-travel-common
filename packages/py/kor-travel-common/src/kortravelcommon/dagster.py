@@ -10,6 +10,11 @@
   콜백이 slot을 쥐고 있으면 다음 tick은 즉시 `DeadlineExceeded`로 실패한다(겹쳐 실행하지
   않는다). 끊긴 콜백 thread는 종료되지 않으므로 콜백은 자체 statement/lock timeout을 둔다.
   Dagster의 sensor 평가 상한(기본 60초)보다 작게 잡는다.
+- `with_consumer_cursor=True`: 마지막 인자로 `ReconcileTick(clock, consumer_cursor)`을
+  전달한다. 예산이 있으면 `reconcile(context, remaining, tick)`, 없으면
+  `reconcile(context, tick)`이다. 회수 건수만 반환하면 위치를 유지한다. 위치를 바꾸려면
+  `(건수, 새 위치)`를 반환한다. 위치는 1024자 이하의 비밀이 없는 문자열 또는 None(초기화)이다.
+  기존 `stall:` 시계는 첫 tick에 읽는다. 콜백은 cursor를 직접 읽거나 변경하지 않는다.
 - `on_stall`: 켜면 콜백 예외로 tick을 실패시키지 않고 `context.log`에 남긴 뒤 정체 시계
   (`kortravelcommon.stall`)에 기록한다. 시계는 sensor cursor에 두며 모든 반환 경로에서
   cursor를 커밋한다. 실패 서명은 예외 형식 이름과 SQLSTATE뿐이다(원문 message 제외).
@@ -104,6 +109,8 @@ _FAILURE_SCAN_LIMIT = 100
 _FAILURE_CURSOR_PREFIX = "failures:"
 _STEP_CURSOR_PREFIX = "steps:"
 _STALL_CURSOR_PREFIX = "stall:"
+_RECONCILE_CURSOR_PREFIX = "reconcile-v1:"
+_MAX_CONSUMER_CURSOR_CHARS = 1024
 
 
 def _encode_failure_cursor(storage_id: int) -> str:
@@ -698,35 +705,63 @@ def _encode_stall(clock: StallClock | None) -> str:
     return _STALL_CURSOR_PREFIX + json.dumps(payload, separators=(",", ":"))
 
 
-def _decode_stall(context: Any) -> StallClock | None:
+@dataclass(frozen=True)
+class ReconcileTick:
+    """이전 tick까지의 정체 시계와 마지막으로 저장한 소비자 위치."""
+
+    clock: StallClock | None
+    consumer_cursor: str | None
+
+
+def _consumer_cursor(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > _MAX_CONSUMER_CURSOR_CHARS:
+        raise ValueError("소비자 cursor는 1024자 이하의 문자열 또는 None이어야 합니다.")
+    return value
+
+
+def _decode_tick(context: Any, with_consumer_cursor: bool) -> ReconcileTick:
     cursor = context.cursor
     if not cursor:
-        return None
+        return ReconcileTick(None, None)
     try:
-        if not cursor.startswith(_STALL_CURSOR_PREFIX):
-            raise ValueError("정체 시계 cursor 접두가 아닙니다.")
-        payload = json.loads(cursor[len(_STALL_CURSOR_PREFIX) :])
-        return None if payload is None else StallClock.from_dict(payload)
+        position = None
+        if cursor.startswith(_STALL_CURSOR_PREFIX):
+            payload = json.loads(cursor[len(_STALL_CURSOR_PREFIX) :])
+        elif with_consumer_cursor and cursor.startswith(_RECONCILE_CURSOR_PREFIX):
+            state = json.loads(cursor[len(_RECONCILE_CURSOR_PREFIX) :])
+            if not isinstance(state, dict) or state.keys() != {"clock", "consumer_cursor"}:
+                raise ValueError
+            payload = state["clock"]
+            position = _consumer_cursor(state["consumer_cursor"])
+        else:
+            raise ValueError
+        clock = None if payload is None else StallClock.from_dict(payload)
+        return ReconcileTick(clock, position)
     except Exception:
         # 거대 정수(OverflowError)·깊은 중첩(RecursionError)도 sensor를 멈추지 않게 한다.
         context.log.warning("정체 시계 cursor가 유효하지 않아 새로 시작합니다.")
-        return None
+        return ReconcileTick(None, None)
 
 
 def reconciliation_sensor(
     *,
     name: str,
-    reconcile: Callable[..., int],
+    reconcile: Callable[..., int | tuple[int, str | None]],
     required_resource_keys: set[str],
     budget_seconds: float | None = None,
     on_stall: Callable[[Any, StallClock], None] | None = None,
     stall_after_seconds: float = 900,
     realert_after_seconds: float = 3600,
+    with_consumer_cursor: bool = False,
 ):
     """새 작업 예약과 독립적으로 앱이 소유한 stale lease 회수 콜백을 실행한다.
 
-    budget_seconds·on_stall의 의미는 모듈 docstring을 따른다. 둘 다 생략하면 기존과 같다.
+    budget_seconds·on_stall·with_consumer_cursor의 의미는 모듈 docstring을 따른다.
     """
+    if not isinstance(with_consumer_cursor, bool):
+        raise ValueError("with_consumer_cursor는 불리언이어야 합니다.")
     if budget_seconds is not None and (
         isinstance(budget_seconds, bool)
         or not isinstance(budget_seconds, (int, float))
@@ -740,16 +775,24 @@ def reconciliation_sensor(
         StallClock(key=name, first_failed_at=0, last_failure="")
     slots = threading.BoundedSemaphore(1) if budget_seconds is not None else None
 
-    def run_reconcile(context) -> int:
+    def encode(clock: StallClock | None, position: str | None) -> str:
+        if not with_consumer_cursor:
+            return _encode_stall(clock)
+        state = {"clock": clock.to_dict() if clock else None, "consumer_cursor": position}
+        return _RECONCILE_CURSOR_PREFIX + json.dumps(state, separators=(",", ":"))
+
+    def run_reconcile(context, *args: ReconcileTick) -> int | tuple[int, str | None]:
         if budget_seconds is None:
-            return reconcile(context)
+            return reconcile(context, *args)
         deadline = monotonic() + budget_seconds
 
         def remaining() -> float:
             return max(0.0, deadline - monotonic())
 
         return call_with_deadline(
-            lambda: reconcile(context, remaining), timeout_seconds=budget_seconds, slots=slots
+            lambda: reconcile(context, remaining, *args),
+            timeout_seconds=budget_seconds,
+            slots=slots,
         )
 
     @sensor(
@@ -759,14 +802,25 @@ def reconciliation_sensor(
         default_status=DefaultSensorStatus.RUNNING,
     )
     def reconcile_tick(context):
-        if on_stall is None:
+        if on_stall is None and not with_consumer_cursor:
             recovered = run_reconcile(context)
             context.log.info("중단된 실행 기록 회수: %s", recovered)
             return SkipReason(f"중단된 실행 기록 {recovered}건 회수")
-        clock = _decode_stall(context)
+        tick = _decode_tick(context, with_consumer_cursor)
+        clock, position = tick.clock, tick.consumer_cursor
         try:
-            recovered = run_reconcile(context)
+            if not with_consumer_cursor:
+                recovered = run_reconcile(context)
+            else:
+                recovered = run_reconcile(context, tick)
+                if isinstance(recovered, tuple):
+                    recovered, next_position = recovered
+                    position = _consumer_cursor(next_position)
+                if type(recovered) is not int or recovered < 0:
+                    raise ValueError("회수 건수는 0 이상의 정수여야 합니다.")
         except Exception as exc:
+            if on_stall is None:
+                raise
             signature = _failure_signature(exc)
             context.log.exception("회수 콜백 실패를 정체 시계에 기록합니다: %s", signature)
             now = wall_clock()
@@ -784,13 +838,14 @@ def reconciliation_sensor(
                 else:
                     clock = mark_alerted(clock, now)
             return SensorResult(
-                skip_reason=f"회수 실패 기록: {signature}", cursor=_encode_stall(clock)
+                skip_reason=f"회수 실패 기록: {signature}",
+                cursor=encode(clock, tick.consumer_cursor),
             )
         if clock is not None:
             context.log.info("회수 콜백 성공으로 정체 시계를 지웁니다: %s", clock.last_failure)
         context.log.info("중단된 실행 기록 회수: %s", recovered)
         return SensorResult(
-            skip_reason=f"중단된 실행 기록 {recovered}건 회수", cursor=_encode_stall(None)
+            skip_reason=f"중단된 실행 기록 {recovered}건 회수", cursor=encode(None, position)
         )
 
     return reconcile_tick

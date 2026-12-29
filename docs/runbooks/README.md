@@ -8,6 +8,7 @@
 |---|---|---|
 | [agent workflow](agent-workflow.md) | branch 생성, 구현 검증, 2인 리뷰, PR, merge를 수행할 때 | branch/worktree, CodeGraph, gate, 독립 적대적 리뷰, 보안 감사, 정리 |
 | [documentation maintenance](documentation-maintenance.md) | 문서·ADR·task·review를 만들거나 이동할 때 | 정본 관계, 갱신 조건, 누적 기록, link 검증 |
+| [분기별 소비자 감사](quarterly-drift-audit.md) | 분기 마감과 소비자 핀 검토 | 8개 앱의 버전·예외·기준선과 provider 차이 확인, 조사 기준 커밋 기록 |
 | [consumer adoption](consumer-adoption.md) | 소비 저장소(kor-travel-*, pinvi)에 common 패키지·규약을 도입하거나 버전을 올릴 때 | 이관 순서, 검증 계층, 되돌리기, 소비자 PR 본문 |
 | [branch protection](branch-protection.md) | required check·GitHub ruleset 설정을 검토할 때 | 실제 check 이름·PR 필수·linear history·변경 검증 |
 | [CI policy와 gate](ci-gate.md) | 앱의 정책 검사를 한 job으로 묶거나 필수 검사를 `gate`로 옮길 때 | 옮기는 순서, 설정 예, 되돌리기 |

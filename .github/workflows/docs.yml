@@ -65,6 +65,7 @@ jobs:
           python -B -X utf8 tools/check_spdx.py
       - name: 문서·계획·회귀 검사
         run: |
+          python -B -X utf8 tools/collect_manifests.py --input templates/manifests --check
           python -B -X utf8 tools/validate_document_links.py
           python -B -X utf8 tools/validate_plan.py
           python -B -X utf8 -m unittest discover -s tests -p 'test_*.py'
@@ -140,6 +141,7 @@ jobs:
           npm run test:toolchain
       - name: Windows·Ubuntu 도구 검증
         run: |
+          python -B -X utf8 tools/collect_manifests.py --input templates/manifests --check
           python -B -X utf8 tools/validate_document_links.py
           python -B -X utf8 tools/validate_plan.py
           python -B -X utf8 -m unittest discover -s tests -p 'test_*.py'
@@ -267,6 +269,8 @@ jobs:
             await browser.close();
           }
           NODE
+      - name: 시각 기준선 6폭 캡처·일치·불일치 확인
+        run: node tests/playwright-baseline.mjs
       - name: tokens 패키지 빌드·검사·테스트
         run: |
           npm run lint --if-present --workspace packages/tokens

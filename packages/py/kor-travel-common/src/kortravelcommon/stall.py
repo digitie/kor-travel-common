@@ -21,6 +21,7 @@
 
 import math
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 MAX_KEY_CHARS = 200
@@ -123,3 +124,14 @@ def due_alert(
 
 def mark_alerted(clock: StallClock, now: float) -> StallClock:
     return replace(clock, alerted_at=now)
+
+
+def format_stall_alert(event: str, clock: StallClock, now: float) -> str:
+    """정체 시작 시각과 경과 시간, 실패 서명을 한 줄로 만든다."""
+    first = datetime.fromtimestamp(clock.first_failed_at, UTC).isoformat()
+    elapsed = max(0, int(_instant(now, "now") - clock.first_failed_at))
+    line = (
+        f"{event} key={clock.key} first_failed_at={first} "
+        f"stalled_seconds={elapsed} last_failure={clock.last_failure}"
+    )
+    return " ".join(line.splitlines())

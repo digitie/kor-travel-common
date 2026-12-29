@@ -111,10 +111,16 @@ function usePanelFocus(
   initialFocus: DetailSheetProps["initialFocus"], finalFocus: DetailSheetProps["finalFocus"],
 ) {
   const focus = useDialogFocusReturn({ initialFocus, finalFocus });
+  const opened = useRef(false);
   const enter = useEffectEvent(() => {
     const event = new Event("focus", { cancelable: true });
-    // 패널 안에서 대상을 바꿨으면 처음 연 곳을 그대로 기억한다.
-    if (!panel.current?.contains(document.activeElement)) focus.onOpenAutoFocus(event);
+    // 내부 버튼이 새 내용으로 교체되면 브라우저가 먼저 초점을 body로 옮긴다.
+    // 지도에서 다른 버튼을 직접 누른 경우에만 돌아갈 곳을 바꾼다.
+    const active = document.activeElement;
+    if (!opened.current || (active && active !== document.body && !panel.current?.contains(active))) {
+      focus.onOpenAutoFocus(event);
+      opened.current = true;
+    }
     if (!event.defaultPrevented) (initialFocus?.current ?? panel.current)?.focus({ preventScroll: true });
   });
   const leave = useEffectEvent(() => focus.onCloseAutoFocus(new Event("focus", { cancelable: true })));

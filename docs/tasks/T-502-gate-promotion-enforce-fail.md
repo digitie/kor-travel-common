@@ -96,7 +96,7 @@ python3 -B -X utf8 tools/validate_plan.py
 
 - [x] `check_versions`가 workflow의 여러 줄 문자열, constraints 파일, `.nvmrc`를 읽게 한다.
 - [x] `ux_lint`가 앱의 `confirm()`, 설명 글의 `transition`, radius 토큰에서 계산한 값을 위반으로 세지 않게 한다.
-- [ ] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
+- [x] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
 - [x] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다. 세 앱의 main CI에서 `policy / check`의 "공통 적용"이 도는 것을 확인했다.
 - [x] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
 - [ ] forest가 다음 채택 PR에서 common 커밋을 올린 뒤, `warn`으로 두 번 이어서 통과하면 `fail`로 올린다.
@@ -108,3 +108,7 @@ python3 -B -X utf8 tools/validate_plan.py
 | forest | `report` → `warn` | [`e32514ff`](https://github.com/digitie/kor-travel-forest/actions/runs/51830065641) | [`9805aca1`](https://github.com/digitie/kor-travel-forest/actions/runs/51832934283) | NOT_RUN(앱의 다음 채택 PR) |
 
 두 커밋은 내용이 다르고, 사이의 [`c09d5e3d`](https://github.com/digitie/kor-travel-forest/actions/runs/51831640245)도 통과했다. 세 실행 모두 잠금 파일 세 개에서 막을 것이 0이다. `9805aca1`의 세 잠금 파일은 `--mode fail`로도 통과했고, 화면 규칙의 전체 검사는 색을 정하는 파일에서만 나온다.
+
+## 2026-12-30 색 선언 검사
+
+전체 검사에서는 CSS 사용자 지정 속성의 정의만 제외한다. 변경분 검사는 등록한 토큰 파일의 정의에만 이 예외를 적용한다. 같은 파일이나 줄에 있는 실제 화면의 색 사용은 계속 검사한다. Forest의 두 번 연속 통과는 소비 앱의 새 핀으로 따로 확인한다.

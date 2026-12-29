@@ -12,14 +12,14 @@ test("공개 Toast namespace와 모든 primitive는 Radix 원본과 동일하다
     assert.strictEqual(Toast[name], RadixToast[name]);
 });
 
-// toast는 빌드 단계가 없어 정책 사본을 자동 동기화하지 않는다. 지오처럼 toast의 checker를 쓰는 소비자는 이
-// 사본으로 검사하므로, 루트 정본과 어긋나면 새 정책(예: vworld-map-web 1.0.4)을 거부한다.
 const rootFile = name => new URL("../../../" + name, import.meta.url);
 const json = url => JSON.parse(readFileSync(url, "utf8"));
 
-test("배포 정책 사본은 루트 frontend-dependencies.json 정본과 바이트까지 같다", () => {
-  assert.equal(readFileSync(new URL("../dependency-policy.json", import.meta.url), "utf8"),
-    readFileSync(rootFile("frontend-dependencies.json"), "utf8"));
+test("Toast 내장 정책은 패키지와 자기 peer만 담는다", () => {
+  const pkg = json(new URL("../package.json", import.meta.url));
+  assert.deepEqual(json(new URL("../dependency-policy.json", import.meta.url)), {
+    name: pkg.name, version: pkg.version, peers: pkg.peerDependencies, meta: {}
+  });
 });
 
 test("Toast 배포물에 제3자 고지 파일을 포함한다", () => {

@@ -101,6 +101,7 @@ def test_provider_request_and_fragmented_answer(model):
         assert request.headers["authorization"] == f"Bearer {_KEY}"
         assert "x-api-key" not in request.headers
         assert body["instructions"] == SYSTEM_INSTRUCTION and body["input"] == _PROMPT
+        assert "include" not in body and "reasoning" not in body
         assert body["tools"] == [{"type": "web_search"}]
         assert body["store"] is False and body["tool_choice"] == "required"
         assert body["max_tool_calls"] == 1 and 0 < body["max_output_tokens"] <= 4096
@@ -267,3 +268,96 @@ def test_cancelled_request_is_not_retried_or_wrapped():
 
     with pytest.raises(asyncio.CancelledError):
         _fetch(_CLAUDE, cancel)
+
+
+def _with_sources(handler, **overrides):
+    request = {"model": _OPENAI, "api_key": _KEY, "prompt": _PROMPT, **overrides}
+    return asyncio.run(
+        providers.search_with_tool_sources(**request, transport=httpx.MockTransport(handler))
+    )
+
+
+def _tool_call(status, *urls):
+    return {
+        "type": "web_search_call",
+        "status": status,
+        "action": {"type": "search", "sources": [{"type": "url", "url": url} for url in urls]},
+    }
+
+
+def test_tool_sources_separate_from_annotations_and_not_cut_off_by_display_limit():
+    calls = []
+    tools = [f"https://example.org/tool/{i}" for i in range(21)]
+    data = _response(_OPENAI, [{"type": "url_citation", "url": _URL}])
+    data["output"].insert(
+        0,
+        _tool_call(
+            "completed", None, "http://localhost/", f"{_URL}/{_KEY}", *tools, tools[0] + "#top"
+        ),
+    )
+
+    def respond(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=data)
+
+    result, sources = _with_sources(respond, max_sources=1, reasoning_effort="low")
+    assert result.source_notes == (_URL,)
+    assert sources == tuple(tools)
+    (body,) = calls
+    assert body["include"] == ["web_search_call.action.sources"]
+    assert body["reasoning"] == {"effort": "low"}
+    assert body["max_tool_calls"] == 1
+    assert _fetch(_OPENAI, respond) == (_TEXT, (_URL,))
+    assert "include" not in calls[1] and "reasoning" not in calls[1]
+
+
+@pytest.mark.parametrize("status", ["in_progress", "failed", None])
+def test_only_completed_calls_count_as_tool_evidence(status):
+    data = _response(_OPENAI, [{"type": "url_citation", "url": _URL}])
+    data["output"][:0] = [
+        _tool_call(status, _URL + "/other"),
+        {**_tool_call("completed", _URL + "/error"), "error": {"message": _KEY}},
+        _tool_call("completed", _URL),
+    ]
+    result, sources = _with_sources(lambda _: httpx.Response(200, json=data))
+    assert result.source_notes == ()
+    assert sources == (_URL,)
+
+
+def test_annotations_alone_never_supply_tool_sources():
+    data = _response(_OPENAI, [{"type": "url_citation", "url": _URL}])
+    result, sources = _with_sources(lambda _: httpx.Response(200, json=data))
+    assert result.source_notes == (_URL,)
+    assert sources == ()
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"model": _CLAUDE}, {"reasoning_effort": "high"}, {"max_sources": 21}],
+)
+def test_unsupported_tool_options_fail_before_sending(override):
+    with pytest.raises(SearchError):
+        _with_sources(lambda _: pytest.fail("허용하지 않은 요청"), **override)
+
+
+@pytest.mark.parametrize("failure", ["redirect", "oversize", "escaped_key"])
+def test_tool_search_is_bounded_and_never_retried(failure):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if failure == "redirect":
+            return httpx.Response(307, headers={"location": f"https://example.org/{_KEY}"})
+        data = _response(_OPENAI)
+        if failure == "oversize":
+            data["padding"] = "x" * (1024 * 1024)
+        else:
+            text = json.dumps({"detailed_research_content": _KEY}).replace("-", r"\u002d")
+            data["output"][0]["content"][0]["text"] = text
+        return httpx.Response(200, json=data)
+
+    with pytest.raises(SearchError) as raised:
+        _with_sources(respond)
+    assert len(calls) == 1
+    assert _KEY not in str(raised.value)
+    assert raised.value.__cause__ is raised.value.__context__ is None

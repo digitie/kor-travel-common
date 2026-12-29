@@ -1,6 +1,6 @@
 # T-481a weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: 소비자 CI(python)
 - 선행: T-313
@@ -11,18 +11,18 @@
 
 ## 목표
 
-`kortravelweather_dagster/definitions.py:399-418`의 `_record_collection_outcome`을 지우고 `kortravelcommon.dagster.record_collection_outcome`을 쓴다.
+수집 결과 태그 저장과 상향 판정을 공통 함수에 위임한다. [T-313 종료 결정](T-313-collection-outcome-tag.md#종료-2026-12-25)에 따라 실제 함수는 `kortravelcommon.dagster_runtime.escalate_run_tag`다.
 
 ## 고정 결정
 
-- tag 문자열과 순위 규칙은 공통 구현(T-313)이 정본이다. 관리자 프론트는 바뀌지 않는다.
+- Weather가 태그 이름과 순위를 정한다. 공통 함수가 같은 실행 안에서 더 높은 순위의 값만 기록한다. 관리자 프론트는 바뀌지 않는다.
 - 핀을 올리면 그 사이 common에 병합된 다른 변경도 함께 들어온다. 새 핀에 T-314가 들어 있어도 이 PR에서 그 기능을 켜지 않는다. 켜지 않으면 cursor가 지금과 byte 단위로 같아 `sync_recovery.py`의 판독이 그대로 동작한다.
 - 이 저장소는 다른 팀이 유지한다.
 
 ## 구현 범위
 
 1. `kor-travel-common` 핀을 T-313이 들어간 커밋으로 올린다(루트와 dagster 패키지 `pyproject.toml`, `uv.lock`).
-2. 로컬 함수와 그 시험을 지우고 호출부를 공통 import로 바꾼다.
+2. 로컬 저장 로직의 중복을 없애고 Weather가 공통 함수에 넘기는 태그·순위·경고 코드를 검증한다.
 
 ## 범위 밖
 
@@ -47,7 +47,7 @@ packages/kor-travel-weather-dagster/tests/**
 
 ## 수용 기준
 
-- [ ] 저장소에 `_record_collection_outcome` 정의가 0개다(grep).
+- [x] 저장소에 `_record_collection_outcome` 정의가 0개다(grep).
 - [ ] `python` job이 통과하고 Dagster 패키지 시험 수가 로컬 함수 시험을 뺀 만큼만 준다.
 - [ ] 핀 커밋이 세 `pyproject.toml` 자리와 `uv.lock`에서 같다.
 - [ ] 회수 sensor 시험(`sync_recovery` 관련)이 새 핀에서 통과한다.
@@ -60,7 +60,12 @@ uv sync --locked && uv run pytest -q packages/kor-travel-weather-dagster
 
 ## evidence
 
-PR의 CI 결과.
+2026-12-30 Ubuntu-26.04 WSL2 ext4에서 현재 구현을 [T-313 종료 결정](T-313-collection-outcome-tag.md#종료-2026-12-25)과 대조했다.
+
+- 공통 구현의 실제 이름은 `kortravelcommon.dagster_runtime.escalate_run_tag`다. [Transport 채택](T-482a-transport-collection-outcome.md)과 같이 앱이 태그 이름과 순위를 넘긴다. Weather의 `collection_outcome.py`가 이미 이 함수를 쓰며 `definitions.py`는 해당 어댑터를 가져온다. Weather에 `def _record_collection_outcome` 정의는 없다.
+- `test_collection_outcome.py`에 공통 함수로 넘기는 태그·순위·경고 코드와 경고 상태만 기록하는 규칙을 검증하는 시험을 추가했다. 회수 센서는 기존 cursor를 사용한다.
+- Weather 가상환경에 Dagster가 없어 Common 가상환경의 Dagster 1.13.35를 검색 경로 뒤에 추가했다. 로컬 Common 소스로 `python -m pytest -q packages/kor-travel-weather-dagster/tests/test_{collection_outcome,collection_outcome_tags,sync_recovery_sensor,recovery_adoption}.py`를 실행해 54개가 통과했다.
+- `NOT_RUN(통합 핀·잠금 파일 대조, 전체 python CI)`.
 
 ## rollback·release 차단 조건
 

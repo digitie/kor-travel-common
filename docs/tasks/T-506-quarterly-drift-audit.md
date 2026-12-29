@@ -75,6 +75,13 @@ python3 -B -X utf8 tools/validate_plan.py
 - `docs/reports/drift-audit-2026-Q4.md`가 evidence다. JSON 출력은 저장소에 넣지 않고 report에 요약·파일명·실행 일시를 적는다.
 - `docs/journal.md` 최신 항목에 소비자 체크아웃 커밋 7개·실행 명령·NOT_RUN 목록·도구 버전을 남긴다.
 
+### 2026-12-30 첫 로컬 감사
+
+- [10단계 절차](../runbooks/quarterly-drift-audit.md)와 [8개 앱별 결과](../reports/drift-audit-2026-Q4.md)를 기록했다. [조사 색인](../survey/README.md)은 새 기준 커밋 절만 추가했다. `git diff --stat -- docs/survey/`에서 색인 1개, 15행 추가를 확인했다.
+- `collect_manifests.py --check`, `validate_document_links.py`, `validate_plan.py`는 로컬에서 종료 코드 0이었다. 기한 경과·30일 내 도래 예외가 없어 연장 요청은 만들지 않았다.
+- 후속으로 Docker Manager 호스트의 1.12.0과 백엔드 1.17.0 분리 유지 여부, 세 provider의 앱별 Git 참조를 각 소비자 갱신 때 확인한다. `ui_drift.py`를 종료한 [T-211](T-211-ui-registry-channel-drift.md)에 따라 추적 패치와 설치 스크립트 후보를 검색했다.
+- 외부 선행은 T-012의 원격 검증, main과 승인 역할 대조, 핀 갱신과 smoke 실행 URL이다. 설치본 변경과 과거 우회 이력도 실측하지 않았다. 로컬 결과에 한정해 종합 판정은 비워 두었다.
+
 ## rollback 또는 release 차단 조건
 
 - `consumers.pins.json` 갱신으로 `consumer-smoke`가 실패하면 pin을 직전 SHA로 되돌리는 커밋을 같은 PR에 넣고, 실패 원인은 report의 후속 task로 남긴다.

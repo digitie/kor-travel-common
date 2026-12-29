@@ -21,6 +21,7 @@
 | [PROVENANCE PV-007~012](../PROVENANCE.md) 중 채택 파일의 행 | `docs/provenance/kor-travel-common-agent-config.md` | 설정 채택 시 필수 | 〃 | 표 머리·원문 행·common 고정 SHA·배치 경로 매핑 보존 |
 | [geo 라이선스 원문](../LICENSES/upstream/kor-travel-geo-LICENSE.txt) | `LICENSES/kor-travel-geo-LICENSE.txt` | 설정 채택 시 필수 | 〃 | 원본 바이트 유지 |
 | [`consumer-pr.md`](consumer-pr.md) | PR 본문 | MUST(채택·이관 PR) | agent-conventions §10, [design-brief D-24](../docs/plan/design-brief.md) | 6항목 + 되돌리기 명령 + 6폭 시각 diff 표 |
+| [`playwright.baseline.ts`](playwright.baseline.ts) · [`playwright.baseline.config.ts`](playwright.baseline.config.ts) | 같은 디렉터리에 두 파일을 함께 배치 | 토큰·스타일·셸 변경 시 6폭 비교 필수 | [기준선 캡처](../docs/runbooks/consumer-adoption.md#6폭-기준선-캡처) | Chromium으로 캡처하고 비교한다. PNG는 PR에 첨부한다 |
 | [`consumer-adoption-checklist.md`](consumer-adoption-checklist.md) | 상세 task 또는 채택 PR 첨부 | MUST(첫 채택) | [consumer adoption runbook](../docs/runbooks/consumer-adoption.md), [versions](../docs/standards/versions.md) §3 | MUST/SHOULD 표기 |
 | [`policy/*.toml`](policy) | `kor-travel-common.policy.toml` | MUST(policy job) | [CI 규약 §4.2](../docs/standards/ci-deploy.md) | 앱별 정책 검사 설정. [옮기는 절차](../docs/runbooks/ci-gate.md) |
 | [`dependabot.yml`](dependabot.yml) | `.github/dependabot.yml` | SHOULD | versions §3.9, O-18 | `directory`만 앱 구조에 맞게 수정. 그룹·ignore는 common 소유. 정기 버전 PR은 받지 않고 npm·Python 보안 수정만 받는다 |

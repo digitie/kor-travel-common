@@ -1,6 +1,6 @@
 # T-314 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달
 
-- 상태: READY
+- 상태: IN_PROGRESS
 - 우선순위: P3
 - Gate: Python 단위·wheel 설치·2인 리뷰
 - 선행: 없음
@@ -47,9 +47,9 @@ docs/runbooks/dagster-adoption.md, CHANGELOG.md
 ## 수용 기준
 
 - [ ] 켜지 않은 호출자: 같은 시계에 대해 cursor 문자열이 `97f8ed9`의 인코더 출력과 byte 단위로 같다(시험).
-- [ ] 그 cursor에서 weather `8c3b474`의 `_alerted_stall`과 같은 판독(접두 `stall:` 뒤를 `json.loads`해 `StallClock.from_dict`)이 바꾸기 전과 같은 값을 낸다(시험).
-- [ ] 기존 `test_reconciliation_sensor.py`와 `test_stall_pg_errors.py`가 수정 없이 통과한다.
-- [ ] 켠 호출자: 소비자 cursor가 tick 사이에 보존되고, 옛 형식 cursor로 시작해도 첫 tick이 예외 없이 끝난다.
+- [x] 그 cursor에서 weather `8c3b474`의 `_alerted_stall`과 같은 판독(접두 `stall:` 뒤를 `json.loads`해 `StallClock.from_dict`)이 바꾸기 전과 같은 값을 낸다(시험).
+- [x] 기존 `test_reconciliation_sensor.py`와 `test_stall_pg_errors.py`가 수정 없이 통과한다.
+- [x] 켠 호출자: 소비자 cursor가 tick 사이에 보존되고, 옛 형식 cursor로 시작해도 첫 tick이 예외 없이 끝난다.
 - [ ] `pyproject.toml` 버전이 올랐다.
 
 ## 검증 명령
@@ -61,7 +61,13 @@ uv sync --locked --extra dev --extra dagster && uv run pytest -q tests/test_reco
 
 ## evidence
 
-시험 출력. 소비자 실측은 `NOT_RUN(소비자 저장소)`.
+2026-12-30 Ubuntu-26.04 WSL2 ext4, 로컬 Common 소스와 Dagster 1.13.35로 확인했다.
+
+- `python -m pytest -q tests/test_{reconciliation_cursor,reconciliation_sensor,stall_pg_errors,multi_job_retry}.py`에서 78개가 통과했다. 기존 시계·회수 시험은 그대로 두고 [별도 호환 시험](../../packages/py/kor-travel-common/tests/test_reconciliation_cursor.py)을 추가했다. 기존 `stall:` 바이트와 Weather 판독, 첫 전환, 1024자 경계, 시간 초과와 실패 때 위치 보존을 확인했다.
+- `ruff check`로 변경한 Python 파일을 검사했다. [채택 절차](../runbooks/dagster-adoption.md#19-회수-sensor의-tick-예산과-정체-경보)에 기존 cursor 직접 판독을 없애는 순서와 반환 규약을 적었다.
+- Weather의 기존 회수 센서를 포함해 [T-481a](T-481a-weather-collection-outcome.md)의 54개 시험이 통과했다. 소비자에서 새 옵션은 켜지 않았다.
+- `NOT_RUN(과거 커밋 원본 대조)`. 이 작업 트리에 `97f8ed9`·`8c3b474` 객체가 없다. 이번 시험은 수정하지 않은 기존 인코더의 결과를 고정 문자열과 비교하며 Weather의 현재 판독도 확인했다.
+- `NOT_RUN(버전 통합·wheel 설치·독립 리뷰 2인)`. 배포 전 통합 검증이 남아 있다.
 
 ## rollback·release 차단 조건
 

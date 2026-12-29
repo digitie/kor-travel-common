@@ -16,7 +16,7 @@ test("보통 글자에서 입력 부품의 높이는 그대로이고, 글자만 
   await page.setViewportSize({ width: 1000, height: 1200 });
   await page.goto("/text-size-contracts");
   const heights = await page.locator("[data-h]").evaluateAll((elements) => elements.map((element) => [element.outerHTML.slice(0, 80), element.getBoundingClientRect().height, Number(element.getAttribute("data-h"))]));
-  expect(heights.length).toBe(18);
+  expect(heights.length).toBe(20);
   for (const [name, now, then] of heights) expect(now, String(name)).toBe(then);
   expect(await cut(page, "[data-h]")).toEqual([]);
   await doubleText(page);
@@ -37,6 +37,29 @@ const overlaps = (page: Page) => page.locator('[data-slot="ops-log-console"] .co
   const boxes = [...row.children].map((cell) => { const range = document.createRange(); range.selectNodeContents(cell); return cell.matches(".message, svg") ? cell.getBoundingClientRect() : range.getBoundingClientRect(); }).filter(({ width }) => width > 0);
   return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(() => row.textContent));
 }));
+
+test("1100px에서 글자만 두 배로 키워도 로그 단축키가 입력칸을 덮거나 밀지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto("/ops-dashboard?view=logs");
+  await expect(page.locator('[data-slot="ops-log-row"]').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await doubleText(page);
+  const input = page.getByRole("textbox", { name: "로그 검색" });
+  const key = page.locator('[data-slot="ops-log-console"] .search kbd');
+  await expect(key).toBeVisible();
+  const right = () => input.evaluate(field => field.getBoundingClientRect().right);
+  const edge = await right();
+  expect(await key.evaluate(hint => hint.getBoundingClientRect().left)).toBeGreaterThanOrEqual(edge);
+  await page.keyboard.press("Control+/");
+  await expect(input).toBeFocused();
+  await input.fill("검색어");
+  await expect(key).toBeHidden();
+  expect(await right()).toBeCloseTo(edge, 0);
+  await page.getByRole("button", { name: "검색 지우기" }).click();
+  await expect(key).toBeVisible();
+  await expect(input).toBeFocused();
+  expect(await right()).toBeCloseTo(edge, 0);
+});
 
 for (const width of [1440, 1100, 390, 320]) test(`로그 목록은 폭 ${width}에서 글자만 두 배로 키워도 칸이 겹치지 않는다`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
@@ -83,7 +106,7 @@ test("지도 요약은 넘칠 때만 Tab으로 들어가 키보드로 스크롤�
   await expect(summary).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => summary.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-  await zoom.evaluate((node) => node.remove());
+  await zoom.evaluate((node) => { if (node instanceof Element) node.remove(); });
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(summary).not.toHaveAttribute("tabindex");
 });
