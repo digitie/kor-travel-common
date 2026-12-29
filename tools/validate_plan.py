@@ -175,7 +175,13 @@ def validate(root: Path) -> tuple[list[str], int]:
     file_count = len(list((root / "docs/tasks").glob("T-*.md")))
     if len(counts) != 1 or int(counts[0]) != file_count:
         errors.append(f"{open_path}: 상세 task 수 불일치 (실제 {file_count})")
-    entries = summaries(open_path, open_body, errors) + summaries(done_path, done_body, errors)
+    opened = summaries(open_path, open_body, errors)
+    archived = summaries(done_path, done_body, errors)
+    for description, actual in (("완료하거나 종료한", len(archived)), ("열린", len(opened))):
+        declared = re.findall(rf"{description} (\d+)개", open_body)
+        if len(declared) != 1 or int(declared[0]) != actual:
+            errors.append(f"{open_path}: {description} task 수 불일치 (실제 {actual})")
+    entries = opened + archived
     seen: set[str] = set()
     for entry in entries:
         identifier = entry.identifier
