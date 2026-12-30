@@ -70,6 +70,7 @@ from ..schedule_apply import (
     RunLimits,
     RunSeconds,
     ScheduleApplier,
+    matches_setting,
     most_together,
     planned_job,
     read_active_runs,
@@ -140,7 +141,7 @@ from .read_router import OpsReadError, OpsReaders, OpsReadQuery, OpsReadResult
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlalchemy import Connection, Table
-    from sqlalchemy.ext.asyncio import AsyncEngine
+    from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
     from .action_store import ActionRecord, ActionStore
     from .resource_reader import ResourceReader
@@ -511,7 +512,8 @@ class _Server:
         )
 
     def find(self, location: str, name: str) -> LoadedSchedule | None:
-        return next((s for s in self.schedules if (s.location, s.name) == (location, name)), None)
+        rows = [s for s in self.schedules if (s.location, s.name) == (location, name)]
+        return rows[0] if len(rows) == 1 else None
 
 
 @dataclass(slots=True)
@@ -851,6 +853,9 @@ class CollectionConsole:
         app_labels: Mapping[str, str] | None = None,
         budgets: Callable[[], Mapping[str, int]] = dict,
         policy_blocks: Callable[[], Awaitable[Mapping[str, str]]] | None = None,
+        prepare_policy: Callable[
+            [str, bool], Awaitable[Callable[[AsyncConnection], Awaitable[str | None]]]
+        ] | None = None,
         targets: Mapping[str, Callable[[], Awaitable[CollectionTargets]]] | None = None,
         loops: Mapping[str, Callable[[], Awaitable[LoopState]]] | None = None,
         memory_history: Callable[[], Awaitable[Sequence[tuple[datetime, int]]]] | None = None,
@@ -862,7 +867,9 @@ class CollectionConsole:
         """``applier``가 없는 앱은 보기만 한다. 주기 변경 동작을 등록하지 않는다.
 
         ``policy_blocks``는 갱신 정책이 막은 일정과 이유, ``budgets``는 묶음마다 앱이 쓰기로 한
-        하루 호출 수, ``app_labels``는 코드 위치마다 화면에 보일 앱 이름이다. ``targets``는 감지기
+        하루 호출 수다. ``prepare_policy``는 저장 전 외부 대상을 확인하고 저장 잠금 안에서
+        정책을 판정할 함수를 준다. 지정하면 저장 시 ``policy_blocks``를 대신한다.
+        ``app_labels``는 코드 위치마다 화면에 보일 앱 이름이다. ``targets``는 감지기
         수집(`CollectionCatalog.sensors`)마다 대상 요약을 앱의 DB에서 읽는 함수다. ``interval``을
         적은 수집은 주지 않아도 된다. ``loops``는 앱의 프로세스 안에서 도는 수집
         (`CollectionCatalog.loops`)마다 켜짐과 최근 실행을 앱의 DB에서 읽는 함수다.
@@ -898,6 +905,9 @@ class CollectionConsole:
         self._defaults = {name: cron_key(cron) for name, cron in catalog.schedules.items()}
         self._engine, self._table, self._loads = engine, settings_table, load_tables
         self._applier, self._audit = applier, audit
+        if applier is not None:
+            applier.manage(self._defaults)
+        self._prepare_policy = prepare_policy
         self._resources, self._host = resources, host
         self._labels = dict(app_labels or {})
         self._budgets, self._policy, self._history = budgets, policy_blocks, memory_history
@@ -1397,7 +1407,9 @@ class CollectionConsole:
                 max_interval_seconds=_seconds(spec.edit.max_interval),
             ),
             revision=setting.revision if setting else 0,
-            applied=loaded is None or loaded.source == "invalid" or cron == saved,
+            applied=matches_setting(loaded, setting, default) and (
+                setting is None or (setting.applied and setting.applied_cron == cron)
+            ),
             problem=problem, allowed_actions=actions,
         )
 
@@ -1838,13 +1850,13 @@ class CollectionConsole:
     # 미리 보기 --------------------------------------------------------------------
     def _checked(
         self, spec: CollectionSpec, cron: str, settings: Mapping[str, ScheduleSetting],
-        blocks: Mapping[str, str], budgets: Mapping[str, int],
+        blocks: Mapping[str, str], budgets: Mapping[str, int], *, restoring: bool = False,
     ) -> list[OpsScheduleIssue]:
         current = {name: self._cron(name, settings) for name in self._defaults}
         found = check_change(
             spec, cron, default_cron=self._defaults[spec.schedule], current=current,
             specs=self._catalog.specs, budgets=budgets,
-            policy_block=blocks.get(spec.schedule),
+            policy_block=blocks.get(spec.schedule), restoring=restoring,
         )
         return [OpsScheduleIssue(code=item.code, message=item.message) for item in found]
 
@@ -1887,7 +1899,7 @@ class CollectionConsole:
         ), None)
         with _step("build"), self._desk.first():
             result = await asyncio.to_thread(
-                self._brief, spec, after, settings, blocks, self._budgets(), loaded
+                self._brief, spec, after, settings, blocks, self._budgets(), loaded, not asked
             )
         # 저장할 수 없는 주기는 겹침을 세지 않는다.
         if result.after is None or result.blockers:
@@ -2003,10 +2015,11 @@ class CollectionConsole:
     def _brief(
         self, spec: CollectionSpec, after: str, settings: Mapping[str, ScheduleSetting],
         blocks: Mapping[str, str], budgets: Mapping[str, int], loaded: LoadedSchedule | None,
+        restoring: bool = False,
     ) -> OpsCollectionPreview:
         """겹침을 뺀 답. event loop 밖에서 돈다."""
         name, now = spec.schedule, self._now()
-        blockers = self._checked(spec, after, settings, blocks, budgets)
+        blockers = self._checked(spec, after, settings, blocks, budgets, restoring=restoring)
         setting = settings.get(name)
         before = loaded.cron if loaded else self._cron(name, settings)
         share = None
@@ -2418,10 +2431,14 @@ class CollectionConsole:
             return ActionDecision("blocked", "ACTION_UNAVAILABLE")
         name, default = spec.schedule, self._defaults[spec.schedule]
         wanted = cron_key(req.params["cron"]) if req.action == "schedule.set_cron" else None
-        blocks = await self._blocks()
+        if wanted is not None and locked_reason(spec) is not None:
+            return ActionDecision("blocked", "SCHEDULE_LOCKED")
+        # 외부 조회는 잠금 전에, 최신 정책의 DB 판정은 저장과 같은 트랜잭션에서 한다.
+        guard = await self._prepare_policy(name, wanted is None) if self._prepare_policy else None
+        blocks = {} if guard else await self._blocks()
         running = await self._running_cron(name)
         try:
-            ready = await self._applier.ready()
+            ready = await self._applier.ready(name)
         except GraphQLShapeError:
             raise
         except Exception as error:  # noqa: BLE001 - 저장하기 전이라 결과를 모르는 상태가 아니다.
@@ -2429,6 +2446,8 @@ class CollectionConsole:
             ready = False
         # 저장한 값 때문에 코드 위치가 실리지 않을 수 있어 되돌리기는 막지 않는다.
         if not ready and wanted is not None:
+            if running is not None and cron_key(req.params["expected_cron"]) != running:
+                return ActionDecision("blocked", RevisionConflict.code)
             return ActionDecision("blocked", "LOCATION_LOAD_FAILED")
         budgets = self._budgets()
 
@@ -2446,10 +2465,13 @@ class CollectionConsole:
             if (now.cron if now else None) == wanted:
                 return ActionDecision("unchanged")
             issues = await asyncio.to_thread(
-                self._checked, spec, wanted or default, settings, blocks, budgets
+                self._checked, spec, wanted or default, settings, blocks, budgets,
+                restoring=wanted is None,
             )
             if issues:
                 return ActionDecision("blocked", issues[0].code)
+            if guard is not None and (code := await guard(conn)) is not None:
+                return ActionDecision("blocked", code)
             saved = await conn.run_sync(lambda c: save_setting(
                 c, self._table, schedule=name, cron=wanted, base_cron=default,
                 expected_revision=req.params["expected_revision"], actor=caller.actor,
@@ -2457,7 +2479,7 @@ class CollectionConsole:
             ))
         effect = self._effect(
             spec, now.cron if now and now.cron else before, wanted or default,
-            revision=saved.revision, applied=await self._apply(name, force=not ready),
+            revision=saved.revision, applied=await self._apply(saved, force=not ready),
             overlap=req.params.get("overlap"),
         )
         if caller.actor_name:
@@ -2474,18 +2496,25 @@ class CollectionConsole:
             (s.cron for s in schedules if (s.location, s.name) == (self._location, name)), None
         )
 
-    async def _apply(self, name: str, *, force: bool) -> bool:
+    async def _apply(self, saved: ScheduleSetting, *, force: bool) -> bool:
         """``force``는 코드 위치가 실리지 않은 상태에서 되돌릴 때다. 바로 다시 읽는다."""
         assert self._applier is not None
         work = self._applier.reload if force else self._applier.apply
         try:
-            waiting = await asyncio.wait_for(work(), self._apply_seconds)
+            async with asyncio.timeout(self._apply_seconds):
+                if saved.schedule in await work():
+                    return False
+                # mark는 다른 저장에 뒤처져도 예외를 내지 않는다. 이 요청의 행을 다시 확인한다.
+                current = (await self._settings()).get(saved.schedule)
+                return (
+                    current is not None and current.revision == saved.revision and current.applied
+                    and current.applied_cron == effective_cron(saved, saved.base_cron)
+                )
         except Exception as error:  # noqa: BLE001 - 저장은 됐다. 1분마다 도는 대조가 다시 시도한다.
             _LOG.warning("저장한 주기를 아직 반영하지 못했습니다(%s).", type(error).__name__)
             return False
         finally:
             self._schedules.clear()
-        return name not in waiting
 
     async def observe(self, record: ActionRecord) -> ActionDecision | None:
         """결과를 모르는 저장을 확인한다. 저장되지 않았으면 다시 보내도 안전하다."""
@@ -2499,9 +2528,20 @@ class CollectionConsole:
             or found.revision != params["expected_revision"] + 1
         ):
             return ActionDecision("unknown")
-        return ActionDecision("accepted", effect=self._effect(
+        applied = False
+        if found.applied:
+            try:
+                rows = [s for s in await self._read_schedules()
+                        if (s.location, s.name) == (self._location, found.schedule)]
+                applied = (
+                    len(rows) == 1 and rows[0].cron == found.applied_cron
+                    and matches_setting(rows[0], found, self._defaults[found.schedule])
+                )
+            except Exception as error:  # noqa: BLE001 - 저장은 확인됐지만 반영은 확인하지 못했다.
+                _LOG.warning("반영을 확인하지 못했습니다(%s).", type(error).__name__)
+        return ActionDecision("accepted", asynchronous=not applied, effect=self._effect(
             spec, cron_key(params["expected_cron"]), wanted or found.base_cron,
-            revision=found.revision, applied=found.applied, overlap=params.get("overlap"),
+            revision=found.revision, applied=applied, overlap=params.get("overlap"),
         ))
 
     def _effect(

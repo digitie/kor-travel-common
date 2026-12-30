@@ -71,12 +71,21 @@ async def test_save_reset_and_applied(admin_engine: AsyncEngine, space: MetaData
     async with admin_engine.begin() as conn:
         first = await _save(conn, space, 0)
     assert (first.revision, first.cron, first.applied) == (1, "5 3 * * *", False)
+    assert not await mark(1, "0 3 * * *")
+    assert not await mark(1, "5 4 * * *")
+    assert await mark(1, "5 3 * * *") and not await mark(1, "5 3 * * *")
+    # 옛 코드가 같은 번호에 다른 주기를 기록했어도 올바른 정의로 한 번만 복구한다.
+    async with admin_engine.begin() as conn:
+        await conn.execute(update(table).values(applied_cron="0 3 * * *"))
+        wrong = await conn.run_sync(lambda c: read_settings(c, table))
+    assert not wrong["ferry"].applied
     assert await mark(1, "5 3 * * *") and not await mark(1, "5 3 * * *")
     async with admin_engine.begin() as conn:
         second = await _save(conn, space, 1, None)
     assert (second.revision, second.cron, second.applied) == (2, None, False)
     assert second.applied_cron == "5 3 * * *"
     assert not await mark(1, "x")
+    assert not await mark(2, "5 3 * * *")
     assert await mark(2, "0 3 * * *")
     async with admin_engine.connect() as conn:
         stored = await conn.run_sync(lambda c: read_settings(c, table))

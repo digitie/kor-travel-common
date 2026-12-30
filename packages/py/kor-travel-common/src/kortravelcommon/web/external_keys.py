@@ -54,15 +54,17 @@ def check_public_api_key(
 ) -> Caller:
     """헤더나 주소의 키를 확인한다. 통과하지 못하면 :class:`ApiKeyRejected`.
 
-    헤더가 있으면 주소의 키는 보지 않는다. 틀린 헤더를 주소의 키로 대신하지 않는다. 이벤트 루프에서
+    헤더가 없거나 하나만 있고 비었을 때만 주소의 키를 본다. 중복 헤더는 값과 관계없이 거절한다. 이벤트 루프에서
     부른다(호출 수를 잠금 없이 센다).
     """
     via: Via = "header"
     values = connection.headers.getlist(header)
-    if query is not None and not any(value.strip() for value in values):
-        via, values = "query", connection.query_params.getlist(query)
     if len(values) > 1:
         raise keys.reject("duplicate")
+    if query is not None and (not values or not values[0].strip()):
+        via, values = "query", connection.query_params.getlist(query)
+        if len(values) > 1:
+            raise keys.reject("duplicate")
     caller = keys.authenticate(
         values[0] if values else None, via=via, scope=scope, operation=route_template(connection.scope),
         site=connection.headers.get("origin") or connection.headers.get("referer"),

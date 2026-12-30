@@ -75,7 +75,7 @@ class FakeDagster:
                 row = self.stored.get("ferry")
                 self.loaded = (
                     (DEFAULT, 0, "default") if row is None
-                    else (row.cron or DEFAULT, row.revision, "setting")
+                    else (row.cron or DEFAULT, row.revision, "setting" if row.cron else "default")
                 )
             kind = "PythonError" if self.broken else "RepositoryLocation"
             return {"change": {"locationOrLoadError": {"__typename": kind}}}
@@ -173,7 +173,8 @@ async def test_invalid_saved_value_is_not_retried() -> None:
     dagster.loaded = (DEFAULT, 4, "invalid")
     loaded = await read_schedules(dagster.graphql)
     assert differences(loaded, dagster.stored, location="ours") == []
-    assert await dagster.applier().apply() == [] and dagster.marks == []
+    assert await dagster.applier().apply() == ["ferry"]
+    assert not dagster.marks and not dagster.reloads
 
 
 @pytest.mark.anyio
@@ -416,3 +417,17 @@ async def test_wrong_and_partial_responses_are_errors(
         await read_schedules(graphql)
     if error is GraphQLShapeError:
         assert "data 안쪽만" in str(caught.value)
+
+
+@pytest.mark.anyio
+async def test_retired_settings_are_not_reloaded_but_missing_active_ones_are() -> None:
+    dagster = FakeDagster()
+    dagster.stored["retired"] = _setting("5 4 * * *", 1)
+    applier = dagster.applier()
+    applier.manage({"ferry": DEFAULT})
+    assert await applier.apply() == []
+    assert not dagster.reloads
+    applier.manage({"ferry": DEFAULT, "retired": DEFAULT})
+    assert await applier.apply() == ["retired"]
+    assert dagster.reloads == 1
+    assert not dagster.marks

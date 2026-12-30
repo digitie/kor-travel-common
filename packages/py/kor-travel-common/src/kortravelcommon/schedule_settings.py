@@ -74,7 +74,10 @@ class ScheduleSetting:
 
     @property
     def applied(self) -> bool:
-        return self.applied_revision == self.revision
+        return (
+            self.applied_revision == self.revision
+            and self.applied_cron == effective_cron(self, self.base_cron)
+        )
 
 
 class RevisionConflict(Exception):
@@ -161,18 +164,19 @@ def check_change(
     specs: Sequence[CollectionSpec],
     budgets: Mapping[str, int],
     policy_block: str | None = None,
+    restoring: bool = False,
 ) -> list[Blocker]:
     """저장을 막을 이유를 모두 돌려준다. 겹침과 부하는 경고이므로 여기서 보지 않는다.
 
     ``current``는 모든 일정의 지금 cron, ``budgets``는 묶음마다 앱이 쓰기로 한 하루 호출 수다.
     켜짐 여부는 따지지 않는다. 꺼 둔 일정을 켜는 것만으로 한도를 넘지 않게 하려는 것이다.
-    기본값으로 되돌릴 때도 ``new_cron``에 기본값을 넣어 같은 검사를 한다.
+    저장값을 지울 때만 기본값과 함께 ``restoring=True``를 넘긴다.
     """
     found: list[Blocker] = []
     if policy_block is not None:
         found.append(Blocker(COLLECTION_POLICY_OFF, policy_block))
-    # 기본값은 코드가 정한 값이라 범위를 보지 않는다. 호출 수는 다른 일정이 바뀌었을 수 있어 본다.
-    if new_cron != default_cron and (
+    # 명시한 기본값도 코드 서버에서 저장값으로 검증한다. 복구도 정책과 예산은 지킨다.
+    if not (restoring and new_cron == default_cron) and (
         problem := stored_cron_problem(spec, new_cron, default_cron=default_cron)
     ):
         found.append(problem)
@@ -319,7 +323,11 @@ def mark_applied(
         .where(
             table.c.schedule_name == schedule,
             table.c.revision == revision,
-            or_(table.c.applied_revision.is_(None), table.c.applied_revision < revision),
+            func.coalesce(table.c.cron, table.c.base_cron) == cron,
+            or_(
+                table.c.applied_revision.is_(None), table.c.applied_revision < revision,
+                table.c.applied_cron != cron,  # 같은 번호에 잘못 기록한 과거 값도 바로잡는다.
+            ),
         )
         .values(applied_revision=revision, applied_cron=cron, applied_at=func.now())
     )

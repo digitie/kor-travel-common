@@ -39,6 +39,7 @@ from sqlalchemy import (
     and_,
     delete,
     func,
+    literal,
     select,
     update,
 )
@@ -443,7 +444,6 @@ async def update_public_api_key(
     같은 트랜잭션에서 결과의 ``changed``를 감사 기록에 남기고, commit한 뒤 ``PublicApiKeys.refresh()``를
     부른다. 다른 프로세스에는 몇 초 안에 닿는다. 그날 센 호출 수는 그대로다.
     """
-    moment = now or datetime.now(UTC)
     unknown = set(changes) - set(EDITABLE)
     if unknown or not changes:
         raise ValueError("바꿀 수 있는 것은 한도, 만료일, 허용한 사이트입니다")
@@ -451,7 +451,7 @@ async def update_public_api_key(
     for name, label in (("per_minute", "1분 한도"), ("per_day", "하루 한도")):
         if name in values:
             _limit(values[name], label)
-    _expiry(values.get("expires_at"), moment)
+    _expiry(values.get("expires_at"), now or datetime.now(UTC))
     if "sites" in values:
         values["sites"] = sorted({normalize_site(site) for site in values["sites"] or ()})
         if not values["sites"]:
@@ -465,14 +465,26 @@ async def update_public_api_key(
     if row is None:
         return None
     before = _record(tables, row)
+    # 잠금 대기 전에 유효해도 대기 중 기존 기한이나 요청한 새 기한이 지날 수 있다.
+    moment = now or datetime.now(UTC)
     if before.status(moment) != "active":
         raise PublicApiKeyNotEditable("폐기했거나 만료된 키는 바꿀 수 없습니다. 새로 발급하세요")
+    expiry = _expiry(values.get("expires_at"), moment)
     if "sites" in values and not before.sites:
         raise ValueError("사이트를 적어 발급한 키만 허용할 사이트를 바꿀 수 있습니다")
-    result = await conn.execute(
-        update(tables.keys).where(tables.id == found).values(**values).returning(*_columns(tables))
+    # PostgreSQL now()는 트랜잭션 시작 시각이다. 실제 UPDATE 시각에도 양쪽 기한을 확인한다.
+    cols = tables.keys.c
+    statement = update(tables.keys).where(
+        tables.id == found, cols.state == "active",
+        cols.expires_at.is_(None) | (cols.expires_at > func.clock_timestamp()),
     )
-    return PublicApiKeyChange(before, _record(tables, result.mappings().one()))
+    if expiry is not None:
+        statement = statement.where(literal(expiry) > func.clock_timestamp())
+    result = await conn.execute(statement.values(**values).returning(*_columns(tables)))
+    updated = result.mappings().one_or_none()
+    if updated is None:
+        raise PublicApiKeyNotEditable("폐기했거나 만료된 키는 바꿀 수 없습니다. 새로 발급하세요")
+    return PublicApiKeyChange(before, _record(tables, updated))
 
 
 async def list_public_api_keys(

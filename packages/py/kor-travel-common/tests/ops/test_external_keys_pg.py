@@ -419,3 +419,93 @@ async def test_a_missing_table_closes_external_keys_only(db):
     await db.run(f"DROP TABLE {db.tables.counters.fullname}")
     keys = PublicApiKeys(db.app, db.tables)
     assert not await keys.refresh() and reason(keys, LEGACY) == "unavailable"
+
+
+@both
+async def test_expiry_while_waiting_for_row_lock_cannot_be_undone(db):
+    """다른 세션이 실제로 행 잠금을 기다린 뒤에만 기한을 넘긴다."""
+    table = db.tables.keys.fullname
+    select_key = f"SELECT expires_at, per_day FROM {table} WHERE {db.tables.id_column}::text=:id"
+    for mode in ("clear", "extend", "new"):
+        target = await issue(db)
+        params = {"id": target.record.id}
+        audit = []
+        async with db.app.begin() as editor:
+            pid = (await editor.exec_driver_sql("SELECT pg_backend_pid()")).scalar_one()
+            # 대기 전에 이미 유효한 기한이 커밋된 행을 잠근다. 소유자는 아무 값도 바꾸지 않는다.
+            async with db.admin.begin() as setup:
+                deadline = (await setup.exec_driver_sql(
+                    "SELECT clock_timestamp() + interval '1 second'"
+                )).scalar_one()
+                previous = None if mode == "new" else deadline
+                await setup.execute(text(
+                    f"UPDATE {table} SET expires_at=:expiry WHERE {db.tables.id_column}::text=:id"
+                ), {**params, "expiry": previous})
+            async with db.admin.begin() as owner:
+                await owner.execute(text(select_key + " FOR UPDATE"), params)
+                requested = {"clear": None, "extend": deadline + timedelta(days=1), "new": deadline}[mode]
+                task = asyncio.create_task(update_public_api_key(
+                    editor, db.tables, target.record.id, {"expires_at": requested, "per_day": 19}
+                ))
+                async with asyncio.timeout(4):
+                    while not (await owner.exec_driver_sql(
+                        f"SELECT pg_backend_pid() = ANY(pg_blocking_pids({pid}))"
+                    )).scalar_one():
+                        await asyncio.sleep(0.01)
+                assert (await owner.exec_driver_sql("SELECT clock_timestamp()")).scalar_one() < deadline
+                await owner.execute(text("SELECT pg_sleep_until(:expiry)"), {"expiry": deadline})
+            expected = ValueError if mode == "new" else PublicApiKeyNotEditable
+            with pytest.raises(expected):
+                audit.append((await task).changed)
+        assert audit == []
+        async with db.admin.connect() as reader:
+            saved = (await reader.execute(text(select_key), params)).one()
+            assert tuple(saved) == (previous, None)
+
+
+@both
+async def test_database_clock_blocks_stale_edit_even_with_an_earlier_application_clock(db):
+    """애플리케이션 시계가 느려도 UPDATE 조건이 과거 기한과 새 기한을 모두 막는다."""
+    past = datetime.now(UTC) - timedelta(hours=2)
+    deadline = past + timedelta(hours=1)
+    expired = await issue(db, now=past, expires_at=deadline)
+    active = await issue(db)
+    async with db.app.begin() as conn:
+        for target, until in ((expired, None), (active, deadline)):
+            with pytest.raises(PublicApiKeyNotEditable):
+                await update_public_api_key(conn, db.tables, target.record.id, {"expires_at": until}, now=past)
+    rows = await db.one(
+        f"SELECT count(*) FILTER (WHERE expires_at IS NULL), count(*) FILTER (WHERE expires_at < clock_timestamp()) "
+        f"FROM {db.tables.keys.fullname} WHERE label = '지도'"
+    )
+    assert tuple(rows) == (1, 1)
+
+
+@both
+async def test_revoke_while_usage_transaction_rolls_back(db):
+    """실제 INSERT 뒤 트랜잭션이 취소돼도 재시도에서 승인·거절을 중복 없이 반영한다."""
+    issued = await issue(db, per_day=2)
+    keys = await db.store()
+    original = keys._write
+    key = issued.value
+    keys.authenticate(key, operation="/first")
+
+    async def interrupt(*args):
+        await original(*args)
+        keys.authenticate(key, operation="/second")
+        assert reason(keys, key, operation="/second") == "limit"
+        async with db.admin.begin() as conn:
+            assert await revoke_public_api_key(conn, db.tables, issued.record.id, revoked_by="admin")
+        assert await keys.refresh() and reason(keys, key) == "invalid"
+        raise ConnectionError
+
+    with mock.patch.object(keys, "_write", interrupt):
+        assert not await keys.flush()
+    assert (await db.one(f"SELECT count(*) FROM {db.tables.usage.fullname}"))[0] == 0
+    assert reason(keys, key) == "invalid" and keys._meters
+    assert all(await asyncio.gather(keys.flush(), keys.flush()))
+    assert not keys._meters and await keys.refresh() and not keys._meters
+    assert (await db.one(f"SELECT day_count FROM {db.tables.counters.fullname}"))[0] == 2
+    async with db.app.connect() as conn:
+        usage = await public_api_key_usage(conn, db.tables, since=date(2020, 1, 1))
+    assert {u.operation: (u.requests, u.limited) for u in usage} == {"/first": (1, 0), "/second": (1, 1)}
