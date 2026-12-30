@@ -68,7 +68,7 @@ WARNINGS: tuple[tuple[str, str], ...] = (
     ("W5", "viewport-fit=cover 없이 쓰는 safe-area-inset"),
     ("W6", "진행 중에 native disabled로 막는 단추"),
 )
-"""실패로 세지 않고 알리기만 하는 규칙. 결과의 `findings`가 아니라 `warnings`에 적는다."""
+"""기본 보고는 기존 warnings 필드를 유지하고, 검사 모드에서는 P 규칙과 같은 판정을 내린다."""
 _FONT = re.compile(r"(?<![\w-])font(?:-size)?\s*:(?P<value>[^;{}]*)")
 _FONT_SIZE = re.compile(r"(?<!\S)(?P<size>\d+(?:\.\d+)?|\.\d+)(?P<unit>px|rem)(?![\w-])")
 _WIDE_LABEL_CSS = re.compile(
@@ -90,7 +90,7 @@ _IN_PROGRESS = re.compile(
 )
 _CLOSES = re.compile(r"\{\s*(?:\(\)\s*=>\s*)?\w*(?:close|cancel|discard|dismiss)\w*(?:\(\))?\s*\}", re.IGNORECASE)
 _NATIVE_APP = re.compile(r"\bfrom\s+[\"'](?:react-native|expo-router)[\"']")
-KNOWN_RULES = {name for name, _, _ in PATTERNS}
+KNOWN_RULES = {name for name, _, _ in PATTERNS} | set(dict(WARNINGS))
 _LOCAL_CONFIRM = re.compile(
     r"\b(?:const|let|var)\s+(?:confirm\b(?:\s*:[^=;\n]*)?|\{(?P<names>[^{}]*)\}(?:\s*:[^=;\n]*)?)"
     r"\s*=(?!=|[\s(]*(?:window|globalThis|self|document\.defaultView)\b)"
@@ -602,8 +602,54 @@ def _covers_viewport(root: Path, sources: Collection[str]) -> bool:
     return False
 
 
+def _wide_labels(masked: str) -> list[int]:
+    """코드 입력의 자간과 대소문자 모양을 라벨로 세지 않는다. 줄마다 한 번만 센다."""
+    positions: dict[int, int] = {}
+    end = 0
+    for match in re.finditer(r"<[Ii]nput(?=[\s/>])|" + _WIDE_LABEL_CLASS.pattern, masked):
+        if match.start() < end:
+            continue
+        if match.group().startswith("<"):
+            _, end = _button_attributes(masked, match.end())
+        elif not _is_prose(masked, match.start()):
+            positions.setdefault(masked.rfind("\n", 0, match.start()), match.start())
+    return list(positions.values())
+
+
+def _keeps_focus_when_pending(value: str, opening: str) -> bool:
+    """진행 중이면 disabled를 해제하는 형태만 인정한다. 다른 조건의 부정은 제외한다."""
+    expr = value.strip()[1:-1].strip()
+    if not expr.startswith("!") or len(expr) > 2048:
+        return False
+    # 첫 항만 부정해도 뒤의 ||, 삼항식이 다시 disabled를 켤 수 있다.
+    depth = 0
+    first = None
+    for i, ch in enumerate(expr):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+        elif depth == 0:
+            if expr.startswith("||", i) or ch == "?":
+                return False
+            if first is None and expr.startswith("&&", i):
+                first = i
+    if depth != 0 or first is None:
+        return False
+    guard = expr[1:first].strip()
+    if not re.fullmatch(r"[\w.]+", guard):
+        return False
+    # 복원과 페이지 이동 등 여러 동작이 같은 잠금을 공유할 수 있다.
+    # 이 단추의 pendingProps에 넘긴 값과 disabled를 푸는 조건이 같아야 한다.
+    return bool(_IN_PROGRESS.search(guard) or re.search(
+        r"\{\s*\.\.\.pendingProps\(\s*" + re.escape(guard) + r"\s*\)\s*\}", opening
+    ))
+
+
 def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool = True) -> list[dict[str, object]]:
-    """잘못 셀 수 있어 알리기만 하는 모양을 찾는다."""
+    """라벨, 초점, 진행 상태 등 화면에서 점검할 모양을 찾는다."""
 
     spots: list[tuple[int, str]] = []
     if path.suffix.lower() == ".css":
@@ -619,17 +665,19 @@ def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool =
             for selector, body, _ in rules if _FOCUS_STATE.search(selector) and _FOCUS_MARK.search(body)
             for item in selector.split(",") if _FOCUS_STATE.search(item)
         }
+        # 1px 지도 원점에 초점이 오면 실제 보이는 자식 카드에 표시할 수 있다.
+        # 형제나 다른 마커의 표시는 인정하지 않는다.
+        for selector, body, _ in rules:
+            if _FOCUS_MARK.search(body):
+                for part in selector.split(","):
+                    child = re.fullmatch(r"(\.[\w-]+):focus-visible\s+(?:>\s*)?\.[\w-]+", part.strip())
+                    if child:
+                        marked.add(child[1])
         for selector, body, at in rules:
             if (match := _NO_OUTLINE.search(body)) and not _focus_is_marked(selector, body, marked):
                 spots.append((at + match.start(), "W3"))
     else:
-        spots += [
-            (start, "W2") for start in {
-                masked.rfind("\n", 0, match.start()): match.start()
-                for match in reversed(list(_WIDE_LABEL_CLASS.finditer(masked)))
-                if not _is_prose(masked, match.start())
-            }.values()  # `uppercase tracking-wide`처럼 한 줄에 함께 적은 것은 한 번만 센다.
-        ]
+        spots += [(start, "W2") for start in _wide_labels(masked)]
         for match in _STILL_SPINNER.finditer(masked):
             line_start = masked.rfind("\n", 0, match.start()) + 1
             line_end = masked.find("\n", match.end())
@@ -642,7 +690,9 @@ def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool =
                 continue  # 앞 단추의 속성 안이다. 닫히지 않은 태그를 거듭 읽지 않는다.
             attributes, end = _button_attributes(masked, match.end())
             at, value = attributes.get("disabled", (0, ""))
-            if "loading" in attributes or not _IN_PROGRESS.search(value):
+            if not _IN_PROGRESS.search(value) or _keeps_focus_when_pending(value, masked[match.end():end]):
+                continue
+            if attributes.get("loading", (0, "{false}"))[1].strip() not in ("{false}", "{null}", "{undefined}"):
                 continue
             # 저장하는 동안 닫기를 막는 것처럼, 자기 일이 아닌 때에 막는 단추는 세지 않는다.
             if _CLOSES.fullmatch(attributes.get("onClick", (0, ""))[1][:200]) and "cancel" not in value.lower():
@@ -843,7 +893,7 @@ def render_markdown(findings: Sequence[Mapping[str, object]], fail_count: int, m
     for finding in findings:
         counts[str(finding["pattern"])] += 1
     if counts:
-        lines.append("- 패턴별 건수: " + ", ".join(f"{name}={counts[name]}" for name, _, _ in PATTERNS))
+        lines.append("- 패턴별 건수: " + ", ".join(f"{name}={counts[name]}" for name in [*(key for key, _, _ in PATTERNS), *dict(WARNINGS)]))
     if expired:
         lines.append(f"- 만료 baseline: {len(expired)}건")
     if findings:
@@ -950,10 +1000,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 scan_to_git[relative] = git_relative
             raw_added = added_lines(repository, base_sha, git_files)
             added = {relative: raw_added.get(git_relative, set()) for relative, git_relative in scan_to_git.items()}
-        findings = apply_baseline(findings, baseline, added=added if args.base else None)
-        if args.base:
-            warnings = [item for item in warnings if int(item["line"]) in added.get(str(item["file"]), set())]
         should_fail = bool(args.base or args.fail_new)
+        if should_fail:
+            findings.extend(warnings)
+            warnings = []
+        findings = apply_baseline(findings, baseline, added=added if args.base else None)
         for finding in findings:
             is_added = not args.base or int(finding["line"]) in added.get(str(finding["file"]), set())
             finding["added"] = is_added

@@ -65,13 +65,13 @@ window.confirm('확인');
             root = Path(directory)
             for name, source in files.items():
                 (root / name).write_text(source, encoding="utf-8")
-            result = self.run_tool(root, "--root", root, "--json", "--fail-new", *args)
+            result = self.run_tool(root, "--root", root, "--json", *args)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             payload = json.loads(result.stdout)
             self.assertEqual((payload["status"], payload["findings"]), ("PASS", []))
             return [(item["pattern"], item["line"]) for item in payload["warnings"]]
 
-    def test_warnings_never_fail_and_are_listed_apart(self):
+    def test_report_keeps_warning_format(self):
         found = self.warnings({
             "a.css": "\n".join((
                 ".a { font-size: 11px; }", ".b { font-size:0.6875rem; }", ".c { font: 600 .7rem/1.2 sans-serif; }",
@@ -174,9 +174,55 @@ window.confirm('확인');
                 subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True)
             source.write_text(".a { font-size: 11px; }\n.b { font-size: 10px; }\n", encoding="utf-8")
             result = self.run_tool(root, "--root", root, "--base", "HEAD")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("경고 1건", result.stdout)
-            self.assertIn("| `a.css` | 2 | `W1` |", result.stdout)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("| `a.css` | 1 | `W1` | REPORT |", result.stdout)
+            self.assertIn("| `a.css` | 2 | `W1` | FAIL |", result.stdout)
+
+    def test_all_six_rules_block_full_gate(self):
+        with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
+            root = Path(directory)
+            (root / "a.css").write_text(
+                ".a {font-size:11px; outline:none; padding:env(safe-area-inset-top)}", encoding="utf-8",
+            )
+            (root / "b.tsx").write_text(
+                '<label className="uppercase" />\n<Icon className="animate-spin motion-reduce:animate-none" />'
+                '<button disabled={saving} />', encoding="utf-8",
+            )
+            result = self.run_tool(root, "--root", root, "--json", "--fail-new")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data["fail_count"], 6)
+            self.assertEqual({f["pattern"] for f in data["findings"] if f["fail"]}, {f"W{i}" for i in range(1, 7)})
+            self.assertEqual(data["warnings"], [])
+
+    def test_disabled_guard_checks_polarity(self):
+        self.assertEqual(self.warnings({
+            "a.tsx": "\n".join((
+                "<button disabled={!save.isPending && (!name || locked)} />",
+                "<button disabled={!valid && saving} />",
+                "<button disabled={!busy && !valid || saving} />",
+                "<button disabled={!busy && !valid ? false : submitting} />",
+            ))
+        }), [("W6", 2), ("W6", 3), ("W6", 4)])
+
+    def test_disabled_guard_must_match_pending_action(self):
+        self.assertEqual(self.warnings({
+            "actions.tsx": "\n".join((
+                "<button disabled={!deleting && busy} {...pendingProps(deleting)} />",
+                "<button disabled={!deleting && busy} {...pendingProps(editing)} />",
+                "<button disabled={!next && (loading || locked)} {...pendingProps(next)} />",
+                "<button disabled={!next && locked || loading} {...pendingProps(next)} />",
+                "<Button disabled={saving} loading={false} />",
+            ))
+        }), [("W6", 2), ("W6", 4), ("W6", 5)])
+
+    def test_code_fields_and_marker_focus_are_local(self):
+        self.assertEqual(self.warnings({
+            "a.css": ".pin:focus-visible{outline:0} .pin:focus-visible .card{outline:2px solid currentColor}\n"
+                     ".other:focus-visible{outline:0} .other:focus-visible + .card{outline:2px solid currentColor}",
+            "b.tsx": '<Input\n className={cn(active ? "tracking-widest" : null)} />'
+                     '<input className="uppercase" /><label className="uppercase">name</label>',
+        }), [("W3", 2), ("W2", 2)])
 
     def test_external_folders_are_counted_apart(self):
         with tempfile.TemporaryDirectory(prefix="kt-ux-") as directory:
@@ -189,8 +235,8 @@ window.confirm('확인');
             payload = json.loads(result.stdout)
             # 이름이 비슷한 앱 폴더는 전처럼 막는다.
             self.assertEqual(result.returncode, 1)
-            self.assertEqual([item["file"] for item in payload["findings"]], ["charts-own/a.css"])
-            self.assertEqual([item["file"] for item in payload["warnings"]], ["charts-own/a.css"])
+            self.assertEqual([item["file"] for item in payload["findings"]], ["charts-own/a.css"] * 2)
+            self.assertEqual(payload["warnings"], [])
             self.assertEqual([item["pattern"] for item in payload["external"]], ["P4b", "W1"])
             result = self.run_tool(root, "--root", root, "--fail-new", "--external-dirs", "charts, charts-own")
             self.assertEqual(result.returncode, 0, result.stdout)

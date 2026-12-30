@@ -251,6 +251,11 @@ def check_gate(text: str, outside: list[str], *, own: bool = False) -> list[str]
                         "`needs: ${{ toJSON(needs) }}`, 필요하면 `skippable: |`")
     if skippable and "changes" not in needs:
         problems.append("skippable을 쓰려면 gate의 needs에 changes가 있어야 한다")
+    # 다른 PR 위에서도 건너뛸 수 있는 유일한 경우는 수동으로만 실행하는 운영 시험이다.
+    if skippable and skippable.get("live-e2e") == ["live"]:
+        definitions = [line.strip() for line in jobs.get("changes", []) if re.match(r"^      live:", line)]
+        if definitions != ["live: ${{ github.event_name == 'workflow_dispatch' }}"]:
+            problems.append("live-e2e는 changes가 수동 실행만 고를 때만 건너뛸 수 있다")
     for job, outputs in (skippable or {}).items():
         if job not in needs:
             problems.append(f"skippable에 적은 {job}이 gate의 needs에 없다")

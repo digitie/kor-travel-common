@@ -29,7 +29,7 @@ def parse_skippable(text: str) -> dict[str, list[str]]:
     return found
 
 
-def judge(needs: object, skippable: dict[str, list[str]]) -> list[tuple[str, bool, str]]:
+def judge(needs: object, skippable: dict[str, list[str]], *, stacked: bool = False) -> list[tuple[str, bool, str]]:
     """job마다 (이름, 통과 여부, 이유)를 돌려준다."""
     if not isinstance(needs, dict) or not needs:
         raise ValueError("needs가 비어 있습니다. gate의 needs에 앞 job을 모두 적습니다")
@@ -53,6 +53,8 @@ def judge(needs: object, skippable: dict[str, list[str]]) -> list[tuple[str, boo
             rows.append((job, False, f"알 수 없는 결과 {result!r}"))
         elif job not in skippable:
             rows.append((job, False, "건너뜀. 건너뛸 수 있는 job이 아니다"))
+        elif stacked and not (job == "live-e2e" and skippable[job] == ["live"]):
+            rows.append((job, False, "기본 브랜치 대상 여부가 확인되지 않아 범위를 줄일 수 없다"))
         elif scope.get("result") != "success":
             rows.append((job, False, "건너뜀. 범위 판정(changes)이 성공하지 않았다"))
         else:
@@ -69,7 +71,10 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        rows = judge(json.loads(os.environ.get("NEEDS", "")), parse_skippable(os.environ.get("SKIPPABLE", "")))
+        base = os.environ.get("GATE_BASE")
+        stacked = os.environ.get("GATE_PR") == "true" and (not base or base != os.environ.get("GATE_DEFAULT"))
+        rows = judge(json.loads(os.environ.get("NEEDS", "")), parse_skippable(os.environ.get("SKIPPABLE", "")),
+                     stacked=stacked)
     except ValueError as error:
         print(f"::error title=gate::{error}")
         return 1
