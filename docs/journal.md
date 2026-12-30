@@ -4,6 +4,8 @@
 
 Ubuntu-26.04 WSL2 ext4, Python 3.14.4, Node 26.15.1에서 `python3 -B -X utf8 -m unittest discover -s tests -p 'test_check_versions.py'` 129건과 `npm run test:toolchain` 118건이 통과했다. [8개 앱 검사 방법과 두 묶음 원본](reviews/adversarial/2026-12-30-version-audit.md)을 기록했다. `python3 -B tools/check_versions.py <경로> --repo kor-travel-forest --mode fail --no-step-summary`로 잠금 3개를 확인했다. NOT_RUN 항목은 Forest의 새 정책 채택 이후 원격 CI, Renovate 설치 권한 확인, 보류한 새 패치 조합 및 strict mypy 전환, 운영 전환과 실기기 확인이다.
 
+[분기 감사와 실행 명령](reports/drift-audit-2026-Q4.md) 및 [소비자 8개 기준 커밋](survey/README.md)을 확인했다. Python 3.14.4, Node 26.15.1, npm 12.2.3에서 `python3 -B tools/collect_manifests.py --input templates/manifests --check`와 소비자 시험 11건을 통과했다. Map 토큰을 제외한 설치 이력 확인은 NOT_RUN이다.
+
 ## 2026-12-30 — UI 1.18.0과 Python 1.19.0 후보 고정
 
 [#372](https://github.com/digitie/kor-travel-common/pull/372) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.0-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.0.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다. [통합 지도](integration-map.md)에 12월 30일 전환과 [기존 명령](standards/frontend-libraries.md)을 안내했다. Geo와 Concierge에 발행 예정일을 알렸다.
