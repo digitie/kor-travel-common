@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-518](tasks/T-518-ci-speed-and-uniformity.md) | DONE | P2 | 프로젝트별 CI 대기 시간 줄이기와 구성 통일 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-227](tasks/T-227-back-dismiss-detail-sheet.md) | DONE | P1 | 뒤로 가기로 창 닫기와 지도 상세 틀 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-532](tasks/T-532-ui-1-13-py-1-15.md) | DONE | P2 | UI 1.13과 Python 1.15 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-536](tasks/T-536-shared-contracts.md) | DONE | P1 | 공개 장소 정보와 화면·운영 도구 공용화 — 완료 (2026-12-30, PR #384) | 없음 |

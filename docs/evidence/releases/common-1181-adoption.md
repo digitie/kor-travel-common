@@ -1,6 +1,6 @@
 # Common 1.18.1·Python 1.19.1 적용 검증
 
-[검증 목록 #380](https://github.com/digitie/kor-travel-common/pull/380)의 21건을 추적한다. T-502, T-506, T-532, T-536, T-227은 [완료 원장](../../tasks-done.md)에 반영됐다. 나머지 판정은 [열린 작업](../../tasks.md)과 각 상세 기록에서 확인한다.
+[검증 목록 #380](https://github.com/digitie/kor-travel-common/pull/380)의 21건을 추적한다. T-502, T-506, T-532, T-536, T-227, T-518은 [완료 원장](../../tasks-done.md)에 반영됐다. 나머지 판정은 [열린 작업](../../tasks.md)과 각 상세 기록에서 확인한다.
 
 ## 제작본과 시험
 
@@ -56,6 +56,10 @@
 | [T-527](../../tasks/T-527-overlap-forecast.md) | 일정 겹침 예상 | 준비 시간과 편집 시간 분리 측정 | Map·Transport의 실제 계산 시간 |
 | [T-530](../../tasks/T-530-admin-login-rail-tone.md) | 관리자 로그인 화면 색 | 승인된 색과 공용 로그인 검사 | 배포 도메인별 표시 |
 | [T-533](../../tasks/T-533-next-ui-py.md) | UI·Python 누적 채택 | W1~W6 신규 위반 차단과 대기·복원 시험 | 실행 표본·부하·창 응답 대조 |
+
+## CI 변경
+
+[Common #385](https://github.com/digitie/kor-travel-common/pull/385)는 패키지 설치 검증과 PostgreSQL 검증을 나눴다. 이전 8건의 전체 경과 중앙값은 20분 8.5초, 변경 후 각 실행은 10분 11초, 9분 22초, 10분 5초다. 마지막 실행에서 러너 시간 합은 7.9% 늘었다. [단계별 측정](../../tasks/T-518-ci-speed-and-uniformity.md)에 표본 수, 병목과 목표 미달을 기록했다.
 
 ## 운영 확인
 

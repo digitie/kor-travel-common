@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 190개의 상세 작업이 있다. 완료하거나 종료한 174개는 [완료 원장](tasks-done.md)에 있고 열린 16개는 아래 표에 있다.
+총 190개의 상세 작업이 있다. 완료하거나 종료한 175개는 [완료 원장](tasks-done.md)에 있고 열린 15개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -28,7 +28,6 @@
 | [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
 | [T-517](tasks/T-517-admin-port-access.md) | IN_PROGRESS | P2 | 관리 화면의 접속자 주소 설정과 로그인 실패 제한 통일 | 없음 |
-| [T-518](tasks/T-518-ci-speed-and-uniformity.md) | IN_PROGRESS | P2 | 프로젝트별 CI 대기 시간 줄이기와 구성 통일 | 없음 |
 | [T-519](tasks/T-519-python-314.md) | IN_PROGRESS | P2 | 전 프로젝트 Python 3.14 이전 | 없음 |
 | [T-520](tasks/T-520-provider-key-store.md) | IN_PROGRESS | P2 | 관리 화면에서 바꾸는 외부 API 키의 암호화 저장 공용화 | 없음 |
 | [T-521](tasks/T-521-collection-schedule-spread.md) | IN_PROGRESS | P2 | 정기 수집·정리 작업의 간격과 시각 조정 | 없음 |

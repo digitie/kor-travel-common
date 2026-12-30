@@ -1,3 +1,7 @@
+## 2026-12-30 — CI 병렬화 병합
+
+[검증 기준과 측정 결과](tasks/T-518-ci-speed-and-uniformity.md)를 대조했다. 전체 저장소의 소요 시간 목표는 아직 충족하지 않는다. 서비스별 배포는 [적용 기록](evidence/releases/common-1181-adoption.md)에서 추적한다.
+
 ## 2026-12-30 — 관리자와 네 소비 앱의 교체
 
 [#384의 적용 기록](evidence/releases/common-1181-adoption.md)에서 21건의 채택을 추적한다. 두 Manager의 관리 화면, n150 공용 Dagster, Concierge·Forest·Map·PinVi를 교체했다. [T-227](tasks/T-227-back-dismiss-detail-sheet.md)의 세 엔진 시험과 PinVi 채택을 확인했다. Odroid 공용 호스트와 Geo·Weather·Transport의 운영 확인, CI 시간 비교와 최종 발행이 남았다.
