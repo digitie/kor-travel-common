@@ -128,8 +128,15 @@ def mark_alerted(clock: StallClock, now: float) -> StallClock:
 
 def format_stall_alert(event: str, clock: StallClock, now: float) -> str:
     """정체 시작 시각과 경과 시간, 실패 서명을 한 줄로 만든다."""
-    first = datetime.fromtimestamp(clock.first_failed_at, UTC).isoformat()
-    elapsed = max(0, int(_instant(now, "now") - clock.first_failed_at))
+    now = _instant(now, "now")
+    try:
+        started = datetime.fromtimestamp(clock.first_failed_at, UTC)
+    except (ValueError, OverflowError, OSError):
+        # 저장된 초가 유한해도 UTC 범위를 벗어날 수 있다. 경보 전송은 계속한다.
+        first = elapsed = "unknown"
+    else:
+        first = started.isoformat()
+        elapsed = str(max(0, int(now - clock.first_failed_at)))
     line = (
         f"{event} key={clock.key} first_failed_at={first} "
         f"stalled_seconds={elapsed} last_failure={clock.last_failure}"
