@@ -17,6 +17,7 @@ kor-travel-dagster-webserver = "kortravelcommon.dagster_webserver:main"
 kor-travel-dagster-daemon = "kortravelcommon.daemon_pool:main"
 
 [project.optional-dependencies]
+service-login = ["asyncpg>=0.30,<1", "email-validator>=2.2,<3", "fastapi>=0.115,<1", "httpx>=0.27,<1", "SQLAlchemy[asyncio]>=2.0,<3", "pydantic>=2.11,<3"]
 reverse-address = [
   "SQLAlchemy>=2.0,<3",
   "httpx>=0.27,<1",
