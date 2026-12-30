@@ -54,3 +54,112 @@ for (const width of [320, 390, 1280]) {
     await expect(button("일정 앱 키 바꾸기")).toHaveCount(0);
   });
 }
+
+// 색을 제외한 실제 계산값과 누를 수 있는 영역을 비교한다. 포털은 목록 밖에 생긴다.
+async function geometry(root: import("@playwright/test").Locator) {
+  await expect(root).toBeVisible();
+  return root.evaluate(async (node) => {
+    await document.fonts.ready;
+    await Promise.all(node.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    const controls = [node, ...node.querySelectorAll("button, input, select, label, summary, [data-slot]")];
+    return controls.filter((el) => el.getClientRects().length > 0).map((el) => {
+      const s = getComputedStyle(el);
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const hit = el.matches("button, input, select, summary");
+      return {
+        tag: el.tagName, slot: el.getAttribute("data-slot"), hit, x, y, width, height,
+        font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, line: s.lineHeight, spacing: s.letterSpacing,
+        padding: s.padding, gap: s.gap, radius: s.borderRadius,
+      };
+    });
+  });
+}
+
+for (const width of [390, 1440]) {
+  test("키 관리의 전역 스타일과 서버 전용 정책에 관계없이 같은 크기 · " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const screen = page.locator('[data-slot="external-keys"]');
+    const dialog = page.getByRole("dialog");
+    const alert = page.getByRole("alertdialog");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    async function measure(profile: string) {
+      await page.goto("/external-keys-contracts?profile=" + profile);
+      // 앱이 제공하는 글자·반경·모바일 크기 규칙의 차이를 재현한다.
+      if (profile === "concierge") await page.addStyleTag({ content: [
+        "body { letter-spacing:-.012em; font-feature-settings:'tnum' 1; }",
+        ":root { --radius-xl:12px; --text-xs:.8125rem; --text-sm--line-height:1.4; }",
+        "@media(width < 48rem){:where(button,input,select,summary){min-height:2.75rem;min-width:2.75rem}",
+        "[data-slot=dialog-content]:has(>[data-slot=dialog-close]) [data-slot=dialog-title]{padding-right:2.75rem}}",
+      ].join("\n") });
+      await expect(button("키 발급")).toBeVisible();
+      const list = await geometry(screen);
+      await button("키 발급").click();
+      const place = dialog.getByRole("radio", { name: "브라우저 지도" });
+      if (profile === "map") await expect(place).toBeDisabled();
+      else await expect(place).toBeEnabled();
+      const sites = dialog.getByLabel("쓸 수 있는 사이트");
+      await expect(sites).toBeDisabled();
+      await expect(sites).toHaveValue("해당 없음");
+      const issue = await geometry(dialog);
+      await button("취소").click();
+      await button("일정 앱 키 바꾸기").click();
+      await expect(sites).toBeDisabled();
+      const change = await geometry(dialog);
+      await button("취소").click();
+      await button("일정 앱 키 폐기").click();
+      const revoke = await geometry(alert);
+      await expect(button("취소")).toBeFocused();
+      for (const name of ["취소", "폐기"]) {
+        const target = button(name);
+        await expect(target).toBeInViewport({ ratio: 1 });
+        await target.click({ trial: true });
+      }
+      await page.keyboard.press("Escape");
+      await expect(button("일정 앱 키 폐기")).toBeFocused();
+      await button("일정 앱 키 사용량").click();
+      await expect(page.getByText("날짜별 숫자 보기")).toBeVisible();
+      const usage = await geometry(screen);
+      for (const control of [...list, ...issue, ...change, ...revoke, ...usage].filter((c) => c.hit)) {
+        expect(control.width).toBeGreaterThanOrEqual(44);
+        expect(control.height).toBeGreaterThanOrEqual(44);
+        expect(control.x).toBeGreaterThanOrEqual(0);
+        expect(control.x + control.width).toBeLessThanOrEqual(width);
+      }
+      return { list, issue, change, revoke, usage };
+    }
+    const map = await measure("map");
+    expect(await measure("geo")).toEqual(map);
+    expect(await measure("concierge")).toEqual(map);
+  });
+}
+
+test("서버 전용 키는 작은 창에서도 키보드만으로 발급하고 초점을 되돌린다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 440 });
+  await page.goto("/external-keys-contracts?profile=map");
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("키 발급").press("Enter");
+  const name = dialog.getByLabel("이름", { exact: true });
+  await expect(name).toBeFocused();
+  await name.fill("서버");
+  await page.keyboard.press("Tab");
+  const server = dialog.getByRole("radio", { name: "서버나 앱" });
+  await expect(server).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(server).toBeChecked();
+  for (const label of ["만료", "1분 한도(회)", "하루 한도(회)"]) {
+    await page.keyboard.press("Tab");
+    const control = dialog.getByLabel(label, { exact: true });
+    await expect(control).toBeFocused();
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press("Tab");
+  await expect(button("취소")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button("발급")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button("키 복사")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("status")).toBeFocused();
+});

@@ -17,6 +17,7 @@ import {
   type ExternalKey, type ExternalKeyChanges, type ExternalKeyIssue, type ExternalKeyIssued, type ExternalKeyLimits, type ExternalKeyPlace,
   type ExternalKeyState, type ExternalKeyUsage,
 } from "./public-api-key-model.js";
+import { KEY_LAYOUT } from "./public-api-key-layout.js";
 import { KeyUsage } from "./public-api-key-usage.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.js";
 import { cn } from "./utils.js";
@@ -107,8 +108,8 @@ function EditActions({ item, now, onOpen }: RowProps & { onOpen?: (open: Open) =
   if (!onOpen || state === "revoked") return null;
   return (
     <>
-      {state !== "expired" && <Button type="button" size="sm" variant="outline" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>}
-      <Button type="button" size="sm" variant="destructive" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 폐기`} onClick={() => onOpen({ kind: "revoke", item })}>폐기</Button>
+      {state !== "expired" && <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 바꾸기`} onClick={() => onOpen({ kind: "change", item })}>바꾸기</Button>}
+      <Button type="button" size="sm" variant="destructive" aria-label={`${keyName(item)} 키 폐기`} onClick={() => onOpen({ kind: "revoke", item })}>폐기</Button>
     </>
   );
 }
@@ -120,7 +121,7 @@ function KeyList({ items, now, scopeText, place, onUsage, onOpen }: {
 }) {
   const actions = (item: ExternalKey) => (
     <div className="flex flex-wrap gap-2 lg:flex-nowrap lg:justify-end">
-      <Button type="button" size="sm" variant="outline" className="max-md:min-h-11" aria-label={`${keyName(item)} 키 사용량`} onClick={() => onUsage(item.id)}><ChartColumn aria-hidden="true" />사용량</Button>
+      <Button type="button" size="sm" variant="outline" aria-label={`${keyName(item)} 키 사용량`} onClick={() => onUsage(item.id)}><ChartColumn aria-hidden="true" />사용량</Button>
       <EditActions item={item} now={now} onOpen={onOpen} />
     </div>
   );
@@ -189,6 +190,7 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
       void Promise.resolve().then(props.onRefresh).catch(() => undefined);
     }
   };
+  if (props.canEdit === false) return null;
   if (open?.kind === "issue") return (
     <IssueKeyDialog scopes={scopes} places={places} limits={props.limits ?? DEFAULT_EXTERNAL_KEY_LIMITS} now={now} onClose={close} dialogClassName={dialogClassName}
       onIssue={async (input) => {
@@ -197,9 +199,9 @@ function Dialogs({ open, setOpen, props, scopes, scopeText, now, say }: {
         setOpen({ kind: "issued", issued });
       }} />
   );
-  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} now={now} dialogClassName={dialogClassName} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
+  if (open?.kind === "issued") return <IssuedKeyDialog issued={open.issued} allowBrowser={places.includes("browser")} now={now} dialogClassName={dialogClassName} onClose={() => { close(); say(`‘${keyName(open.issued.item)}’ 키를 발급했습니다.`, true); }} />;
   if (open?.kind === "change") return (
-    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} place={placeText(open.item, places)} now={now} onClose={close} dialogClassName={dialogClassName}
+    <ChangeKeyDialog item={open.item} scopeText={scopeText(open.item)} allowBrowser={places.includes("browser")} place={placeText(open.item, places)} now={now} onClose={close} dialogClassName={dialogClassName}
       onChange={async (changes) => { await send(props.onChange(open.item.id, changes)); close(); say(`‘${keyName(open.item)}’ 키를 바꿨습니다. 몇 초 안에 적용됩니다.`); }} />
   );
   if (open?.kind === "revoke") return (
@@ -239,7 +241,7 @@ export function ExternalKeysScreen(props: ExternalKeysScreenProps) {
   const edit = canEdit ? setOpen : undefined;
   const current = keys?.find((item) => item.id === usageId);
   return (
-    <div data-slot="external-keys" className="grid min-w-0 gap-4">
+    <div data-slot="external-keys" className={cn(KEY_LAYOUT, "grid min-w-0 gap-4")}>
       {node}
       {usageId !== null && current ? (
         <KeyUsage key={current.id} item={current} scopeText={scopeText(current)} place={place(current)} load={props.loadUsage} now={now}
