@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 """48개 일정에서 사전 계산과 편집의 스레드 CPU 시간을 따로 잰다. CI 시간 제한은 두지 않는다."""
 
 from dataclasses import replace
