@@ -6,6 +6,11 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-530](tasks/T-530-admin-login-rail-tone.md) | DONE | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 — 완료 (2026-12-30, PR #384) | T-511 |
+| [T-517](tasks/T-517-admin-port-access.md) | DONE | P2 | 관리 화면의 접속자 주소 설정과 로그인 실패 제한 통일 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | DONE | P3 | 관리 메뉴의 서비스별 색과 대비 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-226](tasks/T-226-map-basemap-outage-notice.md) | DONE | P2 | 바탕지도 타일 장애 안내와 복구 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-218](tasks/T-218-radix-library-unification.md) | DONE | P1 | Radix 공통 UI와 소비 앱 의존성 일치 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-482b](tasks/T-482b-transport-retry-sensor-for-jobs.md) | DONE | P3 | transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-519](tasks/T-519-python-314.md) | DONE | P2 | 전 프로젝트 Python 3.14 이전 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-518](tasks/T-518-ci-speed-and-uniformity.md) | DONE | P2 | 프로젝트별 CI 대기 시간 줄이기와 구성 통일 — 완료 (2026-12-30, PR #384) | 없음 |
