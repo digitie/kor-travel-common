@@ -9,6 +9,7 @@ import hashlib
 import io
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -124,6 +125,33 @@ class ConsumerPinsTests(unittest.TestCase):
         ], cwd=app, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         self.assertTrue((app / "node_modules" / "@kor-travel" / "tokens" / "package.json").is_file())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Ubuntu 소비자 workflow")
+    def test_smoke_install_validates_the_resolved_tarball(self):
+        package = "@kor-travel/tokens"
+        tarball = self.make_tgz(package)
+        script = ROOT / "tools" / "install_smoke_asset.mjs"
+        env = {**os.environ, "npm_config_offline": "true"}
+        for workspace in (True, False):
+            with self.subTest(workspace=workspace):
+                root = self.root / ("monorepo" if workspace else "standalone")
+                app = root / "web"
+                app.mkdir(parents=True)
+                if workspace:
+                    (root / "package.json").write_text(
+                        '{"name":"root","private":true,"workspaces":["web"]}', encoding="utf-8")
+                (app / "package.json").write_text('{"name":"web","private":true}', encoding="utf-8")
+                lock = (root if workspace else app) / "package-lock.json"
+                subprocess.run(["npm", "install", "--package-lock-only", "--ignore-scripts",
+                                "--no-audit", "--no-fund"], cwd=lock.parent, env=env, check=True)
+                before = lock.read_bytes()
+                args = ["node", str(script), str(root), "web", package, str(tarball)]
+                result = subprocess.run(args, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+                self.assertEqual(lock.read_bytes(), before)
+                self.assertTrue((lock.parent / "node_modules" / package / "package.json").is_file())
+                args[-2] = "@kor-travel/other"
+                self.assertNotEqual(subprocess.run(args, env=env, capture_output=True).returncode, 0)
 
     def test_digest_mismatch_and_missing_asset_fail(self):
         package = "@kor-travel/tokens"

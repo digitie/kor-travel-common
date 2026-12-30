@@ -158,17 +158,7 @@ jobs:
           esac
           source_dir="$GITHUB_WORKSPACE/consumer/$SOURCE_PATH"
           test -d "$source_dir"
-          if [[ -f "$GITHUB_WORKSPACE/consumer/package-lock.json" ]]; then
-            npm ci --ignore-scripts --engine-strict --no-audit --no-fund --prefix "$GITHUB_WORKSPACE/consumer"
-          elif [[ -f "$source_dir/package-lock.json" ]]; then
-            npm ci --ignore-scripts --engine-strict --no-audit --no-fund --prefix "$source_dir"
-          else
-            echo 'npm ci 대상 package-lock.json이 없습니다' >&2
-            exit 2
-          fi
-          npm install --ignore-scripts --engine-strict --no-audit --no-fund --package-lock=false --no-save \
-            --prefix "$source_dir" "$GITHUB_WORKSPACE/candidate.tgz"
-          test "$(node -p "require('$source_dir/node_modules/$ASSET_PACKAGE/package.json').name")" = "$ASSET_PACKAGE"
+          node .kor-travel-common/tools/install_smoke_asset.mjs "$GITHUB_WORKSPACE/consumer" "$SOURCE_PATH" "$ASSET_PACKAGE" "$GITHUB_WORKSPACE/candidate.tgz"
           {
             printf 'Node.js: `%s`\n' "$(node --version)"
             printf 'npm: `%s`\n' "$(npm --version)"
