@@ -1226,6 +1226,35 @@ async def test_change_record_shows_the_time_and_the_account_name(world: World) -
     )
 
 
+async def test_preview_reads_only_the_selected_jobs_loads(
+    world: World, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """다른 작업의 실행과 재는 중인 기록은 미리보기의 메모리 판단에 쓰지 않는다."""
+    async with world.engine.begin() as conn:
+        await conn.execute(insert(world.loads[0]), [
+            *(_load(f"ferry-{i}", i) for i in range(32)),
+            _load("running", 0, finished=False),
+            _load("other", 0) | {"job_name": "rest_job"},
+        ])
+
+    seen: list[list[str]] = []
+    read = collection_console.recent_loads
+
+    def selected(*args: Any, **kwargs: Any) -> Any:
+        rows = read(*args, **kwargs)
+        seen.append([row["run_id"] for row in rows])
+        return rows
+
+    def all_jobs(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("미리보기에서 모든 작업의 기록을 읽었다")
+
+    monkeypatch.setattr(collection_console, "recent_loads", selected)
+    monkeypatch.setattr(collection_console, "recent_loads_by_job", all_jobs)
+    data = await _get(world.console(), "/collections/ferry/preview?cron=45 3,7 * * *")
+    assert data["overlap"] == "done"
+    assert seen == [[f"ferry-{i}" for i in range(30)]]
+
+
 async def test_preview_compares_memory_with_past_days(world: World) -> None:
     async with world.engine.begin() as conn:
         for index in range(6):
