@@ -10,11 +10,16 @@ import { join, relative, resolve, sep } from "node:path";
 const [checkout, source, name, candidate] = process.argv.slice(2);
 const root = realpathSync(checkout);
 const app = resolve(root, source);
-if (!app.startsWith(root + sep) || realpathSync(app) !== app ||
+if ((app !== root && !app.startsWith(root + sep)) || realpathSync(app) !== app ||
     !/^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/.test(name)) {
   throw new Error("소비자 경로나 패키지 이름이 잘못됐습니다.");
 }
-const cwd = existsSync(join(root, "package-lock.json")) ? root : app;
+const read = file => JSON.parse(readFileSync(file, "utf8"));
+const rootLock = join(root, "package-lock.json");
+const relativeApp = relative(root, app).split(sep).join("/");
+const member = app !== root && existsSync(rootLock) &&
+  Object.values(read(rootLock).packages ?? {}).some(p => p.link && p.resolved === relativeApp);
+const cwd = member ? root : app;
 if (!existsSync(join(cwd, "package-lock.json"))) throw new Error("npm 잠금 파일이 없습니다.");
 const workspace = cwd === app ? [] : ["--workspace", "./" + relative(root, app)];
 const flags = ["--ignore-scripts", "--engine-strict", "--no-audit", "--no-fund"];
@@ -28,7 +33,6 @@ const found = req.resolve.paths(name).map(p => join(p, name)).find(existsSync);
 if (!found || !found.startsWith(cwd + sep) || realpathSync(found) !== found) {
   throw new Error("소비 앱에서 후보 패키지를 찾지 못했습니다.");
 }
-const read = file => JSON.parse(readFileSync(file, "utf8"));
 const installed = read(join(cwd, "node_modules", ".package-lock.json")).packages;
 const key = relative(cwd, found).split(sep).join("/");
 const integrity = "sha512-" + createHash("sha512").update(readFileSync(candidate)).digest("base64");

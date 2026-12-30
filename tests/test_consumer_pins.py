@@ -132,24 +132,41 @@ class ConsumerPinsTests(unittest.TestCase):
         tarball = self.make_tgz(package)
         script = ROOT / "tools" / "install_smoke_asset.mjs"
         env = {**os.environ, "npm_config_offline": "true"}
-        for workspace in (True, False):
-            with self.subTest(workspace=workspace):
-                root = self.root / ("monorepo" if workspace else "standalone")
-                app = root / "web"
+        for scenario in ("monorepo", "standalone", "root", "independent"):
+            with self.subTest(scenario=scenario):
+                workspace = scenario == "monorepo"
+                root = self.root / scenario
+                source = "." if scenario == "root" else "web"
+                app = root / source
                 app.mkdir(parents=True)
                 if workspace:
                     (root / "package.json").write_text(
                         '{"name":"root","private":true,"workspaces":["web"]}', encoding="utf-8")
+                if scenario == "independent":
+                    (root / "package.json").write_text('{"name":"tools"}', encoding="utf-8")
+                    (root / "package-lock.json").write_text('{"packages":{}}', encoding="utf-8")
                 (app / "package.json").write_text('{"name":"web","private":true}', encoding="utf-8")
                 lock = (root if workspace else app) / "package-lock.json"
                 subprocess.run(["npm", "install", "--package-lock-only", "--ignore-scripts",
                                 "--no-audit", "--no-fund"], cwd=lock.parent, env=env, check=True)
                 before = lock.read_bytes()
-                args = ["node", str(script), str(root), "web", package, str(tarball)]
+                args = ["node", str(script), str(root), source, package, str(tarball)]
                 result = subprocess.run(args, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr[-1500:])
                 self.assertEqual(lock.read_bytes(), before)
                 self.assertTrue((lock.parent / "node_modules" / package / "package.json").is_file())
+                if scenario == "monorepo":
+                    # 같은 이름과 버전이지만 다른 바이트가 이미 설치된 상황이다.
+                    wrong = self.root / "other.tgz"
+                    wrong.write_bytes(tarball.read_bytes() + b"\x00")
+                    stub = self.root / "npm"
+                    stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    stub.chmod(0o700)
+                    frozen = {**env, "PATH": str(self.root) + os.pathsep + env["PATH"]}
+                    mismatch = subprocess.run([*args[:-1], str(wrong)], env=frozen,
+                                              capture_output=True, text=True)
+                    self.assertNotEqual(mismatch.returncode, 0)
+                    self.assertIn("검증한 후보가 다릅니다", mismatch.stderr)
                 args[-2] = "@kor-travel/other"
                 self.assertNotEqual(subprocess.run(args, env=env, capture_output=True).returncode, 0)
 
