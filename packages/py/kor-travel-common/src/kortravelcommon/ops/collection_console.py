@@ -275,8 +275,9 @@ class _Latest[T]:
 
     def __init__(
         self, seconds: float, *, wait: float = 2, keep: float = math.inf, trust: float = math.inf,
-        limit: float = 120,
+        limit: float = 120, reuse_stale: Callable[[T], bool] | None = None,
     ) -> None:
+        self._reuse_stale = reuse_stale
         self._limit = limit
         self._seconds, self._wait, self._keep, self._trust = seconds, wait, keep, trust
         self._task: asyncio.Task[None] | None = None
@@ -309,8 +310,14 @@ class _Latest[T]:
     def _current(self) -> T | None:
         if self._value is None:
             return None
-        age = monotonic() - self._value[0]
+        now = monotonic()
+        age = now - self._value[0]
         if age > self._keep or (self._error is not None and age > self._trust):
+            return None
+        if (
+            self._reuse_stale is not None and (now >= self._due or self._error is not None)
+            and not self._reuse_stale(self._value[1])
+        ):
             return None
         return self._value[1]
 
@@ -914,7 +921,9 @@ class CollectionConsole:
         self._calls_yesterday, self._access = calls_yesterday, access
         self._apply_seconds, self._now = apply_seconds, now
         self._schedules: _Latest[list[LoadedSchedule]] = _Latest(
-            15, wait=15, keep=3600, trust=60
+            15, wait=15, keep=3600, trust=60,
+            # 배포 중 미리 읽은 전체 정지를 복원 뒤의 상태로 표시하지 않는다.
+            reuse_stale=lambda rows: any(s.location == location and s.running for s in rows),
         )
         self._seconds: _Latest[Mapping[tuple[str, str], RunSeconds]] = _Latest(600, wait=10)
         self._last: _Latest[dict[str, dict[str, Any]]] = _Latest(

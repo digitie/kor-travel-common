@@ -2175,6 +2175,40 @@ async def test_the_list_does_not_wait_for_the_overlap(
     ))
 
 
+async def test_resumed_schedules_do_not_show_an_expired_pause(world: World) -> None:
+    """배포 중 전부 꺼진 이 앱의 일정은 다른 앱이 켜져 있어도 다시 확인한다."""
+    world.stopped = set(CATALOG.schedules)
+    ready = asyncio.Event()
+    ready.set()
+
+    async def read(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if "repositoriesOrError" in query:
+            await ready.wait()
+        return await world.graphql(query, variables)
+
+    console = world.console(graphql=read)
+    await console.warm()
+    await _idle(console)
+
+    async def ferry() -> dict[str, Any]:
+        data = await _once(console, "/collections")
+        return next(item for item in data["items"] if item["schedule"] == "ferry")
+
+    assert (await ferry())["enabled"] is False
+    world.stopped.clear()
+    console._schedules._due = 0
+    ready.clear()
+    try:
+        first = await asyncio.wait_for(ferry(), timeout=3)
+    finally:
+        ready.set()
+    await console._schedules.settle(0)
+    assert first["enabled"] is None and first["next_run_missing"] == "unread"
+    assert first["overlap_pending"] and first["crowded_runs"] is None
+    assert (await ferry())["enabled"] is True
+    await _idle(console)
+
+
 async def test_turning_many_schedules_on_counts_one_at_a_time(
     world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
