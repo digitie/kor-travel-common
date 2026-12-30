@@ -35,7 +35,7 @@ jobs:
       - run: python -m pip install uv==0.14.0
       - working-directory: packages/py/kor-travel-common
         run: |
-          uv sync --locked --extra dev --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
+          uv sync --locked --extra dev --extra service-login --extra dagster --extra daemon-pool --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
           uv run --no-sync ruff check .
           uv run --no-sync pytest -q
           uv build
@@ -117,7 +117,7 @@ jobs:
           KT_OPS_REQUIRE_PG: '1'
         run: |
           version=$(python -c 'import json; print(json.load(open("../../../versions.json"))["axes"]["sqlalchemy"]["exact"])')
-          uv sync --locked --extra dev --extra dagster --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
+          uv sync --locked --extra dev --extra service-login --extra dagster --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
           uv pip install "SQLAlchemy[asyncio]==$version"
           uv run --no-sync python -c "import sqlalchemy; assert sqlalchemy.__version__ == '$version'"
           uv run --no-sync pytest -q -m pg tests/ops
@@ -149,12 +149,28 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install uv==0.14.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - name: PostgreSQL 18 도구
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -q postgresql-client-18
+          sudo sed -i 's/^#\?create_main_cluster .*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
+          sudo apt-get install -y -q postgresql-client-18 postgresql-18
+      - name: 지도 로그인 격리 및 웹·Android 세션 왕복
+        working-directory: packages/py/kor-travel-common
+        run: |
+          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          initdb --version | grep -F ' 18.'
+          pg_ctl --version | grep -F ' 18.'
+          psql --version | grep -F ' 18.'
+          node -e "if (!process.features.typescript) process.exit(1)"
+          uv sync --locked --extra dev --extra service-login --python 3.14
+          uv run --no-sync pytest -q --noconftest tests/test_service_login*.py --junitxml="$RUNNER_TEMP/login.xml"
+          python -c 'import sys, xml.etree.ElementTree as ET; sys.exit(bool(ET.parse(sys.argv[1]).findall(".//skipped")))' "$RUNNER_TEMP/login.xml"
       - working-directory: packages/py/kor-travel-common
         env:
           KT_DBBACKUP_PG: '1'

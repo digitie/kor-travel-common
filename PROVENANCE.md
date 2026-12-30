@@ -7,14 +7,25 @@
 1. 코드·문서·CSS를 다른 저장소에서 옮기기 **전에** 이 표에 행을 추가한다. 행이 없는 이식은 리뷰 `P0`(라이선스 위반 후보)다.
 2. 원천 커밋은 40자 또는 7자 이상 short hash로 적고, 경로는 원천 저장소 상대 경로다. 여러 파일이면 디렉터리 + 개수.
 3. 추출 규칙(D-17): GPL 원천(map·weather·airport)은 그대로 옮기고 `Origin:`을 남긴다. geo(`GPL-3.0-only`) 유래는 헤더에 `GPL-3.0-only`를 병기하고 권리자가 `-or-later`로 재선언하기 전까지 유지한다(O-20). MIT 원천(concierge·docker-manager)은 MIT 고지를 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) 또는 헤더에 보존한다. shadcn CLI 생성물은 MIT 고지(`Derived-From: shadcn/ui`)를 단다.
-4. 금지 원천: pinvi 전체(L6 결정 전, B1), pinvi 벤더 tgz·`maplibre-vworld-*` 소스(영구, B2), Hallmark `SKILL.md` 본문(B3), `python-*-api`·`python-kraddr-base` 코드(의존만). concierge `AppShell.tsx`·`globals.css`의 map 참조는 diff로 복사 여부를 확정한 뒤에만 기록한다(B4).
+4. 금지 원천: pinvi 벤더 tgz·`maplibre-vworld-*` 소스(영구, B2), Hallmark `SKILL.md` 본문(B3), `python-*-api`·`python-kraddr-base` 코드(의존만). concierge `AppShell.tsx`·`globals.css`의 map 참조는 diff로 복사 여부를 확정한 뒤에만 기록한다(B4).
 5. 수정 열에는 "없음" 또는 바꾼 점의 요약과 날짜를 적고, 원천이 바뀌어도 이 표의 기존 행은 고치지 않는다(재이식은 새 행).
 6. 앱 사본과의 drift 비교는 선두 주석 블록(SPDX·Hallmark 스탬프)을 정규화한 뒤 수행한다(D-17).
+
+## PinVi 자체 코드
+
+[PinVi #895](https://github.com/digitie/pinvi/pull/895)에서 자체 코드에 GPL-3.0-or-later를 선언했다. 601ea878의 LICENSE, README, AGENTS.md, apps/api/pyproject.toml을 대조했다. 이 범위에서 L6·B1을 해소했다. 벤더 파일은 계속 제외한다.
 
 ## 표
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
+| PV-318 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/credentials.py` | pinvi | `601ea878` | `apps/api/app/core/map_credentials.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-319 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/models.py` | pinvi | `601ea878` | `apps/api/app/models/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-320 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/private.py` | pinvi | `601ea878` | `apps/api/app/middleware/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-321 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/routes.py` | pinvi | `601ea878` | `apps/api/app/api/v1/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-322 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/sessions.py` | pinvi | `601ea878` | `apps/api/app/services/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-323 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/store.py` | pinvi | `601ea878` | `apps/api/app/db/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| LOGIN34 | service_login/sql 및 통합 시험 | pinvi | 601ea878 | infra/postgres/map-auth, apps/api/tests/integration | GPL-3.0-or-later | 한 서비스씩 설치하고 격리 시험 추가 (2026-12-31) | #397 |
 | PV-150 | `packages/py/kor-travel-common/src/kortravelcommon/yaml_strict.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/yaml_strict.py` | GPL-3.0-or-later | 앱 설명을 걷어내고 bytes 입력과 `load_strict` 이름을 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
 | PV-151 | `packages/py/kor-travel-common/src/kortravelcommon/secure_state_file.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/secure_state_file.py` | GPL-3.0-or-later | `str` 경로를 받고 앱 정책 함수(`insecure_mode_allowed`)는 남겼다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
 | PV-152 | `packages/py/kor-travel-common/src/kortravelcommon/cron_period.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/cron_period.py` | GPL-3.0-or-later | 입력 길이·식 개수 상한과 ASCII 숫자 검사를 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
