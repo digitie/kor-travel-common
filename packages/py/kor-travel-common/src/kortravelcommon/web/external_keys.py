@@ -114,6 +114,8 @@ class ExternalReadPolicy:
         # 정규화 전에 원문을 확인한다. 경로는 Referer에만 올 수 있다.
         origin = request.headers.get("origin")
         site = request.headers.get("referer") if origin is None else origin
+        if site and re.match(r"https?://[^/?#]*:(?:[/?#]|$)", site, re.I):
+            raise keys.reject("site")
         if origin is not None:
             if origin != "null" and not re.fullmatch(r"https?://[^/?#\\,@\s]+", origin, re.I):
                 raise keys.reject("site")
