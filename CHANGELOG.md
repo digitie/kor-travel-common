@@ -12,6 +12,10 @@
 - 각 패키지의 내장 검사는 자체 식별자와 peer만 검사한다. 전체 의존성과 소스 사용 검사는 계속 고정한 Common 커밋의 CI에서 수행한다.
 - 배포 전 검증과 변경 경로 수집, 테스트 분할과 설치 재사용에 공통 도구를 쓴다. 적용 범위는 [T-536](docs/tasks/T-536-shared-contracts.md)에 기록한다.
 
+### 1.18.0 이관
+
+[앱별 검사 명령과 이관 순서](docs/standards/frontend-libraries.md)를 따른다. 세 패키지의 버전과 앱의 잠금 파일을 함께 갱신한다. 정책 검사기는 카탈로그 병합 커밋에 고정한다.
+
 ## UI · tokens · toast 1.16.0
 
 1.15.1에서 미룬 것과, 1.15.1을 앱에 넣으며 찾은 것을 모은다([T-535](docs/tasks/T-535-next-ui.md)). 아직 발행하지 않은 후보다([제작 기록](docs/evidence/releases/ops-console-ui-1.16.0-catalog.md)). Python은 1.17.0 그대로다. 보통 글자 크기에서 입력 부품의 높이는 달라지지 않는다.

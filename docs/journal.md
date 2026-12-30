@@ -1,3 +1,7 @@
+## 2026-12-30 — UI 1.18.0과 Python 1.19.0 후보 고정
+
+[#372](https://github.com/digitie/kor-travel-common/pull/372) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.0-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.0.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다. [통합 지도](integration-map.md)에 12월 30일 전환과 [기존 명령](standards/frontend-libraries.md)을 안내했다. Geo와 Concierge에 발행 예정일을 알렸다.
+
 ## 2026-12-30 — 공개 장소 정보와 화면·운영 검사
 
 [Common #371](https://github.com/digitie/kor-travel-common/pull/371)은 UI·tokens·toast 1.17.0과 Python 1.18.0의 소스 후보다. [적용 범위](tasks/T-536-shared-contracts.md)와 [검토 결과](reviews/adversarial/2026-12-30-common-371.md)를 따른다. main 제작본의 해시를 대조하고 별도 카탈로그 변경을 병합하기 전에는 앱의 최종 배포 파일로 사용하지 않는다.

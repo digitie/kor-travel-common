@@ -1621,6 +1621,8 @@ class _WorkflowYamlParser:
 
     def __init__(self, text: str):
         self.lines: list[_WorkflowLine] = []
+        self.sparse_checkout_lines: set[int] = set()
+        sparse = False
         block_parent: int | None = None
         body_indent: int | None = None
         for number, raw in enumerate(text.splitlines(), 1):
@@ -1638,6 +1640,11 @@ class _WorkflowYamlParser:
                         body_indent = depth
                     if depth < body_indent:
                         raise _workflow_input_error()
+                    # 경로 블록은 같은 깊이의 정적 상대 경로만 받는다.
+                    if sparse and (depth != body_indent or not all(
+                            re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", part)
+                            for part in raw[depth:].split("/"))):
+                        raise _workflow_input_error()
                     continue
                 if body_indent is None:
                     raise _workflow_input_error()
@@ -1653,8 +1660,11 @@ class _WorkflowYamlParser:
             block = re.fullmatch(
                 r"(- )?(run|script|options|cache-dependency-path|restore-keys|frontends|"
                 r"node-dockerfiles|toolchain-manifests|skippable): +(?:\||>-?)", content)
-            if block:
-                block_parent = indent + (2 if block[1] else 0)
+            sparse = bool(re.fullmatch(r"sparse-checkout: +\|", content))
+            if sparse:
+                self.sparse_checkout_lines.add(number)
+            if block or sparse:
+                block_parent = indent + (2 if block and block[1] else 0)
                 body_indent = None
                 # 검사기는 이 필드의 비어 있지 않은 문자열 여부만 사용한다.
                 content = content.split(":", 1)[0] + ": block"
@@ -2594,7 +2604,8 @@ class Checker:
             text = scope.lock.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             raise _workflow_input_error() from exc
-        root = _WorkflowYamlParser(text).parse()
+        parser = _WorkflowYamlParser(text)
+        root = parser.parse()
         root_map = self._workflow_map(root)
         if root_map is None:
             raise _workflow_input_error()
@@ -2627,7 +2638,8 @@ class Checker:
                 if step is None:
                     raise _workflow_input_error()
                 uses_node = step.get("uses")
-                if "with" in step and self._workflow_map(step.get("with")) is None:
+                inputs = self._workflow_map(step.get("with"))
+                if "with" in step and inputs is None:
                     raise _workflow_input_error()
                 if uses_node is None:
                     run_node = step.get("run")
@@ -2639,10 +2651,14 @@ class Checker:
                     raise _workflow_input_error()
                 checked_targets += 1
                 self._check_workflow_uses(scope, uses_node)
-                if (isinstance(uses_node.value, str)
-                        and uses_node.value.strip().split("@", 1)[0] == "actions/setup-node"):
+                ref = uses_node.value.strip() if isinstance(uses_node.value, str) else ""
+                if (inputs and "sparse-checkout" in inputs
+                        and re.fullmatch(r"actions/checkout@[A-Za-z0-9_][A-Za-z0-9_.-]*", ref)):
+                    # 실제 checkout 단계의 with 아래에 있는 블록만 허용한다.
+                    parser.sparse_checkout_lines.discard(inputs["sparse-checkout"].line)
+                if ref.split("@", 1)[0] == "actions/setup-node":
                     self._check_setup_node(scope, uses_node, step)
-        if checked_targets == 0:
+        if checked_targets == 0 or parser.sparse_checkout_lines:
             raise _workflow_input_error()
 
     def record_range(self, key: str, scope: str, ecosystem: str, spec: str) -> None:
