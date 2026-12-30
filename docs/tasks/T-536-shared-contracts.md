@@ -1,6 +1,6 @@
 # T-536 공개 장소 정보와 화면·운영 도구 공용화
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 공용 패키지 검사, 송수신 계약 대조, 소비 앱 회귀 시험
 - 선행: 없음
@@ -62,3 +62,7 @@ Map, Pinvi, Concierge, Forest, Transport, Weather, Geo, Docker Manager는 `agent
 [8개 소비 앱과 발행 파일](../evidence/releases/common-118-consumers.md)을 실제 병합 커밋과 대조했다. 제작본과 정책 고정 커밋을 나눠 확인했고 GitHub Releases에서 내려받은 네 묶음이 제작본과 일치했다. 실물 iPhone의 손짓과 실제 음성 안내는 브라우저 자동화로 판정하지 않았다.
 
 2026-12-30 사용자 요청으로 iPhone 실기기 확인을 수용 기준에서 제외했다. 실제 음성 안내는 별도 확인 대상으로 남긴다.
+
+## 2026-12-30 최종 대조
+
+[1.18.0의 소비자 검증](../evidence/releases/common-118-consumers.md)은 GitHub 발행 파일과 각 앱의 고정 커밋을 직접 대조했다. 누적된 공개 장소 계약은 Map에서 수신, Pinvi에서 송신을 시험했다. 이번 패치에서도 공개 정보와 사용자 동의 원문을 분리한다. 실제 음성 안내는 사용자 요청에 따라 별도 실기기 후속으로 남긴다.

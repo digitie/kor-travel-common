@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-536](tasks/T-536-shared-contracts.md) | DONE | P1 | 공개 장소 정보와 화면·운영 도구 공용화 | 없음 |
 | [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | DONE | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
 | [T-506](tasks/T-506-quarterly-drift-audit.md) | DONE | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
 | [T-513](tasks/T-513-consumer-followups.md) | DONE | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
