@@ -472,19 +472,31 @@ it("Popover는 뒤로 가기로 맨 위의 것만 닫고, 끄면 방문 기록�
   await expectNoTrace();
 });
 
-it.each(["앱", "브라우저"])("닫으며 미룬 push와 replace 직후 %s에서 뒤로 가면 지도에서 멈춘다", async source => {
-  render(<Screens initial={["상세"]} />);
-  await settle();
-  fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
-  await Promise.resolve();
-  history.pushState({ tree: "trip" }, "", "/trips/1");
-  history.replaceState({ tree: "day" }, "", "/trips/1?day=1");
-  if (source === "앱") history.back();
-  else History.prototype.back.call(history);
-  await settle();
-  expect(location.pathname + location.search).toBe("/map?zoom=7");
-  await forward();
-  expect(location.pathname + location.search).toBe("/trips/1?day=1");
+it.each([
+  ["앱", "auto"], ["브라우저", "auto"],
+  ["앱", "manual"], ["브라우저", "manual"],
+] as const)("닫으며 미룬 push와 replace 직후 %s에서 뒤로 가면 지도와 스크롤 복원 방식 %s를 유지한다", async (source, scroll) => {
+  const previous = history.scrollRestoration;
+  try {
+    history.scrollRestoration = scroll;
+    render(<Screens initial={["상세"]} />);
+    await settle();
+    // jsdom은 기록별 복원 방식을 저장하지 않는다. 창 아래 지도에 남은 값을 재현한다.
+    history.scrollRestoration = "manual";
+    fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+    await Promise.resolve();
+    history.pushState({ tree: "trip" }, "", "/trips/1");
+    history.replaceState({ tree: "day" }, "", "/trips/1?day=1");
+    if (source === "앱") history.back();
+    else History.prototype.back.call(history);
+    await settle();
+    expect(location.pathname + location.search).toBe("/map?zoom=7");
+    expect(history.scrollRestoration).toBe(scroll);
+    await forward();
+    expect(location.pathname + location.search).toBe("/trips/1?day=1");
+  } finally {
+    history.scrollRestoration = previous;
+  }
 });
 
 it("정리 이동이 처리 중이면 앱의 뒤로 가기를 합치지 않고 뒤에 보낸다", async () => {

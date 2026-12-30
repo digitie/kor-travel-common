@@ -118,6 +118,34 @@ describe("첫 계정", () => {
     expect(fixed.accounts().map((account) => account.username)).toEqual(["admin"]);
   });
 
+  it("초기 계정의 세션을 다시 확인할 때 감사 표를 읽지 않고 이전 코드의 변경은 즉시 반영한다", async () => {
+    const app = await setup();
+    const cookie = app.cookieOf(await app.signin("admin", OWNER));
+    const older = createPasswordRotation({ path: app.path, actor: "admin", bootstrapHash: app.bootstrapHash });
+    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+    try {
+      expect(await app.valid(cookie)).toBe("valid");
+      expect(await app.valid(cookie)).toBe("valid");
+      expect(app.accounts.session.validFrom("ghost")).toBe(Number.POSITIVE_INFINITY);
+      expect(prepare.mock.calls.some(([sql]) => /FROM audit/i.test(sql))).toBe(false);
+      const body = { current_password: OWNER, new_password: NEXT, expected_version: 0 };
+      expect((await older.handle(app.send("/", body), true, true)).status).toBe(200);
+      expect(await app.valid(cookie)).toBe("invalid");
+      const queries = (name: string) => {
+        prepare.mockClear();
+        const from = app.accounts.session.validFrom(name);
+        return { from, sql: prepare.mock.calls.slice() };
+      };
+      const known = queries("admin");
+      const missing = queries("ghost");
+      expect(known.from).toBe(older.changedAt());
+      expect(missing.from).toBe(Number.POSITIVE_INFINITY);
+      expect(missing.sql).toEqual(known.sql);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it("첫 계정의 초기 해시가 비어도 알 수 없는 이름과 일반 계정의 실패 응답은 같다", async () => {
     const app = await setup();
     await app.ready(app.cookieOf(await app.signin("admin", OWNER)), "kim", ["admin"], NEXT);

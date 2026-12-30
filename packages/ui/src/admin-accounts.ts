@@ -274,10 +274,12 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   function validFrom(username: string): number | null {
     const row = find(load(), username);
     if (!row) {
-      // 같은 저장소를 조회하되 다른 계정의 초기 비밀번호 설정에 의존하지 않는다.
+      // 첫 계정과 같은 조회만 한다. 초기 해시가 없어도 설정 오류나 세션 시각을 물려받지 않는다.
       if (path !== undefined) openPasswordStore(path, (db) => {
-        db.prepare("SELECT version FROM credential WHERE actor=?").get("");
-        db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get("");
+        const credential = db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(first);
+        if (credential?.version !== 0) {
+          db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(first);
+        }
       });
       return Number.POSITIVE_INFINITY;
     }

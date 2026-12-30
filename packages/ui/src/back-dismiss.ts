@@ -224,6 +224,11 @@ function onPopState(event: PopStateEvent) {
       telling = false;
     }
   }
+  // 미룬 push가 새 기록에 현재 복원 방식을 물려준다. 그 뒤에는 원래 자리를 고칠 수 없으므로
+  // 앱의 정리 이동과 브라우저의 선행 이동 모두 새 기록을 쓰기 전에 복원한다.
+  if (moving?.queuedPush && mark.above === moving.target && mark.scroll) {
+    history.scrollRestoration = mark.scroll;
+  }
   // 기다리는 사이에 온 뒤로 가기는 이미 닫힌 창 다음의 요청이다. 예정한 이동을 그대로 더하면 원래 갈 곳에 닿는다.
   if (moving && !moving.started) {
     // 닫으며 요청한 새 페이지가 대기 중인데 사용자가 먼저 원래 자리에 왔다.

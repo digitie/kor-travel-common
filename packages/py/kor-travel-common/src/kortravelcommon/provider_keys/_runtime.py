@@ -39,12 +39,12 @@ if TYPE_CHECKING:
 
 _LOG = logging.getLogger("kortravelcommon.provider_keys")
 
-#: 바꾼 키를 모든 프로세스가 쓰기까지의 상한(초). 읽기를 **시작한** 때부터 센다.
+#: 다른 프로세스에 바뀐 키를 전파하는 목표 시간(초). 지난 읽기 시작부터 센다.
 REFRESH_SECONDS: Final = 30.0
-#: 읽기 한 번과 쓰기 한 번의 상한(초). 동기 쪽의 연결 상한은 앱의 engine이 정한다.
+#: 비동기 읽기와 쓰기의 제한 시간(초). 동기 읽기에는 합산 제한을 강제하지 않는다.
 READ_TIMEOUT_SECONDS: Final = 5.0
 WRITE_TIMEOUT_SECONDS: Final = 10.0
-#: 30초 경계에서 읽기를 시작하면 완료 시각이 늦어진다. 다음 조회의 시간도 남긴다.
+#: 동기 읽기에서는 풀 대기와 연결 수립을 포함한 갱신 전체에 5초를 남긴다.
 _CACHE_SECONDS: Final = REFRESH_SECONDS - READ_TIMEOUT_SECONDS
 #: 읽지 못했을 때 다시 읽기까지의 간격(초).
 RETRY_SECONDS: Final = 5.0
@@ -245,9 +245,13 @@ class _Keys:
 class ProviderKeys(_Keys):
     """동기 저장소(``Engine``). 여러 스레드가 함께 써도 된다.
 
-    만들 때 DB를 읽지 않으므로 DB가 멈춰 있어도 앱은 뜬다. ``engine``에는 연결 상한
-    (``connect_timeout``)을 정해 둔다. ``audit``은 저장과 같은 트랜잭션에서 불리며, 예외가 나면
-    저장도 취소된다. 감사 기록을 남기지 않는 앱만 ``None``을 넘긴다.
+    만들 때 DB를 읽지 않으므로 DB가 멈춰 있어도 앱은 뜬다. 30초 전파 목표를 지키려면 지난
+    읽기 시작 25초 뒤부터 다음 ``get`` 호출까지의 지연, 잠금과 연결 풀 대기, 연결 수립, 조회,
+    값 적용까지 합쳐 5초 이내여야 한다. 앱의 ``pool_timeout``과 ``connect_timeout``, PostgreSQL의
+    ``statement_timeout``은 각각 해당 단계에만 적용된다. 동기 저장소는 합산 시간을 제한하지 않는다.
+
+    ``audit``은 저장과 같은 트랜잭션에서 불리며, 예외가 나면 저장도 취소된다. 감사 기록을
+    남기지 않는 앱만 ``None``을 넘긴다.
     """
 
     def __init__(

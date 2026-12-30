@@ -26,7 +26,7 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 - [ ] 2. 앱 8곳에서 `policy / check`가 통과했다. 별도로 남은 같은 검사를 대조해 중복만 제거한다.
 - [x] 3. 8개 앱의 정책 파일로 CI와 push 전 로컬 검사가 같은 `tools/policy.py`를 사용한다. 아래에서 다시 실행한 로컬 범위는 gate 구성이다.
 - [x] 4. Common과 소비 앱 8곳에 집계 `gate`를 적용했다. Pinvi는 aggregate-ci.yml에서 모은다. 필수 검사 설정은 별도다. 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다.
-  - [x] 다른 PR 위에 쌓은 PR의 조각 검사와 앱 자체 검사를 PR의 base와 main 둘 다와 비교하기. 손으로 돌린 `gate`는 필수 검사로 쓰이지 않는 것을 확인했다.
+  - [ ] 다른 PR 위에 쌓은 PR의 조각 검사와 앱 자체 검사를 PR의 base와 main 둘 다와 비교하기. 손으로 돌린 `gate`는 필수 검사로 쓰이지 않는 것을 확인했다.
   - [ ] 앱이 범위를 줄일 때 base가 기본 branch인지 가리는 것을 `policy`가 확인하기. 지금은 앱마다 시험으로 고정한다.
 - [x] 5. Map 단위·API·통합 시험을 나눴다. API와 통합은 각각 두 조각이다.
 - [ ] 6. transport, weather, pinvi 백엔드 시험의 병렬 실행과 조각 균형

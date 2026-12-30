@@ -147,6 +147,48 @@ def test_limit_counts_from_the_start_of_the_read() -> None:
     assert _runtime.WATCH_SECONDS + 2 * _runtime.READ_TIMEOUT_SECONDS <= _runtime.REFRESH_SECONDS
 
 
+@pytest.mark.parametrize(
+    ("pool_wait", "connect_time", "query_time", "finished"),
+    [(1.0, 1.0, 3.0, 30.0), (2.0, 2.0, 2.0, 31.0)],
+    ids=["five-seconds-total", "each-under-five-but-total-over"],
+)
+def test_sync_refresh_counts_pool_connection_and_query_together(
+    monkeypatch, pool_wait, connect_time, query_time, finished,
+) -> None:
+    now = 0.0
+    writer = build()
+    reader = ProviderKeys(
+        writer.engine, writer._table, KEYS, environment={"vworld": ENV}.get,
+        cipher=writer._cipher, audit=None, clock=lambda: now,
+    )
+    assert reader.get("vworld") == ENV
+    writer.save({"vworld": VALUE}, actor="admin")
+
+    # 동기 engine.connect()가 반환되기 전에 풀 대기와 새 연결 수립이 모두 끝난다.
+    connect = reader.engine.connect
+    read_rows = _runtime._rules.read_rows
+
+    def delayed_connect():
+        nonlocal now
+        now += pool_wait + connect_time
+        return connect()
+
+    def delayed_read(conn, table):
+        nonlocal now
+        now += query_time
+        return read_rows(conn, table)
+
+    monkeypatch.setattr(reader.engine, "connect", delayed_connect)
+    monkeypatch.setattr(_runtime._rules, "read_rows", delayed_read)
+    now = 24.9
+    assert reader.get("vworld") == ENV
+    assert now == 24.9
+    now = 25.0
+    # 합계가 5초를 넘어도 정상적으로 끝난 조회의 새 값을 적용한다.
+    assert reader.get("vworld") == VALUE
+    assert now == finished
+
+
 def test_settings_bridge_blanks_first_and_keeps_environment() -> None:
     settings = SimpleNamespace(vworld=ENV, data_go_kr=None)
     keys = build(environment=vars(settings))

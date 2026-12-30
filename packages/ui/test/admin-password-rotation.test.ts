@@ -72,6 +72,18 @@ it("동시 쓰기는 하나만 커밋하고 재개방 후에도 초기 해시를
   expect((await post()).status).toBe(503);
 });
 
+it("초기 버전은 변경 기록을 조회하지 않고 초기 설정 오류도 그대로 알린다", () => {
+  const { api, options } = setup();
+  const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+  try {
+    expect(api.changedAt()).toBeNull();
+    expect(createPasswordRotation({ ...options, bootstrapHash: undefined }).changedAt).toThrow("관리자 설정 오류");
+    expect(prepare.mock.calls.some(([sql]) => /FROM audit/i.test(sql))).toBe(false);
+  } finally {
+    prepare.mockRestore();
+  }
+});
+
 it("비밀번호를 마지막으로 저장한 다음 초를 알려 준다", async () => {
   const { api, post, path, options } = setup();
   expect(api.changedAt()).toBeNull();
