@@ -49,7 +49,7 @@
 
 Concierge의 첫 로컬 묶음에서 실제 서비스 계정이 모듈을 불러오지 못해 폐기했다. 파일 권한을 유지하는 방법으로 같은 소스를 다시 묶고 실제 계정으로 확인한 뒤 교체했다.
 
-PinVi는 #1006의 복귀 이미지 지정이 실제 직전 이미지와 달랐다. [#1007](https://github.com/digitie/pinvi/pull/1007)에서 복귀 대상을 맞추고 이전 이미지로 스키마 호환성 5건을 확인했다. 이 확인은 실서버 교체 결과에 포함하지 않았다.
+PinVi는 #1006의 복귀 이미지 지정이 실제 직전 이미지와 달랐다. [#1007](https://github.com/digitie/pinvi/pull/1007)에서 복귀 대상을 맞추고 이전 이미지로 스키마 호환성 5건을 확인했다. 배포용 후속 커밋은 16:42 KST에 CI 통과 후 병합했고, 병합 전후 파일 트리가 같다. 실제 배포 확인과 구분한다.
 
 ## 앱별 병합 확인
 
@@ -65,4 +65,5 @@ PinVi는 #1006의 복귀 이미지 지정이 실제 직전 이미지와 달랐�
 | Transport | [#494](https://github.com/digitie/kor-travel-transport/pull/494) | [`2cd6a9a0af`](https://github.com/digitie/kor-travel-transport/commit/2cd6a9a0afb3b3c20fc7399bd5ae5afd87892362) |
 | Map | [#1748](https://github.com/digitie/kor-travel-map/pull/1748) | [`85173fd856`](https://github.com/digitie/kor-travel-map/commit/85173fd85694ee3fde4494a11e5aebe6b0f42f58) |
 | PinVi | [#1006](https://github.com/digitie/pinvi/pull/1006) | [`5344027aae`](https://github.com/digitie/pinvi/commit/5344027aae2d23d03e7932819102c25939f5866e) |
+| PinVi 복귀 지정 | [#1007](https://github.com/digitie/pinvi/pull/1007) | [`76e396c9ea`](https://github.com/digitie/pinvi/commit/76e396c9eae1d97600d241e39639e72671cd441e) |
 | Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | [`06dfc347d1`](https://github.com/digitie/kor-travel-weather/commit/06dfc347d127d0ce8148dd297171a627f5dd8444) |
