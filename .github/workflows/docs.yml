@@ -19,7 +19,7 @@ env:
 
 jobs:
   # docs·tools는 secret-scan·check-versions와 병렬로 실행한다. 직렬 대기는 혼잡 시 큐를 한 번 더 거쳐
-  # 실행 시간을 늘렸다. 배포 후보 artifact를 만드는 packages만 두 검사 성공 뒤 실행한다.
+  # 실행 시간을 늘렸다. pack 제작은 두 검사가 통과한 뒤 시작한다.
   docs:
     name: docs
     runs-on: ubuntu-24.04
@@ -47,15 +47,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
-      - name: MDX 검사 Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - name: MDX 검사 고정 의존 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            npm ci --ignore-scripts --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
-          npm ci --ignore-scripts --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       # Linux 정적 정책 검사. versions self-check는 check-versions, 비밀 전체 트리는 secret-scan job이 맡는다.
@@ -128,15 +128,15 @@ jobs:
           python -B -X utf8 tools/scan_secrets.py --base "$BASE_SHA"
           python -B -X utf8 tools/check_prod_redaction.py --base "$BASE_SHA"
           printf 'Windows 변경 파일 비밀·운영 정보 검사: base `%s`\n' "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: MDX 검사 Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - name: MDX 검사 고정 의존 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            npm ci --ignore-scripts --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
-          npm ci --ignore-scripts --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       - name: Windows·Ubuntu 도구 검증
@@ -210,17 +210,58 @@ jobs:
           print('fixture report·비어 있지 않은 step summary 확인')
           PY
 
-  packages:
-    needs: [secret-scan, check-versions]
-    name: packages
+  # UI의 pretest와 prepack이 각각 build를 수행한다. 타입·단위·예제는 pack 제작과 독립적이다.
+  ui-check:
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --init --ipc=host
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-    # 세 브라우저에서 방문 기록 검사를 마칠 시간을 포함한다.
-    timeout-minutes: 35
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: 검사 source SHA 확인
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: workspace 의존성 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
+      - name: UI 빌드·단위 시험·타입 검사
+        run: |
+          npm test --workspace packages/ui
+          npm run check --workspace packages/ui
+          npm run check:examples --workspace packages/ui
+      - name: 예제 Next 검증
+        run: |
+          npm ci --prefix packages/ui/examples/next-app --no-audit --no-fund --engine-strict
+          npm run build --prefix packages/ui/examples/next-app
+
+  pack-build:
+    needs: [secret-scan, check-versions]
+    outputs:
+      artifact: ${{ steps.bundle.outputs.artifact }}
+      digest: ${{ steps.bundle.outputs.digest }}
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --init --ipc=host
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -235,17 +276,16 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: npm 고정 버전 설치
-        run: npm install -g "npm@$(node -p 'require("./versions.json").axes.npm.recommended')"
       - name: workspace 의존성 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          node packages/ui/smoke/prepare-lock.mjs --css-only
-          npm ci --no-audit --no-fund --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       - name: 사전 설치 Playwright 버전·실행 파일·시스템 의존성 확인
@@ -281,12 +321,8 @@ jobs:
           npm run check --workspace packages/tokens
           git diff --exit-code -- packages/tokens/dist packages/tokens/dark-media.css
           npm test --workspace packages/tokens
-      - name: UI 라이브러리·설치 산출물 Next 검증
+      - name: UI·tokens pack과 격리 설치본의 webpack·Turbopack 검사
         run: |
-          npm run build --workspace packages/ui
-          npm run check --workspace packages/ui
-          npm run check:examples --workspace packages/ui
-          npm test --workspace packages/ui
           mkdir -p test-results/ui-pack
           npm pack --workspace packages/tokens --pack-destination test-results/ui-pack
           npm pack --workspace packages/ui --pack-destination test-results/ui-pack
@@ -302,50 +338,14 @@ jobs:
           npm ci --prefix "$smoke_app" --no-audit --no-fund --engine-strict
           npm run build:webpack --prefix "$smoke_app"
           npm run build --prefix "$smoke_app"
-          # 도구 막대의 뒤로 가기 버튼을 누르는 시험은 화면이 있는 Chromium과 실제 마우스 입력이 필요하다.
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends xdotool
-          # Actions가 마운트한 홈의 소유자가 다르면 Firefox가 실행을 거부한다.
-          # 브라우저 검사에만 실행 계정 소유의 빈 홈을 쓰고 격리 폴더와 함께 지운다.
-          mkdir -m 700 "$smoke_dir/home"
-          # 파일 안의 방문 기록 검사는 순서대로 둔다. 화면에 창을 여는 파일은 back-button 하나다.
-          HOME="$smoke_dir/home" SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts --workers=2
-          npm ci --prefix packages/ui/examples/next-app --no-audit --no-fund --engine-strict
-          npm run build --prefix packages/ui/examples/next-app
-      # 위 smoke가 설치·검증한 같은 ui/tokens pack과 toast pack을 검사 source별로 보관한다. 소비자 vendor와
-      # frontend-artifacts.json 동결은 main push 실행의 이 artifact를 쓴다(로컬 재pack 대신).
-      - name: 배포 후보 pack 보관 준비(ui·tokens·toast)
-        run: |
-          release_dir=test-results/release-packs
-          mkdir -p "$release_dir"
-          cp test-results/ui-pack/kor-travel-tokens-*.tgz test-results/ui-pack/kor-travel-ui-*.tgz "$release_dir/"
-          npm pack --workspace packages/toast --pack-destination "$release_dir"
-          printf '%s\n' "$SOURCE_SHA" > "$release_dir/SOURCE_SHA"
-          (cd "$release_dir" && sha256sum ./*.tgz > SHA256SUMS)
-          node --input-type=module - "$release_dir" <<'NODE'
-          import { createHash } from 'node:crypto';
-          import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-          import { join } from 'node:path';
-          const dir = process.argv[2];
-          const lines = readdirSync(dir).filter(name => name.endsWith('.tgz')).sort()
-            .map(name => name + ' sha512-' + createHash('sha512').update(readFileSync(join(dir, name))).digest('base64'));
-          writeFileSync(join(dir, 'SRI'), lines.join('\n') + '\n');
-          console.log(lines.join('\n'));
-          NODE
-      - name: 배포 후보 pack 보관
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: common-release-packs-${{ env.SOURCE_SHA }}
-          path: test-results/release-packs/
-          if-no-files-found: error
-          retention-days: 30
+          # 캐시와 node_modules는 넘기지 않는다. 조각마다 같은 lock과 pack으로 다시 설치한다.
+          tar -C "$smoke_dir" --exclude=node_modules --exclude=.next/cache -cf "$RUNNER_TEMP/smoke.tar" packages test-results/ui-pack
       - name: tarball 설치 스모크
         run: |
           package_dir="$(mktemp -d)"
-          tarball_dir="$(mktemp -d)"
-          trap 'rm -rf "$package_dir" "$tarball_dir"' EXIT
-          npm pack --workspace packages/tokens --pack-destination "$tarball_dir"
-          tarball="$(find "$tarball_dir" -maxdepth 1 -type f -name '*.tgz' -print -quit)"
-          test -n "$tarball"
+          trap 'rm -rf "$package_dir"' EXIT
+          tarball="$(realpath test-results/ui-pack/kor-travel-tokens-*.tgz)"
+          test -f "$tarball"
           (
             cd "$package_dir"
             npm init -y >/dev/null
@@ -370,3 +370,144 @@ jobs:
           NODE
           )
           printf 'tarball source: `%s`, source SHA: `%s`\n' "$(basename "$tarball")" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: 배포 후보 pack 보관 준비(ui·tokens·toast)
+        run: |
+          release_dir=test-results/release-packs
+          mkdir -p "$release_dir"
+          cp test-results/ui-pack/kor-travel-tokens-*.tgz test-results/ui-pack/kor-travel-ui-*.tgz "$release_dir/"
+          npm pack --workspace packages/toast --pack-destination "$release_dir"
+          printf '%s\n' "$SOURCE_SHA" > "$release_dir/SOURCE_SHA"
+          (cd "$release_dir" && sha256sum ./*.tgz > SHA256SUMS)
+          node --input-type=module - "$release_dir" <<'NODE'
+          import { createHash } from 'node:crypto';
+          import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const dir = process.argv[2];
+          const lines = readdirSync(dir).filter(name => name.endsWith('.tgz')).sort()
+            .map(name => name + ' sha512-' + createHash('sha512').update(readFileSync(join(dir, name))).digest('base64'));
+          writeFileSync(join(dir, 'SRI'), lines.join('\n') + '\n');
+          console.log(lines.join('\n'));
+          NODE
+      - name: 검사 입력 고정
+        id: bundle
+        run: |
+          tar -rf "$RUNNER_TEMP/smoke.tar" test-results/release-packs
+          echo "digest=$(sha256sum "$RUNNER_TEMP/smoke.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=smoke-inputs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.bundle.outputs.artifact }}
+          path: ${{ runner.temp }}/smoke.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  browser:
+    needs: pack-build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --init --ipc=host
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: 검사 source SHA 확인
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: workspace 의존성 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.pack-build.outputs.artifact }}
+          path: ${{ runner.temp }}/handoff
+      - name: 같은 실행에서 만든 파일인지 확인
+        env:
+          EXPECTED: ${{ needs.pack-build.outputs.digest }}
+        run: |
+          test -n "$EXPECTED"
+          cd "$RUNNER_TEMP/handoff"
+          echo "$EXPECTED  smoke.tar" | sha256sum --check -
+      - name: 격리 설치본 브라우저 시험
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          tar -C "$smoke_dir" -xf "$RUNNER_TEMP/handoff/smoke.tar"
+          smoke_app="$smoke_dir/packages/ui/smoke/next-app"
+          npm ci --prefix "$smoke_app" --no-audit --no-fund --engine-strict
+          # 도구 막대의 뒤로 가기 버튼을 누르는 시험은 화면이 있는 Chromium과 실제 마우스 입력이 필요하다.
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends xdotool
+          # Actions가 마운트한 홈의 소유자가 다르면 Firefox가 실행을 거부한다.
+          # 브라우저 검사에만 실행 계정 소유의 빈 홈을 쓰고 격리 폴더와 함께 지운다.
+          mkdir -m 700 "$smoke_dir/home"
+          # 파일 안의 방문 기록 검사는 순서대로 둔다. 화면에 창을 여는 파일은 back-button 하나다.
+          HOME="$smoke_dir/home" SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts --workers=2 --shard="$SHARD"
+
+  # 제작 도구가 읽는 이름과 파일 구성을 유지한다. 조각 실패나 생략 시 제작본을 발행하지 않는다.
+  packages:
+    needs: [pack-build, ui-check, browser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 모든 패키지 검사 통과 확인
+        env:
+          PACK: ${{ needs.pack-build.result }}
+          UI: ${{ needs.ui-check.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: test "$PACK/$UI/$BROWSER" = success/success/success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.pack-build.outputs.artifact }}
+          path: ${{ runner.temp }}/handoff
+      - name: 같은 실행에서 만든 파일인지 확인
+        env:
+          EXPECTED: ${{ needs.pack-build.outputs.digest }}
+        run: |
+          test -n "$EXPECTED"
+          cd "$RUNNER_TEMP/handoff"
+          echo "$EXPECTED  smoke.tar" | sha256sum --check -
+      - name: 검증한 pack과 제작 커밋 확인
+        run: |
+          tar -xf "$RUNNER_TEMP/handoff/smoke.tar" test-results/ui-pack test-results/release-packs
+          cd test-results/release-packs
+          test "$(cat SOURCE_SHA)" = "$SOURCE_SHA"
+          sha256sum --check SHA256SUMS
+          # 후보 자체의 체크섬이 맞아도 브라우저에 넘긴 파일과 다르면 발행하지 않는다.
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("ui", "tokens"):
+              pattern = f"kor-travel-{name}-*.tgz"
+              tested, = Path("../ui-pack").glob(pattern)
+              release, = Path(".").glob(pattern)
+              if tested.name != release.name or tested.read_bytes() != release.read_bytes():
+                  raise SystemExit(f"{name} 시험본과 후보가 다릅니다")
+          PY
+      - name: 배포 후보 pack 보관
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: common-release-packs-${{ env.SOURCE_SHA }}
+          path: test-results/release-packs/
+          if-no-files-found: error
+          retention-days: 30

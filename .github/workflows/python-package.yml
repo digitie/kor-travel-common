@@ -63,6 +63,11 @@ jobs:
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon.ops import redaction, signature, ticket, cursor, actions; assert redaction.redact_text("https://h.test/?token=a") == "https://h.test/?token=[REDACTED]" and "fastapi" not in sys.modules and "pydantic" not in sys.modules'
           /tmp/common-core/bin/python -c 'import sys; from kortravelcommon import secure_state_file, cron_period, hash_chain, pii_masking, secrets; assert secrets.credential_key_env_name("KT_") == "KT_CREDENTIAL_ENCRYPTION_KEY" and "cryptography" not in sys.modules and cron_period.cron_period("@hourly").min_gap_seconds == 3600 and pii_masking.mask_ip("203.0.113.7") == "203.0.113.0" and not {"yaml", "sqlalchemy", "dagster", "fastapi", "pydantic"} & set(sys.modules)'
   ops-postgres:
+    # 두 의존성 조합은 별도 PostgreSQL에서 같은 통합 시험을 수행한다.
+    strategy:
+      fail-fast: false
+      matrix:
+        sqlalchemy: [locked, app]
     # 운영 콘솔 원장·WS·브리지 통합 시험(T-320). skip을 통과로 세지 않도록 DSN 필수.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -91,7 +96,9 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install uv==0.14.0
-      - working-directory: packages/py/kor-travel-common
+      - name: 잠금 파일 기준 통합 시험과 측정
+        if: matrix.sqlalchemy == 'locked'
+        working-directory: packages/py/kor-travel-common
         env:
           KT_OPS_PG_DSN: postgresql+asyncpg://postgres@127.0.0.1:5432/ktops
           KT_OPS_REQUIRE_PG: '1'
@@ -103,6 +110,7 @@ jobs:
           cat "$KT_OPS_MEASURE_OUT" >> "$GITHUB_STEP_SUMMARY"
       # daemon-pool extra 때문에 lock은 SQLAlchemy 2.0이다. 앱 기준(versions.json)인 2.1에서도 확인한다.
       - name: 앱 기준 SQLAlchemy로 다시 시험
+        if: matrix.sqlalchemy == 'app'
         working-directory: packages/py/kor-travel-common
         env:
           KT_OPS_PG_DSN: postgresql+asyncpg://postgres@127.0.0.1:5432/ktops
