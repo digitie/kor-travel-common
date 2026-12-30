@@ -186,3 +186,9 @@ Map과 PinVi는 예약 수집 직전의 적재를 두 번 보류한 뒤 미적�
 - T-512에서 승인한 설정 진입점을 [Manager #800](https://github.com/digitie/kor-travel-docker-manager/pull/800), [PinVi #1011](https://github.com/digitie/pinvi/pull/1011)에 반영했다. 두 PR 모두 CI 통과 후 머지했다. 실제 서버에 적용된 이전 버전과 구분한다.
 - Python 1.19.2 후보를 고정한 여덟 프로젝트의 PR은 모두 머지됐다. Manager의 두 CPU용 설치 패키지를 로컬에서 다시 읽고 검증했다. 운영 설치 전이다.
 - Odroid의 격리 환경에서 47개 일정을 사전 계산한 뒤 일곱 번 변경했다. 첫 응답은 1.009~1.038초지만 최종 완료는 2.908~6.599초였다. 첫 응답으로 2초 기준을 충족했다고 판정하지 않는다. [#392](https://github.com/digitie/kor-travel-common/pull/392)에서 재계산을 개선한다.
+
+## 12월 30일 보강 검증
+
+- [T-527 실행 시간](../../tasks/T-527-overlap-forecast.md) 측정을 마쳤다. Odroid 격리 환경에서 초기 진입 뒤 7회 편집 중앙값은 1,681ms였다. 1회는 2,629ms로 2초를 넘었다. 실서비스 검증은 T-533에 남는다.
+- [외부 읽기 키 화면](https://github.com/digitie/kor-travel-common/pull/393)과 [인증 정책](https://github.com/digitie/kor-travel-common/pull/394)이 병합됐다. 여섯 서비스의 관리자 컴포넌트에 합성 자료를 넣어 390px와 1440px에서 비교했다. 표준 화면 200쌍과 예전 키 화면 20쌍에서 요소 배치와 문구가 같았다. 390px에서 폐기와 취소는 모두 140×44px다. 운영 배포와 기존 키 호환성은 별도 확인한다.
+- Manager #799 적용 후 두 호스트의 예약 상태를 복원했다. Odroid는 실행이 없는 구간에서도 발행 단계가 다른 표본을 제외했다. 동일 조건 세 쌍의 비교는 아직 끝나지 않았다.
