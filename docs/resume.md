@@ -1,3 +1,7 @@
+## 2026-12-30 — UX 추가 행 검사와 채택 확인
+
+[T-533](tasks/T-533-next-ui-py.md)의 W1~W6을 8개 앱에 대조한다. 글자 크기, 코드 입력, 대체 초점, 안전 영역과 버튼 대기 상태의 실제 위반과 오탐을 구분한다.
+
 ## 2026-12-30 — UI 1.18.1과 Python 1.19.1 후보 고정
 
 [#378](https://github.com/digitie/kor-travel-common/pull/378) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.1-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.1.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다.
