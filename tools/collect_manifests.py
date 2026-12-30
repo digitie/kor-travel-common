@@ -109,6 +109,9 @@ def render(args: argparse.Namespace) -> tuple[str, str]:
               f"생성물 — 수기 편집 금지. `{command}`로 생성한다. "
               "입력 커밋은 `consumers.pins.json`의 핀 SHA 열에 표시한다. " + note + "\n\n"
               "버전과 기준선의 빈 값은 —로 표시한다. 강제 수준은 `versions.json`에서 읽는다.\n\n")
+    if not args.consumer:
+        header += ("[프론트 전환 안내](standards/frontend-libraries.md) · "
+                   "2026-12-30 공지한 1.18.0부터는 앱에서 내장 검사와 고정한 중앙 검사를 함께 실행한다.\n\n")
     adoption = table(["저장소", "앱", "tokens", "ui", "py", "토큰 재정의", "잠금 파일(범위)",
                       "대비 기준선", "UX 기준선", "예외 일반 / OpenAPI", "enforce", "핀 SHA"], mapped)
     readiness = table(["저장소", "앱", "G-MANIFEST", "잠금 파일 수", "대비 기준선", "UX 기준선", "enforce"], gates)

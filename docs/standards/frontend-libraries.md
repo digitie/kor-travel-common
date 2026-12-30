@@ -1,6 +1,34 @@
 # 프론트엔드 공통 라이브러리와 산출물 일치
 
-2026-11-11 사용자 지시를 반영한다. 정확 버전과 프로필의 유일한 정본은 [versions.json](../../versions.json)의 axes·frontendPolicy다. [frontend-dependencies.json](../../frontend-dependencies.json)은 빌드 시 생성하고 CI에서 동일성을 검사한다. UI와 tokens에 담는 dependency-policy.json도 같은 생성물이다.
+2026-11-11 사용자 지시를 반영한다. 정확 버전과 프로필의 유일한 정본은 [versions.json](../../versions.json)의 axes·frontendPolicy다. [frontend-dependencies.json](../../frontend-dependencies.json)은 빌드 시 생성하고 CI에서 동일성을 검사한다. 세 패키지의 dependency-policy.json에는 각 패키지가 검사할 항목만 생성한다.
+
+## 1.18.0 이관
+
+2026년 12월 30일에 공지한 [T-025](../tasks/T-025-decouple-embedded-policy.md)의 전환 대상은 UI·tokens·toast다. 초기 계획의 0.x는 이미 발행한 1.x보다 낮아 세 패키지를 1.18.0에 맞춘다. 세 파일 중 앱에서 쓰는 것만 함께 교체한다. 새로 발행하는 경우에도 다음 순서를 적용한다.
+
+1. 제작 커밋으로 만든 tarball과 중앙 카탈로그의 SHA-256, SRI를 대조한다. 사용 중인 패키지의 원장과 lock을 갱신한다.
+2. 앱에서 기존 `npm run check:dependencies`를 유지한다. 패키지 안의 검사는 자체 식별자와 직접 peer, 해당 배포물의 무결성을 다룬다.
+3. 앱 CI에서는 카탈로그 병합 커밋의 40자 SHA로 중앙 검사를 고정한다. 중앙 검사가 전체 버전과 소스, UI 의존성 정책을 확인한다. 내장 검사만으로 통과시키지 않는다.
+4. 문제가 있으면 중앙 검사 핀과 앱에 저장한 파일, 원장, lock을 이전 묶음으로 되돌린다.
+
+기존 일곱 프론트의 package.json에서 유지하는 명령은 다음과 같다. 주석의 각 디렉터리에서 실행한다. Geo, Concierge, Forest의 관리 화면과 Forest 웹에서도 해당 앱이 정의한 같은 npm 명령을 확인했다.
+
+```bash
+# pinvi/apps/web
+node "$(node -p "require.resolve('@kor-travel/ui/check-dependencies.mjs')")" --lock ../../package-lock.json --workspace apps/web --artifacts common-artifacts.json --source "app/(admin)" --source components/admin && node scripts/check-common-ui.mjs
+# pinvi/apps/mobile
+node "$(node -p "require.resolve('@kor-travel/tokens/check-dependencies.mjs')")" --profile mobile --lock ../../package-lock.json --workspace apps/mobile --artifacts common-artifacts.json --source app --source components
+# map/packages/kor-travel-map-admin/frontend
+node ../../../node_modules/@kor-travel/ui/check-dependencies.mjs --lock ../../../package-lock.json --workspace packages/kor-travel-map-admin/frontend --artifacts common-artifacts.json --source src
+# weather/packages/kor-travel-weather-admin/frontend
+node node_modules/@kor-travel/ui/check-dependencies.mjs --lock package-lock.json --artifacts common-artifacts.json --source app --source components --source lib
+# transport/frontend
+node node_modules/@kor-travel/ui/check-dependencies.mjs --lock package-lock.json --workspace "" --artifacts common-artifacts.json --source src
+# transport/packages/kor-travel-transport-admin/frontend
+node node_modules/@kor-travel/ui/check-dependencies.mjs --lock package-lock.json --workspace "" --artifacts common-artifacts.json --source app --source components --source lib --source ../../../frontend/src
+# docker-manager/frontend
+node node_modules/@kor-travel/ui/check-dependencies.mjs --lock package-lock.json --workspace "" --artifacts common-artifacts.json --source src
+```
 
 ## 필수 사용과 범위
 

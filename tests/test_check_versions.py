@@ -1215,6 +1215,67 @@ jobs:
         self.assertIn("FLOATING_REF", result.stdout)
         self.assertNotIn("PRIVATE_BODY", result.stdout + result.stderr)
 
+    def test_workflow_sparse_checkout_preserves_refs_and_following_steps(self):
+        directory = self.repo / ".github" / "workflows"
+        directory.mkdir(parents=True)
+        manifest = self.repo / "kor-travel-common.lock.json"
+        manifest.write_text(json.dumps({"schema": CV.MANIFEST_SCHEMA, "repo": "app-fail",
+                                        "lockfiles": []}), encoding="utf-8")
+        workflow = """jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/ci
+            scripts/_common
+          persist-credentials: false
+      - uses: actions/checkout@main
+        with:
+          sparse-checkout: |
+            scripts/ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.0.0'
+"""
+        (directory / "ci.yml").write_text(workflow, encoding="utf-8")
+        findings = self.run_checker(manifest=manifest)
+        refs = [(int(f.scope.rsplit(":", 1)[1]), f.verdict) for f in findings if f.key == "uses"]
+        self.assertEqual(sorted(refs), [(4, "OK"), (10, "FLOATING_REF"), (14, "OK")])
+        self.assertEqual(self.verdicts(findings, "node"), ["BELOW_FLOOR"])
+
+    def test_workflow_sparse_checkout_only_accepts_literal_checkout_paths(self):
+        directory = self.repo / ".github" / "workflows"
+        directory.mkdir(parents=True)
+        path = directory / "ci.yml"
+        prefix = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"
+        header = "        with:\n          sparse-checkout: |\n"
+        body = "            scripts/ci\n"
+        for invalid in ("", "/etc", "a/../b", "./tools", "a//b", "a\\b", "a/*", "!tools",
+                        "${{ inputs.paths }}", "&alias", "uses: other/action@main",
+                        "scripts/ci\n              nested", "scripts/ci\n           partial"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                path.write_text(prefix + header + "            " + invalid + "\n", encoding="utf-8")
+                self.run_checker()
+        for workflow in (
+            prefix.replace("actions/checkout", "other/checkout") + header + body,
+            prefix.replace("@v4", "@v4@other") + header + body,
+            prefix + header + "          persist-credentials: false\n",
+            prefix + header.replace("with:", "env:") + body,
+            prefix + header + body + "          sparse-checkout: tools\n",
+            prefix + header.replace("|", ">-") + body,
+            prefix + header.replace("|", "|2") + body,
+            prefix + header + body + "        uses: other/action@main\n",
+            "sparse-checkout: |\n  tools\n" + prefix + header + body,
+        ):
+            with self.subTest(workflow=workflow), self.assertRaises(ValueError):
+                path.write_text(workflow, encoding="utf-8")
+                self.run_checker()
+        path.write_text(prefix + header + "            ../PRIVATE_BODY\n", encoding="utf-8")
+        result = self.cli(str(self.repo), "--repo", "app-fail")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertNotIn("PRIVATE_BODY", result.stdout + result.stderr)
+
     def test_workflow_block_boundaries_and_unsupported_fields_fail_closed(self):
         directory = self.repo / ".github" / "workflows"
         directory.mkdir(parents=True)

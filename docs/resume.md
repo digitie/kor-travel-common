@@ -1,3 +1,7 @@
+## 2026-12-30 — UI 1.18.0과 Python 1.19.0 후보 고정
+
+[#372](https://github.com/digitie/kor-travel-common/pull/372) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.0-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.0.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다. [통합 지도](integration-map.md)에 12월 30일 전환과 [기존 명령](standards/frontend-libraries.md)을 안내했다. Geo와 Concierge에 발행 예정일을 알렸다.
+
 ## 2026-12-30 — 공용화 후속 통합
 
 [#372](https://github.com/digitie/kor-travel-common/pull/372)는 이전 후보와 외부 키 변경 전파, [수집 정체 경보](evidence/stall-alert-range.md), [지도 브라우저 시험](evidence/map-marker-browser.md)을 통합한다. 화면 패키지 1.18.0과 Python 1.19.0이 발행 후보다. 앱별 적용과 정식 발행은 [T-536](tasks/T-536-shared-contracts.md)에서 확인한다.
