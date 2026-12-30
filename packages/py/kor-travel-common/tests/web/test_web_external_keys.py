@@ -11,7 +11,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, WebSocket, WebSocketException
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketException,
+)
 from fastapi.testclient import TestClient
 from starlette.convertors import Convertor, register_url_convertor
 from starlette.endpoints import HTTPEndpoint
@@ -324,3 +332,73 @@ async def test_blank_headers_cannot_hide_duplicates_behind_a_query(scheme):
     assert keys._results["duplicate"] == 5
     assert http.get(url, headers={HEADER: " "}).status_code == 200
     assert http.get(url, headers={HEADER: ""}).status_code == 429
+
+
+@sync
+@pytest.mark.parametrize("service,short,alias", [
+    ("map", "M", "X-Kor-Travel-Map-Api-Key"), ("geo", "G", None),
+    ("concierge", "C", "X-API-Key"), ("forest", "F", None),
+    ("transport", "T", None), ("weather", "W", None),
+])
+async def test_external_read_policy(service, short, alias):
+    from kortravelcommon.external_keys.runtime import ApiKeyRejected
+    from kortravelcommon.web.external_keys import ExternalReadPolicy, public_api_key_rejection
+
+    keys = store(FakeDatabase(row(sites=[]), row(2, OTHER, sites=["https://map.example"])))
+    await keys.refresh()
+    app = FastAPI()
+    policy = ExternalReadPolicy(service, frozenset({"/v1/places/{place}"}))
+    header = f"X-KT{short}-API-Key"
+    assert policy.header == header
+
+    async def authorize(request: Request):
+        try:
+            caller = policy.check(request, keys)
+        except ApiKeyRejected as exc:
+            raise public_api_key_rejection(exc) from None
+        assert policy.presented(request) and caller is request.state.caller
+
+    for path in ["/v1/places/{place}", "/v1/places/{place}/admin"]:
+        app.add_api_route(path, authorize, methods=["GET", "HEAD", "POST", "DELETE"])
+    url = "/v1/places/1"
+    origin = ("origin", "https://map.example")
+    with TestClient(app) as http:
+        for method in (http.get, http.head):
+            assert method(url, headers={header: KEY}).status_code == 200
+            assert method(url, params={"key": OTHER}, headers=[origin]).status_code == 200
+        assert http.get(url, params={"key": OTHER}, headers={"referer": "https://map.example/x"}).status_code == 200
+        assert http.get(url, headers={header: OTHER}).status_code == 403
+        assert http.get(url).status_code == 401
+        assert http.get(url, params={"key": OTHER}).status_code == 403
+        assert http.get(url, params={"key": KEY}, headers=[origin]).status_code == 403
+        assert http.get(url, params={"key": OTHER}, headers=[origin, origin]).status_code == 403
+        assert http.get(url, params={"key": OTHER}, headers=[origin, (header, "")]).status_code == 401
+        assert http.get(url, params={"key": OTHER}, headers=[origin, (header, OTHER)]).status_code == 401
+        assert http.get(url, params=[("key", OTHER), ("key", OTHER)], headers=[origin]).status_code == 401
+        assert http.get(url, headers=[(header, KEY), (header, KEY)]).status_code == 401
+        if alias:
+            assert http.get(url, headers={alias: KEY}).status_code == 200
+            assert http.get(url, headers={header: KEY, alias: KEY}).status_code == 401
+        for method in (http.post, http.delete):
+            assert method(url, headers={header: KEY}).status_code == 403
+            assert method(url, params={"key": OTHER}, headers=[origin]).status_code == 403
+        assert http.get(f"{url}/admin", headers={header: KEY}).status_code == 403
+
+
+@sync
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_read_policy_never_promotes_an_old_server_key_to_browser(legacy):
+    from test_external_key_runtime import digest
+
+    from kortravelcommon.external_keys.runtime import ApiKeyRejected
+    from kortravelcommon.web.external_keys import ExternalReadPolicy
+
+    db = FakeDatabase(row()) if legacy else FakeDatabase()
+    keys = store(db, fallback_sha256=[digest(KEY)])
+    await keys.refresh()
+    policy = ExternalReadPolicy("geo", frozenset({"/read"}))
+    scope = {"type": "http", "method": "GET", "route": Route("/read", lambda _: None)}
+    with pytest.raises(ApiKeyRejected) as exc:
+        policy.check(Request({**scope, "headers": [], "query_string": f"key={KEY}".encode()}), keys)
+    assert exc.value.reason == "query"
+    policy.check(Request({**scope, "headers": [(b"x-ktg-api-key", KEY.encode())], "query_string": b""}), keys)

@@ -15,7 +15,8 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Final
+from dataclasses import dataclass
+from typing import Final, Literal
 
 from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader, APIKeyQuery
@@ -27,7 +28,7 @@ from ..ops.request_log import route_template
 from .callers import note_caller
 from .problems import ProblemException
 
-__all__ = ["check_public_api_key", "public_api_key_dependency", "public_api_key_rejection"]
+__all__ = ["ExternalReadPolicy", "check_public_api_key", "public_api_key_dependency", "public_api_key_rejection"]
 
 _RESPONSES: Final[dict[str, tuple[int, str, str]]] = {
     "unavailable": (503, "API_KEY_UNAVAILABLE", "API 키를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
@@ -40,6 +41,71 @@ _RESPONSES: Final[dict[str, tuple[int, str, str]]] = {
     "scope": (403, "API_KEY_SCOPE_FORBIDDEN", "이 키로 할 수 없는 요청입니다."),
     "limit": (429, "RATE_LIMITED", "호출 한도를 넘었습니다. 잠시 후 다시 시도해 주세요."),
 }
+
+
+type _Service = Literal["map", "geo", "concierge", "forest", "transport", "weather"]
+
+_HEADERS: Final[dict[_Service, tuple[str, ...]]] = {
+    "map": ("X-KTM-API-Key", "X-Kor-Travel-Map-Api-Key"),
+    "geo": ("X-KTG-API-Key",),
+    "concierge": ("X-KTC-API-Key", "X-API-Key"),
+    "forest": ("X-KTF-API-Key",),
+    "transport": ("X-KTT-API-Key",),
+    "weather": ("X-KTW-API-Key",),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalReadPolicy:
+    """외부 공개 읽기의 경계를 정한다. 인증되지 않은 관리자나 서비스 요청에는 사용하지 않는다.
+
+    경로는 라우터가 매칭한 전체 템플릿이다. 접두사나 실제 사용자 입력을 허용 목록으로 쓰지 않는다.
+    """
+
+    service: _Service
+    paths: frozenset[str]
+
+    def __post_init__(self) -> None:
+        if self.service not in _HEADERS:
+            raise ValueError("알 수 없는 외부 키 서비스입니다.")
+        if isinstance(self.paths, str) or any(not path.startswith("/") for path in self.paths):
+            raise ValueError("공개 읽기 경로는 /로 시작하는 경로 템플릿의 집합이어야 합니다.")
+        object.__setattr__(self, "paths", frozenset(self.paths))
+
+    @property
+    def header(self) -> str:
+        """외부 요청의 표준 헤더 이름."""
+        return _HEADERS[self.service][0]
+
+    def presented(self, request: Request) -> bool:
+        """인증 시도를 확인한다. 빈 값이나 중복도 시도에 포함한다."""
+        return "key" in request.query_params or any(name in request.headers for name in _HEADERS[self.service])
+
+    def check(self, request: Request, keys: PublicApiKeys) -> Caller:
+        """허용한 읽기 한 건만 검증하고 기록한다. 실패하면 ApiKeyRejected를 던진다."""
+        path = route_template(request.scope)
+        if request.method not in {"GET", "HEAD"} or not path or path not in self.paths:
+            raise keys.reject("scope")
+        headers = [value for name in _HEADERS[self.service] for value in request.headers.getlist(name)]
+        query = request.query_params.getlist("key")
+        if len(headers) + len(query) > 1:
+            raise keys.reject("duplicate")
+        if not headers and not query:
+            raise keys.reject("missing")
+        if any(len(request.headers.getlist(name)) > 1 for name in ("origin", "referer")):
+            raise keys.reject("site")
+        value = (headers or query)[0]
+        if not value.strip():
+            raise keys.reject("missing")
+        if "," in value:
+            raise keys.reject("duplicate")
+        caller = keys.authenticate(
+            value, via="query" if query else "header", scope=PUBLIC_READ, operation=path,
+            site=request.headers.get("origin", request.headers.get("referer")),
+            require_query_sites=True,
+        )
+        note_caller(request, caller)
+        return caller
 
 
 def public_api_key_rejection(rejected: ApiKeyRejected) -> HTTPException:
