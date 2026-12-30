@@ -38,11 +38,12 @@ def test_no_configuration_keeps_host_available(monkeypatch, group, client, other
 
 def test_service_secret_and_db_scope(monkeypatch):
     key = secrets.token_urlsafe()
+    proof = secrets.token_urlsafe()
     db = URL.create("postgresql+asyncpg", "forest_auth", key, "localhost", database="forest_auth")
     for k, v in dict(
         GOOGLE_CLIENT_ID="id",
         GOOGLE_CLIENT_SECRET=key,
-        PKCE_SECRET=secrets.token_urlsafe(),
+        PKCE_SECRET=proof,
         DATABASE_URL=db.render_as_string(hide_password=False),
     ).items():
         monkeypatch.setenv("TRANSPORT_MAP_AUTH_" + k, v)
