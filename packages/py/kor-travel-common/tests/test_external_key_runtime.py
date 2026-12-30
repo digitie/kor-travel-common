@@ -445,7 +445,7 @@ async def test_memory_is_bounded_when_the_database_stays_down(monkeypatch):
     keys, db = await ready(row())
     for number in range(50):
         keys.authenticate(KEY, operation=f"/route-{number}")
-    assert len(keys._usage) == 4
+    assert len(keys._usage) == 3
     await keys.flush()
     assert sum(counts[0] for counts in db.usage.values()) == 50
 
@@ -619,3 +619,109 @@ def test_only_the_issue_response_has_the_value():
     issued = PublicApiKeyIssued(api_key=KEY, item=key_item(record, now=now))
     assert KEY not in repr(issued) and issued.item.status == "active"
     assert key_item(record, now=now + timedelta(days=1)).status == "expired"
+
+
+@sync
+async def test_more_keys_than_route_slots_keep_every_count_and_release_meters():
+    values = [f"synthetic-test-key-{i:015d}" for i in range(runtime.MAX_PENDING_USAGE + 2)]
+    keys, db = await ready(*(row(i, v, per_day=1) for i, v in enumerate(values)))
+    calls = db.calls
+    for value in values:
+        keys.authenticate(value, operation="/route")
+        assert refused(keys, value, operation="/route").reason == "limit"
+    assert db.calls == calls
+    assert len(keys._usage) <= runtime.MAX_PENDING_USAGE
+    assert await keys.flush()
+    assert len(db.usage) == len(values)
+    assert all(counts == [1, 1] for counts in db.usage.values())
+    db.rows.clear()
+    assert await keys.refresh() and not keys._meters
+    assert refused(keys, values[-1]).reason == "invalid"
+    assert await keys.refresh() and not keys._meters  # 당일 DB 합계도 폐기된 키를 되살리지 않는다.
+
+
+@sync
+async def test_expired_and_old_window_meters_do_not_collect_forever():
+    clock = Clock()
+    until = datetime.fromtimestamp(START + 60, UTC)
+    keys, db = await ready(row(expires_at=until), row(2, OTHER, per_day=1), clock=clock)
+    keys.authenticate(KEY)
+    keys.authenticate(OTHER)
+    assert await keys.flush()
+    clock.advance(60)
+    assert await keys.refresh() and set(keys._meters) == {2}
+    assert refused(keys).reason == "expired" and refused(keys, OTHER).reason == "limit"
+    assert await keys.flush()
+    clock.advance(86400)
+    assert await keys.refresh() and not keys._meters
+    assert keys.authenticate(OTHER)
+
+
+@pytest.mark.parametrize("outcome", ["commit", "rollback", "cancel"])
+@sync
+async def test_draining_full_usage_during_revocation(monkeypatch, outcome):
+    """쓰기 중의 재요청과 한도 거절은 폐기해도 각각 한 번만 쓴다."""
+    monkeypatch.setattr(runtime, "MAX_PENDING_USAGE", 1)
+    keys, db = await ready(row(per_day=2), row(2, OTHER, per_day=2))
+    entered, resume = asyncio.Event(), asyncio.Event()
+    write = keys._write
+
+    async def blocked(*args):
+        entered.set()
+        await resume.wait()
+        if outcome == "rollback":
+            raise ConnectionError
+        await write(*args)
+
+    for value in (KEY, OTHER):
+        keys.authenticate(value, operation="/one")
+    keys._write = blocked
+    writing = asyncio.create_task(keys.flush())
+    await entered.wait()
+    for value in (KEY, OTHER):
+        keys.authenticate(value, operation="/one")
+        assert refused(keys, value, operation="/two").reason == "limit"
+    db.rows.clear()
+    assert await keys.refresh() and refused(keys).reason == "invalid"
+    assert set(keys._meters) == {1, 2}
+    if outcome == "cancel":
+        writing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await writing
+    else:
+        resume.set()
+        assert await writing is (outcome == "commit")
+    assert len(keys._usage) == 1 and len(keys._overflow) == 2
+    assert await keys.refresh() and set(keys._meters) == {1, 2}
+    keys._write = write
+    assert all(await asyncio.gather(keys.flush(), keys.flush()))
+    assert not keys._meters and not keys._usage and not keys._overflow
+    assert await keys.refresh() and not keys._meters
+    assert {i: counts["day_count"] for i, counts in db.counters.items()} == {1: 2, 2: 2}
+    day = date(2026, 12, 23)
+    assert db.usage == {
+        (1, day, "/one"): [2, 0], (1, day, "(기타)"): [0, 1], (2, day, "(기타)"): [2, 1],
+    }
+
+
+@sync
+async def test_prolonged_write_failure_caps_key_day_rows_without_dropping_requests(monkeypatch):
+    monkeypatch.setattr(runtime, "MAX_PENDING_USAGE", 1)
+    clock = Clock()
+    keys, db = await ready(row(), clock=clock)
+    keys.authenticate(KEY, operation="/first")
+    for _ in range(2):
+        db.down = True
+        for n in range(30):
+            keys.authenticate(KEY, operation=f"/r{n}")
+        assert not await keys.flush()
+        clock.advance(86400)
+        db.down = False
+        assert await keys.refresh()
+    assert refused(keys, operation="/new-day").reason == "unavailable"
+    assert len(keys._usage) == 1 and len(keys._overflow) == 2
+    assert await keys.flush()
+    assert keys.authenticate(KEY, operation="/new-day") and await keys.flush()
+    assert sorted((day.day, *counts) for (_, day, _), counts in db.usage.items()) == [
+        (23, 1, 0), (23, 30, 0), (24, 30, 0), (25, 1, 0),
+    ]

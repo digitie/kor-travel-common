@@ -2305,3 +2305,110 @@ async def test_recent_overlap_says_it_is_still_being_read(world: World) -> None:
     assert await seen(console, once=False) == {False}
     fail[0] = True  # 읽지 못한 때는 세는 중이라고 하지 않는다.
     assert await seen(world.console(graphql=late), once=False) == {False}
+
+
+@pytest.mark.parametrize("fault", [
+    "missing", "metadata", "duplicate", "revision", "source", "default", "cron", "invalid",
+])
+async def test_apply_needs_the_exact_loaded_schedule(
+    world: World, monkeypatch: pytest.MonkeyPatch, fault: str,
+) -> None:
+    original = world._data
+
+    async def changed(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = await original(query, variables)
+        if not world.crons or "repositoriesOrError" not in data:
+            return data
+        nodes = data["repositoriesOrError"]["nodes"]
+        rows = nodes[0]["schedules"]
+        row = next(item for item in rows if item["name"] == "ferry")
+        if fault == "missing":
+            rows.remove(row)
+            nodes[1]["schedules"].append(row)
+        elif fault == "duplicate":
+            rows.append(row)
+        elif fault == "metadata":
+            row["metadataEntries"] = []
+        elif fault == "cron":
+            row["cronSchedule"] = "0 2 * * *"
+        else:
+            label, value = {
+                "revision": (REVISION_KEY, "0"), "source": (SOURCE_KEY, "default"),
+                "default": (DEFAULT_CRON_KEY, "10 3 * * *"), "invalid": (SOURCE_KEY, "invalid"),
+            }[fault]
+            if fault == "invalid":
+                row["cronSchedule"] = CATALOG.schedules["ferry"]
+            next(m for m in row["metadataEntries"] if m["label"] == label)["text"] = value
+        return data
+
+    monkeypatch.setattr(world, "_data", changed)
+    console = world.console()
+    done = await console.execute(ACCESS, _request("ferry", RECOMMENDED))
+    assert done.result == "accepted" and done.asynchronous
+    assert done.effect and not done.effect["applied"]
+    saved = (await world.read())["ferry"]
+    assert not saved.applied and saved.applied_cron is None
+    item = (await _get(console, "/collections/ferry"))["collection"]
+    assert not item["applied"]
+    monkeypatch.setattr(world, "_data", original)
+    assert console._applier is not None
+    await console._applier.reconcile()
+    assert (await world.read())["ferry"].applied_cron == RECOMMENDED
+
+
+async def test_locked_explicit_default_is_rejected_but_old_override_can_clear(world: World) -> None:
+    console = world.console()
+    default = "20 4 2-8 1,7 *"
+    refused = await console.execute(ACCESS, _request("amenity", default))
+    assert refused.code == "SCHEDULE_LOCKED"
+    assert not await world.read()
+    async with world.engine.begin() as conn:
+        await conn.run_sync(lambda c: save_setting(
+            c, world.table, schedule="amenity", cron="20 5 2-8 1,7 *", base_cron=default,
+            expected_revision=0, actor="kim", reason="이전 값",
+        ))
+    cleared = await console.execute(ACCESS, _request("amenity", None, 1))
+    assert cleared.effect and cleared.effect["applied"]
+    row = (await world.read())["amenity"]
+    assert row.cron is None and row.applied_cron == default
+
+
+async def test_later_save_cannot_confirm_the_first_request(world: World) -> None:
+    async def supersede(schedule: str, revision: int, cron: str) -> None:
+        async with world.engine.begin() as conn:
+            await conn.run_sync(lambda c: save_setting(
+                c, world.table, schedule=schedule, cron=cron, base_cron="45 */4 * * *",
+                expected_revision=revision, actor="lee", reason="동시 변경",
+            ))
+        await world.mark(schedule, revision + 1, cron)
+
+    console = world.console(applier=ScheduleApplier(
+        world.graphql, location="ours", read=world.read, mark=supersede,
+    ))
+    done = await console.execute(ACCESS, _request("ferry", RECOMMENDED))
+    assert done.effect and not done.effect["applied"] and done.asynchronous
+    assert (await world.read())["ferry"].applied_revision == 2
+
+
+@pytest.mark.parametrize("missing", [True, False])
+async def test_ready_checks_the_target_before_saving(
+    world: World, monkeypatch: pytest.MonkeyPatch, missing: bool,
+) -> None:
+    original = world._data
+
+    async def partial(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = await original(query, variables)
+        if "repositoriesOrError" in data:
+            rows = data["repositoriesOrError"]["nodes"][0]["schedules"]
+            row = next(item for item in rows if item["name"] == "ferry")
+            if missing:
+                rows.remove(row)
+            else:
+                row["metadataEntries"] = []
+        return data
+
+    monkeypatch.setattr(world, "_data", partial)
+    done = await world.console().execute(ACCESS, _request("ferry", RECOMMENDED))
+    assert done.code == "LOCATION_LOAD_FAILED"
+    assert not await world.read()
+    assert "OpsReloadLocation" not in world.calls

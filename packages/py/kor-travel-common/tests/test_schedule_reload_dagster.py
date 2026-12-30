@@ -226,7 +226,7 @@ async def test_change_reload_failure_and_recovery(location: tuple[Path, int, int
 
         # 잘못된 값은 그 일정만 기본값이 된다.
         save("* * * * *", 2)
-        assert await applier.apply() == []
+        assert await applier.apply() == ["ferry"]
         invalid = await current()
         assert invalid is not None and (invalid.cron, invalid.source) == ("0 3 * * *", "invalid")
         assert len(marks) == 1

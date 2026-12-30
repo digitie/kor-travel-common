@@ -310,3 +310,17 @@ def test_access_log_hides_the_key_in_the_address():
         for name in ("uvicorn.access", "uvicorn.error", "httpx"):
             for item in list(logging.getLogger(name).filters):
                 logging.getLogger(name).removeFilter(item)
+
+
+@pytest.mark.parametrize("scheme", [None, "External"])
+@sync
+async def test_blank_headers_cannot_hide_duplicates_behind_a_query(scheme):
+    http, _, keys = await build(row(per_day=1), scheme_name=scheme)
+    url = f"/v1/places/1?key={KEY}"
+    for pair in (("", ""), (" ", "\t"), ("", KEY), (KEY, ""), ("wrong", "wrong")):
+        response = http.get(url, headers=[(HEADER, value) for value in pair])
+        assert response.status_code == 401
+        assert response.json()["detail"] == "API 키는 하나만 보내야 합니다."
+    assert keys._results["duplicate"] == 5
+    assert http.get(url, headers={HEADER: " "}).status_code == 200
+    assert http.get(url, headers={HEADER: ""}).status_code == 429
