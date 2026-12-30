@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+
+export function defaultRemember(mode: "google" | "password" | "pinvi-mobile"): boolean {
+  return mode === "google";
+}
+
+export function rememberPayload(remember: boolean) {
+  if (typeof remember !== "boolean") throw new TypeError("로그인 유지 설정 오류");
+  return { remember_me: remember };
+}
+
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+/** 브라우저 전용. 네이티브는 플랫폼의 난수·SHA-256 구현을 사용한다. */
+export async function createWebProof() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64url(new Uint8Array(digest)) };
+}
+
+export type WebMapClient = "fuel" | "ev" | "forest";
+export type MapSession = { authenticated: true; remember_me: boolean };
+export type AndroidSession = MapSession & { token: string };
+
+type Transport = (url: string, init: RequestInit) => Promise<Pick<Response, "status" | "json">>;
+type AndroidOptions = { origin: string; fetch: Transport };
+
+interface MapAuthClient<T extends [] | [token: string], S extends MapSession> {
+  start(challenge: string, remember: boolean): Promise<string>;
+  exchange(code: string, verifier: string): Promise<S>;
+  session(...args: T): Promise<MapSession | null>;
+  logout(...args: T): Promise<void>;
+}
+
+function invalid(): never {
+  throw new Error("지도 로그인 응답 오류");
+}
+
+function parseSession(value: unknown): MapSession {
+  if (!value || typeof value !== "object" || !("authenticated" in value) ||
+      value.authenticated !== true || !("remember_me" in value) ||
+      typeof value.remember_me !== "boolean") invalid();
+  return { authenticated: true, remember_me: value.remember_me };
+}
+
+function validToken(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9._~-]{1,1024}$/.test(value);
+}
+
+function checkProof(value: string) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) {
+    throw new Error("지도 로그인 증명 오류");
+  }
+}
+
+function googleUrl(value: unknown) {
+  if (!value || typeof value !== "object" || !("authorize_url" in value)) invalid();
+  const url = value.authorize_url;
+  if (typeof url !== "string" || !url.startsWith("https://accounts.google.com/") ||
+      /[\s\\#]/.test(url) || new URL(url).origin !== "https://accounts.google.com") invalid();
+  return url;
+}
+
+/** 웹은 같은 출처의 쿠키만, Android는 앱 설정에서 받은 HTTPS 출처와 Bearer만 사용한다. */
+export function createMapAuthClient(client: WebMapClient, options?: { fetch?: Transport }): MapAuthClient<[], MapSession>;
+export function createMapAuthClient(client: "fuel-android", options: AndroidOptions): MapAuthClient<[token: string], AndroidSession>;
+export function createMapAuthClient(
+  client: WebMapClient | "fuel-android",
+  options?: { origin?: string; fetch?: Transport },
+) {
+  const native = client === "fuel-android";
+  const origin = options?.origin ?? "";
+  if (native) {
+    if (!origin.startsWith("https://") || new URL(origin).origin !== origin || !options?.fetch) {
+      throw new Error("Android 인증 서버 설정 오류");
+    }
+  } else if (origin || !["fuel", "ev", "forest"].includes(client)) {
+    throw new Error("웹 인증 서버 설정 오류");
+  }
+  const root = origin + "/map-auth/" + client + "/";
+  const send = options?.fetch ?? fetch;
+
+  async function request(action: "start" | "exchange" | "session" | "logout", body?: object, token?: string) {
+    const bearer = native && (action === "session" || action === "logout");
+    if (bearer && !validToken(token)) throw new Error("Android 세션 오류");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), client === "fuel" || client === "ev" ? 12000 : 15000);
+    try {
+      const response = await send(root + action, {
+        method: body ? "POST" : "GET",
+        redirect: "error",
+        signal: controller.signal,
+        ...(native
+          ? { credentials: "omit" as const }
+          : { credentials: "same-origin" as const, mode: "same-origin" as const,
+              cache: "no-store" as const, referrerPolicy: "no-referrer" as const }),
+        headers: {
+          ...(native && { "Cache-Control": "no-store" }),
+          ...(body && { "Content-Type": "application/json" }),
+          ...(bearer && { Authorization: "Bearer " + token }),
+        },
+        body: body && JSON.stringify(body),
+      });
+      if (response.status === 401 && (action === "session" || action === "logout")) return null;
+      if (action === "logout") return response.status === 204 ? null : invalid();
+      if (response.status !== 200) invalid();
+      const data: unknown = await response.json();
+      if (!data || typeof data !== "object") invalid();
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    async start(challenge: string, remember: boolean) {
+      checkProof(challenge);
+      return googleUrl(await request("start", { code_challenge: challenge, ...rememberPayload(remember) }));
+    },
+    async exchange(code: string, verifier: string) {
+      checkProof(code);
+      checkProof(verifier);
+      const data = await request("exchange", { code, code_verifier: verifier });
+      const session = parseSession(data);
+      if (!native) return session;
+      if (!data || !("token" in data) || !validToken(data.token)) invalid();
+      return { ...session, token: data.token };
+    },
+    async session(token?: string) {
+      const data = await request("session", undefined, token);
+      return data === null ? null : parseSession(data);
+    },
+    async logout(token?: string) {
+      await request("logout", {}, token);
+    },
+  };
+}

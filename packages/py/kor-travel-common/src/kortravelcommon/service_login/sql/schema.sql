@@ -1,3 +1,7 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+-- Origin: digitie/pinvi@601ea878 infra/postgres/map-auth
+-- Modified: 2026-12-31 provision only one store per invocation
 BEGIN;
 SET LOCAL search_path = pg_catalog;
 DO $$

@@ -315,3 +315,39 @@ npm pack -w packages/ui
 허용한 구역이 둘 이상이면 이동 버튼이 나타난다. 버튼은 같은 화면의 구역으로 초점을 옮기고 주소와 입력값을 유지한다. 한 구역만 표시하는 별도 경로에는 추가 탐색을 만들지 않는다. 화면이 없는 구역은 호출자가 제외한다. 내부에서 빈 화면을 반환할 수 있는 컴포넌트는 전달 전에 표시 여부를 결정한다. 세션 변경과 저장 권한 검사는 기존 경계에서 수행한다.
 
 비밀번호 변경 API의 응답(`version`, `state`)과 점검 방법은 [공개 계약](../../docs/standards/ui-contract.md)을 따른다. 1.7.4까지는 미설정 조회가 503이었다. 바뀐 응답과 화면 문구는 [이관 절](../../CHANGELOG.md#174에서-이관)에서 확인한다.
+
+## 지도 Google 로그인과 로그인 유지
+
+웹 Client Component에서 선택값과 요청 상태를 관리한다.
+
+```tsx
+import { useState } from "react";
+import { GoogleLogin } from "@kor-travel/ui/login";
+import { defaultRemember } from "@kor-travel/ui/login-client";
+
+function SignIn({ busy, login }: { busy: boolean; login: (remember: boolean) => void }) {
+  const [remember, setRemember] = useState(defaultRemember("google"));
+  return <GoogleLogin checked={remember} onChange={setRemember} onLogin={login}
+    disabled={busy} label="로그인 유지 (30일)"
+    hint={<p>공용 기기에서는 로그인 유지를 해제하세요.</p>} />;
+}
+```
+
+PinVi 웹은 기존 제공자 버튼을 유지하고 같은 경로의 `RememberMe`에 `checked`, `onChange`, `disabled`, `label`을 전달한다. 필요하면 `ariaLabel`, `describedBy`, `id`, `inputClassName`, `labelClassName`을 지정한다. Google은 기본 선택하고 비밀번호는 `defaultRemember("password")`로 해제한다. PinVi 모바일은 이메일과 Google에 단일 값 `defaultRemember("pinvi-mobile")`을 사용한다. PinVi는 자체 로그인 또는 OAuth 시작 요청에 `rememberPayload(remember)`를 병합한다.
+
+### 지도 클라이언트
+
+`@kor-travel/ui/login-client`는 React와 저장소에 의존하지 않는다. `createWebProof`는 브라우저 Web Crypto를 사용한다.
+
+```ts
+import { createMapAuthClient, createWebProof } from "@kor-travel/ui/login-client";
+
+const auth = createMapAuthClient("fuel"); // "ev" 또는 "forest"도 가능
+const { verifier, challenge } = await createWebProof();
+const url = await auth.start(challenge, remember);
+// 앱에서 verifier, 시각, 복귀 경로를 탭별로 저장한 뒤 location.assign(url) 호출
+```
+
+웹은 같은 출처의 `/map-auth/{client}/`에만 요청한다. 콜백에서 fragment를 지우고 유효한 탭별 기록을 한 번만 소비한다. 허용한 복귀 경로만 복원한다. `await auth.exchange(code, verifier)`가 성공해도 `await auth.session()`에서 쿠키를 확인한 뒤 지도를 연다. 401은 null이고 잘못된 응답이나 장애는 예외다. `await auth.logout()`은 204와 401을 종료로 처리한다. 탭 간 전파와 페이지 복원 시 재검증은 앱이 담당한다.
+
+Fuel Android는 `createMapAuthClient("fuel-android", { origin, fetch: nativeFetch })`를 사용한다. origin은 신뢰하는 앱 설정의 Fuel API HTTPS 출처만 사용한다. Expo에서 PKCE를 만들고 `start` 후 기존 브라우저 콜백을 검증한다. `exchange`가 반환한 `remember_me`와 선택이 다르면 발급된 토큰으로 로그아웃한다. 일치하고 선택한 경우에만 SecureStore에 보관한다. `session(token)`과 `logout(token)`은 Bearer를 사용한다. 복귀 시 재검증과 삭제 실패 시 잠금은 앱이 담당한다.

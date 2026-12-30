@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# Origin: digitie/pinvi@601ea878 apps/api/app (map_auth.py)
+# Modified: 2026-12-31 service-scoped authentication
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from .credentials import Denied
+
 
 async def serve(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
     started = False
@@ -14,12 +18,15 @@ async def serve(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> Non
         if message["type"] == "http.response.start":
             started = True
             headers = MutableHeaders(scope=message)
+            if message["status"] == 500:
+                message["status"] = 503
             headers["cache-control"] = "no-store"
             headers["referrer-policy"] = "no-referrer"
             if message["status"] >= 400:
                 failed = True
                 headers["content-length"] = "0"
-                del headers["content-type"]
+                if "content-type" in headers:
+                    del headers["content-type"]
         if failed and message["type"] == "http.response.body":
             message = {**message, "body": b""}
         await send(message)

@@ -1,3 +1,7 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+-- Origin: digitie/pinvi@601ea878 infra/postgres/map-auth
+-- Modified: 2026-12-31 provision only one store per invocation
 -- psql -X -d postgres -v auth_store=fuel_ev_auth -f provision.sql
 -- Supply forest_auth instead on the Forest host. Passwords are provisioned separately.
 \set ON_ERROR_STOP on

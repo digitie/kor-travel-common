@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/ui",
-  "version": "1.18.2",
+  "version": "1.19.0",
   "description": "kor-travel 공용 Radix UI·가상 테이블·폼·관리자 셸과 지도 작업면",
   "license": "GPL-3.0-or-later",
   "author": "Youn-sok Choi (digitie)",
@@ -31,6 +31,14 @@
     "SHADCN_LICENSE"
   ],
   "exports": {
+    "./login": {
+      "types": "./dist/login.d.ts",
+      "import": "./dist/login.js"
+    },
+    "./login-client": {
+      "types": "./dist/login-client.d.ts",
+      "import": "./dist/login-client.js"
+    },
     "./sheet-swipe": {
       "types": "./dist/sheet-swipe.d.ts",
       "import": "./dist/sheet-swipe.js"
@@ -577,7 +585,7 @@
     "zustand": "5.1.1"
   },
   "peerDependencies": {
-    "@kor-travel/tokens": "1.18.2",
+    "@kor-travel/tokens": "1.19.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "echarts": "6.1.0",
