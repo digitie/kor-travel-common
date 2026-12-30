@@ -24,6 +24,7 @@ from kortravelcommon.overlap_forecast import (
     Forecast,
     ForecastStopped,
     World,
+    _crowds,
     forecast,
     how_often,
     is_brief,
@@ -333,6 +334,31 @@ def test_a_changed_interval_matches_a_fresh_forecast(total: int, limit: int) -> 
         if not is_brief(job):
             changed = replace(job, cron=CHANGES[n % len(CHANGES)])
             _same(world, KNOWN, changed, total=total, limit=limit)
+
+
+def test_crowds_join_handoffs_and_keep_the_peak() -> None:
+    """짧은 두 구간이 맞닿아 1분이 된다. 같은 초의 종료와 시작은 중복해 세지 않는다."""
+    runs = [
+        (0, 0, 400, 0), (0, 0, 30, 1), (30, 30, 60, 2),
+        (100, 100, 159, 1), (200, 200, 260, 2), (210, 210, 220, 1),
+    ]
+    assert _crowds(runs, 2) == [(0, 60, 2), (200, 260, 3)]
+    assert _crowds(runs, 3) == []
+
+
+def test_changed_queue_respects_waiters_slots_and_simultaneous_fires() -> None:
+    """빈 자리에 바로 넣을 때도 우선순위, 기다리는 수집, 이미 도는 회차를 지킨다."""
+    jobs = [
+        PlannedJob("a", "long", "0 * * * *", 2700, slots=(("pool", 1),)),
+        PlannedJob("a", "held", "5 * * * *", 1200, slots=(("pool", 1),), priority=2),
+        PlannedJob("a", "first", "10 * * * *", 900, priority=1),
+        PlannedJob("a", "edit", "20 * * * *", 1100, samples=(900, 1150, 1800)),
+        PlannedJob("a", "short", "10,25 * * * *", 600),
+    ]
+    world = World(jobs, DAYS[0], 2, total=3, limit=2, repeats=4)
+    for minute in ("0", "10", "10,15", "45"):
+        changed = replace(jobs[3], cron=f"{minute} * * * *")
+        _same(world, jobs, changed, total=3, limit=2)
 
 
 def test_random_schedules_match_a_fresh_forecast() -> None:
