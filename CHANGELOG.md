@@ -14,7 +14,7 @@
 
 ### 1.18.0 이관
 
-[앱별 검사 명령과 이관 순서](docs/standards/frontend-libraries.md)를 따른다. 세 패키지의 버전과 앱의 잠금 파일을 함께 갱신한다. 정책 검사기는 카탈로그 병합 커밋에 고정한다.
+[앱별 검사 명령과 이관 순서](docs/standards/frontend-libraries.md)를 따른다. 세 패키지 중 해당 앱이 쓰는 패키지의 버전과 잠금 파일을 함께 갱신한다. 정책 검사기는 카탈로그 병합 커밋에 고정한다.
 
 ## UI · tokens · toast 1.16.0
 

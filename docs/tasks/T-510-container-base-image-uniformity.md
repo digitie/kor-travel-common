@@ -1,13 +1,17 @@
-# T-510 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서
+# T-510 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: 문서 검증. 앱별 PR은 각 저장소 gate + amd64·arm64 이미지 빌드·기동 증거
 - 선행: 없음
-- 외부 선행: 없음(권장안). 적용은 각 앱 저장소의 `[향후]` draft PR과 kor-travel-docker-manager의 arm64 빌드·운반 절차 PR 몫
+- 외부 선행: 없음(권장안). 앱별 이미지 제작·기동과 Manager의 arm64 운반 검증은 각 저장소에서 추적한다.
 
 > **지위: 권장안(2026-12-18 소유자 결정).** 정책 변경이 아니다 — common은 앱 Dockerfile을 검사하거나 막지 않고, 검사기·`enforce` 승격·`versions.json` 강제 축을 두지 않는다. 앱 팀용 요약은 [컨테이너 베이스 이미지 권장안](../standards/container-base-images.md)이다. ADR은 필요 없다 — 나중에 이 권장을 필수로 바꾸기로 할 때만 ADR을 쓴다.
->
+
+## 2026-12-30 Python 베이스 재확인
+
+[권장안 §8.1](../standards/container-base-images.md#81-현황표)의 8개 소비 저장소에서 3.14 핀을 확인했다. [T-519](T-519-python-314.md)는 앱 이전과 Common의 최소 지원 3.12를 구분한다. 아래 2026-12-18 조사와 P-1의 초기 제안은 당시 기록이다. 새 이미지의 권장값은 [권장안 §3](../standards/container-base-images.md#3-권장-베이스)을 따른다.
+
 ## 2026-12-21 재확인
 
 §최근 채택 digest에 7개 저장소에서 확인한 핀을 기록했다. 아래 초기 조사 중 Transport GDAL 제거 가설은 기각했다. 베이스 변경 후 실제 제작과 운영 판정은 서비스별 기록을 따른다.
@@ -128,6 +132,8 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 ### P-1 권장 베이스 집합(작게)
 
+> 2026-12-18 초기 제안이다. 실제 채택 이력은 [최근 채택 digest](#최근-채택-digest)에 있다.
+
 | 키 | 권장 | 쓰는 곳 | 비고 |
 |---|---|---|---|
 | `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | 모든 Python 이미지(builder·runtime 둘 다) | 3.13은 **전 저장소가 한 번에** 올릴 때만(공유 Dagster host·code server 줄, PinVi·Manager 해시 잠금, geo GDAL wheel ABI가 함께 움직인다) — 별도 task |
@@ -156,6 +162,7 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 
 | 키 | tag | index digest | 확인 날짜 | 저장소 PR |
 |---|---|---|---|---|
+| python-runtime | `python:3.14-slim-trixie` | `sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0` | 2026-12-30 | [8개 앱의 전환 PR과 확인 커밋](../standards/container-base-images.md#81-현황표) |
 | node-runtime | `node:26.15.1-trixie-slim` | `sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e` | 2026-12-22 | common #308(다음 앱 PR이 쓸 값) |
 | uv | `ghcr.io/astral-sh/uv:0.14.0` | `sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f` | 2026-12-22 | common #308(다음 앱 PR이 쓸 값) |
 | debian | `debian:trixie-slim` | `sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747` | 2026-12-21 | Pinvi #923 선택 edge |
@@ -164,7 +171,26 @@ odroid(arm64)용 이미지는 2026-11-24 소유자 결정(운영 박스 빌드 �
 | node-runtime | `node:26.13.1-trixie-slim` | `sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5` | 2026-12-21 | §8의 앱 6곳 |
 | python-runtime | `python:3.12-slim-trixie` | `sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14` | 2026-12-21 | §8의 저장소 7곳 |
 
-각 핀을 `docker buildx imagetools inspect "$REF" --raw`로 읽고 원문 SHA-256과 Linux amd64·arm64 자식 manifest의 존재를 확인했다. [저장소별 근거와 배포 검증](../standards/container-base-images.md) §8에 확인 커밋과 PR을 연결했다. 플랫폼 목록은 이미지 빌드·기동 성공을 증명하지 않는다.
+12월 21~22일에 기록한 핀은 당시 `docker buildx imagetools inspect "$REF" --raw`로 읽고 원문 SHA-256과 Linux amd64·arm64 자식 manifest의 존재를 확인했다. [저장소별 근거와 배포 검증](../standards/container-base-images.md) §8에 확인 커밋과 PR을 연결했다. 플랫폼 목록은 이미지 빌드·기동 성공을 증명하지 않는다.
+
+#### Python 3.14의 Docker Hub 원문 대조
+
+2026-12-30 10:47:27~10:47:47 KST에 Ubuntu-26.04 WSL2에서 공개 `docker.io/library/python`의 위 3.14 **고정 index**를 읽었다. `docker buildx imagetools inspect --raw`로 받은 바이트를 JSON 변환 전에 `sha256sum`으로 대조했다. OCI index는 10,373바이트였고 SHA-256이 위 핀과 일치했다. 플랫폼별로 index에서 선택한 digest를 다시 조회해 각 OCI image manifest의 원문 해시와 길이가 index의 `digest`와 `size`에 모두 일치함을 확인했다.
+
+| index의 플랫폼 | 자식 manifest digest | 원문 바이트 |
+|---|---|---|
+| `linux/amd64` | `sha256:8548aabd3961a19911cca28aabb3791b9301a018a99af27e5105b49db1b15b12` | 1,746 |
+| `linux/arm64/v8` | `sha256:078a9749779e596fb8de1df43eec3501f730393f537766141fddf557b376d179` | 1,748 |
+
+두 플랫폼 항목의 `org.opencontainers.image.version` 주석은 `3.14.11-slim-trixie`였다. 재확인할 때는 확인할 index 또는 자식 digest 전체(`sha256:` 포함)를 `DIGEST`에 넣고 다음 명령을 실행한다.
+
+```bash
+docker buildx imagetools inspect --raw "docker.io/library/python@${DIGEST}" > manifest.raw
+sha256sum manifest.raw
+wc -c < manifest.raw
+```
+
+레이어와 이미지 설정 본문은 받지 않았다. 이 측정으로 수용 기준 3의 베이스 플랫폼 구성만 확인했다. 앱별 최종 이미지의 빌드·기동과 `docker image inspect` 결과, 기준 4의 캐시 측정, 기준 5의 Geo 실행·복구는 별도 증거가 필요하다.
 
 ### P-3 공용 사전 빌드 베이스(선택)
 
@@ -276,3 +302,9 @@ python tools/validate_document_links.py
 - common: 문서만이므로 되돌림은 PR revert다.
 - 앱: 베이스 교체는 Dockerfile 한 줄(또는 단계 구조) 변경이라 앱 PR revert + 이전 이미지 tar 재적재로 되돌린다. geo API 2단계 전환은 이전 이미지를 운영 박스에 남겨 두고(`docker image ls`로 확인) canary 실패 시 compose 이미지 변수를 되돌린다.
 - 앱 PR 중단 조건: 권장 digest가 arm64를 포함하지 않음, geo API V-2(GDAL 일치·`ldd`) 실패, Map baseline provenance 절차 미완 — 이 중 하나면 해당 단계로 넘어가지 않는다.
+
+## 종료 (2026-12-30)
+
+[이미지 권장안](../standards/container-base-images.md)에 Python 3.14의 현재 고정값과 운용 범위를 보완했다. 8개 앱의 Dockerfile과 Docker Hub의 고정 index, linux/amd64와 linux/arm64의 자식 manifest를 대조했다. Common 패키지의 최소 지원은 3.12다. 강제 검사 축은 추가하지 않았다. 기존 versions.json의 python-image는 3.12 시점의 검사하지 않는 참고값이다.
+
+Transport의 백엔드가 더 이상 없는 두 입력 파일을 요구한 문제도 [#491](https://github.com/digitie/kor-travel-transport/pull/491)의 `3e9504f0`에서 고쳤다. 컨테이너 계약 시험 15건이 통과했고, WSL ext4 로컬 Docker에서 linux/arm64를 대상으로 fuel-mcp-ui-export 빌드를 마쳤다. 앱별 전체 이미지의 아키텍처, 캐시 전후 실측, GDAL과 배포 확인은 각 앱 적용의 기준이다. 이 작업에서는 Common 권장안의 수용 기준 1·2를 확인했다.

@@ -136,3 +136,7 @@ python3 -B -X utf8 tools/validate_plan.py
 ## 2026-12-30 추가 확인 (PR #377)
 
 T-012 원격 검증 대기는 해소됐다. #372 [Linux](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170884)·[Windows](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170899)와 로컬 지도·문서 검사를 확인했다. 첫 감사는 8앱 7축을 기록했다. 승인 핀은 그대로이고 consumer-smoke 실행은 0건이다. 로컬 1.18.0 후보의 tokens 검사는 통과했고 UI 두 역할은 repository 누락으로 거부됐다. 산출물 재검증, 역할과 SHA 승인, 변경 후 성공 URL과 지도 artifact가 남았다. 실패 시 원인을 기록하고 변경한 핀을 복원한다. Geo의 /v1/healthz 호출자 이전도 유지한다.
+
+## 2026-12-30 통합 검증
+
+[카탈로그 #376](https://github.com/digitie/kor-travel-common/pull/376)에 고정한 앱 PR 8개를 대조했다. 잠금 범위 27개, 프론트엔드 11개, 매니페스트 8개를 확인했다. 권장 차이 141건이며 버전 검사 차단과 엔진 미확인은 0건이다. OpenAPI 예외 31건의 검토일은 2027년 3월 31일 7건, 6월 25일 24건이다. 제공처 22종 가운데 knps·krforest·khoa의 SHA 차이는 계속 추적한다.

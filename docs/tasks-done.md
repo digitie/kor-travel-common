@@ -6,6 +6,10 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-510](tasks/T-510-container-base-image-uniformity.md) | DONE | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-505](tasks/T-505-shared-library-marker-palette-request.md) | DONE | P3 | 마커 색(P-01~P-16)의 정본 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-481a](tasks/T-481a-weather-collection-outcome.md) | DONE | P3 | weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-30, PR #377) | T-313 |
+| [T-468](tasks/T-468-weather-ui-reexport-shims.md) | DONE | P3 | weather-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-528](tasks/T-528-sensor-collections.md) | DONE | P2 | 감지기로 도는 수집을 수집 화면에 보이기 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-515](tasks/T-515-forest-consumer.md) | DONE | P2 | kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-535](tasks/T-535-next-ui.md) | DONE | P2 | UI 1.16 — 종료: 1.17.0 후보에 통합 (2026-12-30, PR #372) | 없음 |
