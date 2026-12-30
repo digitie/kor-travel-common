@@ -205,6 +205,17 @@ window.confirm('확인');
             ))
         }), [("W6", 2), ("W6", 3), ("W6", 4)])
 
+    def test_disabled_guard_must_match_pending_action(self):
+        self.assertEqual(self.warnings({
+            "actions.tsx": "\n".join((
+                "<button disabled={!deleting && busy} {...pendingProps(deleting)} />",
+                "<button disabled={!deleting && busy} {...pendingProps(editing)} />",
+                "<button disabled={!next && (loading || locked)} {...pendingProps(next)} />",
+                "<button disabled={!next && locked || loading} {...pendingProps(next)} />",
+                "<Button disabled={saving} loading={false} />",
+            ))
+        }), [("W6", 2), ("W6", 4), ("W6", 5)])
+
     def test_code_fields_and_marker_focus_are_local(self):
         self.assertEqual(self.warnings({
             "a.css": ".pin:focus-visible{outline:0} .pin:focus-visible .card{outline:2px solid currentColor}\n"
