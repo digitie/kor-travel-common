@@ -1,11 +1,11 @@
 {
   "schema": "kor-travel-common.consumer-pins.v1",
-  "updated": "2026-09-09",
+  "updated": "2026-12-30",
   "sources": [
     {
       "role": "map-tokens",
       "url": "https://github.com/digitie/kor-travel-map",
-      "revision": "c494e227e010565be295de3f9670b2f7c8c20944",
+      "revision": "b7085e10d5ba6bb4567b712e076ab7ff693f1d3c",
       "path": "packages/kor-travel-map-admin/frontend",
       "package": "@kor-travel/tokens",
       "approval": {
