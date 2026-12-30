@@ -47,15 +47,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
-      - name: MDX 검사 Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - name: MDX 검사 고정 의존 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            npm ci --ignore-scripts --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
-          npm ci --ignore-scripts --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       # Linux 정적 정책 검사. versions self-check는 check-versions, 비밀 전체 트리는 secret-scan job이 맡는다.
@@ -128,15 +128,15 @@ jobs:
           python -B -X utf8 tools/scan_secrets.py --base "$BASE_SHA"
           python -B -X utf8 tools/check_prod_redaction.py --base "$BASE_SHA"
           printf 'Windows 변경 파일 비밀·운영 정보 검사: base `%s`\n' "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: MDX 검사 Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - name: MDX 검사 고정 의존 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            npm ci --ignore-scripts --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
-          npm ci --ignore-scripts --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       - name: Windows·Ubuntu 도구 검증
@@ -232,17 +232,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: npm 고정 버전 설치
-        run: npm install -g "npm@$(node -p 'require("./versions.json").axes.npm.recommended')"
       - name: workspace 의존성 설치
-        run: |
-          node packages/ui/smoke/prepare-lock.mjs --css-only
-          npm ci --no-audit --no-fund --engine-strict
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
       - name: UI 빌드·단위 시험·타입 검사
         run: |
           npm test --workspace packages/ui
@@ -279,17 +276,16 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: npm 고정 버전 설치
-        run: npm install -g "npm@$(node -p 'require("./versions.json").axes.npm.recommended')"
       - name: workspace 의존성 설치
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
+      - name: 도구 버전·회귀 검사
         run: |
-          node packages/ui/smoke/prepare-lock.mjs --css-only
-          npm ci --no-audit --no-fund --engine-strict
           npm run check:toolchain
           npm run test:toolchain
       - name: 사전 설치 Playwright 버전·실행 파일·시스템 의존성 확인
@@ -431,17 +427,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Node.js 설치
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: npm 고정 버전 설치
-        run: npm install -g "npm@$(node -p 'require("./versions.json").axes.npm.recommended')"
       - name: workspace 의존성 설치
-        run: |
-          node packages/ui/smoke/prepare-lock.mjs --css-only
-          npm ci --no-audit --no-fund --engine-strict
+        uses: ./.github/actions/setup-node-app
+        with:
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --no-audit --no-fund --engine-strict
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.pack-build.outputs.artifact }}
@@ -497,10 +490,20 @@ jobs:
           echo "$EXPECTED  smoke.tar" | sha256sum --check -
       - name: 검증한 pack과 제작 커밋 확인
         run: |
-          tar -xf "$RUNNER_TEMP/handoff/smoke.tar" test-results/release-packs
+          tar -xf "$RUNNER_TEMP/handoff/smoke.tar" test-results/ui-pack test-results/release-packs
           cd test-results/release-packs
           test "$(cat SOURCE_SHA)" = "$SOURCE_SHA"
           sha256sum --check SHA256SUMS
+          # 후보 자체의 체크섬이 맞아도 브라우저에 넘긴 파일과 다르면 발행하지 않는다.
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("ui", "tokens"):
+              pattern = f"kor-travel-{name}-*.tgz"
+              tested, = Path("../ui-pack").glob(pattern)
+              release, = Path(".").glob(pattern)
+              if tested.name != release.name or tested.read_bytes() != release.read_bytes():
+                  raise SystemExit(f"{name} 시험본과 후보가 다릅니다")
+          PY
       - name: 배포 후보 pack 보관
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

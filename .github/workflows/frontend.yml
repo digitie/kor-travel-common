@@ -29,15 +29,14 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           printf '검사 source: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: workspace 의존성 설치
+        uses: ./.github/actions/setup-node-app
         with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: 설치
-        run: |
-          npm install --global "npm@$(jq -r '.axes.npm.recommended' versions.json)"
-          node packages/ui/smoke/prepare-lock.mjs --css-only
-          npm ci --engine-strict
+          cache-read-only: 'true'
+          install: |
+            test "$(npm --version)" = "$(node -p 'require("./versions.json").axes.npm.recommended')"
+            node packages/ui/smoke/prepare-lock.mjs --css-only
+            npm ci --engine-strict
       - name: 정본·코드·계약 검사
         run: |
           npm run check:toolchain

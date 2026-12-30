@@ -80,6 +80,82 @@ class WorkflowRuleTests(unittest.TestCase):
             self.assertEqual(source.count(ref), checkouts, name)
             self.assertGreaterEqual(source.count('test "$(git rev-parse HEAD)" = "$SOURCE_SHA"'), checkouts, name)
 
+    def test_common_npm_cache_is_saved_once_on_main_only(self):
+        sources = self.sources()
+        action = sources["actions/setup-node-app/action.yml"]
+        self.assertIn("package-manager-cache: false", action)
+        self.assertIn("if: github.event_name == 'pull_request' || inputs.cache-read-only == 'true'\n"
+                      "      uses: actions/cache/restore@", action)
+        self.assertIn("if: github.event_name != 'pull_request' && inputs.cache-read-only == 'false'\n"
+                      "      uses: actions/cache@", action)
+        writers = []
+        for name, count in (("docs", 5), ("frontend", 1), ("workflows-selftest", 1)):
+            text = sources[f"workflows/{name}.yml"]
+            self.assertNotIn("cache: npm", text)
+            calls = text.count("uses: ./.github/actions/setup-node-app\n")
+            modes = re.findall(r"^          cache-read-only: (.+)$", text, re.M)
+            self.assertEqual(calls, count)
+            self.assertEqual(len(modes), calls)
+            writers.extend((name, mode) for mode in modes if mode != "'true'")
+        self.assertEqual(writers, [("docs", "${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}")])
+        self.assertIn("cache-read-only: ${{ github.event_name", sources["workflows/docs.yml"].split(
+            "\n  pack-build:\n")[1].split("\n  browser:\n")[0])
+
+    def test_release_packs_must_match_browser_input(self):
+        """후보만 바꿔 새 체크섬을 만들어도 거부한다. 실제 업로드 직전 명령을 실행한다."""
+        import hashlib
+        import subprocess
+        import sys
+        import tempfile
+        import textwrap
+        job = self.sources()["workflows/docs.yml"].split("\n  packages:\n")[1]
+        verify = job.split("uses: actions/upload-artifact@")[0]
+        self.assertIn("test-results/ui-pack", verify)
+        script = verify.split("python3 - <<'PY'\n")[1].split("\n          PY\n")[0]
+        script = textwrap.dedent(script)
+        with tempfile.TemporaryDirectory() as tmp:
+            release = Path(tmp, "release-packs")
+            smoke = Path(tmp, "ui-pack")
+            release.mkdir()
+            smoke.mkdir()
+            for name in ("ui", "tokens"):
+                for folder in (release, smoke):
+                    (folder / f"kor-travel-{name}-1.tgz").write_bytes(b"original")
+
+            def accepted():
+                checks = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  ./{p.name}\n"
+                          for p in release.glob("*.tgz")]
+                (release / "SHA256SUMS").write_text("".join(checks), encoding="utf-8")
+                return subprocess.run([sys.executable, "-I", "-c", script], cwd=release,
+                                      capture_output=True).returncode == 0
+
+            self.assertTrue(accepted())
+            for name in ("ui", "tokens"):
+                pack = release / f"kor-travel-{name}-1.tgz"
+                pack.write_bytes(b"changed")
+                self.assertFalse(accepted())
+                pack.write_bytes(b"original")
+                other = smoke / f"kor-travel-{name}-2.tgz"
+                other.write_bytes(b"original")
+                self.assertFalse(accepted())
+                other.unlink()
+                pack.unlink()
+                self.assertFalse(accepted())
+                pack.write_bytes(b"original")
+
+    def test_both_sqlalchemy_jobs_run_their_postgres_tests(self):
+        source = self.sources()["workflows/python-package.yml"]
+        job = source.split("\n  ops-postgres:\n")[1].split("\n  db-backup-postgres:")[0]
+        self.assertIn("sqlalchemy: [locked, app]", job)
+        steps = [step for step in job.split("\n      - ") if "pytest " in step]
+        self.assertEqual(len(steps), 2)
+        for version, step in zip(("locked", "app"), steps, strict=True):
+            self.assertIn(f"if: matrix.sqlalchemy == '{version}'", step)
+            self.assertIn("KT_OPS_REQUIRE_PG: '1'", step)
+            self.assertIn("-m pg tests/ops", step)
+        self.assertIn("KT_OPS_MEASURE_OUT", steps[0])
+        self.assertIn("pytest -q -m 'not pg'", steps[1])
+
     def test_broken_shapes_are_found(self):
         sha = "a" * 40
         good = f"permissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: a/b@{sha} # v7.0.1\n      - uses: ./x\n"
