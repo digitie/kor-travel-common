@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-522](tasks/T-522-schedule-settings.md) | DONE | P3 | 관리 화면에서 Dagster 수집 주기 바꾸기 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-521](tasks/T-521-collection-schedule-spread.md) | DONE | P2 | 정기 수집·정리 작업의 간격과 시각 조정 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-520](tasks/T-520-provider-key-store.md) | DONE | P2 | 관리 화면에서 바꾸는 외부 API 키의 암호화 저장 공용화 — 완료 (2026-12-30, PR #384) | 없음 |
 | [T-530](tasks/T-530-admin-login-rail-tone.md) | DONE | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 — 완료 (2026-12-30, PR #384) | T-511 |
