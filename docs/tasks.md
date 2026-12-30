@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 190개의 상세 작업이 있다. 완료하거나 종료한 169개는 [완료 원장](tasks-done.md)에 있고 열린 21개는 아래 표에 있다.
+총 190개의 상세 작업이 있다. 완료하거나 종료한 170개는 [완료 원장](tasks-done.md)에 있고 열린 20개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -28,7 +28,6 @@
 | [T-226](tasks/T-226-map-basemap-outage-notice.md) | IN_PROGRESS | P2 | 바탕지도 타일 장애 안내와 복구 | 없음 |
 | [T-227](tasks/T-227-back-dismiss-detail-sheet.md) | IN_PROGRESS | P1 | 뒤로 가기로 창 닫기와 지도 상세 틀 | 없음 |
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
-| [T-506](tasks/T-506-quarterly-drift-audit.md) | IN_PROGRESS | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
 | [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
 | [T-517](tasks/T-517-admin-port-access.md) | IN_PROGRESS | P2 | 관리 화면의 접속자 주소 설정과 로그인 실패 제한 통일 | 없음 |

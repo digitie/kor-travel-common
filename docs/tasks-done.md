@@ -6,6 +6,7 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-506](tasks/T-506-quarterly-drift-audit.md) | DONE | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
 | [T-513](tasks/T-513-consumer-followups.md) | DONE | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
 | [T-526](tasks/T-526-ui-1-11-py-1-13.md) | DONE | P2 | UI 1.11과 Python 1.13 | 없음 |
 | [T-523](tasks/T-523-admin-accounts.md) | DONE | P1 | 관리자 계정 여러 개와 계정 관리 화면 | T-224 |

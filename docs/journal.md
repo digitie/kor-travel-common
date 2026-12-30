@@ -1,3 +1,7 @@
+## 2026-12-30 — UI 1.18.1과 Python 1.19.1 후보 고정
+
+[#378](https://github.com/digitie/kor-travel-common/pull/378) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.1-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.1.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다.
+
 ## 2026-12-30 — 8개 앱 병합과 Common UI 1.18.0, Python 1.19.0 발행
 
 [앱별 커밋과 시험 결과](evidence/releases/common-118-consumers.md)를 확인했다. 패키지 제작 커밋은 `87faca4454f0f3561c6d56c869acbaf27477e60c`, 정책과 카탈로그는 `27b878aba72911037e67d093e4f17a7f1b2ff7be`다. [Forest 검사 승격](reviews/adversarial/2026-12-30-forest-gate.md)은 후속 채택부터 적용한다.
